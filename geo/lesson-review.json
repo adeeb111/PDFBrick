@@ -1,0 +1,6 @@
+{
+  "reviewed": "2026-12-03",
+  "released_version": "1.0.0",
+  "source": "content/how-it-works/",
+  "notes": "79 tool lessons reviewed against the public 1.0.0 source. Relevant later tool-code diffs change save-location messages. Review new functionality against a public release before publishing it. Illustration sizes are examples, not benchmark results."
+}

@@ -1,6 +1,7 @@
 // The website's findable pages, made from sources that must not drift from them:
 //   geo/products/pdfbrick.json   reviewed facts   -> site/product-facts.html, product-facts.json, llms.txt, home JSON-LD
 //   src/tools/registry.ts (text), about.ts, learn.ts -> site/tools/ (one page per tool) and its index
+//   content/how-it-works/*.md                        -> illustrated methods on the existing tool URLs
 //   content/blog/*.md                                -> site/blog/ and its index
 //   HOW-TO-USE.md, docs/THEORY-OF-EVERYTHING.md      -> site/how-to-use.html, site/theory-of-everything.html
 //   all of the above                                 -> site/sitemap.xml
@@ -13,6 +14,7 @@ import { ABOUT } from '../src/tools/about.ts';
 import { LEARN, SOURCE } from '../src/tools/learn.ts';
 import { toolIcons } from '../src/ui/tool-icons.ts';
 import { contentDate } from './seo-dates.mjs';
+import { readToolLessons } from './tool-lessons.mjs';
 
 const SITE = 'https://pdfbrick.com/';
 const CHECK = process.argv.includes('--check');
@@ -168,6 +170,29 @@ const crumbLd = (items: [string, string][]) => ({ '@context': 'https://schema.or
 const faqLd = (qa: [string, string][]) => ({ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: qa.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) });
 const faqHtml = (qa: [string, string][]) => qa.map(([q, a]) => `<details class="q"><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('\n');
 
+type Post = { slug: string; title: string; headline: string; description: string; published: string; reviewed: string; minutes: number; tools: string[]; body: string };
+const posts: Post[] = existsSync('content/blog') ? readdirSync('content/blog').filter(f => f.endsWith('.md')).sort().map(f => {
+  const text = readText(join('content/blog', f)), m = text.match(/^---json\n([\s\S]*?)\n---\n([\s\S]*)$/);
+  if (!m) throw new Error(`content/blog/${f}: starts with ---json ... ---`);
+  return { slug: f.replace(/\.md$/, ''), ...JSON.parse(m[1]), body: m[2] };
+}) : [];
+const lessons = readToolLessons('content/how-it-works', new Set(TOOLS.map(t => t.id)));
+const lessonReview = JSON.parse(readText('geo/lesson-review.json'));
+if (lessonReview.released_version !== F.released_version) throw new Error('Review tool lessons against the new public release first');
+const lessonSource = `https://github.com/adeeb111/PDFBrick/blob/v${F.released_version}/`;
+function lessonHtml(lesson: ReturnType<typeof readToolLessons> extends Map<string, infer V> ? V : never, desktop: boolean) {
+  // The generated device drawing includes a phone even for Windows-only conversions; the page states the real requirement.
+  const body = lesson.body.replace(/<figure class="dev">[\s\S]*?<\/figure>/g, '');
+  const parts = body.split(/\n## (While it runs|If it fails|Read more)\n/);
+  const lead = markdown(parts[0]).html;
+  const folded = [];
+  for (let i = 1; i < parts.length; i += 2) folded.push(`<details class="lesson-fold"><summary>${esc(parts[i])}</summary><div>${markdown(parts[i + 1]).html}</div></details>`);
+  return `<section class="tool-lesson" id="how" aria-label="How this tool works">${lead}
+<p class="lesson-device">${desktop ? 'Windows app only. Requires Office or LibreOffice on your PC.' : 'In your browser or the Windows app. Your file stays on your device.'}</p>
+${folded.join('\n')}
+<p class="sources">Checked against PDFBrick ${esc(F.released_version)}: ${lesson.code.map(c => `<a href="${lessonSource}${c}">${esc(c)}</a>`).join(', ')}.</p></section>`;
+}
+
 // ---------------------------------------------------------------- one page per tool
 const GENERIC: [string, string, string][] = [
   ['open', 'Open the tool', 'In PDFBrick Web (the browser) or the Windows app.'],
@@ -177,6 +202,8 @@ const GENERIC: [string, string, string][] = [
 const toolCard = (t: typeof TOOLS[number]) => `<li><a class="card" href="/tools/${slugOf(t)}.html"><span class="ci">${svg(toolIcons[t.icon] ?? '')}</span><span><b>${esc(t.label)}</b><span>${esc(ABOUT[t.id] ?? '')}</span></span></a></li>`;
 for (const t of TOOLS) {
   const about = ABOUT[t.id] ?? '', learn = LEARN[t.id], desktop = DESKTOP_ONLY.has(t.id), slug = slugOf(t);
+  const lesson = lessons.get(t.id);
+  const guides = posts.filter(p => p.tools.includes(t.id));
   const steps = learn ? learn.steps.map(([ic, short, line]) => [ic, short, line] as [string, string, string]) : GENERIC;
   const qa: [string, string][] = [
     ['Is it free?', `Yes. ${t.label} is part of PDFBrick, which is free and open source (Apache-2.0), with no account, watermark or limit on files.`],
@@ -185,13 +212,13 @@ for (const t of TOOLS) {
       : 'No. The file is read and changed on your own device, in your browser or in the Windows app. PDFBrick has no server that receives files.'],
     desktop
       ? ['Can I use it in the browser?', 'Not this one: it turns the file into a PDF with Word or LibreOffice on your PC, so it needs the PDFBrick Windows app.']
-      : ['Does it work offline?', 'Yes. The Windows app never needs the internet. PDFBrick Web works offline after its first visit, and can be saved as an app on a phone, Mac or PC.'],
+      : ['Does it work offline?', t.id === 'ocr' ? 'The Windows app includes OCR language data. PDFBrick Web needs an initial load and downloads a language the first time you use it, then keeps it for offline use.' : 'Yes. PDFBrick Web works offline after its first visit, and can be saved as an app on a phone, Mac or PC. The Windows app works offline.'],
   ];
   const related = TOOLS.filter(x => x.group === t.group && x.id !== t.id).slice(0, 6);
   const words = [t.label, ...t.keywords.filter(k => k.toLowerCase() !== t.label.toLowerCase()).slice(0, 4)].join(', ');
   const title = `${t.label}: free, on your own device | PDFBrick`;
   const description = `${about} Free, ${desktop ? "in the Windows app" : "in your browser or on Windows"}, and the file never leaves your device.`.replace(/\s+/g, ' ').slice(0, 300);
-  const howTo = learn ? `<h2 id="how">How it works</h2>
+  const howTo = lesson ? lessonHtml(lesson, desktop) : learn ? `<h2 id="how">How it works</h2>
 <ol class="steps">${steps.map(([ic, s, line]) => `<li><span class="si">${svg(ROW_ICONS[ic] ?? toolIcons[t.icon] ?? '')}</span><span><b>${esc(s)}</b><span>${esc(line)}</span></span></li>`).join('')}</ol>
 <h3>The method</h3>${learn.method.map(m => `<p>${esc(m)}</p>`).join('')}
 <div class="note"><p><b>What to expect.</b> ${esc(learn.expect)}</p></div>
@@ -202,8 +229,8 @@ for (const t of TOOLS) {
     ? `<a class="btn primary" href="/get">${svg('<path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/>')}Get the Windows app</a>`
     : `<a class="btn primary" href="/app/#tool=${t.id}">Open ${esc(t.label)}</a><a class="btn plain" href="/get">Windows app</a>`;
   add({
-    path: `tools/${slug}.html`, title, description, nav: '/tools/', lastmod: F.reviewed,
-    jsonld: [crumbLd([['PDFBrick', SITE], ['Tools', SITE + 'tools/'], [t.label, SITE + `tools/${slug}.html`]]), faqLd(qa)],
+    path: `tools/${slug}.html`, title, description, nav: '/tools/', lastmod: lesson ? lessonReview.reviewed : F.reviewed,
+    jsonld: [crumbLd([['PDFBrick', SITE], ['Tools', SITE + 'tools/'], [t.label, SITE + `tools/${slug}.html`]]), faqLd(qa), ...(lesson ? [{ '@context': 'https://schema.org', '@type': 'TechArticle', headline: lesson.title, description: about, url: SITE + `tools/${slug}.html`, inLanguage: 'en', dateModified: lessonReview.reviewed, about: { '@id': SITE + '#software' }, citation: lesson.code.map(c => lessonSource + c) }] : [])],
     body: `${crumbs([['PDFBrick', '/'], ['Tools', '/tools/'], [t.label]])}
 <article>
 <h1>${esc(t.label)}</h1>
@@ -212,8 +239,10 @@ for (const t of TOOLS) {
 <div class="cta">${open}</div>
 ${t.pack ? '<p class="note">Part of an optional pack in PDFBrick: turn it on in Settings › Packs.</p>' : ''}
 ${howTo}
+${t.id === "compress" && lesson ? '<p class="sources">Illustration sizes are examples, not measured compression results. Actual savings depend on the file.</p>' : ''}
 <h2 id="questions">Questions</h2>
 ${faqHtml(qa)}
+${guides.length ? `<h2>Practical guides</h2><ul class="grid">${guides.map(p => `<li><a class="card post" href="/blog/${p.slug}.html"><span><b>${esc(p.headline)}</b><span>${esc(p.description)}</span></span></a></li>`).join('')}</ul>` : ''}
 <p class="sources">Also found by: ${esc(words)}.</p>
 </article>
 ${related.length ? `<h2>More ${esc(GROUP_NAMES[t.group].toLowerCase())} tools</h2><ul class="grid">${related.map(toolCard).join('')}</ul>` : ''}`,
@@ -231,12 +260,6 @@ ${Object.entries(GROUP_NAMES).map(([g, name]) => { const list = TOOLS.filter(t =
 });
 
 // ---------------------------------------------------------------- the blog
-type Post = { slug: string; title: string; headline: string; description: string; published: string; reviewed: string; minutes: number; tools: string[]; body: string };
-const posts: Post[] = existsSync('content/blog') ? readdirSync('content/blog').filter(f => f.endsWith('.md')).sort().map(f => {
-  const text = readText(join('content/blog', f)), m = text.match(/^---json\n([\s\S]*?)\n---\n([\s\S]*)$/);
-  if (!m) throw new Error(`content/blog/${f}: starts with ---json ... ---`);
-  return { slug: f.replace(/\.md$/, ''), ...JSON.parse(m[1]), body: m[2] };
-}) : [];
 const bySlug = new Map(TOOLS.map(t => [t.id, t]));
 for (const p of posts) {
   /* the page draws the headline itself: a "# " title and the "*dek*" line under it come out of the Markdown */
