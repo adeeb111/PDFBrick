@@ -19,11 +19,11 @@
 geo/products/pdfbrick.json ─┐
 src/tools/registry.ts       │
 src/tools/about.ts, learn.ts├─► npm run seo (scripts/seo.ts) ─► site/tools/*.html   (79 tool pages + index)
-content/blog/*.md           │                                ─► site/blog/*.html    (5 posts + index)
+content/blog/*.md           │                                ─► site/blog/*.html    (10 posts + index)
 HOW-TO-USE.md               │                                ─► site/how-to-use.html
 docs/THEORY-OF-EVERYTHING.md│                                ─► site/theory-of-everything.html
 site/index.html (Questions) ┘                                ─► site/product-facts.html, .json, site/llms.txt
-                                                             ─► home JSON-LD, site/sitemap.xml (93 addresses)
+                                                             ─► home JSON-LD, site/sitemap.xml (98 addresses)
 ```
 
 - `npm run seo` writes everything; `npm run seo:check` writes nothing and fails if a generated file is stale, a link
@@ -70,3 +70,11 @@ FAQPage, BreadcrumbList, ItemList, BlogPosting, TechArticle).
 
 Update `geo/products/pdfbrick.json` (version, status, release URL, reviewed date, any changed limits), then
 `npm run seo` and `npm run seo:check`, and commit the generated files with the release.
+
+## Illustrated lessons connected to SEO — 3 December 2026
+
+All 79 `content/how-it-works/*.md` lessons now feed the existing tool-page URLs through `scripts/tool-lessons.mjs`. Pictures and the main question appear first; While it runs, If it fails and Read more use native expandable HTML. The text is present in the initial HTML, without app execution or a bot-only version. No duplicate lesson URL set is created.
+
+Author changes in `tools/how-it-works/` and run `python -X utf8 tools/how-it-works/build.py` to regenerate the app/Markdown lessons. Review claims against the public release, update `geo/lesson-review.json`, then run `npm run seo` and `npm run seo:check`. Commit the Markdown, generated pages and date ledger together. Release-version mismatches fail rather than publishing unreviewed new features. New tool lessons require real tool IDs, source paths and the expected sections; Node checks enforce this.
+
+The lesson integration adds TechArticle data with citations pinned to the reviewed public tag, matches existing reading-page colours, and links to relevant blog guides. Only materially changed tool pages get the lesson review date; the other sitemap dates stay unchanged. FAQ data still describes the visible questions. The OCR offline answer explicitly explains the browser's first language download.
