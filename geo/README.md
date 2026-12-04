@@ -101,3 +101,7 @@ The read-only SEO and discovery checks workflow runs source checks on PRs and ma
 `page-dates.json` records content fingerprints and dates. Update the relevant reviewed date when significant content changes, run `npm run seo`, and commit the ledger with generated pages. Unchanged tool pages retain their dates across unrelated release reviews. Windows and Unix checkouts produce equivalent checks.
 
 Publishing now fails if the selected available installer differs from reviewed release facts. Review and regenerate facts before publishing a new version; do not bypass the guard by advertising unreleased functionality.
+
+## Illustrated tool lessons
+
+The 79 shared lessons in `content/how-it-works/` feed the same canonical tool pages, not a duplicate content directory. `geo/lesson-review.json` records the reviewed public release and date. After authored lesson changes, review functionality against that release, regenerate with `python -X utf8 tools/how-it-works/build.py`, run SEO generation/checks, and commit the changed pages/date ledger. Illustrated explanations and expandable troubleshooting are ordinary HTML available to visitors and crawlers alike. Size examples in drawings are not benchmarks.

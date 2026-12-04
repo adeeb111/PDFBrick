@@ -122,6 +122,18 @@ figure.visual svg { display: block; width: 100%; max-width: 440px; height: auto;
 figure.visual figcaption { margin-top: 10px; font-size: .9rem; color: var(--ink-2); }
 .sources { font-size: .92rem; color: var(--ink-2); }
 .sources a { color: var(--ink-2); overflow-wrap: anywhere; }
+/* Shared tool lessons: the app's drawings in the reading page's existing palette. */
+.tool-lesson { --surface: var(--paper); --text: var(--ink); --muted: var(--ink-2); --accent: var(--brick-text); --accent-tint: var(--tint); --on-accent: var(--paper); }
+.tool-lesson figure { margin: 18px 0; padding: 16px; border-radius: 18px; background: var(--mortar); }
+.tool-lesson .how-fig { display: block; width: 100%; max-width: 540px; height: auto; margin: 0 auto; }
+.tool-lesson figcaption { margin-top: 10px; color: var(--ink-2); font-size: .92rem; }
+.lesson-device { color: var(--ink-2); font-size: .94rem; }
+.lesson-fold { border-bottom: 1px solid var(--line); }
+.lesson-fold summary { cursor: pointer; padding: 16px 0; font-weight: 650; }
+.lesson-fold > div { padding: 0 0 16px; }
+.lesson-fold h3:first-child { margin-top: .4em; }
+@media (max-width: 480px) { .tool-lesson figure { padding: 8px; } }
+@media print { .lesson-fold > div { display: block; } }
 .end { margin-top: 48px; padding: 28px; border-radius: 20px; background: var(--mortar); }
 .end h2 { margin-top: 0; }
 
