@@ -3,6 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { contentDate, normalizeContent } from './seo-dates.mjs';
 import { parseCsv, releaseProblems } from './discovery-audit.mjs';
+import { readFileSync } from 'node:fs';
+import { parseToolLesson, readToolLessons } from './tool-lessons.mjs';
 
 test('unchanged content keeps its date when another release is reviewed', () => {
   const previous = {};
@@ -33,4 +35,21 @@ test('question/evidence CSV preserves quoted commas and Windows line endings', (
   assert.deepEqual(parseCsv('id,question\r\nPB01,"Merge, then save"\r\n'), [{ id: 'PB01', question: 'Merge, then save' }]);
   assert.throws(() => parseCsv('id,question\na,"unfinished'));
   assert.throws(() => parseCsv('id,question\na,b,c\n'));
+});
+test('lesson metadata and browser-independent text survive Windows line endings', () => {
+  const source = readFileSync('content/how-it-works/merge.md', 'utf8');
+  const lesson = parseToolLesson(source.replace(/\r?\n/g, '\r\n'), 'merge.md');
+  assert.equal(lesson.id, 'merge');
+  assert.ok(lesson.body.includes('## If it fails'));
+  assert.ok(lesson.body.includes('### Nothing is redrawn'));
+  assert.ok(lesson.body.includes('aria-label='));
+  assert.throws(() => parseToolLesson(source.replace('tool: merge', 'tool: ../merge'), 'bad.md'));
+  assert.throws(() => parseToolLesson(source.replace('## Read more', '## Missing section'), 'bad.md'));
+  assert.throws(() => parseToolLesson(source.replace('checked_against: [', 'checked_against: [../'), 'bad.md'));
+});
+test('every authored lesson maps to a real tool and has source evidence', () => {
+  const ids = new Set([...readFileSync('src/tools/registry.ts', 'utf8').matchAll(/t\(\{ id: '([^']+)'/g)].map(m => m[1]));
+  const lessons = readToolLessons('content/how-it-works', ids);
+  assert.equal(lessons.size, ids.size);
+  assert.throws(() => readToolLessons('content/how-it-works', new Set()), /unknown tool/);
 });
