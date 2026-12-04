@@ -7,7 +7,7 @@
 - Every claim must be true of the **released** app (1.0.0, stable release). Facts live in
   `geo/products/pdfbrick.json`; review them on every release.
 - The website never names or compares other products.
-- No analytics, cookies or tracking on the website.
+- Owner authorized cookie-free Cloudflare Web Analytics on public website pages on 3 December 2026. Keep it out of the document editor and Windows app. No other analytics, cookies, advertising pixels or identity collection.
 - No invented reviews, ratings, users, backlinks or endorsements.
 - FAQ markup only for questions visible on the page.
 - `site/robots.txt` stays "allow all" unless the owner decides otherwise.
@@ -78,3 +78,9 @@ All 79 `content/how-it-works/*.md` lessons now feed the existing tool-page URLs 
 Author changes in `tools/how-it-works/` and run `python -X utf8 tools/how-it-works/build.py` to regenerate the app/Markdown lessons. Review claims against the public release, update `geo/lesson-review.json`, then run `npm run seo` and `npm run seo:check`. Commit the Markdown, generated pages and date ledger together. Release-version mismatches fail rather than publishing unreviewed new features. New tool lessons require real tool IDs, source paths and the expected sections; Node checks enforce this.
 
 The lesson integration adds TechArticle data with citations pinned to the reviewed public tag, matches existing reading-page colours, and links to relevant blog guides. Only materially changed tool pages get the lesson review date; the other sitemap dates stay unchanged. FAQ data still describes the visible questions. The OCR offline answer explicitly explains the browser's first language download.
+
+## Public website analytics connection — 3 December 2026
+
+`geo/web-analytics.json` contains the public Cloudflare beacon token for pdfbrick.com (not a secret API credential). `scripts/site-analytics.mjs` injects the approved snippet and narrow script/connect CSP entries into the publish artifact after SEO consistency checks. It covers nested tools/blog pages, skips /app and exact ownership-verification files, and refuses an already instrumented editor. Source pages remain uninstrumented so app packaging and generated-source consistency stay separate. PR checks test idempotence, invalid configuration, CSP, duplicates, nested coverage and editor exclusion.
+
+Cloudflare's property alone does not collect views: this deployment step must run. After owner merge, verify the live snippet/CSP, open a real public page and leave it, and check the dashboard after processing. Do not call zero counts proof of zero visitors before connection is verified. Historical visits cannot be recovered; blocking extensions may exclude some visits. Keep test visits separate when reporting growth.
