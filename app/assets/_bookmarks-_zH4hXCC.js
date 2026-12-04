@@ -1,0 +1,1 @@
+export{o as readMarks,l as writeMarks}from"./_bookmarks-Bwslnf64.js";

@@ -1,0 +1,1 @@
+export{o as readDrawings,c as saveDrawingsOp}from"./pdf-D8SQeScz.js";

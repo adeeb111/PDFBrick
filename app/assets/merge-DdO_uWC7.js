@@ -1,0 +1,2 @@
+import{i as e}from"./ops-Dcv3AeCv.js";import{i as t}from"./_shared-DuemBERw.js";import{l as n}from"./i18n-CRCIstCZ.js";async function r(r){let i=t(r),a=await r.pickPdfs(!0);a.length&&(await r.controller.apply(i,e(a)),r.toast(n(a.length,`Added {n} file at the end.`,`Added {n} files at the end.`)))}export{r as run};
+//# sourceMappingURL=merge-DdO_uWC7.js.map

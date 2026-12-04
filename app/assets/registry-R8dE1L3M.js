@@ -1,0 +1,1 @@
+export{t as ALL_EXTS,n as BY_CONTENT,r as FORMATS,i as byContent,a as decodeText,o as formatOf,s as looksLike,c as readText,l as routeOf,u as sniff,d as zipKind,f as zipNames}from"./registry-h0nsr_iT.js";

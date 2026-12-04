@@ -1,0 +1,2 @@
+function e(e){if(!/<w:instrText[^>]*>\s*PAGE\b|w:instr="\s*PAGE\b/.test(e))return!1;let t=[...e.matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g)].map(e=>e[1]).join(` `);return/^\s*(page\s*)?\d*\s*((of|\/)\s*\d*)?\s*$/i.test(t)&&!/<w:(drawing|pict|tbl)\b/.test(e)}export{e as t};
+//# sourceMappingURL=pagenum-C7u7bE2G.js.map

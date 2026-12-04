@@ -1,0 +1,1 @@
+export{t as BUNDLED_NOTES,n as FALLBACK,r as LAZY_RANGES,i as cssStack,a as defaultFamily,o as extractFromCollection,s as faceFor,c as facesFor,l as installFontFaces,u as listFamilies,d as loadFace}from"./fonts-BMUbaZ89.js";

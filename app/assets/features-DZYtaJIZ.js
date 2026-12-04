@@ -1,0 +1,1 @@
+export{_ as pasteClip,x as template}from"./features-CJXJojbw.js";

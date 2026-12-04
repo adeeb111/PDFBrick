@@ -1,0 +1,1 @@
+export{n as forgetOrigin,r as kindOf,i as originOf,a as rememberOrigin,o as saveOffice}from"./origin-j0SHUDE5.js";

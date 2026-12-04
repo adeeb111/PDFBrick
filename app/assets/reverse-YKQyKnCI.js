@@ -1,0 +1,2 @@
+import{t as e}from"./form-BjR6N1Vb.js";import{o as t}from"./ops-Dcv3AeCv.js";import{i as n}from"./_shared-DuemBERw.js";import{s as r}from"./i18n-CRCIstCZ.js";async function i(i){let a=n(i),o=i.controller.current(a).pageCount;o<2?i.toast(r(`This file has one page, so there is no order to reverse.`)):await e(r(`Put all {n} pages in the opposite order (page {n} first)? Ctrl+Z undoes it.`,{n:o}))&&await i.controller.apply(a,t(i.controller.current(a).pageCount))}export{i as run};
+//# sourceMappingURL=reverse-YKQyKnCI.js.map

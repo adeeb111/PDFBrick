@@ -1,0 +1,1 @@
+export{r as mountedPath}from"./mounts-DcGXHUCH.js";

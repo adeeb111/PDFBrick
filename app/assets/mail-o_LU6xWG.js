@@ -1,0 +1,1 @@
+export{t as MAX_MESSAGES,n as mailHtml,r as mailRows,i as readMessage,a as splitMbox}from"./mail-BRyLXoV2.js";

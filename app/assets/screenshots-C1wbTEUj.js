@@ -1,0 +1,3 @@
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./studio-nULB7MPZ.js","./dom-D2nlH67A.js","./registry-h0nsr_iT.js","./i18n-CRCIstCZ.js","./preload-helper-DUTjbZNf.js"])))=>i.map(i=>d[i]);
+import{t as e}from"./preload-helper-DUTjbZNf.js";async function t(t){let{openScreenshotStudio:n}=await e(async()=>{let{openScreenshotStudio:e}=await import(`./studio-nULB7MPZ.js`);return{openScreenshotStudio:e}},__vite__mapDeps([0,1,2,3,4]),import.meta.url);await n()}export{t as run};
+//# sourceMappingURL=screenshots-C1wbTEUj.js.map

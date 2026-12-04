@@ -1,0 +1,1 @@
+export{t as applyWatermark,n as isPng,r as run}from"./watermark-w0I2tQ_O.js";

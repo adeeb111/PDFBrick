@@ -1,0 +1,1 @@
+export{t as chooseLangFromMenu}from"./langmenu-DI1KTlOP.js";

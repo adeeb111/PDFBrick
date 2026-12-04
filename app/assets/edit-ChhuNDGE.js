@@ -1,0 +1,1 @@
+export{t as appendToDocument}from"./edit-D3U2lfgb.js";

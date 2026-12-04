@@ -1,0 +1,2 @@
+import{Bt as e,Hr as t,Mt as n,Rt as r,Zt as i,en as a,zt as o}from"./es-AgT-bTJX.js";var s=`PDFBrickGray`;function c(c){let l=c.context,u=l.register(l.obj({Type:`ExtGState`,BM:`Saturation`,ca:1,CA:1})),d=l.register(l.stream(`q`)),f=l.register(l.stream(`Q`));for(let p of c.getPages()){p.node.Contents()||p.node.set(t.of(`Contents`),l.register(l.stream(``))),p.node.wrapContentStreams(d,f),p.node.setExtGState(t.of(s),u);let c=p.getMediaBox();p.pushOperators(o(),a(s),i(.5),e(c.x,c.y,c.width,c.height),n(),r())}}export{c as grayPages};
+//# sourceMappingURL=gray-D6DIl9uH.js.map

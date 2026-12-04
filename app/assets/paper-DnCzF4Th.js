@@ -1,0 +1,2 @@
+var e=new Set([`US`,`CA`,`MX`,`PR`,`PH`,`CL`,`CO`,`CR`,`DO`,`GT`,`PA`,`SV`,`VE`,`BZ`,`NI`]);function t(t=typeof navigator>`u`?[]:navigator.languages?.length?navigator.languages:[navigator.language]){for(let n of t){let t=/^[a-z]{2,3}(?:-[A-Za-z]{4})?-([A-Za-z]{2})\b/i.exec(n??``)?.[1];if(t)return e.has(t.toUpperCase())?`letter`:`a4`}return`a4`}var n=(e=t())=>e===`letter`?[612,792]:[595,842];export{t as n,n as t};
+//# sourceMappingURL=paper-DnCzF4Th.js.map
