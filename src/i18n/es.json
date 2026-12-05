@@ -6879,5 +6879,31 @@
   "Numbers: names across the top, one row for each category": "Números: los nombres arriba, una fila por categoría",
   "The numbers of this chart could not be read.": "No se pudieron leer los números de este gráfico.",
   "Type a row of names and at least one row of numbers.": "Escribe una fila de nombres y al menos una fila de números.",
-  "Row {n} has something that is not a number, or more cells than there are names. Write numbers without commas inside them.": "La fila {n} tiene algo que no es un número, o más celdas que nombres. Escribe los números sin comas dentro."
+  "Row {n} has something that is not a number, or more cells than there are names. Write numbers without commas inside them.": "La fila {n} tiene algo que no es un número, o más celdas que nombres. Escribe los números sin comas dentro.",
+  "A deck from this document: a slide for each heading, with the text under it": "Una presentación a partir de este documento: una diapositiva por título, con el texto que lo sigue",
+  "Accept": "Aceptar",
+  "Changes": "Cambios",
+  "Chart made from the table. Click it, then the chart button, to change it.": "Gráfico creado a partir de la tabla. Haz clic en él y luego en el botón de gráfico para cambiarlo.",
+  "Click in a table with numbers first.": "Primero haz clic en una tabla con números.",
+  "Comment": "Comentario",
+  "Footnote": "Nota al pie",
+  "Give the document headings first: each heading becomes a slide.": "Primero añade títulos al documento: cada título se convierte en una diapositiva.",
+  "Made into a table. Ctrl+Z gives the lines back.": "Convertido en tabla. Ctrl+Z devuelve las líneas.",
+  "Make from this": "Crear a partir de esto",
+  "Reference": "Referencia",
+  "Reject": "Rechazar",
+  "Ribbon": "Cinta",
+  "Select the lines to turn into a table first.": "Primero selecciona las líneas que quieres convertir en tabla.",
+  "The selected lines as a table: cells split at tabs or commas": "Las líneas seleccionadas como tabla: celdas separadas por tabulaciones o comas",
+  "The table needs a row of names and at least one row of numbers.": "La tabla necesita una fila de nombres y al menos una fila de números.",
+  "The table the cursor is in as a chart: its first column the names, the others the numbers": "La tabla donde está el cursor como gráfico: su primera columna para los nombres, las demás para los números",
+  "To chart": "A gráfico",
+  "To table": "A tabla",
+  "Track": "Control",
+  "slides": "diapositivas",
+  "A deck of {n} slide was made from the headings.|A deck of {n} slides was made from the headings.": {
+    "one": "Se creó una presentación de {n} diapositiva a partir de los títulos.",
+    "many": "Se creó una presentación de {n} diapositivas a partir de los títulos.",
+    "other": "Se creó una presentación de {n} diapositivas a partir de los títulos."
+  }
 }

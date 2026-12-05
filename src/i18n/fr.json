@@ -6879,5 +6879,31 @@
   "Numbers: names across the top, one row for each category": "Nombres : les noms en haut, une ligne par catégorie",
   "The numbers of this chart could not be read.": "Les nombres de ce graphique n’ont pas pu être lus.",
   "Type a row of names and at least one row of numbers.": "Tapez une ligne de noms et au moins une ligne de nombres.",
-  "Row {n} has something that is not a number, or more cells than there are names. Write numbers without commas inside them.": "La ligne {n} contient autre chose qu’un nombre, ou plus de cellules que de noms. Écrivez les nombres sans virgule à l’intérieur."
+  "Row {n} has something that is not a number, or more cells than there are names. Write numbers without commas inside them.": "La ligne {n} contient autre chose qu’un nombre, ou plus de cellules que de noms. Écrivez les nombres sans virgule à l’intérieur.",
+  "A deck from this document: a slide for each heading, with the text under it": "Une présentation à partir de ce document : une diapositive par titre, avec le texte qui le suit",
+  "Accept": "Accepter",
+  "Changes": "Modifications",
+  "Chart made from the table. Click it, then the chart button, to change it.": "Graphique créé à partir du tableau. Cliquez dessus, puis sur le bouton graphique, pour le modifier.",
+  "Click in a table with numbers first.": "Cliquez d’abord dans un tableau contenant des nombres.",
+  "Comment": "Commentaire",
+  "Footnote": "Note de bas de page",
+  "Give the document headings first: each heading becomes a slide.": "Ajoutez d’abord des titres au document : chaque titre devient une diapositive.",
+  "Made into a table. Ctrl+Z gives the lines back.": "Transformé en tableau. Ctrl+Z rend les lignes.",
+  "Make from this": "Créer à partir de ceci",
+  "Reference": "Renvoi",
+  "Reject": "Refuser",
+  "Ribbon": "Ruban",
+  "Select the lines to turn into a table first.": "Sélectionnez d’abord les lignes à transformer en tableau.",
+  "The selected lines as a table: cells split at tabs or commas": "Les lignes sélectionnées en tableau : cellules séparées aux tabulations ou aux virgules",
+  "The table needs a row of names and at least one row of numbers.": "Le tableau doit avoir une ligne de noms et au moins une ligne de nombres.",
+  "The table the cursor is in as a chart: its first column the names, the others the numbers": "Le tableau où se trouve le curseur en graphique : sa première colonne pour les noms, les autres pour les nombres",
+  "To chart": "En graphique",
+  "To table": "En tableau",
+  "Track": "Suivi",
+  "slides": "diapositives",
+  "A deck of {n} slide was made from the headings.|A deck of {n} slides was made from the headings.": {
+    "one": "Une présentation de {n} diapositive a été créée à partir des titres.",
+    "many": "Une présentation de {n} diapositives a été créée à partir des titres.",
+    "other": "Une présentation de {n} diapositives a été créée à partir des titres."
+  }
 }

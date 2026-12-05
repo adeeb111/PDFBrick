@@ -6067,5 +6067,29 @@
   "Numbers: names across the top, one row for each category": "数字：名称在顶行，每个类别一行",
   "The numbers of this chart could not be read.": "无法读取此图表的数字。",
   "Type a row of names and at least one row of numbers.": "请输入一行名称和至少一行数字。",
-  "Row {n} has something that is not a number, or more cells than there are names. Write numbers without commas inside them.": "第 {n} 行有不是数字的内容，或单元格比名称多。请在数字中不要使用逗号。"
+  "Row {n} has something that is not a number, or more cells than there are names. Write numbers without commas inside them.": "第 {n} 行有不是数字的内容，或单元格比名称多。请在数字中不要使用逗号。",
+  "A deck from this document: a slide for each heading, with the text under it": "由此文档生成演示文稿：每个标题一张幻灯片，并附上其下的文字",
+  "Accept": "接受",
+  "Changes": "修订",
+  "Chart made from the table. Click it, then the chart button, to change it.": "已根据表格生成图表。单击图表，再单击图表按钮即可更改。",
+  "Click in a table with numbers first.": "请先单击一个含数字的表格。",
+  "Comment": "批注",
+  "Footnote": "脚注",
+  "Give the document headings first: each heading becomes a slide.": "请先为文档添加标题：每个标题会成为一张幻灯片。",
+  "Made into a table. Ctrl+Z gives the lines back.": "已转换为表格。按 Ctrl+Z 可恢复原来的各行。",
+  "Make from this": "由此生成",
+  "Reference": "交叉引用",
+  "Reject": "拒绝",
+  "Ribbon": "功能区",
+  "Select the lines to turn into a table first.": "请先选择要转换为表格的各行。",
+  "The selected lines as a table: cells split at tabs or commas": "将所选各行转换为表格：按制表符或逗号分隔单元格",
+  "The table needs a row of names and at least one row of numbers.": "表格需要一行名称和至少一行数字。",
+  "The table the cursor is in as a chart: its first column the names, the others the numbers": "将光标所在的表格转换为图表：第一列为名称，其余列为数字",
+  "To chart": "转为图表",
+  "To table": "转为表格",
+  "Track": "修订跟踪",
+  "slides": "幻灯片",
+  "A deck of {n} slide was made from the headings.|A deck of {n} slides was made from the headings.": {
+    "other": "已根据标题生成包含 {n} 张幻灯片的演示文稿。"
+  }
 }

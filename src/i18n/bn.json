@@ -6473,5 +6473,30 @@
   "Numbers: names across the top, one row for each category": "সংখ্যা: নামগুলো উপরে, প্রতিটি বিভাগের জন্য একটি সারি",
   "The numbers of this chart could not be read.": "এই চার্টের সংখ্যাগুলো পড়া যায়নি।",
   "Type a row of names and at least one row of numbers.": "এক সারি নাম এবং অন্তত এক সারি সংখ্যা লিখুন।",
-  "Row {n} has something that is not a number, or more cells than there are names. Write numbers without commas inside them.": "সারি {n}-এ সংখ্যা নয় এমন কিছু আছে, অথবা নামের চেয়ে বেশি ঘর আছে। সংখ্যার ভেতরে কমা ছাড়া লিখুন।"
+  "Row {n} has something that is not a number, or more cells than there are names. Write numbers without commas inside them.": "সারি {n}-এ সংখ্যা নয় এমন কিছু আছে, অথবা নামের চেয়ে বেশি ঘর আছে। সংখ্যার ভেতরে কমা ছাড়া লিখুন।",
+  "A deck from this document: a slide for each heading, with the text under it": "এই নথি থেকে একটি ডেক: প্রতিটি শিরোনামের জন্য একটি স্লাইড, নিচের লেখাসহ",
+  "Accept": "গ্রহণ",
+  "Changes": "পরিবর্তন",
+  "Chart made from the table. Click it, then the chart button, to change it.": "টেবিল থেকে চার্ট তৈরি হয়েছে। বদলাতে চার্টে ক্লিক করে চার্ট বোতাম চাপুন।",
+  "Click in a table with numbers first.": "আগে সংখ্যাসহ একটি টেবিলে ক্লিক করুন।",
+  "Comment": "মন্তব্য",
+  "Footnote": "পাদটীকা",
+  "Give the document headings first: each heading becomes a slide.": "আগে নথিতে শিরোনাম দিন: প্রতিটি শিরোনাম একটি স্লাইড হবে।",
+  "Made into a table. Ctrl+Z gives the lines back.": "টেবিলে পরিণত হয়েছে। Ctrl+Z চাপলে লাইনগুলো ফিরে আসবে।",
+  "Make from this": "এটি থেকে তৈরি করুন",
+  "Reference": "রেফারেন্স",
+  "Reject": "বাতিল",
+  "Ribbon": "রিবন",
+  "Select the lines to turn into a table first.": "আগে যে লাইনগুলো টেবিল বানাতে চান সেগুলো নির্বাচন করুন।",
+  "The selected lines as a table: cells split at tabs or commas": "নির্বাচিত লাইনগুলো টেবিল হিসেবে: ট্যাব বা কমায় ঘর ভাগ হবে",
+  "The table needs a row of names and at least one row of numbers.": "টেবিলে এক সারি নাম এবং অন্তত এক সারি সংখ্যা থাকতে হবে।",
+  "The table the cursor is in as a chart: its first column the names, the others the numbers": "কার্সর যে টেবিলে আছে সেটি চার্ট হিসেবে: প্রথম কলামে নাম, বাকিগুলোতে সংখ্যা",
+  "To chart": "চার্টে",
+  "To table": "টেবিলে",
+  "Track": "ট্র্যাক",
+  "slides": "স্লাইড",
+  "A deck of {n} slide was made from the headings.|A deck of {n} slides was made from the headings.": {
+    "one": "শিরোনাম থেকে {n}টি স্লাইডের একটি ডেক তৈরি হয়েছে।",
+    "other": "শিরোনাম থেকে {n}টি স্লাইডের একটি ডেক তৈরি হয়েছে।"
+  }
 }

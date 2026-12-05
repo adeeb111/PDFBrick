@@ -111,6 +111,15 @@
 
 /* ---------- Edit: Word-style ribbon ---------- */
 .wribbon { height: 98px; display: flex; align-items: stretch; gap: 0; padding: 6px 8px 4px; background: var(--surface); border-bottom: 1px solid var(--line); overflow-x: auto; flex: none; }
+/* the ribbon's tabs (as Word's): one row of groups at a time; a table's, a picture's and a text box's tabs only while one is in use */
+.wtabs { display: flex; gap: 2px; padding: 4px 10px 0; background: var(--surface); flex: none; overflow-x: auto; scrollbar-width: none; }
+.wtab { border: 0; background: none; color: var(--muted); font: inherit; font-size: 13px; padding: 5px 12px 6px; border-radius: 6px 6px 0 0; cursor: pointer; border-bottom: 2px solid transparent; white-space: nowrap; }
+.wtab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
+.wtab.ctxtab { color: var(--accent); }
+.wtab[hidden] { display: none; }
+.wtab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (hover: hover) { .wtab:hover { color: var(--text); background: color-mix(in srgb, var(--text) 5%, transparent); } }
+.wribbon .rgroup.offtab, .wribbon.deck .doconly { display: none !important; }
 .wribbon .spacer { flex: 0 0 0; } /* groups are packed from the left, as in Office: no gap before Save on a wide window */
 .rgroup { position: relative; display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 0 10px 16px; border-inline-end: 1px solid var(--line); flex: none; }
 .rgroup:last-child { border-inline-end: 0; }
@@ -1039,16 +1048,19 @@ body { touch-action: pan-x pan-y; }
 :root[data-motion="off"] .hint-tip { transform: none; transition: none; }
 
 /* the tool row folded away: it slides down over the page from its tab, and back up */
-.app.tb-fold .ws > .toolbar, .app.tb-fold .ws > .wribbon, .app.tb-fold .ws-leaving > .wribbon {
+.app.tb-fold .ws > .toolbar, .app.tb-fold .ws > .wribbon, .app.tb-fold .ws-leaving > .wribbon, .app.tb-fold .ws > .wtabs, .app.tb-fold .ws-leaving > .wtabs {
   position: absolute; top: 0; inset-inline-start: 0; inset-inline-end: 0; z-index: 40;
   clip-path: inset(0 0 100% 0); opacity: 0; visibility: hidden; pointer-events: none;
   box-shadow: 0 10px 24px -8px rgb(0 0 0 / .18);
   transition: clip-path 200ms cubic-bezier(.23,1,.32,1), opacity 160ms ease, visibility 0s linear 200ms;
 }
-.app.tb-fold.tb-peek .ws > .toolbar, .app.tb-fold.tb-peek .ws > .wribbon {
+.app.tb-fold.tb-peek .ws > .toolbar, .app.tb-fold.tb-peek .ws > .wribbon, .app.tb-fold.tb-peek .ws > .wtabs {
   clip-path: inset(0 -32px -100vh -32px); opacity: 1; visibility: visible; pointer-events: auto;
   transition: clip-path 220ms cubic-bezier(.23,1,.32,1), opacity 120ms ease, visibility 0s;
 }
+/* (folded: the ribbon's tabs above its groups, both sliding down together) */
+.app.tb-fold .ws > .wtabs + .wribbon, .app.tb-fold .ws-leaving > .wtabs + .wribbon { top: 31px; }
+.app.tb-fold .ws > .wtabs, .app.tb-fold .ws-leaving > .wtabs { z-index: 41; box-shadow: none; }
 .foldtools { align-self: center; display: flex; align-items: center; gap: 6px; height: 30px; padding-block: 0 0; padding-inline: 8px 12px; margin-inline-end: 8px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--text-2); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; transition: transform 120ms var(--ease-out), background-color 120ms; }
 .foldtools .ico { width: 20px; height: 20px; }
 @media (hover: hover) { .foldtools:hover { background: var(--hover); color: var(--text); } }
