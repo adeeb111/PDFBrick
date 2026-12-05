@@ -201,18 +201,21 @@ export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: 
     // body text size = the size with the most characters in the whole document (every character counts)
     const freq = new Map<number, number>();
     const perPage: { lines: Line[]; w: number; h: number }[] = [];
+    const readers = new Map<string, Promise<import('../text/indic-ocr').Reader>>();
     for (let i = 0; i < doc.pages.length; i++) {
       const pg = doc.pages[i];
       const runs = (await e.getPageTextRuns(doc, pg).toPromise()).runs;
       linkRuns(runs, uriLinks(pdf, i, pg.size.height));
       runs.forEach(q => { const n = q.text.trim().length; if (n) { const k = Math.round(q.fontSize * 2) / 2; freq.set(k, (freq.get(k) ?? 0) + n); } });
       const lines = toLines(runs);
-      await readBrokenIndic(r, e, doc, i, lines);
+      progress?.(i, doc.pages.length * 2);
+      await readBrokenIndic(r, e, doc, i, lines, readers);
       perPage.push({ lines, w: pg.size.width, h: pg.size.height });
     }
+    for (const rd of readers.values()) void rd.then(x => x.done()).catch(() => {});
     const body = [...freq].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 11;
     for (let i = 0; i < perPage.length; i++) {
-      progress?.(i, perPage.length);
+      progress?.(perPage.length + i, perPage.length * 2);
       const { lines, w, h } = perPage[i];
       const { tables, used } = findTables(lines);
       const blocks: Block[] = [...tables, ...toParas(lines.filter(l => !used.has(l)), w, body)];
@@ -245,7 +248,7 @@ export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: 
 
 /** A page whose Bangla (or other Indic) text the PDF stores wrongly: its lines in that script are read by eye, as
  *  they show (text/indic-ocr.ts), each becoming one run of the words read in the first run's look. */
-async function readBrokenIndic(r: Renderer, e: Engine, doc: PdfDocumentObject, i: number, lines: Line[]) {
+async function readBrokenIndic(r: Renderer, e: Engine, doc: PdfDocumentObject, i: number, lines: Line[], readers: Map<string, Promise<import('../text/indic-ocr').Reader>>) {
   if (typeof document === 'undefined') return;
   const I = await import('../text/indic-ocr');
   /* (pieces apart: a sign at a piece's start shows as at a word's start) */
@@ -259,7 +262,9 @@ async function readBrokenIndic(r: Renderer, e: Engine, doc: PdfDocumentObject, i
     const S = 3, px = await r.pixels(e, doc, i, S);
     const c = document.createElement('canvas'); c.width = px.width; c.height = px.height;
     c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px.data), px.width, px.height), 0, 0);
-    const read = await I.readBoxes(c, mine.map(l => ({ x: l.x * S, y: l.y * S, w: (l.x2 - l.x) * S, h: l.h * S })), lang, 0);
+    /* (one reader for each language, for the whole document) */
+    if (!readers.has(lang)) readers.set(lang, I.openReader(lang));
+    const read = await (await readers.get(lang)!).read(c, mine.map(l => ({ x: l.x * S, y: l.y * S, w: (l.x2 - l.x) * S, h: l.h * S })), 0);
     mine.forEach((l, k) => {
       if (!read[k]) return;
       const first = l.runs[0];

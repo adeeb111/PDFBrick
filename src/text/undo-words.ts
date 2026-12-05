@@ -1,6 +1,6 @@
 // Ctrl+Z a word at a time, as Word does, in a text the browser edits (Write, Notes). The browser keeps all typing in
 // one go as one undo step; its step ends when any text on the page changes, so a hidden text of our own is changed
-// just before a word that follows a word and its spaces (a word with the spaces and marks after it is one step), and
+// just before a word that follows a word and its spaces (a word with the spaces after it is one step), and
 // before a new paragraph (Enter is a step of its own). A space typed first after the cursor moved stays with the word
 // after it (" X" is one step).
 
@@ -17,11 +17,14 @@ export function undoByWords(ed: HTMLElement, host: HTMLElement) {
   let typed = { word: false, sep: false };
   const fresh = () => { typed = { word: false, sep: false }; };
   ed.addEventListener('beforeinput', e => {
+    /* (an input method composing a letter: part of the typing) */
+    if (/Composition/.test(e.inputType)) return;
     if (e.inputType !== 'insertText' || !e.data) { if (e.inputType === 'insertParagraph' || e.inputType === 'insertLineBreak') endTypingStep(host); fresh(); return; }
     const word = /[^\s \p{P}]/u.test(e.data.charAt(0));
     if (word && typed.word && typed.sep) { endTypingStep(host); fresh(); }
     if (/[^\s \p{P}]/u.test(e.data)) typed.word = true;
-    if (/[\s \p{P}]$/u.test(e.data)) typed.sep = true; else if (word) typed.sep = false;
+    /* (a word ends at a space: "don't", "e-mail" and "3.14" are one word) */
+    if (/[\s\u00a0]$/u.test(e.data)) typed.sep = true; else if (word) typed.sep = false;
   });
   ed.addEventListener('input', e => { const t = (e as InputEvent).inputType; if (t === 'insertParagraph' || t === 'insertLineBreak') { endTypingStep(host); fresh(); } });
   /* (the cursor moved by hand: what is typed next starts afresh) */

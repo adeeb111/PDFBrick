@@ -8133,6 +8133,6 @@
   "The table the cursor is in as a chart: its first row and first column are the names, the rest the numbers": "الجدول الذي فيه المؤشر كمخطط: صفه الأول وعموده الأول هما الأسماء، والباقي أرقام",
   "There are no tracked changes in this document.": "لا توجد تغييرات متتبعة في هذا المستند.",
   "Made into a table.": "تم التحويل إلى جدول.",
-  "This PDF stores its Bangla text wrongly; reading the line as it shows…": "هذا الملف يحفظ نصه البنغالي بشكل خاطئ؛ تجري قراءة السطر كما يظهر…",
-  "The line could not be read; its text may come out wrong.": "تعذّرت قراءة السطر؛ قد يظهر نصه بشكل خاطئ."
+  "The line could not be read; its text may come out wrong.": "تعذّرت قراءة السطر؛ قد يظهر نصه بشكل خاطئ.",
+  "This PDF stores its text wrongly; reading the line as it shows…": "هذا الملف يحفظ نصه بشكل خاطئ؛ تجري قراءة السطر كما يظهر…"
 }

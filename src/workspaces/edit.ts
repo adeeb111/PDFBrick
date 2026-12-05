@@ -351,6 +351,8 @@ async function loadPage() {
   const pl = $('.picklayer', root)!; Object.assign(pl.style, { width: `${pageW}px`, height: `${pageH}px`, transform: `scale(${k})` });
   $<HTMLImageElement>('img', box)!.src = await renderer.page(key, state.currentPage, k * (devicePixelRatio || 1));
   $('.pg', root)!.textContent = t('Page {page} of {pages}', { page: state.currentPage + 1, pages: rev.pageCount });
+  /* (the page was drawn again: the document's page lines and count are worked out afresh) */
+  delete $('.editpage', root)!.dataset.sig;
   paintArt(); renderFrames(); updateRibbon(); sizeDocument();
   if (pickText) void showPickable();
   if (docMode()) requestAnimationFrame(() => { const ed = layer.querySelector<HTMLElement>('.ork-box .ork-frame'); if (ed && !W.activeFrame()) { ed.focus({ preventScroll: true }); } });
@@ -367,7 +369,7 @@ function sizeDocument() {
   const h = Math.max(f.h, ed?.offsetHeight ?? 0), n = Math.max(1, Math.ceil((h + 1) / content));
   /* (nothing is touched while the page count and sizes are as they were: a change on every key ends the browser's
      typing step, so Ctrl+Z would take back one letter at a time) */
-  const sig = `${n}|${k}|${mt}|${mb}|${content}`;
+  const sig = `${n}|${k}|${mt}|${mb}|${content}|${currentLang()}`;
   if (box.dataset.sig === sig && box.querySelector('.pagelines')) return;
   box.dataset.sig = sig;
   box.querySelector('.pagelines')?.remove();
@@ -453,6 +455,8 @@ function wireFrame(box: HTMLElement, id: string) {
   ed.addEventListener('paste', e => void onPaste(e, id));
   /* a footnote mark is a mark only: typing at it goes after it, never into it (nor into the next paragraph's copy of it) */
   ed.addEventListener('beforeinput', e => {
+    /* (handled already: tracked typing puts it in itself) */
+    if (e.defaultPrevented) return;
     const sel = getSelection(); if (!sel?.rangeCount || !sel.isCollapsed) return;
     const at = sel.anchorNode, before = at?.nodeType === 1 ? at.childNodes[sel.anchorOffset - 1] as Element | undefined : undefined;
     const sup = (before?.nodeType === 1 && before.matches('sup[data-fn]') ? before as HTMLElement : null) ?? (at?.nodeType === 1 ? at as Element : at?.parentElement)?.closest<HTMLElement>('sup[data-fn]');
@@ -461,8 +465,9 @@ function wireFrame(box: HTMLElement, id: string) {
     if (e.inputType === 'insertText' && e.data) {
       e.preventDefault();
       /* (a space typed there is a fixed one, as the browser makes it, or the line would hide it and put the next letter back in the mark) */
-      /* (put in as the browser's own typing, after the mark, so Ctrl+Z takes it back) */
-      const tx = document.createTextNode('\u200b'); sup.after(tx); r.setStart(tx, 1); r.setEnd(tx, 1);
+      /* (put in as the browser's own typing, after the mark, so Ctrl+Z takes it back; one place-holder, kept) */
+      const nx = sup.nextSibling, tx = nx?.nodeType === 3 && (nx as Text).data.startsWith('\u200b') ? nx as Text : sup.parentNode!.insertBefore(document.createTextNode('\u200b'), sup.nextSibling);
+      r.setStart(tx, 1); r.setEnd(tx, 1);
       sel.removeAllRanges(); sel.addRange(r);
       /* (an empty-looking mark holds the place; it is not kept when the text is saved: text/sanitize.ts) */
       document.execCommand('insertText', false, e.data.replace(/ /g, '\u00a0'));
@@ -661,13 +666,19 @@ async function showPickable() {
 }
 
 /** Covers a line of the PDF's text and puts an editable copy on top in the closest font. */
+let reading = false;
 async function replaceLine(l: Line, all: Line[] = [l]) {
-  const fill = sampleBackground(l);
+  if (reading) return;
+  const fill = sampleBackground(l), pg = state.currentPage, doc = docId();
   /* Bangla (or another Indic script) that the PDF stores wrongly: the line is read by eye, as it shows */
   const I = await import('../text/indic-ocr'), lang = I.ocrLangOf(l.text);
   if (lang && I.brokenIndic(all.map(x => x.text))) {
-    toast(t('This PDF stores its Bangla text wrongly; reading the line as it shows…'));
-    const read = await readLineByEye(l, lang).catch(() => '');
+    toast(t('This PDF stores its text wrongly; reading the line as it shows…'));
+    reading = true;
+    let read = '';
+    try { read = await readLineByEye(l, lang).catch(() => ''); } finally { reading = false; }
+    /* (another page or document opened meanwhile: nothing is put on it) */
+    if (state.currentPage !== pg || docId() !== doc) return;
     if (read) l = { ...l, text: read };
     else toast(t('The line could not be read; its text may come out wrong.'), 'bad');
   }
@@ -692,7 +703,9 @@ async function readLineByEye(l: Line, lang: string): Promise<string> {
   const c = document.createElement('canvas'); c.width = Math.round(w * up); c.height = Math.round(h * up);
   const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high';
   g.drawImage(img, x, y, w, h, 0, 0, c.width, c.height);
-  const [text] = await (await import('../text/indic-ocr')).readBoxes(c, [{ x: 0, y: 0, w: c.width, h: c.height }], lang, 0);
+  /* (the line's own band, not bits of the lines above and below that the margin shows) */
+  const band = { x: 0, y: (l.y * k - y) * up, w: c.width, h: l.h * k * up };
+  const [text] = await (await import('../text/indic-ocr')).readBoxes(c, [band], lang, 0, true);
   return text.trim();
 }
 

@@ -128,7 +128,9 @@ export function loadFace(family: string, bold: boolean, italic: boolean): Promis
 /** First font in family + fallback list that has every character of the text. */
 export async function faceFor(text: string, family: string, bold: boolean, italic: boolean): Promise<LoadedFace | null> {
   const cps = [...text].map(c => c.codePointAt(0)!).filter(c => c > 32 && !(c >= 0x200B && c <= 0x200F));
-  for (const f of [family, ...fallbacksFor(cps)]) {
+  /* (a serif or monospaced family PDFBrick does not carry: the bundled serif or mono first, so it stays that kind) */
+  const kind = /serif|times|roman|georgia|garamond|cambria|book|minion|palatino|baskerville|caslon|didot|bodoni|century/i.test(family) && !/sans/i.test(family) ? ['Noto Serif'] : /mono|courier|consolas|menlo|code/i.test(family) ? ['Noto Sans Mono'] : [];
+  for (const f of [family, ...kind, ...fallbacksFor(cps)]) {
     const lf = await loadFace(f, bold, italic);
     if (lf && cps.every(c => lf.fk.hasGlyphForCodePoint(c))) return lf;
   }

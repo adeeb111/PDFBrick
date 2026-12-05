@@ -125,20 +125,30 @@ function markDeleted(r: Range, root: HTMLElement): Node | null | false {
 
 /* Undo while tracking: the changes are made to the page directly (the browser's own undo does not know them), so each
    box keeps its own steps; typing in one go is one step. */
-type Snap = { html: string; caret: number };
+type Snap = { html: string; caret: Caret };
+/* the cursor as the block it is in (by its place among the box's blocks) and the letters before it there: a count
+   over the whole box is the same at one paragraph's end and the next one's start */
+type Caret = { b: number; at: number };
 const hist = new WeakMap<HTMLElement, { undo: Snap[]; redo: Snap[]; at: number; kind: string; word: boolean; sep: boolean }>();
-const caretIn = (box: HTMLElement) => {
-  const sel = getSelection(); if (!sel?.rangeCount) return 0;
-  const r = document.createRange(); r.selectNodeContents(box);
-  try { r.setEnd(sel.getRangeAt(0).startContainer, sel.getRangeAt(0).startOffset); } catch { return 0; }
-  return r.toString().length;
+const BLK = 'p,li,h1,h2,h3,h4,h5,h6,td,th,pre,blockquote,dt,dd';
+const caretIn = (box: HTMLElement): Caret => {
+  const sel = getSelection(); if (!sel?.rangeCount) return { b: -1, at: 0 };
+  const n = sel.getRangeAt(0).startContainer, blk = elOf(n)?.closest(BLK), blocks = [...box.querySelectorAll(BLK)];
+  const b = blk && box.contains(blk) ? blocks.indexOf(blk) : -1, host = b >= 0 ? blk! : box;
+  const r = document.createRange(); r.selectNodeContents(host);
+  try { r.setEnd(n, sel.getRangeAt(0).startOffset); } catch { return { b: -1, at: 0 }; }
+  return { b, at: r.toString().length };
 };
-const putCaret = (box: HTMLElement, at: number) => {
-  const walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+const putCaret = (box: HTMLElement, c: Caret) => {
+  const host = c.b >= 0 ? box.querySelectorAll(BLK)[c.b] ?? box : box;
+  let at = c.at;
+  const walk = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
   for (let t = walk.nextNode() as Text | null; t; t = walk.nextNode() as Text | null) {
     if (at <= t.data.length) { const r = document.createRange(); r.setStart(t, at); r.collapse(true); const sel = getSelection(); sel?.removeAllRanges(); sel?.addRange(r); return; }
     at -= t.data.length;
   }
+  /* (a block with no text: the cursor at its start) */
+  const r = document.createRange(); r.selectNodeContents(host); r.collapse(true); const sel = getSelection(); sel?.removeAllRanges(); sel?.addRange(r);
 };
 const boxOf = (n: Node, root: HTMLElement) => { const e = elOf(n)?.closest<HTMLElement>('[contenteditable="true"]'); return e && root.contains(e) ? e : root; };
 /* A change this module made (or one it took a step for before the browser made it). Any other change to a box (typing
@@ -153,8 +163,10 @@ function remember(box: HTMLElement, kind: string, text = '') {
      letter in one go is one step */
   const word = /[^\s\u00a0\p{P}]/u.test(text.charAt(0)), newWord = kind === 'type' && word && h.word && h.sep;
   if (kind !== 'type' || h.kind !== 'type') { h.word = false; h.sep = false; }
-  if (kind === 'type') { if (newWord) { h.word = false; h.sep = false; } if (/[^\s\u00a0\p{P}]/u.test(text)) h.word = true; if (/[\s\u00a0\p{P}]$/u.test(text)) h.sep = true; else if (word) h.sep = false; }
-  if (newWord || !((kind === 'type' || kind === 'delete') && h.kind === kind && now - h.at < 1500)) {
+  const step = newWord || !((kind === 'type' || kind === 'delete') && h.kind === kind && now - h.at < 1500);
+  if (step) { h.word = false; h.sep = false; }
+  if (kind === 'type') { if (/[^\s\u00a0\p{P}]/u.test(text)) h.word = true; if (/[\s\u00a0]$/u.test(text)) h.sep = true; else if (word) h.sep = false; }
+  if (step) {
     h.undo.push({ html: box.innerHTML, caret: caretIn(box) });
     /* (at most 200 steps, and no more than about 25 million characters of them: a document with pictures is large) */
     let size = h.undo.reduce((n, x) => n + x.html.length, 0);
@@ -201,6 +213,9 @@ export function trackEdits(root: HTMLElement, on: () => boolean): () => void {
         else { const s = sel.getRangeAt(0); at = { node: s.startContainer, offset: s.startOffset }; }
       }
       e.preventDefault();
+      /* (never inside a footnote's mark: after it) */
+      const mark = elOf(at.node)?.closest('sup[data-fn]');
+      if (mark && root.contains(mark)) at = { node: mark.parentNode!, offset: [...mark.parentNode!.childNodes].indexOf(mark as ChildNode) + 1 };
       if (!text) { changed(); return; }
       // never inside a deletion: the new words go after it
       const inDel = elOf(at.node)?.closest<HTMLElement>('del[data-rev]');
@@ -224,7 +239,8 @@ export function trackEdits(root: HTMLElement, on: () => boolean): () => void {
       if (r.collapsed) sel.modify('extend', back ? 'backward' : 'forward', /Word/.test(e.inputType) ? 'word' : /Line/.test(e.inputType) ? 'lineboundary' : 'character');
       const range = sel.getRangeAt(0);
       if (range.collapsed) return;
-      remember(box, 'delete');
+      /* (a letter at a time is one step for as long as it goes on; a cut, a dragged or a selected deletion one of its own) */
+      remember(box, r.collapsed && /^deleteContent(Backward|Forward)$/.test(e.inputType) ? 'delete' : 'other');
       const res = markDeleted(range, root);
       if (res === false) { if (r.collapsed) { sel.removeAllRanges(); sel.addRange(r); } return; }
       e.preventDefault();

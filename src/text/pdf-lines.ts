@@ -28,7 +28,8 @@ export async function pageLines(docKey: string, page: number): Promise<Line[]> {
     const run: Line = { text: r.text, x: r.rect.origin.x, y: r.rect.origin.y, w: r.rect.size.width, h: r.rect.size.height, size: r.fontSize, family: fam, bold, italic: r.font.italic || /italic|oblique/i.test(r.font.name), color: `#${[c.red, c.green, c.blue].map(v => v.toString(16).padStart(2, '0')).join('')}` };
     const last = lines[lines.length - 1];
     /* runs on the same line with the same size join into one line (right to left too, for Arabic and Hebrew) */
-    const rtl = !!last && RTL.test(run.text) && RTL.test(last.text);
+    /* (numbers and marks in a right-to-left line go with it) */
+    const rtl = !!last && RTL.test(last.text) && (RTL.test(run.text) || /^[\d\s\p{P}\p{S}]+$/u.test(run.text));
     const near = !!last && (rtl ? last.x - (run.x + run.w) < run.size * 1.5 && run.x + run.w <= last.x + last.w + 1 : run.x - (last.x + last.w) < run.size * 1.5 && run.x >= last.x);
     if (last && near && Math.abs(last.y + last.h / 2 - (run.y + run.h / 2)) < Math.max(run.size, last.size) * 0.45 && Math.abs(last.size - run.size) < 0.6) {
       const gap = rtl ? last.x - (run.x + run.w) : run.x - (last.x + last.w);
@@ -39,8 +40,9 @@ export async function pageLines(docKey: string, page: number): Promise<Line[]> {
       if (joined) {
         /* (a space the file has is in the piece's width, so the next piece starts where it ends, give or take the
            point the engine rounds to; the engine's own space leaves a gap) */
-        if (/\S $/.test(prev) && gap > Math.max(1.2, run.size * 0.06)) last.text = last.text.slice(0, -1);
-        last.text += (sawSpace && !last.text.endsWith(' ') ? ' ' : '') + run.text;
+        if (/\S $/.test(prev) && gap > Math.max(1.2, run.size * 0.06) && gap < run.size * 0.2) last.text = last.text.slice(0, -1);
+        /* (a word's gap, wider than between pieces: a space, the file's or not) */
+        last.text += ((sawSpace || gap >= run.size * 0.25) && !last.text.endsWith(' ') ? ' ' : '') + run.text;
       } else last.text += (gap > run.size * 0.15 && !last.text.endsWith(' ') && !run.text.startsWith(' ') ? ' ' : '') + run.text;
       /* (the line's box: from the highest piece's top to the lowest one's bottom) */
       const top = Math.min(last.y, run.y), bottom = Math.max(last.y + last.h, run.y + run.h), left = Math.min(last.x, run.x), right = Math.max(last.x + last.w, run.x + run.w);
@@ -51,7 +53,7 @@ export async function pageLines(docKey: string, page: number): Promise<Line[]> {
   /* a page whose text is drawn scaled down (Chrome prints at three quarters): its sizes are as high as the lines'
      boxes, where a true size is well under the box; the size seen is three quarters */
   const ratios = lines.filter(l => l.h > 0).map(l => l.size / l.h).sort((p, q) => p - q), mid = ratios[Math.floor(ratios.length / 2)];
-  if (mid > 0.92) for (const l of lines) l.size = +(l.size * 0.75).toFixed(2);
+  if (mid > 1.1) for (const l of lines) l.size = +(l.size * 0.75).toFixed(2);
   return lines;
 }
 

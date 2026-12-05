@@ -3923,7 +3923,7 @@
   "This PDF has no text to save (it may be a scan). Run Make searchable (OCR) first, then try again.",
   "This PDF has only a signature field, which are signed rather than filled in: use Sign. Form Studio adds fields to fill in.",
   "This PDF has only {n} signature fields, which are signed rather than filled in: use Sign. Form Studio adds fields to fill in.",
-  "This PDF stores its Bangla text wrongly; reading the line as it shows…",
+  "This PDF stores its text wrongly; reading the line as it shows…",
   "This RAW file has no preview picture inside that can be shown.",
   "This book is protected (DRM), so it cannot be opened.",
   "This box is locked in place. Unlock it first.",
