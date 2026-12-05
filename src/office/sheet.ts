@@ -5,7 +5,7 @@ import { chartSvg, chartData, chartPng, chartFromXml, chartName, CHART_TYPES, ty
 import { PDFDocument, rgb } from 'pdf-lib';
 import { esc, toast } from '../app/dom';
 import { unsavedElsewhere, studioUnsaved } from '../app/state';
-import { Calc, show, addr, colName, colIndex, sheetRef, formulaSteps, Err, literal, parseRef, type Val } from './formula';
+import { Calc, show, formatText, addr, colName, colIndex, sheetRef, formulaSteps, Err, literal, parseRef, type Val } from './formula';
 import { newSheet, sheetName, key, unkey, formulaCells, type FilterCond, used, parseDelimited, shiftRefs, shiftFormula, moveRefs, renameSheet, sheetNameProblem, toDelimited, readXlsx, writeNotes, writeXlsx, bookToJson, bookFromJson, readNotes, MAX_SHEETS, type Sheet, type Style, type Edge } from './sheet-io';
 import { currentProject, keepWorkbook, noteShift, forgetShifts, type Workbook } from '../project/project';
 import { Stamper } from '../tools/_text';
@@ -298,7 +298,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       const tf = tbs.length ? tableFill(r, c) : '';
       const sp = !raw && calc.spilled(s.name, r, c), spk = sparkAt?.get(addr(r, c));
       if (!always && !raw && !sp && !st && !span && !cfl && !tf && !spk) return '';
-      const v = raw || sp ? calc.value(s.name, r, c) : null, txt = show(v, raw || sp ? calc.fmtAt(s.name, r, c, st?.fmt) : st?.fmt, st?.cur);
+      const v = raw || sp ? calc.value(s.name, r, c) : null, txt = xlShow(v, st) ?? show(v, raw || sp ? calc.fmtAt(s.name, r, c, st?.fmt) : st?.fmt, st?.cur);
       const align = st?.align ?? defaultAlign(v, v instanceof Err, rtl);
       return `<div class="cell${v instanceof Err ? ' err' : ''}${span ? ' merged' : ''}${cls}" dir="auto" style="${rtl ? 'right' : 'left'}:${x}px;top:${y}px;width:${span ? span.w : width(c)}px;${span ? `height:${span.h}px;line-height:${span.h}px;` : ''}text-align:${align};${!st?.fill && !cfl?.fill ? tf : ''}${st?.b || cfl?.b ? 'font-weight:700;' : ''}${st?.i || cfl?.i ? 'font-style:italic;' : ''}${cfl?.color ? `color:${cfl.color};` : st?.color ? `color:${st.color};` : ''}${cfl?.fill ? `background:${cfl.fill};` : st?.fill ? `background:${st.fill};` : ''}${cfl?.bar ? `background-image:linear-gradient(to ${rtl ? 'left' : 'right'},${cfl.barColor}99 ${Math.round(cfl.bar * 100)}%,transparent ${Math.round(cfl.bar * 100)}%);` : ''}${st?.bd ? edgesCss(st.bd, rtl) : ''}">${spk ? sparkSvg(refCells(book, calc, spk.src, s.name).map(chartNum), spk.type, span ? span.w : width(c), span ? span.h : ROW_H, spk.color) : ''}${esc(txt)}</div>`;
     };
@@ -647,7 +647,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   // ---- charts: drawn from their cells every time the cells change
   const chartsEl = el.querySelector<HTMLElement>('.gcharts')!;
   let chartSig = '';
-  const chartCells = (ch: Chart) => { const out: string[][] = []; for (let r = ch.range.r; r <= ch.range.r2; r++) { const row: string[] = []; for (let c = ch.range.c; c <= ch.range.c2; c++) row.push(sheet().cells.has(key(r, c)) || calc.spilled(sheet().name, r, c) ? show(calc.value(sheet().name, r, c), calc.fmtAt(sheet().name, r, c)) : ''); out.push(row); } return out; };
+  const chartCells = (ch: Chart) => { const out: string[][] = []; for (let r = ch.range.r; r <= ch.range.r2; r++) { const row: string[] = []; for (let c = ch.range.c; c <= ch.range.c2; c++) row.push(sheet().cells.has(key(r, c)) || calc.spilled(sheet().name, r, c) ? chartText(calc.value(sheet().name, r, c), calc.fmtAt(sheet().name, r, c)) : ''); out.push(row); } return out; };
   const svgOf = (ch: Chart) => chartSvg(ch.type, chartData(chartCells(ch), chartNum), ch.title, ch.w, ch.h, ch.opts);
   /* the workbook's own charts and pictures, where Excel puts them (shown as they are; Excel keeps them on saving) */
   const artHtml = () => (sheet().art ?? []).map(a => {
@@ -734,7 +734,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   const stableJson = (v: unknown) => JSON.stringify(v);
   // ---- sorting and filtering (office/sheet-data.ts does the work)
   const cellValue = (r: number, c: number): unknown => { const s = sheet(); return s.cells.get(key(r, c)) || calc.spilled(s.name, r, c) ? calc.value(s.name, r, c) : null; };
-  const shownText = (r: number, c: number) => { const s = sheet(), raw = s.cells.get(key(r, c)); if (!raw && !calc.spilled(s.name, r, c)) return ''; const st = s.styles.get(key(r, c)); return show(calc.value(s.name, r, c), calc.fmtAt(s.name, r, c, st?.fmt), st?.cur); };
+  const shownText = (r: number, c: number) => { const s = sheet(), raw = s.cells.get(key(r, c)); if (!raw && !calc.spilled(s.name, r, c)) return ''; const st = s.styles.get(key(r, c)), v = calc.value(s.name, r, c); return xlShow(v, st) ?? show(v, calc.fmtAt(s.name, r, c, st?.fmt), st?.cur); };
   const lang = () => document.documentElement.lang || undefined;
   /** The block a Data command works on: the filter's when the cursor is in it, the selection, or the filled block around the cursor. */
   const block = (): { b: Box; header: boolean } => {
@@ -1848,6 +1848,18 @@ function tableSheet(t: Table, name: string): Sheet {
 }
 
 /** A chart's number from a shown value: 1,234 or $1.50, and a shown 12.5% is the value 0.125. */
+/** A cell as a chart reads it: a number as the number itself (never its shown text, whose separators differ by
+ *  language: 1 200,50 $ is 1200.5, not 120050), a date or a time as shown (they name the categories). */
+const chartText = (v: Val, f: ReturnType<Calc['fmtAt']>) => (typeof v === 'number' && f !== 'date' && f !== 'time' ? String(v) : show(v, f));
+/* Excel's own number format, kept from the file while the cell's format was not changed here: a number shown as
+   Excel shows it (#,##0 with no decimals, 0.0, 0% whole, accounting brackets). Dates and times keep the app's way. */
+const BUILTIN: Record<number, string> = { 1: '0', 2: '0.00', 3: '#,##0', 4: '#,##0.00', 9: '0%', 10: '0.00%', 11: '0.00E+00', 37: '#,##0 ;(#,##0)', 38: '#,##0 ;(#,##0)', 39: '#,##0.00;(#,##0.00)', 40: '#,##0.00;(#,##0.00)', 48: '##0.0E+0' };
+function xlShow(v: Val, st: { fmt?: string; xl?: { code: string; fmt?: string } } | undefined): string | undefined {
+  if (typeof v !== 'number' || !st?.xl || st.xl.fmt !== st.fmt || st.fmt === 'date' || st.fmt === 'time') return undefined;
+  const b = /^builtin:(\d+)$/.exec(st.xl.code), code = b ? BUILTIN[Number(b[1])] : st.xl.code;
+  if (!code || /\[\$/.test(code) || /[dmyhs]/i.test(code.replace(/"[^"]*"|\[[^\]]*\]/g, '')) || /\?\/\?|#\/#/.test(code)) return undefined;
+  try { return formatText(v, code); } catch { return undefined; }
+}
 export const chartNum = (v: string) => (v.trim() !== '' && !isNaN(Number(v.replace(/[,$€£%\s]/g, ''))) ? Number(v.replace(/[,$€£%\s]/g, '')) / (/%\s*$/.test(v) ? 100 : 1) : null);
 
 /** Prints the used part of every sheet: rows split over pages, wide sheets turned landscape and scaled to fit. */

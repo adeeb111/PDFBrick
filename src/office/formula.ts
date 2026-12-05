@@ -224,7 +224,10 @@ const num = (v: Val): number | Err => {
 /** A number as text, as Excel turns one into text: at most 15 significant digits (0.1+0.2 is "0.3"). */
 export const numText = (n: number): string => {
   if (Number.isInteger(n) && Math.abs(n) < 1e15) return String(n);
-  return String(Number(n.toPrecision(15))).replace(/e([+-])(\d)$/, 'e$10$2').toUpperCase();
+  const r = Number(n.toPrecision(15));
+  /* (16 digits or more before the point: written with E, as Excel shows 1E+15) */
+  if (Math.abs(r) >= 1e15) return r.toExponential().replace(/e\+?/, 'E+').replace('E+-', 'E-');
+  return String(r).replace(/e([+-])(\d)$/, 'e$10$2').toUpperCase();
 };
 const str = (v: Val) => (v === null ? '' : typeof v === 'boolean' ? (v ? 'TRUE' : 'FALSE') : typeof v === 'number' ? numText(v) : String(v));
 
@@ -311,7 +314,7 @@ export function typedFmt(raw: string): NumFmt | undefined {
 
 /** Functions that work on numbers: text, TRUE and FALSE in their ranges are left out, as in Excel (=SUM over
  *  "12 apples" and 5 is 5, never 17). */
-const NUMERIC = new Set(['SUM', 'PRODUCT', 'SUMPRODUCT', 'AVERAGE', 'MAX', 'MIN', 'MEDIAN', 'MODE', 'MODE.SNGL', 'STDEV', 'STDEV.S', 'STDEV.P', 'STDEVP', 'VAR', 'VAR.S', 'VAR.P', 'VARP', 'GEOMEAN', 'HARMEAN', 'AVEDEV', 'DEVSQ', 'LARGE', 'SMALL', 'KURT', 'SKEW', 'PERCENTILE', 'PERCENTILE.INC', 'PERCENTILE.EXC', 'QUARTILE', 'QUARTILE.INC', 'QUARTILE.EXC', 'SUMSQ']);
+const NUMERIC = new Set(['SUM', 'PRODUCT', 'SUMPRODUCT', 'AVERAGE', 'MAX', 'MIN', 'MEDIAN', 'MODE', 'MODE.SNGL', 'STDEV', 'STDEV.S', 'STDEV.P', 'STDEVP', 'VAR', 'VAR.S', 'VAR.P', 'VARP', 'GEOMEAN', 'HARMEAN', 'AVEDEV', 'DEVSQ', 'LARGE', 'SMALL', 'KURT', 'SKEW', 'PERCENTILE', 'PERCENTILE.INC', 'PERCENTILE.EXC', 'QUARTILE', 'QUARTILE.INC', 'QUARTILE.EXC', 'SUMSQ', 'NPV']);
 /** Functions that pick cells out of a range: an error elsewhere in the range does not matter, only in what they use. */
 const LOOKUP = new Set(['VLOOKUP', 'HLOOKUP', 'LOOKUP', 'MATCH', 'INDEX', 'CHOOSE', 'ROWS', 'COLUMNS', 'XLOOKUP']);
 /** Functions that count: errors are counted (COUNTA) or skipped (COUNT), never passed on. */
@@ -835,11 +838,14 @@ export class Calc {
       const rank = (o: Val) => (typeof o === 'number' ? 0 : typeof o === 'string' ? 1 : 2);
       if (rank(a0) !== rank(b0)) { const p = rank(a0), q = rank(b0); return op === '=' ? false : op === '<>' ? true : op === '<' ? p < q : op === '>' ? p > q : op === '<=' ? p <= q : p >= q; }
       const x = typeof a0 === 'string' && typeof b0 === 'string' ? a0.toLowerCase() : a0, y = typeof a0 === 'string' && typeof b0 === 'string' ? b0.toLowerCase() : b0;
+      /* (numbers compare to 15 significant digits, as in Excel: 0.1+0.2=0.3 is TRUE) */
+      if (typeof x === 'number' && typeof y === 'number' && same15(x, y)) return op === '=' || op === '<=' || op === '>=';
       return op === '=' ? x === y : op === '<>' ? x !== y : op === '<' ? x < y : op === '>' ? x > y : op === '<=' ? x <= y : x >= y;
     }
     const a = num(A), b = num(B);
     if (a instanceof Err) return a; if (b instanceof Err) return b;
     if (op === '/' && b === 0) return ERR.div;
+    if (op === '^' && a === 0 && b <= 0) return b === 0 ? ERR.num : ERR.div;
     const out = op === '+' ? a + b : op === '-' ? a - b : op === '*' ? a * b : op === '/' ? a / b : Math.pow(a, b);
     // too large, or a negative number to a fractional power: Excel's #NUM!, never Infinity or NaN
     return Number.isFinite(out) ? out : ERR.num;
@@ -896,8 +902,12 @@ export class Calc {
     if (CRIT_FNS.has(name)) return this.criteria(name, n, sheet);
     if ((name === 'VLOOKUP' || name === 'HLOOKUP') && n.args[3] && n.args.length === 4) { const v = this.exactLookup(name, n, sheet); if (v !== undefined) return v; }
     if (name === 'MATCH' && n.args.length === 3) { const v = this.exactMatch(n, sheet); if (v !== undefined) return v; }
+    /* COUNT: numbers in ranges and cells; typed straight in, a number in text or a truth value counts too (Excel) */
+    if (name === 'COUNT') { let c = 0; for (const a of n.args) { const v = this.eval(a, sheet); if (isArr(v)) c += (v as Val[][]).flat().filter(x => typeof x === 'number').length; else if (a.k === 'ref' || a.k === 'range') c += typeof v === 'number' ? 1 : 0; else if (v !== null && !(v instanceof Err) && !(num(v) instanceof Err)) c++; } return c; }
     if (name in AGG) return this.aggregate(name, n, sheet);
-    const fn = (F as unknown as Record<string, unknown>)[name] ?? (F as unknown as Record<string, Record<string, unknown>>)[name.split('.')[0]]?.[name.split('.')[1]];
+    /* (an older name, and one formula.js keeps nested: NORM.S.DIST is F.NORM.S.DIST) */
+    if (name in ALIAS && !(name in OWN)) return this.call({ ...n, name: ALIAS[name] }, sheet);
+    const fn = name.split('.').reduce<unknown>((o, k) => (o && typeof o === 'object' || typeof o === 'function' ? (o as Record<string, unknown>)[k] : undefined), F as unknown);
     if (typeof fn !== 'function' && !(name in OWN)) return ERR.name;
     const args = n.args.map(a => this.eval(a, sheet));
     if (args.some(a => a instanceof Lambda)) return ERR.calc;
@@ -1387,14 +1397,32 @@ interface Box { sheet: string; r1: number; c1: number; r2: number; c2: number }
 /** The functions with Excel's criteria, worked out here (formula.js has no wildcards). */
 const CRIT_FNS = new Set(['COUNTIF', 'COUNTIFS', 'SUMIF', 'SUMIFS', 'AVERAGEIF', 'AVERAGEIFS']);
 /** Excel's text pattern as a test: * any text, ? any one character, ~ before either (or itself) for the sign. */
-export function wildRx(p: string): RegExp {
-  let out = '';
+/** Excel's wildcards (* any run, ? one character, ~ before either for itself), matched against the whole text, case
+ *  aside. A plain step-by-step match: a pattern like *a*a*a*b never takes long (a regular expression could take
+ *  seconds on a crafted file). */
+export function wildRx(p: string): { test: (s: string) => boolean } {
+  type Tok = { k: 'c'; c: string } | { k: '?' } | { k: '*' };
+  const toks: Tok[] = [];
   for (let i = 0; i < p.length; i++) {
     const ch = p[i];
-    if (ch === '~' && i + 1 < p.length && '*?~'.includes(p[i + 1])) { out += `\\${p[++i]}`; continue; }
-    out += ch === '*' ? '[\\s\\S]*' : ch === '?' ? '[\\s\\S]' : ch.replace(/[.+^${}()|[\]\\*?/]/g, '\\$&');
+    if (ch === '~' && i + 1 < p.length && '*?~'.includes(p[i + 1])) { toks.push({ k: 'c', c: p[++i].toLowerCase() }); continue; }
+    if (ch === '*') { if (toks.at(-1)?.k !== '*') toks.push({ k: '*' }); } else if (ch === '?') toks.push({ k: '?' }); else toks.push({ k: 'c', c: ch.toLowerCase() });
   }
-  return new RegExp(`^${out}$`, 'i');
+  return {
+    test(text: string) {
+      const s = [...text.toLowerCase()];
+      let i = 0, j = 0, star = -1, back = 0;
+      while (i < s.length) {
+        const t = toks[j];
+        if (t && (t.k === '?' || (t.k === 'c' && t.c === s[i]))) { i++; j++; }
+        else if (t && t.k === '*') { star = j++; back = i; }
+        else if (star >= 0) { j = star + 1; i = ++back; }
+        else return false;
+      }
+      while (toks[j]?.k === '*') j++;
+      return j === toks.length;
+    },
+  };
 }
 /** Where a value is in a list, matched exactly: numbers as numbers, text whatever its case and with wildcards. A blank
  *  looked for is never found (Excel's #N/A). */
@@ -1404,12 +1432,12 @@ function findExact(want: Val, list: Val[]): number {
     const rx = /[*?~]/.test(want) ? wildRx(want) : null, w = want.toLowerCase();
     return list.findIndex(v => typeof v === 'string' && (rx ? rx.test(v) : v.toLowerCase() === w));
   }
-  return list.findIndex(v => v === want);
+  return typeof want === 'number' ? list.findIndex(v => typeof v === 'number' && same15(v, want)) : list.findIndex(v => v === want);
 }
 /** A criterion as a test of one cell (">5", "<>x", "a*", "", 5, TRUE, or a blank cell, read as 0). */
 function critTest(c: Val): (v: Val) => boolean {
   if (c === null) c = 0;
-  if (typeof c === 'number') return v => (typeof v === 'number' ? v === c : typeof v === 'string' && v.trim() !== '' && Number(v) === c);
+  if (typeof c === 'number') { const k = c; return v => (typeof v === 'number' ? same15(v, k) : typeof v === 'string' && v.trim() !== '' && Number(v) === k); }
   if (typeof c === 'boolean') return v => v === c;
   if (c instanceof Err) { const code = c.code; return v => v instanceof Err && v.code === code; }
   const m = /^(<=|>=|<>|=|<|>)?([\s\S]*)$/.exec(c)!, op = m[1] ?? '', rest = m[2];
@@ -1422,7 +1450,7 @@ function critTest(c: Val): (v: Val) => boolean {
   if (typeof lit === 'boolean' && (op === '' || op === '=' || op === '<>')) return v => (v === lit) === (op !== '<>');
   if (/^#[A-Z/0!?]+$/i.test(rest.trim()) && (op === '' || op === '=' || op === '<>')) { const code = rest.trim().toUpperCase(); return v => (v instanceof Err && v.code === code) === (op !== '<>'); }
   if (n !== null) {
-    const same = (v: Val) => (typeof v === 'number' ? v === n : typeof v === 'string' && v.trim() !== '' && Number(v) === n);
+    const same = (v: Val) => (typeof v === 'number' ? same15(v, n) : typeof v === 'string' && v.trim() !== '' && Number(v) === n);
     switch (op) {
       case '': case '=': return same;
       case '<>': return v => !same(v);
@@ -1654,6 +1682,7 @@ const OWN: Record<string, (a: Val[]) => Val> = {
     return s.slice(0, at) + t + s.slice(at + f.length);
   },
   TEXT: ([v, fmt]) => {
+    if (typeof v === 'boolean') return v ? 'TRUE' : 'FALSE';
     const f = str(fmt), x = typeof v === 'number' ? v : num(v);
     if (x instanceof Err) return typeof v === 'string' ? (f.includes('@') ? f.replace(/@/g, v) : v) : x;
     return formatText(x, f);
@@ -1682,6 +1711,147 @@ function datePart(v: Val, part: 'y' | 'm' | 'd'): Val {
   const d = fromExcelDate(n);
   return part === 'y' ? d.getUTCFullYear() : part === 'm' ? d.getUTCMonth() + 1 : d.getUTCDate();
 }
+
+/* ---- Excel's own answers where formula.js differs (checked against Excel's documented behaviour) ---- */
+/** The numbers of a block (or a value): text, truth values and blanks in it left out; an error kept. */
+const nums = (vs: Val[]): (number | Err)[] => vs.flatMap(v => (isArr(v) ? (v as Val[][]).flat() : [v])).filter((x): x is number | Err => typeof x === 'number' || x instanceof Err);
+const firstErr = (xs: (number | Err)[]) => xs.find((x): x is Err => x instanceof Err);
+/** A number moved k places along (x * 10^k) through its decimal form, so 1.005 is 1.005 and not 1.00499…, and very
+ *  small or very large numbers keep their digits. */
+const shift = (x: number, k: number) => { const [m, e] = x.toExponential().split('e'); return Number(`${m}e${Number(e) + k}`); };
+/** Rounds at a number of decimals (half away from zero), without binary fractions getting in the way (1.005 → 1.01). */
+const roundTo = (x: number, d: number, how: 'near' | 'up' | 'down' = 'near'): number => {
+  if (x === 0 || !Number.isFinite(x)) return x;
+  const k = Math.trunc(d), a = Number(Math.abs(x).toPrecision(15)), s = shift(a, k);
+  const r = how === 'near' ? Math.floor(s + 0.5) : how === 'up' ? Math.ceil(s) : Math.floor(s);
+  return Math.sign(x) * shift(r, -k);
+};
+const round3 = (how: 'near' | 'up' | 'down') => ([v, d]: Val[]): Val => {
+  const x = num(v), k = d === undefined || d === null ? 0 : num(d);
+  if (x instanceof Err) return x; if (k instanceof Err) return k;
+  return roundTo(x, k, how);
+};
+/** Two numbers equal as Excel sees them: to 15 significant digits (0.1+0.2 = 0.3). */
+export const same15 = (a: number, b: number) => a === b || Number(a.toPrecision(15)) === Number(b.toPrecision(15));
+const serialOf = (y: number, m: number, d: number) => {
+  /* (Excel's calendar: day 1 is 1 January 1900, and it counts a 29 February 1900 that never was) */
+  const y2 = y + Math.floor((m - 1) / 12), m2 = ((m - 1) % 12 + 12) % 12;
+  const start = (Date.UTC(y2, m2, 1) - Date.UTC(1899, 11, 31)) / 864e5;
+  return (y2 > 1900 || (y2 === 1900 && m2 >= 2) ? start + 1 : start) + d - 1;
+};
+const ymd = (n: number): [number, number, number] => { const y = datePart(n, 'y'), m = datePart(n, 'm'), d = datePart(n, 'd'); return [y as number, m as number, d as number]; };
+const serialArg = (v: Val): number | Err => { const x = typeof v === 'string' ? OWN.DATEVALUE([v]) : num(v); return x instanceof Err ? x : typeof x === 'number' ? Math.floor(x) : ERR.val; };
+const dow = (serial: number) => ((Math.floor(serial) % 7) + 6) % 7; /* 0 Sunday … 6 Saturday, as Excel counts (WEEKDAY(1) is Sunday) */
+const textArg = (v: Val) => str(v);
+const fixedText = (x: number, d: number, commas: boolean) => {
+  const r = roundTo(x, d, 'near'), places = Math.max(0, Math.trunc(d));
+  return Math.abs(r).toLocaleString('en-US', { minimumFractionDigits: places, maximumFractionDigits: places, useGrouping: commas });
+};
+Object.assign(OWN, {
+  ROUND: round3('near'), ROUNDUP: round3('up'), ROUNDDOWN: round3('down'),
+  MOD: ([a, b]: Val[]) => { const x = num(a), y = num(b); if (x instanceof Err) return x; if (y instanceof Err) return y; if (y === 0) return ERR.div; const r = x - y * Math.floor(x / y); return Math.abs(r) < 1e-12 * Math.abs(y) ? 0 : Number(r.toPrecision(15)); },
+  'ISO.CEILING': ([a, b]: Val[]) => { const x = num(a), s = b === undefined || b === null ? 1 : num(b); if (x instanceof Err) return x; if (s instanceof Err) return s; if (s === 0) return 0; const k = Math.abs(s); return Math.ceil(Number((x / k).toPrecision(15))) * k; },
+  POWER: ([a, b]: Val[]) => { const x = num(a), y = num(b); if (x instanceof Err) return x; if (y instanceof Err) return y; if (x === 0 && y === 0) return ERR.num; if (x === 0 && y < 0) return ERR.div; const r = Math.pow(x, y); return Number.isFinite(r) ? r : ERR.num; },
+  LOG: ([a, b]: Val[]) => { const x = num(a), base = b === undefined || b === null ? 10 : num(b); if (x instanceof Err) return x; if (base instanceof Err) return base; if (x <= 0 || base <= 0) return ERR.num; if (base === 1) return ERR.div; return Math.log(x) / Math.log(base); },
+  FACT: ([a]: Val[]) => { const x = num(a); if (x instanceof Err) return x; if (x < 0) return ERR.num; let r = 1; for (let i = 2; i <= Math.trunc(x); i++) r *= i; return Number.isFinite(r) ? r : ERR.num; },
+  SUMPRODUCT: (args: Val[]) => {
+    const A = args.map(asArr); if (!A.length) return ERR.val;
+    const R = A[0].length, C = A[0][0]?.length ?? 0;
+    if (A.some(a => a.length !== R || (a[0]?.length ?? 0) !== C)) return ERR.val;
+    let s = 0;
+    for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) { let p = 1; for (const a of A) { const v = a[r][c]; if (v instanceof Err) return v; p *= typeof v === 'number' ? v : 0; } s += p; }
+    return s;
+  },
+  MAXA: (args: Val[]) => { const xs: number[] = []; for (const v of args) { if (isArr(v)) { for (const x of (v as Val[][]).flat()) { if (x instanceof Err) return x; if (typeof x === 'number') xs.push(x); else if (typeof x === 'boolean') xs.push(x ? 1 : 0); else if (typeof x === 'string') xs.push(0); } } else { if (v === null) continue; const n = num(v); if (n instanceof Err) return n; xs.push(n); } } return xs.length ? Math.max(...xs) : 0; },
+  MINA: (args: Val[]) => { const xs: number[] = []; for (const v of args) { if (isArr(v)) { for (const x of (v as Val[][]).flat()) { if (x instanceof Err) return x; if (typeof x === 'number') xs.push(x); else if (typeof x === 'boolean') xs.push(x ? 1 : 0); else if (typeof x === 'string') xs.push(0); } } else { if (v === null) continue; const n = num(v); if (n instanceof Err) return n; xs.push(n); } } return xs.length ? Math.min(...xs) : 0; },
+  'RANK.EQ': ([v, ref, order]: Val[]) => { const x = num(v); if (x instanceof Err) return x; const xs = nums([ref]); const e = firstErr(xs); if (e) return e; const o = order === undefined || order === null ? 0 : num(order); if (o instanceof Err) return o; if (!(xs as number[]).some(n => same15(n, x))) return ERR.na; return 1 + (xs as number[]).filter(n => (o ? n < x : n > x) && !same15(n, x)).length; },
+  CORREL: ([a, b]: Val[]) => {
+    const A = asArr(a).flat(), B = asArr(b).flat(); if (A.length !== B.length) return ERR.na;
+    const xs: number[] = [], ys: number[] = [];
+    for (let i = 0; i < A.length; i++) { const p = A[i], q = B[i]; if (p instanceof Err) return p; if (q instanceof Err) return q; if (typeof p === 'number' && typeof q === 'number') { xs.push(p); ys.push(q); } }
+    if (xs.length < 2) return ERR.div;
+    const mx = xs.reduce((s, v) => s + v, 0) / xs.length, my = ys.reduce((s, v) => s + v, 0) / ys.length;
+    let sxy = 0, sxx = 0, syy = 0; for (let i = 0; i < xs.length; i++) { sxy += (xs[i] - mx) * (ys[i] - my); sxx += (xs[i] - mx) ** 2; syy += (ys[i] - my) ** 2; }
+    return sxx === 0 || syy === 0 ? ERR.div : sxy / Math.sqrt(sxx * syy);
+  },
+  LARGE: ([a, k]: Val[]) => { const xs = nums([a]); const e = firstErr(xs); if (e) return e; const n = num(k); if (n instanceof Err) return n; const i = Math.ceil(n); if (i < 1 || i > xs.length) return ERR.num; return (xs as number[]).sort((p, q) => q - p)[i - 1]; },
+  SMALL: ([a, k]: Val[]) => { const xs = nums([a]); const e = firstErr(xs); if (e) return e; const n = num(k); if (n instanceof Err) return n; const i = Math.ceil(n); if (i < 1 || i > xs.length) return ERR.num; return (xs as number[]).sort((p, q) => p - q)[i - 1]; },
+  MEDIAN: (args: Val[]) => { const xs = nums(args); const e = firstErr(xs); if (e) return e; if (!xs.length) return ERR.num; const s = (xs as number[]).sort((p, q) => p - q), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; },
+  'MODE.SNGL': (args: Val[]) => { const xs = nums(args); const e = firstErr(xs); if (e) return e; const seen = new Map<number, number>(); let best: number | null = null, n = 1; for (const x of xs as number[]) { const c = (seen.get(x) ?? 0) + 1; seen.set(x, c); if (c > n) { n = c; best = x; } } return best === null ? ERR.na : best; },
+  GEOMEAN: (args: Val[]) => { const xs = nums(args); const e = firstErr(xs); if (e) return e; if (!xs.length || (xs as number[]).some(x => x <= 0)) return ERR.num; return Math.exp((xs as number[]).reduce((s, x) => s + Math.log(x), 0) / xs.length); },
+  HARMEAN: (args: Val[]) => { const xs = nums(args); const e = firstErr(xs); if (e) return e; if (!xs.length || (xs as number[]).some(x => x <= 0)) return ERR.num; return xs.length / (xs as number[]).reduce((s, x) => s + 1 / x, 0); },
+  FREQUENCY: ([data, bins]: Val[]) => { const xs = nums([data]), bs = nums([bins]); const e = firstErr(xs) ?? firstErr(bs); if (e) return e; const b = [...(bs as number[])].sort((p, q) => p - q), out = new Array(b.length + 1).fill(0); for (const x of xs as number[]) { const i = b.findIndex(v => x <= v); out[i < 0 ? b.length : i]++; } return out.map(v => [v]); },
+  LINEST: ([ys, xs0]: Val[]) => { const Y = nums([ys]) as number[], X = xs0 === undefined || xs0 === null ? Y.map((_, i) => i + 1) : nums([xs0]) as number[]; if (firstErr(Y as never) || firstErr(X as never)) return ERR.val; if (X.length !== Y.length || X.length < 2) return ERR.ref; const mx = X.reduce((s, v) => s + v, 0) / X.length, my = Y.reduce((s, v) => s + v, 0) / Y.length; let sxy = 0, sxx = 0; for (let i = 0; i < X.length; i++) { sxy += (X[i] - mx) * (Y[i] - my); sxx += (X[i] - mx) ** 2; } if (sxx === 0) return ERR.div; const m = sxy / sxx; return [[m, my - m * mx]]; },
+  TREND: ([ys, xs0, nx]: Val[]) => { const L = OWN.LINEST([ys, xs0 ?? null]); if (L instanceof Err || !isArr(L)) return L; const [m, b] = (L as number[][])[0]; const X = nx === undefined || nx === null ? (xs0 === undefined || xs0 === null ? (nums([ys]) as number[]).map((_, i) => i + 1) : nums([xs0]) as number[]) : nums([nx]) as number[]; return X.map(x => [m * x + b]); },
+  LEN: ([v]: Val[]) => (v instanceof Err ? v : [...textArg(v)].length),
+  UPPER: ([v]: Val[]) => (v instanceof Err ? v : textArg(v).toUpperCase()),
+  LOWER: ([v]: Val[]) => (v instanceof Err ? v : textArg(v).toLowerCase()),
+  TRIM: ([v]: Val[]) => (v instanceof Err ? v : textArg(v).replace(/ +/g, ' ').trim()),
+  PROPER: ([v]: Val[]) => (v instanceof Err ? v : textArg(v).toLowerCase().replace(/(^|[^\p{L}])(\p{L})/gu, (_m, a: string, b: string) => a + b.toUpperCase())),
+  CONCAT: (args: Val[]) => { let s = ''; for (const v of args) for (const x of asArr(v).flat()) { if (x instanceof Err) return x; s += textArg(x); } return s.length > 32767 ? ERR.val : s; },
+  CONCATENATE: (args: Val[]) => { let s = ''; for (const v of args) { const x = isArr(v) ? asArr(v)[0][0] : v; if (x instanceof Err) return x; s += textArg(x); } return s; },
+  TEXTJOIN: ([sep, skip, ...rest]: Val[]) => { const d = textArg(sep), ig = truth(skip ?? true); if (ig instanceof Err) return ig; const parts: string[] = []; for (const v of rest) for (const x of asArr(v).flat()) { if (x instanceof Err) return x; const t = textArg(x); if (ig && t === '') continue; parts.push(t); } const s = parts.join(d); return s.length > 32767 ? ERR.val : s; },
+  LEFT: ([v, n]: Val[]) => { const k = n === undefined || n === null ? 1 : num(n); if (k instanceof Err) return k; if (k < 0) return ERR.val; return [...textArg(v)].slice(0, Math.trunc(k)).join(''); },
+  RIGHT: ([v, n]: Val[]) => { const k = n === undefined || n === null ? 1 : num(n); if (k instanceof Err) return k; if (k < 0) return ERR.val; const c = [...textArg(v)]; return Math.trunc(k) ? c.slice(-Math.trunc(k)).join('') : ''; },
+  MID: ([v, at, n]: Val[]) => { const a = num(at), k = num(n); if (a instanceof Err) return a; if (k instanceof Err) return k; if (a < 1 || k < 0) return ERR.val; return [...textArg(v)].slice(Math.trunc(a) - 1, Math.trunc(a) - 1 + Math.trunc(k)).join(''); },
+  REPT: ([v, n]: Val[]) => { const k = num(n); if (k instanceof Err) return k; if (k < 0) return ERR.val; const s = textArg(v).repeat(Math.trunc(k)); return s.length > 32767 ? ERR.val : s; },
+  FIND: ([f, v, at]: Val[]) => { const s = textArg(v), w = textArg(f), a = at === undefined || at === null ? 1 : num(at); if (a instanceof Err) return a; if (a < 1 || a > s.length + 1) return ERR.val; const i = s.indexOf(w, Math.trunc(a) - 1); return i < 0 ? ERR.val : i + 1; },
+  SEARCH: ([f, v, at]: Val[]) => { const s = textArg(v), w = textArg(f), a = at === undefined || at === null ? 1 : num(at); if (a instanceof Err) return a; if (a < 1 || a > s.length + 1) return ERR.val; if (!/[*?~]/.test(w)) { const i = s.toLowerCase().indexOf(w.toLowerCase(), Math.trunc(a) - 1); return i < 0 ? ERR.val : i + 1; } const g = wildRx(`${w}*`); for (let i = Math.trunc(a) - 1; i <= s.length; i++) if (g.test(s.slice(i))) return i + 1; return ERR.val; },
+  VALUE: ([v]: Val[]) => {
+    if (v instanceof Err) return v; if (typeof v === 'number') return v; if (v === null) return 0; if (typeof v === 'boolean') return ERR.val;
+    let s = v.trim(), neg = false; const paren = /^\((.*)\)$/.exec(s); if (paren) { s = paren[1]; neg = true; }
+    const tm = /^(\d{1,2}):(\d{2})(?::(\d{2}(?:\.\d+)?))?\s*(am|pm)?$/i.exec(s);
+    if (tm) { let h = Number(tm[1]); if (tm[4]) { if (h > 12) return ERR.val; h = h % 12 + (/pm/i.test(tm[4]) ? 12 : 0); } return (h * 3600 + Number(tm[2]) * 60 + Number(tm[3] ?? 0)) / 86400; }
+    const x = s === '' ? 0 : literal(s); return typeof x === 'number' ? (neg ? -x : x) : ERR.val;
+  },
+  TIMEVALUE: ([v]: Val[]) => { if (typeof v !== 'string') return ERR.val; const s = v.trim().replace(/^.*?\s(?=\d{1,2}:)/, ''); const x = OWN.VALUE([s]); return typeof x === 'number' && /:/.test(s) ? x - Math.floor(x) : ERR.val; },
+  FIXED: ([v, d, nc]: Val[]) => { const x = num(v), k = d === undefined || d === null ? 2 : num(d); if (x instanceof Err) return x; if (k instanceof Err) return k; const off = nc === undefined || nc === null ? false : truth(nc); if (off instanceof Err) return off; const t = fixedText(x, k, !off); return roundTo(x, k, 'near') < 0 ? `-${t}` : t; },
+  DOLLAR: ([v, d]: Val[]) => { const x = num(v), k = d === undefined || d === null ? 2 : num(d); if (x instanceof Err) return x; if (k instanceof Err) return k; const t = `$${fixedText(x, k, true)}`; return roundTo(x, k, 'near') < 0 ? `(${t})` : t; },
+  TIME: ([h, m, s]: Val[]) => { const a = num(h), b = num(m), c = num(s); for (const z of [a, b, c]) if (z instanceof Err) return z; const [H, M, S] = [a, b, c].map(z => Math.trunc(z as number)); if (H > 32767 || M > 32767 || S > 32767) return ERR.num; const t = H * 3600 + M * 60 + S; if (t < 0) return ERR.num; return (t % 86400) / 86400; },
+  DATE: ([y, m, d]: Val[]) => { const a = num(y), b = num(m), c = num(d); for (const z of [a, b, c]) if (z instanceof Err) return z; let Y = Math.trunc(a as number); if (Y < 0 || Y >= 10000) return ERR.num; if (Y < 1900) Y += 1900; const n = serialOf(Y, Math.trunc(b as number), Math.trunc(c as number)); return n < 0 || n >= 2_958_466 ? ERR.num : n; },
+  WEEKDAY: ([v, ty]: Val[]) => { const n = serialArg(v); if (n instanceof Err) return n; if (n < 0) return ERR.num; const t = ty === undefined || ty === null ? 1 : num(ty); if (t instanceof Err) return t; const w = dow(n); const start = ({ 1: 0, 2: 1, 3: 1, 11: 1, 12: 2, 13: 3, 14: 4, 15: 5, 16: 6, 17: 0 } as Record<number, number>)[Math.trunc(t)]; if (start === undefined) return ERR.num; const r = ((w - start + 7) % 7); return Math.trunc(t) === 3 ? r : r + 1; },
+  WEEKNUM: ([v, ty]: Val[]) => { const n = serialArg(v); if (n instanceof Err) return n; if (n < 0) return ERR.num; const t = ty === undefined || ty === null ? 1 : Math.trunc(num(ty) as number); if (t === 21) return (F as unknown as { ISOWEEKNUM: (x: number) => number }).ISOWEEKNUM(n); const start = ({ 1: 0, 17: 0, 2: 1, 11: 1, 12: 2, 13: 3, 14: 4, 15: 5, 16: 6 } as Record<number, number>)[t]; if (start === undefined) return ERR.num; const [Y] = ymd(n), jan1 = Y === 1900 ? 1 : serialOf(Y, 1, 1), off = (dow(jan1) - start + 7) % 7; return Math.floor((n - jan1 + off) / 7) + 1; },
+  NETWORKDAYS: ([a, b, hol]: Val[]) => { const s = serialArg(a), e = serialArg(b); if (s instanceof Err) return s; if (e instanceof Err) return e; const nd = (F as unknown as { NETWORKDAYS: (...x: unknown[]) => unknown }).NETWORKDAYS; const r = s <= e ? nd(s, e, hol ?? undefined) : nd(e, s, hol ?? undefined); if (typeof r !== 'number') return ERR.val; return s <= e ? r : -r; },
+  DATEDIF: ([a, b, u]: Val[]) => {
+    const s = serialArg(a), e = serialArg(b); if (s instanceof Err) return s; if (e instanceof Err) return e; if (s > e) return ERR.num;
+    const [y1, m1, d1] = ymd(s), [y2, m2, d2] = ymd(e), unit = textArg(u).toUpperCase();
+    const months = (y2 - y1) * 12 + (m2 - m1) - (d2 < d1 ? 1 : 0);
+    switch (unit) {
+      case 'D': return e - s;
+      case 'M': return months;
+      case 'Y': return Math.floor(months / 12);
+      case 'YM': return months % 12;
+      case 'MD': { if (d2 >= d1) return d2 - d1; const prev = serialOf(y2, m2, 1) - 1, [, , pd] = ymd(prev); return pd - d1 + d2 < 0 ? d2 : (prev - serialOf(y2, m2 - 1, Math.min(d1, pd))) + d2; }
+      case 'YD': { let y = y2; if (m2 < m1 || (m2 === m1 && d2 < d1)) y--; return e - serialOf(y, m1, d1); }
+      default: return ERR.num;
+    }
+  },
+  NPV: ([rate, ...vs]: Val[]) => { const r = num(rate); if (r instanceof Err) return r; const xs = nums(vs); const e = firstErr(xs); if (e) return e; if (r === -1) return ERR.div; return (xs as number[]).reduce((s, x, i) => s + x / (1 + r) ** (i + 1), 0); },
+  'STDEV.S': (args: Val[]) => spread(args, 1, true), 'STDEV.P': (args: Val[]) => spread(args, 0, true), 'VAR.S': (args: Val[]) => spread(args, 1, false), 'VAR.P': (args: Val[]) => spread(args, 0, false),
+  YEARFRAC: ([a, b, basis]: Val[]) => {
+    const s0 = serialArg(a), e0 = serialArg(b), k = basis === undefined || basis === null ? 0 : num(basis);
+    if (s0 instanceof Err) return s0; if (e0 instanceof Err) return e0; if (k instanceof Err) return k;
+    if (Math.trunc(k) !== 0) { const r = (F as unknown as { YEARFRAC: (...x: unknown[]) => unknown }).YEARFRAC(s0, e0, Math.trunc(k)); return typeof r === 'number' ? r : ERR.num; }
+    /* US (NASD) 30/360, with its end-of-February rule */
+    const [s, e] = s0 <= e0 ? [s0, e0] : [e0, s0];
+    let [y1, m1, d1] = ymd(s); let [y2, m2, d2] = ymd(e);
+    const lastFeb = (y: number, m: number, d: number) => m === 2 && ymd(serialOf(y, 3, 1) - 1)[2] === d;
+    const f1 = lastFeb(y1, m1, d1), f2 = lastFeb(y2, m2, d2);
+    if (f1 && f2) d2 = 30; if (f1) d1 = 30; if (d2 === 31 && d1 >= 30) d2 = 30; if (d1 === 31) d1 = 30;
+    return ((y2 - y1) * 360 + (m2 - m1) * 30 + (d2 - d1)) / 360;
+  },
+  IPMT: (args: Val[]) => { const per = num(args[1]), n = num(args[2]); if (per instanceof Err) return per; if (n instanceof Err) return n; if (per < 1 || per > n) return ERR.num; const r = (F as unknown as { IPMT: (...x: unknown[]) => unknown }).IPMT(...args.map(v => v ?? undefined)); return typeof r === 'number' && Number.isFinite(r) ? r : ERR.num; },
+  PPMT: (args: Val[]) => { const per = num(args[1]), n = num(args[2]); if (per instanceof Err) return per; if (n instanceof Err) return n; if (per < 1 || per > n) return ERR.num; const r = (F as unknown as { PPMT: (...x: unknown[]) => unknown }).PPMT(...args.map(v => v ?? undefined)); return typeof r === 'number' && Number.isFinite(r) ? r : ERR.num; },
+});
+/** Standard deviation or variance of the numbers given (sample: less one); fewer numbers than that is #DIV/0!. */
+function spread(args: Val[], less: 0 | 1, root: boolean): Val {
+  const xs = nums(args); const e = firstErr(xs); if (e) return e;
+  const n = xs.length; if (n - less < 1) return ERR.div;
+  const m = (xs as number[]).reduce((s, v) => s + v, 0) / n, v = (xs as number[]).reduce((s, x) => s + (x - m) ** 2, 0) / (n - less);
+  return root ? Math.sqrt(v) : v;
+}
+/** Older names Excel still opens (STDEV, VAR, RANK…) and those formula.js keeps a level deeper. */
+const ALIAS: Record<string, string> = { STDEV: 'STDEV.S', STDEVP: 'STDEV.P', VAR: 'VAR.S', VARP: 'VAR.P', MODE: 'MODE.SNGL', RANK: 'RANK.EQ', PERCENTILE: 'PERCENTILE.INC', QUARTILE: 'QUARTILE.INC', PERCENTRANK: 'PERCENTRANK.INC', 'CEILING.PRECISE': 'ISO.CEILING', 'FORECAST.LINEAR': 'FORECAST', PEARSON: 'CORREL' };
 
 /** Functions whose answer is a date. */
 const DATE_FNS = new Set(['DATE', 'TODAY', 'NOW', 'EDATE', 'EOMONTH', 'DATEVALUE', 'WORKDAY', 'WORKDAY.INTL']);
@@ -1733,8 +1903,6 @@ export function show(v: Val, fmt: NumFmt = 'general', cur?: string): string {
 // ---------------------------------------------------------------- TEXT(value, format)
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-/** Rounds half away from zero at a number of decimals, without binary fractions getting in the way (1.005 → 1.01). */
-const roundTo = (n: number, d: number) => Math.sign(n) * Number(`${Math.round(Number(`${Math.abs(n)}e${d}`))}e-${d}`);
 
 /** A number shown by an Excel format code: 0.00, #,##0, 0%, 000, 0.00E+00, $#,##0.00, yyyy-mm-dd, h:mm AM/PM… */
 export function formatText(x: number, code: string): string {
@@ -1881,7 +2049,7 @@ export function renameRefs(f: string, to: (name: string) => string | undefined):
 }
 
 /** Functions newer than Excel 2007: the file format writes them with a prefix (_xlfn.CONCAT), or Excel shows #NAME?. */
-const NEWER_FNS = new Set(['CONCAT', 'TEXTJOIN', 'IFS', 'SWITCH', 'MAXIFS', 'MINIFS', 'XLOOKUP', 'XMATCH', 'IFNA', 'XOR', 'DAYS', 'ISOWEEKNUM', 'NUMBERVALUE', 'UNICHAR', 'UNICODE', 'SHEET', 'SHEETS', 'FORMULATEXT', 'ISFORMULA', 'ARABIC', 'BASE', 'DECIMAL', 'COT', 'COTH', 'CSC', 'CSCH', 'SEC', 'SECH', 'ACOT', 'ACOTH', 'COMBINA', 'PERMUTATIONA', 'PHI', 'GAUSS', 'GAMMA', 'BITAND', 'BITOR', 'BITXOR', 'BITLSHIFT', 'BITRSHIFT', 'STDEV.S', 'STDEV.P', 'VAR.S', 'VAR.P', 'MODE.SNGL', 'MODE.MULT', 'PERCENTILE.INC', 'PERCENTILE.EXC', 'QUARTILE.INC', 'QUARTILE.EXC', 'RANK.EQ', 'RANK.AVG', 'NORM.DIST', 'NORM.INV', 'NORM.S.DIST', 'NORM.S.INV', 'T.DIST', 'T.DIST.2T', 'T.DIST.RT', 'T.INV', 'T.INV.2T', 'T.TEST', 'CEILING.MATH', 'CEILING.PRECISE', 'FLOOR.MATH', 'FLOOR.PRECISE', 'CONFIDENCE.NORM', 'CONFIDENCE.T', 'COVARIANCE.P', 'COVARIANCE.S', 'BINOM.DIST', 'BINOM.INV', 'EXPON.DIST', 'GAMMA.DIST', 'GAMMA.INV', 'GAMMALN.PRECISE', 'LOGNORM.DIST', 'LOGNORM.INV', 'POISSON.DIST', 'WEIBULL.DIST', 'CHISQ.DIST', 'CHISQ.DIST.RT', 'CHISQ.INV', 'CHISQ.INV.RT', 'CHISQ.TEST', 'F.DIST', 'F.DIST.RT', 'F.INV', 'F.INV.RT', 'F.TEST', 'SKEW.P', 'PERCENTRANK.INC', 'PERCENTRANK.EXC', 'NETWORKDAYS.INTL', 'WORKDAY.INTL', 'AGGREGATE', 'ERF.PRECISE', 'ERFC.PRECISE', 'FILTER', 'SORT', 'SORTBY', 'UNIQUE', 'SEQUENCE', 'RANDARRAY', 'LET', 'TEXTBEFORE', 'TEXTAFTER', 'TEXTSPLIT', 'VSTACK', 'HSTACK', 'TOCOL', 'TOROW', 'CHOOSECOLS', 'CHOOSEROWS', 'TAKE', 'DROP', 'EXPAND', 'WRAPROWS', 'WRAPCOLS', 'LAMBDA', 'MAP', 'REDUCE', 'SCAN', 'BYROW', 'BYCOL', 'MAKEARRAY', 'ISOMITTED', 'ANCHORARRAY', 'SINGLE']);
+const NEWER_FNS = new Set(['CONCAT', 'TEXTJOIN', 'IFS', 'SWITCH', 'MAXIFS', 'MINIFS', 'XLOOKUP', 'XMATCH', 'IFNA', 'XOR', 'DAYS', 'ISOWEEKNUM', 'NUMBERVALUE', 'UNICHAR', 'UNICODE', 'SHEET', 'SHEETS', 'FORMULATEXT', 'ISFORMULA', 'ARABIC', 'BASE', 'DECIMAL', 'COT', 'COTH', 'CSC', 'CSCH', 'SEC', 'SECH', 'ACOT', 'ACOTH', 'COMBINA', 'PERMUTATIONA', 'PHI', 'GAUSS', 'GAMMA', 'BITAND', 'BITOR', 'BITXOR', 'BITLSHIFT', 'BITRSHIFT', 'STDEV.S', 'STDEV.P', 'VAR.S', 'VAR.P', 'MODE.SNGL', 'MODE.MULT', 'PERCENTILE.INC', 'PERCENTILE.EXC', 'QUARTILE.INC', 'QUARTILE.EXC', 'RANK.EQ', 'RANK.AVG', 'NORM.DIST', 'NORM.INV', 'NORM.S.DIST', 'NORM.S.INV', 'T.DIST', 'T.DIST.2T', 'T.DIST.RT', 'T.INV', 'T.INV.2T', 'T.TEST', 'CEILING.MATH', 'CEILING.PRECISE', 'FLOOR.MATH', 'FLOOR.PRECISE', 'CONFIDENCE.NORM', 'CONFIDENCE.T', 'COVARIANCE.P', 'COVARIANCE.S', 'BINOM.DIST', 'BINOM.INV', 'EXPON.DIST', 'GAMMA.DIST', 'GAMMA.INV', 'GAMMALN.PRECISE', 'LOGNORM.DIST', 'LOGNORM.INV', 'POISSON.DIST', 'WEIBULL.DIST', 'CHISQ.DIST', 'CHISQ.DIST.RT', 'CHISQ.INV', 'CHISQ.INV.RT', 'CHISQ.TEST', 'F.DIST', 'F.DIST.RT', 'F.INV', 'F.INV.RT', 'F.TEST', 'SKEW.P', 'PERCENTRANK.INC', 'PERCENTRANK.EXC', 'NETWORKDAYS.INTL', 'WORKDAY.INTL', 'AGGREGATE', 'ERF.PRECISE', 'ERFC.PRECISE', 'FILTER', 'SORT', 'SORTBY', 'UNIQUE', 'SEQUENCE', 'RANDARRAY', 'LET', 'TEXTBEFORE', 'TEXTAFTER', 'TEXTSPLIT', 'VSTACK', 'HSTACK', 'TOCOL', 'TOROW', 'CHOOSECOLS', 'CHOOSEROWS', 'TAKE', 'DROP', 'EXPAND', 'WRAPROWS', 'WRAPCOLS', 'LAMBDA', 'MAP', 'REDUCE', 'SCAN', 'BYROW', 'BYCOL', 'MAKEARRAY', 'ISOMITTED', 'ANCHORARRAY', 'SINGLE', 'RRI', 'PDURATION', 'BETA.DIST', 'BETA.INV', 'BINOM.DIST.RANGE', 'HYPGEOM.DIST', 'NEGBINOM.DIST', 'Z.TEST', 'IMCOSH', 'IMCOT', 'IMCSC', 'IMCSCH', 'IMSEC', 'IMSECH', 'IMSINH', 'IMTAN', 'FORECAST.LINEAR', 'ISO.CEILING', 'GAMMALN.PRECISE', 'STDEV.S']);
 /** Of those, the ones written with a second prefix (_xlfn._xlws.SORT). */
 const XLWS_FNS = new Set(['FILTER', 'SORT']);
 

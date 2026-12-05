@@ -1,6 +1,7 @@
 // Excel's tables (ListObjects) in Sheets (1.1 Part 4f): a block of cells with a name, a heading row (each heading
 // names its column), banded rows and an optional total row. Formulas can name its parts: SalesTable[Amount],
 // SalesTable[#All], SalesTable[[#Headers],[Month]], [@Amount] (this row's) — worked out as the cells they stand for.
+import { x as xmlText } from '../rebuild/ooxml';
 import { colIndex, colName } from './formula';
 
 export interface Table {
@@ -164,7 +165,8 @@ export function toFileStructured(f: string, tables: Where[], here: { sheet: stri
 
 /** A table's part as Excel writes it. */
 export function tableXml(t: Table, id: number, cols: string[]): string {
-  const b = boxOf(t.ref)!, x = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
+  /* (characters XML does not allow are left out too, as in the cells) */
+  const b = boxOf(t.ref)!, x = xmlText;
   const filterRef = `${colName(b.c1)}${b.r1 + 1}:${colName(b.c2)}${b.r2 + 1 - (t.totals ? 1 : 0)}`;
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<table xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" id="${id}" name="${x(t.name)}" displayName="${x(t.name)}" ref="${t.ref}"${t.noHeader ? ' headerRowCount="0"' : ''}${t.totals ? ' totalsRowCount="1"' : ' totalsRowShown="0"'}>${t.noHeader ? '' : `<autoFilter ref="${filterRef}"/>`}<tableColumns count="${cols.length}">${cols.map((n, i) => `<tableColumn id="${i + 1}" name="${x(n)}"/>`).join('')}</tableColumns><tableStyleInfo name="${x(t.style ?? 'TableStyleMedium2')}" showFirstColumn="0" showLastColumn="0" showRowStripes="${t.stripes === false ? 0 : 1}" showColumnStripes="0"/></table>`;
 }

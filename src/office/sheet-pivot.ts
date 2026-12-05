@@ -1,6 +1,7 @@
 // Excel's pivot tables in Sheets (1.1 Part 4g): their cells show as Excel saved them; Refresh works them out again
 // from their source cells (row fields, column fields and values summed, counted, averaged…). Saved back into the
 // original, the pivot table and its cache stay Excel's own, marked to be refreshed when Excel opens the file.
+import { x as xmlText } from '../rebuild/ooxml';
 import type { El } from '../formats/xmlite';
 import { kids, all } from '../formats/xmlite';
 import { colIndex, colName, Err, type Val } from './formula';
@@ -122,7 +123,8 @@ export function cleanPivot(raw: unknown): Pivot | null {
   return out;
 }
 
-const xe = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+/* (characters XML does not allow are left out too, as in the cells) */
+const xe = (s: string) => xmlText(s);
 /** A pivot table made here, written as Excel's own: its definition and its cache's (fields, the items of the fields
  *  it is laid out by, and where its source is). Excel works it out again when it opens the file (refreshOnLoad), so
  *  the cache keeps no records. `src`: the source cells, the first row naming the fields. */
