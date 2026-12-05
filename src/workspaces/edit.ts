@@ -1640,7 +1640,8 @@ async function onPaste(e: ClipboardEvent, id: string) {
   const html = dt.getData('text/html');
   /* a heading copied (its name still on a heading here) is a new heading, so the name stays with the one it was copied
      from; a heading moved with cut and paste keeps its name, and the references to it */
-  if (html) W.insertHtml(sanitizeHtml(html.replace(/^[\s\S]*<!--StartFragment-->|<!--EndFragment-->[\s\S]*$/g, '')).replace(/\sdata-hid="([^"]*)"/g, (all, id: string) => (here?.querySelector(`[data-hid="${CSS.escape(id)}"]`) ? '' : all)));
+  /* (pasted blocks are new here: not the place in a Word file they were read from, which may be another file) */
+  if (html) W.insertHtml(sanitizeHtml(html.replace(/^[\s\S]*<!--StartFragment-->|<!--EndFragment-->[\s\S]*$/g, '')).replace(/\sdata-hid="([^"]*)"/g, (all, id: string) => (here?.querySelector(`[data-hid="${CSS.escape(id)}"]`) ? '' : all)).replace(/\sdata-ox="[^"]*"/g, ''));
   else document.execCommand('insertText', false, dt.getData('text/plain'));
   // pasted tables get a Word table style so they look finished
   W.activeFrame()?.querySelectorAll<HTMLTableElement>('table:not([data-style])').forEach(t => { t.style.borderCollapse = 'collapse'; W.styleTable(t, 'grid'); });

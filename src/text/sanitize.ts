@@ -43,7 +43,7 @@ function clean(el: Element) {
     }
     if (tag === 'A') {
       const href = child.getAttribute('href') ?? '';
-      if (!links || !/^(?:(https?:\/\/|mailto:)[^\s"<>]+|#page=[1-9]\d{0,4}|#[A-Za-z_][\w.-]{0,39})$/i.test(href)) { clean(child); child.replaceWith(...child.childNodes); continue; }
+      if (!links || !/^(?:(https?:\/\/|mailto:)[^\s"<>]+|#page=[1-9]\d{0,4}|#[\p{L}_][\p{L}\p{M}\p{N}_.-]{0,39})$/iu.test(href)) { clean(child); child.replaceWith(...child.childNodes); continue; }
       for (const a of [...child.attributes]) if (a.name.toLowerCase() !== 'href') child.removeAttribute(a.name);
       clean(child); continue;
     }

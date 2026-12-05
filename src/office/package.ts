@@ -252,7 +252,7 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
   }
   /* pictures the text no longer shows: their relationships go, and their parts when nothing else points at them */
   {
-    const used = new Set([...`${body}${keptBlocks}`.matchAll(/\br:(?:id|embed|link|pict)="([^"]+)"/g)].map(m => m[1]));
+    const used = new Set([...`${body}${keptBlocks}`.matchAll(/\b(?:r:(?:id|embed|link|pict)|o:relid)="([^"]+)"/g)].map(m => m[1]));
     for (let i = keepRels.length - 1; i >= 0; i--) {
       const r = keepRels[i]; if (!ofType(r, 'image') || r.mode === 'External' || used.has(r.id)) continue;
       keepRels.splice(i, 1);
@@ -341,6 +341,8 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
 
   /* the blocks not changed here: back as Word wrote them (their styles, borders, text boxes, bookmarks and links) */
   body = body.replace(/<!--PBK:([\d-]+)-->([\s\S]*?)<!--\/PBK-->/g, (_m, at: string, made: string) => blocksOf(oBlocks, at) ?? made);
+  /* (two tables side by side would join, and the body cannot end on one: an empty paragraph between, as written new) */
+  if (keptBlocks) body = body.replace(/<\/w:tbl>(?=\s*(?:<w:tbl\b|<w:sectPr\b|<\/w:body>))/g, '</w:tbl><w:p/>');
   // the last section: the original's settings, with the page, headers and footers as saved here
   const oDoc = txt(O, main), fSect = lastSect(body);
   if (fSect) body = `${body.slice(0, fSect.at)}${lastSection(lastSect(oDoc)?.text, fSect.text)}${body.slice(fSect.end)}`;

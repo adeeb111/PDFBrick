@@ -7,7 +7,7 @@ import { strFromU8 } from 'fflate';
 import { safeUnzip, parseSafeXml } from '../src/formats/zip';
 import { mergeDocx } from '../src/office/package';
 import { docxToHtml, htmlToDocx } from '../src/office/docx-io';
-import { docx, p, rel, SECT_A4 } from './office-make';
+import { docx, p, png1, rel, SECT_A4 } from './office-make';
 
 const doc = (b: Uint8Array) => strFromU8(safeUnzip(b)['word/document.xml']);
 const count = (s: string, r: RegExp) => (s.match(r) ?? []).length;
@@ -104,6 +104,50 @@ describe('Word blocks not changed are saved as Word wrote them', () => {
     expect(x).toContain(item('One'));
     expect(x).not.toContain(item('Two'));
     expect(x).toContain('Two');
+  });
+  it('the testers\' cases: blocks tied to others are written new, and the file stays whole', () => {
+    const fld = (t: string, k: string) => `<w:p><w:r><w:fldChar w:fldCharType="${k}"/></w:r><w:r><w:t>${t}</w:t></w:r></w:p>`;
+    /* a field running over three paragraphs: begin and end stay paired */
+    let x = doc(save(docx('<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>QUOTE "a"</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>Line A</w:t></w:r></w:p>' + p('Line B') + fld('Line C', 'end') + SECT_A4), h => h.replace('Line C', 'Line C!')));
+    expect(count(x, /fldCharType="begin"/g)).toBe(count(x, /fldCharType="end"/g));
+    /* a bookmark over two paragraphs */
+    x = doc(save(docx('<w:p><w:bookmarkStart w:id="3" w:name="Span"/><w:r><w:t>A</w:t></w:r></w:p><w:p><w:r><w:t>B</w:t></w:r><w:bookmarkEnd w:id="3"/></w:p>' + SECT_A4), h => h.replace('>B<', '>B!<')));
+    expect(count(x, /<w:bookmarkStart/g)).toBe(count(x, /<w:bookmarkEnd/g));
+    /* an XML comment between blocks does not shift them */
+    x = doc(save(docx(p('A') + '<!-- <w:p> -->' + p('B') + p('C') + SECT_A4), h => h.replace('>A<', '>A!<')));
+    parseSafeXml(x); expect(count(x, />C</g)).toBe(1); expect(x).toContain('>B<');
+    /* two tables brought together, a table last */
+    x = doc(save(docx(TBL + p('Sep') + TBL + p('Last') + SECT_A4), h => h.replace(/<p[^>]*>(Sep|Last)<\/p>/g, '')));
+    expect(x).not.toMatch(/<\/w:tbl>\s*<w:tbl/); expect(x).not.toMatch(/<\/w:tbl>\s*<w:sectPr/);
+  });
+  it('a comment over a whole table stays', () => {
+    const c = '<?xml version="1.0"?><w:comments xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:comment w:id="0" w:author="A"><w:p><w:r><w:t>Note</w:t></w:r></w:p></w:comment></w:comments>';
+    const o = docx(p('before') + '<w:commentRangeStart w:id="0"/>' + TBL + '<w:p><w:commentRangeEnd w:id="0"/><w:r><w:commentReference w:id="0"/></w:r></w:p>' + p('after') + SECT_A4, { extraRels: rel('rIdC', 'comments', 'comments.xml'), extraParts: { 'word/comments.xml': c } });
+    const x = doc(save(o));
+    expect(x).toContain('commentRangeStart'); expect(x).toContain('commentRangeEnd'); expect(x).toContain('commentReference');
+  });
+  it('a picture drawn the old way (VML) in a kept paragraph keeps its file', () => {
+    const o = docx('<w:p><w:r><w:pict><v:shape style="width:10pt;height:10pt"><v:imagedata r:id="rId7" o:relid="rId7"/></v:shape></w:pict></w:r></w:p>' + p('Other') + SECT_A4, { extraRels: rel('rId7', 'image', 'media/image1.png'), media: { 'image1.png': png1() } });
+    const m = save(o, h => h.replace('Other', 'Other!')), z = safeUnzip(m);
+    expect(strFromU8(z['word/_rels/document.xml.rels'])).toContain('Id="rId7"');
+  });
+  it('a heading in a style of the file\'s own keeps its spacing when edited', () => {
+    const st = '<w:style w:type="paragraph" w:styleId="ChapterHead"><w:name w:val="Chapter Head"/><w:basedOn w:val="Heading1"/><w:pPr><w:spacing w:before="600" w:after="300"/></w:pPr></w:style>';
+    const o = docx(p('Chapter', '<w:pStyle w:val="ChapterHead"/>') + SECT_A4, { styles: st });
+    const x = doc(save(o, h => h.replace('Chapter', 'Chapter!')));
+    if (/<w:pStyle w:val="Heading1"\/>/.test(x)) expect(x).toMatch(/w:before="600"/);
+  });
+  it('Enter after or before a paragraph keeps that paragraph as read (the new one carries the same mark)', () => {
+    const o = file();
+    const after = doc(save(o, h => h.replace(/(<p[^>]*)>Middle<\/p>/, '$1>Middle</p>$1>Typed</p>')));
+    expect(after).toContain(p('Middle')); expect(after).toContain('Typed');
+    const before = doc(save(o, h => h.replace(/(<p[^>]*)>Target<\/p>/, '$1><br></p>$1>Target</p>')));
+    expect(before).toContain('<w:bookmarkStart w:id="5" w:name="Here"/>'); expect(count(before, /w:name="Here"/g)).toBe(1);
+  });
+  it('bookmark names in other scripts are kept on edited paragraphs, with links to them', () => {
+    const o = docx('<w:p><w:bookmarkStart w:id="1" w:name="সূচি"/><w:r><w:t>Mark</w:t></w:r><w:bookmarkEnd w:id="1"/></w:p><w:p><w:hyperlink w:anchor="সূচি"><w:r><w:t>Link</w:t></w:r></w:hyperlink></w:p>' + SECT_A4);
+    const x = doc(save(o, h => h.replace('Mark', 'Mark!').replace('Link', 'Link!')));
+    expect(x).toMatch(/w:name="সূচি"\/>(?:(?!<\/w:p>).)*Mark!/); expect(x).toMatch(/w:anchor="সূচি">(?:(?!<\/w:hyperlink>).)*Link!/);
   });
   it('without the keep flag nothing is marked', () => {
     const o = file(), d = docxToHtml(o);
