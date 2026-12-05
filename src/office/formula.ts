@@ -340,11 +340,14 @@ export class Calc {
   /** blocks worked out from unsettled values (their size), and the cells a formula read inside where it may spill */
   private tentative = new Map<string, { rows: number; cols: number }>();
   private selfReads = new Map<string, [number, number][]>();
+  /** values worked out from unsettled ones, kept for one try only (so a long chain is worked out once a try, not
+   *  again at every read) */
+  private soft = new Map<string, Map<number, Val>>();
   /** the cell being worked out (for @), and the names LET and LAMBDA give, innermost last */
   private here: { sheet: string; r: number; c: number } | undefined;
   private scopes: Map<string, Val>[] = [];
   constructor(private book: Book) {}
-  reset() { this.cache.clear(); this.spills.clear(); this.blocked.clear(); this.cands.clear(); this.spillsKnown.clear(); this.tentative.clear(); this.selfReads.clear(); this.taint = false; }
+  reset() { this.cache.clear(); this.spills.clear(); this.blocked.clear(); this.cands.clear(); this.spillsKnown.clear(); this.tentative.clear(); this.selfReads.clear(); this.soft.clear(); this.taint = false; }
 
   /** Whether a cell with nothing typed in it shows part of another cell's spilled answer. */
   spilled(sheet: string, r: number, c: number): boolean {
@@ -361,6 +364,8 @@ export class Calc {
     for (const sp of this.spills.get(sheet)?.values() ?? []) if (r >= sp.r && r < sp.r + sp.rows && c >= sp.c && c < sp.c + sp.cols) return sp;
     return undefined;
   }
+
+  private keepSoft(sheet: string, ck: number, v: Val) { let m = this.soft.get(sheet); if (!m) this.soft.set(sheet, (m = new Map())); m.set(ck, v); }
 
   /** The cells a sheet's spilled answers fill (not their own cells), as row, column. */
   spillCells(sheet: string): [number, number][] {
@@ -398,7 +403,7 @@ export class Calc {
       // again while one was worked out with a value not settled yet (one formula reading another's spill)
       const all = this.candidates(sheet);
       for (let pass = 0; pass < 4; pass++) {
-        const was = this.taint; this.taint = false;
+        const was = this.taint; this.taint = false; this.soft.clear();
         let unsettled = false, seen = 0;
         try { for (const [ar, ac] of all) { if (ar > r) break; seen++; if (ac <= c) this.cell(sheet, ar, ac); } } finally { unsettled = this.taint; this.taint = was; }
         if (!unsettled) { if (seen === all.length && all.every(([, ac]) => ac <= c)) this.spillsKnown.add(sheet); break; }
@@ -456,6 +461,7 @@ export class Calc {
   /** A formula (with its =) worked out as if it were in this cell, without keeping its answer (a rule's formula in
    *  conditional formatting). */
   evaluate(sheet: string, f: string, r: number, c: number): Val {
+    if (!this.depth) this.soft.clear();
     if (this.book.plain && f.includes('[')) f = this.book.plain(f.startsWith('=') ? f : `=${f}`, sheet, r, c);
     let n = this.parsed.get(f);
     if (!n) { try { n = parse(f.replace(/^=/, '')); } catch (e) { n = e instanceof Err ? e : ERR.val; } this.parsed.set(f, n); }
@@ -478,6 +484,7 @@ export class Calc {
 
   /** A formula worked out as if in this cell, a block of cells kept as a block (for showing a formula's parts). */
   evaluateBlock(sheet: string, f: string, r: number, c: number): Val | Val[][] {
+    if (!this.depth) this.soft.clear();
     let n: Node | Err;
     try { n = parse(f.replace(/^=/, '')); } catch (e) { return e instanceof Err ? e : ERR.val; }
     const was = this.here; this.here = { sheet, r, c };
@@ -490,7 +497,7 @@ export class Calc {
     // settles more, as what was worked out is kept
     let v: Val = null;
     for (let pass = 0; pass < 5; pass++) {
-      const was = this.taint; this.taint = false;
+      const was = this.taint; this.taint = false; this.soft.clear();
       try { v = this.top(sheet, r, c); } finally { const unsettled = this.taint; this.taint = was; if (!unsettled) pass = 99; }
     }
     return v;
@@ -519,12 +526,14 @@ export class Calc {
     if (!sc) this.cache.set(sheet, (sc = new Map()));
     const ck = r * 16384 + c, hit = sc.get(ck);
     if (hit !== undefined) return hit;
+    const soft = this.soft.get(sheet)?.get(ck);
+    if (soft !== undefined) { this.taint = true; return soft; }
     const raw = this.book.raw(sheet, r, c);
     if (raw === '') {
       const was = this.taint; this.taint = false;
       const sv = this.coverOf(sheet, r, c) ?? null, unsettled = this.taint;
       this.taint = was || unsettled;
-      if (!unsettled) sc.set(ck, sv);
+      if (!unsettled) sc.set(ck, sv); else this.keepSoft(sheet, ck, sv);
       return sv;
     }
     // a cell formatted as Text shows what was typed, even =A1 (as in Excel): imported text that starts with = is
@@ -553,7 +562,7 @@ export class Calc {
       if (e instanceof Deep) throw e;
       v = e instanceof Err ? e : ERR.val;
     } finally { this.busy.delete(key); this.depth--; this.here = was; this.scopes = scopes; unsettled = this.taint; this.taint = taintWas || unsettled; }
-    if (!unsettled) sc.set(ck, v);
+    if (!unsettled) sc.set(ck, v); else this.keepSoft(sheet, ck, v);
     return v;
   }
 
@@ -752,8 +761,11 @@ export class Calc {
     // a block where these functions take one value (what to look up, a criterion, CHOOSE's number) gives a block of
     // answers: =COUNTIF(A:A,{"a","b"}), =VLOOKUP(D1:D3,…)
     const at = LIFT_AT[name];
-    if (at && at.some(i => n.args[i] && this.mayBlock(n.args[i])) && at.some(i => n.args[i] && isArr(this.eval(n.args[i], sheet)))) {
-      const vals = n.args.map(a => this.eval(a, sheet));
+    if (at && at.some(i => n.args[i] && this.mayBlock(n.args[i]))) {
+      /* the lifted arguments are worked out once: a single value goes on as that value */
+      const first = new Map<number, Val>(); for (const i of at) if (n.args[i] && this.mayBlock(n.args[i])) first.set(i, this.eval(n.args[i], sheet));
+      if (![...first.values()].some(isArr)) return this.call({ ...n, args: n.args.map((a, i) => (first.has(i) ? { k: 'lit', v: first.get(i)! } as Node : a)) }, sheet);
+      const vals = n.args.map((a, i) => (first.has(i) ? first.get(i)! : this.eval(a, sheet)));
       {
         const lifted = at.filter(i => isArr(vals[i])), lits = (xs: Val[]): Node[] => vals.map((v, i) => { const k = lifted.indexOf(i); return k >= 0 ? { k: 'lit', v: xs[k] } : isArr(v) ? { k: 'arr', v } : { k: 'lit', v }; });
         return lift(lifted.map(i => vals[i]), xs => nested1(this.call({ k: 'fn', name, args: lits(xs) }, sheet)));
@@ -895,6 +907,10 @@ export class Calc {
         // INDEX(block, row, column): 0 or nothing for the row (or column) gives the whole column (or row)
         const src = arr(0); if (src instanceof Err) return src;
         if (A.length < 2 || A.length > 4) return ERR.val;
+        if (has(3)) { const an = int(3, 1); if (an instanceof Err) return an; if (an !== 1) return ERR.ref; }
+        // blocks of row or column numbers: one answer for each (=INDEX(B1:B9,{1;3}))
+        { const rv = has(1) ? this.eval(A[1], sheet) : null, cv = has(2) ? this.eval(A[2], sheet) : null;
+          if (isArr(rv) || isArr(cv)) return lift([rv, cv], ([a, b]) => nested(this.dyn('INDEX', { ...n, args: [{ k: 'arr', v: src }, { k: 'lit', v: a }, ...(has(2) ? [{ k: 'lit', v: b } as Node] : [])] }, sheet))); }
         const r = int(1, 0), c = int(2, 0); const e = bad(r, c); if (e) return e;
         let R = r as number, C = c as number;
         if (R < 0 || C < 0) return ERR.val;
@@ -1251,9 +1267,18 @@ export function mayArray(raw: string, names?: Record<string, string>): boolean {
           const col = look.whole === 'col' || look.a.c === look.b.c, wide = ret.whole === 'col' ? ret.a.c !== ret.b.c : ret.whole === 'row' ? ret.a.r !== ret.b.r : col ? ret.a.c !== ret.b.c : ret.a.r !== ret.b.r;
           return wide;
         }
-        if (LIFT_AT[x.name]) return LIFT_AT[x.name].some(i => !!x.args[i] && may(x.args[i]));
+        if (LIFT_AT[x.name]) return LIFT_AT[x.name].some(i => !!x.args[i] && may(x.args[i])) || (x.name === 'CHOOSE' && x.args.slice(1).some(may));
         if (PASS_FNS.has(x.name) || LIFT.has(x.name) || x.name.startsWith('IS')) return x.args.some(may);
-        if (x.name === 'INDEX') return x.args.slice(1, 3).some(a => a.k === 'lit' && (a.v === 0 || a.v === null)) || (x.args.length === 2 && x.args[0].k === 'range' && x.args[0].a.c !== x.args[0].b.c && x.args[0].a.r !== x.args[0].b.r) || x.args.slice(1).some(may);
+        if (x.name === 'INDEX') {
+          // a row or column number of 0 (or one worked out, which may be 0) gives a whole column or row; one number for
+          // a block of rows and columns gives a whole row. A cell's number, MATCH and the like are taken as not 0.
+          let src: Node | undefined = x.args[0];
+          for (let k = 0; src?.k === 'nm' && names && k < 20; k++) { const to: string | undefined = names[src.name]; try { src = to === undefined ? undefined : parse(to.replace(/^=/, '')); } catch { src = undefined; } }
+          const wide = !!src && (src.k !== 'range' ? src.k !== 'ref' : src.whole === 'col' ? src.a.c !== src.b.c : src.whole === 'row' ? true : src.a.c !== src.b.c && src.a.r !== src.b.r);
+          const safe = (a: Node) => (a.k === 'lit' && typeof a.v === 'number' && a.v !== 0) || a.k === 'ref' || (a.k === 'fn' && ['MATCH', 'XMATCH', 'ROW', 'COLUMN', 'ROWS', 'COLUMNS', 'COUNT', 'COUNTA', 'COUNTIF', 'COUNTIFS'].includes(a.name));
+          const nums = x.args.slice(1, 3);
+          return nums.some(a => !safe(a) && !(a.k === 'lit' && typeof a.v === 'number')) || nums.some(a => a.k === 'lit' && (a.v === 0 || a.v === null)) || (wide && x.args.length === 2) || nums.some(may);
+        }
         if (x.name === 'OFFSET') return x.args.slice(3, 5).some(a => !(a.k === 'lit' && (a.v === 1 || a.v === null)));
         if (x.name === 'ROW' || x.name === 'COLUMN') return x.args.some(a => a.k !== 'ref' && may(a));
         /* a function Excel does not have is a LAMBDA kept as a name: it may give a block */
@@ -1582,7 +1607,7 @@ export function toFileFormula(f: string): string {
         n.args.forEach(walk);
       } else if (n.k === 'bin') { walk(n.a); walk(n.b); } else if (n.k === 'un') walk(n.a); else if (n.k === 'isect') { walk(n.a); walk(n.b); } else if (n.k === 'call') { walk(n.f); n.args.forEach(walk); }
     };
-    if (/LET|LAMBDA/i.test(f)) walk(parse(f));
+    if (/LET|LAMBDA/i.test(f)) { let g = f; for (let k = 0; k < 10 && /\[[^[\]]*\]/.test(g); k++) g = g.replace(/\[[^[\]]*\]/g, '0'); walk(parse(g)); }
   } catch { /* not a formula that reads: written as it is */ }
   let out = '', braces = 0;
   /* where a _xlfn.SINGLE( opened for @ closes */
@@ -1591,6 +1616,8 @@ export function toFileFormula(f: string): string {
     while (closes.length && closes[closes.length - 1] <= i) { closes.pop(); out += ')'; }
     const ch = f[i];
     if (ch === '"' || ch === "'") { let j = i + 1; while (j < f.length) { if (f[j] === ch && f[j + 1] === ch) j += 2; else if (f[j] === ch) break; else j++; } out += f.slice(i, j + 1); i = j + 1; continue; }
+    // a table's column in brackets (Table1[x], [@x]) is written as it is
+    if (ch === '[') { let j = i, depth = 0; for (; j < f.length; j++) { if (f[j] === '[') depth++; else if (f[j] === ']' && --depth === 0) break; } out += f.slice(i, j + 1); i = j + 1; continue; }
     if (ch === '{') braces++; else if (ch === '}') braces = Math.max(0, braces - 1);
     if (ch === ';' && !braces) { out += ','; i++; continue; }
     // B2# is _xlfn.ANCHORARRAY(B2) in the file

@@ -31,7 +31,7 @@ export function chartData(cells: string[][], num: (s: string) => number | null):
   if (!body.some(r => r.slice(c0).some(v => num(v) !== null))) return { labels: [], series: [] };
   const series = [];
   // as many series as the widest row has columns (a ragged range keeps its longer rows)
-  const width = Math.max(...cells.map(r => r.length));
+  const width = cells.reduce((m, r) => Math.max(m, r.length), 0);
   for (let c = c0; c < width; c++) series.push({ name: headRow ? cells[0][c] ?? t('Series {n}', { n: c - c0 + 1 }) : t('Series {n}', { n: c - c0 + 1 }), values: body.map(r => num(r[c] ?? '')) });
   return { labels, series };
 }
@@ -53,6 +53,7 @@ const fmt = (n: number, step = 1) => {
   const dp = Math.min(12, Math.max(2, -Math.floor(Math.log10(step)) + 1));
   return `${+n.toFixed(dp)}`;
 };
+const least = (l: number[]) => l.reduce((m, v) => (v < m ? v : m), Infinity), most = (l: number[]) => l.reduce((m, v) => (v > m ? v : m), -Infinity);
 const legendRows = (n: number, W: number) => Math.ceil(n / Math.max(1, Math.floor((W - 20) / 96)));
 const FONT = 'font-family="Inter, Segoe UI, Noto Sans, sans-serif"';
 
@@ -72,7 +73,7 @@ function fmtAs(n: number, step: number, f: ChartOpts['fmt']): string {
 export function histogram(d: ChartData): ChartData {
   const all = d.series.flatMap(s => s.values).filter((v): v is number => v !== null);
   if (!all.length) return { labels: [], series: [] };
-  const lo = Math.min(...all), hi = Math.max(...all), n = all.length;
+  const lo = least(all), hi = most(all), n = all.length;
   const mean = all.reduce((a, b) => a + b, 0) / n, sd = Math.sqrt(all.reduce((a, b) => a + (b - mean) ** 2, 0) / n);
   let k = hi > lo && sd > 0 ? Math.ceil((hi - lo) / (3.49 * sd / Math.cbrt(n))) : 1;
   k = Math.max(1, Math.min(50, k));
@@ -94,6 +95,8 @@ export function trendOf(xs: number[], ys: (number | null)[]): ((x: number) => nu
 }
 
 export function chartSvg(type: ChartType, d: ChartData, title: string, W: number, H: number, o: ChartOpts = {}): string {
+  // numbers near the largest there are drawn at a size whose sums stay finite (no axis can tell them apart anyway)
+  if (d.series.some(s => s.values.some(v => v !== null && Math.abs(v) > 1e300))) d = { ...d, series: d.series.map(s => ({ ...s, values: s.values.map(v => (v === null ? v : Math.max(-1e300, Math.min(1e300, v)))) })) };
   if (type === 'histogram') d = histogram(d);
   /* a scatter plots numbers against numbers: the labels when they are numbers, otherwise the first series */
   let xs: number[] | null = null;
@@ -114,6 +117,7 @@ export function chartSvg(type: ChartType, d: ChartData, title: string, W: number
   const head = title ? `<text x="${(W - keyW) / 2}" y="22" text-anchor="middle" font-size="14" font-weight="600" fill="#1C1E22">${esc(title)}</text>` : '';
   const key = where === 'none' ? '' : where === 'right' ? legendRight(names, W, keyW, top, H) : legend(names, W, where === 'top' ? (title ? 34 : 14) + keyH - 4 : H);
   let body = '';
+  if (type === 'scatter' && xs && !xs.some(Number.isFinite)) d = { ...d, series: [] };
   if (!d.series.length || !d.labels.length) body = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" font-size="12" fill="#5B6270">${esc(t('Select numbers to chart'))}</text>`;
   else if (type === 'pie') {
     // a pie shows one series of parts of a whole: what it cannot show is said on the chart, never dropped quietly
@@ -137,7 +141,7 @@ export function chartSvg(type: ChartType, d: ChartData, title: string, W: number
     }).join('');
   } else {
     const flip = type === 'hbar', stacked = type === 'stacked', n = d.labels.length;
-    const longest = Math.max(...d.labels.map(l => Math.min(16, String(l).length)));
+    const longest = d.labels.reduce((m, l) => Math.max(m, Math.min(16, String(l).length)), 0);
     const L = (flip ? Math.min(W * 0.35, 12 + longest * 6) : 44) + (o.yTitle ? 16 : 0), R = 12 + keyW;
     const B = 26 + (where === 'bottom' ? keyH : 0) + (o.xTitle ? 16 : 0), T = top + 6 + (o.labels ? 8 : 0);
     const pw = Math.max(10, W - L - R), ph = Math.max(10, H - T - B);
@@ -145,7 +149,8 @@ export function chartSvg(type: ChartType, d: ChartData, title: string, W: number
     let max = 0, min = 0;
     if (stacked) for (let i = 0; i < n; i++) { let up = 0, dn = 0; for (const s of d.series) { const v = s.values[i]; if (v !== null && v !== undefined) { if (v > 0) up += v; else dn += v; } } max = Math.max(max, up); min = Math.min(min, dn); }
     else for (const s of d.series) for (const v of s.values) if (v !== null) { if (v > max) max = v; if (v < min) min = v; }
-    if (type === 'scatter') { min = Math.min(...d.series.flatMap(s => s.values.filter((v): v is number => v !== null)), min); }
+    if (type === 'scatter') for (const s of d.series) for (const v of s.values) if (v !== null && v < min) min = v;
+
     const step = niceStep(max - min || 1), lo = Math.floor(min / step) * step;
     // the axis always spans at least one step: a series whose values are all the same still draws
     let hi = Math.ceil(max / step) * step || step;
@@ -161,7 +166,7 @@ export function chartSvg(type: ChartType, d: ChartData, title: string, W: number
     const label = (x: number, y: number, v: number, anchor = 'middle') => (o.labels ? `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="${anchor}" font-size="9" fill="#3F4652">${esc(fmtAs(v, step / 10, o.fmt))}</text>` : '');
     if (type === 'scatter') {
       /* the x axis is a number axis too */
-      const X = xs!.filter(Number.isFinite), xlo0 = Math.min(...X), xhi0 = Math.max(...X), xstep = niceStep(xhi0 - xlo0 || 1), xlo = Math.floor(xlo0 / xstep) * xstep;
+      const X = xs!.filter(Number.isFinite), xlo0 = least(X), xhi0 = most(X), xstep = niceStep(xhi0 - xlo0 || 1), xlo = Math.floor(xlo0 / xstep) * xstep;
       let xhi = Math.ceil(xhi0 / xstep) * xstep; if (!(xhi > xlo)) xhi = xlo + xstep;
       const xPos = (v: number) => L + ((v - xlo) / (xhi - xlo)) * pw;
       for (let v = xlo; v <= xhi + xstep / 2; v += xstep) body += `<text x="${xPos(v).toFixed(1)}" y="${T + ph + 16}" text-anchor="middle" font-size="10" fill="#5B6270">${fmt(v, xstep)}</text>`;
@@ -208,7 +213,7 @@ export function chartSvg(type: ChartType, d: ChartData, title: string, W: number
             if (type === 'area' && run.length > 1) body += `<polygon points="${run[0][0].toFixed(1)},${vPos(Math.max(lo, Math.min(0, hi))).toFixed(1)} ${run.map(q => `${q[0].toFixed(1)},${q[1].toFixed(1)}`).join(' ')} ${run[run.length - 1][0].toFixed(1)},${vPos(Math.max(lo, Math.min(0, hi))).toFixed(1)}" fill="${color(si)}" fill-opacity="0.28"/>`;
             if (run.length > 1) body += `<polyline points="${run.map(q => `${q[0].toFixed(1)},${q[1].toFixed(1)}`).join(' ')}" fill="none" stroke="${color(si)}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>`;
           }
-          if (type === 'line' && (n <= 40 || runs.some(r => r.length === 1))) body += pts.map(p => `<circle cx="${p.split(',')[0]}" cy="${p.split(',')[1]}" r="2.6" fill="${color(si)}"/>`).join('');
+          if ((type === 'line' && n <= 40) || runs.some(r => r.length === 1)) body += pts.map(p => `<circle cx="${p.split(',')[0]}" cy="${p.split(',')[1]}" r="2.6" fill="${color(si)}"/>`).join('');
           s.values.forEach((v, i) => { if (v !== null) body += label(mid(i), vPos(v) - 6, v); });
         });
       }
