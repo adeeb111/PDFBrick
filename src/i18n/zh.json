@@ -5975,7 +5975,6 @@
   "Text to fill in": "待填写文本",
   "Date (year-month-day)": "日期（年-月-日）",
   "New style from this paragraph…": "根据此段落新建样式…",
-  "Cite a work first: Field, Citation.": "请先引用一部作品：字段 > 引文。",
   "There is a style with that name already.": "已有同名样式。",
   "^ raises the next character and _ lowers it: x^2, a_1, e^{iπ}. Word gets it as an equation.": "^ 将下一个字符设为上标，_ 设为下标：x^2、a_1、e^{iπ}。Word 会将其作为公式。",
   "A new work": "新作品",
@@ -6091,5 +6090,13 @@
   "slides": "幻灯片",
   "A deck of {n} slide was made from the headings.|A deck of {n} slides was made from the headings.": {
     "other": "已根据标题生成包含 {n} 张幻灯片的演示文稿。"
-  }
+  },
+  "A deck from this page: a slide for each heading, with the text under it": "由此页面生成演示文稿：每个标题一张幻灯片，并附上其下的文字",
+  "A link starts with https:// or mailto:.": "链接需以 https:// 或 mailto: 开头。",
+  "Code block: keeps its spacing": "代码块：保留原有空格",
+  "Give the page headings first: each heading becomes a slide.": "请先为页面添加标题：每个标题会成为一张幻灯片。",
+  "Today's date": "今天的日期",
+  "Cite a work first: Insert, Citation.": "请先引用来源：插入，引文。",
+  "The table the cursor is in as a chart: its first row and first column are the names, the rest the numbers": "将光标所在的表格转换为图表：第一行和第一列为名称，其余为数字",
+  "There are no tracked changes in this document.": "此文档中没有修订。"
 }

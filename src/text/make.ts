@@ -1,0 +1,72 @@
+// Make: what Write, Slides and Notes build from what is already there, in one click: lines into a table, a table into
+// a chart, a document's headings into a deck. Shared by the Edit ribbon and the notebook.
+import { esc } from '../app/dom';
+import { t } from '../i18n/i18n';
+import { sanitizeHtml } from './sanitize';
+import type { DPage } from '../draw/model';
+import type { ChartSpec } from '../office/chart-part';
+
+/** Lines of text as rows of cells: split at tabs when any line has one, else at commas. */
+export function linesToRows(lines: string[]): string[][] {
+  const clean = lines.map(l => l.replace(/ /g, ' ')), tabs = clean.some(l => l.includes('\t'));
+  return clean.map(l => l.split(tabs ? '\t' : ',').map(c => c.trim()));
+}
+
+/** A table's HTML from rows (every row as wide as the widest; text escaped). */
+export function rowsToTable(rows: string[][], cellStyle = ''): string {
+  const n = Math.max(...rows.map(r => r.length));
+  const td = (v: string) => `<td${cellStyle ? ` style="${cellStyle}"` : ''}>${esc(v) || '<br>'}</td>`;
+  return `<table data-style="grid" style="border-collapse:collapse;width:100%"><tbody>${rows.map(r => `<tr>${Array.from({ length: n }, (_, i) => td(r[i] ?? '')).join('')}</tr>`).join('')}</tbody></table>`;
+}
+
+/** A number as people write it in a table: currency and per cent signs, thousands commas, a typographic minus. */
+export function cellNumber(c: string): number | null {
+  const z = c.replace(/[\s$€£¥%]/g, '').replace(/−/g, '-'), v = Number(/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(z) ? z.replace(/,/g, '') : z);
+  return z !== '' && Number.isFinite(v) ? v : null;
+}
+
+/** A table's cells as a chart: the first row names the series, the first column the categories. Null when there are no
+ *  numbers in it. */
+export async function rowsToChart(rows: string[][]): Promise<ChartSpec | null> {
+  if (rows.length < 2 || rows[0].length < 2) return null;
+  const series = rows[0].slice(1).map((name, j) => ({ name: name || t('Series {n}', { n: j + 1 }), values: rows.slice(1).map(r => cellNumber(r[j + 1] ?? '')) }));
+  if (!series.some(q => q.values.some(v => v !== null))) return null;
+  const { readSpec } = await import('../office/chart-part');
+  return readSpec(JSON.stringify({ type: 'bar', title: '', data: { labels: rows.slice(1).map(r => r[0]), series } }));
+}
+
+/** The chart as a picture with its numbers kept on it (the chart button changes them; PowerPoint and Word get a real
+ *  chart). */
+export async function chartImg(spec: ChartSpec, w: number): Promise<string> {
+  const C = await import('../office/chart'), h = Math.round(w * 0.6), png = await C.chartPng(C.chartSvg(spec.type, spec.data, spec.title, w, h));
+  const q = (v: string) => esc(v).replace(/"/g, '&quot;');
+  return `<img src="${png.src}" alt="${q(spec.title)}" data-chart="${q(JSON.stringify(spec))}" style="width:${w}px;max-width:100%">`;
+}
+
+/** Slides from a document's HTML: a title slide from its first heading, then one for each heading with what is under
+ *  it. Empty when there are no headings. */
+export function deckFromHtml(html: string, size = { w: 960, h: 540 }): DPage[] {
+  const d = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
+  type S = { title: string; body: string };
+  const slides: S[] = []; let cur: S | null = null;
+  /* (tracked changes as they would be accepted: deleted words left out) */
+  d.querySelectorAll('del[data-rev]').forEach(e => e.remove());
+  d.querySelectorAll('ins[data-rev]').forEach(e => e.replaceWith(...e.childNodes));
+  let intro = '';
+  for (const el of [...d.body.children] as HTMLElement[]) {
+    if (/^H[1-3]$/.test(el.tagName)) { cur = { title: (el.textContent ?? '').trim(), body: '' }; slides.push(cur); continue; }
+    if (el.dataset.toc || el.dataset.break || !(el.textContent ?? '').trim()) continue;
+    const part = sanitizeHtml(el.outerHTML.replace(/\sstyle="[^"]*"/g, ''));
+    /* (text before the first heading goes with it; a slide takes what fits, about a page) */
+    if (!cur) { if (intro.length + part.length <= 4000) intro += part; continue; }
+    if (cur.body.length + part.length <= 4000) cur.body += part;
+  }
+  if (slides.length && intro) slides[0].body = intro + slides[0].body;
+  const id = (p: string) => `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+  const empty = () => ({ boxes: [], texts: [], notes: [], links: [], ink: [], tables: [], pics: [], covers: [] });
+  return slides.slice(0, 200).map((sl, i) => ({ ...empty(), frames: [
+    /* (the first slide is a title slide, its title in the middle, unless it has text of its own under it) */
+    { id: id('TF:'), x: 60, y: i || sl.body ? 40 : size.h * 0.36, w: size.w - 120, h: 50, ph: 'title', html: `<p data-style="title" style="font-size:${i ? 34 : 44}px;line-height:1.1;margin:0;${i || sl.body ? '' : 'text-align:center;'}color:#16181D">${esc(sl.title)}</p>` },
+    ...(sl.body ? [{ id: id('TF:'), x: 60, y: 120, w: size.w - 120, h: 360, ph: 'body', html: `<div style="font-size:20px;line-height:1.35;color:#16181D">${sl.body}</div>` }] : []),
+  ] }));
+}

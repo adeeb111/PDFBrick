@@ -5,7 +5,8 @@ import { t } from '../i18n/i18n';
 import { toast } from './dom';
 
 const KEY = 'pdfbrick.toolsFolded';
-const ROW = '.ws > .toolbar, .ws > .wribbon';
+/* (the Edit ribbon's tabs are part of its row) */
+const ROW = '.ws > .toolbar, .ws > .wribbon, .ws > .wtabs';
 const UP = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>';
 const DOWN = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
 
@@ -50,7 +51,7 @@ export function wireToolFold(app: HTMLElement) {
     if (tab) { const same = tab.getAttribute('aria-selected') === 'true'; peek(app, !(same && app.classList.contains('tb-peek'))); return; }
     // a command in the row (not a menu opener, not a field) is done: slide away
     const btn = el.closest<HTMLElement>('button');
-    if (btn && btn.closest(ROW) && !btn.hasAttribute('aria-haspopup')) setTimeout(() => peek(app, false), 120);
+    if (btn && btn.closest(ROW) && !btn.hasAttribute('aria-haspopup') && btn.getAttribute('role') !== 'tab') setTimeout(() => peek(app, false), 120);
   }, true);
   document.addEventListener('pointerdown', e => {
     if (!app.classList.contains('tb-peek')) return;

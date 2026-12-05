@@ -6787,7 +6787,6 @@
   "Text to fill in": "Texte à remplir",
   "Date (year-month-day)": "Date (année-mois-jour)",
   "New style from this paragraph…": "Nouveau style à partir de ce paragraphe…",
-  "Cite a work first: Field, Citation.": "Citez d’abord un ouvrage : Champ, Citation.",
   "There is a style with that name already.": "Un style porte déjà ce nom.",
   "^ raises the next character and _ lowers it: x^2, a_1, e^{iπ}. Word gets it as an equation.": "^ met le caractère suivant en exposant et _ en indice : x^2, a_1, e^{iπ}. Word le reçoit comme une équation.",
   "A new work": "Un nouvel ouvrage",
@@ -6905,5 +6904,13 @@
     "one": "Une présentation de {n} diapositive a été créée à partir des titres.",
     "many": "Une présentation de {n} diapositives a été créée à partir des titres.",
     "other": "Une présentation de {n} diapositives a été créée à partir des titres."
-  }
+  },
+  "A deck from this page: a slide for each heading, with the text under it": "Une présentation à partir de cette page : une diapositive par titre, avec le texte qui le suit",
+  "A link starts with https:// or mailto:.": "Un lien commence par https:// ou mailto:.",
+  "Code block: keeps its spacing": "Bloc de code : garde ses espaces",
+  "Give the page headings first: each heading becomes a slide.": "Ajoutez d’abord des titres à la page : chaque titre devient une diapositive.",
+  "Today's date": "Date du jour",
+  "Cite a work first: Insert, Citation.": "Citez d’abord une source : Insertion, Citation.",
+  "The table the cursor is in as a chart: its first row and first column are the names, the rest the numbers": "Le tableau où se trouve le curseur en graphique : sa première ligne et sa première colonne sont les noms, le reste les nombres",
+  "There are no tracked changes in this document.": "Ce document ne contient aucune modification suivie."
 }
