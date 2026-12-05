@@ -124,7 +124,8 @@ async function pptBytes(id: string): Promise<{ bytes: Uint8Array; notes: string[
     const pages = Array.from({ length: n }, (_, i) => drawings.page(id, i));
     // the background read from the slide is the slide's own (kept): not drawn again as a shape
     /* (LY: the master's and layout's shapes; KP: what PowerPoint keeps of its own, charts, SmartArt, video) */
-    const own = <T extends { id: string }>(l: T[]) => l.filter(x => !x.id.startsWith('LY') && !x.id.startsWith('KP') && !x.id.startsWith('CV:bg'));
+    /* (the background colour goes: written as the slide's own p:bg, it takes the place of the one in the file) */
+    const own = <T extends { id: string }>(l: T[]) => l.filter(x => !x.id.startsWith('LY') && !x.id.startsWith('KP'));
     const plain = slides.map(p => (p.slide ? { ...p, covers: own(p.covers), pics: own(p.pics), frames: own(p.frames), boxes: own(p.boxes), ink: own(p.ink) } : p));
     const fresh = slidesToPptx(plain, { w: sz.width, h: sz.height }, nameOf(id), out);
     /* a PDF-level change on the slide (a stamp, a mark, a redaction) changes it too: it is drawn as its background */
@@ -133,7 +134,7 @@ async function pptBytes(id: string): Promise<{ bytes: Uint8Array; notes: string[
     const { safeUnzip } = await import('../formats/zip'), z = safeUnzip(orig);
     const anim = pages.filter((p, i) => changed[i] && p.slide && z[p.slide] && /<(?:\w+:)?timing\b/.test(new TextDecoder().decode(z[p.slide]))).length;
     if (anim) notes.push(tn(anim, 'The animations on {n} slide changed here were left out.', 'The animations on {n} slides changed here were left out.'));
-    return { bytes: (await import('./package')).mergePptx(orig, fresh, pages.map((p, i) => ({ slide: p.slide, changed: changed[i] }))), notes };
+    return { bytes: (await import('./package')).mergePptx(orig, fresh, pages.map((p, i) => ({ slide: p.slide, changed: changed[i], section: p.section }))), notes };
   }
   return { bytes: slidesToPptx(slides, { w: sz.width, h: sz.height }, nameOf(id), out), notes };
 }

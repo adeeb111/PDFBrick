@@ -259,6 +259,7 @@ async function addSlide() {
   for (let i = 0; i < controller.current(id).pageCount; i++) map[i] = i >= at ? i + 1 : i;
   for (const i of drawings.allPages(id).keys()) map[i] ??= i >= at ? i + 1 : i;
   drawings.remap(id, map);
+  renumberFooters(id);
   state.currentPage = at;
   refresh('doc', 'status');
 }
@@ -368,7 +369,7 @@ function wireFrame(box: HTMLElement, id: string) {
     // colour code blocks once typing is done here, so the cursor never jumps while typing
     if (ed.querySelector('[data-code]')) void recolour(ed).then(() => flush(id)); else flush(id);
   });
-  ed.addEventListener('focusin', () => { selBox = id; layer.querySelectorAll('.ork-box').forEach(b => b.classList.toggle('picked', b === box)); updateRibbon(); });
+  ed.addEventListener('focusin', () => { selBox = id; selMany.clear(); layer.querySelectorAll('.ork-box').forEach(b => b.classList.toggle('picked', b === box)); updateRibbon(); });
   ed.addEventListener('paste', e => void onPaste(e, id));
   ed.addEventListener('keydown', e => {
     if (e.key === 'Tab' && W.tabInTable(e.shiftKey)) { e.preventDefault(); schedule(id); }
@@ -376,7 +377,7 @@ function wireFrame(box: HTMLElement, id: string) {
   // move by the grip, width by the right edge
   const drag = (el: HTMLElement, kind: 'move' | 'width') => el.addEventListener('pointerdown', e => {
     /* Shift+click picks several boxes (for Align, Distribute and Order) */
-    if (e.shiftKey && kind === 'move') { e.preventDefault(); if (selBox && !selMany.size) selMany.add(selBox); if (selMany.has(id)) selMany.delete(id); else selMany.add(id); selBox = id; renderFrames(); updateRibbon(); return; }
+    if (e.shiftKey && kind === 'move') { e.preventDefault(); if (selBox && !selMany.size) selMany.add(selBox); if (selMany.has(id)) { selMany.delete(id); selBox = [...selMany].pop() ?? null; } else { selMany.add(id); selBox = id; } renderFrames(); updateRibbon(); return; }
     if (!selMany.has(id)) selMany.clear();
     const f = page().frames.find(x => x.id === id);
     if (!f || f.lock) { selBox = id; renderFrames(); updateRibbon(); return; }
@@ -492,7 +493,7 @@ function wireStage() {
     const n = controller.current(docId()).pageCount, next = state.currentPage + d;
     if (next < 0 || next >= n) return;
     for (const id of [...commitTimers.keys()]) flush(id);
-    state.currentPage = next; selBox = null; void loadPage(); refresh('status');
+    state.currentPage = next; selBox = null; selMany.clear(); void loadPage(); refresh('status');
   });
 }
 
@@ -953,7 +954,7 @@ async function slideTool(kind: string, v: string) {
       q.covers = q.covers.filter(c => !c.id.startsWith('CV:bg'));
       if (v !== 'none') { const z = slideSize(); void i; q.covers.unshift({ id: `CV:bg${Math.random().toString(36).slice(2, 8)}`, x: 0, y: 0, w: z.w, h: z.h, fill: v }); }
     };
-    if (all) for (let i = 0; i < n; i++) drawings.change(docId(), i, q => put(q, i)); else change(q => put(q, state.currentPage));
+    if (all) drawings.changeMany(docId(), [...Array(n).keys()], put); else change(q => put(q, state.currentPage));
     return;
   }
   if (kind === 'slidesize') { await resizeDeck(S.SLIDE_SIZES.find(z => z.id === v)!); return; }
@@ -974,7 +975,7 @@ void import('../office/slide-tools').then(S => { themeList = S.THEMES; });
 async function applyDesign(name: string) {
   const S = await import('../office/slide-tools'), th = S.THEMES.find(x => x.name === name); if (!th) return;
   const id = docId(), n = controller.current(id).pageCount, z = slideSize();
-  for (let i = 0; i < n; i++) drawings.change(id, i, q => {
+  drawings.changeMany(id, [...Array(n).keys()], (q, i) => {
     /* (text from the master or kept as PowerPoint wrote it is left as it is) */
     for (const f of q.frames) if (!/^(LY|KP)/.test(f.id)) f.html = S.themeHtml(f.html, th);
     q.covers = q.covers.filter(c => !c.id.startsWith('CV:bg'));
@@ -994,7 +995,7 @@ async function footerForm() {
   ], t('Apply to all slides'));
   if (!v) return;
   const S = await import('../office/slide-tools'), n = controller.current(id).pageCount, z = slideSize(), text = String(v.text ?? '').replace(/[\u0000-\u001f]/g, ' ').slice(0, 200);
-  for (let i = 0; i < n; i++) drawings.change(id, i, q => {
+  drawings.changeMany(id, [...Array(n).keys()], (q, i) => {
     q.frames = [...q.frames.filter(f => !f.id.startsWith('FT:')), ...S.footerFrames(text, !!v.num, i + 1, z, q.theme?.text ?? drawings.page(id, 0).theme?.text)];
     if (i === 0) q.theme = { ...(q.theme ?? { name: '', head: 'Noto Sans', body: 'Noto Sans', text: '#16181D', accent: '#1F5FD6', bg: '#FFFFFF' }), footer: text, numbers: !!v.num || undefined };
   });
@@ -1019,12 +1020,12 @@ async function resizeDeck(to: { w: number; h: number }) {
     },
   });
   const k = Math.min(to.w / from.w, to.h / from.h);
-  for (let i = 0; i < n; i++) drawings.change(id, i, q => S.scalePage(q, k, (to.w - from.w * k) / 2, (to.h - from.h * k) / 2, to));
+  drawings.changeMany(id, [...Array(n).keys()], q => S.scalePage(q, k, (to.w - from.w * k) / 2, (to.h - from.h * k) / 2, to));
   refresh('doc', 'status');
 }
 /** A copy of this slide after it, with its own text boxes and shapes. */
 async function duplicateSlide() {
-  const id = docId(), at = state.currentPage + 1, src = structuredClone(page());
+  const id = docId(), at = state.currentPage + 1;
   const { PDFDocument } = await import('pdf-lib');
   await controller.apply(id, {
     kind: 'insert-blank', label: t('Duplicated the slide'),
@@ -1039,15 +1040,25 @@ async function duplicateSlide() {
   for (let i = 0; i < controller.current(id).pageCount; i++) map[i] = i >= at ? i + 1 : i;
   for (const i of drawings.allPages(id).keys()) map[i] ??= i >= at ? i + 1 : i;
   drawings.remap(id, map);
-  /* every item gets a new id, and builds point at the new ids */
-  const ren = new Map<string, string>(), fresh = (old: string) => { const n = `${old.split(':')[0]}:${Math.random().toString(36).slice(2, 10)}`; ren.set(old, n); return n; };
+  /* the copy is made from the slide as it is after the move (its jumps to other slides already point where they go) */
+  const src = structuredClone(drawings.page(id, at - 1));
+  /* every item gets a new id (a background stays one), and builds point at the new ids */
+  const ren = new Map<string, string>(), fresh = (old: string) => { const keep = /^(CV:bg|FT:|LY|KP)/.exec(old)?.[0] ?? `${old.split(':')[0]}:`; const n = `${keep}${Math.random().toString(36).slice(2, 10)}`; ren.set(old, n); return n; };
   for (const k of ['frames', 'pics', 'covers', 'boxes', 'texts', 'ink', 'tables', 'notes'] as const) for (const it of src[k] as { id: string }[]) it.id = fresh(it.id);
   src.links = src.links.map(l => ({ ...l, id: fresh(l.id), a: ren.get(l.a) ?? l.a, b: ren.get(l.b) ?? l.b }));
   if (src.builds) src.builds = src.builds.map(b => ({ ...b, ids: b.ids.map(i => ren.get(i) ?? i) }));
-  delete src.slide; delete src.section;
+  /* (a copy of a PowerPoint slide stays one: saving copies the file's slide with its layout, charts and SmartArt) */
+  delete src.section;
   drawings.change(id, at, q => Object.assign(q, src));
+  renumberFooters(id);
   state.currentPage = at;
   refresh('doc', 'status');
+}
+/** The slide numbers in the deck's footer made right again after slides were added or moved. */
+function renumberFooters(id: string) {
+  const n = controller.current(id).pageCount, all = [...Array(n).keys()];
+  if (!all.some(i => drawings.page(id, i).frames.some(f => /^FT:n/.test(f.id)))) return;
+  drawings.changeMany(id, all, (q, i) => { for (const f of q.frames) if (/^FT:n/.test(f.id)) { f.id = `FT:n${i + 1}`; f.html = f.html.replace(/>\d+</, `>${i + 1}<`); } });
 }
 /** A section of the deck starting at this slide: its name (empty takes it away). */
 async function sectionName() {
@@ -1060,6 +1071,7 @@ async function sectionName() {
 /** The picked box's place and size, typed exactly. */
 async function boxSizeForm() {
   const f = page().frames.find(x => x.id === selBox); if (!f) { toast(t('Pick a box first.')); return; }
+  if (f.lock) { toast(t('This box is locked in place. Unlock it first.')); return; }
   const { askForm } = await import('../app/form');
   const v = await askForm(t('Exact place and size'), [
     { k: 'number', id: 'x', label: t('From the left'), value: Math.round(f.x * 10) / 10, unit: 'pt' },
@@ -1465,7 +1477,8 @@ function onKey(e: KeyboardEvent) {
     const b = $('[data-pop="replace"]', root); if (b) { e.preventDefault(); e.stopImmediatePropagation(); openPop('replace', b); } return;
   }
   /* a slide's picked boxes move with the arrow keys (Shift: 10 points), when no text is being typed */
-  if (state.workspace === 'edit' && !docMode() && selBox && /^Arrow(Left|Right|Up|Down)$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey && !(document.activeElement as HTMLElement | null)?.isContentEditable && !(document.activeElement instanceof HTMLInputElement) && !(document.activeElement instanceof HTMLTextAreaElement)) {
+  const onStage = (() => { const a = document.activeElement as HTMLElement | null; return !a || a === document.body || !!a.closest?.('.editstage'); })() && !!root?.querySelector('.pop')?.hasAttribute('hidden') && !document.querySelector('.dialog-wrap, .selpane');
+  if (state.workspace === 'edit' && !docMode() && selBox && onStage && /^Arrow(Left|Right|Up|Down)$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey && !(document.activeElement as HTMLElement | null)?.isContentEditable) {
     e.preventDefault(); e.stopImmediatePropagation();
     const d = e.shiftKey ? 10 : 1, ids = new Set(picked());
     change(q => { for (const f of q.frames) if (ids.has(f.id) && !f.lock) { if (e.key === 'ArrowLeft') f.x -= d; else if (e.key === 'ArrowRight') f.x += d; else if (e.key === 'ArrowUp') f.y -= d; else f.y += d; } });

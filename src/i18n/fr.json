@@ -6858,5 +6858,12 @@
   "Send backward": "Reculer",
   "Changed the slide size": "Taille des diapositives modifiée",
   "Footer and slide numbers": "Pied de page et numéros",
-  "The height follows the text in the box.": "La hauteur suit le texte de la zone."
+  "The height follows the text in the box.": "La hauteur suit le texte de la zone.",
+  "Sales summary": "Synthèse des ventes",
+  "Grade book": "Carnet de notes",
+  "Grade book: change any score; the averages, grades and the help list follow.": "Carnet de notes : changez une note ; les moyennes, les mentions et la liste d’aide suivent.",
+  "Sales by row; totals by region and the top sales work themselves out and spill": "Une vente par ligne ; les totaux par région et les meilleures ventes se calculent seuls",
+  "Scores, averages and letter grades; who needs help is listed by itself": "Notes, moyennes et mentions ; qui a besoin d’aide est listé tout seul",
+  "Sales summary: add or change sales in the table; the regions, totals and top five follow.": "Synthèse des ventes : ajoutez ou changez des ventes ; les régions, les totaux et les cinq meilleures suivent.",
+  "This box is locked in place. Unlock it first.": "Cette zone est verrouillée. Déverrouillez-la d’abord."
 }

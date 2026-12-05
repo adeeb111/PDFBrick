@@ -435,3 +435,38 @@ describe('deck design and footer', () => {
     expect(th).toContain('<a:accent1><a:srgbClr val="A6321F"/>'); expect(th).toContain('<a:majorFont><a:latin typeface="Noto Serif"/>');
   });
 });
+
+describe('Part 17 tester fixes', () => {
+  it('space evenly keeps the outer boxes; text with no size is scaled', async () => {
+    const S = await import('../src/office/slide-tools');
+    const r = [{ x: 0, y: 0, w: 200, h: 1 }, { x: 20, y: 0, w: 10, h: 1 }, { x: 300, y: 0, w: 10, h: 1 }];
+    S.distribute(r, true); expect(r[0].x).toBe(0); expect(r[2].x).toBe(300); expect(r[1].x).toBe(245);
+    const p = { boxes: [], texts: [], notes: [], links: [], ink: [], tables: [], pics: [], covers: [], frames: [{ id: 'TF:1', x: 0, y: 0, w: 100, h: 20, html: '<p>a</p><p style="margin-left:40px">b</p>' }] };
+    S.scalePage(p as never, 0.5, 0, 0, { w: 480, h: 270 });
+    expect(p.frames[0].html).toContain('font-size: 5.5px'); expect(p.frames[0].html).toMatch(/margin-left: ?20px/);
+  });
+  it('a chart spec with objects where text goes is a picture again; a scatter of one series has x values', async () => {
+    const { readSpec, chartPart } = await import('../src/office/chart-part');
+    expect(() => readSpec('{"type":"bar","title":{"toString":1},"data":{"labels":[{"toString":1}],"series":[{"name":{"a":1},"values":[1]}]}}')).not.toThrow();
+    const xml = chartPart({ type: 'scatter', title: '', data: { labels: ['1', '2', '3'], series: [{ name: 'y', values: [4, 5, 6] }] } });
+    expect(xml).toContain('<c:xVal>'); expect(xml).toContain('<c:pt idx="2"><c:v>3</c:v></c:pt>');
+  });
+  it('saving into an original deck keeps a new background, hidden slide, sections, size and chart', async () => {
+    const { slidesToPptx } = await import('../src/office/pptx-io');
+    const { mergePptx } = await import('../src/office/package');
+    const blank = (extra: object) => ({ boxes: [], texts: [], notes: [], links: [], ink: [], tables: [], pics: [], frames: [], covers: [], ...extra });
+    const orig = slidesToPptx([blank({}), blank({})] as never, { w: 960, h: 540 }, 'O');
+    const spec = { type: 'bar', title: 'T', data: { labels: ['a'], series: [{ name: 'S', values: [1] }] } };
+    const chartFrame = { id: 'TF:1', x: 10, y: 10, w: 300, h: 180, html: `<p><img src="data:image/png;base64,AA==" data-chart="${JSON.stringify(spec).replace(/"/g, '&quot;')}"></p>` };
+    const pages = [blank({ section: 'Intro', hidden: true, covers: [{ id: 'CV:bgx', x: 0, y: 0, w: 720, h: 540, fill: '#1F3A5F' }], frames: [chartFrame] }), blank({})];
+    const fresh = slidesToPptx(pages as never, { w: 720, h: 540 }, 'O');
+    const m = unzipSync(mergePptx(orig, fresh, [{ slide: 'ppt/slides/slide1.xml', changed: true, section: 'Intro' }, { slide: 'ppt/slides/slide2.xml', changed: false }]));
+    const s1 = strFromU8(m['ppt/slides/slide1.xml']), pres = strFromU8(m['ppt/presentation.xml']);
+    expect(s1).toMatch(/<p:sld [^>]*show="0"/); expect(s1).toContain('<a:srgbClr val="1F3A5F"/>');
+    expect(pres).toContain('<p:sldSz cx="9144000" cy="6858000"'); expect(pres).toContain('<p14:section name="Intro"');
+    const rel = strFromU8(m['ppt/slides/_rels/slide1.xml.rels']);
+    const chartPartName = /Target="\.\.\/charts\/([^"]+)"/.exec(rel)?.[1];
+    expect(chartPartName).toBeTruthy(); expect(m[`ppt/charts/${chartPartName}`]).toBeTruthy();
+    expect(strFromU8(m['[Content_Types].xml'])).toContain(`/ppt/charts/${chartPartName}`);
+  });
+});

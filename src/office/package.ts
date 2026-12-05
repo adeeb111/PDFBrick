@@ -1219,7 +1219,7 @@ function fixTables(out: Parts, sheetPart: string, sheet: Sheet, moves: Move[], b
  *  not read (charts, SmartArt, video, sound, embedded objects) where they were; animations of a changed slide go
  *  (they name shapes that are no longer there). A new slide uses the original's blank layout. Slides taken out here
  *  leave the file, with their notes. Masters, layouts, the theme and everything else stay. */
-export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slide?: string; changed: boolean }[]): Uint8Array {
+export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slide?: string; changed: boolean; section?: string }[]): Uint8Array {
   const O = safeUnzip(original), F = safeUnzip(fresh);
   const top = rels(txt(O, '_rels/.rels')).find(r => ofType(r, 'officeDocument'));
   const presPart = top ? resolve('', top.target) : 'ppt/presentation.xml';
@@ -1373,6 +1373,13 @@ export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slid
       const id = take(); rn.set(r.id, id);
       if (r.mode === 'External') { finalRels.push({ ...r, id, xml: relXml(id, r.type, r.target, r.mode) }); continue; }
       if (ofType(r, 'slide')) { const k = Number(/slide(\d+)\.xml$/.exec(r.target)?.[1]) - 1, to = plan[k]?.part; if (to) finalRels.push({ id, type: r.type, target: relative(pl.part, to), xml: relXml(id, r.type, relative(pl.part, to)) }); continue; }
+      /* a chart made here: a chart part of its own (with any parts it uses), as PowerPoint keeps them */
+      if (ofType(r, 'chart')) {
+        const src = resolve(fPart, r.target), name = free('ppt/charts/chart', 'xml');
+        out[name] = F[src]; overrides.push([name, 'application/vnd.openxmlformats-officedocument.drawingml.chart+xml']);
+        finalRels.push({ id, type: r.type, target: relative(pl.part, name), xml: relXml(id, r.type, relative(pl.part, name)) });
+        continue;
+      }
       // a picture: copied under a name not taken
       const src = resolve(fPart, r.target), ext = src.split('.').pop() ?? 'png', name = free('ppt/media/image', ext);
       out[name] = F[src];
@@ -1387,6 +1394,14 @@ export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slid
       const at = base.indexOf(t0[0]);
       let sx = `${base.slice(0, at)}<${t0[1]}spTree>${freshTree.replace(/<\/?p:/g, m => m.replace('p:', t0[1]))}${keptXml}</${t0[1]}spTree>${base.slice(at + t0[0].length)}`;
       sx = sx.replace(/<((?:[\w-]+:)?)timing\b[\s\S]*?<\/\1timing>/, '');
+      /* the background chosen here (a colour), replacing the slide's; a colour taken away goes, a picture or the
+         theme's background stays */
+      const fBg = /<p:bg>[\s\S]*?<\/p:bg>/.exec(fx)?.[0], bBg = new RegExp(`<${t0[1]}bg\\b[\\s\\S]*?<\\/${t0[1]}bg>`).exec(sx);
+      if (fBg) { const mine = fBg.replace(/<\/?p:/g, m => m.replace('p:', t0[1])); sx = bBg ? `${sx.slice(0, bBg.index)}${mine}${sx.slice(bBg.index + bBg[0].length)}` : sx.replace(new RegExp(`<${t0[1]}cSld\\b[^>]*>`), m => `${m}${mine}`); }
+      else if (bBg && /<(?:[\w-]+:)?solidFill\b/.test(bBg[0]) && !/<(?:[\w-]+:)?blipFill\b/.test(bBg[0])) sx = `${sx.slice(0, bBg.index)}${sx.slice(bBg.index + bBg[0].length)}`;
+      /* hidden in the show or not, as set here */
+      const hide = /<p:sld\b[^>]*\sshow="0"/.test(fx);
+      sx = sx.replace(/<((?:[\w-]+:)?)sld\b[^>]*>/, m => { const clean = m.replace(/\sshow="[^"]*"/, ''); return hide ? clean.replace(/>$/, ' show="0">').replace(/\/ show="0">$/, ' show="0"/>') : clean; });
       if (!new RegExp(`xmlns:a=`).test(/<(?:[\w-]+:)?sld\b[^>]*>/.exec(sx)?.[0] ?? '')) sx = sx.replace(/<((?:[\w-]+:)?)sld\b/, `<$1sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"`);
       if (!/xmlns:r=/.test(/<(?:[\w-]+:)?sld\b[^>]*>/.exec(sx)?.[0] ?? '')) sx = sx.replace(/<((?:[\w-]+:)?)sld\b/, `<$1sld xmlns:r="${R_NS}"`);
       set(out, pl.part, sx);
@@ -1459,6 +1474,26 @@ export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slid
     }
   }
   pres = pres.replace(/<((?:[\w-]+:)?)sldIdLst\b[^>]*>[\s\S]*?<\/\1sldIdLst>|<(?:[\w-]+:)?sldIdLst\b[^>]*\/>/, () => `<${prefix}sldIdLst>${order.join('')}</${prefix}sldIdLst>`);
+  /* the slide size set here */
+  const fSz = /<p:sldSz\b[^>]*\/>/.exec(txt(F, 'ppt/presentation.xml'))?.[0];
+  if (fSz) { const cx = attr(fSz, 'cx'), cy = attr(fSz, 'cy'); pres = pres.replace(/<((?:[\w-]+:)?)sldSz\b[^>]*\/>/, (m, p) => `<${p}sldSz cx="${cx}" cy="${cy}"${/\stype="/.test(m) && attr(m, 'cx') === cx && attr(m, 'cy') === cy ? ` type="${attr(m, 'type')}"` : ''}/>`); }
+  /* the deck's sections as they are here, by the slides' final ids */
+  /* (only when the caller says where sections are: every page carries its section, or none) */
+  if (pages.some(p => 'section' in p)) {
+    const ids = order.map(o => Number(attr(o, 'id')) || 0), groups: { name: string; ids: number[] }[] = [];
+    pages.forEach((p, i) => { if (ids[i] === undefined) return; if (p.section || !groups.length) groups.push({ name: p.section || 'Default Section', ids: [] }); groups[groups.length - 1].ids.push(ids[i]); });
+    const esc = (v: string) => v.replace(/[\u0000-\u001f]/g, '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
+    const guid = (k: number) => `{${(0x2B3C4D5E + k).toString(16).toUpperCase().padStart(8, '0')}-0000-4000-8000-${String(k).padStart(12, '0')}}`;
+    const lst = pages.some(p => p.section) ? `<p14:sectionLst xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main">${groups.map((g, k) => `<p14:section name="${esc(g.name)}" id="${guid(k)}"><p14:sldIdLst>${g.ids.map(i => `<p14:sldId id="${i}"/>`).join('')}</p14:sldIdLst></p14:section>`).join('')}</p14:sectionLst>` : '';
+    const ext = /<((?:[\w-]+:)?)ext\b[^>]*\{521415D9-36F7-43E2-AB2F-B90AF26B5E84\}[^>]*>[\s\S]*?<\/\1ext>/.exec(pres);
+    const mine = lst ? `<${prefix}ext uri="{521415D9-36F7-43E2-AB2F-B90AF26B5E84}">${lst}</${prefix}ext>` : '';
+    if (ext) pres = `${pres.slice(0, ext.index)}${mine}${pres.slice(ext.index + ext[0].length)}`;
+    else if (mine) {
+      const el = new RegExp(`<${prefix}extLst\\b[^>]*>`).exec(pres);
+      pres = el ? pres.replace(el[0], m => `${m}${mine}`) : pres.replace(new RegExp(`</${prefix}presentation>\\s*$`), m => `<${prefix}extLst>${mine}</${prefix}extLst>${m}`);
+    }
+    pres = pres.replace(new RegExp(`<${prefix}extLst>\\s*</${prefix}extLst>`), '');
+  }
   set(out, presPart, pres);
   set(out, pRelsPart, relsXml(keptRels));
   set(out, '[Content_Types].xml', addTypes(ct, overrides, []));

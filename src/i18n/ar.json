@@ -8076,5 +8076,12 @@
   "Send backward": "إرسال للخلف",
   "Changed the slide size": "تم تغيير حجم الشريحة",
   "Footer and slide numbers": "التذييل وأرقام الشرائح",
-  "The height follows the text in the box.": "الارتفاع يتبع النص داخل المربع."
+  "The height follows the text in the box.": "الارتفاع يتبع النص داخل المربع.",
+  "Sales summary": "ملخص المبيعات",
+  "Grade book": "سجل الدرجات",
+  "Grade book: change any score; the averages, grades and the help list follow.": "سجل الدرجات: غيّر أي درجة؛ وتتبعها المتوسطات والتقديرات وقائمة من يحتاج المساعدة.",
+  "Sales by row; totals by region and the top sales work themselves out and spill": "مبيعة في كل صف؛ والمجاميع حسب المنطقة وأعلى المبيعات تُحسب وحدها",
+  "Scores, averages and letter grades; who needs help is listed by itself": "الدرجات والمتوسطات والتقديرات؛ ومن يحتاج المساعدة يُدرج وحده",
+  "Sales summary: add or change sales in the table; the regions, totals and top five follow.": "ملخص المبيعات: أضف المبيعات أو غيّرها في الجدول؛ وتتبعها المناطق والمجاميع وأعلى خمس.",
+  "This box is locked in place. Unlock it first.": "هذا المربع مقفل في مكانه. ألغِ قفله أولًا."
 }

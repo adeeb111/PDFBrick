@@ -42,6 +42,8 @@ export const TEMPLATES = [
   { id: 'timesheet', group: 'Work', label: 'Timesheet', where: 'Sheets', hint: 'Start, finish and breaks each day; hours and pay work themselves out' },
   { id: 'expenses', group: 'Work', label: 'Expense report', where: 'Sheets', hint: 'Date, what, category and amount; totals by category' },
   { id: 'project', group: 'Work', label: 'Project plan', where: 'Sheets', hint: 'Tasks with owners, start and end dates, days and status' },
+  { id: 'sales', group: 'Work', label: 'Sales summary', where: 'Sheets', hint: 'Sales by row; totals by region and the top sales work themselves out and spill' },
+  { id: 'grades', group: 'Everyday', label: 'Grade book', where: 'Sheets', hint: 'Scores, averages and letter grades; who needs help is listed by itself' },
   { id: 'memo', group: 'Work', label: 'Memo', where: 'Write', hint: 'To, from, date, subject, then the point first' },
   { id: 'poster-event', group: 'Posters and flyers', label: 'Event poster', where: 'Slides', hint: 'A big photo, the name, when and where' },
   { id: 'flyer-sale', group: 'Posters and flyers', label: 'Sale flyer', where: 'Slides', hint: 'A big offer, a product photo and the dates' },
@@ -318,6 +320,41 @@ const receipt = () => priced('Receipt', [
   [], [['Received from', B]], ['Customer name'],
 ], ['Description', 'Qty', 'Price', 'Amount'], [['Item or service', '1', '45']], 'Thank you. Keep this receipt for your records.');
 
+/** Sales summary: a table of sales, and beside it the regions (UNIQUE), each one's total and the top five (SORT,
+ *  TAKE): blocks that grow and shrink with the table. */
+export function sales() {
+  const data = [['North', 'Laptops', 1200], ['South', 'Phones', 640], ['East', 'Laptops', 980], ['North', 'Phones', 410], ['West', 'Tablets', 530], ['South', 'Laptops', 1500], ['East', 'Tablets', 290], ['West', 'Phones', 720], ['North', 'Tablets', 350], ['East', 'Phones', 610], ['South', 'Tablets', 220], ['West', 'Laptops', 1100]];
+  const rows: Cell[][] = [
+    [['Sales summary', { b: true }]], [],
+    [['Date', HEAD], ['Region', HEAD], ['Product', HEAD], ['Amount', HEAD], '', ['Region', HEAD], ['Total', HEAD], '', ['Top five: product', HEAD], ['Amount', HEAD]],
+    ...data.map(([r, p, a], i): Cell[] => [[`=TODAY()-${30 - i * 2}`, { fmt: 'date' }], r as string, p as string, [String(a), MONEY], '',
+      ...(i === 0 ? [['=SORT(UNIQUE(B4:B15))'] as Cell, ['=SUMIF(B4:B15,F4#,D4:D15)', MONEY] as Cell, '', ['=TAKE(SORTBY(C4:D15,D4:D15,-1),5)'] as Cell] : [])]),
+    [],
+    [['Total', B], '', '', ['=SUM(D4:D15)', { b: true, fmt: 'currency' }]],
+  ];
+  return sheetFrom('Sales summary', rows, [100, 90, 90, 100, 24, 90, 100, 24, 120, 100], s => {
+    s.freeze = true;
+    s.charts = [{ id: 'C1', type: 'bar', title: 'Sales by region', range: { r: 2, c: 5, r2: 6, c2: 6 }, x: 0, y: 19 * 24, w: 420, h: 260 }];
+  });
+}
+/** Grade book: scores, each student's average and letter (XLOOKUP on the scale, nearest below), and the students
+ *  under 60 listed by themselves (FILTER). */
+export function grades() {
+  const names = ['Ana', 'Ben', 'Chen', 'Dina', 'Eli', 'Farah', 'Gus', 'Hana'];
+  const scores = [[88, 92, 79], [54, 61, 48], [95, 89, 99], [72, 68, 75], [61, 55, 59], [83, 90, 86], [45, 52, 60], [78, 81, 74]];
+  return sheetFrom('Grade book', [
+    [['Grade book', { b: true }]], [],
+    [['Student', HEAD], ['Test 1', HEAD], ['Test 2', HEAD], ['Test 3', HEAD], ['Average', HEAD], ['Grade', HEAD], '', ['From', HEAD], ['Grade', HEAD]],
+    ...names.map((n, i): Cell[] => {
+      const r = i + 4, scale = [['0', 'F'], ['60', 'D'], ['70', 'C'], ['80', 'B'], ['90', 'A']][i];
+      return [n, ...scores[i].map(v => String(v)), [`=ROUND(AVERAGE(B${r}:D${r}),1)`, { b: true }], `=XLOOKUP(E${r},$H$4:$H$8,$I$4:$I$8,"",-1)`, '', ...(scale ? [scale[0], scale[1]] : [])];
+    }),
+    [],
+    [['Needs help (under 60)', HEAD]],
+    ['=FILTER(A4:A11,E4:E11<60,"No one")'],
+  ], [150, 70, 70, 70, 80, 70, 24, 60, 60], s => { s.freeze = true; });
+}
+
 function timesheet() {
   const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
   // times as hours of the day (9 is 9:00, 17.5 is 17:30): plain numbers anyone can type and the sums stay simple
@@ -454,6 +491,8 @@ export async function useTemplate(which: TemplateId) {
   if (which === 'quote') { await quote(); toast(t('Quote: fill in the items; amounts and the total work themselves out.')); }
   if (which === 'po') { await purchaseOrder(); toast(t('Purchase order: fill in the items; amounts and the total work themselves out.')); }
   if (which === 'receipt') { await receipt(); toast(t('Receipt: fill in what was paid for; the total works itself out.')); }
+  if (which === 'sales') { await sales(); toast(t('Sales summary: add or change sales in the table; the regions, totals and top five follow.')); }
+  if (which === 'grades') { await grades(); toast(t('Grade book: change any score; the averages, grades and the help list follow.')); }
   if (which === 'timesheet') { await timesheet(); toast(t('Timesheet: change the start and finish times; hours and pay follow.')); }
   if (which === 'expenses') { await expenses(); toast(t('Expense report: add a row per expense; the totals by category follow.')); }
   if (which === 'project') { await project(); toast(t('Project plan: change the dates and status; the days, count and finish date follow.')); }

@@ -6858,5 +6858,12 @@
   "Send backward": "Enviar atrás",
   "Changed the slide size": "Tamaño de diapositiva cambiado",
   "Footer and slide numbers": "Pie y números de diapositiva",
-  "The height follows the text in the box.": "La altura sigue al texto del cuadro."
+  "The height follows the text in the box.": "La altura sigue al texto del cuadro.",
+  "Sales summary": "Resumen de ventas",
+  "Grade book": "Libro de calificaciones",
+  "Grade book: change any score; the averages, grades and the help list follow.": "Libro de calificaciones: cambia cualquier nota; los promedios, las calificaciones y la lista de ayuda se actualizan.",
+  "Sales by row; totals by region and the top sales work themselves out and spill": "Una venta por fila; los totales por región y las mejores ventas se calculan solos",
+  "Scores, averages and letter grades; who needs help is listed by itself": "Notas, promedios y calificaciones; quién necesita ayuda aparece solo",
+  "Sales summary: add or change sales in the table; the regions, totals and top five follow.": "Resumen de ventas: añade o cambia ventas en la tabla; las regiones, los totales y las cinco mejores se actualizan.",
+  "This box is locked in place. Unlock it first.": "Este cuadro está bloqueado. Desbloquéalo primero."
 }

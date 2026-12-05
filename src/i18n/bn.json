@@ -6452,5 +6452,12 @@
   "Send backward": "এক ধাপ পেছনে",
   "Changed the slide size": "স্লাইডের আকার বদলানো হয়েছে",
   "Footer and slide numbers": "ফুটার ও স্লাইড নম্বর",
-  "The height follows the text in the box.": "উচ্চতা বাক্সের লেখা অনুযায়ী হয়।"
+  "The height follows the text in the box.": "উচ্চতা বাক্সের লেখা অনুযায়ী হয়।",
+  "Sales summary": "বিক্রির সারাংশ",
+  "Grade book": "গ্রেড বই",
+  "Grade book: change any score; the averages, grades and the help list follow.": "গ্রেড বই: যেকোনো নম্বর বদলান; গড়, গ্রেড ও সাহায্যের তালিকা সেই অনুযায়ী বদলায়।",
+  "Sales by row; totals by region and the top sales work themselves out and spill": "প্রতি সারিতে একটি বিক্রি; অঞ্চল অনুযায়ী মোট ও সেরা বিক্রিগুলো নিজে থেকে হিসাব হয়",
+  "Scores, averages and letter grades; who needs help is listed by itself": "নম্বর, গড় ও গ্রেড; কার সাহায্য দরকার তা নিজে থেকে তালিকা হয়",
+  "Sales summary: add or change sales in the table; the regions, totals and top five follow.": "বিক্রির সারাংশ: টেবিলে বিক্রি যোগ করুন বা বদলান; অঞ্চল, মোট ও সেরা পাঁচটি সেই অনুযায়ী বদলায়।",
+  "This box is locked in place. Unlock it first.": "এই বাক্সটি জায়গায় আটকানো। আগে আনলক করুন।"
 }
