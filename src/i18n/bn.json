@@ -3560,7 +3560,6 @@
   "The nine blocks: partners to revenue": "নয়টি ব্লক: অংশীদার থেকে আয়",
   "The one you used last time": "গতবার যেটি ব্যবহার করেছিলেন",
   "The original file is unchanged.": "মূল ফাইলটি অপরিবর্তিত।",
-  "The original line is covered and an editable copy sits on top. The original text is still in the file underneath; use Redact to remove text for good.": "মূল লাইনটি ঢেকে দিয়ে ওপরে একটি সম্পাদনাযোগ্য কপি বসানো হয়েছে। মূল টেক্সট এখনও নিচে ফাইলে আছে; স্থায়ীভাবে টেক্সট সরাতে রিড্যাক্ট ব্যবহার করুন।",
   "The overlap must be less than half the paper.": "ওভারল্যাপ কাগজের অর্ধেকের কম হতে হবে।",
   "The overlay PDF has no pages, so there is nothing to put on the pages.": "ওভারলে PDF-এ কোনো পৃষ্ঠা নেই, তাই পৃষ্ঠাগুলোতে রাখার কিছু নেই।",
   "The packet as boxes in Draw, ready to move, rename and save as a brick": "ড্রয়িং-এ বক্স হিসেবে প্যাকেট, সরানো, নাম বদলানো ও ব্রিক হিসেবে সংরক্ষণের জন্য প্রস্তুত",
@@ -6506,5 +6505,11 @@
   "There are no tracked changes in this document.": "এই নথিতে কোনো ট্র্যাক করা পরিবর্তন নেই।",
   "Made into a table.": "টেবিলে পরিণত হয়েছে।",
   "The line could not be read; its text may come out wrong.": "লাইনটি পড়া যায়নি; এর লেখা ভুল আসতে পারে।",
-  "This PDF stores its text wrongly; reading the line as it shows…": "এই PDF-এ লেখা ভুলভাবে রাখা আছে; লাইনটি যেমন দেখায় তেমন পড়া হচ্ছে…"
+  "This PDF stores its text wrongly; reading the line as it shows…": "এই PDF-এ লেখা ভুলভাবে রাখা আছে; লাইনটি যেমন দেখায় তেমন পড়া হচ্ছে…",
+  "Punjabi": "পাঞ্জাবি",
+  "Persian": "ফারসি",
+  "Thai": "থাই",
+  "Hebrew": "হিব্রু",
+  "Greek": "গ্রিক",
+  "The line is now an editable copy. When saved, the old words are taken out of the page.": "লাইনটি এখন সম্পাদনযোগ্য কপি। সংরক্ষণ করলে পুরোনো শব্দগুলো পাতা থেকে সরিয়ে ফেলা হয়।"
 }

@@ -61,6 +61,8 @@ function scriptOf(c: number): string {
   if (c >= 0x0590 && c <= 0x05ff) return 'hebr';
   if (c >= 0x0e00 && c <= 0x0e7f) return 'thai';
   if (c >= 0x0b80 && c <= 0x0bff) return 'taml';
+  if (c >= 0x0c00 && c <= 0x0c7f) return 'telu';
+  if (c >= 0x0a00 && c <= 0x0a7f) return 'guru';
   return '';
 }
 

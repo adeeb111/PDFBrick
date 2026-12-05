@@ -13,7 +13,8 @@ import { pathOps } from './svgpath';
 import { EmbeddedFont, gidHex, withSpans } from '../text/embed';
 import type { Operation } from '../core/controller';
 import { t } from '../i18n/i18n';
-import { sanitizePage, isEmpty, type DPage, type DBox } from './model';
+import { collectGarbage } from '../core/gc';
+import { sanitizePage, isEmpty, type DPage, type DBox, type DCover } from './model';
 import type { DrawState } from './store';
 import { toPrims, arrowHead, type Prim } from './display';
 
@@ -282,6 +283,30 @@ function contentRefs(page: PDFPage): PDFRef[] {
   return [];
 }
 
+/** A replaced line's own letters taken out of its page (secure/redact-text.ts): the line is changed in place, not
+ *  hidden under a box with the old words still in the file. The pages with those covers not painted where that
+ *  worked (a coloured background shows through); where it cannot be done the cover is painted as before. */
+async function eraseUnderCovers(doc: PDFDocument, pages: Map<number, DPage>): Promise<Map<number, DPage>> {
+  if (![...pages.values()].some(p => p.covers?.some(c => c.erase))) return pages;
+  const { redactPageText } = await import('../secure/redact-text');
+  const out = new Map(pages);
+  let changed = false;
+  for (const [i, dp] of pages) {
+    const erase = dp.covers?.filter(c => c.erase) ?? [];
+    if (!erase.length || i < 0 || i >= doc.getPageCount()) continue;
+    const page = doc.getPage(i), m = displayMatrix(page);
+    const box = (c: DCover) => { const pts = [[c.x, c.y], [c.x + c.w, c.y], [c.x, c.y + c.h], [c.x + c.w, c.y + c.h]].map(([x, y]) => ({ x: x * m[0] + y * m[2] + m[4], y: x * m[1] + y * m[3] + m[5] })); const xs = pts.map(p => p.x), ys = pts.map(p => p.y); return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) }; };
+    let res: ReturnType<typeof redactPageText> = null;
+    try { res = redactPageText(doc, page, erase.map(box)); } catch { res = null; }
+    if (!res) continue;
+    /* (the page followed whole: its words under the covers are gone now, or were at an earlier save) */
+    if (res.removed) page.node.set(PDFName.of('Contents'), doc.context.register(doc.context.flateStream(res.content)));
+    out.set(i, { ...dp, covers: dp.covers.filter(c => !c.erase) });
+    changed = true;
+  }
+  return changed ? out : pages;
+}
+
 /** Removes art an earlier PDFBrick save drew, so it is never painted twice or left hidden in the file. */
 function stripArt(doc: PDFDocument) {
   for (const key of [ART, OLD_ART]) {
@@ -381,10 +406,14 @@ export function saveDrawingsOp(pages: Map<number, DPage>, mode: 'editable' | 'fl
     async run(bytes) {
       const doc = await PDFDocument.load(bytes, { updateMetadata: false });
       stripArt(doc);
-      const pairs = await drawOnPages(doc, pages, layout);
+      const drawn = await eraseUnderCovers(doc, pages), erased = drawn !== pages;
+      const pairs = await drawOnPages(doc, drawn, layout);
       addPageLinks(doc, pages);
+      /* (a replaced line's old words gone from the page: the old content goes from the file too, not kept unused) */
+      if (erased) collectGarbage(doc);
       if (mode === 'editable') {
-        storeJson(doc, pages, states);
+        /* (with its covers done: the words under them are gone, nothing is erased again at the next save) */
+        storeJson(doc, drawn, states);
         if (pairs.length) doc.catalog.set(ART, doc.context.obj(pairs));
       } else storeJson(doc, null);
       return doc.save();

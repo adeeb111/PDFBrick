@@ -47,6 +47,22 @@ export async function addTextLayer(bytes: Uint8Array, found: Words, signal?: Abo
   return doc.save();
 }
 
+type OcrWord = { text: string; confidence: number; bbox: { x0: number; y0: number; x1: number; y1: number } };
+const CJK = /^[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF\u3000-\u303F\u0E00-\u0EFF\u1000-\u109F\u1780-\u17FF]+$/u;
+/** A line's Chinese or Japanese characters (or Thai, Lao, Khmer or Burmese letters close together), which the
+ *  reader gives a word each, as one word: the text has no spaces
+ *  between them (copied from the page, or read into a table). */
+export function joinCjk(words: OcrWord[]): OcrWord[] {
+  const out: OcrWord[] = [];
+  for (const w of words) {
+    const last = out[out.length - 1];
+    if (last && CJK.test(last.text.trim()) && CJK.test(w.text.trim()) && w.bbox.x0 - last.bbox.x1 < (w.bbox.y1 - w.bbox.y0) * (/^[\u2E80-\uFFEF]/u.test(w.text.trim()) ? 1.2 : 0.8)) {
+      out[out.length - 1] = { text: last.text.trim() + w.text.trim(), confidence: Math.min(last.confidence, w.confidence), bbox: { x0: last.bbox.x0, y0: Math.min(last.bbox.y0, w.bbox.y0), x1: w.bbox.x1, y1: Math.max(last.bbox.y1, w.bbox.y1) } };
+    } else out.push(w);
+  }
+  return out;
+}
+
 /** Reads pages with Tesseract (offline). Used by the tool and by Workflow Studio. */
 export async function recognise(renderer: Renderer, bytes: Uint8Array, lang: string, pages: number[] | null, skip: boolean, progress?: (page: number, k: number, n: number) => void, minConf = 30, signal?: AbortSignal): Promise<Words> {
   const base = new URL('./ocr/', location.href).href;
@@ -65,8 +81,8 @@ export async function recognise(renderer: Renderer, bytes: Uint8Array, lang: str
         // number or a running head (a few words) is read
         if (skip && (await e.extractText(doc, [i]).toPromise()).replace(/\s+/g, '').length > 80) continue;
         progress?.(i, k, list.length);
-        // 300 dpi, but a very large page (a poster) is read at most 12 megapixels, not hundreds
-        const sz = doc.pages[i].size, scale = Math.min(300 / 72, Math.sqrt(12e6 / Math.max(1, sz.width * sz.height)));
+        // 300 dpi (Punjabi 150: its model reads nothing from big letters), but a very large page (a poster) is read at most 12 megapixels, not hundreds
+        const sz = doc.pages[i].size, scale = Math.min((/\bpan\b/.test(lang) ? 150 : 300) / 72, Math.sqrt(12e6 / Math.max(1, sz.width * sz.height)));
         {
           const px = await renderer.pixels(e, doc, i, scale);
           c.width = px.width; c.height = px.height;
@@ -84,7 +100,7 @@ export async function recognise(renderer: Renderer, bytes: Uint8Array, lang: str
         const words: { s: string; x: number; y: number; w: number; h: number; c?: number }[] = [];
         type W = { text: string; confidence: number; bbox: { x0: number; y0: number; x1: number; y1: number } };
         const blocks = (r.data as unknown as { blocks?: { paragraphs: { lines: { words: W[] }[] }[] }[] }).blocks ?? [];
-        for (const b of blocks) for (const p of b.paragraphs) for (const l of p.lines) for (const w of l.words)
+        for (const b of blocks) for (const p of b.paragraphs) for (const l of p.lines) for (const w of joinCjk(l.words))
           if (w.text.trim() && w.confidence >= minConf) words.push({ s: w.text, x: w.bbox.x0 / scale, y: w.bbox.y0 / scale, w: (w.bbox.x1 - w.bbox.x0) / scale, h: (w.bbox.y1 - w.bbox.y0) / scale, c: w.confidence });
         found.set(i, words);
       }

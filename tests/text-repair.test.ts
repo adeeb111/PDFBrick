@@ -1,6 +1,6 @@
 /* Text a PDF stores in drawing order, put back in reading order before any line is read by eye. */
 import { describe, it, expect } from 'vitest';
-import { mendLines, inReadingOrder, needsEye, plainLetters, misplaced } from '../src/text/repair';
+import { mendLines, mendPage, readingOrderOf, inReadingOrder, needsEye, plainLetters, misplaced } from '../src/text/repair';
 
 /* as XeLaTeX writes them: a vowel sign drawn before its letter first, the "r" drawn over a syllable after it */
 const xelatex = [
@@ -11,13 +11,11 @@ const xelatex = [
 ];
 
 describe('mending a PDF\'s text', () => {
-  it('puts a page written in drawing order in reading order', () => {
-    expect(mendLines(xelatex)).toEqual([
-      'हमने आज दिल्ली में बैठक की और नई योजना पर चर्चा की।',
-      'আমরা আজ ঢাকায় সভা করেছি, পরীক্ষা কর্মী স্বপ্ন ভাড়া পরে।',
-      'ਅਸੀਂ ਅੱਜ ਅੰਮ੍ਰਿਤਸਰ ਵਿੱਚ ਮੀਟਿੰਗ ਕੀਤੀ।',
-      'நாங்கள் இன்று சென்னையில் கூட்டம்',
-    ]);
+  it('puts a page written in drawing order in reading order, leaving lines with a reph or a nasal sign for the eye', () => {
+    const m = mendPage(xelatex);
+    expect(m.lines).toEqual([xelatex[0], xelatex[1], 'ਅਸੀਂ ਅੱਜ ਅੰਮ੍ਰਿਤਸਰ ਵਿੱਚ ਮੀਟਿੰਗ ਕੀਤੀ।', 'நாங்கள் இன்று சென்னையில் கூட்டம்']);
+    expect([...m.left]).toEqual([0, 1]);
+    expect(readingOrderOf(xelatex[0])).toBe('हमने आज दिल्ली में बैठक की और नई योजना पर चर्चा की।');
   });
   it('leaves text in reading order as it is', () => {
     const good = ['हमने आज दिल्ली में बैठक की और नई योजना पर चर्चा की।', 'আমরা আজ ঢাকায় সভা করেছি, পরীক্ষা কর্মী স্বপ্ন ভাড়া পরে।', 'நாங்கள் இன்று சென்னையில் கூட்டம் நடத்தினோம்.'];

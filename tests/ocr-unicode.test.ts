@@ -4,9 +4,9 @@ import { Stamper } from '../src/tools/_text';
 import { OCR_LANGS, langOf, langName } from '../src/tools/optimize/ocr-langs';
 
 describe('OCR languages', () => {
-  it('lists 21 language models with their files', async () => {
+  it('lists 26 language models with their files', async () => {
     const fs = await import('node:fs');
-    expect(OCR_LANGS).toHaveLength(21);
+    expect(OCR_LANGS).toHaveLength(26);
     for (const [code] of OCR_LANGS) expect(fs.existsSync(`public/ocr/${code}.traineddata.gz`)).toBe(true);
     expect(langOf({ lang: 'jpn', lang2: 'eng' })).toBe('jpn+eng');
     expect(langOf({ lang: 'eng', lang2: 'eng' })).toBe('eng');

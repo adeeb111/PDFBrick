@@ -3456,7 +3456,6 @@
   "The nine blocks: partners to revenue": "九个模块：从合作伙伴到收入",
   "The one you used last time": "你上次使用的那个",
   "The original file is unchanged.": "原文件未更改。",
-  "The original line is covered and an editable copy sits on top. The original text is still in the file underneath; use Redact to remove text for good.": "原来的行已被遮盖，上面放了一份可编辑的副本。原文字仍在下方的文件中；要永久删除文字，请使用涂黑。",
   "The overlap must be less than half the paper.": "重叠部分必须小于纸张的一半。",
   "The overlay PDF has no pages, so there is nothing to put on the pages.": "叠加 PDF 没有页面，因此没有可放到页面上的内容。",
   "The packet as boxes in Draw, ready to move, rename and save as a brick": "在绘图中以方框显示数据包，可移动、重命名并保存为积木",
@@ -6099,5 +6098,11 @@
   "There are no tracked changes in this document.": "此文档中没有修订。",
   "Made into a table.": "已转换为表格。",
   "The line could not be read; its text may come out wrong.": "无法读取这一行；其文字可能出错。",
-  "This PDF stores its text wrongly; reading the line as it shows…": "此 PDF 中的文字存储有误；正在按显示内容读取这一行…"
+  "This PDF stores its text wrongly; reading the line as it shows…": "此 PDF 中的文字存储有误；正在按显示内容读取这一行…",
+  "Punjabi": "旁遮普语",
+  "Persian": "波斯语",
+  "Thai": "泰语",
+  "Hebrew": "希伯来语",
+  "Greek": "希腊语",
+  "The line is now an editable copy. When saved, the old words are taken out of the page.": "这一行现在是可编辑的副本。保存时，旧文字会从页面中移除。"
 }

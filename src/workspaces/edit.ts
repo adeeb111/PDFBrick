@@ -655,6 +655,11 @@ function wireStage() {
 async function showPickable() {
   const pl = $('.picklayer', root)!;
   const lines = await pageLines(baseKey || `${docId()}#base`, state.currentPage);
+  /* (a page whose lines will be read by eye: the reader starts loading now, so a click reads at once) */
+  void Promise.all([import('../text/indic-ocr'), import('../text/repair')]).then(([I, R]) => {
+    const broken = I.brokenIndic(lines.filter(l => !l.eye).map(l => l.text));
+    for (const l of lines) { const lang = I.ocrLangOf(l.text); if (lang && ((broken && /[\u0900-\u0DFF]/.test(l.text)) || l.eye || R.needsEye(l.text, l.unmapped))) { I.warmReader(lang); break; } }
+  });
   pl.innerHTML = lines.map((l, i) => `<button class="pickline" data-i="${i}" style="left:${l.x - 1}px;top:${l.y - 1}px;width:${l.w + 2}px;height:${l.h + 2}px" title="${esc(t('Click to change this text'))}"></button>`).join('');
   pl.hidden = false;
   pl.onclick = e => {
@@ -673,7 +678,7 @@ async function replaceLine(l: Line, all: Line[] = [l]) {
   /* text the PDF stores wrongly, that could not be mended (a Bangla page from Word, letters the file cannot name):
      the line is read by eye, as it shows */
   const I = await import('../text/indic-ocr'), R = await import('../text/repair'), lang = I.ocrLangOf(l.text);
-  if (lang && (I.brokenIndic(all.map(x => x.text)) || R.needsEye(l.text, l.unmapped))) {
+  if (lang && ((/[\u0900-\u0DFF]/.test(l.text) && I.brokenIndic(all.filter(x => !x.eye).map(x => x.text))) || l.eye || R.needsEye(l.text, l.unmapped))) {
     toast(t('This PDF stores its text wrongly; reading the line as it shows…'));
     reading = true;
     let read = '';
@@ -687,7 +692,7 @@ async function replaceLine(l: Line, all: Line[] = [l]) {
   const c = lineCopy(l, fill);
   change(q => q.covers.push({ ...c.cover, id: coverId }));
   const id = newFrame(c.frame.x, c.frame.y, c.frame.w, c.frame.html);
-  toast(t('The original line is covered and an editable copy sits on top. The original text is still in the file underneath; use Redact to remove text for good.'));
+  toast(t('The line is now an editable copy. When saved, the old words are taken out of the page.'));
   void id;
 }
 
@@ -699,14 +704,14 @@ async function readLineByEye(l: Line, lang: string): Promise<string> {
   if (!img.naturalWidth) return '';
   const k = img.naturalWidth / pageW, pad = l.h * 0.3;
   const x = Math.max(0, (l.x - pad) * k), y = Math.max(0, (l.y - pad) * k), w = Math.min(img.naturalWidth - x, (l.w + 2 * pad) * k), h = Math.min(img.naturalHeight - y, (l.h + 2 * pad) * k);
-  /* (letters about 48 pixels high) */
-  const up = Math.max(1, Math.min(4, 48 / Math.max(1, l.h * k)));
+  /* (letters as high as the language's reader reads best: about 48 pixels) */
+  const I = await import('../text/indic-ocr'), up = Math.max(0.5, Math.min(4, I.letterPx(lang) / Math.max(1, l.h * k)));
   const c = document.createElement('canvas'); c.width = Math.round(w * up); c.height = Math.round(h * up);
   const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high';
   g.drawImage(img, x, y, w, h, 0, 0, c.width, c.height);
   /* (the line's own band, not bits of the lines above and below that the margin shows) */
   const band = { x: 0, y: (l.y * k - y) * up, w: c.width, h: l.h * k * up };
-  const [text] = await (await import('../text/indic-ocr')).readBoxes(c, [band], lang, 0, true);
+  const [text] = await I.readBoxes(c, [band], lang, 0, true);
   return text.trim();
 }
 

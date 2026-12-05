@@ -3976,7 +3976,6 @@
   "The nine blocks: partners to revenue": "الكتل التسع: من الشركاء إلى الإيرادات",
   "The one you used last time": "التي استخدمتها في المرة الماضية",
   "The original file is unchanged.": "لم يتغير الملف الأصلي.",
-  "The original line is covered and an editable copy sits on top. The original text is still in the file underneath; use Redact to remove text for good.": "السطر الأصلي مغطى، وفوقه نسخة قابلة للتحرير. لا يزال النص الأصلي في الملف تحتها؛ استخدم «حجب» لإزالة النص نهائيًا.",
   "The overlap must be less than half the paper.": "يجب أن يكون التداخل أقل من نصف الورقة.",
   "The overlay PDF has no pages, so there is nothing to put on the pages.": "لا يحتوي ملف PDF المراد تراكبه على صفحات، لذا لا يوجد ما يوضع على الصفحات.",
   "The packet as boxes in Draw, ready to move, rename and save as a brick": "الحزمة كمربعات في الرسم، جاهزة للنقل وإعادة التسمية والحفظ كقطعة",
@@ -8134,5 +8133,11 @@
   "There are no tracked changes in this document.": "لا توجد تغييرات متتبعة في هذا المستند.",
   "Made into a table.": "تم التحويل إلى جدول.",
   "The line could not be read; its text may come out wrong.": "تعذّرت قراءة السطر؛ قد يظهر نصه بشكل خاطئ.",
-  "This PDF stores its text wrongly; reading the line as it shows…": "هذا الملف يحفظ نصه بشكل خاطئ؛ تجري قراءة السطر كما يظهر…"
+  "This PDF stores its text wrongly; reading the line as it shows…": "هذا الملف يحفظ نصه بشكل خاطئ؛ تجري قراءة السطر كما يظهر…",
+  "Punjabi": "البنجابية",
+  "Persian": "الفارسية",
+  "Thai": "التايلاندية",
+  "Hebrew": "العبرية",
+  "Greek": "اليونانية",
+  "The line is now an editable copy. When saved, the old words are taken out of the page.": "أصبح السطر نسخة قابلة للتعديل. عند الحفظ، تُزال الكلمات القديمة من الصفحة."
 }

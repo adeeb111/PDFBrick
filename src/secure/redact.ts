@@ -1,8 +1,9 @@
-// Verified redaction. Marked text is removed from the page content by PDFium, pictures under
+// Verified redaction. Marked text is removed from the page content (redact-text.ts, else PDFium), pictures under
 // the marks are blacked out in their pixels, a black box is drawn, and then the result is read
 // back to prove nothing under the marks can still be found or copied.
 import { PDFDocument, PDFName, PDFRawStream, PDFNumber, PDFArray, PDFDict, PDFRef, rgb, decodePDFRawStream, type PDFPage } from 'pdf-lib';
-import type { Renderer } from '../engine/pdfium';
+import type { Renderer, Engine } from '../engine/pdfium';
+import type { PdfDocumentObject } from '@embedpdf/models';
 import { scanPage } from '../core/content';
 import { displayMatrix } from '../draw/pdf';
 import { collectGarbage } from '../core/gc';
@@ -111,6 +112,28 @@ async function separateShared(bytes: Uint8Array, marks: Marks): Promise<Uint8Arr
 
 const overlap = (a: Box, b: Box) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
 
+/** Text still under the marks, read like an attacker would, page by page. */
+async function leftUnder(e: Engine, d: PdfDocumentObject, marks: Marks, only?: Set<number>) {
+  const left = new Map<number, string[]>();
+  for (const [i, boxes] of marks) {
+    if (only && !only.has(i)) continue;
+    const runs = (await e.getPageTextRuns(d, d.pages[i]).toPromise()).runs;
+    // a run that touches a mark is looked at letter by letter: text still under a mark counts even when it is a
+    // small part of a long line (a surname at its end), but the rest of a line whose middle word was removed keeps
+    // one box spanning the gap, and is not text under the mark
+    const near = runs.filter(run => boxes.some(b => overlap(b, { x: run.rect.origin.x, y: run.rect.origin.y, w: run.rect.size.width, h: run.rect.size.height }) > 0));
+    const glyphs = near.length ? await e.getPageGlyphs(d, d.pages[i]).toPromise() : [];
+    const under = (k: number) => {
+      const g = glyphs[k] as { origin: { x: number; y: number }; size: { width: number; height: number }; tightOrigin?: { x: number; y: number }; tightSize?: { width: number; height: number } } | undefined;
+      if (!g) return false;
+      const o = g.tightOrigin ?? g.origin, z = g.tightSize ?? g.size, cx = o.x + z.width / 2, cy = o.y + z.height / 2;
+      return boxes.some(b => cx >= b.x && cx <= b.x + b.w && cy >= b.y && cy <= b.y + b.h);
+    };
+    left.set(i, near.filter(run => { for (let k = run.charIndex; k < run.charIndex + run.charCount; k++) if (under(k)) return true; return false; }).map(run => run.text.trim()).filter(Boolean));
+  }
+  return left;
+}
+
 /** Text found under the marks before redacting (to check it is gone afterwards). */
 async function textUnder(r: Renderer, bytes: Uint8Array, marks: Marks) {
   return r.withDoc(bytes, async (e, doc) => {
@@ -175,8 +198,28 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
   // 1. text removed from the content stream; PDFium changes the pictures and drawings a marked page uses in place,
   // so those also drawn on other pages are first copied for the marked pages
   const own = await separateShared(bytes, marks);
-  const step1 = await r.withDoc(own, async (e, doc) => {
-    for (const [i, boxes] of marks) await e.redactTextInRects(doc, doc.pages[i], boxes.map(b => ({ origin: { x: b.x, y: b.y }, size: { width: b.w, height: b.h } })), { recurseForms: true, drawBlackBoxes: false }).toPromise();
+  /* (the letters under the marks taken out of the page's own content, the rest of it left as it was, redact-text.ts:
+     a page drawn in a way that cannot follow is left to PDFium, which writes the whole page again) */
+  const mine = await PDFDocument.load(own, { updateMetadata: false }), done = new Set<number>();
+  const { redactPageText } = await import('./redact-text');
+  for (const [i, boxes] of marks) {
+    const page = mine.getPage(i), toPdf = shownMatrix(page);
+    let res: ReturnType<typeof redactPageText> = null;
+    try { res = redactPageText(mine, page, boxes.map(b => mapBox(toPdf, b))); } catch { res = null; }
+    /* (nothing taken out where text was found under the marks: PDFium tries) */
+    if (!res || (!res.removed && before.get(i)?.length)) continue;
+    page.node.set(PDFName.of('Contents'), mine.context.register(mine.context.flateStream(res.content)));
+    done.add(i);
+  }
+  const ownMine = done.size ? await mine.save() : own;
+  /* (a page where some letter is still found under a mark, its shape standing past what the content says (a Hindi
+     vowel sign drawn out of its place): PDFium as well) */
+  if (done.size) {
+    const still = await r.withDoc(ownMine, (e, d) => leftUnder(e, d, marks, done));
+    for (const [i, texts] of still) if (texts.length) done.delete(i);
+  }
+  const step1 = done.size === marks.size ? ownMine : await r.withDoc(ownMine, async (e, doc) => {
+    for (const [i, boxes] of marks) if (!done.has(i)) await e.redactTextInRects(doc, doc.pages[i], boxes.map(b => ({ origin: { x: b.x, y: b.y }, size: { width: b.w, height: b.h } })), { recurseForms: true, drawBlackBoxes: false }).toPromise();
     return new Uint8Array(await e.saveAsCopy(doc).toPromise());
   });
   const doc = await PDFDocument.load(step1, { updateMetadata: false });
@@ -275,25 +318,7 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
     notes.push([t('Pages turned into pictures'), strongest ? t('{pages} (strongest mode)', { pages: [...raster].map(i => i + 1).join(', ') }) : t('{pages} (pictures there could not be edited directly)', { pages: [...raster].map(i => i + 1).join(', ') }), t('Done')]);
   }
   // 5. verification: read the result back like an attacker would
-  const after = await r.withDoc(out, async (e, d) => {
-    const left = new Map<number, string[]>();
-    for (const [i, boxes] of marks) {
-      const runs = (await e.getPageTextRuns(d, d.pages[i]).toPromise()).runs;
-      // a run that touches a mark is looked at letter by letter: text still under a mark counts even when it is a
-      // small part of a long line (a surname at its end), but the rest of a line whose middle word was removed keeps
-      // one box spanning the gap, and is not text under the mark
-      const near = runs.filter(run => boxes.some(b => overlap(b, { x: run.rect.origin.x, y: run.rect.origin.y, w: run.rect.size.width, h: run.rect.size.height }) > 0));
-      const glyphs = near.length ? await e.getPageGlyphs(d, d.pages[i]).toPromise() : [];
-      const under = (k: number) => {
-        const g = glyphs[k] as { origin: { x: number; y: number }; size: { width: number; height: number }; tightOrigin?: { x: number; y: number }; tightSize?: { width: number; height: number } } | undefined;
-        if (!g) return false;
-        const o = g.tightOrigin ?? g.origin, z = g.tightSize ?? g.size, cx = o.x + z.width / 2, cy = o.y + z.height / 2;
-        return boxes.some(b => cx >= b.x && cx <= b.x + b.w && cy >= b.y && cy <= b.y + b.h);
-      };
-      left.set(i, near.filter(run => { for (let k = run.charIndex; k < run.charIndex + run.charCount; k++) if (under(k)) return true; return false; }).map(run => run.text.trim()).filter(Boolean));
-    }
-    return left;
-  });
+  const after = await r.withDoc(out, async (e, d) => leftUnder(e, d, marks));
   let passed = true;
   const checks: string[][] = [];
   // the answers of removed fields must not be in the form any more
