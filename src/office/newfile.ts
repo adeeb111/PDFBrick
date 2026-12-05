@@ -8,7 +8,7 @@ import { toast, esc } from '../app/dom';
 import { drawings } from '../draw/store';
 import { blankDocument, flowSize } from './flow';
 import { regionPaper } from './paper';
-import type { DPage, HFSet, DNoteText, DComment } from '../draw/model';
+import type { DPage, HFSet, DNoteText, DComment, DSect, PageFmt } from '../draw/model';
 import type { ReaderId, ReaderOut } from '../formats/readers';
 import { t, tn } from '../i18n/i18n';
 
@@ -71,14 +71,19 @@ export async function openDrawingPages(name: string, pages: { w: number; h: numb
 
 /** A Word file's text as Write's first page, on the file's own paper and orientation (a landscape Letter page is 792
  *  wide) with its margin and page numbers: the page and the blank PDF under it. */
-export async function wordPages(html: string, page: { w: number; h: number; margin: number; sides?: [number, number, number]; numbers?: boolean; hf?: HFSet; notes?: DNoteText[]; track?: boolean; comments?: DComment[] }) {
+export async function wordPages(html: string, page: { w: number; h: number; margin: number; sides?: [number, number, number]; numbers?: boolean; hf?: HFSet; notes?: DNoteText[]; track?: boolean; comments?: DComment[] } & Sectioned) {
   const land = page.w > page.h, short = Math.min(page.w, page.h);
   const paper = Math.abs(short - 612) < 6 ? 'letter' : 'a4';
   const b = blankDocument(paper, html || undefined, land);
-  setUp(b.page, paper, page.margin, land, !!page.numbers, page.hf, page.notes, page.track, page.comments, page.sides);
+  setUp(b.page, paper, page.margin, land, !!page.numbers, page.hf, page.notes, page.track, page.comments, page.sides, page);
   return { page: b.page, pdf: await b.pdf, paper, land };
 }
-function setUp(page: DPage, paper: 'a4' | 'letter', margin: number | undefined, landscape: boolean, numbers: boolean, hf?: HFSet, notes?: DNoteText[], track?: boolean, comments?: DComment[], sides?: [number, number, number]) {
+/** A Word file's sections and page numbers, kept with the document. */
+type Sectioned = { pageStart?: number; pageFmt?: PageFmt; sects?: Record<string, DSect> };
+function setUp(page: DPage, paper: 'a4' | 'letter', margin: number | undefined, landscape: boolean, numbers: boolean, hf?: HFSet, notes?: DNoteText[], track?: boolean, comments?: DComment[], sides?: [number, number, number], more?: Sectioned) {
+  if (more?.pageStart !== undefined) page.frames[0].flow!.pageStart = more.pageStart;
+  if (more?.pageFmt) page.frames[0].flow!.pageFmt = more.pageFmt;
+  if (more?.sects) page.frames[0].flow!.sects = more.sects;
   if (numbers) page.frames[0].flow!.numbers = true;
   if (hf) page.frames[0].flow!.hf = hf;
   if (notes?.length) page.frames[0].flow!.notes = notes;
@@ -87,9 +92,9 @@ function setUp(page: DPage, paper: 'a4' | 'letter', margin: number | undefined, 
   if (margin) { const f = page.frames[0]; f.flow!.margin = margin; if (sides) f.flow!.sides = sides; f.x = margin; f.y = sides?.[0] ?? margin; f.w = flowSize({ paper, landscape })[0] - margin - (sides?.[1] ?? margin); }
 }
 
-export async function newDocument(paper: 'a4' | 'letter' = regionPaper(), html?: string, name = 'Document.pdf', margin?: number, landscape = false, numbers = false, shown?: string, hf?: HFSet, notes?: DNoteText[], track?: boolean, comments?: DComment[], sides?: [number, number, number]) {
+export async function newDocument(paper: 'a4' | 'letter' = regionPaper(), html?: string, name = 'Document.pdf', margin?: number, landscape = false, numbers = false, shown?: string, hf?: HFSet, notes?: DNoteText[], track?: boolean, comments?: DComment[], sides?: [number, number, number], more?: Sectioned) {
   const b = blankDocument(paper, html, landscape);
-  setUp(b.page, paper, margin, landscape, numbers, hf, notes, track, comments, sides);
+  setUp(b.page, paper, margin, landscape, numbers, hf, notes, track, comments, sides, more);
   return openWithDrawings(name, await b.pdf, new Map([[0, b.page]]), 'edit', shown);
 }
 
@@ -163,7 +168,7 @@ export async function openOffice(f: { name: string; bytes: Uint8Array; shown?: s
       // the paper and its orientation as the file has them (a landscape Letter page is 792 wide)
       const land = d.page.w > d.page.h, short = Math.min(d.page.w, d.page.h);
       const paper = Math.abs(short - 612) < 6 ? 'letter' : 'a4';
-      await newDocument(paper, d.html || undefined, `${base}.pdf`, d.page.margin, land, !!d.page.numbers, shown, d.page.hf, d.page.notes, d.page.track, d.page.comments, d.page.sides).then(keep);
+      await newDocument(paper, d.html || undefined, `${base}.pdf`, d.page.margin, land, !!d.page.numbers, shown, d.page.hf, d.page.notes, d.page.track, d.page.comments, d.page.sides, d.page).then(keep);
     } else if (/\.(md|markdown)$/i.test(f.name)) {
       const { markdownToHtml } = await import('./markdown');
       await newDocument(undefined, await markdownToHtml((await import('../formats/registry')).decodeText(f.bytes)), `${base}.pdf`, undefined, false, false, shown);

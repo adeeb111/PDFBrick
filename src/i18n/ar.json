@@ -7967,5 +7967,19 @@
   },
   "Product": "حاصل الضرب",
   "Count numbers": "عدد الأرقام",
-  "Type a whole number of rows, or a percent such as 10%.": "اكتب عددًا صحيحًا من الصفوف، أو نسبة مئوية مثل 10%."
+  "Type a whole number of rows, or a percent such as 10%.": "اكتب عددًا صحيحًا من الصفوف، أو نسبة مئوية مثل 10%.",
+  "Top margin": "الهامش العلوي",
+  "Bottom margin": "الهامش السفلي",
+  "Left margin": "الهامش الأيسر",
+  "Right margin": "الهامش الأيمن",
+  "Start a new section at the cursor (on a new page)": "بدء قسم جديد عند المؤشر (في صفحة جديدة)",
+  "This section: its margins, page numbers and headers, or a new section from here": "هذا القسم: هوامشه وأرقام صفحاته ورؤوسه، أو قسم جديد من هنا",
+  "Its own headers and footers (not those of the section before)": "رؤوس وتذييلات خاصة به (لا تلك التي للقسم السابق)",
+  "Page numbers start at (empty: they go on)": "تبدأ أرقام الصفحات من (فارغ: تستمر)",
+  "A section is a part of the document with its own margins, page numbers and headers, starting on a new page.": "القسم جزء من المستند له هوامشه وأرقام صفحاته ورؤوسه، ويبدأ في صفحة جديدة.",
+  "Type a whole number for where the page numbers start, or leave it empty.": "اكتب عددًا صحيحًا لبداية أرقام الصفحات، أو اتركه فارغًا.",
+  "Sections belong to documents: start one with New, Document.": "الأقسام خاصة بالمستندات: أنشئ مستندًا من جديد، مستند.",
+  "Page numbers as": "أرقام الصفحات بصيغة",
+  "Type some words besides * to find.": "اكتب كلمات غير * للبحث عنها.",
+  "The selection takes in a table: select only the lines to make into one.": "التحديد يشمل جدولًا: حدد فقط الأسطر المراد تحويلها."
 }

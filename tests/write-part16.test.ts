@@ -74,7 +74,7 @@ describe('a heading row repeated on each page', () => {
   it('pagination puts a copy of the row at the top of the next page and moves the rest down under it', () => {
     const run = (y: number, s: string): Prim => ({ t: 'run', id: 'F', x: 10, y, s, size: 10, color: '#000', font: 'F' } as Prim);
     /* a table from y=0 to 400, its heading 20 high, rows every 20; pages 100 high */
-    const prims: Prim[] = [{ t: 'rect', id: '__rep:20', x: 0, y: 0, w: 0, h: 400, r: 0, stroke: '#000', fill: '#000', sw: 0 } as Prim];
+    const prims: Prim[] = [{ t: 'rect', id: '__rep:20', x: 0, y: 0, w: 300, h: 400, r: 0, stroke: '#000', fill: '#000', sw: 0 } as Prim];
     for (let k = 0; k < 20; k++) prims.push(run(k * 20 + 15, k ? `row${k}` : 'HEAD'));
     const pages = paginate(prims, 0, 100);
     expect(pages.length).toBeGreaterThan(4);
@@ -108,11 +108,11 @@ describe('Word files', () => {
 
 describe('find and count', () => {
   it('whole words and wildcards', () => {
-    expect('cat concat Cat'.match(findPattern('cat', { whole: true }))).toEqual(['cat', 'Cat']);
-    expect('cat concat Cat'.match(findPattern('cat', { whole: true, matchCase: true }))).toEqual(['cat']);
-    expect('colour color'.match(findPattern('col?r', { wild: true }))).toEqual(['color']);
-    expect('a1b a22b'.match(findPattern('a*b', { wild: true }))).toEqual(['a1b', 'a22b']);
-    expect('1+1=2'.match(findPattern('1+1'))).toEqual(['1+1']);
+    expect('cat concat Cat'.match(findPattern('cat', { whole: true })!)).toEqual(['cat', 'Cat']);
+    expect('cat concat Cat'.match(findPattern('cat', { whole: true, matchCase: true })!)).toEqual(['cat']);
+    expect('colour color'.match(findPattern('col?r', { wild: true })!)).toEqual(['color']);
+    expect('a1b a22b'.match(findPattern('a*b', { wild: true })!)).toEqual(['a1b', 'a22b']);
+    expect('1+1=2'.match(findPattern('1+1')!)).toEqual(['1+1']);
   });
   it('words in any script, characters and paragraphs', () => {
     put('<p>Hello world, again.</p><p>你好世界</p><p><br></p>');

@@ -74,7 +74,8 @@ export async function layoutFrame(f: DFrame, addFont: (f: LoadedFace) => string)
       }
     }
     // tables whose heading row repeats on every page: where they are, with the row's height in the marker's name
-    for (const tb of box.querySelectorAll<HTMLTableElement>('table[data-repeat="1"]')) { const r = tb.getBoundingClientRect(), h = tb.rows[0]?.getBoundingClientRect().height ?? 0; if (h > 0) prims.push({ t: 'rect', id: `__rep:${h.toFixed(2)}`, x: X(r.left), y: Y(r.top), w: 0, h: r.height, r: 0, stroke: '#000000', fill: '#000000', sw: 0 }); }
+    /* (data-repeat: how many rows at the top repeat; an invisible marker, never drawn) */
+    for (const tb of box.querySelectorAll<HTMLTableElement>('table[data-repeat]')) { const n = Math.max(1, Math.min(10, Number(tb.dataset.repeat) || 0)); if (!Number(tb.dataset.repeat)) continue; const r = tb.getBoundingClientRect(), last = tb.rows[Math.min(n, tb.rows.length) - 1], h = last ? last.getBoundingClientRect().bottom - r.top : 0; if (h > 0) prims.push({ t: 'rect', id: `__rep:${h.toFixed(2)}`, x: X(r.left), y: Y(r.top), w: r.width, h: r.height, r: 0, stroke: '#FFFFFF', fill: null, sw: 0 }); }
     // forced page breaks (Word's Ctrl+Enter) are passed to pagination as zero-size markers
     for (const el of box.querySelectorAll<HTMLElement>('[data-break]')) { const r = el.getBoundingClientRect(); prims.push({ t: 'rect', id: '__break', x: X(r.left), y: Y(r.top), w: 0, h: 0, r: 0, stroke: '#FFFFFF', fill: null, sw: 0 }); }
     // footnote marks: zero-size markers too, so pagination knows which page each note's mark ends up on

@@ -55,7 +55,15 @@ export interface DFrame { id: string; x: number; y: number; w: number; h: number
     /** footnotes and endnotes: their text, by the id their mark in the text carries (<sup data-fn="id">) */ notes?: DNoteText[];
     /** edits are recorded as tracked changes (Word's Track Changes) */ track?: boolean;
     /** spelling: not checked (false), and the language it is checked in (fr, en…; the app's own when not set) */ spell?: boolean; lang?: string;
+    /** the first section's page numbers: where they start and how they are written */ pageStart?: number; pageFmt?: PageFmt;
+    /** later sections' own settings, by the id their first paragraph carries (<p data-sect="…" data-sid="id">) */ sects?: Record<string, DSect>;
     /** comments: their text and who wrote them; the words they are on carry <span data-c="id"> */ comments?: DComment[] } }
+/** How page numbers are written: 1 2 3, i ii iii, I II III, a b c, A B C. */
+export type PageFmt = 'decimal' | 'lowerRoman' | 'upperRoman' | 'lowerLetter' | 'upperLetter';
+export const PAGE_FMTS: PageFmt[] = ['decimal', 'lowerRoman', 'upperRoman', 'lowerLetter', 'upperLetter'];
+/** A section's own settings (Word's section): its margins (left, top, right, bottom, pt), its own headers and footers
+ *  (none: the section before's go on), and its page numbers starting again at `start`, written as `fmt`. */
+export interface DSect { margins?: [number, number, number, number]; hf?: HFSet; start?: number; fmt?: PageFmt }
 /** A comment on the text (or a reply to one, `parent`), as Word keeps them; `done`: resolved. */
 export interface DComment { id: string; author: string; date?: string; html: string; parent?: string; done?: boolean }
 /** A footnote's or endnote's text (rich text). */
@@ -124,9 +132,29 @@ function cleanFlow(f: unknown): DFrame['flow'] {
     ...(typeof o.bg === 'string' && HEX.test(o.bg) ? { bg: o.bg } : {}),
     ...(cleanHf(o.hf) ? { hf: cleanHf(o.hf) } : {}),
     ...(o.track === true ? { track: true } : {}),
+    ...(o.spell === false ? { spell: false } : {}),
+    ...(typeof o.lang === 'string' && /^[a-z]{2,3}(-[A-Za-z]{2,4})?$/.test(o.lang) ? { lang: o.lang } : {}),
+    ...(Number.isInteger(o.pageStart) && (o.pageStart as number) >= 0 && (o.pageStart as number) <= 9999 ? { pageStart: o.pageStart as number } : {}),
+    ...(PAGE_FMTS.includes(o.pageFmt as PageFmt) ? { pageFmt: o.pageFmt as PageFmt } : {}),
+    ...(cleanSects(o.sects) ? { sects: cleanSects(o.sects) } : {}),
     ...(Array.isArray(o.comments) ? { comments: (o.comments as unknown[]).slice(0, 5000).filter((c): c is DComment => !!c && typeof c === 'object' && typeof (c as DComment).id === 'string' && /^[\w-]{1,40}$/.test((c as DComment).id) && typeof (c as DComment).html === 'string' && (c as DComment).html.length < 100_000).map(c => ({ id: c.id, author: String(c.author ?? '').slice(0, 80), html: cleanFrameHtml(c.html), ...(typeof c.date === 'string' && /^\d{4}-\d\d-\d\dT[\d:.]+Z?$/.test(c.date) ? { date: c.date } : {}), ...(typeof c.parent === 'string' && /^[\w-]{1,40}$/.test(c.parent) ? { parent: c.parent } : {}), ...(c.done === true ? { done: true } : {}) })) } : {}),
     ...(Array.isArray(o.notes) ? { notes: (o.notes as unknown[]).slice(0, 5000).filter((n): n is DNoteText => !!n && typeof n === 'object' && typeof (n as DNoteText).id === 'string' && /^[fe]?[\w-]{1,40}$/.test((n as DNoteText).id) && typeof (n as DNoteText).html === 'string' && (n as DNoteText).html.length < 200_000).map(n => ({ id: n.id, html: cleanFrameHtml(n.html), ...(n.end ? { end: true } : {}), ...(typeof n.orig === 'string' && /^\d{1,9}$/.test(n.orig) ? { orig: n.orig } : {}) })) } : {}),
   };
+}
+/** Sections' own settings from a file: known ids, margins that leave room, cleaned headers, sensible numbers. */
+function cleanSects(v: unknown): Record<string, DSect> | undefined {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined;
+  const out: Record<string, DSect> = {};
+  for (const [id, x] of Object.entries(v as Record<string, unknown>).slice(0, 500)) {
+    if (!/^[\w-]{1,40}$/.test(id) || !x || typeof x !== 'object') continue;
+    const o = x as Record<string, unknown>, d: DSect = {};
+    if (Array.isArray(o.margins) && o.margins.length === 4 && o.margins.every(n => typeof n === 'number' && n >= 0 && n <= 300)) d.margins = o.margins as [number, number, number, number];
+    const hf = cleanHf(o.hf); if (hf) d.hf = hf;
+    if (Number.isInteger(o.start) && (o.start as number) >= 0 && (o.start as number) <= 9999) d.start = o.start as number;
+    if (PAGE_FMTS.includes(o.fmt as PageFmt)) d.fmt = o.fmt as PageFmt;
+    out[id] = d;
+  }
+  return Object.keys(out).length ? out : undefined;
 }
 /** Headers and footers from a file: rich text cleaned and capped, a known part name, distances that fit a page. */
 function cleanHf(v: unknown): HFSet | undefined {

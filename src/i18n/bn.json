@@ -6343,5 +6343,19 @@
   },
   "Product": "গুণফল",
   "Count numbers": "সংখ্যা গণনা",
-  "Type a whole number of rows, or a percent such as 10%.": "সারির একটি পূর্ণ সংখ্যা লিখুন, অথবা ১০% এর মতো শতাংশ।"
+  "Type a whole number of rows, or a percent such as 10%.": "সারির একটি পূর্ণ সংখ্যা লিখুন, অথবা ১০% এর মতো শতাংশ।",
+  "Top margin": "উপরের মার্জিন",
+  "Bottom margin": "নিচের মার্জিন",
+  "Left margin": "বাম মার্জিন",
+  "Right margin": "ডান মার্জিন",
+  "Start a new section at the cursor (on a new page)": "কার্সর থেকে নতুন অংশ শুরু করুন (নতুন পৃষ্ঠায়)",
+  "This section: its margins, page numbers and headers, or a new section from here": "এই অংশ: এর মার্জিন, পৃষ্ঠা নম্বর ও হেডার, অথবা এখান থেকে নতুন অংশ",
+  "Its own headers and footers (not those of the section before)": "নিজস্ব হেডার ও ফুটার (আগের অংশের নয়)",
+  "Page numbers start at (empty: they go on)": "পৃষ্ঠা নম্বর শুরু হবে (খালি: চলতে থাকবে)",
+  "A section is a part of the document with its own margins, page numbers and headers, starting on a new page.": "অংশ হলো নথির একটি ভাগ, যার নিজস্ব মার্জিন, পৃষ্ঠা নম্বর ও হেডার আছে, এবং যা নতুন পৃষ্ঠায় শুরু হয়।",
+  "Type a whole number for where the page numbers start, or leave it empty.": "পৃষ্ঠা নম্বর কোথা থেকে শুরু হবে তার পূর্ণ সংখ্যা লিখুন, অথবা খালি রাখুন।",
+  "Sections belong to documents: start one with New, Document.": "অংশ নথির জন্য: নতুন, নথি দিয়ে একটি শুরু করুন।",
+  "Page numbers as": "পৃষ্ঠা নম্বরের ধরন",
+  "Type some words besides * to find.": "খুঁজতে * ছাড়াও কিছু শব্দ লিখুন।",
+  "The selection takes in a table: select only the lines to make into one.": "বাছাইয়ে একটি টেবিল আছে: শুধু যে লাইনগুলো টেবিল করবেন সেগুলো বাছুন।"
 }
