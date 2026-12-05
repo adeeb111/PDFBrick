@@ -7250,7 +7250,6 @@
     "other": "حُسم {n} تغيير."
   },
   "Click in the text where the note goes.": "انقر في النص حيث توضع الحاشية.",
-  "headers that differ between sections": "رؤوس تختلف بين الأقسام",
   "New comment on “{words}”": "تعليق جديد على «{words}»",
   "Select words in the text, then press Comments to comment on them.": "حدّد كلمات في النص ثم اضغط «التعليقات» للتعليق عليها.",
   "Resolved": "محسوم",
@@ -8105,7 +8104,6 @@
   "Comment": "تعليق",
   "Footnote": "حاشية سفلية",
   "Give the document headings first: each heading becomes a slide.": "أضف عناوين إلى المستند أولًا: يصبح كل عنوان شريحة.",
-  "Made into a table. Ctrl+Z gives the lines back.": "تم التحويل إلى جدول. يعيد Ctrl+Z الأسطر.",
   "Make from this": "إنشاء من هذا",
   "Reference": "إحالة",
   "Reject": "رفض",
@@ -8133,5 +8131,6 @@
   "Today's date": "تاريخ اليوم",
   "Cite a work first: Insert, Citation.": "استشهد بمصدر أولًا: إدراج، اقتباس.",
   "The table the cursor is in as a chart: its first row and first column are the names, the rest the numbers": "الجدول الذي فيه المؤشر كمخطط: صفه الأول وعموده الأول هما الأسماء، والباقي أرقام",
-  "There are no tracked changes in this document.": "لا توجد تغييرات متتبعة في هذا المستند."
+  "There are no tracked changes in this document.": "لا توجد تغييرات متتبعة في هذا المستند.",
+  "Made into a table.": "تم التحويل إلى جدول."
 }

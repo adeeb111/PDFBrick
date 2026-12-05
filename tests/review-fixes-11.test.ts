@@ -50,3 +50,40 @@ describe('wildcards', () => {
     expect(performance.now() - t0).toBeLessThan(500);
   });
 });
+
+describe('from the Word, PowerPoint and Notes tester', () => {
+  it('a new document with a comment is a Word file Word can open (no namespace declared twice)', async () => {
+    const { htmlToDocx } = await import('../src/office/docx-io');
+    const { unzipSync, strFromU8 } = await import('fflate');
+    const { parseSafeXml } = await import('../src/formats/zip');
+    const b = htmlToDocx('<p><span data-c="a">word</span></p>', { w: 595, h: 842, margin: 72, comments: [{ id: 'a', author: 'A', html: '<p>note</p>' }] }, 'T');
+    const xml = strFromU8(unzipSync(b)['word/comments.xml']);
+    expect((xml.match(/xmlns:w14=/g) ?? []).length).toBe(1);
+    expect(() => parseSafeXml(xml)).not.toThrow();
+  });
+  it('a section break read back adds no empty line', async () => {
+    const { htmlToDocx, docxToHtml } = await import('../src/office/docx-io');
+    const r = docxToHtml(htmlToDocx('<p>a</p><p data-break="1" data-sect="a4" data-sid="s1"><br></p><p>b</p>', { w: 595, h: 842, margin: 72, sects: { s1: {} } }, 'T'));
+    expect((r.html.match(/<p\b/g) ?? []).length).toBe(3);
+  });
+  it('a changed slide keeps its SmartArt drawing', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { unzipSync, strFromU8 } = await import('fflate');
+    const { mergePptx } = await import('../src/office/package');
+    const { pptxToSlides, slidesToPptx } = await import('../src/office/pptx-io');
+    const o = new Uint8Array(readFileSync('tests/fixtures/office-corpus/full-deck.pptx')), z = unzipSync(o), { slides } = pptxToSlides(o);
+    const relOf = (p: string) => p.replace('slides/', 'slides/_rels/') + '.rels';
+    const i = slides.findIndex(p => p.slide && /diagramDrawing/.test(strFromU8(z[relOf(p.slide)] ?? new Uint8Array())));
+    const own = <T extends { id: string }>(l: T[]) => l.filter(x => !/^(LY|KP)/.test(x.id));
+    const plain = slides.map(p => ({ ...p, frames: own(p.frames), pics: own(p.pics), covers: own(p.covers), boxes: own(p.boxes), ink: own(p.ink) }));
+    const m = unzipSync(mergePptx(o, slidesToPptx(plain, { w: 720, h: 540 }, 'x'), slides.map((p, k) => ({ slide: p.slide, changed: k === i }))));
+    expect(strFromU8(m[relOf(slides[i].slide!)])).toMatch(/diagramDrawing/);
+  });
+  it('a new slide\'s prompts are not written as slide text', async () => {
+    const { slidesToPptx } = await import('../src/office/pptx-io');
+    const { unzipSync, strFromU8 } = await import('fflate');
+    const page = { boxes: [], texts: [], notes: [], links: [], ink: [], tables: [], pics: [], covers: [], frames: [{ id: 'TF:a', x: 10, y: 10, w: 300, h: 40, html: '<p>Click to add a title</p>' }, { id: 'TF:b', x: 10, y: 60, w: 300, h: 40, html: '<p>Real words</p>' }] };
+    const xml = strFromU8(unzipSync(slidesToPptx([page], { w: 720, h: 540 }, 'x'))['ppt/slides/slide1.xml']);
+    expect(xml).not.toContain('Click to add a title'); expect(xml).toContain('Real words');
+  });
+});

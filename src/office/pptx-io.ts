@@ -224,7 +224,10 @@ export function slidesToPptx(pages: DPage[], size: { w: number; h: number }, tit
       if (go) { const n = Number(go[1]); if (n < 1 || n > pages.length) return ''; rels.push(`<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slide${n}.xml"/>`); return rid; }
       rels.push(`<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${x(url)}" TargetMode="External"/>`); return rid;
     };
+    /* (a new slide's prompts never clicked are not slide text: PowerPoint does not keep them either) */
+    const prompts = [t('Click to add a title'), t('Subtitle')];
     const frame = (f: DFrame) => {
+      if (prompts.includes(f.html.replace(/<[^>]+>/g, '').trim())) return '';
       /* a chart put in from Excel: PowerPoint's own chart, with its numbers, so it can be changed there */
       const only = /^\s*(?:<p\b[^>]*>)?\s*<img\b[^>]*\bdata-chart="([^"]*)"[^>]*>\s*(?:<\/p>)?\s*$/.exec(f.html);
       const spec = only ? readSpec(only[1].replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')) : null;

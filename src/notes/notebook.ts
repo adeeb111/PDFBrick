@@ -202,6 +202,8 @@ function selectedBlocks(ed: HTMLElement): HTMLElement[] {
   const isBlock = (e: Element) => /^(P|H1|H2|H3|DIV|LI|BLOCKQUOTE|PRE)$/.test(e.tagName) && e !== ed && !e.closest('table');
   const out: HTMLElement[] = [];
   ed.querySelectorAll<HTMLElement>('p, h1, h2, h3, div, li, blockquote, pre').forEach(e => { if (isBlock(e) && r.intersectsNode(e) && ![...e.children].some(isBlock)) out.push(e); });
+  /* (a selection ending at the very start of a line leaves that line out) */
+  if (!r.collapsed && out.length > 1) { try { const q = document.createRange(); q.setStart(out[out.length - 1], 0); q.setEnd(r.endContainer, r.endOffset); if (!q.toString()) out.pop(); } catch { /* the end is before it */ } }
   /* (lines typed straight into the page, with no paragraph round them) */
   if (!out.length) { const n = r.startContainer.nodeType === 3 ? r.startContainer.parentElement : r.startContainer as HTMLElement; const b = n?.closest<HTMLElement>('p, h1, h2, h3, div, li'); if (b && b !== ed && ed.contains(b)) out.push(b); }
   return out;
@@ -227,10 +229,12 @@ async function format(x: string) {
   if (x === 'mk:table') {
     const bl = selectedBlocks(ed);
     if (!bl.length || !(bl.length > 1 || /[\t,]/.test(bl[0].textContent ?? ''))) { toast(t('Select the lines to turn into a table first.')); return; }
-    const M = await import('../text/make'), r = document.createRange(); r.setStartBefore(bl[0]); r.setEndAfter(bl[bl.length - 1]);
-    const sel = getSelection()!; sel.removeAllRanges(); sel.addRange(r);
-    document.execCommand('insertHTML', false, `${M.rowsToTable(M.linesToRows(bl.map(b => b.textContent ?? '')), 'border:1px solid #C9CED6;padding:4px 8px')}<p><br></p>`);
-    toast(t('Made into a table. Ctrl+Z gives the lines back.'));
+    /* (the lines are replaced in place, so what comes after them stays as it is: a heading stays a heading) */
+    const M = await import('../text/make'), tmp = document.createElement('div');
+    tmp.innerHTML = M.rowsToTable(M.linesToRows(bl.map(b => b.textContent ?? '')), 'border:1px solid #C9CED6;padding:4px 8px');
+    const table = tmp.firstElementChild!; bl[0].before(table); bl.forEach(b => b.remove());
+    const r = document.createRange(); r.selectNodeContents(table.querySelector('td')!); r.collapse(false); const sel = getSelection()!; sel.removeAllRanges(); sel.addRange(r);
+    toast(t('Made into a table.'));
   }
   else if (x === 'mk:chart') {
     const at = getSelection()?.anchorNode, tb = (at?.nodeType === 1 ? at as Element : at?.parentElement)?.closest('table');
@@ -263,7 +267,17 @@ async function format(x: string) {
     const at = getSelection()?.anchorNode, li = (at?.nodeType === 1 ? at as Element : at?.parentElement)?.closest('li');
     const ul = li?.closest('ul');
     if (ul && ed.contains(ul)) { if (ul.hasAttribute('data-check')) { ul.removeAttribute('data-check'); ul.querySelectorAll('li').forEach(i => i.removeAttribute('data-check')); } else { ul.setAttribute('data-check', '1'); ul.querySelectorAll(':scope > li').forEach(i => i.setAttribute('data-check', '0')); } }
-    else document.execCommand('insertHTML', false, '<ul data-check="1"><li data-check="0"><br></li></ul>');
+    else {
+      /* the lines picked (or the one the cursor is in) become the checklist's items, their words kept */
+      const bl = selectedBlocks(ed).filter(b => !b.closest('table, ul, ol'));
+      if (!bl.length) document.execCommand('insertHTML', false, '<ul data-check="1"><li data-check="0"><br></li></ul>');
+      else {
+        const list = document.createElement('ul'); list.setAttribute('data-check', '1');
+        for (const b of bl) { const item = document.createElement('li'); item.setAttribute('data-check', '0'); item.innerHTML = b.innerHTML || '<br>'; list.append(item); }
+        bl[0].before(list); bl.forEach(b => b.remove());
+        const r = document.createRange(); r.selectNodeContents(list.lastElementChild!); r.collapse(false); const sel = getSelection()!; sel.removeAllRanges(); sel.addRange(r);
+      }
+    }
   }
   else if (x === 'table') document.execCommand('insertHTML', false, `<table style="border-collapse:collapse;width:100%"><tbody>${'<tr>'.concat('<td style="border-top:1px solid #C9CED6;border-bottom:1px solid #C9CED6;border-left:1px solid #C9CED6;border-right:1px solid #C9CED6"><br></td>'.repeat(3), '</tr>').repeat(3)}</tbody></table><p><br></p>`);
   else if (x === 'picture') {
@@ -500,7 +514,7 @@ function wire() {
     const html = e.clipboardData?.getData('text/html'); if (!html) return;
     e.preventDefault(); document.execCommand('insertHTML', false, sanitizeHtml(html.replace(/^[\s\S]*<!--StartFragment-->|<!--EndFragment-->[\s\S]*$/g, ''), true));
   });
-  root.addEventListener('keydown', e => { if (e.key === 'Escape' && pen !== 'off') { e.stopPropagation(); setPen(pen); } else if (e.key === 'Escape' && !document.querySelector('dialog[open], .finishmenu')) close(); });
+  root.addEventListener('keydown', e => { if (e.key === 'Escape' && pen !== 'off') { e.stopPropagation(); setPen(pen); } else if (e.key === 'Escape' && !document.querySelector('dialog[open], .finishmenu, .dialog-wrap') && !(e.target as HTMLElement).closest?.('.nb-ed, .nb-title, input, textarea, select')) close(); });
   wireInk();
   window.addEventListener('resize', () => { if (el) drawInk(); });
 }

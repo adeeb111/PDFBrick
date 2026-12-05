@@ -471,7 +471,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
   };
   for (const p of hfParts) { files[`word/${p.file}`] = `${XML}<w:${p.file.startsWith('header') ? 'hdr' : 'ftr'} ${NS}>${p.xml}</w:${p.file.startsWith('header') ? 'hdr' : 'ftr'}>`; files[`word/_rels/${p.file}.rels`] = p.rels; }
   if (commentsXml) {
-    files['word/comments.xml'] = `${XML}<w:comments ${NS} xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml">${commentsXml}</w:comments>`;
+    files['word/comments.xml'] = `${XML}<w:comments ${NS}>${commentsXml}</w:comments>`;
     files['word/_rels/comments.xml.rels'] = commentsRels;
     files['word/commentsExtended.xml'] = `${XML}<w15:commentsEx xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:w15="http://schemas.microsoft.com/office/word/2012/wordml" mc:Ignorable="w15">${commentsEx}</w15:commentsEx>`;
   }
@@ -902,7 +902,9 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
           close(0); brk = false;
           /* a paragraph holding only text boxes is not a paragraph of its own (the boxes go after it); keeping it
              would add an empty line each time the file is saved here and read again */
-          const bare = pendingBoxes.length && !/data-break|<img\b/.test(r.html) && !r.html.replace(/<[^>]+>/g, '').replace(/&nbsp;|\s|\u200b/g, '');
+          const empty = !/data-break|<img\b/.test(r.html) && !r.html.replace(/<[^>]+>/g, '').replace(/&nbsp;|\s|\u200b/g, '');
+          /* (nor is an empty paragraph that only ends a section: Word shows it as the section break itself) */
+          const bare = (pendingBoxes.length && empty) || (sectAfter.has(c) && empty);
           if (!bare) out += r.html;
         }
         if (pendingBoxes.length) { close(0); out += pendingBoxes.join(''); pendingBoxes = []; }

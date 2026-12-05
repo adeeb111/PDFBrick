@@ -1939,6 +1939,7 @@ body.solo .resultcard { display: none; }
 .nb-sep { width: 1px; height: 20px; background: var(--line); margin: 0 6px; }
 /* the notebook's ribbon: tabs over one row of its tools (Home, Insert, Draw, Make) */
 .nb-tabs { border-bottom: 0; }
+.nb-ed img { max-width: 100%; height: auto; }
 .nb-panel { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
 .nb-panel[hidden] { display: none; }
 .nb-g { display: flex; align-items: center; gap: 2px; }

@@ -149,7 +149,7 @@ export function mountEdit(el: HTMLElement) {
       </div>
       <div class="rgroup ctx" data-g="pic" data-tabs="picture" hidden>
         <div class="rrow">
-          <button class="rb wide press" data-pop="picwrap" title="${esc(t('How text goes round the picture'))}">${ic('<rect x="3" y="5" width="8" height="8" rx="1"/><path d="M14 6h7M14 10h7M3 17h18M3 20h12"/>')}${esc(t('Wrap'))}</button>
+          <button class="rb wide press doconly" data-pop="picwrap" title="${esc(t('How text goes round the picture'))}">${ic('<rect x="3" y="5" width="8" height="8" rx="1"/><path d="M14 6h7M14 10h7M3 17h18M3 20h12"/>')}${esc(t('Wrap'))}</button>
           <button class="rb wide press" data-pop="picsize" title="${esc(t('Picture width'))}">${ic('<path d="M4 12h16M4 12l3-3M4 12l3 3M20 12l-3-3M20 12l-3 3"/>')}${esc(t('Width'))}</button>
         </div>
         <div class="rrow">
@@ -382,6 +382,8 @@ function paintArt() {
   artShown = s; svg.innerHTML = s;
 }
 let artShown = '';
+/** The prompts a new slide shows in its boxes until they are clicked. */
+const PROMPTS = () => [t('Click to add a title'), t('Subtitle')];
 /** Edit master is on (for this document): the slide master's texts can be typed into */
 let masterEdit = '';
 const masterOn = () => !!masterEdit && masterEdit === state.activeDoc;
@@ -434,10 +436,38 @@ function wireFrame(box: HTMLElement, id: string) {
     // colour code blocks once typing is done here, so the cursor never jumps while typing
     if (ed.querySelector('[data-code]')) void recolour(ed).then(() => flush(id)); else flush(id);
   });
-  ed.addEventListener('focusin', () => { selBox = id; selMany.clear(); layer.querySelectorAll('.ork-box').forEach(b => b.classList.toggle('picked', b === box)); updateRibbon(); });
+  ed.addEventListener('focusin', () => {
+    selBox = id; selMany.clear(); layer.querySelectorAll('.ork-box').forEach(b => b.classList.toggle('picked', b === box)); updateRibbon();
+    /* a new slide's prompt (Click to add a title, Subtitle) goes as soon as the box is clicked, as in PowerPoint */
+    if (PROMPTS().includes((ed.textContent ?? '').trim())) { const p = ed.querySelector('p'); if (p) { p.innerHTML = '<br>'; ed.replaceChildren(p); const r = document.createRange(); r.selectNodeContents(p); r.collapse(true); const sel = getSelection()!; sel.removeAllRanges(); sel.addRange(r); } }
+  });
   ed.addEventListener('paste', e => void onPaste(e, id));
+  /* a footnote mark is a mark only: typing at it goes after it, never into it (nor into the next paragraph's copy of it) */
+  ed.addEventListener('beforeinput', e => {
+    const sel = getSelection(); if (!sel?.rangeCount || !sel.isCollapsed) return;
+    const at = sel.anchorNode, before = at?.nodeType === 1 ? at.childNodes[sel.anchorOffset - 1] as Element | undefined : undefined;
+    const sup = (before?.nodeType === 1 && before.matches('sup[data-fn]') ? before as HTMLElement : null) ?? (at?.nodeType === 1 ? at as Element : at?.parentElement)?.closest<HTMLElement>('sup[data-fn]');
+    if (!sup || !ed.contains(sup)) return;
+    const r = document.createRange();
+    if (e.inputType === 'insertText' && e.data) {
+      e.preventDefault();
+      /* (a space typed there is a fixed one, as the browser makes it, or the line would hide it and put the next letter back in the mark) */
+      const tx = document.createTextNode(e.data.replace(/ /g, '\u00a0')); sup.after(tx); r.setStart(tx, tx.data.length);
+      r.collapse(true); sel.removeAllRanges(); sel.addRange(r); ed.dispatchEvent(new Event('input', { bubbles: true }));
+      return;
+    }
+    r.setStartAfter(sup); r.collapse(true); sel.removeAllRanges(); sel.addRange(r);
+  }, true);
   ed.addEventListener('keydown', e => {
-    if (e.key === 'Tab' && W.tabInTable(e.shiftKey)) { e.preventDefault(); schedule(id); }
+    if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      /* Tab stays in the text, as in Word: the next cell in a table, a list item a level in or out, else a tab */
+      e.preventDefault();
+      if (W.tabInTable(e.shiftKey)) { schedule(id); return; }
+      const at = getSelection()?.anchorNode, li = (at?.nodeType === 1 ? at as Element : at?.parentElement)?.closest('li');
+      if (li && ed.contains(li)) { if (e.shiftKey) W.outdent(); else W.indent(); }
+      else if (!e.shiftKey) document.execCommand('insertHTML', false, '<span style="white-space:pre">\t</span>');
+      schedule(id); return;
+    }
     /* a list, date or check box field the cursor is in: Enter (or Alt+Down, or Space on a check box) fills it in */
     const at = getSelection()?.anchorNode, cc = (at?.nodeType === 1 ? at as Element : at?.parentElement)?.closest<HTMLElement>('span[data-cc]');
     /* (not with Shift, Ctrl or Cmd; Enter and Space with the cursor just after the field type as usual) */
@@ -1134,6 +1164,8 @@ const selMany = new Set<string>();
 const picked = () => (selMany.size > 1 ? [...selMany] : selBox ? [selBox] : []);
 const slideSize = () => ({ w: pageW, h: pageH });
 async function slideTool(kind: string, v: string) {
+  /* (what was just typed is kept first) */
+  flushEdits();
   const S = await import('../office/slide-tools');
   if (kind === 'slidebg') {
     const all = !!root.querySelector<HTMLInputElement>('.pop [data-bgall]')?.checked, n = controller.current(docId()).pageCount;
@@ -1160,6 +1192,8 @@ const THEME_LIST = () => themeList;
 void import('../office/slide-tools').then(S => { themeList = S.THEMES; });
 /** A design on every slide: its fonts and colours on the text, its background, kept with the deck for PowerPoint. */
 async function applyDesign(name: string) {
+  /* (what was just typed is kept first) */
+  flushEdits();
   const S = await import('../office/slide-tools'), th = S.THEMES.find(x => x.name === name); if (!th) return;
   const id = docId(), n = controller.current(id).pageCount, z = slideSize();
   drawings.changeMany(id, [...Array(n).keys()], (q, i) => {
@@ -1212,6 +1246,8 @@ async function resizeDeck(to: { w: number; h: number }) {
 }
 /** A copy of this slide after it, with its own text boxes and shapes. */
 async function duplicateSlide() {
+  /* (what was just typed is kept first) */
+  flushEdits();
   const id = docId(), at = state.currentPage + 1;
   const { PDFDocument } = await import('pdf-lib');
   await controller.apply(id, {
@@ -1249,6 +1285,8 @@ function renumberFooters(id: string) {
 }
 /** A section of the deck starting at this slide: its name (empty takes it away). */
 async function sectionName() {
+  /* (what was just typed is kept first) */
+  flushEdits();
   const { askForm } = await import('../app/form');
   const v = await askForm(t('Section'), [{ k: 'text', id: 'name', label: t('Section name (empty: no section starts here)'), value: page().section ?? '', raw: true }], t('Apply'), t('Sections group the slides of a long deck; PowerPoint shows them in its slide list.'));
   if (!v) return;

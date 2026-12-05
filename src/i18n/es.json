@@ -6113,7 +6113,6 @@
     "other": "{n} cambios resueltos."
   },
   "Click in the text where the note goes.": "Haz clic en el texto donde va la nota.",
-  "headers that differ between sections": "encabezados distintos según la sección",
   "New comment on “{words}”": "Nuevo comentario sobre «{words}»",
   "Select words in the text, then press Comments to comment on them.": "Selecciona palabras en el texto y pulsa Comentarios para comentarlas.",
   "Resolved": "Resuelto",
@@ -6887,7 +6886,6 @@
   "Comment": "Comentario",
   "Footnote": "Nota al pie",
   "Give the document headings first: each heading becomes a slide.": "Primero añade títulos al documento: cada título se convierte en una diapositiva.",
-  "Made into a table. Ctrl+Z gives the lines back.": "Convertido en tabla. Ctrl+Z devuelve las líneas.",
   "Make from this": "Crear a partir de esto",
   "Reference": "Referencia",
   "Reject": "Rechazar",
@@ -6912,5 +6910,6 @@
   "Today's date": "Fecha de hoy",
   "Cite a work first: Insert, Citation.": "Primero cita una fuente: Insertar, Cita.",
   "The table the cursor is in as a chart: its first row and first column are the names, the rest the numbers": "La tabla donde está el cursor como gráfico: su primera fila y su primera columna son los nombres, el resto los números",
-  "There are no tracked changes in this document.": "Este documento no tiene cambios registrados."
+  "There are no tracked changes in this document.": "Este documento no tiene cambios registrados.",
+  "Made into a table.": "Convertido en tabla."
 }
