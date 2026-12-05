@@ -56,17 +56,23 @@ export function formulaContext(f: string, caret: number): { word: string; fn?: s
   const s = f.slice(0, caret);
   if (!s.startsWith('=')) return { word: '', arg: 0 };
   const stack: { fn: string; arg: number }[] = [];
-  let inStr = false, braces = 0;
+  let inStr = false, inName = false, braces = 0, square = 0;
   for (let i = 1; i < s.length; i++) {
     const ch = s[i];
-    if (ch === '"') { inStr = !inStr; continue; }
+    if (ch === '"' && !inName) { inStr = !inStr; continue; }
     if (inStr) continue;
+    /* a quoted sheet name ('a(b'!A1) and a table's columns (T[[#This Row],[A]]) hold no functions or arguments */
+    if (ch === "'" && !square) { inName = !inName; continue; }
+    if (inName) continue;
+    if (ch === '[') { square++; continue; }
+    if (ch === ']') { square = Math.max(0, square - 1); continue; }
+    if (square) continue;
     if (ch === '{') braces++; else if (ch === '}') braces = Math.max(0, braces - 1);
     else if (ch === '(') { const m = /([A-Za-z_][A-Za-z0-9_.]*)$/.exec(s.slice(0, i)); stack.push({ fn: m ? m[1].toUpperCase() : '', arg: 0 }); }
     else if (ch === ')') stack.pop();
     else if ((ch === ',' || ch === ';') && !braces && stack.length) stack[stack.length - 1].arg++;
   }
-  const word = inStr ? '' : /(?:^|[^A-Za-z0-9_.$!'])([A-Za-z_][A-Za-z0-9_.]*)$/.exec(s)?.[1] ?? '';
+  const word = inStr || inName || square ? '' : /(?:^|[^A-Za-z0-9_.$!'])([A-Za-z_][A-Za-z0-9_.]*)$/.exec(s)?.[1] ?? '';
   const top = [...stack].reverse().find(x => x.fn);
   return { word: /^[A-Za-z]{1,3}\d+$/.test(word) ? '' : word, fn: top?.fn, arg: top?.arg ?? 0 };
 }

@@ -5934,5 +5934,8 @@
   },
   "{n} word|{n} words": {
     "other": "{n} 个字"
-  }
+  },
+  "Product": "乘积",
+  "Count numbers": "数值计数",
+  "Type a whole number of rows, or a percent such as 10%.": "请输入整数行数，或百分比，例如 10%。"
 }

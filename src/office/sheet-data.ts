@@ -128,7 +128,9 @@ export function applyFilter(s: Sheet, text: (r: number, c: number) => string, ma
   for (const c of cols) if (c.cond && ['top', 'bottom', 'above', 'below'].includes(c.cond.op)) {
     const nums: number[] = []; for (let r = f.r1 + 1; r <= f.r2; r++) { const v = val(r, f.c1 + c.c); if (typeof v === 'number') nums.push(v); }
     nums.sort((x, y) => x - y);
-    const k = Math.max(1, Math.min(nums.length, Number(c.cond.a) || 10));
+    /* a count of rows (rounded), or a percent of them, as Excel's "Top 10 percent" */
+    const q = (c.cond.a ?? '').trim(), pct = q.endsWith('%'), m = Number(pct ? q.slice(0, -1) : q), want = m > 0 ? m : 10;
+    const k = Math.max(1, Math.min(nums.length, pct ? Math.ceil((nums.length * Math.min(100, want)) / 100) : Math.round(want)));
     stats.set(c.c, { cut: nums.length ? (c.cond.op === 'top' ? nums[nums.length - k] : nums[k - 1]) : undefined, avg: nums.length ? nums.reduce((x, y) => x + y, 0) / nums.length : undefined });
   }
   let n = 0;
