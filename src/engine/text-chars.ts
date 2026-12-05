@@ -4,6 +4,7 @@
 // (Chrome draws at three quarters), boxes to a fraction of a point, and each run's font by its own weight and name.
 import type { PdfTextRun } from '@embedpdf/models';
 import type { Char, FontRef, PageChars } from './text.worker';
+import { plainLetters } from '../text/repair';
 
 /** A text run as the page engine gives it, built from the letters: its spaces are the file's (or a word's gap). */
 /** base: the baseline (from the top); spaced: the page writes its own spaces between words. */
@@ -51,13 +52,19 @@ const JOINED = /[\u0590-\u08FF\u0900-\u0DFF\u0E00-\u0EFF\u1000-\u109F\u1780-\u17
 const CJK = /[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]/;
 /* a script, roughly: Arabic's blocks as one, otherwise its block of 128 */
 const scriptOf = (u: number) => u >= 0x600 && u < 0x900 ? 0x600 : u >> 7;
-const LATIN = -1;
+const LATIN = -1, ALEFS = new Set([0x0627, 0x0623, 0x0625, 0x0622]);
 const isSpace = (u: number) => u === 32 || u === 0xA0 || u === 9;
 
 /** The runs of a page from its letters: one run for each piece of one text object on one line, in one font. */
 export function buildRuns(pc: NonNullable<PageChars>, fonts: FontRef[]): CharRun[] {
   /* (a letter with no text object is one PDFium made up too, as Chrome's Arabic shows: flagged or not) */
   const cs = pc.chars.map(c => c.obj === 0 && !c.gen ? { ...c, gen: 1 as const } : c);
+  /* (Arabic's lam-alef drawn as one shape, its letters given alef first by LibreOffice, XeLaTeX and Chrome with some
+     fonts ("دوالر"): lam first, as read. Read so, lam stands left of alef; this pair has it on alef's place or right) */
+  for (let i = 0; i + 1 < cs.length; i++) {
+    const a = cs[i], b = cs[i + 1];
+    if (ALEFS.has(a.u) && b.u === 0x0644 && b.l >= a.l - 0.01 && b.l <= a.r + 0.01 && a.r > a.l) { cs[i] = { ...b }; cs[i + 1] = { ...a }; i++; }
+  }
   /* whether the page has spaces of its own (then no space is added for a gap) */
   const spaced = cs.some(c => !c.gen && c.u === 32);
   /* whether the file writes its own spaces between words in a joined script (Chrome, Word, LibreOffice do) */
@@ -135,7 +142,7 @@ export function buildRuns(pc: NonNullable<PageChars>, fonts: FontRef[]): CharRun
     const name = f.name.replace(/^[A-Z]{6}\+/, '');
     const size = p.sizes.length ? p.sizes.sort((a, b) => a - b)[Math.floor(p.sizes.length / 2)] : 0;
     return {
-      text: p.text, rect: { origin: { x: p.l, y: pc.h - p.t }, size: { width: p.r - p.l, height: p.t - p.b } },
+      text: plainLetters(p.text), rect: { origin: { x: p.l, y: pc.h - p.t }, size: { width: p.r - p.l, height: p.t - p.b } },
       font: { name, familyName: name.replace(/[,-](Bold|Italic|BoldItalic|Regular|Oblique|BoldOblique|Semibold|Light|Medium).*$/i, ''), weight: f.weight, italic: f.italic, monospaced: f.mono } as never,
       fontSize: +size.toFixed(2), color: { red: f.color[0], green: f.color[1], blue: f.color[2], alpha: 255 } as never,
       charIndex: 0, charCount: p.text.length, exact: true as const, unmapped: p.unmapped,

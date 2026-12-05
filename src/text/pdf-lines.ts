@@ -2,6 +2,7 @@
 // and a text frame in the closest font on top. Used by Edit PDF text and by Document Factory on a plain PDF.
 import { renderer } from '../app/state';
 import { readingOrder, isBold, type CharRun } from '../engine/text-chars';
+import { mendLines } from './repair';
 import type { PdfTextRun } from '@embedpdf/models';
 import { esc } from '../app/dom';
 import { cssStack, listFamilies, type FontFamily } from './fonts';
@@ -9,7 +10,8 @@ import { uid } from '../draw/model';
 
 export interface Line { text: string; x: number; y: number; w: number; h: number; size: number; family: string; bold: boolean; italic: boolean; color: string;
   /** the baseline (from the top), when read letter by letter; rtl: the line reads right to left */
-  base?: number; rtl?: boolean }
+  base?: number; rtl?: boolean;
+  /** letters the file could not name (read letter by letter) */ unmapped?: number }
 
 /** The text lines of one page of a loaded document, in page points (top-left origin). */
 /* scripts whose letters join into clusters (the Indic ones, Thai, Lao, Myanmar, Khmer, Arabic, Hebrew) */
@@ -63,6 +65,8 @@ export async function pageLines(docKey: string, page: number): Promise<Line[]> {
      boxes, where a true size is well under the box; the size seen is three quarters */
   const ratios = lines.filter(l => l.h > 0).map(l => l.size / l.h).sort((p, q) => p - q), mid = ratios[Math.floor(ratios.length / 2)];
   if (mid > 1.1) for (const l of lines) l.size = +(l.size * 0.75).toFixed(2);
+  const mended = mendLines(lines.map(l => l.text));
+  lines.forEach((l, i) => { l.text = mended[i]; });
   return lines;
 }
 
@@ -146,7 +150,7 @@ export function linesOf(runs: CharRun[]): Line[] {
   }
   /* the page's margins: a line mixing both ways reads the way of the margin it keeps */
   const left = Math.min(...ls.map(l => l.x)), right = Math.max(...ls.map(l => l.x2));
-  return ls.map(l => {
+  const out = ls.map(l => {
     const atL = l.x - left < l.size * 2, atR = right - l.x2 < l.size * 2;
     const { order, rtl } = readingOrder(l.parts.map(p => Object.assign(p.r, { at: p.at })), atR && !atL ? true : atL && !atR ? false : undefined);
     let text = '';
@@ -170,8 +174,12 @@ export function linesOf(runs: CharRun[]): Line[] {
     /* the look of the line's main size; its baseline, the middle of its pieces' */
     const main = l.parts.filter(p => Math.abs(p.r.fontSize - l.size) < 0.6), bases = main.map(p => p.r.base).sort((a, b) => a - b);
     const look = (main[0] ?? l.parts[0]).at;
-    return { ...look, text: text.trim() ? text.replace(/\s+$/, '').replace(/^\s+/, '') : text, x: l.x, w: l.x2 - l.x, y: l.top, h: l.bottom - l.top, size: l.size, base: bases[Math.floor(bases.length / 2)], rtl };
+    return { ...look, text: text.trim() ? text.replace(/\s+$/, '').replace(/^\s+/, '') : text, x: l.x, w: l.x2 - l.x, y: l.top, h: l.bottom - l.top, size: l.size, base: bases[Math.floor(bases.length / 2)], rtl, unmapped: l.parts.reduce((n, p) => n + p.r.unmapped, 0) };
   }).sort((a, b) => a.y - b.y || a.x - b.x);
+  /* (an Indic page written in drawing order: in reading order, repair.ts) */
+  const mended = mendLines(out.map(l => l.text));
+  out.forEach((l, i) => { l.text = mended[i]; });
+  return out;
 }
 
 /** A cover hiding the line and a text frame repeating it, ready to edit. */

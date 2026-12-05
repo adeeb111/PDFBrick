@@ -3,8 +3,8 @@
 import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('../src/app/state', () => ({ renderer: {} }));
-const { buildRuns, readingOrder } = await import('../src/engine/text-chars');
-const { linesOf } = await import('../src/text/pdf-lines');
+const { buildRuns, readingOrder, isBold } = await import('../src/engine/text-chars');
+const { linesOf, lineCopy } = await import('../src/text/pdf-lines');
 import type { Char } from '../src/engine/text.worker';
 
 const H = 800;
@@ -68,5 +68,43 @@ describe('letter-by-letter runs and lines', () => {
     const { order: o, rtl } = readingOrder([r('world', 60, 25), r('hello', 10, 25)]);
     expect(o.map(p => p.r.text)).toEqual(['hello', 'world']); expect(rtl).toBe(false);
     expect(o[1].start).toBe(true); expect(o[1].gap).toBe(25);
+  });
+  it('keeps a value repeated down a table\'s rows', () => {
+    const g: G[] = [{ u: 'Y', l: 100, w: 6, obj: 1, y: 300 }, { u: 'e', l: 106, w: 5, obj: 1, y: 300 }, { u: 's', l: 111, w: 4, obj: 1, y: 300 },
+      { u: 'Y', l: 100, w: 6, obj: 2, y: 285 }, { u: 'e', l: 106, w: 5, obj: 2, y: 285 }, { u: 's', l: 111, w: 4, obj: 2, y: 285 }];
+    expect(text(g)).toEqual(['Yes', 'Yes']);
+  });
+  it('reads numbers and Latin inside a right-to-left line, and Arabic inside a left-to-right one', () => {
+    /* Chrome draws a letter at a time in reading order: "سعر 3.75 ريال" */
+    const g: G[] = [...rtlWord('سعر', 300), { u: ' ', l: 278, w: 4, obj: obj++ }, ...[...'3.75'].map((u, i) => ({ u, l: 250 + i * 6, w: 5, obj: obj++ })), { u: ' ', l: 245, w: 4, obj: obj++ }, ...rtlWord('ريال', 244)];
+    expect(text(g)).toEqual(['سعر 3.75 ريال']);
+    const h: G[] = [...[...'Word '].map((u, i) => ({ u, l: 10 + i * 6, w: 5, obj: obj++, y: 60 })), ...rtlWord('في', 60 + 12 + 4, 60), { u: '.', l: 77, w: 2, obj: obj++, y: 60 }];
+    expect(text(h)).toEqual(['Word في.']);
+  });
+  it('reads a right-to-left paragraph\'s line that opens with Latin, its stop at the left', () => {
+    /* LibreOffice draws it from the right: "Word ", "Microsoft", then the Arabic, then the stop at the far left */
+    const g: G[] = [{ u: 'W', l: 163, w: 25, obj: 1 }, { u: ' ', l: 188, w: 4, obj: 1 }, { u: 'M', l: 109, w: 50, obj: 2 }, ...rtlWord('في', 105), { u: '.', l: 90, w: 1.5, obj: 3 }];
+    expect(text(g)).toEqual(['M W في.']);
+  });
+  it('keeps a footnote mark or an exponent in its line', () => {
+    const g: G[] = [{ u: 'm', l: 10, w: 8, obj: 1 }, { u: 'c', l: 18, w: 6, obj: 1 }, { u: '2', l: 24.5, w: 4, obj: 2, y: 104, size: 8, h: 6 }, { u: ' ', l: 29, w: 3, obj: 3 }, { u: 'a', l: 33, w: 6, obj: 3 }];
+    expect(text(g)).toEqual(['mc2 a']);
+  });
+  it('cuts lines at a column\'s gap that the lines around have too, not at a wide word gap', () => {
+    const line = (y: number, words: [string, number][]) => words.flatMap(([w, l]) => [...w].map((u, i) => ({ u, l: l + i * 6, w: 5, obj: obj++, y } as G)));
+    const g = [0, 1, 2, 3].flatMap(k => line(400 - k * 15, [['aaaa', 10], ['bbbb', 40], ['cccc', 100], ['dddd', 130]]));
+    /* (a lone wide gap in one line of a single column joins) */
+    const one = line(200, [['wide', 10], ['gap', 50]]);
+    expect(text([...g, ...one])).toEqual([...Array(4)].flatMap(() => ['aaaa bbbb', 'cccc dddd']).concat(['wide gap']));
+  });
+  it('bold by the font\'s name before its weight', () => {
+    expect(isBold('DejaVuSans-Oblique', 610)).toBe(false);
+    expect(isBold('DejaVuSans-Bold', 455)).toBe(true);
+    expect(isBold('NotoSansDevanagari-Regular', 625)).toBe(false);
+    expect(isBold('SomeFont', 700)).toBe(true);
+  });
+  it('a right-to-left line\'s copy for editing grows to the left, on the line\'s baseline', () => {
+    const c = lineCopy({ text: 'سلام', x: 100, y: 0, w: 40, h: 10, size: 10, family: 'Arial', bold: false, italic: false, color: '#000000', base: 20, rtl: true });
+    expect(c.frame.x + c.frame.w).toBeCloseTo(140); expect(c.frame.y).toBeCloseTo(20 - 8.2); expect(c.frame.html).toContain('dir="rtl"');
   });
 });
