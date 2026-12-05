@@ -125,7 +125,8 @@ const slideSigs = new Map<string, Map<string, string>>();
    make 200 copies of it) */
 const short = (t: string) => { if (t.length <= 512) return t; let h = 0; const step = t.length > 200000 ? 7 : 1; for (let i = 0; i < t.length; i += step) h = (h * 31 + t.charCodeAt(i)) | 0; return `#${t.length}:${h}:${t.slice(-64)}`; };
 const canon = (v: unknown): unknown => (typeof v === 'string' ? short(v) : Array.isArray(v) ? v.map(canon) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v as object).sort().filter(k => (v as Record<string, unknown>)[k] !== undefined).map(k => [k, canon((v as Record<string, unknown>)[k])])) : v);
-export const slideSig = (page: { slide?: string }) => JSON.stringify(canon({ ...page, slide: undefined, notes: undefined }));
+/* (the slide master's own texts are left out too: a change to them is saved into the master, not the slide) */
+export const slideSig = (page: { slide?: string; frames?: { id: string }[] }) => JSON.stringify(canon({ ...page, slide: undefined, notes: undefined, frames: page.frames?.filter(f => !/^LY/.test(f.id)) }));
 export function rememberSlides(key: string, pages: { slide?: string }[]) { slideSigs.set(key, new Map(pages.filter(p => p.slide).map(p => [p.slide!, slideSig(p)]))); }
 export const slidesOf = (key: string) => slideSigs.get(key);
 

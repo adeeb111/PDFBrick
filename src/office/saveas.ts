@@ -134,11 +134,12 @@ async function pptBytes(id: string): Promise<{ bytes: Uint8Array; notes: string[
     const { safeUnzip } = await import('../formats/zip'), z = safeUnzip(orig);
     const anim = pages.filter((p, i) => changed[i] && p.slide && z[p.slide] && /<(?:\w+:)?timing\b/.test(new TextDecoder().decode(z[p.slide]))).length;
     if (anim) notes.push(tn(anim, 'The animations on {n} slide changed here were left out.', 'The animations on {n} slides changed here were left out.'));
-    /* texts of the slide master or a layout typed here go into the master (once each) */
+    /* texts of the slide master or a layout typed here go into the master (once each); a design goes into the
+       deck's theme only when one was chosen here (a footer alone leaves the theme as it is) */
     const mt = new Map<string, string>();
     for (const p of slides) for (const f of p.frames) if (f.src && f.mEdit && !mt.has(f.src)) mt.set(f.src, f.html);
     const masters = [...mt].map(([src, html]) => ({ src, paras: masterParas(html) }));
-    return { bytes: (await import('./package')).mergePptx(orig, fresh, pages.map((p, i) => ({ slide: p.slide, changed: changed[i], section: p.section })), pages[0]?.theme, masters), notes };
+    return { bytes: (await import('./package')).mergePptx(orig, fresh, pages.map((p, i) => ({ slide: p.slide, changed: changed[i], section: p.section })), pages[0]?.theme?.name ? pages[0].theme : undefined, masters), notes };
   }
   return { bytes: slidesToPptx(slides, { w: sz.width, h: sz.height }, nameOf(id), out), notes };
 }

@@ -3927,6 +3927,7 @@
   "This kind of file needs the PDFBrick desktop app with Microsoft Office or LibreOffice on the PC: PDFBrick lays out .docx, .pptx, .xlsx and .csv itself, but not this kind.",
   "This line could not be read: {line}",
   "This link opens something other than a web page or email, so PDFBrick does not open it.",
+  "This list has no choices to pick from.",
   "This looks like a scan. {name}",
   "This month as a printable grid",
   "This notebook holds as many files as it can.",
