@@ -4,7 +4,7 @@
 // headers and footers, footnotes, charts, tables, macros, custom XML…) goes back byte for byte, with the
 // relationships and content types kept consistent. In Excel, a cell that was not changed keeps its exact original
 // XML, so its borders, number formats and rich text stay as Excel wrote them.
-import { around, bodyBlocks, blocksOf } from './docx-keep';
+import { addInto, around, bodyBlocks, blocksOf } from './docx-keep';
 import { strFromU8, strToU8 } from 'fflate';
 import { safeUnzip } from '../formats/zip';
 import { zip } from '../rebuild/ooxml';
@@ -340,6 +340,13 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
   }
 
   /* the blocks not changed here: back as Word wrote them (their styles, borders, text boxes, bookmarks and links) */
+  /* what was added here next to a kept block: into it, where it is a content control that can hold it */
+  body = body.replace(/<!--PBK:(\d+)-->([\s\S]*?)<!--\/PBK--><!--PBA:\1:end-->([\s\S]*?)<!--\/PBA-->|<!--PBA:(\d+):start-->([\s\S]*?)<!--\/PBA--><!--PBK:\4-->([\s\S]*?)<!--\/PBK-->/g,
+    (m, i1?: string, _k1?: string, a1?: string, i2?: string, a2?: string) => {
+      const i = i1 ?? i2!, extra = a1 ?? a2!, into = addInto(oBlocks[Number(i)], extra, !!i1);
+      return into ?? m;
+    });
+  body = body.replace(/<!--PBA:[\d-]+:\w+-->|<!--\/PBA-->/g, '');
   body = body.replace(/<!--PBK:([\d-]+)-->([\s\S]*?)<!--\/PBK-->/g, (_m, at: string, made: string) => blocksOf(oBlocks, at) ?? made);
   /* the blocks changed here: what held them in the file laid back around them (a content control; a table's own look) */
   body = body.replace(/<!--PBX:(\d+)-->([\s\S]*?)<!--\/PBX-->/g, (_m, at: string, made: string) => { try { return around(made, oBlocks[Number(at)]); } catch { return made; } });

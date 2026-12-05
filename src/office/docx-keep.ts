@@ -106,57 +106,121 @@ const TBLPR = ['w:tblStyle', 'w:tblpPr', 'w:tblOverlap', 'w:bidiVisual', 'w:tblS
 const TRPR = ['w:cnfStyle', 'w:divId', 'w:gridBefore', 'w:gridAfter', 'w:wBefore', 'w:wAfter', 'w:cantSplit', 'w:trHeight', 'w:tblHeader', 'w:tblCellSpacing', 'w:jc', 'w:hidden', 'w:ins', 'w:del', 'w:trPrChange'];
 const TCPR = ['w:cnfStyle', 'w:tcW', 'w:gridSpan', 'w:hMerge', 'w:vMerge', 'w:tcBorders', 'w:shd', 'w:noWrap', 'w:tcMar', 'w:textDirection', 'w:tcFitText', 'w:vAlign', 'w:hideMark', 'w:headers', 'w:cellIns', 'w:cellDel', 'w:cellMerge', 'w:tcPrChange'];
 
-/* a cell's sides as the editor shows them (none, or a colour) and its fill: what the reader takes from the file */
-const sides = (tc: string | undefined) => {
-  const b = kid(tc, 'w:tcBorders');
+/* a cell's sides as the editor shows them (none, or a colour) and its fill: what the reader takes from the file; the
+   editor's own light grid (8E95A1, on every cell read without borders of its own) counts as none */
+const GRID = '8E95A1';
+const sides = (tcPr: string | undefined) => {
+  const b = kid(tcPr, 'w:tcBorders');
   return ['top', 'right', 'bottom', 'left'].map(sd => {
     const e = kid(b, `w:${sd}`) ?? kid(b, `w:${sd === 'left' ? 'start' : sd === 'right' ? 'end' : ''}`);
-    const v = e && /\bw:val="([^"]*)"/.exec(open(e))?.[1], c = e && /\bw:color="([0-9A-Fa-f]{6})"/.exec(open(e))?.[1];
-    return !e || !v || /^(nil|none)$/.test(v) ? 'none' : (c ?? '000000').toUpperCase();
+    const v = e && /\bw:val="([^"]*)"/.exec(open(e))?.[1], c = (e && /\bw:color="([0-9A-Fa-f]{6})"/.exec(open(e))?.[1] || '000000').toUpperCase();
+    return !e || !v || /^(nil|none)$/.test(v) || c === GRID ? 'none' : c;
   }).join(',');
 };
+const onlyGrid = (tcPr: string) => { const b = kid(tcPr, 'w:tcBorders'); return !!b && kidsOf(b).length > 0 && kidsOf(b).every(e => /\bw:val="single"/.test(e) && new RegExp(`w:color="${GRID}"`, 'i').test(e)); };
 const fill = (pr: string | undefined) => { const e = kid(pr, 'w:shd'), f = e && /\bw:fill="([0-9A-Fa-f]{6})"/.exec(open(e))?.[1]; return f ? f.toUpperCase() : ''; };
 const shape = (tr: string) => kidsOf(tr).filter(k => nameOf(k) === 'w:tc').map(tc => { const pr = kid(tc, 'w:tcPr'); return `${/w:val="(\d+)"/.exec(kid(pr, 'w:gridSpan') ?? '')?.[1] ?? 1}${kid(pr, 'w:vMerge') ? (/restart/.test(kid(pr, 'w:vMerge')!) ? 'r' : 'c') : ''}`; }).join(' ');
+/* a row's text, the same however it was escaped */
+const textOf = (el: string) => [...el.matchAll(/<w:t\b[^>]*>([^<]*)<\/w:t>/g)].map(m => m[1]).join('').replace(/&(lt|gt|amp|quot|apos|#(\d+)|#x([0-9a-f]+));/gi, (_m, n: string, d?: string, h?: string) => (d ? String.fromCodePoint(+d) : h ? String.fromCodePoint(parseInt(h, 16)) : ({ lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" } as Record<string, string>)[n.toLowerCase()])).replace(/\s+/g, ' ').trim();
+/* the original's rows in order, those inside a content control or custom XML too (as the reader shows them) */
+const rowsOf = (el: string): string[] => kidsOf(el).flatMap(k => (nameOf(k) === 'w:tr' ? [k] : nameOf(k) === 'w:sdt' ? rowsOf(kid(k, 'w:sdtContent') ?? '<w:x/>') : nameOf(k) === 'w:customXml' ? rowsOf(k) : []));
+
+/* whether a table fits its contents (as the reader takes it) */
+const autoOf = (pr: string) => { const lay = /\bw:type="(\w+)"/.exec(kid(pr, 'w:tblLayout') ?? '')?.[1]; return lay === 'autofit' || (!lay && /\bw:type="auto"/.test(kid(pr, 'w:tblW') ?? '')); };
+
+/** Which original row each row written here is (or none): rows the same in text and cells are paired in order; between
+ *  two such pairs, rows changed here are paired by place only when as many are on each side (a row added or taken
+ *  away there leaves them unpaired, so no row's settings land on another). */
+function pairRows(fresh: string[], orig: string[]): (number | undefined)[] {
+  const fk = fresh.map(r => `${shape(r)}|${textOf(r)}`), ok = orig.map(r => `${shape(r)}|${textOf(r)}`);
+  const n = fk.length, m = ok.length, pair: (number | undefined)[] = new Array(n).fill(undefined);
+  if (n * m > 4_000_000) { if (n === m) for (let i = 0; i < n; i++) if (shape(fresh[i]) === shape(orig[i])) pair[i] = i; return pair; }
+  /* the longest run of rows the same on both sides, in order */
+  const L = new Uint32Array((n + 1) * (m + 1)), at = (i: number, j: number) => i * (m + 1) + j;
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[at(i, j)] = fk[i] === ok[j] ? L[at(i + 1, j + 1)] + 1 : Math.max(L[at(i + 1, j)], L[at(i, j + 1)]);
+  const anchors: [number, number][] = [];
+  for (let i = 0, j = 0; i < n && j < m;) { if (fk[i] === ok[j]) { anchors.push([i, j]); i++; j++; } else if (L[at(i + 1, j)] >= L[at(i, j + 1)]) i++; else j++; }
+  let pi = 0, pj = 0;
+  for (const [ai, aj] of [...anchors, [n, m] as [number, number]]) {
+    if (ai - pi === aj - pj) for (let k = 0; k < ai - pi; k++) if (shape(fresh[pi + k]) === shape(orig[pj + k])) pair[pi + k] = pj + k;
+    if (ai < n) pair[ai] = aj;
+    pi = ai + 1; pj = aj + 1;
+  }
+  return pair;
+}
 
 /** A table written new here, with the original's own look laid back on it: the table's borders, margins, indent and
- *  alignment; each row's settings and each cell's borders, fill, margins and alignment where the rows still match and
- *  the editor shows the same. What was changed here (width, fitting, style, heading rows, heights, a cell's borders or
- *  fill) stays as written. */
+ *  alignment; each row's settings and each cell's borders, fill, margins and alignment where the row is still the
+ *  same row and the editor shows the same. What was changed here (width, fitting, style, heading rows, heights, a
+ *  cell's borders or fill) stays as written; the editor's light grid on cells is left to the table's own borders. */
 export function restoreTable(fresh: string, orig: string | undefined): string {
   if (!orig || nameOf(orig) !== 'w:tbl' || nameOf(fresh) !== 'w:tbl') return fresh;
   const fk = kidsOf(fresh), ok = kidsOf(orig);
-  const oPr = ok.find(k => nameOf(k) === 'w:tblPr'), oRows = ok.filter(k => nameOf(k) === 'w:tr');
+  const oPr = ok.find(k => nameOf(k) === 'w:tblPr'), oRows = rowsOf(orig), fRows = fk.filter(k => nameOf(k) === 'w:tr');
+  const pair = pairRows(fRows, oRows);
+  const oGrid = ok.find(x => nameOf(x) === 'w:tblGrid'), fGrid = fk.find(x => nameOf(x) === 'w:tblGrid');
+  const cols = (g?: string) => (g ? kidsOf(g).map(c => Number(/\bw:w="(\d+)"/.exec(c)?.[1] ?? NaN)) : []), oc = cols(oGrid), fc = cols(fGrid);
+  /* (a table fitted to its contents, as it was: Word works its columns out; the file's own are kept) */
+  const fPr = fk.find(x => nameOf(x) === 'w:tblPr'), fitted = !!oPr && !!fPr && autoOf(oPr) && autoOf(fPr);
+  const sameGrid = !!oGrid && oc.length > 0 && oc.length === fc.length && (fitted || oc.every((w, i) => Math.abs(w - fc[i]) <= Math.max(60, w * 0.06)));
+  /* (a cell's grid that is only the editor's: left to the table) */
+  const noGrid = (tc: string) => { const pr = kid(tc, 'w:tcPr'); return pr && onlyGrid(pr) ? make(tc, kidsOf(tc).map(y => (y === pr ? make(pr, kidsOf(pr).filter(z => nameOf(z) !== 'w:tcBorders')) : y))) : tc; };
   let r = 0;
   const out = fk.map(k => {
     if (nameOf(k) === 'w:tblPr') {
       if (!oPr) return k;
       /* (its width and fitting as Word wrote them, unless fitting to contents was turned on or off here) */
-      const autoOf = (pr: string) => { const lay = /\bw:type="(\w+)"/.exec(kid(pr, 'w:tblLayout') ?? '')?.[1]; return lay === 'autofit' || (!lay && /\bw:type="auto"/.test(kid(pr, 'w:tblW') ?? '')); };
-      return withKids(oPr, k, autoOf(oPr) === autoOf(k) ? ['w:tblStyle'] : ['w:tblStyle', 'w:tblW', 'w:tblLayout'], TBLPR);
+      /* (another style chosen here: the table's own borders and fill go with the old one) */
+      const styleOf = (pr: string) => /\bw:val="([^"]*)"/.exec(kid(pr, 'w:tblStyle') ?? '')?.[1] ?? '';
+      return withKids(oPr, k, [...(autoOf(oPr) === autoOf(k) ? ['w:tblStyle'] : ['w:tblStyle', 'w:tblW', 'w:tblLayout']), ...(styleOf(oPr) === styleOf(k) ? [] : ['w:tblBorders', 'w:shd'])], TBLPR);
     }
+    /* the columns as Word wrote them while they are as many and about as wide (no more than rounding apart) */
+    if (nameOf(k) === 'w:tblGrid') return sameGrid ? oGrid! : k;
     if (nameOf(k) !== 'w:tr') return k;
-    const o = oRows[r++];
-    /* (a row of the same cells, its spans and merges as they were; one with cells left out at its sides is left as written) */
-    if (!o || shape(o) !== shape(k) || kidsOf(o).some(x => nameOf(x) !== 'w:tc' && nameOf(x) !== 'w:trPr' && nameOf(x) !== 'w:tblPrEx')) return k;
-    const oTrPr = kid(o, 'w:trPr');
-    if (oTrPr && /<w:grid(Before|After)\b/.test(oTrPr)) return k;
-    const oCells = kidsOf(o).filter(x => nameOf(x) === 'w:tc');
+    const pj = pair[r++], o = pj === undefined ? undefined : oRows[pj];
+    const oTrPr = o && kid(o, 'w:trPr');
+    /* (a row not paired, or one with cells left out at its sides, is as written) */
+    if (!o || (oTrPr && /<w:grid(Before|After)\b/.test(oTrPr))) return make(k, kidsOf(k).map(x => (nameOf(x) === 'w:tc' ? noGrid(x) : x)));
+    const oCells = kidsOf(o).filter(x => nameOf(x) === 'w:tc'), oEx = kid(o, 'w:tblPrEx');
     let c = 0, rowKids = kidsOf(k);
     if (oTrPr) { const f = kid(k, 'w:trPr'); const pr = withKids(oTrPr, f ?? '<w:trPr/>', ['w:trHeight', 'w:tblHeader'], TRPR); rowKids = f ? rowKids.map(x => (x === f ? pr : x)) : [pr, ...rowKids]; }
+    if (oEx && !kid(k, 'w:tblPrEx')) rowKids = [oEx, ...rowKids];
     rowKids = rowKids.map(x => {
       if (nameOf(x) !== 'w:tc') return x;
       const oc = oCells[c++], fPr = kid(x, 'w:tcPr'), oPr2 = kid(oc, 'w:tcPr');
-      if (!fPr || !oPr2) return x;
+      if (!fPr || !oPr2) return noGrid(x);
       /* the cell's borders and fill as Word wrote them while they show the same; its margins and alignment always */
       const take = ['w:cnfStyle', 'w:noWrap', 'w:tcMar', 'w:textDirection', 'w:tcFitText', 'w:vAlign', 'w:hideMark'];
-      if (sides(oc) === sides(x)) take.push('w:tcBorders');
+      if (sameGrid) take.push('w:tcW');
+      if (sides(oPr2) === sides(fPr)) take.push('w:tcBorders');
       if (fill(oPr2) === fill(fPr)) take.push('w:shd');
       const pr = withKids(fPr, oPr2, take, TCPR);
-      return make(x, kidsOf(x).map(y => (y === fPr ? pr : y)));
+      /* (a table in the cell gets its own look back too) */
+      const inner = kidsOf(oc).find(y => nameOf(y) === 'w:tbl'), t = kidsOf(x).find(y => nameOf(y) === 'w:tbl');
+      return noGrid(make(x, kidsOf(x).map(y => (y === fPr ? pr : y === t ? restoreTable(y, inner) : y))));
     });
     return make(k, rowKids);
   });
   return make(fresh, out);
+}
+
+/* whether a content control can hold these blocks: rich text holds anything; plain text, a date, a list or a check box
+   one paragraph; a repeating section, or one holding controls of its own, is not filled here */
+function canHold(pr: string, content: string | undefined, blocks: number): boolean {
+  const kinds = kidsOf(pr).map(nameOf);
+  if (kinds.some(n => /^w15:(repeatingSection|repeatingSectionItem)$/.test(n)) || (content && /<w:sdt\b/.test(content))) return false;
+  return !kinds.some(n => /^(w:text|w:date|w:dropDownList|w:comboBox|w14:checkbox|w:picture|w:equation|w:citation|w:bibliography)$/.test(n)) || blocks === 1;
+}
+
+/** A kept content control with blocks added here at its end or start put inside it (nothing when it cannot hold them,
+ *  or the block is no content control: then they stay beside it). */
+export function addInto(orig: string | undefined, extra: string, atEnd: boolean): string | undefined {
+  if (!orig || nameOf(orig) !== 'w:sdt') return undefined;
+  const pr = kid(orig, 'w:sdtPr'), content = kid(orig, 'w:sdtContent'), add = childrenOf(extra);
+  if (!pr || !content || !add.length || !add.every(k => /^w:(p|tbl)$/.test(nameOf(k)))) return undefined;
+  if (!canHold(pr, content, kidsOf(content).length + add.length)) return undefined;
+  const now = kidsOf(content), all = atEnd ? [...now, ...add] : [...add, ...now];
+  return make(orig, kidsOf(orig).map(k => (k === content ? make(content, all) : k)));
 }
 
 /** A block written new here, with what held it in the file laid back around it: a content control's settings (its
@@ -164,12 +228,18 @@ export function restoreTable(fresh: string, orig: string | undefined): string {
 export function around(made: string, orig: string | undefined): string {
   if (!orig) return made;
   const kids = childrenOf(made);
-  if (nameOf(orig) === 'w:tbl') return kids.map((k, i) => (i === 0 ? restoreTable(k, orig) : k)).join('');
-  if (nameOf(orig) === 'w:sdt' && kids.length && kids.every(k => /^w:(p|tbl)$/.test(nameOf(k)))) {
-    const pr = kid(orig, 'w:sdtPr'), end = kid(orig, 'w:sdtEndPr');
-    if (!pr) return made;
-    const pr2 = make(pr, kidsOf(pr).filter(k => nameOf(k) !== 'w:dataBinding' && !/^w:(placeholder|showingPlcHdr)$/.test(nameOf(k))));
-    return `<w:sdt>${pr2}${end ?? ''}<w:sdtContent>${made}</w:sdtContent></w:sdt>`;
-  }
-  return made;
+  const firstTbl = (xs: string[]) => xs.findIndex(k => nameOf(k) === 'w:tbl');
+  if (nameOf(orig) === 'w:tbl') { const t = firstTbl(kids); return kids.map((k, i) => (i === t ? restoreTable(k, orig) : k)).join(''); }
+  if (nameOf(orig) !== 'w:sdt') return made;
+  const pr = kid(orig, 'w:sdtPr'), end = kid(orig, 'w:sdtEndPr'), content = kid(orig, 'w:sdtContent');
+  if (!pr || !kids.length || !kids.every(k => /^w:(p|tbl)$/.test(nameOf(k)))) return made;
+  /* only a control that can hold what it now holds: rich text holds anything; plain text, a date, a list or a check box
+     one paragraph; a repeating section, or one holding controls of its own, is written as its contents (they stay) */
+  if (!canHold(pr, content, kids.length)) return made;
+  const pr2 = make(pr, kidsOf(pr).filter(k => !/^(w|w15):dataBinding$/.test(nameOf(k)) && !/^w:(placeholder|showingPlcHdr)$/.test(nameOf(k))));
+  /* a table in it keeps its look too; the empty paragraph after a last table goes after the control */
+  const oTbl = content ? kidsOf(content).find(k => nameOf(k) === 'w:tbl') : undefined, t = firstTbl(kids);
+  let inner = kids.map((k, i) => (i === t ? restoreTable(k, oTbl) : k)), after = '';
+  if (inner.length > 1 && inner[inner.length - 1] === '<w:p/>' && nameOf(inner[inner.length - 2]) === 'w:tbl') { after = '<w:p/>'; inner = inner.slice(0, -1); }
+  return `<w:sdt>${pr2}${end ?? ''}<w:sdtContent>${inner.join('')}</w:sdtContent></w:sdt>${after}`;
 }
