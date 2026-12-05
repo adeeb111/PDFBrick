@@ -447,6 +447,40 @@ const fixXml = (t: string, home: string | undefined, ch: Changes) => (ch.any ? e
  *  keep their original XML; changed and new cells come from the new file; sheets added, renamed or removed in
  *  PDFBrick are added, renamed or removed. A sheet is matched to the original by Sheet.from (set when the file was
  *  opened), else by its name. Returns the original bytes when nothing changed. */
+/** The cell-metadata number (cm) a workbook's metadata part gives spilled answers (Excel's dynamic arrays), with the
+ *  part as it must be to have one: the mark is added (type, future metadata and cell entry) when it is missing. */
+export function dynamicMark(xml: string): { xml: string; index: number } {
+  const types = [...xml.matchAll(/<metadataType\b[^>]*>/g)].map(m => /\sname="([^"]*)"/.exec(m[0])?.[1] ?? '');
+  let t = types.indexOf('XLDAPR') + 1;
+  if (!t) {
+    t = types.length + 1;
+    const add = '<metadataType name="XLDAPR" minSupportedVersion="120000" copy="1" pasteAll="1" pasteValues="1" merge="1" splitFirst="1" rowColShift="1" clearFormats="1" clearComments="1" assign="1" coerce="1" cellMeta="1"/>';
+    xml = /<metadataTypes\b[^>]*\/>/.test(xml) ? xml.replace(/<metadataTypes\b[^>]*\/>/, `<metadataTypes count="1">${add}</metadataTypes>`)
+      : /<\/metadataTypes>/.test(xml) ? xml.replace(/<metadataTypes\b[^>]*>/, `<metadataTypes count="${t}">`).replace('</metadataTypes>', `${add}</metadataTypes>`)
+        : xml.replace(/(<metadata\b[^>]*>)/, `$1<metadataTypes count="1">${add}</metadataTypes>`);
+  }
+  const fm = /<futureMetadata\b[^>]*\bname="XLDAPR"[^>]*>([\s\S]*?)<\/futureMetadata>/.exec(xml);
+  let v = fm ? [...fm[1].matchAll(/<bk\b[\s\S]*?<\/bk>/g)].findIndex(b => /fDynamic="(1|true)"/.test(b[0])) : -1;
+  const BK = '<bk><extLst><ext uri="{bdbb8cdc-fa1e-496e-a857-3c3f30c029c3}"><xda:dynamicArrayProperties xmlns:xda="http://schemas.microsoft.com/office/spreadsheetml/2017/dynamicarray" fDynamic="1" fCollapsed="0"/></ext></extLst></bk>';
+  if (v < 0) {
+    if (fm) { v = (fm[1].match(/<bk\b/g) ?? []).length; xml = xml.replace(fm[0], fm[0].replace(/count="\d+"/, `count="${v + 1}"`).replace('</futureMetadata>', `${BK}</futureMetadata>`)); }
+    else { v = 0; const at = after(xml, /<\/(?:metadataTypes|metadataStrings|mdxMetadata|futureMetadata)>/g); xml = `${xml.slice(0, at)}<futureMetadata name="XLDAPR" count="1">${BK}</futureMetadata>${xml.slice(at)}`; }
+  }
+  const cm = /<cellMetadata\b[^>]*>([\s\S]*?)<\/cellMetadata>/.exec(xml);
+  const bks = cm ? [...cm[1].matchAll(/<bk\b[\s\S]*?<\/bk>/g)].map(b => b[0]) : [];
+  const have = bks.findIndex(b => new RegExp(`<rc\\b(?=[^>]*\\bt="${t}")(?=[^>]*\\bv="${v}")[^>]*/>`).test(b) && (b.match(/<rc\b/g) ?? []).length === 1);
+  if (have >= 0) return { xml, index: have + 1 };
+  const row = `<bk><rc t="${t}" v="${v}"/></bk>`;
+  if (cm) xml = xml.replace(cm[0], cm[0].replace(/<cellMetadata\b[^>]*>/, `<cellMetadata count="${bks.length + 1}">`).replace('</cellMetadata>', `${row}</cellMetadata>`));
+  else { const at = after(xml, /<\/(?:metadataTypes|metadataStrings|mdxMetadata|futureMetadata)>/g); xml = `${xml.slice(0, at)}<cellMetadata count="1">${row}</cellMetadata>${xml.slice(at)}`; }
+  return { xml, index: bks.length + 1 };
+}
+/** Where the last of these closing tags ends: the parts of a metadata part come in a fixed order. */
+function after(xml: string, re: RegExp): number {
+  let at = -1; for (const m of xml.matchAll(re)) at = m.index! + m[0].length;
+  return at >= 0 ? at : xml.search(/<\/metadata>/);
+}
+
 export function mergeXlsx(original: Uint8Array, fresh: Uint8Array, book: Sheet[]): Uint8Array {
   const O = safeUnzip(original), F = safeUnzip(fresh);
   const wbRel = rels(txt(O, '_rels/.rels')).find(r => ofType(r, 'officeDocument'));
@@ -506,7 +540,20 @@ export function mergeXlsx(original: Uint8Array, fresh: Uint8Array, book: Sheet[]
     set(out, stPart, sx);
     return (dxfOff = n);
   };
-  const restyle = (c: string) => (styles ? c.replace(/\ss="(\d+)"/, (_, i) => ` s="${styles.xf[Number(i)] ?? 0}"`) : c);
+  // spilled answers (Excel's dynamic arrays): the new cells' cm="1" is pointed at the original's mark for them, which
+  // is added when the original has none
+  let cm = '1';
+  if (F['xl/metadata.xml']) {
+    const mRel = oRels.find(r => ofType(r, 'sheetMetadata')), mPart = mRel ? resolve(wbPart, mRel.target) : '';
+    if (mPart && O[mPart]) { const d = dynamicMark(txt(O, mPart)); set(out, mPart, d.xml); cm = String(d.index); }
+    else {
+      let name = 'xl/metadata.xml'; for (let n = 1; out[name]; n++) name = `xl/metadataPB${n}.xml`;
+      out[name] = F['xl/metadata.xml']; const id = newId();
+      keptRels.push({ id, type: `${R_NS}/sheetMetadata`, target: relative(wbPart, name), xml: relXml(id, `${R_NS}/sheetMetadata`, relative(wbPart, name)) });
+      ct = addTypes(ct, [[name, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheetMetadata+xml']], []);
+    }
+  }
+  const restyle = (c: string) => { const x = styles ? c.replace(/\ss="(\d+)"/, (_, i) => ` s="${styles.xf[Number(i)] ?? 0}"`) : c; return cm === '1' ? x : x.replace(/(<c\b[^>]*?)\scm="1"/, `$1 cm="${cm}"`); };
 
   const order: string[] = [], position = new Map<number, number>();
   /* sheets whose charts made in Sheets go into the file, once the original's charts have been fixed */

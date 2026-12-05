@@ -3710,6 +3710,7 @@
   "This browser cannot make WebP pictures. Choose PNG or JPEG",
   "This browser cannot make videos. Use a recent Chrome or Edge, or the PDFBrick Windows app.",
   "This cannot be undone.",
+  "This cell shows part of {cell}’s answer. Change {cell} instead.",
   "This certificate uses an elliptic-curve key. PDFBrick can sign with RSA certificates for now (it can check both kinds)",
   "This changes the numbers viewers show (and Go to page), not the text printed on the pages. Use Page numbers or Header and footer for that.",
   "This comparison is incomplete.",

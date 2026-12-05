@@ -427,6 +427,9 @@
 .fref { width: 80px; font: 12px/1 "Noto Sans Mono", Consolas, monospace; color: var(--text-2); }
 .fx { font-style: italic; color: var(--muted); font-size: 13px; }
 .finput { flex: 1; height: 26px; padding: 0 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); color: var(--text); font: 13px/1 "Noto Sans Mono", Consolas, "Noto Sans Arabic", monospace; }
+.finput.ghost { color: var(--text-2, #5B6270); }
+.spillbox { position: absolute; z-index: 2; border: 1px solid #1F5FD6; pointer-events: none; }
+.spillbox.blocked { border-style: dashed; }
 .sheetapp .grid { position: relative; flex: 1; overflow: auto; outline: none; background: #fff; font: 13px/24px "Calibri", "Noto Sans", "Noto Sans Arabic", sans-serif; color: #16181D; }
 .gsize { position: absolute; inset-inline-start: 0; top: 0; pointer-events: none;
   background-image: linear-gradient(#E3E6EB 1px, transparent 1px); background-size: 100% 24px; background-position: 0 23px; }
