@@ -344,7 +344,7 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
   const sectionAt = new Map<string, string>();
   for (const sec of [...pres.getElementsByTagName('*')].filter(e => e.localName === 'section')) {
     const first = [...sec.getElementsByTagName('*')].find(e => e.localName === 'sldId')?.getAttribute('id'), name = (sec.getAttribute('name') ?? '').replace(/[\u0000-\u001f<>]/g, '').slice(0, 60);
-    if (first && name && !sectionAt.has(first)) sectionAt.set(first, name);
+    if (first && name && !sectionAt.has(first) && !(name === 'Default Section' && first === numIds[0])) sectionAt.set(first, name);
   }
   for (const [k, rid] of ids.entries()) {
     // a slide listed but missing from the file is counted, not silently dropped or shown blank

@@ -6046,5 +6046,12 @@
   "Send backward": "下移一层",
   "Changed the slide size": "已更改幻灯片大小",
   "Footer and slide numbers": "页脚和幻灯片编号",
-  "The height follows the text in the box.": "高度随框中的文字而定。"
+  "The height follows the text in the box.": "高度随框中的文字而定。",
+  "Sales summary": "销售汇总",
+  "Grade book": "成绩册",
+  "Grade book: change any score; the averages, grades and the help list follow.": "成绩册：修改任意分数，平均分、等级和需要帮助的名单随之更新。",
+  "Sales by row; totals by region and the top sales work themselves out and spill": "每行一笔销售；各区域合计和最高销售额自动算出",
+  "Scores, averages and letter grades; who needs help is listed by itself": "分数、平均分和等级；需要帮助的人会自动列出",
+  "Sales summary: add or change sales in the table; the regions, totals and top five follow.": "销售汇总：在表中添加或修改销售，区域、合计和前五名随之更新。",
+  "This box is locked in place. Unlock it first.": "此框已锁定。请先解锁。"
 }

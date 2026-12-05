@@ -22,10 +22,11 @@ export function distribute(items: Rect[], across: boolean): boolean {
   if (items.length < 3) return false;
   const pos = (r: Rect) => (across ? r.x : r.y), size = (r: Rect) => (across ? r.w : r.h);
   const s = [...items].sort((a, b) => pos(a) - pos(b));
-  const start = pos(s[0]), end = Math.max(...s.map(r => pos(r) + size(r))), total = s.reduce((a, r) => a + size(r), 0);
-  const gap = (end - start - total) / (s.length - 1);
-  let at = start;
-  for (const r of s) { if (across) r.x = at; else r.y = at; at += size(r) + gap; }
+  /* the first and last stay where they are (by their far edge), the ones between are spaced evenly */
+  const last = [...s].sort((a, b) => pos(a) + size(a) - (pos(b) + size(b))).pop()!, mid = s.filter(r => r !== s[0] && r !== last);
+  const room = pos(last) - (pos(s[0]) + size(s[0])), gap = (room - mid.reduce((a, r) => a + size(r), 0)) / (mid.length + 1);
+  let at = pos(s[0]) + size(s[0]) + gap;
+  for (const r of mid) { if (across) r.x = at; else r.y = at; at += size(r) + gap; }
   return true;
 }
 
@@ -45,8 +46,19 @@ export function reorder(frames: DFrame[], ids: Set<string>, how: 'front' | 'back
   return out;
 }
 
+/** The size text in a box has when it was given none (the editor's default). */
+const DEFAULT_PX = 11;
 /** Font sizes inside rich text scaled (font-size:24px → 18px at 0.75). */
-const scaleHtml = (html: string, k: number) => html.replace(/font-size:\s*([\d.]+)px/g, (_, n) => `font-size:${+(Number(n) * k).toFixed(1)}px`);
+const scaleHtml = (html: string, k: number) => {
+  /* sizes, spacing, indents and pictures' widths in points; text with no size of its own gets the default size scaled */
+  let out = html.replace(/(font-size|line-height|margin(?:-left|-right|-top|-bottom)?|text-indent|width|height|padding(?:-left|-right|-top|-bottom)?):\s*(-?[\d.]+)px/g, (_, p, n) => `${p}:${+(Number(n) * k).toFixed(1)}px`);
+  if (Math.abs(k - 1) > 0.01 && typeof DOMParser !== 'undefined') {
+    const d = new DOMParser().parseFromString(`<body>${out}</body>`, 'text/html');
+    for (const b of d.body.querySelectorAll<HTMLElement>('p, li, h1, h2, h3, h4, td, th')) if (!b.style.fontSize && !b.closest('[style*="font-size"]')) b.style.fontSize = `${+(DEFAULT_PX * k).toFixed(1)}px`;
+    out = d.body.innerHTML;
+  }
+  return out;
+};
 
 /** A slide's items scaled by k and moved by (dx, dy): the slide made another size with everything kept in proportion
  *  (PowerPoint's Ensure fit). A background that filled the old slide fills the new one. */
@@ -62,6 +74,7 @@ export function scalePage(p: DPage, k: number, dx: number, dy: number, to: { w: 
   for (const t of p.texts) { [t.x, t.y] = at(t.x, t.y); if (t.size) t.size *= k; }
   for (const n of p.notes) [n.x, n.y] = at(n.x, n.y);
   for (const t of p.tables) { [t.x, t.y] = at(t.x, t.y); t.cols = t.cols.map(c => c * k); if (t.fs) t.fs *= k; }
+  for (const l of p.links) { if (l.em) l.em *= k; if (l.width) l.width *= k; }
   for (const i of p.ink) i.pts = i.pts.map(([x, y, w]) => { const [a, b] = at(x, y); return [a, b, w * k]; });
   if (p.legend) [p.legend.x, p.legend.y] = at(p.legend.x, p.legend.y);
 }

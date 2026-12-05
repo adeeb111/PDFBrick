@@ -25,6 +25,8 @@ export const CHANNEL = 'pdfbrick-present';
 
 export function present(o: { docId: string; page: number; notes: boolean; presenter?: boolean; rehearse?: boolean }) {
   let page = o.page, notes = o.notes, laser = true, token = 0;
+  /* a hidden slide is not where the show starts: the first one shown from there */
+  { const n0 = controller.current(o.docId).pageCount; let p0 = page; while (p0 < n0 - 1 && drawings.page(o.docId, p0).hidden) p0++; if (!drawings.page(o.docId, p0).hidden) page = p0; }
   const pv = !!(o.presenter || o.rehearse);
   /* (in presenter view the slide is always drawn without the notes layer: it is what the audience sees) */
   if (pv) notes = false;
@@ -154,7 +156,10 @@ export function present(o: { docId: string; page: number; notes: boolean; presen
     box.textContent = nts || t('No notes for this page. Notes added in Draw (or speaker notes from PowerPoint) show here.');
     box.classList.toggle('none', !nts);
     /* the next click: this page's next build, or the next page from its start */
-    const nextBuild = step < builds().length, np = nextBuild ? page : page + 1;
+    let np = step < builds().length ? page : page + 1;
+    /* (hidden slides are not what comes next) */
+    if (np !== page) while (np < n && drawings.page(o.docId, np).hidden) np++;
+    const nextBuild = np === page;
     const nImg = el.querySelector<HTMLImageElement>('.pv-nstage img')!, nSvg = el.querySelector<SVGSVGElement>('.pv-nstage svg')!, nStage = el.querySelector<HTMLElement>('.pv-nstage')!;
     el.querySelector<HTMLElement>('.pv-end')!.hidden = np < n;
     nStage.hidden = np >= n;
