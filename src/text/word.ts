@@ -237,9 +237,11 @@ export function styleTable(table: HTMLTableElement, styleId = table.dataset.styl
   const st = TABLE_STYLES.find(s => s.id === styleId) ?? TABLE_STYLES[0];
   table.dataset.style = st.id;
   const header = table.dataset.header !== '0', banded = table.dataset.banded !== '0';
+  /* (a table read from a Word file keeps the light grid it was shown with, its own borders being the file's) */
+  const line = st.id === 'grid' && /^#[0-9A-Fa-f]{6}$/.test(table.dataset.grid ?? '') ? table.dataset.grid : st.border;
   [...table.rows].forEach((tr, ri) => [...tr.cells].forEach(td => {
     const shade = td.dataset.shade; /* cell shading the user set wins over the style */
-    td.style.border = st.border ? `0.75px solid ${st.border}` : 'none';
+    td.style.border = line ? `0.75px solid ${line}` : 'none';
     /* sides the user set (Borders): over the style's */
     if (td.dataset.bd) for (const [k, v] of Object.entries(sidesOf(td.dataset.bd))) td.style.setProperty(`border-${k}`, v === 'none' ? 'none' : `0.75px solid ${v}`);
     td.style.padding = '2px 5px'; td.style.verticalAlign = 'top';
@@ -302,7 +304,7 @@ export function distributeCols() {
   for (const tr of t.rows) for (const td of tr.cells) td.style.width = `${(100 / n) * td.colSpan}%`;
 }
 export function tableOption(k: 'header' | 'banded', on: boolean) { const c = currentCell(); if (!c) return; const t = tableOf(c); t.dataset[k] = on ? '1' : '0'; styleTable(t); }
-export function setTableStyle(id: string) { const c = currentCell(); if (c) styleTable(tableOf(c), id); }
+export function setTableStyle(id: string) { const c = currentCell(); if (c) { delete tableOf(c).dataset.grid; styleTable(tableOf(c), id); } }
 
 /** Tab moves to the next cell; Tab in the last cell adds a row (Word's behaviour). */
 export function tabInTable(back: boolean): boolean {
@@ -377,7 +379,7 @@ export function splitCell() {
     }
   } else {
     // another column through the table: the other rows' cells in this column grow over it
-    for (const tr of t.rows) for (const x of tr.cells) { const q = g.get(x)!; if (x === c) x.after(blankCell()); else if (q.c <= at.c && q.c + x.colSpan - 1 >= at.c) x.colSpan += 1; }
+    for (const tr of t.rows) for (const x of [...tr.cells]) { const q = g.get(x)!; if (x === c) x.after(blankCell()); else if (q.c <= at.c && q.c + x.colSpan - 1 >= at.c) x.colSpan += 1; }
   }
   styleTable(t);
 }

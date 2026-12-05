@@ -279,6 +279,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
      original puts Word's own XML back in their place */
   const kept = new Map<Element, Element[]>(), keptAll = new Set<Element>();
   const changed = new Map<Element, { i: string; els: Element[] }>(), changedAll = new Set<Element>(), wrapped = new Set<string>();
+  const added = new Map<Element, { i: string; at: string; els: Element[] }>(), addedAll = new Set<Element>();
   if (opts.keep) {
     const groups: { i: string; f: string; els: Element[] }[] = [];
     for (const e of [...doc.body.children]) {
@@ -294,16 +295,24 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
       if (fingerprint(g.els) === g.f) { keep(g, g.els); continue; }
       /* a paragraph split with Enter: the new one carries the same mark; the part still as read is kept */
       for (let k = g.els.length - 1; k > 0; k--) {
-        if (fingerprint(g.els.slice(0, k)) === g.f) { keep(g, g.els.slice(0, k)); break; }
-        if (fingerprint(g.els.slice(g.els.length - k)) === g.f) { keep(g, g.els.slice(g.els.length - k)); break; }
+        /* (what was added goes with it: into the block, where it is a content control that can hold it) */
+        if (fingerprint(g.els.slice(0, k)) === g.f) { keep(g, g.els.slice(0, k)); const x = g.els.slice(k); added.set(x[0], { i: g.i, at: 'end', els: x }); x.forEach(e => addedAll.add(e)); break; }
+        if (fingerprint(g.els.slice(g.els.length - k)) === g.f) { keep(g, g.els.slice(g.els.length - k)); const x = g.els.slice(0, g.els.length - k); added.set(x[0], { i: g.i, at: 'start', els: x }); x.forEach(e => addedAll.add(e)); break; }
       }
     }
     /* the other blocks read from the file, changed here: marked too, so what held them in the file (a content control,
        a table's own look) is laid back around them as written new (not a list, nor a section's start) */
-    for (const g of groups) {
-      if (seen.has(g.i) || wrapped.has(g.i) || g.i.includes('-') || g.els.some(e => keptAll.has(e) || (e as HTMLElement).dataset?.sect)) continue;
-      wrapped.add(g.i); changed.set(g.els[0], g); g.els.forEach(e => changedAll.add(e));
+    /* (blocks added here between two of one block's parts go with them: a paragraph typed inside a content control) */
+    let cur: { i: string; els: Element[] } | null = null, pend: Element[] = [];
+    const close = () => { if (cur && !seen.has(cur.i) && !wrapped.has(cur.i)) { wrapped.add(cur.i); changed.set(cur.els[0], cur); cur.els.forEach(e => changedAll.add(e)); } cur = null; pend = []; };
+    for (const e of [...doc.body.children]) {
+      const i = /^(\d+(?:-\d+)?):/.exec(e.getAttribute('data-ox') ?? '')?.[1];
+      if (keptAll.has(e) || (e as HTMLElement).dataset?.sect || i?.includes('-')) { close(); continue; }
+      if (!i) { if (cur) pend.push(e); continue; }
+      if (cur && cur.i === i) { cur.els.push(...pend, e); pend = []; continue; }
+      close(); cur = { i, els: [e] };
     }
+    close();
     /* (a kept heading's bookmark is in the file already: a copy of that heading made here does not take its name) */
     for (const e of keptAll) for (const h of [e, ...e.querySelectorAll<HTMLElement>('[data-hid],[data-bm]')] as HTMLElement[]) for (const n of [h.dataset?.hid, ...(h.dataset?.bm ?? '').split(' ')]) if (n) marked.add(n);
   }
@@ -328,6 +337,11 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
       if (parent === doc.body && keptAll.has(el)) {
         const g = kept.get(el); if (!g) continue;
         flush(); out += `<!--PBK:${/^[\d-]+/.exec(el.getAttribute('data-ox')!)![0]}-->${blocks({ childNodes: g } as unknown as Element, level, list, dflt)}<!--/PBK-->`;
+        continue;
+      }
+      if (parent === doc.body && addedAll.has(el)) {
+        const g = added.get(el); if (!g) continue;
+        flush(); out += `<!--PBA:${g.i}:${g.at}-->${blocks({ childNodes: g.els } as unknown as Element, level, list, dflt)}<!--/PBA-->`;
         continue;
       }
       if (parent === doc.body && changedAll.has(el)) {
@@ -921,14 +935,14 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     /* a height Word works out itself (auto) is no height; an exact one is kept as exact */
     const rowH = (ri: number) => { const e = kid(kid(trs[ri], 'trPr'), 'trHeight'), h = Number(attr(e, 'val')), rule = attr(e, 'hRule'); return rule !== 'auto' && h > 0 && h < 20_000 ? `${rule === 'exact' ? ' data-hrule="exact"' : ''} style="height:${+(h / 15).toFixed(1)}px"` : ''; };
     const tp = kid(t, 'tblPr'), lay = attr(kid(tp, 'tblLayout'), 'type'), auto = lay === 'autofit' || (!lay && attr(kid(tp, 'tblW'), 'type') === 'auto');
-    return `<table data-style="grid"${ts && /^[\w-]{1,80}$/.test(ts) ? ` data-tstyle="${ts}"` : ''}${repeat ? ` data-repeat="${repeat}"` : ''}${auto ? ' data-fit="contents"' : ''} style="border-collapse:collapse;width:100%"><tbody>${at.map((row, ri) => `<tr${rowH(ri)}>${row.map(({ tc, pr, col, span, cont }) => {
+    return `<table data-style="grid" data-grid="#8E95A1"${ts && /^[\w-]{1,80}$/.test(ts) ? ` data-tstyle="${ts}"` : ''}${repeat ? ` data-repeat="${repeat}"` : ''}${auto ? ' data-fit="contents"' : ''} style="border-collapse:collapse;width:100%"><tbody>${at.map((row, ri) => `<tr${rowH(ri)}>${row.map(({ tc, pr, col, span, cont }) => {
       if (cont) return '';
       // the empty space before or after a short row: an empty cell with no border
       if (!tc) return `<td${span > 1 ? ` colspan="${span}"` : ''} style="padding:2px 5px${ri === 0 ? widthOf(col, span) : ''}"><br></td>`;
       const fill = attr(kid(pr, 'shd'), 'fill'), rs = kid(pr, 'vMerge') ? down(ri, col) : 1;
       // the cell's own borders, side by side (a side set to none or nil has none)
       const tb = kid(pr, 'tcBorders'), bd = tb ? (['top', 'right', 'bottom', 'left'] as const).map(sd => { const e = kid(tb, sd) ?? (sd === 'left' ? kid(tb, 'start') : sd === 'right' ? kid(tb, 'end') : undefined); if (!e) return ''; const v = attr(e, 'val'), c = attr(e, 'color'); return `${sd}:${!v || /^(nil|none)$/.test(v) ? 'none' : c && /^[0-9A-Fa-f]{6}$/.test(c) ? `#${c.toUpperCase()}` : '#000000'}`; }).filter(Boolean).join(';') : '';
-      return `<td${span > 1 ? ` colspan="${span}"` : ''}${rs > 1 ? ` rowspan="${rs}"` : ''}${bd ? ` data-bd="${bd}"` : ''} style="border:0.75px solid #8E95A1;padding:2px 5px;vertical-align:top${bd ? bd.split(';').map(q => { const [k, v] = q.split(':'); return `;border-${k}:${v === 'none' ? 'none' : `0.75px solid ${v}`}`; }).join('') : ''}${fill && fill !== 'auto' ? `;background-color:#${fill}` : ''}${ri === 0 ? widthOf(col, span) : ''}">${bodyHtml(tc)}</td>`;
+      return `<td${span > 1 ? ` colspan="${span}"` : ''}${rs > 1 ? ` rowspan="${rs}"` : ''}${bd ? ` data-bd="${bd}"` : ''}${fill && fill !== 'auto' && /^[0-9A-Fa-f]{6}$/.test(fill) ? ` data-shade="#${fill}"` : ''} style="border:0.75px solid #8E95A1;padding:2px 5px;vertical-align:top${bd ? bd.split(';').map(q => { const [k, v] = q.split(':'); return `;border-${k}:${v === 'none' ? 'none' : `0.75px solid ${v}`}`; }).join('') : ''}${fill && fill !== 'auto' ? `;background-color:#${fill}` : ''}${ri === 0 ? widthOf(col, span) : ''}">${bodyHtml(tc)}</td>`;
     }).join('')}</tr>`).join('')}</tbody></table>`;
   };
   // sections: a section break inside the body is a paragraph's sectPr; the page that follows starts on a new page

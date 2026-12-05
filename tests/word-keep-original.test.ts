@@ -176,6 +176,60 @@ describe('Word blocks not changed are saved as Word wrote them', () => {
     const x = doc(mergeDocx(o, htmlToDocx(d.html.replace(m[0], `${m[0]}split</p>${m[0]}`), d.page, 'x', { keep: true, bases: d.bases })));
     expect(count(x, /<w:sectPr\b/g)).toBe(count(doc(o), /<w:sectPr\b/g));
   });
+  it('a changed table: settings stay with their own rows, edits to borders win, the light grid is left to the table', () => {
+    const tc = (t: string, pr = '') => `<w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/>${pr}</w:tcPr>${p(t)}</w:tc>`;
+    const tbl = (rows: string) => `<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblBorders><w:top w:val="single" w:sz="4" w:space="0" w:color="000000"/></w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="4000"/><w:gridCol w:w="4000"/></w:tblGrid>${rows}</w:tbl>`;
+    const R1 = `<w:tr><w:trPr><w:cantSplit/></w:trPr>${tc('R1a', '<w:textDirection w:val="btLr"/>')}${tc('R1b')}</w:tr>`;
+    const R2 = `<w:tr><w:trPr><w:del w:id="9" w:author="X" w:date="2024-01-01T00:00:00Z"/></w:trPr>${tc('R2a')}${tc('R2b')}</w:tr>`;
+    const R3 = `<w:tr>${tc('R3a', '<w:tcBorders><w:top w:val="double" w:sz="12" w:space="0" w:color="C00000"/></w:tcBorders>')}${tc('R3b')}</w:tr>`;
+    const o = docx(p('x') + tbl(R1 + R2 + R3) + p('y') + SECT_A4);
+    /* a row added at the top: R1's settings stay on R1 */
+    let x = doc(save(o, h => h.replace(/<tr/, '<tr><td>New</td><td>row</td></tr><tr')));
+    const rowOf = (xml: string, t: string) => /<w:tr>(?:(?!<w:tr>).)*<\/w:tr>/g[Symbol.match](xml)!.find(r => r.includes(`>${t}<`))!;
+    expect(rowOf(x, 'R1a')).toContain('<w:cantSplit/>'); expect(rowOf(x, 'R1a')).toContain('btLr');
+    expect(rowOf(x, 'New')).not.toMatch(/cantSplit|btLr|w:del/);
+    /* R1 deleted: the tracked deletion stays on R2 */
+    x = doc(save(o, h => h.replace(/<tr[^>]*>(?:(?!<\/tr>)[\s\S])*R1a(?:(?!<\/tr>)[\s\S])*<\/tr>/, '')));
+    expect(rowOf(x, 'R2a')).toContain('<w:del '); expect(rowOf(x, 'R3a')).not.toContain('<w:del ');
+    /* no grey grid from the editor on any cell */
+    expect(x).not.toMatch(/8E95A1/i);
+    /* the double border taken off here goes; the one left stays */
+    x = doc(save(o, h => h.replace(/(<td[^>]*style="[^"]*)border-top:[^;"]*/, '$1border-top:none').replace('R1b', 'R1b!')));
+    expect(rowOf(x, 'R3a')).toContain('w:val="double"');
+  });
+  it('rows inside a content control in a table still pair with their own', () => {
+    const tc = (t: string, pr = '') => `<w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/>${pr}</w:tcPr>${p(t)}</w:tc>`;
+    const o = docx(`<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr>${tc('A')}</w:tr><w:sdt><w:sdtPr/><w:sdtContent><w:tr>${tc('B')}</w:tr></w:sdtContent></w:sdt><w:tr>${tc('C', '<w:vAlign w:val="center"/>')}</w:tr></w:tbl>` + p('z') + SECT_A4);
+    const x = doc(save(o, h => h.replace('>A<', '>A!<')));
+    expect(/<w:tr>(?:(?!<w:tr>).)*<\/w:tr>/g[Symbol.match](x)!.find(r => r.includes('>C<'))).toContain('vAlign');
+    expect(/<w:tr>(?:(?!<w:tr>).)*<\/w:tr>/g[Symbol.match](x)!.find(r => r.includes('>B<'))).not.toContain('vAlign');
+  });
+  it('a paragraph typed inside a content control stays in it; a plain-text control is not given two paragraphs', () => {
+    const rich = '<w:sdt><w:sdtPr><w:alias w:val="R"/></w:sdtPr><w:sdtContent>' + p('One') + p('Two') + p('Three') + '</w:sdtContent></w:sdt>';
+    let x = doc(save(docx(p('a') + rich + p('b') + SECT_A4), h => h.replace(/(<p[^>]*>)Two/, '$1New</p>$1Two')));
+    expect(x).toMatch(/<w:sdtContent>(?:(?!<\/w:sdtContent>).)*One(?:(?!<\/w:sdtContent>).)*New(?:(?!<\/w:sdtContent>).)*Three(?:(?!<\/w:sdtContent>).)*<\/w:sdtContent>/);
+    const plain = '<w:sdt><w:sdtPr><w:alias w:val="P"/><w:text/></w:sdtPr><w:sdtContent>' + p('Only') + '</w:sdtContent></w:sdt>';
+    x = doc(save(docx(p('a') + plain + p('b') + SECT_A4), h => h.replace(/(<p[^>]*>)Only<\/p>/, '$1Only</p>$1More</p>')));
+    expect(x).toContain('More'); parseSafeXml(x);
+    for (const c of x.match(/<w:sdt>(?:(?!<\/w:sdt>).)*<\/w:sdt>/g) ?? []) if (c.includes('<w:text/>')) expect(count(c, /<w:p\b/g)).toBe(1);
+    /* the control's own paragraph changed and another added: written as its contents, without the control */
+    x = doc(save(docx(p('a') + plain + p('b') + SECT_A4), h => h.replace(/(<p[^>]*>)Only<\/p>/, '$1Only!</p>$1More</p>')));
+    expect(x).not.toContain('<w:text/>'); expect(x).toContain('Only!');
+  });
+  it('a paragraph added at the end of a kept content control goes inside it', () => {
+    const rich = '<w:sdt><w:sdtPr><w:alias w:val="R"/></w:sdtPr><w:sdtContent>' + p('One') + p('Two') + '</w:sdtContent></w:sdt>';
+    const x = doc(save(docx(p('a') + rich + p('b') + SECT_A4), h => h.replace(/(<p[^>]*>)Two<\/p>/, '$1Two</p>$1Added</p>')));
+    expect(x).toMatch(/<w:sdtContent>(?:(?!<\/w:sdtContent>).)*Two(?:(?!<\/w:sdtContent>).)*Added(?:(?!<\/w:sdtContent>).)*<\/w:sdtContent>/);
+    expect(x).not.toContain('PBA'); parseSafeXml(x);
+  });
+  it('a Word table keeps its fills and light grid through table tools; column widths kept through rounding', () => {
+    const tc = (t: string, pr = '') => `<w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/>${pr}</w:tcPr>${p(t)}</w:tc>`;
+    const o = docx(`<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid><w:tr>${tc('A', '<w:shd w:val="clear" w:color="auto" w:fill="FFEE00"/>')}${tc('B')}</w:tr></w:tbl>` + p('z') + SECT_A4);
+    const d = docxToHtml(o);
+    expect(d.html).toContain('data-shade="#FFEE00"'); expect(d.html).toContain('data-grid="#8E95A1"');
+    const x = doc(mergeDocx(o, htmlToDocx(d.html.replace('>B<', '>B!<'), d.page, 'x', { keep: true, bases: d.bases })));
+    expect(x).toContain('<w:gridCol w:w="3000"/><w:gridCol w:w="3000"/>');
+  });
   it('without the keep flag nothing is marked', () => {
     const o = file(), d = docxToHtml(o);
     expect(doc(htmlToDocx(d.html, d.page, 'x'))).not.toContain('PBK');
