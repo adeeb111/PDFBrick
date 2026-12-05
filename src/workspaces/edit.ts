@@ -356,22 +356,36 @@ async function loadPage() {
 }
 
 /** In a document the sheet grows with the text; dashed lines show where pages will break. */
+/** Ends the browser's typing step, so the next letters are a step of their own for Ctrl+Z (changing any text on the
+ *  page does it; a hidden one of our own is changed). */
+function endTypingStep() {
+  let cut = root?.querySelector<HTMLElement>('.undocut');
+  if (!cut && root) { cut = document.createElement('span'); cut.className = 'undocut'; cut.hidden = true; cut.setAttribute('aria-hidden', 'true'); root.append(cut); }
+  if (cut) cut.textContent = cut.textContent === '1' ? '0' : '1';
+}
+
 function sizeDocument() {
   const f = flowFrame(page());
   const box = $('.editpage', root)!;
-  box.querySelector('.pagelines')?.remove();
-  if (!f) return;
+  if (!f) { box.querySelector('.pagelines')?.remove(); return; }
   /* (the page's top and bottom margins: the file's own when they differ from the left one) */
   const k = PT * state.zoom, mt = f.flow!.sides?.[0] ?? f.flow!.margin, mb = f.flow!.sides?.[2] ?? f.flow!.margin, m = (mt + mb) / 2, content = pageH - mt - mb;
   const ed = layer.querySelector<HTMLElement>(`.ork-box[data-id="${CSS.escape(f.id)}"] .ork-frame`);
   const h = Math.max(f.h, ed?.offsetHeight ?? 0), n = Math.max(1, Math.ceil((h + 1) / content));
+  /* (nothing is touched while the page count and sizes are as they were: a change on every key ends the browser's
+     typing step, so Ctrl+Z would take back one letter at a time) */
+  const sig = `${n}|${k}|${mt}|${mb}|${content}`;
+  if (box.dataset.sig === sig && box.querySelector('.pagelines')) return;
+  box.dataset.sig = sig;
+  box.querySelector('.pagelines')?.remove();
   box.style.height = `${(2 * m + n * content) * k}px`;
   layer.style.height = `${2 * m + n * content}px`;
   const lines = document.createElement('div');
   lines.className = 'pagelines';
   lines.innerHTML = Array.from({ length: n - 1 }, (_, i) => `<div style="top:${(mt + (i + 1) * content) * k}px"><span>${esc(t('Page {n}', { n: i + 2 }))}</span></div>`).join('');
   box.append(lines);
-  $('.pg', root)!.textContent = tn(n, 'About {n} page', 'About {n} pages');
+  const pg = $('.pg', root)!, words = tn(n, 'About {n} page', 'About {n} pages');
+  if (pg.textContent !== words) pg.textContent = words;
 }
 
 /** Drawing art (and covers) under the text boxes; not interactive here. */
@@ -430,7 +444,12 @@ function renderFrames() {
 
 function wireFrame(box: HTMLElement, id: string) {
   const ed = box.querySelector<HTMLElement>('.ork-frame')!;
-  ed.addEventListener('input', () => { schedule(id); if (docMode()) sizeDocument(); });
+  ed.addEventListener('input', e => {
+    schedule(id); if (docMode()) sizeDocument();
+    /* Ctrl+Z takes back a word at a time, as Word does: the browser's typing step ends after each space or mark */
+    const ie = e as InputEvent;
+    if (ie.inputType === 'insertText' && ie.data && /[\s\u00a0.,;:!?)\]}]$/.test(ie.data)) endTypingStep();
+  });
   ed.addEventListener('focusout', e => {
     if (box.contains(e.relatedTarget as Node)) return;
     // colour code blocks once typing is done here, so the cursor never jumps while typing
@@ -1384,8 +1403,10 @@ function updateRibbon() {
   const set = (k: string, v: boolean) => root.querySelectorAll(`[data-state="${k}"]`).forEach(b => b.setAttribute('aria-pressed', String(v)));
   if (f) {
     (['bold', 'italic', 'underline', 'strike', 'sub', 'sup', 'ul', 'ol'] as const).forEach(k => set(k, !!f[k]));
-    root.querySelector('[data-v="family"]')!.textContent = f.family;
-    root.querySelector('[data-v="size"]')!.textContent = String(f.size);
+    /* (only when it changed: putting the same text in again, on every key, ends the browser's typing step, so Ctrl+Z
+       would take back one letter at a time) */
+    const show = (k: string, v: string) => { const el = root.querySelector(`[data-v="${k}"]`)!; if (el.textContent !== v) el.textContent = v; };
+    show('family', f.family); show('size', String(f.size));
     root.querySelectorAll<HTMLElement>('[data-align]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.align === (f.align === 'start' ? 'left' : f.align))));
     root.querySelectorAll<HTMLElement>('.sty').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.style === f.style)));
   }
