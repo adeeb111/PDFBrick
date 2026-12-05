@@ -225,11 +225,12 @@ export function addInto(orig: string | undefined, extra: string, atEnd: boolean)
 
 /** A block written new here, with what held it in the file laid back around it: a content control's settings (its
  *  link to stored data dropped, so what was typed here stays), a table's own look. */
-export function around(made: string, orig: string | undefined): string {
+export function around(made: string, orig: string | undefined, same: SameImage = () => false): string {
   if (!orig) return made;
   const kids = childrenOf(made);
   const firstTbl = (xs: string[]) => xs.findIndex(k => nameOf(k) === 'w:tbl');
   if (nameOf(orig) === 'w:tbl') { const t = firstTbl(kids); return kids.map((k, i) => (i === t ? restoreTable(k, orig) : k)).join(''); }
+  if (nameOf(orig) === 'w:p') return floatBack(made, orig, same);
   if (nameOf(orig) !== 'w:sdt') return made;
   const pr = kid(orig, 'w:sdtPr'), end = kid(orig, 'w:sdtEndPr'), content = kid(orig, 'w:sdtContent');
   if (!pr || !kids.length || !kids.every(k => /^w:(p|tbl)$/.test(nameOf(k)))) return made;
@@ -242,4 +243,77 @@ export function around(made: string, orig: string | undefined): string {
   let inner = kids.map((k, i) => (i === t ? restoreTable(k, oTbl) : k)), after = '';
   if (inner.length > 1 && inner[inner.length - 1] === '<w:p/>' && nameOf(inner[inner.length - 2]) === 'w:tbl') { after = '<w:p/>'; inner = inner.slice(0, -1); }
   return `<w:sdt>${pr2}${end ?? ''}<w:sdtContent>${inner.join('')}</w:sdtContent></w:sdt>${after}`;
+}
+
+/** Whether a picture written here (by its relationship in the new document) is the one the original showed (by its
+ *  relationship there). */
+export type SameImage = (origId: string, madeId: string) => boolean;
+
+/* where the elements of one name are in some XML, outermost only (each whole), in order */
+function spans(xml: string, name: string): { at: number; end: number }[] {
+  const out: { at: number; end: number }[] = [], re = new RegExp(`<(/?)${name.replace(/[-:]/g, c => `\\${c}`)}\\b[^>]*?(/?)>`, 'g');
+  let depth = 0, at = 0;
+  for (let t = re.exec(xml); t; t = re.exec(xml)) {
+    if (t[2]) { if (!depth) out.push({ at: t.index, end: re.lastIndex }); continue; }
+    if (!t[1]) { if (!depth) at = t.index; depth++; } else if (depth && !--depth) out.push({ at, end: re.lastIndex });
+  }
+  return out;
+}
+const replaceSpans = (xml: string, sp: { at: number; end: number }[], by: string[]) => { let o = xml; for (let k = sp.length - 1; k >= 0; k--) o = o.slice(0, sp[k].at) + by[k] + o.slice(sp[k].end); return o; };
+/* a run's text boxes: those Word shows (not its older copy, the Fallback), and those in the Fallback */
+const boxesIn = (run: string) => {
+  const fb = spans(run, 'mc:Fallback'), inFb = (x: { at: number }) => fb.some(f => x.at > f.at && x.at < f.end);
+  const all = spans(run, 'w:txbxContent');
+  return { shown: all.filter(x => !inFb(x)), old: all.filter(inFb) };
+};
+const isBoxRun = (r: string) => nameOf(r) === 'w:r' && /<w:txbxContent\b/.test(r);
+const isFloatPic = (r: string) => nameOf(r) === 'w:r' && /<wp:anchor\b/.test(r) && /<pic:pic\b/.test(r) && !/<w:txbxContent\b/.test(r);
+const isPic = (r: string) => nameOf(r) === 'w:r' && /<w:drawing\b/.test(r) && /<pic:pic\b/.test(r) && !/<w:txbxContent\b/.test(r);
+const embedOf = (x: string) => /\br:embed="([^"]+)"/.exec(x)?.[1] ?? '';
+const sizeOf = (x: string) => { const m = /<wp:extent\b[^>]*\bcx="(\d+)"[^>]*\bcy="(\d+)"/.exec(x); return m ? [Number(m[1]), Number(m[2])] : [0, 0]; };
+
+/** A paragraph written new here, with its floating text boxes and pictures put back where Word had them: each box's
+ *  anchor, position and wrapping as in the file, holding the text as it is now; each floating picture as in the file
+ *  (at its new size, when it was resized here). When the boxes or pictures do not match one for one (one added or
+ *  taken away here), all is as written. */
+export function floatBack(made: string, orig: string, same: SameImage): string {
+  const oRuns = kidsOf(orig), kids = childrenOf(made);
+  /* the text boxes: the original's box runs, each holding the boxes written here in their order */
+  const oBoxRuns = oRuns.filter(isBoxRun), boxParas = kids.filter(k => nameOf(k) === 'w:p' && /<w:txbxContent\b/.test(k));
+  let out = kids;
+  if (oBoxRuns.length) {
+    const want = oBoxRuns.reduce((a, r) => a + boxesIn(r).shown.length, 0);
+    const fresh = boxParas.map(bp => { const sp = spans(bp, 'w:txbxContent'); return sp.length === 1 ? bp.slice(sp[0].at, sp[0].end) : ''; });
+    if (want && fresh.length === want && fresh.every(Boolean)) {
+      let k = 0;
+      const runs = oBoxRuns.map(r => {
+        const b = boxesIn(r), mine = fresh.slice(k, k + b.shown.length); k += b.shown.length;
+        /* (the older copy gets the same text, where it has as many boxes) */
+        const all = [...b.shown.map((x, i) => ({ ...x, by: mine[i] })), ...(b.old.length === b.shown.length ? b.old.map((x, i) => ({ ...x, by: mine[i] })) : [])].sort((p, q) => p.at - q.at);
+        return replaceSpans(r, all, all.map(x => x.by));
+      });
+      out = kids.filter(k2 => !boxParas.includes(k2));
+      const host = out.findIndex(k2 => nameOf(k2) === 'w:p');
+      if (host >= 0) { const h = out[host], hk = kidsOf(h), at = hk.findIndex(x => nameOf(x) !== 'w:pPr'); out[host] = make(h, at < 0 ? [...hk, ...runs] : [...hk.slice(0, at), ...runs, ...hk.slice(at)]); }
+      else { const pPr = kid(orig, 'w:pPr'); out = [`<w:p>${pPr ?? ''}${runs.join('')}</w:p>`, ...out]; }
+    }
+  }
+  /* the floating pictures: in the paragraph written here, its pictures one for one with the original's */
+  const oPics = oRuns.filter(isPic);
+  if (oPics.some(isFloatPic)) {
+    const host = out.findIndex(k2 => nameOf(k2) === 'w:p' && /<pic:pic\b/.test(k2));
+    if (host >= 0) {
+      const hk = kidsOf(out[host]), fPics = hk.filter(isPic);
+      if (fPics.length === oPics.length && oPics.every((o, i) => same(embedOf(o), embedOf(fPics[i])))) {
+        out[host] = make(out[host], hk.map(x => {
+          const i = fPics.indexOf(x); if (i < 0 || !isFloatPic(oPics[i])) return x;
+          /* (resized here: the new size, on the anchor and on the picture) */
+          const [ow, oh] = sizeOf(oPics[i]), [fw, fh] = sizeOf(x);
+          if (!fw || !ow || (Math.abs(fw - ow) <= ow * 0.02 && Math.abs(fh - oh) <= oh * 0.02)) return oPics[i];
+          return oPics[i].replace(/(<wp:extent\b[^>]*\bcx=")\d+("[^>]*\bcy=")\d+/, `$1${fw}$2${fh}`).replace(/(<a:ext\b[^>]*\bcx=")\d+("[^>]*\bcy=")\d+/, `$1${fw}$2${fh}`);
+        }));
+      }
+    }
+  }
+  return out.join('');
 }
