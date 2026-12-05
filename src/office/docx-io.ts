@@ -9,7 +9,7 @@ import { isPageNumberPart } from './pagenum';
 import { sanitizeHtml } from '../text/sanitize';
 import { STYLES } from '../text/word';
 import { t } from '../i18n/i18n';
-import { HF_KEYS, type HFSet, type DNoteText, type DComment } from '../draw/model';
+import { HF_KEYS, PAGE_FMTS, type HFSet, type DNoteText, type DComment, type DSect, type PageFmt } from '../draw/model';
 // elements found by their local name, whatever namespace prefix the file uses (some XML parsers do not match '*'
 // or a namespace given this way); Word and PowerPoint reuse no local name across the namespaces read here
 const byLocal = (el: Document | Element, n: string) => [...el.getElementsByTagName('*')].filter(e => e.localName === n);
@@ -59,7 +59,7 @@ const FIELD_RUN = (instr: string, show: string, rp: string, del = false) => `<w:
 /** The empty paragraph a table needs after it: only before another table (two would join) or at the end (a cell
  *  ends with a paragraph); otherwise the paragraph after it is the one there, so saving again adds none. */
 const sep = (el: Element) => { const nx = el.nextElementSibling; return !nx || nx.tagName === 'TABLE' ? '<w:p/>' : ''; };
-export function htmlToDocx(html: string, page: { w: number; h: number; margin: number; sides?: [number, number, number]; numbers?: boolean; hf?: HFSet; notes?: DNoteText[]; track?: boolean; comments?: DComment[] }, title: string): Uint8Array {
+export function htmlToDocx(html: string, page: { w: number; h: number; margin: number; sides?: [number, number, number]; numbers?: boolean; hf?: HFSet; notes?: DNoteText[]; track?: boolean; comments?: DComment[]; pageStart?: number; pageFmt?: PageFmt; sects?: Record<string, DSect> }, title: string): Uint8Array {
   /* the text's width: between the left margin and the right one */
   const textWidth = page.w - page.margin - (page.sides?.[1] ?? page.margin);
   const doc = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
@@ -250,7 +250,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
       // a section on other paper starts here: the section before it ends with a paragraph holding its settings
       // (an empty paragraph just before it carries them, as Word's own section breaks do, so nothing is added each save)
       if (parent === doc.body && el.dataset.sect && /^(a4|letter)(-land)?$/.test(el.dataset.sect)) {
-        const sp = sectionEnd(el.dataset.sect), empty = /<w:p>(?:<w:pPr>((?:(?!<\/w:pPr>)[\s\S])*)<\/w:pPr>)?<\/w:p>$/.exec(out);
+        const sp = sectionEnd(el.dataset.sect, el.dataset.sid), empty = /<w:p>(?:<w:pPr>((?:(?!<\/w:pPr>)[\s\S])*)<\/w:pPr>)?<\/w:p>$/.exec(out);
         out = empty ? `${out.slice(0, empty.index)}<w:p><w:pPr>${empty[1] ?? ''}${sp}</w:pPr></w:p>` : `${out}<w:p><w:pPr>${sp}</w:pPr></w:p>`;
       }
       if (t === 'DIV' && el.dataset.toc) out += toc(el);
@@ -308,7 +308,9 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
     const rows = [...t.rows].map((tr, ri) => {
       let out = '', col = 0;
       /* the heading row repeated on each page, and a row's height (at least) */
-      const hpx = parseFloat(tr.style.height), trPr = `${ri === 0 && t.dataset.repeat === '1' ? '<w:tblHeader/>' : ''}${hpx > 0 ? `<w:trHeight w:val="${TW(hpx * 0.75)}"/>` : ''}`;
+      const hpx = parseFloat(tr.style.height), heads = Math.max(0, Math.min(10, Number(t.dataset.repeat) || 0));
+      /* (in the schema's order: trHeight, then tblHeader) */
+      const trPr = `${hpx > 0 ? `<w:trHeight w:val="${TW(hpx * 0.75)}"${tr.dataset.hrule === 'exact' ? ' w:hRule="exact"' : ''}/>` : ''}${ri < heads ? '<w:tblHeader/>' : ''}`;
       if (trPr) out += `<w:trPr>${trPr}</w:trPr>`;
       const take = () => { while (below[col]?.left > 0) { const b = below[col]; out += cont(b.span, col); b.left--; col += b.span; } };
       for (const c of [...tr.cells]) {
@@ -324,12 +326,13 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
   };
   // sections: each one's page size, the first's settings marked where the headers' references go
   const PAPERS: Record<string, [number, number]> = { a4: [595.28, 841.89], letter: [612, 792] };
-  let sectSize: [number, number] = [page.w, page.h], sectCount = 0;
+  /* each section's paper and the id of its own settings; its sectPr is written once the headers are known */
+  const secList: { size: [number, number]; sid?: string }[] = [{ size: [page.w, page.h] }];
   const pgXml = (z: [number, number]) => `<w:pgSz w:w="${TW(z[0])}" w:h="${TW(z[1])}"${z[0] > z[1] ? ' w:orient="landscape"' : ''}/>`;
-  const sectionEnd = (next: string) => {
+  const sectionEnd = (next: string, sid?: string) => {
     const [paperName, land] = next.split('-'), base = PAPERS[paperName] ?? PAPERS.a4, z: [number, number] = land ? [base[1], base[0]] : [base[0], base[1]];
-    const xml = `<w:sectPr>${sectCount ? '' : '\u0000REFS\u0000'}${pgXml(sectSize)}\u0000MAR\u0000${sectCount ? '' : '\u0000TITLE\u0000'}</w:sectPr>`;
-    sectCount++; sectSize = z;
+    const xml = `\u0000S${secList.length - 1}\u0000`;
+    secList.push({ size: z, ...(sid && /^[\w-]{1,40}$/.test(sid) ? { sid } : {}) });
     return xml;
   };
   let body0 = blocks(doc.body) || '<w:p/>';
@@ -342,13 +345,18 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
   /* note marks belong to the body: one in a header or a note is left out (it would point at no note) */
   inBody = false;
   // headers and footers: each its own part, with its own pictures and links
-  const hf = page.hf ?? {}, hfParts: { key: (typeof HF_KEYS)[number]; file: string; xml: string; rels: string }[] = [];
-  for (const k of HF_KEYS) {
-    const p = hf[k]; if (!p) continue;
+  const hf = page.hf ?? {}, hfParts: { key: (typeof HF_KEYS)[number]; file: string; xml: string; rels: string; sec: number; rid: string }[] = [];
+  /* the first section's headers, then those of each later section that has its own (the others go on with the
+     headers of the section before, as Word's "link to previous") */
+  const ownHf = (i: number) => (i ? (secList[i].sid ? page.sects?.[secList[i].sid!]?.hf : undefined) : page.hf);
+  let fileNo = 3;
+  for (let si = 0; si < secList.length; si++) for (const k of HF_KEYS) {
+    const p = ownHf(si)?.[k]; if (!p) continue;
     const m0 = media.length, l0 = links.length;
     const part = blocks(new DOMParser().parseFromString(`<body>${p.html}</body>`, 'text/html').body) || '<w:p/>';
     const own = media.splice(m0), ownLinks = links.splice(l0);
-    hfParts.push({ key: k, file: HF_FILE[k], xml: part, rels: `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${own.map(m => `<Relationship Id="${m.rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${m.name}"/>`).join('')}${ownLinks.map(l => `<Relationship Id="${l.rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${x(l.url)}" TargetMode="External"/>`).join('')}</Relationships>` });
+    const file = si ? `${/eader$/.test(k) ? 'header' : 'footer'}${++fileNo}.xml` : HF_FILE[k];
+    hfParts.push({ key: k, file, sec: si, rid: si ? `rIdHF${si}_${k}` : `rIdHF_${k}`, xml: part, rels: `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${own.map(m => `<Relationship Id="${m.rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${m.name}"/>`).join('')}${ownLinks.map(l => `<Relationship Id="${l.rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${x(l.url)}" TargetMode="External"/>`).join('')}</Relationships>` });
     hfMedia.push(...own);
   }
   // the notes, each a paragraph or more starting with its number mark; Word keeps its separator lines as notes -1 and 0
@@ -388,13 +396,22 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
   }
   // page numbers alone, when there is no footer of its own
   const numFooter = !!page.numbers && !hf.footer;
-  const refs = [...hfParts.map(p => `<w:${p.key.toLowerCase().endsWith('header') ? 'header' : 'footer'}Reference w:type="${p.key.startsWith('first') ? 'first' : p.key.startsWith('even') ? 'even' : 'default'}" r:id="rIdHF_${p.key}"/>`), numFooter ? `<w:footerReference w:type="default" r:id="rIdFt"/>` : ''].join('');
-  const [mt, mr, mb] = page.sides ?? [page.margin, page.margin, page.margin];
-  const mar = `<w:pgMar w:top="${TW(mt)}" w:right="${TW(mr)}" w:bottom="${TW(mb)}" w:left="${TW(page.margin)}" w:header="${TW(hf.top ?? mt / 2)}" w:footer="${TW(hf.bottom ?? mb / 2)}" w:gutter="0"/>`;
-  // headers and footers go in the first section (later ones carry them on); the first page's own only there
-  const titlePg = hf.titlePg ? '<w:titlePg/>' : '';
-  const body = body0.split('\u0000REFS\u0000').join(refs).split('\u0000MAR\u0000').join(mar).split('\u0000TITLE\u0000').join(titlePg);
-  const sect = `<w:sectPr>${sectCount ? '' : refs}${pgXml(sectSize)}${mar}${sectCount ? '' : titlePg}</w:sectPr>`;
+  const refsOf = (si: number) => [...hfParts.filter(p => p.sec === si).map(p => `<w:${p.key.toLowerCase().endsWith('header') ? 'header' : 'footer'}Reference w:type="${p.key.startsWith('first') ? 'first' : p.key.startsWith('even') ? 'even' : 'default'}" r:id="${p.rid}"/>`), si === 0 && numFooter ? `<w:footerReference w:type="default" r:id="rIdFt"/>` : ''].join('');
+  /* each section's settings: its own, or those of the section before it */
+  const eff: { m: [number, number, number, number]; hf: HFSet }[] = [];
+  const sectXml = (si: number) => {
+    const o = si && secList[si].sid ? page.sects?.[secList[si].sid!] : undefined;
+    const [mt, mr, mb] = page.sides ?? [page.margin, page.margin, page.margin];
+    const m: [number, number, number, number] = o?.margins ?? eff[si - 1]?.m ?? [page.margin, mt, mr, mb], h = (si ? o?.hf ?? eff[si - 1]?.hf : hf) ?? {};
+    eff[si] = { m, hf: h };
+    const mar = `<w:pgMar w:top="${TW(m[1])}" w:right="${TW(m[2])}" w:bottom="${TW(m[3])}" w:left="${TW(m[0])}" w:header="${TW(h.top ?? m[1] / 2)}" w:footer="${TW(h.bottom ?? m[3] / 2)}" w:gutter="0"/>`;
+    const start = si ? o?.start : page.pageStart, fmt = si ? o?.fmt : page.pageFmt;
+    const num = start !== undefined || (fmt && fmt !== 'decimal') ? `<w:pgNumType${fmt && fmt !== 'decimal' ? ` w:fmt="${fmt}"` : ''}${start !== undefined ? ` w:start="${start}"` : ''}/>` : '';
+    return `<w:sectPr>${refsOf(si)}${pgXml(secList[si].size)}${mar}${num}${(si ? o?.hf : hf)?.titlePg ? '<w:titlePg/>' : ''}</w:sectPr>`;
+  };
+  const allSects = secList.map((_, si) => sectXml(si));
+  const body = body0.replace(/\u0000S(\d+)\u0000/g, (_, k) => allSects[Number(k)] ?? '');
+  const sect = allSects[allSects.length - 1];
   const NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"';
   const sty = (id: string, name: string, css: string, extra = '') => {
     const d = document.createElement('p'); d.setAttribute('style', css);
@@ -415,7 +432,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
     'docProps/core.xml': coreProps(title),
     'word/document.xml': `${XML}<w:document ${NS}><w:body>${body}${sect}</w:body></w:document>`,
     'word/styles.xml': styles, 'word/numbering.xml': numbering,
-    'word/_rels/document.xml.rels': `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdSt" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rIdNum" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>${numFooter ? '<Relationship Id="rIdFt" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>' : ''}${hfParts.map(p => `<Relationship Id="rIdHF_${p.key}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${p.file.startsWith('header') ? 'header' : 'footer'}" Target="${p.file}"/>`).join('')}${hf.evenOdd || page.track ? '<Relationship Id="rIdSet" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>' : ''}${noteParts.map(n => `<Relationship Id="rIdNotes_${n.kind}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${n.kind}s" Target="${n.kind}s.xml"/>`).join('')}${commentsXml ? '<Relationship Id="rIdComments" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments" Target="comments.xml"/><Relationship Id="rIdCommentsEx" Type="http://schemas.microsoft.com/office/2011/relationships/commentsExtended" Target="commentsExtended.xml"/>' : ''}${media.map(m => `<Relationship Id="${m.rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${m.name}"/>`).join('')}${links.map(l => `<Relationship Id="${l.rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${x(l.url)}" TargetMode="External"/>`).join('')}</Relationships>`,
+    'word/_rels/document.xml.rels': `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdSt" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rIdNum" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>${numFooter ? '<Relationship Id="rIdFt" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>' : ''}${hfParts.map(p => `<Relationship Id="${p.rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${p.file.startsWith('header') ? 'header' : 'footer'}" Target="${p.file}"/>`).join('')}${hf.evenOdd || page.track ? '<Relationship Id="rIdSet" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>' : ''}${noteParts.map(n => `<Relationship Id="rIdNotes_${n.kind}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${n.kind}s" Target="${n.kind}s.xml"/>`).join('')}${commentsXml ? '<Relationship Id="rIdComments" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments" Target="comments.xml"/><Relationship Id="rIdCommentsEx" Type="http://schemas.microsoft.com/office/2011/relationships/commentsExtended" Target="commentsExtended.xml"/>' : ''}${media.map(m => `<Relationship Id="${m.rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${m.name}"/>`).join('')}${links.map(l => `<Relationship Id="${l.rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${x(l.url)}" TargetMode="External"/>`).join('')}</Relationships>`,
   };
   for (const p of hfParts) { files[`word/${p.file}`] = `${XML}<w:${p.file.startsWith('header') ? 'hdr' : 'ftr'} ${NS}>${p.xml}</w:${p.file.startsWith('header') ? 'hdr' : 'ftr'}>`; files[`word/_rels/${p.file}.rels`] = p.rels; }
   if (commentsXml) {
@@ -433,7 +450,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
 }
 
 // ---------------------------------------------------------------- .docx → HTML
-export interface ImportedDoc { html: string; page: { w: number; h: number; margin: number; sides?: [number, number, number]; numbers?: boolean; hf?: HFSet; notes?: DNoteText[]; track?: boolean; comments?: DComment[] } }
+export interface ImportedDoc { html: string; page: { w: number; h: number; margin: number; sides?: [number, number, number]; numbers?: boolean; hf?: HFSet; notes?: DNoteText[]; track?: boolean; pageStart?: number; pageFmt?: PageFmt; sects?: Record<string, DSect>; comments?: DComment[] } }
 
 // symbol fonts: the characters they show for their codes (the common ticks, boxes, bullets, arrows and Greek letters)
 const WINGDINGS: Record<number, string> = { 0x6C: '\u25CF', 0x6E: '\u25A0', 0x6F: '\u25A1', 0x71: '\u2751', 0x76: '\u2756', 0xA1: '\u25CB', 0xA7: '\u25AA', 0xA8: '\u25FB', 0xD8: '\u27A2', 0xE0: '\u2192', 0xE8: '\u2794', 0xFB: '\u2718', 0xFC: '\u2714', 0xFD: '\u2612', 0xFE: '\u2611' };
@@ -699,8 +716,8 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     const left = tw(attr(ind, 'left') ?? attr(ind, 'start')), first = tw(attr(ind, 'firstLine')), hang = tw(attr(ind, 'hanging'));
     if (!numPr || numId === '0') { if (left) own.push(`margin-left:${left}px`); if (first) own.push(`text-indent:${first}px`); else if (hang) own.push(`text-indent:-${hang}px`); }
     const style = css(sid) + (align ? `;text-align:${align}` : '') + (own.length ? `;${own.join(';')}` : '');
-    const sectMark = pendingSect && !numPr ? ` data-sect="${pendingSect}"` : '';
-    if (sectMark) pendingSect = '';
+    const sectMark = pendingSect && !numPr ? ` data-sect="${pendingSect}"${pendingSid ? ` data-sid="${pendingSid}"` : ''}` : '';
+    if (sectMark) { pendingSect = ''; pendingSid = ''; }
     /* a style of the file's own that Write shows as body text (Contents heading, a house style) is kept by name, so
        saving writes it back instead of plain body text */
     const own2 = sid === 'normal' && psid && psid !== 'Normal' && /^[\w-]{1,80}$/.test(psid) ? ` data-pstyle="${psid}"` : '';
@@ -736,9 +753,13 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     /* the file's own table style, kept by name (its borders and shading come back in Word) */
     const ts = attr(kid(kid(t, 'tblPr'), 'tblStyle'), 'val');
     /* the heading row repeated on each page (tblHeader on the first row), and rows' heights */
-    const repeat = !!kid(kid(trs[0] ?? t, 'trPr'), 'tblHeader');
-    const rowH = (ri: number) => { const h = Number(attr(kid(kid(trs[ri], 'trPr'), 'trHeight'), 'val')); return h > 0 && h < 20_000 ? ` style="height:${+(h / 15).toFixed(1)}px"` : ''; };
-    return `<table data-style="grid"${ts && /^[\w-]{1,80}$/.test(ts) ? ` data-tstyle="${ts}"` : ''}${repeat ? ' data-repeat="1"' : ''} style="border-collapse:collapse;width:100%"><tbody>${at.map((row, ri) => `<tr${rowH(ri)}>${row.map(({ tc, pr, col, span, cont }) => {
+    /* (the leading rows marked, each one on: tblHeader w:val="0" is off) */
+    const isHead = (tr: Element | undefined) => { const e = kid(kid(tr, 'trPr'), 'tblHeader'); return !!e && !/^(0|false|off)$/i.test(attr(e, 'val') ?? ''); };
+    let repeat = 0; while (repeat < Math.min(10, trs.length) && isHead(trs[repeat])) repeat++;
+    /* a height Word works out itself (auto) is no height; an exact one is kept as exact */
+    const rowH = (ri: number) => { const e = kid(kid(trs[ri], 'trPr'), 'trHeight'), h = Number(attr(e, 'val')), rule = attr(e, 'hRule'); return rule !== 'auto' && h > 0 && h < 20_000 ? `${rule === 'exact' ? ' data-hrule="exact"' : ''} style="height:${+(h / 15).toFixed(1)}px"` : ''; };
+    const tp = kid(t, 'tblPr'), lay = attr(kid(tp, 'tblLayout'), 'type'), auto = lay === 'autofit' || (!lay && attr(kid(tp, 'tblW'), 'type') === 'auto');
+    return `<table data-style="grid"${ts && /^[\w-]{1,80}$/.test(ts) ? ` data-tstyle="${ts}"` : ''}${repeat ? ` data-repeat="${repeat}"` : ''}${auto ? ' data-fit="contents"' : ''} style="border-collapse:collapse;width:100%"><tbody>${at.map((row, ri) => `<tr${rowH(ri)}>${row.map(({ tc, pr, col, span, cont }) => {
       if (cont) return '';
       // the empty space before or after a short row: an empty cell with no border
       if (!tc) return `<td${span > 1 ? ` colspan="${span}"` : ''} style="padding:2px 5px${ri === 0 ? widthOf(col, span) : ''}"><br></td>`;
@@ -756,15 +777,21 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
   // a section on another paper or the other way up starts with a mark the layout reads (data-sect="letter-land"):
   // it starts a new page of that size
   const sectPaper = (sp: Element | null | undefined) => { const g = kid(sp, 'pgSz'), w = Number(attr(g, 'w')) / 20, h = Number(attr(g, 'h')) / 20; return g && w > 0 && h > 0 ? `${Math.abs(Math.min(w, h) - 612) < 6 ? 'letter' : 'a4'}${w > h ? '-land' : ''}` : ''; };
-  const sectAfter = new Map<Element, string>();
-  sects.forEach((sp, i) => { const next = sects[i + 1]; if (sp.parentElement?.localName === 'pPr' && next && sectPaper(next) && sectPaper(next) !== sectPaper(sp)) sectAfter.set(sp.parentElement.parentElement!, sectPaper(next)); });
-  let pendingSect = '';
+  /* every section that starts a new page is marked (its paper, and the id its own settings are kept under) */
+  const sectAfter = new Map<Element, { paper: string; sid: string }>(), sidOf = new Map<Element, string>();
+  sects.forEach((sp, i) => {
+    const next = sects[i + 1]; if (sp.parentElement?.localName !== 'pPr' || !next) return;
+    if (attr(kid(next, 'type'), 'val') === 'continuous' && !(sectPaper(next) && sectPaper(next) !== sectPaper(sp))) return;
+    const sid = `s${i + 1}`; sidOf.set(next, sid);
+    sectAfter.set(sp.parentElement.parentElement!, { paper: sectPaper(next) || sectPaper(sects[0]) || 'a4', sid });
+  });
+  let pendingSect = '', pendingSid = '';
   // list numbers go on across the document for one list (numId), as Word counts them, also after a paragraph between
   const counters = new Map<string, number>();
   const bodyHtml = (parent: Element): string => {
     let out = '', open: { id: string; lvl: number; tag: string }[] = [], brk = false;
     const close = (to: number) => { while (open.length > to) out += `</li></${open.pop()!.tag}>`; };
-    const pageBreak = () => { if (brk || pendingSect) { out += `<p data-style="normal" data-break="1"${pendingSect ? ` data-sect="${pendingSect}"` : ''} style="${css('normal')}"><br></p>`; brk = false; pendingSect = ''; } };
+    const pageBreak = () => { if (brk || pendingSect) { out += `<p data-style="normal" data-break="1"${pendingSect ? ` data-sect="${pendingSect}"` : ''}${pendingSect && pendingSid ? ` data-sid="${pendingSid}"` : ''} style="${css('normal')}"><br></p>`; brk = false; pendingSect = ''; pendingSid = ''; } };
     for (const c of parent.children) {
       // a table of contents (paragraphs in Word's "toc 1" to "toc 9" styles): one contents block, made again from the
       // headings with their page numbers when the document is laid out
@@ -799,7 +826,7 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
         }
         if (pendingBoxes.length) { close(0); out += pendingBoxes.join(''); pendingBoxes = []; }
         if (breaksAfter.has(c)) brk = true;
-        if (sectAfter.has(c)) pendingSect = sectAfter.get(c)!;
+        if (sectAfter.has(c)) { pendingSect = sectAfter.get(c)!.paper; pendingSid = sectAfter.get(c)!.sid; }
       } else if (c.localName === 'tbl') { close(0); pageBreak(); out += tableHtml(c); }
       else if (c.localName === 'sdt' || c.localName === 'customXml') { close(0); pageBreak(); const content = c.localName === 'sdt' ? kid(c, 'sdtContent') : c; if (content) out += bodyHtml(content); }
     }
@@ -815,29 +842,63 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
   const tw20 = (v: string | null) => (v !== null && Number.isFinite(Number(v)) ? Math.max(0, Math.min(300, Number(v) / 20)) : null);
   const bodyRel = rel; let mainHtml = sanitizeHtml(body ? bodyHtml(body) : '', true);
   /* a page break at the very end of the body never carries into a header or note read after it */
-  const fresh = () => { breakNext = false; pendingSect = ''; counters.clear(); };
+  const fresh = () => { breakNext = false; pendingSect = ''; pendingSid = ''; counters.clear(); };
   // headers and footers, as the first section has them: the usual ones, the first page's and the even pages'
   const partOf = (r: Element | undefined) => { const tg = r ? bodyRel.get(rAttr(r, 'id') ?? '') : undefined; return tg ? (tg.startsWith('/') ? tg.slice(1) : `word/${tg.replace(/^\.?\//, '')}`) : null; };
   // the first section's, as its first pages print them; a first section with none of its own (a cover) takes the
   // last section's, the body's own
   const hasHf = (sc: Element | null | undefined) => !!sc && (kids(sc, 'headerReference').length > 0 || kids(sc, 'footerReference').length > 0);
-  const hfSect = (hasHf(sects[0]) ? sects[0] : sects[sects.length - 1]) ?? null;
-  const refOf = (kind: 'header' | 'footer', type: string) => (hfSect ? kids(hfSect, `${kind}Reference`) : []).find(r => (attr(r, 'type') ?? 'default') === type);
-  const hf: HFSet = {};
+  /* (a first section with none of its own takes the last's, unless later sections are kept with their own) */
+  const hfSect = (hasHf(sects[0]) || sidOf.size ? sects[0] : sects[sects.length - 1]) ?? null;
   let numbers = false;
-  for (const k of HF_KEYS) {
-    const kind = /eader$/.test(k) ? 'header' : 'footer', type = k.startsWith('first') ? 'first' : k.startsWith('even') ? 'even' : 'default';
-    const part = partOf(refOf(kind, type)); if (!part || !z[part]) continue;
-    const root = xml(part).documentElement;
-    const name = part.split('/').pop()!, folder = part.slice(0, part.length - name.length);
-    rel = relsOf(xml(`${folder}_rels/${name}.rels`)); fresh();
-    let html: string;
-    try { html = sanitizeHtml(bodyHtml(root), true); } finally { rel = bodyRel; }
-    // a footer that only holds the page number (no other words) is PDFBrick's page numbers
-    const words = html.replace(/<span\b[^>]*data-field="page"[^>]*>[\s\S]*?<\/span>/g, '').replace(/<[^>]+>/g, '').replace(/&nbsp;|\s/g, '');
-    if (k === 'footer' && !words && /data-field="page"/.test(html) && isPageNumberPart(read(part))) { numbers = true; continue; }
-    hf[k] = { html, part };
-  }
+  /** A section's headers and footers, as its references name them; `base`: those it goes on with where it has none */
+  const hfOf = (sc: Element | null, base: HFSet | undefined, first: boolean): HFSet => {
+    const out: HFSet = {};
+    const refOf = (kind: 'header' | 'footer', type: string) => (sc ? kids(sc, `${kind}Reference`) : []).find(r => (attr(r, 'type') ?? 'default') === type);
+    for (const k of HF_KEYS) {
+      const kind = /eader$/.test(k) ? 'header' : 'footer', type = k.startsWith('first') ? 'first' : k.startsWith('even') ? 'even' : 'default';
+      const ref = refOf(kind, type);
+      if (!ref) { if (base?.[k]) out[k] = base[k]; continue; }
+      const part = partOf(ref); if (!part || !z[part]) continue;
+      const root = xml(part).documentElement;
+      const name = part.split('/').pop()!, folder = part.slice(0, part.length - name.length);
+      rel = relsOf(xml(`${folder}_rels/${name}.rels`)); fresh();
+      let html: string;
+      try { html = sanitizeHtml(bodyHtml(root), true); } finally { rel = bodyRel; }
+      // a footer that only holds the page number (no other words) is PDFBrick's page numbers
+      const words = html.replace(/<span\b[^>]*data-field="page"[^>]*>[\s\S]*?<\/span>/g, '').replace(/<[^>]+>/g, '').replace(/&nbsp;|\s/g, '');
+      if (first && k === 'footer' && !words && /data-field="page"/.test(html) && isPageNumberPart(read(part))) { numbers = true; continue; }
+      out[k] = { html, part };
+    }
+    const on = (e: Element | undefined) => !!e && attr(e, 'val') !== '0' && attr(e, 'val') !== 'false';
+    if (HF_KEYS.some(k => out[k])) {
+      if (on(kid(sc, "titlePg") ?? undefined)) out.titlePg = true;
+      const even = byLocal(xml('word/settings.xml'), 'evenAndOddHeaders')[0];
+      if (on(even)) out.evenOdd = true;
+      const sm = kid(sc, 'pgMar'), top = tw20(attr(sm, 'header')), bottom = tw20(attr(sm, 'footer'));
+      if (top !== null) out.top = top; if (bottom !== null) out.bottom = bottom;
+    }
+    return out;
+  };
+  const hf: HFSet = hfOf(hfSect, undefined, true);
+  /* later sections that start a new page: their own margins, headers and page numbers, where they differ */
+  const pgNum = (sc: Element | null | undefined) => { const e = kid(sc, 'pgNumType'), st = Number(attr(e, 'start')), f = attr(e, 'fmt'); return { ...(e && attr(e, 'start') !== null && Number.isInteger(st) && st >= 0 && st <= 9999 ? { start: st } : {}), ...(f && PAGE_FMTS.includes(f as PageFmt) ? { fmt: f as PageFmt } : {}) }; };
+  const marOf = (sc: Element | null | undefined): [number, number, number, number] | undefined => { const g = kid(sc, 'pgMar'); if (!g) return undefined; const v = (k: string) => { const n = Number(attr(g, k)); return Number.isFinite(n) ? Math.max(0, Math.min(300, Math.round(Math.abs(n) / 20))) : 72; }; return [v('left'), v('top'), v('right'), v('bottom')]; };
+  const sectsOut: Record<string, DSect> = {};
+  { let prevHf: HFSet = hf, prevMar = marOf(sects[0]);
+    sects.forEach((sc, i) => {
+      if (!i) return;
+      const mm = marOf(sc), sid = sidOf.get(sc);
+      const own = hasHf(sc) ? hfOf(sc, prevHf, false) : undefined;
+      if (own) prevHf = own;
+      if (!sid) { prevMar = mm ?? prevMar; return; }
+      const d: DSect = { ...pgNum(sc) };
+      if (mm && (!prevMar || mm.some((v, k) => v !== prevMar![k]))) d.margins = mm;
+      if (own) d.hf = own;
+      prevMar = mm ?? prevMar;
+      if (Object.keys(d).length) sectsOut[sid] = d;
+    }); }
+  const first = pgNum(sects[0]);
   // Word's Track Changes switched on in the file
   const trackEl = byLocal(xml('word/settings.xml'), 'trackRevisions')[0], track = !!trackEl && !/^(0|false|off)$/.test(attr(trackEl, 'val') ?? '');
   // the notes' text, from footnotes.xml and endnotes.xml (with their own pictures and links)
@@ -878,13 +939,6 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
       }
     } finally { rel = bodyRel; }
   }
-  if (HF_KEYS.some(k => hf[k])) {
-    if (hfSect && kid(hfSect, 'titlePg') && attr(kid(hfSect, 'titlePg'), 'val') !== '0' && attr(kid(hfSect, 'titlePg'), 'val') !== 'false') hf.titlePg = true;
-    const even = byLocal(xml('word/settings.xml'), 'evenAndOddHeaders')[0];
-    if (even && attr(even, 'val') !== '0' && attr(even, 'val') !== 'false') hf.evenOdd = true;
-    const top = tw20(attr(mar, 'header')), bottom = tw20(attr(mar, 'footer'));
-    if (top !== null) hf.top = top; if (bottom !== null) hf.bottom = bottom;
-  }
   /* the top, right and bottom margins when one differs from the left (each kept within the same bounds) */
   const side = (k: string) => { const v = mar ? Number(attr(mar, k)) : NaN; return Number.isFinite(v) ? Math.max(18, Math.min(most, Math.round(Math.abs(v) / 20))) : null; };
   const left = Math.max(18, Math.min(most, margin)), sides = [side('top') ?? left, side('right') ?? left, side('bottom') ?? left] as [number, number, number];
@@ -895,5 +949,5 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     const hids = new Set([...mainHtml.matchAll(/<h[1-3]\b[^>]*\sdata-hid="([^"]+)"/g)].map(m => m[1]));
     mainHtml = mainHtml.replace(/<span data-xref="([^"]+)" data-show="(?:page|text)">([^<]*)<\/span>/g, (all, id: string, shown: string) => (hids.has(id) ? all : shown));
   }
-  return { html: mainHtml, page: { w, h, margin: left, ...(sides.some(v => v !== left) ? { sides } : {}), ...(numbers ? { numbers } : {}), ...(HF_KEYS.some(k => hf[k]) ? { hf } : {}), ...(notes.length ? { notes } : {}), ...(track ? { track } : {}), ...(comments.length ? { comments } : {}) } };
+  return { html: mainHtml, page: { w, h, margin: left, ...(sides.some(v => v !== left) ? { sides } : {}), ...(numbers ? { numbers } : {}), ...(HF_KEYS.some(k => hf[k]) ? { hf } : {}), ...(notes.length ? { notes } : {}), ...(track ? { track } : {}), ...(comments.length ? { comments } : {}), ...(first.start !== undefined ? { pageStart: first.start } : {}), ...(first.fmt ? { pageFmt: first.fmt } : {}), ...(Object.keys(sectsOut).length ? { sects: sectsOut } : {}) } };
 }

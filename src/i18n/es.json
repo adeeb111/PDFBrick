@@ -6749,5 +6749,19 @@
   },
   "Product": "Producto",
   "Count numbers": "Contar números",
-  "Type a whole number of rows, or a percent such as 10%.": "Escribe un número entero de filas, o un porcentaje como 10%."
+  "Type a whole number of rows, or a percent such as 10%.": "Escribe un número entero de filas, o un porcentaje como 10%.",
+  "Top margin": "Margen superior",
+  "Bottom margin": "Margen inferior",
+  "Left margin": "Margen izquierdo",
+  "Right margin": "Margen derecho",
+  "Start a new section at the cursor (on a new page)": "Empezar una sección nueva en el cursor (en una página nueva)",
+  "This section: its margins, page numbers and headers, or a new section from here": "Esta sección: sus márgenes, números de página y encabezados, o una sección nueva desde aquí",
+  "Its own headers and footers (not those of the section before)": "Sus propios encabezados y pies de página (no los de la sección anterior)",
+  "Page numbers start at (empty: they go on)": "Los números de página empiezan en (vacío: continúan)",
+  "A section is a part of the document with its own margins, page numbers and headers, starting on a new page.": "Una sección es una parte del documento con sus propios márgenes, números de página y encabezados, que empieza en una página nueva.",
+  "Type a whole number for where the page numbers start, or leave it empty.": "Escribe un número entero para el inicio de los números de página, o déjalo vacío.",
+  "Sections belong to documents: start one with New, Document.": "Las secciones pertenecen a los documentos: crea uno con Nuevo, Documento.",
+  "Page numbers as": "Números de página como",
+  "Type some words besides * to find.": "Escribe algunas palabras además de * para buscar.",
+  "The selection takes in a table: select only the lines to make into one.": "La selección incluye una tabla: selecciona solo las líneas que convertir."
 }

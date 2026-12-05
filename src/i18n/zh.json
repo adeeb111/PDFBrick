@@ -5937,5 +5937,19 @@
   },
   "Product": "乘积",
   "Count numbers": "数值计数",
-  "Type a whole number of rows, or a percent such as 10%.": "请输入整数行数，或百分比，例如 10%。"
+  "Type a whole number of rows, or a percent such as 10%.": "请输入整数行数，或百分比，例如 10%。",
+  "Top margin": "上边距",
+  "Bottom margin": "下边距",
+  "Left margin": "左边距",
+  "Right margin": "右边距",
+  "Start a new section at the cursor (on a new page)": "在光标处开始新节（新的一页）",
+  "This section: its margins, page numbers and headers, or a new section from here": "本节：其边距、页码和页眉，或从此处开始新节",
+  "Its own headers and footers (not those of the section before)": "使用自己的页眉页脚（不沿用上一节）",
+  "Page numbers start at (empty: they go on)": "页码起始值（留空：接续）",
+  "A section is a part of the document with its own margins, page numbers and headers, starting on a new page.": "节是文档中的一部分，有自己的边距、页码和页眉，从新的一页开始。",
+  "Type a whole number for where the page numbers start, or leave it empty.": "请输入页码起始的整数，或留空。",
+  "Sections belong to documents: start one with New, Document.": "节属于文档：请用“新建 > 文档”创建一个。",
+  "Page numbers as": "页码格式",
+  "Type some words besides * to find.": "除了 * 之外，请输入要查找的文字。",
+  "The selection takes in a table: select only the lines to make into one.": "所选内容包含表格：请只选择要转换的行。"
 }

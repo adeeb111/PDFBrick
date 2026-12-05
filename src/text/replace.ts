@@ -22,8 +22,9 @@ export function replaceInHtml(html: string, find: RegExp, rep: string): { html: 
     let acc = 0; for (const v of vals) { starts.push(acc); acc += v.length; }
     const joined = vals.join(''), hits: [number, number][] = [];
     const re = new RegExp(find.source, find.flags);
-    if (re.global) { for (const m of joined.matchAll(re)) hits.push([m.index!, m.index! + m[0].length]); }
-    else { const m = re.exec(joined); if (m) hits.push([m.index, m.index + m[0].length]); }
+    /* (a match of no text is never replaced: it would put the new words between every letter) */
+    if (re.global) { for (const m of joined.matchAll(re)) if (m[0]) hits.push([m.index!, m.index! + m[0].length]); }
+    else { const m = re.exec(joined); if (m?.[0]) hits.push([m.index, m.index + m[0].length]); }
     if (!hits.length) continue;
     n += hits.length;
     const at = (pos: number, end: boolean) => { for (let k = vals.length - 1; k >= 0; k--) if (end ? starts[k] < pos || (pos === 0 && k === 0) : starts[k] <= pos) return k; return 0; };
@@ -42,7 +43,7 @@ export function replaceInHtml(html: string, find: RegExp, rep: string): { html: 
 /** Replaces in every text item on a page (in place). Returns how many matches were replaced. */
 export function replaceInPage(p: DPage, find: RegExp, rep: string): number {
   let n = 0;
-  const plain = (s: string) => s.replace(find, () => { n++; return rep; });
+  const plain = (s: string) => s.replace(find, m => { if (!m) return m; n++; return rep; });
   for (const f of p.frames) { const r = replaceInHtml(f.html, find, rep); if (r.n) { f.html = r.html; n += r.n; } }
   for (const t of [...p.texts, ...p.boxes, ...p.notes] as { text: string }[]) t.text = plain(t.text);
   for (const t of p.tables) for (const row of t.rows) row.forEach((c, k) => { row[k] = plain(c); });
@@ -53,10 +54,22 @@ export function replaceInPage(p: DPage, find: RegExp, rep: string): number {
 export const literal = (text: string, matchCase: boolean) => new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), matchCase ? 'g' : 'gi');
 /** What to find, as Word's Find and Replace reads it: the words as typed, optionally only whole words, and with
  *  wildcards (? any one character, * any run of characters on the line) when asked. */
-export function findPattern(text: string, o: { matchCase?: boolean; whole?: boolean; wild?: boolean } = {}): RegExp {
-  let body = text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  if (o.wild) body = body.replace(/\\\?/g, '.').replace(/\\\*/g, '[^\\n]*?');
-  if (o.whole) body = `(?<![\\p{L}\\p{N}_])${body}(?![\\p{L}\\p{N}_])`;
+export function findPattern(text: string, o: { matchCase?: boolean; whole?: boolean; wild?: boolean } = {}): RegExp | null {
+  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  let body: string;
+  if (o.wild) {
+    /* * at either end adds nothing to what is found; between words, each * reaches only as far as the first place the
+       words after it are (taken once, never tried again), so a pattern with many * never takes long */
+    const segs = text.split('*').map(x => esc(x).replace(/\\\?/g, '.'));
+    while (segs.length && !segs[0]) segs.shift();
+    while (segs.length && !segs[segs.length - 1]) segs.pop();
+    const parts = segs.filter(Boolean);
+    if (!parts.length) return null;
+    body = parts[0] + parts.slice(1).map((sg, i) => `(?=([^\\n]*?${sg}))\\${i + 1}`).join('');
+  } else body = esc(text);
+  if (!body) return null;
+  /* (a word's letters include its accents and vowel marks: কম is not found inside কমা) */
+  if (o.whole) body = `(?<![\\p{L}\\p{M}\\p{N}_])${body}(?![\\p{L}\\p{M}\\p{N}_])`;
   return new RegExp(body, `g${o.matchCase ? '' : 'i'}u`);
 }
 
@@ -65,7 +78,11 @@ export function findPattern(text: string, o: { matchCase?: boolean; whole?: bool
 export function wordCount(root: HTMLElement): { words: number; chars: number; paras: number } {
   const text = root.innerText ?? root.textContent ?? '';
   let words = 0;
-  for (const s of new Intl.Segmenter(undefined, { granularity: 'word' }).segment(text)) if (s.isWordLike) words += /^\p{Script=Han}+$/u.test(s.segment) ? [...s.segment].length : 1;
-  const paras = [...root.querySelectorAll('p, h1, h2, h3, h4, h5, h6, li')].filter(e => (e.textContent ?? '').trim()).length;
+  /* Chinese and Japanese kana: each character a word, as Word counts them */
+  for (const s of new Intl.Segmenter(undefined, { granularity: 'word' }).segment(text)) if (s.isWordLike) words += /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]+$/u.test(s.segment) ? [...s.segment].length : 1;
+  /* paragraphs: the innermost blocks with words (a line typed in a <div>, a cell's text, a list item holding a <p>
+     counted once) */
+  const BLOCKS = 'p, h1, h2, h3, h4, h5, h6, li, div, td, th, blockquote, pre';
+  const paras = [...root.querySelectorAll<HTMLElement>(BLOCKS)].filter(e => !e.querySelector(BLOCKS) && (e.textContent ?? '').trim()).length;
   return { words, chars: [...text.replace(/\s/g, '')].length, paras };
 }

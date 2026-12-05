@@ -267,7 +267,9 @@ function sidesOf(v: string): Record<string, string> {
 /** The cells the selection covers in the caret's table (the caret's cell alone when nothing is selected). */
 function selectedCells(): HTMLTableCellElement[] {
   const r = sel(), c = currentCell(); if (!c) return [];
-  return r && !r.collapsed ? [...tableOf(c).querySelectorAll<HTMLTableCellElement>('td, th')].filter(x => r.intersectsNode(x)) : [c];
+  /* (only this table's own cells: a table inside a cell has its own) */
+  const t = tableOf(c);
+  return r && !r.collapsed ? [...t.querySelectorAll<HTMLTableCellElement>('td, th')].filter(x => x.closest('table') === t && r.intersectsNode(x)) : [c];
 }
 /** Each cell's row and column in the table's grid (merged cells counted where they start). */
 function gridOf(t: HTMLTableElement): Map<HTMLTableCellElement, { r: number; c: number }> {
@@ -327,7 +329,17 @@ export function splitTable() {
   const c = currentCell(); if (!c) return;
   const tr = c.parentElement as HTMLTableRowElement, t = tableOf(c), rows = [...t.rows], i = rows.indexOf(tr);
   if (i <= 0) return false;
+  /* a cell merged down across the cut ends above it, and the new table's first row gets a cell in its place */
+  const g = gridOf(t);
+  for (const [cell, q] of g) if (q.r < i && q.r + cell.rowSpan > i) {
+    const below = q.r + cell.rowSpan - i; cell.rowSpan = i - q.r;
+    const row = rows[i], before = [...row.cells].filter(x => (g.get(x)?.c ?? 0) < q.c).pop();
+    const fill = Array.from({ length: cell.colSpan }, () => { const b = blankCell(); if (below > 1) b.rowSpan = below; return b; });
+    if (before) before.after(...fill); else row.prepend(...fill);
+  }
   const t2 = t.cloneNode(false) as HTMLTableElement, body = document.createElement('tbody'); t2.append(body);
+  /* the second table's first row is one of the rows, not a heading */
+  delete t2.dataset.repeat; t2.dataset.header = '0'; delete t2.dataset.caption;
   for (const r of rows.slice(i)) body.append(r);
   const p = document.createElement('p'); p.innerHTML = '<br>';
   t.after(p, t2);
@@ -363,33 +375,103 @@ export function sortTable(desc: boolean) {
   const t = tableOf(c), g = gridOf(t), col = g.get(c)!.c, rows = [...t.rows];
   if (rows.some(r => [...r.cells].some(x => x.rowSpan > 1))) return 'merged';
   const head = t.dataset.header !== '0' ? 1 : 0, body = rows.slice(head);
-  const val = (tr: HTMLTableRowElement) => { const x = [...tr.cells].find(td => { const q = g.get(td)!; return q.c <= col && q.c + td.colSpan - 1 >= col; }); const s = (x?.textContent ?? '').trim(), n = Number(s.replace(/[,$€£%\s]/g, '')); return s !== '' && Number.isFinite(n) ? n : s.toLowerCase(); };
+  /* numbers in any script's digits (১০, ٣) as numbers; text in the language's own order (Éclair before école before zèbre) */
+  const digits = (v: string) => v.replace(/\p{Nd}/gu, d => { const cp = d.codePointAt(0)!; for (let z = cp; z > cp - 10; z--) if (!/\p{Nd}/u.test(String.fromCodePoint(z - 1))) return String(cp - z); return d; });
+  const coll = new Intl.Collator(t.closest('[lang]')?.getAttribute('lang') || undefined, { numeric: true, sensitivity: 'base' });
+  const val = (tr: HTMLTableRowElement) => { const x = [...tr.cells].find(td => { const q = g.get(td)!; return q.c <= col && q.c + td.colSpan - 1 >= col; }); const s = (x?.textContent ?? '').trim(), n = Number(digits(s).replace(/[,$€£%\s]/g, '')); return s !== '' && Number.isFinite(n) ? n : s; };
   const keyed = body.map((r, i) => ({ r, i, v: val(r) }));
-  keyed.sort((a, b) => { const x = a.v, y = b.v; const d = typeof x === typeof y ? (x < y ? -1 : x > y ? 1 : 0) : typeof x === 'number' ? -1 : 1; return (desc ? -d : d) || a.i - b.i; });
+  keyed.sort((a, b) => { const x = a.v, y = b.v; const d = typeof x === 'number' && typeof y === 'number' ? x - y : typeof x === 'string' && typeof y === 'string' ? coll.compare(x, y) : typeof x === 'number' ? -1 : 1; return (desc ? -d : d) || a.i - b.i; });
   const parent = body[0]?.parentElement; if (!parent) return;
   for (const k of keyed) parent.append(k.r);
   styleTable(t);
   return '';
 }
-/** The selected paragraphs made into a table: each paragraph a row, cut into cells at the separator. */
-export function textToTable(sepr: string) {
-  const bs = blocks().filter(b => b.tagName !== 'TABLE' && !b.closest('table'));
+/** The selected paragraphs made into a table: each paragraph (and each line in one) a row, cut into cells at the
+ *  separator, with its bold words, links and pictures kept. false: nothing to make one of; 'table': the selection
+ *  takes in a table (the text around it would change places). */
+export function textToTable(sepr: string): boolean | 'table' {
+  const all = blocks();
+  if (all.some(b => b.tagName === 'TABLE' || b.tagName === 'TD' || b.tagName === 'TH' || !!b.closest('table'))) return all.every(b => b.closest('table')) ? false : 'table';
+  const bs = all;
   if (!bs.length) return false;
-  const rows = bs.map(b => (b.textContent ?? '').split(sepr));
-  const n = Math.max(...rows.map(r => r.length));
-  const esc2 = (v: string) => v.replace(/[&<>]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch]!));
-  const tpl = document.createElement('template');
-  tpl.innerHTML = `<table data-style="grid" data-header="1" data-banded="0" style="border-collapse:collapse;width:100%"><tbody>${rows.map(r => `<tr>${Array.from({ length: n }, (_, i) => `<td>${r[i] !== undefined && r[i].trim() ? esc2(r[i].trim()) : '<br>'}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
-  const t = tpl.content.querySelector('table')!;
-  bs[0].before(t); for (const b of bs) b.remove();
+  /* a table between the paragraphs selected */
+  const f = activeFrame(), r0 = sel();
+  if (f && r0 && [...f.querySelectorAll('table')].some(x => r0.intersectsNode(x))) return 'table';
+  const rows: Node[][][] = [];
+  for (const b of bs) {
+    let row: Node[][] = [[]];
+    const cell = () => row[row.length - 1];
+    /* wrap: the bold or link a piece of text sits in, made again round each part when a separator cuts it */
+    const put = (n: Node, wrap: (x: Node) => Node = x => x) => {
+      if (n.nodeType === 3) {
+        const parts = (n.nodeValue ?? '').split(sepr);
+        parts.forEach((pt, k) => { if (k) row.push([]); if (pt) cell().push(wrap(document.createTextNode(pt))); });
+      } else if (n.nodeName === 'BR') { rows.push(row); row = [[]]; }
+      else if (n.nodeType === 1 && ((n.textContent ?? '').includes(sepr) || (n as Element).querySelector('br'))) {
+        for (const k of [...n.childNodes]) put(k, x => { const w = n.cloneNode(false); w.appendChild(x); return wrap(w); });
+      } else cell().push(wrap(n.cloneNode(true)));
+    };
+    for (const n of [...b.childNodes]) put(n);
+    rows.push(row);
+  }
+  const live = rows.filter(r => r.some(c => c.length));
+  if (!live.length) return false;
+  const n = Math.max(...live.map(r => r.length));
+  const t = document.createElement('table');
+  t.dataset.style = 'grid'; t.dataset.header = '1'; t.dataset.banded = '0'; t.setAttribute('style', 'border-collapse:collapse;width:100%');
+  const tb = document.createElement('tbody'); t.append(tb);
+  for (const r of live) {
+    const tr = document.createElement('tr');
+    for (let i = 0; i < n; i++) {
+      const td = document.createElement('td'), nodes = r[i] ?? [];
+      /* spaces next to the separator go */
+      const first = nodes[0], last = nodes[nodes.length - 1];
+      if (first?.nodeType === 3) first.nodeValue = (first.nodeValue ?? '').replace(/^\s+/, '');
+      if (last?.nodeType === 3) last.nodeValue = (last.nodeValue ?? '').replace(/\s+$/, '');
+      td.append(...nodes);
+      if (!(td.textContent ?? '').trim() && !td.querySelector('img')) td.innerHTML = '<br>';
+      tr.append(td);
+    }
+    tb.append(tr);
+  }
+  /* list items: the table goes where their list is, and a list left empty goes */
+  const list = bs[0].tagName === 'LI' ? bs[0].closest('ul, ol') : null;
+  const lists = new Set(bs.map(b => (b.tagName === 'LI' ? b.closest('ul, ol') : null)));
+  (list ?? bs[0]).before(t);
+  for (const b of bs) b.remove();
+  for (const l of lists) if (l && !l.querySelector('li')) l.remove();
   styleTable(t);
   return true;
 }
-/** The caret's table made into paragraphs: each row one, its cells joined by the separator. */
+/** The caret's table made into paragraphs: each row one, its cells joined by the separator, each cell's words,
+ *  bold, links and pictures kept (its paragraphs on lines of their own). */
 export function tableToText(sepr: string) {
   const c = currentCell(); if (!c) return;
   const t = tableOf(c), out: HTMLParagraphElement[] = [];
-  for (const tr of t.rows) { const p = document.createElement('p'); p.dataset.style = 'normal'; p.textContent = [...tr.cells].map(x => (x.textContent ?? '').trim()).join(sepr); if (!p.textContent) p.innerHTML = '<br>'; out.push(p); }
+  const BLK = /^(P|H[1-6]|DIV|LI|BLOCKQUOTE|PRE|UL|OL)$/;
+  /* a cell's content as one line's nodes: its blocks with line breaks between, a table inside as its words */
+  const inline = (cell: HTMLElement): Node[] => {
+    const nodes: Node[] = [];
+    const add = (n: Node) => {
+      if (n.nodeType === 1 && (n as HTMLElement).tagName === 'TABLE') { const words = [...(n as HTMLTableElement).querySelectorAll('td, th')].map(x => (x.textContent ?? '').trim()).filter(Boolean).join(' '); if (words) nodes.push(document.createTextNode(words)); return; }
+      if (n.nodeType === 1 && BLK.test((n as HTMLElement).tagName)) {
+        if (nodes.length && nodes[nodes.length - 1].nodeName !== 'BR') nodes.push(document.createElement('br'));
+        for (const k of [...n.childNodes]) add(k);
+        return;
+      }
+      nodes.push(n.cloneNode(true));
+    };
+    for (const k of [...cell.childNodes]) add(k);
+    while (nodes.length && (nodes[0].nodeName === 'BR')) nodes.shift();
+    while (nodes.length && nodes[nodes.length - 1].nodeName === 'BR') nodes.pop();
+    return nodes;
+  };
+  for (const tr of t.rows) {
+    const p = document.createElement('p'); p.dataset.style = 'normal';
+    [...tr.cells].forEach((x, i) => { if (i) p.append(sepr); p.append(...inline(x)); });
+    if (!(p.textContent ?? '').trim() && !p.querySelector('img')) p.innerHTML = '<br>';
+    out.push(p);
+  }
   t.replaceWith(...out);
   if (out[0]) caretInto(out[0]);
 }
@@ -397,7 +479,8 @@ export function tableToText(sepr: string) {
  *  the words given. */
 export function captionTable(label: string, words: string, root: HTMLElement) {
   const c = currentCell(); if (!c) return;
-  const t = tableOf(c), n = [...root.querySelectorAll('table')].indexOf(t) + 1;
+  /* (the document's own tables: one inside a cell is not counted) */
+  const t = tableOf(c), n = [...root.querySelectorAll('table')].filter(x => !x.parentElement?.closest('td, th')).indexOf(t) + 1;
   const p = document.createElement('p'); p.dataset.style = 'caption'; p.dataset.caption = '1';
   p.style.cssText = 'font-size:10pt;font-style:italic;color:#3F4652;margin:6pt 0 3pt';
   p.textContent = `${label} ${n}${words.trim() ? `: ${words.trim()}` : ''}`;

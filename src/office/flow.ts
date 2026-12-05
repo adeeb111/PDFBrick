@@ -2,7 +2,7 @@
 // put into the PDF it is laid out once and cut into pages at line boundaries, so text never
 // splits across a page edge. The editable body stays in the PDF, so PDFBrick reopens it as a document.
 import { PDFDocument, type PDFDict as PDFDictT } from 'pdf-lib';
-import { emptyPage, type DPage, type DFrame, type HFSet, type DNoteText } from '../draw/model';
+import { emptyPage, type DPage, type DFrame, type HFSet, type DNoteText, type PageFmt } from '../draw/model';
 import type { Prim } from '../draw/display';
 import type { Operation } from '../core/controller';
 import { saveDrawingsOp, type TextLayout } from '../draw/pdf';
@@ -34,7 +34,7 @@ export function paginate(prims: Prim[], start: number, contentH: number | ((page
   const H = typeof contentH === 'number' ? () => contentH : (i: number) => Math.max(36, contentH(i)), full = H(0);
   const forced = prims.filter(p => p.id === '__break').map(p => (p as { y: number }).y).sort((a, b) => a - b);
   // tables whose heading row repeats on each page they run onto: where they start and end, and the row's height
-  const reps = prims.filter(p => p.id.startsWith('__rep:')).map(p => ({ top: (p as { y: number }).y, bottom: (p as { y: number }).y + (p as { h: number }).h, head: Number(p.id.slice(6)) || 0 })).filter(r => r.head > 0 && r.head < full / 2);
+  const reps = prims.filter(p => p.id.startsWith('__rep:')).map(p => { const q = p as { x: number; y: number; w: number; h: number }; return { x: q.x, w: q.w, top: q.y, bottom: q.y + q.h, head: Number(p.id.slice(6)) || 0 }; }).filter(r => r.head > 0 && r.head < full / 2);
   prims = prims.filter(p => p.id !== '__break' && !p.id.startsWith('__rep:'));
   /* the heading a page starting at y repeats (the table it starts inside, past its heading) */
   const repAt = (y: number) => reps.find(r => y > r.top + r.head + 0.5 && y < r.bottom - 0.5);
@@ -56,7 +56,12 @@ export function paginate(prims: Prim[], start: number, contentH: number | ((page
     const nextTop = lines.find(l => l.t > (fit.length ? Math.max(...fit) : limit) - 0.5)?.t;
     let br = fit.length ? Math.max(...fit) : limit;
     if (nextTop !== undefined && nextTop < limit && nextTop > br) br = nextTop;
+    /* a page never ends inside a repeated heading: the table then starts on the next page, heading and all */
+    const inHeading = reps.find(r => br > r.top + 0.5 && br <= r.top + r.head + 0.5 && r.top > s + 1);
+    if (inHeading) br = inHeading.top;
     breaks.push(br > s + 1 ? br : limit);
+    /* (a page count no document reaches: something far too tall is cut off rather than freezing the app) */
+    if (breaks.length > 5000) break;
   }
   const pages: Prim[][] = breaks.map(() => []);
   const shift = (p: Prim, dy: number): Prim => ({ ...p, y: (p as { y: number }).y + dy } as Prim);
@@ -80,8 +85,10 @@ export function paginate(prims: Prim[], start: number, contentH: number | ((page
   // page moved down under it (above)
   if (reps.length) breaks.forEach((b, i) => {
     const r = i ? repAt(b) : undefined; if (!r) return;
-    const inHead = (p: Prim) => { const y = p.t === 'run' ? p.y - p.size * 0.5 : top(p); return y >= r.top - 0.5 && y < r.top + r.head - 0.5; };
-    for (const p of prims) if (inHead(p)) pages[i].push(p.t === 'rect' ? { ...p, y: p.y - r.top + start, h: Math.min(p.h, r.top + r.head - p.y) } : shift(p, start - r.top));
+    /* the heading row's own words and lines (not text beside the table), without its note marks and heading outlines,
+       which belong to the first copy only */
+    const inHead = (p: Prim) => { const y = p.t === 'run' ? p.y - p.size * 0.5 : top(p), x = 'x' in p ? (p as { x: number }).x : r.x; return y >= r.top - 0.5 && y < r.top + r.head - 0.5 && x >= r.x - 0.5 && x <= r.x + r.w + 0.5 && !p.id.startsWith('__fn:'); };
+    for (const p of prims) if (inHead(p)) pages[i].push(p.t === 'rect' ? { ...p, y: p.y - r.top + start, h: Math.min(p.h, r.top + r.head - p.y) } : p.t === 'run' && p.outline ? { ...shift(p, start - r.top), outline: undefined } as Prim : shift(p, start - r.top));
   });
   return pages;
 }
@@ -117,13 +124,15 @@ const sectSize = (v: string | undefined, fallback: [number, number]): [number, n
 };
 /** The text cut into sections where a paragraph starts another paper or the other way up (data-sect, from a Word
  *  file's section breaks): each section's text and page size. One section when there is no mark. */
-export function sections(html: string, first: [number, number]): { html: string; size: [number, number] }[] {
+export function sections(html: string, first: [number, number]): { html: string; size: [number, number]; sid?: string }[] {
   if (!/data-sect=/.test(html)) return [{ html, size: first }];
-  const d = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html'), out: { html: string; size: [number, number] }[] = [{ html: '', size: first }];
+  const d = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html'), out: { html: string; size: [number, number]; sid?: string }[] = [{ html: '', size: first }];
   for (const el of [...d.body.childNodes]) {
     const mark = el.nodeType === 1 ? (el as HTMLElement).dataset.sect : undefined;
-    if (mark && out[out.length - 1].html) out.push({ html: '', size: sectSize(mark, first) });
-    else if (mark) out[out.length - 1].size = sectSize(mark, first);
+    /* a section's own settings are found by the id its first paragraph carries */
+    const sid = el.nodeType === 1 && /^[\w-]{1,40}$/.test((el as HTMLElement).dataset.sid ?? '') ? (el as HTMLElement).dataset.sid : undefined;
+    if (mark && out[out.length - 1].html) out.push({ html: '', size: sectSize(mark, first), ...(sid ? { sid } : {}) });
+    else if (mark) { out[out.length - 1].size = sectSize(mark, first); if (sid && out.length > 1) out[out.length - 1].sid = sid; }
     out[out.length - 1].html += el.nodeType === 1 ? (el as HTMLElement).outerHTML : el.nodeType === 3 ? (el.textContent ?? '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]!)) : '';
   }
   return out;
@@ -140,7 +149,7 @@ export function marginsOf(flow: NonNullable<DFrame['flow']>): Margins {
 /** The operation that writes a flowing document into the PDF: as many pages as it needs, each section on its own
  *  paper. */
 export async function documentOp(pages: Map<number, DPage>, mode: 'editable' | 'flatten', paper: { w: number; h: number }, tocMade = false): Promise<Operation & { headingPages?: number[]; refPages?: Map<string, number> }> {
-  const p0 = pages.get(0)!, f = flowFrame(p0)!, M = marginsOf(f.flow!), m = M.l;
+  const p0 = pages.get(0)!, f = flowFrame(p0)!, M = marginsOf(f.flow!);
   // a table of contents is made from the headings; their page numbers are known once the text is laid out, so the
   // document is laid out twice when it has one (the numbers do not change the contents' height)
   if (!tocMade && /data-toc=|data-xref=/.test(f.html)) {
@@ -150,31 +159,44 @@ export async function documentOp(pages: Map<number, DPage>, mode: 'editable' | '
   // the text as it is laid out: note marks numbered in order, endnotes after the text
   const notes = withNotes(f.html, f.flow!.notes ?? []);
   const secs = sections(notes.html, [paper.w, paper.h]);
+  // each section's margins, headers and page numbers: its own, or those of the section before it
+  const own = f.flow!.sects ?? {}, hf0 = f.flow!.hf;
+  const per: { M: Margins; hf?: HFSet; start?: number; fmt: PageFmt }[] = [];
+  secs.forEach((sc, k) => {
+    const prev = per[k - 1], o = k && sc.sid ? own[sc.sid] : undefined;
+    const Mk = o?.margins ? { l: o.margins[0], t: o.margins[1], r: o.margins[2], b: o.margins[3] } : prev?.M ?? M;
+    /* (a first page of its own is a section's own setting, as in Word: one going on with the headers before has none) */
+    const goOn = prev?.hf?.titlePg ? { ...prev.hf, titlePg: undefined } : prev?.hf;
+    per.push({ M: Mk, hf: k ? o?.hf ?? goOn : hf0, start: k ? o?.start : f.flow!.pageStart, fmt: (k ? o?.fmt : f.flow!.pageFmt) ?? prev?.fmt ?? 'decimal' });
+  });
   // each section laid out across its own width (the first in the document's own text box)
   const ids = secs.map((_, k) => (k ? `SECT:${k}` : f.id));
-  const extra: DFrame[] = secs.slice(1).map((sc, k) => ({ id: ids[k + 1], x: m, y: f.y, w: sc.size[0] - M.l - M.r, h: 20, html: sc.html }));
+  const extra: DFrame[] = secs.slice(1).map((sc, k) => ({ id: ids[k + 1], x: per[k + 1].M.l, y: per[k + 1].M.t, w: sc.size[0] - per[k + 1].M.l - per[k + 1].M.r, h: 20, html: sc.html }));
   const shown = notes.html === f.html && !extra.length ? pages : new Map([...pages].map(([i, p]) => [i, i ? p : { ...p, frames: [...p.frames.map(x => (x.id === f.id ? { ...x, html: secs[0].html, w: secs[0].size[0] - M.l - M.r } : x)), ...extra] }]));
   const layout: TextLayout = await layoutPages(shown);
-  const hf = f.flow!.hf;
-  // a header or footer taller than its margin pushes the text in, as Word does
-  const inset = hf ? await hfInset(hf, secs[0].size[0] - M.l - M.r, M, layout.fonts) : { t: 0, b: 0 };
-  const cut: Prim[][] = [], sizes: { w: number; h: number }[] = [];
+  // a header or footer taller than its margin pushes the text in, as Word does (worked out once for each set)
+  const insets = new Map<HFSet | undefined, { t: number; b: number }>();
+  const cut: Prim[][] = [], sizes: { w: number; h: number }[] = [], info: { hf?: HFSet; M: Margins; label: string; first: boolean; n: number }[] = [];
+  let num = 0;
   for (let k = 0; k < secs.length; k++) {
-    const size = { w: secs[k].size[0], h: secs[k].size[1] };
-    const part = await footnotes((layout.frames.get(ids[k]) ?? []).map(p => (k ? { ...p, id: f.id } as Prim : p)), notes.foot, f.y, size, M, f.id, layout.fonts, inset);
-    for (const pr of part) { cut.push(pr); sizes.push(size); }
+    const size = { w: secs[k].size[0], h: secs[k].size[1] }, P = per[k];
+    if (!insets.has(P.hf)) insets.set(P.hf, P.hf ? await hfInset(P.hf, size.w - P.M.l - P.M.r, P.M, layout.fonts) : { t: 0, b: 0 });
+    const part = await footnotes((layout.frames.get(ids[k]) ?? []).map(p => (k ? { ...p, id: f.id } as Prim : p)), notes.foot, k ? P.M.t : f.y, size, P.M, f.id, layout.fonts, insets.get(P.hf));
+    if (P.start !== undefined) num = P.start - 1;
+    part.forEach((pr, j) => { cut.push(pr); sizes.push(size); num++; info.push({ hf: P.hf, M: P.M, label: pageLabel(num, P.fmt), first: j === 0, n: num }); });
     layout.frames.delete(ids[k]);
   }
   // headers and footers, then page numbers: part of the art, so a later save replaces them instead of adding more
-  if (hf) await headersAndFooters(cut, hf, sizes, M, f.id, layout.fonts);
+  if (info.some(x => x.hf)) await headersAndFooters(cut, info, sizes, f.id, layout.fonts);
   // page numbers on the pages that have no footer of their own (a first page's or even page's footer counts)
-  if (f.flow!.numbers) cut.forEach((pr, i) => !filled((hf ? hfFor(hf, i).footer : undefined)?.html) && pr.push({ t: 'text', id: f.id, x: sizes[i].w / 2, y: sizes[i].h - M.b / 2, s: String(i + 1), size: 9, color: '#5B6270', anchor: 'middle' }));
+  if (f.flow!.numbers) cut.forEach((pr, i) => { const x = info[i]; if (!filled((x.hf ? hfFor(x.hf, i, x.first, x.n).footer : undefined)?.html)) pr.push({ t: 'text', id: f.id, x: sizes[i].w / 2, y: sizes[i].h - x.M.b / 2, s: x.label, size: 9, color: '#5B6270', anchor: 'middle' }); });
   layout.frames.set(f.id, cut[0]);
   layout.pageArt = new Map(cut.slice(1).map((pr, k) => [k + 1, pr]));
   // the page each heading is on (for a table of contents)
   const headingPages: number[] = [];
   const refPages = new Map<string, number>();
-  cut.forEach((pr, i) => { for (const p of pr) if (p.t === 'run' && p.outline) { headingPages.push(i + 1); if (p.outline.hid && !refPages.has(p.outline.hid)) refPages.set(p.outline.hid, i + 1); } });
+  /* (the number the page shows, sections that start again counted as they do) */
+  cut.forEach((pr, i) => { const n = info[i].n; for (const p of pr) if (p.t === 'run' && p.outline) { headingPages.push(n); if (p.outline.hid && !refPages.has(p.outline.hid)) refPages.set(p.outline.hid, n); } });
   lastHeadingPages.set(f.id, refPages);
   return {
     headingPages, refPages,
@@ -290,17 +312,27 @@ async function footnotes(prims: Prim[], foot: { id: string; n: number; html: str
 /** Rich text with something in it (words or a picture), not only empty paragraphs. */
 const filled = (html?: string) => !!html && (/<img\b/i.test(html) || /data-field=/.test(html) || !!html.replace(/<[^>]+>/g, '').replace(/&nbsp;|\s/g, ''));
 /** A header's or footer's text for one page: its page-number fields filled in. */
-export function fillFields(html: string, page: number, pages: number): string {
+export function fillFields(html: string, page: number | string, pages: number): string {
   if (!/data-field=/.test(html)) return html;
   // on the parsed text, never by cutting the markup (an attribute's value could hold "</span>")
   const d = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
   for (const e of d.body.querySelectorAll<HTMLElement>('[data-field]')) e.textContent = e.dataset.field === 'pages' ? String(pages) : e.dataset.field === 'page' ? String(page) : '';
   return d.body.innerHTML;
 }
+/** A page number as a section writes it: 4, iv, IV, d or D (letters go on as aa, bb… past z, as in Word). */
+export function pageLabel(n: number, fmt: PageFmt = 'decimal'): string {
+  if (fmt === 'decimal' || n < 1) return String(n);
+  if (fmt === 'lowerLetter' || fmt === 'upperLetter') { const ch = String.fromCharCode(97 + ((n - 1) % 26)).repeat(Math.ceil(n / 26)); return fmt === 'upperLetter' ? ch.toUpperCase() : ch; }
+  if (n >= 4000) return String(n);
+  let out = '', v = n;
+  for (const [k, r] of [[1000, 'm'], [900, 'cm'], [500, 'd'], [400, 'cd'], [100, 'c'], [90, 'xc'], [50, 'l'], [40, 'xl'], [10, 'x'], [9, 'ix'], [5, 'v'], [4, 'iv'], [1, 'i']] as [number, string][]) while (v >= k) { out += r; v -= k; }
+  return fmt === 'upperRoman' ? out.toUpperCase() : out;
+}
 /** Which header and footer page i (0-based) has: the first page's, an even page's, or the usual ones. */
-export function hfFor(hf: HFSet, i: number) {
-  if (hf.titlePg && i === 0) return { header: hf.firstHeader, footer: hf.firstFooter };
-  if (hf.evenOdd && i % 2 === 1) return { header: hf.evenHeader, footer: hf.evenFooter };
+export function hfFor(hf: HFSet, i: number, first = i === 0, n = i + 1) {
+  /* the first page of its section, and pages numbered even (Word goes by the number, not the place) */
+  if (hf.titlePg && first) return { header: hf.firstHeader, footer: hf.firstFooter };
+  if (hf.evenOdd && n % 2 === 0) return { header: hf.evenHeader, footer: hf.evenFooter };
   return { header: hf.header, footer: hf.footer };
 }
 
@@ -322,15 +354,16 @@ async function hfInset(hf: HFSet, w: number, M: Margins, fonts: TextLayout['font
 }
 
 /** Draws each page's header in its top margin and its footer in its bottom margin, laid out across the text width. */
-async function headersAndFooters(cut: Prim[][], hf: HFSet, sizes: { w: number; h: number }[], M: Margins, id: string, fonts: TextLayout['fonts']) {
+async function headersAndFooters(cut: Prim[][], info: { hf?: HFSet; M: Margins; label: string; first: boolean; n: number }[], sizes: { w: number; h: number }[], id: string, fonts: TextLayout['fonts']) {
   const page = emptyPage(), at: { i: number; foot: boolean; fid: string }[] = [], n = cut.length;
   cut.forEach((_, i) => {
-    const v = hfFor(hf, i);
+    const { hf, M, label } = info[i]; if (!hf) return;
+    const v = hfFor(hf, i, info[i].first, info[i].n);
     for (const [part, foot] of [[v.header, false], [v.footer, true]] as const) {
       if (!filled(part?.html)) continue;
       const fid = `HF:${i}:${foot ? 'f' : 'h'}`;
       at.push({ i, foot, fid });
-      page.frames.push({ id: fid, x: M.l, y: foot ? 0 : hf.top ?? M.t / 2, w: sizes[i].w - M.l - M.r, h: 20, html: fillFields(part!.html, i + 1, n) });
+      page.frames.push({ id: fid, x: M.l, y: foot ? 0 : hf.top ?? M.t / 2, w: sizes[i].w - M.l - M.r, h: 20, html: fillFields(part!.html, label, n) });
     }
   });
   if (!at.length) return;
@@ -340,7 +373,7 @@ async function headersAndFooters(cut: Prim[][], hf: HFSet, sizes: { w: number; h
   for (const a of at) {
     let prims = laid.frames.get(a.fid) ?? [];
     // a footer sits with its last line its distance above the page's bottom edge
-    if (a.foot && prims.length) { const dy = sizes[a.i].h - (hf.bottom ?? M.b / 2) - Math.max(...prims.map(bottom)); prims = prims.map(p => ({ ...p, y: (p as { y: number }).y + dy } as Prim)); }
+    if (a.foot && prims.length) { const { hf, M } = info[a.i]; const dy = sizes[a.i].h - (hf!.bottom ?? M.b / 2) - Math.max(...prims.map(bottom)); prims = prims.map(p => ({ ...p, y: (p as { y: number }).y + dy } as Prim)); }
     /* a heading in a header is not one of the document's headings (contents, bookmarks) */
     cut[a.i].push(...prims.map(p => ({ ...p, id, ...('outline' in p ? { outline: undefined } : {}) } as Prim)));
   }

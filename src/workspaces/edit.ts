@@ -152,6 +152,7 @@ export function mountEdit(el: HTMLElement) {
           <button class="rb wide press" data-cmd="hdrftr" title="${esc(t('Header, footer and page numbers'))}">${ic('<rect x="5" y="3" width="14" height="18" rx="1"/><path d="M8 6.5h8M8 17.5h8"/>')}${esc(t('Header'))}</button>
           <button class="rb wide press" data-pop="spelling" title="${esc(t('Spelling: on or off, and the language checked'))}">${ic('<path d="M4 17 8 7l4 10M5.5 13.5h5"/><path d="m13 15 3 3 5-6"/>')}${esc(t('Spelling'))}</button>
           <button class="rb wide press" data-cmd="wordcount" title="${esc(t('Words, characters and paragraphs'))}">${ic('<path d="M4 6h16M4 10h16M4 14h10M4 18h7"/>')}${esc(t('Count'))}</button>
+          <button class="rb wide press" data-cmd="section" title="${esc(t('This section: its margins, page numbers and headers, or a new section from here'))}">${ic('<path d="M4 4h16M4 9h16M4 15h16M4 20h16"/><path d="M2 12h20" stroke-dasharray="2 2"/>')}${esc(t('Section'))}</button>
           <button class="rb wide press" data-cmd="pbreak" title="${esc(t('Page break (Ctrl+Enter)'))}">${ic('<path d="M5 4v5h14V4M5 20v-5h14v5"/><path d="M3 12h3M9 12h2M14 12h2M19 12h2"/>')}${esc(t('Break'))}</button>
         </div>
         <span class="rlabel">${esc(t('Page'))}</span>
@@ -504,6 +505,75 @@ function wireRibbon() {
   rb.addEventListener('pointerdown', () => W.saveSel(), true);
 }
 
+/** The section ids from the document's start to the cursor's section ('' is the first section, which has none). */
+function sectionChain(): string[] {
+  const ed = docEditor(), sel = getSelection(), at = sel?.anchorNode;
+  if (!ed) return [];
+  let top: Node | null = at && ed.contains(at) ? at : null;
+  while (top && top.parentNode !== ed) top = top.parentNode;
+  const out: string[] = [];
+  for (const el of ed.querySelectorAll<HTMLElement>(':scope > [data-sect][data-sid]')) {
+    if (top && el !== top && !(el.compareDocumentPosition(top) & Node.DOCUMENT_POSITION_FOLLOWING)) break;
+    if (!top) break;
+    out.push(el.dataset.sid!);
+  }
+  return out;
+}
+/** The section the cursor is in: its margins, page numbers and own headers; or a new section started at the cursor. */
+async function sectionForm() {
+  const pages = drawings.allPages(docId()), f0 = flowFrame(pages.get(0));
+  if (!f0) { toast(t('Sections belong to documents: start one with New, Document.')); return; }
+  W.restoreSel();
+  const chain = sectionChain(), sid = chain[chain.length - 1] ?? '', fl = f0.flow!;
+  const own = sid ? fl.sects?.[sid] : undefined;
+  /* the margins it has now: its own, else those of the sections before it */
+  const M0: [number, number, number, number] = [fl.margin, fl.sides?.[0] ?? fl.margin, fl.sides?.[1] ?? fl.margin, fl.sides?.[2] ?? fl.margin];
+  const mar = [...chain].reverse().map(id => fl.sects?.[id]?.margins).find(Boolean) ?? M0;
+  const { PAGE_FMTS } = await import('../draw/model');
+  const fmtName: Record<string, string> = { decimal: '1, 2, 3', lowerRoman: 'i, ii, iii', upperRoman: 'I, II, III', lowerLetter: 'a, b, c', upperLetter: 'A, B, C' };
+  const { askForm } = await import('../app/form');
+  const v = await askForm(t('Section'), [
+    { k: 'check', id: 'new', label: t('Start a new section at the cursor (on a new page)'), value: false },
+    { k: 'number', id: 'l', label: t('Left margin'), value: mar[0], min: 0, max: 300, unit: 'pt' },
+    { k: 'number', id: 't', label: t('Top margin'), value: mar[1], min: 0, max: 300, unit: 'pt' },
+    { k: 'number', id: 'r', label: t('Right margin'), value: mar[2], min: 0, max: 300, unit: 'pt' },
+    { k: 'number', id: 'b', label: t('Bottom margin'), value: mar[3], min: 0, max: 300, unit: 'pt' },
+    { k: 'text', id: 'start', label: t('Page numbers start at (empty: they go on)'), value: String((sid ? own?.start : fl.pageStart) ?? ''), raw: true },
+    { k: 'select', id: 'fmt', label: t('Page numbers as'), value: (sid ? own?.fmt : fl.pageFmt) ?? 'decimal', raw: true, options: PAGE_FMTS.map(k => [k, fmtName[k]] as [string, string]) },
+    { k: 'check', id: 'own', label: t('Its own headers and footers (not those of the section before)'), value: !!own?.hf },
+  ], t('Apply'), t('A section is a part of the document with its own margins, page numbers and headers, starting on a new page.'));
+  if (!v) return;
+  const start = String(v.start ?? '').trim();
+  if (start && !/^\d{1,4}$/.test(start)) { toast(t('Type a whole number for where the page numbers start, or leave it empty.')); return; }
+  const m: [number, number, number, number] = [Number(v.l), Number(v.t), Number(v.r), Number(v.b)];
+  let target = sid;
+  if (v.new) {
+    /* the new section's first paragraph carries its paper (that of the section it is cut from) and its id */
+    const ed = docEditor(), prevMark = chain.length ? ed?.querySelector<HTMLElement>(`[data-sid="${CSS.escape(sid)}"]`)?.dataset.sect : undefined;
+    const paper = prevMark ?? `${fl.paper ?? 'a4'}${fl.landscape ? '-land' : ''}`;
+    target = `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    W.insertHtml(`<p data-style="normal" data-break="1" data-sect="${paper}" data-sid="${target}" style="margin:0"><br></p>`);
+  }
+  drawings.change(docId(), 0, q => {
+    const f = flowFrame(q); if (!f) return;
+    const F = f.flow!;
+    if (!target) {
+      /* the first section: the document's own settings */
+      F.margin = m[0]; F.sides = [m[1], m[2], m[3]]; f.x = m[0]; f.y = m[1]; f.w = flowSize(F)[0] - m[0] - m[2];
+      if (start) F.pageStart = Number(start); else delete F.pageStart;
+      if (v.fmt && v.fmt !== 'decimal') F.pageFmt = v.fmt as typeof F.pageFmt; else delete F.pageFmt;
+      return;
+    }
+    const sects = F.sects ?? (F.sects = {}), sc = sects[target] ?? (sects[target] = {});
+    sc.margins = m;
+    if (start) sc.start = Number(start); else delete sc.start;
+    if (v.fmt && v.fmt !== 'decimal') sc.fmt = v.fmt as typeof sc.fmt; else delete sc.fmt;
+    /* its own headers start as a copy of those it went on with, to change from there */
+    if (v.own && !sc.hf) { const from = [...chain].reverse().find(id => id !== target && F.sects?.[id]?.hf); sc.hf = structuredClone(from ? F.sects![from].hf! : F.hf ?? {}); }
+    if (!v.own) delete sc.hf;
+  });
+  after();
+}
 function after() { const f = W.activeFrame(); const id = f?.closest<HTMLElement>('.ork-box')?.dataset.id; if (id) schedule(id); updateRibbon(); }
 
 function run(cmd: string) {
@@ -655,14 +725,22 @@ function run(cmd: string) {
   if (cmd === 'hdrftr') {
     const f0 = flowFrame(drawings.allPages(docId()).get(0));
     if (!f0) { toast(t('Headers and footers belong to documents: start one with New, Document.')); return; }
+    /* the headers of the section the cursor is in: its own, or those of the section before that it goes on with */
+    const chain = sectionChain(), src = [...chain].reverse().find(id => f0.flow!.sects?.[id]?.hf) ?? '';
     void import('../office/hf-edit').then(async m => {
-      const got = await m.editHeaders(f0.flow!.hf, !!f0.flow!.numbers);
+      const got = await m.editHeaders(src ? f0.flow!.sects![src].hf : f0.flow!.hf, !!f0.flow!.numbers);
       if (got === null) return;
-      drawings.change(docId(), 0, q => { const f = flowFrame(q); if (f) { if (got.hf) f.flow!.hf = got.hf; else delete f.flow!.hf; f.flow!.numbers = got.numbers || undefined; } });
+      drawings.change(docId(), 0, q => {
+        const f = flowFrame(q); if (!f) return;
+        if (src) { const sc = f.flow!.sects?.[src]; if (sc) sc.hf = got.hf ?? {}; }
+        else if (got.hf) f.flow!.hf = got.hf; else delete f.flow!.hf;
+        f.flow!.numbers = got.numbers || undefined;
+      });
       after();
     });
     return;
   }
+  if (cmd === 'section') { void sectionForm(); return; }
   if (cmd === 'pnum') { change(q => { const f = flowFrame(q); if (f) f.flow!.numbers = !f.flow!.numbers; }); return; }
   if (cmd === 'pbreak') { if (W.restoreSel() || W.activeFrame()) { W.insertHtml('<p data-break="1" style="break-before:page;margin:0"><br></p>'); after(); } return; }
   if (cmd === 'lockbox' && selBox) { const id = selBox; change(q => { const f = q.frames.find(x => x.id === id); if (f) f.lock = !f.lock; }); return; }
@@ -703,7 +781,7 @@ function updateRibbon() {
   $('[data-g="table"]', root)!.hidden = !inTable;
   if (inTable) {
     const t = W.currentCell()?.closest('table') as HTMLTableElement | null;
-    root.querySelectorAll<HTMLInputElement>('[data-topt]').forEach(c => (c.checked = c.dataset.topt === 'repeat' ? t?.dataset.repeat === '1' : t?.dataset[c.dataset.topt as 'header' | 'banded'] !== '0'));
+    root.querySelectorAll<HTMLInputElement>('[data-topt]').forEach(c => (c.checked = c.dataset.topt === 'repeat' ? !!Number(t?.dataset.repeat) : t?.dataset[c.dataset.topt as 'header' | 'banded'] !== '0'));
   }
   const box = selBox ? page().frames.find(x => x.id === selBox && !x.flow) : null;
   $('[data-g="box"]', root)!.hidden = !box;
@@ -831,7 +909,9 @@ function applyPop(kind: string, v: string) {
     // each selected paragraph a row, cut at tabs (or commas when there are none)
     if (!W.restoreSel()) { toast(t('Select the lines to make into a table first.')); return; }
     const txt = getSelection()?.toString() ?? '';
-    if (W.textToTable(txt.includes('\t') ? '\t' : ',') === false) toast(t('Select the lines to make into a table first.'));
+    const made = W.textToTable(txt.includes('\t') ? '\t' : ',');
+    if (made === false) toast(t('Select the lines to make into a table first.'));
+    else if (made === 'table') toast(t('The selection takes in a table: select only the lines to make into one.'));
     after(); return;
   }
   if (kind === 'table') {
@@ -983,6 +1063,7 @@ function replaceAll() {
   for (const id of [...commitTimers.keys()]) flush(id);
   const on = (k: string) => !!pop.querySelector<HTMLInputElement>(`[data-r="${k}"]`)?.checked;
   const re = findPattern(text, { matchCase: on('case'), whole: on('whole'), wild: on('wild') });
+  if (!re) { toast(t('Type some words besides * to find.')); return; }
   let n = 0;
   for (const [i, p] of drawings.allPages(docId())) {
     const next = structuredClone(p), k = replaceInPage(next, re, rep);

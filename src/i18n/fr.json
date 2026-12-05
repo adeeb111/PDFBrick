@@ -6749,5 +6749,19 @@
   },
   "Product": "Produit",
   "Count numbers": "Nombre de valeurs numériques",
-  "Type a whole number of rows, or a percent such as 10%.": "Saisissez un nombre entier de lignes, ou un pourcentage comme 10 %."
+  "Type a whole number of rows, or a percent such as 10%.": "Saisissez un nombre entier de lignes, ou un pourcentage comme 10 %.",
+  "Top margin": "Marge du haut",
+  "Bottom margin": "Marge du bas",
+  "Left margin": "Marge de gauche",
+  "Right margin": "Marge de droite",
+  "Start a new section at the cursor (on a new page)": "Commencer une nouvelle section au curseur (sur une nouvelle page)",
+  "This section: its margins, page numbers and headers, or a new section from here": "Cette section : ses marges, numéros de page et en-têtes, ou une nouvelle section à partir d’ici",
+  "Its own headers and footers (not those of the section before)": "Ses propres en-têtes et pieds de page (pas ceux de la section précédente)",
+  "Page numbers start at (empty: they go on)": "Les numéros de page commencent à (vide : ils continuent)",
+  "A section is a part of the document with its own margins, page numbers and headers, starting on a new page.": "Une section est une partie du document avec ses propres marges, numéros de page et en-têtes, qui commence sur une nouvelle page.",
+  "Type a whole number for where the page numbers start, or leave it empty.": "Saisissez un nombre entier pour le début des numéros de page, ou laissez vide.",
+  "Sections belong to documents: start one with New, Document.": "Les sections appartiennent aux documents : créez-en un avec Nouveau, Document.",
+  "Page numbers as": "Numéros de page en",
+  "Type some words besides * to find.": "Saisissez des mots en plus de * à rechercher.",
+  "The selection takes in a table: select only the lines to make into one.": "La sélection contient un tableau : sélectionnez seulement les lignes à convertir."
 }
