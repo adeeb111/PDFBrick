@@ -462,7 +462,10 @@
 .fmenu .fbtns .primary { background: #A6321F; color: #fff; }
 @media (hover: hover) { .fmenu .fbtns .primary:hover { background: #8E2A1A; } }
 .fmenu .fbtns .secondary { border: 1px solid #C9CED6; background: #fff; }
-.cell.frozen { z-index: 2; background: #fff; border-bottom: 2px solid #B8C0CC; }
+.cell.frozen { z-index: 2; background: #fff; }
+.cell.frozen.fedge { border-bottom: 2px solid #B8C0CC; }
+.cell.frozen.fcol { border-inline-end: 2px solid #B8C0CC; }
+.cell.frozen.corner { z-index: 3; }
 .gsel { position: absolute; z-index: 2; border: 2px solid #A6321F; background: rgb(166 50 31 / .06); pointer-events: none; }
 .cedit { position: absolute; z-index: 4; height: 24px; padding: 0 3px; border: 2px solid #A6321F; background: #fff; color: #16181D; font: inherit; outline: none; box-shadow: 0 2px 8px rgb(0 0 0 / .15); }
 .tabsbar { display: flex; align-items: center; gap: 4px; padding: 4px 10px; border-top: 1px solid var(--line); background: var(--bg); }
@@ -631,6 +634,7 @@ body { touch-action: pan-x pan-y; }
 .chartbar { position: absolute; top: -34px; inset-inline-end: 0; display: flex; opacity: 0; transition: opacity 150ms ease; gap: 2px; padding: 3px; border-radius: 8px; background: var(--surface); box-shadow: 0 0 0 1px var(--line-strong); cursor: default; }
 .chart:focus-within .chartbar, :root[data-touch="true"] .chartbar { opacity: 1; } @media (hover: hover) { .chart:hover .chartbar { opacity: 1; } }
 .chartbar .rb { font-size: 12px; padding: 0 7px; }
+.chartbar select { height: 24px; padding: 0 4px; font: inherit; font-size: 12px; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 4px; }
 .chartbar .rb[aria-pressed="true"] { background: var(--accent-tint); color: var(--accent-text); }
 .projwrap { position: relative; align-self: center; margin-inline-end: 4px; }
 .projchip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--text); font-weight: 500; max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1975,3 +1979,4 @@ body.audience-page { margin: 0; background: #000; overflow: hidden; }
 .aud .stage img, .aud .aud-svg, .aud .aud-svg svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .aud-wait { color: #9AA1AD; font: 15px system-ui, sans-serif; }
 body.audience-page.black .stage { visibility: hidden; }
+.cell .spark { position: absolute; inset: 0; pointer-events: none; }

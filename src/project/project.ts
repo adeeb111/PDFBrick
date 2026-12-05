@@ -8,7 +8,7 @@ import { controller, state, refresh, unsavedElsewhere } from '../app/state';
 import { toast, download, esc } from '../app/dom';
 import { drawings } from '../draw/store';
 import type { DPage, LiveRef } from '../draw/model';
-import { bookToJson, bookFromJson, key, used, type Sheet } from '../office/sheet-io';
+import { bookToJson, bookFromJson, key, used, formulaCells, type Sheet } from '../office/sheet-io';
 import { t, tn } from '../i18n/i18n';
 
 export interface Workbook { id: string; name: string; book: Sheet[] }
@@ -141,17 +141,17 @@ async function liveValueOf(ref: LiveRef): Promise<{ text?: string; src?: string 
   const sheet = findSheet(wb, ref);
   if (!sheet) { broken.add(`${wb.name} › ${ref.sheet}`); return null; }
   const { Calc, show, cellFmt } = await import('../office/formula');
-  const calc = new Calc({ names: (sn: string) => wb.book.find(b => b.name === sn)?.names, raw: (sn, r, c) => wb.book.find(b => b.name === sn)?.cells.get(key(r, c)) ?? '', extent: (sn: string) => { const sh = wb.book.find(b => b.name === sn); return sh ? used(sh) : { rows: 0, cols: 0 }; }, sheets: () => wb.book.map(b => b.name), text: (sn, r, c) => wb.book.find(b => b.name === sn)?.styles.get(key(r, c))?.fmt === 'text' });
-  const cell = (r: number, c: number) => (sheet.cells.has(key(r, c)) ? show(calc.value(sheet.name, r, c), cellFmt(sheet.cells.get(key(r, c)), sheet.styles.get(key(r, c))?.fmt), sheet.styles.get(key(r, c))?.cur) : '');
+  const calc = new Calc({ formulas: (sn: string) => formulaCells(wb.book.find(b => b.name === sn)), names: (sn: string) => wb.book.find(b => b.name === sn)?.names, raw: (sn, r, c) => wb.book.find(b => b.name === sn)?.cells.get(key(r, c)) ?? '', extent: (sn: string) => { const sh = wb.book.find(b => b.name === sn); return sh ? used(sh) : { rows: 0, cols: 0 }; }, sheets: () => wb.book.map(b => b.name), text: (sn, r, c) => wb.book.find(b => b.name === sn)?.styles.get(key(r, c))?.fmt === 'text' });
+  const cell = (r: number, c: number) => (sheet.cells.has(key(r, c)) || calc.spilled(sheet.name, r, c) ? show(calc.value(sheet.name, r, c), cellFmt(sheet.cells.get(key(r, c)), sheet.styles.get(key(r, c))?.fmt), sheet.styles.get(key(r, c))?.cur) : '');
   if (!ref.chart) return { text: cell(ref.range.r, ref.range.c) };
   const R = ref.range, size = (R.r2 - R.r + 1) * (R.c2 - R.c + 1);
   if (![R.r, R.r2, R.c, R.c2].every(Number.isInteger) || R.r < 0 || R.c < 0 || size <= 0 || size > MAX_LIVE_CELLS) { broken.add(liveWhere(ref)); return null; }
   const { chartSvg, chartData, chartPng } = await import('../office/chart');
   const cells: string[][] = [];
-  for (let r = ref.range.r; r <= ref.range.r2; r++) { const row: string[] = []; for (let c = ref.range.c; c <= ref.range.c2; c++) row.push(sheet.cells.has(key(r, c)) ? show(calc.value(sheet.name, r, c), cellFmt(sheet.cells.get(key(r, c)))) : ''); cells.push(row); }
+  for (let r = ref.range.r; r <= ref.range.r2; r++) { const row: string[] = []; for (let c = ref.range.c; c <= ref.range.c2; c++) row.push(sheet.cells.has(key(r, c)) || calc.spilled(sheet.name, r, c) ? show(calc.value(sheet.name, r, c), calc.fmtAt(sheet.name, r, c, cellFmt(sheet.cells.get(key(r, c))))) : ''); cells.push(row); }
   const num = (v: string) => (v.trim() !== '' && !isNaN(Number(v.replace(/[,$€£%\s]/g, ''))) ? Number(v.replace(/[,$€£%\s]/g, '')) : null);
   // the same chart drawn from the same values is drawn once (Sources checks every item; a redraw is slow)
-  const svg = chartSvg(ref.chart.type, chartData(cells, num), ref.chart.title, ref.chart.w, ref.chart.h);
+  const svg = chartSvg(ref.chart.type, chartData(cells, num), ref.chart.title, ref.chart.w, ref.chart.h, ref.chart.opts);
   let src = drawn.get(svg);
   if (!src) { src = (await chartPng(svg)).src; drawn.set(svg, src); if (drawn.size > 40) drawn.delete(drawn.keys().next().value!); }
   return { src };

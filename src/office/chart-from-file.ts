@@ -1,7 +1,7 @@
 // "Chart from Excel": pick a spreadsheet, choose the cells and the kind of chart, and get a picture of the chart for a
 // drawing or a document. A workbook kept in a project can chart live instead (Sheets ▸ Chart ▸ Brick).
 import { esc, toast, readFiles } from '../app/dom';
-import { chartSvg, chartData, chartPng, type ChartType } from './chart';
+import { chartSvg, chartData, chartPng, chartName, type ChartType } from './chart';
 import { Calc, show, addr, parseRef } from './formula';
 import { newSheet, key, used, formulaCells, parseDelimited, guessSeparator, readXlsx, type Sheet } from './sheet-io';
 import { decodeText } from '../formats/registry';
@@ -80,7 +80,7 @@ export async function chartFromFile(): Promise<{ src: string; w: number; h: numb
         ${sheets.length > 1 ? `<label class="lbl" for="ch-sheet">${t('Sheet')}</label><select id="ch-sheet">${sheets.map((s, i) => `<option value="${i}">${esc(s.name)}</option>`).join('')}</select>` : ''}
         <label class="lbl" for="ch-range">${t('Cells')}</label><input id="ch-range" value="${range}" spellcheck="false" autocomplete="off">
         <p class="hint">${t('The first row and column are used as names when they hold text.')}</p>
-        <span class="lbl">${t('Kind')}</span><div class="seg" role="radiogroup" aria-label="${esc(t('Kind of chart'))}">${(['bar', 'line', 'pie'] as const).map(k => `<button type="button" role="radio" data-t="${k}" aria-checked="${k === type}">${k === 'bar' ? t('Bar') : k === 'line' ? t('Line') : t('Pie')}</button>`).join('')}</div>
+        <span class="lbl">${t('Kind')}</span><div class="seg" role="radiogroup" aria-label="${esc(t('Kind of chart'))}">${(['bar', 'hbar', 'line', 'area', 'pie'] as const).map(k => `<button type="button" role="radio" data-t="${k}" aria-checked="${k === type}">${esc(chartName(k))}</button>`).join('')}</div>
         <label class="lbl" for="ch-title">${t('Title')}</label><input id="ch-title" value="${esc(title)}" autocomplete="off">
       </div><div class="chartprev" aria-live="polite"></div></div>
       <div class="row"><button type="button" class="secondary press" data-x>${t('Cancel')}</button><button class="primary press">${t('Add chart')}</button></div></form>`;

@@ -5,10 +5,14 @@ import { parseSafeXml } from '../formats/zip';
 
 const byLocal = (el: Document | Element, n: string) => [...el.getElementsByTagName('*')].filter(e => e.localName === n);
 
-export type ChartType = 'bar' | 'line' | 'pie';
+export type ChartType = 'bar' | 'hbar' | 'stacked' | 'line' | 'area' | 'scatter' | 'pie' | 'histogram';
+/** A kind of chart's name, as offered. */
+export const chartName = (k: ChartType) => ({ bar: t('Column'), hbar: t('Bar'), stacked: t('Stacked column'), line: t('Line'), area: t('Area'), scatter: t('Scatter'), pie: t('Pie'), histogram: t('Histogram') })[k];
+/** Every kind of chart, in the order they are offered. */
+export const CHART_TYPES: ChartType[] = ['bar', 'hbar', 'stacked', 'line', 'area', 'scatter', 'pie', 'histogram'];
 /** A blank cell is null: a line has a gap there and a bar is left out, never a made-up zero. */
 export interface ChartData { labels: string[]; series: { name: string; values: (number | null)[] }[]; /** written after each axis number (%) */ unit?: string }
-export interface Chart { id: string; type: ChartType; title: string; range: { r: number; c: number; r2: number; c2: number }; x: number; y: number; w: number; h: number }
+export interface Chart { id: string; type: ChartType; title: string; range: { r: number; c: number; r2: number; c2: number }; x: number; y: number; w: number; h: number; opts?: ChartOpts }
 
 export const PALETTE = ['#A6321F', '#3F6E95', '#3B7A57', '#B7791F', '#6B5CA5', '#5B6270'];
 
@@ -52,10 +56,63 @@ const fmt = (n: number, step = 1) => {
 const legendRows = (n: number, W: number) => Math.ceil(n / Math.max(1, Math.floor((W - 20) / 96)));
 const FONT = 'font-family="Inter, Segoe UI, Noto Sans, sans-serif"';
 
-export function chartSvg(type: ChartType, d: ChartData, title: string, W: number, H: number): string {
+/** How a chart looks beyond its kind: axis titles, where its key goes, values on the points, a trend line and how its
+ *  numbers read. */
+export interface ChartOpts { xTitle?: string; yTitle?: string; legend?: 'bottom' | 'top' | 'right' | 'none'; labels?: boolean; trend?: boolean; fmt?: 'general' | 'number' | 'percent' | 'currency' }
+
+/** A number as the chart's format shows it. */
+function fmtAs(n: number, step: number, f: ChartOpts['fmt']): string {
+  if (f === 'percent') return `${+(n * 100).toFixed(Math.min(6, Math.max(0, -Math.floor(Math.log10(step * 100)) + 1)))}%`;
+  if (f === 'currency') return `${n < 0 ? '-' : ''}$${fmt(Math.abs(n), step)}`;
+  if (f === 'number' && Math.abs(n) < 1e3) return n.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  return fmt(n, step);
+}
+
+/** Many numbers in bins of equal width (Scott's rule, as Excel's histogram): one series of counts. */
+export function histogram(d: ChartData): ChartData {
+  const all = d.series.flatMap(s => s.values).filter((v): v is number => v !== null);
+  if (!all.length) return { labels: [], series: [] };
+  const lo = Math.min(...all), hi = Math.max(...all), n = all.length;
+  const mean = all.reduce((a, b) => a + b, 0) / n, sd = Math.sqrt(all.reduce((a, b) => a + (b - mean) ** 2, 0) / n);
+  let k = hi > lo && sd > 0 ? Math.ceil((hi - lo) / (3.49 * sd / Math.cbrt(n))) : 1;
+  k = Math.max(1, Math.min(50, k));
+  const w = (hi - lo) / k || 1, counts = new Array<number>(k).fill(0);
+  for (const v of all) counts[Math.min(k - 1, Math.floor((v - lo) / w))]++;
+  const step = niceStep(w * k);
+  const labels = counts.map((_, i) => `${fmt(lo + i * w, step / 10)}–${fmt(lo + (i + 1) * w, step / 10)}`);
+  return { labels, series: [{ name: t('Count'), values: counts }] };
+}
+
+/** A straight line through points by least squares: its value at x, or null when it cannot be drawn. */
+export function trendOf(xs: number[], ys: (number | null)[]): ((x: number) => number) | null {
+  const p = xs.map((x, i) => [x, ys[i]] as const).filter((q): q is readonly [number, number] => q[1] !== null);
+  if (p.length < 2) return null;
+  const mx = p.reduce((a, q) => a + q[0], 0) / p.length, my = p.reduce((a, q) => a + q[1], 0) / p.length;
+  const sxx = p.reduce((a, q) => a + (q[0] - mx) ** 2, 0); if (!sxx) return null;
+  const b = p.reduce((a, q) => a + (q[0] - mx) * (q[1] - my), 0) / sxx;
+  return x => my + b * (x - mx);
+}
+
+export function chartSvg(type: ChartType, d: ChartData, title: string, W: number, H: number, o: ChartOpts = {}): string {
+  if (type === 'histogram') d = histogram(d);
+  /* a scatter plots numbers against numbers: the labels when they are numbers, otherwise the first series */
+  let xs: number[] | null = null;
+  if (type === 'scatter') {
+    // (two or more series: the first is the x values, as Excel takes a block of numbers; one: its labels when they are
+    // numbers, else 1, 2, 3)
+    const lab = d.labels.map(l => Number(String(l).replace(/[,\s]/g, '')));
+    if (d.series.length >= 2) { xs = d.series[0].values.map(v => v ?? NaN); d = { ...d, series: d.series.slice(1) }; }
+    else if (d.labels.length && lab.every(Number.isFinite)) xs = lab;
+    else xs = d.labels.map((_, i) => i + 1);
+  }
   const names = type === 'pie' ? d.labels : d.series.map(s => s.name);
-  const top = title ? 34 : 14, legendH = d.series.length > 1 || type === 'pie' ? 8 + 14 * legendRows(names.length, W) : 0;
-  const head = title ? `<text x="${W / 2}" y="22" text-anchor="middle" font-size="14" font-weight="600" fill="#1C1E22">${esc(title)}</text>` : '';
+  const showKey = o.legend ? o.legend !== 'none' : d.series.length > 1 || type === 'pie';
+  const where = showKey ? o.legend && o.legend !== 'none' ? o.legend : 'bottom' : 'none';
+  const keyW = where === 'right' ? Math.min(150, Math.max(70, W * 0.28)) : 0;
+  const keyH = where === 'bottom' || where === 'top' ? 8 + 14 * legendRows(names.length, W) : 0;
+  const top = (title ? 34 : 14) + (where === 'top' ? keyH : 0);
+  const head = title ? `<text x="${(W - keyW) / 2}" y="22" text-anchor="middle" font-size="14" font-weight="600" fill="#1C1E22">${esc(title)}</text>` : '';
+  const key = where === 'none' ? '' : where === 'right' ? legendRight(names, W, keyW, top, H) : legend(names, W, where === 'top' ? (title ? 34 : 14) + keyH - 4 : H);
   let body = '';
   if (!d.series.length || !d.labels.length) body = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" font-size="12" fill="#5B6270">${esc(t('Select numbers to chart'))}</text>`;
   else if (type === 'pie') {
@@ -64,9 +121,9 @@ export function chartSvg(type: ChartType, d: ChartData, title: string, W: number
     const neg = d.labels.filter((_, i) => (raw[i] ?? 0) < 0), notes: string[] = [];
     if (d.series.length > 1) notes.push(tn(d.series.length - 1, 'Only {name} is shown; a pie draws one series ({n} more not drawn).', 'Only {name} is shown; a pie draws one series ({n} more not drawn).', { name: d.series[0].name }));
     if (neg.length) notes.push(t('Negative values cannot be slices and are left out: {names}.', { names: neg.slice(0, 3).join(', ') + (neg.length > 3 ? '…' : '') }));
-    const noteH = notes.length * 13;
-    const cx = W / 2, cy = top + noteH + (H - top - noteH - legendH) / 2, r = Math.max(10, Math.min(W, H - top - noteH - legendH) / 2 - 8);
-    body += notes.map((n, i) => `<text x="${W / 2}" y="${top + 10 + i * 13}" text-anchor="middle" font-size="10" fill="#8A4B0F">${esc(n)}</text>`).join('');
+    const noteH = notes.length * 13, legendH = where === 'bottom' ? keyH : 0, PW = W - keyW;
+    const cx = PW / 2, cy = top + noteH + (H - top - noteH - legendH) / 2, r = Math.max(10, Math.min(PW, H - top - noteH - legendH) / 2 - 8);
+    body += notes.map((n, i) => `<text x="${PW / 2}" y="${top + 10 + i * 13}" text-anchor="middle" font-size="10" fill="#8A4B0F">${esc(n)}</text>`).join('');
     let a = -Math.PI / 2;
     body += vals.map((v, i) => {
       const da = (v / total) * Math.PI * 2, a2 = a + da;
@@ -74,42 +131,108 @@ export function chartSvg(type: ChartType, d: ChartData, title: string, W: number
       const path = da >= Math.PI * 2 - 1e-6 ? `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${PALETTE[i % PALETTE.length]}"/>`
         : `<path d="M${cx} ${cy} L${p(a)} A${r} ${r} 0 ${da > Math.PI ? 1 : 0} 1 ${p(a2)} Z" fill="${PALETTE[i % PALETTE.length]}" stroke="#fff" stroke-width="1.5"/>`;
       const mid = a + da / 2, pct = Math.round((v / total) * 100);
-      const lab = pct >= 6 ? `<text x="${(cx + r * 0.62 * Math.cos(mid)).toFixed(1)}" y="${(cy + r * 0.62 * Math.sin(mid) + 4).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="600" fill="#fff">${pct}%</text>` : '';
+      const shown = o.labels ? fmtAs(v, 1, o.fmt) : `${pct}%`;
+      const lab = pct >= 6 ? `<text x="${(cx + r * 0.62 * Math.cos(mid)).toFixed(1)}" y="${(cy + r * 0.62 * Math.sin(mid) + 4).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="600" fill="#fff">${esc(shown)}</text>` : '';
       a = a2; return path + lab;
     }).join('');
-    body += legend(names, W, H);
   } else {
-    const L = 44, R = 12, B = 26 + legendH, T = top + 6, pw = W - L - R, ph = H - T - B;
+    const flip = type === 'hbar', stacked = type === 'stacked', n = d.labels.length;
+    const longest = Math.max(...d.labels.map(l => Math.min(16, String(l).length)));
+    const L = (flip ? Math.min(W * 0.35, 12 + longest * 6) : 44) + (o.yTitle ? 16 : 0), R = 12 + keyW;
+    const B = 26 + (where === 'bottom' ? keyH : 0) + (o.xTitle ? 16 : 0), T = top + 6 + (o.labels ? 8 : 0);
+    const pw = Math.max(10, W - L - R), ph = Math.max(10, H - T - B);
+    /* the value range: stacked bars by their totals above and below zero */
     let max = 0, min = 0;
-    for (const s of d.series) for (const v of s.values) if (v !== null) { if (v > max) max = v; if (v < min) min = v; }
+    if (stacked) for (let i = 0; i < n; i++) { let up = 0, dn = 0; for (const s of d.series) { const v = s.values[i]; if (v !== null && v !== undefined) { if (v > 0) up += v; else dn += v; } } max = Math.max(max, up); min = Math.min(min, dn); }
+    else for (const s of d.series) for (const v of s.values) if (v !== null) { if (v > max) max = v; if (v < min) min = v; }
+    if (type === 'scatter') { min = Math.min(...d.series.flatMap(s => s.values.filter((v): v is number => v !== null)), min); }
     const step = niceStep(max - min || 1), lo = Math.floor(min / step) * step;
     // the axis always spans at least one step: a series whose values are all the same still draws
     let hi = Math.ceil(max / step) * step || step;
     if (!(hi > lo)) hi = lo + step;
-    const y = (v: number) => T + ph - ((v - lo) / (hi - lo)) * ph;
-    for (let v = lo; v <= hi + step / 2; v += step) body += `<line x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="#E3E6EB"/><text x="${L - 6}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end" font-size="10" fill="#5B6270">${fmt(v, step)}${esc(d.unit ?? '')}</text>`;
-    const n = d.labels.length, slot = pw / n, every = Math.ceil(n / Math.max(1, Math.floor(pw / 56)));
-    d.labels.forEach((l, i) => { if (i % every === 0) body += `<text x="${(L + slot * (i + 0.5)).toFixed(1)}" y="${T + ph + 16}" text-anchor="middle" font-size="10" fill="#5B6270">${esc(l.length > 12 ? `${l.slice(0, 11)}…` : l)}</text>`; });
-    if (type === 'bar') {
-      const k = d.series.length, bw = Math.max(2, (slot * 0.72) / k);
-      d.series.forEach((s, si) => s.values.forEach((v, i) => {
-        if (v === null) return;
-        const x = L + slot * i + slot * 0.14 + bw * si, y0 = y(Math.max(0, v)), y1 = y(Math.min(0, v));
-        body += `<rect x="${x.toFixed(1)}" y="${y0.toFixed(1)}" width="${(bw - 1).toFixed(1)}" height="${Math.max(0.5, y1 - y0).toFixed(1)}" rx="1.5" fill="${PALETTE[si % PALETTE.length]}"/>`;
-      }));
-    } else {
+    /* the value axis runs up the chart, or across it for horizontal bars */
+    const vPos = (v: number) => (flip ? L + ((v - lo) / (hi - lo)) * pw : T + ph - ((v - lo) / (hi - lo)) * ph);
+    for (let v = lo; v <= hi + step / 2; v += step) {
+      const p = vPos(v).toFixed(1), txt = `${fmtAs(v, step, o.fmt)}${esc(d.unit ?? '')}`;
+      body += flip ? `<line x1="${p}" x2="${p}" y1="${T}" y2="${T + ph}" stroke="#E3E6EB"/><text x="${p}" y="${T + ph + 14}" text-anchor="middle" font-size="10" fill="#5B6270">${txt}</text>`
+        : `<line x1="${L}" x2="${L + pw}" y1="${p}" y2="${p}" stroke="#E3E6EB"/><text x="${L - 6}" y="${(Number(p) + 4).toFixed(1)}" text-anchor="end" font-size="10" fill="#5B6270">${txt}</text>`;
+    }
+    const color = (si: number) => PALETTE[si % PALETTE.length];
+    const label = (x: number, y: number, v: number, anchor = 'middle') => (o.labels ? `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="${anchor}" font-size="9" fill="#3F4652">${esc(fmtAs(v, step / 10, o.fmt))}</text>` : '');
+    if (type === 'scatter') {
+      /* the x axis is a number axis too */
+      const X = xs!.filter(Number.isFinite), xlo0 = Math.min(...X), xhi0 = Math.max(...X), xstep = niceStep(xhi0 - xlo0 || 1), xlo = Math.floor(xlo0 / xstep) * xstep;
+      let xhi = Math.ceil(xhi0 / xstep) * xstep; if (!(xhi > xlo)) xhi = xlo + xstep;
+      const xPos = (v: number) => L + ((v - xlo) / (xhi - xlo)) * pw;
+      for (let v = xlo; v <= xhi + xstep / 2; v += xstep) body += `<text x="${xPos(v).toFixed(1)}" y="${T + ph + 16}" text-anchor="middle" font-size="10" fill="#5B6270">${fmt(v, xstep)}</text>`;
       d.series.forEach((s, si) => {
-        // a blank cell breaks the line into pieces
-        const pts: string[] = [], runs: string[][] = [[]];
-        s.values.forEach((v, i) => { if (v === null) { if (runs[runs.length - 1].length) runs.push([]); return; } const p = `${(L + slot * (i + 0.5)).toFixed(1)},${y(v).toFixed(1)}`; pts.push(p); runs[runs.length - 1].push(p); });
-        for (const run of runs) if (run.length > 1) body += `<polyline points="${run.join(' ')}" fill="none" stroke="${PALETTE[si % PALETTE.length]}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>`;
-        if (n <= 40 || runs.some(r => r.length === 1)) body += pts.map(p => `<circle cx="${p.split(',')[0]}" cy="${p.split(',')[1]}" r="2.6" fill="${PALETTE[si % PALETTE.length]}"/>`).join('');
+        s.values.forEach((v, i) => { const x = xs![i]; if (v === null || !Number.isFinite(x)) return; body += `<circle cx="${xPos(x).toFixed(1)}" cy="${vPos(v).toFixed(1)}" r="3.2" fill="${color(si)}"/>${label(xPos(x), vPos(v) - 6, v)}`; });
+        const f = o.trend ? trendOf(xs!, s.values.map((v, i) => (Number.isFinite(xs![i]) ? v : null))) : null;
+        if (f) body += `<line x1="${xPos(xlo0).toFixed(1)}" y1="${vPos(f(xlo0)).toFixed(1)}" x2="${xPos(xhi0).toFixed(1)}" y2="${vPos(f(xhi0)).toFixed(1)}" stroke="${color(si)}" stroke-width="1.4" stroke-dasharray="5 4"/>`;
+      });
+    } else {
+      const slot = (flip ? ph : pw) / n, every = Math.ceil(n / Math.max(1, Math.floor((flip ? ph / 14 : pw / 56))));
+      /* horizontal bars list their first category at the bottom, as Excel draws them */
+      const at = (i: number) => (flip ? n - 1 - i : i), mid = (i: number) => (flip ? T + slot * (at(i) + 0.5) : L + slot * (i + 0.5));
+      d.labels.forEach((l, i) => {
+        if (i % every) return;
+        const s = esc(l.length > (flip ? 16 : 12) ? `${l.slice(0, flip ? 15 : 11)}…` : l);
+        body += flip ? `<text x="${L - 6}" y="${(mid(i) + 3).toFixed(1)}" text-anchor="end" font-size="10" fill="#5B6270">${s}</text>` : `<text x="${mid(i).toFixed(1)}" y="${T + ph + 16}" text-anchor="middle" font-size="10" fill="#5B6270">${s}</text>`;
+      });
+      const bar = (i: number, a: number, b: number, lane: number, lanes: number, si: number, gap: number) => {
+        const w = (slot * (1 - gap)) / lanes, start = (flip ? T : L) + slot * at(i) + (slot * gap) / 2 + w * lane;
+        const p0 = vPos(Math.min(a, b)), p1 = vPos(Math.max(a, b));
+        return flip ? `<rect x="${p0.toFixed(1)}" y="${start.toFixed(1)}" width="${Math.max(0.5, p1 - p0).toFixed(1)}" height="${Math.max(1, w - 1).toFixed(1)}" rx="1.5" fill="${color(si)}"/>`
+          : `<rect x="${start.toFixed(1)}" y="${p1.toFixed(1)}" width="${Math.max(1, w - 1).toFixed(1)}" height="${Math.max(0.5, p0 - p1).toFixed(1)}" rx="${type === 'histogram' ? 0 : 1.5}" fill="${color(si)}"/>`;
+      };
+      if (type === 'bar' || type === 'hbar' || type === 'histogram') {
+        const k = d.series.length, gap = type === 'histogram' ? 0.02 : 0.28;
+        d.series.forEach((s, si) => s.values.forEach((v, i) => {
+          if (v === null) return;
+          body += bar(i, 0, v, si, k, si, gap);
+          const w = (slot * (1 - gap)) / k, c = (flip ? T : L) + slot * at(i) + (slot * gap) / 2 + w * (si + 0.5);
+          body += flip ? label(vPos(v) + (v >= 0 ? 4 : -4), c + 3, v, v >= 0 ? 'start' : 'end') : label(c, vPos(v) + (v >= 0 ? -3 : 11), v);
+        }));
+      } else if (stacked) {
+        for (let i = 0; i < n; i++) {
+          let up = 0, dn = 0;
+          d.series.forEach((s, si) => { const v = s.values[i]; if (v === null || v === undefined || !v) return; const a = v > 0 ? up : dn, b = a + v; if (v > 0) up = b; else dn = b; body += bar(i, a, b, 0, 1, si, 0.28); });
+          if (o.labels && (up || dn)) body += label(mid(i), vPos(up) - 3, up + dn);
+        }
+      } else {
+        d.series.forEach((s, si) => {
+          // a blank cell breaks the line into pieces
+          const pts: string[] = [], runs: [number, number][][] = [[]];
+          s.values.forEach((v, i) => { if (v === null) { if (runs[runs.length - 1].length) runs.push([]); return; } pts.push(`${mid(i).toFixed(1)},${vPos(v).toFixed(1)}`); runs[runs.length - 1].push([mid(i), vPos(v)]); });
+          for (const run of runs) {
+            if (type === 'area' && run.length > 1) body += `<polygon points="${run[0][0].toFixed(1)},${vPos(Math.max(lo, Math.min(0, hi))).toFixed(1)} ${run.map(q => `${q[0].toFixed(1)},${q[1].toFixed(1)}`).join(' ')} ${run[run.length - 1][0].toFixed(1)},${vPos(Math.max(lo, Math.min(0, hi))).toFixed(1)}" fill="${color(si)}" fill-opacity="0.28"/>`;
+            if (run.length > 1) body += `<polyline points="${run.map(q => `${q[0].toFixed(1)},${q[1].toFixed(1)}`).join(' ')}" fill="none" stroke="${color(si)}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>`;
+          }
+          if (type === 'line' && (n <= 40 || runs.some(r => r.length === 1))) body += pts.map(p => `<circle cx="${p.split(',')[0]}" cy="${p.split(',')[1]}" r="2.6" fill="${color(si)}"/>`).join('');
+          s.values.forEach((v, i) => { if (v !== null) body += label(mid(i), vPos(v) - 6, v); });
+        });
+      }
+      /* a trend line per series, along the categories (not for stacked bars, as in Excel) */
+      if (o.trend && !stacked) d.series.forEach((s, si) => {
+        const f = trendOf(s.values.map((_, i) => i), s.values); if (!f) return;
+        const a = f(0), b = f(n - 1);
+        body += flip ? `<line x1="${vPos(a).toFixed(1)}" y1="${mid(0).toFixed(1)}" x2="${vPos(b).toFixed(1)}" y2="${mid(n - 1).toFixed(1)}" stroke="${color(si)}" stroke-width="1.4" stroke-dasharray="5 4"/>`
+          : `<line x1="${mid(0).toFixed(1)}" y1="${vPos(a).toFixed(1)}" x2="${mid(n - 1).toFixed(1)}" y2="${vPos(b).toFixed(1)}" stroke="${color(si)}" stroke-width="1.4" stroke-dasharray="5 4"/>`;
       });
     }
-    body += `<line x1="${L}" x2="${W - R}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}" stroke="#9AA1AD"/>`;
-    if (legendH) body += legend(names, W, H);
+    /* the zero line */
+    if (lo <= 0 && hi >= 0) body += flip ? `<line x1="${vPos(0).toFixed(1)}" x2="${vPos(0).toFixed(1)}" y1="${T}" y2="${T + ph}" stroke="#9AA1AD"/>` : `<line x1="${L}" x2="${L + pw}" y1="${vPos(0).toFixed(1)}" y2="${vPos(0).toFixed(1)}" stroke="#9AA1AD"/>`;
+    if (o.xTitle) body += `<text x="${(L + pw / 2).toFixed(1)}" y="${T + ph + 32}" text-anchor="middle" font-size="11" fill="#3F4652">${esc(o.xTitle)}</text>`;
+    if (o.yTitle) body += `<text transform="translate(12 ${(T + ph / 2).toFixed(1)}) rotate(-90)" text-anchor="middle" font-size="11" fill="#3F4652">${esc(o.yTitle)}</text>`;
   }
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" ${FONT}><rect width="${W}" height="${H}" fill="#fff"/>${head}${body}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" ${FONT}><rect width="${W}" height="${H}" fill="#fff"/>${head}${body}${d.series.length && d.labels.length ? key : ''}</svg>`;
+}
+
+/** The key as a column at the right of the chart. */
+function legendRight(names: string[], W: number, keyW: number, top: number, H: number): string {
+  const rows = Math.min(names.length, Math.max(1, Math.floor((H - top - 8) / 15)));
+  const y0 = top + Math.max(0, (H - top - rows * 15) / 2);
+  return names.slice(0, rows).map((n, i) => `<rect x="${(W - keyW + 6).toFixed(1)}" y="${(y0 + i * 15).toFixed(1)}" width="9" height="9" rx="2" fill="${PALETTE[i % PALETTE.length]}"/><text x="${(W - keyW + 19).toFixed(1)}" y="${(y0 + i * 15 + 8).toFixed(1)}" font-size="10" fill="#3F4652">${esc(n.length > 18 ? `${n.slice(0, 17)}…` : n)}</text>`).join('');
 }
 
 /** Every name gets a key, in as many rows as it takes (colours repeat after six, so the key is what tells them apart). */
@@ -137,7 +260,9 @@ export function chartFromXml(src: string, W: number, H: number, cellsOf?: (ref: 
   let d: Document; try { d = parseSafeXml(src); } catch { return null; }
   const plot = byLocal(d, 'plotArea')[0]; if (!plot) return null;
   const kindEl = [...plot.children].find(e => /Chart$/.test(e.localName)); if (!kindEl) return null;
-  const type = /^(pie|doughnut|pie3D)Chart$/.test(kindEl.localName) ? 'pie' : /^(line|line3D|area|area3D|scatter|radar)Chart$/.test(kindEl.localName) ? 'line' : 'bar';
+  const kn = kindEl.localName, grouping = byLocal(kindEl, 'grouping')[0]?.getAttribute('val'), dir = byLocal(kindEl, 'barDir')[0]?.getAttribute('val');
+  const type: ChartType = /^(pie|doughnut|pie3D|ofPie)Chart$/.test(kn) ? 'pie' : /^area(3D)?Chart$/.test(kn) ? 'area' : /^scatterChart$/.test(kn) ? 'scatter' : /^(line|line3D|radar|stock)Chart$/.test(kn) ? 'line'
+    : /stacked/i.test(grouping ?? '') ? 'stacked' : dir === 'bar' ? 'hbar' : 'bar';
   /* (a chart with no values kept in it, as some programs save them, reads them from the cells its formula names) */
   const pts = (e: Element | undefined) => { const out: string[] = []; if (!e) return out;
     if (!byLocal(e, 'pt').length && cellsOf) { const f = byLocal(e, 'f')[0]?.textContent; return f ? cellsOf(f).slice(0, 10000) : out; } /* an index past what a chart can show (a damaged or hostile file) is left out, never an array that size */

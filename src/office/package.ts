@@ -9,7 +9,8 @@ import { safeUnzip } from '../formats/zip';
 import { zip } from '../rebuild/ooxml';
 import { readXlsx, key, shiftFormula, shiftRefs, type Sheet } from './sheet-io';
 import { moveRules, type CfRule } from './sheet-cf';
-import { mapRefs, renameRefs } from './formula';
+import { replaceSparks, sparksExt } from './sheet-spark';
+import { mapRefs, renameRefs, parseRef } from './formula';
 
 type Parts = Record<string, Uint8Array>;
 const txt = (p: Parts, n: string) => (p[n] ? strFromU8(p[n]) : '');
@@ -497,7 +498,7 @@ export function mergeXlsx(original: Uint8Array, fresh: Uint8Array, book: Sheet[]
   const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
   // nothing changed at all: the original file exactly
-  const unchanged = book.length === was.length && book.every((s, i) => (s.from === undefined || s.from === i) && stable(s.filter ?? null) === stable(was[i].filter ?? null) && stable(s.cf ?? null) === stable(was[i].cf ?? null) && stable(s.valid ?? null) === stable(was[i].valid ?? null) && stable(s.tables ?? null) === stable(was[i].tables ?? null) && stable(s.pivots ?? null) === stable(was[i].pivots ?? null) && stable(s.print ?? null) === stable(was[i].print ?? null) && stable([...(s.merges ?? [])].sort()) === stable([...(was[i].merges ?? [])].sort()) && s.name === was[i].name && !s.moves?.length && sameMap(s.cells, was[i].cells) && sameMap(s.styles, was[i].styles) && sameMap(s.colW as Map<number, unknown>, was[i].colW as Map<number, unknown>) && stable(s.split) === stable(was[i].split) && !!s.freeze === !!was[i].freeze && !!s.hidden === !!was[i].hidden && stable(s.hiddenRows ?? []) === stable(was[i].hiddenRows ?? []) && stable(s.hiddenCols ?? []) === stable(was[i].hiddenCols ?? []) && stable(s.names ?? {}) === stable(was[i].names ?? {}));
+  const unchanged = book.length === was.length && book.every((s, i) => (s.from === undefined || s.from === i) && stable(s.filter ?? null) === stable(was[i].filter ?? null) && stable(s.cf ?? null) === stable(was[i].cf ?? null) && stable(s.valid ?? null) === stable(was[i].valid ?? null) && stable(s.tables ?? null) === stable(was[i].tables ?? null) && stable(s.pivots ?? null) === stable(was[i].pivots ?? null) && stable(s.print ?? null) === stable(was[i].print ?? null) && stable([...(s.merges ?? [])].sort()) === stable([...(was[i].merges ?? [])].sort()) && s.name === was[i].name && !s.moves?.length && sameMap(s.cells, was[i].cells) && sameMap(s.styles, was[i].styles) && sameMap(s.colW as Map<number, unknown>, was[i].colW as Map<number, unknown>) && stable(s.split) === stable(was[i].split) && !!s.freeze === !!was[i].freeze && !!s.hidden === !!was[i].hidden && stable(s.hiddenRows ?? []) === stable(was[i].hiddenRows ?? []) && stable(s.hiddenCols ?? []) === stable(was[i].hiddenCols ?? []) && stable(s.names ?? {}) === stable(was[i].names ?? {}) && stable(s.sparks ?? []) === stable(was[i].sparks ?? []));
   if (unchanged && !book.some(b => b.charts?.length)) return original;
 
   // which original sheet each sheet came from
@@ -912,6 +913,19 @@ function mergeSheet(oXml: string, fXml: string, before: Sheet, now: Sheet, resty
     const si = siOf(k); if (si !== undefined) broken.add(si);
     const f = F.cells.get(k); if (f) pick.set(k, restyle(f.xml)); else pick.delete(k);
   }
+  // a spilled answer (a dynamic array) in the original: the cells it filled were its answer then, not cells of their
+  // own. Its cell and its block are written as the new file has them (its answer now); what the new file leaves out
+  // there is dropped, so no old value is left behind as if typed
+  for (const [, c] of O.cells) {
+    const m = /<f\b(?=[^>]*\bt="array")[^>]*\bref="([A-Z]+\d+)(?::([A-Z]+\d+))?"/.exec(c.xml);
+    if (!m || !/^<c\b[^>]*\scm="/.test(c.xml)) continue;
+    const a = parseRef(m[1]), b = parseRef(m[2] ?? m[1]); if (!a || !b) continue;
+    for (let r = a.r; r <= Math.min(b.r, a.r + 1_000_000); r++) for (let cc = a.c; cc <= b.c; cc++) {
+      const nr = moveLine(r, true, moves), nc = moveLine(cc, false, moves); if (nr < 0 || nc < 0) continue;
+      const k = `${nr},${nc}`, f = F.cells.get(k);
+      if (f) pick.set(k, restyle(f.xml)); else pick.delete(k);
+    }
+  }
   // a shared formula is one group: if one cell of it changed or moved, every cell of it is written out in full. A cell
   // PDFBrick has only the value of (a formula it does not work out, such as Table1[Price]*2) gets its formula from the
   // group's first cell, moved to its place, so it stays a formula
@@ -998,6 +1012,8 @@ function mergeSheet(oXml: string, fXml: string, before: Sheet, now: Sheet, resty
       return `${open}>${pane}${rest}</sheetView>`;
     });
   }
+  // sparklines added or taken away here replace the sheet's own
+  if (stable(before.sparks ?? []) !== stable(now.sparks ?? [])) xml = replaceSparks(xml, sparksExt(now.sparks, now.name));
   return xml;
 }
 

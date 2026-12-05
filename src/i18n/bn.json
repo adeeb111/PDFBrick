@@ -1277,8 +1277,6 @@
   "Four quarters": "চার ভাগ",
   "Four quarters, three workstreams, bars you stretch": "চার প্রান্তিক, তিনটি কাজের ধারা, টেনে বড় করা যায় এমন বার",
   "Frame": "ফ্রেম",
-  "Freeze the top row": "ওপরের সারি স্থির রাখুন",
-  "Freeze top row": "ওপরের সারি স্থির রাখুন",
   "French": "ফরাসি",
   "From": "থেকে",
   "From JSON, CSV or XFDF": "JSON, CSV বা XFDF থেকে",
@@ -5874,7 +5872,6 @@
   "Type the cells as a range, such as A1:F40.": "ঘরগুলো একটি পরিসর হিসেবে লিখুন, যেমন A1:F40।",
   "Type the rows as a number, or two numbers such as 1:2.": "সারিগুলো একটি সংখ্যা, বা 1:2-এর মতো দুটি সংখ্যা হিসেবে লিখুন।",
   "Way up": "দিক",
-  "{n}%": "{n}%",
   "The animations on {n} slide changed here were left out.|The animations on {n} slides changed here were left out.": {
     "one": "এখানে বদলানো {n}টি স্লাইডের অ্যানিমেশন বাদ দেওয়া হয়েছে।",
     "other": "এখানে বদলানো {n}টি স্লাইডের অ্যানিমেশন বাদ দেওয়া হয়েছে।"
@@ -6192,5 +6189,67 @@
     "other": "{n}টি অংশ সারিবদ্ধ হয়েছে।"
   },
   "A notebook holds up to {n} sections; the rest were left out.": "একটি নোটবুকে সর্বোচ্চ {n}টি অংশ থাকে; বাকিগুলো বাদ গেছে।",
-  "This cell shows part of {cell}’s answer. Change {cell} instead.": "এই ঘরে {cell}-এর ফলের একটি অংশ দেখানো হচ্ছে। বরং {cell} বদলান।"
+  "This cell shows part of {cell}’s answer. Change {cell} instead.": "এই ঘরে {cell}-এর ফলের একটি অংশ দেখানো হচ্ছে। বরং {cell} বদলান।",
+  "A small chart in a cell for each selected row": "প্রতিটি বেছে নেওয়া সারির জন্য একটি ঘরে ছোট চার্ট",
+  "Above": "উপরে",
+  "Area": "এরিয়া",
+  "As they are": "যেমন আছে",
+  "At a scale": "একটি মাপে",
+  "Below": "নিচে",
+  "Check workbook": "ওয়ার্কবুক যাচাই",
+  "Columns on every page": "প্রতি পৃষ্ঠায় কলাম",
+  "Formulas with errors, hidden sheets, rows and columns, broken names": "ভুল দেখানো সূত্র, লুকানো শিট, সারি ও কলাম, ভাঙা নাম",
+  "Freeze": "স্থির করুন",
+  "Histogram": "হিস্টোগ্রাম",
+  "In the cell": "ঘরে",
+  "In the column": "কলামে",
+  "Keep the rows above the cursor and the columns before it in view (in A1: the top row). Again to stop.": "কার্সরের উপরের সারি ও আগের কলাম দেখা যায় (A1-এ: উপরের সারি)। বন্ধ করতে আবার চাপুন।",
+  "New page before columns": "এই কলামগুলোর আগে নতুন পৃষ্ঠা",
+  "New page before rows": "এই সারিগুলোর আগে নতুন পৃষ্ঠা",
+  "Nothing to check: no formula errors, nothing hidden.": "যাচাইয়ের কিছু নেই: কোনো সূত্রে ভুল নেই, কিছু লুকানো নেই।",
+  "Number": "সংখ্যা",
+  "Only the first {n} formulas were checked.": "শুধু প্রথম {n}টি সূত্র যাচাই করা হয়েছে।",
+  "Percent": "শতাংশ",
+  "Put the sparklines outside the numbers they draw.": "স্পার্কলাইনগুলো যে সংখ্যা আঁকে তার বাইরে রাখুন।",
+  "Remove sparklines": "স্পার্কলাইন সরান",
+  "Scatter": "স্ক্যাটার",
+  "Select the numbers to draw: a row (or several rows) of them.": "যে সংখ্যাগুলো আঁকবেন সেগুলো বেছে নিন: এক সারি (বা কয়েক সারি)।",
+  "Show the values": "মানগুলো দেখান",
+  "Sparklines": "স্পার্কলাইন",
+  "Stacked column": "স্ট্যাকড কলাম",
+  "The file has {what}: kept as it is, not edited here": "ফাইলে {what} আছে: যেমন আছে তেমন রাখা হয়, এখানে সম্পাদনা হয় না",
+  "The name {name} points at cells that are gone (#REF!)": "{name} নামটি এমন ঘর দেখায় যা আর নেই (#REF!)",
+  "The sheet {sheet} is hidden": "{sheet} শিটটি লুকানো",
+  "These cells hold part of {cell}’s answer. Change {cell}, or the cells it reads.": "এই ঘরগুলোতে {cell}-এর ফলের অংশ আছে। {cell} বা যে ঘরগুলো এটি পড়ে সেগুলো বদলান।",
+  "Title of the horizontal axis": "অনুভূমিক অক্ষের শিরোনাম",
+  "Title of the vertical axis": "উল্লম্ব অক্ষের শিরোনাম",
+  "Title, axes, key, values and trend line": "শিরোনাম, অক্ষ, কী, মান ও ট্রেন্ড লাইন",
+  "Trend line": "ট্রেন্ড লাইন",
+  "Type a cell, such as {cell}.": "একটি ঘর লিখুন, যেমন {cell}।",
+  "Type a column letter, such as {col}.": "একটি কলামের অক্ষর লিখুন, যেমন {col}।",
+  "Type page breaks as row numbers (20, 40) and column letters (F, K).": "পৃষ্ঠা বিরতি সারির নম্বর (20, 40) ও কলামের অক্ষর (F, K) দিয়ে লিখুন।",
+  "Type the columns as a letter, or two letters such as A:B.": "কলাম একটি অক্ষর, বা A:B-র মতো দুটি অক্ষরে লিখুন।",
+  "When there are several series": "যখন কয়েকটি সিরিজ থাকে",
+  "Win/loss": "জয়/পরাজয়",
+  "cells in the way of its answer": "এর ফলের পথে ঘর আছে",
+  "it reads its own result": "এটি নিজের ফল পড়ে",
+  "{cell} has more than 32,767 characters: Excel keeps only that many.": "{cell}-এ ৩২,৭৬৭-এর বেশি অক্ষর আছে: Excel শুধু ততটাই রাখে।",
+  "{cell} shows {error}": "{cell}-এ {error} দেখাচ্ছে",
+  "{sheet} prints {n} pages wide. Page setup › Fit to the page width puts it on one.": "{sheet} প্রস্থে {n} পৃষ্ঠায় ছাপা হয়। পৃষ্ঠা সেটআপ › পৃষ্ঠার প্রস্থে মানানো এটিকে এক পৃষ্ঠায় আনে।",
+  "{sheet}: {n} column is hidden|{sheet}: {n} columns are hidden": {
+    "one": "{sheet}: {n} কলাম লুকানো",
+    "other": "{sheet}: {n} কলাম লুকানো"
+  },
+  "{sheet}: {n} row is hidden|{sheet}: {n} rows are hidden": {
+    "one": "{sheet}: {n}টি সারি লুকানো",
+    "other": "{sheet}: {n}টি সারি লুকানো"
+  },
+  "{sheet}: {n} more formula shows an error|{sheet}: {n} more formulas show an error": {
+    "one": "{sheet}: আরও {n}টি সূত্রে ভুল দেখাচ্ছে",
+    "other": "{sheet}: আরও {n}টি সূত্রে ভুল দেখাচ্ছে"
+  },
+  "{sheet}: {n} column is wider than the page and is cut at its edge.|{sheet}: {n} columns are wider than the page and are cut at its edge.": {
+    "one": "{sheet}: {n}টি কলাম পৃষ্ঠার চেয়ে চওড়া, তাই কিনারায় কাটা পড়ে।",
+    "other": "{sheet}: {n}টি কলাম পৃষ্ঠার চেয়ে চওড়া, তাই কিনারায় কাটা পড়ে।"
+  }
 }

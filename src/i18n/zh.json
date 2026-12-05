@@ -1243,8 +1243,6 @@
   "Four quarters": "四等分",
   "Four quarters, three workstreams, bars you stretch": "四个季度、三条工作线，可拉伸的条形",
   "Frame": "框架",
-  "Freeze the top row": "冻结首行",
-  "Freeze top row": "冻结首行",
   "French": "法语",
   "From": "从",
   "From JSON, CSV or XFDF": "来自 JSON、CSV 或 XFDF",
@@ -5491,7 +5489,6 @@
   "Type the cells as a range, such as A1:F40.": "请以区域形式输入单元格，例如 A1:F40。",
   "Type the rows as a number, or two numbers such as 1:2.": "请将行输入为一个数字，或两个数字如 1:2。",
   "Way up": "方向",
-  "{n}%": "{n}%",
   "The animations on {n} slide changed here were left out.|The animations on {n} slides changed here were left out.": {
     "other": "此处更改的 {n} 张幻灯片上的动画已被去掉。"
   },
@@ -5792,5 +5789,63 @@
     "other": "已对齐 {n} 项。"
   },
   "A notebook holds up to {n} sections; the rest were left out.": "一个笔记本最多 {n} 个分区，其余已略过。",
-  "This cell shows part of {cell}’s answer. Change {cell} instead.": "此单元格显示 {cell} 结果的一部分。请改为修改 {cell}。"
+  "This cell shows part of {cell}’s answer. Change {cell} instead.": "此单元格显示 {cell} 结果的一部分。请改为修改 {cell}。",
+  "A small chart in a cell for each selected row": "为每个选中的行在单元格中放一个小图表",
+  "Above": "上方",
+  "Area": "面积图",
+  "As they are": "保持原样",
+  "At a scale": "按比例",
+  "Below": "下方",
+  "Check workbook": "检查工作簿",
+  "Columns on every page": "每页重复的列",
+  "Formulas with errors, hidden sheets, rows and columns, broken names": "有错误的公式、隐藏的工作表、行和列、失效的名称",
+  "Freeze": "冻结",
+  "Histogram": "直方图",
+  "In the cell": "放在单元格",
+  "In the column": "放在列",
+  "Keep the rows above the cursor and the columns before it in view (in A1: the top row). Again to stop.": "让光标上方的行和左侧的列保持可见（在 A1：顶行）。再按一次取消。",
+  "New page before columns": "在这些列前分页",
+  "New page before rows": "在这些行前分页",
+  "Nothing to check: no formula errors, nothing hidden.": "没有需要检查的：没有公式错误，没有隐藏内容。",
+  "Number": "数字",
+  "Only the first {n} formulas were checked.": "只检查了前 {n} 个公式。",
+  "Percent": "百分比",
+  "Put the sparklines outside the numbers they draw.": "把迷你图放在它们所画数字之外。",
+  "Remove sparklines": "删除迷你图",
+  "Scatter": "散点图",
+  "Select the numbers to draw: a row (or several rows) of them.": "选择要绘制的数字：一行（或几行）。",
+  "Show the values": "显示数值",
+  "Sparklines": "迷你图",
+  "Stacked column": "堆积柱形图",
+  "The file has {what}: kept as it is, not edited here": "文件包含{what}：原样保留，不在此编辑",
+  "The name {name} points at cells that are gone (#REF!)": "名称 {name} 指向已不存在的单元格 (#REF!)",
+  "The sheet {sheet} is hidden": "工作表 {sheet} 已隐藏",
+  "These cells hold part of {cell}’s answer. Change {cell}, or the cells it reads.": "这些单元格包含 {cell} 结果的一部分。请修改 {cell} 或它读取的单元格。",
+  "Title of the horizontal axis": "横轴标题",
+  "Title of the vertical axis": "纵轴标题",
+  "Title, axes, key, values and trend line": "标题、坐标轴、图例、数值和趋势线",
+  "Trend line": "趋势线",
+  "Type a cell, such as {cell}.": "输入一个单元格，例如 {cell}。",
+  "Type a column letter, such as {col}.": "输入列字母，例如 {col}。",
+  "Type page breaks as row numbers (20, 40) and column letters (F, K).": "用行号 (20, 40) 和列字母 (F, K) 输入分页符。",
+  "Type the columns as a letter, or two letters such as A:B.": "用一个字母或两个字母（如 A:B）输入列。",
+  "When there are several series": "有多个系列时",
+  "Win/loss": "盈亏",
+  "cells in the way of its answer": "有单元格挡住了它的结果",
+  "it reads its own result": "它读取了自己的结果",
+  "{cell} has more than 32,767 characters: Excel keeps only that many.": "{cell} 超过 32,767 个字符：Excel 只保留这么多。",
+  "{cell} shows {error}": "{cell} 显示 {error}",
+  "{sheet} prints {n} pages wide. Page setup › Fit to the page width puts it on one.": "{sheet} 打印时宽 {n} 页。页面设置 › 适合页宽可放到一页。",
+  "{sheet}: {n} column is hidden|{sheet}: {n} columns are hidden": {
+    "other": "{sheet}：{n} 列已隐藏"
+  },
+  "{sheet}: {n} row is hidden|{sheet}: {n} rows are hidden": {
+    "other": "{sheet}：{n} 行已隐藏"
+  },
+  "{sheet}: {n} more formula shows an error|{sheet}: {n} more formulas show an error": {
+    "other": "{sheet}：另有 {n} 个公式显示错误"
+  },
+  "{sheet}: {n} column is wider than the page and is cut at its edge.|{sheet}: {n} columns are wider than the page and are cut at its edge.": {
+    "other": "{sheet}：{n} 列比页面宽，在边缘被截断。"
+  }
 }

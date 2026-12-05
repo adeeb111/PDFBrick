@@ -7,8 +7,22 @@ import { parseXml, all, kids, type El } from '../formats/xmlite';
 import { MAX_ROWS, MAX_COLS } from './delimited';
 import { t, tn, currentLang } from '../i18n/i18n';
 
-import type { Chart } from './chart';
+import { histogram, CHART_TYPES, type Chart, type ChartType, type ChartOpts } from './chart';
+
+/** A chart's options as saved, checked: only what a chart can have, text kept short. */
+function chartOpts(o: unknown): ChartOpts | undefined {
+  if (!o || typeof o !== 'object') return undefined;
+  const x = o as Record<string, unknown>, out: ChartOpts = {};
+  if (typeof x.xTitle === 'string' && x.xTitle) out.xTitle = x.xTitle.slice(0, 120);
+  if (typeof x.yTitle === 'string' && x.yTitle) out.yTitle = x.yTitle.slice(0, 120);
+  if (x.legend === 'bottom' || x.legend === 'top' || x.legend === 'right' || x.legend === 'none') out.legend = x.legend;
+  if (x.labels === true) out.labels = true;
+  if (x.trend === true) out.trend = true;
+  if (x.fmt === 'number' || x.fmt === 'percent' || x.fmt === 'currency') out.fmt = x.fmt;
+  return Object.keys(out).length ? out : undefined;
+}
 import { readValid, validXml, cleanValid, type Valid } from './sheet-valid';
+import { readSparks, sparksExt, cleanSparks, type Spark } from './sheet-spark';
 import { readPivot, cleanPivot, pivotXml, type Pivot } from './sheet-pivot';
 import { boxOf as tableBox, columns as tableColumns, tableXml, toFileStructured, validName, type Table } from './sheet-table';
 import { readDxfs, readRules, rulesXml, dxfXml, cleanRule, type CfRule, type CfLook } from './sheet-cf';
@@ -65,6 +79,8 @@ export interface Sheet {
   pivots?: Pivot[];
   /** how the sheet prints (Excel's print area, rows repeated on each page, page setup) */
   print?: PrintSet;
+  /** small charts inside cells (office/sheet-spark.ts) */
+  sparks?: Spark[];
 }
 export interface PrintSet {
   /** the cells printed (A1:F40) */
@@ -201,6 +217,7 @@ export function renameSheet(book: Sheet[], i: number, to: string): void {
   for (const s of book) {
     for (const [k, v] of s.cells) if (v.startsWith('=')) { const nv = renameRefs(v, target); if (nv !== v) s.cells.set(k, nv); }
     if (s.names) for (const [n, v] of Object.entries(s.names)) s.names[n] = renameRefs(v, target);
+    if (s.sparks) for (const sp of s.sparks) sp.src = renameRefs(`=${sp.src}`, target).slice(1);
     // conditional formatting and validation formulas, and a pivot table's source, follow the sheet's new name
     const fix = <T extends { f?: string[] }>(r: T): T => (r.f ? { ...r, f: r.f.map(f => renameRefs(`=${f}`, target).slice(1)) } : r);
     if (s.cf) s.cf = s.cf.map(fix);
@@ -340,7 +357,9 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
       }
       // an array formula (a dynamic one, or one entered with Ctrl+Shift+Enter) fills its block here by spilling: the
       // values Excel saved in the rest of the block are its answer, not cells of their own
-      if (f && fEl?.attrs.t === 'array' && fEl.attrs.ref) { const [a, b] = fEl.attrs.ref.split(':').map(parseRef); if (a && b) arrays.push({ r: ref.r, c: ref.c, r2: b.r, c2: b.c }); }
+      // (an old Ctrl+Shift+Enter formula of one value shows that value in every cell of its block, as in Excel: those
+      // stay as they were saved)
+      if (f && fEl?.attrs.t === 'array' && fEl.attrs.ref && (c.attrs.cm !== undefined || mayArray(`=${f}`))) { const [a, b] = fEl.attrs.ref.split(':').map(parseRef); if (a && b) arrays.push({ r: ref.r, c: ref.c, r2: b.r, c2: b.c }); }
       // a formula from before spilling may give a block; Excel shows one value for it (marked once names are known)
       else if (f && c.attrs.cm === undefined) legacy.push({ s, k: key(ref.r, ref.c) });
       // a formula using an Excel table (Table1[Value]) or another workbook ([1]Rates!B2) cannot be worked out here:
@@ -459,6 +478,7 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
       const cols = kids(af, 'filterColumn').map(fc => { const fl = kids(fc, 'filters')[0]; return fl ? { c: Number(fc.attrs.colId) || 0, vals: [...kids(fl, 'filter').map(f => f.attrs.val ?? ''), ...(/^(1|true)$/.test(fl.attrs.blank ?? '') ? [''] : [])].slice(0, 10_000) } : null; }).filter((x): x is { c: number; vals: string[] } => !!x && x.c >= 0 && x.c < MAX_COLS);
       s.filter = { ref: af.attrs.ref!, ...(cols.length ? { cols } : {}) };
     }
+    { const sp = readSparks(d); if (sp.length) s.sparks = sp; }
     const pane = each(d, 'pane').find(p => p.attrs.state === 'frozen');
     s.freeze = !!pane;
     if (pane) { const rows = Math.min(1000, Math.max(0, Math.round(Number(pane.attrs.ySplit) || 0))), cols = Math.min(200, Math.max(0, Math.round(Number(pane.attrs.xSplit) || 0))); if (rows !== 1 || cols) s.split = { rows, cols }; }
@@ -475,7 +495,9 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
   // a formula from before spilling whose answer may be a block of cells shows one value in Excel (its implicit
   // intersection): it is marked with @, as Excel 365 shows it, so it works out the same here
   for (const { s, k } of legacy) {
-    const f = s.cells.get(k)?.slice(1);
+    const raw = s.cells.get(k);
+    /* (a cell shown by its saved value, its formula not worked out here, is no formula) */
+    const f = raw?.startsWith('=') ? raw.slice(1) : '';
     if (f && !f.startsWith('@') && mayArray(`=${f}`, s.names ?? {})) s.cells.set(k, /^[^()+\-*/^&=<>,{}" ]+$/.test(f) ? `=@${f}` : `=@(${f})`);
   }
   // the print area and the rows repeated on each page (Excel's names for them, one sheet each)
@@ -584,8 +606,11 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
     const heads = new Set((s.tables ?? []).filter(t => !t.noHeader).flatMap(t => { const b = tableBox(t.ref); return b ? Array.from({ length: b.c2 - b.c1 + 1 }, (_, k) => key(b.r1, b.c1 + k)) : []; }));
     // only the cells that exist, in order: a lone cell far down the sheet costs one cell, not the whole rectangle
     const keys = [...new Set([...s.cells.keys(), ...s.styles.keys()])].map(unkey).filter(([r, c]) => r < MAX_ROWS && c < MAX_COLS).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    /* styled empty cells a spill has filled (written with their value) */
+    const spilledStyled = new Set<string>();
     for (const [r, c] of keys) {
       const k = key(r, c), raw = s.cells.get(k) ?? '';
+      if (spilledStyled.has(k)) continue;
       // what was typed as a number, a percentage or a date goes to Excel as one (1,000 → 1000; 50% → 0.5 shown as a
       // percentage; 2024-01-31 → a date), not as text
       // (a number with leading zeros, such as an ID or postcode 00123, stays text so its zeros are kept, and so does a
@@ -602,13 +627,14 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
         // a spilled answer: the formula over the block it fills (cm marks it a dynamic array), and each spilled
         // cell's value, so other programs show them
         const sp = raw.startsWith('=@') ? undefined : spillOf?.(s, r, c);
-        if (sp && (sp.rows > 1 || sp.cols > 1)) {
+        if (sp) {
           dynamic = true;
           cell = `<c r="${ref}"${sa} cm="1"${valueType(v)}><f t="array" ref="${ref}:${colName(c + sp.cols - 1)}${r + sp.rows}">${f}</f>${valueXml(v)}</c>`;
           for (let a = 0; a < sp.rows; a++) for (let b = 0; b < sp.cols; b++) {
-            if ((!a && !b) || r + a >= MAX_ROWS || c + b >= MAX_COLS || s.cells.has(key(r + a, c + b)) || s.styles.has(key(r + a, c + b))) continue;
-            const w = values?.(s, r + a, c + b);
-            put(r + a, c + b, `<c r="${colName(c + b)}${r + a + 1}"${valueType(w)}>${valueXml(w)}</c>`);
+            if ((!a && !b) || r + a >= MAX_ROWS || c + b >= MAX_COLS || s.cells.has(key(r + a, c + b))) continue;
+            const w = values?.(s, r + a, c + b), sid2 = styleId(s.styles.get(key(r + a, c + b)));
+            put(r + a, c + b, `<c r="${colName(c + b)}${r + a + 1}"${sid2 ? ` s="${sid2}"` : ''}${valueType(w)}>${valueXml(w)}</c>`);
+            if (s.styles.has(key(r + a, c + b))) spilledStyled.add(key(r + a, c + b));
           }
         } else cell = `<c r="${ref}"${sa}${valueType(v)}><f>${f}</f>${valueXml(v)}</c>`;
       }
@@ -624,7 +650,7 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
     const hidCols = new Set(s.hiddenCols ?? []), hidRows = new Set(s.hiddenRows ?? []);
     for (const r of hidRows) if (!byRow.has(r)) byRow.set(r, []);
     const colsXml = [...new Set([...s.colW.keys(), ...hidCols])].sort((a, b) => a - b).map(c => `<col min="${c + 1}" max="${c + 1}" width="${Math.max(2, ((s.colW.get(c) ?? 69) - 5) / 7).toFixed(2)}" customWidth="1"${hidCols.has(c) ? ' hidden="1"' : ''}/>`).join('');
-    files[`xl/worksheets/sheet${i + 1}.xml`] = `${XML}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${s.print?.fitW !== undefined || s.print?.fitH !== undefined ? '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' : ''}<sheetViews><sheetView workbookViewId="0"${i === 0 ? ' tabSelected="1"' : ''}>${s.freeze ? paneXml(s.split) : ''}</sheetView></sheetViews>${colsXml ? `<cols>${colsXml}</cols>` : ''}<sheetData>${[...byRow].sort((a, b) => a[0] - b[0]).map(([r, cs]) => `<row r="${r + 1}"${hidRows.has(r) ? ' hidden="1"' : ''}>${cs.sort((a, b) => a[0] - b[0]).map(q => q[1]).join('')}</row>`).join('')}</sheetData>${s.filter && !overlapsTable(s, s.filter.ref) ? filterXml(s.filter) : ''}${s.merges?.length ? `<mergeCells count="${s.merges.length}">${s.merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}${s.cf?.length ? rulesXml(s.cf, dxfs, f => fileFormula(f)) : ''}${s.valid?.length ? validXml(s.valid, f => fileFormula(f)) : ''}${s.print ? printXml(s.print) : ''}${s.charts?.length ? '<drawing xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rIdDr"/>' : ''}${s.tables?.length ? `<tableParts count="${s.tables.length}">${s.tables.map((_, k) => `<tablePart xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rIdTb${k + 1}"/>`).join('')}</tableParts>` : ''}</worksheet>`;
+    files[`xl/worksheets/sheet${i + 1}.xml`] = `${XML}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${s.print?.fitW !== undefined || s.print?.fitH !== undefined ? '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' : ''}<sheetViews><sheetView workbookViewId="0"${i === 0 ? ' tabSelected="1"' : ''}>${s.freeze ? paneXml(s.split) : ''}</sheetView></sheetViews>${colsXml ? `<cols>${colsXml}</cols>` : ''}<sheetData>${[...byRow].sort((a, b) => a[0] - b[0]).map(([r, cs]) => `<row r="${r + 1}"${hidRows.has(r) ? ' hidden="1"' : ''}>${cs.sort((a, b) => a[0] - b[0]).map(q => q[1]).join('')}</row>`).join('')}</sheetData>${s.filter && !overlapsTable(s, s.filter.ref) ? filterXml(s.filter) : ''}${s.merges?.length ? `<mergeCells count="${s.merges.length}">${s.merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}${s.cf?.length ? rulesXml(s.cf, dxfs, f => fileFormula(f)) : ''}${s.valid?.length ? validXml(s.valid, f => fileFormula(f)) : ''}${s.print ? printXml(s.print) : ''}${s.charts?.length ? '<drawing xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rIdDr"/>' : ''}${s.tables?.length ? `<tableParts count="${s.tables.length}">${s.tables.map((_, k) => `<tablePart xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rIdTb${k + 1}"/>`).join('')}</tableParts>` : ''}${s.sparks?.length ? `<extLst>${sparksExt(s.sparks, names[i])}</extLst>` : ''}</worksheet>`;
     // the sheet's charts: a drawing holding them, each its own chart part; its tables, each its own part
     const sheetRels: string[] = [];
     if (s.charts?.length) {
@@ -685,7 +711,7 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
 
 /** A workbook as plain data (for projects), and back. Reading checks every field. */
 export function bookToJson(book: Sheet[]) {
-  return book.map(s => ({ id: s.id, name: s.name, cells: [...s.cells], styles: [...s.styles], colW: [...s.colW], freeze: s.freeze, charts: s.charts ?? [], ...(s.names ? { names: s.names } : {}), ...(s.hidden ? { hidden: true } : {}), ...(s.hiddenRows?.length ? { hiddenRows: s.hiddenRows } : {}), ...(s.filter ? { filter: s.filter } : {}), ...(s.cf?.length ? { cf: s.cf } : {}), ...(s.valid?.length ? { valid: s.valid } : {}), ...(s.tables?.length ? { tables: s.tables } : {}), ...(s.pivots?.length ? { pivots: s.pivots } : {}), ...(s.print ? { print: s.print } : {}), ...(s.hiddenCols?.length ? { hiddenCols: s.hiddenCols } : {}), ...(s.split ? { split: s.split } : {}), ...(s.lost?.length ? { lost: s.lost } : {}), ...(s.merges?.length ? { merges: s.merges } : {}), ...(s.rowH?.length ? { rowH: s.rowH } : {}) }));
+  return book.map(s => ({ id: s.id, name: s.name, cells: [...s.cells], styles: [...s.styles], colW: [...s.colW], freeze: s.freeze, charts: s.charts ?? [], ...(s.names ? { names: s.names } : {}), ...(s.hidden ? { hidden: true } : {}), ...(s.hiddenRows?.length ? { hiddenRows: s.hiddenRows } : {}), ...(s.filter ? { filter: s.filter } : {}), ...(s.cf?.length ? { cf: s.cf } : {}), ...(s.valid?.length ? { valid: s.valid } : {}), ...(s.tables?.length ? { tables: s.tables } : {}), ...(s.pivots?.length ? { pivots: s.pivots } : {}), ...(s.print ? { print: s.print } : {}), ...(s.hiddenCols?.length ? { hiddenCols: s.hiddenCols } : {}), ...(s.split ? { split: s.split } : {}), ...(s.lost?.length ? { lost: s.lost } : {}), ...(s.merges?.length ? { merges: s.merges } : {}), ...(s.rowH?.length ? { rowH: s.rowH } : {}), ...(s.sparks?.length ? { sparks: s.sparks } : {}) }));
 }
 export function bookFromJson(raw: unknown): Sheet[] {
   if (!Array.isArray(raw)) return [];
@@ -763,10 +789,12 @@ export function bookFromJson(raw: unknown): Sheet[] {
     if (Array.isArray(x?.lost)) { const l = x.lost.filter((v: unknown): v is string => typeof v === 'string').slice(0, 20).map((v: string) => v.slice(0, 80)); if (l.length) s.lost = l; }
     // a chart may cover any cells of the sheet (the grid grows past its first 1000 rows and 52 columns)
     const at = (c: Record<string, unknown>, k: string, max: number) => int((c?.range as Record<string, unknown>)?.[k], max);
+    { const sp = cleanSparks(x?.sparks); if (sp) s.sparks = sp; }
     if (Array.isArray(x?.charts)) s.charts = x.charts.slice(0, 50).map((c: Record<string, unknown>) => ({
-      id: str(c?.id, 40) || `C${Math.random().toString(36).slice(2, 8)}`, type: c?.type === 'line' || c?.type === 'pie' ? c.type : 'bar', title: str(c?.title, 120),
+      id: str(c?.id, 40) || `C${Math.random().toString(36).slice(2, 8)}`, type: CHART_TYPES.includes(c?.type as ChartType) ? c.type as ChartType : 'bar', title: str(c?.title, 120),
       range: { r: at(c, 'r', MAX_ROWS - 1), c: at(c, 'c', MAX_COLS - 1), r2: at(c, 'r2', MAX_ROWS - 1), c2: at(c, 'c2', MAX_COLS - 1) },
       x: Math.min(20_000, Math.max(0, Number(c?.x) || 0)), y: Math.min(40_000, Math.max(0, Number(c?.y) || 0)), w: Math.min(1600, Math.max(160, Number(c?.w) || 440)), h: Math.min(1200, Math.max(120, Number(c?.h) || 260)),
+      ...(chartOpts(c?.opts) ? { opts: chartOpts(c?.opts) } : {}),
     }));
     return s;
   });
@@ -780,29 +808,62 @@ const sheetRef = (n: string) => (/^[A-Za-z_][\w.]*$/.test(n) && !/^[A-Za-z]{1,3}
  *  the series, when the first column is words it labels the points, each other column is a series. Excel and
  *  LibreOffice read the values from the cells when they open the file. */
 export function chartXml(s: Sheet, ch: Chart, sheetName = s.name, value?: (r: number, c: number) => unknown): string {
-  const g = ch.range, isNum = (v: string | undefined) => !v || /^=/.test(v) || (v.trim() !== '' && !isNaN(Number(v.replace(/[,$€£%\s]/g, ''))));
+  const g = ch.range, o = ch.opts ?? {}, isNum = (v: string | undefined) => !v || /^=/.test(v) || (v.trim() !== '' && !isNaN(Number(v.replace(/[,$€£%\s]/g, ''))));
   const head = Array.from({ length: g.c2 - g.c + 1 }, (_, k) => s.cells.get(key(g.r, g.c + k))).some((v, k) => (k > 0 || g.c2 === g.c) && v && !isNum(v));
   const labels = Array.from({ length: g.r2 - g.r + 1 }, (_, k) => s.cells.get(key(g.r + k, g.c))).some((v, k) => (k > 0 || !head) && v && !isNum(v));
-  const r0 = g.r + (head ? 1 : 0), c0 = g.c + (labels ? 1 : 0), name = sheetRef(sheetName), A = (r: number, c: number) => `$${colName(c)}$${r + 1}`;
+  const r0 = g.r + (head ? 1 : 0), name = sheetRef(sheetName), A = (r: number, c: number) => `$${colName(c)}$${r + 1}`;
+  /* a scatter's first column is its x values when no column of labels comes first */
+  const xCol = ch.type === 'scatter' && !labels && g.c2 > g.c ? g.c : -1;
+  const c0 = g.c + (labels || xCol >= 0 ? 1 : 0);
   // the values as they stand when saved go with the chart, so a program that shows it before working the cells out
   // (or never does, as a preview) still draws it
-  const shown = (r: number, c: number) => { const raw = s.cells.get(key(r, c)) ?? ''; if (raw.startsWith('=')) { const v = value?.(r, c); return v == null ? '' : String(v); } return raw.startsWith("'") ? raw.slice(1) : raw; };
+  const shown = (r: number, c: number) => { const raw = s.cells.get(key(r, c)) ?? ''; if (raw.startsWith('=') || raw === '') { const v = value?.(r, c); return v == null ? '' : String(v); } return raw.startsWith("'") ? raw.slice(1) : raw; };
   const num = (r: number, c: number) => { const v = shown(r, c).replace(/[,$€£\s]/g, ''), n = v.endsWith('%') ? Number(v.slice(0, -1)) / 100 : Number(v); return v !== '' && isFinite(n) ? n : null; };
   const rows = Array.from({ length: Math.max(0, g.r2 - r0 + 1) }, (_, k) => r0 + k);
   const strCache = (list: string[]) => `<c:strCache><c:ptCount val="${list.length}"/>${list.map((v, k) => `<c:pt idx="${k}"><c:v>${x(v)}</c:v></c:pt>`).join('')}</c:strCache>`;
   const numCache = (c: number) => `<c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="${rows.length}"/>${rows.map((r, k) => { const n = num(r, c); return n == null ? '' : `<c:pt idx="${k}"><c:v>${n}</c:v></c:pt>`; }).join('')}</c:numCache>`;
   const rich = (text: string) => `<c:tx><c:rich><a:bodyPr/><a:p><a:r><a:t>${x(text)}</a:t></a:r></a:p></c:rich></c:tx>`;
-  const series = Array.from({ length: Math.max(0, g.c2 - c0 + 1) }, (_, k) => {
+  const dLbls = o.labels ? '<c:dLbls><c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/></c:dLbls>' : '';
+  const trend = (fill: string) => (o.trend && ch.type !== 'pie' && ch.type !== 'stacked' && ch.type !== 'histogram' ? `<c:trendline><c:spPr><a:ln w="15875"><a:solidFill><a:srgbClr val="${fill}"/></a:solidFill><a:prstDash val="dash"/></a:ln></c:spPr><c:trendlineType val="linear"/><c:dispRSqr val="0"/><c:dispEq val="0"/></c:trendline>` : '');
+  const lineish = ch.type === 'line' || ch.type === 'scatter';
+  let series: string;
+  if (ch.type === 'histogram') {
+    /* the bins are worked out here: written as literal values, the way Excel keeps numbers not in cells */
+    const d = histogram({ labels: rows.map(String), series: Array.from({ length: Math.max(0, g.c2 - c0 + 1) }, (_, k) => ({ name: '', values: rows.map(r => num(r, c0 + k)) })) });
+    const fill = CHART_COLORS[0];
+    series = d.series.length ? `<c:ser><c:idx val="0"/><c:order val="0"/><c:tx><c:v>${x(t('Count'))}</c:v></c:tx><c:spPr><a:solidFill><a:srgbClr val="${fill}"/></a:solidFill></c:spPr><c:invertIfNegative val="0"/>${dLbls}<c:cat><c:strLit><c:ptCount val="${d.labels.length}"/>${d.labels.map((l, k) => `<c:pt idx="${k}"><c:v>${x(l)}</c:v></c:pt>`).join('')}</c:strLit></c:cat><c:val><c:numLit><c:formatCode>General</c:formatCode><c:ptCount val="${d.labels.length}"/>${d.series[0].values.map((v, k) => `<c:pt idx="${k}"><c:v>${v}</c:v></c:pt>`).join('')}</c:numLit></c:val></c:ser>` : '';
+  } else series = Array.from({ length: Math.max(0, g.c2 - c0 + 1) }, (_, k) => {
     const c = c0 + k, fill = CHART_COLORS[k % CHART_COLORS.length];
-    const look = ch.type === 'line' ? `<c:spPr><a:ln w="22225"><a:solidFill><a:srgbClr val="${fill}"/></a:solidFill></a:ln></c:spPr><c:marker><c:symbol val="none"/></c:marker>` : ch.type === 'pie' ? '' : `<c:spPr><a:solidFill><a:srgbClr val="${fill}"/></a:solidFill></c:spPr><c:invertIfNegative val="0"/>`;
-    return `<c:ser><c:idx val="${k}"/><c:order val="${k}"/>${head ? `<c:tx><c:strRef><c:f>${x(`${name}!${A(g.r, c)}`)}</c:f>${strCache([shown(g.r, c)])}</c:strRef></c:tx>` : ''}${look}${ch.type === 'pie' ? rows.map((_, p) => `<c:dPt><c:idx val="${p}"/><c:bubble3D val="0"/><c:spPr><a:solidFill><a:srgbClr val="${CHART_COLORS[p % CHART_COLORS.length]}"/></a:solidFill><a:ln><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></a:ln></c:spPr></c:dPt>`).join('') : ''}${labels ? `<c:cat><c:strRef><c:f>${x(`${name}!${A(r0, g.c)}:${A(g.r2, g.c)}`)}</c:f>${strCache(rows.map(r => shown(r, g.c)))}</c:strRef></c:cat>` : ''}<c:val><c:numRef><c:f>${x(`${name}!${A(r0, c)}:${A(g.r2, c)}`)}</c:f>${numCache(c)}</c:numRef></c:val>${ch.type === 'line' ? '<c:smooth val="0"/>' : ''}</c:ser>`;
+    const look = lineish ? `<c:spPr><a:ln w="${ch.type === 'scatter' ? 19050 : 22225}">${ch.type === 'scatter' ? '<a:noFill/>' : `<a:solidFill><a:srgbClr val="${fill}"/></a:solidFill>`}</a:ln></c:spPr><c:marker>${ch.type === 'scatter' ? `<c:symbol val="circle"/><c:size val="5"/><c:spPr><a:solidFill><a:srgbClr val="${fill}"/></a:solidFill><a:ln><a:noFill/></a:ln></c:spPr>` : '<c:symbol val="none"/>'}</c:marker>`
+      : ch.type === 'pie' ? '' : ch.type === 'area' ? `<c:spPr><a:solidFill><a:srgbClr val="${fill}"><a:alpha val="45000"/></a:srgbClr></a:solidFill></c:spPr>` : `<c:spPr><a:solidFill><a:srgbClr val="${fill}"/></a:solidFill></c:spPr><c:invertIfNegative val="0"/>`;
+    const tx = head ? `<c:tx><c:strRef><c:f>${x(`${name}!${A(g.r, c)}`)}</c:f>${strCache([shown(g.r, c)])}</c:strRef></c:tx>` : '';
+    const pts = ch.type === 'pie' ? rows.map((_, p) => `<c:dPt><c:idx val="${p}"/><c:bubble3D val="0"/><c:spPr><a:solidFill><a:srgbClr val="${CHART_COLORS[p % CHART_COLORS.length]}"/></a:solidFill><a:ln><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></a:ln></c:spPr></c:dPt>`).join('') : '';
+    const vals = `<c:numRef><c:f>${x(`${name}!${A(r0, c)}:${A(g.r2, c)}`)}</c:f>${numCache(c)}</c:numRef>`;
+    if (ch.type === 'scatter') {
+      const xv = xCol >= 0 ? `<c:xVal><c:numRef><c:f>${x(`${name}!${A(r0, xCol)}:${A(g.r2, xCol)}`)}</c:f>${numCache(xCol)}</c:numRef></c:xVal>` : labels ? `<c:xVal><c:strRef><c:f>${x(`${name}!${A(r0, g.c)}:${A(g.r2, g.c)}`)}</c:f>${strCache(rows.map(r => shown(r, g.c)))}</c:strRef></c:xVal>` : '';
+      return `<c:ser><c:idx val="${k}"/><c:order val="${k}"/>${tx}${look}${dLbls}${trend(fill)}${xv}<c:yVal>${vals}</c:yVal><c:smooth val="0"/></c:ser>`;
+    }
+    const cat = labels ? `<c:cat><c:strRef><c:f>${x(`${name}!${A(r0, g.c)}:${A(g.r2, g.c)}`)}</c:f>${strCache(rows.map(r => shown(r, g.c)))}</c:strRef></c:cat>` : '';
+    return `<c:ser><c:idx val="${k}"/><c:order val="${k}"/>${tx}${look}${pts}${dLbls}${ch.type === 'pie' ? '' : trend(fill)}${cat}<c:val>${vals}</c:val>${ch.type === 'line' ? '<c:smooth val="0"/>' : ''}</c:ser>`;
   }).join('');
   const axes = '<c:axId val="510001"/><c:axId val="510002"/>';
   const plot = ch.type === 'pie' ? `<c:pieChart><c:varyColors val="1"/>${series}<c:firstSliceAng val="0"/></c:pieChart>`
     : ch.type === 'line' ? `<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>${series}<c:marker val="1"/>${axes}</c:lineChart>`
-    : `<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/><c:varyColors val="0"/>${series}<c:gapWidth val="80"/>${axes}</c:barChart>`;
-  const ax = ch.type === 'pie' ? '' : '<c:catAx><c:axId val="510001"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="b"/><c:numFmt formatCode="General" sourceLinked="1"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:crossAx val="510002"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/></c:catAx><c:valAx><c:axId val="510002"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="l"/><c:majorGridlines><c:spPr><a:ln w="6350"><a:solidFill><a:srgbClr val="E4E7EC"/></a:solidFill></a:ln></c:spPr></c:majorGridlines><c:numFmt formatCode="General" sourceLinked="1"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:crossAx val="510001"/><c:crosses val="autoZero"/><c:crossBetween val="between"/></c:valAx>';
-  return `${XML}<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><c:roundedCorners val="0"/><c:chart>${ch.title ? `<c:title>${rich(ch.title)}<c:overlay val="0"/></c:title><c:autoTitleDeleted val="0"/>` : '<c:autoTitleDeleted val="1"/>'}<c:plotArea><c:layout/>${plot}${ax}</c:plotArea>${series.split('<c:ser>').length > 2 || ch.type === 'pie' ? '<c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend>' : ''}<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart></c:chartSpace>`;
+    : ch.type === 'area' ? `<c:areaChart><c:grouping val="standard"/><c:varyColors val="0"/>${series}${axes}</c:areaChart>`
+    : ch.type === 'scatter' ? `<c:scatterChart><c:scatterStyle val="lineMarker"/><c:varyColors val="0"/>${series}${axes}</c:scatterChart>`
+    : `<c:barChart><c:barDir val="${ch.type === 'hbar' ? 'bar' : 'col'}"/><c:grouping val="${ch.type === 'stacked' ? 'stacked' : 'clustered'}"/><c:varyColors val="0"/>${series}<c:gapWidth val="${ch.type === 'histogram' ? 0 : 80}"/>${ch.type === 'stacked' ? '<c:overlap val="100"/>' : ''}${axes}</c:barChart>`;
+  const fmtCode = o.fmt === 'percent' ? '0%' : o.fmt === 'currency' ? '"$"#,##0' : o.fmt === 'number' ? '#,##0.00' : '';
+  const numFmt = fmtCode ? `<c:numFmt formatCode="${x(fmtCode)}" sourceLinked="0"/>` : '<c:numFmt formatCode="General" sourceLinked="1"/>';
+  const axTitle = (s2?: string) => (s2 ? `<c:title>${rich(s2)}<c:overlay val="0"/></c:title>` : '');
+  const flip = ch.type === 'hbar', grid = '<c:majorGridlines><c:spPr><a:ln w="6350"><a:solidFill><a:srgbClr val="E4E7EC"/></a:solidFill></a:ln></c:spPr></c:majorGridlines>';
+  const tail = (cross: string) => `<c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:crossAx val="${cross}"/><c:crosses val="autoZero"/>`;
+  const ax = ch.type === 'pie' ? ''
+    : ch.type === 'scatter' ? `<c:valAx><c:axId val="510001"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="b"/>${axTitle(o.xTitle)}<c:numFmt formatCode="General" sourceLinked="1"/>${tail('510002')}<c:crossBetween val="midCat"/></c:valAx><c:valAx><c:axId val="510002"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="l"/>${grid}${axTitle(o.yTitle)}${numFmt}${tail('510001')}<c:crossBetween val="midCat"/></c:valAx>`
+    : `<c:catAx><c:axId val="510001"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="${flip ? 'l' : 'b'}"/>${axTitle(flip ? o.yTitle : o.xTitle)}<c:numFmt formatCode="General" sourceLinked="1"/>${tail('510002')}<c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/></c:catAx><c:valAx><c:axId val="510002"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="${flip ? 'b' : 'l'}"/>${grid}${axTitle(flip ? o.xTitle : o.yTitle)}${numFmt}${tail('510001')}<c:crossBetween val="between"/></c:valAx>`;
+  const many = series.split('<c:ser>').length > 2 || ch.type === 'pie';
+  const pos = o.legend === 'right' ? 'r' : o.legend === 'top' ? 't' : 'b';
+  const legend = o.legend === 'none' || (!o.legend && !many) ? '' : `<c:legend><c:legendPos val="${pos}"/><c:overlay val="0"/></c:legend>`;
+  return `${XML}<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><c:roundedCorners val="0"/><c:chart>${ch.title ? `<c:title>${rich(ch.title)}<c:overlay val="0"/></c:title><c:autoTitleDeleted val="0"/>` : '<c:autoTitleDeleted val="1"/>'}<c:plotArea><c:layout/>${plot}${ax}</c:plotArea>${legend}<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart></c:chartSpace>`;
 }
 /** A sheet's charts placed where Sheets shows them (pixels from the top-left of the cells, as EMU). */
 export function drawingXml(charts: Chart[], rid: (i: number) => string): string {
