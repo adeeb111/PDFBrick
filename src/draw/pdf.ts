@@ -136,20 +136,24 @@ interface Ctx {
   layout: TextLayout;
 }
 
-function runOps(s: string, x: number, y: number, size: number, color: string, f: NonNullable<ReturnType<Ctx['font']>>, spacing = 0): PDFOperator[] {
-  const sh = f.ef.shape(s), k = size / f.ef.upem, slant = f.ef.fakeItalic ? 0.21 : 0;
+function runOps(s: string, x: number, y: number, size: number, color: string, f: NonNullable<ReturnType<Ctx['font']>>, spacing = 0, fit = 0): PDFOperator[] {
+  const sh = f.ef.shape(s), slant = f.ef.fakeItalic ? 0.21 : 0;
+  /* a word wider in the font written than on screen (the screen showed it in a font of the computer's that cannot be
+     put in the file): narrowed to its width there, so it never runs into the next word */
+  const wide = (sh.adv.reduce((a, v) => a + v, 0) * size) / f.ef.upem, sx = fit > 0 && wide > fit * 1.02 ? fit / wide : 1;
+  const k = (size / f.ef.upem) * sx;
   const ops: PDFOperator[] = [setFillingRgbColor(...col(hex(color))), beginText(), setFontAndSize(f.name, size)];
   // fonts without a bold face get a thin outline, as Word does
   if (f.ef.fakeBold) ops.push(setTextRenderingMode(TextRenderingMode.FillAndOutline), setLineWidth(size * 0.035), setStrokingRgbColor(...col(hex(color))));
   if (sh.simple) {
     if (spacing) ops.push(setCharacterSpacing(spacing));
-    ops.push(setTextMatrix(1, 0, slant, -1, x, y), showText(gidHex(sh.gids)));
+    ops.push(setTextMatrix(sx, 0, slant, -1, x, y), showText(gidHex(sh.gids)));
   } else {
     // shaped text (marks, conjuncts, kerning): each glyph goes exactly where HarfBuzz put it
     // (Arabic and Indic glyphs that are not their letters one by one carry the letters as ActualText, for copy and search)
     let pen = 0;
     ops.push(...withSpans(f.ef, sh, i => {
-      const o = [setTextMatrix(1, 0, slant, -1, x + (pen + sh.dx[i]) * k, y - sh.dy[i] * k), showText(gidHex([sh.gids[i]]))];
+      const o = [setTextMatrix(sx, 0, slant, -1, x + (pen + sh.dx[i]) * k, y - (sh.dy[i] * k) / sx), showText(gidHex([sh.gids[i]]))];
       pen += sh.adv[i] + (spacing && sh.clusterStart[i + 1] ? spacing / k : 0);
       return o;
     }));
@@ -164,7 +168,7 @@ function primOps(p: Prim, ctx: Ctx): PDFOperator[] {
   if (p.t === 'frame') { ops.push(popGraphicsState()); return ops; } /* expanded into runs before drawing */
   if (p.t === 'run') {
     const f = ctx.font(p.font);
-    if (f) ops.push(...runOps(p.s, p.x, p.y, p.size, p.color, f, p.spacing));
+    if (f) ops.push(...runOps(p.s, p.x, p.y, p.size, p.color, f, p.spacing, p.fit));
     ops.push(popGraphicsState());
     return ops;
   }

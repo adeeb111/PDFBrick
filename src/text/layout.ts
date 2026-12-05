@@ -135,7 +135,7 @@ export async function layoutFrame(f: DFrame, addFont: (f: LoadedFace) => string)
               for (const ru of runs) {
                 const rr = document.createRange(); rr.setStart(n, s.index + ru.at); rr.setEnd(n, s.index + ru.at + ru.s.length);
                 const box = rr.getBoundingClientRect();
-                prims.push({ t: 'run', id: f.id, x: X(box.left), y: Y(baseline(pc.r, ru.face, size)), s: ru.s, size, color, font: addFont(ru.face), spacing, ...mark(box.width) });
+                prims.push({ t: 'run', id: f.id, x: X(box.left), y: Y(baseline(pc.r, ru.face, size)), s: ru.s, size, color, font: addFont(ru.face), spacing, fit: box.width, ...mark(box.width) });
               }
               const y = baseline(pc.r, runs[0].face, size);
               if (deco.includes('underline')) prims.push({ t: 'rect', id: f.id, x: X(pc.r.left), y: Y(y + size * 0.12), w: pc.r.width, h: Math.max(0.5, size * 0.06), r: 0, stroke: color, fill: color, sw: 0 });
@@ -146,7 +146,7 @@ export async function layoutFrame(f: DFrame, addFont: (f: LoadedFace) => string)
           const face = await faceFor(word, family, bold, italic);
           if (!face) continue;
           const y = baseline(pc.r, face, size);
-          prims.push({ t: 'run', id: f.id, x: X(pc.r.left), y: Y(y), s: word, size, color, font: addFont(face), spacing, ...mark(pc.r.width) });
+          prims.push({ t: 'run', id: f.id, x: X(pc.r.left), y: Y(y), s: word, size, color, font: addFont(face), spacing, fit: pc.r.width, ...mark(pc.r.width) });
           if (deco.includes('underline')) prims.push({ t: 'rect', id: f.id, x: X(pc.r.left), y: Y(y + size * 0.12), w: pc.r.width, h: Math.max(0.5, size * 0.06), r: 0, stroke: color, fill: color, sw: 0 });
           if (deco.includes('line-through')) prims.push({ t: 'rect', id: f.id, x: X(pc.r.left), y: Y(y - size * 0.3), w: pc.r.width, h: Math.max(0.5, size * 0.06), r: 0, stroke: color, fill: color, sw: 0 });
         }

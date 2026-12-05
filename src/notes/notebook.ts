@@ -497,6 +497,8 @@ function wire() {
   Q<HTMLInputElement>('.nb-title').addEventListener('input', () => { soon(); });
   Q<HTMLInputElement>('.nb-title').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); ed.focus(); } });
   ed.addEventListener('input', () => { soon(); drawInk(); });
+  /* (Ctrl+Z a word at a time, as in Write) */
+  void import('../text/undo-words').then(U => U.undoByWords(ed, ed.parentElement ?? document.body));
   ed.addEventListener('blur', () => { if (saveTimer) flush(); });
   /* a checklist's box ticks and unticks; a new item starts unticked */
   ed.addEventListener('click', e => {

@@ -14,7 +14,7 @@ export type Prim =
   | { t: 'text'; id: string; x: number; y: number; s: string; size: number; color: string; bold?: boolean; anchor: 'start' | 'middle'; mono?: boolean }
   | { t: 'image'; id: string; x: number; y: number; w: number; h: number; src: string }
   /** a shaped word of rich text, laid out by the browser (Edit text boxes); y is the baseline */
-  | { t: 'run'; id: string; x: number; y: number; s: string; size: number; color: string; font: string; spacing?: number;
+  | { t: 'run'; id: string; x: number; y: number; s: string; size: number; color: string; font: string; spacing?: number; /** the width the word has on screen: drawn no wider (narrowed) */ fit?: number;
     /** a word inside a link, and its width, for the link's area */ href?: string; w?: number;
     /** the first word of a heading (h1 to h3): the document's bookmarks */ outline?: { level: number; title: string; /** a cross-reference's name for the heading (Write) */ hid?: string } }
   /** a rich text box; the browser lays it out (foreignObject on screen, runs in the PDF) */

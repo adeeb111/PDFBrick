@@ -15,6 +15,9 @@ export function sanitizeHtml(html: string, keepLinks = false): string {
   const doc = new DOMParser().parseFromString(`<body>${dropHandlers(html)}</body>`, 'text/html');
   links = keepLinks;
   clean(doc.body);
+  /* the place-holder Write puts after a footnote mark, so typing there is the browser's own (and Ctrl+Z takes it
+     back), is not kept */
+  for (const sup of doc.body.querySelectorAll('sup[data-fn]')) { const n = sup.nextSibling; if (n?.nodeType === 3 && (n as Text).data.startsWith('\u200b')) (n as Text).deleteData(0, 1); }
   return doc.body.innerHTML;
 }
 
