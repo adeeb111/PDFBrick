@@ -13,7 +13,7 @@ import { sanitizeHtml } from '../text/sanitize';
 import { defaultFamily, cssStack, installFontFaces } from '../text/fonts';
 import { fontListHtml, showFontsWhenSeen } from './font-menu';
 import * as W from '../text/word';
-import { replaceInPage, literal } from '../text/replace';
+import { replaceInPage, findPattern, wordCount } from '../text/replace';
 import { pageLines, lineCopy, knownFamilies, type Line } from '../text/pdf-lines';
 import { phoneTop, wirePhoneTop } from '../ui/phonetop';
 import { t, tn, currentLang } from '../i18n/i18n';
@@ -115,6 +115,8 @@ export function mountEdit(el: HTMLElement) {
           <button class="rb wide press" data-pop="tstyles" title="${esc(t('Table styles'))}">${ic('<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M3 10h18" stroke-width="3"/>')}${esc(t('Styles'))}</button>
           <label class="chk"><input type="checkbox" data-topt="header"> ${esc(t('Header row'))}</label>
           <label class="chk"><input type="checkbox" data-topt="banded"> ${esc(t('Banded rows'))}</label>
+          <label class="chk" title="${esc(t('The first row is shown again at the top of each page the table runs onto'))}"><input type="checkbox" data-topt="repeat"> ${esc(t('Repeat on each page'))}</label>
+          <button class="rb press" data-pop="tborders" title="${esc(t('Borders'))}">${ic('<rect x="4" y="4" width="16" height="16"/><path d="M4 12h16M12 4v16" stroke-dasharray="2 2"/>')}</button>
           <button class="rb press" data-pop="shade" title="${esc(t('Shading'))}">${ic('<path d="m5 13 7-7 6 6-7 7z"/><path d="M19 15s2 2.5 2 4a2 2 0 0 1-4 0c0-1.5 2-4 2-4z"/>')}</button>
         </div>
         <div class="rrow">
@@ -124,6 +126,8 @@ export function mountEdit(el: HTMLElement) {
           <button class="rb press" data-cmd="colRight" title="${esc(t('Insert column right'))}">${ic('<rect x="4" y="4" width="9" height="16" rx="1"/><path d="M15 12h6M18 9v6"/>')}</button>
           <button class="rb press" data-cmd="merge" title="${esc(t('Merge cells'))}">${ic('<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M8 12h8M10 10l-2 2 2 2M14 10l2 2-2 2"/>')}</button>
           <button class="rb press" data-cmd="distribute" title="${esc(t('Distribute columns'))}">${ic('<path d="M4 5v14M20 5v14M12 5v14M7 12h2M15 12h2"/>')}</button>
+          <button class="rb press" data-cmd="splitcell" title="${esc(t('Split cells'))}">${ic('<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M12 5v14M8 10l-2 2 2 2M16 10l2 2-2 2"/>')}</button>
+          <button class="rb press" data-pop="tmore" title="${esc(t('More table tools'))}">${ic('<circle cx="6" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18" cy="12" r="1.3"/>')}</button>
           <button class="rb press" data-pop="tdelete" title="${esc(t('Delete'))}">${ic('<path d="M5 7h14M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>')}</button>
         </div>
         <span class="rlabel">${esc(t('Table'))}</span>
@@ -146,6 +150,8 @@ export function mountEdit(el: HTMLElement) {
         </div>
         <div class="rrow">
           <button class="rb wide press" data-cmd="hdrftr" title="${esc(t('Header, footer and page numbers'))}">${ic('<rect x="5" y="3" width="14" height="18" rx="1"/><path d="M8 6.5h8M8 17.5h8"/>')}${esc(t('Header'))}</button>
+          <button class="rb wide press" data-pop="spelling" title="${esc(t('Spelling: on or off, and the language checked'))}">${ic('<path d="M4 17 8 7l4 10M5.5 13.5h5"/><path d="m13 15 3 3 5-6"/>')}${esc(t('Spelling'))}</button>
+          <button class="rb wide press" data-cmd="wordcount" title="${esc(t('Words, characters and paragraphs'))}">${ic('<path d="M4 6h16M4 10h16M4 14h10M4 18h7"/>')}${esc(t('Count'))}</button>
           <button class="rb wide press" data-cmd="pbreak" title="${esc(t('Page break (Ctrl+Enter)'))}">${ic('<path d="M5 4v5h14V4M5 20v-5h14v5"/><path d="M3 12h3M9 12h2M14 12h2M19 12h2"/>')}${esc(t('Break'))}</button>
         </div>
         <span class="rlabel">${esc(t('Page'))}</span>
@@ -299,6 +305,8 @@ function renderFrames() {
     }
     Object.assign(box.style, { left: `${f.x}px`, top: `${f.y}px`, width: `${f.w}px` });
     box.classList.toggle('locked', !!f.lock);
+    // a document's spelling: checked in its own language (the system's dictionaries, offline), or not at all
+    if (f.flow) { const fr = box.querySelector<HTMLElement>('.ork-frame')!; fr.spellcheck = f.flow.spell !== false; fr.lang = f.flow.lang ?? currentLang(); }
     box.classList.toggle('flowbox', !!f.flow);
     box.classList.toggle('picked', selBox === f.id);
     const ed = box.querySelector<HTMLElement>('.ork-frame')!;
@@ -490,7 +498,8 @@ function wireRibbon() {
   });
   rb.addEventListener('change', e => {
     const t = e.target as HTMLInputElement;
-    if (t.dataset.topt) { W.restoreSel(); W.tableOption(t.dataset.topt as 'header' | 'banded', t.checked); after(); }
+    if (t.dataset.topt === 'repeat') { W.restoreSel(); W.repeatHeader(t.checked); after(); }
+    else if (t.dataset.topt) { W.restoreSel(); W.tableOption(t.dataset.topt as 'header' | 'banded', t.checked); after(); }
   });
   rb.addEventListener('pointerdown', () => W.saveSel(), true);
 }
@@ -504,6 +513,7 @@ function run(cmd: string) {
     left: () => W.align('left'), center: () => W.align('center'), right: () => W.align('right'), justify: () => W.align('justify'),
     rowAbove: () => W.insertRow('above'), rowBelow: () => W.insertRow('below'), colLeft: () => W.insertCol('left'), colRight: () => W.insertCol('right'),
     merge: () => { if (W.mergeCells() === false) toast(t('Select two or more cells to merge.')); }, distribute: W.distributeCols,
+    splitcell: W.splitCell,
   };
   if (textCmds[cmd]) {
     if (!W.restoreSel() && !W.activeFrame()) { toast(t('Click into a text box first, or draw one with Text box.')); return; }
@@ -512,6 +522,13 @@ function run(cmd: string) {
   if (cmd === 'textbox') { drawingBox = !drawingBox; setPressed('textbox', drawingBox); if (drawingBox) toast(t('Drag on the page to draw a text box, or click for a standard width.')); return; }
   if (cmd === 'picture') { void pickPicture(); return; }
   if (cmd === 'chart') { void insertChart(); return; }
+  if (cmd === 'wordcount') {
+    const fr = W.activeFrame() ?? root.querySelector<HTMLElement>('.ork-box .ork-frame');
+    if (!fr) { toast(t('Click into the text first.')); return; }
+    const n = wordCount(fr), loc = currentLang();
+    toast(`${tn(n.words, '{n} word', '{n} words', { n: n.words.toLocaleString(loc) })} · ${tn(n.chars, '{n} character', '{n} characters', { n: n.chars.toLocaleString(loc) })} · ${tn(n.paras, '{n} paragraph', '{n} paragraphs', { n: n.paras.toLocaleString(loc) })}`);
+    return;
+  }
   if (cmd === 'pagecolor') { const b = root.querySelector<HTMLElement>('[data-cmd="pagecolor"]')!; void import('../office/finish').then(m => m.addPageColor(b)); return; }
   if (cmd === 'mark') { const b = root.querySelector<HTMLElement>('[data-cmd="mark"]')!; void import('../office/finish').then(m => m.addMark(b)); return; }
   if (cmd === 'code') { void insertCode(); return; }
@@ -686,7 +703,7 @@ function updateRibbon() {
   $('[data-g="table"]', root)!.hidden = !inTable;
   if (inTable) {
     const t = W.currentCell()?.closest('table') as HTMLTableElement | null;
-    root.querySelectorAll<HTMLInputElement>('[data-topt]').forEach(c => (c.checked = t?.dataset[c.dataset.topt as 'header' | 'banded'] !== '0'));
+    root.querySelectorAll<HTMLInputElement>('[data-topt]').forEach(c => (c.checked = c.dataset.topt === 'repeat' ? t?.dataset.repeat === '1' : t?.dataset[c.dataset.topt as 'header' | 'banded'] !== '0'));
   }
   const box = selBox ? page().frames.find(x => x.id === selBox && !x.flow) : null;
   $('[data-g="box"]', root)!.hidden = !box;
@@ -797,15 +814,26 @@ function popHtml(kind: string): string {
     case 'tstyles': return W.TABLE_STYLES.map(s => `<button class="pitem tsty" data-v="${s.id}"><i style="border-color:${s.border || '#D5DAE1'};${s.header ? `border-top:6px solid ${s.header.bg}` : ''};${s.band ? `background:repeating-linear-gradient(#fff 0 5px, ${s.band} 5px 10px)` : ''}"></i>${W.styleName(s.label)}</button>`).join('');
     case 'paper': return `<button class="pitem" data-v="a4">A4 (210 × 297 mm)</button><button class="pitem" data-v="letter">${esc(t('Letter (8.5 × 11 in)'))}</button>`;
     case 'margins': return `<button class="pitem" data-v="72">${esc(t('Normal (2.5 cm)'))}</button><button class="pitem" data-v="36">${esc(t('Narrow (1.27 cm)'))}</button><button class="pitem" data-v="54">${esc(t('Moderate (1.9 cm)'))}</button><button class="pitem" data-v="108">${esc(t('Wide (3.8 cm)'))}</button>`;
-    case 'replace': return `<div class="tglabel">${esc(t('Find and replace'))}</div><div class="repl"><input data-r="find" placeholder="${esc(t('Find'))}" aria-label="${esc(t('Find'))}"><input data-r="with" placeholder="${esc(t('Replace with'))}" aria-label="${esc(t('Replace with'))}"><label class="chk"><input type="checkbox" data-r="case"> ${esc(t('Match case'))}</label><button class="primary press" data-v="all">${esc(t('Replace all'))}</button></div>`;
+    case 'spelling': { const fl = flowFrame(page())?.flow; const langs: [string, string][] = [['en', 'English'], ['fr', 'Français'], ['es', 'Español'], ['ar', 'العربية'], ['bn', 'বাংলা'], ['de', 'Deutsch'], ['pt', 'Português'], ['it', 'Italiano']];
+      return `<button class="pitem" data-v="off" aria-pressed="${fl?.spell === false}">${esc(t('Do not check spelling'))}</button>${langs.map(([k, l]) => `<button class="pitem" data-v="${k}" aria-pressed="${fl?.spell !== false && (fl?.lang ?? currentLang()) === k}">${esc(l)}</button>`).join('')}`; }
+    case 'replace': return `<div class="tglabel">${esc(t('Find and replace'))}</div><div class="repl"><input data-r="find" placeholder="${esc(t('Find'))}" aria-label="${esc(t('Find'))}"><input data-r="with" placeholder="${esc(t('Replace with'))}" aria-label="${esc(t('Replace with'))}"><label class="chk"><input type="checkbox" data-r="case"> ${esc(t('Match case'))}</label><label class="chk"><input type="checkbox" data-r="whole"> ${esc(t('Whole words only'))}</label><label class="chk" title="${esc(t('? stands for any one character, * for any run of them'))}"><input type="checkbox" data-r="wild"> ${esc(t('Use wildcards'))}</label><button class="primary press" data-v="all">${esc(t('Replace all'))}</button></div>`;
     case 'saveas': return `<button class="pitem" data-v="commit"><b>${esc(docMode() ? t('Update pages') : t('Put into PDF'))}</b><small>${esc(t('without saving'))}</small></button><button class="pitem" data-v="pdf"><b>PDF</b><small>.pdf</small></button><button class="pitem" data-v="word"><b>Word</b><small>.docx</small></button><button class="pitem" data-v="ppt"><b>PowerPoint</b><small>.pptx</small></button><button class="pitem" data-v="excel"><b>${esc(t('Excel (tables)'))}</b><small>.xlsx</small></button>`;
+    case 'tborders': return ['all', 'outside', 'inside', 'top', 'bottom', 'left', 'right', 'none'].map(k => `<button class="pitem" data-v="${k}">${esc(({ all: t('All borders'), outside: t('Outside borders'), inside: t('Inside borders'), top: t('Top border'), bottom: t('Bottom border'), left: t('Left border'), right: t('Right border'), none: t('No borders') } as Record<string, string>)[k])}</button>`).join('');
+    case 'tmore': return [['splittable', t('Split the table here')], ['distrows', t('Distribute rows')], ['fitwin', t('AutoFit to the page')], ['fitcon', t('AutoFit to the contents')], ['fitfix', t('Fixed column widths')], ['sortaz', t('Sort rows A to Z')], ['sortza', t('Sort rows Z to A')], ['caption', t('Add a caption')], ['totext', t('Convert to text')]].map(([k, l]) => `<button class="pitem" data-v="${k}">${esc(l)}</button>`).join('');
     case 'tdelete': return `<button class="pitem" data-v="row">${esc(t('Delete row'))}</button><button class="pitem" data-v="col">${esc(t('Delete column'))}</button><button class="pitem" data-v="table">${esc(t('Delete table'))}</button>`;
-    case 'table': return `<div class="tglabel">${esc(t('Insert table'))}</div><div class="tg">${Array.from({ length: 8 }, (_, r) => Array.from({ length: 10 }, (_, c) => `<i data-r="${r}" data-c="${c}" data-v="${r + 1}x${c + 1}"></i>`).join('')).join('')}</div>`;
+    case 'table': return `<div class="tglabel">${esc(t('Insert table'))}</div><div class="tg">${Array.from({ length: 8 }, (_, r) => Array.from({ length: 10 }, (_, c) => `<i data-r="${r}" data-c="${c}" data-v="${r + 1}x${c + 1}"></i>`).join('')).join('')}</div><button class="pitem" data-v="fromtext">${esc(t('Convert the selected text to a table'))}</button>`;
   }
   return '';
 }
 
 function applyPop(kind: string, v: string) {
+  if (kind === 'table' && v === 'fromtext') {
+    // each selected paragraph a row, cut at tabs (or commas when there are none)
+    if (!W.restoreSel()) { toast(t('Select the lines to make into a table first.')); return; }
+    const txt = getSelection()?.toString() ?? '';
+    if (W.textToTable(txt.includes('\t') ? '\t' : ',') === false) toast(t('Select the lines to make into a table first.'));
+    after(); return;
+  }
   if (kind === 'table') {
     const [r, c] = v.split('x').map(Number);
     if (!W.restoreSel()) { newFrame(40, 60, Math.min(pageW - 80, 480), W.tableHtml(r, c)); return; }
@@ -816,6 +844,11 @@ function applyPop(kind: string, v: string) {
     after(); return;
   }
   if (kind === 'replace') { replaceAll(); return; }
+  if (kind === 'spelling') {
+    const f = flowFrame(page()); if (!f) return;
+    drawings.change(docId(), 0, p => { const fr = p.frames.find(x => x.id === f.id); if (!fr?.flow) return; if (v === 'off') fr.flow.spell = false; else { delete fr.flow.spell; fr.flow.lang = v; } });
+    refresh('doc'); return;
+  }
   if (kind === 'saveas' && v === 'commit') { run('commit'); return; }
   if (kind === 'saveas') { for (const id of [...commitTimers.keys()]) flush(id); void import('../office/saveas').then(m => m.saveAs(v as 'pdf' | 'word' | 'ppt' | 'excel')); return; }
   if (kind === 'paper' || kind === 'margins') {
@@ -847,6 +880,15 @@ function applyPop(kind: string, v: string) {
   else if (kind === 'styles') W.setStyle(v);
   else if (kind === 'tstyles') W.setTableStyle(v);
   else if (kind === 'tdelete') (v === 'row' ? W.deleteRow : v === 'col' ? W.deleteCol : W.deleteTable)();
+  else if (kind === 'tborders') W.cellBorders(v as Parameters<typeof W.cellBorders>[0]);
+  else if (kind === 'tmore') {
+    if (v === 'splittable') { if (W.splitTable() === false) toast(t('Put the cursor in the row the second table starts with (not the first row).')); }
+    else if (v === 'distrows') W.distributeRows();
+    else if (v === 'fitwin' || v === 'fitcon' || v === 'fitfix') W.autoFit(v === 'fitwin' ? 'window' : v === 'fitcon' ? 'contents' : 'fixed');
+    else if (v === 'sortaz' || v === 'sortza') { if (W.sortTable(v === 'sortza') === 'merged') toast(t('Unmerge the cells merged down rows to sort them.')); }
+    else if (v === 'totext') W.tableToText('\t');
+    else if (v === 'caption') { const root2 = W.activeFrame(); if (root2) W.captionTable(t('Table'), '', root2); }
+  }
   after();
 }
 
@@ -939,7 +981,8 @@ function replaceAll() {
   const text = pop.querySelector<HTMLInputElement>('[data-r="find"]')!.value, rep = pop.querySelector<HTMLInputElement>('[data-r="with"]')!.value;
   if (!text) { toast(t('Type what to find first.')); return; }
   for (const id of [...commitTimers.keys()]) flush(id);
-  const re = literal(text, pop.querySelector<HTMLInputElement>('[data-r="case"]')!.checked);
+  const on = (k: string) => !!pop.querySelector<HTMLInputElement>(`[data-r="${k}"]`)?.checked;
+  const re = findPattern(text, { matchCase: on('case'), whole: on('whole'), wild: on('wild') });
   let n = 0;
   for (const [i, p] of drawings.allPages(docId())) {
     const next = structuredClone(p), k = replaceInPage(next, re, rep);

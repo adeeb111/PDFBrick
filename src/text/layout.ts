@@ -73,6 +73,8 @@ export async function layoutFrame(f: DFrame, addFont: (f: LoadedFace) => string)
         if (/^data:image\/(png|jpeg);base64,/.test(src)) prims.push({ t: 'image', id: f.id, x: X(r.left), y: Y(r.top), w: r.width, h: r.height, src });
       }
     }
+    // tables whose heading row repeats on every page: where they are, with the row's height in the marker's name
+    for (const tb of box.querySelectorAll<HTMLTableElement>('table[data-repeat="1"]')) { const r = tb.getBoundingClientRect(), h = tb.rows[0]?.getBoundingClientRect().height ?? 0; if (h > 0) prims.push({ t: 'rect', id: `__rep:${h.toFixed(2)}`, x: X(r.left), y: Y(r.top), w: 0, h: r.height, r: 0, stroke: '#000000', fill: '#000000', sw: 0 }); }
     // forced page breaks (Word's Ctrl+Enter) are passed to pagination as zero-size markers
     for (const el of box.querySelectorAll<HTMLElement>('[data-break]')) { const r = el.getBoundingClientRect(); prims.push({ t: 'rect', id: '__break', x: X(r.left), y: Y(r.top), w: 0, h: 0, r: 0, stroke: '#FFFFFF', fill: null, sw: 0 }); }
     // footnote marks: zero-size markers too, so pagination knows which page each note's mark ends up on

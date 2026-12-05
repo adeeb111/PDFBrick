@@ -295,13 +295,21 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
     const known = set.reduce<number>((a, v) => a + (v ?? 0), 0), unknown = set.filter(v => v === null).length;
     const widths = set.map(v => v ?? Math.max(18, (W - known) / Math.max(1, unknown))), scale = W / widths.reduce((a, b) => a + b, 0);
     const colW = widths.map(v => v * scale), spanW = (from: number, n: number) => colW.slice(from, from + n).reduce((a, b) => a + b, 0);
-    const border = (c: HTMLElement) => { const b = c.style.borderTop || c.style.border; const col = hex(b.replace(/^.*?(rgb|#)/, '$1')); return b && !/none/.test(b) ? `<w:tcBorders>${['top', 'left', 'bottom', 'right'].map(s => `<w:${s} w:val="single" w:sz="4" w:color="${col || '000000'}"/>`).join('')}</w:tcBorders>` : ''; };
+    // each side as the cell shows it (a side the user took off is written as none)
+    const border = (c: HTMLElement) => {
+      const sides = (['top', 'left', 'bottom', 'right'] as const).map(sd => { const b = c.style.getPropertyValue(`border-${sd}`) || c.style.border; return { sd, b }; });
+      if (sides.every(q => !q.b || /none/.test(q.b))) return c.dataset.bd ? `<w:tcBorders>${sides.map(q => `<w:${q.sd} w:val="nil"/>`).join('')}</w:tcBorders>` : '';
+      return `<w:tcBorders>${sides.map(({ sd, b }) => (!b || /none/.test(b) ? `<w:${sd} w:val="nil"/>` : `<w:${sd} w:val="single" w:sz="4" w:color="${hex(b.replace(/^.*?(rgb|#)/, '$1')) || '000000'}"/>`)).join('')}</w:tcBorders>`;
+    };
     // a cell spanning rows: Word keeps a continuation cell in each row below (vMerge), or every later cell shifts left
     const below: { left: number; span: number }[] = []; /* per grid column: rows still covered from above */
     const cellXml = (c: HTMLTableCellElement, col: number) => `<w:tc><w:tcPr><w:tcW w:w="${TW(spanW(col, c.colSpan))}" w:type="dxa"/>${c.colSpan > 1 ? `<w:gridSpan w:val="${c.colSpan}"/>` : ''}${c.rowSpan > 1 ? '<w:vMerge w:val="restart"/>' : ''}${border(c)}${hex(c.style.backgroundColor) ? `<w:shd w:val="clear" w:color="auto" w:fill="${hex(c.style.backgroundColor)}"/>` : ''}</w:tcPr>${(c.querySelector('p,ul,ol,h1,h2,h3,table,blockquote,div,pre') ? blocks(c) : `<w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr>${runs(c, styleOf(c, { color: hex(c.style.color) || undefined, b: parseInt(c.style.fontWeight) >= 600 }))}</w:p>`) || '<w:p/>'}</w:tc>`;
     const cont = (span: number, col: number) => `<w:tc><w:tcPr><w:tcW w:w="${TW(spanW(col, span))}" w:type="dxa"/>${span > 1 ? `<w:gridSpan w:val="${span}"/>` : ''}<w:vMerge/></w:tcPr><w:p/></w:tc>`;
-    const rows = [...t.rows].map(tr => {
+    const rows = [...t.rows].map((tr, ri) => {
       let out = '', col = 0;
+      /* the heading row repeated on each page, and a row's height (at least) */
+      const hpx = parseFloat(tr.style.height), trPr = `${ri === 0 && t.dataset.repeat === '1' ? '<w:tblHeader/>' : ''}${hpx > 0 ? `<w:trHeight w:val="${TW(hpx * 0.75)}"/>` : ''}`;
+      if (trPr) out += `<w:trPr>${trPr}</w:trPr>`;
       const take = () => { while (below[col]?.left > 0) { const b = below[col]; out += cont(b.span, col); b.left--; col += b.span; } };
       for (const c of [...tr.cells]) {
         take();
@@ -312,7 +320,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
       take();
       return `<w:tr>${out}</w:tr>`;
     }).join('');
-    return `<w:tbl><w:tblPr>${t.dataset.tstyle && /^[\w-]{1,80}$/.test(t.dataset.tstyle) ? `<w:tblStyle w:val="${t.dataset.tstyle}"/>` : ''}<w:tblW w:w="${TW(W)}" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${colW.map(w => `<w:gridCol w:w="${TW(w)}"/>`).join('')}</w:tblGrid>${rows}</w:tbl>`;
+    return `<w:tbl><w:tblPr>${t.dataset.tstyle && /^[\w-]{1,80}$/.test(t.dataset.tstyle) ? `<w:tblStyle w:val="${t.dataset.tstyle}"/>` : ''}${t.dataset.fit === 'contents' ? '<w:tblW w:w="0" w:type="auto"/>' : `<w:tblW w:w="${TW(W)}" w:type="dxa"/>`}<w:tblLayout w:type="${t.dataset.fit === 'contents' ? 'autofit' : 'fixed'}"/></w:tblPr><w:tblGrid>${colW.map(w => `<w:gridCol w:w="${TW(w)}"/>`).join('')}</w:tblGrid>${rows}</w:tbl>`;
   };
   // sections: each one's page size, the first's settings marked where the headers' references go
   const PAPERS: Record<string, [number, number]> = { a4: [595.28, 841.89], letter: [612, 792] };
@@ -727,12 +735,17 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     const widthOf = (col: number, span: number) => (gsum ? `;width:${+((grid.slice(col, col + span).reduce((a, b) => a + b, 0) / gsum) * 100).toFixed(2)}%` : '');
     /* the file's own table style, kept by name (its borders and shading come back in Word) */
     const ts = attr(kid(kid(t, 'tblPr'), 'tblStyle'), 'val');
-    return `<table data-style="grid"${ts && /^[\w-]{1,80}$/.test(ts) ? ` data-tstyle="${ts}"` : ''} style="border-collapse:collapse;width:100%"><tbody>${at.map((row, ri) => `<tr>${row.map(({ tc, pr, col, span, cont }) => {
+    /* the heading row repeated on each page (tblHeader on the first row), and rows' heights */
+    const repeat = !!kid(kid(trs[0] ?? t, 'trPr'), 'tblHeader');
+    const rowH = (ri: number) => { const h = Number(attr(kid(kid(trs[ri], 'trPr'), 'trHeight'), 'val')); return h > 0 && h < 20_000 ? ` style="height:${+(h / 15).toFixed(1)}px"` : ''; };
+    return `<table data-style="grid"${ts && /^[\w-]{1,80}$/.test(ts) ? ` data-tstyle="${ts}"` : ''}${repeat ? ' data-repeat="1"' : ''} style="border-collapse:collapse;width:100%"><tbody>${at.map((row, ri) => `<tr${rowH(ri)}>${row.map(({ tc, pr, col, span, cont }) => {
       if (cont) return '';
       // the empty space before or after a short row: an empty cell with no border
       if (!tc) return `<td${span > 1 ? ` colspan="${span}"` : ''} style="padding:2px 5px${ri === 0 ? widthOf(col, span) : ''}"><br></td>`;
       const fill = attr(kid(pr, 'shd'), 'fill'), rs = kid(pr, 'vMerge') ? down(ri, col) : 1;
-      return `<td${span > 1 ? ` colspan="${span}"` : ''}${rs > 1 ? ` rowspan="${rs}"` : ''} style="border:0.75px solid #8E95A1;padding:2px 5px;vertical-align:top${fill && fill !== 'auto' ? `;background-color:#${fill}` : ''}${ri === 0 ? widthOf(col, span) : ''}">${bodyHtml(tc)}</td>`;
+      // the cell's own borders, side by side (a side set to none or nil has none)
+      const tb = kid(pr, 'tcBorders'), bd = tb ? (['top', 'right', 'bottom', 'left'] as const).map(sd => { const e = kid(tb, sd) ?? (sd === 'left' ? kid(tb, 'start') : sd === 'right' ? kid(tb, 'end') : undefined); if (!e) return ''; const v = attr(e, 'val'), c = attr(e, 'color'); return `${sd}:${!v || /^(nil|none)$/.test(v) ? 'none' : c && /^[0-9A-Fa-f]{6}$/.test(c) ? `#${c.toUpperCase()}` : '#000000'}`; }).filter(Boolean).join(';') : '';
+      return `<td${span > 1 ? ` colspan="${span}"` : ''}${rs > 1 ? ` rowspan="${rs}"` : ''}${bd ? ` data-bd="${bd}"` : ''} style="border:0.75px solid #8E95A1;padding:2px 5px;vertical-align:top${bd ? bd.split(';').map(q => { const [k, v] = q.split(':'); return `;border-${k}:${v === 'none' ? 'none' : `0.75px solid ${v}`}`; }).join('') : ''}${fill && fill !== 'auto' ? `;background-color:#${fill}` : ''}${ri === 0 ? widthOf(col, span) : ''}">${bodyHtml(tc)}</td>`;
     }).join('')}</tr>`).join('')}</tbody></table>`;
   };
   // sections: a section break inside the body is a paragraph's sectPr; the page that follows starts on a new page

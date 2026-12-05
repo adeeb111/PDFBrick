@@ -6298,5 +6298,47 @@
   "is in the bottom (how many)": "নিচের দিকের (কয়টি)",
   "is in the top (how many)": "উপরের দিকের (কয়টি)",
   "is less than": "এর কম",
-  "{cell}, step by step": "{cell}, ধাপে ধাপে"
+  "{cell}, step by step": "{cell}, ধাপে ধাপে",
+  "? stands for any one character, * for any run of them": "? যেকোনো একটি অক্ষর, * যেকোনো অক্ষরের সারি",
+  "Add a caption": "ক্যাপশন যোগ করুন",
+  "AutoFit to the contents": "বিষয়বস্তু অনুযায়ী মানানো",
+  "AutoFit to the page": "পৃষ্ঠা অনুযায়ী মানানো",
+  "Click into the text first.": "আগে লেখার ভেতরে ক্লিক করুন।",
+  "Convert the selected text to a table": "বেছে নেওয়া লেখাকে টেবিলে রূপান্তর",
+  "Convert to text": "লেখায় রূপান্তর",
+  "Distribute rows": "সারি সমান করুন",
+  "Do not check spelling": "বানান যাচাই করবেন না",
+  "Fixed column widths": "নির্দিষ্ট কলামের প্রস্থ",
+  "Inside borders": "ভেতরের বর্ডার",
+  "Left border": "বাম বর্ডার",
+  "More table tools": "টেবিলের আরও সরঞ্জাম",
+  "No borders": "বর্ডার নেই",
+  "Put the cursor in the row the second table starts with (not the first row).": "দ্বিতীয় টেবিল যে সারি দিয়ে শুরু হবে সেখানে কার্সর রাখুন (প্রথম সারি নয়)।",
+  "Repeat on each page": "প্রতি পৃষ্ঠায় পুনরাবৃত্তি",
+  "Right border": "ডান বর্ডার",
+  "Select the lines to make into a table first.": "আগে যে লাইনগুলো টেবিল করবেন সেগুলো বেছে নিন।",
+  "Sort rows A to Z": "সারি A থেকে Z সাজান",
+  "Sort rows Z to A": "সারি Z থেকে A সাজান",
+  "Spelling": "বানান",
+  "Spelling: on or off, and the language checked": "বানান: চালু বা বন্ধ, এবং কোন ভাষায় যাচাই",
+  "Split cells": "ঘর ভাগ করুন",
+  "Split the table here": "এখানে টেবিল ভাগ করুন",
+  "The first row is shown again at the top of each page the table runs onto": "টেবিল যে পৃষ্ঠাগুলোতে গড়ায়, প্রতিটির উপরে প্রথম সারিটি আবার দেখায়",
+  "Top border": "উপরের বর্ডার",
+  "Unmerge the cells merged down rows to sort them.": "সাজাতে সারি জুড়ে মেলানো ঘরগুলো আলাদা করুন।",
+  "Use wildcards": "ওয়াইল্ডকার্ড ব্যবহার করুন",
+  "Whole words only": "শুধু পুরো শব্দ",
+  "Words, characters and paragraphs": "শব্দ, অক্ষর ও অনুচ্ছেদ",
+  "{n} character|{n} characters": {
+    "one": "{n} অক্ষর",
+    "other": "{n} অক্ষর"
+  },
+  "{n} paragraph|{n} paragraphs": {
+    "one": "{n}টি অনুচ্ছেদ",
+    "other": "{n}টি অনুচ্ছেদ"
+  },
+  "{n} word|{n} words": {
+    "one": "{n}টি শব্দ",
+    "other": "{n}টি শব্দ"
+  }
 }

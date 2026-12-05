@@ -6701,5 +6701,50 @@
   "is in the bottom (how many)": "está entre los últimos (cuántos)",
   "is in the top (how many)": "está entre los primeros (cuántos)",
   "is less than": "es menor que",
-  "{cell}, step by step": "{cell}, paso a paso"
+  "{cell}, step by step": "{cell}, paso a paso",
+  "? stands for any one character, * for any run of them": "? sustituye a un carácter, * a una serie de ellos",
+  "Add a caption": "Añadir un título",
+  "AutoFit to the contents": "Autoajustar al contenido",
+  "AutoFit to the page": "Autoajustar a la página",
+  "Click into the text first.": "Haz clic primero en el texto.",
+  "Convert the selected text to a table": "Convertir el texto seleccionado en tabla",
+  "Convert to text": "Convertir en texto",
+  "Distribute rows": "Distribuir filas",
+  "Do not check spelling": "No revisar la ortografía",
+  "Fixed column widths": "Ancho de columna fijo",
+  "Inside borders": "Bordes interiores",
+  "Left border": "Borde izquierdo",
+  "More table tools": "Más herramientas de tabla",
+  "No borders": "Sin bordes",
+  "Put the cursor in the row the second table starts with (not the first row).": "Pon el cursor en la fila con la que empezará la segunda tabla (no la primera).",
+  "Repeat on each page": "Repetir en cada página",
+  "Right border": "Borde derecho",
+  "Select the lines to make into a table first.": "Selecciona primero las líneas que convertir en tabla.",
+  "Sort rows A to Z": "Ordenar filas de A a Z",
+  "Sort rows Z to A": "Ordenar filas de Z a A",
+  "Spelling": "Ortografía",
+  "Spelling: on or off, and the language checked": "Ortografía: activada o no, y el idioma que se revisa",
+  "Split cells": "Dividir celdas",
+  "Split the table here": "Dividir la tabla aquí",
+  "The first row is shown again at the top of each page the table runs onto": "La primera fila se repite arriba de cada página por la que sigue la tabla",
+  "Top border": "Borde superior",
+  "Unmerge the cells merged down rows to sort them.": "Separa las celdas combinadas entre filas para ordenarlas.",
+  "Use wildcards": "Usar comodines",
+  "Whole words only": "Solo palabras completas",
+  "Words, characters and paragraphs": "Palabras, caracteres y párrafos",
+  "{n} character|{n} characters": {
+    "one": "{n} carácter",
+    "many": "{n} caracteres",
+    "other": "{n} caracteres"
+  },
+  "{n} paragraph|{n} paragraphs": {
+    "one": "{n} párrafo",
+    "many": "{n} párrafos",
+    "other": "{n} párrafos"
+  },
+  "{n} word|{n} words": {
+    "one": "{n} palabra",
+    "many": "{n} palabras",
+    "other": "{n} palabras"
+  }
 }
