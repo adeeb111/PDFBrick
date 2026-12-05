@@ -6381,7 +6381,6 @@
   "Text to fill in": "পূরণ করার লেখা",
   "Date (year-month-day)": "তারিখ (বছর-মাস-দিন)",
   "New style from this paragraph…": "এই অনুচ্ছেদ থেকে নতুন স্টাইল…",
-  "Cite a work first: Field, Citation.": "আগে একটি রচনা উদ্ধৃত করুন: ফিল্ড, উদ্ধৃতি।",
   "There is a style with that name already.": "এই নামে একটি স্টাইল আগে থেকেই আছে।",
   "^ raises the next character and _ lowers it: x^2, a_1, e^{iπ}. Word gets it as an equation.": "^ পরের অক্ষর উপরে তোলে আর _ নিচে নামায়: x^2, a_1, e^{iπ}। Word এটি সমীকরণ হিসেবে পায়।",
   "A new work": "নতুন রচনা",
@@ -6498,5 +6497,13 @@
   "A deck of {n} slide was made from the headings.|A deck of {n} slides was made from the headings.": {
     "one": "শিরোনাম থেকে {n}টি স্লাইডের একটি ডেক তৈরি হয়েছে।",
     "other": "শিরোনাম থেকে {n}টি স্লাইডের একটি ডেক তৈরি হয়েছে।"
-  }
+  },
+  "A deck from this page: a slide for each heading, with the text under it": "এই পাতা থেকে একটি ডেক: প্রতিটি শিরোনামের জন্য একটি স্লাইড, নিচের লেখাসহ",
+  "A link starts with https:// or mailto:.": "লিঙ্ক শুরু হয় https:// বা mailto: দিয়ে।",
+  "Code block: keeps its spacing": "কোড ব্লক: ফাঁকা জায়গা যেমন আছে তেমন থাকে",
+  "Give the page headings first: each heading becomes a slide.": "আগে পাতায় শিরোনাম দিন: প্রতিটি শিরোনাম একটি স্লাইড হবে।",
+  "Today's date": "আজকের তারিখ",
+  "Cite a work first: Insert, Citation.": "আগে একটি উৎস উদ্ধৃত করুন: সন্নিবেশ, উদ্ধৃতি।",
+  "The table the cursor is in as a chart: its first row and first column are the names, the rest the numbers": "কার্সর যে টেবিলে আছে সেটি চার্ট হিসেবে: প্রথম সারি ও প্রথম কলামে নাম, বাকিগুলো সংখ্যা",
+  "There are no tracked changes in this document.": "এই নথিতে কোনো ট্র্যাক করা পরিবর্তন নেই।"
 }

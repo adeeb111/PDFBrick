@@ -57,22 +57,12 @@ async function openNow(id?: string): Promise<void> {
         <section><h3 data-h="pages">${esc(t('Pages'))}</h3><ol class="nb-list" data-list="pages"></ol><button class="lnk dn-add" data-a="addpage">+ ${esc(t('Page'))}</button></section>
       </aside>
       <main class="nb-main">
+        <div class="nb-tabs wtabs" role="tablist" aria-label="${esc(t('Ribbon'))}">${([['home', t('Home')], ['insert', t('Insert')], ['draw', t('Draw')], ['make', t('Make')]] as const).map(([k, l]) => `<button role="tab" class="wtab" data-tab="${k}" aria-selected="${k === 'home'}" tabindex="${k === 'home' ? 0 : -1}">${esc(l)}</button>`).join('')}</div>
         <div class="nb-tools" role="toolbar" aria-label="${esc(t('Formatting'))}">
-          <button class="rb press" data-x="h1" title="${esc(t('Heading 1'))}"><b>H1</b></button>
-          <button class="rb press" data-x="h2" title="${esc(t('Heading 2'))}"><b>H2</b></button>
-          <button class="rb press" data-x="p" title="${esc(t('Normal text'))}">¶</button>
-          <button class="rb press" data-x="bold" title="${esc(t('Bold (Ctrl+B)'))}"><b>B</b></button>
-          <button class="rb press" data-x="italic" title="${esc(t('Italic (Ctrl+I)'))}"><i>I</i></button>
-          <button class="rb press" data-x="underline" title="${esc(t('Underline (Ctrl+U)'))}"><u>U</u></button>
-          <button class="rb press" data-x="bullets" title="${esc(t('Bullets'))}">${ic('<circle cx="5" cy="7" r="1.2" fill="currentColor"/><circle cx="5" cy="12" r="1.2" fill="currentColor"/><circle cx="5" cy="17" r="1.2" fill="currentColor"/><path d="M9 7h11M9 12h11M9 17h11"/>')}</button>
-          <button class="rb press" data-x="check" title="${esc(t('Checklist: click a box to tick it'))}">${ic('<rect x="3" y="4" width="6" height="6" rx="1"/><path d="m4.5 7 1.2 1.2L8 5.8M12 7h9M3 14h6v6H3zM12 17h9"/>')}</button>
-          <button class="rb press" data-x="table" title="${esc(t('Table'))}">${ic('<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M3 10h18M3 14.5h18M9 5v14M15 5v14"/>')}</button>
-          <button class="rb press" data-x="picture" title="${esc(t('Picture'))}">${ic('<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/>')}</button>
-          <button class="rb press" data-x="attach" title="${esc(t('Keep a file with this page (PDF, Word, Excel, PowerPoint or any other)'))}">${ic('<path d="m20 11-8.5 8.5a5 5 0 0 1-7-7L13 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L14 7"/>')}</button>
-          <span class="nb-sep"></span>
-          <button class="rb press" data-x="pen" aria-pressed="false" title="${esc(t('Draw on the page'))}">${ic('<path d="m4 20 4-1L19 8a2.1 2.1 0 0 0-3-3L5 16z"/>')}</button>
-          <button class="rb press" data-x="erase" aria-pressed="false" title="${esc(t('Rub out a line you drew: click it'))}">${ic('<path d="m7 21-4-4 10-10 7 7-7 7zM14 21h7"/>')}</button>
-          ${['#1F2937', '#2F6FDE', '#C2352B'].map(c => `<button class="rb press nb-ink-c" data-ink="${c}" aria-pressed="${c === inkColor}" title="${esc(t('Pen colour'))}"><i style="background:${c}"></i></button>`).join('')}
+          <div class="nb-panel" data-panel="home"><div class="nb-g"><button class="rb press" data-x="h1" title="${esc(t('Heading 1'))}"><b>H1</b></button><button class="rb press" data-x="h2" title="${esc(t('Heading 2'))}"><b>H2</b></button><button class="rb press" data-x="h3" title="${esc(t('Heading 3'))}"><b>H3</b></button><button class="rb press" data-x="p" title="${esc(t('Normal text'))}">¶</button><button class="rb press" data-x="quote" title="${esc(t('Quote'))}">${ic('<path d="M7 7h4v4c0 3-2 5-4 6M14 7h4v4c0 3-2 5-4 6"/>')}</button></div><span class="nb-sep"></span><div class="nb-g"><button class="rb press" data-x="bold" title="${esc(t('Bold (Ctrl+B)'))}"><b>B</b></button><button class="rb press" data-x="italic" title="${esc(t('Italic (Ctrl+I)'))}"><i>I</i></button><button class="rb press" data-x="underline" title="${esc(t('Underline (Ctrl+U)'))}"><u>U</u></button><button class="rb press" data-x="strike" title="${esc(t('Strikethrough'))}"><s>ab</s></button>${['#16181D', '#C2352B', '#2F6FDE', '#1F7A4D'].map(c => `<button class="rb press" data-fc="${c}" title="${esc(t('Font colour'))}"><b style="color:${c};border-bottom:3px solid ${c};line-height:1;padding:0 1px">A</b></button>`).join('')}<button class="rb press" data-x="hilite" title="${esc(t('Text highlight colour'))}">${ic('<path d="m9 15 6-6 3 3-6 6H9z"/><path d="M4 21h16" stroke="#E5C000" stroke-width="3"/>')}</button><button class="rb press" data-x="clear" title="${esc(t('Clear all formatting'))}">${ic('<path d="M6 5h12M12 5l-3 14M15 13l5 5M20 13l-5 5"/>')}</button></div><span class="nb-sep"></span><div class="nb-g"><button class="rb press" data-x="bullets" title="${esc(t('Bullets'))}">${ic('<circle cx="5" cy="7" r="1.2" fill="currentColor"/><circle cx="5" cy="12" r="1.2" fill="currentColor"/><circle cx="5" cy="17" r="1.2" fill="currentColor"/><path d="M9 7h11M9 12h11M9 17h11"/>')}</button><button class="rb press" data-x="numbers" title="${esc(t('Numbering'))}">${ic('<path d="M4 5h1.5v4M4 9h3M9 7h11M9 12h11M9 17h11M4 14h3l-3 4h3"/>')}</button><button class="rb press" data-x="check" title="${esc(t('Checklist: click a box to tick it'))}">${ic('<rect x="3" y="4" width="6" height="6" rx="1"/><path d="m4.5 7 1.2 1.2L8 5.8M12 7h9M3 14h6v6H3zM12 17h9"/>')}</button><button class="rb press" data-x="outdent" title="${esc(t('Decrease indent'))}">${ic('<path d="M4 6h16M10 10h10M10 14h10M4 18h16M7 9l-3 3 3 3"/>')}</button><button class="rb press" data-x="indent" title="${esc(t('Increase indent'))}">${ic('<path d="M4 6h16M10 10h10M10 14h10M4 18h16M4 9l3 3-3 3"/>')}</button><button class="rb press" data-x="left" title="${esc(t('Align left (Ctrl+L)'))}">${ic('<path d="M4 6h16M4 10h10M4 14h16M4 18h10"/>')}</button><button class="rb press" data-x="center" title="${esc(t('Center (Ctrl+E)'))}">${ic('<path d="M4 6h16M7 10h10M4 14h16M7 18h10"/>')}</button><button class="rb press" data-x="right" title="${esc(t('Align right (Ctrl+R)'))}">${ic('<path d="M4 6h16M10 10h10M4 14h16M10 18h10"/>')}</button></div></div>
+          <div class="nb-panel" data-panel="insert" hidden><div class="nb-g"><button class="rb press" data-x="table" title="${esc(t('Table'))}">${ic('<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M3 10h18M3 14.5h18M9 5v14M15 5v14"/>')}</button><button class="rb press" data-x="picture" title="${esc(t('Picture'))}">${ic('<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/>')}</button><button class="rb press" data-x="attach" title="${esc(t('Keep a file with this page (PDF, Word, Excel, PowerPoint or any other)'))}">${ic('<path d="m20 11-8.5 8.5a5 5 0 0 1-7-7L13 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L14 7"/>')}</button><button class="rb press" data-x="link" title="${esc(t('Link'))}">${ic('<path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/>')}</button><button class="rb press" data-x="date" title="${esc(t("Today's date"))}">${ic('<rect x="4" y="5" width="16" height="15" rx="1.5"/><path d="M4 10h16M8 3v4M16 3v4"/>')}</button><button class="rb press" data-x="code" title="${esc(t('Code block: keeps its spacing'))}">${ic('<path d="m8 8-4 4 4 4M16 8l4 4-4 4"/>')}</button></div></div>
+          <div class="nb-panel" data-panel="draw" hidden><div class="nb-g"><button class="rb press" data-x="pen" aria-pressed="false" title="${esc(t('Draw on the page'))}">${ic('<path d="m4 20 4-1L19 8a2.1 2.1 0 0 0-3-3L5 16z"/>')}</button><button class="rb press" data-x="erase" aria-pressed="false" title="${esc(t('Rub out a line you drew: click it'))}">${ic('<path d="m7 21-4-4 10-10 7 7-7 7zM14 21h7"/>')}</button>${['#1F2937', '#2F6FDE', '#C2352B', '#1F7A4D', '#D97706'].map(c => `<button class="rb press nb-ink-c" data-ink="${c}" aria-pressed="${c === inkColor}" title="${esc(t('Pen colour'))}"><i style="background:${c}"></i></button>`).join('')}</div></div>
+          <div class="nb-panel" data-panel="make" hidden><div class="nb-g"><button class="rb press" data-x="mk:table" title="${esc(t('The selected lines as a table: cells split at tabs or commas'))}">${ic('<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M3 10h18M3 15h18M10 5v14"/>')}<span>${esc(t('To table'))}</span></button><button class="rb press" data-x="mk:chart" title="${esc(t('The table the cursor is in as a chart: its first column the names, the others the numbers'))}">${ic('<path d="M4 20V4M4 20h16"/><path d="M8 16v-5M12 16V8M16 16v-3"/>')}<span>${esc(t('To chart'))}</span></button><button class="rb press" data-x="mk:deck" title="${esc(t('A deck from this page: a slide for each heading, with the text under it'))}">${ic('<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M12 16v4M8 20h8"/>')}<span>${esc(t('Deck'))}</span></button><button class="rb press" data-x="mk:write" title="${esc(t('Open this page as a Write document, to save it as Word or PDF'))}">${ic('<path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7"/>')}<span>${esc(t('To Write'))}</span></button></div></div>
         </div>
         <div class="nb-scroll">
           <div class="nb-paper">
@@ -199,11 +189,73 @@ function setPen(p: typeof pen) {
   drawInk();
 }
 
+/** The ribbon's tab on screen: Home, Insert, Draw or Make. */
+function showTab(k: string) {
+  el!.querySelectorAll<HTMLElement>('.nb-tabs [data-tab]').forEach(b => { const on = b.dataset.tab === k; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; });
+  el!.querySelectorAll<HTMLElement>('.nb-panel').forEach(p => { p.hidden = p.dataset.panel !== k; });
+}
+
+/** The blocks (paragraphs, list items, headings) the selection is in, inside the page. */
+function selectedBlocks(ed: HTMLElement): HTMLElement[] {
+  const s = getSelection(); if (!s?.rangeCount) return [];
+  const r = s.getRangeAt(0); if (!ed.contains(r.commonAncestorContainer)) return [];
+  const isBlock = (e: Element) => /^(P|H1|H2|H3|DIV|LI|BLOCKQUOTE|PRE)$/.test(e.tagName) && e !== ed && !e.closest('table');
+  const out: HTMLElement[] = [];
+  ed.querySelectorAll<HTMLElement>('p, h1, h2, h3, div, li, blockquote, pre').forEach(e => { if (isBlock(e) && r.intersectsNode(e) && ![...e.children].some(isBlock)) out.push(e); });
+  /* (lines typed straight into the page, with no paragraph round them) */
+  if (!out.length) { const n = r.startContainer.nodeType === 3 ? r.startContainer.parentElement : r.startContainer as HTMLElement; const b = n?.closest<HTMLElement>('p, h1, h2, h3, div, li'); if (b && b !== ed && ed.contains(b)) out.push(b); }
+  return out;
+}
+
 async function format(x: string) {
   const ed = Q<HTMLElement>('.nb-ed');
   if (x === 'pen' || x === 'erase') { setPen(x); return; }
   if (x === 'attach') { await attach(); return; }
+  if (x === 'mk:write') { await toWrite(); return; }
+  if (x === 'mk:deck') {
+    flush();
+    const M = await import('../text/make'), head = page.title.trim() ? `<h1>${esc(page.title.trim())}</h1>` : '';
+    const pages = M.deckFromHtml(head + page.html);
+    if (!pages.length) { toast(t('Give the page headings first: each heading becomes a slide.')); return; }
+    close();
+    await (await import('../office/newfile')).newPresentation(pages, { w: 960, h: 540 }, `${(page.title.trim() || t('Note')).replace(/[\\/:*?"<>|]/g, '_')}.pdf`);
+    toast(tn(pages.length, 'A deck of {n} slide was made from the headings.', 'A deck of {n} slides was made from the headings.'));
+    return;
+  }
   ed.focus();
+  document.execCommand('styleWithCSS', false, 'true');
+  if (x === 'mk:table') {
+    const bl = selectedBlocks(ed);
+    if (!bl.length || !(bl.length > 1 || /[\t,]/.test(bl[0].textContent ?? ''))) { toast(t('Select the lines to turn into a table first.')); return; }
+    const M = await import('../text/make'), r = document.createRange(); r.setStartBefore(bl[0]); r.setEndAfter(bl[bl.length - 1]);
+    const sel = getSelection()!; sel.removeAllRanges(); sel.addRange(r);
+    document.execCommand('insertHTML', false, `${M.rowsToTable(M.linesToRows(bl.map(b => b.textContent ?? '')), 'border:1px solid #C9CED6;padding:4px 8px')}<p><br></p>`);
+    toast(t('Made into a table. Ctrl+Z gives the lines back.'));
+  }
+  else if (x === 'mk:chart') {
+    const at = getSelection()?.anchorNode, tb = (at?.nodeType === 1 ? at as Element : at?.parentElement)?.closest('table');
+    if (!tb || !ed.contains(tb)) { toast(t('Click in a table with numbers first.')); return; }
+    const M = await import('../text/make'), spec = await M.rowsToChart([...(tb as HTMLTableElement).rows].map(r => [...r.cells].map(c => (c.textContent ?? '').trim())));
+    if (!spec) { toast(t('The table needs a row of names and at least one row of numbers.')); return; }
+    const img = await M.chartImg(spec, Math.min(Math.round((tb as HTMLElement).offsetWidth || 400), 520));
+    const r = document.createRange(); r.setStartAfter(tb); r.collapse(true); const sel = getSelection()!; sel.removeAllRanges(); sel.addRange(r);
+    document.execCommand('insertHTML', false, `<p>${img}</p>`);
+  }
+  else if (x === 'h3' || x === 'quote' || x === 'code') document.execCommand('formatBlock', false, x === 'quote' ? 'blockquote' : x === 'code' ? 'pre' : 'h3');
+  else if (x === 'strike') document.execCommand('strikeThrough');
+  else if (x === 'hilite') document.execCommand('hiliteColor', false, '#FFF3A3');
+  else if (x === 'clear') document.execCommand('removeFormat');
+  else if (x === 'numbers') document.execCommand('insertOrderedList');
+  else if (x === 'indent' || x === 'outdent') document.execCommand(x);
+  else if (x === 'left' || x === 'center' || x === 'right') document.execCommand(x === 'left' ? 'justifyLeft' : x === 'center' ? 'justifyCenter' : 'justifyRight');
+  else if (x === 'date') document.execCommand('insertText', false, new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }));
+  else if (x === 'link') {
+    const s0 = getSelection(), keep = s0?.rangeCount ? s0.getRangeAt(0).cloneRange() : null;
+    const { askText } = await import('../app/form'), url = (await askText(t('Link'), 'https://'))?.trim();
+    if (!url || !/^(https?:\/\/|mailto:)[^\s"<>]+$/i.test(url)) { if (url) toast(t('A link starts with https:// or mailto:.'), 'bad'); return; }
+    ed.focus(); if (keep) { const s1 = getSelection()!; s1.removeAllRanges(); s1.addRange(keep); }
+    if (keep && !keep.collapsed) document.execCommand('createLink', false, url); else document.execCommand('insertHTML', false, `<a href="${esc(url)}">${esc(url)}</a>`);
+  }
   if (x === 'h1' || x === 'h2' || x === 'p') document.execCommand('formatBlock', false, x);
   else if (x === 'bold' || x === 'italic' || x === 'underline') document.execCommand(x);
   else if (x === 'bullets') document.execCommand('insertUnorderedList');
@@ -405,6 +457,8 @@ function wire() {
     const s = tg.closest<HTMLElement>('[data-sec]'); if (s) { flush(); sec = nb.sections.find(x => x.id === s.dataset.sec) ?? sec; page = sec.pages[0]; show(); return; }
     const p = tg.closest<HTMLElement>('[data-page]');
     if (p) { flush(); if (p.dataset.insec) sec = nb.sections.find(x => x.id === p.dataset.insec) ?? sec; page = sec.pages.find(x => x.id === p.dataset.page) ?? page; show(); return; }
+    const tab = tg.closest<HTMLElement>('.nb-tabs [data-tab]')?.dataset.tab; if (tab) { showTab(tab); return; }
+    const fc = tg.closest<HTMLElement>('[data-fc]')?.dataset.fc; if (fc) { ed.focus(); document.execCommand('styleWithCSS', false, 'true'); document.execCommand('foreColor', false, fc); soon(); return; }
     const x = tg.closest<HTMLElement>('[data-x]')?.dataset.x; if (x) { void format(x); return; }
     const c = tg.closest<HTMLElement>('[data-ink]')?.dataset.ink;
     if (c) { inkColor = c; root.querySelectorAll('[data-ink]').forEach(b => b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.ink === c))); if (pen !== 'pen') setPen('pen'); return; }
@@ -416,7 +470,14 @@ function wire() {
     void (async () => { const { askText } = await import('../app/form'); const name = (await askText(t('Section name'), sec.name))?.trim().slice(0, LIMITS.name); if (!name) return; sec.name = name; await keep(); fillLists(); })();
   });
   /* the toolbar keeps the selection in the page */
-  Q<HTMLElement>('.nb-tools').addEventListener('mousedown', e => { if ((e.target as HTMLElement).closest('[data-x]:not([data-x="picture"]):not([data-x="attach"])')) e.preventDefault(); });
+  Q<HTMLElement>('.nb-tools').addEventListener('mousedown', e => { if ((e.target as HTMLElement).closest('[data-x]:not([data-x="picture"]):not([data-x="attach"]), [data-fc]')) e.preventDefault(); });
+  Q<HTMLElement>('.nb-tabs').addEventListener('mousedown', e => e.preventDefault());
+  /* the tabs: arrow keys, Home and End along them */
+  Q<HTMLElement>('.nb-tabs').addEventListener('keydown', e => {
+    const all = [...Q<HTMLElement>('.nb-tabs').querySelectorAll<HTMLElement>('[data-tab]')], at = all.findIndex(b => b.getAttribute('aria-selected') === 'true'), rtl = getComputedStyle(el!).direction === 'rtl';
+    const to = ({ ArrowRight: at + (rtl ? -1 : 1), ArrowLeft: at + (rtl ? 1 : -1), Home: 0, End: all.length - 1 } as Record<string, number>)[e.key];
+    if (to === undefined) return; e.preventDefault(); const b = all[(to + all.length) % all.length]; showTab(b.dataset.tab!); b.focus();
+  });
   Q<HTMLSelectElement>('.nb-pick').addEventListener('change', e => { flush(); nb = books.find(b => b.id === (e.target as HTMLSelectElement).value) ?? nb; sec = nb.sections[0]; page = sec.pages[0]; show(); });
   Q<HTMLInputElement>('[data-f="find"]').addEventListener('input', () => fillLists());
   Q<HTMLInputElement>('.nb-title').addEventListener('input', () => { soon(); });

@@ -8005,7 +8005,6 @@
   "Text to fill in": "نص للتعبئة",
   "Date (year-month-day)": "التاريخ (سنة-شهر-يوم)",
   "New style from this paragraph…": "نمط جديد من هذه الفقرة…",
-  "Cite a work first: Field, Citation.": "استشهد بعمل أولًا: حقل، استشهاد.",
   "There is a style with that name already.": "يوجد نمط بهذا الاسم بالفعل.",
   "^ raises the next character and _ lowers it: x^2, a_1, e^{iπ}. Word gets it as an equation.": "^ يرفع الحرف التالي و_ يخفضه: x^2، a_1، e^{iπ}. يتلقاها Word كمعادلة.",
   "A new work": "عمل جديد",
@@ -8126,5 +8125,13 @@
     "few": "أُنشئ عرض من {n} شرائح من العناوين.",
     "many": "أُنشئ عرض من {n} شريحة من العناوين.",
     "other": "أُنشئ عرض من {n} شريحة من العناوين."
-  }
+  },
+  "A deck from this page: a slide for each heading, with the text under it": "عرض تقديمي من هذه الصفحة: شريحة لكل عنوان، مع النص الذي تحته",
+  "A link starts with https:// or mailto:.": "يبدأ الرابط بـ https:// أو mailto:.",
+  "Code block: keeps its spacing": "كتلة برمجية: تحتفظ بمسافاتها",
+  "Give the page headings first: each heading becomes a slide.": "أضف عناوين إلى الصفحة أولًا: يصبح كل عنوان شريحة.",
+  "Today's date": "تاريخ اليوم",
+  "Cite a work first: Insert, Citation.": "استشهد بمصدر أولًا: إدراج، اقتباس.",
+  "The table the cursor is in as a chart: its first row and first column are the names, the rest the numbers": "الجدول الذي فيه المؤشر كمخطط: صفه الأول وعموده الأول هما الأسماء، والباقي أرقام",
+  "There are no tracked changes in this document.": "لا توجد تغييرات متتبعة في هذا المستند."
 }

@@ -121,6 +121,8 @@ export function blocks(wrapLoose = true): HTMLElement[] {
   add(r.startContainer);
   f.querySelectorAll('p, h1, h2, h3, div, li, blockquote, pre').forEach(e => { if (r.intersectsNode(e) && ![...e.children].some(c => isBlock(c))) out.add(e as HTMLElement); });
   add(r.endContainer);
+  /* a selection ending at the very start of a line leaves that line out (as Word does) */
+  if (!r.collapsed && out.size > 1) { const last = [...out].pop()!; try { const q = document.createRange(); q.setStart(last, 0); q.setEnd(r.endContainer, r.endOffset); if (!q.toString()) out.delete(last); } catch { /* the end is before it */ } }
   // loose text directly in the frame becomes a paragraph first
   if (!out.size && wrapLoose) { exec('formatBlock', 'p'); add(sel()?.startContainer ?? null); }
   return [...out];
