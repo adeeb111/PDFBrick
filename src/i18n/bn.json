@@ -6504,5 +6504,7 @@
   "Cite a work first: Insert, Citation.": "আগে একটি উৎস উদ্ধৃত করুন: সন্নিবেশ, উদ্ধৃতি।",
   "The table the cursor is in as a chart: its first row and first column are the names, the rest the numbers": "কার্সর যে টেবিলে আছে সেটি চার্ট হিসেবে: প্রথম সারি ও প্রথম কলামে নাম, বাকিগুলো সংখ্যা",
   "There are no tracked changes in this document.": "এই নথিতে কোনো ট্র্যাক করা পরিবর্তন নেই।",
-  "Made into a table.": "টেবিলে পরিণত হয়েছে।"
+  "Made into a table.": "টেবিলে পরিণত হয়েছে।",
+  "This PDF stores its Bangla text wrongly; reading the line as it shows…": "এই PDF-এ বাংলা লেখা ভুলভাবে রাখা আছে; লাইনটি যেমন দেখায় তেমন পড়া হচ্ছে…",
+  "The line could not be read; its text may come out wrong.": "লাইনটি পড়া যায়নি; এর লেখা ভুল আসতে পারে।"
 }

@@ -4,7 +4,7 @@
 import { describe, it, expect, vi } from 'vitest';
 
 const runs: { text: string; x: number; w: number }[][] = [];
-vi.mock('../src/app/state', () => ({ renderer: { textRuns: async () => runs.shift()!.map(r => ({ text: r.text, rect: { origin: { x: r.x, y: 10 }, size: { width: r.w, height: 12 } }, fontSize: 12, font: { familyName: 'Noto Sans Bengali', name: 'NotoSansBengali', monospaced: false, weight: 400, italic: false }, color: { red: 0, green: 0, blue: 0 } })) } }));
+vi.mock('../src/app/state', () => ({ renderer: { textRuns: async () => runs.shift()!.map(r => ({ text: r.text, rect: { origin: { x: r.x, y: 10 }, size: { width: r.w, height: 17 } }, fontSize: 12, font: { familyName: 'Noto Sans Bengali', name: 'NotoSansBengali', monospaced: false, weight: 400, italic: false }, color: { red: 0, green: 0, blue: 0 } })) } }));
 const { pageLines, lineCopy } = await import('../src/text/pdf-lines');
 
 describe('PDF lines in joined scripts', () => {

@@ -206,7 +206,9 @@ export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: 
       const runs = (await e.getPageTextRuns(doc, pg).toPromise()).runs;
       linkRuns(runs, uriLinks(pdf, i, pg.size.height));
       runs.forEach(q => { const n = q.text.trim().length; if (n) { const k = Math.round(q.fontSize * 2) / 2; freq.set(k, (freq.get(k) ?? 0) + n); } });
-      perPage.push({ lines: toLines(runs), w: pg.size.width, h: pg.size.height });
+      const lines = toLines(runs);
+      await readBrokenIndic(r, e, doc, i, lines);
+      perPage.push({ lines, w: pg.size.width, h: pg.size.height });
     }
     const body = [...freq].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 11;
     for (let i = 0; i < perPage.length; i++) {
@@ -239,6 +241,31 @@ export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: 
     }
     return { pages, bodySize: body };
   });
+}
+
+/** A page whose Bangla (or other Indic) text the PDF stores wrongly: its lines in that script are read by eye, as
+ *  they show (text/indic-ocr.ts), each becoming one run of the words read in the first run's look. */
+async function readBrokenIndic(r: Renderer, e: Engine, doc: PdfDocumentObject, i: number, lines: Line[]) {
+  if (typeof document === 'undefined') return;
+  const I = await import('../text/indic-ocr');
+  /* (pieces apart: a sign at a piece's start shows as at a word's start) */
+  const text = (l: Line) => l.runs.map(q => q.text).join(' ');
+  if (!I.brokenIndic(lines.map(text))) return;
+  const mine = lines.filter(l => I.ocrLangOf(text(l)));
+  const lang = I.ocrLangOf(mine.map(text).join(' '));
+  if (!mine.length || !lang) return;
+  try {
+    /* (the page drawn sharp: about 216 dots an inch) */
+    const S = 3, px = await r.pixels(e, doc, i, S);
+    const c = document.createElement('canvas'); c.width = px.width; c.height = px.height;
+    c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px.data), px.width, px.height), 0, 0);
+    const read = await I.readBoxes(c, mine.map(l => ({ x: l.x * S, y: l.y * S, w: (l.x2 - l.x) * S, h: l.h * S })), lang, 0);
+    mine.forEach((l, k) => {
+      if (!read[k]) return;
+      const first = l.runs[0];
+      l.runs = [{ ...first, text: read[k], rect: { origin: { x: l.x, y: l.y }, size: { width: l.x2 - l.x, height: l.h } } }];
+    });
+  } catch { /* not read: the text as the PDF stores it */ }
 }
 
 type LinkedRun = PdfTextRun & { link?: string };

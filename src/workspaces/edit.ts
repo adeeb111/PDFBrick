@@ -360,7 +360,8 @@ async function loadPage() {
  *  page does it; a hidden one of our own is changed). */
 function endTypingStep() {
   let cut = root?.querySelector<HTMLElement>('.undocut');
-  if (!cut && root) { cut = document.createElement('span'); cut.className = 'undocut'; cut.hidden = true; cut.setAttribute('aria-hidden', 'true'); root.append(cut); }
+  /* (made with text in it: its first change from nothing does not end the step) */
+  if (!cut && root) { cut = document.createElement('span'); cut.className = 'undocut'; cut.hidden = true; cut.setAttribute('aria-hidden', 'true'); cut.textContent = '0'; root.append(cut); }
   if (cut) cut.textContent = cut.textContent === '1' ? '0' : '1';
 }
 
@@ -446,10 +447,24 @@ function wireFrame(box: HTMLElement, id: string) {
   const ed = box.querySelector<HTMLElement>('.ork-frame')!;
   ed.addEventListener('input', e => {
     schedule(id); if (docMode()) sizeDocument();
-    /* Ctrl+Z takes back a word at a time, as Word does: the browser's typing step ends after each space or mark */
+    /* (a new paragraph is a step of its own, and so is what is typed into it) */
     const ie = e as InputEvent;
-    if (ie.inputType === 'insertText' && ie.data && /[\s\u00a0.,;:!?)\]}]$/.test(ie.data)) endTypingStep();
+    if (ie.inputType === 'insertParagraph' || ie.inputType === 'insertLineBreak') { endTypingStep(); typed = { word: false, sep: false }; }
   });
+  /* Ctrl+Z takes back a word at a time, as Word does: a word with the spaces and marks after it is one step. The
+     browser's typing step is ended just before a word that follows a word and its spaces (not before a space typed
+     first, after the cursor moved: " X" is one step) */
+  let typed = { word: false, sep: false };
+  ed.addEventListener('beforeinput', e => {
+    if (e.inputType !== 'insertText' || !e.data) { if (e.inputType === 'insertParagraph' || e.inputType === 'insertLineBreak') endTypingStep(); typed = { word: false, sep: false }; return; }
+    const word = /[^\s\u00a0\p{P}]/u.test(e.data.charAt(0));
+    if (word && typed.word && typed.sep) { endTypingStep(); typed = { word: false, sep: false }; }
+    if (/[^\s\u00a0\p{P}]/u.test(e.data)) typed.word = true;
+    if (/[\s\u00a0\p{P}]$/u.test(e.data)) typed.sep = true; else if (word) typed.sep = false;
+  });
+  /* (the cursor moved by hand: what is typed next starts afresh) */
+  ed.addEventListener('pointerdown', () => { typed = { word: false, sep: false }; });
+  ed.addEventListener('keydown', e => { if (/^(Arrow|Home|End|Page)/.test(e.key)) typed = { word: false, sep: false }; });
   ed.addEventListener('focusout', e => {
     if (box.contains(e.relatedTarget as Node)) return;
     // colour code blocks once typing is done here, so the cursor never jumps while typing
@@ -662,20 +677,45 @@ async function showPickable() {
   pl.onclick = e => {
     const i = (e.target as HTMLElement).closest<HTMLElement>('[data-i]')?.dataset.i;
     if (i == null) return;
-    replaceLine(lines[Number(i)]);
     pickText = false; setPressed('pdftext', false); pl.hidden = true;
+    void replaceLine(lines[Number(i)], lines);
   };
 }
 
 /** Covers a line of the PDF's text and puts an editable copy on top in the closest font. */
-function replaceLine(l: Line) {
+async function replaceLine(l: Line, all: Line[] = [l]) {
   const fill = sampleBackground(l);
+  /* Bangla (or another Indic script) that the PDF stores wrongly: the line is read by eye, as it shows */
+  const I = await import('../text/indic-ocr'), lang = I.ocrLangOf(l.text);
+  if (lang && I.brokenIndic(all.map(x => x.text))) {
+    toast(t('This PDF stores its Bangla text wrongly; reading the line as it shows…'));
+    const read = await readLineByEye(l, lang).catch(() => '');
+    if (read) l = { ...l, text: read };
+    else toast(t('The line could not be read; its text may come out wrong.'), 'bad');
+  }
   const coverId = uid('CV:');
   const c = lineCopy(l, fill);
   change(q => q.covers.push({ ...c.cover, id: coverId }));
   const id = newFrame(c.frame.x, c.frame.y, c.frame.w, c.frame.html);
   toast(t('The original line is covered and an editable copy sits on top. The original text is still in the file underneath; use Redact to remove text for good.'));
   void id;
+}
+
+/** A line of the page as shown, read by eye (made bigger first, so small letters read well). */
+async function readLineByEye(l: Line, lang: string): Promise<string> {
+  /* (the page drawn sharp for it: about 216 dots an inch) */
+  const img = new Image();
+  try { img.src = await renderer.page(baseKey || `${docId()}#base`, state.currentPage, 3); await img.decode(); } catch { return ''; }
+  if (!img.naturalWidth) return '';
+  const k = img.naturalWidth / pageW, pad = l.h * 0.3;
+  const x = Math.max(0, (l.x - pad) * k), y = Math.max(0, (l.y - pad) * k), w = Math.min(img.naturalWidth - x, (l.w + 2 * pad) * k), h = Math.min(img.naturalHeight - y, (l.h + 2 * pad) * k);
+  /* (letters about 48 pixels high) */
+  const up = Math.max(1, Math.min(4, 48 / Math.max(1, l.h * k)));
+  const c = document.createElement('canvas'); c.width = Math.round(w * up); c.height = Math.round(h * up);
+  const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high';
+  g.drawImage(img, x, y, w, h, 0, 0, c.width, c.height);
+  const [text] = await (await import('../text/indic-ocr')).readBoxes(c, [{ x: 0, y: 0, w: c.width, h: c.height }], lang, 0);
+  return text.trim();
 }
 
 function sampleBackground(l: Line): string {
