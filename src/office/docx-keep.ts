@@ -64,8 +64,13 @@ export function blocksOf(blocks: string[], at: string): string | undefined {
 /** The blocks of a body (top-level elements, each whole) in order, as Word wrote them: the original's parts by the index
  *  the reader marked them with. */
 export function bodyBlocks(documentXml: string): string[] {
-  const b = /<w:body\b[^>]*>([\s\S]*)<\/w:body>/.exec(documentXml); if (!b) return [];
-  const inner = b[1], kids: string[] = [];
+  const b = /<w:body\b[^>]*>([\s\S]*)<\/w:body>/.exec(documentXml);
+  return b ? childrenOf(b[1]) : [];
+}
+
+/** The top-level elements of some XML (each whole, nested ones of the same name included), in order. */
+export function childrenOf(inner: string): string[] {
+  const kids: string[] = [];
   for (let k = 0; k < inner.length;) {
     /* (comments and processing instructions between blocks are not blocks: the reader does not count them) */
     const m = /<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<([\w-]+:)?([\w-]+)\b[^>]*?(\/?)>/g; m.lastIndex = k; const s0 = m.exec(inner); if (!s0) break;
@@ -78,4 +83,93 @@ export function bodyBlocks(documentXml: string): string[] {
     kids.push(inner.slice(s0.index, end)); k = end;
   }
   return kids;
+}
+
+/* an element's name, its children, and putting it back together */
+const nameOf = (el: string) => /^<([\w-]+:[\w-]+)/.exec(el)?.[1] ?? '';
+const open = (el: string) => /^<[^>]*>/.exec(el)![0];
+const inside = (el: string) => (/\/>$/.test(open(el)) ? '' : el.slice(open(el).length, el.lastIndexOf('</')));
+const kidsOf = (el: string) => childrenOf(inside(el));
+const make = (el: string, kids: string[]) => { const o = open(el).replace(/\s*\/>$/, '>'); return `${o}${kids.join('')}</${nameOf(el)}>`; };
+const kid = (el: string | undefined, name: string) => (el ? kidsOf(el).find(k => nameOf(k) === name) : undefined);
+
+/** A properties element with some children replaced: each named one taken from `from` (or dropped when it has none),
+ *  in the schema's order. */
+function withKids(base: string, from: string | undefined, names: string[], order: string[]): string {
+  const keep = kidsOf(base).filter(k => !names.includes(nameOf(k)));
+  for (const n of names) { const k = kid(from, n); if (k) keep.push(k); }
+  const at = (k: string) => { const i = order.indexOf(nameOf(k)); return i < 0 ? order.length : i; };
+  return make(base, keep.map((k, i) => [k, i] as const).sort((a, b) => at(a[0]) - at(b[0]) || a[1] - b[1]).map(([k]) => k));
+}
+
+const TBLPR = ['w:tblStyle', 'w:tblpPr', 'w:tblOverlap', 'w:bidiVisual', 'w:tblStyleRowBandSize', 'w:tblStyleColBandSize', 'w:tblW', 'w:jc', 'w:tblCellSpacing', 'w:tblInd', 'w:tblBorders', 'w:shd', 'w:tblLayout', 'w:tblCellMar', 'w:tblLook', 'w:tblCaption', 'w:tblDescription', 'w:tblPrChange'];
+const TRPR = ['w:cnfStyle', 'w:divId', 'w:gridBefore', 'w:gridAfter', 'w:wBefore', 'w:wAfter', 'w:cantSplit', 'w:trHeight', 'w:tblHeader', 'w:tblCellSpacing', 'w:jc', 'w:hidden', 'w:ins', 'w:del', 'w:trPrChange'];
+const TCPR = ['w:cnfStyle', 'w:tcW', 'w:gridSpan', 'w:hMerge', 'w:vMerge', 'w:tcBorders', 'w:shd', 'w:noWrap', 'w:tcMar', 'w:textDirection', 'w:tcFitText', 'w:vAlign', 'w:hideMark', 'w:headers', 'w:cellIns', 'w:cellDel', 'w:cellMerge', 'w:tcPrChange'];
+
+/* a cell's sides as the editor shows them (none, or a colour) and its fill: what the reader takes from the file */
+const sides = (tc: string | undefined) => {
+  const b = kid(tc, 'w:tcBorders');
+  return ['top', 'right', 'bottom', 'left'].map(sd => {
+    const e = kid(b, `w:${sd}`) ?? kid(b, `w:${sd === 'left' ? 'start' : sd === 'right' ? 'end' : ''}`);
+    const v = e && /\bw:val="([^"]*)"/.exec(open(e))?.[1], c = e && /\bw:color="([0-9A-Fa-f]{6})"/.exec(open(e))?.[1];
+    return !e || !v || /^(nil|none)$/.test(v) ? 'none' : (c ?? '000000').toUpperCase();
+  }).join(',');
+};
+const fill = (pr: string | undefined) => { const e = kid(pr, 'w:shd'), f = e && /\bw:fill="([0-9A-Fa-f]{6})"/.exec(open(e))?.[1]; return f ? f.toUpperCase() : ''; };
+const shape = (tr: string) => kidsOf(tr).filter(k => nameOf(k) === 'w:tc').map(tc => { const pr = kid(tc, 'w:tcPr'); return `${/w:val="(\d+)"/.exec(kid(pr, 'w:gridSpan') ?? '')?.[1] ?? 1}${kid(pr, 'w:vMerge') ? (/restart/.test(kid(pr, 'w:vMerge')!) ? 'r' : 'c') : ''}`; }).join(' ');
+
+/** A table written new here, with the original's own look laid back on it: the table's borders, margins, indent and
+ *  alignment; each row's settings and each cell's borders, fill, margins and alignment where the rows still match and
+ *  the editor shows the same. What was changed here (width, fitting, style, heading rows, heights, a cell's borders or
+ *  fill) stays as written. */
+export function restoreTable(fresh: string, orig: string | undefined): string {
+  if (!orig || nameOf(orig) !== 'w:tbl' || nameOf(fresh) !== 'w:tbl') return fresh;
+  const fk = kidsOf(fresh), ok = kidsOf(orig);
+  const oPr = ok.find(k => nameOf(k) === 'w:tblPr'), oRows = ok.filter(k => nameOf(k) === 'w:tr');
+  let r = 0;
+  const out = fk.map(k => {
+    if (nameOf(k) === 'w:tblPr') {
+      if (!oPr) return k;
+      /* (its width and fitting as Word wrote them, unless fitting to contents was turned on or off here) */
+      const autoOf = (pr: string) => { const lay = /\bw:type="(\w+)"/.exec(kid(pr, 'w:tblLayout') ?? '')?.[1]; return lay === 'autofit' || (!lay && /\bw:type="auto"/.test(kid(pr, 'w:tblW') ?? '')); };
+      return withKids(oPr, k, autoOf(oPr) === autoOf(k) ? ['w:tblStyle'] : ['w:tblStyle', 'w:tblW', 'w:tblLayout'], TBLPR);
+    }
+    if (nameOf(k) !== 'w:tr') return k;
+    const o = oRows[r++];
+    /* (a row of the same cells, its spans and merges as they were; one with cells left out at its sides is left as written) */
+    if (!o || shape(o) !== shape(k) || kidsOf(o).some(x => nameOf(x) !== 'w:tc' && nameOf(x) !== 'w:trPr' && nameOf(x) !== 'w:tblPrEx')) return k;
+    const oTrPr = kid(o, 'w:trPr');
+    if (oTrPr && /<w:grid(Before|After)\b/.test(oTrPr)) return k;
+    const oCells = kidsOf(o).filter(x => nameOf(x) === 'w:tc');
+    let c = 0, rowKids = kidsOf(k);
+    if (oTrPr) { const f = kid(k, 'w:trPr'); const pr = withKids(oTrPr, f ?? '<w:trPr/>', ['w:trHeight', 'w:tblHeader'], TRPR); rowKids = f ? rowKids.map(x => (x === f ? pr : x)) : [pr, ...rowKids]; }
+    rowKids = rowKids.map(x => {
+      if (nameOf(x) !== 'w:tc') return x;
+      const oc = oCells[c++], fPr = kid(x, 'w:tcPr'), oPr2 = kid(oc, 'w:tcPr');
+      if (!fPr || !oPr2) return x;
+      /* the cell's borders and fill as Word wrote them while they show the same; its margins and alignment always */
+      const take = ['w:cnfStyle', 'w:noWrap', 'w:tcMar', 'w:textDirection', 'w:tcFitText', 'w:vAlign', 'w:hideMark'];
+      if (sides(oc) === sides(x)) take.push('w:tcBorders');
+      if (fill(oPr2) === fill(fPr)) take.push('w:shd');
+      const pr = withKids(fPr, oPr2, take, TCPR);
+      return make(x, kidsOf(x).map(y => (y === fPr ? pr : y)));
+    });
+    return make(k, rowKids);
+  });
+  return make(fresh, out);
+}
+
+/** A block written new here, with what held it in the file laid back around it: a content control's settings (its
+ *  link to stored data dropped, so what was typed here stays), a table's own look. */
+export function around(made: string, orig: string | undefined): string {
+  if (!orig) return made;
+  const kids = childrenOf(made);
+  if (nameOf(orig) === 'w:tbl') return kids.map((k, i) => (i === 0 ? restoreTable(k, orig) : k)).join('');
+  if (nameOf(orig) === 'w:sdt' && kids.length && kids.every(k => /^w:(p|tbl)$/.test(nameOf(k)))) {
+    const pr = kid(orig, 'w:sdtPr'), end = kid(orig, 'w:sdtEndPr');
+    if (!pr) return made;
+    const pr2 = make(pr, kidsOf(pr).filter(k => nameOf(k) !== 'w:dataBinding' && !/^w:(placeholder|showingPlcHdr)$/.test(nameOf(k))));
+    return `<w:sdt>${pr2}${end ?? ''}<w:sdtContent>${made}</w:sdtContent></w:sdt>`;
+  }
+  return made;
 }

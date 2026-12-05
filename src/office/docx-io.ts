@@ -278,6 +278,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
   /* blocks read from the original and not changed since (their fingerprint is as it was): marked, so saving into the
      original puts Word's own XML back in their place */
   const kept = new Map<Element, Element[]>(), keptAll = new Set<Element>();
+  const changed = new Map<Element, { i: string; els: Element[] }>(), changedAll = new Set<Element>(), wrapped = new Set<string>();
   if (opts.keep) {
     const groups: { i: string; f: string; els: Element[] }[] = [];
     for (const e of [...doc.body.children]) {
@@ -296,6 +297,12 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
         if (fingerprint(g.els.slice(0, k)) === g.f) { keep(g, g.els.slice(0, k)); break; }
         if (fingerprint(g.els.slice(g.els.length - k)) === g.f) { keep(g, g.els.slice(g.els.length - k)); break; }
       }
+    }
+    /* the other blocks read from the file, changed here: marked too, so what held them in the file (a content control,
+       a table's own look) is laid back around them as written new (not a list, nor a section's start) */
+    for (const g of groups) {
+      if (seen.has(g.i) || wrapped.has(g.i) || g.i.includes('-') || g.els.some(e => keptAll.has(e) || (e as HTMLElement).dataset?.sect)) continue;
+      wrapped.add(g.i); changed.set(g.els[0], g); g.els.forEach(e => changedAll.add(e));
     }
     /* (a kept heading's bookmark is in the file already: a copy of that heading made here does not take its name) */
     for (const e of keptAll) for (const h of [e, ...e.querySelectorAll<HTMLElement>('[data-hid],[data-bm]')] as HTMLElement[]) for (const n of [h.dataset?.hid, ...(h.dataset?.bm ?? '').split(' ')]) if (n) marked.add(n);
@@ -323,6 +330,11 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
         flush(); out += `<!--PBK:${/^[\d-]+/.exec(el.getAttribute('data-ox')!)![0]}-->${blocks({ childNodes: g } as unknown as Element, level, list, dflt)}<!--/PBK-->`;
         continue;
       }
+      if (parent === doc.body && changedAll.has(el)) {
+        const g = changed.get(el); if (!g) continue;
+        flush(); out += `<!--PBX:${g.i}-->${blocks({ childNodes: g.els } as unknown as Element, level, list, dflt)}<!--/PBX-->`;
+        continue;
+      }
       /* a tracked change holding whole paragraphs: each of them, with every run in it marked */
       if (n.nodeType === 1 && (t === 'INS' || t === 'DEL') && el.dataset.rev && hasBlock(el)) {
         flush();
@@ -334,7 +346,9 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
       flush();
       // a section on other paper starts here: the section before it ends with a paragraph holding its settings
       // (an empty paragraph just before it carries them, as Word's own section breaks do, so nothing is added each save)
-      if (parent === doc.body && el.dataset.sect && /^(a4|letter)(-land)?$/.test(el.dataset.sect)) {
+      /* (a paragraph split with Enter carries its section's start too: the same section, read from the file, starts once) */
+      const before = el.previousElementSibling as HTMLElement | null, again = !!el.dataset.sid && before?.dataset.sid === el.dataset.sid && before?.dataset.sect === el.dataset.sect;
+      if (parent === doc.body && el.dataset.sect && /^(a4|letter)(-land)?$/.test(el.dataset.sect) && !again) {
         const sp = sectionEnd(el.dataset.sect, el.dataset.sid), empty = /<w:p>(?:<w:pPr>((?:(?!<\/w:pPr>)[\s\S])*)<\/w:pPr>)?<\/w:p>$/.exec(out);
         out = empty ? `${out.slice(0, empty.index)}<w:p><w:pPr>${empty[1] ?? ''}${sp}</w:pPr></w:p>` : `${out}<w:p><w:pPr>${sp}</w:pPr></w:p>`;
       }
