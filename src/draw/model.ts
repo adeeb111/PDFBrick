@@ -56,8 +56,16 @@ export interface DFrame { id: string; x: number; y: number; w: number; h: number
     /** edits are recorded as tracked changes (Word's Track Changes) */ track?: boolean;
     /** spelling: not checked (false), and the language it is checked in (fr, en…; the app's own when not set) */ spell?: boolean; lang?: string;
     /** the first section's page numbers: where they start and how they are written */ pageStart?: number; pageFmt?: PageFmt;
+    /** the works the document cites (Word's sources), each by its tag */ sources?: DSource[];
+    /** paragraph styles made here or read from a Word file, by id (the paragraphs carry data-pstyle="id") */ styles?: DStyle[];
     /** later sections' own settings, by the id their first paragraph carries (<p data-sect="…" data-sid="id">) */ sects?: Record<string, DSect>;
     /** comments: their text and who wrote them; the words they are on carry <span data-c="id"> */ comments?: DComment[] } }
+/** A work the document cites: its tag (the citation fields name it), authors (Smith, Ann; Lee, Bo), title, year and
+ *  publisher. */
+export interface DSource { tag: string; author: string; title: string; year: string; publisher?: string }
+/** A paragraph style of the document's own: its name and how its text looks (CSS: font, size, colour, weight,
+ *  alignment, spacing). */
+export interface DStyle { id: string; name: string; css: string }
 /** How page numbers are written: 1 2 3, i ii iii, I II III, a b c, A B C. */
 export type PageFmt = 'decimal' | 'lowerRoman' | 'upperRoman' | 'lowerLetter' | 'upperLetter';
 export const PAGE_FMTS: PageFmt[] = ['decimal', 'lowerRoman', 'upperRoman', 'lowerLetter', 'upperLetter'];
@@ -137,9 +145,25 @@ function cleanFlow(f: unknown): DFrame['flow'] {
     ...(Number.isInteger(o.pageStart) && (o.pageStart as number) >= 0 && (o.pageStart as number) <= 9999 ? { pageStart: o.pageStart as number } : {}),
     ...(PAGE_FMTS.includes(o.pageFmt as PageFmt) ? { pageFmt: o.pageFmt as PageFmt } : {}),
     ...(cleanSects(o.sects) ? { sects: cleanSects(o.sects) } : {}),
+    ...(Array.isArray(o.styles) ? { styles: cleanStyles(o.styles) } : {}),
+    ...(Array.isArray(o.sources) ? { sources: (o.sources as unknown[]).slice(0, 2000).filter((x): x is DSource => !!x && typeof x === 'object' && typeof (x as DSource).tag === 'string' && /^[^\s"\\]{1,40}$/.test((x as DSource).tag)).map(x => ({ tag: x.tag, author: String(x.author ?? '').slice(0, 300), title: String(x.title ?? '').slice(0, 300), year: String(x.year ?? '').slice(0, 20), ...(x.publisher ? { publisher: String(x.publisher).slice(0, 200) } : {}) })) } : {}),
     ...(Array.isArray(o.comments) ? { comments: (o.comments as unknown[]).slice(0, 5000).filter((c): c is DComment => !!c && typeof c === 'object' && typeof (c as DComment).id === 'string' && /^[\w-]{1,40}$/.test((c as DComment).id) && typeof (c as DComment).html === 'string' && (c as DComment).html.length < 100_000).map(c => ({ id: c.id, author: String(c.author ?? '').slice(0, 80), html: cleanFrameHtml(c.html), ...(typeof c.date === 'string' && /^\d{4}-\d\d-\d\dT[\d:.]+Z?$/.test(c.date) ? { date: c.date } : {}), ...(typeof c.parent === 'string' && /^[\w-]{1,40}$/.test(c.parent) ? { parent: c.parent } : {}), ...(c.done === true ? { done: true } : {}) })) } : {}),
     ...(Array.isArray(o.notes) ? { notes: (o.notes as unknown[]).slice(0, 5000).filter((n): n is DNoteText => !!n && typeof n === 'object' && typeof (n as DNoteText).id === 'string' && /^[fe]?[\w-]{1,40}$/.test((n as DNoteText).id) && typeof (n as DNoteText).html === 'string' && (n as DNoteText).html.length < 200_000).map(n => ({ id: n.id, html: cleanFrameHtml(n.html), ...(n.end ? { end: true } : {}), ...(typeof n.orig === 'string' && /^\d{1,9}$/.test(n.orig) ? { orig: n.orig } : {}) })) } : {}),
   };
+}
+/** Paragraph styles from a file: known ids, short names, their look kept to the text properties a style has. */
+export function cleanStyles(v: unknown[]): DStyle[] {
+  const seen = new Set<string>();
+  return v.slice(0, 200).filter((x): x is DStyle => !!x && typeof x === 'object' && typeof (x as DStyle).id === 'string' && /^[\w-]{1,80}$/.test((x as DStyle).id) && typeof (x as DStyle).name === 'string' && typeof (x as DStyle).css === 'string')
+    .filter(x => !seen.has(x.id) && !!seen.add(x.id))
+    .map(x => ({ id: x.id, name: x.name.replace(/[\u0000-\u001f<>]/g, '').slice(0, 60) || x.id, css: styleCss(x.css) }));
+}
+/** A style's look: only the properties a paragraph style holds, each a plain value. */
+export function styleCss(css: string): string {
+  const keep = ['font-family', 'font-size', 'color', 'font-weight', 'font-style', 'text-align', 'margin-top', 'margin-bottom', 'line-height', 'text-decoration-line'];
+  return css.split(';').map(d => { const i = d.indexOf(':'); return i < 0 ? null : [d.slice(0, i).trim().toLowerCase(), d.slice(i + 1).trim()] as [string, string]; })
+    .filter((d): d is [string, string] => !!d && keep.includes(d[0]) && d[1].length < 80 && /^[\w\s#.,'"%()-]+$/.test(d[1]) && !/url|expression|javascript/i.test(d[1]))
+    .map(([k, v]) => `${k}:${v}`).join(';');
 }
 /** Sections' own settings from a file: known ids, margins that leave room, cleaned headers, sensible numbers. */
 function cleanSects(v: unknown): Record<string, DSect> | undefined {

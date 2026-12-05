@@ -145,6 +145,8 @@ export function applyStyle(b: HTMLElement, id: string) {
   el.setAttribute('style', def.css);
   if (keepAlign && !/text-align/.test(def.css)) el.style.textAlign = keepAlign;
   el.dataset.style = def.id;
+  /* (one of the built-in styles: no longer the document's own style) */
+  delete el.dataset.pstyle;
   return el;
 }
 export function setStyle(id: string) {
@@ -152,6 +154,27 @@ export function setStyle(id: string) {
   const out = bs.map(b => applyStyle(b, id));
   // keep the caret inside the restyled paragraph
   if (out[0]) { const r = document.createRange(); r.selectNodeContents(out[out.length - 1]); r.collapse(false); const s = getSelection()!; s.removeAllRanges(); s.addRange(r); }
+}
+
+/** A style of the document's own put on the selected paragraphs: body text, with that style's look and its name kept
+ *  (data-pstyle), so Word shows it as that style. */
+export function setOwnStyle(id: string, css: string) {
+  const bs = blocks();
+  const out = bs.map(b => { const p = applyStyle(b, 'normal'); p.setAttribute('style', css); p.dataset.pstyle = id; return p; });
+  if (out[0]) { const r = document.createRange(); r.selectNodeContents(out[out.length - 1]); r.collapse(false); const s = getSelection()!; s.removeAllRanges(); s.addRange(r); }
+}
+/** How the paragraph the cursor is in looks, as a style: its alignment and spacing, and its words' font, size, colour,
+ *  bold and italic. */
+export function paragraphLook(): string | null {
+  const b = blocks(false)[0], f = currentFormat(); if (!b || !f) return null;
+  const st = b.style, out: string[] = [];
+  for (const k of ['text-align', 'margin-top', 'margin-bottom', 'line-height'] as const) { const v = st.getPropertyValue(k); if (v) out.push(`${k}:${v}`); }
+  const node = sel()?.startContainer, el = node?.nodeType === 3 ? node.parentElement : node as HTMLElement | null, cs = el ? getComputedStyle(el) : null;
+  out.push(`font-family:${f.family.includes(' ') ? `'${f.family}'` : f.family}`, `font-size:${f.size}px`);
+  if (cs?.color) out.push(`color:${cs.color}`);
+  if (f.bold) out.push('font-weight:700');
+  if (f.italic) out.push('font-style:italic');
+  return out.join(';');
 }
 
 // ---------------------------------------------------------------- Tables (Word's Table Design and Layout)

@@ -8,7 +8,7 @@ import { toast, esc } from '../app/dom';
 import { drawings } from '../draw/store';
 import { blankDocument, flowSize } from './flow';
 import { regionPaper } from './paper';
-import type { DPage, HFSet, DNoteText, DComment, DSect, PageFmt } from '../draw/model';
+import type { DPage, HFSet, DNoteText, DComment, DSect, DStyle, DSource, PageFmt } from '../draw/model';
 import type { ReaderId, ReaderOut } from '../formats/readers';
 import { t, tn } from '../i18n/i18n';
 
@@ -79,11 +79,13 @@ export async function wordPages(html: string, page: { w: number; h: number; marg
   return { page: b.page, pdf: await b.pdf, paper, land };
 }
 /** A Word file's sections and page numbers, kept with the document. */
-type Sectioned = { pageStart?: number; pageFmt?: PageFmt; sects?: Record<string, DSect> };
+type Sectioned = { pageStart?: number; pageFmt?: PageFmt; sects?: Record<string, DSect>; styles?: DStyle[]; sources?: DSource[] };
 function setUp(page: DPage, paper: 'a4' | 'letter', margin: number | undefined, landscape: boolean, numbers: boolean, hf?: HFSet, notes?: DNoteText[], track?: boolean, comments?: DComment[], sides?: [number, number, number], more?: Sectioned) {
   if (more?.pageStart !== undefined) page.frames[0].flow!.pageStart = more.pageStart;
   if (more?.pageFmt) page.frames[0].flow!.pageFmt = more.pageFmt;
   if (more?.sects) page.frames[0].flow!.sects = more.sects;
+  if (more?.styles?.length) page.frames[0].flow!.styles = more.styles;
+  if (more?.sources?.length) page.frames[0].flow!.sources = more.sources;
   if (numbers) page.frames[0].flow!.numbers = true;
   if (hf) page.frames[0].flow!.hf = hf;
   if (notes?.length) page.frames[0].flow!.notes = notes;
