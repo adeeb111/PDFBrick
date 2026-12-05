@@ -130,7 +130,7 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
   const relPart = relsOf(main), oRels = rels(txt(O, relPart)), fRels = rels(txt(F, 'word/_rels/document.xml.rels'));
   let body = txt(F, 'word/document.xml'), ct = txt(O, '[Content_Types].xml');
   /* the original body's blocks, for those the new body marks as not changed */
-  const oBlocks = bodyBlocks(txt(O, main)), keptBlocks = [...body.matchAll(/<!--PBK:([\d-]+)-->/g)].map(m => blocksOf(oBlocks, m[1]) ?? '').join('');
+  const oBlocks = bodyBlocks(txt(O, main)), keptBlocks = [...body.matchAll(/<!--PB[KXA]:([\d-]+)(?::\w+)?-->/g)].map(m => blocksOf(oBlocks, m[1]) ?? '').join('');
   const fCt = txt(F, '[Content_Types].xml');
   const keepRels = [...oRels], newTypes: [string, string][] = [], newDefaults: [string, string][] = [];
   let n = 0;
@@ -241,6 +241,7 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
     keepRels.push({ ...r, id, target: relative(main, name), xml: relXml(id, r.type, relative(main, name)) });
   }
   body = body.replace(/\b(r:(?:id|embed|link|pict))="([^"]+)"/g, (m, a, id) => (rename.has(id) ? `${a}="${rename.get(id)}"` : m));
+
   /* the original's comments are replaced by the text's as they are now: the parts that point at the old ones (ids for
      co-authoring, the people who wrote them) go, and when no comment is left every comment part goes, so a deleted
      comment's words are not left in the file; marks of old comments in kept notes and headers go too */
@@ -348,8 +349,14 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
     });
   body = body.replace(/<!--PBA:[\d-]+:\w+-->|<!--\/PBA-->/g, '');
   body = body.replace(/<!--PBK:([\d-]+)-->([\s\S]*?)<!--\/PBK-->/g, (_m, at: string, made: string) => blocksOf(oBlocks, at) ?? made);
+  /* (a picture written here is the original's while it is the same image) */
+  const bytesOf = (r: Rel | undefined) => (r && r.mode !== 'External' ? out[resolve(main, r.target)] ?? O[resolve(main, r.target)] : undefined);
+  const sameImage = (oId: string, fId: string) => {
+    const a = bytesOf(oRels.find(r => r.id === oId)), b = bytesOf(keepRels.find(r => r.id === fId));
+    return !!a && !!b && a.length === b.length && a.every((v, i) => v === b[i]);
+  };
   /* the blocks changed here: what held them in the file laid back around them (a content control; a table's own look) */
-  body = body.replace(/<!--PBX:(\d+)-->([\s\S]*?)<!--\/PBX-->/g, (_m, at: string, made: string) => { try { return around(made, oBlocks[Number(at)]); } catch { return made; } });
+  body = body.replace(/<!--PBX:(\d+)-->([\s\S]*?)<!--\/PBX-->/g, (_m, at: string, made: string) => { try { return around(made, oBlocks[Number(at)], sameImage); } catch { return made; } });
   /* (two tables side by side would join, and the body cannot end on one: an empty paragraph between, as written new) */
   if (keptBlocks) body = body.replace(/<\/w:tbl>(?=\s*(?:<w:tbl\b|<w:sectPr\b|<\/w:body>))/g, '</w:tbl><w:p/>');
   // the last section: the original's settings, with the page, headers and footers as saved here
@@ -360,6 +367,13 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
   if (oRoot && fRoot) body = body.replace(fRoot, rootWith(oRoot, fRoot));
   set(out, main, body);
   cleanKept();
+  /* (a picture written here that went back to the original's own, floating: its new copy goes) */
+  for (let i = keepRels.length - 1; i >= 0; i--) {
+    const r = keepRels[i]; if (!ofType(r, 'image') || r.mode === 'External' || ![...rename.values()].includes(r.id) || body.includes(`"${r.id}"`)) continue;
+    keepRels.splice(i, 1);
+    const part = resolve(main, r.target);
+    if (!keepRels.some(k => k.mode !== 'External' && resolve(main, k.target) === part) && !O[part]) { delete out[part]; ct = dropType(ct, part); }
+  }
   set(out, relPart, relsXml(keepRels));
   set(out, '[Content_Types].xml', addTypes(ct, newTypes, newDefaults));
   return pack(out);

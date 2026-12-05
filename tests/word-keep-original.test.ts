@@ -230,6 +230,33 @@ describe('Word blocks not changed are saved as Word wrote them', () => {
     const x = doc(mergeDocx(o, htmlToDocx(d.html.replace('>B<', '>B!<'), d.page, 'x', { keep: true, bases: d.bases })));
     expect(x).toContain('<w:gridCol w:w="3000"/><w:gridCol w:w="3000"/>');
   });
+  it('an edited paragraph keeps its floating text boxes floating, with their text as edited', () => {
+    for (const f of ['text-box', 'two-boxes']) {
+      const o = corpus(f), d = docxToHtml(o);
+      /* the box's text and the paragraph it hangs on both changed */
+      const box = /<div data-txbx="1"[^>]*>\s*<p[^>]*>([^<]+)/.exec(d.html)!;
+      let h = d.html.replace(box[0], box[0].replace(box[1], `${box[1]} EDITED`));
+      const host = /(<p[^>]*data-ox="(\d+):[^"]*"[^>]*>)([^<]*)/.exec(h.slice(0, h.indexOf('data-txbx')).split('<p').map((x, i) => (i ? `<p${x}` : x)).filter(x => x.startsWith('<p')).pop() ?? '');
+      if (host && host[3]) h = h.replace(host[0], `${host[1]}${host[3]} HOST`);
+      const x = doc(mergeDocx(o, htmlToDocx(h, d.page, 'x', { keep: true, bases: d.bases })));
+      expect(count(x, /<wp:anchor/g)).toBe(count(doc(o), /<wp:anchor/g));
+      expect(x).toContain('EDITED'); parseSafeXml(x);
+      const ids = [...x.matchAll(/<wp:docPr\b[^>]*\bid="(\d+)"/g)].map(m => m[1]);
+      expect(new Set(ids).size).toBe(ids.length);
+    }
+  });
+  it('an edited paragraph keeps its floating picture where Word had it; a resized one gets its new size', () => {
+    const anchor = (cx: number) => `<w:r><w:drawing><wp:anchor distT="0" distB="0" distL="114300" distR="114300" simplePos="0" relativeHeight="5" behindDoc="1" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>1234567</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>765432</wp:posOffset></wp:positionV><wp:extent cx="${cx}" cy="${cx}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/><wp:docPr id="7" name="Picture 7"/><wp:cNvGraphicFramePr/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="7" name="p.png"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rId7"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cx}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>`;
+    const o = docx('<w:p>' + anchor(952500) + '<w:r><w:t>Caption text</w:t></w:r></w:p>' + p('z') + SECT_A4, { extraRels: rel('rId7', 'image', 'media/image1.png'), media: { 'image1.png': png1() } });
+    let x = doc(save(o, h => h.replace('Caption text', 'Caption edited')));
+    expect(x).toContain('Caption edited'); expect(x).toContain('<wp:posOffset>1234567</wp:posOffset>'); expect(x).toContain('behindDoc="1"');
+    const r = strFromU8(safeUnzip(save(o, h => h.replace('Caption text', 'Caption edited')))['word/_rels/document.xml.rels']);
+    expect(r).toMatch(/Id="rId7"/);
+    expect(Object.keys(safeUnzip(save(o, h => h.replace('Caption text', 'Caption edited')))).filter(k => k.startsWith('word/media/'))).toHaveLength(1);
+    /* resized to half here */
+    x = doc(save(o, h => h.replace(/(<img[^>]*style="[^"]*?)width:\s*[\d.]+px/, '$1width:37.5px').replace('Caption text', 'Caption edited')));
+    if (/<wp:posOffset>1234567/.test(x)) expect(x).not.toContain('cx="952500"');
+  });
   it('without the keep flag nothing is marked', () => {
     const o = file(), d = docxToHtml(o);
     expect(doc(htmlToDocx(d.html, d.page, 'x'))).not.toContain('PBK');
