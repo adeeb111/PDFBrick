@@ -158,8 +158,8 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
         const k = el.dataset.cc, base = { ...r }; delete base.hl;
         const items = (el.dataset.ccItems ?? '').split('|').map(v => v.trim()).filter(Boolean).slice(0, 100);
         const kind = k === 'drop' ? `<w:dropDownList>${items.map(v => `<w:listItem w:displayText="${x(v)}" w:value="${x(v)}"/>`).join('')}</w:dropDownList>`
-          : k === 'date' ? `<w:date${el.dataset.ccOn && realDate(el.dataset.ccOn) ? ` w:fullDate="${el.dataset.ccOn}T00:00:00Z"` : ''}><w:dateFormat w:val="${x(el.dataset.ccFmt && el.dataset.ccFmt.length < 40 ? el.dataset.ccFmt : 'yyyy-MM-dd')}"/><w:lid w:val="en-US"/><w:storeMappedDataAs w:val="dateTime"/><w:calendar w:val="gregorian"/></w:date>`
-          : k === 'check' ? `<w14:checkbox><w14:checked w14:val="${el.dataset.ccOn === '1' ? 1 : 0}"/><w14:checkedState w14:val="2612" w14:font="MS Gothic"/><w14:uncheckedState w14:val="2610" w14:font="MS Gothic"/></w14:checkbox>` : '<w:text/>';
+          : k === 'date' ? `<w:date${(realDate((el.textContent ?? '').trim()) || (el.dataset.ccOn && realDate(el.dataset.ccOn))) ? ` w:fullDate="${realDate((el.textContent ?? '').trim()) ? (el.textContent ?? '').trim() : el.dataset.ccOn}T00:00:00Z"` : ''}><w:dateFormat w:val="${x(el.dataset.ccFmt && el.dataset.ccFmt.length < 40 ? el.dataset.ccFmt : 'yyyy-MM-dd')}"/><w:lid w:val="en-US"/><w:storeMappedDataAs w:val="dateTime"/><w:calendar w:val="gregorian"/></w:date>`
+          : k === 'check' ? `<w14:checkbox><w14:checked w14:val="${/[\u2612\u2611]/.test(el.textContent ?? '') || (el.dataset.ccOn === '1' && !/\u2610/.test(el.textContent ?? '')) ? 1 : 0}"/><w14:checkedState w14:val="2612" w14:font="MS Gothic"/><w14:uncheckedState w14:val="2610" w14:font="MS Gothic"/></w14:checkbox>` : '<w:text/>';
         const title = (el.dataset.ccTitle ?? '').slice(0, 64), tag = (el.dataset.ccTag ?? '').slice(0, 64);
         out += `<w:sdt><w:sdtPr>${title ? `<w:alias w:val="${x(title)}"/>` : ''}${tag ? `<w:tag w:val="${x(tag)}"/>` : ''}<w:id w:val="${pid++}"/>${kind}</w:sdtPr><w:sdtContent>${runs(el, base) || wrap(base, `<w:r>${rpr(base)}<w:t xml:space="preserve"> </w:t></w:r>`)}</w:sdtContent></w:sdt>`;
         continue;
@@ -333,7 +333,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
     };
     // a cell spanning rows: Word keeps a continuation cell in each row below (vMerge), or every later cell shifts left
     const below: { left: number; span: number }[] = []; /* per grid column: rows still covered from above */
-    const cellXml = (c: HTMLTableCellElement, col: number) => `<w:tc><w:tcPr><w:tcW w:w="${TW(spanW(col, c.colSpan))}" w:type="dxa"/>${c.colSpan > 1 ? `<w:gridSpan w:val="${c.colSpan}"/>` : ''}${c.rowSpan > 1 ? '<w:vMerge w:val="restart"/>' : ''}${border(c)}${hex(c.style.backgroundColor) ? `<w:shd w:val="clear" w:color="auto" w:fill="${hex(c.style.backgroundColor)}"/>` : ''}</w:tcPr>${(c.querySelector('p,ul,ol,h1,h2,h3,table,blockquote,div,pre') ? blocks(c) : `<w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr>${runs(c, styleOf(c, { color: hex(c.style.color) || undefined, b: parseInt(c.style.fontWeight) >= 600 }))}</w:p>`) || '<w:p/>'}</w:tc>`;
+    const cellXml = (c: HTMLTableCellElement, col: number) => `<w:tc><w:tcPr><w:tcW w:w="${TW(spanW(col, c.colSpan))}" w:type="dxa"/>${c.colSpan > 1 ? `<w:gridSpan w:val="${c.colSpan}"/>` : ''}${c.rowSpan > 1 ? '<w:vMerge w:val="restart"/>' : ''}${border(c)}${hex(c.style.backgroundColor) ? `<w:shd w:val="clear" w:color="auto" w:fill="${hex(c.style.backgroundColor)}"/>` : ''}</w:tcPr>${(c.querySelector('p,ul,ol,h1,h2,h3,table,blockquote,div,pre') ? blocks(c) : `<w:p><w:pPr>${c.dataset.pstyle && /^[\w-]{1,80}$/.test(c.dataset.pstyle) ? `<w:pStyle w:val="${c.dataset.pstyle}"/>` : ''}<w:spacing w:before="0" w:after="0"/></w:pPr>${runs(c, styleOf(c, { color: hex(c.style.color) || undefined, b: parseInt(c.style.fontWeight) >= 600 }))}</w:p>`) || '<w:p/>'}</w:tc>`;
     const cont = (span: number, col: number) => `<w:tc><w:tcPr><w:tcW w:w="${TW(spanW(col, span))}" w:type="dxa"/>${span > 1 ? `<w:gridSpan w:val="${span}"/>` : ''}<w:vMerge/></w:tcPr><w:p/></w:tc>`;
     const rows = [...t.rows].map((tr, ri) => {
       let out = '', col = 0;
@@ -755,7 +755,7 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     }
     return out;
   };
-  type Para = { html: string; list?: { id: string; lvl: number; heading?: string } };
+  type Para = { html: string; list?: { id: string; lvl: number; heading?: string; pstyle?: string } };
   const paraHtml = (p: Element, breakBefore: boolean): Para => {
     const pr = kid(p, 'pPr'), psid = attr(kid(pr, 'pStyle'), 'val'), sid = styleId(psid);
     const jc = attr(kid(pr, 'jc'), 'val'), bidi = !!kid(pr, 'bidi') && attr(kid(pr, 'bidi'), 'val') !== '0';
@@ -803,7 +803,8 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     // a heading tied to outline numbering that shows no number (LibreOffice's way) is a plain heading
     if (numLvls.get(numId)?.[Math.min(8, lvl)]?.fmt === 'none') return { html };
     // a numbered heading stays a heading (in the outline), its number written before its text
-    return { html: tag !== 'p' ? html : inner || '<br>', list: { id: numId, lvl: Math.min(8, lvl), heading: tag !== 'p' ? tag : undefined } };
+    /* (a list item in a style of the file's own keeps it) */
+    return { html: tag !== 'p' ? html : inner || '<br>', list: { id: numId, lvl: Math.min(8, lvl), heading: tag !== 'p' ? tag : undefined, ...(own2 && !/^list/i.test(styleName.get(psid!) ?? '') ? { pstyle: psid! } : {}) } };
   };
   // table rows and cells, also those inside content controls (a repeating section holds its rows in one)
   const flat = (el: Element, name: string): Element[] => [...el.children].flatMap(c => c.localName === name ? [c] : c.localName === 'sdt' ? (kid(c, 'sdtContent') ? flat(kid(c, 'sdtContent')!, name) : []) : c.localName === 'customXml' ? flat(c, name) : []);
@@ -889,7 +890,7 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
           if (open.length === lvl + 1) out += '</li>';
           else if (!open.length) pageBreak();
           while (open.length < lvl + 1) { const first = open.length === lvl; open.push({ id, lvl, tag }); out += `<${tag}${first && tag === 'ol' && n !== 1 ? ` start="${n}"` : ''}${lt ? ` style="list-style-type:${lt}"` : ''}>`; if (!first) out += '<li>'; }
-          out += `<li>${r.html}`;
+          out += `<li${r.list.pstyle ? ` data-pstyle="${r.list.pstyle}"` : ''}>${r.html}`;
         } else {
           close(0); brk = false;
           /* a paragraph holding only text boxes is not a paragraph of its own (the boxes go after it); keeping it
@@ -962,7 +963,9 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     sects.forEach((sc, i) => {
       if (!i) return;
       const mm = marOf(sc), sid = sidOf.get(sc);
-      const own = hasHf(sc) ? hfOf(sc, prevHf, false) : undefined;
+      /* (a section with a first page of its own but no headers of its own: those before, with its first page) */
+      const firstOwn = !hasHf(sc) && !!kid(sc, 'titlePg') && !/^(0|false)$/.test(attr(kid(sc, 'titlePg'), 'val') ?? '');
+      const own = hasHf(sc) ? hfOf(sc, prevHf, false) : firstOwn && HF_KEYS.some(k => prevHf[k]) ? { ...prevHf, titlePg: true } : undefined;
       if (own) prevHf = own;
       if (!sid) { prevMar = mm ?? prevMar; return; }
       const d: DSect = { ...pgNum(sc) };

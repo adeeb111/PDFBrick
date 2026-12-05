@@ -167,6 +167,7 @@ export function mountEdit(el: HTMLElement) {
           <button class="rb press" data-cmd="slidedup" title="${esc(t('Duplicate this slide'))}">${ic('<rect x="8" y="8" width="12" height="10" rx="1"/><path d="M4 14V5h12"/>')}</button>
           <button class="rb press" data-cmd="slidehide" data-state="hidden" title="${esc(t('Hide this slide when presenting'))}">${ic('<path d="M3 12s3-6 9-6 9 6 9 6-3 6-9 6-9-6-9-6z"/><path d="M4 4l16 16"/>')}</button>
           <button class="rb press" data-cmd="slidesec" title="${esc(t('Start a section of the deck at this slide'))}">${ic('<path d="M4 6h16M4 12h10M4 18h16"/><path d="M17 10l3 2-3 2"/>')}</button>
+          <button class="rb press" data-cmd="editmaster" data-state="master" title="${esc(t('Edit the slide master: its texts change on every slide'))}">${ic('<rect x="3" y="4" width="18" height="14" rx="1.5"/><path d="M7 8h10M7 12h6"/><path d="m14 20 6-6"/>')}</button>
         </div>
         <span class="rlabel">${esc(t('Slide'))}</span>
       </div>
@@ -326,6 +327,8 @@ function paintArt() {
   artShown = s; svg.innerHTML = s;
 }
 let artShown = '';
+/** Edit master is on: the slide master's texts can be typed into */
+let masterEdit = false;
 
 // ---------------------------------------------------------------- text boxes
 function renderFrames() {
@@ -341,7 +344,13 @@ function renderFrames() {
       wireFrame(box, f.id);
       /* text from the slide master or layout (LY), or kept as PowerPoint wrote it (KP), is shown, never typed into: a
          change there could not be saved back */
-      if (/^(LY|KP)/.test(f.id)) { const fr = box.querySelector<HTMLElement>('.ork-frame')!; fr.contentEditable = 'false'; fr.title = /^LY/.test(f.id) ? t('This text is on the slide master. Change it in PowerPoint.') : t('PowerPoint keeps this as it is. Change it in PowerPoint.'); }
+    }
+    /* (a master text can be typed into while the master is being edited: Edit master) */
+    if (/^(LY|KP)/.test(f.id)) {
+      const fr = box.querySelector<HTMLElement>('.ork-frame')!, open = masterEdit && !!f.src && /^LY/.test(f.id);
+      fr.contentEditable = open ? 'true' : 'false';
+      fr.title = open ? t('This text is on the slide master: it changes on every slide that shows it.') : /^LY/.test(f.id) ? (f.src ? t('This text is on the slide master. Turn on Edit master to change it.') : t('This text is on the slide master. Change it in PowerPoint.')) : t('PowerPoint keeps this as it is. Change it in PowerPoint.');
+      box.classList.toggle('masterbox', open);
     }
     Object.assign(box.style, { left: `${f.x}px`, top: `${f.y}px`, width: `${f.w}px` });
     box.classList.toggle('locked', !!f.lock);
@@ -373,6 +382,9 @@ function wireFrame(box: HTMLElement, id: string) {
   ed.addEventListener('paste', e => void onPaste(e, id));
   ed.addEventListener('keydown', e => {
     if (e.key === 'Tab' && W.tabInTable(e.shiftKey)) { e.preventDefault(); schedule(id); }
+    /* a list, date or check box field the cursor is in: Enter (or Alt+Down, or Space on a check box) fills it in */
+    const at = getSelection()?.anchorNode, cc = (at?.nodeType === 1 ? at as Element : at?.parentElement)?.closest<HTMLElement>('span[data-cc]');
+    if (cc && cc.dataset.cc !== 'text' && ed.contains(cc) && (e.key === 'Enter' || (e.altKey && e.key === 'ArrowDown') || (e.key === ' ' && cc.dataset.cc === 'check'))) { e.preventDefault(); void fillField(cc); }
   });
   // move by the grip, width by the right edge
   const drag = (el: HTMLElement, kind: 'move' | 'width') => el.addEventListener('pointerdown', e => {
@@ -439,6 +451,12 @@ function flush(id: string) {
   ed.dataset.src = html;
   const f = page().frames.find(x => x.id === id);
   if (!f || (f.html === html && Math.abs(f.h - h) < 0.5)) return;
+  /* a master text: the same text on every slide that shows it */
+  if (f.src && /^LY/.test(f.id)) {
+    const src = f.src, n = controller.current(docId()).pageCount;
+    drawings.changeMany(docId(), [...Array(n).keys()], q => { for (const x of q.frames) if (x.src === src) { x.html = html; x.h = h; x.mEdit = true; } });
+    return;
+  }
   change(q => { const x = q.frames.find(y => y.id === id); if (x) { x.html = html; x.h = h; } });
 }
 function measure(id: string) {
@@ -804,6 +822,11 @@ function run(cmd: string) {
   if (cmd === 'slidedup') { void duplicateSlide(); return; }
   if (cmd === 'slidehide') { change(q => { if (q.hidden) delete q.hidden; else q.hidden = true; }); toast(page().hidden ? t('This slide is left out when presenting.') : t('This slide is shown when presenting.')); updateRibbon(); return; }
   if (cmd === 'slidesec') { void sectionName(); return; }
+  if (cmd === 'editmaster') {
+    masterEdit = !masterEdit; renderFrames(); updateRibbon();
+    toast(!masterEdit ? t('Back to editing the slides.') : page().frames.some(f => f.src) ? t('Editing the slide master: its texts change on every slide.') : t('This slide shows no text from the master.'));
+    return;
+  }
   if (cmd === 'boxsize') { void boxSizeForm(); return; }
   if (cmd === 'selpane') { selectionPane(); return; }
   if (cmd === 'picrotl' || cmd === 'picrotr' || cmd === 'picflip' || cmd === 'piccrop') { void picCommand(cmd); return; }
@@ -925,12 +948,20 @@ async function insertField(kind: 'text' | 'drop' | 'date' | 'check') {
 /** A form field given its value: a check box ticked or not, a choice from its list, a date. */
 async function fillField(cc: HTMLElement) {
   const done = () => { cc.closest('.ork-frame')?.dispatchEvent(new Event('input', { bubbles: true })); const id = cc.closest<HTMLElement>('.ork-box')?.dataset.id; if (id) schedule(id); };
-  if (cc.dataset.cc === 'check') { const on = cc.dataset.ccOn === '1'; cc.dataset.ccOn = on ? '0' : '1'; cc.textContent = on ? '\u2610' : '\u2612'; done(); return; }
+  /* the field's words replaced as typing would (so Ctrl+Z takes them back and Track Changes records them); what the
+     field holds is read from its words when saved */
+  const put = (text: string) => {
+    const box = cc.closest<HTMLElement>('.ork-frame'); box?.focus();
+    const r = document.createRange(); r.selectNodeContents(cc); const sel = getSelection()!; sel.removeAllRanges(); sel.addRange(r);
+    if (!document.execCommand('insertText', false, text)) cc.textContent = text;
+    done();
+  };
+  if (cc.dataset.cc === 'check') { const on = /[\u2612\u2611]/.test(cc.textContent ?? ''); cc.dataset.ccOn = on ? '0' : '1'; put(on ? '\u2610' : '\u2612'); return; }
   const { askForm } = await import('../app/form');
   if (cc.dataset.cc === 'drop') {
     const items = (cc.dataset.ccItems ?? '').split('|').filter(Boolean); if (!items.length) return;
     const v = await askForm(cc.dataset.ccTitle || t('Choose'), [{ k: 'select', id: 'v', label: t('Choice'), value: items.includes(cc.textContent ?? '') ? cc.textContent ?? '' : items[0], raw: true, options: items.map(x => [x, x] as [string, string]) }], t('Choose'));
-    if (v) { cc.textContent = String(v.v); done(); }
+    if (v) put(String(v.v));
     return;
   }
   if (cc.dataset.cc === 'date') {
@@ -938,7 +969,7 @@ async function fillField(cc: HTMLElement) {
     const d = String(v?.d ?? '').trim(); if (!v) return;
     const [yy, mm, dd] = d.split('-').map(Number), real = new Date(Date.UTC(yy, mm - 1, dd));
     if (!/^\d{4}-\d\d-\d\d$/.test(d) || real.getUTCFullYear() !== yy || real.getUTCMonth() !== mm - 1 || real.getUTCDate() !== dd) { toast(t('Type the date as year-month-day, such as 2026-03-31.')); return; }
-    cc.dataset.ccOn = d; cc.textContent = d; done();
+    cc.dataset.ccOn = d; put(d);
   }
 }
 /** Several text boxes picked together (Shift+click on their grips), for Align, Distribute and Order. */
@@ -1152,7 +1183,7 @@ function updateRibbon() {
   const deck = !docMode() && !!state.activeDoc;
   $('[data-g="slide"]', root)!.hidden = !deck;
   $('[data-g="arrange"]', root)!.hidden = !deck || !box;
-  if (deck) set('hidden', !!page().hidden);
+  if (deck) { set('hidden', !!page().hidden); set('master', masterEdit); }
   if (picSel && !picSel.isConnected) picSel = null;
   $('[data-g="pic"]', root)!.hidden = !picSel;
   const fl = docMode() ? flowFrame(page()) : undefined;

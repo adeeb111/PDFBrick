@@ -8083,5 +8083,11 @@
   "Sales by row; totals by region and the top sales work themselves out and spill": "مبيعة في كل صف؛ والمجاميع حسب المنطقة وأعلى المبيعات تُحسب وحدها",
   "Scores, averages and letter grades; who needs help is listed by itself": "الدرجات والمتوسطات والتقديرات؛ ومن يحتاج المساعدة يُدرج وحده",
   "Sales summary: add or change sales in the table; the regions, totals and top five follow.": "ملخص المبيعات: أضف المبيعات أو غيّرها في الجدول؛ وتتبعها المناطق والمجاميع وأعلى خمس.",
-  "This box is locked in place. Unlock it first.": "هذا المربع مقفل في مكانه. ألغِ قفله أولًا."
+  "This box is locked in place. Unlock it first.": "هذا المربع مقفل في مكانه. ألغِ قفله أولًا.",
+  "Back to editing the slides.": "العودة إلى تحرير الشرائح.",
+  "Edit the slide master: its texts change on every slide": "تحرير الشريحة الرئيسية: تتغير نصوصها في كل شريحة",
+  "Editing the slide master: its texts change on every slide.": "جارٍ تحرير الشريحة الرئيسية: تتغير نصوصها في كل شريحة.",
+  "This slide shows no text from the master.": "لا تعرض هذه الشريحة أي نص من الشريحة الرئيسية.",
+  "This text is on the slide master. Turn on Edit master to change it.": "هذا النص موجود في الشريحة الرئيسية. شغّل تحرير الشريحة الرئيسية لتغييره.",
+  "This text is on the slide master: it changes on every slide that shows it.": "هذا النص موجود في الشريحة الرئيسية: يتغير في كل شريحة تعرضه."
 }

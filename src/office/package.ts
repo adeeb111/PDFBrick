@@ -1219,7 +1219,7 @@ function fixTables(out: Parts, sheetPart: string, sheet: Sheet, moves: Move[], b
  *  not read (charts, SmartArt, video, sound, embedded objects) where they were; animations of a changed slide go
  *  (they name shapes that are no longer there). A new slide uses the original's blank layout. Slides taken out here
  *  leave the file, with their notes. Masters, layouts, the theme and everything else stay. */
-export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slide?: string; changed: boolean; section?: string }[]): Uint8Array {
+export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slide?: string; changed: boolean; section?: string }[], theme?: { head: string; body: string; accent: string }, masters: { src: string; paras: string }[] = []): Uint8Array {
   const O = safeUnzip(original), F = safeUnzip(fresh);
   const top = rels(txt(O, '_rels/.rels')).find(r => ofType(r, 'officeDocument'));
   const presPart = top ? resolve('', top.target) : 'ppt/presentation.xml';
@@ -1474,6 +1474,31 @@ export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slid
     }
   }
   pres = pres.replace(/<((?:[\w-]+:)?)sldIdLst\b[^>]*>[\s\S]*?<\/\1sldIdLst>|<(?:[\w-]+:)?sldIdLst\b[^>]*\/>/, () => `<${prefix}sldIdLst>${order.join('')}</${prefix}sldIdLst>`);
+  /* a design chosen here: its fonts and accent colour in the themes the file's masters use */
+  if (theme && /^#[0-9A-Fa-f]{6}$/.test(theme.accent) && /^[\w ]{1,40}$/.test(theme.head) && /^[\w ]{1,40}$/.test(theme.body)) {
+    const themes = new Set<string>();
+    for (const name of Object.keys(out)) { const m = /^(ppt\/slideMasters\/)_rels\/([^/]+)\.rels$/.exec(name); if (!m) continue; for (const r of rels(txt(out, name))) if (ofType(r, 'theme')) themes.add(resolve(m[1] + m[2], r.target)); }
+    for (const part of themes) {
+      if (!out[part]) continue;
+      const tx = txt(out, part)
+        .replace(/(<(?:[\w-]+:)?majorFont\b[^>]*>\s*<(?:[\w-]+:)?latin\b[^>]*\stypeface=")[^"]*"/, (_m, a) => `${a}${theme.head}"`)
+        .replace(/(<(?:[\w-]+:)?minorFont\b[^>]*>\s*<(?:[\w-]+:)?latin\b[^>]*\stypeface=")[^"]*"/, (_m, a) => `${a}${theme.body}"`)
+        .replace(/<((?:[\w-]+:)?)accent1>[\s\S]*?<\/\1accent1>/, (_m, p) => `<${p}accent1><${p}srgbClr val="${theme.accent.slice(1).toUpperCase()}"/></${p}accent1>`);
+      set(out, part, tx);
+    }
+  }
+  /* a text on the slide master or a layout typed here: its paragraphs in that shape (its box, list style kept) */
+  for (const m of masters) {
+    const mm = /^(ppt\/slide(?:Masters|Layouts)\/[\w.-]+\.xml)#(\d+)$/.exec(m.src); if (!mm || !out[mm[1]] || !m.paras) continue;
+    const part = txt(out, mm[1]), at = new RegExp(`<(?:[\\w-]+:)?cNvPr\\b[^>]*\\sid="${mm[2]}"`).exec(part); if (!at) continue;
+    const end = part.indexOf('</p:sp>', at.index); if (end < 0) continue;
+    const span = part.slice(at.index, end), tb = /<((?:[\w-]+:)?)txBody\b[^>]*>([\s\S]*?)<\/\1txBody>/.exec(span); if (!tb) continue;
+    /* (DrawingML written with the a: prefix only) */
+    if (!/<a:bodyPr\b/.test(tb[2])) continue;
+    const keep = tb[2].replace(/<a:p\b[^>]*\/>|<a:p\b[^>]*>[\s\S]*?<\/a:p>/g, '');
+    const body = `${tb[0].slice(0, tb[0].indexOf('>') + 1)}${keep}${m.paras}</${tb[1]}txBody>`;
+    set(out, mm[1], part.slice(0, at.index) + span.replace(tb[0], () => body) + part.slice(end));
+  }
   /* the slide size set here */
   const fSz = /<p:sldSz\b[^>]*\/>/.exec(txt(F, 'ppt/presentation.xml'))?.[0];
   if (fSz) { const cx = attr(fSz, 'cx'), cy = attr(fSz, 'cy'); pres = pres.replace(/<((?:[\w-]+:)?)sldSz\b[^>]*\/>/, (m, p) => `<${p}sldSz cx="${cx}" cy="${cy}"${/\stype="/.test(m) && attr(m, 'cx') === cx && attr(m, 'cy') === cy ? ` type="${attr(m, 'type')}"` : ''}/>`); }
