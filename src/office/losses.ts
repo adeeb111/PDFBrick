@@ -63,11 +63,12 @@ export function officeLosses(name: string, bytes: Uint8Array): string[] {
 
 /** Of what officeLosses found, what saving into the same kind of file keeps (the original's parts are laid back
  *  into what is saved: office/package.ts) and what is still lost. Excel keeps everything, since only the cells
- *  PDFBrick changed are written new; Word (whose headers and footers PDFBrick now reads and writes) keeps its other parts
- *  too, but what lives in the text itself (comments' places, tracked changes) is still lost. */
+ *  PDFBrick changed are written new; Word keeps its charts, SmartArt and embedded files (put back into the text as
+ *  Word wrote them), but hidden text and tracked formatting changes in paragraphs changed here are still lost. */
 export function keptOnSave(name: string, l: string[]): { lost: string[]; kept: string[] } {
   if (/\.xlsx$/i.test(name)) return { lost: [], kept: l.filter(x => x !== UNCHECKED) };
-  if (/\.docx$/i.test(name)) return { lost: l, kept: [] };
+  /* Word: charts, SmartArt and embedded files are kept (not shown here; laid back into the text as Word wrote them) */
+  if (/\.docx$/i.test(name)) { const keep = new Set([t('charts'), 'SmartArt', t('embedded files')]); return { lost: l.filter(x => !keep.has(x)), kept: l.filter(x => keep.has(x)) }; }
   // PowerPoint: slides not changed here stay the file's own (animations, video, charts, SmartArt and all); what a
   // changed slide loses is said when it is saved
   if (/\.pptx$/i.test(name)) return { lost: l.filter(x => x === UNCHECKED), kept: l.filter(x => x !== UNCHECKED) };

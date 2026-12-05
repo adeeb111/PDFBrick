@@ -4,7 +4,7 @@
 // headers and footers, footnotes, charts, tables, macros, custom XML…) goes back byte for byte, with the
 // relationships and content types kept consistent. In Excel, a cell that was not changed keeps its exact original
 // XML, so its borders, number formats and rich text stay as Excel wrote them.
-import { addInto, around, bodyBlocks, blocksOf } from './docx-keep';
+import { addInto, around, bodyBlocks, blocksOf, joinParas } from './docx-keep';
 import { strFromU8, strToU8 } from 'fflate';
 import { safeUnzip } from '../formats/zip';
 import { zip } from '../rebuild/ooxml';
@@ -356,7 +356,26 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
     return !!a && !!b && a.length === b.length && a.every((v, i) => v === b[i]);
   };
   /* the blocks changed here: what held them in the file laid back around them (a content control; a table's own look) */
-  body = body.replace(/<!--PBX:(\d+)-->([\s\S]*?)<!--\/PBX-->/g, (_m, at: string, made: string) => { try { return around(made, oBlocks[Number(at)], sameImage); } catch { return made; } });
+  /* (whether Write shows an original picture at all: the kinds a browser shows) */
+  const shows = (oId: string) => /\.(png|jpe?g|gif|webp|bmp)$/i.test(oRels.find(r => r.id === oId)?.target ?? '');
+  /* a paragraph joined here into the one before it (no longer marked anywhere, its text in the joined one): what it
+     held that Write does not show goes into the joined one */
+  const marked = new Set([...body.matchAll(/<!--PB[KXA]:([\d-]+)/g)].flatMap(m => { const [a, b = a] = m[1].split('-').map(Number); return Array.from({ length: b - a + 1 }, (_, k) => a + k); }));
+  const textIn = (x: string) => [...x.matchAll(/<w:t\b[^>]*>([^<]*)<\/w:t>/g)].map(m => m[1]).join('');
+  body = body.replace(/<!--PBX:(\d+)-->([\s\S]*?)<!--\/PBX-->/g, (_m, at: string, made: string) => {
+    try {
+      let orig = oBlocks[Number(at)];
+      if (orig && /^<w:p\b/.test(orig)) {
+        const joined = [orig], now = textIn(made);
+        for (let i = Number(at) + 1; i < oBlocks.length && !marked.has(i) && /^<w:p\b/.test(oBlocks[i]); i++) {
+          const t = textIn(oBlocks[i]); if (t.trim() && !now.includes(t.trim())) break;
+          joined.push(oBlocks[i]); marked.add(i);
+        }
+        orig = joinParas(joined);
+      }
+      return around(made, orig, { same: sameImage, shows });
+    } catch { return made; }
+  });
   body = body.replace(/<!--PBF:[\d.]+-->/g, '');
   /* (two tables side by side would join, and the body cannot end on one: an empty paragraph between, as written new) */
   if (keptBlocks) body = body.replace(/<\/w:tbl>(?=\s*(?:<w:tbl\b|<w:sectPr\b|<\/w:body>))/g, '</w:tbl><w:p/>');

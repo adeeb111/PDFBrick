@@ -303,6 +303,29 @@ describe('Word blocks not changed are saved as Word wrote them', () => {
     parseSafeXml(x);
     const ids = [...x.matchAll(/<wp:docPr\b[^>]*\bid="(\d+)"/g)].map(q => q[1]); expect(new Set(ids).size).toBe(ids.length);
   });
+  it('hidden drawings: in links, joined paragraphs, cells with several, beside text in one run, two at one place', () => {
+    const NSW = 'xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"';
+    const sh = (id: number) => `<w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="${id}" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionV><wp:extent cx="100" cy="100"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/><wp:docPr id="${id}" name="Shape ${id}"/><wp:cNvGraphicFramePr/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp ${NSW}><wps:cNvSpPr/><wps:spPr/><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing>`;
+    const run = (id: number) => `<w:r>${sh(id)}</w:r>`, t = (x: string) => `<w:r><w:t xml:space="preserve">${x}</w:t></w:r>`;
+    const has = (x: string, id: number) => count(x, new RegExp(`name="Shape ${id}"`, 'g'));
+    /* in a link */
+    let x = doc(save(docx(`<w:p>${t('ab ')}<w:hyperlink w:anchor="q">${t('lnk')}${run(30)}</w:hyperlink>${t(' end')}</w:p>` + p('z') + SECT_A4), h => h.replace(' end', ' END')));
+    expect(has(x, 30)).toBe(1);
+    /* the paragraph holding it joined into the one before */
+    x = doc(save(docx(p('prev') + `<w:p>${t('aaa ')}${run(31)}${t(' tail')}</w:p>` + p('z') + SECT_A4), h => h.replace(/prev<\/p><p[^>]*>/, 'prev')));
+    expect(has(x, 31)).toBe(1); expect(x).toMatch(/prev(?:(?!<\/w:p>).)*Shape 31/);
+    /* text and the drawing in one run (as LibreOffice writes): the text is not doubled */
+    x = doc(save(docx(`<w:p>${t('ab ')}<w:r>${sh(32)}<w:t xml:space="preserve">between </w:t></w:r>${t('end')}</w:p>` + p('z') + SECT_A4), h => h.replace('end', 'END')));
+    expect(count(x, /between/g)).toBe(1); expect(has(x, 32)).toBe(1);
+    /* two at one place keep their order; placed by the words before them */
+    x = doc(save(docx(`<w:p>${t('alpha beta ')}${run(33)}${run(34)}${t('gamma')}</w:p>` + p('z') + SECT_A4), h => h.replace('alpha', 'NEW WORDS alpha')));
+    expect(x.indexOf('Shape 33')).toBeLessThan(x.indexOf('Shape 34'));
+    expect(x.indexOf('Shape 33')).toBeGreaterThan(x.indexOf('beta')); expect(x.indexOf('Shape 34')).toBeLessThan(x.indexOf('gamma'));
+    /* a cell with two paragraphs holding one each */
+    const tc = `<w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr><w:p>${t('one ')}${run(35)}</w:p><w:p>${t('two ')}${run(36)}${t(' end')}</w:p></w:tc>`;
+    x = doc(save(docx(`<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr>${tc}</w:tr></w:tbl>` + p('z') + SECT_A4), h => h.replace(' end', ' END')));
+    expect(has(x, 35)).toBe(1); expect(has(x, 36)).toBe(1); parseSafeXml(x);
+  });
   it('without the keep flag nothing is marked', () => {
     const o = file(), d = docxToHtml(o);
     expect(doc(htmlToDocx(d.html, d.page, 'x'))).not.toContain('PBK');
