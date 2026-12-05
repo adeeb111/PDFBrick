@@ -7,12 +7,14 @@ import { docxToHtml, htmlToDocx } from '../src/office/docx-io';
 import { officeLosses } from '../src/office/losses';
 import { docx, p, SECT_A4, png1, rel } from './office-make';
 
-const read = (body: string, o?: Parameters<typeof docx>[1]) => docxToHtml(docx(body + (body.includes('<w:sectPr><w:pgSz w:w="16838"') ? '' : SECT_A4), o));
+/* (without the marks of where each block was in the file, which saving back uses) */
+const noOx = (h: string) => h.replace(/ data-ox="[^"]*"/g, '');
+const read = (body: string, o?: Parameters<typeof docx>[1]) => { const d = docxToHtml(docx(body + (body.includes('<w:sectPr><w:pgSz w:w="16838"') ? '' : SECT_A4), o)); return { ...d, html: noOx(d.html) }; };
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 const PAGE = { w: 595, h: 842, margin: 72 };
 const docXml = (html: string) => strFromU8(unzipSync(htmlToDocx(html, PAGE, 'T'))['word/document.xml']);
 const numXml = (html: string) => strFromU8(unzipSync(htmlToDocx(html, PAGE, 'T'))['word/numbering.xml']);
-const roundTrip = (html: string) => docxToHtml(htmlToDocx(html, PAGE, 'T')).html;
+const roundTrip = (html: string) => noOx(docxToHtml(htmlToDocx(html, PAGE, 'T')).html);
 
 const decimalAbs = '<w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="hybridMultilevel"/>'
   + '<w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl>'

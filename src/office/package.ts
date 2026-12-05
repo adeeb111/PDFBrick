@@ -4,6 +4,7 @@
 // headers and footers, footnotes, charts, tables, macros, custom XML…) goes back byte for byte, with the
 // relationships and content types kept consistent. In Excel, a cell that was not changed keeps its exact original
 // XML, so its borders, number formats and rich text stay as Excel wrote them.
+import { bodyBlocks, blocksOf } from './docx-keep';
 import { strFromU8, strToU8 } from 'fflate';
 import { safeUnzip } from '../formats/zip';
 import { zip } from '../rebuild/ooxml';
@@ -128,6 +129,8 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
   const lower = new Set(Object.keys(out).map(n => n.toLowerCase()));
   const relPart = relsOf(main), oRels = rels(txt(O, relPart)), fRels = rels(txt(F, 'word/_rels/document.xml.rels'));
   let body = txt(F, 'word/document.xml'), ct = txt(O, '[Content_Types].xml');
+  /* the original body's blocks, for those the new body marks as not changed */
+  const oBlocks = bodyBlocks(txt(O, main)), keptBlocks = [...body.matchAll(/<!--PBK:([\d-]+)-->/g)].map(m => blocksOf(oBlocks, m[1]) ?? '').join('');
   const fCt = txt(F, '[Content_Types].xml');
   const keepRels = [...oRels], newTypes: [string, string][] = [], newDefaults: [string, string][] = [];
   let n = 0;
@@ -164,7 +167,8 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
   /* the new notes laid into the original notes part: its separator notes stay, its other notes are replaced by the
      text's notes as they are now (renumbered after the separators' ids), their pictures and links added to its
      relationships; `noteIds` maps the new file's ids to the ones used, for the marks in the body */
-  const maxDoc = Math.max(0, ...Object.entries(O).filter(([k]) => /^word\/.*\.xml$/.test(k) && k !== main).flatMap(([, v]) => [...strFromU8(v).matchAll(/<wp:docPr\b[^>]*\bid="(\d+)"/g)].map(m => Number(m[1]))));
+  /* (the body's kept blocks count too: the new drawings are numbered above every one of the original's) */
+  const maxDoc = Math.max(0, ...Object.entries(O).filter(([k]) => /^word\/.*\.xml$/.test(k) && (k !== main || keptBlocks)).flatMap(([, v]) => [...strFromU8(v).matchAll(/<wp:docPr\b[^>]*\bid="(\d+)"/g)].map(m => Number(m[1]))));
   const shiftIds = (x: string) => (maxDoc ? x.replace(/(<(?:wp:docPr|pic:cNvPr)\b[^>]*\bid=")(\d+)"/g, (_, a, i) => `${a}${Number(i) + maxDoc}"`) : x);
   const noteIds = { footnote: new Map<string, string>(), endnote: new Map<string, string>() }, notesParts: string[] = [];
   /* the notes written new (not kept from the original), whose list numbers move with the new file's */
@@ -248,7 +252,7 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
   }
   /* pictures the text no longer shows: their relationships go, and their parts when nothing else points at them */
   {
-    const used = new Set([...body.matchAll(/\br:(?:id|embed|link|pict)="([^"]+)"/g)].map(m => m[1]));
+    const used = new Set([...`${body}${keptBlocks}`.matchAll(/\br:(?:id|embed|link|pict)="([^"]+)"/g)].map(m => m[1]));
     for (let i = keepRels.length - 1; i >= 0; i--) {
       const r = keepRels[i]; if (!ofType(r, 'image') || r.mode === 'External' || used.has(r.id)) continue;
       keepRels.splice(i, 1);
@@ -335,6 +339,8 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
     newTypes.push([name, 'application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml']);
   }
 
+  /* the blocks not changed here: back as Word wrote them (their styles, borders, text boxes, bookmarks and links) */
+  body = body.replace(/<!--PBK:([\d-]+)-->([\s\S]*?)<!--\/PBK-->/g, (_m, at: string, made: string) => blocksOf(oBlocks, at) ?? made);
   // the last section: the original's settings, with the page, headers and footers as saved here
   const oDoc = txt(O, main), fSect = lastSect(body);
   if (fSect) body = `${body.slice(0, fSect.at)}${lastSection(lastSect(oDoc)?.text, fSect.text)}${body.slice(fSect.end)}`;

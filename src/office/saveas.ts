@@ -58,6 +58,11 @@ export async function saveAs(kind: 'pdf' | 'word' | 'ppt' | 'excel') {
 
 const nameOf = (id: string) => controller.get(id).name.replace(/\.[^.]+$/, '');
 
+/** The original Word file's paragraph styles as read (nothing when it cannot be read again: then all is written out). */
+async function basesOf(orig: Uint8Array): Promise<Record<string, string> | undefined> {
+  try { return (await import('./docx-io')).docxToHtml(orig).bases; } catch { return undefined; }
+}
+
 /** A Write document as a Word file. */
 async function wordBytes(id: string): Promise<Uint8Array> {
   const flow = flowFrame(drawings.allPages(id).get(0))!;
@@ -72,9 +77,10 @@ async function wordBytes(id: string): Promise<Uint8Array> {
     try { const op = await F.documentOp(drawings.allPages(id), 'flatten', { w, h }); pages = op.headingPages ?? []; byRef = op.refPages; } catch { /* without numbers: Word fills them in */ }
     html = F.contents(html, pages, byRef);
   }
-  const fresh = htmlToDocx(await picturesForWord(html), { w, h, margin: flow.flow!.margin, sides: flow.flow!.sides, numbers: flow.flow!.numbers, hf: flow.flow!.hf, notes: flow.flow!.notes, track: flow.flow!.track, comments: flow.flow!.comments, pageStart: flow.flow!.pageStart, pageFmt: flow.flow!.pageFmt, sects: flow.flow!.sects, styles: flow.flow!.styles, sources: flow.flow!.sources }, nameOf(id));
-  /* a document opened from a Word file is laid back into that file, keeping what PDFBrick does not edit */
+  /* a document opened from a Word file is laid back into that file, keeping what PDFBrick does not edit (and its
+     paragraphs and tables not changed here, as Word wrote them) */
   const orig = (await import('./origin')).packageOf(id);
+  const fresh = htmlToDocx(await picturesForWord(html), { w, h, margin: flow.flow!.margin, sides: flow.flow!.sides, numbers: flow.flow!.numbers, hf: flow.flow!.hf, notes: flow.flow!.notes, track: flow.flow!.track, comments: flow.flow!.comments, pageStart: flow.flow!.pageStart, pageFmt: flow.flow!.pageFmt, sects: flow.flow!.sects, styles: flow.flow!.styles, sources: flow.flow!.sources }, nameOf(id), orig ? { keep: true, bases: await basesOf(orig) } : {});
   if (!orig) return fresh;
   /* headers and footers not changed here stay the original file's own parts */
   const { HF_FILE } = await import('./docx-io'), { HF_KEYS } = await import('../draw/model'), hf = flow.flow!.hf, keep: Record<string, string> = {};
