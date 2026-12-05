@@ -91,7 +91,7 @@ async function wordBytes(id: string): Promise<Uint8Array> {
 
 /** Slides as a PowerPoint file, with what the person should know about it (`notes`). */
 async function pptBytes(id: string): Promise<{ bytes: Uint8Array; notes: string[] }> {
-  const { slidesToPptx, picturesToPng } = await import('./pptx-io');
+  const { slidesToPptx, picturesToPng, masterParas } = await import('./pptx-io');
   const rev = controller.current(id), n = rev.pageCount;
   // the PDF page itself (when it has content) becomes the slide's background picture
   const bytes = await withoutArt(rev.bytes);
@@ -134,7 +134,11 @@ async function pptBytes(id: string): Promise<{ bytes: Uint8Array; notes: string[
     const { safeUnzip } = await import('../formats/zip'), z = safeUnzip(orig);
     const anim = pages.filter((p, i) => changed[i] && p.slide && z[p.slide] && /<(?:\w+:)?timing\b/.test(new TextDecoder().decode(z[p.slide]))).length;
     if (anim) notes.push(tn(anim, 'The animations on {n} slide changed here were left out.', 'The animations on {n} slides changed here were left out.'));
-    return { bytes: (await import('./package')).mergePptx(orig, fresh, pages.map((p, i) => ({ slide: p.slide, changed: changed[i], section: p.section }))), notes };
+    /* texts of the slide master or a layout typed here go into the master (once each) */
+    const mt = new Map<string, string>();
+    for (const p of slides) for (const f of p.frames) if (f.src && f.mEdit && !mt.has(f.src)) mt.set(f.src, f.html);
+    const masters = [...mt].map(([src, html]) => ({ src, paras: masterParas(html) }));
+    return { bytes: (await import('./package')).mergePptx(orig, fresh, pages.map((p, i) => ({ slide: p.slide, changed: changed[i], section: p.section })), pages[0]?.theme, masters), notes };
   }
   return { bytes: slidesToPptx(slides, { w: sz.width, h: sz.height }, nameOf(id), out), notes };
 }

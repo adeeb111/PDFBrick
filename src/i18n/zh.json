@@ -6053,5 +6053,11 @@
   "Sales by row; totals by region and the top sales work themselves out and spill": "每行一笔销售；各区域合计和最高销售额自动算出",
   "Scores, averages and letter grades; who needs help is listed by itself": "分数、平均分和等级；需要帮助的人会自动列出",
   "Sales summary: add or change sales in the table; the regions, totals and top five follow.": "销售汇总：在表中添加或修改销售，区域、合计和前五名随之更新。",
-  "This box is locked in place. Unlock it first.": "此框已锁定。请先解锁。"
+  "This box is locked in place. Unlock it first.": "此框已锁定。请先解锁。",
+  "Back to editing the slides.": "已回到编辑幻灯片。",
+  "Edit the slide master: its texts change on every slide": "编辑幻灯片母版：其文字在每张幻灯片上都会更改",
+  "Editing the slide master: its texts change on every slide.": "正在编辑幻灯片母版：其文字在每张幻灯片上都会更改。",
+  "This slide shows no text from the master.": "此幻灯片没有显示母版中的文字。",
+  "This text is on the slide master. Turn on Edit master to change it.": "此文字位于幻灯片母版上。打开“编辑母版”即可更改。",
+  "This text is on the slide master: it changes on every slide that shows it.": "此文字位于幻灯片母版上：显示它的每张幻灯片都会随之更改。"
 }

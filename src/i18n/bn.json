@@ -6459,5 +6459,11 @@
   "Sales by row; totals by region and the top sales work themselves out and spill": "প্রতি সারিতে একটি বিক্রি; অঞ্চল অনুযায়ী মোট ও সেরা বিক্রিগুলো নিজে থেকে হিসাব হয়",
   "Scores, averages and letter grades; who needs help is listed by itself": "নম্বর, গড় ও গ্রেড; কার সাহায্য দরকার তা নিজে থেকে তালিকা হয়",
   "Sales summary: add or change sales in the table; the regions, totals and top five follow.": "বিক্রির সারাংশ: টেবিলে বিক্রি যোগ করুন বা বদলান; অঞ্চল, মোট ও সেরা পাঁচটি সেই অনুযায়ী বদলায়।",
-  "This box is locked in place. Unlock it first.": "এই বাক্সটি জায়গায় আটকানো। আগে আনলক করুন।"
+  "This box is locked in place. Unlock it first.": "এই বাক্সটি জায়গায় আটকানো। আগে আনলক করুন।",
+  "Back to editing the slides.": "আবার স্লাইড সম্পাদনায় ফিরে এলেন।",
+  "Edit the slide master: its texts change on every slide": "স্লাইড মাস্টার সম্পাদনা: এর লেখা প্রতিটি স্লাইডে বদলায়",
+  "Editing the slide master: its texts change on every slide.": "স্লাইড মাস্টার সম্পাদনা চলছে: এর লেখা প্রতিটি স্লাইডে বদলায়।",
+  "This slide shows no text from the master.": "এই স্লাইডে মাস্টারের কোনো লেখা নেই।",
+  "This text is on the slide master. Turn on Edit master to change it.": "এই লেখাটি স্লাইড মাস্টারে আছে। বদলাতে মাস্টার সম্পাদনা চালু করুন।",
+  "This text is on the slide master: it changes on every slide that shows it.": "এই লেখাটি স্লাইড মাস্টারে আছে: যে স্লাইডে এটি দেখা যায়, সবখানে বদলাবে।"
 }

@@ -6865,5 +6865,11 @@
   "Sales by row; totals by region and the top sales work themselves out and spill": "Une vente par ligne ; les totaux par région et les meilleures ventes se calculent seuls",
   "Scores, averages and letter grades; who needs help is listed by itself": "Notes, moyennes et mentions ; qui a besoin d’aide est listé tout seul",
   "Sales summary: add or change sales in the table; the regions, totals and top five follow.": "Synthèse des ventes : ajoutez ou changez des ventes ; les régions, les totaux et les cinq meilleures suivent.",
-  "This box is locked in place. Unlock it first.": "Cette zone est verrouillée. Déverrouillez-la d’abord."
+  "This box is locked in place. Unlock it first.": "Cette zone est verrouillée. Déverrouillez-la d’abord.",
+  "Back to editing the slides.": "Retour à la modification des diapositives.",
+  "Edit the slide master: its texts change on every slide": "Modifier le masque des diapositives : ses textes changent sur chaque diapositive",
+  "Editing the slide master: its texts change on every slide.": "Modification du masque : ses textes changent sur chaque diapositive.",
+  "This slide shows no text from the master.": "Cette diapositive n’affiche aucun texte du masque.",
+  "This text is on the slide master. Turn on Edit master to change it.": "Ce texte est sur le masque des diapositives. Activez Modifier le masque pour le changer.",
+  "This text is on the slide master: it changes on every slide that shows it.": "Ce texte est sur le masque : il change sur chaque diapositive qui l’affiche."
 }

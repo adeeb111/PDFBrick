@@ -156,6 +156,9 @@ function htmlText(html: string): string {
     .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/\n{2,}/g, '\n').trim();
 }
 
+/** A text typed on the slide master or a layout, as the paragraphs that go into its shape there. */
+export const masterParas = (html: string): string => htmlParas(html);
+
 export function slidesToPptx(pages: DPage[], size: { w: number; h: number }, title: string, backgrounds: (Uint8Array | null)[] = []): Uint8Array {
   const files: Record<string, string | Uint8Array> = {};
   let img = 0;
@@ -360,6 +363,9 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
     let rels = relsOf(path);
     const page = emptyPage();
     let skipPh = false;
+    /* the master or layout part being read (its texts carry where they came from), else null */
+    let decorPart: string | null = null;
+    const cNvPrId = (sp: Element) => { const nv = [...sp.children].find(c => c.localName.startsWith('nv')); const c = nv ? [...nv.children].find(e => e.localName === 'cNvPr') : undefined; const v = c?.getAttribute('id'); return v && /^\d{1,10}$/.test(v) ? v : null; };
     // PNG and JPEG are used as they are; GIF, BMP, WebP and SVG are carried along and turned into PNG afterwards
     // (picturesToPng); pictures a browser cannot read (EMF, WMF, TIFF) are counted as left out
     const media = (r: string | null) => { const t = r ? rels.get(r) : null; if (!t) return null; const p = t.startsWith('/') ? t.slice(1) : `ppt/${t.replace(/^\.\.\//, '')}`; if (pictures.has(p)) return pictures.get(p)!; const d = z[p]; const kind = /\.png$/i.test(p) ? 'png' : /\.jpe?g$/i.test(p) ? 'jpeg' : /\.gif$/i.test(p) ? 'gif' : /\.bmp$/i.test(p) ? 'bmp' : /\.webp$/i.test(p) ? 'webp' : /\.svg$/i.test(p) ? 'svg+xml' : ''; if (!d || !kind) { if (d) unreadable++; pictures.set(p, null); return null; } let b = ''; for (let i = 0; i < d.length; i += 32768) b += String.fromCharCode(...d.subarray(i, i + 32768)); const url = `data:image/${kind};base64,${btoa(b)}`; pictures.set(p, url); return url; };
@@ -517,7 +523,7 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
             return;
           }
           if (bgColor && !html.replace(/<[^>]+>/g, '').trim()) { page.covers.push({ id: uid('CV:'), x: px, y: py, w: W, h: H, fill: bgColor }); return; }
-          if (html) page.frames.push({ id: uid('TF:'), x: px, y: py, w: Math.max(W, 20), h: H, html, fill: bgColor, border: lineColor, ...(ph ? { ph: `${ph.own}${ph.idx !== null ? `:${ph.idx}` : ''}` } : {}) });
+          if (html) { const sid = decorPart ? cNvPrId(el) : null; page.frames.push({ id: uid('TF:'), x: px, y: py, w: Math.max(W, 20), h: H, html, fill: bgColor, border: lineColor, ...(ph ? { ph: `${ph.own}${ph.idx !== null ? `:${ph.idx}` : ''}` } : {}), ...(sid ? { src: `${decorPart}#${sid}` } : {}) }); }
         } else if (ln === 'graphicFrame' && !first(el, 'tbl')) {
           // a chart, drawn by Sheets' chart engine from the numbers PowerPoint saved with it; SmartArt, drawn from the
           // shapes PowerPoint saved for it. Both are shown as they are (marked, so saving back keeps PowerPoint's own)
@@ -571,8 +577,8 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
     const decorate = (d: Document | null, part: string | null) => {
       const t0 = d && part ? [...d.getElementsByTagName('*')].find(e => e.localName === 'spTree') : undefined; if (!t0) return;
       const keys = ['frames', 'pics', 'covers', 'boxes', 'ink'] as const, before = keys.map(k => page[k].length);
-      const saved = rels; rels = relsOf(part!); skipPh = true;
-      try { walk(t0, (a, b) => [a, b], [1, 1]); } finally { rels = saved; skipPh = false; }
+      const saved = rels; rels = relsOf(part!); skipPh = true; decorPart = part;
+      try { walk(t0, (a, b) => [a, b], [1, 1]); } finally { rels = saved; skipPh = false; decorPart = null; }
       keys.forEach((k, i) => { for (const it of page[k].slice(before[i]) as { id: string; lock?: boolean }[]) { it.id = `LY${it.id}`; if (k === 'frames' || k === 'pics') it.lock = true; } });
     };
     if (shows(s)) { if (shows(layout)) decorate(master, masterPath); decorate(layout, layoutPath); }
