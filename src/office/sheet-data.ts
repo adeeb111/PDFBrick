@@ -1,7 +1,7 @@
 // Sheets' Data menu: sorting rows and Excel's AutoFilter (1.1 Part 4c). The work on the cells is here, apart from the
 // grid, so it can be tested on its own; office/sheet.ts draws the buttons and asks.
-import { key, shiftFormula, type Sheet } from './sheet-io';
-import { colName, colIndex } from './formula';
+import { key, shiftFormula, type Sheet, type FilterCond } from './sheet-io';
+import { colName, colIndex, literal } from './formula';
 
 export type Box = { r1: number; c1: number; r2: number; c2: number };
 const filled = (s: Sheet, r: number, c: number) => (s.cells.get(key(r, c)) ?? '') !== '';
@@ -48,12 +48,14 @@ export function compareCells(a: unknown, b: unknown, desc: boolean, lang?: strin
 
 /** Sorts a block's rows (the header row stays on top) by one of its columns. Hidden rows stay where they are, as in
  *  Excel. A formula moved with its row works on that row's cells as before. Returns an error message, or ''. */
-export function sortRows(s: Sheet, b: Box, col: number, desc: boolean, value: (r: number, c: number) => unknown, header: boolean, lang?: string): '' | 'merged' {
+export function sortRows(s: Sheet, b: Box, col: number | { c: number; desc: boolean }[], desc: boolean, value: (r: number, c: number) => unknown, header: boolean, lang?: string): '' | 'merged' {
+  /* several keys: the first decides, the next ones settle ties */
+  const keys = typeof col === 'number' ? [{ c: col, desc }] : col;
   const hid = new Set(s.hiddenRows ?? []), from = b.r1 + (header ? 1 : 0);
   if ((s.merges ?? []).some(m => { const x = boxOf(m); return x && x.r2 >= from && x.r1 <= b.r2 && x.c2 >= b.c1 && x.c1 <= b.c2; })) return 'merged';
   const rows: number[] = []; for (let r = from; r <= b.r2; r++) if (!hid.has(r)) rows.push(r);
-  const keyed = rows.map((r, i) => ({ r, i, v: value(r, col) }));
-  keyed.sort((x, y) => compareCells(x.v, y.v, desc, lang) || x.i - y.i);
+  const keyed = rows.map((r, i) => ({ r, i, v: keys.map(k => value(r, k.c)) }));
+  keyed.sort((x, y) => { for (let j = 0; j < keys.length; j++) { const d = compareCells(x.v[j], y.v[j], keys[j].desc, lang); if (d) return d; } return x.i - y.i; });
   // each row's cells and formatting, taken out, then put in their new rows
   const take = (r: number) => { const out: { c: number; raw?: string; st?: ReturnType<Sheet['styles']['get']> }[] = []; for (let c = b.c1; c <= b.c2; c++) out.push({ c, raw: s.cells.get(key(r, c)), st: s.styles.get(key(r, c)) }); return out; };
   const taken = keyed.map(k => ({ from: k.r, cells: take(k.r) }));
@@ -90,16 +92,48 @@ export function columnValues(f: Box, c: number, text: (r: number, c: number) => 
 /** Shows and hides the filter's rows as its columns say: a row stays shown when every filtered column shows one of
  *  the values chosen for it. Rows below the filter that were filled in since it was put on join it. Returns how many
  *  rows are hidden by it. */
-export function applyFilter(s: Sheet, text: (r: number, c: number) => string, maxRows = 1_048_576): number {
+/** Whether a cell meets a filter condition: numbers (and dates) compared as numbers, text whatever its case. */
+export function meets(cond: FilterCond, v: unknown, txt: string, stats?: { cut?: number; avg?: number }): boolean {
+  const n = typeof v === 'number' ? v : null, num = (s?: string) => { const x = s === undefined ? null : literal(s.trim()); return typeof x === 'number' ? x : null; };
+  const a = num(cond.a), b = num(cond.b), lt = txt.toLowerCase(), at = (cond.a ?? '').toLowerCase();
+  switch (cond.op) {
+    case 'eq': return a !== null && n !== null ? n === a : lt === at;
+    case 'ne': return a !== null && n !== null ? n !== a : lt !== at;
+    case 'gt': return n !== null && a !== null && n > a;
+    case 'ge': return n !== null && a !== null && n >= a;
+    case 'lt': return n !== null && a !== null && n < a;
+    case 'le': return n !== null && a !== null && n <= a;
+    case 'between': return n !== null && a !== null && b !== null && n >= Math.min(a, b) && n <= Math.max(a, b);
+    case 'contains': return lt.includes(at);
+    case 'begins': return lt.startsWith(at);
+    case 'ends': return lt.endsWith(at);
+    case 'top': return n !== null && stats?.cut !== undefined && n >= stats.cut;
+    case 'bottom': return n !== null && stats?.cut !== undefined && n <= stats.cut;
+    case 'above': return n !== null && stats?.avg !== undefined && n > stats.avg;
+    case 'below': return n !== null && stats?.avg !== undefined && n < stats.avg;
+  }
+}
+
+/** value: what a cell works out to, for conditions on numbers (its shown text is used when not given). */
+export function applyFilter(s: Sheet, text: (r: number, c: number) => string, maxRows = 1_048_576, value?: (r: number, c: number) => unknown): number {
   const f = s.filter && boxOf(s.filter.ref); if (!f) return 0;
   // the list grows with rows typed under it
   let r2 = f.r2; while (r2 + 1 < maxRows && [...Array(f.c2 - f.c1 + 1)].some((_, k) => filled(s, r2 + 1, f.c1 + k))) r2++;
   if (r2 !== f.r2) { f.r2 = r2; s.filter!.ref = boxRef(f); }
-  const cols = (s.filter!.cols ?? []).filter(c => c.vals.length);
+  const cols = (s.filter!.cols ?? []).filter(c => c.vals.length || c.cond);
   const keep = new Set((s.hiddenRows ?? []).filter(r => r <= f.r1 || r > f.r2));
+  const val = (r: number, c: number) => (value ? value(r, c) : literal(text(r, c)));
+  // the top and bottom N, and the average, over the column's numbers
+  const stats = new Map<number, { cut?: number; avg?: number }>();
+  for (const c of cols) if (c.cond && ['top', 'bottom', 'above', 'below'].includes(c.cond.op)) {
+    const nums: number[] = []; for (let r = f.r1 + 1; r <= f.r2; r++) { const v = val(r, f.c1 + c.c); if (typeof v === 'number') nums.push(v); }
+    nums.sort((x, y) => x - y);
+    const k = Math.max(1, Math.min(nums.length, Number(c.cond.a) || 10));
+    stats.set(c.c, { cut: nums.length ? (c.cond.op === 'top' ? nums[nums.length - k] : nums[k - 1]) : undefined, avg: nums.length ? nums.reduce((x, y) => x + y, 0) / nums.length : undefined });
+  }
   let n = 0;
   for (let r = f.r1 + 1; r <= f.r2; r++) {
-    const ok = cols.every(c => { const v = text(r, f.c1 + c.c).toLowerCase(); return c.vals.some(x => x.toLowerCase() === v); });
+    const ok = cols.every(c => { const t = text(r, f.c1 + c.c); if (c.cond) return meets(c.cond, val(r, f.c1 + c.c), t, stats.get(c.c)); const v = t.toLowerCase(); return c.vals.some(x => x.toLowerCase() === v); });
     if (!ok) { keep.add(r); n++; }
   }
   if (keep.size) s.hiddenRows = [...keep].sort((a, b) => a - b); else delete s.hiddenRows;

@@ -14,8 +14,14 @@ export interface Pivot {
   source?: { sheet?: string; ref?: string; name?: string };
   rows: string[]; cols: string[];
   values: { field: string; fn: PivotFn; name: string }[];
+  /** rows kept: only those whose field holds one of these values (Excel's report filter) */
+  filters?: { field: string; vals: string[] }[];
+  /** dates in a field summed by month, quarter or year */
+  group?: { field: string; by: 'month' | 'quarter' | 'year' }[];
   /** its part (and its cache's) in the Excel file it was read from */
   part?: string; cache?: string;
+  /** the part it had in that file before it was laid out again here (dropped when saved back into it) */
+  was?: string;
   /** worked out again here: Excel refreshes it when it opens the file */
   refreshed?: boolean;
 }
@@ -47,7 +53,11 @@ export function pivotGrid(p: Pivot, src: Val[][], labels: { total: string; blank
   const missing = [...p.rows, ...p.cols.slice(0, 1), ...p.values.map(v => v.field)].find(n => at(n) < 0);
   if (missing !== undefined) return missing;
   if (!vf.length) return '';
-  const data = src.slice(1).filter(r => r.some(v => text(v) !== ''));
+  let data = src.slice(1).filter(r => r.some(v => text(v) !== ''));
+  // the report filters: rows whose field holds one of the values kept
+  for (const f of p.filters ?? []) { const i = at(f.field); if (i < 0) return f.field; const keep = new Set(f.vals.map(v => v.toLowerCase())); data = data.filter(r => keep.has(text(r[i]).toLowerCase())); }
+  // dates grouped: each date stands for its month, quarter or year
+  for (const g of p.group ?? []) { const i = at(g.field); if (i < 0) return g.field; data = data.map(r => { const c = r.slice(); c[i] = dateGroup(r[i], g.by); return c; }); }
   const label = (v: Val) => (text(v) === '' ? labels.blank : v);
   // items as Excel groups them: letter case aside, blanks last
   const keyOf = (r: Val[], idx: number[]) => JSON.stringify(idx.map(i => text(label(r[i])).toLowerCase()));
@@ -80,6 +90,14 @@ export function pivotGrid(p: Pivot, src: Val[][], labels: { total: string; blank
   return out;
 }
 
+/** A date (a day number, as Excel keeps dates) as the month, quarter or year it is in: 2024-03, 2024 Q1, 2024.
+ *  Anything else stays as it is. */
+export function dateGroup(v: Val, by: 'month' | 'quarter' | 'year'): Val {
+  if (typeof v !== 'number' || v < 1 || v >= 2_958_466) return v;
+  const d = new Date(Date.UTC(1899, 11, 30) + Math.round((v < 60 ? v + 1 : v) * 86400) * 1000), y = d.getUTCFullYear(), m = d.getUTCMonth() + 1;
+  return by === 'year' ? String(y) : by === 'quarter' ? `${y} Q${Math.ceil(m / 3)}` : `${y}-${String(m).padStart(2, '0')}`;
+}
+
 /** The pivot table's place for a grid of cells: from its top-left cell, as many rows and columns as the grid. */
 export function placeFor(ref: string, rows: number, cols: number): string {
   const m = /^([A-Z]{1,3})(\d+)/.exec(ref)!, c0 = colIndex(m[1]), r0 = Number(m[2]);
@@ -97,8 +115,10 @@ export function cleanPivot(raw: unknown): Pivot | null {
   const out: Pivot = { name: p.name.slice(0, 255), ref: p.ref, rows: strs(p.rows), cols: strs(p.cols), values };
   const s = p.source as Record<string, unknown> | undefined;
   if (s && typeof s === 'object') { out.source = {}; for (const k of ['sheet', 'ref', 'name'] as const) if (typeof s[k] === 'string' && (k !== 'ref' || inSheet(s[k] as string))) out.source[k] = (s[k] as string).slice(0, 255); }
-  for (const k of ['part', 'cache'] as const) if (typeof p[k] === 'string' && /^xl\/[\w./-]{1,200}\.xml$/.test(p[k] as string)) out[k] = p[k] as string;
+  for (const k of ['part', 'cache', 'was'] as const) if (typeof p[k] === 'string' && /^xl\/[\w./-]{1,200}\.xml$/.test(p[k] as string)) out[k] = p[k] as string;
   if (p.refreshed === true) out.refreshed = true;
+  if (Array.isArray(p.filters)) { const f = (p.filters as Record<string, unknown>[]).filter(x => x && typeof x.field === 'string' && Array.isArray(x.vals)).slice(0, 20).map(x => ({ field: (x.field as string).slice(0, 255), vals: strs(x.vals).concat(((x.vals as unknown[]).filter(v => typeof v === 'string') as string[]).slice(50, 10_000).map(v => v.slice(0, 255))) })); if (f.length) out.filters = f; }
+  if (Array.isArray(p.group)) { const g = (p.group as Record<string, unknown>[]).filter(x => x && typeof x.field === 'string' && (x.by === 'month' || x.by === 'quarter' || x.by === 'year')).slice(0, 20).map(x => ({ field: (x.field as string).slice(0, 255), by: x.by as 'month' })); if (g.length) out.group = g; }
   return out;
 }
 
@@ -108,8 +128,11 @@ const xe = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace
  *  the cache keeps no records. `src`: the source cells, the first row naming the fields. */
 export function pivotXml(p: Pivot, src: Val[][], cacheId: number): { table: string; cache: string } | null {
   const heads = (src[0] ?? []).map(v => text(v).trim()), at = (n: string) => heads.findIndex(h => h.toLowerCase() === n.trim().toLowerCase());
-  const rf = p.rows.slice(0, 1).map(at), cf = p.cols.slice(0, 1).map(at), vf = p.values.slice(0, 1).map(v => ({ ...v, i: at(v.field) }));
-  if (!p.source?.ref || !rf.length || rf.some(i => i < 0) || cf.some(i => i < 0) || !vf.length || vf[0].i < 0 || heads.some(h => !h)) return null;
+  const rf = p.rows.slice(0, 1).map(at), cf = p.cols.slice(0, 1).map(at), vf = p.values.slice(0, 10).map(v => ({ ...v, i: at(v.field) }));
+  if (!p.source?.ref || !rf.length || rf.some(i => i < 0) || cf.some(i => i < 0) || !vf.length || vf.some(v => v.i < 0) || heads.some(h => !h)) return null;
+  // what Excel's file is written with here: one field down the side, at most one across with one value, or several
+  // values with none across; no report filters or grouped dates (a pivot laid out otherwise keeps its cells only)
+  if (p.rows.length > 1 || p.cols.length > 1 || (cf.length && vf.length > 1) || p.filters?.length || p.group?.length) return null;
   const data = src.slice(1).filter(r => r.some(v => text(v) !== ''));
   /* a field's items as the table lists them: letter case aside, numbers first, then words, blanks last */
   const items = (i: number) => {
@@ -132,7 +155,9 @@ export function pivotXml(p: Pivot, src: Val[][], cacheId: number): { table: stri
   };
   const lines = (n: number) => `${Array.from({ length: n }, (_, k) => `<i>${k ? `<x v="${k}"/>` : '<x/>'}</i>`).join('')}<i t="grand"><x/></i>`;
   const rows = axis.get(rf[0])!.length, cols = cf.length ? axis.get(cf[0])!.length : 0;
-  const fn = vf[0].fn === 'sum' ? '' : ` subtotal="${vf[0].fn}"`;
-  const table = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<pivotTableDefinition xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" name="${xe(p.name)}" cacheId="${cacheId}" applyNumberFormats="0" applyBorderFormats="0" applyFontFormats="0" applyPatternFormats="0" applyAlignmentFormats="0" applyWidthHeightFormats="1" dataCaption="Values" updatedVersion="3" minRefreshableVersion="3" useAutoFormatting="1" itemPrintTitles="1" createdVersion="3" indent="0" outline="1" outlineData="1"><location ref="${p.ref}" firstHeaderRow="1" firstDataRow="${cols ? 2 : 1}" firstDataCol="1"/><pivotFields count="${heads.length}">${heads.map((_, i) => field(i)).join('')}</pivotFields><rowFields count="1"><field x="${rf[0]}"/></rowFields><rowItems count="${rows + 1}">${lines(rows)}</rowItems>${cols ? `<colFields count="1"><field x="${cf[0]}"/></colFields><colItems count="${cols + 1}">${lines(cols)}</colItems>` : '<colItems count="1"><i/></colItems>'}<dataFields count="1"><dataField name="${xe(vf[0].name)}" fld="${vf[0].i}"${fn} baseField="0" baseItem="0"/></dataFields><pivotTableStyleInfo name="PivotStyleLight16" showRowHeaders="1" showColHeaders="1" showRowStripes="0" showColStripes="0" showLastColumn="1"/></pivotTableDefinition>`;
+  const dataField = (v: typeof vf[number]) => `<dataField name="${xe(v.name)}" fld="${v.i}"${v.fn === 'sum' ? '' : ` subtotal="${v.fn}"`} baseField="0" baseItem="0"/>`;
+  /* several values sit side by side: Excel's values field (-2) across the top */
+  const cols2 = cols ? `<colFields count="1"><field x="${cf[0]}"/></colFields><colItems count="${cols + 1}">${lines(cols)}</colItems>` : vf.length > 1 ? `<colFields count="1"><field x="-2"/></colFields><colItems count="${vf.length}">${vf.map((_, k) => (k ? `<i i="${k}"><x v="${k}"/></i>` : '<i><x/></i>')).join('')}</colItems>` : '<colItems count="1"><i/></colItems>';
+  const table = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<pivotTableDefinition xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" name="${xe(p.name)}" cacheId="${cacheId}" applyNumberFormats="0" applyBorderFormats="0" applyFontFormats="0" applyPatternFormats="0" applyAlignmentFormats="0" applyWidthHeightFormats="1" dataCaption="Values" updatedVersion="3" minRefreshableVersion="3" useAutoFormatting="1" itemPrintTitles="1" createdVersion="3" indent="0" outline="1" outlineData="1"><location ref="${p.ref}" firstHeaderRow="1" firstDataRow="${cols ? 2 : 1}" firstDataCol="1"/><pivotFields count="${heads.length}">${heads.map((_, i) => field(i)).join('')}</pivotFields><rowFields count="1"><field x="${rf[0]}"/></rowFields><rowItems count="${rows + 1}">${lines(rows)}</rowItems>${cols2}<dataFields count="${vf.length}">${vf.map(dataField).join('')}</dataFields><pivotTableStyleInfo name="PivotStyleLight16" showRowHeaders="1" showColHeaders="1" showRowStripes="0" showColStripes="0" showLastColumn="1"/></pivotTableDefinition>`;
   return { table, cache };
 }

@@ -1980,3 +1980,15 @@ body.audience-page { margin: 0; background: #000; overflow: hidden; }
 .aud-wait { color: #9AA1AD; font: 15px system-ui, sans-serif; }
 body.audience-page.black .stage { visibility: hidden; }
 .cell .spark { position: absolute; inset: 0; pointer-events: none; }
+.fbtn.frozenb { z-index: 4; }
+.fhelp { z-index: 50; min-width: 220px; max-width: 340px; padding: 4px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 6px; box-shadow: 0 4px 14px rgba(22, 24, 29, 0.12); font-size: 12px; color: var(--text); }
+.fhelp [role="option"] { display: flex; gap: 6px; align-items: baseline; padding: 3px 6px; border-radius: 4px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fhelp [role="option"] span { color: var(--text-2, #5B6270); overflow: hidden; text-overflow: ellipsis; }
+.fhelp [aria-selected="true"] { background: var(--accent-tint); }
+.fhelp p { margin: 2px 6px 0; color: var(--text-2, #5B6270); font-size: 11px; }
+.fhelp .fsig { padding: 3px 6px; font-family: "Noto Sans Mono", Consolas, monospace; }
+.fhelp .fsig u { text-decoration: none; font-weight: 700; }
+.refbox { position: absolute; z-index: 2; border: 2px solid; pointer-events: none; }
+.finishmenu .mhead { margin: 4px 10px; font-size: 12px; color: var(--text-2, #5B6270); }
+.finishmenu .estep { display: flex; justify-content: space-between; gap: 12px; padding: 4px 10px; font-size: 12px; }
+.finishmenu .estep code { font-family: "Noto Sans Mono", Consolas, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
