@@ -3,7 +3,8 @@
 import type { DSource } from '../draw/model';
 
 const B = 'http://schemas.openxmlformats.org/officeDocument/2006/bibliography';
-const x = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
+/* (characters XML cannot hold go) */
+const x = (s: string) => s.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 
 /** The authors' names as written (Smith, Ann; Lee, Bo): each one's last name, or the whole name of an organisation. */
 const names = (a: string) => a.split(';').map(n => n.trim()).filter(Boolean);
@@ -16,14 +17,15 @@ export function citeText(s: DSource): string {
 }
 /** A bibliography line (APA): Smith, A. (2020). Title. Publisher. As HTML, the title in italics. */
 export function bibHtml(s: DSource): string {
-  const ns = names(s.author).map(n => (n.includes(',') ? `${last(n)}, ${n.split(',')[1].trim().split(/\s+/).map(w => `${w[0] ?? ''}.`).join(' ')}` : n));
+  /* (Smith, Ann → Smith, A.; a name with an empty part keeps the part it has) */
+  const ns = names(s.author).map(n => { if (!n.includes(',')) return n; const l = last(n), f = n.split(',')[1].trim(); const ini = f.split(/\s+/).filter(Boolean).map(w => `${w[0]}.`).join(' '); return l && ini ? `${l}, ${ini}` : l || ini; }).filter(Boolean);
   const who = ns.length > 1 ? `${ns.slice(0, -1).join(', ')}, & ${ns[ns.length - 1]}` : ns[0] ?? '';
   return `${x(who)}${who ? ' ' : ''}(${x(s.year || 'n.d.')}). <i>${x(s.title)}</i>.${s.publisher ? ` ${x(s.publisher)}.` : ''}`;
 }
 /** A new source's tag, as Word makes them (the first author's name and the year: Smi20), not one already used. */
 export function newTag(s: Pick<DSource, 'author' | 'title' | 'year'>, taken: string[]): string {
   const base = `${(last(names(s.author)[0] ?? s.title).replace(/[^\p{L}\p{N}]/gu, '').slice(0, 3) || 'Src')}${(s.year ?? '').slice(-2)}`.replace(/[^\w-]/g, '') || 'Src';
-  let tag = base, k = 1; while (taken.includes(tag)) tag = `${base}${String.fromCharCode(96 + k++)}`;
+  let tag = base, k = 1; while (taken.includes(tag)) { tag = k <= 26 ? `${base}${String.fromCharCode(96 + k)}` : `${base}_${k}`; k++; }
   return tag;
 }
 
@@ -42,7 +44,7 @@ export const SOURCES_PROPS = `<?xml version="1.0" encoding="UTF-8" standalone="n
 export function readSources(parts: Record<string, Uint8Array>, text: (b: Uint8Array) => string): DSource[] {
   const out: DSource[] = [];
   for (const [name, bytes] of Object.entries(parts)) {
-    if (!/^customXml\/item\d+\.xml$/i.test(name)) continue;
+    if (!/^customXml\/item(?!Props)[^/]*\.xml$/i.test(name)) continue;
     const src = text(bytes); if (!src.includes(B)) continue;
     const doc = new DOMParser().parseFromString(src, 'application/xml');
     if (doc.getElementsByTagName('parsererror').length) continue;

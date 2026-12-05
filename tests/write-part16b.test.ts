@@ -39,7 +39,7 @@ describe('sections', () => {
     expect(doc).toContain('<w:pgNumType w:fmt="lowerRoman" w:start="1"/>');
     expect(doc).toContain('<w:pgNumType w:start="0"/>');
     expect(doc).toContain('w:left="1800"');
-    expect(Object.keys(files).filter(f => /word\/header\d+\.xml$/.test(f)).length).toBe(2);
+    expect(Object.keys(files).filter(f => /word\/header[^/]*\.xml$/.test(f)).length).toBe(2);
     const back = docxToHtml(bytes);
     expect(back.page.pageStart).toBe(0);
     expect(back.page.hf?.header?.html).toContain('Cover head');
@@ -307,5 +307,131 @@ describe('citations and sources', () => {
     const back = docxToHtml(bytes);
     expect(back.html).toContain('<span data-cite="CITATION Smi20 \\l 1033">(Smith &amp; Lee, 2020)</span>');
     expect(back.page.sources).toEqual([{ ...src }]);
+  });
+});
+
+describe('Part 16b tester J fixes', () => {
+  it('a section starting with a paragraph made a heading stays a section', async () => {
+    const W = await import('../src/text/word');
+    document.body.innerHTML = '<div class="ork-frame" contenteditable="true"><p>a</p><p data-style="normal" data-break="1" data-sect="a4" data-sid="s1">Chapter</p></div>';
+    const box = document.querySelector<HTMLElement>('.ork-frame')!; box.focus();
+    const p = box.querySelectorAll('p')[1], r = document.createRange(); r.selectNodeContents(p); r.collapse(true); getSelection()!.removeAllRanges(); getSelection()!.addRange(r);
+    W.setStyle('h1');
+    const h = box.querySelector('h1')!;
+    expect(h.dataset.sid).toBe('s1'); expect(h.dataset.sect).toBe('a4'); expect(h.dataset.break).toBe('1');
+    expect(sections(box.innerHTML, [595, 842]).length).toBe(2);
+  });
+  it('an unclosed brace keeps its last character; citation tags stay plain', async () => {
+    const { linearHtml } = await import('../src/office/omml');
+    expect(linearHtml('x^{abc')).toBe('x<sup>abc</sup>');
+    const S = await import('../src/office/sources');
+    const taken = ['Smi20', ...'abcdefghijklmnopqrstuvwxyz'.split('').map(c => `Smi20${c}`)];
+    expect(S.newTag({ author: 'Smith, A', title: '', year: '2020' }, taken)).toBe('Smi20_27');
+    expect(S.bibHtml({ tag: 'x', author: 'Smith,', title: 'T', year: '2020' })).toBe('Smith (2020). <i>T</i>.');
+  });
+  it('a date that does not exist is not written as one', async () => {
+    const { realDate } = await import('../src/office/docx-io');
+    expect(realDate('2026-02-28')).toBe(true); expect(realDate('2026-02-30')).toBe(false);
+    const xml = strFromU8(unzipSync(htmlToDocx('<p><span data-cc="date" data-cc-on="2026-02-30">x</span></p>', page, 'T'))['word/document.xml']);
+    expect(xml).not.toContain('fullDate');
+  });
+  it('rejecting a formatting change keeps a deletion inside it looking deleted', async () => {
+    const T = await import('../src/office/track');
+    const d = document.createElement('div'); d.innerHTML = '<span data-rev="fmt" data-was=""><b>xx<del data-rev="1" style="color:#B42318;text-decoration-line:line-through">gone</del></b></span>'; document.body.append(d);
+    const r = document.createRange(); r.setStart(d.querySelector('b')!.firstChild!, 1); r.collapse(true); getSelection()!.removeAllRanges(); getSelection()!.addRange(r);
+    T.decide(d, false, false);
+    expect(d.querySelector('span[data-rev]')).toBeNull();
+    expect(d.querySelector('del')!.getAttribute('style')).toContain('line-through');
+  });
+});
+
+describe('slides: arranging and sections', () => {
+  it('aligns to each other or to the slide, spaces evenly, and orders', async () => {
+    const S = await import('../src/office/slide-tools');
+    const a = { x: 10, y: 0, w: 50, h: 10 }, b = { x: 100, y: 20, w: 30, h: 10 };
+    S.alignItems([a, b], 'right', { w: 960, h: 540 }); expect(a.x + a.w).toBe(130); expect(b.x + b.w).toBe(130);
+    const c = { x: 0, y: 0, w: 100, h: 10 }; S.alignItems([c], 'center', { w: 960, h: 540 }); expect(c.x).toBe(430);
+    const r = [{ x: 0, y: 0, w: 10, h: 1 }, { x: 15, y: 0, w: 10, h: 1 }, { x: 90, y: 0, w: 10, h: 1 }];
+    expect(S.distribute(r, true)).toBe(true); expect(r[1].x).toBe(45);
+    const fr = ['a', 'b', 'c'].map(id => ({ id }) as never);
+    expect(S.reorder(fr, new Set(['a']), 'front').map((f: { id: string }) => f.id)).toEqual(['b', 'c', 'a']);
+    expect(S.reorder(fr, new Set(['c']), 'backward').map((f: { id: string }) => f.id)).toEqual(['a', 'c', 'b']);
+  });
+  it('scales a slide to another size, fonts too', async () => {
+    const S = await import('../src/office/slide-tools');
+    const p = { boxes: [], texts: [], notes: [], links: [], ink: [], tables: [], pics: [], covers: [{ id: 'CV:bg1', x: 0, y: 0, w: 960, h: 540, fill: '#000000' }], frames: [{ id: 'TF:1', x: 100, y: 100, w: 200, h: 50, html: '<p style="font-size:24px">a</p>' }] };
+    S.scalePage(p as never, 0.75, 0, 67.5, { w: 720, h: 540 });
+    expect(p.frames[0].x).toBe(75); expect(p.frames[0].html).toContain('font-size:18px');
+    expect(p.covers[0]).toMatchObject({ x: 0, y: 0, w: 720, h: 540 });
+  });
+  it('backgrounds, hidden slides and sections go to PowerPoint and back', async () => {
+    const { slidesToPptx, pptxToSlides } = await import('../src/office/pptx-io');
+    const blank = (extra: object) => ({ boxes: [], texts: [], notes: [], links: [], ink: [], tables: [], pics: [], frames: [], covers: [], ...extra });
+    const bytes = slidesToPptx([blank({ section: 'Intro', covers: [{ id: 'CV:bgx', x: 0, y: 0, w: 960, h: 540, fill: '#1F3A5F' }] }), blank({ hidden: true }), blank({ section: 'End' })] as never, { w: 960, h: 540 }, 'T');
+    const files = unzipSync(bytes);
+    expect(strFromU8(files['ppt/slides/slide1.xml'])).toContain('<p:bg><p:bgPr><a:solidFill><a:srgbClr val="1F3A5F"/>');
+    expect(strFromU8(files['ppt/slides/slide2.xml'])).toContain('show="0"');
+    expect(strFromU8(files['ppt/presentation.xml'])).toMatch(/<p14:section name="Intro"[^>]*><p14:sldIdLst><p14:sldId id="256"\/><p14:sldId id="257"\/>/);
+    const back = pptxToSlides(bytes);
+    expect(back.slides[0].section).toBe('Intro'); expect(back.slides[2].section).toBe('End');
+    expect(back.slides[1].hidden).toBe(true);
+    expect(back.slides[0].covers.some(c => c.fill.toUpperCase() === '#1F3A5F')).toBe(true);
+  });
+});
+
+describe('Part 16b tester I fixes', () => {
+  it('an equation holding Word elements other than run properties is made again', async () => {
+    const { keptOmml, storeOmml } = await import('../src/office/omml');
+    const bad = '<m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><m:r><m:t>x</m:t></m:r><w:p><w:r><w:t>y</w:t></w:r></w:p></m:oMath>';
+    const el = document.createElement('span'); el.innerHTML = 'xy';
+    expect(keptOmml(storeOmml(bad), el)).toBeNull();
+    const ok = '<m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><m:r><w:rPr><w:rFonts w:ascii="Cambria Math"/></w:rPr><m:t>x</m:t></m:r></m:oMath>';
+    el.innerHTML = 'x'; expect(keptOmml(storeOmml(ok), el)).toContain('w:rFonts');
+  });
+  it("a later section's header parts keep their names; sources drop characters XML cannot hold", async () => {
+    const { hfFileOf } = await import('../src/office/docx-io');
+    const bytes = htmlToDocx('<p>a</p><p data-break="1" data-sect="a4" data-sid="s1"><br></p><p>b</p>', { ...page, sects: { s1: { hf: { header: { html: '<p>H</p>' } } } } }, 'T');
+    expect(Object.keys(unzipSync(bytes))).toContain(`word/${hfFileOf('s1', 'header')}`);
+    const S = await import('../src/office/sources');
+    expect(S.sourcesXml([{ tag: 'a', author: 'X', title: 'T\u0001', year: '1' }])).toContain('<b:Title>T</b:Title>');
+  });
+});
+
+describe('charts PowerPoint keeps as its own', () => {
+  it('a picture of a chart with its numbers becomes a chart part', async () => {
+    const { slidesToPptx } = await import('../src/office/pptx-io');
+    const spec = { type: 'bar', title: 'Sales <Q1>', data: { labels: ['a', 'b'], series: [{ name: 'S', values: [1, 2] }] } };
+    const html = `<p><img src="data:image/png;base64,AA==" data-chart="${JSON.stringify(spec).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}"></p>`;
+    const pg = { boxes: [], texts: [], notes: [], links: [], ink: [], tables: [], pics: [], covers: [], frames: [{ id: 'TF:1', x: 10, y: 10, w: 300, h: 180, html }] };
+    const files = unzipSync(slidesToPptx([pg] as never, { w: 960, h: 540 }, 'T'));
+    const chart = strFromU8(files['ppt/charts/chart1.xml']);
+    expect(chart).toContain('<c:barDir val="col"/>'); expect(chart).toContain('Sales &lt;Q1&gt;'); expect(chart).toContain('<c:pt idx="1"><c:v>2</c:v></c:pt>');
+    expect(strFromU8(files['ppt/slides/slide1.xml'])).toContain('<c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="rIdC1"/>');
+    expect(strFromU8(files['ppt/slides/_rels/slide1.xml.rels'])).toContain('Target="../charts/chart1.xml"');
+    expect(strFromU8(files['[Content_Types].xml'])).toContain('/ppt/charts/chart1.xml');
+  });
+  it('a spec that does not read is a picture again', async () => {
+    const { readSpec } = await import('../src/office/chart-part');
+    expect(readSpec('{"type":"evil","data":{}}')).toBeNull();
+    expect(readSpec('not json')).toBeNull();
+  });
+});
+
+describe('deck design and footer', () => {
+  it('a design sets heading and body fonts and colours; the footer is made on each slide', async () => {
+    const S = await import('../src/office/slide-tools');
+    const th = S.THEMES.find(x => x.name === 'Paper')!;
+    const h = S.themeHtml('<h1>T</h1><p>b <span style="color:#FF0000">r</span></p>', th);
+    expect(h).toMatch(/<h1 style="font-family: (&quot;|')Noto Serif(&quot;|'); color: (rgb\(166, 50, 31\)|#A6321F)/i);
+    expect(h).toMatch(/<span style="color: ?(#FF0000|rgb\(255, 0, 0\))">r<\/span>/i);
+    const fr = S.footerFrames('Acme <b>', true, 3, { w: 960, h: 540 });
+    expect(fr.map(f => f.id)).toEqual(['FT:t3', 'FT:n3']);
+    expect(fr[0].html).toContain('Acme &lt;b&gt;'); expect(fr[1].html).toContain('>3<');
+  });
+  it("goes into PowerPoint's theme", async () => {
+    const { slidesToPptx } = await import('../src/office/pptx-io');
+    const pg = { boxes: [], texts: [], notes: [], links: [], ink: [], tables: [], pics: [], covers: [], frames: [], theme: { name: 'Paper', head: 'Noto Serif', body: 'Noto Sans', text: '#1F2933', accent: '#A6321F', bg: '#F5F3EE' } };
+    const th = strFromU8(unzipSync(slidesToPptx([pg] as never, { w: 960, h: 540 }, 'T'))['ppt/theme/theme1.xml']);
+    expect(th).toContain('<a:accent1><a:srgbClr val="A6321F"/>'); expect(th).toContain('<a:majorFont><a:latin typeface="Noto Serif"/>');
   });
 });

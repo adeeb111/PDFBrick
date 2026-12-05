@@ -79,6 +79,9 @@ async function wordBytes(id: string): Promise<Uint8Array> {
   /* headers and footers not changed here stay the original file's own parts */
   const { HF_FILE } = await import('./docx-io'), { HF_KEYS } = await import('../draw/model'), hf = flow.flow!.hf, keep: Record<string, string> = {};
   if (hf) for (const k of HF_KEYS) { const p = hf[k]?.part; if (p) keep[`word/${HF_FILE[k]}`] = p; }
+  /* later sections' own headers and footers not changed here: the original's parts too */
+  const { hfFileOf } = await import('./docx-io');
+  for (const [sid, sc] of Object.entries(flow.flow!.sects ?? {})) if (sc.hf) for (const k of HF_KEYS) { const p = sc.hf[k]?.part; if (p) keep[`word/${hfFileOf(sid, k)}`] = p; }
   /* notes not changed here stay the original file's own (the new file numbers them 1, 2… in the order of their marks) */
   const { notesInOrder } = await import('./hf-edit'), keepNotes = { footnote: new Map<string, string>(), endnote: new Map<string, string>() };
   const order = notesInOrder(flow.html, flow.flow!.notes ?? []);

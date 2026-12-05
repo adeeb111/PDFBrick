@@ -8,6 +8,7 @@ import { toast, esc } from '../app/dom';
 import { drawings } from '../draw/store';
 import { blankDocument, flowSize } from './flow';
 import { regionPaper } from './paper';
+import { cleanStyles } from '../draw/model';
 import type { DPage, HFSet, DNoteText, DComment, DSect, DStyle, DSource, PageFmt } from '../draw/model';
 import type { ReaderId, ReaderOut } from '../formats/readers';
 import { t, tn } from '../i18n/i18n';
@@ -84,7 +85,7 @@ function setUp(page: DPage, paper: 'a4' | 'letter', margin: number | undefined, 
   if (more?.pageStart !== undefined) page.frames[0].flow!.pageStart = more.pageStart;
   if (more?.pageFmt) page.frames[0].flow!.pageFmt = more.pageFmt;
   if (more?.sects) page.frames[0].flow!.sects = more.sects;
-  if (more?.styles?.length) page.frames[0].flow!.styles = more.styles;
+  if (more?.styles?.length) page.frames[0].flow!.styles = cleanStyles(more.styles);
   if (more?.sources?.length) page.frames[0].flow!.sources = more.sources;
   if (numbers) page.frames[0].flow!.numbers = true;
   if (hf) page.frames[0].flow!.hf = hf;

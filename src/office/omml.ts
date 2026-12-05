@@ -46,7 +46,7 @@ export function mathHtml(e: Element, depth = 0): string {
 export function linearHtml(src: string): string {
   let out = '', i = 0;
   const part = (): string => {
-    if (src[i] === '{') { let d = 1, j = i + 1; for (; j < src.length && d; j++) { if (src[j] === '{') d++; else if (src[j] === '}') d--; } const inner = src.slice(i + 1, j - 1); i = j; return linearHtml(inner); }
+    if (src[i] === '{') { let d = 1, j = i + 1; for (; j < src.length && d; j++) { if (src[j] === '{') d++; else if (src[j] === '}') d--; } const inner = src.slice(i + 1, d ? j : j - 1); i = j; return linearHtml(inner); }
     const m = /^(\d+(?:\.\d+)?|.)/su.exec(src.slice(i)); if (!m) return ''; i += m[0].length; return esc(m[0]);
   };
   while (i < src.length) {
@@ -87,7 +87,10 @@ export function keptOmml(stored: string, shown: Element): string | null {
   const root = doc.documentElement?.firstElementChild;
   if (doc.getElementsByTagName('parsererror').length || !root || !/^(oMath|oMathPara)$/.test(root.localName) || root.namespaceURI !== MATH_NS) return null;
   /* anything but math in it (a script, another namespace's elements) and it is made again from what is shown */
-  if ([...root.getElementsByTagName('*')].some(x => x.namespaceURI !== MATH_NS && x.namespaceURI !== 'http://schemas.openxmlformats.org/wordprocessingml/2006/main')) return null;
+  /* (Word's run properties are the only non-math part an equation holds: w:rPr and what is in it) */
+  const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+  const inRpr = (x: Element) => { for (let p: Element | null = x; p && p !== root; p = p.parentElement) if (p.namespaceURI === W_NS && p.localName === 'rPr') return p.parentElement?.namespaceURI === MATH_NS; return false; };
+  if ([...root.getElementsByTagName('*')].some(x => x.namespaceURI !== MATH_NS && !(x.namespaceURI === W_NS && inRpr(x)))) return null;
   const strip = (h: string) => h.replace(/<[^>]+>/g, '').replace(/\s+/g, '');
   return strip(mathHtml(root)) === strip(shown.innerHTML) ? new XMLSerializer().serializeToString(root).replace(/\sxmlns:m="[^"]*"/g, '') : null;
 }

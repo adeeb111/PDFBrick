@@ -189,8 +189,10 @@ export function present(o: { docId: string; page: number; notes: boolean; presen
     // a click forward first brings in the page's next items; back takes the last ones out again
     if (d === 1 && step < builds().length) { reveal(); return; }
     if (d === -1 && step > 0) { step--; void show(); return; }
-    const n = controller.current(o.docId).pageCount, next = Math.max(0, Math.min(n - 1, page + d));
-    if (next === page) return;
+    const n = controller.current(o.docId).pageCount;
+    /* hidden slides are stepped over (a link can still go to one) */
+    let next = page + d; while (next >= 0 && next < n && drawings.page(o.docId, next).hidden) next += d;
+    if (next < 0 || next >= n) return;
     leave();
     page = next;
     // going back shows a page as it ended; going forward starts it with nothing of its builds yet

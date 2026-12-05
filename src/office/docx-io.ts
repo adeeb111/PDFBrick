@@ -33,6 +33,8 @@ const firstFont = (f: string) => {
 /** How tracked changes look on the page: an insertion underlined, a deletion struck through, both in one colour. */
 /** How an equation shows in Write: in Word's maths font where there is one, slanted as Word sets letters in maths. */
 export const EQ_STYLE = "font-family:'Cambria Math','STIX Two Math',serif";
+/** Whether text is a real date (2026-02-30 is not). */
+export const realDate = (d: string) => { if (!/^\d{4}-\d\d-\d\d$/.test(d)) return false; const [y, m, dd] = d.split('-').map(Number), r = new Date(Date.UTC(y, m - 1, dd)); return r.getUTCFullYear() === y && r.getUTCMonth() === m - 1 && r.getUTCDate() === dd; };
 /** How a form field (content control) shows in Write: a light grey ground, as Word shades them. */
 export const CC_BG = 'background-color:#EEF1F6';
 export const REV_INS = 'color:#B42318;text-decoration-line:underline', REV_DEL = 'color:#B42318;text-decoration-line:line-through';
@@ -59,6 +61,8 @@ export async function picturesForWord(html: string): Promise<string> {
 
 /** Where each header and footer goes in a Word file PDFBrick writes (office/package.ts keeps the original's part in
  *  its place while it is unchanged). */
+/** A later section's own header or footer part: by its section's id, so saving again finds the same part. */
+export const hfFileOf = (sid: string, k: (typeof HF_KEYS)[number]) => `${/eader$/.test(k) ? 'header' : 'footer'}-${sid}-${k}.xml`;
 export const HF_FILE: Record<(typeof HF_KEYS)[number], string> = { header: 'header1.xml', footer: 'footer1.xml', firstHeader: 'header2.xml', firstFooter: 'footer2.xml', evenHeader: 'header3.xml', evenFooter: 'footer3.xml' };
 const FIELD_RUN = (instr: string, show: string, rp: string, del = false) => `<w:r>${rp}<w:fldChar w:fldCharType="begin"/></w:r><w:r>${rp}<w:${del ? 'delInstrText' : 'instrText'} xml:space="preserve"> ${instr} </w:${del ? 'delInstrText' : 'instrText'}></w:r><w:r>${rp}<w:fldChar w:fldCharType="separate"/></w:r><w:r>${rp}<w:${del ? 'delText' : 't'}>${show}</w:${del ? 'delText' : 't'}></w:r><w:r>${rp}<w:fldChar w:fldCharType="end"/></w:r>`;
 
@@ -154,7 +158,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
         const k = el.dataset.cc, base = { ...r }; delete base.hl;
         const items = (el.dataset.ccItems ?? '').split('|').map(v => v.trim()).filter(Boolean).slice(0, 100);
         const kind = k === 'drop' ? `<w:dropDownList>${items.map(v => `<w:listItem w:displayText="${x(v)}" w:value="${x(v)}"/>`).join('')}</w:dropDownList>`
-          : k === 'date' ? `<w:date${el.dataset.ccOn && /^\d{4}-\d\d-\d\d$/.test(el.dataset.ccOn) ? ` w:fullDate="${el.dataset.ccOn}T00:00:00Z"` : ''}><w:dateFormat w:val="${x(el.dataset.ccFmt && el.dataset.ccFmt.length < 40 ? el.dataset.ccFmt : 'yyyy-MM-dd')}"/><w:lid w:val="en-US"/><w:storeMappedDataAs w:val="dateTime"/><w:calendar w:val="gregorian"/></w:date>`
+          : k === 'date' ? `<w:date${el.dataset.ccOn && realDate(el.dataset.ccOn) ? ` w:fullDate="${el.dataset.ccOn}T00:00:00Z"` : ''}><w:dateFormat w:val="${x(el.dataset.ccFmt && el.dataset.ccFmt.length < 40 ? el.dataset.ccFmt : 'yyyy-MM-dd')}"/><w:lid w:val="en-US"/><w:storeMappedDataAs w:val="dateTime"/><w:calendar w:val="gregorian"/></w:date>`
           : k === 'check' ? `<w14:checkbox><w14:checked w14:val="${el.dataset.ccOn === '1' ? 1 : 0}"/><w14:checkedState w14:val="2612" w14:font="MS Gothic"/><w14:uncheckedState w14:val="2610" w14:font="MS Gothic"/></w14:checkbox>` : '<w:text/>';
         const title = (el.dataset.ccTitle ?? '').slice(0, 64), tag = (el.dataset.ccTag ?? '').slice(0, 64);
         out += `<w:sdt><w:sdtPr>${title ? `<w:alias w:val="${x(title)}"/>` : ''}${tag ? `<w:tag w:val="${x(tag)}"/>` : ''}<w:id w:val="${pid++}"/>${kind}</w:sdtPr><w:sdtContent>${runs(el, base) || wrap(base, `<w:r>${rpr(base)}<w:t xml:space="preserve"> </w:t></w:r>`)}</w:sdtContent></w:sdt>`;
@@ -375,13 +379,12 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
   /* the first section's headers, then those of each later section that has its own (the others go on with the
      headers of the section before, as Word's "link to previous") */
   const ownHf = (i: number) => (i ? (secList[i].sid ? page.sects?.[secList[i].sid!]?.hf : undefined) : page.hf);
-  let fileNo = 3;
   for (let si = 0; si < secList.length; si++) for (const k of HF_KEYS) {
     const p = ownHf(si)?.[k]; if (!p) continue;
     const m0 = media.length, l0 = links.length;
     const part = blocks(new DOMParser().parseFromString(`<body>${p.html}</body>`, 'text/html').body) || '<w:p/>';
     const own = media.splice(m0), ownLinks = links.splice(l0);
-    const file = si ? `${/eader$/.test(k) ? 'header' : 'footer'}${++fileNo}.xml` : HF_FILE[k];
+    const file = si ? hfFileOf(secList[si].sid!, k) : HF_FILE[k];
     hfParts.push({ key: k, file, sec: si, rid: si ? `rIdHF${si}_${k}` : `rIdHF_${k}`, xml: part, rels: `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${own.map(m => `<Relationship Id="${m.rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${m.name}"/>`).join('')}${ownLinks.map(l => `<Relationship Id="${l.rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${x(l.url)}" TargetMode="External"/>`).join('')}</Relationships>` });
     hfMedia.push(...own);
   }
@@ -981,7 +984,8 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     const on = (n: string) => { const e = rp(n); return !!e && !/^(0|false)$/.test(attr(e, 'val') ?? ''); };
     const st: string[] = [];
     const font = attr(rp('rFonts'), 'ascii'), sz = Number(attr(rp('sz'), 'val')), col = attr(rp('color'), 'val'), jc = attr(pp('jc'), 'val'), sp = pp('spacing');
-    if (font) st.push(`font-family:${/\s/.test(font) ? `'${font.replace(/'/g, '')}'` : font}`);
+    const fnt = font?.replace(/[;:"'<>{}()\\]/g, '').trim();
+    if (fnt) st.push(`font-family:${/\s/.test(fnt) ? `'${fnt}'` : fnt}`);
     if (sz > 0) st.push(`font-size:${sz / 2}px`);
     if (col && /^[0-9A-Fa-f]{6}$/.test(col)) st.push(`color:#${col}`);
     if (on('b')) st.push('font-weight:700'); if (on('i')) st.push('font-style:italic');

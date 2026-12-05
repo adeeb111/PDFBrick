@@ -41,7 +41,8 @@ function rejectFormat(e: HTMLElement) {
   const was = new Set((e.dataset.was ?? '').split(',').filter(Boolean));
   /* the formatting inside the change goes, then what it was goes on round the words */
   for (const b of [...e.querySelectorAll('b, strong, i, em, u, s, strike')]) b.replaceWith(...b.childNodes);
-  for (const x of [e, ...e.querySelectorAll<HTMLElement>('[style]')]) for (const k of ['font-weight', 'font-style', 'text-decoration-line', 'text-decoration']) x.style.removeProperty(k);
+  /* (a tracked insertion or deletion inside keeps its own underline or strike) */
+  for (const x of [e, ...[...e.querySelectorAll<HTMLElement>('[style]')].filter(q => !q.closest('ins[data-rev], del[data-rev]'))]) for (const k of ['font-weight', 'font-style', 'text-decoration-line', 'text-decoration']) x.style.removeProperty(k);
   const span = document.createElement('span');
   if (was.has('b')) span.style.fontWeight = '700';
   if (was.has('i')) span.style.fontStyle = 'italic';
