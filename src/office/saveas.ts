@@ -32,7 +32,7 @@ export async function saveAs(kind: 'pdf' | 'word' | 'ppt' | 'excel') {
     if (await saveChoosing(id, kind === 'word' ? 'docx' : 'pptx')) refresh('chrome', 'status');
     return;
   }
-  if (kind === 'word' || kind === 'ppt') { const { okToSave } = await import('./losses'); if (!(await okToSave(id, controller.get(id).name))) return; }
+  if (kind === 'word' || kind === 'ppt') { const { okToSave } = await import('./losses'); if (!(await okToSave(id, (await import('./origin')).originOf(id)?.shown ?? controller.get(id).name))) return; }
   if (kind === 'word') {
     if (!flow) return void runTool('pdf-to-word');
     said(await keepFile(`${base()}.docx`, await wordBytes(id), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'), t('Word file saved to your downloads.'));
@@ -168,7 +168,7 @@ export async function saveNewWord(id: string): Promise<boolean> {
   const { isTauri } = await import('../app/native');
   if (!isTauri()) {
     const { okToSave } = await import('./losses');
-    if (!(await okToSave(id, controller.get(id).name))) return false;
+    if (!(await okToSave(id, (await import('./origin')).originOf(id)?.shown ?? controller.get(id).name))) return false;
     said(await keepFile(`${nameOf(id)}.docx`, await wordBytes(id), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'), t('Word file saved to your downloads.'));
     return true;
   }
@@ -194,7 +194,7 @@ export async function saveOfficeAt(id: string, place: Place): Promise<boolean> {
   const kind = place.kind === 'pptx' ? 'pptx' : 'docx';
   const { okToSave } = await import('./losses');
   const { writePlace, forgetPlace } = await import('../app/native');
-  if (!(await okToSave(id, controller.get(id).name))) { void forgetPlace(place); return false; }
+  if (!(await okToSave(id, (await import('./origin')).originOf(id)?.shown ?? controller.get(id).name))) { void forgetPlace(place); return false; }
   const version = drawings.version(id), rev = controller.current(id);
   let bytes: Uint8Array, notes: string[] = [];
   const got: { stamp?: string } = {};

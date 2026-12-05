@@ -122,8 +122,6 @@ const fill = (pr: string | undefined) => { const e = kid(pr, 'w:shd'), f = e && 
 const shape = (tr: string) => kidsOf(tr).filter(k => nameOf(k) === 'w:tc').map(tc => { const pr = kid(tc, 'w:tcPr'); return `${/w:val="(\d+)"/.exec(kid(pr, 'w:gridSpan') ?? '')?.[1] ?? 1}${kid(pr, 'w:vMerge') ? (/restart/.test(kid(pr, 'w:vMerge')!) ? 'r' : 'c') : ''}`; }).join(' ');
 /* a row's text, the same however it was escaped */
 const textOf = (el: string) => [...el.matchAll(/<w:t\b[^>]*>([^<]*)<\/w:t>/g)].map(m => m[1]).join('').replace(/&(lt|gt|amp|quot|apos|#(\d+)|#x([0-9a-f]+));/gi, (_m, n: string, d?: string, h?: string) => (d ? String.fromCodePoint(+d) : h ? String.fromCodePoint(parseInt(h, 16)) : ({ lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" } as Record<string, string>)[n.toLowerCase()])).replace(/\s+/g, ' ').trim();
-/* how many letters of text some runs hold (as written, spaces and all) */
-const letters = (el: string) => [...el.matchAll(/<w:t\b[^>]*>([^<]*)<\/w:t>/g)].reduce((a, m) => a + (m[1].match(/&[^;]+;|[\s\S]/gu)?.length ?? 0), 0);
 /* the original's rows in order, those inside a content control or custom XML too (as the reader shows them) */
 const rowsOf = (el: string): string[] => kidsOf(el).flatMap(k => (nameOf(k) === 'w:tr' ? [k] : nameOf(k) === 'w:sdt' ? rowsOf(kid(k, 'w:sdtContent') ?? '<w:x/>') : nameOf(k) === 'w:customXml' ? rowsOf(k) : []));
 
@@ -155,7 +153,7 @@ function pairRows(fresh: string[], orig: string[]): (number | undefined)[] {
  *  alignment; each row's settings and each cell's borders, fill, margins and alignment where the row is still the
  *  same row and the editor shows the same. What was changed here (width, fitting, style, heading rows, heights, a
  *  cell's borders or fill) stays as written; the editor's light grid on cells is left to the table's own borders. */
-export function restoreTable(fresh: string, orig: string | undefined, same: SameImage = () => false): string {
+export function restoreTable(fresh: string, orig: string | undefined, same: Pics = NO_PICS): string {
   if (!orig || nameOf(orig) !== 'w:tbl' || nameOf(fresh) !== 'w:tbl') return fresh;
   const fk = kidsOf(fresh), ok = kidsOf(orig);
   const oPr = ok.find(k => nameOf(k) === 'w:tblPr'), oRows = rowsOf(orig), fRows = fk.filter(k => nameOf(k) === 'w:tr');
@@ -201,8 +199,8 @@ export function restoreTable(fresh: string, orig: string | undefined, same: Same
       const inner = kidsOf(oc).find(y => nameOf(y) === 'w:tbl'), t = kidsOf(x).find(y => nameOf(y) === 'w:tbl');
       let body = kidsOf(x).filter(y => y !== fPr).map(y => (y === t ? restoreTable(y, inner, same) : y)).join('');
       /* (a paragraph in the cell holding floating boxes or pictures: they stay floating, as in the body) */
-      const oParas = kidsOf(oc).filter(y => nameOf(y) === 'w:p'), fl = oParas.filter(y => /<w:txbxContent\b|<wp:anchor\b/.test(y) || kidsOf(y).some(isUnseen));
-      if (fl.length === 1) body = floatBack(body, fl[0], same, oParas.indexOf(fl[0]));
+      const oParas = kidsOf(oc).filter(y => nameOf(y) === 'w:p');
+      if (oParas.some(y => /<w:txbxContent\b|<w:drawing\b|<w:pict\b|<w:object\b|<mc:AlternateContent\b|<w14:contentPart\b/.test(y))) body = floatBack(body, joinParas(oParas), same);
       return noGrid(make(x, [...(pr ? [pr] : []), ...childrenOf(body)]));
     });
     return make(k, rowKids);
@@ -231,7 +229,7 @@ export function addInto(orig: string | undefined, extra: string, atEnd: boolean)
 
 /** A block written new here, with what held it in the file laid back around it: a content control's settings (its
  *  link to stored data dropped, so what was typed here stays), a table's own look. */
-export function around(made: string, orig: string | undefined, same: SameImage = () => false): string {
+export function around(made: string, orig: string | undefined, same: Pics = NO_PICS): string {
   if (!orig) return made;
   const kids = childrenOf(made);
   const firstTbl = (xs: string[]) => xs.findIndex(k => nameOf(k) === 'w:tbl');
@@ -254,6 +252,10 @@ export function around(made: string, orig: string | undefined, same: SameImage =
 /** Whether a picture written here (by its relationship in the new document) is the one the original showed (by its
  *  relationship there). */
 export type SameImage = (origId: string, madeId: string) => boolean;
+/** What saving into the file knows of the pictures: whether one written here is the original's, and whether Write
+ *  shows the original's picture at all (a PNG or JPEG, not a drawing format it cannot show). */
+export type Pics = { same: SameImage; shows: (origId: string) => boolean };
+const NO_PICS: Pics = { same: () => false, shows: () => true };
 
 /* where the elements of one name are in some XML, outermost only (each whole), in order */
 function spans(xml: string, name: string): { at: number; end: number }[] {
@@ -273,20 +275,22 @@ const boxesIn = (run: string) => {
   return { shown: all.filter(x => !inFb(x)), old: all.filter(inFb) };
 };
 const isBoxRun = (r: string) => nameOf(r) === 'w:r' && /<w:txbxContent\b/.test(r);
-const isFloatPic = (r: string) => nameOf(r) === 'w:r' && /<wp:anchor\b/.test(r) && /<pic:pic\b/.test(r) && !/<w:txbxContent\b/.test(r);
 const embedOf = (x: string) => /\br:embed="([^"]+)"/.exec(x)?.[1] ?? '';
 /* a box's text, to pair boxes written here with the file's */
 const boxText = (x: string) => textOf(x.replace(/<mc:Fallback\b[\s\S]*?<\/mc:Fallback>/g, ''));
 /* the older copy of a box (VML) holds text only: pictures and boxes in it would be a second copy of each */
 const plain = (x: string) => { let o = x; for (const n of ['mc:AlternateContent', 'w:drawing', 'w:pict', 'w:object']) { const sp = spans(o, n); o = replaceSpans(o, sp, sp.map(() => '')); } return o; };
 
-/* a run holding a drawing Write does not show: no text box, no picture (DrawingML or VML) */
-const isUnseen = (r: string) => nameOf(r) === 'w:r' && /<(w:drawing|w:pict|w:object)\b/.test(r) && !/<w:txbxContent\b|<a:blip\b|<v:imagedata\b/.test(r);
-/* a run put into a paragraph's children after as many letters of its text as were before it in the file */
+/* the text of some XML as read (its pieces of text, escapes undone), not counting text in boxes */
+const plainText = (x: string) => { const sp = spans(x, 'w:txbxContent'); return [...replaceSpans(x, sp, sp.map(() => '')).matchAll(/<w:t\b[^>]*>([^<]*)<\/w:t>/g)].map(m => m[1]).join('').replace(/&(lt|gt|amp|quot|apos|#(\d+)|#x([0-9a-f]+));/gi, (_m, n: string, d?: string, h?: string) => (d ? String.fromCodePoint(+d) : h ? String.fromCodePoint(parseInt(h, 16)) : ({ lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" } as Record<string, string>)[n.toLowerCase()])); };
+/* letters (as people count them: a letter with its marks is one) */
+const SEG = typeof Intl !== 'undefined' && 'Segmenter' in Intl ? new Intl.Segmenter() : null;
+const graphemes = (t: string) => (SEG ? [...SEG.segment(t)].map(g => g.segment) : [...t]);
+/* a run put into a paragraph's children after as many letters of its text as given */
 function insertAt(hk: string[], run: string, before: number): string[] {
   let n = 0, at = hk.findIndex(x => nameOf(x) !== 'w:pPr'); if (at < 0) at = hk.length;
   if (before > 0) for (let i = at; i < hk.length; i++) {
-    const len = letters(hk[i]);
+    const len = graphemes(plainText(hk[i])).length;
     /* (inside a run of plain text: the run is cut there) */
     if (n < before && n + len > before) { const two = splitRun(hk[i], before - n); if (two) return [...hk.slice(0, i), two[0], run, two[1], ...hk.slice(i + 1)]; }
     n += len; at = i + 1; if (n >= before) break;
@@ -296,11 +300,11 @@ function insertAt(hk: string[], run: string, before: number): string[] {
 /* a run of one piece of text cut in two after k letters (its formatting on both); nothing for any other run */
 function splitRun(r: string, k: number): [string, string] | undefined {
   const m = /^(<w:r\b[^>]*>)((?:<w:rPr\b[\s\S]*?<\/w:rPr>)?)<w:t\b[^>]*>([^<]*)<\/w:t><\/w:r>$/.exec(r); if (!m) return undefined;
-  /* (counting letters, an escaped one as one) */
-  const parts = m[3].match(/&[^;]+;|[\s\S]/gu) ?? [];
-  if (k <= 0 || k >= parts.length) return undefined;
-  const t = (x: string) => `${m[1]}${m[2]}<w:t xml:space="preserve">${x}</w:t></w:r>`;
-  return [t(parts.slice(0, k).join('')), t(parts.slice(k).join(''))];
+  const g = graphemes(plainText(`<w:t>${m[3]}</w:t>`));
+  if (k <= 0 || k >= g.length) return undefined;
+  const esc = (x: string) => x.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const t = (x: string) => `${m[1]}${m[2]}<w:t xml:space="preserve">${esc(x)}</w:t></w:r>`;
+  return [t(g.slice(0, k).join('')), t(g.slice(k).join(''))];
 }
 
 /* boxes written here paired with the file's, by their text, then in order between those (as rows are) */
@@ -318,13 +322,46 @@ function pairBoxes(made: string[], orig: string[]): (number | undefined)[] {
  *  floating picture still floating as read (not given another wrapping here) as in the file, at its new size when
  *  resized here. What cannot be paired (a box added here) is as written. host: which paragraph written here (of
  *  those that are not boxes) the original is. */
-export function floatBack(made: string, orig: string, same: SameImage, host = 0): string {
-  const oRuns = kidsOf(orig), kids = childrenOf(made);
+export function floatBack(made: string, orig: string, pics: Pics = NO_PICS): string {
+  const kids = childrenOf(made), oRunsAll = runsOf(orig);
   let out = kids;
+  /* where something goes back: after the words that were before it (or before those after it), else after as many
+     letters of the paragraph's text (not the boxes') as were before it */
+  const oText = graphemes(plainText(orig));
+  const beforeOf = (at: number) => graphemes(plainText(orig.slice(0, at))).length;
+  const whereNow = (before: number, now: string[]) => {
+    const near = (ctx: string, from: number, after: boolean) => {
+      if (ctx.trim().length < 3) return -1;
+      const t = now.join(''); let best = -1, gap = Infinity;
+      for (let i = t.indexOf(ctx); i >= 0; i = t.indexOf(ctx, i + 1)) { const at = graphemes(t.slice(0, i)).length + (after ? graphemes(ctx).length : 0), d = Math.abs(at - from); if (d < gap) { gap = d; best = at; } }
+      return best;
+    };
+    const b = near(oText.slice(Math.max(0, before - 12), before).join(''), before, true);
+    if (b >= 0) return b;
+    const a = near(oText.slice(before, before + 12).join(''), before, false);
+    return a >= 0 ? a : before;
+  };
+  /* the paragraphs written here that text goes in, in order (not those that are a box written in line) */
+  const hostParas = () => out.map((k2, i) => (nameOf(k2) === 'w:p' && !isBoxPara(k2) ? i : -1)).filter(i => i >= 0);
+  const place = (items: { run: string; before: number }[]) => {
+    /* (last first: two at one place keep their order) */
+    for (const { run, before } of [...items].reverse()) {
+      const hs = hostParas();
+      if (!hs.length) { out = [`<w:p>${kid(orig, 'w:pPr') ?? ''}${run}</w:p>`, ...out]; continue; }
+      const texts = hs.map(h => graphemes(plainText(out[h])).join('')), want = whereNow(before, texts);
+      let acc = 0, put = false;
+      for (const h of hs) {
+        const n = graphemes(plainText(out[h])).length;
+        if (want <= acc + n || h === hs[hs.length - 1]) { out[h] = make(out[h], insertAt(kidsOf(out[h]), run, want - acc)); put = true; break; }
+        acc += n;
+      }
+      if (!put) out[hs[hs.length - 1]] = make(out[hs[hs.length - 1]], [...kidsOf(out[hs[hs.length - 1]]), run]);
+    }
+  };
   /* the text boxes */
-  const oBoxRuns = oRuns.filter(isBoxRun), boxParas = kids.filter(k => nameOf(k) === 'w:p' && /<w:txbxContent\b/.test(k) && !kidsOf(k).some(r => nameOf(r) === 'w:r' && !/<w:txbxContent\b/.test(r) && textOf(r)));
+  const oBoxRuns = oRunsAll.filter(x => isBoxRun(x.run)), boxParas = kids.filter(isBoxPara);
   if (oBoxRuns.length) {
-    const oBoxes = oBoxRuns.flatMap((r, ri) => boxesIn(r).shown.map(x => ({ ri, xml: r.slice(x.at, x.end) })));
+    const oBoxes = oBoxRuns.flatMap((r, ri) => boxesIn(r.run).shown.map(x => ({ ri, xml: r.run.slice(x.at, x.end) })));
     const fresh = boxParas.map(bp => { const sp = spans(bp, 'w:txbxContent'); return sp.length === 1 ? bp.slice(sp[0].at, sp[0].end) : ''; });
     const pair = pairBoxes(fresh, oBoxes.map(b => b.xml)), got = new Map<number, string>();
     pair.forEach((j, i) => { if (j !== undefined && fresh[i]) got.set(j, fresh[i]); });
@@ -334,48 +371,66 @@ export function floatBack(made: string, orig: string, same: SameImage, host = 0)
     if (got.size && whole) {
       const runs: { run: string; before: number }[] = [];
       let j0 = 0;
-      oBoxRuns.forEach(r => {
-        const b = boxesIn(r), mine = b.shown.map((_, k) => got.get(j0 + k)); j0 += b.shown.length;
-        if (mine.every(v => v === undefined)) return;
+      for (const r of oBoxRuns) {
+        const b = boxesIn(r.run), mine = b.shown.map((_, k) => got.get(j0 + k)); j0 += b.shown.length;
+        if (mine.every(v => v === undefined)) continue;
         const all = [...b.shown.map((x, i) => ({ ...x, by: mine[i]! })), ...(b.old.length === b.shown.length ? b.old.map((x, i) => ({ ...x, by: plain(mine[i]!) })) : [])].sort((p, q) => p.at - q.at);
-        /* (where it was in the paragraph's text) */
-        const before = letters(oRuns.slice(0, oRuns.indexOf(r)).join(''));
-        runs.push({ run: replaceSpans(r, all, all.map(x => x.by)), before });
-      });
+        runs.push({ run: drawingOnly(replaceSpans(r.run, all, all.map(x => x.by))), before: beforeOf(r.at) });
+      }
       const keepParas = new Set(pair.map((j, i) => (j === undefined || !fresh[i] ? boxParas[i] : '')).filter(Boolean));
       out = kids.filter(k2 => !boxParas.includes(k2) || keepParas.has(k2));
-      const paras = out.map((k2, i) => (nameOf(k2) === 'w:p' && !boxParas.includes(k2) ? i : -1)).filter(i => i >= 0), hi = paras[Math.min(host, paras.length - 1)];
-      if (hi !== undefined && hi >= 0) {
-        out[hi] = make(out[hi], runs.reduce((hk, r) => insertAt(hk, r.run, r.before), kidsOf(out[hi])));
-      } else { const pPr = kid(orig, 'w:pPr'); out = [`<w:p>${pPr ?? ''}${runs.map(r => r.run).join('')}</w:p>`, ...out]; }
+      place(runs);
     }
   }
-  /* what Write does not show (a shape with no text, a chart, SmartArt, an equation drawn as a picture of Word's own):
+  /* what Write does not show (a shape with no text, a chart, SmartArt, ink, an object whose picture it cannot show):
      it could not be changed or taken away here, so it goes back as Word wrote it, where it was in the text */
-  const unseen = oRuns.filter(isUnseen);
-  if (unseen.length) {
-    const paras = out.map((k2, i) => (nameOf(k2) === 'w:p' && !/<w:txbxContent\b/.test(k2.replace(/<mc:AlternateContent\b[\s\S]*?<\/mc:AlternateContent>/g, '')) ? i : -1)).filter(i => i >= 0);
-    const hi = paras.length ? paras[Math.min(host, paras.length - 1)] : -1;
-    const at = unseen.map(r => ({ run: r, before: letters(oRuns.slice(0, oRuns.indexOf(r)).join('')) }));
-    if (hi >= 0) out[hi] = make(out[hi], at.reduce((hk, r) => insertAt(hk, r.run, r.before), kidsOf(out[hi])));
-    else out = [`<w:p>${kid(orig, 'w:pPr') ?? ''}${unseen.join('')}</w:p>`, ...out];
-  }
-  /* the floating pictures: each picture written here still floating as read (marked so) goes back as the file had it,
-     paired by its image; resized here, at the new size */
-  const oFloat = oRuns.filter(isFloatPic), taken = new Set<number>();
-  if (oFloat.length) out = out.map(k2 => {
+  place(oRunsAll.filter(x => isUnseen(x.run, pics.shows)).map(x => ({ run: drawingOnly(x.run), before: beforeOf(x.at) })));
+  /* the pictures marked as still as read (floating, in a shape or group, an object's picture): each goes back as the
+     file had it, paired by its image; resized here, at the new size */
+  const oHeld = oRunsAll.map(x => x.run).filter(r => isHeld(r, pics.shows)), taken = new Set<number>();
+  if (oHeld.length) out = out.map(k2 => {
     if (nameOf(k2) !== 'w:p' || !/<!--PBF:/.test(k2)) return k2;
     const sp = spans(k2, 'w:r').filter(x => /^<w:r\b[^>]*>\s*<!--PBF:/.test(k2.slice(x.at, x.end)));
     const by = sp.map(x => {
       const r = k2.slice(x.at, x.end), ratio = Number(/<!--PBF:([\d.]+)-->/.exec(r)?.[1] ?? 1);
-      const j = oFloat.findIndex((o, i) => !taken.has(i) && same(embedOf(o), embedOf(r)));
+      const j = oHeld.findIndex((o, i) => !taken.has(i) && pics.same(picIdOf(o), embedOf(r)));
       if (j < 0) return r;
       taken.add(j);
-      if (!(ratio > 0) || Math.abs(ratio - 1) <= 0.01) return oFloat[j];
+      const o = drawingOnly(oHeld[j]);
+      if (!(ratio > 0) || Math.abs(ratio - 1) <= 0.01) return o;
       const scale = (_m: string, a: string, cx: string, b2: string, cy: string) => `${a}${Math.round(Number(cx) * ratio)}${b2}${Math.round(Number(cy) * ratio)}`;
-      return oFloat[j].replace(/(<wp:extent\b[^>]*\bcx=")(\d+)("[^>]*\bcy=")(\d+)/, scale).replace(/(<a:ext\b[^>]*\bcx=")(\d+)("[^>]*\bcy=")(\d+)/g, scale);
+      return o.replace(/(<wp:extent\b[^>]*\bcx=")(\d+)("[^>]*\bcy=")(\d+)/, scale).replace(/(<a:ext\b[^>]*\bcx=")(\d+)("[^>]*\bcy=")(\d+)/g, scale);
     });
     return replaceSpans(k2, sp, by);
   });
   return out.join('');
+}
+
+/* the runs of a paragraph (those in a link, a tracked change, a field or a control too), each with where it is; not
+   those inside a text box */
+function runsOf(p: string): { run: string; at: number }[] {
+  const boxes = spans(p, 'w:txbxContent');
+  return spans(p, 'w:r').filter(x => !boxes.some(b => x.at > b.at && x.at < b.end)).map(x => ({ run: p.slice(x.at, x.end), at: x.at }));
+}
+const isBoxPara = (k: string) => nameOf(k) === 'w:p' && /<w:txbxContent\b/.test(k) && !kidsOf(k).some(r => nameOf(r) === 'w:r' && !/<w:txbxContent\b/.test(r) && textOf(r));
+/* a run with its drawing only (its text, if it had any beside it, is in the paragraph written here) */
+const drawingOnly = (r: string) => (/<w:(t|tab|br|cr|sym|noBreakHyphen|softHyphen|fldChar|instrText|footnoteReference|endnoteReference)\b/.test(r) ? make(r, kidsOf(r).filter(k => /^(w:rPr|w:drawing|w:pict|w:object|mc:AlternateContent|w14:contentPart)$/.test(nameOf(k)))) : r);
+/* the picture Write shows for a run (as the reader takes it), by its relationship */
+function shownPic(r: string, shows: (id: string) => boolean): string {
+  for (const k of kidsOf(r)) {
+    if (nameOf(k) === 'w:drawing') { const id = embedOf(k); if (id && !/<w:txbxContent\b/.test(k) && shows(id)) return id; }
+    else if (nameOf(k) === 'w:pict' || nameOf(k) === 'w:object') { const id = /<v:imagedata\b[^>]*\br:id="([^"]+)"/.exec(k)?.[1]; if (id && shows(id)) return id; }
+  }
+  return '';
+}
+const picIdOf = (r: string) => embedOf(r) || /<v:imagedata\b[^>]*\br:id="([^"]+)"/.exec(r)?.[1] || '';
+/* a run holding something Write does not show: a drawing, shape, chart, SmartArt, ink or object with no picture it shows */
+const isUnseen = (r: string, shows: (id: string) => boolean) => /<(w:drawing|w:pict|w:object|w14:contentPart|mc:AlternateContent)\b/.test(r) && !/<w:txbxContent\b/.test(r) && !shownPic(r, shows);
+/* a run whose picture Write shows but writes otherwise: floating, in a shape or a group, or an object's picture */
+const isHeld = (r: string, shows: (id: string) => boolean) => !!shownPic(r, shows) && (/<wp:anchor\b/.test(r) || /<w:object\b/.test(r) || (/<w:drawing\b/.test(r) && !/graphicData uri="http:\/\/schemas\.openxmlformats\.org\/drawingml\/2006\/picture"/.test(r)));
+
+/** Paragraphs as one, for putting back what was in them (their runs in order, the first one's settings). */
+export function joinParas(ps: string[]): string {
+  if (ps.length <= 1) return ps[0] ?? '<w:p/>';
+  return make(ps[0], [...kidsOf(ps[0]), ...ps.slice(1).flatMap(q => kidsOf(q).filter(k => nameOf(k) !== 'w:pPr'))]);
 }
