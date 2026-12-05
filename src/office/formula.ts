@@ -476,6 +476,14 @@ export class Calc {
     return ERR.val;
   }
 
+  /** A formula worked out as if in this cell, a block of cells kept as a block (for showing a formula's parts). */
+  evaluateBlock(sheet: string, f: string, r: number, c: number): Val | Val[][] {
+    let n: Node | Err;
+    try { n = parse(f.replace(/^=/, '')); } catch (e) { return e instanceof Err ? e : ERR.val; }
+    const was = this.here; this.here = { sheet, r, c };
+    try { const v = this.eval(n, sheet); return v instanceof Lambda ? ERR.calc : v; } catch (e) { return e instanceof Err ? e : ERR.val; } finally { this.here = was; }
+  }
+
   value(sheet: string, r: number, c: number): Val {
     if (this.depth > 0) return this.cell(sheet, r, c);
     // worked out again while it read a value not settled yet (a spill being worked out when it was read): each try
@@ -1170,6 +1178,39 @@ const LIFT = new Set(['ABS', 'INT', 'ROUND', 'ROUNDUP', 'ROUNDDOWN', 'TRUNC', 'S
 const BLOCK_FNS = new Set(['FILTER', 'SORT', 'SORTBY', 'UNIQUE', 'SEQUENCE', 'RANDARRAY', 'TAKE', 'DROP', 'CHOOSEROWS', 'CHOOSECOLS', 'VSTACK', 'HSTACK', 'TOCOL', 'TOROW', 'EXPAND', 'WRAPROWS', 'WRAPCOLS', 'TRANSPOSE', 'TEXTSPLIT', 'MAP', 'SCAN', 'BYROW', 'BYCOL', 'MAKEARRAY', 'ANCHORARRAY', 'MMULT', 'MINVERSE', 'MUNIT', 'FREQUENCY', 'LINEST', 'LOGEST', 'TREND', 'GROWTH', 'MODE.MULT', 'REDUCE']);
 /** Functions whose answer is one of their arguments: a block when that argument is one. */
 const PASS_FNS = new Set(['IF', 'IFS', 'IFERROR', 'IFNA', 'CHOOSE', 'SWITCH', 'LET', 'XLOOKUP', 'SINGLE', 'TEXTBEFORE', 'TEXTAFTER', 'VLOOKUP', 'HLOOKUP', 'MATCH', 'XMATCH', 'LOOKUP', 'COUNTIF', 'SUMIF', 'AVERAGEIF']);
+
+/** A parsed formula written out again (references as A1, ranges, functions, operators), for showing its parts. */
+function nodeText(n: Node): string {
+  const lit = (v: Val) => (typeof v === 'string' ? `"${v.replace(/"/g, '""')}"` : v === null ? '' : v instanceof Err ? v.code : typeof v === 'boolean' ? (v ? 'TRUE' : 'FALSE') : numText(v));
+  const pre = (sh?: string, sh2?: string) => sheetPrefix(sh, sh2);
+  switch (n.k) {
+    case 'lit': return lit(n.v);
+    case 'arr': return `{${n.v.map(r => r.map(lit).join(',')).join(';')}}`;
+    case 'ref': return `${pre(n.sheet)}${addr(n.r, n.c)}`;
+    case 'range': return n.whole === 'col' ? `${pre(n.sheet, n.sheet2)}${colName(n.a.c)}:${colName(n.b.c)}` : n.whole === 'row' ? `${pre(n.sheet, n.sheet2)}${n.a.r + 1}:${n.b.r + 1}` : `${pre(n.sheet, n.sheet2)}${addr(n.a.r, n.a.c)}:${addr(n.b.r, n.b.c)}`;
+    case 'isect': return `${nodeText(n.a)} ${nodeText(n.b)}`;
+    case 'nm': return n.name;
+    case 'fn': return n.name === 'ANCHORARRAY' && n.args[0]?.k === 'ref' ? `${nodeText(n.args[0])}#` : `${n.name}(${n.args.map(nodeText).join(',')})`;
+    case 'call': return `${nodeText(n.f)}(${n.args.map(nodeText).join(',')})`;
+    case 'un': return n.op === '@' ? `@${nodeText(n.a)}` : `${n.op}${nodeText(n.a)}`;
+    case 'bin': return `${n.a.k === 'bin' ? `(${nodeText(n.a)})` : nodeText(n.a)}${n.op}${n.b.k === 'bin' ? `(${nodeText(n.b)})` : nodeText(n.b)}`;
+  }
+}
+/** A formula's parts in the order they are worked out, innermost first, ending with the whole formula: each
+ *  function, operation and range (not the plain numbers and text typed in it). */
+export function formulaSteps(raw: string): string[] {
+  let n: Node; try { n = parse(raw.replace(/^=/, '')); } catch { return []; }
+  const out: string[] = [];
+  const walk = (x: Node) => {
+    if (x.k === 'fn' && (x.name === 'LET' || x.name === 'LAMBDA')) { out.push(nodeText(x)); return; }
+    if (x.k === 'fn' || x.k === 'call') { (x.k === 'call' ? x.args : x.args).forEach(walk); out.push(nodeText(x)); }
+    else if (x.k === 'bin') { walk(x.a); walk(x.b); out.push(nodeText(x)); }
+    else if (x.k === 'un') { walk(x.a); out.push(nodeText(x)); }
+    else if (x.k === 'ref' || x.k === 'range' || x.k === 'nm' || x.k === 'isect') out.push(nodeText(x));
+  };
+  walk(n);
+  return [...new Set(out)];
+}
 
 /** Whether a function is one of Excel's that PDFBrick works out. */
 const knownFn = (name: string) => name in DYN || name in OWN || name in AGG || ['IF', 'IFERROR', 'IFNA', 'ISERROR', 'ISERR', 'ISNA', 'ERROR.TYPE', 'XLOOKUP'].includes(name) || typeof (F as unknown as Record<string, unknown>)[name] === 'function' || typeof (F as unknown as Record<string, Record<string, unknown>>)[name.split('.')[0]]?.[name.split('.')[1]] === 'function';

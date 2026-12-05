@@ -591,6 +591,12 @@ export function mergeXlsx(original: Uint8Array, fresh: Uint8Array, book: Sheet[]
       set(out, pv.part, txt(out, pv.part).replace(/(<location\b[^>]*\sref=")[^"]*"/, `$1${pv.ref}"`));
       if (pv.cache && out[pv.cache]) set(out, pv.cache, txt(out, pv.cache).replace(/\srefreshOnLoad="[^"]*"/, '').replace(/<pivotCacheDefinition\b/, '<pivotCacheDefinition refreshOnLoad="1"'));
     }
+    // an Excel pivot table laid out again here: its own definition leaves the sheet (the new one is written below)
+    for (const pv of sh.pivots ?? []) if (pv.was && out[pv.was]) {
+      const rp = relsOf(oPart), kept = rels(txt(out, rp)).filter(r => !(ofType(r, 'pivotTable') && resolve(oPart, r.target) === pv.was));
+      set(out, rp, relsXml(kept)); delete out[pv.was]; delete out[relsOf(pv.was)];
+      ct = ct.replace(new RegExp(`<Override\\s+PartName="/${pv.was.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"[^>]*/>`), '');
+    }
     if (sh.charts?.length) drawTo.push({ part: oPart, fresh: fPartOf(f.rid) });
     if (sh.tables?.some(t => !t.part)) tableTo.push({ part: oPart, fresh: fPartOf(f.rid), sheet: sh });
     if (sh.pivots?.some(pv => !pv.part)) pivotTo.push({ part: oPart, fresh: fPartOf(f.rid), sheet: sh });
@@ -981,6 +987,10 @@ function mergeSheet(oXml: string, fXml: string, before: Sheet, now: Sheet, resty
         return el.replace(/^<[^>]*?(?=\/?>)/, open);
       });
     };
+    // page breaks and the header and footer: as they are now
+    if (diff('breaks')) xml = swapPart(xml, fXml, 'rowBreaks');
+    if (diff('colBreaks')) xml = swapPart(xml, fXml, 'colBreaks');
+    if (diff('head') || diff('foot')) xml = swapPart(xml, fXml, 'headerFooter');
     if (diff('grid') || diff('center')) patch('printOptions', { gridLines: n.grid ? '1' : null, horizontalCentered: n.center ? '1' : null });
     if (diff('margins') && n.margins) patch('pageMargins', { left: String(n.margins[0]), right: String(n.margins[1]), top: String(n.margins[2]), bottom: String(n.margins[3]) });
     const PAPER_ID: Record<string, string> = { letter: '1', legal: '5', a3: '8', a4: '9' };
