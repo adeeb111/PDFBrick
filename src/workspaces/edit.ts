@@ -152,6 +152,7 @@ export function mountEdit(el: HTMLElement) {
         <div class="rrow">
           <button class="rb press" data-cmd="picrotl" title="${esc(t('Turn left'))}">${ic('<path d="M9 4 5 8l4 4"/><path d="M5 8h9a5 5 0 0 1 0 10h-3"/>')}</button>
           <button class="rb press" data-cmd="picrotr" title="${esc(t('Turn right'))}">${ic('<path d="m15 4 4 4-4 4"/><path d="M19 8h-9a5 5 0 0 0 0 10h3"/>')}</button>
+          <button class="rb press" data-cmd="chartedit" title="${esc(t('Change the chart: its kind, title and numbers'))}">${ic('<path d="M4 20V4M4 20h16"/><path d="M8 16v-5M12 16V8M16 16v-3"/>')}</button>
           <button class="rb press" data-cmd="picflip" title="${esc(t('Flip across'))}">${ic('<path d="M12 3v18M9 7 4 12l5 5zM15 7l5 5-5 5z"/>')}</button>
           <button class="rb press" data-cmd="piccrop" title="${esc(t('Crop'))}">${ic('<path d="M6 2v14h14M2 6h14v14"/>')}</button>
         </div>
@@ -462,7 +463,9 @@ function flush(id: string) {
     return;
   }
   if (!f || (f.html === html && Math.abs(f.h - h) < 0.5)) return;
-  change(q => { const x = q.frames.find(y => y.id === id); if (x) { x.html = html; x.h = h; } });
+  /* (a PowerPoint chart: changed only when what it holds changed, not because the text box was clicked into) */
+  const chart = !!f.src?.startsWith('ppt/charts/') && sanitizeHtml(f.html, true) !== html;
+  change(q => { const x = q.frames.find(y => y.id === id); if (x) { x.html = html; x.h = h; if (chart) x.mEdit = true; } });
 }
 function measure(id: string) {
   const ed = layer.querySelector<HTMLElement>(`.ork-box[data-id="${CSS.escape(id)}"] .ork-frame`);
@@ -832,6 +835,7 @@ function run(cmd: string) {
     toast(!masterOn() ? t('Back to editing the slides.') : page().frames.some(f => f.src) ? t('Editing the slide master: its texts change on every slide.') : t('This slide shows no text from the master.'));
     return;
   }
+  if (cmd === 'chartedit') { void editChart(); return; }
   if (cmd === 'boxsize') { void boxSizeForm(); return; }
   if (cmd === 'selpane') { selectionPane(); return; }
   if (cmd === 'picrotl' || cmd === 'picrotr' || cmd === 'picflip' || cmd === 'piccrop') { void picCommand(cmd); return; }
@@ -1199,6 +1203,7 @@ function updateRibbon() {
   if (deck) { set('hidden', !!page().hidden); set('master', masterOn()); }
   if (picSel && !picSel.isConnected) picSel = null;
   $('[data-g="pic"]', root)!.hidden = !picSel;
+  $('[data-cmd="chartedit"]', root)!.hidden = !picSel?.dataset.chart;
   const fl = docMode() ? flowFrame(page()) : undefined;
   $('[data-g="page"]', root)!.hidden = !fl;
   set('lock', !!box?.lock);
@@ -1451,7 +1456,7 @@ async function onPaste(e: ClipboardEvent, id: string) {
   // inside a code block, paste plain text so spacing and indentation stay exactly as copied
   if ((getSelection()?.anchorNode as Node | null)?.parentElement?.closest('[data-code]')) { document.execCommand('insertText', false, dt.getData('text/plain')); schedule(id); return; }
   const img = [...dt.items].find(i => i.kind === 'file' && i.type.startsWith('image/'))?.getAsFile();
-  if (img) { const src = await toDataUri(img); if (src) W.insertHtml(`<img src="${src}" style="max-width:100%">`); schedule(id); return; }
+  if (img) { const src = await toDataUri(img); if (src) putPictures(await pictureTag(src, id)); schedule(id); return; }
   const html = dt.getData('text/html');
   /* a heading copied (its name still on a heading here) is a new heading, so the name stays with the one it was copied
      from; a heading moved with cut and paste keeps its name, and the references to it */
@@ -1475,6 +1480,92 @@ async function toDataUri(file: Blob): Promise<string | null> {
   finally { URL.revokeObjectURL(url); }
 }
 
+/** A picture for the text: as wide as it is, but never wider than the text nor taller than the page (as Word puts
+ *  one in), so the line after it stays on a page. */
+async function pictureTag(src: string, frameId?: string | null): Promise<string> {
+  const f = frameId ? page().frames.find(x => x.id === frameId) : undefined;
+  let w = 0;
+  try {
+    const pic = new Image(); pic.src = src; await pic.decode();
+    const nw = pic.naturalWidth * 0.75, nh = pic.naturalHeight * 0.75, fl = f?.flow;
+    const textW = f ? f.w : pageW - 144, top = fl ? fl.sides?.[0] ?? fl.margin : 72, bottom = fl ? fl.sides?.[2] ?? fl.margin : 72;
+    const textH = Math.max(100, pageH - top - bottom - 24);
+    if (nw > 0 && nh > 0) w = Math.max(8, Math.floor(Math.min(nw, textW, textH * nw / nh)));
+  } catch { /* the browser's own size */ }
+  return `<img src="${src}" style="${w ? `width:${w}px;` : ''}max-width:100%">`;
+}
+/** Pictures put into the text: one left loose beside the paragraphs (the browser does that at a paragraph's end) goes
+ *  into a paragraph of its own, so Enter after it starts a new line as usual. */
+function putPictures(html: string) {
+  W.insertHtml(html);
+  const ed = W.activeFrame(); if (!ed) return;
+  const BLOCK = /^(P|H[1-6]|UL|OL|TABLE|BLOCKQUOTE|PRE|DIV|HR|FIGURE|SECTION)$/;
+  let run: Node[] = [];
+  const wrap = () => {
+    /* (only a run holding a picture: other loose text is left as it is) */
+    if (!run.some(n => n.nodeName === 'IMG' || !!(n as Element).querySelector?.('img'))) { run = []; return; }
+    const p = document.createElement('p'); p.dataset.style = 'normal'; p.setAttribute('style', W.STYLES[0].css);
+    run[0].parentNode!.insertBefore(p, run[0]); for (const n of run) p.append(n);
+    const last = p.querySelector('img:last-of-type');
+    if (last && p.lastChild === last) { const r = document.createRange(); r.setStartAfter(last); r.collapse(true); const sel = getSelection()!; sel.removeAllRanges(); sel.addRange(r); }
+    run = [];
+  };
+  for (const n of [...ed.childNodes]) { if (n.nodeType === 1 && BLOCK.test((n as Element).tagName)) wrap(); else if (n.nodeType === 1 || n.nodeType === 3) run.push(n); }
+  wrap();
+}
+const frameOfSel = () => (getSelection()?.anchorNode as Node | null)?.parentElement?.closest<HTMLElement>('.ork-box')?.dataset.id ?? selBox;
+
+/** Pictures dropped on a text box here: put into the text where they were dropped (true), else left to open as files. */
+export async function dropPictures(files: { name: string; bytes: Uint8Array }[], x: number, y: number): Promise<boolean> {
+  if (state.workspace !== 'edit' || state.atStart || !layer?.isConnected) return false;
+  const ed = (document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>('.ork-frame');
+  if (!ed || ed.contentEditable !== 'true' || !layer.contains(ed)) return false;
+  const type = (n: string) => ({ png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp' } as Record<string, string>)[n.toLowerCase().split('.').pop() ?? ''];
+  const pics = files.filter(f => type(f.name));
+  if (!pics.length || pics.length !== files.length) return false;
+  /* the cursor where the picture was let go */
+  const doc = document as Document & { caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null };
+  const pos = doc.caretPositionFromPoint?.(x, y), r = pos ? (() => { const q = document.createRange(); q.setStart(pos.offsetNode, pos.offset); return q; })() : document.caretRangeFromPoint?.(x, y);
+  ed.focus({ preventScroll: true });
+  if (r && ed.contains(r.startContainer)) { const sel = getSelection()!; sel.removeAllRanges(); sel.addRange(r); }
+  const id = ed.closest<HTMLElement>('.ork-box')?.dataset.id ?? null;
+  let html = '';
+  for (const f of pics) { const src = await toDataUri(new Blob([f.bytes as BlobPart], { type: type(f.name) })); if (src) html += await pictureTag(src, id); }
+  if (!html) return true;
+  putPictures(html); if (id) schedule(id);
+  return true;
+}
+
+/** A chart's kind, title and numbers changed (a chart put in here, or one read from PowerPoint): drawn again, and
+ *  written to PowerPoint or Word from the new numbers. */
+async function editChart() {
+  const img = picSel; if (!img?.isConnected || !img.dataset.chart) { toast(t('Click a chart first.')); return; }
+  const { readSpec } = await import('../office/chart-part'), C = await import('../office/chart'), spec = readSpec(img.dataset.chart);
+  if (!spec) { toast(t('The numbers of this chart could not be read.'), 'bad'); return; }
+  const { askForm } = await import('../app/form');
+  /* the numbers as a table to type into: names across the top, one row a category (tabs when a name holds a comma) */
+  const tab = [spec.data.labels, ...spec.data.series.map(q => [q.name])].flat().some(v => v.includes(',')), sep = tab ? '\t' : ', ';
+  const text = [['', ...spec.data.series.map(q => q.name)].join(sep), ...spec.data.labels.map((l, i) => [l, ...spec.data.series.map(q => q.values[i] ?? '')].join(sep))].join('\n');
+  const kinds: import('../office/chart').ChartType[] = ['bar', 'hbar', 'stacked', 'line', 'area', 'pie', 'scatter'];
+  const v = await askForm(t('Chart'), [
+    { k: 'select', id: 'type', label: t('Kind'), value: spec.type, options: kinds.map(k => [k, C.chartName(k)] as [string, string]), raw: true },
+    { k: 'text', id: 'title', label: t('Title'), value: spec.title, raw: true },
+    { k: 'area', id: 'data', label: t('Numbers: names across the top, one row for each category'), value: text, rows: 8, mono: true, raw: true },
+  ], t('Apply'));
+  if (!v) return;
+  const rows = String(v.data).split(/\r?\n/).filter(r => r.trim()).map(r => (r.includes('\t') ? r.split('\t') : r.split(',')).map(c => c.trim()));
+  if (rows.length < 2 || rows[0].length < 2) { toast(t('Type a row of names and at least one row of numbers.'), 'bad'); return; }
+  const num = (c: string) => { const n = Number(c.replace(/\s/g, '')); return c !== '' && Number.isFinite(n) ? n : null; };
+  const series = rows[0].slice(1).map((name, j) => ({ name, values: rows.slice(1).map(r => num(r[j + 1] ?? '')) }));
+  const next = readSpec(JSON.stringify({ type: v.type, title: String(v.title ?? ''), data: { labels: rows.slice(1).map(r => r[0]), series } }));
+  if (!next || !next.data.series.some(q => q.values.some(x => x !== null))) { toast(t('Type a row of names and at least one row of numbers.'), 'bad'); return; }
+  const w = Math.max(80, img.width || 400), h = Math.max(60, img.height || 240);
+  const png = await C.chartPng(C.chartSvg(next.type, next.data, next.title, w, h));
+  img.src = png.src; img.alt = next.title; img.dataset.chart = JSON.stringify(next);
+  picDone();
+  toast(t('Chart changed. Ctrl+Z takes it back.'));
+}
+
 async function insertChart() {
   W.saveSel();
   const { chartFromFile } = await import('../office/chart-from-file');
@@ -1482,7 +1573,7 @@ async function insertChart() {
   if (!c) return;
   /* (its numbers go with the picture, so PowerPoint gets a chart of its own) */
   const img = `<img src="${c.src}" alt="${esc(c.title)}"${c.spec ? ` data-chart="${esc(JSON.stringify(c.spec)).replace(/"/g, '&quot;')}"` : ''} style="width:${Math.round(Math.min(c.w, pageW - 160))}px;max-width:100%">`;
-  if (W.restoreSel()) { W.insertHtml(img); after(); }
+  if (W.restoreSel()) { putPictures(img); after(); }
   else newFrame(60, 80, Math.min(c.w, pageW - 120), `<p style="margin:0">${img}</p>`);
 }
 
@@ -1492,8 +1583,8 @@ function pickPicture() {
   input.onchange = async () => {
     const f = input.files?.[0]; if (!f) return;
     const src = await toDataUri(f); if (!src) return;
-    if (W.restoreSel()) { W.insertHtml(`<img src="${src}" style="max-width:100%">`); after(); }
-    else newFrame(60, 80, 240, `<p style="margin:0"><img src="${src}" style="max-width:100%"></p>`);
+    if (W.restoreSel()) { putPictures(await pictureTag(src, frameOfSel())); after(); }
+    else newFrame(60, 80, 240, `<p style="margin:0">${await pictureTag(src)}</p>`);
   };
   input.click();
 }

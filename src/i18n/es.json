@@ -6872,5 +6872,11 @@
   "This slide shows no text from the master.": "Esta diapositiva no muestra ningún texto del patrón.",
   "This text is on the slide master. Turn on Edit master to change it.": "Este texto está en el patrón de diapositivas. Activa Editar patrón para cambiarlo.",
   "This text is on the slide master: it changes on every slide that shows it.": "Este texto está en el patrón: cambia en todas las diapositivas que lo muestran.",
-  "This list has no choices to pick from.": "Esta lista no tiene opciones para elegir."
+  "This list has no choices to pick from.": "Esta lista no tiene opciones para elegir.",
+  "Change the chart: its kind, title and numbers": "Cambia el gráfico: su tipo, su título y sus números",
+  "Chart changed. Ctrl+Z takes it back.": "Gráfico cambiado. Ctrl+Z lo deshace.",
+  "Click a chart first.": "Primero haz clic en un gráfico.",
+  "Numbers: names across the top, one row for each category": "Números: los nombres arriba, una fila por categoría",
+  "The numbers of this chart could not be read.": "No se pudieron leer los números de este gráfico.",
+  "Type a row of names and at least one row of numbers.": "Escribe una fila de nombres y al menos una fila de números."
 }

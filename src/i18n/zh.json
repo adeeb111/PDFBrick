@@ -6060,5 +6060,11 @@
   "This slide shows no text from the master.": "此幻灯片没有显示母版中的文字。",
   "This text is on the slide master. Turn on Edit master to change it.": "此文字位于幻灯片母版上。打开“编辑母版”即可更改。",
   "This text is on the slide master: it changes on every slide that shows it.": "此文字位于幻灯片母版上：显示它的每张幻灯片都会随之更改。",
-  "This list has no choices to pick from.": "此列表没有可选的项目。"
+  "This list has no choices to pick from.": "此列表没有可选的项目。",
+  "Change the chart: its kind, title and numbers": "更改图表：类型、标题和数字",
+  "Chart changed. Ctrl+Z takes it back.": "图表已更改。按 Ctrl+Z 可撤销。",
+  "Click a chart first.": "请先单击一个图表。",
+  "Numbers: names across the top, one row for each category": "数字：名称在顶行，每个类别一行",
+  "The numbers of this chart could not be read.": "无法读取此图表的数字。",
+  "Type a row of names and at least one row of numbers.": "请输入一行名称和至少一行数字。"
 }

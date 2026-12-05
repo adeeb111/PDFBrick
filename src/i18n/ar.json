@@ -8090,5 +8090,11 @@
   "This slide shows no text from the master.": "لا تعرض هذه الشريحة أي نص من الشريحة الرئيسية.",
   "This text is on the slide master. Turn on Edit master to change it.": "هذا النص موجود في الشريحة الرئيسية. شغّل تحرير الشريحة الرئيسية لتغييره.",
   "This text is on the slide master: it changes on every slide that shows it.": "هذا النص موجود في الشريحة الرئيسية: يتغير في كل شريحة تعرضه.",
-  "This list has no choices to pick from.": "لا تحتوي هذه القائمة على خيارات للاختيار منها."
+  "This list has no choices to pick from.": "لا تحتوي هذه القائمة على خيارات للاختيار منها.",
+  "Change the chart: its kind, title and numbers": "تغيير المخطط: نوعه وعنوانه وأرقامه",
+  "Chart changed. Ctrl+Z takes it back.": "تم تغيير المخطط. يتراجع عنه Ctrl+Z.",
+  "Click a chart first.": "انقر على مخطط أولًا.",
+  "Numbers: names across the top, one row for each category": "الأرقام: الأسماء في الأعلى، وصف لكل فئة",
+  "The numbers of this chart could not be read.": "تعذّرت قراءة أرقام هذا المخطط.",
+  "Type a row of names and at least one row of numbers.": "اكتب صفًا من الأسماء وصفًا واحدًا على الأقل من الأرقام."
 }
