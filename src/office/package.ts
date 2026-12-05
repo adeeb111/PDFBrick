@@ -1490,14 +1490,20 @@ export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slid
   /* a text on the slide master or a layout typed here: its paragraphs in that shape (its box, list style kept) */
   for (const m of masters) {
     const mm = /^(ppt\/slide(?:Masters|Layouts)\/[\w.-]+\.xml)#(\d+)$/.exec(m.src); if (!mm || !out[mm[1]] || !m.paras) continue;
-    const part = txt(out, mm[1]), at = new RegExp(`<(?:[\\w-]+:)?cNvPr\\b[^>]*\\sid="${mm[2]}"`).exec(part); if (!at) continue;
-    const end = part.indexOf('</p:sp>', at.index); if (end < 0) continue;
+    const part = txt(out, mm[1]), idRe = new RegExp(`<(?:[\\w-]+:)?cNvPr\\b[^>]*\\sid="${mm[2]}"`, 'g');
+    /* (only a shape whose id is its own in the part) */
+    const hits = [...part.matchAll(idRe)]; if (hits.length !== 1) continue;
+    const at = hits[0], close = /<\/(?:[\w-]+:)?sp>/g; close.lastIndex = at.index!;
+    const endM = close.exec(part); if (!endM) continue;
+    const end = endM.index;
     const span = part.slice(at.index, end), tb = /<((?:[\w-]+:)?)txBody\b[^>]*>([\s\S]*?)<\/\1txBody>/.exec(span); if (!tb) continue;
-    /* (DrawingML written with the a: prefix only) */
-    if (!/<a:bodyPr\b/.test(tb[2])) continue;
-    const keep = tb[2].replace(/<a:p\b[^>]*\/>|<a:p\b[^>]*>[\s\S]*?<\/a:p>/g, '');
-    const body = `${tb[0].slice(0, tb[0].indexOf('>') + 1)}${keep}${m.paras}</${tb[1]}txBody>`;
-    set(out, mm[1], part.slice(0, at.index) + span.replace(tb[0], () => body) + part.slice(end));
+    /* (the DrawingML prefix the part uses: the new paragraphs written with it) */
+    const dm = /<((?:[\w-]+:)?)bodyPr\b/.exec(tb[2]); if (!dm) continue;
+    const a = dm[1], paras = a === 'a:' ? m.paras : m.paras.replace(/<(\/?)a:/g, `<$1${a}`);
+    const pRe = new RegExp(`<${a}p\\b[^>]*\\/>|<${a}p\\b[^>]*>[\\s\\S]*?<\\/${a}p>`, 'g');
+    const keep = tb[2].replace(pRe, '');
+    const body = `${tb[0].slice(0, tb[0].indexOf('>') + 1)}${keep}${paras}</${tb[1]}txBody>`;
+    set(out, mm[1], part.slice(0, at.index!) + span.replace(tb[0], () => body) + part.slice(end));
   }
   /* the slide size set here */
   const fSz = /<p:sldSz\b[^>]*\/>/.exec(txt(F, 'ppt/presentation.xml'))?.[0];

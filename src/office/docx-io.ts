@@ -34,6 +34,10 @@ const firstFont = (f: string) => {
 /** How an equation shows in Write: in Word's maths font where there is one, slanted as Word sets letters in maths. */
 export const EQ_STYLE = "font-family:'Cambria Math','STIX Two Math',serif";
 /** Whether text is a real date (2026-02-30 is not). */
+/** A form field's words as they stand (words deleted while tracking changes left out). */
+export const fieldText = (el: Element) => { const c = el.cloneNode(true) as Element; c.querySelectorAll('del[data-rev]').forEach(d => d.remove()); return c.textContent ?? ''; };
+/** A check box field is ticked: by its box character, else by the state it was read with. */
+export const ticked = (el: HTMLElement) => { const t = fieldText(el); return /[\u2612\u2611]/.test(t) ? true : /\u2610/.test(t) ? false : el.dataset.ccOn === '1'; };
 export const realDate = (d: string) => { if (!/^\d{4}-\d\d-\d\d$/.test(d)) return false; const [y, m, dd] = d.split('-').map(Number), r = new Date(Date.UTC(y, m - 1, dd)); return r.getUTCFullYear() === y && r.getUTCMonth() === m - 1 && r.getUTCDate() === dd; };
 /** How a form field (content control) shows in Write: a light grey ground, as Word shades them. */
 export const CC_BG = 'background-color:#EEF1F6';
@@ -156,10 +160,12 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
       /* a content control (Word's form fields): text, a drop-down list, a date or a check box, with its title and tag */
       if (el.tagName === 'SPAN' && el.dataset.cc && /^(text|drop|date|check)$/.test(el.dataset.cc)) {
         const k = el.dataset.cc, base = { ...r }; delete base.hl;
+        /* (a date is saved as its words show it; else the date it had) */
+        const shown = fieldText(el).trim(), shownDate = realDate(shown) ? shown : el.dataset.ccOn && realDate(el.dataset.ccOn) ? el.dataset.ccOn : '';
         const items = (el.dataset.ccItems ?? '').split('|').map(v => v.trim()).filter(Boolean).slice(0, 100);
         const kind = k === 'drop' ? `<w:dropDownList>${items.map(v => `<w:listItem w:displayText="${x(v)}" w:value="${x(v)}"/>`).join('')}</w:dropDownList>`
-          : k === 'date' ? `<w:date${(realDate((el.textContent ?? '').trim()) || (el.dataset.ccOn && realDate(el.dataset.ccOn))) ? ` w:fullDate="${realDate((el.textContent ?? '').trim()) ? (el.textContent ?? '').trim() : el.dataset.ccOn}T00:00:00Z"` : ''}><w:dateFormat w:val="${x(el.dataset.ccFmt && el.dataset.ccFmt.length < 40 ? el.dataset.ccFmt : 'yyyy-MM-dd')}"/><w:lid w:val="en-US"/><w:storeMappedDataAs w:val="dateTime"/><w:calendar w:val="gregorian"/></w:date>`
-          : k === 'check' ? `<w14:checkbox><w14:checked w14:val="${/[\u2612\u2611]/.test(el.textContent ?? '') || (el.dataset.ccOn === '1' && !/\u2610/.test(el.textContent ?? '')) ? 1 : 0}"/><w14:checkedState w14:val="2612" w14:font="MS Gothic"/><w14:uncheckedState w14:val="2610" w14:font="MS Gothic"/></w14:checkbox>` : '<w:text/>';
+          : k === 'date' ? `<w:date${shownDate ? ` w:fullDate="${shownDate}T00:00:00Z"` : ''}><w:dateFormat w:val="${x(el.dataset.ccFmt && el.dataset.ccFmt.length < 40 ? el.dataset.ccFmt : 'yyyy-MM-dd')}"/><w:lid w:val="en-US"/><w:storeMappedDataAs w:val="dateTime"/><w:calendar w:val="gregorian"/></w:date>`
+          : k === 'check' ? `<w14:checkbox><w14:checked w14:val="${ticked(el) ? 1 : 0}"/><w14:checkedState w14:val="2612" w14:font="MS Gothic"/><w14:uncheckedState w14:val="2610" w14:font="MS Gothic"/></w14:checkbox>` : '<w:text/>';
         const title = (el.dataset.ccTitle ?? '').slice(0, 64), tag = (el.dataset.ccTag ?? '').slice(0, 64);
         out += `<w:sdt><w:sdtPr>${title ? `<w:alias w:val="${x(title)}"/>` : ''}${tag ? `<w:tag w:val="${x(tag)}"/>` : ''}<w:id w:val="${pid++}"/>${kind}</w:sdtPr><w:sdtContent>${runs(el, base) || wrap(base, `<w:r>${rpr(base)}<w:t xml:space="preserve"> </w:t></w:r>`)}</w:sdtContent></w:sdt>`;
         continue;

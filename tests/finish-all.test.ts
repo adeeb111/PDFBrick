@@ -106,3 +106,47 @@ describe('a later Word section with a first page of its own and no headers of it
     expect(hf2?.firstHeader?.html).toContain('First head');
   });
 });
+
+describe('fixes from testers M and N', () => {
+  const edited = (pages: DPage[], text: string) => pages.map(p => ({ ...p, frames: p.frames.map(f => (/ACME CORP/.test(f.html) && f.src ? { ...f, html: text, mEdit: true } : f)) }));
+  it('a master text changed leaves every slide its own (only the master changes)', async () => {
+    const { slideSig } = await import('../src/office/origin');
+    const o = load('branded-deck.pptx'), { slides } = pptxToSlides(o), after = edited(slides, '<p>GLOBEX</p>');
+    expect(after.map((p, i) => slideSig(p) !== slideSig(slides[i]))).toEqual(slides.map(() => false));
+  });
+  it('a shape id used twice in the master: its texts are not editable, and the merge leaves both alone', () => {
+    const o = load('branded-deck.pptx'), z = unzipSync(o), name = 'ppt/slideMasters/slideMaster1.xml';
+    const { slides } = pptxToSlides(o), src = slides[0].frames.find(f => /ACME CORP/.test(f.html))!.src!, id = src.split('#')[1];
+    z[name] = strToU8(strFromU8(z[name]).replace(/<p:spTree>([\s\S]*?<\/p:grpSpPr>)/, (_m, a) => `<p:spTree>${a}<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="Dup"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:p><a:r><a:t>OTHER</a:t></a:r></a:p></p:txBody></p:sp>`));
+    const dup = zipSync(z), again = pptxToSlides(dup).slides;
+    expect(again[0].frames.some(f => /ACME CORP/.test(f.html) && f.src)).toBe(false);
+    const m = mergePptx(dup, slidesToPptx(plain(again), { w: 720, h: 540 }, 'x'), again.map(p => ({ slide: p.slide, changed: false })), undefined, [{ src, paras: masterParas('<p>GLOBEX</p>') }]);
+    expect(s(m, name)).toContain('OTHER'); expect(s(m, name)).toContain('ACME CORP');
+  });
+  it('a master text holding a field (slide number) is not editable', () => {
+    const o = load('branded-deck.pptx'), z = unzipSync(o), name = 'ppt/slideMasters/slideMaster1.xml';
+    z[name] = strToU8(strFromU8(z[name]).replace(/(<a:t>ACME CORP<\/a:t><\/a:r>)/, '$1<a:fld id="{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}" type="slidenum"><a:t>‹#›</a:t></a:fld>'));
+    expect(strFromU8(z[name])).toContain('slidenum');
+    expect(pptxToSlides(zipSync(z)).slides[0].frames.some(f => /ACME CORP/.test(f.html) && f.src)).toBe(false);
+  });
+  it('a master written with other prefixes still takes the text', () => {
+    const o = load('branded-deck.pptx'), { slides } = pptxToSlides(o), src = slides[0].frames.find(f => /ACME CORP/.test(f.html))!.src!, part = src.split('#')[0];
+    const z = unzipSync(o); z[part] = strToU8(strFromU8(z[part]).replace(/<(\/?)a:/g, '<$1d:').replace(/xmlns:a=/, 'xmlns:d='));
+    const o2 = zipSync(z), m = mergePptx(o2, slidesToPptx(plain(slides), { w: 720, h: 540 }, 'x'), slides.map(p => ({ slide: p.slide, changed: false })), undefined, [{ src, paras: masterParas('<p>GLOBEX</p>') }]);
+    expect(s(m, part)).toContain('<d:t>GLOBEX</d:t>'); expect(s(m, part)).not.toContain('<a:');
+    expect(() => parseSafeXml(s(m, part))).not.toThrow();
+  });
+  it('master paragraphs: right to left kept; plain runs take the master look', () => {
+    const p = masterParas('<p dir="rtl">مرحبا <b>x</b></p>');
+    expect(p).toContain('rtl="1"'); expect(p).not.toMatch(/ i="0"/); expect(p).toMatch(/ b="1"/);
+  });
+  it('a check box unticked while tracking changes is saved unticked; a date typed while tracking is saved', () => {
+    const xml = s(htmlToDocx('<p><span data-cc="check" data-cc-on="1"><del data-rev="1">☒</del><ins data-rev="1">☐</ins></span> <span data-cc="date" data-cc-on="2026-01-01"><del data-rev="2">2026-01-01</del><ins data-rev="2">2026-05-09</ins></span></p>', page, 'T'), 'word/document.xml');
+    expect(xml).toContain('<w14:checked w14:val="0"/>');
+    expect(xml).toContain('w:fullDate="2026-05-09T00:00:00Z"');
+  });
+  it('a check box with another tick character keeps the state it was read with', () => {
+    const xml = s(htmlToDocx('<p><span data-cc="check" data-cc-on="1">✓</span></p>', page, 'T'), 'word/document.xml');
+    expect(xml).toContain('<w14:checked w14:val="1"/>');
+  });
+});

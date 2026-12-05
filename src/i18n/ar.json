@@ -8089,5 +8089,6 @@
   "Editing the slide master: its texts change on every slide.": "جارٍ تحرير الشريحة الرئيسية: تتغير نصوصها في كل شريحة.",
   "This slide shows no text from the master.": "لا تعرض هذه الشريحة أي نص من الشريحة الرئيسية.",
   "This text is on the slide master. Turn on Edit master to change it.": "هذا النص موجود في الشريحة الرئيسية. شغّل تحرير الشريحة الرئيسية لتغييره.",
-  "This text is on the slide master: it changes on every slide that shows it.": "هذا النص موجود في الشريحة الرئيسية: يتغير في كل شريحة تعرضه."
+  "This text is on the slide master: it changes on every slide that shows it.": "هذا النص موجود في الشريحة الرئيسية: يتغير في كل شريحة تعرضه.",
+  "This list has no choices to pick from.": "لا تحتوي هذه القائمة على خيارات للاختيار منها."
 }

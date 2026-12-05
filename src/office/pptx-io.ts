@@ -62,7 +62,7 @@ function htmlParas(html: string, tables?: { el: HTMLTableElement; before: number
     const sizes = [size, ...[...el.querySelectorAll<HTMLElement>('[style*="font-size"]')].map(e => fontPt(e.style.fontSize, size))].filter((v): v is number => !!v && v > 0);
     height += (sizes.length ? Math.max(...sizes) : 18) * 1.2;
     const marL = 285750 * (lvl + 1);
-    paras.push(`<a:p><a:pPr${bullet !== undefined ? ` marL="${marL}"${lvl ? ` lvl="${Math.min(8, lvl)}"` : ''} indent="-285750"` : ''}${algn ? ` algn="${algn}"` : ''}>${bu}</a:pPr>${runs(nodes, { ...around, size, color: rgbHex(s.color) || around?.color, b: parseInt(s.fontWeight) >= 600 || around?.b })}</a:p>`);
+    paras.push(`<a:p><a:pPr${bullet !== undefined ? ` marL="${marL}"${lvl ? ` lvl="${Math.min(8, lvl)}"` : ''} indent="-285750"` : ''}${algn ? ` algn="${algn}"` : ''}${(el.closest('[dir]')?.getAttribute('dir') ?? '').toLowerCase() === 'rtl' ? ' rtl="1"' : ''}>${bu}</a:pPr>${runs(nodes, { ...around, size, color: rgbHex(s.color) || around?.color, b: parseInt(s.fontWeight) >= 600 || around?.b })}</a:p>`);
   };
   const some = (nodes: Node[]) => nodes.some(n => n.nodeType === 1 || (n.nodeType === 3 && (n as Text).data.trim()));
   // text beside blocks (typed straight into the frame, or around a pasted paragraph) is a paragraph of its own; each
@@ -157,7 +157,8 @@ function htmlText(html: string): string {
 }
 
 /** A text typed on the slide master or a layout, as the paragraphs that go into its shape there. */
-export const masterParas = (html: string): string => htmlParas(html);
+/* (runs with no look of their own take the master's: plain bold and italic are not written) */
+export const masterParas = (html: string): string => htmlParas(html).replace(/(<a:rPr\b[^>]*?) b="0"/g, '$1').replace(/(<a:rPr\b[^>]*?) i="0"/g, '$1');
 
 export function slidesToPptx(pages: DPage[], size: { w: number; h: number }, title: string, backgrounds: (Uint8Array | null)[] = []): Uint8Array {
   const files: Record<string, string | Uint8Array> = {};
@@ -364,7 +365,7 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
     const page = emptyPage();
     let skipPh = false;
     /* the master or layout part being read (its texts carry where they came from), else null */
-    let decorPart: string | null = null;
+    let decorPart: string | null = null, decorIds = new Map<string, number>();
     const cNvPrId = (sp: Element) => { const nv = [...sp.children].find(c => c.localName.startsWith('nv')); const c = nv ? [...nv.children].find(e => e.localName === 'cNvPr') : undefined; const v = c?.getAttribute('id'); return v && /^\d{1,10}$/.test(v) ? v : null; };
     // PNG and JPEG are used as they are; GIF, BMP, WebP and SVG are carried along and turned into PNG afterwards
     // (picturesToPng); pictures a browser cannot read (EMF, WMF, TIFF) are counted as left out
@@ -523,7 +524,7 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
             return;
           }
           if (bgColor && !html.replace(/<[^>]+>/g, '').trim()) { page.covers.push({ id: uid('CV:'), x: px, y: py, w: W, h: H, fill: bgColor }); return; }
-          if (html) { const sid = decorPart ? cNvPrId(el) : null; page.frames.push({ id: uid('TF:'), x: px, y: py, w: Math.max(W, 20), h: H, html, fill: bgColor, border: lineColor, ...(ph ? { ph: `${ph.own}${ph.idx !== null ? `:${ph.idx}` : ''}` } : {}), ...(sid ? { src: `${decorPart}#${sid}` } : {}) }); }
+          if (html) { const sid = decorPart && ln === 'sp' && !byLocal(el, 'fld').length ? cNvPrId(el) : null, once = sid && decorPart && (decorIds.get(sid) ?? 0) === 1; page.frames.push({ id: uid('TF:'), x: px, y: py, w: Math.max(W, 20), h: H, html, fill: bgColor, border: lineColor, ...(ph ? { ph: `${ph.own}${ph.idx !== null ? `:${ph.idx}` : ''}` } : {}), ...(once ? { src: `${decorPart}#${sid}` } : {}) }); }
         } else if (ln === 'graphicFrame' && !first(el, 'tbl')) {
           // a chart, drawn by Sheets' chart engine from the numbers PowerPoint saved with it; SmartArt, drawn from the
           // shapes PowerPoint saved for it. Both are shown as they are (marked, so saving back keeps PowerPoint's own)
@@ -578,6 +579,8 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
       const t0 = d && part ? [...d.getElementsByTagName('*')].find(e => e.localName === 'spTree') : undefined; if (!t0) return;
       const keys = ['frames', 'pics', 'covers', 'boxes', 'ink'] as const, before = keys.map(k => page[k].length);
       const saved = rels; rels = relsOf(part!); skipPh = true; decorPart = part;
+      /* (a shape id used more than once in the part cannot say which shape a change goes to: not editable) */
+      decorIds = new Map(); for (const e of d!.getElementsByTagName('*')) if (e.localName === 'cNvPr') { const v = e.getAttribute('id') ?? ''; decorIds.set(v, (decorIds.get(v) ?? 0) + 1); }
       try { walk(t0, (a, b) => [a, b], [1, 1]); } finally { rels = saved; skipPh = false; decorPart = null; }
       keys.forEach((k, i) => { for (const it of page[k].slice(before[i]) as { id: string; lock?: boolean }[]) { it.id = `LY${it.id}`; if (k === 'frames' || k === 'pics') it.lock = true; } });
     };

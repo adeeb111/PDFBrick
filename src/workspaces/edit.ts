@@ -327,8 +327,9 @@ function paintArt() {
   artShown = s; svg.innerHTML = s;
 }
 let artShown = '';
-/** Edit master is on: the slide master's texts can be typed into */
-let masterEdit = false;
+/** Edit master is on (for this document): the slide master's texts can be typed into */
+let masterEdit = '';
+const masterOn = () => !!masterEdit && masterEdit === state.activeDoc;
 
 // ---------------------------------------------------------------- text boxes
 function renderFrames() {
@@ -347,7 +348,7 @@ function renderFrames() {
     }
     /* (a master text can be typed into while the master is being edited: Edit master) */
     if (/^(LY|KP)/.test(f.id)) {
-      const fr = box.querySelector<HTMLElement>('.ork-frame')!, open = masterEdit && !!f.src && /^LY/.test(f.id);
+      const fr = box.querySelector<HTMLElement>('.ork-frame')!, open = masterOn() && !!f.src && /^LY/.test(f.id);
       fr.contentEditable = open ? 'true' : 'false';
       fr.title = open ? t('This text is on the slide master: it changes on every slide that shows it.') : /^LY/.test(f.id) ? (f.src ? t('This text is on the slide master. Turn on Edit master to change it.') : t('This text is on the slide master. Change it in PowerPoint.')) : t('PowerPoint keeps this as it is. Change it in PowerPoint.');
       box.classList.toggle('masterbox', open);
@@ -384,7 +385,10 @@ function wireFrame(box: HTMLElement, id: string) {
     if (e.key === 'Tab' && W.tabInTable(e.shiftKey)) { e.preventDefault(); schedule(id); }
     /* a list, date or check box field the cursor is in: Enter (or Alt+Down, or Space on a check box) fills it in */
     const at = getSelection()?.anchorNode, cc = (at?.nodeType === 1 ? at as Element : at?.parentElement)?.closest<HTMLElement>('span[data-cc]');
-    if (cc && cc.dataset.cc !== 'text' && ed.contains(cc) && (e.key === 'Enter' || (e.altKey && e.key === 'ArrowDown') || (e.key === ' ' && cc.dataset.cc === 'check'))) { e.preventDefault(); void fillField(cc); }
+    /* (not with Shift, Ctrl or Cmd; Enter and Space with the cursor just after the field type as usual) */
+    const sel = getSelection(), atEnd = !!cc && !!sel?.isCollapsed && !!sel.rangeCount && (() => { const r = document.createRange(); r.selectNodeContents(cc!); r.collapse(false); return sel.getRangeAt(0).compareBoundaryPoints(Range.START_TO_START, r) >= 0; })();
+    const plainKey = !e.shiftKey && !e.ctrlKey && !e.metaKey;
+    if (cc && cc.dataset.cc !== 'text' && ed.contains(cc) && plainKey && ((e.altKey && e.key === 'ArrowDown') || (!e.altKey && !atEnd && (e.key === 'Enter' || (e.key === ' ' && cc.dataset.cc === 'check'))))) { e.preventDefault(); void fillField(cc); }
   });
   // move by the grip, width by the right edge
   const drag = (el: HTMLElement, kind: 'move' | 'width') => el.addEventListener('pointerdown', e => {
@@ -450,13 +454,14 @@ function flush(id: string) {
   const html = sanitizeHtml(ed.innerHTML, true), h = ed.offsetHeight;
   ed.dataset.src = html;
   const f = page().frames.find(x => x.id === id);
-  if (!f || (f.html === html && Math.abs(f.h - h) < 0.5)) return;
-  /* a master text: the same text on every slide that shows it */
-  if (f.src && /^LY/.test(f.id)) {
+  /* a master text: the same text on every slide that shows it (its box stays the master's) */
+  if (f?.src && /^LY/.test(f.id)) {
+    if (f.html === html) return;
     const src = f.src, n = controller.current(docId()).pageCount;
-    drawings.changeMany(docId(), [...Array(n).keys()], q => { for (const x of q.frames) if (x.src === src) { x.html = html; x.h = h; x.mEdit = true; } });
+    drawings.changeMany(docId(), [...Array(n).keys()], q => { for (const x of q.frames) if (x.src === src) { x.html = html; x.mEdit = true; } });
     return;
   }
+  if (!f || (f.html === html && Math.abs(f.h - h) < 0.5)) return;
   change(q => { const x = q.frames.find(y => y.id === id); if (x) { x.html = html; x.h = h; } });
 }
 function measure(id: string) {
@@ -823,8 +828,8 @@ function run(cmd: string) {
   if (cmd === 'slidehide') { change(q => { if (q.hidden) delete q.hidden; else q.hidden = true; }); toast(page().hidden ? t('This slide is left out when presenting.') : t('This slide is shown when presenting.')); updateRibbon(); return; }
   if (cmd === 'slidesec') { void sectionName(); return; }
   if (cmd === 'editmaster') {
-    masterEdit = !masterEdit; renderFrames(); updateRibbon();
-    toast(!masterEdit ? t('Back to editing the slides.') : page().frames.some(f => f.src) ? t('Editing the slide master: its texts change on every slide.') : t('This slide shows no text from the master.'));
+    masterEdit = masterOn() ? '' : docId(); renderFrames(); updateRibbon();
+    toast(!masterOn() ? t('Back to editing the slides.') : page().frames.some(f => f.src) ? t('Editing the slide master: its texts change on every slide.') : t('This slide shows no text from the master.'));
     return;
   }
   if (cmd === 'boxsize') { void boxSizeForm(); return; }
@@ -952,24 +957,32 @@ async function fillField(cc: HTMLElement) {
      field holds is read from its words when saved */
   const put = (text: string) => {
     const box = cc.closest<HTMLElement>('.ork-frame'); box?.focus();
-    const r = document.createRange(); r.selectNodeContents(cc); const sel = getSelection()!; sel.removeAllRanges(); sel.addRange(r);
-    if (!document.execCommand('insertText', false, text)) cc.textContent = text;
+    /* inside the field's own words when it is one run of text (so the field itself stays), else all of it */
+    const r = document.createRange(), only = cc.childNodes.length === 1 && cc.firstChild!.nodeType === 3 ? cc.firstChild as Text : null;
+    if (only) { r.setStart(only, 0); r.setEnd(only, only.data.length); } else r.selectNodeContents(cc);
+    const sel = getSelection()!; sel.removeAllRanges(); sel.addRange(r);
+    /* while tracking changes: as typing is tracked (the browser sends no such event for a command) */
+    const ev = new InputEvent('beforeinput', { inputType: 'insertText', data: text, bubbles: true, cancelable: true });
+    if (cc.dispatchEvent(ev) && !document.execCommand('insertText', false, text)) cc.textContent = text;
+    /* (a field the browser took apart: its words put back as the field) */
+    if (!cc.isConnected) { const at = getSelection()?.rangeCount ? getSelection()!.getRangeAt(0) : null; if (at) { at.setStart(at.endContainer, Math.max(0, at.endOffset - text.length)); if (at.toString() === text) { at.deleteContents(); cc.textContent = text; at.insertNode(cc); } } }
     done();
   };
-  if (cc.dataset.cc === 'check') { const on = /[\u2612\u2611]/.test(cc.textContent ?? ''); cc.dataset.ccOn = on ? '0' : '1'; put(on ? '\u2610' : '\u2612'); return; }
+  const D = await import('../office/docx-io');
+  if (cc.dataset.cc === 'check') { put(D.ticked(cc) ? '\u2610' : '\u2612'); return; }
   const { askForm } = await import('../app/form');
   if (cc.dataset.cc === 'drop') {
-    const items = (cc.dataset.ccItems ?? '').split('|').filter(Boolean); if (!items.length) return;
+    const items = (cc.dataset.ccItems ?? '').split('|').filter(Boolean); if (!items.length) { toast(t('This list has no choices to pick from.')); return; }
     const v = await askForm(cc.dataset.ccTitle || t('Choose'), [{ k: 'select', id: 'v', label: t('Choice'), value: items.includes(cc.textContent ?? '') ? cc.textContent ?? '' : items[0], raw: true, options: items.map(x => [x, x] as [string, string]) }], t('Choose'));
     if (v) put(String(v.v));
     return;
   }
   if (cc.dataset.cc === 'date') {
-    const v = await askForm(cc.dataset.ccTitle || t('Date'), [{ k: 'text', id: 'd', label: t('Date (year-month-day)'), value: cc.dataset.ccOn ?? new Date().toISOString().slice(0, 10), raw: true }], t('Apply'));
+    const v = await askForm(cc.dataset.ccTitle || t('Date'), [{ k: 'text', id: 'd', label: t('Date (year-month-day)'), value: D.realDate(D.fieldText(cc).trim()) ? D.fieldText(cc).trim() : cc.dataset.ccOn ?? new Date().toISOString().slice(0, 10), raw: true }], t('Apply'));
     const d = String(v?.d ?? '').trim(); if (!v) return;
     const [yy, mm, dd] = d.split('-').map(Number), real = new Date(Date.UTC(yy, mm - 1, dd));
     if (!/^\d{4}-\d\d-\d\d$/.test(d) || real.getUTCFullYear() !== yy || real.getUTCMonth() !== mm - 1 || real.getUTCDate() !== dd) { toast(t('Type the date as year-month-day, such as 2026-03-31.')); return; }
-    cc.dataset.ccOn = d; put(d);
+    put(d);
   }
 }
 /** Several text boxes picked together (Shift+click on their grips), for Align, Distribute and Order. */
@@ -1183,7 +1196,7 @@ function updateRibbon() {
   const deck = !docMode() && !!state.activeDoc;
   $('[data-g="slide"]', root)!.hidden = !deck;
   $('[data-g="arrange"]', root)!.hidden = !deck || !box;
-  if (deck) { set('hidden', !!page().hidden); set('master', masterEdit); }
+  if (deck) { set('hidden', !!page().hidden); set('master', masterOn()); }
   if (picSel && !picSel.isConnected) picSel = null;
   $('[data-g="pic"]', root)!.hidden = !picSel;
   const fl = docMode() ? flowFrame(page()) : undefined;

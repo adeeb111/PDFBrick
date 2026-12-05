@@ -6871,5 +6871,6 @@
   "Editing the slide master: its texts change on every slide.": "Modification du masque : ses textes changent sur chaque diapositive.",
   "This slide shows no text from the master.": "Cette diapositive n’affiche aucun texte du masque.",
   "This text is on the slide master. Turn on Edit master to change it.": "Ce texte est sur le masque des diapositives. Activez Modifier le masque pour le changer.",
-  "This text is on the slide master: it changes on every slide that shows it.": "Ce texte est sur le masque : il change sur chaque diapositive qui l’affiche."
+  "This text is on the slide master: it changes on every slide that shows it.": "Ce texte est sur le masque : il change sur chaque diapositive qui l’affiche.",
+  "This list has no choices to pick from.": "Cette liste n’a aucun choix."
 }

@@ -101,7 +101,8 @@ describe('Word lists', () => {
   it('PT-198 numbering given by the paragraph style', () => {
     const h = read(p('Unpack the box', '<w:pStyle w:val="Steps"/>') + p('Plug it in', '<w:pStyle w:val="Steps"/>'),
       { numbering: NUMBERING, styles: '<w:style w:type="paragraph" w:customStyle="1" w:styleId="Steps"><w:name w:val="Steps"/><w:basedOn w:val="ListParagraph"/><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr></w:pPr></w:style>' }).html;
-    expect(h).toBe('<ol><li>Unpack the box</li><li>Plug it in</li></ol>');
+    /* (the file's own style stays on the items, so it goes back to Word) */
+    expect(h).toBe('<ol><li data-pstyle="Steps">Unpack the box</li><li data-pstyle="Steps">Plug it in</li></ol>');
   });
   it('PT-199 numbered headings stay headings', () => {
     const h = read(p('Introduction', '<w:pStyle w:val="Heading1"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>') + p('Scope', '<w:pStyle w:val="Heading1"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>'), { numbering: NUMBERING }).html;
