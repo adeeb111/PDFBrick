@@ -289,6 +289,20 @@ describe('Word blocks not changed are saved as Word wrote them', () => {
     x = doc(save(o, h => h.replace('>Text<', `>Text <img src="${/src="([^"]+)"/.exec(h)![1]}" style="width:20px"><`)));
     expect(x).toContain('1234567'); expect(count(x, /<w:drawing>/g)).toBe(2);
   });
+  it('shapes, charts and SmartArt Write does not show stay in an edited paragraph, where they were', () => {
+    const shape = '<w:r><mc:AlternateContent><mc:Choice Requires="wps"><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="3" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>900000</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>900000</wp:posOffset></wp:positionV><wp:extent cx="500000" cy="500000"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/><wp:docPr id="21" name="Oval 21"/><wp:cNvGraphicFramePr/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:cNvSpPr/><wps:spPr><a:prstGeom prst="ellipse"><a:avLst/></a:prstGeom></wps:spPr><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></mc:Choice><mc:Fallback><w:pict><v:oval style="width:40pt;height:40pt"/></w:pict></mc:Fallback></mc:AlternateContent></w:r>';
+    const chart = '<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="3000000" cy="2000000"/><wp:docPr id="22" name="Chart 22"/><wp:cNvGraphicFramePr/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="rIdCh"/></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>';
+    const o = docx('<w:p><w:r><w:t xml:space="preserve">Before </w:t></w:r>' + shape + '<w:r><w:t xml:space="preserve">middle </w:t></w:r>' + chart + '<w:r><w:t>end</w:t></w:r></w:p>' + p('z') + SECT_A4,
+      { extraRels: rel('rIdCh', 'chart', 'charts/chart1.xml'), extraParts: { 'word/charts/chart1.xml': '<?xml version="1.0"?><c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"/>' } });
+    const m = save(o, h => h.replace('end', 'end edited')), x = doc(m);
+    expect(x).toContain('end edited'); expect(x).toContain('<wp:docPr id="21" name="Oval 21"/>'); expect(x).toContain('r:id="rIdCh"');
+    /* in their places: the shape after "Before", the chart after "middle" */
+    expect(x.indexOf('Oval 21')).toBeGreaterThan(x.indexOf('Before')); expect(x.indexOf('Oval 21')).toBeLessThan(x.indexOf('middle'));
+    expect(x.indexOf('Chart 22')).toBeGreaterThan(x.indexOf('middle')); expect(x.indexOf('Chart 22')).toBeLessThan(x.indexOf('end edited'));
+    expect(strFromU8(safeUnzip(m)['word/_rels/document.xml.rels'])).toContain('Id="rIdCh"'); expect(safeUnzip(m)['word/charts/chart1.xml']).toBeTruthy();
+    parseSafeXml(x);
+    const ids = [...x.matchAll(/<wp:docPr\b[^>]*\bid="(\d+)"/g)].map(q => q[1]); expect(new Set(ids).size).toBe(ids.length);
+  });
   it('without the keep flag nothing is marked', () => {
     const o = file(), d = docxToHtml(o);
     expect(doc(htmlToDocx(d.html, d.page, 'x'))).not.toContain('PBK');
