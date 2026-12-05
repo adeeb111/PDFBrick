@@ -87,7 +87,7 @@ export const HF_KEYS = ['header', 'footer', 'firstHeader', 'firstFooter', 'evenH
 /** A cover that hides original page content under replaced text (not a redaction: the text stays in the file). */
 export interface DCover { id: string; x: number; y: number; w: number; h: number; fill: string }
 /** A drawing page; `title` names it as a sheet (Overview, Packet path…). */
-export interface DPage { /** the PowerPoint slide (its part in the file it was read from) this page was made from */ slide?: string; /** how long the page was shown when the talk was rehearsed, in seconds */ secs?: number; /** how Present brings the page in */ transition?: Transition; /** what Present shows click by click: the items each click brings in */ builds?: Build[]; title?: string; legend?: { x: number; y: number }; boxes: DBox[]; texts: DText[]; notes: DNote[]; links: DLink[]; ink: DInk[]; tables: DTable[]; pics: DPic[]; frames: DFrame[]; covers: DCover[] }
+export interface DPage { /** a slide left out when presenting (PowerPoint's Hide slide) */ hidden?: boolean; /** a section of the deck starts here, with this name */ section?: string; /** the deck's design (on its first slide): fonts and colours, and its footer */ theme?: { name: string; head: string; body: string; text: string; accent: string; bg: string; footer?: string; numbers?: boolean }; /** the PowerPoint slide (its part in the file it was read from) this page was made from */ slide?: string; /** how long the page was shown when the talk was rehearsed, in seconds */ secs?: number; /** how Present brings the page in */ transition?: Transition; /** what Present shows click by click: the items each click brings in */ builds?: Build[]; title?: string; legend?: { x: number; y: number }; boxes: DBox[]; texts: DText[]; notes: DNote[]; links: DLink[]; ink: DInk[]; tables: DTable[]; pics: DPic[]; frames: DFrame[]; covers: DCover[] }
 
 export type TransitionKind = 'fade' | 'push' | 'wipe' | 'cover' | 'split' | 'zoom' | 'cut';
 export interface Transition { kind: TransitionKind; dir?: 'l' | 'r' | 'u' | 'd'; ms?: number }
@@ -172,7 +172,7 @@ function cleanSects(v: unknown): Record<string, DSect> | undefined {
   for (const [id, x] of Object.entries(v as Record<string, unknown>).slice(0, 500)) {
     if (!/^[\w-]{1,40}$/.test(id) || !x || typeof x !== 'object') continue;
     const o = x as Record<string, unknown>, d: DSect = {};
-    if (Array.isArray(o.margins) && o.margins.length === 4 && o.margins.every(n => typeof n === 'number' && n >= 0 && n <= 300)) d.margins = o.margins as [number, number, number, number];
+    if (Array.isArray(o.margins) && o.margins.length === 4 && o.margins.every(n => typeof n === 'number' && n >= 0 && n <= 300) && (o.margins[0] as number) + (o.margins[2] as number) <= 500 && (o.margins[1] as number) + (o.margins[3] as number) <= 500) d.margins = o.margins as [number, number, number, number];
     const hf = cleanHf(o.hf); if (hf) d.hf = hf;
     if (Number.isInteger(o.start) && (o.start as number) >= 0 && (o.start as number) <= 9999) d.start = o.start as number;
     if (PAGE_FMTS.includes(o.fmt as PageFmt)) d.fmt = o.fmt as PageFmt;
@@ -211,6 +211,9 @@ export function sanitizePage(raw: unknown): DPage {
   const ids = new Set(boxes.map(b => b.id));
   return {
     ...(typeof r.title === 'string' && r.title.trim() ? { title: r.title.slice(0, 60) } : {}),
+    ...(r.hidden === true ? { hidden: true } : {}),
+    ...(() => { const th = r.theme as Record<string, unknown> | undefined; const font = (v: unknown) => typeof v === 'string' && /^[\w ]{1,40}$/.test(v); return th && typeof th === 'object' && font(th.head) && font(th.body) && [th.text, th.accent, th.bg].every(c => typeof c === 'string' && HEX.test(c)) ? { theme: { name: String(th.name ?? '').replace(/[<>]/g, '').slice(0, 40), head: th.head as string, body: th.body as string, text: th.text as string, accent: th.accent as string, bg: th.bg as string, ...(typeof th.footer === 'string' ? { footer: th.footer.slice(0, 200) } : {}), ...(th.numbers === true ? { numbers: true } : {}) } } : {}; })(),
+    ...(typeof r.section === 'string' && r.section.trim() ? { section: r.section.replace(/[\u0000-\u001f<>]/g, '').slice(0, 60) } : {}),
     ...(() => { const tr = r.transition as Record<string, unknown> | undefined; return tr && typeof tr === 'object' && ['fade', 'push', 'wipe', 'cover', 'split', 'zoom', 'cut'].includes(tr.kind as string) ? { transition: { kind: tr.kind as TransitionKind, ...(['l', 'r', 'u', 'd'].includes(tr.dir as string) ? { dir: tr.dir as 'l' } : {}), ...(num(tr.ms) ? { ms: clamp(tr.ms, 0, 5000) } : {}) } } : {}; })(),
     ...(Array.isArray(r.builds) ? { builds: (r.builds as Record<string, unknown>[]).slice(0, 200).filter(b => b && Array.isArray(b.ids) && ['appear', 'fade', 'fly', 'zoom'].includes(b.effect as string)).map(b => ({ ids: (b.ids as unknown[]).filter((i): i is string => typeof i === 'string').slice(0, 200).map(i => i.slice(0, 80)), effect: b.effect as 'fade', ...(['l', 'r', 'u', 'd'].includes(b.dir as string) ? { dir: b.dir as 'l' } : {}) })) } : {}),
     ...(typeof r.slide === 'string' && /^ppt\/slides\/[\w.-]{1,80}\.xml$/.test(r.slide) ? { slide: r.slide } : {}),

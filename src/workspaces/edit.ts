@@ -5,7 +5,7 @@ import { state, controller, renderer, refresh, shownName } from '../app/state';
 import { esc, $, toast } from '../app/dom';
 import { drawings } from '../draw/store';
 import { toPrims, toSvg } from '../draw/display';
-import { uid, type DPage } from '../draw/model';
+import { uid, type DPage, type DFrame } from '../draw/model';
 import { withoutArt } from '../draw/pdf';
 import { commitDrawings } from '../draw/commit';
 import { flowFrame, flowSize } from '../office/flow';
@@ -156,6 +156,30 @@ export function mountEdit(el: HTMLElement) {
           <button class="rb press" data-cmd="piccrop" title="${esc(t('Crop'))}">${ic('<path d="M6 2v14h14M2 6h14v14"/>')}</button>
         </div>
         <span class="rlabel">${esc(t('Picture'))}</span>
+      </div>
+      <div class="rgroup ctx" data-g="slide" hidden>
+        <div class="rrow">
+          <button class="rb wide press" data-pop="slidebg" title="${esc(t('Slide background colour'))}">${ic('<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="m3 15 5-5 4 4 3-3 6 6"/>')}${esc(t('Background'))}</button>
+          <button class="rb wide press" data-pop="design" title="${esc(t('Design: fonts and colours for every slide, and the footer'))}">${ic('<circle cx="12" cy="12" r="8"/><circle cx="9" cy="10" r="1.2"/><circle cx="14" cy="9" r="1.2"/><circle cx="15.5" cy="13.5" r="1.2"/>')}${esc(t('Design'))}</button>
+          <button class="rb wide press" data-pop="slidesize" title="${esc(t('Slide size'))}">${ic('<rect x="3" y="6" width="18" height="12" rx="1"/><path d="M7 10v4M17 10v4"/>')}${esc(t('Size'))}</button>
+        </div>
+        <div class="rrow">
+          <button class="rb press" data-cmd="slidedup" title="${esc(t('Duplicate this slide'))}">${ic('<rect x="8" y="8" width="12" height="10" rx="1"/><path d="M4 14V5h12"/>')}</button>
+          <button class="rb press" data-cmd="slidehide" data-state="hidden" title="${esc(t('Hide this slide when presenting'))}">${ic('<path d="M3 12s3-6 9-6 9 6 9 6-3 6-9 6-9-6-9-6z"/><path d="M4 4l16 16"/>')}</button>
+          <button class="rb press" data-cmd="slidesec" title="${esc(t('Start a section of the deck at this slide'))}">${ic('<path d="M4 6h16M4 12h10M4 18h16"/><path d="M17 10l3 2-3 2"/>')}</button>
+        </div>
+        <span class="rlabel">${esc(t('Slide'))}</span>
+      </div>
+      <div class="rgroup ctx" data-g="arrange" hidden>
+        <div class="rrow">
+          <button class="rb wide press" data-pop="align" title="${esc(t('Line up or space evenly (Shift+click boxes to pick several)'))}">${ic('<path d="M4 3v18"/><rect x="7" y="6" width="11" height="4" rx="1"/><rect x="7" y="14" width="7" height="4" rx="1"/>')}${esc(t('Align'))}</button>
+          <button class="rb wide press" data-pop="order" title="${esc(t('Bring to the front or send to the back'))}">${ic('<rect x="4" y="4" width="11" height="11" rx="1"/><rect x="9" y="9" width="11" height="11" rx="1"/>')}${esc(t('Order'))}</button>
+        </div>
+        <div class="rrow">
+          <button class="rb press" data-cmd="boxsize" title="${esc(t('Exact place and size'))}">${ic('<rect x="5" y="5" width="14" height="14" rx="1"/><path d="M9 9h6v6"/>')}</button>
+          <button class="rb press" data-cmd="selpane" title="${esc(t('Everything on this slide: pick, hide or show items'))}">${ic('<path d="M4 6h16M4 12h16M4 18h16"/><circle cx="19" cy="6" r="1"/>')}</button>
+        </div>
+        <span class="rlabel">${esc(t('Arrange'))}</span>
       </div>
       <div class="rgroup ctx" data-g="page" hidden>
         <div class="rrow">
@@ -323,7 +347,8 @@ function renderFrames() {
     // a document's spelling: checked in its own language (the system's dictionaries, offline), or not at all
     if (f.flow) { const fr = box.querySelector<HTMLElement>('.ork-frame')!; fr.spellcheck = f.flow.spell !== false; fr.lang = f.flow.lang ?? currentLang(); }
     box.classList.toggle('flowbox', !!f.flow);
-    box.classList.toggle('picked', selBox === f.id);
+    box.classList.toggle('picked', selBox === f.id || selMany.has(f.id));
+    box.hidden = hiddenBoxes.has(f.id);
     const ed = box.querySelector<HTMLElement>('.ork-frame')!;
     ed.style.fontFamily = cssStack(baseFamily);
     ed.style.background = f.fill || '';
@@ -350,6 +375,9 @@ function wireFrame(box: HTMLElement, id: string) {
   });
   // move by the grip, width by the right edge
   const drag = (el: HTMLElement, kind: 'move' | 'width') => el.addEventListener('pointerdown', e => {
+    /* Shift+click picks several boxes (for Align, Distribute and Order) */
+    if (e.shiftKey && kind === 'move') { e.preventDefault(); if (selBox && !selMany.size) selMany.add(selBox); if (selMany.has(id)) selMany.delete(id); else selMany.add(id); selBox = id; renderFrames(); updateRibbon(); return; }
+    if (!selMany.has(id)) selMany.clear();
     const f = page().frames.find(x => x.id === id);
     if (!f || f.lock) { selBox = id; renderFrames(); updateRibbon(); return; }
     e.preventDefault(); el.setPointerCapture(e.pointerId);
@@ -563,14 +591,22 @@ async function sectionForm() {
     { k: 'number', id: 'b', label: t('Bottom margin'), value: mar[3], min: 0, max: 300, unit: 'pt' },
     { k: 'text', id: 'start', label: t('Page numbers start at (empty: they go on)'), value: String((sid ? own?.start : fl.pageStart) ?? ''), raw: true },
     { k: 'select', id: 'fmt', label: t('Page numbers as'), value: (sid ? own?.fmt : fl.pageFmt) ?? 'decimal', raw: true, options: PAGE_FMTS.map(k => [k, fmtName[k]] as [string, string]) },
+    /* (the first section always has its own: this is for a later one, or the new one) */
     { k: 'check', id: 'own', label: t('Its own headers and footers (not those of the section before)'), value: !!own?.hf },
   ], t('Apply'), t('A section is a part of the document with its own margins, page numbers and headers, starting on a new page.'));
   if (!v) return;
   const start = String(v.start ?? '').trim();
   if (start && !/^\d{1,4}$/.test(start)) { toast(t('Type a whole number for where the page numbers start, or leave it empty.')); return; }
   const m: [number, number, number, number] = [Number(v.l), Number(v.t), Number(v.r), Number(v.b)];
+  /* the margins leave room for the text (an inch each way at least); the first section's left one is at most 200 pt */
+  const [pw, ph] = flowSize(fl);
+  if (!m.every(Number.isFinite) || pw - m[0] - m[2] < 72 || ph - m[1] - m[3] < 72 || (!sid && !v.new && m[0] > 200)) { toast(t('These margins leave too little room for the text.'), 'bad'); return; }
   let target = sid;
   if (v.new) {
+    /* back where the cursor was before the form opened; a section starts between paragraphs, not in a list or table */
+    W.restoreSel();
+    const at = getSelection()?.anchorNode, host = at && (at.nodeType === 1 ? at as Element : at.parentElement);
+    if (host?.closest('li, td, th')) { toast(t('Put the cursor in a paragraph outside lists and tables to start a section there.')); return; }
     /* the new section's first paragraph carries its paper (that of the section it is cut from) and its id */
     const ed = docEditor(), prevMark = chain.length ? ed?.querySelector<HTMLElement>(`[data-sid="${CSS.escape(sid)}"]`)?.dataset.sect : undefined;
     const paper = prevMark ?? `${fl.paper ?? 'a4'}${fl.landscape ? '-land' : ''}`;
@@ -764,6 +800,11 @@ function run(cmd: string) {
     return;
   }
   if (cmd === 'section') { void sectionForm(); return; }
+  if (cmd === 'slidedup') { void duplicateSlide(); return; }
+  if (cmd === 'slidehide') { change(q => { if (q.hidden) delete q.hidden; else q.hidden = true; }); toast(page().hidden ? t('This slide is left out when presenting.') : t('This slide is shown when presenting.')); updateRibbon(); return; }
+  if (cmd === 'slidesec') { void sectionName(); return; }
+  if (cmd === 'boxsize') { void boxSizeForm(); return; }
+  if (cmd === 'selpane') { selectionPane(); return; }
   if (cmd === 'picrotl' || cmd === 'picrotr' || cmd === 'picflip' || cmd === 'piccrop') { void picCommand(cmd); return; }
   if (cmd === 'pnum') { change(q => { const f = flowFrame(q); if (f) f.flow!.numbers = !f.flow!.numbers; }); return; }
   if (cmd === 'pbreak') { if (W.restoreSel() || W.activeFrame()) { W.insertHtml('<p data-break="1" style="break-before:page;margin:0"><br></p>'); after(); } return; }
@@ -823,7 +864,7 @@ async function insertCitation() {
   const list = f0.flow!.sources ?? [];
   const { askForm } = await import('../app/form'), S = await import('../office/sources');
   const v = await askForm(t('Citation'), [
-    ...(list.length ? [{ k: 'select' as const, id: 'tag', label: t('Work'), value: list[0].tag, raw: true, options: [['', t('A new work')] as [string, string], ...list.map(x => [x.tag, `${x.author || x.title} (${x.year || 'n.d.'})`] as [string, string])] }] : []),
+    ...(list.length ? [{ k: 'select' as const, id: 'tag', label: t('Work'), value: '', raw: true, options: [['', t('A new work')] as [string, string], ...list.map(x => [x.tag, `${x.author || x.title} (${x.year || 'n.d.'})`] as [string, string])] }] : []),
     { k: 'text', id: 'author', label: t('Authors (Last, First; Last, First)'), value: '', raw: true },
     { k: 'text', id: 'title', label: t('Title'), value: '', raw: true },
     { k: 'text', id: 'year', label: t('Year'), value: '', raw: true },
@@ -894,10 +935,163 @@ async function fillField(cc: HTMLElement) {
   if (cc.dataset.cc === 'date') {
     const v = await askForm(cc.dataset.ccTitle || t('Date'), [{ k: 'text', id: 'd', label: t('Date (year-month-day)'), value: cc.dataset.ccOn ?? new Date().toISOString().slice(0, 10), raw: true }], t('Apply'));
     const d = String(v?.d ?? '').trim(); if (!v) return;
-    if (!/^\d{4}-\d\d-\d\d$/.test(d) || Number.isNaN(Date.parse(d))) { toast(t('Type the date as year-month-day, such as 2026-03-31.')); return; }
+    const [yy, mm, dd] = d.split('-').map(Number), real = new Date(Date.UTC(yy, mm - 1, dd));
+    if (!/^\d{4}-\d\d-\d\d$/.test(d) || real.getUTCFullYear() !== yy || real.getUTCMonth() !== mm - 1 || real.getUTCDate() !== dd) { toast(t('Type the date as year-month-day, such as 2026-03-31.')); return; }
     cc.dataset.ccOn = d; cc.textContent = d; done();
   }
 }
+/** Several text boxes picked together (Shift+click on their grips), for Align, Distribute and Order. */
+const selMany = new Set<string>();
+/** The boxes the arranging tools work on: those picked together, else the one picked. */
+const picked = () => (selMany.size > 1 ? [...selMany] : selBox ? [selBox] : []);
+const slideSize = () => ({ w: pageW, h: pageH });
+async function slideTool(kind: string, v: string) {
+  const S = await import('../office/slide-tools');
+  if (kind === 'slidebg') {
+    const all = !!root.querySelector<HTMLInputElement>('.pop [data-bgall]')?.checked, n = controller.current(docId()).pageCount;
+    const put = (q: DPage, i: number) => {
+      q.covers = q.covers.filter(c => !c.id.startsWith('CV:bg'));
+      if (v !== 'none') { const z = slideSize(); void i; q.covers.unshift({ id: `CV:bg${Math.random().toString(36).slice(2, 8)}`, x: 0, y: 0, w: z.w, h: z.h, fill: v }); }
+    };
+    if (all) for (let i = 0; i < n; i++) drawings.change(docId(), i, q => put(q, i)); else change(q => put(q, state.currentPage));
+    return;
+  }
+  if (kind === 'slidesize') { await resizeDeck(S.SLIDE_SIZES.find(z => z.id === v)!); return; }
+  const ids = new Set(picked()); if (!ids.size) { toast(t('Pick a box first.')); return; }
+  if (kind === 'order') { change(q => { q.frames = S.reorder(q.frames, ids, v as 'front'); }); return; }
+  const z = slideSize();
+  change(q => {
+    const items = q.frames.filter(f => ids.has(f.id) && !f.lock);
+    if (v === 'dist-h' || v === 'dist-v') { if (!S.distribute(items, v === 'dist-h')) toast(t('Pick three or more boxes (Shift+click) to space them evenly.')); }
+    else S.alignItems(items, v as 'left', z);
+  });
+}
+/** The designs offered (loaded with the slide tools; empty until then). */
+let themeList: import('../office/slide-tools').DeckTheme[] = [];
+const THEME_LIST = () => themeList;
+void import('../office/slide-tools').then(S => { themeList = S.THEMES; });
+/** A design on every slide: its fonts and colours on the text, its background, kept with the deck for PowerPoint. */
+async function applyDesign(name: string) {
+  const S = await import('../office/slide-tools'), th = S.THEMES.find(x => x.name === name); if (!th) return;
+  const id = docId(), n = controller.current(id).pageCount, z = slideSize();
+  for (let i = 0; i < n; i++) drawings.change(id, i, q => {
+    /* (text from the master or kept as PowerPoint wrote it is left as it is) */
+    for (const f of q.frames) if (!/^(LY|KP)/.test(f.id)) f.html = S.themeHtml(f.html, th);
+    q.covers = q.covers.filter(c => !c.id.startsWith('CV:bg'));
+    q.covers.unshift({ id: `CV:bg${Math.random().toString(36).slice(2, 8)}`, x: 0, y: 0, w: z.w, h: z.h, fill: th.bg });
+    if (i === 0) q.theme = { ...th, ...(q.theme?.footer !== undefined ? { footer: q.theme.footer } : {}), ...(q.theme?.numbers ? { numbers: true } : {}) };
+  });
+  layer.querySelectorAll<HTMLElement>('.ork-frame').forEach(e => delete e.dataset.src);
+  refresh('doc');
+}
+/** The deck's footer: words and slide numbers at the foot of every slide. */
+async function footerForm() {
+  const id = docId(), first = drawings.page(id, 0).theme;
+  const { askForm } = await import('../app/form');
+  const v = await askForm(t('Footer and slide numbers'), [
+    { k: 'text', id: 'text', label: t('Footer'), value: first?.footer ?? '', raw: true },
+    { k: 'check', id: 'num', label: t('Slide numbers'), value: !!first?.numbers },
+  ], t('Apply to all slides'));
+  if (!v) return;
+  const S = await import('../office/slide-tools'), n = controller.current(id).pageCount, z = slideSize(), text = String(v.text ?? '').replace(/[\u0000-\u001f]/g, ' ').slice(0, 200);
+  for (let i = 0; i < n; i++) drawings.change(id, i, q => {
+    q.frames = [...q.frames.filter(f => !f.id.startsWith('FT:')), ...S.footerFrames(text, !!v.num, i + 1, z, q.theme?.text ?? drawings.page(id, 0).theme?.text)];
+    if (i === 0) q.theme = { ...(q.theme ?? { name: '', head: 'Noto Sans', body: 'Noto Sans', text: '#16181D', accent: '#1F5FD6', bg: '#FFFFFF' }), footer: text, numbers: !!v.num || undefined };
+  });
+  refresh('doc');
+}
+/** Every slide made another size, with what is on them scaled to fit and centred. */
+async function resizeDeck(to: { w: number; h: number }) {
+  const id = docId(), n = controller.current(id).pageCount;
+  const from = slideSize();
+  if (Math.abs(from.w - to.w) < 0.5 && Math.abs(from.h - to.h) < 0.5) return;
+  const { PDFDocument } = await import('pdf-lib'), S = await import('../office/slide-tools');
+  await controller.apply(id, {
+    kind: 'resize-pages', label: t('Changed the slide size'),
+    async run(bytes) {
+      const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+      for (const pg of doc.getPages()) {
+        const w = pg.getWidth(), h = pg.getHeight(), k = Math.min(to.w / w, to.h / h);
+        pg.scaleContent(k, k); pg.translateContent((to.w - w * k) / 2, (to.h - h * k) / 2);
+        pg.setSize(to.w, to.h); pg.setMediaBox(0, 0, to.w, to.h); pg.setCropBox(0, 0, to.w, to.h);
+      }
+      return doc.save();
+    },
+  });
+  const k = Math.min(to.w / from.w, to.h / from.h);
+  for (let i = 0; i < n; i++) drawings.change(id, i, q => S.scalePage(q, k, (to.w - from.w * k) / 2, (to.h - from.h * k) / 2, to));
+  refresh('doc', 'status');
+}
+/** A copy of this slide after it, with its own text boxes and shapes. */
+async function duplicateSlide() {
+  const id = docId(), at = state.currentPage + 1, src = structuredClone(page());
+  const { PDFDocument } = await import('pdf-lib');
+  await controller.apply(id, {
+    kind: 'insert-blank', label: t('Duplicated the slide'),
+    async run(bytes) {
+      const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+      const [copy] = await doc.copyPages(doc, [state.currentPage]);
+      doc.insertPage(at, copy);
+      return doc.save();
+    },
+  });
+  const map: number[] = [];
+  for (let i = 0; i < controller.current(id).pageCount; i++) map[i] = i >= at ? i + 1 : i;
+  for (const i of drawings.allPages(id).keys()) map[i] ??= i >= at ? i + 1 : i;
+  drawings.remap(id, map);
+  /* every item gets a new id, and builds point at the new ids */
+  const ren = new Map<string, string>(), fresh = (old: string) => { const n = `${old.split(':')[0]}:${Math.random().toString(36).slice(2, 10)}`; ren.set(old, n); return n; };
+  for (const k of ['frames', 'pics', 'covers', 'boxes', 'texts', 'ink', 'tables', 'notes'] as const) for (const it of src[k] as { id: string }[]) it.id = fresh(it.id);
+  src.links = src.links.map(l => ({ ...l, id: fresh(l.id), a: ren.get(l.a) ?? l.a, b: ren.get(l.b) ?? l.b }));
+  if (src.builds) src.builds = src.builds.map(b => ({ ...b, ids: b.ids.map(i => ren.get(i) ?? i) }));
+  delete src.slide; delete src.section;
+  drawings.change(id, at, q => Object.assign(q, src));
+  state.currentPage = at;
+  refresh('doc', 'status');
+}
+/** A section of the deck starting at this slide: its name (empty takes it away). */
+async function sectionName() {
+  const { askForm } = await import('../app/form');
+  const v = await askForm(t('Section'), [{ k: 'text', id: 'name', label: t('Section name (empty: no section starts here)'), value: page().section ?? '', raw: true }], t('Apply'), t('Sections group the slides of a long deck; PowerPoint shows them in its slide list.'));
+  if (!v) return;
+  const name = String(v.name ?? '').trim().replace(/[\u0000-\u001f<>]/g, '').slice(0, 60);
+  change(q => { if (name) q.section = name; else delete q.section; });
+}
+/** The picked box's place and size, typed exactly. */
+async function boxSizeForm() {
+  const f = page().frames.find(x => x.id === selBox); if (!f) { toast(t('Pick a box first.')); return; }
+  const { askForm } = await import('../app/form');
+  const v = await askForm(t('Exact place and size'), [
+    { k: 'number', id: 'x', label: t('From the left'), value: Math.round(f.x * 10) / 10, unit: 'pt' },
+    { k: 'number', id: 'y', label: t('From the top'), value: Math.round(f.y * 10) / 10, unit: 'pt' },
+    { k: 'number', id: 'w', label: t('Width'), value: Math.round(f.w * 10) / 10, min: 10, max: 5000, unit: 'pt' },
+  ], t('Apply'), t('The height follows the text in the box.'));
+  if (!v) return;
+  const n = (k: string) => Number(v[k]);
+  if (![n('x'), n('y'), n('w')].every(Number.isFinite)) return;
+  change(q => { const x = q.frames.find(y => y.id === f.id); if (x && !x.lock) { x.x = n('x'); x.y = n('y'); x.w = Math.max(10, n('w')); } });
+  requestAnimationFrame(() => measure(f.id));
+}
+/** Everything on the slide in a list, front to back: pick one, hide or show it while working. */
+function selectionPane() {
+  document.querySelector('.selpane')?.remove();
+  const p = page(), pane = document.createElement('div');
+  pane.className = 'menu selpane'; pane.setAttribute('role', 'dialog'); pane.setAttribute('aria-label', t('On this slide'));
+  const name = (f: DFrame) => (f.html.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40) || (/<img\b/.test(f.html) ? t('Picture') : t('Text box')));
+  pane.innerHTML = `<p class="mhead">${esc(t('On this slide'))}</p>${[...p.frames].reverse().map(f => `<div class="selrow"><button class="pitem" data-pick="${esc(f.id)}"${selBox === f.id ? ' aria-current="true"' : ''}>${esc(name(f))}</button><button class="iconbtn" data-eye="${esc(f.id)}" aria-pressed="${!hiddenBoxes.has(f.id)}" aria-label="${esc(hiddenBoxes.has(f.id) ? t('Show') : t('Hide'))}">${ic(hiddenBoxes.has(f.id) ? '<path d="M3 12s3-6 9-6 9 6 9 6-3 6-9 6-9-6-9-6z"/><path d="M4 4l16 16"/>' : '<path d="M3 12s3-6 9-6 9 6 9 6-3 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="2.5"/>')}</button></div>`).join('') || `<p class="hint">${esc(t('Nothing on this slide yet.'))}</p>`}`;
+  root.append(pane);
+  const b = root.querySelector<HTMLElement>('[data-cmd="selpane"]')!.getBoundingClientRect(), host = root.getBoundingClientRect();
+  Object.assign(pane.style, { position: 'absolute', left: `${Math.max(8, b.left - host.left - 160)}px`, top: `${b.bottom - host.top + 4}px`, zIndex: '20' });
+  pane.addEventListener('click', e => {
+    const pk = (e.target as HTMLElement).closest<HTMLElement>('[data-pick]')?.dataset.pick, eye = (e.target as HTMLElement).closest<HTMLElement>('[data-eye]')?.dataset.eye;
+    if (pk) { selBox = pk; selMany.clear(); renderFrames(); updateRibbon(); selectionPane(); }
+    if (eye) { if (hiddenBoxes.has(eye)) hiddenBoxes.delete(eye); else hiddenBoxes.add(eye); renderFrames(); selectionPane(); }
+  });
+  const close = (ev: Event) => { if (!pane.contains(ev.target as Node) && !(ev.target as HTMLElement).closest?.('[data-cmd="selpane"]')) { pane.remove(); removeEventListener('pointerdown', close, true); } };
+  addEventListener('pointerdown', close, true);
+}
+/** Boxes hidden while working on the slide (the selection pane's eye): only out of view here, still saved and shown. */
+const hiddenBoxes = new Set<string>();
 /** The picture the Picture tools work on (the last one clicked in the text). */
 let picSel: HTMLImageElement | null = null;
 /** A picture changed: kept, and its text box saved. */
@@ -943,6 +1137,10 @@ function updateRibbon() {
   }
   const box = selBox ? page().frames.find(x => x.id === selBox && !x.flow) : null;
   $('[data-g="box"]', root)!.hidden = !box;
+  const deck = !docMode() && !!state.activeDoc;
+  $('[data-g="slide"]', root)!.hidden = !deck;
+  $('[data-g="arrange"]', root)!.hidden = !deck || !box;
+  if (deck) set('hidden', !!page().hidden);
   if (picSel && !picSel.isConnected) picSel = null;
   $('[data-g="pic"]', root)!.hidden = !picSel;
   const fl = docMode() ? flowFrame(page()) : undefined;
@@ -1064,6 +1262,11 @@ function popHtml(kind: string): string {
     case 'saveas': return `<button class="pitem" data-v="commit"><b>${esc(docMode() ? t('Update pages') : t('Put into PDF'))}</b><small>${esc(t('without saving'))}</small></button><button class="pitem" data-v="pdf"><b>PDF</b><small>.pdf</small></button><button class="pitem" data-v="word"><b>Word</b><small>.docx</small></button><button class="pitem" data-v="ppt"><b>PowerPoint</b><small>.pptx</small></button><button class="pitem" data-v="excel"><b>${esc(t('Excel (tables)'))}</b><small>.xlsx</small></button>`;
     case 'tborders': return ['all', 'outside', 'inside', 'top', 'bottom', 'left', 'right', 'none'].map(k => `<button class="pitem" data-v="${k}">${esc(({ all: t('All borders'), outside: t('Outside borders'), inside: t('Inside borders'), top: t('Top border'), bottom: t('Bottom border'), left: t('Left border'), right: t('Right border'), none: t('No borders') } as Record<string, string>)[k])}</button>`).join('');
     case 'ccins': return (['text', 'drop', 'date', 'check'] as const).map(k => `<button class="pitem" data-v="${k}">${esc(({ text: t('Text to fill in'), drop: t('List to choose from'), date: t('Date'), check: t('Check box') })[k])}</button>`).join('') + `<hr><button class="pitem" data-v="eq">${esc(t('Equation…'))}</button><button class="pitem" data-v="cite">${esc(t('Citation…'))}</button><button class="pitem" data-v="bib">${esc(t('Bibliography'))}</button>`;
+    case 'slidebg': return `<div class="swatches">${['#FFFFFF', '#F5F3EE', '#EEF1F6', '#16181D', '#1F3A5F', '#3B7A57', '#A6321F', '#B7791F'].map(c => `<button class="swatch-sm press" data-v="${c}" style="background:${c}" aria-label="${c}"></button>`).join('')}</div><button class="pitem" data-v="none">${esc(t('No background colour'))}</button><label class="pitem"><input type="checkbox" data-bgall> ${esc(t('On every slide'))}</label>`;
+    case 'design': return `${THEME_LIST().map(th => `<button class="pitem" data-v="${esc(th.name)}"><span style="display:flex;gap:8px;align-items:center"><span style="width:44px;height:26px;border-radius:4px;border:1px solid var(--line);background:${th.bg};display:inline-flex;align-items:center;justify-content:center;font-family:'${th.head}';color:${th.accent};font-weight:700">Aa</span>${esc(th.name)}</span></button>`).join('')}<hr><button class="pitem" data-v="footer">${esc(t('Footer and slide numbers…'))}</button>`;
+    case 'slidesize': return [['wide', t('Widescreen (16:9)')], ['standard', t('Standard (4:3)')], ['a4', t('A4, on its side')], ['letter', t('Letter, on its side')]].map(([k, l]) => `<button class="pitem" data-v="${k}">${esc(l)}</button>`).join('');
+    case 'align': return [['left', t('Align left')], ['center', t('Align centre')], ['right', t('Align right')], ['top', t('Align top')], ['middle', t('Align middle')], ['bottom', t('Align bottom')]].map(([k, l]) => `<button class="pitem" data-v="${k}">${esc(l)}</button>`).join('') + `<hr><button class="pitem" data-v="dist-h">${esc(t('Space evenly across'))}</button><button class="pitem" data-v="dist-v">${esc(t('Space evenly down'))}</button>`;
+    case 'order': return [['front', t('Bring to front')], ['forward', t('Bring forward')], ['backward', t('Send backward')], ['back', t('Send to back')]].map(([k, l]) => `<button class="pitem" data-v="${k}">${esc(l)}</button>`).join('');
     case 'picwrap': { const w = picSel ? (picSel.dataset.wrap ?? 'inline') : ''; return (['inline', 'left', 'right'] as const).map(k => `<button class="pitem" data-v="${k}" aria-pressed="${w === k}">${esc(({ inline: t('In line with the text'), left: t('On the left, text round it'), right: t('On the right, text round it') })[k])}</button>`).join(''); }
     case 'picsize': return [25, 33, 50, 75, 100].map(k => `<button class="pitem" data-v="${k}">${esc(t('{n}% of the text width', { n: k }))}</button>`).join('');
     case 'tmore': return [['splittable', t('Split the table here')], ['distrows', t('Distribute rows')], ['fitwin', t('AutoFit to the page')], ['fitcon', t('AutoFit to the contents')], ['fitfix', t('Fixed column widths')], ['sortaz', t('Sort rows A to Z')], ['sortza', t('Sort rows Z to A')], ['caption', t('Add a caption')], ['totext', t('Convert to text')]].map(([k, l]) => `<button class="pitem" data-v="${k}">${esc(l)}</button>`).join('');
@@ -1111,6 +1314,8 @@ function applyPop(kind: string, v: string) {
     if (kind === 'paper') void commitDrawings(docId(), 'editable', true).then(() => loadPage()); else void loadPage();
     return;
   }
+  if (kind === 'design') { void (v === 'footer' ? footerForm() : applyDesign(v)); return; }
+  if (kind === 'slidebg' || kind === 'slidesize' || kind === 'align' || kind === 'order') { void slideTool(kind, v); return; }
   if (kind === 'ccins' && v === 'eq') { void insertEquation(); return; }
   if (kind === 'ccins' && (v === 'cite' || v === 'bib')) { void (v === 'cite' ? insertCitation() : insertBibliography()); return; }
   if (kind === 'ccins') { void insertField(v as 'text' | 'drop' | 'date' | 'check'); return; }
@@ -1219,7 +1424,8 @@ async function insertChart() {
   const { chartFromFile } = await import('../office/chart-from-file');
   const c = await chartFromFile();
   if (!c) return;
-  const img = `<img src="${c.src}" alt="${esc(c.title)}" style="width:${Math.round(Math.min(c.w, pageW - 160))}px;max-width:100%">`;
+  /* (its numbers go with the picture, so PowerPoint gets a chart of its own) */
+  const img = `<img src="${c.src}" alt="${esc(c.title)}"${c.spec ? ` data-chart="${esc(JSON.stringify(c.spec)).replace(/"/g, '&quot;')}"` : ''} style="width:${Math.round(Math.min(c.w, pageW - 160))}px;max-width:100%">`;
   if (W.restoreSel()) { W.insertHtml(img); after(); }
   else newFrame(60, 80, Math.min(c.w, pageW - 120), `<p style="margin:0">${img}</p>`);
 }
@@ -1257,6 +1463,13 @@ function replaceAll() {
 function onKey(e: KeyboardEvent) {
   if (state.workspace === 'edit' && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'h') {
     const b = $('[data-pop="replace"]', root); if (b) { e.preventDefault(); e.stopImmediatePropagation(); openPop('replace', b); } return;
+  }
+  /* a slide's picked boxes move with the arrow keys (Shift: 10 points), when no text is being typed */
+  if (state.workspace === 'edit' && !docMode() && selBox && /^Arrow(Left|Right|Up|Down)$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey && !(document.activeElement as HTMLElement | null)?.isContentEditable && !(document.activeElement instanceof HTMLInputElement) && !(document.activeElement instanceof HTMLTextAreaElement)) {
+    e.preventDefault(); e.stopImmediatePropagation();
+    const d = e.shiftKey ? 10 : 1, ids = new Set(picked());
+    change(q => { for (const f of q.frames) if (ids.has(f.id) && !f.lock) { if (e.key === 'ArrowLeft') f.x -= d; else if (e.key === 'ArrowRight') f.x += d; else if (e.key === 'ArrowUp') f.y -= d; else f.y += d; } });
+    return;
   }
   if (state.workspace !== 'edit' || !W.activeFrame()) return;
   const mod = e.ctrlKey || e.metaKey;

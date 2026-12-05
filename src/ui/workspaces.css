@@ -1993,3 +1993,4 @@ body.audience-page.black .stage { visibility: hidden; }
 .finishmenu .estep { display: flex; justify-content: space-between; gap: 12px; padding: 4px 10px; font-size: 12px; }
 .finishmenu .estep code { font-family: "Noto Sans Mono", Consolas, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ork-frame img.picsel { outline: 2px solid var(--accent); outline-offset: 2px; }
+.selpane { max-height: 60vh; overflow: auto; min-width: 260px; } .selpane .selrow { display: flex; align-items: center; gap: 4px; } .selpane .selrow .pitem { flex: 1; } .selpane [aria-current="true"] { font-weight: 600; }

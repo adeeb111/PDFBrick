@@ -1,7 +1,7 @@
 // "Chart from Excel": pick a spreadsheet, choose the cells and the kind of chart, and get a picture of the chart for a
 // drawing or a document. A workbook kept in a project can chart live instead (Sheets ▸ Chart ▸ Brick).
 import { esc, toast, readFiles } from '../app/dom';
-import { chartSvg, chartData, chartPng, chartName, type ChartType } from './chart';
+import { chartSvg, chartData, chartPng, chartName, type ChartType, type ChartData } from './chart';
 import { Calc, show, addr, parseRef } from './formula';
 import { newSheet, key, used, formulaCells, parseDelimited, guessSeparator, readXlsx, type Sheet } from './sheet-io';
 import { decodeText } from '../formats/registry';
@@ -34,7 +34,7 @@ export function pickBook(): Promise<{ name: string; book: Sheet[] } | null> {
 }
 
 /** Asks for a spreadsheet and a chart; resolves to the chart as a PNG, or null when cancelled. */
-export async function chartFromFile(): Promise<{ src: string; w: number; h: number; title: string; origin: { file: string; where: string; at: number } } | null> {
+export async function chartFromFile(): Promise<{ src: string; w: number; h: number; title: string; origin: { file: string; where: string; at: number }; spec?: { type: ChartType; title: string; data: ChartData } } | null> {
   const got = await pickBook();
   if (!got) return null;
   const sheets = got.book.filter(s => used(s).rows);
@@ -88,14 +88,14 @@ export async function chartFromFile(): Promise<{ src: string; w: number; h: numb
     const form = wrap.querySelector('form')!, prev = wrap.querySelector<HTMLElement>('.chartprev')!;
     const rangeIn = wrap.querySelector<HTMLInputElement>('#ch-range')!;
     pick = wrap.querySelector<HTMLSelectElement>('#ch-sheet');
-    let svg = '';
+    let svg = '', data: ChartData | null = null;
     const draw = () => {
       const c = cells();
       const d = c ? chartData(c, numOf) : null;
       if (!d || !d.series.length) { svg = ''; prev.innerHTML = `<p class="hint">${c ? t('No numbers in these cells to chart.') : t('Write the cells like A1:D12 or Sheet2!A1:D12.')}</p>`; return; }
       // percentages are charted in percent points, so the axis says %
       if (c!.some(r => r.some(v => /%\s*$/.test(v)))) d.unit = '%';
-      svg = chartSvg(type, d, title, W, H);
+      svg = chartSvg(type, d, title, W, H); data = d;
       prev.innerHTML = svg + (cut ? `<p class="hint">${t('Only the first {rows} rows and {cols} columns of these cells are charted.', { rows: MAX_R, cols: MAX_C })}</p>` : '');
     };
     wrap.querySelector<HTMLSelectElement>('#ch-sheet')?.addEventListener('change', e => { sheet = sheets[Number((e.target as HTMLSelectElement).value)]; range = whole(sheet); rangeIn.value = range; draw(); });
@@ -114,7 +114,7 @@ export async function chartFromFile(): Promise<{ src: string; w: number; h: numb
     form.addEventListener('submit', async e => {
       e.preventDefault();
       if (!svg) { rangeIn.focus(); return; }
-      done({ ...(await chartPng(svg)), title, origin: { file: got.name, where: `${sheet.name} ${range}`, at: Date.now() } });
+      done({ ...(await chartPng(svg)), title, origin: { file: got.name, where: `${sheet.name} ${range}`, at: Date.now() }, ...(data ? { spec: { type, title, data } } : {}) });
     });
     draw();
     rangeIn.focus(); rangeIn.select();

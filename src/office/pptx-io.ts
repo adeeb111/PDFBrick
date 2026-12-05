@@ -6,6 +6,7 @@ import { x, EMU, XML, zip, coreProps } from '../rebuild/ooxml';
 import { bbOf, uid, emptyPage, type DPage, type DFrame, type DBox, type TransitionKind } from '../draw/model';
 import { linkRoute } from '../draw/display';
 import { chartFromXml } from './chart';
+import { readSpec, chartPart } from './chart-part';
 import { sanitizeHtml } from '../text/sanitize';
 import { cssStack } from '../text/fonts';
 import { t } from '../i18n/i18n';
@@ -183,7 +184,10 @@ export function slidesToPptx(pages: DPage[], size: { w: number; h: number }, tit
     };
     const bg = backgrounds[i];
     if (bg) { let b = ''; for (let k = 0; k < bg.length; k += 32768) b += String.fromCharCode(...bg.subarray(k, k + 32768)); sp += pic(`data:image/jpeg;base64,${btoa(b)}`, 0, 0, size.w, size.h); }
-    for (const c of p.covers) sp += `<p:sp><p:nvSpPr><p:cNvPr id="${id++}" name="Cover"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>${xfrm(c.x, c.y, c.w, c.h)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="${hex6(c.fill)}"/></a:solidFill><a:ln><a:noFill/></a:ln></p:spPr></p:sp>`;
+    /* the slide's background: PowerPoint's own, not a shape */
+    const bgc = p.covers.find(c => c.id.startsWith('CV:bg') && c.x <= 0.5 && c.y <= 0.5 && c.w >= size.w - 1 && c.h >= size.h - 1);
+    const bgXml = bgc ? `<p:bg><p:bgPr><a:solidFill><a:srgbClr val="${hex6(bgc.fill)}"/></a:solidFill><a:effectLst/></p:bgPr></p:bg>` : '';
+    for (const c of p.covers) if (c !== bgc) sp += `<p:sp><p:nvSpPr><p:cNvPr id="${id++}" name="Cover"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>${xfrm(c.x, c.y, c.w, c.h)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="${hex6(c.fill)}"/></a:solidFill><a:ln><a:noFill/></a:ln></p:spPr></p:sp>`;
     for (const im of p.pics) sp += pic(im.src, im.x, im.y, im.w, im.h);
     for (const b of p.boxes) {
       const bb = bbOf(b), geom = b.shape === 'circle' || b.shape === 'stamp' ? 'ellipse' : b.shape === 'cloud' ? 'cloud' : b.shape === 'diamond' ? 'diamond' : b.shape === 'slant' ? 'parallelogram' : 'roundRect';
@@ -217,6 +221,15 @@ export function slidesToPptx(pages: DPage[], size: { w: number; h: number }, tit
       rels.push(`<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${x(url)}" TargetMode="External"/>`); return rid;
     };
     const frame = (f: DFrame) => {
+      /* a chart put in from Excel: PowerPoint's own chart, with its numbers, so it can be changed there */
+      const only = /^\s*(?:<p\b[^>]*>)?\s*<img\b[^>]*\bdata-chart="([^"]*)"[^>]*>\s*(?:<\/p>)?\s*$/.exec(f.html);
+      const spec = only ? readSpec(only[1].replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')) : null;
+      if (spec) {
+        const n = Object.keys(files).filter(k => /^ppt\/charts\/chart\d+\.xml$/.test(k)).length + 1, rid = `rIdC${n}`;
+        files[`ppt/charts/chart${n}.xml`] = chartPart(spec);
+        rels.push(`<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="../charts/chart${n}.xml"/>`);
+        return `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="${id++}" name="Chart ${n}"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="${EMU(f.x)}" y="${EMU(f.y)}"/><a:ext cx="${EMU(Math.max(20, f.w))}" cy="${EMU(Math.max(20, f.h || f.w * 0.6))}"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="${rid}"/></a:graphicData></a:graphic></p:graphicFrame>`;
+      }
       const tables: { el: HTMLTableElement; before: number }[] = [], paras = htmlParas(f.html, tables, link);
       if (!tables.length) return textFrame(f, paras);
       let out = paras ? textFrame(f, paras) : '';
@@ -238,10 +251,10 @@ export function slidesToPptx(pages: DPage[], size: { w: number; h: number }, tit
       const path = k.pts.map((q, j) => `<a:${j ? 'lnTo' : 'moveTo'}><a:pt x="${EMU(q[0] - X)}" y="${EMU(q[1] - Y)}"/></a:${j ? 'lnTo' : 'moveTo'}>`).join('');
       sp += `<p:sp><p:nvSpPr><p:cNvPr id="${id++}" name="Ink"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>${xfrm(X, Y, W, H)}<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l="0" t="0" r="r" b="b"/><a:pathLst><a:path w="${EMU(W)}" h="${EMU(H)}" fill="none">${path}</a:path></a:pathLst></a:custGeom><a:noFill/><a:ln w="${EMU(k.kind === 'hl' ? 12 : (k.pts[0][2] || 2))}" cap="rnd"><a:solidFill><a:srgbClr val="${hex6(k.col)}">${k.kind === 'hl' ? '<a:alpha val="35000"/>' : ''}</a:srgbClr></a:solidFill><a:round/>${k.kind === 'arrow' ? '<a:tailEnd type="triangle"/>' : ''}</a:ln></p:spPr></p:sp>`;
     }
-    files[`ppt/slides/slide${i + 1}.xml`] = `${XML}<p:sld ${NS}><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>${sp}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>${transitionXml(all.transition)}</p:sld>`;
+    files[`ppt/slides/slide${i + 1}.xml`] = `${XML}<p:sld ${NS}${all.hidden ? ' show="0"' : ''}><p:cSld>${bgXml}<p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>${sp}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>${transitionXml(all.transition)}</p:sld>`;
     files[`ppt/slides/_rels/slide${i + 1}.xml.rels`] = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rels.join('')}</Relationships>`;
   });
-  return packPptx(files, pages.length, size, title);
+  return packPptx(files, pages.length, size, title, pages.map(q => q.section), pages[0]?.theme);
 }
 
 /** A slide's transition as PowerPoint writes it (speed from its length). */
@@ -251,20 +264,31 @@ function transitionXml(tr?: DPage['transition']): string {
   const dir = tr.dir && (tr.kind === 'push' || tr.kind === 'wipe' || tr.kind === 'cover') ? ` dir="${tr.dir}"` : '';
   return `<p:transition spd="${spd}"><p:${tr.kind}${dir}/></p:transition>`;
 }
+/** The deck's sections (PowerPoint 2010's p14:sectionLst): each named section and the slides in it, from the slide
+ *  that starts it to the next one. Slides before the first named one are in a section of their own. */
+function sectionsXml(names: (string | undefined)[], n: number): string {
+  if (!names.some(Boolean)) return '';
+  const groups: { name: string; ids: number[] }[] = [];
+  for (let i = 0; i < n; i++) { if (names[i] || !groups.length) groups.push({ name: names[i] || 'Default Section', ids: [] }); groups[groups.length - 1].ids.push(256 + i); }
+  const guid = (k: number) => `{${(0x1A2B3C4D + k).toString(16).toUpperCase().padStart(8, '0')}-0000-4000-8000-${String(k).padStart(12, '0')}}`;
+  return `<p:extLst><p:ext uri="{521415D9-36F7-43E2-AB2F-B90AF26B5E84}"><p14:sectionLst xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main">${groups.map((g, k) => `<p14:section name="${x(g.name)}" id="${guid(k)}"><p14:sldIdLst>${g.ids.map(id => `<p14:sldId id="${id}"/>`).join('')}</p14:sldIdLst></p14:section>`).join('')}</p14:sectionLst></p:ext></p:extLst>`;
+}
 /** Wraps slides with the parts every .pptx needs (master, layout, theme). */
-export function packPptx(files: Record<string, string | Uint8Array>, n: number, size: { w: number; h: number }, title: string): Uint8Array {
+export function packPptx(files: Record<string, string | Uint8Array>, n: number, size: { w: number; h: number }, title: string, sections: (string | undefined)[] = [], theme?: DPage['theme']): Uint8Array {
   const slides = Array.from({ length: n }, (_, i) => `slide${i + 1}.xml`);
   // speaker notes need a notes master (with a theme of its own)
   const notes = Object.keys(files).filter(k => /^ppt\/notesSlides\/notesSlide\d+\.xml$/.test(k));
   const cx = Math.max(914400, Math.min(51206400, EMU(size.w))), cy = Math.max(914400, Math.min(51206400, EMU(size.h)));
-  files['ppt/presentation.xml'] = `${XML}<p:presentation ${NS}><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rIdM"/></p:sldMasterIdLst>${notes.length ? '<p:notesMasterIdLst><p:notesMasterId r:id="rIdNM"/></p:notesMasterIdLst>' : ''}<p:sldIdLst>${slides.map((_, i) => `<p:sldId id="${256 + i}" r:id="rIdS${i + 1}"/>`).join('')}</p:sldIdLst><p:sldSz cx="${cx}" cy="${cy}"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>`;
+  files['ppt/presentation.xml'] = `${XML}<p:presentation ${NS}><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rIdM"/></p:sldMasterIdLst>${notes.length ? '<p:notesMasterIdLst><p:notesMasterId r:id="rIdNM"/></p:notesMasterIdLst>' : ''}<p:sldIdLst>${slides.map((_, i) => `<p:sldId id="${256 + i}" r:id="rIdS${i + 1}"/>`).join('')}</p:sldIdLst><p:sldSz cx="${cx}" cy="${cy}"/><p:notesSz cx="6858000" cy="9144000"/>${sectionsXml(sections, n)}</p:presentation>`;
   files['ppt/_rels/presentation.xml.rels'] = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdM" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="slideMasters/slideMaster1.xml"/><Relationship Id="rIdT" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/theme1.xml"/>${notes.length ? '<Relationship Id="rIdNM" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesMaster" Target="notesMasters/notesMaster1.xml"/>' : ''}${slides.map((s, i) => `<Relationship Id="rIdS${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/${s}"/>`).join('')}</Relationships>`;
   files['ppt/slideMasters/slideMaster1.xml'] = `${XML}<p:sldMaster ${NS}><p:cSld><p:bg><p:bgRef idx="1001"><a:schemeClr val="bg1"/></p:bgRef></p:bg><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/></p:spTree></p:cSld><p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/><p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rIdL1"/></p:sldLayoutIdLst><p:txStyles><p:titleStyle/><p:bodyStyle/><p:otherStyle/></p:txStyles></p:sldMaster>`;
   files['ppt/slideMasters/_rels/slideMaster1.xml.rels'] = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdL1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/><Relationship Id="rIdT" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="../theme/theme1.xml"/></Relationships>`;
   files['ppt/slideLayouts/slideLayout1.xml'] = `${XML}<p:sldLayout ${NS} type="blank" preserve="1"><p:cSld name="Blank"><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>`;
   files['ppt/slideLayouts/_rels/slideLayout1.xml.rels'] = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdM" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="../slideMasters/slideMaster1.xml"/></Relationships>`;
   const fill = (c: string) => `<a:solidFill><a:schemeClr val="${c}"/></a:solidFill>`;
-  files['ppt/theme/theme1.xml'] = `${XML}<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="PDFBrick"><a:themeElements><a:clrScheme name="Office"><a:dk1><a:sysClr val="windowText" lastClr="000000"/></a:dk1><a:lt1><a:sysClr val="window" lastClr="FFFFFF"/></a:lt1><a:dk2><a:srgbClr val="44546A"/></a:dk2><a:lt2><a:srgbClr val="E7E6E6"/></a:lt2><a:accent1><a:srgbClr val="4472C4"/></a:accent1><a:accent2><a:srgbClr val="ED7D31"/></a:accent2><a:accent3><a:srgbClr val="A5A5A5"/></a:accent3><a:accent4><a:srgbClr val="FFC000"/></a:accent4><a:accent5><a:srgbClr val="5B9BD5"/></a:accent5><a:accent6><a:srgbClr val="70AD47"/></a:accent6><a:hlink><a:srgbClr val="0563C1"/></a:hlink><a:folHlink><a:srgbClr val="954F72"/></a:folHlink></a:clrScheme><a:fontScheme name="Office"><a:majorFont><a:latin typeface="Calibri Light"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont><a:minorFont><a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont></a:fontScheme><a:fmtScheme name="Office"><a:fillStyleLst>${fill('phClr')}${fill('phClr')}${fill('phClr')}</a:fillStyleLst><a:lnStyleLst><a:ln w="6350">${fill('phClr')}</a:ln><a:ln w="12700">${fill('phClr')}</a:ln><a:ln w="19050">${fill('phClr')}</a:ln></a:lnStyleLst><a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst><a:bgFillStyleLst>${fill('phClr')}${fill('phClr')}${fill('phClr')}</a:bgFillStyleLst></a:fmtScheme></a:themeElements><a:objectDefaults/><a:extraClrSchemeLst/></a:theme>`;
+  /* the deck's design: its fonts and accent colour in the theme, so PowerPoint offers them too */
+  const th = theme && /^#[0-9A-Fa-f]{6}$/.test(theme.accent) ? theme : undefined;
+  files['ppt/theme/theme1.xml'] = `${XML}<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="PDFBrick"><a:themeElements><a:clrScheme name="Office"><a:dk1><a:sysClr val="windowText" lastClr="000000"/></a:dk1><a:lt1><a:sysClr val="window" lastClr="FFFFFF"/></a:lt1><a:dk2><a:srgbClr val="44546A"/></a:dk2><a:lt2><a:srgbClr val="E7E6E6"/></a:lt2><a:accent1><a:srgbClr val="${th ? th.accent.slice(1).toUpperCase() : '4472C4'}"/></a:accent1><a:accent2><a:srgbClr val="ED7D31"/></a:accent2><a:accent3><a:srgbClr val="A5A5A5"/></a:accent3><a:accent4><a:srgbClr val="FFC000"/></a:accent4><a:accent5><a:srgbClr val="5B9BD5"/></a:accent5><a:accent6><a:srgbClr val="70AD47"/></a:accent6><a:hlink><a:srgbClr val="0563C1"/></a:hlink><a:folHlink><a:srgbClr val="954F72"/></a:folHlink></a:clrScheme><a:fontScheme name="Office"><a:majorFont><a:latin typeface="${th ? x(th.head) : 'Calibri Light'}"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont><a:minorFont><a:latin typeface="${th ? x(th.body) : 'Calibri'}"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont></a:fontScheme><a:fmtScheme name="Office"><a:fillStyleLst>${fill('phClr')}${fill('phClr')}${fill('phClr')}</a:fillStyleLst><a:lnStyleLst><a:ln w="6350">${fill('phClr')}</a:ln><a:ln w="12700">${fill('phClr')}</a:ln><a:ln w="19050">${fill('phClr')}</a:ln></a:lnStyleLst><a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst><a:bgFillStyleLst>${fill('phClr')}${fill('phClr')}${fill('phClr')}</a:bgFillStyleLst></a:fmtScheme></a:themeElements><a:objectDefaults/><a:extraClrSchemeLst/></a:theme>`;
   if (notes.length) {
     files['ppt/theme/theme2.xml'] = files['ppt/theme/theme1.xml'];
     files['ppt/notesMasters/notesMaster1.xml'] = `${XML}<p:notesMaster ${NS}><p:cSld><p:bg><p:bgRef idx="1001"><a:schemeClr val="bg1"/></p:bgRef></p:bg><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/><p:sp><p:nvSpPr><p:cNvPr id="2" name="Slide Image"/><p:cNvSpPr><a:spLocks noGrp="1" noRot="1" noChangeAspect="1"/></p:cNvSpPr><p:nvPr><p:ph type="sldImg" idx="2"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x="685800" y="1143000"/><a:ext cx="5486400" cy="3086100"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln w="12700"><a:solidFill><a:prstClr val="black"/></a:solidFill></a:ln></p:spPr></p:sp><p:sp><p:nvSpPr><p:cNvPr id="3" name="Notes"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="body" sz="quarter" idx="3"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x="685800" y="4400550"/><a:ext cx="5486400" cy="3600450"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang="en-US"/></a:p></p:txBody></p:sp></p:spTree></p:cSld><p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/><p:notesStyle><a:lvl1pPr><a:defRPr sz="1200"/></a:lvl1pPr></p:notesStyle></p:notesMaster>`;
@@ -272,7 +296,7 @@ export function packPptx(files: Record<string, string | Uint8Array>, n: number, 
   }
   files['docProps/core.xml'] = coreProps(title);
   files['_rels/.rels'] = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="ppt/presentation.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`;
-  files['[Content_Types].xml'] = `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/><Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/><Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/><Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"/><Override PartName="/ppt/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>${slides.map(s => `<Override PartName="/ppt/slides/${s}" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>`).join('')}${notes.length ? '<Override PartName="/ppt/notesMasters/notesMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.notesMaster+xml"/><Override PartName="/ppt/theme/theme2.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>' : ''}${notes.map(s => `<Override PartName="/${s}" ContentType="application/vnd.openxmlformats-officedocument.presentationml.notesSlide+xml"/>`).join('')}</Types>`;
+  files['[Content_Types].xml'] = `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/><Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/><Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/><Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"/><Override PartName="/ppt/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>${slides.map(s => `<Override PartName="/ppt/slides/${s}" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>`).join('')}${notes.length ? '<Override PartName="/ppt/notesMasters/notesMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.notesMaster+xml"/><Override PartName="/ppt/theme/theme2.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>' : ''}${notes.map(s => `<Override PartName="/${s}" ContentType="application/vnd.openxmlformats-officedocument.presentationml.notesSlide+xml"/>`).join('')}${Object.keys(files).filter(k => /^ppt\/charts\/chart\d+\.xml$/.test(k)).map(k => `<Override PartName="/${k}" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>`).join('')}</Types>`;
   return zip(files);
 }
 
@@ -315,7 +339,14 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
   let missing = 0, unreadable = 0, hidden = 0, turned = 0;
   const hiddenAt: number[] = [];
   const turns = new Map<string, number>(), crops = new Map<string, [number, number, number, number]>();
-  for (const rid of ids) {
+  /* the deck's sections: the name of each, by the id of the slide it starts with */
+  const numIds = [...pres.getElementsByTagName('*')].filter(e => e.localName === 'sldId' && e.parentElement?.localName === 'sldIdLst' && e.parentElement.parentElement?.localName === 'presentation').map(e => e.getAttribute('id') ?? '');
+  const sectionAt = new Map<string, string>();
+  for (const sec of [...pres.getElementsByTagName('*')].filter(e => e.localName === 'section')) {
+    const first = [...sec.getElementsByTagName('*')].find(e => e.localName === 'sldId')?.getAttribute('id'), name = (sec.getAttribute('name') ?? '').replace(/[\u0000-\u001f<>]/g, '').slice(0, 60);
+    if (first && name && !sectionAt.has(first)) sectionAt.set(first, name);
+  }
+  for (const [k, rid] of ids.entries()) {
     // a slide listed but missing from the file is counted, not silently dropped or shown blank
     const target = pr.get(rid ?? ''); if (!target) { missing++; continue; }
     // a target written from the package root (/ppt/slides/slide1.xml) is already a full path
@@ -357,7 +388,8 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
     /* (marked, so saving back into the file keeps the slide's own background instead of drawing it as a shape) */
     if (bgc) page.covers.push({ id: `CV:bg${uid('CV:').slice(3)}`, x: 0, y: 0, w: size.w, h: size.h, fill: bgc });
     // a slide the show skips (hidden in PowerPoint) is counted, so the opening note can say so
-    if (/^(0|false)$/.test(s.documentElement.getAttribute('show') ?? '')) { hidden++; hiddenAt.push(slides.length); }
+    if (/^(0|false)$/.test(s.documentElement.getAttribute('show') ?? '')) { hidden++; hiddenAt.push(slides.length); page.hidden = true; }
+    { const sec = sectionAt.get(numIds[k] ?? ''); if (sec) page.section = sec; }
     // placeholders (title, body): what the slide does not set (place, size, text styles) comes from the matching
     // placeholder on the layout, then on the master
     const phOf = (el: Element) => { const ph = byLocal(el, 'nvPr')[0] ? [...byLocal(el, 'nvPr')[0].children].find(c => c.localName === 'ph') : undefined; return ph ? { type: ph.getAttribute('type') ?? 'body', idx: ph.getAttribute('idx'), own: ph.getAttribute('type') ?? 'obj' } : null; };

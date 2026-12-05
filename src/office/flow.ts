@@ -2,7 +2,7 @@
 // put into the PDF it is laid out once and cut into pages at line boundaries, so text never
 // splits across a page edge. The editable body stays in the PDF, so PDFBrick reopens it as a document.
 import { PDFDocument, type PDFDict as PDFDictT } from 'pdf-lib';
-import { emptyPage, type DPage, type DFrame, type HFSet, type DNoteText, type PageFmt } from '../draw/model';
+import { emptyPage, HF_KEYS, type DPage, type DFrame, type HFSet, type DNoteText, type PageFmt } from '../draw/model';
 import type { Prim } from '../draw/display';
 import type { Operation } from '../core/controller';
 import { saveDrawingsOp, type TextLayout } from '../draw/pdf';
@@ -167,7 +167,10 @@ export async function documentOp(pages: Map<number, DPage>, mode: 'editable' | '
     const Mk = o?.margins ? { l: o.margins[0], t: o.margins[1], r: o.margins[2], b: o.margins[3] } : prev?.M ?? M;
     /* (a first page of its own is a section's own setting, as in Word: one going on with the headers before has none) */
     const goOn = prev?.hf?.titlePg ? { ...prev.hf, titlePg: undefined } : prev?.hf;
-    per.push({ M: Mk, hf: k ? o?.hf ?? goOn : hf0, start: k ? o?.start : f.flow!.pageStart, fmt: (k ? o?.fmt : f.flow!.pageFmt) ?? prev?.fmt ?? 'decimal' });
+    /* a section's own headers: each kind it has none of goes on from the section before (Word's link to previous) */
+    const ownHf = o?.hf ? { ...o.hf, ...Object.fromEntries(HF_KEYS.filter(kk => !o.hf![kk] && goOn?.[kk]).map(kk => [kk, goOn![kk]])) } : undefined;
+    /* (a section that names no number style counts 1 2 3, as in Word) */
+    per.push({ M: Mk, hf: k ? ownHf ?? goOn : hf0, start: k ? o?.start : f.flow!.pageStart, fmt: (k ? o?.fmt : f.flow!.pageFmt) ?? 'decimal' });
   });
   // each section laid out across its own width (the first in the document's own text box)
   const ids = secs.map((_, k) => (k ? `SECT:${k}` : f.id));

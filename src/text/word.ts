@@ -139,7 +139,16 @@ export function applyStyle(b: HTMLElement, id: string) {
   let el = b;
   if (b.tagName !== 'LI' && b.tagName !== 'TD' && b.tagName !== 'TH' && b.tagName.toLowerCase() !== def.tag) {
     el = document.createElement(def.tag);
+    /* what marks the paragraph's place stays with it: a section starting here, a page break, its direction, a heading's
+       bookmark */
+    for (const a of ['data-sect', 'data-sid', 'data-break', 'dir', 'data-hid']) { const v = b.getAttribute(a); if (v !== null) el.setAttribute(a, v); }
     el.append(...b.childNodes); b.replaceWith(el);
+  }
+  /* a table cell keeps its borders and width: only its text's look changes */
+  if (el.tagName === 'TD' || el.tagName === 'TH') {
+    const keep = el.getAttribute('style') ?? '', d = document.createElement('p'); d.setAttribute('style', def.css);
+    el.setAttribute('style', keep); for (const k of [...d.style]) el.style.setProperty(k, d.style.getPropertyValue(k));
+    el.dataset.style = def.id; delete el.dataset.pstyle; return el;
   }
   const keepAlign = el.style.textAlign;
   el.setAttribute('style', def.css);
@@ -160,7 +169,12 @@ export function setStyle(id: string) {
  *  (data-pstyle), so Word shows it as that style. */
 export function setOwnStyle(id: string, css: string) {
   const bs = blocks();
-  const out = bs.map(b => { const p = applyStyle(b, 'normal'); p.setAttribute('style', css); p.dataset.pstyle = id; return p; });
+  const out = bs.map(b => {
+    const p = applyStyle(b, 'normal');
+    if (p.tagName === 'TD' || p.tagName === 'TH') { const d = document.createElement('p'); d.setAttribute('style', css); for (const k of [...d.style]) p.style.setProperty(k, d.style.getPropertyValue(k)); }
+    else p.setAttribute('style', css);
+    p.dataset.pstyle = id; return p;
+  });
   if (out[0]) { const r = document.createRange(); r.selectNodeContents(out[out.length - 1]); r.collapse(false); const s = getSelection()!; s.removeAllRanges(); s.addRange(r); }
 }
 /** How the paragraph the cursor is in looks, as a style: its alignment and spacing, and its words' font, size, colour,
