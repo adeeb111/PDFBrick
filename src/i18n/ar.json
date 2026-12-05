@@ -7791,5 +7791,6 @@
     "many": "تمت محاذاة العناصر: {n}.",
     "other": "تمت محاذاة العناصر: {n}."
   },
-  "A notebook holds up to {n} sections; the rest were left out.": "يتسع الدفتر لـ {n} قسم كحد أقصى؛ تُرك الباقي."
+  "A notebook holds up to {n} sections; the rest were left out.": "يتسع الدفتر لـ {n} قسم كحد أقصى؛ تُرك الباقي.",
+  "This cell shows part of {cell}’s answer. Change {cell} instead.": "تعرض هذه الخلية جزءًا من نتيجة {cell}. غيّر {cell} بدلًا من ذلك."
 }

@@ -6,7 +6,7 @@ import { PDFDocument, rgb } from 'pdf-lib';
 import { esc, toast } from '../app/dom';
 import { unsavedElsewhere, studioUnsaved } from '../app/state';
 import { Calc, show, addr, colName, Err, literal, parseRef, type Val } from './formula';
-import { newSheet, sheetName, key, unkey, used, parseDelimited, shiftRefs, shiftFormula, moveRefs, renameSheet, sheetNameProblem, toDelimited, readXlsx, writeNotes, writeXlsx, bookToJson, bookFromJson, readNotes, MAX_SHEETS, type Sheet, type Style, type Edge } from './sheet-io';
+import { newSheet, sheetName, key, unkey, formulaCells, used, parseDelimited, shiftRefs, shiftFormula, moveRefs, renameSheet, sheetNameProblem, toDelimited, readXlsx, writeNotes, writeXlsx, bookToJson, bookFromJson, readNotes, MAX_SHEETS, type Sheet, type Style, type Edge } from './sheet-io';
 import { currentProject, keepWorkbook, noteShift, forgetShifts, type Workbook } from '../project/project';
 import { Stamper } from '../tools/_text';
 import { missingSentence } from '../text/line';
@@ -89,7 +89,7 @@ function refCells(book: Sheet[], calc: Calc, f: string, here: string): string[] 
   const name = (m[1]?.replace(/''/g, "'") ?? m[2] ?? here), sh = book.find(x => x.name === name); if (!sh) return [];
   const ci = (l: string) => [...l].reduce((a, ch) => a * 26 + ch.charCodeAt(0) - 64, 0) - 1;
   const r1 = Number(m[4]) - 1, c1 = ci(m[3]), r2 = m[6] ? Number(m[6]) - 1 : r1, c2 = m[5] ? ci(m[5]) : c1, out: string[] = [];
-  for (let r = r1; r <= Math.min(r2, r1 + 9999); r++) for (let c = c1; c <= Math.min(c2, c1 + 9999); c++) { const v = sh.cells.has(key(r, c)) ? calc.value(sh.name, r, c) : ''; out.push(v instanceof Err ? '' : String(v ?? '')); }
+  for (let r = r1; r <= Math.min(r2, r1 + 9999); r++) for (let c = c1; c <= Math.min(c2, c1 + 9999); c++) { const v = sh.cells.has(key(r, c)) || calc.spilled(sh.name, r, c) ? calc.value(sh.name, r, c) : ''; out.push(v instanceof Err ? '' : String(v ?? '')); }
   return out;
 }
 
@@ -131,7 +131,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   const UNDO_CHARS = 48_000_000;
   const sizeOf = (st: string[][]) => { let n = 0; const seen = new Set<string>(); for (const step of st) for (const t of step) if (!seen.has(t)) { seen.add(t); n += t.length; } return n; };
   const sheet = () => book[cur];
-  const calc = new Calc({ plain: (f: string, sn: string, r: number, c: number) => structured(f, book.flatMap(b => (b.tables ?? []).map(t => ({ sheet: b.name, t }))), { sheet: sn, r, c }, (s2, r2, c2) => book.find(b => b.name === s2)?.cells.get(key(r2, c2)) ?? ''), names: (sn: string) => book.find(b => b.name === sn)?.names, raw: (s, r, c) => book.find(b => b.name === s)?.cells.get(key(r, c)) ?? '', extent: (sn: string) => { const sh = book.find(b => b.name === sn); return sh ? used(sh) : { rows: 0, cols: 0 }; }, sheets: () => book.map(b => b.name), text: (s, r, c) => book.find(b => b.name === s)?.styles.get(key(r, c))?.fmt === 'text', fmt: (s, r, c) => book.find(b => b.name === s)?.styles.get(key(r, c))?.fmt });
+  const calc = new Calc({ formulas: (sn: string) => formulaCells(book.find(b => b.name === sn)), plain: (f: string, sn: string, r: number, c: number) => structured(f, book.flatMap(b => (b.tables ?? []).map(t => ({ sheet: b.name, t }))), { sheet: sn, r, c }, (s2, r2, c2) => book.find(b => b.name === s2)?.cells.get(key(r2, c2)) ?? ''), names: (sn: string) => book.find(b => b.name === sn)?.names, raw: (s, r, c) => book.find(b => b.name === s)?.cells.get(key(r, c)) ?? '', extent: (sn: string) => { const sh = book.find(b => b.name === sn); return sh ? used(sh) : { rows: 0, cols: 0 }; }, sheets: () => book.map(b => b.name), text: (s, r, c) => book.find(b => b.name === s)?.styles.get(key(r, c))?.fmt === 'text', fmt: (s, r, c) => book.find(b => b.name === s)?.styles.get(key(r, c))?.fmt });
   const snap = (): string[] => {
     const prev = undo.at(-1) ?? [];
     return book.map((s, i) => { const t = JSON.stringify({ ...s, cells: [...s.cells], styles: [...s.styles], colW: [...s.colW] }); return prev[i] === t ? prev[i] : prev.find(x => x === t) ?? t; });
@@ -253,7 +253,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     hidSync();
     colXs = []; /* widths may have changed; recounted once ROWS/COLS are known */
     { const sh = sheet(), sig = `${cur}:${sh.cells.size}:${sh.styles.size}`;
-      if (sig !== sizedFor) { sizedFor = sig; const u = used(sh); ROWS = Math.min(1_048_576, Math.max(1000, u.rows + 200)); COLS = Math.min(16_384, Math.max(52, u.cols + 10)); } }
+      if (sig !== sizedFor) { sizedFor = sig; const u0 = used(sh), e = calc.spillEnd(sh.name), u = { rows: Math.max(u0.rows, e.rows), cols: Math.max(u0.cols, e.cols) }; ROWS = Math.min(1_048_576, Math.max(1000, u.rows + 200)); COLS = Math.min(16_384, Math.max(52, u.cols + 10)); } }
     edges();
     const s = sheet(), W = colX(COLS), H = rowY(ROWS);
     (el.querySelector('.gsize') as HTMLElement).style.cssText = `width:${W + HEAD_W}px;height:${H + ROW_H}px`;
@@ -292,8 +292,9 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       const k = key(r, c), raw = s.cells.get(k), st = s.styles.get(k), span = spans.get(k);
       const cfl = looks?.get(k);
       const tf = tbs.length ? tableFill(r, c) : '';
-      if (covered.has(k) || (!raw && !st && !span && !cfl && !tf) || (hidSet.has(r) && !span)) continue;
-      const v = raw ? calc.value(s.name, r, c) : null, txt = show(v, raw ? calc.fmtAt(s.name, r, c, st?.fmt) : st?.fmt, st?.cur);
+      const sp = !raw && calc.spilled(s.name, r, c);
+      if (covered.has(k) || (!raw && !sp && !st && !span && !cfl && !tf) || (hidSet.has(r) && !span)) continue;
+      const v = raw || sp ? calc.value(s.name, r, c) : null, txt = show(v, raw || sp ? calc.fmtAt(s.name, r, c, st?.fmt) : st?.fmt, st?.cur);
       const align = st?.align ?? defaultAlign(v, v instanceof Err, rtl);
       html += `<div class="cell${v instanceof Err ? ' err' : ''}${span ? ' merged' : ''}" dir="auto" style="${rtl ? 'right' : 'left'}:${HEAD_W + colX(c)}px;top:${ROW_H + rowY(r)}px;width:${span ? span.w : width(c)}px;${span ? `height:${span.h}px;line-height:${span.h}px;` : ''}text-align:${align};${!st?.fill && !cfl?.fill ? tf : ''}${st?.b || cfl?.b ? 'font-weight:700;' : ''}${st?.i || cfl?.i ? 'font-style:italic;' : ''}${cfl?.color ? `color:${cfl.color};` : st?.color ? `color:${st.color};` : ''}${cfl?.fill ? `background:${cfl.fill};` : st?.fill ? `background:${st.fill};` : ''}${cfl?.bar ? `background-image:linear-gradient(to ${rtl ? 'left' : 'right'},${cfl.barColor}99 ${Math.round(cfl.bar * 100)}%,transparent ${Math.round(cfl.bar * 100)}%);` : ''}${st?.bd ? edgesCss(st.bd, rtl) : ''}">${esc(txt)}</div>`;
     }
@@ -308,7 +309,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     if (frozenRow(s)) {
       // frozen first row follows the scroll
       let fr = '';
-      for (let c = c0; c <= c1; c++) { const k = key(0, c), raw = s.cells.get(k), st = s.styles.get(k); const v = raw ? calc.value(s.name, 0, c) : null; fr += `<div class="cell frozen" dir="auto" style="${rtl ? 'right' : 'left'}:${HEAD_W + colX(c)}px;top:${top + ROW_H}px;width:${width(c)}px;${st?.b ? 'font-weight:700;' : ''}${st?.fill ? `background:${st.fill};` : ''}${st?.color ? `color:${st.color};` : ''}text-align:${st?.align ?? defaultAlign(v, v instanceof Err, rtl)}">${esc(show(v, raw ? calc.fmtAt(s.name, 0, c, st?.fmt) : st?.fmt, st?.cur))}</div>`; }
+      for (let c = c0; c <= c1; c++) { const k = key(0, c), raw = s.cells.get(k) || (calc.spilled(s.name, 0, c) ? ' ' : ''), st = s.styles.get(k); const v = raw ? calc.value(s.name, 0, c) : null; fr += `<div class="cell frozen" dir="auto" style="${rtl ? 'right' : 'left'}:${HEAD_W + colX(c)}px;top:${top + ROW_H}px;width:${width(c)}px;${st?.b ? 'font-weight:700;' : ''}${st?.fill ? `background:${st.fill};` : ''}${st?.color ? `color:${st.color};` : ''}text-align:${st?.align ?? defaultAlign(v, v instanceof Err, rtl)}">${esc(show(v, raw ? calc.fmtAt(s.name, 0, c, st?.fmt) : st?.fmt, st?.cur))}</div>`; }
       cellsEl.insertAdjacentHTML('beforeend', fr);
     }
     // a single cell inside a merge selects the whole merged cell, as Excel shows it
@@ -321,8 +322,14 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     if (vr?.type === 'list' && !vr.noDropdown) cellsEl.insertAdjacentHTML('beforeend', `<button class="vdrop" aria-haspopup="menu" aria-label="${esc(t('Choices'))}" style="${rtl ? 'right' : 'left'}:${HEAD_W + colX(sel.c + 1) + 1}px;top:${ROW_H + rowY(sel.r)}px"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m6 9 6 6 6-6"/></svg></button>`);
     if (vr?.prompt) cellsEl.insertAdjacentHTML('beforeend', `<div class="vprompt" dir="auto" style="${rtl ? 'right' : 'left'}:${HEAD_W + colX(sel.c)}px;top:${ROW_H + rowY(sel.r + 1) + 4}px">${vr.promptTitle ? `<b>${esc(vr.promptTitle)}</b>` : ''}${esc(vr.prompt)}</div>`);
     fref.textContent = g.r1 === g.r2 && g.c1 === g.c2 ? addr(sel.r, sel.c) : `${addr(g.r1, g.c1)}:${addr(g.r2, g.c2)}`;
-    if (document.activeElement !== finput) finput.value = s.cells.get(key(sel.r, sel.c)) ?? '';
+    // a cell showing part of a spilled answer: its formula is shown greyed, and the block it fills is outlined
+    el.querySelector('.spillbox')?.remove();
+    const spill = g.r1 === g.r2 && g.c1 === g.c2 ? calc.spillAt(s.name, sel.r, sel.c) : undefined;
+    const ghost = !!spill && !s.cells.get(key(sel.r, sel.c));
+    finput.readOnly = ghost; finput.classList.toggle('ghost', ghost);
+    if (document.activeElement !== finput) finput.value = ghost ? s.cells.get(key(spill!.r, spill!.c)) ?? '' : s.cells.get(key(sel.r, sel.c)) ?? '';
     finput.dir = entryDir(finput.value);
+    if (spill && (spill.rows > 1 || spill.cols > 1)) cellsEl.insertAdjacentHTML('beforeend', `<div class="spillbox${spill.blocked ? ' blocked' : ''}" aria-hidden="true" style="${rtl ? 'right' : 'left'}:${HEAD_W + colX(spill.c)}px;top:${ROW_H + rowY(spill.r)}px;width:${colX(spill.c + spill.cols) - colX(spill.c)}px;height:${rowY(spill.r + spill.rows) - rowY(spill.r)}px"></div>`);
     const st0 = s.styles.get(key(sel.r, sel.c));
     (el.querySelector('[data-c="fmt"]') as HTMLSelectElement).value = st0?.fmt ?? 'general';
     el.querySelector('[data-c="b"]')!.setAttribute('aria-pressed', String(!!st0?.b));
@@ -434,9 +441,17 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       } else if (c === b.c2 + 1 && r >= b.r1 && r <= b.r2) t2.ref = boxRef({ ...b, c2: b.c2 + 1 });
     }
   }
+  /** Whether typing v over a cell would cover part of a spilled answer: said and refused (Excel would show #SPILL!). */
+  function spillGuard(r: number, c: number, v: string): boolean {
+    if (v === '' || sheet().cells.get(key(r, c)) || !calc.spilled(sheet().name, r, c)) return false;
+    const sp = calc.spillAt(sheet().name, r, c);
+    toast(t('This cell shows part of {cell}’s answer. Change {cell} instead.', { cell: sp ? addr(sp.r, sp.c) : '' }), 'bad');
+    return true;
+  }
   function finishEdit(save: boolean) {
     if (!editing) return;
     const v = editing.value; editing.remove(); editing = null;
+    if (save && spillGuard(sel.r, sel.c, v)) { grid.focus({ preventScroll: true }); draw(); return; }
     // a value the cell's data validation does not allow: refused, asked about, or only said, as the rule says
     const r = sel.r, c = sel.c, rule = save ? validAt(sheet().valid, r, c) : undefined;
     if (save && rule && rule.check !== false && v !== (sheet().cells.get(key(r, c)) ?? '') && !validOk(rule, v, r, c)) {
@@ -524,12 +539,12 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     parseDelimited(text.replace(/\n$/, ''), '\t').forEach((row, i) => row.forEach((v, j) => setCell(sel.r + i, sel.c + j, v))); draw();
   });
   finput.addEventListener('input', () => { finput.dir = entryDir(finput.value); });
-  finput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); commit(); setCell(sel.r, sel.c, finput.value); grid.focus(); move(1, 0); } if (e.key === 'Escape') { finput.value = sheet().cells.get(key(sel.r, sel.c)) ?? ''; grid.focus(); } });
+  finput.addEventListener('keydown', e => { if (e.key === 'Enter' && finput.readOnly) { e.preventDefault(); grid.focus(); move(1, 0); return; } if (e.key === 'Enter') { e.preventDefault(); if (spillGuard(sel.r, sel.c, finput.value)) return; commit(); setCell(sel.r, sel.c, finput.value); grid.focus(); move(1, 0); } if (e.key === 'Escape') { finput.value = sheet().cells.get(key(sel.r, sel.c)) ?? ''; grid.focus(); } });
 
   // ---- charts: drawn from their cells every time the cells change
   const chartsEl = el.querySelector<HTMLElement>('.gcharts')!;
   let chartSig = '';
-  const chartCells = (ch: Chart) => { const out: string[][] = []; for (let r = ch.range.r; r <= ch.range.r2; r++) { const row: string[] = []; for (let c = ch.range.c; c <= ch.range.c2; c++) row.push(sheet().cells.has(key(r, c)) ? show(calc.value(sheet().name, r, c), calc.fmtAt(sheet().name, r, c)) : ''); out.push(row); } return out; };
+  const chartCells = (ch: Chart) => { const out: string[][] = []; for (let r = ch.range.r; r <= ch.range.r2; r++) { const row: string[] = []; for (let c = ch.range.c; c <= ch.range.c2; c++) row.push(sheet().cells.has(key(r, c)) || calc.spilled(sheet().name, r, c) ? show(calc.value(sheet().name, r, c), calc.fmtAt(sheet().name, r, c)) : ''); out.push(row); } return out; };
   const svgOf = (ch: Chart) => chartSvg(ch.type, chartData(chartCells(ch), chartNum), ch.title, ch.w, ch.h);
   /* the workbook's own charts and pictures, where Excel puts them (shown as they are; Excel keeps them on saving) */
   const artHtml = () => (sheet().art ?? []).map(a => {
@@ -586,7 +601,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
 
   const stableJson = (v: unknown) => JSON.stringify(v);
   // ---- sorting and filtering (office/sheet-data.ts does the work)
-  const cellValue = (r: number, c: number): unknown => { const s = sheet(); return s.cells.get(key(r, c)) ? calc.value(s.name, r, c) : null; };
+  const cellValue = (r: number, c: number): unknown => { const s = sheet(); return s.cells.get(key(r, c)) || calc.spilled(s.name, r, c) ? calc.value(s.name, r, c) : null; };
   const shownText = (r: number, c: number) => { const s = sheet(), raw = s.cells.get(key(r, c)); if (!raw) return ''; const st = s.styles.get(key(r, c)); return show(calc.value(s.name, r, c), calc.fmtAt(s.name, r, c, st?.fmt), st?.cur); };
   const lang = () => document.documentElement.lang || undefined;
   /** The block a Data command works on: the filter's when the cursor is in it, the selection, or the filled block around the cursor. */
@@ -638,7 +653,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     const sig = `${workedFor}|${cur}|${JSON.stringify(s.cf)}`;
     if (sig !== cfSig) {
       cfSig = sig;
-      cfMap = cfLooks(s.cf, s.cells.keys(), (r, c) => (s.cells.get(key(r, c)) ? calc.value(s.name, r, c) : null), (f, r, c, r0, c0) => calc.evaluate(s.name, shiftFormula(`=${f}`, r - r0, c - c0), r, c));
+      cfMap = cfLooks(s.cf, s.cells.keys(), (r, c) => (s.cells.get(key(r, c)) || calc.spilled(s.name, r, c) ? calc.value(s.name, r, c) : null), (f, r, c, r0, c0) => calc.evaluate(s.name, shiftFormula(`=${f}`, r - r0, c - c0), r, c));
     }
     return cfMap;
   }
@@ -844,7 +859,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       const b = ref && refBox(ref.includes(':') ? ref : `${ref}:${ref}`), src = book.find(x => x.name === sn);
       if (!b || !src) { problems.push(pv.name); continue; }
       if ((Math.min(b.r2, b.r1 + 200_000) - b.r1 + 1) * (b.c2 - b.c1 + 1) > 5_000_000) { problems.push(pv.name); continue; }
-      const rows = []; for (let r = b.r1; r <= Math.min(b.r2, b.r1 + 200_000); r++) { const row = []; for (let c = b.c1; c <= b.c2; c++) row.push(src.cells.get(key(r, c)) ? calc.value(sn, r, c) : null); rows.push(row); }
+      const rows = []; for (let r = b.r1; r <= Math.min(b.r2, b.r1 + 200_000); r++) { const row = []; for (let c = b.c1; c <= b.c2; c++) row.push(src.cells.get(key(r, c)) || calc.spilled(sn, r, c) ? calc.value(sn, r, c) : null); rows.push(row); }
       const grid = pivotGrid(pv, rows, { total: t('Grand Total'), blank: t('(blank)'), rowLabels: t('Row Labels') });
       if (typeof grid === 'string') { problems.push(pv.name); continue; }
       // the old cells go, the new ones from the same top-left cell (cells in the way are asked about first)
@@ -871,7 +886,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   async function newPivot() {
     const s = sheet(), g = range();
     const b = g.r1 === g.r2 && g.c1 === g.c2 ? currentRegion(s, sel.r, sel.c, ROWS, COLS) : g;
-    const heads: string[] = []; for (let c = b.c1; c <= b.c2; c++) heads.push(String(s.cells.has(key(b.r1, c)) ? show(calc.value(s.name, b.r1, c)) : '').trim());
+    const heads: string[] = []; for (let c = b.c1; c <= b.c2; c++) heads.push(String(s.cells.has(key(b.r1, c)) || calc.spilled(s.name, b.r1, c) ? show(calc.value(s.name, b.r1, c)) : '').trim());
     if (b.r2 <= b.r1 || heads.length < 2 || heads.some(h => !h) || new Set(heads.map(h => h.toLowerCase())).size !== heads.length) { toast(t('Put the cursor in a table whose first row names each column (each name different), then try again.')); return; }
     const numeric = heads.find((_, i) => { for (let r = b.r1 + 1; r <= Math.min(b.r2, b.r1 + 50); r++) if (typeof calc.value(s.name, r, b.c1 + i) === 'number') return true; return false; }) ?? heads[heads.length - 1];
     const opt = heads.map(h => [h, h] as [string, string]);
@@ -1251,7 +1266,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     else if (c === 'live') {
       if (!inProject()) { toast(t('Keep this workbook in a project first: Save as › Keep in project. Then live values update everywhere they are used.')); return; }
       const ref = { book: wbId, sheet: sheet().name, sheetId: sheet().id, range: { r: sel.r, c: sel.c, r2: sel.r, c2: sel.c } };
-      const text = sheet().cells.has(key(sel.r, sel.c)) ? show(calc.value(sheet().name, sel.r, sel.c), calc.fmtAt(sheet().name, sel.r, sel.c, sheet().styles.get(key(sel.r, sel.c))?.fmt), sheet().styles.get(key(sel.r, sel.c))?.cur) : '';
+      const text = sheet().cells.has(key(sel.r, sel.c)) || calc.spilled(sheet().name, sel.r, sel.c) ? show(calc.value(sheet().name, sel.r, sel.c), calc.fmtAt(sheet().name, sel.r, sel.c, sheet().styles.get(key(sel.r, sel.c))?.fmt), sheet().styles.get(key(sel.r, sel.c))?.cur) : '';
       void import('../draw/bricks').then(m => m.saveBrick(`${name} ${addr(sel.r, sel.c)}`, { kind: 'pdfbrick-drawing', page: { boxes: [], texts: [{ id: `DT:${Date.now().toString(36)}`, text, x: 40, y: 40, size: 14, live: ref }], notes: [], links: [], ink: [], tables: [], pics: [], frames: [], covers: [] } }))
         .then(() => toast(t('Live value {cell} saved as a brick. Add it in Draw from Bricks.', { cell: addr(sel.r, sel.c) })));
       return;
@@ -1380,7 +1395,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   /* a table's headings are its columns' names in Excel: each heading cell gets its column's name (made one of its own,
      a formula's place taken by the name), as Excel does when it saves */
   const syncHeads = () => { for (const sh of book) for (const tb of sh.tables ?? []) { if (tb.noHeader) continue; const b = tBox(tb.ref); if (!b) continue; tCols(tb, (r, c) => sh.cells.get(key(r, c)) ?? '').forEach((n, k) => { const kk = key(b.r1, b.c1 + k); if (sh.cells.get(kk) !== n) sh.cells.set(kk, n); }); } };
-  const xlsxBytes = () => { syncHeads(); const fresh = writeXlsx(book, name, (s, r, c) => { const v = calc.value(s.name, r, c); return v instanceof Err ? undefined : v; }); return pkg ? mergeXlsx(pkg, fresh, book) : fresh; };
+  const xlsxBytes = () => { syncHeads(); const fresh = writeXlsx(book, name, (s, r, c) => { const v = calc.value(s.name, r, c); return v instanceof Err ? undefined : v; }, (s, r, c) => { const sp = calc.spillAt(s.name, r, c); return sp && !sp.blocked ? sp : undefined; }); return pkg ? mergeXlsx(pkg, fresh, book) : fresh; };
 
   /* the bytes last saved (or the file as opened): Ctrl+S with nothing changed since writes them again at once, instead
      of working out a large workbook again (seconds for 30,000 rows) */
@@ -1413,7 +1428,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       if (k === 'project') { const n = await keepWorkbook({ id: wbId, name, book: bookFromJson(bookToJson(book)) }); dirty = false; savedBytes = null; toast(n ? tn(n, 'Kept in project {project}. {n} live item in your documents can take the new values: the bar at the top asks. Save the project from its menu at the top.', 'Kept in project {project}. {n} live items in your documents can take the new values: the bar at the top asks. Save the project from its menu at the top.', { project: currentProject()!.name }) : t('Kept in project {project}. Save the project from its menu at the top.', { project: currentProject()!.name })); return; }
       // the desktop app asks where each file goes, as Save as PDF does (PB-R1-004); a browser downloads it
       let where: string | null = null, savedKind: string = k;
-      const csvBytes = () => { const { rows, cols } = used(sheet()); const out: string[][] = []; for (let r = 0; r < rows; r++) { const row: string[] = []; for (let c = 0; c < cols; c++) { const v = calc.value(sheet().name, r, c), fmt = sheet().styles.get(key(r, c))?.fmt;
+      const csvBytes = () => { const u = used(sheet()), e = calc.spillEnd(sheet().name), rows = Math.max(u.rows, e.rows), cols = Math.max(u.cols, e.cols); const out: string[][] = []; for (let r = 0; r < rows; r++) { const row: string[] = []; for (let c = 0; c < cols; c++) { const v = calc.value(sheet().name, r, c), fmt = sheet().styles.get(key(r, c))?.fmt;
         // the value, not its look ($1.00 or 12.5% would come back as text), dates as dates; text that Excel would run
         // as a formula (=, +, -, @ at the start) gets a leading ' so opening the CSV never runs anything
         let t = show(v, calc.fmtAt(sheet().name, r, c, fmt) === 'date' ? 'date' : 'general');
@@ -1475,7 +1490,7 @@ export async function spreadsheetToPdf(file: { name: string; bytes: Uint8Array }
     const s = book[0], { rows, cols } = used(s), first = Array.from({ length: cols }, (_, c) => s.cells.get(key(0, c)) ?? '');
     if (rows > 1 && first.some(v => v.trim()) && first.every(v => !v.trim() || typeof literal(v) === 'string')) s.freeze = true;
   }
-  const calc = new Calc({ plain: (f: string, sn: string, r: number, c: number) => structured(f, book.flatMap(b => (b.tables ?? []).map(t => ({ sheet: b.name, t }))), { sheet: sn, r, c }, (s2, r2, c2) => book.find(b => b.name === s2)?.cells.get(key(r2, c2)) ?? ''), names: (sn: string) => book.find(b => b.name === sn)?.names, raw: (sn, r, c) => book.find(b => b.name === sn)?.cells.get(key(r, c)) ?? '', extent: (sn: string) => { const sh = book.find(b => b.name === sn); return sh ? used(sh) : { rows: 0, cols: 0 }; }, sheets: () => book.map(b => b.name), text: (sn, r, c) => book.find(b => b.name === sn)?.styles.get(key(r, c))?.fmt === 'text', fmt: (sn, r, c) => book.find(b => b.name === sn)?.styles.get(key(r, c))?.fmt });
+  const calc = new Calc({ formulas: (sn: string) => formulaCells(book.find(b => b.name === sn)), plain: (f: string, sn: string, r: number, c: number) => structured(f, book.flatMap(b => (b.tables ?? []).map(t => ({ sheet: b.name, t }))), { sheet: sn, r, c }, (s2, r2, c2) => book.find(b => b.name === s2)?.cells.get(key(r2, c2)) ?? ''), names: (sn: string) => book.find(b => b.name === sn)?.names, raw: (sn, r, c) => book.find(b => b.name === sn)?.cells.get(key(r, c)) ?? '', extent: (sn: string) => { const sh = book.find(b => b.name === sn); return sh ? used(sh) : { rows: 0, cols: 0 }; }, sheets: () => book.map(b => b.name), text: (sn, r, c) => book.find(b => b.name === sn)?.styles.get(key(r, c))?.fmt === 'text', fmt: (sn, r, c) => book.find(b => b.name === sn)?.styles.get(key(r, c))?.fmt });
   return sheetsToPdf(book, calc);
 }
 
@@ -1487,7 +1502,7 @@ async function sheetsToPdf(book: Sheet[], calc: Calc): Promise<Uint8Array> {
   for (const s of book) {
     /* a hidden sheet is not printed, as in Excel */
     if (s.hidden) continue;
-    const { rows, cols } = used(s); if (!rows) continue;
+    const u = used(s), e = calc.spillEnd(s.name), rows = Math.max(u.rows, e.rows), cols = Math.max(u.cols, e.cols); if (!rows) continue;
     const pr = s.print, hidR = new Set(s.hiddenRows ?? []), hidC = new Set(s.hiddenCols ?? []), rowH = new Map(s.rowH ?? []);
     /* what prints: each range of the print area (each starts a page), or every used cell; an area past the used cells
        stops at them (A1:F1048576 is not a million empty rows) */
@@ -1538,7 +1553,7 @@ async function sheetsToPdf(book: Sheet[], calc: Calc): Promise<Uint8Array> {
       for (const band of bands.length ? bands : [[]]) for (const down of downs.length ? downs : [[]]) pageList.push({ rs: [...titleRows, ...down], cs: [...titleCols, ...band] });
     }
     // conditional formatting and tables print as they show
-    const looks = s.cf?.length ? cfLooks(s.cf, s.cells.keys(), (r, c) => (s.cells.get(key(r, c)) ? calc.value(s.name, r, c) : null), (f, r, c, r0, c0) => calc.evaluate(s.name, shiftFormula(`=${f}`, r - r0, c - c0), r, c)) : undefined;
+    const looks = s.cf?.length ? cfLooks(s.cf, s.cells.keys(), (r, c) => (s.cells.get(key(r, c)) || calc.spilled(s.name, r, c) ? calc.value(s.name, r, c) : null), (f, r, c, r0, c0) => calc.evaluate(s.name, shiftFormula(`=${f}`, r - r0, c - c0), r, c)) : undefined;
     const tbs = (s.tables ?? []).map(tb => ({ tb, b: tBox(tb.ref)! })).filter(q => q.b);
     const tableLook = (r: number, c: number): { fill?: string; b?: boolean } => {
       const q = tbs.find(x => r >= x.b.r1 && r <= x.b.r2 && c >= x.b.c1 && c <= x.b.c2); if (!q) return {};
@@ -1582,7 +1597,7 @@ async function sheetsToPdf(book: Sheet[], calc: Calc): Promise<Uint8Array> {
               else page.drawLine({ start: a, end: b2, thickness: thick, color, ...(dash ? { dashArray: dash } : {}) });
             }
           }
-          if (!raw) continue;
+          if (!raw && !calc.spilled(s.name, r, c)) continue;
           const v: Val = calc.value(s.name, r, c); let txt = show(v, calc.fmtAt(s.name, r, c, sty?.fmt), sty?.cur);
           const al = sty?.align ?? (typeof v === 'number' ? 'right' : 'left');
           /* text runs on over the empty cells beside it, as in Excel (left-aligned: to the right) */
@@ -1629,7 +1644,7 @@ async function sheetsToPdf(book: Sheet[], calc: Calc): Promise<Uint8Array> {
   // charts: one landscape page each, after the tables, read the same way as on the sheet (12.5% is 0.125)
   for (const s of book) for (const ch of s.hidden ? [] : s.charts ?? []) {
     const cells: string[][] = [];
-    for (let r = ch.range.r; r <= ch.range.r2; r++) { const row: string[] = []; for (let c = ch.range.c; c <= ch.range.c2; c++) row.push(s.cells.has(key(r, c)) ? show(calc.value(s.name, r, c), calc.fmtAt(s.name, r, c)) : ''); cells.push(row); }
+    for (let r = ch.range.r; r <= ch.range.r2; r++) { const row: string[] = []; for (let c = ch.range.c; c <= ch.range.c2; c++) row.push(s.cells.has(key(r, c)) || calc.spilled(s.name, r, c) ? show(calc.value(s.name, r, c), calc.fmtAt(s.name, r, c)) : ''); cells.push(row); }
     const png = await chartPng(chartSvg(ch.type, chartData(cells, chartNum), ch.title, ch.w, ch.h), 3);
     const img = await doc.embedPng(png.src), [PW, PH] = [841.89, 595.28], k = Math.min((PW - 72) / ch.w, (PH - 72) / ch.h);
     doc.addPage([PW, PH]).drawImage(img, { x: (PW - ch.w * k) / 2, y: (PH - ch.h * k) / 2, width: ch.w * k, height: ch.h * k });

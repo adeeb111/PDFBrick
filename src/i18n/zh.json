@@ -5791,5 +5791,6 @@
   "{n} item lined up.|{n} items lined up.": {
     "other": "已对齐 {n} 项。"
   },
-  "A notebook holds up to {n} sections; the rest were left out.": "一个笔记本最多 {n} 个分区，其余已略过。"
+  "A notebook holds up to {n} sections; the rest were left out.": "一个笔记本最多 {n} 个分区，其余已略过。",
+  "This cell shows part of {cell}’s answer. Change {cell} instead.": "此单元格显示 {cell} 结果的一部分。请改为修改 {cell}。"
 }

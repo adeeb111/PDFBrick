@@ -2,7 +2,7 @@
 import { strFromU8 } from 'fflate';
 import { safeUnzip } from '../formats/zip';
 import { x, XML, zip, coreProps } from '../rebuild/ooxml';
-import { colName, parseRef, literal, mapRefs, renameRefs, toFileFormula, fromFileFormula, typedFmt, type NumFmt, type RefEnd, type Val } from './formula';
+import { colName, parseRef, literal, mapRefs, renameRefs, toFileFormula, fromFileFormula, typedFmt, mayArray, type NumFmt, type RefEnd, type Val } from './formula';
 import { parseXml, all, kids, type El } from '../formats/xmlite';
 import { MAX_ROWS, MAX_COLS } from './delimited';
 import { t, tn, currentLang } from '../i18n/i18n';
@@ -91,6 +91,10 @@ const PAPER_ID: Record<string, number> = { letter: 1, legal: 5, a3: 8, a4: 9 };
 export interface Filter { ref: string; cols?: { c: number; vals: string[] }[] }
 export const key = (r: number, c: number) => `${r},${c}`;
 export const unkey = (k: string) => k.split(',').map(Number) as [number, number];
+/** A sheet's formula cells (row, column, text), for spilled answers (office/formula.ts). */
+export function* formulaCells(s: Sheet | undefined): Iterable<[number, number, string]> {
+  if (s) for (const [k, v] of s.cells) if (v.startsWith('=')) { const [r, c] = unkey(k); yield [r, c, v]; }
+}
 export const sheetId = () => `S${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 /** A new sheet's name in the chosen language (Sheet1, Feuille1…), with no space, so formulas name it without quotes.
  *  Only new sheets get it: a sheet keeps its name once made, and live items and formulas find it by that name. */
@@ -218,6 +222,8 @@ function currencyOf(code: string): string | undefined {
 export function readXlsx(bytes: Uint8Array): Sheet[] {
   readNotes.length = 0;
   const z = safeUnzip(bytes);
+  /* formulas saved without the dynamic-array mark, checked once names are read */
+  const legacy: { s: Sheet; k: string }[] = [];
   if (!z['xl/workbook.xml']) throw new Error(t('it has no workbook part (xl/workbook.xml): it is damaged or not an Excel file'));
   // read with the small XML reader rather than a full DOM: a 100,000-cell sheet is a flat list of <c> elements, and
   // a DOM for it costs many times the memory (and every lookup through it walks the whole tree)
@@ -319,6 +325,7 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
     // shared formulas: the first cell holds the text, the others only its number (si)
     // (found first, over the whole sheet: a cell that uses one may come before the cell that holds it)
     const masters = new Map<string, { f: string; r: number; c: number }>();
+    const arrays: { r: number; c: number; r2: number; c2: number }[] = [];
     let lostShared = 0, lostText = 0, cached = 0;
     for (const [c, cr, cc] of placed) {
       const fEl = kids(c, 'f')[0];
@@ -331,6 +338,11 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
       if (fEl?.attrs.t === 'shared' && fEl.attrs.si !== undefined && !f) {
         const m = masters.get(fEl.attrs.si); if (m) f = shiftFormula(m.f, ref.r - m.r, ref.c - m.c); else lostShared++;
       }
+      // an array formula (a dynamic one, or one entered with Ctrl+Shift+Enter) fills its block here by spilling: the
+      // values Excel saved in the rest of the block are its answer, not cells of their own
+      if (f && fEl?.attrs.t === 'array' && fEl.attrs.ref) { const [a, b] = fEl.attrs.ref.split(':').map(parseRef); if (a && b) arrays.push({ r: ref.r, c: ref.c, r2: b.r, c2: b.c }); }
+      // a formula from before spilling may give a block; Excel shows one value for it (marked once names are known)
+      else if (f && c.attrs.cm === undefined) legacy.push({ s, k: key(ref.r, ref.c) });
       // a formula using an Excel table (Table1[Value]) or another workbook ([1]Rates!B2) cannot be worked out here:
       // the value Excel last saved is shown instead (the opening note says so)
       if (f && v !== '' && /\[\d+\]|[A-Za-z_\\][\w.]*\[/.test(f.replace(/"[^"]*"/g, '').replace(/'[^']*'/g, ''))) { f = ''; cached++; }
@@ -346,6 +358,7 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
       if (val !== '') s.cells.set(k, val);
       if (Object.keys(st).length) s.styles.set(k, st);
     }
+    if (arrays.length) for (const [k, v] of [...s.cells]) { const [r, c] = unkey(k); if (!v.startsWith('=') && arrays.some(a => r >= a.r && r <= a.r2 && c >= a.c && c <= a.c2 && (r !== a.r || c !== a.c))) s.cells.delete(k); }
     if (lostText) readNotes.push(tn(lostText, '{sheet}: {n} cell pointed at text missing from the file, so it is empty.', '{sheet}: {n} cells pointed at text missing from the file, so they are empty.', { sheet: s.name }));
     if (cached) readNotes.push(tn(cached, '{sheet}: {n} formula uses an Excel table or another workbook, which PDFBrick cannot work out; it shows its last saved value, not recalculated.', '{sheet}: {n} formulas use an Excel table or another workbook, which PDFBrick cannot work out; they show their last saved values, not recalculated.', { sheet: s.name }));
     if (lostShared) readNotes.push(tn(lostShared, '{sheet}: {n} cell shared a formula that is missing from the file, so only the saved value was kept.', '{sheet}: {n} cells shared a formula that is missing from the file, so only the saved value was kept.', { sheet: s.name }));
@@ -459,6 +472,12 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
     const nm = n.attrs.name!.toUpperCase(), to = fromFileFormula(n.text.trim()).slice(0, 1000), only = n.attrs.localSheetId;
     for (const [i, sh] of out.entries()) if (only === undefined || Number(only) === i) (sh.names ??= {})[nm] = to;
   }
+  // a formula from before spilling whose answer may be a block of cells shows one value in Excel (its implicit
+  // intersection): it is marked with @, as Excel 365 shows it, so it works out the same here
+  for (const { s, k } of legacy) {
+    const f = s.cells.get(k)?.slice(1);
+    if (f && !f.startsWith('@') && mayArray(`=${f}`, s.names ?? {})) s.cells.set(k, /^[^()+\-*/^&=<>,{}" ]+$/.test(f) ? `=@${f}` : `=@(${f})`);
+  }
   // the print area and the rows repeated on each page (Excel's names for them, one sheet each)
   for (const n of each(wb, 'definedName')) {
     const nm = (n.attrs.name ?? '').toLowerCase(), sh = out[Number(n.attrs.localSheetId)];
@@ -526,7 +545,12 @@ function namesXml(sheets: Sheet[], fileFormula: (f: string) => string) {
   return out.length ? `<definedNames>${out.join('')}</definedNames>` : '';
 }
 
-export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r: number, c: number) => unknown): Uint8Array {
+/** Excel's mark for a formula whose answer spills (a dynamic array): cells point at it with cm="1". */
+export const DYNAMIC_META = `${XML}<metadata xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:xda="http://schemas.microsoft.com/office/spreadsheetml/2017/dynamicarray"><metadataTypes count="1"><metadataType name="XLDAPR" minSupportedVersion="120000" copy="1" pasteAll="1" pasteValues="1" merge="1" splitFirst="1" rowColShift="1" clearFormats="1" clearComments="1" assign="1" coerce="1" cellMeta="1"/></metadataTypes><futureMetadata name="XLDAPR" count="1"><bk><extLst><ext uri="{bdbb8cdc-fa1e-496e-a857-3c3f30c029c3}"><xda:dynamicArrayProperties fDynamic="1" fCollapsed="0"/></ext></extLst></bk></futureMetadata><cellMetadata count="1"><bk><rc t="1" v="0"/></bk></cellMetadata></metadata>`;
+
+/** values: what each cell works out to (saved with formulas, so other programs show it); spillOf: the block a
+ *  formula's answer spills into, written as Excel writes a dynamic array. */
+export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r: number, c: number) => unknown, spillOf?: (s: Sheet, r: number, c: number) => { rows: number; cols: number } | undefined): Uint8Array {
   // Excel's rules for sheet names: at most 31 characters, none of : \ / ? * [ ], and each one different
   const names: string[] = [];
   for (const sh of sheets) {
@@ -550,9 +574,12 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
   /* pivot tables made here: each its definition and its cache's (Excel works them out again on opening) */
   const pivotCaches: { id: number; rid: string; part: string }[] = [];
   const cellValue = (sh: Sheet, r: number, c: number): Val => { const raw = sh.cells.get(key(r, c)); if (raw === undefined) return null; const v = values?.(sh, r, c); if (v !== undefined && v !== null) return v as Val; const n = Number(raw); return raw.trim() !== '' && Number.isFinite(n) ? n : raw.replace(/^'/, ''); };
-  let cut = 0;
+  let cut = 0, dynamic = false;
+  const valueXml = (v: unknown) => (v !== undefined && v !== null && typeof v !== 'object' ? `<v>${x(typeof v === 'boolean' ? (v ? '1' : '0') : String(v))}</v>` : '');
+  const valueType = (v: unknown) => (typeof v === 'string' ? ' t="str"' : typeof v === 'boolean' ? ' t="b"' : '');
   sheets.forEach((s, i) => {
-    const byRow = new Map<number, string[]>();
+    const byRow = new Map<number, [number, string][]>();
+    const put = (r: number, c: number, cell: string) => (byRow.get(r) ?? byRow.set(r, []).get(r)!).push([c, cell]);
     /* a table's headings are text in Excel (a heading 2024 is the words "2024") */
     const heads = new Set((s.tables ?? []).filter(t => !t.noHeader).flatMap(t => { const b = tableBox(t.ref); return b ? Array.from({ length: b.c2 - b.c1 + 1 }, (_, k) => key(b.r1, b.c1 + k)) : []; }));
     // only the cells that exist, in order: a lone cell far down the sheet costs one cell, not the whole rectangle
@@ -570,7 +597,21 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
       const ref = `${colName(c)}${r + 1}`, sa = sid ? ` s="${sid}"` : '';
       let cell: string;
       // text that starts with = in a cell formatted as Text stays text (an imported payee "=Acme" is never a formula)
-      if (raw.startsWith('=') && st?.fmt !== 'text') { const v = values?.(s, r, c); cell = `<c r="${ref}"${sa}${typeof v === 'string' ? ' t="str"' : typeof v === 'boolean' ? ' t="b"' : ''}><f>${x(fileFormula(toFileStructured(raw, allTables, { sheet: s.name, r, c }).slice(1)))}</f>${v !== undefined && v !== null && typeof v !== 'object' ? `<v>${x(typeof v === 'boolean' ? (v ? '1' : '0') : String(v))}</v>` : ''}</c>`; }
+      if (raw.startsWith('=') && st?.fmt !== 'text') {
+        const v = values?.(s, r, c), f = x(fileFormula(toFileStructured(raw, allTables, { sheet: s.name, r, c }).slice(1)));
+        // a spilled answer: the formula over the block it fills (cm marks it a dynamic array), and each spilled
+        // cell's value, so other programs show them
+        const sp = raw.startsWith('=@') ? undefined : spillOf?.(s, r, c);
+        if (sp && (sp.rows > 1 || sp.cols > 1)) {
+          dynamic = true;
+          cell = `<c r="${ref}"${sa} cm="1"${valueType(v)}><f t="array" ref="${ref}:${colName(c + sp.cols - 1)}${r + sp.rows}">${f}</f>${valueXml(v)}</c>`;
+          for (let a = 0; a < sp.rows; a++) for (let b = 0; b < sp.cols; b++) {
+            if ((!a && !b) || r + a >= MAX_ROWS || c + b >= MAX_COLS || s.cells.has(key(r + a, c + b)) || s.styles.has(key(r + a, c + b))) continue;
+            const w = values?.(s, r + a, c + b);
+            put(r + a, c + b, `<c r="${colName(c + b)}${r + a + 1}"${valueType(w)}>${valueXml(w)}</c>`);
+          }
+        } else cell = `<c r="${ref}"${sa}${valueType(v)}><f>${f}</f>${valueXml(v)}</c>`;
+      }
       else if (typeof lv === 'number') cell = `<c r="${ref}"${sa}><v>${lv}</v></c>`;
       /* TRUE and FALSE in a cell formatted as Text stay text (review PB-03) */
       else if (st?.fmt !== 'text' && /^(TRUE|FALSE)$/i.test(raw.trim())) cell = `<c r="${ref}"${sa} t="b"><v>${/^TRUE$/i.test(raw.trim()) ? 1 : 0}</v></c>`;
@@ -578,12 +619,12 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
       // escaped so Excel does not read it as a character code
       else { const tx = raw.startsWith("'") ? raw.slice(1) : raw; /* '007 is saved as the text 007, as Excel keeps it (WEBSPACES-11) */
         if (tx.length > 32_767) cut++; cell = raw ? `<c r="${ref}"${sa} t="inlineStr"><is><t xml:space="preserve">${x(tx.slice(0, 32_767).replace(/_x([0-9A-Fa-f]{4})_/g, '_x005F_x$1_'))}</t></is></c>` : `<c r="${ref}"${sa}/>`; }
-      (byRow.get(r) ?? byRow.set(r, []).get(r)!).push(cell);
+      put(r, c, cell);
     }
     const hidCols = new Set(s.hiddenCols ?? []), hidRows = new Set(s.hiddenRows ?? []);
     for (const r of hidRows) if (!byRow.has(r)) byRow.set(r, []);
     const colsXml = [...new Set([...s.colW.keys(), ...hidCols])].sort((a, b) => a - b).map(c => `<col min="${c + 1}" max="${c + 1}" width="${Math.max(2, ((s.colW.get(c) ?? 69) - 5) / 7).toFixed(2)}" customWidth="1"${hidCols.has(c) ? ' hidden="1"' : ''}/>`).join('');
-    files[`xl/worksheets/sheet${i + 1}.xml`] = `${XML}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${s.print?.fitW !== undefined || s.print?.fitH !== undefined ? '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' : ''}<sheetViews><sheetView workbookViewId="0"${i === 0 ? ' tabSelected="1"' : ''}>${s.freeze ? paneXml(s.split) : ''}</sheetView></sheetViews>${colsXml ? `<cols>${colsXml}</cols>` : ''}<sheetData>${[...byRow].sort((a, b) => a[0] - b[0]).map(([r, cs]) => `<row r="${r + 1}"${hidRows.has(r) ? ' hidden="1"' : ''}>${cs.join('')}</row>`).join('')}</sheetData>${s.filter && !overlapsTable(s, s.filter.ref) ? filterXml(s.filter) : ''}${s.merges?.length ? `<mergeCells count="${s.merges.length}">${s.merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}${s.cf?.length ? rulesXml(s.cf, dxfs, f => fileFormula(f)) : ''}${s.valid?.length ? validXml(s.valid, f => fileFormula(f)) : ''}${s.print ? printXml(s.print) : ''}${s.charts?.length ? '<drawing xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rIdDr"/>' : ''}${s.tables?.length ? `<tableParts count="${s.tables.length}">${s.tables.map((_, k) => `<tablePart xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rIdTb${k + 1}"/>`).join('')}</tableParts>` : ''}</worksheet>`;
+    files[`xl/worksheets/sheet${i + 1}.xml`] = `${XML}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${s.print?.fitW !== undefined || s.print?.fitH !== undefined ? '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' : ''}<sheetViews><sheetView workbookViewId="0"${i === 0 ? ' tabSelected="1"' : ''}>${s.freeze ? paneXml(s.split) : ''}</sheetView></sheetViews>${colsXml ? `<cols>${colsXml}</cols>` : ''}<sheetData>${[...byRow].sort((a, b) => a[0] - b[0]).map(([r, cs]) => `<row r="${r + 1}"${hidRows.has(r) ? ' hidden="1"' : ''}>${cs.sort((a, b) => a[0] - b[0]).map(q => q[1]).join('')}</row>`).join('')}</sheetData>${s.filter && !overlapsTable(s, s.filter.ref) ? filterXml(s.filter) : ''}${s.merges?.length ? `<mergeCells count="${s.merges.length}">${s.merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}${s.cf?.length ? rulesXml(s.cf, dxfs, f => fileFormula(f)) : ''}${s.valid?.length ? validXml(s.valid, f => fileFormula(f)) : ''}${s.print ? printXml(s.print) : ''}${s.charts?.length ? '<drawing xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rIdDr"/>' : ''}${s.tables?.length ? `<tableParts count="${s.tables.length}">${s.tables.map((_, k) => `<tablePart xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rIdTb${k + 1}"/>`).join('')}</tableParts>` : ''}</worksheet>`;
     // the sheet's charts: a drawing holding them, each its own chart part; its tables, each its own part
     const sheetRels: string[] = [];
     if (s.charts?.length) {
@@ -632,12 +673,13 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
   files['xl/styles.xml'] = `${XML}<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${numFmtsXml}<fonts count="${st.length}">${fontsXml}</fonts><fills count="${st.length + 2}">${fillsXml}</fills><borders count="${st.length + 1}">${bordersXml}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${st.length}">${xfsXml}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>${dxfs.length ? `<dxfs count="${dxfs.length}">${dxfs.map(dxfXml).join('')}</dxfs>` : ''}</styleSheet>`;
   // Excel needs one sheet showing: when every sheet was hidden, the first one shows and the rest stay hidden
   files['xl/workbook.xml'] = `${XML}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((sh, i) => `<sheet name="${x(names[i])}" sheetId="${i + 1}"${sh.hidden && (i > 0 || sheets.some(o => !o.hidden)) ? ' state="hidden"' : ''} r:id="rIdS${i + 1}"/>`).join('')}</sheets>${namesXml(sheets, fileFormula)}<calcPr calcId="191029" fullCalcOnLoad="1"/>${pivotCaches.length ? `<pivotCaches>${pivotCaches.map(pc => `<pivotCache cacheId="${pc.id}" r:id="${pc.rid}"/>`).join('')}</pivotCaches>` : ''}</workbook>`;
-  files['xl/_rels/workbook.xml.rels'] = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rIdS${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rIdSt" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>${pivotCaches.map(pc => `<Relationship Id="${pc.rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotCacheDefinition" Target="${pc.part.slice(3)}"/>`).join('')}</Relationships>`;
+  files['xl/_rels/workbook.xml.rels'] = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rIdS${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rIdSt" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>${dynamic ? '<Relationship Id="rIdMeta" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sheetMetadata" Target="metadata.xml"/>' : ''}${pivotCaches.map(pc => `<Relationship Id="${pc.rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotCacheDefinition" Target="${pc.part.slice(3)}"/>`).join('')}</Relationships>`;
   writeNotes.length = 0;
   if (cut) writeNotes.push(tn(cut, '{n} cell longer than Excel\'s limit of 32,767 characters was cut to it in the Excel file.', '{n} cells longer than Excel\'s limit of 32,767 characters were cut to it in the Excel file.'));
   files['docProps/core.xml'] = coreProps(title);
+  if (dynamic) files['xl/metadata.xml'] = DYNAMIC_META;
   files['_rels/.rels'] = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`;
-  files['[Content_Types].xml'] = `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}${drawings.map(i => `<Override PartName="/xl/drawings/drawing${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>`).join('')}${charts.map(n => `<Override PartName="/xl/charts/${n}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>`).join('')}${tableParts.map(n => `<Override PartName="/xl/tables/${n}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml"/>`).join('')}${Object.keys(files).filter(n => /^xl\/pivot(Tables\/pivotTable|Cache\/pivotCacheDefinition)[\w]+\.xml$/.test(n)).map(n => `<Override PartName="/${n}" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.${n.includes('pivotTables') ? 'pivotTable' : 'pivotCacheDefinition'}+xml"/>`).join('')}</Types>`;
+  files['[Content_Types].xml'] = `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>${dynamic ? '<Override PartName="/xl/metadata.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheetMetadata+xml"/>' : ''}${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}${drawings.map(i => `<Override PartName="/xl/drawings/drawing${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>`).join('')}${charts.map(n => `<Override PartName="/xl/charts/${n}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>`).join('')}${tableParts.map(n => `<Override PartName="/xl/tables/${n}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml"/>`).join('')}${Object.keys(files).filter(n => /^xl\/pivot(Tables\/pivotTable|Cache\/pivotCacheDefinition)[\w]+\.xml$/.test(n)).map(n => `<Override PartName="/${n}" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.${n.includes('pivotTables') ? 'pivotTable' : 'pivotCacheDefinition'}+xml"/>`).join('')}</Types>`;
   return zip(files);
 }
 
