@@ -52,8 +52,9 @@ export function mountEdit(el: HTMLElement) {
   void defaultFamily().then(f => { baseFamily = f; });
   try { recentFonts = JSON.parse(localStorage.getItem('pdfbrick.recentFonts') || '[]'); } catch { recentFonts = []; }
   el.innerHTML = `${phoneTop([['pdf', 'pdf', t('Save as PDF'), t('Stays editable in PDFBrick')], ['word', 'doc', t('Save as Word'), '.docx'], ['ppt', 'slides', t('Save as PowerPoint'), '.pptx']])}
+    <div class="wtabs" role="tablist" aria-label="${esc(t('Ribbon'))}">${([['home', t('Home')], ['insert', t('Insert')], ['layout', t('Layout')], ['review', t('Review')], ['make', t('Make')], ['table', t('Table')], ['picture', t('Picture')], ['textbox', t('Text box')]] as const).map(([k, l], i) => `<button role="tab" class="wtab${i > 4 ? ' ctxtab' : ''}" data-tab="${k}" aria-selected="${k === 'home'}" tabindex="${k === 'home' ? 0 : -1}"${i > 4 ? ' hidden' : ''}>${esc(l)}</button>`).join('')}</div>
     <div class="wribbon" role="toolbar" aria-label="${esc(t('Formatting'))}">
-      <div class="rgroup" data-g="font">
+      <div class="rgroup" data-g="font" data-tabs="home">
         <div class="rrow">
           <button class="combo press" data-pop="family" aria-haspopup="listbox" title="${esc(t('Font'))}"><span data-v="family">${esc(t('Font'))}</span>${ic('<path d="m7 10 5 5 5-5"/>')}</button>
           <button class="combo sm press" data-pop="size" aria-haspopup="listbox" title="${esc(t('Font size'))}"><span data-v="size">11</span>${ic('<path d="m7 10 5 5 5-5"/>')}</button>
@@ -74,7 +75,7 @@ export function mountEdit(el: HTMLElement) {
         </div>
         <span class="rlabel">${esc(t('Font'))}</span>
       </div>
-      <div class="rgroup" data-g="para">
+      <div class="rgroup" data-g="para" data-tabs="home">
         <div class="rrow">
           <button class="rb press" data-cmd="bullets" data-state="ul" title="${esc(t('Bullets'))}">${ic('<circle cx="5" cy="7" r="1.2" fill="currentColor"/><circle cx="5" cy="12" r="1.2" fill="currentColor"/><circle cx="5" cy="17" r="1.2" fill="currentColor"/><path d="M9 7h11M9 12h11M9 17h11"/>')}</button>
           <button class="rb press" data-cmd="numbering" data-state="ol" title="${esc(t('Numbering'))}">${ic('<path d="M4 5h1.5v4M4 9h3M9 7h11M9 12h11M9 17h11M4 14h3l-3 4h3"/>')}</button>
@@ -91,12 +92,12 @@ export function mountEdit(el: HTMLElement) {
         </div>
         <span class="rlabel">${esc(t('Paragraph'))}</span>
       </div>
-      <div class="rgroup" data-g="styles">
+      <div class="rgroup" data-g="styles" data-tabs="home">
         <div class="gallery">${W.STYLES.slice(0, 5).map(s => `<button class="sty press" data-style="${s.id}" title="${W.styleName(s.label)}"><span style="${s.preview}">AaBbCc</span><small>${W.styleName(s.label)}</small></button>`).join('')}
           <button class="rb press more" data-pop="styles" title="${esc(t('All styles'))}">${ic('<path d="m7 10 5 5 5-5"/>')}</button></div>
         <span class="rlabel">${esc(t('Styles'))}</span>
       </div>
-      <div class="rgroup" data-g="insert">
+      <div class="rgroup" data-g="insert" data-tabs="home insert">
         <div class="rrow big">
           <button class="tool press" data-cmd="textbox" title="${esc(t('Draw a text box'))}">${ic('<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M8 9h8M12 9v7"/>')}${esc(t('Text box'))}</button>
           <button class="tool press" data-pop="table" title="${esc(t('Insert a table'))}">${ic('<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M3 10h18M3 14.5h18M9 5v14M15 5v14"/>')}${esc(t('Table'))}</button>
@@ -113,7 +114,7 @@ export function mountEdit(el: HTMLElement) {
         </div>
         <span class="rlabel">${esc(t('Insert'))}</span>
       </div>
-      <div class="rgroup ctx" data-g="table" hidden>
+      <div class="rgroup ctx" data-g="table" data-tabs="table" hidden>
         <div class="rrow">
           <button class="rb wide press" data-pop="tstyles" title="${esc(t('Table styles'))}">${ic('<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M3 10h18" stroke-width="3"/>')}${esc(t('Styles'))}</button>
           <label class="chk"><input type="checkbox" data-topt="header"> ${esc(t('Header row'))}</label>
@@ -135,7 +136,7 @@ export function mountEdit(el: HTMLElement) {
         </div>
         <span class="rlabel">${esc(t('Table'))}</span>
       </div>
-      <div class="rgroup ctx" data-g="box" hidden>
+      <div class="rgroup ctx" data-g="box" data-tabs="textbox" hidden>
         <div class="rrow">
           <button class="rb press" data-pop="boxfill" title="${esc(t('Box fill'))}">${ic('<path d="m5 13 7-7 6 6-7 7z"/>')}</button>
           <button class="rb press" data-pop="boxline" title="${esc(t('Box outline'))}">${ic('<rect x="4" y="4" width="16" height="16" rx="1"/>')}</button>
@@ -146,7 +147,7 @@ export function mountEdit(el: HTMLElement) {
         </div>
         <span class="rlabel">${esc(t('Text box'))}</span>
       </div>
-      <div class="rgroup ctx" data-g="pic" hidden>
+      <div class="rgroup ctx" data-g="pic" data-tabs="picture" hidden>
         <div class="rrow">
           <button class="rb wide press" data-pop="picwrap" title="${esc(t('How text goes round the picture'))}">${ic('<rect x="3" y="5" width="8" height="8" rx="1"/><path d="M14 6h7M14 10h7M3 17h18M3 20h12"/>')}${esc(t('Wrap'))}</button>
           <button class="rb wide press" data-pop="picsize" title="${esc(t('Picture width'))}">${ic('<path d="M4 12h16M4 12l3-3M4 12l3 3M20 12l-3-3M20 12l-3 3"/>')}${esc(t('Width'))}</button>
@@ -160,7 +161,7 @@ export function mountEdit(el: HTMLElement) {
         </div>
         <span class="rlabel">${esc(t('Picture'))}</span>
       </div>
-      <div class="rgroup ctx" data-g="slide" hidden>
+      <div class="rgroup ctx" data-g="slide" data-tabs="layout" hidden>
         <div class="rrow">
           <button class="rb wide press" data-pop="slidebg" title="${esc(t('Slide background colour'))}">${ic('<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="m3 15 5-5 4 4 3-3 6 6"/>')}${esc(t('Background'))}</button>
           <button class="rb wide press" data-pop="design" title="${esc(t('Design: fonts and colours for every slide, and the footer'))}">${ic('<circle cx="12" cy="12" r="8"/><circle cx="9" cy="10" r="1.2"/><circle cx="14" cy="9" r="1.2"/><circle cx="15.5" cy="13.5" r="1.2"/>')}${esc(t('Design'))}</button>
@@ -174,7 +175,7 @@ export function mountEdit(el: HTMLElement) {
         </div>
         <span class="rlabel">${esc(t('Slide'))}</span>
       </div>
-      <div class="rgroup ctx" data-g="arrange" hidden>
+      <div class="rgroup ctx" data-g="arrange" data-tabs="layout textbox" hidden>
         <div class="rrow">
           <button class="rb wide press" data-pop="align" title="${esc(t('Line up or space evenly (Shift+click boxes to pick several)'))}">${ic('<path d="M4 3v18"/><rect x="7" y="6" width="11" height="4" rx="1"/><rect x="7" y="14" width="7" height="4" rx="1"/>')}${esc(t('Align'))}</button>
           <button class="rb wide press" data-pop="order" title="${esc(t('Bring to the front or send to the back'))}">${ic('<rect x="4" y="4" width="11" height="11" rx="1"/><rect x="9" y="9" width="11" height="11" rx="1"/>')}${esc(t('Order'))}</button>
@@ -185,7 +186,7 @@ export function mountEdit(el: HTMLElement) {
         </div>
         <span class="rlabel">${esc(t('Arrange'))}</span>
       </div>
-      <div class="rgroup ctx" data-g="page" hidden>
+      <div class="rgroup ctx" data-g="page" data-tabs="layout" hidden>
         <div class="rrow">
           <button class="rb wide press" data-pop="paper" title="${esc(t('Paper size'))}">${ic('<path d="M6 3h9l4 4v14H6z"/>')}${esc(t('Size'))}</button>
           <button class="rb wide press" data-pop="margins" title="${esc(t('Margins'))}">${ic('<rect x="4" y="3" width="16" height="18" rx="1"/><rect x="8" y="7" width="8" height="10" stroke-dasharray="2 2"/>')}${esc(t('Margins'))}</button>
@@ -200,7 +201,50 @@ export function mountEdit(el: HTMLElement) {
         <span class="rlabel">${esc(t('Page'))}</span>
       </div>
       <div class="spacer"></div>
-      <div class="rgroup" data-g="save">
+      <div class="rgroup" data-g="refs" data-tabs="insert">
+        <div class="rrow big">
+          <button class="tool press" data-cmd="ins:eq" title="${esc(t('Equation…'))}">${ic('<path d="M5 6h14M9 6v12M15 6c0 4 0 8 3 12"/>')}${esc(t('Equation'))}</button>
+          <button class="tool press doconly" data-cmd="ins:cite" title="${esc(t('Citation…'))}">${ic('<path d="M7 7h4v4c0 3-2 5-4 6M14 7h4v4c0 3-2 5-4 6"/>')}${esc(t('Citation'))}</button>
+          <button class="tool press doconly" data-cmd="ins:bib" title="${esc(t('Bibliography'))}">${ic('<path d="M5 4h4v16H5zM10 4h4v16h-4zM15 5l4 1-3 14-4-1z"/>')}${esc(t('Sources'))}</button>
+          <button class="tool press doconly" data-cmd="rv:notes" title="${esc(t('Add one where the cursor is, or change the ones there are'))}">${ic('<path d="M5 5h14M5 10h14M5 15h8"/><path d="M17 17h3M18.5 15.5v3"/>')}${esc(t('Footnote'))}</button>
+          <button class="tool press doconly" data-cmd="rv:xref" title="${esc(t('Points at a heading: shows its words or its page, kept up to date'))}">${ic('<path d="M10 14 4 20M4 14v6h6"/><path d="M14 4h6v6M20 4l-8 8"/>')}${esc(t('Reference'))}</button>
+        </div>
+        <span class="rlabel">${esc(t('References'))}</span>
+      </div>
+      <div class="rgroup" data-g="words" data-tabs="review">
+        <div class="rrow big">
+          <button class="tool press doconly" data-pop="spelling" title="${esc(t('Spelling: on or off, and the language checked'))}">${ic('<path d="M4 17 8 7l4 10M5.5 13.5h5"/><path d="m14 15 2 2 4-5"/>')}${esc(t('Spelling'))}</button>
+          <button class="tool press" data-pop="replace" title="${esc(t('Find and replace (Ctrl+H)'))}">${ic('<circle cx="10" cy="10" r="6"/><path d="m20 20-5.5-5.5"/>')}${esc(t('Replace'))}</button>
+          <button class="tool press doconly" data-cmd="wordcount" title="${esc(t('Words, characters and paragraphs'))}">${ic('<path d="M4 6h16M4 10h16M4 14h10M4 18h7"/>')}${esc(t('Count'))}</button>
+        </div>
+        <span class="rlabel">${esc(t('Words'))}</span>
+      </div>
+      <div class="rgroup doconly" data-g="changes" data-tabs="review">
+        <div class="rrow big">
+          <button class="tool press" data-cmd="rv:track" data-state="track" title="${esc(t('Typing shows as an insertion, deleting as a deletion'))}">${ic('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 20h6"/>')}${esc(t('Track'))}</button>
+          <button class="tool press" data-cmd="rv:accept" title="${esc(t('Keeps what was put in, drops what was taken out'))}">${ic('<path d="m5 12 5 5 9-10"/>')}${esc(t('Accept'))}</button>
+          <button class="tool press" data-cmd="rv:reject" title="${esc(t('The other way round'))}">${ic('<path d="M6 6l12 12M18 6 6 18"/>')}${esc(t('Reject'))}</button>
+          <button class="tool press" data-cmd="rv:acceptall" title="${esc(t('Accept all'))}">${ic('<path d="m3 12 4 4 7-8M10 15l1 1 9-10"/>')}${esc(t('Accept all'))}</button>
+          <button class="tool press" data-cmd="rv:rejectall" title="${esc(t('Reject all'))}">${ic('<path d="M4 7l8 8M12 7l-8 8M13 7l8 8M21 7l-8 8"/>')}${esc(t('Reject all'))}</button>
+        </div>
+        <span class="rlabel">${esc(t('Changes'))}</span>
+      </div>
+      <div class="rgroup doconly" data-g="comments" data-tabs="review">
+        <div class="rrow big">
+          <button class="tool press" data-cmd="rv:comment" title="${esc(t('Select words in the text first, then add a comment on them'))}">${ic('<path d="M4 5h16v11H9l-5 4z"/><path d="M12 8v5M9.5 10.5h5"/>')}${esc(t('Comment'))}</button>
+        </div>
+        <span class="rlabel">${esc(t('Comments'))}</span>
+      </div>
+      <div class="rgroup" data-g="make" data-tabs="make">
+        <div class="rrow big">
+          <button class="tool press doconly" data-cmd="rv:toc" title="${esc(t('From the headings, with their page numbers; made again each time the document is saved'))}">${ic('<path d="M4 6h10M4 12h10M4 18h10M18 6h2M18 12h2M18 18h2"/>')}${esc(t('Contents'))}</button>
+          <button class="tool press" data-cmd="mk:table" title="${esc(t('The selected lines as a table: cells split at tabs or commas'))}">${ic('<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M3 10h18M3 15h18M10 5v14"/>')}${esc(t('To table'))}</button>
+          <button class="tool press" data-cmd="mk:chart" title="${esc(t('The table the cursor is in as a chart: its first column the names, the others the numbers'))}">${ic('<path d="M4 20V4M4 20h16"/><path d="M8 16v-5M12 16V8M16 16v-3"/>')}${esc(t('To chart'))}</button>
+          <button class="tool press doconly" data-cmd="mk:deck" title="${esc(t('A deck from this document: a slide for each heading, with the text under it'))}">${ic('<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M12 16v4M8 20h8"/>')}${esc(t('Deck'))}</button>
+        </div>
+        <span class="rlabel">${esc(t('Make from this'))}</span>
+      </div>
+      <div class="rgroup" data-g="save" data-tabs="home insert layout review make table picture textbox">
         <div class="rrow">
           <button class="rb press" data-cmd="undo" title="${esc(t('Undo (Ctrl+Z)'))}">${icd('<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>')}</button>
           <button class="rb press" data-cmd="redo" title="${esc(t('Redo (Ctrl+Y)'))}">${icd('<path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/>')}</button>
@@ -568,8 +612,99 @@ function sampleBackground(l: Line): string {
 }
 
 // ---------------------------------------------------------------- ribbon
+/** The ribbon's tab on screen (Home, Insert, Layout, Review, Make; Table, Picture, Text box when one is in use). */
+let ribbonTab = 'home', lastPic: HTMLImageElement | null = null;
+function showTab(k: string) {
+  const tabs = [...root.querySelectorAll<HTMLButtonElement>('.wtab')], b = tabs.find(x => x.dataset.tab === k);
+  if (!b || b.hidden) k = 'home';
+  ribbonTab = k;
+  for (const x of tabs) { const on = x.dataset.tab === k; x.setAttribute('aria-selected', String(on)); x.tabIndex = on ? 0 : -1; }
+  root.querySelectorAll<HTMLElement>('.wribbon .rgroup[data-tabs]').forEach(g => g.classList.toggle('offtab', !(g.dataset.tabs ?? '').split(' ').includes(k)));
+}
+/** The tabs of what is in use (a table, a picture, a text box) shown while it is; a picture clicked opens its tab. */
+function syncTabs() {
+  const has = (g: string) => !$(`[data-g="${g}"]`, root)!.hidden;
+  const ctx: Record<string, boolean> = { table: has('table'), picture: has('pic'), textbox: has('box') };
+  root.querySelectorAll<HTMLButtonElement>('.wtab.ctxtab').forEach(x => { x.hidden = !ctx[x.dataset.tab!]; });
+  $('.wribbon', root)!.classList.toggle('deck', !docMode());
+  if (picSel && picSel !== lastPic) ribbonTab = 'picture';
+  lastPic = picSel;
+  showTab(ribbonTab);
+}
+
+/** The selected lines as a table (cells split at tabs, else at commas), put in their place: Ctrl+Z gives the lines back. */
+async function makeTable() {
+  W.saveSel(); W.restoreSel();
+  const bl = W.blocks(false).filter(b => !b.closest('table'));
+  if (bl.length < 1 || !(bl.length > 1 || /[\t,]/.test(bl[0].textContent ?? ''))) { toast(t('Select the lines to turn into a table first.')); return; }
+  const lines = bl.map(b => (b.textContent ?? '').replace(/\u00a0/g, ' ')), tabs = lines.some(l => l.includes('\t'));
+  const rows = lines.map(l => l.split(tabs ? '\t' : ',').map(c => c.trim())), n = Math.max(...rows.map(r => r.length));
+  const html = `<table data-style="grid" style="border-collapse:collapse;width:100%"><tbody>${rows.map(r => `<tr>${Array.from({ length: n }, (_, i) => `<td>${esc(r[i] ?? '') || '<br>'}</td>`).join('')}</tr>`).join('')}</tbody></table><p data-style="normal" style="${W.STYLES[0].css}"><br></p>`;
+  const r = document.createRange(); r.setStartBefore(bl[0]); r.setEndAfter(bl[bl.length - 1]);
+  const sel = getSelection()!; sel.removeAllRanges(); sel.addRange(r);
+  const fr = W.activeFrame(), had = new Set(fr?.querySelectorAll('table') ?? []);
+  W.insertHtml(html);
+  fr?.querySelectorAll<HTMLTableElement>('table').forEach(tb => { if (!had.has(tb)) W.styleTable(tb, 'grid'); });
+  after(); toast(t('Made into a table. Ctrl+Z gives the lines back.'));
+}
+
+/** The table the cursor is in as a chart, put under it: its first row the series' names, its first column the names
+ *  along the bottom, the rest the numbers. The chart button changes it afterwards. */
+async function makeChart() {
+  W.saveSel(); W.restoreSel();
+  const tb = W.currentCell()?.closest('table') as HTMLTableElement | null;
+  if (!tb) { toast(t('Click in a table with numbers first.')); return; }
+  const rows = [...tb.rows].map(r => [...r.cells].map(c => (c.textContent ?? '').trim()));
+  const num = (c: string) => { const z = c.replace(/[\s$€£¥%,]/g, '').replace(/\u2212/g, '-'), v = Number(z); return z !== '' && Number.isFinite(v) ? v : null; };
+  if (rows.length < 2 || rows[0].length < 2) { toast(t('The table needs a row of names and at least one row of numbers.')); return; }
+  const series = rows[0].slice(1).map((name, j) => ({ name: name || t('Series {n}', { n: j + 1 }), values: rows.slice(1).map(r => num(r[j + 1] ?? '')) }));
+  if (!series.some(q => q.values.some(v => v !== null))) { toast(t('The table needs a row of names and at least one row of numbers.')); return; }
+  const { readSpec } = await import('../office/chart-part'), C = await import('../office/chart');
+  const spec = readSpec(JSON.stringify({ type: 'bar', title: '', data: { labels: rows.slice(1).map(r => r[0]), series } }));
+  if (!spec) return;
+  const w = Math.min(Math.round(tb.offsetWidth || 400), 520), h = Math.round(w * 0.6), png = await C.chartPng(C.chartSvg(spec.type, spec.data, spec.title, w, h));
+  const q = (v: string) => esc(v).replace(/"/g, '&quot;');
+  const r = document.createRange(); r.setStartAfter(tb); r.collapse(true); const sel = getSelection()!; sel.removeAllRanges(); sel.addRange(r);
+  W.insertHtml(`<p data-style="normal" style="${W.STYLES[0].css}"><img src="${png.src}" alt="" data-chart="${q(JSON.stringify(spec))}" style="width:${w}px;max-width:100%"></p>`);
+  after(); toast(t('Chart made from the table. Click it, then the chart button, to change it.'));
+}
+
+/** A new deck from this document: a title slide from its first heading, then a slide for each heading with what is
+ *  under it (lists, paragraphs, a table), in a fresh tab. The document stays as it is. */
+async function makeDeck() {
+  const f0 = flowFrame(drawings.allPages(docId()).get(0)); if (!f0) return;
+  const d = new DOMParser().parseFromString(`<body>${f0.html}</body>`, 'text/html');
+  type S = { title: string; body: string };
+  const slides: S[] = []; let cur: S | null = null;
+  for (const el of [...d.body.children] as HTMLElement[]) {
+    if (/^H[1-3]$/.test(el.tagName)) { cur = { title: (el.textContent ?? '').trim(), body: '' }; slides.push(cur); continue; }
+    if (!cur || el.dataset.toc || el.dataset.break) continue;
+    if (cur.body.length < 4000 && (el.textContent ?? '').trim()) cur.body += sanitizeHtml(el.outerHTML.replace(/\sstyle="[^"]*"/g, ''));
+  }
+  if (!slides.length) { toast(t('Give the document headings first: each heading becomes a slide.')); return; }
+  const size = { w: 960, h: 540 }, id = (p: string) => `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+  const empty = () => ({ boxes: [], texts: [], notes: [], links: [], ink: [], tables: [], pics: [], covers: [] });
+  const pages: DPage[] = slides.slice(0, 200).map((sl, i) => ({ ...empty(), frames: [
+    { id: id('TF:'), x: 60, y: i ? 40 : size.h * 0.36, w: size.w - 120, h: 50, ph: 'title', html: `<p data-style="title" style="font-size:${i ? 34 : 44}px;line-height:1.1;margin:0;${i ? '' : 'text-align:center;'}color:#16181D">${esc(sl.title)}</p>` },
+    ...(sl.body ? [{ id: id('TF:'), x: 60, y: 120, w: size.w - 120, h: 360, ph: 'body', html: `<div style="font-size:20px;line-height:1.35;color:#16181D">${sl.body}</div>` }] : []),
+  ] }));
+  const d0 = controller.list().find(x => x.id === docId()), name = `${(d0 ? shownName(d0) : t('Document')).replace(/\.[^.]+$/, '')} ${t('slides')}.pdf`;
+  await (await import('../office/newfile')).newPresentation(pages, size, name);
+  toast(tn(pages.length, 'A deck of {n} slide was made from the headings.', 'A deck of {n} slides was made from the headings.'));
+}
+
 function wireRibbon() {
   const rb = $('.wribbon', root)!;
+  /* the tabs: a click, or the arrow keys, Home and End along them */
+  const tl = $('.wtabs', root)!;
+  tl.addEventListener('mousedown', e => { if ((e.target as HTMLElement).closest('button')) e.preventDefault(); });
+  tl.addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLButtonElement>('.wtab'); if (b) showTab(b.dataset.tab!); });
+  tl.addEventListener('keydown', e => {
+    const all = [...tl.querySelectorAll<HTMLButtonElement>('.wtab:not([hidden])')], at = all.findIndex(x => x.dataset.tab === ribbonTab), rtl = getComputedStyle(tl).direction === 'rtl';
+    const to = ({ ArrowRight: at + (rtl ? -1 : 1), ArrowLeft: at + (rtl ? 1 : -1), Home: 0, End: all.length - 1 } as Record<string, number>)[e.key];
+    if (to === undefined) return;
+    e.preventDefault(); const b = all[(to + all.length) % all.length]; showTab(b.dataset.tab!); b.focus();
+  });
   // ribbon buttons must not take focus from the text being formatted
   rb.addEventListener('mousedown', e => { if ((e.target as HTMLElement).closest('button')) e.preventDefault(); });
   rb.addEventListener('click', e => {
@@ -667,7 +802,40 @@ async function sectionForm() {
 }
 function after() { const f = W.activeFrame(); const id = f?.closest<HTMLElement>('.ork-box')?.dataset.id; if (id) schedule(id); updateRibbon(); }
 
+/** What the Review menu does (and the Review tab's own buttons): comments, notes, contents, cross-references, tracking. */
+async function reviewAction(k: string) {
+  const f0 = flowFrame(drawings.allPages(docId()).get(0));
+  if (!f0) { toast(t('Tracked changes belong to documents: start one with New, Document.')); return; }
+  const T = await import('../office/track');
+  const ed = layer?.querySelector<HTMLElement>(`.ork-box[data-id="${CSS.escape(f0.id)}"] .ork-frame`), on = !!f0.flow!.track;
+  if (k === 'comment') { W.restoreSel(); run('comments'); return; }
+  if (k === 'notes') { W.restoreSel(); run('notes'); return; }
+  if (k === 'xref') { const ed = docEditor(); if (!ed) return; void import('../office/write-nav').then(N => N.insertXref(ed, () => { W.restoreSel(); }, on).then(ok => { if (ok) after(); })); return; }
+  if (k === 'toc') {
+    // after the paragraph the cursor is in (the contents are filled in when the document is laid out)
+    const fr = W.restoreSel() ?? W.activeFrame(), sel = getSelection();
+    if (!fr || fr.closest<HTMLElement>('.ork-box')?.dataset.id !== f0.id || !sel?.rangeCount) { toast(t('Click in the text where the contents go.')); return; }
+    const block = (sel.anchorNode?.nodeType === 1 ? sel.anchorNode as Element : sel.anchorNode?.parentElement)?.closest('p,h1,h2,h3,ul,ol,table,div[data-toc]');
+    const box = document.createElement('div'); box.dataset.toc = '1'; box.contentEditable = 'false'; box.innerHTML = `<p>${esc(t('The table of contents is made when the document is saved.'))}</p>`;
+    if (block && fr.contains(block)) block.after(box); else fr.prepend(box);
+    fr.dispatchEvent(new Event('input', { bubbles: true })); after();
+    return;
+  }
+  if (k === 'track') { drawings.change(docId(), 0, q => { const f = flowFrame(q); if (f) f.flow!.track = !on || undefined; }); toast(on ? t('Edits are no longer tracked.') : t('Your edits are tracked now: typing shows as an insertion, deleting as a deletion.')); return; }
+  if (!ed) { toast(t('Click in the text first.')); return; }
+  W.restoreSel();
+  const done = T.decide(ed, k.startsWith('accept'), k.endsWith('all'));
+  toast(done ? tn(done, '{n} change decided.', '{n} changes decided.') : t('There is no change at the cursor.'));
+  after();
+}
+
 function run(cmd: string) {
+  /* the tabs' own buttons: Insert's references, Review's actions, Make's */
+  if (/^ins:(eq|cite|bib)$/.test(cmd)) { W.saveSel(); applyPop('ccins', cmd.slice(4)); return; }
+  if (cmd.startsWith('rv:')) { W.saveSel(); void reviewAction(cmd.slice(3)); return; }
+  if (cmd === 'mk:table') { void makeTable(); return; }
+  if (cmd === 'mk:chart') { void makeChart(); return; }
+  if (cmd === 'mk:deck') { void makeDeck(); return; }
   const textCmds: Record<string, () => unknown> = {
     bold: W.bold, italic: W.italic, underline: W.underline, strike: W.strike, sub: W.sub, sup: W.sup, clear: W.clearFormatting,
     grow: () => W.grow(1), shrink: () => W.grow(-1), bullets: W.bullets, numbering: W.numbering, indent: W.indent, outdent: W.outdent,
@@ -733,27 +901,7 @@ function run(cmd: string) {
         item('track', on ? t('Stop tracking my edits') : t('Track my edits'), on ? t('Edits go in as they are') : t('Typing shows as an insertion, deleting as a deletion')),
         ...(n ? [item('accept', t('Accept at the cursor'), t('Keeps what was put in, drops what was taken out')), item('reject', t('Reject at the cursor'), t('The other way round')),
           item('acceptall', t('Accept all'), tn(n, '{n} change', '{n} changes')), item('rejectall', t('Reject all'), tn(n, '{n} change', '{n} changes'))] : []),
-      ].join(''), k => {
-        if (k === 'comment') { W.restoreSel(); run('comments'); return; }
-        if (k === 'notes') { W.restoreSel(); run('notes'); return; }
-        if (k === 'xref') { const ed = docEditor(); if (!ed) return; void import('../office/write-nav').then(N => N.insertXref(ed, () => { W.restoreSel(); }, on).then(ok => { if (ok) after(); })); return; }
-        if (k === 'toc') {
-          // after the paragraph the cursor is in (the contents are filled in when the document is laid out)
-          const fr = W.restoreSel() ?? W.activeFrame(), sel = getSelection();
-          if (!fr || fr.closest<HTMLElement>('.ork-box')?.dataset.id !== f0.id || !sel?.rangeCount) { toast(t('Click in the text where the contents go.')); return; }
-          const block = (sel.anchorNode?.nodeType === 1 ? sel.anchorNode as Element : sel.anchorNode?.parentElement)?.closest('p,h1,h2,h3,ul,ol,table,div[data-toc]');
-          const box = document.createElement('div'); box.dataset.toc = '1'; box.contentEditable = 'false'; box.innerHTML = `<p>${esc(t('The table of contents is made when the document is saved.'))}</p>`;
-          if (block && fr.contains(block)) block.after(box); else fr.prepend(box);
-          fr.dispatchEvent(new Event('input', { bubbles: true })); after();
-          return;
-        }
-        if (k === 'track') { drawings.change(docId(), 0, q => { const f = flowFrame(q); if (f) f.flow!.track = !on || undefined; }); toast(on ? t('Edits are no longer tracked.') : t('Your edits are tracked now: typing shows as an insertion, deleting as a deletion.')); return; }
-        if (!ed) { toast(t('Click in the text first.')); return; }
-        W.restoreSel();
-        const done = T.decide(ed, k.startsWith('accept'), k.endsWith('all'));
-        toast(done ? tn(done, '{n} change decided.', '{n} changes decided.') : t('There is no change at the cursor.'));
-        after();
-      });
+      ].join(''), k => reviewAction(k));
     });
     return;
   }
@@ -1211,6 +1359,8 @@ function updateRibbon() {
   if (picSel && !picSel.isConnected) picSel = null;
   $('[data-g="pic"]', root)!.hidden = !picSel;
   $('[data-cmd="chartedit"]', root)!.hidden = !picSel?.dataset.chart;
+  if (deck || docMode()) { const f0 = docMode() ? flowFrame(page()) : undefined; set('track', !!f0?.flow?.track); }
+  syncTabs();
   const fl = docMode() ? flowFrame(page()) : undefined;
   $('[data-g="page"]', root)!.hidden = !fl;
   set('lock', !!box?.lock);
