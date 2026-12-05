@@ -20,9 +20,9 @@ export function sanitizeHtml(html: string, keepLinks = false): string {
 
 /** on…= attributes (onerror, onload) are taken out of the markup before it is parsed: the browser checks them against
  *  the page's security policy as soon as it reads them, even in a document that never runs, and logs an error. */
-/* (a tag is read up to its first > and never past a <, so a long run of unclosed tags is read once, not over and over;
-   a handler this misses is still taken out by the allow-list below) */
-const TAG = /<[a-zA-Z][^<>]*>/g;
+/* (a tag is read once, quoted values and all, and never longer than 4000 characters, so a long run of unclosed tags
+   takes no time; a handler this misses is still taken out by the allow-list below) */
+const TAG = /<[a-zA-Z](?:[^<>"']|"[^"]*"|'[^']*'){0,4000}>/g;
 const HANDLER = /\s+on[a-z0-9_-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?(?=[\s/>])/gi;
 export function dropHandlers(html: string): string {
   return /\son/i.test(html) ? html.replace(TAG, tag => tag.replace(HANDLER, '')) : html;

@@ -5355,7 +5355,6 @@
     "other": "已处理 {n} 处修订。"
   },
   "Click in the text where the note goes.": "请在文本中单击要放注释的位置。",
-  "headers that differ between sections": "各节不同的页眉",
   "New comment on “{words}”": "对“{words}”的新批注",
   "Select words in the text, then press Comments to comment on them.": "在文本中选中文字，然后按“批注”添加批注。",
   "Resolved": "已解决",
@@ -6075,7 +6074,6 @@
   "Comment": "批注",
   "Footnote": "脚注",
   "Give the document headings first: each heading becomes a slide.": "请先为文档添加标题：每个标题会成为一张幻灯片。",
-  "Made into a table. Ctrl+Z gives the lines back.": "已转换为表格。按 Ctrl+Z 可恢复原来的各行。",
   "Make from this": "由此生成",
   "Reference": "交叉引用",
   "Reject": "拒绝",
@@ -6098,5 +6096,6 @@
   "Today's date": "今天的日期",
   "Cite a work first: Insert, Citation.": "请先引用来源：插入，引文。",
   "The table the cursor is in as a chart: its first row and first column are the names, the rest the numbers": "将光标所在的表格转换为图表：第一行和第一列为名称，其余为数字",
-  "There are no tracked changes in this document.": "此文档中没有修订。"
+  "There are no tracked changes in this document.": "此文档中没有修订。",
+  "Made into a table.": "已转换为表格。"
 }

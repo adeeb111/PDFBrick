@@ -34,10 +34,6 @@ export function officeLosses(name: string, bytes: Uint8Array): string[] {
   if (!/\.docx$/i.test(name) && has(/comments\d*\.xml$|\/comments\//)) out.push(t('comments'));
   if (has(/\/embeddings\//)) out.push(t('embedded files'));
   if (/\.docx$/i.test(name)) {
-    // sections with headers of their own: PDFBrick keeps one set, the first section's (or the last's when the first has none)
-    const docXml = files['word/document.xml'] ? strFromU8(files['word/document.xml']) : '';
-    const refSets = [...docXml.matchAll(/<w:sectPr\b[\s\S]*?<\/w:sectPr>/g)].map(m => (m[0].match(/<w:(?:header|footer)Reference\b[^>]*>/g) ?? []).join(''));
-    if (refSets.some(Boolean) && new Set(refSets).size > 1) out.push(t('headers that differ between sections'));
     // hidden text is not shown (as in Word), so a copy saved here does not have it
     if (inside(/^word\/document\.xml$/, /<w:vanish\s*\/>|<w:vanish\s+w:val="(1|true|on)"/)) out.push(t('hidden text'));
     // tracked changes PDFBrick does not show: they are not in a copy saved here (inserted and deleted words are)

@@ -1376,6 +1376,8 @@ export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slid
       const r = oRels.find(q => q.id === m[1]), dx = r ? txt(O, resolve(pl.from!, r.target)) : '';
       const ext = /<(?:[\w-]+:)?dataModelExt\b[^>]*\srelId="([^"]+)"/.exec(dx)?.[1]; if (ext) keptIds.add(ext);
     }
+    /* (a data part that does not name its drawing, as some tools write it: the slide's drawings stay with its SmartArt) */
+    if (kept.some(el => /\sr:dm="/.test(el))) for (const r of oRels) if (/\/diagramDrawing$/.test(r.type)) keptIds.add(r.id);
     // relationships: the layout, the notes and what the kept objects use from the original; the new shapes' own
     const relIds = new Set<string>(), finalRels: Rel[] = [];
     // (a relationship the old shapes used goes with them; the rest stay: the layout, notes, comments, tags…)

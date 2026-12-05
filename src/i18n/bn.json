@@ -5734,7 +5734,6 @@
     "other": "{n}টি পরিবর্তনের সিদ্ধান্ত হয়েছে।"
   },
   "Click in the text where the note goes.": "লেখার যেখানে টীকা যাবে সেখানে ক্লিক করুন।",
-  "headers that differ between sections": "বিভাগ অনুযায়ী আলাদা হেডার",
   "New comment on “{words}”": "“{words}”-এ নতুন মন্তব্য",
   "Select words in the text, then press Comments to comment on them.": "লেখায় শব্দ বেছে নিন, তারপর মন্তব্য চাপুন।",
   "Resolved": "সমাধান হয়েছে",
@@ -6481,7 +6480,6 @@
   "Comment": "মন্তব্য",
   "Footnote": "পাদটীকা",
   "Give the document headings first: each heading becomes a slide.": "আগে নথিতে শিরোনাম দিন: প্রতিটি শিরোনাম একটি স্লাইড হবে।",
-  "Made into a table. Ctrl+Z gives the lines back.": "টেবিলে পরিণত হয়েছে। Ctrl+Z চাপলে লাইনগুলো ফিরে আসবে।",
   "Make from this": "এটি থেকে তৈরি করুন",
   "Reference": "রেফারেন্স",
   "Reject": "বাতিল",
@@ -6505,5 +6503,6 @@
   "Today's date": "আজকের তারিখ",
   "Cite a work first: Insert, Citation.": "আগে একটি উৎস উদ্ধৃত করুন: সন্নিবেশ, উদ্ধৃতি।",
   "The table the cursor is in as a chart: its first row and first column are the names, the rest the numbers": "কার্সর যে টেবিলে আছে সেটি চার্ট হিসেবে: প্রথম সারি ও প্রথম কলামে নাম, বাকিগুলো সংখ্যা",
-  "There are no tracked changes in this document.": "এই নথিতে কোনো ট্র্যাক করা পরিবর্তন নেই।"
+  "There are no tracked changes in this document.": "এই নথিতে কোনো ট্র্যাক করা পরিবর্তন নেই।",
+  "Made into a table.": "টেবিলে পরিণত হয়েছে।"
 }
