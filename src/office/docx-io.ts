@@ -2,6 +2,7 @@
 // this turns it into WordprocessingML and back. Covers what everyday documents use: headings and
 // styles, fonts and sizes, bold/italic/underline/strike, colour and highlight, alignment, spacing,
 // bullets and numbering, tables with shading, pictures and page breaks.
+import { markOriginal, fingerprintMarked, fingerprint } from './docx-keep';
 import { strFromU8 } from 'fflate';
 import { safeUnzip, parseSafeXml } from '../formats/zip';
 import { x, XML, zip, coreProps, imageSize, EMU } from '../rebuild/ooxml';
@@ -41,6 +42,9 @@ export const ticked = (el: HTMLElement) => { const t = fieldText(el); return /[\
 export const realDate = (d: string) => { if (!/^\d{4}-\d\d-\d\d$/.test(d)) return false; const [y, m, dd] = d.split('-').map(Number), r = new Date(Date.UTC(y, m - 1, dd)); return r.getUTCFullYear() === y && r.getUTCMonth() === m - 1 && r.getUTCDate() === dd; };
 /** How a form field (content control) shows in Write: a light grey ground, as Word shades them. */
 export const CC_BG = 'background-color:#EEF1F6';
+/* Word's underlines of another kind and the browser's (the rest of Word's kinds show as the nearest) */
+const U_CSS: Record<string, string> = { double: 'double', dotted: 'dotted', dottedHeavy: 'dotted', dash: 'dashed', dashedHeavy: 'dashed', dashLong: 'dashed', dashLongHeavy: 'dashed', dotDash: 'dashed', dotDotDash: 'dashed', wave: 'wavy', wavyHeavy: 'wavy', wavyDouble: 'wavy' };
+const CSS_U: Record<string, string> = { double: 'double', dotted: 'dotted', dashed: 'dash', wavy: 'wave' };
 export const REV_INS = 'color:#B42318;text-decoration-line:underline', REV_DEL = 'color:#B42318;text-decoration-line:line-through';
 /** How the words a comment is on look: a soft yellow. */
 export const COMMENT_BG = 'background-color:#FFF3C4';
@@ -73,7 +77,7 @@ const FIELD_RUN = (instr: string, show: string, rp: string, del = false) => `<w:
 /** The empty paragraph a table needs after it: only before another table (two would join) or at the end (a cell
  *  ends with a paragraph); otherwise the paragraph after it is the one there, so saving again adds none. */
 const sep = (el: Element) => { const nx = el.nextElementSibling; return !nx || nx.tagName === 'TABLE' ? '<w:p/>' : ''; };
-export function htmlToDocx(html: string, page: { w: number; h: number; margin: number; sides?: [number, number, number]; numbers?: boolean; hf?: HFSet; notes?: DNoteText[]; track?: boolean; comments?: DComment[]; pageStart?: number; pageFmt?: PageFmt; sects?: Record<string, DSect>; styles?: DStyle[]; sources?: DSource[] }, title: string): Uint8Array {
+export function htmlToDocx(html: string, page: { w: number; h: number; margin: number; sides?: [number, number, number]; numbers?: boolean; hf?: HFSet; notes?: DNoteText[]; track?: boolean; comments?: DComment[]; pageStart?: number; pageFmt?: PageFmt; sects?: Record<string, DSect>; styles?: DStyle[]; sources?: DSource[] }, title: string, opts: { /** blocks not changed since the file was read are marked to go back as Word wrote them (saving into the original) */ keep?: boolean; /** the original's paragraph styles as read (ImportedDoc.bases): a paragraph's formatting that only repeats its style is not written on it */ bases?: Record<string, string> } = {}): Uint8Array {
   /* the text's width: between the left margin and the right one */
   const textWidth = page.w - page.margin - (page.sides?.[1] ?? page.margin);
   const doc = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
@@ -104,14 +108,15 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
      is <w:ins><w:del>); a link or a field keeps its place outside them, as the file format requires */
   const wrap = (r: R, xml: string) => [...outerRev, ...(r.rev ?? [])].reduceRight((inner, v) => `<w:${v.k} w:id="${revId++}" w:author="${x(v.who)}" w:date="${v.when}">${inner}</w:${v.k}>`, xml);
   const isDel = (r: R) => !!r.del || outerRev.some(v => v.k === 'del');
-  type R = { fmt?: { who: string; when: string; was: string }; rev?: Rev[]; del?: boolean; b?: boolean; i?: boolean; u?: boolean; s?: boolean; color?: string; size?: number; font?: string; hl?: string; sup?: boolean; sub?: boolean; caps?: boolean; small?: boolean };
-  const rpr = (r: R) => `<w:rPr>${r.font ? `<w:rFonts w:ascii="${x(r.font)}" w:hAnsi="${x(r.font)}" w:cs="${x(r.font)}" w:eastAsia="${x(r.font)}"/>` : ''}${r.b ? '<w:b/><w:bCs/>' : ''}${r.i ? '<w:i/><w:iCs/>' : ''}${r.caps ? '<w:caps/>' : ''}${r.small ? '<w:smallCaps/>' : ''}${r.s ? '<w:strike/>' : ''}${r.color ? `<w:color w:val="${r.color}"/>` : ''}${r.size ? `<w:sz w:val="${Math.round(r.size * 2)}"/><w:szCs w:val="${Math.round(r.size * 2)}"/>` : ''}${r.u ? '<w:u w:val="single"/>' : ''}${r.hl ? `<w:shd w:val="clear" w:color="auto" w:fill="${r.hl}"/>` : ''}${r.sup ? '<w:vertAlign w:val="superscript"/>' : r.sub ? '<w:vertAlign w:val="subscript"/>' : ''}${r.fmt ? `<w:rPrChange w:id="${revId++}" w:author="${x(r.fmt.who)}" w:date="${r.fmt.when}"><w:rPr>${r.fmt.was.includes('b') ? '<w:b/>' : ''}${r.fmt.was.includes('i') ? '<w:i/>' : ''}${r.fmt.was.includes('s') ? '<w:strike/>' : ''}${r.fmt.was.includes('u') ? '<w:u w:val="single"/>' : ''}</w:rPr></w:rPrChange>` : ''}</w:rPr>`;
+  type R = { fmt?: { who: string; when: string; was: string }; rev?: Rev[]; del?: boolean; b?: boolean; i?: boolean; u?: boolean; uk?: string; s?: boolean; color?: string; size?: number; font?: string; hl?: string; sup?: boolean; sub?: boolean; caps?: boolean; small?: boolean };
+  const rpr = (r: R) => `<w:rPr>${r.font ? `<w:rFonts w:ascii="${x(r.font)}" w:hAnsi="${x(r.font)}" w:cs="${x(r.font)}" w:eastAsia="${x(r.font)}"/>` : ''}${r.b ? '<w:b/><w:bCs/>' : ''}${r.i ? '<w:i/><w:iCs/>' : ''}${r.caps ? '<w:caps/>' : ''}${r.small ? '<w:smallCaps/>' : ''}${r.s ? '<w:strike/>' : ''}${r.color ? `<w:color w:val="${r.color}"/>` : ''}${r.size ? `<w:sz w:val="${Math.round(r.size * 2)}"/><w:szCs w:val="${Math.round(r.size * 2)}"/>` : ''}${r.u ? `<w:u w:val="${(r.uk && CSS_U[r.uk]) || 'single'}"/>` : ''}${r.hl ? `<w:shd w:val="clear" w:color="auto" w:fill="${r.hl}"/>` : ''}${r.sup ? '<w:vertAlign w:val="superscript"/>' : r.sub ? '<w:vertAlign w:val="subscript"/>' : ''}${r.fmt ? `<w:rPrChange w:id="${revId++}" w:author="${x(r.fmt.who)}" w:date="${r.fmt.when}"><w:rPr>${r.fmt.was.includes('b') ? '<w:b/>' : ''}${r.fmt.was.includes('i') ? '<w:i/>' : ''}${r.fmt.was.includes('s') ? '<w:strike/>' : ''}${r.fmt.was.includes('u') ? '<w:u w:val="single"/>' : ''}</w:rPr></w:rPrChange>` : ''}</w:rPr>`;
   const styleOf = (el: HTMLElement, base: R): R => {
     const r = { ...base }, st = el.style, t = el.tagName;
     if (t === 'B' || t === 'STRONG' || parseInt(st.fontWeight) >= 600 || st.fontWeight === 'bold') r.b = true;
     if (st.fontWeight === 'normal' || st.fontWeight === '400') r.b = false;
     if (t === 'I' || t === 'EM' || st.fontStyle === 'italic') r.i = true;
     if (t === 'U' || /underline/.test(st.textDecoration + st.textDecorationLine)) r.u = true;
+    if (st.textDecorationStyle && CSS_U[st.textDecorationStyle]) r.uk = st.textDecorationStyle;
     if (t === 'S' || t === 'STRIKE' || t === 'DEL' || /line-through/.test(st.textDecoration + st.textDecorationLine)) r.s = true;
     if (t === 'SUP' || st.verticalAlign === 'super') r.sup = true;
     if (t === 'SUB' || st.verticalAlign === 'sub') r.sub = true;
@@ -243,9 +248,10 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
   const marked = new Set<string>();
   const mark = (el: HTMLElement, content: string) => {
     const hid = /^H[1-3]$/.test(el.tagName) && /^_Ref\w{1,36}$/.test(el.dataset.hid ?? '') ? el.dataset.hid! : '';
-    if (!hid || marked.has(hid)) return content;
-    marked.add(hid); const id = bmId++;
-    return `<w:bookmarkStart w:id="${id}" w:name="${hid}"/>${content}<w:bookmarkEnd w:id="${id}"/>`;
+    /* (and the paragraph's other bookmarks as read) */
+    const names = [hid, ...(el.dataset.bm ?? '').split(' ').filter(n => /^[A-Za-z_][\w.-]{0,39}$/.test(n))].filter(n => n && !marked.has(n));
+    for (const n of names) { marked.add(n); const id = bmId++; content = `<w:bookmarkStart w:id="${id}" w:name="${n}"/>${content}<w:bookmarkEnd w:id="${id}"/>`; }
+    return content;
   };
   const onlyLists = (li: HTMLElement) => [...li.childNodes].every(n => (n.nodeType === 1 && /^(UL|OL)$/.test((n as HTMLElement).tagName)) || (n.nodeType === 3 && !(n.textContent ?? '').trim()));
   const item = (li: HTMLElement, level: number, list: { num: number }): string => {
@@ -269,11 +275,45 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
   };
   // block content as paragraphs and tables; text and inline elements side by side make one paragraph. dflt: the
   // style of paragraphs that name none (a quote's paragraphs are quotes)
+  /* blocks read from the original and not changed since (their fingerprint is as it was): marked, so saving into the
+     original puts Word's own XML back in their place */
+  const kept = new Map<Element, Element[]>(), keptAll = new Set<Element>();
+  if (opts.keep) {
+    const groups: { i: string; f: string; els: Element[] }[] = [];
+    for (const e of [...doc.body.children]) {
+      const m = /^(\d+(?:-\d+)?):(\w+)$/.exec(e.getAttribute('data-ox') ?? '');
+      if (!m) continue;
+      const last = groups[groups.length - 1];
+      if (last && last.i === m[1] && last.els[last.els.length - 1].nextElementSibling === e) last.els.push(e); else groups.push({ i: m[1], f: m[2], els: [e] });
+    }
+    const seen = new Set<string>();
+    for (const g of groups) if (!seen.has(g.i) && fingerprint(g.els) === g.f) { seen.add(g.i); kept.set(g.els[0], g.els); g.els.forEach(e => keptAll.add(e)); }
+    /* (a kept heading's bookmark is in the file already: a copy of that heading made here does not take its name) */
+    for (const e of keptAll) for (const h of [e, ...e.querySelectorAll<HTMLElement>('[data-hid],[data-bm]')] as HTMLElement[]) for (const n of [h.dataset?.hid, ...(h.dataset?.bm ?? '').split(' ')]) if (n) marked.add(n);
+  }
+  /* written into the original: what only repeats a paragraph's style (as read) is left to the file's own style, so
+     paragraphs written here carry no formatting of their own that they did not have */
+  if (opts.bases) for (const el of doc.body.querySelectorAll<HTMLElement>('p[data-style],h1[data-style],h2[data-style],h3[data-style],h4[data-style],h5[data-style],h6[data-style]')) {
+    if (keptAll.has(el)) continue;
+    const base = opts.bases[`${el.dataset.style}|${el.dataset.style === 'normal' ? el.dataset.pstyle ?? '' : ''}`];
+    if (!base) continue;
+    /* (through an element of its own, so shorthands such as margin are compared side by side) */
+    const b = doc.createElement('p'); b.setAttribute('style', base);
+    for (const k of [...Array(b.style.length).keys()].map(i => b.style.item(i))) {
+      const v = b.style.getPropertyValue(k).trim(), mine = el.style.getPropertyValue(k).trim();
+      if (mine && (mine === v || (k === 'color' && hex(mine) === hex(v)))) el.style.removeProperty(k);
+    }
+  }
   const blocks = (parent: Element, level = 0, list?: { num: number }, dflt = ''): string => {
     let out = '', pend: Node[] = [];
     const flush = () => { if (some(pend)) out += `<w:p>${dflt ? `<w:pPr><w:pStyle w:val="${dflt}"/></w:pPr>` : ''}${runs({ childNodes: pend } as unknown as Node, {})}</w:p>`; pend = []; };
     for (const n of parent.childNodes) {
       const el = n as HTMLElement, t = el.tagName;
+      if (parent === doc.body && keptAll.has(el)) {
+        const g = kept.get(el); if (!g) continue;
+        flush(); out += `<!--PBK:${/^[\d-]+/.exec(el.getAttribute('data-ox')!)![0]}-->${blocks({ childNodes: g } as unknown as Element, level, list, dflt)}<!--/PBK-->`;
+        continue;
+      }
       /* a tracked change holding whole paragraphs: each of them, with every run in it marked */
       if (n.nodeType === 1 && (t === 'INS' || t === 'DEL') && el.dataset.rev && hasBlock(el)) {
         flush();
@@ -493,7 +533,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
 }
 
 // ---------------------------------------------------------------- .docx → HTML
-export interface ImportedDoc { html: string; page: { w: number; h: number; margin: number; sides?: [number, number, number]; numbers?: boolean; hf?: HFSet; notes?: DNoteText[]; track?: boolean; pageStart?: number; pageFmt?: PageFmt; sects?: Record<string, DSect>; styles?: DStyle[]; sources?: DSource[]; comments?: DComment[] } }
+export interface ImportedDoc { html: string; /** each paragraph style's look from the style alone (style|own style): see htmlToDocx's opts.bases */ bases?: Record<string, string>; page: { w: number; h: number; margin: number; sides?: [number, number, number]; numbers?: boolean; hf?: HFSet; notes?: DNoteText[]; track?: boolean; pageStart?: number; pageFmt?: PageFmt; sects?: Record<string, DSect>; styles?: DStyle[]; sources?: DSource[]; comments?: DComment[] } }
 
 // symbol fonts: the characters they show for their codes (the common ticks, boxes, bullets, arrows and Greek letters)
 const WINGDINGS: Record<number, string> = { 0x6C: '\u25CF', 0x6E: '\u25A0', 0x6F: '\u25A1', 0x71: '\u2751', 0x76: '\u2756', 0xA1: '\u25CB', 0xA7: '\u25AA', 0xA8: '\u25FB', 0xD8: '\u27A2', 0xE0: '\u2192', 0xE8: '\u2794', 0xFB: '\u2718', 0xFC: '\u2714', 0xFD: '\u2612', 0xFE: '\u2611' };
@@ -542,6 +582,7 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
   const dDef = byLocal(stylesX, 'docDefaults')[0], dRpr = dDef ? byLocal(dDef, 'rPrDefault')[0] : undefined, dPpr = dDef ? byLocal(dDef, 'pPrDefault')[0] : undefined;
   const docFont = fontOf(dRpr ? byLocal(dRpr, 'rFonts')[0] ?? null : null) ?? themeFont.minorFont ?? null;
   const dSp = dPpr ? byLocal(dPpr, 'spacing')[0] : undefined;
+  const bases = new Map<string, string>();
   const themeName = (n: string) => ({ text1: 'dk1', dark1: 'dk1', background1: 'lt1', light1: 'lt1', text2: 'dk2', dark2: 'dk2', background2: 'lt2', light2: 'lt2', hyperlink: 'hlink', followedHyperlink: 'folHlink' } as Record<string, string>)[n] ?? n;
   // numbering: numId → level → format, first number and number text; a list's own start (startOverride) wins
   type Lvl = { fmt: string; start: number; text: string };
@@ -662,6 +703,8 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     if (on('b')) st.push('font-weight:700'); if (on('i')) st.push('font-style:italic'); if (on('caps')) st.push('text-transform:uppercase'); else if (on('smallCaps')) st.push('font-variant-caps:small-caps');
     const deco = [on('u') && attr(get('u'), 'val') !== 'none' ? 'underline' : '', on('strike') || on('dstrike') ? 'line-through' : ''].filter(Boolean).join(' ');
     if (deco) st.push(`text-decoration-line:${deco}`);
+    /* (an underline of another kind: double, dotted, dashed, wavy) */
+    const uk = on('u') ? U_CSS[attr(get('u'), 'val') ?? ''] : undefined; if (uk) st.push(`text-decoration-style:${uk}`);
     const va = attr(get('vertAlign'), 'val');
     if (va === 'superscript') s = `<sup>${s}</sup>`; else if (va === 'subscript') s = `<sub>${s}</sub>`;
     s = st.length ? `<span style="${st.join(';')}">${s}</span>` : s;
@@ -734,9 +777,11 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
       if (n === 'fldSimple' && fieldOf(attr(c, 'instr') ?? '')) { out += fieldSpan(fieldOf(attr(c, 'instr') ?? ''), byLocal(c, 't').map(e => e.textContent ?? '').join('')); continue; }
       if (fld && (!fld.result || fld.ours)) continue;
       else if (n === 'hyperlink') {
-        // a link to a web page or mail address comes in as a link; others (inside the document) as their text
+        // a link to a web page or mail address comes in as a link, one to a bookmark too; others as their text
         const url = rel.get(rAttr(c, 'id') || [...c.attributes].find(a => a.localName === 'id' || a.name.endsWith(':id'))?.value || '') ?? '', text = inlineHtml(c, inherited);
-        out += /^(https?:|mailto:)/i.test(url) ? `<a href="${esc(url).replace(/"/g, '&quot;')}">${text}</a>` : text;
+        /* (a link to a bookmark in the document stays one) */
+        const to = attr(c, 'anchor');
+        out += /^(https?:|mailto:)/i.test(url) ? `<a href="${esc(url).replace(/"/g, '&quot;')}">${text}</a>` : to && /^[A-Za-z_][\w.-]{0,39}$/.test(to) ? `<a href="#${to}">${text}</a>` : text;
       }
       else if (n === 'sdt') {
         const content = kid(c, 'sdtContent'); if (!content) continue;
@@ -796,6 +841,14 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     const left = tw(attr(ind, 'left') ?? attr(ind, 'start')), first = tw(attr(ind, 'firstLine')), hang = tw(attr(ind, 'hanging'));
     if (!numPr || numId === '0') { if (left) own.push(`margin-left:${left}px`); if (first) own.push(`text-indent:${first}px`); else if (hang) own.push(`text-indent:-${hang}px`); }
     const style = css(sid) + (align ? `;text-align:${align}` : '') + (own.length ? `;${own.join(';')}` : '');
+    /* what the paragraph looks like from its style alone (no formatting of its own): saved back into the file, what
+       matches it is left to the style */
+    {
+      const bpick = (k: string) => attr(sSp, k) ?? (dSp ? attr(dSp, k) : null), bb = tw(bpick('before')), ba = tw(bpick('after')), bl = bpick('line'), br = attr(sSp, 'lineRule') ?? (dSp ? attr(dSp, 'lineRule') : null);
+      const base = [css(sid), bb !== null ? `margin-top:${bb}px` : '', ba !== null ? `margin-bottom:${ba}px` : '', bl && (!br || br === 'auto') && Number(bl) > 0 ? `line-height:${+(Number(bl) / 240).toFixed(2)}` : ''].filter(Boolean).join(';');
+      const k = `${sid}|${sid === 'normal' && psid && psid !== 'Normal' ? psid : ''}`;
+      bases.set(k, bases.has(k) && bases.get(k) !== base ? '' : base);
+    }
     const sectMark = pendingSect && !numPr ? ` data-sect="${pendingSect}"${pendingSid ? ` data-sid="${pendingSid}"` : ''}` : '';
     if (sectMark) { pendingSect = ''; pendingSid = ''; }
     /* a style of the file's own that Write shows as body text (Contents heading, a house style) is kept by name, so
@@ -805,7 +858,9 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     const refs = tag !== 'p' ? byLocal(p, 'bookmarkStart').map(b => attr(b, 'name') ?? '').filter(n => /^_Ref\w{1,36}$/.test(n)) : [], hid = refs[0];
     /* a heading Word gave more than one (one for its words, one for its page): references to the others point at the first */
     for (const other of refs.slice(1)) refAlias.set(other, hid!);
-    const html = `<${tag} data-style="${sid}"${hid ? ` data-hid="${hid}"` : ''}${own2}${bidi ? ' dir="rtl"' : ''}${brk || sectMark ? ' data-break="1"' : ''}${sectMark} style="${style}">${inner || '<br>'}</${tag}>`;
+    /* the paragraph's other bookmarks (links in the document go to them), by name */
+    const bms = [...new Set(byLocal(p, 'bookmarkStart').map(b => attr(b, 'name') ?? '').filter(n => n !== hid && !refs.includes(n) && n !== '_GoBack' && /^[A-Za-z_][\w.-]{0,39}$/.test(n)))].slice(0, 20);
+    const html = `<${tag} data-style="${sid}"${hid ? ` data-hid="${hid}"` : ''}${bms.length ? ` data-bm="${bms.join(' ')}"` : ''}${own2}${bidi ? ' dir="rtl"' : ''}${brk || sectMark ? ' data-break="1"' : ''}${sectMark} style="${style}">${inner || '<br>'}</${tag}>`;
     if (!numPr || !numId || numId === '0') return { html };
     // a heading tied to outline numbering that shows no number (LibreOffice's way) is a plain heading
     if (numLvls.get(numId)?.[Math.min(8, lvl)]?.fmt === 'none') return { html };
@@ -871,9 +926,36 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
   const counters = new Map<string, number>();
   const bodyHtml = (parent: Element): string => {
     let out = '', open: { id: string; lvl: number; tag: string }[] = [], brk = false;
-    const close = (to: number) => { while (open.length > to) out += `</li></${open.pop()!.tag}>`; };
+    /* a whole list not changed here goes back as Word wrote it too: its paragraphs from the first to the last */
+    let list: { at: number; from: number; to: number; ok: boolean } | null = null, mark = -1;
+    const close = (to: number) => {
+      /* (a block that ends a list starts after the list's end) */
+      const atEnd = mark >= 0 && mark === out.length;
+      while (open.length > to) out += `</li></${open.pop()!.tag}>`;
+      if (!open.length && list) {
+        if (list.ok) {
+          const a = `<!--ox:${list.from}-${list.to}-->`, b = '<!--/ox-->';
+          out = `${out.slice(0, list.at)}${a}${out.slice(list.at)}${b}`;
+        }
+        list = null;
+      }
+      if (atEnd) mark = out.length;
+    };
     const pageBreak = () => { if (brk || pendingSect) { out += `<p data-style="normal" data-break="1"${pendingSect ? ` data-sect="${pendingSect}"` : ''}${pendingSect && pendingSid ? ` data-sid="${pendingSid}"` : ''} style="${css('normal')}"><br></p>`; brk = false; pendingSect = ''; pendingSid = ''; } };
+    /* a block of the body that can go back into the file as Word wrote it, while it is not changed here (not a list
+       item, nor one holding comment or note marks, a page break or a section's end: those are written new; its own
+       "page break before" is kept, but not a break carried over from the block before it; a content control around
+       blocks goes back whole, with its settings) */
+    const keepable = (c: Element) => parent === body && (c.localName === 'p' || c.localName === 'tbl' || c.localName === 'sdt') && !(c.localName === 'p' && /^toc [1-9]$/.test(styleName.get(attr(kid(kid(c, 'pPr'), 'pStyle'), 'val') ?? '') ?? ''))
+      && ![...c.getElementsByTagName('*')].some(e => /^(commentRangeStart|commentRangeEnd|commentReference|footnoteReference|endnoteReference|sectPr|numPr)$/.test(e.localName) || (e.localName === 'br' && /^page$/.test(attr(e, 'type') ?? '')));
+    /* (a list's paragraph: the same, without pictures, text boxes or a page break of its own) */
+    const listKeepable = (c: Element) => parent === body && !breakNext
+      && ![...c.getElementsByTagName('*')].some(e => /^(commentRangeStart|commentRangeEnd|commentReference|footnoteReference|endnoteReference|sectPr|pageBreakBefore|drawing|pict|object|AlternateContent)$/.test(e.localName) || (e.localName === 'br' && /^page$/.test(attr(e, 'type') ?? '')));
+    let index = -1;
     for (const c of parent.children) {
+      index++;
+      mark = keepable(c) && !brk && !breakNext && !pendingSect ? out.length : -1;
+      try {
       // a table of contents (paragraphs in Word's "toc 1" to "toc 9" styles): one contents block, made again from the
       // headings with their page numbers when the document is laid out
       const tocStyle = c.localName === 'p' ? /^toc [1-9]$/.test(styleName.get(attr(kid(kid(c, 'pPr'), 'pStyle'), 'val') ?? '') ?? '') : false;
@@ -883,6 +965,7 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
       if (c.localName === 'commentRangeStart') { const id = attr(c, 'id'); if (id !== null && !openComments.includes(id)) openComments.push(id); continue; }
       if (c.localName === 'commentRangeEnd') { const id = attr(c, 'id'); openComments = openComments.filter(x => x !== id); continue; }
       if (c.localName === 'p') {
+        const starts = !open.length, ok = listKeepable(c) && !(starts && (brk || pendingSect));
         const r = paraHtml(c, brk && !open.length);
         if (r.list) {
           const { id, lvl } = r.list, lv = numLvls.get(id)?.[lvl], fmt = lv?.fmt ?? 'decimal', tag = fmt === 'bullet' ? 'ul' : 'ol';
@@ -896,6 +979,9 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
           if (open.length === lvl + 1 && open[lvl].id !== id) close(lvl);
           if (open.length === lvl + 1) out += '</li>';
           else if (!open.length) pageBreak();
+          /* (a list that goes on numbering from one before it is written new: its first number is the editor's) */
+          if (!open.length) list = { at: out.length, from: index, to: index, ok: ok && n === (lv?.start ?? 1) };
+          else if (list) { list.to = index; list.ok &&= ok; }
           while (open.length < lvl + 1) { const first = open.length === lvl; open.push({ id, lvl, tag }); out += `<${tag}${first && tag === 'ol' && n !== 1 ? ` start="${n}"` : ''}${lt ? ` style="list-style-type:${lt}"` : ''}>`; if (!first) out += '<li>'; }
           out += `<li${r.list.pstyle ? ` data-pstyle="${r.list.pstyle}"` : ''}>${r.html}`;
         } else {
@@ -912,6 +998,10 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
         if (sectAfter.has(c)) { pendingSect = sectAfter.get(c)!.paper; pendingSid = sectAfter.get(c)!.sid; }
       } else if (c.localName === 'tbl') { close(0); pageBreak(); out += tableHtml(c); }
       else if (c.localName === 'sdt' || c.localName === 'customXml') { close(0); pageBreak(); const content = c.localName === 'sdt' ? kid(c, 'sdtContent') : c; if (content) out += bodyHtml(content); }
+      } finally {
+        /* (only a block that came out whole, not opening a list) */
+        if (mark >= 0 && !open.length && out.length > mark) out = `${out.slice(0, mark)}<!--ox:${index}-->${out.slice(mark)}<!--/ox-->`;
+      }
     }
     close(0);
     return out;
@@ -923,7 +1013,7 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
   // wide margins are kept as they are, up to a third of the page on each side (2.5 inches stays 2.5 inches)
   const most = Number.isFinite(w) && Number.isFinite(h) ? Math.min(w, h) / 3 : 144;
   const tw20 = (v: string | null) => (v !== null && Number.isFinite(Number(v)) ? Math.max(0, Math.min(300, Number(v) / 20)) : null);
-  const bodyRel = rel; let mainHtml = sanitizeHtml(body ? bodyHtml(body) : '', true);
+  const bodyRel = rel; let mainHtml = fingerprintMarked(sanitizeHtml(markOriginal(body ? bodyHtml(body) : ''), true));
   /* a page break at the very end of the body never carries into a header or note read after it */
   const fresh = () => { breakNext = false; pendingSect = ''; pendingSid = ''; counters.clear(); };
   // headers and footers, as the first section has them: the usual ones, the first page's and the even pages'
@@ -1067,5 +1157,5 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     const hids = new Set([...mainHtml.matchAll(/<h[1-3]\b[^>]*\sdata-hid="([^"]+)"/g)].map(m => m[1]));
     mainHtml = mainHtml.replace(/<span data-xref="([^"]+)" data-show="(?:page|text)">([^<]*)<\/span>/g, (all, id: string, shown: string) => (hids.has(id) ? all : shown));
   }
-  return { html: mainHtml, page: { w, h, margin: left, ...(sides.some(v => v !== left) ? { sides } : {}), ...(numbers ? { numbers } : {}), ...(HF_KEYS.some(k => hf[k]) ? { hf } : {}), ...(notes.length ? { notes } : {}), ...(track ? { track } : {}), ...(comments.length ? { comments } : {}), ...(first.start !== undefined ? { pageStart: first.start } : {}), ...(first.fmt ? { pageFmt: first.fmt } : {}), ...(Object.keys(sectsOut).length ? { sects: sectsOut } : {}), ...(ownStyles.length ? { styles: ownStyles } : {}), ...(sources.length ? { sources } : {}) } };
+  return { html: mainHtml, bases: Object.fromEntries([...bases].filter(([, v]) => v)), page: { w, h, margin: left, ...(sides.some(v => v !== left) ? { sides } : {}), ...(numbers ? { numbers } : {}), ...(HF_KEYS.some(k => hf[k]) ? { hf } : {}), ...(notes.length ? { notes } : {}), ...(track ? { track } : {}), ...(comments.length ? { comments } : {}), ...(first.start !== undefined ? { pageStart: first.start } : {}), ...(first.fmt ? { pageFmt: first.fmt } : {}), ...(Object.keys(sectsOut).length ? { sects: sectsOut } : {}), ...(ownStyles.length ? { styles: ownStyles } : {}), ...(sources.length ? { sources } : {}) } };
 }
