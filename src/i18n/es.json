@@ -6746,5 +6746,8 @@
     "one": "{n} palabra",
     "many": "{n} palabras",
     "other": "{n} palabras"
-  }
+  },
+  "Product": "Producto",
+  "Count numbers": "Contar números",
+  "Type a whole number of rows, or a percent such as 10%.": "Escribe un número entero de filas, o un porcentaje como 10%."
 }

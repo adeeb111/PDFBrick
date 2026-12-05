@@ -107,7 +107,7 @@ const PAPER_ID: Record<string, number> = { letter: 1, legal: 5, a3: 8, a4: 9 };
 /** A condition a filtered column's rows meet (Excel's custom, top 10 and average filters). */
 export interface FilterCond { op: 'eq' | 'ne' | 'gt' | 'ge' | 'lt' | 'le' | 'between' | 'contains' | 'begins' | 'ends' | 'top' | 'bottom' | 'above' | 'below'; a?: string; b?: string }
 /** cols: per filtered column (counted from the range's first), the values shown, or a condition its rows meet */
-export interface Filter { ref: string; cols?: { c: number; vals: string[]; cond?: FilterCond }[] }
+export interface Filter { ref: string; cols?: { c: number; vals: string[]; cond?: FilterCond; /** a filter kind Sheets does not read, kept as the file had it */ keep?: string }[] }
 export const COND_OPS: FilterCond['op'][] = ['eq', 'ne', 'gt', 'ge', 'lt', 'le', 'between', 'contains', 'begins', 'ends', 'top', 'bottom', 'above', 'below'];
 export const key = (r: number, c: number) => `${r},${c}`;
 export const unkey = (k: string) => k.split(',').map(Number) as [number, number];
@@ -479,7 +479,7 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
     // AutoFilter: its range, and the values each filtered column shows (other kinds of filter keep the range only)
     const af = each(d, 'autoFilter')[0];
     if (af && /^[A-Z]{1,3}\d+(:[A-Z]{1,3}\d+)?$/.test(af.attrs.ref ?? '')) {
-      const cols = kids(af, 'filterColumn').map(fc => { const cond = readCond(fc); if (cond) return { c: Number(fc.attrs.colId) || 0, vals: [], cond }; const fl = kids(fc, 'filters')[0]; return fl ? { c: Number(fc.attrs.colId) || 0, vals: [...kids(fl, 'filter').map(f => f.attrs.val ?? ''), ...(/^(1|true)$/.test(fl.attrs.blank ?? '') ? [''] : [])].slice(0, 10_000) } : null; }).filter((x): x is { c: number; vals: string[] } => !!x && x.c >= 0 && x.c < MAX_COLS);
+      const cols = kids(af, 'filterColumn').map((fc): NonNullable<Filter['cols']>[number] | null => { const cond = readCond(fc); if (cond) return { c: Number(fc.attrs.colId) || 0, vals: [], cond }; const fl = kids(fc, 'filters')[0]; if (fl && !kids(fl, 'dateGroupItem').length) return { c: Number(fc.attrs.colId) || 0, vals: [...kids(fl, 'filter').map(f => f.attrs.val ?? ''), ...(/^(1|true)$/.test(fl.attrs.blank ?? '') ? [''] : [])].slice(0, 10_000) }; const kept = fc.kids[0] && keptFilter(elXml(fc.kids[0])); return kept ? { c: Number(fc.attrs.colId) || 0, vals: [], keep: kept } : null; }).filter((x): x is NonNullable<Filter['cols']>[number] => !!x && x.c >= 0 && x.c < MAX_COLS);
       s.filter = { ref: af.attrs.ref!, ...(cols.length ? { cols } : {}) };
     }
     { const sp = readSparks(d); if (sp.length) s.sparks = sp; }
@@ -546,8 +546,8 @@ export function printXml(p: PrintSet): string {
 export const overlapsTable = (s: Sheet, ref: string) => { const a = tableBox(ref.includes(':') ? ref : `${ref}:${ref}`); return !!a && (s.tables ?? []).some(t => { const b = tableBox(t.ref); return !!b && a.r1 <= b.r2 && a.r2 >= b.r1 && a.c1 <= b.c2 && a.c2 >= b.c1; }); };
 /** A sheet's AutoFilter as Excel writes it. */
 export function filterXml(f: Filter): string {
-  const cols = (f.cols ?? []).filter(c => c.vals.length || c.cond).sort((a, b) => a.c - b.c);
-  return `<autoFilter ref="${x(f.ref)}"${cols.length ? `>${cols.map(c => `<filterColumn colId="${c.c}">${c.cond ? condXml(c.cond) : `<filters${c.vals.includes('') ? ' blank="1"' : ''}>${c.vals.filter(v => v !== '').map(v => `<filter val="${x(v)}"/>`).join('')}</filters>`}</filterColumn>`).join('')}</autoFilter>` : '/>'}`;
+  const cols = (f.cols ?? []).filter(c => c.vals.length || c.cond || c.keep).sort((a, b) => a.c - b.c);
+  return `<autoFilter ref="${x(f.ref)}"${cols.length ? `>${cols.map(c => `<filterColumn colId="${c.c}">${c.cond ? condXml(c.cond) : c.keep && !c.vals.length ? c.keep : `<filters${c.vals.includes('') ? ' blank="1"' : ''}>${c.vals.filter(v => v !== '').map(v => `<filter val="${x(v)}"/>`).join('')}</filters>`}</filterColumn>`).join('')}</autoFilter>` : '/>'}`;
 }
 /** Text in Excel's filter pattern: * and ? stand for any text, so those typed are marked with ~. */
 const wild = (s: string) => s.replace(/[~*?]/g, '~$&');
@@ -556,19 +556,26 @@ const OP_XML: Partial<Record<FilterCond['op'], string>> = { ne: 'notEqual', gt: 
 function condXml(c: FilterCond): string {
   const one = (op: string | undefined, v: string) => `<customFilter${op ? ` operator="${op}"` : ''} val="${x(v)}"/>`;
   switch (c.op) {
-    case 'top': case 'bottom': return `<top10${c.op === 'bottom' ? ' top="0"' : ''} val="${Math.max(1, Math.min(500, Number(c.a) || 10))}"/>`;
+    case 'top': case 'bottom': { const q = (c.a ?? '').trim(), pct = q.endsWith('%'), n = Number(pct ? q.slice(0, -1) : q); return `<top10${c.op === 'bottom' ? ' top="0"' : ''}${pct ? ' percent="1"' : ''} val="${Math.max(1, Math.min(pct ? 100 : 500, Math.round(n) || 10))}"/>`; }
     case 'above': case 'below': return `<dynamicFilter type="${c.op === 'above' ? 'aboveAverage' : 'belowAverage'}"/>`;
-    case 'between': return `<customFilters and="1">${one('greaterThanOrEqual', c.a ?? '')}${one('lessThanOrEqual', c.b ?? '')}</customFilters>`;
+    case 'between': {
+      /* the ends in order, as Sheets reads them either way round */
+      const num = (s?: string) => { const v = literal((s ?? '').trim()); return typeof v === 'number' ? v : null; }, na = num(c.a), nb = num(c.b);
+      const [lo, hi] = na !== null && nb !== null && na > nb ? [c.b, c.a] : [c.a, c.b];
+      return `<customFilters and="1">${one('greaterThanOrEqual', lo ?? '')}${one('lessThanOrEqual', hi ?? '')}</customFilters>`;
+    }
     case 'contains': return `<customFilters>${one(undefined, `*${wild(c.a ?? '')}*`)}</customFilters>`;
     case 'begins': return `<customFilters>${one(undefined, `${wild(c.a ?? '')}*`)}</customFilters>`;
     case 'ends': return `<customFilters>${one(undefined, `*${wild(c.a ?? '')}`)}</customFilters>`;
+    /* text compared whole: its * ? and ~ are escaped, so "a*" is not read as "begins with a" */
+    case 'eq': case 'ne': return `<customFilters>${one(OP_XML[c.op], typeof literal((c.a ?? '').trim()) === 'string' ? wild(c.a ?? '') : c.a ?? '')}</customFilters>`;
     default: return `<customFilters>${one(OP_XML[c.op], c.a ?? '')}</customFilters>`;
   }
 }
 /** A filter column's condition from Excel's file (null when it holds a kind not read here). */
 function readCond(fc: El): FilterCond | null {
   const top = kids(fc, 'top10')[0];
-  if (top) return { op: /^(0|false)$/.test(top.attrs.top ?? '1') ? 'bottom' : 'top', a: String(Math.max(1, Math.min(500, Number(top.attrs.val) || 10))) };
+  if (top) { const pct = /^(1|true)$/.test(top.attrs.percent ?? ''); return { op: /^(0|false)$/.test(top.attrs.top ?? '1') ? 'bottom' : 'top', a: `${Math.max(1, Math.min(pct ? 100 : 500, Math.round(Number(top.attrs.val)) || 10))}${pct ? '%' : ''}` }; }
   const dyn = kids(fc, 'dynamicFilter')[0]?.attrs.type;
   if (dyn === 'aboveAverage' || dyn === 'belowAverage') return { op: dyn === 'aboveAverage' ? 'above' : 'below' };
   const cf = kids(fc, 'customFilters')[0]; if (!cf) return null;
@@ -584,7 +591,24 @@ function readCond(fc: El): FilterCond | null {
     if (v.startsWith('*') && plain(v.slice(1))) return { op: 'ends', a: un(v.slice(1)) };
     return plain(v) ? { op: 'eq', a: un(v) } : null;
   }
-  return back[op] ? { op: back[op], a: v } : null;
+  /* "does not contain" and the like (notEqual with * or ?) are not conditions Sheets has: kept as they are */
+  if (op === 'notEqual') return plain(v) ? { op: 'ne', a: un(v) } : null;
+  return back[op] && plain(v) ? { op: back[op], a: v } : null;
+}
+/** An element written out again, its attributes and text escaped (a filter column kept as the file had it). */
+function elXml(e: El): string {
+  const at = Object.entries(e.attrs).filter(([k]) => /^[A-Za-z_][\w.:-]*$/.test(k)).map(([k, v]) => ` ${k}="${x(v)}"`).join('');
+  const inner = e.kids.map(elXml).join('') + (e.kids.length ? '' : x(e.text ?? ''));
+  return inner ? `<${e.name}${at}>${inner}</${e.name}>` : `<${e.name}${at}/>`;
+}
+/** The filter kinds kept as they are when Sheets cannot read them, so saving does not drop them. */
+const KEPT_FILTERS = new Set(['customFilters', 'top10', 'dynamicFilter', 'colorFilter', 'iconFilter', 'filters']);
+/** A kept filter, from a file or a project: only the filter kinds above, written again from what was read. */
+export function keptFilter(src: string): string | undefined {
+  if (src.length > 20_000) return undefined;
+  let e: El; try { e = parseXml(src); } catch { return undefined; }
+  const k = e.name === '' || e.name === '#root' ? e.kids[0] : e;
+  return k && KEPT_FILTERS.has(k.name) && /^[A-Za-z]+$/.test(k.name) && k.kids.every(q => /^[A-Za-z]+$/.test(q.name)) ? elXml(k) : undefined;
 }
 /** Defined names: one every sheet has the same is written once for the workbook, the rest for their own sheet. */
 function namesXml(sheets: Sheet[], fileFormula: (f: string) => string) {
@@ -613,7 +637,7 @@ export const DYNAMIC_META = `${XML}<metadata xmlns="http://schemas.openxmlformat
 
 /** values: what each cell works out to (saved with formulas, so other programs show it); spillOf: the block a
  *  formula's answer spills into, written as Excel writes a dynamic array. */
-export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r: number, c: number) => unknown, spillOf?: (s: Sheet, r: number, c: number) => { rows: number; cols: number } | undefined): Uint8Array {
+export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r: number, c: number) => unknown, spillOf?: (s: Sheet, r: number, c: number) => { rows: number; cols: number; blocked?: boolean } | undefined): Uint8Array {
   // Excel's rules for sheet names: at most 31 characters, none of : \ / ? * [ ], and each one different
   const names: string[] = [];
   for (const sh of sheets) {
@@ -668,7 +692,11 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
         // a spilled answer: the formula over the block it fills (cm marks it a dynamic array), and each spilled
         // cell's value, so other programs show them
         const sp = raw.startsWith('=@') ? undefined : spillOf?.(s, r, c);
-        if (sp) {
+        if (sp?.blocked) {
+          /* a spill something is in the way of: still a dynamic array (it spills once the way is clear), showing #SPILL! */
+          dynamic = true;
+          cell = `<c r="${ref}"${sa} cm="1" t="e"><f t="array" ref="${ref}">${f}</f><v>#SPILL!</v></c>`;
+        } else if (sp) {
           dynamic = true;
           cell = `<c r="${ref}"${sa} cm="1"${valueType(v)}><f t="array" ref="${ref}:${colName(c + sp.cols - 1)}${r + sp.rows}">${f}</f>${valueXml(v)}</c>`;
           for (let a = 0; a < sp.rows; a++) for (let b = 0; b < sp.cols; b++) {
@@ -818,7 +846,7 @@ export function bookFromJson(raw: unknown): Sheet[] {
     const fl = x?.filter as { ref?: unknown; cols?: unknown } | undefined;
     if (fl && typeof fl.ref === 'string' && /^[A-Z]{1,3}\d{1,7}(:[A-Z]{1,3}\d{1,7})?$/.test(fl.ref)) {
       const cond = (q: unknown): FilterCond | undefined => { const o = q as Record<string, unknown> | undefined; if (!o || typeof o !== 'object' || !COND_OPS.includes(o.op as FilterCond['op'])) return undefined; return { op: o.op as FilterCond['op'], ...(typeof o.a === 'string' ? { a: o.a.slice(0, 255) } : {}), ...(typeof o.b === 'string' ? { b: o.b.slice(0, 255) } : {}) }; };
-      const cols = Array.isArray(fl.cols) ? (fl.cols as { c?: unknown; vals?: unknown; cond?: unknown }[]).filter(c => c && Number.isInteger(c.c) && (c.c as number) >= 0 && (c.c as number) < MAX_COLS && Array.isArray(c.vals)).slice(0, 1000).map(c => ({ c: c.c as number, vals: (c.vals as unknown[]).filter((v): v is string => typeof v === 'string').slice(0, 10_000).map(v => v.slice(0, 255)), ...(cond(c.cond) ? { cond: cond(c.cond) } : {}) })) : [];
+      const cols = Array.isArray(fl.cols) ? (fl.cols as { c?: unknown; vals?: unknown; cond?: unknown; keep?: unknown }[]).filter(c => c && Number.isInteger(c.c) && (c.c as number) >= 0 && (c.c as number) < MAX_COLS && Array.isArray(c.vals)).slice(0, 1000).map(c => ({ c: c.c as number, vals: (c.vals as unknown[]).filter((v): v is string => typeof v === 'string').slice(0, 10_000).map(v => v.slice(0, 255)), ...(cond(c.cond) ? { cond: cond(c.cond) } : {}), ...(typeof c.keep === 'string' && keptFilter(c.keep) ? { keep: keptFilter(c.keep) } : {}) })) : [];
       if (tableBox(fl.ref.includes(':') ? fl.ref : `${fl.ref}:${fl.ref}`)) s.filter = { ref: fl.ref, ...(cols.length ? { cols } : {}) };
     }
     const sp = x?.split as { rows?: unknown; cols?: unknown } | undefined;

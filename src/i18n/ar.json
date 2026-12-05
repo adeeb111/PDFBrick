@@ -7964,5 +7964,8 @@
     "few": "{n} كلمات",
     "many": "{n} كلمة",
     "other": "{n} كلمة"
-  }
+  },
+  "Product": "حاصل الضرب",
+  "Count numbers": "عدد الأرقام",
+  "Type a whole number of rows, or a percent such as 10%.": "اكتب عددًا صحيحًا من الصفوف، أو نسبة مئوية مثل 10%."
 }

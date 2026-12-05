@@ -6746,5 +6746,8 @@
     "one": "{n} mot",
     "many": "{n} mots",
     "other": "{n} mots"
-  }
+  },
+  "Product": "Produit",
+  "Count numbers": "Nombre de valeurs numériques",
+  "Type a whole number of rows, or a percent such as 10%.": "Saisissez un nombre entier de lignes, ou un pourcentage comme 10 %."
 }

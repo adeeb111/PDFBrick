@@ -273,7 +273,7 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
     const add = [...fStyles.matchAll(/<w:style\b[^>]*\bw:styleId="([^"]+)"[\s\S]*?<\/w:style>/g)]
       .filter(m => !sids.has(m[1]) && !/\bw:default="1"/.test(m[0].slice(0, m[0].indexOf('>'))))
       .map(m => m[0].replace(/(<w:(?:basedOn|next) w:val=")Normal(")/g, `$1${dflt}$2`)).join('');
-    if (add) set(out, part, have.replace('</w:styles>', `${add}</w:styles>`));
+    if (add) set(out, part, have.replace('</w:styles>', () => `${add}</w:styles>`));
     if (dflt !== 'Normal') body = body.replace(/(<w:pStyle w:val=")Normal(")/g, `$1${dflt}$2`);
   } else if (fStyles) {
     const name = copy('word/styles.xml', 'word/styles.xml'), id = nextId();
@@ -293,8 +293,8 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
       // the schema's order: every abstractNum, then every num, then numIdMacAtCleanup
       const firstNum = have.search(/<w:num\b/);
       if (firstNum >= 0) have = `${have.slice(0, firstNum)}${abs}${have.slice(firstNum)}`;
-      else have = have.replace(/(<w:numIdMacAtCleanup\b|<\/w:numbering>)/, `${abs}$1`);
-      have = have.replace(/(<w:numIdMacAtCleanup\b|<\/w:numbering>)/, `${nums}$1`);
+      else have = have.replace(/(<w:numIdMacAtCleanup\b|<\/w:numbering>)/, m => `${abs}${m}`);
+      have = have.replace(/(<w:numIdMacAtCleanup\b|<\/w:numbering>)/, m => `${nums}${m}`);
       set(out, part, have);
       const renum = (x: string) => x.replace(/(<w:numId w:val=")(\d+)(")/g, (_, a, i, b) => `${a}${Number(i) + nOff}${b}`);
       body = renum(body);
@@ -419,7 +419,7 @@ function mergeStyles(oStyles: string, fStyles: string): { xml: string; xf: numbe
   });
   if (all.length !== oX.list.length) {
     const made = `<cellXfs count="${all.length}">${all.join('')}</cellXfs>`;
-    xml = oX.whole ? xml.replace(oX.whole, made) : xml.replace('</styleSheet>', `${made}</styleSheet>`);
+    xml = oX.whole ? xml.replace(oX.whole, () => made) : xml.replace('</styleSheet>', () => `${made}</styleSheet>`);
   }
   return { xml, xf };
 }
@@ -979,13 +979,17 @@ function mergeSheet(oXml: string, fXml: string, before: Sheet, now: Sheet, resty
     const b = before.print ?? {}, n = now.print ?? {};
     const diff = (k: keyof NonNullable<Sheet['print']>) => stable(b[k] ?? null) !== stable(n[k] ?? null);
     const patch = (tag: string, attrs: Record<string, string | null>) => {
+      /* a custom view's own print settings are set aside: the sheet's are the ones changed */
+      const views = /<customSheetViews\b[\s\S]*?<\/customSheetViews>/.exec(xml)?.[0];
+      if (views) xml = xml.replace(views, '\u0000CSV\u0000');
       const re = new RegExp(`<${tag}\\b[^>]*?/>|<${tag}\\b[^>]*>[\\s\\S]*?</${tag}>`);
-      if (!re.test(xml)) { xml = swapPart(xml, fXml, tag); return; }
+      if (!re.test(xml)) { if (views) xml = xml.replace('\u0000CSV\u0000', () => views); xml = swapPart(xml, fXml, tag); return; }
       xml = xml.replace(re, el => {
         let open = /^<[^>]*?(?=\/?>)/.exec(el)![0];
         for (const [a, v] of Object.entries(attrs)) { open = open.replace(new RegExp(`\\s${a}="[^"]*"`), ''); if (v !== null) open += ` ${a}="${v}"`; }
         return el.replace(/^<[^>]*?(?=\/?>)/, open);
       });
+      if (views) xml = xml.replace('\u0000CSV\u0000', () => views);
     };
     // page breaks and the header and footer: as they are now
     if (diff('breaks')) xml = swapPart(xml, fXml, 'rowBreaks');
@@ -1034,7 +1038,7 @@ const SHEET_ORDER = ['sheetCalcPr', 'sheetProtection', 'protectedRanges', 'scena
 function swapPart(xml: string, fXml: string, tag: string): string {
   // (a custom view keeps its own filter: it is set aside while the sheet's is swapped)
   const views = /<customSheetViews\b[\s\S]*?<\/customSheetViews>/.exec(xml)?.[0];
-  if (views) return swapPart(xml.replace(views, '\u0000CSV\u0000'), fXml, tag).replace('\u0000CSV\u0000', views);
+  if (views) return swapPart(xml.replace(views, '\u0000CSV\u0000'), fXml, tag).replace('\u0000CSV\u0000', () => views);
   const re = new RegExp(`<${tag}\\b(?:[^>]*?\\/>|[^>]*>[\\s\\S]*?<\\/${tag}>)`, 'g');
   const made = (fXml.match(re) ?? []).join('');
   const at = xml.search(re);

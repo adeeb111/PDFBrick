@@ -49,10 +49,12 @@ export function sparksExt(sparks: Spark[] | undefined, sheet: string): string {
 export function replaceSparks(xml: string, ext: string): string {
   const old = /<ext\b[^>]*\{05C60535-1F16-4fd2-B633-F4F36F0B64E0\}[^>]*>[\s\S]*?<\/ext>/i;
   xml = xml.replace(old, '');
-  if (/<extLst>\s*<\/extLst>/.test(xml)) xml = xml.replace(/<extLst>\s*<\/extLst>/, '');
+  /* an empty list goes, whether written <extLst></extLst> or <extLst/> */
+  xml = xml.replace(/<extLst\b[^>]*\/>|<extLst>\s*<\/extLst>/, '');
   if (!ext) return xml;
-  if (/<extLst\b[^>]*>/.test(xml)) return xml.replace(/(<extLst\b[^>]*>)/, `$1${ext}`);
-  return xml.replace(/<\/worksheet>\s*$/, `<extLst>${ext}</extLst></worksheet>`);
+  /* (put in with a function: the sparklines' $A$1 would otherwise be read as $1) */
+  if (/<extLst\b[^>]*>/.test(xml)) return xml.replace(/(<extLst\b[^>]*>)/, m => `${m}${ext}`);
+  return xml.replace(/<\/worksheet>\s*$/, () => `<extLst>${ext}</extLst></worksheet>`);
 }
 
 /** A sparkline drawn to fit a cell. Blank cells are gaps in a line and left out as columns. */

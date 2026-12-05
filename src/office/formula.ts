@@ -111,7 +111,7 @@ function lex(s: string): Tok[] {
 }
 
 type RangeNode = { k: 'range'; a: { r: number; c: number }; b: { r: number; c: number }; sheet?: string; sheet2?: string; whole?: 'col' | 'row' };
-type Node = { k: 'lit'; v: Val } | { k: 'arr'; v: Val[][] } | { k: 'ref'; r: number; c: number; sheet?: string } | RangeNode | { k: 'isect'; a: Node; b: Node } | { k: 'nm'; name: string } | { k: 'fn'; name: string; args: Node[] } | { k: 'bin'; op: string; a: Node; b: Node } | { k: 'un'; op: string; a: Node } | { k: 'call'; f: Node; args: Node[] };
+type Node = { k: 'lit'; v: Val } | { k: 'arr'; v: Val[][] } | { k: 'ref'; r: number; c: number; sheet?: string } | RangeNode | { k: 'isect'; a: Node; b: Node } | { k: 'nm'; name: string } | { k: 'fn'; name: string; args: Node[] } | { k: 'bin'; op: string; a: Node; b: Node; pct?: boolean } | { k: 'un'; op: string; a: Node } | { k: 'call'; f: Node; args: Node[] } | { k: 'span'; a: Node; b: Node };
 
 export function parse(src: string): Node {
   const t = lex(src); let i = 0;
@@ -133,7 +133,7 @@ export function parse(src: string): Node {
     if (isOp('@')) { next(); return { k: 'un', op: '@', a: unary() }; }
     if (isOp('-') || isOp('+')) { const op = (next() as { v: string }).v; return { k: 'un', op, a: unary() }; }
     let a = primary();
-    while (isOp('%')) { next(); a = { k: 'bin', op: '/', a, b: { k: 'lit', v: 100 } }; }
+    while (isOp('%')) { next(); a = { k: 'bin', op: '/', a, b: { k: 'lit', v: 100 }, pct: true }; }
     return a;
   };
   const primary = (): Node => {
@@ -147,6 +147,8 @@ export function parse(src: string): Node {
     for (;;) {
       if (isOp('#') && a.k === 'ref') { next(); a = { k: 'fn', name: 'ANCHORARRAY', args: [a] }; continue; }
       if (isOp('(') && (a.k === 'fn' || a.k === 'call')) { next(); a = { k: 'call', f: a, args: argList() }; continue; }
+      /* INDEX(B1:B9,2):B9, OFFSET(…):C9 */
+      if (isOp(':') && (a.k === 'fn' || a.k === 'span')) { next(); a = { k: 'span', a, b: postfix() }; continue; }
       return a;
     }
   };
@@ -166,7 +168,12 @@ export function parse(src: string): Node {
     if (tk.t === 'ref') {
       const a = parseRef(tk.v);
       if (!a) throw ERR.ref;
-      if (isOp(':')) { next(); const e = next(); const b = e?.t === 'ref' ? parseRef(e.v) : null; if (!b) throw ERR.ref; return { k: 'range', a, b, sheet: tk.sheet, sheet2: tk.sheet2 }; }
+      if (isOp(':')) {
+        next();
+        /* B1:INDEX(B1:B9,3) and the like: a range whose other end a function works out */
+        if (peek()?.t === 'name' && !tk.sheet2) return { k: 'span', a: { k: 'ref', ...a, sheet: tk.sheet }, b: postfix() };
+        const e = next(); const b = e?.t === 'ref' ? parseRef(e.v) : null; if (!b) throw ERR.ref; return { k: 'range', a, b, sheet: tk.sheet, sheet2: tk.sheet2 };
+      }
       if (tk.sheet2) return { k: 'range', a, b: a, sheet: tk.sheet, sheet2: tk.sheet2 };
       return { k: 'ref', ...a, sheet: tk.sheet };
     }
@@ -337,6 +344,10 @@ export class Calc {
   private spillsKnown = new Set<string>();
   /** set while what is being worked out read a value not settled yet: it is not kept, and is worked out again */
   private taint = false;
+  /** how many formulas are being worked out only to see where they spill (from coverOf) */
+  private probing = 0;
+  /** set when an empty cell was read by the formula that may spill over it */
+  private selfHit = false;
   /** blocks worked out from unsettled values (their size), and the cells a formula read inside where it may spill */
   private tentative = new Map<string, { rows: number; cols: number }>();
   private selfReads = new Map<string, [number, number][]>();
@@ -419,7 +430,7 @@ export class Calc {
       if (this.busy.has(k) || this.pending.has(k)) {
         // the formula being worked out may spill over this cell: noted, so it is circular if it does; a formula further
         // out may too, so what is read here is not settled yet (worked out again once that one is)
-        if (k === me) { let l = this.selfReads.get(k); if (!l) this.selfReads.set(k, (l = [])); l.push([r, c]); }
+        if (k === me) { let l = this.selfReads.get(k); if (!l) this.selfReads.set(k, (l = [])); l.push([r, c]); this.selfHit = true; }
         else {
           /* (one whose size is known from an earlier try, and does not reach here, does not matter) */
           const t = this.tentative.get(k);
@@ -429,7 +440,9 @@ export class Calc {
       }
       const was = this.taint; this.taint = false;
       let unsettled = false;
-      try { this.cell(sheet, ar, ac); } finally { unsettled = this.taint; this.taint = was; }
+      /* (worked out only to see where it spills: a formula it meets that is being worked out is not a circle yet) */
+      this.probing++;
+      try { this.cell(sheet, ar, ac); } finally { this.probing--; unsettled = this.taint; this.taint = was; }
       const t = this.tentative.get(k);
       if (unsettled && t && r < ar + t.rows && c < ac + t.cols) this.taint = true;
     }
@@ -485,6 +498,7 @@ export class Calc {
   /** A formula worked out as if in this cell, a block of cells kept as a block (for showing a formula's parts). */
   evaluateBlock(sheet: string, f: string, r: number, c: number): Val | Val[][] {
     if (!this.depth) this.soft.clear();
+    if (this.book.plain && f.includes('[')) f = this.book.plain(f.startsWith('=') ? f : `=${f}`, sheet, r, c);
     let n: Node | Err;
     try { n = parse(f.replace(/^=/, '')); } catch (e) { return e instanceof Err ? e : ERR.val; }
     const was = this.here; this.here = { sheet, r, c };
@@ -530,9 +544,11 @@ export class Calc {
     if (soft !== undefined) { this.taint = true; return soft; }
     const raw = this.book.raw(sheet, r, c);
     if (raw === '') {
-      const was = this.taint; this.taint = false;
-      const sv = this.coverOf(sheet, r, c) ?? null, unsettled = this.taint;
-      this.taint = was || unsettled;
+      const was = this.taint, hitWas = this.selfHit; this.taint = false; this.selfHit = false;
+      const sv = this.coverOf(sheet, r, c) ?? null, unsettled = this.taint, mine = this.selfHit;
+      this.taint = was || unsettled; this.selfHit = hitWas;
+      /* a cell the formula being worked out may spill over is not kept: read again, it is a circle again */
+      if (mine) return sv;
       if (!unsettled) sc.set(ck, sv); else this.keepSoft(sheet, ck, sv);
       return sv;
     }
@@ -542,7 +558,11 @@ export class Calc {
     /* a leading apostrophe only marks text, in a Text cell too: it is never shown */
     if (text || !raw.startsWith('=') || raw.length < 2) { const v = text ? (raw.startsWith("'") ? raw.slice(1) : raw) : literal(raw); sc.set(ck, v); return v; }
     const key = `${sheet}!${r},${c}`;
-    if (this.busy.has(key) || this.pending.has(key)) return ERR.circ;
+    if (this.busy.has(key) || this.pending.has(key)) {
+      /* met while a formula is worked out only to learn where it spills: not settled, so it is worked out again */
+      if (this.probing) this.taint = true;
+      return ERR.circ;
+    }
     if (this.depth >= MAX_DEPTH) throw new Deep(sheet, r, c);
     this.busy.add(key); this.depth++;
     let v: Val, unsettled = false;
@@ -671,6 +691,97 @@ export class Calc {
   }
   private lastBox: RangeNode | undefined;
 
+  /** The cells a reference covers, for the functions that give a reference rather than values (INDEX, OFFSET,
+   *  INDIRECT) and the ranges they end: null when the formula part is not a reference at all. */
+  private refBox(x: Node, sheet: string, depth = 0): Box | Err | null {
+    if (depth > 50) return ERR.ref;
+    const one = (v: Val): number | Err => { const a = num(this.first(v)); return a instanceof Err ? a : Math.trunc(a); };
+    switch (x.k) {
+      case 'ref': { const s = this.sheetName(x.sheet, sheet); return s === null ? ERR.ref : { sheet: s, r1: x.r, c1: x.c, r2: x.r, c2: x.c }; }
+      case 'range': {
+        if (x.sheet2 !== undefined) return null;
+        const s = this.sheetName(x.sheet, sheet); if (s === null) return ERR.ref;
+        const b = this.span(x, s); return { sheet: s, r1: Math.min(b.a.r, b.b.r), c1: Math.min(b.a.c, b.b.c), r2: Math.max(b.a.r, b.b.r), c2: Math.max(b.a.c, b.b.c) };
+      }
+      case 'isect': { const v = this.intersect(x, sheet); if (v instanceof Err) return v; const b = this.lastBox; return b ? this.refBox(b, sheet, depth + 1) : null; }
+      case 'span': {
+        const a = this.refBox(x.a, sheet, depth + 1), b = this.refBox(x.b, sheet, depth + 1);
+        if (a instanceof Err) return a; if (b instanceof Err) return b; if (!a || !b) return ERR.val;
+        if (a.sheet !== b.sheet) return ERR.ref;
+        return { sheet: a.sheet, r1: Math.min(a.r1, b.r1), c1: Math.min(a.c1, b.c1), r2: Math.max(a.r2, b.r2), c2: Math.max(a.c2, b.c2) };
+      }
+      case 'nm': {
+        for (const sc of this.scopes) if (sc.has(x.name)) return null;
+        const to = this.book.names?.(sheet)?.[x.name]; if (to === undefined) return null;
+        let p: Node; try { p = parse(to.replace(/^=/, '')); } catch { return null; }
+        return this.refBox(p, sheet, depth + 1);
+      }
+      case 'fn': {
+        if (x.name === 'ANCHORARRAY' && x.args[0]?.k === 'ref') {
+          const o = x.args[0], s = this.sheetName(o.sheet, sheet); if (s === null) return ERR.ref;
+          const v = this.eval(x, sheet); if (v instanceof Err) return v; const m = asArr(v);
+          return { sheet: s, r1: o.r, c1: o.c, r2: o.r + m.length - 1, c2: o.c + m[0].length - 1 };
+        }
+        if (x.name === 'INDEX') {
+          const src = x.args[0] && this.refBox(x.args[0], sheet, depth + 1); if (!src || src instanceof Err) return src ?? null;
+          const has = (i: number) => !!x.args[i] && !(x.args[i].k === 'lit' && (x.args[i] as { v: Val }).v === null);
+          if (has(3)) { const an = one(this.eval(x.args[3], sheet)); if (an instanceof Err) return an; if (an < 1) return ERR.val; if (an > 1) return ERR.ref; }
+          let R = has(1) ? one(this.eval(x.args[1], sheet)) : 0, C = has(2) ? one(this.eval(x.args[2], sheet)) : 0;
+          if (R instanceof Err) return R; if (C instanceof Err) return C;
+          if (R < 0 || C < 0) return ERR.val;
+          const rows = src.r2 - src.r1 + 1, cols = src.c2 - src.c1 + 1;
+          /* one number for a single row picks along it */
+          if (!has(2) && rows === 1 && cols > 1) { C = R; R = 0; }
+          if (R > rows || C > cols) return ERR.ref;
+          return { sheet: src.sheet, r1: R ? src.r1 + R - 1 : src.r1, r2: R ? src.r1 + R - 1 : src.r2, c1: C ? src.c1 + C - 1 : src.c1, c2: C ? src.c1 + C - 1 : src.c2 };
+        }
+        if (x.name === 'OFFSET') {
+          if (x.args.length < 3 || x.args.length > 5) return ERR.val;
+          const base = this.refBox(x.args[0], sheet, depth + 1); if (base instanceof Err) return base; if (!base) return ERR.val;
+          const at = (i: number, d: number) => (x.args[i] && !(x.args[i].k === 'lit' && (x.args[i] as { v: Val }).v === null) ? one(this.eval(x.args[i], sheet)) : d);
+          const dr = at(1, 0), dc = at(2, 0), h = at(3, base.r2 - base.r1 + 1), w = at(4, base.c2 - base.c1 + 1);
+          for (const v of [dr, dc, h, w]) if (v instanceof Err) return v;
+          const [R, C, H, W] = [dr, dc, h, w] as number[];
+          if (!H || !W) return ERR.ref;
+          /* a negative height or width reaches up or to the left, as in Excel */
+          const r0 = base.r1 + R, c0 = base.c1 + C;
+          const b = { sheet: base.sheet, r1: H > 0 ? r0 : r0 + H + 1, r2: H > 0 ? r0 + H - 1 : r0, c1: W > 0 ? c0 : c0 + W + 1, c2: W > 0 ? c0 + W - 1 : c0 };
+          return b.r1 < 0 || b.c1 < 0 || b.r2 > 1_048_575 || b.c2 > 16_383 ? ERR.ref : b;
+        }
+        if (x.name === 'INDIRECT') {
+          if (!x.args.length || x.args.length > 2) return ERR.val;
+          const tv = this.first(this.eval(x.args[0], sheet)); if (tv instanceof Err) return tv;
+          const a1 = x.args[1] ? truth(this.first(this.eval(x.args[1], sheet))) : true; if (a1 instanceof Err) return a1;
+          const text = str(tv).trim(); if (!text) return ERR.ref;
+          if (a1) {
+            let p: Node; try { p = parse(text); } catch { return ERR.ref; }
+            if (p.k !== 'ref' && p.k !== 'range' && p.k !== 'nm') return ERR.ref;
+            return this.refBox(p, sheet, depth + 1) ?? ERR.ref;
+          }
+          /* R1C1: R2C3, R[1]C[-1] (from this cell), with a sheet in front if any */
+          const m = /^(?:(?:'((?:[^']|'')+)'|([^!]+))!)?(R(?:\[-?\d+\]|\d+)?C(?:\[-?\d+\]|\d+)?)(?::(R(?:\[-?\d+\]|\d+)?C(?:\[-?\d+\]|\d+)?))?$/i.exec(text);
+          if (!m) return ERR.ref;
+          const s = this.sheetName(m[1]?.replace(/''/g, "'") ?? m[2], sheet); if (s === null) return ERR.ref;
+          const h = this.here, end = (t: string): [number, number] | null => {
+            const q = /^R(\[(-?\d+)\]|(\d+))?C(\[(-?\d+)\]|(\d+))?$/i.exec(t)!;
+            const r = q[3] ? Number(q[3]) - 1 : (h?.r ?? 0) + Number(q[2] ?? 0), c = q[6] ? Number(q[6]) - 1 : (h?.c ?? 0) + Number(q[5] ?? 0);
+            return r < 0 || c < 0 || r > 1_048_575 || c > 16_383 ? null : [r, c];
+          };
+          const p1 = end(m[3]), p2 = m[4] ? end(m[4]) : p1; if (!p1 || !p2) return ERR.ref;
+          return { sheet: s, r1: Math.min(p1[0], p2[0]), c1: Math.min(p1[1], p2[1]), r2: Math.max(p1[0], p2[0]), c2: Math.max(p1[1], p2[1]) };
+        }
+        return null;
+      }
+      default: return null;
+    }
+  }
+  /** What a reference holds: one cell's value, or its block. */
+  private boxValue(b: Box | Err | null, sheet: string): Val {
+    if (b instanceof Err) return b; if (!b) return ERR.val;
+    if (b.r1 === b.r2 && b.c1 === b.c2) return this.cell(b.sheet, b.r1, b.c1);
+    return this.range({ k: 'range', a: { r: b.r1, c: b.c1 }, b: { r: b.r2, c: b.c2 }, sheet: b.sheet }, sheet) as unknown as Val;
+  }
+
   private eval(n: Node, sheet: string): Val {
     switch (n.k) {
       case 'lit': return n.v;
@@ -678,6 +789,7 @@ export class Calc {
       case 'ref': { const s = this.sheetName(n.sheet, sheet); if (s === null) return ERR.ref; return this.cell(s, n.r, n.c); }
       case 'range': return this.range(n, sheet) as unknown as Val;
       case 'isect': return this.intersect(n, sheet);
+      case 'span': return this.boxValue(this.refBox(n, sheet), sheet);
       case 'nm': {
         // a name LET or LAMBDA gave comes first
         for (let i = this.scopes.length - 1; i >= 0; i--) if (this.scopes[i].has(n.name)) return this.scopes[i].get(n.name)!;
@@ -738,6 +850,7 @@ export class Calc {
     // a function LET or LAMBDA named (=LET(f, LAMBDA(x, x*2), f(3))), or a defined name that is a LAMBDA
     for (let i = this.scopes.length - 1; i >= 0; i--) if (this.scopes[i].has(name)) { const f = this.scopes[i].get(name); return f instanceof Lambda ? this.invoke(f, n.args.map(a => this.eval(a, sheet))) : ERR.val; }
     if (!(name in DYN) && this.book.names?.(sheet)?.[name] !== undefined) { const f = this.eval({ k: 'nm', name }, sheet); if (f instanceof Lambda) return this.invoke(f, n.args.map(a => this.eval(a, sheet))); }
+    if (name === 'OFFSET' || name === 'INDIRECT') return this.boxValue(this.refBox(n, sheet), sheet);
     if (name === 'IF') {
       const c = this.eval(n.args[0], sheet);
       // a block of conditions gives a block of answers: =IF(A1:A9>0,"yes","no")
@@ -772,6 +885,17 @@ export class Calc {
       }
     }
     if (name === 'XLOOKUP') return this.xlookup(n, sheet);
+    if (name === 'XMATCH') return this.xmatch(n, sheet);
+    if (name === 'CHOOSE') {
+      /* the number is cut to a whole one (2.7 picks the second), as in Excel; only the value picked is worked out */
+      if (n.args.length < 2) return ERR.val;
+      const k = num(this.first(this.eval(n.args[0], sheet))); if (k instanceof Err) return k;
+      const i = Math.trunc(k); if (i < 1 || i >= n.args.length) return ERR.val;
+      return this.eval(n.args[i], sheet);
+    }
+    if (CRIT_FNS.has(name)) return this.criteria(name, n, sheet);
+    if ((name === 'VLOOKUP' || name === 'HLOOKUP') && n.args[3] && n.args.length === 4) { const v = this.exactLookup(name, n, sheet); if (v !== undefined) return v; }
+    if (name === 'MATCH' && n.args.length === 3) { const v = this.exactMatch(n, sheet); if (v !== undefined) return v; }
     if (name in AGG) return this.aggregate(name, n, sheet);
     const fn = (F as unknown as Record<string, unknown>)[name] ?? (F as unknown as Record<string, Record<string, unknown>>)[name.split('.')[0]]?.[name.split('.')[1]];
     if (typeof fn !== 'function' && !(name in OWN)) return ERR.name;
@@ -907,7 +1031,7 @@ export class Calc {
         // INDEX(block, row, column): 0 or nothing for the row (or column) gives the whole column (or row)
         const src = arr(0); if (src instanceof Err) return src;
         if (A.length < 2 || A.length > 4) return ERR.val;
-        if (has(3)) { const an = int(3, 1); if (an instanceof Err) return an; if (an !== 1) return ERR.ref; }
+        if (has(3)) { const an = int(3, 1); if (an instanceof Err) return an; if (an < 1) return ERR.val; if (an !== 1) return ERR.ref; }
         // blocks of row or column numbers: one answer for each (=INDEX(B1:B9,{1;3}))
         { const rv = has(1) ? this.eval(A[1], sheet) : null, cv = has(2) ? this.eval(A[2], sheet) : null;
           if (isArr(rv) || isArr(cv)) return lift([rv, cv], ([a, b]) => nested(this.dyn('INDEX', { ...n, args: [{ k: 'arr', v: src }, { k: 'lit', v: a }, ...(has(2) ? [{ k: 'lit', v: b } as Node] : [])] }, sheet))); }
@@ -930,6 +1054,7 @@ export class Calc {
         if (a.k === 'ref') box = { r1: a.r, c1: a.c, r2: a.r, c2: a.c };
         else if (a.k === 'range') { const sn = this.sheetName(a.sheet, sheet); if (sn === null) return ERR.ref; const b = this.span(a, sn); box = { r1: Math.min(b.a.r, b.b.r), c1: Math.min(b.a.c, b.b.c), r2: Math.max(b.a.r, b.b.r), c2: Math.max(b.a.c, b.b.c) }; }
         else if (a.k === 'fn' && a.name === 'ANCHORARRAY' && a.args[0]?.k === 'ref') { const o = a.args[0], v = this.eval(a, sheet); if (v instanceof Err) return v; const m = asArr(v); box = { r1: o.r, c1: o.c, r2: o.r + m.length - 1, c2: o.c + m[0].length - 1 }; }
+        else if (a.k === 'fn' || a.k === 'span' || a.k === 'isect') { const b = this.refBox(a, sheet); if (b instanceof Err) return b; if (b) box = b; }
         else if (a.k === 'nm') { const to = this.book.names?.(sheet)?.[a.name]; if (to === undefined) return ERR.name; let p: Node; try { p = parse(to.replace(/^=/, '')); } catch { return ERR.val; } return this.dyn(name, { ...n, args: [p] }, sheet); }
         if (!box) return ERR.val;
         if (name === 'ROW') return box.r1 === box.r2 ? box.r1 + 1 : Array.from({ length: Math.min(box.r2 - box.r1 + 1, MAX_RANGE_CELLS) }, (_, i) => [box!.r1 + i + 1]) as unknown as Val;
@@ -1138,6 +1263,93 @@ export class Calc {
   /** The first cell of a range given where one value is wanted. */
   private first(v: Val): Val { return Array.isArray(v) ? ((v as Val[][])[0]?.[0] ?? null) : v; }
 
+  /** COUNTIF, COUNTIFS, SUMIF, SUMIFS, AVERAGEIF and AVERAGEIFS, with Excel's criteria: ">5", "<>x", "a*" (* and ? as
+   *  wildcards, ~ before them for the signs themselves), "" for blank cells, a number or a cell. */
+  private criteria(name: string, n: Extract<Node, { k: 'fn' }>, sheet: string): Val {
+    const A = n.args, multi = name.endsWith('IFS'), counting = name.startsWith('COUNT');
+    const block = (x: Node): Val[][] | Err => { const v = this.eval(x, sheet); return v instanceof Err ? v : asArr(v); };
+    const pairs: [Val[][], (v: Val) => boolean][] = [];
+    let target: Val[][] | undefined;
+    if (multi) {
+      const from = counting ? 0 : 1;
+      if (A.length < from + 2 || (A.length - from) % 2) return ERR.val;
+      if (!counting) { const t = block(A[0]); if (t instanceof Err) return t; target = t; }
+      for (let i = from; i < A.length; i += 2) {
+        const r = block(A[i]); if (r instanceof Err) return r;
+        const c = this.first(this.eval(A[i + 1], sheet)); if (c instanceof Err) return c;
+        pairs.push([r, critTest(c)]);
+      }
+      const R = pairs[0][0].length, C = pairs[0][0][0].length;
+      if (pairs.some(([r]) => r.length !== R || r[0].length !== C) || (target && (target.length !== R || target[0].length !== C))) return ERR.val;
+    } else {
+      if (A.length < 2 || A.length > (counting ? 2 : 3)) return ERR.val;
+      const r = block(A[0]); if (r instanceof Err) return r;
+      const c = this.first(this.eval(A[1], sheet)); if (c instanceof Err) return c;
+      pairs.push([r, critTest(c)]);
+      if (!counting) {
+        /* the cells summed: the same size as the range checked, from the top-left cell of the one given */
+        const third = A[2] && !(A[2].k === 'lit' && A[2].v === null) ? A[2] : undefined;
+        if (!third) target = r;
+        else {
+          const b = this.refBox(third, sheet);
+          if (b instanceof Err) return b;
+          if (b) { const t = this.range({ k: 'range', a: { r: b.r1, c: b.c1 }, b: { r: b.r1 + r.length - 1, c: b.c1 + r[0].length - 1 }, sheet: b.sheet }, sheet); target = t; }
+          else { const t = block(third); if (t instanceof Err) return t; target = t; }
+        }
+      }
+    }
+    const R = pairs[0][0].length, C = pairs[0][0][0].length;
+    let count = 0, sum = 0;
+    for (let i = 0; i < R; i++) for (let j = 0; j < C; j++) {
+      if (!pairs.every(([r, ok]) => ok(r[i][j]))) continue;
+      if (counting) { count++; continue; }
+      const v = target![i]?.[j] ?? null;
+      if (v instanceof Err) return v;
+      if (typeof v === 'number') { sum += v; count++; }
+    }
+    if (counting) return count;
+    if (name.startsWith('SUM')) return sum;
+    return count ? sum / count : ERR.div;
+  }
+  /** VLOOKUP and HLOOKUP finding an exact match (their last argument FALSE or 0): text with * ? and ~ as Excel's
+   *  wildcards. undefined for a nearest match, which formula.js works out. */
+  private exactLookup(name: string, n: Extract<Node, { k: 'fn' }>, sheet: string): Val | undefined {
+    const mode = this.first(this.eval(n.args[3], sheet));
+    if (mode instanceof Err) return mode;
+    const exact = mode === false || mode === 0 || (typeof mode === 'string' && /^(false|0)$/i.test(mode));
+    if (!exact) return undefined;
+    const want = this.first(this.eval(n.args[0], sheet)); if (want instanceof Err) return want;
+    const tv = this.eval(n.args[1], sheet); if (tv instanceof Err) return tv;
+    const k = num(this.first(this.eval(n.args[2], sheet))); if (k instanceof Err) return k;
+    const T = asArr(tv), across = name === 'HLOOKUP', idx = Math.trunc(k);
+    if (idx < 1) return ERR.val;
+    if (idx > (across ? T.length : T[0].length)) return ERR.ref;
+    const list = across ? T[0] : T.map(r => r[0]);
+    const at = findExact(want, list);
+    if (at < 0) return ERR.na;
+    return across ? T[idx - 1][at] : T[at][idx - 1];
+  }
+  /** MATCH(what, where, 0): an exact match, text with Excel's wildcards. undefined for the other match types. */
+  private exactMatch(n: Extract<Node, { k: 'fn' }>, sheet: string): Val | undefined {
+    const t = num(this.first(this.eval(n.args[2], sheet)));
+    if (t instanceof Err || t !== 0) return undefined;
+    const want = this.first(this.eval(n.args[0], sheet)); if (want instanceof Err) return want;
+    const lv = this.eval(n.args[1], sheet); if (lv instanceof Err) return lv;
+    const L = asArr(lv); if (L.length > 1 && L[0].length > 1) return ERR.na;
+    const at = findExact(want, L.length > 1 ? L.map(r => r[0]) : L[0]);
+    return at < 0 ? ERR.na : at + 1;
+  }
+  /** XMATCH(what, where, [match: 0 exact, -1 or next smaller, 1 or next larger, 2 wildcard], [search: 1, -1, 2, -2]):
+   *  the position, as XLOOKUP finds it. */
+  private xmatch(n: Extract<Node, { k: 'fn' }>, sheet: string): Val {
+    if (n.args.length < 2 || n.args.length > 4) return ERR.val;
+    const look = this.eval(n.args[1], sheet); if (look instanceof Err) return look;
+    const L = asArr(look); if (L.length > 1 && L[0].length > 1) return ERR.val;
+    const pos: Val[][] = L.length > 1 ? L.map((_, i) => [i + 1]) : [L[0].map((_, i) => i + 1)];
+    const search = n.args[3] ? num(this.first(this.eval(n.args[3], sheet))) : 1; if (search instanceof Err) return search;
+    return this.xlookup({ k: 'fn', name: 'XLOOKUP', args: [n.args[0], { k: 'arr', v: L }, { k: 'arr', v: pos }, { k: 'lit', v: null }, n.args[2] ?? { k: 'lit', v: 0 }, { k: 'lit', v: search < 0 ? -1 : 1 }] }, sheet);
+  }
+
   /** XLOOKUP(what, where, results, [if not found], [match: 0 exact, -1 or next smaller, 1 or next larger, 2 wildcard],
    *  [search: 1 first to last, -1 last to first]) */
   private xlookup(n: Extract<Node, { k: 'fn' }>, sheet: string): Val {
@@ -1170,10 +1382,71 @@ export class Calc {
   }
 }
 
+/** The cells a reference covers, on one sheet. */
+interface Box { sheet: string; r1: number; c1: number; r2: number; c2: number }
+/** The functions with Excel's criteria, worked out here (formula.js has no wildcards). */
+const CRIT_FNS = new Set(['COUNTIF', 'COUNTIFS', 'SUMIF', 'SUMIFS', 'AVERAGEIF', 'AVERAGEIFS']);
+/** Excel's text pattern as a test: * any text, ? any one character, ~ before either (or itself) for the sign. */
+export function wildRx(p: string): RegExp {
+  let out = '';
+  for (let i = 0; i < p.length; i++) {
+    const ch = p[i];
+    if (ch === '~' && i + 1 < p.length && '*?~'.includes(p[i + 1])) { out += `\\${p[++i]}`; continue; }
+    out += ch === '*' ? '[\\s\\S]*' : ch === '?' ? '[\\s\\S]' : ch.replace(/[.+^${}()|[\]\\*?/]/g, '\\$&');
+  }
+  return new RegExp(`^${out}$`, 'i');
+}
+/** Where a value is in a list, matched exactly: numbers as numbers, text whatever its case and with wildcards. A blank
+ *  looked for is never found (Excel's #N/A). */
+function findExact(want: Val, list: Val[]): number {
+  if (want === null) return -1;
+  if (typeof want === 'string') {
+    const rx = /[*?~]/.test(want) ? wildRx(want) : null, w = want.toLowerCase();
+    return list.findIndex(v => typeof v === 'string' && (rx ? rx.test(v) : v.toLowerCase() === w));
+  }
+  return list.findIndex(v => v === want);
+}
+/** A criterion as a test of one cell (">5", "<>x", "a*", "", 5, TRUE, or a blank cell, read as 0). */
+function critTest(c: Val): (v: Val) => boolean {
+  if (c === null) c = 0;
+  if (typeof c === 'number') return v => (typeof v === 'number' ? v === c : typeof v === 'string' && v.trim() !== '' && Number(v) === c);
+  if (typeof c === 'boolean') return v => v === c;
+  if (c instanceof Err) { const code = c.code; return v => v instanceof Err && v.code === code; }
+  const m = /^(<=|>=|<>|=|<|>)?([\s\S]*)$/.exec(c)!, op = m[1] ?? '', rest = m[2];
+  const lit = rest.trim() === '' ? null : literal(rest.trim()), n = typeof lit === 'number' ? lit : null;
+  const isBlank = (v: Val) => v === null || v === '';
+  if (rest === '') {
+    if (op === '' || op === '=') return isBlank;
+    if (op === '<>') return v => !isBlank(v);
+  }
+  if (typeof lit === 'boolean' && (op === '' || op === '=' || op === '<>')) return v => (v === lit) === (op !== '<>');
+  if (/^#[A-Z/0!?]+$/i.test(rest.trim()) && (op === '' || op === '=' || op === '<>')) { const code = rest.trim().toUpperCase(); return v => (v instanceof Err && v.code === code) === (op !== '<>'); }
+  if (n !== null) {
+    const same = (v: Val) => (typeof v === 'number' ? v === n : typeof v === 'string' && v.trim() !== '' && Number(v) === n);
+    switch (op) {
+      case '': case '=': return same;
+      case '<>': return v => !same(v);
+      case '<': return v => typeof v === 'number' && v < n;
+      case '>': return v => typeof v === 'number' && v > n;
+      case '<=': return v => typeof v === 'number' && v <= n;
+      default: return v => typeof v === 'number' && v >= n;
+    }
+  }
+  const rx = wildRx(rest), low = rest.toLowerCase();
+  switch (op) {
+    case '': case '=': return v => typeof v === 'string' && rx.test(v);
+    case '<>': return v => !(typeof v === 'string' && rx.test(v));
+    case '<': return v => typeof v === 'string' && v.toLowerCase() < low;
+    case '>': return v => typeof v === 'string' && v.toLowerCase() > low;
+    case '<=': return v => typeof v === 'string' && v.toLowerCase() <= low;
+    default: return v => typeof v === 'string' && v.toLowerCase() >= low;
+  }
+}
+
 /** The functions worked out by Calc.dyn. */
 const DYN: Record<string, true> = Object.fromEntries(['LET', 'LAMBDA', 'MAP', 'REDUCE', 'SCAN', 'BYROW', 'BYCOL', 'MAKEARRAY', 'ANCHORARRAY', 'SINGLE', 'FILTER', 'SORT', 'SORTBY', 'UNIQUE', 'SEQUENCE', 'RANDARRAY', 'TAKE', 'DROP', 'CHOOSEROWS', 'CHOOSECOLS', 'VSTACK', 'HSTACK', 'TOCOL', 'TOROW', 'EXPAND', 'WRAPROWS', 'WRAPCOLS', 'TRANSPOSE', 'TEXTSPLIT', 'TEXTBEFORE', 'TEXTAFTER', 'ISOMITTED', 'INDEX', 'ROW', 'COLUMN'].map(k => [k, true]));
 /** Functions taking one value at these places: a block there gives a block of answers, one per value. */
-const LIFT_AT: Record<string, number[]> = { VLOOKUP: [0], HLOOKUP: [0], MATCH: [0], XMATCH: [0], XLOOKUP: [0], LOOKUP: [0], COUNTIF: [1], SUMIF: [1], AVERAGEIF: [1], CHOOSE: [0] };
+const LIFT_AT: Record<string, number[]> = { VLOOKUP: [0], HLOOKUP: [0], MATCH: [0], XMATCH: [0], XLOOKUP: [0], LOOKUP: [0], COUNTIF: [1], SUMIF: [1], AVERAGEIF: [1], CHOOSE: [0], COUNTIFS: [1, 3, 5, 7, 9, 11], SUMIFS: [2, 4, 6, 8, 10, 12], AVERAGEIFS: [2, 4, 6, 8, 10, 12] };
 /** One value from what a lifted function gave: a block of one is its value; a bigger block cannot sit in one cell. */
 const nested1 = (v: Val): Val => (isArr(v) ? (v.length === 1 && v[0].length === 1 ? v[0][0] : ERR.calc) : v);
 /** A range in a formula with this many rows and columns, the first found: where a block worked out cell by cell
@@ -1205,11 +1478,16 @@ function nodeText(n: Node): string {
     case 'ref': return `${pre(n.sheet)}${addr(n.r, n.c)}`;
     case 'range': return n.whole === 'col' ? `${pre(n.sheet, n.sheet2)}${colName(n.a.c)}:${colName(n.b.c)}` : n.whole === 'row' ? `${pre(n.sheet, n.sheet2)}${n.a.r + 1}:${n.b.r + 1}` : `${pre(n.sheet, n.sheet2)}${addr(n.a.r, n.a.c)}:${addr(n.b.r, n.b.c)}`;
     case 'isect': return `${nodeText(n.a)} ${nodeText(n.b)}`;
+    case 'span': return `${nodeText(n.a)}:${nodeText(n.b)}`;
     case 'nm': return n.name;
     case 'fn': return n.name === 'ANCHORARRAY' && n.args[0]?.k === 'ref' ? `${nodeText(n.args[0])}#` : `${n.name}(${n.args.map(nodeText).join(',')})`;
     case 'call': return `${nodeText(n.f)}(${n.args.map(nodeText).join(',')})`;
-    case 'un': return n.op === '@' ? `@${nodeText(n.a)}` : `${n.op}${nodeText(n.a)}`;
-    case 'bin': return `${n.a.k === 'bin' ? `(${nodeText(n.a)})` : nodeText(n.a)}${n.op}${n.b.k === 'bin' ? `(${nodeText(n.b)})` : nodeText(n.b)}`;
+    case 'un': return `${n.op}${n.a.k === 'bin' && !n.a.pct ? `(${nodeText(n.a)})` : nodeText(n.a)}`;
+    case 'bin': {
+      /* an operation inside another keeps its brackets, so -(A1+B1) never reads as -A1+B1 */
+      const side = (x: Node) => (x.k === 'bin' && !x.pct ? `(${nodeText(x)})` : nodeText(x));
+      return n.pct ? `${side(n.a)}%` : `${side(n.a)}${n.op}${side(n.b)}`;
+    }
   }
 }
 /** A formula's parts in the order they are worked out, innermost first, ending with the whole formula: each
@@ -1222,6 +1500,7 @@ export function formulaSteps(raw: string): string[] {
     if (x.k === 'fn' || x.k === 'call') { (x.k === 'call' ? x.args : x.args).forEach(walk); out.push(nodeText(x)); }
     else if (x.k === 'bin') { walk(x.a); walk(x.b); out.push(nodeText(x)); }
     else if (x.k === 'un') { walk(x.a); out.push(nodeText(x)); }
+    else if (x.k === 'span') { walk(x.a); walk(x.b); out.push(nodeText(x)); }
     else if (x.k === 'ref' || x.k === 'range' || x.k === 'nm' || x.k === 'isect') out.push(nodeText(x));
   };
   walk(n);
@@ -1229,7 +1508,7 @@ export function formulaSteps(raw: string): string[] {
 }
 
 /** Whether a function is one of Excel's that PDFBrick works out. */
-const knownFn = (name: string) => name in DYN || name in OWN || name in AGG || ['IF', 'IFERROR', 'IFNA', 'ISERROR', 'ISERR', 'ISNA', 'ERROR.TYPE', 'XLOOKUP'].includes(name) || typeof (F as unknown as Record<string, unknown>)[name] === 'function' || typeof (F as unknown as Record<string, Record<string, unknown>>)[name.split('.')[0]]?.[name.split('.')[1]] === 'function';
+const knownFn = (name: string) => name in DYN || name in OWN || name in AGG || ['IF', 'IFERROR', 'IFNA', 'ISERROR', 'ISERR', 'ISNA', 'ERROR.TYPE', 'XLOOKUP', 'XMATCH', 'OFFSET', 'INDIRECT', 'CHOOSE'].includes(name) || typeof (F as unknown as Record<string, unknown>)[name] === 'function' || typeof (F as unknown as Record<string, Record<string, unknown>>)[name.split('.')[0]]?.[name.split('.')[1]] === 'function';
 
 /** Whether a formula's answer may be a block of cells (so it may spill). Formulas of single values (=A1*2,
  *  =SUM(A1:A9), =VLOOKUP(…)) never do; ranges, arrays and the functions above may. */
@@ -1253,7 +1532,7 @@ export function mayArray(raw: string, names?: Record<string, string>): boolean {
       case 'lit': case 'ref': return false;
       case 'arr': return x.v.length * (x.v[0]?.length ?? 0) > 1;
       case 'range': return !(x.a.r === x.b.r && x.a.c === x.b.c && !x.whole && x.sheet2 === undefined);
-      case 'isect': case 'call': return true;
+      case 'isect': case 'call': case 'span': return true;
       case 'nm': return named(x.name);
       case 'un': return x.op !== '@' && may(x.a);
       case 'bin': return may(x.a) || may(x.b);
@@ -1275,10 +1554,12 @@ export function mayArray(raw: string, names?: Record<string, string>): boolean {
           let src: Node | undefined = x.args[0];
           for (let k = 0; src?.k === 'nm' && names && k < 20; k++) { const to: string | undefined = names[src.name]; try { src = to === undefined ? undefined : parse(to.replace(/^=/, '')); } catch { src = undefined; } }
           const wide = !!src && (src.k !== 'range' ? src.k !== 'ref' : src.whole === 'col' ? src.a.c !== src.b.c : src.whole === 'row' ? true : src.a.c !== src.b.c && src.a.r !== src.b.r);
-          const safe = (a: Node) => (a.k === 'lit' && typeof a.v === 'number' && a.v !== 0) || a.k === 'ref' || (a.k === 'fn' && ['MATCH', 'XMATCH', 'ROW', 'COLUMN', 'ROWS', 'COLUMNS', 'COUNT', 'COUNTA', 'COUNTIF', 'COUNTIFS'].includes(a.name));
+          /* (a cell, or a count, may hold 0: the whole column then) */
+          const safe = (a: Node) => (a.k === 'lit' && typeof a.v === 'number' && a.v !== 0) || (a.k === 'fn' && ['MATCH', 'XMATCH', 'ROW', 'COLUMN', 'ROWS', 'COLUMNS'].includes(a.name));
           const nums = x.args.slice(1, 3);
           return nums.some(a => !safe(a) && !(a.k === 'lit' && typeof a.v === 'number')) || nums.some(a => a.k === 'lit' && (a.v === 0 || a.v === null)) || (wide && x.args.length === 2) || nums.some(may);
         }
+        if (x.name === 'INDIRECT') { const a = x.args[0]; return !(a?.k === 'lit' && typeof a.v === 'string' && !a.v.includes(':')); }
         if (x.name === 'OFFSET') return x.args.slice(3, 5).some(a => !(a.k === 'lit' && (a.v === 1 || a.v === null)));
         if (x.name === 'ROW' || x.name === 'COLUMN') return x.args.some(a => a.k !== 'ref' && may(a));
         /* a function Excel does not have is a LAMBDA kept as a name: it may give a block */
@@ -1351,6 +1632,18 @@ const AGG: Record<string, (sum: number, prod: number, count: number, lo: number,
 
 /** Functions done here rather than by formula.js, where formula.js differs from Excel. */
 const OWN: Record<string, (a: Val[]) => Val> = {
+  /** ADDRESS(row, column, [1 $A$1, 2 A$1, 3 $A1, 4 A1], [A1 style], [sheet]) */
+  ADDRESS: ([row, col, abs, a1, sh]) => {
+    const r = num(row), c = num(col), k = abs === undefined || abs === null ? 1 : num(abs);
+    if (r instanceof Err) return r; if (c instanceof Err) return c; if (k instanceof Err) return k;
+    const R = Math.trunc(r), C = Math.trunc(c), K = Math.trunc(k);
+    if (R < 1 || C < 1 || R > 1_048_576 || C > 16_384 || K < 1 || K > 4) return ERR.val;
+    const style = a1 === undefined || a1 === null ? true : truth(a1); if (style instanceof Err) return style;
+    const rAbs = K === 1 || K === 2, cAbs = K === 1 || K === 3;
+    const at = style ? `${cAbs ? '$' : ''}${colName(C - 1)}${rAbs ? '$' : ''}${R}` : `R${rAbs ? R : `[${R}]`}C${cAbs ? C : `[${C}]`}`;
+    const s = sh === undefined || sh === null ? '' : str(sh);
+    return s ? `${sheetPrefix(s)}${at}` : at;
+  },
   SUBSTITUTE: ([text, from, to, nth]) => {
     const s = str(text), f = str(from), t = str(to);
     if (!f) return s;
@@ -1605,11 +1898,12 @@ export function toFileFormula(f: string): string {
         if (n.name === 'LET') n.args.forEach((a, i) => { if (i % 2 === 0 && i < n.args.length - 1 && a.k === 'nm') params.add(a.name); });
         if (n.name === 'LAMBDA') n.args.slice(0, -1).forEach(a => { if (a.k === 'nm') params.add(a.name); });
         n.args.forEach(walk);
-      } else if (n.k === 'bin') { walk(n.a); walk(n.b); } else if (n.k === 'un') walk(n.a); else if (n.k === 'isect') { walk(n.a); walk(n.b); } else if (n.k === 'call') { walk(n.f); n.args.forEach(walk); }
+      } else if (n.k === 'bin') { walk(n.a); walk(n.b); } else if (n.k === 'un') walk(n.a); else if (n.k === 'isect' || n.k === 'span') { walk(n.a); walk(n.b); } else if (n.k === 'call') { walk(n.f); n.args.forEach(walk); }
     };
     if (/LET|LAMBDA/i.test(f)) { let g = f; for (let k = 0; k < 10 && /\[[^[\]]*\]/.test(g); k++) g = g.replace(/\[[^[\]]*\]/g, '0'); walk(parse(g)); }
   } catch { /* not a formula that reads: written as it is */ }
   let out = '', braces = 0;
+  const frames: { end: number; names: Set<string> }[] = [];
   /* where a _xlfn.SINGLE( opened for @ closes */
   const closes: number[] = [];
   for (let i = 0; i < f.length;) {
@@ -1638,14 +1932,32 @@ export function toFileFormula(f: string): string {
     const w = /^[\p{L}\p{N}_.$\\]+/u.exec(f.slice(i));
     if (w) {
       const u = w[0].toUpperCase(), call = /^\s*\(/.test(f.slice(i + w[0].length));
+      while (frames.length && frames[frames.length - 1].end < i) frames.pop();
+      /* the names a LET or LAMBDA gives count inside its brackets only (=LET(x,1,x)+x: the last x is the workbook's) */
+      if (call && (u === 'LET' || u === 'LAMBDA') && !/[\p{L}\p{N}_.]/u.test(out.at(-1) ?? '')) {
+        const open = f.indexOf('(', i + w[0].length), end = closeOf(f, open);
+        if (end > 0) { const parts = topArgs(f.slice(open + 1, end)).map(a => a.trim().toUpperCase()); frames.push({ end, names: new Set(u === 'LET' ? parts.filter((_, k) => k % 2 === 0 && k < parts.length - 1) : parts.slice(0, -1)) }); }
+      }
       // a name LET or LAMBDA gave (not a function of the same name called, nor a sheet's name before !)
-      const param = params.has(u) && !/[\p{L}\p{N}_.]/u.test(out.at(-1) ?? '') && f[i + w[0].length] !== '!' && !(call && knownFn(u));
+      const param = params.has(u) && frames.some(fr => fr.names.has(u)) && !/[\p{L}\p{N}_.]/u.test(out.at(-1) ?? '') && f[i + w[0].length] !== '!' && !(call && knownFn(u));
       out += param ? `_xlpm.${w[0]}` : call && NEWER_FNS.has(u) ? `${XLWS_FNS.has(u) ? '_xlfn._xlws.' : '_xlfn.'}${w[0]}` : w[0];
       i += w[0].length; continue;
     }
     out += ch; i++;
   }
   while (closes.length) { closes.pop(); out += ')'; }
+  return out;
+}
+/** A function's arguments as written, split at its own commas (or semicolons), not those in quotes or brackets. */
+function topArgs(s: string): string[] {
+  const out: string[] = []; let depth = 0, from = 0;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (ch === '"' || ch === "'") { let j = i + 1; while (j < s.length) { if (s[j] === ch && s[j + 1] === ch) j += 2; else if (s[j] === ch) break; else j++; } i = j; continue; }
+    if (ch === '(' || ch === '{' || ch === '[') depth++; else if (ch === ')' || ch === '}' || ch === ']') depth--;
+    else if ((ch === ',' || ch === ';') && !depth) { out.push(s.slice(from, i)); from = i + 1; }
+  }
+  out.push(s.slice(from));
   return out;
 }
 /** Where the bracket opened at i closes (text in quotes skipped), or -1. */

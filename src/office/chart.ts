@@ -38,9 +38,23 @@ export function chartData(cells: string[][], num: (s: string) => number | null):
 
 /** A tidy step for an axis: 1, 2 or 5 times a power of ten. */
 export function niceStep(max: number, ticks = 5): number {
-  if (max <= 0) return 1;
+  if (!(max > 0)) return 1;
+  /* tiny values (down to subnormal ones) would make the power of ten 0 */
+  if (max < 1e-290) return 1e-290;
   const raw = max / ticks, p = 10 ** Math.floor(Math.log10(raw)), f = raw / p;
   return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p;
+}
+
+/** The tick values from lo to hi. Counted, not added up, so a step too small to change a large number (1e16 + 0.5) cannot loop for ever. */
+export function ticks(lo: number, hi: number, step: number): number[] {
+  const out: number[] = [];
+  for (let i = 0; i <= 60; i++) {
+    const v = lo + i * step;
+    if (!(v <= hi + step / 2)) break;
+    if (out.length && v === out[out.length - 1]) continue;
+    out.push(v);
+  }
+  return out.length ? out : [lo];
 }
 
 const esc = (s: string) => s.replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]!));
@@ -157,7 +171,7 @@ export function chartSvg(type: ChartType, d: ChartData, title: string, W: number
     if (!(hi > lo)) hi = lo + step;
     /* the value axis runs up the chart, or across it for horizontal bars */
     const vPos = (v: number) => (flip ? L + ((v - lo) / (hi - lo)) * pw : T + ph - ((v - lo) / (hi - lo)) * ph);
-    for (let v = lo; v <= hi + step / 2; v += step) {
+    for (const v of ticks(lo, hi, step)) {
       const p = vPos(v).toFixed(1), txt = `${fmtAs(v, step, o.fmt)}${esc(d.unit ?? '')}`;
       body += flip ? `<line x1="${p}" x2="${p}" y1="${T}" y2="${T + ph}" stroke="#E3E6EB"/><text x="${p}" y="${T + ph + 14}" text-anchor="middle" font-size="10" fill="#5B6270">${txt}</text>`
         : `<line x1="${L}" x2="${L + pw}" y1="${p}" y2="${p}" stroke="#E3E6EB"/><text x="${L - 6}" y="${(Number(p) + 4).toFixed(1)}" text-anchor="end" font-size="10" fill="#5B6270">${txt}</text>`;
@@ -169,7 +183,7 @@ export function chartSvg(type: ChartType, d: ChartData, title: string, W: number
       const X = xs!.filter(Number.isFinite), xlo0 = least(X), xhi0 = most(X), xstep = niceStep(xhi0 - xlo0 || 1), xlo = Math.floor(xlo0 / xstep) * xstep;
       let xhi = Math.ceil(xhi0 / xstep) * xstep; if (!(xhi > xlo)) xhi = xlo + xstep;
       const xPos = (v: number) => L + ((v - xlo) / (xhi - xlo)) * pw;
-      for (let v = xlo; v <= xhi + xstep / 2; v += xstep) body += `<text x="${xPos(v).toFixed(1)}" y="${T + ph + 16}" text-anchor="middle" font-size="10" fill="#5B6270">${fmt(v, xstep)}</text>`;
+      for (const v of ticks(xlo, xhi, xstep)) body += `<text x="${xPos(v).toFixed(1)}" y="${T + ph + 16}" text-anchor="middle" font-size="10" fill="#5B6270">${fmt(v, xstep)}</text>`;
       d.series.forEach((s, si) => {
         s.values.forEach((v, i) => { const x = xs![i]; if (v === null || !Number.isFinite(x)) return; body += `<circle cx="${xPos(x).toFixed(1)}" cy="${vPos(v).toFixed(1)}" r="3.2" fill="${color(si)}"/>${label(xPos(x), vPos(v) - 6, v)}`; });
         const f = o.trend ? trendOf(xs!, s.values.map((v, i) => (Number.isFinite(xs![i]) ? v : null))) : null;

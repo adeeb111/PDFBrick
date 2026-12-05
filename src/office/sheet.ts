@@ -310,7 +310,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     // the filter's buttons, on its first row (a filtered column's button shows it)
     const fb = s.filter && refBox(s.filter.ref);
     if (fb && !hidSet.has(fb.r1) && fb.r1 >= r0 && fb.r1 <= r1 && fb.r1 >= panes(s).rows) for (let c = Math.max(fb.c1, c0); c <= Math.min(fb.c2, c1); c++) {
-      const on = !!s.filter!.cols?.some(x => x.c === c - fb.c1 && (x.vals.length || x.cond));
+      const on = !!s.filter!.cols?.some(x => x.c === c - fb.c1 && (x.vals.length || x.cond || x.keep));
       html += `<button class="fbtn${on ? ' on' : ''}" data-fcol="${c}" aria-haspopup="menu" aria-label="${esc(t('Filter {column}', { column: colName(c) }))}" style="${rtl ? 'right' : 'left'}:${HEAD_W + colX(c + 1) - 19}px;top:${ROW_H + rowY(fb.r1) + 3}px">${on ? '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg>' : '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m6 9 6 6 6-6"/></svg>'}</button>`;
     }
     cellsEl.innerHTML = html;
@@ -335,7 +335,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       // a filter's buttons on a frozen row stay with it
       const fb2 = s.filter && refBox(s.filter.ref);
       if (fb2 && fb2.r1 < pn.rows && !hidSet.has(fb2.r1)) for (let c = Math.max(fb2.c1, c0); c <= Math.min(fb2.c2, c1); c++) {
-        const on = !!s.filter!.cols?.some(x => x.c === c - fb2.c1 && (x.vals.length || x.cond)), x0 = c < pn.cols ? left : 0;
+        const on = !!s.filter!.cols?.some(x => x.c === c - fb2.c1 && (x.vals.length || x.cond || x.keep)), x0 = c < pn.cols ? left : 0;
         fr += `<button class="fbtn frozenb${on ? ' on' : ''}" data-fcol="${c}" aria-haspopup="menu" aria-label="${esc(t('Filter {column}', { column: colName(c) }))}" style="${rtl ? 'right' : 'left'}:${x0 + HEAD_W + colX(c + 1) - 19}px;top:${top + ROW_H + rowY(fb2.r1) + 3}px">${on ? '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg>' : '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m6 9 6 6 6-6"/></svg>'}</button>`;
       }
       cellsEl.insertAdjacentHTML('beforeend', fr);
@@ -511,7 +511,9 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     const take = (name: string) => {
       if (!input) return;
       const f = input.value, caret = input.selectionStart ?? f.length, word = formulaContext(f, caret).word;
-      const start = caret - word.length, next = `${f.slice(0, start)}${name}(${f.slice(caret)}`;
+      /* the whole word is replaced (the caret may sit inside it), and a bracket already after it is not doubled */
+      const tail = /^[A-Za-z0-9_.]*/.exec(f.slice(caret))![0], after = f.slice(caret + tail.length), open = after.startsWith('(');
+      const start = caret - word.length, next = `${f.slice(0, start)}${name}${open ? '' : '('}${after}`;
       input.value = next; const pos = start + name.length + 1; input.setSelectionRange(pos, pos);
       input.dispatchEvent(new Event('input'));
       update();
@@ -992,12 +994,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     for (const s of book) for (const pv of s.pivots ?? []) {
       if (only && pv !== only) continue;
       // the source: a range on a sheet, or a table or a defined name standing for one
-      let sn = pv.source?.sheet ?? s.name, ref = pv.source?.ref;
-      if (!ref && pv.source?.name) {
-        const nm = pv.source.name, tb = book.flatMap(b => (b.tables ?? []).map(x => ({ b, x }))).find(q => q.x.name.toLowerCase() === nm.toLowerCase());
-        if (tb) { sn = tb.b.name; ref = tb.x.ref; }
-        else { const to = s.names?.[nm.toUpperCase()]?.replace(/^=/, '').replace(/\$/g, ''); const m = to && /^(?:'((?:[^']|'')+)'|([^!]+))!([A-Z]+\d+:[A-Z]+\d+)$/.exec(to); if (m) { sn = m[1]?.replace(/''/g, "'") ?? m[2]; ref = m[3]; } }
-      }
+      const { sn, ref } = pivotSource(pv, s);
       const b = ref && refBox(ref.includes(':') ? ref : `${ref}:${ref}`), src = book.find(x => x.name === sn);
       if (!b || !src) { problems.push(pv.name); continue; }
       if ((Math.min(b.r2, b.r1 + 200_000) - b.r1 + 1) * (b.c2 - b.c1 + 1) > 5_000_000) { problems.push(pv.name); continue; }
@@ -1027,7 +1024,8 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
    *  counted or averaged, a report filter and dates grouped. Null when cancelled or not filled in right. */
   async function pivotForm(title: string, heads: string[], pv: Pivot | null, guess: { rows: string; val: string }, ok: string): Promise<Pick<Pivot, 'rows' | 'cols' | 'values' | 'filters' | 'group'> | null> {
     const opt = heads.map(h => [h, h] as [string, string]), none: [string, string] = ['', t('Nothing')];
-    const fns: [string, string][] = [['sum', t('Sum')], ['count', t('Count')], ['average', t('Average')], ['max', t('Largest')], ['min', t('Smallest')]];
+    /* the two Excel has that the form adds only when the pivot already uses them */
+    const fns: [string, string][] = [['sum', t('Sum')], ['count', t('Count')], ['average', t('Average')], ['max', t('Largest')], ['min', t('Smallest')], ...(pv?.values.some(x => x.fn === 'countNums') ? [['countNums', t('Count numbers')] as [string, string]] : []), ...(pv?.values.some(x => x.fn === 'product') ? [['product', t('Product')] as [string, string]] : [])];
     const g0 = pv?.group?.[0], f0 = pv?.filters?.[0];
     const v = await askForm(title, [
       { k: 'select', id: 'r1', label: t('Down the side'), value: pv?.rows[0] ?? guess.rows, raw: true, options: opt },
@@ -1046,8 +1044,11 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     if (!v) return null;
     const rows = [v.r1, v.r2, v.r3].map(String).filter(Boolean), cols = v.cols ? [String(v.cols)] : [];
     if (new Set([...rows, ...cols]).size !== rows.length + cols.length) { toast(t('Use each field once down the side and across the top.')); return null; }
-    const word = (fn: string) => ({ sum: 'Sum', count: 'Count', average: 'Average', max: 'Max', min: 'Min' } as Record<string, string>)[fn] ?? 'Sum';
-    const values = [1, 2, 3].filter(i => v[`v${i}`]).map(i => ({ field: String(v[`v${i}`]), fn: String(v[`f${i}`]) as PivotFn, name: `${word(String(v[`f${i}`]))} of ${v[`v${i}`]}` }));
+    const word = (fn: string) => ({ sum: 'Sum', count: 'Count', average: 'Average', max: 'Max', min: 'Min', countNums: 'Count', product: 'Product' } as Record<string, string>)[fn] ?? 'Sum';
+    /* a value left as it was keeps its own name ("Total"); fields past the form's three stay as they were */
+    const values = [1, 2, 3].filter(i => v[`v${i}`]).map(i => { const field = String(v[`v${i}`]), fn = String(v[`f${i}`]) as PivotFn, old = pv?.values[i - 1]; return { field, fn, name: old && old.field === field && old.fn === fn ? old.name : `${word(fn)} of ${field}` }; });
+    for (const x of pv?.values.slice(3) ?? []) values.push({ ...x });
+    for (const r of pv?.rows.slice(3) ?? []) if (!rows.includes(r) && !cols.includes(r)) rows.push(r);
     const out: Pick<Pivot, 'rows' | 'cols' | 'values' | 'filters' | 'group'> = { rows, cols, values };
     if (v.gf) out.group = [{ field: String(v.gf), by: v.gby as 'month' }];
     const fv = String(v.fv ?? '').split(',').map(x => x.trim()).filter(Boolean);
@@ -1074,12 +1075,22 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     await refreshPivots(pv, true);
     dirty = true; draw(); grid.focus({ preventScroll: true });
   }
+  /** Where a pivot's source cells are: a range on a sheet, or a table or a defined name standing for one. */
+  function pivotSource(pv: NonNullable<Sheet['pivots']>[number], s: Sheet): { sn: string; ref?: string } {
+    let sn = pv.source?.sheet ?? s.name, ref = pv.source?.ref;
+    if (!ref && pv.source?.name) {
+      const nm = pv.source.name, tb = book.flatMap(b => (b.tables ?? []).map(x => ({ b, x }))).find(q => q.x.name.toLowerCase() === nm.toLowerCase());
+      if (tb) { sn = tb.b.name; ref = tb.x.ref; }
+      else { const to = s.names?.[nm.toUpperCase()]?.replace(/^=/, '').replace(/\$/g, ''); const m = to && /^(?:'((?:[^']|'')+)'|([^!]+))!([A-Z]+\d+:[A-Z]+\d+)$/.exec(to); if (m) { sn = m[1]?.replace(/''/g, "'") ?? m[2]; ref = m[3]; } }
+    }
+    return { sn, ref };
+  }
   /** The pivot table the cursor is in, if any. */
   const pivotAt = () => sheet().pivots?.find(p => { const b = refBox(p.ref.includes(':') ? p.ref : `${p.ref}:${p.ref}`); return !!b && sel.r >= b.r1 && sel.r <= b.r2 && sel.c >= b.c1 && sel.c <= b.c2; });
   /** The pivot table the cursor is in, laid out again in the pivot form. */
   async function editPivot() {
     const pv = pivotAt(); if (!pv) return;
-    const sn = pv.source?.sheet ?? sheet().name, src = book.find(x => x.name === sn), b = pv.source?.ref ? refBox(pv.source.ref.includes(':') ? pv.source.ref : `${pv.source.ref}:${pv.source.ref}`) : null;
+    const { sn, ref } = pivotSource(pv, sheet()), src = book.find(x => x.name === sn), b = ref ? refBox(ref.includes(':') ? ref : `${ref}:${ref}`) : null;
     if (!src || !b) { toast(t('This pivot table\'s source cells are not in the workbook, so it cannot be changed here.'), 'bad'); return; }
     freshValues();
     const heads: string[] = []; for (let c = b.c1; c <= b.c2; c++) heads.push(String(src.cells.has(key(b.r1, c)) || calc.spilled(sn, b.r1, c) ? show(calc.value(sn, b.r1, c)) : '').trim());
@@ -1088,6 +1099,8 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     commit();
     Object.assign(pv, lay);
     for (const k of ['filters', 'group'] as const) if (!lay[k]) delete pv[k];
+    /* a pivot made from a table keeps its table, and saves with the cells the table covers */
+    if (!pv.source?.ref) pv.source = { ...pv.source, sheet: sn, ref };
     /* a pivot Excel made: its own part no longer says what it shows, so a new one takes its place when saved */
     if (pv.part) pv.was = pv.part;
     delete pv.part; delete pv.cache;
@@ -1185,7 +1198,8 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     freshValues();
     const s = sheet(), raw = s.cells.get(key(sel.r, sel.c)) ?? '';
     if (!raw.startsWith('=')) { toast(t('The selected cell has no formula.')); return; }
-    const steps = formulaSteps(raw);
+    /* table columns (T1[Qty]) are read as the cells they stand for */
+    const steps = formulaSteps(raw.includes('[') ? structured(raw, book.flatMap(b => (b.tables ?? []).map(t => ({ sheet: b.name, t }))), { sheet: s.name, r: sel.r, c: sel.c }, (s2, r2, c2) => book.find(b => b.name === s2)?.cells.get(key(r2, c2)) ?? '') : raw);
     if (!steps.length) { toast(t('This formula could not be read.')); return; }
     const fmt = calc.fmtAt(s.name, sel.r, sel.c, s.styles.get(key(sel.r, sel.c))?.fmt);
     const val = (f: string) => {
@@ -1338,7 +1352,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   function dataMenu() {
     const s = sheet(), b = el.querySelector<HTMLElement>('[data-c="data"]')!;
     const item = (k: string, label: string, hint: string) => `<button role="menuitem" data-k="${k}" class="logoitem"><span><b>${esc(label)}</b><span>${esc(hint)}</span></span></button>`;
-    const filtered = !!s.filter?.cols?.some(x => x.vals.length || x.cond), hidden = s.hiddenRows?.length ?? 0;
+    const filtered = !!s.filter?.cols?.some(x => x.vals.length || x.cond || x.keep), hidden = s.hiddenRows?.length ?? 0;
     void import('./finish').then(F => F.menu(b, [
       item('sortaz', t('Sort A to Z'), t('Smallest first, by the column the cursor is in')),
       item('sortza', t('Sort Z to A'), t('Largest first, by the column the cursor is in')),
@@ -1470,6 +1484,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     const op = v.op as FilterCond['op'], a = String(v.a ?? '').trim(), b = String(v.b ?? '').trim();
     if (!['above', 'below'].includes(op) && !a) { toast(t('Type the value to compare with.')); return; }
     if (op === 'between' && !b) { toast(t('Type both ends of the range.')); return; }
+    if ((op === 'top' || op === 'bottom') && !/^[1-9]\d{0,2}%?$/.test(a)) { toast(t('Type a whole number of rows, or a percent such as 10%.')); return; }
     commit();
     const f = sheet().filter!, cols = (f.cols ?? []).filter(x => x.c !== col - c1);
     cols.push({ c: col - c1, vals: [], cond: { op, ...(a ? { a } : {}), ...(op === 'between' ? { b } : {}) } });
@@ -1694,7 +1709,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   el.querySelector('header')!.addEventListener('change', e => { const t = e.target as HTMLInputElement; if (t.dataset.c) act(t.dataset.c, t.value); });
   el.querySelector('header')!.addEventListener('mousedown', e => { if ((e.target as HTMLElement).closest('button')) e.preventDefault(); });
   el.querySelector('.sname')!.addEventListener('change', e => { name = (e.target as HTMLInputElement).value.trim() || t('Spreadsheet'); });
-  el.querySelector('footer')!.addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('button'); if (!b) return; if (b.dataset.sheet) { cur = Number(b.dataset.sheet); arrows = null; sel = { r: 0, c: 0, r2: 0, c2: 0 }; draw(); grid.focus({ preventScroll: true }); /* so Ctrl+Z and the arrows work at once (PB-R1-010) */ } if (b.dataset.c) act(b.dataset.c); });
+  el.querySelector('footer')!.addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('button'); if (!b) return; if (b.dataset.sheet) { /* an entry being typed is kept in its own sheet first */ finishEdit(true); cur = Number(b.dataset.sheet); arrows = null; sel = { r: 0, c: 0, r2: 0, c2: 0 }; draw(); grid.focus({ preventScroll: true }); /* so Ctrl+Z and the arrows work at once (PB-R1-010) */ } if (b.dataset.c) act(b.dataset.c); });
   el.querySelector('footer')!.addEventListener('dblclick', async e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-sheet]'); if (!b) return;
     const i = Number(b.dataset.sheet), n = (await askText(t('Sheet name'), book[i].name))?.trim();
@@ -1741,7 +1756,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   /* a table's headings are its columns' names in Excel: each heading cell gets its column's name (made one of its own,
      a formula's place taken by the name), as Excel does when it saves */
   const syncHeads = () => { for (const sh of book) for (const tb of sh.tables ?? []) { if (tb.noHeader) continue; const b = tBox(tb.ref); if (!b) continue; tCols(tb, (r, c) => sh.cells.get(key(r, c)) ?? '').forEach((n, k) => { const kk = key(b.r1, b.c1 + k); if (sh.cells.get(kk) !== n) sh.cells.set(kk, n); }); } };
-  const xlsxBytes = () => { syncHeads(); const fresh = writeXlsx(book, name, (s, r, c) => { const v = calc.value(s.name, r, c); return v instanceof Err ? undefined : v; }, (s, r, c) => { const sp = calc.spillAt(s.name, r, c); return sp && !sp.blocked ? sp : undefined; }); return pkg ? mergeXlsx(pkg, fresh, book) : fresh; };
+  const xlsxBytes = () => { syncHeads(); const fresh = writeXlsx(book, name, (s, r, c) => { const v = calc.value(s.name, r, c); return v instanceof Err ? undefined : v; }, (s, r, c) => { const sp = calc.spillAt(s.name, r, c); return sp ? { rows: sp.rows, cols: sp.cols, ...(sp.blocked ? { blocked: true } : {}) } : undefined; }); return pkg ? mergeXlsx(pkg, fresh, book) : fresh; };
 
   /* the bytes last saved (or the file as opened): Ctrl+S with nothing changed since writes them again at once, instead
      of working out a large workbook again (seconds for 30,000 rows) */

@@ -6340,5 +6340,8 @@
   "{n} word|{n} words": {
     "one": "{n}টি শব্দ",
     "other": "{n}টি শব্দ"
-  }
+  },
+  "Product": "গুণফল",
+  "Count numbers": "সংখ্যা গণনা",
+  "Type a whole number of rows, or a percent such as 10%.": "সারির একটি পূর্ণ সংখ্যা লিখুন, অথবা ১০% এর মতো শতাংশ।"
 }
