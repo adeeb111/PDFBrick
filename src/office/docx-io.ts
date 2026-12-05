@@ -693,7 +693,8 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
   /* comments open where the text is being read, and those found anywhere */
   let openComments: string[] = [];
   const commented = new Set<string>();
-  const wrapComments = (h: string) => { if (!h) return h; for (const id of openComments) { if (!/^-?\d+$/.test(id)) continue; commented.add(id); h = `<span data-c="c${id}" style="${COMMENT_BG}">${h}</span>`; } return h; };
+  /* (the comment opened first is the outer one, as it is written back) */
+  const wrapComments = (h: string) => { if (!h) return h; for (const id of [...openComments].reverse()) { if (!/^-?\d+$/.test(id)) continue; commented.add(id); h = `<span data-c="c${id}" style="${COMMENT_BG}">${h}</span>`; } return h; };
   /* footnotes and endnotes referred to in the text, in the order of their marks */
   const noteRefs: string[] = [];
   // fields: the page number and the number of pages become fields PDFBrick fills in on each page; any other field
@@ -1049,6 +1050,16 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
   const left = Math.max(18, Math.min(most, margin)), sides = [side('top') ?? left, side('right') ?? left, side('bottom') ?? left] as [number, number, number];
   /* a reference to a bookmark that is not on a heading (a table, a figure) stays the words Word showed: Write's
      cross-references point at headings only */
+  /* a reply is on its comment's words (Word writes its range there too): shown with the comment, not as words of its own */
+  const replyOf = new Map(comments.filter(c => c.parent).map(c => [c.id, c.parent!]));
+  if (replyOf.size && /data-c="/.test(mainHtml)) {
+    const d = new DOMParser().parseFromString(`<body>${mainHtml}</body>`, 'text/html');
+    const all = [...d.querySelectorAll<HTMLElement>('span[data-c]')], shown = new Set(all.map(sp => sp.dataset.c ?? ''));
+    /* (a reply to a reply: on the words of the first comment up its thread that has words) */
+    const upHas = (id: string) => { const seen = new Set<string>(); for (let at = replyOf.get(id); at && !seen.has(at); at = replyOf.get(at)) { seen.add(at); if (shown.has(at)) return true; } return false; };
+    for (const sp of all) if (upHas(sp.dataset.c ?? '')) sp.replaceWith(...sp.childNodes);
+    mainHtml = d.body.innerHTML;
+  }
   if (refAlias.size) mainHtml = mainHtml.replace(/(<span data-xref=")([^"]+)(")/g, (all, a: string, id: string, z: string) => (refAlias.has(id) ? a + refAlias.get(id)! + z : all));
   if (/data-xref=/.test(mainHtml)) {
     const hids = new Set([...mainHtml.matchAll(/<h[1-3]\b[^>]*\sdata-hid="([^"]+)"/g)].map(m => m[1]));

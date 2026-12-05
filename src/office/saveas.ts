@@ -6,7 +6,7 @@ import { keepFile, type Place } from '../app/native';
 import { drawings } from '../draw/store';
 import { withoutArt } from '../draw/pdf';
 import { flowFrame, flowSize } from './flow';
-import { isEmpty } from '../draw/model';
+import { isEmpty, type DPage, type DFrame } from '../draw/model';
 import { t, tn } from '../i18n/i18n';
 
 /** Says where a file went: the path picked in the desktop app, or the downloads in a browser (`browser`). False when
@@ -126,7 +126,9 @@ async function pptBytes(id: string): Promise<{ bytes: Uint8Array; notes: string[
     /* (LY: the master's and layout's shapes; KP: what PowerPoint keeps of its own, charts, SmartArt, video) */
     /* (the background colour goes: written as the slide's own p:bg, it takes the place of the one in the file) */
     const own = <T extends { id: string }>(l: T[]) => l.filter(x => !x.id.startsWith('LY') && !x.id.startsWith('KP'));
-    const plain = slides.map(p => (p.slide ? { ...p, covers: own(p.covers), pics: own(p.pics), frames: own(p.frames), boxes: own(p.boxes), ink: own(p.ink) } : p));
+    /* (a PowerPoint chart not changed here stays PowerPoint's own: not written again) */
+    const keptChart = (p: DPage, f: DFrame) => !!p.slide && !!f.src?.startsWith('ppt/charts/') && !f.mEdit && !!p.charts?.includes(f.src);
+    const plain = slides.map(p => (p.slide ? { ...p, covers: own(p.covers), pics: own(p.pics), frames: own(p.frames).filter(f => !keptChart(p, f)), boxes: own(p.boxes), ink: own(p.ink) } : p));
     const fresh = slidesToPptx(plain, { w: sz.width, h: sz.height }, nameOf(id), out);
     /* a PDF-level change on the slide (a stamp, a mark, a redaction) changes it too: it is drawn as its background */
     const changed = pages.map((p, i) => !p.slide || out[i] != null || O.slideSig(p) !== sigs.get(p.slide));
@@ -139,7 +141,7 @@ async function pptBytes(id: string): Promise<{ bytes: Uint8Array; notes: string[
     const mt = new Map<string, string>();
     for (const p of slides) for (const f of p.frames) if (f.src && f.mEdit && !mt.has(f.src)) mt.set(f.src, f.html);
     const masters = [...mt].map(([src, html]) => ({ src, paras: masterParas(html) }));
-    return { bytes: (await import('./package')).mergePptx(orig, fresh, pages.map((p, i) => ({ slide: p.slide, changed: changed[i], section: p.section })), pages[0]?.theme?.name ? pages[0].theme : undefined, masters), notes };
+    return { bytes: (await import('./package')).mergePptx(orig, fresh, pages.map((p, i) => ({ slide: p.slide, changed: changed[i], section: p.section, charts: (p.charts ?? []).map(part => { const f = p.frames.find(x => x.src === part && keptChart(p, x)); return { part, ...(f ? { box: [f.x, f.y, f.w, f.h] as [number, number, number, number] } : {}) }; }) })), pages[0]?.theme?.name ? pages[0].theme : undefined, masters), notes };
   }
   return { bytes: slidesToPptx(slides, { w: sz.width, h: sz.height }, nameOf(id), out), notes };
 }

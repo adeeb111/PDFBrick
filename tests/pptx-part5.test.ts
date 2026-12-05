@@ -101,14 +101,19 @@ describe('5c transitions and click builds', () => {
 
 describe('5d charts, SmartArt and video shown', () => {
   it('a chart is drawn from the numbers saved with it, and not written again over PowerPoint\'s own', () => {
+    /* (read as a chart that can be changed: its picture and numbers in a text box; tests/pptx-charts-edit.test.ts) */
     const o = load('review-deck.pptx'), { slides } = pptxToSlides(o);
-    const pic = slides[1].pics.find(p => p.id.startsWith('KP'))!;
-    expect(pic.src).toMatch(/^data:image\/svg\+xml;base64,/);
-    const svg = decodeURIComponent(escape(atob(pic.src.split(',')[1])));
+    const f = slides[1].frames.find(x => x.src?.startsWith('ppt/charts/'))!;
+    const src = /src="(data:image\/svg\+xml;base64,[^"]+)"/.exec(f.html)![1];
+    const svg = decodeURIComponent(escape(atob(src.split(',')[1])));
     expect(svg).toContain('Jan'); expect((svg.match(/<rect x=/g) ?? []).length).toBe(3);
-    expect(pic.lock).toBe(true);
-    const m = parts(save(o, slides, (_p, i) => i === 1)), x2 = s(m, 'ppt/slides/slide2.xml');
+    expect(slides[1].charts).toEqual([f.src]);
+    const own = <T extends { id: string }>(l: T[]) => l.filter(x => !/^(LY|KP|CV:bg)/.test(x.id));
+    const plain = slides.map(p => ({ ...p, covers: own(p.covers), pics: own(p.pics), frames: own(p.frames).filter(x => !x.src?.startsWith('ppt/charts/')), boxes: own(p.boxes), ink: own(p.ink) }));
+    const m = parts(mergePptx(o, slidesToPptx(plain, { w: 720, h: 540 }, 'x'), slides.map((p, i) => ({ slide: p.slide, changed: i === 1, charts: (p.charts ?? []).map(part => ({ part, box: [f.x, f.y, f.w, f.h] as [number, number, number, number] })) }))));
+    const x2 = s(m, 'ppt/slides/slide2.xml');
     expect((x2.match(/<p:pic>/g) ?? []).length).toBe(0);
-    expect(x2).toMatch(/c:chart/);
+    expect((x2.match(/<c:chart\b/g) ?? []).length).toBe(1);
   });
+
 });

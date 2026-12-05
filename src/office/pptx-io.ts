@@ -5,7 +5,7 @@ import { safeUnzip, parseSafeXml } from '../formats/zip';
 import { x, EMU, XML, zip, coreProps } from '../rebuild/ooxml';
 import { bbOf, uid, emptyPage, type DPage, type DFrame, type DBox, type TransitionKind } from '../draw/model';
 import { linkRoute } from '../draw/display';
-import { chartFromXml } from './chart';
+import { chartFromXml, chartSpecFromXml, chartSvg } from './chart';
 import { readSpec, chartPart } from './chart-part';
 import { sanitizeHtml } from '../text/sanitize';
 import { cssStack } from '../text/fonts';
@@ -426,9 +426,11 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
     };
     /* items read from what saving back keeps as PowerPoint wrote it (a group holding a chart, an equation): shown and
        locked, never written again, so they are neither lost nor doubled */
+    /* (inside a group kept whole as PowerPoint wrote it) */
+    let keptDepth = 0;
     const asKept = (fn: () => void) => {
       const lists = [page.pics, page.frames, page.covers, page.boxes, page.ink] as { id: string; lock?: boolean }[][], at = lists.map(l => l.length);
-      fn();
+      keptDepth++; try { fn(); } finally { keptDepth--; }
       lists.forEach((l, i) => { for (const it of l.slice(at[i])) { if (!it.id.startsWith('KP')) it.id = `KP${it.id}`; if (i < 2) it.lock = true; } });
     };
     const walkOne = (el: Element, tx: (X: number, Y: number) => [number, number], k: [number, number]) => {
@@ -530,10 +532,20 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
           // shapes PowerPoint saved for it. Both are shown as they are (marked, so saving back keeps PowerPoint's own)
           const before = [page.pics.length, page.frames.length, page.covers.length, page.boxes.length, page.ink.length];
           const chartRel = first(el, 'chart'), rid = chartRel ? (chartRel.getAttributeNS(R, 'id') || chartRel.getAttribute('r:id')) : null, target = rid ? rels.get(rid) : null;
+          let chartFrame: DFrame | null = null;
           if (target) {
             const cp = target.startsWith('/') ? target.slice(1) : `ppt/${target.replace(/^\.\.\//, '')}`;
-            const svg = z[cp] ? chartFromXml(read(cp), W, H) : null;
-            if (svg) page.pics.push({ id: uid('DP:'), x: px, y: py, w: W, h: H, src: `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svg)))}` });
+            /* a chart on the slide itself (not a master's): one that can be changed here, its numbers with its picture;
+               PowerPoint's own is kept while it is not changed */
+            const spec = z[cp] && !decorPart && !keptDepth && /^ppt\/charts\/[\w.-]{1,60}\.xml$/.test(cp) ? chartSpecFromXml(read(cp)) : null;
+            if (spec) {
+              const svg = chartSvg(spec.type, spec.data, spec.title, Math.max(80, W), Math.max(60, H));
+              const json = JSON.stringify(spec).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+              chartFrame = { id: uid('TF:'), x: px, y: py, w: Math.max(W, 20), h: H, src: cp, html: `<p style="margin:0"><img src="data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svg)))}" alt="${x(spec.title)}" data-chart="${json}" style="width:${Math.round(W)}px;max-width:100%"></p>` };
+            } else {
+              const svg = z[cp] ? chartFromXml(read(cp), W, H) : null;
+              if (svg) page.pics.push({ id: uid('DP:'), x: px, y: py, w: W, h: H, src: `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svg)))}` });
+            }
           } else if (first(el, 'relIds')) {
             /* this frame's own drawing: its data part names it (dataModelExt relId); else the slide's first */
             const ri = first(el, 'relIds'), dm = ri ? ri.getAttributeNS(R, 'dm') || ri.getAttribute('r:dm') : null, dmT = dm ? rels.get(dm) : null;
@@ -546,6 +558,7 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
           }
           const lists = [page.pics, page.frames, page.covers, page.boxes, page.ink] as { id: string; lock?: boolean }[][];
           lists.forEach((l, i) => { for (const it of l.slice(before[i])) { it.id = `KP${it.id}`; if (i < 2) it.lock = true; } });
+          if (chartFrame) { page.frames.push(chartFrame); (page.charts ??= []).push(chartFrame.src!); }
         } else if (ln === 'graphicFrame') {
           const tbl = first(el, 'tbl');
           if (tbl) {
@@ -765,6 +778,21 @@ export async function picturesToPng(slides: DPage[], turns: Map<string, number>,
       } catch { lost++; }
     }
     p.pics = keep;
+    /* a chart read as one that can be changed: its picture drawn as a PNG (what text boxes hold); one that cannot be
+       drawn stays PowerPoint's own, shown as it is */
+    for (const f of [...p.frames]) {
+      const m = f.src?.startsWith('ppt/charts/') ? /src="(data:image\/svg\+xml;base64,[^"]+)"/.exec(f.html) : null; if (!m) continue;
+      try {
+        const im = new Image(); im.src = m[1]; await im.decode();
+        const k = Math.min(2, 2000 / Math.max(f.w, f.h, 1)), c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(f.w * k)); c.height = Math.max(1, Math.round(f.h * k));
+        c.getContext('2d')!.drawImage(im, 0, 0, c.width, c.height);
+        f.html = f.html.replace(m[1], () => c.toDataURL('image/png'));
+      } catch {
+        p.frames = p.frames.filter(x => x !== f); p.charts = p.charts?.filter(c => c !== f.src);
+        p.pics.push({ id: `KP${uid('DP:')}`, x: f.x, y: f.y, w: f.w, h: f.h, src: m[1], lock: true });
+      }
+    }
   }
   return lost;
 }

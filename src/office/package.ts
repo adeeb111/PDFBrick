@@ -1219,7 +1219,7 @@ function fixTables(out: Parts, sheetPart: string, sheet: Sheet, moves: Move[], b
  *  not read (charts, SmartArt, video, sound, embedded objects) where they were; animations of a changed slide go
  *  (they name shapes that are no longer there). A new slide uses the original's blank layout. Slides taken out here
  *  leave the file, with their notes. Masters, layouts, the theme and everything else stay. */
-export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slide?: string; changed: boolean; section?: string }[], theme?: { head: string; body: string; accent: string }, masters: { src: string; paras: string }[] = []): Uint8Array {
+export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slide?: string; changed: boolean; section?: string; /** the slide's charts read as ones that can be changed: box (pt) where PowerPoint's own is kept, none when it leaves */ charts?: { part: string; box?: [number, number, number, number] }[] }[], theme?: { head: string; body: string; accent: string }, masters: { src: string; paras: string }[] = []): Uint8Array {
   const O = safeUnzip(original), F = safeUnzip(fresh);
   const top = rels(txt(O, '_rels/.rels')).find(r => ofType(r, 'officeDocument'));
   const presPart = top ? resolve('', top.target) : 'ppt/presentation.xml';
@@ -1345,8 +1345,22 @@ export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slid
       const frames = (x: string) => [...x.matchAll(/<((?:[\w-]+:)?)graphicFrame\b[\s\S]*?<\/\1graphicFrame>/g)].some(m => !/<(?:[\w-]+:)?tbl\b/.test(m[0]));
       const media = (x: string) => /<(?:[\w-]+:)?(videoFile|audioFile|wavAudioFile|quickTimeFile|AlternateContent|contentPart)\b|<p14:media\b/.test(x);
       /* (pptx-io keptWhole reads the same ones as kept, so they are neither lost nor doubled) */
+      /* charts read as ones that can be changed: PowerPoint's own kept (where it now is) while it is not changed;
+         one changed or deleted here leaves (a changed one is written again from its numbers) */
+      const read = new Map((pages[i]?.charts ?? []).map(c => [c.part, c.box] as const));
+      const origRels = rels(txt(O, relsOf(pl.from!)));
       for (const el of kids) {
         const n = /^<(?:[\w-]+:)?([\w-]+)/.exec(el)?.[1] ?? '';
+        if (n === 'graphicFrame' && read.size) {
+          const rid = /<(?:[\w-]+:)?chart\b[^>]*\sr:id="([^"]+)"/.exec(el)?.[1], r = rid ? origRels.find(q => q.id === rid) : undefined;
+          const part = r ? resolve(pl.from!, r.target) : '';
+          if (part && read.has(part)) {
+            const box = read.get(part); if (!box) continue;
+            const [bx, by, bw, bh] = box.map(v => Math.round(v * 12700));
+            kept.push(el.replace(/<((?:[\w-]+:)?)xfrm\b[^>]*>[\s\S]*?<\/\1xfrm>/, (m, pf) => `${m.slice(0, m.indexOf('>') + 1)}<a:off x="${bx}" y="${by}"/><a:ext cx="${bw}" cy="${bh}"/></${pf}xfrm>`));
+            continue;
+          }
+        }
         const unread = (n === 'graphicFrame' && !/<(?:[\w-]+:)?tbl\b/.test(el)) || (n === 'pic' && (media(el) || odd(el))) || n === 'AlternateContent' || n === 'contentPart' || (n === 'grpSp' && (media(el) || frames(el) || odd(el)));
         if (unread) kept.push(el);
       }

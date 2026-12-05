@@ -276,6 +276,12 @@ export async function chartPng(svg: string, scale = 2): Promise<{ src: string; w
 /** An Office chart (a PowerPoint slide's or an Excel sheet's chart part) drawn by this chart engine: bar, line or pie, from the categories and
  *  numbers saved in it. Null when it holds nothing to draw. */
 export function chartFromXml(src: string, W: number, H: number, cellsOf?: (ref: string) => string[]): string | null {
+  const c = chartSpecFromXml(src, cellsOf);
+  return c ? chartSvg(c.type, c.data, c.title, Math.max(80, W), Math.max(60, H)) : null;
+}
+
+/** An Office chart's kind, title and numbers (null when it holds nothing to draw). */
+export function chartSpecFromXml(src: string, cellsOf?: (ref: string) => string[]): { type: ChartType; title: string; data: ChartData } | null {
   let d: Document; try { d = parseSafeXml(src); } catch { return null; }
   const plot = byLocal(d, 'plotArea')[0]; if (!plot) return null;
   const kindEl = [...plot.children].find(e => /Chart$/.test(e.localName)); if (!kindEl) return null;
@@ -293,5 +299,5 @@ export function chartFromXml(src: string, W: number, H: number, cellsOf?: (ref: 
   if (!series.some(x => x.values.some(v => v !== null))) return null;
   const n = Math.max(labels.length, ...series.map(x => x.values.length));
   const title = byLocal(byLocal(d, 'title')[0] ?? d.createElement('x'), 't').map(e => e.textContent ?? '').join('');
-  return chartSvg(type, { labels: Array.from({ length: n }, (_, i) => labels[i] ?? String(i + 1)), series: series.map(x => ({ ...x, values: Array.from({ length: n }, (_, i) => x.values[i] ?? null) })) }, title, Math.max(80, W), Math.max(60, H));
+  return { type, title, data: { labels: Array.from({ length: n }, (_, i) => labels[i] ?? String(i + 1)), series: series.map(x => ({ ...x, values: Array.from({ length: n }, (_, i) => x.values[i] ?? null) })) } };
 }

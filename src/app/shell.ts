@@ -231,6 +231,8 @@ export function mountShell(app: HTMLElement) {
     const typedPdf = new Set(dropped.filter(f => f.type === 'application/pdf').map(f => f.name));
     const known = (name: string) => exts.has(name.toLowerCase().split('.').pop() ?? '') || typedPdf.has(name);
     const read = await readFiles(dropped);
+    /* pictures let go on a text box in Edit or Write go into the text there */
+    if (read.length && !folders.length && await (await import('../workspaces/edit')).dropPictures(read, e.clientX, e.clientY)) return;
     const opens = read.filter(f => known(f.name) || !!(R.sniff(f.bytes) ?? R.byContent(f.bytes)));
     if (opens.length) await openFiles(opens);
     const left = read.filter(f => !opens.includes(f));
@@ -358,6 +360,9 @@ async function listenForDrops(app: HTMLElement) {
     zone(false);
     if (p.type !== 'drop' || !p.paths.length || topLayer()) return;
     const files = await n.readPaths(p.paths, true);
+    /* (pictures let go on a text box go into the text there: the drop's place is in the window's own pixels) */
+    const k = window.devicePixelRatio || 1;
+    if (files.length === p.paths.length && await (await import('../workspaces/edit')).dropPictures(files, p.position.x / k, p.position.y / k)) return;
     const missing = p.paths.filter(x => !files.some(f => f.path === x));
     if (missing.length) { await new Promise(r => setTimeout(r, 250)); files.push(...await n.readPaths(missing)); }
     if (files.length) await openFiles(files);
