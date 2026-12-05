@@ -17,35 +17,48 @@ export function ocrLangOf(text: string): string | null {
 
 /* a sign that only goes on a letter, found where no letter is (at a word's start, or after another sign of the same
    kind): text a PDF stored wrongly; correct text never has it */
-const STRAY = /(?:^|[\s\p{P}])\p{M}|(\p{M})\1/gu;
+const STRAY = /(?:^|\s)(?![\uFE00-\uFE0F])\p{M}|((?![\uFE00-\uFE0F])\p{M})\1/gu;
 
 /** Whether the text of a page (its lines) is in an Indic script stored wrongly, so it must be read by eye. */
 export function brokenIndic(lines: string[]): boolean {
   const text = lines.filter(l => INDIC.test(l)).join('\n');
   if (!text) return false;
   const letters = (text.match(/[ऀ-෿]/g) ?? []).length, stray = (text.match(STRAY) ?? []).length;
-  /* (a stray sign or two in hundreds of letters can be a typing slip; more is the PDF) */
-  return stray >= 2 && stray * 150 >= letters;
+  /* (a few stray signs can be typing slips or a list of signs; more, and about one in a hundred letters, is the PDF) */
+  return stray >= Math.max(4, letters / 120);
 }
 
 export type Box = { x: number; y: number; w: number; h: number };
 type Word = { text: string; confidence: number; bbox: { x0: number; y0: number; x1: number; y1: number } };
 
-/** The words on a picture of a page read by eye, for each box (in the picture's pixels): the words whose middle is in
- *  it, left to right; '' where none were read. */
-export async function readBoxes(picture: HTMLCanvasElement, boxes: Box[], lang: string, minConf = 20): Promise<string[]> {
+export type Reader = { read(picture: HTMLCanvasElement, boxes: Box[], minConf?: number, line?: boolean): Promise<string[]>; done(): Promise<void> };
+
+/** An OCR reader kept open for many pictures (a whole document): the language is loaded once. */
+export async function openReader(lang: string): Promise<Reader> {
   const base = new URL('./ocr/', location.href).href;
   const { createWorker } = await import('tesseract.js');
   const worker = await createWorker(lang.split('+'), 1, { workerPath: `${base}worker.min.js`, corePath: base, langPath: base, gzip: true, workerBlobURL: false, cacheMethod: 'none' } as never);
-  try {
-    const res = await worker.recognize(picture, {} as never, { blocks: true } as never);
-    const blocks = (res.data as unknown as { blocks?: { paragraphs: { lines: { words: Word[] }[] }[] }[] }).blocks ?? [];
-    const words: Word[] = [];
-    for (const b of blocks) for (const p of b.paragraphs) for (const l of p.lines) for (const w of l.words) if (w.text.trim() && w.confidence > minConf) words.push(w);
-    return boxes.map(b => {
-      const pad = b.h * 0.35;
-      return words.filter(w => { const cx = (w.bbox.x0 + w.bbox.x1) / 2, cy = (w.bbox.y0 + w.bbox.y1) / 2; return cx >= b.x - pad && cx <= b.x + b.w + pad && cy >= b.y - pad && cy <= b.y + b.h + pad; })
-        .sort((p, q) => p.bbox.x0 - q.bbox.x0).map(w => w.text.trim()).join(' ');
-    });
-  } finally { await worker.terminate(); }
+  return {
+    async read(picture, boxes, minConf = 20, line = false) {
+      /* (one line: read as one line of text) */
+      await worker.setParameters({ tessedit_pageseg_mode: (line ? '7' : '3') as never });
+      const res = await worker.recognize(picture, {} as never, { blocks: true } as never);
+      const blocks = (res.data as unknown as { blocks?: { paragraphs: { lines: { words: Word[] }[] }[] }[] }).blocks ?? [];
+      const words: Word[] = [];
+      for (const b of blocks) for (const p of b.paragraphs) for (const l of p.lines) for (const w of l.words) if (w.text.trim() && w.confidence > minConf) words.push(w);
+      return boxes.map(b => {
+        /* (a word belongs to the box its middle is in: across, a little either side; up and down, inside it) */
+        const pad = b.h * 0.15;
+        return words.filter(w => { const cx = (w.bbox.x0 + w.bbox.x1) / 2, cy = (w.bbox.y0 + w.bbox.y1) / 2; return cx >= b.x - b.h && cx <= b.x + b.w + b.h && cy >= b.y - pad && cy <= b.y + b.h + pad; })
+          .sort((p, q) => p.bbox.x0 - q.bbox.x0).map(w => w.text.trim()).join(' ');
+      });
+    },
+    done: () => worker.terminate().then(() => undefined),
+  };
+}
+
+/** The words on a picture read by eye, for each box (in the picture's pixels), with a reader of its own. */
+export async function readBoxes(picture: HTMLCanvasElement, boxes: Box[], lang: string, minConf = 20, line = false): Promise<string[]> {
+  const r = await openReader(lang);
+  try { return await r.read(picture, boxes, minConf, line); } finally { await r.done(); }
 }

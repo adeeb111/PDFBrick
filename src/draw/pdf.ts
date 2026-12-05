@@ -140,7 +140,7 @@ function runOps(s: string, x: number, y: number, size: number, color: string, f:
   const sh = f.ef.shape(s), slant = f.ef.fakeItalic ? 0.21 : 0;
   /* a word wider in the font written than on screen (the screen showed it in a font of the computer's that cannot be
      put in the file): narrowed to its width there, so it never runs into the next word */
-  const wide = (sh.adv.reduce((a, v) => a + v, 0) * size) / f.ef.upem, sx = fit > 0 && wide > fit * 1.02 ? fit / wide : 1;
+  const wide = (sh.adv.reduce((a, v) => a + v, 0) * size) / f.ef.upem + spacing * [...s].length, sx = fit > 0 && wide > fit * 1.02 ? fit / wide : 1;
   const k = (size / f.ef.upem) * sx;
   const ops: PDFOperator[] = [setFillingRgbColor(...col(hex(color))), beginText(), setFontAndSize(f.name, size)];
   // fonts without a bold face get a thin outline, as Word does
@@ -154,7 +154,7 @@ function runOps(s: string, x: number, y: number, size: number, color: string, f:
     let pen = 0;
     ops.push(...withSpans(f.ef, sh, i => {
       const o = [setTextMatrix(sx, 0, slant, -1, x + (pen + sh.dx[i]) * k, y - (sh.dy[i] * k) / sx), showText(gidHex([sh.gids[i]]))];
-      pen += sh.adv[i] + (spacing && sh.clusterStart[i + 1] ? spacing / k : 0);
+      pen += sh.adv[i] + (spacing && sh.clusterStart[i + 1] ? (spacing * f.ef.upem) / size : 0);
       return o;
     }));
   }

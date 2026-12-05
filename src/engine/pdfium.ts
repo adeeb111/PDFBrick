@@ -110,6 +110,7 @@ export class Renderer {
   }
 
   /** Loads the given revision, replacing any older one for this document. */
+  private files = new Map<string, { revId: number; bytes: Uint8Array }>();
   async sync(docId: string, revId: number, bytes: Uint8Array): Promise<Loaded> {
     this.wanted.set(docId, revId);
     const have = this.loaded.get(docId);
@@ -137,6 +138,7 @@ export class Renderer {
       }
       const old = this.loaded.get(docId);
       this.loaded.set(docId, me);
+      this.files.set(docId, { revId, bytes });
       if (old) { this.dropUrls(docId); void this.retire(old.doc); }
       return me;
     })();
@@ -144,7 +146,14 @@ export class Renderer {
     try { return await p; } finally { this.pending.delete(key); }
   }
 
+  /** The file of the revision loaded for a document (its text is read letter by letter from it: text-chars.ts). */
+  fileOf(docId: string): { key: string; bytes: Uint8Array } | null {
+    const f = this.files.get(docId), l = this.loaded.get(docId);
+    return f && l && f.revId === l.revId ? { key: `${docId}@${f.revId}`, bytes: f.bytes } : null;
+  }
+
   async close(docId: string) {
+    this.files.delete(docId);
     const have = this.loaded.get(docId);
     this.wanted.delete(docId);
     this.loaded.delete(docId);
