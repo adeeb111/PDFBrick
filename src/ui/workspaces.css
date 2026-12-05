@@ -217,7 +217,8 @@
 .ork-frame li { margin: 0; }
 .ork-frame table { border-collapse: collapse; margin: 0 0 8px; }
 .ork-frame td, .ork-frame th { padding: 2px 5px; vertical-align: top; min-width: 12px; }
-.ork-frame img { max-width: 100%; vertical-align: bottom; }
+/* (a picture in the text sits in its line, as in Word: never a block of its own, which the page's own pictures are) */
+.ork-frame img, .page .ork-frame img { display: inline; max-width: 100%; vertical-align: bottom; }
 .ork-frame b, .ork-frame strong { font-weight: 700; }
 .ork-frame ::selection { background: #B4D5FE; }
 

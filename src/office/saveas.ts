@@ -127,7 +127,8 @@ async function pptBytes(id: string): Promise<{ bytes: Uint8Array; notes: string[
     /* (the background colour goes: written as the slide's own p:bg, it takes the place of the one in the file) */
     const own = <T extends { id: string }>(l: T[]) => l.filter(x => !x.id.startsWith('LY') && !x.id.startsWith('KP'));
     /* (a PowerPoint chart not changed here stays PowerPoint's own: not written again) */
-    const keptChart = (p: DPage, f: DFrame) => !!p.slide && !!f.src?.startsWith('ppt/charts/') && !f.mEdit && !!p.charts?.includes(f.src);
+    /* (only the first frame of a chart part: any other is written fresh) */
+    const keptChart = (p: DPage, f: DFrame) => !!p.slide && !!f.src?.startsWith('ppt/charts/') && !f.mEdit && !!p.charts?.includes(f.src) && p.frames.find(x => x.src === f.src && !x.mEdit) === f;
     const plain = slides.map(p => (p.slide ? { ...p, covers: own(p.covers), pics: own(p.pics), frames: own(p.frames).filter(f => !keptChart(p, f)), boxes: own(p.boxes), ink: own(p.ink) } : p));
     const fresh = slidesToPptx(plain, { w: sz.width, h: sz.height }, nameOf(id), out);
     /* a PDF-level change on the slide (a stamp, a mark, a redaction) changes it too: it is drawn as its background */

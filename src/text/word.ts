@@ -18,7 +18,8 @@ export function restoreSel(): HTMLElement | null {
   return frame;
 }
 const sel = () => { const s = getSelection(); return s && s.rangeCount ? s.getRangeAt(0) : null; };
-const exec = (cmd: string, val?: string) => { document.execCommand('styleWithCSS', false, 'true'); document.execCommand(cmd, false, val); };
+/* (a new line is a paragraph, never a <div>) */
+const exec = (cmd: string, val?: string) => { document.execCommand('defaultParagraphSeparator', false, 'p'); document.execCommand('styleWithCSS', false, 'true'); document.execCommand(cmd, false, val); };
 
 // ---------------------------------------------------------------- Font group
 export const bold = () => exec('bold');
@@ -83,8 +84,25 @@ export function grow(dir: 1 | -1) {
 
 // ---------------------------------------------------------------- Paragraph group
 export const align = (a: 'left' | 'center' | 'right' | 'justify') => exec(a === 'left' ? 'justifyLeft' : a === 'center' ? 'justifyCenter' : a === 'right' ? 'justifyRight' : 'justifyFull');
-export const bullets = () => exec('insertUnorderedList');
-export const numbering = () => exec('insertOrderedList');
+/** A list made in a paragraph: the browser puts it inside the paragraph (<p><ul>, with the lines after it as <div>s);
+ *  taken out, its neighbours made paragraphs like the one it was in, the cursor where it was. */
+function liftLists() {
+  const ed = activeFrame(); if (!ed) return;
+  const s0 = getSelection(), at = s0?.rangeCount ? { n: s0.anchorNode, o: s0.anchorOffset } : null;
+  for (const l of [...ed.querySelectorAll<HTMLElement>('p > ul, p > ol')]) {
+    const p = l.parentElement!; let run: Node[] = [];
+    const out = () => { if (run.some(n => n.nodeType === 1 || (n as Text).data?.trim())) { const q = p.cloneNode(false) as HTMLElement; run.forEach(n => q.append(n)); p.before(q); } run = []; };
+    for (const n of [...p.childNodes]) {
+      if (n.nodeType === 1 && /^(UL|OL)$/.test((n as Element).tagName)) { out(); p.before(n); }
+      else if (n.nodeType === 1 && /^(DIV|P)$/.test((n as Element).tagName)) { out(); const q = p.cloneNode(false) as HTMLElement; q.append(...n.childNodes); p.before(q); }
+      else run.push(n);
+    }
+    out(); p.remove();
+  }
+  if (at?.n?.isConnected) { const r = document.createRange(); r.setStart(at.n, Math.min(at.o, at.n.nodeType === 3 ? (at.n as Text).data.length : at.n.childNodes.length)); r.collapse(true); s0!.removeAllRanges(); s0!.addRange(r); }
+}
+export const bullets = () => { exec('insertUnorderedList'); liftLists(); };
+export const numbering = () => { exec('insertOrderedList'); liftLists(); };
 export const indent = () => { if (activeFrame()?.contains(sel()?.startContainer ?? null) && closestLi()) exec('indent'); else blocks().forEach(b => { b.style.marginLeft = `${(parseFloat(b.style.marginLeft) || 0) + 36}px`; }); };
 export const outdent = () => { if (closestLi()) exec('outdent'); else blocks().forEach(b => { b.style.marginLeft = `${Math.max(0, (parseFloat(b.style.marginLeft) || 0) - 36)}px`; }); };
 export const lineSpacing = (v: number) => blocks().forEach(b => (b.style.lineHeight = String(v)));

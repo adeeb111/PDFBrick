@@ -6066,5 +6066,6 @@
   "Click a chart first.": "请先单击一个图表。",
   "Numbers: names across the top, one row for each category": "数字：名称在顶行，每个类别一行",
   "The numbers of this chart could not be read.": "无法读取此图表的数字。",
-  "Type a row of names and at least one row of numbers.": "请输入一行名称和至少一行数字。"
+  "Type a row of names and at least one row of numbers.": "请输入一行名称和至少一行数字。",
+  "Row {n} has something that is not a number, or more cells than there are names. Write numbers without commas inside them.": "第 {n} 行有不是数字的内容，或单元格比名称多。请在数字中不要使用逗号。"
 }

@@ -6878,5 +6878,6 @@
   "Click a chart first.": "Cliquez d’abord sur un graphique.",
   "Numbers: names across the top, one row for each category": "Nombres : les noms en haut, une ligne par catégorie",
   "The numbers of this chart could not be read.": "Les nombres de ce graphique n’ont pas pu être lus.",
-  "Type a row of names and at least one row of numbers.": "Tapez une ligne de noms et au moins une ligne de nombres."
+  "Type a row of names and at least one row of numbers.": "Tapez une ligne de noms et au moins une ligne de nombres.",
+  "Row {n} has something that is not a number, or more cells than there are names. Write numbers without commas inside them.": "La ligne {n} contient autre chose qu’un nombre, ou plus de cellules que de noms. Écrivez les nombres sans virgule à l’intérieur."
 }

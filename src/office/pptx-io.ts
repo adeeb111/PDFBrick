@@ -779,7 +779,7 @@ export async function picturesToPng(slides: DPage[], turns: Map<string, number>,
     }
     p.pics = keep;
     /* a chart read as one that can be changed: its picture drawn as a PNG (what text boxes hold); one that cannot be
-       drawn stays PowerPoint's own, shown as it is */
+       drawn stays PowerPoint's own in the file */
     for (const f of [...p.frames]) {
       const m = f.src?.startsWith('ppt/charts/') ? /src="(data:image\/svg\+xml;base64,[^"]+)"/.exec(f.html) : null; if (!m) continue;
       try {
@@ -789,8 +789,8 @@ export async function picturesToPng(slides: DPage[], turns: Map<string, number>,
         c.getContext('2d')!.drawImage(im, 0, 0, c.width, c.height);
         f.html = f.html.replace(m[1], () => c.toDataURL('image/png'));
       } catch {
-        p.frames = p.frames.filter(x => x !== f); p.charts = p.charts?.filter(c => c !== f.src);
-        p.pics.push({ id: `KP${uid('DP:')}`, x: f.x, y: f.y, w: f.w, h: f.h, src: m[1], lock: true });
+        /* (PowerPoint's own stays in the file, unread: counted with the pictures that cannot be shown) */
+        p.frames = p.frames.filter(x => x !== f); p.charts = p.charts?.filter(c => c !== f.src); lost++;
       }
     }
   }

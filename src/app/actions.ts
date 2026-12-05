@@ -39,6 +39,8 @@ const PICTURE = /\.(png|jpe?g)$/i;
  *  one in the list", which another opening at the same time could change: review PB-01). */
 export async function openFiles(files?: { name: string; bytes: Uint8Array; path?: string; stamp?: string }[], inProject = false): Promise<string[]> {
   const opened: string[] = [];
+  /* what was just typed in Edit is kept first (the file opening takes its place on screen) */
+  if (state.workspace === 'edit') (await import('../workspaces/edit')).flushEdits();
   const list = files ?? (await pickNative(true)) ?? await pickPdfs(true);
   let readingOpened = false;
   // only the files that opened go into Recent (in the order given), not one refused or broken

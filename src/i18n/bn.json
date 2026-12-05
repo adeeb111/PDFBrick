@@ -6472,5 +6472,6 @@
   "Click a chart first.": "আগে একটি চার্টে ক্লিক করুন।",
   "Numbers: names across the top, one row for each category": "সংখ্যা: নামগুলো উপরে, প্রতিটি বিভাগের জন্য একটি সারি",
   "The numbers of this chart could not be read.": "এই চার্টের সংখ্যাগুলো পড়া যায়নি।",
-  "Type a row of names and at least one row of numbers.": "এক সারি নাম এবং অন্তত এক সারি সংখ্যা লিখুন।"
+  "Type a row of names and at least one row of numbers.": "এক সারি নাম এবং অন্তত এক সারি সংখ্যা লিখুন।",
+  "Row {n} has something that is not a number, or more cells than there are names. Write numbers without commas inside them.": "সারি {n}-এ সংখ্যা নয় এমন কিছু আছে, অথবা নামের চেয়ে বেশি ঘর আছে। সংখ্যার ভেতরে কমা ছাড়া লিখুন।"
 }
