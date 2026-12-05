@@ -25,6 +25,8 @@ export interface Book {
   /** a sheet's formula cells (row, column, raw text): the ones whose answer may be a block of cells spill into the
    *  empty cells beside them (=SORT(A2:A9) fills a column, as in Excel); none: answers never spill */
   formulas?(sheet: string): Iterable<[number, number, string]>;
+  /** a cell a spill cannot fill though it holds nothing (part of merged cells) */
+  taken?(sheet: string, r: number, c: number): boolean;
 }
 
 /** A spilled answer: the block of cells a formula's answer fills, from its own cell (r, c) down and across. */
@@ -333,11 +335,16 @@ export class Calc {
   /** the formula cells of a sheet whose answer may spill, top to bottom; sheets whose spills are all known */
   private cands = new Map<string, [number, number][]>();
   private spillsKnown = new Set<string>();
+  /** set while what is being worked out read a value not settled yet: it is not kept, and is worked out again */
+  private taint = false;
+  /** blocks worked out from unsettled values (their size), and the cells a formula read inside where it may spill */
+  private tentative = new Map<string, { rows: number; cols: number }>();
+  private selfReads = new Map<string, [number, number][]>();
   /** the cell being worked out (for @), and the names LET and LAMBDA give, innermost last */
   private here: { sheet: string; r: number; c: number } | undefined;
   private scopes: Map<string, Val>[] = [];
   constructor(private book: Book) {}
-  reset() { this.cache.clear(); this.spills.clear(); this.blocked.clear(); this.cands.clear(); this.spillsKnown.clear(); }
+  reset() { this.cache.clear(); this.spills.clear(); this.blocked.clear(); this.cands.clear(); this.spillsKnown.clear(); this.tentative.clear(); this.selfReads.clear(); this.taint = false; }
 
   /** Whether a cell with nothing typed in it shows part of another cell's spilled answer. */
   spilled(sheet: string, r: number, c: number): boolean {
@@ -355,10 +362,17 @@ export class Calc {
     return undefined;
   }
 
+  /** The cells a sheet's spilled answers fill (not their own cells), as row, column. */
+  spillCells(sheet: string): [number, number][] {
+    if (!this.busy.size) this.coverOf(sheet, 1_048_576, 16_384);
+    const out: [number, number][] = [];
+    for (const sp of this.spills.get(sheet)?.values() ?? []) for (let i = 0; i < sp.rows && out.length < MAX_RANGE_CELLS; i++) for (let j = 0; j < sp.cols; j++) if (i || j) out.push([sp.r + i, sp.c + j]);
+    return out;
+  }
   /** How far a sheet's cells reach with its spilled answers (rows, columns): beyond what was typed when a spill runs
    *  past it. */
   spillEnd(sheet: string): { rows: number; cols: number } {
-    this.coverOf(sheet, -1, -1);
+    if (!this.busy.size) this.coverOf(sheet, 1_048_576, 16_384);
     let rows = 0, cols = 0;
     for (const sp of this.spills.get(sheet)?.values() ?? []) { rows = Math.max(rows, sp.r + sp.rows); cols = Math.max(cols, sp.c + sp.cols); }
     return { rows, cols };
@@ -377,32 +391,64 @@ export class Calc {
   }
   /** What an empty cell shows of a spilled answer over it, if one does. */
   private coverOf(sheet: string, r: number, c: number): Val | undefined {
-    if (!this.spillsKnown.has(sheet)) {
-      let skipped = false;
-      for (const [ar, ac] of this.candidates(sheet)) {
-        const k = `${sheet}!${ar},${ac}`;
-        if (this.busy.has(k) || this.pending.has(k)) { skipped = true; continue; }
-        this.cell(sheet, ar, ac);
+    const look = (): Val | undefined => { for (const sp of this.spills.get(sheet)?.values() ?? []) if (r >= sp.r && r < sp.r + sp.rows && c >= sp.c && c < sp.c + sp.cols && (r !== sp.r || c !== sp.c)) return spillVal(sp.v[r - sp.r][c - sp.c]); return undefined; };
+    if (this.spillsKnown.has(sheet)) return look();
+    if (!this.busy.size) {
+      // read from outside any formula (the grid): the formulas above and to the left that may spill are worked out,
+      // again while one was worked out with a value not settled yet (one formula reading another's spill)
+      const all = this.candidates(sheet);
+      for (let pass = 0; pass < 4; pass++) {
+        const was = this.taint; this.taint = false;
+        let unsettled = false, seen = 0;
+        try { for (const [ar, ac] of all) { if (ar > r) break; seen++; if (ac <= c) this.cell(sheet, ar, ac); } } finally { unsettled = this.taint; this.taint = was; }
+        if (!unsettled) { if (seen === all.length && all.every(([, ac]) => ac <= c)) this.spillsKnown.add(sheet); break; }
       }
-      if (!skipped) this.spillsKnown.add(sheet);
+      return look();
     }
-    for (const sp of this.spills.get(sheet)?.values() ?? []) if (r >= sp.r && r < sp.r + sp.rows && c >= sp.c && c < sp.c + sp.cols && (r !== sp.r || c !== sp.c)) return spillVal(sp.v[r - sp.r][c - sp.c]);
-    return undefined;
+    // read while a formula is worked out: only the formulas above and to the left can spill here
+    const me = this.here ? `${this.here.sheet}!${this.here.r},${this.here.c}` : '';
+    for (const [ar, ac] of this.candidates(sheet)) {
+      if (ar > r) break;
+      if (ac > c || (ar === r && ac === c)) continue;
+      const k = `${sheet}!${ar},${ac}`;
+      if (this.busy.has(k) || this.pending.has(k)) {
+        // the formula being worked out may spill over this cell: noted, so it is circular if it does; a formula further
+        // out may too, so what is read here is not settled yet (worked out again once that one is)
+        if (k === me) { let l = this.selfReads.get(k); if (!l) this.selfReads.set(k, (l = [])); l.push([r, c]); }
+        else {
+          /* (one whose size is known from an earlier try, and does not reach here, does not matter) */
+          const t = this.tentative.get(k);
+          if (!t || (r < ar + t.rows && c < ac + t.cols)) this.taint = true;
+        }
+        continue;
+      }
+      const was = this.taint; this.taint = false;
+      let unsettled = false;
+      try { this.cell(sheet, ar, ac); } finally { unsettled = this.taint; this.taint = was; }
+      const t = this.tentative.get(k);
+      if (unsettled && t && r < ar + t.rows && c < ac + t.cols) this.taint = true;
+    }
+    return look();
   }
   /** A formula's answer that is a block of cells: spilled from its cell when the cells it would fill are empty and in
-   *  the sheet, otherwise #SPILL!. The cell itself shows the block's first value. */
+   *  the sheet, otherwise #SPILL!. The cell itself shows the block's first value. A block worked out from values not
+   *  settled yet is not spilled until it is worked out again. */
   private spill(sheet: string, r: number, c: number, v: Val[][]): Val {
     const rows = v.length, cols = v[0]?.length ?? 0;
     if (!rows || !cols) return ERR.calc;
-    if (rows === 1 && cols === 1) return spillVal(v[0][0]);
-    const sp: Spill = { r, c, rows, cols, v }, ck = r * 16384 + c;
+    const sp: Spill = { r, c, rows, cols, v }, ck = r * 16384 + c, key = `${sheet}!${r},${c}`;
+    // a formula that reads cells its own answer fills is circular, as in Excel
+    const self = this.selfReads.get(key); this.selfReads.delete(key);
+    if (self?.some(([a, b]) => a < r + rows && b < c + cols)) return ERR.circ;
+    if (this.taint) { this.tentative.set(key, { rows, cols }); return spillVal(v[0][0]); }
+    this.tentative.delete(key);
     const block = () => { let b = this.blocked.get(sheet); if (!b) this.blocked.set(sheet, (b = new Map())); b.set(ck, sp); return ERR.spill; };
     if (r + rows > 1_048_576 || c + cols > 16_384 || rows * cols > MAX_RANGE_CELLS) return block();
-    for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) if ((i || j) && this.book.raw(sheet, r + i, c + j) !== '') return block();
+    for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) if ((i || j) && (this.book.raw(sheet, r + i, c + j) !== '' || this.book.taken?.(sheet, r + i, c + j))) return block();
     const mine = this.spills.get(sheet) ?? new Map<number, Spill>();
     for (const o of mine.values()) if (o.r !== r || o.c !== c) if (r < o.r + o.rows && o.r < r + rows && c < o.c + o.cols && o.c < c + cols) return block();
     mine.set(ck, sp); this.spills.set(sheet, mine);
-    // cells already read as empty (while this was being worked out) show their part now
+    // cells already read as empty show their part now
     const sc = this.cache.get(sheet);
     if (sc) for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) if ((i || j) && sc.has((r + i) * 16384 + c + j)) sc.set((r + i) * 16384 + c + j, spillVal(v[i][j]));
     return spillVal(v[0][0]);
@@ -432,6 +478,16 @@ export class Calc {
 
   value(sheet: string, r: number, c: number): Val {
     if (this.depth > 0) return this.cell(sheet, r, c);
+    // worked out again while it read a value not settled yet (a spill being worked out when it was read): each try
+    // settles more, as what was worked out is kept
+    let v: Val = null;
+    for (let pass = 0; pass < 5; pass++) {
+      const was = this.taint; this.taint = false;
+      try { v = this.top(sheet, r, c); } finally { const unsettled = this.taint; this.taint = was; if (!unsettled) pass = 99; }
+    }
+    return v;
+  }
+  private top(sheet: string, r: number, c: number): Val {
     // A long chain (a running balance over thousands of rows) is worked out from its far end back, a part at a time,
     // rather than by one recursion as deep as the chain, which runs out of stack.
     const todo: [string, number, number][] = [[sheet, r, c]];
@@ -456,7 +512,13 @@ export class Calc {
     const ck = r * 16384 + c, hit = sc.get(ck);
     if (hit !== undefined) return hit;
     const raw = this.book.raw(sheet, r, c);
-    if (raw === '') { const sv = this.coverOf(sheet, r, c); if (sv !== undefined) { sc.set(ck, sv); return sv; } }
+    if (raw === '') {
+      const was = this.taint; this.taint = false;
+      const sv = this.coverOf(sheet, r, c) ?? null, unsettled = this.taint;
+      this.taint = was || unsettled;
+      if (!unsettled) sc.set(ck, sv);
+      return sv;
+    }
     // a cell formatted as Text shows what was typed, even =A1 (as in Excel): imported text that starts with = is
     // kept this way so it is never run as a formula
     const text = raw !== '' && !!this.book.text?.(sheet, r, c);
@@ -466,8 +528,8 @@ export class Calc {
     if (this.busy.has(key) || this.pending.has(key)) return ERR.circ;
     if (this.depth >= MAX_DEPTH) throw new Deep(sheet, r, c);
     this.busy.add(key); this.depth++;
-    let v: Val;
-    const was = this.here, scopes = this.scopes; this.here = { sheet, r, c }; this.scopes = [];
+    let v: Val, unsettled = false;
+    const was = this.here, scopes = this.scopes, taintWas = this.taint; this.here = { sheet, r, c }; this.scopes = []; this.taint = false;
     try {
       const src = this.book.plain && raw.includes('[') ? this.book.plain(raw, sheet, r, c) : raw;
       let n = this.parsed.get(src);
@@ -482,8 +544,8 @@ export class Calc {
     } catch (e) {
       if (e instanceof Deep) throw e;
       v = e instanceof Err ? e : ERR.val;
-    } finally { this.busy.delete(key); this.depth--; this.here = was; this.scopes = scopes; }
-    sc.set(ck, v);
+    } finally { this.busy.delete(key); this.depth--; this.here = was; this.scopes = scopes; unsettled = this.taint; this.taint = taintWas || unsettled; }
+    if (!unsettled) sc.set(ck, v);
     return v;
   }
 
@@ -498,6 +560,8 @@ export class Calc {
       if (!p || p instanceof Err) break;
       n = p;
     }
+    // a block worked out cell by cell from a range (=IF(B1:B3>1,1,0)) is that range's shape: its cell in this row
+    if (n.k !== 'range') { const f = sameShape(n, v.length, v[0]?.length ?? 0); if (f) n = f; }
     if (n.k !== 'range' || n.sheet2 !== undefined) return ERR.val;
     const r0 = n.whole === 'col' ? 0 : Math.min(n.a.r, n.b.r), c0 = n.whole === 'row' ? 0 : Math.min(n.a.c, n.b.c);
     if (v[0]?.length === 1 && r - r0 >= 0 && r - r0 < v.length) return v[r - r0][0];
@@ -677,6 +741,16 @@ export class Calc {
       return isArr(v) ? lift([v], ([x]) => one(x)) : one(v);
     }
     if (name in DYN) return this.dyn(name, n, sheet);
+    // a block where these functions take one value (what to look up, a criterion, CHOOSE's number) gives a block of
+    // answers: =COUNTIF(A:A,{"a","b"}), =VLOOKUP(D1:D3,…)
+    const at = LIFT_AT[name];
+    if (at && at.some(i => n.args[i] && this.mayBlock(n.args[i])) && at.some(i => n.args[i] && isArr(this.eval(n.args[i], sheet)))) {
+      const vals = n.args.map(a => this.eval(a, sheet));
+      {
+        const lifted = at.filter(i => isArr(vals[i])), lits = (xs: Val[]): Node[] => vals.map((v, i) => { const k = lifted.indexOf(i); return k >= 0 ? { k: 'lit', v: xs[k] } : isArr(v) ? { k: 'arr', v } : { k: 'lit', v }; });
+        return lift(lifted.map(i => vals[i]), xs => nested1(this.call({ k: 'fn', name, args: lits(xs) }, sheet)));
+      }
+    }
     if (name === 'XLOOKUP') return this.xlookup(n, sheet);
     if (name in AGG) return this.aggregate(name, n, sheet);
     const fn = (F as unknown as Record<string, unknown>)[name] ?? (F as unknown as Record<string, Record<string, unknown>>)[name.split('.')[0]]?.[name.split('.')[1]];
@@ -716,13 +790,21 @@ export class Calc {
     if (!isArr(v)) return v instanceof Lambda ? ERR.calc : v;
     const h = this.here;
     if ((a.k === 'range' || a.k === 'nm') && h && h.sheet === sheet) return this.one(v, a, sheet, h.r, h.c);
+    // @B2# is the spilled cell in this row (or column)
+    if (a.k === 'fn' && a.name === 'ANCHORARRAY' && a.args[0]?.k === 'ref' && h) {
+      const o = a.args[0], rng: Node = { k: 'range', a: { r: o.r, c: o.c }, b: { r: o.r + v.length - 1, c: o.c + (v[0]?.length ?? 1) - 1 }, sheet: o.sheet };
+      if (this.sheetName(o.sheet, sheet) === h.sheet) return this.one(v, rng, sheet, h.r, h.c);
+    }
     return v[0]?.[0] ?? null;
   }
+
+  /** Whether an argument may be a block, without working it out when it plainly is not (a cell, a number, text). */
+  private mayBlock(a: Node): boolean { return !(a.k === 'lit' || a.k === 'ref'); }
 
   /** A LAMBDA called with these values. */
   private lambdaDepth = 0;
   private invoke(f: Lambda, args: Val[]): Val {
-    if (args.length > f.params.length) return ERR.val;
+    if (args.length !== f.params.length) return ERR.val;
     if (this.lambdaDepth > 1000) return ERR.num;
     const scope = new Map<string, Val>(f.params.map((p, i) => [p, args[i] ?? null]));
     const saved = this.scopes; this.scopes = [...f.scopes, scope]; this.lambdaDepth++;
@@ -740,6 +822,8 @@ export class Calc {
       return v instanceof Err ? v : Math.trunc(v);
     };
     const arr = (i: number): Val[][] | Err => { const v = ev(i); if (v instanceof Lambda) return ERR.calc; if (v instanceof Err) return v; return asArr(v); };
+    /* an error given where a block is joined in is a block of one error (=VSTACK(1,NA()) is {1;#N/A}) */
+    const block = (i: number): Val[][] | Err => { const v = ev(i); return v instanceof Lambda ? ERR.calc : asArr(v); };
     const fnArg = (v: Val): Lambda | Err => (v instanceof Lambda ? v : v instanceof Err ? v : ERR.val);
     const nested = (v: Val): Val => (isArr(v) ? (v.length === 1 && v[0].length === 1 ? v[0][0] : ERR.calc) : v instanceof Lambda ? ERR.calc : v);
     const bad = (...xs: unknown[]) => xs.find(x => x instanceof Err) as Err | undefined;
@@ -793,6 +877,40 @@ export class Calc {
         return sp ? sp.v.map(row => row.map(spillVal)) as unknown as Val : ERR.ref;
       }
       case 'SINGLE': return A[0] ? this.single(A[0], sheet) : ERR.val;
+      case 'ISOMITTED': {
+        const a = A[0];
+        if (!a || a.k !== 'nm') return false;
+        for (let i = this.scopes.length - 1; i >= 0; i--) if (this.scopes[i].has(a.name)) return this.scopes[i].get(a.name) === null;
+        return false;
+      }
+      case 'INDEX': {
+        // INDEX(block, row, column): 0 or nothing for the row (or column) gives the whole column (or row)
+        const src = arr(0); if (src instanceof Err) return src;
+        if (A.length < 2 || A.length > 4) return ERR.val;
+        const r = int(1, 0), c = int(2, 0); const e = bad(r, c); if (e) return e;
+        let R = r as number, C = c as number;
+        if (R < 0 || C < 0) return ERR.val;
+        /* one number for a single row or column picks along it */
+        if (A.length === 2 || !has(2)) { if (src.length === 1 && src[0].length > 1 && !has(2)) { C = R; R = 0; if (!C) return src as unknown as Val; } }
+        if (R > src.length || C > src[0].length) return ERR.ref;
+        if (R && C) return src[R - 1][C - 1];
+        if (R) return (src[0].length === 1 ? src[R - 1][0] : [src[R - 1]]) as unknown as Val;
+        if (C) return (src.length === 1 ? src[0][C - 1] : src.map(row => [row[C - 1]])) as unknown as Val;
+        return src as unknown as Val;
+      }
+      case 'ROW': case 'COLUMN': {
+        // the row (or column) numbers of a reference, not its values: =ROW(A1:A3) is {1;2;3}
+        const h = this.here, a = A[0];
+        if (!a) return h ? (name === 'ROW' ? h.r + 1 : h.c + 1) : ERR.val;
+        let box: { r1: number; c1: number; r2: number; c2: number } | null = null;
+        if (a.k === 'ref') box = { r1: a.r, c1: a.c, r2: a.r, c2: a.c };
+        else if (a.k === 'range') { const sn = this.sheetName(a.sheet, sheet); if (sn === null) return ERR.ref; const b = this.span(a, sn); box = { r1: Math.min(b.a.r, b.b.r), c1: Math.min(b.a.c, b.b.c), r2: Math.max(b.a.r, b.b.r), c2: Math.max(b.a.c, b.b.c) }; }
+        else if (a.k === 'fn' && a.name === 'ANCHORARRAY' && a.args[0]?.k === 'ref') { const o = a.args[0], v = this.eval(a, sheet); if (v instanceof Err) return v; const m = asArr(v); box = { r1: o.r, c1: o.c, r2: o.r + m.length - 1, c2: o.c + m[0].length - 1 }; }
+        else if (a.k === 'nm') { const to = this.book.names?.(sheet)?.[a.name]; if (to === undefined) return ERR.name; let p: Node; try { p = parse(to.replace(/^=/, '')); } catch { return ERR.val; } return this.dyn(name, { ...n, args: [p] }, sheet); }
+        if (!box) return ERR.val;
+        if (name === 'ROW') return box.r1 === box.r2 ? box.r1 + 1 : Array.from({ length: Math.min(box.r2 - box.r1 + 1, MAX_RANGE_CELLS) }, (_, i) => [box!.r1 + i + 1]) as unknown as Val;
+        return box.c1 === box.c2 ? box.c1 + 1 : [Array.from({ length: box.c2 - box.c1 + 1 }, (_, i) => box!.c1 + i + 1)] as unknown as Val;
+      }
       case 'FILTER': {
         const src = arr(0), inc = arr(1); const e = bad(src, inc); if (e) return e;
         const S = src as Val[][], I = inc as Val[][];
@@ -887,8 +1005,9 @@ export class Calc {
       case 'VSTACK': case 'HSTACK': {
         if (!A.length) return ERR.val;
         const parts: Val[][][] = [];
-        for (let i = 0; i < A.length; i++) { const a = arr(i); if (a instanceof Err) return a; parts.push(name === 'HSTACK' ? transpose(a) : a); }
+        for (let i = 0; i < A.length; i++) { const a = block(i); if (a instanceof Err) return a; parts.push(name === 'HSTACK' ? transpose(a) : a); }
         const w = Math.max(...parts.map(p => p[0].length));
+        if (parts.reduce((t, p) => t + p.length, 0) * w > MAX_RANGE_CELLS) return ERR.num;
         const out = parts.flatMap(p => p.map(row => [...row, ...Array<Val>(w - row.length).fill(ERR.na)]));
         if (out.length * w > MAX_RANGE_CELLS) return ERR.num;
         return (name === 'HSTACK' ? transpose(out) : out) as unknown as Val;
@@ -901,7 +1020,7 @@ export class Calc {
         return (name === 'TOCOL' ? list.map(x => [x]) : [list]) as unknown as Val;
       }
       case 'EXPAND': {
-        const src = arr(0); if (src instanceof Err) return src;
+        const src = block(0); if (src instanceof Err) return src;
         const r = has(1) ? int(1, 0) : src.length, c = has(2) ? int(2, 0) : src[0].length; const e = bad(r, c); if (e) return e;
         const R = r as number, C = c as number;
         if (R < src.length || C < src[0].length) return ERR.val;
@@ -1028,18 +1147,39 @@ export class Calc {
 }
 
 /** The functions worked out by Calc.dyn. */
-const DYN: Record<string, true> = Object.fromEntries(['LET', 'LAMBDA', 'MAP', 'REDUCE', 'SCAN', 'BYROW', 'BYCOL', 'MAKEARRAY', 'ANCHORARRAY', 'SINGLE', 'FILTER', 'SORT', 'SORTBY', 'UNIQUE', 'SEQUENCE', 'RANDARRAY', 'TAKE', 'DROP', 'CHOOSEROWS', 'CHOOSECOLS', 'VSTACK', 'HSTACK', 'TOCOL', 'TOROW', 'EXPAND', 'WRAPROWS', 'WRAPCOLS', 'TRANSPOSE', 'TEXTSPLIT', 'TEXTBEFORE', 'TEXTAFTER'].map(k => [k, true]));
+const DYN: Record<string, true> = Object.fromEntries(['LET', 'LAMBDA', 'MAP', 'REDUCE', 'SCAN', 'BYROW', 'BYCOL', 'MAKEARRAY', 'ANCHORARRAY', 'SINGLE', 'FILTER', 'SORT', 'SORTBY', 'UNIQUE', 'SEQUENCE', 'RANDARRAY', 'TAKE', 'DROP', 'CHOOSEROWS', 'CHOOSECOLS', 'VSTACK', 'HSTACK', 'TOCOL', 'TOROW', 'EXPAND', 'WRAPROWS', 'WRAPCOLS', 'TRANSPOSE', 'TEXTSPLIT', 'TEXTBEFORE', 'TEXTAFTER', 'ISOMITTED', 'INDEX', 'ROW', 'COLUMN'].map(k => [k, true]));
+/** Functions taking one value at these places: a block there gives a block of answers, one per value. */
+const LIFT_AT: Record<string, number[]> = { VLOOKUP: [0], HLOOKUP: [0], MATCH: [0], XMATCH: [0], XLOOKUP: [0], LOOKUP: [0], COUNTIF: [1], SUMIF: [1], AVERAGEIF: [1], CHOOSE: [0] };
+/** One value from what a lifted function gave: a block of one is its value; a bigger block cannot sit in one cell. */
+const nested1 = (v: Val): Val => (isArr(v) ? (v.length === 1 && v[0].length === 1 ? v[0][0] : ERR.calc) : v);
+/** A range in a formula with this many rows and columns, the first found: where a block worked out cell by cell
+ *  from it came from. */
+function sameShape(n: Node, rows: number, cols: number): RangeNode | null {
+  const kids = (x: Node): Node[] => x.k === 'fn' ? x.args : x.k === 'bin' ? [x.a, x.b] : x.k === 'un' ? [x.a] : x.k === 'call' ? x.args : [];
+  const todo = [n];
+  for (let k = 0; todo.length && k < 500; k++) {
+    const x = todo.shift()!;
+    if (x.k === 'range' && !x.whole && x.sheet2 === undefined && Math.abs(x.a.r - x.b.r) + 1 === rows && Math.abs(x.a.c - x.b.c) + 1 === cols) return x;
+    todo.push(...kids(x));
+  }
+  return null;
+}
 /** Functions of single values: given a block, they work cell by cell and give a block, as in Excel. */
 const LIFT = new Set(['ABS', 'INT', 'ROUND', 'ROUNDUP', 'ROUNDDOWN', 'TRUNC', 'SIGN', 'SQRT', 'EXP', 'LN', 'LOG', 'LOG10', 'MOD', 'POWER', 'CEILING', 'FLOOR', 'CEILING.MATH', 'FLOOR.MATH', 'EVEN', 'ODD', 'FACT', 'SIN', 'COS', 'TAN', 'DEGREES', 'RADIANS', 'LEN', 'UPPER', 'LOWER', 'PROPER', 'TRIM', 'CLEAN', 'LEFT', 'RIGHT', 'MID', 'REPT', 'SUBSTITUTE', 'REPLACE', 'FIND', 'SEARCH', 'EXACT', 'VALUE', 'NUMBERVALUE', 'TEXT', 'FIXED', 'DOLLAR', 'CHAR', 'CODE', 'UNICHAR', 'UNICODE', 'N', 'T', 'NOT', 'ISNUMBER', 'ISTEXT', 'ISNONTEXT', 'ISBLANK', 'ISLOGICAL', 'ISEVEN', 'ISODD', 'DATE', 'TIME', 'YEAR', 'MONTH', 'DAY', 'HOUR', 'MINUTE', 'SECOND', 'WEEKDAY', 'WEEKNUM', 'ISOWEEKNUM', 'EDATE', 'EOMONTH', 'DATEVALUE', 'TIMEVALUE', 'DAYS']);
 /** Functions whose answer may be a block of cells even when given single values. */
 const BLOCK_FNS = new Set(['FILTER', 'SORT', 'SORTBY', 'UNIQUE', 'SEQUENCE', 'RANDARRAY', 'TAKE', 'DROP', 'CHOOSEROWS', 'CHOOSECOLS', 'VSTACK', 'HSTACK', 'TOCOL', 'TOROW', 'EXPAND', 'WRAPROWS', 'WRAPCOLS', 'TRANSPOSE', 'TEXTSPLIT', 'MAP', 'SCAN', 'BYROW', 'BYCOL', 'MAKEARRAY', 'ANCHORARRAY', 'MMULT', 'MINVERSE', 'MUNIT', 'FREQUENCY', 'LINEST', 'LOGEST', 'TREND', 'GROWTH', 'MODE.MULT', 'REDUCE']);
 /** Functions whose answer is one of their arguments: a block when that argument is one. */
-const PASS_FNS = new Set(['IF', 'IFS', 'IFERROR', 'IFNA', 'CHOOSE', 'SWITCH', 'LET', 'XLOOKUP', 'SINGLE']);
+const PASS_FNS = new Set(['IF', 'IFS', 'IFERROR', 'IFNA', 'CHOOSE', 'SWITCH', 'LET', 'XLOOKUP', 'SINGLE', 'TEXTBEFORE', 'TEXTAFTER', 'VLOOKUP', 'HLOOKUP', 'MATCH', 'XMATCH', 'LOOKUP', 'COUNTIF', 'SUMIF', 'AVERAGEIF']);
+
+/** Whether a function is one of Excel's that PDFBrick works out. */
+const knownFn = (name: string) => name in DYN || name in OWN || name in AGG || ['IF', 'IFERROR', 'IFNA', 'ISERROR', 'ISERR', 'ISNA', 'ERROR.TYPE', 'XLOOKUP'].includes(name) || typeof (F as unknown as Record<string, unknown>)[name] === 'function' || typeof (F as unknown as Record<string, Record<string, unknown>>)[name.split('.')[0]]?.[name.split('.')[1]] === 'function';
 
 /** Whether a formula's answer may be a block of cells (so it may spill). Formulas of single values (=A1*2,
  *  =SUM(A1:A9), =VLOOKUP(…)) never do; ranges, arrays and the functions above may. */
 export function mayArray(raw: string, names?: Record<string, string>): boolean {
-  if (raw.includes('[')) return true;
+  // a table's column in this row ([@Qty], Table1[[#This Row],[Qty]]) is one value; any other structured reference
+  // (Table1[Qty]) is a column of them
+  if (raw.includes('[')) { raw = raw.replace(/[\p{L}_\\][\p{L}\p{N}_.]*\[\[#This Row\],\s*\[[^\]]*\]\]|\[@\[[^\]]*\]\]|\[@[^\]]*\]/giu, '0'); if (raw.includes('[')) return true; }
   let n: Node;
   try { n = parse(raw.replace(/^=/, '')); } catch { return false; }
   /* a defined name may when what it stands for may (given the names); a name not defined is LET's or LAMBDA's */
@@ -1062,10 +1202,21 @@ export function mayArray(raw: string, names?: Record<string, string>): boolean {
       case 'bin': return may(x.a) || may(x.b);
       case 'fn':
         if (BLOCK_FNS.has(x.name)) return true;
+        // a lookup gives a block when what it looks up is a block, or when what it returns is wider than one value
+        if (x.name === 'XLOOKUP') {
+          const [w, look, ret] = x.args;
+          if ((w && may(w)) || x.args.slice(3).some(may)) return true;
+          if (!look || !ret || look.k !== 'range' || ret.k !== 'range') return !!ret && may(ret);
+          const col = look.whole === 'col' || look.a.c === look.b.c, wide = ret.whole === 'col' ? ret.a.c !== ret.b.c : ret.whole === 'row' ? ret.a.r !== ret.b.r : col ? ret.a.c !== ret.b.c : ret.a.r !== ret.b.r;
+          return wide;
+        }
+        if (LIFT_AT[x.name]) return LIFT_AT[x.name].some(i => !!x.args[i] && may(x.args[i]));
         if (PASS_FNS.has(x.name) || LIFT.has(x.name) || x.name.startsWith('IS')) return x.args.some(may);
-        if (x.name === 'INDEX') return x.args.slice(1).some(a => a.k === 'lit' && a.v === 0) || (x.args.length === 2 && may(x.args[0]) && (x.args[0].k === 'range' && x.args[0].a.c !== x.args[0].b.c && x.args[0].a.r !== x.args[0].b.r));
-        if (x.name === 'OFFSET') return x.args.length > 3;
-        if (x.name === 'ROW' || x.name === 'COLUMN') return x.args.some(may);
+        if (x.name === 'INDEX') return x.args.slice(1, 3).some(a => a.k === 'lit' && (a.v === 0 || a.v === null)) || (x.args.length === 2 && x.args[0].k === 'range' && x.args[0].a.c !== x.args[0].b.c && x.args[0].a.r !== x.args[0].b.r) || x.args.slice(1).some(may);
+        if (x.name === 'OFFSET') return x.args.slice(3, 5).some(a => !(a.k === 'lit' && (a.v === 1 || a.v === null)));
+        if (x.name === 'ROW' || x.name === 'COLUMN') return x.args.some(a => a.k !== 'ref' && may(a));
+        /* a function Excel does not have is a LAMBDA kept as a name: it may give a block */
+        if (!knownFn(x.name)) return names ? names[x.name] !== undefined : true;
         return false;
     }
   };
@@ -1393,7 +1544,10 @@ export function toFileFormula(f: string): string {
     if (/LET|LAMBDA/i.test(f)) walk(parse(f));
   } catch { /* not a formula that reads: written as it is */ }
   let out = '', braces = 0;
+  /* where a _xlfn.SINGLE( opened for @ closes */
+  const closes: number[] = [];
   for (let i = 0; i < f.length;) {
+    while (closes.length && closes[closes.length - 1] <= i) { closes.pop(); out += ')'; }
     const ch = f[i];
     if (ch === '"' || ch === "'") { let j = i + 1; while (j < f.length) { if (f[j] === ch && f[j + 1] === ch) j += 2; else if (f[j] === ch) break; else j++; } out += f.slice(i, j + 1); i = j + 1; continue; }
     if (ch === '{') braces++; else if (ch === '}') braces = Math.max(0, braces - 1);
@@ -1403,20 +1557,27 @@ export function toFileFormula(f: string): string {
       const m = /((?:'(?:[^']|'')+'|[\p{L}_][\p{L}\p{N}_.]*)!)?\$?[A-Za-z]{1,3}\$?\d+$/u.exec(out);
       if (m) { out = `${out.slice(0, m.index)}_xlfn.ANCHORARRAY(${m[0]})`; i++; continue; }
     }
-    // @ inside a formula is _xlfn.SINGLE(…)
+    // @ inside a formula is _xlfn.SINGLE(…) round what it stands before: a reference, a name, a call or a bracket
     if (ch === '@') {
       if (f[i + 1] === '(') { out += '_xlfn.SINGLE'; i++; continue; }
-      const m = /^((?:'(?:[^']|'')+'|[\p{L}_][\p{L}\p{N}_.]*)!)?(?:\$?[A-Za-z]{1,3}\$?\d+(?::\$?[A-Za-z]{1,3}\$?\d+)?|\$?[A-Za-z]{1,3}:\$?[A-Za-z]{1,3}|[\p{L}_][\p{L}\p{N}_.]*)/u.exec(f.slice(i + 1));
-      if (m) { out += `_xlfn.SINGLE(${m[0]})`; i += 1 + m[0].length; continue; }
+      const m = /^((?:'(?:[^']|'')+'|[\p{L}_][\p{L}\p{N}_.]*)!)?(?:\$?[A-Za-z]{1,3}\$?\d+(?::\$?[A-Za-z]{1,3}\$?\d+)?#?|\$?[A-Za-z]{1,3}:\$?[A-Za-z]{1,3}|\$?\d+:\$?\d+|[\p{L}_][\p{L}\p{N}_.]*)/u.exec(f.slice(i + 1));
+      if (m) {
+        let end = i + 1 + m[0].length;
+        if (f[end] === '(') { const e2 = closeOf(f, end); if (e2 > 0) end = e2 + 1; }
+        closes.push(end); out += '_xlfn.SINGLE('; i++; continue;
+      }
     }
     const w = /^[\p{L}\p{N}_.$\\]+/u.exec(f.slice(i));
     if (w) {
       const u = w[0].toUpperCase(), call = /^\s*\(/.test(f.slice(i + w[0].length));
-      out += params.has(u) && !/[\p{L}\p{N}_.]/u.test(out.at(-1) ?? '') ? `_xlpm.${w[0]}` : call && NEWER_FNS.has(u) ? `${XLWS_FNS.has(u) ? '_xlfn._xlws.' : '_xlfn.'}${w[0]}` : w[0];
+      // a name LET or LAMBDA gave (not a function of the same name called, nor a sheet's name before !)
+      const param = params.has(u) && !/[\p{L}\p{N}_.]/u.test(out.at(-1) ?? '') && f[i + w[0].length] !== '!' && !(call && knownFn(u));
+      out += param ? `_xlpm.${w[0]}` : call && NEWER_FNS.has(u) ? `${XLWS_FNS.has(u) ? '_xlfn._xlws.' : '_xlfn.'}${w[0]}` : w[0];
       i += w[0].length; continue;
     }
     out += ch; i++;
   }
+  while (closes.length) { closes.pop(); out += ')'; }
   return out;
 }
 /** Where the bracket opened at i closes (text in quotes skipped), or -1. */

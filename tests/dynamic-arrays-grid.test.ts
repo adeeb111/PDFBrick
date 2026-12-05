@@ -50,4 +50,21 @@ describe('spilled answers in the grid', () => {
     expect(s.cells.has('1,2')).toBe(false);
     expect(document.body.textContent).toContain('C1');
   }, 60_000);
+
+  it('a copied spilled cell pastes its value', async () => {
+    const { el, s } = await open();
+    const grid = el.querySelector<HTMLElement>('.grid')!;
+    key(el, 'ArrowRight'); key(el, 'ArrowRight');
+    const before = JSON.stringify([...s.cells]);
+    /* copy C2 (spilled) and paste at E5 */
+    key(el, 'ArrowDown');
+    const data = new Map<string, string>();
+    const clip = { setData: (t: string, v: string) => data.set(t, v), getData: (t: string) => data.get(t) ?? '' };
+    const ce = new Event('copy', { bubbles: true }) as Event & { clipboardData: unknown }; Object.defineProperty(ce, 'clipboardData', { value: clip }); grid.dispatchEvent(ce);
+    key(el, 'ArrowRight'); key(el, 'ArrowRight'); key(el, 'ArrowDown'); key(el, 'ArrowDown'); key(el, 'ArrowDown');
+    const pe = new Event('paste', { bubbles: true }) as Event & { clipboardData: unknown }; Object.defineProperty(pe, 'clipboardData', { value: clip }); grid.dispatchEvent(pe);
+    /* (the window works on its own copy of the workbook: what it holds is read from the formula bar) */
+    void before; void s;
+    expect(el.querySelector<HTMLInputElement>('.finput')!.value).toBe('2');
+  }, 60_000);
 });
