@@ -1,13 +1,15 @@
 // The PDF's own text as lines (runs on one line joined), and an editable copy of a line: a cover over the original
 // and a text frame in the closest font on top. Used by Edit PDF text and by Document Factory on a plain PDF.
 import { renderer } from '../app/state';
-import { readingOrder, type CharRun } from '../engine/text-chars';
+import { readingOrder, isBold, type CharRun } from '../engine/text-chars';
 import type { PdfTextRun } from '@embedpdf/models';
 import { esc } from '../app/dom';
 import { cssStack, listFamilies, type FontFamily } from './fonts';
 import { uid } from '../draw/model';
 
-export interface Line { text: string; x: number; y: number; w: number; h: number; size: number; family: string; bold: boolean; italic: boolean; color: string }
+export interface Line { text: string; x: number; y: number; w: number; h: number; size: number; family: string; bold: boolean; italic: boolean; color: string;
+  /** the baseline (from the top), when read letter by letter; rtl: the line reads right to left */
+  base?: number; rtl?: boolean }
 
 /** The text lines of one page of a loaded document, in page points (top-left origin). */
 /* scripts whose letters join into clusters (the Indic ones, Thai, Lao, Myanmar, Khmer, Arabic, Hebrew) */
@@ -23,7 +25,6 @@ export async function pageLines(docKey: string, page: number): Promise<Line[]> {
   const runs = await renderer.textRuns(docKey, page);
   const lines: Line[] = [];
   /* (the run before: a space at its end is the engine's own when it is not a run of its own) */
-  let lastBase: number | undefined;
   let prev = '', sawSpace = false, prevRun: { text: string; x: number; y: number } | null = null;
   for (const r of runs) {
     if (!r.text.trim()) { sawSpace = true; continue; }
@@ -31,102 +32,145 @@ export async function pageLines(docKey: string, page: number): Promise<Line[]> {
     if (prevRun && prevRun.text === r.text && Math.abs(prevRun.x - r.rect.origin.x) < 1.5 && Math.abs(prevRun.y - r.rect.origin.y) < 1.5) continue;
     prevRun = { text: r.text, x: r.rect.origin.x, y: r.rect.origin.y };
     const fam = mapFont(r.font.familyName || r.font.name, r.font.monospaced), c = r.color;
-    /* (bold by its name, or by its weight when its name does not say Regular: some files give a regular font a heavy
-       weight) */
-    const bold = /bold|black|heavy/i.test(r.font.name) || (r.font.weight >= 600 && !/regular|book|light|medium|normal/i.test(r.font.name));
+    const bold = isBold(r.font.name, r.font.weight);
     const run: Line = { text: r.text, x: r.rect.origin.x, y: r.rect.origin.y, w: r.rect.size.width, h: r.rect.size.height, size: r.fontSize, family: fam, bold, italic: r.font.italic || /italic|oblique/i.test(r.font.name), color: `#${[c.red, c.green, c.blue].map(v => v.toString(16).padStart(2, '0')).join('')}` };
     const last = lines[lines.length - 1];
     /* runs on the same line with the same size join into one line (right to left too, for Arabic and Hebrew) */
     /* (numbers and marks in a right-to-left line go with it) */
     const rtl = !!last && RTL.test(last.text) && (RTL.test(run.text) || /^[\d\s\p{P}\p{S}]+$/u.test(run.text));
     const near = !!last && (rtl ? last.x - (run.x + run.w) < run.size * 1.5 && run.x + run.w <= last.x + last.w + 1 : run.x - (last.x + last.w) < run.size * 1.5 && run.x >= last.x);
-    /* (letter by letter, the baselines say which line: a comma's or a mark's box is lower or higher than the letters';
-       Urdu's slanted words stand on more than one) */
-    const r0 = r as Partial<CharRun>, sameLine = exact && r0.base !== undefined && lastBase !== undefined ? Math.abs(r0.base - lastBase) < Math.max(run.size, 1) * (RTL.test(run.text) ? 0.6 : 0.3) : !!last && Math.abs(last.y + last.h / 2 - (run.y + run.h / 2)) < Math.max(run.size, last.size) * 0.45;
+    const sameLine = !!last && Math.abs(last.y + last.h / 2 - (run.y + run.h / 2)) < Math.max(run.size, last.size) * 0.45;
     if (last && near && sameLine && Math.abs(last.size - run.size) < 0.6) {
       const gap = rtl ? last.x - (run.x + run.w) : run.x - (last.x + last.w);
       /* a script whose letters join (Bangla, Hindi, Arabic, Thai…): the engine cuts its words into pieces and puts a
          space after some of them; a space between two pieces of one word is taken out, and none is added for the
          small gaps between them */
       const joined = COMPLEX.test(last.text.trimEnd().slice(-1)) && COMPLEX.test(run.text.charAt(0));
-      if (joined && !exact) {
+      if (joined) {
         /* (a space the file has is in the piece's width, so the next piece starts where it ends, give or take the
            point the engine rounds to; the engine's own space leaves a gap) */
         if (/\S $/.test(prev) && gap > Math.max(1.2, run.size * 0.06) && gap < run.size * 0.2) last.text = last.text.slice(0, -1);
         /* (a word's gap, wider than between pieces: a space, the file's or not) */
         last.text += ((sawSpace || gap >= run.size * 0.25) && !last.text.endsWith(' ') ? ' ' : '') + run.text;
-      } else if (exact) {
-        /* (letter by letter, the file's spaces are known: a space only where it has one, or a word's gap in a script
-           written with spaces) */
-        const cjk = CJK.test(last.text.trimEnd().slice(-1)) || CJK.test(run.text.charAt(0)), own = (r as Partial<CharRun>).spaced;
-        last.text += (!last.text.endsWith(' ') && !run.text.startsWith(' ') && (sawSpace || (!own && !joined && !cjk && gap > run.size * 0.2)) ? ' ' : '') + run.text;
       } else last.text += (gap > run.size * 0.15 && !last.text.endsWith(' ') && !run.text.startsWith(' ') ? ' ' : '') + run.text;
       /* (the line's box: from the highest piece's top to the lowest one's bottom) */
       const top = Math.min(last.y, run.y), bottom = Math.max(last.y + last.h, run.y + run.h), left = Math.min(last.x, run.x), right = Math.max(last.x + last.w, run.x + run.w);
       last.x = left; last.w = right - left; last.y = top; last.h = bottom - top;
-    } else { lines.push(run); lastBase = (r as Partial<CharRun>).base; }
+    } else lines.push(run);
     prev = r.text; sawSpace = false;
   }
   /* a page whose text is drawn scaled down (Chrome prints at three quarters): its sizes are as high as the lines'
      boxes, where a true size is well under the box; the size seen is three quarters */
   const ratios = lines.filter(l => l.h > 0).map(l => l.size / l.h).sort((p, q) => p - q), mid = ratios[Math.floor(ratios.length / 2)];
-  if (!exact && mid > 1.1) for (const l of lines) l.size = +(l.size * 0.75).toFixed(2);
+  if (mid > 1.1) for (const l of lines) l.size = +(l.size * 0.75).toFixed(2);
   return lines;
 }
 
 /* a run's look as a line */
 function lookOf(r: PdfTextRun): Line {
   const fam = mapFont(r.font.familyName || r.font.name, r.font.monospaced), c = r.color;
-  /* (bold by its name, or by its weight when its name does not say Regular: some files give a regular font a heavy
-     weight) */
-  const bold = /bold|black|heavy/i.test(r.font.name) || (r.font.weight >= 600 && !/regular|book|light|medium|normal/i.test(r.font.name));
+  const bold = isBold(r.font.name, r.font.weight);
   return { text: r.text, x: r.rect.origin.x, y: r.rect.origin.y, w: r.rect.size.width, h: r.rect.size.height, size: r.fontSize, family: fam, bold, italic: r.font.italic || /italic|oblique/i.test(r.font.name), color: `#${[c.red, c.green, c.blue].map(v => v.toString(16).padStart(2, '0')).join('')}` };
 }
 
-/** Lines from runs read letter by letter: runs on one baseline, near each other, in one size, are a line; its text in
- *  reading order (right to left on a line mostly in Arabic, Hebrew, Persian or Urdu), with the page's own spaces, or
- *  a word's gap where the page has none and the script is written with spaces. */
+/** Lines from runs read letter by letter: runs on one baseline, near each other, in one size (or a smaller one inside
+ *  the line's height: a footnote mark, an exponent), are a line; its text in reading order (text-chars.ts), with the
+ *  page's own spaces, or a word's gap where the page has none and the script is written with spaces. */
 export function linesOf(runs: CharRun[]): Line[] {
   type P = { r: CharRun; at: Line; n: number };
-  type L = { parts: P[]; lo: number; hi: number; size: number; x: number; x2: number };
-  const ls: L[] = [], tolOf = (r: { text: string; fontSize: number }) => Math.max(r.fontSize, 1) * (RTL.test(r.text) ? 0.6 : 0.3);
-  /* on one baseline (a band: Urdu's words slant), in one size, near in place */
-  /* (further apart in a joined script: PDFium gives a Tamil cluster's vowel sign less width than it takes) */
-  const reach = (t: string) => COMPLEX.test(t.trim().charAt(0)) ? 2.2 : 1.5;
-  const fits = (q: L, base: number, size: number, x: number, x2: number, tol: number, far = 1.5) =>
-    base > q.lo - tol && base < q.hi + tol && Math.abs(q.size - size) < 0.6 && x <= q.x2 + size * far && x2 >= q.x - size * far;
+  type L = { parts: P[]; lo: number; hi: number; size: number; x: number; x2: number; top: number; bottom: number; letters: number; rtl: boolean };
+  const ls: L[] = [], tolOf = (t: string, size: number) => Math.max(size, 1) * (RTL.test(t) ? 0.6 : 0.3);
+  const letters = (t: string) => t.replace(/\s/g, '').length;
+  /* near in place: within a few letters' width (a justified line's word gaps are wide, PDFium gives a Tamil vowel
+     sign less width than it takes); a column's gap is found after, by the lines around it */
+  const near = (q: L, x: number, x2: number, size: number) => Math.max(x - q.x2, q.x - x2) <= size * 3;
+  /* on one baseline (a band, for Urdu's slanting words, no taller than most of a letter) and in one size */
+  const fits = (q: L, lo: number, hi: number, size: number, top: number, bottom: number, tol: number) => {
+    const band = Math.max(q.hi, hi) - Math.min(q.lo, lo) <= Math.max(q.size, size) * (q.rtl ? 1.6 : 0.9);
+    if (Math.abs(q.size - size) < 0.6) return band && lo > q.lo - tol && hi < q.hi + tol;
+    /* (a smaller piece inside the line's height: a raised or lowered mark) */
+    return size < q.size * 0.85 && (top + bottom) / 2 > q.top - q.size * 0.2 && (top + bottom) / 2 < q.bottom + q.size * 0.2;
+  };
   runs.forEach((r, n) => {
     if (!r.text.trim()) return;
-    const at = lookOf(r), tol = tolOf(r);
-    const l = ls.slice(-4).reverse().find(q => fits(q, r.base, r.fontSize, at.x, at.x + at.w, tol, reach(r.text)));
-    if (l) { l.parts.push({ r, at, n }); l.lo = Math.min(l.lo, r.base); l.hi = Math.max(l.hi, r.base); l.x = Math.min(l.x, at.x); l.x2 = Math.max(l.x2, at.x + at.w); }
-    else ls.push({ parts: [{ r, at, n }], lo: r.base, hi: r.base, size: r.fontSize, x: at.x, x2: at.x + at.w });
+    const at = lookOf(r);
+    const l = ls.slice(-4).reverse().find(q => fits(q, r.base, r.base, r.fontSize, at.y, at.y + at.h, tolOf(r.text, r.fontSize)) && near(q, at.x, at.x + at.w, r.fontSize));
+    if (l) {
+      l.parts.push({ r, at, n }); l.x = Math.min(l.x, at.x); l.x2 = Math.max(l.x2, at.x + at.w); l.top = Math.min(l.top, at.y); l.bottom = Math.max(l.bottom, at.y + at.h); l.letters += letters(r.text);
+      if (Math.abs(r.fontSize - l.size) < 0.6) { l.lo = Math.min(l.lo, r.base); l.hi = Math.max(l.hi, r.base); }
+    } else ls.push({ parts: [{ r, at, n }], lo: r.base, hi: r.base, size: r.fontSize, x: at.x, x2: at.x + at.w, top: at.y, bottom: at.y + at.h, letters: letters(r.text), rtl: RTL.test(r.text) });
   });
-  /* pieces of one line read apart (Chrome draws an Arabic line's words in its own order): together again */
-  for (let i = 0; i < ls.length; i++) for (let j = i + 1; j < ls.length; j++) {
-    const a = ls[i], b = ls[j];
-    const t = tolOf(b.parts[0].r), far = reach(b.parts[0].r.text);
-    if (!fits(a, b.lo, b.size, b.x, b.x2, t, far) && !fits(a, b.hi, b.size, b.x, b.x2, t, far)) continue;
-    a.parts = [...a.parts, ...b.parts].sort((p, q) => p.n - q.n);
-    a.lo = Math.min(a.lo, b.lo); a.hi = Math.max(a.hi, b.hi); a.x = Math.min(a.x, b.x); a.x2 = Math.max(a.x2, b.x2);
-    ls.splice(j, 1); j = i;
+  /* pieces of one line read apart (Chrome draws an Arabic line's words in its own order): together again; lines in
+     baseline order, each set against the next few only */
+  for (let pass = 0, merged = true; merged && pass < 4; pass++) {
+    merged = false;
+    ls.sort((a, b) => a.lo - b.lo);
+    for (let i = 0; i < ls.length; i++) for (let j = i + 1; j < ls.length && ls[j].lo <= ls[i].hi + ls[i].size; j++) {
+      const a = ls[i], b = ls[j], big = b.size > a.size + 0.6, [m, o] = big ? [b, a] : [a, b];
+      const t = tolOf(o.parts[0].r.text, o.size);
+      if (!fits(m, o.lo, o.hi, o.size, o.top, o.bottom, t) || !near(m, o.x, o.x2, o.size)) continue;
+      m.parts = [...m.parts, ...o.parts].sort((p, q) => p.n - q.n);
+      if (Math.abs(m.size - o.size) < 0.6) { m.lo = Math.min(m.lo, o.lo); m.hi = Math.max(m.hi, o.hi); }
+      m.x = Math.min(m.x, o.x); m.x2 = Math.max(m.x2, o.x2); m.top = Math.min(m.top, o.top); m.bottom = Math.max(m.bottom, o.bottom); m.letters += o.letters;
+      ls.splice(ls.indexOf(o), 1); merged = true;
+      if (o === a) { i--; break; } else j--;
+    }
   }
+  /* a line split where it crosses a column's gap: a gap wider than most of a letter that most of the lines around it,
+     in the same size, have too (between a page's columns, or a table's) */
+  const gapsOf = (l: L) => {
+    const ps = [...l.parts].sort((a, b) => a.at.x - b.at.x), out: { at: number; from: number; to: number }[] = [];
+    let reach = -Infinity;
+    ps.forEach((p, i) => { if (i && p.at.x - reach > l.size * 0.8) out.push({ at: i, from: reach, to: p.at.x }); reach = Math.max(reach, p.at.x + p.at.w); });
+    return { ps, out };
+  };
+  const covers = (l: L, x: number) => l.parts.some(p => p.at.x <= x && p.at.x + p.at.w >= x);
+  for (const l of [...ls]) {
+    const { ps, out } = gapsOf(l);
+    const cuts = out.filter(g => {
+      const mid = (g.from + g.to) / 2;
+      /* (the lines near it, up and down and either side: most clear of ink there, and some starting just after it, as a
+         column's or a cell's lines do) */
+      const around = ls.filter(o => o !== l && Math.abs(o.size - l.size) < 0.6 && Math.abs(o.lo - l.lo) < l.size * 8 && o.x < mid + l.size * 10 && o.x2 > mid - l.size * 10);
+      const clear = around.filter(o => !covers(o, mid));
+      const start = clear.filter(o => o.parts.some(p => p.at.x > mid && p.at.x < g.to + l.size * 2 && !o.parts.some(q => q.at.x < p.at.x && q.at.x + q.at.w > mid)));
+      return clear.length >= 2 && clear.length >= around.length * 0.6 && start.length >= 1;
+    });
+    if (!cuts.length) continue;
+    const at = new Set(cuts.map(c => c.at)), groups: P[][] = [[]];
+    ps.forEach((p, i) => { if (at.has(i)) groups.push([]); groups[groups.length - 1].push(p); });
+    ls.splice(ls.indexOf(l), 1, ...groups.map(g => {
+      const parts = g.sort((a, b) => a.n - b.n), main = parts.filter(p => Math.abs(p.r.fontSize - l.size) < 0.6), bs = (main.length ? main : parts).map(p => p.r.base);
+      return { parts, lo: Math.min(...bs), hi: Math.max(...bs), size: l.size, x: Math.min(...parts.map(p => p.at.x)), x2: Math.max(...parts.map(p => p.at.x + p.at.w)), top: Math.min(...parts.map(p => p.at.y)), bottom: Math.max(...parts.map(p => p.at.y + p.at.h)), letters: parts.reduce((n, p) => n + letters(p.r.text), 0), rtl: l.rtl };
+    }));
+  }
+  /* the page's margins: a line mixing both ways reads the way of the margin it keeps */
+  const left = Math.min(...ls.map(l => l.x)), right = Math.max(...ls.map(l => l.x2));
   return ls.map(l => {
-    const all = l.parts.map(p => p.r.text).join(''), rtl = (all.match(/[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/g) ?? []).length * 2 >= (all.match(/\p{L}/gu) ?? []).length && RTL.test(all);
-    const order = readingOrder(l.parts.map(p => Object.assign(p.r, { at: p.at })), rtl);
+    const atL = l.x - left < l.size * 2, atR = right - l.x2 < l.size * 2;
+    const { order, rtl } = readingOrder(l.parts.map(p => Object.assign(p.r, { at: p.at })), atR && !atL ? true : atL && !atR ? false : undefined);
     let text = '';
-    order.forEach(({ r, gap, start }, i) => {
-      const t = r.text;
+    order.forEach(({ r, text: t0, gap, start }, i) => {
+      let t = t0;
       if (i) {
         const end = text.trimEnd().slice(-1), joined = COMPLEX.test(end) && COMPLEX.test(t.charAt(0)), cjk = CJK.test(end) || CJK.test(t.charAt(0));
-        /* (the page's own spaces where it has them; between stretches, or across a wide gap as between cells, a word's gap) */
-        const space = !cjk && (!joined || rtl) && gap > r.fontSize * (start ? 0.15 : 0.2) && (!r.spaced || start || gap > r.fontSize * 0.6);
+        /* (the page's own spaces where it has them; between stretches, or across a space's width, a word's gap; never
+           before a closing stop or comma close by) */
+        const stop = /^\s*[.,:;!?،؛۔)\]}%]/.test(t) && gap < r.fontSize * 0.6, digits = /[\p{Nd}.,]$/u.test(end) && /^\p{Nd}/u.test(t);
+        const space = !cjk && !stop && (!joined || RTL.test(end)) && gap > r.fontSize * (digits ? 0.6 : joined ? (start ? 0.25 : 0.3) : start ? 0.15 : 0.2) && (!r.spaced || start || gap > r.fontSize * (digits ? 0.6 : 0.3));
         if (space && !text.endsWith(' ') && !t.startsWith(' ')) text += ' ';
+        /* (a space LibreOffice draws before a right-to-left line's stop that sits right after the word: not the text's;
+           French spaces before its stops are kept) */
+        if (stop && rtl && gap < r.fontSize * 0.3) { text = text.trimEnd(); t = t.trimStart(); }
+        /* (one space where two pieces each bring one, at the turn between two ways) */
+        if (text.endsWith(' ') && t.startsWith(' ')) t = t.trimStart();
       }
       text += t;
     });
-    const ps = l.parts, first = order[0].r.at, top = Math.min(...ps.map(p => p.at.y)), bottom = Math.max(...ps.map(p => p.at.y + p.at.h));
-    return { ...first, text: text.trim() ? text.replace(/\s+$/, '') : text, x: l.x, w: l.x2 - l.x, y: top, h: bottom - top };
+    /* the look of the line's main size; its baseline, the middle of its pieces' */
+    const main = l.parts.filter(p => Math.abs(p.r.fontSize - l.size) < 0.6), bases = main.map(p => p.r.base).sort((a, b) => a - b);
+    const look = (main[0] ?? l.parts[0]).at;
+    return { ...look, text: text.trim() ? text.replace(/\s+$/, '').replace(/^\s+/, '') : text, x: l.x, w: l.x2 - l.x, y: l.top, h: l.bottom - l.top, size: l.size, base: bases[Math.floor(bases.length / 2)], rtl };
   }).sort((a, b) => a.y - b.y || a.x - b.x);
 }
 
@@ -136,10 +180,13 @@ export function lineCopy(l: Line, fill = '#FFFFFF') {
   /* (the font names in single quotes: the style sits in a double-quoted attribute) */
   const style = `margin:0;line-height:1;font-family:${cssStack(l.family).replace(/"/g, "'")};font-size:${+l.size.toFixed(2)}px;color:${l.color};${l.bold ? 'font-weight:700;' : ''}${l.italic ? 'font-style:italic;' : ''}white-space:pre-wrap`;
   // with line-height 1 the baseline sits about 0.82 of the size below the top for most fonts
-  const top = l.y + l.h - l.size * 0.22 - l.size * 0.82;
+  /* (the baseline itself when read letter by letter: a line's box then fits its letters, without the font's descent) */
+  const top = (l.base ?? l.y + l.h - l.size * 0.22) - l.size * 0.82;
+  /* (room to type more on the line; a right-to-left line grows to the left, from its right edge) */
+  const w = Math.max(l.w * 1.3 + l.size * 2, 40), x = l.rtl ? l.x + l.w - w : l.x;
   return {
     cover: { id: uid('CV:'), x: l.x - pad, y: l.y - pad, w: l.w + 2 * pad, h: l.h + 2 * pad, fill },
-    frame: { id: uid('TF:'), x: l.x, y: top, w: Math.max(l.w * 1.15 + 6, 40), h: 20, html: `<p data-style="pdf" style="${style}">${esc(l.text)}</p>` },
+    frame: { id: uid('TF:'), x, y: top, w, h: 20, html: `<p data-style="pdf"${l.rtl ? ' dir="rtl"' : ''} style="${style}${l.rtl ? ';text-align:right' : ''}">${esc(l.text)}</p>` },
   };
 }
 

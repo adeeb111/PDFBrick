@@ -4,6 +4,7 @@
 import { createPdfiumEngine } from '@embedpdf/engines/pdfium-worker-engine';
 import { MatchFlag, PdfAnnotationSubtype, PdfActionType, Task, PdfErrorCode, type PdfErrorReason, type PdfDocumentObject, type SearchResult, type PdfLinkAnnoObject } from '@embedpdf/models';
 import wasmUrl from '@embedpdf/pdfium/pdfium.wasm?url';
+import { closeChars } from './text-chars';
 
 /** A link on a page, in page points: a page of this file, or a web or mail address. */
 export interface PageLink { x: number; y: number; w: number; h: number; page?: number; uri?: string }
@@ -154,6 +155,7 @@ export class Renderer {
 
   async close(docId: string) {
     this.files.delete(docId);
+    closeChars(`${docId}@`);
     const have = this.loaded.get(docId);
     this.wanted.delete(docId);
     this.loaded.delete(docId);
