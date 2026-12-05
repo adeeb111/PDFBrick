@@ -220,9 +220,12 @@ export async function saveBack(id: string): Promise<boolean> {
   if (o.kind === 'pptx' && !Array.from({ length: controller.current(id).pageCount }, (_, i) => drawings.page(id, i)).some(p => p.slide)) { forgetOrigin(id); return false; }
   const version = drawings.version(id), rev = controller.current(id);
   let bytes: Uint8Array, notes: string[] = [];
-  if (o.kind === 'docx') bytes = await wordBytes(id);
-  else ({ bytes, notes } = await pptBytes(id));
-  if (!(await saveOffice(o, bytes, docLosses(id)))) return false;
+  /* (a file PDFBrick could not write back is said, never left to fail without a word) */
+  try {
+    if (o.kind === 'docx') bytes = await wordBytes(id);
+    else ({ bytes, notes } = await pptBytes(id));
+    if (!(await saveOffice(o, bytes, docLosses(id)))) return false;
+  } catch (e) { toast(notSaved(e), 'bad'); return false; }
   /* saved as it was when the bytes were made: a change typed while it was writing stays unsaved */
   drawings.markSaved(id, version);
   if (controller.current(id).id === rev.id) controller.get(id).savedRevisionId = rev.id;

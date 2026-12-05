@@ -16,7 +16,9 @@ type Parts = Record<string, Uint8Array>;
 const txt = (p: Parts, n: string) => (p[n] ? strFromU8(p[n]) : '');
 const set = (p: Parts, n: string, s: string) => { p[n] = strToU8(s); };
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const unesc = (s: string) => s.replace(/&(lt|gt|quot|apos|amp|#\d+|#x[0-9a-f]+);/gi, (_m, e: string) => ({ lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' } as Record<string, string>)[e.toLowerCase()] ?? (e[1] === 'x' || e[1] === 'X' ? String.fromCodePoint(parseInt(e.slice(2), 16)) : String.fromCodePoint(Number(e.slice(1)))));
+/** A character by its number; a number no character has stays written as it was. */
+const cp = (n: number, as: string) => (Number.isInteger(n) && n >= 0 && n <= 0x10ffff ? String.fromCodePoint(n) : as);
+const unesc = (s: string) => s.replace(/&(lt|gt|quot|apos|amp|#\d+|#x[0-9a-f]+);/gi, (_m, e: string) => ({ lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' } as Record<string, string>)[e.toLowerCase()] ?? (e[1] === 'x' || e[1] === 'X' ? cp(parseInt(e.slice(2), 16), _m) : cp(Number(e.slice(1)), _m)));
 /** An attribute's value from a tag, in either kind of quotes, with its character references read. */
 const attr = (tag: string, name: string) => { const m = new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`).exec(tag); return m ? unesc(m[1] ?? m[2]) : undefined; };
 

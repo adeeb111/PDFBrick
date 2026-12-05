@@ -141,11 +141,20 @@ const putCaret = (box: HTMLElement, at: number) => {
   }
 };
 const boxOf = (n: Node, root: HTMLElement) => { const e = elOf(n)?.closest<HTMLElement>('[contenteditable="true"]'); return e && root.contains(e) ? e : root; };
+/* A change this module made (or one it took a step for before the browser made it). Any other change to a box (typing
+   with tracking off, formatting) makes its tracked steps out of date: they are dropped, so Ctrl+Z goes to the
+   browser's own undo and never puts back an old copy over later work. */
+let ours = false, expected: HTMLElement | null = null;
 function remember(box: HTMLElement, kind: string) {
   const h = hist.get(box) ?? { undo: [], redo: [], at: 0, kind: '' };
   hist.set(box, h);
   const now = Date.now();
-  if (!(kind === 'type' && h.kind === 'type' && now - h.at < 1500)) { h.undo.push({ html: box.innerHTML, caret: caretIn(box) }); if (h.undo.length > 200) h.undo.shift(); }
+  if (!(kind === 'type' && h.kind === 'type' && now - h.at < 1500)) {
+    h.undo.push({ html: box.innerHTML, caret: caretIn(box) });
+    /* (at most 200 steps, and no more than about 25 million characters of them: a document with pictures is large) */
+    let size = h.undo.reduce((n, x) => n + x.html.length, 0);
+    while (h.undo.length > 1 && (h.undo.length > 200 || size > 25_000_000)) size -= h.undo.shift()!.html.length;
+  }
   h.redo = []; h.at = now; h.kind = kind;
 }
 /** Undoes (or redoes) one step made while tracking in the box the cursor is in. False when there is none (the
@@ -157,7 +166,7 @@ export function undoTracked(root: HTMLElement, redo = false): boolean {
   if (!box || !h || !from?.length) return false;
   to!.push({ html: box.innerHTML, caret: caretIn(box) });
   const s = from.pop()!; box.innerHTML = s.html; putCaret(box, s.caret); h.kind = '';
-  box.dispatchEvent(new Event('input', { bubbles: true }));
+  ours = true; try { box.dispatchEvent(new Event('input', { bubbles: true })); } finally { ours = false; }
   return true;
 }
 
@@ -166,7 +175,9 @@ const DELETE = /^delete(Content|Word|SoftLine|HardLine)(Backward|Forward)$|^dele
 
 /** Records typing and deleting in `root` as tracked changes while `on()` says so. Returns a function that stops it. */
 export function trackEdits(root: HTMLElement, on: () => boolean): () => void {
-  const changed = () => root.dispatchEvent(new Event('input', { bubbles: true }));
+  const changed = () => { ours = true; try { root.dispatchEvent(new Event('input', { bubbles: true })); } finally { ours = false; } };
+  const other = (e: Event) => { if (ours || !(e.target instanceof Node) || !root.contains(e.target)) return; const box = boxOf(e.target, root); if (expected === box) { expected = null; return; } hist.delete(box); };
+  root.addEventListener('input', other, true);
   const handler = (e: InputEvent) => {
     if (!on() || !(e.target instanceof Node) || !root.contains(e.target)) return;
     const sel = getSelection(); if (!sel?.rangeCount) return;
@@ -219,7 +230,7 @@ export function trackEdits(root: HTMLElement, on: () => boolean): () => void {
       return;
     }
     // anything else (a new paragraph, formatting) is done by the editor, and can be undone here too
-    remember(box, 'other');
+    remember(box, 'other'); expected = box;
   };
   /* words put in through an input method (Bengali, Chinese, accents) arrive when the composing ends: they become an
      insertion then */
@@ -235,5 +246,5 @@ export function trackEdits(root: HTMLElement, on: () => boolean): () => void {
   };
   root.addEventListener('beforeinput', handler as EventListener, true);
   root.addEventListener('compositionend', composed as EventListener, true);
-  return () => { root.removeEventListener('beforeinput', handler as EventListener, true); root.removeEventListener('compositionend', composed as EventListener, true); };
+  return () => { root.removeEventListener('beforeinput', handler as EventListener, true); root.removeEventListener('compositionend', composed as EventListener, true); root.removeEventListener('input', other, true); };
 }
