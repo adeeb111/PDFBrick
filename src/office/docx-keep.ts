@@ -153,7 +153,7 @@ function pairRows(fresh: string[], orig: string[]): (number | undefined)[] {
  *  alignment; each row's settings and each cell's borders, fill, margins and alignment where the row is still the
  *  same row and the editor shows the same. What was changed here (width, fitting, style, heading rows, heights, a
  *  cell's borders or fill) stays as written; the editor's light grid on cells is left to the table's own borders. */
-export function restoreTable(fresh: string, orig: string | undefined): string {
+export function restoreTable(fresh: string, orig: string | undefined, same: SameImage = () => false): string {
   if (!orig || nameOf(orig) !== 'w:tbl' || nameOf(fresh) !== 'w:tbl') return fresh;
   const fk = kidsOf(fresh), ok = kidsOf(orig);
   const oPr = ok.find(k => nameOf(k) === 'w:tblPr'), oRows = rowsOf(orig), fRows = fk.filter(k => nameOf(k) === 'w:tr');
@@ -188,16 +188,20 @@ export function restoreTable(fresh: string, orig: string | undefined): string {
     rowKids = rowKids.map(x => {
       if (nameOf(x) !== 'w:tc') return x;
       const oc = oCells[c++], fPr = kid(x, 'w:tcPr'), oPr2 = kid(oc, 'w:tcPr');
-      if (!fPr || !oPr2) return noGrid(x);
+      if (!oc) return noGrid(x);
       /* the cell's borders and fill as Word wrote them while they show the same; its margins and alignment always */
       const take = ['w:cnfStyle', 'w:noWrap', 'w:tcMar', 'w:textDirection', 'w:tcFitText', 'w:vAlign', 'w:hideMark'];
       if (sameGrid) take.push('w:tcW');
       if (sides(oPr2) === sides(fPr)) take.push('w:tcBorders');
       if (fill(oPr2) === fill(fPr)) take.push('w:shd');
-      const pr = withKids(fPr, oPr2, take, TCPR);
+      const pr = fPr ? withKids(fPr, oPr2 ?? '<w:tcPr/>', take, TCPR) : '';
       /* (a table in the cell gets its own look back too) */
       const inner = kidsOf(oc).find(y => nameOf(y) === 'w:tbl'), t = kidsOf(x).find(y => nameOf(y) === 'w:tbl');
-      return noGrid(make(x, kidsOf(x).map(y => (y === fPr ? pr : y === t ? restoreTable(y, inner) : y))));
+      let body = kidsOf(x).filter(y => y !== fPr).map(y => (y === t ? restoreTable(y, inner, same) : y)).join('');
+      /* (a paragraph in the cell holding floating boxes or pictures: they stay floating, as in the body) */
+      const oParas = kidsOf(oc).filter(y => nameOf(y) === 'w:p'), fl = oParas.filter(y => /<w:txbxContent\b|<wp:anchor\b/.test(y));
+      if (fl.length === 1) body = floatBack(body, fl[0], same, oParas.indexOf(fl[0]));
+      return noGrid(make(x, [...(pr ? [pr] : []), ...childrenOf(body)]));
     });
     return make(k, rowKids);
   });
@@ -229,7 +233,7 @@ export function around(made: string, orig: string | undefined, same: SameImage =
   if (!orig) return made;
   const kids = childrenOf(made);
   const firstTbl = (xs: string[]) => xs.findIndex(k => nameOf(k) === 'w:tbl');
-  if (nameOf(orig) === 'w:tbl') { const t = firstTbl(kids); return kids.map((k, i) => (i === t ? restoreTable(k, orig) : k)).join(''); }
+  if (nameOf(orig) === 'w:tbl') { const t = firstTbl(kids); return kids.map((k, i) => (i === t ? restoreTable(k, orig, same) : k)).join(''); }
   if (nameOf(orig) === 'w:p') return floatBack(made, orig, same);
   if (nameOf(orig) !== 'w:sdt') return made;
   const pr = kid(orig, 'w:sdtPr'), end = kid(orig, 'w:sdtEndPr'), content = kid(orig, 'w:sdtContent');
@@ -240,7 +244,7 @@ export function around(made: string, orig: string | undefined, same: SameImage =
   const pr2 = make(pr, kidsOf(pr).filter(k => !/^(w|w15):dataBinding$/.test(nameOf(k)) && !/^w:(placeholder|showingPlcHdr)$/.test(nameOf(k))));
   /* a table in it keeps its look too; the empty paragraph after a last table goes after the control */
   const oTbl = content ? kidsOf(content).find(k => nameOf(k) === 'w:tbl') : undefined, t = firstTbl(kids);
-  let inner = kids.map((k, i) => (i === t ? restoreTable(k, oTbl) : k)), after = '';
+  let inner = kids.map((k, i) => (i === t ? restoreTable(k, oTbl, same) : k)), after = '';
   if (inner.length > 1 && inner[inner.length - 1] === '<w:p/>' && nameOf(inner[inner.length - 2]) === 'w:tbl') { after = '<w:p/>'; inner = inner.slice(0, -1); }
   return `<w:sdt>${pr2}${end ?? ''}<w:sdtContent>${inner.join('')}</w:sdtContent></w:sdt>${after}`;
 }
@@ -268,52 +272,81 @@ const boxesIn = (run: string) => {
 };
 const isBoxRun = (r: string) => nameOf(r) === 'w:r' && /<w:txbxContent\b/.test(r);
 const isFloatPic = (r: string) => nameOf(r) === 'w:r' && /<wp:anchor\b/.test(r) && /<pic:pic\b/.test(r) && !/<w:txbxContent\b/.test(r);
-const isPic = (r: string) => nameOf(r) === 'w:r' && /<w:drawing\b/.test(r) && /<pic:pic\b/.test(r) && !/<w:txbxContent\b/.test(r);
 const embedOf = (x: string) => /\br:embed="([^"]+)"/.exec(x)?.[1] ?? '';
-const sizeOf = (x: string) => { const m = /<wp:extent\b[^>]*\bcx="(\d+)"[^>]*\bcy="(\d+)"/.exec(x); return m ? [Number(m[1]), Number(m[2])] : [0, 0]; };
+/* a box's text, to pair boxes written here with the file's */
+const boxText = (x: string) => textOf(x.replace(/<mc:Fallback\b[\s\S]*?<\/mc:Fallback>/g, ''));
+/* the older copy of a box (VML) holds text only: pictures and boxes in it would be a second copy of each */
+const plain = (x: string) => { let o = x; for (const n of ['mc:AlternateContent', 'w:drawing', 'w:pict', 'w:object']) { const sp = spans(o, n); o = replaceSpans(o, sp, sp.map(() => '')); } return o; };
+
+/* boxes written here paired with the file's, by their text, then in order between those (as rows are) */
+function pairBoxes(made: string[], orig: string[]): (number | undefined)[] {
+  const pair: (number | undefined)[] = made.map(() => undefined), used = new Set<number>();
+  made.forEach((m, i) => { const j = orig.findIndex((o, k) => !used.has(k) && boxText(o) === boxText(m)); if (j >= 0) { pair[i] = j; used.add(j); } });
+  /* the rest: by place, where as many are left on each side */
+  const fm = made.map((_, i) => i).filter(i => pair[i] === undefined), fo = orig.map((_, j) => j).filter(j => !used.has(j));
+  if (fm.length === fo.length) fm.forEach((i, k) => { pair[i] = fo[k]; });
+  return pair;
+}
 
 /** A paragraph written new here, with its floating text boxes and pictures put back where Word had them: each box's
- *  anchor, position and wrapping as in the file, holding the text as it is now; each floating picture as in the file
- *  (at its new size, when it was resized here). When the boxes or pictures do not match one for one (one added or
- *  taken away here), all is as written. */
-export function floatBack(made: string, orig: string, same: SameImage): string {
+ *  anchor, position and wrapping as in the file, holding the text as it is now (a box taken away here goes); each
+ *  floating picture still floating as read (not given another wrapping here) as in the file, at its new size when
+ *  resized here. What cannot be paired (a box added here) is as written. host: which paragraph written here (of
+ *  those that are not boxes) the original is. */
+export function floatBack(made: string, orig: string, same: SameImage, host = 0): string {
   const oRuns = kidsOf(orig), kids = childrenOf(made);
-  /* the text boxes: the original's box runs, each holding the boxes written here in their order */
-  const oBoxRuns = oRuns.filter(isBoxRun), boxParas = kids.filter(k => nameOf(k) === 'w:p' && /<w:txbxContent\b/.test(k));
   let out = kids;
+  /* the text boxes */
+  const oBoxRuns = oRuns.filter(isBoxRun), boxParas = kids.filter(k => nameOf(k) === 'w:p' && /<w:txbxContent\b/.test(k) && !kidsOf(k).some(r => nameOf(r) === 'w:r' && !/<w:txbxContent\b/.test(r) && textOf(r)));
   if (oBoxRuns.length) {
-    const want = oBoxRuns.reduce((a, r) => a + boxesIn(r).shown.length, 0);
+    const oBoxes = oBoxRuns.flatMap((r, ri) => boxesIn(r).shown.map(x => ({ ri, xml: r.slice(x.at, x.end) })));
     const fresh = boxParas.map(bp => { const sp = spans(bp, 'w:txbxContent'); return sp.length === 1 ? bp.slice(sp[0].at, sp[0].end) : ''; });
-    if (want && fresh.length === want && fresh.every(Boolean)) {
-      let k = 0;
-      const runs = oBoxRuns.map(r => {
-        const b = boxesIn(r), mine = fresh.slice(k, k + b.shown.length); k += b.shown.length;
-        /* (the older copy gets the same text, where it has as many boxes) */
-        const all = [...b.shown.map((x, i) => ({ ...x, by: mine[i] })), ...(b.old.length === b.shown.length ? b.old.map((x, i) => ({ ...x, by: mine[i] })) : [])].sort((p, q) => p.at - q.at);
-        return replaceSpans(r, all, all.map(x => x.by));
+    const pair = pairBoxes(fresh, oBoxes.map(b => b.xml)), got = new Map<number, string>();
+    pair.forEach((j, i) => { if (j !== undefined && fresh[i]) got.set(j, fresh[i]); });
+    /* each of the file's box runs: all its boxes paired (filled with their text now), none (taken away), or else as
+       written (a group partly taken away) */
+    const whole = oBoxRuns.every((_r, ri) => { const mine = oBoxes.map((b, j) => (b.ri === ri ? got.has(j) : null)).filter(v => v !== null); return mine.every(Boolean) || mine.every(v => !v); });
+    if (got.size && whole) {
+      const runs: { run: string; before: number }[] = [];
+      let j0 = 0;
+      oBoxRuns.forEach(r => {
+        const b = boxesIn(r), mine = b.shown.map((_, k) => got.get(j0 + k)); j0 += b.shown.length;
+        if (mine.every(v => v === undefined)) return;
+        const all = [...b.shown.map((x, i) => ({ ...x, by: mine[i]! })), ...(b.old.length === b.shown.length ? b.old.map((x, i) => ({ ...x, by: plain(mine[i]!) })) : [])].sort((p, q) => p.at - q.at);
+        /* (where it was in the paragraph's text) */
+        const before = textOf(oRuns.slice(0, oRuns.indexOf(r)).join('')).length;
+        runs.push({ run: replaceSpans(r, all, all.map(x => x.by)), before });
       });
-      out = kids.filter(k2 => !boxParas.includes(k2));
-      const host = out.findIndex(k2 => nameOf(k2) === 'w:p');
-      if (host >= 0) { const h = out[host], hk = kidsOf(h), at = hk.findIndex(x => nameOf(x) !== 'w:pPr'); out[host] = make(h, at < 0 ? [...hk, ...runs] : [...hk.slice(0, at), ...runs, ...hk.slice(at)]); }
-      else { const pPr = kid(orig, 'w:pPr'); out = [`<w:p>${pPr ?? ''}${runs.join('')}</w:p>`, ...out]; }
+      const keepParas = new Set(pair.map((j, i) => (j === undefined || !fresh[i] ? boxParas[i] : '')).filter(Boolean));
+      out = kids.filter(k2 => !boxParas.includes(k2) || keepParas.has(k2));
+      const paras = out.map((k2, i) => (nameOf(k2) === 'w:p' && !boxParas.includes(k2) ? i : -1)).filter(i => i >= 0), hi = paras[Math.min(host, paras.length - 1)];
+      if (hi !== undefined && hi >= 0) {
+        let hk = kidsOf(out[hi]);
+        for (const { run, before } of runs) {
+          let n = 0, at = hk.findIndex(x => nameOf(x) !== 'w:pPr'); if (at < 0) at = hk.length;
+          if (before > 0) for (let i = at; i < hk.length; i++) { n += textOf(hk[i]).length; at = i + 1; if (n >= before) break; }
+          hk = [...hk.slice(0, at), run, ...hk.slice(at)];
+        }
+        out[hi] = make(out[hi], hk);
+      } else { const pPr = kid(orig, 'w:pPr'); out = [`<w:p>${pPr ?? ''}${runs.map(r => r.run).join('')}</w:p>`, ...out]; }
     }
   }
-  /* the floating pictures: in the paragraph written here, its pictures one for one with the original's */
-  const oPics = oRuns.filter(isPic);
-  if (oPics.some(isFloatPic)) {
-    const host = out.findIndex(k2 => nameOf(k2) === 'w:p' && /<pic:pic\b/.test(k2));
-    if (host >= 0) {
-      const hk = kidsOf(out[host]), fPics = hk.filter(isPic);
-      if (fPics.length === oPics.length && oPics.every((o, i) => same(embedOf(o), embedOf(fPics[i])))) {
-        out[host] = make(out[host], hk.map(x => {
-          const i = fPics.indexOf(x); if (i < 0 || !isFloatPic(oPics[i])) return x;
-          /* (resized here: the new size, on the anchor and on the picture) */
-          const [ow, oh] = sizeOf(oPics[i]), [fw, fh] = sizeOf(x);
-          if (!fw || !ow || (Math.abs(fw - ow) <= ow * 0.02 && Math.abs(fh - oh) <= oh * 0.02)) return oPics[i];
-          return oPics[i].replace(/(<wp:extent\b[^>]*\bcx=")\d+("[^>]*\bcy=")\d+/, `$1${fw}$2${fh}`).replace(/(<a:ext\b[^>]*\bcx=")\d+("[^>]*\bcy=")\d+/, `$1${fw}$2${fh}`);
-        }));
-      }
-    }
-  }
+  /* the floating pictures: each picture written here still floating as read (marked so) goes back as the file had it,
+     paired by its image; resized here, at the new size */
+  const oFloat = oRuns.filter(isFloatPic), taken = new Set<number>();
+  if (oFloat.length) out = out.map(k2 => {
+    if (nameOf(k2) !== 'w:p' || !/<!--PBF:/.test(k2)) return k2;
+    const sp = spans(k2, 'w:r').filter(x => /^<w:r\b[^>]*>\s*<!--PBF:/.test(k2.slice(x.at, x.end)));
+    const by = sp.map(x => {
+      const r = k2.slice(x.at, x.end), ratio = Number(/<!--PBF:([\d.]+)-->/.exec(r)?.[1] ?? 1);
+      const j = oFloat.findIndex((o, i) => !taken.has(i) && same(embedOf(o), embedOf(r)));
+      if (j < 0) return r;
+      taken.add(j);
+      if (!(ratio > 0) || Math.abs(ratio - 1) <= 0.01) return oFloat[j];
+      const scale = (_m: string, a: string, cx: string, b2: string, cy: string) => `${a}${Math.round(Number(cx) * ratio)}${b2}${Math.round(Number(cy) * ratio)}`;
+      return oFloat[j].replace(/(<wp:extent\b[^>]*\bcx=")(\d+)("[^>]*\bcy=")(\d+)/, scale).replace(/(<a:ext\b[^>]*\bcx=")(\d+)("[^>]*\bcy=")(\d+)/g, scale);
+    });
+    return replaceSpans(k2, sp, by);
+  });
   return out.join('');
 }
