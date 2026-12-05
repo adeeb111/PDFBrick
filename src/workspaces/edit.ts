@@ -2,6 +2,7 @@
 // Styles groups, Word tables, pictures, and replacing the PDF's own text. Text boxes are stored
 // with the drawing layer, so "Keep editable" reopens them and "Flatten" makes them page content.
 import { state, controller, renderer, refresh, shownName, decks } from '../app/state';
+import { undoByWords } from '../text/undo-words';
 import { esc, $, toast } from '../app/dom';
 import { drawings } from '../draw/store';
 import { toPrims, toSvg } from '../draw/display';
@@ -356,15 +357,6 @@ async function loadPage() {
 }
 
 /** In a document the sheet grows with the text; dashed lines show where pages will break. */
-/** Ends the browser's typing step, so the next letters are a step of their own for Ctrl+Z (changing any text on the
- *  page does it; a hidden one of our own is changed). */
-function endTypingStep() {
-  let cut = root?.querySelector<HTMLElement>('.undocut');
-  /* (made with text in it: its first change from nothing does not end the step) */
-  if (!cut && root) { cut = document.createElement('span'); cut.className = 'undocut'; cut.hidden = true; cut.setAttribute('aria-hidden', 'true'); cut.textContent = '0'; root.append(cut); }
-  if (cut) cut.textContent = cut.textContent === '1' ? '0' : '1';
-}
-
 function sizeDocument() {
   const f = flowFrame(page());
   const box = $('.editpage', root)!;
@@ -445,26 +437,9 @@ function renderFrames() {
 
 function wireFrame(box: HTMLElement, id: string) {
   const ed = box.querySelector<HTMLElement>('.ork-frame')!;
-  ed.addEventListener('input', e => {
-    schedule(id); if (docMode()) sizeDocument();
-    /* (a new paragraph is a step of its own, and so is what is typed into it) */
-    const ie = e as InputEvent;
-    if (ie.inputType === 'insertParagraph' || ie.inputType === 'insertLineBreak') { endTypingStep(); typed = { word: false, sep: false }; }
-  });
-  /* Ctrl+Z takes back a word at a time, as Word does: a word with the spaces and marks after it is one step. The
-     browser's typing step is ended just before a word that follows a word and its spaces (not before a space typed
-     first, after the cursor moved: " X" is one step) */
-  let typed = { word: false, sep: false };
-  ed.addEventListener('beforeinput', e => {
-    if (e.inputType !== 'insertText' || !e.data) { if (e.inputType === 'insertParagraph' || e.inputType === 'insertLineBreak') endTypingStep(); typed = { word: false, sep: false }; return; }
-    const word = /[^\s\u00a0\p{P}]/u.test(e.data.charAt(0));
-    if (word && typed.word && typed.sep) { endTypingStep(); typed = { word: false, sep: false }; }
-    if (/[^\s\u00a0\p{P}]/u.test(e.data)) typed.word = true;
-    if (/[\s\u00a0\p{P}]$/u.test(e.data)) typed.sep = true; else if (word) typed.sep = false;
-  });
-  /* (the cursor moved by hand: what is typed next starts afresh) */
-  ed.addEventListener('pointerdown', () => { typed = { word: false, sep: false }; });
-  ed.addEventListener('keydown', e => { if (/^(Arrow|Home|End|Page)/.test(e.key)) typed = { word: false, sep: false }; });
+  ed.addEventListener('input', () => { schedule(id); if (docMode()) sizeDocument(); });
+  /* Ctrl+Z takes back a word at a time, as Word does */
+  undoByWords(ed, root);
   ed.addEventListener('focusout', e => {
     if (box.contains(e.relatedTarget as Node)) return;
     // colour code blocks once typing is done here, so the cursor never jumps while typing
@@ -486,8 +461,11 @@ function wireFrame(box: HTMLElement, id: string) {
     if (e.inputType === 'insertText' && e.data) {
       e.preventDefault();
       /* (a space typed there is a fixed one, as the browser makes it, or the line would hide it and put the next letter back in the mark) */
-      const tx = document.createTextNode(e.data.replace(/ /g, '\u00a0')); sup.after(tx); r.setStart(tx, tx.data.length);
-      r.collapse(true); sel.removeAllRanges(); sel.addRange(r); ed.dispatchEvent(new Event('input', { bubbles: true }));
+      /* (put in as the browser's own typing, after the mark, so Ctrl+Z takes it back) */
+      const tx = document.createTextNode('\u200b'); sup.after(tx); r.setStart(tx, 1); r.setEnd(tx, 1);
+      sel.removeAllRanges(); sel.addRange(r);
+      /* (an empty-looking mark holds the place; it is not kept when the text is saved: text/sanitize.ts) */
+      document.execCommand('insertText', false, e.data.replace(/ /g, '\u00a0'));
       return;
     }
     r.setStartAfter(sup); r.collapse(true); sel.removeAllRanges(); sel.addRange(r);

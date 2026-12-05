@@ -126,7 +126,7 @@ function markDeleted(r: Range, root: HTMLElement): Node | null | false {
 /* Undo while tracking: the changes are made to the page directly (the browser's own undo does not know them), so each
    box keeps its own steps; typing in one go is one step. */
 type Snap = { html: string; caret: number };
-const hist = new WeakMap<HTMLElement, { undo: Snap[]; redo: Snap[]; at: number; kind: string }>();
+const hist = new WeakMap<HTMLElement, { undo: Snap[]; redo: Snap[]; at: number; kind: string; word: boolean; sep: boolean }>();
 const caretIn = (box: HTMLElement) => {
   const sel = getSelection(); if (!sel?.rangeCount) return 0;
   const r = document.createRange(); r.selectNodeContents(box);
@@ -145,11 +145,16 @@ const boxOf = (n: Node, root: HTMLElement) => { const e = elOf(n)?.closest<HTMLE
    with tracking off, formatting) makes its tracked steps out of date: they are dropped, so Ctrl+Z goes to the
    browser's own undo and never puts back an old copy over later work. */
 let ours = false, expected: HTMLElement | null = null;
-function remember(box: HTMLElement, kind: string) {
-  const h = hist.get(box) ?? { undo: [], redo: [], at: 0, kind: '' };
+function remember(box: HTMLElement, kind: string, text = '') {
+  const h = hist.get(box) ?? { undo: [], redo: [], at: 0, kind: '', word: false, sep: false };
   hist.set(box, h);
   const now = Date.now();
-  if (!(kind === 'type' && h.kind === 'type' && now - h.at < 1500)) {
+  /* typing is one step a word at a time, as Word does: a word with the spaces and marks after it; deleting letter by
+     letter in one go is one step */
+  const word = /[^\s\u00a0\p{P}]/u.test(text.charAt(0)), newWord = kind === 'type' && word && h.word && h.sep;
+  if (kind !== 'type' || h.kind !== 'type') { h.word = false; h.sep = false; }
+  if (kind === 'type') { if (newWord) { h.word = false; h.sep = false; } if (/[^\s\u00a0\p{P}]/u.test(text)) h.word = true; if (/[\s\u00a0\p{P}]$/u.test(text)) h.sep = true; else if (word) h.sep = false; }
+  if (newWord || !((kind === 'type' || kind === 'delete') && h.kind === kind && now - h.at < 1500)) {
     h.undo.push({ html: box.innerHTML, caret: caretIn(box) });
     /* (at most 200 steps, and no more than about 25 million characters of them: a document with pictures is large) */
     let size = h.undo.reduce((n, x) => n + x.html.length, 0);
@@ -187,7 +192,7 @@ export function trackEdits(root: HTMLElement, on: () => boolean): () => void {
     const caret = (node: Node, offset: number) => { const c = document.createRange(); c.setStart(node, offset); c.collapse(true); sel.removeAllRanges(); sel.addRange(c); };
     if (INSERT.test(e.inputType)) {
       const text = (e.data ?? e.dataTransfer?.getData('text/plain') ?? '').replace(/\r\n?/g, '\n');
-      remember(box, e.inputType === 'insertText' ? 'type' : 'other');
+      remember(box, e.inputType === 'insertText' ? 'type' : 'other', text);
       // typing over a selection marks it deleted first; the new text goes after it
       let at: { node: Node; offset: number } = { node: r.startContainer, offset: r.startOffset };
       if (!r.collapsed) {
