@@ -6,7 +6,7 @@
 import { init } from '@embedpdf/pdfium';
 import wasmUrl from '@embedpdf/pdfium/pdfium.wasm?url';
 
-type Req = { id: number; key: string; bytes?: Uint8Array; page: number };
+type Req = { id: number; key: string; bytes?: Uint8Array; page: number; close?: boolean };
 export type PageChars = { w: number; h: number; rot: number; chars: Char[] } | null;
 export type Char = { u: number; gen: 0 | 1; err: 0 | 1; obj: number; l: number; r: number; b: number; t: number; ox: number; oy: number; size: number; angle: number; font: number };
 export type FontRef = { name: string; weight: number; italic: boolean; mono: boolean; color: [number, number, number] };
@@ -32,23 +32,29 @@ async function readPage(req: Req): Promise<{ page: PageChars; fonts: FontRef[] }
   }
   const page = M.FPDF_LoadPage(open.doc, req.page);
   if (!page) return { page: null, fonts: [] };
+  /* (boxes from the shown box's corner: a page whose box does not start at 0,0 has its letters' places shifted) */
+  const bb = malloc(16);
+  const shown = M.FPDF_GetPageBoundingBox(page, bb), x0 = shown ? P.getValue(bb, 'float') as number : 0, y0 = shown ? P.getValue(bb + 12, 'float') as number : 0;
+  free(bb);
   const tp = M.FPDFText_LoadPage(page);
   const out: Char[] = [], fonts: FontRef[] = [], fontAt = new Map<string, number>();
   const r = malloc(64), nameBuf = malloc(512);
   try {
     const n = M.FPDFText_CountChars(tp);
     for (let i = 0; i < n; i++) {
-      const u = M.FPDFText_GetUnicode(tp, i);
+      /* (a broken table can give a number past Unicode's last) */
+      const u0 = M.FPDFText_GetUnicode(tp, i), u = u0 > 0x10FFFF || u0 < 0 ? 0xFFFD : u0;
       const box = M.FPDFText_GetCharBox(tp, i, r, r + 8, r + 16, r + 24);
-      const l = box ? P.getValue(r, 'double') : 0, rr = box ? P.getValue(r + 8, 'double') : 0, b = box ? P.getValue(r + 16, 'double') : 0, t = box ? P.getValue(r + 24, 'double') : 0;
-      M.FPDFText_GetCharOrigin(tp, i, r, r + 8);
-      const ox = P.getValue(r, 'double'), oy = P.getValue(r + 8, 'double');
+      const l = box ? P.getValue(r, 'double') - x0 : 0, rr = box ? P.getValue(r + 8, 'double') - x0 : 0, b = box ? P.getValue(r + 16, 'double') - y0 : 0, t = box ? P.getValue(r + 24, 'double') - y0 : 0;
+      /* (no origin: the box's bottom left) */
+      const at = M.FPDFText_GetCharOrigin(tp, i, r, r + 8);
+      const ox = at ? P.getValue(r, 'double') - x0 : l, oy = at ? P.getValue(r + 8, 'double') - y0 : b;
       M.FPDFText_GetMatrix(tp, i, r + 32);
       const m = [0, 1, 2, 3].map(k => P.getValue(r + 32 + 4 * k, 'float') as number);
       const scale = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) || 1;
       /* the font and colour, once for each kind seen */
       const flags = r + 56, len = M.FPDFText_GetFontInfo(tp, i, nameBuf, 512, flags);
-      const name = len > 1 ? P.UTF8ToString(nameBuf) : '', weight = M.FPDFText_GetFontWeight(tp, i), fl = P.getValue(flags, 'i32') as number;
+      const name = len > 1 && len <= 512 ? P.UTF8ToString(nameBuf) : '', weight = M.FPDFText_GetFontWeight(tp, i), fl = P.getValue(flags, 'i32') as number;
       M.FPDFText_GetFillColor(tp, i, r, r + 4, r + 8, r + 12);
       const color: [number, number, number] = [P.getValue(r, 'i32') & 255, P.getValue(r + 4, 'i32') & 255, P.getValue(r + 8, 'i32') & 255];
       const fk = `${name}|${weight}|${fl}|${color.join(',')}`;
@@ -62,6 +68,11 @@ async function readPage(req: Req): Promise<{ page: PageChars; fonts: FontRef[] }
 }
 
 self.onmessage = async (e: MessageEvent<Req>) => {
+  /* a file closed: let go of it */
+  if (e.data.close) {
+    if (open && open.key.startsWith(e.data.key) && ready) { const M = await ready; M.FPDF_CloseDocument(open.doc); M.pdfium.wasmExports.free(open.ptr); open = null; }
+    return;
+  }
   try { const res = await readPage(e.data); (self as unknown as Worker).postMessage({ id: e.data.id, ...res }); }
   catch (err) { (self as unknown as Worker).postMessage({ id: e.data.id, error: (err as Error).message }); }
 };

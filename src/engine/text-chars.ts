@@ -17,9 +17,17 @@ function ask(key: string, page: number, bytes?: Uint8Array): Promise<{ page?: Pa
     worker.onmessage = e => { const f = waiting.get(e.data.id); waiting.delete(e.data.id); f?.(e.data); };
     worker.onerror = () => { for (const f of waiting.values()) f({ error: 'stopped' }); waiting.clear(); worker?.terminate(); worker = null; };
   }
-  const id = ++seq;
-  return new Promise(res => { waiting.set(id, res); worker!.postMessage({ id, key, page, bytes: bytes?.slice() }); });
+  const id = ++seq, copy = bytes?.slice();
+  return new Promise(res => {
+    /* (a page that takes too long is read the engine's way) */
+    const timer = setTimeout(() => { if (waiting.delete(id)) res({ error: 'too long' }); }, 30000);
+    waiting.set(id, r => { clearTimeout(timer); res(r); });
+    worker!.postMessage({ id, key, page, bytes: copy }, copy ? [copy.buffer] : []);
+  });
 }
+
+/** Lets go of a file the reader holds open (its key, or the start of its keys). */
+export function closeChars(key: string) { worker?.postMessage({ id: 0, key, page: 0, close: true }); }
 
 /** The runs of one page of a file (by a key naming that file's revision), or null when they cannot be read this way
  *  (the page engine's own runs are used then). */
@@ -35,13 +43,15 @@ export async function charRunsOf(key: string, bytes: Uint8Array, page: number): 
   } catch { return null; }
 }
 
-/* scripts whose letters join into clusters (Indic, Thai, Lao, Myanmar, Khmer, Arabic, Hebrew, Syriac, Thaana) */
-const JOINED = /[֐-ࣿऀ-෿฀-໿က-႟ក-៿]/;
+/* scripts whose letters join into clusters (Indic, Thai, Lao, Myanmar, Khmer, Arabic, Hebrew, Syriac, Thaana; and
+   Arabic and Hebrew stored as presentation forms) */
+const JOINED = /[\u0590-\u08FF\u0900-\u0DFF\u0E00-\u0EFF\u1000-\u109F\u1780-\u17FF\uFB1D-\uFDFF\uFE70-\uFEFE]/;
 /* Chinese and Japanese, and their punctuation: written without spaces made up between letters (not Korean: it
    spaces its words) */
 const CJK = /[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]/;
 /* a script, roughly: Arabic's blocks as one, otherwise its block of 128 */
 const scriptOf = (u: number) => u >= 0x600 && u < 0x900 ? 0x600 : u >> 7;
+const LATIN = -1;
 const isSpace = (u: number) => u === 32 || u === 0xA0 || u === 9;
 
 /** The runs of a page from its letters: one run for each piece of one text object on one line, in one font. */
@@ -54,8 +64,16 @@ export function buildRuns(pc: NonNullable<PageChars>, fonts: FontRef[]): CharRun
   /* (by script: XeLaTeX writes none in Hindi though Hebrew on the same page has its own) */
   const ownSpaces = new Set<number>();
   cs.forEach((c, i) => {
-    if (!c.gen && isSpace(c.u) && i > 0 && i + 1 < cs.length && JOINED.test(String.fromCodePoint(cs[i - 1].u)) && JOINED.test(String.fromCodePoint(cs[i + 1].u))) ownSpaces.add(scriptOf(cs[i - 1].u)).add(scriptOf(cs[i + 1].u));
+    if (c.gen || !isSpace(c.u) || i === 0 || i + 1 >= cs.length) return;
+    const a = String.fromCodePoint(cs[i - 1].u), b = String.fromCodePoint(cs[i + 1].u);
+    if (JOINED.test(a) && JOINED.test(b)) ownSpaces.add(scriptOf(cs[i - 1].u)).add(scriptOf(cs[i + 1].u));
+    /* (and between Latin or Cyrillic words: a file that spaces those spaces every script's, Chrome and Word do;
+       TeX spaces none) */
+    else if (/\p{L}/u.test(a) && /\p{L}/u.test(b) && !JOINED.test(a) && !JOINED.test(b) && !CJK.test(a) && !CJK.test(b)) ownSpaces.add(LATIN);
   });
+  /* (a page of a joined script alone: spaced anywhere, spaced everywhere) */
+  const latin = cs.some(c => !JOINED.test(String.fromCodePoint(c.u)) && !CJK.test(String.fromCodePoint(c.u)) && /\p{L}/u.test(String.fromCodePoint(c.u)));
+  if (!latin && spaced) ownSpaces.add(LATIN);
   const keep = cs.map((c, i) => {
     if (c.u === 13 || c.u === 10 || c.u === 0 || c.u === 0xFFFE && !c.gen) return false;
     if (!(c.gen && isSpace(c.u))) return true;
@@ -67,11 +85,11 @@ export function buildRuns(pc: NonNullable<PageChars>, fonts: FontRef[]): CharRun
     const a = cs[p], b = cs[n], size = Math.max(a.size, b.size, 1);
     const tight = [a, b].some(x => JOINED.test(String.fromCodePoint(x.u)) || CJK.test(String.fromCodePoint(x.u)));
     /* (a file that writes its own spaces in these scripts has none missing: PDFium's are all made up) */
-    if (tight && (ownSpaces.has(scriptOf(a.u)) || ownSpaces.has(scriptOf(b.u)))) return false;
+    if (tight && (ownSpaces.has(scriptOf(a.u)) || ownSpaces.has(scriptOf(b.u)) || ownSpaces.has(LATIN))) return false;
     const gap = b.l >= a.r ? b.l - a.r : a.l - b.r;
     return gap >= size * (tight ? 0.18 : 0.15);
   });
-  type Piece = { text: string; l: number; r: number; b: number; t: number; sizes: number[]; font: number; obj: number; unmapped: number; oy: number; ys: number[] };
+  type Piece = { text: string; l: number; r: number; b: number; t: number; sizes: number[]; font: number; obj: number; unmapped: number; oy: number; ys: number[]; turned: boolean };
   const pieces: Piece[] = [];
   let cur: Piece | null = null, lastY = NaN, last: Char | null = null;
   for (let i = 0; i < cs.length; i++) {
@@ -81,17 +99,22 @@ export function buildRuns(pc: NonNullable<PageChars>, fonts: FontRef[]): CharRun
     const ch = String.fromCodePoint(c.u), box = c.r > c.l || c.t > c.b;
     /* (a made-up space goes with the piece before it) */
     const own = !(c.gen && isSpace(c.u));
-    const newLine = own && box && !isNaN(lastY) && Math.abs(c.oy - lastY) > Math.max(1, c.size * 0.5);
+    /* (turned text, as a paper's side stamp: one piece for each text object, its letters' places along the turn) */
+    const turned = Math.abs(c.angle) > 0.01;
+    const newLine = own && box && !turned && !isNaN(lastY) && Math.abs(c.oy - lastY) > Math.max(1, c.size * 0.5);
     /* (a letter far from the one before, either side, starts a piece of its own: LibreOffice draws an Arabic line's
        closing stop at its far left in the middle of the line's letters) */
-    const far = own && box && !!last && !isSpace(c.u) && Math.min(Math.abs(c.l - last.r), Math.abs(last.l - c.r)) > Math.max(c.size, 1) * 3;
-    if (!cur || (own && (c.obj !== cur.obj || c.font !== cur.font)) || newLine || far) {
-      cur = { text: '', l: Infinity, r: -Infinity, b: Infinity, t: -Infinity, sizes: [], font: c.font, obj: c.obj, unmapped: 0, oy: c.oy, ys: [] };
+    const far = own && box && !turned && !!last && !isSpace(c.u) && Math.min(Math.abs(c.l - last.r), Math.abs(last.l - c.r)) > Math.max(c.size, 1) * 3;
+    if (!cur || (own && (c.obj !== cur.obj || c.font !== cur.font || (box && turned !== cur.turned))) || newLine || far) {
+      cur = { text: '', l: Infinity, r: -Infinity, b: Infinity, t: -Infinity, sizes: [], font: c.font, obj: c.obj, unmapped: 0, oy: c.oy, ys: [], turned };
       pieces.push(cur);
     }
     cur.text += ch;
-    if (box && own) { cur.l = Math.min(cur.l, c.l); cur.r = Math.max(cur.r, c.r); cur.b = Math.min(cur.b, c.b); cur.t = Math.max(cur.t, c.t); cur.sizes.push(c.size); cur.ys.push(c.oy); lastY = c.oy; if (!isSpace(c.u)) last = c; }
+    /* (a piece's box is its letters': a space's box can reach far, as LibreOffice's do) */
+    if (box && own && !isSpace(c.u)) { cur.l = Math.min(cur.l, c.l); cur.r = Math.max(cur.r, c.r); cur.b = Math.min(cur.b, c.b); cur.t = Math.max(cur.t, c.t); cur.sizes.push(c.size); cur.ys.push(c.oy); lastY = c.oy; last = c; }
     if (c.err) cur.unmapped++;
+    /* (right-to-left words a piece each: a comma or a stop drawn apart can then go between them) */
+    if (own && isSpace(c.u) && RTL_LETTER.test(cur.text)) cur = null;
   }
   /* a piece drawn twice at the same place (Chrome's ActualText marks): once */
   const out: Piece[] = [];
@@ -99,7 +122,11 @@ export function buildRuns(pc: NonNullable<PageChars>, fonts: FontRef[]): CharRun
     if (!p.text.trim() || !isFinite(p.l)) { if (out.length && p.text.trim() === '' && !out[out.length - 1].text.endsWith(' ')) out[out.length - 1].text += ' '; continue; }
     /* (Chrome draws a joined cluster's marks as a small glyph of their own, above, carrying the cluster's letters again:
        the same letters, across inside a piece just before; or a small glyph mostly across one, as Thai's marks) */
-    const txt = p.text.trim(), twin = out.slice(-3).find(q => (q.text.trim() === txt || q.text.trim().endsWith(txt)) && (overlap(p, q) > 0.5 || across(p, q) > 0.7 || (p.t - p.b < (q.t - q.b) * 0.5 && across(p, q) > 0.4)));
+    /* (on the same baseline, or just above: a value repeated in the rows of a table is not a twin) */
+    const txt = p.text.trim(), near = (q: Piece) => { const z = Math.max(...q.sizes, 1); return Math.abs(p.oy - q.oy) < z * 0.5 || (p.b > q.b + z * 0.2 && p.b < q.t + z * 0.6); };
+    /* (or a cluster's second glyph, a vowel sign right after it, carrying the cluster's letters again: narrow, touching) */
+    const tail = (q: Piece) => q === out[out.length - 1] && q.text.trim() === txt && p.r - p.l < (q.r - q.l) * 0.6 && Math.abs(p.l - q.r) < Math.max(...q.sizes, 1) * 0.1 && JOINED.test(txt);
+    const twin = out.slice(-3).find(q => (q.text.trim() === txt || q.text.trim().endsWith(txt)) && near(q) && (overlap(p, q) > 0.5 || across(p, q) > 0.7 || (p.t - p.b < (q.t - q.b) * 0.5 && across(p, q) > 0.4) || tail(q)));
     if (twin) continue;
     out.push(p);
   }
@@ -131,28 +158,105 @@ function overlap(a: { l: number; r: number; b: number; t: number }, b: { l: numb
   return small > 0 ? (w * h) / small : 0;
 }
 
-type Placed = { rect: { origin: { x: number }; size: { width: number } }; fontSize: number };
-
-/** One line's pieces in reading order, from the order they were read in: stretches drawn in reading order stay whole
- *  and go in place order, right first on a line mostly right to left. A stretch ends where the next piece starts back
- *  past it, or lands far off (Chrome draws an Arabic line's words in its own order; LibreOffice its closing stop amid
- *  its letters). With each piece, the gap before it and whether it starts a stretch. */
-export function readingOrder<T extends Placed>(parts: T[], rtl: boolean): { r: T; gap: number; start: boolean }[] {
-  const x = (p: T) => p.rect.origin.x, x2 = (p: T) => p.rect.origin.x + p.rect.size.width;
-  const lead = (p: T) => rtl ? -x2(p) : x(p), segs: T[][] = [];
-  for (const p of parts) {
-    const s = segs[segs.length - 1], q = s?.[s.length - 1], apart = q ? Math.max(x(p) - x2(q), x(q) - x2(p)) : 0;
-    if (s && q && lead(p) >= lead(q) - 1 && apart < p.fontSize * 3) s.push(p); else segs.push([p]);
+type Placed = { text: string; rect: { origin: { x: number }; size: { width: number } }; fontSize: number };
+type Kind = 'R' | 'L' | 'D' | 'N';
+const RTL_LETTER = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFE]/u;
+/* a piece's direction by its first strong letter: right to left (Arabic, Hebrew…), left to right, digits, or neither */
+function kindOf(t: string): Kind {
+  for (const ch of t) {
+    if (RTL_LETTER.test(ch) && /\p{L}/u.test(ch)) return 'R';
+    if (/\p{L}/u.test(ch)) return 'L';
   }
-  segs.sort((a, b) => lead(a[0]) - lead(b[0]));
-  const out: { r: T; gap: number; start: boolean }[] = [];
-  segs.forEach((s, k) => s.forEach((p, i) => {
-    /* (between stretches, from the whole stretch before: its pieces can overlap one another) */
-    const prev = i ? [s[i - 1]] : k ? segs[k - 1] : [];
-    const gap = !prev.length ? 0 : rtl ? Math.min(...prev.map(x)) - x2(p) : x(p) - Math.max(...prev.map(x2));
-    out.push({ r: p, gap, start: !i && k > 0 });
-  }));
-  return out;
+  return /\p{Nd}/u.test(t) ? 'D' : 'N';
+}
+const MIRROR: Record<string, string> = { '(': ')', ')': '(', '[': ']', ']': '[', '{': '}', '}': '{', '<': '>', '>': '<', '«': '»', '»': '«' };
+
+/** One line's pieces in reading order, from the order the page drew them (which is the order they are read in, a
+ *  word or a letter at a time). Pieces drawn one after another, going the way their script is written, form a
+ *  stretch; the stretches are put in place order and turned the way the line reads: the line's direction by its first
+ *  letter, right-to-left stretches read right first, left-to-right ones (and numbers) left first, punctuation between
+ *  two stretches going one way with them. With each piece, the gap before it and whether it starts a stretch; on a
+ *  right-to-left stretch, brackets the page drew mirrored are turned back. */
+export function readingOrder<T extends Placed>(parts: T[], hint?: boolean): { order: { r: T; text: string; gap: number; start: boolean }[]; rtl: boolean } {
+  const x = (p: T) => p.rect.origin.x, x2 = (p: T) => p.rect.origin.x + p.rect.size.width;
+  /* the line's way: its first letter's (a line mixing both ways: below) */
+  const lead = parts.find(p => { const k = kindOf(p.text); return k === 'R' || k === 'L'; }), mixed = parts.some(p => kindOf(p.text) === 'R') && parts.some(p => kindOf(p.text) === 'L');
+  let rtl = !!lead && kindOf(lead.text) === 'R';
+  type U = { kind: Kind; ps: T[]; l: number; r: number };
+  const units: U[] = [];
+  /* going on: the next piece starts where the stretch's way leads, not far off */
+  const goes = (u: U, p: T) => {
+    const q = u.ps[u.ps.length - 1], left = u.kind === 'R' || (u.kind === 'N' && rtl);
+    const apart = Math.max(x(p) - x2(q), x(q) - x2(p));
+    return apart < p.fontSize * 3 && (left ? x2(p) <= x2(q) + 1 : x(p) >= x(q) - 1);
+  };
+  for (const p of parts) {
+    const k = kindOf(p.text), u = units[units.length - 1];
+    /* (stops and spaces go on with the stretch before them; a word or a number never joins stops before it: the stop
+       closing an Arabic line is drawn before the number it follows) */
+    const same = u && (k === 'N' || k === u.kind || (k === 'D' && u.kind === 'L') || (k === 'L' && u.kind === 'D'));
+    if (u && same && goes(u, p)) { u.ps.push(p); u.l = Math.min(u.l, x(p)); u.r = Math.max(u.r, x2(p)); }
+    else units.push({ kind: k, ps: [p], l: x(p), r: x2(p) });
+  }
+  /* (a mixed line starting with a left-to-right stretch at its right end: right to left, as an Arabic paragraph
+     opening with "Microsoft Word") */
+  const firstU = units.find(u => u.kind === 'R' || u.kind === 'L'), lineL = Math.min(...units.map(u => u.l)), lineR = Math.max(...units.map(u => u.r)), em = lead?.fontSize ?? 10;
+  if (mixed) {
+    /* (by what the line shows: words of one way at both ends; else the sentence's closing stop at one end, on the left
+       in a right-to-left paragraph; else the margin the line keeps; else its first stretch, at the right end of a
+       right-to-left line) */
+    const byPlace = [...units].sort((a, b) => a.l + a.r - b.l - b.r), ends = byPlace.filter(u => u.kind === 'R' || u.kind === 'L');
+    const pieces = [...parts].sort((a, b) => x(a) - x(b)), stop = (p: T | undefined) => !!p && /^\s*[.!?؟۔]+\s*$/.test(p.text);
+    if (ends.length && ends[0].kind === ends[ends.length - 1].kind) rtl = ends[0].kind === 'R';
+    else if (stop(pieces[0]) !== stop(pieces[pieces.length - 1])) rtl = stop(pieces[0]);
+    else if (hint !== undefined) rtl = hint;
+    else if (firstU?.kind === 'L' && lineR - firstU.r < em * 0.5 && firstU.l - lineL > em * 2) rtl = true;
+  }
+  /* a stop or comma drawn apart, inside a stretch's span: into it, between the words it falls between (LibreOffice
+     draws an Arabic line's commas after its words) */
+  for (const u of [...units]) {
+    if (u.kind !== 'N' || u.ps.map(p => p.text).join('').replace(/\s/g, '').length > 2) continue;
+    const mid = (u.l + u.r) / 2, host = units.find(c => c !== u && c.kind !== 'N' && c.l < mid && c.r > mid && c.ps.length > 1);
+    if (!host) continue;
+    const left = host.kind === 'R', at = host.ps.findIndex(p => left ? x2(p) < mid : x(p) > mid);
+    host.ps.splice(at < 0 ? host.ps.length : at, 0, ...u.ps);
+    units.splice(units.indexOf(u), 1);
+  }
+  /* in place order, left to right */
+  const vis = [...units].sort((a, b) => (a.l + a.r) - (b.l + b.r));
+  const strong = (u: U | undefined) => !u ? undefined : u.kind === 'D' ? 'L' : u.kind === 'N' ? undefined : u.kind;
+  const side = vis.map((u, i) => {
+    if (u.kind !== 'N') return strong(u)!;
+    let a: U | undefined, b: U | undefined;
+    for (let j = i - 1; j >= 0 && !a; j--) if (vis[j].kind !== 'N') a = vis[j];
+    for (let j = i + 1; j < vis.length && !b; j++) if (vis[j].kind !== 'N') b = vis[j];
+    /* (digits read as their line does for what lies between them and a word) */
+    const sa = a?.kind === 'D' ? (rtl ? 'R' : 'L') : strong(a), sb = b?.kind === 'D' ? (rtl ? 'R' : 'L') : strong(b);
+    return sa && sa === sb ? sa : rtl ? 'R' : 'L';
+  });
+  /* runs of one way, in place order; a right-to-left line reads its runs from the right */
+  const runs: { dir: string; us: U[] }[] = [];
+  vis.forEach((u, i) => { const r = runs[runs.length - 1]; if (r && r.dir === side[i]) r.us.push(u); else runs.push({ dir: side[i], us: [u] }); });
+  if (rtl) runs.reverse();
+  const ordered = runs.flatMap(r => r.dir === 'R' ? [...r.us].reverse().map(u => ({ u, dir: 'R' })) : r.us.map(u => ({ u, dir: 'L' })));
+  const order: { r: T; text: string; gap: number; start: boolean }[] = [];
+  let prev: U | null = null;
+  for (const { u, dir } of ordered) {
+    u.ps.forEach((p, i) => {
+      const q = i ? u.ps[i - 1] : null;
+      const gap = q ? Math.max(x(p) - x2(q), x(q) - x2(p)) : prev ? Math.max(u.l - prev.r, prev.l - u.r) : 0;
+      const text = dir === 'R' ? p.text.replace(/[()[\]{}<>«»]/g, c => MIRROR[c]) : p.text;
+      order.push({ r: p, text, gap, start: !i && !!prev });
+    });
+    prev = u;
+  }
+  return { order, rtl };
+}
+
+/** Bold by a font's name, or by its weight when the name says nothing of its style: PDFium's weights are often off
+ *  (an oblique font at 610, a bold one at 455, a regular one at 625). */
+export function isBold(name: string, weight: number) {
+  return /bold|black|heavy|semibold|demi/i.test(name) || (weight >= 700 && !/regular|book|light|medium|normal|italic|oblique|roman/i.test(name));
 }
 
 export type { Char };

@@ -3,7 +3,7 @@
 import { PDFDocument, PDFRawStream, PDFName, PDFDict, PDFArray, PDFNumber, PDFString, PDFHexString } from 'pdf-lib';
 import type { Renderer, Engine } from '../engine/pdfium';
 import type { PdfDocumentObject, PdfTextRun } from '@embedpdf/models';
-import { readingOrder } from '../engine/text-chars';
+import { readingOrder, charRunsOf, closeChars, isBold } from '../engine/text-chars';
 import { scanPage, stripText } from '../core/content';
 
 /** link: the web or mail address a link on the page over this text goes to */
@@ -16,7 +16,8 @@ export interface RPage { w: number; h: number; blocks: Block[]; image?: Uint8Arr
 export interface RDoc { pages: RPage[]; bodySize: number }
 
 /** rank orders a page in two columns: what is above them, the left column, the right one, what is below. */
-interface Line { y: number; base: number; x: number; x2: number; h: number; size: number; runs: PdfTextRun[]; rank?: number; /** the baseline, when read letter by letter (a band: Urdu's words slant) */ bl?: number; bl2?: number }
+interface Line { y: number; base: number; x: number; x2: number; h: number; size: number; runs: PdfTextRun[]; rank?: number; /** the baseline, when read letter by letter (a band: Urdu's words slant) */ bl?: number; bl2?: number;
+  /** read letter by letter: the line reads right to left */ dir?: boolean }
 
 const hex = (c: { red: number; green: number; blue: number }) => [c.red, c.green, c.blue].map(v => v.toString(16).padStart(2, '0')).join('').toUpperCase();
 const cleanFont = (n: string) => n.replace(/^[A-Z]{6}\+/, '').replace(/[,-](Bold|Italic|BoldItalic|Regular|Oblique|BoldOblique|Semibold|Light|Medium).*$/i, '').replace(/(PSMT|PS|MT)$/, '').replace(/([a-z])([A-Z])/g, '$1 $2').trim() || 'Calibri';
@@ -39,6 +40,8 @@ export function toLines(all: PdfTextRun[]): Line[] {
   return out;
 }
 const x0 = (r: PdfTextRun) => r.rect.origin.x, x1 = (r: PdfTextRun) => r.rect.origin.x + r.rect.size.width, y0 = (r: PdfTextRun) => r.rect.origin.y;
+/* a letter, or a cluster of a joined script, on its own */
+const tiny = (t: string) => { const n = t.replace(/\s/g, '').length; return n <= 1 || (n <= 3 && JOINED.test(t)); };
 type Chunk = { x0: number; x1: number; y0: number; runs: PdfTextRun[] };
 /* runs as stretches of text: a run each, or, read letter by letter (Chrome draws Arabic and Tamil a letter or a
    cluster at a time), a line's pieces near one another together */
@@ -48,7 +51,9 @@ function chunksOf(runs: PdfTextRun[]): Chunk[] {
   for (const l of groupLines(runs)) {
     let cur: Chunk | null = null;
     for (const r of [...l.runs].sort((a, b) => x0(a) - x0(b))) {
-      if (cur && x0(r) - cur.x1 < r.fontSize * 1.5) { cur.runs.push(r); cur.x1 = Math.max(cur.x1, x1(r)); cur.y0 = Math.min(cur.y0, y0(r)); }
+      /* (a column's gap is about a letter wide: only a letter or cluster on its own reaches further) */
+      const gap = cur ? x0(r) - cur.x1 : Infinity, small = tiny(r.text) || tiny(cur?.runs.at(-1)?.text ?? 'words');
+      if (cur && (gap < r.fontSize * 0.8 || (small && gap < r.fontSize * 1.5))) { cur.runs.push(r); cur.x1 = Math.max(cur.x1, x1(r)); cur.y0 = Math.min(cur.y0, y0(r)); }
       else out.push(cur = { x0: x0(r), x1: x1(r), y0: y0(r), runs: [r] });
     }
   }
@@ -64,7 +69,9 @@ function twoColumns(all: PdfTextRun[]): PdfTextRun[][] | null {
   let best = -1, cross = Infinity;
   for (let x = minX + W * 0.33; x <= minX + W * 0.67; x += 2) { const n = runs.filter(r => cx0(r) < x && cx1(r) > x).length; if (n < cross) { cross = n; best = x; } }
   const left = runs.filter(r => cx1(r) <= best), right = runs.filter(r => cx0(r) >= best), spans = runs.filter(r => cx0(r) < best && cx1(r) > best);
-  if (left.length < 8 || right.length < 8) return null;
+  /* (read letter by letter, each side's stretches are its lines: fewer than runs) */
+  const least = runs.length < all.length ? 4 : 8;
+  if (left.length < least || right.length < least) return null;
   const top = Math.max(Math.min(...left.map(cy0)), Math.min(...right.map(cy0))), bottom = Math.min(Math.max(...left.map(cy0)), Math.max(...right.map(cy0)));
   // only headings and footers may cross the gutter, above or below the columns; text crossing between them means
   // it is not two columns (a table, a wide picture caption)
@@ -92,26 +99,42 @@ function groupLines(runs: PdfTextRun[]): Line[] {
     const y = r.rect.origin.y, h = r.rect.size.height, mid = y + h / 2, bl = (r as { base?: number }).base;
     /* (read letter by letter: by the baseline, so a comma or a mark whose box is lower or higher stays on its line) */
     const tol = r.fontSize * (/[\u0590-\u08FF]/.test(r.text) ? 0.6 : 0.3);
-    const l = lines.find(L => (bl !== undefined && L.bl !== undefined ? bl > L.bl - tol && bl < (L.bl2 ?? L.bl) + tol && Math.abs(L.size - r.fontSize) < r.fontSize * 0.5 : Math.abs(L.y + L.h / 2 - mid) < Math.max(L.h, h) * 0.45));
+    /* (a smaller piece inside a line's height, off its baseline: an exponent or a footnote mark, in the line) */
+    const l = lines.find(L => (bl !== undefined && L.bl !== undefined ? bl > L.bl - tol && bl < (L.bl2 ?? L.bl) + tol && Math.abs(L.size - r.fontSize) < r.fontSize * 0.5 : Math.abs(L.y + L.h / 2 - mid) < Math.max(L.h, h) * 0.45))
+      ?? (bl !== undefined ? lines.find(L => L.bl !== undefined && r.fontSize < L.size * 0.85 && mid > L.y - L.size * 0.2 && mid < L.y + L.h + L.size * 0.2) : undefined);
     if (l) {
       l.runs.push(r); l.x = Math.min(l.x, r.rect.origin.x); l.x2 = Math.max(l.x2, r.rect.origin.x + r.rect.size.width); l.size = Math.max(l.size, r.fontSize);
       const top = Math.min(l.y, y); l.h = Math.max(l.y + l.h, y + h) - top; l.y = top;
-      if (bl !== undefined && l.bl !== undefined) { l.bl = Math.min(l.bl, bl); l.bl2 = Math.max(l.bl2 ?? bl, bl); }
+      if (bl !== undefined && l.bl !== undefined && Math.abs(l.size - r.fontSize) < r.fontSize * 0.5) { l.bl = Math.min(l.bl, bl); l.bl2 = Math.max(l.bl2 ?? bl, bl); }
     }
     else lines.push({ y, base: y + h, x: r.rect.origin.x, x2: r.rect.origin.x + r.rect.size.width, h, size: r.fontSize, runs: [r], bl, bl2: bl });
   }
   /* (in the order they are read: right to left on a line mostly in Arabic, Hebrew or Urdu) */
+  /* a line of a smaller size inside another's height, beside it: a mark drawn before its line (a footnote's number) */
+  if (exact) {
+    const at = new Map(all.map((r, i) => [r, i]));
+    for (const s of [...lines]) {
+      const host = lines.find(m => m !== s && s.size < m.size * 0.85 && s.y + s.h / 2 > m.y - m.size * 0.2 && s.y + s.h / 2 < m.y + m.h + m.size * 0.2 && Math.max(s.x - m.x2, m.x - s.x2) < m.size);
+      if (!host) continue;
+      host.runs = [...host.runs, ...s.runs].sort((a, b) => at.get(a)! - at.get(b)!);
+      host.x = Math.min(host.x, s.x); host.x2 = Math.max(host.x2, s.x2); const top = Math.min(host.y, s.y); host.h = Math.max(host.y + host.h, s.y + s.h) - top; host.y = top;
+      lines.splice(lines.indexOf(s), 1);
+    }
+  }
+  /* (a line mixing both ways reads the way of the margin it keeps) */
+  const left = Math.min(...lines.map(l => l.x)), right = Math.max(...lines.map(l => l.x2));
   for (const l of lines) {
     if (!exact) { l.runs.sort((a, b) => (rtl(l) ? b.rect.origin.x - a.rect.origin.x : a.rect.origin.x - b.rect.origin.x)); continue; }
-    const order = readingOrder(l.runs, rtl(l));
-    l.runs = order.map(o => o.r);
+    const atL = l.x - left < l.size * 2, atR = right - l.x2 < l.size * 2;
+    const { order, rtl: dir } = readingOrder(l.runs, atR && !atL ? true : atL && !atR ? false : undefined);
+    l.runs = order.map(o => o.r); l.dir = dir;
     for (const o of order) placed.set(o.r, o);
   }
   return lines.sort((a, b) => a.y - b.y);
 }
 
 /* the gap before a piece read letter by letter, in reading order, and whether it starts a stretch */
-const placed = new WeakMap<PdfTextRun, { gap: number; start: boolean }>();
+const placed = new WeakMap<PdfTextRun, { gap: number; start: boolean; text: string }>();
 
 /** Splits a line where the gap between runs is wide: those are table cells. */
 function cells(l: Line): { x: number; x2: number; text: string }[] {
@@ -185,7 +208,7 @@ export function toParas(lines: Line[], pageW: number, body: number): Para[] {
     if (!cur) return;
     const ls = cur.lines, spans: Span[] = [];
     ls.forEach((l, li) => l.runs.forEach((r, ri) => {
-      const sp: Span = { text: r.text, link: (r as LinkedRun).link, size: r.fontSize, bold: r.font.weight >= 600 || /bold|black|heavy/i.test(r.font.name), italic: r.font.italic || /italic|oblique/i.test(r.font.name), color: hex(r.color), font: cleanFont(r.font.familyName || r.font.name) };
+      const sp: Span = { text: placed.get(r)?.text ?? r.text, link: (r as LinkedRun).link, size: r.fontSize, bold: 'exact' in r ? isBold(r.font.name, r.font.weight) : r.font.weight >= 600 || /bold|black|heavy/i.test(r.font.name), italic: r.font.italic || /italic|oblique/i.test(r.font.name), color: hex(r.color), font: cleanFont(r.font.familyName || r.font.name) };
       const prev = spans[spans.length - 1];
       // a word broken at the line's end (soft hyphen) joins up without its hyphen
       const before = l.runs[ri - 1], at = placed.get(r), gap = at ? at.gap : before ? (rtl(l) ? before.rect.origin.x - (r.rect.origin.x + r.rect.size.width) : r.rect.origin.x - (before.rect.origin.x + before.rect.size.width)) : 0;
@@ -193,9 +216,11 @@ export function toParas(lines: Line[], pageW: number, body: number): Para[] {
          with spaces, never between the pieces of a Bangla or Hindi word) */
       const exact = 'exact' in r && before && 'exact' in before, joinedHere = JOINED.test(before?.text.slice(-1) ?? '') && JOINED.test(r.text.charAt(0));
       const cjk = CJK1.test((before?.text.slice(-1) ?? '') + r.text.charAt(0)), own = (r as { spaced?: boolean }).spaced;
-      const rl = rtl(l), start = !!at?.start;
-      const inLine = !before || /\s$/.test(before.text) || /^\s/.test(r.text) ? '' : exact ? (!cjk && (!joinedHere || rl) && gap > r.fontSize * (start ? 0.15 : 0.2) && (!own || start || gap > r.fontSize * 0.6) ? ' ' : '') : gap > r.fontSize * 0.15 ? ' ' : '';
+      const start = !!at?.start;
+      const inLine = !before || /\s$/.test(before.text) || /^\s/.test(r.text) ? '' : exact ? (!cjk && !/^[.,:;!?،؛۔)\]}%]/.test(sp.text) && (!joinedHere || /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFE]/.test(before?.text.slice(-1) ?? '')) && gap > r.fontSize * (joinedHere ? (start ? 0.25 : 0.3) : start ? 0.15 : 0.2) && (!own || start || gap > r.fontSize * 0.3) ? ' ' : '') : gap > r.fontSize * 0.15 ? ' ' : '';
       const join = ri === 0 ? (li ? (prev?.text.endsWith('-') || prev?.text.endsWith('\u00AD') || CJKS.test((prev?.text.slice(-1) ?? '') + r.text.charAt(0)) ? '' : ' ') : '') : inLine;
+      /* (one space where two pieces each bring one) */
+      if (((prev?.text ?? '') + join).endsWith(' ') && sp.text.startsWith(' ')) sp.text = sp.text.trimStart();
       if (prev && prev.link === sp.link && prev.bold === sp.bold && prev.italic === sp.italic && prev.color === sp.color && Math.abs(prev.size - sp.size) < 0.3 && prev.font === sp.font) prev.text += join + sp.text;
       else { if (prev && join) prev.text += join; spans.push(sp); }
     }));
@@ -251,7 +276,7 @@ export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: 
       const pg = doc.pages[i];
       /* the letters read one by one (text-chars.ts: the file's own spaces, true sizes, no doubled pieces); else the
          page engine's runs */
-      const runs = (await (await import('../engine/text-chars')).charRunsOf(fileKey, bytes, i)) ?? (await e.getPageTextRuns(doc, pg).toPromise()).runs;
+      const runs = (await charRunsOf(fileKey, bytes, i)) ?? (await e.getPageTextRuns(doc, pg).toPromise()).runs;
       linkRuns(runs, uriLinks(pdf, i, pg.size.height));
       runs.forEach(q => { const n = q.text.trim().length; if (n) { const k = Math.round(q.fontSize * 2) / 2; freq.set(k, (freq.get(k) ?? 0) + n); } });
       const lines = toLines(runs);
@@ -260,6 +285,7 @@ export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: 
       perPage.push({ lines, w: pg.size.width, h: pg.size.height });
     }
     for (const rd of readers.values()) void rd.then(x => x.done()).catch(() => {});
+    closeChars(fileKey);
     const body = [...freq].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 11;
     for (let i = 0; i < perPage.length; i++) {
       progress?.(perPage.length + i, perPage.length * 2);
@@ -323,8 +349,9 @@ async function readBrokenIndic(r: Renderer, e: Engine, doc: PdfDocumentObject, i
 /* scripts whose letters join (no space between a word's pieces), and lines mostly right to left */
 /* Chinese and Japanese: no space between lines or pieces (both ends in it) or at either end of a gap (one end) */
 const CJKS = /^[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]{2}$/u, CJK1 = /[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]/;
-const JOINED = /[\u0590-\u08FF\u0900-\u0DFF\u0E00-\u0EFF\u1000-\u109F\u1780-\u17FF]/;
-function rtl(l: { runs: { text: string }[] }) {
+const JOINED = /[\u0590-\u08FF\u0900-\u0DFF\u0E00-\u0EFF\u1000-\u109F\u1780-\u17FF\uFB1D-\uFDFF\uFE70-\uFEFE]/;
+function rtl(l: { runs: { text: string }[]; dir?: boolean }) {
+  if (l.dir !== undefined) return l.dir;
   const t = l.runs.map(r => r.text).join(''), r = (t.match(/[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/g) ?? []).length, a = (t.match(/\p{L}/gu) ?? []).length;
   return r > 0 && r * 2 >= a;
 }

@@ -65,8 +65,8 @@ describe('letter-by-letter runs and lines', () => {
   });
   it('orders left-to-right pieces by place when drawn out of order', () => {
     const r = (t: string, x: number, w: number) => ({ text: t, rect: { origin: { x, y: 0 }, size: { width: w, height: 10 } }, fontSize: 10 });
-    const o = readingOrder([r('world', 60, 25), r('hello', 10, 25)], false);
-    expect(o.map(p => p.r.text)).toEqual(['hello', 'world']);
+    const { order: o, rtl } = readingOrder([r('world', 60, 25), r('hello', 10, 25)]);
+    expect(o.map(p => p.r.text)).toEqual(['hello', 'world']); expect(rtl).toBe(false);
     expect(o[1].start).toBe(true); expect(o[1].gap).toBe(25);
   });
 });
