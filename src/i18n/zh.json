@@ -6097,5 +6097,7 @@
   "Cite a work first: Insert, Citation.": "请先引用来源：插入，引文。",
   "The table the cursor is in as a chart: its first row and first column are the names, the rest the numbers": "将光标所在的表格转换为图表：第一行和第一列为名称，其余为数字",
   "There are no tracked changes in this document.": "此文档中没有修订。",
-  "Made into a table.": "已转换为表格。"
+  "Made into a table.": "已转换为表格。",
+  "This PDF stores its Bangla text wrongly; reading the line as it shows…": "此 PDF 中的孟加拉文存储有误；正在按显示内容读取这一行…",
+  "The line could not be read; its text may come out wrong.": "无法读取这一行；其文字可能出错。"
 }

@@ -6911,5 +6911,7 @@
   "Cite a work first: Insert, Citation.": "Citez d’abord une source : Insertion, Citation.",
   "The table the cursor is in as a chart: its first row and first column are the names, the rest the numbers": "Le tableau où se trouve le curseur en graphique : sa première ligne et sa première colonne sont les noms, le reste les nombres",
   "There are no tracked changes in this document.": "Ce document ne contient aucune modification suivie.",
-  "Made into a table.": "Transformé en tableau."
+  "Made into a table.": "Transformé en tableau.",
+  "This PDF stores its Bangla text wrongly; reading the line as it shows…": "Ce PDF enregistre mal son texte bengali ; lecture de la ligne telle qu’elle s’affiche…",
+  "The line could not be read; its text may come out wrong.": "La ligne n’a pas pu être lue ; son texte risque d’être faux."
 }
