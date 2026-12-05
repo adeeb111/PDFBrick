@@ -33,15 +33,21 @@ export function paginate(prims: Prim[], start: number, contentH: number | ((page
   // the text's height on each page (less on a page with footnotes)
   const H = typeof contentH === 'number' ? () => contentH : (i: number) => Math.max(36, contentH(i)), full = H(0);
   const forced = prims.filter(p => p.id === '__break').map(p => (p as { y: number }).y).sort((a, b) => a - b);
-  prims = prims.filter(p => p.id !== '__break');
+  // tables whose heading row repeats on each page they run onto: where they start and end, and the row's height
+  const reps = prims.filter(p => p.id.startsWith('__rep:')).map(p => ({ top: (p as { y: number }).y, bottom: (p as { y: number }).y + (p as { h: number }).h, head: Number(p.id.slice(6)) || 0 })).filter(r => r.head > 0 && r.head < full / 2);
+  prims = prims.filter(p => p.id !== '__break' && !p.id.startsWith('__rep:'));
+  /* the heading a page starting at y repeats (the table it starts inside, past its heading) */
+  const repAt = (y: number) => reps.find(r => y > r.top + r.head + 0.5 && y < r.bottom - 0.5);
   // a picture taller than a page is shrunk to fit one (it cannot be split), and pictures count as lines: a page
   // ends before a picture that does not fit on it, rather than cutting the picture off
   prims = prims.map(p => (p.t === 'image' && p.h > full ? { ...p, w: p.w * (full / p.h), h: full } : p));
   const lines = prims.filter(p => p.t === 'run' || p.t === 'image').map(p => ({ t: top(p), b: bottom(p) })).sort((a, b) => a.t - b.t);
   const end = Math.max(start, ...prims.map(bottom));
   const breaks = [start];
-  while (breaks[breaks.length - 1] + H(breaks.length - 1) < end - 0.5 || forced.some(y => y > breaks[breaks.length - 1] + 1 && y < end)) {
-    const s = breaks[breaks.length - 1], h = H(breaks.length - 1);
+  /* room taken on each page by a repeated heading */
+  const room = (i: number) => H(i) - (i ? repAt(breaks[i])?.head ?? 0 : 0);
+  while (breaks[breaks.length - 1] + room(breaks.length - 1) < end - 0.5 || forced.some(y => y > breaks[breaks.length - 1] + 1 && y < end)) {
+    const s = breaks[breaks.length - 1], h = room(breaks.length - 1);
     const f = forced.find(y => y > s + 1 && y < s + h);
     if (f !== undefined) { breaks.push(f); continue; }
     const limit = s + h;
@@ -59,7 +65,7 @@ export function paginate(prims: Prim[], start: number, contentH: number | ((page
       // backgrounds and borders that cross a page edge are split into both pages
       breaks.forEach((s, i) => {
         const e = breaks[i + 1] ?? Infinity, y1 = Math.max(p.y, s), y2 = Math.min(p.y + p.h, e);
-        if (y2 - y1 > 0.01 || (p.h < 0.01 && p.y >= s && p.y < e)) pages[i].push({ ...p, y: y1 - s + start, h: Math.max(p.h < 0.01 ? p.h : 0, y2 - y1) });
+        if (y2 - y1 > 0.01 || (p.h < 0.01 && p.y >= s && p.y < e)) pages[i].push({ ...p, y: y1 - s + start + (i ? repAt(s)?.head ?? 0 : 0), h: Math.max(p.h < 0.01 ? p.h : 0, y2 - y1) });
       });
       continue;
     }
@@ -68,8 +74,15 @@ export function paginate(prims: Prim[], start: number, contentH: number | ((page
     const t = p.t === 'run' ? p.y - p.size * 0.5 : top(p);
     let i = breaks.length - 1;
     while (i > 0 && t < breaks[i] - 0.5) i--;
-    pages[i].push(shift(p, start - breaks[i]));
+    pages[i].push(shift(p, start - breaks[i] + (i ? repAt(breaks[i])?.head ?? 0 : 0)));
   }
+  // the repeated headings: a copy of the table's heading row at the top of each page it runs onto, the rest of the
+  // page moved down under it (above)
+  if (reps.length) breaks.forEach((b, i) => {
+    const r = i ? repAt(b) : undefined; if (!r) return;
+    const inHead = (p: Prim) => { const y = p.t === 'run' ? p.y - p.size * 0.5 : top(p); return y >= r.top - 0.5 && y < r.top + r.head - 0.5; };
+    for (const p of prims) if (inHead(p)) pages[i].push(p.t === 'rect' ? { ...p, y: p.y - r.top + start, h: Math.min(p.h, r.top + r.head - p.y) } : shift(p, start - r.top));
+  });
   return pages;
 }
 

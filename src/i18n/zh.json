@@ -5895,5 +5895,44 @@
   "is in the bottom (how many)": "位于最低（多少个）",
   "is in the top (how many)": "位于最高（多少个）",
   "is less than": "小于",
-  "{cell}, step by step": "{cell}，逐步"
+  "{cell}, step by step": "{cell}，逐步",
+  "? stands for any one character, * for any run of them": "? 代表任意一个字符，* 代表任意多个字符",
+  "Add a caption": "添加题注",
+  "AutoFit to the contents": "根据内容自动调整",
+  "AutoFit to the page": "根据页面自动调整",
+  "Click into the text first.": "请先点击文本。",
+  "Convert the selected text to a table": "将所选文本转换为表格",
+  "Convert to text": "转换为文本",
+  "Distribute rows": "平均分布各行",
+  "Do not check spelling": "不检查拼写",
+  "Fixed column widths": "固定列宽",
+  "Inside borders": "内部框线",
+  "Left border": "左框线",
+  "More table tools": "更多表格工具",
+  "No borders": "无框线",
+  "Put the cursor in the row the second table starts with (not the first row).": "把光标放在第二个表格开始的那一行（不能是第一行）。",
+  "Repeat on each page": "在每页重复",
+  "Right border": "右框线",
+  "Select the lines to make into a table first.": "请先选择要转换为表格的行。",
+  "Sort rows A to Z": "行升序排序",
+  "Sort rows Z to A": "行降序排序",
+  "Spelling": "拼写",
+  "Spelling: on or off, and the language checked": "拼写：开或关，以及检查的语言",
+  "Split cells": "拆分单元格",
+  "Split the table here": "在此处拆分表格",
+  "The first row is shown again at the top of each page the table runs onto": "表格延续到的每一页顶部都会再次显示第一行",
+  "Top border": "上框线",
+  "Unmerge the cells merged down rows to sort them.": "请先取消跨行合并的单元格再排序。",
+  "Use wildcards": "使用通配符",
+  "Whole words only": "全字匹配",
+  "Words, characters and paragraphs": "字数、字符数和段落数",
+  "{n} character|{n} characters": {
+    "other": "{n} 个字符"
+  },
+  "{n} paragraph|{n} paragraphs": {
+    "other": "{n} 个段落"
+  },
+  "{n} word|{n} words": {
+    "other": "{n} 个字"
+  }
 }

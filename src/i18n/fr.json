@@ -6701,5 +6701,50 @@
   "is in the bottom (how many)": "fait partie des derniers (combien)",
   "is in the top (how many)": "fait partie des premiers (combien)",
   "is less than": "est inférieur à",
-  "{cell}, step by step": "{cell}, étape par étape"
+  "{cell}, step by step": "{cell}, étape par étape",
+  "? stands for any one character, * for any run of them": "? remplace un caractère, * une suite de caractères",
+  "Add a caption": "Ajouter une légende",
+  "AutoFit to the contents": "Ajuster au contenu",
+  "AutoFit to the page": "Ajuster à la page",
+  "Click into the text first.": "Cliquez d'abord dans le texte.",
+  "Convert the selected text to a table": "Convertir le texte sélectionné en tableau",
+  "Convert to text": "Convertir en texte",
+  "Distribute rows": "Uniformiser les lignes",
+  "Do not check spelling": "Ne pas vérifier l'orthographe",
+  "Fixed column widths": "Largeurs de colonnes fixes",
+  "Inside borders": "Bordures intérieures",
+  "Left border": "Bordure gauche",
+  "More table tools": "Autres outils de tableau",
+  "No borders": "Aucune bordure",
+  "Put the cursor in the row the second table starts with (not the first row).": "Placez le curseur dans la ligne par laquelle commencera le second tableau (pas la première).",
+  "Repeat on each page": "Répéter sur chaque page",
+  "Right border": "Bordure droite",
+  "Select the lines to make into a table first.": "Sélectionnez d'abord les lignes à convertir en tableau.",
+  "Sort rows A to Z": "Trier les lignes de A à Z",
+  "Sort rows Z to A": "Trier les lignes de Z à A",
+  "Spelling": "Orthographe",
+  "Spelling: on or off, and the language checked": "Orthographe : activée ou non, et la langue vérifiée",
+  "Split cells": "Fractionner les cellules",
+  "Split the table here": "Fractionner le tableau ici",
+  "The first row is shown again at the top of each page the table runs onto": "La première ligne est répétée en haut de chaque page sur laquelle continue le tableau",
+  "Top border": "Bordure supérieure",
+  "Unmerge the cells merged down rows to sort them.": "Annulez la fusion des cellules sur plusieurs lignes pour les trier.",
+  "Use wildcards": "Utiliser les caractères génériques",
+  "Whole words only": "Mots entiers uniquement",
+  "Words, characters and paragraphs": "Mots, caractères et paragraphes",
+  "{n} character|{n} characters": {
+    "one": "{n} caractère",
+    "many": "{n} caractères",
+    "other": "{n} caractères"
+  },
+  "{n} paragraph|{n} paragraphs": {
+    "one": "{n} paragraphe",
+    "many": "{n} paragraphes",
+    "other": "{n} paragraphes"
+  },
+  "{n} word|{n} words": {
+    "one": "{n} mot",
+    "many": "{n} mots",
+    "other": "{n} mots"
+  }
 }

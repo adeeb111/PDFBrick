@@ -51,3 +51,21 @@ export function replaceInPage(p: DPage, find: RegExp, rep: string): number {
 
 /** Plain words to find (no pattern characters), as a find box expects. */
 export const literal = (text: string, matchCase: boolean) => new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), matchCase ? 'g' : 'gi');
+/** What to find, as Word's Find and Replace reads it: the words as typed, optionally only whole words, and with
+ *  wildcards (? any one character, * any run of characters on the line) when asked. */
+export function findPattern(text: string, o: { matchCase?: boolean; whole?: boolean; wild?: boolean } = {}): RegExp {
+  let body = text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (o.wild) body = body.replace(/\\\?/g, '.').replace(/\\\*/g, '[^\\n]*?');
+  if (o.whole) body = `(?<![\\p{L}\\p{N}_])${body}(?![\\p{L}\\p{N}_])`;
+  return new RegExp(body, `g${o.matchCase ? '' : 'i'}u`);
+}
+
+/** Words, characters and paragraphs in a piece of writing, as Word counts them (words in any script: Chinese counts
+ *  each character, as Word does). */
+export function wordCount(root: HTMLElement): { words: number; chars: number; paras: number } {
+  const text = root.innerText ?? root.textContent ?? '';
+  let words = 0;
+  for (const s of new Intl.Segmenter(undefined, { granularity: 'word' }).segment(text)) if (s.isWordLike) words += /^\p{Script=Han}+$/u.test(s.segment) ? [...s.segment].length : 1;
+  const paras = [...root.querySelectorAll('p, h1, h2, h3, h4, h5, h6, li')].filter(e => (e.textContent ?? '').trim()).length;
+  return { words, chars: [...text.replace(/\s/g, '')].length, paras };
+}

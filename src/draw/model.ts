@@ -54,6 +54,7 @@ export interface DFrame { id: string; x: number; y: number; w: number; h: number
     /** headers and footers (a Word file's, or typed here) */ hf?: HFSet;
     /** footnotes and endnotes: their text, by the id their mark in the text carries (<sup data-fn="id">) */ notes?: DNoteText[];
     /** edits are recorded as tracked changes (Word's Track Changes) */ track?: boolean;
+    /** spelling: not checked (false), and the language it is checked in (fr, en…; the app's own when not set) */ spell?: boolean; lang?: string;
     /** comments: their text and who wrote them; the words they are on carry <span data-c="id"> */ comments?: DComment[] } }
 /** A comment on the text (or a reply to one, `parent`), as Word keeps them; `done`: resolved. */
 export interface DComment { id: string; author: string; date?: string; html: string; parent?: string; done?: boolean }

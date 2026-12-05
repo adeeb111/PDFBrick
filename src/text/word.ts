@@ -183,6 +183,8 @@ export function styleTable(table: HTMLTableElement, styleId = table.dataset.styl
   [...table.rows].forEach((tr, ri) => [...tr.cells].forEach(td => {
     const shade = td.dataset.shade; /* cell shading the user set wins over the style */
     td.style.border = st.border ? `0.75px solid ${st.border}` : 'none';
+    /* sides the user set (Borders): over the style's */
+    if (td.dataset.bd) for (const [k, v] of Object.entries(sidesOf(td.dataset.bd))) td.style.setProperty(`border-${k}`, v === 'none' ? 'none' : `0.75px solid ${v}`);
     td.style.padding = '2px 5px'; td.style.verticalAlign = 'top';
     const isHead = header && ri === 0;
     td.style.backgroundColor = shade || (isHead && st.header ? st.header.bg : banded && st.band && ri % 2 === (header ? 0 : 1) && !isHead ? st.band : '');
@@ -254,6 +256,152 @@ export function tabInTable(back: boolean): boolean {
   if (i >= all.length) { insertRow('below'); return true; }
   const r = document.createRange(); r.selectNodeContents(all[i]); const s = getSelection()!; s.removeAllRanges(); s.addRange(r);
   return true;
+}
+
+/** A cell's own borders as kept (top:#000000;left:none…): side name to colour or none. */
+function sidesOf(v: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const part of v.split(';')) { const [k, c] = part.split(':'); if (/^(top|right|bottom|left)$/.test(k) && /^(none|#[0-9A-Fa-f]{6})$/.test(c ?? '')) out[k] = c; }
+  return out;
+}
+/** The cells the selection covers in the caret's table (the caret's cell alone when nothing is selected). */
+function selectedCells(): HTMLTableCellElement[] {
+  const r = sel(), c = currentCell(); if (!c) return [];
+  return r && !r.collapsed ? [...tableOf(c).querySelectorAll<HTMLTableCellElement>('td, th')].filter(x => r.intersectsNode(x)) : [c];
+}
+/** Each cell's row and column in the table's grid (merged cells counted where they start). */
+function gridOf(t: HTMLTableElement): Map<HTMLTableCellElement, { r: number; c: number }> {
+  const at = new Map<HTMLTableCellElement, { r: number; c: number }>(), taken: boolean[][] = [];
+  [...t.rows].forEach((tr, r) => {
+    let c = 0;
+    for (const td of tr.cells) {
+      while (taken[r]?.[c]) c++;
+      at.set(td, { r, c });
+      for (let i = 0; i < td.rowSpan; i++) for (let j = 0; j < td.colSpan; j++) (taken[r + i] ??= [])[c + j] = true;
+      c += td.colSpan;
+    }
+  });
+  return at;
+}
+/** Borders for the selected cells, as Word's Borders menu: all, outside, inside, none, or one side. */
+export function cellBorders(kind: 'all' | 'outside' | 'inside' | 'none' | 'top' | 'bottom' | 'left' | 'right', color = '#000000') {
+  const cells = selectedCells(); if (!cells.length) return;
+  const t = tableOf(cells[0]), g = gridOf(t), pos = cells.map(cell => ({ cell, r: g.get(cell)!.r, c: g.get(cell)!.c, r2: g.get(cell)!.r + cell.rowSpan - 1, c2: g.get(cell)!.c + cell.colSpan - 1 }));
+  const R1 = Math.min(...pos.map(p => p.r)), R2 = Math.max(...pos.map(p => p.r2)), C1 = Math.min(...pos.map(p => p.c)), C2 = Math.max(...pos.map(p => p.c2));
+  for (const p of pos) {
+    const s = sidesOf(p.cell.dataset.bd ?? ''), edge = { top: p.r === R1, bottom: p.r2 === R2, left: p.c === C1, right: p.c2 === C2 };
+    for (const side of ['top', 'right', 'bottom', 'left'] as const) {
+      if (kind === 'all') s[side] = color;
+      else if (kind === 'none') s[side] = 'none';
+      else if (kind === 'outside') { if (edge[side]) s[side] = color; }
+      else if (kind === 'inside') { if (!edge[side]) s[side] = color; }
+      else if (kind === side && edge[side]) s[side] = color;
+    }
+    p.cell.dataset.bd = Object.entries(s).map(([k, v]) => `${k}:${v}`).join(';');
+  }
+  styleTable(t);
+}
+/** Splits the caret's cell: a merged one back into its cells, another into two side by side. */
+export function splitCell() {
+  const c = currentCell(); if (!c) return;
+  const t = tableOf(c), g = gridOf(t), at = g.get(c)!;
+  if (c.colSpan > 1 || c.rowSpan > 1) {
+    const rows = c.rowSpan, cols = c.colSpan;
+    c.rowSpan = 1; c.colSpan = 1;
+    for (let j = 1; j < cols; j++) c.after(blankCell());
+    for (let i = 1; i < rows; i++) {
+      const tr = t.rows[at.r + i]; if (!tr) continue;
+      /* the new cells go where the merged cell's columns are in that row */
+      const after = [...tr.cells].filter(x => (g.get(x)?.c ?? 0) < at.c).pop();
+      const made = Array.from({ length: cols }, () => blankCell());
+      if (after) after.after(...made); else tr.prepend(...made);
+    }
+  } else {
+    // another column through the table: the other rows' cells in this column grow over it
+    for (const tr of t.rows) for (const x of tr.cells) { const q = g.get(x)!; if (x === c) x.after(blankCell()); else if (q.c <= at.c && q.c + x.colSpan - 1 >= at.c) x.colSpan += 1; }
+  }
+  styleTable(t);
+}
+/** Splits the table above the caret's row into two, with a paragraph between them. */
+export function splitTable() {
+  const c = currentCell(); if (!c) return;
+  const tr = c.parentElement as HTMLTableRowElement, t = tableOf(c), rows = [...t.rows], i = rows.indexOf(tr);
+  if (i <= 0) return false;
+  const t2 = t.cloneNode(false) as HTMLTableElement, body = document.createElement('tbody'); t2.append(body);
+  for (const r of rows.slice(i)) body.append(r);
+  const p = document.createElement('p'); p.innerHTML = '<br>';
+  t.after(p, t2);
+  styleTable(t); styleTable(t2); caretInto(p);
+  return true;
+}
+/** The table's heading row repeats at the top of each page it runs onto (Word's Repeat header rows). */
+export function repeatHeader(on: boolean) { const c = currentCell(); if (!c) return; const t = tableOf(c); if (on) t.dataset.repeat = '1'; else delete t.dataset.repeat; }
+/** The selected rows (or all of them) made the same height: the tallest one's. */
+export function distributeRows() {
+  const cells = selectedCells(); if (!cells.length) return;
+  const t = tableOf(cells[0]), rows = cells.length > 1 ? [...new Set(cells.map(c => c.parentElement as HTMLTableRowElement))] : [...t.rows];
+  const h = Math.max(...rows.map(r => r.getBoundingClientRect().height));
+  if (h > 0) for (const r of rows) r.style.height = `${Math.round(h)}px`;
+}
+/** Word's AutoFit: to the page's width, to the cells' contents, or the column widths kept as they are. */
+export function autoFit(how: 'window' | 'contents' | 'fixed') {
+  const c = currentCell(); if (!c) return;
+  const t = tableOf(c);
+  if (how === 'fixed') {
+    const w = [...(t.rows[0]?.cells ?? [])].map(x => x.getBoundingClientRect().width), total = w.reduce((a, b) => a + b, 0);
+    if (total > 0) [...t.rows[0].cells].forEach((x, i) => { x.style.width = `${((w[i] / total) * 100).toFixed(2)}%`; });
+    t.style.tableLayout = 'fixed'; t.dataset.fit = 'fixed';
+    return;
+  }
+  for (const tr of t.rows) for (const x of tr.cells) x.style.width = '';
+  t.style.tableLayout = '';
+  if (how === 'window') { t.style.width = '100%'; delete t.dataset.fit; } else { t.style.width = 'auto'; t.dataset.fit = 'contents'; }
+}
+/** The table's rows (below its heading row) sorted by the caret's column: numbers as numbers, text whatever its case. */
+export function sortTable(desc: boolean) {
+  const c = currentCell(); if (!c) return;
+  const t = tableOf(c), g = gridOf(t), col = g.get(c)!.c, rows = [...t.rows];
+  if (rows.some(r => [...r.cells].some(x => x.rowSpan > 1))) return 'merged';
+  const head = t.dataset.header !== '0' ? 1 : 0, body = rows.slice(head);
+  const val = (tr: HTMLTableRowElement) => { const x = [...tr.cells].find(td => { const q = g.get(td)!; return q.c <= col && q.c + td.colSpan - 1 >= col; }); const s = (x?.textContent ?? '').trim(), n = Number(s.replace(/[,$€£%\s]/g, '')); return s !== '' && Number.isFinite(n) ? n : s.toLowerCase(); };
+  const keyed = body.map((r, i) => ({ r, i, v: val(r) }));
+  keyed.sort((a, b) => { const x = a.v, y = b.v; const d = typeof x === typeof y ? (x < y ? -1 : x > y ? 1 : 0) : typeof x === 'number' ? -1 : 1; return (desc ? -d : d) || a.i - b.i; });
+  const parent = body[0]?.parentElement; if (!parent) return;
+  for (const k of keyed) parent.append(k.r);
+  styleTable(t);
+  return '';
+}
+/** The selected paragraphs made into a table: each paragraph a row, cut into cells at the separator. */
+export function textToTable(sepr: string) {
+  const bs = blocks().filter(b => b.tagName !== 'TABLE' && !b.closest('table'));
+  if (!bs.length) return false;
+  const rows = bs.map(b => (b.textContent ?? '').split(sepr));
+  const n = Math.max(...rows.map(r => r.length));
+  const esc2 = (v: string) => v.replace(/[&<>]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch]!));
+  const tpl = document.createElement('template');
+  tpl.innerHTML = `<table data-style="grid" data-header="1" data-banded="0" style="border-collapse:collapse;width:100%"><tbody>${rows.map(r => `<tr>${Array.from({ length: n }, (_, i) => `<td>${r[i] !== undefined && r[i].trim() ? esc2(r[i].trim()) : '<br>'}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  const t = tpl.content.querySelector('table')!;
+  bs[0].before(t); for (const b of bs) b.remove();
+  styleTable(t);
+  return true;
+}
+/** The caret's table made into paragraphs: each row one, its cells joined by the separator. */
+export function tableToText(sepr: string) {
+  const c = currentCell(); if (!c) return;
+  const t = tableOf(c), out: HTMLParagraphElement[] = [];
+  for (const tr of t.rows) { const p = document.createElement('p'); p.dataset.style = 'normal'; p.textContent = [...tr.cells].map(x => (x.textContent ?? '').trim()).join(sepr); if (!p.textContent) p.innerHTML = '<br>'; out.push(p); }
+  t.replaceWith(...out);
+  if (out[0]) caretInto(out[0]);
+}
+/** A caption above the caret's table: the label (Table) and the table's number among the document's tables, then
+ *  the words given. */
+export function captionTable(label: string, words: string, root: HTMLElement) {
+  const c = currentCell(); if (!c) return;
+  const t = tableOf(c), n = [...root.querySelectorAll('table')].indexOf(t) + 1;
+  const p = document.createElement('p'); p.dataset.style = 'caption'; p.dataset.caption = '1';
+  p.style.cssText = 'font-size:10pt;font-style:italic;color:#3F4652;margin:6pt 0 3pt';
+  p.textContent = `${label} ${n}${words.trim() ? `: ${words.trim()}` : ''}`;
+  t.before(p);
 }
 
 export const insertHtml = (html: string) => exec('insertHTML', html);

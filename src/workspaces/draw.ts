@@ -912,7 +912,7 @@ async function exportAs(kind: 'svg' | 'png' | 'drawio') {
   if (shown.length) {
     const { layoutFrame } = await import('../text/layout');
     const frames = new Map<string, Prim[]>();
-    for (const f of shown) frames.set(f.id, (await layoutFrame(f, face => face.key)).filter(q => q.id !== '__break'));
+    for (const f of shown) frames.set(f.id, (await layoutFrame(f, face => face.key)).filter(q => q.id !== '__break' && !q.id.startsWith('__rep:')));
     s = exportSvg(p, opts, frames) ?? s;
   }
   const img = new Image();
