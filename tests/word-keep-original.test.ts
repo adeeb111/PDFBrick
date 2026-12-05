@@ -257,6 +257,38 @@ describe('Word blocks not changed are saved as Word wrote them', () => {
     x = doc(save(o, h => h.replace(/(<img[^>]*style="[^"]*?)width:\s*[\d.]+px/, '$1width:37.5px').replace('Caption text', 'Caption edited')));
     if (/<wp:posOffset>1234567/.test(x)) expect(x).not.toContain('cx="952500"');
   });
+  it('floating boxes and pictures: the testers\' cases', () => {
+    /* a picture taken away from a changed paragraph leaves the file */
+    let o = corpus('pictures'), d = docxToHtml(o);
+    let z = safeUnzip(mergeDocx(o, htmlToDocx(d.html.replace(/<img[^>]*>/, 'typed instead'), d.page, 'x', { keep: true, bases: d.bases })));
+    expect(Object.keys(z).filter(k => k.startsWith('word/media/')).length).toBeLessThan(Object.keys(safeUnzip(o)).filter(k => k.startsWith('word/media/')).length);
+    /* one of two boxes taken away: the other stays floating */
+    o = corpus('two-boxes'); d = docxToHtml(o);
+    const boxes = d.html.match(/<div data-txbx="1"[\s\S]*?<\/div>/g)!;
+    if (boxes.length >= 2) {
+      const x = doc(mergeDocx(o, htmlToDocx(d.html.replace(boxes[0], ''), d.page, 'x', { keep: true, bases: d.bases })));
+      expect(count(x, /<wp:anchor/g)).toBeGreaterThan(0); expect(x).not.toMatch(/<wp:inline[^>]*>(?:(?!<\/wp:inline>).)*txbx/); parseSafeXml(x);
+    }
+    /* a box holding a picture, its text changed: ids stay unique (the older copy holds text only) */
+    o = corpus('text-boxes-group'); d = docxToHtml(o);
+    const x = doc(mergeDocx(o, htmlToDocx(d.html.replace('BOX_WITH_PIC', 'BOX_WITH_PIC edited').replace('BOX_IN_CELL', 'BOX_IN_CELL edited'), d.page, 'x', { keep: true, bases: d.bases })));
+    const ids = [...x.matchAll(/<wp:docPr\b[^>]*\bid="(\d+)"/g)].map(m => m[1]);
+    expect(new Set(ids).size).toBe(ids.length); parseSafeXml(x);
+    /* the box in a table cell stays floating too */
+    expect(count(x, /<wp:anchor/g)).toBe(count(doc(o), /<wp:anchor/g));
+  });
+  it('a floating picture given another wrapping here is not put back as it was; one not resized keeps its shape', () => {
+    const anchor = `<w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="5" behindDoc="1" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>1234567</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>765432</wp:posOffset></wp:positionV><wp:extent cx="1371600" cy="914400"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/><wp:docPr id="7" name="Picture 7"/><wp:cNvGraphicFramePr/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="7" name="p.png"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rId7"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1371600" cy="914400"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>`;
+    const o = docx('<w:p>' + anchor + '<w:r><w:t>Text</w:t></w:r></w:p>' + p('z') + SECT_A4, { extraRels: rel('rId7', 'image', 'media/image1.png'), media: { 'image1.png': png1() } });
+    let x = doc(save(o, h => h.replace('>Text<', '>Text!<')));
+    expect(x).toContain('<wp:extent cx="1371600" cy="914400"/>');
+    /* made in line here (the wrap menu clears the mark) */
+    x = doc(save(o, h => h.replace(/ data-fl="[^"]*"/, '').replace('>Text<', '>Text!<')));
+    expect(x).not.toContain('1234567');
+    /* another picture put in the paragraph: the floating one stays */
+    x = doc(save(o, h => h.replace('>Text<', `>Text <img src="${/src="([^"]+)"/.exec(h)![1]}" style="width:20px"><`)));
+    expect(x).toContain('1234567'); expect(count(x, /<w:drawing>/g)).toBe(2);
+  });
   it('without the keep flag nothing is marked', () => {
     const o = file(), d = docxToHtml(o);
     expect(doc(htmlToDocx(d.html, d.page, 'x'))).not.toContain('PBK');

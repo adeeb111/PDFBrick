@@ -357,6 +357,7 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
   };
   /* the blocks changed here: what held them in the file laid back around them (a content control; a table's own look) */
   body = body.replace(/<!--PBX:(\d+)-->([\s\S]*?)<!--\/PBX-->/g, (_m, at: string, made: string) => { try { return around(made, oBlocks[Number(at)], sameImage); } catch { return made; } });
+  body = body.replace(/<!--PBF:[\d.]+-->/g, '');
   /* (two tables side by side would join, and the body cannot end on one: an empty paragraph between, as written new) */
   if (keptBlocks) body = body.replace(/<\/w:tbl>(?=\s*(?:<w:tbl\b|<w:sectPr\b|<\/w:body>))/g, '</w:tbl><w:p/>');
   // the last section: the original's settings, with the page, headers and footers as saved here
@@ -367,12 +368,17 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
   if (oRoot && fRoot) body = body.replace(fRoot, rootWith(oRoot, fRoot));
   set(out, main, body);
   cleanKept();
-  /* (a picture written here that went back to the original's own, floating: its new copy goes) */
-  for (let i = keepRels.length - 1; i >= 0; i--) {
-    const r = keepRels[i]; if (!ofType(r, 'image') || r.mode === 'External' || ![...rename.values()].includes(r.id) || body.includes(`"${r.id}"`)) continue;
-    keepRels.splice(i, 1);
-    const part = resolve(main, r.target);
-    if (!keepRels.some(k => k.mode !== 'External' && resolve(main, k.target) === part) && !O[part]) { delete out[part]; ct = dropType(ct, part); }
+  /* pictures the body as saved does not show (a picture taken away from a changed paragraph, or written here and gone
+     back to the original's own): their relationships go, and their parts when nothing else points at them */
+  {
+    const shown = new Set([...body.matchAll(/\b(?:r:(?:id|embed|link|pict)|o:relid)="([^"]+)"/g)].map(m => m[1]));
+    for (let i = keepRels.length - 1; i >= 0; i--) {
+      const r = keepRels[i]; if (!ofType(r, 'image') || r.mode === 'External' || shown.has(r.id)) continue;
+      keepRels.splice(i, 1);
+      const part = resolve(main, r.target);
+      const elsewhere = keepRels.some(k => k.mode !== 'External' && resolve(main, k.target) === part) || Object.keys(out).some(n => n.endsWith('.rels') && n !== relPart && rels(txt(out, n)).some(k => k.mode !== 'External' && resolve(n.replace(/_rels\/([^/]+)\.rels$/, '$1'), k.target) === part));
+      if (!elsewhere) { delete out[part]; ct = dropType(ct, part); }
+    }
   }
   set(out, relPart, relsXml(keepRels));
   set(out, '[Content_Types].xml', addTypes(ct, newTypes, newDefaults));

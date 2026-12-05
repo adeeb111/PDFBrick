@@ -210,7 +210,11 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
     /* a picture text flows round (left or right of the column): Word's square wrapping, anchored to its paragraph */
     const wrap = img.dataset.wrap === 'left' || img.dataset.wrap === 'right' ? img.dataset.wrap : '';
     const open = wrap ? `<wp:anchor distT="0" distB="76200" distL="${wrap === 'right' ? 114300 : 0}" distR="${wrap === 'left' ? 114300 : 0}" simplePos="0" relativeHeight="${251658240 + id}" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="column"><wp:align>${wrap}</wp:align></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV><wp:extent cx="${EMU(w)}" cy="${EMU(h)}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapSquare wrapText="bothSides"/>` : `<wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${EMU(w)}" cy="${EMU(h)}"/>`;
-    return `<w:r><w:drawing>${open}<wp:docPr id="${id}" name="Picture ${id}"/>${wrap ? '<wp:cNvGraphicFramePr/>' : ''}<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${id}" name="${name}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${EMU(w)}" cy="${EMU(h)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic>${wrap ? '</wp:anchor>' : '</wp:inline>'}</w:drawing></w:r>`;
+    /* a floating picture from the file, still floating as read: marked, so saving into the file puts Word's own back
+       (its position and wrapping), scaled when resized here */
+    const fl = opts.keep ? /^(float|left|right):(\d+)$/.exec(img.dataset.fl ?? '') : null, readW = fl ? Number(fl[2]) : 0;
+    const mark = fl && (img.dataset.wrap || 'float') === fl[1] ? `<!--PBF:${readW > 0 && /px$/.test(sw) ? +(parseFloat(sw) / readW).toFixed(4) : readW > 0 && /%$/.test(sw) ? +(w / readW).toFixed(4) : 1}-->` : '';
+    return `<w:r>${mark}<w:drawing>${open}<wp:docPr id="${id}" name="Picture ${id}"/>${wrap ? '<wp:cNvGraphicFramePr/>' : ''}<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${id}" name="${name}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${EMU(w)}" cy="${EMU(h)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic>${wrap ? '</wp:anchor>' : '</wp:inline>'}</w:drawing></w:r>`;
   };
   // paragraph properties in the order Word's file format sets: style, page break, numbering, direction, spacing,
   // indents, alignment. num: the list numbering; fallback: the style when the element names none; indent: a left
@@ -566,6 +570,8 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
     files['[Content_Types].xml'] = (files['[Content_Types].xml'] as string).replace('</Types>', '<Override PartName="/customXml/itemProps1.xml" ContentType="application/vnd.openxmlformats-officedocument.customXmlProperties+xml"/></Types>');
     files['word/_rels/document.xml.rels'] = (files['word/_rels/document.xml.rels'] as string).replace('</Relationships>', '<Relationship Id="rIdSources" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXml" Target="../customXml/item1.xml"/></Relationships>');
   }
+  /* (floating pictures are marked in the body only: headers, footers and notes are written as they are) */
+  for (const [k, v] of Object.entries(files)) if (k !== 'word/document.xml' && typeof v === 'string' && v.includes('<!--PBF:')) files[k] = v.replace(/<!--PBF:[\d.]+-->/g, '');
   return zip(files);
 }
 
@@ -656,14 +662,14 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
   const esc = (s: string) => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]!));
   const HL: Record<string, string> = { yellow: '#FFFF00', green: '#00FF00', cyan: '#00FFFF', magenta: '#FF00FF', blue: '#0000FF', red: '#FF0000', darkBlue: '#000080', darkCyan: '#008080', darkGreen: '#008000', darkMagenta: '#800080', darkRed: '#800000', darkYellow: '#808000', darkGray: '#808080', lightGray: '#C0C0C0', black: '#000000' };
   // a picture by its relationship id; width in points when the file gives one
-  const picture = (rid: string | null, w: number, wrap = '') => {
+  const picture = (rid: string | null, w: number, wrap = '', floating = false) => {
     const target = rid ? rel.get(rid) : null, data = target ? z[`word/${target.replace(/^\.?\//, '')}`] ?? z[target.replace(/^\//, '')] : null;
     // pictures a browser shows (PNG, JPEG, GIF, WebP, BMP); EMF and WMF drawings cannot be shown and are left out
     const kind = target ? (/\.png$/i.test(target) ? 'png' : /\.jpe?g$/i.test(target) ? 'jpeg' : /\.gif$/i.test(target) ? 'gif' : /\.webp$/i.test(target) ? 'webp' : /\.bmp$/i.test(target) ? 'bmp' : '') : '';
     if (!data || !target || !kind) return '';
     let b = ''; for (let i = 0; i < data.length; i += 32768) b += String.fromCharCode(...data.subarray(i, i + 32768));
     const fl = wrap ? `float:${wrap};margin:${wrap === 'left' ? '0 9px 6px 0' : '0 0 6px 9px'}` : '';
-    return `<img src="data:image/${kind};base64,${btoa(b)}"${wrap ? ` data-wrap="${wrap}"` : ''}${w || fl ? ` style="${[w ? `width:${Math.round(w)}px` : '', fl].filter(Boolean).join(';')}"` : ''}>`;
+    return `<img src="data:image/${kind};base64,${btoa(b)}"${wrap ? ` data-wrap="${wrap}"` : ''}${floating ? ` data-fl="${wrap || 'float'}:${Math.round(w)}"` : ''}${w || fl ? ` style="${[w ? `width:${Math.round(w)}px` : '', fl].filter(Boolean).join(';')}"` : ''}>`;
   };
   const runHtml = (r: Element, inherited: Element[]): string => {
     const own = kid(r, 'rPr');
@@ -717,7 +723,8 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
           const ph = byLocal(anc, 'positionH')[0], al = byLocal(ph ?? anc, 'align')[0]?.textContent?.trim(), off = Number(byLocal(ph ?? anc, 'posOffset')[0]?.textContent ?? 0);
           wrap = al === 'right' || al === 'outside' ? 'right' : al ? 'left' : off > 2_743_200 ? 'right' : 'left';
         }
-        s += picture(rAttr(blip, 'embed'), ext ? Number(ext.getAttribute('cx')) / 12700 : 0, wrap);
+        /* (a floating picture is marked with its wrapping and width as read: saved back unchanged, it goes back as Word had it) */
+        s += picture(rAttr(blip, 'embed'), ext ? Number(ext.getAttribute('cx')) / 12700 : 0, wrap, !!anc);
       } else if (c.localName === 'pict' || c.localName === 'object') {
         // a picture as older Word versions and converters write it (VML): its size is in the shape's style
         const im = byLocal(c, 'imagedata')[0], shape = im?.parentElement;

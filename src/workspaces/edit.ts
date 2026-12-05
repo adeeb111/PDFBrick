@@ -459,6 +459,29 @@ function wireFrame(box: HTMLElement, id: string) {
     r.setStartAfter(sup); r.collapse(true); sel.removeAllRanges(); sel.addRange(r);
   }, true);
   ed.addEventListener('keydown', e => {
+    /* a picture clicked: Delete or Backspace takes it away (not text where the cursor last was) */
+    if ((e.key === 'Delete' || e.key === 'Backspace') && picSel?.isConnected && ed.contains(picSel) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      const img = picSel; picSel = null; img.classList.remove('picsel');
+      const r = document.createRange(); r.selectNode(img); const s0 = getSelection(); s0?.removeAllRanges(); s0?.addRange(r);
+      document.execCommand('delete'); updateRibbon(); schedule(id); return;
+    }
+    /* a text box read from a Word file: Backspace at the start of the paragraph after it, or Delete at the end of the
+       one before it, does not pull that paragraph into the box (nor the box's text out) */
+    if ((e.key === 'Backspace' || e.key === 'Delete') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const s1 = getSelection();
+      if (s1?.isCollapsed && s1.rangeCount) {
+        const n = s1.anchorNode, blk = (n?.nodeType === 1 ? n as Element : n?.parentElement)?.closest('p,h1,h2,h3,h4,h5,h6,li,div[data-txbx]');
+        const edge = (start: boolean) => { if (!blk) return false; const r = document.createRange(); r.selectNodeContents(blk); r.collapse(start); return s1.getRangeAt(0).compareBoundaryPoints(Range.START_TO_START, r) === 0; };
+        const top = (el: Element | null | undefined) => { let x = el; while (x && x.parentElement && !x.parentElement.classList.contains('ork-frame') && x.parentElement.tagName !== 'TD' && x.parentElement !== ed) x = x.parentElement; return x; };
+        const b = top(blk), boxNear = (el: Element | null | undefined) => !!el && el.tagName === 'DIV' && !!(el as HTMLElement).dataset.txbx;
+        const inBox = !!blk?.closest('div[data-txbx]');
+        /* (an emptied box: Backspace takes the box itself away) */
+        const box = blk?.closest<HTMLElement>('div[data-txbx]');
+        if (box && e.key === 'Backspace' && !(box.textContent ?? '').trim() && !box.querySelector('img,table')) { e.preventDefault(); const r = document.createRange(); r.selectNode(box); s1.removeAllRanges(); s1.addRange(r); document.execCommand('delete'); schedule(id); return; }
+        if (b && ((e.key === 'Backspace' && edge(true) && (inBox ? b === blk?.closest('div[data-txbx]') && blk === b.firstElementChild : boxNear(b.previousElementSibling))) || (e.key === 'Delete' && edge(false) && (inBox ? blk === blk?.closest('div[data-txbx]')?.lastElementChild : boxNear(b.nextElementSibling))))) { e.preventDefault(); return; }
+      }
+    }
     if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey) {
       /* Tab stays in the text, as in Word: the next cell in a table, a list item a level in or out, else a tab */
       e.preventDefault();

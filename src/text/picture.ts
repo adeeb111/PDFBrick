@@ -11,6 +11,8 @@ export function wrapOf(img: HTMLImageElement): Wrap {
 }
 
 export function setWrap(img: HTMLImageElement, w: Wrap) {
+  /* (a floating picture read from a Word file: its wrapping is now the one chosen here) */
+  delete img.dataset.fl;
   if (w === 'inline') { delete img.dataset.wrap; img.style.removeProperty('float'); img.style.removeProperty('margin'); return; }
   img.dataset.wrap = w;
   img.style.setProperty('float', w);
