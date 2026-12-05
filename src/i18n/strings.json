@@ -3050,6 +3050,7 @@
   "Row Labels",
   "Row number",
   "Row {n}",
+  "Row {n} has something that is not a number, or more cells than there are names. Write numbers without commas inside them.",
   "Rows",
   "Rows from several CSV or Excel files on one new sheet",
   "Rows go back to plain",

@@ -74,4 +74,14 @@ describe('a PowerPoint chart', () => {
     const p = sanitizePage({ ...base, charts: ['ppt/charts/chart2.xml', '../x.xml', 5], frames: [{ id: 'TF:a', x: 0, y: 0, w: 10, h: 10, html: 'x', src: 'ppt/charts/chart2.xml' }] });
     expect(p.charts).toEqual(['ppt/charts/chart2.xml']); expect(p.frames[0].src).toBe('ppt/charts/chart2.xml');
   });
+  it('a copy of a chart pasted is the page\'s own: written fresh, the original kept', async () => {
+    const { pasteClip, copyItems } = await import('../src/draw/features');
+    const o = load('review-deck.pptx'), { slides } = pptxToSlides(o), { i, f } = chartOf(slides);
+    const [nid] = pasteClip(slides[i], copyItems(slides[i], new Set([f.id])), 200, 0);
+    const copy = slides[i].frames.find(x => x.id === nid)!;
+    expect(copy.src).toBeUndefined();
+    copy.html = copy.html.replace(/src="[^"]+"/, 'src="data:image/png;base64,AAAA"');
+    const m = save(o, slides, slides.map((_, k) => k === i));
+    expect(graphicCharts(m, slides[i].slide!)).toBe(2);
+  });
 });

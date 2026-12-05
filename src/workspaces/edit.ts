@@ -41,6 +41,8 @@ const WORD_COLORS = ['#000000', '#FFFFFF', '#E7E6E6', '#44546A', '#4472C4', '#ED
 const HIGHLIGHTS = ['#FFFF00', '#00FF00', '#00FFFF', '#FF00FF', '#0000FF', '#FF0000', '#000080', '#008080', '#008000', '#800080', '#800000', '#808000', '#808080', '#C0C0C0', '#000000'];
 
 export function mountEdit(el: HTMLElement) {
+  /* (Enter after a list or a picture starts a paragraph, never a <div>) */
+  try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch { /* an older web view */ }
   root = el;
   installFontFaces();
   if (!state.activeDoc) {
@@ -233,6 +235,9 @@ export function mountEdit(el: HTMLElement) {
   /* the shell keeps the last page on screen until this one is drawn (a save lays the document out again) */
   void loadPage().finally(() => el.dispatchEvent(new Event('ws-ready')));
 }
+
+/** The text being typed kept now (before another file opens over it). */
+export function flushEdits() { for (const id of [...commitTimers.keys()]) flush(id); }
 
 export function unmountEdit() {
   for (const id of [...commitTimers.keys()]) flush(id);
@@ -692,7 +697,9 @@ function run(cmd: string) {
   if (cmd === 'pdftext') { pickText = !pickText; setPressed('pdftext', pickText); if (pickText) void showPickable(); else $('.picklayer', root)!.hidden = true; return; }
   if (cmd === 'undo' || cmd === 'redo') {
     /* while tracking, the steps tracked here are undone here (the browser's undo does not know them) */
-    if (W.activeFrame()) { if (!(T && T.undoTracked(layer, cmd === 'redo'))) document.execCommand(cmd); } else cmd === 'undo' ? drawings.undo(docId()) : drawings.redo(docId());
+    /* (with nothing left to undo in the text, the slide's own steps: a box moved, a background) */
+    if (W.activeFrame() && ((T && T.undoTracked(layer, cmd === 'redo')) || (document.queryCommandEnabled(cmd) && document.execCommand(cmd)))) return;
+    if (cmd === 'undo') drawings.undo(docId()); else drawings.redo(docId());
     return;
   }
   if (cmd === 'nav') { void import('../office/write-nav').then(N => { N.setNavWanted(!N.navWanted()); paintNav(); }); return; }
@@ -831,8 +838,8 @@ function run(cmd: string) {
   if (cmd === 'slidehide') { change(q => { if (q.hidden) delete q.hidden; else q.hidden = true; }); toast(page().hidden ? t('This slide is left out when presenting.') : t('This slide is shown when presenting.')); updateRibbon(); return; }
   if (cmd === 'slidesec') { void sectionName(); return; }
   if (cmd === 'editmaster') {
-    masterEdit = masterOn() ? '' : docId(); renderFrames(); updateRibbon();
-    toast(!masterOn() ? t('Back to editing the slides.') : page().frames.some(f => f.src) ? t('Editing the slide master: its texts change on every slide.') : t('This slide shows no text from the master.'));
+    flushEdits(); masterEdit = masterOn() ? '' : docId(); renderFrames(); updateRibbon();
+    toast(!masterOn() ? t('Back to editing the slides.') : page().frames.some(f => f.src && /^LY/.test(f.id)) ? t('Editing the slide master: its texts change on every slide.') : t('This slide shows no text from the master.'));
     return;
   }
   if (cmd === 'chartedit') { void editChart(); return; }
@@ -1497,6 +1504,16 @@ async function pictureTag(src: string, frameId?: string | null): Promise<string>
 /** Pictures put into the text: one left loose beside the paragraphs (the browser does that at a paragraph's end) goes
  *  into a paragraph of its own, so Enter after it starts a new line as usual. */
 function putPictures(html: string) {
+  /* the cursor between paragraphs (the browser would put the picture beside them): moved into the paragraph before,
+     so the picture goes in as typing would, and Ctrl+Z and Ctrl+Y take it out and back as one step */
+  const sel = getSelection(), ed0 = W.activeFrame();
+  if (sel?.rangeCount && ed0) {
+    const r = sel.getRangeAt(0);
+    if (r.collapsed && r.startContainer === ed0) {
+      const near = (ed0.childNodes[r.startOffset - 1] ?? ed0.childNodes[r.startOffset]) as HTMLElement | undefined;
+      if (near?.nodeType === 1 && /^(P|H[1-6]|LI)$/.test(near.tagName)) { const q = document.createRange(); q.selectNodeContents(near); q.collapse(r.startOffset > 0); sel.removeAllRanges(); sel.addRange(q); }
+    }
+  }
   W.insertHtml(html);
   const ed = W.activeFrame(); if (!ed) return;
   const BLOCK = /^(P|H[1-6]|UL|OL|TABLE|BLOCKQUOTE|PRE|DIV|HR|FIGURE|SECTION)$/;
@@ -1547,21 +1564,41 @@ async function editChart() {
   const tab = [spec.data.labels, ...spec.data.series.map(q => [q.name])].flat().some(v => v.includes(',')), sep = tab ? '\t' : ', ';
   const text = [['', ...spec.data.series.map(q => q.name)].join(sep), ...spec.data.labels.map((l, i) => [l, ...spec.data.series.map(q => q.values[i] ?? '')].join(sep))].join('\n');
   const kinds: import('../office/chart').ChartType[] = ['bar', 'hbar', 'stacked', 'line', 'area', 'pie', 'scatter'];
-  const v = await askForm(t('Chart'), [
-    { k: 'select', id: 'type', label: t('Kind'), value: spec.type, options: kinds.map(k => [k, C.chartName(k)] as [string, string]), raw: true },
-    { k: 'text', id: 'title', label: t('Title'), value: spec.title, raw: true },
-    { k: 'area', id: 'data', label: t('Numbers: names across the top, one row for each category'), value: text, rows: 8, mono: true, raw: true },
-  ], t('Apply'));
-  if (!v) return;
-  const rows = String(v.data).split(/\r?\n/).filter(r => r.trim()).map(r => (r.includes('\t') ? r.split('\t') : r.split(',')).map(c => c.trim()));
-  if (rows.length < 2 || rows[0].length < 2) { toast(t('Type a row of names and at least one row of numbers.'), 'bad'); return; }
-  const num = (c: string) => { const n = Number(c.replace(/\s/g, '')); return c !== '' && Number.isFinite(n) ? n : null; };
-  const series = rows[0].slice(1).map((name, j) => ({ name, values: rows.slice(1).map(r => num(r[j + 1] ?? '')) }));
-  const next = readSpec(JSON.stringify({ type: v.type, title: String(v.title ?? ''), data: { labels: rows.slice(1).map(r => r[0]), series } }));
-  if (!next || !next.data.series.some(q => q.values.some(x => x !== null))) { toast(t('Type a row of names and at least one row of numbers.'), 'bad'); return; }
+  /* a cell: text, or "text in quotes" holding commas */
+  const cells = (r: string, tabs: boolean) => { if (tabs) return r.split('\t').map(c => c.trim()); const out: string[] = []; let cur = '', inQ = false; for (const ch of r) { if (ch === '"') inQ = !inQ; else if (ch === ',' && !inQ) { out.push(cur.trim()); cur = ''; } else cur += ch; } out.push(cur.trim()); return out; };
+  /* (a number may carry a currency sign, a per cent sign, a typographic minus or thousands commas: 1,200) */
+  const num = (c: string) => { const z = c.replace(/[\s$€£¥%]/g, '').replace(/\u2212/g, '-'), n = Number(/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(z) ? z.replace(/,/g, '') : z); return c !== '' && Number.isFinite(n) ? n : null; };
+  /* the form asks again, with what was typed and what was wrong, until the numbers can be read (or it is closed) */
+  let cur = { type: spec.type as string, title: spec.title, data: text }, err = '', next: ReturnType<typeof readSpec> = null;
+  for (;;) {
+    const v = await askForm(t('Chart'), [
+      { k: 'select', id: 'type', label: t('Kind'), value: cur.type, options: kinds.map(k => [k, C.chartName(k)] as [string, string]), raw: true },
+      { k: 'text', id: 'title', label: t('Title'), value: cur.title, raw: true },
+      { k: 'area', id: 'data', label: t('Numbers: names across the top, one row for each category'), value: cur.data, rows: 8, mono: true, raw: true },
+    ], t('Apply'), err);
+    if (!v) return;
+    cur = { type: String(v.type), title: String(v.title ?? ''), data: String(v.data ?? '') };
+    const lines = cur.data.split(/\r?\n/).filter(r => r.trim()), tabs = lines.some(r => r.includes('\t'));
+    const rows = lines.map(r => cells(r, tabs));
+    if (rows.length < 2 || rows[0].length < 2) { err = t('Type a row of names and at least one row of numbers.'); continue; }
+    const bad = rows.slice(1).findIndex(r => r.length > rows[0].length || r.slice(1).some(c => c !== '' && num(c) === null));
+    if (bad >= 0) { err = t('Row {n} has something that is not a number, or more cells than there are names. Write numbers without commas inside them.', { n: bad + 1 }); continue; }
+    const series = rows[0].slice(1).map((name, j) => ({ name, values: rows.slice(1).map(r => num(r[j + 1] ?? '')) }));
+    next = readSpec(JSON.stringify({ type: cur.type, title: cur.title, data: { labels: rows.slice(1).map(r => r[0]), series } }));
+    if (!next || !next.data.series.some(q => q.values.some(x => x !== null))) { err = t('Type a row of names and at least one row of numbers.'); continue; }
+    break;
+  }
+  if (!next) return;
   const w = Math.max(80, img.width || 400), h = Math.max(60, img.height || 240);
   const png = await C.chartPng(C.chartSvg(next.type, next.data, next.title, w, h));
-  img.src = png.src; img.alt = next.title; img.dataset.chart = JSON.stringify(next);
+  /* put in as the picture's replacement, so Ctrl+Z takes it back */
+  const ed = img.closest<HTMLElement>('.ork-frame'), q = (v: string) => esc(v).replace(/"/g, '&quot;');
+  const tag = `<img src="${png.src}" alt="${q(next.title)}" data-chart="${q(JSON.stringify(next))}" style="${q(img.getAttribute('style') ?? '')}">`;
+  ed?.focus({ preventScroll: true });
+  const r = document.createRange(); r.selectNode(img); const sel = getSelection()!; sel.removeAllRanges(); sel.addRange(r);
+  W.insertHtml(tag);
+  if (img.isConnected) { img.src = png.src; img.alt = next.title; img.dataset.chart = JSON.stringify(next); }
+  else { const now = [...(ed?.querySelectorAll<HTMLImageElement>('img[data-chart]') ?? [])].find(x => x.dataset.chart === JSON.stringify(next)); if (now) { picSel = now; now.classList.add('picsel'); } }
   picDone();
   toast(t('Chart changed. Ctrl+Z takes it back.'));
 }
@@ -1635,6 +1672,8 @@ function onKey(e: KeyboardEvent) {
     e.stopImmediatePropagation();
     /* steps tracked as changes are undone here: the browser's own undo does not know them */
     if (T && T.undoTracked(layer, k === 'y' || e.shiftKey)) e.preventDefault();
+    /* nothing left to undo in the text: the slide's own steps (a box moved), as the Undo button does */
+    else if (!document.queryCommandEnabled(k === 'y' || e.shiftKey ? 'redo' : 'undo')) { e.preventDefault(); if (k === 'y' || e.shiftKey) drawings.redo(docId()); else drawings.undo(docId()); }
   }
 }
 

@@ -8096,5 +8096,6 @@
   "Click a chart first.": "انقر على مخطط أولًا.",
   "Numbers: names across the top, one row for each category": "الأرقام: الأسماء في الأعلى، وصف لكل فئة",
   "The numbers of this chart could not be read.": "تعذّرت قراءة أرقام هذا المخطط.",
-  "Type a row of names and at least one row of numbers.": "اكتب صفًا من الأسماء وصفًا واحدًا على الأقل من الأرقام."
+  "Type a row of names and at least one row of numbers.": "اكتب صفًا من الأسماء وصفًا واحدًا على الأقل من الأرقام.",
+  "Row {n} has something that is not a number, or more cells than there are names. Write numbers without commas inside them.": "يحتوي الصف {n} على شيء ليس رقمًا، أو على خلايا أكثر من الأسماء. اكتب الأرقام دون فواصل داخلها."
 }

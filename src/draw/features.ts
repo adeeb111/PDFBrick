@@ -52,7 +52,8 @@ export function pasteClip(p: DPage, clip: Clip, dx: number, dy: number, here?: s
   for (const k of c.ink) { re(k, 'K:'); k.pts = k.pts.map(q => [q[0] + dx, q[1] + dy, q[2]]); delete k.lock; p.ink.push(k); }
   for (const t of c.tables) { re(t, 'TB:'); t.x += dx; t.y += dy; delete t.lock; p.tables.push(t); }
   for (const i of c.pics) { re(i, 'DP:'); i.x += dx; i.y += dy; delete i.lock; p.pics.push(i); }
-  for (const f of c.frames ?? []) { re(f, 'TF:'); f.x += dx; f.y += dy; delete f.lock; p.frames.push(f); }
+  /* (a copy is this page's own: no longer the PowerPoint master text or chart it was read from, so it is written fresh) */
+  for (const f of c.frames ?? []) { re(f, 'TF:'); f.x += dx; f.y += dy; delete f.lock; delete f.src; delete f.mEdit; p.frames.push(f); }
   // a cover hides the page content under it, which does not travel with the copy: it is pasted only back on the page
   // it was copied from, never over unrelated content on another page or file
   if (here && clip.from === here) for (const v of c.covers ?? []) { re(v, 'CV:'); v.x += dx; v.y += dy; p.covers.push(v); }
