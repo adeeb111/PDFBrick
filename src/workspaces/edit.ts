@@ -670,9 +670,10 @@ let reading = false;
 async function replaceLine(l: Line, all: Line[] = [l]) {
   if (reading) return;
   const fill = sampleBackground(l), pg = state.currentPage, doc = docId();
-  /* Bangla (or another Indic script) that the PDF stores wrongly: the line is read by eye, as it shows */
-  const I = await import('../text/indic-ocr'), lang = I.ocrLangOf(l.text);
-  if (lang && I.brokenIndic(all.map(x => x.text))) {
+  /* text the PDF stores wrongly, that could not be mended (a Bangla page from Word, letters the file cannot name):
+     the line is read by eye, as it shows */
+  const I = await import('../text/indic-ocr'), R = await import('../text/repair'), lang = I.ocrLangOf(l.text);
+  if (lang && (I.brokenIndic(all.map(x => x.text)) || R.needsEye(l.text, l.unmapped))) {
     toast(t('This PDF stores its text wrongly; reading the line as it shows…'));
     reading = true;
     let read = '';

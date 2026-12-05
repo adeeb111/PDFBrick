@@ -319,30 +319,44 @@ export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: 
   });
 }
 
-/** A page whose Bangla (or other Indic) text the PDF stores wrongly: its lines in that script are read by eye, as
- *  they show (text/indic-ocr.ts), each becoming one run of the words read in the first run's look. */
+/** A page's text that the PDF stores wrongly: an Indic page written in drawing order is put in reading order
+ *  (text/repair.ts); lines still wrong (an Indic page whose letters the file gives wrongly, as Word does with Vrinda,
+ *  or letters it cannot name) are read by eye, as they show (text/indic-ocr.ts), each becoming one run of the words
+ *  read in the first run's look. */
 async function readBrokenIndic(r: Renderer, e: Engine, doc: PdfDocumentObject, i: number, lines: Line[], readers: Map<string, Promise<import('../text/indic-ocr').Reader>>) {
+  const R = await import('../text/repair');
+  /* (the engine's pieces apart: a sign at a piece's start shows as at a word's start; read letter by letter, the
+     pieces are the text's own) */
+  const text = (l: Line) => l.runs.map(q => q.text).join(l.runs.some(q => 'exact' in q) ? '' : ' ');
+  if (R.inReadingOrder(lines.map(text))) for (const l of lines) for (const q of l.runs) {
+    q.text = R.readingOrderOf(q.text);
+    const at = placed.get(q); if (at) at.text = R.readingOrderOf(at.text);
+  }
   if (typeof document === 'undefined') return;
   const I = await import('../text/indic-ocr');
-  /* (pieces apart: a sign at a piece's start shows as at a word's start) */
-  const text = (l: Line) => l.runs.map(q => q.text).join(' ');
-  if (!I.brokenIndic(lines.map(text))) return;
-  const mine = lines.filter(l => I.ocrLangOf(text(l)));
-  const lang = I.ocrLangOf(mine.map(text).join(' '));
-  if (!mine.length || !lang) return;
+  const broken = I.brokenIndic(lines.map(text)), unmapped = (l: Line) => l.runs.reduce((n, q) => n + ((q as { unmapped?: number }).unmapped ?? 0), 0);
+  const want = lines.map(l => {
+    const lang = I.ocrLangOf(text(l));
+    return lang && ((broken && /[\u0900-\u0DFF]/.test(text(l))) || R.needsEye(text(l), unmapped(l))) ? lang : null;
+  });
+  const langs = [...new Set(want.filter((x): x is string => !!x))];
+  if (!langs.length) return;
   try {
     /* (the page drawn sharp: about 216 dots an inch) */
     const S = 3, px = await r.pixels(e, doc, i, S);
     const c = document.createElement('canvas'); c.width = px.width; c.height = px.height;
     c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px.data), px.width, px.height), 0, 0);
-    /* (one reader for each language, for the whole document) */
-    if (!readers.has(lang)) readers.set(lang, I.openReader(lang));
-    const read = await (await readers.get(lang)!).read(c, mine.map(l => ({ x: l.x * S, y: l.y * S, w: (l.x2 - l.x) * S, h: l.h * S })), 0);
-    mine.forEach((l, k) => {
-      if (!read[k]) return;
-      const first = l.runs[0];
-      l.runs = [{ ...first, text: read[k], rect: { origin: { x: l.x, y: l.y }, size: { width: l.x2 - l.x, height: l.h } } }];
-    });
+    for (const lang of langs) {
+      const mine = lines.filter((_, k) => want[k] === lang);
+      /* (one reader for each language, for the whole document) */
+      if (!readers.has(lang)) readers.set(lang, I.openReader(lang));
+      const read = await (await readers.get(lang)!).read(c, mine.map(l => ({ x: l.x * S, y: l.y * S, w: (l.x2 - l.x) * S, h: l.h * S })), 0);
+      mine.forEach((l, k) => {
+        if (!read[k]) return;
+        const first = l.runs[0];
+        l.runs = [{ ...first, text: read[k], rect: { origin: { x: l.x, y: l.y }, size: { width: l.x2 - l.x, height: l.h } } }];
+      });
+    }
   } catch { /* not read: the text as the PDF stores it */ }
 }
 
