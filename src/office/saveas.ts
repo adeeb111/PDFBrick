@@ -59,8 +59,11 @@ export async function saveAs(kind: 'pdf' | 'word' | 'ppt' | 'excel') {
 const nameOf = (id: string) => controller.get(id).name.replace(/\.[^.]+$/, '');
 
 /** The original Word file's paragraph styles as read (nothing when it cannot be read again: then all is written out). */
+const basesRead = new WeakMap<Uint8Array, Record<string, string> | undefined>();
 async function basesOf(orig: Uint8Array): Promise<Record<string, string> | undefined> {
-  try { return (await import('./docx-io')).docxToHtml(orig).bases; } catch { return undefined; }
+  /* (read once for each original: saving again does not read the whole file again) */
+  if (!basesRead.has(orig)) { let b: Record<string, string> | undefined; try { b = (await import('./docx-io')).docxToHtml(orig).bases; } catch { b = undefined; } basesRead.set(orig, b); }
+  return basesRead.get(orig);
 }
 
 /** A Write document as a Word file. */

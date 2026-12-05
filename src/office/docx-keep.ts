@@ -67,7 +67,9 @@ export function bodyBlocks(documentXml: string): string[] {
   const b = /<w:body\b[^>]*>([\s\S]*)<\/w:body>/.exec(documentXml); if (!b) return [];
   const inner = b[1], kids: string[] = [];
   for (let k = 0; k < inner.length;) {
-    const m = /<([\w-]+:)?([\w-]+)\b[^>]*?(\/?)>/g; m.lastIndex = k; const s0 = m.exec(inner); if (!s0) break;
+    /* (comments and processing instructions between blocks are not blocks: the reader does not count them) */
+    const m = /<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<([\w-]+:)?([\w-]+)\b[^>]*?(\/?)>/g; m.lastIndex = k; const s0 = m.exec(inner); if (!s0) break;
+    if (!s0[2]) { k = m.lastIndex; continue; }
     const name = `${s0[1] ?? ''}${s0[2]}`;
     if (s0[3]) { kids.push(inner.slice(s0.index, m.lastIndex)); k = m.lastIndex; continue; }
     let depth = 1; const re = new RegExp(`<(/?)${name.replace(/[-:]/g, c => `\\${c}`)}\\b[^>]*?(/?)>`, 'g'); re.lastIndex = m.lastIndex;

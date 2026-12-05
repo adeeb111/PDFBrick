@@ -249,7 +249,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
   const mark = (el: HTMLElement, content: string) => {
     const hid = /^H[1-3]$/.test(el.tagName) && /^_Ref\w{1,36}$/.test(el.dataset.hid ?? '') ? el.dataset.hid! : '';
     /* (and the paragraph's other bookmarks as read) */
-    const names = [hid, ...(el.dataset.bm ?? '').split(' ').filter(n => /^[A-Za-z_][\w.-]{0,39}$/.test(n))].filter(n => n && !marked.has(n));
+    const names = [hid, ...(el.dataset.bm ?? '').split(' ').filter(n => /^[\p{L}_][\p{L}\p{M}\p{N}_.-]{0,39}$/u.test(n))].filter(n => n && !marked.has(n));
     for (const n of names) { marked.add(n); const id = bmId++; content = `<w:bookmarkStart w:id="${id}" w:name="${n}"/>${content}<w:bookmarkEnd w:id="${id}"/>`; }
     return content;
   };
@@ -287,7 +287,16 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
       if (last && last.i === m[1] && last.els[last.els.length - 1].nextElementSibling === e) last.els.push(e); else groups.push({ i: m[1], f: m[2], els: [e] });
     }
     const seen = new Set<string>();
-    for (const g of groups) if (!seen.has(g.i) && fingerprint(g.els) === g.f) { seen.add(g.i); kept.set(g.els[0], g.els); g.els.forEach(e => keptAll.add(e)); }
+    const keep = (g: { i: string }, els: Element[]) => { seen.add(g.i); kept.set(els[0], els); els.forEach(e => keptAll.add(e)); };
+    for (const g of groups) {
+      if (seen.has(g.i)) continue;
+      if (fingerprint(g.els) === g.f) { keep(g, g.els); continue; }
+      /* a paragraph split with Enter: the new one carries the same mark; the part still as read is kept */
+      for (let k = g.els.length - 1; k > 0; k--) {
+        if (fingerprint(g.els.slice(0, k)) === g.f) { keep(g, g.els.slice(0, k)); break; }
+        if (fingerprint(g.els.slice(g.els.length - k)) === g.f) { keep(g, g.els.slice(g.els.length - k)); break; }
+      }
+    }
     /* (a kept heading's bookmark is in the file already: a copy of that heading made here does not take its name) */
     for (const e of keptAll) for (const h of [e, ...e.querySelectorAll<HTMLElement>('[data-hid],[data-bm]')] as HTMLElement[]) for (const n of [h.dataset?.hid, ...(h.dataset?.bm ?? '').split(' ')]) if (n) marked.add(n);
   }
@@ -781,7 +790,7 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
         const url = rel.get(rAttr(c, 'id') || [...c.attributes].find(a => a.localName === 'id' || a.name.endsWith(':id'))?.value || '') ?? '', text = inlineHtml(c, inherited);
         /* (a link to a bookmark in the document stays one) */
         const to = attr(c, 'anchor');
-        out += /^(https?:|mailto:)/i.test(url) ? `<a href="${esc(url).replace(/"/g, '&quot;')}">${text}</a>` : to && /^[A-Za-z_][\w.-]{0,39}$/.test(to) ? `<a href="#${to}">${text}</a>` : text;
+        out += /^(https?:|mailto:)/i.test(url) ? `<a href="${esc(url).replace(/"/g, '&quot;')}">${text}</a>` : to && /^[\p{L}_][\p{L}\p{M}\p{N}_.-]{0,39}$/u.test(to) ? `<a href="#${esc(to)}">${text}</a>` : text;
       }
       else if (n === 'sdt') {
         const content = kid(c, 'sdtContent'); if (!content) continue;
@@ -846,8 +855,11 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     {
       const bpick = (k: string) => attr(sSp, k) ?? (dSp ? attr(dSp, k) : null), bb = tw(bpick('before')), ba = tw(bpick('after')), bl = bpick('line'), br = attr(sSp, 'lineRule') ?? (dSp ? attr(dSp, 'lineRule') : null);
       const base = [css(sid), bb !== null ? `margin-top:${bb}px` : '', ba !== null ? `margin-bottom:${ba}px` : '', bl && (!br || br === 'auto') && Number(bl) > 0 ? `line-height:${+(Number(bl) / 240).toFixed(2)}` : ''].filter(Boolean).join(';');
+      /* (only where saving writes the style that was read: a heading in a style of the file's own is written as Word's
+         heading, so its spacing is not that style's) */
+      const writes = sid === 'normal' ? (psid && psid !== 'Normal' ? psid : 'Normal') : HEAD[sid] ?? '';
       const k = `${sid}|${sid === 'normal' && psid && psid !== 'Normal' ? psid : ''}`;
-      bases.set(k, bases.has(k) && bases.get(k) !== base ? '' : base);
+      if ((psid ?? 'Normal') !== writes) bases.set(k, ''); else bases.set(k, bases.has(k) && bases.get(k) !== base ? '' : base);
     }
     const sectMark = pendingSect && !numPr ? ` data-sect="${pendingSect}"${pendingSid ? ` data-sid="${pendingSid}"` : ''}` : '';
     if (sectMark) { pendingSect = ''; pendingSid = ''; }
@@ -859,7 +871,7 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     /* a heading Word gave more than one (one for its words, one for its page): references to the others point at the first */
     for (const other of refs.slice(1)) refAlias.set(other, hid!);
     /* the paragraph's other bookmarks (links in the document go to them), by name */
-    const bms = [...new Set(byLocal(p, 'bookmarkStart').map(b => attr(b, 'name') ?? '').filter(n => n !== hid && !refs.includes(n) && n !== '_GoBack' && /^[A-Za-z_][\w.-]{0,39}$/.test(n)))].slice(0, 20);
+    const bms = [...new Set(byLocal(p, 'bookmarkStart').map(b => attr(b, 'name') ?? '').filter(n => n !== hid && !refs.includes(n) && n !== '_GoBack' && /^[\p{L}_][\p{L}\p{M}\p{N}_.-]{0,39}$/u.test(n)))].slice(0, 20);
     const html = `<${tag} data-style="${sid}"${hid ? ` data-hid="${hid}"` : ''}${bms.length ? ` data-bm="${bms.join(' ')}"` : ''}${own2}${bidi ? ' dir="rtl"' : ''}${brk || sectMark ? ' data-break="1"' : ''}${sectMark} style="${style}">${inner || '<br>'}</${tag}>`;
     if (!numPr || !numId || numId === '0') return { html };
     // a heading tied to outline numbering that shows no number (LibreOffice's way) is a plain heading
@@ -946,14 +958,30 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
        item, nor one holding comment or note marks, a page break or a section's end: those are written new; its own
        "page break before" is kept, but not a break carried over from the block before it; a content control around
        blocks goes back whole, with its settings) */
-    const keepable = (c: Element) => parent === body && (c.localName === 'p' || c.localName === 'tbl' || c.localName === 'sdt') && !(c.localName === 'p' && /^toc [1-9]$/.test(styleName.get(attr(kid(kid(c, 'pPr'), 'pStyle'), 'val') ?? '') ?? ''))
+    /* (and only a block whole in itself: no comment running into it from before, no field or bookmark that starts in
+       it and ends in another block, or the other way round) */
+    let fieldDepth = 0;
+    const whole = (c: Element) => {
+      if (openComments.length || fieldDepth) return false;
+      let f = 0; const bs = new Set<string>(), be = new Set<string>();
+      for (const e of c.getElementsByTagName('*')) {
+        if (e.localName === 'fldChar') { const t = attr(e, 'fldCharType'); if (t === 'begin') f++; else if (t === 'end') { f--; if (f < 0) return false; } }
+        else if (e.localName === 'bookmarkStart') bs.add(attr(e, 'id') ?? '');
+        else if (e.localName === 'bookmarkEnd') be.add(attr(e, 'id') ?? '');
+      }
+      return !f && bs.size === be.size && [...bs].every(i => be.has(i));
+    };
+    const fieldsIn = (c: Element) => { for (const e of c.getElementsByTagName('*')) if (e.localName === 'fldChar') { const t = attr(e, 'fldCharType'); fieldDepth = Math.max(0, fieldDepth + (t === 'begin' ? 1 : t === 'end' ? -1 : 0)); } };
+    const keepable = (c: Element) => parent === body && whole(c) && (c.localName === 'p' || c.localName === 'tbl' || c.localName === 'sdt') && !(c.localName === 'p' && /^toc [1-9]$/.test(styleName.get(attr(kid(kid(c, 'pPr'), 'pStyle'), 'val') ?? '') ?? ''))
       && ![...c.getElementsByTagName('*')].some(e => /^(commentRangeStart|commentRangeEnd|commentReference|footnoteReference|endnoteReference|sectPr|numPr)$/.test(e.localName) || (e.localName === 'br' && /^page$/.test(attr(e, 'type') ?? '')));
     /* (a list's paragraph: the same, without pictures, text boxes or a page break of its own) */
-    const listKeepable = (c: Element) => parent === body && !breakNext
+    const listKeepable = (c: Element) => parent === body && !breakNext && whole(c)
       && ![...c.getElementsByTagName('*')].some(e => /^(commentRangeStart|commentRangeEnd|commentReference|footnoteReference|endnoteReference|sectPr|pageBreakBefore|drawing|pict|object|AlternateContent)$/.test(e.localName) || (e.localName === 'br' && /^page$/.test(attr(e, 'type') ?? '')));
     let index = -1;
     for (const c of parent.children) {
       index++;
+      /* (anything but a paragraph between a list's items: the list is written new, so nothing of it is lost) */
+      if (list && c.localName !== 'p') list.ok = false;
       mark = keepable(c) && !brk && !breakNext && !pendingSect ? out.length : -1;
       try {
       // a table of contents (paragraphs in Word's "toc 1" to "toc 9" styles): one contents block, made again from the
@@ -999,6 +1027,7 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
       } else if (c.localName === 'tbl') { close(0); pageBreak(); out += tableHtml(c); }
       else if (c.localName === 'sdt' || c.localName === 'customXml') { close(0); pageBreak(); const content = c.localName === 'sdt' ? kid(c, 'sdtContent') : c; if (content) out += bodyHtml(content); }
       } finally {
+        if (parent === body) fieldsIn(c);
         /* (only a block that came out whole, not opening a list) */
         if (mark >= 0 && !open.length && out.length > mark) out = `${out.slice(0, mark)}<!--ox:${index}-->${out.slice(mark)}<!--/ox-->`;
       }
