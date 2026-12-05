@@ -17,6 +17,12 @@ const BUNDLED: Face[] = [
   B('Noto Sans Bengali', 'NotoSansBengali_400Regular'), B('Noto Sans Bengali', 'NotoSansBengali_700Bold', true),
   B('Noto Sans Arabic', 'NotoSansArabic_400Regular'), B('Noto Sans Arabic', 'NotoSansArabic_700Bold', true),
   B('Noto Sans Devanagari', 'NotoSansDevanagari_400Regular'), B('Noto Sans Devanagari', 'NotoSansDevanagari_700Bold', true),
+  B('Noto Sans Tamil', 'NotoSansTamil_400Regular'), B('Noto Sans Tamil', 'NotoSansTamil_700Bold', true),
+  B('Noto Sans Telugu', 'NotoSansTelugu_400Regular'), B('Noto Sans Telugu', 'NotoSansTelugu_700Bold', true),
+  B('Noto Sans Gurmukhi', 'NotoSansGurmukhi_400Regular'), B('Noto Sans Gurmukhi', 'NotoSansGurmukhi_700Bold', true),
+  B('Noto Sans Thai', 'NotoSansThai_400Regular'), B('Noto Sans Thai', 'NotoSansThai_700Bold', true),
+  B('Noto Sans Hebrew', 'NotoSansHebrew_400Regular'), B('Noto Sans Hebrew', 'NotoSansHebrew_700Bold', true),
+  B('Noto Nastaliq Urdu', 'NotoNastaliqUrdu_400Regular'), B('Noto Nastaliq Urdu', 'NotoNastaliqUrdu_700Bold', true),
 ];
 /** Stand-ins with the same letter widths as Word's default fonts (Carlito for Calibri, Caladea for Cambria), used when
  *  the PC does not have them: a Word file then runs to the same lines and pages as in Word. Fetched only when used. */
@@ -41,9 +47,10 @@ const fallbacksFor = (cps: number[]) => FALLBACK.filter(f => !LAZY_RANGES[f] || 
 export const BUNDLED_NOTES: Record<string, string> = {
   get 'Noto Sans'() { return t('Latin, Greek, Cyrillic'); }, get 'Noto Serif'() { return t('Latin, Greek, Cyrillic'); }, get 'Noto Sans Mono'() { return t('Code and command output'); },
   'Noto Sans Bengali': 'বাংলা', 'Noto Sans Arabic': 'العربية', 'Noto Sans Devanagari': 'हिन्दी',
+  'Noto Sans Tamil': 'தமிழ்', 'Noto Sans Telugu': 'తెలుగు', 'Noto Sans Gurmukhi': 'ਪੰਜਾਬੀ', 'Noto Sans Thai': 'ไทย', 'Noto Sans Hebrew': 'עברית', 'Noto Nastaliq Urdu': 'اردو',
 };
 /** The browser and the PDF both fall back through this list for characters a font lacks. */
-export const FALLBACK = ['Noto Sans', 'Noto Sans Bengali', 'Noto Sans Arabic', 'Noto Sans Devanagari', 'Noto Sans Mono', 'Noto Serif', 'Noto Sans Symbols 2', 'Noto Sans SC', 'Noto Sans KR'];
+export const FALLBACK = ['Noto Sans', 'Noto Sans Bengali', 'Noto Sans Arabic', 'Noto Sans Devanagari', 'Noto Sans Tamil', 'Noto Sans Telugu', 'Noto Sans Gurmukhi', 'Noto Sans Thai', 'Noto Sans Hebrew', 'Noto Sans Mono', 'Noto Serif', 'Noto Sans Symbols 2', 'Noto Sans SC', 'Noto Sans KR'];
 export const cssStack = (family: string) => [family, ...FALLBACK.filter(f => f !== family)].map(f => `"${f}"`).join(', ');
 
 /** @font-face rules so the bundled faces render in the app exactly as they embed. */

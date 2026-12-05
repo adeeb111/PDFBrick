@@ -3,12 +3,14 @@
 // words (Bangla, Hindi, Thai…) are left out, a piece the file draws twice (Chrome's /ActualText) once, the true size
 // (Chrome draws at three quarters), boxes to a fraction of a point, and each run's font by its own weight and name.
 import type { PdfTextRun } from '@embedpdf/models';
-import type { Char, FontRef, PageChars } from './text.worker';
-import { plainLetters } from '../text/repair';
+import type { Char, FontRef, PageChars, Rule } from './text.worker';
+import { plainLetters, mendLines, misplaced, needsEye } from '../text/repair';
 
 /** A text run as the page engine gives it, built from the letters: its spaces are the file's (or a word's gap). */
 /** base: the baseline (from the top); spaced: the page writes its own spaces between words. */
 export type CharRun = PdfTextRun & { exact: true; unmapped: number; base: number; spaced: boolean };
+/** A page's runs, with the upright rules drawn on it. */
+export type PageRuns = CharRun[] & { rules?: Rule[] };
 
 let worker: Worker | null = null, seq = 0;
 const waiting = new Map<number, (r: { page?: PageChars; fonts?: FontRef[]; error?: string }) => void>();
@@ -32,7 +34,7 @@ export function closeChars(key: string) { worker?.postMessage({ id: 0, key, page
 
 /** The runs of one page of a file (by a key naming that file's revision), or null when they cannot be read this way
  *  (the page engine's own runs are used then). */
-export async function charRunsOf(key: string, bytes: Uint8Array, page: number): Promise<CharRun[] | null> {
+export async function charRunsOf(key: string, bytes: Uint8Array, page: number): Promise<PageRuns | null> {
   if (typeof Worker === 'undefined') return null;
   try {
     let r = await ask(key, page);
@@ -40,8 +42,60 @@ export async function charRunsOf(key: string, bytes: Uint8Array, page: number): 
     if (r.error || !r.page) return null;
     /* (a turned page: its letters' boxes are the page's own, not as shown) */
     if (r.page.rot) return null;
-    return buildRuns(r.page, r.fonts ?? []);
+    /* (letters the file names wrongly or not at all: named from the fonts themselves, when that reads better) */
+    const fixed = badness(r.page) ? await byFonts(key, bytes, page, r.page).catch(() => null) : null;
+    const runs = buildRuns(fixed ?? r.page, r.fonts ?? []);
+    /* (with the page's upright rules, which part a table's cells) */
+    return Object.assign(runs, { rules: r.page.rules ?? [] });
   } catch { return null; }
+}
+
+/* how wrong a page's text looks: signs where reading order cannot have them, lines with letters the file cannot
+   name or that it names as another alphabet's */
+export function badness(pc: NonNullable<PageChars>): number {
+  const lines = pc.chars.map(c => (c.u === 13 || c.u === 10 ? '\n' : String.fromCodePoint(c.u))).join('').split('\n');
+  if (!lines.some(l => JOINED.test(l)) && !pc.chars.some(c => c.err)) return 0;
+  const mended = mendLines(lines);
+  return misplaced(mended) + mended.filter(l => needsEye(l)).length * 3 + pc.chars.filter(c => c.err).length;
+}
+
+/** A page's letters named from its fonts (text/glyph-map.ts): each glyph drawn is matched to the letters PDFium gave
+ *  for it (the same place, the same text object), which are put back with the font's letters for that glyph. Null
+ *  when nothing could be named, or the page reads no better. */
+export async function byFonts(key: string, bytes: Uint8Array, index: number, pc: NonNullable<PageChars>): Promise<NonNullable<PageChars> | null> {
+  const G = await import('../text/glyph-map');
+  const doc = await G.glyphDoc(key, bytes), glyphs = G.pageGlyphs(doc, index);
+  if (!glyphs.length) return null;
+  const fonts = [...new Set(glyphs.map(g => g.font))], letters = new Map(await Promise.all(fonts.map(async f => [f, await G.lettersOfCodes(f)] as const)));
+  /* the page's letters and the glyphs walked together, both in drawing order: each glyph takes as many of PDFium's
+     letters as the file's table gives it, when the first stands where the glyph does; letters of fonts not followed
+     (and PDFium's made-up spaces) pass as they are */
+  const out: Char[] = [];
+  let changed = 0, gi = 0;
+  const near = (c: Char, g: typeof glyphs[number]) => Math.abs(g.x - c.ox) < 0.6 && Math.abs(g.y - c.oy) < 0.6;
+  for (let i = 0; i < pc.chars.length;) {
+    const c = pc.chars[i];
+    if (c.gen || !c.obj) { out.push(c); i++; continue; }
+    /* (the glyph for this letter: the next one, or one a little further when some were drawn without letters) */
+    let k = gi; while (k < glyphs.length && k < gi + 8 && !near(c, glyphs[k])) k++;
+    if (k >= glyphs.length || !near(c, glyphs[k])) { out.push(c); i++; continue; }
+    const g = glyphs[k]; gi = k + 1;
+    let j = i + 1, n = 1;
+    while (j < pc.chars.length && n < g.font.given(g.code)) { if (!pc.chars[j].gen) n++; j++; }
+    const s = letters.get(g.font)?.get(g.code), grp = pc.chars.slice(i, j).filter(x => !x.gen);
+    /* (only where the file's own letters are no letters: unnamed, or another alphabet's or a symbol standing for a
+       shape of a script that joins; letters it does give are kept, the font's are not surer) */
+    const had = grp.map(x => String.fromCodePoint(x.u)).join('');
+    const bad = grp.some(x => x.err) || (/[\u0590-\u0DFF\u0E00-\u0EFF]/.test(s ?? '') && /[\u00A1-\u024F\u0370-\u03FF\uE000-\uF8FF\uFFFD]|\p{S}/u.test(had));
+    if (!s || !bad) { out.push(...pc.chars.slice(i, j)); i = j; continue; }
+    if (had !== s) changed++;
+    const l = Math.min(...grp.map(x => x.l)), r = Math.max(...grp.map(x => x.r));
+    [...s].forEach((ch, q) => out.push({ ...c, u: ch.codePointAt(0)!, err: 0, l: q ? r : l, r }));
+    i = j;
+  }
+  if (!changed) return null;
+  const next = { ...pc, chars: out };
+  return badness(next) < badness(pc) ? next : null;
 }
 
 /* scripts whose letters join into clusters (Indic, Thai, Lao, Myanmar, Khmer, Arabic, Hebrew, Syriac, Thaana; and
@@ -63,7 +117,9 @@ export function buildRuns(pc: NonNullable<PageChars>, fonts: FontRef[]): CharRun
      fonts ("دوالر"): lam first, as read. Read so, lam stands left of alef; this pair has it on alef's place or right) */
   for (let i = 0; i + 1 < cs.length; i++) {
     const a = cs[i], b = cs[i + 1];
-    if (ALEFS.has(a.u) && b.u === 0x0644 && b.l >= a.l - 0.01 && b.l <= a.r + 0.01 && a.r > a.l) { cs[i] = { ...b }; cs[i + 1] = { ...a }; i++; }
+    /* (the shape's letters are these two alone: "ﷲ" gives its four letters on one box, in reading order) */
+    const same = (x?: Char) => !!x && Math.abs(x.l - a.l) < 0.01 && Math.abs(x.r - a.r) < 0.01 && x.r > x.l;
+    if (ALEFS.has(a.u) && b.u === 0x0644 && b.l >= a.l - 0.01 && b.l <= a.r + 0.01 && a.r > a.l && !same(cs[i - 1]) && !(same(b) && same(cs[i + 2]))) { cs[i] = { ...b }; cs[i + 1] = { ...a }; i++; }
   }
   /* whether the page has spaces of its own (then no space is added for a gap) */
   const spaced = cs.some(c => !c.gen && c.u === 32);
@@ -81,6 +137,9 @@ export function buildRuns(pc: NonNullable<PageChars>, fonts: FontRef[]): CharRun
   /* (a page of a joined script alone: spaced anywhere, spaced everywhere) */
   const latin = cs.some(c => !JOINED.test(String.fromCodePoint(c.u)) && !CJK.test(String.fromCodePoint(c.u)) && /\p{L}/u.test(String.fromCodePoint(c.u)));
   if (!latin && spaced) ownSpaces.add(LATIN);
+  /* (by font, too: a font that draws spaces of its own has none missing) */
+  const fontSpaces = new Set<number>();
+  for (const c of cs) if (!c.gen && isSpace(c.u)) fontSpaces.add(c.font);
   const keep = cs.map((c, i) => {
     if (c.u === 13 || c.u === 10 || c.u === 0 || c.u === 0xFFFE && !c.gen) return false;
     if (!(c.gen && isSpace(c.u))) return true;
@@ -92,7 +151,7 @@ export function buildRuns(pc: NonNullable<PageChars>, fonts: FontRef[]): CharRun
     const a = cs[p], b = cs[n], size = Math.max(a.size, b.size, 1);
     const tight = [a, b].some(x => JOINED.test(String.fromCodePoint(x.u)) || CJK.test(String.fromCodePoint(x.u)));
     /* (a file that writes its own spaces in these scripts has none missing: PDFium's are all made up) */
-    if (tight && (ownSpaces.has(scriptOf(a.u)) || ownSpaces.has(scriptOf(b.u)) || ownSpaces.has(LATIN))) return false;
+    if (tight && (fontSpaces.has(a.font) || fontSpaces.has(b.font) || ownSpaces.has(scriptOf(a.u)) || ownSpaces.has(scriptOf(b.u)) || ownSpaces.has(LATIN))) return false;
     const gap = b.l >= a.r ? b.l - a.r : a.l - b.r;
     return gap >= size * (tight ? 0.18 : 0.15);
   });

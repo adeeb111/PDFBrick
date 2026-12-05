@@ -7,7 +7,10 @@ import { init } from '@embedpdf/pdfium';
 import wasmUrl from '@embedpdf/pdfium/pdfium.wasm?url';
 
 type Req = { id: number; key: string; bytes?: Uint8Array; page: number; close?: boolean };
-export type PageChars = { w: number; h: number; rot: number; chars: Char[] } | null;
+/** A rule drawn up the page (a table's column line, a cell's side): where across, and from where to where down (from
+ *  the top). */
+export type Rule = { x: number; top: number; bottom: number };
+export type PageChars = { w: number; h: number; rot: number; chars: Char[]; rules?: Rule[] } | null;
 export type Char = { u: number; gen: 0 | 1; err: 0 | 1; obj: number; l: number; r: number; b: number; t: number; ox: number; oy: number; size: number; angle: number; font: number };
 export type FontRef = { name: string; weight: number; italic: boolean; mono: boolean; color: [number, number, number] };
 
@@ -63,8 +66,29 @@ async function readPage(req: Req): Promise<{ page: PageChars; fonts: FontRef[] }
       out.push({ u, gen: M.FPDFText_IsGenerated(tp, i) ? 1 : 0, err: M.FPDFText_HasUnicodeMapError(tp, i) ? 1 : 0, obj: M.FPDFText_GetTextObject(tp, i) as number,
         l, r: rr, b, t, ox, oy, size: M.FPDFText_GetFontSize(tp, i) * scale, angle: M.FPDFText_GetCharAngle(tp, i), font });
     }
-    return { page: { w: M.FPDF_GetPageWidthF(page), h: M.FPDF_GetPageHeightF(page), rot: M.FPDFPage_GetRotation(page), chars: out }, fonts };
+    const h = M.FPDF_GetPageHeightF(page);
+    return { page: { w: M.FPDF_GetPageWidthF(page), h, rot: M.FPDFPage_GetRotation(page), chars: out, rules: rulesOf(M, page, x0, y0, h) }, fonts };
   } finally { free(r); free(nameBuf); M.FPDFText_ClosePage(tp); M.FPDF_ClosePage(page); }
+}
+
+/* the rules drawn up a page: a thin upright line or bar, or the sides of a box drawn as lines (a cell's) */
+function rulesOf(M: Awaited<ReturnType<typeof init>>, page: number, x0: number, y0: number, h: number): Rule[] {
+  const P = M.pdfium, b = P.wasmExports.malloc(16) as number, out: Rule[] = [];
+  try {
+    const n = Math.min(M.FPDFPage_CountObjects(page), 20000);
+    for (let i = 0; i < n; i++) {
+      const o = M.FPDFPage_GetObject(page, i);
+      /* (2: a path) */
+      if (M.FPDFPageObj_GetType(o) !== 2 || !M.FPDFPageObj_GetBounds(o, b, b + 4, b + 8, b + 12)) continue;
+      const l = (P.getValue(b, 'float') as number) - x0, bt = (P.getValue(b + 4, 'float') as number) - y0, r = (P.getValue(b + 8, 'float') as number) - x0, t = (P.getValue(b + 12, 'float') as number) - y0;
+      if (t - bt < 4) continue;
+      const top = h - t, bottom = h - bt;
+      if (r - l < 2.5) out.push({ x: (l + r) / 2, top, bottom });
+      /* (a box's sides only when it is drawn as lines: a filled box behind words is a highlight or shading) */
+      else if (M.FPDFPath_CountSegments(o) <= 6 && M.FPDFPath_GetDrawMode(o, b, b + 4) && P.getValue(b + 4, 'i32')) out.push({ x: l, top, bottom }, { x: r, top, bottom });
+    }
+  } finally { P.wasmExports.free(b); }
+  return out;
 }
 
 self.onmessage = async (e: MessageEvent<Req>) => {

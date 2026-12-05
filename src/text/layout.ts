@@ -118,7 +118,17 @@ export async function layoutFrame(f: DFrame, addFont: (f: LoadedFace) => string)
         return o;
       };
       for (const s of seg.segment(text)) {
-        if (!s.segment.trim()) continue;
+        if (!s.segment.trim()) {
+          /* a space between words is written too, as a space (invisible): a reader copying the text, or PDFBrick reading
+             it back, finds the words apart by it, not by guessing from the gap (which a Bangla word's own gaps can
+             match) */
+          const range = document.createRange(); range.setStart(n, s.index); range.setEnd(n, s.index + s.segment.length);
+          const r = [...range.getClientRects()].find(q => q.width > 0);
+          if (!r || !/^[ \u00A0]+$/.test(s.segment)) continue;
+          const face = await faceFor(' ', family, bold, italic);
+          if (face) prims.push({ t: 'run', id: f.id, x: X(r.left), y: Y(baseline(r, face, size0)), s: ' ', size: size0, color, font: addFont(face), spacing: 0, fit: r.width });
+          continue;
+        }
         const range = document.createRange();
         range.setStart(n, s.index); range.setEnd(n, s.index + s.segment.length);
         const rects = [...range.getClientRects()].filter(r => r.width > 0);

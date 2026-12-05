@@ -1,8 +1,8 @@
 // The PDF's own text as lines (runs on one line joined), and an editable copy of a line: a cover over the original
 // and a text frame in the closest font on top. Used by Edit PDF text and by Document Factory on a plain PDF.
 import { renderer } from '../app/state';
-import { readingOrder, isBold, type CharRun } from '../engine/text-chars';
-import { mendLines } from './repair';
+import { readingOrder, isBold, type CharRun, type PageRuns } from '../engine/text-chars';
+import { mendLines, mendPage } from './repair';
 import type { PdfTextRun } from '@embedpdf/models';
 import { esc } from '../app/dom';
 import { cssStack, listFamilies, type FontFamily } from './fonts';
@@ -11,7 +11,8 @@ import { uid } from '../draw/model';
 export interface Line { text: string; x: number; y: number; w: number; h: number; size: number; family: string; bold: boolean; italic: boolean; color: string;
   /** the baseline (from the top), when read letter by letter; rtl: the line reads right to left */
   base?: number; rtl?: boolean;
-  /** letters the file could not name (read letter by letter) */ unmapped?: number }
+  /** letters the file could not name (read letter by letter) */ unmapped?: number;
+  /** the line's text cannot be trusted: read it by eye */ eye?: boolean }
 
 /** The text lines of one page of a loaded document, in page points (top-left origin). */
 /* scripts whose letters join into clusters (the Indic ones, Thai, Lao, Myanmar, Khmer, Arabic, Hebrew) */
@@ -129,9 +130,20 @@ export function linesOf(runs: CharRun[]): Line[] {
     return { ps, out };
   };
   const covers = (l: L, x: number) => l.parts.some(p => p.at.x <= x && p.at.x + p.at.w >= x);
+  /* (and where a rule drawn up the page stands between two pieces: a table's column line, however close the cells) */
+  const rules = (runs as PageRuns).rules ?? [];
+  const ruled = (l: L) => {
+    const ps = [...l.parts].sort((a, b) => a.at.x - b.at.x), mid = (l.top + l.bottom) / 2, at: number[] = [];
+    let reach = -Infinity;
+    ps.forEach((p, i) => {
+      if (i && rules.some(r => r.x > reach - 1 && r.x < p.at.x + 1 && r.top <= mid && r.bottom >= mid)) at.push(i);
+      reach = Math.max(reach, p.at.x + p.at.w);
+    });
+    return at;
+  };
   for (const l of [...ls]) {
-    const { ps, out } = gapsOf(l);
-    const cuts = out.filter(g => {
+    const { ps, out } = gapsOf(l), byRule = rules.length ? ruled(l) : [];
+    const cuts = byRule.map(at => ({ at })).concat(out.filter(g => !byRule.includes(g.at)).filter(g => {
       const mid = (g.from + g.to) / 2;
       /* (the lines near it, up and down and either side: most clear of ink there, and some starting just after it, as a
          column's or a cell's lines do) */
@@ -139,7 +151,7 @@ export function linesOf(runs: CharRun[]): Line[] {
       const clear = around.filter(o => !covers(o, mid));
       const start = clear.filter(o => o.parts.some(p => p.at.x > mid && p.at.x < g.to + l.size * 2 && !o.parts.some(q => q.at.x < p.at.x && q.at.x + q.at.w > mid)));
       return clear.length >= 2 && clear.length >= around.length * 0.6 && start.length >= 1;
-    });
+    }));
     if (!cuts.length) continue;
     const at = new Set(cuts.map(c => c.at)), groups: P[][] = [[]];
     ps.forEach((p, i) => { if (at.has(i)) groups.push([]); groups[groups.length - 1].push(p); });
@@ -175,10 +187,12 @@ export function linesOf(runs: CharRun[]): Line[] {
     const main = l.parts.filter(p => Math.abs(p.r.fontSize - l.size) < 0.6), bases = main.map(p => p.r.base).sort((a, b) => a - b);
     const look = (main[0] ?? l.parts[0]).at;
     return { ...look, text: text.trim() ? text.replace(/\s+$/, '').replace(/^\s+/, '') : text, x: l.x, w: l.x2 - l.x, y: l.top, h: l.bottom - l.top, size: l.size, base: bases[Math.floor(bases.length / 2)], rtl, unmapped: l.parts.reduce((n, p) => n + p.r.unmapped, 0) };
-  }).sort((a, b) => a.y - b.y || a.x - b.x);
-  /* (an Indic page written in drawing order: in reading order, repair.ts) */
-  const mended = mendLines(out.map(l => l.text));
-  out.forEach((l, i) => { l.text = mended[i]; });
+  /* (top to bottom; a row's cells, on one baseline, left to right) */
+  }).sort((a, b) => (Math.abs((a.base ?? a.y) - (b.base ?? b.y)) < Math.min(a.size, b.size) * 0.3 ? a.x - b.x : a.y - b.y));
+  /* (an Indic page written in drawing order: in reading order, repair.ts; a line that cannot be put so for sure is
+     read by eye when edited) */
+  const mended = mendPage(out.map(l => l.text));
+  out.forEach((l, i) => { l.text = mended.lines[i]; if (mended.left.has(i)) l.eye = true; });
   return out;
 }
 
@@ -193,7 +207,7 @@ export function lineCopy(l: Line, fill = '#FFFFFF') {
   /* (room to type more on the line; a right-to-left line grows to the left, from its right edge) */
   const w = Math.max(l.w * 1.3 + l.size * 2, 40), x = l.rtl ? l.x + l.w - w : l.x;
   return {
-    cover: { id: uid('CV:'), x: l.x - pad, y: l.y - pad, w: l.w + 2 * pad, h: l.h + 2 * pad, fill },
+    cover: { id: uid('CV:'), x: l.x - pad, y: l.y - pad, w: l.w + 2 * pad, h: l.h + 2 * pad, fill, erase: true },
     frame: { id: uid('TF:'), x, y: top, w, h: 20, html: `<p data-style="pdf"${l.rtl ? ' dir="rtl"' : ''} style="${style}${l.rtl ? ';text-align:right' : ''}">${esc(l.text)}</p>` },
   };
 }

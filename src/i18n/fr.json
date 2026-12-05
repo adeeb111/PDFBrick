@@ -3664,7 +3664,6 @@
   "The nine blocks: partners to revenue": "Les neuf blocs : des partenaires aux revenus",
   "The one you used last time": "Celui utilisé la dernière fois",
   "The original file is unchanged.": "Le fichier d'origine n'est pas modifié.",
-  "The original line is covered and an editable copy sits on top. The original text is still in the file underneath; use Redact to remove text for good.": "La ligne d'origine est masquée et une copie modifiable est posée par-dessus. Le texte d'origine reste dans le fichier en dessous ; utilisez Caviarder pour supprimer définitivement le texte.",
   "The overlap must be less than half the paper.": "Le chevauchement doit être inférieur à la moitié du papier.",
   "The overlay PDF has no pages, so there is nothing to put on the pages.": "Le PDF de superposition n'a aucune page : il n'y a donc rien à placer sur les pages.",
   "The packet as boxes in Draw, ready to move, rename and save as a brick": "Le paquet sous forme de cadres dans Dessin, prêt à être déplacé, renommé et enregistré comme brique",
@@ -6913,5 +6912,11 @@
   "There are no tracked changes in this document.": "Ce document ne contient aucune modification suivie.",
   "Made into a table.": "Transformé en tableau.",
   "The line could not be read; its text may come out wrong.": "La ligne n’a pas pu être lue ; son texte risque d’être faux.",
-  "This PDF stores its text wrongly; reading the line as it shows…": "Ce PDF enregistre mal son texte ; lecture de la ligne telle qu’elle s’affiche…"
+  "This PDF stores its text wrongly; reading the line as it shows…": "Ce PDF enregistre mal son texte ; lecture de la ligne telle qu’elle s’affiche…",
+  "Punjabi": "Pendjabi",
+  "Persian": "Persan",
+  "Thai": "Thaï",
+  "Hebrew": "Hébreu",
+  "Greek": "Grec",
+  "The line is now an editable copy. When saved, the old words are taken out of the page.": "La ligne est maintenant une copie modifiable. À l’enregistrement, les anciens mots sont retirés de la page."
 }

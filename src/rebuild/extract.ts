@@ -137,11 +137,18 @@ function groupLines(runs: PdfTextRun[]): Line[] {
 const placed = new WeakMap<PdfTextRun, { gap: number; start: boolean; text: string }>();
 
 /** Splits a line where the gap between runs is wide: those are table cells. */
+/* the page's upright rules, while its tables are found (read letter by letter) */
+let rules: { x: number; top: number; bottom: number }[] = [];
 function cells(l: Line): { x: number; x2: number; text: string }[] {
-  const out: { x: number; x2: number; text: string }[] = [];
-  for (const r of l.runs) {
+  const out: { x: number; x2: number; text: string }[] = [], mid = l.y + l.h / 2;
+  /* (a rule drawn between two pieces parts them: a table's column line) */
+  const ruled = (a: number, b: number) => rules.some(r => r.x > a - 1 && r.x < b + 1 && r.top <= mid && r.bottom >= mid);
+  /* (left to right: read letter by letter, a line's pieces come in the order drawn) */
+  const runs = l.runs.some(r => 'exact' in r) && !rtl(l) ? [...l.runs].sort((a, b) => a.rect.origin.x - b.rect.origin.x) : l.runs;
+  for (const r of runs) {
     const last = out[out.length - 1], x = r.rect.origin.x;
-    if (last && x - last.x2 < r.fontSize * 1.6) { last.text += (x - last.x2 > r.fontSize * 0.15 && !last.text.endsWith(' ') ? ' ' : '') + r.text; last.x2 = x + r.rect.size.width; }
+    const joined = JOINED.test(last?.text.slice(-1) ?? '') && JOINED.test(r.text.charAt(0)) && (!('spaced' in r) || !!r.spaced);
+    if (last && x - last.x2 < r.fontSize * 1.6 && !ruled(last.x2, x)) { last.text += (x - last.x2 > r.fontSize * (joined ? 0.4 : 0.15) && !last.text.endsWith(' ') && !r.text.startsWith(' ') ? ' ' : '') + r.text; last.x2 = x + r.rect.size.width; }
     else out.push({ x, x2: x + r.rect.size.width, text: r.text });
   }
   return out.map(c => ({ ...c, text: unsoft(c.text).trim() }));
@@ -158,10 +165,10 @@ export function findTables(lines: Line[]): { tables: Table[]; used: Set<Line> } 
       const n = cells(lines[j]).length;
       if (n >= 2) { group.push(lines[j]); j++; continue; }
       // a cell's text wrapped onto a line of its own: one cell, starting where a cell of the row above starts, under a
-      // column other than the first or with the table going on after it
+      // column other than the first or with the table going on after it, in the table's size (a caption is not)
       const row = [...group].reverse().find(g => !wraps.has(g)), c = cells(lines[j])[0], next = lines[j + 1];
       const k = row && c ? cells(row).findIndex(q => Math.abs(q.x - c.x) < 8) : -1;
-      if (n === 1 && k >= 0 && (k > 0 || (next && cells(next).length >= 2 && next.rank === group[0].rank && next.y - (lines[j].y + lines[j].h) < lines[j].h * 2.2))) { group.push(lines[j]); wraps.add(lines[j]); j++; continue; }
+      if (n === 1 && k >= 0 && Math.abs(lines[j].size - group[0].size) < 0.6 && (k > 0 || (next && cells(next).length >= 2 && next.rank === group[0].rank && next.y - (lines[j].y + lines[j].h) < lines[j].h * 2.2))) { group.push(lines[j]); wraps.add(lines[j]); j++; continue; }
       break;
     }
     if (group.length - wraps.size >= 2) {
@@ -269,7 +276,7 @@ export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: 
     const pages: RPage[] = [];
     // body text size = the size with the most characters in the whole document (every character counts)
     const freq = new Map<number, number>();
-    const perPage: { lines: Line[]; w: number; h: number }[] = [];
+    const perPage: { lines: Line[]; w: number; h: number; rules: typeof rules }[] = [];
     const readers = new Map<string, Promise<import('../text/indic-ocr').Reader>>();
     const fileKey = `rebuild:${keyOf(bytes)}`;
     for (let i = 0; i < doc.pages.length; i++) {
@@ -282,7 +289,7 @@ export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: 
       const lines = toLines(runs);
       progress?.(i, doc.pages.length * 2);
       await readBrokenIndic(r, e, doc, i, lines, readers);
-      perPage.push({ lines, w: pg.size.width, h: pg.size.height });
+      perPage.push({ lines, w: pg.size.width, h: pg.size.height, rules: (runs as { rules?: typeof rules }).rules ?? [] });
     }
     for (const rd of readers.values()) void rd.then(x => x.done()).catch(() => {});
     closeChars(fileKey);
@@ -290,7 +297,9 @@ export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: 
     for (let i = 0; i < perPage.length; i++) {
       progress?.(perPage.length + i, perPage.length * 2);
       const { lines, w, h } = perPage[i];
+      rules = perPage[i].rules;
       const { tables, used } = findTables(lines);
+      rules = [];
       const blocks: Block[] = [...tables, ...toParas(lines.filter(l => !used.has(l)), w, body)];
       const scale = (opts.dpi ?? 150) / 72;
       if (opts.pictures) {
@@ -328,29 +337,50 @@ async function readBrokenIndic(r: Renderer, e: Engine, doc: PdfDocumentObject, i
   /* (the engine's pieces apart: a sign at a piece's start shows as at a word's start; read letter by letter, the
      pieces are the text's own) */
   const text = (l: Line) => l.runs.map(q => q.text).join(l.runs.some(q => 'exact' in q) ? '' : ' ');
-  if (R.inReadingOrder(lines.map(text))) for (const l of lines) for (const q of l.runs) {
-    q.text = R.readingOrderOf(q.text);
-    const at = placed.get(q); if (at) at.text = R.readingOrderOf(at.text);
-  }
+  /* (mended line by line: a line whose pieces change is one piece in the first one's look, a sign can move past a
+     piece's end) */
+  const m = R.inReadingOrder(lines.map(text)), mended = m?.lines, left = new Set(m?.left ?? []);
+  if (mended) lines.forEach((l, k) => {
+    if (mended[k] === text(l)) return;
+    if (l.runs.length === 1) { l.runs[0].text = mended[k]; const at = placed.get(l.runs[0]); if (at) at.text = mended[k]; return; }
+    /* (a line with a wide gap, a table's row: each piece mended by itself, its cells kept apart) */
+    const xs = [...l.runs].sort((a, b) => a.rect.origin.x - b.rect.origin.x);
+    if (xs.some((r, j) => j && r.rect.origin.x - (xs[j - 1].rect.origin.x + xs[j - 1].rect.size.width) > r.fontSize)) {
+      for (const q of l.runs) { q.text = R.readingOrderOf(q.text); const at = placed.get(q); if (at) at.text = R.readingOrderOf(at.text); }
+      return;
+    }
+    const first = l.runs[0];
+    l.runs = [{ ...first, text: mended[k], rect: { origin: { x: l.x, y: l.y }, size: { width: l.x2 - l.x, height: l.h } } }];
+  });
   if (typeof document === 'undefined') return;
   const I = await import('../text/indic-ocr');
-  const broken = I.brokenIndic(lines.map(text)), unmapped = (l: Line) => l.runs.reduce((n, q) => n + ((q as { unmapped?: number }).unmapped ?? 0), 0);
+  const broken = I.brokenIndic(lines.filter((_, k) => !left.has(k)).map(text)), unmapped = (l: Line) => l.runs.reduce((n, q) => n + ((q as { unmapped?: number }).unmapped ?? 0), 0);
   const want = lines.map(l => {
     const lang = I.ocrLangOf(text(l));
-    return lang && ((broken && /[\u0900-\u0DFF]/.test(text(l))) || R.needsEye(text(l), unmapped(l))) ? lang : null;
+    return lang && ((broken && /[\u0900-\u0DFF]/.test(text(l))) || left.has(lines.indexOf(l)) || R.needsEye(text(l), unmapped(l))) ? lang : null;
   });
   const langs = [...new Set(want.filter((x): x is string => !!x))];
   if (!langs.length) return;
   try {
-    /* (the page drawn sharp: about 216 dots an inch) */
-    const S = 3, px = await r.pixels(e, doc, i, S);
-    const c = document.createElement('canvas'); c.width = px.width; c.height = px.height;
-    c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px.data), px.width, px.height), 0, 0);
+    /* (the page drawn sharp, its letters as high as each language's reader reads best; once for each sharpness) */
+    const drawn = new Map<number, HTMLCanvasElement>();
     for (const lang of langs) {
-      const mine = lines.filter((_, k) => want[k] === lang);
-      /* (one reader for each language, for the whole document) */
-      if (!readers.has(lang)) readers.set(lang, I.openReader(lang));
-      const read = await (await readers.get(lang)!).read(c, mine.map(l => ({ x: l.x * S, y: l.y * S, w: (l.x2 - l.x) * S, h: l.h * S })), 0);
+      const mine = lines.filter((_, k) => want[k] === lang), hs = mine.map(l => l.h).sort((a, b) => a - b);
+      const S = Math.round(Math.max(1.5, Math.min(4, I.letterPx(lang) / Math.max(1, hs[Math.floor(hs.length / 2)]))) * 2) / 2;
+      if (!drawn.has(S)) {
+        const px = await r.pixels(e, doc, i, S), cv = document.createElement('canvas'); cv.width = px.width; cv.height = px.height;
+        cv.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px.data), px.width, px.height), 0, 0);
+        drawn.set(S, cv);
+      }
+      /* (only the part of the page these lines are in: a page with four scripts is not read four times whole) */
+      const page = drawn.get(S)!, pad = 4 * S;
+      const x0 = Math.max(0, Math.min(...mine.map(l => l.x)) * S - pad), y0 = Math.max(0, Math.min(...mine.map(l => l.y)) * S - pad);
+      const x1 = Math.min(page.width, Math.max(...mine.map(l => l.x2)) * S + pad), y1 = Math.min(page.height, Math.max(...mine.map(l => l.y + l.h)) * S + pad);
+      const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(x1 - x0)); c.height = Math.max(1, Math.round(y1 - y0));
+      c.getContext('2d')!.drawImage(page, x0, y0, c.width, c.height, 0, 0, c.width, c.height);
+      /* (one reader for each language, kept warm across documents) */
+      if (!readers.has(lang)) readers.set(lang, Promise.resolve(I.sharedReader(lang)));
+      const read = await (await readers.get(lang)!).read(c, mine.map(l => ({ x: l.x * S - x0, y: l.y * S - y0, w: (l.x2 - l.x) * S, h: l.h * S })), 0);
       mine.forEach((l, k) => {
         if (!read[k]) return;
         const first = l.runs[0];

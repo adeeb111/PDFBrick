@@ -9,13 +9,13 @@ import type { Char } from '../src/engine/text.worker';
 
 const H = 800;
 /* a letter: its text, left edge, width, baseline (from the bottom), text object; size 13 */
-type G = { u: string; l: number; w: number; y?: number; obj?: number; gen?: 1; h?: number; size?: number };
+type G = { u: string; l: number; w: number; y?: number; obj?: number; gen?: 1; h?: number; size?: number; font?: number };
 const chars = (gs: G[]): Char[] => gs.map(g => {
   const y = g.y ?? 100, size = g.size ?? 13;
-  return { u: g.u.codePointAt(0)!, gen: g.gen ?? 0, err: 0, obj: g.obj ?? 1, l: g.l, r: g.l + g.w, b: y, t: y + (g.h ?? 9), ox: g.l, oy: y, size, angle: 0, font: 0 };
+  return { u: g.u.codePointAt(0)!, gen: g.gen ?? 0, err: 0, obj: g.obj ?? 1, l: g.l, r: g.l + g.w, b: y, t: y + (g.h ?? 9), ox: g.l, oy: y, size, angle: 0, font: g.font ?? 0 };
 });
 const page = (gs: G[]) => ({ w: 600, h: H, rot: 0, chars: chars(gs) });
-const fonts = [{ name: 'Test', weight: 400, italic: false, mono: false, color: [0, 0, 0] as [number, number, number] }];
+const fonts = [0, 1].map(() => ({ name: 'Test', weight: 400, italic: false, mono: false, color: [0, 0, 0] as [number, number, number] }));
 const text = (gs: G[]) => linesOf(buildRuns(page(gs), fonts)).map(l => l.text);
 /* a word drawn right to left, a letter at a time, each in a text object of its own (as Chrome draws Arabic) */
 let obj = 100;
@@ -50,7 +50,7 @@ describe('letter-by-letter runs and lines', () => {
     const g: G[] = [
       { u: 'ह', l: 10, w: 5, obj: 1 }, { u: 'म', l: 15, w: 6, obj: 1 }, { u: ' ', l: 24, w: 0, obj: 1, gen: 1 }, { u: 'आ', l: 24, w: 9, obj: 1 },
       { u: '우', l: 10, w: 8, obj: 2, y: 80 }, { u: '리', l: 19, w: 7, obj: 2, y: 80 }, { u: ' ', l: 29, w: 0, obj: 2, gen: 1, y: 80 }, { u: '오', l: 30, w: 8, obj: 2, y: 80 },
-      { u: 'ש', l: 100, w: 6, obj: 3, y: 60 }, { u: ' ', l: 94, w: 4, obj: 3, y: 60 }, { u: 'ל', l: 88, w: 6, obj: 3, y: 60 },
+      { u: 'ש', l: 100, w: 6, obj: 3, y: 60, font: 1 }, { u: ' ', l: 94, w: 4, obj: 3, y: 60, font: 1 }, { u: 'ל', l: 88, w: 6, obj: 3, y: 60, font: 1 },
     ];
     expect(text(g)).toEqual(['हम आ', '우리 오', 'ש ל']);
   });

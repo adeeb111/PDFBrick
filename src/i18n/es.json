@@ -3664,7 +3664,6 @@
   "The nine blocks: partners to revenue": "Los nueve bloques: de socios a ingresos",
   "The one you used last time": "La que usaste la última vez",
   "The original file is unchanged.": "El archivo original no cambia.",
-  "The original line is covered and an editable copy sits on top. The original text is still in the file underneath; use Redact to remove text for good.": "La línea original queda tapada y encima hay una copia editable. El texto original sigue en el archivo debajo; usa Censurar para eliminar texto definitivamente.",
   "The overlap must be less than half the paper.": "El solapamiento debe ser menor que la mitad del papel.",
   "The overlay PDF has no pages, so there is nothing to put on the pages.": "El PDF superpuesto no tiene páginas, así que no hay nada que poner en las páginas.",
   "The packet as boxes in Draw, ready to move, rename and save as a brick": "El paquete como cuadros en Dibujo, listo para mover, renombrar y guardar como bloque",
@@ -6913,5 +6912,11 @@
   "There are no tracked changes in this document.": "Este documento no tiene cambios registrados.",
   "Made into a table.": "Convertido en tabla.",
   "The line could not be read; its text may come out wrong.": "No se pudo leer la línea; su texto puede salir mal.",
-  "This PDF stores its text wrongly; reading the line as it shows…": "Este PDF guarda mal su texto; leyendo la línea tal como se ve…"
+  "This PDF stores its text wrongly; reading the line as it shows…": "Este PDF guarda mal su texto; leyendo la línea tal como se ve…",
+  "Punjabi": "Panyabí",
+  "Persian": "Persa",
+  "Thai": "Tailandés",
+  "Hebrew": "Hebreo",
+  "Greek": "Griego",
+  "The line is now an editable copy. When saved, the old words are taken out of the page.": "La línea ahora es una copia editable. Al guardar, las palabras anteriores se quitan de la página."
 }
