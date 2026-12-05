@@ -85,7 +85,10 @@ describe('Word blocks not changed are saved as Word wrote them', () => {
     const sdt = '<w:sdt><w:sdtPr><w:alias w:val="Terms"/><w:tag w:val="terms"/><w:lock w:val="sdtLocked"/></w:sdtPr><w:sdtContent>' + p('Clause one') + p('Clause two') + '</w:sdtContent></w:sdt>';
     const o = docx(p('Before') + sdt + p('After') + SECT_A4);
     expect(doc(save(o, h => h.replace('After', 'After!')))).toContain(sdt);
-    expect(doc(save(o, h => h.replace('Clause two', 'Clause 2')))).toContain('Clause 2');
+    const x = doc(save(o, h => h.replace('Clause two', 'Clause 2')));
+    /* changed inside: the control stays around it, with its settings */
+    expect(x).toMatch(/<w:sdt><w:sdtPr><w:alias w:val="Terms"\/><w:tag w:val="terms"\/><w:lock w:val="sdtLocked"\/><\/w:sdtPr><w:sdtContent>(?:(?!<\/w:sdt>).)*Clause 2(?:(?!<\/w:sdt>).)*<\/w:sdtContent><\/w:sdt>/);
+    expect(count(x, /<w:sdt>/g)).toBe(1); parseSafeXml(x);
   });
   it('an edited paragraph keeps a double or wavy underline', () => {
     const o = docx(p('Dbl', '', '<w:u w:val="double"/>') + p('Wavy', '', '<w:u w:val="wave"/>') + SECT_A4), d = docxToHtml(o);
@@ -148,6 +151,30 @@ describe('Word blocks not changed are saved as Word wrote them', () => {
     const o = docx('<w:p><w:bookmarkStart w:id="1" w:name="সূচি"/><w:r><w:t>Mark</w:t></w:r><w:bookmarkEnd w:id="1"/></w:p><w:p><w:hyperlink w:anchor="সূচি"><w:r><w:t>Link</w:t></w:r></w:hyperlink></w:p>' + SECT_A4);
     const x = doc(save(o, h => h.replace('Mark', 'Mark!').replace('Link', 'Link!')));
     expect(x).toMatch(/w:name="সূচি"\/>(?:(?!<\/w:p>).)*Mark!/); expect(x).toMatch(/w:anchor="সূচি">(?:(?!<\/w:hyperlink>).)*Link!/);
+  });
+  it('a table changed here keeps its own borders, margins and cell look', () => {
+    const cell = (t: string, extra = '') => `<w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/><w:tcBorders><w:top w:val="double" w:sz="12" w:space="0" w:color="C00000"/></w:tcBorders><w:shd w:val="clear" w:color="auto" w:fill="DDEEFF"/><w:tcMar><w:top w:w="120" w:type="dxa"/></w:tcMar><w:vAlign w:val="center"/>${extra}</w:tcPr>${p(t)}</w:tc>`;
+    const t = '<w:tbl><w:tblPr><w:tblW w:w="2500" w:type="pct"/><w:jc w:val="center"/><w:tblInd w:w="300" w:type="dxa"/><w:tblBorders><w:insideH w:val="dotted" w:sz="4" w:space="0" w:color="0070C0"/></w:tblBorders><w:tblCellMar><w:left w:w="200" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w="4000"/><w:gridCol w:w="4000"/></w:tblGrid>'
+      + `<w:tr><w:trPr><w:cantSplit/></w:trPr>${cell('A1')}${cell('B1')}</w:tr><w:tr>${cell('A2')}${cell('B2')}</w:tr></w:tbl>`;
+    const o = docx(p('x') + t + p('y') + SECT_A4);
+    const x = doc(save(o, h => h.replace('B2', 'B2 changed')));
+    expect(x).toContain('B2 changed');
+    for (const keep of ['<w:tblW w:w="2500" w:type="pct"/>', '<w:jc w:val="center"/>', '<w:tblInd w:w="300" w:type="dxa"/>', '<w:insideH w:val="dotted"', '<w:left w:w="200" w:type="dxa"/>', '<w:cantSplit/>']) expect(x).toContain(keep);
+    expect(count(x, /<w:top w:val="double" w:sz="12"/g)).toBe(4);
+    expect(count(x, /<w:tcMar>/g)).toBe(4); expect(count(x, /<w:vAlign w:val="center"\/>/g)).toBe(4);
+    parseSafeXml(x); expect(x).not.toContain('PBC');
+    /* a row added: the rows still matching keep their look, the new one is as written */
+    const y = doc(save(o, h => h.replace(/(<tr[^>]*>(?:(?!<\/tr>)[\s\S])*B2(?:(?!<\/tr>)[\s\S])*<\/tr>)/, '$1<tr><td>A3</td><td>B3</td></tr>')));
+    expect(y).toContain('A3'); expect(count(y, /<w:tcMar>/g)).toBe(4); parseSafeXml(y);
+    /* a cell's fill changed here stays changed */
+    const z = doc(save(o, h => h.replace(/(<td[^>]*style="[^"]*)background-color:[^;"]*/, '$1background-color:#ffff00').replace('A1', 'A1!')));
+    expect(z).toMatch(/w:fill="FFFF00"/);
+  });
+  it('Enter in the first paragraph of a section does not start the section twice', () => {
+    const o = corpus('sections-landscape'), d = docxToHtml(o);
+    const m = /<p[^>]*data-sect="[^"]*"[^>]*>/.exec(d.html)!;
+    const x = doc(mergeDocx(o, htmlToDocx(d.html.replace(m[0], `${m[0]}split</p>${m[0]}`), d.page, 'x', { keep: true, bases: d.bases })));
+    expect(count(x, /<w:sectPr\b/g)).toBe(count(doc(o), /<w:sectPr\b/g));
   });
   it('without the keep flag nothing is marked', () => {
     const o = file(), d = docxToHtml(o);
