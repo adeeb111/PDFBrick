@@ -223,6 +223,8 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
     const single = ofType(r, 'comments') ? 'comments' : ofType(r, 'commentsExtended') ? 'commentsExtended' : '';
     const oSingle = single ? oRels.find(x => ofType(x, single)) : undefined;
     if (single && oSingle) { replaceInto(resolve(main, oSingle.target), src); continue; }
+    /* the works cited: an original that keeps its own sources part keeps it (Word's Source Manager is its home) */
+    if (r.type.endsWith('/customXml') && Object.keys(O).some(k => /^customXml\/item\d+\.xml$/i.test(k) && strFromU8(O[k]).includes('officeDocument/2006/bibliography'))) continue;
     const id = nextId(); rename.set(r.id, id);
     if (r.mode === 'External') { keepRels.push({ ...r, id, xml: relXml(id, r.type, r.target, r.mode) }); continue; }
     const name = copy(src, resolve(main, r.target));

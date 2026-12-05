@@ -7,8 +7,8 @@ const DROP_WITH_CONTENT = new Set(['SCRIPT', 'STYLE', 'TITLE', 'META', 'LINK', '
 const STYLES = ['font-family', 'font-size', 'font-weight', 'font-style', 'text-decoration-line', 'text-decoration', 'color', 'background-color',
   'text-align', 'line-height', 'margin-top', 'margin-bottom', 'margin-left', 'margin-right', 'padding-top', 'padding-bottom', 'padding-left', 'padding-right',
   'border-top', 'border-bottom', 'border-left', 'border-right', 'border-collapse', 'width', 'vertical-align', 'letter-spacing', 'text-indent',
-  'list-style-type', 'text-transform', 'white-space', 'font-variant-caps', 'font-variant', 'tab-size', 'height', 'table-layout'];
-const ATTRS = new Set(['style', 'data-style', 'data-code', 'data-break', 'data-shade', 'data-header', 'data-banded', 'data-field', 'data-fn', 'data-sect', 'data-rev', 'data-author', 'data-date', 'data-c', 'data-txbx', 'data-toc', 'data-pstyle', 'data-tstyle', 'data-hid', 'data-xref', 'data-show', 'data-check', 'data-bd', 'data-repeat', 'data-fit', 'data-caption', 'data-sid', 'data-hrule', 'colspan', 'rowspan', 'src', 'alt', 'width', 'dir', 'start']);
+  'list-style-type', 'text-transform', 'white-space', 'font-variant-caps', 'font-variant', 'tab-size', 'height', 'table-layout', 'float'];
+const ATTRS = new Set(['style', 'data-style', 'data-code', 'data-break', 'data-shade', 'data-header', 'data-banded', 'data-field', 'data-fn', 'data-sect', 'data-rev', 'data-author', 'data-date', 'data-c', 'data-txbx', 'data-toc', 'data-pstyle', 'data-tstyle', 'data-hid', 'data-xref', 'data-show', 'data-check', 'data-bd', 'data-repeat', 'data-fit', 'data-caption', 'data-sid', 'data-hrule', 'data-wrap', 'data-was', 'data-cc', 'data-cc-items', 'data-cc-on', 'data-cc-title', 'data-cc-tag', 'data-cc-fmt', 'data-eq', 'data-cite', 'colspan', 'rowspan', 'src', 'alt', 'width', 'dir', 'start']);
 
 /** keepLinks: web and mail links stay (Word and Markdown); everywhere else (mail, the web, PDFs) they become text. */
 export function sanitizeHtml(html: string, keepLinks = false): string {
@@ -65,6 +65,7 @@ function keepStyles(el: HTMLElement) {
     /* lengths that would push the text pages away (a row a million points tall) are kept to a page or two */
     if (/^(height|margin-top|margin-bottom|padding-top|padding-bottom|line-height)$/.test(k) && !/^-?[\d.]+(px|pt|em|%)?$|^normal$|^auto$/.test(v.trim())) continue;
     if (/^(height|margin-top|margin-bottom|padding-top|padding-bottom)$/.test(k) && /px|pt|^[\d.]+$/.test(v) && Math.abs(parseFloat(v)) > 2000) continue;
+    if (k === 'float' && !/^(left|right|none)$/.test(v.trim())) continue;
     keep.push(`${k}:${v}`);
   }
   if (keep.length) el.setAttribute('style', keep.join(';')); else el.removeAttribute('style');

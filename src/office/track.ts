@@ -17,7 +17,7 @@ const made = (tag: 'ins' | 'del') => {
   e.setAttribute('style', tag === 'ins' ? REV_INS : REV_DEL);
   return e;
 };
-const changesIn = (root: ParentNode) => [...root.querySelectorAll<HTMLElement>('ins[data-rev], del[data-rev]')];
+const changesIn = (root: ParentNode) => [...root.querySelectorAll<HTMLElement>('ins[data-rev], del[data-rev], span[data-rev="fmt"]')];
 
 /** Accepts (keeps insertions, drops deletions) or rejects (the other way) the changes the cursor or selection touches,
  *  or every change when `all`. Returns how many were decided. */
@@ -27,12 +27,29 @@ export function decide(root: HTMLElement, accept: boolean, all: boolean): number
   const list = changesIn(root).filter(e => all || near(e));
   for (const e of list) {
     if (!e.isConnected) continue;
+    if (e.tagName === 'SPAN') { if (accept) e.replaceWith(...e.childNodes); else rejectFormat(e); continue; }
     if ((e.tagName === 'INS') === accept) e.replaceWith(...e.childNodes); else e.remove();
   }
   if (list.length) root.dispatchEvent(new Event('input', { bubbles: true }));
   return list.length;
 }
 export const count = (root: ParentNode) => changesIn(root).length;
+
+/** A formatting change undone: the words get back the bold, italic, underline and strike they had (what else changed,
+ *  a colour or a size, stays). */
+function rejectFormat(e: HTMLElement) {
+  const was = new Set((e.dataset.was ?? '').split(',').filter(Boolean));
+  /* the formatting inside the change goes, then what it was goes on round the words */
+  for (const b of [...e.querySelectorAll('b, strong, i, em, u, s, strike')]) b.replaceWith(...b.childNodes);
+  for (const x of [e, ...e.querySelectorAll<HTMLElement>('[style]')]) for (const k of ['font-weight', 'font-style', 'text-decoration-line', 'text-decoration']) x.style.removeProperty(k);
+  const span = document.createElement('span');
+  if (was.has('b')) span.style.fontWeight = '700';
+  if (was.has('i')) span.style.fontStyle = 'italic';
+  const deco = [was.has('u') ? 'underline' : '', was.has('s') ? 'line-through' : ''].filter(Boolean).join(' ');
+  if (deco) span.style.textDecorationLine = deco;
+  span.append(...e.childNodes);
+  e.replaceWith(...(span.getAttribute('style') ? [span] : [...span.childNodes]));
+}
 
 /** The block (paragraph, heading, list item, cell) a node is in. */
 const blockOf = (n: Node | null) => ((n?.nodeType === 1 ? n as Element : n?.parentElement) ?? null)?.closest('p,h1,h2,h3,h4,h5,h6,li,td,th,pre,blockquote');

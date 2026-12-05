@@ -183,3 +183,129 @@ describe('find (tester G)', () => {
     expect(wordCount(d).paras).toBe(3);
   });
 });
+
+describe('pictures text flows round', () => {
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAEUlEQVR42mP8z8DwnwEIGAEAGAQCAJQJ2NgAAAAASUVORK5CYII=';
+  it('go to Word anchored with square wrapping, and come back on their side', async () => {
+    const P = await import('../src/text/picture');
+    document.body.innerHTML = `<p><img src="${png}" style="width:100px">Text</p>`;
+    const img = document.querySelector('img')!;
+    P.setWrap(img, 'right');
+    expect(img.style.float).toBe('right');
+    const xml = strFromU8(unzipSync(htmlToDocx(document.body.innerHTML, page, 'T'))['word/document.xml']);
+    expect(xml).toMatch(/<wp:anchor\b[^>]*>.*<wp:align>right<\/wp:align>.*<wp:wrapSquare wrapText="bothSides"\/><wp:docPr/);
+    const back = docxToHtml(htmlToDocx(document.body.innerHTML, page, 'T')).html;
+    expect(back).toContain('data-wrap="right"');
+    expect(back).toContain('float:right');
+    P.setWrap(img, 'inline');
+    expect(img.dataset.wrap).toBeUndefined(); expect(img.style.float).toBe('');
+  });
+  it('a float other than left or right is not kept', () => {
+    expect(sanitizeHtml('<p><img src="data:image/png;base64,AA==" style="float:inherit"></p>')).not.toContain('float');
+  });
+});
+
+describe('formatting changes tracked in Word', () => {
+  const withRun = (run: string) => {
+    const base = unzipSync(htmlToDocx('<p>x</p>', page, 'T'));
+    base['word/document.xml'] = strToU8(strFromU8(base['word/document.xml']).replace(/<w:body>[\s\S]*?(<w:sectPr)/, `<w:body><w:p>${run}</w:p>$1`));
+    return zipSync(base);
+  };
+  const run = '<w:r><w:rPr><w:i/><w:rPrChange w:id="5" w:author="Ana" w:date="2026-01-02T03:04:05Z"><w:rPr><w:b/></w:rPr></w:rPrChange></w:rPr><w:t>word</w:t></w:r>';
+  it('are read with who made them and what the words were, and written back', () => {
+    const h = docxToHtml(withRun(run)).html;
+    expect(h).toMatch(/<span data-rev="fmt" data-was="b" data-author="Ana" data-date="2026-01-02T03:04:05Z">/);
+    const xml = strFromU8(unzipSync(htmlToDocx(h, page, 'T'))['word/document.xml']);
+    expect(xml).toMatch(/<w:i\/><w:iCs\/>[\s\S]*<w:rPrChange w:id="\d+" w:author="Ana" w:date="2026-01-02T03:04:05Z"><w:rPr><w:b\/><\/w:rPr><\/w:rPrChange><\/w:rPr>/);
+  });
+  it('Reject gives the words back their formatting; Accept keeps the new', async () => {
+    const T = await import('../src/office/track');
+    const h = docxToHtml(withRun(run)).html;
+    const d = document.createElement('div'); d.innerHTML = h; document.body.append(d);
+    expect(T.count(d)).toBe(1);
+    T.decide(d, false, true);
+    expect(d.querySelector('[data-rev]')).toBeNull();
+    expect(d.innerHTML).toContain('font-weight: 700'); expect(d.innerHTML).not.toContain('italic');
+    d.innerHTML = h; T.decide(d, true, true);
+    expect(d.innerHTML).toContain('italic'); expect(d.querySelector('[data-rev]')).toBeNull();
+  });
+});
+
+describe("styles of the document's own", () => {
+  it('go to Word as real styles and come back with their look', () => {
+    const styles = [{ id: 'Callout', name: 'Callout <x>', css: 'font-size:14px;color:#A6321F;font-weight:700;text-align:center' }];
+    const bytes = htmlToDocx('<p data-style="normal" data-pstyle="Callout" style="font-size:14px;color:#A6321F;font-weight:700;text-align:center">Hi</p>', { ...page, styles }, 'T');
+    const st = strFromU8(unzipSync(bytes)['word/styles.xml']);
+    expect(st).toContain('w:styleId="Callout"><w:name w:val="Callout &lt;x&gt;"/>');
+    expect(strFromU8(unzipSync(bytes)['word/document.xml'])).toContain('<w:pStyle w:val="Callout"/>');
+    const back = docxToHtml(bytes).page.styles!;
+    expect(back[0].id).toBe('Callout');
+    expect(back[0].css).toContain('font-weight:700'); expect(back[0].css).toContain('color:#A6321F'); expect(back[0].css).toContain('text-align:center');
+  });
+  it('a style read from a project is kept to plain text properties', async () => {
+    const { styleCss } = await import('../src/draw/model');
+    expect(styleCss('color:red;background:url(x);font-size:12px;position:fixed')).toBe('color:red;font-size:12px');
+  });
+});
+
+describe('form fields (content controls)', () => {
+  it('go to Word as content controls and come back as the same fields', () => {
+    const html = '<p>Name <span data-cc="text" data-cc-title="Name" data-cc-tag="nm">Ana</span> pick <span data-cc="drop" data-cc-items="Red|Green &amp; blue">Red</span> on <span data-cc="date" data-cc-on="2026-03-31" data-cc-fmt="yyyy-MM-dd">2026-03-31</span> ok <span data-cc="check" data-cc-on="1">☒</span></p>';
+    const bytes = htmlToDocx(html, page, 'T'), xml = strFromU8(unzipSync(bytes)['word/document.xml']);
+    expect(xml).toContain('<w:alias w:val="Name"/><w:tag w:val="nm"/>');
+    expect(xml).toContain('<w:listItem w:displayText="Green &amp; blue" w:value="Green &amp; blue"/>');
+    expect(xml).toContain('w:fullDate="2026-03-31T00:00:00Z"');
+    expect(xml).toContain('<w14:checked w14:val="1"/>');
+    expect(xml).toContain('mc:Ignorable="w14"');
+    const back = docxToHtml(bytes).html;
+    expect(back).toMatch(/data-cc="text"[^>]*data-cc-title="Name" data-cc-tag="nm"/);
+    expect(back).toContain('data-cc-items="Red|Green &amp; blue"');
+    expect(back).toContain('data-cc-on="2026-03-31"');
+    expect(back).toMatch(/data-cc="check" data-cc-on="1"/);
+    expect(sanitizeHtml(back)).toContain('data-cc-items');
+  });
+});
+
+describe('equations', () => {
+  const omml = '<m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:sSup><m:e><m:r><m:t>x</m:t></m:r></m:e><m:sup><m:r><m:t>2</m:t></m:r></m:sup></m:sSup><m:r><m:t>+</m:t></m:r><m:f><m:num><m:r><m:t>a</m:t></m:r></m:num><m:den><m:r><m:t>b+1</m:t></m:r></m:den></m:f></m:oMath>';
+  const withP = (inner: string) => {
+    const base = unzipSync(htmlToDocx('<p>x</p>', page, 'T'));
+    base['word/document.xml'] = strToU8(strFromU8(base['word/document.xml']).replace(/<w:body>[\s\S]*?(<w:sectPr)/, `<w:body><w:p>${inner}</w:p>$1`));
+    return zipSync(base);
+  };
+  it('are shown with their raised parts and fractions, and go back as Word wrote them', () => {
+    const h = docxToHtml(withP(omml)).html;
+    expect(h).toMatch(/<span data-eq="[^"]+"[^>]*>x<sup>2<\/sup>\+a\/\(b\+1\)<\/span>/);
+    const xml = strFromU8(unzipSync(htmlToDocx(h, page, 'T'))['word/document.xml']);
+    expect(xml).toContain('<m:f><m:num><m:r><m:t>a</m:t></m:r></m:num>');
+  });
+  it('one changed or typed here is written from what is shown', async () => {
+    const { linearHtml } = await import('../src/office/omml');
+    expect(linearHtml('x^2+y_1=z^{10}')).toBe('x<sup>2</sup>+y<sub>1</sub>=z<sup>10</sup>');
+    const xml = strFromU8(unzipSync(htmlToDocx(`<p><span data-eq="">${linearHtml('E=mc^2')}</span></p>`, page, 'T'))['word/document.xml']);
+    expect(xml).toContain('<m:oMath><m:r><m:t xml:space="preserve">E=m</m:t></m:r><m:sSup><m:e><m:r><m:t xml:space="preserve">c</m:t></m:r></m:e><m:sup><m:r><m:t xml:space="preserve">2</m:t></m:r></m:sup></m:sSup></m:oMath>');
+    const h = docxToHtml(withP(omml)).html.replace('<sup>2</sup>', '<sup>3</sup>');
+    const xml2 = strFromU8(unzipSync(htmlToDocx(h, page, 'T'))['word/document.xml']);
+    expect(xml2).toContain('<m:sup><m:r><m:t xml:space="preserve">3</m:t></m:r></m:sup>');
+  });
+});
+
+describe('citations and sources', () => {
+  const src = { tag: 'Smi20', author: 'Smith, Ann; Lee, Bo', title: 'Networks & Things', year: '2020', publisher: 'Acme' };
+  it('words and bibliography lines as APA writes them', async () => {
+    const S = await import('../src/office/sources');
+    expect(S.citeText(src)).toBe('(Smith & Lee, 2020)');
+    expect(S.bibHtml(src)).toBe('Smith, A., &amp; Lee, B. (2020). <i>Networks &amp; Things</i>. Acme.');
+    expect(S.newTag({ author: 'Smith, A', title: '', year: '2020' }, ['Smi20'])).toBe('Smi20a');
+  });
+  it('go to Word as citation fields and sources, and come back', () => {
+    const bytes = htmlToDocx('<p>As said <span data-cite="CITATION Smi20 \\l 1033">(Smith &amp; Lee, 2020)</span>.</p>', { ...page, sources: [src] }, 'T');
+    const files = unzipSync(bytes), xml = strFromU8(files['word/document.xml']);
+    expect(xml).toContain('<w:instrText xml:space="preserve"> CITATION Smi20 \\l 1033 </w:instrText>');
+    expect(strFromU8(files['customXml/item1.xml'])).toContain('<b:Tag>Smi20</b:Tag>');
+    expect(strFromU8(files['word/_rels/document.xml.rels'])).toContain('Target="../customXml/item1.xml"');
+    const back = docxToHtml(bytes);
+    expect(back.html).toContain('<span data-cite="CITATION Smi20 \\l 1033">(Smith &amp; Lee, 2020)</span>');
+    expect(back.page.sources).toEqual([{ ...src }]);
+  });
+});

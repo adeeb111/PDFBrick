@@ -101,6 +101,7 @@ export function mountEdit(el: HTMLElement) {
           <button class="tool press" data-pack="dev" data-cmd="code" title="${esc(t('Insert a code block: paste code, it keeps its spacing and is coloured by language'))}">${ic('<path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/>')}${esc(t('Code'))}</button>
           <button class="tool press" data-pack="dev" data-cmd="fmtcode" title="${esc(t('Tidy the code block the cursor is in (JSON, XML, HTML, JavaScript, CSS…)'))}">${ic('<path d="M4 6h10M4 12h16M4 18h12"/><path d="m17 4 3 2-3 2"/>')}${esc(t('Format'))}</button>
           <button class="tool press" data-cmd="picture" title="${esc(t('Insert a picture'))}">${ic('<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/>')}${esc(t('Picture'))}</button>
+          <button class="tool press" data-pop="ccins" title="${esc(t('Form fields: text to fill in, a list to choose from, a date or a check box'))}">${ic('<rect x="3" y="7" width="18" height="10" rx="1.5"/><path d="M7 12h6M16 11l1.5 1.5L19 11"/>')}${esc(t('Field'))}</button>
           <button class="tool press" data-cmd="blocks" aria-haspopup="menu" title="${esc(t('Text blocks: keep text you use often (a signature, an address) and put it in any document'))}">${ic('<rect x="4" y="4" width="16" height="6" rx="1"/><rect x="4" y="14" width="10" height="6" rx="1"/><path d="M18 14v6M15 17h6"/>')}${esc(t('Blocks'))}</button>
           <button class="tool press" data-cmd="chart" title="${esc(t('Chart from Excel: pick a spreadsheet, the cells and the kind of chart'))}">${ic('<path d="M4 20V10M10 20V4M16 20v-7M3 20h18"/>')}${esc(t('Chart'))}</button>
           <button class="tool press" data-cmd="review" aria-haspopup="menu" title="${esc(t('Review: comments, notes and tracked changes'))}">${ic('<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>')}${esc(t('Review'))}</button>
@@ -142,6 +143,19 @@ export function mountEdit(el: HTMLElement) {
           <button class="rb press" data-cmd="delbox" title="${esc(t('Delete text box'))}">${ic('<path d="M5 7h14M6 7l1 13h10l1-13M9 7V4h6v3"/>')}</button>
         </div>
         <span class="rlabel">${esc(t('Text box'))}</span>
+      </div>
+      <div class="rgroup ctx" data-g="pic" hidden>
+        <div class="rrow">
+          <button class="rb wide press" data-pop="picwrap" title="${esc(t('How text goes round the picture'))}">${ic('<rect x="3" y="5" width="8" height="8" rx="1"/><path d="M14 6h7M14 10h7M3 17h18M3 20h12"/>')}${esc(t('Wrap'))}</button>
+          <button class="rb wide press" data-pop="picsize" title="${esc(t('Picture width'))}">${ic('<path d="M4 12h16M4 12l3-3M4 12l3 3M20 12l-3-3M20 12l-3 3"/>')}${esc(t('Width'))}</button>
+        </div>
+        <div class="rrow">
+          <button class="rb press" data-cmd="picrotl" title="${esc(t('Turn left'))}">${ic('<path d="M9 4 5 8l4 4"/><path d="M5 8h9a5 5 0 0 1 0 10h-3"/>')}</button>
+          <button class="rb press" data-cmd="picrotr" title="${esc(t('Turn right'))}">${ic('<path d="m15 4 4 4-4 4"/><path d="M19 8h-9a5 5 0 0 0 0 10h3"/>')}</button>
+          <button class="rb press" data-cmd="picflip" title="${esc(t('Flip across'))}">${ic('<path d="M12 3v18M9 7 4 12l5 5zM15 7l5 5-5 5z"/>')}</button>
+          <button class="rb press" data-cmd="piccrop" title="${esc(t('Crop'))}">${ic('<path d="M6 2v14h14M2 6h14v14"/>')}</button>
+        </div>
+        <span class="rlabel">${esc(t('Picture'))}</span>
       </div>
       <div class="rgroup ctx" data-g="page" hidden>
         <div class="rrow">
@@ -435,6 +449,15 @@ function wireStage() {
   });
   { const pane = root.querySelector<HTMLElement>('.wnav')!; void import('../office/write-nav').then(N => N.wireNav(pane, docEditor)); }
   layer.addEventListener('click', e => { if ((e.target as HTMLElement).closest?.('span[data-xref]')) void import('../office/write-nav').then(N => N.followRef(e.target)); });
+  /* a form field clicked: a check box ticks, a list or a date asks for its value */
+  layer.addEventListener('click', e => { const cc = (e.target as HTMLElement).closest?.('.ork-frame span[data-cc]') as HTMLElement | null; if (cc && cc.dataset.cc !== 'text') void fillField(cc); });
+  /* a picture clicked in the text is the one the Picture tools work on */
+  layer.addEventListener('pointerdown', e => {
+    const img = (e.target as HTMLElement).closest?.('.ork-frame img') as HTMLImageElement | null;
+    picSel?.classList.remove('picsel'); picSel = img;
+    img?.classList.add('picsel');
+    updateRibbon();
+  });
   root.querySelector('.drawnav')!.addEventListener('click', e => {
     const d = Number((e.target as HTMLElement).closest<HTMLElement>('[data-nav]')?.dataset.nav);
     if (!d) return;
@@ -741,6 +764,7 @@ function run(cmd: string) {
     return;
   }
   if (cmd === 'section') { void sectionForm(); return; }
+  if (cmd === 'picrotl' || cmd === 'picrotr' || cmd === 'picflip' || cmd === 'piccrop') { void picCommand(cmd); return; }
   if (cmd === 'pnum') { change(q => { const f = flowFrame(q); if (f) f.flow!.numbers = !f.flow!.numbers; }); return; }
   if (cmd === 'pbreak') { if (W.restoreSel() || W.activeFrame()) { W.insertHtml('<p data-break="1" style="break-before:page;margin:0"><br></p>'); after(); } return; }
   if (cmd === 'lockbox' && selBox) { const id = selBox; change(q => { const f = q.frames.find(x => x.id === id); if (f) f.lock = !f.lock; }); return; }
@@ -764,6 +788,140 @@ function run(cmd: string) {
 
 function setPressed(cmd: string, on: boolean) { root.querySelector(`[data-cmd="${cmd}"]`)?.setAttribute('aria-pressed', String(on)); }
 
+/** A style of the document's own: made from the paragraph the cursor is in (its look, under a name), or removed (its
+ *  paragraphs keep how they look, as body text). */
+async function ownStyleForm(make: boolean) {
+  const f0 = flowFrame(drawings.allPages(docId()).get(0)); if (!f0) return;
+  const { askForm } = await import('../app/form'), M = await import('../draw/model');
+  const list = f0.flow!.styles ?? [];
+  if (make) {
+    const look = W.restoreSel() ? W.paragraphLook() : null;
+    if (!look) { toast(t('Click into the text first.')); return; }
+    const v = await askForm(t('New style'), [{ k: 'text', id: 'name', label: t('Name'), value: '', raw: true }], t('Make'), t('The paragraph the cursor is in gives the style its look. It goes into the style list, and Word shows it too.'));
+    const name = String(v?.name ?? '').trim().replace(/[\u0000-\u001f<>]/g, '').slice(0, 60); if (!v) return;
+    if (!name) { toast(t('Give the style a name.')); return; }
+    if (list.some(x => x.name.toLowerCase() === name.toLowerCase()) || W.STYLES.some(x => W.styleName(x.label).toLowerCase() === name.toLowerCase())) { toast(t('There is a style with that name already.')); return; }
+    const id = (name.replace(/[^A-Za-z0-9]/g, '') || 'Style').slice(0, 30) + Math.random().toString(36).slice(2, 6);
+    const st = { id, name, css: M.styleCss(look) };
+    W.restoreSel(); W.setOwnStyle(st.id, st.css);
+    drawings.change(docId(), 0, q => { const f = flowFrame(q); if (f) f.flow!.styles = [...(f.flow!.styles ?? []), st]; });
+    after();
+    return;
+  }
+  const v = await askForm(t('Remove a style'), [{ k: 'select', id: 'id', label: t('Style'), value: list[0]?.id ?? '', raw: true, options: list.map(x => [x.id, x.name] as [string, string]) }], t('Remove'));
+  if (!v) return;
+  const ed = docEditor(); ed?.querySelectorAll<HTMLElement>(`[data-pstyle="${CSS.escape(String(v.id))}"]`).forEach(p => delete p.dataset.pstyle);
+  drawings.change(docId(), 0, q => { const f = flowFrame(q); if (f) { f.flow!.styles = (f.flow!.styles ?? []).filter(x => x.id !== v.id); if (!f.flow!.styles.length) delete f.flow!.styles; } });
+  ed?.dispatchEvent(new Event('input', { bubbles: true }));
+  after();
+}
+/** A citation at the cursor: of a work already cited in the document, or of a new one (kept with the document as
+ *  Word keeps its sources). */
+async function insertCitation() {
+  const f0 = flowFrame(drawings.allPages(docId()).get(0));
+  if (!f0) { toast(t('Citations belong to documents: start one with New, Document.')); return; }
+  const list = f0.flow!.sources ?? [];
+  const { askForm } = await import('../app/form'), S = await import('../office/sources');
+  const v = await askForm(t('Citation'), [
+    ...(list.length ? [{ k: 'select' as const, id: 'tag', label: t('Work'), value: list[0].tag, raw: true, options: [['', t('A new work')] as [string, string], ...list.map(x => [x.tag, `${x.author || x.title} (${x.year || 'n.d.'})`] as [string, string])] }] : []),
+    { k: 'text', id: 'author', label: t('Authors (Last, First; Last, First)'), value: '', raw: true },
+    { k: 'text', id: 'title', label: t('Title'), value: '', raw: true },
+    { k: 'text', id: 'year', label: t('Year'), value: '', raw: true },
+    { k: 'text', id: 'publisher', label: t('Publisher'), value: '', raw: true },
+  ], t('Insert'), t('Pick a work already cited, or fill in a new one. Word lists it in its sources and bibliography.'));
+  if (!v) return;
+  let src = list.find(x => x.tag === v.tag);
+  if (!src) {
+    const clean = (k: string, n: number) => String(v[k] ?? '').trim().replace(/[\u0000-\u001f<>]/g, '').slice(0, n);
+    const author = clean('author', 300), title = clean('title', 300), year = clean('year', 20), publisher = clean('publisher', 200);
+    if (!author && !title) { toast(t('Give the work an author or a title.')); return; }
+    src = { tag: S.newTag({ author, title, year }, list.map(x => x.tag)), author, title, year, ...(publisher ? { publisher } : {}) };
+    const made = src;
+    drawings.change(docId(), 0, q => { const f = flowFrame(q); if (f) f.flow!.sources = [...(f.flow!.sources ?? []), made]; });
+  }
+  if (!W.restoreSel()) { toast(t('Click into the text first.')); return; }
+  W.insertHtml(`<span data-cite="CITATION ${esc(src.tag)} \\l 1033">${esc(S.citeText(src))}</span>\u00a0`); after();
+}
+/** The works cited, as a bibliography at the cursor (APA, by the first author's name). */
+async function insertBibliography() {
+  const f0 = flowFrame(drawings.allPages(docId()).get(0)), list = [...(f0?.flow?.sources ?? [])];
+  if (!list.length) { toast(t('Cite a work first: Field, Citation.')); return; }
+  const S = await import('../office/sources');
+  list.sort((a, b) => (a.author || a.title).localeCompare(b.author || b.title));
+  if (!W.restoreSel()) { toast(t('Click into the text first.')); return; }
+  W.insertHtml(`<h2 data-style="h2">${esc(t('References'))}</h2>${list.map(x => `<p data-style="normal" style="margin-left:36px;text-indent:-36px">${S.bibHtml(x)}</p>`).join('')}`); after();
+}
+/** An equation typed as text (x^2 + y_1 = z^{10}) put in at the cursor, shown with its raised and lowered parts and
+ *  saved to Word as an equation. */
+async function insertEquation() {
+  const { askForm } = await import('../app/form');
+  const v = await askForm(t('Equation'), [{ k: 'text', id: 'eq', label: t('Equation'), value: '', raw: true }], t('Insert'), t('^ raises the next character and _ lowers it: x^2, a_1, e^{i\u03c0}. Word gets it as an equation.'));
+  const src = String(v?.eq ?? '').trim(); if (!v || !src) return;
+  const [{ linearHtml }, { EQ_STYLE }] = await Promise.all([import('../office/omml'), import('../office/docx-io')]);
+  if (!W.restoreSel()) { toast(t('Click into the text first.')); return; }
+  W.insertHtml(`<span data-eq="" style="${EQ_STYLE}">${linearHtml(src.slice(0, 500))}</span>\u200b`); after();
+}
+/** A form field put in at the cursor (Word's content controls). */
+async function insertField(kind: 'text' | 'drop' | 'date' | 'check') {
+  const { CC_BG } = await import('../office/docx-io');
+  const q = (v: string) => esc(v).replace(/"/g, '&quot;');
+  let html = '';
+  if (kind === 'text') html = `<span data-cc="text" style="${CC_BG}">${esc(t('Type here'))}</span>`;
+  else if (kind === 'check') html = `<span data-cc="check" data-cc-on="0" style="${CC_BG}">\u2610</span>`;
+  else if (kind === 'date') { const d = new Date().toISOString().slice(0, 10); html = `<span data-cc="date" data-cc-on="${d}" data-cc-fmt="yyyy-MM-dd" style="${CC_BG}">${d}</span>`; }
+  else {
+    const { askForm } = await import('../app/form');
+    const v = await askForm(t('List to choose from'), [{ k: 'text', id: 'items', label: t('Choices (separated by commas)'), value: '', raw: true }], t('Insert'));
+    const items = String(v?.items ?? '').split(',').map(x => x.trim().replace(/\|/g, '/')).filter(Boolean).slice(0, 100);
+    if (!v) return;
+    if (!items.length) { toast(t('Type the choices, separated by commas.')); return; }
+    html = `<span data-cc="drop" data-cc-items="${q(items.join('|'))}" style="${CC_BG}">${esc(items[0])}</span>`;
+  }
+  if (!W.restoreSel()) { toast(t('Click into the text first.')); return; }
+  W.insertHtml(`${html}\u200b`); after();
+}
+/** A form field given its value: a check box ticked or not, a choice from its list, a date. */
+async function fillField(cc: HTMLElement) {
+  const done = () => { cc.closest('.ork-frame')?.dispatchEvent(new Event('input', { bubbles: true })); const id = cc.closest<HTMLElement>('.ork-box')?.dataset.id; if (id) schedule(id); };
+  if (cc.dataset.cc === 'check') { const on = cc.dataset.ccOn === '1'; cc.dataset.ccOn = on ? '0' : '1'; cc.textContent = on ? '\u2610' : '\u2612'; done(); return; }
+  const { askForm } = await import('../app/form');
+  if (cc.dataset.cc === 'drop') {
+    const items = (cc.dataset.ccItems ?? '').split('|').filter(Boolean); if (!items.length) return;
+    const v = await askForm(cc.dataset.ccTitle || t('Choose'), [{ k: 'select', id: 'v', label: t('Choice'), value: items.includes(cc.textContent ?? '') ? cc.textContent ?? '' : items[0], raw: true, options: items.map(x => [x, x] as [string, string]) }], t('Choose'));
+    if (v) { cc.textContent = String(v.v); done(); }
+    return;
+  }
+  if (cc.dataset.cc === 'date') {
+    const v = await askForm(cc.dataset.ccTitle || t('Date'), [{ k: 'text', id: 'd', label: t('Date (year-month-day)'), value: cc.dataset.ccOn ?? new Date().toISOString().slice(0, 10), raw: true }], t('Apply'));
+    const d = String(v?.d ?? '').trim(); if (!v) return;
+    if (!/^\d{4}-\d\d-\d\d$/.test(d) || Number.isNaN(Date.parse(d))) { toast(t('Type the date as year-month-day, such as 2026-03-31.')); return; }
+    cc.dataset.ccOn = d; cc.textContent = d; done();
+  }
+}
+/** The picture the Picture tools work on (the last one clicked in the text). */
+let picSel: HTMLImageElement | null = null;
+/** A picture changed: kept, and its text box saved. */
+function picDone() {
+  const id = picSel?.closest<HTMLElement>('.ork-box')?.dataset.id;
+  picSel?.closest('.ork-frame')?.dispatchEvent(new Event('input', { bubbles: true }));
+  if (id) schedule(id);
+  updateRibbon();
+}
+async function picCommand(cmd: string) {
+  const img = picSel; if (!img?.isConnected) { toast(t('Click a picture in the text first.')); return; }
+  const P = await import('../text/picture');
+  if (cmd === 'piccrop') {
+    const { askForm } = await import('../app/form');
+    const v = await askForm(t('Crop'), (['top', 'right', 'bottom', 'left'] as const).map(k => ({ k: 'number' as const, id: k, label: ({ top: t('From the top'), right: t('From the right'), bottom: t('From the bottom'), left: t('From the left') })[k], value: 0, min: 0, max: 90, unit: '%' })), t('Crop'), t('How much of each side to cut off. Ctrl+Z gives the picture back.'));
+    if (!v) return;
+    const ok = await P.changePicture(img, { crop: [Number(v.top) / 100, Number(v.right) / 100, Number(v.bottom) / 100, Number(v.left) / 100] });
+    if (!ok) { toast(t('That much cannot be cut off: something of the picture has to stay.'), 'bad'); return; }
+  } else {
+    const ok = await P.changePicture(img, cmd === 'picflip' ? { flip: 'h' } : { rotate: cmd === 'picrotl' ? -90 : 90 });
+    if (!ok) { toast(t('That picture could not be read.'), 'bad'); return; }
+  }
+  picDone();
+}
 function updateRibbon() {
   if (!root?.isConnected) return;
   /* a moment after the last change (selection moves come many at a time while typing) */
@@ -785,6 +943,8 @@ function updateRibbon() {
   }
   const box = selBox ? page().frames.find(x => x.id === selBox && !x.flow) : null;
   $('[data-g="box"]', root)!.hidden = !box;
+  if (picSel && !picSel.isConnected) picSel = null;
+  $('[data-g="pic"]', root)!.hidden = !picSel;
   const fl = docMode() ? flowFrame(page()) : undefined;
   $('[data-g="page"]', root)!.hidden = !fl;
   set('lock', !!box?.lock);
@@ -888,7 +1048,13 @@ function popHtml(kind: string): string {
     case 'fontmore': return `<label class="pitem">${esc(t('Character spacing (pt)'))} <input type="number" step="0.5" min="-5" max="20" value="0"></label><label class="pitem"><input type="checkbox" data-caps> ${esc(t('All caps'))}</label><p class="hint">${esc(t('Fonts without a bold or italic face are made bold or slanted the way Word does it.'))}</p>`;
     case 'spacing': return `${['1.0', '1.15', '1.5', '2.0', '2.5', '3.0'].map(v => `<button class="pitem" data-v="ls:${v}">${v}</button>`).join('')}<hr><button class="pitem" data-v="before:12">${esc(t('Add space before paragraph'))}</button><button class="pitem" data-v="before:0">${esc(t('Remove space before paragraph'))}</button><button class="pitem" data-v="after:8">${esc(t('Add space after paragraph'))}</button><button class="pitem" data-v="after:0">${esc(t('Remove space after paragraph'))}</button>`;
     case 'numfmt': return [['decimal', '1. 2. 3.'], ['lower-alpha', 'a. b. c.'], ['upper-alpha', 'A. B. C.'], ['lower-roman', 'i. ii. iii.'], ['upper-roman', 'I. II. III.'], ['disc', t('•  bullets')], ['circle', t('◦  hollow bullets')], ['square', t('▪  square bullets')]].map(([v, l]) => `<button class="pitem" data-v="${v}">${esc(l)}</button>`).join('');
-    case 'styles': return W.STYLES.map(s => `<button class="pitem" data-v="${s.id}"><span style="${s.preview}">${W.styleName(s.label)}</span></button>`).join('');
+    case 'styles': {
+      /* the built-in styles, the document's own (made here or from its Word file), then making and removing them */
+      const own = docMode() ? flowFrame(drawings.allPages(docId()).get(0))?.flow?.styles ?? [] : [];
+      return W.STYLES.map(s => `<button class="pitem" data-v="${s.id}"><span style="${s.preview}">${W.styleName(s.label)}</span></button>`).join('')
+        + (own.length ? `<hr>${own.map(s => `<button class="pitem" data-v="own:${esc(s.id)}"><span style="${esc(s.css.replace(/font-size:[^;]+;?/, ''))}">${esc(s.name)}</span></button>`).join('')}` : '')
+        + (docMode() ? `<hr><button class="pitem" data-v="newstyle">${esc(t('New style from this paragraph…'))}</button>${own.length ? `<button class="pitem" data-v="delstyle">${esc(t('Remove a style…'))}</button>` : ''}` : '');
+    }
     case 'tstyles': return W.TABLE_STYLES.map(s => `<button class="pitem tsty" data-v="${s.id}"><i style="border-color:${s.border || '#D5DAE1'};${s.header ? `border-top:6px solid ${s.header.bg}` : ''};${s.band ? `background:repeating-linear-gradient(#fff 0 5px, ${s.band} 5px 10px)` : ''}"></i>${W.styleName(s.label)}</button>`).join('');
     case 'paper': return `<button class="pitem" data-v="a4">A4 (210 × 297 mm)</button><button class="pitem" data-v="letter">${esc(t('Letter (8.5 × 11 in)'))}</button>`;
     case 'margins': return `<button class="pitem" data-v="72">${esc(t('Normal (2.5 cm)'))}</button><button class="pitem" data-v="36">${esc(t('Narrow (1.27 cm)'))}</button><button class="pitem" data-v="54">${esc(t('Moderate (1.9 cm)'))}</button><button class="pitem" data-v="108">${esc(t('Wide (3.8 cm)'))}</button>`;
@@ -897,6 +1063,9 @@ function popHtml(kind: string): string {
     case 'replace': return `<div class="tglabel">${esc(t('Find and replace'))}</div><div class="repl"><input data-r="find" placeholder="${esc(t('Find'))}" aria-label="${esc(t('Find'))}"><input data-r="with" placeholder="${esc(t('Replace with'))}" aria-label="${esc(t('Replace with'))}"><label class="chk"><input type="checkbox" data-r="case"> ${esc(t('Match case'))}</label><label class="chk"><input type="checkbox" data-r="whole"> ${esc(t('Whole words only'))}</label><label class="chk" title="${esc(t('? stands for any one character, * for any run of them'))}"><input type="checkbox" data-r="wild"> ${esc(t('Use wildcards'))}</label><button class="primary press" data-v="all">${esc(t('Replace all'))}</button></div>`;
     case 'saveas': return `<button class="pitem" data-v="commit"><b>${esc(docMode() ? t('Update pages') : t('Put into PDF'))}</b><small>${esc(t('without saving'))}</small></button><button class="pitem" data-v="pdf"><b>PDF</b><small>.pdf</small></button><button class="pitem" data-v="word"><b>Word</b><small>.docx</small></button><button class="pitem" data-v="ppt"><b>PowerPoint</b><small>.pptx</small></button><button class="pitem" data-v="excel"><b>${esc(t('Excel (tables)'))}</b><small>.xlsx</small></button>`;
     case 'tborders': return ['all', 'outside', 'inside', 'top', 'bottom', 'left', 'right', 'none'].map(k => `<button class="pitem" data-v="${k}">${esc(({ all: t('All borders'), outside: t('Outside borders'), inside: t('Inside borders'), top: t('Top border'), bottom: t('Bottom border'), left: t('Left border'), right: t('Right border'), none: t('No borders') } as Record<string, string>)[k])}</button>`).join('');
+    case 'ccins': return (['text', 'drop', 'date', 'check'] as const).map(k => `<button class="pitem" data-v="${k}">${esc(({ text: t('Text to fill in'), drop: t('List to choose from'), date: t('Date'), check: t('Check box') })[k])}</button>`).join('') + `<hr><button class="pitem" data-v="eq">${esc(t('Equation…'))}</button><button class="pitem" data-v="cite">${esc(t('Citation…'))}</button><button class="pitem" data-v="bib">${esc(t('Bibliography'))}</button>`;
+    case 'picwrap': { const w = picSel ? (picSel.dataset.wrap ?? 'inline') : ''; return (['inline', 'left', 'right'] as const).map(k => `<button class="pitem" data-v="${k}" aria-pressed="${w === k}">${esc(({ inline: t('In line with the text'), left: t('On the left, text round it'), right: t('On the right, text round it') })[k])}</button>`).join(''); }
+    case 'picsize': return [25, 33, 50, 75, 100].map(k => `<button class="pitem" data-v="${k}">${esc(t('{n}% of the text width', { n: k }))}</button>`).join('');
     case 'tmore': return [['splittable', t('Split the table here')], ['distrows', t('Distribute rows')], ['fitwin', t('AutoFit to the page')], ['fitcon', t('AutoFit to the contents')], ['fitfix', t('Fixed column widths')], ['sortaz', t('Sort rows A to Z')], ['sortza', t('Sort rows Z to A')], ['caption', t('Add a caption')], ['totext', t('Convert to text')]].map(([k, l]) => `<button class="pitem" data-v="${k}">${esc(l)}</button>`).join('');
     case 'tdelete': return `<button class="pitem" data-v="row">${esc(t('Delete row'))}</button><button class="pitem" data-v="col">${esc(t('Delete column'))}</button><button class="pitem" data-v="table">${esc(t('Delete table'))}</button>`;
     case 'table': return `<div class="tglabel">${esc(t('Insert table'))}</div><div class="tg">${Array.from({ length: 8 }, (_, r) => Array.from({ length: 10 }, (_, c) => `<i data-r="${r}" data-c="${c}" data-v="${r + 1}x${c + 1}"></i>`).join('')).join('')}</div><button class="pitem" data-v="fromtext">${esc(t('Convert the selected text to a table'))}</button>`;
@@ -942,6 +1111,14 @@ function applyPop(kind: string, v: string) {
     if (kind === 'paper') void commitDrawings(docId(), 'editable', true).then(() => loadPage()); else void loadPage();
     return;
   }
+  if (kind === 'ccins' && v === 'eq') { void insertEquation(); return; }
+  if (kind === 'ccins' && (v === 'cite' || v === 'bib')) { void (v === 'cite' ? insertCitation() : insertBibliography()); return; }
+  if (kind === 'ccins') { void insertField(v as 'text' | 'drop' | 'date' | 'check'); return; }
+  if (kind === 'picwrap' || kind === 'picsize') {
+    if (!picSel?.isConnected) { toast(t('Click a picture in the text first.')); return; }
+    void import('../text/picture').then(P => { if (kind === 'picwrap') P.setWrap(picSel!, v as 'inline' | 'left' | 'right'); else P.setWidth(picSel!, Number(v)); picDone(); });
+    return;
+  }
   if (kind === 'boxfill' || kind === 'boxline') {
     const id = selBox; if (!id) return;
     change(q => { const f = q.frames.find(x => x.id === id); if (f) { if (kind === 'boxfill') f.fill = v || undefined; else f.border = v || undefined; } });
@@ -957,7 +1134,11 @@ function applyPop(kind: string, v: string) {
   else if (kind === 'caps') W.caps(v === 'true');
   else if (kind === 'spacing') { const [k, n] = v.split(':'); if (k === 'ls') W.lineSpacing(Number(n)); else if (k === 'before') W.spaceBefore(Number(n)); else W.spaceAfter(Number(n)); }
   else if (kind === 'numfmt') { if (!W.currentFormat()?.ul && !W.currentFormat()?.ol) (['disc', 'circle', 'square'].includes(v) ? W.bullets : W.numbering)(); W.numberFormat(v); }
-  else if (kind === 'styles') W.setStyle(v);
+  else if (kind === 'styles') {
+    if (v === 'newstyle' || v === 'delstyle') { void ownStyleForm(v === 'newstyle'); return; }
+    if (v.startsWith('own:')) { const st = flowFrame(drawings.allPages(docId()).get(0))?.flow?.styles?.find(x => x.id === v.slice(4)); if (st) W.setOwnStyle(st.id, st.css); }
+    else W.setStyle(v);
+  }
   else if (kind === 'tstyles') W.setTableStyle(v);
   else if (kind === 'tdelete') (v === 'row' ? W.deleteRow : v === 'col' ? W.deleteCol : W.deleteTable)();
   else if (kind === 'tborders') W.cellBorders(v as Parameters<typeof W.cellBorders>[0]);
