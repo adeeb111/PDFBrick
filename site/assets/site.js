@@ -1,7 +1,7 @@
 // The site's own script (kept out of the page so the page's security policy allows only scripts from this site).
 (() => {
   const wall = document.getElementById('wall');
-  const item = (li, href) => ({ id: li.dataset.id, name: li.querySelector('span').textContent, icon: li.querySelector('svg').outerHTML, d: li.dataset.d, k: li.dataset.k, g: li.dataset.g, href: href ?? li.querySelector('a').getAttribute('href') });
+  const item = (li, href) => ({ id: li.dataset.id, name: li.querySelector('span').textContent, icon: li.querySelector('svg').outerHTML, d: li.dataset.d, s: li.dataset.s, k: li.dataset.k, g: li.dataset.g, href: href ?? li.querySelector('a').getAttribute('href') });
   // the app's own parts (Write, Draw, Templates...) first, then the PDF tools
   const parts = [...document.querySelectorAll('#feats li')].map(li => item(li));
   const tools = [...wall.querySelectorAll('li.brick')].map(li => item(li, `app/#tool=${li.dataset.id}`));
@@ -18,9 +18,9 @@
   let words = [];
   const Q = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.7M12 17h.01"/></svg>';
   const attr = x => x.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-  // a tool's line on its card: the first sentence of what it does
+  // a tool's line on its card: its short line (scripts/site-cards.ts), else the first sentence of what it does
   const line = d => (d.match(/^.*?[.!?](\s|$)/) || [d])[0].trim();
-  const card = t => `<li><a class="tcard" href="${t.href}"><span class="ti">${t.icon}</span><b>${t.name}</b><small>${attr(line(t.d))}</small></a></li>`;
+  const card = t => `<li><a class="tcard" href="${t.href}"><span class="ti">${t.icon}</span><b>${t.name}</b><small>${attr(t.s || line(t.d))}</small></a></li>`;
   let chip = '';
   function build() {
     const list = tools.filter(t => (!chip || t.g === chip) && words.every(w => `${t.name} ${t.d} ${t.k}`.toLowerCase().includes(w)));
