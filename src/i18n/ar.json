@@ -7733,7 +7733,6 @@
   "Page {n}: an item is nearly, not quite, lined up with another.": "الصفحة {n}: عنصر شبه محاذٍ لعنصر آخر وليس تمامًا.",
   "Page {n}: an item runs off the slide.": "الصفحة {n}: عنصر يخرج عن حدود الشريحة.",
   "Page {n}: text at {size} pt is hard to read from the back of a room (12 or more is better).": "الصفحة {n}: نص بحجم {size} نقطة يصعب قراءته من آخر القاعة (12 أو أكثر أفضل).",
-  "Page {n}: text with too little contrast ({ratio} to 1; 3 or more reads well).": "الصفحة {n}: نص بتباين قليل جدًا ({ratio} إلى 1؛ 3 أو أكثر يُقرأ جيدًا).",
   "Present: full screen, presenter view with notes and timer, rehearse, check slides": "عرض: ملء الشاشة، عرض المقدّم مع الملاحظات والمؤقت، التدريب، فحص الشرائح",
   "Presenter view": "عرض المقدّم",
   "Presenter view that keeps how long each page took": "عرض المقدّم الذي يحفظ مدة كل صفحة",
@@ -8591,5 +8590,12 @@
   },
   "Some page content was too large to check in full": "بعض محتوى الصفحات كان أكبر من أن يُفحص كاملًا",
   "A quick check, not a PDF/A or PDF/X certification.": "فحص سريع، وليس شهادة PDF/A أو PDF/X.",
-  "Check the text in the window that opened. The answer comes here after you press Send.": "راجع النص في النافذة التي فُتحت. تظهر الإجابة هنا بعد أن تضغط على إرسال."
+  "Check the text in the window that opened. The answer comes here after you press Send.": "راجع النص في النافذة التي فُتحت. تظهر الإجابة هنا بعد أن تضغط على إرسال.",
+  "Page {n}: text with too little contrast ({ratio} to 1; 4.5 or more reads well, 3 for large words).": "الصفحة {n}: نص بتباين قليل جدًا ({ratio} إلى 1؛ 4.5 أو أكثر يُقرأ جيدًا، و3 للكلمات الكبيرة).",
+  "PowerPoint has this chart in a kind that cannot be written here. Changing it makes it the kind chosen below.": "هذا المخطط في PowerPoint من نوع لا يمكن كتابته هنا. عند تغييره يصبح من النوع المختار أدناه.",
+  "Attached file": "ملف مرفق",
+  "STILL THERE: the words are in it, and Redact does not change attached files": "ما زالت موجودة: الكلمات فيه، والحجب لا يغيّر الملفات المرفقة",
+  "Not checked: open it and look for the words": "لم يُفحص: افتحه وابحث عن الكلمات",
+  "Pages redacted. Look at the attached files": "حُجبت الصفحات. راجع الملفات المرفقة",
+  "Secure Export also removes attached files.": "التصدير الآمن يزيل أيضًا الملفات المرفقة."
 }

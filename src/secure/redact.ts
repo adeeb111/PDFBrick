@@ -7,12 +7,12 @@ import type { PdfDocumentObject } from '@embedpdf/models';
 import { scanPage } from '../core/content';
 import { displayMatrix } from '../draw/pdf';
 import { collectGarbage } from '../core/gc';
-import { blankElsewhere, leftElsewhere, type Wanted } from './find-elsewhere';
+import { blankElsewhere, inAttached, leftElsewhere, type Wanted } from './find-elsewhere';
 import { t, tn } from '../i18n/i18n';
 
 export interface Box { x: number; y: number; w: number; h: number }
 export type Marks = Map<number, Box[]>;
-export interface RedactResult { out: Uint8Array; checks: string[][]; passed: boolean }
+export interface RedactResult { /** an attached file still holds the words, or could not be read to tell */ attached?: 'holding' | 'unread'; out: Uint8Array; checks: string[][]; passed: boolean }
 
 type M = [number, number, number, number, number, number];
 const mul = (a: M, b: M): M => [a[0] * b[0] + a[1] * b[2], a[0] * b[1] + a[1] * b[3], a[2] * b[0] + a[3] * b[2], a[2] * b[1] + a[3] * b[3], a[4] * b[0] + a[5] * b[2] + b[4], a[4] * b[1] + a[5] * b[3] + b[5]];
@@ -332,10 +332,14 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
     if (left) passed = false;
     checks.push([t('Outside the page text (bookmarks, comments, form fields, properties)'), tn(blanked, 'The words in {n} place', 'The words in {n} places'), left ? t('FAILED: the words are still there') : t('Gone: replaced by a black bar')]);
   }
+  /* attached files are not changed: one that still holds the words, or could not be read, is named */
+  const att = wanted.length ? await PDFDocument.load(out, { updateMetadata: false }).then(d => inAttached(d, wanted)).catch(() => ({ holding: [] as string[], unread: [] as string[] })) : { holding: [], unread: [] };
+  if (att.holding.length) checks.push([t('Attached files'), att.holding.join(', '), t('STILL THERE: the words are in it, and Redact does not change attached files')]);
+  if (att.unread.length) checks.push([t('Attached files'), att.unread.join(', '), t('Not checked: open it and look for the words')]);
   for (const [i] of marks) {
     const was = before.get(i) ?? [], still = after.get(i) ?? [];
     if (still.length) passed = false;
     checks.push([t('Page {n}', { n: i + 1 }), was.length ? tn(was.length, '{n} piece of text under the marks', '{n} pieces of text under the marks') : t('No text under the marks'), still.length ? t('FAILED: still readable: {text}', { text: still.slice(0, 3).join(' · ') }) : t('Gone: cannot be searched, selected or copied')]);
   }
-  return { out, checks: [...checks, ...notes], passed };
+  return { out, checks: [...checks, ...notes], passed, attached: att.holding.length ? 'holding' as const : att.unread.length ? 'unread' as const : undefined };
 }
