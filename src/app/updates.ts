@@ -22,18 +22,19 @@ export function newer(a: string, b: string): boolean {
 
 export async function checkForUpdates() {
   toast(t('Checking for updates…'));
-  let latest: string;
+  let latest: string, ready: boolean;
   try {
     const r = await fetch(LATEST, { headers: { Accept: 'application/vnd.github+json' }, cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(10_000) });
     if (!r.ok) throw new Error(String(r.status));
     const rel = await r.json() as { tag_name?: string; assets?: { name: string }[] };
     /* a release whose installer is still being built is not offered yet (its Download would be a 404) */
-    if (!rel.assets?.some(a => a.name === 'PDFBrick-Setup.exe')) { toast(t('PDFBrick {version} is the newest.', { version: __APP_VERSION__ })); return; }
+    ready = !!rel.assets?.some(a => a.name === 'PDFBrick-Setup.exe');
     latest = (rel.tag_name ?? '').replace(/^v/, '');
   } catch {
     toast(t('Could not check for updates. Are you online?'), 'bad');
     return;
   }
   if (!newer(latest, __APP_VERSION__)) { toast(t('PDFBrick {version} is the newest.', { version: __APP_VERSION__ })); return; }
+  if (!ready) { toast(t('PDFBrick {version} is out, but its installer is not ready yet. Try again later.', { version: latest })); return; }
   toast(t('PDFBrick {version} is available.', { version: latest }), 'ok', { label: t('Get it'), run: () => void import('../onboard/report').then(m => m.openLink(GET)) });
 }

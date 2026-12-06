@@ -6878,5 +6878,6 @@
   "{name} has filters, grouping or calculations from Excel that this layout replaces. Apply it?": "{name}-এ Excel-এর ফিল্টার, গ্রুপ বা হিসাব আছে, এই বিন্যাস সেগুলোর জায়গা নেবে। প্রয়োগ করবেন?",
   "In this layout {name} is saved to Excel as plain cells, no longer a pivot table. Apply it?": "এই বিন্যাসে {name} Excel-এ সাধারণ ঘর হিসেবে সেভ হয়, আর পিভট টেবিল থাকে না। প্রয়োগ করবেন?",
   "In this layout {name} is saved to Excel as plain cells.": "এই বিন্যাসে {name} Excel-এ সাধারণ ঘর হিসেবে সেভ হয়।",
-  "Drawings here are not saved yet. Save or undo them first: going to a newer version would lose them.": "এখানকার আঁকা এখনও সেভ হয়নি। আগে সেভ করুন বা পূর্বাবস্থায় ফেরান: নতুনতর সংস্করণে গেলে সেগুলো হারিয়ে যাবে।"
+  "Drawings here are not saved yet. Save or undo them first: going to a newer version would lose them.": "এখানকার আঁকা এখনও সেভ হয়নি। আগে সেভ করুন বা পূর্বাবস্থায় ফেরান: নতুনতর সংস্করণে গেলে সেগুলো হারিয়ে যাবে।",
+  "PDFBrick {version} is out, but its installer is not ready yet. Try again later.": "PDFBrick {version} বেরিয়েছে, তবে এর ইনস্টলার এখনও তৈরি নয়। পরে আবার চেষ্টা করুন।"
 }

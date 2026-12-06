@@ -2626,6 +2626,7 @@
   "PDFBrick was not allowed to read the clipboard here. Press Ctrl+V to paste.",
   "PDFBrick {version} ({build}). Free and open source under the Apache 2.0 licence. Mention the build when you report a problem.",
   "PDFBrick {version} is available.",
+  "PDFBrick {version} is out, but its installer is not ready yet. Try again later.",
   "PDFBrick {version} is the newest.",
   "PDFBrick {version}, tester build ({build}), not the published release. Free and open source under the Apache 2.0 licence. Mention the build when you report a problem.",
   "PDFBrick's file reader stopped before it could read the file ({why}). Try again; if it keeps happening, restart PDFBrick",

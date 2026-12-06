@@ -6447,5 +6447,6 @@
   "{name} has filters, grouping or calculations from Excel that this layout replaces. Apply it?": "{name} 含有来自 Excel 的筛选、分组或计算，此布局会将其取代。要应用吗？",
   "In this layout {name} is saved to Excel as plain cells, no longer a pivot table. Apply it?": "使用此布局时，{name} 会以普通单元格保存到 Excel，不再是数据透视表。要应用吗？",
   "In this layout {name} is saved to Excel as plain cells.": "使用此布局时，{name} 会以普通单元格保存到 Excel。",
-  "Drawings here are not saved yet. Save or undo them first: going to a newer version would lose them.": "此处的绘图尚未保存。请先保存或撤销：转到较新的版本会丢失它们。"
+  "Drawings here are not saved yet. Save or undo them first: going to a newer version would lose them.": "此处的绘图尚未保存。请先保存或撤销：转到较新的版本会丢失它们。",
+  "PDFBrick {version} is out, but its installer is not ready yet. Try again later.": "PDFBrick {version} 已发布，但安装程序尚未就绪。请稍后再试。"
 }

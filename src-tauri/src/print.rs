@@ -291,7 +291,7 @@ mod win {
 
     pub fn jobs(printer: &str) -> Result<Vec<Job>, String> {
         let h = open(printer)?;
-        let (buf, count) = enumerate(|b, need, count| unsafe { EnumJobsW(h.0, 0, 256, 1, b, need, count) })?;
+        let (buf, count) = enumerate(|b, need, count| unsafe { EnumJobsW(h.0, 0, 10_000, 1, b, need, count) })?;
         let me = std::env::var("USERNAME").unwrap_or_default().to_lowercase();
         let list = unsafe { std::slice::from_raw_parts(buf.ptr() as *const JOB_INFO_1W, count as usize) };
         Ok(list.iter().map(|j| unsafe { Job {

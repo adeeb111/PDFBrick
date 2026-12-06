@@ -102,7 +102,8 @@ fn expand(a: &str) -> Result<Vec<PathBuf>, String> {
     let parent = p.parent().filter(|d| !d.as_os_str().is_empty());
     let dir = parent.map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from("."));
     let mut found: Vec<PathBuf> = std::fs::read_dir(&dir).map(|l| l.flatten()
-        .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+        /* (a link to a file counts as the file) */
+        .filter(|e| std::fs::metadata(e.path()).is_ok_and(|m| m.is_file()))
         .filter(|e| { let n = e.file_name().to_string_lossy().to_string(); !n.starts_with('.') && wild(&pat, &n) })
         .map(|e| if parent.is_some() { e.path() } else { PathBuf::from(e.file_name()) })
         .collect()).unwrap_or_default();
@@ -201,6 +202,11 @@ pub fn parse(args: &[String]) -> Parsed {
                 return Parsed::Usage("with several files, -o must be a folder (end it with \\)".into(), 2);
             }
             if let Some(o) = out.as_deref() { if o.to_string_lossy().ends_with(['\\', '/']) && !o.is_dir() { return Parsed::Usage(format!("the folder {} is not there", o.display()), 2); } }
+            if out.as_deref().is_some_and(|o| o.as_os_str().is_empty()) { return Parsed::Usage("-o needs a file or a folder".into(), 2); }
+            // the folder a file goes into is looked for before the work, not after it
+            if let Some(d) = out.as_deref().filter(|o| !is_dir_like(o)).and_then(|o| o.parent()).filter(|d| !d.as_os_str().is_empty() && !d.is_dir()) {
+                return Parsed::Usage(format!("the folder {} is not there", d.display()), 2);
+            }
             // a Windows device name (CON.pdf, nul.pdf) is not a file: what is written to it is lost
             if let Some(n) = out.as_deref().filter(|o| !is_dir_like(o)).and_then(|o| o.file_name()) {
                 if crate::files::device_name(&n.to_string_lossy()) { return Parsed::Usage(format!("{} is a Windows device name, not a file: give -o another name", n.to_string_lossy()), 2); }
@@ -550,6 +556,10 @@ mod tests {
         for dev in ["CON.pdf", "nul", if cfg!(windows) { "out\\conout$.pdf" } else { "out/conout$.pdf" }] {
             assert!(matches!(parse(&args(&["pdfbrick", "run", "grayscale", &sa, "-o", dev])), Parsed::Usage(_, 2)), "{dev}");
         }
+        // a folder that is not there, or no name at all, is said before the work
+        let lost = dir.join("no such folder").join("out.pdf").to_string_lossy().to_string();
+        assert!(matches!(parse(&args(&["pdfbrick", "run", "grayscale", &sa, "-o", &lost])), Parsed::Usage(m, 2) if m.contains("is not there")));
+        assert!(matches!(parse(&args(&["pdfbrick", "run", "grayscale", &sa, "--out="])), Parsed::Usage(_, 2)));
         assert_eq!(own_data(), own_data());
         assert!(own_data().file_name().unwrap().to_string_lossy().starts_with(&format!("run-{}-", std::process::id())));
         let Parsed::Run(j) = parse(&args(&["pdfbrick", "run", "grayscale", &sa, "-o", "x.pdf", "--new-only", "--level", "high"])) else { panic!("not a run") };
