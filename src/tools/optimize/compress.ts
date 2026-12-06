@@ -52,6 +52,8 @@ export async function compress(bytes: Uint8Array, level: string, onImage?: (n: n
     const nd = ctx.obj({ Type: 'XObject', Subtype: 'Image', Width: w, Height: h, BitsPerComponent: 8, ColorSpace: 'DeviceRGB', Filter: 'DCTDecode', Length: jpg.length });
     const smask = d.get(PDFName.of('SMask'));
     if (smask) nd.set(PDFName.of('SMask'), smask);
+    /* (the layer it is on, its place among the tags and how it is drawn stay) */
+    for (const k of ['OC', 'StructParent', 'Intent', 'Interpolate', 'Metadata']) { const v = d.get(PDFName.of(k)); if (v) nd.set(PDFName.of(k), v); }
     ctx.assign(ref as PDFRef, PDFRawStream.of(nd, jpg));
     images++; onImage?.(images);
   }

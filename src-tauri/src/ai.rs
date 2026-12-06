@@ -253,6 +253,8 @@ pub async fn ai_models(app: tauri::AppHandle, provider: String, address: String)
         for _ in 0..10 {
             let mut u = under(&base, &["models"]).ok_or_else(|| no_address(&provider))?;
             if let Some(n) = &next { u.query_pairs_mut().append_pair("pageToken", n); }
+            // Anthropic lists 20 at a time unless asked for more
+            if provider == "anthropic" { u.query_pairs_mut().append_pair("limit", "1000"); }
             let r: Value = serde_json::from_str(&send(&provider, &u, None)?).map_err(|_| "The model sent back something PDFBrick could not read.".to_string())?;
             out.extend(names(&r));
             next = r["nextPageToken"].as_str().filter(|n| !n.is_empty()).map(String::from);

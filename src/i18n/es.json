@@ -2788,7 +2788,7 @@
   "Read text ({lang})": "Leer texto ({lang})",
   "Read the pages out loud with this computer's voices": "Lee las páginas en voz alta con las voces de este equipo",
   "Read the selection aloud": "Leer la selección en voz alta",
-  "Read the text in scanned pages so you can search, select and copy it. 21 languages, including Chinese, Hindi, Arabic and Bengali.": "Lee el texto de las páginas escaneadas para que puedas buscarlo, seleccionarlo y copiarlo. 21 idiomas, entre ellos chino, hindi, árabe y bengalí.",
+  "Read the text in scanned pages so you can search, select and copy it. 37 languages, including Chinese, Hindi, Arabic and Bengali.": "Lee el texto de las páginas escaneadas para que puedas buscarlo, seleccionarlo y copiarlo. 37 idiomas, entre ellos chino, hindi, árabe y bengalí.",
   "Read the text on the pages (OCR), so you can search and copy it": "Lee el texto de las páginas (OCR) para que puedas buscarlo y copiarlo",
   "Read to the end.": "Leído hasta el final.",
   "Read {n} page.|Read {n} pages.": {
@@ -7318,5 +7318,6 @@
     "other": "{n} gráficos o imágenes vinculadas cuyo contenido no está en el archivo"
   },
   "The pen drawing and the attached files on this page stay in the notebook.": "El dibujo a lápiz y los archivos adjuntos de esta página se quedan en el cuaderno.",
-  "it is not a note PDFBrick can read, or it is too big": "no es una nota que PDFBrick pueda leer, o es demasiado grande"
+  "it is not a note PDFBrick can read, or it is too big": "no es una nota que PDFBrick pueda leer, o es demasiado grande",
+  "The answer was cut off: the model reached its length limit. Select less text and try again.": "La respuesta se cortó: el modelo alcanzó su límite de longitud. Selecciona menos texto e inténtalo de nuevo."
 }

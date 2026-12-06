@@ -3019,7 +3019,7 @@
   "Read text ({lang})": "قراءة النص ({lang})",
   "Read the pages out loud with this computer's voices": "قراءة الصفحات بصوت عالٍ بأصوات هذا الكمبيوتر",
   "Read the selection aloud": "قراءة التحديد بصوت عالٍ",
-  "Read the text in scanned pages so you can search, select and copy it. 21 languages, including Chinese, Hindi, Arabic and Bengali.": "اقرأ النص في الصفحات الممسوحة ضوئيًا لتتمكن من البحث فيه وتحديده ونسخه. 21 لغة، منها الصينية والهندية والعربية والبنغالية.",
+  "Read the text in scanned pages so you can search, select and copy it. 37 languages, including Chinese, Hindi, Arabic and Bengali.": "اقرأ النص في الصفحات الممسوحة ضوئيًا لتتمكن من البحث فيه وتحديده ونسخه. 37 لغة، منها الصينية والهندية والعربية والبنغالية.",
   "Read the text on the pages (OCR), so you can search and copy it": "قراءة النص في الصفحات (OCR)، لتتمكن من البحث فيه ونسخه",
   "Read to the end.": "تمت القراءة حتى النهاية.",
   "Read {n} page.|Read {n} pages.": {
@@ -8614,5 +8614,6 @@
     "other": "{n} مخطط أو صورة مرتبطة محتواها غير موجود في الملف"
   },
   "The pen drawing and the attached files on this page stay in the notebook.": "يبقى رسم القلم والملفات المرفقة بهذه الصفحة في دفتر الملاحظات.",
-  "it is not a note PDFBrick can read, or it is too big": "ليست ملاحظة يستطيع PDFBrick قراءتها، أو أنها كبيرة جدًا"
+  "it is not a note PDFBrick can read, or it is too big": "ليست ملاحظة يستطيع PDFBrick قراءتها، أو أنها كبيرة جدًا",
+  "The answer was cut off: the model reached its length limit. Select less text and try again.": "قُطعت الإجابة: بلغ النموذج حدّ الطول. حدّد نصًا أقل وحاول مرة أخرى."
 }

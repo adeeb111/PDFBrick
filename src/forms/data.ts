@@ -48,6 +48,7 @@ export function readAnswers(name: string, bytes: Uint8Array): Answers {
   if (/\.json$/i.test(name)) {
     const v = JSON.parse(text);
     if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error(t('The JSON file should hold field names and answers, like {example}.', { example: '{"Name": "Adeeb"}' }));
+    if (Object.values(v).some(x => Array.isArray(x) ? x.some(y => y && typeof y === 'object') : x && typeof x === 'object')) throw new Error(t('The JSON file should hold field names and answers, like {example}.', { example: '{"Name": "Adeeb"}' }));
     return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, x == null ? '' : Array.isArray(x) ? x.map(String).join('\n') : String(x)]));
   }
   if (/\.(xfdf|xml)$/i.test(name)) {

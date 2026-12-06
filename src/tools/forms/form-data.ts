@@ -20,7 +20,9 @@ export async function run(ctx: ToolContext) {
   if (!v) return;
   const stem = baseName(ctx.docName()), name = ctx.docName();
   if (v.what === 'save') {
-    const answers = dynamic ? X.xfaAnswers(doc) : Object.fromEntries(fields.map(f => [f.name, f.value]));
+    let held: Record<string, string> = {};
+    if (dynamic) { try { held = X.xfaAnswers(doc); } catch (e) { ctx.toast(t('{name} could not be read: {reason}', { name, reason: (e as Error).message }), 'bad'); return; } }
+    const answers = dynamic ? held : Object.fromEntries(fields.map(f => [f.name, f.value]));
     if (!Object.values(answers).some(a => a.trim())) { ctx.toast(t('The form holds no answers yet.'), 'bad'); return; }
     const as = String(v.as), text = as === 'json' ? D.toJson(answers) : as === 'csv' ? D.toCsv([answers]) : as === 'fdf' ? X.toFdf(answers, name, Object.fromEntries(fields.map(f => [f.name, { kind: f.kind, on: f.on, multi: f.kind === 'choice' && f.value.includes('\n') }]))) : D.toXfdf(answers, name, fields.filter(f => f.kind === 'choice' && f.value.includes('\n')).map(f => f.name));
     ctx.download(`${stem} answers.${as}`, as === 'fdf' ? Uint8Array.from(text, c => c.charCodeAt(0) & 255) : new TextEncoder().encode(text), as === 'json' ? 'application/json' : as === 'csv' ? 'text/csv' : as === 'fdf' ? 'application/vnd.fdf' : 'application/xml');
@@ -38,6 +40,6 @@ export async function run(ctx: ToolContext) {
   if (!res) return;
   /* a field the form locks is not filled: named too, when its answer would have changed */
   res.skipped.push(...fields.filter(f => f.readOnly && answers[f.name] !== undefined && answers[f.name] !== f.value && !res.skipped.includes(f.name)).map(f => f.name));
-  const parts = [tn(res.changed, 'Filled in {n} field.', 'Filled in {n} fields.'), res.unknown.length ? tn(res.unknown.length, '{n} answer matched no field.', '{n} answers matched no field.') : '', res.skipped.length ? t('Not filled, the field could not take the answer: {names}.', { names: res.skipped.slice(0, 5).join(', ') }) : '', res.plain ? t('Its XFA part was taken out, so every reader shows these answers.') : ''];
+  const parts = [tn(res.changed, 'Filled in {n} field.', 'Filled in {n} fields.'), res.unknown.length ? tn(res.unknown.length, '{n} answer matched no field.', '{n} answers matched no field.') : '', res.skipped.length ? t('Not filled, the field could not take the answer: {names}.', { names: res.skipped.slice(0, 5).join(', ') }) : '', res.plain ? t('Its XFA part was taken out, so every reader shows these answers.') : '', res.undrawn.length ? t('Some PDF readers may show these empty: {names}.', { names: res.undrawn.slice(0, 5).join(', ') }) : ''];
   ctx.toast(parts.filter(Boolean).join(' '), res.skipped.length ? 'bad' : undefined);
 }

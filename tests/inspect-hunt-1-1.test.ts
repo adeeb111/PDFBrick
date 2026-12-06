@@ -64,3 +64,27 @@ describe('comparing', () => {
     check(Array.from({ length: 4000 }, (_, i) => `a${i}`), Array.from({ length: 4000 }, (_, i) => `b${i}`));
   });
 });
+
+describe('forms from elsewhere', () => {
+  const xfaDoc = async (parts: string[]) => {
+    const doc = await PDFDocument.create(); doc.addPage();
+    const list = parts.flatMap((p, i) => [doc.context.obj(`p${i}`), doc.context.register(doc.context.flateStream(p))]);
+    doc.catalog.set(PDFName.of('AcroForm'), doc.context.obj({ Fields: [], XFA: list } as never));
+    return doc.save();
+  };
+  it('check --no-javascript finds the scripts of an XFA form', async () => {
+    const { checkPdf, readConditions } = await import('../src/terminal/check');
+    const bytes = await xfaDoc(['<template><script>x</script></template>']);
+    expect((await checkPdf(bytes, readConditions(['--no-javascript']).want, null as never))[0].ok).toBe(false);
+  });
+  it('the parts of an XFA form are kept to 64 MB together', async () => {
+    const { xfaParts } = await import('../src/forms/xfa');
+    const doc = await PDFDocument.load(await xfaDoc(Array(4).fill(' '.repeat(30 << 20))));
+    expect([...xfaParts(doc).values()].reduce((n, x) => n + x.length, 0)).toBeLessThanOrEqual(64 << 20);
+  }, 30000);
+  it('a JSON answer that is not text or a list is refused; a box answered "no" is off in FDF', async () => {
+    expect(() => readAnswers('a.json', enc('{"Name":{"first":"A"}}'))).toThrow(/field names and answers/);
+    const { toFdf } = await import('../src/forms/xfa');
+    expect(toFdf({ ok: 'false' }, '', { ok: { kind: 'check', on: 'Yes' } })).toContain('/V /Off');
+  });
+});

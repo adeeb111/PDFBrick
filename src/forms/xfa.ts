@@ -14,7 +14,9 @@ export type XfaKind = 'none' | 'static' | 'dynamic';
 export function xfaParts(doc: PDFDocument): Map<string, string> {
   const out = new Map<string, string>(), acro = doc.catalog.lookup(PDFName.of('AcroForm'));
   const x = acro instanceof PDFDict ? acro.lookup(PDFName.of('XFA')) : undefined;
-  const text = (o: PDFObject | undefined) => (o instanceof PDFRawStream ? new TextDecoder().decode(decodeCapped(o, 32 << 20).bytes) : '');
+  /* (all the parts together are kept to a limit, not only each one) */
+  let room = 64 << 20;
+  const text = (o: PDFObject | undefined) => { if (!(o instanceof PDFRawStream)) return ''; const b = decodeCapped(o, Math.min(room, 32 << 20)).bytes; room -= b.length; return new TextDecoder().decode(b); };
   if (x instanceof PDFArray) for (let i = 0; i + 1 < x.size(); i += 2) { const n = x.lookup(i); out.set(n instanceof PDFString || n instanceof PDFHexString ? n.decodeText() : String(i), text(x.lookup(i + 1))); }
   else if (x) out.set('xdp', text(x));
   return out;
@@ -39,12 +41,14 @@ export function xfaAnswers(doc: PDFDocument): Answers {
   const data = [...xml.getElementsByTagName('*')].find(e => e.localName === 'data');
   const out: Answers = {};
   /* names as XFA writes them: a repeated element is numbered from its second ([1], [2]…) */
-  const walk = (el: Element, path: string) => {
+  const walk = (el: Element, path: string, depth = 0) => {
+    /* (no form is nested this deep) */
+    if (depth > 200) return;
     const kids = [...el.children].filter(c => c.localName !== 'dataDescription');
     const ownText = [...el.childNodes].some(n => n.nodeType === 3 && n.textContent!.trim());
     if (!kids.length || ownText) { const v = el.textContent?.trim() ?? ''; if (v) out[path] = v; return; }
     const seen = new Map<string, number>();
-    for (const k of kids) { const n = seen.get(k.localName) ?? 0; seen.set(k.localName, n + 1); walk(k, `${path}.${k.localName}${n ? `[${n}]` : ''}`); }
+    for (const k of kids) { const n = seen.get(k.localName) ?? 0; seen.set(k.localName, n + 1); walk(k, `${path}.${k.localName}${n ? `[${n}]` : ''}`, depth + 1); }
   };
   if (data) { const seen = new Map<string, number>(); for (const k of [...data.children]) { const n = seen.get(k.localName) ?? 0; seen.set(k.localName, n + 1); walk(k, `${k.localName}${n ? `[${n}]` : ''}`); } }
   return out;
@@ -65,7 +69,7 @@ export type FdfKind = { kind: 'text' | 'check' | 'radio' | 'choice'; on?: string
 export function toFdf(a: Answers, file = '', kinds: Record<string, FdfKind> = {}): string {
   const value = (k: string, v: string) => {
     const f = kinds[k];
-    if (f?.kind === 'check') return v.trim() ? fdfName(/^(yes|true|on|1|x|checked)$/i.test(v.trim()) ? f.on || 'Yes' : v.trim()) : '/Off';
+    if (f?.kind === 'check') return v.trim() && !/^(no|false|off|0)$/i.test(v.trim()) ? fdfName(/^(yes|true|on|1|x|checked)$/i.test(v.trim()) ? f.on || 'Yes' : v.trim()) : '/Off';
     if (f?.kind === 'radio') return v.trim() ? fdfName(v.trim()) : '/Off';
     if (f?.kind === 'choice' && v.includes('\n')) return `[${v.split('\n').map(fdfString).join(' ')}]`;
     if (!f && v.includes('\n')) return `[${v.split('\n').map(fdfString).join(' ')}]`;

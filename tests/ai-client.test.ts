@@ -22,6 +22,16 @@ describe('AI client', () => {
     expect(await C.complete('sys', 'hello', { ...base, aiMode: 'connected' } as never)).toBe('Hi');
     expect(calls).toEqual([{ cmd: 'ai_ask', provider: 'anthropic', address: '', model: 'claude-sonnet-5-5', system: 'sys', text: 'hello' }]);
   });
+  it('says when the model stopped at its length limit', async () => {
+    let cut = 0;
+    const on = { ...base, aiMode: 'connected' } as never;
+    reply = JSON.stringify({ stop_reason: 'max_tokens', content: [{ type: 'text', text: 'Half' }] });
+    expect(await C.complete('s', 'u', on, () => { cut++; })).toBe('Half');
+    expect(cut).toBe(1);
+    reply = JSON.stringify({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'All' }] });
+    await C.complete('s', 'u', on, () => { cut++; });
+    expect(cut).toBe(1);
+  });
   it('Gemini and OpenAI answers', async () => {
     reply = JSON.stringify({ candidates: [{ content: { parts: [{ text: 'G' }] } }] });
     expect(await C.complete('s', 'u', { ...base, aiMode: 'connected', aiProvider: 'gemini', aiModel: 'gemini-x' } as never)).toBe('G');

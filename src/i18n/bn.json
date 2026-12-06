@@ -2711,7 +2711,7 @@
   "Read text ({lang})": "টেক্সট পড়ুন ({lang})",
   "Read the pages out loud with this computer's voices": "এই কম্পিউটারের কণ্ঠ দিয়ে পৃষ্ঠাগুলো জোরে পড়ুন",
   "Read the selection aloud": "নির্বাচিত অংশ জোরে পড়ুন",
-  "Read the text in scanned pages so you can search, select and copy it. 21 languages, including Chinese, Hindi, Arabic and Bengali.": "স্ক্যান করা পৃষ্ঠার টেক্সট পড়ুন, যাতে আপনি তা খুঁজতে, নির্বাচন ও কপি করতে পারেন। চীনা, হিন্দি, আরবি ও বাংলাসহ 21টি ভাষা।",
+  "Read the text in scanned pages so you can search, select and copy it. 37 languages, including Chinese, Hindi, Arabic and Bengali.": "স্ক্যান করা পৃষ্ঠার টেক্সট পড়ুন, যাতে আপনি তা খুঁজতে, নির্বাচন ও কপি করতে পারেন। চীনা, হিন্দি, আরবি ও বাংলাসহ 37টি ভাষা।",
   "Read the text on the pages (OCR), so you can search and copy it": "পৃষ্ঠার টেক্সট পড়ুন (OCR), যাতে আপনি তা খুঁজতে ও কপি করতে পারেন",
   "Read to the end.": "শেষ পর্যন্ত পড়া হয়েছে।",
   "Read {n} page.|Read {n} pages.": {
@@ -6886,5 +6886,6 @@
     "other": "{n}টি চার্ট বা লিঙ্ক করা ছবি, যেগুলোর বিষয়বস্তু ফাইলে নেই"
   },
   "The pen drawing and the attached files on this page stay in the notebook.": "এই পৃষ্ঠার কলমের আঁকা ও সংযুক্ত ফাইলগুলো নোটবুকেই থাকে।",
-  "it is not a note PDFBrick can read, or it is too big": "এটি PDFBrick পড়তে পারে এমন নোট নয়, অথবা এটি খুব বড়"
+  "it is not a note PDFBrick can read, or it is too big": "এটি PDFBrick পড়তে পারে এমন নোট নয়, অথবা এটি খুব বড়",
+  "The answer was cut off: the model reached its length limit. Select less text and try again.": "উত্তরটি কাটা পড়েছে: মডেলটি তার দৈর্ঘ্যের সীমায় পৌঁছেছে। কম টেক্সট নির্বাচন করে আবার চেষ্টা করুন।"
 }

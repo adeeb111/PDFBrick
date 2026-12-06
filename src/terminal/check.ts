@@ -95,6 +95,12 @@ export async function checkPdf(bytes: Uint8Array, want: Map<string, string[]>, r
       } else if (o instanceof PDFArray) for (const v of o.asArray()) look(v, depth + 1);
     };
     for (const [, o] of doc.context.enumerateIndirectObjects()) look(o, 0);
+    /* an XFA form's scripts are in its XML */
+    const acro = doc.catalog.lookup(PDFName.of('AcroForm'));
+    if (acro instanceof PDFDict && acro.get(PDFName.of('XFA')) && !doc.isEncrypted) {
+      const { xfaParts } = await import('../forms/xfa');
+      for (const x of xfaParts(doc).values()) js += x.match(/<(?:[\w.-]+:)?script\b/g)?.length ?? 0;
+    }
     add('no JavaScript', !js, js ? `${js} script${js === 1 ? '' : 's'} in the file` : 'none');
   }
   if (want.has('no-metadata')) {
