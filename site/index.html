@@ -379,7 +379,10 @@ footer nav a, footer nav button.linkish { color: inherit; text-decoration: none;
 .reel-pp .pl { display: none; fill: currentColor; stroke: none; }
 .reel.paused .reel-pp .pz { display: none; }
 .reel.paused .reel-pp .pl { display: block; }
-.reel:hover .reel-pp, .reel-pp:focus-visible, .reel.paused .reel-pp { opacity: 1; }
+.reel-pp:focus-visible, .reel.paused .reel-pp { opacity: 1; }
+@media (hover: hover) { .reel:hover .reel-pp { opacity: 1; } }
+/* no hover on touch screens: the button simply stays in view */
+@media (hover: none) { .reel-pp { opacity: 1; } }
 .reel-pp:active { transform: scale(.94); }
 .reel-pp:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 /* ---- the safety line under the headline, and its pop-up with the workflow picture */
