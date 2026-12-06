@@ -159,7 +159,11 @@ async function blackOutImage(doc: PDFDocument, ref: PDFRef, imgBox: Box, marks: 
   try {
     if (filter === '/DCTDecode' && (comps === 1 || comps === 3)) bmp = await createImageBitmap(new Blob([obj.contents.slice().buffer as ArrayBuffer], { type: 'image/jpeg' }));
     else if ((filter === '/FlateDecode' || filter === undefined) && (comps === 1 || comps === 3) && (d.get(PDFName.of('BitsPerComponent')) as PDFNumber)?.asNumber() === 8) {
-      const raw = decodePDFRawStream(obj).decode(), rgba = new Uint8ClampedArray(W * H * 4);
+      /* (a size the picture's data does not have, or past what can be held: not a picture that can be edited) */
+      if (!(W > 0 && H > 0 && W * H <= 100_000_000)) return null;
+      const raw = decodePDFRawStream(obj).decode();
+      if (raw.length < W * H * comps) return null;
+      const rgba = new Uint8ClampedArray(W * H * 4);
       for (let i = 0; i < W * H; i++) { const s = i * comps; rgba[i * 4] = raw[s]; rgba[i * 4 + 1] = raw[comps === 3 ? s + 1 : s]; rgba[i * 4 + 2] = raw[comps === 3 ? s + 2 : s]; rgba[i * 4 + 3] = 255; }
       bmp = await createImageBitmap(new ImageData(rgba, W, H));
     } else return null;

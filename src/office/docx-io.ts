@@ -617,13 +617,16 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
   let rel = relsOf(rels);
   // the theme's colours, for text coloured by theme (accent1, text 1…) with no colour of its own written
   const theme = new Map<string, string>();
-  if (z['word/theme/theme1.xml']) for (const e of new DOMParser().parseFromString(new TextDecoder().decode(z['word/theme/theme1.xml']), 'application/xml').getElementsByTagName('*')) {
+  /* (a damaged theme is only colours and fonts lost: the document still opens) */
+  let themeDoc: Document | null = null;
+  try { if (z['word/theme/theme1.xml']) themeDoc = xml('word/theme/theme1.xml'); } catch { /* without it */ }
+  if (themeDoc) for (const e of themeDoc.getElementsByTagName('*')) {
     const c = byLocal(e, 'srgbClr')[0]?.getAttribute('val') ?? byLocal(e, 'sysClr')[0]?.getAttribute('lastClr');
     if (c && /^(dk1|lt1|dk2|lt2|accent[1-6]|hlink|folHlink)$/.test(e.localName)) theme.set(e.localName, c);
   }
   /* the theme's fonts: body (minor) and headings (major), for text set in "the theme's font" */
   const themeFont: Record<string, string> = {};
-  if (z['word/theme/theme1.xml']) { const td = new DOMParser().parseFromString(new TextDecoder().decode(z['word/theme/theme1.xml']), 'application/xml'); for (const k of ['minorFont', 'majorFont']) { const f = byLocal(byLocal(td, k)[0] ?? td.createElement('x'), 'latin')[0]?.getAttribute('typeface'); if (f) themeFont[k] = f; } }
+  if (themeDoc) { const td = themeDoc; for (const k of ['minorFont', 'majorFont']) { const f = byLocal(byLocal(td, k)[0] ?? td.createElement('x'), 'latin')[0]?.getAttribute('typeface'); if (f) themeFont[k] = f; } }
   const fontOf = (rf: Element | null): string | null => { if (!rf) return null; const own = attr(rf, 'ascii') ?? attr(rf, 'hAnsi'); if (own) return own; const th = attr(rf, 'asciiTheme') ?? attr(rf, 'hAnsiTheme'); return th ? themeFont[/^major/.test(th) ? 'majorFont' : 'minorFont'] ?? null : null; };
   /* the document's own defaults (docDefaults): its body font, and the spacing after each paragraph and between lines */
   const dDef = byLocal(stylesX, 'docDefaults')[0], dRpr = dDef ? byLocal(dDef, 'rPrDefault')[0] : undefined, dPpr = dDef ? byLocal(dDef, 'pPrDefault')[0] : undefined;

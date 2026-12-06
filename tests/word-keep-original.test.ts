@@ -234,7 +234,7 @@ describe('Word blocks not changed are saved as Word wrote them', () => {
     for (const f of ['text-box', 'two-boxes']) {
       const o = corpus(f), d = docxToHtml(o);
       /* the box's text and the paragraph it hangs on both changed */
-      const box = /<div data-txbx="1"[^>]*>\s*<p[^>]*>([^<]+)/.exec(d.html)!;
+      const box = /<div data-txbx="1"[^>]*>\s*<p[^>]*>(?:<span[^>]*>)*([^<]+)/.exec(d.html)!;
       let h = d.html.replace(box[0], box[0].replace(box[1], `${box[1]} EDITED`));
       const host = /(<p[^>]*data-ox="(\d+):[^"]*"[^>]*>)([^<]*)/.exec(h.slice(0, h.indexOf('data-txbx')).split('<p').map((x, i) => (i ? `<p${x}` : x)).filter(x => x.startsWith('<p')).pop() ?? '');
       if (host && host[3]) h = h.replace(host[0], `${host[1]}${host[3]} HOST`);

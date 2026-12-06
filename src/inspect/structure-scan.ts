@@ -32,7 +32,7 @@ function xrefStream(bytes: Uint8Array, text: string, off: number): Map<number, {
     let from = start + 6; if (text[from] === '\r') from++; if (text[from] === '\n') from++;
     const len = /\/Length\s+(\d+)(?!\s+\d+\s+R)/.exec(dict)?.[1], to = len ? from + +len : text.indexOf('endstream', from);
     let data = bytes.subarray(from, to);
-    if (/\/Filter\s*\/FlateDecode/.test(dict)) data = unpack(data);
+    if (/\/Filter\s*(?:\[\s*)?\/FlateDecode/.test(dict)) data = unpack(data);
     const row = W[0] + W[1] + W[2], pred = +(/\/Predictor\s+(\d+)/.exec(dict)?.[1] ?? 1);
     if (pred >= 10) data = unPng(data, +(/\/Columns\s+(\d+)/.exec(dict)?.[1] ?? row));
     const num = (p: number, w: number) => { let v = 0; for (let i = 0; i < w; i++) v = v * 256 + data[p + i]; return v; };

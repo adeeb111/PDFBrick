@@ -38,8 +38,8 @@ export function decodeCapped(o: PDFRawStream, cap: number, asPacked = false): { 
     return { bytes: out, cut, unpredicted: pred || undefined };
   }
   /* other filters and chains are unpacked whole, so only a stream whose worst case stays near the cap: LZW can grow a
-     thousand times and more, Flate a thousand times, the others a hundred at most */
-  const grows = filters.includes('/LZWDecode') ? 4096 : filters.includes('/FlateDecode') ? 1032 : 100;
+     thousand times and more, Flate a thousand times, the others a hundred at most; two in a row grow one after the other */
+  const grows = Math.max(100, filters.reduce((n, f) => n * (f === '/LZWDecode' ? 4096 : f === '/FlateDecode' ? 1032 : f === '/RunLengthDecode' ? 64 : 1), 1));
   if (raw.length * grows > Math.max(cap, 16 << 20)) throw new Error(t('too large to unpack here'));
   const all = decodePDFRawStream(o).decode();
   return { bytes: all.length > cap ? all.subarray(0, cap) : all, cut: all.length > cap };
