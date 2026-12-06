@@ -82,8 +82,10 @@ export type TextChange = 'trim' | 'upper' | 'lower' | 'proper';
 export function changeText(s: Sheet, b: Box, how: TextChange, lang?: string): number {
   let n = 0;
   for (let r = b.r1; r <= b.r2; r++) for (let c = b.c1; c <= b.c2; c++) {
-    const k = key(r, c), raw = s.cells.get(k);
-    if (!raw || isFormula(raw) || raw.startsWith("'") && how !== 'trim') continue;
+    const k = key(r, c), whole = s.cells.get(k);
+    if (!whole || isFormula(whole)) continue;
+    /* (a ' at the start marks text and is not part of it) */
+    const mark = whole.startsWith("'") && how !== 'trim' ? "'" : '', raw = whole.slice(mark.length);
     /* (Excel's TRIM: spaces only; the lines of a cell with several stay) */
     const out = how === 'trim' ? raw.split('\n').map(l => l.replace(/[ \t\u00a0]+/g, ' ').trim()).join('\n').trim()
       /* (ß stays ß in capitals, as Excel's UPPER keeps it: SS could not be made small again) */
@@ -92,7 +94,7 @@ export function changeText(s: Sheet, b: Box, how: TextChange, lang?: string): nu
       /* each word's first letter capital, the rest small (Excel's PROPER) */
       : raw.toLocaleLowerCase(lang).replace(/(^|[^\p{L}\p{M}\p{N}'’])(\p{L})/gu, (_m, a: string, l: string) => a + l.toLocaleUpperCase(lang));
     if (out === raw) continue;
-    if (out === '') s.cells.delete(k); else s.cells.set(k, out);
+    if (out === '') s.cells.delete(k); else s.cells.set(k, mark + out);
     n++;
   }
   return n;

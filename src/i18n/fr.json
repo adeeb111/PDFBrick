@@ -7304,5 +7304,9 @@
   "STILL THERE: the words are in it, and Redact does not change attached files": "TOUJOURS LÀ : les mots s’y trouvent, et Caviarder ne modifie pas les fichiers joints",
   "Not checked: open it and look for the words": "Non vérifié : ouvrez-le et cherchez les mots",
   "Pages redacted. Look at the attached files": "Pages caviardées. Vérifiez les fichiers joints",
-  "Secure Export also removes attached files.": "L’exportation sécurisée supprime aussi les fichiers joints."
+  "Secure Export also removes attached files.": "L’exportation sécurisée supprime aussi les fichiers joints.",
+  "{names} has filters, grouping or calculations that only Excel can work out, so it was left as it is.": "{names} contient des filtres, des regroupements ou des calculs que seul Excel peut effectuer : il a été laissé tel quel.",
+  "{name} has filters, grouping or calculations from Excel that this layout replaces. Apply it?": "{name} contient des filtres, des regroupements ou des calculs d’Excel que cette disposition remplace. L’appliquer ?",
+  "In this layout {name} is saved to Excel as plain cells, no longer a pivot table. Apply it?": "Dans cette disposition, {name} est enregistré dans Excel comme de simples cellules, et non plus comme un tableau croisé dynamique. L’appliquer ?",
+  "In this layout {name} is saved to Excel as plain cells.": "Dans cette disposition, {name} est enregistré dans Excel comme de simples cellules."
 }

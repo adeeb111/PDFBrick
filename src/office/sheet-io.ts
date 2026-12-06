@@ -2,7 +2,7 @@
 import { strFromU8 } from 'fflate';
 import { safeUnzip } from '../formats/zip';
 import { x, XML, zip, coreProps } from '../rebuild/ooxml';
-import { colName, parseRef, literal, mapRefs, renameRefs, toFileFormula, fromFileFormula, typedFmt, mayArray, type NumFmt, type RefEnd, type Val } from './formula';
+import { colName, parseRef, literal, mapRefs, renameRefs, toFileFormula, fromFileFormula, typedFmt, mayArray, type NumFmt, type RefEnd, type Val, Err, type RefText } from './formula';
 import { parseXml, all, kids, type El } from '../formats/xmlite';
 import { MAX_ROWS, MAX_COLS } from './delimited';
 import { t, tn, currentLang } from '../i18n/i18n';
@@ -190,14 +190,18 @@ export function shiftRefs(f: string, o: { target: string; home: string; row: boo
 /** Cells cut and pasted elsewhere on their sheet: references to them (on any sheet, $-fixed or not) follow them to
  *  their new place, as in Excel, where a cut and paste moves cells rather than copying them. A range moves when it
  *  lies wholly inside the cells moved. */
-export function moveRefs(f: string, home: string, o: { sheet: string; r1: number; c1: number; r2: number; c2: number; dr: number; dc: number }): string {
+export function moveRefs(f: string, home: string, o: { sheet: string; r1: number; c1: number; r2: number; c2: number; dr: number; dc: number; /** the sheet they were pasted on, when another */ to?: string; /** the formula itself was moved there */ self?: boolean }): string {
+  const named = (x: RefText, sheet: string): RefText => ({ ...x, sheet, prefix: `${sheetRef(sheet)}!` });
+  /* (pasted on another sheet: a formula moved along still reads its old sheet's cells, by name) */
+  const stay = (x: RefText) => (o.to && o.self && x.sheet === undefined && x.sheet2 === undefined ? named(x, home) : undefined);
   return mapRefs(f, x => {
-    if (x.sheet2 !== undefined || x.kind !== 'cell' || (x.sheet ?? home).toLowerCase() !== o.sheet.toLowerCase()) return undefined;
+    if (x.sheet2 !== undefined || x.kind !== 'cell' || (x.sheet ?? home).toLowerCase() !== o.sheet.toLowerCase()) return stay(x);
     const inside = (e: RefEnd) => e.r >= o.r1 && e.r <= o.r2 && e.c >= o.c1 && e.c <= o.c2;
-    if (!inside(x.a) || (x.b && !inside(x.b))) return undefined;
+    if (!inside(x.a) || (x.b && !inside(x.b))) return stay(x);
     const mv = (e: RefEnd): RefEnd => ({ ...e, r: e.r + o.dr, c: e.c + o.dc });
     const a = mv(x.a), b = x.b && mv(x.b), off = (e: RefEnd) => e.r < 0 || e.r > LAST_ROW || e.c < 0 || e.c > LAST_COL;
-    return off(a) || (b && off(b)) ? '#REF!' : { ...x, a, b };
+    if (off(a) || (b && off(b))) return '#REF!';
+    return o.to && !(o.self && x.sheet === undefined) ? { ...named(x, o.to), a, b } : { ...x, a, b };
   });
 }
 
@@ -662,8 +666,10 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
   const pivotCaches: { id: number; rid: string; part: string }[] = [];
   const cellValue = (sh: Sheet, r: number, c: number): Val => { const raw = sh.cells.get(key(r, c)); if (raw === undefined) return null; const v = values?.(sh, r, c); if (v !== undefined && v !== null) return v as Val; const n = Number(raw); return raw.trim() !== '' && Number.isFinite(n) ? n : raw.replace(/^'/, ''); };
   let cut = 0, dynamic = false;
-  const valueXml = (v: unknown) => (v !== undefined && v !== null && typeof v !== 'object' ? `<v>${x(typeof v === 'boolean' ? (v ? '1' : '0') : String(v))}</v>` : '');
-  const valueType = (v: unknown) => (typeof v === 'string' ? ' t="str"' : typeof v === 'boolean' ? ' t="b"' : '');
+  /* (an error Excel has had all along is written as one; a newer one is left for Excel to work out) */
+  const errCode = (v: unknown) => (v instanceof Err && /^#(NULL!|DIV\/0!|VALUE!|REF!|NAME\?|NUM!|N\/A)$/.test(v.code) ? v.code : undefined);
+  const valueXml = (v: unknown) => (errCode(v) ? `<v>${errCode(v)}</v>` : v !== undefined && v !== null && typeof v !== 'object' ? `<v>${x(typeof v === 'boolean' ? (v ? '1' : '0') : String(v))}</v>` : '');
+  const valueType = (v: unknown) => (errCode(v) ? ' t="e"' : typeof v === 'string' ? ' t="str"' : typeof v === 'boolean' ? ' t="b"' : '');
   sheets.forEach((s, i) => {
     const byRow = new Map<number, [number, string][]>();
     const put = (r: number, c: number, cell: string) => (byRow.get(r) ?? byRow.set(r, []).get(r)!).push([c, cell]);

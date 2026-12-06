@@ -18,7 +18,7 @@ import { sheetLosses, okToSaveSheet, officeLosses, UNCHECKED } from './losses';
 import type { Origin } from './origin';
 import { mergeXlsx, moveRef } from './package';
 import { validAt, allowed, choices, type Valid } from './sheet-valid';
-import { pivotGrid, placeFor, type Pivot, type PivotFn } from './sheet-pivot';
+import { pivotGrid, placeFor, fitsExcel, type Pivot, type PivotFn } from './sheet-pivot';
 import { structured, renameColumn, boxOf as tBox, columns as tCols, type Table as XTable } from './sheet-table';
 import { cfLooks, moveRules, boxesOf, refOf, type CfRule, type CfShown } from './sheet-cf';
 import { removeDuplicates, followRow, changeText, splitPlan, splitColumn, joinColumns, combineTables, goalSeek, readsOf, readersOf, sameSheet, type TextChange } from './sheet-clean';
@@ -217,7 +217,9 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   const finput = el.querySelector<HTMLInputElement>('.finput')!, fref = el.querySelector<HTMLElement>('.fref')!;
 
   const range = () => ({ r1: Math.min(sel.r, sel.r2), r2: Math.max(sel.r, sel.r2), c1: Math.min(sel.c, sel.c2), c2: Math.max(sel.c, sel.c2) });
-  const forRange = (fn: (r: number, c: number) => void) => { const g = range(); for (let r = g.r1; r <= g.r2; r++) for (let c = g.c1; c <= g.c2; c++) fn(r, c); };
+  /** The selection, a very large one (Ctrl+A) only as far as the sheet is filled. */
+  const workRange = () => { const g = range(); if ((g.r2 - g.r1 + 1) * (g.c2 - g.c1 + 1) <= 200_000) return g; const u = used(sheet()), e = calc.spillEnd(sheet().name); return { ...g, r2: Math.max(g.r1, Math.min(g.r2, Math.max(u.rows, e.rows) - 1)), c2: Math.max(g.c1, Math.min(g.c2, Math.max(u.cols, e.cols) - 1)) }; };
+  const forRange = (fn: (r: number, c: number) => void) => { const g = workRange(); for (let r = g.r1; r <= g.r2; r++) for (let c = g.c1; c <= g.c2; c++) fn(r, c); };
   const setStyle = (patch: Partial<Style> | null) => { commit(); forRange((r, c) => { const k = key(r, c), s = { ...(sheet().styles.get(k) ?? {}), ...patch }; for (const p of Object.keys(s) as (keyof Style)[]) if (s[p] === undefined || s[p] === false) delete s[p]; if (patch === null || !Object.keys(s).length) sheet().styles.delete(k); else sheet().styles.set(k, s); }); draw(); };
   const setCell = (r: number, c: number, v: string) => {
     if (v === '') { sheet().cells.delete(key(r, c)); return; }
@@ -549,17 +551,23 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     if (!editing) return;
     aid.hide();
     const v = editing.value; editing.remove(); editing = null;
-    if (save && spillGuard(sel.r, sel.c, v)) { grid.focus({ preventScroll: true }); draw(); return; }
+    if (save) { enter(v); return; }
+    grid.focus({ preventScroll: true }); draw();
+  }
+  /** A value typed for the selected cell, in the cell or in the formula bar. False when it was not taken. */
+  function enter(v: string): boolean {
+    if (spillGuard(sel.r, sel.c, v)) { grid.focus({ preventScroll: true }); draw(); return false; }
     // a value the cell's data validation does not allow: refused, asked about, or only said, as the rule says
-    const r = sel.r, c = sel.c, rule = save ? validAt(sheet().valid, r, c) : undefined;
-    if (save && rule && rule.check !== false && v !== (sheet().cells.get(key(r, c)) ?? '') && !validOk(rule, v, r, c)) {
+    const r = sel.r, c = sel.c, rule = validAt(sheet().valid, r, c);
+    if (rule && rule.check !== false && v !== (sheet().cells.get(key(r, c)) ?? '') && !validOk(rule, v, r, c)) {
       const msg = rule.error || t('This value is not allowed here.');
-      if (!rule.style || rule.style === 'stop') { toast(msg, 'bad'); grid.focus({ preventScroll: true }); draw(); return; }
-      if (rule.style === 'warning') { void ask(`${msg} ${t('Keep it anyway?')}`, t('Keep')).then(ok => { if (ok) { commit(); typedIn(r, c, v); dirty = true; draw(); } }); grid.focus({ preventScroll: true }); draw(); return; }
+      if (!rule.style || rule.style === 'stop') { toast(msg, 'bad'); grid.focus({ preventScroll: true }); draw(); return false; }
+      if (rule.style === 'warning') { void ask(`${msg} ${t('Keep it anyway?')}`, t('Keep')).then(ok => { if (ok) { commit(); typedIn(r, c, v); dirty = true; draw(); } }); grid.focus({ preventScroll: true }); draw(); return false; }
       toast(msg);
     }
-    if (save && v !== (sheet().cells.get(key(sel.r, sel.c)) ?? '')) { commit(); typedIn(sel.r, sel.c, v); }
+    if (v !== (sheet().cells.get(key(sel.r, sel.c)) ?? '')) { commit(); typedIn(sel.r, sel.c, v); }
     grid.focus({ preventScroll: true }); draw();
+    return true;
   }
   function move(dr: number, dc: number, extend = false) {
     hidSync();
@@ -604,10 +612,10 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   /** A spilled cell copied with its formula: nothing of its own (the formula spills again where pasted); undefined
    *  when its formula is not copied too (its value is pasted). */
   const spilledCopy = (r: number, c: number, g: { r1: number; c1: number; r2: number; c2: number }) => { const sp = calc.spillAt(sheet().name, r, c); return sp && sp.r >= g.r1 && sp.r <= g.r2 && sp.c >= g.c1 && sp.c <= g.c2 ? '' : undefined; };
-  grid.addEventListener('copy', e => { if (editing) return; e.preventDefault(); const g = range(); const rows: string[][] = []; for (let r = g.r1; r <= g.r2; r++) { const row: string[] = []; for (let c = g.c1; c <= g.c2; c++) { const v = calc.value(sheet().name, r, c), fmt = sheet().styles.get(key(r, c))?.fmt;
+  grid.addEventListener('copy', e => { if (editing) return; e.preventDefault(); const g = workRange(); const rows: string[][] = []; for (let r = g.r1; r <= g.r2; r++) { const row: string[] = []; for (let c = g.c1; c <= g.c2; c++) { const v = calc.value(sheet().name, r, c), fmt = sheet().styles.get(key(r, c))?.fmt;
         // the value, not its look ($1.00 or 12.5% would come back as text), dates as dates; text that Excel would run
         // as a formula (=, +, -, @ at the start) gets a leading ' so opening the CSV never runs anything
-        let t = show(v, calc.fmtAt(sheet().name, r, c, fmt) === 'date' ? 'date' : 'general');
+        const f = calc.fmtAt(sheet().name, r, c, fmt); let t = show(v, f === 'date' || (f === 'time' && typeof v === 'number' && v >= 0 && v < 1) ? f : 'general');
         if (typeof v === 'string') t = csvSafe(t);
         row.push(t); } rows.push(row); }
     const text = toDelimited(rows, '\t'); e.clipboardData?.setData('text/plain', text);
@@ -616,25 +624,28 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     sheetClip = { text, raw, r: g.r1, c: g.c1 }; });
   grid.addEventListener('cut', e => {
     if (editing) return; grid.dispatchEvent(new ClipboardEvent('copy', { clipboardData: e.clipboardData })); e.preventDefault();
-    const g = range(); if (sheetClip) sheetClip.cut = { sheet: sheet().name, ...g };
+    const g = workRange(); if (sheetClip) sheetClip.cut = { sheet: sheet().name, ...g };
     commit(); forRange((r, c) => setCell(r, c, '')); draw();
   });
   grid.addEventListener('paste', e => {
     if (editing) return; e.preventDefault();
     const text = e.clipboardData?.getData('text/plain') ?? ''; if (!text) return;
+    /* part of a spilled answer is not pasted over, as it is not typed over */
+    { const rows = sheetClip?.text === text ? sheetClip.raw : parseDelimited(text.replace(/\n$/, ''), '\t'), h = rows.length, w = Math.max(1, ...rows.slice(0, 1000).map(q => q.length));
+      for (let i = 0; i < h; i++) for (let j = 0; j < w; j++) { const r = sel.r + i, c = sel.c + j, sp = rows[i][j] && !sheet().cells.get(key(r, c)) && calc.spilled(sheet().name, r, c) ? calc.spillAt(sheet().name, r, c) : undefined; if (sp && !(sp.r >= sel.r && sp.r < sel.r + h && sp.c >= sel.c && sp.c < sel.c + w)) { spillGuard(r, c, rows[i][j]); return; } } }
     commit();
     if (sheetClip && sheetClip.text === text && sheetClip.cut) {
       // cut cells are moved, as in Excel: their formulas stay as they were, and formulas that pointed at them (on
       // any sheet, and in defined names) now point where they went
-      const k = sheetClip, from = k.cut!, mv = { ...from, dr: sel.r - k.r, dc: sel.c - k.c }, same = from.sheet === sheet().name;
+      const k = sheetClip, from = k.cut!, mv = { ...from, dr: sel.r - k.r, dc: sel.c - k.c, ...(from.sheet === sheet().name ? {} : { to: sheet().name }) };
       k.cut = undefined;
-      if (same) {
+      if (book.some(o => o.name === from.sheet)) {
         for (const o of book) {
           for (const [ck, v] of o.cells) if (v.startsWith('=')) { const nv = moveRefs(v, o.name, mv); if (nv !== v) o.cells.set(ck, nv); }
           if (o.names) for (const [n, v] of Object.entries(o.names)) o.names[n] = moveRefs(`=${v}`, o.name, mv).slice(1);
         }
       }
-      k.raw.forEach((row, i) => row.forEach((v, j) => setCell(sel.r + i, sel.c + j, same && v.startsWith('=') ? moveRefs(v, from.sheet, mv) : v)));
+      k.raw.forEach((row, i) => row.forEach((v, j) => setCell(sel.r + i, sel.c + j, v.startsWith('=') && book.some(o => o.name === from.sheet) ? moveRefs(v, from.sheet, { ...mv, self: true }) : v)));
       draw(); return;
     }
     if (sheetClip && sheetClip.text === text) { const k = sheetClip; k.raw.forEach((row, i) => row.forEach((v, j) => setCell(sel.r + i, sel.c + j, v.startsWith('=') ? shiftFormula(v, sel.r - k.r, sel.c - k.c) : v))); draw(); return; }
@@ -642,7 +653,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   });
   finput.addEventListener('input', () => { finput.dir = entryDir(finput.value); });
   finput.addEventListener('focus', () => { if (!finput.readOnly) aid.attach(finput); });
-  finput.addEventListener('keydown', e => { if (!finput.readOnly && aid.key(e)) return; if (e.key === 'Enter' && finput.readOnly) { e.preventDefault(); grid.focus(); move(1, 0); return; } if (e.key === 'Enter') { e.preventDefault(); if (spillGuard(sel.r, sel.c, finput.value)) return; commit(); setCell(sel.r, sel.c, finput.value); grid.focus(); move(1, 0); } if (e.key === 'Escape') { finput.value = sheet().cells.get(key(sel.r, sel.c)) ?? ''; grid.focus(); } });
+  finput.addEventListener('keydown', e => { if (!finput.readOnly && aid.key(e)) return; if (e.key === 'Enter' && finput.readOnly) { e.preventDefault(); grid.focus(); move(1, 0); return; } if (e.key === 'Enter') { e.preventDefault(); if (enter(finput.value)) move(1, 0); } if (e.key === 'Escape') { finput.value = sheet().cells.get(key(sel.r, sel.c)) ?? ''; grid.focus(); } });
 
   // ---- charts: drawn from their cells every time the cells change
   const chartsEl = el.querySelector<HTMLElement>('.gcharts')!;
@@ -989,10 +1000,11 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   // ---- pivot tables (office/sheet-pivot.ts): worked out again from their source cells
   async function refreshPivots(only?: Pivot, quiet = false) {
     freshValues();
-    const problems: string[] = []; let n = 0;
+    const problems: string[] = [], odd: string[] = []; let n = 0;
     if (!quiet) commit();
     for (const s of book) for (const pv of s.pivots ?? []) {
       if (only && pv !== only) continue;
+      if (pv.odd) { odd.push(pv.name); continue; }
       // the source: a range on a sheet, or a table or a defined name standing for one
       const { sn, ref } = pivotSource(pv, s);
       const b = ref && refBox(ref.includes(':') ? ref : `${ref}:${ref}`), src = book.find(x => x.name === sn);
@@ -1016,8 +1028,9 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     }
     if (!n && !quiet) undo.pop();
     if (quiet) { if (n) { dirty = true; draw(); } return; }
+    if (odd.length) toast(t('{names} has filters, grouping or calculations that only Excel can work out, so it was left as it is.', { names: odd.join(', ') }), 'bad');
     if (problems.length) toast(t('Could not refresh {names}: its source cells are not in the workbook, or a field\'s heading changed.', { names: problems.join(', ') }), 'bad');
-    else toast(tn(n, 'Refreshed {n} pivot table.', 'Refreshed {n} pivot tables.'));
+    else if (n || !odd.length) toast(tn(n, 'Refreshed {n} pivot table.', 'Refreshed {n} pivot tables.'));
     if (n) { dirty = true; draw(); }
   }
   /** The pivot table's fields as a form: up to three down the side, one across, up to three values each summed,
@@ -1073,6 +1086,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     ps.pivots = [pv];
     book.splice(cur + 1, 0, ps); cur += 1; sel = { r: 2, c: 0, r2: 2, c2: 0 };
     await refreshPivots(pv, true);
+    if (!fitsExcel(lay)) toast(t('In this layout {name} is saved to Excel as plain cells.', { name: pv.name }));
     dirty = true; draw(); grid.focus({ preventScroll: true });
   }
   /** Where a pivot's source cells are: a range on a sheet, or a table or a defined name standing for one. */
@@ -1096,8 +1110,10 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     const heads: string[] = []; for (let c = b.c1; c <= b.c2; c++) heads.push(String(src.cells.has(key(b.r1, c)) || calc.spilled(sn, b.r1, c) ? show(calc.value(sn, b.r1, c)) : '').trim());
     const lay = await pivotForm(t('Edit {name}', { name: pv.name }), heads.filter(Boolean), pv, { rows: pv.rows[0] ?? heads[0], val: pv.values[0]?.field ?? heads[0] }, t('Apply'));
     if (!lay) return;
+    /* (Excel's own pivot table, in a layout that cannot be written for Excel: said before it is lost) */
+    if (pv.part && (pv.odd || !fitsExcel(lay)) && !(await ask(fitsExcel(lay) ? t('{name} has filters, grouping or calculations from Excel that this layout replaces. Apply it?', { name: pv.name }) : t('In this layout {name} is saved to Excel as plain cells, no longer a pivot table. Apply it?', { name: pv.name }), t('Apply')))) return;
     commit();
-    Object.assign(pv, lay);
+    Object.assign(pv, lay); delete pv.odd;
     for (const k of ['filters', 'group'] as const) if (!lay[k]) delete pv[k];
     /* a pivot made from a table keeps its table, and saves with the cells the table covers */
     if (!pv.source?.ref) pv.source = { ...pv.source, sheet: sn, ref };
@@ -1640,6 +1656,9 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     for (const o of book) if (o !== s) for (const [k, v] of o.cells) if (typeof v === 'string' && v.startsWith('=')) o.cells.set(k, fix(v, o.name));
     // defined names that point at this sheet move too (they are written as Sheet!$A$1 and read from any sheet)
     for (const o of book) if (o.names) for (const [n, v] of Object.entries(o.names)) o.names[n] = fix(`=${v}`, o.name).slice(1);
+    // a chart below (or after) the change moves with its cells
+    const edge = isRow ? rowY(at) : colX(at), by = isRow ? ROW_H : width(at);
+    for (const ch of s.charts ?? []) { if (isRow && ch.y >= edge) ch.y = Math.max(0, ch.y + d * by); if (!isRow && ch.x >= edge) ch.x = Math.max(0, ch.x + d * by); }
     // and the charts drawn from this sheet's cells; a chart whose every row (or column) was removed goes too, rather
     // than charting whatever moved into its place (Undo brings it back)
     const gone = new Set<Chart>();
@@ -1756,7 +1775,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   /* a table's headings are its columns' names in Excel: each heading cell gets its column's name (made one of its own,
      a formula's place taken by the name), as Excel does when it saves */
   const syncHeads = () => { for (const sh of book) for (const tb of sh.tables ?? []) { if (tb.noHeader) continue; const b = tBox(tb.ref); if (!b) continue; tCols(tb, (r, c) => sh.cells.get(key(r, c)) ?? '').forEach((n, k) => { const kk = key(b.r1, b.c1 + k); if (sh.cells.get(kk) !== n) sh.cells.set(kk, n); }); } };
-  const xlsxBytes = () => { syncHeads(); const fresh = writeXlsx(book, name, (s, r, c) => { const v = calc.value(s.name, r, c); return v instanceof Err ? undefined : v; }, (s, r, c) => { const sp = calc.spillAt(s.name, r, c); return sp ? { rows: sp.rows, cols: sp.cols, ...(sp.blocked ? { blocked: true } : {}) } : undefined; }); return pkg ? mergeXlsx(pkg, fresh, book) : fresh; };
+  const xlsxBytes = () => { syncHeads(); const fresh = writeXlsx(book, name, (s, r, c) => calc.value(s.name, r, c), (s, r, c) => { const sp = calc.spillAt(s.name, r, c); return sp ? { rows: sp.rows, cols: sp.cols, ...(sp.blocked ? { blocked: true } : {}) } : undefined; }); return pkg ? mergeXlsx(pkg, fresh, book) : fresh; };
 
   /* the bytes last saved (or the file as opened): Ctrl+S with nothing changed since writes them again at once, instead
      of working out a large workbook again (seconds for 30,000 rows) */
@@ -1792,12 +1811,12 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       const csvBytes = () => { const u = used(sheet()), e = calc.spillEnd(sheet().name), rows = Math.max(u.rows, e.rows), cols = Math.max(u.cols, e.cols); const out: string[][] = []; for (let r = 0; r < rows; r++) { const row: string[] = []; for (let c = 0; c < cols; c++) { const v = calc.value(sheet().name, r, c), fmt = sheet().styles.get(key(r, c))?.fmt;
         // the value, not its look ($1.00 or 12.5% would come back as text), dates as dates; text that Excel would run
         // as a formula (=, +, -, @ at the start) gets a leading ' so opening the CSV never runs anything
-        let t = show(v, calc.fmtAt(sheet().name, r, c, fmt) === 'date' ? 'date' : 'general');
+        const f = calc.fmtAt(sheet().name, r, c, fmt); let t = show(v, f === 'date' || (f === 'time' && typeof v === 'number' && v >= 0 && v < 1) ? f : 'general');
         if (typeof v === 'string') t = csvSafe(t);
         row.push(t); } out.push(row); } return new TextEncoder().encode('\ufeff' + toDelimited(out)); };
       const nameFor = (x: string) => x === 'csv' ? `${name}${book.length > 1 ? `-${sheet().name}` : ''}.csv` : `${name}.${x}`;
       const N = await import('../app/native');
-      if (k === 'open') { const { openFiles } = await import('../app/actions'); await openFiles([{ name: `${name}.pdf`, bytes: await sheetsToPdf(book, calc) }]); if (printNotes.length) toast(printNotes.join(' ')); }
+      if (k === 'open') { const { openFiles } = await import('../app/actions'); await openFiles([{ name: `${name}.pdf`, bytes: await sheetsToPdf(book, calc, name) }]); if (printNotes.length) toast(printNotes.join(' ')); }
       else if (N.isTauri()) {
         /* one dialog offers Excel, PDF and CSV, the one chosen in the menu first: the file is made for the type picked */
         const kinds = [k, ...(['xlsx', 'pdf', 'csv'] as const).filter(x => x !== k)] as ('xlsx' | 'pdf' | 'csv')[];
@@ -1806,7 +1825,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
         try { place = await N.pickSave(nameFor(k), kinds); } catch (e) { toast(why(e), 'bad'); return; }
         if (!place) return;
         if (place.kind === 'xlsx' && k !== 'xlsx' && !(await okToSaveSheet(book.find(s => s.lost?.length)?.lost, file?.name ?? `${name}.xlsx`))) { void N.forgetPlace(place); return; }
-        const bytes = place.kind === 'xlsx' ? xlsxBytes() : place.kind === 'csv' ? csvBytes() : await sheetsToPdf(book, calc);
+        const bytes = place.kind === 'xlsx' ? xlsxBytes() : place.kind === 'csv' ? csvBytes() : await sheetsToPdf(book, calc, name);
         savedKind = place.kind;
         try { where = await N.writePlace(place, bytes); } catch (e) { void N.forgetPlace(place); toast(why(e), 'bad'); return; }
         if (place.kind === 'xlsx' && writeNotes.length) toast(writeNotes.join(' '), 'bad');
@@ -1815,7 +1834,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
         if (k === 'xlsx') await keep(nameFor('xlsx'), xlsxBytes(), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
         if (k === 'xlsx' && writeNotes.length) toast(writeNotes.join(' '), 'bad');
         if (k === 'csv') await keep(nameFor('csv'), csvBytes(), 'text/csv');
-        if (k === 'pdf') { await keep(nameFor('pdf'), await sheetsToPdf(book, calc), 'application/pdf'); if (printNotes.length) toast(printNotes.join(' ')); }
+        if (k === 'pdf') { await keep(nameFor('pdf'), await sheetsToPdf(book, calc, name), 'application/pdf'); if (printNotes.length) toast(printNotes.join(' ')); }
       }
       /* only an Excel file holds the whole workbook: after a PDF or CSV the window still has unsaved work */
       if (k !== 'open' && where) { if (savedKind === 'xlsx') dirty = false; savedBytes = null; toast(where === 'download' ? t('Saved to your downloads.') : t('Saved to {path}.', { path: where })); }
@@ -1879,7 +1898,7 @@ export async function spreadsheetToPdf(file: { name: string; bytes: Uint8Array }
 
 /** What the last print could not fit as it is: columns cut at the page edge, sheets split across pages side by side. */
 export const printNotes: string[] = [];
-async function sheetsToPdf(book: Sheet[], calc: Calc): Promise<Uint8Array> {
+async function sheetsToPdf(book: Sheet[], calc: Calc, file = ''): Promise<Uint8Array> {
   const doc = await PDFDocument.create(), st = new Stamper(doc);
   printNotes.length = 0;
   const PAPERS: Record<string, [number, number]> = { a4: [595.28, 841.89], letter: [612, 792], legal: [612, 1008], a3: [841.89, 1190.55] };
@@ -2041,7 +2060,7 @@ async function sheetsToPdf(book: Sheet[], calc: Calc): Promise<Uint8Array> {
         const out: Record<'L' | 'C' | 'R', string> = { L: '', C: '', R: '' }; if (!code) return out;
         let at: 'L' | 'C' | 'R' = 'C';
         for (const bit of code.split(/(&[LCR])/)) { if (/^&[LCR]$/.test(bit)) { at = bit[1] as 'L' | 'C' | 'R'; continue; } out[at] += bit; }
-        for (const z of ['L', 'C', 'R'] as const) out[z] = out[z].replace(/&&/g, '\u0000').replace(/&P/g, String(pi + 1)).replace(/&N/g, String(pageList.length)).replace(/&A/g, s.name).replace(/&D/g, when.toLocaleDateString(lang)).replace(/&T/g, when.toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' })).replace(/&"[^"]*"|&\d+|&[BIUSEXYKFZG](?:[0-9A-F]{6})?/g, '').replace(/\u0000/g, '&').trim();
+        for (const z of ['L', 'C', 'R'] as const) out[z] = out[z].replace(/&&/g, '\u0000').replace(/&P/g, String(pi + 1)).replace(/&N/g, String(pageList.length)).replace(/&A/g, () => s.name.replace(/&/g, '\u0000')).replace(/&F/g, () => file.replace(/&/g, '\u0000')).replace(/&D/g, when.toLocaleDateString(lang)).replace(/&T/g, when.toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' })).replace(/&"[^"]*"|&\d+|&[BIUSEXYKFZG](?:[0-9A-F]{6})?/g, '').replace(/\u0000/g, '&').trim();
         return out;
       };
       for (const [code, y] of [[pr?.head, 0.3 * 72 + 8], [pr?.foot, PH - 0.3 * 72 - 4]] as const) {

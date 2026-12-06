@@ -8597,5 +8597,9 @@
   "STILL THERE: the words are in it, and Redact does not change attached files": "ما زالت موجودة: الكلمات فيه، والحجب لا يغيّر الملفات المرفقة",
   "Not checked: open it and look for the words": "لم يُفحص: افتحه وابحث عن الكلمات",
   "Pages redacted. Look at the attached files": "حُجبت الصفحات. راجع الملفات المرفقة",
-  "Secure Export also removes attached files.": "التصدير الآمن يزيل أيضًا الملفات المرفقة."
+  "Secure Export also removes attached files.": "التصدير الآمن يزيل أيضًا الملفات المرفقة.",
+  "{names} has filters, grouping or calculations that only Excel can work out, so it was left as it is.": "يحتوي {names} على عوامل تصفية أو تجميع أو حسابات لا يستطيع حلّها إلا Excel، لذلك تُرك كما هو.",
+  "{name} has filters, grouping or calculations from Excel that this layout replaces. Apply it?": "يحتوي {name} على عوامل تصفية أو تجميع أو حسابات من Excel سيحلّ هذا التخطيط محلها. هل تريد تطبيقه؟",
+  "In this layout {name} is saved to Excel as plain cells, no longer a pivot table. Apply it?": "بهذا التخطيط يُحفظ {name} في Excel كخلايا عادية ولا يبقى جدولاً محوريًا. هل تريد تطبيقه؟",
+  "In this layout {name} is saved to Excel as plain cells.": "بهذا التخطيط يُحفظ {name} في Excel كخلايا عادية."
 }

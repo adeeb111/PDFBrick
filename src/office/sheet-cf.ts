@@ -128,7 +128,8 @@ export function cfLooks(rules: CfRule[], cells: Iterable<string>, value: (r: num
     // the cells of the rule that have something, at most `limit` of them
     const mine = keys.filter(([r, c]) => inRule(r, c)).slice(0, limit);
     // a comparison holds for an empty cell too (Excel counts it as 0): the rule's empty cells, when it is not huge
-    if (rule.type === 'cellIs' && boxes.reduce((a, b) => a + (b.r2 - b.r1 + 1) * (b.c2 - b.c1 + 1), 0) <= 50_000) {
+    /* (and a rule about blanks, or a formula such as =A1="", is for empty cells as much) */
+    if (['cellIs', 'containsBlanks', 'expression', 'notContainsText'].includes(rule.type) && boxes.reduce((a, b) => a + (b.r2 - b.r1 + 1) * (b.c2 - b.c1 + 1), 0) <= 50_000) {
       const have = new Set(mine.map(([r, c]) => `${r},${c}`));
       for (const b of boxes) for (let r = b.r1; r <= b.r2; r++) for (let c = b.c1; c <= b.c2; c++) if (!have.has(`${r},${c}`)) mine.push([r, c]);
     }

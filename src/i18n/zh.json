@@ -6442,5 +6442,9 @@
   "STILL THERE: the words are in it, and Redact does not change attached files": "仍然存在：其中含有这些文字，而涂黑不会更改附件",
   "Not checked: open it and look for the words": "未检查：请打开它并查找这些文字",
   "Pages redacted. Look at the attached files": "页面已涂黑。请查看附件",
-  "Secure Export also removes attached files.": "安全导出也会移除附件。"
+  "Secure Export also removes attached files.": "安全导出也会移除附件。",
+  "{names} has filters, grouping or calculations that only Excel can work out, so it was left as it is.": "{names} 含有只有 Excel 才能计算的筛选、分组或计算，因此保持原样。",
+  "{name} has filters, grouping or calculations from Excel that this layout replaces. Apply it?": "{name} 含有来自 Excel 的筛选、分组或计算，此布局会将其取代。要应用吗？",
+  "In this layout {name} is saved to Excel as plain cells, no longer a pivot table. Apply it?": "使用此布局时，{name} 会以普通单元格保存到 Excel，不再是数据透视表。要应用吗？",
+  "In this layout {name} is saved to Excel as plain cells.": "使用此布局时，{name} 会以普通单元格保存到 Excel。"
 }
