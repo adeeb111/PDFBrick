@@ -18,7 +18,7 @@ export async function mountSend() {
   document.body.className = 'aisend-page';
   document.body.innerHTML = `<main class="aiprev" aria-labelledby="aiprev-h">
     <h1 id="aiprev-h">${esc(t('Send to {to}?', { to }))}</h1>
-    <div class="aistats"><div><small>${esc(t('Text'))}</small><b>${esc(tn(words(s.text), '{n} word', '{n} words'))}</b></div><div><small>${esc(t('File'))}</small><b>${esc(t('Not sent'))}</b></div><div><small>${esc(t('Pictures'))}</small><b>${esc(t('None'))}</b></div></div>
+    <div class="aistats"><div><small>${esc(t('Text'))}</small><b>${esc(tn(words(`${s.system} ${s.text}`), '{n} word', '{n} words'))}</b></div><div><small>${esc(t('File'))}</small><b>${esc(t('Not sent'))}</b></div><div><small>${esc(t('Pictures'))}</small><b>${esc(t('None'))}</b></div></div>
     <p class="hint">${esc(t('Exactly what will be sent'))}</p>
     <pre class="aisend" dir="auto" tabindex="0">${esc(`${s.system}\n\n${s.text}`)}</pre>
     <p class="hint aikey"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>${esc(s.provider === 'local' ? s.model : t('Your key · {model} · their privacy terms apply', { model: s.model }))}</p>

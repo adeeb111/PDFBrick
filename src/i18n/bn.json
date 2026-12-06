@@ -6644,7 +6644,6 @@
   "Do": "কী করবেন",
   "Does not open": "খোলে না",
   "Earlier saves": "আগের সংরক্ষণ",
-  "Earlier saves are still inside this PDF, as they were then.": "আগের সংরক্ষণগুলি এই PDF-এ তখনকার মতোই রয়ে গেছে।",
   "Every page": "প্রতিটি পৃষ্ঠা",
   "Fine for a press that prints them; others mix them from ink.": "যে প্রেস এগুলি ছাপে তার জন্য ঠিক; অন্যরা কালি মিশিয়ে বানায়।",
   "For older PDF programs": "পুরনো PDF প্রোগ্রামের জন্য",
@@ -6887,5 +6886,36 @@
   },
   "The pen drawing and the attached files on this page stay in the notebook.": "এই পৃষ্ঠার কলমের আঁকা ও সংযুক্ত ফাইলগুলো নোটবুকেই থাকে।",
   "it is not a note PDFBrick can read, or it is too big": "এটি PDFBrick পড়তে পারে এমন নোট নয়, অথবা এটি খুব বড়",
-  "The answer was cut off: the model reached its length limit. Select less text and try again.": "উত্তরটি কাটা পড়েছে: মডেলটি তার দৈর্ঘ্যের সীমায় পৌঁছেছে। কম টেক্সট নির্বাচন করে আবার চেষ্টা করুন।"
+  "The answer was cut off: the model reached its length limit. Select less text and try again.": "উত্তরটি কাটা পড়েছে: মডেলটি তার দৈর্ঘ্যের সীমায় পৌঁছেছে। কম টেক্সট নির্বাচন করে আবার চেষ্টা করুন।",
+  "two columns are named {name}, with different answers": "দুটি কলামের নাম {name}, কিন্তু উত্তর আলাদা",
+  "The file has {n} more row of answers: only the first was used.|The file has {n} more rows of answers: only the first was used.": {
+    "one": "ফাইলে উত্তরের আরও {n}টি সারি আছে: শুধু প্রথমটি ব্যবহার করা হয়েছে।",
+    "other": "ফাইলে উত্তরের আরও {n}টি সারি আছে: শুধু প্রথমটি ব্যবহার করা হয়েছে।"
+  },
+  "That text has changed since you asked. Put the answer below it, or ask again.": "আপনি জিজ্ঞাসা করার পর লেখাটি বদলেছে। উত্তরটি নিচে রাখুন, অথবা আবার জিজ্ঞাসা করুন।",
+  "Addresses you allowed": "আপনি যেসব ঠিকানার অনুমতি দিয়েছেন",
+  "Removed. PDFBrick asks again before it sends text there.": "সরানো হয়েছে। সেখানে লেখা পাঠানোর আগে PDFBrick আবার জিজ্ঞাসা করবে।",
+  "Part of the form could not be read": "ফর্মের একটি অংশ পড়া যায়নি",
+  "It may hold scripts. PDFBrick never runs them. Treat this file with care.": "এতে স্ক্রিপ্ট থাকতে পারে। PDFBrick সেগুলি কখনও চালায় না। ফাইলটি সাবধানে ব্যবহার করুন।",
+  "Earlier saves were inside this PDF when you opened it. The file you saved from here no longer has them: open one as a copy to keep it.": "খোলার সময় এই PDF-এর ভিতরে আগের সংরক্ষণগুলি ছিল। এখান থেকে সংরক্ষিত ফাইলে সেগুলি আর নেই: রাখতে চাইলে একটি কপি হিসেবে খুলুন।",
+  "Earlier saves were inside this PDF when you opened it, as they were then.": "খোলার সময় এই PDF-এর ভিতরে আগের সংরক্ষণগুলি ছিল, তখন যেমন ছিল তেমনই।",
+  "This PDF is locked with a password. Save a copy without it to make it smaller.": "এই PDF পাসওয়ার্ড দিয়ে লক করা। ছোট করতে পাসওয়ার্ড ছাড়া একটি কপি সংরক্ষণ করুন।",
+  "Any of these also removes the earlier saves kept inside the file.": "এগুলির যেকোনোটি ফাইলের ভিতরে রাখা আগের সংরক্ষণগুলিও সরিয়ে দেয়।",
+  "No bleed box": "ব্লিড বক্স নেই",
+  "Needed when colour or a picture runs to the edge of the page.": "রং বা ছবি পাতার কিনারা পর্যন্ত গেলে এটি দরকার।",
+  "Splitting…": "ভাগ করা হচ্ছে…",
+  "Stopped. No files were made.": "থামানো হয়েছে। কোনো ফাইল তৈরি হয়নি।",
+  "the words of page {n} came out different": "পৃষ্ঠা {n}-এর লেখা বদলে গেছে",
+  "its drawings were made with a newer PDFBrick: update PDFBrick to change them": "এর আঁকাগুলি নতুনতর PDFBrick দিয়ে তৈরি: বদলাতে PDFBrick আপডেট করুন",
+  "Group of {n} page|Group of {n} pages": {
+    "one": "{n}টি পৃষ্ঠার দল",
+    "other": "{n}টি পৃষ্ঠার দল"
+  },
+  "{n} earlier version of an object|{n} earlier versions of objects": {
+    "one": "অবজেক্টের {n}টি আগের সংস্করণ",
+    "other": "অবজেক্টের {n}টি আগের সংস্করণ"
+  },
+  "Show what is in it": "ভিতরে কী আছে দেখান",
+  "… and more": "… এবং আরও",
+  "This file is large, so the version you opened is no longer kept, and saves inside it are not listed.": "ফাইলটি বড়, তাই আপনার খোলা সংস্করণটি আর রাখা হয়নি, এবং তার ভিতরের সংরক্ষণগুলি দেখানো হচ্ছে না।"
 }

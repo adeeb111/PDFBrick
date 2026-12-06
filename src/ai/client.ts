@@ -29,10 +29,16 @@ export function target(p: Prefs = state.prefs): { provider: Provider; address: s
 }
 
 /* an address PDFBrick may send to for this kind of model: the desktop app checks it again */
-export const LOCAL_HOST = /^https?:\/\/(localhost|127\.\d+\.\d+\.\d+|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?(\/|$)/i;
+export function onNetwork(address: string): boolean {
+  let u: URL;
+  try { u = new URL(address); } catch { return false; }
+  /* (what ai.rs takes: no name, password, question mark or anchor) */
+  if (!/^https?:$/.test(u.protocol) || u.username || u.password || /[?#\s\\]/.test(address)) return false;
+  return /^(localhost|127\..+|\[::1\]|\[f[cd][0-9a-f]{2}:.*\]|10\..+|192\.168\..+|172\.(1[6-9]|2\d|3[01])\..+)$/i.test(u.hostname) && (/^(localhost|\[)/i.test(u.hostname) || /^\d+(\.\d+){3}$/.test(u.hostname));
+}
 export function addressProblem(provider: Provider, url: string): string | null {
-  if (provider === 'local' && url && !LOCAL_HOST.test(url)) return t('Use an address on this PC or your network, such as {example}.', { example: LOCAL_URL });
-  if (provider === 'custom' && !/^https:\/\/[^\s/]+/i.test(url) && !LOCAL_HOST.test(url)) return t('Use an https:// address, or one on this PC or your network.');
+  if (provider === 'local' && url && !onNetwork(url)) return t('Use an address on this PC or your network, such as {example}.', { example: LOCAL_URL });
+  if (provider === 'custom' && !/^https:\/\/[^\s/?#@]+(\/[^\s?#]*)?$/i.test(url) && !onNetwork(url)) return t('Use an https:// address, or one on this PC or your network.');
   return null;
 }
 
@@ -75,6 +81,12 @@ export async function complete(system: string, user: string, p: Prefs = state.pr
   /* OpenAI, a local model (Ollama, LM Studio) and others with the same API */
   return (r.choices?.[0]?.message?.content ?? '').trimStart().replace(/^<think>[\s\S]*?<\/think>\s*/, '').trim();
 }
+
+/** The addresses the person allowed text to be sent to, and taking one back (then it asks again). */
+export const allowedAddresses = () => desktopApp() ? invoke<string[]>('ai_addresses', {}).catch(() => []) : Promise.resolve([] as string[]);
+export const forgetAddress = (address: string) => invoke<void>('ai_forget_address', { address });
+/** Closes the Send window, if it is open: nothing is sent. */
+export const dontSend = () => desktopApp() ? invoke<void>('ai_dont_send', {}).catch(() => {}) : Promise.resolve();
 
 export const saveKey = (provider: Provider, key: string) => invoke<void>('ai_save_key', { provider, key });
 export const hasKey = (provider: Provider) => desktopApp() ? invoke<boolean>('ai_has_key', { provider }).catch(() => false) : Promise.resolve(false);

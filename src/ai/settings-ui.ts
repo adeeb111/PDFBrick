@@ -5,7 +5,7 @@ import { state, refresh } from '../app/state';
 import { esc, toast } from '../app/dom';
 import { t } from '../i18n/i18n';
 import { savePrefs, applyPrefs, type Prefs } from '../ui/settings';
-import { PROVIDERS, LOCAL_URL, target, desktopApp, hasKey, saveKey, listModels, complete, addressProblem } from './client';
+import { PROVIDERS, LOCAL_URL, target, desktopApp, hasKey, saveKey, listModels, complete, addressProblem, notReady, allowedAddresses, forgetAddress } from './client';
 
 const MODES: { id: Prefs['aiMode']; name: () => string; tag: () => string; line: () => string; icon: string }[] = [
   { id: 'offline', name: () => t('Strict offline'), tag: () => t('Default'), line: () => t('No AI. Nothing connects to the internet.'), icon: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>' },
@@ -35,7 +35,7 @@ export function intelligenceHtml(): string {
       ${custom ? `<label class="lbl">${esc(t('Address'))}<input data-aiset="aiCustomUrl" dir="ltr" value="${esc(p.aiCustomUrl)}" placeholder="https://…/v1" spellcheck="false"></label>` : ''}
       ${conn ? `<label class="lbl">${esc(t('API key'))}<span class="aikeyrow"><input type="password" data-aikey dir="ltr" autocomplete="off" spellcheck="false" placeholder="${esc(t('Paste your key'))}"><button class="secondary press" data-savekey>${esc(t('Save key'))}</button><button class="secondary press" data-dropkey hidden>${esc(t('Remove'))}</button></span><small data-keystate></small></label>` : ''}
       <label class="lbl">${esc(t('Model'))}<span class="aikeyrow"><input data-aiset="${local ? 'aiLocalModel' : 'aiModel'}" dir="ltr" list="ai-models" value="${esc(local ? p.aiLocalModel : p.aiModel)}" placeholder="${esc(conn && p.aiProvider === 'anthropic' ? 'claude-sonnet-5-5' : t('Find models to pick one'))}" spellcheck="false"><button class="secondary press" data-models>${esc(t('Find models'))}</button></span><datalist id="ai-models"></datalist></label>
-      <div class="row"><button class="secondary press" data-aitest>${esc(t('Test'))}</button><span class="hint" data-aistatus aria-live="polite"></span></div></div>` : ''}
+      <div class="row"><button class="secondary press" data-aitest>${esc(t('Test'))}</button><span class="hint" data-aistatus aria-live="polite"></span></div><div data-allowed></div></div>` : ''}
     <div class="kept airows">${rows.map(([n, h, r]) => `<div class="pack"><div><p class="lbl">${esc(n)}</p><p class="hint">${esc(h)}</p></div>${r}</div>`).join('')}</div>
     <p class="hint ailock"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>${esc(t('Nothing leaves this computer until you see it and press Send. Keys stay in the system keychain.'))}</p>
     <h1 class="packs-h">${esc(t('AI apps on this PC (MCP)'))}</h1>
@@ -78,20 +78,34 @@ export function wireIntelligence(root: HTMLElement, redraw: () => void) {
     try { await saveKey(tg.provider, ''); toast(t('The key was removed from the system keychain.')); void keyState(); }
     catch (e) { toast(String(e), 'bad'); }
   });
+  /* addresses the person allowed once: shown, so one can be taken back */
+  const allowed = async () => {
+    const el = root.querySelector<HTMLElement>('[data-allowed]'); if (!el) return;
+    const list = await allowedAddresses();
+    el.innerHTML = list.length ? `<p class="lbl">${esc(t('Addresses you allowed'))}</p>${list.map((a, i) => `<div class="aikeyrow"><span dir="ltr">${esc(a)}</span><button class="secondary press" data-forget="${i}">${esc(t('Remove'))}</button></div>`).join('')}` : '';
+    el.querySelectorAll<HTMLElement>('[data-forget]').forEach(b => b.addEventListener('click', async () => {
+      try { await forgetAddress(list[Number(b.dataset.forget)]); toast(t('Removed. PDFBrick asks again before it sends text there.')); void allowed(); }
+      catch (e) { toast(String(e), 'bad'); }
+    }));
+  };
+  void allowed();
   root.querySelector('[data-models]')?.addEventListener('click', async () => {
+    const at = target(), bad = at && addressProblem(at.provider, at.address); if (bad) { status(bad, true); return; }
     status(t('Asking for models…'));
     try {
       const ids = await listModels();
       root.querySelector('#ai-models')!.innerHTML = ids.map(i => `<option value="${esc(i)}">`).join('');
       status(ids.length ? t('{n} models found: pick one in the Model box.', { n: ids.length }) : t('No models found.'), !ids.length);
       root.querySelector<HTMLInputElement>('[data-aiset="aiModel"], [data-aiset="aiLocalModel"]')?.focus();
+      void allowed();
     } catch (e) { status(String((e as Error).message ?? e), true); }
   });
   root.querySelector('[data-aitest]')?.addEventListener('click', async () => {
     const tg = target(); if (!tg) return;
+    const why = notReady(); if (why) { status(why, true); return; }
     status(t('Testing…'));
     /* (even a test is shown before it goes to a provider; not sent: nothing to say) */
-    try { const a = await complete('Reply with the single word OK.', 'Test'); if (a === null) { status(''); return; } status(a ? t('It works: the model answered.') : t('The model gave no answer.'), !a); }
+    try { const a = await complete('Reply with the single word OK.', 'Test'); if (a === null) { status(''); return; } status(a ? t('It works: the model answered.') : t('The model gave no answer.'), !a); void allowed(); }
     catch (e) { status(String((e as Error).message ?? e), true); }
   });
   void (async () => {

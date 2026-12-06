@@ -334,7 +334,10 @@ pub fn serve(args: &[String]) -> ! {
     let out = Arc::new(Mutex::new(std::io::stdout()));
     let say = |out: &Arc<Mutex<std::io::Stdout>>, r: Value| { let mut o = out.lock().unwrap(); let _ = writeln!(o, "{r}").and_then(|_| o.flush()); };
     let mut input = std::io::stdin().lock();
+    let mut swept = std::time::Instant::now();
     while let Some(line) = next_line(&mut input) {
+        // an AI app keeps this running for days
+        if swept.elapsed() > Duration::from_secs(3600) { swept = std::time::Instant::now(); sweep_left_behind(); }
         let Some(line) = line else { say(&out, error(Value::Null, -32600, "message too large")); continue };
         if line.trim().is_empty() { continue; }
         match serde_json::from_str::<Value>(&line) {

@@ -77,3 +77,13 @@ describe('the window that shows what will go', () => {
     expect(calls.slice(1)).toEqual([{ cmd: 'ai_answer', send: true }, { cmd: 'ai_answer', send: false }]);
   });
 });
+
+describe('the Assistant\'s addresses', () => {
+  it('are judged as the desktop app judges them', () => {
+    for (const ok of ['http://localhost:11434/v1', 'http://127.0.0.1:1234', 'http://192.168.1.20:1234/v1/', 'http://[::1]:8080/v1', 'http://[fd00::1]/v1', 'http://172.20.0.4/v1']) expect(C.onNetwork(ok), ok).toBe(true);
+    for (const no of ['http://10.999.1.1/v1', 'http://localhost:11434?x=1', 'http://127.0.0.1@evil.test/', 'http://10.evil.test/v1', 'http://172.32.0.1/', 'ftp://localhost/', 'localhost:11434']) expect(C.onNetwork(no), no).toBe(false);
+    expect(C.addressProblem('custom', 'https://models.example.test/v1')).toBeNull();
+    expect(C.addressProblem('custom', 'https://models.example.test/v1?key=1')).not.toBeNull();
+    expect(C.addressProblem('custom', '')).not.toBeNull();
+  });
+});

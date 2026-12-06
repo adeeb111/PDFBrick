@@ -7062,7 +7062,6 @@
   "Do": "Acción",
   "Does not open": "No se abre",
   "Earlier saves": "Guardados anteriores",
-  "Earlier saves are still inside this PDF, as they were then.": "Los guardados anteriores siguen dentro de este PDF, tal como eran.",
   "Every page": "Todas las páginas",
   "Fine for a press that prints them; others mix them from ink.": "Bien para una imprenta que los imprime; las demás los mezclan con tinta.",
   "For older PDF programs": "Para programas PDF antiguos",
@@ -7319,5 +7318,39 @@
   },
   "The pen drawing and the attached files on this page stay in the notebook.": "El dibujo a lápiz y los archivos adjuntos de esta página se quedan en el cuaderno.",
   "it is not a note PDFBrick can read, or it is too big": "no es una nota que PDFBrick pueda leer, o es demasiado grande",
-  "The answer was cut off: the model reached its length limit. Select less text and try again.": "La respuesta se cortó: el modelo alcanzó su límite de longitud. Selecciona menos texto e inténtalo de nuevo."
+  "The answer was cut off: the model reached its length limit. Select less text and try again.": "La respuesta se cortó: el modelo alcanzó su límite de longitud. Selecciona menos texto e inténtalo de nuevo.",
+  "two columns are named {name}, with different answers": "dos columnas se llaman {name}, con respuestas distintas",
+  "The file has {n} more row of answers: only the first was used.|The file has {n} more rows of answers: only the first was used.": {
+    "one": "El archivo tiene {n} fila más de respuestas: solo se usó la primera.",
+    "many": "El archivo tiene {n} filas más de respuestas: solo se usó la primera.",
+    "other": "El archivo tiene {n} filas más de respuestas: solo se usó la primera."
+  },
+  "That text has changed since you asked. Put the answer below it, or ask again.": "Ese texto ha cambiado desde que preguntaste. Pon la respuesta debajo o pregunta de nuevo.",
+  "Addresses you allowed": "Direcciones que has permitido",
+  "Removed. PDFBrick asks again before it sends text there.": "Quitada. PDFBrick volverá a preguntar antes de enviar texto allí.",
+  "Part of the form could not be read": "No se pudo leer una parte del formulario",
+  "It may hold scripts. PDFBrick never runs them. Treat this file with care.": "Puede contener scripts. PDFBrick nunca los ejecuta. Trata este archivo con cuidado.",
+  "Earlier saves were inside this PDF when you opened it. The file you saved from here no longer has them: open one as a copy to keep it.": "Había guardados anteriores dentro de este PDF cuando lo abriste. El archivo que guardaste desde aquí ya no los tiene: abre uno como copia para conservarlo.",
+  "Earlier saves were inside this PDF when you opened it, as they were then.": "Había guardados anteriores dentro de este PDF cuando lo abriste, tal como estaban entonces.",
+  "This PDF is locked with a password. Save a copy without it to make it smaller.": "Este PDF está protegido con contraseña. Guarda una copia sin ella para reducirlo.",
+  "Any of these also removes the earlier saves kept inside the file.": "Cualquiera de estas acciones quita también los guardados anteriores que hay dentro del archivo.",
+  "No bleed box": "Sin caja de sangrado",
+  "Needed when colour or a picture runs to the edge of the page.": "Hace falta cuando un color o una imagen llega al borde de la página.",
+  "Splitting…": "Dividiendo…",
+  "Stopped. No files were made.": "Detenido. No se creó ningún archivo.",
+  "the words of page {n} came out different": "el texto de la página {n} cambió",
+  "its drawings were made with a newer PDFBrick: update PDFBrick to change them": "sus dibujos se hicieron con un PDFBrick más nuevo: actualiza PDFBrick para cambiarlos",
+  "Group of {n} page|Group of {n} pages": {
+    "one": "Grupo de {n} página",
+    "many": "Grupo de {n} páginas",
+    "other": "Grupo de {n} páginas"
+  },
+  "{n} earlier version of an object|{n} earlier versions of objects": {
+    "one": "{n} versión anterior de un objeto",
+    "many": "{n} versiones anteriores de objetos",
+    "other": "{n} versiones anteriores de objetos"
+  },
+  "Show what is in it": "Mostrar su contenido",
+  "… and more": "… y más",
+  "This file is large, so the version you opened is no longer kept, and saves inside it are not listed.": "Este archivo es grande, así que la versión que abriste ya no se conserva y los guardados que contiene no se muestran."
 }
