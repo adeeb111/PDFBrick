@@ -1,6 +1,6 @@
 import { PDFDocument, PDFName, PDFRawStream, pushGraphicsState, popGraphicsState, concatTransformationMatrix, drawObject, type PDFImage, type PDFPage } from 'pdf-lib';
 import { stripJpegMeta, jpegOrientation, turnsSideways, orientMatrix, iccProfile } from '../../formats/photo-meta';
-import { unzlibSync } from 'fflate';
+import { unzlibUpTo } from '../../formats/unzlib';
 import type { ToolContext } from '../types';
 import { t } from '../../i18n/i18n';
 
@@ -80,8 +80,6 @@ export function pngProblem(b: Uint8Array): string {
   if (!w || !h || !channels || ![1, 2, 4, 8, 16].includes(depth) || !parts.length) return t('the picture is damaged');
   const packed = new Uint8Array(size);
   for (let o = 0, k = 0; k < parts.length; o += parts[k].length, k++) packed.set(parts[k], o);
-  let rows: Uint8Array;
-  try { rows = unzlibSync(packed); } catch { return t('the picture is damaged or cut short'); }
   // each row is one filter byte and its pixels; an interlaced picture is seven smaller pictures one after the other
   const line = (pw: number) => (pw ? 1 + Math.ceil((pw * channels * depth) / 8) : 0);
   let need = 0;
@@ -91,7 +89,8 @@ export function pngProblem(b: Uint8Array): string {
       if (pw > 0 && ph > 0) need += ph * line(pw);
     }
   } else need = h * line(w);
-  return rows.length < need ? t('the picture is damaged or cut short') : '';
+  /* (unpacked no further than its own size says) */
+  try { return unzlibUpTo(packed, need).length < need ? t('the picture is damaged or cut short') : ''; } catch { return t('the picture is damaged or cut short'); }
 }
 
 /** A picture as PDF-ready bytes. A JPEG goes in as it is, without what it says about where, when and with what it was
