@@ -10,6 +10,8 @@ import { t as tr } from '../i18n/i18n';
 import { CAREFUL, carefulLines, linesText } from '../text/page-text';
 
 let runId = 0;
+/** The files the results shown (or being found) cover. */
+const covered = new Set<string>();
 const MAX_HITS = 2000;
 const MAX_REGEX_MS = 4000;
 
@@ -20,6 +22,7 @@ export async function runSearch(only?: string) {
   if (s.scope && !controller.list().some(d => d.id === s.scope)) s.scope = null;
   if (s.scope && only && only !== s.scope) return;
   const my = ++runId;
+  if (only) covered.add(only); else { covered.clear(); for (const d of controller.list()) if (!s.scope || d.id === s.scope) covered.add(d.id); }
   const kept = only ? s.hits.filter(h => h.docId !== only) : [];
   s.open = true; s.error = ''; s.hits = []; s.active = -1;
   /* the status bar too: the last search's "1 of 31 hits" goes while this one runs (PDFCORE-3) */
@@ -141,6 +144,16 @@ export async function runSearch(only?: string) {
   s.hits = hits; s.running = false; s.at = undefined;
   if (hits.length) s.active = 0;
   refresh('search', 'status');
+}
+
+/** Another file is shown: results of a search in one file go with that file, and a search of every open file takes in
+ *  one opened since. */
+export function followFile() {
+  const s = state.search, id = state.activeDoc;
+  if (!s.open || !s.query.trim() || !id) return;
+  if (s.scope && s.scope !== id) { runId++; Object.assign(s, { open: false, hits: [], active: -1, running: false, error: '', at: undefined }); refresh('search', 'pages', 'status'); return; }
+  /* (while a search runs its hits are not there yet to be kept, so it starts again) */
+  if (!covered.has(id)) void runSearch(s.running ? undefined : id);
 }
 
 const esc = (q: string) => q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

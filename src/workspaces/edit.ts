@@ -751,6 +751,7 @@ function showTab(k: string) {
   ribbonTab = k;
   const tabs = [...root.querySelectorAll<HTMLButtonElement>('.wtab')], b = tabs.find(x => x.dataset.tab === k);
   if (!b || b.hidden) k = 'home';
+  $('.wribbon', root)!.dataset.on = k;
   for (const x of tabs) { const on = x.dataset.tab === k; x.setAttribute('aria-selected', String(on)); x.tabIndex = on ? 0 : -1; }
   root.querySelectorAll<HTMLElement>('.wribbon .rgroup[data-tabs]').forEach(g => g.classList.toggle('offtab', !(g.dataset.tabs ?? '').split(' ').includes(k)));
 }
