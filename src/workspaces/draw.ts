@@ -1288,7 +1288,7 @@ async function checkDeck() {
   if (!issues.length) { await askForm(t('Check slides'), [{ k: 'note', text: t('Nothing to fix: no text off a slide or too small, nothing nearly lined up, every text easy to read.') }], t('Close')); return; }
   const say = (x: (typeof issues)[number]) => x.kind === 'off' ? t('Page {n}: an item runs off the slide.', { n: x.page + 1 })
     : x.kind === 'small' ? t('Page {n}: text at {size} pt is hard to read from the back of a room (12 or more is better).', { n: x.page + 1, size: x.detail ?? 0 })
-    : x.kind === 'contrast' ? t('Page {n}: text with too little contrast ({ratio} to 1; 3 or more reads well).', { n: x.page + 1, ratio: x.detail ?? 0 })
+    : x.kind === 'contrast' ? t('Page {n}: text with too little contrast ({ratio} to 1; 4.5 or more reads well, 3 for large words).', { n: x.page + 1, ratio: x.detail ?? 0 })
     : t('Page {n}: an item is nearly, not quite, lined up with another.', { n: x.page + 1 });
   const align = issues.filter(x => x.kind === 'align');
   const v = await askForm(t('Check slides'), [...issues.slice(0, 60).map(x => ({ k: 'note' as const, text: say(x) })), ...(issues.length > 60 ? [{ k: 'note' as const, text: tn(issues.length - 60, 'And {n} more.', 'And {n} more.') }] : [])],

@@ -16,7 +16,7 @@ import type { DPage } from '../draw/model';
 export function speakerNotes(p: DPage): string {
   const off = (l?: string) => l === 'notes';
   const plain = (h: string) => h.replace(/<br\s*\/?>|<\/(p|div|li|h[1-6])>/gi, '\n').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
-  return [...p.notes.map(n => n.text), ...p.boxes.filter(b => off(b.layer)).map(b => b.text), ...p.texts.filter(x => off(x.layer)).map(x => x.text), ...p.frames.filter(f => off(f.layer)).map(f => plain(f.html))]
+  return [...p.notes.map(n => n.text), ...p.boxes.filter(b => off(b.layer)).map(b => b.text), ...p.texts.filter(x => off(x.layer)).map(x => x.text), ...p.frames.filter(f => off(f.layer)).map(f => plain(f.html)), ...p.tables.filter(x => off(x.layer)).map(x => x.rows.map(r => r.join('  ')).join('\n'))]
     .map(x => x.trim()).filter(Boolean).join('\n\n');
 }
 const clock = (ms: number) => { const s = Math.max(0, Math.round(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; return `${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${String(x).padStart(2, '0')}`; };
@@ -26,7 +26,7 @@ export const CHANNEL = 'pdfbrick-present';
 export function present(o: { docId: string; page: number; notes: boolean; presenter?: boolean; rehearse?: boolean }) {
   let page = o.page, notes = o.notes, laser = true, token = 0;
   /* a hidden slide is not where the show starts: the first one shown from there */
-  { const n0 = controller.current(o.docId).pageCount; let p0 = page; while (p0 < n0 - 1 && drawings.page(o.docId, p0).hidden) p0++; if (!drawings.page(o.docId, p0).hidden) page = p0; }
+  { const n0 = controller.current(o.docId).pageCount; let p0 = page; while (p0 < n0 - 1 && drawings.page(o.docId, p0).hidden) p0++; if (drawings.page(o.docId, p0).hidden) { p0 = page; while (p0 > 0 && drawings.page(o.docId, p0).hidden) p0--; } if (!drawings.page(o.docId, p0).hidden) page = p0; }
   const pv = !!(o.presenter || o.rehearse);
   /* (in presenter view the slide is always drawn without the notes layer: it is what the audience sees) */
   if (pv) notes = false;
@@ -57,7 +57,9 @@ export function present(o: { docId: string; page: number; notes: boolean; presen
 
   // what the page shows at this click: the items of its builds not reached yet are left out
   let step = 0;
-  const builds = () => drawings.page(o.docId, page).builds ?? [];
+  /* (a build whose items were all deleted takes no click) */
+  const buildsOf = (p: DPage) => { if (!p.builds) return []; const there = new Set([...p.frames, ...p.pics, ...p.covers, ...p.boxes, ...p.ink].map(x => x.id)); return p.builds.filter(b => b.ids.some(id => there.has(id))); };
+  const builds = () => buildsOf(drawings.page(o.docId, page));
   const without = (p: DPage, hide: Set<string>): DPage => (hide.size ? { ...p, frames: p.frames.filter(x => !hide.has(x.id)), pics: p.pics.filter(x => !hide.has(x.id)), covers: p.covers.filter(x => !hide.has(x.id)), boxes: p.boxes.filter(x => !hide.has(x.id)), ink: p.ink.filter(x => !hide.has(x.id)) } : p);
   const shown = () => without(drawings.page(o.docId, page), new Set(builds().slice(step).flatMap(b => b.ids)));
   const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -88,7 +90,7 @@ export function present(o: { docId: string; page: number; notes: boolean; presen
     const ms = Math.min(1500, Math.max(150, tr.ms ?? 500)), easing = 'cubic-bezier(0.23, 1, 0.32, 1)';
     const frames: Keyframe[] = tr.kind === 'push' || tr.kind === 'cover' ? [{ transform: from(tr.dir) }, { transform: 'none' }]
       : tr.kind === 'wipe' ? [{ clipPath: tr.dir === 'r' ? 'inset(0 0 0 100%)' : tr.dir === 'u' ? 'inset(100% 0 0 0)' : tr.dir === 'd' ? 'inset(0 0 100% 0)' : 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0 0 0)' }]
-      : tr.kind === 'split' ? [{ clipPath: 'inset(0 50% 0 50%)' }, { clipPath: 'inset(0 0 0 0)' }]
+      : tr.kind === 'split' ? [{ clipPath: tr.dir === 'u' || tr.dir === 'd' ? 'inset(50% 0 50% 0)' : 'inset(0 50% 0 50%)' }, { clipPath: 'inset(0 0 0 0)' }]
       : tr.kind === 'zoom' ? [{ transform: 'scale(0.85)', opacity: 0 }, { transform: 'none', opacity: 1 }] : [{ opacity: 0 }, { opacity: 1 }];
     stage.animate(frames, { duration: ms, easing });
   }
@@ -164,7 +166,7 @@ export function present(o: { docId: string; page: number; notes: boolean; presen
     el.querySelector<HTMLElement>('.pv-end')!.hidden = np < n;
     nStage.hidden = np >= n;
     if (np >= n) return;
-    const p = drawings.page(o.docId, np), hide = new Set((p.builds ?? []).slice(nextBuild ? step + 1 : 0).flatMap(b => b.ids));
+    const p = drawings.page(o.docId, np), hide = new Set(buildsOf(p).slice(nextBuild ? step + 1 : 0).flatMap(b => b.ids));
     void (async () => {
       const rev = controller.current(o.docId), base = await withoutArt(rev.bytes), key = base === rev.bytes ? o.docId : `${o.docId}#base`;
       const doc = await renderer.sync(key, rev.id, base), pg = doc.doc.pages[np]; if (!pg || my !== sideToken) return;
@@ -183,12 +185,12 @@ export function present(o: { docId: string; page: number; notes: boolean; presen
     const now = Date.now(), run = (pausedAt || now) - timerStart - paused;
     el.querySelector('.pv-time')!.textContent = clock(run);
     const kept = drawings.page(o.docId, page).secs;
-    el.querySelector('.pv-slide')!.textContent = t('This page {time}', { time: clock(now - slideStart) }) + (kept ? ` · ${t('rehearsed {time}', { time: clock(kept * 1000) })}` : '');
+    el.querySelector('.pv-slide')!.textContent = t('This page {time}', { time: clock((pausedAt || now) - slideStart) }) + (kept ? ` · ${t('rehearsed {time}', { time: clock(kept * 1000) })}` : '');
     el.querySelector('.pv-clock')!.textContent = new Date().toLocaleTimeString(document.documentElement.lang || undefined, { hour: '2-digit', minute: '2-digit' });
   };
   const ticker = pv ? window.setInterval(tick, 1000) : 0;
   /** The time on the page being left goes to that page (for Rehearse). */
-  const leave = () => { const now = Date.now(); times.set(page, (times.get(page) ?? 0) + (now - slideStart)); slideStart = now; };
+  const leave = () => { const now = pausedAt || Date.now(); times.set(page, (times.get(page) ?? 0) + (now - slideStart)); slideStart = now; };
 
   const go = (d: number) => {
     // a click forward first brings in the page's next items; back takes the last ones out again
@@ -197,6 +199,7 @@ export function present(o: { docId: string; page: number; notes: boolean; presen
     const n = controller.current(o.docId).pageCount;
     /* hidden slides are stepped over (a link can still go to one) */
     let next = page + d; while (next >= 0 && next < n && drawings.page(o.docId, next).hidden) next += d;
+    if (next >= n) say(t('End of the presentation'));
     if (next < 0 || next >= n) return;
     leave();
     page = next;

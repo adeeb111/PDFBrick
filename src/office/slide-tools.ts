@@ -23,7 +23,10 @@ export function distribute(items: Rect[], across: boolean): boolean {
   const pos = (r: Rect) => (across ? r.x : r.y), size = (r: Rect) => (across ? r.w : r.h);
   const s = [...items].sort((a, b) => pos(a) - pos(b));
   /* the first and last stay where they are (by their far edge), the ones between are spaced evenly */
-  const last = [...s].sort((a, b) => pos(a) + size(a) - (pos(b) + size(b))).pop()!, mid = s.filter(r => r !== s[0] && r !== last);
+  const far = [...s].sort((a, b) => pos(a) + size(a) - (pos(b) + size(b))).pop()!;
+  /* (an item that reaches from before the first to past the last leaves no room: the others are spaced among themselves) */
+  if (far === s[0]) { distribute(s.slice(1), across); return true; }
+  const last = far, mid = s.filter(r => r !== s[0] && r !== last);
   const room = pos(last) - (pos(s[0]) + size(s[0])), gap = (room - mid.reduce((a, r) => a + size(r), 0)) / (mid.length + 1);
   let at = pos(s[0]) + size(s[0]) + gap;
   for (const r of mid) { if (across) r.x = at; else r.y = at; at += size(r) + gap; }
@@ -51,7 +54,7 @@ const DEFAULT_PX = 11;
 /** Font sizes inside rich text scaled (font-size:24px → 18px at 0.75). */
 const scaleHtml = (html: string, k: number) => {
   /* sizes, spacing, indents and pictures' widths in points; text with no size of its own gets the default size scaled */
-  let out = html.replace(/(font-size|line-height|margin(?:-left|-right|-top|-bottom)?|text-indent|width|height|padding(?:-left|-right|-top|-bottom)?):\s*(-?[\d.]+)px/g, (_, p, n) => `${p}:${+(Number(n) * k).toFixed(1)}px`);
+  let out = html.replace(/((?:font-size|line-height|letter-spacing|text-indent|width|height|margin|padding|border)[-a-z]*):\s*([^;"]+)/g, (_, p, v: string) => `${p}:${v.replace(/(-?[\d.]+)(px|pt|rem)\b/g, (_w, n, u) => `${+(Number(n) * k).toFixed(u === 'rem' ? 3 : 1)}${u}`)}`);
   if (Math.abs(k - 1) > 0.01 && typeof DOMParser !== 'undefined') {
     const d = new DOMParser().parseFromString(`<body>${out}</body>`, 'text/html');
     for (const b of d.body.querySelectorAll<HTMLElement>('p, li, h1, h2, h3, h4, td, th')) if (!b.style.fontSize && !b.closest('[style*="font-size"]')) b.style.fontSize = `${+(DEFAULT_PX * k).toFixed(1)}px`;
@@ -115,6 +118,6 @@ export function footerFrames(text: string, numbers: boolean, n: number, size: { 
   const out: DFrame[] = [], y = size.h - 34, st = `font-size:12px;color:${colour};margin:0`;
   const esc = (s: string) => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]!));
   if (text.trim()) out.push({ id: `FT:t${n}`, x: 36, y, w: size.w * 0.6, h: 18, html: `<p style="${st}">${esc(text.trim().slice(0, 200))}</p>`, lock: true });
-  if (numbers) out.push({ id: `FT:n${n}`, x: size.w - 96, y, w: 60, h: 18, html: `<p style="${st};text-align:right">${n}</p>`, lock: true });
+  if (numbers) out.push({ id: `FT:n${n}`, x: size.w - 96, y, w: 60, h: 18, html: `<p style="${st};text-align:right"><span data-field="page">${n}</span></p>`, lock: true });
   return out;
 }

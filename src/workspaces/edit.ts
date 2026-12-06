@@ -4,7 +4,7 @@
 import { state, controller, renderer, refresh, shownName, decks } from '../app/state';
 import { undoByWords } from '../text/undo-words';
 import { esc, $, toast } from '../app/dom';
-import { drawings } from '../draw/store';
+import { drawings, numberSlide } from '../draw/store';
 import { toPrims, toSvg } from '../draw/display';
 import { uid, type DPage, type DFrame } from '../draw/model';
 import { withoutArt } from '../draw/pdf';
@@ -329,7 +329,6 @@ async function addSlide() {
   for (let i = 0; i < controller.current(id).pageCount; i++) map[i] = i >= at ? i + 1 : i;
   for (const i of drawings.allPages(id).keys()) map[i] ??= i >= at ? i + 1 : i;
   drawings.remap(id, map);
-  renumberFooters(id);
   state.currentPage = at;
   refresh('doc', 'status');
 }
@@ -405,7 +404,7 @@ function paintArt() {
 }
 let artShown = '';
 /** The prompts a new slide shows in its boxes until they are clicked. */
-const PROMPTS = () => [t('Click to add a title'), t('Subtitle')];
+const isPrompt = (ed: HTMLElement) => !!ed.querySelector('p[data-prompt]') || (ed.textContent ?? '').trim() === t('Click to add a title');
 /** Edit master is on (for this document): the slide master's texts can be typed into */
 let masterEdit = '';
 const masterOn = () => !!masterEdit && masterEdit === state.activeDoc;
@@ -463,7 +462,7 @@ function wireFrame(box: HTMLElement, id: string) {
   ed.addEventListener('focusin', () => {
     selBox = id; selMany.clear(); layer.querySelectorAll('.ork-box').forEach(b => b.classList.toggle('picked', b === box)); updateRibbon();
     /* a new slide's prompt (Click to add a title, Subtitle) goes as soon as the box is clicked, as in PowerPoint */
-    if (PROMPTS().includes((ed.textContent ?? '').trim())) { const p = ed.querySelector('p'); if (p) { p.innerHTML = '<br>'; ed.replaceChildren(p); const r = document.createRange(); r.selectNodeContents(p); r.collapse(true); const sel = getSelection()!; sel.removeAllRanges(); sel.addRange(r); } }
+    if (isPrompt(ed)) { const p = ed.querySelector('p'); if (p) { p.removeAttribute('data-prompt'); p.innerHTML = '<br>'; ed.replaceChildren(p); const r = document.createRange(); r.selectNodeContents(p); r.collapse(true); const sel = getSelection()!; sel.removeAllRanges(); sel.addRange(r); } }
   });
   ed.addEventListener('paste', e => void onPaste(e, id));
   /* a footnote mark is a mark only: typing at it goes after it, never into it (nor into the next paragraph's copy of it) */
@@ -671,7 +670,10 @@ async function showPickable() {
   /* (a page whose lines will be read by eye: the reader starts loading now, so a click reads at once) */
   void Promise.all([import('../text/indic-ocr'), import('../text/repair')]).then(([I, R]) => {
     const broken = I.brokenIndic(lines.filter(l => !l.eye).map(l => l.text));
-    for (const l of lines) { const lang = I.ocrLangOf(l.text); if (lang && ((broken && /[\u0900-\u0DFF]/.test(l.text)) || l.eye || R.needsEye(l.text, l.unmapped))) { I.warmReader(lang); break; } }
+    /* (two languages at most: as many readers as are kept) */
+    const whole = lines.map(l => l.text).join('\n'), langs = new Set<string>();
+    for (const l of lines) { const lang = I.ocrLangOf(l.text, whole); if (lang && langs.size < 2 && ((broken && /[\u0900-\u0DFF]/.test(l.text)) || l.eye || R.needsEye(l.text, l.unmapped))) langs.add(lang); }
+    for (const lang of langs) I.warmReader(lang);
   });
   pl.innerHTML = lines.map((l, i) => `<button class="pickline" data-i="${i}" style="left:${l.x - 1}px;top:${l.y - 1}px;width:${l.w + 2}px;height:${l.h + 2}px" title="${esc(t('Click to change this text'))}"></button>`).join('');
   pl.hidden = false;
@@ -690,7 +692,7 @@ async function replaceLine(l: Line, all: Line[] = [l]) {
   const fill = sampleBackground(l), pg = state.currentPage, doc = docId();
   /* text the PDF stores wrongly, that could not be mended (a Bangla page from Word, letters the file cannot name):
      the line is read by eye, as it shows */
-  const I = await import('../text/indic-ocr'), R = await import('../text/repair'), lang = I.ocrLangOf(l.text);
+  const I = await import('../text/indic-ocr'), R = await import('../text/repair'), lang = I.ocrLangOf(l.text, all.map(x => x.text).join('\n'));
   if (lang && ((/[\u0900-\u0DFF]/.test(l.text) && I.brokenIndic(all.filter(x => !x.eye).map(x => x.text))) || l.eye || R.needsEye(l.text, l.unmapped))) {
     toast(t('This PDF stores its text wrongly; reading the line as it shows…'));
     reading = true;
@@ -1304,14 +1306,16 @@ async function applyDesign(name: string) {
 }
 /** The deck's footer: words and slide numbers at the foot of every slide. */
 async function footerForm() {
-  const id = docId(), first = drawings.page(id, 0).theme;
+  const id = docId(), n = controller.current(id).pageCount, has = [...Array(n).keys()].flatMap(i => drawings.page(id, i).frames.filter(f => f.id.startsWith('FT:')));
+  /* (what the slides have now: the first slide, which keeps the setting, may have been taken out since) */
+  const now = has.find(f => f.id.startsWith('FT:t')), words = now ? new DOMParser().parseFromString(now.html, 'text/html').body.textContent ?? '' : '';
   const { askForm } = await import('../app/form');
   const v = await askForm(t('Footer and slide numbers'), [
-    { k: 'text', id: 'text', label: t('Footer'), value: first?.footer ?? '', raw: true },
-    { k: 'check', id: 'num', label: t('Slide numbers'), value: !!first?.numbers },
+    { k: 'text', id: 'text', label: t('Footer'), value: words, raw: true },
+    { k: 'check', id: 'num', label: t('Slide numbers'), value: has.some(f => f.id.startsWith('FT:n')) },
   ], t('Apply to all slides'));
   if (!v) return;
-  const S = await import('../office/slide-tools'), n = controller.current(id).pageCount, z = slideSize(), text = String(v.text ?? '').replace(/[\u0000-\u001f]/g, ' ').slice(0, 200);
+  const S = await import('../office/slide-tools'), z = slideSize(), text = String(v.text ?? '').replace(/[\u0000-\u001f]/g, ' ').slice(0, 200);
   drawings.changeMany(id, [...Array(n).keys()], (q, i) => {
     q.frames = [...q.frames.filter(f => !f.id.startsWith('FT:')), ...S.footerFrames(text, !!v.num, i + 1, z, q.theme?.text ?? drawings.page(id, 0).theme?.text)];
     if (i === 0) q.theme = { ...(q.theme ?? { name: '', head: 'Noto Sans', body: 'Noto Sans', text: '#16181D', accent: '#1F5FD6', bg: '#FFFFFF' }), footer: text, numbers: !!v.num || undefined };
@@ -1323,6 +1327,8 @@ async function resizeDeck(to: { w: number; h: number }) {
   const id = docId(), n = controller.current(id).pageCount;
   const from = slideSize();
   if (Math.abs(from.w - to.w) < 0.5 && Math.abs(from.h - to.h) < 0.5) return;
+  /* (each slide from its own size: a deck can hold several) */
+  const was = renderer.get(id)?.doc.pages.map(p => ({ w: p.size.width, h: p.size.height })) ?? [];
   const { PDFDocument } = await import('pdf-lib'), S = await import('../office/slide-tools');
   await controller.apply(id, {
     kind: 'resize-pages', label: t('Changed the slide size'),
@@ -1336,8 +1342,7 @@ async function resizeDeck(to: { w: number; h: number }) {
       return doc.save();
     },
   });
-  const k = Math.min(to.w / from.w, to.h / from.h);
-  drawings.changeMany(id, [...Array(n).keys()], q => S.scalePage(q, k, (to.w - from.w * k) / 2, (to.h - from.h * k) / 2, to));
+  drawings.changeMany(id, [...Array(n).keys()], (q, i) => { const z = was[i] ?? from, k = Math.min(to.w / z.w, to.h / z.h); S.scalePage(q, k, (to.w - z.w * k) / 2, (to.h - z.h * k) / 2, to); });
   refresh('doc', 'status');
 }
 /** A copy of this slide after it, with its own text boxes and shapes. */
@@ -1362,22 +1367,18 @@ async function duplicateSlide() {
   /* the copy is made from the slide as it is after the move (its jumps to other slides already point where they go) */
   const src = structuredClone(drawings.page(id, at - 1));
   /* every item gets a new id (a background stays one), and builds point at the new ids */
-  const ren = new Map<string, string>(), fresh = (old: string) => { const keep = /^(CV:bg|FT:|LY|KP)/.exec(old)?.[0] ?? `${old.split(':')[0]}:`; const n = `${keep}${Math.random().toString(36).slice(2, 10)}`; ren.set(old, n); return n; };
+  const ren = new Map<string, string>(), fresh = (old: string) => { const keep = /^(CV:bg|FT:[nt]?|LY|KP)/.exec(old)?.[0] ?? `${old.split(':')[0]}:`; const n = `${keep}${Math.random().toString(36).slice(2, 10)}`; ren.set(old, n); return n; };
   for (const k of ['frames', 'pics', 'covers', 'boxes', 'texts', 'ink', 'tables', 'notes'] as const) for (const it of src[k] as { id: string }[]) it.id = fresh(it.id);
   src.links = src.links.map(l => ({ ...l, id: fresh(l.id), a: ren.get(l.a) ?? l.a, b: ren.get(l.b) ?? l.b }));
   if (src.builds) src.builds = src.builds.map(b => ({ ...b, ids: b.ids.map(i => ren.get(i) ?? i) }));
   /* (a copy of a PowerPoint slide stays one: saving copies the file's slide with its layout, charts and SmartArt) */
   delete src.section;
+  /* (the copy has not been rehearsed) */
+  delete src.secs;
+  numberSlide(src, at);
   drawings.change(id, at, q => Object.assign(q, src));
-  renumberFooters(id);
   state.currentPage = at;
   refresh('doc', 'status');
-}
-/** The slide numbers in the deck's footer made right again after slides were added or moved. */
-function renumberFooters(id: string) {
-  const n = controller.current(id).pageCount, all = [...Array(n).keys()];
-  if (!all.some(i => drawings.page(id, i).frames.some(f => /^FT:n/.test(f.id)))) return;
-  drawings.changeMany(id, all, (q, i) => { for (const f of q.frames) if (/^FT:n/.test(f.id)) { f.id = `FT:n${i + 1}`; f.html = f.html.replace(/>\d+</, `>${i + 1}<`); } });
 }
 /** A section of the deck starting at this slide: its name (empty takes it away). */
 async function sectionName() {
@@ -1835,13 +1836,12 @@ async function editChart() {
   /* the numbers as a table to type into: names across the top, one row a category (tabs when a name holds a comma) */
   const tab = [spec.data.labels, ...spec.data.series.map(q => [q.name])].flat().some(v => v.includes(',')), sep = tab ? '\t' : ', ';
   const text = [['', ...spec.data.series.map(q => q.name)].join(sep), ...spec.data.labels.map((l, i) => [l, ...spec.data.series.map(q => q.values[i] ?? '')].join(sep))].join('\n');
-  const kinds: import('../office/chart').ChartType[] = ['bar', 'hbar', 'stacked', 'line', 'area', 'pie', 'scatter'];
+  const kinds = C.CHART_TYPES;
   /* a cell: text, or "text in quotes" holding commas */
   const cells = (r: string, tabs: boolean) => { if (tabs) return r.split('\t').map(c => c.trim()); const out: string[] = []; let cur = '', inQ = false; for (const ch of r) { if (ch === '"') inQ = !inQ; else if (ch === ',' && !inQ) { out.push(cur.trim()); cur = ''; } else cur += ch; } out.push(cur.trim()); return out; };
-  /* (a number may carry a currency sign, a per cent sign, a typographic minus or thousands commas: 1,200) */
-  const num = (c: string) => { const z = c.replace(/[\s$€£¥%]/g, '').replace(/\u2212/g, '-'), n = Number(/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(z) ? z.replace(/,/g, '') : z); return c !== '' && Number.isFinite(n) ? n : null; };
+  const { cellNumber: num } = await import('../text/make');
   /* the form asks again, with what was typed and what was wrong, until the numbers can be read (or it is closed) */
-  let cur = { type: spec.type as string, title: spec.title, data: text }, err = '', next: ReturnType<typeof readSpec> = null;
+  let cur = { type: spec.type as string, title: spec.title, data: text }, err = spec.was === 'other' ? t('PowerPoint has this chart in a kind that cannot be written here. Changing it makes it the kind chosen below.') : '', next: ReturnType<typeof readSpec> = null;
   for (;;) {
     const v = await askForm(t('Chart'), [
       { k: 'select', id: 'type', label: t('Kind'), value: cur.type, options: kinds.map(k => [k, C.chartName(k)] as [string, string]), raw: true },
@@ -1856,13 +1856,13 @@ async function editChart() {
     const bad = rows.slice(1).findIndex(r => r.length > rows[0].length || r.slice(1).some(c => c !== '' && num(c) === null));
     if (bad >= 0) { err = t('Row {n} has something that is not a number, or more cells than there are names. Write numbers without commas inside them.', { n: bad + 1 }); continue; }
     const series = rows[0].slice(1).map((name, j) => ({ name, values: rows.slice(1).map(r => num(r[j + 1] ?? '')) }));
-    next = readSpec(JSON.stringify({ type: cur.type, title: cur.title, data: { labels: rows.slice(1).map(r => r[0]), series } }));
+    next = readSpec(JSON.stringify({ type: cur.type, title: cur.title, data: { labels: rows.slice(1).map(r => r[0]), series }, opts: spec.opts, ...(cur.type === spec.type && spec.was !== 'other' ? { was: spec.was } : {}) }));
     if (!next || !next.data.series.some(q => q.values.some(x => x !== null))) { err = t('Type a row of names and at least one row of numbers.'); continue; }
     break;
   }
   if (!next) return;
   const w = Math.max(80, img.width || 400), h = Math.max(60, img.height || 240);
-  const png = await C.chartPng(C.chartSvg(next.type, next.data, next.title, w, h));
+  const png = await C.chartPng(C.chartSvg(next.type, next.data, next.title, w, h, next.opts));
   /* put in as the picture's replacement, so Ctrl+Z takes it back */
   const ed = img.closest<HTMLElement>('.ork-frame'), q = (v: string) => esc(v).replace(/"/g, '&quot;');
   const tag = `<img src="${png.src}" alt="${q(next.title)}" data-chart="${q(JSON.stringify(next))}" style="${q(img.getAttribute('style') ?? '')}">`;

@@ -6,7 +6,7 @@ import { INK } from '../draw/display';
 
 export type Issue = { page: number; kind: 'off' | 'small' | 'align' | 'contrast'; id: string; detail?: number };
 /** A slide's items as rectangles (left, top, width, height), with their text size and colours when they have them. */
-type Item = { id: string; kind: 'box' | 'frame' | 'pic'; l: number; t: number; w: number; h: number; sizes: number[]; colors: string[]; fill?: string; /** kept as PowerPoint wrote it, or locked: never moved */ fixed?: boolean };
+type Item = { id: string; kind: 'box' | 'frame' | 'pic' | 'other'; l: number; t: number; w: number; h: number; sizes: number[]; colors: string[]; fill?: string; /** kept as PowerPoint wrote it, or locked: never moved */ fixed?: boolean };
 
 const SMALL = 12, NEAR = 4;
 
@@ -25,6 +25,9 @@ function itemsOf(p: DPage): Item[] {
     out.push({ id: f.id, kind: 'frame', l: f.x, t: f.y, w: f.w, h: f.h, sizes: text && !sizes.length ? [14] : sizes, colors: text && !colors.length ? ['#16181D'] : colors, fill: f.fill, fixed: !!f.lock || f.id.startsWith('KP') });
   }
   for (const q of p.pics) if (own(q.layer, q.id)) out.push({ id: q.id, kind: 'pic', l: q.x, t: q.y, w: q.w, h: q.h, sizes: [], colors: [], fixed: !!q.lock || q.id.startsWith('KP') });
+  /* tables and single words: read for size and place, never moved */
+  for (const x of p.tables) if (own(x.layer, x.id)) out.push({ id: x.id, kind: 'other', l: x.x, t: x.y, w: x.cols.reduce((a, b) => a + b, 0), h: (x.fs ?? 10) * 2.1 * x.rows.length, sizes: x.rows.some(r => r.some(c => c.trim())) ? [x.fs ?? 10] : [], colors: [], fixed: true });
+  for (const x of p.texts) if (own(x.layer, x.id) && x.text.trim()) { const s = x.size ?? 12, lines = x.text.split('\n'); out.push({ id: x.id, kind: 'other', l: x.x, t: x.y - s, w: Math.max(...lines.map(l => l.length)) * s * 0.5, h: s * 1.3 * lines.length, sizes: [s], colors: [], fixed: true }); }
   return out;
 }
 
@@ -45,11 +48,12 @@ export function checkSlides(pages: DPage[], size: (i: number) => { w: number; h:
       if (it.sizes.length && small < SMALL) out.push({ page: i, kind: 'small', id: it.id, detail: small });
       /* the colour behind the words: its own fill, or the top shape or picture under its middle, or the slide's */
       const cx = it.l + it.w / 2, cy = it.t + it.h / 2, inside = (r: { l: number; t: number; w: number; h: number }) => cx >= r.l && cx <= r.l + r.w && cy >= r.t && cy <= r.t + r.h;
-      const under = [...p.covers.filter(c => !c.id.startsWith('CV:bg')).map(c => ({ l: c.x, t: c.y, w: c.w, h: c.h, fill: c.fill as string | undefined })), ...items.filter(o => o !== it && o.kind !== 'frame').map(o => ({ l: o.l, t: o.t, w: o.w, h: o.h, fill: o.kind === 'pic' ? 'pic' : o.fill }))].filter(inside).pop();
+      const under = [...p.covers.filter(c => !c.id.startsWith('CV:bg')).map(c => ({ l: c.x, t: c.y, w: c.w, h: c.h, fill: c.fill as string | undefined })), ...items.filter((o, n) => o !== it && (o.kind === 'box' || o.kind === 'pic' || (o.kind === 'frame' && !!o.fill && n < items.indexOf(it)))).map(o => ({ l: o.l, t: o.t, w: o.w, h: o.h, fill: o.kind === 'pic' ? 'pic' : o.fill }))].filter(inside).pop();
       if (!(it.fill && HEX6.test(it.fill)) && under?.fill === 'pic') continue;
       const back = it.fill && HEX6.test(it.fill) ? it.fill : under?.fill && HEX6.test(under.fill) ? under.fill : bg && HEX6.test(bg) ? bg : '#FFFFFF';
+      /* (large words read at 3 to 1, others need 4.5: WCAG) */
       const worst = it.colors.filter(c => HEX6.test(c)).map(c => contrast(c, back)).sort((a, b) => a - b)[0];
-      if (worst !== undefined && worst < 3) out.push({ page: i, kind: 'contrast', id: it.id, detail: Math.round(worst * 10) / 10 });
+      if (worst !== undefined && worst < (small >= 18 ? 3 : 4.5)) out.push({ page: i, kind: 'contrast', id: it.id, detail: Math.round(worst * 10) / 10 });
     }
     /* left edges a hair apart: each group of them is lined up on one edge (the first that stays, or one kept as it is) */
     const to = new Map<string, number>(), stays = new Set<string>();

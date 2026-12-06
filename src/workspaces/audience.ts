@@ -20,7 +20,7 @@ export function mountAudience() {
     if (m?.type !== 'frame') return;
     w = Number(m.w) || 0; h = Number(m.h) || 0; fit();
     /* only a picture of the page and its drawing (made by PDFBrick's own window) are shown */
-    if (typeof m.img === 'string' && /^data:image\/(png|jpeg|webp);base64,/.test(m.img)) img.src = m.img;
+    if (typeof m.img === 'string' && /^data:image\/(png|jpeg|webp);base64,/.test(m.img)) img.src = m.img; else if (m.img === '') img.removeAttribute('src');
     if (typeof m.svg === 'string' && m.svg.startsWith('<svg')) { const x = new DOMParser().parseFromString(m.svg, 'image/svg+xml'), d = x.documentElement; if (x.querySelector('parsererror') || d.localName !== 'svg') return; d.querySelectorAll('script, iframe, object, embed, link, meta, style').forEach(x => x.remove()); for (const el of [d, ...d.querySelectorAll('*')]) for (const a of [...el.attributes]) if (/^on/i.test(a.name) || /javascript:/i.test(a.value)) el.removeAttribute(a.name); art.replaceChildren(document.importNode(d, true)); }
     stage.hidden = false; wait.hidden = true;
     document.body.classList.toggle('black', !!m.black);

@@ -10,9 +10,9 @@ describe('Make', () => {
     const html = rowsToTable([['<x>', 'b'], ['c']]);
     expect(html).toContain('&lt;x&gt;'); expect((html.match(/<td>/g) ?? []).length).toBe(4);
   });
-  it('numbers as people write them; a decimal comma is not a number (never 15 for 1,5)', () => {
+  it('numbers as people write them; a decimal comma is one (1.5, never 15, for 1,5)', () => {
     expect(cellNumber('1,200')).toBe(1200); expect(cellNumber('$5')).toBe(5); expect(cellNumber('−3')).toBe(-3); expect(cellNumber('12%')).toBe(12);
-    expect(cellNumber('1,5')).toBeNull(); expect(cellNumber('')).toBeNull(); expect(cellNumber('abc')).toBeNull();
+    expect(cellNumber('1,5')).toBe(1.5); expect(cellNumber('')).toBeNull(); expect(cellNumber('abc')).toBeNull();
   });
   it('a deck: a slide for each heading; the text before the first heading on the first slide, which then has its title at the top', () => {
     const pages = deckFromHtml('<p>Intro</p><h1>First</h1><p>Under first</p><h2>Second</h2><ul><li>a</li></ul><p><del data-rev="1">gone</del><ins data-rev="1">kept</ins></p>');
