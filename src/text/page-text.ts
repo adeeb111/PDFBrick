@@ -18,13 +18,18 @@ export async function carefulLines(docKey: string, page: number): Promise<Line[]
 }
 
 /** The lines as text: one line each, a space between pieces of one line that sit side by side. */
-export function linesText(lines: Line[]): string {
+export function linesText(lines: Line[]): string { return linesPlaced(lines).text; }
+/** The same, with where each line's words start in it. */
+export function linesPlaced(lines: Line[]): { text: string; at: Map<Line, number> } {
   const rows: Line[][] = [];
   for (const l of [...lines].sort((a, b) => a.y + a.h / 2 - (b.y + b.h / 2) || a.x - b.x)) {
     const row = rows[rows.length - 1], mid = l.y + l.h / 2;
     if (row && Math.abs(row[0].y + row[0].h / 2 - mid) < Math.max(row[0].h, l.h) * 0.4) row.push(l); else rows.push([l]);
   }
-  return rows.map(r => r.sort((a, b) => a.x - b.x).map(l => l.text.trim()).join(' ')).join('\n');
+  const at = new Map<Line, number>();
+  let text = '';
+  rows.forEach((r, k) => r.sort((a, b) => a.x - b.x).forEach((l, j) => { text += j ? ' ' : k ? '\n' : ''; at.set(l, text.length); text += l.text.trim(); }));
+  return { text, at };
 }
 
 /** A page's text: the engine's, or read letter by letter on a page in a script the engine misreads. */

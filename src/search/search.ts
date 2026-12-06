@@ -7,7 +7,7 @@ import { drawings } from '../draw/store';
 import { drawingTexts } from '../draw/features';
 import { SPLIT, joinedWithMap } from './split-words';
 import { t as tr } from '../i18n/i18n';
-import { CAREFUL, carefulLines, linesText } from '../text/page-text';
+import { CAREFUL, carefulLines, linesPlaced } from '../text/page-text';
 
 let runId = 0;
 /** The files the results shown (or being found) cover. */
@@ -110,12 +110,15 @@ export async function runSearch(only?: string) {
           if (!lines) continue;
           const found = lines.flatMap(l => [...l.text.matchAll(plainRe)].map(m => ({ l, i: m.index ?? 0, n: m[0].length })));
           if (!found.length) continue;
-          for (let k = mine.length - 1; k >= 0; k--) if (mine[k].page === p) mine.splice(k, 1);
-          const all = linesText(lines);
-          for (const { l, i, n } of found) {
-            const at = all.indexOf(l.text.trim()), len = Math.max(1, l.text.length);
+          /* (the engine's finds in these same places go; one anywhere else on the page stays) */
+          const boxOf = ({ l, i, n }: typeof found[number]) => { const len = Math.max(1, l.text.length); return { x: l.x + (l.w * i) / len, y: l.y, w: (l.w * n) / len, h: l.h }; };
+          const lineAt = (r: { x: number; y: number; w: number; h: number }) => found.some(({ l }) => { const cx = r.x + r.w / 2, cy = r.y + r.h / 2; return cx > l.x - 2 && cx < l.x + l.w + 2 && cy > l.y - 2 && cy < l.y + l.h + 2; });
+          for (let k = mine.length - 1; k >= 0; k--) if (mine[k].page === p && (!mine[k].rects.length || mine[k].rects.some(lineAt))) mine.splice(k, 1);
+          const { text: all, at: starts } = linesPlaced(lines);
+          for (const f of found) {
+            const { l, i, n } = f, at = (starts.get(l) ?? 0) - (l.text.length - l.text.trimStart().length);
             mine.push({ docId: d.id, page: p, before: words(all.slice(Math.max(0, at + i - 60), at + i), -5), match: l.text.slice(i, i + n), after: words(all.slice(at + i + n, at + i + n + 60), 5),
-              rects: [{ x: l.x + (l.w * i) / len, y: l.y, w: (l.w * n) / len, h: l.h }] });
+              rects: [boxOf(f)] });
           }
         }
         mine.sort((a, b) => a.page - b.page);

@@ -2,7 +2,7 @@
 // and a text frame in the closest font on top. Used by Edit PDF text and by Document Factory on a plain PDF.
 import { renderer } from '../app/state';
 import { readingOrder, marginWays, isBold, type CharRun, type PageRuns } from '../engine/text-chars';
-import { mendLines, mendPage } from './repair';
+import { mendPage } from './repair';
 import type { PdfTextRun } from '@embedpdf/models';
 import { esc } from '../app/dom';
 import { cssStack, listFamilies, type FontFamily } from './fonts';
@@ -71,10 +71,14 @@ export async function pageLines(docKey: string, page: number): Promise<Line[]> {
      boxes, where a true size is well under the box; the size seen is three quarters */
   const ratios = lines.filter(l => l.h > 0).map(l => l.size / l.h).sort((p, q) => p - q), mid = ratios[Math.floor(ratios.length / 2)];
   if (mid > 1.1) for (const l of lines) l.size = +(l.size * 0.75).toFixed(2);
-  const mended = mendLines(lines.map(l => l.text));
-  lines.forEach((l, i) => { l.text = mended[i]; });
+  const mended = mendPage(lines.map(l => endHyphen(l.text)));
+  lines.forEach((l, i) => { l.text = mended.lines[i]; if (mended.left.has(i)) l.eye = true; });
   return lines;
 }
+
+/* (PDFium gives a mark of its own (U+0002, U+FFFE) for the hyphen of a word broken at a line's end: the line shows a
+   hyphen, and so does its copy) */
+const endHyphen = (t: string) => t.replace(/[\u0002\uFFFE](?=\s*$)/, '-').replace(/[\u0002\uFFFE]/g, '');
 
 /* a run's look as a line */
 function lookOf(r: PdfTextRun): Line {
@@ -211,9 +215,19 @@ export function linesOf(runs: CharRun[]): Line[] {
   }).sort((a, b) => (Math.abs((a.base ?? a.y) - (b.base ?? b.y)) < Math.min(a.size, b.size) * 0.3 ? a.x - b.x : a.y - b.y));
   /* (an Indic page written in drawing order: in reading order, repair.ts; a line that cannot be put so for sure is
      read by eye when edited) */
-  const mended = mendPage(out.map(l => l.text));
+  const mended = mendPage(out.map(l => endHyphen(l.text)));
   out.forEach((l, i) => { l.text = mended.lines[i]; if (mended.left.has(i)) l.eye = true; });
   return out;
+}
+
+/* where a font's baseline sits in a line as high as its size, as a share of the size: from the font's own measures */
+let measure: CanvasRenderingContext2D | null | undefined;
+function baselineAt(l: Line): number {
+  if (measure === undefined) measure = typeof document === 'undefined' ? null : document.createElement('canvas').getContext?.('2d') ?? null;
+  if (!measure) return 0.82;
+  measure.font = `${l.italic ? 'italic ' : ''}${l.bold ? '700 ' : ''}100px ${cssStack(l.family)}`;
+  const m = measure.measureText('x'), up = m.fontBoundingBoxAscent, down = m.fontBoundingBoxDescent;
+  return up > 0 && down >= 0 ? (100 - up - down) / 200 + up / 100 : 0.82;
 }
 
 /** A cover hiding the line and a text frame repeating it, ready to edit. */
@@ -223,7 +237,7 @@ export function lineCopy(l: Line, fill = '#FFFFFF') {
   const style = `margin:0;line-height:1;font-family:${cssStack(l.family).replace(/"/g, "'")};font-size:${+l.size.toFixed(2)}px;color:${l.color};${l.bold ? 'font-weight:700;' : ''}${l.italic ? 'font-style:italic;' : ''}white-space:pre-wrap`;
   // with line-height 1 the baseline sits about 0.82 of the size below the top for most fonts
   /* (the baseline itself when read letter by letter: a line's box then fits its letters, without the font's descent) */
-  const top = (l.base ?? l.y + l.h - l.size * 0.22) - l.size * 0.82;
+  const top = (l.base ?? l.y + l.h - l.size * 0.22) - l.size * baselineAt(l);
   /* (room to type more on the line; a right-to-left line grows to the left, from its right edge) */
   const w = Math.max(l.w * 1.3 + l.size * 2, 40), x = l.rtl ? l.x + l.w - w : l.x;
   return {

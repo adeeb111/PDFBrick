@@ -24,6 +24,10 @@ if (!marked[done]) {
   const save = PDFDocument.prototype.save;
   PDFDocument.prototype.save = function (this: PDFDocument, options) { return save.call(this, { objectsPerTick: OBJECTS_PER_PAUSE, ...options }); };
 
+  /* a picture that is a slice of a larger buffer: pdf-lib reads a JPEG from the buffer's start, so it is given a copy */
+  const jpg = PDFDocument.prototype.embedJpg;
+  PDFDocument.prototype.embedJpg = function (this: PDFDocument, b) { return jpg.call(this, b instanceof Uint8Array && (b.byteOffset || b.byteLength !== b.buffer.byteLength) ? new Uint8Array(b) : b); };
+
   /* every decoder grows its buffer through ensureBuffer, on the class they share (which pdf-lib does not export) */
   const ctx = PDFContext.create();
   let p: object | null = decodePDFRawStream(PDFRawStream.of(ctx.obj({ Filter: PDFName.of('ASCIIHexDecode') }), new Uint8Array([0x3e])));

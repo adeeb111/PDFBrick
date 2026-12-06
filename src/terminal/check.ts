@@ -56,10 +56,14 @@ export async function checkPdf(bytes: Uint8Array, want: Map<string, string[]>, r
       for (const [i, p] of d.pages.entries()) t.push(`${(await e.getPageTextRuns(d, p).toPromise()).runs.map(r => r.text).join(' ')}\0${await e.extractText(d, [i]).toPromise()}`);
       return t;
     });
-    const flat = text.map(t => t.replace(/\s+/g, ' ').toLowerCase());
+    /* (upper and lower case alike, Turkish's dotted and dotless i too) */
+    const fold = (s: string) => s.replace(/\s+/g, ' ').toLowerCase().replace(/i\u0307|\u0131/g, 'i');
+    const flat = text.map(fold);
     for (const w of want.get('contains')!) {
-      const at = flat.findIndex(t => t.includes(w.replace(/\s+/g, ' ').toLowerCase()));
-      add(`contains "${w}"`, at >= 0, at >= 0 ? `on page ${at + 1}` : 'not found in the text (a scan needs Make searchable first)');
+      const words = fold(w), at = flat.findIndex(t => t.includes(words));
+      /* (words that start at one page's end and go on at the next one's top) */
+      const over = at >= 0 ? -1 : flat.findIndex((t, i) => i + 1 < flat.length && `${t.split('\0').pop()!.trimEnd()} ${flat[i + 1].split('\0').pop()!.trimStart()}`.includes(words));
+      add(`contains "${w}"`, at >= 0 || over >= 0, at >= 0 ? `on page ${at + 1}` : over >= 0 ? `over pages ${over + 1} and ${over + 2}` : 'not found in the text (a scan needs Make searchable first)');
     }
   }
   if (want.has('fonts-embedded')) {
