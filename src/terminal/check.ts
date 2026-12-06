@@ -49,7 +49,13 @@ export async function checkPdf(bytes: Uint8Array, want: Map<string, string[]>, r
   if (want.has('max-pages')) { const n = num('max-pages', want.get('max-pages')![0]); add(`at most ${pg(n)}`, pages <= n, pg(pages)); }
   if (want.has('max-size')) { const n = bytesOf(want.get('max-size')![0]); add(`no larger than ${size(n)}`, bytes.length <= n, size(bytes.length)); }
   if (want.has('contains')) {
-    const text = await renderer.withDoc(bytes, async (e, d) => { const t: string[] = []; for (const p of d.pages) t.push((await e.getPageTextRuns(d, p).toPromise()).runs.map(r => r.text).join(' ')); return t; });
+    /* the runs, and the page's text as the engine joins it: letters placed one by one (kerned) are a run each, so a word
+       on the page came out as "S E C O N D" and was said to be missing (\0 keeps a match from spanning the two) */
+    const text = await renderer.withDoc(bytes, async (e, d) => {
+      const t: string[] = [];
+      for (const [i, p] of d.pages.entries()) t.push(`${(await e.getPageTextRuns(d, p).toPromise()).runs.map(r => r.text).join(' ')}\0${await e.extractText(d, [i]).toPromise()}`);
+      return t;
+    });
     const flat = text.map(t => t.replace(/\s+/g, ' ').toLowerCase());
     for (const w of want.get('contains')!) {
       const at = flat.findIndex(t => t.includes(w.replace(/\s+/g, ' ').toLowerCase()));
