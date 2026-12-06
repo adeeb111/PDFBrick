@@ -1,0 +1,2 @@
+var e=[[`CONFIDENTIAL`,`#A6321F`,`Across every page, faint`],[`INTERNAL ONLY`,`#A6321F`,`Not for customers or the public`],[`DO NOT COPY`,`#A6321F`,`Across every page, faint`],[`DRAFT`,`#5B6270`,`Not final yet`],[`SAMPLE`,`#5B6270`,`An example, not a real record`],[`COPY`,`#5B6270`,`Not the original`]];function t(t){let n=e.find(e=>e[0]===t.trim().toUpperCase())?.[1]??`#7F7F7F`;return[1,3,5].map(e=>parseInt(n.slice(e,e+2),16)/255)}export{t as n,e as t};
+//# sourceMappingURL=marks-B_Dshu62.js.map

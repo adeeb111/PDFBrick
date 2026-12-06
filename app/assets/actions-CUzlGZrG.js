@@ -1,0 +1,1 @@
+export{t as checkRecovery,n as clearCrashCopies,r as closeDoc,i as discardRecovered,a as dropCopies,o as flushCopies,s as fromExplorer,c as openFiles,l as pathOf,u as pickFiles,d as restoreRecovered,f as runTool,p as saveActive,m as savedOnToolPage,h as switchDoc,g as wireController}from"./actions-xN8cC_8Y.js";

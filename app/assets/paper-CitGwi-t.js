@@ -1,0 +1,1 @@
+export{t as paperSize}from"./paper-DnCzF4Th.js";

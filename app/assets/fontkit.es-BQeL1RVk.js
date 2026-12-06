@@ -1,0 +1,1 @@
+export{t as default}from"./fontkit.es-D6ruNmmh.js";

@@ -1,0 +1,1 @@
+export{t as DESKTOP_SAYS,n as baseName,r as changedElsewhere,i as clearRecent,a as fileKey,o as forgetRecent,s as fromDesktop,c as isTauri,l as keepFile,u as listenForFiles,d as missingFile,f as openPdfLink,p as pdfReader,m as pickNative,h as readPaths,g as recentFiles,_ as rememberRecent,v as saveAsPath,y as saveToPath,b as setContextMenu}from"./native-C5XWOaq8.js";

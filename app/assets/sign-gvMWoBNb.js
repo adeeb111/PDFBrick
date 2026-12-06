@@ -1,0 +1,1 @@
+export{t as KEY,n as canShareFiles,r as openSign,i as shareActive,a as trimmed}from"./sign-CLwp_pkH.js";

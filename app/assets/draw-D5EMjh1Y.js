@@ -1,0 +1,1 @@
+export{t as TOOLS,r as newBlankDrawing,i as placeClip}from"./draw-B2tDXLnn.js";

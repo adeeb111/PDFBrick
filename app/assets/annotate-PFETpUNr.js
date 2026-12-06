@@ -1,0 +1,2 @@
+import{s as e}from"./i18n-CRCIstCZ.js";async function t(t){t.goto(`draw`),t.toast(e(`Highlighter (H), pen (D), notes (N), stamps (S) and text (T) are in Draw. Keep editable or flatten when you are done.`))}export{t as run};
+//# sourceMappingURL=annotate-PFETpUNr.js.map

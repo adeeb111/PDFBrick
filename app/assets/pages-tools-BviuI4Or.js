@@ -1,0 +1,1 @@
+export{t as STAMPS,n as addFields,r as addToc,i as countText,a as cropTo,o as darkCopy,s as fillForm,c as findBlanks,l as findHeadings,u as fingerprint,d as formFields,f as inkBox,p as repeats,h as signatureFields,g as stamp,_ as tocPages}from"./pages-tools-BQuyH0Na.js";
