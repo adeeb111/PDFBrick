@@ -4,7 +4,8 @@
 // headers and footers, footnotes, charts, tables, macros, custom XML…) goes back byte for byte, with the
 // relationships and content types kept consistent. In Excel, a cell that was not changed keeps its exact original
 // XML, so its borders, number formats and rich text stay as Excel wrote them.
-import { addInto, around, bodyBlocks, blocksOf, joinParas } from './docx-keep';
+import { addInto, around, bodyBlocks, blocksOf, childrenOf, joinParas, listBack } from './docx-keep';
+import { readSources } from './sources';
 import { strFromU8, strToU8 } from 'fflate';
 import { safeUnzip } from '../formats/zip';
 import { zip } from '../rebuild/ooxml';
@@ -92,29 +93,78 @@ const tag = (xml: string, name: string) => new RegExp(`<w:${name}\\b(?:[^>]*\\/>
 /** The two papers PDFBrick lays out on: a page that reads as the same paper and way up was not changed here. */
 const paperOf = (w: number, h: number) => `${Math.abs(Math.min(w, h) - 12240) < 120 ? 'letter' : 'a4'}${w > h ? '-land' : ''}`;
 
-/** The last section as saved: the original's (columns, page numbering, borders, footnote settings… stay), with the
- *  page size and margins as edited here, and the headers, footers and first-page setting PDFBrick wrote. */
-function lastSection(orig: string | undefined, fresh: string): string {
+/** The body's sections as Word wrote them, in order (a tracked change's earlier settings are part of their section). */
+function sectionsOf(xml: string): string[] {
+  const out: string[] = []; let depth = 0, at = 0;
+  for (const m of xml.matchAll(/<w:sectPr\b[^>]*?(\/?)>|<\/w:sectPr>/g)) {
+    if (m[0].startsWith('</')) { if (depth && !--depth) out.push(xml.slice(at, m.index! + m[0].length)); }
+    else if (m[1]) { if (!depth) out.push(m[0]); }
+    else if (!depth++) at = m.index!;
+  }
+  return out;
+}
+/** A section's page numbers as the reader takes them: the first number, and a format Write has. */
+const numOf = (sect: string) => { const g = tag(sect, 'pgNumType'), st = g ? attr(g, 'w:start') : undefined, f = g ? attr(g, 'w:fmt') : undefined; return { start: st && /^\d{1,4}$/.test(st) ? String(Number(st)) : '', fmt: f && /^(lowerRoman|upperRoman|lowerLetter|upperLetter)$/.test(f) ? f : '' }; };
+
+/** A section as saved: the original's (columns, borders, footnote settings… stay), with the page size, margins and page
+ *  numbers changed here, and the headers, footers and first-page setting PDFBrick wrote. `read`: the original section
+ *  those were read from, when it is not the one written to (a last section that runs on from the one before it). */
+function sectionInto(orig: string | undefined, fresh: string, read = orig): string {
   if (!orig || /^<w:sectPr\b[^>]*\/>$/.test(orig)) return fresh;
   // a tracked change of the page setup (the earlier settings, a sectPr of their own) is kept as it is, at the end
+  const now = (x: string) => x.replace(/<w:sectPrChange\b[\s\S]*<\/w:sectPrChange>/, '');
   const change = /<w:sectPrChange\b[\s\S]*<\/w:sectPrChange>/.exec(orig)?.[0] ?? '';
-  if (change) orig = orig.replace(change, '');
+  orig = now(orig);
+  const was = now(read && !/^<w:sectPr\b[^>]*\/>$/.test(read) ? read : orig);
   const refs = [...fresh.matchAll(/<w:(?:header|footer)Reference\b[^>]*\/>/g)].map(m => m[0]).join('');
   let inner = orig.replace(/^<w:sectPr\b[^>]*>|<\/w:sectPr>$/g, '').replace(/<w:(?:header|footer)Reference\b[^>]*\/>/g, '').replace(/<w:titlePg\b[^>]*\/>/g, '');
-  const oSz = tag(orig, 'pgSz'), fSz = tag(fresh, 'pgSz'), oMar = tag(orig, 'pgMar'), fMar = tag(fresh, 'pgMar');
+  const before = (names: string, x: string) => { const at = inner.search(new RegExp(`<w:(?:${names})\\b`)); inner = at < 0 ? `${inner}${x}` : `${inner.slice(0, at)}${x}${inner.slice(at)}`; };
+  const oSz = tag(orig, 'pgSz'), wSz = tag(was, 'pgSz'), fSz = tag(fresh, 'pgSz'), oMar = tag(orig, 'pgMar'), wMar = tag(was, 'pgMar'), fMar = tag(fresh, 'pgMar');
   const n = (t: string | undefined, a: string) => Number(t ? attr(t, `w:${a}`) : NaN);
   // the page: kept as it was unless its paper, way up or margin was changed here
-  if (fSz && (!oSz || paperOf(n(oSz, 'w'), n(oSz, 'h')) !== paperOf(n(fSz, 'w'), n(fSz, 'h')))) inner = oSz ? inner.replace(oSz, fSz) : `${fSz}${inner}`;
-  const mar = (t: string | undefined) => Math.round(n(t, 'left') / 20);
-  if (fMar && (!oMar || mar(oMar) !== mar(fMar))) {
-    const merged = oMar ? ['top', 'right', 'bottom', 'left'].reduce((t, a) => t.replace(new RegExp(`\\sw:${a}="[^"]*"`), ` w:${a}="${attr(fMar, `w:${a}`)}"`), oMar) : fMar;
-    inner = oMar ? inner.replace(oMar, merged) : inner.replace(/(<w:pgSz\b[^>]*\/>)/, `$1${merged}`);
+  if (fSz && (!wSz || paperOf(n(wSz, 'w'), n(wSz, 'h')) !== paperOf(n(fSz, 'w'), n(fSz, 'h')))) { if (oSz) inner = inner.replace(oSz, fSz); else before('pgMar|paperSrc|pgBorders|lnNumType|pgNumType|cols|formProt|vAlign|noEndnote|textDirection|bidi|rtlGutter|docGrid|printerSettings', fSz); }
+  /* (each side on its own, against what the reader made of it: the first section's are kept within bounds) */
+  const most = wSz ? Math.min(n(wSz, 'w'), n(wSz, 'h')) / 60 : 144;
+  const sameSide = (a: string) => { const o = Math.round(Math.abs(n(wMar, a)) / 20), f = n(fMar, a) / 20; return Number.isFinite(o) && [Math.max(18, Math.min(most, o)), Math.min(300, o)].some(v => Math.abs(v - f) < 0.6); };
+  const moved = fMar ? ['top', 'right', 'bottom', 'left'].filter(a => !wMar || !sameSide(a)) : [];
+  if (fMar && moved.length) {
+    if (oMar) inner = inner.replace(oMar, moved.reduce((t, a) => t.replace(new RegExp(`\\sw:${a}="[^"]*"`), ` w:${a}="${attr(fMar, `w:${a}`)}"`), oMar));
+    else before('paperSrc|pgBorders|lnNumType|pgNumType|cols|formProt|vAlign|noEndnote|textDirection|bidi|rtlGutter|docGrid|printerSettings', fMar);
   }
   // header and footer distances: the original's (PDFBrick does not change them), PDFBrick's when it had none
   if (fMar && /<w:pgMar\b/.test(inner)) for (const a of ['header', 'footer']) { const v = attr(fMar, `w:${a}`); if (v) inner = inner.replace(/<w:pgMar\b[^>]*\/>/, m => (new RegExp(`\\sw:${a}=`).test(m) ? m : m.replace(/\/>$/, ` w:${a}="${v}"/>`))); }
+  // page numbers: where they start and how they look, when changed here (chapter numbering stays)
+  const wNum = numOf(was), fNum = numOf(fresh);
+  if (wNum.start !== fNum.start || wNum.fmt !== fNum.fmt) {
+    const oNum = tag(inner, 'pgNumType') ?? '', rest = [...oNum.matchAll(/\sw:(\w+)="[^"]*"/g)].filter(m => m[1] !== 'start' && m[1] !== 'fmt').map(m => m[0]).join('');
+    if (oNum) inner = inner.replace(oNum, '');
+    if (fNum.fmt || fNum.start || rest) before('cols|formProt|vAlign|noEndnote|textDirection|bidi|rtlGutter|docGrid|printerSettings', `<w:pgNumType${fNum.fmt ? ` w:fmt="${fNum.fmt}"` : ''}${fNum.start ? ` w:start="${fNum.start}"` : ''}${rest}/>`);
+  }
   // the first page's own header: in the schema's place, before what comes after it
-  if (/<w:titlePg\b/.test(fresh)) { const at = inner.search(/<w:(?:textDirection|bidi|rtlGutter|docGrid|printerSettings|sectPrChange)\b/); inner = at < 0 ? `${inner}<w:titlePg/>` : `${inner.slice(0, at)}<w:titlePg/>${inner.slice(at)}`; }
+  if (/<w:titlePg\b/.test(fresh)) before('textDirection|bidi|rtlGutter|docGrid|printerSettings', '<w:titlePg/>');
   return `${/^<w:sectPr\b[^>]*>/.exec(orig)![0]}${refs}${inner}${change}</w:sectPr>`;
+}
+
+/** The works cited, written into the original's own part: a source not changed here stays whole (its kind, journal,
+ *  pages, web address…); one changed here has only its author, title, year and publisher written new. */
+function sourcesInto(orig: string, fresh: string): string {
+  const ns = /<(?:([\w.-]+):)?Sources\b[^>]*>/.exec(orig); if (!ns || !/\sxmlns:b=/.test(ns[0]) || ns[1] !== 'b') return fresh;
+  const list = (x: string) => new Map([...x.matchAll(/<b:Source>[\s\S]*?<\/b:Source>/g)].map(m => [/<b:Tag>([\s\S]*?)<\/b:Tag>/.exec(m[0])?.[1].trim() ?? '', m[0]]));
+  const read = (x: string) => new Map(readSources({ 'customXml/item1.xml': strToU8(x) }, strFromU8).map(s => [s.tag, s]));
+  const oXml = list(orig), fXml = list(fresh), was = read(orig), now = read(fresh);
+  const top = (x: string, name: string) => (childrenOf(x.replace(/^<b:Source>|<\/b:Source>$/g, '')).find(k => k.startsWith(`<b:${name}>`)) ?? '');
+  const items = [...fXml].map(([k, f]) => {
+    const o = oXml.get(k), a = was.get(k), b = now.get(k); if (!o || !a || !b) return f;
+    let out = o;
+    for (const [field, name] of [['author', 'Author'], ['title', 'Title'], ['year', 'Year'], ['publisher', 'Publisher']] as const) {
+      if ((a[field] ?? '') === (b[field] ?? '')) continue;
+      const had = top(out, name), next = top(f, name);
+      out = had ? out.replace(had, () => next) : out.replace('</b:Source>', () => `${next}</b:Source>`);
+    }
+    return out;
+  });
+  const end = orig.lastIndexOf('</b:Sources>'), at = ns.index + ns[0].length;
+  return end < at ? fresh : `${orig.slice(0, at)}${items.join('')}${orig.slice(end)}`;
 }
 
 /** The new Word file (from htmlToDocx) laid into the original one: its body, list numbering, new styles, pictures,
@@ -232,7 +282,7 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
     /* the works cited: an original that keeps its own sources part keeps it (Word's Source Manager is its home) */
     { const oSrc = r.type.endsWith('/customXml') ? Object.keys(O).find(k => /^customXml\/item(?!Props)[^/]*\.xml$/i.test(k) && strFromU8(O[k]).includes('officeDocument/2006/bibliography')) : undefined;
       /* (its sources, the original's and those added here, written into its own part) */
-      if (oSrc) { if (src && F[src] && strFromU8(F[src]).includes('officeDocument/2006/bibliography')) set(out, oSrc, strFromU8(F[src])); continue; } }
+      if (oSrc) { if (src && F[src] && strFromU8(F[src]).includes('officeDocument/2006/bibliography')) set(out, oSrc, sourcesInto(strFromU8(O[oSrc]), strFromU8(F[src]))); continue; } }
     const id = nextId(); rename.set(r.id, id);
     if (r.mode === 'External') { keepRels.push({ ...r, id, xml: relXml(id, r.type, r.target, r.mode) }); continue; }
     const name = copy(src, resolve(main, r.target));
@@ -348,6 +398,17 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
       return into ?? m;
     });
   body = body.replace(/<!--PBA:[\d-]+:\w+-->|<!--\/PBA-->/g, '');
+  /* text Word brings in from another file inside this one (altChunk) is not shown here: it goes back after the block it
+     came after, or after the nearest one before that is still there */
+  if (keptBlocks) oBlocks.forEach((b, i) => {
+    if (!/^<w:altChunk\b/.test(b)) return;
+    let at = -1, best = -1;
+    for (const m of body.matchAll(/<!--PB([KX]):([\d-]+)-->[\s\S]*?<!--\/PB\1-->/g)) { const last = Number(m[2].split('-').pop()); if (last < i && last > best) { best = last; at = m.index! + m[0].length; } }
+    if (at < 0) at = (/<w:body\b[^>]*>/.exec(body)?.index ?? 0) + (/<w:body\b[^>]*>/.exec(body)?.[0].length ?? 0);
+    /* (two in a row keep their order) */
+    while (body.startsWith('<w:altChunk', at)) at += childrenOf(body.slice(at, at + 2000))[0].length;
+    body = body.slice(0, at) + b + body.slice(at);
+  });
   body = body.replace(/<!--PBK:([\d-]+)-->([\s\S]*?)<!--\/PBK-->/g, (_m, at: string, made: string) => blocksOf(oBlocks, at) ?? made);
   /* (a picture written here is the original's while it is the same image) */
   const bytesOf = (r: Rel | undefined) => (r && r.mode !== 'External' ? out[resolve(main, r.target)] ?? O[resolve(main, r.target)] : undefined);
@@ -362,8 +423,10 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
      held that Write does not show goes into the joined one */
   const marked = new Set([...body.matchAll(/<!--PB[KXA]:([\d-]+)/g)].flatMap(m => { const [a, b = a] = m[1].split('-').map(Number); return Array.from({ length: b - a + 1 }, (_, k) => a + k); }));
   const textIn = (x: string) => [...x.matchAll(/<w:t\b[^>]*>([^<]*)<\/w:t>/g)].map(m => m[1]).join('');
-  body = body.replace(/<!--PBX:(\d+)-->([\s\S]*?)<!--\/PBX-->/g, (_m, at: string, made: string) => {
+  body = body.replace(/<!--PBX:([\d-]+)-->([\s\S]*?)<!--\/PBX-->/g, (_m, at: string, made: string) => {
     try {
+      /* a list changed here: what floats beside its items goes back to them */
+      if (at.includes('-')) { const [a, b] = at.split('-').map(Number); return listBack(made, oBlocks.slice(a, b + 1), { same: sameImage, shows }); }
       let orig = oBlocks[Number(at)];
       if (orig && /^<w:p\b/.test(orig)) {
         const joined = [orig], now = textIn(made);
@@ -379,9 +442,20 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
   body = body.replace(/<!--PBF:[\d.]+-->/g, '');
   /* (two tables side by side would join, and the body cannot end on one: an empty paragraph between, as written new) */
   if (keptBlocks) body = body.replace(/<\/w:tbl>(?=\s*(?:<w:tbl\b|<w:sectPr\b|<\/w:body>))/g, '</w:tbl><w:p/>');
-  // the last section: the original's settings, with the page, headers and footers as saved here
-  const oDoc = txt(O, main), fSect = lastSect(body);
-  if (fSect) body = `${body.slice(0, fSect.at)}${lastSection(lastSect(oDoc)?.text, fSect.text)}${body.slice(fSect.end)}`;
+  // the sections: the original's settings, with the page, headers, footers and page numbers as saved here. Each is
+  // marked with the section it was read from (PBS); the last one always goes into the original's last
+  const oDoc = txt(O, main), oSects = sectionsOf(oDoc), from = (x: string) => { const k = /<!--PBS:(\d+)-->/.exec(x)?.[1]; return k === undefined ? undefined : oSects[Number(k)]; };
+  const plain = (x: string) => x.replace(/<!--PBS:\d+-->/, '');
+  const fSect = lastSect(body);
+  if (fSect) body = `${body.slice(0, fSect.at)}${sectionInto(lastSect(oDoc)?.text, plain(fSect.text), from(fSect.text))}${body.slice(fSect.end)}`;
+  const used = new Set([...body.matchAll(/<!--PBS:(\d+)-->/g)].map(m => Number(m[1])));
+  body = body.replace(/<w:sectPr><!--PBS:(\d+)-->[\s\S]*?<\/w:sectPr>/g, (m, k: string) => {
+    const i = Number(k), next = oSects[i + 1];
+    /* (the one after it, which ran on in other columns, is now part of it: its columns would be put on that text too) */
+    const merged = next && !used.has(i + 1) && /<w:type\b[^>]*w:val="continuous"/.test(next) && tag(next, 'cols') !== tag(oSects[i], 'cols');
+    const out = sectionInto(oSects[i], plain(m));
+    return merged ? out.replace(tag(out, 'cols') ?? '', '') : out;
+  });
   // the original's document element keeps its namespace declarations, with those the new body needs added
   const oRoot = /<w:document\b[^>]*>/.exec(oDoc)?.[0], fRoot = /<w:document\b[^>]*>/.exec(body)?.[0];
   if (oRoot && fRoot) body = body.replace(fRoot, rootWith(oRoot, fRoot));
