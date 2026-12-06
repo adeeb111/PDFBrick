@@ -240,51 +240,51 @@
     "lastmod": "2026-12-02"
   },
   "tools/compress-pdf.html": {
-    "hash": "39975f0e6c2807421ef6125dea2aa1f4d5c969a14198a8d2647f8a4b55912198",
+    "hash": "1a68b383d1e32cc117c5fe3368dd1f45b92e4bf5d3ee6cbb11cb801a4f6860f6",
     "lastmod": "2026-12-02"
   },
   "tools/grayscale-or-picture-copy.html": {
-    "hash": "98523d6e6c4d01633f0837f98529452492fe917e473341f431e92cd6e8a5842a",
+    "hash": "85869c3589540ac579fc1c988bc90f4ccbcdc54ab80c8a61c53c993275b38700",
     "lastmod": "2026-12-02"
   },
   "tools/repair-pdf.html": {
-    "hash": "0b9877680866bf5d55758c99796691617788acd4550b5284e35aa004e2c94c6f",
+    "hash": "fc6fd18846792fa3b44840fb0cac1d083ab872b5370f04cb0d46a9a9d50930ed",
     "lastmod": "2026-12-02"
   },
   "tools/ocr-pdf.html": {
-    "hash": "662d376b1674cb5b12c98ac2a8dfa2074e438547d818ebbc30cd4f89521d5f4c",
+    "hash": "c2c96c504c9809d16a57b3d763452e989c1284a7d205e071da145874f136cf90",
     "lastmod": "2026-12-02"
   },
   "tools/clean-up-scans.html": {
-    "hash": "a341f2f0f4316c777b73b0921db5b8158333b65be3ed2214d60fcaf690e9d82b",
+    "hash": "474e78cecfb12762966ab87ab245b89560e392d241fa343b03bc68446c04d83f",
     "lastmod": "2026-12-02"
   },
   "tools/tables-to-excel.html": {
-    "hash": "4c8bf2be3c87341b8b771aec78cde1754371977dafd830e3c79c28d46b19b61c",
+    "hash": "8320ba13212b2dfadd23d3764739266920f1f9127094802958039d74a7cca1e4",
     "lastmod": "2026-12-02"
   },
   "tools/extract-images.html": {
-    "hash": "20851a7cf2f53ec85154e51797de895550744b600c9b4916c39bd5ce92455eda",
+    "hash": "714e415a941aebdcc0e6f9d105d9159a36162b831ea8d6d93e9653d1a008c032",
     "lastmod": "2026-12-02"
   },
   "tools/extract-attachments.html": {
-    "hash": "a54590d6e1c46182fd0041aef8cfd293f706efdd1e4f4654fc9d4e333ff53e4e",
+    "hash": "ce3b5cc5f820a7aa496e16252cc1caba022de690fe33a24c4765e9c635eb89b4",
     "lastmod": "2026-12-02"
   },
   "tools/add-attachments.html": {
-    "hash": "b7c05d0c2a1db1d3c6207ea08246fd01b1dde3a03d12200ee1a8071b4e0c324f",
+    "hash": "6c66113f9e65c930e30d262b1e51a54c3c018042e441ff284ffcdf830570f436",
     "lastmod": "2026-12-02"
   },
   "tools/word-count.html": {
-    "hash": "a5deeb03eb679ec5fdd2e3d41c8b193d2f3c797e46e715c5d95984d5cbe6fb75",
+    "hash": "0c93683ad3cf0175eb3c4ff52454e794b98c20e23e3fb6798b198043e99ba9d6",
     "lastmod": "2026-12-02"
   },
   "tools/page-sizes.html": {
-    "hash": "8a681e19e91918163c761ad298792c4caae31bc6e27852015391c284b50eeeb0",
+    "hash": "be21351bdefbe7de393995cd9ca4ec311056e0489628a1c355e23f97521e0e90",
     "lastmod": "2026-12-02"
   },
   "tools/list-links.html": {
-    "hash": "4600c7b947584f148a5a2b25e7e28a55fd690a9528606d3fe255e200c60c5e13",
+    "hash": "810b5e31aa4e6a4b825194f9e149a7b7bc5216aca0ab523944a3cbcd92b801d9",
     "lastmod": "2026-12-02"
   },
   "tools/redact-pdf.html": {
@@ -320,7 +320,7 @@
     "lastmod": "2026-12-02"
   },
   "tools/index.html": {
-    "hash": "01b96650ba9d48dbc61acfab952e67d2e9390a4db71af39991a83aec1de191d8",
+    "hash": "663a99534a8eb7f1ac3fb02f7ed26ea661ac869225f45da8ef603786dd4d3413",
     "lastmod": "2026-12-02"
   },
   "blog/compress-pdf-for-email.html": {
@@ -340,7 +340,7 @@
     "lastmod": "2026-12-02"
   },
   "blog/make-scanned-pdf-searchable.html": {
-    "hash": "dffb85765a4128847c0865356c746646796bf3258bacdfaf8f707ad95f7258e1",
+    "hash": "748e671c46c2d5103d03833c2d90de0a1a627000682a3fb2ca824ff62c803a7b",
     "lastmod": "2026-12-02"
   },
   "blog/merge-pdfs-in-browser.html": {
@@ -348,7 +348,7 @@
     "lastmod": "2026-12-02"
   },
   "blog/photos-to-pdf-in-browser.html": {
-    "hash": "10503f69a7a5daa7557ff7236cfb0cdb8fabfa97f936be4c7b6c0f8e79ac6acd",
+    "hash": "a9d64c37579a40bf090733d17d2a3490f03e763a3dd23ae228dac9f47aaf327a",
     "lastmod": "2026-12-02"
   },
   "blog/quick-pdf-edits-in-browser.html": {
@@ -380,7 +380,7 @@
     "lastmod": "2026-12-02"
   },
   "index.html": {
-    "hash": "28a41bd9436f7a69c4f9c29bc3330a87454a08965735b2fe3e4863cc04e7e795",
+    "hash": "419b4ce5b295250d503dc40cc5928c303664067005c89bb5c181fcb8200ab3cd",
     "lastmod": "2026-12-02"
   },
   "app/": {

@@ -3,6 +3,7 @@
 // and stop cleanly, and turns the pages as it goes. Speed and voice are remembered. Page numbers and running headers
 // and footers are left out; it picks up at the sentence where it last stopped; it can jump between chapters (the
 // PDF's bookmarks) and stop by itself after a while, at the end of the page or at the end of the chapter.
+import { spokenLang } from '../text/spoken-lang';
 import { state, renderer, controller } from './state';
 import { toast, esc } from './dom';
 import { pieces, repeatedLines, withoutFurniture } from './aloud-text';
@@ -82,11 +83,19 @@ async function readPage() {
   speak();
 }
 
+/* the voice chosen, unless it is for another language than the text's script and this computer has one for that */
+function inItsLanguage(u: SpeechSynthesisUtterance) {
+  const chosen = voices().find(x => x.voiceURI === get(VOICE)), lang = spokenLang(u.text), speaks = (v: SpeechSynthesisVoice) => v.lang.toLowerCase().startsWith(lang!);
+  const v = !lang || (chosen && speaks(chosen)) ? chosen : voices().find(speaks) ?? chosen;
+  if (v) u.voice = v;
+  if (lang) u.lang = v && speaks(v) ? v.lang : lang;
+}
+
 function speak() {
   if (!run || run.paused) return;
   const r = run, u = new SpeechSynthesisUtterance(r.parts[r.at]), mine = ++token;
   u.rate = rate();
-  const v = voices().find(x => x.voiceURI === get(VOICE)); if (v) u.voice = v;
+  inItsLanguage(u);
   void import('../reader/library').then(L => L.remember(r.doc, r.page, r.at));
   u.onend = () => {
     if (run !== r || r.paused || mine !== token) return;
@@ -160,7 +169,7 @@ export async function say(text: string) {
   stop();
   const u = new SpeechSynthesisUtterance(text.replace(/\s+/g, ' ').trim().slice(0, 4000));
   u.rate = rate();
-  const v = voices().find(x => x.voiceURI === get(VOICE)); if (v) u.voice = v;
+  inItsLanguage(u);
   speechSynthesis.speak(u);
 }
 

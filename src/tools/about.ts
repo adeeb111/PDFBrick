@@ -54,7 +54,7 @@ export const ABOUT: Record<string, string> = {
   get pdfa() { return t('Make a PDF/A copy, the version archives and courts ask for.'); },
   get compress() { return t('Make the file smaller, to fit an email or an upload limit.'); },
   get repair() { return t('Rebuild a damaged PDF that will not open properly, as a new copy.'); },
-  get ocr() { return t('Read the text in scanned pages so you can search, select and copy it. 21 languages, including Chinese, Hindi, Arabic and Bengali.'); },
+  get ocr() { return t('Read the text in scanned pages so you can search, select and copy it. 37 languages, including Chinese, Hindi, Arabic and Bengali.'); },
   get 'clean-scans'() { return t('Straighten crooked pages, whiten the paper and remove shadows.'); },
   get 'tables-to-excel'() { return t('Find the tables on the pages and save them in an Excel workbook (one sheet per table) or as CSV files.'); },
   get 'extract-images'() { return t('Save every picture inside the PDF as its own file.'); },
