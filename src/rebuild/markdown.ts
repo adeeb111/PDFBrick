@@ -1,5 +1,6 @@
 // A PDF's text as Markdown: headings, paragraphs, lists and tables from the same reading PDF to Word uses.
 import type { RDoc, Span } from './extract';
+import { joinTables } from './join';
 
 // (< as &lt;, so text such as <b>x</b> stays text and is never read back as HTML)
 const esc = (s: string) => s.replace(/([\\`*_[\]#|])/g, '\\$1').replace(/</g, '&lt;');
@@ -15,7 +16,8 @@ const inline = (spans: Span[]) => spans.map(s => {
 
 export function toMarkdown(d: RDoc, title = ''): string {
   const out: string[] = title ? [`# ${esc(title)}`, ''] : [];
-  d.pages.forEach((p, i) => {
+  joinTables(d.pages).forEach((p, i) => {
+    if (i && !p.blocks.length && d.pages[i].blocks.length) return;
     if (i && d.pages.length > 1) out.push('---', '');
     for (const b of p.blocks) {
       // a list ends with a blank line before whatever comes next

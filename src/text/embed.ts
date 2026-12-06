@@ -149,8 +149,8 @@ export class EmbeddedFont {
       }
     };
     /* (a word of a right-to-left line given alone, with digits in it ("۱۲", "۲۵٪"): its numbers read left to right,
-       its sign after them on the left, as the line shows it; HarfBuzz would turn Arabic-Indic digits round) */
-    if (!dir && /[0-9\u0660-\u0669\u06F0-\u06F9]/.test(text) && /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/.test(text)) for (const r of bidiRuns(text, true)) put(r.s, r.at, r.rtl ? 'rtl' : 'ltr');
+       its sign after them on the left, as the line shows it; HarfBuzz would turn Arabic-Indic digits round. One that starts with a Latin letter reads from the left) */
+    if (!dir && /[0-9\u0660-\u0669\u06F0-\u06F9]/.test(text) && /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/.test(text)) for (const r of bidiRuns(text, !/^[^\p{L}]*(?![\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF])\p{L}/u.test(text))) put(r.s, r.at, r.rtl ? 'rtl' : 'ltr');
     else put(text, 0, dir);
     // cluster values are offsets into the text; each cluster's text maps its first glyph back to Unicode
     const starts = [...new Set(gl.map(g => g.cluster))].sort((a, b) => a - b);

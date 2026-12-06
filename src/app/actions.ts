@@ -66,7 +66,7 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
     if (open) { state.activeDoc = open; state.atStart = false; toast(t('{name} is already open.', { name: f.name })); refresh('chrome', 'doc', 'workspace', 'status'); continue; }
     const { isOfficeName, openOffice } = await import('../office/newfile');
     /* a Word, PowerPoint or Excel file from disk keeps its path, so Ctrl+S saves back into it (office/origin.ts) */
-    if (isOfficeName(f.name)) { await openOffice(f === given && givenPath ? { ...f, path: givenPath, stamp: (given as { stamp?: string }).stamp } : f); continue; }
+    if (isOfficeName(f.name)) { if (!(await openOffice(f === given && givenPath ? { ...f, path: givenPath, stamp: (given as { stamp?: string }).stamp } : f))) failed.add(given); continue; }
     if (/\.vsdx$/i.test(f.name)) {
       try {
         const { readVsdx, visioNotes } = await import('../draw/visio');
@@ -82,13 +82,13 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
       continue;
     }
     const { SPECIAL, openSpecial } = await import('../formats/open');
-    if (SPECIAL.test(f.name)) { await openSpecial(f); continue; }
+    if (SPECIAL.test(f.name)) { if (!(await openSpecial(f))) failed.add(given); continue; }
     if (/\.(pcap|pcapng|cap)$/i.test(f.name)) { await (await import('../workspaces/packets')).openCapture(f).catch(e => { failed.add(given); toast(t('{name} could not be opened: {reason}', { name: f.name, reason: (e as Error).message }), 'bad'); }); continue; }
-    if (/\.brick$/i.test(f.name)) { await (await import('../project/project')).openProject(f); continue; }
+    if (/\.brick$/i.test(f.name)) { await (await import('../project/project')).openProject(f, undefined, () => { failed.add(given); }); continue; }
     if (PICTURE.test(f.name)) {
       // a damaged picture is named here like every other kind of file; nothing outside catches it
       let pdf: Uint8Array;
-      try { pdf = await picturesToPdf([f]); } catch (e) { toast(t('{name} could not be opened: {reason}.', { name: f.name, reason: (e as Error).message }), 'bad'); continue; }
+      try { pdf = await picturesToPdf([f]); } catch (e) { failed.add(given); toast(t('{name} could not be opened: {reason}.', { name: f.name, reason: (e as Error).message }), 'bad'); continue; }
       for (const id of await openFiles([{ name: f.name.replace(/\.[^.]+$/, '.pdf'), bytes: pdf }])) { controller.get(id).savedRevisionId = null; opened.push(id); }
       continue;
     }

@@ -113,12 +113,14 @@ export async function keysFor(bytes: Uint8Array, name: string, pages: number): P
   const tail = new TextDecoder('latin1').decode(bytes.subarray(Math.max(0, bytes.length - 65536)));
   const id = [...tail.matchAll(/\/ID\s*\[\s*<([0-9A-Fa-f]{8,64})>/g)].pop()?.[1];
   if (id && !/^0+$/.test(id)) keys.push(`id:${id.toLowerCase()}`);
+  const hex = (h: ArrayBuffer) => [...new Uint8Array(h).slice(0, 12)].map(b => b.toString(16).padStart(2, '0')).join('');
+  /* the whole file, so two versions that differ only in the middle are two books */
+  try { keys.push(`fx:${hex(await crypto.subtle.digest('SHA-256', bytes as BufferSource))}`); } catch { /* no crypto here */ }
   try {
-    // first and last 64 KB and the length: quick on large books, and different for different files
+    // (a place kept before that is found by this one) first and last 64 KB and the length: quick on large books, and different for different files
     const head = bytes.subarray(0, 65536), end = bytes.subarray(Math.max(0, bytes.length - 65536));
     const buf = new Uint8Array(head.length + end.length + 8); buf.set(head); buf.set(end, head.length); new DataView(buf.buffer).setFloat64(head.length + end.length, bytes.length);
-    const h = new Uint8Array(await crypto.subtle.digest('SHA-256', buf));
-    keys.push(`fp:${[...h.slice(0, 12)].map(b => b.toString(16).padStart(2, '0')).join('')}`);
+    keys.push(`fp:${hex(await crypto.subtle.digest('SHA-256', buf))}`);
   } catch { /* no crypto here: the other keys still work */ }
   keys.push(`nm:${name}|${pages}`);
   return keys;
@@ -129,9 +131,11 @@ export async function keysFor(bytes: Uint8Array, name: string, pages: number): P
  *  are two books, and the second must not open at the first's place and be merged into it. */
 export async function findBook(keys: string[]): Promise<Book | null> {
   const books = await all<Book>('books');
-  const strong = (k: string) => !k.startsWith('nm:');
+  const strong = (k: string) => !k.startsWith('nm:'), whole = keys.filter(k => k.startsWith('fx:'));
+  /* (a book whose whole file is known, and is another, is not found by its first and last parts) */
+  const other = (x: Book) => whole.length > 0 && x.keys.some(k => k.startsWith('fx:')) && !whole.some(k => x.keys.includes(k));
   for (const k of keys) {
-    const b = books.find(x => x.keys.includes(k) && (strong(k) || !x.keys.some(strong)));
+    const b = books.find(x => x.keys.includes(k) && !(k.startsWith('fp:') && other(x)) && (strong(k) || !x.keys.some(strong)));
     if (b) return b;
   }
   return null;

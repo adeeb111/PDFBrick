@@ -81,15 +81,16 @@ export function checkContents(f: { name: string; bytes: Uint8Array }) {
 
 // one file is read at a time: each read has its own Cancel, and big files are not held in memory side by side
 let queue: Promise<void> = Promise.resolve();
-export function openSpecial(f: { name: string; bytes: Uint8Array }): Promise<void> {
+/** Opens one file of a pack's kind, after those asked for before it; false when it could not be read (which was said). */
+export function openSpecial(f: { name: string; bytes: Uint8Array }): Promise<boolean> {
   const run = queue.then(() => openOne(f));
-  queue = run.catch(() => {});
+  queue = run.then(() => {}, () => {});
   return run;
 }
 
-async function openOne(f: { name: string; bytes: Uint8Array }) {
+async function openOne(f: { name: string; bytes: Uint8Array }): Promise<boolean> {
   const k = KINDS.find(x => x.re.test(f.name));
-  if (!k) return;
+  if (!k) return false;
   R = newPassport(f, k.kind());
   const rep = R;
   // a big file shows what is being read, and can be stopped (the worker is ended; nothing is opened)
@@ -109,6 +110,7 @@ async function openOne(f: { name: string; bytes: Uint8Array }) {
     else { rep.failed = friendly(e); toast(t('{name} could not be read: {why}.', { name: f.name, why: rep.failed }), 'bad'); }
   }
   finally { pg.done(); readingWith(undefined); R = null; keepPassport(rep); }
+  return !rep.failed;
 }
 
 /** Turns a pack on the first time one of its files is opened, and says so once. */

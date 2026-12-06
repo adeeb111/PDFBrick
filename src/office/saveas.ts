@@ -241,7 +241,11 @@ export async function saveBack(id: string): Promise<boolean> {
   /* (a file PDFBrick could not write back is said, never left to fail without a word) */
   try {
     if (o.kind === 'docx') bytes = await wordBytes(id);
-    else ({ bytes, notes } = await pptBytes(id));
+    else {
+      /* (every slide is drawn first, which a long deck takes a while over) */
+      const pg = (await import('../app/progress')).progress(t('Saving {name}…', { name: o.shown }), false);
+      try { ({ bytes, notes } = await pptBytes(id)); } finally { pg.done(); }
+    }
     if (!(await saveOffice(o, bytes, docLosses(id)))) return false;
   } catch (e) { toast(notSaved(e), 'bad'); return false; }
   /* saved as it was when the bytes were made: a change typed while it was writing stays unsaved */

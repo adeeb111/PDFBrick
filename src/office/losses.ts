@@ -34,11 +34,13 @@ export function officeLosses(name: string, bytes: Uint8Array): string[] {
   if (!/\.docx$/i.test(name) && has(/comments\d*\.xml$|\/comments\//)) out.push(t('comments'));
   if (has(/\/embeddings\//) || (/\.docx$/i.test(name) && inside(/^word\/document\.xml$/, /<w:altChunk\b/))) out.push(t('embedded files'));
   if (/\.docx$/i.test(name)) {
+    /* the body, the headers and footers, and the notes */
+    const TEXTS = /^word\/(document|header\d*|footer\d*|footnotes|endnotes)\.xml$/;
     // hidden text is not shown (as in Word), so a copy saved here does not have it
-    if (inside(/^word\/document\.xml$/, /<w:vanish\s*\/>|<w:vanish\s+w:val="(1|true|on)"/)) out.push(t('hidden text'));
+    if (inside(TEXTS, /<w:vanish\s*\/>|<w:vanish\s+w:val="(1|true|on)"/)) out.push(t('hidden text'));
     // tracked changes PDFBrick does not show: they are not in a copy saved here (inserted and deleted words are)
-    if (inside(/^word\/document\.xml$/, /<w:(rPrChange|pPrChange|sectPrChange|tblPrChange|trPrChange|tcPrChange|numberingChange)\b/)) out.push(t('tracked formatting changes'));
-    if (inside(/^word\/document\.xml$/, /<w:trPr\b[^>]*>(?:(?!<\/w:trPr>)[\s\S])*<w:(ins|del)\b|<w:(cellIns|cellDel|cellMerge)\b|<w:pPr\b[^>]*>(?:(?!<\/w:pPr>)[\s\S])*<w:rPr\b[^>]*>(?:(?!<\/w:rPr>)[\s\S])*<w:(ins|del)\b/)) out.push(t('tracked table rows and paragraph breaks'));
+    if (inside(TEXTS, /<w:(rPrChange|pPrChange|sectPrChange|tblPrChange|trPrChange|tcPrChange|numberingChange)\b/)) out.push(t('tracked formatting changes'));
+    if (inside(TEXTS, /<w:trPr\b[^>]*>(?:(?!<\/w:trPr>)[\s\S])*<w:(ins|del)\b|<w:(cellIns|cellDel|cellMerge)\b|<w:pPr\b[^>]*>(?:(?!<\/w:pPr>)[\s\S])*<w:rPr\b[^>]*>(?:(?!<\/w:rPr>)[\s\S])*<w:(ins|del)\b/)) out.push(t('tracked table rows and paragraph breaks'));
     if (inside(/^word\/(footnotes|endnotes)\.xml$/, /<w:commentRangeStart\b|<w:commentReference\b/)) out.push(t('the places of comments on footnotes'));
     if (inside(/^word\/document\.xml$/, /<wp:anchor\b(?:(?!<\/wp:anchor>)[\s\S])*txbxContent/)) out.push(t('text box positions (shown in line with the text)'));
   }
@@ -101,5 +103,26 @@ export const docLosses = (key: string) => byDoc.get(key);
 /** Before saving back to an Office format: true to go ahead. */
 export async function okToSave(key: string, shownName: string): Promise<boolean> {
   const l = byDoc.get(key);
-  return !l || await ask(t('{note}\n\nSave anyway?', { note: lossNote(shownName, l) }));
+  /* (asked once for each open document, not at every save) */
+  if (!l || agreed.get(key) === l) return true;
+  if (!(await ask(t('{note}\n\nSave anyway?', { note: lossNote(shownName, l) })))) return false;
+  agreed.set(key, l);
+  return true;
+}
+const agreed = new Map<string, string[]>();
+
+/** Where a Word file takes its template from when that is another computer or a web site: Word fetches it as the file
+ *  opens. (A template on this computer is the usual case, and is not named.) */
+export function outsideTemplate(bytes: Uint8Array): string | undefined {
+  try {
+    const z = unzipSync(bytes, { filter: f => f.name === 'word/_rels/settings.xml.rels' && f.originalSize < 1_000_000 }), rels = z['word/_rels/settings.xml.rels'];
+    for (const [r] of (rels ? strFromU8(rels) : '').matchAll(/<(?:\w+:)?Relationship\b[^>]*>/g)) {
+      if (!/\bType\s*=\s*["'][^"']*\/attachedTemplate["']/.test(r)) continue;
+      const to = (/\bTarget\s*=\s*["']([^"']*)["']/.exec(r)?.[1] ?? '').trim(), m = /^(?:https?|ftp):\/\/([^/?#]+)/i.exec(to) ?? /^(?:file:)?(?:\/\/|\\\\)([^/\\]+)/i.exec(to);
+      /* (file:///C:/… is this computer; file://///server/… another) */
+      const far = m?.[1] ?? /^file:\/{4,}([^/\\]+)/i.exec(to)?.[1] ?? /^file:\/*\\\\([^/\\]+)/i.exec(to)?.[1];
+      if (far && !/^[a-z]:$/i.test(far)) return far.slice(0, 100);
+    }
+  } catch { /* not a package that can be read */ }
+  return undefined;
 }
