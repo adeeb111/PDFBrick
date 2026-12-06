@@ -89,10 +89,12 @@ fn system_fonts() -> Vec<FontFace> {
 #[tauri::command]
 pub async fn read_font(path: String) -> Result<tauri::ipc::Response, String> {
     crate::files::off_thread(move || {
-        let p = std::fs::canonicalize(&path).map_err(|e| e.to_string())?;
+        /* one answer whether the path is missing or outside the font folders, so this never tells the page which files exist */
+        const NO: &str = "Only installed fonts can be read.";
+        let p = std::fs::canonicalize(&path).map_err(|_| NO.to_string())?;
         let ok = font_dirs().iter().filter_map(|d| std::fs::canonicalize(d).ok()).any(|d| p.starts_with(d));
-        if !ok { return Err("Only installed fonts can be read.".into()); }
-        let data = std::fs::read(&p).map_err(|e| e.to_string())?;
+        if !ok { return Err(NO.into()); }
+        let data = std::fs::read(&p).map_err(|_| NO.to_string())?;
         Ok(tauri::ipc::Response::new(data))
     }).await
 }

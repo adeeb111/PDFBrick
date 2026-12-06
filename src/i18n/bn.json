@@ -6864,5 +6864,7 @@
   "Uses: {n} word where the cursor is|Uses: {n} words where the cursor is": {
     "one": "ব্যবহার: কার্সরের জায়গার {n}টি শব্দ",
     "other": "ব্যবহার: কার্সরের জায়গার {n}টি শব্দ"
-  }
+  },
+  "Some page content was too large to check in full": "পাতার কিছু অংশ পুরোটা যাচাই করার জন্য খুব বড় ছিল",
+  "A quick check, not a PDF/A or PDF/X certification.": "এটি দ্রুত যাচাই, PDF/A বা PDF/X সার্টিফিকেশন নয়।"
 }

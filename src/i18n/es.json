@@ -7295,5 +7295,7 @@
     "one": "Usa: {n} palabra donde está el cursor",
     "many": "Usa: {n} palabras donde está el cursor",
     "other": "Usa: {n} palabras donde está el cursor"
-  }
+  },
+  "Some page content was too large to check in full": "Parte del contenido de las páginas era demasiado grande para revisarlo entero",
+  "A quick check, not a PDF/A or PDF/X certification.": "Una revisión rápida, no una certificación PDF/A o PDF/X."
 }

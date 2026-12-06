@@ -3,8 +3,9 @@
    which most readers show; Acrobat shows the XML one, with its own copy of the answers. A "dynamic" one has no
    ordinary fields: only Acrobat draws it. Its answers (the "datasets" part) can still be read out.
    FDF is the older form-data file (PDF syntax, not XML). */
-import { PDFDocument, PDFDict, PDFArray, PDFName, PDFRawStream, PDFString, PDFHexString, decodePDFRawStream, type PDFObject } from 'pdf-lib';
+import { PDFDocument, PDFDict, PDFArray, PDFName, PDFRawStream, PDFString, PDFHexString, type PDFObject } from 'pdf-lib';
 import { parseSafeXml } from '../formats/zip';
+import { decodeCapped } from '../inspect/stream';
 import type { Answers } from './data';
 
 export type XfaKind = 'none' | 'static' | 'dynamic';
@@ -13,7 +14,7 @@ export type XfaKind = 'none' | 'static' | 'dynamic';
 export function xfaParts(doc: PDFDocument): Map<string, string> {
   const out = new Map<string, string>(), acro = doc.catalog.lookup(PDFName.of('AcroForm'));
   const x = acro instanceof PDFDict ? acro.lookup(PDFName.of('XFA')) : undefined;
-  const text = (o: PDFObject | undefined) => (o instanceof PDFRawStream ? new TextDecoder().decode(decodePDFRawStream(o).decode()) : '');
+  const text = (o: PDFObject | undefined) => (o instanceof PDFRawStream ? new TextDecoder().decode(decodeCapped(o, 32 << 20).bytes) : '');
   if (x instanceof PDFArray) for (let i = 0; i + 1 < x.size(); i += 2) { const n = x.lookup(i); out.set(n instanceof PDFString || n instanceof PDFHexString ? n.decodeText() : String(i), text(x.lookup(i + 1))); }
   else if (x) out.set('xdp', text(x));
   return out;
