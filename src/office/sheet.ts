@@ -139,13 +139,16 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     return book.map((s, i) => { const t = JSON.stringify({ ...s, cells: [...s.cells], styles: [...s.styles], colW: [...s.colW] }); return prev[i] === t ? prev[i] : prev.find(x => x === t) ?? t; });
   };
   const restore = (j: string[]) => { book = j.map(t => JSON.parse(t) as { name: string; cells: [string, string][]; styles: [string, Style][]; colW: [number, number][]; freeze: boolean }).map(s => ({ ...s, cells: new Map(s.cells), styles: new Map(s.styles), colW: new Map(s.colW) })); cur = Math.min(cur, book.length - 1); };
+  /** The workbook as last saved (or opened): undone back to it, nothing is unsaved. */
+  let savedSnap: string[] | null = null;
+  const stepTo = (from: string[][], to: string[][]) => { const now = snap(), next = from.pop()!; if (!dirty) savedSnap = now; to.push(now); restore(next); dirty = !savedSnap || next.length !== savedSnap.length || next.some((s, i) => s !== savedSnap![i]); };
   let checks = 0;
   /** The formula arrows shown: the cells a cell's formula reads ('in'), or the formulas that read it ('out'). Any change
    *  takes them away, as in Excel. */
   let arrows: { r: number; c: number; dir: 'in' | 'out'; readers?: { r: number; c: number }[] } | null = null;
   const commit = () => {
     arrows = null;
-    undo.push(snap()); if (undo.length > 100) undo.shift(); redo.length = 0; dirty = true;
+    undo.push(snap()); if (!dirty) savedSnap = undo.at(-1)!; if (undo.length > 100) undo.shift(); redo.length = 0; dirty = true;
     if (++checks % 5 === 0) while (undo.length > 2 && sizeOf(undo) > UNDO_CHARS) undo.shift();
   };
   const width = (c: number) => sheet().colW.get(c) ?? DEF_W;
@@ -1560,8 +1563,8 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   // ---- toolbar
   async function act(c: string, v?: string) {
     const st0 = sheet().styles.get(key(sel.r, sel.c)) ?? {};
-    if (c === 'undo' && undo.length) { redo.push(snap()); restore(undo.pop()!); }
-    else if (c === 'redo' && redo.length) { undo.push(snap()); restore(redo.pop()!); }
+    if (c === 'undo' && undo.length) stepTo(undo, redo);
+    else if (c === 'redo' && redo.length) stepTo(redo, undo);
     else if (c === 'b') return setStyle({ b: !st0.b });
     else if (c === 'i') return setStyle({ i: !st0.i });
     else if (c === 'color') return setStyle({ color: v });

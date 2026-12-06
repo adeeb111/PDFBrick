@@ -93,6 +93,24 @@ export async function movePages(docId: string, op: Operation, map: (count: numbe
   moved.set(after.id, snap());
 }
 
+/** Time Machine: goes to another version of the file with the drawings that version has. Drawings not in the file yet
+ *  are put in first, as a version of their own, so going back loses nothing. A Write document or a deck keeps its work
+ *  outside the pages, and stays as it is. False when it could not go there. */
+export async function goToVersion(docId: string, revisionId: number, office: boolean): Promise<boolean> {
+  const d = controller.get(docId);
+  if (!office && drawings.isDirty(docId)) {
+    /* (putting them in would drop the versions after this one, the one asked for among them) */
+    if (d.revisions.findIndex(r => r.id === revisionId) > d.cursor) { toast(t('Drawings here are not saved yet. Save or undo them first: going to a newer version would lose them.'), 'bad'); return false; }
+    if (!(await commitDrawings(docId, 'editable', true))) return false;
+  }
+  if (!controller.restore(docId, revisionId)) { toast(t('A change is still running on this file; try again when it finishes.')); return false; }
+  if (office || moved.has(revisionId) || beforeFlatten.has(revisionId) || flattened.has(revisionId)) return true;
+  const { readDrawings } = await import('./pdf');
+  const pages = await readDrawings(controller.current(docId).bytes);
+  if (controller.current(docId).id === revisionId) drawings.load(docId, pages);
+  return true;
+}
+
 export async function commitDrawings(docId: string, mode: 'editable' | 'flatten', quiet = false, asked = false): Promise<boolean> {
   // what is put in is this version; a change made while it is laid out stays unsaved
   const version = drawings.version(docId), all = new Map(drawings.allPages(docId));

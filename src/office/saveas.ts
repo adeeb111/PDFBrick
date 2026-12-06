@@ -193,7 +193,7 @@ async function saveChoosing(id: string, kind: 'docx' | 'pptx'): Promise<boolean>
 export async function saveOfficeAt(id: string, place: Place): Promise<boolean> {
   const kind = place.kind === 'pptx' ? 'pptx' : 'docx';
   const { okToSave } = await import('./losses');
-  const { writePlace, forgetPlace } = await import('../app/native');
+  const { writePlace, forgetPlace, rememberRecent } = await import('../app/native');
   if (!(await okToSave(id, (await import('./origin')).originOf(id)?.shown ?? controller.get(id).name))) { void forgetPlace(place); return false; }
   const version = drawings.version(id), rev = controller.current(id);
   let bytes: Uint8Array, notes: string[] = [];
@@ -201,6 +201,8 @@ export async function saveOfficeAt(id: string, place: Place): Promise<boolean> {
   let path: string;
   try {
     if (kind === 'docx') bytes = await wordBytes(id); else ({ bytes, notes } = await pptBytes(id));
+    const bad = (await import('./check-package')).brokenPart(bytes, kind);
+    if (bad) throw new Error(t('it was checked before saving and kept as it was ({why})', { why: bad }));
     path = await writePlace(place, bytes, got);
   } catch (e) { void forgetPlace(place); toast(notSaved(e), 'bad'); return false; }
   const shown = path.split(/[\\/]/).pop() ?? path;
@@ -214,19 +216,26 @@ export async function saveOfficeAt(id: string, place: Place): Promise<boolean> {
   drawings.markSaved(id, version);
   if (controller.current(id).id === rev.id) controller.get(id).savedRevisionId = rev.id;
   await A.savedElsewhere(id);
+  rememberRecent([{ name: shown, bytes: new Uint8Array(), path }]);
   toast([t('Saved to {path}.', { path }), ...notes].join(' '), notes.length ? 'bad' : undefined);
   return true;
 }
 
+/** Whether the work can still be the kind of file it was opened from: not once its Write text was removed, or its slides
+ *  were made a plain PDF. */
+export async function canSaveBack(id: string): Promise<boolean> {
+  const o = (await import('./origin')).originOf(id);
+  if (!o) return false;
+  if (o.kind === 'docx') return !!flowFrame(drawings.allPages(id).get(0));
+  return o.kind !== 'pptx' || Array.from({ length: controller.current(id).pageCount }, (_, i) => drawings.page(id, i)).some(p => p.slide);
+}
+
 export async function saveBack(id: string): Promise<boolean> {
-  const { originOf, saveOffice, forgetOrigin } = await import('./origin');
+  const { originOf, saveOffice } = await import('./origin');
   const { docLosses } = await import('./losses');
   const o = originOf(id);
   if (!o) return false;
-  /* a document that was turned into something else (Write text removed, slides made a plain PDF) cannot go back */
-  const flow = flowFrame(drawings.allPages(id).get(0));
-  if (o.kind === 'docx' && !flow) { forgetOrigin(id); return false; }
-  if (o.kind === 'pptx' && !Array.from({ length: controller.current(id).pageCount }, (_, i) => drawings.page(id, i)).some(p => p.slide)) { forgetOrigin(id); return false; }
+  if (!(await canSaveBack(id))) return false;
   const version = drawings.version(id), rev = controller.current(id);
   let bytes: Uint8Array, notes: string[] = [];
   /* (a file PDFBrick could not write back is said, never left to fail without a word) */
@@ -238,6 +247,7 @@ export async function saveBack(id: string): Promise<boolean> {
   /* saved as it was when the bytes were made: a change typed while it was writing stays unsaved */
   drawings.markSaved(id, version);
   if (controller.current(id).id === rev.id) controller.get(id).savedRevisionId = rev.id;
+  await (await import('../app/actions')).savedElsewhere(id);
   if (notes.length) toast(notes.join(' '), 'bad');
   return true;
 }
