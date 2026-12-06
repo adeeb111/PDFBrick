@@ -81,6 +81,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.inputs.tag }}
         run: |
           New-Item -ItemType Directory -Force src-tauri/target/release | Out-Null
           gh release download store-signing --pattern pdfbrick.exe --dir src-tauri/target/release --clobber
@@ -92,7 +93,7 @@ jobs:
           "signed by $($s.SignerCertificate.Subject)"
           # and it is this release's app: the version in the file is the tag's
           $v = (Get-Item src-tauri/target/release/pdfbrick.exe).VersionInfo.ProductVersion
-          $tagv = node -p "require('./src-tauri/tauri.conf.json').version"
+          $tagv = $env:TAG.TrimStart('v')
           if (-not $v.StartsWith($tagv)) { throw "pdfbrick.exe is version $v, the tag is $tagv" }
       - name: Setup card pictures (shown instead of the installer wizard)
         shell: pwsh

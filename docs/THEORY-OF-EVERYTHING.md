@@ -86,7 +86,8 @@ their details), camera RAW, Photoshop, 3D models, DICOM, CAD drawings, maps, ban
   It opens and saves Word files.
 - **Sheets** (`sheet.ts`, `formula.ts`, `sheet-io.ts`): a grid with formulas (=SUM, =IF, =VLOOKUP …) and charts. Only
   the rows on screen are drawn, so big sheets stay fast. Opens and saves Excel and CSV.
-- **Slides** (`pptx-io.ts`): each slide is a PDF page with editable drawings on it, saved to and from PowerPoint.
+- **Slides** (`pptx-io.ts`): each slide is a page of text boxes, pictures, tables and charts on its layout and master,
+  saved to and from PowerPoint as those, not as pictures.
 - `losses.ts` tells you, when a file opens and again before it is saved, what an Office file holds that these basic
   editors do not keep, so nothing is lost without a word.
 
@@ -95,8 +96,8 @@ their details), camera RAW, Photoshop, 3D models, DICOM, CAD drawings, maps, ban
 Rebuild reads a PDF into a simple model (paragraphs with their formatting, tables found from aligned text, pictures
 with their positions) and writes it as Word, PowerPoint or Excel. It runs offline.
 
-Word and web pages **to** PDF use
-Microsoft Office or LibreOffice on the PC (`src-tauri/src/office.rs`), which is why that one needs the Windows app.
+Word, PowerPoint and Excel **to** PDF use Microsoft Office or LibreOffice when the PC has one
+(`src-tauri/src/office.rs`). Without it, and in PDFBrick Web, PDFBrick lays the pages out itself (`office/own-pdf.ts`).
 
 ### 4.7 Draw (`src/draw/`)
 
@@ -180,11 +181,13 @@ Arabic (right to left everywhere, Sheets included), Bengali and Simplified Chine
 |---|---|---|
 | Your files | Never | Never |
 | Account, analytics, telemetry | None | None (no cookies either) |
-| Update checks | None | The browser fetches the newest app when you are online |
+| Text you send with the Assistant | To the AI service you set up, after you see it and press Send | Not there |
+| Update checks | Only when you press Check for updates | The browser fetches the newest app when you are online |
 | OCR language data | Built in | Fetched once per language from pdfbrick.com |
 | Links you click | Open in your browser | Normal links |
 
-The Windows app's window is locked down: its content rules allow no outside address, and it has no network or shell
+The Windows app's window is locked down: its content rules allow one outside address, GitHub's, for
+Check for updates, and it has no network or shell
 permission (`src-tauri/capabilities/default.json`). Files come in only through the open window, drag and drop or the
 right-click menu.
 
@@ -198,7 +201,7 @@ right-click menu.
 
 ## 8. Honest limits
 
-- Word and web pages to PDF need the Windows app (they use Office or LibreOffice on the PC).
+- Web pages to PDF need the Windows app. Word and PowerPoint to PDF without Office can come out a little different.
 - PDF to Word rebuilds the text; complex layouts can come out different from the original.
 - OCR reads clean, straight scans best; handwriting and very small print may come out wrong.
 - A drawn signature is a picture. For a signature that proves who signed, use a certificate.

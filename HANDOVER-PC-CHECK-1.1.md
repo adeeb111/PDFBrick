@@ -41,11 +41,11 @@ npx tauri build
 The installer lands in `src-tauri\target\release\bundle\nsis\`. It is unsigned: Smart App Control or SmartScreen may
 block it on this PC, which is expected here (signing is a separate step).
 
-## What is new in 1.1 (107 commits since 1.0.0)
+## What is new in 1.1 (since 1.0.0)
 
 | Area | What to know |
 |---|---|
-| Text | 37 languages; Indic, Burmese and Khmer copy, search and read aloud as they read; OCR in 26 languages |
+| Text | 37 languages; Indic, Burmese and Khmer copy, search and read aloud as they read; OCR in those 37; the app itself is in 6 |
 | Saving | Every edit is checked against the page it changed; reorder keeps inherited page settings |
 | Inspect | Structure, Font Doctor, Earlier versions (saves inside one PDF), Size (what takes the space), Preflight |
 | Forms | XFA detected; answers in and out as JSON, CSV, XFDF, FDF |

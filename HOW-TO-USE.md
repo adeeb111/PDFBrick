@@ -13,7 +13,7 @@ You can use PDFBrick two ways:
 | Where | Windows 10 or 11, 64-bit | Any current browser, at pdfbrick.com/app |
 | Install | One file, no admin password | Nothing to install |
 | Offline | Always | After the first visit |
-| Only here | Office and web pages to PDF, printing, watched folders, search your folders | Works on phones and Macs |
+| Only here | Web pages to PDF, the Assistant, printing, watched folders, search your folders | Works on phones and Macs |
 
 ## First start
 
@@ -64,7 +64,7 @@ Diagrams, network maps and sketches, on a blank page or on top of a PDF.
 
 ## Tools
 
-79 tools in groups: organise pages, convert, compress, secure, sign, OCR, stamps, forms and more.
+80 tools in groups: organise pages, convert, compress, secure, sign, OCR, stamps, forms and more.
 
 1. Open the file.
 2. Pick the tool (or type its name in Search).
@@ -141,7 +141,7 @@ The full list is in **Settings → Keyboard shortcuts**.
 
 ## Privacy
 
-- Your files never leave your device.
+- Your files never leave your device. Text you send with the Assistant does, after you see it and press Send.
 - No account, no ads, no cookies, no analytics.
 - The Windows app makes no network calls of its own. **Check for updates** asks GitHub for the newest version only
   when you press it. PDFBrick Web fetches OCR data once per language the first time you read text from a scan.
@@ -150,7 +150,8 @@ The full list is in **Settings → Keyboard shortcuts**.
 
 **Is it free?** Yes, and open source (Apache-2.0).
 
-**Do I need Microsoft Office?** No. Only Word and web pages *to* PDF use Office or LibreOffice, in the Windows app.
+**Do I need Microsoft Office?** No. Word, PowerPoint and Excel *to* PDF use Office or LibreOffice when the PC has one;
+without, PDFBrick lays the pages out itself.
 
 **How do I update?** Settings → About → **Check for updates**. A newer version opens pdfbrick.com to download it.
 

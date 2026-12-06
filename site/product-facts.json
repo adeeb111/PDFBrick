@@ -4,7 +4,7 @@
   "@id": "https://pdfbrick.com/#software",
   "name": "PDFBrick",
   "url": "https://pdfbrick.com/",
-  "description": "Free, open-source PDF editor and office workspace for Windows and the browser: 79 PDF tools plus documents, sheets, slides and drawings, done on your own device.",
+  "description": "Free, open-source PDF editor and office workspace for Windows and the browser: 80 PDF tools plus documents, sheets, slides and drawings, done on your own device.",
   "softwareVersion": "1.0.0",
   "operatingSystem": "Windows 10, Windows 11, Web browser",
   "applicationCategory": "BusinessApplication",
@@ -28,7 +28,7 @@
     "priceCurrency": "USD"
   },
   "featureList": [
-    "79 PDF tools: merge, split, compress, convert, sign, fill forms, redact, OCR, passwords, page numbers and more.",
+    "80 PDF tools: merge, split, compress, convert, sign, fill forms, redact, OCR, passwords, page numbers and more.",
     "Write, Sheets and Slides: documents, spreadsheets with formulas and charts, and presentations, saved as PDF, Word, Excel or PowerPoint.",
     "Draw: diagrams, network maps and sketches, on their own or on a PDF.",
     "Scan paper with a phone camera into a clean PDF.",

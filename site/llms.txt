@@ -1,6 +1,6 @@
 # PDFBrick
 
-> Free, open-source PDF editor and office workspace for Windows and the browser: 79 PDF tools plus documents, sheets, slides and drawings, done on your own device.
+> Free, open-source PDF editor and office workspace for Windows and the browser: 80 PDF tools plus documents, sheets, slides and drawings, done on your own device.
 
 Publisher-provided reference links. Version: 1.0.0 (stable release). Reviewed: 2026-12-02.
 
