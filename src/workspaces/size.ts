@@ -35,8 +35,9 @@ export async function mountSize(body: HTMLElement, still: () => boolean) {
   const bar = (n: number, of: number) => `<span class="szbar" aria-hidden="true"><i style="width:${Math.max(1, (n / of) * 100).toFixed(1)}%"></i></span>`;
   /* the fixes that apply, biggest saving first */
   const fixes: { id: string; label: string; save: number }[] = [];
-  const shrinkable = r.pictures.filter(p => p.w * p.h > 1_500_000 || (p.bytes > 300 << 10 && !/DCT/.test(p.filter)));
-  if (r.parts.pictures > 200 << 10 && shrinkable.length) fixes.push({ id: 'shrink', label: t('Shrink pictures'), save: r.parts.pictures * 0.5 });
+  /* (only what Compress can shrink: JPEG 2000, fax and JBIG2 pictures stay as they are) */
+  const shrink = r.pictures.reduce((n, p) => n + p.saves, 0);
+  if (shrink > 100 << 10) fixes.push({ id: 'shrink', label: t('Shrink pictures'), save: shrink });
   if (r.parts.earlier + r.parts.unused > 50 << 10) fixes.push({ id: 'tidy', label: t('Remove earlier saves and unused parts'), save: r.parts.earlier + r.parts.unused });
   if (r.parts.thumbnails > 20 << 10) fixes.push({ id: 'thumbs', label: t('Remove page thumbnails'), save: r.parts.thumbnails });
   if (r.parts.attachments > 0) fixes.push({ id: 'attach', label: tn(r.attachments.length || 1, 'Remove the attached file', 'Remove the {n} attached files'), save: r.parts.attachments });

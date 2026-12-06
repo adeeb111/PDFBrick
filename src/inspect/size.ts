@@ -4,9 +4,10 @@
 import { PDFDocument, PDFDict, PDFArray, PDFName, PDFRef, PDFStream, PDFRawStream, PDFNumber, PDFString, PDFHexString, type PDFObject } from 'pdf-lib';
 import { scanFile } from './structure-scan';
 import { drawnOf } from './preflight';
+import { shrinkable, saving } from '../core/shrinkable';
 
 export type Kind = 'pictures' | 'fonts' | 'content' | 'forms' | 'attachments' | 'thumbnails' | 'metadata' | 'earlier' | 'unused' | 'other';
-export interface Picture { ref: string; w: number; h: number; bytes: number; filter: string; pages: number[] }
+export interface Picture { ref: string; w: number; h: number; bytes: number; filter: string; pages: number[]; /** about what Compress would save on it */ saves: number }
 export interface Font { name: string; bytes: number; subset: boolean }
 export interface SizeReport { total: number; parts: Record<Kind, number>; pictures: Picture[]; fonts: Font[]; attachments: { name: string; bytes: number }[] }
 
@@ -21,12 +22,12 @@ export async function sizeOfFile(bytes: Uint8Array): Promise<SizeReport> {
   const mark = (o: PDFObject | undefined, k: Kind) => { if (o instanceof PDFRef && !kind.has(o.toString())) kind.set(o.toString(), k); };
 
   /* reachable from the trailer: everything else is unused */
-  const seen = new Set<string>(), stack: PDFObject[] = [];
+  const seen = new Set<string>(), stack: PDFObject[] = [], specs = new Set<PDFDict>();
   for (const r of [ctx.trailerInfo.Root, ctx.trailerInfo.Info, ctx.trailerInfo.Encrypt]) if (r) stack.push(r as PDFObject);
   while (stack.length) {
     const o = stack.pop()!;
     if (o instanceof PDFRef) { const k = o.toString(); if (seen.has(k)) continue; seen.add(k); const v = ctx.lookup(o); if (v) stack.push(v); }
-    else if (o instanceof PDFDict) for (const [, v] of o.entries()) stack.push(v);
+    else if (o instanceof PDFDict) { if (look(o.get(PDFName.of('EF'))) instanceof PDFDict) specs.add(o); for (const [, v] of o.entries()) stack.push(v); }
     else if (o instanceof PDFArray) for (const v of o.asArray()) stack.push(v);
     else if (o instanceof PDFStream) for (const [, v] of o.dict.entries()) stack.push(v);
   }
@@ -56,7 +57,9 @@ export async function sizeOfFile(bytes: Uint8Array): Promise<SizeReport> {
       /* a soft mask is part of its picture */
       const sm = d.get(PDFName.of('SMask')); if (sm instanceof PDFRef) kind.set(sm.toString(), 'pictures');
       const f = d.get(PDFName.of('Filter'));
-      pictures.push({ ref: key, w: num(d.get(PDFName.of('Width'))), h: num(d.get(PDFName.of('Height'))), bytes: sizeOf(o) + (sm instanceof PDFRef && ctx.lookup(sm) ? sizeOf(ctx.lookup(sm)!) : 0), filter: (f instanceof PDFArray ? f.asArray().map(x => x.toString()).join(' ') : f?.toString() ?? '').replace(/\//g, ''), pages: [...(onPages.get(key) ?? [])] });
+      pictures.push({ ref: key, w: num(d.get(PDFName.of('Width'))), h: num(d.get(PDFName.of('Height'))), saves: 0, bytes: sizeOf(o) + (sm instanceof PDFRef && ctx.lookup(sm) ? sizeOf(ctx.lookup(sm)!) : 0), filter: (f instanceof PDFArray ? f.asArray().map(x => x.toString()).join(' ') : f?.toString() ?? '').replace(/\//g, ''), pages: [...(onPages.get(key) ?? [])] });
+      const can = o instanceof PDFRawStream ? shrinkable(d, ctx) : null;
+      if (can) pictures[pictures.length - 1].saves = saving(can, (o as PDFRawStream).contents.length);
     } else if (o instanceof PDFStream && sub === '/Form') mark(ref, 'forms');
     else if (type === '/FontDescriptor') {
       const ff = d.get(PDFName.of('FontFile')) ?? d.get(PDFName.of('FontFile2')) ?? d.get(PDFName.of('FontFile3'));
@@ -67,11 +70,16 @@ export async function sizeOfFile(bytes: Uint8Array): Promise<SizeReport> {
       }
       mark(ref, 'fonts');
     } else if (type === '/Font') mark(ref, 'fonts');
-    else if (type === '/EmbeddedFile' || (o instanceof PDFStream && d.get(PDFName.of('Params')) && type !== '/XObject')) mark(ref, 'attachments');
-    else if (type === '/Filespec') {
-      const ef = look(d.get(PDFName.of('EF'))), f = ef instanceof PDFDict ? ef.get(PDFName.of('F')) ?? ef.get(PDFName.of('UF')) : undefined, file = f instanceof PDFRef ? ctx.lookup(f) : undefined;
-      if (f instanceof PDFRef && file) { kind.set(f.toString(), 'attachments'); const nm = d.lookup(PDFName.of('UF')) ?? d.lookup(PDFName.of('F')); attachments.push({ name: nm instanceof PDFString || nm instanceof PDFHexString ? nm.decodeText() : '?', bytes: sizeOf(file) }); }
-    }
+  }
+  /* attached files are the ones a file description leads to. (A form's XFA parts are marked as embedded files too, but
+     nothing attaches them: they are the form.) */
+  for (const d of specs) {
+    const ef = look(d.get(PDFName.of('EF'))) as PDFDict, files = new Set(ef.values().filter((f): f is PDFRef => f instanceof PDFRef && !!ctx.lookup(f)));
+    const own = [...files].filter(f => kind.get(f.toString()) !== 'attachments');
+    if (!own.length) continue;
+    for (const f of own) kind.set(f.toString(), 'attachments');
+    const nm = look(d.get(PDFName.of('UF')) ?? d.get(PDFName.of('F')));
+    attachments.push({ name: nm instanceof PDFString || nm instanceof PDFHexString ? nm.decodeText() : '?', bytes: own.reduce((n, f) => n + sizeOf(ctx.lookup(f)!), 0) });
   }
   /* streams' sizes are as written; other objects' are estimates (packed in an object stream they take less), kept
      apart so that only the estimates give way when they pass the file's size */
