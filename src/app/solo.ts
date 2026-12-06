@@ -11,7 +11,7 @@ type Result = { id: string; name: string; bytes: Uint8Array };
 const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 /** Tools done by hand on the page: the editor opens for them. */
-const IN_EDITOR = new Set(['annotate', 'organize', 'sign', 'fill-form', 'make-fillable', 'form-studio', 'redact', 'add-picture', 'crop', 'compare', 'stamp', 'factory', 'workflow', 'screenshots', 'compare-forms', 'fill-many']);
+const IN_EDITOR = new Set(['annotate', 'organize', 'sign', 'fill-form', 'make-fillable', 'form-studio', 'redact', 'add-picture', 'crop', 'compare', 'stamp', 'factory', 'workflow', 'screenshots', 'compare-forms', 'fill-many', 'form-data']);
 const DESKTOP_ONLY = new Set(['html-to-pdf']);
 
 const SHIELD = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6z"/><path d="m9 12 2 2 4-4"/></svg>';

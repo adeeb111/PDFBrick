@@ -21,14 +21,14 @@ const toPdf = (page: PDFPage, x: number, y: number, w: number, h: number) => {
 
 // ---------------------------------------------------------------- forms
 /** required: the PDF's own Required flag on the field. */
-export type FieldInfo = { name: string; kind: 'text' | 'check' | 'choice' | 'radio'; value: string; options: string[]; multiline: boolean; readOnly: boolean; required: boolean };
+export type FieldInfo = { name: string; kind: 'text' | 'check' | 'choice' | 'radio'; value: string; options: string[]; multiline: boolean; readOnly: boolean; required: boolean; on?: string };
 
 export async function formFields(bytes: Uint8Array): Promise<FieldInfo[]> {
   const form = (await load(bytes)).getForm();
   return form.getFields().flatMap((f): FieldInfo[] => {
     const name = f.getName(), readOnly = f.isReadOnly(), required = f.isRequired();
     if (f instanceof PDFTextField) return [{ name, kind: 'text', value: f.getText() ?? '', options: [], multiline: f.isMultiline(), readOnly, required }];
-    if (f instanceof PDFCheckBox) return [{ name, kind: 'check', value: f.isChecked() ? 'yes' : '', options: [], multiline: false, readOnly, required }];
+    if (f instanceof PDFCheckBox) { let on = 'Yes'; try { on = f.acroField.getOnValue()?.decodeText() ?? 'Yes'; } catch { /* the usual name */ } return [{ name, kind: 'check', value: f.isChecked() ? 'yes' : '', options: [], multiline: false, readOnly, required, on }]; }
     if (f instanceof PDFDropdown || f instanceof PDFOptionList) return [{ name, kind: 'choice', value: choiceValue(f), options: f.getOptions(), multiline: false, readOnly, required }];
     if (f instanceof PDFRadioGroup) return [{ name, kind: 'radio', value: radioValue(f), options: radioOptions(f), multiline: false, readOnly, required }];
     return [];
@@ -45,8 +45,9 @@ export async function signatureFields(bytes: Uint8Array): Promise<number> {
 /** locked: read-only fields that are written anyway (worked-out totals, which nobody types into). `unknown` lists the
  *  answers whose name is no field in this form (a misspelt name), so a caller can tell them from filled ones. */
 /** undrawn: fields whose answer no single font here can draw, saved for the viewer to draw from the value. */
-export async function fillForm(bytes: Uint8Array, values: Record<string, string>, locked: string[] = []): Promise<{ bytes: Uint8Array; changed: number; skipped: string[]; unknown: string[]; undrawn: string[] }> {
-  const doc = await load(bytes), form = doc.getForm();
+export async function fillForm(bytes: Uint8Array, values: Record<string, string>, locked: string[] = []): Promise<{ bytes: Uint8Array; changed: number; skipped: string[]; unknown: string[]; undrawn: string[]; plain: boolean }> {
+  /* (pdf-lib takes an XFA part out as soon as the form is read: what kind it was is noted first) */
+  const doc = await load(bytes), X = await import('../forms/xfa'), wasXfa = X.xfaKind(doc), form = doc.getForm();
   let changed = 0;
   // answers a field cannot take (not one of its choices, longer than it allows) are listed, and the rest still saved
   const skipped: string[] = [];
@@ -57,7 +58,7 @@ export async function fillForm(bytes: Uint8Array, values: Record<string, string>
     if (v === undefined || (f.isReadOnly() && !locked.includes(name))) continue;
     try {
       if (f instanceof PDFTextField) { if ((f.getText() ?? '') !== v) { f.setText(v || undefined); changed++; } }
-      else if (f instanceof PDFCheckBox) { const on = /^(yes|true|on|1|x|checked)$/i.test(v.trim()); if (on !== f.isChecked()) { if (on) f.check(); else f.uncheck(); changed++; } }
+      else if (f instanceof PDFCheckBox) { const own = (() => { try { return [f.acroField.getOnValue()?.decodeText()].filter((x): x is string => !!x); } catch { return []; } })(); const on = /^(yes|true|on|1|x|checked)$/i.test(v.trim()) || own.includes(v.trim()); if (on !== f.isChecked()) { if (on) f.check(); else f.uncheck(); changed++; } }
       else if (f instanceof PDFDropdown || f instanceof PDFOptionList) {
         // a list where several can be chosen takes them one per line
         const items = v ? choiceItems(f, v) : [];
@@ -89,7 +90,10 @@ export async function fillForm(bytes: Uint8Array, values: Record<string, string>
       for (const w of f.acroField.getWidgets()) w.dict.delete(PDFName.of('AP'));
     }
   }
-  return { bytes: await doc.save({ updateFieldAppearances: false }), changed, skipped, unknown, undrawn };
+  /* a static XFA form keeps a second copy of the answers that Acrobat shows instead: with answers changed, that part
+     goes, so every reader shows the ones filled in here */
+  const plain = changed > 0 && wasXfa === 'static';
+  return { bytes: await doc.save({ updateFieldAppearances: false }), changed, skipped, unknown, undrawn, plain };
 }
 
 /** Scripts whose letters change shape with their neighbours: pdf-lib draws letters one by one, so these are not

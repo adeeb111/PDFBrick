@@ -16,6 +16,8 @@ export interface Scan {
   earlier: number;
   /* "n g" of a linearized file's hint streams (found by their place in the file, not by a reference) */
   hints: Set<string>;
+  /* where each earlier save ends: the file cut there is that version, as it was then (oldest first) */
+  versions: number[];
 }
 
 /* the entries of a cross-reference stream: free (type 0) or not, by object number; none when it cannot be read */
@@ -83,7 +85,9 @@ export function scanFile(bytes: Uint8Array): Scan {
   }
   /* the cross-reference sections, newest first, by startxref and each one's /Prev */
   const sections: { table: boolean; at: number }[] = [];
-  let off = +(/startxref\s+(\d+)\s*%%EOF\s*$/.exec(text.slice(-2048))?.[1] ?? NaN);
+  /* the last complete save (anything after it, padding or a save cut short, is not one) */
+  const ends = [...text.matchAll(/startxref\s+(\d+)\s*%%EOF/g)].filter(m => { const o = +m[1]; return o > 0 && o < text.length && (text.startsWith('xref', o) || /^\d+\s+\d+\s+obj\b/.test(text.slice(o, o + 40))); });
+  let off = ends.length ? +ends[ends.length - 1][1] : NaN;
   const seen = new Set<number>();
   while (Number.isFinite(off) && off > 0 && off < text.length && !seen.has(off) && sections.length < 500) {
     seen.add(off);
@@ -121,5 +125,12 @@ export function scanFile(bytes: Uint8Array): Scan {
   const hints = new Set<string>();
   const h = /\/H\s*\[\s*(\d+)/.exec(head)?.[1];
   if (linear && h) { const k = at.get(+h); if (k) hints.add(k); }
-  return { version, saves, packed, freed, replaced, earlier, hints };
+  /* each save ends with startxref, its section's place and %%EOF; one whose section is in the chain is a version
+     (a linearized file's first-page section, which points at 0, is not) */
+  const chain = new Set(sections.map(x => x.at)), versions: number[] = [];
+  for (const m of text.matchAll(/startxref\s+(\d+)\s+%%EOF[ \t]*(\r\n|\r|\n)?/g)) {
+    const end = m.index! + m[0].length;
+    if (+m[1] > 0 && chain.has(+m[1]) && /[^\s\0]/.test(text.slice(end))) versions.push(end);
+  }
+  return { version, saves, packed, freed, replaced, earlier, hints, versions };
 }

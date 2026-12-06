@@ -39,10 +39,11 @@ export async function openFormStudio() {
     <div class="fhead"><h2>${esc(t('Form Studio'))} <span class="pname">${esc(controller.get(id).name)}</span></h2><span class="grow"></span>
       <button class="secondary press" data-suggest title="${esc(t('Turn blank lines (____) and boxes (☐) into fields'))}">${esc(t('Suggest fields'))}</button>
       <div class="menuwrap"><button class="secondary press" data-data aria-haspopup="menu">${esc(t('Answers'))}</button><div class="menu fdmenu" role="menu" hidden>
-        <button role="menuitem" data-imp>${row('import', t('Bring in answers'), t('From JSON, CSV or XFDF'))}</button>
+        <button role="menuitem" data-imp>${row('import', t('Bring in answers'), t('From JSON, CSV, XFDF or FDF'))}</button>
         <button role="menuitem" data-exp="json">${row('code', t('Save answers as JSON'), t('Field names and answers'))}</button>
         <button role="menuitem" data-exp="csv">${row('sheet', t('Save answers as CSV'), t('Opens in Excel'))}</button>
-        <button role="menuitem" data-exp="xfdf">${row('export', t('Save answers as XFDF'), t('For other PDF programs'))}</button></div></div>
+        <button role="menuitem" data-exp="xfdf">${row('export', t('Save answers as XFDF'), t('For other PDF programs'))}</button>
+        <button role="menuitem" data-exp="fdf">${row('export', t('Save answers as FDF'), t('For older PDF programs'))}</button></div></div>
     </div>
     <div class="ftools" role="radiogroup" aria-label="${esc(t('Place a field'))}">${TOOLS.map(([v, l]) => `<label><input type="radio" name="ftool" value="${v}"${v === tool ? ' checked' : ''}><span>${esc(t(l))}</span></label>`).join('')}</div>
     <div class="fbody">
@@ -221,7 +222,7 @@ export async function openFormStudio() {
     const t = e.target as HTMLElement; menu.hidden = true;
     if (t.closest('[data-imp]')) {
       const { pickFiles } = await import('../app/actions');
-      const [file] = await pickFiles('.json,.csv,.xfdf,.xml', false);
+      const [file] = await pickFiles('.json,.csv,.xfdf,.xml,.fdf', false);
       if (!file) return;
       try {
         const { readAnswers } = await import('./data');
@@ -235,8 +236,8 @@ export async function openFormStudio() {
     const D = await import('./data');
     const answers = Object.fromEntries(fields.map(f => [f.name, imported?.[f.name] ?? f.value]));
     const stem = controller.get(id).name.replace(/\.pdf$/i, '');
-    const text = kind === 'json' ? D.toJson(answers) : kind === 'csv' ? D.toCsv([answers]) : D.toXfdf(answers, controller.get(id).name);
-    download(`${stem} answers.${kind}`, new TextEncoder().encode(text), kind === 'json' ? 'application/json' : kind === 'csv' ? 'text/csv' : 'application/xml');
+    const text = kind === 'json' ? D.toJson(answers) : kind === 'csv' ? D.toCsv([answers]) : kind === 'fdf' ? (await import('./xfa')).toFdf(answers, controller.get(id).name, Object.fromEntries(fields.map(f => [f.name, { kind: f.kind === 'check' ? 'check' as const : f.kind === 'radio' ? 'radio' as const : f.kind === 'choice' ? 'choice' as const : 'text' as const }]))) : D.toXfdf(answers, controller.get(id).name);
+    download(`${stem} answers.${kind}`, kind === 'fdf' ? Uint8Array.from(text, c => c.charCodeAt(0) & 255) : new TextEncoder().encode(text), kind === 'json' ? 'application/json' : kind === 'csv' ? 'text/csv' : kind === 'fdf' ? 'application/vnd.fdf' : 'application/xml');
   });
 
   // ---------------------------------------------------------------- close and save

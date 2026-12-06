@@ -1,0 +1,110 @@
+/* Why a PDF is as big as it is: its bytes by kind (pictures, fonts, page content, drawings kept as forms, attached
+   files, page thumbnails, metadata, earlier saves, objects nothing uses), and its biggest pictures and fonts. Read
+   only; the fixes are the ordinary tools (Compress, cleaning out what is unused). */
+import { PDFDocument, PDFDict, PDFArray, PDFName, PDFRef, PDFStream, PDFRawStream, PDFNumber, PDFString, PDFHexString, type PDFObject } from 'pdf-lib';
+import { scanFile } from './structure-scan';
+import { drawnOf } from './preflight';
+
+export type Kind = 'pictures' | 'fonts' | 'content' | 'forms' | 'attachments' | 'thumbnails' | 'metadata' | 'earlier' | 'unused' | 'other';
+export interface Picture { ref: string; w: number; h: number; bytes: number; filter: string; pages: number[] }
+export interface Font { name: string; bytes: number; subset: boolean }
+export interface SizeReport { total: number; parts: Record<Kind, number>; pictures: Picture[]; fonts: Font[]; attachments: { name: string; bytes: number }[] }
+
+const num = (o: PDFObject | undefined) => (o instanceof PDFNumber ? o.asNumber() : 0);
+/* an object's size in the file, near enough: a stream's content and its dictionary, or the object as written */
+const sizeOf = (o: PDFObject) => (o instanceof PDFRawStream ? o.contents.length + o.dict.toString().length + 30 : o.toString().length + 20);
+
+export async function sizeOfFile(bytes: Uint8Array): Promise<SizeReport> {
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true, throwOnInvalidObject: false });
+  const ctx = doc.context, kind = new Map<string, Kind>(), parts = Object.fromEntries((['pictures', 'fonts', 'content', 'forms', 'attachments', 'thumbnails', 'metadata', 'earlier', 'unused', 'other'] as Kind[]).map(k => [k, 0])) as Record<Kind, number>;
+  const look = (o: PDFObject | undefined) => (o instanceof PDFRef ? ctx.lookup(o) : o);
+  const mark = (o: PDFObject | undefined, k: Kind) => { if (o instanceof PDFRef && !kind.has(o.toString())) kind.set(o.toString(), k); };
+
+  /* reachable from the trailer: everything else is unused */
+  const seen = new Set<string>(), stack: PDFObject[] = [];
+  for (const r of [ctx.trailerInfo.Root, ctx.trailerInfo.Info, ctx.trailerInfo.Encrypt]) if (r) stack.push(r as PDFObject);
+  while (stack.length) {
+    const o = stack.pop()!;
+    if (o instanceof PDFRef) { const k = o.toString(); if (seen.has(k)) continue; seen.add(k); const v = ctx.lookup(o); if (v) stack.push(v); }
+    else if (o instanceof PDFDict) for (const [, v] of o.entries()) stack.push(v);
+    else if (o instanceof PDFArray) for (const v of o.asArray()) stack.push(v);
+    else if (o instanceof PDFStream) for (const [, v] of o.dict.entries()) stack.push(v);
+  }
+
+  /* what each page uses: its content, thumbnails; the pages each picture is drawn on, followed through the content */
+  let onPages = new Map<string, Set<number>>();
+  try { if (!doc.isEncrypted) onPages = (await drawnOf(doc)).pictures; } catch { /* pages left out */ }
+  const masks = new Set<string>(), thumbs = new Set<string>();
+  doc.getPages().forEach((p, i) => {
+    const c = p.node.get(PDFName.of('Contents'));
+    if (c instanceof PDFRef) mark(c, 'content'); else if (c instanceof PDFArray) for (const x of c.asArray()) mark(x, 'content');
+    const th = p.node.get(PDFName.of('Thumb')); mark(th, 'thumbnails'); if (th instanceof PDFRef) thumbs.add(th.toString());
+    void i;
+  });
+  mark(doc.catalog.get(PDFName.of('Metadata')), 'metadata');
+
+  const pictures: Picture[] = [], fonts: Font[] = [], attachments: SizeReport['attachments'] = [];
+  for (const [ref, o] of ctx.enumerateIndirectObjects()) {
+    const key = ref.toString(), d = o instanceof PDFStream ? o.dict : o instanceof PDFDict ? o : null;
+    if (!d) continue;
+    const type = d.get(PDFName.of('Type'))?.toString(), sub = d.get(PDFName.of('Subtype'))?.toString();
+    if (o instanceof PDFStream && sub === '/Image') {
+      /* (a thumbnail is counted with thumbnails, a soft mask with its picture, a picture nothing uses with unused parts) */
+      if (thumbs.has(key)) continue;
+      const sm0 = d.get(PDFName.of('SMask')); if (sm0 instanceof PDFRef) masks.add(sm0.toString());
+      mark(ref, 'pictures');
+      /* a soft mask is part of its picture */
+      const sm = d.get(PDFName.of('SMask')); if (sm instanceof PDFRef) kind.set(sm.toString(), 'pictures');
+      const f = d.get(PDFName.of('Filter'));
+      pictures.push({ ref: key, w: num(d.get(PDFName.of('Width'))), h: num(d.get(PDFName.of('Height'))), bytes: sizeOf(o) + (sm instanceof PDFRef && ctx.lookup(sm) ? sizeOf(ctx.lookup(sm)!) : 0), filter: (f instanceof PDFArray ? f.asArray().map(x => x.toString()).join(' ') : f?.toString() ?? '').replace(/\//g, ''), pages: [...(onPages.get(key) ?? [])] });
+    } else if (o instanceof PDFStream && sub === '/Form') mark(ref, 'forms');
+    else if (type === '/FontDescriptor') {
+      const ff = d.get(PDFName.of('FontFile')) ?? d.get(PDFName.of('FontFile2')) ?? d.get(PDFName.of('FontFile3'));
+      if (ff instanceof PDFRef && ctx.lookup(ff)) {
+        kind.set(ff.toString(), 'fonts');
+        const raw = (d.get(PDFName.of('FontName')) as PDFName | undefined)?.decodeText() ?? '';
+        fonts.push({ name: raw.replace(/^[A-Z]{6}\+/, '') || '?', bytes: sizeOf(ctx.lookup(ff)!), subset: /^[A-Z]{6}\+/.test(raw) });
+      }
+      mark(ref, 'fonts');
+    } else if (type === '/Font') mark(ref, 'fonts');
+    else if (type === '/EmbeddedFile' || (o instanceof PDFStream && d.get(PDFName.of('Params')) && type !== '/XObject')) mark(ref, 'attachments');
+    else if (type === '/Filespec') {
+      const ef = look(d.get(PDFName.of('EF'))), f = ef instanceof PDFDict ? ef.get(PDFName.of('F')) ?? ef.get(PDFName.of('UF')) : undefined, file = f instanceof PDFRef ? ctx.lookup(f) : undefined;
+      if (f instanceof PDFRef && file) { kind.set(f.toString(), 'attachments'); const nm = d.lookup(PDFName.of('UF')) ?? d.lookup(PDFName.of('F')); attachments.push({ name: nm instanceof PDFString || nm instanceof PDFHexString ? nm.decodeText() : '?', bytes: sizeOf(file) }); }
+    }
+  }
+  /* streams' sizes are as written; other objects' are estimates (packed in an object stream they take less), kept
+     apart so that only the estimates give way when they pass the file's size */
+  const loose = Object.fromEntries(Object.keys(parts).map(k => [k, 0])) as Record<Kind, number>;
+  let scan: ReturnType<typeof scanFile> | null = null;
+  try { scan = scanFile(bytes); } catch { /* the file's own bytes could not be followed */ }
+  const freed = (key: string) => !!scan?.freed.has(key.replace(/ R$/, ''));
+  for (const [ref, o] of ctx.enumerateIndirectObjects()) {
+    const key = ref.toString(), k: Kind = freed(key) ? 'earlier' : !seen.has(key) ? 'unused' : kind.get(key) ?? 'other';
+    if (o instanceof PDFRawStream) parts[k] += sizeOf(o); else loose[k] += sizeOf(o);
+  }
+  /* earlier saves: the objects a later save replaced or deleted, still written in the file */
+  try {
+    const s = scan!, text = new TextDecoder('latin1').decode(bytes);
+    for (const m of text.matchAll(/(?:^|[\s>\]])(\d{1,10})\s+(\d{1,5})\s+obj\b/g)) {
+      const k = `${+m[1]} ${+m[2]}`;
+      /* (a deleted object is counted above, from the document; only earlier copies of changed ones here) */
+      if (!s.replaced.has(k)) continue;
+      const end = text.indexOf('endobj', m.index!);
+      if (end > 0) parts.earlier += end - m.index!;
+    }
+    /* (the newest copy of a changed object is the one in use: counted above, so taken out here) */
+    for (const k of s.replaced) { const o = ctx.lookup(PDFRef.of(+k.split(' ')[0], +k.split(' ')[1])); if (o) parts.earlier -= sizeOf(o); }
+    parts.earlier = Math.max(0, parts.earlier);
+  } catch { /* the file's own bytes could not be followed: no earlier saves counted */ }
+  const fixed = Object.values(parts).reduce((a, b) => a + b, 0), est = Object.values(loose).reduce((a, b) => a + b, 0);
+  const k = est > 0 ? Math.min(1, Math.max(0, bytes.length - fixed) / est) : 1;
+  for (const x of Object.keys(parts) as Kind[]) parts[x] += Math.floor(loose[x] * k);
+  const counted = Object.values(parts).reduce((a, b) => a + b, 0);
+  parts.other += Math.max(0, bytes.length - counted);
+  /* (the streams themselves can pass the file's size only by rounding: the largest part gives way) */
+  if (counted > bytes.length) { const big = (Object.keys(parts) as Kind[]).sort((a, b) => parts[b] - parts[a])[0]; parts[big] = Math.max(0, parts[big] - (counted - bytes.length)); }
+  fonts.sort((a, b) => b.bytes - a.bytes);
+  const shown = pictures.filter(p => !masks.has(p.ref) && seen.has(p.ref) && !freed(p.ref)).sort((a, b) => b.bytes - a.bytes);
+  return { total: bytes.length, parts, pictures: shown, fonts, attachments };
+}

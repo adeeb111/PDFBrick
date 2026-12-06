@@ -7,7 +7,7 @@ import { investigate, type Section } from '../inspect/detective';
 import { words, diffWords, alignPages, type Part } from '../inspect/diff';
 import { t, tn, currentLang, timeOfDay } from '../i18n/i18n';
 
-type Tab = 'detective' | 'fonts' | 'structure' | 'compare' | 'files' | 'packets' | 'history' | 'imports' | 'sources';
+type Tab = 'detective' | 'preflight' | 'fonts' | 'structure' | 'size' | 'compare' | 'files' | 'packets' | 'history' | 'imports' | 'sources';
 let tab: Tab = 'detective';
 let root: HTMLElement;
 let compareSrc: { a: { name: string; bytes: Uint8Array } | null; b: { name: string; bytes: Uint8Array } | null } = { a: null, b: null };
@@ -17,7 +17,7 @@ const ICON: Record<string, string> = { ok: '<path d="m5 12 5 5 9-10"/>', note: '
 export function mountInspect(el: HTMLElement) {
   root = el;
   el.innerHTML = `<div class="tabs" role="tablist" aria-label="${esc(t('Inspect'))}">
-      <button role="tab" data-tab="detective">${esc(t('PDF Detective'))}</button><button role="tab" data-tab="fonts">${esc(t('Fonts'))}</button><button role="tab" data-tab="structure">${esc(t('Structure'))}</button><button role="tab" data-tab="compare">${esc(t('Smart compare'))}</button><button role="tab" data-tab="files">${esc(t('Compare files'))}</button><button role="tab" data-tab="packets" data-pack="network">${esc(t('Packets'))}</button><button role="tab" data-tab="history">${esc(t('Time Machine'))}</button><button role="tab" data-tab="imports">${esc(t('Imports'))}</button><button role="tab" data-tab="sources">${esc(t('Sources'))}</button></div>
+      <button role="tab" data-tab="detective">${esc(t('PDF Detective'))}</button><button role="tab" data-tab="preflight">${esc(t('Preflight'))}</button><button role="tab" data-tab="fonts">${esc(t('Fonts'))}</button><button role="tab" data-tab="structure">${esc(t('Structure'))}</button><button role="tab" data-tab="size">${esc(t('Size'))}</button><button role="tab" data-tab="compare">${esc(t('Smart compare'))}</button><button role="tab" data-tab="files">${esc(t('Compare files'))}</button><button role="tab" data-tab="packets" data-pack="network">${esc(t('Packets'))}</button><button role="tab" data-tab="history">${esc(t('Time Machine'))}</button><button role="tab" data-tab="imports">${esc(t('Imports'))}</button><button role="tab" data-tab="sources">${esc(t('Sources'))}</button></div>
     <div class="inspect"></div>`;
   el.querySelector('.tabs')!.addEventListener('click', e => { const to = (e.target as HTMLElement).closest<HTMLElement>('[data-tab]')?.dataset.tab as Tab; if (to) { tab = to; draw(); } });
   draw();
@@ -37,6 +37,8 @@ function draw() {
   else if (tab === 'compare') compare(body);
   else if (tab === 'fonts') void import('./font-doctor').then(m => m.mountFontDoctor(body, () => tab === 'fonts'));
   else if (tab === 'structure') void import('./structure').then(m => m.mountStructure(body, () => tab === 'structure'));
+  else if (tab === 'preflight') void import('./preflight').then(m => m.mountPreflight(body, () => tab === 'preflight'));
+  else if (tab === 'size') void import('./size').then(m => m.mountSize(body, () => tab === 'size'));
   else if (tab === 'files') void import('./compare-files').then(m => m.mountFiles(body));
   else if (tab === 'packets') void import('./packets').then(m => m.mountPackets(body));
   else if (tab === 'imports') void import('./imports').then(m => m.mountImports(body));
@@ -178,6 +180,7 @@ function history(body: HTMLElement) {
     if (restore) { if (!controller.restore(d.id, Number(restore))) { toast(t('A change is still running on this file; try again when it finishes.')); return; } toast(t('Went back to that version. Newer versions are still in the list.')); history(body); }
     if (cmp) { const r = d.revisions.find(x => x.id === Number(cmp))!; compareWith({ name: `${r.label} (${timeOfDay(r.at)})`, bytes: r.bytes }, { name: t('Now'), bytes: controller.current(d.id).bytes }); }
   };
+  void savedVersions(body, d.revisions[0].bytes, d.name);
   // small first-page pictures for each version
   void (async () => {
     for (const r of revs) {
@@ -189,6 +192,36 @@ function history(body: HTMLElement) {
       if (url) el.src = url;
     }
   })();
+}
+
+/* the versions saved inside the file itself (each save added to the end, as Acrobat and signing do): the file cut
+   where each save ends is that version, as it was then. Looked at, compared or opened as a copy; never changed. */
+async function savedVersions(body: HTMLElement, bytes: Uint8Array, name: string) {
+  const { scanFile } = await import('../inspect/structure-scan');
+  let ends: number[] = [];
+  try { ends = scanFile(bytes).versions; } catch { return; }
+  const box = body.querySelector('.timeline');
+  if (!ends.length || !box) return;
+  const all = [...ends, bytes.length], stem = name.replace(/\.pdf$/i, '');
+  const sec = document.createElement('section');
+  sec.className = 'saved';
+  sec.innerHTML = `<h2>${esc(t('Saved inside the file'))}</h2><p class="hint">${esc(t('Earlier saves are still inside this PDF, as they were then.'))}</p>
+    <ol>${all.map((end, i) => `<li class="${i === all.length - 1 ? 'now' : ''}"><img data-vthumb="${i}" alt=""><div><b>${esc(t('Save {n}', { n: i + 1 }))}</b><small>${Math.max(1, Math.round(end / 1024))} KB</small></div>
+      ${i === all.length - 1 ? `<span class="pill">${esc(t('As opened'))}</span>` : `<button class="secondary press" data-vcmp="${i}">${esc(t('Compare with now'))}</button><button class="secondary press" data-vopen="${i}">${esc(t('Open as a copy'))}</button>`}</li>`).join('')}</ol>`;
+  box.append(sec);
+  const cut = (i: number) => bytes.slice(0, all[i]);
+  sec.addEventListener('click', async e => {
+    const el = e.target as HTMLElement, c = el.closest<HTMLElement>('[data-vcmp]')?.dataset.vcmp, o = el.closest<HTMLElement>('[data-vopen]')?.dataset.vopen;
+    if (c != null) compareWith({ name: t('Save {n}', { n: +c + 1 }), bytes: cut(+c) }, { name: t('Now'), bytes: controller.current(state.activeDoc!).bytes });
+    if (o != null) { const { openFiles } = await import('../app/actions'); await openFiles([{ name: `${stem} (${t('save {n}', { n: +o + 1 })}).pdf`, bytes: cut(+o) }]); }
+  });
+  for (let i = 0; i < all.length; i++) {
+    const el = sec.querySelector<HTMLImageElement>(`[data-vthumb="${i}"]`);
+    const blob = await thumbOf(i === all.length - 1 ? bytes : cut(i)).catch(() => null);
+    if (!el?.isConnected) return;
+    if (blob) el.src = keepUrl(URL.createObjectURL(blob), 'thumb');
+    else el.replaceWith(Object.assign(document.createElement('span'), { className: 'pill off', textContent: t('Does not open') }));
+  }
 }
 
 // a version's little picture is made once and kept with its bytes, so coming back to Time Machine does not

@@ -22,6 +22,7 @@ pub const USAGE: &str = "PDFBrick on the command line
   pdfbrick check FILE.pdf [conditions]    checks a document (pdfbrick check --help)
   pdfbrick flow FILE.flow.json FILE.pdf   runs a workflow exported from Workflow Studio
   pdfbrick run TOOL FILE.pdf [FILE.pdf …] [--setting value …] [-o OUT]
+  pdfbrick mcp                            serves PDFBrick's tools to AI apps (MCP, over stdin/stdout)
 
   -o OUT        a file (one input, one result) or a folder (ends with \\, or already there)
                 without -o, results go beside the first file, as new files

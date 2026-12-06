@@ -26,16 +26,25 @@ export interface Prefs {
   /** The view (views.ts): what PDFBrick puts first for the work you do, and each view's packs as you left them. */
   view: string;
   viewPacks: Record<string, Partial<Record<string, 'on' | 'off'>>>;
+  /** Intelligence: no AI (the default), a model on this PC or network, or the person's own provider account. */
+  aiMode: 'offline' | 'local' | 'connected';
+  aiProvider: 'anthropic' | 'openai' | 'gemini' | 'custom';
+  /** the provider's model, the local model, their addresses ('' = the usual one) */
+  aiModel: string;
+  aiLocalModel: string;
+  aiLocalUrl: string;
+  aiCustomUrl: string;
 }
 
 const KEY = 'pdfbrick.prefs.v1', MIGRATED = 'pdfbrick.prefs.brick', THEME = 'pdfbrick.theme';
-export const DEFAULT_PREFS: Prefs = { theme: 'light', accent: 'brick', density: 'comfortable', textSize: 100, motion: 'system', pageBackground: 'grey', touch: 'auto', explorerMenu: 'on', lang: 'auto', openPdf: 'read', suggestions: 'on', undoMemory: 'normal', packNetwork: 'off', packDev: 'off', packOffice: 'off', packFinance: 'off', packMaps: 'off', packResearch: 'off', packMedia: 'off', view: 'everyday', viewPacks: {} };
+export const DEFAULT_PREFS: Prefs = { theme: 'light', accent: 'brick', density: 'comfortable', textSize: 100, motion: 'system', pageBackground: 'grey', touch: 'auto', explorerMenu: 'on', lang: 'auto', openPdf: 'read', suggestions: 'on', undoMemory: 'normal', packNetwork: 'off', packDev: 'off', packOffice: 'off', packFinance: 'off', packMaps: 'off', packResearch: 'off', packMedia: 'off', view: 'everyday', viewPacks: {}, aiMode: 'offline', aiProvider: 'anthropic', aiModel: '', aiLocalModel: '', aiLocalUrl: '', aiCustomUrl: '' };
 
 /** The values each setting may take; a setting not listed here is a string (lang, view). */
 const ALLOWED: Partial<Record<keyof Prefs, readonly unknown[]>> = {
   theme: ['light', 'dark', 'system'], accent: ['brick', 'blue', 'teal', 'violet', 'graphite'], density: ['comfortable', 'compact'],
   textSize: [100, 115, 130], motion: ['system', 'reduced', 'off'], pageBackground: ['grey', 'white', 'dark'], touch: ['auto', 'on', 'off'],
   openPdf: ['read', 'edit'], undoMemory: ['normal', 'low'],
+  aiMode: ['offline', 'local', 'connected'], aiProvider: ['anthropic', 'openai', 'gemini', 'custom'],
 };
 const ONOFF = ['on', 'off'];
 

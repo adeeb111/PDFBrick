@@ -2,6 +2,7 @@
 // it), and XFDF (the XML form-data file other PDF programs read and write).
 import { parseSafeXml } from '../formats/zip';
 import { t } from '../i18n/i18n';
+import { readFdf } from './xfa';
 
 export type Answers = Record<string, string>;
 
@@ -37,8 +38,9 @@ export function csvRows(text: string): string[][] {
   return rows.filter(r => r.some(c => c.trim()));
 }
 
-/** Answers from a JSON, CSV (first row of answers) or XFDF file. */
+/** Answers from a JSON, CSV (first row of answers), XFDF or FDF file. */
 export function readAnswers(name: string, bytes: Uint8Array): Answers {
+  if (/\.fdf$/i.test(name)) return readFdf(bytes);
   const text = new TextDecoder().decode(bytes).replace(/^﻿/, '');
   if (/\.json$/i.test(name)) {
     const v = JSON.parse(text);
@@ -67,6 +69,8 @@ export function readAnswers(name: string, bytes: Uint8Array): Answers {
     return out;
   }
   const rows = csvRows(text);
+  /* (a form saved with no answers: its header, and a row of blanks that is not kept as a row) */
+  if (rows.length === 1 && /\r?\n[^\S\r\n]*[,\t]/.test(text)) return Object.fromEntries(rows[0].map(h => [h.trim(), '']).filter(([h]) => h));
   if (rows.length < 2) throw new Error(t('The CSV file needs a header row of field names and a row of answers.'));
   const unguard = (s: string) => s.startsWith("'") && risky(s.slice(1)) ? s.slice(1) : s;
   return Object.fromEntries(rows[0].map((h, i) => [unguard(h.trim()), unguard(rows[1][i] ?? '')]).filter(([h]) => h));

@@ -279,7 +279,8 @@
 .finding p { margin: 2px 0 0; font-size: 13px; color: var(--text-2); }
 .finding b { font-weight: 600; font-size: 13px; }
 .finding .ico, .verdict .ico { flex: none; }
-.ok .ico { color: #1E8E5A; } .note .ico { color: #B54708; } .warn .ico { color: #E5484D; }
+.ok .ico { color: #1E8E5A; } .note .ico { color: #B54708; } .warn .ico { color: #E5484D; } .info .ico { color: var(--muted); }
+.pfview .seg { align-self: flex-start; } .pfview .finding > div { flex: 1; min-width: 0; } .pfview .finding > button { align-self: center; flex: none; }
 .sview { display: grid; grid-template-columns: minmax(220px, 300px) 1fr; grid-template-rows: auto 1fr; width: 100%; height: 100%; min-height: 0; }
 .sfacts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--surface); }
 .sfacts .pill.off, .sstream .off { color: var(--warn); } .sgo { margin-inline-start: auto; font-size: 12px; color: var(--text-2); }
@@ -295,6 +296,12 @@
 .snode[aria-current="true"] { background: var(--accent-tint); color: var(--accent-text); }
 .sval, .sstream pre { font: 12px/1.6 "Noto Sans Mono", Consolas, monospace; overflow-wrap: anywhere; } .sdict { padding-inline-start: 16px; } .sdict b { color: var(--accent-text); font-weight: 600; }
 .sstr { color: var(--text-2); } .sstream { margin-top: 12px; font-size: 13px; } .sstream pre { max-height: 50vh; overflow: auto; padding: 8px; background: var(--hover); border-radius: 8px; white-space: pre-wrap; }
+.szview .dsec h2 { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
+.szrow { display: grid; grid-template-columns: 22px minmax(120px, 220px) 1fr 88px; align-items: center; gap: 10px; padding: 6px 0; font-size: 13px; }
+.szrow:not(:has(.ico)) { grid-template-columns: minmax(140px, 260px) 1fr 88px; }
+.szrow .ico { width: 18px; height: 18px; } .szrow small { display: block; color: var(--muted); font-size: 11.5px; } .szrow b { text-align: end; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.szbar { height: 6px; border-radius: 3px; background: var(--hover); overflow: hidden; } .szbar i { display: block; height: 100%; background: var(--accent); }
+.szfix { display: flex; flex-wrap: wrap; gap: 8px; } .szfix small { color: var(--muted); margin-inline-start: 4px; } .szwarn { color: var(--warn); margin: 0; }
 .fdoc .pill { margin-inline-start: 4px; font-size: 11px; } .fdoc .pill.off { color: var(--warn); }
 .fdbar { display: flex; height: 6px; margin: 6px 0 2px; border-radius: 3px; overflow: hidden; background: var(--hover); width: min(320px, 100%); }
 .fdbar i, .fkey i { display: block; height: 100%; } .fkey i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-block: 0; margin-inline: 10px 4px; vertical-align: -1px; }
@@ -362,6 +369,7 @@
 .timeline ol { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .timeline li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
 .timeline li.now { border-color: var(--accent); }
+.timeline .saved { margin-top: 28px; } .timeline .saved h2 { margin: 0 0 4px; font-size: 15px; font-weight: 600; }
 .timeline li > div { flex: 1; display: flex; flex-direction: column; } .timeline small { color: var(--muted); font-size: 12px; }
 .timeline img { width: 44px; height: 58px; object-fit: contain; border: 1px solid var(--line); background: #fff; }
 
@@ -2039,3 +2047,38 @@ body.audience-page.black .stage { visibility: hidden; }
 .finishmenu .estep code { font-family: "Noto Sans Mono", Consolas, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ork-frame img.picsel { outline: 2px solid var(--accent); outline-offset: 2px; }
 .selpane { max-height: 60vh; overflow: auto; min-width: 260px; } .selpane .selrow { display: flex; align-items: center; gap: 4px; } .selpane .selrow .pitem { flex: 1; } .selpane [aria-current="true"] { font-weight: 600; }
+
+/* Intelligence (Settings) and the Writing Assistant (Edit) */
+.aimodes { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+.aimode { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.aimode[aria-checked="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.aimode:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.aimh { display: flex; align-items: center; gap: 8px; } .aimh svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } .aimh .pill { margin-inline-start: auto; }
+.aiconn { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.aiconn .row { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; } .aiconn .bad { color: var(--bad); }
+.aiconn label.lbl { display: flex; flex-direction: column; gap: 4px; } .aikeyrow { display: flex; gap: 6px; } .aikeyrow input { flex: 1; min-width: 0; }
+.airows .pill.on { background: var(--accent-tint); color: var(--accent-text); }
+.ailock { display: flex; align-items: center; gap: 8px; } .ailock svg, .aiprev .aikey svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; }
+.aimcp { margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--hover); font: 12px/1.5 "Noto Sans Mono", Consolas, monospace; overflow-x: auto; }
+.aiprev .aistats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .aiprev .aistats > div { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; } .aiprev .aistats small { display: block; color: var(--muted); font-size: 11.5px; }
+.aiprev .aisend { max-height: 40vh; overflow: auto; margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--hover); font: 12.5px/1.55 "Noto Sans Mono", Consolas, monospace; white-space: pre-wrap; } .aiprev .aikey { display: flex; align-items: center; gap: 8px; }
+.aipanel { position: fixed; inset-inline-end: 12px; top: 150px; bottom: 44px; width: min(360px, calc(100vw - 24px)); z-index: 40; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 28px rgba(16,24,40,.16); }
+.aipanel header { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); } .aipanel h2 { margin: 0; font-size: 15px; font-weight: 700; }
+.aichip { margin-inline-start: auto; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-2); border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aichip i { width: 7px; height: 7px; border-radius: 50%; background: var(--field-line); flex: none; } .aichip i.on, .aichip i.local { background: var(--good); }
+.aipanel .iconbtn svg, .aiacts svg, .aioff svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.aibody { padding: 12px; display: flex; flex-direction: column; gap: 10px; overflow: auto; min-height: 0; }
+.aiacts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.aiacts button { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); font-size: 13px; text-align: start; }
+.aiacts button:disabled { opacity: .45; } @media (hover: hover) { .aiacts button:not(:disabled):hover { background: var(--hover); } }
+.aibody label.lbl { display: flex; flex-direction: column; gap: 4px; font-size: 12px; } .aibody textarea { resize: vertical; }
+.aiout { border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 10px; } .aiout .row { display: flex; gap: 6px; align-items: center; }
+.aitext { font-size: 13.5px; line-height: 1.55; white-space: pre-wrap; max-height: 40vh; overflow: auto; } .aierr { color: var(--bad); margin: 0; font-size: 13px; }
+.aioff { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 28px; text-align: center; } .aioff svg { width: 28px; height: 28px; } .aioff h3 { margin: 0; font-size: 16px; } .aioff p { margin: 0; color: var(--muted); font-size: 13.5px; } .aioff small { color: var(--muted); }
+.aiconn input, .aiconn select, .aibody select, .aibody textarea { height: 34px; box-sizing: border-box; border: 1px solid var(--field-line); border-radius: 8px; padding: 0 10px; background: var(--surface); color: var(--text); font: inherit; font-size: 13px; }
+.aibody textarea { height: auto; padding: 6px 10px; }
+.aipanel h2 { white-space: nowrap; } .aichip { max-width: 150px; display: block; } .aichip i { display: inline-block; margin-inline-end: 6px; vertical-align: 1px; }
+.aiout .row { flex-wrap: wrap; } .aiout .row button { white-space: nowrap; }
+
+/* (a report's level classes are not the small grey .note of the page) */
+.verdict.note, .finding.note { font-size: inherit; color: inherit; } .verdict.note { padding: 16px 18px; } .finding.note { padding: 8px 0; }

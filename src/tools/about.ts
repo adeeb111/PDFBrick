@@ -7,6 +7,7 @@ export function useWords(tr: (english: string) => string) { t = tr; }
 export const ABOUT: Record<string, string> = {
   get screenshots() { return t('Take screenshots (a screen, a window or a tab, after a delay if you like) or paste them, mark them up with boxes, arrows and step numbers, black out what is private, and make a numbered how-to document.'); },
   get 'form-studio'() { return t('Place form fields by dragging on the page, have Suggest fields find the blank lines a printed form already has, and give each field rules: what it accepts, whether it is needed, a total worked out from other fields, and when it shows.'); },
+  get 'form-data'() { return t('Save a form\'s answers as JSON, CSV, XFDF or FDF, or put answers from such a file into it. XFA forms too.'); },
   get 'fill-many'() { return t('Fill the open form once for every row of a spreadsheet whose column names match the field names, with totals worked out and answers checked first.'); },
   get 'compare-forms'() { return t('Put several filled copies of the same form side by side, field by field, with the fields that differ first; save the table as CSV.'); },
   get 'print-files'() { return t('Send several PDFs to Print Studio as one job: one set of settings, one Print Doctor check and one paper and ink estimate for them all.'); },

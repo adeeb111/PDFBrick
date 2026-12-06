@@ -52,8 +52,17 @@ export function mountEdit(el: HTMLElement) {
   }
   void defaultFamily().then(f => { baseFamily = f; });
   try { recentFonts = JSON.parse(localStorage.getItem('pdfbrick.recentFonts') || '[]'); } catch { recentFonts = []; }
+  const AI_ACTIONS: [string, string, string][] = [
+    ['write', t('Write a document'), '<path d="M14 3H6v18h12V7zM14 3v4h4M9 13h6M9 17h4"/>'],
+    ['improve', t('Improve writing'), '<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/>'],
+    ['grammar', t('Check grammar'), '<path d="m4 12 5 5L20 6"/>'],
+    ['summarize', t('Summarize'), '<path d="M4 6h16M4 12h10M4 18h6"/>'],
+    ['translate', t('Translate'), '<path d="M4 5h8M8 3v2M6 5c0 4 3 7 6 8M10 5c0 4-3 7-6 8M13 21l4-9 4 9M14.5 18h5"/>'],
+    ['continue', t('Continue writing'), '<path d="M5 12h14M13 6l6 6-6 6"/>'],
+    ['facts', t('Check facts'), '<path d="M12 3l7 3v6c0 4.5-3 8-7 9-4-1-7-4.5-7-9V6z"/><path d="m9 12 2 2 4-4"/>'],
+  ];
   el.innerHTML = `${phoneTop([['pdf', 'pdf', t('Save as PDF'), t('Stays editable in PDFBrick')], ['word', 'doc', t('Save as Word'), '.docx'], ['ppt', 'slides', t('Save as PowerPoint'), '.pptx']])}
-    <div class="wtabs" role="tablist" aria-label="${esc(t('Ribbon'))}">${([['home', t('Home')], ['insert', t('Insert')], ['layout', t('Layout')], ['review', t('Review')], ['make', t('Make')], ['table', t('Table')], ['picture', t('Picture')], ['textbox', t('Text box')]] as const).map(([k, l], i) => `<button role="tab" class="wtab${i > 4 ? ' ctxtab' : ''}" data-tab="${k}" aria-selected="${k === 'home'}" tabindex="${k === 'home' ? 0 : -1}"${i > 4 ? ' hidden' : ''}>${esc(l)}</button>`).join('')}</div>
+    <div class="wtabs" role="tablist" aria-label="${esc(t('Ribbon'))}">${([['home', t('Home')], ['insert', t('Insert')], ['layout', t('Layout')], ['review', t('Review')], ['assist', t('Assistant')], ['make', t('Make')], ['table', t('Table')], ['picture', t('Picture')], ['textbox', t('Text box')]] as const).map(([k, l]) => { const ctx = k === 'table' || k === 'picture' || k === 'textbox'; return `<button role="tab" class="wtab${ctx ? ' ctxtab' : ''}" data-tab="${k}" aria-selected="${k === 'home'}" tabindex="${k === 'home' ? 0 : -1}"${ctx ? ' hidden' : ''}>${esc(l)}</button>`; }).join('')}</div>
     <div class="wribbon" role="toolbar" aria-label="${esc(t('Formatting'))}">
       <div class="rgroup" data-g="font" data-tabs="home">
         <div class="rrow">
@@ -211,6 +220,10 @@ export function mountEdit(el: HTMLElement) {
           <button class="tool press doconly" data-cmd="rv:xref" title="${esc(t('Points at a heading: shows its words or its page, kept up to date'))}">${ic('<path d="M10 14 4 20M4 14v6h6"/><path d="M14 4h6v6M20 4l-8 8"/>')}${esc(t('Reference'))}</button>
         </div>
         <span class="rlabel">${esc(t('References'))}</span>
+      </div>
+      <div class="rgroup" data-g="assist" data-tabs="assist">
+        <div class="rrow big">${AI_ACTIONS.map(([a, l, path]) => `<button class="tool press" data-ai="${a}" title="${esc(l)}">${ic(path)}${esc(l)}</button>`).join('')}</div>
+        <span class="rlabel">${esc(t('Writing Assistant'))}</span>
       </div>
       <div class="rgroup" data-g="words" data-tabs="review">
         <div class="rrow big">
@@ -801,6 +814,7 @@ function wireRibbon() {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
     if (!b) return;
     if (b.dataset.pop) { openPop(b.dataset.pop, b); return; }
+    if (b.dataset.ai) { void import('../ai/assistant').then(m => m.open(b.dataset.ai as never, after)); return; }
     if (b.dataset.style) { W.saveSel(); if (W.restoreSel()) { W.setStyle(b.dataset.style); after(); } else toast(t('Click into a text box first.')); return; }
     if (b.dataset.mode) { mode = b.dataset.mode as typeof mode; try { localStorage.setItem(MODE_KEY, mode); } catch { /* this session */ } updateRibbon(); return; }
     run(b.dataset.cmd!);
