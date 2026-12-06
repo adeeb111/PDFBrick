@@ -131,11 +131,15 @@ describe('web pages', () => {
     expect(p.unshown).toBe(11);
   });
 
-  it('moves 150,000 children in one go, without running out of stack', () => {
-    const el = document.createElement('section'), parent = document.createElement('div');
-    for (let i = 0; i < 150000; i++) el.appendChild(document.createTextNode('x'));
-    parent.appendChild(el);
-    el.replaceWith(kids(el));
-    expect(parent.childNodes.length).toBe(150000);
-  }, 60_000);
+  it('moves 150,000 children in one go, without spreading them into one call', () => {
+    /* a light stand-in for an element (the test DOM is too slow at this size): only what kids() touches */
+    type N = { firstChild: N | null; next: N | null };
+    const el = { firstChild: null as N | null, ownerDocument: { createDocumentFragment: () => {
+      const f = { n: 0, appendChild(c: N) { el.firstChild = c.next; f.n++; } }; return f; } } };
+    let head: N | null = null; for (let i = 0; i < 150000; i++) head = { firstChild: null, next: head };
+    el.firstChild = head;
+    const f = kids(el as unknown as Node) as unknown as { n: number };
+    expect(f.n).toBe(150000);
+    expect(el.firstChild).toBe(null);
+  });
 });
