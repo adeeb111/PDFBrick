@@ -436,7 +436,6 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
               if (me !== coverRun) return;
               const px = await renderer.pixels(e, d, n, 0.25);
               inked.set(keys[part[n]], coverageOf(px.data, O.gray));
-              await new Promise(r => setTimeout(r, 0));
             }
           });
         }

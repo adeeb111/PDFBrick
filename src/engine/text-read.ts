@@ -19,20 +19,25 @@ export const pdfium = () => (ready ??= (async () => {
   const M = await init({ wasmBinary: await wasm() } as never); M.PDFiumExt_Init(); return M;
 })());
 
-/* one document open at a time (the one asked about last), by its key */
-let open: { key: string; doc: number; ptr: number } | null = null;
+/* the two documents asked about last, by their keys (two files read in turn, page by page, are not opened again each
+   time); one alone when they are large */
+type Open = { key: string; doc: number; ptr: number; size: number };
+let held: Open[] = [];
+const LARGE = 100 << 20;
 
 /** One page's letters, rules and fonts (the file is kept open, by its key, for the next page). */
 export async function readPage(req: Req): Promise<{ page: PageChars; fonts: FontRef[] }> {
   const M = await pdfium(), P = M.pdfium, malloc = (n: number) => P.wasmExports.malloc(n) as number, free = (p: number) => P.wasmExports.free(p);
-  if (!open || open.key !== req.key) {
+  let open = held.find(o => o.key === req.key);
+  if (!open) {
     if (!req.bytes) throw new Error('need the file');
-    if (open) { M.FPDF_CloseDocument(open.doc); free(open.ptr); open = null; }
+    while (held.length > 1 || (held.length && held[0].size + req.bytes.length > LARGE)) { const o = held.shift()!; M.FPDF_CloseDocument(o.doc); free(o.ptr); }
     const ptr = malloc(req.bytes.length); (P as unknown as { HEAPU8: Uint8Array }).HEAPU8.set(req.bytes, ptr);
     const doc = M.FPDF_LoadMemDocument(ptr, req.bytes.length, '');
     if (!doc) { free(ptr); throw new Error('the file could not be read'); }
-    open = { key: req.key, doc, ptr };
-  }
+    open = { key: req.key, doc, ptr, size: req.bytes.length };
+    held.push(open);
+  } else if (held[0] === open && held.length > 1) held.reverse();
   const page = M.FPDF_LoadPage(open.doc, req.page);
   if (!page) return { page: null, fonts: [] };
   /* (boxes from the shown box's corner: a page whose box does not start at 0,0 has its letters' places shifted) */
@@ -106,7 +111,10 @@ function rulesOf(M: Pdfium, page: number, x0: number, y0: number, h: number): Ru
   return out;
 }
 
-/** Lets go of the file open, when its key starts so. */
+/** Lets go of the files open whose keys start so. */
 export async function closeFile(key: string) {
-  if (open && open.key.startsWith(key) && ready) { const M = await ready; /* (another file may have been opened meanwhile) */ if (!open?.key.startsWith(key)) return; M.FPDF_CloseDocument(open.doc); M.pdfium.wasmExports.free(open.ptr); open = null; }
+  if (!ready) return;
+  const M = await ready, go = held.filter(o => o.key.startsWith(key));
+  held = held.filter(o => !go.includes(o));
+  for (const o of go) { M.FPDF_CloseDocument(o.doc); M.pdfium.wasmExports.free(o.ptr); }
 }

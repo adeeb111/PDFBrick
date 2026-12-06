@@ -16,7 +16,7 @@ import { wantsMobile, mountMobile, chosePc } from './mobile/shell';
 import { t } from './i18n/i18n';
 
 /* a save is checked before it is kept (core/verify.ts): it opens, keeps its pages, and looks as it should */
-useSaveCheck((before, after, pages, same) => checkCandidate(renderer as never, before, after, pages, same));
+useSaveCheck((before, after, pages, same, words) => checkCandidate(renderer as never, before, after, pages, same, words));
 /* so is a change that should leave its pages looking as they did (properties, bookmarks, pages moved or removed) */
 controller.useChangeCheck((before, after, pages, pairs) => checkPairs(renderer as never, before, after, pages, pairs));
 

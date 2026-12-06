@@ -16,16 +16,19 @@ export type PageRuns = CharRun[] & { rules?: Rule[];
 
 let worker: Worker | null = null, seq = 0;
 const waiting = new Map<number, (r: { page?: PageChars; fonts?: FontRef[]; error?: string }) => void>();
+/* the reader is stopped, and started afresh for the next page; what waited for it is read the engine's way */
+function stop() { for (const f of [...waiting.values()]) f({ error: 'stopped' }); waiting.clear(); worker?.terminate(); worker = null; }
 function ask(key: string, page: number, bytes?: Uint8Array): Promise<{ page?: PageChars; fonts?: FontRef[]; error?: string }> {
   if (!worker) {
     worker = new Worker(new URL('./text.worker.ts', import.meta.url), { type: 'module' });
     worker.onmessage = e => { const f = waiting.get(e.data.id); waiting.delete(e.data.id); f?.(e.data); };
-    worker.onerror = () => { for (const f of waiting.values()) f({ error: 'stopped' }); waiting.clear(); worker?.terminate(); worker = null; };
+    worker.onerror = worker.onmessageerror = stop;
   }
   const id = ++seq, copy = bytes?.slice();
   return new Promise(res => {
     /* (a page that takes too long is read the engine's way) */
-    const timer = setTimeout(() => { if (waiting.delete(id)) res({ error: 'too long' }); }, 30000);
+    /* (and the reader stopped: it would go on with that page, and every other would wait for it) */
+    const timer = setTimeout(() => { if (waiting.delete(id)) { res({ error: 'too long' }); stop(); } }, 30000);
     waiting.set(id, r => { clearTimeout(timer); res(r); });
     worker!.postMessage({ id, key, page, bytes: copy }, copy ? [copy.buffer] : []);
   });
