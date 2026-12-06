@@ -16,25 +16,33 @@ function apart(a: Px, b: Px): number {
   return n / (a.data.length / 4);
 }
 
+/** At most `limit` of them, spread from the first to the last. */
+const spread = <T>(all: T[], limit: number): T[] => (all.length <= limit ? all : Array.from({ length: limit }, (_, k) => all[Math.round((k * (all.length - 1)) / (limit - 1))]));
+
 /** Why a change's result cannot be kept, or null when it can: it has `pages` pages, and each pair [old, new] in
  *  `pairs` (a page moved, or kept where it was) looks as it did (at most `limit` pairs drawn, spread over the file). */
 export async function checkPairs(renderer: Drawer, before: Uint8Array, after: Uint8Array, pages: number, pairs: [number, number][], limit = 8): Promise<string | null> {
-  const step = Math.max(1, Math.ceil(pairs.length / limit)), pick = pairs.filter((_, i) => i % step === 0).slice(0, limit);
+  const pick = spread(pairs, limit);
   let now: Px[] = [], was: Px[] = [];
+  const old = () => renderer.withDoc(before, async (e, doc) => { const out: Px[] = []; for (const [i] of pick) out.push(await renderer.pixels(e, doc as never, i, 0.3)); return out; });
   try {
     const n = await renderer.withDoc(after, async (e, doc) => { for (const [, j] of pick) now.push(await renderer.pixels(e, doc as never, j, 0.3)); return doc.pages.length; });
     if (n !== pages) return t('the result had {n} pages, not {m}', { n, m: pages });
-    was = await renderer.withDoc(before, async (e, doc) => { const out: Px[] = []; for (const [i] of pick) out.push(await renderer.pixels(e, doc as never, i, 0.3)); return out; });
-  } catch { return null; }
+  } catch {
+    /* the result cannot be drawn: a fault of the change only when the file before it can be */
+    try { await old(); } catch { return null; }
+    return t('the saved file did not open');
+  }
+  try { was = await old(); } catch { return null; }
   const k = pick.findIndex((_, x) => apart(was[x], now[x]) > 0.002);
   try { return k >= 0 ? t('page {n} came out looking different', { n: pick[k][1] + 1 }) : null; } finally { now = []; was = []; }
 }
 
 /** Why `after` cannot replace `before`, or null when it can: it opens, has `pages` pages, and the pages listed in
- *  `same` look as they did (at most `limit` of them drawn, small, to keep saving quick). */
+ *  `same` look as they did (at most `limit` of them drawn, spread over the file, small, to keep saving quick). */
 export async function checkCandidate(renderer: Drawer, before: Uint8Array, after: Uint8Array, pages: number, same: number[], limit = 12): Promise<string | null> {
   let shots: Px[] = [];
-  const pick = same.slice(0, limit);
+  const pick = spread(same, limit);
   try {
     const n = await renderer.withDoc(after, async (e, doc) => {
       for (const i of pick) shots.push(await renderer.pixels(e, doc as never, i, 0.4));

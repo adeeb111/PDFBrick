@@ -112,18 +112,28 @@ export function writeOutline(doc: PDFDocument, marks: Mark[], pages: PDFPage[] =
   doc.catalog.set(PDFName.of('Outlines'), rootRef);
 }
 
+/** The file's page label ranges, from a list in one piece or in parts (Kids), in page order. */
+export function labelRanges(doc: PDFDocument): { from: number; dict: PDFDict }[] {
+  const ranges: { from: number; dict: PDFDict }[] = [], seen = new Set<unknown>();
+  const todo: unknown[] = [doc.catalog.lookup(PDFName.of('PageLabels'))];
+  while (todo.length) {
+    const node = todo.pop();
+    if (!(node instanceof PDFDict) || seen.has(node)) continue;
+    seen.add(node);
+    const nums = node.lookup(PDFName.of('Nums')), kids = node.lookup(PDFName.of('Kids'));
+    if (nums instanceof PDFArray) for (let k = 0; k + 1 < nums.size(); k += 2) {
+      const from = nums.lookup(k), dict = nums.lookup(k + 1);
+      if (from instanceof PDFNumber && dict instanceof PDFDict) ranges.push({ from: from.asNumber(), dict });
+    }
+    if (kids instanceof PDFArray) for (let k = 0; k < kids.size(); k++) todo.push(kids.lookup(k));
+  }
+  return ranges.sort((a, b) => a.from - b.from);
+}
+
 /** Each page's label (its style, prefix and number), read from the file's /PageLabels; null when it has none. */
 export function readLabels(doc: PDFDocument): { style: string; prefix: string; n: number }[] | null {
-  const labels = doc.catalog.lookup(PDFName.of('PageLabels'));
-  const nums = labels instanceof PDFDict ? labels.lookup(PDFName.of('Nums')) : undefined;
-  if (!(nums instanceof PDFArray)) return null;
-  const ranges: { from: number; dict: PDFDict }[] = [];
-  for (let k = 0; k + 1 < nums.size(); k += 2) {
-    const from = nums.lookup(k), dict = nums.lookup(k + 1);
-    if (from instanceof PDFNumber && dict instanceof PDFDict) ranges.push({ from: from.asNumber(), dict });
-  }
+  const ranges = labelRanges(doc);
   if (!ranges.length) return null;
-  ranges.sort((a, b) => a.from - b.from);
   const str = (d: PDFDict, key: string) => { const v = d.lookup(PDFName.of(key)); return v instanceof PDFName ? v.decodeText() : text(v); };
   return doc.getPages().map((_, i) => {
     const r = [...ranges].reverse().find(x => x.from <= i) ?? ranges[0], st = r.dict.lookup(PDFName.of('St'));

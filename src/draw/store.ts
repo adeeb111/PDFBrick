@@ -198,7 +198,7 @@ export class DrawStore {
   /** Keeps the drawing as it is now; the oldest goes when there are more than 20. */
   capture(docId: string, label: string) {
     const d = this.doc(docId);
-    d.states = fitStates([...d.states, { id: `S${Date.now().toString(36)}`, at: Date.now(), label: label.slice(0, 80), pages: structuredClone([...d.pages]) }]);
+    d.states = fitStates([...d.states, { id: `S${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, at: Date.now(), label: label.slice(0, 80), pages: structuredClone([...d.pages]) }]);
     // captured states are not undo steps, so undo never makes the drawings clean again until they are saved
     d.dirty = true; d.saved = -1; d.clean = null; d.gen++; this.emit();
   }

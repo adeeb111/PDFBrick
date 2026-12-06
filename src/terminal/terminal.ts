@@ -164,11 +164,13 @@ def('merge', 'merge files -o name.pdf', 'Combines open files (names can use * an
   if (!name) throw new ShError('name the new file with -o, for example merge *.pdf -o all.pdf');
   if (!words.length) throw new ShError('say which open files to combine, for example merge *.pdf -o all.pdf');
   const ids = docsNamed(words, sh);
-  const { PDFDocument } = await import('pdf-lib');
-  const doc = await PDFDocument.create();
-  for (const id of ids) { sh.tick(); await settled(id); const src = await PDFDocument.load(controller.current(id).bytes, { updateMetadata: false }); (await doc.copyPages(src, src.getPageIndices())).forEach(p => doc.addPage(p)); }
-  const { openFiles: add } = await import('../app/actions'); for (const opened of await add([{ name: /\.pdf$/i.test(name) ? name : `${name}.pdf`, bytes: await doc.save() }])) controller.get(opened).savedRevisionId = null;
-  io.out(`merged ${plural(ids.length, 'file')} into ${name} (${plural(doc.getPageCount(), 'page')})\n`); return 0;
+  /* as the Merge tool does: bookmarks, form fields and page labels come too */
+  const { merge } = await import('../core/ops'), list: { name: string; bytes: Uint8Array }[] = [];
+  let pages = 0;
+  for (const id of ids) { sh.tick(); await settled(id); const c = controller.current(id); pages += c.pageCount; list.push({ name: controller.get(id).name, bytes: c.bytes }); }
+  const bytes = list.length > 1 ? await merge(list.slice(1)).run(list[0].bytes) : list[0].bytes.slice();
+  const { openFiles: add } = await import('../app/actions'); for (const opened of await add([{ name: /\.pdf$/i.test(name) ? name : `${name}.pdf`, bytes }])) controller.get(opened).savedRevisionId = null;
+  io.out(`merged ${plural(ids.length, 'file')} into ${name} (${plural(pages, 'page')})\n`); return 0;
 });
 def('undo', 'undo', 'Undoes the last page change.', async (_a, io) => { controller.undo(active()); io.out('undone\n'); return 0; });
 def('redo', 'redo', 'Does it again.', async (_a, io) => { controller.redo(active()); io.out('redone\n'); return 0; });

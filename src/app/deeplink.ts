@@ -59,9 +59,11 @@ export async function openFromLink() {
   const go = async (files?: { name: string; bytes: Uint8Array }[]) => {
     // the tool works on PDFs: other files dropped here are named, not turned into something else first
     if (pdf && files) {
-      const other = files.filter(f => !/\.pdf$/i.test(f.name));
+      /* (a PDF by its name or its contents) */
+      const isPdf = (f: { name: string; bytes: Uint8Array }) => /\.pdf$/i.test(f.name) || String.fromCharCode(...f.bytes.subarray(0, 1024)).includes('%PDF-');
+      const other = files.filter(f => !isPdf(f));
       if (other.length) { const { toast } = await import('./dom'); toast(t('{names}: {tool} works on PDF files.', { names: other.map(f => f.name).slice(0, 3).join(', '), tool: tool.label }), 'bad'); }
-      files = files.filter(f => /\.pdf$/i.test(f.name));
+      files = files.filter(isPdf);
       if (!files.length) return;
     }
     // Merge: the PDFs given here are the ones combined (the first opens, the others are added to it)
@@ -72,7 +74,7 @@ export async function openFromLink() {
       await A.openFiles([list[0]]);
       if (!state.activeDoc || state.activeDoc === before) return;
       close();
-      if (list.length > 1) { const { merge } = await import('../core/ops'); const { controller } = await import('./state'); await controller.apply(state.activeDoc, merge(list.slice(1))); }
+      if (list.length > 1) { const { merge } = await import('../core/ops'); const { controller } = await import('./state'); try { await controller.apply(state.activeDoc, merge(list.slice(1))); } catch (e) { (await import('./dom')).toast((e as Error).message, 'bad'); } }
       else await A.runTool('merge');
       return;
     }

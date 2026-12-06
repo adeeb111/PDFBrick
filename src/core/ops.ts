@@ -1,10 +1,10 @@
 // Page operations built on pdf-lib. Each returns an Operation for the controller,
 // so nothing here touches document state directly.
 
-import { PDFDocument, PDFName, PDFDict, PDFArray, PDFNumber, degrees, type PDFPage } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFDict, PDFNumber, degrees, type PDFPage } from 'pdf-lib';
 import type { Operation } from './controller';
 import { OperationError, stopIfAborted } from './controller';
-import { carryAlong, readOutline, moveOutline, writeOutline, readLabels, writeLabels } from './carry';
+import { carryAlong, readOutline, moveOutline, writeOutline, readLabels, writeLabels, labelRanges } from './carry';
 import { t, tn } from '../i18n/i18n';
 
 /** A page listed twice is still one page in the label, as it is in the change. */
@@ -126,16 +126,8 @@ export function pinInherited(pages: PDFPage[]) {
  *  the ranges are worked out again from the pages' own labels. */
 function relabel(doc: PDFDocument, order: number[]) {
   const labels = doc.catalog.lookup(PDFName.of('PageLabels'));
-  const nums = labels instanceof PDFDict ? labels.lookup(PDFName.of('Nums')) : undefined;
-  /* a label tree in parts (Kids) is rare: it is left as it was */
-  if (!(labels instanceof PDFDict) || !(nums instanceof PDFArray)) return;
-  const ranges: { from: number; dict: PDFDict }[] = [];
-  for (let k = 0; k + 1 < nums.size(); k += 2) {
-    const from = nums.lookup(k), dict = nums.lookup(k + 1);
-    if (from instanceof PDFNumber && dict instanceof PDFDict) ranges.push({ from: from.asNumber(), dict });
-  }
-  if (!ranges.length) return;
-  ranges.sort((a, b) => a.from - b.from);
+  const ranges = labelRanges(doc);
+  if (!(labels instanceof PDFDict) || !ranges.length) return;
   const str = (d: PDFDict, key: string) => d.lookup(PDFName.of(key))?.toString() ?? '';
   // each page's own label: its range's style and prefix, and its number in that range
   const own = order.map(i => {
@@ -152,6 +144,8 @@ function relabel(doc: PDFDocument, order: number[]) {
     if (l.n !== 1) dict.set(PDFName.of('St'), PDFNumber.of(l.n)); else dict.delete(PDFName.of('St'));
     out.push(j, doc.context.register(dict));
   });
+  /* (one list again, when it was in parts) */
+  labels.delete(PDFName.of('Kids'));
   labels.set(PDFName.of('Nums'), doc.context.obj(out as never));
 }
 

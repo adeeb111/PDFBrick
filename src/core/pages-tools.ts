@@ -211,9 +211,9 @@ export const STAMPS: Record<string, string> = { Approved: '#1E8E5A', Paid: '#1E8
 
 /** A rubber stamp: the word in a rounded frame, an optional date and name under it, at a corner or the centre. */
 export async function stamp(bytes: Uint8Array, opt: { word: string; color: string; pages: number[]; spot: 'tr' | 'tl' | 'br' | 'bl' | 'c'; sub?: string; size?: number; opacity?: number }): Promise<Uint8Array> {
-  const doc = await load(bytes), st = new Stamper(doc), size = opt.size ?? 22;
+  const doc = await load(bytes), st = new Stamper(doc), asked = opt.size ?? 22;
   if (!opt.word.trim()) throw new OperationError(t('Type the word to stamp.'));
-  if (!(Number.isFinite(size) && size >= 4 && size <= 400)) throw new OperationError(t('The stamp size must be from 4 to 400 points.'));
+  if (!(Number.isFinite(asked) && asked >= 4 && asked <= 400)) throw new OperationError(t('The stamp size must be from 4 to 400 points.'));
   opt = { ...opt, opacity: opacityOf(opt.opacity ?? 0.9) };
   const pages = [...new Set(opt.pages)].filter(i => Number.isInteger(i) && i >= 0 && i < doc.getPageCount());
   if (!pages.length) throw new OperationError(t('None of those pages are in this file.'));
@@ -221,7 +221,9 @@ export async function stamp(bytes: Uint8Array, opt: { word: string; color: strin
     const page = doc.getPage(i), { w, h } = Stamper.size(page);
     // wide letters (Chinese, Japanese, Korean) take a whole em each, Latin ones about two thirds
     const em = [...opt.word].reduce((a, ch) => a + (/[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFF60\uFFE0-\uFFE6]/.test(ch) ? 1 : 0.68), 0);
-    const bw = Math.max(size * 4.2, em * size + size * 1.4), bh = size * (opt.sub ? 2.3 : 1.7), m = 30;
+    /* (a long word is made smaller, so its frame stays on the page) */
+    const size = Math.min(asked, (w - 20) / Math.max(4.2, em + 1.4));
+    const bw = Math.max(size * 4.2, em * size + size * 1.4), bh = size * (opt.sub ? 2.3 : 1.7), m = Math.max(10, Math.min(30, (w - bw) / 2));
     const x = opt.spot === 'c' ? (w - bw) / 2 : opt.spot.endsWith('l') ? m : w - bw - m;
     const y = opt.spot === 'c' ? (h - bh) / 2 : opt.spot.startsWith('t') ? m : h - bh - m;
     // the frame, turned back into PDF space: on a turned page it is the same box with its sides swapped

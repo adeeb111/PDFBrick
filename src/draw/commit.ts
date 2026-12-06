@@ -118,7 +118,7 @@ export async function commitDrawings(docId: string, mode: 'editable' | 'flatten'
   if (flow) {
     // a Word-style document: lay the body out over as many pages as it needs
     const [w, h] = flowSize(flow.flow);
-    try { await controller.apply(docId, await documentOp(all, mode, { w, h })); drawings.markSaved(docId, version); if (!quiet) toast(t('Pages laid out. Save the file to keep it.')); return true; }
+    try { const before = controller.current(docId).id; await controller.apply(docId, await documentOp(all, mode, { w, h })); watchUndo(); notIn.set(before, docId); putIn.set(controller.current(docId).id, docId); drawings.markSaved(docId, version); if (!quiet) toast(t('Pages laid out. Save the file to keep it.')); return true; }
     catch (e) { toast(t('The document could not be laid out: {why}', { why: (e as Error).message }), 'bad'); return false; }
   }
   if (mode === 'flatten' && !asked && !await ask(t('Flatten the drawings and text boxes into the pages? They can no longer be edited afterwards (Undo still works until you close the file).'))) return false;

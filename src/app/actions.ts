@@ -793,23 +793,28 @@ export async function fromExplorer(mode: 'open' | 'combine' | 'convert', paths: 
   rememberRecent(files);
   if (mode === 'combine') {
     const { PDFDocument } = await import('pdf-lib');
-    const out = await PDFDocument.create();
+    /* as the Merge tool does (bookmarks, form fields and page labels come too), without the files that cannot be read */
+    const list: { name: string; bytes: Uint8Array }[] = [];
     let skipped = 0;
     for (const f of files) {
       try {
-        const src = PICTURE.test(f.name) ? await PDFDocument.load(await picturesToPdf([f])) : await PDFDocument.load(f.bytes, { updateMetadata: false });
-        (await out.copyPages(src, src.getPageIndices())).forEach(p => out.addPage(p));
+        const bytes = PICTURE.test(f.name) ? await picturesToPdf([f]) : f.bytes;
+        (await PDFDocument.load(bytes, { updateMetadata: false })).getPages();
+        list.push({ name: f.name, bytes });
       } catch { skipped++; }
     }
-    if (!out.getPageCount()) { toast(t('None of the files could be combined. Password-protected PDFs need their password removed first.'), 'bad'); return; }
-    markUnsaved(await openFiles([{ name: 'Combined.pdf', bytes: await out.save() }]));
+    if (!list.length) { toast(t('None of the files could be combined. Password-protected PDFs need their password removed first.'), 'bad'); return; }
+    let combined: Uint8Array;
+    try { combined = list.length > 1 ? await (await import('../core/ops')).merge(list.slice(1)).run(list[0].bytes) : list[0].bytes; }
+    catch (e) { toast((e as Error).message, 'bad'); return; }
+    markUnsaved(await openFiles([{ name: 'Combined.pdf', bytes: combined }]));
     toast(tn(files.length - skipped, 'Combined {n} file into one PDF. Save it with Ctrl+S.', 'Combined {n} files into one PDF. Save it with Ctrl+S.') + (skipped ? ` ${tn(skipped, '{n} could not be read.', '{n} could not be read.')}` : ''));
     return;
   }
   // convert: each file becomes its own PDF tab, ready to save
   let converted = 0;
   for (const f of files) {
-    const pdfName = f.name.replace(/\.[^.]+$/, '.pdf'), before = controller.list().length;
+    const pdfName = `${f.name.replace(/\.[^.]+$/, '')}.pdf`, before = controller.list().length;
     try {
       /* Word and PowerPoint: Office or LibreOffice on the PC lays them out; without them PDFBrick does (and says so) */
       if (/\.(docx|pptx|ppsx)$/i.test(f.name)) {
