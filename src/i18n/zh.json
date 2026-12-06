@@ -2634,7 +2634,7 @@
   "Read text ({lang})": "识别文字（{lang}）",
   "Read the pages out loud with this computer's voices": "用这台电脑的语音朗读页面",
   "Read the selection aloud": "朗读所选内容",
-  "Read the text in scanned pages so you can search, select and copy it. 21 languages, including Chinese, Hindi, Arabic and Bengali.": "识别扫描页面中的文字，以便搜索、选择和复制。支持 21 种语言，包括中文、印地语、阿拉伯语和孟加拉语。",
+  "Read the text in scanned pages so you can search, select and copy it. 37 languages, including Chinese, Hindi, Arabic and Bengali.": "识别扫描页面中的文字，以便搜索、选择和复制。支持 37 种语言，包括中文、印地语、阿拉伯语和孟加拉语。",
   "Read the text on the pages (OCR), so you can search and copy it": "识别页面上的文字（OCR），以便搜索和复制",
   "Read to the end.": "已读到末尾。",
   "Read {n} page.|Read {n} pages.": {
@@ -6454,5 +6454,6 @@
     "other": "{n} 个图表或链接图片的内容不在文件中"
   },
   "The pen drawing and the attached files on this page stay in the notebook.": "此页的手写笔迹和附件仍保留在笔记本中。",
-  "it is not a note PDFBrick can read, or it is too big": "它不是 PDFBrick 能读取的笔记，或者太大"
+  "it is not a note PDFBrick can read, or it is too big": "它不是 PDFBrick 能读取的笔记，或者太大",
+  "The answer was cut off: the model reached its length limit. Select less text and try again.": "回答被截断：模型已达到长度上限。请选择较少的文字后重试。"
 }

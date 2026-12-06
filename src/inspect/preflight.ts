@@ -124,7 +124,8 @@ export async function drawnOf(doc: PDFDocument, pageLimit = Infinity): Promise<D
             }
             add(csKind(x.dict.get(PDFName.of('ColorSpace')), res), page);
             if (x.dict.get(PDFName.of('SMask'))) out.transparent.add(page);
-          } else if (sub === '/Form' && depth < 4 && x instanceof PDFRawStream && x.contents.length < MOST) {
+          } else if (sub === '/Form' && (depth >= 4 || (x instanceof PDFRawStream && x.contents.length >= MOST))) out.cut = true;
+          else if (sub === '/Form' && x instanceof PDFRawStream && x.contents.length < MOST) {
             const fm = x.dict.get(PDFName.of('Matrix')), mm = fm instanceof PDFArray && fm.size() === 6 ? fm.asArray().map(v => num(v)) as M : ID;
             const at = mul(mm, m), seenKey = `${key}|${page}|${at.slice(0, 4).map(v => v.toFixed(2)).join(',')}|${g.lw}|${g.tr}|${g.font}`;
             if (key && followed.has(seenKey)) break;

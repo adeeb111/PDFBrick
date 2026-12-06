@@ -139,8 +139,8 @@ async function run(action: Action, after?: () => void) {
   buttons.forEach(b => { b.disabled = true; });
   out.hidden = false;
   out.innerHTML = `<p class="hint">${esc(tg.leaves ? t('Check the text in the window that opened. The answer comes here after you press Send.') : t('Writing…'))}</p>`;
-  let answer: string | null;
-  try { answer = await complete(system, user); }
+  let answer: string | null, short = false;
+  try { answer = await complete(system, user, undefined, () => { short = true; }); }
   catch (e) { buttons.forEach(b => { b.disabled = false; }); if (mine === busy) out.innerHTML = `<p class="aierr">${esc(e instanceof AiOff ? e.message : t('That did not work: {reason}', { reason: (e as Error).message ?? String(e) }))}</p>`; return; }
   buttons.forEach(b => { b.disabled = false; });
   if (mine !== busy || !panel) return;
@@ -149,6 +149,7 @@ async function run(action: Action, after?: () => void) {
   const canReplace = !!spot && action !== 'facts' && action !== 'summarize' && action !== 'continue' && action !== 'write';
   out.innerHTML = `<div class="aitext" dir="auto"></div><div class="row">${canReplace ? `<button class="primary press" data-put="replace">${esc(t('Replace'))}</button>` : ''}<button class="${canReplace ? 'secondary' : 'primary'} press" data-put="below">${esc(t('Insert below'))}</button><button class="secondary press" data-copy>${esc(t('Copy'))}</button><button class="secondary press" data-drop>${esc(t('Discard'))}</button></div>`;
   out.querySelector('.aitext')!.textContent = answer;
+  if (short) { const note = document.createElement('p'); note.className = 'aierr'; note.textContent = t('The answer was cut off: the model reached its length limit. Select less text and try again.'); out.querySelector('.aitext')!.after(note); }
   out.querySelector('[data-drop]')!.addEventListener('click', () => { out.hidden = true; out.innerHTML = ''; });
   out.querySelector('[data-copy]')!.addEventListener('click', () => { void navigator.clipboard.writeText(answer).then(() => toast(t('Copied.'))); });
   out.querySelectorAll<HTMLElement>('[data-put]').forEach(b => b.addEventListener('click', () => void put(answer, b.dataset.put as 'replace' | 'below', after)));
