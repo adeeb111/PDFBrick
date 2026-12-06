@@ -42,14 +42,18 @@ export async function mountSize(body: HTMLElement, still: () => boolean) {
   if (r.parts.thumbnails > 20 << 10) fixes.push({ id: 'thumbs', label: t('Remove page thumbnails'), save: r.parts.thumbnails });
   if (r.parts.attachments > 0) fixes.push({ id: 'attach', label: tn(r.attachments.length || 1, 'Remove the attached file', 'Remove the {n} attached files'), save: r.parts.attachments });
   fixes.sort((a, b) => b.save - a.save);
+  /* (a file locked with a password can be measured, not changed) */
+  if (r.locked) fixes.length = 0;
   const signed = /\/ByteRange\s*\[/.test(new TextDecoder('latin1').decode(rev.bytes.subarray(Math.max(0, rev.bytes.length - (8 << 20)))));
   const list = <T,>(items: T[], row: (x: T) => string) => items.slice(0, 8).map(row).join('');
   body.innerHTML = `<div class="dreport szview">
     <header class="verdict ok"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM15 3v4h4"/></svg><div><h1>${esc(size(r.total))}</h1><p>${esc(t('{name}: {pages}', { name: d.name, pages: tn(rev.pageCount, '{n} page', '{n} pages') }))}</p></div></header>
     ${fixes.length && signed ? `<p class="hint szwarn">${esc(t('This PDF is signed: any of these changes breaks its signature.'))}</p>` : ''}
+    ${r.locked ? `<p class="hint szwarn">${esc(t('This PDF is locked with a password. Save a copy without it to make it smaller.'))}</p>` : ''}
+    ${fixes.length && r.parts.earlier > 0 ? `<p class="hint szwarn">${esc(t('Any of these also removes the earlier saves kept inside the file.'))}</p>` : ''}
     ${fixes.length ? `<div class="szfix">${fixes.map(f => `<button class="secondary press" data-fix="${f.id}">${esc(f.label)} <small>${esc(t('up to {size}', { size: size(f.save) }))}</small></button>`).join('')}</div>` : ''}
     <section class="dsec"><h2>${esc(t('What takes the space'))}</h2>${kinds.map(k => `<div class="szrow"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg><span>${esc(NAME[k])}</span>${bar(r.parts[k], r.total)}<b>${esc(size(r.parts[k]))}</b></div>`).join('')}</section>
-    ${r.pictures.length ? `<section class="dsec"><h2>${esc(t('Biggest pictures'))}</h2>${list(r.pictures, p => `<div class="szrow"><span>${p.w} × ${p.h}<small>${esc([FILTER(p.filter), p.pages.length ? tn(p.pages.length, 'page {pages}', 'pages {pages}', { pages: p.pages.slice(0, 4).join(', ') + (p.pages.length > 4 ? '…' : '') }) : ''].filter(Boolean).join(' · '))}</small></span>${bar(p.bytes, r.pictures[0].bytes)}<b>${esc(size(p.bytes))}</b></div>`)}</section>` : ''}
+    ${r.pictures.length ? `<section class="dsec"><h2>${esc(t('Biggest pictures'))}</h2>${r.partly ? `<p class="hint">${esc(t('Some page content was too large to check in full'))}</p>` : ''}${list(r.pictures, p => `<div class="szrow"><span>${p.w} × ${p.h}<small>${esc([FILTER(p.filter), p.pages.length ? tn(p.pages.length, 'page {pages}', 'pages {pages}', { pages: p.pages.slice(0, 4).join(', ') + (p.pages.length > 4 ? '…' : '') }) : ''].filter(Boolean).join(' · '))}</small></span>${bar(p.bytes, r.pictures[0].bytes)}<b>${esc(size(p.bytes))}</b></div>`)}</section>` : ''}
     ${r.fonts.length ? `<section class="dsec"><h2>${esc(t('Biggest fonts'))}</h2>${list(r.fonts, f => `<div class="szrow"><span>${esc(f.name)}<small>${esc(f.subset ? t('Only the letters used') : t('Whole font'))}</small></span>${bar(f.bytes, r.fonts[0].bytes)}<b>${esc(size(f.bytes))}</b></div>`)}</section>` : ''}
   </div>`;
   body.querySelector('.szfix')?.addEventListener('click', async e => {
@@ -58,7 +62,7 @@ export async function mountSize(body: HTMLElement, still: () => boolean) {
     const op = { kind: `size-${id}`, label: fixes.find(f => f.id === id)!.label, run: async (bytes: Uint8Array, signal?: AbortSignal) => {
       if (id === 'shrink') { const r2 = await (await import('../tools/optimize/compress')).compress(bytes, 'medium', undefined, signal); return r2.out.length < bytes.length ? r2.out : bytes; }
       /* (the document's attached files only: the rest of the file, thumbnails included, stays as it is) */
-      if (id === 'attach') { const { PDFDocument, PDFName, PDFDict } = await import('pdf-lib'); const doc = await PDFDocument.load(bytes, { updateMetadata: false }); const names = doc.catalog.lookup(PDFName.of('Names')); if (names instanceof PDFDict) names.delete(PDFName.of('EmbeddedFiles')); doc.catalog.delete(PDFName.of('AF')); const { collectGarbage } = await import('../core/gc'); collectGarbage(doc); return doc.save(); }
+      if (id === 'attach') { const { PDFDocument, PDFName, PDFDict } = await import('pdf-lib'); const doc = await PDFDocument.load(bytes, { updateMetadata: false }); const names = doc.catalog.lookup(PDFName.of('Names')); if (names instanceof PDFDict) names.delete(PDFName.of('EmbeddedFiles')); doc.catalog.delete(PDFName.of('AF')); dropFileNotes(doc, PDFName, PDFDict); const { collectGarbage } = await import('../core/gc'); collectGarbage(doc); return doc.save(); }
       if (id === 'thumbs') { const { PDFDocument, PDFName } = await import('pdf-lib'); const doc = await PDFDocument.load(bytes, { updateMetadata: false }); for (const p of doc.getPages()) p.node.delete(PDFName.of('Thumb')); const { collectGarbage } = await import('../core/gc'); collectGarbage(doc); return doc.save(); }
       /* (tidy: written out again, keeping only what is in use: earlier saves and unused parts are left behind) */
       const { PDFDocument } = await import('pdf-lib'); const doc = await PDFDocument.load(bytes, { updateMetadata: false }); const { collectGarbage } = await import('../core/gc'); collectGarbage(doc); return doc.save();
@@ -68,4 +72,13 @@ export async function mountSize(body: HTMLElement, still: () => boolean) {
     toast(after < before ? t('{before} → {after}. Undo takes it back.', { before: size(before), after: size(after) }) : t('The file did not get smaller.'));
     void mountSize(body, still);
   });
+}
+
+/* files attached to a place on a page (a paper clip) go too, with their clips: the size promised counts them */
+function dropFileNotes(doc: import('pdf-lib').PDFDocument, Name: typeof import('pdf-lib').PDFName, Dict: typeof import('pdf-lib').PDFDict) {
+  for (const p of doc.getPages()) {
+    p.node.delete(Name.of('AF'));
+    const list = p.node.Annots();
+    for (let i = (list?.size() ?? 0) - 1; i >= 0; i--) { const a = list!.lookup(i); if (a instanceof Dict && String(a.get(Name.of('Subtype'))) === '/FileAttachment') list!.remove(i); }
+  }
 }

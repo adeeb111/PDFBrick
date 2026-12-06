@@ -30,7 +30,8 @@ export async function mountFontDoctor(body: HTMLElement, still: () => boolean, a
     for (let i = 0; i < n; i++) {
       if (!still()) return;
       if (n > PAGES && i % 10 === 0) body.querySelector('.hint')!.textContent = t('Reading the fonts… page {page} of {n}', { page: i + 1, n });
-      const p = await C.pageLetters(key, rev.bytes, i); if (p) tally(counts, p.read, p.fonts, p.fixed);
+      /* (a page that cannot be read does not take the other pages' answers with it) */
+      try { const p = await C.pageLetters(key, rev.bytes, i); if (p) tally(counts, p.read, p.fonts, p.fixed); } catch { /* left out */ }
     }
   } catch (e) { if (still()) body.innerHTML = `<p class="hint" style="padding:24px">${esc(t('The file could not be examined: {reason}', { reason: (e as Error).message }))}</p>`; return; }
   finally { C.closeChars(key); }
@@ -44,7 +45,8 @@ export async function mountFontDoctor(body: HTMLElement, still: () => boolean, a
   const used = rows.filter(r => r.c.letters);
   const worst: Health = !used.length ? 'empty' : used.some(r => r.h === 'eye') ? 'eye' : used.some(r => r.h === 'order') ? 'order' : used.some(r => r.h === 'fixed') ? 'fixed' : 'ok';
   /* not in the file and not one every reader has (the standard 14, an invisible text layer) */
-  const missing = used.filter(r => r.f && !r.f.embedded && !r.f.standard && !invisible(r.name)).length;
+  /* (a font used only past the pages looked at counts too, as it does in Preflight) */
+  const missing = rows.filter(r => (r.c.letters || n < rev.pageCount) && r.f && !r.f.embedded && !r.f.standard && !invisible(r.name)).length;
   const say: Record<Health, string> = {
     ok: t('Words copy as they look.'),
     fixed: t('The file names some letters wrongly. PDFBrick reads them from the font itself.'),
@@ -52,6 +54,8 @@ export async function mountFontDoctor(body: HTMLElement, still: () => boolean, a
     order: t('Letters are stored in drawing order, so copied words come out jumbled. PDFBrick reads those lines from the page picture when you edit them.'),
     empty: t('Not used on the pages looked at.'),
   };
+  /* (shapes without a name and letters in drawing order: both are said) */
+  const words = (r: typeof rows[number]) => (r.h === 'eye' && r.c.order ? `${say.eye} ${say.order}` : say[r.h]);
   const head = worst === 'empty' ? t('No text on the pages looked at: they are pictures or drawings. OCR makes pictures of text searchable.') : say[worst];
   const extra = [missing ? tn(missing, '{n} font is not in the file: other computers show a stand-in.', '{n} fonts are not in the file: other computers show a stand-in.') : '', rev.pageCount > n ? tn(n, 'The first {n} page looked at.', 'The first {n} pages looked at.') : ''].filter(Boolean);
   const bar = (r: typeof rows[number]) => {
@@ -66,7 +70,7 @@ export async function mountFontDoctor(body: HTMLElement, still: () => boolean, a
       ${rev.pageCount > n ? `<button class="secondary press" data-all>${esc(tn(rev.pageCount, 'Check all {n} page', 'Check all {n} pages'))}</button>` : ''}<button class="secondary press" data-save>${esc(t('Save report'))}</button></header>
     ${rows.length ? `<section class="dsec fdoc">${rows.map(r => `<div class="finding ${LEVEL[r.h]}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICON[r.h]}</svg><div>
       <b>${esc(label(r.name))}</b> ${chips(r)}
-      ${r.c.letters ? bar(r) : ''}<p>${esc(say[r.h])}</p></div></div>`).join('')}</section>` : ''}
+      ${r.c.letters ? bar(r) : ''}<p>${esc(words(r))}</p></div></div>`).join('')}</section>` : ''}
     ${used.length ? `<p class="hint fkey"><i class="fok"></i>${esc(t('copies right'))} <i class="ffix"></i>${esc(t('named by PDFBrick'))} <i class="fbad"></i>${esc(t('unsure'))}</p>` : ''}</div>`;
   body.querySelector('[data-all]')?.addEventListener('click', () => { void mountFontDoctor(body, still, true); });
   body.querySelector('[data-save]')!.addEventListener('click', () => {

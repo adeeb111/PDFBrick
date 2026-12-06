@@ -9,7 +9,7 @@ import { shrinkable, saving } from '../core/shrinkable';
 export type Kind = 'pictures' | 'fonts' | 'content' | 'forms' | 'attachments' | 'thumbnails' | 'metadata' | 'earlier' | 'unused' | 'other';
 export interface Picture { ref: string; w: number; h: number; bytes: number; filter: string; pages: number[]; /** about what Compress would save on it */ saves: number }
 export interface Font { name: string; bytes: number; subset: boolean }
-export interface SizeReport { total: number; parts: Record<Kind, number>; pictures: Picture[]; fonts: Font[]; attachments: { name: string; bytes: number }[] }
+export interface SizeReport { /** locked with a password: it can be measured, not changed */ locked: boolean; /** some page content was too large to follow: a picture's pages may be more */ partly: boolean; total: number; parts: Record<Kind, number>; pictures: Picture[]; fonts: Font[]; attachments: { name: string; bytes: number }[] }
 
 const num = (o: PDFObject | undefined) => (o instanceof PDFNumber ? o.asNumber() : 0);
 /* an object's size in the file, near enough: a stream's content and its dictionary, or the object as written */
@@ -33,16 +33,17 @@ export async function sizeOfFile(bytes: Uint8Array): Promise<SizeReport> {
   }
 
   /* what each page uses: its content, thumbnails; the pages each picture is drawn on, followed through the content */
-  let onPages = new Map<string, Set<number>>();
-  try { if (!doc.isEncrypted) onPages = (await drawnOf(doc)).pictures; } catch { /* pages left out */ }
+  let onPages = new Map<string, Set<number>>(), partly = false;
+  try { if (!doc.isEncrypted) { const d = await drawnOf(doc); onPages = d.pictures; partly = !!d.cut; } } catch { /* pages left out */ }
   const masks = new Set<string>(), thumbs = new Set<string>();
   doc.getPages().forEach((p, i) => {
     const c = p.node.get(PDFName.of('Contents'));
     if (c instanceof PDFRef) mark(c, 'content'); else if (c instanceof PDFArray) for (const x of c.asArray()) mark(x, 'content');
-    const th = p.node.get(PDFName.of('Thumb')); mark(th, 'thumbnails'); if (th instanceof PDFRef) thumbs.add(th.toString());
+    const th = p.node.get(PDFName.of('Thumb')); mark(th, 'thumbnails'); if (th instanceof PDFRef) { thumbs.add(th.toString()); const s = ctx.lookup(th), sm = s instanceof PDFStream ? s.dict.get(PDFName.of('SMask')) : undefined; if (sm instanceof PDFRef) { mark(sm, 'thumbnails'); thumbs.add(sm.toString()); } }
     void i;
   });
   mark(doc.catalog.get(PDFName.of('Metadata')), 'metadata');
+  mark(ctx.trailerInfo.Info, 'metadata');
 
   const pictures: Picture[] = [], fonts: Font[] = [], attachments: SizeReport['attachments'] = [];
   for (const [ref, o] of ctx.enumerateIndirectObjects()) {
@@ -86,24 +87,24 @@ export async function sizeOfFile(bytes: Uint8Array): Promise<SizeReport> {
   const loose = Object.fromEntries(Object.keys(parts).map(k => [k, 0])) as Record<Kind, number>;
   let scan: ReturnType<typeof scanFile> | null = null;
   try { scan = scanFile(bytes); } catch { /* the file's own bytes could not be followed */ }
+  /* (what makes a file open fast over the web is reached from nothing, and is not waste) */
+  const fast = (key: string, o: PDFObject) => !!scan?.hints.has(key.replace(/ R$/, '')) || (o instanceof PDFDict && !!o.get(PDFName.of('Linearized')));
   const freed = (key: string) => !!scan?.freed.has(key.replace(/ R$/, ''));
   for (const [ref, o] of ctx.enumerateIndirectObjects()) {
-    const key = ref.toString(), k: Kind = freed(key) ? 'earlier' : !seen.has(key) ? 'unused' : kind.get(key) ?? 'other';
+    const key = ref.toString(), k: Kind = freed(key) ? 'earlier' : !seen.has(key) ? (fast(key, o) ? 'other' : 'unused') : kind.get(key) ?? 'other';
     if (o instanceof PDFRawStream) parts[k] += sizeOf(o); else loose[k] += sizeOf(o);
   }
   /* earlier saves: the objects a later save replaced or deleted, still written in the file */
   try {
-    const s = scan!, text = new TextDecoder('latin1').decode(bytes);
+    const s = scan!, text = new TextDecoder('latin1').decode(bytes), newest = new Map<string, number>();
     for (const m of text.matchAll(/(?:^|[\s>\]])(\d{1,10})\s+(\d{1,5})\s+obj\b/g)) {
       const k = `${+m[1]} ${+m[2]}`;
       /* (a deleted object is counted above, from the document; only earlier copies of changed ones here) */
       if (!s.replaced.has(k)) continue;
       const end = text.indexOf('endobj', m.index!);
-      if (end > 0) parts.earlier += end - m.index!;
+      /* every copy but the last one written, which is the one in use and counted above */
+      if (end > 0) { parts.earlier += newest.get(k) ?? 0; newest.set(k, end - m.index!); }
     }
-    /* (the newest copy of a changed object is the one in use: counted above, so taken out here) */
-    for (const k of s.replaced) { const o = ctx.lookup(PDFRef.of(+k.split(' ')[0], +k.split(' ')[1])); if (o) parts.earlier -= sizeOf(o); }
-    parts.earlier = Math.max(0, parts.earlier);
   } catch { /* the file's own bytes could not be followed: no earlier saves counted */ }
   const fixed = Object.values(parts).reduce((a, b) => a + b, 0), est = Object.values(loose).reduce((a, b) => a + b, 0);
   const k = est > 0 ? Math.min(1, Math.max(0, bytes.length - fixed) / est) : 1;
@@ -114,5 +115,5 @@ export async function sizeOfFile(bytes: Uint8Array): Promise<SizeReport> {
   if (counted > bytes.length) { const big = (Object.keys(parts) as Kind[]).sort((a, b) => parts[b] - parts[a])[0]; parts[big] = Math.max(0, parts[big] - (counted - bytes.length)); }
   fonts.sort((a, b) => b.bytes - a.bytes);
   const shown = pictures.filter(p => !masks.has(p.ref) && seen.has(p.ref) && !freed(p.ref)).sort((a, b) => b.bytes - a.bytes);
-  return { total: bytes.length, parts, pictures: shown, fonts, attachments };
+  return { locked: doc.isEncrypted, partly, total: bytes.length, parts, pictures: shown, fonts, attachments };
 }

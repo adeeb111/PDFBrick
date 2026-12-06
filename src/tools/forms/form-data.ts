@@ -30,8 +30,10 @@ export async function run(ctx: ToolContext) {
   }
   const [file] = await ctx.pickFiles('.json,.csv,.xfdf,.xml,.fdf', false);
   if (!file) return;
-  let answers: Record<string, string>;
-  try { answers = D.readAnswers(file.name, file.bytes); } catch (e) { ctx.toast(t('{name} could not be read: {reason}', { name: file.name, reason: (e as Error).message }), 'bad'); return; }
+  let answers: Record<string, string>, others = 0;
+  try { answers = D.readAnswers(file.name, file.bytes, n => { others = n; }); } catch (e) { ctx.toast(t('{name} could not be read: {reason}', { name: file.name, reason: (e as Error).message }), 'bad'); return; }
+  /* (a field's name can end in a space, which a spreadsheet's header loses) */
+  for (const f of fields) { const k = f.name.trim(); if (k !== f.name && answers[f.name] === undefined && answers[k] !== undefined && !fields.some(x => x.name === k)) { answers[f.name] = answers[k]; delete answers[k]; } }
   const known = Object.keys(answers).filter(n => fields.some(f => f.name === n));
   if (!known.length) { ctx.toast(t('None of the answers in {name} match a field here. Field names here: {fields}.', { name: file.name, fields: `${fields.slice(0, 6).map(f => f.name).join(', ')}${fields.length > 6 ? '…' : ''}` }), 'bad'); return; }
   let r: Awaited<ReturnType<typeof fillForm>> | null = null;
@@ -40,6 +42,6 @@ export async function run(ctx: ToolContext) {
   if (!res) return;
   /* a field the form locks is not filled: named too, when its answer would have changed */
   res.skipped.push(...fields.filter(f => f.readOnly && answers[f.name] !== undefined && answers[f.name] !== f.value && !res.skipped.includes(f.name)).map(f => f.name));
-  const parts = [tn(res.changed, 'Filled in {n} field.', 'Filled in {n} fields.'), res.unknown.length ? tn(res.unknown.length, '{n} answer matched no field.', '{n} answers matched no field.') : '', res.skipped.length ? t('Not filled, the field could not take the answer: {names}.', { names: res.skipped.slice(0, 5).join(', ') }) : '', res.plain ? t('Its XFA part was taken out, so every reader shows these answers.') : '', res.undrawn.length ? t('Some PDF readers may show these empty: {names}.', { names: res.undrawn.slice(0, 5).join(', ') }) : ''];
+  const parts = [tn(res.changed, 'Filled in {n} field.', 'Filled in {n} fields.'), res.unknown.length ? tn(res.unknown.length, '{n} answer matched no field.', '{n} answers matched no field.') : '', res.skipped.length ? t('Not filled, the field could not take the answer: {names}.', { names: res.skipped.slice(0, 5).join(', ') }) : '', res.plain ? t('Its XFA part was taken out, so every reader shows these answers.') : '', res.undrawn.length ? t('Some PDF readers may show these empty: {names}.', { names: res.undrawn.slice(0, 5).join(', ') }) : '', others ? tn(others, 'The file has {n} more row of answers: only the first was used.', 'The file has {n} more rows of answers: only the first was used.') : ''];
   ctx.toast(parts.filter(Boolean).join(' '), res.skipped.length ? 'bad' : undefined);
 }

@@ -107,8 +107,9 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
   // a save ends with startxref, its offset and %%EOF: counted together, so %%EOF inside a stream is not a save
   // a linearized ("fast web view") file has one more: its first-page section ends like a save but is part of the
   // first one
-  const linearized = /\/Linearized\s/.test(raw.slice(0, 4096));
-  const eofs = Math.max(1, [...raw.matchAll(/startxref\s+\d+\s+%%EOF/g)].length - (linearized ? 1 : 0));
+  /* (counted as Time Machine lists them) */
+  let eofs = 1;
+  try { eofs = (await import('./structure-scan')).scanFile(bytes).versions.length + 1; } catch { /* could not be followed */ }
   const rev: Finding[] = [{ level: eofs > 1 ? 'note' : 'ok', title: eofs > 1 ? tn(eofs - 1, 'Changed {n} time after it was first saved', 'Changed {n} times after it was first saved') : t('Saved once'), detail: eofs > 1 ? t('Each save added changes after the original. Earlier versions are still inside the file and can be recovered.') : t('No later changes were appended to the file.') }];
   // each signature checked here, offline: unchanged since signing, whose certificate, who issued it
   const { checkSignatures } = await import('../secure/sign-pdf');
@@ -141,11 +142,13 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
   })).catch(() => ({ scripts: [], attachments: [] }));
   if (!js) js = fromReader.scripts.length;
   // an XFA form carries its own scripts, in its XML
+  let unread = false;
   if (xfa && acro instanceof PDFDict) {
     const x = acro.lookup(PDFName.of('XFA')), parts = x instanceof PDFArray ? x.asArray().map(p => (p instanceof PDFRef ? ctx.lookup(p) : p)) : [x];
-    for (const p of parts) if (p instanceof PDFRawStream) { try { js += (new TextDecoder('latin1').decode(decodeCapped(p, 32 << 20).bytes).match(/<script\b/gi) ?? []).length; } catch { /* not readable */ } }
+    for (const p of parts) if (p instanceof PDFRawStream) { try { js += (new TextDecoder('latin1').decode(decodeCapped(p, 32 << 20).bytes).match(/<(?:[\w.-]+:)?script\b/gi) ?? []).length; } catch { unread = true; } }
   }
-  act.push({ level: js ? 'warn' : 'ok', title: js ? tn(js, 'JavaScript: {n} script', 'JavaScript: {n} scripts') : t('No JavaScript'), detail: js ? t('Scripts can run when the file opens or when you click. PDFBrick never runs them. Secure Export removes them.') : launch || media ? t('No scripts, but other actions are listed below.') : t('Nothing in the file can run code.') });
+  if (unread && !js) act.push({ level: 'warn', title: t('Part of the form could not be read'), detail: t('It may hold scripts. PDFBrick never runs them. Treat this file with care.') });
+  else act.push({ level: js ? 'warn' : 'ok', title: js ? tn(js, 'JavaScript: {n} script', 'JavaScript: {n} scripts') : t('No JavaScript'), detail: js ? t('Scripts can run when the file opens or when you click. PDFBrick never runs them. Secure Export removes them.') : launch || media ? t('No scripts, but other actions are listed below.') : t('Nothing in the file can run code.') });
 
   if (openAction || aa) act.push({ level: 'note', title: t('Does something when opened'), detail: t('The file asks the reader to jump somewhere or run an action as it opens.') });
   if (launch) act.push({ level: 'warn', title: tn(launch, '{n} action that open files or programs', '{n} actions that open files or programs'), detail: t('A click could try to start a program. Treat this file with care.') });

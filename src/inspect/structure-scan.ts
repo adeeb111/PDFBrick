@@ -68,6 +68,17 @@ function unPng(d: Uint8Array, cols: number): Uint8Array {
   return out;
 }
 
+/** When one save was made, from the date written in it (the bytes from the save before it to its own end); null when it
+ *  has none that can be read without unpacking. */
+export function savedAt(bytes: Uint8Array, from: number, to: number): Date | null {
+  const text = new TextDecoder('latin1').decode(bytes.subarray(from, to));
+  const last = (re: RegExp) => { let got: RegExpExecArray | null = null; for (let m = re.exec(text); m; m = re.exec(text)) got = m; return got; };
+  const d = last(/\/ModDate\s*\(D:(\d{4})(\d\d)(\d\d)(\d\d)?(\d\d)?(\d\d)?(?:(Z)|([+-]\d\d)'?(\d\d)?)?/g);
+  const x = d ? null : last(/<xmp:(?:ModifyDate|MetadataDate)>([^<]{10,40})</g);
+  const at = d ? new Date(`${d[1]}-${d[2]}-${d[3]}T${d[4] ?? '00'}:${d[5] ?? '00'}:${d[6] ?? '00'}${d[7] ? 'Z' : d[8] ? `${d[8]}:${d[9] ?? '00'}` : ''}`) : x ? new Date(x[1]) : null;
+  return at && Number.isFinite(at.getTime()) ? at : null;
+}
+
 export function scanFile(bytes: Uint8Array): Scan {
   const text = new TextDecoder('latin1').decode(bytes);
   const version = /%PDF-(\d\.\d)/.exec(text.slice(0, 1024))?.[1] ?? '';
@@ -129,10 +140,12 @@ export function scanFile(bytes: Uint8Array): Scan {
      (a linearized file's first-page section, which points at 0, is not) */
   const chain = new Set(sections.map(x => x.at)), versions: number[] = [];
   let first = linear && sections.length >= 2;
-  for (const m of text.matchAll(/startxref\s+(\d+)\s+%%EOF[ \t]*(\r\n|\r|\n)?/g)) {
+  /* (a repaired file's chain can be broken: a save whose own section is where it says is one too) */
+  const real = (o: number, before: number) => o > 0 && o < before && (text.startsWith('xref', o) || /^\d+\s+\d+\s+obj\b/.test(text.slice(o, o + 40)));
+  for (const m of text.matchAll(/startxref\s+(\d+)\s+%%EOF(?:[ \t]*(?:\r\n|\r|\n))?/g)) {
     const end = m.index! + m[0].length;
     if (first) { first = false; continue; }
-    if (+m[1] > 0 && chain.has(+m[1]) && /[^\s\0]/.test(text.slice(end))) versions.push(end);
+    if (+m[1] > 0 && (chain.has(+m[1]) || real(+m[1], m.index!)) && /[^\s\0]/.test(text.slice(end))) versions.push(end);
   }
   return { version, saves, packed, freed, replaced, earlier, hints, versions };
 }

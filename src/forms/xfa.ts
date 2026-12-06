@@ -10,13 +10,19 @@ import type { Answers } from './data';
 
 export type XfaKind = 'none' | 'static' | 'dynamic';
 
+/* text as its first bytes say it is written: UTF-16 with its mark (or with XML's first "<" two bytes wide), else UTF-8 */
+function unpack(b: Uint8Array): string {
+  const le = (b[0] === 0xFF && b[1] === 0xFE) || (b[0] === 0x3C && b[1] === 0), be = (b[0] === 0xFE && b[1] === 0xFF) || (b[0] === 0 && b[1] === 0x3C);
+  return new TextDecoder(le ? 'utf-16le' : be ? 'utf-16be' : 'utf-8').decode(b);
+}
+
 /** The XFA's XML parts by name (template, datasets…), or a single part named "xdp". */
 export function xfaParts(doc: PDFDocument): Map<string, string> {
   const out = new Map<string, string>(), acro = doc.catalog.lookup(PDFName.of('AcroForm'));
   const x = acro instanceof PDFDict ? acro.lookup(PDFName.of('XFA')) : undefined;
   /* (all the parts together are kept to a limit, not only each one) */
   let room = 64 << 20;
-  const text = (o: PDFObject | undefined) => { if (!(o instanceof PDFRawStream)) return ''; const b = decodeCapped(o, Math.min(room, 32 << 20)).bytes; room -= b.length; return new TextDecoder().decode(b); };
+  const text = (o: PDFObject | undefined) => { if (!(o instanceof PDFRawStream)) return ''; const b = decodeCapped(o, Math.min(room, 32 << 20)).bytes; room -= b.length; return unpack(b); };
   if (x instanceof PDFArray) for (let i = 0; i + 1 < x.size(); i += 2) { const n = x.lookup(i); out.set(n instanceof PDFString || n instanceof PDFHexString ? n.decodeText() : String(i), text(x.lookup(i + 1))); }
   else if (x) out.set('xdp', text(x));
   return out;
@@ -46,7 +52,8 @@ export function xfaAnswers(doc: PDFDocument): Answers {
     if (depth > 200) return;
     const kids = [...el.children].filter(c => c.localName !== 'dataDescription');
     const ownText = [...el.childNodes].some(n => n.nodeType === 3 && n.textContent!.trim());
-    if (!kids.length || ownText) { const v = el.textContent?.trim() ?? ''; if (v) out[path] = v; return; }
+    if (!kids.length || ownText) { /* (an answer left empty is one too: put back, it empties the field) */
+      out[path] = el.textContent?.trim() ?? ''; return; }
     const seen = new Map<string, number>();
     for (const k of kids) { const n = seen.get(k.localName) ?? 0; seen.set(k.localName, n + 1); walk(k, `${path}.${k.localName}${n ? `[${n}]` : ''}`, depth + 1); }
   };
@@ -85,7 +92,9 @@ const isDict = (v: V | undefined): v is { [k: string]: V } => !!v && typeof v ==
 /** Answers from an FDF file: each field's /T and /V, nested fields (/Kids) as dotted names, fields kept as objects of
  *  their own followed. */
 export function readFdf(bytes: Uint8Array): Answers {
-  const s = new TextDecoder('latin1').decode(bytes);
+  /* (some programs write the whole file two bytes a letter; a letter past the first 256 is written as PDF writes it) */
+  const wide = (bytes[0] === 0xFE && bytes[1] === 0xFF) || (bytes[0] === 0xFF && bytes[1] === 0xFE);
+  const s = wide ? unpack(bytes).replace(/\(((?:\\[\s\S]|[^\\()])*)\)/g, (all, x: string) => (/[^\0-\x7f]/.test(x) ? `<FEFF${[...x.replace(/\\([\\()])/g, '$1')].flatMap(c => c.split('')).map(c => c.charCodeAt(0).toString(16).padStart(4, '0')).join('')}>` : all)) : new TextDecoder('latin1').decode(bytes);
   const start = s.indexOf('%FDF');
   if (start < 0 || s.slice(0, start).replace(/^ï»¿/, '').trim()) throw new Error('not an FDF file');
   let i = 0, depth = 0;

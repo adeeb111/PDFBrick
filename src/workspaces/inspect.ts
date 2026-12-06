@@ -5,7 +5,7 @@ import { state, controller, renderer, refresh } from '../app/state';
 import { esc, $, toast, download } from '../app/dom';
 import { investigate, type Section } from '../inspect/detective';
 import { words, diffWords, alignPages, type Part } from '../inspect/diff';
-import { t, tn, currentLang, timeOfDay } from '../i18n/i18n';
+import { t, tn, currentLang, timeOfDay, dateTime } from '../i18n/i18n';
 
 type Tab = 'detective' | 'preflight' | 'fonts' | 'structure' | 'size' | 'compare' | 'files' | 'packets' | 'history' | 'imports' | 'sources';
 let tab: Tab = 'detective';
@@ -24,6 +24,12 @@ export function mountInspect(el: HTMLElement) {
 }
 
 /** Opens Smart compare with two sources already chosen (Time Machine uses this). */
+/* "Now" is what is on screen: drawings and typing not in the file yet count too */
+async function withNow(a: { name: string; bytes: Uint8Array }, docId: string) {
+  try { compareWith(a, { name: t('Now'), bytes: await (await import('../draw/commit')).bytesOnScreen(docId) }); }
+  catch (e) { toast(t('That did not work: {reason}', { reason: (e as Error).message }), 'bad'); }
+}
+
 export function compareWith(a: { name: string; bytes: Uint8Array }, b: { name: string; bytes: Uint8Array }) {
   compareSrc = { a, b }; tab = 'compare';
   state.workspace = 'inspect'; refresh('chrome', 'workspace');
@@ -183,9 +189,11 @@ function history(body: HTMLElement) {
       toast(t('Went back to that version. Newer versions are still in the list.'));
       if (body.isConnected && state.activeDoc === d.id) history(body);
     })().catch(err => toast((err as Error).message, 'bad'));
-    if (cmp) { const r = d.revisions.find(x => x.id === Number(cmp))!; compareWith({ name: `${r.label} (${timeOfDay(r.at)})`, bytes: r.bytes }, { name: t('Now'), bytes: controller.current(d.id).bytes }); }
+    if (cmp) { const r = d.revisions.find(x => x.id === Number(cmp))!; void withNow({ name: `${r.label} (${timeOfDay(r.at)})`, bytes: r.bytes }, d.id); }
   };
-  void savedVersions(body, d.revisions[0].bytes, d.name);
+  /* (a very large file's first version is let go to save memory; what is first then is not the file as opened) */
+  if (d.revisions[0].id === d.openedRevisionId) void savedVersions(body, d.revisions[0].bytes, d.name, d.savedRevisionId !== d.openedRevisionId);
+  else body.querySelector('.timeline')?.insertAdjacentHTML('beforeend', `<p class="hint">${esc(t('This file is large, so the version you opened is no longer kept, and saves inside it are not listed.'))}</p>`);
   // small first-page pictures for each version
   void (async () => {
     for (const r of revs) {
@@ -201,23 +209,24 @@ function history(body: HTMLElement) {
 
 /* the versions saved inside the file itself (each save added to the end, as Acrobat and signing do): the file cut
    where each save ends is that version, as it was then. Looked at, compared or opened as a copy; never changed. */
-async function savedVersions(body: HTMLElement, bytes: Uint8Array, name: string) {
-  const { scanFile } = await import('../inspect/structure-scan');
+async function savedVersions(body: HTMLElement, bytes: Uint8Array, name: string, savedSince: boolean) {
+  const { scanFile, savedAt } = await import('../inspect/structure-scan');
   let ends: number[] = [];
   try { ends = scanFile(bytes).versions; } catch { return; }
   const box = body.querySelector('.timeline');
   if (!ends.length || !box) return;
   const all = [...ends, bytes.length], stem = name.replace(/\.pdf$/i, '');
+  const when = (i: number) => { const at = savedAt(bytes, i ? all[i - 1] : 0, all[i]); return at ? dateTime(at) : ''; };
   const sec = document.createElement('section');
   sec.className = 'saved';
-  sec.innerHTML = `<h2>${esc(t('Saved inside the file'))}</h2><p class="hint">${esc(t('Earlier saves are still inside this PDF, as they were then.'))}</p>
-    <ol>${all.map((end, i) => `<li class="${i === all.length - 1 ? 'now' : ''}"><img data-vthumb="${i}" alt=""><div><b>${esc(t('Save {n}', { n: i + 1 }))}</b><small>${Math.max(1, Math.round(end / 1024))} KB</small></div>
+  sec.innerHTML = `<h2>${esc(t('Saved inside the file'))}</h2><p class="hint">${esc(savedSince ? t('Earlier saves were inside this PDF when you opened it. The file you saved from here no longer has them: open one as a copy to keep it.') : t('Earlier saves were inside this PDF when you opened it, as they were then.'))}</p>
+    <ol>${all.map((end, i) => `<li class="${i === all.length - 1 ? 'now' : ''}"><img data-vthumb="${i}" alt=""><div><b>${esc(t('Save {n}', { n: i + 1 }))}</b><small>${[when(i), `${Math.max(1, Math.round(end / 1024))} KB`].filter(Boolean).map(esc).join(' · ')}</small></div>
       ${i === all.length - 1 ? `<span class="pill">${esc(t('As opened'))}</span>` : `<button class="secondary press" data-vcmp="${i}">${esc(t('Compare with now'))}</button><button class="secondary press" data-vopen="${i}">${esc(t('Open as a copy'))}</button>`}</li>`).join('')}</ol>`;
   box.append(sec);
   const cut = (i: number) => bytes.slice(0, all[i]);
   sec.addEventListener('click', async e => {
     const el = e.target as HTMLElement, c = el.closest<HTMLElement>('[data-vcmp]')?.dataset.vcmp, o = el.closest<HTMLElement>('[data-vopen]')?.dataset.vopen;
-    if (c != null) compareWith({ name: t('Save {n}', { n: +c + 1 }), bytes: cut(+c) }, { name: t('Now'), bytes: controller.current(state.activeDoc!).bytes });
+    if (c != null) await withNow({ name: t('Save {n}', { n: +c + 1 }), bytes: cut(+c) }, state.activeDoc!);
     if (o != null) { const { openFiles } = await import('../app/actions'); await openFiles([{ name: `${stem} (${t('save {n}', { n: +o + 1 })}).pdf`, bytes: cut(+o) }]); }
   });
   for (let i = 0; i < all.length; i++) {

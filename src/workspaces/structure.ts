@@ -7,6 +7,7 @@ import { t, tn } from '../i18n/i18n';
 import { PDFDocument, PDFDict, PDFArray, PDFName, PDFRef, PDFStream, PDFRawStream, PDFString, PDFHexString, PDFNumber, PDFBool, PDFNull, type PDFObject } from 'pdf-lib';
 import { decodeCapped } from '../inspect/stream';
 import { scanFile, type Scan } from '../inspect/structure-scan';
+import { outlineTree, tagTree, pageTree, type Tree, type TreeNode } from '../inspect/structure-tree';
 
 /* the most of a stream decoded (a small file can unpack to gigabytes), and the most of it shown */
 const CAP = 4 << 20, SHOW = 20_000;
@@ -46,7 +47,16 @@ export async function mountStructure(body: HTMLElement, still: () => boolean) {
   for (const r of [tr.Root, tr.Info, tr.Encrypt]) if (r instanceof PDFRef) fromTrailer.add(key(r));
   /* objects no reader needs a reference to: the linearization dictionary and its hints, an encryption dictionary */
   const own = (o: PDFObject | undefined) => { const dict = o instanceof PDFStream ? o.dict : o; return dict instanceof PDFDict && (!!dict.get(PDFName.of('Linearized')) || (!!dict.get(PDFName.of('O')) && !!dict.get(PDFName.of('U')) && !!dict.get(PDFName.of('Filter')))); };
-  const unused = objects.filter(([r, o]) => !refs.has(key(r)) && !fromTrailer.has(key(r)) && !own(o) && !scan.hints.has(key(r)) && !scan.freed.has(key(r))).length + scan.earlier;
+  /* in use: reached from the trailer (an object only a leftover one points at is left over too) */
+  const reached = new Set<string>(), todo: PDFObject[] = [tr.Root, tr.Info, tr.Encrypt].filter((x): x is PDFObject => !!x);
+  while (todo.length) {
+    const o = todo.pop()!;
+    if (o instanceof PDFRef) { if (reached.has(key(o))) continue; reached.add(key(o)); const v = ctx.lookup(o); if (v) todo.push(v); }
+    else if (o instanceof PDFDict) todo.push(...o.values());
+    else if (o instanceof PDFArray) for (const v of o.asArray()) todo.push(v);
+    else if (o instanceof PDFStream) todo.push(...o.dict.values());
+  }
+  const unused = objects.filter(([r, o]) => !reached.has(key(r)) && !own(o) && !scan.hints.has(key(r)) && !scan.freed.has(key(r))).length;
   const catVersion = doc.catalog.get(PDFName.of('Version'))?.toString().slice(1) ?? '';
   const version = [scan.version, catVersion].filter(v => /^\d\.\d$/.test(v)).sort().pop() ?? '?';
 
@@ -54,8 +64,12 @@ export async function mountStructure(body: HTMLElement, still: () => boolean) {
   const look = (o: PDFObject | undefined) => (o instanceof PDFRef ? ctx.lookup(o) : o);
   const node = (label: string, ref: PDFRef | undefined, kids = '', open = true) => `<li><button class="snode" ${ref ? `data-ref="${key(ref)}"` : 'disabled'}>${esc(label)}${ref ? ` <span dir="ltr">${ref.objectNumber} ${ref.generationNumber} R</span>` : ''}</button>${kids ? (open ? `<ul>${kids}</ul>` : `<details><summary>${esc(t('Fonts and pictures'))}</summary><ul>${kids}</ul></details>`) : ''}</li>`;
   const catRef = tr.Root instanceof PDFRef ? tr.Root : undefined, cat = doc.catalog;
+  /* a part of the tree shut until asked for */
+  const folded = (label: string, ref: PDFRef | undefined, kids: string) => node(label, ref, '').replace(/<\/li>$/, () => `${kids ? `<details><summary>${esc(t('Show what is in it'))}</summary><ul>${kids}</ul></details>` : ''}</li>`);
+  const titled = (x: Tree): string => { const line = (n: TreeNode): string => (n.kids.length ? folded(n.label, n.ref, n.kids.map(line).join('')) : node(n.label, n.ref)); return x.nodes.map(line).join('') + (x.more ? `<li class="hint">${esc(t('… and more'))}</li>` : ''); };
   const all = doc.getPages(), many = all.length > 10;
-  const pages = all.slice(0, PAGES).map((p, i) => {
+  const pageNode = (i: number) => {
+    const p = all[i]; if (!p) return '';
     const res = look(p.node.get(PDFName.of('Resources')) ?? p.node.getInheritableAttribute(PDFName.of('Resources')));
     const group = (k: string, label: string) => {
       const v = res instanceof PDFDict ? res.get(PDFName.of(k)) : undefined, dict = look(v);
@@ -63,14 +77,17 @@ export async function mountStructure(body: HTMLElement, still: () => boolean) {
       return node(label, v instanceof PDFRef ? v : undefined, dict.entries().map(([n, x]) => node(n.decodeText(), x instanceof PDFRef ? x : undefined)).join(''));
     };
     return node(t('Page {n}', { n: i + 1 }), p.ref, group('Font', t('Fonts')) + group('XObject', t('Pictures and forms')), !many);
-  }).join('') + (all.length > PAGES ? `<li class="hint">${esc(tn(all.length - PAGES, '… {n} more page', '… {n} more pages'))}</li>` : '');
+  };
+  /* pages as the file groups them */
+  const branch = (n: TreeNode): string => (n.page !== undefined ? pageNode(n.page) : folded(n.label, n.ref, n.kids.map(branch).join('')));
+  const pages = pageTree(doc, n => tn(n, 'Group of {n} page', 'Group of {n} pages'), PAGES).nodes.map(branch).join('') + (all.length > PAGES ? `<li class="hint">${esc(tn(all.length - PAGES, '… {n} more page', '… {n} more pages'))}</li>` : '');
   /* a catalog entry held in the catalog itself opens the catalog */
-  const entry = (k: string, label: string) => { const v = cat.get(PDFName.of(k)); return v ? node(label, v instanceof PDFRef ? v : catRef) : ''; };
-  const tree = `<ul class="stree">${node(t('Catalog'), catRef, node(t('Pages'), cat.get(PDFName.of('Pages')) as PDFRef, pages) + entry('Outlines', t('Bookmarks')) + entry('AcroForm', t('Form')) + entry('Metadata', t('Metadata')) + entry('StructTreeRoot', t('Tags')) + entry('Names', t('Names')) + entry('OCProperties', t('Layers')))}${tr.Info instanceof PDFRef ? node(t('Document info'), tr.Info) : ''}${scan.packed.length ? node(t('Packed objects'), undefined, scan.packed.map(p => node(p.kind === 'XRef' ? t('Cross-reference stream') : t('Object stream'), PDFRef.of(p.n, p.g))).join('')) : ''}</ul>`;
+  const entry = (k: string, label: string, kids = '') => { const v = cat.get(PDFName.of(k)); return v ? folded(label, v instanceof PDFRef ? v : catRef, kids) : ''; };
+  const tree = `<ul class="stree">${node(t('Catalog'), catRef, node(t('Pages'), cat.get(PDFName.of('Pages')) as PDFRef, pages) + entry('Outlines', t('Bookmarks'), titled(outlineTree(doc))) + entry('AcroForm', t('Form')) + entry('Metadata', t('Metadata')) + entry('StructTreeRoot', t('Tags'), titled(tagTree(doc))) + entry('Names', t('Names')) + entry('OCProperties', t('Layers')))}${tr.Info instanceof PDFRef ? node(t('Document info'), tr.Info) : ''}${scan.packed.length ? node(t('Packed objects'), undefined, scan.packed.map(p => node(p.kind === 'XRef' ? t('Cross-reference stream') : t('Object stream'), PDFRef.of(p.n, p.g))).join('')) : ''}</ul>`;
   const count = objects.length + scan.packed.length;
 
   body.innerHTML = `<div class="sview">
-    <header class="sfacts"><span class="pill">PDF ${esc(version)}</span><span class="pill">${esc(tn(count, '{n} object', '{n} objects'))}</span><span class="pill">${esc(tn(scan.saves, 'saved {n} time', 'saved {n} times'))}</span>${unused ? `<span class="pill off">${esc(tn(unused, '{n} unused object', '{n} unused objects'))}</span>` : ''}${encrypted ? `<span class="pill">${esc(t('Encrypted'))}</span>` : ''}
+    <header class="sfacts"><span class="pill">PDF ${esc(version)}</span><span class="pill">${esc(tn(count, '{n} object', '{n} objects'))}</span><span class="pill">${esc(tn(scan.saves, 'saved {n} time', 'saved {n} times'))}</span>${scan.earlier ? `<span class="pill">${esc(tn(scan.earlier, '{n} earlier version of an object', '{n} earlier versions of objects'))}</span>` : ''}${unused ? `<span class="pill off">${esc(tn(unused, '{n} unused object', '{n} unused objects'))}</span>` : ''}${encrypted ? `<span class="pill">${esc(t('Encrypted'))}</span>` : ''}
       <label class="sgo">${esc(t('Object'))} <input data-go dir="ltr" placeholder="n g" size="7" aria-describedby="sgo-msg"></label><span id="sgo-msg" class="hint" aria-live="polite"></span></header>
     <nav class="sside">${tree}</nav><section class="sobj"><p class="hint">${esc(t('Pick an object to see what it holds.'))}</p></section></div>`;
   const view = body.querySelector<HTMLElement>('.sview')!, pane = view.querySelector<HTMLElement>('.sobj')!, msg = view.querySelector<HTMLElement>('#sgo-msg')!;
@@ -87,7 +104,12 @@ export async function mountStructure(body: HTMLElement, still: () => boolean) {
       }
       if (v instanceof PDFNumber || v instanceof PDFBool || v === PDFNull) return esc(v.toString());
       if (v instanceof PDFArray) { const a = v.asArray(); return `[${a.slice(0, 60).map(x => val(x, depth + 1)).join(' ')}${a.length > 60 ? ` … ${esc(tn(a.length - 60, '{n} more', '{n} more'))}` : ''}]`; }
-      if (v instanceof PDFDict) return depth > 3 ? '&lt;&lt; … &gt;&gt;' : `&lt;&lt;<div class="sdict">${v.entries().map(([k, x]) => `<div><b>${esc(k.toString())}</b> ${val(x, depth + 1)}</div>`).join('')}</div>&gt;&gt;`;
+      if (v instanceof PDFDict) {
+        if (depth > 30) return '&lt;&lt; … &gt;&gt;';
+        const inside = `<div class="sdict">${v.entries().map(([k, x]) => `<div><b>${esc(k.toString())}</b> ${val(x, depth + 1)}</div>`).join('')}</div>`;
+        /* (deep ones are shut until asked for) */
+        return depth > 3 ? `<details class="sdeep"><summary>&lt;&lt; … &gt;&gt;</summary>${inside}</details>` : `&lt;&lt;${inside}&gt;&gt;`;
+      }
       return esc(String(v));
     };
     const packed = scan.packed.find(p => p.n === ref.objectNumber && p.g === ref.generationNumber);

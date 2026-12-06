@@ -16,8 +16,9 @@ export interface FontInfo { kind: string; embedded: boolean; subset: boolean; ta
 /* the name a font is listed by: no subset prefix, no CMap suffix, #xx escapes undone; none gives one for all */
 export const NAMELESS = '?';
 export const bare = (n: string) => n.replace(/^\/?([A-Z]{6}\+)?/, '').replace(/-(Identity|Uni[\w]*?|[\w]+-UCS2)-[HV]$/, '').trim() || NAMELESS;
-/* the 14 fonts every reader has: not in the file, and no stand-in needed */
-const STANDARD = /^(Helvetica|Times|Courier|Symbol|ZapfDingbats|Arial|TimesNewRoman)(,|-|$)/i;
+/* the 14 fonts every reader has: not in the file, and no stand-in needed (Arial and Times New Roman are not among
+   them: a PC without them shows a stand-in) */
+const STANDARD = /^(Helvetica|Times|Courier|Symbol|ZapfDingbats)(,|-|$)/i;
 /* fonts with no visible letters: PDFBrick's and Tesseract's text layers over a scan */
 const INVISIBLE = /^(PDFBrickUnicode|GlyphLessFont)$/;
 
@@ -41,7 +42,11 @@ export async function fontsOf(bytes: Uint8Array): Promise<Map<string, FontInfo>>
     if (desc instanceof PDFArray) { const c = desc.lookup(0); if (c instanceof PDFDict) { fd ??= c.lookup(PDFName.of('FontDescriptor')); named = c.get(PDFName.of('BaseFont')) ?? named; } }
     const raw = named instanceof PDFName ? named.decodeText() : '', name = bare(raw);
     const embedded = kind === 'Type3' || (fd instanceof PDFDict && !!(fd.get(PDFName.of('FontFile')) || fd.get(PDFName.of('FontFile2')) || fd.get(PDFName.of('FontFile3'))));
-    if (!out.has(name)) out.set(name, { kind, embedded, subset: /^[A-Z]{6}\+/.test(raw), table: !!o.get(PDFName.of('ToUnicode')), standard: !embedded && STANDARD.test(name) });
+    /* (two fonts of one name are one row, which says the worse of each: one not in the file does not hide behind one
+       that is) */
+    const same = out.get(name), table = !!o.get(PDFName.of('ToUnicode'));
+    if (same) { same.embedded &&= embedded; same.table &&= table; same.subset &&= /^[A-Z]{6}\+/.test(raw); same.standard = !same.embedded && STANDARD.test(name); }
+    else out.set(name, { kind, embedded, subset: /^[A-Z]{6}\+/.test(raw), table: !!o.get(PDFName.of('ToUnicode')), standard: !embedded && STANDARD.test(name) });
   };
   for (const [, o] of doc.context.enumerateIndirectObjects()) if (o instanceof PDFDict && o.get(PDFName.of('Type'))?.toString() === '/Font') add(o);
   for (const p of doc.getPages()) {
