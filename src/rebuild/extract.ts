@@ -235,7 +235,11 @@ export function findTables(lines: Line[]): { tables: Table[]; used: Set<Line> } 
         /* (not a table when most of its rows end up with all their text in one cell, or its cells hold sentences:
            lines of running text with gaps, where words were taken out) */
         const filled = rows.flat().filter(Boolean), words = filled.reduce((n, c) => n + c.split(/\s+/).length, 0) / Math.max(1, filled.length);
-        if (!byRules && (rows.filter(r => r.filter(Boolean).length >= 2).length < Math.max(2, rows.length * 0.5) || (words > 8 && rows.length >= 3))) { cuts = []; i++; continue; }
+        /* (a list of terms and what they mean is one all the same: short words in the first column, and every row's
+           cells starting where the columns start, which words taken out of running text do not do) */
+        const full = group.filter(l => !wraps.has(l)), heads = rows.map(r => r[0]).filter(Boolean);
+        const glossary = full.length >= 3 && heads.length >= rows.length * 0.9 && heads.reduce((n, c) => n + c.split(/\s+/).length, 0) / heads.length <= 4 && full.every(l => { const c = cells(l); return c.length === cols.length && c.every((q, k) => Math.abs(q.x - cols[k]) < 2); });
+        if (!byRules && (rows.filter(r => r.filter(Boolean).length >= 2).length < Math.max(2, rows.length * 0.5) || (words > 8 && rows.length >= 3 && !glossary))) { cuts = []; i++; continue; }
         /* (the table's outer rules, when drawn, are its edges) */
         const gt = group[0].y, gb = group[group.length - 1].y + group[group.length - 1].h, edges = rules.filter(r => r.top <= gt + 2 && r.bottom >= gb - 2).map(r => r.x);
         const tx = Math.min(...group.map(l => l.x)), tx2 = Math.max(...group.map(l => l.x2));

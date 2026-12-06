@@ -135,16 +135,17 @@ async function inWorker<K extends ReaderId>(id: K, f: { name: string; bytes: Uin
 }
 
 /** Opens .docx / .pptx / .xlsx / .csv files in the matching PDFBrick editor. */
-export async function openOffice(f: { name: string; bytes: Uint8Array; shown?: string; /** where it is on disk (desktop app) */ path?: string; stamp?: string }) {
+/** Opens an Office, Markdown, CSV or JSON file; false when it could not be (which was said). */
+export async function openOffice(f: { name: string; bytes: Uint8Array; shown?: string; /** where it is on disk (desktop app) */ path?: string; stamp?: string }): Promise<boolean> {
   const base = f.name.replace(/\.[^.]+$/, '');
   /* the name the person picked: a .docm read as a Word file by its contents is still "x.docm" in every message and on
      its tab (SAFETY-5, OFFICE-3); f.name (as its format) only chooses the reader */
   const shown = f.shown ?? f.name;
-  const { officeLosses, lossNote, rememberLosses, keptOnSave } = await import('./losses');
+  const { officeLosses, lossNote, rememberLosses, keptOnSave, outsideTemplate } = await import('./losses');
   // a .docx that is really something else is said so, before any reader is tried
-  try { (await import('../formats/open')).checkContents(f); } catch (e) { toast(t('{name} could not be opened: {why}.', { name: shown, why: (e as Error).message }), 'bad'); return; }
+  try { (await import('../formats/open')).checkContents(f); } catch (e) { toast(t('{name} could not be opened: {why}.', { name: shown, why: (e as Error).message }), 'bad'); return false; }
   // an empty file is said to be empty, as every other kind is, rather than opening as a blank sheet or document
-  if (!f.bytes.length || (/\.(csv|tsv|md|markdown|json)$/i.test(f.name) && f.bytes.length < 4096 && !(await import('../formats/registry')).decodeText(f.bytes).trim())) { toast(t('{name} could not be opened: the file is empty.', { name: shown }), 'bad'); return; }
+  if (!f.bytes.length || (/\.(csv|tsv|md|markdown|json)$/i.test(f.name) && f.bytes.length < 4096 && !(await import('../formats/registry')).decodeText(f.bytes).trim())) { toast(t('{name} could not be opened: the file is empty.', { name: shown }), 'bad'); return false; }
   /* a .docx or .xlsx (by the name the person picked: a .docm or .xlsm is saved as a new file) is saved back into its
      own package, which keeps more of it (office/package.ts) */
   const found = /\.(docx|pptx|xlsx|xlsm)$/i.test(f.name) ? officeLosses(f.name, f.bytes) : [];
@@ -172,6 +173,9 @@ export async function openOffice(f: { name: string; bytes: Uint8Array; shown?: s
       const land = d.page.w > d.page.h, short = Math.min(d.page.w, d.page.h);
       const paper = Math.abs(short - 612) < 6 ? 'letter' : 'a4';
       await newDocument(paper, d.html || undefined, `${base}.pdf`, d.page.margin, land, !!d.page.numbers, shown, d.page.hf, d.page.notes, d.page.track, d.page.comments, d.page.sides, d.page).then(keep);
+      /* a template fetched from elsewhere whenever Word opens the file stays in it when saved: said, so it is no surprise */
+      const far = outsideTemplate(f.bytes);
+      if (far) { const say = t('When Word opens this file it fetches a template from {place}. PDFBrick does not, and leaves that setting in the file.', { place: far }); rep.left.push(say); setTimeout(() => toast(`${shown}: ${say}`, 'bad'), 600); }
     } else if (/\.(md|markdown)$/i.test(f.name)) {
       const { markdownToHtml } = await import('./markdown');
       await newDocument(undefined, await markdownToHtml((await import('../formats/registry')).decodeText(f.bytes)), `${base}.pdf`, undefined, false, false, shown);
@@ -207,6 +211,7 @@ export async function openOffice(f: { name: string; bytes: Uint8Array; shown?: s
   }
   // kept once the outcome is known, so the "opened as" note never shows for a file that failed
   P.keepPassport(rep);
+  return !rep.failed;
 }
 
 /** The New menu (title bar + and the start screen). */

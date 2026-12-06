@@ -248,7 +248,7 @@ type Cov = { version: number; glyphs?: Lz<number>; rangeRecords?: Lz<{ start: nu
 /* (fontkit reads a table's arrays lazily) */
 const arr = <T>(x: T[] | { toArray(): T[] } | undefined): T[] => !x ? [] : Array.isArray(x) ? x : x.toArray();
 const covered = (c: Cov | undefined): number[] => !c ? [] : c.version === 1 ? arr(c.glyphs) : arr(c.rangeRecords).flatMap(r => Array.from({ length: r.end - r.start + 1 }, (_, k) => r.start + k));
-type Sub = { substFormat?: number; coverage?: Cov; deltaGlyphID?: number; substitute?: Lz<number>; sequences?: Lz<Lz<number>>; ligatureSets?: Lz<Lz<{ glyph: number; components: Lz<number> }>>; lookupType?: number; extension?: Sub };
+type Sub = { substFormat?: number; coverage?: Cov; deltaGlyphID?: number; substitute?: Lz<number>; sequences?: Lz<Lz<number>>; alternateSet?: Lz<Lz<number>>; ligatureSets?: Lz<Lz<{ glyph: number; components: Lz<number> }>>; lookupType?: number; extension?: Sub };
 type Lookup = { lookupType: number; subTables: Lz<Sub> };
 type Fk = { characterSet: number[]; glyphForCodePoint(c: number): { id: number }; getGlyph(g: number): { name?: string }; numGlyphs: number; GSUB?: { lookupList?: Lookup[] | { toArray(): Lookup[] } } };
 
@@ -303,6 +303,8 @@ export function lettersOfFont(program: Uint8Array): Map<number, string> {
         const s = map.get(g); if (s === undefined) return;
         put(st.substFormat === 1 ? (g + (st.deltaGlyphID ?? 0)) & 0xFFFF : subs[k] ?? 0, s);
       });
+      /* (one of several shapes to choose from: each is the same letters) */
+      else if (type === 3) cov.forEach((g, k) => { const s = map.get(g); if (s !== undefined) for (const o of arr(arr(st.alternateSet)[k])) put(o, s); });
       /* (a shape put as several: a vowel in two parts, each part one of its letters as split apart) */
       else if (type === 2) cov.forEach((g, k) => {
         const s = map.get(g), seq = arr(seqs[k]); if (s === undefined || !seq.length) return;

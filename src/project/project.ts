@@ -301,7 +301,7 @@ async function writeOut(name: string, bytes: Uint8Array, kind: 'brick' | 'pdf'):
   catch (e) { toast(t('The project was not saved: {why} Your open files are unchanged.', { why: String((e as Error)?.message ?? e).replace(/\s*\(os error \d+\)/gi, '') }), 'bad'); return false; }
 }
 
-function savedNote(b: { p: Project; gen: number; docs: number; books: number; story: boolean; files: Record<string, Uint8Array> }, what: string) {
+async function savedNote(b: { p: Project; gen: number; docs: number; books: number; story: boolean; files: Record<string, Uint8Array> }, what: string) {
   // the project file is a copy of the open files; their own unsaved changes stay unsaved (closing still asks), since a
   // project download is not the PDF itself being written, and a download can be cancelled. Only the project that was
   // saved is marked saved: if it was closed, or another opened, while it was being packed, nothing else is touched.
@@ -310,13 +310,16 @@ function savedNote(b: { p: Project; gen: number; docs: number; books: number; st
   const docs = projectDocs(), unsaved = docs.filter(d => controller.get(d.id).savedRevisionId !== controller.current(d.id).id).length;
   const files = tn(b.docs, '{n} file', '{n} files'), books = tn(b.books, '{n} workbook', '{n} workbooks');
   const said = b.story ? t('{what}: {files}, {books} and the story.', { what, files, books }) : t('{what}: {files}, {books}.', { what, files, books });
-  toast(unsaved ? `${said} ${tn(unsaved, '{n} open file has changes not saved to its own PDF yet.', '{n} open files have changes not saved to their own PDF yet.')}` : said);
+  /* a Word or PowerPoint file is in the project as a PDF that can still be edited here: the file itself is another thing */
+  const { originOf } = await import('../office/origin'), office = docs.filter(d => originOf(d.id)).length;
+  const asPdf = office ? ` ${tn(office, '{n} Word or PowerPoint file is in the project as a PDF you can edit here. Save the file itself too.', '{n} Word and PowerPoint files are in the project as PDFs you can edit here. Save the files themselves too.')}` : '';
+  toast(unsaved ? `${said}${asPdf} ${tn(unsaved, '{n} open file has changes not saved to its own PDF yet.', '{n} open files have changes not saved to their own PDF yet.')}` : said + asPdf);
 }
 
 export async function saveProject() {
   const b = await buildBrick(); if (!b) return;
   const at = await writeOut(`${b.name}.brick`, b.zipped, 'brick');
-  if (at) savedNote(b, at === true ? t('Project saved') : t('Project saved to {path}', { path: at }));
+  if (at) await savedNote(b, at === true ? t('Project saved') : t('Project saved to {path}', { path: at }));
 }
 
 /** The cover title as a picture drawn with this computer's fonts (any script, emoji), wrapped to the page width. */
@@ -358,13 +361,13 @@ export async function saveProjectPdf() {
   } catch (e) { toast(t('The project PDF was not made: {why}. Your open files are unchanged.', { why: (e as Error).message }), 'bad'); return; }
   finally { pg.done(); }
   const at = await writeOut(`${b.name}.pdf`, made, 'pdf');
-  if (at) savedNote(b, at === true ? t('Project saved inside a PDF') : t('Project saved inside a PDF at {path}', { path: at }));
+  if (at) await savedNote(b, at === true ? t('Project saved inside a PDF') : t('Project saved inside a PDF at {path}', { path: at }));
 }
 
 export { carriesProject, projectInPdf } from './manifest';
 
-export async function openProject(file: { name: string; bytes: Uint8Array }, from?: { inPdf: string }) {
-  const no = (why: string) => toast(t('{name} could not be opened: {why}.', { name: file.name, why }), 'bad');
+export async function openProject(file: { name: string; bytes: Uint8Array }, from?: { inPdf: string }, failed?: () => void) {
+  const no = (why: string) => { failed?.(); toast(t('{name} could not be opened: {why}.', { name: file.name, why }), 'bad'); };
   const bad = checkArchive(file.bytes);
   if (bad) { no(bad); return; }
   // each part is unpacked on its own and checked against the check value it was saved with: one damaged part is listed
@@ -400,7 +403,7 @@ export async function openProject(file: { name: string; bytes: Uint8Array }, fro
     if (!isPdf(z[d.file])) { problems.push(t('{name} (damaged)', { name: d.name })); continue; }
     try { if (!(await PDFDocument.load(z[d.file], { ignoreEncryption: true, updateMetadata: false })).getPageCount()) throw new Error('no pages'); }
     catch { problems.push(t('{name} (damaged)', { name: d.name })); continue; }
-    docs.push({ name: /\.pdf$/i.test(d.name) ? d.name : `${d.name}.pdf`, bytes: z[d.file] });
+    docs.push({ name: /\.pdf$/i.test(d.name) ? d.name : `${d.name.replace(/\.(docx|docm|pptx|md|markdown)$/i, '')}.pdf`, bytes: z[d.file] });
   }
   const S = await import('../story/model');
   let story: ReturnType<typeof S.cleanStory> | null = null;
