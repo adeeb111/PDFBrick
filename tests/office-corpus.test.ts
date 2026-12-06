@@ -9,7 +9,8 @@ import { join } from 'node:path';
 import { strFromU8 } from 'fflate';
 import { safeUnzip } from '../src/formats/zip';
 import { mergeDocx, mergeXlsx, moveRef } from '../src/office/package';
-import { docxToHtml, htmlToDocx } from '../src/office/docx-io';
+import { docxToHtml, htmlToDocx, hfFileOf, HF_FILE } from '../src/office/docx-io';
+import { HF_KEYS } from '../src/draw/model';
 import { readXlsx, writeXlsx, key, unkey, shiftRefs, type Sheet } from '../src/office/sheet-io';
 
 const DIR = join(__dirname, 'fixtures/office-corpus');
@@ -41,6 +42,12 @@ function whole(bytes: Uint8Array) {
 
 const same = (a: Uint8Array | undefined, b: Uint8Array | undefined) => !!a && !!b && a.length === b.length && a.every((v, i) => v === b[i]);
 const measure: string[] = [];
+/* the headers and footers as read, which the app keeps as the file's own (wordBytes in office/saveas.ts) */
+const unchanged = (page: ReturnType<typeof docxToHtml>['page']) => {
+  const keep: Record<string, string> = {};
+  for (const k of HF_KEYS) { const p = page.hf?.[k]?.part; if (p) keep['word/' + HF_FILE[k]] = p; for (const [sid, sc] of Object.entries(page.sects ?? {})) { const q = sc.hf?.[k]?.part; if (q) keep['word/' + hfFileOf(sid, k)] = q; } }
+  return keep;
+};
 
 describe('Word: saving back keeps every part PDFBrick does not edit', () => {
   /* the parts Write edits: the body, its lists and styles, and the footnotes and endnotes (their separators kept) */
@@ -50,7 +57,7 @@ describe('Word: saving back keeps every part PDFBrick does not edit', () => {
       const orig = load(f);
       const { html, page } = docxToHtml(orig);
       const edited = html.replace(/<\/p>/, ' Edited in PDFBrick.</p>');
-      const merged = mergeDocx(orig, htmlToDocx(edited, page, 'x'));
+      const merged = mergeDocx(orig, htmlToDocx(edited, page, 'x'), unchanged(page));
       const O = safeUnzip(orig), M = safeUnzip(merged);
       const kept = Object.keys(O).filter(n => !EDITED.test(n));
       const lost = kept.filter(n => !same(O[n], M[n]));

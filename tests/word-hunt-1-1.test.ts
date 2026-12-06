@@ -74,3 +74,34 @@ it('a list right before a table, or at the end, goes back as Word wrote it', () 
   const x = save(docx(body + SECT_A4, { numbering: num }));
   expect(x).toContain(body);
 });
+
+describe('a paragraph changed here', () => {
+  it('keeps its borders, tab stops, exact line spacing and right indent', () => {
+    const pr = '<w:keepNext/><w:pBdr><w:bottom w:val="single" w:sz="4" w:space="1" w:color="FF0000"/></w:pBdr><w:shd w:val="clear" w:color="auto" w:fill="FFF2CC"/><w:tabs><w:tab w:val="left" w:pos="2000"/></w:tabs><w:spacing w:line="300" w:lineRule="exact"/><w:ind w:right="720"/>';
+    const x = save(docx(p('Edit me', pr) + SECT_A4), h => h.replace('Edit me', 'Edited'));
+    expect(x).toContain('Edited');
+    for (const k of ['<w:keepNext/>', 'w:color="FF0000"', 'w:fill="FFF2CC"', 'w:pos="2000"', 'w:line="300" w:lineRule="exact"', 'w:right="720"']) expect(x).toContain(k);
+    expect(x.indexOf('<w:keepNext/>')).toBeLessThan(x.indexOf('<w:pBdr>')); expect(x.indexOf('</w:tabs>')).toBeLessThan(x.indexOf('<w:spacing'));
+  });
+  it('a page break between its words stays between them, and nothing is written twice', () => {
+    const o = docx(`${p('Zero')}<w:p><w:r><w:t xml:space="preserve">Before </w:t><w:br w:type="page"/><w:t>After</w:t></w:r></w:p>${p('Next')}${SECT_A4}`);
+    for (const f of [(h: string) => h, (h: string) => h.replace('After', 'After!')]) {
+      const x = save(o, f), words = [...x.matchAll(/<w:t\b[^>]*>([^<]*)</g)].map(m => m[1].trim().replace('!', ''));
+      expect(words).toEqual(['Zero', 'Before', 'After', 'Next']);
+      expect(x).toMatch(/<w:pageBreakBefore\/>(?:(?!<\/w:p>)[\s\S])*After/); expect((x.match(/pageBreakBefore/g) ?? []).length).toBe(1);
+      expect(x).toContain(p('Next'));
+    }
+  });
+  it('an equation deleted with Track Changes on is written as deleted', () => {
+    const x = part(htmlToDocx('<p>a<del data-rev="1" data-author="A" data-date="2026-01-01T00:00:00Z"><span data-eq="">x=1</span></del></p>', { w: 595, h: 842, margin: 72 }, 'x'), 'word/document.xml');
+    expect(x).toMatch(/<w:del\b[^>]*><m:oMath>/);
+  });
+});
+it('words taken out of a header are not left in the file', () => {
+  const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+  const o = docx(p('Body') + SECT_A4.replace('<w:sectPr>', '<w:sectPr><w:headerReference w:type="default" r:id="rId40"/>'), { extraRels: rel('rId40', 'header', 'header1.xml'), extraParts: { 'word/header1.xml': `<w:hdr ${W}>${p('Secret name')}</w:hdr>` } });
+  const d = docxToHtml(o); expect(d.page.hf?.header?.html).toContain('Secret name');
+  d.page.hf!.header = { ...d.page.hf!.header!, html: '<p>Public</p>' };
+  const all = Object.values(safeUnzip(mergeDocx(o, htmlToDocx(d.html, d.page, 'x', { keep: true, bases: d.bases })))).map(b => strFromU8(b)).join('');
+  expect(all).toContain('Public'); expect(all).not.toContain('Secret name');
+});

@@ -462,15 +462,22 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
   set(out, main, body);
   cleanKept();
   /* pictures the body as saved does not show (a picture taken away from a changed paragraph, or written here and gone
-     back to the original's own): their relationships go, and their parts when nothing else points at them */
+     back to the original's own), and headers and footers no section uses any more (one changed here is a part of its
+     own, and the words taken out of it are not left in the file): their relationships go, and their parts when nothing
+     else points at them */
   {
     const shown = new Set([...body.matchAll(/\b(?:r:(?:id|embed|link|pict)|o:relid)="([^"]+)"/g)].map(m => m[1]));
-    for (let i = keepRels.length - 1; i >= 0; i--) {
-      const r = keepRels[i]; if (!ofType(r, 'image') || r.mode === 'External' || shown.has(r.id)) continue;
-      keepRels.splice(i, 1);
-      const part = resolve(main, r.target);
+    const drop = (part: string) => {
       const elsewhere = keepRels.some(k => k.mode !== 'External' && resolve(main, k.target) === part) || Object.keys(out).some(n => n.endsWith('.rels') && n !== relPart && rels(txt(out, n)).some(k => k.mode !== 'External' && resolve(n.replace(/_rels\/([^/]+)\.rels$/, '$1'), k.target) === part));
-      if (!elsewhere) { delete out[part]; ct = dropType(ct, part); }
+      if (elsewhere || !out[part]) return;
+      const own = out[relsOf(part)] ? rels(txt(out, relsOf(part))).filter(k => k.mode !== 'External' && ofType(k, 'image')).map(k => resolve(part, k.target)) : [];
+      delete out[part]; delete out[relsOf(part)]; ct = dropType(ct, part);
+      for (const p of new Set(own)) drop(p);
+    };
+    for (let i = keepRels.length - 1; i >= 0; i--) {
+      const r = keepRels[i]; if (!['image', 'header', 'footer'].some(k => ofType(r, k)) || r.mode === 'External' || shown.has(r.id)) continue;
+      keepRels.splice(i, 1);
+      drop(resolve(main, r.target));
     }
   }
   set(out, relPart, relsXml(keepRels));

@@ -161,7 +161,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
       /* a citation: Word's CITATION field, showing what is shown here */
       if (el.tagName === 'SPAN' && el.dataset.cite && /^CITATION [^\s"\\]{1,40}( \\[a-zA-Z]+( [\w.-]{1,20})?){0,8}$/.test(el.dataset.cite)) { out += wrap(r, FIELD_RUN(x(el.dataset.cite), x(el.textContent || '(?)'), rpr(styleOf(el, r)), isDel(r))); continue; }
       /* an equation: as Word wrote it while it shows the same, else made from what is shown */
-      if (el.tagName === 'SPAN' && el.dataset.eq !== undefined) { out += keptOmml(el.dataset.eq, el) ?? `<m:oMath>${ommlOf(el)}</m:oMath>`; continue; }
+      if (el.tagName === 'SPAN' && el.dataset.eq !== undefined) { out += wrap(r, keptOmml(el.dataset.eq, el) ?? `<m:oMath>${ommlOf(el)}</m:oMath>`); continue; }
       /* a content control (Word's form fields): text, a drop-down list, a date or a check box, with its title and tag */
       if (el.tagName === 'SPAN' && el.dataset.cc && /^(text|drop|date|check)$/.test(el.dataset.cc)) {
         const k = el.dataset.cc, base = { ...r }; delete base.hl;
@@ -172,7 +172,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
           : k === 'date' ? `<w:date${shownDate ? ` w:fullDate="${shownDate}T00:00:00Z"` : ''}><w:dateFormat w:val="${x(el.dataset.ccFmt && el.dataset.ccFmt.length < 40 ? el.dataset.ccFmt : 'yyyy-MM-dd')}"/><w:lid w:val="en-US"/><w:storeMappedDataAs w:val="dateTime"/><w:calendar w:val="gregorian"/></w:date>`
           : k === 'check' ? `<w14:checkbox><w14:checked w14:val="${ticked(el) ? 1 : 0}"/><w14:checkedState w14:val="2612" w14:font="MS Gothic"/><w14:uncheckedState w14:val="2610" w14:font="MS Gothic"/></w14:checkbox>` : '<w:text/>';
         const title = (el.dataset.ccTitle ?? '').slice(0, 64), tag = (el.dataset.ccTag ?? '').slice(0, 64);
-        out += `<w:sdt><w:sdtPr>${title ? `<w:alias w:val="${x(title)}"/>` : ''}${tag ? `<w:tag w:val="${x(tag)}"/>` : ''}<w:id w:val="${pid++}"/>${kind}</w:sdtPr><w:sdtContent>${runs(el, base) || wrap(base, `<w:r>${rpr(base)}<w:t xml:space="preserve"> </w:t></w:r>`)}</w:sdtContent></w:sdt>`;
+        out += `<w:sdt><w:sdtPr>${title ? `<w:alias w:val="${x(title)}"/>` : ''}${tag ? `<w:tag w:val="${x(tag)}"/>` : ''}<w:id w:val="${1 + Math.floor(Math.random() * 2_000_000_000)}"/>${kind}</w:sdtPr><w:sdtContent>${runs(el, base) || wrap(base, `<w:r>${rpr(base)}<w:t xml:space="preserve"> </w:t></w:r>`)}</w:sdtContent></w:sdt>`;
         continue;
       }
       // a footnote's or endnote's mark: Word numbers it itself
@@ -729,7 +729,9 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
         }
         /* (a floating picture, or one in a shape or group, is marked with its wrapping and width as read: saved back
            unchanged, it goes back as Word had it) */
-        const uri = byLocal(c, 'graphicData')[0]?.getAttribute('uri') ?? '', plainPic = /\/picture$/.test(uri);
+        const uri = byLocal(c, 'graphicData')[0]?.getAttribute('uri') ?? '', 
+          /* (one cropped, turned or mirrored in Word is shown whole here: marked too) */
+          plainPic = /\/picture$/.test(uri) && !byLocal(c, 'srcRect').some(e => ['l', 't', 'r', 'b'].some(k => Number(e.getAttribute(k)))) && !byLocal(c, 'xfrm').some(e => ['rot', 'flipH', 'flipV'].some(k => !/^(|0|false)$/.test(e.getAttribute(k) ?? '')));
         s += picture(rAttr(blip, 'embed'), ext ? Number(ext.getAttribute('cx')) / 12700 : 0, wrap, anc ? wrap || 'float' : plainPic ? '' : 'inline');
       } else if (c.localName === 'pict' || c.localName === 'object') {
         // a picture as older Word versions and converters write it (VML): its size is in the shape's style
@@ -962,6 +964,24 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
   // sections: a section break inside the body is a paragraph's sectPr; the page that follows starts on a new page
   // unless the next section says it runs on (continuous)
   const body = byLocal(doc, 'body')[0];
+  /* a page break in the middle of a paragraph's words: read as two paragraphs, the second on the new page (Write starts
+     pages at paragraphs). The first part is a new element; both are the file's one block */
+  const splitFirst = new Set<Element>(), splitRest = new Set<Element>();
+  for (const p of body ? kids(body, 'p') : []) {
+    if (kid(kid(p, 'pPr'), 'numPr')) continue;
+    const words = byLocal(p, 't').filter(x => (x.textContent ?? '').trim());
+    const br = kids(p, 'r').flatMap(r => kids(r, 'br')).find(b => attr(b, 'type') === 'page' && words.some(w => w.compareDocumentPosition(b) & 4) && words.some(w => b.compareDocumentPosition(w) & 4));
+    if (!br) continue;
+    const run = br.parentElement!, head = p.cloneNode(false) as Element, pr = kid(p, 'pPr');
+    if (pr) { const c = pr.cloneNode(true) as Element; for (const s of kids(c, 'sectPr')) s.remove(); head.append(c); kid(pr, 'pageBreakBefore')?.remove(); }
+    while (p.firstChild && p.firstChild !== run) { const n = p.firstChild; if (n === pr) { p.removeChild(n); continue; } head.append(n); }
+    const r1 = run.cloneNode(false) as Element, rp = kid(run, 'rPr'); if (rp) r1.append(rp.cloneNode(true));
+    for (const n of [...run.childNodes]) { if (n === br) break; if (n !== rp) r1.append(n); }
+    head.append(r1); br.remove();
+    const W = p.namespaceURI, pr2 = pr ?? doc.createElementNS(W, 'w:pPr');
+    pr2.append(doc.createElementNS(W, 'w:pageBreakBefore')); p.prepend(pr2);
+    body.insertBefore(head, p); splitFirst.add(head); splitRest.add(p);
+  }
   const sects = body ? byLocal(body, 'sectPr') : [];
   const breaksAfter = new Set<Element>(sects.filter((s, i) => s.parentElement?.localName === 'pPr' && attr(kid(sects[i + 1], 'type'), 'val') !== 'continuous').map(s => s.parentElement!.parentElement!));
   // a section on another paper or the other way up starts with a mark the layout reads (data-sect="letter-land"):
@@ -1014,14 +1034,14 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
       return !f && bs.size === be.size && [...bs].every(i => be.has(i));
     };
     const fieldsIn = (c: Element) => { for (const e of c.getElementsByTagName('*')) if (e.localName === 'fldChar') { const t = attr(e, 'fldCharType'); fieldDepth = Math.max(0, fieldDepth + (t === 'begin' ? 1 : t === 'end' ? -1 : 0)); } };
-    const keepable = (c: Element) => parent === body && whole(c) && (c.localName === 'p' || c.localName === 'tbl' || c.localName === 'sdt') && !(c.localName === 'p' && /^toc [1-9]$/.test(styleName.get(attr(kid(kid(c, 'pPr'), 'pStyle'), 'val') ?? '') ?? ''))
+    const keepable = (c: Element) => parent === body && !splitFirst.has(c) && !splitRest.has(c) && whole(c) && (c.localName === 'p' || c.localName === 'tbl' || c.localName === 'sdt') && !(c.localName === 'p' && /^toc [1-9]$/.test(styleName.get(attr(kid(kid(c, 'pPr'), 'pStyle'), 'val') ?? '') ?? ''))
       && ![...c.getElementsByTagName('*')].some(e => /^(commentRangeStart|commentRangeEnd|commentReference|footnoteReference|endnoteReference|sectPr|numPr)$/.test(e.localName) || (e.localName === 'br' && /^page$/.test(attr(e, 'type') ?? '')));
     /* (a list's paragraph: the same, without text boxes or a page break of its own) */
     const listKeepable = (c: Element) => parent === body && !breakNext && whole(c)
       && ![...c.getElementsByTagName('*')].some(e => /^(commentRangeStart|commentRangeEnd|commentReference|footnoteReference|endnoteReference|sectPr|pageBreakBefore|txbxContent|pict|object|AlternateContent)$/.test(e.localName) || (e.localName === 'br' && /^page$/.test(attr(e, 'type') ?? '')));
     let index = -1;
     for (const c of parent.children) {
-      index++;
+      if (!splitRest.has(c)) index++;
       /* (anything but a paragraph between a list's items: the list is written new, so nothing of it is lost; a table, a
          content control or the last section ends the list, so it is not between them) */
       if (list && !/^(p|tbl|sdt|customXml|sectPr)$/.test(c.localName)) list.ok = false;

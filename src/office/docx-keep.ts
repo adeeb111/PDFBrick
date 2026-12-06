@@ -234,7 +234,7 @@ export function around(made: string, orig: string | undefined, same: Pics = NO_P
   const kids = childrenOf(made);
   const firstTbl = (xs: string[]) => xs.findIndex(k => nameOf(k) === 'w:tbl');
   if (nameOf(orig) === 'w:tbl') { const t = firstTbl(kids); return kids.map((k, i) => (i === t ? restoreTable(k, orig, same) : k)).join(''); }
-  if (nameOf(orig) === 'w:p') return floatBack(made, orig, same);
+  if (nameOf(orig) === 'w:p') return paraBack(floatBack(made, orig, same), orig);
   if (nameOf(orig) !== 'w:sdt') return made;
   const pr = kid(orig, 'w:sdtPr'), end = kid(orig, 'w:sdtEndPr'), content = kid(orig, 'w:sdtContent');
   if (!pr || !kids.length || !kids.every(k => /^w:(p|tbl)$/.test(nameOf(k)))) return made;
@@ -249,7 +249,35 @@ export function around(made: string, orig: string | undefined, same: Pics = NO_P
   return `<w:sdt>${pr2}${end ?? ''}<w:sdtContent>${inner.join('')}</w:sdtContent></w:sdt>${after}`;
 }
 
-/** A list changed here and written new: each item that had something floating beside it gets it back. Items are
+const PPR = ['pStyle', 'keepNext', 'keepLines', 'pageBreakBefore', 'framePr', 'widowControl', 'numPr', 'suppressLineNumbers', 'pBdr', 'shd', 'tabs', 'suppressAutoHyphens', 'kinsoku', 'wordWrap', 'overflowPunct', 'topLinePunct', 'autoSpaceDE', 'autoSpaceDN', 'bidi', 'adjustRightInd', 'snapToGrid', 'spacing', 'ind', 'contextualSpacing', 'mirrorIndents', 'suppressOverlap', 'jc', 'textDirection', 'textAlignment', 'textboxTightWrap', 'outlineLvl', 'divId', 'cnfStyle', 'rPr', 'sectPr', 'pPrChange'].map(n => `w:${n}`);
+/* a paragraph's settings Write neither shows nor changes */
+const PPR_UNSEEN = ['keepNext', 'keepLines', 'framePr', 'widowControl', 'suppressLineNumbers', 'pBdr', 'shd', 'tabs', 'suppressAutoHyphens', 'kinsoku', 'wordWrap', 'overflowPunct', 'topLinePunct', 'autoSpaceDE', 'autoSpaceDN', 'adjustRightInd', 'snapToGrid', 'contextualSpacing', 'mirrorIndents', 'textAlignment'].map(n => `w:${n}`);
+/** A paragraph changed here (or split in two) with those settings as the file had them: borders, shading, tab stops,
+ *  keep with next, a drop cap's frame, exact line spacing, the right indent. */
+export function paraBack(made: string, orig: string): string {
+  const was = kid(orig, 'w:pPr'); if (!was) return made;
+  const val = (el: string | undefined, a: string) => (el ? new RegExp(`\\sw:${a}="([^"]*)"`).exec(open(el))?.[1] : undefined);
+  const oSp = kid(was, 'w:spacing'), oInd = kid(was, 'w:ind'), rule = val(oSp, 'lineRule'), line = val(oSp, 'line'), right = val(oInd, 'right') ?? val(oInd, 'end');
+  /* (the reader leaves exact spacing to Write's own style, so a style's usual spacing means it was not set here) */
+  const usual = (v: string | undefined) => v === undefined || /^(240|276|312)$/.test(v);
+  let first = true;
+  return childrenOf(made).map(k => {
+    if (nameOf(k) !== 'w:p' || isBoxPara(k)) return k;
+    const pr = kid(k, 'w:pPr') ?? '<w:pPr></w:pPr>', have = kidsOf(pr).map(nameOf);
+    const add = kidsOf(was).filter(c => PPR_UNSEEN.includes(nameOf(c)) && !have.includes(nameOf(c)) && (first || nameOf(c) !== 'w:framePr'));
+    first = false;
+    let own = kidsOf(pr);
+    const put = (name: string, attrs: string) => { own = own.some(c => nameOf(c) === name) ? own.map(c => (nameOf(c) === name ? c.replace(/\s*\/>$/, `${attrs}/>`) : c)) : [...own, `<${name}${attrs}/>`]; };
+    if (line && (rule === 'exact' || rule === 'atLeast') && usual(val(own.find(c => nameOf(c) === 'w:spacing'), 'line'))) { own = own.map(c => (nameOf(c) === 'w:spacing' ? c.replace(/\s+w:line(?:Rule)?="[^"]*"/g, '') : c)); put('w:spacing', ` w:line="${line}" w:lineRule="${rule}"`); }
+    if (right && val(own.find(c => nameOf(c) === 'w:ind'), 'right') === undefined) put('w:ind', ` w:right="${right}"`);
+    const all = [...own, ...add]; if (!all.length) return k;
+    const at = (c: string) => { const i = PPR.indexOf(nameOf(c)); return i < 0 ? PPR.length : i; };
+    const next = make(pr, all.map((c, i) => [c, i] as const).sort((a, b) => at(a[0]) - at(b[0]) || a[1] - b[1]).map(([c]) => c));
+    return make(k, [next, ...kidsOf(k).filter(c => nameOf(c) !== 'w:pPr')]);
+  }).join('');
+}
+
+/** A list changed here and written new: each item gets back what floated beside it, and its settings. Items are
  *  matched from both ends by their words; between those, in order. */
 export function listBack(made: string, orig: string[], pics: Pics = NO_PICS): string {
   const now = childrenOf(made);
@@ -260,11 +288,11 @@ export function listBack(made: string, orig: string[], pics: Pics = NO_PICS): st
   while (e < a.length - s && e < b.length - s && a[a.length - 1 - e] === b[b.length - 1 - e]) e++;
   const out = now.slice();
   orig.forEach((o, i) => {
-    if (!/<w:(?:drawing|pict|object)\b/.test(o)) return;
     const j = i < s ? i : i >= a.length - e ? b.length - (a.length - i) : Math.min(i, b.length - e - 1);
     /* (an item taken away here takes what floated beside it) */
     if (j < 0 || (i >= s && i < a.length - e && j < s)) return;
-    out[j] = floatBack(out[j], o, pics);
+    if (/<w:(?:drawing|pict|object)\b/.test(o)) out[j] = floatBack(out[j], o, pics);
+    if (i < s || i >= a.length - e || a.length === b.length) out[j] = paraBack(out[j], o);
   });
   return out.join('');
 }
@@ -446,8 +474,8 @@ function shownPic(r: string, shows: (id: string) => boolean): string {
 const picIdOf = (r: string) => embedOf(r) || /<v:imagedata\b[^>]*\br:id="([^"]+)"/.exec(r)?.[1] || '';
 /* a run holding something Write does not show: a drawing, shape, chart, SmartArt, ink or object with no picture it shows */
 const isUnseen = (r: string, shows: (id: string) => boolean) => /<(w:drawing|w:pict|w:object|w14:contentPart|mc:AlternateContent)\b/.test(r) && !/<w:txbxContent\b/.test(r) && !shownPic(r, shows);
-/* a run whose picture Write shows but writes otherwise: floating, in a shape or a group, or an object's picture */
-const isHeld = (r: string, shows: (id: string) => boolean) => !!shownPic(r, shows) && (/<wp:anchor\b/.test(r) || /<w:object\b/.test(r) || (/<w:drawing\b/.test(r) && !/graphicData uri="http:\/\/schemas\.openxmlformats\.org\/drawingml\/2006\/picture"/.test(r)));
+/* a run whose picture Write shows but writes otherwise: floating, cropped or turned in Word, in a shape or a group, or an object's picture */
+const isHeld = (r: string, shows: (id: string) => boolean) => !!shownPic(r, shows) && (/<wp:anchor\b/.test(r) || /<a:srcRect\s+[ltrb]=|<a:xfrm\b[^>]*\s(?:rot|flipH|flipV)=/.test(r) || /<w:object\b/.test(r) || (/<w:drawing\b/.test(r) && !/graphicData uri="http:\/\/schemas\.openxmlformats\.org\/drawingml\/2006\/picture"/.test(r)));
 
 /** Paragraphs as one, for putting back what was in them (their runs in order, the first one's settings). */
 export function joinParas(ps: string[]): string {
