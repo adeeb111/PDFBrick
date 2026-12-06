@@ -8316,7 +8316,6 @@
   "Do": "الإجراء",
   "Does not open": "لا يُفتح",
   "Earlier saves": "حفظات سابقة",
-  "Earlier saves are still inside this PDF, as they were then.": "الحفظات السابقة لا تزال داخل ملف PDF هذا كما كانت.",
   "Every page": "كل الصفحات",
   "Fine for a press that prints them; others mix them from ink.": "مناسبة لمطبعة تطبعها؛ غيرها يمزجها من الحبر.",
   "For older PDF programs": "لبرامج PDF الأقدم",
@@ -8615,5 +8614,48 @@
   },
   "The pen drawing and the attached files on this page stay in the notebook.": "يبقى رسم القلم والملفات المرفقة بهذه الصفحة في دفتر الملاحظات.",
   "it is not a note PDFBrick can read, or it is too big": "ليست ملاحظة يستطيع PDFBrick قراءتها، أو أنها كبيرة جدًا",
-  "The answer was cut off: the model reached its length limit. Select less text and try again.": "قُطعت الإجابة: بلغ النموذج حدّ الطول. حدّد نصًا أقل وحاول مرة أخرى."
+  "The answer was cut off: the model reached its length limit. Select less text and try again.": "قُطعت الإجابة: بلغ النموذج حدّ الطول. حدّد نصًا أقل وحاول مرة أخرى.",
+  "two columns are named {name}, with different answers": "يوجد عمودان باسم {name} بإجابات مختلفة",
+  "The file has {n} more row of answers: only the first was used.|The file has {n} more rows of answers: only the first was used.": {
+    "zero": "لا توجد صفوف إجابات أخرى في الملف: استُخدم الصف الأول فقط.",
+    "one": "في الملف صف إجابات آخر: استُخدم الصف الأول فقط.",
+    "two": "في الملف صفّا إجابات آخران: استُخدم الصف الأول فقط.",
+    "few": "في الملف {n} صفوف إجابات أخرى: استُخدم الصف الأول فقط.",
+    "many": "في الملف {n} صف إجابات آخر: استُخدم الصف الأول فقط.",
+    "other": "في الملف {n} صف إجابات آخر: استُخدم الصف الأول فقط."
+  },
+  "That text has changed since you asked. Put the answer below it, or ask again.": "تغيّر هذا النص منذ أن سألت. ضع الإجابة أسفله أو اسأل مرة أخرى.",
+  "Addresses you allowed": "العناوين التي سمحت بها",
+  "Removed. PDFBrick asks again before it sends text there.": "أُزيل. سيسألك PDFBrick مجددًا قبل إرسال نص إليه.",
+  "Part of the form could not be read": "تعذرت قراءة جزء من النموذج",
+  "It may hold scripts. PDFBrick never runs them. Treat this file with care.": "قد يحتوي على نصوص برمجية. لا يشغّلها PDFBrick أبدًا. تعامل مع هذا الملف بحذر.",
+  "Earlier saves were inside this PDF when you opened it. The file you saved from here no longer has them: open one as a copy to keep it.": "كانت هناك عمليات حفظ سابقة داخل ملف PDF عند فتحه. الملف الذي حفظته من هنا لم يعد يحتويها: افتح إحداها كنسخة للاحتفاظ بها.",
+  "Earlier saves were inside this PDF when you opened it, as they were then.": "كانت هناك عمليات حفظ سابقة داخل ملف PDF عند فتحه، كما كانت حينها.",
+  "This PDF is locked with a password. Save a copy without it to make it smaller.": "ملف PDF هذا مقفل بكلمة مرور. احفظ نسخة بدونها لتصغيره.",
+  "Any of these also removes the earlier saves kept inside the file.": "أيٌّ من هذه يزيل أيضًا عمليات الحفظ السابقة المحفوظة داخل الملف.",
+  "No bleed box": "لا يوجد مربع نزف",
+  "Needed when colour or a picture runs to the edge of the page.": "مطلوب عندما يمتد لون أو صورة إلى حافة الصفحة.",
+  "Splitting…": "جارٍ التقسيم…",
+  "Stopped. No files were made.": "تم الإيقاف. لم يُنشأ أي ملف.",
+  "the words of page {n} came out different": "تغيّرت كلمات الصفحة {n}",
+  "its drawings were made with a newer PDFBrick: update PDFBrick to change them": "أُنشئت رسوماته بإصدار أحدث من PDFBrick: حدّث PDFBrick لتغييرها",
+  "Group of {n} page|Group of {n} pages": {
+    "zero": "مجموعة بلا صفحات",
+    "one": "مجموعة من صفحة واحدة",
+    "two": "مجموعة من صفحتين",
+    "few": "مجموعة من {n} صفحات",
+    "many": "مجموعة من {n} صفحة",
+    "other": "مجموعة من {n} صفحة"
+  },
+  "{n} earlier version of an object|{n} earlier versions of objects": {
+    "zero": "لا إصدارات سابقة لكائنات",
+    "one": "إصدار سابق واحد لكائن",
+    "two": "إصداران سابقان لكائنات",
+    "few": "{n} إصدارات سابقة لكائنات",
+    "many": "{n} إصدارًا سابقًا لكائنات",
+    "other": "{n} إصدار سابق لكائنات"
+  },
+  "Show what is in it": "إظهار محتواه",
+  "… and more": "… والمزيد",
+  "This file is large, so the version you opened is no longer kept, and saves inside it are not listed.": "هذا الملف كبير، لذا لم تعد النسخة التي فتحتها محفوظة، ولا تُعرض عمليات الحفظ التي بداخلها."
 }

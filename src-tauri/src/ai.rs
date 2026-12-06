@@ -136,6 +136,24 @@ fn approved(app: &tauri::AppHandle, u: &url::Url) -> bool {
     yes
 }
 
+fn allowed_list(app: &tauri::AppHandle) -> Vec<String> { approved_store(app).and_then(|s| std::fs::read_to_string(s).ok()).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default() }
+/// The addresses the person allowed, for Settings.
+#[tauri::command]
+pub fn ai_addresses(app: tauri::AppHandle) -> Vec<String> { allowed_list(&app) }
+/// Takes one back: the next request to it asks again. (Only ever fewer addresses: the page cannot add one.)
+#[tauri::command]
+pub async fn ai_forget_address(app: tauri::AppHandle, address: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let _g = ASKING.lock().unwrap_or_else(|e| e.into_inner());
+        let list: Vec<String> = allowed_list(&app).into_iter().filter(|a| *a != address).collect();
+        let store = approved_store(&app).ok_or("PDFBrick's data folder could not be reached.")?;
+        std::fs::write(store, serde_json::to_string(&list).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+    }).await.map_err(|e| e.to_string())?
+}
+/// Stop was pressed in the main window: a text still waiting for Send is not sent.
+#[tauri::command]
+pub fn ai_dont_send() { if let Some(w) = waiting().take() { let _ = w.answer.send(false); } }
+
 /// The window that shows what is about to be sent.
 pub const WINDOW: &str = "ai-send";
 /// The commands that window has, and no other window.
@@ -190,7 +208,13 @@ fn find(host: &str) -> std::io::Result<Vec<std::net::SocketAddr>> {
             let p: u16 = port.parse().map_err(std::io::Error::other)?;
             Ok(vec![(Ipv4Addr::LOCALHOST, p).into(), (Ipv6Addr::LOCALHOST, p).into()])
         }
-        _ => host.to_socket_addrs().map(|a| a.collect()),
+        /* (looking a name up has no time limit of its own) */
+        _ => {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let h = host.to_string();
+            std::thread::spawn(move || { let _ = tx.send(h.to_socket_addrs().map(|a| a.collect())); });
+            rx.recv_timeout(std::time::Duration::from_secs(10)).unwrap_or_else(|_| Err(std::io::Error::new(std::io::ErrorKind::TimedOut, "its name could not be looked up in time")))
+        }
     }
 }
 

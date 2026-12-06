@@ -6226,7 +6226,6 @@
   "Do": "操作",
   "Does not open": "无法打开",
   "Earlier saves": "以前的保存",
-  "Earlier saves are still inside this PDF, as they were then.": "以前的保存仍保留在此 PDF 中，保持当时的样子。",
   "Every page": "每一页",
   "Fine for a press that prints them; others mix them from ink.": "适合能印专色的印刷机；其他设备用油墨混合。",
   "For older PDF programs": "用于较旧的 PDF 程序",
@@ -6455,5 +6454,33 @@
   },
   "The pen drawing and the attached files on this page stay in the notebook.": "此页的手写笔迹和附件仍保留在笔记本中。",
   "it is not a note PDFBrick can read, or it is too big": "它不是 PDFBrick 能读取的笔记，或者太大",
-  "The answer was cut off: the model reached its length limit. Select less text and try again.": "回答被截断：模型已达到长度上限。请选择较少的文字后重试。"
+  "The answer was cut off: the model reached its length limit. Select less text and try again.": "回答被截断：模型已达到长度上限。请选择较少的文字后重试。",
+  "two columns are named {name}, with different answers": "有两列都名为 {name}，但答案不同",
+  "The file has {n} more row of answers: only the first was used.|The file has {n} more rows of answers: only the first was used.": {
+    "other": "文件中还有 {n} 行答案：只使用了第一行。"
+  },
+  "That text has changed since you asked. Put the answer below it, or ask again.": "提问后这段文字已更改。请把回答放在其下方，或重新提问。",
+  "Addresses you allowed": "您允许的地址",
+  "Removed. PDFBrick asks again before it sends text there.": "已移除。PDFBrick 再次向该地址发送文字前会询问您。",
+  "Part of the form could not be read": "表单的一部分无法读取",
+  "It may hold scripts. PDFBrick never runs them. Treat this file with care.": "其中可能包含脚本。PDFBrick 从不运行脚本。请谨慎对待此文件。",
+  "Earlier saves were inside this PDF when you opened it. The file you saved from here no longer has them: open one as a copy to keep it.": "打开此 PDF 时，其中含有较早的保存版本。从这里保存的文件已不再包含它们：如需保留，请将其作为副本打开。",
+  "Earlier saves were inside this PDF when you opened it, as they were then.": "打开此 PDF 时，其中含有较早的保存版本，保持当时的样子。",
+  "This PDF is locked with a password. Save a copy without it to make it smaller.": "此 PDF 已用密码锁定。请先保存一份无密码的副本，再缩小它。",
+  "Any of these also removes the earlier saves kept inside the file.": "以上任一操作都会同时移除文件内保留的较早保存版本。",
+  "No bleed box": "没有出血框",
+  "Needed when colour or a picture runs to the edge of the page.": "当颜色或图片延伸到页面边缘时需要。",
+  "Splitting…": "正在拆分…",
+  "Stopped. No files were made.": "已停止，未生成任何文件。",
+  "the words of page {n} came out different": "第 {n} 页的文字发生了变化",
+  "its drawings were made with a newer PDFBrick: update PDFBrick to change them": "其中的绘图由更新版本的 PDFBrick 制作：请更新 PDFBrick 后再修改",
+  "Group of {n} page|Group of {n} pages": {
+    "other": "{n} 页的分组"
+  },
+  "{n} earlier version of an object|{n} earlier versions of objects": {
+    "other": "{n} 个对象的较早版本"
+  },
+  "Show what is in it": "显示其内容",
+  "… and more": "……还有更多",
+  "This file is large, so the version you opened is no longer kept, and saves inside it are not listed.": "此文件较大，因此不再保留您打开时的版本，其中的保存记录也不会列出。"
 }
