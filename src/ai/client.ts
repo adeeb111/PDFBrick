@@ -1,7 +1,7 @@
-/* Talking to the model chosen in Settings ▸ Intelligence. Nothing is sent in Strict offline mode, and nothing is sent
-   without the person seeing it first (preview.ts), unless the model is on this PC or network. The request itself goes
-   from the desktop app (ai.rs), which adds the key from the system keychain: the page never holds a key, and has no
-   network of its own. */
+/* Talking to the model chosen in Settings ▸ Intelligence. Nothing is sent in Strict offline mode. This gives the desktop
+   app (ai.rs) an instruction and a text; the app writes the request, shows the person exactly what will go in a window
+   of its own (send-window.ts) unless the model is on this PC, and adds the key from the system keychain. The page never
+   holds a key, has no network of its own, and cannot answer that window. */
 import { state } from '../app/state';
 import { t } from '../i18n/i18n';
 import type { Prefs } from '../ui/settings';
@@ -9,7 +9,6 @@ import type { Prefs } from '../ui/settings';
 export type Provider = Prefs['aiProvider'] | 'local';
 export const PROVIDERS: Record<Prefs['aiProvider'], string> = { anthropic: 'Anthropic (Claude)', openai: 'OpenAI', gemini: 'Google Gemini', custom: 'Other (OpenAI-compatible)' };
 export const LOCAL_URL = 'http://localhost:11434/v1';
-const BASE: Record<Exclude<Provider, 'local' | 'custom'>, string> = { anthropic: 'https://api.anthropic.com/v1', openai: 'https://api.openai.com/v1', gemini: 'https://generativelanguage.googleapis.com/v1beta' };
 /* a model to start with where the person has not chosen one */
 const FIRST: Partial<Record<Provider, string>> = { anthropic: 'claude-sonnet-5-5' };
 
@@ -17,12 +16,14 @@ export class AiOff extends Error {}
 export const desktopApp = () => '__TAURI_INTERNALS__' in window;
 const invoke = async <T,>(cmd: string, args: Record<string, unknown>) => (await import('@tauri-apps/api/core')).invoke<T>(cmd, args);
 
-/** Which model a request goes to, and whether it leaves this PC's network. */
-export function target(p: Prefs = state.prefs): { provider: Provider; base: string; model: string; leaves: boolean; name: string } | null {
-  if (p.aiMode === 'local') return { provider: 'local', base: (p.aiLocalUrl || LOCAL_URL).replace(/\/+$/, ''), model: p.aiLocalModel, leaves: false, name: t('Local AI') };
+const HERE = /^https?:\/\/(localhost|127\.\d+\.\d+\.\d+|\[::1\])(:\d+)?(\/|$)/i;
+/** Which model a request goes to, and whether it leaves this PC (then it is shown first). address: the one typed, for a
+ *  local or custom model; the desktop app knows the others' own. */
+export function target(p: Prefs = state.prefs): { provider: Provider; address: string; model: string; leaves: boolean; name: string } | null {
+  if (p.aiMode === 'local') { const address = p.aiLocalUrl || LOCAL_URL; return { provider: 'local', address, model: p.aiLocalModel, leaves: !HERE.test(address), name: t('Local AI') }; }
   if (p.aiMode === 'connected') {
-    const provider = p.aiProvider, base = provider === 'custom' ? p.aiCustomUrl.replace(/\/+$/, '') : BASE[provider];
-    return { provider, base, model: p.aiModel || FIRST[provider] || '', leaves: true, name: PROVIDERS[provider] };
+    const provider = p.aiProvider;
+    return { provider, address: provider === 'custom' ? p.aiCustomUrl : '', model: p.aiModel || FIRST[provider] || '', leaves: true, name: PROVIDERS[provider] };
   }
   return null;
 }
@@ -43,43 +44,33 @@ export function notReady(p: Prefs = state.prefs): string | null {
   return addressProblem(tg.provider, tg.provider === 'local' ? p.aiLocalUrl : p.aiCustomUrl);
 }
 
-async function send(provider: Provider, url: string, body: unknown, method: 'POST' | 'GET' = 'POST'): Promise<unknown> {
+/* a request from the desktop app (ai.rs), which writes it, shows it to the person and sends it */
+async function ask<T>(cmd: 'ai_ask' | 'ai_models', args: Record<string, unknown>): Promise<T> {
   if (!desktopApp()) throw new AiOff(t('The AI assistant is in the PDFBrick desktop app.'));
-  const text = await invoke<string>('ai_request', { provider, url, body: method === 'GET' ? '' : JSON.stringify(body), method });
-  try { return JSON.parse(text); } catch { throw new Error(t('The model sent back something PDFBrick could not read.')); }
+  return invoke<T>(cmd, args);
 }
 
 /** The models the chosen provider offers, for the person to pick one. */
 export async function listModels(p: Prefs = state.prefs): Promise<string[]> {
   const tg = target(p);
   if (!tg) throw new AiOff(t('Intelligence is off.'));
-  const ids: string[] = [];
-  let next = '';
-  for (let k = 0; k < 10; k++) {
-    const r = await send(tg.provider, `${tg.base}/models${next ? `?pageToken=${encodeURIComponent(next)}` : ''}`, null, 'GET') as { data?: { id: string }[]; models?: { name: string; supportedGenerationMethods?: string[] }[]; nextPageToken?: string };
-    ids.push(...(r.data ? r.data.map(m => m.id) : (r.models ?? []).filter(m => !m.supportedGenerationMethods || m.supportedGenerationMethods.includes('generateContent')).map(m => m.name.replace(/^models\//, ''))));
-    if (!r.nextPageToken) break;
-    next = r.nextPageToken;
-  }
+  const ids = await ask<string[]>('ai_models', { provider: tg.provider, address: tg.address });
   /* (models that write text: not pictures, speech or embeddings) */
   return [...new Set(ids)].filter(i => i && !/dall-e|whisper|tts|embedding|moderation|audio|realtime|transcribe|image|search|davinci|babbage/i.test(i)).sort();
 }
 
-/** One instruction and one text in, the model's answer out. */
-export async function complete(system: string, user: string, p: Prefs = state.prefs): Promise<string> {
+/** One instruction and one text in, the model's answer out; null when the person chose not to send it. */
+export async function complete(system: string, user: string, p: Prefs = state.prefs): Promise<string | null> {
   const tg = target(p);
   if (!tg) throw new AiOff(t('Intelligence is off.'));
   if (!tg.model) throw new Error(t('Choose a model in Settings ▸ Intelligence first.'));
-  if (tg.provider === 'anthropic') {
-    const r = await send('anthropic', `${tg.base}/messages`, { model: tg.model, max_tokens: 4096, system, messages: [{ role: 'user', content: user }] }) as { content?: { type: string; text?: string }[] };
-    return (r.content ?? []).filter(c => c.type === 'text').map(c => c.text ?? '').join('').trim();
-  }
-  if (tg.provider === 'gemini') {
-    const r = await send('gemini', `${tg.base}/models/${encodeURIComponent(tg.model)}:generateContent`, { systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: user }] }] }) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
-    return (r.candidates?.[0]?.content?.parts ?? []).map(x => x.text ?? '').join('').trim();
-  }
+  const text = await ask<string | null>('ai_ask', { provider: tg.provider, address: tg.address, model: tg.model, system, text: user });
+  if (text === null) return null;
+  let r: { content?: { type: string; text?: string }[]; candidates?: { content?: { parts?: { text?: string }[] } }[]; choices?: { message?: { content?: string } }[] };
+  try { r = JSON.parse(text); } catch { throw new Error(t('The model sent back something PDFBrick could not read.')); }
+  if (tg.provider === 'anthropic') return (r.content ?? []).filter(c => c.type === 'text').map(c => c.text ?? '').join('').trim();
+  if (tg.provider === 'gemini') return (r.candidates?.[0]?.content?.parts ?? []).map(x => x.text ?? '').join('').trim();
   /* OpenAI, a local model (Ollama, LM Studio) and others with the same API */
-  const r = await send(tg.provider, `${tg.base}/chat/completions`, { model: tg.model, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }) as { choices?: { message?: { content?: string } }[] };
   return (r.choices?.[0]?.message?.content ?? '').trimStart().replace(/^<think>[\s\S]*?<\/think>\s*/, '').trim();
 }
 

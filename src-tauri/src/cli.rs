@@ -22,10 +22,12 @@ pub const USAGE: &str = "PDFBrick on the command line
   pdfbrick check FILE.pdf [conditions]    checks a document (pdfbrick check --help)
   pdfbrick flow FILE.flow.json FILE.pdf   runs a workflow exported from Workflow Studio
   pdfbrick run TOOL FILE.pdf [FILE.pdf …] [--setting value …] [-o OUT]
-  pdfbrick mcp                            serves PDFBrick's tools to AI apps (MCP, over stdin/stdout)
+  pdfbrick mcp [--folder DIR …]           serves PDFBrick's tools to AI apps (MCP, over stdin/stdout);
+                                          with --folder, only files inside those folders
 
   -o OUT        a file (one input, one result) or a folder (ends with \\, or already there)
                 without -o, results go beside the first file, as new files
+  --new-only    with -o FILE: writes nothing if that file is there, instead of replacing it
   --with FILE   another file the tool needs (merge, overlay, images to PDF)
   --yes         answers yes when the tool asks (removing pages, for example)
   --json        one line of JSON a file: what was written, whether it changed, the messages
@@ -62,7 +64,7 @@ Example
   pdfbrick check invoice.pdf --pages 1 --contains \"Invoice\" --fonts-embedded --no-metadata
 ";
 
-pub struct Job { pub mode: &'static str, pub tool: String, pub flags: Vec<String>, pub inputs: Vec<PathBuf>, pub withs: Vec<PathBuf>, pub out: Option<PathBuf>, pub timeout: u64 }
+pub struct Job { pub mode: &'static str, pub tool: String, pub flags: Vec<String>, pub inputs: Vec<PathBuf>, pub withs: Vec<PathBuf>, pub out: Option<PathBuf>, pub new_only: bool, pub timeout: u64 }
 
 /// 90, 90s, 10m, 1h → seconds; None when it is not a length of time.
 fn seconds(s: &str) -> Option<u64> {
@@ -135,7 +137,7 @@ pub fn parse(args: &[String]) -> Parsed {
                 else if a.starts_with('-') { return Parsed::Usage(format!("{a}: pdfbrick tools takes words to look for and --json"), 2); }
                 else { words.push(a.clone()); }
             }
-            Parsed::Run(Job { mode: "tools", tool: words.join(" "), flags, inputs: vec![], withs: vec![], out: None, timeout: LIMIT_SECONDS })
+            Parsed::Run(Job { mode: "tools", tool: words.join(" "), flags, inputs: vec![], withs: vec![], out: None, new_only: false, timeout: LIMIT_SECONDS })
         }
         "check" if args.iter().skip(2).any(|a| a == "--help") => Parsed::Usage(CHECK_USAGE.into(), 0),
         // pdfbrick flow FILE.flow.json IN.pdf … [-o OUT]: the flow file goes to the page as the first --with file
@@ -157,7 +159,7 @@ pub fn parse(args: &[String]) -> Parsed {
                 };
                 t.clone()
             };
-            let (mut flags, mut inputs, mut withs, mut out, mut help, mut timeout) = (vec![], vec![], vec![], None, false, LIMIT_SECONDS);
+            let (mut flags, mut inputs, mut withs, mut out, mut help, mut new_only, mut timeout) = (vec![], vec![], vec![], None, false, false, LIMIT_SECONDS);
             let mut i = if check { 2 } else { 3 };
             while i < args.len() {
                 let a = &args[i];
@@ -166,6 +168,7 @@ pub fn parse(args: &[String]) -> Parsed {
                     "-o" | "--out" => { let Some(o) = next else { return Parsed::Usage("-o needs a file or a folder".into(), 2) }; out = Some(typed_path(o)); i += 1; }
                     "--with" => { let Some(w) = next else { return Parsed::Usage("--with needs a file".into(), 2) }; withs.push(typed_path(w)); i += 1; }
                     "--help" => help = true,
+                    "--new-only" => new_only = true,
                     "--timeout" => { let Some(t) = next.and_then(|t| seconds(t)) else { return Parsed::Usage(TIMEOUT_HELP.into(), 2) }; timeout = t; i += 1; }
                     // the same written --name=value
                     _ if a.starts_with("--out=") => out = Some(typed_path(&a[6..])),
@@ -202,7 +205,7 @@ pub fn parse(args: &[String]) -> Parsed {
             if let Some(n) = out.as_deref().filter(|o| !is_dir_like(o)).and_then(|o| o.file_name()) {
                 if crate::files::device_name(&n.to_string_lossy()) { return Parsed::Usage(format!("{} is a Windows device name, not a file: give -o another name", n.to_string_lossy()), 2); }
             }
-            Parsed::Run(Job { mode: if check { "check" } else if help { "help" } else { "run" }, tool, flags, inputs, withs, out, timeout })
+            Parsed::Run(Job { mode: if check { "check" } else if help { "help" } else { "run" }, tool, flags, inputs, withs, out, new_only, timeout })
         }
         _ => Parsed::App,
     }
@@ -282,22 +285,53 @@ fn data_base() -> PathBuf { std::env::temp_dir().join("PDFBrick-command-line") }
 /// same process number never takes over the folder a stopped run left behind.
 fn own_data() -> PathBuf {
     static NAME: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    let name = NAME.get_or_init(|| {
-        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
-        format!("run-{}-{nanos:x}", std::process::id())
-    });
+    let name = NAME.get_or_init(crate::runs::new_name);
     data_base().join(name)
 }
 
-/// At the end of a run: its browser data goes. WebView2's own programs close a moment after the window, and the
-/// files they hold cannot be removed until then, so it is tried for up to a second (a script waits for that); anything
-/// still held is cleared by a later run (see setup).
-pub fn remove_own_data() {
-    let dir = own_data();
-    for _ in 0..5 {
-        if std::fs::remove_dir_all(&dir).is_ok() || !dir.exists() { return; }
-        std::thread::sleep(std::time::Duration::from_millis(200));
+/// Set while a finished run closes its window, so closing it does not end PDFBrick before its data is gone (main.rs).
+pub static CLOSING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// At the end of a run: its window is closed, WebView2's own programs are waited for (they hold the browser data until
+/// they end; while the window is open they never do), and the data goes. Usually about a second, at most about five.
+/// Not on the window's thread, which has to close it. What is still held after that is cleared by the next run.
+fn close_and_clear(app: &AppHandle) {
+    CLOSING.store(true, std::sync::atomic::Ordering::SeqCst);
+    if let Some(w) = app.get_webview_window("main") {
+        #[cfg(windows)]
+        let browser = browser_process(&w);
+        let _ = w.destroy();
+        #[cfg(windows)]
+        if let Some(h) = browser {
+            use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0};
+            use windows::Win32::System::Threading::{TerminateProcess, WaitForSingleObject};
+            /* (now and then it stays on for many seconds; it serves this run alone, its data folder being the run's own,
+               so it is ended) */
+            unsafe {
+                let h = HANDLE(h as _);
+                if WaitForSingleObject(h, 2000) != WAIT_OBJECT_0 { let _ = TerminateProcess(h, 0); WaitForSingleObject(h, 2000); }
+                let _ = CloseHandle(h);
+            }
+        }
     }
+    let dir = own_data();
+    for _ in 0..10 {
+        if std::fs::remove_dir_all(&dir).is_ok() || !dir.exists() { return; }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+}
+
+/// WebView2's main process for this window, opened so its end can be waited for, or brought about.
+#[cfg(windows)]
+fn browser_process(w: &tauri::WebviewWindow) -> Option<isize> {
+    use windows::Win32::System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE};
+    let (tx, rx) = std::sync::mpsc::channel();
+    w.with_webview(move |pw| unsafe {
+        let mut pid = 0u32;
+        let got = pw.controller().CoreWebView2().and_then(|c| c.BrowserProcessId(&mut pid));
+        let _ = tx.send(got.ok().and_then(|_| OpenProcess(PROCESS_SYNCHRONIZE | PROCESS_TERMINATE, false, pid).ok()).map(|h| h.0 as isize));
+    }).ok()?;
+    rx.recv_timeout(std::time::Duration::from_secs(5)).ok().flatten()
 }
 
 /// The hidden window that runs the job, with its own browser data, and a limit on how long it may take.
@@ -311,15 +345,9 @@ pub fn setup(app: &mut tauri::App, job: Job) -> Result<(), Box<dyn std::error::E
     let limit = job.timeout;
     app.manage(Cli { job, written: Mutex::new(vec![]) });
     // each run its own browser data: two runs at once would otherwise share (and lock) one folder. A run removes its
-    // own at the end (remove_own_data); one that was stopped (the time limit, a crash) leaves it, and it is cleared by
-    // a later run once it is older than the longest run allowed, so a run still going is never cleared.
-    let base = data_base();
-    if let Ok(list) = std::fs::read_dir(&base) {
-        for e in list.flatten() {
-            let old = e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|d| d.as_secs() > STALE_SECONDS);
-            if old { let _ = std::fs::remove_dir_all(e.path()); }
-        }
-    }
+    // own at the end (close_and_clear); one that was stopped (the time limit, a crash) leaves it, and the next run
+    // clears it: its process has ended, or it is older than the longest run allowed.
+    for d in crate::runs::left_behind(&data_base(), std::time::Duration::from_secs(STALE_SECONDS)) { let _ = std::fs::remove_dir_all(d); }
     tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::default())
         .title("PDFBrick")
         .visible(false)
@@ -374,9 +402,17 @@ pub fn cli_output(app: AppHandle, request: Request<'_>) -> Result<String, String
         }
         None => (s.job.inputs.first().and_then(|p| p.parent()).map(|d| d.join(&name)).unwrap_or_else(|| PathBuf::from(&name)), false),
     };
-    let target = if exact { crate::files::write_atomic(&target, &bytes)?; target } else { write_new(&target, &bytes)? };
+    let target = if exact && s.job.new_only { write_only_new(&target, &bytes)?; target }
+        else if exact { crate::files::write_atomic(&target, &bytes)?; target }
+        else { write_new(&target, &bytes)? };
     written.push(target.clone());
     Ok(target.display().to_string())
+}
+
+/// Writes the file only if nothing has that name, decided as the name is taken, not before: a file made there meanwhile
+/// (by another program, or another run) is never replaced. Whole or not at all, as write_new.
+fn write_only_new(p: &Path, bytes: &[u8]) -> Result<(), String> {
+    put_new(p, bytes, |temp| match take_name(temp, p, bytes) { Some(r) => r.map(|_| ()), None => Err(format!("{}: a file of that name is already there; nothing was written", p.display())) })
 }
 
 /// Writes the bytes under the path's name, or the first free "name (n).ext" beside it, never over a file that is
@@ -384,7 +420,6 @@ pub fn cli_output(app: AppHandle, request: Request<'_>) -> Result<String, String
 /// name is taken, so a crash leaves no half file and two runs at once never pick the same name. Where links are not
 /// possible (some network drives), the name is taken with create-new and filled after.
 fn write_new(p: &Path, bytes: &[u8]) -> Result<PathBuf, String> {
-    use std::io::Write;
     let dir = p.parent().filter(|d| !d.as_os_str().is_empty()).map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from("."));
     let stem = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
     let ext = p.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
@@ -394,6 +429,15 @@ fn write_new(p: &Path, bytes: &[u8]) -> Result<PathBuf, String> {
     let cut_path;
     let p = if fitted == stem { p } else { cut_path = dir.join(format!("{fitted}{ext}")); cut_path.as_path() };
     let stem = fitted;
+    put_new(p, bytes, |temp| (1..10000).find_map(|n| take_name(temp, &if n == 1 { p.to_path_buf() } else { dir.join(format!("{stem} ({n}){ext}")) }, bytes))
+        .unwrap_or_else(|| Err(format!("{}: 9,999 files of that name are there already; nothing was written", p.display()))))
+}
+
+/// The bytes written whole to a temporary name beside `p`, for `place` to give their real name; the temporary one goes.
+fn put_new<R>(p: &Path, bytes: &[u8], place: impl FnOnce(&Path) -> Result<R, String>) -> Result<R, String> {
+    use std::io::Write;
+    let dir = p.parent().filter(|d| !d.as_os_str().is_empty()).map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from("."));
+    let stem = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
     // at most 40 characters of the name, so a name near the 255-character limit still has room for the ending
     let short: String = stem.chars().take(40).collect();
     let temp = dir.join(format!(".{short}.pdfbrick-{}.part", std::process::id()));
@@ -406,21 +450,24 @@ fn write_new(p: &Path, bytes: &[u8]) -> Result<PathBuf, String> {
     }.map_err(|e| format!("{}: {e}", dir.display()))?;
     if let Err(e) = f.write_all(bytes).and_then(|_| f.sync_all()) { drop(f); let _ = std::fs::remove_file(&temp); return Err(format!("{}: writing failed: {e}", dir.display())); }
     drop(f);
-    let result = (1..10000).find_map(|n| {
-        let c = if n == 1 { p.to_path_buf() } else { dir.join(format!("{stem} ({n}){ext}")) };
-        match std::fs::hard_link(&temp, &c) {
-            Ok(()) => Some(Ok(c)),
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => None,
-            // no links here: take the name with create-new, then fill it
-            Err(_) => match std::fs::OpenOptions::new().write(true).create_new(true).open(&c) {
-                Ok(mut g) => Some(g.write_all(bytes).and_then(|_| g.sync_all()).map(|_| c.clone()).map_err(|e| { let _ = std::fs::remove_file(&c); format!("{}: writing failed: {e}", c.display()) })),
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => None,
-                Err(e) => Some(Err(format!("{}: {e}", c.display()))),
-            },
-        }
-    });
+    let result = place(&temp);
     let _ = std::fs::remove_file(&temp);
-    result.unwrap_or_else(|| Err(format!("{}: 9,999 files of that name are there already; nothing was written", p.display())))
+    result
+}
+
+/// Gives the written file the name `c` in one step that fails if the name is taken (None).
+fn take_name(temp: &Path, c: &Path, bytes: &[u8]) -> Option<Result<PathBuf, String>> {
+    use std::io::Write;
+    match std::fs::hard_link(temp, c) {
+        Ok(()) => Some(Ok(c.to_path_buf())),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => None,
+        // no links here: take the name with create-new, then fill it
+        Err(_) => match std::fs::OpenOptions::new().write(true).create_new(true).open(c) {
+            Ok(mut g) => Some(g.write_all(bytes).and_then(|_| g.sync_all()).map(|_| c.to_path_buf()).map_err(|e| { let _ = std::fs::remove_file(c); format!("{}: writing failed: {e}", c.display()) })),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => None,
+            Err(e) => Some(Err(format!("{}: {e}", c.display()))),
+        },
+    }
 }
 
 /// The longest a file name may be: 255 UTF-16 units as Windows counts them, 255 bytes (UTF-8) on macOS and Linux.
@@ -447,8 +494,8 @@ fn fit_stem(stem: &str, ext: &str) -> String {
 /// The page is done: what it said is printed and PDFBrick ends with the code.
 #[tauri::command]
 pub fn cli_done(app: AppHandle, code: i32, out: String, err: String) {
-    // the hidden window is closed properly (ending at once left WebView2 complaining in the console)
-    if job(&app).is_ok() { let printed = print(&out, &err); app.exit(code_after(printed, code)); }
+    // the hidden window is closed properly (ending at once left WebView2 complaining in the console, and its data behind)
+    if job(&app).is_ok() { std::thread::spawn(move || { close_and_clear(&app); let printed = print(&out, &err); app.exit(code_after(printed, code)); }); }
 }
 
 #[cfg(test)]
@@ -505,6 +552,8 @@ mod tests {
         }
         assert_eq!(own_data(), own_data());
         assert!(own_data().file_name().unwrap().to_string_lossy().starts_with(&format!("run-{}-", std::process::id())));
+        let Parsed::Run(j) = parse(&args(&["pdfbrick", "run", "grayscale", &sa, "-o", "x.pdf", "--new-only", "--level", "high"])) else { panic!("not a run") };
+        assert!(j.new_only && j.flags == ["--level", "high"]);
         // --name=value for -o, --with and --timeout
         let Parsed::Run(j) = parse(&args(&["pdfbrick", "run", "overlay", &sa, &format!("--with={sb}"), "--out=x.pdf", "--timeout=90s"])) else { panic!("not a run") };
         assert_eq!((j.withs.clone(), j.out.clone(), j.timeout, j.flags.len()), (vec![b.clone()], Some(PathBuf::from("x.pdf")), 90, 0));
@@ -553,6 +602,20 @@ mod writing {
         assert_eq!(write_new(&p, b"two").unwrap(), dir.join("a (2).pdf"));
         assert_eq!(write_new(&p, b"three").unwrap(), dir.join("a (3).pdf"));
         assert_eq!(std::fs::read(&p).unwrap(), b"one");
+        // --new-only: the name itself or nothing, and the file that is there stays as it was
+        assert!(write_only_new(&p, b"never").unwrap_err().contains("already there"));
+        assert_eq!(std::fs::read(&p).unwrap(), b"one");
+        // of many taking one name at once, exactly one gets it, whole
+        let race = dir.join("race.pdf");
+        let won: usize = std::thread::scope(|s| {
+            let runs: Vec<_> = (0..8u8).map(|i| { let race = &race; s.spawn(move || { let t = race.with_extension(format!("t{i}")); std::fs::write(&t, [i; 64]).unwrap(); let got = take_name(&t, race, &[i; 64]).is_some(); std::fs::remove_file(&t).unwrap(); got as usize }) }).collect();
+            runs.into_iter().map(|h| h.join().unwrap()).sum()
+        });
+        let got = std::fs::read(&race).unwrap();
+        assert!(won == 1 && got.len() == 64 && got.iter().all(|b| *b == got[0]));
+        std::fs::remove_file(&race).unwrap();
+        write_only_new(&race, b"new").unwrap();
+        std::fs::remove_file(&race).unwrap();
         // no temporary file is left behind
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 3);
         // one left by a stopped run with the same process number does not block the name

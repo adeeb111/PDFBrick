@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
-/* The AI connection (src/ai/client.ts): nothing is asked in Strict offline mode; each provider gets its own request
-   shape and address, through the desktop app (which adds the key); answers are read back from each shape. */
+/* The AI connection (src/ai/client.ts): nothing is asked in Strict offline mode; the desktop app is given the model, the
+   instruction and the text (it writes the request, shows it and adds the key: ai.rs); answers are read back from each
+   provider's shape. And the window that shows what will go (src/ai/send-window.ts). */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const calls: Record<string, unknown>[] = [];
-let reply = '';
+let reply: unknown = '';
 vi.mock('@tauri-apps/api/core', () => ({ invoke: async (cmd: string, args: Record<string, unknown>) => { calls.push({ cmd, ...args }); return reply; } }));
 vi.mock('../src/app/state', () => ({ state: { prefs: {} } }));
 const C = await import('../src/ai/client');
@@ -16,34 +17,53 @@ describe('AI client', () => {
     await expect(C.complete('s', 'u', { ...base } as never)).rejects.toBeInstanceOf(C.AiOff);
     expect(calls).toEqual([]);
   });
-  it('Anthropic: messages, the usual model, its text back', async () => {
+  it('Anthropic: the usual model, the text as it is, its answer back', async () => {
     reply = JSON.stringify({ content: [{ type: 'text', text: 'Hi' }] });
     expect(await C.complete('sys', 'hello', { ...base, aiMode: 'connected' } as never)).toBe('Hi');
-    expect(calls[0]).toMatchObject({ cmd: 'ai_request', provider: 'anthropic', url: 'https://api.anthropic.com/v1/messages' });
-    expect(JSON.parse(calls[0].body as string)).toMatchObject({ model: 'claude-sonnet-5-5', system: 'sys', messages: [{ role: 'user', content: 'hello' }] });
+    expect(calls).toEqual([{ cmd: 'ai_ask', provider: 'anthropic', address: '', model: 'claude-sonnet-5-5', system: 'sys', text: 'hello' }]);
   });
-  it('Gemini and OpenAI shapes', async () => {
+  it('Gemini and OpenAI answers', async () => {
     reply = JSON.stringify({ candidates: [{ content: { parts: [{ text: 'G' }] } }] });
     expect(await C.complete('s', 'u', { ...base, aiMode: 'connected', aiProvider: 'gemini', aiModel: 'gemini-x' } as never)).toBe('G');
-    expect(calls[0].url).toBe('https://generativelanguage.googleapis.com/v1beta/models/gemini-x:generateContent');
     reply = JSON.stringify({ choices: [{ message: { content: 'O' } }] });
     expect(await C.complete('s', 'u', { ...base, aiMode: 'connected', aiProvider: 'openai', aiModel: 'm' } as never)).toBe('O');
-    expect(calls[1].url).toBe('https://api.openai.com/v1/chat/completions');
+  });
+  it('Cancel in the window gives no answer, not an empty one', async () => {
+    reply = null;
+    expect(await C.complete('s', 'u', { ...base, aiMode: 'connected' } as never)).toBeNull();
   });
   it('a local model: the usual Ollama address, its thinking left out', async () => {
     reply = JSON.stringify({ choices: [{ message: { content: '<think>hmm</think>\nDone' } }] });
     expect(await C.complete('s', 'u', { ...base, aiMode: 'local', aiLocalModel: 'llama3.1:8b' } as never)).toBe('Done');
-    expect(calls[0]).toMatchObject({ provider: 'local', url: 'http://localhost:11434/v1/chat/completions' });
-    expect(C.target({ ...base, aiMode: 'local' } as never)!.leaves).toBe(false);
+    expect(calls[0]).toMatchObject({ provider: 'local', address: 'http://localhost:11434/v1' });
   });
-  it('models are listed with a GET', async () => {
-    reply = JSON.stringify({ data: [{ id: 'b' }, { id: 'a' }] });
+  it('only a model on this PC keeps the text on it', () => {
+    const leaves = (aiLocalUrl: string) => C.target({ ...base, aiMode: 'local', aiLocalUrl } as never)!.leaves;
+    expect([leaves(''), leaves('http://127.0.0.1:1234/v1'), leaves('http://[::1]:1234/v1'), leaves('http://192.168.1.20:1234/v1')]).toEqual([false, false, false, true]);
+  });
+  it('models that write text are listed', async () => {
+    reply = ['b', 'a', 'whisper-1', 'a'];
     expect(await C.listModels({ ...base, aiMode: 'connected', aiProvider: 'openai' } as never)).toEqual(['a', 'b']);
-    expect(calls[0]).toMatchObject({ method: 'GET', url: 'https://api.openai.com/v1/models' });
+    expect(calls[0]).toMatchObject({ cmd: 'ai_models', provider: 'openai' });
   });
   it('the web version has no AI', async () => {
     delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__;
     await expect(C.complete('s', 'u', { ...base, aiMode: 'connected' } as never)).rejects.toBeInstanceOf(C.AiOff);
     expect(calls).toEqual([]);
+  });
+});
+
+describe('the window that shows what will go', () => {
+  it('shows all of it as text, keeps the focus off Send, and answers', async () => {
+    calls.length = 0;
+    reply = { provider: 'custom', address: 'https://my.server.test/v1', model: 'm', system: 'Fix it.', text: 'one <b>two</b>' };
+    await (await import('../src/ai/send-window')).mountSend();
+    expect(document.querySelector('h1')!.textContent).toContain('https://my.server.test/v1');
+    expect(document.querySelector('.aisend')!.textContent).toBe('Fix it.\n\none <b>two</b>');
+    expect(document.activeElement).toBe(document.querySelector('.aisend'));
+    document.querySelector<HTMLElement>('[data-send]')!.click();
+    document.querySelector<HTMLElement>('[data-x]')!.click();
+    await Promise.resolve();
+    expect(calls.slice(1)).toEqual([{ cmd: 'ai_answer', send: true }, { cmd: 'ai_answer', send: false }]);
   });
 });

@@ -1,9 +1,9 @@
 // pdfbrick mcp: PDFBrick as an MCP server (Model Context Protocol), for AI apps on this PC (Claude Desktop, VS Code,
 // others) to use PDFBrick's tools on the user's files. It speaks JSON-RPC over stdin and stdout, one message a line.
 // Each tool call runs PDFBrick's own command line (pdfbrick run / check / tools) as a separate process, so it works
-// exactly as `pdfbrick run` does: no window, nothing sent anywhere, and no file written over unless the call names
-// it as the output. A tool that asks before it acts (removing pages, say) is only answered yes when the call says
-// confirm: true.
+// exactly as `pdfbrick run` does: no window, nothing sent anywhere, and no file is ever written over. A tool that asks
+// before it acts (removing the blank pages it found, say) is only answered yes when the call says confirm: true.
+// `pdfbrick mcp --folder DIR` keeps every call to files inside that folder.
 
 use serde_json::{json, Map, Value};
 use std::io::{BufRead, Read, Write};
@@ -24,6 +24,8 @@ static BUSY: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::ne
 /// A place taken among the MAX_RUNNING; given back when dropped.
 struct Slot;
 impl Slot {
+    /* (newer Rust calls it try_update; this name works in both) */
+    #[allow(deprecated)]
     fn take() -> Option<Slot> {
         use std::sync::atomic::Ordering::SeqCst;
         BUSY.fetch_update(SeqCst, SeqCst, |n| (n < MAX_RUNNING).then_some(n + 1)).ok().map(|_| Slot)
@@ -33,7 +35,7 @@ impl Drop for Slot { fn drop(&mut self) { BUSY.fetch_sub(1, std::sync::atomic::O
 /// Protocol versions this server speaks; any other asked for is answered with the newest.
 const VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
 /// Settings that are the command line's own, never a tool's: a call may not set them through `settings`.
-const RESERVED: [&str; 8] = ["out", "o", "with", "timeout", "yes", "json", "help", "dry-run"];
+const RESERVED: [&str; 9] = ["new-only", "out", "o", "with", "timeout", "yes", "json", "help", "dry-run"];
 
 fn tools() -> Value {
     json!([
@@ -60,14 +62,14 @@ fn tools() -> Value {
             "required": ["files"] },
           "annotations": { "readOnlyHint": true } },
         { "name": "run_tool", "title": "Run a PDFBrick tool",
-          "description": "Runs one PDFBrick tool on PDFs on this PC and writes the result as a new file (beside the first input, or at output). Never writes over a file unless output names that file. See tool_settings for a tool's settings.",
+          "description": "Runs one PDFBrick tool on PDFs on this PC and writes the result as a new file (beside the first input, or at output). Never writes over a file. See tool_settings for a tool's settings.",
           "inputSchema": { "type": "object", "properties": {
               "tool": { "type": "string", "description": "Tool id from list_tools" },
               "files": { "type": "array", "items": { "type": "string" }, "description": "Full paths of the input files" },
               "settings": { "type": "object", "additionalProperties": { "type": ["string", "number", "boolean"] }, "description": "Setting name to value, as tool_settings lists them" },
               "with": { "type": "array", "items": { "type": "string" }, "description": "Other files the tool needs (merge, overlay)" },
               "output": { "type": "string", "description": "A file or folder for the result (optional)" },
-              "confirm": { "type": "boolean", "description": "Answer yes when the tool asks before it acts (removing pages, say). Only with the person's agreement." } },
+              "confirm": { "type": "boolean", "description": "Answer yes when the tool asks before it acts (removing the blank or repeated pages it found, say). Only with the person's agreement." } },
             "required": ["tool", "files"] },
           "annotations": { "destructiveHint": true, "idempotentHint": false } }
     ])
@@ -81,12 +83,25 @@ fn cap(mut t: String) -> String {
     t
 }
 
+/// One call's temporary folder (runs.rs): what PDFBrick prints and the text it reads. It goes when the call ends.
+struct Temp(PathBuf);
+fn temp_base() -> PathBuf { std::env::temp_dir().join("PDFBrick-mcp") }
+impl Temp { fn new() -> Option<Temp> { crate::runs::make(&temp_base()).ok().map(Temp) } }
+impl Drop for Temp { fn drop(&mut self) { clear(&self.0); } }
+/// The names a call's folder can hold: what is printed, the text, and that text while it is being written (cli.rs).
+fn own_file(n: &str) -> bool { matches!(n, "out.txt" | "err.txt" | "text.md") || (n.starts_with(".text") && (n.ends_with(".part") || n.ends_with(".pdfbrick-saving"))) }
+/// Removes a call's folder: its own files by name, then the folder if nothing else is in it.
+fn clear(dir: &std::path::Path) {
+    if let Ok(list) = std::fs::read_dir(dir) { for e in list.flatten() { if e.file_name().to_str().is_some_and(own_file) && e.file_type().is_ok_and(|t| t.is_file()) { let _ = std::fs::remove_file(e.path()); } } }
+    let _ = std::fs::remove_dir(dir);
+}
+
 /// Runs this PDFBrick's own command line, stopped after `limit`, and gives back what it printed and whether it went
 /// well. Its error stream is given only when it did not (the web view's own notes are left out either way).
 fn pdfbrick(args: &[String], limit: Duration) -> (String, bool) {
     let exe = match std::env::current_exe() { Ok(e) => e, Err(e) => return (format!("PDFBrick could not be found: {e}"), false) };
-    let dir = std::env::temp_dir().join(format!("pdfbrick-mcp-out-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0)));
-    let (out_path, err_path) = (dir.with_extension("out"), dir.with_extension("err"));
+    let Some(dir) = Temp::new() else { return ("no room to run PDFBrick".into(), false) };
+    let (out_path, err_path) = (dir.0.join("out.txt"), dir.0.join("err.txt"));
     /* (new files only: never one someone placed there first, such as a link to another file) */
     let fresh = |p: &PathBuf| std::fs::OpenOptions::new().write(true).create_new(true).open(p);
     let (Ok(out), Ok(err)) = (fresh(&out_path), fresh(&err_path)) else { return ("no room to run PDFBrick".into(), false) };
@@ -103,7 +118,7 @@ fn pdfbrick(args: &[String], limit: Duration) -> (String, bool) {
         if let Some(s) = done { RUNNING.lock().unwrap().as_mut().map(|m| m.remove(&pid)); break s; }
         std::thread::sleep(Duration::from_millis(100));
     };
-    let read = |p: &PathBuf| { let mut b = Vec::new(); if let Ok(f) = std::fs::File::open(p) { let _ = std::io::Read::read_to_end(&mut std::io::Read::take(f, (MAX_TEXT * 2) as u64), &mut b); } let _ = std::fs::remove_file(p); String::from_utf8_lossy(&b).into_owned() };
+    let read = |p: &PathBuf| { let mut b = Vec::new(); if let Ok(f) = std::fs::File::open(p) { let _ = std::io::Read::read_to_end(&mut std::io::Read::take(f, (MAX_TEXT * 2) as u64), &mut b); } String::from_utf8_lossy(&b).into_owned() };
     let (text, err) = (read(&out_path), read(&err_path));
     let ok = status.map(|s| s.success()).unwrap_or(false);
     let mut text = text;
@@ -125,7 +140,38 @@ fn strings(v: Option<&Value>) -> Vec<String> {
 /// A path the call names: a full path, never something the command line would take as one of its own words.
 fn path_ok(p: &str) -> bool { !p.is_empty() && !p.starts_with('-') && !p.contains(['\n', '\r']) && std::path::Path::new(p).is_absolute() }
 
+/// The folders calls are kept to (--folder), resolved; none: any file the person can open.
+static FOLDERS: std::sync::OnceLock<Vec<PathBuf>> = std::sync::OnceLock::new();
+fn folders() -> &'static [PathBuf] { FOLDERS.get().map(Vec::as_slice).unwrap_or(&[]) }
+
+/// A resolved path as it is usually written (C:\a.pdf, not \\?\C:\a.pdf); a very long one keeps the form it needs.
+fn usual(p: &std::path::Path) -> String {
+    let s = p.to_string_lossy().into_owned();
+    if !cfg!(windows) || s.len() >= 250 { return s; }
+    if let Some(r) = s.strip_prefix(r"\\?\UNC\") { format!(r"\\{r}") } else { s.strip_prefix(r"\\?\").map(String::from).unwrap_or(s) }
+}
+/// The path a call may use: as given when calls are not kept to folders, else resolved (links, "..") and inside one of
+/// them. The resolved path is the one handed on, so a link changed afterwards does not matter. `new`: a result, whose
+/// folder must be there but not the file. One answer for a file that is missing and one that is elsewhere.
+fn within(p: &str, new: bool, allowed: &[PathBuf]) -> Result<String, String> {
+    if !path_ok(p) { return Err(format!("{p} is not a full path")); }
+    if allowed.is_empty() { return Ok(p.into()); }
+    let path = std::path::Path::new(p);
+    let real = std::fs::canonicalize(path).ok().or_else(|| if new { Some(std::fs::canonicalize(path.parent()?).ok()?.join(path.file_name()?)) } else { None });
+    real.filter(|r| allowed.iter().any(|f| r.starts_with(f))).map(|r| usual(&r)).ok_or_else(|| format!("{p} is not in a folder PDFBrick may use here ({})", allowed.iter().map(|f| usual(f)).collect::<Vec<_>>().join(", ")))
+}
+
 fn call(name: &str, a: &Map<String, Value>) -> (String, bool) {
+    let mut a = a.clone();
+    /* every path is checked here, once, whatever the tool */
+    for (k, new) in [("file", false), ("output", true)] {
+        let Some(p) = a.get(k).and_then(|v| v.as_str()).filter(|p| !p.is_empty()) else { continue };
+        match within(p, new, folders()) { Ok(p) => { a.insert(k.into(), p.into()); } Err(e) => return (format!("{k}: {e}"), false) }
+    }
+    for k in ["files", "with"] {
+        if a.get(k).is_none() { continue; }
+        match strings(a.get(k)).iter().map(|p| within(p, false, folders())).collect::<Result<Vec<_>, _>>() { Ok(l) => { a.insert(k.into(), l.into()); } Err(e) => return (format!("{k}: {e}"), false) }
+    }
     let s = |k: &str| a.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
     match name {
         "list_tools" => { let mut args = vec!["tools".to_string()]; args.extend(s("words").split_whitespace().filter(|w| !w.starts_with('-')).map(String::from)); pdfbrick(&args, Duration::from_secs(120)) }
@@ -134,12 +180,10 @@ fn call(name: &str, a: &Map<String, Value>) -> (String, bool) {
             if !path_ok(&s("file")) { return ("file must be a full path".into(), false); }
             let f = PathBuf::from(s("file"));
             if !f.is_file() { return (format!("{} is not a file on this PC", f.display()), false); }
-            let dir = std::env::temp_dir().join(format!("pdfbrick-mcp-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0)));
-            if std::fs::create_dir_all(&dir).is_err() { return ("no room for the text".into(), false); }
-            let out = dir.join("text.md");
+            let Some(dir) = Temp::new() else { return ("no room for the text".into(), false) };
+            let out = dir.0.join("text.md");
             let (msg, ok) = pdfbrick(&["run".into(), "pdf-to-markdown".into(), f.to_string_lossy().into_owned(), "-o".into(), out.to_string_lossy().into_owned(), "--timeout".into(), "10m".into()], Duration::from_secs(11 * 60));
-            let text = std::fs::read_dir(&dir).ok().and_then(|mut d| d.find_map(|e| e.ok().map(|e| e.path()))).and_then(|p| { let mut b = Vec::new(); std::io::Read::read_to_end(&mut std::io::Read::take(std::fs::File::open(p).ok()?, (MAX_TEXT + 8) as u64), &mut b).ok()?; Some(String::from_utf8_lossy(&b).into_owned()) });
-            let _ = std::fs::remove_dir_all(&dir);
+            let text = std::fs::File::open(&out).ok().and_then(|f| { let mut b = Vec::new(); std::io::Read::read_to_end(&mut std::io::Read::take(f, (MAX_TEXT + 8) as u64), &mut b).ok()?; Some(String::from_utf8_lossy(&b).into_owned()) });
             match text {
                 Some(mut t) if ok => { if t.len() > MAX_TEXT { let mut cut = MAX_TEXT; while !t.is_char_boundary(cut) { cut -= 1; } t.truncate(cut); t.push_str("\n\n[… the rest was left out: the text is longer than one answer can hold]"); } (t, true) }
                 _ => (if msg.is_empty() { "the text could not be read".into() } else { msg }, false),
@@ -177,8 +221,10 @@ fn call(name: &str, a: &Map<String, Value>) -> (String, bool) {
             if !s("output").is_empty() {
                 if !path_ok(&s("output")) { return ("output must be a full path".into(), false); }
                 /* a call never writes over a file that is there: a new name, or a folder (where a taken name gets " (2)") */
-                if std::path::Path::new(&s("output")).is_file() { return ("output is a file that is already there: give a new name, or a folder".into(), false); }
-                args.push("-o".into()); args.push(s("output"));
+                let out = s("output");
+                if std::fs::symlink_metadata(&out).is_ok() && !std::path::Path::new(&out).is_dir() { return ("output is a file that is already there: give a new name, or a folder".into(), false); }
+                /* (said here at once; what keeps it true is --new-only: the run takes the name only if it is still free then) */
+                args.push("-o".into()); args.push(out); args.push("--new-only".into());
             }
             if a.get("confirm").and_then(|v| v.as_bool()) == Some(true) { args.push("--yes".into()); }
             args.push("--timeout".into()); args.push("15m".into());
@@ -195,7 +241,8 @@ const NAMES: [&str; 5] = ["list_tools", "tool_settings", "read_text", "check_pdf
 fn error(id: Value, code: i32, message: &str) -> Value { json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } }) }
 
 /// The answer to one message, or None for a notification or a response from the AI app (no method).
-pub fn answer(msg: &Value) -> Option<Value> {
+/// `free`: a place is held for this message, so a tool call may run; without one a call is refused.
+pub fn answer(msg: &Value, free: bool) -> Option<Value> {
     let Some(obj) = msg.as_object() else { return Some(error(Value::Null, -32600, "not a request")) };
     let method = obj.get("method").and_then(|m| m.as_str());
     let id = obj.get("id").cloned();
@@ -219,9 +266,9 @@ pub fn answer(msg: &Value) -> Option<Value> {
             if !NAMES.contains(&name) { return Some(error(id, -32602, &format!("PDFBrick has no tool called {name}"))); }
             let empty = Map::new();
             let args = msg.pointer("/params/arguments").and_then(|v| v.as_object()).unwrap_or(&empty);
-            let Some(_slot) = Slot::take() else {
+            if !free {
                 return Some(json!({ "jsonrpc": "2.0", "id": id, "result": { "content": [{ "type": "text", "text": format!("PDFBrick is already running {MAX_RUNNING} tools. Try again when one has finished.") }], "isError": true } }));
-            };
+            }
             let (text, ok) = call(name, args);
             json!({ "content": [{ "type": "text", "text": if text.is_empty() { if ok { "Done.".to_string() } else { "It did not work.".to_string() } } else { text } }], "isError": !ok })
         }
@@ -230,19 +277,37 @@ pub fn answer(msg: &Value) -> Option<Value> {
     Some(json!({ "jsonrpc": "2.0", "id": id, "result": result }))
 }
 
-/// Reads messages until the AI app closes the connection. Each tool call runs on its own thread, so ping and other
-/// calls are answered meanwhile; answers are written one whole line at a time.
 /// Takes away what an earlier run left in the temporary folder (it ended before it could, a crash or a power cut).
-fn sweep_left_behind() {
-    let Ok(dir) = std::fs::read_dir(std::env::temp_dir()) else { return };
-    let hour = Duration::from_secs(3600);
-    for e in dir.flatten() {
-        if !e.file_name().to_string_lossy().starts_with("pdfbrick-mcp-") { continue; }
-        let old = e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age > hour);
-        if !old { continue; }
-        let p = e.path();
-        let _ = if p.is_dir() { std::fs::remove_dir_all(&p) } else { std::fs::remove_file(&p) };
+fn sweep_left_behind() { for d in crate::runs::left_behind(&temp_base(), Duration::from_secs(3600)) { clear(&d); } }
+
+/// Ties every run this server starts, and what those start, to this process: when it ends, however it ends (Task
+/// Manager, a crash), Windows ends them too, so none goes on writing files for an app that has gone.
+#[cfg(windows)]
+fn runs_end_with_this() {
+    use windows::Win32::System::JobObjects::{AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation, SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE};
+    use windows::Win32::System::Threading::GetCurrentProcess;
+    unsafe {
+        let Ok(job) = CreateJobObjectW(None, None) else { return };
+        let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+        info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        /* (the handle is never closed here: Windows closes it when this process ends, which is what ends the rest) */
+        if SetInformationJobObject(job, JobObjectExtendedLimitInformation, &info as *const _ as *const _, std::mem::size_of_val(&info) as u32).is_ok() { let _ = AssignProcessToJobObject(job, GetCurrentProcess()); }
     }
+}
+#[cfg(not(windows))]
+fn runs_end_with_this() {}
+
+/// --folder DIR (or --folder=DIR), as often as needed: the folders calls are kept to. Anything else is a mistake, said,
+/// never a server with no limit where one was meant.
+fn read_folders(args: &[String]) -> Result<Vec<PathBuf>, String> {
+    let (mut out, mut i) = (vec![], 0);
+    while i < args.len() {
+        let dir = if let Some(d) = args[i].strip_prefix("--folder=") { d.to_string() } else if args[i] == "--folder" { i += 1; args.get(i).cloned().unwrap_or_default() } else { return Err(format!("{}: pdfbrick mcp takes --folder DIR only", args[i])) };
+        let real = std::fs::canonicalize(&dir).ok().filter(|d| d.is_dir() && !dir.is_empty()).ok_or_else(|| format!("--folder {dir}: that folder is not there"))?;
+        out.push(real);
+        i += 1;
+    }
+    Ok(out)
 }
 
 /// One line from the AI app, at most MAX_MESSAGE long (a longer one is read to its end and dropped: Some(None)).
@@ -259,7 +324,12 @@ fn next_line(input: &mut impl BufRead) -> Option<Option<String>> {
     Some(Some(String::from_utf8_lossy(&buf).into_owned()))
 }
 
-pub fn serve() -> ! {
+/// Reads messages until the AI app closes the connection. Each tool call runs on its own thread, so ping and other
+/// calls are answered meanwhile; answers are written one whole line at a time. A call's place is taken here, before its
+/// thread is made, so a burst of calls never makes more threads than there are places.
+pub fn serve(args: &[String]) -> ! {
+    match read_folders(args) { Ok(f) => { let _ = FOLDERS.set(f); } Err(e) => { eprintln!("{e}"); std::process::exit(2) } }
+    runs_end_with_this();
     sweep_left_behind();
     let out = Arc::new(Mutex::new(std::io::stdout()));
     let say = |out: &Arc<Mutex<std::io::Stdout>>, r: Value| { let mut o = out.lock().unwrap(); let _ = writeln!(o, "{r}").and_then(|_| o.flush()); };
@@ -270,12 +340,15 @@ pub fn serve() -> ! {
         match serde_json::from_str::<Value>(&line) {
             Err(e) => say(&out, error(Value::Null, -32700, &format!("not JSON: {e}"))),
             Ok(Value::Array(_)) => say(&out, error(Value::Null, -32600, "batches are not taken")),
-            /* (when every place is taken the call is refused here, without a thread) */
-            Ok(msg) if msg.get("method").and_then(|m| m.as_str()) == Some("tools/call") && BUSY.load(std::sync::atomic::Ordering::SeqCst) < MAX_RUNNING => {
-                let out = out.clone();
-                std::thread::spawn(move || { if let Some(r) = answer(&msg) { say(&out, r); } });
-            }
-            Ok(msg) => { if let Some(r) = answer(&msg) { say(&out, r); } }
+            Ok(msg) if msg.get("method").and_then(|m| m.as_str()) == Some("tools/call") => match Slot::take() {
+                Some(slot) => {
+                    let out = out.clone();
+                    /* (the place is given back before the answer goes, so the app's next call finds it free) */
+                    std::thread::spawn(move || { let r = answer(&msg, true); drop(slot); if let Some(r) = r { say(&out, r); } });
+                }
+                None => { if let Some(r) = answer(&msg, false) { say(&out, r); } }
+            },
+            Ok(msg) => { if let Some(r) = answer(&msg, false) { say(&out, r); } }
         }
     }
     stop_all();
@@ -287,21 +360,21 @@ mod tests {
     use super::*;
     #[test]
     fn speaks_mcp() {
-        let init = answer(&json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": "2025-06-18" } })).unwrap();
+        let init = answer(&json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": "2025-06-18" } }), true).unwrap();
         assert_eq!(init["result"]["serverInfo"]["name"], "pdfbrick");
-        assert!(answer(&json!({ "jsonrpc": "2.0", "method": "notifications/initialized" })).is_none());
-        let list = answer(&json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" })).unwrap();
+        assert!(answer(&json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }), true).is_none());
+        let list = answer(&json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }), true).unwrap();
         let names: Vec<&str> = list["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
         assert_eq!(names, ["list_tools", "tool_settings", "read_text", "check_pdf", "run_tool"]);
-        let bad = answer(&json!({ "jsonrpc": "2.0", "id": 3, "method": "nope" })).unwrap();
+        let bad = answer(&json!({ "jsonrpc": "2.0", "id": 3, "method": "nope" }), true).unwrap();
         assert_eq!(bad["error"]["code"], -32601);
-        let missing = answer(&json!({ "jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": { "name": "read_text", "arguments": { "file": "/no/such.pdf" } } })).unwrap();
+        let missing = answer(&json!({ "jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": { "name": "read_text", "arguments": { "file": "/no/such.pdf" } } }), true).unwrap();
         assert_eq!(missing["result"]["isError"], true);
-        assert_eq!(answer(&json!({ "jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": { "name": "nope" } })).unwrap()["error"]["code"], -32602);
-        assert!(answer(&json!({ "jsonrpc": "2.0", "id": 6, "result": {} })).is_none());
-        assert_eq!(answer(&json!(5)).unwrap()["error"]["code"], -32600);
-        assert_eq!(answer(&json!({ "jsonrpc": "2.0", "id": null, "method": "ping" })).unwrap()["error"]["code"], -32600);
-        assert_eq!(answer(&json!({ "jsonrpc": "2.0", "id": 7, "method": "initialize", "params": { "protocolVersion": "1999-01-01" } })).unwrap()["result"]["protocolVersion"], PROTOCOL);
+        assert_eq!(answer(&json!({ "jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": { "name": "nope" } }), true).unwrap()["error"]["code"], -32602);
+        assert!(answer(&json!({ "jsonrpc": "2.0", "id": 6, "result": {} }), true).is_none());
+        assert_eq!(answer(&json!(5), true).unwrap()["error"]["code"], -32600);
+        assert_eq!(answer(&json!({ "jsonrpc": "2.0", "id": null, "method": "ping" }), true).unwrap()["error"]["code"], -32600);
+        assert_eq!(answer(&json!({ "jsonrpc": "2.0", "id": 7, "method": "initialize", "params": { "protocolVersion": "1999-01-01" } }), true).unwrap()["result"]["protocolVersion"], PROTOCOL);
     }
     #[test]
     fn at_most_two_tools_at_once() {
@@ -311,6 +384,37 @@ mod tests {
         assert!(Slot::take().is_none());
         drop(got);
         assert!(Slot::take().is_some());
+    }
+    #[test]
+    fn a_call_with_no_place_is_refused() {
+        let r = answer(&json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "read_text", "arguments": { "file": "/no/such.pdf" } } }), false).unwrap();
+        assert!(r["result"]["content"][0]["text"].as_str().unwrap().contains("already running"));
+    }
+    #[test]
+    fn kept_to_its_folders() {
+        let base = std::env::temp_dir().join(format!("pdfbrick-mcp-folders-{}", crate::runs::new_name()));
+        let (yes, no) = (base.join("yes"), base.join("yes-not"));
+        std::fs::create_dir_all(&yes).unwrap(); std::fs::create_dir_all(&no).unwrap();
+        for d in [&yes, &no] { std::fs::write(d.join("a.pdf"), b"%PDF-1.4").unwrap(); }
+        let allowed = read_folders(&["--folder".into(), yes.to_string_lossy().into_owned()]).unwrap();
+        let ok = |p: PathBuf, new: bool| within(&p.to_string_lossy(), new, &allowed).is_ok();
+        assert!(ok(yes.join("a.pdf"), false) && ok(yes.join("new.pdf"), true) && ok(yes.clone(), true));
+        /* (a folder whose name only starts the same, a way out by "..", a missing file) */
+        assert!(!ok(no.join("a.pdf"), false) && !ok(no.join("new.pdf"), true) && !ok(yes.join("..").join("yes-not").join("a.pdf"), false) && !ok(yes.join("gone.pdf"), false));
+        assert!(!within(&yes.join("a.pdf").to_string_lossy(), false, &allowed).unwrap().starts_with(r"\\?\"));
+        assert!(read_folders(&["--folder".into()]).is_err() && read_folders(&["--folder=/no/such/folder".into()]).is_err() && read_folders(&["--Folder".into(), "x".into()]).is_err());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+    #[test]
+    fn clears_only_its_own_files() {
+        let t = Temp::new().unwrap();
+        let dir = t.0.clone();
+        for f in ["out.txt", ".text.pdfbrick-12.part", "theirs.pdf"] { std::fs::write(dir.join(f), b"x").unwrap(); }
+        drop(t);
+        assert_eq!(std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name()).collect::<Vec<_>>(), ["theirs.pdf"]);
+        std::fs::remove_file(dir.join("theirs.pdf")).unwrap();
+        clear(&dir);
+        assert!(!dir.exists());
     }
     #[test]
     fn a_huge_message_is_dropped_and_the_next_is_read() {

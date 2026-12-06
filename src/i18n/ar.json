@@ -8590,5 +8590,6 @@
     "other": "يستخدم: {n} كلمات عند المؤشر"
   },
   "Some page content was too large to check in full": "بعض محتوى الصفحات كان أكبر من أن يُفحص كاملًا",
-  "A quick check, not a PDF/A or PDF/X certification.": "فحص سريع، وليس شهادة PDF/A أو PDF/X."
+  "A quick check, not a PDF/A or PDF/X certification.": "فحص سريع، وليس شهادة PDF/A أو PDF/X.",
+  "Check the text in the window that opened. The answer comes here after you press Send.": "راجع النص في النافذة التي فُتحت. تظهر الإجابة هنا بعد أن تضغط على إرسال."
 }

@@ -7297,5 +7297,6 @@
     "other": "Usa: {n} palabras donde está el cursor"
   },
   "Some page content was too large to check in full": "Parte del contenido de las páginas era demasiado grande para revisarlo entero",
-  "A quick check, not a PDF/A or PDF/X certification.": "Una revisión rápida, no una certificación PDF/A o PDF/X."
+  "A quick check, not a PDF/A or PDF/X certification.": "Una revisión rápida, no una certificación PDF/A o PDF/X.",
+  "Check the text in the window that opened. The answer comes here after you press Send.": "Revisa el texto en la ventana que se abrió. La respuesta aparece aquí después de que pulses Enviar."
 }

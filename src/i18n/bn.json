@@ -6866,5 +6866,6 @@
     "other": "ব্যবহার: কার্সরের জায়গার {n}টি শব্দ"
   },
   "Some page content was too large to check in full": "পাতার কিছু অংশ পুরোটা যাচাই করার জন্য খুব বড় ছিল",
-  "A quick check, not a PDF/A or PDF/X certification.": "এটি দ্রুত যাচাই, PDF/A বা PDF/X সার্টিফিকেশন নয়।"
+  "A quick check, not a PDF/A or PDF/X certification.": "এটি দ্রুত যাচাই, PDF/A বা PDF/X সার্টিফিকেশন নয়।",
+  "Check the text in the window that opened. The answer comes here after you press Send.": "খোলা জানালায় লেখাটি দেখে নিন। পাঠান চাপার পরে উত্তর এখানে আসবে।"
 }

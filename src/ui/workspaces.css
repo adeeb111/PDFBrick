@@ -155,10 +155,15 @@
 @media (prefers-reduced-motion: reduce) { .rb, .sty { transition: none; } }
 /* a narrower window shows fewer styles in the gallery (every style stays under its arrow), so the ribbon fits without a
    scrollbar on a laptop; the main button sits lower in the ribbon, so it does not cover its group's name */
-@media (max-width: 1540px) { .rgroup[data-g="styles"] .sty:nth-child(5) { display: none; } }
-@media (max-width: 1474px) { .rgroup[data-g="styles"] .sty:nth-child(4) { display: none; } }
-@media (max-width: 1408px) { .rgroup[data-g="styles"] .sty:nth-child(3) { display: none; } }
-@media (max-width: 1342px) { .rgroup[data-g="styles"] .sty:nth-child(2) { display: none; } }
+@media (max-width: 1600px) { .rgroup[data-g="styles"] .sty:nth-child(5) { display: none; } }
+@media (max-width: 1500px) { .rgroup[data-g="styles"] .sty:nth-child(4) { display: none; } }
+@media (max-width: 1420px) { .rgroup[data-g="styles"] .sty:nth-child(3) { display: none; } }
+@media (max-width: 1354px) { .rgroup[data-g="styles"] .sty:nth-child(2) { display: none; } }
+/* and on Home, the Insert group's tools that are less used, which the Insert tab (and Review its own) always has: without
+   this the Save group went onto a second row at PDFBrick's first window size */
+@media (max-width: 1480px) { .wribbon[data-on="home"] :is([data-cmd="review"], [data-cmd="mark"], [data-cmd="pagecolor"]).tool { display: none; } }
+/* (the languages with longer words need the room on wider windows too) */
+@media (max-width: 1740px) { :is(:lang(fr), :lang(es), :lang(bn)) > body .wribbon[data-on="home"] :is([data-cmd="review"], [data-cmd="mark"], [data-cmd="pagecolor"]).tool { display: none; } }
 .rgroup .primary { height: 28px; padding: 0 14px; }
 /* the Edit ribbon, tighter (Adeeb 2026-11-30): 80 px instead of 98, scoped here so other toolbars keep their sizes */
 .wribbon { height: 80px; padding: 3px 8px 2px; }
@@ -2082,3 +2087,10 @@ body.audience-page.black .stage { visibility: hidden; }
 
 /* (a report's level classes are not the small grey .note of the page) */
 .verdict.note, .finding.note { font-size: inherit; color: inherit; } .verdict.note { padding: 16px 18px; } .finding.note { padding: 8px 0; }
+/* the window that shows what will go to an AI model (ai/send-window.ts): the text takes the room there is */
+.aisend-page { margin: 0; background: var(--surface); color: var(--text); }
+.aisend-page .aiprev { box-sizing: border-box; height: 100vh; padding: 20px; display: flex; flex-direction: column; gap: 8px; }
+.aisend-page h1 { margin: 0 0 4px; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.aisend-page .hint { margin: 4px 0 0; }
+.aisend-page .aisend { flex: 1; min-height: 60px; max-height: none; overflow-wrap: anywhere; }
+.aisend-page .row { display: flex; justify-content: flex-end; gap: 8px; }

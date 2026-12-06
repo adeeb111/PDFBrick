@@ -2,6 +2,7 @@
 // folder the results are written to. Both are picked in a folder dialog this code opens and are remembered, so the
 // page never names a folder itself. Only plain file names (no folders, no "..") are read or written inside them.
 
+use crate::runs::is_link;
 use std::path::{Path, PathBuf};
 use tauri::ipc::{Request, Response};
 use tauri::{AppHandle, Manager};
@@ -23,18 +24,6 @@ fn roots(app: &AppHandle) -> Vec<PathBuf> {
 fn folder(app: &AppHandle, path: &str) -> Result<PathBuf, String> {
     let real = Path::new(path).canonicalize().map_err(|_| "That folder is no longer there.".to_string())?;
     if roots(app).iter().filter_map(|r| r.canonicalize().ok()).any(|r| r == real) { Ok(real) } else { Err("That folder was not picked for a workflow.".into()) }
-}
-
-/// True for a link of any kind: a symbolic link, or on Windows any reparse point (junctions included). Such entries
-/// could lead out of the approved folder, so they are never followed.
-fn is_link(m: &std::fs::Metadata) -> bool {
-    if m.file_type().is_symlink() { return true; }
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        if m.file_attributes() & 0x400 != 0 { return true; } /* FILE_ATTRIBUTE_REPARSE_POINT */
-    }
-    false
 }
 
 /// The subfolders PDFBrick keeps inside a watched folder.

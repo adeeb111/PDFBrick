@@ -1,25 +1,27 @@
 // The AI connection (Settings ▸ Intelligence): requests to a model the person chose, sent from here, not from the
 // page. The page has no network (its content security policy allows none), so nothing it holds can leave by any other
-// way. Keys are kept in the system's own keychain (Windows Credential Manager, macOS Keychain) and added here to each
-// request: the page never reads one back. Only the providers named below, or a model on this PC or this network, can
-// be reached.
+// way. It gives a model, an instruction and a text; the request is written here, so it holds those and nothing else, and
+// unless the model is on this PC the person sees them in a window of PDFBrick's own and presses Send there: the page
+// cannot answer for them (that window's commands answer it alone, main.rs). Keys are kept in the system's own keychain
+// (Windows Credential Manager, macOS Keychain) and added here: the page never reads one back. Only the providers named
+// below, or a model on this PC or this network, can be reached.
+
+use serde_json::{json, Value};
 
 const SERVICE: &str = "PDFBrick AI";
 const MAX_BODY: usize = 4 * 1024 * 1024;
 const MAX_REPLY: u64 = 8 * 1024 * 1024;
 
-/// Where each provider may be reached, and how its key goes with a request.
-fn provider(name: &str) -> Option<(&'static [&'static str], fn(ureq::Request, &str) -> ureq::Request)> {
-    fn bearer(r: ureq::Request, k: &str) -> ureq::Request { r.set("Authorization", &format!("Bearer {k}")) }
-    fn anthropic(r: ureq::Request, k: &str) -> ureq::Request { r.set("x-api-key", k).set("anthropic-version", "2023-06-01") }
-    fn google(r: ureq::Request, k: &str) -> ureq::Request { r.set("x-goog-api-key", k) }
+/// local: a model on this PC or this network (Ollama, LM Studio…); custom: another service with an OpenAI-style API.
+const PROVIDERS: [&str; 5] = ["openai", "anthropic", "gemini", "local", "custom"];
+fn known(name: &str) -> bool { PROVIDERS.contains(&name) }
+
+/// The key as each provider wants it.
+fn sign(name: &str, r: ureq::Request, k: &str) -> ureq::Request {
     match name {
-        "openai" => Some((&["https://api.openai.com/"], bearer)),
-        "anthropic" => Some((&["https://api.anthropic.com/"], anthropic)),
-        "gemini" => Some((&["https://generativelanguage.googleapis.com/"], google)),
-        /* a model on this PC or this network (Ollama, LM Studio…), or another service with an OpenAI-style API */
-        "local" | "custom" => Some((&[], bearer)),
-        _ => None,
+        "anthropic" => r.set("x-api-key", k).set("anthropic-version", "2023-06-01"),
+        "gemini" => r.set("x-goog-api-key", k),
+        _ => r.set("Authorization", &format!("Bearer {k}")),
     }
 }
 
@@ -27,30 +29,54 @@ fn provider(name: &str) -> Option<(&'static [&'static str], fn(ureq::Request, &s
 /// reads it, so a user name or password before the host (http://127.0.0.1@elsewhere/) cannot hide another host.
 fn local(u: &url::Url) -> bool {
     use url::Host;
-    if !matches!(u.scheme(), "http" | "https") || !u.username().is_empty() || u.password().is_some() { return false; }
+    if !matches!(u.scheme(), "http" | "https") { return false; }
+    this_pc(u) || match u.host() {
+        Some(Host::Ipv4(ip)) => ip.is_private(),
+        Some(Host::Ipv6(ip)) => (ip.segments()[0] & 0xfe00) == 0xfc00,
+        _ => false,
+    }
+}
+/// This PC itself, not another on its network: what goes there does not leave the computer.
+fn this_pc(u: &url::Url) -> bool {
+    use url::Host;
     match u.host() {
         Some(Host::Domain(d)) => d.eq_ignore_ascii_case("localhost"),
-        Some(Host::Ipv4(ip)) => ip.is_loopback() || ip.is_private(),
-        Some(Host::Ipv6(ip)) => ip.is_loopback() || (ip.segments()[0] & 0xfe00) == 0xfc00,
+        Some(Host::Ipv4(ip)) => ip.is_loopback(),
+        Some(Host::Ipv6(ip)) => ip.is_loopback(),
         None => false,
     }
 }
 
-/// The address to send to, checked, or None when this provider may not be reached there.
-fn allowed(name: &str, url: &str) -> Option<url::Url> {
-    if self::provider(name).is_none() || url.len() > 2048 || url.chars().any(|c| c.is_control() || c == ' ' || c == '\\') { return None; }
-    let u = url::Url::parse(url).ok()?;
-    let plain = u.username().is_empty() && u.password().is_none();
-    let host = |h: &str| u.scheme() == "https" && plain && u.host_str() == Some(h) && u.port().is_none();
-    let ok = match name {
-        "openai" => host("api.openai.com"),
-        "anthropic" => host("api.anthropic.com"),
-        "gemini" => host("generativelanguage.googleapis.com"),
-        "local" => local(&u),
-        "custom" => (u.scheme() == "https" && plain && u.host().is_some()) || local(&u),
-        _ => false,
+/// Where a provider's requests go: its own address, or for a local or custom model the one the person typed, checked.
+/// It holds no name, password, question mark or anchor: a request's place is this and a name `question` adds.
+fn base(name: &str, typed: &str) -> Option<url::Url> {
+    let s = match name {
+        "openai" => "https://api.openai.com/v1",
+        "anthropic" => "https://api.anthropic.com/v1",
+        "gemini" => "https://generativelanguage.googleapis.com/v1beta",
+        "local" | "custom" => typed.trim_end_matches('/'),
+        _ => return None,
     };
-    ok.then_some(u)
+    if s.len() > 300 || s.chars().any(|c| c.is_control() || c == ' ' || c == '\\') { return None; }
+    let u = url::Url::parse(s).ok()?;
+    if u.query().is_some() || u.fragment().is_some() || !u.username().is_empty() || u.password().is_some() { return None; }
+    (local(&u) || (name != "local" && u.scheme() == "https" && u.host().is_some())).then_some(u)
+}
+/// A place under `base`, each part written so that it stays one part ("a/b" is not two).
+fn under(base: &url::Url, parts: &[&str]) -> Option<url::Url> {
+    let mut u = base.clone();
+    u.path_segments_mut().ok()?.pop_if_empty().extend(parts);
+    Some(u)
+}
+
+/// The whole request for one instruction and one text: where it goes and what it says.
+fn question(name: &str, base: &url::Url, model: &str, system: &str, text: &str) -> Option<(url::Url, Value)> {
+    Some(match name {
+        "anthropic" => (under(base, &["messages"])?, json!({ "model": model, "max_tokens": 4096, "system": system, "messages": [{ "role": "user", "content": text }] })),
+        "gemini" => (under(base, &["models", &format!("{model}:generateContent")])?, json!({ "systemInstruction": { "parts": [{ "text": system }] }, "contents": [{ "role": "user", "parts": [{ "text": text }] }] })),
+        /* OpenAI, a local model (Ollama, LM Studio) and others with the same API */
+        _ => (under(base, &["chat", "completions"])?, json!({ "model": model, "messages": [{ "role": "system", "content": system }, { "role": "user", "content": text }] })),
+    })
 }
 
 /// Whether this system has a keychain PDFBrick keeps keys in (Windows Credential Manager, macOS Keychain).
@@ -58,7 +84,7 @@ const KEYCHAIN: bool = cfg!(any(windows, target_os = "macos"));
 
 #[tauri::command]
 pub async fn ai_save_key(provider: String, key: String) -> Result<(), String> {
-    if self::provider(&provider).is_none() { return Err("Unknown provider.".into()); }
+    if !known(&provider) { return Err("Unknown provider.".into()); }
     if !KEYCHAIN { return Err("This system has no keychain PDFBrick can keep a key in.".into()); }
     tauri::async_runtime::spawn_blocking(move || {
         let entry = keyring::Entry::new(SERVICE, &provider).map_err(|e| e.to_string())?;
@@ -71,11 +97,12 @@ pub async fn ai_save_key(provider: String, key: String) -> Result<(), String> {
 
 #[tauri::command]
 pub async fn ai_has_key(provider: String) -> bool {
-    if self::provider(&provider).is_none() || !KEYCHAIN { return false; }
+    if !known(&provider) || !KEYCHAIN { return false; }
     tauri::async_runtime::spawn_blocking(move || keyring::Entry::new(SERVICE, &provider).and_then(|e| e.get_password()).map(|k| !k.is_empty()).unwrap_or(false)).await.unwrap_or(false)
 }
 
-/// The addresses the person allowed for Local and Custom AI, in the app's data folder (scheme, host and port).
+/// The addresses the person allowed for Local and Custom AI, in the app's data folder, whole (another path on the same
+/// host is another address: a path can carry words too).
 fn approved_store(app: &tauri::AppHandle) -> Option<std::path::PathBuf> {
     use tauri::Manager;
     let dir = app.path().app_data_dir().ok()?;
@@ -87,61 +114,159 @@ static ASKING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// Whether the person allowed this address. A Local or Custom address can be anything the page names, so the first
 /// request to each one asks in a window of the system's own, which the page cannot answer: without it, a script in the
-/// page could send the Custom key, or the document's text, anywhere, or read pages on the local network.
+/// page could send the Custom key anywhere, or read pages on the local network. The text is agreed to apart (`agreed`).
 fn approved(app: &tauri::AppHandle, u: &url::Url) -> bool {
-    let origin = u.origin().ascii_serialization();
+    let address = u.as_str().trim_end_matches('/').to_string();
     let _g = ASKING.lock().unwrap_or_else(|e| e.into_inner());
     let store = approved_store(app);
     let mut list: Vec<String> = store.as_ref().and_then(|s| std::fs::read_to_string(s).ok()).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
-    if list.contains(&origin) { return true; }
+    if list.contains(&address) { return true; }
     use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
     let yes = app.dialog()
-        .message(format!("Let PDFBrick send text to {origin}?\n\nSay yes only if this is the AI model you set up in Settings ▸ Intelligence."))
+        .message(format!("Let PDFBrick send text to {address}?\n\nSay yes only if this is the AI model you set up in Settings ▸ Intelligence."))
         .title("PDFBrick")
         .kind(MessageDialogKind::Warning)
         .buttons(MessageDialogButtons::OkCancelCustom("Allow".into(), "Don't allow".into()))
         .blocking_show();
     if yes {
-        list.push(origin);
+        list.push(address);
         if list.len() > 50 { list.remove(0); }
         if let (Some(s), Ok(j)) = (store, serde_json::to_string(&list)) { let _ = std::fs::write(s, j); }
     }
     yes
 }
 
-/// One request to the chosen model: the page's JSON body, sent with the key from the keychain. The reply's text.
+/// The window that shows what is about to be sent.
+pub const WINDOW: &str = "ai-send";
+/// The commands that window has, and no other window.
+pub const WINDOW_COMMANDS: [&str; 2] = ["ai_shown", "ai_answer"];
+/// What the window shows, and where its answer goes.
+struct Waiting { shown: Value, answer: std::sync::mpsc::Sender<bool> }
+static WAITING: std::sync::Mutex<Option<Waiting>> = std::sync::Mutex::new(None);
+fn waiting() -> std::sync::MutexGuard<'static, Option<Waiting>> { WAITING.lock().unwrap_or_else(|e| e.into_inner()) }
+
+/// For the window: what it shows.
 #[tauri::command]
-pub async fn ai_request(app: tauri::AppHandle, provider: String, url: String, body: String, method: Option<String>) -> Result<String, String> {
-    let Some(target) = allowed(&provider, &url) else { return Err(if provider == "local" { "Only a model on this PC or this network can be used in Local AI mode.".into() } else { "PDFBrick only sends to the provider you chose.".into() }) };
-    if body.len() > MAX_BODY { return Err("The text is too long to send.".into()); }
-    tauri::async_runtime::spawn_blocking(move || {
-        if matches!(provider.as_str(), "local" | "custom") && !approved(&app, &target) { return Err("Not sent: that address was not allowed.".to_string()); }
-        let (_, sign) = self::provider(&provider).unwrap();
-        let key = keyring::Entry::new(SERVICE, &provider).and_then(|e| e.get_password()).ok();
-        if key.is_none() && !matches!(provider.as_str(), "local" | "custom") { return Err("No key is saved for this provider. Add it in Settings ▸ Intelligence.".to_string()); }
-        let agent = ureq::AgentBuilder::new().timeout_connect(std::time::Duration::from_secs(10)).timeout(std::time::Duration::from_secs(180)).redirects(0).build();
-        let get = method.as_deref() == Some("GET");
-        /* (the address as checked, parsed once: the host checked is the host reached) */
-        let mut req = if get { agent.request_url("GET", &target) } else { agent.request_url("POST", &target).set("Content-Type", "application/json") };
-        if let Some(k) = key.as_deref() { req = sign(req, k); }
-        match if get { req.call() } else { req.send_string(&body) } {
-            Ok(r) => {
-                let mut b = Vec::new();
-                std::io::Read::read_to_end(&mut std::io::Read::take(r.into_reader(), MAX_REPLY + 1), &mut b).map_err(|e| e.to_string())?;
-                if b.len() as u64 > MAX_REPLY { return Err("The model's answer was too large.".to_string()); }
-                String::from_utf8(b).map_err(|_| "The model's answer was not text.".to_string())
-            }
-            Err(ureq::Error::Status(code, r)) => {
-                /* (an error's text is shown cut short, so only its start is read) */
-                let mut b = Vec::new();
-                let _ = std::io::Read::read_to_end(&mut std::io::Read::take(r.into_reader(), 4096), &mut b);
-                let text = String::from_utf8_lossy(&b).into_owned();
-                let short: String = text.chars().take(400).collect();
-                Err(match code { 401 | 403 => "The key was refused. Check it in Settings ▸ Intelligence.".to_string(), 429 => "The provider says too many requests, or the account is out of credit. Try again later.".to_string(), _ => format!("The model answered {code}: {short}") })
-            }
-            Err(e) => Err(if provider == "local" { format!("The local model did not answer ({e}). Is it running?") } else { format!("Could not reach the provider: {e}") }),
+pub fn ai_shown() -> Option<Value> { waiting().as_ref().map(|w| w.shown.clone()) }
+
+/// From the window: Send or Cancel. Either closes it (`agreed` does, once it has the answer).
+#[tauri::command]
+pub fn ai_answer(send: bool) { if let Some(w) = waiting().take() { let _ = w.answer.send(send); } }
+
+/// The window was closed (or the main one, which takes it along): not sent, unless Send was pressed first.
+pub fn closed(app: &tauri::AppHandle, main: bool) {
+    use tauri::Manager;
+    if let Some(w) = waiting().take() { let _ = w.answer.send(false); }
+    if main { if let Some(w) = app.get_webview_window(WINDOW) { let _ = w.destroy(); } }
+}
+
+/// Shows exactly what will be sent, in a window of its own, and waits for the person. True only when they press Send.
+fn agreed(app: &tauri::AppHandle, shown: Value) -> Result<bool, String> {
+    use tauri::Manager;
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _g = match ONE.try_lock() { Ok(g) => g, Err(std::sync::TryLockError::Poisoned(e)) => e.into_inner(), Err(_) => return Err("Another text is waiting for you to press Send.".into()) };
+    let (tx, rx) = std::sync::mpsc::channel();
+    *waiting() = Some(Waiting { shown, answer: tx });
+    let made = (|| {
+        let mut b = tauri::WebviewWindowBuilder::new(app, WINDOW, tauri::WebviewUrl::App("index.html?aisend=1".into()))
+            .title("PDFBrick").inner_size(640.0, 600.0).min_inner_size(420.0, 360.0).center();
+        if let Some(m) = app.get_webview_window("main") { b = b.parent(&m)?; }
+        b.build()
+    })();
+    let w = match made { Ok(w) => w, Err(e) => { waiting().take(); return Err(e.to_string()); } };
+    /* (a window nobody answers is closed after half an hour, and nothing is sent) */
+    let yes = rx.recv_timeout(std::time::Duration::from_secs(1800)).unwrap_or(false);
+    waiting().take();
+    let _ = w.destroy();
+    Ok(yes)
+}
+
+/// "localhost" is this PC, by its IPv4 address first: local models listen there, and Windows takes two seconds to give
+/// up on the IPv6 one, before every request.
+fn find(host: &str) -> std::io::Result<Vec<std::net::SocketAddr>> {
+    use std::net::{Ipv4Addr, Ipv6Addr, ToSocketAddrs};
+    match host.rsplit_once(':') {
+        Some((h, port)) if h.eq_ignore_ascii_case("localhost") => {
+            let p: u16 = port.parse().map_err(std::io::Error::other)?;
+            Ok(vec![(Ipv4Addr::LOCALHOST, p).into(), (Ipv6Addr::LOCALHOST, p).into()])
         }
+        _ => host.to_socket_addrs().map(|a| a.collect()),
+    }
+}
+
+/// One request, with the key from the keychain; the reply's text. Without a body it is a GET.
+fn send(provider: &str, target: &url::Url, body: Option<&Value>) -> Result<String, String> {
+    let key = keyring::Entry::new(SERVICE, provider).and_then(|e| e.get_password()).ok();
+    if key.is_none() && !matches!(provider, "local" | "custom") { return Err("No key is saved for this provider. Add it in Settings ▸ Intelligence.".to_string()); }
+    let agent = ureq::AgentBuilder::new().resolver(find).timeout_connect(std::time::Duration::from_secs(10)).timeout(std::time::Duration::from_secs(180)).redirects(0).build();
+    /* (the address as checked, parsed once: the host checked is the host reached) */
+    let mut req = agent.request_url(if body.is_some() { "POST" } else { "GET" }, target);
+    if let Some(k) = key.as_deref() { req = sign(provider, req, k); }
+    let got = match body { Some(b) => req.set("Content-Type", "application/json").send_string(&b.to_string()), None => req.call() };
+    match got {
+        Ok(r) => {
+            let mut b = Vec::new();
+            std::io::Read::read_to_end(&mut std::io::Read::take(r.into_reader(), MAX_REPLY + 1), &mut b).map_err(|e| e.to_string())?;
+            if b.len() as u64 > MAX_REPLY { return Err("The model's answer was too large.".to_string()); }
+            String::from_utf8(b).map_err(|_| "The model's answer was not text.".to_string())
+        }
+        Err(ureq::Error::Status(code, r)) => {
+            /* (an error's text is shown cut short, so only its start is read) */
+            let mut b = Vec::new();
+            let _ = std::io::Read::read_to_end(&mut std::io::Read::take(r.into_reader(), 4096), &mut b);
+            let text = String::from_utf8_lossy(&b).into_owned();
+            let short: String = text.chars().take(400).collect();
+            Err(match code { 401 | 403 => "The key was refused. Check it in Settings ▸ Intelligence.".to_string(), 429 => "The provider says too many requests, or the account is out of credit. Try again later.".to_string(), _ => format!("The model answered {code}: {short}") })
+        }
+        Err(e) => Err(if provider == "local" { format!("The local model did not answer ({e}). Is it running?") } else { format!("Could not reach the provider: {e}") }),
+    }
+}
+
+fn no_address(provider: &str) -> String { if provider == "local" { "Only a model on this PC or this network can be used in Local AI mode.".into() } else { "PDFBrick only sends to the provider you chose.".into() } }
+const NOT_ALLOWED: &str = "Not sent: that address was not allowed.";
+fn typed(provider: &str) -> bool { matches!(provider, "local" | "custom") }
+
+/// One instruction and one text to the chosen model; its whole reply, or None when the person chose not to send it.
+#[tauri::command]
+pub async fn ai_ask(app: tauri::AppHandle, provider: String, address: String, model: String, system: String, text: String) -> Result<Option<String>, String> {
+    let Some(base) = base(&provider, &address) else { return Err(no_address(&provider)) };
+    if system.len() + text.len() > MAX_BODY { return Err("The text is too long to send.".into()); }
+    if model.is_empty() || model.len() > 200 || model.chars().any(char::is_control) { return Err("That is not a model's name.".into()); }
+    let (target, body) = question(&provider, &base, &model, &system, &text).ok_or_else(|| no_address(&provider))?;
+    tauri::async_runtime::spawn_blocking(move || {
+        if typed(&provider) && !approved(&app, &base) { return Err(NOT_ALLOWED.to_string()); }
+        /* a model on this PC: the text stays on it. Everything else is seen first, each time */
+        let stays = provider == "local" && this_pc(&base);
+        let shown = json!({ "provider": provider, "address": if typed(&provider) { base.as_str() } else { "" }, "model": model, "system": system, "text": text });
+        if !stays && !agreed(&app, shown)? { return Ok(None); }
+        send(&provider, &target, Some(&body)).map(Some)
     }).await.map_err(|e| e.to_string())?
+}
+
+/// The names of the models the chosen provider offers. Nothing of the person's goes with it but the key.
+#[tauri::command]
+pub async fn ai_models(app: tauri::AppHandle, provider: String, address: String) -> Result<Vec<String>, String> {
+    let Some(base) = base(&provider, &address) else { return Err(no_address(&provider)) };
+    tauri::async_runtime::spawn_blocking(move || {
+        if typed(&provider) && !approved(&app, &base) { return Err(NOT_ALLOWED.to_string()); }
+        let (mut out, mut next) = (vec![], None::<String>);
+        for _ in 0..10 {
+            let mut u = under(&base, &["models"]).ok_or_else(|| no_address(&provider))?;
+            if let Some(n) = &next { u.query_pairs_mut().append_pair("pageToken", n); }
+            let r: Value = serde_json::from_str(&send(&provider, &u, None)?).map_err(|_| "The model sent back something PDFBrick could not read.".to_string())?;
+            out.extend(names(&r));
+            next = r["nextPageToken"].as_str().filter(|n| !n.is_empty()).map(String::from);
+            if next.is_none() { break; }
+        }
+        Ok(out)
+    }).await.map_err(|e| e.to_string())?
+}
+/// The models in one reply: {data: [{id}]}, or Google's {models: [{name}]}, those that write text.
+fn names(r: &Value) -> Vec<String> {
+    if let Some(d) = r["data"].as_array() { return d.iter().filter_map(|m| m["id"].as_str().map(String::from)).collect(); }
+    r["models"].as_array().into_iter().flatten()
+        .filter(|m| m["supportedGenerationMethods"].as_array().is_none_or(|l| l.iter().any(|x| x == "generateContent")))
+        .filter_map(|m| m["name"].as_str().map(|n| n.trim_start_matches("models/").to_string())).collect()
 }
 
 /// Where this PDFBrick is, for an AI app's MCP settings (pdfbrick mcp).
@@ -153,21 +278,53 @@ mod tests {
     use super::*;
     #[test]
     fn only_where_allowed() {
-        let ok = |p: &str, u: &str| allowed(p, u).is_some();
-        assert!(ok("openai", "https://api.openai.com/v1/chat/completions"));
-        assert!(!ok("openai", "https://api.openai.com.evil.test/v1"));
-        assert!(!ok("openai", "https://api.openai.com@evil.test/v1"));
-        assert!(!ok("openai", "http://api.openai.com/v1"));
-        assert!(!ok("anthropic", "https://api.openai.com/v1/messages"));
-        assert!(ok("local", "http://localhost:11434/v1/chat/completions"));
-        assert!(ok("local", "http://192.168.1.20:1234/v1/chat/completions"));
+        let ok = |p: &str, u: &str| base(p, u).is_some();
+        /* a provider's own address, whatever the page says */
+        for p in ["openai", "anthropic", "gemini"] { assert!(!base(p, "https://evil.test/v1").unwrap().as_str().contains("evil")); }
+        assert!(ok("local", "http://localhost:11434/v1"));
+        assert!(ok("local", "http://192.168.1.20:1234/v1/"));
         assert!(ok("local", "http://[::1]:8080/v1"));
         assert!(!ok("local", "http://example.com/v1"));
+        assert!(!ok("local", "https://example.com/v1"));
         assert!(!ok("local", "http://localhost.evil.test/v1"));
-        for u in ["http://127.0.0.1:80@evil.example/v1", "http://localhost:x@evil.example/", "http://192.168.1.1:@evil.example/", "http://[::1]@evil.example/", "http://[::1]:pw@evil.example/"] { assert!(!ok("local", u), "{u}"); }
-        assert!(ok("custom", "https://my.server.test/v1/chat/completions"));
+        for u in ["http://127.0.0.1:80@evil.example/v1", "http://localhost:x@evil.example/", "http://192.168.1.1:@evil.example/", "http://[::1]@evil.example/", "http://[::1]:pw@evil.example/"] { assert!(!ok("local", u) && !ok("custom", u), "{u}"); }
+        assert!(ok("custom", "https://my.server.test/v1"));
         assert!(!ok("custom", "http://my.server.test/v1"));
         assert!(!ok("custom", "https://user@my.server.test/v1"));
+        assert!(!ok("custom", "https://my.server.test/v1?x=1") && !ok("custom", "https://my.server.test/v1#x"));
         assert!(!ok("nope", "https://api.openai.com/"));
+    }
+    #[test]
+    fn each_provider_gets_its_own_request() {
+        let ask = |p: &str, typed: &str, m: &str| { let (u, b) = question(p, &base(p, typed).unwrap(), m, "sys", "hello").unwrap(); (u.to_string(), b) };
+        let (u, b) = ask("anthropic", "", "claude-sonnet-5-5");
+        assert_eq!(u, "https://api.anthropic.com/v1/messages");
+        assert_eq!(b, json!({ "model": "claude-sonnet-5-5", "max_tokens": 4096, "system": "sys", "messages": [{ "role": "user", "content": "hello" }] }));
+        let (u, b) = ask("gemini", "", "gemini-x");
+        assert_eq!(u, "https://generativelanguage.googleapis.com/v1beta/models/gemini-x:generateContent");
+        assert_eq!(b["contents"][0]["parts"][0]["text"], "hello");
+        /* (a model's name never leads elsewhere) */
+        assert!(ask("gemini", "", "../../x?y=").0.starts_with("https://generativelanguage.googleapis.com/v1beta/models/..%2F..%2Fx%3Fy="));
+        assert_eq!(ask("openai", "", "m").0, "https://api.openai.com/v1/chat/completions");
+        let (u, b) = ask("local", "http://localhost:11434/v1/", "llama3.1:8b");
+        assert_eq!(u, "http://localhost:11434/v1/chat/completions");
+        assert_eq!(b["messages"][1]["content"], "hello");
+    }
+    #[test]
+    fn what_stays_on_this_pc() {
+        let here = |u: &str| this_pc(&url::Url::parse(u).unwrap());
+        assert!(here("http://localhost:11434/v1") && here("http://127.0.0.1/v1") && here("http://[::1]/v1"));
+        assert!(!here("http://192.168.1.20/v1") && !here("https://my.server.test/v1"));
+        assert_eq!(find("localhost:80").unwrap()[0].to_string(), "127.0.0.1:80");
+    }
+    #[test]
+    fn models_are_read_from_each_shape() {
+        assert_eq!(names(&json!({ "data": [{ "id": "b" }, { "id": "a" }] })), ["b", "a"]);
+        assert_eq!(names(&json!({ "models": [{ "name": "models/g", "supportedGenerationMethods": ["generateContent"] }, { "name": "models/e", "supportedGenerationMethods": ["embedContent"] }] })), ["g"]);
+    }
+    #[test]
+    fn the_uninstaller_removes_every_key() {
+        let hooks = include_str!("../windows/hooks.nsh");
+        for p in PROVIDERS { assert!(hooks.contains(&format!("CredDeleteW(w \"{p}.{SERVICE}\", i 1, i 0)")), "{p}"); }
     }
 }
