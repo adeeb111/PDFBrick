@@ -7,6 +7,8 @@ import { t } from '../i18n/i18n';
 
 export interface ZipLimits { maxEntry?: number; maxTotal?: number; maxFiles?: number; want?: (name: string) => boolean }
 const MB = 1024 * 1024;
+/** The archive is over a limit (not damaged: it would unpack, to more than is safe). */
+export class TooBig extends Error {}
 
 export function safeUnzip(bytes: Uint8Array, o: ZipLimits = {}): Unzipped {
   const maxEntry = o.maxEntry ?? 256 * MB, maxTotal = o.maxTotal ?? 1024 * MB, maxFiles = o.maxFiles ?? 20000;
@@ -15,13 +17,13 @@ export function safeUnzip(bytes: Uint8Array, o: ZipLimits = {}): Unzipped {
   try { return unzipSync(bytes, {
     filter: f => {
       if (o.want && !o.want(f.name)) return false;
-      if (++count > maxFiles) throw new Error(t('it holds more than {n} files', { n: maxFiles.toLocaleString('en-US') }));
+      if (++count > maxFiles) throw new TooBig(t('it holds more than {n} files', { n: maxFiles.toLocaleString('en-US') }));
       // packed data grows at most about 1,032 times when unpacked (stored data not at all), and cannot be bigger than
       // the file: sizes beyond that are a damaged directory, not a big file
       if (f.size > bytes.length || f.originalSize > (f.compression === 0 ? f.size : f.size * 1032 + 1024)) throw new Error(t('the file looks damaged or cut short (a part says it is bigger than the data packed for it)'));
-      if (f.originalSize > maxEntry) throw new Error(t('{name} would unpack to more than {mb} MB', { name: f.name, mb: Math.round(maxEntry / MB) }));
+      if (f.originalSize > maxEntry) throw new TooBig(t('{name} would unpack to more than {mb} MB', { name: f.name, mb: Math.round(maxEntry / MB) }));
       total += f.originalSize;
-      if (total > maxTotal) throw new Error(t('it would unpack to more than {mb} MB', { mb: Math.round(maxTotal / MB) }));
+      if (total > maxTotal) throw new TooBig(t('it would unpack to more than {mb} MB', { mb: Math.round(maxTotal / MB) }));
       return true;
     },
   }); } catch (e) { throw unzipError(e); }

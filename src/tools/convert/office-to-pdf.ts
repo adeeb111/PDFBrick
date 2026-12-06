@@ -52,9 +52,9 @@ export async function run(ctx: ToolContext, accept = '.doc,.docx,.rtf,.odt,.txt,
  * nothing by being converted. A file that is not a readable package is returned as it was.
  */
 export async function offlineOoxml(bytes: Uint8Array): Promise<Uint8Array> {
-  const { unzipSync, zipSync, strFromU8, strToU8 } = await import('fflate');
+  const { zipSync, strFromU8, strToU8 } = await import('fflate'), { safeUnzip, TooBig } = await import('../../formats/zip');
   let files: Record<string, Uint8Array>;
-  try { files = unzipSync(bytes); } catch { return bytes; }
+  try { files = safeUnzip(bytes); } catch (e) { if (e instanceof TooBig) throw e; return bytes; }
   let changed = false;
   for (const [path, data] of Object.entries(files)) {
     if (!/\.rels$/i.test(path)) continue;
@@ -193,9 +193,9 @@ export function cleanLinks(xml: string, inside: (v: string) => boolean): string 
 }
 
 export async function offlineOdf(bytes: Uint8Array): Promise<Uint8Array> {
-  const { unzipSync, zipSync, strFromU8, strToU8 } = await import('fflate');
+  const { zipSync, strFromU8, strToU8 } = await import('fflate'), { safeUnzip, TooBig } = await import('../../formats/zip');
   let files: Record<string, Uint8Array>;
-  try { files = unzipSync(bytes); } catch { return bytes; }
+  try { files = safeUnzip(bytes); } catch (e) { if (e instanceof TooBig) throw e; return bytes; }
   /* an address with a scheme (http:, file:, vnd.sun.star.script:), a path from the root or a share, or one that leaves
      the package (../); written with character references too, and with tabs or line ends inside, which address
      readers drop (round 2, CODE-3) */

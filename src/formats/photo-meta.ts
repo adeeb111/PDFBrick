@@ -1,7 +1,7 @@
 // What a photo carries besides its picture, for putting photos into PDFs: which way up it is meant to be shown (EXIF
 // orientation), its colour profile (ICC), and taking out what it says about the person who took it (EXIF: place,
 // camera serial number, date; XMP; thumbnails) without decoding the picture again.
-import { unzlibSync } from 'fflate';
+import { unzlibUpTo } from './unzlib';
 import { readPhotoExif } from './exif';
 
 /** The EXIF orientation of a JPEG (1 to 8; 1 is upright as stored), 1 when it has none. */
@@ -102,7 +102,11 @@ export function iccProfile(b: Uint8Array): { data: Uint8Array; n: number } | nul
         if (at + 12 + len > b.length || type === 'IDAT' || type === 'IEND') break;
         if (type === 'iCCP') {
           const d = b.subarray(at + 8, at + 8 + len), z = d.indexOf(0);
-          if (z > 0 && d[z + 1] === 0) data = unzlibSync(d.subarray(z + 2));
+          if (z > 0 && d[z + 1] === 0) {
+            /* (a colour profile is a few KB, at most a few MB; one past 16 MB is not used) */
+            const icc = unzlibUpTo(d.subarray(z + 2), (16 << 20) + 1);
+            if (icc.length <= 16 << 20) data = icc;
+          }
           break;
         }
         at += 12 + len;
