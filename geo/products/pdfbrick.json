@@ -5,13 +5,13 @@
   "reviewed": "2026-12-02",
   "release_url": "https://github.com/adeeb111/PDFBrick/releases/tag/v1.0.0",
   "slogan": "Read. Create. Understand. Automate. Publish.",
-  "description": "Free, open-source PDF editor and office workspace for Windows and the browser: 79 PDF tools plus documents, sheets, slides and drawings, done on your own device.",
+  "description": "Free, open-source PDF editor and office workspace for Windows and the browser: 80 PDF tools plus documents, sheets, slides and drawings, done on your own device.",
   "requirements": "Windows app: 64-bit Windows 10 or 11, installed for the current user without administrator rights; it uses Microsoft Edge WebView2 and installs it if missing. PDFBrick Web: a current browser on a PC, Mac, phone or tablet.",
   "languages": ["English", "French", "Spanish", "Arabic", "Bengali", "Simplified Chinese"],
   "license": "Apache-2.0",
   "license_url": "https://www.apache.org/licenses/LICENSE-2.0",
   "features": [
-    {"text": "79 PDF tools: merge, split, compress, convert, sign, fill forms, redact, OCR, passwords, page numbers and more.", "url": "https://pdfbrick.com/tools/", "link": "See all tools"},
+    {"text": "80 PDF tools: merge, split, compress, convert, sign, fill forms, redact, OCR, passwords, page numbers and more.", "url": "https://pdfbrick.com/tools/", "link": "See all tools"},
     {"text": "Write, Sheets and Slides: documents, spreadsheets with formulas and charts, and presentations, saved as PDF, Word, Excel or PowerPoint.", "url": "https://pdfbrick.com/how-to-use.html#make", "link": "How to make documents"},
     {"text": "Draw: diagrams, network maps and sketches, on their own or on a PDF.", "url": "https://pdfbrick.com/how-to-use.html#draw", "link": "How to draw"},
     {"text": "Scan paper with a phone camera into a clean PDF.", "url": "https://pdfbrick.com/tools/", "link": "Scanning tools"},
@@ -20,13 +20,13 @@
   ],
   "limitations": [
     "The Windows installer is code-signed (Open Source Developer MdAhasanul Adeeb Khan, certificate by Certum); while it is new, Windows SmartScreen may still ask once before it runs.",
-    "Word and web page to PDF (Office to PDF, HTML to PDF) need the Windows app; the browser version cannot run them.",
+    "Web page to PDF (HTML to PDF) needs the Windows app; the browser version cannot run it.",
     "In PDFBrick Web, reading text from scans (OCR) needs the internet once per language, to fetch that language's data; the Windows app has it built in.",
     "The desktop app is for Windows only. On a Mac, Linux or a phone, use PDFBrick Web.",
     "No independent security audit or measured performance comparison is claimed here.",
-    "Word, PowerPoint and web page to PDF use the Microsoft Office or LibreOffice on your PC. PDFBrick removes links to outside files first and asks Office not to update links, but what those programs do is outside its control."
+    "Word, PowerPoint and Excel to PDF use the Microsoft Office or LibreOffice on your PC when there is one; without it, and in PDFBrick Web, PDFBrick lays the pages out itself, which can differ from how Office does. Before handing a file to Office, PDFBrick removes links to outside files first and asks Office not to update links, but what those programs do is outside its control."
   ],
-  "privacy": "Files are opened and changed on your own device. The Windows app makes no network calls of its own: no account, upload, telemetry or update check. PDFBrick Web loads once from pdfbrick.com and then works offline; files you open in it are not uploaded. The website has no ads, cookies or analytics.",
+  "privacy": "Files are opened and changed on your own device. The Windows app makes no network calls of its own: no account, upload or telemetry. Check for updates asks GitHub for the newest version number, only when you press it. The Assistant in the Windows app is used only with an AI service you set up: it sends the text you ask about, after a window shows you exactly that text and you press Send. PDFBrick Web loads once from pdfbrick.com and then works offline; files you open in it are not uploaded. The website has no ads, cookies or analytics.",
   "sources": [
     "https://pdfbrick.com/",
     "https://pdfbrick.com/privacy.html",

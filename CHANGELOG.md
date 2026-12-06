@@ -4,6 +4,24 @@ Facts only: what each version opens, makes and checks. Created by Adeeb Khan.
 
 ## 1.1.0 (not released yet)
 
+### Office files without Office
+- Word, PowerPoint and Excel files saved back into their own file: what was not changed stays as Office wrote it
+- Write: headers and footers, footnotes, sections, tracked changes, comments, cross-references, citations, equations
+- Sheets: sort and filter, conditional formatting, data validation, tables, pivot tables, spilled formulas, charts
+- Slides: masters and layouts, charts, transitions, presenter view
+- Word, PowerPoint and Excel to PDF without Office, in PDFBrick Web too
+- Notes: notebooks of their own (BrickNote)
+
+### PDF
+- Form answers in and out: JSON, CSV, XFDF and FDF
+- Inspect: Structure, Font Doctor, Earlier versions, Size and Preflight
+- Text read letter by letter, so copying, searching and editing keep the words; OCR in 37 languages
+
+### Assistant and other AI apps
+- The Assistant (Windows app) works with an AI service or a local model the person sets up; a window shows exactly what
+  is sent, and nothing goes before Send
+- `pdfbrick mcp`: an AI app on the PC can use PDFBrick's tools, kept to chosen folders with `--folder`
+
 ### Saving
 - Windows app: every file a tool makes goes through Save as and is written to the folder chosen, never quietly to
   Downloads; the message says where, and **Open** opens that file, so Ctrl+S saves back into it
@@ -15,13 +33,13 @@ Facts only: what each version opens, makes and checks. Created by Adeeb Khan.
 - After a tool saves one file PDFBrick opens, the message has **Open**
 
 ### Learn how this tool works
-- A card for each of the 79 tools: a question, a drawing, the steps, While it runs, If it fails and Read more, each
+- A card for 79 tools: a question, a drawing, the steps, While it runs, If it fails and Read more, each
   line checked against the tool's code; follows the accent colour and dark mode; a sheet on phones
 
 ### Updates and privacy
 - Settings › About › **Check for updates**: one look at the newest GitHub release, only when pressed; every copy,
   the Store's included, downloads the new version from pdfbrick.com
-- Privacy page: the update check, and the Store installer served through Cloudflare
+- Privacy page: the Assistant, the update check, and the Store installer served through Cloudflare
 
 ## 1.0.0 (2026-12-02)
 

@@ -33,7 +33,7 @@ On a phone, find the result in your browser's downloads or Files app before atta
 
 ## Know the boundary
 
-A fillable form, a scanned picture and existing PDF text are different jobs. Choose the tool that matches the file; filling a form does not make a scan editable. Office and HTML-to-PDF conversion need the Windows app and Office or LibreOffice on that PC.
+A fillable form, a scanned picture and existing PDF text are different jobs. Choose the tool that matches the file; filling a form does not make a scan editable. HTML-to-PDF conversion needs the Windows app.
 
 The website needs an initial load. OCR also downloads its language data the first time that language is used. Large files can exceed a phone browser's memory; try a smaller document or the Windows app.
 

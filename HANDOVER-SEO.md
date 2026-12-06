@@ -18,7 +18,7 @@
 ```
 geo/products/pdfbrick.json ─┐
 src/tools/registry.ts       │
-src/tools/about.ts, learn.ts├─► npm run seo (scripts/seo.ts) ─► site/tools/*.html   (79 tool pages + index)
+src/tools/about.ts, learn.ts├─► npm run seo (scripts/seo.ts) ─► site/tools/*.html   (a page for each tool + index)
 content/blog/*.md           │                                ─► site/blog/*.html    (5 posts + index)
 HOW-TO-USE.md               │                                ─► site/how-to-use.html
 docs/THEORY-OF-EVERYTHING.md│                                ─► site/theory-of-everything.html
