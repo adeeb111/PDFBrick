@@ -19,7 +19,8 @@ export function fingerprint(els: Element[]): string {
       add(` ${a.name}=${v}`);
     }
     add('>');
-    for (const c of e.childNodes) walk(c);
+    /* (a page number shows the page it was last on: not a change) */
+    if (!e.hasAttribute('data-field')) for (const c of e.childNodes) walk(c);
     add(`</${e.tagName.toLowerCase()}>`);
   };
   for (const e of els) walk(e);
@@ -208,13 +209,16 @@ export function restoreTable(fresh: string, orig: string | undefined, same: Pics
   return make(fresh, out);
 }
 
-/* whether a content control can hold these blocks: rich text holds anything; plain text, a date, a list or a check box
-   one paragraph; a repeating section, or one holding controls of its own, is not filled here */
-function canHold(pr: string, content: string | undefined, blocks: number): boolean {
+/* a content control's settings for holding this many blocks (nothing when it cannot): rich text holds anything; plain
+   text, a date, a list or a check box one paragraph; a repeating section is filled item by item (below) */
+function canHold(pr: string, blocks: number): string | undefined {
   const kinds = kidsOf(pr).map(nameOf);
-  if (kinds.some(n => /^w15:(repeatingSection|repeatingSectionItem)$/.test(n)) || (content && /<w:sdt\b/.test(content))) return false;
-  return !kinds.some(n => /^(w:text|w:date|w:dropDownList|w:comboBox|w14:checkbox|w:picture|w:equation|w:citation|w:bibliography)$/.test(n)) || blocks === 1;
+  if (kinds.some(n => /^w15:(repeatingSection|repeatingSectionItem)$/.test(n))) return undefined;
+  if (blocks === 1 || !kinds.some(n => ONE_LINE.test(n) || /^w:(picture|equation|citation|bibliography)$/.test(n))) return pr;
+  /* a second paragraph typed in a field of one line: the field stays, with its title and tag, as one that holds any text */
+  return kinds.some(n => ONE_LINE.test(n)) ? make(pr, kidsOf(pr).filter(k => !ONE_LINE.test(nameOf(k)))) : undefined;
 }
+const ONE_LINE = /^(w:text|w:date|w:dropDownList|w:comboBox|w14:checkbox)$/;
 
 /** A kept content control with blocks added here at its end or start put inside it (nothing when it cannot hold them,
  *  or the block is no content control: then they stay beside it). */
@@ -222,9 +226,9 @@ export function addInto(orig: string | undefined, extra: string, atEnd: boolean)
   if (!orig || nameOf(orig) !== 'w:sdt') return undefined;
   const pr = kid(orig, 'w:sdtPr'), content = kid(orig, 'w:sdtContent'), add = childrenOf(extra);
   if (!pr || !content || !add.length || !add.every(k => /^w:(p|tbl)$/.test(nameOf(k)))) return undefined;
-  if (!canHold(pr, content, kidsOf(content).length + add.length)) return undefined;
-  const now = kidsOf(content), all = atEnd ? [...now, ...add] : [...add, ...now];
-  return make(orig, kidsOf(orig).map(k => (k === content ? make(content, all) : k)));
+  const now = kidsOf(content), held = canHold(pr, now.length + add.length); if (!held) return undefined;
+  const all = atEnd ? [...now, ...add] : [...add, ...now];
+  return make(orig, kidsOf(orig).map(k => (k === content ? make(content, all) : k === pr ? held : k)));
 }
 
 /** A block written new here, with what held it in the file laid back around it: a content control's settings (its
@@ -235,13 +239,24 @@ export function around(made: string, orig: string | undefined, same: Pics = NO_P
   const firstTbl = (xs: string[]) => xs.findIndex(k => nameOf(k) === 'w:tbl');
   if (nameOf(orig) === 'w:tbl') { const t = firstTbl(kids); return kids.map((k, i) => (i === t ? restoreTable(k, orig, same) : k)).join(''); }
   if (nameOf(orig) === 'w:p') return paraBack(floatBack(made, orig, same), orig);
+  /* (custom XML round blocks: its element and settings round them again) */
+  if (nameOf(orig) === 'w:customXml') { const set = kid(orig, 'w:customXmlPr'); return kids.length ? make(orig, [...(set ? [set] : []), ...kids]) : made; }
   if (nameOf(orig) !== 'w:sdt') return made;
   const pr = kid(orig, 'w:sdtPr'), end = kid(orig, 'w:sdtEndPr'), content = kid(orig, 'w:sdtContent');
   if (!pr || !kids.length || !kids.every(k => /^w:(p|tbl)$/.test(nameOf(k)))) return made;
-  /* only a control that can hold what it now holds: rich text holds anything; plain text, a date, a list or a check box
-     one paragraph; a repeating section, or one holding controls of its own, is written as its contents (they stay) */
-  if (!canHold(pr, content, kids.length)) return made;
-  const pr2 = make(pr, kidsOf(pr).filter(k => !/^(w|w15):dataBinding$/.test(nameOf(k)) && !/^w:(placeholder|showingPlcHdr)$/.test(nameOf(k))));
+  /* a repeating section: its items round their blocks again; as many blocks as it had go to the items they were in, any
+     other number into one item */
+  const items = content && kidsOf(pr).some(k => nameOf(k) === 'w15:repeatingSection') ? kidsOf(content) : [];
+  if (items.length && items.every(k => nameOf(k) === 'w:sdt' && kid(k, 'w:sdtContent'))) {
+    const had = items.map(k => kidsOf(kid(k, 'w:sdtContent')!).length), one = had.reduce((a, b) => a + b, 0) !== kids.length;
+    let at = 0;
+    const filled = (one ? items.slice(0, 1) : items).map((k, i) => { const mine = one ? kids : kids.slice(at, at += had[i]), c = kid(k, 'w:sdtContent')!; return make(k, kidsOf(k).map(y => (y === c ? make(c, mine) : y))); });
+    return make(orig, kidsOf(orig).map(y => (y === content ? make(content, filled) : y)));
+  }
+  /* only a control that can hold what it now holds (see canHold); else its contents as they are */
+  const held = canHold(pr, kids.length); if (!held) return made;
+  /* (the hint shown while it is empty stays with it; only its "showing the hint now" goes) */
+  const pr2 = make(held, kidsOf(held).filter(k => !/^(w|w15):dataBinding$/.test(nameOf(k)) && nameOf(k) !== 'w:showingPlcHdr'));
   /* a table in it keeps its look too; the empty paragraph after a last table goes after the control */
   const oTbl = content ? kidsOf(content).find(k => nameOf(k) === 'w:tbl') : undefined, t = firstTbl(kids);
   let inner = kids.map((k, i) => (i === t ? restoreTable(k, oTbl, same) : k)), after = '';
@@ -387,7 +402,11 @@ export function floatBack(made: string, orig: string, pics: Pics = NO_PICS): str
     const b = near(oText.slice(Math.max(0, before - 12), before).join(''), before, true);
     if (b >= 0) return b;
     const a = near(oText.slice(before, before + 12).join(''), before, false);
-    return a >= 0 ? a : before;
+    if (a >= 0) return a;
+    /* (the words on both sides changed: at the next gap between words, never inside one) */
+    const g = graphemes(now.join('')); let k = Math.min(before, g.length);
+    while (k > 0 && k < g.length && g[k - 1].trim() && g[k].trim()) k++;
+    return k;
   };
   /* the paragraphs written here that text goes in, in order (not those that are a box written in line) */
   const hostParas = () => out.map((k2, i) => (nameOf(k2) === 'w:p' && !isBoxPara(k2) ? i : -1)).filter(i => i >= 0);

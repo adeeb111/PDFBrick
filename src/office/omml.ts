@@ -9,14 +9,14 @@ const kid = (e: Element | undefined, name: string) => (e ? [...e.children].find(
 const val = (e: Element | undefined) => e?.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/math', 'val') ?? e?.getAttribute('m:val') ?? null;
 
 /** An equation as Write shows it (HTML: text with <sup> and <sub>). */
-export function mathHtml(e: Element, depth = 0): string {
+export function mathHtml(e: Element, depth = 0, mark?: (t: Element) => string): string {
   if (depth > 40) return '';
-  const all = (x: Element | undefined) => (x ? [...x.children].map(c => mathHtml(c, depth + 1)).join('') : '');
+  const all = (x: Element | undefined) => (x ? [...x.children].map(c => mathHtml(c, depth + 1, mark)).join('') : '');
   const group = (x: Element | undefined) => { const h = all(x); return h.replace(/<[^>]+>/g, '').length > 1 ? `(${h})` : h; };
   switch (e.localName) {
-    case 'oMathPara': return kidsOf(e, 'oMath').map(m => mathHtml(m, depth + 1)).join(' ');
+    case 'oMathPara': return kidsOf(e, 'oMath').map(m => mathHtml(m, depth + 1, mark)).join(' ');
     case 'oMath': case 'e': case 'num': case 'den': case 'sup': case 'sub': case 'deg': case 'fName': case 'lim': return all(e);
-    case 'r': return esc(kidsOf(e, 't').map(t => t.textContent ?? '').join(''));
+    case 'r': return mark ? kidsOf(e, 't').map(mark).join('') : esc(kidsOf(e, 't').map(t => t.textContent ?? '').join(''));
     case 'f': return `${group(kid(e, 'num'))}/${group(kid(e, 'den'))}`;
     case 'sSup': return `${all(kid(e, 'e'))}<sup>${all(kid(e, 'sup'))}</sup>`;
     case 'sSub': return `${all(kid(e, 'e'))}<sub>${all(kid(e, 'sub'))}</sub>`;
@@ -78,8 +78,68 @@ export function ommlOf(el: Element): string {
   return items.join('');
 }
 
+/** An equation as Word reads it: as Word wrote it while it shows the same; changed in its letters, the same fractions,
+ *  roots and matrices with those letters; else made from what is shown. One on a line of its own stays so. */
+export function equationXml(shown: HTMLElement): string {
+  const root = storedOmml(shown.dataset.eq ?? ''), kept = root && keptFrom(root, shown);
+  if (kept) return kept;
+  const made = `<m:oMath>${ommlOf(shown)}</m:oMath>`;
+  return root?.localName === 'oMathPara' ? `<m:oMathPara>${made}</m:oMathPara>` : made;
+}
+
 /** An equation kept as Word wrote it, when what is shown is still what it showed: its XML (checked), else null. */
-export function keptOmml(stored: string, shown: Element): string | null {
+export function keptOmml(stored: string, shown: Element): string | null { const root = storedOmml(stored); return root && keptFrom(root, shown); }
+
+const bare = (h: string) => h.replace(/<[^>]+>/g, '').replace(/\s+/g, '');
+const written = (root: Element) => new XMLSerializer().serializeToString(root).replace(/\sxmlns:m="[^"]*"/g, '');
+function keptFrom(root: Element, shown: Element): string | null {
+  if (bare(mathHtml(root)) === bare(shown.innerHTML)) return written(root);
+  return withLetters(root, shown) ? written(root) : null;
+}
+
+/* each letter shown, with how it is raised or lowered; `t`: the piece of the equation's text it is (none: a bracket or a
+   sign the equation itself draws) */
+type Letter = { c: string; /** the space after it */ w: string; at: string; t: number };
+function lettersOf(el: Element, at = '', t = -1): Letter[] {
+  return [...el.childNodes].flatMap(n => {
+    if (n.nodeType === 3) return [...(n.nodeValue ?? '').matchAll(/(\S)(\s*)/gu)].map(m => ({ c: m[1], w: m[2], at, t }));
+    if (n.nodeType !== 1) return [];
+    const e = n as Element, own = e.getAttribute('data-t');
+    return lettersOf(e, e.tagName === 'SUP' ? `${at}^` : e.tagName === 'SUB' ? `${at}_` : at, own === null ? t : Number(own));
+  });
+}
+/** The letters typed or taken out here put into the equation's own pieces of text. False (and nothing to use) when a
+ *  bracket, a fraction bar or another sign the equation draws was changed, or new letters belong to none of its pieces. */
+function withLetters(root: Element, shown: Element): boolean {
+  const pieces: Element[] = [], html = mathHtml(root, 0, p => `<i data-t="${pieces.push(p) - 1}">${esc(p.textContent ?? '')}</i>`);
+  const a = lettersOf(new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html').body), b = lettersOf(shown), n = a.length, m = b.length;
+  if (!n || !m || n * m > 4_000_000) return false;
+  const eq = (i: number, j: number) => a[i].c === b[j].c && a[i].at === b[j].at;
+  const L = new Uint32Array((n + 1) * (m + 1)), k = (i: number, j: number) => i * (m + 1) + j;
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[k(i, j)] = eq(i, j) ? L[k(i + 1, j + 1)] + 1 : Math.max(L[k(i + 1, j)], L[k(i, j + 1)]);
+  const text = new Map<number, string>();
+  const put = (t: number, c: string) => text.set(t, (text.get(t) ?? '') + c);
+  let i = 0, j = 0, last: Letter | undefined;
+  while (i < n || j < m) {
+    if (i < n && j < m && eq(i, j)) { if (a[i].t >= 0) put(a[i].t, a[i].c + a[i].w); last = a[i]; i++; j++; continue; }
+    /* a stretch changed: the letters taken out, then those put in, before the next letter that stayed */
+    const i0 = i, j0 = j;
+    while ((i < n || j < m) && !(i < n && j < m && eq(i, j))) { if (j >= m || (i < n && L[k(i + 1, j)] >= L[k(i, j + 1)])) i++; else j++; }
+    const gone = a.slice(i0, i), next = a[i];
+    if (gone.some(q => q.t < 0)) return false;
+    for (const q of b.slice(j0, j)) {
+      const home = [...gone, ...(last ? [last] : []), ...(next ? [next] : [])].find(h => h.t >= 0 && h.at === q.at);
+      if (!home) return false;
+      put(home.t, q.c + q.w);
+    }
+  }
+  /* (spaces are not compared: a piece whose letters did not change keeps its own) */
+  pieces.forEach((p, q) => { const now = text.get(q) ?? ''; if (bare(p.textContent ?? '') === bare(now)) return; p.textContent = now; if (now !== now.trim()) p.setAttribute('xml:space', 'preserve'); });
+  return bare(mathHtml(root)) === bare(shown.innerHTML);
+}
+
+/** A stored equation's XML, checked: nothing but maths and Word's run properties in it. */
+function storedOmml(stored: string): Element | null {
   if (!stored || stored.length > 60_000) return null;
   let xml: string;
   try { xml = decodeURIComponent(escape(atob(stored))); } catch { return null; }
@@ -91,8 +151,7 @@ export function keptOmml(stored: string, shown: Element): string | null {
   const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
   const inRpr = (x: Element) => { for (let p: Element | null = x; p && p !== root; p = p.parentElement) if (p.namespaceURI === W_NS && p.localName === 'rPr') return p.parentElement?.namespaceURI === MATH_NS; return false; };
   if ([...root.getElementsByTagName('*')].some(x => x.namespaceURI !== MATH_NS && !(x.namespaceURI === W_NS && inRpr(x)))) return null;
-  const strip = (h: string) => h.replace(/<[^>]+>/g, '').replace(/\s+/g, '');
-  return strip(mathHtml(root)) === strip(shown.innerHTML) ? new XMLSerializer().serializeToString(root).replace(/\sxmlns:m="[^"]*"/g, '') : null;
+  return root;
 }
 
 /** An equation's XML stored with what Write shows (base64, any script's text kept). */

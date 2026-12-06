@@ -1,6 +1,6 @@
 // Find and replace in text made in PDFBrick: document bodies and text boxes (rich text),
 // plain text items, notes, box labels and table cells. Tags and styling are never touched.
-import type { DPage } from '../draw/model';
+import { HF_KEYS, type DPage, type HFSet } from '../draw/model';
 
 /**
  * Replaces text inside rich text so tags and styles stay as they are. The text of each paragraph (or cell, list
@@ -8,11 +8,20 @@ import type { DPage } from '../draw/model';
  * the new words take the style of where the match starts.
  */
 const BLOCK = /^(P|LI|H[1-6]|TD|TH|DIV|BLOCKQUOTE|PRE|BODY|DT|DD|CAPTION|FIGCAPTION)$/;
+const APART = 'br, img, sup[data-fn], [data-field]';
 export function replaceInHtml(html: string, find: RegExp, rep: string): { html: string; n: number } {
   const doc = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
-  const groups = new Map<Element, Text[]>();
-  const walk = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
-  for (let t = walk.nextNode() as Text | null; t; t = walk.nextNode() as Text | null) {
+  const groups = new Map<unknown, Text[]>();
+  const walk = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  /* (a line break, a picture, a note's number or a field ends a stretch of words: no match runs over one, and the number
+     itself is not text to change) */
+  const cut = new Map<Element, number>(), seen = new Map<Element, number>();
+  for (let q = walk.nextNode(); q; q = walk.nextNode()) {
+    const owner = (e: Element) => { while (e !== doc.body && !BLOCK.test(e.tagName)) e = e.parentElement!; return e; };
+    if (q.nodeType === 1) { if ((q as Element).matches(APART)) { const o = owner((q as Element).parentElement!); cut.set(o, (cut.get(o) ?? 0) + 1); } continue; }
+    const t = q as Text; if (t.parentElement!.closest(APART)) continue;
+    const own = owner(t.parentElement!), k = cut.get(own);
+    if (k) { const key = `${k}:${seen.get(own) ?? (seen.set(own, seen.size), seen.size - 1)}`, g = groups.get(key) ?? []; g.push(t); groups.set(key, g); continue; }
     let blk = t.parentElement!; while (blk !== doc.body && !BLOCK.test(blk.tagName)) blk = blk.parentElement!;
     const g = groups.get(blk) ?? []; g.push(t); groups.set(blk, g);
   }
@@ -45,6 +54,14 @@ export function replaceInPage(p: DPage, find: RegExp, rep: string): number {
   let n = 0;
   const plain = (s: string) => s.replace(find, m => { if (!m) return m; n++; return rep; });
   for (const f of p.frames) { const r = replaceInHtml(f.html, find, rep); if (r.n) { f.html = r.html; n += r.n; } }
+  /* a document's headers, footers, notes and comments too */
+  const rich = <T extends { html: string }>(x: T, done: (x: T) => void) => { const r = replaceInHtml(x.html, find, rep); if (r.n) { x.html = r.html; n += r.n; done(x); } };
+  const set = (h?: HFSet) => { const did = new Set<object>(); for (const k of HF_KEYS) { const part = h?.[k]; if (part && !did.has(part)) { did.add(part); rich(part, q => { if (q.part) { q.from = q.part; delete q.part; } }); } } };
+  for (const { flow } of p.frames) if (flow) {
+    set(flow.hf); for (const s of Object.values(flow.sects ?? {})) set(s.hf);
+    for (const x of flow.notes ?? []) rich(x, q => { delete q.orig; });
+    for (const x of flow.comments ?? []) rich(x, () => undefined);
+  }
   for (const t of [...p.texts, ...p.boxes, ...p.notes] as { text: string }[]) t.text = plain(t.text);
   for (const t of p.tables) for (const row of t.rows) row.forEach((c, k) => { row[k] = plain(c); });
   return n;

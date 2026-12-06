@@ -7,7 +7,7 @@ import { STYLES } from '../text/word';
 import { t } from '../i18n/i18n';
 import type { HFPart, HFSet, DNoteText, DComment } from '../draw/model';
 
-const FIELD = /<span\b[^>]*data-field="(page|pages)"[^>]*>[\s\S]*?<\/span>/g;
+const FIELD = /<span\b[^>]*data-field="(page|pages|secpages)"[^>]*>[\s\S]*?<\/span>/g;
 /** A header's words, a line per paragraph, its fields as {page} and {pages}. */
 export function hfText(html = ''): string {
   if (!html) return '';
@@ -17,12 +17,69 @@ export function hfText(html = ''): string {
   const lines = [...d.body.querySelectorAll('p,h1,h2,h3,li,td')].filter(e => !e.querySelector('p,h1,h2,h3,li,td')).map(e => (e.textContent ?? '').replace(/\s+$/, ''));
   return (lines.length ? lines : [(d.body.textContent ?? '').replace(/\s+$/, '')]).join('\n').replace(/\n+$/, '');
 }
-/** Formatting the plain lines cannot keep: pictures, tables, several fonts or colours. */
-const rich = (html = '') => /<(img|table)\b/i.test(html) || (html.match(/font-family|color:|font-weight:7|font-style:italic/g) ?? []).length > 1;
+const fields = (html: string) => html.replace(/\{(page|pages|secpages)\}/g, (_m, f) => `<span data-field="${f}">#</span>`);
+const LINES = 'p,h1,h2,h3,li,td';
+/* new words for an element: only what differs from its words now is changed, so its pictures, its fields and the look of
+   the other words stay. A line break is \n */
+function putText(el: Element, now: string) {
+  const at: { n: Text | Element; s: string }[] = [], walk = el.ownerDocument.createTreeWalker(el, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) if (n.nodeType === 3) at.push({ n: n as Text, s: (n as Text).data }); else if ((n as Element).tagName === 'BR') at.push({ n: n as Element, s: '\n' });
+  const was = at.map(a => a.s).join('');
+  let p = 0, e = 0;
+  while (p < was.length && p < now.length && was[p] === now[p]) p++;
+  while (e < was.length - p && e < now.length - p && was[was.length - 1 - e] === now[now.length - 1 - e]) e++;
+  const made = now.slice(p, now.length - e).split('\n').flatMap((l, i): (string | Element)[] => [...(i ? [el.ownerDocument.createElement('br')] : []), ...(l ? [l] : [])]);
+  let pos = 0, put = !made.length;
+  for (const { n, s } of at) {
+    const a = pos, b = pos + s.length; pos = b;
+    if (n.nodeType === 1) { if (a >= p && b <= was.length - e) { if (!put) { n.before(...made); put = true; } n.remove(); } continue; }
+    const from = Math.max(0, Math.min(s.length, p - a)), to = Math.max(from, Math.min(s.length, was.length - e - a));
+    /* (in the text the change starts in, or at the end of the one it follows: the new words look like those) */
+    const here = !put && p >= a && (p < b || (p === b && (to > from || was.length - e === p)));
+    if (!here && to === from) continue;
+    const rest = s.slice(to); (n as Text).data = s.slice(0, from);
+    if (here) { put = true; n.after(...made, ...(rest ? [rest] : [])); } else (n as Text).data += rest;
+  }
+  if (!put) el.append(...made);
+}
+/** Rich text with its lines (hfText) typed again: each line changed keeps its place, its table cell, its pictures and the
+ *  look of the words not changed; a line added looks like the one before it; a line taken out goes. */
+export function relined(html: string, now: string): string {
+  if (hfText(html) === now) return html;
+  const d = new DOMParser().parseFromString(`<body>${html.replace(FIELD, (_m, f) => `{${f}}`)}</body>`, 'text/html');
+  const els = [...d.body.querySelectorAll(LINES)].filter(e => !e.querySelector(LINES));
+  if (!els.length) return '';
+  const text = (e: Element) => { const c = e.cloneNode(true) as Element; c.querySelectorAll('br').forEach(b => b.replaceWith('\n')); return (c.textContent ?? '').replace(/\s+$/, ''); };
+  const was = els.map(text), old = was.flatMap((w, i) => w.split('\n').map(l => ({ i, l }))), next = now.split('\n');
+  /* (empty lines at the end are not shown) */
+  while (old.length > 1 && !old[old.length - 1].l && next.length < old.length) old.pop();
+  let a = 0, z = 0;
+  while (a < old.length && a < next.length && old[a].l === next[a]) a++;
+  while (z < old.length - a && z < next.length - a && old[old.length - 1 - z].l === next[next.length - 1 - z]) z++;
+  const mid = old.slice(a, old.length - z), put = next.slice(a, next.length - z);
+  const lines = new Map<number, string[]>(), taken = new Set<number>();
+  old.forEach((o, k) => {
+    const list = lines.get(o.i) ?? lines.set(o.i, []).get(o.i)!;
+    if (k < a || k >= old.length - z) list.push(o.l); else if (k - a < put.length) list.push(put[k - a]); else taken.add(o.i);
+  });
+  /* more lines than there were: after the last one changed (a cell's or a list item's go in it) */
+  const more = put.slice(mid.length), last = els[old[Math.max(0, a + mid.length - 1)].i];
+  if (more.length) {
+    if (last.tagName === 'TD') { const i = els.indexOf(last); lines.get(i)!.push(...more); }
+    else last.after(...more.map(l => { const c = last.cloneNode(true) as Element; c.querySelectorAll('img').forEach(g => g.remove()); putText(c, l); if (!l) c.innerHTML = '<br>'; return c; }));
+  }
+  els.forEach((e, i) => {
+    const list = lines.get(i); if (!list) return;
+    if (!list.length && taken.has(i) && e.tagName !== 'TD' && !e.querySelector('img') && e.parentElement!.children.length > 1) { e.remove(); return; }
+    const v = list.join('\n'); if (v === was[i]) return;
+    putText(e, v); if (!e.childNodes.length || (!e.textContent && !e.querySelector('img, br'))) e.append(d.createElement('br'));
+  });
+  return fields(d.body.innerHTML);
+}
 /** Plain lines as a header's rich text: small grey text, set left, centre or right. */
 export function hfHtml(text: string, align: string): string {
   const css = `${STYLES[0].css};margin:0;font-size:9px;color:#5B6270${align !== 'left' ? `;text-align:${align}` : ''}`;
-  return text.split('\n').map(l => `<p data-style="normal" style="${css}">${esc(l).replace(/\{(page|pages)\}/g, (_m, f) => `<span data-field="${f}">#</span>`) || '<br>'}</p>`).join('');
+  return text.split('\n').map(l => `<p data-style="normal" style="${css}">${fields(esc(l)) || '<br>'}</p>`).join('');
 }
 /** A header's paragraphs set left, centre or right, nothing else about them changed. */
 export function realign(html: string, align: string): string {
@@ -35,9 +92,8 @@ const alignOf = (html = '') => /text-align:\s*(center|right)/.exec(html)?.[1] ??
 /** Asks for the header and footer: the new set (undefined when there are none), or null when cancelled or unchanged. */
 export async function editHeaders(hf: HFSet | undefined, numbers = false): Promise<{ hf: HFSet | undefined; numbers: boolean } | null> {
   const h = hfText(hf?.header?.html), f = hfText(hf?.footer?.html);
-  const kept = rich(hf?.header?.html) || rich(hf?.footer?.html);
   const startAlign = alignOf(hf?.footer?.html || hf?.header?.html);
-  const hint = [t('Type {page} for the page number and {pages} for the number of pages.', { page: '{page}', pages: '{pages}' }), kept ? t('Changing the words here replaces the formatting they have now.') : ''].filter(Boolean).join(' ');
+  const hint = t('Type {page} for the page number and {pages} for the number of pages.', { page: '{page}', pages: '{pages}' });
   /* raw: the labels are already in the chosen language */
   const v = await askForm(t('Header and footer'), [
     { k: 'area', id: 'h', label: t('Header'), value: h, rows: 2, raw: true },
@@ -54,16 +110,24 @@ export async function editHeaders(hf: HFSet | undefined, numbers = false): Promi
     // place in the file)
     if (now === was && !placed) return;
     // only the place changed: the part keeps its pictures and formatting, its paragraphs set to the new place
-    const old = out[key], part: HFPart | undefined = now === was && old ? { html: realign(old.html, al) } : now ? { html: hfHtml(now, al) } : undefined;
+    const old = out[key], from = old?.part ?? old?.from, words = now === was ? old?.html : now && old ? relined(old.html, now) : '';
+    const html = words ? (placed ? realign(words, al) : words) : now ? hfHtml(now, al) : '', part: HFPart | undefined = html ? { html, ...(from ? { from } : {}) } : undefined;
     out[key] = part;
     // even pages show the same when they showed the same before; an even-page header of the file's own stays
     const ek = key === 'header' ? 'evenHeader' : 'evenFooter';
     if (out.evenOdd && (!out[ek] || out[ek]!.html === old?.html)) out[ek] = part;
   };
   put('header', h, nh); put('footer', f, nf);
-  if (first) { out.titlePg = true; delete out.firstHeader; delete out.firstFooter; }
-  else if (hf?.titlePg && !hf.firstHeader && !hf.firstFooter) delete out.titlePg;
-  const any = ['header', 'footer', 'firstHeader', 'firstFooter', 'evenHeader', 'evenFooter'].some(k => (out as Record<string, unknown>)[k]);
+  /* (the first page's own headers are put away, not thrown away: taking the tick off brings them back) */
+  if (first) {
+    out.titlePg = true;
+    if (out.firstHeader || out.firstFooter) out.off = { ...(out.firstHeader ? { header: out.firstHeader } : {}), ...(out.firstFooter ? { footer: out.firstFooter } : {}) };
+    delete out.firstHeader; delete out.firstFooter;
+  } else if (hf?.titlePg && !hf.firstHeader && !hf.firstFooter) {
+    if (out.off) { if (out.off.header) out.firstHeader = out.off.header; if (out.off.footer) out.firstFooter = out.off.footer; delete out.off; }
+    else delete out.titlePg;
+  }
+  const any = out.off || ['header', 'footer', 'firstHeader', 'firstFooter', 'evenHeader', 'evenFooter'].some(k => (out as Record<string, unknown>)[k]);
   return { hf: any ? out : undefined, numbers: !!v.pn };
 }
 
@@ -94,7 +158,7 @@ export async function editNotes(html: string, notes: DNoteText[]): Promise<{ not
     // a changed note is written new; an unchanged one keeps its place in the file (orig)
     if (now === hfText(n.html)) return n;
     const { orig: _o, ...rest } = n; void _o;
-    return { ...rest, html: para(now) };
+    return { ...rest, html: (now && relined(n.html, now)) || para(now) };
   });
   const add = String(v.add ?? '').replace(/\r/g, '').trim();
   return { notes: out, ...(add ? { added: { id: `${v.end ? 'e' : 'f'}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, html: para(add), ...(v.end ? { end: true } : {}) } } : {}) };
@@ -125,7 +189,7 @@ export async function editComments(comments: DComment[], selected: string, who: 
   tops.forEach((c, i) => {
     if (v[`x${i}`]) { deleted.push(c.id); return; }
     const words = String(v[`c${i}`] ?? '').replace(/\r/g, '').trimEnd();
-    out.push({ ...c, ...(words !== hfText(c.html) ? { html: para(words) } : {}), ...(v[`d${i}`] ? { done: true } : { done: undefined }) });
+    out.push({ ...c, ...(words !== hfText(c.html) ? { html: (words && relined(c.html, words)) || para(words) } : {}), ...(v[`d${i}`] ? { done: true } : { done: undefined }) });
     out.push(...replies(c.id));
     const reply = String(v[`r${i}`] ?? '').trim();
     if (reply) out.push({ id: uid(), author: who, date: now, html: para(reply), parent: c.id });

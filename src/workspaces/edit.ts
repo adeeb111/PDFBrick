@@ -902,8 +902,10 @@ async function sectionForm() {
     if (start) sc.start = Number(start); else delete sc.start;
     if (v.fmt && v.fmt !== 'decimal') sc.fmt = v.fmt as typeof sc.fmt; else delete sc.fmt;
     /* its own headers start as a copy of those it went on with, to change from there */
+    /* (or those it had, put away when the box was unticked) */
+    if (v.own && !sc.hf && sc.hfOff) { sc.hf = sc.hfOff; delete sc.hfOff; }
     if (v.own && !sc.hf) { const from = [...chain].reverse().find(id => id !== target && F.sects?.[id]?.hf); sc.hf = structuredClone(from ? F.sects![from].hf! : F.hf ?? {}); }
-    if (!v.own) delete sc.hf;
+    if (!v.own && sc.hf) { sc.hfOff = sc.hf; delete sc.hf; }
   });
   after();
 }
@@ -967,6 +969,13 @@ function run(cmd: string) {
     const fr = W.activeFrame() ?? root.querySelector<HTMLElement>('.ork-box .ork-frame');
     if (!fr) { toast(t('Click into the text first.')); return; }
     const n = wordCount(fr), loc = currentLang();
+    /* a document's footnotes and endnotes count too, as in Word (not those whose mark is gone) */
+    const own = flowFrame(drawings.allPages(docId()).get(0));
+    if (own && fr.closest<HTMLElement>('.ork-box')?.dataset.id === own.id) for (const x of own.flow!.notes ?? []) {
+      if (!fr.querySelector(`sup[data-fn="${CSS.escape(x.id)}"]`)) continue;
+      const d = new DOMParser().parseFromString(`<body>${x.html}</body>`, 'text/html'), k = wordCount(d.body);
+      n.words += k.words; n.chars += k.chars; n.paras += k.paras;
+    }
     toast(`${tn(n.words, '{n} word', '{n} words', { n: n.words.toLocaleString(loc) })} · ${tn(n.chars, '{n} character', '{n} characters', { n: n.chars.toLocaleString(loc) })} · ${tn(n.paras, '{n} paragraph', '{n} paragraphs', { n: n.paras.toLocaleString(loc) })}`);
     return;
   }
@@ -988,11 +997,12 @@ function run(cmd: string) {
     const sel = getSelection(), range = ed && sel?.rangeCount && !sel.isCollapsed && ed.contains(sel.getRangeAt(0).commonAncestorContainer) ? sel.getRangeAt(0).cloneRange() : null;
     W.saveSel();
     void Promise.all([import('../office/finish'), import('../office/write-nav')]).then(([F, N]) => F.menu(b, N.blockItems(!!range), k => {
-      if (k === 'keep') { void N.saveBlock(range); return; }
+      const doc = flowFrame(drawings.allPages(docId()).get(0)), inDoc = !!doc && ed?.closest<HTMLElement>('.ork-box')?.dataset.id === doc.id;
+      if (k === 'keep') { void N.saveBlock(range, inDoc ? doc.flow!.notes : []); return; }
       if (k === 'remove') { void N.askRemoveBlock(); return; }
       const blk = N.readBlocks()[Number(k.slice(4))];
       if (!blk || !ed) { if (!ed) toast(t('Click in the text where the block goes.')); return; }
-      W.restoreSel(); if (N.putBlock(ed, blk)) after();
+      W.restoreSel(); if (N.putBlock(ed, blk, inDoc ? ns => drawings.change(docId(), 0, q => { const f = flowFrame(q); if (f) f.flow!.notes = [...(f.flow!.notes ?? []), ...ns]; }) : undefined)) after();
     }));
     return;
   }

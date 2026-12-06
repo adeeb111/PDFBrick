@@ -72,7 +72,8 @@ export type PageFmt = 'decimal' | 'lowerRoman' | 'upperRoman' | 'lowerLetter' | 
 export const PAGE_FMTS: PageFmt[] = ['decimal', 'lowerRoman', 'upperRoman', 'lowerLetter', 'upperLetter'];
 /** A section's own settings (Word's section): its margins (left, top, right, bottom, pt), its own headers and footers
  *  (none: the section before's go on), and its page numbers starting again at `start`, written as `fmt`. */
-export interface DSect { margins?: [number, number, number, number]; hf?: HFSet; start?: number; fmt?: PageFmt }
+/** hfOff: its own headers, put away while it goes on with those of the section before. */
+export interface DSect { margins?: [number, number, number, number]; hf?: HFSet; hfOff?: HFSet; start?: number; fmt?: PageFmt }
 /** A comment on the text (or a reply to one, `parent`), as Word keeps them; `done`: resolved. */
 export interface DComment { id: string; author: string; date?: string; html: string; parent?: string; done?: boolean }
 /** A footnote's or endnote's text (rich text). */
@@ -80,10 +81,11 @@ export interface DNoteText { id: string; html: string; end?: boolean; /** its id
 /** A header's or footer's text as rich text, with fields for the page number (<span data-field="page">) and the number
  *  of pages (data-field="pages"). `part`: the Word file part it was read from, written back as it was until it is
  *  changed here (office/package.ts). */
-export interface HFPart { html: string; part?: string }
+/** `from`: the part its words were changed from, so what floats in it goes back where Word had it. */
+export interface HFPart { html: string; part?: string; from?: string }
 /** A document's headers and footers: the usual ones, and those of the first page (titlePg) and of even pages (evenOdd).
  *  top, bottom: their distance from the page's edge, in points. */
-export interface HFSet { titlePg?: boolean; evenOdd?: boolean; top?: number; bottom?: number; header?: HFPart; footer?: HFPart; firstHeader?: HFPart; firstFooter?: HFPart; evenHeader?: HFPart; evenFooter?: HFPart }
+export interface HFSet { titlePg?: boolean; evenOdd?: boolean; top?: number; bottom?: number; header?: HFPart; footer?: HFPart; firstHeader?: HFPart; firstFooter?: HFPart; evenHeader?: HFPart; evenFooter?: HFPart; /** the first page's own, put away while that page has none */ off?: { header?: HFPart; footer?: HFPart } }
 export const HF_KEYS = ['header', 'footer', 'firstHeader', 'firstFooter', 'evenHeader', 'evenFooter'] as const;
 /** A cover that hides original page content under replaced text (not a redaction: the text stays in the file). */
 export interface DCover { id: string; x: number; y: number; w: number; h: number; fill: string; /** the page's own letters under it are taken out when saved (a replaced line) */ erase?: boolean }
@@ -174,7 +176,7 @@ function cleanSects(v: unknown): Record<string, DSect> | undefined {
     if (!/^[\w-]{1,40}$/.test(id) || !x || typeof x !== 'object') continue;
     const o = x as Record<string, unknown>, d: DSect = {};
     if (Array.isArray(o.margins) && o.margins.length === 4 && o.margins.every(n => typeof n === 'number' && n >= 0 && n <= 300) && (o.margins[0] as number) + (o.margins[2] as number) <= 500 && (o.margins[1] as number) + (o.margins[3] as number) <= 500) d.margins = o.margins as [number, number, number, number];
-    const hf = cleanHf(o.hf); if (hf) d.hf = hf;
+    const hf = cleanHf(o.hf), away = cleanHf(o.hfOff); if (hf) d.hf = hf; if (away) d.hfOff = away;
     if (Number.isInteger(o.start) && (o.start as number) >= 0 && (o.start as number) <= 9999) d.start = o.start as number;
     if (PAGE_FMTS.includes(o.fmt as PageFmt)) d.fmt = o.fmt as PageFmt;
     out[id] = d;
@@ -185,16 +187,20 @@ function cleanSects(v: unknown): Record<string, DSect> | undefined {
 function cleanHf(v: unknown): HFSet | undefined {
   if (!v || typeof v !== 'object') return undefined;
   const o = v as Record<string, unknown>, out: HFSet = {};
-  for (const k of HF_KEYS) {
-    const p = o[k] as { html?: unknown; part?: unknown } | undefined;
-    if (!p || typeof p !== 'object' || typeof p.html !== 'string' || p.html.length > 400_000) continue;
-    out[k] = { html: cleanFrameHtml(p.html), ...(typeof p.part === 'string' && /^word\/[\w.-]{1,64}\.xml$/.test(p.part) ? { part: p.part } : {}) };
-  }
+  const name = (x: unknown): x is string => typeof x === 'string' && /^word\/[\w.-]{1,64}\.xml$/.test(x);
+  const part = (v2: unknown): HFPart | undefined => {
+    const p = v2 as { html?: unknown; part?: unknown; from?: unknown } | undefined;
+    if (!p || typeof p !== 'object' || typeof p.html !== 'string' || p.html.length > 400_000) return undefined;
+    return { html: cleanFrameHtml(p.html), ...(name(p.part) ? { part: p.part } : {}), ...(name(p.from) ? { from: p.from } : {}) };
+  };
+  for (const k of HF_KEYS) { const p = part(o[k]); if (p) out[k] = p; }
+  const off = (o.off && typeof o.off === 'object' ? o.off : {}) as Record<string, unknown>, oh = part(off.header), of = part(off.footer);
+  if (oh || of) out.off = { ...(oh ? { header: oh } : {}), ...(of ? { footer: of } : {}) };
   if (o.titlePg === true) out.titlePg = true;
   if (o.evenOdd === true) out.evenOdd = true;
   const top = clamp(o.top, 0, 300), bottom = clamp(o.bottom, 0, 300);
   if (top !== undefined) out.top = top; if (bottom !== undefined) out.bottom = bottom;
-  return HF_KEYS.some(k => out[k]) ? out : undefined;
+  return out.off || HF_KEYS.some(k => out[k]) ? out : undefined;
 }
 
 /** Light validation of JSON read from a file, so a damaged or crafted drawing cannot break the editor or run anything:

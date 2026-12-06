@@ -2,7 +2,7 @@
 // one colour; Accept or Reject them at the cursor or all at once; and, with "Track my edits" on, typing goes in as an
 // insertion and deleting marks the text deleted instead of removing it. Written back to Word as its own revisions
 // (office/docx-io.ts).
-import { REV_INS, REV_DEL } from './docx-io';
+import { REV_INS, REV_DEL, wasOf } from './docx-io';
 
 /** The name a change is recorded under: the one set in PDFBrick, else "PDFBrick". */
 export function author(): string {
@@ -35,18 +35,22 @@ export function decide(root: HTMLElement, accept: boolean, all: boolean): number
 }
 export const count = (root: ParentNode) => changesIn(root).length;
 
-/** A formatting change undone: the words get back the bold, italic, underline and strike they had (what else changed,
- *  a colour or a size, stays). */
+/** A formatting change undone: the words get back the bold, italic, underline and strike they had, and their colour, size,
+ *  highlight and font where the change recorded them. */
 function rejectFormat(e: HTMLElement) {
-  const was = new Set((e.dataset.was ?? '').split(',').filter(Boolean));
+  const was = wasOf(e.dataset.was ?? '');
   /* the formatting inside the change goes, then what it was goes on round the words */
   for (const b of [...e.querySelectorAll('b, strong, i, em, u, s, strike')]) b.replaceWith(...b.childNodes);
   /* (a tracked insertion or deletion inside keeps its own underline or strike) */
-  for (const x of [e, ...[...e.querySelectorAll<HTMLElement>('[style]')].filter(q => !q.closest('ins[data-rev], del[data-rev]'))]) for (const k of ['font-weight', 'font-style', 'text-decoration-line', 'text-decoration']) x.style.removeProperty(k);
+  for (const x of [e, ...[...e.querySelectorAll<HTMLElement>('[style]')].filter(q => !q.closest('ins[data-rev], del[data-rev]'))]) for (const k of ['font-weight', 'font-style', 'text-decoration-line', 'text-decoration', ...(was.full ? ['color', 'font-size', 'background-color', 'font-family'] : [])]) x.style.removeProperty(k);
   const span = document.createElement('span');
-  if (was.has('b')) span.style.fontWeight = '700';
-  if (was.has('i')) span.style.fontStyle = 'italic';
-  const deco = [was.has('u') ? 'underline' : '', was.has('s') ? 'line-through' : ''].filter(Boolean).join(' ');
+  if (was.b) span.style.fontWeight = '700';
+  if (was.i) span.style.fontStyle = 'italic';
+  if (was.color) span.style.color = `#${was.color}`;
+  if (was.size) span.style.fontSize = `${was.size}px`;
+  if (was.hl) span.style.backgroundColor = `#${was.hl}`;
+  if (was.font) span.style.fontFamily = `'${was.font}', 'Noto Sans', 'Noto Sans Bengali', 'Noto Sans Arabic', 'Noto Sans Devanagari'`;
+  const deco = [was.u ? 'underline' : '', was.s ? 'line-through' : ''].filter(Boolean).join(' ');
   if (deco) span.style.textDecorationLine = deco;
   span.append(...e.childNodes);
   e.replaceWith(...(span.getAttribute('style') ? [span] : [...span.childNodes]));

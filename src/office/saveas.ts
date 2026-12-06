@@ -69,33 +69,34 @@ async function basesOf(orig: Uint8Array): Promise<Record<string, string> | undef
 /** A Write document as a Word file. */
 async function wordBytes(id: string): Promise<Uint8Array> {
   const flow = flowFrame(drawings.allPages(id).get(0))!;
-  const { htmlToDocx, picturesForWord } = await import('./docx-io');
+  const { htmlToDocx, picturesForWord, wordLang } = await import('./docx-io');
   const [w, h] = flowSize(flow.flow);
   /* a table of contents and cross-references go to Word filled in: the headings with the pages they are on as laid
      out here */
   let html = flow.html;
   if (/data-toc=|data-xref=/.test(html)) {
     const F = await import('./flow');
-    let pages: number[] = [], byRef: Map<string, number> | undefined;
+    let pages: string[] = [], byRef: Map<string, string> | undefined;
     try { const op = await F.documentOp(drawings.allPages(id), 'flatten', { w, h }); pages = op.headingPages ?? []; byRef = op.refPages; } catch { /* without numbers: Word fills them in */ }
     html = F.contents(html, pages, byRef);
   }
   /* a document opened from a Word file is laid back into that file, keeping what PDFBrick does not edit (and its
      paragraphs and tables not changed here, as Word wrote them) */
   const orig = (await import('./origin')).packageOf(id);
-  const fresh = htmlToDocx(await picturesForWord(html), { w, h, margin: flow.flow!.margin, sides: flow.flow!.sides, numbers: flow.flow!.numbers, hf: flow.flow!.hf, notes: flow.flow!.notes, track: flow.flow!.track, comments: flow.flow!.comments, pageStart: flow.flow!.pageStart, pageFmt: flow.flow!.pageFmt, sects: flow.flow!.sects, styles: flow.flow!.styles, sources: flow.flow!.sources }, nameOf(id), orig ? { keep: true, bases: await basesOf(orig) } : {});
+  const fresh = htmlToDocx(await picturesForWord(html), { w, h, margin: flow.flow!.margin, sides: flow.flow!.sides, numbers: flow.flow!.numbers, hf: flow.flow!.hf, notes: flow.flow!.notes, track: flow.flow!.track, comments: flow.flow!.comments, pageStart: flow.flow!.pageStart, pageFmt: flow.flow!.pageFmt, sects: flow.flow!.sects, styles: flow.flow!.styles, sources: flow.flow!.sources, lang: flow.flow!.lang }, nameOf(id), orig ? { keep: true, bases: await basesOf(orig) } : {});
   if (!orig) return fresh;
   /* headers and footers not changed here stay the original file's own parts */
-  const { HF_FILE } = await import('./docx-io'), { HF_KEYS } = await import('../draw/model'), hf = flow.flow!.hf, keep: Record<string, string> = {};
-  if (hf) for (const k of HF_KEYS) { const p = hf[k]?.part; if (p) keep[`word/${HF_FILE[k]}`] = p; }
+  const { HF_FILE } = await import('./docx-io'), { HF_KEYS } = await import('../draw/model'), hf = flow.flow!.hf, keep: Record<string, string> = {}, from: Record<string, string> = {};
+  const note = (file: string, p?: { part?: string; from?: string }) => { if (p?.part) keep[`word/${file}`] = p.part; else if (p?.from) from[`word/${file}`] = p.from; };
+  if (hf) for (const k of HF_KEYS) note(HF_FILE[k], hf[k]);
   /* later sections' own headers and footers not changed here: the original's parts too */
   const { hfFileOf } = await import('./docx-io');
-  for (const [sid, sc] of Object.entries(flow.flow!.sects ?? {})) if (sc.hf) for (const k of HF_KEYS) { const p = sc.hf[k]?.part; if (p) keep[`word/${hfFileOf(sid, k)}`] = p; }
+  for (const [sid, sc] of Object.entries(flow.flow!.sects ?? {})) if (sc.hf) for (const k of HF_KEYS) note(hfFileOf(sid, k), sc.hf[k]);
   /* notes not changed here stay the original file's own (the new file numbers them 1, 2… in the order of their marks) */
   const { notesInOrder } = await import('./hf-edit'), keepNotes = { footnote: new Map<string, string>(), endnote: new Map<string, string>() };
   const order = notesInOrder(flow.html, flow.flow!.notes ?? []);
   for (const { note, n } of order) if (note.orig) keepNotes[note.end ? 'endnote' : 'footnote'].set(String(n), note.orig);
-  return (await import('./package')).mergeDocx(orig, fresh, keep, keepNotes);
+  return (await import('./package')).mergeDocx(orig, fresh, keep, keepNotes, { from, ...(flow.flow!.lang ? { lang: wordLang(flow.flow!.lang) } : {}) });
 }
 
 /** Slides as a PowerPoint file, with what the person should know about it (`notes`). */

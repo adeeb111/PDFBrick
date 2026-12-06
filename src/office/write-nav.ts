@@ -2,6 +2,7 @@
 // (click one to go there); a cross-reference points at a heading and shows its words or its page, made again each time
 // the document is laid out (flow.ts contents); text blocks are pieces of text kept on this computer to put in any
 // document later (a signature, an address, a clause).
+import type { DNoteText } from '../draw/model';
 import { t, tn } from '../i18n/i18n';
 import { toast } from '../app/dom';
 import { sanitizeHtml } from '../text/sanitize';
@@ -115,8 +116,8 @@ export async function insertXref(ed: HTMLElement, restore: () => void, tracked =
 }
 
 /** Each heading's page as last laid out (by its bookmark name), so references show their page before the next save. */
-const lastPages = new Map<string, number>();
-export function notePages(pages: Map<string, number>) { for (const [hid, n] of pages) lastPages.set(hid, n); }
+const lastPages = new Map<string, string>();
+export function notePages(pages: Map<string, string>) { if (lastPages.size > 20_000) lastPages.clear(); for (const [hid, n] of pages) lastPages.set(hid, n); }
 
 /** Brings the references shown in the editor up to date (the heading's words, its last known page), and keeps each
  *  bookmark name on one heading: a heading split with Enter copies it, and the name stays with the part with words. */
@@ -153,7 +154,8 @@ export function followRef(target: EventTarget | null): boolean {
 
 // ---------------------------------------------------------------- text blocks
 const BLOCKS_KEY = 'pdfbrick.textBlocks';
-export type TextBlock = { name: string; html: string };
+/** notes: the footnotes and endnotes its words refer to. */
+export type TextBlock = { name: string; html: string; notes?: DNoteText[] };
 const MAX_BLOCKS = 100, MAX_BLOCK = 3_000_000;
 
 export function readBlocks(): TextBlock[] {
@@ -168,28 +170,49 @@ function writeBlocks(list: TextBlock[]): boolean {
 }
 
 /** Keeps the selected text (with its look) as a block under a name. */
-export async function saveBlock(range: Range | null): Promise<void> {
+export async function saveBlock(range: Range | null, notes: DNoteText[] = []): Promise<void> {
   if (!range || range.collapsed) { toast(t('Select the text to keep first.')); return; }
   const box = document.createElement('div'); box.append(range.cloneContents());
   /* cross-references point into this document only: in a block they are their words */
   box.querySelectorAll('span[data-xref]').forEach(s => s.replaceWith(s.textContent ?? ''));
   box.querySelectorAll('[data-hid]').forEach(h => h.removeAttribute('data-hid'));
+  /* comments are on this document's words only; the notes the words refer to go with them */
+  box.querySelectorAll('span[data-c]').forEach(s => s.replaceWith(...s.childNodes));
+  box.querySelectorAll('[data-ox]').forEach(s => s.removeAttribute('data-ox'));
+  const used = new Set([...box.querySelectorAll<HTMLElement>('sup[data-fn]')].map(s => s.dataset.fn)), kept = notes.filter(n => used.has(n.id)).map(n => ({ id: n.id, html: n.html, ...(n.end ? { end: true } : {}) }));
+  box.querySelectorAll<HTMLElement>('sup[data-fn]').forEach(s => { if (!kept.some(n => n.id === s.dataset.fn)) s.remove(); });
   const html = sanitizeHtml(box.innerHTML, true);
-  if (html.length > MAX_BLOCK) { toast(t('That is too much for one block (pictures count too). Select less.')); return; }
+  if (html.length + kept.reduce((a, n) => a + n.html.length, 0) > MAX_BLOCK) { toast(t('That is too much for one block (pictures count too). Select less.')); return; }
   const { askForm } = await import('../app/form');
   const first = words(box).slice(0, 40) || t('Block');
   const v = await askForm(t('Keep as a text block'), [{ k: 'text', id: 'name', label: t('Name'), value: first, raw: true, required: true }], t('Keep'), t('Put it in any document later from Text blocks. Kept on this computer.'));
   const name = String(v?.name ?? '').trim().slice(0, 80);
   if (!v || !name) return;
   const list = readBlocks().filter(b => b.name !== name);
-  if (writeBlocks([{ name, html }, ...list])) toast(t('Kept as “{name}”.', { name }));
+  if (writeBlocks([{ name, html, ...(kept.length ? { notes: kept } : {}) }, ...list])) toast(t('Kept as “{name}”.', { name }));
 }
 
-/** Puts a block at the caret. */
-export function putBlock(ed: HTMLElement, b: TextBlock): boolean {
+/** A block ready for a document: its notes given ids of their own there (a block put in twice has its notes twice); the
+ *  mark of a note that did not come with it is left out. */
+export function blockFor(b: TextBlock): { html: string; notes: DNoteText[] } {
+  const d = new DOMParser().parseFromString(`<body>${sanitizeHtml(b.html, true)}</body>`, 'text/html'), notes: DNoteText[] = [], ids = new Map<string, string>();
+  for (const s of d.body.querySelectorAll<HTMLElement>('sup[data-fn]')) {
+    const n = (Array.isArray(b.notes) ? b.notes : []).find(q => q?.id === s.dataset.fn && typeof q.html === 'string');
+    if (!n) { s.remove(); continue; }
+    let id = ids.get(n.id);
+    if (!id) { id = `${n.end ? 'e' : 'f'}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`; ids.set(n.id, id); notes.push({ id, html: sanitizeHtml(n.html, true), ...(n.end ? { end: true } : {}) }); }
+    s.dataset.fn = id;
+  }
+  return { html: d.body.innerHTML, notes };
+}
+
+/** Puts a block at the caret; its notes go to `keepNotes` (a text box has none: their marks are then left out). */
+export function putBlock(ed: HTMLElement, b: TextBlock, keepNotes?: (n: DNoteText[]) => void): boolean {
   const sel = getSelection();
   if (!sel?.rangeCount || !ed.contains(sel.anchorNode)) { toast(t('Click in the text where the block goes.')); return false; }
-  document.execCommand('insertHTML', false, sanitizeHtml(b.html, true));
+  const got = blockFor(keepNotes ? b : { ...b, notes: [] });
+  if (got.notes.length) keepNotes?.(got.notes);
+  document.execCommand('insertHTML', false, got.html);
   ed.dispatchEvent(new Event('input', { bubbles: true }));
   return true;
 }

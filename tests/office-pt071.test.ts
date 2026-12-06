@@ -68,7 +68,7 @@ describe('Word formatting and styles', () => {
     expect(h2).toMatch(/font-size:\s*14px/); expect(h2).toMatch(/font-weight:\s*700/);
     const h3 = read('<w:p><w:r><w:t xml:space="preserve">Total due: </w:t></w:r><w:r><w:rPr><w:rStyle w:val="Strong"/></w:rPr><w:t>500</w:t></w:r></w:p>',
       { styles: '<w:style w:type="character" w:styleId="Strong"><w:name w:val="Strong"/><w:basedOn w:val="DefaultParagraphFont"/><w:rPr><w:b/></w:rPr></w:style>' }).html;
-    expect(h3).toMatch(/<span style="font-weight:\s*700;?">500<\/span>/);
+    expect(h3).toMatch(/<span data-rs="Strong" style="font-weight:\s*700;?">500<\/span>/);
   });
   it('PT-200 hidden text stays hidden and the opening note names it', () => {
     const b = docx('<w:p><w:r><w:t xml:space="preserve">Price: 100. </w:t></w:r><w:r><w:rPr><w:vanish/></w:rPr><w:t>INTERNAL: our cost is 40</w:t></w:r></w:p>' + SECT_A4);
