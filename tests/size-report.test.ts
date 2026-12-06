@@ -2,7 +2,7 @@
    are found, and the biggest pictures come first. */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'fs';
-import { PDFDocument } from 'pdf-lib';
+import { PDFDocument, PDFName } from 'pdf-lib';
 import { sizeOfFile } from '../src/inspect/size';
 
 const sum = (p: Record<string, number>) => Object.values(p).reduce((a, b) => a + b, 0);
@@ -24,5 +24,28 @@ describe('file size report', () => {
     const r = await sizeOfFile(new Uint8Array(readFileSync('tests/fixtures/inspect/incr.pdf')));
     expect(r.parts.earlier).toBeGreaterThan(0);
     expect(sum(r.parts)).toBe(r.total);
+  });
+});
+
+describe('what the Size buttons promise', () => {
+  it('a form’s XFA parts are not attached files (W06)', async () => {
+    const doc = await PDFDocument.create(); doc.addPage();
+    const xfa = doc.context.register(doc.context.stream('<xdp/>'.repeat(500), { Type: 'EmbeddedFile' }));
+    doc.catalog.set(PDFName.of('AcroForm'), doc.context.obj({ Fields: [], XFA: [xfa] }));
+    const r = await sizeOfFile(await doc.save());
+    expect(r.parts.attachments).toBe(0);
+    expect(r.attachments).toEqual([]);
+  });
+  it('a picture Compress leaves alone promises nothing (W05)', async () => {
+    const doc = await PDFDocument.create(), page = doc.addPage();
+    const pic = (Filter: string, n: number) => doc.context.register(doc.context.stream(new Uint8Array(n).fill(65), { Type: 'XObject', Subtype: 'Image', Width: 2000, Height: 3000, BitsPerComponent: 8, ColorSpace: 'DeviceRGB', Filter }));
+    page.node.setXObject(PDFName.of('A'), pic('JPXDecode', 900_000));
+    page.node.setXObject(PDFName.of('B'), pic('DCTDecode', 3_000_000));
+    page.node.setXObject(PDFName.of('C'), pic('DCTDecode', 400_000));
+    const r = await sizeOfFile(await doc.save()), saves = (b: number) => r.pictures.find(p => Math.abs(p.bytes - b) < 1000)!.saves;
+    expect(saves(900_000)).toBe(0);
+    expect(saves(400_000)).toBe(0);
+    expect(saves(3_000_000)).toBeGreaterThan(1_500_000);
+    expect(saves(3_000_000)).toBeLessThan(3_000_000);
   });
 });
