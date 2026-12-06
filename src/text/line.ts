@@ -15,6 +15,8 @@ export async function shapeLine(text: string, family: string, bold: boolean, ita
   let x = 0;
   for (const run of bidiRuns(text)) {
     const parts = await facesFor(run.s, family, bold, italic);
+    /* (no font could be read at all: nothing of this is drawn) */
+    if (!parts.length) missing.push(...[...run.s].filter(ch => drawn(ch.codePointAt(0)!)));
     for (const p of run.rtl ? parts.reverse() : parts) {
       for (const ch of p.s) { const c = ch.codePointAt(0)!; if (drawn(c) && !p.face.fk.hasGlyphForCodePoint(c)) missing.push(ch); }
       const ef = await embed(p.face), sh = ef.shape(p.s, run.rtl ? 'rtl' : 'ltr');

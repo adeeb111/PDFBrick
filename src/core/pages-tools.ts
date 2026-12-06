@@ -41,10 +41,10 @@ export async function signatureFields(bytes: Uint8Array): Promise<number> {
 }
 
 /** Writes the answers into the form. Text that the form's own font cannot show (names in Bengali or Arabic on an
- *  English form) is saved all the same, and the viewer draws it from the value. Returns how many fields changed. */
+ *  English form) is drawn with a font that can. Returns how many fields changed. */
 /** locked: read-only fields that are written anyway (worked-out totals, which nobody types into). `unknown` lists the
  *  answers whose name is no field in this form (a misspelt name), so a caller can tell them from filled ones. */
-/** undrawn: fields whose answer no single font here can draw, saved for the viewer to draw from the value. */
+/** undrawn: fields whose answer could not be drawn here, saved for the viewer to draw from the value. */
 export async function fillForm(bytes: Uint8Array, values: Record<string, string>, locked: string[] = []): Promise<{ bytes: Uint8Array; changed: number; skipped: string[]; unknown: string[]; undrawn: string[]; plain: boolean }> {
   /* (pdf-lib takes an XFA part out as soon as the form is read: what kind it was is noted first) */
   const doc = await load(bytes), X = await import('../forms/xfa'), wasXfa = X.xfaKind(doc), form = doc.getForm();
@@ -73,22 +73,28 @@ export async function fillForm(bytes: Uint8Array, values: Record<string, string>
       }
     } catch { skipped.push(name); }
   }
-  // each field drawn on its own: one whose answer the form's font cannot show (Cyrillic, Bengali) is left for the
-  // viewer to draw from the value, and the rest are drawn as usual
+  // each field drawn on its own: one whose answer the form's font cannot show (Cyrillic, Bengali) in another font, and
+  // the rest as usual
   let font: ReturnType<typeof form.getDefaultFont> | undefined;
-  const undrawn: string[] = [];
+  const undrawn: string[] = [], shaped = new (await import('../forms/draw-shaped')).ShapedFields(doc);
   for (const f of form.getFields()) {
     if (!f.needsAppearancesUpdate()) continue;
     try { font ??= form.getDefaultFont(); if (!autoMultiline(f, font)) f.defaultUpdateAppearances(font); }
     catch {
       // text the form's font has no letters for (Chinese, Greek) is drawn with a bundled font that has them all, only
-      // its letters embedded; text that needs shaping (Bengali, Arabic) is left for the viewer, which shapes it
-      try { if (f instanceof PDFTextField && await drawWithBundledFont(doc, f)) continue; } catch { /* drawn by the viewer, below */ }
+      // its letters embedded; text that needs shaping (Bengali, Arabic) or several fonts is shaped and drawn here
+      try { if (f instanceof PDFTextField && await drawWithBundledFont(doc, f)) continue; } catch { /* shaped, below */ }
+      try { if (await shaped.draw(f)) continue; } catch { /* drawn by the viewer, below */ }
       undrawn.push(f.getName());
       form.acroForm.dict.set(PDFName.of('NeedAppearances'), doc.context.obj(true));
       // the old drawing would show the old answer: it goes, so a viewer draws the new one
       for (const w of f.acroField.getWidgets()) w.dict.delete(PDFName.of('AP'));
     }
+  }
+  if (shaped.drew) {
+    await shaped.finish();
+    /* every field is drawn now: a form that asks readers to draw them again would have them put dots for these */
+    if (!undrawn.length) form.acroForm.dict.delete(PDFName.of('NeedAppearances'));
   }
   /* a static XFA form keeps a second copy of the answers that Acrobat shows instead: with answers changed, that part
      goes, so every reader shows the ones filled in here */
