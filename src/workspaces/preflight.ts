@@ -36,6 +36,7 @@ export async function mountPreflight(body: HTMLElement, still: () => boolean) {
       case 'sizes': return { title: tn(c.n ?? 2, 'Pages of {n} size', 'Pages of {n} sizes'), what: t('Check the printer is set for this.') };
       case 'intent': return bad ? { title: t('No colour profile'), what: t('PDF/A needs one.'), fix: ['pdfa', t('Make a PDF/A copy')] } : { title: t('Colour profile set') };
       case 'pdfaid': return bad ? { title: t('Not marked as PDF/A'), fix: ['pdfa', t('Make a PDF/A copy')] } : { title: t('Marked as PDF/A') };
+      case 'xfa': return { title: t('Has an XFA form'), what: t('PDF/A does not allow it.') };
       case 'lzw': return bad ? { title: t('Uses LZW compression'), what: t('PDF/A does not allow it.') } : { title: t('Compression allowed in PDF/A') };
       case 'attachments': return { title: t('Has attached files'), what: t('PDF/A allows only attached PDF/A files.'), fix: ['secure-export', t('Secure Export')] };
       case 'encrypted': return { title: t('Has a password or restrictions'), what: profile === 'archive' ? t('PDF/A does not allow it.') : t('Some printers refuse it.') };

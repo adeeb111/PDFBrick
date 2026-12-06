@@ -6,7 +6,8 @@ import { readFdf } from './xfa';
 
 export type Answers = Record<string, string>;
 
-const xmlEsc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+/* (control characters cannot be in XML at all) */
+const xmlEsc = (s: string) => s.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 export function toJson(a: Answers) { return JSON.stringify(a, null, 2); }
 /* text a spreadsheet would run as a formula (=, +, -, @ first) gets a ' in front, as the Sheets export does; answers
@@ -19,8 +20,10 @@ export function toCsv(rows: Answers[]) {
   const cell = (raw: string) => { const s = risky(raw) ? `'${raw}` : raw; return /[",\t\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   return [names.map(cell).join(','), ...rows.map(r => names.map(n => cell(r[n] ?? '')).join(','))].join('\r\n');
 }
-export function toXfdf(a: Answers, file = '') {
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<xfdf xmlns="http://ns.adobe.com/xfdf/" xml:space="preserve">\n  <fields>\n${Object.entries(a).map(([k, v]) => `    <field name="${xmlEsc(k)}"><value>${xmlEsc(v)}</value></field>`).join('\n')}\n  </fields>\n${file ? `  <f href="${xmlEsc(file)}"/>\n` : ''}</xfdf>\n`;
+/** `multi`: the lists with several items chosen (one a line), written as one value each, as other programs read them. */
+export function toXfdf(a: Answers, file = '', multi: string[] = []) {
+  const values = (k: string, v: string) => (multi.includes(k) ? v.split('\n') : [v]).map(x => `<value>${xmlEsc(x)}</value>`).join('');
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<xfdf xmlns="http://ns.adobe.com/xfdf/" xml:space="preserve">\n  <fields>\n${Object.entries(a).map(([k, v]) => `    <field name="${xmlEsc(k)}">${values(k, v)}</field>`).join('\n')}\n  </fields>\n${file ? `  <f href="${xmlEsc(file)}"/>\n` : ''}</xfdf>\n`;
 }
 
 /** CSV text into rows of cells (quotes, doubled quotes and line breaks inside quotes handled). */
@@ -45,7 +48,7 @@ export function readAnswers(name: string, bytes: Uint8Array): Answers {
   if (/\.json$/i.test(name)) {
     const v = JSON.parse(text);
     if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error(t('The JSON file should hold field names and answers, like {example}.', { example: '{"Name": "Adeeb"}' }));
-    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, x == null ? '' : String(x)]));
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, x == null ? '' : Array.isArray(x) ? x.map(String).join('\n') : String(x)]));
   }
   if (/\.(xfdf|xml)$/i.test(name)) {
     // read like every other XML from elsewhere: a file that declares its own entities is refused
@@ -60,7 +63,7 @@ export function readAnswers(name: string, bytes: Uint8Array): Answers {
         const n = prefix ? `${prefix}.${f.getAttribute('name') ?? ''}` : f.getAttribute('name') ?? '';
         // a list with several items chosen has one value each: kept one per line, as PDFBrick saves them
         const vs = [...f.children].filter(c => c.localName === 'value');
-        if (vs.length) out[n] = vs.map(v => v.textContent ?? '').join('\n');
+        if (vs.length && n) out[n] = vs.map(v => v.textContent ?? '').join('\n');
         walk(f, n);
       }
     };

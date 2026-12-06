@@ -8603,5 +8603,6 @@
   "In this layout {name} is saved to Excel as plain cells, no longer a pivot table. Apply it?": "بهذا التخطيط يُحفظ {name} في Excel كخلايا عادية ولا يبقى جدولاً محوريًا. هل تريد تطبيقه؟",
   "In this layout {name} is saved to Excel as plain cells.": "بهذا التخطيط يُحفظ {name} في Excel كخلايا عادية.",
   "Drawings here are not saved yet. Save or undo them first: going to a newer version would lose them.": "توجد رسومات لم تُحفظ بعد. احفظها أو تراجع عنها أولاً: الانتقال إلى نسخة أحدث سيُفقدها.",
-  "PDFBrick {version} is out, but its installer is not ready yet. Try again later.": "صدر PDFBrick {version}، لكن برنامج تثبيته ليس جاهزًا بعد. حاول مرة أخرى لاحقًا."
+  "PDFBrick {version} is out, but its installer is not ready yet. Try again later.": "صدر PDFBrick {version}، لكن برنامج تثبيته ليس جاهزًا بعد. حاول مرة أخرى لاحقًا.",
+  "Has an XFA form": "يحتوي على نموذج XFA"
 }

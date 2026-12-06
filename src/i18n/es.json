@@ -7310,5 +7310,6 @@
   "In this layout {name} is saved to Excel as plain cells, no longer a pivot table. Apply it?": "Con este diseño, {name} se guarda en Excel como celdas normales y deja de ser una tabla dinámica. ¿Aplicarlo?",
   "In this layout {name} is saved to Excel as plain cells.": "Con este diseño, {name} se guarda en Excel como celdas normales.",
   "Drawings here are not saved yet. Save or undo them first: going to a newer version would lose them.": "Hay dibujos sin guardar. Guárdalos o deshazlos primero: al ir a una versión más reciente se perderían.",
-  "PDFBrick {version} is out, but its installer is not ready yet. Try again later.": "PDFBrick {version} ya salió, pero su instalador aún no está listo. Inténtalo más tarde."
+  "PDFBrick {version} is out, but its installer is not ready yet. Try again later.": "PDFBrick {version} ya salió, pero su instalador aún no está listo. Inténtalo más tarde.",
+  "Has an XFA form": "Tiene un formulario XFA"
 }
