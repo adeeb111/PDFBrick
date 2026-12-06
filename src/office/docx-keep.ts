@@ -249,6 +249,26 @@ export function around(made: string, orig: string | undefined, same: Pics = NO_P
   return `<w:sdt>${pr2}${end ?? ''}<w:sdtContent>${inner.join('')}</w:sdtContent></w:sdt>${after}`;
 }
 
+/** A list changed here and written new: each item that had something floating beside it gets it back. Items are
+ *  matched from both ends by their words; between those, in order. */
+export function listBack(made: string, orig: string[], pics: Pics = NO_PICS): string {
+  const now = childrenOf(made);
+  if (!now.length || !orig.every(o => nameOf(o) === 'w:p') || !now.every(k => nameOf(k) === 'w:p')) return made;
+  const a = orig.map(o => plainText(o).trim()), b = now.map(k => plainText(k).trim());
+  let s = 0, e = 0;
+  while (s < a.length && s < b.length && a[s] === b[s]) s++;
+  while (e < a.length - s && e < b.length - s && a[a.length - 1 - e] === b[b.length - 1 - e]) e++;
+  const out = now.slice();
+  orig.forEach((o, i) => {
+    if (!/<w:(?:drawing|pict|object)\b/.test(o)) return;
+    const j = i < s ? i : i >= a.length - e ? b.length - (a.length - i) : Math.min(i, b.length - e - 1);
+    /* (an item taken away here takes what floated beside it) */
+    if (j < 0 || (i >= s && i < a.length - e && j < s)) return;
+    out[j] = floatBack(out[j], o, pics);
+  });
+  return out.join('');
+}
+
 /** Whether a picture written here (by its relationship in the new document) is the one the original showed (by its
  *  relationship there). */
 export type SameImage = (origId: string, madeId: string) => boolean;
