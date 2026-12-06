@@ -6545,7 +6545,6 @@
   "Page {n}: an item is nearly, not quite, lined up with another.": "Página {n}: un elemento está casi, pero no del todo, alineado con otro.",
   "Page {n}: an item runs off the slide.": "Página {n}: un elemento se sale de la diapositiva.",
   "Page {n}: text at {size} pt is hard to read from the back of a room (12 or more is better).": "Página {n}: el texto de {size} pt cuesta leerlo desde el fondo de una sala (mejor 12 o más).",
-  "Page {n}: text with too little contrast ({ratio} to 1; 3 or more reads well).": "Página {n}: texto con poco contraste ({ratio} a 1; 3 o más se lee bien).",
   "Present: full screen, presenter view with notes and timer, rehearse, check slides": "Presentar: pantalla completa, vista del moderador con notas y temporizador, ensayar, revisar diapositivas",
   "Presenter view": "Vista del moderador",
   "Presenter view that keeps how long each page took": "Vista del moderador que guarda cuánto duró cada página",
@@ -7298,5 +7297,12 @@
   },
   "Some page content was too large to check in full": "Parte del contenido de las páginas era demasiado grande para revisarlo entero",
   "A quick check, not a PDF/A or PDF/X certification.": "Una revisión rápida, no una certificación PDF/A o PDF/X.",
-  "Check the text in the window that opened. The answer comes here after you press Send.": "Revisa el texto en la ventana que se abrió. La respuesta aparece aquí después de que pulses Enviar."
+  "Check the text in the window that opened. The answer comes here after you press Send.": "Revisa el texto en la ventana que se abrió. La respuesta aparece aquí después de que pulses Enviar.",
+  "Page {n}: text with too little contrast ({ratio} to 1; 4.5 or more reads well, 3 for large words).": "Página {n}: texto con poco contraste ({ratio} a 1; 4,5 o más se lee bien, 3 si la letra es grande).",
+  "PowerPoint has this chart in a kind that cannot be written here. Changing it makes it the kind chosen below.": "En PowerPoint, este gráfico es de un tipo que aquí no se puede escribir. Si lo cambias, pasa a ser del tipo elegido abajo.",
+  "Attached file": "Archivo adjunto",
+  "STILL THERE: the words are in it, and Redact does not change attached files": "SIGUEN AHÍ: las palabras están en él, y Censurar no cambia los archivos adjuntos",
+  "Not checked: open it and look for the words": "Sin comprobar: ábrelo y busca las palabras",
+  "Pages redacted. Look at the attached files": "Páginas censuradas. Revisa los archivos adjuntos",
+  "Secure Export also removes attached files.": "La exportación segura también quita los archivos adjuntos."
 }

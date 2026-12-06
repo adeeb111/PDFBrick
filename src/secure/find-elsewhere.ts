@@ -4,6 +4,7 @@
 // redacting the page does not touch.
 import { PDFDocument, PDFName, PDFDict, PDFArray, PDFString, PDFHexString, PDFRawStream, PDFRef, PDFStream, PDFContentStream, decodePDFRawStream } from 'pdf-lib';
 import { withoutInlineAlt } from './clean';
+import { safeUnzip } from '../formats/zip';
 import { t } from '../i18n/i18n';
 
 /** Text reduced to what a reader sees as the word: no line breaks or spaces, no hyphen at a line end, no accents
@@ -84,7 +85,11 @@ function eachContent(doc: PDFDocument, visit: (src: string, put: (s: string) => 
     const c = p.node.get(PDFName.of('Contents')), refs = c instanceof PDFArray ? c.asArray() : c ? [c] : [];
     /* a stream drawn in this session (Redact's black boxes) is not read from the file: its own operators are taken */
     const parts = refs.map(r => (r instanceof PDFRef ? ctx.lookup(r) : r)).map(s => (s instanceof PDFRawStream ? decode(s) : s instanceof PDFContentStream ? latin(s.getUnencodedContents()) : null));
-    if (parts.some(x => x === null)) continue;
+    if (parts.some(x => x === null)) {
+      /* (one part that cannot be read does not hide the others: each is looked at on its own) */
+      parts.forEach((src, k) => { const r = refs[k]; if (src !== null) visit(src, s => { const next = ctx.flateStream(enc(s)); if (r instanceof PDFRef) ctx.assign(r, next); else if (c instanceof PDFArray) c.set(k, ctx.register(next)); }); });
+      continue;
+    }
     visit(parts.join('\n'), s => p.node.set(PDFName.of('Contents'), ctx.register(ctx.flateStream(enc(s)))));
   }
   for (const [ref, o] of [...ctx.enumerateIndirectObjects()]) {
@@ -138,6 +143,53 @@ function inlineTexts(src: string): string[] {
 const hit = (s: string, w: Wanted) => (typeof w === 'string' ? !!skeleton(w) && skeleton(s).includes(skeleton(w)) : new RegExp(w.source, w.flags.replace('g', '')).test(s));
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+/** An attached file's words, or null when it cannot be read as text here (a PDF, a picture, a locked file). Office files
+ *  and other zips are unpacked. */
+function attachedText(b: Uint8Array): string | null {
+  const start = latin(b.subarray(0, 8));
+  if (start.startsWith('PK')) {
+    try {
+      const z = safeUnzip(b, { maxEntry: 64 * 1024 * 1024, maxTotal: 256 * 1024 * 1024 }), names = Object.keys(z);
+      /* (a part that is not text, a picture in a document, is passed over; a file that is one in a plain zip cannot be) */
+      const office = names.includes('[Content_Types].xml') || names.includes('mimetype');
+      const parts = names.filter(n => !n.endsWith('/')).map(n => { const s = plainText(z[n]); return s === null ? (office ? '' : null) : /\.(xml|rels|x?html?)$/i.test(n) ? `${s}\n${unescape(s.replace(/<\/(?:w:p|a:p|si|text:p|p)>/g, '\n').replace(/<[^>]*>/g, ''))}` : s; });
+      return parts.includes(null) ? null : `${names.join('\n')}\n${parts.join('\n')}`;
+    } catch { return null; }
+  }
+  return plainText(b);
+}
+const unescape = (s: string) => s.replace(/&#(x?)([0-9a-f]+);/gi, (w, h, n) => { const c = parseInt(n, h ? 16 : 10); return c > 0 && c <= 0x10ffff ? String.fromCodePoint(c) : w; }).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+/** Bytes as text in the encoding they are in, or null when they are not text. */
+function plainText(b: Uint8Array): string | null {
+  if (b[0] === 0xff && b[1] === 0xfe) return new TextDecoder('utf-16le').decode(b);
+  if (b[0] === 0xfe && b[1] === 0xff) return new TextDecoder('utf-16be').decode(b);
+  if (latin(b.subarray(0, 5)) === '%PDF-' || b.subarray(0, 65536).includes(0)) return null;
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(b); } catch { return new TextDecoder('windows-1252').decode(b); }
+}
+/** The attached files that hold any of the words, and those that could not be read to tell. Redact does not change
+ *  attached files. */
+export function inAttached(doc: PDFDocument, wanted: Wanted[]): { holding: string[]; unread: string[] } {
+  const words = wanted.filter(w => typeof w !== 'string' || w.trim()), out = { holding: [] as string[], unread: [] as string[] };
+  if (!words.length) return out;
+  const ctx = doc.context, names = new Map<unknown, string>(), xfa = new Set<unknown>();
+  for (const [, o] of ctx.enumerateIndirectObjects()) {
+    const ef = o instanceof PDFDict ? o.lookup(PDFName.of('EF')) : undefined; if (!(o instanceof PDFDict) || !(ef instanceof PDFDict)) continue;
+    const n = [o.lookup(PDFName.of('UF')), o.lookup(PDFName.of('F'))].find(isText)?.decodeText() ?? '';
+    for (const [, v] of ef.entries()) names.set(v instanceof PDFRef ? ctx.lookup(v) : v, n);
+  }
+  /* (a form's own XFA parts are often marked as embedded files: no attachment, and not read here) */
+  const af = doc.catalog.lookup(PDFName.of('AcroForm')), x = af instanceof PDFDict ? af.lookup(PDFName.of('XFA')) : undefined;
+  if (x instanceof PDFArray) for (let i = 0; i < x.size(); i++) xfa.add(x.lookup(i));
+  for (const [, o] of ctx.enumerateIndirectObjects()) {
+    if (!(o instanceof PDFRawStream) || (!names.has(o) && o.dict.get(PDFName.of('Type'))?.toString() !== '/EmbeddedFile')) continue;
+    const name = names.get(o) || t('Attached file');
+    let s: string | null = null; try { s = attachedText(decodePDFRawStream(o).decode()); } catch { /* not readable */ }
+    if (s !== null && words.some(w => hit(s, w))) out.holding.push(name);
+    else if (s === null && !xfa.has(o)) out.unread.push(name);
+  }
+  return { holding: [...new Set(out.holding)], unread: [...new Set(out.unread)] };
+}
+
 /** Where else in the file the words are, outside the page text: kinds of place, each named once. The content of
  *  attached files is looked at too (as text), though Redact cannot change it. */
 export async function foundElsewhere(bytes: Uint8Array, words: string): Promise<string[]> {
@@ -147,11 +199,19 @@ export async function foundElsewhere(bytes: Uint8Array, words: string): Promise<
   eachPlace(doc, s => { const v = read(s); if (isText(v) && hit(v.decodeText(), words)) found.add(kindName(s.kind)); });
   eachXmp(doc, x => { if (hit(x, words)) found.add(t('document properties')); });
   eachContent(doc, src => { if (inlineTexts(src).some(x => hit(x, words))) found.add(t('alternate text of pictures or parts')); });
-  for (const [, o] of doc.context.enumerateIndirectObjects()) {
-    if (!(o instanceof PDFRawStream) || o.dict.get(PDFName.of('Type'))?.toString() !== '/EmbeddedFile') continue;
-    try { if (hit(latin(decodePDFRawStream(o).decode()), words)) found.add(t('attached files')); } catch { /* not readable */ }
-  }
+  if (inAttached(doc, [words]).holding.length) found.add(t('attached files'));
   return [...found];
+}
+
+/** A button field's state given another name, in the field, its boxes and what they draw. */
+function renameState(doc: PDFDocument, field: PDFDict, from: PDFName, to: PDFName) {
+  const kids = field.lookup(PDFName.of('Kids')), all = [field, ...(kids instanceof PDFArray ? kids.asArray().map(k => (k instanceof PDFRef ? doc.context.lookup(k) : k)) : [])];
+  for (const d of all) {
+    if (!(d instanceof PDFDict)) continue;
+    for (const k of ['V', 'DV', 'AS']) if (d.get(PDFName.of(k)) === from) d.set(PDFName.of(k), to);
+    const ap = d.lookup(PDFName.of('AP'));
+    if (ap instanceof PDFDict) for (const k of ['N', 'D', 'R']) { const s = ap.lookup(PDFName.of(k)); const v = s instanceof PDFDict ? s.get(from) : undefined; if (s instanceof PDFDict && v) { s.delete(from); s.set(to, v); } }
+  }
 }
 
 /** The words taken out of every place outside the page text that Redact changes (eachPlace, the XMP metadata, and the
@@ -166,6 +226,8 @@ export function blankElsewhere(doc: PDFDocument, wanted: Wanted[]): number {
   const redraw = new Set<PDFDict>();
   eachPlace(doc, slot => {
     const v = read(slot);
+    /* (a tick box's or option's answer is a name, the same one its boxes and their looks use: all renamed) */
+    if (v instanceof PDFName && slot.kind === 'form' && slot.holder === slot.owner && any(v.decodeText())) { renameState(doc, slot.owner, v, PDFName.of(`Redacted${++n}`)); return; }
     if (!isText(v)) return;
     const was = v.decodeText();
     let s = was;
@@ -204,7 +266,7 @@ export function leftElsewhere(doc: PDFDocument, wanted: Wanted[]): boolean {
   let left = false;
   const words = wanted.filter(w => typeof w !== 'string' || w.trim());
   const any = (s: string) => words.some(w => hit(s, w));
-  eachPlace(doc, s => { const v = read(s); if (isText(v) && any(v.decodeText())) left = true; });
+  eachPlace(doc, s => { const v = read(s); if ((isText(v) || (v instanceof PDFName && s.kind === 'form')) && any(v.decodeText())) left = true; });
   eachXmp(doc, x => { if (any(x)) left = true; });
   eachContent(doc, src => { if (inlineTexts(src).some(any)) left = true; });
   return left;

@@ -6545,7 +6545,6 @@
   "Page {n}: an item is nearly, not quite, lined up with another.": "Page {n} : un élément est presque, mais pas tout à fait, aligné avec un autre.",
   "Page {n}: an item runs off the slide.": "Page {n} : un élément dépasse de la diapositive.",
   "Page {n}: text at {size} pt is hard to read from the back of a room (12 or more is better).": "Page {n} : un texte de {size} pt est difficile à lire du fond d’une salle (12 ou plus, c’est mieux).",
-  "Page {n}: text with too little contrast ({ratio} to 1; 3 or more reads well).": "Page {n} : texte trop peu contrasté ({ratio} pour 1 ; 3 ou plus se lit bien).",
   "Present: full screen, presenter view with notes and timer, rehearse, check slides": "Présenter : plein écran, mode présentateur avec notes et minuteur, répéter, vérifier les diapositives",
   "Presenter view": "Mode présentateur",
   "Presenter view that keeps how long each page took": "Mode présentateur qui garde la durée de chaque page",
@@ -7298,5 +7297,12 @@
   },
   "Some page content was too large to check in full": "Une partie du contenu des pages était trop volumineuse pour être vérifiée en entier",
   "A quick check, not a PDF/A or PDF/X certification.": "Une vérification rapide, pas une certification PDF/A ou PDF/X.",
-  "Check the text in the window that opened. The answer comes here after you press Send.": "Vérifiez le texte dans la fenêtre qui s’est ouverte. La réponse arrive ici une fois que vous avez cliqué sur Envoyer."
+  "Check the text in the window that opened. The answer comes here after you press Send.": "Vérifiez le texte dans la fenêtre qui s’est ouverte. La réponse arrive ici une fois que vous avez cliqué sur Envoyer.",
+  "Page {n}: text with too little contrast ({ratio} to 1; 4.5 or more reads well, 3 for large words).": "Page {n} : texte trop peu contrasté ({ratio} pour 1 ; 4,5 ou plus se lit bien, 3 pour les grands caractères).",
+  "PowerPoint has this chart in a kind that cannot be written here. Changing it makes it the kind chosen below.": "Dans PowerPoint, ce graphique est d’un type qui ne peut pas être écrit ici. Si vous le modifiez, il prend le type choisi ci-dessous.",
+  "Attached file": "Fichier joint",
+  "STILL THERE: the words are in it, and Redact does not change attached files": "TOUJOURS LÀ : les mots s’y trouvent, et Caviarder ne modifie pas les fichiers joints",
+  "Not checked: open it and look for the words": "Non vérifié : ouvrez-le et cherchez les mots",
+  "Pages redacted. Look at the attached files": "Pages caviardées. Vérifiez les fichiers joints",
+  "Secure Export also removes attached files.": "L’exportation sécurisée supprime aussi les fichiers joints."
 }
