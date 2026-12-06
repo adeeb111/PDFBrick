@@ -507,6 +507,27 @@ pub fn pdf_reader(settings: bool) -> Result<bool, String> {
     }
 }
 
+/// Shows a file in its folder, picked out: Explorer, Finder or the Linux file manager. Only an existing file with a
+/// full path; nothing is opened or run, the folder is only shown.
+#[tauri::command]
+pub fn show_in_folder(path: String) -> Result<(), String> {
+    let p = Path::new(&path);
+    if !p.is_absolute() || !p.is_file() || path.len() > 4096 || path.chars().any(|c| c.is_control() || c == '"') {
+        return Err("The file is no longer there.".into());
+    }
+    #[cfg(windows)]
+    let shown = {
+        use std::os::windows::process::CommandExt;
+        /* Explorer reads "/select," and the path as one argument, quoted as it expects */
+        std::process::Command::new("explorer").raw_arg(format!("/select,\"{}\"", path)).spawn()
+    };
+    #[cfg(target_os = "macos")]
+    let shown = std::process::Command::new("open").arg("-R").arg(&path).spawn();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let shown = std::process::Command::new("xdg-open").arg(p.parent().unwrap_or(p)).spawn();
+    shown.map(|_| ()).map_err(|e| format!("The folder could not be shown: {e}"))
+}
+
 /// Opens a web or mail link found in a PDF, after the person said yes to it. Only http, https and mailto.
 #[tauri::command]
 pub fn open_pdf_link(url: String) -> Result<(), String> {

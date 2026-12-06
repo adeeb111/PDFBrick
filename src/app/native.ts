@@ -214,6 +214,12 @@ export async function pdfReader(settings: boolean): Promise<boolean> {
   catch (e) { if (settings) toast(t('Windows settings could not be opened: {reason}', { reason: String(e) }), 'bad'); return false; }
 }
 
+/** Shows a saved file picked out in its folder (Explorer, Finder or the file manager). */
+export async function showInFolder(path: string) {
+  if (!isTauri()) return;
+  try { await invoke('show_in_folder', { path }); } catch (e) { toast(String(e), 'bad'); }
+}
+
 /** Opens a web or mail link from a PDF in the browser (asked first by the caller). */
 export async function openPdfLink(url: string) {
   if (!isTauri()) { window.open(url, '_blank', 'noopener,noreferrer'); return; }

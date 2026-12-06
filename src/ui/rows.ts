@@ -17,6 +17,7 @@ const P: Record<string, string> = {
   save: '<path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h7V3M8 21v-7h8v7"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
   pin: '<path d="M9 4h6l-1 6 3 3H7l3-3z"/><path d="M12 13v7"/>',
+  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   book: '<path d="M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2z"/><path d="M4 20a2 2 0 0 0 2 2h13v-4"/>',
   cards: '<rect x="3" y="7" width="14" height="11" rx="1.5"/><path d="M7 4h12a2 2 0 0 1 2 2v9"/>',
   quote: '<path d="M9 7H6a2 2 0 0 0-2 2v3h5V7zM9 12c0 3-1.5 5-4 5.5M19 7h-3a2 2 0 0 0-2 2v3h5V7zM19 12c0 3-1.5 5-4 5.5"/>',

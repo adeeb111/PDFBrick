@@ -23,6 +23,17 @@ const BUNDLED: Face[] = [
   B('Noto Sans Thai', 'NotoSansThai_400Regular'), B('Noto Sans Thai', 'NotoSansThai_700Bold', true),
   B('Noto Sans Hebrew', 'NotoSansHebrew_400Regular'), B('Noto Sans Hebrew', 'NotoSansHebrew_700Bold', true),
   B('Noto Nastaliq Urdu', 'NotoNastaliqUrdu_400Regular'), B('Noto Nastaliq Urdu', 'NotoNastaliqUrdu_700Bold', true),
+  B('Noto Sans Gujarati', 'NotoSansGujarati_400Regular'), B('Noto Sans Gujarati', 'NotoSansGujarati_700Bold', true),
+  B('Noto Sans Oriya', 'NotoSansOriya_400Regular'), B('Noto Sans Oriya', 'NotoSansOriya_700Bold', true),
+  B('Noto Sans Malayalam', 'NotoSansMalayalam_400Regular'), B('Noto Sans Malayalam', 'NotoSansMalayalam_700Bold', true),
+  B('Noto Sans Kannada', 'NotoSansKannada_400Regular'), B('Noto Sans Kannada', 'NotoSansKannada_700Bold', true),
+  B('Noto Sans Sinhala', 'NotoSansSinhala_400Regular'), B('Noto Sans Sinhala', 'NotoSansSinhala_700Bold', true),
+  B('Noto Sans Khmer', 'NotoSansKhmer_400Regular'), B('Noto Sans Khmer', 'NotoSansKhmer_700Bold', true),
+  B('Noto Sans Lao', 'NotoSansLao_400Regular'), B('Noto Sans Lao', 'NotoSansLao_700Bold', true),
+  B('Noto Sans Myanmar', 'NotoSansMyanmar_400Regular'), B('Noto Sans Myanmar', 'NotoSansMyanmar_700Bold', true),
+  B('Noto Sans Ethiopic', 'NotoSansEthiopic_400Regular'), B('Noto Sans Ethiopic', 'NotoSansEthiopic_700Bold', true),
+  B('Noto Sans Georgian', 'NotoSansGeorgian_400Regular'), B('Noto Sans Georgian', 'NotoSansGeorgian_700Bold', true),
+  B('Noto Sans Armenian', 'NotoSansArmenian_400Regular'), B('Noto Sans Armenian', 'NotoSansArmenian_700Bold', true),
 ];
 /** Stand-ins with the same letter widths as Word's default fonts (Carlito for Calibri, Caladea for Cambria), used when
  *  the PC does not have them: a Word file then runs to the same lines and pages as in Word. Fetched only when used. */
@@ -48,9 +59,10 @@ export const BUNDLED_NOTES: Record<string, string> = {
   get 'Noto Sans'() { return t('Latin, Greek, Cyrillic'); }, get 'Noto Serif'() { return t('Latin, Greek, Cyrillic'); }, get 'Noto Sans Mono'() { return t('Code and command output'); },
   'Noto Sans Bengali': 'বাংলা', 'Noto Sans Arabic': 'العربية', 'Noto Sans Devanagari': 'हिन्दी',
   'Noto Sans Tamil': 'தமிழ்', 'Noto Sans Telugu': 'తెలుగు', 'Noto Sans Gurmukhi': 'ਪੰਜਾਬੀ', 'Noto Sans Thai': 'ไทย', 'Noto Sans Hebrew': 'עברית', 'Noto Nastaliq Urdu': 'اردو',
+  'Noto Sans Gujarati': 'ગુજરાતી', 'Noto Sans Oriya': 'ଓଡ଼ିଆ', 'Noto Sans Malayalam': 'മലയാളം', 'Noto Sans Kannada': 'ಕನ್ನಡ', 'Noto Sans Sinhala': 'සිංහල', 'Noto Sans Khmer': 'ខ្មែរ', 'Noto Sans Lao': 'ລາວ', 'Noto Sans Myanmar': 'မြန်မာ', 'Noto Sans Ethiopic': 'አማርኛ', 'Noto Sans Georgian': 'ქართული', 'Noto Sans Armenian': 'Հայերեն',
 };
 /** The browser and the PDF both fall back through this list for characters a font lacks. */
-export const FALLBACK = ['Noto Sans', 'Noto Sans Bengali', 'Noto Sans Arabic', 'Noto Sans Devanagari', 'Noto Sans Tamil', 'Noto Sans Telugu', 'Noto Sans Gurmukhi', 'Noto Sans Thai', 'Noto Sans Hebrew', 'Noto Sans Mono', 'Noto Serif', 'Noto Sans Symbols 2', 'Noto Sans SC', 'Noto Sans KR'];
+export const FALLBACK = ['Noto Sans', 'Noto Sans Bengali', 'Noto Sans Arabic', 'Noto Sans Devanagari', 'Noto Sans Tamil', 'Noto Sans Telugu', 'Noto Sans Gurmukhi', 'Noto Sans Thai', 'Noto Sans Hebrew', 'Noto Sans Gujarati', 'Noto Sans Oriya', 'Noto Sans Malayalam', 'Noto Sans Kannada', 'Noto Sans Sinhala', 'Noto Sans Khmer', 'Noto Sans Lao', 'Noto Sans Myanmar', 'Noto Sans Ethiopic', 'Noto Sans Georgian', 'Noto Sans Armenian', 'Noto Sans Mono', 'Noto Serif', 'Noto Sans Symbols 2', 'Noto Sans SC', 'Noto Sans KR'];
 export const cssStack = (family: string) => [family, ...FALLBACK.filter(f => f !== family)].map(f => `"${f}"`).join(', ');
 
 /** @font-face rules so the bundled faces render in the app exactly as they embed. */

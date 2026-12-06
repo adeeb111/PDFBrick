@@ -13,12 +13,12 @@ describe('OCR languages', () => {
     for (const code of ['pan', 'fas', 'tha', 'heb', 'ell']) expect(OCR_LANGS.some(l => l[0] === code)).toBe(true);
   });
   it('reads a line in its own script\'s language', () => {
-    expect(ocrLangOf('ਅਸੀਂ ਅੱਜ')).toBe('pan+eng');
-    expect(ocrLangOf('امروز در تهران جلسه‌ای برگزار کردیم')).toBe('fas+eng');
-    expect(ocrLangOf('ہم نے آج لاہور میں')).toBe('urd+eng');
-    expect(ocrLangOf('عقدنا اليوم اجتماعا')).toBe('ara+eng');
-    expect(ocrLangOf('שלום עולם')).toBe('heb+eng');
-    expect(ocrLangOf('วันนี้')).toBe('tha+eng');
+    expect(ocrLangOf('ਅਸੀਂ ਅੱਜ')).toBe('pan');
+    expect(ocrLangOf('امروز در تهران جلسه‌ای برگزار کردیم')).toBe('fas');
+    expect(ocrLangOf('ہم نے آج لاہور میں')).toBe('urd');
+    expect(ocrLangOf('عقدنا اليوم اجتماعا')).toBe('ara');
+    expect(ocrLangOf('שלום עולם')).toBe('heb');
+    expect(ocrLangOf('วันนี้')).toBe('tha');
   });
   it('joins a line\'s Chinese or Japanese characters into one word, not across a gap or other words', () => {
     expect(joinCjk([w('我', 0), w('们', 11), w('今', 22), w('PDF', 40), w('天', 60)]).map(x => x.text)).toEqual(['我们今', 'PDF', '天']);

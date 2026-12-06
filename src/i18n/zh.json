@@ -6104,5 +6104,101 @@
   "Thai": "泰语",
   "Hebrew": "希伯来语",
   "Greek": "希腊语",
-  "The line is now an editable copy. When saved, the old words are taken out of the page.": "这一行现在是可编辑的副本。保存时，旧文字会从页面中移除。"
+  "Gujarati": "古吉拉特语",
+  "Odia": "奥里亚语",
+  "Malayalam": "马拉雅拉姆语",
+  "Kannada": "卡纳达语",
+  "Sinhala": "僧伽罗语",
+  "Khmer": "高棉语",
+  "Lao": "老挝语",
+  "Burmese": "缅甸语",
+  "Amharic": "阿姆哈拉语",
+  "Georgian": "格鲁吉亚语",
+  "Armenian": "亚美尼亚语",
+  "The line is now an editable copy. When saved, the old words are taken out of the page.": "这一行现在是可编辑的副本。保存时，旧文字会从页面中移除。",
+  "The old words were left under the new ones on a page where taking them out would have changed how it looks.": "在删除旧文字会改变外观的页面上，旧文字保留在新文字下方。",
+  "it was checked before saving and kept as it was ({why})": "保存前已检查，文件保持原样（{why}）",
+  "page {n} changed though nothing was done to it": "第 {n} 页没有改动却发生了变化",
+  "the saved file did not open": "保存的文件无法打开",
+  "the saved file had {n} pages, not {m}": "保存的文件有 {n} 页，而不是 {m} 页",
+  "Catalog": "目录",
+  "Document info": "文档信息",
+  "Encrypted": "已加密",
+  "Font Doctor": "字体医生",
+  "Font Doctor report: {name}": "字体医生报告：{name}",
+  "Letter table": "字符表",
+  "Metadata": "元数据",
+  "Names": "名称",
+  "No letter table": "无字符表",
+  "Not in the file": "不在文件中",
+  "Not used on the pages looked at.": "所查看的页面中未使用。",
+  "Object": "对象",
+  "Open a PDF to look at the objects it is made of.": "打开 PDF 查看它由哪些对象组成。",
+  "Open a PDF to see whether its words copy as they look, font by font.": "打开 PDF，逐个字体查看文字复制出来是否与显示一致。",
+  "Pick an object to see what it holds.": "选择一个对象查看其内容。",
+  "Pictures and forms": "图片和表单",
+  "Reading the fonts…": "正在读取字体…",
+  "Show the decoded content": "显示解码后的内容",
+  "Some shapes cannot be named. PDFBrick reads those lines from the page picture when you edit them.": "部分字形无法识别。编辑这些行时，PDFBrick 会从页面图像中读取。",
+  "Stream": "流",
+  "Structure": "结构",
+  "Tags": "标签",
+  "The file names some letters wrongly. PDFBrick reads them from the font itself.": "文件对部分字符的命名有误。PDFBrick 会直接从字体中读取。",
+  "This object is missing from the file.": "文件中缺少此对象。",
+  "Words copy as they look.": "文字复制出来与显示一致。",
+  "copies right": "复制正确",
+  "could not be decoded: {why}": "无法解码：{why}",
+  "named by PDFBrick": "由 PDFBrick 识别",
+  "not compressed": "未压缩",
+  "unsure": "不确定",
+  "{n} letters: {fix} named by PDFBrick, {bad} unsure": "{n} 个字符：{fix} 个由 PDFBrick 识别，{bad} 个不确定",
+  "{ok} of {n} letters copy right": "{n} 个字符中 {ok} 个复制正确",
+  "The first {n} page looked at.|The first {n} pages looked at.": {
+    "other": "已查看前 {n} 页。"
+  },
+  "pointed to {n} time|pointed to {n} times": {
+    "other": "被引用 {n} 次"
+  },
+  "saved {n} time|saved {n} times": {
+    "other": "已保存 {n} 次"
+  },
+  "{n} font is not in the file: other computers show a stand-in.|{n} fonts are not in the file: other computers show a stand-in.": {
+    "other": "{n} 个字体不在文件中：其他电脑会显示替代字体。"
+  },
+  "{n} more|{n} more": {
+    "other": "另外 {n} 个"
+  },
+  "{n} object|{n} objects": {
+    "other": "{n} 个对象"
+  },
+  "{n} unused object|{n} unused objects": {
+    "other": "{n} 个未使用的对象"
+  },
+  "Letters are stored in drawing order, so copied words come out jumbled. PDFBrick reads those lines from the page picture when you edit them.": "字符按绘制顺序存储，复制出的文字会错乱。编辑这些行时，PDFBrick 会从页面图像中读取。",
+  "Show in folder": "在文件夹中显示",
+  "A cross-reference stream: where each object is. PDFBrick reads it when opening the file.": "交叉引用流：记录每个对象的位置。PDFBrick 打开文件时会读取它。",
+  "Binary data, first bytes:": "二进制数据，前几个字节：",
+  "Changed by a later save: an earlier version is still in the file.": "后续保存已修改：旧版本仍在文件中。",
+  "Cross-reference stream": "交叉引用流",
+  "Deleted by a later save: readers skip it.": "后续保存已删除：阅读器会跳过它。",
+  "Font with no name": "无名字体",
+  "Fonts and pictures": "字体和图片",
+  "No text on the pages looked at: they are pictures or drawings. OCR makes pictures of text searchable.": "所查看的页面没有文字：都是图片或图形。OCR 可让图片中的文字可搜索。",
+  "Object stream": "对象流",
+  "Packed objects": "打包的对象",
+  "Picture: {kind}": "图片：{kind}",
+  "Standard font": "标准字体",
+  "This stream packs other objects; PDFBrick unpacks it when reading the file.": "此流打包了其他对象；PDFBrick 读取文件时会将其解开。",
+  "Type an object number, such as 12 or 12 0.": "请输入对象编号，例如 12 或 12 0。",
+  "Used by readers directly, not through a reference.": "阅读器直接使用，不经引用。",
+  "named by the trailer": "由文件尾引用",
+  "picture": "图片",
+  "too large to unpack here": "太大，无法在此解开",
+  "{n} byte in the file|{n} bytes in the file": {
+    "other": "文件中 {n} 字节"
+  },
+  "… {n} more page|… {n} more pages": {
+    "other": "… 另外 {n} 页"
+  },
+  "more than {n} MB": "超过 {n} MB"
 }

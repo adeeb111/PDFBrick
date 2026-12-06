@@ -11,10 +11,10 @@ const xelatex = [
 ];
 
 describe('mending a PDF\'s text', () => {
-  it('puts a page written in drawing order in reading order, leaving lines with a reph or a nasal sign for the eye', () => {
+  it('puts a page written in drawing order in reading order, every line of it left for the eye to read when opened', () => {
     const m = mendPage(xelatex);
     expect(m.lines).toEqual([xelatex[0], xelatex[1], 'ਅਸੀਂ ਅੱਜ ਅੰਮ੍ਰਿਤਸਰ ਵਿੱਚ ਮੀਟਿੰਗ ਕੀਤੀ।', 'நாங்கள் இன்று சென்னையில் கூட்டம்']);
-    expect([...m.left]).toEqual([0, 1]);
+    expect([...m.left].sort()).toEqual([0, 1, 2, 3]);
     expect(readingOrderOf(xelatex[0])).toBe('हमने आज दिल्ली में बैठक की और नई योजना पर चर्चा की।');
   });
   it('leaves text in reading order as it is', () => {
