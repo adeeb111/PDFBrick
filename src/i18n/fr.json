@@ -7311,5 +7311,12 @@
   "In this layout {name} is saved to Excel as plain cells.": "Dans cette disposition, {name} est enregistré dans Excel comme de simples cellules.",
   "Drawings here are not saved yet. Save or undo them first: going to a newer version would lose them.": "Des dessins ne sont pas encore enregistrés. Enregistrez-les ou annulez-les d’abord : passer à une version plus récente les ferait perdre.",
   "PDFBrick {version} is out, but its installer is not ready yet. Try again later.": "PDFBrick {version} est sorti, mais son programme d’installation n’est pas encore prêt. Réessayez plus tard.",
-  "Has an XFA form": "Contient un formulaire XFA"
+  "Has an XFA form": "Contient un formulaire XFA",
+  "{n} chart or linked picture whose contents are not in the file|{n} charts or linked pictures whose contents are not in the file": {
+    "one": "{n} graphique ou image liée dont le contenu n'est pas dans le fichier",
+    "many": "{n} graphiques ou images liées dont le contenu n'est pas dans le fichier",
+    "other": "{n} graphiques ou images liées dont le contenu n'est pas dans le fichier"
+  },
+  "The pen drawing and the attached files on this page stay in the notebook.": "Le dessin au stylo et les fichiers joints de cette page restent dans le carnet.",
+  "it is not a note PDFBrick can read, or it is too big": "ce n'est pas une note que PDFBrick peut lire, ou elle est trop volumineuse"
 }

@@ -6449,5 +6449,10 @@
   "In this layout {name} is saved to Excel as plain cells.": "使用此布局时，{name} 会以普通单元格保存到 Excel。",
   "Drawings here are not saved yet. Save or undo them first: going to a newer version would lose them.": "此处的绘图尚未保存。请先保存或撤销：转到较新的版本会丢失它们。",
   "PDFBrick {version} is out, but its installer is not ready yet. Try again later.": "PDFBrick {version} 已发布，但安装程序尚未就绪。请稍后再试。",
-  "Has an XFA form": "含有 XFA 表单"
+  "Has an XFA form": "含有 XFA 表单",
+  "{n} chart or linked picture whose contents are not in the file|{n} charts or linked pictures whose contents are not in the file": {
+    "other": "{n} 个图表或链接图片的内容不在文件中"
+  },
+  "The pen drawing and the attached files on this page stay in the notebook.": "此页的手写笔迹和附件仍保留在笔记本中。",
+  "it is not a note PDFBrick can read, or it is too big": "它不是 PDFBrick 能读取的笔记，或者太大"
 }

@@ -217,11 +217,11 @@ async function format(x: string) {
   if (x === 'mk:deck') {
     flush();
     const M = await import('../text/make'), head = page.title.trim() ? `<h1>${esc(page.title.trim())}</h1>` : '';
-    const pages = M.deckFromHtml(head + page.html);
+    const pages = M.deckFromHtml(head + page.html), stays = !!(page.ink?.length || page.files?.length);
     if (!pages.length) { toast(t('Give the page headings first: each heading becomes a slide.')); return; }
     close();
     await (await import('../office/newfile')).newPresentation(pages, { w: 960, h: 540 }, `${(page.title.trim() || t('Note')).replace(/[\\/:*?"<>|]/g, '_')}.pdf`);
-    toast(tn(pages.length, 'A deck of {n} slide was made from the headings.', 'A deck of {n} slides was made from the headings.'));
+    toast(tn(pages.length, 'A deck of {n} slide was made from the headings.', 'A deck of {n} slides was made from the headings.') + (stays ? ` ${t('The pen drawing and the attached files on this page stay in the notebook.')}` : ''));
     return;
   }
   ed.focus();
@@ -307,7 +307,7 @@ async function attach() {
     if (f.bytes.length > LIMITS.fileBytes) { toast(t('{name} is too big to keep in a notebook (256 MB at most).', { name: f.name }), 'bad'); continue; }
     if (filesOf(nb).length >= LIMITS.files) { toast(t('This notebook holds as many files as it can.'), 'bad'); break; }
     const id = uid('nf');
-    try { await be!.putFile(id, f.bytes); } catch { toast(t('The note could not be kept: this computer\'s storage for PDFBrick is full.'), 'bad'); return; }
+    try { await be!.putFile(id, f.bytes); } catch { toast(t('The note could not be kept: this computer\'s storage for PDFBrick is full.'), 'bad'); break; }
     (page.files ??= []).push({ id, name: f.name.replace(/[\\/]/g, '_').slice(0, LIMITS.name), size: f.bytes.length });
   }
   page.at = Date.now(); fillFiles(); void keep();
@@ -450,9 +450,10 @@ async function toWrite() {
   /* checklists go as lists with a ticked or empty box before each item */
   const d = new DOMParser().parseFromString(`<body>${page.html}</body>`, 'text/html');
   for (const ul of [...d.querySelectorAll('ul[data-check]')]) ul.replaceWith(...[...ul.children].map(li => { const p = d.createElement('p'); p.innerHTML = `${li.getAttribute('data-check') === '1' ? '☑' : '☐'} ${li.innerHTML}`; return p; }));
-  const body = d.body.innerHTML;
+  const body = d.body.innerHTML, stays = !!(page.ink?.length || page.files?.length);
   close();
   await nf.newDocument(undefined, sanitizeHtml(head + body, true), `${(page.title.trim() || t('Note')).replace(/[\\/:*?"<>|]/g, '_')}.pdf`);
+  if (stays) toast(t('The pen drawing and the attached files on this page stay in the notebook.'));
 }
 
 // ---------------------------------------------------------------- wiring

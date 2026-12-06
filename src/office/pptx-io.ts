@@ -366,7 +366,7 @@ const xfrmOf = (el: Element) => { const pr = [...el.children].find(c => c.localN
 
 /** turns and crops: by picture id, made when the pictures are made into PNG (picturesToPng); hidden: slides hidden in
  *  the show; turned: text boxes that open upright. */
-export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number }; slides: DPage[]; missing: number; unreadable: number; turns: Map<string, number>; crops: Map<string, [number, number, number, number]>; hidden: number; turned: number; /** which slides are hidden (indexes in slides) */ hiddenAt: number[] } {
+export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number }; slides: DPage[]; missing: number; unreadable: number; unseen: number; turns: Map<string, number>; crops: Map<string, [number, number, number, number]>; hidden: number; turned: number; /** which slides are hidden (indexes in slides) */ hiddenAt: number[] } {
   const z = safeUnzip(bytes);
   if (!z['ppt/presentation.xml']) throw new Error(t('it has no presentation part (ppt/presentation.xml): it is damaged or not a PowerPoint file'));
   const read = (p: string) => (z[p] ? strFromU8(z[p]) : '');
@@ -395,7 +395,7 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
   /* the slide parts in the order they are shown (for links between slides) */
   const slideOrder = ids.map(rid => { const t = pr.get(rid ?? ''); return t ? (t.startsWith('/') ? t.slice(1) : `ppt/${t.replace(/^\.\//, '')}`) : ''; }).filter(p => p && z[p]);
   const slides: DPage[] = [];
-  let missing = 0, unreadable = 0, hidden = 0, turned = 0;
+  let missing = 0, unreadable = 0, unseen = 0, hidden = 0, turned = 0;
   const hiddenAt: number[] = [];
   const turns = new Map<string, number>(), crops = new Map<string, [number, number, number, number]>();
   /* the deck's sections: the name of each, by the id of the slide it starts with */
@@ -446,7 +446,7 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
     const bgc = bgFill ? color(bgFill) : undefined;
     // a background picture (a photo or texture under the whole slide), from the part that sets it
     const bgBlip = bgFill ? byLocal(bgFill, 'blip')[0] : undefined;
-    if (bgBlip) { const saved = rels; rels = relsOf(bgPart); const src = media(bgBlip.getAttributeNS(R, 'embed') || bgBlip.getAttribute('r:embed')); rels = saved; if (src) page.pics.push({ id: `LY${uid('DP:')}`, x: 0, y: 0, w: size.w, h: size.h, src, lock: true }); }
+    if (bgBlip) { const saved = rels; rels = relsOf(bgPart); const src = media(bgBlip.getAttributeNS(R, 'embed') || bgBlip.getAttribute('r:embed')); rels = saved; if (src) page.pics.push({ id: `LYbg${uid('DP:')}`, x: 0, y: 0, w: size.w, h: size.h, src, lock: true }); }
     /* (marked, so saving back into the file keeps the slide's own background instead of drawing it as a shape) */
     if (bgc) page.covers.push({ id: `CV:bg${uid('CV:').slice(3)}`, x: 0, y: 0, w: size.w, h: size.h, fill: bgc });
     // a slide the show skips (hidden in PowerPoint) is counted, so the opening note can say so
@@ -503,7 +503,7 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
         // (a layout placeholder often has no place of its own either: then the master's; failing both, a usual box:
         // a title across the top, anything else below it, never a zero-width box that stacks one letter per line)
         const own = xfrmOf(el), inherited = !own && ph ? [phIn(layout, ph, true), phIn(master, ph, false)].map(e => e && xfrmOf(e)).find(e => e) ?? null : null, xf = own ?? inherited;
-        const box = !xf && ph ? (kind(ph.type) === 'title' ? [0.07, 0.05, 0.86, 0.16] : [0.07, 0.25, 0.86, 0.65]).map((v, i) => v * (i % 2 ? size.h : size.w)) : null;
+        const box = !xf && ph ? (kind(ph.type) === 'title' ? [0.07, 0.05, 0.86, 0.16] : ph.type === 'dt' ? [0.07, 0.92, 0.22, 0.05] : ph.type === 'ftr' ? [0.33, 0.92, 0.34, 0.05] : ph.type === 'sldNum' ? [0.71, 0.92, 0.22, 0.05] : [0.07, 0.25, 0.86, 0.65]).map((v, i) => v * (i % 2 ? size.h : size.w)) : null;
         const off = xf ? [...xf.children].find(c => c.localName === 'off') ?? null : null, ext = xf ? [...xf.children].find(c => c.localName === 'ext') ?? null : null;
         const X = box ? box[0] : Number(off?.getAttribute('x') ?? 0) / 12700, Y = box ? box[1] : Number(off?.getAttribute('y') ?? 0) / 12700, W = (box ? box[2] : Number(ext?.getAttribute('cx') ?? 0) / 12700) * k[0], H = (box ? box[3] : Number(ext?.getAttribute('cy') ?? 0) / 12700) * k[1];
         const [px, py] = tx(X, Y);
@@ -516,6 +516,8 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
           walk(el, (a, b) => [px + (a - cx) * kx, py + (b - cy) * ky], [kx, ky]);
         } else if (ln === 'pic') {
           const blip = first(el, 'blip'), src = media(blip?.getAttributeNS(R, 'embed') || blip?.getAttribute('r:embed') || null);
+          /* a picture that is only a link to a file elsewhere: not in this file, so not shown */
+          if (!src && blip && !(blip.getAttributeNS(R, 'embed') || blip.getAttribute('r:embed')) && (blip.getAttributeNS(R, 'link') || blip.getAttribute('r:link'))) unseen++;
           // a turned picture keeps its turn: it is turned when it is made into PNG (the page has no turned pictures)
           const rot = Number(xf?.getAttribute('rot') ?? 0) / 60000;
           // a cropped picture shows only the part kept (cut when it is made into PNG)
@@ -602,6 +604,8 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
             } else {
               const svg = z[cp] ? chartFromXml(read(cp), W, H) : null;
               if (svg) page.pics.push({ id: uid('DP:'), x: px, y: py, w: W, h: H, src: `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svg)))}` });
+              /* (its numbers are only in a workbook, not kept with the chart) */
+              else unseen++;
             }
           } else if (first(el, 'relIds')) {
             /* this frame's own drawing: its data part names it (dataModelExt relId); else the slide's first */
@@ -696,7 +700,7 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
     page.slide = path;
     slides.push(page);
   }
-  return { size, slides, missing, unreadable, turns, crops, hidden, turned, hiddenAt };
+  return { size, slides, missing, unreadable, unseen, turns, crops, hidden, turned, hiddenAt };
 }
 
 /** What saving back keeps whole, as PowerPoint wrote it (package.ts keeps the same): content wrapped for newer

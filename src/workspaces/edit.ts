@@ -117,7 +117,7 @@ export function mountEdit(el: HTMLElement) {
           <button class="tool press" data-pop="ccins" title="${esc(t('Form fields: text to fill in, a list to choose from, a date or a check box'))}">${ic('<rect x="3" y="7" width="18" height="10" rx="1.5"/><path d="M7 12h6M16 11l1.5 1.5L19 11"/>')}${esc(t('Field'))}</button>
           <button class="tool press" data-cmd="blocks" aria-haspopup="menu" title="${esc(t('Text blocks: keep text you use often (a signature, an address) and put it in any document'))}">${ic('<rect x="4" y="4" width="16" height="6" rx="1"/><rect x="4" y="14" width="10" height="6" rx="1"/><path d="M18 14v6M15 17h6"/>')}${esc(t('Blocks'))}</button>
           <button class="tool press" data-cmd="chart" title="${esc(t('Chart from Excel: pick a spreadsheet, the cells and the kind of chart'))}">${ic('<path d="M4 20V10M10 20V4M16 20v-7M3 20h18"/>')}${esc(t('Chart'))}</button>
-          <button class="tool press" data-cmd="review" aria-haspopup="menu" title="${esc(t('Review: comments, notes and tracked changes'))}">${ic('<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>')}${esc(t('Review'))}</button>
+          <button class="tool press doconly" data-cmd="review" aria-haspopup="menu" title="${esc(t('Review: comments, notes and tracked changes'))}">${ic('<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>')}${esc(t('Review'))}</button>
           <button class="tool press" data-cmd="mark" aria-haspopup="menu" title="${esc(t('Confidential, Internal only, Draft and more across every page; or a watermark, stamp, header or footer'))}">${ic('<path d="M5 19 19 5"/><path d="M4 9V5h4M20 15v4h-4"/>')}${esc(t('Mark'))}</button>
           <button class="tool press" data-cmd="pagecolor" aria-haspopup="menu" title="${esc(t('A soft colour on every page; Print can leave it out'))}">${ic('<rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M5 15h14"/>')}${esc(t('Colour'))}</button>
           <button class="tool press" data-cmd="pdftext" data-state="pick" title="${esc(t('Click text on the page to change it'))}">${ic('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/>')}${esc(t('Edit PDF text'))}</button>
@@ -1269,6 +1269,8 @@ async function slideTool(kind: string, v: string) {
     const all = !!root.querySelector<HTMLInputElement>('.pop [data-bgall]')?.checked, n = controller.current(docId()).pageCount;
     const put = (q: DPage, i: number) => {
       q.covers = q.covers.filter(c => !c.id.startsWith('CV:bg'));
+      /* (a picture background would lie over the colour; the saved file has the colour in its place) */
+      if (v !== 'none') q.pics = q.pics.filter(p => !p.id.startsWith('LYbg'));
       if (v !== 'none') { const z = slideSize(); void i; q.covers.unshift({ id: `CV:bg${Math.random().toString(36).slice(2, 8)}`, x: 0, y: 0, w: z.w, h: z.h, fill: v }); }
     };
     if (all) drawings.changeMany(docId(), [...Array(n).keys()], put); else change(q => put(q, state.currentPage));
@@ -1298,6 +1300,7 @@ async function applyDesign(name: string) {
     /* (text from the master or kept as PowerPoint wrote it is left as it is) */
     for (const f of q.frames) if (!/^(LY|KP)/.test(f.id)) f.html = S.themeHtml(f.html, th);
     q.covers = q.covers.filter(c => !c.id.startsWith('CV:bg'));
+    q.pics = q.pics.filter(p => !p.id.startsWith('LYbg'));
     q.covers.unshift({ id: `CV:bg${Math.random().toString(36).slice(2, 8)}`, x: 0, y: 0, w: z.w, h: z.h, fill: th.bg });
     if (i === 0) q.theme = { ...th, ...(q.theme?.footer !== undefined ? { footer: q.theme.footer } : {}), ...(q.theme?.numbers ? { numbers: true } : {}) };
   });
@@ -1367,7 +1370,7 @@ async function duplicateSlide() {
   /* the copy is made from the slide as it is after the move (its jumps to other slides already point where they go) */
   const src = structuredClone(drawings.page(id, at - 1));
   /* every item gets a new id (a background stays one), and builds point at the new ids */
-  const ren = new Map<string, string>(), fresh = (old: string) => { const keep = /^(CV:bg|FT:[nt]?|LY|KP)/.exec(old)?.[0] ?? `${old.split(':')[0]}:`; const n = `${keep}${Math.random().toString(36).slice(2, 10)}`; ren.set(old, n); return n; };
+  const ren = new Map<string, string>(), fresh = (old: string) => { const keep = /^(CV:bg|FT:[nt]?|LYbg|LY|KP)/.exec(old)?.[0] ?? `${old.split(':')[0]}:`; const n = `${keep}${Math.random().toString(36).slice(2, 10)}`; ren.set(old, n); return n; };
   for (const k of ['frames', 'pics', 'covers', 'boxes', 'texts', 'ink', 'tables', 'notes'] as const) for (const it of src[k] as { id: string }[]) it.id = fresh(it.id);
   src.links = src.links.map(l => ({ ...l, id: fresh(l.id), a: ren.get(l.a) ?? l.a, b: ren.get(l.b) ?? l.b }));
   if (src.builds) src.builds = src.builds.map(b => ({ ...b, ids: b.ids.map(i => ren.get(i) ?? i) }));
@@ -1908,10 +1911,13 @@ function replaceAll() {
   const re = findPattern(text, { matchCase: on('case'), whole: on('whole'), wild: on('wild') });
   if (!re) { toast(t('Type some words besides * to find.')); return; }
   let n = 0;
+  const changed = new Map<number, DPage>();
   for (const [i, p] of drawings.allPages(docId())) {
     const next = structuredClone(p), k = replaceInPage(next, re, rep);
-    if (k) { n += k; drawings.change(docId(), i, q => Object.assign(q, next)); }
+    if (k) { n += k; changed.set(i, next); }
   }
+  /* (all pages are one undo step) */
+  drawings.changeMany(docId(), [...changed.keys()], (q, i) => Object.assign(q, changed.get(i)));
   toast(n ? tn(n, 'Replaced {n} time. Ctrl+Z undoes it.', 'Replaced {n} times. Ctrl+Z undoes it.') : t('"{text}" was not found in the text made here. To change the PDF\'s own text, click a line and type.', { text }));
   if (n) refresh('doc');
 }

@@ -43,6 +43,7 @@ async function draw(name: string, bytes: Uint8Array, notes: string[]): Promise<U
     if (!p.slides.length) throw new Error(p.missing ? t('none of its slides could be read (the file is damaged)') : t('there are no slides in it (the file may be damaged)'));
     const lostPics = p.unreadable + await picturesToPng(p.slides, p.turns, p.crops);
     if (lostPics) notes.push(tn(lostPics, '{n} picture in a format PDFBrick cannot show (such as EMF or WMF drawings)', '{n} pictures in a format PDFBrick cannot show (such as EMF or WMF drawings)'));
+    if (p.unseen) notes.push(tn(p.unseen, '{n} chart or linked picture whose contents are not in the file', '{n} charts or linked pictures whose contents are not in the file'));
     if (p.missing) notes.push(tn(p.missing, '{n} slide is missing from {name} (it may be damaged); the PDF has the rest.', '{n} slides are missing from {name} (it may be damaged); the PDF has the rest.', { name }));
     // hidden slides are left out, as PowerPoint leaves them out of its PDF (unless every slide is hidden)
     const shown = p.hiddenAt.length < p.slides.length ? p.slides.filter((_, i) => !p.hiddenAt.includes(i)) : p.slides;

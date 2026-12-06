@@ -264,7 +264,8 @@ export async function importNotes(list: { name: string; bytes: Uint8Array }[], n
         continue;
       }
       top = null;
-      add(t('Imported'), await onePage(f.name, f.bytes, () => null, files));
+      const one = await onePage(f.name, f.bytes, () => null, files);
+      if (one) add(t('Imported'), one); else failed(f.name, new Error(t('it is not a note PDFBrick can read, or it is too big')));
     } catch (e) { failed(f.name, e); }
   }
   if (refused) notes.push(t('A notebook holds up to {n} pages; the rest were left out.', { n: LIMITS.pages }));
