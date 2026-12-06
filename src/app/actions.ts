@@ -29,7 +29,9 @@ export async function savedElsewhere(docId: string) { if (!controller.isDirty(do
 /** The PDF the tab was opened from or saved to, or the file a restored crash copy came from. */
 export const fileOf = (docId: string) => savedAt.get(docId) ?? recoveredFrom.get(docId);
 /** The tab no longer belongs to the PDF it was opened from or saved to (it was saved as another file). */
-export function leaveFile(docId: string) { savedAt.delete(docId); fileKeys.delete(docId); stamps.delete(docId); recoveredFrom.delete(docId); }
+/** Tabs opened from a PDF (in the browser, which has no path to keep): Save gives a PDF back, not a Word file. */
+const openedPdf = new Set<string>();
+export function leaveFile(docId: string) { openedPdf.delete(docId); savedAt.delete(docId); fileKeys.delete(docId); stamps.delete(docId); recoveredFrom.delete(docId); }
 
 const PICTURE = /\.(png|jpe?g)$/i;
 
@@ -144,6 +146,7 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
       // a file that needs a password to open is never copied in plain form to the crash copies
       if (unlocked && passwordOpened.has(unlocked)) locked.add(id);
       if (unlocked) wasEncrypted.add(id);
+      if (!isTauri() && f === given && /\.pdf$/i.test(f.name)) openedPdf.add(id);
       drawings.load(id, await readDrawings(unlocked ?? f.bytes));
       drawings.loadStates(id, await readStates(unlocked ?? f.bytes));
       state.activeDoc = id; state.atStart = false; state.currentPage = 0; state.selection = [];
@@ -360,11 +363,12 @@ export async function saveActive(as = false): Promise<boolean> {
   /* a Word or PowerPoint file opened from disk is saved back into it, as Word or PowerPoint (Ctrl+Shift+S still makes a
      PDF); it falls through to a PDF only when the work can no longer be one (office/saveas.ts saveBack) */
   if (!as && isTauri()) {
-    if (originOf(id)) { const { saveBack } = await import('../office/saveas'); if (await saveBack(id)) { refresh('chrome', 'status'); return true; } if (originOf(id)) return false; }
+    /* (the tab keeps its file until the PDF is saved: a Save as left without an answer changes nothing) */
+    if (originOf(id)) { const S = await import('../office/saveas'); if (await S.canSaveBack(id)) { const ok = await S.saveBack(id); if (ok) refresh('chrome', 'status'); return ok; } }
   }
   /* a Write document from no file (new, or a letter or report template) is a Word document: Ctrl+S saves it as one */
   /* (one opened from a PDF of its own is saved back into that PDF) */
-  if (!as && !originOf(id) && !savedAt.has(id) && !recoveredFrom.has(id)) {
+  if (!as && !originOf(id) && !savedAt.has(id) && !recoveredFrom.has(id) && !openedPdf.has(id)) {
     const { flowFrame } = await import('../office/flow');
     if (flowFrame(drawings.allPages(id).get(0))) { const { saveNewWord } = await import('../office/saveas'); const ok = await saveNewWord(id); if (ok) refresh('chrome', 'status'); return ok; }
   }
@@ -411,7 +415,7 @@ export async function savePdf(id: string, as: boolean, place?: Place): Promise<b
     /* once saved as a PDF of its own, the tab is named for that file, not the Office file it came from (final review P2-2) */
     if (wrote.path) shownNames.delete(id);
     /* a Word or PowerPoint file saved as a PDF in Save as: the tab is now that PDF, and Ctrl+S saves into it */
-    if (place && wrote.path && originOf(id)) forgetOrigin(id);
+    if (wrote.path && originOf(id) && (place || !(await (await import('../office/saveas')).canSaveBack(id)))) forgetOrigin(id);
     toast(wrote.path ? t('Saved to {path}.', { path: wrote.path }) : t('Saved.'));
     refresh('chrome', 'status');
     return true;

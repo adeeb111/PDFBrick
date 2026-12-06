@@ -6446,5 +6446,6 @@
   "{names} has filters, grouping or calculations that only Excel can work out, so it was left as it is.": "{names} 含有只有 Excel 才能计算的筛选、分组或计算，因此保持原样。",
   "{name} has filters, grouping or calculations from Excel that this layout replaces. Apply it?": "{name} 含有来自 Excel 的筛选、分组或计算，此布局会将其取代。要应用吗？",
   "In this layout {name} is saved to Excel as plain cells, no longer a pivot table. Apply it?": "使用此布局时，{name} 会以普通单元格保存到 Excel，不再是数据透视表。要应用吗？",
-  "In this layout {name} is saved to Excel as plain cells.": "使用此布局时，{name} 会以普通单元格保存到 Excel。"
+  "In this layout {name} is saved to Excel as plain cells.": "使用此布局时，{name} 会以普通单元格保存到 Excel。",
+  "Drawings here are not saved yet. Save or undo them first: going to a newer version would lose them.": "此处的绘图尚未保存。请先保存或撤销：转到较新的版本会丢失它们。"
 }

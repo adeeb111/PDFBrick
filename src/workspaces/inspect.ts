@@ -177,7 +177,12 @@ function history(body: HTMLElement) {
   body.onclick = e => {
     const el = e.target as HTMLElement;
     const restore = el.closest<HTMLElement>('[data-restore]')?.dataset.restore, cmp = el.closest<HTMLElement>('[data-cmp]')?.dataset.cmp;
-    if (restore) { if (!controller.restore(d.id, Number(restore))) { toast(t('A change is still running on this file; try again when it finishes.')); return; } toast(t('Went back to that version. Newer versions are still in the list.')); history(body); }
+    if (restore) void (async () => {
+      const office = !!(await (await import('../app/actions')).officeKindOf(d.id));
+      if (!(await (await import('../draw/commit')).goToVersion(d.id, Number(restore), office))) return;
+      toast(t('Went back to that version. Newer versions are still in the list.'));
+      if (body.isConnected && state.activeDoc === d.id) history(body);
+    })().catch(err => toast((err as Error).message, 'bad'));
     if (cmp) { const r = d.revisions.find(x => x.id === Number(cmp))!; compareWith({ name: `${r.label} (${timeOfDay(r.at)})`, bytes: r.bytes }, { name: t('Now'), bytes: controller.current(d.id).bytes }); }
   };
   void savedVersions(body, d.revisions[0].bytes, d.name);
@@ -220,7 +225,7 @@ async function savedVersions(body: HTMLElement, bytes: Uint8Array, name: string)
     const blob = await thumbOf(i === all.length - 1 ? bytes : cut(i)).catch(() => null);
     if (!el?.isConnected) return;
     if (blob) el.src = keepUrl(URL.createObjectURL(blob), 'thumb');
-    else el.replaceWith(Object.assign(document.createElement('span'), { className: 'pill off', textContent: t('Does not open') }));
+    else { el.closest('li')?.querySelectorAll('button').forEach(b => b.remove()); el.replaceWith(Object.assign(document.createElement('span'), { className: 'pill off', textContent: t('Does not open') })); }
   }
 }
 

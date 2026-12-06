@@ -7308,5 +7308,6 @@
   "{names} has filters, grouping or calculations that only Excel can work out, so it was left as it is.": "{names} tiene filtros, agrupaciones o cálculos que solo Excel puede resolver, así que se dejó como está.",
   "{name} has filters, grouping or calculations from Excel that this layout replaces. Apply it?": "{name} tiene filtros, agrupaciones o cálculos de Excel que este diseño reemplaza. ¿Aplicarlo?",
   "In this layout {name} is saved to Excel as plain cells, no longer a pivot table. Apply it?": "Con este diseño, {name} se guarda en Excel como celdas normales y deja de ser una tabla dinámica. ¿Aplicarlo?",
-  "In this layout {name} is saved to Excel as plain cells.": "Con este diseño, {name} se guarda en Excel como celdas normales."
+  "In this layout {name} is saved to Excel as plain cells.": "Con este diseño, {name} se guarda en Excel como celdas normales.",
+  "Drawings here are not saved yet. Save or undo them first: going to a newer version would lose them.": "Hay dibujos sin guardar. Guárdalos o deshazlos primero: al ir a una versión más reciente se perderían."
 }

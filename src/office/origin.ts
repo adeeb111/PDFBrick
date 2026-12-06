@@ -123,7 +123,7 @@ const slideSigs = new Map<string, Map<string, string>>();
    own, written back on their own, so changing them leaves the slide itself as the file's own) */
 /* (a long text, a picture's data, stands in as its length and a hash, so 200 slides sharing a master's logo do not
    make 200 copies of it) */
-const short = (t: string) => { if (t.length <= 512) return t; let h = 0; const step = t.length > 200000 ? 7 : 1; for (let i = 0; i < t.length; i += step) h = (h * 31 + t.charCodeAt(i)) | 0; return `#${t.length}:${h}:${t.slice(-64)}`; };
+const short = (t: string) => { if (t.length <= 512) return t; let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return `#${t.length}:${h}:${t.slice(-64)}`; };
 const canon = (v: unknown): unknown => (typeof v === 'string' ? short(v) : Array.isArray(v) ? v.map(canon) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v as object).sort().filter(k => (v as Record<string, unknown>)[k] !== undefined).map(k => [k, canon((v as Record<string, unknown>)[k])])) : v);
 /* (the slide master's own texts are left out too: a change to them is saved into the master, not the slide; so are the
    deck's sections and design and the rehearsed time, kept outside the slide, and the number PowerPoint works out) */
@@ -192,6 +192,9 @@ export async function writeBack(o: Origin, bytes: Uint8Array): Promise<boolean> 
 /** Saves `bytes` as the file the work came from: over it, or as a copy beside it (the Save as dialog, in its folder).
  *  True when saved. */
 export async function saveOffice(o: Origin, bytes: Uint8Array, lost: string[] | undefined): Promise<boolean> {
+  /* looked at before it can take the file's place */
+  const bad = (await import('./check-package')).brokenPart(bytes, o.kind);
+  if (bad) { toast(t('Not saved: {reason}', { reason: t('it was checked before saving and kept as it was ({why})', { why: bad }) }), 'bad'); return false; }
   const where = await whereToSave(o, lost);
   if (!where) return false;
   if (where === 'over' && await writeBack(o, bytes)) return true;
