@@ -6433,5 +6433,7 @@
   "Use an https:// address, or one on this PC or your network.": "请使用 https:// 地址，或本机、本网络上的地址。",
   "Uses: {n} word where the cursor is|Uses: {n} words where the cursor is": {
     "other": "使用：光标处的 {n} 个词"
-  }
+  },
+  "Some page content was too large to check in full": "部分页面内容太大，未能完整检查",
+  "A quick check, not a PDF/A or PDF/X certification.": "这是快速检查，并非 PDF/A 或 PDF/X 认证。"
 }

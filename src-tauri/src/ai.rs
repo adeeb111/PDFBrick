@@ -75,12 +75,47 @@ pub async fn ai_has_key(provider: String) -> bool {
     tauri::async_runtime::spawn_blocking(move || keyring::Entry::new(SERVICE, &provider).and_then(|e| e.get_password()).map(|k| !k.is_empty()).unwrap_or(false)).await.unwrap_or(false)
 }
 
+/// The addresses the person allowed for Local and Custom AI, in the app's data folder (scheme, host and port).
+fn approved_store(app: &tauri::AppHandle) -> Option<std::path::PathBuf> {
+    use tauri::Manager;
+    let dir = app.path().app_data_dir().ok()?;
+    std::fs::create_dir_all(&dir).ok()?;
+    Some(dir.join("ai-addresses.json"))
+}
+/// Held while the person is asked, so two requests at once ask once.
+static ASKING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// Whether the person allowed this address. A Local or Custom address can be anything the page names, so the first
+/// request to each one asks in a window of the system's own, which the page cannot answer: without it, a script in the
+/// page could send the Custom key, or the document's text, anywhere, or read pages on the local network.
+fn approved(app: &tauri::AppHandle, u: &url::Url) -> bool {
+    let origin = u.origin().ascii_serialization();
+    let _g = ASKING.lock().unwrap_or_else(|e| e.into_inner());
+    let store = approved_store(app);
+    let mut list: Vec<String> = store.as_ref().and_then(|s| std::fs::read_to_string(s).ok()).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    if list.contains(&origin) { return true; }
+    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+    let yes = app.dialog()
+        .message(format!("Let PDFBrick send text to {origin}?\n\nSay yes only if this is the AI model you set up in Settings ▸ Intelligence."))
+        .title("PDFBrick")
+        .kind(MessageDialogKind::Warning)
+        .buttons(MessageDialogButtons::OkCancelCustom("Allow".into(), "Don't allow".into()))
+        .blocking_show();
+    if yes {
+        list.push(origin);
+        if list.len() > 50 { list.remove(0); }
+        if let (Some(s), Ok(j)) = (store, serde_json::to_string(&list)) { let _ = std::fs::write(s, j); }
+    }
+    yes
+}
+
 /// One request to the chosen model: the page's JSON body, sent with the key from the keychain. The reply's text.
 #[tauri::command]
-pub async fn ai_request(provider: String, url: String, body: String, method: Option<String>) -> Result<String, String> {
+pub async fn ai_request(app: tauri::AppHandle, provider: String, url: String, body: String, method: Option<String>) -> Result<String, String> {
     let Some(target) = allowed(&provider, &url) else { return Err(if provider == "local" { "Only a model on this PC or this network can be used in Local AI mode.".into() } else { "PDFBrick only sends to the provider you chose.".into() }) };
     if body.len() > MAX_BODY { return Err("The text is too long to send.".into()); }
     tauri::async_runtime::spawn_blocking(move || {
+        if matches!(provider.as_str(), "local" | "custom") && !approved(&app, &target) { return Err("Not sent: that address was not allowed.".to_string()); }
         let (_, sign) = self::provider(&provider).unwrap();
         let key = keyring::Entry::new(SERVICE, &provider).and_then(|e| e.get_password()).ok();
         if key.is_none() && !matches!(provider.as_str(), "local" | "custom") { return Err("No key is saved for this provider. Add it in Settings ▸ Intelligence.".to_string()); }
@@ -97,7 +132,10 @@ pub async fn ai_request(provider: String, url: String, body: String, method: Opt
                 String::from_utf8(b).map_err(|_| "The model's answer was not text.".to_string())
             }
             Err(ureq::Error::Status(code, r)) => {
-                let text = r.into_string().unwrap_or_default();
+                /* (an error's text is shown cut short, so only its start is read) */
+                let mut b = Vec::new();
+                let _ = std::io::Read::read_to_end(&mut std::io::Read::take(r.into_reader(), 4096), &mut b);
+                let text = String::from_utf8_lossy(&b).into_owned();
                 let short: String = text.chars().take(400).collect();
                 Err(match code { 401 | 403 => "The key was refused. Check it in Settings ▸ Intelligence.".to_string(), 429 => "The provider says too many requests, or the account is out of credit. Try again later.".to_string(), _ => format!("The model answered {code}: {short}") })
             }

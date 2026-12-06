@@ -8588,5 +8588,7 @@
     "few": "يستخدم: {n} كلمات عند المؤشر",
     "many": "يستخدم: {n} كلمات عند المؤشر",
     "other": "يستخدم: {n} كلمات عند المؤشر"
-  }
+  },
+  "Some page content was too large to check in full": "بعض محتوى الصفحات كان أكبر من أن يُفحص كاملًا",
+  "A quick check, not a PDF/A or PDF/X certification.": "فحص سريع، وليس شهادة PDF/A أو PDF/X."
 }

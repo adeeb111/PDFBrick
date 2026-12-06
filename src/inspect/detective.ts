@@ -1,8 +1,9 @@
 // PDF Detective: what is inside a PDF besides what you see. Everything is read, nothing is run.
 import { ART_KEYS } from '../draw/pdf';
-import { PDFDocument, PDFName, PDFDict, PDFArray, PDFRawStream, PDFNumber, PDFRef, PDFString, PDFHexString, decodePDFRawStream } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFDict, PDFArray, PDFRawStream, PDFNumber, PDFRef, PDFString, PDFHexString } from 'pdf-lib';
 import type { Renderer } from '../engine/pdfium';
 import { scanPage } from '../core/content';
+import { decodeCapped } from './stream';
 import { t, tn, currentLang } from '../i18n/i18n';
 
 export type Level = 'ok' | 'note' | 'warn';
@@ -142,7 +143,7 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
   // an XFA form carries its own scripts, in its XML
   if (xfa && acro instanceof PDFDict) {
     const x = acro.lookup(PDFName.of('XFA')), parts = x instanceof PDFArray ? x.asArray().map(p => (p instanceof PDFRef ? ctx.lookup(p) : p)) : [x];
-    for (const p of parts) if (p instanceof PDFRawStream) { try { js += (new TextDecoder('latin1').decode(decodePDFRawStream(p).decode()).match(/<script\b/gi) ?? []).length; } catch { /* not readable */ } }
+    for (const p of parts) if (p instanceof PDFRawStream) { try { js += (new TextDecoder('latin1').decode(decodeCapped(p, 32 << 20).bytes).match(/<script\b/gi) ?? []).length; } catch { /* not readable */ } }
   }
   act.push({ level: js ? 'warn' : 'ok', title: js ? tn(js, 'JavaScript: {n} script', 'JavaScript: {n} scripts') : t('No JavaScript'), detail: js ? t('Scripts can run when the file opens or when you click. PDFBrick never runs them. Secure Export removes them.') : launch || media ? t('No scripts, but other actions are listed below.') : t('Nothing in the file can run code.') });
 

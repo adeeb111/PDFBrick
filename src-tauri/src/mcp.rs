@@ -6,7 +6,7 @@
 // confirm: true.
 
 use serde_json::{json, Map, Value};
-use std::io::{BufRead, Write};
+use std::io::{BufRead, Read, Write};
 use std::path::PathBuf;
 use std::collections::HashMap;
 use std::process::{Child, Command, Stdio};
@@ -16,6 +16,20 @@ use std::time::{Duration, Instant};
 const PROTOCOL: &str = "2025-06-18";
 /// The most of a text read back in one answer (an AI app's context is limited too).
 const MAX_TEXT: usize = 200_000;
+/// Tool calls run at once: more are refused until one ends, so a burst of calls cannot use up the PC's memory.
+const MAX_RUNNING: usize = 2;
+/// The longest message taken from the AI app (a call names a few paths and settings).
+const MAX_MESSAGE: usize = 1 << 20;
+static BUSY: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+/// A place taken among the MAX_RUNNING; given back when dropped.
+struct Slot;
+impl Slot {
+    fn take() -> Option<Slot> {
+        use std::sync::atomic::Ordering::SeqCst;
+        BUSY.fetch_update(SeqCst, SeqCst, |n| (n < MAX_RUNNING).then_some(n + 1)).ok().map(|_| Slot)
+    }
+}
+impl Drop for Slot { fn drop(&mut self) { BUSY.fetch_sub(1, std::sync::atomic::Ordering::SeqCst); } }
 /// Protocol versions this server speaks; any other asked for is answered with the newest.
 const VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
 /// Settings that are the command line's own, never a tool's: a call may not set them through `settings`.
@@ -73,7 +87,9 @@ fn pdfbrick(args: &[String], limit: Duration) -> (String, bool) {
     let exe = match std::env::current_exe() { Ok(e) => e, Err(e) => return (format!("PDFBrick could not be found: {e}"), false) };
     let dir = std::env::temp_dir().join(format!("pdfbrick-mcp-out-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0)));
     let (out_path, err_path) = (dir.with_extension("out"), dir.with_extension("err"));
-    let (Ok(out), Ok(err)) = (std::fs::File::create(&out_path), std::fs::File::create(&err_path)) else { return ("no room to run PDFBrick".into(), false) };
+    /* (new files only: never one someone placed there first, such as a link to another file) */
+    let fresh = |p: &PathBuf| std::fs::OpenOptions::new().write(true).create_new(true).open(p);
+    let (Ok(out), Ok(err)) = (fresh(&out_path), fresh(&err_path)) else { return ("no room to run PDFBrick".into(), false) };
     let child = match Command::new(exe).args(args).stdin(Stdio::null()).stdout(out).stderr(err).spawn() { Ok(c) => c, Err(e) => return (format!("PDFBrick could not run: {e}"), false) };
     let pid = child.id();
     RUNNING.lock().unwrap().get_or_insert_with(HashMap::new).insert(pid, child);
@@ -158,7 +174,12 @@ fn call(name: &str, a: &Map<String, Value>) -> (String, bool) {
                 }
             }
             for w in strings(a.get("with")) { if !path_ok(&w) { return ("with must be full paths".into(), false); } args.push("--with".into()); args.push(w); }
-            if !s("output").is_empty() { if !path_ok(&s("output")) { return ("output must be a full path".into(), false); } args.push("-o".into()); args.push(s("output")); }
+            if !s("output").is_empty() {
+                if !path_ok(&s("output")) { return ("output must be a full path".into(), false); }
+                /* a call never writes over a file that is there: a new name, or a folder (where a taken name gets " (2)") */
+                if std::path::Path::new(&s("output")).is_file() { return ("output is a file that is already there: give a new name, or a folder".into(), false); }
+                args.push("-o".into()); args.push(s("output"));
+            }
             if a.get("confirm").and_then(|v| v.as_bool()) == Some(true) { args.push("--yes".into()); }
             args.push("--timeout".into()); args.push("15m".into());
             pdfbrick(&args, Duration::from_secs(16 * 60))
@@ -198,6 +219,9 @@ pub fn answer(msg: &Value) -> Option<Value> {
             if !NAMES.contains(&name) { return Some(error(id, -32602, &format!("PDFBrick has no tool called {name}"))); }
             let empty = Map::new();
             let args = msg.pointer("/params/arguments").and_then(|v| v.as_object()).unwrap_or(&empty);
+            let Some(_slot) = Slot::take() else {
+                return Some(json!({ "jsonrpc": "2.0", "id": id, "result": { "content": [{ "type": "text", "text": format!("PDFBrick is already running {MAX_RUNNING} tools. Try again when one has finished.") }], "isError": true } }));
+            };
             let (text, ok) = call(name, args);
             json!({ "content": [{ "type": "text", "text": if text.is_empty() { if ok { "Done.".to_string() } else { "It did not work.".to_string() } } else { text } }], "isError": !ok })
         }
@@ -208,16 +232,46 @@ pub fn answer(msg: &Value) -> Option<Value> {
 
 /// Reads messages until the AI app closes the connection. Each tool call runs on its own thread, so ping and other
 /// calls are answered meanwhile; answers are written one whole line at a time.
+/// Takes away what an earlier run left in the temporary folder (it ended before it could, a crash or a power cut).
+fn sweep_left_behind() {
+    let Ok(dir) = std::fs::read_dir(std::env::temp_dir()) else { return };
+    let hour = Duration::from_secs(3600);
+    for e in dir.flatten() {
+        if !e.file_name().to_string_lossy().starts_with("pdfbrick-mcp-") { continue; }
+        let old = e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age > hour);
+        if !old { continue; }
+        let p = e.path();
+        let _ = if p.is_dir() { std::fs::remove_dir_all(&p) } else { std::fs::remove_file(&p) };
+    }
+}
+
+/// One line from the AI app, at most MAX_MESSAGE long (a longer one is read to its end and dropped: Some(None)).
+/// None when the connection is closed.
+fn next_line(input: &mut impl BufRead) -> Option<Option<String>> {
+    let mut buf = Vec::new();
+    let n = input.by_ref().take(MAX_MESSAGE as u64 + 1).read_until(b'\n', &mut buf).ok()?;
+    if n == 0 { return None; }
+    if buf.len() > MAX_MESSAGE && buf.last() != Some(&b'\n') {
+        let mut rest = Vec::new();
+        loop { rest.clear(); match input.by_ref().take(1 << 16).read_until(b'\n', &mut rest) { Ok(0) | Err(_) => return None, Ok(_) if rest.last() == Some(&b'\n') => break, Ok(_) => {} } }
+        return Some(None);
+    }
+    Some(Some(String::from_utf8_lossy(&buf).into_owned()))
+}
+
 pub fn serve() -> ! {
+    sweep_left_behind();
     let out = Arc::new(Mutex::new(std::io::stdout()));
     let say = |out: &Arc<Mutex<std::io::Stdout>>, r: Value| { let mut o = out.lock().unwrap(); let _ = writeln!(o, "{r}").and_then(|_| o.flush()); };
-    for line in std::io::stdin().lock().lines() {
-        let Ok(line) = line else { break };
+    let mut input = std::io::stdin().lock();
+    while let Some(line) = next_line(&mut input) {
+        let Some(line) = line else { say(&out, error(Value::Null, -32600, "message too large")); continue };
         if line.trim().is_empty() { continue; }
         match serde_json::from_str::<Value>(&line) {
             Err(e) => say(&out, error(Value::Null, -32700, &format!("not JSON: {e}"))),
             Ok(Value::Array(_)) => say(&out, error(Value::Null, -32600, "batches are not taken")),
-            Ok(msg) if msg.get("method").and_then(|m| m.as_str()) == Some("tools/call") => {
+            /* (when every place is taken the call is refused here, without a thread) */
+            Ok(msg) if msg.get("method").and_then(|m| m.as_str()) == Some("tools/call") && BUSY.load(std::sync::atomic::Ordering::SeqCst) < MAX_RUNNING => {
                 let out = out.clone();
                 std::thread::spawn(move || { if let Some(r) = answer(&msg) { say(&out, r); } });
             }
@@ -250,6 +304,24 @@ mod tests {
         assert_eq!(answer(&json!({ "jsonrpc": "2.0", "id": 7, "method": "initialize", "params": { "protocolVersion": "1999-01-01" } })).unwrap()["result"]["protocolVersion"], PROTOCOL);
     }
     #[test]
+    fn at_most_two_tools_at_once() {
+        /* (other tests may hold a place for a moment, so this counts what it got rather than expecting two) */
+        let mut got = Vec::new();
+        while let Some(s) = Slot::take() { got.push(s); assert!(got.len() <= MAX_RUNNING); }
+        assert!(Slot::take().is_none());
+        drop(got);
+        assert!(Slot::take().is_some());
+    }
+    #[test]
+    fn a_huge_message_is_dropped_and_the_next_is_read() {
+        let mut data = vec![b'x'; MAX_MESSAGE + 10];
+        data.extend_from_slice(b"\n{\"a\":1}\n");
+        let mut r = std::io::Cursor::new(data);
+        assert_eq!(next_line(&mut r), Some(None));
+        assert_eq!(next_line(&mut r), Some(Some("{\"a\":1}\n".into())));
+        assert_eq!(next_line(&mut r), None);
+    }
+    #[test]
     fn refuses_what_the_command_line_would_misread() {
         let run = |a: Value| call("run_tool", a.as_object().unwrap());
         assert!(!run(json!({ "tool": "remove-pages", "files": ["/tmp/a.pdf", "--yes"] })).1);
@@ -258,6 +330,11 @@ mod tests {
         assert!(!run(json!({ "tool": "remove-pages", "files": ["/tmp/a.pdf"], "settings": { "YES": true } })).1);
         assert!(!run(json!({ "tool": "remove-pages", "files": ["/tmp/a.pdf"], "settings": { "pages": "2\n--yes" } })).1);
         assert!(!run(json!({ "tool": "--help", "files": ["/tmp/a.pdf"] })).1);
+        let have = std::env::temp_dir().join(format!("pdfbrick-mcp-test-{}.pdf", std::process::id()));
+        std::fs::write(&have, b"%PDF-1.4").unwrap();
+        let there = have.to_string_lossy().into_owned();
+        assert!(run(json!({ "tool": "compress", "files": [there.clone()], "output": there.clone() })).0.contains("already there"));
+        let _ = std::fs::remove_file(&have);
         assert!(!call("check_pdf", json!({ "files": ["/tmp/a.pdf"], "contains": ["--signed"] }).as_object().unwrap()).1);
     }
 }

@@ -25,6 +25,7 @@ export async function mountPreflight(body: HTMLElement, still: () => boolean) {
       case 'fonts': return bad ? { title: tn(c.n ?? 1, '{n} font is not in the file', '{n} fonts are not in the file'), what: [r.fonts.slice(0, 4).join(', '), t('Make the PDF again with fonts embedded.')].filter(Boolean).join(' · ') } : { title: t('All fonts are in the file') };
       case 'lowres': return bad ? { title: tn(c.n ?? 1, '{n} picture is too coarse for print', '{n} pictures are too coarse for print'), what: t('Lowest: {dpi} dpi. Print needs about 300.', { dpi: c.worst ?? 0 }) } : { title: t('Pictures are sharp enough') };
       case 'lowscreen': return bad ? { title: tn(c.n ?? 1, '{n} picture looks blurry on screen', '{n} pictures look blurry on screen'), what: t('Lowest: {dpi} dpi. Screens need about 100 to 150.', { dpi: c.worst ?? 0 }) } : { title: t('Pictures are sharp enough') };
+      case 'partly': return { title: t('Some page content was too large to check in full') };
       case 'unread': return { title: t('The pages could not be checked'), what: t('The file is encrypted. Open it in PDFBrick and save a copy without the password, then check that.') };
       case 'highres': return { title: tn(c.n ?? 1, '{n} picture is far sharper than a screen needs', '{n} pictures are far sharper than a screen needs'), fix: ['size', t('See what makes it big')] };
       case 'rgb': return bad ? { title: t('Colours are RGB'), what: t('The printer converts them to ink, and bright colours can shift.') } : { title: t('Colours are print colours') };
@@ -49,7 +50,7 @@ export async function mountPreflight(body: HTMLElement, still: () => boolean) {
   body.innerHTML = `<div class="dreport pfview">
     <div class="seg" role="radiogroup" aria-label="${esc(t('Check for'))}">${PROFILES.map(([p, l]) => `<button role="radio" aria-checked="${p === profile}" data-p="${p}">${esc(l)}</button>`).join('')}</div>
     <header class="verdict ${CLS[worst]}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICON[worst]}</svg><div><h1>${esc(head)}</h1><p>${esc(d.name)}</p></div><button class="secondary press" data-save>${esc(t('Save report'))}</button></header>
-    <section class="dsec">${r.checks.map(c => { const s = say(c), pg = pages(c); return `<div class="finding ${CLS[c.level]}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICON[c.level]}</svg><div><b>${esc(s.title)}</b>${pg ? ` <span class="pill">${esc(pg)}</span>` : ''}${s.what && c.level !== 'ok' ? `<p>${esc(s.what)}</p>` : ''}</div>${s.fix && c.level !== 'ok' ? `<button class="secondary press" data-fix="${s.fix[0]}">${esc(s.fix[1])}</button>` : ''}</div>`; }).join('')}</section></div>`;
+    <section class="dsec">${r.checks.map(c => { const s = say(c), pg = pages(c); return `<div class="finding ${CLS[c.level]}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICON[c.level]}</svg><div><b>${esc(s.title)}</b>${pg ? ` <span class="pill">${esc(pg)}</span>` : ''}${s.what && c.level !== 'ok' ? `<p>${esc(s.what)}</p>` : ''}</div>${s.fix && c.level !== 'ok' ? `<button class="secondary press" data-fix="${s.fix[0]}">${esc(s.fix[1])}</button>` : ''}</div>`; }).join('')}</section><p class="hint">${esc(t('A quick check, not a PDF/A or PDF/X certification.'))}</p></div>`;
   body.querySelector('.seg')!.addEventListener('click', e => { const p = (e.target as HTMLElement).closest<HTMLElement>('[data-p]')?.dataset.p as Profile | undefined; if (p && p !== profile) { profile = p; void mountPreflight(body, still); } });
   body.querySelector('.dsec')!.addEventListener('click', async e => {
     const f = (e.target as HTMLElement).closest<HTMLElement>('[data-fix]')?.dataset.fix; if (!f) return;
@@ -58,7 +59,7 @@ export async function mountPreflight(body: HTMLElement, still: () => boolean) {
   });
   body.querySelector('[data-save]')!.addEventListener('click', () => {
     const lines = [t('Preflight report: {name}', { name: d.name }), `${PROFILES.find(p => p[0] === profile)![1]} · ${new Date().toLocaleString(currentLang())}`, head, '',
-      ...r.checks.map(c => { const s = say(c), pg = pages(c); return `[${c.level.toUpperCase()}] ${s.title}${pg ? ` (${pg})` : ''}${s.what && c.level !== 'ok' ? `\n    ${s.what}` : ''}`; })];
+      ...r.checks.map(c => { const s = say(c), pg = pages(c); return `[${c.level.toUpperCase()}] ${s.title}${pg ? ` (${pg})` : ''}${s.what && c.level !== 'ok' ? `\n    ${s.what}` : ''}`; }), '', t('A quick check, not a PDF/A or PDF/X certification.')];
     download(`${d.name.replace(/\.pdf$/i, '')}-preflight.txt`, new TextEncoder().encode(lines.join('\n')), 'text/plain');
   });
 }

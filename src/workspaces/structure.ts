@@ -4,8 +4,8 @@
 import { state, controller } from '../app/state';
 import { esc } from '../app/dom';
 import { t, tn } from '../i18n/i18n';
-import { PDFDocument, PDFDict, PDFArray, PDFName, PDFRef, PDFStream, PDFRawStream, PDFString, PDFHexString, PDFNumber, PDFBool, PDFNull, decodePDFRawStream, type PDFObject } from 'pdf-lib';
-import { Inflate, Unzlib } from 'fflate';
+import { PDFDocument, PDFDict, PDFArray, PDFName, PDFRef, PDFStream, PDFRawStream, PDFString, PDFHexString, PDFNumber, PDFBool, PDFNull, type PDFObject } from 'pdf-lib';
+import { decodeCapped } from '../inspect/stream';
 import { scanFile, type Scan } from '../inspect/structure-scan';
 
 /* the most of a stream decoded (a small file can unpack to gigabytes), and the most of it shown */
@@ -14,28 +14,6 @@ const CAP = 4 << 20, SHOW = 20_000;
 const PAGES = 200;
 /* filters of pictures: not decoded, named instead */
 const PICTURE: Record<string, string> = { '/DCTDecode': 'JPEG', '/JPXDecode': 'JPEG 2000', '/JBIG2Decode': 'JBIG2', '/CCITTFaxDecode': 'CCITT' };
-
-/** A stream's content decoded, at most CAP bytes: Flate by itself is unpacked bit by bit and stopped at the cap; other
- *  filters only for a small stream. */
-function decodeCapped(o: PDFRawStream, filters: string[]): { bytes: Uint8Array; cut: boolean } {
-  const raw = o.contents;
-  if (filters.length === 1 && filters[0] === '/FlateDecode') {
-    const parts: Uint8Array[] = []; let n = 0, cut = false;
-    /* PDF's Flate has the zlib wrapper; a few makers leave it out */
-    const Kind = (raw[0] & 0x0F) === 8 && ((raw[0] << 8) | raw[1]) % 31 === 0 ? Unzlib : Inflate;
-    const inf = new Kind((chunk: Uint8Array) => { if (cut) return; const room = CAP - n; parts.push(chunk.length > room ? chunk.subarray(0, room) : chunk); n += Math.min(chunk.length, room); if (n >= CAP) cut = true; });
-    /* fed in slices so a bomb stops early */
-    for (let i = 0; i < raw.length && !cut; i += 16384) inf.push(raw.subarray(i, i + 16384), i + 16384 >= raw.length);
-    const out = new Uint8Array(n); let at = 0; for (const p of parts) { out.set(p, at); at += p.length; }
-    return { bytes: out, cut };
-  }
-  /* other filters and chains are unpacked whole, so only a stream small enough that its worst case stays small:
-     LZW can grow a thousand times and more, Flate in a chain about a thousand times, the others a hundred at most */
-  const most = filters.includes('/LZWDecode') ? 8 << 10 : filters.includes('/FlateDecode') ? 16 << 10 : 256 << 10;
-  if (raw.length > most) throw new Error(t('too large to unpack here'));
-  const all = decodePDFRawStream(o).decode();
-  return { bytes: all.length > CAP ? all.subarray(0, CAP) : all, cut: all.length > CAP };
-}
 
 /* text, or bytes that are not text (a key, a hash, a picture) */
 const printable = (b: Uint8Array) => { const n = Math.min(b.length, 4096); let ok = 0; for (let i = 0; i < n; i++) { const c = b[i]; if (c === 9 || c === 10 || c === 13 || (c >= 32 && c < 127) || c >= 160) ok++; } return !n || ok / n > 0.9; };
@@ -129,12 +107,10 @@ export async function mountStructure(body: HTMLElement, still: () => boolean) {
       const det = e.currentTarget as HTMLDetailsElement, pre = det.querySelector('pre')!;
       if (!det.open || pre.dataset.done) return; pre.dataset.done = '1';
       try {
-        const f = (o as PDFRawStream).dict.get(PDFName.of('Filter')), filters = f instanceof PDFArray ? f.asArray().map(x => x.toString()) : f ? [f.toString()] : [];
-        const { bytes, cut } = filters.length ? decodeCapped(o as PDFRawStream, filters) : { bytes: (o as PDFRawStream).contents, cut: false };
+        const { bytes, cut, unpredicted } = decodeCapped(o as PDFRawStream, CAP, true);
         const text = printable(bytes) ? new TextDecoder('latin1').decode(bytes.subarray(0, SHOW)) + (bytes.length > SHOW ? '\n…' : '') : dump(bytes);
         pre.textContent = `${printable(bytes) ? '' : `${t('Binary data, first bytes:')}\n`}${text}`;
-        const parms = filters.length === 1 && !!(o as PDFRawStream).dict.get(PDFName.of('DecodeParms'));
-        det.querySelector('summary')!.textContent = `${t('Show the decoded content')} · ${cut ? t('more than {n} MB', { n: CAP >> 20 }) : tn(bytes.length, '{n} byte', '{n} bytes')}${parms ? ` · ${t('before its predictor')}` : ''}`;
+        det.querySelector('summary')!.textContent = `${t('Show the decoded content')} · ${cut ? t('more than {n} MB', { n: CAP >> 20 }) : tn(bytes.length, '{n} byte', '{n} bytes')}${unpredicted ? ` · ${t('before its predictor')}` : ''}`;
       } catch (err) { pre.textContent = t('could not be decoded: {why}', { why: (err as Error).message }); pre.classList.add('off'); }
     });
   };

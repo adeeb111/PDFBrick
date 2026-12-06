@@ -507,12 +507,13 @@ pub fn pdf_reader(settings: bool) -> Result<bool, String> {
     }
 }
 
-/// Shows a file in its folder, picked out: Explorer, Finder or the Linux file manager. Only an existing file with a
-/// full path; nothing is opened or run, the folder is only shown.
+/// Shows a file in its folder, picked out: Explorer, Finder or the Linux file manager. Only a file the person opened
+/// or saved here (so the page cannot use this to learn which files are on the PC), with a full path; nothing is opened
+/// or run, the folder is only shown.
 #[tauri::command]
-pub fn show_in_folder(path: String) -> Result<(), String> {
+pub fn show_in_folder(app: tauri::AppHandle, path: String) -> Result<(), String> {
     let p = Path::new(&path);
-    if !p.is_absolute() || !p.is_file() || path.len() > 4096 || path.chars().any(|c| c.is_control() || c == '"') {
+    if !p.is_absolute() || path.len() > 4096 || path.chars().any(|c| c.is_control() || c == '"') || !(chosen(&app, p) || may_save(p).is_some()) || !p.is_file() {
         return Err("The file is no longer there.".into());
     }
     #[cfg(windows)]

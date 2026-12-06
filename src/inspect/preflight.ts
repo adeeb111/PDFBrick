@@ -2,8 +2,9 @@
    content is followed (where each picture is placed and at what size, the colours drawn, line widths, transparency)
    and the file's own parts are looked at (fonts, metadata, colour profile, page boxes, scripts, attachments).
    Read only: nothing is changed. */
-import { PDFDocument, PDFDict, PDFArray, PDFName, PDFRef, PDFRawStream, PDFNumber, PDFStream, decodePDFRawStream, type PDFObject } from 'pdf-lib';
+import { PDFDocument, PDFDict, PDFArray, PDFName, PDFRef, PDFRawStream, PDFNumber, PDFStream, type PDFObject } from 'pdf-lib';
 import { fontsOf, bare } from './font-doctor';
+import { decodeCapped } from './stream';
 
 export type Profile = 'print' | 'archive' | 'screen';
 export type Level = 'ok' | 'info' | 'warn' | 'fail';
@@ -17,7 +18,7 @@ const MOST = 16 << 20;
 
 /** What the pages draw: pictures with their resolution as placed, colours, thin lines, transparency, the fonts whose
  *  text shows (not only the invisible text over a scan), and each picture's pages. */
-export interface Drawn { lowRes: { page: number; dpi: number }[]; highRes: { page: number; dpi: number }[]; rgb: Set<number>; cmyk: Set<number>; spot: Set<number>; gray: Set<number>; thin: Set<number>; transparent: Set<number>; shownFonts: Set<string>; pictures: Map<string, Set<number>> }
+export interface Drawn { lowRes: { page: number; dpi: number }[]; highRes: { page: number; dpi: number }[]; rgb: Set<number>; cmyk: Set<number>; spot: Set<number>; gray: Set<number>; thin: Set<number>; transparent: Set<number>; shownFonts: Set<string>; pictures: Map<string, Set<number>>; /** some content was too large to read whole */ cut?: boolean }
 
 /* tokens of a content stream: numbers, names, operators; strings, dictionaries and inline pictures skipped whole */
 function tokens(s: string): string[] {
@@ -129,7 +130,7 @@ export async function drawnOf(doc: PDFDocument, pageLimit = Infinity): Promise<D
             const fres = dict(x.dict.get(PDFName.of('Resources'))) ?? res;
             if (x.dict.get(PDFName.of('Group'))) { const gr = dict(x.dict.get(PDFName.of('Group'))); if (gr?.get(PDFName.of('S'))?.toString() === '/Transparency') out.transparent.add(page); }
             let toks = key ? formTokens.get(key) : undefined;
-            if (!toks) { try { toks = tokens(new TextDecoder('latin1').decode(decodePDFRawStream(x).decode())); } catch { toks = []; } if (key) formTokens.set(key, toks); }
+            if (!toks) { try { const d = decodeCapped(x, MOST); if (d.cut) out.cut = true; toks = tokens(new TextDecoder('latin1').decode(d.bytes)); } catch { toks = []; out.cut = true; } if (key) formTokens.set(key, toks); }
             walk(toks, fres, at, page, depth + 1);
           }
           break;
@@ -144,7 +145,7 @@ export async function drawnOf(doc: PDFDocument, pageLimit = Infinity): Promise<D
     const p = pages[i], c = p.node.get(PDFName.of('Contents')), res = dict(p.node.get(PDFName.of('Resources'))) ?? dict(p.node.getInheritableAttribute(PDFName.of('Resources')));
     const parts = c instanceof PDFArray ? c.asArray() : c ? [c] : [];
     let text = '';
-    for (const part of parts) { const s = look(part); if (s instanceof PDFRawStream && text.length < MOST) { try { text += new TextDecoder('latin1').decode(decodePDFRawStream(s).decode()) + '\n'; } catch { /* skipped */ } } }
+    for (const part of parts) { const s = look(part); if (s instanceof PDFRawStream) { try { const d = decodeCapped(s, MOST - text.length); if (d.cut) out.cut = true; text += new TextDecoder('latin1').decode(d.bytes) + '\n'; } catch { out.cut = true; } } }
     walk(tokens(text), res, ID, i + 1, 0);
     const grp = dict(p.node.get(PDFName.of('Group'))); if (grp?.get(PDFName.of('S'))?.toString() === '/Transparency') out.transparent.add(i + 1);
   }
@@ -183,13 +184,14 @@ export async function preflight(bytes: Uint8Array, profile: Profile): Promise<{ 
   if (dict(cat, 'Names', 'JavaScript')) js = true;
   const meta = cat.lookup(PDFName.of('Metadata'));
   let xmp = '';
-  if (meta instanceof PDFRawStream) { try { xmp = new TextDecoder().decode(decodePDFRawStream(meta).decode()); } catch { /* not readable */ } }
+  if (meta instanceof PDFRawStream) { try { xmp = new TextDecoder().decode(decodeCapped(meta, 4 << 20).bytes); } catch { /* not readable */ } }
 
   /* fonts: not in the file, the standard 14 apart except for archiving; a font that only draws invisible text (the
      text layer over a scan) needs no file */
   const missing = [...fonts].filter(([name, f]) => !f.embedded && (!drawn || drawn.shownFonts.has(name)) && (profile === 'archive' || !(f.standard || STANDARD.test(name)))).map(([name]) => name);
   add('fonts', missing.length ? (profile === 'screen' ? 'warn' : 'fail') : 'ok', [], { n: missing.length });
   if (!drawn) add('unread', 'warn');
+  else if (drawn.cut) add('partly', 'info');
   /* pictures as placed */
   if (drawn && profile !== 'archive') {
     const low = drawn.lowRes.filter(r => (profile === 'print' ? r.dpi < 200 : r.dpi < 96));
