@@ -9,7 +9,7 @@ import type { Renderer } from '../src/engine/pdfium';
 import type { Workflow } from '../src/workflow/steps';
 
 // the page text the renderer would read: one string a page
-const textOf = (pages: string[]) => ({ withDoc: async (_b: Uint8Array, fn: (e: unknown, d: unknown) => unknown) => fn({ getPageTextRuns: (_d: unknown, p: { t: string }) => ({ toPromise: async () => ({ runs: [{ text: p.t }] }) }) }, { pages: pages.map(t => ({ t })) }) }) as unknown as Renderer;
+const textOf = (pages: string[], runs = pages.map(t => [t])) => ({ withDoc: async (_b: Uint8Array, fn: (e: unknown, d: unknown) => unknown) => fn({ getPageTextRuns: (_d: unknown, p: { i: number }) => ({ toPromise: async () => ({ runs: runs[p.i].map(text => ({ text })) }) }), extractText: (_d: unknown, [i]: number[]) => ({ toPromise: async () => pages[i] }) }, { pages: pages.map((_t, i) => ({ i })) }) }) as unknown as Renderer;
 
 async function pdf(o: { pages?: number; author?: string; script?: boolean; field?: string } = {}) {
   const d = await PDFDocument.create(); d.setProducer(''); d.setCreator('');
@@ -37,6 +37,10 @@ describe('check', () => {
     expect(bad.map(r => r.ok)).toEqual([false, false, false, false, false, false]);
     expect(bad.find(r => r.check.startsWith('no personal'))!.detail).toMatch(/Author/);
     expect(bad.find(r => r.check === 'every field filled')!.detail).toMatch(/name/);
+  });
+  it('finds a word whose letters are placed one by one (kerned), which the runs give apart', async () => {
+    const [r] = await checkPdf(await pdf(), readConditions(['--contains', 'SECOND UNSAVED']).want, textOf(['SECOND UNSAVED'], [[...'SECOND', ...'UNSAVED']]));
+    expect(r).toMatchObject({ ok: true, detail: 'on page 1' });
   });
   it('one page is "1 page", never "1 pages"', async () => {
     const [r] = await checkPdf(await pdf({ pages: 1 }), readConditions(['--pages', '1']).want, textOf(['']));
