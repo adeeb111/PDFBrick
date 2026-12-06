@@ -41,6 +41,7 @@ export const FORMATS: Format[] = [
   { id: 'epub', name: 'EPUB ebooks', exts: ['epub'], into: 'Write', route: 'special', pack: 'packOffice', what: 'The book as an editable document', magic: zip },
   { id: 'mobi', name: 'MOBI ebooks', exts: ['mobi', 'azw', 'azw3', 'prc'], into: 'Write', route: 'special', pack: 'packOffice', what: 'The book as an editable document (not DRM-locked ones)', binary: true },
   { id: 'mail', name: 'Mail', exts: ['eml', 'mbox'], into: 'Write', route: 'special', pack: 'packOffice', what: 'Messages without scripts, links or remote pictures' },
+  { id: 'webpage', name: 'Web pages', exts: ['html', 'htm', 'xhtml', 'mhtml', 'mht'], into: 'Write', route: 'special', pack: 'packOffice', what: 'A saved page as an editable document; nothing on it runs' },
   { id: 'opml', name: 'Outlines (OPML)', exts: ['opml'], into: 'Write', route: 'special', pack: 'packOffice', what: 'An outline as a document with nested lists', starts: ['<?xml', '<opml'] },
   { id: 'gedcom', name: 'Family trees (GEDCOM)', exts: ['ged'], into: 'Sheets', route: 'special', pack: 'packOffice', what: 'People in a sheet and the family drawn as a tree', starts: ['0 head', '﻿0 head'] },
   { id: 'cbz', name: 'Comic books (CBZ)', exts: ['cbz'], into: 'PDF', route: 'special', pack: 'packMedia', what: 'The pages as a PDF', magic: zip },

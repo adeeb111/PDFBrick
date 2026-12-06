@@ -32,21 +32,28 @@ export function dropHandlers(html: string): string {
 }
 
 let links = false;
+/** An element's children moved into a fragment: one argument however many there are (spreading 150,000 children into
+ *  replaceWith or append overflows the call stack). */
+export function kids(el: Node): DocumentFragment {
+  const f = (el.ownerDocument ?? (el as Document)).createDocumentFragment();
+  while (el.firstChild) f.appendChild(el.firstChild);
+  return f;
+}
 function clean(el: Element) {
   for (const child of [...el.children]) {
     const tag = child.tagName.toUpperCase();
     if (DROP_WITH_CONTENT.has(tag) || tag.includes(':')) { child.remove(); continue; }
-    if (!TAGS.has(tag)) { clean(child); child.replaceWith(...child.childNodes); continue; }
+    if (!TAGS.has(tag)) { clean(child); child.replaceWith(kids(child)); continue; }
     if (tag === 'FONT') { /* old Word/execCommand markup → span with styles */
       const span = el.ownerDocument.createElement('span');
       const f = child.getAttribute('face'), c = child.getAttribute('color');
       if (f) span.style.fontFamily = f;
       if (c) span.style.color = c;
-      span.append(...child.childNodes); child.replaceWith(span); clean(span); keepStyles(span); continue;
+      span.append(kids(child)); child.replaceWith(span); clean(span); keepStyles(span); continue;
     }
     if (tag === 'A') {
       const href = child.getAttribute('href') ?? '';
-      if (!links || !/^(?:(https?:\/\/|mailto:)[^\s"<>]+|#page=[1-9]\d{0,4}|#[\p{L}_][\p{L}\p{M}\p{N}_.-]{0,39})$/iu.test(href)) { clean(child); child.replaceWith(...child.childNodes); continue; }
+      if (!links || !/^(?:(https?:\/\/|mailto:)[^\s"<>]+|#page=[1-9]\d{0,4}|#[\p{L}_][\p{L}\p{M}\p{N}_.-]{0,39})$/iu.test(href)) { clean(child); child.replaceWith(kids(child)); continue; }
       for (const a of [...child.attributes]) if (a.name.toLowerCase() !== 'href') child.removeAttribute(a.name);
       clean(child); continue;
     }

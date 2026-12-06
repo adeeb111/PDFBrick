@@ -9,7 +9,6 @@
   "No font here has these characters, so the PDF leaves them out: {list}": "这里没有字体包含这些字符，因此 PDF 会省略它们：{list}",
   "Nothing was saved.": "未保存任何内容。",
   "PDFBrick does not open this type of file.": "PDFBrick 无法打开此类文件。",
-  "PDFBrick does not open web pages directly. Use Tools, HTML to PDF to make a PDF of one.": "PDFBrick 不能直接打开网页。请使用“工具”中的“HTML 转 PDF”将其制成 PDF。",
   "PDFBrick opens only files you choose. Open it with Open, or drag it onto the window.": "PDFBrick 只打开你选择的文件。请用“打开”打开它，或将其拖到窗口中。",
   "Phone layout": "手机布局",
   "Phone layout opens without {names}. Save first to keep your changes.": "手机布局打开时不含 {names}。请先保存以保留更改。",
@@ -6490,5 +6489,26 @@
   "{n} Word or PowerPoint file is in the project as a PDF you can edit here. Save the file itself too.|{n} Word and PowerPoint files are in the project as PDFs you can edit here. Save the files themselves too.": {
     "other": "{n} 个 Word 或 PowerPoint 文件以可在此编辑的 PDF 形式保存在项目中。请同时保存原文件本身。"
   },
-  "Saving {name}…": "正在保存 {name}…"
+  "Saving {name}…": "正在保存 {name}…",
+  "Web page": "网页",
+  "scripts, menus and how the page looked (its styles)": "脚本、菜单和页面的外观（其样式）",
+  "the page is larger than 40 MB": "页面大于 40 MB",
+  "there is no page in it": "其中没有页面",
+  "there is no text on the page": "页面上没有文字",
+  "{name} opened as a document. Nothing on the page ran.": "{name} 已作为文档打开。页面上的内容均未运行。",
+  "{name} opened as a document. {n} picture kept outside the file is left out; nothing on the page ran.|{name} opened as a document. {n} pictures kept outside the file are left out; nothing on the page ran.": {
+    "other": "{name} 已作为文档打开。文件外的 {n} 张图片未包含；页面上的内容均未运行。"
+  },
+  "{n} picture kept outside the file|{n} pictures kept outside the file": {
+    "other": "文件外的 {n} 张图片"
+  },
+  "{n} picture saved inside the page|{n} pictures saved inside the page": {
+    "other": "页面内保存的 {n} 张图片"
+  },
+  "{n} picture in the file that could not be shown|{n} pictures in the file that could not be shown": {
+    "other": "文件中有 {n} 张图片无法显示"
+  },
+  "{n} drawing made in the page itself (SVG)|{n} drawings made in the page itself (SVG)": {
+    "other": "页面内绘制的 {n} 幅图（SVG）"
+  }
 }

@@ -231,7 +231,6 @@ export async function openPdfLink(url: string) {
 export const DESKTOP_SAYS = () => [
   t('The file was not found. It may have been moved or deleted.'),
   t('PDFBrick does not open this type of file.'),
-  t('PDFBrick does not open web pages directly. Use Tools, HTML to PDF to make a PDF of one.'),
   t('What would be written is not a complete file, so nothing was saved.'),
   t('What would be written is not a complete PDF, so nothing was saved.'),
   t('PDFBrick opens only files you choose. Open it with Open, or drag it onto the window.'),

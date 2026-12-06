@@ -9,7 +9,6 @@
   "No font here has these characters, so the PDF leaves them out: {list}": "এখানে কোনো ফন্টে এই অক্ষরগুলো নেই, তাই PDF-এ এগুলো বাদ পড়বে: {list}",
   "Nothing was saved.": "কিছুই সংরক্ষণ করা হয়নি।",
   "PDFBrick does not open this type of file.": "PDFBrick এই ধরনের ফাইল খোলে না।",
-  "PDFBrick does not open web pages directly. Use Tools, HTML to PDF to make a PDF of one.": "PDFBrick সরাসরি ওয়েব পেজ খোলে না। একটি PDF বানাতে টুল, HTML থেকে PDF ব্যবহার করুন।",
   "PDFBrick opens only files you choose. Open it with Open, or drag it onto the window.": "PDFBrick শুধু আপনার বেছে নেওয়া ফাইল খোলে। খুলুন দিয়ে খুলুন, বা ফাইলটি উইন্ডোতে টেনে আনুন।",
   "Phone layout": "ফোন লেআউট",
   "Phone layout opens without {names}. Save first to keep your changes.": "ফোন লেআউট {names} ছাড়াই খুলবে। পরিবর্তন রাখতে আগে সেভ করুন।",
@@ -6927,5 +6926,31 @@
     "one": "{n}টি Word বা PowerPoint ফাইল প্রজেক্টে PDF হিসেবে আছে, যা এখানে সম্পাদনা করা যায়। মূল ফাইলটিও সংরক্ষণ করুন।",
     "other": "{n}টি Word ও PowerPoint ফাইল প্রজেক্টে PDF হিসেবে আছে, যা এখানে সম্পাদনা করা যায়। মূল ফাইলগুলিও সংরক্ষণ করুন।"
   },
-  "Saving {name}…": "{name} সংরক্ষণ করা হচ্ছে…"
+  "Saving {name}…": "{name} সংরক্ষণ করা হচ্ছে…",
+  "Web page": "ওয়েব পেজ",
+  "scripts, menus and how the page looked (its styles)": "স্ক্রিপ্ট, মেনু আর পেজটি দেখতে কেমন ছিল (এর স্টাইল)",
+  "the page is larger than 40 MB": "পেজটি ৪০ MB-এর চেয়ে বড়",
+  "there is no page in it": "এতে কোনো পেজ নেই",
+  "there is no text on the page": "পেজে কোনো লেখা নেই",
+  "{name} opened as a document. Nothing on the page ran.": "{name} ডকুমেন্ট হিসেবে খুলেছে। পেজের কিছুই চালানো হয়নি।",
+  "{name} opened as a document. {n} picture kept outside the file is left out; nothing on the page ran.|{name} opened as a document. {n} pictures kept outside the file are left out; nothing on the page ran.": {
+    "one": "{name} ডকুমেন্ট হিসেবে খুলেছে। ফাইলের বাইরে রাখা {n}টি ছবি বাদ গেছে; পেজের কিছুই চালানো হয়নি।",
+    "other": "{name} ডকুমেন্ট হিসেবে খুলেছে। ফাইলের বাইরে রাখা {n}টি ছবি বাদ গেছে; পেজের কিছুই চালানো হয়নি।"
+  },
+  "{n} picture kept outside the file|{n} pictures kept outside the file": {
+    "one": "ফাইলের বাইরে রাখা {n}টি ছবি",
+    "other": "ফাইলের বাইরে রাখা {n}টি ছবি"
+  },
+  "{n} picture saved inside the page|{n} pictures saved inside the page": {
+    "one": "পেজের ভেতরে রাখা {n}টি ছবি",
+    "other": "পেজের ভেতরে রাখা {n}টি ছবি"
+  },
+  "{n} picture in the file that could not be shown|{n} pictures in the file that could not be shown": {
+    "one": "ফাইলের {n}টি ছবি দেখানো যায়নি",
+    "other": "ফাইলের {n}টি ছবি দেখানো যায়নি"
+  },
+  "{n} drawing made in the page itself (SVG)|{n} drawings made in the page itself (SVG)": {
+    "one": "পেজের ভেতরেই আঁকা {n}টি ছবি (SVG)",
+    "other": "পেজের ভেতরেই আঁকা {n}টি ছবি (SVG)"
+  }
 }

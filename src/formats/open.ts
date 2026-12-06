@@ -26,6 +26,7 @@ const KINDS: { re: RegExp; kind: () => string; pack: Pack; open: (f: { name: str
   { re: /\.ipynb$/i, kind: () => t('Jupyter notebook'), pack: 'packDev', open: openNotebook },
   { re: /\.parquet$/i, kind: () => t('Parquet data'), pack: 'packDev', open: openParquet },
   { re: /\.(eml|mbox)$/i, kind: () => t('Mail'), pack: 'packOffice', open: openMail },
+  { re: /\.(x?html?|mht(ml)?)$/i, kind: () => t('Web page'), pack: 'packOffice', open: openWebPage },
   { re: /\.(psd|psb)$/i, kind: () => t('Photoshop picture'), pack: 'packMedia', open: openPsd },
   { re: /\.(cr2|cr3|nef|nrw|arw|srf|sr2|dng|orf|rw2|raf|pef|srw|3fr|iiq|erf|kdc|mrw|x3f)$/i, kind: () => t('Camera RAW photo'), pack: 'packMedia', open: openRaw },
   { re: /\.(sav|zsav|dta)$/i, kind: () => t('Statistics data (SPSS or Stata)'), pack: 'packResearch', open: openStats },
@@ -372,6 +373,28 @@ async function openMail(f: { name: string; bytes: Uint8Array }, base: string) {
   else await doc(base, await styleHtml(await M.mailHtml(list)), total > list.length
     ? tn(list.length, '{n} message (the first {n} of {total}) opened as a document, oldest first, with a list at the top.', '{n} messages (the first {n} of {total}) opened as a document, oldest first, with a list at the top.', { total })
     : tn(list.length, '{n} message opened as a document, oldest first, with a list at the top.', '{n} messages opened as a document, oldest first, with a list at the top.'));
+}
+
+/** A saved web page as a Write document. Read inertly (nothing on it runs, nothing is fetched): its menus and hidden
+ *  parts are left out, its words, headings, lists, tables and links come in, and so do the pictures it carries
+ *  inside the file; a picture kept elsewhere (next to it, or on the web) is named as left out. */
+async function openWebPage(f: { name: string; bytes: Uint8Array }, base: string) {
+  const { styleHtml } = await import('../office/markdown');
+  const { pageDoc } = await import('./webpage-doc');
+  const page = await runReader('webpage', f.bytes, f.name);
+  const p = await pageDoc(page.html);
+  if (!p.html) throw new Error(t('there is no text on the page'));
+  fact(t('Title'), p.title);
+  left(t('scripts, menus and how the page looked (its styles)'));
+  if (p.away) left(tn(p.away, '{n} picture kept outside the file', '{n} pictures kept outside the file'));
+  if (p.unshown) left(tn(p.unshown, '{n} picture in the file that could not be shown', '{n} pictures in the file that could not be shown'));
+  if (p.drawings) left(tn(p.drawings, '{n} drawing made in the page itself (SVG)', '{n} drawings made in the page itself (SVG)'));
+  if (page.single && page.inside) came(tn(page.inside, '{n} picture saved inside the page', '{n} pictures saved inside the page'));
+  const name = base;
+  const msg = p.away
+    ? tn(p.away, '{name} opened as a document. {n} picture kept outside the file is left out; nothing on the page ran.', '{name} opened as a document. {n} pictures kept outside the file are left out; nothing on the page ran.', { name })
+    : t('{name} opened as a document. Nothing on the page ran.', { name });
+  await doc(base, await styleHtml(p.html, true), msg);
 }
 
 async function openPsd(f: { name: string; bytes: Uint8Array }, base: string) {
