@@ -17,17 +17,21 @@ const ICON: Record<Health | 'note', string> = {
 };
 const LEVEL: Record<Health, string> = { ok: 'ok', fixed: 'note', eye: 'warn', order: 'warn', empty: 'note' };
 
-export async function mountFontDoctor(body: HTMLElement, still: () => boolean) {
+export async function mountFontDoctor(body: HTMLElement, still: () => boolean, all = false) {
   if (!state.activeDoc) { body.innerHTML = `<div class="empty"><div class="drop"><h1>${esc(t('Font Doctor'))}</h1><p>${esc(t('Open a PDF to see whether its words copy as they look, font by font.'))}</p></div></div>`; return; }
   const d = controller.get(state.activeDoc), rev = controller.current(d.id);
   body.innerHTML = `<p class="hint" style="padding:24px">${esc(t('Reading the fonts…'))}</p>`;
   const C = await import('../engine/text-chars');
   const key = `${d.id}@${rev.id}#doctor`, counts = new Map<string, Counts>();
-  const n = Math.min(rev.pageCount, PAGES);
+  const n = all ? rev.pageCount : Math.min(rev.pageCount, PAGES);
   let fonts: Awaited<ReturnType<typeof fontsOf>>;
   try {
     fonts = await fontsOf(rev.bytes);
-    for (let i = 0; i < n; i++) { if (!still()) return; const p = await C.pageLetters(key, rev.bytes, i); if (p) tally(counts, p.read, p.fonts, p.fixed); }
+    for (let i = 0; i < n; i++) {
+      if (!still()) return;
+      if (n > PAGES && i % 10 === 0) body.querySelector('.hint')!.textContent = t('Reading the fonts… page {page} of {n}', { page: i + 1, n });
+      const p = await C.pageLetters(key, rev.bytes, i); if (p) tally(counts, p.read, p.fonts, p.fixed);
+    }
   } catch (e) { if (still()) body.innerHTML = `<p class="hint" style="padding:24px">${esc(t('The file could not be examined: {reason}', { reason: (e as Error).message }))}</p>`; return; }
   finally { C.closeChars(key); }
   if (!still()) return;
@@ -59,11 +63,12 @@ export async function mountFontDoctor(body: HTMLElement, still: () => boolean) {
   body.innerHTML = `<div class="dreport">
     <header class="verdict ${LEVEL[worst]}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICON[worst]}</svg><div><h1>${esc(d.name)}</h1>
       <p>${esc([head, ...extra].join(' '))}</p></div>
-      <button class="secondary press" data-save>${esc(t('Save report'))}</button></header>
+      ${rev.pageCount > n ? `<button class="secondary press" data-all>${esc(tn(rev.pageCount, 'Check all {n} page', 'Check all {n} pages'))}</button>` : ''}<button class="secondary press" data-save>${esc(t('Save report'))}</button></header>
     ${rows.length ? `<section class="dsec fdoc">${rows.map(r => `<div class="finding ${LEVEL[r.h]}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICON[r.h]}</svg><div>
       <b>${esc(label(r.name))}</b> ${chips(r)}
       ${r.c.letters ? bar(r) : ''}<p>${esc(say[r.h])}</p></div></div>`).join('')}</section>` : ''}
     ${used.length ? `<p class="hint fkey"><i class="fok"></i>${esc(t('copies right'))} <i class="ffix"></i>${esc(t('named by PDFBrick'))} <i class="fbad"></i>${esc(t('unsure'))}</p>` : ''}</div>`;
+  body.querySelector('[data-all]')?.addEventListener('click', () => { void mountFontDoctor(body, still, true); });
   body.querySelector('[data-save]')!.addEventListener('click', () => {
     const txt = [t('Font Doctor report: {name}', { name: d.name }), t('Made by PDFBrick on {when}', { when: new Date().toLocaleString(currentLang()) }), head, ...extra, '',
       ...rows.map(r => { const s = shares(r.c); return `${label(r.name)}\n    ${r.f ? [r.f.kind, r.f.standard ? t('Standard font') : r.f.embedded ? t('In the file') : t('Not in the file'), r.f.table ? t('Letter table') : t('No letter table'), ...(r.f.subset ? [t('Subset')] : [])].join(', ') : ''}\n    ${r.c.letters ? t('{n} letters: {fix} named by PDFBrick, {bad} unsure', { n: s.all, fix: s.fix, bad: s.bad }) : ''}\n    ${say[r.h]}`; })].join('\n');

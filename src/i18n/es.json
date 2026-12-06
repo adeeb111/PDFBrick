@@ -6930,7 +6930,6 @@
   "Georgian": "Georgiano",
   "Armenian": "Armenio",
   "The line is now an editable copy. When saved, the old words are taken out of the page.": "La línea ahora es una copia editable. Al guardar, las palabras anteriores se quitan de la página.",
-  "The old words were left under the new ones on a page where taking them out would have changed how it looks.": "Las palabras antiguas se quedaron bajo las nuevas en una página donde quitarlas habría cambiado su aspecto.",
   "it was checked before saving and kept as it was ({why})": "se comprobó antes de guardar y se dejó como estaba ({why})",
   "page {n} changed though nothing was done to it": "la página {n} cambió aunque no se le hizo nada",
   "the saved file did not open": "el archivo guardado no se abría",
@@ -7032,5 +7031,17 @@
     "many": "… {n} páginas más",
     "other": "… {n} páginas más"
   },
-  "more than {n} MB": "más de {n} MB"
+  "more than {n} MB": "más de {n} MB",
+  "Reading the fonts… page {page} of {n}": "Leyendo las fuentes… página {page} de {n}",
+  "before its predictor": "antes de su predictor",
+  "Check all {n} page|Check all {n} pages": {
+    "one": "Revisar la página",
+    "many": "Revisar las {n} páginas",
+    "other": "Revisar las {n} páginas"
+  },
+  "Page {pages}: the old words are still in the file under the new ones, as taking them out would change how it looks. Redact removes them for good.|Pages {pages}: the old words are still in the file under the new ones, as taking them out would change how they look. Redact removes them for good.": {
+    "one": "Página {pages}: las palabras antiguas siguen en el archivo bajo las nuevas, porque quitarlas cambiaría su aspecto. Censurar las elimina para siempre.",
+    "many": "Páginas {pages}: las palabras antiguas siguen en el archivo bajo las nuevas, porque quitarlas cambiaría su aspecto. Censurar las elimina para siempre.",
+    "other": "Páginas {pages}: las palabras antiguas siguen en el archivo bajo las nuevas, porque quitarlas cambiaría su aspecto. Censurar las elimina para siempre."
+  }
 }

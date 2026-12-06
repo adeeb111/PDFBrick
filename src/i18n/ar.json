@@ -8151,7 +8151,6 @@
   "Georgian": "الجورجية",
   "Armenian": "الأرمنية",
   "The line is now an editable copy. When saved, the old words are taken out of the page.": "أصبح السطر نسخة قابلة للتعديل. عند الحفظ، تُزال الكلمات القديمة من الصفحة.",
-  "The old words were left under the new ones on a page where taking them out would have changed how it looks.": "تُركت الكلمات القديمة تحت الجديدة في صفحة كان حذفها سيغيّر شكلها.",
   "it was checked before saving and kept as it was ({why})": "تم فحصه قبل الحفظ وتُرك كما كان ({why})",
   "page {n} changed though nothing was done to it": "تغيّرت الصفحة {n} مع أنه لم يُغيَّر فيها شيء",
   "the saved file did not open": "لم يُفتح الملف المحفوظ",
@@ -8280,5 +8279,23 @@
     "many": "… {n} صفحات أخرى",
     "other": "… {n} صفحات أخرى"
   },
-  "more than {n} MB": "أكثر من {n} م.ب"
+  "more than {n} MB": "أكثر من {n} م.ب",
+  "Reading the fonts… page {page} of {n}": "جارٍ قراءة الخطوط… الصفحة {page} من {n}",
+  "before its predictor": "قبل المُتنبّئ",
+  "Check all {n} page|Check all {n} pages": {
+    "zero": "فحص الصفحات الـ{n}",
+    "one": "فحص الصفحة",
+    "two": "فحص الصفحات الـ{n}",
+    "few": "فحص الصفحات الـ{n}",
+    "many": "فحص الصفحات الـ{n}",
+    "other": "فحص الصفحات الـ{n}"
+  },
+  "Page {pages}: the old words are still in the file under the new ones, as taking them out would change how it looks. Redact removes them for good.|Pages {pages}: the old words are still in the file under the new ones, as taking them out would change how they look. Redact removes them for good.": {
+    "zero": "الصفحات {pages}: الكلمات القديمة باقية في الملف تحت الجديدة، لأن إزالتها تغيّر شكل الصفحات. «حجب» يزيلها نهائيًا.",
+    "one": "الصفحة {pages}: الكلمات القديمة باقية في الملف تحت الجديدة، لأن إزالتها تغيّر شكل الصفحة. «حجب» يزيلها نهائيًا.",
+    "two": "الصفحات {pages}: الكلمات القديمة باقية في الملف تحت الجديدة، لأن إزالتها تغيّر شكل الصفحات. «حجب» يزيلها نهائيًا.",
+    "few": "الصفحات {pages}: الكلمات القديمة باقية في الملف تحت الجديدة، لأن إزالتها تغيّر شكل الصفحات. «حجب» يزيلها نهائيًا.",
+    "many": "الصفحات {pages}: الكلمات القديمة باقية في الملف تحت الجديدة، لأن إزالتها تغيّر شكل الصفحات. «حجب» يزيلها نهائيًا.",
+    "other": "الصفحات {pages}: الكلمات القديمة باقية في الملف تحت الجديدة، لأن إزالتها تغيّر شكل الصفحات. «حجب» يزيلها نهائيًا."
+  }
 }

@@ -6116,7 +6116,6 @@
   "Georgian": "格鲁吉亚语",
   "Armenian": "亚美尼亚语",
   "The line is now an editable copy. When saved, the old words are taken out of the page.": "这一行现在是可编辑的副本。保存时，旧文字会从页面中移除。",
-  "The old words were left under the new ones on a page where taking them out would have changed how it looks.": "在删除旧文字会改变外观的页面上，旧文字保留在新文字下方。",
   "it was checked before saving and kept as it was ({why})": "保存前已检查，文件保持原样（{why}）",
   "page {n} changed though nothing was done to it": "第 {n} 页没有改动却发生了变化",
   "the saved file did not open": "保存的文件无法打开",
@@ -6200,5 +6199,13 @@
   "… {n} more page|… {n} more pages": {
     "other": "… 另外 {n} 页"
   },
-  "more than {n} MB": "超过 {n} MB"
+  "more than {n} MB": "超过 {n} MB",
+  "Reading the fonts… page {page} of {n}": "正在读取字体… 第 {page} 页，共 {n} 页",
+  "before its predictor": "未经预测器还原",
+  "Check all {n} page|Check all {n} pages": {
+    "other": "检查全部 {n} 页"
+  },
+  "Page {pages}: the old words are still in the file under the new ones, as taking them out would change how it looks. Redact removes them for good.|Pages {pages}: the old words are still in the file under the new ones, as taking them out would change how they look. Redact removes them for good.": {
+    "other": "第 {pages} 页：旧文字仍在文件中新文字的下方，因为删除会改变页面外观。“涂黑”可彻底删除。"
+  }
 }

@@ -6,6 +6,7 @@ import { state, renderer, refresh, controller } from '../app/state';
 import { textUnits, whereLabel, type Unit } from './extract';
 import { t, tn, locale } from '../i18n/i18n';
 import { joinSplitWords } from './split-words';
+import { pageTextRead } from '../text/page-text';
 
 interface Entry { path: string; name: string; folder: string; modified: number; size: number; units: Unit[] }
 interface Found { path: string; size: number; modified: number }
@@ -61,7 +62,7 @@ async function pdfUnits(path: string, bytes: Uint8Array, stop: () => boolean = (
     for (let i = 0; i < n; i++) {
       if (stop()) throw new Stopped();
       if (n > 50 && i % 25 === 0) status(t('Reading {name}… page {page} of {n}', { name: baseName(path), page: i + 1, n }));
-      const text = joinSplitWords(await renderer.pageText(id, i));
+      const text = joinSplitWords(await pageTextRead(id, i));
       if (text.trim()) out.push({ where: `Page ${i + 1}`, page: i + 1, text: text.replace(/\s+/g, ' ').slice(0, 20_000) });
     }
     // a longer PDF is indexed to page 1000, and that is said where it is found

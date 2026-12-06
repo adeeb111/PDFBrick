@@ -103,10 +103,9 @@ void import('./actions').then(m => { savedPath = m.pathOf; });
 const drawSelection = (target: HTMLElement) => state.workspace === 'draw' && !!target.closest('.drawstage') && hooks.drawSelection() > 0;
 
 async function copyPageText(page: HTMLElement) {
-  const { renderer } = await import('./state');
   const id = state.activeDoc;
   if (!id) return;
-  const text = await renderer.pageText(id, Number(page.dataset.i));
+  const text = await (await import('../text/page-text')).pageTextRead(id, Number(page.dataset.i));
   if (!text.trim()) { toast(t('This page has no text. Scanned pages need Make searchable (OCR) first.')); return; }
   await navigator.clipboard.writeText(text);
   toast(t('Copied the text of page {n}.', { n: Number(page.dataset.i) + 1 }));

@@ -18,6 +18,7 @@ import './builtins';
 import { Folders, type OpenFiles, type Mounted } from './vfs';
 import { mounts, mountNamed, listMount, readMount, writeMount } from './mounts';
 import { registerToolCommands, flagsFor } from './toolcmds';
+import { pageTextRead } from '../text/page-text';
 
 const HKEY = 'pdfbrick.terminal.history', FKEY = 'pdfbrick.terminal.home', LKEY = 'pdfbrick.terminal.layout';
 type Layout = { dock: 'bottom' | 'right'; h: number; w: number; split: boolean };
@@ -51,7 +52,7 @@ async function pageTexts(id: string) {
   if (hit && hit.rev === rev.id) return hit.pages;
   await renderer.sync(id, rev.id, rev.bytes);
   const pages: string[] = [];
-  for (let i = 0; i < rev.pageCount; i++) pages.push(await renderer.pageText(id, i));
+  for (let i = 0; i < rev.pageCount; i++) pages.push(await pageTextRead(id, i));
   textCache.set(id, { rev: rev.id, pages });
   return pages;
 }

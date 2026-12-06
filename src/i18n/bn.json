@@ -6523,7 +6523,6 @@
   "Georgian": "জর্জিয়ান",
   "Armenian": "আর্মেনীয়",
   "The line is now an editable copy. When saved, the old words are taken out of the page.": "লাইনটি এখন সম্পাদনযোগ্য কপি। সংরক্ষণ করলে পুরোনো শব্দগুলো পাতা থেকে সরিয়ে ফেলা হয়।",
-  "The old words were left under the new ones on a page where taking them out would have changed how it looks.": "যে পাতায় পুরোনো শব্দ সরালে চেহারা বদলে যেত, সেখানে সেগুলো নতুন শব্দের নিচে রেখে দেওয়া হয়েছে।",
   "it was checked before saving and kept as it was ({why})": "সংরক্ষণের আগে পরীক্ষা করে আগের মতোই রাখা হয়েছে ({why})",
   "page {n} changed though nothing was done to it": "পাতা {n} বদলে গেছে, অথচ তাতে কিছু করা হয়নি",
   "the saved file did not open": "সংরক্ষিত ফাইলটি খোলেনি",
@@ -6616,5 +6615,15 @@
     "one": "… আরও {n}টি পৃষ্ঠা",
     "other": "… আরও {n}টি পৃষ্ঠা"
   },
-  "more than {n} MB": "{n} MB-এর বেশি"
+  "more than {n} MB": "{n} MB-এর বেশি",
+  "Reading the fonts… page {page} of {n}": "ফন্ট পড়া হচ্ছে… {n}টির মধ্যে {page} নম্বর পৃষ্ঠা",
+  "before its predictor": "প্রেডিক্টরের আগে",
+  "Check all {n} page|Check all {n} pages": {
+    "one": "{n}টি পৃষ্ঠাই দেখুন",
+    "other": "{n}টি পৃষ্ঠাই দেখুন"
+  },
+  "Page {pages}: the old words are still in the file under the new ones, as taking them out would change how it looks. Redact removes them for good.|Pages {pages}: the old words are still in the file under the new ones, as taking them out would change how they look. Redact removes them for good.": {
+    "one": "পৃষ্ঠা {pages}: পুরনো শব্দগুলি নতুনগুলির নিচে ফাইলে রয়ে গেছে, কারণ সরালে পৃষ্ঠার চেহারা বদলে যেত। «রিড্যাক্ট করুন» এগুলি চিরতরে সরায়।",
+    "other": "পৃষ্ঠা {pages}: পুরনো শব্দগুলি নতুনগুলির নিচে ফাইলে রয়ে গেছে, কারণ সরালে পৃষ্ঠার চেহারা বদলে যেত। «রিড্যাক্ট করুন» এগুলি চিরতরে সরায়।"
+  }
 }

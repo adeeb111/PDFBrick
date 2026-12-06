@@ -6930,7 +6930,6 @@
   "Georgian": "Géorgien",
   "Armenian": "Arménien",
   "The line is now an editable copy. When saved, the old words are taken out of the page.": "La ligne est maintenant une copie modifiable. À l’enregistrement, les anciens mots sont retirés de la page.",
-  "The old words were left under the new ones on a page where taking them out would have changed how it looks.": "Les anciens mots sont restés sous les nouveaux sur une page où les retirer aurait changé son aspect.",
   "it was checked before saving and kept as it was ({why})": "il a été vérifié avant l’enregistrement et laissé tel quel ({why})",
   "page {n} changed though nothing was done to it": "la page {n} a changé alors que rien n’y a été fait",
   "the saved file did not open": "le fichier enregistré ne s’ouvrait pas",
@@ -7032,5 +7031,17 @@
     "many": "… {n} pages de plus",
     "other": "… {n} pages de plus"
   },
-  "more than {n} MB": "plus de {n} Mo"
+  "more than {n} MB": "plus de {n} Mo",
+  "Reading the fonts… page {page} of {n}": "Lecture des polices… page {page} sur {n}",
+  "before its predictor": "avant son prédicteur",
+  "Check all {n} page|Check all {n} pages": {
+    "one": "Vérifier la page",
+    "many": "Vérifier les {n} pages",
+    "other": "Vérifier les {n} pages"
+  },
+  "Page {pages}: the old words are still in the file under the new ones, as taking them out would change how it looks. Redact removes them for good.|Pages {pages}: the old words are still in the file under the new ones, as taking them out would change how they look. Redact removes them for good.": {
+    "one": "Page {pages} : les anciens mots restent dans le fichier sous les nouveaux, car les retirer changerait l’aspect de la page. Caviarder les supprime pour de bon.",
+    "many": "Pages {pages} : les anciens mots restent dans le fichier sous les nouveaux, car les retirer changerait l’aspect des pages. Caviarder les supprime pour de bon.",
+    "other": "Pages {pages} : les anciens mots restent dans le fichier sous les nouveaux, car les retirer changerait l’aspect des pages. Caviarder les supprime pour de bon."
+  }
 }

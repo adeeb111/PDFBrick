@@ -7,6 +7,7 @@ import { state, renderer, controller } from './state';
 import { toast, esc } from './dom';
 import { pieces, repeatedLines, withoutFurniture } from './aloud-text';
 import { t, tn } from '../i18n/i18n';
+import { pageTextRead } from '../text/page-text';
 
 const RATE = 'pdfbrick.aloud.rate', VOICE = 'pdfbrick.aloud.voice';
 let run: { doc: string; page: number; parts: string[]; at: number; paused: boolean; repeated: Set<string>; resume?: number; chapters: number[]; read: Map<number, string>; rev?: number } | null = null;
@@ -48,8 +49,8 @@ export async function toggle(host: HTMLElement, goto: (i: number) => void) {
   // the pages read for the sample are kept until they are spoken (while the file is not changed), so the first of them
   // is not read from the file again
   const n = controller.current(id).pageCount, sample: string[] = [];
-  for (let i = r.page; i < Math.min(n, r.page + 12); i++) { const t = await renderer.pageText(id, i).catch(() => ''); sample.push(t); r.read.set(i, t); }
-  if (n > 3 && sample.length < 6) for (let i = Math.max(0, r.page - 6); i < r.page; i++) sample.push(await renderer.pageText(id, i).catch(() => ''));
+  for (let i = r.page; i < Math.min(n, r.page + 12); i++) { const t = await pageTextRead(id, i).catch(() => ''); sample.push(t); r.read.set(i, t); }
+  if (n > 3 && sample.length < 6) for (let i = Math.max(0, r.page - 6); i < r.page; i++) sample.push(await pageTextRead(id, i).catch(() => ''));
   r.repeated = repeatedLines(sample);
   const { readMarks } = await import('../tools/_bookmarks');
   r.chapters = [...new Set((await readMarks(renderer, controller.current(id).bytes).catch(() => [])).filter(m => m.level === 0 && m.page >= 0).map(m => m.page))].sort((a, b) => a - b);
@@ -68,7 +69,7 @@ async function readPage() {
     if (r.rev !== controller.current(r.doc).id) r.read.clear();
     const kept = r.read.get(r.page);
     r.read.delete(r.page);
-    const text = kept ?? await renderer.pageText(r.doc, r.page).catch(() => '');
+    const text = kept ?? await pageTextRead(r.doc, r.page).catch(() => '');
     if (run !== r) return;
 
     r.parts = pieces(withoutFurniture(text, r.repeated)); r.at = 0;
