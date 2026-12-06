@@ -28,6 +28,39 @@ see "Not tested".
 | W16 | P2 | Handover, "Get the build" | Follow the steps on a clean checkout | Builds | `python src-tauri/windows/make_card.py src-tauri/windows/card VERSION` (needs Pillow) is missing from the steps; CI runs it before the build |
 | W17 | Before release | Version | Look at the installer | 1.1.0 | The build still calls itself 1.0.0 |
 
+## Fixes after the check
+
+The table above is how `60dc834` behaved. "App" below means checked in a built app; "tests" means automated tests only;
+"code" means written, not yet tried.
+
+| ID | What changed | Checked |
+|---|---|---|
+| W01 | pdf-lib stops for the window after every 1,500 objects, not every 100 (50 when saving): `core/pdf-lib-limits.ts` | Tests. Opening times not measured again yet |
+| W02 | Answers that need shaping or several fonts are drawn into the field with their fonts: `forms/draw-shaped.ts`. Passwords, one-letter-a-box fields and turned boxes are still left to the reader, and said | Tests. Not yet seen in PDFBrick or Acrobat |
+| W04 | A run closes its window, waits for WebView2, then removes its folder. The next run clears what an ended run left, 1.0's included | App: 9 of 10 runs left nothing. For the tenth, WebView2 is now ended after 2 s: code |
+| W05, W06 | "Shrink pictures" counts only pictures Compress can shrink. Attached files are only those a file description leads to | Tests |
+| W07 | The MCP server's runs end with it (a Windows job object) | App: force-ended, the run stopped and wrote nothing |
+| W08 | On Home, Review, Mark and Colour are left to the Insert tab on narrower windows | Browser: one row at 1366 px in all 6 languages. French at 1280 px still takes two |
+| W09 | "localhost" is tried on 127.0.0.1 first | Tests |
+| W10 | Uninstalling (not updating) removes the AI addresses and AI keys | Code |
+| W11 to W13 | Unsaved drawings show in the status bar; a change that puts the saved drawing back is clean; results follow the file shown | Tests (W12, W13), code (W11) |
+| W14 | What the command line says leaves out Undo, and "Made a copy" comes only once the file is written. The MCP text for `confirm` says what it does | App |
+| W16 | The step is in the handover | |
+| W17 | Left for the release | |
+| W18, new | Opening Edit within a frame of scrolling could label page 1 as the last page, so text could go onto the wrong page. A view that has been left no longer sets the page | Tests |
+
+Findings PB-NEW-014 to 023 came from a separate source review. For 014 to 019 only the one-line summaries were at hand.
+
+| ID | What changed | Checked |
+|---|---|---|
+| 014, 020 | A call's place is taken before its thread is made | App: of 10 calls at once, 2 ran and 8 were refused |
+| 015 | `pdfbrick mcp --folder DIR` keeps calls to those folders, links resolved. It is optional: without it an AI app can name any file the person can open. Saving no longer tells the page which files exist | App (`--folder`), tests |
+| 016 | Limits on what pdf-lib streams, PNG data, colour profiles and Office files unpack to | Tests |
+| 017, 022 | The desktop app writes the whole AI request and shows exactly that in a window of its own. Only that window can say Send. A model on this PC is not asked about; one elsewhere on the network now is, each time. The whole address is approved, not only its host | Tests. The window not yet tried |
+| 018, 023 | Each call has its own folder. Only real folders with exactly PDFBrick's naming are cleared, never links | Tests; App for the clearing |
+| 019 | Only the first 4 KB of an AI error is read | Code |
+| 021 | `--new-only`: the output's name is taken in one step that fails if it is in use | App: a file made during the run was left alone. Tests: 8 threads, one name |
+
 ## What works
 
 | Area | Checked |
