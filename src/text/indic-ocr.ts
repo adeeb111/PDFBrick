@@ -47,9 +47,16 @@ export function letterPx(lang: string): number { return lang.startsWith('pan') ?
 
 /** The OCR language for a piece of text in an Indic script (with English beside it when the line has English words:
  *  English alone beside the script makes the reader take some of its letters for Latin ones), or null for other text. */
-export function ocrLangOf(text: string): string | null {
-  for (const [re, lang] of SCRIPTS) if (re.test(text)) return /[A-Za-z]{2}/.test(text) ? `${lang}+eng` : lang;
-  return null;
+export function ocrLangOf(text: string, page = ''): string | null {
+  const first = SCRIPTS.find(([re]) => re.test(text));
+  if (!first) return null;
+  /* (a line without Marathi's own letters, on a page that has them, is Marathi too) */
+  const lang = first[1] === 'hin' && /[\u0933\u0931]/.test(page) ? 'mar' : first[1];
+  /* (a word of another script in the line, three letters or more, is read with that script's reader beside it; stray
+     letters are the file's mistakes) */
+  const block = (l: string) => (/^(ara|urd|fas)$/.test(l) ? 'arabic' : /^(hin|mar)$/.test(l) ? 'deva' : l);
+  const other = SCRIPTS.find(([re, l]) => block(l) !== block(lang) && re.test(text) && new RegExp(`(?:(?:${re.source})\\p{M}*){3}`, 'u').test(text));
+  return [lang, ...(other ? [other[1]] : []), ...(/[A-Za-z]{2}/.test(text) ? ['eng'] : [])].join('+');
 }
 
 /** Whether the text of a page (its lines) is in an Indic script stored wrongly, so it must be read by eye. */
@@ -95,11 +102,13 @@ export async function openReader(lang: string): Promise<Reader> {
         const sure = got.length ? got.reduce((a, x) => a + x.confidence, 0) / got.length : 0;
         if (sure > w.confidence + 15) { words.splice(i, 1, ...got.map(x => ({ ...x, bbox: { x0: x.bbox.x0 + x0, y0: x.bbox.y0 + y0, x1: x.bbox.x1 + x0, y1: x.bbox.y1 + y0 } }))); i += got.length - 1; }
       }
+      /* (a word is one line's only: the one its middle is nearest to, where two lines' boxes both reach it) */
+      const off = (w: Word, b: Box) => Math.abs((w.bbox.y0 + w.bbox.y1) / 2 - (b.y + b.h / 2));
       return boxes.map(b => {
         /* (a word belongs to the box its middle is in: across, a little either side; up and down, inside it; read as one
            line, a word whose marks reach far up or down is the line's still) */
         const pad = b.h * (line ? 0.6 : 0.15);
-        return tidyOcr(words.filter(w => { const cx = (w.bbox.x0 + w.bbox.x1) / 2, cy = (w.bbox.y0 + w.bbox.y1) / 2; return cx >= b.x - b.h && cx <= b.x + b.w + b.h && cy >= b.y - pad && cy <= b.y + b.h + pad; })
+        return tidyOcr(words.filter(w => { const cx = (w.bbox.x0 + w.bbox.x1) / 2, cy = (w.bbox.y0 + w.bbox.y1) / 2; const on = (q: Box, p: number) => cx >= q.x - q.h && cx <= q.x + q.w + q.h && cy >= q.y - p && cy <= q.y + q.h + p; return on(b, pad) && !boxes.some(q => q !== b && on(q, q.h * (line ? 0.6 : 0.15)) && off(w, q) < off(w, b)); })
           .sort((p, q) => rtl ? q.bbox.x1 - p.bbox.x1 : p.bbox.x0 - q.bbox.x0)
           /* (no space between Chinese or Japanese characters, or Thai letters close together, which the reader gives a
              word each) */

@@ -172,6 +172,7 @@ const ruleXs = (l: Line) => { const mid = l.y + l.h / 2; return [...new Set(rule
 
 export function findTables(lines: Line[]): { tables: Table[]; used: Set<Line> } {
   const used = new Set<Line>(), tables: Table[] = [];
+  cuts = [];
   let i = 0;
   while (i < lines.length) {
     const group: Line[] = [], wraps = new Set<Line>();
@@ -424,8 +425,9 @@ async function readBrokenIndic(r: Renderer, e: Engine, doc: PdfDocumentObject, i
   if (typeof document === 'undefined') return;
   const I = await import('../text/indic-ocr');
   const broken = I.brokenIndic(lines.filter((_, k) => !left.has(k)).map(text)), unmapped = (l: Line) => l.runs.reduce((n, q) => n + ((q as { unmapped?: number }).unmapped ?? 0), 0);
+  const whole = lines.map(text).join('\n');
   const want = lines.map(l => {
-    const lang = I.ocrLangOf(text(l));
+    const lang = I.ocrLangOf(text(l), whole);
     return lang && ((broken && /[\u0900-\u0DFF]/.test(text(l))) || left.has(lines.indexOf(l)) || R.needsEye(text(l), unmapped(l))) ? lang : null;
   });
   const langs = [...new Set(want.filter((x): x is string => !!x))];
@@ -435,7 +437,7 @@ async function readBrokenIndic(r: Renderer, e: Engine, doc: PdfDocumentObject, i
     const drawn = new Map<number, HTMLCanvasElement>();
     for (const lang of langs) {
       const mine = lines.filter((_, k) => want[k] === lang), hs = mine.map(l => l.h).sort((a, b) => a - b);
-      const S = Math.round(Math.max(1.5, Math.min(4, I.letterPx(lang) / Math.max(1, hs[Math.floor(hs.length / 2)]))) * 2) / 2;
+      const S = Math.round(Math.max(lang.startsWith('pan') ? 0.5 : 1.5, Math.min(4, I.letterPx(lang) / Math.max(1, hs[Math.floor(hs.length / 2)]))) * 2) / 2;
       if (!drawn.has(S)) {
         const px = await r.pixels(e, doc, i, S), cv = document.createElement('canvas'); cv.width = px.width; cv.height = px.height;
         cv.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px.data), px.width, px.height), 0, 0);
