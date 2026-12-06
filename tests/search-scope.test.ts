@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 vi.hoisted(() => { (globalThis as Record<string, unknown>).Worker ??= class { postMessage() {} addEventListener() {} removeEventListener() {} terminate() {} onmessage = null; }; });
 import { PDFDocument } from 'pdf-lib';
 import { state, controller, renderer } from '../src/app/state';
-import { runSearch } from '../src/search/search';
+import { runSearch, followFile } from '../src/search/search';
 
 const pdf = async () => { const d = await PDFDocument.create(); d.addPage(); return d.save(); };
 
@@ -26,6 +26,21 @@ describe('search scope', () => {
     state.search.scope = null;
     await runSearch();
     expect(state.search.hits.map(h => h.docId)).toEqual([a, b]);
+  });
+  it('results follow the file shown (W13)', async () => {
+    const [a, b] = controller.list().map(d => d.id);
+    Object.assign(state.search, { query: 'word', scope: a }); state.activeDoc = a;
+    await runSearch(); followFile();
+    expect(state.search.hits).toHaveLength(1);
+    /* another file: the first one's results go */
+    state.activeDoc = b; followFile();
+    expect([state.search.open, state.search.hits.length]).toEqual([false, 0]);
+    /* a search of every open file takes in one opened since */
+    state.search.scope = null;
+    await runSearch();
+    const c = state.activeDoc = await controller.open('c.pdf', await pdf());
+    followFile();
+    await vi.waitFor(() => expect(state.search.hits.map(h => h.docId)).toEqual([a, b, c]));
   });
 });
 

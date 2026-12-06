@@ -11,7 +11,7 @@ import { mountEdit, unmountEdit } from '../workspaces/edit';
 import { mountInspect } from '../workspaces/inspect';
 import { mountDraw, unmountDraw } from '../workspaces/draw';
 import { drawings } from '../draw/store';
-import { runSearch, stepHit } from '../search/search';
+import { runSearch, stepHit, followFile } from '../search/search';
 import { mountStart } from './start';
 import { ask, askUnsaved } from './form';
 import { pins } from './pins';
@@ -331,6 +331,7 @@ export function mountShell(app: HTMLElement) {
     if (state.workspace === 'home' && homeMounted) void updateHome(parts);
     if ((state.workspace === 'draw' || state.workspace === 'edit' || state.workspace === 'inspect') && parts.has('doc') && !parts.has('workspace')) mountWorkspace(app);
     if (state.workspace === 'tools' && parts.has('workspace')) updateToolbox();
+    if (parts.has('chrome') || parts.has('doc')) followFile();
     if (parts.has('status') || parts.has('chrome')) renderStatus(app);
     if (parts.has('chrome') || parts.has('doc') || parts.has('workspace')) { const slot = app.querySelector<HTMLElement>('.next-slot'); if (slot) void import('../onboard/next').then(m => m.renderNext(slot)); }
   });
@@ -563,7 +564,7 @@ function renderStatus(app: HTMLElement) {
   const id = state.activeDoc;
   if (!id) { s.innerHTML = `<span>${esc(t('No file open'))}</span>`; return; }
   const rev = controller.current(id);
-  const dirty = controller.isDirty(id);
+  const dirty = controller.isDirty(id) || drawings.isDirty(id);
   const sel = state.selection.length > 1 ? `<span>${esc(tn(state.selection.length, '{n} page selected', '{n} pages selected'))}</span>` : '';
   const hits = state.search.open && state.search.running ? `<span>${esc(t('Searching…'))}</span>` : state.search.open && state.search.hits.length ? `<span>${esc(tn(state.search.hits.length, '{at} of {n} hit', '{at} of {n} hits', { at: state.search.active + 1 }))}</span>` : '';
   s.innerHTML = `<span>${esc(t('Page {page} of {pages}', { page: state.currentPage + 1, pages: rev.pageCount }))}</span><span>${Math.round(state.zoom * 100)}%</span>${sel}${hits}

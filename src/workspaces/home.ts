@@ -220,7 +220,10 @@ function trackPage(viewer: HTMLElement) {
   if (trackFrame) return;
   trackFrame = requestAnimationFrame(() => { trackFrame = 0; trackNow(viewer); });
 }
-function trackNow(viewer: HTMLElement) {
+export function trackNow(viewer: HTMLElement) {
+  // a view just left (Edit opened in the same frame as a scroll) has no size, and every page in it would seem to be
+  // above the line: the last page was taken as the current one, and Edit showed one page under another's number
+  if (state.workspace !== 'home' || !viewer.isConnected || !viewer.clientHeight) return;
   // The current page is the one crossing the upper third of the view.
   const line = viewer.scrollTop + viewer.clientHeight / 3, pages = viewer.querySelectorAll<HTMLElement>('.page');
   let cur = state.currentPage;
