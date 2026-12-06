@@ -97,12 +97,14 @@ export function fontInfo(doc: PDFDocument, fd: PDFDict, simple = false): FontInf
 
 /* a ToUnicode table: how many letters it gives each code */
 function toUnicode(src: string): Map<number, number> {
-  const out = new Map<number, number>(), hex = (h: string) => parseInt(h, 16), len = (h: string) => [...String.fromCharCode(...(h.match(/.{1,4}/g) ?? []).map(hex))].length;
+  const out = new Map<number, number>(), hex = (h: string) => parseInt(h, 16), len = (h: string) => [...String.fromCharCode(...(h.slice(0, 400).match(/.{1,4}/g) ?? []).map(hex))].length;
+  /* (a font has at most 65,536 codes: a table that goes on past them many times over is made to hang) */
+  let left = 400_000;
   for (const block of src.matchAll(/beginbfchar([\s\S]*?)endbfchar/g)) for (const m of block[1].matchAll(/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]*)>/g)) out.set(hex(m[1]), len(m[2]));
   for (const block of src.matchAll(/beginbfrange([\s\S]*?)endbfrange/g)) for (const m of block[1].matchAll(/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>\s*(<[0-9a-fA-F]*>|\[[^\]]*\])/g)) {
     const a = hex(m[1]), b = hex(m[2]);
     if (m[3].startsWith('[')) [...m[3].matchAll(/<([0-9a-fA-F]*)>/g)].forEach((d, k) => out.set(a + k, len(d[1])));
-    else for (let c = a; c <= b && c - a < 65536; c++) out.set(c, len(m[3].slice(1, -1)));
+    else { const l = len(m[3].slice(1, -1)); for (let c = a; c <= b && c - a < 65536 && left-- > 0; c++) out.set(c, l); }
   }
   return out;
 }

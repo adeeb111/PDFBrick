@@ -69,6 +69,8 @@ function keepStyles(el: HTMLElement) {
     if (!v || /url\(|expression|javascript:/i.test(v)) continue;
     /* lengths that would push the text pages away (a row a million points tall) are kept to a page or two */
     if (/^(height|margin-top|margin-bottom|padding-top|padding-bottom|line-height)$/.test(k) && !/^-?[\d.]+(px|pt|em|%)?$|^normal$|^auto$/.test(v.trim())) continue;
+    /* (nor is text larger than any page, or a box wider than any) */
+    if (/^(width|font-size)$/.test(k) && /px|pt|^[\d.]+$/.test(v) && Math.abs(parseFloat(v)) > (k === 'width' ? 5000 : 1000)) continue;
     if (/^(height|margin-top|margin-bottom|padding-top|padding-bottom)$/.test(k) && /px|pt|^[\d.]+$/.test(v) && Math.abs(parseFloat(v)) > 2000) continue;
     if (k === 'float' && !/^(left|right|none)$/.test(v.trim())) continue;
     keep.push(`${k}:${v}`);

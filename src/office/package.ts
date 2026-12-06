@@ -50,7 +50,7 @@ const relsOf = (part: string) => { const i = part.lastIndexOf('/'); return `${pa
 
 /** Content types: an Override for each listed part, a Default for each listed extension. */
 function addTypes(ct: string, overrides: [string, string][], defaults: [string, string][]) {
-  for (const [ext, type] of defaults) if (!new RegExp(`<Default\\b[^>]*Extension="${ext}"`, 'i').test(ct)) ct = ct.replace(/<Types\b[^>]*>/, m => `${m}<Default Extension="${ext}" ContentType="${type}"/>`);
+  for (const [ext, type] of defaults) if (!new RegExp(`<Default\\b[^>]*Extension="${ext.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`, 'i').test(ct)) ct = ct.replace(/<Types\b[^>]*>/, m => `${m}<Default Extension="${ext}" ContentType="${type}"/>`);
   for (const [part, type] of overrides) if (!ct.includes(`PartName="/${part}"`)) ct = ct.replace('</Types>', `<Override PartName="/${part}" ContentType="${type}"/></Types>`);
   return ct;
 }

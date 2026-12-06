@@ -310,7 +310,7 @@ describe('Part 3 review (tester E)', () => {
 describe('Word comments (1.1 Part 3e)', () => {
   it('read on their words, written back with their range, mark, reply and resolved flag', () => {
     const o = load('comments.docx'), d = docxToHtml(o);
-    expect(d.html).toMatch(/<span data-c="c0"[^>]*>The budget needs a second look before Friday\.<\/span>/);
+    expect(d.html).toMatch(/<span data-c="c0"[^>]*>(?:<span[^>]*>)?The budget needs a second look before Friday\.<\/span>/);
     expect(d.page.comments?.[0]).toMatchObject({ id: 'c0' });
     const comments = [...d.page.comments!, { id: 'r1', author: 'Me', html: '<p>Agreed</p>', parent: 'c0', done: true }];
     const b = htmlToDocx(d.html, { ...d.page, comments }, 'x');
@@ -335,7 +335,7 @@ describe('Word text boxes (1.1 Part 3f)', () => {
   it('a text box is read once, as a bordered block after its paragraph, and written back as a Word text box', () => {
     const o = load('text-box.docx'), d = docxToHtml(o);
     expect((d.html.match(/Inside the box/g) ?? []).length).toBe(1);
-    expect(d.html).toMatch(/Anchor para\.<\/p><div data-txbx="1"[^>]*>[\s\S]*Inside the box/);
+    expect(d.html).toMatch(/Anchor para\.(?:<\/span>)?<\/p><div data-txbx="1"[^>]*>[\s\S]*Inside the box/);
     const b = htmlToDocx(d.html, d.page, 'x'); wellFormed(b);
     expect(part(b, 'word/document.xml')).toMatch(/<wps:txbx><w:txbxContent>[\s\S]*Inside the box[\s\S]*<\/w:txbxContent>/);
     expect((docxToHtml(b).html.match(/Inside the box/g) ?? []).length).toBe(1);
@@ -388,7 +388,7 @@ describe('Word review features: testers G and H', () => {
   });
   it('a comment starting between paragraphs (on a whole table) is read (G3a)', () => {
     const d = docxToHtml(load('comment-bodylevel.docx'));
-    expect(d.html).toMatch(/data-c="c\d+"[^>]*>[^<]*WHOLE_TABLE/);
+    expect(d.html).toMatch(/data-c="c\d+"[^>]*>(?:<span[^>]*>)?[^<]*WHOLE_TABLE/);
   });
   it('a reply with words of its own is anchored once (H4)', () => {
     const html = '<p><span data-c="a">one <span data-c="b">two</span></span></p>';

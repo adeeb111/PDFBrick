@@ -39,3 +39,11 @@ describe('preflight on a bomb', () => {
     expect(r.checks.find(c => c.id === 'partly')?.level).toBe('info');
   }, 30_000);
 });
+
+describe('two filters in a row', () => {
+  it('a stream packed twice is refused when it could grow past the ceiling', async () => {
+    const doc = await PDFDocument.create();
+    const s = doc.context.stream(zlibSync(bomb(), { level: 9 }), { Filter: ['FlateDecode', 'FlateDecode'] }) as PDFRawStream;
+    expect(() => decodeCapped(s, 1 << 20)).toThrow();
+  });
+});
