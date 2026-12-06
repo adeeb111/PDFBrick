@@ -8604,5 +8604,15 @@
   "In this layout {name} is saved to Excel as plain cells.": "بهذا التخطيط يُحفظ {name} في Excel كخلايا عادية.",
   "Drawings here are not saved yet. Save or undo them first: going to a newer version would lose them.": "توجد رسومات لم تُحفظ بعد. احفظها أو تراجع عنها أولاً: الانتقال إلى نسخة أحدث سيُفقدها.",
   "PDFBrick {version} is out, but its installer is not ready yet. Try again later.": "صدر PDFBrick {version}، لكن برنامج تثبيته ليس جاهزًا بعد. حاول مرة أخرى لاحقًا.",
-  "Has an XFA form": "يحتوي على نموذج XFA"
+  "Has an XFA form": "يحتوي على نموذج XFA",
+  "{n} chart or linked picture whose contents are not in the file|{n} charts or linked pictures whose contents are not in the file": {
+    "zero": "لا توجد مخططات أو صور مرتبطة محتواها خارج الملف",
+    "one": "مخطط واحد أو صورة مرتبطة محتواها غير موجود في الملف",
+    "two": "مخططان أو صورتان مرتبطتان محتواهما غير موجود في الملف",
+    "few": "{n} مخططات أو صور مرتبطة محتواها غير موجود في الملف",
+    "many": "{n} مخططًا أو صورة مرتبطة محتواها غير موجود في الملف",
+    "other": "{n} مخطط أو صورة مرتبطة محتواها غير موجود في الملف"
+  },
+  "The pen drawing and the attached files on this page stay in the notebook.": "يبقى رسم القلم والملفات المرفقة بهذه الصفحة في دفتر الملاحظات.",
+  "it is not a note PDFBrick can read, or it is too big": "ليست ملاحظة يستطيع PDFBrick قراءتها، أو أنها كبيرة جدًا"
 }

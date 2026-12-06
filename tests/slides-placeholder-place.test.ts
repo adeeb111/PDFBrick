@@ -37,4 +37,9 @@ describe('placeholders with no place of their own', () => {
     expect(body.w).toBeGreaterThan(100);
     expect(body.y).toBeGreaterThanOrEqual(title.y + title.h);
   });
+  it('a date, footer or number with no place anywhere is a small box at the bottom, and a linked picture is counted', () => {
+    const got = pptxToSlides(deck([ph('type="dt" idx="10"', '', 'Today') + '<p:pic><p:nvPicPr><p:cNvPr id="9" name="L"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:link="rId77"/></p:blipFill><p:spPr>' + xfrm(10, 10, 50, 50) + '</p:spPr></p:pic>']));
+    expect(got.slides[0].frames[0].h).toBeLessThan(40);
+    expect(got.unseen).toBe(1);
+  });
 });

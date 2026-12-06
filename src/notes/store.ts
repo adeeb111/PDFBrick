@@ -169,7 +169,9 @@ export function searchNotebook(nb: Notebook, query: string, max = 100): { sectio
     const text = (p.html.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')).replace(/\s+/g, ' ').trim();
     const all = `${p.title} ${text} ${(p.files ?? []).map(f => f.name).join(' ')}`, folded = fold(all);
     if (!words.every(w => folded.includes(w))) continue;
-    const i = fold(text).indexOf(words[0]);
+    /* (folding drops accents, so the place found is counted back to the text as written) */
+    let i = fold(text).indexOf(words[0]);
+    if (i > 0) { let k = 0, f = 0; for (const ch of text) { if (f >= i) break; f += fold(ch).length; k += ch.length; } i = k; }
     const snippet = i < 0 ? text.slice(0, 80) : `${i > 30 ? '…' : ''}${text.slice(Math.max(0, i - 30), i + 60)}${i + 60 < text.length ? '…' : ''}`;
     out.push({ section: s, page: p, snippet });
     if (out.length >= max) return out;

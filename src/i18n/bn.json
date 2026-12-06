@@ -6880,5 +6880,11 @@
   "In this layout {name} is saved to Excel as plain cells.": "এই বিন্যাসে {name} Excel-এ সাধারণ ঘর হিসেবে সেভ হয়।",
   "Drawings here are not saved yet. Save or undo them first: going to a newer version would lose them.": "এখানকার আঁকা এখনও সেভ হয়নি। আগে সেভ করুন বা পূর্বাবস্থায় ফেরান: নতুনতর সংস্করণে গেলে সেগুলো হারিয়ে যাবে।",
   "PDFBrick {version} is out, but its installer is not ready yet. Try again later.": "PDFBrick {version} বেরিয়েছে, তবে এর ইনস্টলার এখনও তৈরি নয়। পরে আবার চেষ্টা করুন।",
-  "Has an XFA form": "একটি XFA ফর্ম আছে"
+  "Has an XFA form": "একটি XFA ফর্ম আছে",
+  "{n} chart or linked picture whose contents are not in the file|{n} charts or linked pictures whose contents are not in the file": {
+    "one": "{n}টি চার্ট বা লিঙ্ক করা ছবি, যার বিষয়বস্তু ফাইলে নেই",
+    "other": "{n}টি চার্ট বা লিঙ্ক করা ছবি, যেগুলোর বিষয়বস্তু ফাইলে নেই"
+  },
+  "The pen drawing and the attached files on this page stay in the notebook.": "এই পৃষ্ঠার কলমের আঁকা ও সংযুক্ত ফাইলগুলো নোটবুকেই থাকে।",
+  "it is not a note PDFBrick can read, or it is too big": "এটি PDFBrick পড়তে পারে এমন নোট নয়, অথবা এটি খুব বড়"
 }
