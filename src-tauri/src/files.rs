@@ -924,7 +924,7 @@ pub async fn save_as(app: tauri::AppHandle, request: Request<'_>) -> Result<Opti
     } else { ext.to_string() };
     let bytes = body_for(&ext, &request)?;
     let dir = header(&request, "x-dir").map(percent_decode).transpose()?.map(PathBuf::from).filter(|d| d.is_dir());
-    let mut dialog = app.dialog().file().set_file_name(&name).add_filter(label, &[ext.as_str()]);
+    let mut dialog = app.dialog().file().set_file_name(safe_name(&name)).add_filter(label, &[ext.as_str()]);
     if let Some(d) = dir { dialog = dialog.set_directory(d); }
     let Some(chosen) = dialog.blocking_save_file() else { return Ok(None) };
     let path = with_ending(chosen.into_path().map_err(|e| e.to_string())?, &ext)?;
@@ -957,7 +957,7 @@ pub async fn pick_save(app: tauri::AppHandle, request: Request<'_>) -> Result<Op
     let first = kind_label(&kinds[0]).0;
     let name = header(&request, "x-name").map(percent_decode).transpose()?.unwrap_or_else(|| format!("Document.{first}"));
     let dir = header(&request, "x-dir").map(percent_decode).transpose()?.map(PathBuf::from).filter(|d| d.is_dir());
-    let mut dialog = app.dialog().file().set_file_name(&name);
+    let mut dialog = app.dialog().file().set_file_name(safe_name(&name));
     // the suggested type first: Windows shows the first filter and adds its ending; changing the type changes the ending.
     // Linux's dialog does not say which type was chosen, so it shows the suggested one; a name typed with another
     // offered ending (Report.pdf) is saved as that type
@@ -1263,7 +1263,13 @@ pub async fn save_beside(app: tauri::AppHandle, request: Request<'_>) -> Result<
         let mut out = None;
         for k in 1..1000 {
             let p = if k == 1 { dir.join(&name) } else { dir.join(format!("{stem} ({k}).{ext}")) };
-            if std::fs::OpenOptions::new().write(true).create_new(true).open(&p).is_ok() { out = Some(p); break; }
+            match std::fs::OpenOptions::new().write(true).create_new(true).open(&p) {
+                Ok(_) => { out = Some(p); break; }
+                // the name is in use (a folder of that name can say "no permission"): the next one
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists || p.exists() => {}
+                Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => return Err("You can't save in this folder (no permission). Use Save as to put it somewhere else.".into()),
+                Err(e) => return Err(format!("The folder could not be written to: {e}")),
+            }
         }
         let out = out.ok_or("No free name beside the file.")?;
         let _lock = match SaveLock::take(&out) { Ok(l) => l, Err(e) => { let _ = std::fs::remove_file(&out); return Err(e); } };

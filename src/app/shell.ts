@@ -298,14 +298,18 @@ export function mountShell(app: HTMLElement) {
     if (!n.isTauri()) { window.addEventListener('beforeunload', e => { if (unsaved().length || elsewhere().length) e.preventDefault(); }); return; }
     void import('@tauri-apps/api/window').then(({ getCurrentWindow }) => {
       const w = getCurrentWindow();
+      let asking = false;
       void w.onCloseRequested(async e => {
-        const list = unsaved(), names = [...list.map(d => shownName(d)), ...elsewhere()]; if (!names.length) return;
+        /* (a second press of the close button while the question is open adds nothing) */
+        if (asking) { e.preventDefault(); return; }
+        const list = unsaved(); if (!list.length && !elsewhere().length) return;
         e.preventDefault();
-        const q = names.length === 1 ? t('{name} has unsaved changes. Close PDFBrick anyway?', { name: names[0] }) : tn(names.length, '{n} file has unsaved changes. Close PDFBrick anyway?', '{n} files have unsaved changes. Close PDFBrick anyway?');
-        /* only open files can be saved from here: with only those unsaved, Save, Don't save or Cancel (PDFCORE-1); Save
-           closes when every one of them was saved */
-        if (!elsewhere().length) {
-          const how = await askUnsaved(names.length === 1 ? t('{name} has unsaved changes. Save before closing?', { name: names[0] }) : tn(names.length, '{n} file has unsaved changes. Save before closing?', '{n} files have unsaved changes. Save before closing?'));
+        asking = true;
+        try {
+        /* the open files can be saved from here: Save, Don't save or Cancel (PDFCORE-1); Save goes on when every one of
+           them was saved. Then sheet windows and project workbooks, which are saved in their own windows */
+        if (list.length) {
+          const how = await askUnsaved(list.length === 1 ? t('{name} has unsaved changes. Save before closing?', { name: shownName(list[0]) }) : tn(list.length, '{n} file has unsaved changes. Save before closing?', '{n} files have unsaved changes. Save before closing?'));
           if (!how) return;
           if (how === 'save') {
             for (const d of list) {
@@ -313,12 +317,15 @@ export function mountShell(app: HTMLElement) {
               switchDoc(d.id);
               if (!await saveActive() || controller.isDirty(d.id) || drawings.isDirty(d.id)) return;
             }
-            if (unsaved().length || elsewhere().length) return;
+            if (unsaved().length) return;
           }
-        } else if (!await ask(q, 'Close without saving', { cancelFirst: true })) return;
+        }
+        const rest = elsewhere();
+        if (rest.length && !await ask(rest.length === 1 ? t('{name} has unsaved changes. Close PDFBrick anyway?', { name: rest[0] }) : tn(rest.length, '{n} file has unsaved changes. Close PDFBrick anyway?', '{n} files have unsaved changes. Close PDFBrick anyway?'), 'Close without saving', { cancelFirst: true })) return;
         // the files let go are not offered back at the next start (as when a tab is closed without saving)
         await dropCopies(list.map(d => d.id));
         await w.destroy();
+        } finally { asking = false; }
       });
     });
   });

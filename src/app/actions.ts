@@ -489,17 +489,20 @@ function context(toolId?: string): ToolContext & { finish(): Promise<void> } {
   let pending: Promise<string | null> | null = null;
   const keep = (name: string, bytes: Uint8Array) => { saved++; made = saved === 1 && REOPENS.test(name) ? { name, bytes } : null; };
   /* the desktop app asks where every file goes and saves it there only; a browser downloads it */
+  let whySaid = false;
   const put = (name: string, bytes: Uint8Array, type: string) => {
     keep(name, bytes);
     if (!isTauri()) { download(name, bytes, type); return; }
     const mine = made;
-    pending = keepFile(name, bytes, type).then(p => { const at = p && p !== 'download' ? p : null; if (at && mine) mine.path = at; return at; });
+    whySaid = false;
+    pending = keepFile(name, bytes, type, () => { whySaid = true; }).then(p => { const at = p && p !== 'download' ? p : null; if (at && mine) mine.path = at; return at; });
   };
   /** Says where the file went (the folder chosen on the desktop), with the tool's own words and Open. */
   const said = async (message: string, kind?: 'ok' | 'bad') => {
     const wait = pending; pending = null;
     const at = wait ? await wait : undefined;
-    if (at === null) { toast(t('Not saved.')); made = null; return; }
+    /* (a save that failed has said why) */
+    if (at === null) { if (!whySaid) toast(t('Not saved.')); made = null; return; }
     const f = kind === 'bad' ? null : made;
     if (f) made = null;
     const where = at ? t('Saved to {path}.', { path: at }) : !message && saved ? t('Saved to your downloads.') : '';

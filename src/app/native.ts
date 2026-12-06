@@ -38,7 +38,7 @@ function importRecent(): Promise<void> {
   })();
 }
 
-/** Reads files by path. Files that are missing or unreadable are reported and skipped (left out of Recent too);
+/** Reads files by path. Files that are missing or unreadable are reported and skipped (one that is gone leaves Recent too; one that is only in use or out of reach stays);
  *  `quiet`: only skipped, for a caller that says it itself. */
 export async function readPaths(paths: string[], quiet = false): Promise<Picked[]> {
   await importRecent();
@@ -48,7 +48,7 @@ export async function readPaths(paths: string[], quiet = false): Promise<Picked[
       const t = ticket();
       const buf = await invoke<ArrayBuffer>('read_file', { path, ticket: t });
       out.push({ name: baseName(path), bytes: new Uint8Array(buf), path, stamp: await takeStamp(t) });
-    } catch (e) { if (!quiet) { toast(`${baseName(path)}: ${fromDesktop(e)}`, 'bad'); forgetRecent(path); } }
+    } catch (e) { if (!quiet) { toast(`${baseName(path)}: ${fromDesktop(e)}`, 'bad'); if (/was not found/.test(String((e as Error)?.message ?? e))) forgetRecent(path); } }
   }
   return out;
 }
@@ -111,14 +111,14 @@ export async function writePlace(place: Place, bytes: Uint8Array, got?: { stamp?
 /** A file made here (Save as Word, PowerPoint, Excel or CSV, a converted copy): in the desktop app the person picks where
  *  it goes, as for a PDF; in a browser it is downloaded. These once went quietly to Downloads with no word (PB-R1-004).
  *  Returns the path written, 'download', or null when the person cancelled. */
-export async function keepFile(name: string, bytes: Uint8Array, mime: string): Promise<string | 'download' | null> {
+export async function keepFile(name: string, bytes: Uint8Array, mime: string, failed?: () => void): Promise<string | 'download' | null> {
   if (!isTauri()) { (await import('./dom')).download(name, bytes, mime); return 'download'; }
   const ext = (name.split('.').pop() ?? '').toLowerCase();
   /* a picture, Markdown, text or an attachment taken out of a PDF keeps its own ending ('file') */
   const kind: SaveKind = (['pdf', 'docx', 'pptx', 'xlsx', 'csv', 'zip'] as const).find(k => k === ext) ?? 'file';
   // a failure (no right to that folder, the name taken) is said here, never left silent
   try { return await saveAsPath(name, bytes, undefined, kind); }
-  catch (e) { toast(t('Not saved: {reason}', { reason: fromDesktop(e) }), 'bad'); return null; }
+  catch (e) { toast(t('Not saved: {reason}', { reason: fromDesktop(e) }), 'bad'); failed?.(); return null; }
 }
 
 // ---------------------------------------------------------------- shared through a cloud folder
