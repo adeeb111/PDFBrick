@@ -295,6 +295,9 @@ section.donate { padding: 8px 0 72px; }
 .feat b { font-size: 1.05rem; font-weight: 700; font-stretch: 106%; line-height: 1.25; }
 .feat .ft span { font-size: 0.92rem; color: var(--ink-2); line-height: 1.4; }
 .more-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+/* the two questions under the cards are quiet pills, like the buttons beside the download */
+.more-row .linkish { padding: 8px 16px; border-radius: 999px; background: var(--chip); color: var(--ink); font-weight: 500; text-decoration: none; }
+@media (hover: hover) { .more-row .linkish:hover { background: var(--line); color: var(--ink); } }
 .linkish { font: inherit; font-size: 0.98rem; padding: 0; border: 0; background: none; color: var(--brick-text); text-decoration: underline; text-underline-offset: 0.18em; cursor: pointer; }
 @media (hover: hover) { .linkish:hover { color: var(--link-hover); } }
 /* the version Download fetches, quieter than the words */
@@ -333,8 +336,9 @@ dialog.pop .wall { margin: 0; }
 dialog.pop .fmtwrap { margin-top: 0; }
 dialog.pop .btns { margin-top: 4px; }
 dialog.wide { width: min(1040px, calc(100vw - 32px)); }
-footer nav button.linkish { color: inherit; text-decoration: none; }
-@media (hover: hover) { footer nav button.linkish:hover { text-decoration: underline; } }
+/* the footer's links and its pop-up buttons look the same: quiet text, underlined on hover */
+footer nav a, footer nav button.linkish { color: inherit; text-decoration: none; }
+@media (hover: hover) { footer nav a:hover, footer nav button.linkish:hover { color: var(--ink); text-decoration: underline; } }
 
 /* ---- the tools, all on show: filter chips, then one card per tool (icon, name, one line) */
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0 18px; }
@@ -361,6 +365,23 @@ footer nav button.linkish { color: inherit; text-decoration: none; }
 
 .hero-tools h1 { font-size: clamp(2rem, 4.2vw, 3.6rem); max-width: none; letter-spacing: -0.02em; }
 .hero-tools .lede { margin-bottom: 12px; }
+/* ---- the hero's short film: beside the words on wide screens, left out on narrow ones (it would push the tools down) */
+.reel { display: none; }
+@media (min-width: 1040px) {
+  .hero-grid { display: grid; grid-template-columns: minmax(0, 1fr) clamp(420px, 40%, 500px); gap: 48px; align-items: center; margin-bottom: 8px; }
+  .hero-copy .toolbar-row { margin-top: 20px; }
+  .reel { display: block; position: relative; margin: 0; aspect-ratio: 1200 / 1120; border-radius: 24px; overflow: hidden; background: #F5F5F7; box-shadow: var(--lift); }
+  :root[data-theme="dark"] .reel { background: #1C1C1E; }
+  .reel video { display: block; width: 100%; height: 100%; object-fit: cover; }
+}
+.reel-pp { position: absolute; right: 12px; bottom: 12px; width: 40px; height: 40px; border: 0; border-radius: 50%; padding: 0; display: grid; place-items: center; background: rgba(35, 38, 43, .62); color: #fff; cursor: pointer; opacity: 0; transition: opacity 160ms ease, transform 160ms var(--ease-out); }
+.reel-pp svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.reel-pp .pl { display: none; fill: currentColor; stroke: none; }
+.reel.paused .reel-pp .pz { display: none; }
+.reel.paused .reel-pp .pl { display: block; }
+.reel:hover .reel-pp, .reel-pp:focus-visible, .reel.paused .reel-pp { opacity: 1; }
+.reel-pp:active { transform: scale(.94); }
+.reel-pp:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 /* ---- the safety line under the headline, and its pop-up with the workflow picture */
 .safe { display: inline-flex; align-items: center; gap: 10px; margin: 0 0 18px; padding: 8px 14px 8px 10px; border: 1px solid var(--tint-line); border-radius: 999px; background: var(--tint); color: var(--ink); font: inherit; font-size: 0.95rem; text-align: left; cursor: pointer; transition: border-color 120ms ease; }
 @media (hover: hover) { .safe:hover { border-color: var(--brick); } }
@@ -477,12 +498,20 @@ html { scroll-padding-top: 80px; }
 <noscript><p class="noscript">Search and the filters need JavaScript. Every tool below still opens with a click.</p></noscript>
 <section class="wall-sec hero-tools" id="tools">
   <div class="wrap">
+    <div class="hero-grid">
+    <div class="hero-copy">
     <h1>Read. Create. Understand. Automate. Publish.</h1>
     <p class="lede">PDF tools and a whole office, in your browser. Pick one, add your file, done. Free.</p>
     <button type="button" class="safe" data-open="p-how"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6z"/><path d="m9 12 2 2 4-4"/></svg><span><b>Your files never leave your device.</b> See how it works</span></button>
     <div class="toolbar-row">
       <label class="tsearch"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input type="search" id="tq" placeholder="Search 80 tools: merge, compress, sign…" aria-label="Search the tools" autocomplete="off"><button type="button" class="tclear" aria-label="Clear the search" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8l8 8M16 8l-8 8"/></svg></button></label>
       <div class="getit"><a class="btn primary open-app" href="https://github.com/adeeb111/PDFBrick/releases/download/v0.7.0/PDFBrick-Setup.exe">Download for PC <span class="ver" data-ver>0.7.0</span></a><a class="saveapp" href="app/#install"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>Save as an app: phone, Mac</a></div>
+    </div>
+    </div>
+    <figure class="reel" data-reel>
+      <video muted loop playsinline preload="none" poster="assets/hero.jpg" data-light="assets/hero.mp4" data-dark="assets/hero-dark.mp4" data-poster-light="assets/hero.jpg" data-poster-dark="assets/hero-dark.jpg" aria-label="PDFBrick in 18 seconds: 80 tools, merging, shrinking and signing a PDF, the Write editor, and a print check."></video>
+      <button type="button" class="reel-pp" aria-label="Pause the video"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pz" d="M9 6v12M15 6v12"/><path class="pl" d="M8 5.5v13l10.5-6.5z"/></svg></button>
+    </figure>
     </div>
     <div class="chips" role="group" aria-label="Show tools for">
       <button type="button" data-chip="" aria-pressed="true">All</button><button type="button" data-chip="create" aria-pressed="false">Create</button><button type="button" data-chip="organize" aria-pressed="false">Organize</button><button type="button" data-chip="optimize" aria-pressed="false">Optimize</button><button type="button" data-chip="convert" aria-pressed="false">Convert</button><button type="button" data-chip="edit" aria-pressed="false">Edit</button><button type="button" data-chip="protect" aria-pressed="false">Security</button><button type="button" data-chip="automate" aria-pressed="false">Many files</button>
@@ -748,6 +777,7 @@ html { scroll-padding-top: 80px; }
 <dialog class="pop" id="p-source" aria-labelledby="p-source-t"><div class="phead"><h2 id="p-source-t">Source code and licence</h2><button class="pclose" type="button" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="pbody"><p>PDFBrick is open source under the Apache 2.0 licence: anyone can read, check and build the code.</p><div class="btns"><a class="btn primary" href="https://github.com/adeeb111/PDFBrick" target="_blank" rel="noopener">Read the code</a><a class="btn plain" href="https://github.com/adeeb111/PDFBrick/blob/main/LICENSE" target="_blank" rel="noopener">Licence</a><a class="btn plain" href="https://github.com/adeeb111/PDFBrick/blob/main/THIRD-PARTY-NOTICES.md" target="_blank" rel="noopener">Third-party notices</a></div></div></dialog>
 
 <script src="assets/site.js"></script>
+<script src="assets/reel.js"></script>
 <script src="assets/send.js"></script>
 </body>
 </html>
