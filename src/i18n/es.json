@@ -7352,5 +7352,17 @@
   },
   "Show what is in it": "Mostrar su contenido",
   "… and more": "… y más",
-  "This file is large, so the version you opened is no longer kept, and saves inside it are not listed.": "Este archivo es grande, así que la versión que abriste ya no se conserva y los guardados que contiene no se muestran."
+  "This file is large, so the version you opened is no longer kept, and saves inside it are not listed.": "Este archivo es grande, así que la versión que abriste ya no se conserva y los guardados que contiene no se muestran.",
+  "{sheet}: {n} conditional formatting rule (such as an icon set) is not shown here. It stays when you save into the same file, and is left out of a new one.|{sheet}: {n} conditional formatting rules (such as icon sets) are not shown here. They stay when you save into the same file, and are left out of a new one.": {
+    "one": "{sheet}: {n} regla de formato condicional (como un conjunto de iconos) no se muestra aquí. Se conserva si guardas en el mismo archivo, pero no en uno nuevo.",
+    "many": "{sheet}: {n} reglas de formato condicional (como los conjuntos de iconos) no se muestran aquí. Se conservan si guardas en el mismo archivo, pero no en uno nuevo.",
+    "other": "{sheet}: {n} reglas de formato condicional (como los conjuntos de iconos) no se muestran aquí. Se conservan si guardas en el mismo archivo, pero no en uno nuevo."
+  },
+  "When Word opens this file it fetches a template from {place}. PDFBrick does not, and leaves that setting in the file.": "Cuando Word abre este archivo, busca una plantilla en {place}. PDFBrick no lo hace y deja ese ajuste en el archivo.",
+  "{n} Word or PowerPoint file is in the project as a PDF you can edit here. Save the file itself too.|{n} Word and PowerPoint files are in the project as PDFs you can edit here. Save the files themselves too.": {
+    "one": "{n} archivo de Word o PowerPoint está en el proyecto como un PDF que puedes editar aquí. Guarda también el archivo original.",
+    "many": "{n} archivos de Word y PowerPoint están en el proyecto como PDF que puedes editar aquí. Guarda también los archivos originales.",
+    "other": "{n} archivos de Word y PowerPoint están en el proyecto como PDF que puedes editar aquí. Guarda también los archivos originales."
+  },
+  "Saving {name}…": "Guardando {name}…"
 }

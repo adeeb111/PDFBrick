@@ -5,6 +5,7 @@
 import { key, unkey, type Sheet } from './sheet-io';
 import { mapRefs, colIndex, type Val } from './formula';
 import type { Box } from './sheet-data';
+import { structured } from './sheet-table';
 
 const isFormula = (raw: string | undefined) => !!raw && raw.startsWith('=');
 
@@ -239,6 +240,16 @@ export function readsOf(f: string, whole = false): Area[] {
   });
   return out;
 }
+/** A formula with its table columns and defined names written as the cells they stand for, so what it reads is seen. */
+export function plainRefs(f: string, book: Sheet[], here: { sheet: string; r: number; c: number }): string {
+  if (!f.startsWith('=')) return f;
+  const names = book.find(s => s.name === here.sheet)?.names;
+  const named = (x: string) => x.replace(/"(?:[^"]|"")*"|'(?:[^']|'')*'|(?<![\p{L}\p{N}_.\\$])[\p{L}_\\][\p{L}\p{N}_.\\]*(?![\p{L}\p{N}_.\\(![])/gu, m => { const to = names && Object.hasOwn(names, m.toUpperCase()) ? names[m.toUpperCase()] : undefined; return to === undefined ? m : `(${to.replace(/^=/, '')})`; });
+  /* (a name can stand for another; one that stands for itself ends) */
+  if (names) for (let i = 0; i < 5 && f.length < 20_000; i++) { const n = named(f); if (n === f) break; f = n; }
+  if (!f.includes('[')) return f;
+  try { return structured(f, book.flatMap(s => (s.tables ?? []).map(t => ({ sheet: s.name, t }))), here, (s, r, c) => book.find(b => b.name === s)?.cells.get(key(r, c)) ?? ''); } catch { return f; }
+}
 /** Whether a reference's sheet is this sheet (written with no sheet, or its name in any letter case). */
 export const sameSheet = (a: Area, here: string) => !a.sheet || a.sheet.toLowerCase() === here.toLowerCase();
 
@@ -249,8 +260,8 @@ export function readersOf(book: Sheet[], here: string, sheet: string, r: number,
     if (s.name !== here) continue;
     for (const [k, raw] of s.cells) {
       if (!isFormula(raw)) continue;
-      if (readsOf(raw, true).some(a => (a.sheet ?? s.name).toLowerCase() === sheet.toLowerCase() && r >= a.r1 && r <= a.r2 && c >= a.c1 && c <= a.c2)) {
-        const [rr, cc] = unkey(k);
+      const [rr, cc] = unkey(k);
+      if (readsOf(plainRefs(raw, book, { sheet: s.name, r: rr, c: cc }), true).some(a => (a.sheet ?? s.name).toLowerCase() === sheet.toLowerCase() && r >= a.r1 && r <= a.r2 && c >= a.c1 && c <= a.c2)) {
         out.push({ sheet: s.name, r: rr, c: cc });
         if (out.length >= max) return out;
       }

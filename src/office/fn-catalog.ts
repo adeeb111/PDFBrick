@@ -1,6 +1,9 @@
 // The functions Sheets offers while a formula is typed: each name with its arguments as Excel writes them (an
 // argument in [brackets] may be left out; … means more may follow).
 export const FN_ARGS: Record<string, string> = {
+  'CEILING.MATH': 'number, [significance], [mode]', 'FLOOR.MATH': 'number, [significance], [mode]', 'RANK.EQ': 'number, ref, [order]', 'RANK.AVG': 'number, ref, [order]', 'MODE.SNGL': 'number1, [number2], …',
+  'PERCENTILE.INC': 'array, k', 'PERCENTILE.EXC': 'array, k', 'QUARTILE.INC': 'array, quart', 'QUARTILE.EXC': 'array, quart', 'VAR.S': 'number1, [number2], …',
+  'VAR.P': 'number1, [number2], …', 'ISOMITTED': 'argument',
   ABS: 'number', ACOS: 'number', AND: 'logical1, [logical2], …', ASIN: 'number', ATAN: 'number', ATAN2: 'x, y',
   AVERAGE: 'number1, [number2], …', AVERAGEIF: 'range, criteria, [average_range]', AVERAGEIFS: 'average_range, criteria_range1, criteria1, …',
   BYCOL: 'array, lambda', BYROW: 'array, lambda', CEILING: 'number, significance', CHAR: 'number', CHOOSE: 'index_num, value1, [value2], …',

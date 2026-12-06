@@ -6482,5 +6482,13 @@
   },
   "Show what is in it": "显示其内容",
   "… and more": "……还有更多",
-  "This file is large, so the version you opened is no longer kept, and saves inside it are not listed.": "此文件较大，因此不再保留您打开时的版本，其中的保存记录也不会列出。"
+  "This file is large, so the version you opened is no longer kept, and saves inside it are not listed.": "此文件较大，因此不再保留您打开时的版本，其中的保存记录也不会列出。",
+  "{sheet}: {n} conditional formatting rule (such as an icon set) is not shown here. It stays when you save into the same file, and is left out of a new one.|{sheet}: {n} conditional formatting rules (such as icon sets) are not shown here. They stay when you save into the same file, and are left out of a new one.": {
+    "other": "{sheet}：有 {n} 条条件格式规则（例如图标集）不在此处显示。保存到同一文件时会保留，另存为新文件时不包含。"
+  },
+  "When Word opens this file it fetches a template from {place}. PDFBrick does not, and leaves that setting in the file.": "Word 打开此文件时会从 {place} 获取模板。PDFBrick 不会这样做，并在文件中保留该设置。",
+  "{n} Word or PowerPoint file is in the project as a PDF you can edit here. Save the file itself too.|{n} Word and PowerPoint files are in the project as PDFs you can edit here. Save the files themselves too.": {
+    "other": "{n} 个 Word 或 PowerPoint 文件以可在此编辑的 PDF 形式保存在项目中。请同时保存原文件本身。"
+  },
+  "Saving {name}…": "正在保存 {name}…"
 }
