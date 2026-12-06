@@ -87,7 +87,8 @@ export async function checkPdf(bytes: Uint8Array, want: Map<string, string[]>, r
     // is looked into, its dictionaries and arrays too (references are not followed: each object is visited once)
     let js = 0;
     const look = (o: unknown, depth: number): void => {
-      if (depth > 30) return;
+      if (depth > 200) return;
+      if (o instanceof PDFStream) o = o.dict;
       if (o instanceof PDFDict) {
         if (o.get(PDFName.of('S')) === PDFName.of('JavaScript') || o.has(PDFName.of('JS'))) js++;
         for (const [, v] of o.entries()) look(v, depth + 1);

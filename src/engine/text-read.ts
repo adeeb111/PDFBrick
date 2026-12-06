@@ -108,5 +108,5 @@ function rulesOf(M: Pdfium, page: number, x0: number, y0: number, h: number): Ru
 
 /** Lets go of the file open, when its key starts so. */
 export async function closeFile(key: string) {
-  if (open && open.key.startsWith(key) && ready) { const M = await ready; M.FPDF_CloseDocument(open.doc); M.pdfium.wasmExports.free(open.ptr); open = null; }
+  if (open && open.key.startsWith(key) && ready) { const M = await ready; /* (another file may have been opened meanwhile) */ if (!open?.key.startsWith(key)) return; M.FPDF_CloseDocument(open.doc); M.pdfium.wasmExports.free(open.ptr); open = null; }
 }

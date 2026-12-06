@@ -50,6 +50,7 @@ export function registerToolCommands(def: Def, taken: (name: string) => boolean,
     // a plain name (no folder in it) is the name of the result wherever it goes: a tab for a PDF, a file in ~ for
     // text, whatever folder the Terminal is in (/files is read-only)
     const plain = !!out && !/[/\\~]/.test(out);
+    if (out && !plain && !m && !dest.startsWith('/home/') && dest !== '/home') throw new ShError(`${out}: results go to a mounted folder (-o /mnt/FOLDER/), to ~ (text), or to a tab (a plain name)`);
     for (const f of files) {
       if (m) {
         const name = m.file && !many && files.length === 1 ? m.file : f.name;
@@ -90,7 +91,7 @@ export function registerToolCommands(def: Def, taken: (name: string) => boolean,
     const targets = words.length ? words : activeDoc() ? [null] : def.needsDocument ? [] : [null];
     if (!targets.length) throw new ShError(`${def.label} works on a PDF: name one (ls /files, ls /mnt), or open one first`);
     const many = targets.length > 1;
-    if (many && out && splitMount(sh.path(out))?.file) throw new ShError('with several files, -o must be a folder: -o /mnt/FOLDER/');
+    if (many && out && (splitMount(sh.path(out))?.file || (!/[/\\~]/.test(out) && /\.\w{1,5}$/.test(out)))) throw new ShError('with several files, -o must be a folder: -o /mnt/FOLDER/');
     let failed = 0;
     const json = flags.get('json') === 'true'; flags.delete('json');
     if (flags.has('timeout')) { flags.delete('timeout'); io.err('--timeout is for pdfbrick.exe on the command line; in the Terminal a tool runs until it is done\n'); }
@@ -117,6 +118,7 @@ export function registerToolCommands(def: Def, taken: (name: string) => boolean,
         if (res.failed) failed++;
         if (dry) {
           const c = id ? controller.current(id) : null;
+          if (json) { io.out(JSON.stringify({ file: id ? label : null, ok: !res.failed, dryRun: true, changed: res.changed, wrote: [], wouldMake: res.outputs.map(o => o.name), messages: said, warnings: warned }) + '\n'); continue; }
           io.out(`dry run: ${res.changed && c ? `the file would change (${pagesBefore} → ${c.pageCount} pages, ${(sizeBefore / 1024).toFixed(0)} → ${(c.bytes.length / 1024).toFixed(0)} KB)` : 'the file would not change'}${res.outputs.length ? `; it would make ${res.outputs.map(o => `${o.name} (${(o.bytes.length / 1024).toFixed(0)} KB)`).join(', ')}` : ''}\n`);
           continue;
         }
