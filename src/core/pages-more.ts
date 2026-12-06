@@ -3,7 +3,7 @@
 import { PDFDocument, PDFName, PDFArray, PDFDict, PDFHexString, PDFPage, degrees } from 'pdf-lib';
 import { OperationError } from './controller';
 import { collectGarbage } from './gc';
-import { extractFrom } from './ops';
+import { extractFrom, type SplitStep } from './ops';
 import { readyToPlace, embedShown, drawShown, placeLinks, placeFields, type Shown } from './place';
 import { readOutline, moveOutline, writeOutline, readLabels, writeLabels } from './carry';
 import { displayMatrix } from '../draw/pdf';
@@ -189,11 +189,11 @@ export async function addPicture(bytes: Uint8Array, img: Uint8Array, kind: 'png'
 
 /** Splits into files under a size: pages are added to a file until the next would take it over the limit. A page
  *  bigger than the limit on its own gets a file of its own. */
-export async function splitBySize(bytes: Uint8Array, maxBytes: number): Promise<Uint8Array[]> {
+export async function splitBySize(bytes: Uint8Array, maxBytes: number, step?: SplitStep): Promise<Uint8Array[]> {
   const src = await PDFDocument.load(bytes, { updateMetadata: false });
   const out: Uint8Array[] = [];
   let start = 0;
-  const make = (from: number, to: number) => extractFrom(src, range(from, to));
+  const make = async (from: number, to: number) => { await step?.(start, src.getPageCount()); return extractFrom(src, range(from, to)); };
   while (start < src.getPageCount()) {
     let lo = start + 1, hi = src.getPageCount(), best = start + 1, bestBytes = await make(start, start + 1);
     // the most pages that still fit, found by halving (each try saves a file, so few tries matter)
@@ -209,12 +209,12 @@ export async function splitBySize(bytes: Uint8Array, maxBytes: number): Promise<
 
 /** Splits at separator pages (for example blank sheets put between documents before scanning). The separators
  *  themselves are left out. */
-export async function splitAt(bytes: Uint8Array, separators: Set<number>): Promise<Uint8Array[]> {
+export async function splitAt(bytes: Uint8Array, separators: Set<number>, step?: SplitStep): Promise<Uint8Array[]> {
   const src = await PDFDocument.load(bytes, { updateMetadata: false });
   const groups: number[][] = [[]];
   for (let i = 0; i < src.getPageCount(); i++) { if (separators.has(i)) groups.push([]); else groups[groups.length - 1].push(i); }
   const out: Uint8Array[] = [];
-  for (const g of groups.filter(x => x.length)) out.push(await extractFrom(src, g));
+  for (const g of groups.filter(x => x.length)) { await step?.(g[0], src.getPageCount()); out.push(await extractFrom(src, g)); }
   if (!out.length) throw new OperationError(t('Every page is a separator, so there is nothing to split into files.'));
   return out;
 }

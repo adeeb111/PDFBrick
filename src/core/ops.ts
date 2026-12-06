@@ -77,8 +77,9 @@ function dropFieldsOn(doc: PDFDocument, gone: Set<number>) {
   for (const [ref, o] of doc.context.enumerateIndirectObjects()) refOf.set(o, ref);
   for (const f of fields) {
     const widgets = f.acroField.getWidgets();
-    const refs = widgets.map(w => refOf.get(w.dict));
-    if (!widgets.length || !refs.every(r => r && gone.has(pageOf.get(String(r)) ?? -1))) continue;
+    /* (a box written inside its field has no number of its own: the page it names is asked) */
+    const on = widgets.map(w => { const r = refOf.get(w.dict), at = r ? pageOf.get(String(r)) : undefined, p = w.dict.get(PDFName.of('P')); return at ?? doc.getPages().findIndex(x => String(x.ref) === String(p)); });
+    if (!widgets.length || !on.every(i => gone.has(i))) continue;
     // pdf-lib's removeField also looks for each box's page, and fails on a box it cannot place: the field is then
     // taken out of the form's list directly (its boxes go with the deleted pages anyway)
     try { form.removeField(f); } catch {
@@ -208,12 +209,15 @@ export async function extract(bytes: Uint8Array, indexes: number[]): Promise<Uin
   return extractFrom(src, indexes);
 }
 
+/** Called before each file of a split is made, with the pages done and the pages in all; it may throw to stop. */
+export type SplitStep = (done: number, all: number) => void | Promise<void>;
+
 /** Splits into chunks of `every` pages. */
-export async function splitEvery(bytes: Uint8Array, every: number): Promise<Uint8Array[]> {
+export async function splitEvery(bytes: Uint8Array, every: number, step?: SplitStep): Promise<Uint8Array[]> {
   if (!Number.isInteger(every) || every < 1) throw new OperationError(t('Pages per file must be 1 or more.'));
   // read once, not once per part
   const src = await load(bytes), n = src.getPageCount();
   const parts: Uint8Array[] = [];
-  for (let s = 0; s < n; s += every) parts.push(await extractFrom(src, [...Array(Math.min(every, n - s)).keys()].map(i => i + s)));
+  for (let s = 0; s < n; s += every) { await step?.(s, n); parts.push(await extractFrom(src, [...Array(Math.min(every, n - s)).keys()].map(i => i + s))); }
   return parts;
 }

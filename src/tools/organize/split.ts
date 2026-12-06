@@ -17,13 +17,19 @@ export async function run(ctx: ToolContext) {
   if (!v) return;
   const M = await import('../../core/pages-more');
   let parts: Uint8Array[];
-  if (v.how === 'size') parts = await M.splitBySize(rev.bytes, Number(v.mb) * 1024 * 1024);
+  /* a long split shows how far it is, and can be stopped */
+  const { progress, Cancelled } = await import('../../app/progress'), pg = progress(t('Splitting…'));
+  const step = async (done: number, all: number) => { if (pg.signal.aborted) throw new Cancelled(); pg.set(done / all); await new Promise(r => setTimeout(r, 0)); };
+  try {
+  if (v.how === 'size') parts = await M.splitBySize(rev.bytes, Number(v.mb) * 1024 * 1024, step);
   else if (v.how === 'blank') {
     const { blankPages } = await import('./remove-blank');
     const blank = new Set(await blankPages(ctx, rev.bytes, 0.003, 200));
     if (!blank.size) { ctx.toast(t('No blank separator pages found.'), 'bad'); return; }
-    parts = await M.splitAt(rev.bytes, blank);
-  } else parts = await splitEvery(rev.bytes, Number(v.every));
+    parts = await M.splitAt(rev.bytes, blank, step);
+  } else parts = await splitEvery(rev.bytes, Number(v.every), step);
+  } catch (e) { if (e instanceof Cancelled) { ctx.toast(t('Stopped. No files were made.')); return; } throw e; }
+  finally { pg.done(); }
   if (parts.length < 2) { ctx.toast(v.how === 'size' ? t('The whole file is already under that size.') : t('That makes only one file.'), 'bad'); return; }
   await ctx.saveFiles(parts.map((b, i) => ({ name: `${baseName(doc.name)}-part${i + 1}.pdf`, bytes: b })), `${baseName(doc.name)}-split.zip`);
   // a single page larger than the limit cannot be split further: those files are named, not passed off as fitting

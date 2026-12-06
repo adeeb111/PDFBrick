@@ -11,7 +11,7 @@ import {
 } from 'pdf-lib';
 import { pathOps } from './svgpath';
 import { EmbeddedFont, gidHex, withSpans } from '../text/embed';
-import type { Operation } from '../core/controller';
+import { stopIfAborted, type Operation } from '../core/controller';
 import { t, tn } from '../i18n/i18n';
 import { collectGarbage } from '../core/gc';
 import { sanitizePage, isEmpty, type DPage, type DBox, type DCover } from './model';
@@ -41,14 +41,19 @@ export async function readStates(bytes: Uint8Array): Promise<DrawState[]> {
   } catch { return []; }
 }
 
+/* the drawings kept in a file, as written; null when it has none */
+function storedJson(doc: PDFDocument): { v?: unknown; pages?: unknown } | null {
+  const ref = doc.catalog.get(KEY) ?? doc.catalog.get(OLD_KEY), obj = ref instanceof PDFRef ? doc.context.lookup(ref) : ref;
+  if (!(obj instanceof PDFRawStream)) return null;
+  return JSON.parse(new TextDecoder().decode(decodePDFRawStream(obj).decode()));
+}
+const madeByNewer = (doc: PDFDocument) => { try { const v = storedJson(doc)?.v; return typeof v === 'number' && v > 1; } catch { return false; } };
+
 export async function readDrawings(bytes: Uint8Array): Promise<Map<number, DPage>> {
   const out = new Map<number, DPage>();
   try {
     const doc = await PDFDocument.load(bytes, { updateMetadata: false });
-    const ref = doc.catalog.get(KEY) ?? doc.catalog.get(OLD_KEY);
-    const obj = ref instanceof PDFRef ? doc.context.lookup(ref) : ref;
-    if (!(obj instanceof PDFRawStream)) return out;
-    const json = JSON.parse(new TextDecoder().decode(decodePDFRawStream(obj).decode()));
+    const json = storedJson(doc);
     if (json?.v !== 1 || typeof json.pages !== 'object') return out;
     const n = doc.getPageCount();
     for (const [k, v] of Object.entries(json.pages as Record<string, unknown>)) {
@@ -400,19 +405,24 @@ function addPageLinks(doc: PDFDocument, pages: Map<number, DPage>) {
  * part of the page for good.
  */
 /* how a file about to be kept is checked (core/verify.ts, set by the app with its drawing engine) */
-let saveCheck: ((before: Uint8Array, after: Uint8Array, pages: number, same: number[]) => Promise<string | null>) | null = null;
+let saveCheck: ((before: Uint8Array, after: Uint8Array, pages: number, same: number[], words?: boolean) => Promise<string | null>) | null = null;
 export const useSaveCheck = (f: typeof saveCheck) => { saveCheck = f; };
 
 export function saveDrawingsOp(pages: Map<number, DPage>, mode: 'editable' | 'flatten', layout: TextLayout = emptyLayout(), states: DrawState[] = []): Operation {
   return {
     kind: 'drawing-save',
     label: mode === 'flatten' ? t('Flattened drawing into pages') : t('Saved drawing'),
-    async run(bytes) {
+    async run(bytes, signal) {
       const build = async (erase: boolean) => {
+        stopIfAborted(signal);
         const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+        /* (saving would write over drawings this version cannot read) */
+        if (madeByNewer(doc)) throw new Error(t('its drawings were made with a newer PDFBrick: update PDFBrick to change them'));
         stripArt(doc);
         const drawn = erase ? await eraseUnderCovers(doc, pages) : pages, erased = drawn !== pages;
+        stopIfAborted(signal);
         const pairs = await drawOnPages(doc, drawn, layout);
+        stopIfAborted(signal);
         addPageLinks(doc, pages);
         /* (a replaced line's old words gone from the page: the old content goes from the file too, not kept unused) */
         if (erased) collectGarbage(doc);
@@ -435,7 +445,7 @@ export function saveDrawingsOp(pages: Map<number, DPage>, mode: 'editable' | 'fl
       if (why) throw new Error(t('it was checked before saving and kept as it was ({why})', { why }));
       if (first.erased) {
         const kept = await build(false), covered = [...pages.keys()].filter(i => pages.get(i)!.covers?.some(c => c.erase));
-        if (await checkCandidate(kept.out, first.out, first.count, covered)) { void import('../app/dom').then(d => d.toast(tn(covered.length, 'Page {pages}: the old words are still in the file under the new ones, as taking them out would change how it looks. Redact removes them for good.', 'Pages {pages}: the old words are still in the file under the new ones, as taking them out would change how they look. Redact removes them for good.', { pages: covered.map(i => i + 1).join(', ') }), 'bad')); return kept.out; }
+        if (await checkCandidate(kept.out, first.out, first.count, covered, false)) { void import('../app/dom').then(d => d.toast(tn(covered.length, 'Page {pages}: the old words are still in the file under the new ones, as taking them out would change how it looks. Redact removes them for good.', 'Pages {pages}: the old words are still in the file under the new ones, as taking them out would change how they look. Redact removes them for good.', { pages: covered.map(i => i + 1).join(', ') }), 'bad')); return kept.out; }
       }
       return first.out;
     },

@@ -30,10 +30,10 @@ function declaredPages(doc: PDFDocument): number | null {
   } catch { return null; }
 }
 
-async function pagesIn(bytes: Uint8Array): Promise<{ n: number; declared: number | null } | null> {
+async function pagesIn(bytes: Uint8Array): Promise<{ n: number; drawn: number; declared: number | null } | null> {
   try {
     const d = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
-    return { n: d.getPageCount(), declared: declaredPages(d) };
+    return { n: d.getPageCount(), drawn: d.getPages().filter(p => { try { return !!p.node.Contents(); } catch { return false; } }).length, declared: declaredPages(d) };
   } catch { return null; }
 }
 
@@ -59,7 +59,8 @@ export async function bestReading(bytes: Uint8Array, repair: () => Promise<Uint8
   const mended = fixed ? await pagesIn(fixed) : null;
   const declared = [own?.declared, mended?.declared].find(n => typeof n === 'number' && n > 0) ?? null;
   if (own && own.n >= 1 && mended && mended.n === own.n) return { bytes, pages: own.n, declared, repaired: false, countOnly: true };
-  if (mended && mended.n >= 1 && mended.n >= (own?.n ?? 0)) return { bytes: fixed!, pages: mended.n, declared, repaired: true, countOnly: false };
+  /* (more pages, but fewer with anything on them, is not the better reading) */
+  if (mended && mended.n >= 1 && mended.n >= (own?.n ?? 0) && mended.drawn >= (own?.drawn ?? 0)) return { bytes: fixed!, pages: mended.n, declared, repaired: true, countOnly: false };
   if (own && own.n >= 1) return { bytes, pages: own.n, declared, repaired: false, countOnly: false };
   return null;
 }

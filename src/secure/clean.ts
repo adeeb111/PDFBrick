@@ -457,7 +457,9 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
   const r = crypto.getRandomValues(new Uint8Array(16)), h = PDFHexString.of([...r].map(b => b.toString(16).padStart(2, '0')).join(''));
   ctx.trailerInfo.ID = ctx.obj([h, h]);
   // earlier versions are named only when the file had them (changes saved on top of the original)
-  const saves = [...latin(bytes).matchAll(/startxref\s+\d+\s+%%EOF/g)].length;
+  /* (looked for in pieces: the whole file as one text is twice its size again) */
+  let saves = 0;
+  for (let i = 0, PIECE = 4 << 20, LAP = 64; i < bytes.length; i += PIECE) for (const m of latin(bytes.subarray(i, i + PIECE + LAP)).matchAll(/startxref\s+\d+\s+%%EOF/g)) if (m.index! < PIECE) saves++;
   removed.push(saves > 1 ? tn(saves - 1, '{n} earlier saved version and the document ID (the file is written fresh, in one piece, with a new ID)', '{n} earlier saved versions and the document ID (the file is written fresh, in one piece, with a new ID)') : t('The document ID (the file is written fresh with a new ID)'));
   // the programs named in the properties are left as they were unless properties are removed
   if (o.metadata) { doc.setProducer(''); doc.setCreator(''); }
