@@ -177,7 +177,8 @@ export async function writeBack(o: Origin, bytes: Uint8Array): Promise<boolean> 
         let got: { path: string; stamp?: string };
         try { got = await n.saveBeside(o.path, name, bytes); } finally { o.saving = false; }
         const theirs = o.path;
-        Object.assign(o, { path: got.path, stamp: got.stamp, shown: got.path.split(/[\\/]/).pop() ?? name, over: true });
+        /* (the owner file beside theirs goes, and the copy is watched instead) */
+        moveOrigin(o, { path: got.path, stamp: got.stamp, shown: got.path.split(/[\\/]/).pop() ?? name, over: true });
         toast(t('Someone saved {theirs} while it was open here. Theirs is kept as it is; yours was saved beside it as {yours}.', { theirs: theirs.split(/[\\/]/).pop() ?? '', yours: o.shown }), 'ok', { label: t('Compare'), run: () => void compareBoth(theirs, got.path) });
         return true;
       } catch { /* not possible here: Save as below */ }

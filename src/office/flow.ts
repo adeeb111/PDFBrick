@@ -34,7 +34,7 @@ export function paginate(prims: Prim[], start: number, contentH: number | ((page
   const H = typeof contentH === 'number' ? () => contentH : (i: number) => Math.max(36, contentH(i)), full = H(0);
   const forced = prims.filter(p => p.id === '__break').map(p => (p as { y: number }).y).sort((a, b) => a - b);
   // tables whose heading row repeats on each page they run onto: where they start and end, and the row's height
-  const reps = prims.filter(p => p.id.startsWith('__rep:')).map(p => { const q = p as { x: number; y: number; w: number; h: number }; return { x: q.x, w: q.w, top: q.y, bottom: q.y + q.h, head: Number(p.id.slice(6)) || 0 }; }).filter(r => r.head > 0 && r.head < full / 2);
+  const reps = prims.filter(p => p.id.startsWith('__rep:')).map(p => { const q = p as { x: number; y: number; w: number; h: number }; return { x: q.x, w: q.w, top: q.y, bottom: q.y + q.h, head: Number(p.id.slice(6)) || 0 }; }).filter(r => r.head > 0 && r.head < full * 0.85);
   prims = prims.filter(p => p.id !== '__break' && !p.id.startsWith('__rep:'));
   /* the heading a page starting at y repeats (the table it starts inside, past its heading) */
   const repAt = (y: number) => reps.find(r => y > r.top + r.head + 0.5 && y < r.bottom - 0.5);
@@ -45,7 +45,7 @@ export function paginate(prims: Prim[], start: number, contentH: number | ((page
   const end = Math.max(start, ...prims.map(bottom));
   const breaks = [start];
   /* room taken on each page by a repeated heading */
-  const room = (i: number) => H(i) - (i ? repAt(breaks[i])?.head ?? 0 : 0);
+  const room = (i: number) => Math.max(36, H(i) - (i ? repAt(breaks[i])?.head ?? 0 : 0));
   while (breaks[breaks.length - 1] + room(breaks.length - 1) < end - 0.5 || forced.some(y => y > breaks[breaks.length - 1] + 1 && y < end)) {
     const s = breaks[breaks.length - 1], h = room(breaks.length - 1);
     const f = forced.find(y => y > s + 1 && y < s + h);
@@ -87,7 +87,7 @@ export function paginate(prims: Prim[], start: number, contentH: number | ((page
     const r = i ? repAt(b) : undefined; if (!r) return;
     /* the heading row's own words and lines (not text beside the table), without its note marks and heading outlines,
        which belong to the first copy only */
-    const inHead = (p: Prim) => { const y = p.t === 'run' ? p.y - p.size * 0.5 : top(p), x = 'x' in p ? (p as { x: number }).x : r.x; return y >= r.top - 0.5 && y < r.top + r.head - 0.5 && x >= r.x - 0.5 && x <= r.x + r.w + 0.5 && !p.id.startsWith('__fn:'); };
+    const inHead = (p: Prim) => { const y = p.t === 'run' ? p.y - p.size * 0.5 : top(p), x = 'x' in p ? (p as { x: number }).x : r.x; return y >= r.top - 0.5 && y < r.top + r.head - 0.5 && x >= r.x - 0.5 && x <= r.x + r.w + 0.5 && !/^__(fn|pf):/.test(p.id); };
     for (const p of prims) if (inHead(p)) pages[i].push(p.t === 'rect' ? { ...p, y: p.y - r.top + start, h: Math.min(p.h, r.top + r.head - p.y) } : p.t === 'run' && p.outline ? { ...shift(p, start - r.top), outline: undefined } as Prim : shift(p, start - r.top));
   });
   return pages;
@@ -98,17 +98,19 @@ export function paginate(prims: Prim[], start: number, contentH: number | ((page
 const withFrameHtml = (pages: Map<number, DPage>, id: string, html: string) => new Map([...pages].map(([i, p]) => [i, i ? p : { ...p, frames: p.frames.map(x => (x.id === id ? { ...x, html } : x)) }]));
 /** The page each heading a cross-reference points at was on when the document was last laid out (by the document's
  *  text box, then by the heading's name): the editor shows references' pages from it. */
-export const lastHeadingPages = new Map<string, Map<string, number>>();
+export const lastHeadingPages = new Map<string, Map<string, string>>();
 /** A heading's words, leaving out cross-references in it (one to itself would repeat). */
 const headText = (h: Element) => { const c = h.cloneNode(true) as Element; c.querySelectorAll('span[data-xref]').forEach(x => x.remove()); return (c.textContent ?? '').replace(/\s+/g, ' ').trim(); };
+/** A heading's level: 1 to 3 here, and Word's own 4 to 9, shown here as 3. */
+const levelOf = (h: Element) => Number((h.tagName === 'H3' && /[4-9]$/.exec((h as HTMLElement).dataset.pstyle ?? '')?.[0]) || h.tagName[1]);
 /** The text with each contents block made from its headings (h1 to h3 outside the block), and each cross-reference
  *  filled in. Contents blocks:: a line per heading, set in
  *  by its level, with its page number on the right (`pages`: each heading's, in order; none yet: blank). */
-export function contents(html: string, pages: number[] = [], refPages?: Map<string, number>): string {
+export function contents(html: string, pages: (string | number)[] = [], refPages?: Map<string, string | number>): string {
   const d = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
   const heads = [...d.body.querySelectorAll('h1,h2,h3')].filter(h => !h.closest('[data-toc]') && (h.textContent ?? '').trim());
   const esc2 = (x: string) => x.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]!));
-  const rows = heads.map((h, i) => `<tr><td style="padding:1px 0 1px ${(Number(h.tagName[1]) - 1) * 16}px">${esc2(headText(h))}</td><td style="text-align:right;width:40px;padding:1px 0">${pages[i] ?? ''}</td></tr>`).join('');
+  const rows = heads.map((h, i) => `<tr><td style="padding:1px 0 1px ${(levelOf(h) - 1) * 16}px">${esc2(headText(h))}</td><td style="text-align:right;width:40px;padding:1px 0">${pages[i] ?? ''}</td></tr>`).join('');
   for (const box of d.body.querySelectorAll<HTMLElement>('div[data-toc]')) box.innerHTML = rows ? `<table style="width:100%;border-collapse:collapse"><tbody>${rows}</tbody></table>` : '<p><br></p>';
   /* cross-references: the words of the heading they point at, or the page it is on */
   for (const x of d.body.querySelectorAll<HTMLElement>('span[data-xref]')) {
@@ -130,9 +132,12 @@ export function sections(html: string, first: [number, number]): { html: string;
   for (const el of [...d.body.childNodes]) {
     const mark = el.nodeType === 1 ? (el as HTMLElement).dataset.sect : undefined;
     /* a section's own settings are found by the id its first paragraph carries */
+    const only = mark && (el as HTMLElement).dataset.so && el.nextSibling && !(el as HTMLElement).querySelector('img') && !(el.textContent ?? '').trim();
     const sid = el.nodeType === 1 && /^[\w-]{1,40}$/.test((el as HTMLElement).dataset.sid ?? '') ? (el as HTMLElement).dataset.sid : undefined;
     if (mark && out[out.length - 1].html) out.push({ html: '', size: sectSize(mark, first), ...(sid ? { sid } : {}) });
     else if (mark) { out[out.length - 1].size = sectSize(mark, first); if (sid && out.length > 1) out[out.length - 1].sid = sid; }
+    /* (a paragraph that only marks the start, before a list or a table, takes no line) */
+    if (only) continue;
     out[out.length - 1].html += el.nodeType === 1 ? (el as HTMLElement).outerHTML : el.nodeType === 3 ? (el.textContent ?? '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]!)) : '';
   }
   return out;
@@ -146,15 +151,26 @@ export function marginsOf(flow: NonNullable<DFrame['flow']>): Margins {
   return { l: m, t: s?.[0] ?? m, r: s?.[1] ?? m, b: s?.[2] ?? m };
 }
 
+/** Where a page number in the text is: the number its page shows, how many pages the document and its section have. */
+type FieldAt = { page: string; pages: number; sec: number };
+/** The text's own page numbers filled in, in order. */
+export function bodyFields(html: string, at: FieldAt[]): string {
+  if (!at.length || !/data-field=/.test(html)) return html;
+  const d = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
+  d.body.querySelectorAll<HTMLElement>('[data-field]').forEach((e, i) => { if (at[i]) e.textContent = fieldShown(e.dataset.field ?? '', at[i].page, at[i].pages, at[i].sec); });
+  return d.body.innerHTML;
+}
+const fieldShown = (kind: string, page: string | number, pages: number, sec: number) => (kind === 'pages' ? String(pages) : kind === 'secpages' ? String(sec) : kind === 'page' ? String(page) : '');
+
 /** The operation that writes a flowing document into the PDF: as many pages as it needs, each section on its own
  *  paper. */
-export async function documentOp(pages: Map<number, DPage>, mode: 'editable' | 'flatten', paper: { w: number; h: number }, tocMade = false): Promise<Operation & { headingPages?: number[]; refPages?: Map<string, number> }> {
+export async function documentOp(pages: Map<number, DPage>, mode: 'editable' | 'flatten', paper: { w: number; h: number }, tocMade = false): Promise<Operation & { headingPages?: string[]; refPages?: Map<string, string>; fieldPages?: FieldAt[] }> {
   const p0 = pages.get(0)!, f = flowFrame(p0)!, M = marginsOf(f.flow!);
   // a table of contents is made from the headings; their page numbers are known once the text is laid out, so the
   // document is laid out twice when it has one (the numbers do not change the contents' height)
-  if (!tocMade && /data-toc=|data-xref=/.test(f.html)) {
+  if (!tocMade && /data-toc=|data-xref=|data-field=/.test(f.html)) {
     const first = await documentOp(withFrameHtml(pages, f.id, contents(f.html)), mode, paper, true);
-    return documentOp(withFrameHtml(pages, f.id, contents(f.html, first.headingPages ?? [], first.refPages)), mode, paper, true);
+    return documentOp(withFrameHtml(pages, f.id, bodyFields(contents(f.html, first.headingPages ?? [], first.refPages), first.fieldPages ?? [])), mode, paper, true);
   }
   // the text as it is laid out: note marks numbered in order, endnotes after the text
   const notes = withNotes(f.html, f.flow!.notes ?? []);
@@ -179,14 +195,21 @@ export async function documentOp(pages: Map<number, DPage>, mode: 'editable' | '
   const layout: TextLayout = await layoutPages(shown);
   // a header or footer taller than its margin pushes the text in, as Word does (worked out once for each set)
   const insets = new Map<HFSet | undefined, { t: number; b: number }>();
-  const cut: Prim[][] = [], sizes: { w: number; h: number }[] = [], info: { hf?: HFSet; M: Margins; label: string; first: boolean; n: number }[] = [];
+  const cut: Prim[][] = [], sizes: { w: number; h: number }[] = [], info: { hf?: HFSet; M: Margins; label: string; first: boolean; n: number; sec: number }[] = [];
+  const fieldPages: FieldAt[] = [];
   let num = 0;
   for (let k = 0; k < secs.length; k++) {
     const size = { w: secs[k].size[0], h: secs[k].size[1] }, P = per[k];
     if (!insets.has(P.hf)) insets.set(P.hf, P.hf ? await hfInset(P.hf, size.w - P.M.l - P.M.r, P.M, layout.fonts) : { t: 0, b: 0 });
-    const part = await footnotes((layout.frames.get(ids[k]) ?? []).map(p => (k ? { ...p, id: f.id } as Prim : p)), notes.foot, k ? P.M.t : f.y, size, P.M, f.id, layout.fonts, insets.get(P.hf));
+    const part = await footnotes((layout.frames.get(ids[k]) ?? []).map(p => (k && !p.id.startsWith('__') ? { ...p, id: f.id } as Prim : p)), notes.foot, k ? P.M.t : f.y, size, P.M, f.id, layout.fonts, insets.get(P.hf));
     if (P.start !== undefined) num = P.start - 1;
-    part.forEach((pr, j) => { cut.push(pr); sizes.push(size); num++; info.push({ hf: P.hf, M: P.M, label: pageLabel(num, P.fmt), first: j === 0, n: num }); });
+    const fields: FieldAt[] = [];
+    part.forEach((pr, j) => {
+      num++; const label = pageLabel(num, P.fmt);
+      for (const p of pr) if (p.id.startsWith('__pf:')) fields[Number(p.id.slice(5))] = { page: label, pages: 0, sec: part.length };
+      cut.push(pr.filter(p => !p.id.startsWith('__pf:'))); sizes.push(size); info.push({ hf: P.hf, M: P.M, label, first: j === 0, n: num, sec: part.length });
+    });
+    for (const x of fields) fieldPages.push(x);
     layout.frames.delete(ids[k]);
   }
   // headers and footers, then page numbers: part of the art, so a later save replaces them instead of adding more
@@ -196,13 +219,16 @@ export async function documentOp(pages: Map<number, DPage>, mode: 'editable' | '
   layout.frames.set(f.id, cut[0]);
   layout.pageArt = new Map(cut.slice(1).map((pr, k) => [k + 1, pr]));
   // the page each heading is on (for a table of contents)
-  const headingPages: number[] = [];
-  const refPages = new Map<string, number>();
-  /* (the number the page shows, sections that start again counted as they do) */
-  cut.forEach((pr, i) => { const n = info[i].n; for (const p of pr) if (p.t === 'run' && p.outline) { headingPages.push(n); if (p.outline.hid && !refPages.has(p.outline.hid)) refPages.set(p.outline.hid, n); } });
-  lastHeadingPages.set(f.id, refPages);
+  for (const x of fieldPages) if (x) x.pages = cut.length;
+  const headingPages: string[] = [];
+  const refPages = new Map<string, string>();
+  /* (the number as the page shows it: iv, sections that start again counted as they do) */
+  cut.forEach((pr, i) => { const n = info[i].label; for (const p of pr) if (p.t === 'run' && p.outline) { headingPages.push(n); if (p.outline.hid && !refPages.has(p.outline.hid)) refPages.set(p.outline.hid, n); } });
+  lastHeadingPages.delete(f.id); lastHeadingPages.set(f.id, refPages);
+  /* (the last few documents' are enough) */
+  if (lastHeadingPages.size > 30) lastHeadingPages.delete(lastHeadingPages.keys().next().value!);
   return {
-    headingPages, refPages,
+    headingPages, refPages, fieldPages,
     kind: 'document-save', label: t('Laid out the document'),
     async run(bytes) {
       const doc = await PDFDocument.load(bytes, { updateMetadata: false });
@@ -256,16 +282,30 @@ async function footnotes(prims: Prim[], foot: { id: string; n: number; html: str
   foot.forEach(n => page.frames.push({ id: `FN:${n.id}`, x: m, y: 0, w: paper.w - M.l - M.r, h: 20, html: noteHtml(n.html, n.n, 9) }));
   const laid = await layoutPages(new Map([[0, page]]));
   for (const [k, v] of laid.fonts) fonts.set(k, v);
-  const box = new Map(foot.map(n => {
+  // notes never take more than most of a page: the rest of a long note, or of a long list of them, goes on at the next
+  // page's foot
+  const GAP = 12, most = contentH * 0.7, parts = new Map<string, string[]>();
+  const box = new Map(foot.flatMap(n => {
     // measured by its words and pictures (not by the empty space a paragraph's margin leaves after it)
     const pr = laid.frames.get(`FN:${n.id}`) ?? [], ink = pr.filter(p => p.t === 'run' || p.t === 'image');
     const t = ink.length ? Math.min(...ink.map(top)) : 0, b = ink.length ? Math.max(...ink.map(bottom)) : 0;
-    return [n.id, { pr, t, h: Math.max(0, b - t) }];
+    /* a note taller than that: cut between its lines */
+    const cuts = [t], lines = ink.map(p => ({ t: top(p), b: bottom(p) })).sort((p, q) => p.t - q.t);
+    while (b - cuts[cuts.length - 1] > most - GAP - 2 && cuts.length < 500) {
+      const s = cuts[cuts.length - 1], over = lines.filter(l => l.b > s + most - GAP - 2 && l.t > s + 0.5);
+      if (!over.length) break;
+      cuts.push(Math.min(...over.map(l => l.t)));
+    }
+    const at = (p: Prim) => (p.t === 'run' ? p.y - p.size * 0.5 : top(p));
+    const made = cuts.map((s, k): [string, { pr: Prim[]; t: number; h: number }] => {
+      const e = cuts[k + 1] ?? Infinity, own = cuts.length === 1 ? pr : pr.filter(p => at(p) >= (k ? s : -Infinity) && at(p) < e), low = own.filter(p => p.t === 'run' || p.t === 'image').map(bottom);
+      return [k ? `${n.id}~${k}` : n.id, { pr: own, t: s, h: Math.max(0, (cuts.length === 1 ? b : Math.max(s, ...low)) - s) }];
+    });
+    parts.set(n.id, made.map(m => m[0]));
+    return made;
   }));
-  const GAP = 12, room = (ids: string[]) => (ids.length ? GAP + ids.reduce((a, i) => a + (box.get(i)?.h ?? 0) + 2, 0) : 0);
+  const room = (ids: string[]) => (ids.length ? GAP + ids.reduce((a, i) => a + (box.get(i)?.h ?? 0) + 2, 0) : 0);
   let need: number[] = [], cut: Prim[][] = [], on: string[][] = [];
-  // notes never take more than most of a page: the rest of a long note's list goes on to the next page's foot
-  const most = contentH * 0.7;
   /* which notes each page's foot holds: the notes carried over from the page before first, then its own, as many as
      fit in the room it may take; the rest are carried on */
   const share = (own: string[][]) => {
@@ -280,7 +320,7 @@ async function footnotes(prims: Prim[], foot: { id: string; n: number; html: str
   };
   for (let round = 0; round < 40; round++) {
     cut = paginate(prims, start, i => contentH - (need[i] ?? 0));
-    on = cut.map(pr => [...new Set(marks(pr).map(p => p.id.slice(5)))].filter(i => box.has(i)));
+    on = cut.map(pr => [...new Set(marks(pr).map(p => p.id.slice(5)))].flatMap(i => parts.get(i) ?? []));
     // the room a page keeps for notes only grows from round to round, so a line whose note does not fit moves to the
     // next page with its note instead of going back and forth (and so the rounds come to an end)
     const feet = share(on).feet;
@@ -295,7 +335,7 @@ async function footnotes(prims: Prim[], foot: { id: string; n: number; html: str
     cut.push([]); on.push([]); need.push(0);
     ({ feet, carry } = share(on));
   }
-  // each page's notes from the top of the room it kept; a note taller than the room is cut at the page's bottom margin
+  // each page's notes from the top of the room it kept; a line taller than the room is cut at the page's bottom margin
   // rather than drawn over the text
   feet.forEach((ids, i) => {
     if (!ids.length) return;
@@ -315,11 +355,11 @@ async function footnotes(prims: Prim[], foot: { id: string; n: number; html: str
 /** Rich text with something in it (words or a picture), not only empty paragraphs. */
 const filled = (html?: string) => !!html && (/<img\b/i.test(html) || /data-field=/.test(html) || !!html.replace(/<[^>]+>/g, '').replace(/&nbsp;|\s/g, ''));
 /** A header's or footer's text for one page: its page-number fields filled in. */
-export function fillFields(html: string, page: number | string, pages: number): string {
+export function fillFields(html: string, page: number | string, pages: number, sec = pages): string {
   if (!/data-field=/.test(html)) return html;
   // on the parsed text, never by cutting the markup (an attribute's value could hold "</span>")
   const d = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
-  for (const e of d.body.querySelectorAll<HTMLElement>('[data-field]')) e.textContent = e.dataset.field === 'pages' ? String(pages) : e.dataset.field === 'page' ? String(page) : '';
+  for (const e of d.body.querySelectorAll<HTMLElement>('[data-field]')) e.textContent = fieldShown(e.dataset.field ?? '', page, pages, sec);
   return d.body.innerHTML;
 }
 /** A page number as a section writes it: 4, iv, IV, d or D (letters go on as aa, bb… past z, as in Word). */
@@ -357,7 +397,7 @@ async function hfInset(hf: HFSet, w: number, M: Margins, fonts: TextLayout['font
 }
 
 /** Draws each page's header in its top margin and its footer in its bottom margin, laid out across the text width. */
-async function headersAndFooters(cut: Prim[][], info: { hf?: HFSet; M: Margins; label: string; first: boolean; n: number }[], sizes: { w: number; h: number }[], id: string, fonts: TextLayout['fonts']) {
+async function headersAndFooters(cut: Prim[][], info: { hf?: HFSet; M: Margins; label: string; first: boolean; n: number; sec: number }[], sizes: { w: number; h: number }[], id: string, fonts: TextLayout['fonts']) {
   const page = emptyPage(), at: { i: number; foot: boolean; fid: string }[] = [], n = cut.length;
   cut.forEach((_, i) => {
     const { hf, M, label } = info[i]; if (!hf) return;
@@ -366,7 +406,7 @@ async function headersAndFooters(cut: Prim[][], info: { hf?: HFSet; M: Margins; 
       if (!filled(part?.html)) continue;
       const fid = `HF:${i}:${foot ? 'f' : 'h'}`;
       at.push({ i, foot, fid });
-      page.frames.push({ id: fid, x: M.l, y: foot ? 0 : hf.top ?? M.t / 2, w: sizes[i].w - M.l - M.r, h: 20, html: fillFields(part!.html, label, n) });
+      page.frames.push({ id: fid, x: M.l, y: foot ? 0 : hf.top ?? M.t / 2, w: sizes[i].w - M.l - M.r, h: 20, html: fillFields(part!.html, label, n, info[i].sec) });
     }
   });
   if (!at.length) return;

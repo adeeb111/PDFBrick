@@ -80,6 +80,8 @@ export async function layoutFrame(f: DFrame, addFont: (f: LoadedFace) => string)
     for (const el of box.querySelectorAll<HTMLElement>('[data-break]')) { const r = el.getBoundingClientRect(); prims.push({ t: 'rect', id: '__break', x: X(r.left), y: Y(r.top), w: 0, h: 0, r: 0, stroke: '#FFFFFF', fill: null, sw: 0 }); }
     // footnote marks: zero-size markers too, so pagination knows which page each note's mark ends up on
     for (const el of box.querySelectorAll<HTMLElement>('sup[data-fn]')) { const r = el.getBoundingClientRect(); prims.push({ t: 'rect', id: `__fn:${el.dataset.fn}`, x: X(r.left), y: Y((r.top + r.bottom) / 2), w: 0, h: 0, r: 0, stroke: '#FFFFFF', fill: null, sw: 0 }); }
+    /* page numbers in a document's own text: marked the same way, in order, so each can show the page it is on */
+    if (f.flow || f.id.startsWith('SECT:')) box.querySelectorAll<HTMLElement>('[data-field]').forEach((el, k) => { const r = el.getBoundingClientRect(); prims.push({ t: 'rect', id: `__pf:${k}`, x: X(r.left), y: Y((r.top + r.bottom) / 2), w: 0, h: 0, r: 0, stroke: '#FFFFFF', fill: null, sw: 0 }); });
     // 2. list markers (they are not part of the text, so they are drawn here)
     for (const li of box.querySelectorAll('li')) {
       const marker = markerFor(li);
@@ -211,7 +213,8 @@ function markerFor(li: HTMLLIElement): string {
   const alpha = (k: number) => { let s = ''; while (k > 0) { k--; s = String.fromCharCode(97 + (k % 26)) + s; k = Math.floor(k / 26); } return s; };
   const body = type === 'lower-alpha' || type === 'lower-latin' ? alpha(n) : type === 'upper-alpha' || type === 'upper-latin' ? alpha(n).toUpperCase()
     : type === 'lower-roman' ? roman(n) : type === 'upper-roman' ? roman(n).toUpperCase() : String(n);
-  return `${body}.`;
+  /* (a list that writes its numbers another way: (1), Article 1) */
+  return list.dataset.lvt?.includes('%n') ? list.dataset.lvt.replace('%n', () => body) : `${body}.`;
 }
 
 const firstFamily = (stack: string) => stack.split(',')[0].trim().replace(/^["']|["']$/g, '');

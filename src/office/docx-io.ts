@@ -10,7 +10,7 @@ import { isPageNumberPart } from './pagenum';
 import { sanitizeHtml } from '../text/sanitize';
 import { STYLES } from '../text/word';
 import { t } from '../i18n/i18n';
-import { mathHtml, ommlOf, keptOmml, storeOmml } from './omml';
+import { mathHtml, equationXml, storeOmml } from './omml';
 import { sourcesXml, SOURCES_PROPS, readSources } from './sources';
 import { HF_KEYS, PAGE_FMTS, type HFSet, type DNoteText, type DComment, type DSect, type DStyle, type DSource, type PageFmt } from '../draw/model';
 // elements found by their local name, whatever namespace prefix the file uses (some XML parsers do not match '*'
@@ -19,6 +19,23 @@ const byLocal = (el: Document | Element, n: string) => [...el.getElementsByTagNa
 
 const TW = (pt: number) => Math.round(pt * 20);
 const px = (v: string) => (v.endsWith('px') ? parseFloat(v) : v.endsWith('pt') ? parseFloat(v) : NaN);
+/* a length in points: em by the text's size, % of the text's width */
+const length = (v: string, size: number, width: number) => { const n = px(v); return Number.isFinite(n) ? n : /^-?[\d.]+r?em$/.test(v) ? parseFloat(v) * size : /^-?[\d.]+%$/.test(v) ? parseFloat(v) * width / 100 : 0; };
+/* a tracked change of formatting: what the words looked like before it (data-was): b, i, u, s; with *, also their colour
+   (c=RRGGBB), size (z=12), highlight (h=RRGGBB) and font (f=name) as they were */
+export function wasOf(v: string) {
+  const list = v.split(',').filter(Boolean), val = (k: string, ok: RegExp) => { const x = list.find(q => q.startsWith(`${k}=`))?.slice(2); return x && ok.test(x) ? x : ''; };
+  let font = ''; try { font = decodeURIComponent(val('f', /^[^<>"';{}]{1,200}$/)).replace(/[<>"';{}\\]/g, ''); } catch { /* none */ }
+  return { full: list.includes('*'), b: list.includes('b'), i: list.includes('i'), u: list.includes('u'), s: list.includes('s'), color: val('c', /^[0-9A-Fa-f]{6}$/), size: Number(val('z', /^\d{1,3}(\.\d+)?$/)) || 0, hl: val('h', /^[0-9A-Fa-f]{6}$/), font };
+}
+/* Word's name for a spelling language */
+const LANGS: Record<string, string> = { en: 'en-US', fr: 'fr-FR', es: 'es-ES', ar: 'ar-SA', bn: 'bn-BD', de: 'de-DE', pt: 'pt-PT', it: 'it-IT', zh: 'zh-CN' };
+export const wordLang = (l: string) => LANGS[l] ?? l;
+const LANG_OK = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$/;
+/* Word's field instructions kept as they are: a reference to a bookmark that is not a heading's, a table of contents */
+const REF_OK = /^(?:PAGEREF|REF) [\p{L}_][\p{L}\p{M}\p{N}_.-]{0,39}(?: \\[a-zA-Z*#](?: (?:"[^"<>]{0,40}"|\w{1,20}))?){0,6}$/u;
+const TOC_OK = /^TOC(?: \\[a-zA-Z](?: (?:"[^"<>]{0,200}"|[\w-]{1,40}))?){0,14}$/;
+const CITE_OK = /^CITATION [^\s"\\]{1,40}(?: \\[a-zA-Z]+(?: (?:"[^"<>]{0,200}"|[\w.-]{1,20}))?){0,30}$/;
 const hex = (c: string) => {
   const m = /rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)(?:[,\s/]+([\d.]+))?/.exec(c);
   if (m) return m[4] !== undefined && Number(m[4]) === 0 ? '' : [m[1], m[2], m[3]].map(v => Number(v).toString(16).padStart(2, '0')).join('').toUpperCase();
@@ -77,12 +94,14 @@ const FIELD_RUN = (instr: string, show: string, rp: string, del = false) => `<w:
 /** The empty paragraph a table needs after it: only before another table (two would join) or at the end (a cell
  *  ends with a paragraph); otherwise the paragraph after it is the one there, so saving again adds none. */
 const sep = (el: Element) => { const nx = el.nextElementSibling; return !nx || nx.tagName === 'TABLE' ? '<w:p/>' : ''; };
-export function htmlToDocx(html: string, page: { w: number; h: number; margin: number; sides?: [number, number, number]; numbers?: boolean; hf?: HFSet; notes?: DNoteText[]; track?: boolean; comments?: DComment[]; pageStart?: number; pageFmt?: PageFmt; sects?: Record<string, DSect>; styles?: DStyle[]; sources?: DSource[] }, title: string, opts: { /** blocks not changed since the file was read are marked to go back as Word wrote them (saving into the original) */ keep?: boolean; /** the original's paragraph styles as read (ImportedDoc.bases): a paragraph's formatting that only repeats its style is not written on it */ bases?: Record<string, string> } = {}): Uint8Array {
+export function htmlToDocx(html: string, page: { w: number; h: number; margin: number; sides?: [number, number, number]; numbers?: boolean; hf?: HFSet; notes?: DNoteText[]; track?: boolean; comments?: DComment[]; pageStart?: number; pageFmt?: PageFmt; sects?: Record<string, DSect>; styles?: DStyle[]; sources?: DSource[]; lang?: string }, title: string, opts: { /** blocks not changed since the file was read are marked to go back as Word wrote them (saving into the original) */ keep?: boolean; /** the original's paragraph styles as read (ImportedDoc.bases): a paragraph's formatting that only repeats its style is not written on it */ bases?: Record<string, string> } = {}): Uint8Array {
   /* the text's width: between the left margin and the right one */
   const textWidth = page.w - page.margin - (page.sides?.[1] ?? page.margin);
   const doc = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
   const links: { rid: string; url: string }[] = [];
   const restarts: { id: number; abs: number; lvl: number; start: number }[] = [];
+  /* numbered lists whose numbers are written another way: (1), 1), Article 1 */
+  const ownNums: { fmt: number; lvl: number; text: string }[] = [];
   const media: { name: string; bytes: Uint8Array; rid: string }[] = [];
   /* pictures of the headers and footers (their relationships are in the header's or footer's own part) */
   const hfMedia: typeof media = [];
@@ -108,8 +127,9 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
      is <w:ins><w:del>); a link or a field keeps its place outside them, as the file format requires */
   const wrap = (r: R, xml: string) => [...outerRev, ...(r.rev ?? [])].reduceRight((inner, v) => `<w:${v.k} w:id="${revId++}" w:author="${x(v.who)}" w:date="${v.when}">${inner}</w:${v.k}>`, xml);
   const isDel = (r: R) => !!r.del || outerRev.some(v => v.k === 'del');
-  type R = { fmt?: { who: string; when: string; was: string }; rev?: Rev[]; del?: boolean; b?: boolean; i?: boolean; u?: boolean; uk?: string; s?: boolean; color?: string; size?: number; font?: string; hl?: string; sup?: boolean; sub?: boolean; caps?: boolean; small?: boolean };
-  const rpr = (r: R) => `<w:rPr>${r.font ? `<w:rFonts w:ascii="${x(r.font)}" w:hAnsi="${x(r.font)}" w:cs="${x(r.font)}" w:eastAsia="${x(r.font)}"/>` : ''}${r.b ? '<w:b/><w:bCs/>' : ''}${r.i ? '<w:i/><w:iCs/>' : ''}${r.caps ? '<w:caps/>' : ''}${r.small ? '<w:smallCaps/>' : ''}${r.s ? '<w:strike/>' : ''}${r.color ? `<w:color w:val="${r.color}"/>` : ''}${r.size ? `<w:sz w:val="${Math.round(r.size * 2)}"/><w:szCs w:val="${Math.round(r.size * 2)}"/>` : ''}${r.u ? `<w:u w:val="${(r.uk && CSS_U[r.uk]) || 'single'}"/>` : ''}${r.hl ? `<w:shd w:val="clear" w:color="auto" w:fill="${r.hl}"/>` : ''}${r.sup ? '<w:vertAlign w:val="superscript"/>' : r.sub ? '<w:vertAlign w:val="subscript"/>' : ''}${r.fmt ? `<w:rPrChange w:id="${revId++}" w:author="${x(r.fmt.who)}" w:date="${r.fmt.when}"><w:rPr>${r.fmt.was.includes('b') ? '<w:b/>' : ''}${r.fmt.was.includes('i') ? '<w:i/>' : ''}${r.fmt.was.includes('s') ? '<w:strike/>' : ''}${r.fmt.was.includes('u') ? '<w:u w:val="single"/>' : ''}</w:rPr></w:rPrChange>` : ''}</w:rPr>`;
+  type R = { fmt?: { who: string; when: string; was: string }; rev?: Rev[]; del?: boolean; b?: boolean; i?: boolean; u?: boolean; uk?: string; s?: boolean; color?: string; size?: number; font?: string; hl?: string; sup?: boolean; sub?: boolean; caps?: boolean; small?: boolean; /** the file's character style */ rs?: string; lang?: string };
+  const wasXml = (v: string) => { const o = wasOf(v); return `<w:rPr>${o.font ? `<w:rFonts w:ascii="${x(o.font)}" w:hAnsi="${x(o.font)}" w:cs="${x(o.font)}"/>` : ''}${o.b ? '<w:b/>' : ''}${o.i ? '<w:i/>' : ''}${o.s ? '<w:strike/>' : ''}${o.color ? `<w:color w:val="${o.color}"/>` : ''}${o.size ? `<w:sz w:val="${Math.round(o.size * 2)}"/>` : ''}${o.u ? '<w:u w:val="single"/>' : ''}${o.hl ? `<w:shd w:val="clear" w:color="auto" w:fill="${o.hl}"/>` : ''}</w:rPr>`; };
+  const rpr = (r: R) => `<w:rPr>${r.rs && opts.keep ? `<w:rStyle w:val="${r.rs}"/>` : ''}${r.font ? `<w:rFonts w:ascii="${x(r.font)}" w:hAnsi="${x(r.font)}" w:cs="${x(r.font)}" w:eastAsia="${x(r.font)}"/>` : ''}${r.b ? '<w:b/><w:bCs/>' : ''}${r.i ? '<w:i/><w:iCs/>' : ''}${r.caps ? '<w:caps/>' : ''}${r.small ? '<w:smallCaps/>' : ''}${r.s ? '<w:strike/>' : ''}${r.color ? `<w:color w:val="${r.color}"/>` : ''}${r.size ? `<w:sz w:val="${Math.round(r.size * 2)}"/><w:szCs w:val="${Math.round(r.size * 2)}"/>` : ''}${r.u ? `<w:u w:val="${(r.uk && CSS_U[r.uk]) || 'single'}"/>` : ''}${r.hl ? `<w:shd w:val="clear" w:color="auto" w:fill="${r.hl}"/>` : ''}${r.sup ? '<w:vertAlign w:val="superscript"/>' : r.sub ? '<w:vertAlign w:val="subscript"/>' : ''}${r.lang ? `<w:lang w:val="${r.lang}" w:eastAsia="${r.lang}" w:bidi="${r.lang}"/>` : ''}${r.fmt ? `<w:rPrChange w:id="${revId++}" w:author="${x(r.fmt.who)}" w:date="${r.fmt.when}">${wasXml(r.fmt.was)}</w:rPrChange>` : ''}</w:rPr>`;
   const styleOf = (el: HTMLElement, base: R): R => {
     const r = { ...base }, st = el.style, t = el.tagName;
     if (t === 'B' || t === 'STRONG' || parseInt(st.fontWeight) >= 600 || st.fontWeight === 'bold') r.b = true;
@@ -127,7 +147,10 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
     if (st.textTransform === 'uppercase') r.caps = true;
     if (st.fontVariantCaps === 'small-caps' || st.fontVariant === 'small-caps') r.small = true;
     /* a tracked change of formatting: written back as Word's, with what it was */
-    if (t === 'SPAN' && el.dataset.rev === 'fmt') r.fmt = { who: el.dataset.author || 'PDFBrick', when: el.dataset.date && /^\d{4}-\d\d-\d\dT[\d:.]+Z?$/.test(el.dataset.date) ? el.dataset.date : new Date().toISOString().replace(/\.\d+Z$/, 'Z'), was: /^[bius,]*$/.test(el.dataset.was ?? '') ? el.dataset.was ?? '' : '' };
+    if (t === 'SPAN' && el.dataset.rev === 'fmt') r.fmt = { who: el.dataset.author || 'PDFBrick', when: el.dataset.date && /^\d{4}-\d\d-\d\dT[\d:.]+Z?$/.test(el.dataset.date) ? el.dataset.date : new Date().toISOString().replace(/\.\d+Z$/, 'Z'), was: el.dataset.was ?? '' };
+    /* the file's character style (while the words still have its look), and the language of the words */
+    if (t === 'SPAN' && el.dataset.rs && /^[\w-]{1,80}$/.test(el.dataset.rs) && el.getAttribute('style')) r.rs = el.dataset.rs;
+    if (t === 'SPAN' && LANG_OK.test(el.getAttribute('lang') ?? '')) r.lang = el.getAttribute('lang')!;
     return r;
   };
   const runs = (node: Node, r: R): string => {
@@ -159,9 +182,9 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
         continue;
       }
       /* a citation: Word's CITATION field, showing what is shown here */
-      if (el.tagName === 'SPAN' && el.dataset.cite && /^CITATION [^\s"\\]{1,40}( \\[a-zA-Z]+( [\w.-]{1,20})?){0,8}$/.test(el.dataset.cite)) { out += wrap(r, FIELD_RUN(x(el.dataset.cite), x(el.textContent || '(?)'), rpr(styleOf(el, r)), isDel(r))); continue; }
+      if (el.tagName === 'SPAN' && el.dataset.cite && CITE_OK.test(el.dataset.cite)) { out += wrap(r, FIELD_RUN(x(el.dataset.cite), x(el.textContent || '(?)'), rpr(styleOf(el, r)), isDel(r))); continue; }
       /* an equation: as Word wrote it while it shows the same, else made from what is shown */
-      if (el.tagName === 'SPAN' && el.dataset.eq !== undefined) { out += wrap(r, keptOmml(el.dataset.eq, el) ?? `<m:oMath>${ommlOf(el)}</m:oMath>`); continue; }
+      if (el.tagName === 'SPAN' && el.dataset.eq !== undefined) { out += wrap(r, equationXml(el)); continue; }
       /* a content control (Word's form fields): text, a drop-down list, a date or a check box, with its title and tag */
       if (el.tagName === 'SPAN' && el.dataset.cc && /^(text|drop|date|check)$/.test(el.dataset.cc)) {
         const k = el.dataset.cc, base = { ...r }; delete base.hl;
@@ -186,7 +209,12 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
       /* a cross-reference: Word's REF (the heading's words) or PAGEREF (its page) field to the heading's bookmark */
       /* (one whose heading was deleted stays the words it shows: Word would write an error in its place) */
       if (el.dataset.xref && /^_Ref\w{1,36}$/.test(el.dataset.xref) && doc.body.querySelector(`[data-hid="${el.dataset.xref}"]`)) { out += wrap(r, FIELD_RUN(`${el.dataset.show === 'page' ? 'PAGEREF' : 'REF'} ${el.dataset.xref} \\h`, x(el.textContent || '#'), rpr(styleOf(el, r)), isDel(r))); continue; }
-      if (el.dataset.field === 'page' || el.dataset.field === 'pages') { out += wrap(r, FIELD_RUN(el.dataset.field === 'page' ? 'PAGE' : 'NUMPAGES', '1', rpr(styleOf(el, r)), isDel(r))); continue; }
+      /* a reference to another bookmark (a figure, a numbered paragraph): its field, while the bookmark is in the text */
+      if (el.dataset.ref && REF_OK.test(el.dataset.ref) && inBody) {
+        const to = el.dataset.ref.split(' ')[1];
+        if (doc.body.querySelector(`[data-bm~="${to}"], [data-hid="${to}"]`)) { out += wrap(r, FIELD_RUN(x(el.dataset.ref), x(el.textContent || '#'), rpr(styleOf(el, r)), isDel(r))); continue; }
+      }
+      if (/^(page|pages|secpages)$/.test(el.dataset.field ?? '')) { out += wrap(r, FIELD_RUN(({ page: 'PAGE', pages: 'NUMPAGES' } as Record<string, string>)[el.dataset.field!] ?? 'SECTIONPAGES', '1', rpr(styleOf(el, r)), isDel(r))); continue; }
       // a link stays a link in Word (styled as Word shows links): #name goes to a place in the document, anything
       // else (a web page, a mail address, a file next to the document) is an outside link; script links are dropped
       const href = el.tagName === 'A' ? (el.getAttribute('href') ?? '').trim() : '';
@@ -222,14 +250,16 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
   // indent (points) when the element has none of its own
   const ppr = (el: HTMLElement, num = '', fallback = '', indent = 0) => {
     /* (a body paragraph read from a style of the file's own goes back with that style) */
-    const kept = (!el.dataset.style || el.dataset.style === 'normal') && el.dataset.pstyle && /^[\w-]{1,80}$/.test(el.dataset.pstyle) ? el.dataset.pstyle : '';
+    /* (and a heading of level 4 to 9, shown here as level 3, with its own) */
+    const kept = (!el.dataset.style || el.dataset.style === 'normal' || (el.dataset.style === 'h3' && opts.keep)) && el.dataset.pstyle && /^[\w-]{1,80}$/.test(el.dataset.pstyle) ? el.dataset.pstyle : '';
     const st = el.style, s = kept || (el.dataset.style ? HEAD[el.dataset.style] : '') || (el.tagName === 'H1' ? 'Heading1' : el.tagName === 'H2' ? 'Heading2' : el.tagName === 'H3' ? 'Heading3' : '') || fallback;
     // a right-to-left paragraph: Word's right and left are its end and start, so text set right needs no alignment
     const rtl = (el.closest('[dir]')?.getAttribute('dir') ?? '').toLowerCase() === 'rtl';
     const jc = rtl ? ({ center: 'center', justify: 'both', left: 'right' } as Record<string, string>)[st.textAlign] : ({ center: 'center', right: 'right', justify: 'both' } as Record<string, string>)[st.textAlign];
-    const sp = [st.marginTop && `w:before="${TW(px(st.marginTop) || 0)}"`, st.marginBottom && `w:after="${TW(px(st.marginBottom) || 0)}"`, st.lineHeight && !Number.isNaN(Number(st.lineHeight)) && `w:line="${Math.round(Number(st.lineHeight) * 240)}" w:lineRule="auto"`].filter(Boolean).join(' ');
+    const size = px(st.fontSize) || 11, len = (v: string) => length(v, size, textWidth);
+    const sp = [st.marginTop && `w:before="${TW(Math.max(0, len(st.marginTop)))}"`, st.marginBottom && `w:after="${TW(Math.max(0, len(st.marginBottom)))}"`, st.lineHeight && !Number.isNaN(Number(st.lineHeight)) && `w:line="${Math.round(Number(st.lineHeight) * 240)}" w:lineRule="auto"`].filter(Boolean).join(' ');
     // a left indent and a first-line indent (or a hanging one, written as a negative text-indent)
-    const left = st.marginLeft ? px(st.marginLeft) || 0 : indent, first = st.textIndent ? px(st.textIndent) || 0 : 0;
+    const left = st.marginLeft ? len(st.marginLeft) : indent, first = st.textIndent ? len(st.textIndent) : 0;
     const ind = left || first ? `<w:ind${left ? ` w:left="${TW(left)}"` : ''}${first > 0 ? ` w:firstLine="${TW(first)}"` : first < 0 ? ` w:hanging="${TW(-first)}"` : ''}/>` : '';
     return `<w:pPr>${s ? `<w:pStyle w:val="${s}"/>` : ''}${el.dataset.break ? '<w:pageBreakBefore/>' : ''}${num}${rtl ? '<w:bidi/>' : ''}${sp ? `<w:spacing ${sp}/>` : ''}${ind}${jc ? `<w:jc w:val="${jc}"/>` : ''}</w:pPr>`;
   };
@@ -241,7 +271,9 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
     const lvl = list ? level + 1 : level;
     // each numbered list counts from 1 (or its own start), as it does on the page: its own numbering. One inside
     // another list keeps its own kind of number at its level (1. 2., not i. ii.) and starts again in each item
-    if (el.tagName === 'OL') { const id = 7 + restarts.length; restarts.push({ id, abs: list ? 5 + num : num - 1, lvl: Math.min(lvl, 8), start: Math.max(1, Number(el.getAttribute('start')) || 1) }); num = id; }
+    if (el.tagName === 'OL') { const id = 7 + restarts.length, at = Math.min(lvl, 8), own = el.dataset.lvt && /^[^%\u0000-\u001f]{0,30}%n[^%\u0000-\u001f]{0,30}$/.test(el.dataset.lvt) ? el.dataset.lvt : '';
+      if (own) ownNums.push({ fmt: num - 1, lvl: at, text: own });
+      restarts.push({ id, abs: own ? 11 + ownNums.length : list ? 5 + num : num - 1, lvl: at, start: Math.max(1, Number(el.getAttribute('start')) || 1) }); num = id; }
     let out = '';
     for (const li of el.children) out += li.tagName === 'LI' ? item(li as HTMLElement, lvl, { num }) : blocks({ childNodes: [li] } as unknown as Element, lvl, { num });
     return out;
@@ -334,6 +366,17 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
       if (mine && (mine === v || (k === 'color' && hex(mine) === hex(v)))) el.style.removeProperty(k);
     }
   }
+  /* the headings' bookmarks a contents links to: those they have, or new ones (a heading kept as Word wrote it takes none) */
+  const tocNames: string[] = [];
+  if (doc.body.querySelector('div[data-toc]')) {
+    const heads = [...doc.body.querySelectorAll<HTMLElement>('h1,h2,h3')].filter(h => !h.closest('[data-toc]') && (h.textContent ?? '').trim());
+    const top = (h: Element) => { let e = h; while (e.parentElement && e.parentElement !== doc.body) e = e.parentElement; return e; };
+    heads.forEach((h, i) => {
+      let name = (h.dataset.bm ?? '').split(' ').find(n => /^_Toc\w{1,30}$/.test(n));
+      if (!name && !keptAll.has(top(h))) { name = `_Toc${910_000_000 + i}`; h.dataset.bm = `${h.dataset.bm ?? ''} ${name}`.trim(); }
+      tocNames.push(name ?? '');
+    });
+  }
   const blocks = (parent: Element, level = 0, list?: { num: number }, dflt = ''): string => {
     let out = '', pend: Node[] = [];
     const flush = () => { if (some(pend)) out += `<w:p>${dflt ? `<w:pPr><w:pStyle w:val="${dflt}"/></w:pPr>` : ''}${runs({ childNodes: pend } as unknown as Node, {})}</w:p>`; pend = []; };
@@ -371,6 +414,8 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
         const sp = sectionEnd(el.dataset.sect, el.dataset.sid), empty = /<w:p>(?:<w:pPr>((?:(?!<\/w:pPr>)[\s\S])*)<\/w:pPr>)?<\/w:p>$/.exec(out);
         out = empty ? `${out.slice(0, empty.index)}<w:p><w:pPr>${empty[1] ?? ''}${sp}</w:pPr></w:p>` : `${out}<w:p><w:pPr>${sp}</w:pPr></w:p>`;
       }
+      /* (a paragraph that is only the place a section starts, before a list or a table: not a blank line of its own) */
+      if (el.dataset.so && el.dataset.sect && parent === doc.body && !el.querySelector('img') && !(el.textContent ?? '').trim() && el.nextElementSibling) continue;
       if (t === 'DIV' && el.dataset.toc) out += toc(el);
       else if (t === 'DIV' && el.dataset.txbx) out += textBox(el);
       else if (t === 'UL' || t === 'OL') out += listOf(el, level, list);
@@ -388,11 +433,14 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
     // its entries: rows (words, page) as laid out, or lines read from a Word file
     const rows = [...el.querySelectorAll<HTMLTableRowElement>('tr')];
     const lines: HTMLElement[] = rows.length ? rows : [...el.querySelectorAll<HTMLElement>('p')];
-    const entry = (p: HTMLElement) => { const c0 = (p as HTMLTableRowElement).cells?.[0], lvl = Math.min(3, Math.round((parseFloat(c0 ? c0.style.paddingLeft : p.style.marginLeft) || 0) / 16) + 1), [words, num] = c0 ? [c0.textContent ?? '', (p as HTMLTableRowElement).cells[1]?.textContent ?? ''] : ((t: string) => { const at = t.lastIndexOf('\t'); return at < 0 ? [t, ''] : [t.slice(0, at), t.slice(at + 1)]; })(p.textContent ?? ''); return `<w:p><w:pPr><w:pStyle w:val="TOC${lvl}"/><w:tabs><w:tab w:val="right" w:leader="dot" w:pos="${TW(textWidth)}"/></w:tabs></w:pPr><w:r><w:t xml:space="preserve">${x(words ?? '')}</w:t></w:r><w:r><w:tab/></w:r><w:r><w:t>${x(num ?? '')}</w:t></w:r></w:p>`; };
-    const begin = '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> TOC \\o "1-3" \\h \\z \\u </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>';
+    /* each entry goes to its heading (Word's _Toc bookmark), while there is one for each */
+    const to = tocNames.length === lines.length ? tocNames : [];
+    const entry = (p: HTMLElement, at: number) => { const c0 = (p as HTMLTableRowElement).cells?.[0], lvl = Math.min(9, Math.round((parseFloat(c0 ? c0.style.paddingLeft : p.style.marginLeft) || 0) / 16) + 1), [words, num] = c0 ? [c0.textContent ?? '', (p as HTMLTableRowElement).cells[1]?.textContent ?? ''] : ((t: string) => { const at = t.lastIndexOf('\t'); return at < 0 ? [t, ''] : [t.slice(0, at), t.slice(at + 1)]; })(p.textContent ?? ''); const [a, z] = to[at] ? [`<w:hyperlink w:anchor="${to[at]}" w:history="1">`, '</w:hyperlink>'] : ['', '']; return `<w:p><w:pPr><w:pStyle w:val="TOC${lvl}"/><w:tabs><w:tab w:val="right" w:leader="dot" w:pos="${TW(textWidth)}"/></w:tabs></w:pPr>${a}<w:r><w:t xml:space="preserve">${x(words ?? '')}</w:t></w:r><w:r><w:tab/></w:r><w:r><w:t>${x(num ?? '')}</w:t></w:r>${z}</w:p>`; };
+    const instr = TOC_OK.test(el.dataset.instr ?? '') ? el.dataset.instr! : 'TOC \\o "1-3" \\h \\z \\u';
+    const begin = `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> ${x(instr)} </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>`;
     if (!lines.length) return `<w:p>${begin}<w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>`;
     const body = lines.map(entry);
-    body[0] = body[0].replace(/(<\/w:pPr>)/, `$1${begin}`);
+    body[0] = body[0].replace(/(<\/w:pPr>)/, m => m + begin);
     body[body.length - 1] = body[body.length - 1].replace(/<\/w:p>$/, '<w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>');
     return body.join('');
   };
@@ -414,10 +462,15 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
     const widths = set.map(v => v ?? Math.max(18, (W - known) / Math.max(1, unknown))), scale = W / widths.reduce((a, b) => a + b, 0);
     const colW = widths.map(v => v * scale), spanW = (from: number, n: number) => colW.slice(from, from + n).reduce((a, b) => a + b, 0);
     // each side as the cell shows it (a side the user took off is written as none)
+    const side = ({ sd, b }: { sd: string; b: string }) => (!b || /none/.test(b) ? `<w:${sd} w:val="nil"/>` : `<w:${sd} w:val="single" w:sz="4" w:color="${hex(b.replace(/^.*?(rgb|#)/, '$1')) || '000000'}"/>`);
     const border = (c: HTMLElement) => {
       const sides = (['top', 'left', 'bottom', 'right'] as const).map(sd => { const b = c.style.getPropertyValue(`border-${sd}`) || c.style.border; return { sd, b }; });
+      /* (a table of the file's own: the sides not set on the cell are left to the table, not written as the light grid
+         they show here) */
+      const set = opts.keep && t.dataset.grid && c.dataset.bd ? sides.filter(q => new RegExp(`(^|;)${q.sd}:`).test(c.dataset.bd!)) : sides;
+      if (set !== sides && set.length) return `<w:tcBorders>${set.map(side).join('')}</w:tcBorders>`;
       if (sides.every(q => !q.b || /none/.test(q.b))) return c.dataset.bd ? `<w:tcBorders>${sides.map(q => `<w:${q.sd} w:val="nil"/>`).join('')}</w:tcBorders>` : '';
-      return `<w:tcBorders>${sides.map(({ sd, b }) => (!b || /none/.test(b) ? `<w:${sd} w:val="nil"/>` : `<w:${sd} w:val="single" w:sz="4" w:color="${hex(b.replace(/^.*?(rgb|#)/, '$1')) || '000000'}"/>`)).join('')}</w:tcBorders>`;
+      return `<w:tcBorders>${sides.map(side).join('')}</w:tcBorders>`;
     };
     // a cell spanning rows: Word keeps a continuation cell in each row below (vMerge), or every later cell shifts left
     const below: { left: number; span: number }[] = []; /* per grid column: rows still covered from above */
@@ -539,12 +592,15 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
     const keep = /<w:keepNext\/>/.test(extra) ? '<w:keepNext/>' : '', outline = /<w:outlineLvl\b[^>]*\/>/.exec(extra)?.[0] ?? '';
     return `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${name}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr>${keep}<w:spacing w:before="${TW(px(s.marginTop) || 0)}" w:after="${TW(px(s.marginBottom) || 0)}"/>${s.textAlign === 'center' ? '<w:jc w:val="center"/>' : ''}${outline}</w:pPr>${rpr(r)}</w:style>`;
   };
-  const styles = `${XML}<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri" w:eastAsia="Calibri"/><w:sz w:val="22"/><w:szCs w:val="22"/><w:lang w:val="en-US"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="160" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>${STYLES.filter(s => HEAD[s.id]).map(s => sty(HEAD[s.id], s.label.replace(/^Heading (\d)$/, 'heading $1'), s.css, /^h\d$/.test(s.id) ? `<w:keepNext/><w:outlineLvl w:val="${Number(s.id[1]) - 1}"/>` : '')).join('')}${[1, 2, 3].map(i => `<w:style w:type="paragraph" w:styleId="TOC${i}"><w:name w:val="toc ${i}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="39"/><w:pPr><w:spacing w:after="100"/><w:ind w:left="${(i - 1) * 220}"/></w:pPr></w:style>`).join('')}<w:style w:type="paragraph" w:styleId="ListParagraph"><w:name w:val="List Paragraph"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="0"/><w:contextualSpacing/></w:pPr></w:style>${(page.styles ?? []).filter(st => /^[\w-]{1,80}$/.test(st.id) && !['Normal', 'ListParagraph', 'TOC1', 'TOC2', 'TOC3', ...Object.values(HEAD)].includes(st.id)).map(st => sty(st.id, x(st.name), st.css)).join('')}</w:styles>`;
+  /* the table styles named in the text or the headers (their look is written on the cells), so no name points at nothing */
+  const named = [html, ...[page.hf, ...Object.values(page.sects ?? {}).map(s => s.hf)].flatMap(h => HF_KEYS.map(k => h?.[k]?.html ?? '')), ...(page.notes ?? []).map(n => n.html)].join('');
+  const tableStyles = [...new Set([...named.matchAll(/data-tstyle="([\w-]{1,80})"/g)].map(m => m[1]))];
+  const styles = `${XML}<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri" w:eastAsia="Calibri"/><w:sz w:val="22"/><w:szCs w:val="22"/><w:lang w:val="${LANG_OK.test(page.lang ?? '') ? wordLang(page.lang!) : 'en-US'}"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="160" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>${STYLES.filter(s => HEAD[s.id]).map(s => sty(HEAD[s.id], s.label.replace(/^Heading (\d)$/, 'heading $1'), s.css, /^h\d$/.test(s.id) ? `<w:keepNext/><w:outlineLvl w:val="${Number(s.id[1]) - 1}"/>` : '')).join('')}${[1, 2, 3].map(i => `<w:style w:type="paragraph" w:styleId="TOC${i}"><w:name w:val="toc ${i}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="39"/><w:pPr><w:spacing w:after="100"/><w:ind w:left="${(i - 1) * 220}"/></w:pPr></w:style>`).join('')}<w:style w:type="paragraph" w:styleId="ListParagraph"><w:name w:val="List Paragraph"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="0"/><w:contextualSpacing/></w:pPr></w:style>${(page.styles ?? []).filter(st => /^[\w-]{1,80}$/.test(st.id) && !['Normal', 'ListParagraph', 'TOC1', 'TOC2', 'TOC3', ...Object.values(HEAD)].includes(st.id)).map(st => sty(st.id, x(st.name), st.css)).join('')}${tableStyles.map(id => `<w:style w:type="table" w:customStyle="1" w:styleId="${id}"><w:name w:val="${id.replace(/([a-z])(?=[A-Z0-9])/g, '$1 ')}"/><w:uiPriority w:val="39"/><w:tblPr><w:tblInd w:w="0" w:type="dxa"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="108" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style>`).join('')}</w:styles>`;
   const lvl = (i: number, fmt: string, text: string) => `<w:lvl w:ilvl="${i}"><w:start w:val="1"/><w:numFmt w:val="${fmt}"/><w:lvlText w:val="${text}"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="${360 + i * 360}" w:hanging="360"/></w:pPr>${fmt === 'bullet' ? '<w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/></w:rPr>' : ''}</w:lvl>`;
   // flat: the same kind of number at every level (for a numbered list inside another list)
   const abs = (id: number, fmt: string, flat = false) => `<w:abstractNum w:abstractNumId="${id}"><w:multiLevelType w:val="hybridMultilevel"/>${Array.from({ length: 9 }, (_, i) => fmt === 'bullet' ? lvl(i, 'bullet', ['•', '◦', '▪'][i % 3]) : lvl(i, i === 0 || flat ? fmt : ['lowerLetter', 'lowerRoman'][i % 2], `%${i + 1}.`)).join('')}</w:abstractNum>`;
   const fmts = ['bullet', 'decimal', 'lowerLetter', 'upperLetter', 'lowerRoman', 'upperRoman'];
-  const numbering = `${XML}<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${fmts.map((f, i) => abs(i, f)).join('')}${fmts.map((f, i) => abs(6 + i, f, true)).join('')}${fmts.map((_, i) => `<w:num w:numId="${i + 1}"><w:abstractNumId w:val="${i}"/></w:num>`).join('')}${restarts.map(r => `<w:num w:numId="${r.id}"><w:abstractNumId w:val="${r.abs}"/><w:lvlOverride w:ilvl="${r.lvl}"><w:startOverride w:val="${r.start}"/></w:lvlOverride></w:num>`).join('')}</w:numbering>`;
+  const numbering = `${XML}<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${fmts.map((f, i) => abs(i, f)).join('')}${fmts.map((f, i) => abs(6 + i, f, true)).join('')}${ownNums.map((o, i) => abs(12 + i, fmts[o.fmt], true).replace(`<w:lvlText w:val="%${o.lvl + 1}."/>`, () => `<w:lvlText w:val="${x(o.text.replace('%n', `%${o.lvl + 1}`))}"/>`)).join('')}${fmts.map((_, i) => `<w:num w:numId="${i + 1}"><w:abstractNumId w:val="${i}"/></w:num>`).join('')}${restarts.map(r => `<w:num w:numId="${r.id}"><w:abstractNumId w:val="${r.abs}"/><w:lvlOverride w:ilvl="${r.lvl}"><w:startOverride w:val="${r.start}"/></w:lvlOverride></w:num>`).join('')}</w:numbering>`;
   const files: Record<string, string | Uint8Array> = {
     '[Content_Types].xml': `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>${numFooter ? '<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>' : ''}${hfParts.map(p => `<Override PartName="/word/${p.file}" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${p.file.startsWith('header') ? 'header' : 'footer'}+xml"/>`).join('')}${hf.evenOdd || page.track ? '<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>' : ''}${noteParts.map(n => `<Override PartName="/word/${n.kind}s.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${n.kind}s+xml"/>`).join('')}${commentsXml ? '<Override PartName="/word/comments.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml"/><Override PartName="/word/commentsExtended.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.commentsExtended+xml"/>' : ''}<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>`,
     '_rels/.rels': `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`,
@@ -574,13 +630,13 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
     files['[Content_Types].xml'] = (files['[Content_Types].xml'] as string).replace('</Types>', '<Override PartName="/customXml/itemProps1.xml" ContentType="application/vnd.openxmlformats-officedocument.customXmlProperties+xml"/></Types>');
     files['word/_rels/document.xml.rels'] = (files['word/_rels/document.xml.rels'] as string).replace('</Relationships>', '<Relationship Id="rIdSources" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXml" Target="../customXml/item1.xml"/></Relationships>');
   }
-  /* (floating pictures are marked in the body only: headers, footers and notes are written as they are) */
-  for (const [k, v] of Object.entries(files)) if (k !== 'word/document.xml' && typeof v === 'string' && v.includes('<!--PBF:')) files[k] = v.replace(/<!--PBF:[\d.]+-->/g, '');
+  /* (floating pictures are marked in the body, the headers and the footers; notes are written as they are) */
+  for (const [k, v] of Object.entries(files)) if (!/^word\/(document|header|footer)[^/]*\.xml$/.test(k) && typeof v === 'string' && v.includes('<!--PBF:')) files[k] = v.replace(/<!--PBF:[\d.]+-->/g, '');
   return zip(files);
 }
 
 // ---------------------------------------------------------------- .docx → HTML
-export interface ImportedDoc { html: string; /** each paragraph style's look from the style alone (style|own style): see htmlToDocx's opts.bases */ bases?: Record<string, string>; page: { w: number; h: number; margin: number; sides?: [number, number, number]; numbers?: boolean; hf?: HFSet; notes?: DNoteText[]; track?: boolean; pageStart?: number; pageFmt?: PageFmt; sects?: Record<string, DSect>; styles?: DStyle[]; sources?: DSource[]; comments?: DComment[] } }
+export interface ImportedDoc { html: string; /** each paragraph style's look from the style alone (style|own style): see htmlToDocx's opts.bases */ bases?: Record<string, string>; page: { w: number; h: number; margin: number; sides?: [number, number, number]; numbers?: boolean; hf?: HFSet; notes?: DNoteText[]; track?: boolean; pageStart?: number; pageFmt?: PageFmt; sects?: Record<string, DSect>; styles?: DStyle[]; sources?: DSource[]; comments?: DComment[]; /** the language the document is checked in (en, fr…) */ lang?: string } }
 
 // symbol fonts: the characters they show for their codes (the common ticks, boxes, bullets, arrows and Greek letters)
 const WINGDINGS: Record<number, string> = { 0x6C: '\u25CF', 0x6E: '\u25A0', 0x6F: '\u25A1', 0x71: '\u2751', 0x76: '\u2756', 0xA1: '\u25CB', 0xA7: '\u25AA', 0xA8: '\u25FB', 0xD8: '\u27A2', 0xE0: '\u2192', 0xE8: '\u2794', 0xFB: '\u2718', 0xFC: '\u2714', 0xFD: '\u2612', 0xFE: '\u2611' };
@@ -633,6 +689,14 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
   const docFont = fontOf(dRpr ? byLocal(dRpr, 'rFonts')[0] ?? null : null) ?? themeFont.minorFont ?? null;
   const dSp = dPpr ? byLocal(dPpr, 'spacing')[0] : undefined;
   const bases = new Map<string, string>();
+  /* the document's language: words in another carry theirs */
+  const docLang = dRpr ? attr(byLocal(dRpr, 'lang')[0], 'val') ?? '' : '';
+  /* a theme colour made lighter or darker (themeTint, themeShade: how much of the colour stays) */
+  const tinted = (c: string, e: Element | null) => {
+    const part = (n: string) => { const v = attr(e, n); return v && /^[0-9A-Fa-f]{1,2}$/.test(v) ? parseInt(v, 16) / 255 : null; }, ti = part('themeTint'), sh = part('themeShade');
+    if (ti === null && sh === null) return c;
+    return [0, 2, 4].map(i => { let v = parseInt(c.slice(i, i + 2), 16); if (ti !== null) v = 255 - (255 - v) * ti; if (sh !== null) v *= sh; return Math.round(v).toString(16).padStart(2, '0'); }).join('').toUpperCase();
+  };
   const themeName = (n: string) => ({ text1: 'dk1', dark1: 'dk1', background1: 'lt1', light1: 'lt1', text2: 'dk2', dark2: 'dk2', background2: 'lt2', light2: 'lt2', hyperlink: 'hlink', followedHyperlink: 'folHlink' } as Record<string, string>)[n] ?? n;
   // numbering: numId → level → format, first number and number text; a list's own start (startOverride) wins
   type Lvl = { fmt: string; start: number; text: string };
@@ -747,28 +811,41 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     }
     if (!s || (!prs.length && !(docFont && docFont !== 'Calibri'))) return s;
     const st: string[] = [];
+    /* Word gives Arabic, Hebrew, Bengali and the like their own bold, slant, size and font (bCs, iCs, szCs, cs), and
+       Chinese, Japanese and Korean their own font; words mixed with Latin letters take the usual ones */
+    const said = r.textContent ?? '', latin = /\p{Script=Latin}/u.test(said);
+    const complex = !latin && (!!kid(own, 'rtl') || !!kid(own, 'cs') || /[\u0590-\u08FF\u0900-\u0DFF\u0E00-\u0EFF\u1000-\u109F\u1780-\u17FF]/.test(said)), east = !latin && !complex && /[\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]/.test(said);
+    const cs = (n: string) => (complex && get(`${n}Cs`) ? `${n}Cs` : n);
     /* (a run with no font of its own takes the document's, when that is not Write's own default, Calibri) */
-    const fonts = get('rFonts'), font = fontOf(fonts) ?? (docFont && docFont !== 'Calibri' ? docFont : null);
+    const fonts = get('rFonts'), font = (complex ? attr(fonts, 'cs') : east ? attr(fonts, 'eastAsia') : null) || fontOf(fonts) || (docFont && docFont !== 'Calibri' ? docFont : null);
     // single quotes: the style attribute itself is in double quotes
     if (font) st.push(`font-family:'${font.replace(/['"\\<>;]/g, '')}', 'Noto Sans', 'Noto Sans Bengali', 'Noto Sans Arabic', 'Noto Sans Devanagari'`);
-    const sz = attr(get('sz'), 'val'); if (sz) st.push(`font-size:${Number(sz) / 2}px`);
+    const sz = attr(get(cs('sz')), 'val'); if (sz) st.push(`font-size:${Number(sz) / 2}px`);
     const cEl = get('color'), tc = attr(cEl, 'themeColor'), col0 = attr(cEl, 'val');
-    const col = col0 && col0 !== 'auto' ? col0 : tc ? theme.get(themeName(tc)) : null; if (col) st.push(`color:#${col}`);
+    const thm = tc ? theme.get(themeName(tc)) : undefined, col = col0 && col0 !== 'auto' ? col0 : thm ? tinted(thm, cEl) : null; if (col) st.push(`color:#${col}`);
     const hl = attr(get('highlight'), 'val'), shd = attr(get('shd'), 'fill');
     if (hl && HL[hl]) st.push(`background-color:${HL[hl]}`); else if (shd && shd !== 'auto') st.push(`background-color:#${shd}`);
-    if (on('b')) st.push('font-weight:700'); if (on('i')) st.push('font-style:italic'); if (on('caps')) st.push('text-transform:uppercase'); else if (on('smallCaps')) st.push('font-variant-caps:small-caps');
+    if (on(cs('b'))) st.push('font-weight:700'); if (on(cs('i'))) st.push('font-style:italic'); if (on('caps')) st.push('text-transform:uppercase'); else if (on('smallCaps')) st.push('font-variant-caps:small-caps');
     const deco = [on('u') && attr(get('u'), 'val') !== 'none' ? 'underline' : '', on('strike') || on('dstrike') ? 'line-through' : ''].filter(Boolean).join(' ');
     if (deco) st.push(`text-decoration-line:${deco}`);
     /* (an underline of another kind: double, dotted, dashed, wavy) */
     const uk = on('u') ? U_CSS[attr(get('u'), 'val') ?? ''] : undefined; if (uk) st.push(`text-decoration-style:${uk}`);
     const va = attr(get('vertAlign'), 'val');
     if (va === 'superscript') s = `<sup>${s}</sup>`; else if (va === 'subscript') s = `<sub>${s}</sub>`;
-    s = st.length ? `<span style="${st.join(';')}">${s}</span>` : s;
+    /* the file's character style by name, and the words' language where it is not the document's */
+    const rs = attr(kid(own, 'rStyle'), 'val'), ln = attr(get('lang'), complex ? 'bidi' : east ? 'eastAsia' : 'val') ?? '';
+    const more = `${rs && /^[\w-]{1,80}$/.test(rs) && !isDefault(rs) && !/^(Hyperlink|CommentReference|FootnoteReference|EndnoteReference)$/.test(rs) ? ` data-rs="${rs}"` : ''}${kid(own, 'lang') && LANG_OK.test(ln) && ln !== docLang ? ` lang="${ln}"` : ''}`;
+    s = st.length || more ? `<span${more}${st.length ? ` style="${st.join(';')}"` : ''}>${s}</span>` : s;
     /* a tracked change of formatting (Word's rPrChange): who, when, and the bold, italic, underline and strike it had */
     const was = kid(own, 'rPrChange');
     if (was && s) {
-      const old = kid(was, 'rPr'), had = (n: string) => { const e = kid(old, n); return !!e && !/^(0|false|none)$/.test(attr(e, 'val') ?? ''); };
-      const toks = [had('b') && 'b', had('i') && 'i', had('u') && 'u', (had('strike') || had('dstrike')) && 's'].filter(Boolean).join(',');
+      /* (as the words looked: the formatting they had, then their character style's, then their paragraph style's) */
+      const old = kid(was, 'rPr'), olds = [...(old ? [old] : []), ...charRpr(attr(kid(old, 'rStyle'), 'val')), ...inherited];
+      const then = (n: string) => { for (const p of olds) { const e = kid(p, n); if (e) return e; } return null; };
+      const had = (n: string) => { const e = then(n); return !!e && !/^(0|false|none)$/.test(attr(e, 'val') ?? ''); };
+      const oc = then('color'), ov = attr(oc, 'val'), ot = theme.get(themeName(attr(oc, 'themeColor') ?? '')), ocol = ov && ov !== 'auto' ? ov : ot ? tinted(ot, oc) : '';
+      const oh = HL[attr(then('highlight'), 'val') ?? '']?.slice(1) ?? attr(then('shd'), 'fill') ?? '', oz = Number(attr(then('sz'), 'val')) / 2, of = fontOf(then('rFonts')) ?? (docFont && docFont !== 'Calibri' ? docFont : '');
+      const toks = ['*', had('b') && 'b', had('i') && 'i', had('u') && 'u', (had('strike') || had('dstrike')) && 's', /^[0-9A-Fa-f]{6}$/.test(ocol) && `c=${ocol}`, oz > 0 && `z=${oz}`, /^[0-9A-Fa-f]{6}$/.test(oh) && `h=${oh}`, of && `f=${encodeURIComponent(of).replace(/'/g, '%27')}`].filter(Boolean).join(',');
       const who = attr(was, 'author') ?? '', when = attr(was, 'date') ?? '';
       s = `<span data-rev="fmt" data-was="${toks}"${who ? ` data-author="${esc(who).replace(/"/g, '&quot;')}"` : ''}${when ? ` data-date="${esc(when).replace(/"/g, '&quot;')}"` : ''}>${s}</span>`;
     }
@@ -801,10 +878,14 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
   /* PAGE, NUMPAGES; and a cross-reference to a heading's bookmark (REF or PAGEREF _Ref…): xref:name:text or :page */
   const fieldOf = (instr: string) => { const ref = /^\s*(PAGEREF|REF)\s+(_Ref\w{1,36})\b/i.exec(instr); /* (a REF that shows a paragraph's number or position, \\r \\n \\w \\p, stays the text Word showed) */
     /* a citation (CITATION Tag …): kept as one, showing the words Word showed */
-    const cite = /^\s*(CITATION\s+[^\s"\\]{1,40}(?:\s+\\[a-zA-Z]+(?:\s+[\w.-]{1,20})?){0,8})\s*$/i.exec(instr);
-    if (cite) return `cite:${cite[1].replace(/\s+/g, ' ')}`;
-    return ref && !/\\[rnwp]\b/i.test(instr) ? `xref:${ref[2]}:${/^PAGEREF$/i.test(ref[1]) ? 'page' : 'text'}` : /^\s*PAGE\b/i.test(instr) ? 'page' : /^\s*(NUMPAGES|SECTIONPAGES)\b/i.test(instr) ? 'pages' : ''; };
-  const fieldSpan = (f: string, shown = '#') => { if (f.startsWith('cite:')) return `<span data-cite="${esc(f.slice(5)).replace(/"/g, '&quot;')}">${esc(shown || '(?)')}</span>`; const x = /^xref:(_Ref\w{1,36}):(page|text)$/.exec(f); return x ? `<span data-xref="${x[1]}" data-show="${x[2]}">${esc(shown || '#')}</span>` : `<span data-field="${f}">#</span>`; };
+    const plain = instr.trim().replace(/\s+/g, ' ').replace(/^[a-z]+/i, w => w.toUpperCase());
+    if (CITE_OK.test(plain)) return `cite:${plain}`;
+    /* a reference to any other bookmark, or one showing a paragraph's number: kept as Word's field */
+    if (REF_OK.test(plain) && (!ref || /\\[rnwp]\b/i.test(instr)) && !/\\[fd]\b/.test(plain)) return `ref:${plain}`;
+    return ref && !/\\[rnwp]\b/i.test(instr) ? `xref:${ref[2]}:${/^PAGEREF$/i.test(ref[1]) ? 'page' : 'text'}` : /^\s*PAGE\b/i.test(instr) ? 'page' : /^\s*NUMPAGES\b/i.test(instr) ? 'pages' : /^\s*SECTIONPAGES\b/i.test(instr) ? 'secpages' : ''; };
+  const fieldSpan = (f: string, shown = '#') => { if (f.startsWith('cite:')) return `<span data-cite="${esc(f.slice(5)).replace(/"/g, '&quot;')}">${esc(shown || '(?)')}</span>`; if (f.startsWith('ref:')) return `<span data-ref="${esc(f.slice(4)).replace(/"/g, '&quot;')}">${esc(shown || '#')}</span>`; const x = /^xref:(_Ref\w{1,36}):(page|text)$/.exec(f); return x ? `<span data-xref="${x[1]}" data-show="${x[2]}">${esc(shown || '#')}</span>` : `<span data-field="${f}">${inText && /^\w{1,12}$/.test(shown.trim()) ? shown.trim() : '#'}</span>`; };
+  /* (in the text itself a page number shows the page Word had it on, until the document is laid out here) */
+  let inText = true;
   const inlineHtml = (parent: Element, inherited: Element[]): string => {
     let out = '';
     /* a field written over several runs: begin, its instruction, separate, the result Word showed, end */
@@ -820,7 +901,7 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
         const type = attr(kid(c, 'fldChar'), 'fldCharType');
         if (type === 'begin') { if (fld) fld.depth++; else fld = { depth: 0, instr: '', result: false, ours: '' }; continue; }
         /* a cross-reference keeps the words Word showed for it (written out at its end) */
-        if (fld && fld.depth === 0 && type === 'separate') { fld.result = true; fld.ours = fieldOf(fld.instr); if (fld.ours.startsWith('xref:') || fld.ours.startsWith('cite:')) fld.shown = ''; else if (fld.ours) out += fieldSpan(fld.ours); continue; }
+        if (fld && fld.depth === 0 && type === 'separate') { fld.result = true; fld.ours = fieldOf(fld.instr); if (/^(xref|cite|ref):/.test(fld.ours) || (inText && fld.ours)) fld.shown = ''; else if (fld.ours) out += fieldSpan(fld.ours); continue; }
         if (fld && type === 'end') { if (fld.depth) fld.depth--; else { if (fld.shown !== undefined) out += fieldSpan(fld.ours, fld.shown); else if (!fld.result && fieldOf(fld.instr)) out += fieldSpan(fieldOf(fld.instr)); fld = null; } continue; }
         if (fld?.shown !== undefined && fld.depth === 0) { fld.shown += byLocal(c, 't').map(e => e.textContent ?? '').join(''); continue; }
         if (fld && !fld.result) { if (fld.depth === 0) fld.instr += byLocal(c, 'instrText').map(e => e.textContent ?? '').join(''); continue; }
@@ -912,13 +993,13 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     if (sectMark) { pendingSect = ''; pendingSid = ''; }
     /* a style of the file's own that Write shows as body text (Contents heading, a house style) is kept by name, so
        saving writes it back instead of plain body text */
-    const own2 = sid === 'normal' && psid && psid !== 'Normal' && /^[\w-]{1,80}$/.test(psid) ? ` data-pstyle="${psid}"` : '';
+    const own2 = (sid === 'normal' || (sid === 'h3' && /^heading ?[4-9]/.test(styleName.get(psid ?? '') ?? ''))) && psid && psid !== 'Normal' && /^[\w-]{1,80}$/.test(psid) ? ` data-pstyle="${psid}"` : '';
     /* a heading a cross-reference points at: its bookmark (Word's _Ref…) */
     const refs = tag !== 'p' ? byLocal(p, 'bookmarkStart').map(b => attr(b, 'name') ?? '').filter(n => /^_Ref\w{1,36}$/.test(n)) : [], hid = refs[0];
     /* a heading Word gave more than one (one for its words, one for its page): references to the others point at the first */
     for (const other of refs.slice(1)) refAlias.set(other, hid!);
     /* the paragraph's other bookmarks (links in the document go to them), by name */
-    const bms = [...new Set(byLocal(p, 'bookmarkStart').map(b => attr(b, 'name') ?? '').filter(n => n !== hid && !refs.includes(n) && n !== '_GoBack' && /^[\p{L}_][\p{L}\p{M}\p{N}_.-]{0,39}$/u.test(n)))].slice(0, 20);
+    const bms = [...new Set(byLocal(p, 'bookmarkStart').map(b => attr(b, 'name') ?? '').filter(n => n !== hid && !refs.includes(n) && n !== '_GoBack' && /^[\p{L}_][\p{L}\p{M}\p{N}_.-]{0,39}$/u.test(n)))].slice(0, 200);
     const html = `<${tag} data-style="${sid}"${hid ? ` data-hid="${hid}"` : ''}${bms.length ? ` data-bm="${bms.join(' ')}"` : ''}${own2}${bidi ? ' dir="rtl"' : ''}${brk || sectMark ? ' data-break="1"' : ''}${sectMark} style="${style}">${inner || '<br>'}</${tag}>`;
     if (!numPr || !numId || numId === '0') return { html };
     // a heading tied to outline numbering that shows no number (LibreOffice's way) is a plain heading
@@ -1001,6 +1082,8 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
   let pendingSect = '', pendingSid = '';
   // list numbers go on across the document for one list (numId), as Word counts them, also after a paragraph between
   const counters = new Map<string, number>();
+  /* how a list writes its numbers, when not "1.": kept for one that shows its own number only ("(1)", "Article 1") */
+  const lvtOf = (text: string | undefined, lvl: number) => { const own = `%${lvl + 1}`; return text && text !== `${own}.` && text.split(own).length === 2 && text.split('%').length === 2 && text.length < 40 ? ` data-lvt="${esc(text.replace(own, '%n')).replace(/"/g, '&quot;')}"` : ''; };
   const bodyHtml = (parent: Element): string => {
     let out = '', open: { id: string; lvl: number; tag: string }[] = [], brk = false;
     /* a whole list not changed here goes back as Word wrote it too: its paragraphs from the first to the last */
@@ -1018,7 +1101,7 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
       }
       if (atEnd) mark = out.length;
     };
-    const pageBreak = () => { if (brk || pendingSect) { out += `<p data-style="normal" data-break="1"${pendingSect ? ` data-sect="${pendingSect}"` : ''}${pendingSect && pendingSid ? ` data-sid="${pendingSid}"` : ''} style="${css('normal')}"><br></p>`; brk = false; pendingSect = ''; pendingSid = ''; } };
+    const pageBreak = () => { if (brk || pendingSect) { out += `<p data-style="normal" data-break="1"${pendingSect ? ` data-sect="${pendingSect}" data-so="1"` : ''}${pendingSect && pendingSid ? ` data-sid="${pendingSid}"` : ''} style="${css('normal')}"><br></p>`; brk = false; pendingSect = ''; pendingSid = ''; } };
     /* a block of the body that can go back into the file as Word wrote it, while it is not changed here (not a list
        item, nor one holding comment or note marks, a page break or a section's end: those are written new; its own
        "page break before" is kept, but not a break carried over from the block before it; a content control around
@@ -1037,7 +1120,7 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
       return !f && bs.size === be.size && [...bs].every(i => be.has(i));
     };
     const fieldsIn = (c: Element) => { for (const e of c.getElementsByTagName('*')) if (e.localName === 'fldChar') { const t = attr(e, 'fldCharType'); fieldDepth = Math.max(0, fieldDepth + (t === 'begin' ? 1 : t === 'end' ? -1 : 0)); } };
-    const keepable = (c: Element) => parent === body && !splitFirst.has(c) && !splitRest.has(c) && whole(c) && (c.localName === 'p' || c.localName === 'tbl' || c.localName === 'sdt') && !(c.localName === 'p' && /^toc [1-9]$/.test(styleName.get(attr(kid(kid(c, 'pPr'), 'pStyle'), 'val') ?? '') ?? ''))
+    const keepable = (c: Element) => parent === body && !splitFirst.has(c) && !splitRest.has(c) && whole(c) && /^(p|tbl|sdt|customXml)$/.test(c.localName) && !(c.localName === 'p' && /^toc [1-9]$/.test(styleName.get(attr(kid(kid(c, 'pPr'), 'pStyle'), 'val') ?? '') ?? ''))
       && ![...c.getElementsByTagName('*')].some(e => /^(commentRangeStart|commentRangeEnd|commentReference|footnoteReference|endnoteReference|sectPr|numPr)$/.test(e.localName) || (e.localName === 'br' && /^page$/.test(attr(e, 'type') ?? '')));
     /* (a list's paragraph: the same, without text boxes or a page break of its own) */
     const listKeepable = (c: Element) => parent === body && !breakNext && whole(c)
@@ -1053,7 +1136,10 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
       // a table of contents (paragraphs in Word's "toc 1" to "toc 9" styles): one contents block, made again from the
       // headings with their page numbers when the document is laid out
       const tocStyle = c.localName === 'p' ? /^toc [1-9]$/.test(styleName.get(attr(kid(kid(c, 'pPr'), 'pStyle'), 'val') ?? '') ?? '') : false;
-      if (tocStyle) { close(0); if (!/<div data-toc="1">[^]*<\/div>$/.test(out) || !tocOpen) { out += `<div data-toc="1">${tocLine(c)}</div>`; tocOpen = true; } else out = out.replace(/<\/div>$/, `${tocLine(c)}</div>`); continue; }
+      if (tocStyle) { close(0); if (!tocOpen) {
+        /* its own settings (which levels, which styles), as Word's field has them */
+        const ins = byLocal(c, 'instrText').map(e => e.textContent ?? '').join('').trim().replace(/\s+/g, ' '), own = /^TOC\b[^]*?(?= (?:HYPERLINK|PAGEREF)\b|$)/.exec(ins)?.[0] ?? '';
+        out += `<div data-toc="1"${TOC_OK.test(own) ? ` data-instr="${esc(own).replace(/"/g, '&quot;')}"` : ''}>${tocLine(c)}</div>`; tocOpen = true; } else out = out.replace(/<\/div>$/, `${tocLine(c)}</div>`); continue; }
       tocOpen = false;
       /* a comment starting or ending between paragraphs or tables (on a whole table) */
       if (c.localName === 'commentRangeStart') { const id = attr(c, 'id'); if (id !== null && !openComments.includes(id)) openComments.push(id); continue; }
@@ -1076,7 +1162,7 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
           /* (a list that goes on numbering from one before it is written new: its first number is the editor's) */
           if (!open.length) list = { at: out.length, from: index, to: index, ok: ok && n === (lv?.start ?? 1) };
           else if (list) { list.to = index; list.ok &&= ok; }
-          while (open.length < lvl + 1) { const first = open.length === lvl; open.push({ id, lvl, tag }); out += `<${tag}${first && tag === 'ol' && n !== 1 ? ` start="${n}"` : ''}${lt ? ` style="list-style-type:${lt}"` : ''}>`; if (!first) out += '<li>'; }
+          while (open.length < lvl + 1) { const first = open.length === lvl; open.push({ id, lvl, tag }); out += `<${tag}${first && tag === 'ol' && n !== 1 ? ` start="${n}"` : ''}${lt ? ` style="list-style-type:${lt}"` : ''}${first && tag === 'ol' ? lvtOf(lv?.text, lvl) : ''}>`; if (!first) out += '<li>'; }
           out += `<li${r.list.pstyle ? ` data-pstyle="${r.list.pstyle}"` : ''}>${r.html}`;
         } else {
           close(0); brk = false;
@@ -1109,6 +1195,7 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
   const most = Number.isFinite(w) && Number.isFinite(h) ? Math.min(w, h) / 3 : 144;
   const tw20 = (v: string | null) => (v !== null && Number.isFinite(Number(v)) ? Math.max(0, Math.min(300, Number(v) / 20)) : null);
   const bodyRel = rel; let mainHtml = fingerprintMarked(sanitizeHtml(markOriginal(body ? bodyHtml(body) : ''), true));
+  inText = false;
   /* a page break at the very end of the body never carries into a header or note read after it */
   const fresh = () => { breakNext = false; pendingSect = ''; pendingSid = ''; counters.clear(); };
   // headers and footers, as the first section has them: the usual ones, the first page's and the even pages'
@@ -1171,27 +1258,6 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
   const first = pgNum(sects[0]);
   /* the works the file cites (Word's sources) */
   const sources = readSources(z, strFromU8);
-  /* the file's own paragraph styles the text uses, with their look, so they can be put on other paragraphs here */
-  const ownStyles: DStyle[] = [];
-  for (const id of new Set([...mainHtml.matchAll(/data-pstyle="([\w-]{1,80})"/g)].map(m => m[1]))) {
-    const el = styleEl.get(id); if (!el) continue;
-    const ids = chain(id).filter(c => !isDefault(c));
-    const rp = (n: string) => { for (const c of ids) { const e = kid(kid(styleEl.get(c), 'rPr'), n); if (e) return e; } return null; };
-    const pp = (n: string) => { for (const c of ids) { const e = kid(kid(styleEl.get(c), 'pPr'), n); if (e) return e; } return null; };
-    const on = (n: string) => { const e = rp(n); return !!e && !/^(0|false)$/.test(attr(e, 'val') ?? ''); };
-    const st: string[] = [];
-    const font = attr(rp('rFonts'), 'ascii'), sz = Number(attr(rp('sz'), 'val')), col = attr(rp('color'), 'val'), jc = attr(pp('jc'), 'val'), sp = pp('spacing');
-    const fnt = font?.replace(/[;:"'<>{}()\\]/g, '').trim();
-    if (fnt) st.push(`font-family:${/\s/.test(fnt) ? `'${fnt}'` : fnt}`);
-    if (sz > 0) st.push(`font-size:${sz / 2}px`);
-    if (col && /^[0-9A-Fa-f]{6}$/.test(col)) st.push(`color:#${col}`);
-    if (on('b')) st.push('font-weight:700'); if (on('i')) st.push('font-style:italic');
-    if (jc === 'center' || jc === 'right' || jc === 'both') st.push(`text-align:${jc === 'both' ? 'justify' : jc}`);
-    const b4 = Number(attr(sp, 'before')), af = Number(attr(sp, 'after'));
-    if (b4 >= 0 && attr(sp, 'before') !== null) st.push(`margin-top:${+(b4 / 20).toFixed(1)}px`);
-    if (af >= 0 && attr(sp, 'after') !== null) st.push(`margin-bottom:${+(af / 20).toFixed(1)}px`);
-    ownStyles.push({ id, name: (attr(kid(el, 'name'), 'val') ?? id).slice(0, 60), css: st.join(';') });
-  }
   // Word's Track Changes switched on in the file
   const trackEl = byLocal(xml('word/settings.xml'), 'trackRevisions')[0], track = !!trackEl && !/^(0|false|off)$/.test(attr(trackEl, 'val') ?? '');
   // the notes' text, from footnotes.xml and endnotes.xml (with their own pictures and links)
@@ -1235,8 +1301,6 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
   /* the top, right and bottom margins when one differs from the left (each kept within the same bounds) */
   const side = (k: string) => { const v = mar ? Number(attr(mar, k)) : NaN; return Number.isFinite(v) ? Math.max(18, Math.min(most, Math.round(Math.abs(v) / 20))) : null; };
   const left = Math.max(18, Math.min(most, margin)), sides = [side('top') ?? left, side('right') ?? left, side('bottom') ?? left] as [number, number, number];
-  /* a reference to a bookmark that is not on a heading (a table, a figure) stays the words Word showed: Write's
-     cross-references point at headings only */
   /* a reply is on its comment's words (Word writes its range there too): shown with the comment, not as words of its own */
   const replyOf = new Map(comments.filter(c => c.parent).map(c => [c.id, c.parent!]));
   if (replyOf.size && /data-c="/.test(mainHtml)) {
@@ -1249,8 +1313,34 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
   }
   if (refAlias.size) mainHtml = mainHtml.replace(/(<span data-xref=")([^"]+)(")/g, (all, a: string, id: string, z: string) => (refAlias.has(id) ? a + refAlias.get(id)! + z : all));
   if (/data-xref=/.test(mainHtml)) {
+    /* a reference to a bookmark that is not on a heading (a table, a figure) shows the words Word showed and stays Word's
+       field: Write's own cross-references point at headings only */
+    const marks = new Set([...mainHtml.matchAll(/\sdata-bm="([^"]+)"/g)].flatMap(m => m[1].split(' ')));
     const hids = new Set([...mainHtml.matchAll(/<h[1-3]\b[^>]*\sdata-hid="([^"]+)"/g)].map(m => m[1]));
-    mainHtml = mainHtml.replace(/<span data-xref="([^"]+)" data-show="(?:page|text)">([^<]*)<\/span>/g, (all, id: string, shown: string) => (hids.has(id) ? all : shown));
+    mainHtml = mainHtml.replace(/<span data-xref="([^"]+)" data-show="(page|text)">([^<]*)<\/span>/g, (all, id: string, kind: string, shown: string) => (hids.has(id) ? all : marks.has(id) ? `<span data-ref="${kind === 'page' ? 'PAGEREF' : 'REF'} ${id} \\h">${shown}</span>` : shown));
   }
-  return { html: mainHtml, bases: Object.fromEntries([...bases].filter(([, v]) => v)), page: { w, h, margin: left, ...(sides.some(v => v !== left) ? { sides } : {}), ...(numbers ? { numbers } : {}), ...(HF_KEYS.some(k => hf[k]) ? { hf } : {}), ...(notes.length ? { notes } : {}), ...(track ? { track } : {}), ...(comments.length ? { comments } : {}), ...(first.start !== undefined ? { pageStart: first.start } : {}), ...(first.fmt ? { pageFmt: first.fmt } : {}), ...(Object.keys(sectsOut).length ? { sects: sectsOut } : {}), ...(ownStyles.length ? { styles: ownStyles } : {}), ...(sources.length ? { sources } : {}) } };
+  /* the file's own paragraph styles the text uses, with their look, so they can be put on other paragraphs here */
+  /* (the body, the headers and footers, the notes and the comments) */
+  const everywhere = [mainHtml, ...[hf, ...Object.values(sectsOut).map(s => s.hf)].flatMap(h => HF_KEYS.map(k => h?.[k]?.html ?? '')), ...notes.map(n => n.html), ...comments.map(c => c.html)].join('');
+  const ownStyles: DStyle[] = [];
+  for (const id of new Set([...everywhere.matchAll(/data-pstyle="([\w-]{1,80})"/g)].map(m => m[1]))) {
+    const el = styleEl.get(id); if (!el || ownStyle(id) !== 'normal') continue;
+    const ids = chain(id).filter(c => !isDefault(c));
+    const rp = (n: string) => { for (const c of ids) { const e = kid(kid(styleEl.get(c), 'rPr'), n); if (e) return e; } return null; };
+    const pp = (n: string) => { for (const c of ids) { const e = kid(kid(styleEl.get(c), 'pPr'), n); if (e) return e; } return null; };
+    const on = (n: string) => { const e = rp(n); return !!e && !/^(0|false)$/.test(attr(e, 'val') ?? ''); };
+    const st: string[] = [];
+    const font = attr(rp('rFonts'), 'ascii'), sz = Number(attr(rp('sz'), 'val')), col = attr(rp('color'), 'val'), jc = attr(pp('jc'), 'val'), sp = pp('spacing');
+    const fnt = font?.replace(/[;:"'<>{}()\\]/g, '').trim();
+    if (fnt) st.push(`font-family:${/\s/.test(fnt) ? `'${fnt}'` : fnt}`);
+    if (sz > 0) st.push(`font-size:${sz / 2}px`);
+    if (col && /^[0-9A-Fa-f]{6}$/.test(col)) st.push(`color:#${col}`);
+    if (on('b')) st.push('font-weight:700'); if (on('i')) st.push('font-style:italic');
+    if (jc === 'center' || jc === 'right' || jc === 'both') st.push(`text-align:${jc === 'both' ? 'justify' : jc}`);
+    const b4 = Number(attr(sp, 'before')), af = Number(attr(sp, 'after'));
+    if (b4 >= 0 && attr(sp, 'before') !== null) st.push(`margin-top:${+(b4 / 20).toFixed(1)}px`);
+    if (af >= 0 && attr(sp, 'after') !== null) st.push(`margin-bottom:${+(af / 20).toFixed(1)}px`);
+    ownStyles.push({ id, name: (attr(kid(el, 'name'), 'val') ?? id).slice(0, 60), css: st.join(';') });
+  }
+  return { html: mainHtml, bases: Object.fromEntries([...bases].filter(([, v]) => v)), page: { w, h, margin: left, ...(sides.some(v => v !== left) ? { sides } : {}), ...(numbers ? { numbers } : {}), ...(HF_KEYS.some(k => hf[k]) ? { hf } : {}), ...(notes.length ? { notes } : {}), ...(track ? { track } : {}), ...(comments.length ? { comments } : {}), ...(first.start !== undefined ? { pageStart: first.start } : {}), ...(first.fmt ? { pageFmt: first.fmt } : {}), ...(Object.keys(sectsOut).length ? { sects: sectsOut } : {}), ...(ownStyles.length ? { styles: ownStyles } : {}), ...(sources.length ? { sources } : {}), ...(/^[a-z]{2,3}(-|$)/.test(docLang) ? { lang: docLang.split('-')[0] } : {}) } };
 }

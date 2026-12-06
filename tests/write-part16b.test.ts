@@ -214,7 +214,7 @@ describe('formatting changes tracked in Word', () => {
   const run = '<w:r><w:rPr><w:i/><w:rPrChange w:id="5" w:author="Ana" w:date="2026-01-02T03:04:05Z"><w:rPr><w:b/></w:rPr></w:rPrChange></w:rPr><w:t>word</w:t></w:r>';
   it('are read with who made them and what the words were, and written back', () => {
     const h = docxToHtml(withRun(run)).html;
-    expect(h).toMatch(/<span data-rev="fmt" data-was="b" data-author="Ana" data-date="2026-01-02T03:04:05Z">/);
+    expect(h).toMatch(/<span data-rev="fmt" data-was="\*,b" data-author="Ana" data-date="2026-01-02T03:04:05Z">/);
     const xml = strFromU8(unzipSync(htmlToDocx(h, page, 'T'))['word/document.xml']);
     expect(xml).toMatch(/<w:i\/><w:iCs\/>[\s\S]*<w:rPrChange w:id="\d+" w:author="Ana" w:date="2026-01-02T03:04:05Z"><w:rPr><w:b\/><\/w:rPr><\/w:rPrChange><\/w:rPr>/);
   });
@@ -286,7 +286,8 @@ describe('equations', () => {
     expect(xml).toContain('<m:oMath><m:r><m:t xml:space="preserve">E=m</m:t></m:r><m:sSup><m:e><m:r><m:t xml:space="preserve">c</m:t></m:r></m:e><m:sup><m:r><m:t xml:space="preserve">2</m:t></m:r></m:sup></m:sSup></m:oMath>');
     const h = docxToHtml(withP(omml)).html.replace('<sup>2</sup>', '<sup>3</sup>');
     const xml2 = strFromU8(unzipSync(htmlToDocx(h, page, 'T'))['word/document.xml']);
-    expect(xml2).toContain('<m:sup><m:r><m:t xml:space="preserve">3</m:t></m:r></m:sup>');
+    expect(xml2).toContain('<m:sup><m:r><m:t>3</m:t></m:r></m:sup>');
+    expect(xml2).toContain('<m:f><m:num><m:r><m:t>a</m:t></m:r></m:num>');
   });
 });
 

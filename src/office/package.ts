@@ -4,7 +4,7 @@
 // headers and footers, footnotes, charts, tables, macros, custom XML…) goes back byte for byte, with the
 // relationships and content types kept consistent. In Excel, a cell that was not changed keeps its exact original
 // XML, so its borders, number formats and rich text stay as Excel wrote them.
-import { addInto, around, bodyBlocks, blocksOf, childrenOf, joinParas, listBack } from './docx-keep';
+import { addInto, around, bodyBlocks, blocksOf, childrenOf, floatBack, joinParas, listBack } from './docx-keep';
 import { readSources } from './sources';
 import { strFromU8, strToU8 } from 'fflate';
 import { safeUnzip } from '../formats/zip';
@@ -167,10 +167,11 @@ function sourcesInto(orig: string, fresh: string): string {
   return end < at ? fresh : `${orig.slice(0, at)}${items.join('')}${orig.slice(end)}`;
 }
 
+const BETWEEN = /^<w:(?:altChunk|bookmarkStart|bookmarkEnd)\b/;
 /** The new Word file (from htmlToDocx) laid into the original one: its body, list numbering, new styles, pictures,
  *  headers and footers go in; footnotes, comments, settings, the theme and every other part stay. `keep`: headers and
  *  footers not changed here (the new file's part name → the original's), which stay exactly as they were. */
-export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<string, string> = {}, keepNotes?: { footnote: Map<string, string>; endnote: Map<string, string> }): Uint8Array {
+export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<string, string> = {}, keepNotes?: { footnote: Map<string, string>; endnote: Map<string, string> }, more: { /** headers and footers changed here: the new file's part name → the original's it was changed from */ from?: Record<string, string>; /** the spelling language set here */ lang?: string } = {}): Uint8Array {
   const O = safeUnzip(original), F = safeUnzip(fresh);
   const mainRel = rels(txt(O, '_rels/.rels')).find(r => ofType(r, 'officeDocument'));
   const main = mainRel ? resolve('', mainRel.target) : 'word/document.xml';
@@ -226,6 +227,8 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
   const notesInto = (kind: 'footnote' | 'endnote', oPart: string, fPart: string) => {
     const have = txt(O, oPart), fresh = txt(F, fPart);
     const seps = [...have.matchAll(new RegExp(`<w:${kind}\\b[^>]*\\bw:type="(?:separator|continuationSeparator|continuationNotice)"[^>]*>[\\s\\S]*?</w:${kind}>`, 'g'))].map(m => m[0]);
+    /* (a file whose notes have no line above them gets Word's usual one) */
+    if (!seps.length) seps.push(...[...fresh.matchAll(new RegExp(`<w:${kind}\\b[^>]*\\bw:type="(?:separator|continuationSeparator)"[^>]*>[\\s\\S]*?</w:${kind}>`, 'g'))].map(m => m[0]));
     let next = Math.max(0, ...seps.map(x => Number(attr(x, 'w:id')) || 0)) + 1;
     const oR = rels(txt(O, relsOf(oPart))), fR = rels(txt(F, relsOf(fPart))), rn = new Map<string, string>(), add: Rel[] = [];
     const taken = new Set(oR.map(x => x.id));
@@ -334,7 +337,11 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
     const add = [...fStyles.matchAll(/<w:style\b[^>]*\bw:styleId="([^"]+)"[\s\S]*?<\/w:style>/g)]
       .filter(m => !sids.has(m[1]) && !/\bw:default="1"/.test(m[0].slice(0, m[0].indexOf('>'))))
       .map(m => m[0].replace(/(<w:(?:basedOn|next) w:val=")Normal(")/g, `$1${dflt}$2`)).join('');
-    if (add) set(out, part, have.replace('</w:styles>', () => `${add}</w:styles>`));
+    let styles = add ? have.replace('</w:styles>', () => `${add}</w:styles>`) : have;
+    /* the language the document is checked in, when another was chosen here */
+    const dflts = /<w:rPrDefault\b[^>]*>[\s\S]*?<\/w:rPrDefault>/.exec(styles)?.[0], lang = dflts ? tag(dflts, 'lang') : undefined, now = more.lang && /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(more.lang) ? more.lang : '';
+    if (dflts && lang && now && (attr(lang, 'w:val') ?? '').split('-')[0] !== now.split('-')[0]) styles = styles.replace(dflts, () => dflts.replace(lang, () => (/\sw:val="/.test(lang) ? lang.replace(/\sw:val="[^"]*"/, ` w:val="${now}"`) : lang.replace(/\/>$/, ` w:val="${now}"/>`))));
+    if (styles !== have) set(out, part, styles);
     if (dflt !== 'Normal') body = body.replace(/(<w:pStyle w:val=")Normal(")/g, `$1${dflt}$2`);
   } else if (fStyles) {
     const name = copy('word/styles.xml', 'word/styles.xml'), id = nextId();
@@ -398,15 +405,15 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
       return into ?? m;
     });
   body = body.replace(/<!--PBA:[\d-]+:\w+-->|<!--\/PBA-->/g, '');
-  /* text Word brings in from another file inside this one (altChunk) is not shown here: it goes back after the block it
-     came after, or after the nearest one before that is still there */
+  /* text Word brings in from another file inside this one (altChunk), and the ends of bookmarks that stand between blocks,
+     are not shown here: each goes back after the block it came after, or after the nearest one before that is still there */
   if (keptBlocks) oBlocks.forEach((b, i) => {
-    if (!/^<w:altChunk\b/.test(b)) return;
+    if (!BETWEEN.test(b)) return;
     let at = -1, best = -1;
     for (const m of body.matchAll(/<!--PB([KX]):([\d-]+)-->[\s\S]*?<!--\/PB\1-->/g)) { const last = Number(m[2].split('-').pop()); if (last < i && last > best) { best = last; at = m.index! + m[0].length; } }
     if (at < 0) at = (/<w:body\b[^>]*>/.exec(body)?.index ?? 0) + (/<w:body\b[^>]*>/.exec(body)?.[0].length ?? 0);
     /* (two in a row keep their order) */
-    while (body.startsWith('<w:altChunk', at)) at += childrenOf(body.slice(at, at + 2000))[0].length;
+    while (BETWEEN.test(body.slice(at, at + 40))) at += childrenOf(body.slice(at, at + 2000))[0].length;
     body = body.slice(0, at) + b + body.slice(at);
   });
   body = body.replace(/<!--PBK:([\d-]+)-->([\s\S]*?)<!--\/PBK-->/g, (_m, at: string, made: string) => blocksOf(oBlocks, at) ?? made);
@@ -461,6 +468,32 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
   if (oRoot && fRoot) body = body.replace(fRoot, rootWith(oRoot, fRoot));
   set(out, main, body);
   cleanKept();
+  /* headers and footers changed here: what floats in them (a logo beside the words, a text box) goes back as Word had it,
+     with the pictures it points at */
+  for (const [src, was] of Object.entries(more.from ?? {})) {
+    const name = copied.get(src); if (!name || !out[name] || !O[was]) continue;
+    const now = txt(out, name), inner = /^((?:<\?xml[^>]*\?>\s*)?<w:(hdr|ftr)\b[^>]*>)([\s\S]*)<\/w:\2>\s*$/, a = inner.exec(now), b = inner.exec(txt(O, was));
+    if (!a || !b) continue;
+    const oR = rels(txt(O, relsOf(was))), nR = rels(txt(out, relsOf(name)));
+    /* (the original's own ids, kept apart from the new part's) */
+    const theirs = childrenOf(b[3].replace(/\b(r:(?:id|embed|link|pict)|o:relid)="([^"]+)"/g, '$1="was_$2"')), mine = childrenOf(a[3]);
+    const bytes = (base: string, list: Rel[], id: string) => { const r = list.find(q => q.id === id); return r && r.mode !== 'External' ? out[resolve(base, r.target)] ?? O[resolve(base, r.target)] : undefined; };
+    const pics = {
+      same: (o: string, n2: string) => { const p = bytes(was, oR, o.replace(/^was_/, '')), q = bytes(name, nR, n2); return !!p && !!q && same(p, q); },
+      shows: (o: string) => /\.(png|jpe?g|gif|webp|bmp)$/i.test(oR.find(r => r.id === o.replace(/^was_/, ''))?.target ?? ''),
+    };
+    let done: string;
+    try {
+      const kind = (k: string) => /^<([\w:]+)/.exec(k)?.[1] ?? '', pairs = mine.length === theirs.length && mine.every((k, i) => kind(k) === kind(theirs[i]));
+      done = pairs ? mine.map((k, i) => around(k, theirs[i], pics)).join('') : floatBack(a[3], joinParas(theirs.filter(k => kind(k) === 'w:p')), pics);
+    } catch { continue; }
+    const used = new Set([...done.matchAll(/"was_([^"]+)"/g)].map(m => m[1])), add = oR.filter(r => used.has(r.id));
+    if (add.length !== used.size) continue;
+    const root = (x: string) => x.slice(x.indexOf('<w:'));
+    set(out, name, `${XML_DECL}${rootWith(root(a[1]), root(b[1]))}${done}</w:${a[2]}>`);
+    if (add.length) set(out, relsOf(name), relsXml([...nR, ...add.map(r => ({ ...r, id: `was_${r.id}`, xml: relXml(`was_${r.id}`, r.type, r.mode === 'External' ? r.target : relative(name, resolve(was, r.target)), r.mode) }))]));
+  }
+  for (const n2 of copied.values()) if (/\.xml$/.test(n2) && out[n2] && txt(out, n2).includes('<!--PBF:')) set(out, n2, txt(out, n2).replace(/<!--PBF:[\d.]+-->/g, ''));
   /* pictures the body as saved does not show (a picture taken away from a changed paragraph, or written here and gone
      back to the original's own), and headers and footers no section uses any more (one changed here is a part of its
      own, and the words taken out of it are not left in the file): their relationships go, and their parts when nothing

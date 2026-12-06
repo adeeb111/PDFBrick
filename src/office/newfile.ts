@@ -80,8 +80,9 @@ export async function wordPages(html: string, page: { w: number; h: number; marg
   return { page: b.page, pdf: await b.pdf, paper, land };
 }
 /** A Word file's sections and page numbers, kept with the document. */
-type Sectioned = { pageStart?: number; pageFmt?: PageFmt; sects?: Record<string, DSect>; styles?: DStyle[]; sources?: DSource[] };
+type Sectioned = { lang?: string; pageStart?: number; pageFmt?: PageFmt; sects?: Record<string, DSect>; styles?: DStyle[]; sources?: DSource[] };
 function setUp(page: DPage, paper: 'a4' | 'letter', margin: number | undefined, landscape: boolean, numbers: boolean, hf?: HFSet, notes?: DNoteText[], track?: boolean, comments?: DComment[], sides?: [number, number, number], more?: Sectioned) {
+  if (more?.lang) page.frames[0].flow!.lang = more.lang;
   if (more?.pageStart !== undefined) page.frames[0].flow!.pageStart = more.pageStart;
   if (more?.pageFmt) page.frames[0].flow!.pageFmt = more.pageFmt;
   if (more?.sects) page.frames[0].flow!.sects = more.sects;
