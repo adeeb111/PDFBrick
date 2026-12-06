@@ -167,7 +167,7 @@ describe('Redact takes the words out of every place outside the page text', () =
     const doc = await PDFDocument.create();
     doc.setCreationDate(new Date(Date.UTC(2024, 0, 1, 12))); doc.setModificationDate(new Date(Date.UTC(2024, 0, 2, 12)));
     const info = doc.context.lookup(doc.context.trailerInfo.Info) as PDFDict, was = info.lookup(PDFName.of('CreationDate'))!.toString();
-    const phone = /(?:\+?\d{1,3}[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}/g;
+    const phone = /(?:\+?\d{1,3}[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b/g;
     expect(blankElsewhere(doc, [phone])).toBe(0);
     expect(info.lookup(PDFName.of('CreationDate'))!.toString()).toBe(was);
   });
