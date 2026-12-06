@@ -10,7 +10,7 @@ const sum = (p: Record<string, number>) => Object.values(p).reduce((a, b) => a +
 describe('file size report', () => {
   it('pictures, attachments and the parts add up', async () => {
     const doc = await PDFDocument.create(), page = doc.addPage();
-    const png = readFileSync('tests/fixtures/photo.jpg');
+    const png = new Uint8Array(readFileSync('tests/fixtures/photo.jpg'));
     const img = await doc.embedJpg(png); page.drawImage(img, { x: 10, y: 10, width: 100, height: 80 });
     await doc.attach(crypto.getRandomValues(new Uint8Array(5000)), 'data.bin', { mimeType: 'application/octet-stream' });
     const bytes = await doc.save(), r = await sizeOfFile(bytes);

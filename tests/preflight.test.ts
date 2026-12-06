@@ -7,7 +7,7 @@ import { preflight } from '../src/inspect/preflight';
 
 async function sample() {
   const doc = await PDFDocument.create(), p = doc.addPage([595, 842]), font = await doc.embedFont(StandardFonts.Helvetica);
-  const img = await doc.embedJpg(readFileSync('tests/fixtures/photo.jpg'));
+  const img = await doc.embedJpg(new Uint8Array(readFileSync('tests/fixtures/photo.jpg')));
   /* 64 px over 400 pt: about 12 dpi; the same picture small, 64 px over 10 pt (too small to judge) */
   p.drawImage(img, { x: 50, y: 400, width: 400, height: 300 });
   p.drawText('Hello', { x: 50, y: 800, size: 12, font, color: rgb(1, 0, 0) });
