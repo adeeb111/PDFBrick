@@ -102,7 +102,7 @@ impl Drop for SaveLock {
 }
 
 /// File types PDFBrick opens. The right-click menu is added for these only.
-pub const OPENS: &[&str] = &["pdf", "docx", "pptx", "xlsx", "xlsm", "csv", "tsv", "md", "markdown", "json", "png", "jpg", "jpeg", "vsdx", "pcap", "pcapng", "cap", "brick", "ics", "vcf", "epub", "mobi", "azw", "azw3", "prc", "eml", "mbox", "opml", "ged", "cbz", "ofx", "qfx", "qif", "camt", "camt053", "gpx", "kml", "geojson", "bib", "ris", "fasta", "fa", "fna", "faa", "ffn", "sav", "zsav", "dta", "srt", "vtt", "stl", "obj", "glb", "dxf", "dcm", "dicom", "psd", "psb", "cr2", "cr3", "nef", "nrw", "arw", "srf", "sr2", "dng", "orf", "rw2", "raf", "pef", "srw", "3fr", "iiq", "erf", "kdc", "mrw", "x3f", "ipynb", "parquet", "har", "graphml", "gexf"];
+pub const OPENS: &[&str] = &["pdf", "docx", "pptx", "xlsx", "xlsm", "csv", "tsv", "md", "markdown", "json", "png", "jpg", "jpeg", "vsdx", "pcap", "pcapng", "cap", "brick", "ics", "vcf", "epub", "mobi", "azw", "azw3", "prc", "eml", "mbox", "html", "htm", "xhtml", "mhtml", "mht", "opml", "ged", "cbz", "ofx", "qfx", "qif", "camt", "camt053", "gpx", "kml", "geojson", "bib", "ris", "fasta", "fa", "fna", "faa", "ffn", "sav", "zsav", "dta", "srt", "vtt", "stl", "obj", "glb", "dxf", "dcm", "dicom", "psd", "psb", "cr2", "cr3", "nef", "nrw", "arw", "srf", "sr2", "dng", "orf", "rw2", "raf", "pef", "srw", "3fr", "iiq", "erf", "kdc", "mrw", "x3f", "ipynb", "parquet", "har", "graphml", "gexf"];
 /// Opened only when the contents say what they are (never in Explorer's menu).
 pub const BY_CONTENT: &[&str] = &["xml"];
 /// Office files PDFBrick is offered for in Windows' "Open with" (for a PC without Office), with the name Windows shows.
@@ -291,10 +291,6 @@ pub async fn read_file(app: tauri::AppHandle, path: String, ticket: Option<Strin
 fn read_chosen(app: &tauri::AppHandle, path: &str, ticket: Option<String>) -> Result<Response, String> {
     const GONE: &str = "The file was not found. It may have been moved or deleted.";
     if !opens(&ext_of(path)) {
-        // a web page is a common thing to try: say what does take it (PB-R1-011)
-        if matches!(ext_of(path).as_str(), "html" | "htm" | "mhtml") {
-            return Err("PDFBrick does not open web pages directly. Use Tools, HTML to PDF to make a PDF of one.".into());
-        }
         return Err("PDFBrick does not open this type of file.".into());
     }
     let p = Path::new(path);

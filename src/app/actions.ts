@@ -92,11 +92,11 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
       for (const id of await openFiles([{ name: f.name.replace(/\.[^.]+$/, '.pdf'), bytes: pdf }])) { controller.get(id).savedRevisionId = null; opened.push(id); }
       continue;
     }
-    /* a file no reader here takes (a web page, an SVG, a text file) that is not a PDF inside is said to be so, never called
+    /* a file no reader here takes (an SVG, a text file) that is not a PDF inside is said to be so, never called
        a damaged PDF (round 1, WEBSPACES-2) */
     if (!/\.pdf$/i.test(f.name) && !looksPdf(f.bytes)) {
       failed.add(given);
-      toast(`${f.name}: ${/\.(html?|mhtml)$/i.test(f.name) ? t('PDFBrick does not open web pages directly. Use Tools, HTML to PDF to make a PDF of one.') : t('PDFBrick does not open this type of file.')}`, 'bad');
+      toast(`${f.name}: ${t('PDFBrick does not open this type of file.')}`, 'bad');
       continue;
     }
     // a PDF that carries a PDFBrick project (Save project inside a PDF) can open as the project

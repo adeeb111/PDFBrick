@@ -9,7 +9,6 @@
   "No font here has these characters, so the PDF leaves them out: {list}": "Aucune police ici n'a ces caractères, le PDF les omet : {list}",
   "Nothing was saved.": "Rien n'a été enregistré.",
   "PDFBrick does not open this type of file.": "PDFBrick n'ouvre pas ce type de fichier.",
-  "PDFBrick does not open web pages directly. Use Tools, HTML to PDF to make a PDF of one.": "PDFBrick n'ouvre pas directement les pages web. Utilisez Outils, HTML en PDF pour en faire un PDF.",
   "PDFBrick opens only files you choose. Open it with Open, or drag it onto the window.": "PDFBrick n'ouvre que les fichiers que vous choisissez. Ouvrez-le avec Ouvrir, ou faites-le glisser sur la fenêtre.",
   "Phone layout": "Mise en page téléphone",
   "Phone layout opens without {names}. Save first to keep your changes.": "La mise en page téléphone s'ouvre sans {names}. Enregistrez d'abord pour garder vos modifications.",
@@ -7364,5 +7363,36 @@
     "many": "{n} fichiers Word et PowerPoint sont dans le projet sous forme de PDF modifiables ici. Enregistrez aussi les fichiers eux-mêmes.",
     "other": "{n} fichiers Word et PowerPoint sont dans le projet sous forme de PDF modifiables ici. Enregistrez aussi les fichiers eux-mêmes."
   },
-  "Saving {name}…": "Enregistrement de {name}…"
+  "Saving {name}…": "Enregistrement de {name}…",
+  "Web page": "Page web",
+  "scripts, menus and how the page looked (its styles)": "les scripts, les menus et l'apparence de la page (ses styles)",
+  "the page is larger than 40 MB": "la page dépasse 40 Mo",
+  "there is no page in it": "il ne contient aucune page",
+  "there is no text on the page": "la page ne contient aucun texte",
+  "{name} opened as a document. Nothing on the page ran.": "{name} ouvert comme document. Rien sur la page ne s'est exécuté.",
+  "{name} opened as a document. {n} picture kept outside the file is left out; nothing on the page ran.|{name} opened as a document. {n} pictures kept outside the file are left out; nothing on the page ran.": {
+    "one": "{name} ouvert comme document. {n} image conservée hors du fichier est omise ; rien sur la page ne s'est exécuté.",
+    "many": "{name} ouvert comme document. {n} images conservées hors du fichier sont omises ; rien sur la page ne s'est exécuté.",
+    "other": "{name} ouvert comme document. {n} images conservées hors du fichier sont omises ; rien sur la page ne s'est exécuté."
+  },
+  "{n} picture kept outside the file|{n} pictures kept outside the file": {
+    "one": "{n} image conservée hors du fichier",
+    "many": "{n} images conservées hors du fichier",
+    "other": "{n} images conservées hors du fichier"
+  },
+  "{n} picture saved inside the page|{n} pictures saved inside the page": {
+    "one": "{n} image enregistrée dans la page",
+    "many": "{n} images enregistrées dans la page",
+    "other": "{n} images enregistrées dans la page"
+  },
+  "{n} picture in the file that could not be shown|{n} pictures in the file that could not be shown": {
+    "one": "{n} image du fichier qui n'a pas pu être affichée",
+    "many": "{n} images du fichier qui n'ont pas pu être affichées",
+    "other": "{n} images du fichier qui n'ont pas pu être affichées"
+  },
+  "{n} drawing made in the page itself (SVG)|{n} drawings made in the page itself (SVG)": {
+    "one": "{n} dessin fait dans la page elle-même (SVG)",
+    "many": "{n} dessins faits dans la page elle-même (SVG)",
+    "other": "{n} dessins faits dans la page elle-même (SVG)"
+  }
 }

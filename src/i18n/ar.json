@@ -9,7 +9,6 @@
   "No font here has these characters, so the PDF leaves them out: {list}": "لا يوجد خط هنا يحتوي هذه الأحرف، لذا يحذفها ملف PDF: {list}",
   "Nothing was saved.": "لم يُحفظ شيء.",
   "PDFBrick does not open this type of file.": "لا يفتح PDFBrick هذا النوع من الملفات.",
-  "PDFBrick does not open web pages directly. Use Tools, HTML to PDF to make a PDF of one.": "لا يفتح PDFBrick صفحات الويب مباشرةً. استخدم الأدوات، HTML إلى PDF لتحويل صفحة إلى PDF.",
   "PDFBrick opens only files you choose. Open it with Open, or drag it onto the window.": "لا يفتح PDFBrick إلا الملفات التي تختارها. افتحه عبر فتح، أو اسحبه إلى النافذة.",
   "Phone layout": "تخطيط الهاتف",
   "Phone layout opens without {names}. Save first to keep your changes.": "يُفتح تخطيط الهاتف بدون {names}. احفظ أولًا للاحتفاظ بتغييراتك.",
@@ -8675,5 +8674,51 @@
     "many": "{n} ملف Word وPowerPoint محفوظ في المشروع بصيغة PDF يمكنك تحريرها هنا. احفظ الملفات نفسها أيضًا.",
     "other": "{n} ملف Word وPowerPoint محفوظ في المشروع بصيغة PDF يمكنك تحريرها هنا. احفظ الملفات نفسها أيضًا."
   },
-  "Saving {name}…": "جارٍ حفظ {name}…"
+  "Saving {name}…": "جارٍ حفظ {name}…",
+  "Web page": "صفحة ويب",
+  "scripts, menus and how the page looked (its styles)": "النصوص البرمجية والقوائم وشكل الصفحة (أنماطها)",
+  "the page is larger than 40 MB": "حجم الصفحة أكبر من 40 ميغابايت",
+  "there is no page in it": "لا توجد فيه صفحة",
+  "there is no text on the page": "لا يوجد نص في الصفحة",
+  "{name} opened as a document. Nothing on the page ran.": "فُتح {name} كمستند. لم يُشغَّل أي شيء في الصفحة.",
+  "{name} opened as a document. {n} picture kept outside the file is left out; nothing on the page ran.|{name} opened as a document. {n} pictures kept outside the file are left out; nothing on the page ran.": {
+    "zero": "فُتح {name} كمستند. تُركت لا صور محفوظة خارج الملف؛ لم يُشغَّل أي شيء في الصفحة.",
+    "one": "فُتح {name} كمستند. تُركت صورة واحدة محفوظة خارج الملف؛ لم يُشغَّل أي شيء في الصفحة.",
+    "two": "فُتح {name} كمستند. تُركت صورتان محفوظتان خارج الملف؛ لم يُشغَّل أي شيء في الصفحة.",
+    "few": "فُتح {name} كمستند. تُركت {n} صور محفوظة خارج الملف؛ لم يُشغَّل أي شيء في الصفحة.",
+    "many": "فُتح {name} كمستند. تُركت {n} صورة محفوظة خارج الملف؛ لم يُشغَّل أي شيء في الصفحة.",
+    "other": "فُتح {name} كمستند. تُركت {n} صورة محفوظة خارج الملف؛ لم يُشغَّل أي شيء في الصفحة."
+  },
+  "{n} picture kept outside the file|{n} pictures kept outside the file": {
+    "zero": "لا صور محفوظة خارج الملف",
+    "one": "صورة واحدة محفوظة خارج الملف",
+    "two": "صورتان محفوظتان خارج الملف",
+    "few": "{n} صور محفوظة خارج الملف",
+    "many": "{n} صورة محفوظة خارج الملف",
+    "other": "{n} صورة محفوظة خارج الملف"
+  },
+  "{n} picture saved inside the page|{n} pictures saved inside the page": {
+    "zero": "لا صور محفوظة داخل الصفحة",
+    "one": "صورة واحدة محفوظة داخل الصفحة",
+    "two": "صورتان محفوظتان داخل الصفحة",
+    "few": "{n} صور محفوظة داخل الصفحة",
+    "many": "{n} صورة محفوظة داخل الصفحة",
+    "other": "{n} صورة محفوظة داخل الصفحة"
+  },
+  "{n} picture in the file that could not be shown|{n} pictures in the file that could not be shown": {
+    "zero": "لا صور في الملف تعذّر عرضها",
+    "one": "صورة واحدة في الملف تعذّر عرضها",
+    "two": "صورتان في الملف تعذّر عرضهما",
+    "few": "{n} صور في الملف تعذّر عرضها",
+    "many": "{n} صورة في الملف تعذّر عرضها",
+    "other": "{n} صورة في الملف تعذّر عرضها"
+  },
+  "{n} drawing made in the page itself (SVG)|{n} drawings made in the page itself (SVG)": {
+    "zero": "لا رسوم داخل الصفحة نفسها (SVG)",
+    "one": "رسم واحد داخل الصفحة نفسها (SVG)",
+    "two": "رسمان داخل الصفحة نفسها (SVG)",
+    "few": "{n} رسوم داخل الصفحة نفسها (SVG)",
+    "many": "{n} رسمًا داخل الصفحة نفسها (SVG)",
+    "other": "{n} رسم داخل الصفحة نفسها (SVG)"
+  }
 }

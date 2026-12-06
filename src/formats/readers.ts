@@ -12,6 +12,7 @@ import { readDxf } from './dxf';
 import { readMessage, splitMbox } from './mail';
 import { readHar, readGraph, readOpml, readGedcom, readCamt } from './cheap';
 import { readCbz } from './cbz';
+import { readWebPage } from './webpage';
 import { decodeText } from './registry';
 import { readCapture } from '../packets/capture';
 import * as P from './parse';
@@ -59,6 +60,7 @@ export const READERS = {
   parquet: (b: Uint8Array) => readParquet(b),
   dxf: (b: Uint8Array) => readDxf(new TextDecoder().decode(b).replace(/^﻿/, '')),
   eml: (b: Uint8Array) => readMessage(b),
+  webpage: (b: Uint8Array) => readWebPage(b),
   har: (b: Uint8Array) => readHar(txt(b)),
   graph: (b: Uint8Array) => readGraph(txt(b)),
   opml: (b: Uint8Array) => readOpml(txt(b)),

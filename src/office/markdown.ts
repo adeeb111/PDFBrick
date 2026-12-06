@@ -1,7 +1,7 @@
 // Markdown into a Write document: headings take Write's heading styles, code fences become
 // code blocks with colours, and pictures (which would need the internet) become their names.
 import { marked } from 'marked';
-import { sanitizeHtml, dropHandlers } from '../text/sanitize';
+import { sanitizeHtml, dropHandlers, kids } from '../text/sanitize';
 import { STYLES } from '../text/word';
 import { codeHtml } from '../text/code';
 import { cssStack } from '../text/fonts';
@@ -69,14 +69,14 @@ export async function styleHtml(raw: string, keepLinks = false): Promise<string>
   }
   const restyle = (sel: string, id: string, tag?: string) => b.querySelectorAll<HTMLElement>(sel).forEach(e => {
     let el = e;
-    if (tag && e.tagName.toLowerCase() !== tag) { el = doc.createElement(tag); el.append(...e.childNodes); e.replaceWith(el); }
+    if (tag && e.tagName.toLowerCase() !== tag) { el = doc.createElement(tag); el.append(kids(e)); e.replaceWith(el); }
     el.setAttribute('style', css(id)); el.dataset.style = id;
   });
   restyle('h1', 'h1'); restyle('h2', 'h2'); restyle('h3, h4, h5, h6', 'h3', 'h3');
   // a quote keeps what is in it: its paragraphs take the quote style, and a list or heading inside it stays a list or
   // heading, set in from the margin
   b.querySelectorAll('blockquote').forEach(q => {
-    const parts: Node[] = [];
+    const parts = doc.createDocumentFragment();
     for (const n of [...q.childNodes]) {
       let el: HTMLElement;
       if (n.nodeType === 3) { if (!n.textContent!.trim()) continue; el = doc.createElement('p'); el.textContent = n.textContent!.trim(); }
@@ -84,9 +84,9 @@ export async function styleHtml(raw: string, keepLinks = false): Promise<string>
       else continue;
       if (el.tagName === 'P') { el.setAttribute('style', css('quote')); el.dataset.style = 'quote'; }
       else if (el.tagName !== 'BLOCKQUOTE') el.setAttribute('style', [el.getAttribute('style') ?? '', 'margin-left:24px'].filter(Boolean).join(';'));
-      parts.push(el);
+      parts.appendChild(el);
     }
-    q.replaceWith(...parts);
+    q.replaceWith(parts);
   });
   b.querySelectorAll<HTMLElement>('p').forEach(p => { if (!p.dataset.style) { p.setAttribute('style', [css('normal'), p.getAttribute('style') ?? ''].filter(Boolean).join(';')); p.dataset.style = 'normal'; } });
   b.querySelectorAll('code').forEach(c => { const s = doc.createElement('span'); s.textContent = c.textContent; s.setAttribute('style', `font-family:${cssStack('Noto Sans Mono').replace(/"/g, "'")};font-size:0.92em;background-color:#F3F4F6`); c.replaceWith(s); });
