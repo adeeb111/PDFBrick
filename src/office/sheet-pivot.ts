@@ -23,6 +23,9 @@ export interface Pivot {
   part?: string; cache?: string;
   /** the part it had in that file before it was laid out again here (dropped when saved back into it) */
   was?: string;
+  /** what it has that cannot be worked out here (a page filter, hidden items, a calculated field, shares of a total,
+   *  grouped items, two fields across): its cells stay as Excel left them */
+  odd?: boolean;
   /** worked out again here: Excel refreshes it when it opens the file */
   refreshed?: boolean;
 }
@@ -41,7 +44,9 @@ export function readPivot(def: El, cache: El | undefined, part: string, cachePar
   const values = kids(kids(pt, 'dataFields')[0], 'dataField').map(d => { const f = field(d.attrs.fld); if (!f) return null; const fn = (d.attrs.subtotal ?? 'sum') as PivotFn; return { field: f, fn: FNS.has(fn) ? fn : 'sum', name: (d.attrs.name ?? `Sum of ${f}`).slice(0, 255) }; }).filter((v): v is Pivot['values'][number] => !!v);
   const ws = cd ? all(cd, 'worksheetSource')[0] : undefined;
   const source = ws ? { ...(ws.attrs.sheet ? { sheet: ws.attrs.sheet } : {}), ...(ws.attrs.ref ? { ref: ws.attrs.ref.replace(/\$/g, '') } : {}), ...(ws.attrs.name ? { name: ws.attrs.name } : {}) } : undefined;
-  return { name: (pt.attrs.name ?? 'PivotTable').slice(0, 255), ref: loc, ...(source ? { source } : {}), rows, cols, values, part, cache: cachePart };
+  const odd = cols.length > 1 || kids(kids(pt, 'pageFields')[0], 'pageField').length > 0 || kids(kids(pt, 'dataFields')[0], 'dataField').some(d => (d.attrs.showDataAs && d.attrs.showDataAs !== 'normal') || (d.attrs.subtotal && !FNS.has(d.attrs.subtotal as PivotFn)))
+    || all(pt, 'item').some(i => /^(1|true)$/.test(i.attrs.h ?? '')) || kids(kids(pt, 'filters')[0], 'filter').length > 0 || (!!cd && all(cd, 'cacheField').some(f => f.attrs.formula !== undefined || kids(f, 'fieldGroup').length > 0));
+  return { name: (pt.attrs.name ?? 'PivotTable').slice(0, 255), ref: loc, ...(source ? { source } : {}), rows, cols, values, part, cache: cachePart, ...(odd ? { odd } : {}) };
 }
 
 const text = (v: Val) => (v === null || v === undefined || v instanceof Err ? '' : typeof v === 'boolean' ? (v ? 'TRUE' : 'FALSE') : String(v));
@@ -61,14 +66,16 @@ export function pivotGrid(p: Pivot, src: Val[][], labels: { total: string; blank
   for (const g of p.group ?? []) { const i = at(g.field); if (i < 0) return g.field; data = data.map(r => { const c = r.slice(); c[i] = dateGroup(r[i], g.by); return c; }); }
   const label = (v: Val) => (text(v) === '' ? labels.blank : v);
   // items as Excel groups them: letter case aside, blanks last
-  const keyOf = (r: Val[], idx: number[]) => JSON.stringify(idx.map(i => text(label(r[i])).toLowerCase()));
+  /* (a number and the same digits as text are two items) */
+  const one = (v: Val) => (typeof v === 'number' ? v : text(v).toLowerCase());
+  const keyOf = (r: Val[], idx: number[]) => JSON.stringify(idx.map(i => one(label(r[i]))));
   const order = (a: Val, b: Val) => (a === labels.blank ? (b === labels.blank ? 0 : 1) : b === labels.blank ? -1 : typeof a === 'number' && typeof b === 'number' ? a - b : typeof a === 'number' ? -1 : typeof b === 'number' ? 1 : text(a).localeCompare(text(b), undefined, { numeric: true, sensitivity: 'base' }));
   const uniq = (idx: number[]) => { const m = new Map<string, Val[]>(); for (const r of data) { const k = keyOf(r, idx); if (!m.has(k)) m.set(k, idx.map(i => label(r[i]))); } return [...m.values()].sort((a, b) => { for (let i = 0; i < a.length; i++) { const d = order(a[i], b[i]); if (d) return d; } return 0; }); };
   const rowKeys = rf.length ? uniq(rf) : [[]], colKeys = cf.length ? uniq(cf) : [[]];
   const agg = (rows: Val[][], i: number, fn: PivotFn): Val => {
     const vals = rows.map(r => r[i]), nums = vals.filter((v): v is number => typeof v === 'number');
     switch (fn) {
-      case 'count': return vals.filter(v => text(v) !== '').length;
+      case 'count': return vals.filter(v => v instanceof Err || text(v) !== '').length;
       case 'countNums': return nums.length;
       case 'average': return nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : new Err('#DIV/0!');
       case 'max': return nums.length ? nums.reduce((a, b) => (b > a ? b : a)) : 0;
@@ -77,7 +84,7 @@ export function pivotGrid(p: Pivot, src: Val[][], labels: { total: string; blank
       default: return nums.reduce((a, b) => a + b, 0);
     }
   };
-  const kOf = (k: Val[]) => JSON.stringify(k.map(v => text(v).toLowerCase()));
+  const kOf = (k: Val[]) => JSON.stringify(k.map(one));
   const pick = (rk: Val[] | null, ck: Val[] | null) => data.filter(r => (!rk || keyOf(r, rf) === kOf(rk)) && (!ck || keyOf(r, cf) === kOf(ck)));
   const out: Val[][] = [];
   // the heading rows: with a column field, its items over the values
@@ -117,7 +124,7 @@ export function cleanPivot(raw: unknown): Pivot | null {
   const s = p.source as Record<string, unknown> | undefined;
   if (s && typeof s === 'object') { out.source = {}; for (const k of ['sheet', 'ref', 'name'] as const) if (typeof s[k] === 'string' && (k !== 'ref' || inSheet(s[k] as string))) out.source[k] = (s[k] as string).slice(0, 255); }
   for (const k of ['part', 'cache', 'was'] as const) if (typeof p[k] === 'string' && /^xl\/[\w./-]{1,200}\.xml$/.test(p[k] as string)) out[k] = p[k] as string;
-  if (p.refreshed === true) out.refreshed = true;
+  if (p.refreshed === true) out.refreshed = true; if (p.odd === true) out.odd = true;
   if (Array.isArray(p.filters)) { const f = (p.filters as Record<string, unknown>[]).filter(x => x && typeof x.field === 'string' && Array.isArray(x.vals)).slice(0, 20).map(x => ({ field: (x.field as string).slice(0, 255), vals: strs(x.vals).concat(((x.vals as unknown[]).filter(v => typeof v === 'string') as string[]).slice(50, 10_000).map(v => v.slice(0, 255))) })); if (f.length) out.filters = f; }
   if (Array.isArray(p.group)) { const g = (p.group as Record<string, unknown>[]).filter(x => x && typeof x.field === 'string' && (x.by === 'month' || x.by === 'quarter' || x.by === 'year')).slice(0, 20).map(x => ({ field: (x.field as string).slice(0, 255), by: x.by as 'month' })); if (g.length) out.group = g; }
   return out;
@@ -125,6 +132,8 @@ export function cleanPivot(raw: unknown): Pivot | null {
 
 /* (characters XML does not allow are left out too, as in the cells) */
 const xe = (s: string) => xmlText(s);
+/** Whether Excel's file can hold this layout as a pivot table here (else only its cells are saved). */
+export const fitsExcel = (p: Pick<Pivot, 'rows' | 'cols' | 'values' | 'filters' | 'group'>) => p.rows.length === 1 && p.cols.length <= 1 && !(p.cols.length && p.values.length > 1) && !p.filters?.length && !p.group?.length;
 /** A pivot table made here, written as Excel's own: its definition and its cache's (fields, the items of the fields
  *  it is laid out by, and where its source is). Excel works it out again when it opens the file (refreshOnLoad), so
  *  the cache keeps no records. `src`: the source cells, the first row naming the fields. */
@@ -134,11 +143,11 @@ export function pivotXml(p: Pivot, src: Val[][], cacheId: number): { table: stri
   if (!p.source?.ref || !rf.length || rf.some(i => i < 0) || cf.some(i => i < 0) || !vf.length || vf.some(v => v.i < 0) || heads.some(h => !h)) return null;
   // what Excel's file is written with here: one field down the side, at most one across with one value, or several
   // values with none across; no report filters or grouped dates (a pivot laid out otherwise keeps its cells only)
-  if (p.rows.length > 1 || p.cols.length > 1 || (cf.length && vf.length > 1) || p.filters?.length || p.group?.length) return null;
+  if (!fitsExcel(p)) return null;
   const data = src.slice(1).filter(r => r.some(v => text(v) !== ''));
   /* a field's items as the table lists them: letter case aside, numbers first, then words, blanks last */
   const items = (i: number) => {
-    const m = new Map<string, Val>(); for (const r of data) { const v = r[i], k = text(v).toLowerCase(); if (!m.has(k)) m.set(k, v); }
+    const m = new Map<string, Val>(); for (const r of data) { const v = r[i], k = `${typeof v === 'number' ? 'n' : 's'}${text(v).toLowerCase()}`; if (!m.has(k)) m.set(k, v); }
     return [...m.values()].sort((a, b) => (text(a) === '' ? 1 : text(b) === '' ? -1 : typeof a === 'number' && typeof b === 'number' ? a - b : typeof a === 'number' ? -1 : typeof b === 'number' ? 1 : text(a).localeCompare(text(b), undefined, { numeric: true, sensitivity: 'base' })));
   };
   const axis = new Map<number, Val[]>(); for (const i of [...rf, ...cf]) axis.set(i, items(i));

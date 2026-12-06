@@ -7304,5 +7304,9 @@
   "STILL THERE: the words are in it, and Redact does not change attached files": "SIGUEN AHÍ: las palabras están en él, y Censurar no cambia los archivos adjuntos",
   "Not checked: open it and look for the words": "Sin comprobar: ábrelo y busca las palabras",
   "Pages redacted. Look at the attached files": "Páginas censuradas. Revisa los archivos adjuntos",
-  "Secure Export also removes attached files.": "La exportación segura también quita los archivos adjuntos."
+  "Secure Export also removes attached files.": "La exportación segura también quita los archivos adjuntos.",
+  "{names} has filters, grouping or calculations that only Excel can work out, so it was left as it is.": "{names} tiene filtros, agrupaciones o cálculos que solo Excel puede resolver, así que se dejó como está.",
+  "{name} has filters, grouping or calculations from Excel that this layout replaces. Apply it?": "{name} tiene filtros, agrupaciones o cálculos de Excel que este diseño reemplaza. ¿Aplicarlo?",
+  "In this layout {name} is saved to Excel as plain cells, no longer a pivot table. Apply it?": "Con este diseño, {name} se guarda en Excel como celdas normales y deja de ser una tabla dinámica. ¿Aplicarlo?",
+  "In this layout {name} is saved to Excel as plain cells.": "Con este diseño, {name} se guarda en Excel como celdas normales."
 }

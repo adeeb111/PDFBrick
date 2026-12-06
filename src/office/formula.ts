@@ -74,7 +74,7 @@ function lex(s: string): Tok[] {
     if (/[0-9.]/.test(c)) { const n = /^(\d+(?:\.\d*)?|\.\d+)(e[+-]?\d+)?/i.exec(rest); if (!n) throw ERR.val; push({ t: 'num', v: Number(n[0]) }); i += n[0].length; continue; }
     // B2# is the whole spilled answer of B2 (Excel's spill range operator); #REF! and the like are errors
     if (c === '#' && !spaced && out.at(-1)?.t === 'ref' && !/[A-Za-z]/.test(s[i + 1] ?? '')) { out.push({ t: 'op', v: '#' }); i++; continue; }
-    if (c === '#') { const e = /^#[A-Z0-9/]+[!?]?/.exec(rest); push({ t: 'err', v: e?.[0] ?? '#VALUE!' }); i += e?.[0].length ?? 1; continue; }
+    if (c === '#') { const e = /^#[A-Z0-9/_]+[!?]?/.exec(rest); push({ t: 'err', v: e?.[0] ?? '#VALUE!' }); i += e?.[0].length ?? 1; continue; }
     const two = s.slice(i, i + 2);
     if (two === '<=' || two === '>=' || two === '<>') { push({ t: 'op', v: two }); i += 2; continue; }
     if (c === '{') braces++; else if (c === '}') braces = Math.max(0, braces - 1);
@@ -890,6 +890,19 @@ export class Calc {
         return lift(lifted.map(i => vals[i]), xs => nested1(this.call({ k: 'fn', name, args: lits(xs) }, sheet)));
       }
     }
+    /* IFS and SWITCH: only the answer picked is worked out, so an error in another one does not matter (a block in a
+       condition goes the general way) */
+    if (name === 'IFS' && n.args.length >= 2 && n.args.length % 2 === 0 && !n.args.some((a, i) => i % 2 === 0 && this.mayBlock(a))) {
+      for (let i = 0; i < n.args.length; i += 2) { const c = this.first(this.eval(n.args[i], sheet)), ok = truth(c); if (ok instanceof Err) return ok; if (ok) return this.eval(n.args[i + 1], sheet); }
+      return ERR.na;
+    }
+    if (name === 'SWITCH' && n.args.length >= 3 && !n.args.some((a, i) => (i === 0 || (i % 2 === 1 && i + 1 < n.args.length)) && this.mayBlock(a))) {
+      const v = this.first(this.eval(n.args[0], sheet)); if (v instanceof Err) return v;
+      const norm = (q: Val) => (typeof q === 'string' ? q.toLowerCase() : q);
+      let i = 1;
+      for (; i + 1 < n.args.length; i += 2) { const w = this.first(this.eval(n.args[i], sheet)); if (w instanceof Err) return w; if (typeof v === 'number' && typeof w === 'number' ? same15(v, w) : norm(v) === norm(w)) return this.eval(n.args[i + 1], sheet); }
+      return i < n.args.length ? this.eval(n.args[i], sheet) : ERR.na;
+    }
     if (name === 'XLOOKUP') return this.xlookup(n, sheet);
     if (name === 'XMATCH') return this.xmatch(n, sheet);
     if (name === 'CHOOSE') {
@@ -1371,8 +1384,10 @@ export class Calc {
     const byRow = L[0].length === 1, list = byRow ? L.map(r => r[0]) : L[0];
     if (!byRow && L.length !== 1) return ERR.val;
     if (byRow ? R.length !== L.length : R[0].length !== list.length) return ERR.val;
-    const opt = (i: number, d: number) => { const v = n.args[i] ? num(this.first(this.eval(n.args[i], sheet))) : d; return v instanceof Err ? d : v; };
-    const mode = opt(4, 0), dir = opt(5, 1) < 0 ? -1 : 1;
+    const opt = (i: number, d: number) => (n.args[i] ? num(this.first(this.eval(n.args[i], sheet))) : d);
+    const mode = opt(4, 0), way = opt(5, 1);
+    if (mode instanceof Err) return mode; if (way instanceof Err) return way;
+    const dir = way < 0 ? -1 : 1;
     const norm = (v: Val) => (typeof v === 'string' ? v.toLowerCase() : v);
     const w = norm(want ?? 0);
     const rx = mode === 2 && typeof want === 'string' ? new RegExp(`^${want.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/~\*/g, '\u0001').replace(/~\?/g, '\u0002').replace(/\*/g, '.*').replace(/\?/g, '.').replace(/\u0001/g, '\\*').replace(/\u0002/g, '\\?')}$`, 'i') : null;
@@ -1625,7 +1640,7 @@ function truth(c: Val): boolean | Err {
 const spillVal = (v: Val): Val => (v === null ? 0 : v instanceof Lambda ? ERR.calc : v);
 const transpose = (m: Val[][]): Val[][] => (m.length ? m[0].map((_, j) => m.map(row => row[j])) : m);
 /** A value as UNIQUE compares it: text whatever its case. */
-const keyOf = (v: Val) => (v instanceof Err ? `e${v.code}` : typeof v === 'string' ? `s${v.toLowerCase()}` : typeof v === 'number' ? `n${v}` : typeof v === 'boolean' ? `b${v}` : 'z');
+const keyOf = (v: Val) => (v instanceof Err ? `e${v.code}` : typeof v === 'string' ? `s${v.toLowerCase()}` : typeof v === 'number' ? `n${Number(v.toPrecision(15)) + 0}` : typeof v === 'boolean' ? `b${v}` : 'z');
 /** Rows sorted by keys, keeping their order where the keys are equal: numbers, then text (whatever its case), then
  *  FALSE and TRUE, then errors, and empty cells last, as Excel's SORT. */
 function sortRows(m: Val[][], keys: { get: (row: Val[]) => Val; desc: boolean }[]): Val[][] {
@@ -1910,7 +1925,17 @@ export function formatText(x: number, code: string): string {
   for (let i = 0; i < code.length; i++) { const ch = code[i]; if (ch === '"') q = !q; if (ch === '\\' && !q) { cur += ch + (code[++i] ?? ''); continue; } if (ch === ';' && !q) { sections.push(cur); cur = ''; } else cur += ch; }
   sections.push(cur);
   let sec = sections[0], sign = '';
-  if (x < 0 && sections.length > 1 && sections[1] !== '') { sec = sections[1]; x = -x; }
+  /* conditions in brackets ([>100]) say which part a number takes; a second part without one is for numbers under 0
+     when a third follows, else for all the rest */
+  const conds = sections.slice(0, 3).map(s => { const m = /\[(<=|>=|<>|<|>|=)\s*(-?\d+(?:\.\d+)?)\]/.exec(s.replace(/"[^"]*"/g, '')); return m ? { op: m[1], n: Number(m[2]) } : null; });
+  if (conds.some(Boolean)) {
+    const holds = (c: { op: string; n: number }) => (c.op === '<' ? x < c.n : c.op === '>' ? x > c.n : c.op === '<=' ? x <= c.n : c.op === '>=' ? x >= c.n : c.op === '=' ? x === c.n : x !== c.n);
+    const second = (i: number) => i === 1 && sections.length > 2 && !conds[1];
+    let i = conds.findIndex((c, k) => (c ? holds(c) : k === 0 ? x > 0 && sections.length > 1 : second(k) ? x < 0 : true));
+    if (i < 0) i = Math.min(sections.length, 3) - 1;
+    sec = sections[i]; if (x < 0) { if (!second(i)) sign = '-'; x = -x; }
+  }
+  else if (x < 0 && sections.length > 1 && sections[1] !== '') { sec = sections[1]; x = -x; }
   else if (x === 0 && sections.length > 2) sec = sections[2];
   else if (x < 0) { sign = '-'; x = -x; }
   // colours and conditions in brackets are left out; elapsed time ([h]) is kept
@@ -1948,14 +1973,19 @@ export function formatText(x: number, code: string): string {
   while (ds.length > decMin && ds.endsWith('0')) ds = ds.slice(0, -1);
   if (is === '0' && intMin === 0) is = '';
   is = is.padStart(intMin, '0');
+  /* (? holds a digit's place with a space; not in a fraction, # ?/?) */
+  const spaces = !bare.includes('/'), lead = spaces ? Math.max(0, (ip.match(/[0?]/g) ?? []).length - is.length) : 0;
   if (ip.includes(',')) is = is.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  if (ip.includes('?')) is = ' '.repeat(lead) + is;
+  if (spaces) { const places = dp.replace(/[^0#?]/g, ''); for (let k = ds.length; k < places.length && places[k] === '?'; k++) ds += ' '; }
   let out = is + (mant.includes('.') ? `.${ds}` : '');
   if (expo !== undefined) { const es = body.match(/E([+-])/)![1]; out += `E${e < 0 ? '-' : es === '+' ? '+' : ''}${String(Math.abs(e)).padStart(expo.length, '0')}`; }
   return sign + lits(0, firstPh) + out + lits(lastPh + 1 + tail, toks.length);
 }
 
 function formatDate(v: number, sec: string): string {
-  const day = Math.floor(v), secs = Math.round((v - day) * 86400), d = fromExcelDate(day);
+  /* (seconds shown with decimals: ss.000 is counted in thousandths, and the second is not rounded up) */
+  const dec = Math.min(3, /s+\.(0+)/i.exec(sec)?.[1].length ?? 0), day = Math.floor(v), fine = Math.round((v - day) * 86400 * 10 ** dec), secs = Math.floor(fine / 10 ** dec), part = String(fine % 10 ** dec).padStart(dec, '0'), d = fromExcelDate(day);
   const Y = day === 60 ? 1900 : d.getUTCFullYear(), M = day === 60 ? 2 : d.getUTCMonth() + 1, D = day === 60 ? 29 : day === 0 ? 0 : d.getUTCDate(), W = day === 0 ? 6 : (day + 6) % 7;
   const H = Math.floor(secs / 3600) % 24, MI = Math.floor(secs / 60) % 60, S = secs % 60;
   const ampm = /AM\/PM|A\/P/i.test(sec);
@@ -1986,7 +2016,7 @@ function formatDate(v: number, sec: string): string {
     if (/^\[s+\]$/.test(lk)) return String(Math.round(v * 86400));
     if (lk === 'am/pm') return H < 12 ? 'AM' : 'PM';
     if (lk === 'a/p') return H < 12 ? 'A' : 'P';
-    if (/^\.0+$/.test(lk)) return `.${'0'.repeat(lk.length - 1)}`;
+    if (/^\.0+$/.test(lk)) return `.${(dec ? part : '').padEnd(lk.length - 1, '0').slice(0, lk.length - 1)}`;
     return k;
   }).join('');
 }

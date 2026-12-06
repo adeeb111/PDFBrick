@@ -6873,5 +6873,9 @@
   "STILL THERE: the words are in it, and Redact does not change attached files": "এখনও আছে: শব্দগুলো এতে রয়েছে, আর রিড্যাক্ট সংযুক্ত ফাইল বদলায় না",
   "Not checked: open it and look for the words": "যাচাই করা হয়নি: খুলে শব্দগুলো খুঁজুন",
   "Pages redacted. Look at the attached files": "পৃষ্ঠাগুলো রিড্যাক্ট করা হয়েছে। সংযুক্ত ফাইলগুলো দেখুন",
-  "Secure Export also removes attached files.": "নিরাপদ এক্সপোর্ট সংযুক্ত ফাইলও সরিয়ে দেয়।"
+  "Secure Export also removes attached files.": "নিরাপদ এক্সপোর্ট সংযুক্ত ফাইলও সরিয়ে দেয়।",
+  "{names} has filters, grouping or calculations that only Excel can work out, so it was left as it is.": "{names}-এ এমন ফিল্টার, গ্রুপ বা হিসাব আছে যা শুধু Excel করতে পারে, তাই এটি যেমন ছিল তেমনই রাখা হয়েছে।",
+  "{name} has filters, grouping or calculations from Excel that this layout replaces. Apply it?": "{name}-এ Excel-এর ফিল্টার, গ্রুপ বা হিসাব আছে, এই বিন্যাস সেগুলোর জায়গা নেবে। প্রয়োগ করবেন?",
+  "In this layout {name} is saved to Excel as plain cells, no longer a pivot table. Apply it?": "এই বিন্যাসে {name} Excel-এ সাধারণ ঘর হিসেবে সেভ হয়, আর পিভট টেবিল থাকে না। প্রয়োগ করবেন?",
+  "In this layout {name} is saved to Excel as plain cells.": "এই বিন্যাসে {name} Excel-এ সাধারণ ঘর হিসেবে সেভ হয়।"
 }
