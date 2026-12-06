@@ -1334,18 +1334,31 @@ export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slid
   const notesOf = (part: string, fPart: string, fRels: Rel[], finalRels: Rel[], take: () => string) => {
     // speaker notes: the original's notes part with its words as they are now, or the new file's when it had none
     const fNotes = fRels.find(r => ofType(r, 'notesSlide')), oNotes = finalRels.find(r => ofType(r, 'notesSlide'));
-    const paras = (x: string) => { const body = [...x.matchAll(/<(?:[\w-]+:)?sp\b[\s\S]*?<\/(?:[\w-]+:)?sp>/g)].map(m => m[0]).find(sp => /<(?:[\w-]+:)?ph\b[^>]*\stype="body"/.test(sp)); return body ? (/<((?:[\w-]+:)?)txBody\b[^>]*>([\s\S]*?)<\/\1txBody>/.exec(body)?.[2] ?? '') : ''; };
-    const words = (x: string) => [...paras(x).matchAll(/<(?:[\w-]+:)?t>([^<]*)<\/(?:[\w-]+:)?t>/g)].map(m => unesc(m[1])).join('');
+    /* (the notes are the body's text; some programs leave its type out, some write two bodies) */
+    const bodies = (x: string) => [...x.matchAll(/<((?:[\w-]+:)?)sp\b[\s\S]*?<\/\1sp>/g)].map(m => m[0]).filter(sp => { const ph = /<(?:[\w-]+:)?ph\b[^>]*>/.exec(sp)?.[0]; return !!ph && (attr(ph, 'type') ?? 'body') === 'body' && /<(?:[\w-]+:)?txBody\b/.test(sp); });
+    const TX = /(<((?:[\w-]+:)?)txBody\b[^>]*>)([\s\S]*?)(<\/\2txBody>)/, P = /<((?:[\w-]+:)?)p\b(?:[^>]*\/>|[^>]*>[\s\S]*?<\/\1p>)/g;
+    const list = (x: string) => bodies(x).flatMap(sp => TX.exec(sp)?.[3].match(P) ?? []);
+    const said = (p: string) => [...p.matchAll(/<(?:[\w-]+:)?t>([^<]*)<\/(?:[\w-]+:)?t>/g)].map(m => unesc(m[1])).join('');
+    const words = (x: string) => list(x).map(said).join('\n').trim();
     const fnx = fNotes ? txt(F, resolve(fPart, fNotes.target)) : '';
     if (oNotes) {
       const np = resolve(part, oNotes.target), nx = txt(out, np);
       if (words(nx) !== words(fnx)) {
-        const fresh = (paras(fnx).match(/<a:p\b[\s\S]*?<\/a:p>|<a:p\/>/g) ?? []).join('') || '<a:p/>';
-        const body = [...nx.matchAll(/<(?:[\w-]+:)?sp\b[\s\S]*?<\/(?:[\w-]+:)?sp>/g)].map(m => m[0]).find(sp => /<(?:[\w-]+:)?ph\b[^>]*\stype="body"/.test(sp));
-        if (body) set(out, np, nx.replace(body, () => body.replace(/(<((?:[\w-]+:)?)txBody\b[^>]*>)([\s\S]*?)(<\/\2txBody>)/, (_w, open, p, inner, close) => {
+        /* a paragraph whose words did not change stays as PowerPoint wrote it; a changed one takes the look of the one it
+           stood in for */
+        const was = list(nx), left = [...was];
+        const fresh = list(fnx).map((p, k) => {
+          const at = left.findIndex(q => said(q) === said(p)); if (at >= 0) return left.splice(at, 1)[0];
+          const like = was[Math.min(k, was.length - 1)] ?? '', pPr = /<((?:[\w-]+:)?)pPr\b(?:[^>]*\/>|[^>]*>[\s\S]*?<\/\1pPr>)/.exec(like)?.[0] ?? '', rPr = /<((?:[\w-]+:)?)rPr\b(?:[^>]*\/>|[^>]*>[\s\S]*?<\/\1rPr>)/.exec(like)?.[0].replace(/<((?:[\w-]+:)?)hlink(?:Click|MouseOver)\b(?:[^>]*\/>|[^>]*>[\s\S]*?<\/\1hlink(?:Click|MouseOver)>)/g, '');
+          const look = rPr ? p.replace(/<a:rPr\b[^>]*\/>/g, () => rPr) : p;
+          return pPr ? look.replace(/^<a:p>/, () => `<a:p>${pPr}`) : look;
+        }).join('') || '<a:p/>';
+        let sx = nx;
+        bodies(nx).forEach((body, k) => { sx = sx.replace(body, () => body.replace(TX, (_w, open, _p, inner, close) => {
           const keep = (/^\s*<(?:[\w-]+:)?bodyPr\b[^>]*?(?:\/>|>[\s\S]*?<\/(?:[\w-]+:)?bodyPr>)/.exec(inner)?.[0] ?? '<a:bodyPr/>') + (/<(?:[\w-]+:)?lstStyle\b[^>]*?(?:\/>|>[\s\S]*?<\/(?:[\w-]+:)?lstStyle>)/.exec(inner)?.[0] ?? '');
-          void p; return `${open}${keep}${fresh}${close}`;
-        })));
+          return `${open}${keep}${k ? '<a:p/>' : fresh}${close}`;
+        })); });
+        set(out, np, sx);
       }
     } else if (fNotes && needMaster()) {
       const name = free('ppt/notesSlides/notesSlide', 'xml'), id = take();
@@ -1584,7 +1597,9 @@ export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slid
   if (fSz) { const cx = attr(fSz, 'cx'), cy = attr(fSz, 'cy'); pres = pres.replace(/<((?:[\w-]+:)?)sldSz\b[^>]*\/>/, (m, p) => `<${p}sldSz cx="${cx}" cy="${cy}"${/\stype="/.test(m) && attr(m, 'cx') === cx && attr(m, 'cy') === cy ? ` type="${attr(m, 'type')}"` : ''}/>`); }
   /* the deck's sections as they are here, by the slides' final ids */
   /* (only when the caller says where sections are: every page carries its section, or none) */
-  if (pages.some(p => 'section' in p)) {
+  /* (one section PowerPoint named itself is not read as a section: it stays) */
+  const named = [...pres.matchAll(/<(?:[\w-]+:)?section\b[^>]*>/g)].map(m => attr(m[0], 'name') ?? '');
+  if (pages.some(p => p.section) || (pages.some(p => 'section' in p) && named.some(v => v !== 'Default Section'))) {
     const ids = order.map(o => Number(attr(o, 'id')) || 0), groups: { name: string; ids: number[] }[] = [];
     pages.forEach((p, i) => { if (ids[i] === undefined) return; if (p.section || !groups.length) groups.push({ name: p.section || 'Default Section', ids: [] }); groups[groups.length - 1].ids.push(ids[i]); });
     const esc = (v: string) => v.replace(/[\u0000-\u001f]/g, '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));

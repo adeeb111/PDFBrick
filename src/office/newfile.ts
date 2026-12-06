@@ -115,8 +115,8 @@ export async function newPresentation(slides?: DPage[], size = { w: 960, h: 540 
 function titleSlide(size: { w: number; h: number }): DPage {
   const id = (p: string) => `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   return { boxes: [], texts: [], notes: [], links: [], ink: [], tables: [], pics: [], covers: [], frames: [
-    { id: id('TF:'), x: 80, y: size.h * 0.32, w: size.w - 160, h: 60, html: '<p data-style="title" style="font-size:44px;line-height:1;margin:0;text-align:center;color:#16181D">' + esc(t('Click to add a title')) + '</p>' },
-    { id: id('TF:'), x: 120, y: size.h * 0.55, w: size.w - 240, h: 30, html: '<p style="font-size:22px;line-height:1.2;margin:0;text-align:center;color:#5B6270">' + esc(t('Subtitle')) + '</p>' },
+    { id: id('TF:'), x: 80, y: size.h * 0.32, w: size.w - 160, h: 60, html: '<p data-prompt="1" data-style="title" style="font-size:44px;line-height:1;margin:0;text-align:center;color:#16181D">' + esc(t('Click to add a title')) + '</p>' },
+    { id: id('TF:'), x: 120, y: size.h * 0.55, w: size.w - 240, h: 30, html: '<p data-prompt="1" style="font-size:22px;line-height:1.2;margin:0;text-align:center;color:#5B6270">' + esc(t('Subtitle')) + '</p>' },
   ] };
 }
 

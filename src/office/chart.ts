@@ -273,31 +273,68 @@ export async function chartPng(svg: string, scale = 2): Promise<{ src: string; w
   return { src: c.toDataURL('image/png'), w, h };
 }
 
+/** A chart kept with a picture of it: its kind, title, numbers and look. `was`: the kind it has in the Office file when
+ *  that is not one of these kinds (a ring and a radar are written as themselves; `other` cannot be). */
+export interface ChartSpec { type: ChartType; title: string; data: ChartData; opts?: ChartOpts; was?: 'doughnut' | 'radar' | 'other' }
+
 /** An Office chart (a PowerPoint slide's or an Excel sheet's chart part) drawn by this chart engine: bar, line or pie, from the categories and
  *  numbers saved in it. Null when it holds nothing to draw. */
 export function chartFromXml(src: string, W: number, H: number, cellsOf?: (ref: string) => string[]): string | null {
   const c = chartSpecFromXml(src, cellsOf);
-  return c ? chartSvg(c.type, c.data, c.title, Math.max(80, W), Math.max(60, H)) : null;
+  return c ? chartSvg(c.type, c.data, c.title, Math.max(80, W), Math.max(60, H), c.opts) : null;
 }
 
-/** An Office chart's kind, title and numbers (null when it holds nothing to draw). */
-export function chartSpecFromXml(src: string, cellsOf?: (ref: string) => string[]): { type: ChartType; title: string; data: ChartData } | null {
+/** An Office chart's kind, title, numbers and look (null when it holds nothing to draw). */
+export function chartSpecFromXml(src: string, cellsOf?: (ref: string) => string[]): ChartSpec | null {
   let d: Document; try { d = parseSafeXml(src); } catch { return null; }
   const plot = byLocal(d, 'plotArea')[0]; if (!plot) return null;
-  const kindEl = [...plot.children].find(e => /Chart$/.test(e.localName)); if (!kindEl) return null;
+  const kids = (e: Element | undefined, n: string) => (e ? [...e.children].filter(c => c.localName === n) : []);
+  /* (a column chart with a line over it is two charts in one plot: the series of both are read) */
+  const kindEls = [...plot.children].filter(e => /Chart$/.test(e.localName)), kindEl = kindEls[0]; if (!kindEl) return null;
   const kn = kindEl.localName, grouping = byLocal(kindEl, 'grouping')[0]?.getAttribute('val'), dir = byLocal(kindEl, 'barDir')[0]?.getAttribute('val');
-  const type: ChartType = /^(pie|doughnut|pie3D|ofPie)Chart$/.test(kn) ? 'pie' : /^area(3D)?Chart$/.test(kn) ? 'area' : /^scatterChart$/.test(kn) ? 'scatter' : /^(line|line3D|radar|stock)Chart$/.test(kn) ? 'line'
-    : /stacked/i.test(grouping ?? '') ? 'stacked' : dir === 'bar' ? 'hbar' : 'bar';
+  const type: ChartType = /^(pie|doughnut|pie3D|ofPie)Chart$/.test(kn) ? 'pie' : /^area(3D)?Chart$/.test(kn) ? 'area' : /^(scatter|bubble)Chart$/.test(kn) ? 'scatter' : /^(line|line3D|radar|stock)Chart$/.test(kn) ? 'line'
+    : dir === 'bar' ? 'hbar' : /stacked/i.test(grouping ?? '') ? 'stacked' : 'bar';
+  const was: ChartSpec['was'] = kindEls.length > 1 ? 'other' : kn === 'doughnutChart' ? 'doughnut' : kn === 'radarChart' ? 'radar' : /^(pie|line|scatter)Chart$/.test(kn) || (kn === 'areaChart' && !/stacked/i.test(grouping ?? '')) || (kn === 'barChart' && !(dir === 'bar' && /stacked/i.test(grouping ?? '')) && grouping !== 'percentStacked') ? undefined : 'other';
   /* (a chart with no values kept in it, as some programs save them, reads them from the cells its formula names) */
   const pts = (e: Element | undefined) => { const out: string[] = []; if (!e) return out;
     if (!byLocal(e, 'pt').length && cellsOf) { const f = byLocal(e, 'f')[0]?.textContent; return f ? cellsOf(f).slice(0, 10000) : out; } /* an index past what a chart can show (a damaged or hostile file) is left out, never an array that size */
     for (const p of byLocal(e, 'pt')) { const i = Number(p.getAttribute('idx') ?? out.length); if (Number.isInteger(i) && i >= 0 && i < 10000) out[i] = byLocal(p, 'v')[0]?.textContent ?? ''; } return out; };
-  const sers = byLocal(kindEl, 'ser');
-  const labels = pts(sers[0] ? (byLocal(sers[0], 'cat')[0] ?? byLocal(sers[0], 'xVal')[0]) : undefined);
-  const nameOf = (sr: Element, i: number) => { const tx = byLocal(sr, 'tx')[0]; const v = tx ? byLocal(tx, 'v')[0]?.textContent : undefined; if (v) return v; const f = tx && cellsOf ? byLocal(tx, 'f')[0]?.textContent : undefined; return (f ? cellsOf!(f)[0] : '') || `Series ${i + 1}`; };
-  const series = sers.map((sr, i) => ({ name: nameOf(sr, i), values: pts(byLocal(sr, 'val')[0] ?? byLocal(sr, 'yVal')[0]).map(v => (v === '' || v === undefined || !Number.isFinite(Number(v)) ? null : Number(v))) }));
+  const toNum = (v: string | undefined) => (v === '' || v === undefined || !Number.isFinite(Number(v)) ? null : Number(v));
+  const sers = kindEls.flatMap(k => byLocal(k, 'ser'));
+  const catOf = (sr: Element) => pts(kids(sr, 'cat')[0] ?? kids(sr, 'xVal')[0]);
+  /* (the categories are the first series' that has any) */
+  let labels: string[] = []; for (const sr of sers) { labels = catOf(sr); if (labels.length) break; }
+  const nameOf = (sr: Element, i: number) => { const tx = kids(sr, 'tx')[0]; const v = tx ? byLocal(tx, 'v')[0]?.textContent : undefined; if (v) return v; const f = tx && cellsOf ? byLocal(tx, 'f')[0]?.textContent : undefined; return (f ? cellsOf!(f)[0] : '') || `Series ${i + 1}`; };
+  let series = sers.map((sr, i) => ({ name: nameOf(sr, i), values: Array.from(pts(kids(sr, 'val')[0] ?? kids(sr, 'yVal')[0]), toNum) }));
   if (!series.some(x => x.values.some(v => v !== null))) return null;
+  if (type === 'scatter' && series.length > 1) {
+    /* several series against x: the x values are the first series here (as Sheets keeps a scatter). Series with x
+       values of their own follow one another, each with blanks where the others' points are */
+    const xOf = series.map((q, i) => { const c = catOf(sers[i]), v = Array.from(c, toNum); return v.some(n => n !== null) ? Array.from(q.values, (_, k) => v[k] ?? null) : q.values.map((_, k) => k + 1); });
+    const longest = xOf.reduce((a, b) => (b.length > a.length ? b : a), xOf[0]);
+    if (xOf.every(v => v.every((n, k) => n === longest[k]))) series = [{ name: 'X', values: longest }, ...series];
+    else {
+      const total = xOf.reduce((a, v) => a + v.length, 0); let at = 0;
+      const spread = series.map(q => { const v: (number | null)[] = new Array(total).fill(null); q.values.forEach((n, k) => { v[at + k] = n; }); at += q.values.length; return { name: q.name, values: v }; });
+      series = [{ name: 'X', values: xOf.flat() }, ...spread];
+    }
+    labels = [];
+  }
   const n = Math.max(labels.length, ...series.map(x => x.values.length));
-  const title = byLocal(byLocal(d, 'title')[0] ?? d.createElement('x'), 't').map(e => e.textContent ?? '').join('');
-  return { type, title, data: { labels: Array.from({ length: n }, (_, i) => labels[i] ?? String(i + 1)), series: series.map(x => ({ ...x, values: Array.from({ length: n }, (_, i) => x.values[i] ?? null) })) } };
+  const textOf = (e: Element | undefined) => (e ? byLocal(e, 't').map(q => q.textContent ?? '').join('') : '');
+  /* (the chart's own title, never an axis's) */
+  const title = textOf(kids(byLocal(d, 'chart')[0], 'title')[0]);
+  const opts: ChartOpts = {}, axes = [...plot.children].filter(e => /Ax$/.test(e.localName));
+  for (const ax of axes) {
+    const text = textOf(kids(ax, 'title')[0]); if (!text) continue;
+    const side = kids(ax, 'axPos')[0]?.getAttribute('val');
+    if ((side === 'b' || side === 't') && !opts.xTitle) opts.xTitle = text.slice(0, 200); else if ((side === 'l' || side === 'r') && !opts.yTitle) opts.yTitle = text.slice(0, 200);
+  }
+  const key = byLocal(d, 'legend')[0], at = key ? kids(key, 'legendPos')[0]?.getAttribute('val') ?? 'r' : '';
+  opts.legend = !key ? 'none' : at === 'b' ? 'bottom' : at === 't' ? 'top' : 'right';
+  if (kindEls.some(k => byLocal(k, 'showVal').some(e => /^(1|true)$/.test(e.getAttribute('val') ?? '')))) opts.labels = true;
+  if (byLocal(kindEl, 'trendline').length) opts.trend = true;
+  const code = kids(axes.filter(e => e.localName === 'valAx').at(-1), 'numFmt')[0]?.getAttribute('formatCode') ?? '';
+  if (code.includes('%')) opts.fmt = 'percent'; else if (code.includes('$') && !/\[\$(?!\$)/.test(code)) opts.fmt = 'currency'; else if (/0\.0/.test(code)) opts.fmt = 'number';
+  return { type, title, data: { labels: Array.from({ length: n }, (_, i) => labels[i] ?? String(i + 1)), series: series.map(x => ({ ...x, values: Array.from({ length: n }, (_, i) => x.values[i] ?? null) })) }, opts, ...(was ? { was } : {}) };
 }

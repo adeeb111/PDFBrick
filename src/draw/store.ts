@@ -27,6 +27,15 @@ function fitStates(states: DrawState[]): DrawState[] {
 
 const MAX_UNDO = 100, MAX_UNDO_CHARS = 25_000_000;
 
+/** The slide numbers on a page (the footer's, and those PowerPoint keeps up to date) set to the page it is now. */
+export function numberSlide(p: DPage, i: number) {
+  for (const f of p.frames) {
+    if (f.flow) continue;
+    if (f.html.includes('data-field="page"')) f.html = f.html.replace(/(<span\b[^>]*data-field="page"[^>]*>)\d+(?=<)/g, (_w, a) => `${a}${i + 1}`);
+    else if (f.id.startsWith('FT:n')) f.html = f.html.replace(/>\d+</, `>${i + 1}<`);
+  }
+}
+
 export class DrawStore {
   private docs = new Map<string, DocDrawings>();
   private listeners = new Set<() => void>();
@@ -164,6 +173,15 @@ export class DrawStore {
     /* a link in a text box to another page (#page=3, read from a PowerPoint slide jump) follows it too; one to a page
        taken out stays as its words */
     for (const p of next.values()) for (const f of p.frames) if (f.html.includes('#page=')) f.html = f.html.replace(/<a href="#page=(\d+)">([\s\S]*?)<\/a>/g, (_w, n, inner) => { const g = moved(Number(n) - 1); return g < 0 ? inner : `<a href="#page=${g + 1}">${inner}</a>`; });
+    /* the slide number in a footer (or read from PowerPoint as one) is the slide's new number */
+    for (const [i, p] of next) numberSlide(p, i);
+    /* a section whose first slide was taken out starts at the next slide left, as in PowerPoint */
+    for (const i of [...d.pages.keys()].sort((a, b) => b - a)) {
+      const name = d.pages.get(i)!.section; if (!name || !(map[i] < 0)) continue;
+      let j = i + 1; while (j < map.length && map[j] < 0) j++;
+      if (j >= map.length || map[j] === undefined) continue;
+      const to = next.get(map[j]) ?? emptyPage(); if (!to.section) { to.section = name; next.set(map[j], to); }
+    }
     // the undo and redo steps follow their pages too, or an undo would put a page's old drawing on the page now in its
     // place; a step for a page that is gone is dropped
     const step = (s: string): string | null => {
