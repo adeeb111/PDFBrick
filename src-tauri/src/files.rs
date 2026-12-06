@@ -342,6 +342,18 @@ fn spelled(p: &Path) -> Option<PathBuf> {
             other => out.push(other.as_os_str()),
         }
     }
+    /* the deepest folder that is still there is asked of the disk, so a short name (RUNNER~1), a link or a mapped
+       drive in it reads as `canonicalize` gives it; the rest, gone, is kept as spelled */
+    let mut base = out.clone();
+    let mut rest = Vec::new();
+    while !base.exists() {
+        let Some(name) = base.file_name().map(|n| n.to_os_string()) else { break };
+        rest.push(name);
+        if !base.pop() { break; }
+    }
+    if let Ok(real) = std::fs::canonicalize(&base) {
+        out = rest.into_iter().rev().fold(real, |p, n| p.join(n));
+    }
     #[cfg(windows)]
     {
         let s = out.to_string_lossy().into_owned();
