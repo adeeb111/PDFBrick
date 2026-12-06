@@ -40,6 +40,9 @@ export function toolNamed(name: string) {
   throw new Error(`no tool called ${name}${near.length ? `; did you mean ${near.join(', ')}?` : ''} (pdfbrick tools lists them)`);
 }
 
+/** What a tool says, without what only the window has: new tabs, and Undo. */
+export const tidy = (s: string) => s.replace(/\s*(It|They) opened as (a )?new tabs?\.?/g, '').replace(/(^|\s+)(Undo|Ctrl\+Z) (brings|takes|puts|undoes)\b[^.]*\./g, '').trim();
+
 type File = { name: string; bytes: Uint8Array };
 /** The files a run writes: what the tool made, and the file itself when it changed. When -o names one file and a run
  *  that went well made nothing (the file did not change), the file goes there unchanged, so a script that asked for
@@ -146,8 +149,9 @@ export async function runCli(job: CliJob) {
         for (const t of targets) {
           if (targets.length > 1 && t && !json) say(`${t.name}:`);
           const said: string[] = [], warned: string[] = [], wrote: string[] = [];
-          const tidy = (s: string) => s.replace(/\s*(It|They) opened as (a )?new tabs?\.?/g, '').trim();
-          let ok = false, changed = false, id: string | null = null, given: Uint8Array | null = null;
+          /* what the tool says is held until its files are written: "Made a copy" is not said of one that could not be */
+          const tell = () => { if (!json) for (const s of said.splice(0)) say(s); };
+          let ok = false, done = false, changed = false, id: string | null = null, given: Uint8Array | null = null;
           // each file on its own: one that cannot be read, opened or written fails, and the next one still runs
           try {
             if (t) {
@@ -156,19 +160,21 @@ export async function runCli(job: CliJob) {
               id = await controller.open(f.name, f.bytes);
               given = f.bytes;
             }
-            const r = await U.runUnattended(def.id, id, { flags, extra, yes: flags.get('yes') === 'true', say: s => { if (json) said.push(tidy(s)); else say(tidy(s)); }, warn: s => { if (json) warned.push(s); else warn(s); } });
-            changed = r.changed;
-            if (r.failed) fail();
+            const r = await U.runUnattended(def.id, id, { flags, extra, yes: flags.get('yes') === 'true', say: s => { const x = tidy(s); if (x) said.push(x); }, warn: s => { if (json) warned.push(s); else warn(s); } });
+            changed = r.changed; done = !r.failed;
+            if (r.failed) { fail(); tell(); }
             /* unchanged, the file read in is what goes out, byte for byte (never a working copy of it: final review P3-1) */
             const { files: made, unchanged } = toWrite(r.outputs, id ? { name: controller.get(id).name, bytes: r.changed || !given ? controller.current(id).bytes : given } : null, r.changed, r.failed, !!job.outFile);
-            if (unchanged && !json) say('the file did not change; it was written unchanged');
             // -o naming one file takes one result: with more, none is written, so the file -o names is not replaced
             // by the first and then left half done
             if (job.outFile && made.length > 1) throw new Error(`${def.label} made ${made.length} files (${made.map(f => f.name).join(', ')}); give -o a folder (end it with \\)`);
-            for (const f of made) { const at = await write(f, t?.index ?? 0); wrote.push(at); if (!json) say(`wrote ${at}`); }
+            try { for (const f of made) wrote.push(await write(f, t?.index ?? 0)); tell(); }
+            /* (the files that were written are named even when a later one could not be) */
+            finally { if (!json) for (const at of wrote) say(`wrote ${at}`); }
+            if (unchanged && !json) say('the file did not change; it was written unchanged');
             if (!made.length && !r.failed && !json) say('nothing to write: the file did not change');
             ok = !r.failed;
-          } catch (e) { if (json) warned.push(text(e)); else warn(text(e)); fail(); if (e instanceof U.UnknownSetting) code = 2; }
+          } catch (e) { if (done) said.length = 0; tell(); if (json) warned.push(text(e)); else warn(text(e)); fail(); if (e instanceof U.UnknownSetting) code = 2; }
           // each file is let go once its results are written, so a long batch does not keep them all in memory
           finally { if (id) { const { closeDoc } = await import('./actions'); await closeDoc(id, true); } }
           // ok only when the tool did it and every result was written

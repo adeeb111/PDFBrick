@@ -6,7 +6,6 @@ import { esc, toast } from '../app/dom';
 import { t } from '../i18n/i18n';
 import { savePrefs, applyPrefs, type Prefs } from '../ui/settings';
 import { PROVIDERS, LOCAL_URL, target, desktopApp, hasKey, saveKey, listModels, complete, addressProblem } from './client';
-import { preview } from './preview';
 
 const MODES: { id: Prefs['aiMode']; name: () => string; tag: () => string; line: () => string; icon: string }[] = [
   { id: 'offline', name: () => t('Strict offline'), tag: () => t('Default'), line: () => t('No AI. Nothing connects to the internet.'), icon: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>' },
@@ -90,10 +89,9 @@ export function wireIntelligence(root: HTMLElement, redraw: () => void) {
   });
   root.querySelector('[data-aitest]')?.addEventListener('click', async () => {
     const tg = target(); if (!tg) return;
-    /* (even a test is shown before it goes to a provider) */
-    if (tg.leaves && !(await preview(tg.name, tg.model, 'Reply with the single word OK.', 'Test'))) return;
     status(t('Testing…'));
-    try { const a = await complete('Reply with the single word OK.', 'Test'); status(a ? t('It works: the model answered.') : t('The model gave no answer.'), !a); }
+    /* (even a test is shown before it goes to a provider; not sent: nothing to say) */
+    try { const a = await complete('Reply with the single word OK.', 'Test'); if (a === null) { status(''); return; } status(a ? t('It works: the model answered.') : t('The model gave no answer.'), !a); }
     catch (e) { status(String((e as Error).message ?? e), true); }
   });
   void (async () => {

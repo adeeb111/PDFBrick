@@ -251,7 +251,8 @@ Var PdfbrickCardWnd
 !macroend
 
 ; The lists of files and folders PDFBrick keeps (the full path of every file opened, the folders added to search and
-; to watch) go with it even when "Delete app data" is not ticked: they say what is on the PC. Kept on an update.
+; to watch), the AI addresses allowed and the AI keys in Windows Credential Manager go with it even when "Delete app
+; data" is not ticked: they say what is on the PC, or give access to an account. Kept on an update.
 !macro NSIS_HOOK_POSTUNINSTALL
   ; the key older installers kept under their old publisher name ("github", before 0.8.1) goes too
   DeleteRegKey HKCU "Software\github\PDFBrick"
@@ -261,6 +262,13 @@ Var PdfbrickCardWnd
     Delete "$APPDATA\${BUNDLEID}\granted-files.json"
     Delete "$APPDATA\${BUNDLEID}\search-folders.json"
     Delete "$APPDATA\${BUNDLEID}\watch-folders.json"
+    Delete "$APPDATA\${BUNDLEID}\ai-addresses.json"
+    ; one line for each provider in src-tauri/src/ai.rs (checked by the_uninstaller_removes_every_key)
+    System::Call 'advapi32::CredDeleteW(w "openai.PDFBrick AI", i 1, i 0)'
+    System::Call 'advapi32::CredDeleteW(w "anthropic.PDFBrick AI", i 1, i 0)'
+    System::Call 'advapi32::CredDeleteW(w "gemini.PDFBrick AI", i 1, i 0)'
+    System::Call 'advapi32::CredDeleteW(w "local.PDFBrick AI", i 1, i 0)'
+    System::Call 'advapi32::CredDeleteW(w "custom.PDFBrick AI", i 1, i 0)'
     RmDir "$APPDATA\${BUNDLEID}"
   ${EndIf}
 !macroend

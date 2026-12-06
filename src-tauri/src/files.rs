@@ -67,6 +67,11 @@ fn may_save(p: &Path) -> Option<(PathBuf, Option<Stamp>)> {
     let st = *SAVABLE.lock().unwrap_or_else(|e| e.into_inner()).as_ref()?.get(&c)?;
     Some((c, st))
 }
+/// A file opened here that is no longer there: matched by its spelling, as the disk cannot resolve it.
+fn was_savable(p: &Path) -> bool {
+    let Some(want) = spelled(p).map(|s| loose(&s)) else { return false };
+    SAVABLE.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|m| m.keys().any(|k| loose(k) == want))
+}
 /// A file as the save lock knows it: its real full path (the folder resolved on the disk, so a file not written yet
 /// is known too), compared without regard to case on Windows. Two spellings of one file (a mapped drive and its
 /// network path, "..", a short name, other letter case) are one file here.
@@ -296,7 +301,10 @@ fn read_chosen(app: &tauri::AppHandle, path: &str, ticket: Option<String>) -> Re
     // "not chosen" is decided first, so a path that was never chosen gets the same answer whether it exists or not
     // (the page cannot use this to learn which files are on the PC). A chosen file that is gone (a Recent entry moved
     // or deleted since) or a path handed over that could not be found (see `Granted::handed`) says "not found".
-    let found = std::fs::canonicalize(p).is_ok();
+    let real = std::fs::canonicalize(p).ok();
+    let found = real.is_some();
+    /* (the file it led to when it was checked is the one read, even if a link in the path is changed meanwhile) */
+    let p = real.as_deref().unwrap_or(p);
     let chosen = if found { chosen(app, p) } else { with_granted(app, |g| g.had(p)) };
     if !chosen {
         return Err("PDFBrick opens only files you choose. Open it with Open, or drag it onto the window.".into());
@@ -815,7 +823,9 @@ pub(crate) fn write_atomic(target: &Path, bytes: &[u8]) -> Result<(), String> {
 pub async fn save_to(request: Request<'_>) -> Result<String, String> {
     let path = header_path(&request)?;
     // moved, renamed or deleted since it was opened: the page offers Save as ("MISSING:" marks this)
-    if !path.exists() {
+    // (only for a file opened here: any other path gets one answer whether it is there or not, so this never tells the
+    // page which files are on the PC)
+    if !path.exists() && was_savable(&path) {
         return Err("MISSING: The file is no longer where it was opened from.".into());
     }
     let (target, was) = may_save(&path).ok_or("That file was not opened in PDFBrick, so it is not written to. Use Save as.")?;
@@ -1301,6 +1311,17 @@ mod cloud_tests {
         let long = "😀".repeat(30);
         let back = owner_name(&owner_bytes(&long)).unwrap();
         assert_eq!(back, "😀".repeat(26));
+    }
+    #[test]
+    fn missing_is_said_only_of_files_opened_here() {
+        let dir = std::env::temp_dir().join(format!("pb-missing-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let f = dir.join("Opened.pdf");
+        std::fs::write(&f, b"%PDF").unwrap();
+        allow_save(&f);
+        std::fs::remove_file(&f).unwrap();
+        assert!(was_savable(&f) && !was_savable(&dir.join("Other.pdf")));
+        let _ = std::fs::remove_dir_all(&dir);
     }
     #[test]
     fn released_after_the_file_went() {

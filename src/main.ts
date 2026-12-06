@@ -1,3 +1,4 @@
+import './core/pdf-lib-limits';
 import '@fontsource-variable/inter';
 import './styles.css';
 import './ui/workspaces.css';
@@ -44,6 +45,8 @@ async function startApp() {
   await L.setLang(L.pickLang(state.prefs.lang));
   /* the audience's window of presenter view: only the slide, nothing else of the app */
   if (new URLSearchParams(location.search).get('audience') === '1') { (await import('./workspaces/audience')).mountAudience(); return; }
+  /* the window that shows what will go to an AI model, opened by the desktop app (ai.rs) */
+  if (new URLSearchParams(location.search).get('aisend') === '1') { await (await import('./ai/send-window')).mountSend(); return; }
   // started with a file (double-click, Open with): show that it is opening instead of the start screen
   const opening = (window as unknown as { __PDFBRICK_OPENING__?: string[] }).__PDFBRICK_OPENING__;
   if (opening?.length) void import('./app/opening').then(m => m.showOpening(opening));

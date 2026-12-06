@@ -6,7 +6,6 @@ import { state, refresh } from '../app/state';
 import { esc, toast } from '../app/dom';
 import { t, tn, currentLang } from '../i18n/i18n';
 import { target, complete, AiOff, desktopApp, notReady } from './client';
-import { preview } from './preview';
 
 export type Action = 'write' | 'improve' | 'grammar' | 'summarize' | 'translate' | 'continue' | 'facts' | 'ask';
 export const ACTIONS: Action[] = ['write', 'improve', 'grammar', 'summarize', 'translate', 'continue', 'facts', 'ask'];
@@ -135,17 +134,17 @@ async function run(action: Action, after?: () => void) {
   }
   const why = notReady(); if (why) { toast(why, 'bad'); return; }
   if (user.length > MAX_TEXT) { toast(t('That is too much text to send at once. Select a part of it.'), 'bad'); return; }
-  if (tg.leaves && !(await preview(tg.name, tg.model, system, user))) return;
   const mine = ++busy;
   const buttons = [...p.querySelectorAll<HTMLButtonElement>('[data-act]')];
   buttons.forEach(b => { b.disabled = true; });
   out.hidden = false;
-  out.innerHTML = `<p class="hint">${esc(t('Writing…'))}</p>`;
-  let answer: string;
+  out.innerHTML = `<p class="hint">${esc(tg.leaves ? t('Check the text in the window that opened. The answer comes here after you press Send.') : t('Writing…'))}</p>`;
+  let answer: string | null;
   try { answer = await complete(system, user); }
   catch (e) { buttons.forEach(b => { b.disabled = false; }); if (mine === busy) out.innerHTML = `<p class="aierr">${esc(e instanceof AiOff ? e.message : t('That did not work: {reason}', { reason: (e as Error).message ?? String(e) }))}</p>`; return; }
   buttons.forEach(b => { b.disabled = false; });
   if (mine !== busy || !panel) return;
+  if (answer === null) { out.hidden = true; out.innerHTML = ''; return; } /* (Cancel: nothing was sent) */
   if (!answer) { out.innerHTML = `<p class="aierr">${esc(t('The model gave no answer.'))}</p>`; return; }
   const canReplace = !!spot && action !== 'facts' && action !== 'summarize' && action !== 'continue' && action !== 'write';
   out.innerHTML = `<div class="aitext" dir="auto"></div><div class="row">${canReplace ? `<button class="primary press" data-put="replace">${esc(t('Replace'))}</button>` : ''}<button class="${canReplace ? 'secondary' : 'primary'} press" data-put="below">${esc(t('Insert below'))}</button><button class="secondary press" data-copy>${esc(t('Copy'))}</button><button class="secondary press" data-drop>${esc(t('Discard'))}</button></div>`;

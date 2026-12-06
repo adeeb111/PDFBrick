@@ -6435,5 +6435,6 @@
     "other": "使用：光标处的 {n} 个词"
   },
   "Some page content was too large to check in full": "部分页面内容太大，未能完整检查",
-  "A quick check, not a PDF/A or PDF/X certification.": "这是快速检查，并非 PDF/A 或 PDF/X 认证。"
+  "A quick check, not a PDF/A or PDF/X certification.": "这是快速检查，并非 PDF/A 或 PDF/X 认证。",
+  "Check the text in the window that opened. The answer comes here after you press Send.": "请在打开的窗口中检查文字。按“发送”后，回答会显示在这里。"
 }
