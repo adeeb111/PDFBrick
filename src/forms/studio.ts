@@ -236,7 +236,7 @@ export async function openFormStudio() {
     const D = await import('./data');
     const answers = Object.fromEntries(fields.map(f => [f.name, imported?.[f.name] ?? f.value]));
     const stem = controller.get(id).name.replace(/\.pdf$/i, '');
-    const text = kind === 'json' ? D.toJson(answers) : kind === 'csv' ? D.toCsv([answers]) : kind === 'fdf' ? (await import('./xfa')).toFdf(answers, controller.get(id).name, Object.fromEntries(fields.map(f => [f.name, { kind: f.kind === 'check' ? 'check' as const : f.kind === 'radio' ? 'radio' as const : f.kind === 'choice' ? 'choice' as const : 'text' as const }]))) : D.toXfdf(answers, controller.get(id).name);
+    const text = kind === 'json' ? D.toJson(answers) : kind === 'csv' ? D.toCsv([answers]) : kind === 'fdf' ? (await import('./xfa')).toFdf(answers, controller.get(id).name, Object.fromEntries(fields.map(f => [f.name, { kind: f.kind === 'check' ? 'check' as const : f.kind === 'radio' ? 'radio' as const : f.kind === 'choice' ? 'choice' as const : 'text' as const }]))) : D.toXfdf(answers, controller.get(id).name, fields.filter(f => f.kind === 'choice' && answers[f.name].includes('\n')).map(f => f.name));
     download(`${stem} answers.${kind}`, kind === 'fdf' ? Uint8Array.from(text, c => c.charCodeAt(0) & 255) : new TextEncoder().encode(text), kind === 'json' ? 'application/json' : kind === 'csv' ? 'text/csv' : kind === 'fdf' ? 'application/vnd.fdf' : 'application/xml');
   });
 

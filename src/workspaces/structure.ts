@@ -56,7 +56,7 @@ export async function mountStructure(body: HTMLElement, still: () => boolean) {
   const catRef = tr.Root instanceof PDFRef ? tr.Root : undefined, cat = doc.catalog;
   const all = doc.getPages(), many = all.length > 10;
   const pages = all.slice(0, PAGES).map((p, i) => {
-    const res = look(p.node.get(PDFName.of('Resources')));
+    const res = look(p.node.get(PDFName.of('Resources')) ?? p.node.getInheritableAttribute(PDFName.of('Resources')));
     const group = (k: string, label: string) => {
       const v = res instanceof PDFDict ? res.get(PDFName.of(k)) : undefined, dict = look(v);
       if (!(dict instanceof PDFDict)) return '';

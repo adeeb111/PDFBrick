@@ -5,6 +5,7 @@
 import { PDFDocument, PDFDict, PDFArray, PDFName, PDFRef, PDFRawStream, PDFNumber, PDFStream, type PDFObject } from 'pdf-lib';
 import { fontsOf, bare } from './font-doctor';
 import { decodeCapped } from './stream';
+import { xfaParts } from '../forms/xfa';
 
 export type Profile = 'print' | 'archive' | 'screen';
 export type Level = 'ok' | 'info' | 'warn' | 'fail';
@@ -77,9 +78,10 @@ export async function drawnOf(doc: PDFDocument, pageLimit = Infinity): Promise<D
   const formTokens = new Map<string, string[]>(), followed = new Set<string>();
 
   type G = { m: M; lw: number; tr: number; font: string };
-  const walk = (toks: string[], res: PDFDict | undefined, start: M, page: number, depth: number) => {
+  /* (a form drawn on a page starts with the line width, font and text mode set before it) */
+  const walk = (toks: string[], res: PDFDict | undefined, from: G, page: number, depth: number) => {
     const stack: G[] = [];
-    let g: G = { m: start, lw: 1, tr: 0, font: '' };
+    let g: G = { ...from };
     const args: string[] = [];
     for (const tok of toks) {
       const c0 = tok.charCodeAt(0);
@@ -88,14 +90,14 @@ export async function drawnOf(doc: PDFDocument, pageLimit = Infinity): Promise<D
       const m = g.m;
       switch (tok) {
         case 'q': stack.push({ ...g }); break;
-        case 'Q': g = stack.pop() ?? { m: start, lw: 1, tr: 0, font: '' }; break;
+        case 'Q': g = stack.pop() ?? { ...from }; break;
         case 'cm': if (args.length >= 6) g.m = mul(last(6) as M, m); break;
         case 'w': g.lw = last(1)[0] || 0; break;
         /* a line drawn: its width as it shows, 0 being the thinnest the printer can make */
         case 'S': case 's': case 'B': case 'B*': case 'b': case 'b*': { const shown = g.lw * Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])); if (g.lw === 0 || shown < 0.25) out.thin.add(page); break; }
         /* black, grey and white in RGB print as they should: only real colours are counted */
         case 'rg': case 'RG': { const [r, gg, b] = last(3); if (!(r === gg && gg === b)) out.rgb.add(page); break; }
-        case 'k': case 'K': out.cmyk.add(page); break;
+        case 'k': case 'K': if (last(4).some(v => v !== 0)) out.cmyk.add(page); break;
         case 'g': case 'G': out.gray.add(page); break;
         case 'cs': case 'CS': add(csKind(PDFName.of((args[args.length - 1] ?? '/').slice(1)), res), page); break;
         case 'Tr': g.tr = last(1)[0] || 0; break;
@@ -124,14 +126,14 @@ export async function drawnOf(doc: PDFDocument, pageLimit = Infinity): Promise<D
             if (x.dict.get(PDFName.of('SMask'))) out.transparent.add(page);
           } else if (sub === '/Form' && depth < 4 && x instanceof PDFRawStream && x.contents.length < MOST) {
             const fm = x.dict.get(PDFName.of('Matrix')), mm = fm instanceof PDFArray && fm.size() === 6 ? fm.asArray().map(v => num(v)) as M : ID;
-            const at = mul(mm, m), seenKey = `${key}|${page}|${at.slice(0, 4).map(v => v.toFixed(2)).join(',')}|${g.lw}|${g.tr}`;
+            const at = mul(mm, m), seenKey = `${key}|${page}|${at.slice(0, 4).map(v => v.toFixed(2)).join(',')}|${g.lw}|${g.tr}|${g.font}`;
             if (key && followed.has(seenKey)) break;
             followed.add(seenKey);
             const fres = dict(x.dict.get(PDFName.of('Resources'))) ?? res;
             if (x.dict.get(PDFName.of('Group'))) { const gr = dict(x.dict.get(PDFName.of('Group'))); if (gr?.get(PDFName.of('S'))?.toString() === '/Transparency') out.transparent.add(page); }
             let toks = key ? formTokens.get(key) : undefined;
             if (!toks) { try { const d = decodeCapped(x, MOST); if (d.cut) out.cut = true; toks = tokens(new TextDecoder('latin1').decode(d.bytes)); } catch { toks = []; out.cut = true; } if (key) formTokens.set(key, toks); }
-            walk(toks, fres, at, page, depth + 1);
+            walk(toks, fres, { ...g, m: at }, page, depth + 1);
           }
           break;
         }
@@ -146,7 +148,7 @@ export async function drawnOf(doc: PDFDocument, pageLimit = Infinity): Promise<D
     const parts = c instanceof PDFArray ? c.asArray() : c ? [c] : [];
     let text = '';
     for (const part of parts) { const s = look(part); if (s instanceof PDFRawStream) { try { const d = decodeCapped(s, MOST - text.length); if (d.cut) out.cut = true; text += new TextDecoder('latin1').decode(d.bytes) + '\n'; } catch { out.cut = true; } } }
-    walk(tokens(text), res, ID, i + 1, 0);
+    walk(tokens(text), res, { m: ID, lw: 1, tr: 0, font: '' }, i + 1, 0);
     const grp = dict(p.node.get(PDFName.of('Group'))); if (grp?.get(PDFName.of('S'))?.toString() === '/Transparency') out.transparent.add(i + 1);
   }
   return out;
@@ -179,9 +181,12 @@ export async function preflight(bytes: Uint8Array, profile: Profile): Promise<{ 
     const d = o instanceof PDFDict ? o : o instanceof PDFStream ? o.dict : null;
     if (!d) continue;
     if (d.get(PDFName.of('S'))?.toString() === '/JavaScript' || d.get(PDFName.of('JS'))) js = true;
-    const f = d.get(PDFName.of('Filter')); if (f && /LZWDecode/.test(f.toString())) lzw = true;
+    const f = d.lookup(PDFName.of('Filter')); if (f && /LZWDecode/.test(f.toString())) lzw = true;
   }
   if (dict(cat, 'Names', 'JavaScript')) js = true;
+  /* an XFA form's scripts are in its XML */
+  const xfa = !!dict(cat, 'AcroForm', 'XFA');
+  if (xfa && !js && !doc.isEncrypted) { try { js = [...xfaParts(doc).values()].some(x => /<(?:[\w.-]+:)?script\b/.test(x)); } catch { /* not readable */ } }
   const meta = cat.lookup(PDFName.of('Metadata'));
   let xmp = '';
   if (meta instanceof PDFRawStream) { try { xmp = new TextDecoder().decode(decodeCapped(meta, 4 << 20).bytes); } catch { /* not readable */ } }
@@ -220,6 +225,7 @@ export async function preflight(bytes: Uint8Array, profile: Profile): Promise<{ 
     add('intent', intent ? 'ok' : device ? 'fail' : 'warn');
     add('pdfaid', /pdfaid:part/.test(xmp) ? 'ok' : 'warn');
     add('lzw', lzw ? 'fail' : 'ok');
+    if (xfa) add('xfa', 'fail');
     if (dict(cat, 'Names', 'EmbeddedFiles')) add('attachments', 'warn');
   }
   /* for every use: encryption, scripts, comments that may not show */

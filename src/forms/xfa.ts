@@ -32,7 +32,7 @@ export function xfaKind(doc: PDFDocument): XfaKind {
 /** The answers kept in an XFA form's datasets: each filled element by its path below the data root ("form1.Name"). */
 export function xfaAnswers(doc: PDFDocument): Answers {
   const parts = xfaParts(doc), all = [...parts.values()].join('\n');
-  const m = /<xfa:datasets[\s\S]*?<\/xfa:datasets>/.exec(parts.get('datasets') ?? all);
+  const m = /<((?:[\w.-]+:)?)datasets\b[\s\S]*?<\/\1datasets>/.exec(parts.get('datasets') ?? all);
   if (!m) return {};
   let xml: Document;
   try { xml = parseSafeXml(m[0]); } catch { return {}; }

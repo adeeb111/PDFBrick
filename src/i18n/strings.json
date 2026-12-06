@@ -1520,6 +1520,7 @@
   "Handwriting recognition is not offered by this computer.",
   "Hard",
   "Has a password or restrictions",
+  "Has an XFA form",
   "Has attached files",
   "Has layers",
   "Hash: {weak}, which is broken (it can be forged), so this signature is not trusted",

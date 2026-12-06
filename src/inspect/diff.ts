@@ -16,6 +16,7 @@ export function diffWords(a: string[], b: string[]): Part[] {
   return merged;
 }
 
+const MOST_STEPS = 5000;
 /** The shortest edit between two lists, one part per item (Myers' algorithm). */
 export function myers(a: string[], b: string[]): Part[] {
   const n = a.length, m = b.length, max = n + m;
@@ -23,7 +24,10 @@ export function myers(a: string[], b: string[]): Part[] {
   if (!m) return a.map(s => ({ k: 'del', s }));
   const v = new Int32Array(2 * max + 2), trace: Int32Array[] = [];
   outer: for (let d = 0; d <= max; d++) {
-    trace.push(v.slice());
+    /* two texts this far apart are shown as one taken out and one put in: following every step would take hundreds of MB */
+    if (d > MOST_STEPS) return [...a.map(s => ({ k: 'del' as const, s })), ...b.map(s => ({ k: 'add' as const, s }))];
+    /* only the part this step can have changed is kept */
+    trace.push(v.slice(max - d, max + d + 2));
     for (let k = -d; k <= d; k += 2) {
       let x = k === -d || (k !== d && v[max + k - 1] < v[max + k + 1]) ? v[max + k + 1] : v[max + k - 1] + 1;
       let y = x - k;
@@ -37,8 +41,8 @@ export function myers(a: string[], b: string[]): Part[] {
   let x = n, y = m;
   for (let d = trace.length - 1; d > 0; d--) {
     const vv = trace[d], k = x - y;
-    const prevK = k === -d || (k !== d && vv[max + k - 1] < vv[max + k + 1]) ? k + 1 : k - 1;
-    const px = vv[max + prevK], py = px - prevK;
+    const prevK = k === -d || (k !== d && vv[d + k - 1] < vv[d + k + 1]) ? k + 1 : k - 1;
+    const px = vv[d + prevK], py = px - prevK;
     while (x > px && y > py) { out.push({ k: 'same', s: a[x - 1] }); x--; y--; }
     if (x === px) out.push({ k: 'add', s: b[y - 1] }); else out.push({ k: 'del', s: a[x - 1] });
     x = px; y = py;

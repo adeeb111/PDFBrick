@@ -128,8 +128,10 @@ export function scanFile(bytes: Uint8Array): Scan {
   /* each save ends with startxref, its section's place and %%EOF; one whose section is in the chain is a version
      (a linearized file's first-page section, which points at 0, is not) */
   const chain = new Set(sections.map(x => x.at)), versions: number[] = [];
+  let first = linear && sections.length >= 2;
   for (const m of text.matchAll(/startxref\s+(\d+)\s+%%EOF[ \t]*(\r\n|\r|\n)?/g)) {
     const end = m.index! + m[0].length;
+    if (first) { first = false; continue; }
     if (+m[1] > 0 && chain.has(+m[1]) && /[^\s\0]/.test(text.slice(end))) versions.push(end);
   }
   return { version, saves, packed, freed, replaced, earlier, hints, versions };
