@@ -2,10 +2,10 @@ import { ask, askText, askForm } from '../app/form';
 // Spreadsheet: a grid with formulas, formatting and several sheets. Opens and saves .xlsx and
 // CSV, and saves as PDF. Only the visible rows are drawn, so big sheets stay fast.
 import { chartSvg, chartData, chartPng, chartFromXml, chartName, CHART_TYPES, type Chart, type ChartType, type ChartOpts } from './chart';
-import { PDFDocument, rgb } from 'pdf-lib';
+import { PDFDocument, rgb, pushGraphicsState, popGraphicsState, rectangle, clip, endPath, type PDFImage } from 'pdf-lib';
 import { esc, toast } from '../app/dom';
 import { unsavedElsewhere, studioUnsaved } from '../app/state';
-import { Calc, show, formatText, addr, colName, colIndex, sheetRef, formulaSteps, Err, literal, parseRef, type Val } from './formula';
+import { Calc, show, formatText, FILL, typedCommas, addr, colName, colIndex, sheetRef, formulaSteps, Err, literal, parseRef, type Val } from './formula';
 import { newSheet, sheetName, key, unkey, formulaCells, type FilterCond, used, parseDelimited, shiftRefs, shiftFormula, moveRefs, renameSheet, sheetNameProblem, toDelimited, readXlsx, writeNotes, writeXlsx, bookToJson, bookFromJson, readNotes, MAX_SHEETS, type Sheet, type Style, type Edge } from './sheet-io';
 import { currentProject, keepWorkbook, noteShift, forgetShifts, type Workbook } from '../project/project';
 import { Stamper } from '../tools/_text';
@@ -21,7 +21,7 @@ import { validAt, allowed, choices, type Valid } from './sheet-valid';
 import { pivotGrid, placeFor, fitsExcel, type Pivot, type PivotFn } from './sheet-pivot';
 import { structured, renameColumn, boxOf as tBox, columns as tCols, type Table as XTable } from './sheet-table';
 import { cfLooks, moveRules, boxesOf, refOf, type CfRule, type CfShown } from './sheet-cf';
-import { removeDuplicates, followRow, changeText, splitPlan, splitColumn, joinColumns, combineTables, goalSeek, readsOf, readersOf, sameSheet, type TextChange } from './sheet-clean';
+import { removeDuplicates, followRow, changeText, splitPlan, splitColumn, joinColumns, combineTables, goalSeek, readsOf, plainRefs, readersOf, sameSheet, type TextChange } from './sheet-clean';
 import { sparkSvg, type Spark } from './sheet-spark';
 import { FN_ARGS, fnMatches, formulaContext } from './fn-catalog';
 import { currentRegion, hasHeader, sortRows, refBox, boxRef, columnValues, applyFilter, type Box } from './sheet-data';
@@ -97,11 +97,27 @@ function refCells(book: Sheet[], calc: Calc, f: string, here: string): string[] 
 
 /** A cell's border as inset shadows (they take no room, so the text stays where it is): a thin line 1 px, medium 2,
  *  thick and double 3; in a right-to-left sheet its left side is drawn on the right. */
+const unxml = (s: string) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&(?:apos|#39);/g, "'").replace(/&amp;/g, '&');
 function edgesCss(bd: NonNullable<Style['bd']>, rtl: boolean): string {
   const w = (e: Edge) => (/^(thick|double)$/.test(e.s) ? 3 : /^medium/.test(e.s) ? 2 : 1), sh: string[] = [];
   const side = (e: Edge | undefined, dx: number, dy: number) => { if (e) sh.push(`inset ${dx * w(e)}px ${dy * w(e)}px 0 ${e.c ?? '#16181D'}`); };
   side(bd.l, rtl ? -1 : 1, 0); side(bd.r, rtl ? 1 : -1, 0); side(bd.t, 0, 1); side(bd.b, 0, -1);
   return sh.length ? `box-shadow:${sh.join(',')};` : '';
+}
+/** A cell's own font, size (as much bigger or smaller than the workbook's as in Excel, as far as the row is tall),
+ *  underline and strike. */
+function fontCss(st: Style | undefined, base = 11, tall = 24): string {
+  if (!st) return '';
+  const k = st.size ? Math.min(st.size / base, Math.max(1.35, (tall / 24) * 1.35)) : 1, line = [st.u ? 'underline' : '', st.s ? 'line-through' : ''].filter(Boolean).join(' ');
+  return `${st.font ? `font-family:'${st.font.replace(/[^\p{L}\p{M}\p{N} ._-]/gu, '')}',sans-serif;` : ''}${k !== 1 ? `font-size:${k.toFixed(2)}em;` : ''}${line ? `text-decoration:${line};` : ''}`;
+}
+/** A data bar behind a cell's number, from `at` on (parts of the width). */
+const barCss = (bar: number, at: number, color: string, rtl: boolean) => { const a = (at * 100).toFixed(1), b = ((at + bar) * 100).toFixed(1); return `background-image:linear-gradient(to ${rtl ? 'left' : 'right'},transparent ${a}%,${color}99 ${a}%,${color}99 ${b}%,transparent ${b}%);`; };
+/** A cell's text, with what its number format fills the spare width with ($ at one side, the number at the other). */
+function filled(txt: string): string {
+  const i = txt.indexOf(FILL); if (i < 0) return esc(txt);
+  const ch = [...txt.slice(i + 1)][0] ?? ' ', rest = txt.slice(i + 1 + ch.length);
+  return `<span style="display:flex;white-space:pre" dir="ltr"><span>${esc(txt.slice(0, i))}</span><span style="flex:1 1 0;min-width:0;overflow:hidden" aria-hidden="true">${ch === ' ' ? '' : esc(ch.repeat(200))}</span><span>${esc(rest)}</span></span>`;
 }
 let sheetWindows = 0;
 export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workbook, opts: { usedIn?: boolean; /** a CSV or TSV already read (in the reader worker) */ table?: Table; /** the .xlsx on disk it came from: Ctrl+S saves back into it */ origin?: Origin; /** saved as .xlsx, the cells are laid back into the file it was opened from (office/package.ts) */ repack?: boolean } = {}): boolean {
@@ -303,9 +319,9 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       const tf = tbs.length ? tableFill(r, c) : '';
       const sp = !raw && calc.spilled(s.name, r, c), spk = sparkAt?.get(addr(r, c));
       if (!always && !raw && !sp && !st && !span && !cfl && !tf && !spk) return '';
-      const v = raw || sp ? calc.value(s.name, r, c) : null, txt = xlShow(v, st) ?? show(v, raw || sp ? calc.fmtAt(s.name, r, c, st?.fmt) : st?.fmt, st?.cur);
+      const v = raw || sp ? calc.value(s.name, r, c) : null, txt = xlShow(v, st, true) ?? show(v, raw || sp ? calc.fmtAt(s.name, r, c, st?.fmt) : st?.fmt, st?.cur);
       const align = st?.align ?? defaultAlign(v, v instanceof Err, rtl);
-      return `<div class="cell${v instanceof Err ? ' err' : ''}${span ? ' merged' : ''}${cls}" dir="auto" style="${rtl ? 'right' : 'left'}:${x}px;top:${y}px;width:${span ? span.w : width(c)}px;${span ? `height:${span.h}px;line-height:${span.h}px;` : ''}text-align:${align};${!st?.fill && !cfl?.fill ? tf : ''}${st?.b || cfl?.b ? 'font-weight:700;' : ''}${st?.i || cfl?.i ? 'font-style:italic;' : ''}${cfl?.color ? `color:${cfl.color};` : st?.color ? `color:${st.color};` : ''}${cfl?.fill ? `background:${cfl.fill};` : st?.fill ? `background:${st.fill};` : ''}${cfl?.bar ? `background-image:linear-gradient(to ${rtl ? 'left' : 'right'},${cfl.barColor}99 ${Math.round(cfl.bar * 100)}%,transparent ${Math.round(cfl.bar * 100)}%);` : ''}${st?.bd ? edgesCss(st.bd, rtl) : ''}">${spk ? sparkSvg(refCells(book, calc, spk.src, s.name).map(chartNum), spk.type, span ? span.w : width(c), span ? span.h : ROW_H, spk.color) : ''}${esc(txt)}</div>`;
+      return `<div class="cell${v instanceof Err ? ' err' : ''}${span ? ' merged' : ''}${cls}" dir="auto" style="${rtl ? 'right' : 'left'}:${x}px;top:${y}px;width:${span ? span.w : width(c)}px;${span ? `height:${span.h}px;line-height:${span.h}px;` : ''}text-align:${align};${!st?.fill && !cfl?.fill ? tf : ''}${st?.b || cfl?.b ? 'font-weight:700;' : ''}${st?.i || cfl?.i ? 'font-style:italic;' : ''}${fontCss(st, s.base?.size, span ? span.h : ROW_H)}${cfl?.color ? `color:${cfl.color};` : st?.color ? `color:${st.color};` : ''}${cfl?.fill ? `background:${cfl.fill};` : st?.fill ? `background:${st.fill};` : ''}${cfl?.bar ? barCss(cfl.bar, cfl.barAt ?? 0, cfl.barColor ?? '', rtl) : ''}${st?.bd ? edgesCss(st.bd, rtl) : ''}">${spk ? sparkSvg(refCells(book, calc, spk.src, s.name).map(chartNum), spk.type, span ? span.w : width(c), span ? span.h : ROW_H, spk.color) : ''}${filled(txt)}</div>`;
     };
     for (const [r, c] of [...extra, ...Array.from({ length: (r1 - r0 + 1) * (c1 - c0 + 1) }, (_, i) => [r0 + Math.floor(i / (c1 - c0 + 1)), c0 + (i % (c1 - c0 + 1))] as [number, number])]) {
       const k = key(r, c), span = spans.get(k);
@@ -559,6 +575,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   }
   /** A value typed for the selected cell, in the cell or in the formula bar. False when it was not taken. */
   function enter(v: string): boolean {
+    v = typedCommas(v);
     if (spillGuard(sel.r, sel.c, v)) { grid.focus({ preventScroll: true }); draw(); return false; }
     // a value the cell's data validation does not allow: refused, asked about, or only said, as the rule says
     const r = sel.r, c = sel.c, rule = validAt(sheet().valid, r, c);
@@ -675,7 +692,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     const list = sheet().charts ?? [];
     // the charts and the cells they show decide what is drawn, so they are compared first, and the pictures are made
     // again only when one of them changed: making every chart's picture on each draw cost more than the check saved
-    const cells = list.map(chartCells), sig = JSON.stringify([cur, list, cells, sheet().art?.length ?? 0, sheet().hiddenRows?.length ?? 0]);
+    const cells = list.map(chartCells), sig = JSON.stringify([cur, list, cells, (sheet().art ?? []).map(a => [a.r, a.c, a.dx, a.dy, a.to]), sheet().hiddenRows?.length ?? 0]);
     if (sig === chartSig) return;
     chartSig = sig;
     const svgs = list.map((ch, i) => chartSvg(ch.type, chartData(cells[i], chartNum), ch.title, ch.w, ch.h, ch.opts));
@@ -902,7 +919,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   /** Asks what may be typed in the selected cells. */
   async function allowedValues() {
     const g = range(), s = sheet(), now = validAt(s.valid, g.r1, g.c1);
-    const kindOf = (v?: Valid) => (!v ? 'any' : v.type);
+    const kindOf = (v?: Valid) => (!v || v.type === 'none' ? 'any' : v.type);
     const opNames: [string, string][] = [['between', t('Between')], ['greaterThanOrEqual', t('At least')], ['lessThanOrEqual', t('At most')], ['equal', t('Equal to')], ['notEqual', t('Not equal to')], ['greaterThan', t('Greater than')], ['lessThan', t('Less than')]];
     const shownF = (i: number) => { const f = now?.f?.[i]; if (!f) return ''; const q = /^"((?:[^"]|"")*)"$/.exec(f); return q ? q[1].replace(/""/g, '"') : now!.type === 'list' ? `=${f}` : f; };
     const v = await askForm(t('Allowed values'), [
@@ -942,7 +959,10 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       if (!a || ((op === 'between') && !b)) { toast(op === 'between' ? t('Type both values.') : t('Type the value to compare with.')); return; }
       rule = { ref, type: kind as Valid['type'], op, f: op === 'between' ? [a, b] : [a] };
     }
-    if (rule) { if (v.blank) rule.blank = true; const m = String(v.msg ?? '').trim(); if (m) rule.error = m.slice(0, 255); }
+    /* the note shown when the cell is selected stays, whatever is allowed */
+    if (!rule && now?.prompt) rule = { ref, type: 'none', check: false };
+    if (rule && now?.prompt) { rule.prompt = now.prompt; if (now.promptTitle) rule.promptTitle = now.promptTitle; }
+    if (rule && rule.type !== 'none') { if (v.blank) rule.blank = true; const m = String(v.msg ?? '').trim(); if (m) rule.error = m.slice(0, 255); }
     commit();
     const next = rule ? [...rest, rule] : rest;
     if (next.length) s.valid = next; else delete s.valid;
@@ -1098,7 +1118,15 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     if (!ref && pv.source?.name) {
       const nm = pv.source.name, tb = book.flatMap(b => (b.tables ?? []).map(x => ({ b, x }))).find(q => q.x.name.toLowerCase() === nm.toLowerCase());
       if (tb) { sn = tb.b.name; ref = tb.x.ref; }
-      else { const to = s.names?.[nm.toUpperCase()]?.replace(/^=/, '').replace(/\$/g, ''); const m = to && /^(?:'((?:[^']|'')+)'|([^!]+))!([A-Z]+\d+:[A-Z]+\d+)$/.exec(to); if (m) { sn = m[1]?.replace(/''/g, "'") ?? m[2]; ref = m[3]; } }
+      else { const to = s.names?.[nm.toUpperCase()]?.replace(/^=/, '').replace(/\$/g, ''); const m = to && /^(?:'((?:[^']|'')+)'|([^!]+))!([A-Z]+\d+(?::[A-Z]+\d+)?|[A-Z]+:[A-Z]+|\d+:\d+)$/.exec(to);
+        if (m) {
+          sn = m[1]?.replace(/''/g, "'") ?? m[2]; ref = m[3];
+          /* whole columns or rows: as far as the sheet is used */
+          const on = book.find(b => b.name === sn), [a, b] = ref.split(':'), u = on ? used(on) : { rows: 0, cols: 0 };
+          if (/^[A-Z]+$/.test(a)) ref = u.rows ? `${a}1:${b}${u.rows}` : undefined;
+          else if (/^\d+$/.test(a)) ref = u.cols ? `A${a}:${colName(u.cols - 1)}${Math.min(Number(b), Math.max(Number(a), u.rows))}` : undefined;
+        }
+      }
     }
     return { sn, ref };
   }
@@ -1176,7 +1204,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     const line = (a: { x: number; y: number }, b: { x: number; y: number }) => parts.push(`<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" marker-end="url(#sarrow)"/><circle cx="${a.x}" cy="${a.y}" r="3"/>`);
     const here = mid(arrows.r, arrows.c);
     if (arrows.dir === 'in') {
-      for (const a of readsOf(s.cells.get(key(arrows.r, arrows.c)) ?? '')) {
+      for (const a of readsOf(plainRefs(s.cells.get(key(arrows.r, arrows.c)) ?? '', book, { sheet: s.name, r: arrows.r, c: arrows.c }))) {
         if (!sameSheet(a, s.name)) continue;
         if (a.r1 !== a.r2 || a.c1 !== a.c2) { const x1 = X(HEAD_W + colX(a.c1)), x2 = X(HEAD_W + colX(a.c2 + 1)); parts.push(`<rect x="${Math.min(x1, x2)}" y="${ROW_H + rowY(a.r1)}" width="${Math.abs(x2 - x1)}" height="${rowY(a.r2 + 1) - rowY(a.r1)}"/>`); }
         line(mid(a.r1, a.c1), here);
@@ -1189,7 +1217,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     const s = sheet(), raw = s.cells.get(key(sel.r, sel.c)) ?? '';
     if (dir === 'in') {
       if (!raw.startsWith('=')) { toast(t('The selected cell has no formula. Pick a cell with one to see the cells it uses.')); return; }
-      const reads = readsOf(raw), away = reads.filter(a => !sameSheet(a, s.name));
+      const reads = readsOf(plainRefs(raw, book, { sheet: s.name, r: sel.r, c: sel.c })), away = reads.filter(a => !sameSheet(a, s.name));
       if (!reads.length) { toast(t('This formula uses no other cells.')); return; }
       // cells on other sheets cannot be drawn to: they are listed, each one a way to go there
       if (away.length) awayMenu(away.map(a => ({ sheet: book.find(b => b.name.toLowerCase() === a.sheet!.toLowerCase())?.name ?? a.sheet!, r: a.r1, c: a.c1, text: `${sheetRef(a.sheet!)}!${addr(a.r1, a.c1)}${a.r2 !== a.r1 || a.c2 !== a.c1 ? `:${addr(a.r2, a.c2)}` : ''}` })), t('Also uses, on other sheets:'));
@@ -1228,7 +1256,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       const rows = v as Val[][], cells = rows.slice(0, 6).map(row => row.slice(0, 6).map(x => show(x)).join(',') + (row.length > 6 ? ',…' : ''));
       return `{${cells.join(';')}${rows.length > 6 ? ';…' : ''}}`;
     };
-    const rows = steps.slice(-40).map(f => `<div class="estep"><code>${esc(f.length > 80 ? `${f.slice(0, 79)}…` : f)}</code><b>${esc(val(f))}</b></div>`).join('');
+    const rows = steps.slice(-300).map(f => `<div class="estep"><code>${esc(f.length > 80 ? `${f.slice(0, 79)}…` : f)}</code><b>${esc(val(f))}</b></div>`).join('');
     const b = el.querySelector<HTMLElement>('[data-c="data"]')!;
     void import('./finish').then(F => F.menu(b, `<p class="mhead">${esc(t('{cell}, step by step', { cell: addr(sel.r, sel.c) }))}</p>${rows}`, () => undefined));
   }
@@ -1464,7 +1492,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     const b = el.querySelector<HTMLElement>('[data-c="data"]')!;
     void import('./finish').then(F => F.menu(b, found.slice(0, 60).map((f, i) => `<button role="menuitem" data-k="${i}" class="logoitem"><span><b>${esc(f.text)}</b></span></button>`).join(''), k => {
       const f = found[Number(k)]; if (!f) return;
-      if (f.sheet) { commit(); const sh = book.find(x => x.name === f.sheet); if (sh) { sh.hidden = false; cur = book.indexOf(sh); dirty = true; } draw(); return; }
+      if (f.sheet) { commit(); const sh = book.find(x => x.name === f.sheet); if (sh) { sh.hidden = false; delete sh.deep; cur = book.indexOf(sh); dirty = true; } draw(); return; }
       if (f.at) { const i = book.findIndex(x => x.name === f.at!.sheet); if (i >= 0) { cur = i; arrows = null; sel = { r: f.at.r, c: f.at.c, r2: f.at.r, c2: f.at.c }; move(0, 0); grid.focus({ preventScroll: true }); } }
     }));
   }
@@ -1662,6 +1690,13 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     // a chart below (or after) the change moves with its cells
     const edge = isRow ? rowY(at) : colX(at), by = isRow ? ROW_H : width(at);
     for (const ch of s.charts ?? []) { if (isRow && ch.y >= edge) ch.y = Math.max(0, ch.y + d * by); if (!isRow && ch.x >= edge) ch.x = Math.max(0, ch.x + d * by); }
+    /* the file's own charts and pictures too, each corner with its cell, and the cells those charts are drawn from */
+    const corner = (p: { r: number; c: number; dx: number; dy: number }) => {
+      const n = isRow ? p.r : p.c, k = isRow ? 'r' : 'c';
+      if (n > at || (d > 0 && n === at)) p[k] += d; else if (d < 0 && n === at) p[isRow ? 'dy' : 'dx'] = 0;
+    };
+    for (const a of s.art ?? []) { corner(a); if (a.to) corner(a.to); }
+    for (const o of book) for (const a of o.art ?? []) if (a.chart) a.chart = a.chart.replace(/<((?:\w+:)?f)>([^<]*)<\/\1>/g, (_, tag: string, f: string) => `<${tag}>${esc(fix(`=${unxml(f)}`, o.name).slice(1))}</${tag}>`);
     // and the charts drawn from this sheet's cells; a chart whose every row (or column) was removed goes too, rather
     // than charting whatever moved into its place (Undo brings it back)
     const gone = new Set<Chart>();
@@ -1876,11 +1911,11 @@ const chartText = (v: Val, f: ReturnType<Calc['fmtAt']>) => (typeof v === 'numbe
 /* Excel's own number format, kept from the file while the cell's format was not changed here: a number shown as
    Excel shows it (#,##0 with no decimals, 0.0, 0% whole, accounting brackets). Dates and times keep the app's way. */
 const BUILTIN: Record<number, string> = { 1: '0', 2: '0.00', 3: '#,##0', 4: '#,##0.00', 9: '0%', 10: '0.00%', 11: '0.00E+00', 37: '#,##0 ;(#,##0)', 38: '#,##0 ;(#,##0)', 39: '#,##0.00;(#,##0.00)', 40: '#,##0.00;(#,##0.00)', 48: '##0.0E+0' };
-function xlShow(v: Val, st: { fmt?: string; xl?: { code: string; fmt?: string } } | undefined): string | undefined {
+function xlShow(v: Val, st: { fmt?: string; xl?: { code: string; fmt?: string } } | undefined, fill = false): string | undefined {
   if (typeof v !== 'number' || !st?.xl || st.xl.fmt !== st.fmt || st.fmt === 'date' || st.fmt === 'time') return undefined;
   const b = /^builtin:(\d+)$/.exec(st.xl.code), code = b ? BUILTIN[Number(b[1])] : st.xl.code;
   if (!code || /\[\$/.test(code) || /[dmyhs]/i.test(code.replace(/"[^"]*"|\[[^\]]*\]/g, '')) || /\?\/\?|#\/#/.test(code)) return undefined;
-  try { return formatText(v, code); } catch { return undefined; }
+  try { return formatText(v, code, fill); } catch { return undefined; }
 }
 export const chartNum = (v: string) => (v.trim() !== '' && !isNaN(Number(v.replace(/[,$€£%\s]/g, ''))) ? Number(v.replace(/[,$€£%\s]/g, '')) / (/%\s*$/.test(v) ? 100 : 1) : null);
 
@@ -1910,23 +1945,52 @@ async function sheetsToPdf(book: Sheet[], calc: Calc, file = ''): Promise<Uint8A
   for (const s of book) {
     /* a hidden sheet is not printed, as in Excel */
     if (s.hidden) continue;
-    const u = used(s), e = calc.spillEnd(s.name), sk = sparkEnd(s), rows = Math.max(u.rows, e.rows, sk.rows), cols = Math.max(u.cols, e.cols, sk.cols); if (!rows) continue;
+    const u = used(s), e = calc.spillEnd(s.name), sk = sparkEnd(s), rows = Math.max(u.rows, e.rows, sk.rows), cols = Math.max(u.cols, e.cols, sk.cols); if (!rows && !s.charts?.length && !s.art?.length) continue;
     const pr = s.print, hidR = new Set(s.hiddenRows ?? []), hidC = new Set(s.hiddenCols ?? []), rowH = new Map(s.rowH ?? []);
+    /* a column of no width of its own prints as Excel's default one (8.43 characters, 64 px), as the saved file does */
+    const wOf = (c: number) => (s.colW.get(c) ?? 64) * 0.75, hOf = (r: number) => rowH.get(r) ?? ROW;
+    /* where each column and row starts, from the sheet's corner, hidden ones taking no room */
+    const starts = (size: (n: number) => number, hid: Set<number>) => { const at = [0]; return (n: number) => { while (at.length <= n) at.push(at[at.length - 1] + (hid.has(at.length - 1) ? 0 : size(at.length - 1))); return at[n]; }; };
+    const X = starts(wOf, hidC), Y = starts(hOf, hidR);
+    /* the charts and pictures over the cells, in points from the sheet's corner: the file's own where Excel puts them,
+       and the charts made here over the same cells as on the screen (whose columns and rows are wider and taller) */
+    const scr = starts(c => s.colW.get(c) ?? DEF_W, new Set()), scrY = starts(() => ROW_H, hidR);
+    const onPaper = (px: number, from: (n: number) => number, to: (n: number) => number, max: number) => { let n = 0; while (n < max && from(n + 1) <= px) n++; const z = from(n + 1) - from(n); return to(n) + (z ? ((px - from(n)) / z) * (to(n + 1) - to(n)) : 0); };
+    const over: { x: number; y: number; w: number; h: number; make: () => Promise<PDFImage | null>; img?: PDFImage | null }[] = [];
+    for (const a of s.art ?? []) {
+      const x = X(a.c) + a.dx, y = Y(a.r) + a.dy, w = a.to ? X(a.to.c) + a.to.dx - x : a.w ?? 0, h = a.to ? Y(a.to.r) + a.to.dy - y : a.h ?? 0;
+      if (w < 4 || h < 4) continue;
+      over.push({ x, y, w, h, make: async () => {
+        if (a.chart) { const svg = chartFromXml(a.chart, w, h, f => refCells(book, calc, f, s.name)); return svg ? doc.embedPng((await chartPng(svg, 3)).src) : null; }
+        if (!a.img) return null;
+        const bin = Uint8Array.from(atob(a.img.split(',')[1]), ch => ch.charCodeAt(0));
+        return a.img.startsWith('data:image/png') ? doc.embedPng(bin) : doc.embedJpg(bin);
+      } });
+    }
+    for (const ch of s.charts ?? []) {
+      const x = onPaper(ch.x, scr, X, 16_383), y = onPaper(ch.y, scrY, Y, 1_048_575), w = onPaper(ch.x + ch.w, scr, X, 16_383) - x, h = onPaper(ch.y + ch.h, scrY, Y, 1_048_575) - y;
+      if (w < 4 || h < 4) continue;
+      over.push({ x, y, w, h, make: async () => {
+        const cells: string[][] = [];
+        for (let r = ch.range.r; r <= ch.range.r2; r++) { const row: string[] = []; for (let c = ch.range.c; c <= ch.range.c2; c++) row.push(s.cells.has(key(r, c)) || calc.spilled(s.name, r, c) ? chartText(calc.value(s.name, r, c), calc.fmtAt(s.name, r, c)) : ''); cells.push(row); }
+        /* (drawn as wide as on the screen, in the shape it has on paper) */
+        return doc.embedPng((await chartPng(chartSvg(ch.type, chartData(cells, chartNum), ch.title, ch.w, Math.round((ch.w * h) / w), ch.opts), 3)).src);
+      } });
+    }
     /* what prints: each range of the print area (each starts a page), or every used cell; an area past the used cells
        stops at them (A1:F1048576 is not a million empty rows) */
     const blocks = (pr?.area ? [pr.area, ...(pr.areas ?? [])] : ['']).map(ref => {
       const area = ref ? refBox(ref) : null;
       /* with no print area, the charts and pictures count as used too (Excel prints the columns they sit over) */
-      const artR = Math.max(-1, ...(s.art ?? []).map(a => Math.min(5000, a.to?.r ?? a.r + Math.ceil((a.h ?? 0) / 15)))), artC = Math.max(-1, ...(s.art ?? []).map(a => Math.min(500, a.to?.c ?? a.c + Math.ceil((a.w ?? 0) / 48))));
-      const R0 = area?.r1 ?? 0, R1 = area ? Math.min(area.r2, rows - 1) : Math.max(rows - 1, artR), C0 = area?.c1 ?? 0, C1 = area ? Math.min(area.c2, cols - 1) : Math.max(cols - 1, artC);
+      const last = (from: (n: number) => number, end: number, max: number) => { let n = 0; while (n < max && from(n + 1) < end - 0.01) n++; return n; };
+      const artR = Math.max(-1, ...over.map(o => last(Y, o.y + o.h, 5000))), artC = Math.max(-1, ...over.map(o => last(X, o.x + o.w, 500)));
+      const R0 = area?.r1 ?? 0, R1 = area ? Math.min(area.r2, Math.max(rows - 1, artR)) : Math.max(rows - 1, artR), C0 = area?.c1 ?? 0, C1 = area ? Math.min(area.c2, Math.max(cols - 1, artC)) : Math.max(cols - 1, artC);
       const rl: number[] = [], cl: number[] = [];
       for (let r = R0; r <= R1; r++) if (!hidR.has(r)) rl.push(r);
       for (let c = C0; c <= C1; c++) if (!hidC.has(c)) cl.push(c);
       return { rl, cl };
     }).filter(b => b.rl.length && b.cl.length);
     if (!blocks.length) continue;
-    /* a column of no width of its own prints as Excel's default one (8.43 characters, 64 px), as the saved file does */
-    const wOf = (c: number) => (s.colW.get(c) ?? 64) * 0.75, hOf = (r: number) => rowH.get(r) ?? ROW;
     const widest = Math.max(...blocks.map(b => b.cl.reduce((a, c) => a + wOf(c), 0)));
     // the page: as set for the sheet, else the paper of the person's region (Letter in the Americas, A4 elsewhere),
     // turned when the columns are wider than it and nothing was set
@@ -1980,7 +2044,7 @@ async function sheetsToPdf(book: Sheet[], calc: Calc, file = ''): Promise<Uint8A
     const merged = new Map<string, { r2: number; c2: number }>(), covered = new Set<string>();
     for (const mref of (s.merges ?? []).slice(0, 20_000)) { const bx = refBox(mref); if (!bx) continue; merged.set(key(bx.r1, bx.c1), { r2: bx.r2, c2: bx.c2 }); for (let r = bx.r1; r <= Math.min(bx.r2, bx.r1 + 500); r++) for (let c = bx.c1; c <= Math.min(bx.c2, bx.c1 + 200); c++) if (r !== bx.r1 || c !== bx.c1) covered.add(key(r, c)); }
     const fillRect = (page: ReturnType<typeof doc.addPage>, hex: string, x: number, y: number, w: number, h: number) => { const n = parseInt(hex.slice(1, 7), 16); page.drawRectangle({ x, y, width: w, height: h, color: rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255) }); };
-    const size = TEXT * k, left0 = m + (pr?.center ? Math.max(0, (usableW - (tW + Math.max(...pageList.map(p => p.cs.reduce((a, c) => a + wOf(c), 0) - tW))) * k) / 2) : 0);
+    const left0 = m + (pr?.center ? Math.max(0, (usableW - (tW + Math.max(...pageList.map(p => p.cs.reduce((a, c) => a + wOf(c), 0) - tW))) * k) / 2) : 0);
     const when = new Date(), lang = currentLang();
     for (const [pi, pg] of pageList.entries()) {
       const page = doc.addPage([PW, PH]), stamps = [];
@@ -1999,7 +2063,7 @@ async function sheetsToPdf(book: Sheet[], calc: Calc, file = ''): Promise<Uint8A
           const x = xs[ci], sty = s.styles.get(kk), raw = s.cells.get(kk);
           const cl = looks?.get(kk), tl = tableLook(r, c), fill = cl?.fill ?? sty?.fill ?? tl.fill;
           if (fill) fillRect(page, fill, x, PH - yTop - h, w, h);
-          if (cl?.bar) fillRect(page, cl.barColor ?? '#638EC6', x + 1, PH - yTop - h + 2, (w - 2) * cl.bar, h - 4);
+          if (cl?.bar) fillRect(page, cl.barColor ?? '#638EC6', x + 1 + (w - 2) * (cl.barAt ?? 0), PH - yTop - h + 2, (w - 2) * cl.bar, h - 4);
           if (grid) page.drawRectangle({ x, y: PH - yTop - h, width: w, height: h, borderColor: rgb(0.85, 0.87, 0.9), borderWidth: 0.4 });
           /* the cell's own border, side by side, as Excel prints it (thin 0.5 pt, medium 1, thick 1.5, double two lines) */
           if (sty?.bd) {
@@ -2030,7 +2094,13 @@ async function sheetsToPdf(book: Sheet[], calc: Calc, file = ''): Promise<Uint8A
             }
           }
           if (!raw && !calc.spilled(s.name, r, c)) continue;
-          const v: Val = calc.value(s.name, r, c); let txt = show(v, calc.fmtAt(s.name, r, c, sty?.fmt), sty?.cur);
+          const v: Val = calc.value(s.name, r, c); let txt = xlShow(v, sty, true) ?? show(v, calc.fmtAt(s.name, r, c, sty?.fmt), sty?.cur);
+          /* the cell's own size, as much bigger or smaller than the workbook's as in Excel, and no taller than its row */
+          const size = Math.min((TEXT * k * (sty?.size ?? s.base?.size ?? 11)) / (s.base?.size ?? 11), Math.max(TEXT * k, h * 0.85));
+          const color = cl?.color ?? sty?.color ?? (v instanceof Err ? '#E5484D' : '#16181D'), bold = !!(sty?.b || cl?.b || tl.b);
+          /* a format that fills the spare width: what is before it at the left, the rest at the right */
+          const fillAt = txt.indexOf(FILL);
+          if (fillAt >= 0) { const before = txt.slice(0, fillAt).trim(), fillCh = [...txt.slice(fillAt + 1)][0] ?? ' '; txt = txt.slice(fillAt + 1 + fillCh.length); if (before && (before.length + txt.length) * size * 0.55 < w - 6) stamps.push({ s: before, x: x + 3, y: yTop + h / 2, size, color, anchor: 'start' as const, bold }); else txt = before + txt; }
           const al = sty?.align ?? (typeof v === 'number' ? 'right' : 'left');
           /* text runs on over the empty cells beside it, as in Excel (left-aligned: to the right) */
           let room = w;
@@ -2041,22 +2111,25 @@ async function sheetsToPdf(book: Sheet[], calc: Calc, file = ''): Promise<Uint8A
           let cs = size;
           if (txt.length > max && typeof v === 'number') { cs = size * Math.max(1, max) / txt.length; if (cs < size * 0.55) { txt = '#'.repeat(Math.max(1, max)); cs = size; } }
           else if (txt.length > max) txt = txt.slice(0, Math.max(1, max - 1)) + '…';
-          stamps.push({ s: txt, x: al === 'right' ? x + w - 3 : al === 'center' ? x + w / 2 : x + 3, y: yTop + h / 2, size: cs, color: cl?.color ?? sty?.color ?? (v instanceof Err ? '#E5484D' : '#16181D'), anchor: (al === 'right' ? 'end' : al === 'center' ? 'middle' : 'start') as 'end' | 'middle' | 'start', bold: !!(sty?.b || cl?.b || tl.b), italic: !!(sty?.i || cl?.i) });
+          stamps.push({ s: txt, x: al === 'right' ? x + w - 3 : al === 'center' ? x + w / 2 : x + 3, y: yTop + h / 2, size: cs, color, anchor: (al === 'right' ? 'end' : al === 'center' ? 'middle' : 'start') as 'end' | 'middle' | 'start', bold, italic: !!(sty?.i || cl?.i) });
+          if (sty?.u || sty?.s) {
+            const tw = await st.width(txt, cs, bold), x0 = al === 'right' ? x + w - 3 - tw : al === 'center' ? x + (w - tw) / 2 : x + 3, n = parseInt(color.slice(1, 7), 16), ink = rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255), mid = PH - yTop - h / 2;
+            for (const dy of [sty.u ? -0.47 : null, sty.s ? -0.07 : null]) if (dy !== null) page.drawLine({ start: { x: x0, y: mid + dy * cs }, end: { x: x0 + tw, y: mid + dy * cs }, thickness: Math.max(0.3, cs * 0.06), color: ink });
+          }
         }
       }
-      /* the workbook's own charts and pictures, where Excel puts them: on the page that holds their top-left cell */
-      for (const a of s.art ?? []) {
-        const ci = xi.get(a.c), ri = yi.get(a.r); if (ci === undefined || ri === undefined) continue;
-        let w = a.w ?? 0, h = a.h ?? 0;
-        if (a.to) { w = -a.dx + a.to.dx; for (let c = a.c; c < a.to.c; c++) w += hidC.has(c) ? 0 : wOf(c); h = -a.dy + a.to.dy; for (let r = a.r; r < a.to.r; r++) h += hidR.has(r) ? 0 : hOf(r); }
-        if (w < 4 || h < 4) continue;
-        const x = xs[ci] + a.dx * k, yTop = ys[ri] + a.dy * k, W = w * k, H = h * k;
-        try {
-          let img;
-          if (a.chart) { const svg = chartFromXml(a.chart, w, h, f => refCells(book, calc, f, s.name)); if (!svg) continue; img = await doc.embedPng((await chartPng(svg, 3)).src); }
-          else if (a.img) { const bin = Uint8Array.from(atob(a.img.split(',')[1]), ch => ch.charCodeAt(0)); img = a.img.startsWith('data:image/png') ? await doc.embedPng(bin) : await doc.embedJpg(bin); }
-          if (img) page.drawImage(img, { x, y: PH - yTop - H, width: W, height: H });
-        } catch { /* a picture that cannot be read is left out, the rest prints */ }
+      /* the charts and pictures over the cells. One that runs past the page goes on at the next, as in Excel: the page's
+         columns and rows are runs of neighbours (repeated ones are a run of their own), and each shows its part */
+      const runs = (list: number[], from: (n: number) => number, size: (n: number) => number, at: number[]) => { const out: { a: number; b: number; p: number }[] = []; list.forEach((n, i) => { const l = out.at(-1), a = from(n); if (l && Math.abs(l.b - a) < 0.01) l.b = a + size(n); else out.push({ a, b: a + size(n), p: at[i] }); }); return out; };
+      const across = over.length ? runs(pg.cs, X, wOf, xs) : [], down = over.length ? runs(pg.rs, Y, hOf, ys) : [];
+      for (const o of over) for (const cx of across) for (const ry of down) {
+        if (o.x >= cx.b || o.x + o.w <= cx.a || o.y >= ry.b || o.y + o.h <= ry.a) continue;
+        /* (a picture that cannot be read is left out, the rest prints) */
+        if (o.img === undefined) try { o.img = await o.make(); } catch { o.img = null; }
+        if (!o.img) continue;
+        page.pushOperators(pushGraphicsState(), rectangle(cx.p, PH - ry.p - (ry.b - ry.a) * k, (cx.b - cx.a) * k, (ry.b - ry.a) * k), clip(), endPath());
+        page.drawImage(o.img, { x: cx.p + (o.x - cx.a) * k, y: PH - ry.p - (o.y - ry.a + o.h) * k, width: o.w * k, height: o.h * k });
+        page.pushOperators(popGraphicsState());
       }
       /* the header and footer as Excel codes them: &L, &C and &R parts, &P page, &N pages, &A sheet, &D date, &T time */
       const parts = (code: string | undefined) => {
@@ -2072,14 +2145,6 @@ async function sheetsToPdf(book: Sheet[], calc: Calc, file = ''): Promise<Uint8A
       }
       await st.draw(page, stamps);
     }
-  }
-  // charts: one landscape page each, after the tables, read the same way as on the sheet (12.5% is 0.125)
-  for (const s of book) for (const ch of s.hidden ? [] : s.charts ?? []) {
-    const cells: string[][] = [];
-    for (let r = ch.range.r; r <= ch.range.r2; r++) { const row: string[] = []; for (let c = ch.range.c; c <= ch.range.c2; c++) row.push(s.cells.has(key(r, c)) || calc.spilled(s.name, r, c) ? show(calc.value(s.name, r, c), calc.fmtAt(s.name, r, c)) : ''); cells.push(row); }
-    const png = await chartPng(chartSvg(ch.type, chartData(cells, chartNum), ch.title, ch.w, ch.h, ch.opts), 3);
-    const img = await doc.embedPng(png.src), [PW, PH] = [841.89, 595.28], k = Math.min((PW - 72) / ch.w, (PH - 72) / ch.h);
-    doc.addPage([PW, PH]).drawImage(img, { x: (PW - ch.w * k) / 2, y: (PH - ch.h * k) / 2, width: ch.w * k, height: ch.h * k });
   }
   if (!doc.getPageCount()) doc.addPage(paperSize());
   await st.finish();

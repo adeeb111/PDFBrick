@@ -8657,5 +8657,23 @@
   },
   "Show what is in it": "إظهار محتواه",
   "… and more": "… والمزيد",
-  "This file is large, so the version you opened is no longer kept, and saves inside it are not listed.": "هذا الملف كبير، لذا لم تعد النسخة التي فتحتها محفوظة، ولا تُعرض عمليات الحفظ التي بداخلها."
+  "This file is large, so the version you opened is no longer kept, and saves inside it are not listed.": "هذا الملف كبير، لذا لم تعد النسخة التي فتحتها محفوظة، ولا تُعرض عمليات الحفظ التي بداخلها.",
+  "{sheet}: {n} conditional formatting rule (such as an icon set) is not shown here. It stays when you save into the same file, and is left out of a new one.|{sheet}: {n} conditional formatting rules (such as icon sets) are not shown here. They stay when you save into the same file, and are left out of a new one.": {
+    "zero": "{sheet}: تظهر هنا كل قواعد التنسيق الشرطي.",
+    "one": "{sheet}: قاعدة تنسيق شرطي واحدة (مثل مجموعة أيقونات) لا تظهر هنا. تبقى عند الحفظ في الملف نفسه، ولا تُنقل إلى ملف جديد.",
+    "two": "{sheet}: قاعدتا تنسيق شرطي (مثل مجموعات الأيقونات) لا تظهران هنا. تبقيان عند الحفظ في الملف نفسه، ولا تُنقلان إلى ملف جديد.",
+    "few": "{sheet}: {n} قواعد تنسيق شرطي (مثل مجموعات الأيقونات) لا تظهر هنا. تبقى عند الحفظ في الملف نفسه، ولا تُنقل إلى ملف جديد.",
+    "many": "{sheet}: {n} قاعدة تنسيق شرطي (مثل مجموعات الأيقونات) لا تظهر هنا. تبقى عند الحفظ في الملف نفسه، ولا تُنقل إلى ملف جديد.",
+    "other": "{sheet}: {n} قاعدة تنسيق شرطي (مثل مجموعات الأيقونات) لا تظهر هنا. تبقى عند الحفظ في الملف نفسه، ولا تُنقل إلى ملف جديد."
+  },
+  "When Word opens this file it fetches a template from {place}. PDFBrick does not, and leaves that setting in the file.": "عندما يفتح Word هذا الملف يجلب قالبًا من {place}. لا يفعل PDFBrick ذلك، ويترك هذا الإعداد في الملف.",
+  "{n} Word or PowerPoint file is in the project as a PDF you can edit here. Save the file itself too.|{n} Word and PowerPoint files are in the project as PDFs you can edit here. Save the files themselves too.": {
+    "zero": "لا توجد ملفات Word أو PowerPoint في المشروع.",
+    "one": "ملف Word أو PowerPoint واحد محفوظ في المشروع بصيغة PDF يمكنك تحريرها هنا. احفظ الملف نفسه أيضًا.",
+    "two": "ملفا Word أو PowerPoint محفوظان في المشروع بصيغة PDF يمكنك تحريرها هنا. احفظ الملفين نفسيهما أيضًا.",
+    "few": "{n} ملفات Word وPowerPoint محفوظة في المشروع بصيغة PDF يمكنك تحريرها هنا. احفظ الملفات نفسها أيضًا.",
+    "many": "{n} ملف Word وPowerPoint محفوظ في المشروع بصيغة PDF يمكنك تحريرها هنا. احفظ الملفات نفسها أيضًا.",
+    "other": "{n} ملف Word وPowerPoint محفوظ في المشروع بصيغة PDF يمكنك تحريرها هنا. احفظ الملفات نفسها أيضًا."
+  },
+  "Saving {name}…": "جارٍ حفظ {name}…"
 }

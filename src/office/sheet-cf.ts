@@ -111,7 +111,8 @@ type Box = { r1: number; c1: number; r2: number; c2: number };
 export const boxesOf = (ref: string): Box[] => ref.split(' ').map(p => { const m = /^([A-Z]{1,3})(\d+)(?::([A-Z]{1,3})(\d+))?$/.exec(p); if (!m) return null; const a = { r: Number(m[2]) - 1, c: colIndex(m[1]) }, z = m[3] ? { r: Number(m[4]) - 1, c: colIndex(m[3]) } : a; return { r1: Math.min(a.r, z.r), c1: Math.min(a.c, z.c), r2: Math.max(a.r, z.r), c2: Math.max(a.c, z.c) }; }).filter((b): b is Box => !!b);
 export const refOf = (b: Box) => (b.r1 === b.r2 && b.c1 === b.c2 ? `${colName(b.c1)}${b.r1 + 1}` : `${colName(b.c1)}${b.r1 + 1}:${colName(b.c2)}${b.r2 + 1}`);
 /** What a cell shows because of the rules: a look, a colour from a scale, a data bar's length (0 to 1). */
-export interface CfShown extends CfLook { bar?: number; barColor?: string }
+/** bar: a data bar's length, and barAt where it starts, as parts of the cell's width */
+export interface CfShown extends CfLook { bar?: number; barAt?: number; barColor?: string }
 
 /** Works the rules out over the sheet's cells, ready to draw: one look per cell that a rule holds for. `cells`: the
  *  keys of the cells that have something ("r,c"); value: a cell's worked-out value; formula: a rule's formula worked
@@ -189,7 +190,11 @@ export function cfLooks(rules: CfRule[], cells: Iterable<string>, value: (r: num
         if (got.fill === undefined) got.fill = scaleColor(v, pts);
       } else if (rule.bar) {
         if (typeof v !== 'number') return;
-        if (got.bar === undefined) { got.bar = hi === lo ? 1 : Math.max(0.1, Math.min(1, 0.1 + (0.9 * (v - lo)) / (hi - lo))); got.barColor = rule.bar; }
+        /* with numbers under 0 the bars start from a line at 0: those go back from it, in red, as Excel draws them */
+        if (got.bar === undefined && lo < 0) {
+          const top = Math.max(0, hi), axis = -lo / (top - lo), at = (v - lo) / (top - lo);
+          got.bar = Math.abs(at - axis); got.barAt = Math.min(axis, at); got.barColor = v < 0 ? '#FF0000' : rule.bar;
+        } else if (got.bar === undefined) { got.bar = hi === lo ? 1 : Math.max(0.1, Math.min(1, 0.1 + (0.9 * (v - lo)) / (hi - lo))); got.barColor = rule.bar; }
       } else {
         if (!test(v, r, c)) return;
         // an earlier rule (a higher priority) wins where both set the same thing

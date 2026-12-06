@@ -35,6 +35,8 @@ export interface Art { r: number; c: number; dx: number; dy: number; w?: number;
 export type Edge = { s: string; c?: string };
 export const EDGE_STYLES = ['thin', 'medium', 'thick', 'double', 'dashed', 'dotted', 'hair', 'mediumDashed', 'dashDot', 'mediumDashDot', 'dashDotDot', 'mediumDashDotDot', 'slantDashDot'] as const;
 export interface Style { b?: boolean; i?: boolean; color?: string; fill?: string;
+  /** underlined, struck through, and the font and size (points) where they are not the workbook's own (Sheet.base) */
+  u?: boolean; s?: boolean; font?: string; size?: number;
   /** the cell's border, side by side (left, right, top, bottom) */
   bd?: { l?: Edge; r?: Edge; t?: Edge; b?: Edge }; align?: 'left' | 'center' | 'right'; fmt?: NumFmt; /** ISO currency code for currency cells */ cur?: string;
   /** the Excel number format the cell came with (code: its format code, or "builtin:N"), written back as it was while
@@ -46,6 +48,10 @@ export interface Sheet {
   names?: Record<string, string>;
   /** hidden in Excel: its tab is shown greyed, and it stays hidden when saved */
   hidden?: boolean;
+  /** hidden so that Excel's menus do not list it ("very hidden"): written back so while it stays hidden */
+  deep?: boolean;
+  /** the workbook's own font and size, where they are not Calibri 11 */
+  base?: { font?: string; size?: number };
   /** frozen rows and columns as Excel had them (freeze shows the first row; these are written back as they were) */
   split?: { rows: number; cols: number };
   /** rows and columns hidden in Excel (0-based): written back hidden */
@@ -102,6 +108,9 @@ export interface PrintSet {
   /** rows that start a new page, and columns (0-based: a page break before them) */
   breaks?: number[]; colBreaks?: number[];
 }
+/** A font's name and a size from a file, when they are ones (a name goes into styles and markup). */
+const fontName = (v: unknown) => (typeof v === 'string' && /^[\p{L}\p{N}][\p{L}\p{M}\p{N} ._-]{0,60}$/u.test(v.trim()) ? v.trim() : undefined);
+const fontSize = (v: unknown) => { const n = Number(v); return v !== undefined && v !== null && n >= 1 && n <= 409 ? n : undefined; };
 const PAPER: Record<string, PrintSet['paper']> = { 1: 'letter', 5: 'legal', 8: 'a3', 9: 'a4' };
 const PAPER_ID: Record<string, number> = { letter: 1, legal: 5, a3: 8, a4: 9 };
 /** A condition a filtered column's rows meet (Excel's custom, top 10 and average filters). */
@@ -278,7 +287,10 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
     if (tint) hex = [0, 2, 4].map(i => { const v = parseInt(hex!.slice(i, i + 2), 16); return Math.round(tint < 0 ? v * (1 + tint) : v + (255 - v) * tint).toString(16).padStart(2, '0'); }).join('');
     return hex.toUpperCase();
   };
-  const fonts = each(st, 'font').map(f => ({ b: kids(f, 'b').length > 0, i: kids(f, 'i').length > 0, color: colorOf(kids(f, 'color')[0]) }));
+  /* (the cells' own list of fonts: conditional formatting has others) */
+  const set = (f: El, n: string) => { const e = kids(f, n)[0]; return !!e && !/^(0|false|none)$/.test(e.attrs.val ?? ''); };
+  const fonts = (each(st, 'fonts')[0] ? kids(each(st, 'fonts')[0], 'font') : each(st, 'font')).map(f => ({ b: set(f, 'b'), i: set(f, 'i'), u: set(f, 'u'), s: set(f, 'strike'), font: fontName(kids(f, 'name')[0]?.attrs.val), size: fontSize(kids(f, 'sz')[0]?.attrs.val), color: colorOf(kids(f, 'color')[0]) }));
+  const own = fonts[0], base: Sheet['base'] = { ...(own?.font && own.font !== 'Calibri' ? { font: own.font } : {}), ...(own?.size && own.size !== 11 ? { size: own.size } : {}) };
   const fills = each(st, 'fill').map(f => colorOf(each(f, 'fgColor')[0]));
   /* borders: each side's line style and colour (start and end are left and right in a left-to-right sheet) */
   const borders = each(st, 'border').map(b => {
@@ -306,7 +318,8 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
     const dollar = n >= 164 && (/\[\$\$/.test(code) || /\$/.test(code.replace(/\[[^\]]*\]/g, '')));
     const fmt: NumFmt | undefined = time ? 'time' : [9, 10].includes(n) || (n >= 164 && /%/.test(bare)) ? 'percent' : cur || dollar ? 'currency' : [14, 15, 16, 17, 22].includes(n) || (n >= 27 && n <= 36) || (n >= 50 && n <= 58) || n >= 164 && /[dmy]/i.test(code.replace(/"[^"]*"|\[[^\]]*\]/g, '')) ? 'date' : [7, 8, 5, 6, 44].includes(n) ? 'currency' : [2, 4, 39, 40].includes(n) ? 'number' : n === 49 || code === '@' ? 'text' : undefined;
     const s: Style = {};
-    if (f?.b) s.b = true; if (f?.i) s.i = true;
+    if (f?.b) s.b = true; if (f?.i) s.i = true; if (f?.u) s.u = true; if (f?.s) s.s = true;
+    if (f?.font && f.font !== own?.font) s.font = f.font; if (f?.size && f.size !== own?.size) s.size = f.size;
     if (f?.color && f.color !== '000000') s.color = `#${f.color}`;
     if (fill && fill !== 'FFFFFF') s.fill = `#${fill}`;
     const bd = borders[Number(xf.attrs.borderId ?? 0)]; if (bd) s.bd = bd;
@@ -327,6 +340,8 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
     // a sheet part too big to read whole stops at a limit, and says how far it got
     const d = z[part] ? parseXml(strFromU8(z[part]), SHEET_NODES) : parseXml('<x/>');
     if (sh.attrs.state === 'hidden' || sh.attrs.state === 'veryHidden') s.hidden = true;
+    if (sh.attrs.state === 'veryHidden') s.deep = true;
+    if (Object.keys(base).length) s.base = { ...base };
     const data = each(d, 'sheetData')[0];
     const rowEls = data ? kids(data, 'row') : [];
     if (d.stopped) rowEls.pop(); /* the last row read may be only part of its row */
@@ -411,7 +426,8 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
     const mg = each(d, 'mergeCell').map(m => m.attrs.ref ?? '').filter(r => /^[A-Z]{1,3}\d+:[A-Z]{1,3}\d+$/.test(r) && r.split(':')[0] !== r.split(':')[1]).slice(0, 20_000);
     if (mg.length) s.merges = mg;
     // conditional formatting (rules of kinds not drawn here stay in the file when it is saved back)
-    { const ws = kids(d, 'worksheet')[0] ?? d, got = readRules(ws, dxfs, colorOf); if (got.rules.length) s.cf = got.rules.slice(0, 2000).map(r => (r.f ? { ...r, f: r.f.map(fromFileFormula) } : r)); }
+    { const ws = kids(d, 'worksheet')[0] ?? d, got = readRules(ws, dxfs, colorOf); if (got.rules.length) s.cf = got.rules.slice(0, 2000).map(r => (r.f ? { ...r, f: r.f.map(fromFileFormula) } : r));
+      if (got.other) readNotes.push(tn(got.other, '{sheet}: {n} conditional formatting rule (such as an icon set) is not shown here. It stays when you save into the same file, and is left out of a new one.', '{sheet}: {n} conditional formatting rules (such as icon sets) are not shown here. They stay when you save into the same file, and are left out of a new one.', { sheet: s.name })); }
     { const ws = kids(d, 'worksheet')[0] ?? d, v = readValid(ws, fromFileFormula); if (v.length) s.valid = v; }
     // tables: each one's part, from the sheet's relationships
     if (z[part]) {
@@ -765,7 +781,8 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
   const fmtOf = (s: Style) => { const k = kept(s); return k ? (k.startsWith('builtin:') ? Number(k.slice(8)) || 0 : 164 + curs.length + codes.indexOf(k)) : fmtId(s.fmt, s.cur); };
   const fmtId = (f?: NumFmt, cur?: string) => (f === 'currency' && cur && curs.includes(cur) ? 164 + curs.indexOf(cur) : f === 'number' ? 4 : f === 'currency' ? 7 : f === 'percent' ? 10 : f === 'date' ? 164 + curs.length + codes.indexOf(DATE) : f === 'time' ? 20 : f === 'text' ? 49 : 0);
   const numFmtsXml = curs.length + codes.length ? `<numFmts count="${curs.length + codes.length}">${[...curs.map(curFmt), ...codes].map((c, i) => `<numFmt numFmtId="${164 + i}" formatCode="${x(c)}"/>`).join('')}</numFmts>` : '';
-  const fontsXml = st.map(s => `<font>${s.b ? '<b/>' : ''}${s.i ? '<i/>' : ''}<sz val="11"/>${s.color ? `<color rgb="FF${s.color.slice(1).toUpperCase()}"/>` : ''}<name val="Calibri"/></font>`).join('');
+  const base = sheets.find(s => s.base)?.base;
+  const fontsXml = st.map(s => `<font>${s.b ? '<b/>' : ''}${s.i ? '<i/>' : ''}${s.s ? '<strike/>' : ''}${s.u ? '<u/>' : ''}<sz val="${s.size ?? base?.size ?? 11}"/>${s.color ? `<color rgb="FF${s.color.slice(1).toUpperCase()}"/>` : ''}<name val="${x(s.font ?? base?.font ?? 'Calibri')}"/></font>`).join('');
   const fillsXml = '<fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>' + st.map(s => s.fill ? `<fill><patternFill patternType="solid"><fgColor rgb="FF${s.fill.slice(1).toUpperCase()}"/><bgColor indexed="64"/></patternFill></fill>` : '<fill><patternFill patternType="none"/></fill>').join('');
   /* a border per style (0 is none) */
   const edge = (n: string, e?: Edge) => (e ? `<${n} style="${e.s}">${e.c ? `<color rgb="FF${e.c.slice(1).toUpperCase()}"/>` : '<color auto="1"/>'}</${n}>` : `<${n}/>`);
@@ -773,7 +790,7 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
   const xfsXml = st.map((s, i) => `<xf numFmtId="${fmtOf(s)}" fontId="${i}" fillId="${i + 2}" borderId="${s.bd ? i + 1 : 0}" xfId="0" applyFont="1" applyFill="1"${s.bd ? ' applyBorder="1"' : ''} applyNumberFormat="1"${s.align ? ` applyAlignment="1"><alignment horizontal="${s.align}"/></xf>` : '/>'}`).join('');
   files['xl/styles.xml'] = `${XML}<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${numFmtsXml}<fonts count="${st.length}">${fontsXml}</fonts><fills count="${st.length + 2}">${fillsXml}</fills><borders count="${st.length + 1}">${bordersXml}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${st.length}">${xfsXml}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>${dxfs.length ? `<dxfs count="${dxfs.length}">${dxfs.map(dxfXml).join('')}</dxfs>` : ''}</styleSheet>`;
   // Excel needs one sheet showing: when every sheet was hidden, the first one shows and the rest stay hidden
-  files['xl/workbook.xml'] = `${XML}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((sh, i) => `<sheet name="${x(names[i])}" sheetId="${i + 1}"${sh.hidden && (i > 0 || sheets.some(o => !o.hidden)) ? ' state="hidden"' : ''} r:id="rIdS${i + 1}"/>`).join('')}</sheets>${namesXml(sheets, fileFormula)}<calcPr calcId="191029" fullCalcOnLoad="1"/>${pivotCaches.length ? `<pivotCaches>${pivotCaches.map(pc => `<pivotCache cacheId="${pc.id}" r:id="${pc.rid}"/>`).join('')}</pivotCaches>` : ''}</workbook>`;
+  files['xl/workbook.xml'] = `${XML}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((sh, i) => `<sheet name="${x(names[i])}" sheetId="${i + 1}"${sh.hidden && (i > 0 || sheets.some(o => !o.hidden)) ? ` state="${sh.deep ? 'veryHidden' : 'hidden'}"` : ''} r:id="rIdS${i + 1}"/>`).join('')}</sheets>${namesXml(sheets, fileFormula)}<calcPr calcId="191029" fullCalcOnLoad="1"/>${pivotCaches.length ? `<pivotCaches>${pivotCaches.map(pc => `<pivotCache cacheId="${pc.id}" r:id="${pc.rid}"/>`).join('')}</pivotCaches>` : ''}</workbook>`;
   files['xl/_rels/workbook.xml.rels'] = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rIdS${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rIdSt" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>${dynamic ? '<Relationship Id="rIdMeta" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sheetMetadata" Target="metadata.xml"/>' : ''}${pivotCaches.map(pc => `<Relationship Id="${pc.rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotCacheDefinition" Target="${pc.part.slice(3)}"/>`).join('')}</Relationships>`;
   writeNotes.length = 0;
   if (cut) writeNotes.push(tn(cut, '{n} cell longer than Excel\'s limit of 32,767 characters was cut to it in the Excel file.', '{n} cells longer than Excel\'s limit of 32,767 characters were cut to it in the Excel file.'));
@@ -786,7 +803,7 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
 
 /** A workbook as plain data (for projects), and back. Reading checks every field. */
 export function bookToJson(book: Sheet[]) {
-  return book.map(s => ({ id: s.id, name: s.name, cells: [...s.cells], styles: [...s.styles], colW: [...s.colW], freeze: s.freeze, charts: s.charts ?? [], ...(s.names ? { names: s.names } : {}), ...(s.hidden ? { hidden: true } : {}), ...(s.hiddenRows?.length ? { hiddenRows: s.hiddenRows } : {}), ...(s.filter ? { filter: s.filter } : {}), ...(s.cf?.length ? { cf: s.cf } : {}), ...(s.valid?.length ? { valid: s.valid } : {}), ...(s.tables?.length ? { tables: s.tables } : {}), ...(s.pivots?.length ? { pivots: s.pivots } : {}), ...(s.print ? { print: s.print } : {}), ...(s.hiddenCols?.length ? { hiddenCols: s.hiddenCols } : {}), ...(s.split ? { split: s.split } : {}), ...(s.lost?.length ? { lost: s.lost } : {}), ...(s.merges?.length ? { merges: s.merges } : {}), ...(s.rowH?.length ? { rowH: s.rowH } : {}), ...(s.sparks?.length ? { sparks: s.sparks } : {}) }));
+  return book.map(s => ({ id: s.id, name: s.name, cells: [...s.cells], styles: [...s.styles], colW: [...s.colW], freeze: s.freeze, charts: s.charts ?? [], ...(s.names ? { names: s.names } : {}), ...(s.hidden ? { hidden: true } : {}), ...(s.hiddenRows?.length ? { hiddenRows: s.hiddenRows } : {}), ...(s.filter ? { filter: s.filter } : {}), ...(s.cf?.length ? { cf: s.cf } : {}), ...(s.valid?.length ? { valid: s.valid } : {}), ...(s.tables?.length ? { tables: s.tables } : {}), ...(s.pivots?.length ? { pivots: s.pivots } : {}), ...(s.print ? { print: s.print } : {}), ...(s.hiddenCols?.length ? { hiddenCols: s.hiddenCols } : {}), ...(s.split ? { split: s.split } : {}), ...(s.lost?.length ? { lost: s.lost } : {}), ...(s.merges?.length ? { merges: s.merges } : {}), ...(s.rowH?.length ? { rowH: s.rowH } : {}), ...(s.sparks?.length ? { sparks: s.sparks } : {}), ...(s.deep ? { deep: true } : {}), ...(s.base ? { base: s.base } : {}), ...(s.art?.length ? { art: s.art } : {}) }));
 }
 export function bookFromJson(raw: unknown): Sheet[] {
   if (!Array.isArray(raw)) return [];
@@ -802,7 +819,8 @@ export function bookFromJson(raw: unknown): Sheet[] {
     if (Array.isArray(x?.styles) && x.styles.length > 2_000_000) throw new Error(t('Sheet {sheet} has too many cells to open.', { sheet: s.name }));
     if (Array.isArray(x?.styles)) for (const c of x.styles) if (Array.isArray(c) && okKey(c[0]) && c[1] && typeof c[1] === 'object') {
       const st = c[1] as Style, ok: Style = {};
-      if (st.b) ok.b = true; if (st.i) ok.i = true;
+      if (st.b) ok.b = true; if (st.i) ok.i = true; if (st.u) ok.u = true; if (st.s) ok.s = true;
+      if (fontName(st.font)) ok.font = fontName(st.font); if (fontSize(st.size)) ok.size = fontSize(st.size);
       if (/^#[0-9a-f]{6}$/i.test(String(st.color))) ok.color = st.color; if (/^#[0-9a-f]{6}$/i.test(String(st.fill))) ok.fill = st.fill;
       if (st.align === 'left' || st.align === 'center' || st.align === 'right') ok.align = st.align;
       if (st.bd && typeof st.bd === 'object') { const bd: NonNullable<Style['bd']> = {}; for (const k of ['l', 'r', 't', 'b'] as const) { const e = (st.bd as Record<string, { s?: unknown; c?: unknown }>)[k]; if (e && (EDGE_STYLES as readonly string[]).includes(String(e.s))) bd[k] = /^#[0-9a-f]{6}$/i.test(String(e.c)) ? { s: String(e.s), c: String(e.c) } : { s: String(e.s) }; } if (Object.keys(bd).length) ok.bd = bd; }
@@ -815,6 +833,18 @@ export function bookFromJson(raw: unknown): Sheet[] {
     if (Array.isArray(x?.colW)) for (const c of x.colW.slice(0, MAX_COLS)) if (Array.isArray(c) && Number.isInteger(c[0]) && c[0] >= 0 && c[0] < MAX_COLS) s.colW.set(c[0], Math.min(800, Math.max(20, Number(c[1]) || 96)));
     s.freeze = !!x?.freeze;
     if (x?.hidden === true) s.hidden = true;
+    if (x?.deep === true) s.deep = true;
+    { const b = x?.base as { font?: unknown; size?: unknown } | undefined, font = fontName(b?.font), size = fontSize(b?.size); if (font || size) s.base = { ...(font ? { font } : {}), ...(size ? { size } : {}) }; }
+    /* the file's own charts and pictures: each where it sits, with its chart part or picture */
+    if (Array.isArray(x?.art)) {
+      const pt = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(-10_000, Math.min(100_000, v)) : 0);
+      const cell = (v: Record<string, unknown>) => ({ r: int(v.r, MAX_ROWS - 1), c: int(v.c, MAX_COLS - 1), dx: pt(v.dx), dy: pt(v.dy) });
+      const art = (x.art as Record<string, unknown>[]).slice(0, 200).filter(a => a && typeof a === 'object').map((a): Art => ({
+        ...cell(a), ...(a.to && typeof a.to === 'object' ? { to: cell(a.to as Record<string, unknown>) } : { w: pt(a.w), h: pt(a.h) }),
+        ...(typeof a.chart === 'string' && a.chart.length < 4_000_000 ? { chart: a.chart } : typeof a.img === 'string' && a.img.length < 27_000_000 && /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(a.img) ? { img: a.img } : {}),
+      })).filter(a => a.chart || a.img);
+      if (art.length) s.art = art;
+    }
     const lines = (v: unknown, max: number) => (Array.isArray(v) ? v.slice(0, 100_000).filter(n => Number.isInteger(n) && n >= 0 && n < max) as number[] : []);
     if (Array.isArray(x?.rowH)) { const v = (x.rowH as unknown[]).filter((p): p is [number, number] => Array.isArray(p) && p.length === 2 && Number.isInteger(p[0]) && p[0] >= 0 && p[0] < MAX_ROWS && typeof p[1] === 'number' && p[1] > 0 && p[1] <= 409).slice(0, 100_000); if (v.length) s.rowH = v; }
     const hr = lines(x?.hiddenRows, MAX_ROWS), hc = lines(x?.hiddenCols, MAX_COLS);

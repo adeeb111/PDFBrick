@@ -7,7 +7,8 @@ import { literal, Err, type Val } from './formula';
 import { x } from '../rebuild/ooxml';
 import { boxesOf } from './sheet-cf';
 
-export type VType = 'list' | 'whole' | 'decimal' | 'date' | 'time' | 'textLength' | 'custom';
+/** 'none' allows anything: it is there for the note shown when the cell is selected */
+export type VType = 'list' | 'whole' | 'decimal' | 'date' | 'time' | 'textLength' | 'custom' | 'none';
 export type VOp = 'between' | 'notBetween' | 'equal' | 'notEqual' | 'greaterThan' | 'lessThan' | 'greaterThanOrEqual' | 'lessThanOrEqual';
 export interface Valid {
   /** the cells it is on: one or more ranges, space apart */
@@ -29,12 +30,12 @@ export interface Valid {
   /** Excel shows the error message (showErrorMessage); without it any value goes in */
   check?: boolean;
 }
-const TYPES = new Set<VType>(['list', 'whole', 'decimal', 'date', 'time', 'textLength', 'custom']);
+const TYPES = new Set<VType>(['list', 'whole', 'decimal', 'date', 'time', 'textLength', 'custom', 'none']);
 const OPS = new Set<VOp>(['between', 'notBetween', 'equal', 'notEqual', 'greaterThan', 'lessThan', 'greaterThanOrEqual', 'lessThanOrEqual']);
 const SQREF = /^[A-Z]{1,3}\d{1,7}(:[A-Z]{1,3}\d{1,7})?( [A-Z]{1,3}\d{1,7}(:[A-Z]{1,3}\d{1,7})?)*$/;
 const on = (v?: string) => /^(1|true)$/.test(v ?? '');
 
-/** A sheet's validations as the file has them (the kinds and parts above; "any value" is no rule). */
+/** A sheet's validations as the file has them (the kinds and parts above; "any value" with no note is no rule). */
 export function readValid(sheet: El, fromFile: (f: string) => string = f => f): Valid[] {
   const box = kids(sheet, 'dataValidations')[0];
   return kids(box, 'dataValidation').map(d => {
@@ -50,7 +51,7 @@ export function readValid(sheet: El, fromFile: (f: string) => string = f => f): 
     if (d.attrs.error) v.error = d.attrs.error.slice(0, 255); if (d.attrs.errorTitle) v.errorTitle = d.attrs.errorTitle.slice(0, 32);
     if (on(d.attrs.showInputMessage) && d.attrs.prompt) { v.prompt = d.attrs.prompt.slice(0, 255); if (d.attrs.promptTitle) v.promptTitle = d.attrs.promptTitle.slice(0, 32); }
     if (on(d.attrs.showDropDown)) v.noDropdown = true;
-    return v;
+    return type === 'none' && !v.prompt ? null : v;
   }).filter((v): v is Valid => !!v).slice(0, 2000);
 }
 
@@ -82,6 +83,7 @@ export function choices(v: Valid, range: (f: string) => Val[]): string[] {
 
 /** Whether a typed value is allowed. `value`: a rule's formula worked out at the cell; `range`: a list's cells. */
 export function allowed(v: Valid, raw: string, value: (f: string) => Val, range: (f: string) => Val[]): boolean {
+  if (v.type === 'none') return true;
   if (raw === '') return v.blank !== false;
   if (raw.startsWith('=')) return true;
   if (v.type === 'list') { const c = choices(v, range); return c.some(x => x.toLowerCase() === raw.trim().toLowerCase()); }

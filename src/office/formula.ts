@@ -1533,6 +1533,19 @@ function nodeText(n: Node): string {
     }
   }
 }
+/** A formula as typed, with the decimal commas of many languages read as points: =1,5 is 1.5, and where ; is between a
+ *  function's values a comma inside a number is its decimal one (=SUM(1,5;2) is 3.5). =SUM(1,5) stays two values. */
+export function typedCommas(raw: string): string {
+  if (!raw.startsWith('=') || !raw.includes(',')) return raw;
+  /* text, quoted sheet names, table columns and array constants are left alone */
+  const bits = raw.split(/("(?:[^"]|"")*"|'(?:[^']|'')*'|\{[^{}]*\}|\[[^[\]]*\])/), semi = bits.some((b, i) => i % 2 === 0 && b.includes(';'));
+  let depth = 0;
+  return bits.map((b, i) => (i % 2 ? b : b.replace(/[()]|(?<![\p{L}\p{N}_$.:,])\d+,\d+(?![\p{L}\p{N}_.,:])/gu, m => {
+    if (m === '(') depth++; else if (m === ')') depth--; else if (semi || depth === 0) return m.replace(',', '.');
+    return m;
+  }))).join('');
+}
+
 /** A formula's parts in the order they are worked out, innermost first, ending with the whole formula: each
  *  function, operation and range (not the plain numbers and text typed in it). */
 export function formulaSteps(raw: string): string[] {
@@ -1540,11 +1553,12 @@ export function formulaSteps(raw: string): string[] {
   const out: string[] = [];
   const walk = (x: Node) => {
     if (x.k === 'fn' && (x.name === 'LET' || x.name === 'LAMBDA')) { out.push(nodeText(x)); return; }
-    if (x.k === 'fn' || x.k === 'call') { (x.k === 'call' ? x.args : x.args).forEach(walk); out.push(nodeText(x)); }
+    if (x.k === 'call') { walk(x.f); x.args.forEach(walk); out.push(nodeText(x)); }
+    else if (x.k === 'fn') { x.args.forEach(walk); out.push(nodeText(x)); }
     else if (x.k === 'bin') { walk(x.a); walk(x.b); out.push(nodeText(x)); }
     else if (x.k === 'un') { walk(x.a); out.push(nodeText(x)); }
     else if (x.k === 'span') { walk(x.a); walk(x.b); out.push(nodeText(x)); }
-    else if (x.k === 'ref' || x.k === 'range' || x.k === 'nm' || x.k === 'isect') out.push(nodeText(x));
+    else if (x.k === 'ref' || x.k === 'range' || x.k === 'nm' || x.k === 'isect' || x.k === 'arr') out.push(nodeText(x));
   };
   walk(n);
   return [...new Set(out)];
@@ -1919,8 +1933,10 @@ export function show(v: Val, fmt: NumFmt = 'general', cur?: string): string {
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
-/** A number shown by an Excel format code: 0.00, #,##0, 0%, 000, 0.00E+00, $#,##0.00, yyyy-mm-dd, h:mm AM/PM… */
-export function formatText(x: number, code: string): string {
+/** Before the character a number format fills the cell's spare width with (the * of accounting formats). */
+export const FILL = '\u0001';
+/** A number shown by an Excel format code (`fill`: with its filling marked by FILL): 0.00, #,##0, 0%, 000, 0.00E+00, $#,##0.00, yyyy-mm-dd, h:mm AM/PM… */
+export function formatText(x: number, code: string, fill = false): string {
   const sections: string[] = []; let cur = '', q = false;
   for (let i = 0; i < code.length; i++) { const ch = code[i]; if (ch === '"') q = !q; if (ch === '\\' && !q) { cur += ch + (code[++i] ?? ''); continue; } if (ch === ';' && !q) { sections.push(cur); cur = ''; } else cur += ch; }
   sections.push(cur);
@@ -1950,7 +1966,8 @@ export function formatText(x: number, code: string): string {
     if (ch === '"') { const j = sec.indexOf('"', i + 1); toks.push({ lit: sec.slice(i + 1, j < 0 ? undefined : j) }); i = j < 0 ? sec.length : j; }
     else if (ch === '\\') toks.push({ lit: sec[++i] ?? '' });
     else if (ch === '_') { toks.push({ lit: ' ' }); i++; }
-    else if (ch === '*') i++;
+    /* (what fills the cell's spare width: marked where the cell is drawn, left out of plain text) */
+    else if (ch === '*') { i++; if (fill && sec[i] && !toks.some(t => t.lit?.startsWith(FILL))) toks.push({ lit: FILL + sec[i] }); }
     else if (/[0#?.,]/.test(ch)) toks.push({ ph: ch });
     else if (/[eE]/.test(ch) && /[+-]/.test(sec[i + 1] ?? '')) { toks.push({ ph: `E${sec[i + 1]}` }); i++; }
     else toks.push({ lit: ch });

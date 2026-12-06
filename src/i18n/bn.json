@@ -6917,5 +6917,15 @@
   },
   "Show what is in it": "ভিতরে কী আছে দেখান",
   "… and more": "… এবং আরও",
-  "This file is large, so the version you opened is no longer kept, and saves inside it are not listed.": "ফাইলটি বড়, তাই আপনার খোলা সংস্করণটি আর রাখা হয়নি, এবং তার ভিতরের সংরক্ষণগুলি দেখানো হচ্ছে না।"
+  "This file is large, so the version you opened is no longer kept, and saves inside it are not listed.": "ফাইলটি বড়, তাই আপনার খোলা সংস্করণটি আর রাখা হয়নি, এবং তার ভিতরের সংরক্ষণগুলি দেখানো হচ্ছে না।",
+  "{sheet}: {n} conditional formatting rule (such as an icon set) is not shown here. It stays when you save into the same file, and is left out of a new one.|{sheet}: {n} conditional formatting rules (such as icon sets) are not shown here. They stay when you save into the same file, and are left out of a new one.": {
+    "one": "{sheet}: {n}টি শর্তসাপেক্ষ ফরম্যাটিং নিয়ম (যেমন আইকন সেট) এখানে দেখানো হয় না। একই ফাইলে সংরক্ষণ করলে থাকে, নতুন ফাইলে থাকে না।",
+    "other": "{sheet}: {n}টি শর্তসাপেক্ষ ফরম্যাটিং নিয়ম (যেমন আইকন সেট) এখানে দেখানো হয় না। একই ফাইলে সংরক্ষণ করলে থাকে, নতুন ফাইলে থাকে না।"
+  },
+  "When Word opens this file it fetches a template from {place}. PDFBrick does not, and leaves that setting in the file.": "Word এই ফাইল খুললে {place} থেকে একটি টেমপ্লেট আনে। PDFBrick তা করে না, এবং সেটিংটি ফাইলে রেখে দেয়।",
+  "{n} Word or PowerPoint file is in the project as a PDF you can edit here. Save the file itself too.|{n} Word and PowerPoint files are in the project as PDFs you can edit here. Save the files themselves too.": {
+    "one": "{n}টি Word বা PowerPoint ফাইল প্রজেক্টে PDF হিসেবে আছে, যা এখানে সম্পাদনা করা যায়। মূল ফাইলটিও সংরক্ষণ করুন।",
+    "other": "{n}টি Word ও PowerPoint ফাইল প্রজেক্টে PDF হিসেবে আছে, যা এখানে সম্পাদনা করা যায়। মূল ফাইলগুলিও সংরক্ষণ করুন।"
+  },
+  "Saving {name}…": "{name} সংরক্ষণ করা হচ্ছে…"
 }
