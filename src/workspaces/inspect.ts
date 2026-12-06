@@ -7,7 +7,7 @@ import { investigate, type Section } from '../inspect/detective';
 import { words, diffWords, alignPages, type Part } from '../inspect/diff';
 import { t, tn, currentLang, timeOfDay } from '../i18n/i18n';
 
-type Tab = 'detective' | 'compare' | 'files' | 'packets' | 'history' | 'imports' | 'sources';
+type Tab = 'detective' | 'fonts' | 'structure' | 'compare' | 'files' | 'packets' | 'history' | 'imports' | 'sources';
 let tab: Tab = 'detective';
 let root: HTMLElement;
 let compareSrc: { a: { name: string; bytes: Uint8Array } | null; b: { name: string; bytes: Uint8Array } | null } = { a: null, b: null };
@@ -17,7 +17,7 @@ const ICON: Record<string, string> = { ok: '<path d="m5 12 5 5 9-10"/>', note: '
 export function mountInspect(el: HTMLElement) {
   root = el;
   el.innerHTML = `<div class="tabs" role="tablist" aria-label="${esc(t('Inspect'))}">
-      <button role="tab" data-tab="detective">${esc(t('PDF Detective'))}</button><button role="tab" data-tab="compare">${esc(t('Smart compare'))}</button><button role="tab" data-tab="files">${esc(t('Compare files'))}</button><button role="tab" data-tab="packets" data-pack="network">${esc(t('Packets'))}</button><button role="tab" data-tab="history">${esc(t('Time Machine'))}</button><button role="tab" data-tab="imports">${esc(t('Imports'))}</button><button role="tab" data-tab="sources">${esc(t('Sources'))}</button></div>
+      <button role="tab" data-tab="detective">${esc(t('PDF Detective'))}</button><button role="tab" data-tab="fonts">${esc(t('Fonts'))}</button><button role="tab" data-tab="structure">${esc(t('Structure'))}</button><button role="tab" data-tab="compare">${esc(t('Smart compare'))}</button><button role="tab" data-tab="files">${esc(t('Compare files'))}</button><button role="tab" data-tab="packets" data-pack="network">${esc(t('Packets'))}</button><button role="tab" data-tab="history">${esc(t('Time Machine'))}</button><button role="tab" data-tab="imports">${esc(t('Imports'))}</button><button role="tab" data-tab="sources">${esc(t('Sources'))}</button></div>
     <div class="inspect"></div>`;
   el.querySelector('.tabs')!.addEventListener('click', e => { const to = (e.target as HTMLElement).closest<HTMLElement>('[data-tab]')?.dataset.tab as Tab; if (to) { tab = to; draw(); } });
   draw();
@@ -35,6 +35,8 @@ function draw() {
   const body = $('.inspect', root)!;
   if (tab === 'detective') void detective(body);
   else if (tab === 'compare') compare(body);
+  else if (tab === 'fonts') void import('./font-doctor').then(m => m.mountFontDoctor(body, () => tab === 'fonts'));
+  else if (tab === 'structure') void import('./structure').then(m => m.mountStructure(body, () => tab === 'structure'));
   else if (tab === 'files') void import('./compare-files').then(m => m.mountFiles(body));
   else if (tab === 'packets') void import('./packets').then(m => m.mountPackets(body));
   else if (tab === 'imports') void import('./imports').then(m => m.mountImports(body));

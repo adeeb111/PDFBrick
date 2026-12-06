@@ -3,7 +3,7 @@
 import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('../src/app/state', () => ({ renderer: {} }));
-const { buildRuns, readingOrder, isBold } = await import('../src/engine/text-chars');
+const { buildRuns, readingOrder, isBold, marginWays } = await import('../src/engine/text-chars');
 const { linesOf, lineCopy } = await import('../src/text/pdf-lines');
 import type { Char } from '../src/engine/text.worker';
 
@@ -108,3 +108,24 @@ describe('letter-by-letter runs and lines', () => {
     expect(c.frame.x + c.frame.w).toBeCloseTo(140); expect(c.frame.y).toBeCloseTo(20 - 8.2); expect(c.frame.html).toContain('dir="rtl"');
   });
 });
+
+describe('XeLaTeX spacing, words drawn backwards and margins', () => {
+  it('no space inside a word where a sign above ends short of its letter ("केली", "বাড়িতে")', () => {
+    expect(text([{ u: 'क', l: 100, w: 7.8 }, { u: 'े', l: 101.3, w: 3.2 }, { u: ' ', l: 107.6, w: 0, gen: 1 }, { u: 'ल', l: 107.6, w: 6.9 }, { u: 'ी', l: 112.2, w: 4.9 }])).toEqual(['केली']);
+    expect(text([{ u: 'ড', l: 100, w: 7.3 }, { u: '়', l: 103.6, w: 1.2 }, { u: ' ', l: 107.2, w: 0, gen: 1 }, { u: 'ে', l: 107.1, w: 3.8 }, { u: 'ত', l: 110.7, w: 7.2 }])).toEqual(['ড়েত']);
+  });
+  it('keeps the space after a word ending in a virama that stands out past its letter ("पुनर् अन्तर्")', () => {
+    expect(text([{ u: 'र', l: 100, w: 4.2 }, { u: '्', l: 102.3, w: 3.1 }, { u: ' ', l: 106.6, w: 0, gen: 1 }, { u: 'अ', l: 106.9, w: 7.5 }])).toEqual(['र् अ']);
+  });
+  it('reads "X1" typed into an Arabic line, though drawn from the right', () => {
+    const ar = rtlWord('سلام', 200);
+    expect(text([...ar, { u: ' ', l: 171, w: 3, obj: obj++ }, { u: '1', l: 165, w: 5, obj: obj++ }, { u: 'X', l: 158, w: 6, obj: obj - 1 }])).toEqual(['سلام X1']);
+  });
+  it('a page that sets its Arabic lines on the left says nothing of a line\'s way by its margin', () => {
+    const ls = [{ x: 50, x2: 300, size: 10, text: 'سلام عليكم' }, { x: 50, x2: 400, size: 10, text: 'A wider line' }, { x: 50, x2: 200, size: 10, text: 'X1 سلام' }];
+    expect(marginWays(ls)(ls[2])).toBeUndefined();
+    const en = [{ x: 50, x2: 400, size: 10, text: 'Hello there' }, { x: 50, x2: 200, size: 10, text: 'Hello سلام' }];
+    expect(marginWays(en)(en[1])).toBe(false);
+  });
+});
+

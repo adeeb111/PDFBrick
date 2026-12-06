@@ -143,6 +143,7 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
       if (!unlocked && !repairedCopy && from && f === given && /\.pdf$/i.test(from)) { savedAt.set(id, from); if (key) fileKeys.set(id, key); const st = (given as { stamp?: string }).stamp; if (st) stamps.set(id, st); }
       // a file that needs a password to open is never copied in plain form to the crash copies
       if (unlocked && passwordOpened.has(unlocked)) locked.add(id);
+      if (unlocked) wasEncrypted.add(id);
       drawings.load(id, await readDrawings(unlocked ?? f.bytes));
       drawings.loadStates(id, await readStates(unlocked ?? f.bytes));
       state.activeDoc = id; state.atStart = false; state.currentPage = 0; state.selection = [];
@@ -235,6 +236,8 @@ export async function closeDoc(id: string, force = false) {
 
 /** Where each document was opened from, when Save may write back to it (PDFs opened in the desktop app only). */
 const savedAt = new Map<string, string>();
+/** Files opened from an encrypted PDF (as an unlocked working copy): Inspect says so. */
+export const wasEncrypted = new Set<string>();
 /** Each document's file as it last read or wrote it (from the app): Save hands it back, so a file saved since by another
  *  tab, or changed by another program, is never written over without asking. */
 const stamps = new Map<string, string>();

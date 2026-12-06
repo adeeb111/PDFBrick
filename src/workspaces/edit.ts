@@ -706,11 +706,13 @@ async function readLineByEye(l: Line, lang: string): Promise<string> {
   const x = Math.max(0, (l.x - pad) * k), y = Math.max(0, (l.y - pad) * k), w = Math.min(img.naturalWidth - x, (l.w + 2 * pad) * k), h = Math.min(img.naturalHeight - y, (l.h + 2 * pad) * k);
   /* (letters as high as the language's reader reads best: about 48 pixels) */
   const I = await import('../text/indic-ocr'), up = Math.max(0.5, Math.min(4, I.letterPx(lang) / Math.max(1, l.h * k)));
-  const c = document.createElement('canvas'); c.width = Math.round(w * up); c.height = Math.round(h * up);
+  /* (with a white margin round it, as the reader likes; and the marks of the lines above and below that the crop
+     catches whited out, which it would read into this line's words) */
+  const m = Math.round(l.h * k * up * 0.5), c = document.createElement('canvas'); c.width = Math.round(w * up) + 2 * m; c.height = Math.round(h * up) + 2 * m;
   const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high';
-  g.drawImage(img, x, y, w, h, 0, 0, c.width, c.height);
-  /* (the line's own band, not bits of the lines above and below that the margin shows) */
-  const band = { x: 0, y: (l.y * k - y) * up, w: c.width, h: l.h * k * up };
+  g.drawImage(img, x, y, w, h, m, m, c.width - 2 * m, c.height - 2 * m);
+  const band = { x: 0, y: (l.y * k - y) * up + m, w: c.width, h: l.h * k * up };
+  g.fillRect(0, 0, c.width, Math.max(0, band.y - band.h * 0.08)); g.fillRect(0, band.y + band.h * 1.08, c.width, c.height);
   const [text] = await I.readBoxes(c, [band], lang, 0, true);
   return text.trim();
 }

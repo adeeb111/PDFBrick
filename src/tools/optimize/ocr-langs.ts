@@ -1,5 +1,5 @@
 // The languages OCR reads: the 20 most spoken in the world that the reader has a model for (Chinese in both its
-// scripts), and Punjabi, Persian, Thai, Hebrew and Greek, shipped with PDFBrick so reading works offline. Nigerian Pidgin and Hausa are written in Latin letters,
+// scripts), and Punjabi, Persian, Thai, Hebrew, Greek and eleven more scripts' languages (Gujarati to Armenian), shipped with PDFBrick so reading works offline. Nigerian Pidgin and Hausa are written in Latin letters,
 // which the English model reads; there is no model of their own.
 import { t } from '../../i18n/i18n';
 /** A language and its name, which is read when shown (so it is in the chosen language), as the toolbox's names are. */
@@ -14,6 +14,8 @@ export const OCR_LANGS: [code: string, name: string][] = [
   L('urd', () => t('Urdu')), L('ind', () => t('Indonesian')), L('deu', () => t('German')), L('jpn', () => t('Japanese')), L('mar', () => t('Marathi')), L('tel', () => t('Telugu')),
   L('tur', () => t('Turkish')), L('tam', () => t('Tamil')), L('vie', () => t('Vietnamese')), L('kor', () => t('Korean')), L('ita', () => t('Italian')),
   L('pan', () => t('Punjabi')), L('fas', () => t('Persian')), L('tha', () => t('Thai')), L('heb', () => t('Hebrew')), L('ell', () => t('Greek')),
+  L('guj', () => t('Gujarati')), L('ori', () => t('Odia')), L('mal', () => t('Malayalam')), L('kan', () => t('Kannada')), L('sin', () => t('Sinhala')),
+  L('khm', () => t('Khmer')), L('lao', () => t('Lao')), L('mya', () => t('Burmese')), L('amh', () => t('Amharic')), L('kat', () => t('Georgian')), L('hye', () => t('Armenian')),
 ];
 export const langName = (code: string) => {
   const [a, b] = code.split('+').map(c => OCR_LANGS.find(l => l[0] === c)?.[1] ?? c);

@@ -399,24 +399,45 @@ function addPageLinks(doc: PDFDocument, pages: Map<number, DPage>) {
  * shows. "editable" also keeps the drawing data so PDFBrick can reopen it; "flatten" makes the art
  * part of the page for good.
  */
+/* how a file about to be kept is checked (core/verify.ts, set by the app with its drawing engine) */
+let saveCheck: ((before: Uint8Array, after: Uint8Array, pages: number, same: number[]) => Promise<string | null>) | null = null;
+export const useSaveCheck = (f: typeof saveCheck) => { saveCheck = f; };
+
 export function saveDrawingsOp(pages: Map<number, DPage>, mode: 'editable' | 'flatten', layout: TextLayout = emptyLayout(), states: DrawState[] = []): Operation {
   return {
     kind: 'drawing-save',
     label: mode === 'flatten' ? t('Flattened drawing into pages') : t('Saved drawing'),
     async run(bytes) {
-      const doc = await PDFDocument.load(bytes, { updateMetadata: false });
-      stripArt(doc);
-      const drawn = await eraseUnderCovers(doc, pages), erased = drawn !== pages;
-      const pairs = await drawOnPages(doc, drawn, layout);
-      addPageLinks(doc, pages);
-      /* (a replaced line's old words gone from the page: the old content goes from the file too, not kept unused) */
-      if (erased) collectGarbage(doc);
-      if (mode === 'editable') {
-        /* (with its covers done: the words under them are gone, nothing is erased again at the next save) */
-        storeJson(doc, drawn, states);
-        if (pairs.length) doc.catalog.set(ART, doc.context.obj(pairs));
-      } else storeJson(doc, null);
-      return doc.save();
+      const build = async (erase: boolean) => {
+        const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+        stripArt(doc);
+        const drawn = erase ? await eraseUnderCovers(doc, pages) : pages, erased = drawn !== pages;
+        const pairs = await drawOnPages(doc, drawn, layout);
+        addPageLinks(doc, pages);
+        /* (a replaced line's old words gone from the page: the old content goes from the file too, not kept unused) */
+        if (erased) collectGarbage(doc);
+        if (mode === 'editable') {
+          /* (with its covers done: the words under them are gone, nothing is erased again at the next save) */
+          storeJson(doc, drawn, states);
+          if (pairs.length) doc.catalog.set(ART, doc.context.obj(pairs));
+        } else storeJson(doc, null);
+        return { out: await doc.save(), erased, count: doc.getPageCount() };
+      };
+      const first = await build(true);
+      /* checked before it is kept: it opens with all its pages, the pages nothing was drawn on look as they did, and a
+         page whose old words were taken out from under their covers looks as it would with them left there (else they
+         are left there: a page drawn wrong is worse than old words under a cover) */
+      /* (not where there is no drawing engine: the tests) */
+      if (!saveCheck) return first.out;
+      const checkCandidate = saveCheck, untouched = [...Array(first.count).keys()].filter(i => !pages.has(i));
+      const plain = await (async () => { const d = await PDFDocument.load(bytes, { updateMetadata: false }); stripArt(d); return d.save(); })();
+      const why = await checkCandidate(plain, first.out, first.count, untouched);
+      if (why) throw new Error(t('it was checked before saving and kept as it was ({why})', { why }));
+      if (first.erased) {
+        const kept = await build(false), covered = [...pages.keys()].filter(i => pages.get(i)!.covers?.some(c => c.erase));
+        if (await checkCandidate(kept.out, first.out, first.count, covered)) { void import('../app/dom').then(d => d.toast(t('The old words were left under the new ones on a page where taking them out would have changed how it looks.'))); return kept.out; }
+      }
+      return first.out;
     },
   };
 }

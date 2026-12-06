@@ -2,7 +2,9 @@ import '@fontsource-variable/inter';
 import './styles.css';
 import './ui/workspaces.css';
 import './mobile/mobile.css';
-import { state } from './app/state';
+import { state, renderer } from './app/state';
+import { useSaveCheck } from './draw/pdf';
+import { checkCandidate } from './core/verify';
 import { applyPrefs } from './ui/settings';
 import { mountShell } from './app/shell';
 import { wireController, checkRecovery } from './app/actions';
@@ -11,6 +13,9 @@ import { wireContextMenu } from './app/contextmenu';
 import { wireHints } from './ui/hint';
 import { wantsMobile, mountMobile, chosePc } from './mobile/shell';
 import { t } from './i18n/i18n';
+
+/* a save is checked before it is kept (core/verify.ts): it opens, keeps its pages, and looks as it should */
+useSaveCheck((before, after, pages, same) => checkCandidate(renderer as never, before, after, pages, same));
 
 // the browser offers to install PDFBrick Web (Chrome, Edge, Android): kept for the Save as an app button
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); (window as unknown as { __install?: Event }).__install = e; });

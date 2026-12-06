@@ -16,6 +16,6 @@ describe('Indic text a PDF stores wrongly', () => {
     expect(brokenIndic(['স্বরচিহ্ন: া ি', 'ভালো ‼️ খুব ভালো', 'কিতাব ংং আর'])).toBe(false);
   });
   it('the OCR language goes by the script', () => {
-    expect(ocrLangOf('বাংলা')).toBe('ben+eng'); expect(ocrLangOf('हिन्दी')).toBe('hin+eng'); expect(ocrLangOf('English')).toBe(null);
+    expect(ocrLangOf('বাংলা')).toBe('ben'); expect(ocrLangOf('हिन्दी PDF')).toBe('hin+eng'); expect(ocrLangOf('English')).toBe(null);
   });
 });

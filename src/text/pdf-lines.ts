@@ -1,7 +1,7 @@
 // The PDF's own text as lines (runs on one line joined), and an editable copy of a line: a cover over the original
 // and a text frame in the closest font on top. Used by Edit PDF text and by Document Factory on a plain PDF.
 import { renderer } from '../app/state';
-import { readingOrder, isBold, type CharRun, type PageRuns } from '../engine/text-chars';
+import { readingOrder, marginWays, isBold, type CharRun, type PageRuns } from '../engine/text-chars';
 import { mendLines, mendPage } from './repair';
 import type { PdfTextRun } from '@embedpdf/models';
 import { esc } from '../app/dom';
@@ -24,7 +24,12 @@ export async function pageLines(docKey: string, page: number): Promise<Line[]> {
   /* the letters read one by one when the file can be (text-chars.ts); else the page engine's own runs */
   const file = renderer.fileOf(docKey);
   const exact = file ? await (await import('../engine/text-chars')).charRunsOf(file.key, file.bytes, page) : null;
-  if (exact) return linesOf(exact);
+  if (exact) {
+    const ls = linesOf(exact), turn = exact.turn;
+    /* (a turned page: each line's box where it shows) */
+    if (turn) for (const l of ls) Object.assign(l, shownBox(l, turn), { base: undefined });
+    return ls;
+  }
   const runs = await renderer.textRuns(docKey, page);
   const lines: Line[] = [];
   /* (the run before: a space at its end is the engine's own when it is not a run of its own) */
@@ -78,6 +83,14 @@ function lookOf(r: PdfTextRun): Line {
   return { text: r.text, x: r.rect.origin.x, y: r.rect.origin.y, w: r.rect.size.width, h: r.rect.size.height, size: r.fontSize, family: fam, bold, italic: r.font.italic || /italic|oblique/i.test(r.font.name), color: `#${[c.red, c.green, c.blue].map(v => v.toString(16).padStart(2, '0')).join('')}` };
 }
 
+/** A box on a turned page (its top-left space, unturned) where it shows on the page turned. */
+export function shownBox(b: { x: number; y: number; w: number; h: number }, turn: { rot: number; w: number; h: number }) {
+  const { w: W, h: H } = turn;
+  const at = (x: number, y: number) => turn.rot === 1 ? [H - y, x] : turn.rot === 2 ? [W - x, H - y] : [y, W - x];
+  const [ax, ay] = at(b.x, b.y), [bx, by] = at(b.x + b.w, b.y + b.h);
+  return { x: Math.min(ax, bx), y: Math.min(ay, by), w: Math.abs(bx - ax), h: Math.abs(by - ay) };
+}
+
 /** Lines from runs read letter by letter: runs on one baseline, near each other, in one size (or a smaller one inside
  *  the line's height: a footnote mark, an exponent), are a line; its text in reading order (text-chars.ts), with the
  *  page's own spaces, or a word's gap where the page has none and the script is written with spaces. */
@@ -126,7 +139,11 @@ export function linesOf(runs: CharRun[]): Line[] {
   const gapsOf = (l: L) => {
     const ps = [...l.parts].sort((a, b) => a.at.x - b.at.x), out: { at: number; from: number; to: number }[] = [];
     let reach = -Infinity;
-    ps.forEach((p, i) => { if (i && p.at.x - reach > l.size * 0.8) out.push({ at: i, from: reach, to: p.at.x }); reach = Math.max(reach, p.at.x + p.at.w); });
+    /* (not after a word's own space, unless wide: Chrome gives a joined cluster's letters a part of its glyphs only,
+       which opens gaps between Malayalam or Kannada words that are no column's) */
+    /* (nor inside Thai, Lao, Khmer or Burmese, written unspaced, where Chrome's boxes leave gaps up to an em) */
+    const unspaced = (a: string, b: string) => UNSPACED.test(a.trimEnd().slice(-1)) && UNSPACED.test(b.charAt(0));
+    ps.forEach((p, i) => { if (i && p.at.x - reach > l.size * (unspaced(ps[i - 1].r.text, p.r.text) ? 4 : 0.8) && !(/\s$/.test(ps[i - 1].r.text) && INDIC_END.test(ps[i - 1].r.text.trimEnd().slice(-1)) && INDIC_END.test(p.r.text.charAt(0)) && p.at.x - reach < l.size * 2.5)) out.push({ at: i, from: reach, to: p.at.x }); reach = Math.max(reach, p.at.x + p.at.w); });
     return { ps, out };
   };
   const covers = (l: L, x: number) => l.parts.some(p => p.at.x <= x && p.at.x + p.at.w >= x);
@@ -161,10 +178,10 @@ export function linesOf(runs: CharRun[]): Line[] {
     }));
   }
   /* the page's margins: a line mixing both ways reads the way of the margin it keeps */
-  const left = Math.min(...ls.map(l => l.x)), right = Math.max(...ls.map(l => l.x2));
+  const marg = ls.map(l => ({ x: l.x, x2: l.x2, size: l.size, text: l.parts.map(p => p.r.text).join('') })), way = marginWays(marg);
+  const ways = new Map(ls.map((l, i) => [l, way(marg[i])]));
   const out = ls.map(l => {
-    const atL = l.x - left < l.size * 2, atR = right - l.x2 < l.size * 2;
-    const { order, rtl } = readingOrder(l.parts.map(p => Object.assign(p.r, { at: p.at })), atR && !atL ? true : atL && !atR ? false : undefined);
+    const { order, rtl } = readingOrder(l.parts.map(p => Object.assign(p.r, { at: p.at })), ways.get(l));
     let text = '';
     order.forEach(({ r, text: t0, gap, start }, i) => {
       let t = t0;
@@ -172,9 +189,12 @@ export function linesOf(runs: CharRun[]): Line[] {
         const end = text.trimEnd().slice(-1), joined = COMPLEX.test(end) && COMPLEX.test(t.charAt(0)), cjk = CJK.test(end) || CJK.test(t.charAt(0));
         /* (the page's own spaces where it has them; between stretches, or across a space's width, a word's gap; never
            before a closing stop or comma close by) */
-        const stop = /^\s*[.,:;!?،؛۔)\]}%]/.test(t) && gap < r.fontSize * 0.6, digits = /[\p{Nd}.,]$/u.test(end) && /^\p{Nd}/u.test(t);
+        const stop = /^\s*[.,:;!?،؛۔)\]}%٪‰°]/.test(t) && gap < r.fontSize * 0.6, digits = /[\p{Nd}.,]$/u.test(end) && /^\p{Nd}/u.test(t);
         const space = !cjk && !stop && (!joined || RTL.test(end)) && gap > r.fontSize * (digits ? 0.6 : joined ? (start ? 0.25 : 0.3) : start ? 0.15 : 0.2) && (!r.spaced || start || gap > r.fontSize * (digits ? 0.6 : 0.3));
         if (space && !text.endsWith(' ') && !t.startsWith(' ')) text += ' ';
+        /* (a space drawn on the far side of a Latin word that touches the next piece of it is not between them: a
+           right-to-left line PDFBrick writes draws "X1" so) */
+        if (rtl && text.endsWith(' ') && gap < r.fontSize * 0.1 && gap > -r.fontSize * 0.5 && /[A-Za-z0-9]$/.test(text.trimEnd()) && /^[A-Za-z0-9]/.test(t)) text = text.trimEnd();
         /* (a space LibreOffice draws before a right-to-left line's stop that sits right after the word: not the text's;
            French spaces before its stops are kept) */
         if (stop && rtl && gap < r.fontSize * 0.3) { text = text.trimEnd(); t = t.trimStart(); }
@@ -215,16 +235,29 @@ export function lineCopy(l: Line, fill = '#FFFFFF') {
 const FONT_ALIASES: Record<string, string> = {
   arialmt: 'Arial', arial: 'Arial', helvetica: 'Arial', helveticaneue: 'Arial', timesnewromanpsmt: 'Times New Roman', timesnewroman: 'Times New Roman', times: 'Times New Roman', 'times-roman': 'Times New Roman',
   courier: 'Courier New', couriernewpsmt: 'Courier New', calibri: 'Calibri', cambria: 'Cambria', verdana: 'Verdana', tahoma: 'Tahoma', georgia: 'Georgia', segoeui: 'Segoe UI', consolas: 'Consolas',
+  /* (fonts made to the same letter widths: LibreOffice's, ChromeOS's, Ghostscript's; an edited line then stays as wide) */
+  liberationserif: 'Times New Roman', tinos: 'Times New Roman', nimbusroman: 'Times New Roman', nimbusromno9l: 'Times New Roman',
+  liberationsans: 'Arial', arimo: 'Arial', nimbussans: 'Arial', nimbussansl: 'Arial',
+  liberationmono: 'Courier New', cousine: 'Courier New', nimbusmono: 'Courier New', nimbusmonops: 'Courier New',
+  nimbussanl: 'Arial', nimbusmonl: 'Courier New', couriernew: 'Courier New',
 };
+/* (and the other way: where the PC has no Microsoft font, its same-width twin) */
+const TWINS: Record<string, string[]> = { 'Times New Roman': ['Liberation Serif', 'Tinos', 'Nimbus Roman'], Arial: ['Liberation Sans', 'Arimo', 'Nimbus Sans'], 'Courier New': ['Liberation Mono', 'Cousine', 'Nimbus Mono PS'] };
 let familiesCache: FontFamily[] = [];
 /** The font families found so far (bundled and installed). */
 export const knownFamilies = () => familiesCache;
 void listFamilies().then(f => { familiesCache = f; }).catch(() => {});
+const UNSPACED = /[\u0E00-\u0EFF\u1000-\u109F\u1780-\u17FF]/, INDIC_END = /[\u0900-\u0DFF]/;
 export function mapFont(name: string, mono: boolean): string {
-  const clean = name.replace(/^[A-Z]{6}\+/, '').replace(/[,-](Bold|Italic|BoldItalic|Regular|Oblique|BoldOblique|Semibold|Light).*$/i, '').replace(/(MT|PS|PSMT)$/, '').trim();
+  /* (Ghostscript's older names end in "-Regu", "-Medi", "-ReguItal") */
+  const clean = name.replace(/^[A-Z]{6}\+/, '').replace(/[,-](Bold|Italic|BoldItalic|Regular|Oblique|BoldOblique|Semibold|Light|Regu|Medi|Bold?Ital|ReguItal|MediItal).*$/i, '').replace(/(MT|PSMT)$/, '').replace(/(?<![Mm]ono)PS$/, '').trim();
   const key = clean.toLowerCase().replace(/[\s_]/g, '');
   const want = FONT_ALIASES[key] ?? clean;
-  const hit = familiesCache.find(f => f.family.toLowerCase() === want.toLowerCase()) ?? familiesCache.find(f => f.family.toLowerCase().replace(/\s/g, '') === key);
+  /* (the font itself when the PC has it, else its same-width twin) */
+  const hit = familiesCache.find(f => f.family.toLowerCase().replace(/\s/g, '') === key) ?? familiesCache.find(f => f.family.toLowerCase() === want.toLowerCase());
   if (hit) return hit.family;
-  return mono ? 'Noto Sans Mono' : /times|serif|roman|garamond|georgia|cambria|minion|book/i.test(clean) ? 'Noto Serif' : 'Noto Sans';
+  const twin = (TWINS[want] ?? []).map(t => familiesCache.find(f => f.family.toLowerCase() === t.toLowerCase())).find(Boolean);
+  if (twin) return twin.family;
+  /* (the kind by the font it stands for too: Tinos is a serif) */
+  return mono || want === 'Courier New' ? 'Noto Sans Mono' : /times|serif|roman|garamond|georgia|cambria|minion|book/i.test(`${clean} ${want}`) ? 'Noto Serif' : 'Noto Sans';
 }

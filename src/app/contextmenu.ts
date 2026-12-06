@@ -80,6 +80,10 @@ function items(target: HTMLElement): Item[] {
     copy();
     out.push({ label: t('Copy page text'), run: () => copyPageText(page) });
     out.push({ label: t('Select all text on this page'), off: !page.querySelector('.tlayer'), run: () => { const l = page.querySelector('.tlayer'); if (l) getSelection()?.selectAllChildren(l); } });
+    if ('__TAURI_INTERNALS__' in window && state.activeDoc) {
+      const id = state.activeDoc;
+      out.push({ label: t('Show in folder'), off: !savedPath(id), run: async () => { const p = savedPath(id); if (p) await (await import('./native')).showInFolder(p); } });
+    }
     return out;
   }
   if (target.closest('.grid')) {
@@ -91,6 +95,10 @@ function items(target: HTMLElement): Item[] {
   if (sel) copy();
   return out;
 }
+
+/* where the open file is saved on this PC, once actions.ts has been loaded (it is, once a file is open) */
+let savedPath: (id: string) => string | undefined = () => undefined;
+void import('./actions').then(m => { savedPath = m.pathOf; });
 
 const drawSelection = (target: HTMLElement) => state.workspace === 'draw' && !!target.closest('.drawstage') && hooks.drawSelection() > 0;
 

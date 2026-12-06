@@ -63,6 +63,15 @@ function scriptOf(c: number): string {
   if (c >= 0x0b80 && c <= 0x0bff) return 'taml';
   if (c >= 0x0c00 && c <= 0x0c7f) return 'telu';
   if (c >= 0x0a00 && c <= 0x0a7f) return 'guru';
+  if (c >= 0x0a80 && c <= 0x0aff) return 'gujr';
+  if (c >= 0x0b00 && c <= 0x0b7f) return 'orya';
+  if (c >= 0x0c80 && c <= 0x0cff) return 'knda';
+  if (c >= 0x0d00 && c <= 0x0d7f) return 'mlym';
+  if (c >= 0x0d80 && c <= 0x0dff) return 'sinh';
+  if (c >= 0x0e80 && c <= 0x0eff) return 'laoo';
+  if (c >= 0x1000 && c <= 0x109f) return 'mymr';
+  if (c >= 0x1780 && c <= 0x17ff) return 'khmr';
+  if ((c >= 0x1200 && c <= 0x139f) || (c >= 0x2d80 && c <= 0x2ddf)) return 'ethi';
   return '';
 }
 
@@ -129,14 +138,20 @@ export class EmbeddedFont {
     // each script shaped on its own: HarfBuzz takes one script per buffer, so "Reason: অনুমোদিত" shaped as one Latin
     // run would leave Bengali vowel signs unordered and unjoined
     const gl: { codepoint: number; cluster: number; xAdvance?: number; xOffset?: number; yOffset?: number }[] = [];
-    const runs = scriptRuns(text);
-    for (const [start, part] of dir === 'rtl' ? runs.reverse() : runs) {
-      const buf = new this.H.Buffer();
-      buf.addText(part); buf.guessSegmentProperties();
-      if (dir) buf.setDirection(dir === 'rtl' ? 5 : 4);
-      this.H.shape(this.hbFont, buf);
-      for (const g of buf.getGlyphInfosAndPositions()) gl.push({ ...g, cluster: g.cluster + start });
-    }
+    const put = (piece: string, at: number, d?: 'ltr' | 'rtl') => {
+      const runs = scriptRuns(piece);
+      for (const [start, part] of d === 'rtl' ? runs.reverse() : runs) {
+        const buf = new this.H.Buffer();
+        buf.addText(part); buf.guessSegmentProperties();
+        if (d) buf.setDirection(d === 'rtl' ? 5 : 4);
+        this.H.shape(this.hbFont, buf);
+        for (const g of buf.getGlyphInfosAndPositions()) gl.push({ ...g, cluster: g.cluster + start + at });
+      }
+    };
+    /* (a word of a right-to-left line given alone, with digits in it ("۱۲", "۲۵٪"): its numbers read left to right,
+       its sign after them on the left, as the line shows it; HarfBuzz would turn Arabic-Indic digits round) */
+    if (!dir && /[0-9\u0660-\u0669\u06F0-\u06F9]/.test(text) && /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/.test(text)) for (const r of bidiRuns(text, true)) put(r.s, r.at, r.rtl ? 'rtl' : 'ltr');
+    else put(text, 0, dir);
     // cluster values are offsets into the text; each cluster's text maps its first glyph back to Unicode
     const starts = [...new Set(gl.map(g => g.cluster))].sort((a, b) => a - b);
     const clusterText = (c: number) => text.slice(c, starts[starts.indexOf(c) + 1] ?? text.length);
@@ -215,7 +230,9 @@ type BidiType = 'L' | 'R' | 'AL' | 'EN' | 'AN' | 'NSM' | 'N';
 const bidiType = (ch: string): BidiType => {
   const c = ch.codePointAt(0)!;
   if (/\p{M}/u.test(ch)) return 'NSM';
-  if ((c >= 0x0660 && c <= 0x0669) || (c >= 0x06f0 && c <= 0x06f9)) return 'AN';
+  if ((c >= 0x0660 && c <= 0x0669) || (c >= 0x06f0 && c <= 0x06f9) || c === 0x066b || c === 0x066c) return 'AN';
+  /* (the Arabic percent sign and star go with what is around them) */
+  if (c === 0x066a || c === 0x066d) return 'N';
   if (/\p{Nd}/u.test(ch)) return 'EN';
   if ((c >= 0x0600 && c <= 0x07bf) || (c >= 0x0860 && c <= 0x08ff) || (c >= 0xfb50 && c <= 0xfdff) || (c >= 0xfe70 && c <= 0xfeff)) return 'AL';
   if ((c >= 0x0590 && c <= 0x05ff) || (c >= 0x07c0 && c <= 0x085f) || (c >= 0xfb1d && c <= 0xfb4f)) return 'R';
@@ -225,12 +242,12 @@ const bidiType = (ch: string): BidiType => {
 /** The Unicode bidi algorithm for one line, simplified to what plain text needs (no embeddings or isolates): the
  *  line cut into runs of one direction, in the order they are seen left to right. "السعر 250 دولار" gives
  *  دولار, 250, السعر. Offsets are in UTF-16 units. A line with no right-to-left letters is one left-to-right run. */
-export function bidiRuns(text: string): { at: number; s: string; rtl: boolean }[] {
+export function bidiRuns(text: string, rtlLine = false): { at: number; s: string; rtl: boolean }[] {
   const chars = [...text];
-  if (!chars.some(ch => { const t = bidiType(ch); return t === 'R' || t === 'AL'; })) return text ? [{ at: 0, s: text, rtl: false }] : [];
+  if (!rtlLine && !chars.some(ch => { const t = bidiType(ch); return t === 'R' || t === 'AL'; })) return text ? [{ at: 0, s: text, rtl: false }] : [];
   const types = chars.map(bidiType);
-  // the paragraph's direction is its first strong letter's
-  const first = types.find(t => t === 'L' || t === 'R' || t === 'AL'), para = first === 'L' ? 0 : 1;
+  // the paragraph's direction is its first strong letter's (or right to left: a word of such a line)
+  const first = types.find(t => t === 'L' || t === 'R' || t === 'AL'), para = rtlLine ? 1 : first === 'L' ? 0 : 1;
   // a mark after a letter goes with it (W1); European digits after an Arabic letter are Arabic numbers (W2);
   // a . , : or / between two digits is part of the number (W4); digits after a left-to-right letter are L (W7)
   types.forEach((t, i) => { if (t === 'NSM') types[i] = i ? types[i - 1] : para ? 'R' : 'L'; });

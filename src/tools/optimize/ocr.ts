@@ -1,3 +1,4 @@
+import { tidyOcr } from '../../text/indic-ocr';
 import { PDFDocument } from 'pdf-lib';
 import { langFields, langOf } from './ocr-langs';
 import type { ToolContext } from '../types';
@@ -68,6 +69,12 @@ export async function recognise(renderer: Renderer, bytes: Uint8Array, lang: str
   const base = new URL('./ocr/', location.href).href;
   const { createWorker } = await import('tesseract.js');
   const worker = await createWorker(lang.split('+'), 1, { workerPath: `${base}worker.min.js`, corePath: base, langPath: base, gzip: true, workerBlobURL: false, cacheMethod: 'none' } as never);
+  /* (Punjabi: the page's layout reader drops whole lines of it; read a second time as scattered words, the words it
+     dropped are added, the page's columns kept in their order from the first reading) */
+  const sparse = /\bpan\b/.test(lang);
+  /* (the Lao and Burmese models are sure of little they read right: their words are kept however unsure) */
+  if (/\b(lao|mya)\b/.test(lang)) minConf = 0;
+  if (sparse) await worker.setParameters({ tessedit_pageseg_mode: '3' as never });
   const found: Words = new Map();
   // one canvas for every page
   const c = typeof document !== 'undefined' ? document.createElement('canvas') : (null as unknown as HTMLCanvasElement);
@@ -101,7 +108,27 @@ export async function recognise(renderer: Renderer, bytes: Uint8Array, lang: str
         type W = { text: string; confidence: number; bbox: { x0: number; y0: number; x1: number; y1: number } };
         const blocks = (r.data as unknown as { blocks?: { paragraphs: { lines: { words: W[] }[] }[] }[] }).blocks ?? [];
         for (const b of blocks) for (const p of b.paragraphs) for (const l of p.lines) for (const w of joinCjk(l.words))
-          if (w.text.trim() && w.confidence >= minConf) words.push({ s: w.text, x: w.bbox.x0 / scale, y: w.bbox.y0 / scale, w: (w.bbox.x1 - w.bbox.x0) / scale, h: (w.bbox.y1 - w.bbox.y0) / scale, c: w.confidence });
+          if (w.text.trim() && w.confidence >= minConf) words.push({ s: tidyOcr(w.text, lang), x: w.bbox.x0 / scale, y: w.bbox.y0 / scale, w: (w.bbox.x1 - w.bbox.x0) / scale, h: (w.bbox.y1 - w.bbox.y0) / scale, c: w.confidence });
+        if (sparse) {
+          await worker.setParameters({ tessedit_pageseg_mode: '11' as never });
+          try {
+            const r2 = await worker.recognize(c, {}, { blocks: true } as never);
+            const more = ((r2.data as unknown as { blocks?: { paragraphs: { lines: { words: W[] }[] }[] }[] }).blocks ?? []).flatMap(b => b.paragraphs.flatMap(p => p.lines.flatMap(l => l.words)));
+            /* (a word read both times: much of it over one of the first reading's) */
+            const first = [...words], over = (w: W) => first.some(o => { const x0 = w.bbox.x0 / scale, x1 = w.bbox.x1 / scale, y0 = w.bbox.y0 / scale, y1 = w.bbox.y1 / scale; return Math.min(x1, o.x + o.w) - Math.max(x0, o.x) > Math.min(x1 - x0, o.w) * 0.5 && y0 < o.y + o.h && y1 > o.y; });
+            /* (each added where it reads: after the word before it on its line, or by its place down the page) */
+            for (const w of more) if (w.text.trim() && w.confidence >= minConf && !over(w)) {
+              const nw: (typeof words)[number] = { s: tidyOcr(w.text, lang), x: w.bbox.x0 / scale, y: w.bbox.y0 / scale, w: (w.bbox.x1 - w.bbox.x0) / scale, h: (w.bbox.y1 - w.bbox.y0) / scale, c: w.confidence };
+              const line = (o: typeof nw) => Math.abs(o.y - nw.y) < nw.h * 0.5;
+              const left = words.reduce((b, o, j) => (line(o) && o.x < nw.x && (b < 0 || o.x > words[b].x) ? j : b), -1);
+              const right = words.findIndex(o => line(o) && o.x > nw.x);
+              /* (a line dropped whole goes before the first word under it in its own column) */
+              const below = words.findIndex(o => o.y > nw.y && o.x < nw.x + nw.w * 2 && o.x + o.w > nw.x - nw.w);
+              const k = left >= 0 ? left + 1 : right >= 0 ? right : below >= 0 ? below : words.length;
+              words.splice(k, 0, nw);
+            }
+          } finally { await worker.setParameters({ tessedit_pageseg_mode: '3' as never }); }
+        }
         found.set(i, words);
       }
     });

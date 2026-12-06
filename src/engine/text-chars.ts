@@ -10,7 +10,9 @@ import { plainLetters, mendLines, misplaced, needsEye } from '../text/repair';
 /** base: the baseline (from the top); spaced: the page writes its own spaces between words. */
 export type CharRun = PdfTextRun & { exact: true; unmapped: number; base: number; spaced: boolean };
 /** A page's runs, with the upright rules drawn on it. */
-export type PageRuns = CharRun[] & { rules?: Rule[] };
+export type PageRuns = CharRun[] & { rules?: Rule[];
+  /** a turned page (read in its own space): quarter turns clockwise, and its size unturned */
+  turn?: { rot: number; w: number; h: number } };
 
 let worker: Worker | null = null, seq = 0;
 const waiting = new Map<number, (r: { page?: PageChars; fonts?: FontRef[]; error?: string }) => void>();
@@ -40,14 +42,30 @@ export async function charRunsOf(key: string, bytes: Uint8Array, page: number): 
     let r = await ask(key, page);
     if (r.error === 'need the file') r = await ask(key, page, bytes);
     if (r.error || !r.page) return null;
-    /* (a turned page: its letters' boxes are the page's own, not as shown) */
-    if (r.page.rot) return null;
-    /* (letters the file names wrongly or not at all: named from the fonts themselves, when that reads better) */
-    const fixed = badness(r.page) ? await byFonts(key, bytes, page, r.page).catch(() => null) : null;
-    const runs = buildRuns(fixed ?? r.page, r.fonts ?? []);
-    /* (with the page's upright rules, which part a table's cells) */
-    return Object.assign(runs, { rules: r.page.rules ?? [] });
+    return await runsFrom(r.page, r.fonts ?? [], key, bytes, page);
   } catch { return null; }
+}
+
+/** A page's letters as the file names them and, where it names them wrongly, as its fonts name them (Font Doctor). */
+export async function pageLetters(key: string, bytes: Uint8Array, page: number): Promise<{ read: NonNullable<PageChars>; fonts: FontRef[]; fixed: NonNullable<PageChars> | null } | null> {
+  if (typeof Worker === 'undefined') return null;
+  let r = await ask(key, page);
+  if (r.error === 'need the file') r = await ask(key, page, bytes);
+  if (r.error || !r.page) return null;
+  const fixed = badness(r.page) ? await byFonts(key, bytes, page, r.page).catch(() => null) : null;
+  return { read: r.page, fonts: r.fonts ?? [], fixed };
+}
+
+/** A page's runs from its letters as read (text-read.ts): the letters named from the fonts where the file names them
+ *  wrongly, the page turned upright. */
+export async function runsFrom(read: NonNullable<PageChars>, fonts: FontRef[], key: string, bytes: Uint8Array, page: number): Promise<PageRuns> {
+  /* (letters the file names wrongly or not at all: named from the fonts themselves, when that reads better) */
+  const fixed = badness(read) ? await byFonts(key, bytes, page, read).catch(() => null) : null;
+  /* (a turned page is read in its own space, where its words stand upright: its size there, unturned) */
+  const pc = fixed ?? read, rot = ((pc.rot % 4) + 4) % 4;
+  const runs = buildRuns(rot % 2 ? { ...pc, w: pc.h, h: pc.w } : pc, fonts);
+  /* (with the page's upright rules, which part a table's cells; and how the page is turned when shown) */
+  return Object.assign(runs, { rules: pc.rules ?? [], turn: rot ? { rot, w: rot % 2 ? pc.h : pc.w, h: rot % 2 ? pc.w : pc.h } : undefined });
 }
 
 /* how wrong a page's text looks: signs where reading order cannot have them, lines with letters the file cannot
@@ -86,7 +104,8 @@ export async function byFonts(key: string, bytes: Uint8Array, index: number, pc:
     /* (only where the file's own letters are no letters: unnamed, or another alphabet's or a symbol standing for a
        shape of a script that joins; letters it does give are kept, the font's are not surer) */
     const had = grp.map(x => String.fromCodePoint(x.u)).join('');
-    const bad = grp.some(x => x.err) || (/[\u0590-\u0DFF\u0E00-\u0EFF]/.test(s ?? '') && /[\u00A1-\u024F\u0370-\u03FF\uE000-\uF8FF\uFFFD]|\p{S}/u.test(had));
+    /* (or a sign the file gives for a shape that has none: XeLaTeX names Kannada's joined letters with the candrabindu) */
+    const bad = grp.some(x => x.err) || (/[\u0590-\u0DFF\u0E00-\u0EFF]/.test(s ?? '') && /[\u00A1-\u024F\u0370-\u03FF\uE000-\uF8FF\uFFFD\u0C81]|\p{S}/u.test(had));
     if (!s || !bad) { out.push(...pc.chars.slice(i, j)); i = j; continue; }
     if (had !== s) changed++;
     const l = Math.min(...grp.map(x => x.l)), r = Math.max(...grp.map(x => x.r));
@@ -107,6 +126,10 @@ const CJK = /[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]/;
 /* a script, roughly: Arabic's blocks as one, otherwise its block of 128 */
 const scriptOf = (u: number) => u >= 0x600 && u < 0x900 ? 0x600 : u >> 7;
 const LATIN = -1, ALEFS = new Set([0x0627, 0x0623, 0x0625, 0x0622]);
+/* the viramas of the Indic scripts and Sinhala's */
+const VIRAMAS = /[\u094D\u09CD\u0A4D\u0ACD\u0B4D\u0BCD\u0C4D\u0CCD\u0D4D\u0DCA]/;
+/* vowel signs drawn before their letter (Indic, Sinhala, Burmese, Khmer) */
+const PRE_SIGN = /[\u093F\u09BF\u09C7\u09C8\u0A3F\u0ABF\u0B47\u0B48\u0BC6-\u0BC8\u0D46-\u0D48\u0DD9-\u0DDB\u1031\u17C1-\u17C3]/;
 const isSpace = (u: number) => u === 32 || u === 0xA0 || u === 9;
 
 /** The runs of a page from its letters: one run for each piece of one text object on one line, in one font. */
@@ -123,6 +146,11 @@ export function buildRuns(pc: NonNullable<PageChars>, fonts: FontRef[]): CharRun
   }
   /* whether the page has spaces of its own (then no space is added for a gap) */
   const spaced = cs.some(c => !c.gen && c.u === 32);
+  /* (LibreOffice draws a line's spaces apart, in a font of their own that draws no letters, all in one go: PDFium gives
+     the first as the file's and makes up the rest, off their gaps. There the gaps say where words part) */
+  const lettered = new Set(cs.filter(c => !c.gen && /\p{L}/u.test(String.fromCodePoint(c.u))).map(c => c.font));
+  const lone = cs.filter(c => !c.gen && isSpace(c.u) && !lettered.has(c.font)).length, rows = cs.filter(c => c.u === 10).length + 1;
+  const madeUp = cs.filter(c => c.gen && isSpace(c.u)).length, apart = lone > 0 && lone <= rows * 1.5 && madeUp > lone;
   /* whether the file writes its own spaces between words in a joined script (Chrome, Word, LibreOffice do) */
   /* (by script: XeLaTeX writes none in Hindi though Hebrew on the same page has its own) */
   const ownSpaces = new Set<number>();
@@ -150,10 +178,27 @@ export function buildRuns(pc: NonNullable<PageChars>, fonts: FontRef[]): CharRun
     if (p < 0 || n >= cs.length) return false;
     const a = cs[p], b = cs[n], size = Math.max(a.size, b.size, 1);
     const tight = [a, b].some(x => JOINED.test(String.fromCodePoint(x.u)) || CJK.test(String.fromCodePoint(x.u)));
+    /* (the word before ends at its furthest letter: a sign set above or below (a nukta, a virama, the e sign) is left
+       out, as XeLaTeX's end short of their letter ("केली", "বাড়িতে") or stand out past it ("पुनर् अन्तर्"); and a
+       letter drawn again further back (LibreOffice's twins) does not shorten it) */
+    let r = -Infinity, l = Infinity;
+    /* (Indic and the like only: Arabic and Urdu letters reach over one another, their own box is the word's edge) */
+    if (!RTL_LETTER.test(String.fromCodePoint(a.u))) for (let q = p; q >= 0 && q > p - 12 && !isSpace(cs[q].u) && cs[q].u !== 13 && cs[q].u !== 10 && Math.abs(cs[q].oy - a.oy) < size * 0.5; q--)
+      if (cs[q].r > cs[q].l && !/\p{Mn}/u.test(String.fromCodePoint(cs[q].u))) { r = Math.max(r, cs[q].r); l = Math.min(l, cs[q].l); }
+    if (!isFinite(r)) { r = a.r; l = a.l; }
+    /* (a word-final virama: the nearer of its own edge and its letter's, as FreeSerif sets it inside the letter's box) */
+    else if (VIRAMAS.test(String.fromCodePoint(a.u)) && a.r > a.l) { r = Math.min(r, a.r); l = Math.max(l, a.l); }
+    const gap = b.l >= a.r ? b.l - (tight ? r : a.r) : a.l - b.r;
     /* (a file that writes its own spaces in these scripts has none missing: PDFium's are all made up) */
-    if (tight && (fontSpaces.has(a.font) || fontSpaces.has(b.font) || ownSpaces.has(scriptOf(a.u)) || ownSpaces.has(scriptOf(b.u)) || ownSpaces.has(LATIN))) return false;
-    const gap = b.l >= a.r ? b.l - a.r : a.l - b.r;
-    return gap >= size * (tight ? 0.18 : 0.15);
+    /* (on such a page, one standing in its gap is a gap's too) */
+    const inGap = lone > 0 && madeUp >= lone * 0.5 && c.l >= a.r - size * 0.15 && c.l <= b.l + size * 0.15 && gap >= size * 0.18;
+    if (tight && !apart && !inGap && (fontSpaces.has(a.font) || fontSpaces.has(b.font) || ownSpaces.has(scriptOf(a.u)) || ownSpaces.has(scriptOf(b.u)) || ownSpaces.has(LATIN))) return false;
+    /* (Thai, Lao, Khmer and Burmese put no spaces between words: between their letters only a wide gap that PDFium's
+       space stands in, as TeX's between phrases (Chrome's boxes leave gaps that say nothing, its spaces put off them);
+       beside other text, a wide gap) */
+    const unspaced = [a, b].map(x => /[\u0E00-\u0EFF\u1000-\u109F\u1780-\u17FF]/.test(String.fromCodePoint(x.u)));
+    if (unspaced[0] && unspaced[1]) return c.l >= r - size * 0.1 && c.l <= b.l + size * 0.1 && gap >= size * 0.3;
+    return gap >= size * (unspaced[0] || unspaced[1] ? 0.45 : tight ? 0.12 : 0.15);
   });
   type Piece = { text: string; l: number; r: number; b: number; t: number; sizes: number[]; font: number; obj: number; unmapped: number; oy: number; ys: number[]; turned: boolean };
   const pieces: Piece[] = [];
@@ -171,7 +216,10 @@ export function buildRuns(pc: NonNullable<PageChars>, fonts: FontRef[]): CharRun
     /* (a letter far from the one before, either side, starts a piece of its own: LibreOffice draws an Arabic line's
        closing stop at its far left in the middle of the line's letters) */
     const far = own && box && !turned && !!last && !isSpace(c.u) && Math.min(Math.abs(c.l - last.r), Math.abs(last.l - c.r)) > Math.max(c.size, 1) * 3;
-    if (!cur || (own && (c.obj !== cur.obj || c.font !== cur.font || (box && turned !== cur.turned))) || newLine || far) {
+    /* (left-to-right letters or digits drawn from the right, as a right-to-left paragraph's writer draws a word of
+       them inside it: a piece each, put in their order by the line's reading) */
+    const back = own && box && !turned && !!last && cur?.text.slice(-1) === String.fromCodePoint(last.u) && ltr(ch) && ltr(String.fromCodePoint(last.u)) && c.r <= last.l + Math.max(c.size, 1) * 0.2;
+    if (!cur || (own && (c.obj !== cur.obj || c.font !== cur.font || (box && turned !== cur.turned))) || newLine || far || back) {
       cur = { text: '', l: Infinity, r: -Infinity, b: Infinity, t: -Infinity, sizes: [], font: c.font, obj: c.obj, unmapped: 0, oy: c.oy, ys: [], turned };
       pieces.push(cur);
     }
@@ -183,7 +231,7 @@ export function buildRuns(pc: NonNullable<PageChars>, fonts: FontRef[]): CharRun
     if (own && isSpace(c.u) && RTL_LETTER.test(cur.text)) cur = null;
   }
   /* a piece drawn twice at the same place (Chrome's ActualText marks): once */
-  const out: Piece[] = [];
+  const out: Piece[] = [], paired = new Set<Piece>();
   for (const p of pieces) {
     if (!p.text.trim() || !isFinite(p.l)) { if (out.length && p.text.trim() === '' && !out[out.length - 1].text.endsWith(' ')) out[out.length - 1].text += ' '; continue; }
     /* (Chrome draws a joined cluster's marks as a small glyph of their own, above, carrying the cluster's letters again:
@@ -192,8 +240,22 @@ export function buildRuns(pc: NonNullable<PageChars>, fonts: FontRef[]): CharRun
     const txt = p.text.trim(), near = (q: Piece) => { const z = Math.max(...q.sizes, 1); return Math.abs(p.oy - q.oy) < z * 0.5 || (p.b > q.b + z * 0.2 && p.b < q.t + z * 0.6); };
     /* (or a cluster's second glyph, a vowel sign right after it, carrying the cluster's letters again: narrow, touching) */
     const tail = (q: Piece) => q === out[out.length - 1] && q.text.trim() === txt && p.r - p.l < (q.r - q.l) * 0.6 && Math.abs(p.l - q.r) < Math.max(...q.sizes, 1) * 0.1 && JOINED.test(txt);
-    const twin = out.slice(-3).find(q => (q.text.trim() === txt || q.text.trim().endsWith(txt)) && near(q) && (overlap(p, q) > 0.5 || across(p, q) > 0.7 || (p.t - p.b < (q.t - q.b) * 0.5 && across(p, q) > 0.4) || tail(q)));
-    if (twin) continue;
+    /* (or a cluster with a vowel sign drawn before its letter, the sign's glyph and the letter's each carrying the
+       cluster's letters, side by side: Khmer's and Burmese's e signs in Chrome; once per cluster, so "កេកេ" stays) */
+    /* (a cluster of one glyph is never split so: "ကက", "កក" are written twice; nor is one drawn whole, LibreOffice's
+       "কেকে") */
+    const split = (q: Piece) => q === out[out.length - 1] && !paired.has(q) && q.text.trim() === txt && [...txt].length > 1 && (PRE_SIGN.test(txt) || /[\u1000-\u109F\u1780-\u17FF]/.test(txt)) && q.r - q.l < Math.max(...q.sizes, 1) * 0.75 && Math.abs(p.l - q.r) < Math.max(...q.sizes, 1) * 0.5;
+    /* (or a small glyph of a cluster's marks carrying its letters again, set over the pieces just after it: Chrome's
+       anusvara over "त्यांनी", "नहीं") */
+    const small = (q: Piece) => q.text.trim() === txt && [...txt].length > 1 && JOINED.test(txt) && p.t - p.b < (q.t - q.b) * 0.5 && p.l >= q.l - 1 && p.r <= Math.max(...out.slice(-3).map(o => o.r)) + Math.max(...q.sizes, 1) * 0.5;
+    /* (or the same cluster again, starting well inside the one just drawn: never so when written twice) */
+    const inside = (q: Piece) => q === out[out.length - 1] && q.text.trim() === txt && [...txt].length > 1 && JOINED.test(txt) && p.l > q.l && p.l < q.r - Math.max(...q.sizes, 1) * 0.2 && Math.abs(p.oy - q.oy) < Math.max(...q.sizes, 1) * 0.3;
+    /* (or drawn back into the gap before the piece just drawn, the same cluster as one a little before: Burmese in Chrome) */
+    const last = out[out.length - 1], back = (q: Piece) => q !== last && !!last && q.text.trim() === txt && [...txt].length > 1 && /[\u1000-\u109F\u1780-\u17FF]/.test(txt) && p.l >= q.l - 1 && p.r <= last.l + Math.max(...last.sizes, 1) * 0.2 && Math.abs(p.oy - q.oy) < Math.max(...q.sizes, 1) * 0.5;
+    const twin = out.slice(-3).find(q => (q.text.trim() === txt || q.text.trim().endsWith(txt)) && near(q) && (overlap(p, q) > 0.5 || across(p, q) > 0.7 || (p.t - p.b < (q.t - q.b) * 0.5 && across(p, q) > 0.4) || tail(q) || split(q) || back(q) || small(q) || inside(q)));
+    if (twin && split(twin)) { paired.add(twin); twin.r = Math.max(twin.r, p.r); }
+    /* (the space after a twin is the line's: kept on the piece before) */
+    if (twin) { if (/\s$/.test(p.text) && out.length && !/\s$/.test(out[out.length - 1].text)) out[out.length - 1].text += ' '; continue; }
     out.push(p);
   }
   return out.map(p => {
@@ -227,6 +289,8 @@ function overlap(a: { l: number; r: number; b: number; t: number }, b: { l: numb
 type Placed = { text: string; rect: { origin: { x: number }; size: { width: number } }; fontSize: number };
 type Kind = 'R' | 'L' | 'D' | 'N';
 const RTL_LETTER = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFE]/u;
+/* a letter or digit written left to right, not of a joined script (whose signs are drawn before their letters) */
+const ltr = (c: string) => /^[\p{L}\p{N}]$/u.test(c) && !JOINED.test(c) && !CJK.test(c);
 /* a piece's direction by its first strong letter: right to left (Arabic, Hebrew…), left to right, digits, or neither */
 function kindOf(t: string): Kind {
   for (const ch of t) {
@@ -235,7 +299,19 @@ function kindOf(t: string): Kind {
   }
   return /\p{Nd}/u.test(t) ? 'D' : 'N';
 }
+/* a sign that goes with the number it touches */
+const SIGN = /^\s*[°%‰٪]\s*$/;
 const MIRROR: Record<string, string> = { '(': ')', ')': '(', '[': ']', ']': '[', '{': '}', '}': '{', '<': '>', '>': '<', '«': '»', '»': '«' };
+
+/** The way each line of a page reads by the margin it keeps (true: right to left), for a line mixing both ways; none
+ *  where the page sets lines of one way alone against the other margin (a TeX page sets its Arabic lines on the left). */
+export function marginWays<L extends { x: number; x2: number; size: number; text: string }>(lines: L[]): (l: L) => boolean | undefined {
+  const left = Math.min(...lines.map(l => l.x)), right = Math.max(...lines.map(l => l.x2));
+  const atL = (l: L) => l.x - left < l.size * 2, atR = (l: L) => right - l.x2 < l.size * 2;
+  const only = (l: L, k: Kind) => { const ks = [...l.text].map(kindOf); return ks.includes(k) && !ks.includes(k === 'R' ? 'L' : 'R'); };
+  const rOnLeft = lines.some(l => only(l, 'R') && atL(l) && !atR(l)), lOnRight = lines.some(l => only(l, 'L') && atR(l) && !atL(l));
+  return l => (atR(l) && !atL(l) && !lOnRight ? true : atL(l) && !atR(l) && !rOnLeft ? false : undefined);
+}
 
 /** One line's pieces in reading order, from the order the page drew them (which is the order they are read in, a
  *  word or a letter at a time). Pieces drawn one after another, going the way their script is written, form a
@@ -261,8 +337,15 @@ export function readingOrder<T extends Placed>(parts: T[], hint?: boolean): { or
     /* (stops and spaces go on with the stretch before them; a word or a number never joins stops before it: the stop
        closing an Arabic line is drawn before the number it follows) */
     const same = u && (k === 'N' || k === u.kind || (k === 'D' && u.kind === 'L') || (k === 'L' && u.kind === 'D'));
-    if (u && same && goes(u, p)) { u.ps.push(p); u.l = Math.min(u.l, x(p)); u.r = Math.max(u.r, x2(p)); }
-    else units.push({ kind: k, ps: [p], l: x(p), r: x2(p) });
+    if (u && same && goes(u, p)) { u.ps.push(p); u.l = Math.min(u.l, x(p)); u.r = Math.max(u.r, x2(p)); continue; }
+    /* (a degree or percent sign touching a number's left goes with the number, whatever stretch it was drawn with) */
+    const q = u?.ps[u.ps.length - 1];
+    if (k === 'D' && q && SIGN.test(q.text) && x(p) - x2(q) >= -1 && x(p) - x2(q) < p.fontSize * 0.3) {
+      u.ps.pop();
+      if (u.ps.length) { u.l = Math.min(...u.ps.map(x)); u.r = Math.max(...u.ps.map(x2)); } else units.pop();
+      units.push({ kind: k, ps: [q, p], l: x(q), r: x2(p) }); continue;
+    }
+    units.push({ kind: k, ps: [p], l: x(p), r: x2(p) });
   }
   /* (a mixed line starting with a left-to-right stretch at its right end: right to left, as an Arabic paragraph
      opening with "Microsoft Word") */
@@ -308,10 +391,17 @@ export function readingOrder<T extends Placed>(parts: T[], hint?: boolean): { or
   const order: { r: T; text: string; gap: number; start: boolean }[] = [];
   let prev: U | null = null;
   for (const { u, dir } of ordered) {
-    u.ps.forEach((p, i) => {
-      const q = i ? u.ps[i - 1] : null;
+    /* (in a right-to-left line the sign is read after its number, before the space that follows: "٣٠° اليوم") */
+    const ps = rtl && u.kind === 'D' && u.ps.length > 1 && SIGN.test(u.ps[0].text) ? [...u.ps.slice(1), u.ps[0]] : u.ps;
+    const moved = ps !== u.ps, tail = moved ? (/\s+$/.exec(ps[ps.length - 2].text)?.[0] ?? '') : '';
+    ps.forEach((p, i) => {
+      /* (the sign moved after its number stands at the number's left: its gap is to there) */
+      const q = moved && i === ps.length - 1 ? ps[0] : i ? ps[i - 1] : null;
       const gap = q ? Math.max(x(p) - x2(q), x(q) - x2(p)) : prev ? Math.max(u.l - prev.r, prev.l - u.r) : 0;
-      const text = dir === 'R' ? p.text.replace(/[()[\]{}<>«»]/g, c => MIRROR[c]) : p.text;
+      /* (a degree or percent sign drawn at a number's left in a right-to-left line follows it: "٣٠°") */
+      let text = dir === 'R' ? p.text.replace(/[()[\]{}<>«»]/g, c => MIRROR[c]) : rtl && u.kind === 'D' ? p.text.replace(/^([°%‰٪]+)([\s\S]*)$/, '$2$1') : p.text;
+      if (moved && i === ps.length - 2) text = text.replace(/\s+$/, '');
+      if (moved && i === ps.length - 1) text += tail;
       order.push({ r: p, text, gap, start: !i && !!prev });
     });
     prev = u;

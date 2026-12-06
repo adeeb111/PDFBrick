@@ -6511,5 +6511,110 @@
   "Thai": "থাই",
   "Hebrew": "হিব্রু",
   "Greek": "গ্রিক",
-  "The line is now an editable copy. When saved, the old words are taken out of the page.": "লাইনটি এখন সম্পাদনযোগ্য কপি। সংরক্ষণ করলে পুরোনো শব্দগুলো পাতা থেকে সরিয়ে ফেলা হয়।"
+  "Gujarati": "গুজরাটি",
+  "Odia": "ওড়িয়া",
+  "Malayalam": "মালয়ালম",
+  "Kannada": "কন্নড়",
+  "Sinhala": "সিংহলি",
+  "Khmer": "খমের",
+  "Lao": "লাও",
+  "Burmese": "বর্মী",
+  "Amharic": "আমহারিক",
+  "Georgian": "জর্জিয়ান",
+  "Armenian": "আর্মেনীয়",
+  "The line is now an editable copy. When saved, the old words are taken out of the page.": "লাইনটি এখন সম্পাদনযোগ্য কপি। সংরক্ষণ করলে পুরোনো শব্দগুলো পাতা থেকে সরিয়ে ফেলা হয়।",
+  "The old words were left under the new ones on a page where taking them out would have changed how it looks.": "যে পাতায় পুরোনো শব্দ সরালে চেহারা বদলে যেত, সেখানে সেগুলো নতুন শব্দের নিচে রেখে দেওয়া হয়েছে।",
+  "it was checked before saving and kept as it was ({why})": "সংরক্ষণের আগে পরীক্ষা করে আগের মতোই রাখা হয়েছে ({why})",
+  "page {n} changed though nothing was done to it": "পাতা {n} বদলে গেছে, অথচ তাতে কিছু করা হয়নি",
+  "the saved file did not open": "সংরক্ষিত ফাইলটি খোলেনি",
+  "the saved file had {n} pages, not {m}": "সংরক্ষিত ফাইলে {m}টি নয়, {n}টি পাতা ছিল",
+  "Catalog": "ক্যাটালগ",
+  "Document info": "নথির তথ্য",
+  "Encrypted": "এনক্রিপ্ট করা",
+  "Font Doctor": "ফন্ট ডাক্তার",
+  "Font Doctor report: {name}": "ফন্ট ডাক্তারের রিপোর্ট: {name}",
+  "Letter table": "অক্ষর সারণি",
+  "Metadata": "মেটাডেটা",
+  "Names": "নাম",
+  "No letter table": "অক্ষর সারণি নেই",
+  "Not in the file": "ফাইলে নেই",
+  "Not used on the pages looked at.": "দেখা পৃষ্ঠাগুলিতে ব্যবহৃত হয়নি।",
+  "Object": "অবজেক্ট",
+  "Open a PDF to look at the objects it is made of.": "কোন কোন অবজেক্টে তৈরি দেখতে একটি PDF খুলুন।",
+  "Open a PDF to see whether its words copy as they look, font by font.": "ফন্ট ধরে ধরে দেখতে একটি PDF খুলুন: শব্দগুলি যেমন দেখায় তেমনই কপি হয় কি না।",
+  "Pick an object to see what it holds.": "কী আছে দেখতে একটি অবজেক্ট বেছে নিন।",
+  "Pictures and forms": "ছবি ও ফর্ম",
+  "Reading the fonts…": "ফন্টগুলি পড়া হচ্ছে…",
+  "Show the decoded content": "ডিকোড করা বিষয়বস্তু দেখান",
+  "Some shapes cannot be named. PDFBrick reads those lines from the page picture when you edit them.": "কিছু আকৃতির নাম জানা যায় না। আপনি সম্পাদনা করলে PDFBrick সেই লাইনগুলি পৃষ্ঠার ছবি থেকে পড়ে।",
+  "Stream": "স্ট্রিম",
+  "Structure": "গঠন",
+  "Tags": "ট্যাগ",
+  "The file names some letters wrongly. PDFBrick reads them from the font itself.": "ফাইলটি কিছু অক্ষরের ভুল নাম দেয়। PDFBrick সেগুলি ফন্ট থেকেই পড়ে।",
+  "This object is missing from the file.": "এই অবজেক্টটি ফাইলে নেই।",
+  "Words copy as they look.": "শব্দগুলি যেমন দেখায় তেমনই কপি হয়।",
+  "copies right": "ঠিক কপি হয়",
+  "could not be decoded: {why}": "ডিকোড করা যায়নি: {why}",
+  "named by PDFBrick": "PDFBrick নাম দিয়েছে",
+  "not compressed": "সংকুচিত নয়",
+  "unsure": "অনিশ্চিত",
+  "{n} letters: {fix} named by PDFBrick, {bad} unsure": "{n}টি অক্ষর: {fix}টি PDFBrick নাম দিয়েছে, {bad}টি অনিশ্চিত",
+  "{ok} of {n} letters copy right": "{n}টির মধ্যে {ok}টি অক্ষর ঠিক কপি হয়",
+  "The first {n} page looked at.|The first {n} pages looked at.": {
+    "one": "প্রথম {n}টি পৃষ্ঠা দেখা হয়েছে।",
+    "other": "প্রথম {n}টি পৃষ্ঠা দেখা হয়েছে।"
+  },
+  "pointed to {n} time|pointed to {n} times": {
+    "one": "{n} বার উল্লেখিত",
+    "other": "{n} বার উল্লেখিত"
+  },
+  "saved {n} time|saved {n} times": {
+    "one": "{n} বার সংরক্ষিত",
+    "other": "{n} বার সংরক্ষিত"
+  },
+  "{n} font is not in the file: other computers show a stand-in.|{n} fonts are not in the file: other computers show a stand-in.": {
+    "one": "{n}টি ফন্ট ফাইলে নেই: অন্য কম্পিউটারে বিকল্প দেখাবে।",
+    "other": "{n}টি ফন্ট ফাইলে নেই: অন্য কম্পিউটারে বিকল্প দেখাবে।"
+  },
+  "{n} more|{n} more": {
+    "one": "আরও {n}টি",
+    "other": "আরও {n}টি"
+  },
+  "{n} object|{n} objects": {
+    "one": "{n}টি অবজেক্ট",
+    "other": "{n}টি অবজেক্ট"
+  },
+  "{n} unused object|{n} unused objects": {
+    "one": "{n}টি অব্যবহৃত অবজেক্ট",
+    "other": "{n}টি অব্যবহৃত অবজেক্ট"
+  },
+  "Letters are stored in drawing order, so copied words come out jumbled. PDFBrick reads those lines from the page picture when you edit them.": "অক্ষরগুলি আঁকার ক্রমে রাখা, তাই কপি করা শব্দ এলোমেলো আসে। আপনি সম্পাদনা করলে PDFBrick সেই লাইনগুলি পৃষ্ঠার ছবি থেকে পড়ে।",
+  "Show in folder": "ফোল্ডারে দেখান",
+  "A cross-reference stream: where each object is. PDFBrick reads it when opening the file.": "একটি ক্রস-রেফারেন্স স্ট্রিম: প্রতিটি অবজেক্ট কোথায় আছে। ফাইল খোলার সময় PDFBrick এটি পড়ে।",
+  "Binary data, first bytes:": "বাইনারি ডেটা, প্রথম বাইটগুলি:",
+  "Changed by a later save: an earlier version is still in the file.": "পরের একটি সংরক্ষণে বদলানো: আগের সংস্করণ এখনও ফাইলে আছে।",
+  "Cross-reference stream": "ক্রস-রেফারেন্স স্ট্রিম",
+  "Deleted by a later save: readers skip it.": "পরের একটি সংরক্ষণে মোছা: রিডাররা এটি এড়িয়ে যায়।",
+  "Font with no name": "নামহীন ফন্ট",
+  "Fonts and pictures": "ফন্ট ও ছবি",
+  "No text on the pages looked at: they are pictures or drawings. OCR makes pictures of text searchable.": "দেখা পৃষ্ঠাগুলিতে কোনো লেখা নেই: এগুলি ছবি বা আঁকা। OCR ছবির লেখা খোঁজার যোগ্য করে।",
+  "Object stream": "অবজেক্ট স্ট্রিম",
+  "Packed objects": "প্যাক করা অবজেক্ট",
+  "Picture: {kind}": "ছবি: {kind}",
+  "Standard font": "স্ট্যান্ডার্ড ফন্ট",
+  "This stream packs other objects; PDFBrick unpacks it when reading the file.": "এই স্ট্রিমে অন্য অবজেক্ট প্যাক করা আছে; ফাইল পড়ার সময় PDFBrick সেগুলি খোলে।",
+  "Type an object number, such as 12 or 12 0.": "একটি অবজেক্ট নম্বর লিখুন, যেমন 12 বা 12 0।",
+  "Used by readers directly, not through a reference.": "রিডাররা সরাসরি ব্যবহার করে, রেফারেন্সের মাধ্যমে নয়।",
+  "named by the trailer": "ট্রেইলারে উল্লেখিত",
+  "picture": "ছবি",
+  "too large to unpack here": "এখানে খোলার জন্য খুব বড়",
+  "{n} byte in the file|{n} bytes in the file": {
+    "one": "ফাইলে {n} বাইট",
+    "other": "ফাইলে {n} বাইট"
+  },
+  "… {n} more page|… {n} more pages": {
+    "one": "… আরও {n}টি পৃষ্ঠা",
+    "other": "… আরও {n}টি পৃষ্ঠা"
+  },
+  "more than {n} MB": "{n} MB-এর বেশি"
 }

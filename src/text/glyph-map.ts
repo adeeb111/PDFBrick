@@ -5,6 +5,7 @@
 // substitution table (GSUB), followed back from the shapes to the letters they are made of. The font is the one the
 // file carries, or, when the file's copy has lost those tables (as XeLaTeX's do), PDFBrick's own copy of the same
 // font, used only when its glyph widths agree with the file's for every glyph drawn.
+import { Font as StdFont, Encodings } from '@pdf-lib/standard-fonts';
 import { PDFDocument, PDFDict, PDFName, PDFArray, PDFNumber, PDFRef, PDFRawStream, PDFStream, decodePDFRawStream } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
 
@@ -29,6 +30,32 @@ const bytesOf = (doc: PDFDocument, o: unknown): Uint8Array | null => {
   return null;
 };
 
+/* the standard font a font's name stands for ("Arial,Bold" is Helvetica-Bold), or null */
+function standardName(base: string): string | null {
+  const n = base.replace(/^\/?([A-Z]{6}\+)?/, ''), b = /bold|black|heavy/i.test(n), i = /italic|oblique/i.test(n);
+  const fam = /^(helvetica|arial)/i.test(n) ? 'Helvetica' : /^times/i.test(n) ? 'Times' : /^courier/i.test(n) ? 'Courier' : /^symbol/i.test(n) ? 'Symbol' : /^zapfdingbats/i.test(n) ? 'ZapfDingbats' : null;
+  if (!fam || fam === 'Symbol' || fam === 'ZapfDingbats') return fam;
+  if (fam === 'Times') return b && i ? 'Times-BoldItalic' : b ? 'Times-Bold' : i ? 'Times-Italic' : 'Times-Roman';
+  return b && i ? `${fam}-BoldOblique` : b ? `${fam}-Bold` : i ? `${fam}-Oblique` : fam;
+}
+
+/* a standard font's widths by code: its encoding's names (WinAnsi, or the font's own differences from it) */
+function standardInfo(doc: PDFDocument, fd: PDFDict): FontInfo | null {
+  const base = look(doc, fd.get(PDFName.of('BaseFont')))?.toString() ?? '', name = standardName(base);
+  if (!name) return null;
+  let font: { getWidthOfGlyph(g: string): number | undefined };
+  try { font = StdFont.load(name as never) as never; } catch { return null; }
+  const names = new Map<number, string>();
+  if (name !== 'Symbol' && name !== 'ZapfDingbats') for (const cp of Encodings.WinAnsi.supportedCodePoints) { const e = Encodings.WinAnsi.encodeUnicodeCodePoint(cp); names.set(e.code, e.name); }
+  const enc = look(doc, fd.get(PDFName.of('Encoding')));
+  const diffs = enc instanceof PDFDict ? look(doc, enc.get(PDFName.of('Differences'))) : undefined;
+  if (diffs instanceof PDFArray) { let code = 0; for (const v of diffs.asArray()) { const o = look(doc, v); if (o instanceof PDFName) names.set(code++, o.decodeText()); else code = num(doc, o) ?? code; } }
+  const widths = new Map<number, number>();
+  for (const [c, g] of names) { const w = font.getWidthOfGlyph(g); if (w !== undefined) widths.set(c, w); }
+  if (!widths.size) return null;
+  return { name: name, twoByte: false, gidOf: c => c, width: c => widths.get(c) ?? 0, program: null, widths, given: () => 1 };
+}
+
 /** The font a page's content names, read once. Only fonts whose codes name glyphs plainly: a Type0 font with
  *  Identity-H codes (what Word, XeLaTeX and most writers use for scripts beyond Latin); null for others. */
 export function fontInfo(doc: PDFDocument, fd: PDFDict, simple = false): FontInfo | null {
@@ -36,7 +63,8 @@ export function fontInfo(doc: PDFDocument, fd: PDFDict, simple = false): FontInf
   /* (a font of one-byte codes with its widths given, when asked: enough to place its glyphs) */
   if (simple && (sub === '/TrueType' || sub === '/Type1' || sub === '/MMType1' || sub === '/Type3')) {
     const ws = look(doc, fd.get(PDFName.of('Widths'))), first = num(doc, fd.get(PDFName.of('FirstChar'))) ?? 0;
-    if (!(ws instanceof PDFArray)) return null;
+    /* (one of the fourteen standard fonts, with no widths given: its own widths, as every reader knows them) */
+    if (!(ws instanceof PDFArray)) return sub === '/Type1' || sub === '/TrueType' ? standardInfo(doc, fd) : null;
     /* (a Type3 font's widths are in its own glyph space: its matrix turns them into thousandths of the size) */
     const fm = look(doc, fd.get(PDFName.of('FontMatrix'))), k = sub === '/Type3' ? (fm instanceof PDFArray ? (num(doc, fm.get(0)) ?? 0.001) * 1000 : 1) : 1;
     const desc = dict(doc, fd.get(PDFName.of('FontDescriptor'))), miss = desc ? num(doc, desc.get(PDFName.of('MissingWidth'))) ?? 0 : 0;
@@ -249,9 +277,21 @@ export function lettersOfFont(program: Uint8Array): Map<number, string> {
   for (let pass = 0, grew = true; grew && pass < 8; pass++) {
     grew = false;
     /* (a shape reached from two different sets of letters stands for neither for sure: it is dropped) */
+    /* (but a shape reached from a letter and from the same letter with a nukta (or a joiner) is the letter's: the
+       nukta is a mark drawn apart, as Gujarati's "ga" before its "u" sign; Sinhala's joiner joins nothing there) */
+    const NUKTA = /[\u093C\u09BC\u0A3C\u0ABC\u0B3C\u0CBC]/gu;
     const put = (g: number, s: string) => {
-      if (!map.has(g)) { map.set(g, s); grew = true; }
-      else if (map.get(g) !== s && !direct.has(g)) unsure.add(g);
+      const had = map.get(g), sorted = (t: string) => [...t].sort().join('');
+      if (had === undefined || (had === '' && s)) { if (had !== s) grew = true; map.set(g, s); }
+      /* (a part of a split shape, which carries none of the letters, gives way; and the same letters met in another
+         order (a sign and the "r" above it, joined either way round) are the first order met) */
+      else if (had !== s && s && !direct.has(g) && sorted(had) !== sorted(s)) {
+        /* (and a reading with letters wins over a lone sign: Kannada's joined-below letters, put also for marks) */
+        const lettered = (t: string) => /\p{L}/u.test(t);
+        if (had.replace(NUKTA, '').replace(/[\u200C\u200D]/g, '') === s.replace(NUKTA, '').replace(/[\u200C\u200D]/g, '')) { if (s.length < had.length) map.set(g, s); }
+        else if (lettered(had) !== lettered(s)) { if (lettered(s)) map.set(g, s); }
+        else unsure.add(g);
+      }
     };
     for (const lk of list) for (let st of arr(lk.subTables)) {
       let type = lk.lookupType;
@@ -281,8 +321,14 @@ export function lettersOfFont(program: Uint8Array): Map<number, string> {
   const named = new Map<string, string>();
   for (const [g, t] of map) { const n = nameOf(g); if (n && !named.has(n)) named.set(n, t); }
   for (let g = 1; g < f.numGlyphs; g++) {
+    const n = nameOf(g).split('.')[0];
+    /* (a letter joined below another, by its name: "kasubscriptknda" is Kannada's virama and ka, whatever the
+       substitutions put for it) */
+    const sub = /^([a-z]+)subscript([a-z]{4})$/.exec(n), base = sub ? named.get(sub[1] + sub[2]) : undefined, cp = base?.codePointAt(0) ?? 0;
+    if (base && cp >= 0x0900 && cp < 0x0D80) { map.set(g, String.fromCodePoint((cp & ~0x7F) + 0x4D) + base); continue; }
     if (map.has(g) || unsure.has(g)) continue;
-    const n = nameOf(g).split('.')[0], t = n ? named.get(n) ?? joinedOnly(named.get(n.replace(/\d+/g, ''))) : undefined;
+    /* (or without a variant's word before the script's: "uvowelsignaltknda", "uuvowelsignlaknda") */
+    const t = n ? named.get(n) ?? joinedOnly(named.get(n.replace(/\d+/g, ''))) ?? joinedOnly(named.get(n.replace(/(alt|la|ra|short|narrow|wide)(?=[a-z]{4}$)/, ''))) : undefined;
     if (t) map.set(g, t);
   }
   return map;
@@ -299,6 +345,17 @@ const OWN: [RegExp, string][] = [
   [/^NotoSansThai-Bold/, 'NotoSansThai_700Bold'], [/^NotoSansThai/, 'NotoSansThai_400Regular'],
   [/^NotoSansHebrew-Bold/, 'NotoSansHebrew_700Bold'], [/^NotoSansHebrew/, 'NotoSansHebrew_400Regular'],
   [/^NotoNastaliqUrdu-Bold/, 'NotoNastaliqUrdu_700Bold'], [/^NotoNastaliqUrdu/, 'NotoNastaliqUrdu_400Regular'],
+  [/^NotoSansGujarati-Bold/, 'NotoSansGujarati_700Bold'], [/^NotoSansGujarati/, 'NotoSansGujarati_400Regular'],
+  [/^NotoSansOriya-Bold/, 'NotoSansOriya_700Bold'], [/^NotoSansOriya/, 'NotoSansOriya_400Regular'],
+  [/^NotoSansMalayalam-Bold/, 'NotoSansMalayalam_700Bold'], [/^NotoSansMalayalam/, 'NotoSansMalayalam_400Regular'],
+  [/^NotoSansKannada-Bold/, 'NotoSansKannada_700Bold'], [/^NotoSansKannada/, 'NotoSansKannada_400Regular'],
+  [/^NotoSansSinhala-Bold/, 'NotoSansSinhala_700Bold'], [/^NotoSansSinhala/, 'NotoSansSinhala_400Regular'],
+  [/^NotoSansKhmer-Bold/, 'NotoSansKhmer_700Bold'], [/^NotoSansKhmer/, 'NotoSansKhmer_400Regular'],
+  [/^NotoSansLao-Bold/, 'NotoSansLao_700Bold'], [/^NotoSansLao/, 'NotoSansLao_400Regular'],
+  [/^NotoSansMyanmar-Bold/, 'NotoSansMyanmar_700Bold'], [/^NotoSansMyanmar/, 'NotoSansMyanmar_400Regular'],
+  [/^NotoSansEthiopic-Bold/, 'NotoSansEthiopic_700Bold'], [/^NotoSansEthiopic/, 'NotoSansEthiopic_400Regular'],
+  [/^NotoSansGeorgian-Bold/, 'NotoSansGeorgian_700Bold'], [/^NotoSansGeorgian/, 'NotoSansGeorgian_400Regular'],
+  [/^NotoSansArmenian-Bold/, 'NotoSansArmenian_700Bold'], [/^NotoSansArmenian/, 'NotoSansArmenian_400Regular'],
 ];
 type Fetch = (file: string) => Promise<Uint8Array | null>;
 const ownFetch: Fetch = async file => {
@@ -314,7 +371,11 @@ function advances(program: Uint8Array): (gid: number) => number {
 /** The letters each code of a font stands for, or null when they cannot be known: from the file's own font when it
  *  keeps its character map, else from PDFBrick's copy of the same font when every glyph drawn has the file's width in
  *  it (codes there are the font's own glyph numbers). */
-export function lettersOfCodes(f: FontInfo, own: Fetch = ownFetch): Promise<Map<number, string> | null> {
+/* where PDFBrick's own fonts come from: the app's files, or the disk in the tests */
+let ownFonts: Fetch = ownFetch;
+export const useOwnFonts = (f: Fetch) => { ownFonts = f; };
+
+export function lettersOfCodes(f: FontInfo, own: Fetch = ownFonts): Promise<Map<number, string> | null> {
   return f.letters ??= (async () => {
     const out = new Map<number, string>();
     if (f.program) {
@@ -322,7 +383,8 @@ export function lettersOfCodes(f: FontInfo, own: Fetch = ownFetch): Promise<Map<
         const m = lettersOfFont(f.program);
         for (const code of f.widths.keys()) { const s = m.get(f.gidOf(code)); if (s) out.set(code, s); }
       } catch { /* a program fontkit cannot read */ }
-      if (out.size >= f.widths.size * 0.9) return out;
+      /* (all named: done; else PDFBrick's copy of the font names the rest, as an XeLaTeX subset's ligatures) */
+      if (out.size >= f.widths.size) return out;
     }
     const file = OWN.find(([re]) => re.test(f.name))?.[1];
     const bytes = file ? await own(file) : null;
@@ -330,8 +392,9 @@ export function lettersOfCodes(f: FontInfo, own: Fetch = ownFetch): Promise<Map<
     try {
       const adv = advances(bytes), used = [...f.widths.keys()];
       if (!used.length || used.filter(c => Math.abs(adv(c) - f.width(c)) < 1.5).length < used.length * 0.98) return out.size ? out : null;
+      /* (every glyph of the copy, not only those the file gives a width for: XeLaTeX leaves some out of its list) */
       const m = lettersOfFont(bytes);
-      for (const c of used) { const s = m.get(c); if (s && !out.has(c)) out.set(c, s); }
+      for (const [c, s] of m) if (!out.has(c)) out.set(c, s);
       return out;
     } catch { return out.size ? out : null; }
   })();

@@ -61,6 +61,7 @@ export async function tabMenu(id: string, x: number, y: number) {
   m.innerHTML = (path
     ? `<button role="menuitem" data-k="pin">${row('pin', on ? t('Unpin tab') : t('Pin tab'), on ? t('It stops opening at start') : t('Opens each time PDFBrick starts'))}</button>`
     : `<button role="menuitem" disabled>${row('pin', t('Pin tab'), t('Save it on this PC first'))}</button>`)
+    + ('__TAURI_INTERNALS__' in window ? (path ? `<button role="menuitem" data-k="folder">${row('folder', t('Show in folder'), path)}</button>` : `<button role="menuitem" disabled>${row('folder', t('Show in folder'), t('Save it on this PC first'))}</button>`) : '')
     + `<button role="menuitem" data-k="close">${row('close', t('Close'), esc(name))}</button>`;
   document.body.append(m);
   const close = () => { m.remove(); removeEventListener('pointerdown', out, true); removeEventListener('keydown', key, true); };
@@ -71,6 +72,7 @@ export async function tabMenu(id: string, x: number, y: number) {
     const k = (e.target as HTMLElement).closest<HTMLElement>('[data-k]')?.dataset.k; if (!k) return;
     close();
     if (k === 'pin' && path) { setPin(path, name, !on); toast(on ? t('{name} is unpinned.', { name }) : t('{name} is pinned: it opens each time PDFBrick starts.', { name })); refresh('chrome'); }
+    if (k === 'folder' && path) void import('./native').then(m => m.showInFolder(path));
     if (k === 'close') void closeDoc(id);
   });
   m.querySelector<HTMLElement>('[data-k]')?.focus({ preventScroll: true });

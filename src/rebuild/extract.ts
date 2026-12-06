@@ -3,7 +3,7 @@
 import { PDFDocument, PDFRawStream, PDFName, PDFDict, PDFArray, PDFNumber, PDFString, PDFHexString } from 'pdf-lib';
 import type { Renderer, Engine } from '../engine/pdfium';
 import type { PdfDocumentObject, PdfTextRun } from '@embedpdf/models';
-import { readingOrder, charRunsOf, closeChars, isBold } from '../engine/text-chars';
+import { readingOrder, marginWays, charRunsOf, closeChars, isBold } from '../engine/text-chars';
 import { scanPage, stripText } from '../core/content';
 
 /** link: the web or mail address a link on the page over this text goes to */
@@ -122,11 +122,10 @@ function groupLines(runs: PdfTextRun[]): Line[] {
     }
   }
   /* (a line mixing both ways reads the way of the margin it keeps) */
-  const left = Math.min(...lines.map(l => l.x)), right = Math.max(...lines.map(l => l.x2));
+  const way = marginWays(lines.map(l => ({ x: l.x, x2: l.x2, size: l.size, text: l.runs.map(r => r.text).join('') })));
   for (const l of lines) {
     if (!exact) { l.runs.sort((a, b) => (rtl(l) ? b.rect.origin.x - a.rect.origin.x : a.rect.origin.x - b.rect.origin.x)); continue; }
-    const atL = l.x - left < l.size * 2, atR = right - l.x2 < l.size * 2;
-    const { order, rtl: dir } = readingOrder(l.runs, atR && !atL ? true : atL && !atR ? false : undefined);
+    const { order, rtl: dir } = readingOrder(l.runs, way({ x: l.x, x2: l.x2, size: l.size, text: l.runs.map(r => r.text).join('') }));
     l.runs = order.map(o => o.r); l.dir = dir;
     for (const o of order) placed.set(o.r, o);
   }
@@ -139,20 +138,37 @@ const placed = new WeakMap<PdfTextRun, { gap: number; start: boolean; text: stri
 /** Splits a line where the gap between runs is wide: those are table cells. */
 /* the page's upright rules, while its tables are found (read letter by letter) */
 let rules: { x: number; top: number; bottom: number }[] = [];
+/* the places a table's columns part, found from the space that runs clear down all its rows (a table set tight) */
+let cuts: number[] = [];
 function cells(l: Line): { x: number; x2: number; text: string }[] {
   const out: { x: number; x2: number; text: string }[] = [], mid = l.y + l.h / 2;
   /* (a rule drawn between two pieces parts them: a table's column line) */
   const ruled = (a: number, b: number) => rules.some(r => r.x > a - 1 && r.x < b + 1 && r.top <= mid && r.bottom >= mid);
-  /* (left to right: read letter by letter, a line's pieces come in the order drawn) */
-  const runs = l.runs.some(r => 'exact' in r) && !rtl(l) ? [...l.runs].sort((a, b) => a.rect.origin.x - b.rect.origin.x) : l.runs;
+  /* (cells found left to right; read letter by letter, each cell's text then in reading order, an Arabic cell's too) */
+  const exact = l.runs.some(r => 'exact' in r);
+  const runs = exact ? [...l.runs].sort((a, b) => a.rect.origin.x - b.rect.origin.x) : l.runs;
+  const order = new Map(l.runs.map((r, k) => [r, k])), of = new Map<{ x: number; x2: number; text: string }, PdfTextRun[]>();
   for (const r of runs) {
     const last = out[out.length - 1], x = r.rect.origin.x;
     const joined = JOINED.test(last?.text.slice(-1) ?? '') && JOINED.test(r.text.charAt(0)) && (!('spaced' in r) || !!r.spaced);
-    if (last && x - last.x2 < r.fontSize * 1.6 && !ruled(last.x2, x)) { last.text += (x - last.x2 > r.fontSize * (joined ? 0.4 : 0.15) && !last.text.endsWith(' ') && !r.text.startsWith(' ') ? ' ' : '') + r.text; last.x2 = x + r.rect.size.width; }
-    else out.push({ x, x2: x + r.rect.size.width, text: r.text });
+    /* (read letter by letter, a cell's spaces are in its pieces already: a gap Chrome leaves between two letters'
+       boxes ("Cou ntry") is none, unless wide) */
+    if (last && x - last.x2 < r.fontSize * 1.6 && !ruled(last.x2, x) && !cuts.some(c => c > last.x2 - 0.5 && c < x + 0.5)) { last.text += (x - last.x2 > r.fontSize * (exact ? (joined ? 9 : 0.5) : joined ? 0.4 : 0.15) && !last.text.endsWith(' ') && !r.text.startsWith(' ') ? ' ' : '') + r.text; last.x2 = x + r.rect.size.width; of.get(last)!.push(r); }
+    else { const c = { x, x2: x + r.rect.size.width, text: r.text }; out.push(c); of.set(c, [r]); }
+  }
+  /* (a cell's pieces as the line reads them, with the line's own spacing: a Hebrew cell in a left-to-right row too) */
+  if (exact) for (const c of out) {
+    const ps = of.get(c)!;
+    if (ps.length > 1) c.text = [...ps].sort((a, b) => order.get(a)! - order.get(b)!).reduce((t, p, k) => {
+      const at = placed.get(p), s = at?.text ?? p.text, gap = at?.gap ?? 0;
+      return t + (k && !/\s$/.test(t) && !/^\s/.test(s) && !(JOINED.test(t.slice(-1)) && JOINED.test(s.charAt(0))) && gap > p.fontSize * (at?.start ? 0.15 : 0.3) ? ' ' : '') + s;
+    }, '');
   }
   return out.map(c => ({ ...c, text: unsoft(c.text).trim() }));
 }
+
+/* the column lines drawn across a line's middle, left to right */
+const ruleXs = (l: Line) => { const mid = l.y + l.h / 2; return [...new Set(rules.filter(r => r.top <= mid && r.bottom >= mid).map(r => Math.round(r.x)))].sort((a, b) => a - b); };
 
 export function findTables(lines: Line[]): { tables: Table[]; used: Set<Line> } {
   const used = new Set<Line>(), tables: Table[] = [];
@@ -160,7 +176,10 @@ export function findTables(lines: Line[]): { tables: Table[]; used: Set<Line> } 
   while (i < lines.length) {
     const group: Line[] = [], wraps = new Set<Line>();
     let j = i;
-    const near = (l: Line) => !group.length || (l.rank === group[0].rank && l.y - (group[group.length - 1].y + group[group.length - 1].h) < group[group.length - 1].h * 2.2);
+    /* (rows far apart are still one table when the same column rule runs down past both) */
+    /* (and not across a change in the column lines drawn: two ruled tables one under the other are two) */
+    const sameRules = (a: Line, b: Line) => { const p = ruleXs(a), q = ruleXs(b); return !p.length || !q.length || (p.length === q.length && p.every((x, k) => Math.abs(x - q[k]) < 2)); };
+    const near = (l: Line) => { const p = group[group.length - 1]; return !p || (l.rank === group[0].rank && sameRules(p, l) && (l.y - (p.y + p.h) < p.h * 2.2 || rules.some(r => r.top <= p.y && r.bottom >= l.y + l.h && r.x > Math.min(p.x, l.x) + 4 && r.x < Math.max(p.x2, l.x2) - 4))); };
     while (j < lines.length && near(lines[j])) {
       const n = cells(lines[j]).length;
       if (n >= 2) { group.push(lines[j]); j++; continue; }
@@ -173,14 +192,28 @@ export function findTables(lines: Line[]): { tables: Table[]; used: Set<Line> } 
     }
     if (group.length - wraps.size >= 2) {
       // column starts that repeat in many rows
+      /* (not where the table draws its own column lines: those part it) */
+      cuts = group.every(l => ruleXs(l).length) ? [] : clearCuts(group.filter(l => !wraps.has(l)));
       const xs: number[] = [];
       for (const l of group) for (const c of cells(l)) { if (!xs.some(x => Math.abs(x - c.x) < 8)) xs.push(c.x); }
       // a column filled in only some rows (notes) is still a column; left to right, as the cells are placed by it
       const all = group.flatMap(l => cells(l)), at = (x: number) => all.filter(c => Math.abs(c.x - x) < 8);
       const cols = xs.filter(x => group.filter(l => cells(l).some(c => Math.abs(c.x - x) < 8)).length >= Math.max(2, group.length * 0.25)).sort((a, b) => a - b);
+      /* (cells set apart by the table's own rules, each placed its own way in its cell (centred, indented): a column per
+         space between two rules that holds cells of two rows or more, starting at its leftmost cell) */
+      const top = group[0].y, bottom = group[group.length - 1].y + group[group.length - 1].h;
+      let byRules = false;
+      /* (the column lines drawn down the whole table, or across most of its rows, a cell's sides drawn row by row) */
+      const rowXs = group.map(ruleXs), lines = [...new Set([...rules.filter(r => r.top <= top + 2 && r.bottom >= bottom - 2).map(r => Math.round(r.x)), ...rowXs.flat().filter(x => rowXs.filter(xs => xs.some(y => Math.abs(y - x) < 2)).length >= group.length * 0.8)])].sort((a, b) => a - b);
+      if ((cols.length < 2 || group.every(l => ruleXs(l).length)) && group.some(l => cells(l).some((c, k, cs) => k > 0 && lines.some(x => x > cs[k - 1].x2 - 1 && x < c.x + 1)))) {
+        const slot = (c: { x: number }) => lines.filter(x => x < c.x).length, by = new Map<number, number[]>();
+        for (const l of group) for (const k of new Set(cells(l).map(slot))) by.set(k, [...(by.get(k) ?? []), ...cells(l).filter(c => slot(c) === k).map(c => c.x)]);
+        const ruled = [...by.entries()].filter(([k]) => group.filter(l => cells(l).some(c => slot(c) === k)).length >= 2).map(([, xs]) => Math.min(...xs));
+        if (ruled.length >= 2) { cols.splice(0, cols.length, ...ruled.sort((a, b) => a - b)); byRules = true; }
+      }
       // a column filled in only a few rows is a column too when its cells sit in the space between the others, clear
       // of every cell of theirs; a start that falls inside another column (a right-aligned number, a long cell) is not
-      if (cols.length >= 2) {
+      if (cols.length >= 2 && !byRules) {
         const taken = cols.flatMap(at).map(c => [c.x, c.x2]);
         for (const x of xs.filter(x => !cols.includes(x)).sort((a, b) => a - b)) {
           const mine = at(x);
@@ -189,6 +222,8 @@ export function findTables(lines: Line[]): { tables: Table[]; used: Set<Line> } 
         }
         cols.sort((a, b) => a - b);
       }
+      /* (a table set tight: its columns are the spaces between the clear places, when those make as many or more) */
+      if (cuts.length && cuts.length + 1 >= cols.length) cols.splice(0, cols.length, Math.min(...all.map(c => c.x)), ...cuts.sort((a, b) => a - b));
       if (cols.length >= 2) {
 
         // each cell goes to the column it overlaps most (a right-aligned number sits inside its column, wherever it starts)
@@ -196,16 +231,46 @@ export function findTables(lines: Line[]): { tables: Table[]; used: Set<Line> } 
         // a wrapped line's text goes on in its cell of the row above
         const rows: string[][] = [];
         for (const l of group) { const r = wraps.has(l) && rows.length ? rows[rows.length - 1] : cols.map(() => ''); for (const c of cells(l)) { let k = 0, best = -Infinity; for (let q = 0; q < cols.length; q++) { const ov = Math.min(c.x2, edge(q) - 1) - Math.max(c.x, cols[q] - 8); if (ov > best) { best = ov; k = q; } } r[k] = r[k] ? `${r[k]} ${c.text}` : c.text; } if (r !== rows[rows.length - 1]) rows.push(r); }
-        const x = Math.min(...group.map(l => l.x)), x2 = Math.max(...group.map(l => l.x2));
+        /* (not a table when most of its rows end up with all their text in one cell, or its cells hold sentences:
+           lines of running text with gaps, where words were taken out) */
+        const filled = rows.flat().filter(Boolean), words = filled.reduce((n, c) => n + c.split(/\s+/).length, 0) / Math.max(1, filled.length);
+        if (!byRules && (rows.filter(r => r.filter(Boolean).length >= 2).length < Math.max(2, rows.length * 0.5) || (words > 8 && rows.length >= 3))) { cuts = []; i++; continue; }
+        /* (the table's outer rules, when drawn, are its edges) */
+        const gt = group[0].y, gb = group[group.length - 1].y + group[group.length - 1].h, edges = rules.filter(r => r.top <= gt + 2 && r.bottom >= gb - 2).map(r => r.x);
+        const tx = Math.min(...group.map(l => l.x)), tx2 = Math.max(...group.map(l => l.x2));
+        const x = Math.min(tx, ...edges.filter(e => e <= tx && e > tx - 60)), x2 = Math.max(tx2, ...edges.filter(e => e >= tx2 && e < tx2 + 400));
         const widths = cols.map((c, k) => (cols[k + 1] ?? x2) - c);
         tables.push({ kind: 'table', rank: group[0].rank, x, y: group[0].y, w: x2 - x, h: group[group.length - 1].y + group[group.length - 1].h - group[0].y, cols: widths, rows, size: group[0].size });
         group.forEach(l => used.add(l));
+        cuts = [];
         i = j; continue;
       }
     }
+    cuts = [];
     i++;
   }
   return { tables, used };
+}
+
+/** The places between words where every row of a table is clear (no letters of any row there) and at least two rows
+ *  have words on both sides: there the columns part, however close they are set. */
+function clearCuts(rows: Line[]): number[] {
+  if (rows.length < 3) return [];
+  const spans = rows.map(l => l.runs.map(r => [r.rect.origin.x, r.rect.origin.x + r.rect.size.width, r.fontSize] as const).sort((a, b) => a[0] - b[0]));
+  const clear = (x: number) => spans.every(s => s.every(([a, b]) => x <= a || x >= b));
+  const out: number[] = [];
+  for (const s of spans) for (let k = 1; k < s.length; k++) {
+    const a = s[k - 1][1], b = s[k][0];
+    if (b - a < s[k][2] * 0.25 || out.some(c => c > a - 0.5 && c < b + 0.5)) continue;
+    const x = [(a + b) / 2, a + 0.5, b - 0.5].find(clear);
+    if (x === undefined) continue;
+    /* (the clear space down the rows wider than a word's space: words that line up in every row ("Item 1", "Item 2")
+       are not columns) */
+    const left = Math.max(...spans.flatMap(t => t.filter(([, e]) => e <= x).map(([, e]) => e))), right = Math.min(...spans.flatMap(t => t.filter(([st]) => st >= x).map(([st]) => st)));
+    if (right - left < s[k][2] * 0.4) continue;
+    if (spans.filter(t => t.some(([, e]) => e <= x) && t.some(([st]) => st >= x)).length >= Math.max(2, rows.length * 0.6)) out.push(x);
+  }
+  return out;
 }
 
 export function toParas(lines: Line[], pageW: number, body: number): Para[] {
@@ -224,10 +289,14 @@ export function toParas(lines: Line[], pageW: number, body: number): Para[] {
       const exact = 'exact' in r && before && 'exact' in before, joinedHere = JOINED.test(before?.text.slice(-1) ?? '') && JOINED.test(r.text.charAt(0));
       const cjk = CJK1.test((before?.text.slice(-1) ?? '') + r.text.charAt(0)), own = (r as { spaced?: boolean }).spaced;
       const start = !!at?.start;
-      const inLine = !before || /\s$/.test(before.text) || /^\s/.test(r.text) ? '' : exact ? (!cjk && !/^[.,:;!?،؛۔)\]}%]/.test(sp.text) && (!joinedHere || /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFE]/.test(before?.text.slice(-1) ?? '')) && gap > r.fontSize * (joinedHere ? (start ? 0.25 : 0.3) : start ? 0.15 : 0.2) && (!own || start || gap > r.fontSize * 0.3) ? ' ' : '') : gap > r.fontSize * 0.15 ? ' ' : '';
+      const bt = before ? placed.get(before)?.text ?? before.text : '';
+      const inLine = !before || /\s$/.test(bt) || /^\s/.test(sp.text) ? '' : exact ? (!cjk && !/^[.,:;!?،؛۔)\]}%٪‰°]/.test(sp.text) && (!joinedHere || /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFE]/.test(before?.text.slice(-1) ?? '')) && gap > r.fontSize * (joinedHere ? (start ? 0.25 : 0.3) : start ? 0.15 : 0.2) && (!own || start || gap > r.fontSize * 0.3) ? ' ' : '') : gap > r.fontSize * 0.15 ? ' ' : '';
       const join = ri === 0 ? (li ? (prev?.text.endsWith('-') || prev?.text.endsWith('\u00AD') || CJKS.test((prev?.text.slice(-1) ?? '') + r.text.charAt(0)) ? '' : ' ') : '') : inLine;
       /* (one space where two pieces each bring one) */
       if (((prev?.text ?? '') + join).endsWith(' ') && sp.text.startsWith(' ')) sp.text = sp.text.trimStart();
+      /* (a space drawn on the far side of a Latin word that touches the next piece of it, in a right-to-left line: "X1"
+         as PDFBrick writes it) */
+      if (exact && rtl(l) && prev && !join && prev.text.endsWith(' ') && gap < r.fontSize * 0.1 && gap > -r.fontSize * 0.5 && /[A-Za-z0-9] $/.test(prev.text) && /^[A-Za-z0-9]/.test(sp.text)) prev.text = prev.text.trimEnd();
       if (prev && prev.link === sp.link && prev.bold === sp.bold && prev.italic === sp.italic && prev.color === sp.color && Math.abs(prev.size - sp.size) < 0.3 && prev.font === sp.font) prev.text += join + sp.text;
       else { if (prev && join) prev.text += join; spans.push(sp); }
     }));
