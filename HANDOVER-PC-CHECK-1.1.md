@@ -30,8 +30,13 @@ npm test
 cd src-tauri
 cargo test
 cd ..
+pip install Pillow
+python src-tauri/windows/make_card.py src-tauri/windows/card VERSION
 npx tauri build
 ```
+
+`make_card.py` draws the installer's pictures, which are not in the repository; VERSION is the one in
+`src-tauri/tauri.conf.json`. CI runs it too.
 
 The installer lands in `src-tauri\target\release\bundle\nsis\`. It is unsigned: Smart App Control or SmartScreen may
 block it on this PC, which is expected here (signing is a separate step).
