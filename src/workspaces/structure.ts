@@ -19,7 +19,7 @@ const PICTURE: Record<string, string> = { '/DCTDecode': 'JPEG', '/JPXDecode': 'J
  *  filters only for a small stream. */
 function decodeCapped(o: PDFRawStream, filters: string[]): { bytes: Uint8Array; cut: boolean } {
   const raw = o.contents;
-  if (filters.length === 1 && filters[0] === '/FlateDecode' && !o.dict.get(PDFName.of('DecodeParms'))) {
+  if (filters.length === 1 && filters[0] === '/FlateDecode') {
     const parts: Uint8Array[] = []; let n = 0, cut = false;
     /* PDF's Flate has the zlib wrapper; a few makers leave it out */
     const Kind = (raw[0] & 0x0F) === 8 && ((raw[0] << 8) | raw[1]) % 31 === 0 ? Unzlib : Inflate;
@@ -29,7 +29,10 @@ function decodeCapped(o: PDFRawStream, filters: string[]): { bytes: Uint8Array; 
     const out = new Uint8Array(n); let at = 0; for (const p of parts) { out.set(p, at); at += p.length; }
     return { bytes: out, cut };
   }
-  if (raw.length > 256 << 10) throw new Error(t('too large to unpack here'));
+  /* other filters and chains are unpacked whole, so only a stream small enough that its worst case stays small:
+     LZW can grow a thousand times and more, Flate in a chain about a thousand times, the others a hundred at most */
+  const most = filters.includes('/LZWDecode') ? 8 << 10 : filters.includes('/FlateDecode') ? 16 << 10 : 256 << 10;
+  if (raw.length > most) throw new Error(t('too large to unpack here'));
   const all = decodePDFRawStream(o).decode();
   return { bytes: all.length > CAP ? all.subarray(0, CAP) : all, cut: all.length > CAP };
 }
@@ -130,7 +133,8 @@ export async function mountStructure(body: HTMLElement, still: () => boolean) {
         const { bytes, cut } = filters.length ? decodeCapped(o as PDFRawStream, filters) : { bytes: (o as PDFRawStream).contents, cut: false };
         const text = printable(bytes) ? new TextDecoder('latin1').decode(bytes.subarray(0, SHOW)) + (bytes.length > SHOW ? '\n…' : '') : dump(bytes);
         pre.textContent = `${printable(bytes) ? '' : `${t('Binary data, first bytes:')}\n`}${text}`;
-        det.querySelector('summary')!.textContent = `${t('Show the decoded content')} · ${cut ? t('more than {n} MB', { n: CAP >> 20 }) : tn(bytes.length, '{n} byte', '{n} bytes')}`;
+        const parms = filters.length === 1 && !!(o as PDFRawStream).dict.get(PDFName.of('DecodeParms'));
+        det.querySelector('summary')!.textContent = `${t('Show the decoded content')} · ${cut ? t('more than {n} MB', { n: CAP >> 20 }) : tn(bytes.length, '{n} byte', '{n} bytes')}${parms ? ` · ${t('before its predictor')}` : ''}`;
       } catch (err) { pre.textContent = t('could not be decoded: {why}', { why: (err as Error).message }); pre.classList.add('off'); }
     });
   };

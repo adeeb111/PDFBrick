@@ -12,7 +12,7 @@ import {
 import { pathOps } from './svgpath';
 import { EmbeddedFont, gidHex, withSpans } from '../text/embed';
 import type { Operation } from '../core/controller';
-import { t } from '../i18n/i18n';
+import { t, tn } from '../i18n/i18n';
 import { collectGarbage } from '../core/gc';
 import { sanitizePage, isEmpty, type DPage, type DBox, type DCover } from './model';
 import type { DrawState } from './store';
@@ -435,7 +435,7 @@ export function saveDrawingsOp(pages: Map<number, DPage>, mode: 'editable' | 'fl
       if (why) throw new Error(t('it was checked before saving and kept as it was ({why})', { why }));
       if (first.erased) {
         const kept = await build(false), covered = [...pages.keys()].filter(i => pages.get(i)!.covers?.some(c => c.erase));
-        if (await checkCandidate(kept.out, first.out, first.count, covered)) { void import('../app/dom').then(d => d.toast(t('The old words were left under the new ones on a page where taking them out would have changed how it looks.'))); return kept.out; }
+        if (await checkCandidate(kept.out, first.out, first.count, covered)) { void import('../app/dom').then(d => d.toast(tn(covered.length, 'Page {pages}: the old words are still in the file under the new ones, as taking them out would change how it looks. Redact removes them for good.', 'Pages {pages}: the old words are still in the file under the new ones, as taking them out would change how they look. Redact removes them for good.', { pages: covered.map(i => i + 1).join(', ') }), 'bad')); return kept.out; }
       }
       return first.out;
     },

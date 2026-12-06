@@ -21,6 +21,15 @@ describe('structure scan', () => {
     expect(s.replaced.has('4 0')).toBe(true);
     expect(s.earlier).toBeGreaterThan(0);
   });
+  it('a cross-reference stream that deletes an object packed in an object stream', () => {
+    const s = scan('xrefstm-free.pdf');
+    expect(s.saves).toBe(2);
+    expect(s.freed.has('5 0')).toBe(true);
+  });
+  it('text inside a stream that looks like an object start is not one', () => {
+    const b = new TextEncoder().encode('%PDF-1.4\n1 0 obj\n<< /Length 20 >>\nstream\n\n9 0 obj\n9 0 obj\nendstream\nendobj\nxref\n0 2\n0000000000 65535 f \n0000000009 00000 n \ntrailer\n<< /Size 2 >>\nstartxref\n80\n%%EOF\n');
+    expect(scanFile(b).earlier).toBe(0);
+  });
   it('object and cross-reference streams are found', () => {
     const kinds = scan('objstm.pdf').packed.map(p => p.kind).sort();
     expect(kinds).toEqual(['ObjStm', 'XRef']);

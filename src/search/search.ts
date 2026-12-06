@@ -7,6 +7,7 @@ import { drawings } from '../draw/store';
 import { drawingTexts } from '../draw/features';
 import { SPLIT, joinedWithMap } from './split-words';
 import { t as tr } from '../i18n/i18n';
+import { CAREFUL, carefulLines, linesText } from '../text/page-text';
 
 let runId = 0;
 const MAX_HITS = 2000;
@@ -95,6 +96,23 @@ export async function runSearch(only?: string) {
             const i = m.index ?? 0;
             if (!raw.slice(j.at[i], j.at[i + m[0].length - 1]).includes(SPLIT)) continue;
             mine.push(await hitAt(raw, j, i, m[0].length, p));
+          }
+        }
+        /* pages in the Indic scripts, Burmese and Khmer: the engine's text can repeat parts of words, so a word is
+           looked for in the lines read letter by letter, and its box is its share of the line's */
+        if (CAREFUL.test(s.query)) for (let p = 0; p < rev.pageCount && hits.length + mine.length < MAX_HITS; p++) {
+          const raw = await renderer.pageText(d.id, p).catch(() => '');
+          if (!CAREFUL.test(raw)) continue;
+          const lines = await carefulLines(d.id, p);
+          if (!lines) continue;
+          const found = lines.flatMap(l => [...l.text.matchAll(plainRe)].map(m => ({ l, i: m.index ?? 0, n: m[0].length })));
+          if (!found.length) continue;
+          for (let k = mine.length - 1; k >= 0; k--) if (mine[k].page === p) mine.splice(k, 1);
+          const all = linesText(lines);
+          for (const { l, i, n } of found) {
+            const at = all.indexOf(l.text.trim()), len = Math.max(1, l.text.length);
+            mine.push({ docId: d.id, page: p, before: words(all.slice(Math.max(0, at + i - 60), at + i), -5), match: l.text.slice(i, i + n), after: words(all.slice(at + i + n, at + i + n + 60), 5),
+              rects: [{ x: l.x + (l.w * i) / len, y: l.y, w: (l.w * n) / len, h: l.h }] });
           }
         }
         mine.sort((a, b) => a.page - b.page);

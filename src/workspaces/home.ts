@@ -468,6 +468,13 @@ async function textLayer(pg: HTMLElement, docId: string, revId: number, i: numbe
   let runs = runCache.get(ck);
   if (!runs) {
     runs = (await renderer.textRuns(docId, i).catch(() => [])).filter(r => r.text.trim() && r.rect.size.width > 0 && r.rect.size.height > 0);
+    /* in the Indic scripts, Burmese and Khmer the engine's pieces can repeat parts of words: whole lines read letter
+       by letter instead, so a selection copies the words as they read */
+    const P = await import('../text/page-text');
+    if (runs.some(r => P.CAREFUL.test(r.text))) {
+      const lines = await P.carefulLines(docId, i);
+      if (lines) runs = lines.filter(l => l.text.trim() && l.w > 0 && l.h > 0).map(l => ({ ...runs![0], text: l.text, rect: { origin: { x: l.x, y: l.y }, size: { width: l.w, height: l.h } }, fontSize: l.size }));
+    }
     runCache.set(ck, runs);
     if (runCache.size > 80) runCache.delete(runCache.keys().next().value!);
   }
