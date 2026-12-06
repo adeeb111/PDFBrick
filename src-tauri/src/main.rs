@@ -1,6 +1,8 @@
 // Hides the console window on Windows release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod mcp;
+mod ai;
 mod cli;
 mod audience;
 mod files;
@@ -15,6 +17,8 @@ fn main() {
     // pdfbrick run TOOL …, pdfbrick tools, pdfbrick help: a run with no window (cli.rs); anything else is the app
     // args_os: a file name Windows can hold but UTF-8 cannot (a lone surrogate) must not crash the start
     let args: Vec<String> = std::env::args_os().map(|a| a.to_string_lossy().into_owned()).collect();
+    // pdfbrick mcp: an MCP server for AI apps on this PC, over stdin and stdout (mcp.rs); no window
+    if args.get(1).map(String::as_str) == Some("mcp") { mcp::serve(); }
     let job = match cli::parse(&args) {
         cli::Parsed::App => None,
         cli::Parsed::Usage(text, code) => if code == 0 { cli::finish(&text, "", 0) } else { cli::finish("", &format!("{text}\n"), code) },
@@ -86,7 +90,7 @@ fn main() {
         // the app's commands answer the main window only: another window (the audience's in presenter view, a print
         // preview) can call none of them
         .invoke_handler({
-            let handler: Box<dyn Fn(tauri::ipc::Invoke) -> bool + Send + Sync> = Box::new(tauri::generate_handler![fonts::list_system_fonts, fonts::read_font, office::office_to_pdf, files::startup_paths, files::read_file, files::file_key, files::pick_files, files::import_recent, files::context_menu, files::open_link, files::pdf_reader, files::open_pdf_link, files::show_in_folder, files::save_to, files::save_as, files::pick_save, files::save_picked, files::forget_pick, audience::open_audience, audience::close_audience, files::read_stamp, files::file_stamp, files::file_owner, files::claim_file, files::release_file, files::save_beside, watch::pick_watch_folder, watch::list_watch_folder, watch::read_watch_file, watch::write_watch_file, watch::file_away, watch::forget_watch_folder, index::search_folders, index::add_search_folder, index::remove_search_folder, index::list_search_files, index::read_search_file, print::list_printers, print::list_jobs, print::cancel_job, print::print_pdf, scan::scan_page, cli::cli_input, cli::cli_output, cli::cli_done]);
+            let handler: Box<dyn Fn(tauri::ipc::Invoke) -> bool + Send + Sync> = Box::new(tauri::generate_handler![fonts::list_system_fonts, fonts::read_font, office::office_to_pdf, files::startup_paths, files::read_file, files::file_key, files::pick_files, files::import_recent, files::context_menu, files::open_link, files::pdf_reader, files::open_pdf_link, files::show_in_folder, ai::ai_save_key, ai::ai_has_key, ai::ai_request, ai::ai_exe_path, files::save_to, files::save_as, files::pick_save, files::save_picked, files::forget_pick, audience::open_audience, audience::close_audience, files::read_stamp, files::file_stamp, files::file_owner, files::claim_file, files::release_file, files::save_beside, watch::pick_watch_folder, watch::list_watch_folder, watch::read_watch_file, watch::write_watch_file, watch::file_away, watch::forget_watch_folder, index::search_folders, index::add_search_folder, index::remove_search_folder, index::list_search_files, index::read_search_file, print::list_printers, print::list_jobs, print::cancel_job, print::print_pdf, scan::scan_page, cli::cli_input, cli::cli_output, cli::cli_done]);
             move |invoke: tauri::ipc::Invoke| {
                 if invoke.message.webview().label() == "main" { handler(invoke) }
                 else { invoke.resolver.reject("Not allowed from this window."); true }

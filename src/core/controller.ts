@@ -19,6 +19,15 @@ export interface Operation {
   pageMap?: (count: number) => number[];
 }
 
+/* changes that leave every page looking as it did */
+const SAME_LOOK = new Set(['attach', 'bookmarks', 'page-labels', 'metadata', 'properties', 'size-tidy', 'size-thumbs', 'size-attach']);
+/** The pages a change keeps, as [old, new], and how many pages it leaves; null for a change that may change the look. */
+function pairsOf(op: Operation, count: number): { pairs: [number, number][]; count: number } | null {
+  if (SAME_LOOK.has(op.kind)) return { pairs: [...Array(count).keys()].map(i => [i, i] as [number, number]), count };
+  if (op.pageMap) { const m = op.pageMap(count), pairs = m.map((j, i) => [i, j] as [number, number]).filter(([, j]) => j >= 0); return { pairs, count: new Set(pairs.map(p => p[1])).size }; }
+  return null;
+}
+
 export interface Revision {
   id: number;
   label: string;
@@ -194,6 +203,11 @@ export class DocumentController {
   }
 
   /** Runs an operation on a copy, validates it, then commits it as one undo step. */
+  /** Changes whose result must look as before, page for page, are drawn and compared before they are kept (set by
+   *  the app, which has a page renderer; not in tests). */
+  private changeCheck: ((before: Uint8Array, after: Uint8Array, pages: number, pairs: [number, number][]) => Promise<string | null>) | null = null;
+  useChangeCheck(f: NonNullable<DocumentController['changeCheck']>) { this.changeCheck = f; }
+
   async apply(docId: string, op: Operation): Promise<Revision> {
     const d = this.get(docId);
     if (this.busy.has(docId)) throw new OperationError(t('Another change to this document is still running.'));
@@ -207,7 +221,16 @@ export class DocumentController {
       const { out, pageCount } = await withTimeout(async signal => {
         const out = await op.run(base.bytes.slice(), signal);
         stopIfAborted(signal);
-        return { out, pageCount: await validatePdf(out) };
+        const pageCount = await validatePdf(out);
+        /* checked before it is kept: a change that should leave the look alone (properties, bookmarks, attachments,
+           tidying) or only move or remove pages has each page it keeps drawn and compared with where it came from */
+        const pairs = this.changeCheck && !sameBytes(out, base.bytes) ? pairsOf(op, base.pageCount) : null;
+        if (pairs) {
+          const why = await this.changeCheck!(base.bytes, out, pairs.count, pairs.pairs);
+          stopIfAborted(signal);
+          if (why) throw new OperationError(t('{label}: checked before keeping it, and left as it was ({why}).', { label: op.label, why }));
+        }
+        return { out, pageCount };
       }, this.limits.operationTimeoutMs, op.label, p => this.track(p));
       // The document may have been closed while the operation ran.
       if (!this.docs.has(docId)) throw new OperationError(t('The document was closed before the change finished.'));

@@ -13,6 +13,7 @@ describe('structure scan', () => {
     const s = scan('lin.pdf');
     expect(s.saves).toBe(1);
     expect(s.hints.size).toBe(1);
+    expect(s.versions).toEqual([]);
   });
   it('an incremental update: two saves, a deleted object, a changed one', () => {
     const s = scan('incr.pdf');
@@ -20,6 +21,7 @@ describe('structure scan', () => {
     expect(s.freed.has('5 0')).toBe(true);
     expect(s.replaced.has('4 0')).toBe(true);
     expect(s.earlier).toBeGreaterThan(0);
+    expect(s.versions.length).toBe(1);
   });
   it('a cross-reference stream that deletes an object packed in an object stream', () => {
     const s = scan('xrefstm-free.pdf');
@@ -34,4 +36,9 @@ describe('structure scan', () => {
     const kinds = scan('objstm.pdf').packed.map(p => p.kind).sort();
     expect(kinds).toEqual(['ObjStm', 'XRef']);
   });
+});
+
+describe('saves with something after the last one', () => {
+  it('padding after the last %%EOF', () => { const s = scan('nulpad.pdf'); expect(s.saves).toBe(2); expect(s.versions.length).toBe(1); });
+  it('a save cut short: the complete ones are still found', () => { const s = scan('broken.pdf'); expect(s.saves).toBe(2); expect(s.versions.length).toBeGreaterThan(0); });
 });

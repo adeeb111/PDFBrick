@@ -11,7 +11,7 @@ import { toolById } from '../tools/registry';
 import { PAGE_SHAPE_TOOLS as PAGE_SHAPE } from '../app/pageshape';
 
 /** Tools that are a window to work in (drag, place, compare side by side), not a step to script. */
-export const INTERACTIVE = new Set(['form-studio', 'organize', 'screenshots', 'workflow', 'redact', 'compare', 'annotate', 'sign', 'compare-forms', 'fill-many', 'factory', 'print-files', 'photo-map', 'crop']);
+export const INTERACTIVE = new Set(['form-studio', 'organize', 'screenshots', 'workflow', 'redact', 'compare', 'annotate', 'sign', 'compare-forms', 'fill-many', 'form-data', 'factory', 'print-files', 'photo-map', 'crop']);
 
 export interface Output { name: string; bytes: Uint8Array; type?: string }
 export interface Result {

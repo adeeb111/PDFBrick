@@ -1,7 +1,7 @@
 // Page operations built on pdf-lib. Each returns an Operation for the controller,
 // so nothing here touches document state directly.
 
-import { PDFDocument, PDFName, PDFDict, PDFArray, PDFNumber, degrees } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFDict, PDFArray, PDFNumber, degrees, type PDFPage } from 'pdf-lib';
 import type { Operation } from './controller';
 import { OperationError, stopIfAborted } from './controller';
 import { carryAlong, readOutline, moveOutline, writeOutline, readLabels, writeLabels } from './carry';
@@ -102,12 +102,24 @@ export function reorder(order: number[], label = t('Reordered pages')): Operatio
       // the same order: the file as it is, so the change is no undo step and leaves the file saved
       if (order.every((p, i) => p === i)) return bytes;
       const pages = doc.getPages();
+      pinInherited(pages);
       for (let i = n - 1; i >= 0; i--) doc.removePage(i);
       for (const i of order) doc.addPage(pages[i]);
       relabel(doc, order);
       return doc.save();
     },
   };
+}
+
+/** A page's turn, size, crop and resources written on the page itself where it takes them from a page group above
+ *  it: moved out of that group, it keeps them. */
+export function pinInherited(pages: PDFPage[]) {
+  for (const p of pages) for (const k of ['Rotate', 'MediaBox', 'CropBox', 'Resources']) {
+    const key = PDFName.of(k);
+    if (p.node.get(key)) continue;
+    const v = p.node.getInheritableAttribute(key);
+    if (v) p.node.set(key, v);
+  }
 }
 
 /** Page labels (i, ii, 1, 2 …) are kept by page position: after a new order each page keeps the label it had, so

@@ -9,10 +9,11 @@ import { controller } from '../app/state';
 import { SHORTCUTS } from '../app/shortcuts';
 import { OCR_LANGS } from '../tools/optimize/ocr-langs';
 import { row } from '../ui/rows';
+import { intelligenceHtml, wireIntelligence } from '../ai/settings-ui';
 
 let root: HTMLElement;
 // one page, read top to bottom; the list on the left goes to each part
-const sections = (): [id: string, name: string][] => [['appearance', t('Appearance')], ['view', t('View and packs')], ['opening', t('Opening and saving')], ['search', t('Search')], ['privacy', t('Privacy and data')], ['performance', t('Performance')], ['ocr', t('OCR languages')], ['keys', t('Keyboard shortcuts')], ['about', t('About and licences')]];
+const sections = (): [id: string, name: string][] => [['appearance', t('Appearance')], ['view', t('View and packs')], ['opening', t('Opening and saving')], ['search', t('Search')], ['privacy', t('Privacy and data')], ['intelligence', t('Intelligence')], ['performance', t('Performance')], ['ocr', t('OCR languages')], ['keys', t('Keyboard shortcuts')], ['about', t('About and licences')]];
 const desktop = () => '__TAURI_INTERNALS__' in window;
 
 /** The OCR reader's language codes as the language tags Intl knows. */
@@ -181,9 +182,11 @@ function draw() {
         : `<p class="hint">${esc(t('Searching folders on your PC is in the PDFBrick Windows app. Here, {key} finds words in the files you have open.', { key: 'Ctrl+F' }))}</p>`}
 
       <h1 class="packs-h" id="set-privacy">${esc(t('Privacy and data'))}</h1>
-      <p class="hint packs-hint">${esc(t('Nothing leaves this computer: no account, no uploads, no tracking. This is what PDFBrick keeps on it, and each can be cleared.'))} <button class="linkbtn" data-privacy>${esc(t('Privacy policy'))}</button></p>
+      <p class="hint packs-hint">${esc(state.prefs.aiMode === 'connected' ? t('No account, no uploads, no tracking. Only text you send to your AI provider leaves this computer, after you see it (Intelligence, below). This is what PDFBrick keeps on it, and each can be cleared.') : t('Nothing leaves this computer: no account, no uploads, no tracking. This is what PDFBrick keeps on it, and each can be cleared.'))} <button class="linkbtn" data-privacy>${esc(t('Privacy policy'))}</button></p>
       <div class="kept">${KEPT.filter(k => desktop() || !['index', 'watches', 'pinned'].includes(k.id)).map(k => `<div class="pack"><div><p class="lbl">${esc(t(k.name))}</p><p class="hint">${esc(t(k.what))}</p></div><button class="secondary press" data-clear="${k.id}">${esc(t('Clear'))}</button></div>`).join('')}
         <div class="pack"><div><p class="lbl">${esc(t('All settings'))}</p><p class="hint">${esc(t('Every choice on this page back to how PDFBrick starts. Files, Recent and pinned files are kept.'))}</p></div><button class="secondary press" data-resetall>${esc(t('Reset'))}</button></div></div>
+
+      ${intelligenceHtml()}
 
       <h1 class="packs-h" id="set-performance">${esc(t('Performance'))}</h1>
       <div><p class="lbl">${esc(t('Undo history'))}</p><p class="hint">${esc(t('How many earlier versions of each open file are kept for undo. Low memory keeps half, for a PC that slows down with large PDFs. The original and the last saved version are always kept. Open files take {size} now.', { size: mb(controller.memoryUsed()) }))}</p>
@@ -203,4 +206,5 @@ function draw() {
         : t('PDFBrick {version}, tester build ({build}), not the published release. Free and open source under the Apache 2.0 licence. Mention the build when you report a problem.', { version: __APP_VERSION__, build: __APP_BUILD__ }))}</p>
       <div class="about-line">${desktop() ? `<button class="lnk" data-update>${esc(t('Check for updates'))}</button>` : ''}<button class="lnk" data-news>${esc(t("What's new"))}</button><button class="lnk" data-limits>${esc(t('Known limits'))}</button><button class="lnk" data-report>${esc(t('Report a problem'))}</button><button class="lnk" data-learn>${esc(t('Learn PDFBrick'))}</button><button class="lnk" data-url="https://github.com/adeeb111/PDFBrick/blob/main/LICENSE">${esc(t('Licence'))}</button><button class="lnk" data-url="https://github.com/adeeb111/PDFBrick/blob/main/THIRD-PARTY-NOTICES.md">${esc(t('Third-party notices'))}</button></div>
     </div></main></div>`;
+  wireIntelligence(root, renderSettings);
 }

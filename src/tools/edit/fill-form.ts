@@ -15,6 +15,8 @@ export async function run(ctx: ToolContext) {
   const fields = (await formFields(bytes)).filter(f => !f.readOnly || rules[f.name]?.calc);
   if (!fields.length) {
     // a form of only signature fields is not empty: those are signed, not typed into
+    const X = await import('../../forms/xfa');
+    if (X.xfaKind(await M.load(bytes)) === 'dynamic') { ctx.toast(t('This is a dynamic XFA form: only Adobe Acrobat and Reader can fill it in. Form answers in and out can save the answers it holds.'), 'bad'); return; }
     const sigs = await signatureFields(bytes);
     ctx.toast(sigs ? (sigs === 1 ? t('This PDF has only a signature field, which are signed rather than filled in: use Sign. Form Studio adds fields to fill in.') : t('This PDF has only {n} signature fields, which are signed rather than filled in: use Sign. Form Studio adds fields to fill in.', { n: sigs })) : t('This PDF has no fields to fill in. Form Studio, or Make a fillable form, adds them.'), 'bad');
     return;
@@ -62,13 +64,14 @@ export async function run(ctx: ToolContext) {
     for (const [n, r] of Object.entries(rules)) if (r.decimals !== undefined && answers[n] !== undefined && answers[n] !== '') answers[n] = E.toNum(answers[n]).toFixed(r.decimals);
     // tried first: when no answer changes, the file is left as it was (no unsaved change, no empty Undo step)
     const cur = ctx.controller.current(id).bytes, first = await fillForm(cur, answers, Object.keys(formulas));
-    let n = first.changed, skipped: string[] = first.skipped, undrawn: string[] = first.undrawn;
-    if (n) await ctx.controller.apply(id, { kind: 'fill-form', label: t('Filled in the form'), run: async b => { if (b === cur) return first.bytes; const r = await fillForm(b, answers, Object.keys(formulas)); n = r.changed; skipped = r.skipped; undrawn = r.undrawn; return r.bytes; } });
+    let n = first.changed, skipped: string[] = first.skipped, undrawn: string[] = first.undrawn, plain = first.plain;
+    if (n) await ctx.controller.apply(id, { kind: 'fill-form', label: t('Filled in the form'), run: async b => { if (b === cur) return first.bytes; const r = await fillForm(b, answers, Object.keys(formulas)); n = r.changed; skipped = r.skipped; undrawn = r.undrawn; plain = r.plain; return r.bytes; } });
     const names = skipped.slice(0, 5).join(', ');
     const left = skipped.length ? ` ${skipped.length > 5 ? t('Not filled, the field could not take the answer: {names} and {more} more.', { names, more: skipped.length - 5 }) : t('Not filled, the field could not take the answer: {names}.', { names })}` : '';
     /* answers no font here can draw in full (Korean with Arabic in one field): saved, but some readers show the box empty */
     const blank = n && undrawn.length ? ` ${t('Some PDF readers may show these empty: {names}.', { names: undrawn.slice(0, 5).join(', ') })}` : '';
-    ctx.toast((n ? tn(n, 'Filled in {n} field. Undo takes the answers back out.', 'Filled in {n} fields. Undo takes the answers back out.') : t('Nothing changed: the answers were already there.')) + left + blank, skipped.length || blank ? 'bad' : undefined);
+    const xfa = plain ? ` ${t('Its XFA part was taken out, so every reader shows these answers.')}` : '';
+    ctx.toast((n ? tn(n, 'Filled in {n} field. Undo takes the answers back out.', 'Filled in {n} fields. Undo takes the answers back out.') : t('Nothing changed: the answers were already there.')) + xfa + left + blank, skipped.length || blank ? 'bad' : undefined);
     return;
   }
   // after six tries: say why, in the words that fit (answers still missing, or fields that keep changing)
