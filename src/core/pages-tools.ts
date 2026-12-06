@@ -58,7 +58,7 @@ export async function fillForm(bytes: Uint8Array, values: Record<string, string>
     if (v === undefined || (f.isReadOnly() && !locked.includes(name))) continue;
     try {
       if (f instanceof PDFTextField) { if ((f.getText() ?? '') !== v) { f.setText(v || undefined); changed++; } }
-      else if (f instanceof PDFCheckBox) { const own = (() => { try { return [f.acroField.getOnValue()?.decodeText()].filter((x): x is string => !!x); } catch { return []; } })(); const on = /^(yes|true|on|1|x|checked)$/i.test(v.trim()) || own.includes(v.trim()); if (on !== f.isChecked()) { if (on) f.check(); else f.uncheck(); changed++; } }
+      else if (f instanceof PDFCheckBox) { const own = (() => { try { return [f.acroField.getOnValue()?.decodeText()].filter((x): x is string => !!x); } catch { return []; } })(); const on = /^(yes|true|on|1|x|checked)$/i.test(v.trim()) || own.some(o => o.toLowerCase() === v.trim().toLowerCase()); if (on !== f.isChecked()) { if (on) f.check(); else f.uncheck(); changed++; } }
       else if (f instanceof PDFDropdown || f instanceof PDFOptionList) {
         // a list where several can be chosen takes them one per line
         const items = v ? choiceItems(f, v) : [];
@@ -144,12 +144,14 @@ function autoMultiline(f: unknown, font: Parameters<PDFTextField['defaultUpdateA
   const r = ws[0].getRectangle(), text = f.getText() ?? '', W = Math.max(1, r.width - 4), H = Math.max(1, r.height - 4);
   /* the largest size from 12 pt down whose wrapped lines fit the box's height (4 pt when nothing fits) */
   /* lines counted by words (pdf-lib's own layout takes seconds over a long note, so it is run once, to draw) */
+  /* (each word is measured once, at 1 pt: widths grow with the size) */
+  const paras = text.split(/\r\n|\r|\n/).map(p => p.split(' ').map(w => font.widthOfTextAtSize(w, 1000) / 1000)), gap = font.widthOfTextAtSize(' ', 1000) / 1000;
   const fits = (size: number) => {
-    const space = font.widthOfTextAtSize(' ', size);
+    const space = gap * size;
     let lines = 0;
-    for (const para of text.split(/\r\n|\r|\n/)) {
+    for (const para of paras) {
       lines++; let left = W;
-      for (const w of para.split(' ')) { const ww = font.widthOfTextAtSize(w, size); if (ww > left && left < W) { lines++; left = W; } left -= ww + space; }
+      for (const w of para) { const ww = w * size; if (ww > left && left < W) { lines++; left = W; } left -= ww + space; }
     }
     return lines * font.heightAtSize(size) * 1.2 <= H;
   };
@@ -241,10 +243,10 @@ export async function stamp(bytes: Uint8Array, opt: { word: string; color: strin
 /** Light text on dark pages for reading at night: every colour is inverted (white paper turns black, black text turns
  *  white) by a white layer in "difference" mode over each page. Text stays text: it can still be searched and copied. */
 export async function darkCopy(bytes: Uint8Array): Promise<Uint8Array> {
-  const doc = await load(bytes);
+  let doc = await load(bytes);
   // form fields and comments sit on top of the page and would stay light: they are drawn into the page first, so
   // they turn dark with it (links stay links). This is a reading copy; the original keeps them as they are.
-  try { const form = doc.getForm(); if (form.getFields().length) form.flatten({ updateFieldAppearances: true }); } catch { /* a form pdf-lib cannot read: its fields stay on top */ }
+  try { const form = doc.getForm(); if (form.getFields().length) form.flatten({ updateFieldAppearances: true }); } catch { /* a form pdf-lib cannot read: all its fields stay on top (read again: flattening can stop half way) */ doc = await load(bytes); }
   for (const page of doc.getPages()) bakeAnnotations(doc, page);
   for (const page of doc.getPages()) {
     const mb = page.getMediaBox();

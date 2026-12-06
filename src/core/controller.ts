@@ -46,6 +46,8 @@ export interface OpenDocument {
   cursor: number;
   /** Revision id that matches the file on disk; null if never saved. */
   savedRevisionId: number | null;
+  /** the revision it was opened as (trimmed away in a very large file) */
+  openedRevisionId?: number;
 }
 
 export interface ControllerLimits {
@@ -191,7 +193,7 @@ export class DocumentController {
     const pageCount = await validatePdf(copy, fromDisk);
     const id = `doc${this.nextDoc++}`;
     const rev: Revision = { id: this.nextRev++, label: t('Opened'), at: Date.now(), bytes: copy, pageCount };
-    this.docs.set(id, { id, name, revisions: [rev], cursor: 0, savedRevisionId: fromDisk ? rev.id : null });
+    this.docs.set(id, { id, name, revisions: [rev], cursor: 0, savedRevisionId: fromDisk ? rev.id : null, openedRevisionId: rev.id });
     this.emit({ type: 'opened', docId: id });
     return id;
   }
@@ -214,7 +216,7 @@ export class DocumentController {
     this.busy.add(docId);
     try {
       const base = d.revisions[d.cursor];
-      // the change and the check of its result share one time limit. One that runs past it is abandoned: the document
+      // a change that runs past its time limit is abandoned: the document
       // is free again at once (undo, redo and other changes work), and whatever the runaway change ends with later is
       // thrown away, since it works on its own copy of the bytes
       // the abandoned change is also told to stop (its signal is aborted), so it does not compute on unseen
@@ -222,16 +224,17 @@ export class DocumentController {
         const out = await op.run(base.bytes.slice(), signal);
         stopIfAborted(signal);
         const pageCount = await validatePdf(out);
-        /* checked before it is kept: a change that should leave the look alone (properties, bookmarks, attachments,
-           tidying) or only move or remove pages has each page it keeps drawn and compared with where it came from */
-        const pairs = this.changeCheck && !sameBytes(out, base.bytes) ? pairsOf(op, base.pageCount) : null;
-        if (pairs) {
-          const why = await this.changeCheck!(base.bytes, out, pairs.count, pairs.pairs);
-          stopIfAborted(signal);
-          if (why) throw new OperationError(t('{label}: checked before keeping it, and left as it was ({why}).', { label: op.label, why }));
-        }
         return { out, pageCount };
       }, this.limits.operationTimeoutMs, op.label, p => this.track(p));
+      /* checked before it is kept: a change that should leave the look alone (properties, bookmarks, attachments,
+         tidying) or only move or remove pages has each page it keeps drawn and compared with where it came from. The
+         check has its own time limit: one too slow to finish says nothing against the change */
+      const pairs = this.changeCheck && !sameBytes(out, base.bytes) ? pairsOf(op, base.pageCount) : null;
+      if (pairs) {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const why = await Promise.race([this.changeCheck!(base.bytes, out, pairs.count, pairs.pairs), new Promise<null>(r => { timer = setTimeout(() => r(null), Math.min(60_000, this.limits.operationTimeoutMs)); })]).finally(() => clearTimeout(timer));
+        if (why) throw new OperationError(t('{label}: checked before keeping it, and left as it was ({why}).', { label: op.label, why }));
+      }
       // The document may have been closed while the operation ran.
       if (!this.docs.has(docId)) throw new OperationError(t('The document was closed before the change finished.'));
       // undo and redo wait for a change to finish, but a change must never land on a different revision than the

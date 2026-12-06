@@ -91,6 +91,9 @@ export async function movePages(docId: string, op: Operation, map: (count: numbe
   /* the pages moved, so the drawings count as changed until saved */
   drawings.markUnsaved(docId);
   moved.set(after.id, snap());
+  /* (only the moves undo can still reach: the controller keeps about 30 versions) */
+  while (moved.size > 80) moved.delete(moved.keys().next().value as number);
+  for (const m of [putIn, notIn]) while (m.size > 400) m.delete(m.keys().next().value as number);
 }
 
 /** Time Machine: goes to another version of the file with the drawings that version has. Drawings not in the file yet
@@ -109,6 +112,16 @@ export async function goToVersion(docId: string, revisionId: number, office: boo
   const pages = await readDrawings(controller.current(docId).bytes);
   if (controller.current(docId).id === revisionId) drawings.load(docId, pages);
   return true;
+}
+
+/** The file as it is on screen: drawings and typing not put into it yet are in these bytes, and the document itself is
+ *  not changed. */
+export async function bytesOnScreen(docId: string): Promise<Uint8Array> {
+  const bytes = controller.current(docId).bytes;
+  if (!drawings.isDirty(docId)) return bytes;
+  const all = new Map(drawings.allPages(docId)), flow = flowFrame(all.get(0));
+  if (flow) { const [w, h] = flowSize(flow.flow); return (await documentOp(all, 'editable', { w, h })).run(bytes, new AbortController().signal); }
+  return saveDrawingsOp(all, 'editable', await layoutPages(all), []).run(bytes, new AbortController().signal);
 }
 
 export async function commitDrawings(docId: string, mode: 'editable' | 'flatten', quiet = false, asked = false): Promise<boolean> {

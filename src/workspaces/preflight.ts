@@ -33,6 +33,7 @@ export async function mountPreflight(body: HTMLElement, still: () => boolean) {
       case 'thin': return bad ? { title: t('Lines thinner than 0.25 pt'), what: t('They can vanish in print.') } : { title: t('No lines too thin to print') };
       case 'transparency': return { title: t('Transparency is used'), what: t('Modern printers handle it; very old ones may not.') };
       case 'trim': return bad ? { title: t('No trim box'), what: t('Printers that cut to size need it; others do not.') } : { title: t('Trim box set') };
+      case 'bleed': return { title: t('No bleed box'), what: t('Needed when colour or a picture runs to the edge of the page.') };
       case 'sizes': return { title: tn(c.n ?? 2, 'Pages of {n} size', 'Pages of {n} sizes'), what: t('Check the printer is set for this.') };
       case 'intent': return bad ? { title: t('No colour profile'), what: t('PDF/A needs one.'), fix: ['pdfa', t('Make a PDF/A copy')] } : { title: t('Colour profile set') };
       case 'pdfaid': return bad ? { title: t('Not marked as PDF/A'), fix: ['pdfa', t('Make a PDF/A copy')] } : { title: t('Marked as PDF/A') };
