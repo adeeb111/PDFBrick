@@ -8180,5 +8180,40 @@
   "The sheet is protected again.": "工作表已重新受到保护。",
   "That is not the sheet's password.": "这不是该工作表的密码。",
   "The sheet can be changed. Saved like this, the file has no protection: Data ▸ Protect sheet again puts it back.": "工作表现在可以更改。若就此保存，文件将没有保护：使用“数据 ▸ 重新保护工作表”可恢复。",
-  "Checking the password…": "正在检查密码…"
+  "Checking the password…": "正在检查密码…",
+  "(deleted field)": "（已删除的字段）",
+  "(empty)": "（空）",
+  "Continue": "继续",
+  "Try again": "重试",
+  "Currency or unit (for a Number or Amount field): $, EUR, %…": "货币或单位（用于数字或金额字段）：$、EUR、%…",
+  "How are the dates written?": "日期是如何书写的？",
+  "{example} in {field} is": "{field} 中的 {example} 表示",
+  "Merge the {n} that agree": "合并一致的 {n} 组",
+  "Not numbers, or in another currency": "不是数字，或为其他货币",
+  "The first 500 shown. A filter or Find narrows them.": "显示前 500 条。可用筛选或查找缩小范围。",
+  "They differ:": "它们不同：",
+  "This cell holds a picture or file from the database. It is kept as it is.": "此单元格包含数据库中的图片或文件，将保持原样。",
+  "This field has amounts in more than one currency or unit ({units}), so they were left as they are.": "此字段的金额使用了多种货币或单位（{units}），因此保持原样。",
+  "Your databases could not be read just now. They are still on this computer.": "暂时无法读取您的数据库。它们仍在这台电脑上。",
+  "the first {n} shown; all are in Sheets": "显示前 {n} 行；全部可在 Sheets 中查看",
+  "{field}: {kept} would stay, {lost} would go": "{field}：保留 {kept}，丢弃 {lost}",
+  "{name} (changed in this window)": "{name}（在此窗口中更改）",
+  "{name} could not be saved. Leave this window open: it is tried again with your next change.": "无法保存 {name}。请保持此窗口打开：下次更改时会重试。",
+  "{name} is saved, but the project did not get its new values.": "{name} 已保存，但项目未收到其新值。",
+  "{name} opened. These tables need a part of SQLite that is not here, and were left out: {tables}": "{name} 已打开。以下表需要此处没有的 SQLite 组件，已略过：{tables}",
+  "{name} was also changed in another window. Both are kept: yours is now {copy}.": "{name} 也在另一个窗口中被更改。两者均已保留：您的版本现为 {copy}。",
+  "{text} is not a date. Write it like 2026-12-31.": "{text} 不是日期。请按 2026-12-31 的格式书写。",
+  "{total} of {field}": "{field} 的{total}",
+  "it is not a SQLite database": "它不是 SQLite 数据库",
+  "its pictures and files add up to more than {n} MB": "其图片和文件总计超过 {n} MB",
+  "{table} has {n} records; a table here holds up to {max}. Nothing was brought in.": "{table} 有 {n} 条记录；此处每个表最多 {max} 条。未导入任何内容。",
+  "{n} filter on that field was removed too. Ctrl+Z brings both back.|{n} filters on that field were removed too. Ctrl+Z brings them back.": {
+    "other": "该字段上的 {n} 个筛选也已移除。按 Ctrl+Z 可恢复。"
+  },
+  "{n} value is not a number, or is in another currency, and is not in the total.|{n} values are not numbers, or are in another currency, and are not in the totals.": {
+    "other": "{n} 个值不是数字或为其他货币，未计入总计。"
+  },
+  "{n} value left out|{n} values left out": {
+    "other": "{n} 个值未计入"
+  }
 }

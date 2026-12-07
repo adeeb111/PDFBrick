@@ -10,7 +10,9 @@ const X = '<path d="M6 6l12 12M18 6 6 18"/>', PLUS = '<path d="M12 5v14M5 12h14"
 const OPS: Op[] = ['contains', 'is', 'isnot', 'notcontains', 'gt', 'lt', 'empty', 'notempty'];
 const opName = (o: Op) => ({ is: t('is'), isnot: t('is not'), contains: t('contains'), notcontains: t('does not contain'), gt: t('is more than'), lt: t('is less than'), empty: t('is empty'), notempty: t('is not empty') })[o];
 const aggName = (a: Agg) => ({ count: t('Count'), sum: t('Sum'), avg: t('Average'), min: t('Smallest'), max: t('Largest') })[a];
-const fmt = (v: string | number) => (typeof v === 'number' ? v.toLocaleString(locale(), { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 }) : v);
+const fmt = (v: string | number) => (typeof v === 'number' ? v.toLocaleString(locale(), { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 6 }) : v);
+const words: M.Words = { get count() { return t('Count'); }, of: (fn, field) => t('{total} of {field}', { total: aggName(fn), field }), get empty() { return t('(empty)'); } };
+const leftOut = (r: M.Result) => (r.skipped ? `<p class="hint dbout">${esc(tn(r.skipped, '{n} value is not a number, or is in another currency, and is not in the total.', '{n} values are not numbers, or are in another currency, and are not in the totals.'))}</p>` : '');
 
 /** A window: its body is drawn by draw(); clicks and changes go to on(); Escape or the backdrop closes it. */
 function windowOf(title: string, cls: string, draw: (el: HTMLElement) => void, on: (e: Event, close: () => void, redraw: () => void) => void) {
@@ -31,7 +33,7 @@ function windowOf(title: string, cls: string, draw: (el: HTMLElement) => void, o
 
 /** Bars beside numbers: a share of the largest. */
 function bars(labels: string[], vals: number[]): string {
-  const top = Math.max(1, ...vals.map(Math.abs));
+  const top = Math.max(...vals.map(Math.abs)) || 1;
   return `<div class="dbbars">${labels.map((l, i) => `<div class="dbbr"><span class="lab" title="${esc(l)}">${esc(l || '—')}</span><span class="bar"><i style="width:${Math.round((Math.abs(vals[i]) / top) * 100)}%"></i></span><b>${esc(fmt(vals[i]))}</b></div>`).join('')}</div>`;
 }
 
@@ -41,10 +43,10 @@ export async function queryPanel(base: Base, tableId: string, then: { saveView: 
   const tb = () => base.tables.find(x => x.id === q.table)!;
   const opts = (sel: string | undefined, none?: string, only?: (f: M.Field) => boolean) => `${none !== undefined ? `<option value="">${esc(none)}</option>` : ''}${tb().fields.filter(f => !only || only(f)).map(f => `<option value="${f.id}"${f.id === sel ? ' selected' : ''}>${esc(f.name)}</option>`).join('')}`;
   const nums = (f: M.Field) => f.type === 'number' || f.type === 'money';
-  let res: M.Result = M.runQuery(base, q);
+  let res: M.Result = M.runQuery(base, q, words);
   windowOf(t('Query'), 'dbquery', el => {
-    res = M.runQuery(base, q);
-    const numeric = res.rows.length && res.columns.length > 1 && typeof res.rows[0][res.columns.length - 1] === 'number';
+    res = M.runQuery(base, q, words);
+    const numeric = res.columns.length > 1 && res.rows.some(r => typeof r[res.columns.length - 1] === 'number');
     el.innerHTML = `<p class="hint">${esc(t('Pick a table, keep the records you want, and total them by a group. No SQL.'))}</p>
       <div class="dbq"><label>${esc(t('From'))}<select data-q="table">${base.tables.map(x => `<option value="${x.id}"${x.id === q.table ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
       <fieldset><legend>${esc(t('Where'))} ${q.filters.length > 1 ? `<select data-q="match"><option value="all"${q.match === 'all' ? ' selected' : ''}>${esc(t('all of these'))}</option><option value="any"${q.match === 'any' ? ' selected' : ''}>${esc(t('any of these'))}</option></select>` : ''}</legend>
@@ -53,7 +55,7 @@ export async function queryPanel(base: Base, tableId: string, then: { saveView: 
       <label>${esc(t('Group by'))}<select data-q="group">${opts(q.group, t('No grouping'), f => f.type !== 'long' && f.type !== 'check')}</select></label>
       <label>${esc(t('Show'))}<select data-q="agg">${(['count', 'sum', 'avg', 'min', 'max'] as Agg[]).map(a => `<option value="${a}"${a === q.aggs[0].fn ? ' selected' : ''}>${esc(aggName(a))}</option>`).join('')}</select></label>
       ${q.aggs[0].fn === 'count' ? '' : `<label>${esc(t('Of'))}<select data-q="aggf">${opts(q.aggs[0].field, undefined, nums) || `<option value="">${esc(t('Add a Number or Amount field first'))}</option>`}</select></label>`}</div>
-      <div class="dbqres"><p class="dbcount">${esc(tn(res.rows.length, '{n} row', '{n} rows'))}</p>
+      <div class="dbqres"><p class="dbcount">${esc(tn(res.rows.length, '{n} row', '{n} rows'))}${res.rows.length > 300 ? ` · ${esc(t('the first {n} shown; all are in Sheets', { n: 300 }))}` : ''}</p>${leftOut(res)}
         ${q.group && numeric ? bars(res.rows.slice(0, 40).map(r => String(r[0])), res.rows.slice(0, 40).map(r => Number(r[r.length - 1]) || 0)) : ''}
         <div class="dbscroll"><table class="dbt"><thead><tr>${res.columns.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${res.rows.slice(0, 300).map(r => `<tr>${r.map(v => `<td class="${typeof v === 'number' ? 'number' : ''}">${esc(fmt(v))}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>
       <div class="row">${q.filters.length && !q.group && q.table === tableId ? `<button class="secondary press" data-qview>${esc(t('Keep as a view'))}</button>` : ''}<span class="grow"></span><button class="primary press" data-qopen>${esc(t('Open in Sheets'))}</button></div>`;
@@ -84,12 +86,12 @@ export async function reportPanel(base: Base, tableId: string, open: (grid: (str
   const nums = tb.fields.filter(f => f.type === 'number' || f.type === 'money');
   let by = (tb.fields.find(f => f.type === 'select') ?? groups[0])?.id ?? '', of = nums[0]?.id ?? '', res: M.Result = { columns: [], rows: [] };
   windowOf(t('Report on {table}', { table: tb.name }), 'dbreport', el => {
-    const q: M.Query = { table: tableId, filters: [], match: 'all', group: by || undefined, aggs: [{ fn: 'count' }, ...(of ? [{ fn: 'sum' as Agg, field: of }] : [])], sort: [{ field: of ? '__1' : '__0', desc: true }] };
-    res = M.runQuery(base, q);
+    const q: M.Query & { largest: true } = { table: tableId, filters: [], match: 'all', group: by || undefined, aggs: [{ fn: 'count' }, ...(of ? [{ fn: 'sum' as Agg, field: of }] : [])], largest: true };
+    res = M.runQuery(base, q, words);
     const col = of ? 2 : 1, ofName = nums.find(f => f.id === of)?.name;
     el.innerHTML = `<div class="dbq"><label>${esc(t('By'))}<select data-r="by">${groups.map(f => `<option value="${f.id}"${f.id === by ? ' selected' : ''}>${esc(f.name)}</option>`).join('')}</select></label>
       <label>${esc(t('Total of'))}<select data-r="of"><option value="">${esc(t('Records (count)'))}</option>${nums.map(f => `<option value="${f.id}"${f.id === of ? ' selected' : ''}>${esc(f.name)}</option>`).join('')}</select></label></div>
-      ${res.rows.length ? `<h3>${esc(ofName ? t('{field}, by {group}', { field: ofName, group: tb.fields.find(f => f.id === by)?.name ?? '' }) : t('Records by {group}', { group: tb.fields.find(f => f.id === by)?.name ?? '' }))}</h3>${bars(res.rows.slice(0, 30).map(r => String(r[0])), res.rows.slice(0, 30).map(r => Number(r[col]) || 0))}${res.rows.length > 30 ? `<p class="hint">${esc(t('The 30 largest shown; all are in Sheets.'))}</p>` : ''}` : `<p class="hint">${esc(t('No records to report on.'))}</p>`}
+      ${leftOut(res)}${res.rows.length ? `<h3>${esc(ofName ? t('{field}, by {group}', { field: ofName, group: tb.fields.find(f => f.id === by)?.name ?? '' }) : t('Records by {group}', { group: tb.fields.find(f => f.id === by)?.name ?? '' }))}</h3>${bars(res.rows.slice(0, 30).map(r => String(r[0])), res.rows.slice(0, 30).map(r => Number(r[col]) || 0))}${res.rows.length > 30 ? `<p class="hint">${esc(t('The 30 largest shown; all are in Sheets.'))}</p>` : ''}` : `<p class="hint">${esc(t('No records to report on.'))}</p>`}
       <div class="row"><span class="grow"></span><button class="primary press" data-ropen>${esc(t('Open in Sheets'))}</button></div>`;
   }, (e, close, redraw) => {
     const el = e.target as HTMLElement;
@@ -102,24 +104,25 @@ export async function reportPanel(base: Base, tableId: string, open: (grid: (str
 /* ---------------------------------------------------------------- Duplicates */
 export async function dupsPanel(base: Base, tableId: string, merge: (groups: string[][]) => void) {
   const tb = structuredClone(base.tables.find(x => x.id === tableId)!), p = M.primary(tb);
-  const on = new Set([p.id]); let groups: M.Row[][] = [];
+  const on = new Set([p.id]); let groups: M.Row[][] = [], differ: ReturnType<typeof M.conflicts>[] = [];
+  const agree = () => differ.filter(d => !d.length).length;
   windowOf(t('Duplicates in {table}', { table: tb.name }), 'dbdups', el => {
-    groups = M.duplicates(tb, [...on], base);
+    groups = M.duplicates(tb, [...on]); differ = groups.map(g => M.conflicts(tb, g, base));
     el.innerHTML = `<fieldset class="dbq"><legend>${esc(t('Records are the same when these match'))}</legend><div class="dblinks">${tb.fields.filter(f => f.type !== 'link').map(f => `<label><input type="checkbox" data-df="${f.id}"${on.has(f.id) ? ' checked' : ''}>${esc(f.name)}</label>`).join('')}</div></fieldset>
       ${groups.length ? `<p class="dbcount">${esc(tn(groups.length, '{n} group of look-alikes', '{n} groups of look-alikes'))}</p>
-        <ol class="dbdlist">${groups.slice(0, 200).map((g, i) => `<li><div>${g.map((r, k) => `<span class="dbpill${k ? '' : ' keep'}">${esc(M.toText(p, r.v[p.id] ?? null, base) || '—')}</span>`).join('')}</div><small>${esc(tn(g.length, '{n} record', '{n} records'))}</small><button class="secondary press" data-dmerge="${i}">${esc(t('Merge into the first'))}</button></li>`).join('')}</ol>
-        <div class="row"><p class="hint grow">${esc(t('Merging keeps the first record, fills its empty fields from the others, and points their links at it. Ctrl+Z undoes it.'))}</p>${groups.length > 1 ? `<button class="primary press" data-dall>${esc(t('Merge all {n}', { n: groups.length }))}</button>` : ''}</div>`
+        <ol class="dbdlist">${groups.slice(0, 200).map((g, i) => `<li><div>${g.map((r, k) => `<span class="dbpill${k ? '' : ' keep'}">${esc(M.toText(p, r.v[p.id] ?? null, base) || '—')}</span>`).join('')}</div><small>${esc(tn(g.length, '{n} record', '{n} records'))}</small>${differ[i].length ? `<small class="dbout">${esc(t('They differ:'))} ${differ[i].map(d => esc(t('{field}: {kept} would stay, {lost} would go', { field: d.field.name, kept: d.kept, lost: d.lost.join(', ') }))).join(' · ')}</small>` : ''}<button class="secondary press" data-dmerge="${i}">${esc(t('Merge into the first'))}</button></li>`).join('')}</ol>
+        <div class="row"><p class="hint grow">${esc(t('Merging keeps the first record, fills its empty fields from the others, and points their links at it. Ctrl+Z undoes it.'))}</p>${agree() > 1 ? `<button class="primary press" data-dall>${esc(agree() === groups.length ? t('Merge all {n}', { n: groups.length }) : t('Merge the {n} that agree', { n: agree() }))}</button>` : ''}</div>`
       : `<p class="hint">${esc(t('No look-alikes on these fields.'))}</p>`}`;
   }, (e, _close, redraw) => {
     const el = e.target as HTMLElement;
     if (e.type === 'change' && el.dataset.df) { const id = el.dataset.df; if ((el as HTMLInputElement).checked) on.add(id); else if (on.size > 1) on.delete(id); else (el as HTMLInputElement).checked = true; redraw(); return; }
     if (e.type !== 'click') return;
     const one = el.closest<HTMLElement>('[data-dmerge]');
-    const todo = one ? [groups[Number(one.dataset.dmerge)]] : el.closest('[data-dall]') ? groups : [];
+    const todo = one ? [groups[Number(one.dataset.dmerge)]] : el.closest('[data-dall]') ? groups.filter((_, i) => !differ[i].length) : [];
     if (!todo.length) return;
     merge(todo.flat().length ? todo.map(g => g.map(r => r.id)) : []);
     /* the merged records leave this window's copy too, so it is redrawn without them */
-    const gone = new Set(todo.flatMap(g => g.slice(1).map(r => r.id))); tb.rows = tb.rows.filter(r => !gone.has(r.id));
+    tb.rows = todo.reduce((b, g) => M.merge(b, tableId, g.map(r => r.id)), { ...base, tables: base.tables.map(x => (x.id === tableId ? tb : x)) }).tables.find(x => x.id === tableId)!.rows;
     redraw();
   });
 }

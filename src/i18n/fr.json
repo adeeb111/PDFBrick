@@ -9262,5 +9262,46 @@
   "The sheet is protected again.": "La feuille est de nouveau protégée.",
   "That is not the sheet's password.": "Ce n’est pas le mot de passe de la feuille.",
   "The sheet can be changed. Saved like this, the file has no protection: Data ▸ Protect sheet again puts it back.": "La feuille peut être modifiée. Enregistré ainsi, le fichier n’a plus de protection : Données ▸ Protéger de nouveau la feuille la remet.",
-  "Checking the password…": "Vérification du mot de passe…"
+  "Checking the password…": "Vérification du mot de passe…",
+  "(deleted field)": "(champ supprimé)",
+  "(empty)": "(vide)",
+  "Continue": "Continuer",
+  "Try again": "Réessayer",
+  "Currency or unit (for a Number or Amount field): $, EUR, %…": "Devise ou unité (pour un champ Nombre ou Montant) : $, EUR, %…",
+  "How are the dates written?": "Comment les dates sont-elles écrites ?",
+  "{example} in {field} is": "{example} dans {field} signifie",
+  "Merge the {n} that agree": "Fusionner les {n} qui concordent",
+  "Not numbers, or in another currency": "Pas des nombres, ou dans une autre devise",
+  "The first 500 shown. A filter or Find narrows them.": "Les 500 premiers sont affichés. Un filtre ou Rechercher les réduit.",
+  "They differ:": "Ils diffèrent :",
+  "This cell holds a picture or file from the database. It is kept as it is.": "Cette cellule contient une image ou un fichier de la base de données. Il est gardé tel quel.",
+  "This field has amounts in more than one currency or unit ({units}), so they were left as they are.": "Ce champ contient des montants dans plusieurs devises ou unités ({units}) : ils ont été laissés tels quels.",
+  "Your databases could not be read just now. They are still on this computer.": "Vos bases de données n’ont pas pu être lues pour l’instant. Elles sont toujours sur cet ordinateur.",
+  "the first {n} shown; all are in Sheets": "les {n} premières affichées ; toutes sont dans Sheets",
+  "{field}: {kept} would stay, {lost} would go": "{field} : {kept} resterait, {lost} disparaîtrait",
+  "{name} (changed in this window)": "{name} (modifiée dans cette fenêtre)",
+  "{name} could not be saved. Leave this window open: it is tried again with your next change.": "{name} n’a pas pu être enregistrée. Laissez cette fenêtre ouverte : un nouvel essai aura lieu à votre prochaine modification.",
+  "{name} is saved, but the project did not get its new values.": "{name} est enregistrée, mais le projet n’a pas reçu ses nouvelles valeurs.",
+  "{name} opened. These tables need a part of SQLite that is not here, and were left out: {tables}": "{name} est ouverte. Ces tables demandent une partie de SQLite absente ici et ont été laissées de côté : {tables}",
+  "{name} was also changed in another window. Both are kept: yours is now {copy}.": "{name} a aussi été modifiée dans une autre fenêtre. Les deux sont gardées : la vôtre s’appelle maintenant {copy}.",
+  "{text} is not a date. Write it like 2026-12-31.": "{text} n’est pas une date. Écrivez-la comme 2026-12-31.",
+  "{total} of {field}": "{total} de {field}",
+  "it is not a SQLite database": "ce n’est pas une base de données SQLite",
+  "its pictures and files add up to more than {n} MB": "ses images et fichiers dépassent {n} Mo au total",
+  "{table} has {n} records; a table here holds up to {max}. Nothing was brought in.": "{table} contient {n} enregistrements ; une table en contient ici {max} au plus. Rien n’a été importé.",
+  "{n} filter on that field was removed too. Ctrl+Z brings both back.|{n} filters on that field were removed too. Ctrl+Z brings them back.": {
+    "one": "{n} filtre sur ce champ a aussi été supprimé. Ctrl+Z rétablit les deux.",
+    "many": "{n} filtres sur ce champ ont aussi été supprimés. Ctrl+Z les rétablit.",
+    "other": "{n} filtres sur ce champ ont aussi été supprimés. Ctrl+Z les rétablit."
+  },
+  "{n} value is not a number, or is in another currency, and is not in the total.|{n} values are not numbers, or are in another currency, and are not in the totals.": {
+    "one": "{n} valeur n’est pas un nombre, ou est dans une autre devise, et n’est pas dans le total.",
+    "many": "{n} valeurs ne sont pas des nombres, ou sont dans une autre devise, et ne sont pas dans les totaux.",
+    "other": "{n} valeurs ne sont pas des nombres, ou sont dans une autre devise, et ne sont pas dans les totaux."
+  },
+  "{n} value left out|{n} values left out": {
+    "one": "{n} valeur non comptée",
+    "many": "{n} valeurs non comptées",
+    "other": "{n} valeurs non comptées"
+  }
 }

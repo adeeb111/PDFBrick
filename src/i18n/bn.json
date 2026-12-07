@@ -8721,5 +8721,43 @@
   "The sheet is protected again.": "শিটটি আবার সুরক্ষিত।",
   "That is not the sheet's password.": "এটি শিটের পাসওয়ার্ড নয়।",
   "The sheet can be changed. Saved like this, the file has no protection: Data ▸ Protect sheet again puts it back.": "শিটটি এখন বদলানো যাবে। এভাবে সংরক্ষণ করলে ফাইলে সুরক্ষা থাকবে না: ডেটা ▸ শিটটি আবার সুরক্ষিত করুন দিয়ে ফিরিয়ে আনুন।",
-  "Checking the password…": "পাসওয়ার্ড যাচাই করা হচ্ছে…"
+  "Checking the password…": "পাসওয়ার্ড যাচাই করা হচ্ছে…",
+  "(deleted field)": "(মুছে ফেলা ক্ষেত্র)",
+  "(empty)": "(খালি)",
+  "Continue": "চালিয়ে যান",
+  "Try again": "আবার চেষ্টা করুন",
+  "Currency or unit (for a Number or Amount field): $, EUR, %…": "মুদ্রা বা একক (সংখ্যা বা পরিমাণ ক্ষেত্রের জন্য): $, EUR, %…",
+  "How are the dates written?": "তারিখগুলো কীভাবে লেখা?",
+  "{example} in {field} is": "{field}-এ {example} মানে",
+  "Merge the {n} that agree": "মিলে যাওয়া {n}টি একত্র করুন",
+  "Not numbers, or in another currency": "সংখ্যা নয়, বা অন্য মুদ্রায়",
+  "The first 500 shown. A filter or Find narrows them.": "প্রথম ৫০০টি দেখানো হচ্ছে। ফিল্টার বা খোঁজ দিয়ে কমান।",
+  "They differ:": "এগুলো আলাদা:",
+  "This cell holds a picture or file from the database. It is kept as it is.": "এই ঘরে ডেটাবেসের একটি ছবি বা ফাইল আছে। এটি যেমন আছে তেমনই থাকে।",
+  "This field has amounts in more than one currency or unit ({units}), so they were left as they are.": "এই ক্ষেত্রে একাধিক মুদ্রা বা এককে পরিমাণ আছে ({units}), তাই সেগুলো যেমন ছিল তেমনই রাখা হয়েছে।",
+  "Your databases could not be read just now. They are still on this computer.": "এই মুহূর্তে আপনার ডেটাবেসগুলো পড়া যায়নি। সেগুলো এই কম্পিউটারেই আছে।",
+  "the first {n} shown; all are in Sheets": "প্রথম {n}টি দেখানো হচ্ছে; সব Sheets-এ আছে",
+  "{field}: {kept} would stay, {lost} would go": "{field}: {kept} থাকবে, {lost} চলে যাবে",
+  "{name} (changed in this window)": "{name} (এই উইন্ডোতে বদলানো)",
+  "{name} could not be saved. Leave this window open: it is tried again with your next change.": "{name} সংরক্ষণ করা যায়নি। এই উইন্ডো খোলা রাখুন: আপনার পরের পরিবর্তনে আবার চেষ্টা হবে।",
+  "{name} is saved, but the project did not get its new values.": "{name} সংরক্ষিত হয়েছে, কিন্তু প্রকল্প নতুন মানগুলো পায়নি।",
+  "{name} opened. These tables need a part of SQLite that is not here, and were left out: {tables}": "{name} খোলা হয়েছে। এই টেবিলগুলোর জন্য SQLite-এর এমন অংশ লাগে যা এখানে নেই, তাই বাদ দেওয়া হয়েছে: {tables}",
+  "{name} was also changed in another window. Both are kept: yours is now {copy}.": "{name} অন্য একটি উইন্ডোতেও বদলানো হয়েছে। দুটিই রাখা হয়েছে: আপনারটি এখন {copy}।",
+  "{text} is not a date. Write it like 2026-12-31.": "{text} কোনো তারিখ নয়। 2026-12-31 এভাবে লিখুন।",
+  "{total} of {field}": "{field}-এর {total}",
+  "it is not a SQLite database": "এটি SQLite ডেটাবেস নয়",
+  "its pictures and files add up to more than {n} MB": "এর ছবি ও ফাইল মিলিয়ে {n} MB-এর বেশি",
+  "{table} has {n} records; a table here holds up to {max}. Nothing was brought in.": "{table}-এ {n}টি রেকর্ড আছে; এখানে একটি টেবিলে সর্বোচ্চ {max}টি থাকে। কিছু আনা হয়নি।",
+  "{n} filter on that field was removed too. Ctrl+Z brings both back.|{n} filters on that field were removed too. Ctrl+Z brings them back.": {
+    "one": "ওই ক্ষেত্রের {n}টি ফিল্টারও সরানো হয়েছে। Ctrl+Z চাপলে ফিরে আসবে।",
+    "other": "ওই ক্ষেত্রের {n}টি ফিল্টারও সরানো হয়েছে। Ctrl+Z চাপলে ফিরে আসবে।"
+  },
+  "{n} value is not a number, or is in another currency, and is not in the total.|{n} values are not numbers, or are in another currency, and are not in the totals.": {
+    "one": "{n}টি মান সংখ্যা নয় বা অন্য মুদ্রায়, তাই মোটে ধরা হয়নি।",
+    "other": "{n}টি মান সংখ্যা নয় বা অন্য মুদ্রায়, তাই মোটে ধরা হয়নি।"
+  },
+  "{n} value left out|{n} values left out": {
+    "one": "{n}টি মান ধরা হয়নি",
+    "other": "{n}টি মান ধরা হয়নি"
+  }
 }

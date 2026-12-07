@@ -27,7 +27,7 @@ describe('values', () => {
   });
   it('a table read from rows of text', () => {
     const b = shop(), bills = b.tables[1];
-    expect(bills.fields.map(f => f.type)).toEqual(['number', 'money', 'date', 'select', 'link']);
+    expect(bills.fields.map(f => f.type)).toEqual(['text', 'money', 'date', 'select', 'link']);
     expect(bills.rows[1].v[field(bills, 'Date').id]).toBe('2026-10-30');
     expect(toText(field(bills, 'Customer'), bills.rows[0].v[field(bills, 'Customer').id], b)).toBe('ACME Supplies');
     expect(fromText({ id: 'x', name: 'x', type: 'tags' }, 'a, b;c')).toEqual(['a', 'b', 'c']);
@@ -74,7 +74,7 @@ describe('saved and read back', () => {
     expect(cleanBase(JSON.parse(JSON.stringify(b)))).toEqual(b);
     expect(cleanBase({ id: 'x y', tables: [] })).toBeNull();
   });
-  it('rows of text for Sheets', () => { const b = shop(); expect(gridOf(b.tables[1], b)[1]).toEqual(['412', '1240', '2026-11-30', 'Paid', 'ACME Supplies']); });
+  it('rows of text for Sheets', () => { const b = shop(); expect(gridOf(b.tables[1], b)[1]).toEqual(['0412', '1240', '2026-11-30', 'Paid', 'ACME Supplies']); });
   it('SQLite: saved here, opened exactly as it was', async () => {
     const b = shop(), bytes = await toSqlite(b, locate);
     expect(bytes.subarray(0, 15)).toEqual(new TextEncoder().encode('SQLite format 3'));

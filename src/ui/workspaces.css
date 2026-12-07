@@ -2968,6 +2968,7 @@ img.devico, img.myic { object-fit: contain; }
 .dbphead { display: flex; align-items: center; gap: 8px; }
 .dbphead h2 { flex: 1; margin: 0; text-align: start; }
 .dbcount, .dbshown { color: var(--muted); font-variant-numeric: tabular-nums; }
+.dbout { display: block; color: var(--muted); }
 .dbtool { display: inline-flex; align-items: center; gap: 6px; }
 .dbtool[aria-pressed="true"] { border-color: var(--accent); color: var(--accent-text); background: var(--accent-tint); }
 .dbbody { flex: 1; min-height: 0; display: grid; grid-template-columns: 220px 1fr; }
