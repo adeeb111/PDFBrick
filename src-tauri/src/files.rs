@@ -105,9 +105,10 @@ impl Drop for SaveLock {
 pub const OPENS: &[&str] = &["pdf", "docx", "pptx", "xlsx", "xlsm", "csv", "tsv", "md", "markdown", "json", "png", "jpg", "jpeg", "vsdx", "drawio", "dio", "excalidraw", "svg", "mmd", "mermaid", "webp", "gif", "bmp", "avif", "ico", "rtf", "odt", "ods", "pcap", "pcapng", "cap", "brick", "ics", "vcf", "epub", "mobi", "azw", "azw3", "prc", "eml", "mbox", "html", "htm", "xhtml", "mhtml", "mht", "opml", "ged", "cbz", "ofx", "qfx", "qif", "camt", "camt053", "gpx", "kml", "geojson", "bib", "ris", "fasta", "fa", "fna", "faa", "ffn", "sav", "zsav", "dta", "srt", "vtt", "stl", "obj", "glb", "dxf", "dcm", "dicom", "psd", "psb", "cr2", "cr3", "nef", "nrw", "arw", "srf", "sr2", "dng", "orf", "rw2", "raf", "pef", "srw", "3fr", "iiq", "erf", "kdc", "mrw", "x3f", "ipynb", "parquet", "sqlite", "sqlite3", "db3", "har", "graphml", "gexf"];
 /// Opened only when the contents say what they are (never in Explorer's menu).
 pub const BY_CONTENT: &[&str] = &["xml"];
-/// Office files PDFBrick is offered for in Windows' "Open with" (for a PC without Office), with the name Windows shows.
+/// Files PDFBrick is offered for in Windows' "Open with" (for a PC without Office or another app for them), with the
+/// name Windows shows. Each shows PDFBrick's own icon for its kind when PDFBrick opens it (reader::file_icon).
 #[cfg_attr(not(windows), allow(dead_code))]
-pub const BACKUP_OPENS: &[(&str, &str)] = &[("docx", "Word document"), ("pptx", "PowerPoint presentation"), ("xlsx", "Excel workbook"), ("xlsm", "Excel workbook")];
+pub const BACKUP_OPENS: &[(&str, &str)] = &[("docx", "Word document"), ("pptx", "PowerPoint presentation"), ("xlsx", "Excel workbook"), ("xlsm", "Excel workbook"), ("csv", "CSV table"), ("md", "Markdown document"), ("sqlite", "SQLite database"), ("sqlite3", "SQLite database"), ("db3", "SQLite database"), ("brick", "PDFBrick project")];
 /// Types saved back in place by Ctrl+S: PDFs, and the Word, PowerPoint and Excel files PDFBrick opens and writes again
 /// (office/origin.ts). Each is checked to be what its name says before it is written.
 /// EPUB and zip: books and LaTeX folders Publish made, written again by Rebuild (zip packages, checked as such).
@@ -459,10 +460,13 @@ mod reader {
     const PROGID: &str = r"Software\Classes\PDFBrick.pdf";
     const CAPS: &str = r"Software\PDFBrick\Capabilities";
 
-    /// The icon Explorer shows for a Word, Excel or PowerPoint file when PDFBrick opens it: its own (installed beside
-    /// the program, in filetypes), else PDFBrick's.
+    /// The icon Explorer shows for a file PDFBrick opens: the one for its kind (installed beside the program, in
+    /// filetypes), else PDFBrick's.
     fn file_icon(exe: &str, ext: &str) -> String {
-        let kind = match ext { "docx" => "docx", "pptx" => "pptx", _ => "xlsx" };
+        let kind = match ext {
+            "pdf" => "pdf", "docx" => "docx", "pptx" => "pptx", "xlsx" | "xlsm" => "xlsx", "csv" => "csv", "md" => "md",
+            "sqlite" | "sqlite3" | "db3" => "db", "brick" => "brick", _ => return format!("\"{exe}\",0"),
+        };
         let ico = std::path::Path::new(exe).parent().map(|d| d.join("filetypes").join(format!("{kind}.ico")));
         match ico { Some(p) if p.is_file() => format!("\"{}\",0", p.to_string_lossy()), _ => format!("\"{exe}\",0") }
     }
@@ -478,7 +482,7 @@ mod reader {
         e(p.set_value("", &"PDF document"))?;
         e(p.set_value("FriendlyTypeName", &"PDF document"))?;
         let (i, _) = hkcu.create_subkey(format!(r"{PROGID}\DefaultIcon")).map_err(|e| e.to_string())?;
-        e(i.set_value("", &format!("\"{exe}\",0")))?;
+        e(i.set_value("", &file_icon(&exe, "pdf")))?;
         let (c, _) = hkcu.create_subkey(format!(r"{PROGID}\shell\open\command")).map_err(|e| e.to_string())?;
         e(c.set_value("", &format!("\"{exe}\" \"%1\"")))?;
         let (o, _) = hkcu.create_subkey(r"Software\Classes\.pdf\OpenWithProgids").map_err(|e| e.to_string())?;
@@ -502,6 +506,9 @@ mod reader {
             e(o.set_value(&id, &""))?;
             e(f.set_value(format!(".{ext}"), &id))?;
         }
+        /* .brick is PDFBrick's own kind of file: nothing else opens it, so it is PDFBrick's by default */
+        let (b, _) = hkcu.create_subkey(r"Software\Classes\.brick").map_err(|e| e.to_string())?;
+        e(b.set_value("", &"PDFBrick.brick"))?;
         let (r, _) = hkcu.create_subkey(r"Software\RegisteredApplications").map_err(|e| e.to_string())?;
         e(r.set_value("PDFBrick", &CAPS))?;
         Ok(())
