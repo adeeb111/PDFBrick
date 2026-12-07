@@ -205,6 +205,7 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
       <button class="rb press" data-w="undo" title="${esc(t('Undo (Ctrl+Z)'))}">${ic('<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>').replace('class="ico"', 'class="ico dirarrow"')}</button>
       <button class="rb press" data-w="redo" title="${esc(t('Redo (Ctrl+Y)'))}">${ic('<path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/>').replace('class="ico"', 'class="ico dirarrow"')}</button>
       <button class="rb wide press" data-w="chart" aria-haspopup="dialog" title="${esc(t('A chart drawn into the page: bars, flows, maps, timelines and more'))}">${ic('<path d="M4 20V10M10 20V4M16 20v-7M3 20h18"/>')}${esc(t('Chart'))}</button>
+      <button class="rb wide press" data-w="app" aria-haspopup="dialog" title="${esc(t('A web app (a calculator or form) in the page'))}">${ic('<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 11h2M12 11h2M8 15h2M12 15h2"/>')}${esc(t('App'))}</button>
       <button class="rb wide press" data-w="values" aria-haspopup="dialog" title="${esc(t('Put in a live value from Document Fusion'))}">${ic('<path d="M5 7h14M5 12h9M5 17h6"/><circle cx="18" cy="16" r="3"/>')}${esc(t('Values'))}</button>
       <button class="rb wide press" data-w="sketch" title="${esc(t('Draw a part of the page by hand; Convert brings it back here as real parts'))}">${ic('<path d="M3 21l3-1 12-12-2-2L4 18z"/><path d="m14 6 4 4"/>')}${esc(t('Sketch a part'))}</button>
       <button class="rb wide press" data-w="send" aria-haspopup="menu" aria-expanded="false">${ic('<path d="M4 12h12M12 6l6 6-6 6"/><path d="M20 5v14"/>')}${esc(t('Send to…'))}</button>
@@ -735,6 +736,18 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
       /* the chart goes in as its own drawing (SVG), so it stays sharp at any size and the page needs nothing else */
       const sel = editor.getSelected(), target = sel && sel.get('type') !== 'image' && sel.get('droppable') !== false ? sel : editor.getWrapper()!;
       target.append(`<figure style="margin:24px 0;max-width:${v.w}px">${v.svg.replace('<svg ', '<svg style="width:100%;height:auto" ')}</figure>`);
+    } } }));
+    if (w === 'app') void import('../apps/builder').then(B => B.openAppBuilder({ use: { label: t('Put in the page'), run: async a => {
+      /* the app is a file of its own beside the page, shown in a frame: its code stays out of the page (Web Studio never
+         puts running code into a page), and the app can be changed and saved again without touching the page */
+      const file = `${(a.name || 'app').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'app'}.html`;
+      const { keepFile } = await import('../app/native');
+      const got = await keepFile(file, new TextEncoder().encode(await B.appHtml(a)), 'text/html');
+      if (!got) return;
+      const name = got === 'download' ? file : got.split(/[\\/]/).pop() || file;
+      const sel = editor.getSelected(), target = sel && sel.get('type') !== 'image' && sel.get('droppable') !== false ? sel : editor.getWrapper()!;
+      target.append(`<iframe src="${name.replace(/[^\w.\-]/g, '')}" title="${a.title.replace(/[<>"&]/g, '')}" data-pbapp="${a.id}" loading="lazy" style="display:block;width:100%;max-width:760px;height:760px;margin:24px auto;border:1px solid #e3e5e9;border-radius:12px"></iframe>`);
+      toast(t('{file} is the app. Keep it in the same folder as this page: the page shows it from there.', { file: name }), 'ok');
     } } }));
     if (w === 'values') void import('./live-values').then(m => m.valuesMenu(editor, el.querySelector<HTMLElement>('[data-w="values"]')!));
     if (w === 'code') code();

@@ -25,7 +25,7 @@ export const TILES: { id: string; label: string; hint: string; icon: string }[] 
   { id: 'story', label: 'Story', hint: 'Pictures, pages and text as a video, a scrolling story or a photo book', icon: svg('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 5v14M17 5v14M3 9.5h4M3 14.5h4M17 9.5h4M17 14.5h4"/>') },
   { id: 'scan', label: 'Scan', hint: 'Scan paper from a scanner on this PC, with a phone camera, or from pictures, straightened and cleaned', icon: svg('<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M4 12h16"/>') },
   { id: 'flow', label: 'Flow', hint: 'Run the same steps on many files (Workflow Studio)', icon: svg('<rect x="3" y="4" width="7" height="6" rx="1.5"/><rect x="14" y="14" width="7" height="6" rx="1.5"/><path d="M6.5 10v4a3 3 0 0 0 3 3H14"/>') },
-  { id: 'web', label: 'Website', hint: 'Web pages: start from a layout or open a page, edit it by eye, and keep its own code', icon: svg('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.6 2.4 3.8 5.2 3.8 8.5s-1.2 6.1-3.8 8.5c-2.6-2.4-3.8-5.2-3.8-8.5s1.2-6.1 3.8-8.5z"/>') },
+  { id: 'web', label: 'Website', hint: 'Web pages, and web apps (calculators and forms like a quotation) that work offline in one file', icon: svg('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.6 2.4 3.8 5.2 3.8 8.5s-1.2 6.1-3.8 8.5c-2.6-2.4-3.8-5.2-3.8-8.5s1.2-6.1 3.8-8.5z"/>') },
   { id: 'collect', label: 'Collect', hint: 'Gather values from many invoices, forms and lists into one table', icon: svg('<rect x="3" y="4" width="11" height="16" rx="1.5"/><path d="M3 9h11M3 14h11M8.5 4v16M17 8h4M17 12h4M17 16h4"/>') },
   { id: 'charts', label: 'Charts', hint: 'Flows, maps, timelines, gantt, heatmaps and the usual charts, from a workbook, a database or a file; and a dashboard of them', icon: svg('<path d="M4 20V11M9 20V5M14 20v-6M19 20V8M3 20h18"/>') },
   { id: 'database', label: 'Database', hint: 'Tables of records you can link, sort, filter and total, without SQL. Opens SQLite files.', icon: svg('<ellipse cx="12" cy="5.5" rx="7.5" ry="2.8"/><path d="M4.5 5.5v13c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8v-13M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8"/>') },
@@ -48,7 +48,7 @@ export async function runTile(id: string) {
   if (id === 'story') return (await import('../story/editor')).openStory();
   if (id === 'scan') return (await import('../phone/scan')).openScanStudio();
   if (id === 'flow') return (await import('../workflow/studio')).openStudio();
-  if (id === 'web') return (await import('../web/studio')).openStudio();
+  if (id === 'web') { const B = await import('../apps/builder'), k = await B.pickWebKind(); if (k === 'app') return void B.openAppBuilder(); if (k === 'page') return (await import('../web/studio')).openStudio(); return; }
   if (id === 'collect') return (await import('../workspaces/inspect')).showCollect();
   if (id === 'charts') return void (await import('../viz/studio')).openViz();
   if (id === 'database') return (await import('../workspaces/database')).openDatabase();

@@ -213,6 +213,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
         <select data-c="borders" aria-label="${esc(t('Borders'))}"><option value="">${t('Borders')}</option><option value="all">${t('All borders')}</option><option value="outside">${t('Outside borders')}</option><option value="thick">${t('Thick outside border')}</option><option value="bottom">${t('Bottom border')}</option><option value="none">${t('No border')}</option></select>
         <button class="rb wide press" data-c="sum" title="${esc(t('AutoSum'))}">Σ ${t('Sum')}</button>
         <button class="rb wide press" data-c="live" title="${esc(t('A live value: put this cell on any page; it updates when the workbook changes (projects)'))}">${ic('<circle cx="12" cy="12" r="3"/><path d="M5 12a7 7 0 0 1 14 0M8.5 12a3.5 3.5 0 0 1 7 0" />')}${t('Live')}</button>
+        <button class="rb wide press" data-c="mkapp" title="${esc(t('Turn the selected cells into a web app: numbers become inputs, formulas become results'))}">${ic('<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 11h2M12 11h2M8 15h2M12 15h2"/>')}${t('Make a web app')}</button>
         <button class="rb wide press" data-c="viz" title="${esc(t('Flows, maps, timelines, gantt, heatmaps and more, from the selected cells'))}">${ic('<path d="M3 5h4c6 0 6 9 14 9M3 11h4c5 0 6-6 14-6M3 18h18"/>')}${t('More charts')}</button>
         <button class="rb wide press" data-c="chart" title="${esc(t('Chart the selected cells'))}">${ic('<path d="M4 20V10M10 20V4M16 20v-7M3 20h18"/>')}${t('Chart')}</button>
         <button class="rb wide press" data-c="dashboard" title="${esc(t('A one-page dashboard from this sheet: totals, charts by month and category, the biggest rows'))}">${ic('<rect x="3" y="3" width="8" height="6" rx="1"/><rect x="13" y="3" width="8" height="10" rx="1"/><rect x="3" y="11" width="8" height="10" rx="1"/><rect x="13" y="15" width="8" height="6" rx="1"/>')}${t('Dashboard')}</button>
@@ -1654,6 +1655,17 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       if (g.r1 === g.r2 && g.c1 === g.c2) { toast(t('Select the cells to chart first, with their headings.')); return; }
       commit();
       (sheet().charts ??= []).push({ id: `C${Date.now().toString(36)}`, type: 'bar', title: '', range: { r: g.r1, c: g.c1, r2: g.r2, c2: g.c2 }, x: colX(g.c2 + 1) + 16, y: g.r1 * ROW_H, w: 440, h: 260 });
+    }
+    else if (c === 'mkapp') {
+      const g = range();
+      if (g.r1 === g.r2 && g.c1 === g.c2) { toast(t('Select the cells to make the app from: the numbers, their formulas and the words beside them.')); return; }
+      commit();
+      void Promise.all([import('../apps/from-sheet'), import('../apps/builder'), import('../apps/templates')]).then(([F, B, T]) => {
+        const { app, unknown } = F.appFromCells({ raw: (r, cc) => sheet().cells.get(key(r, cc)) ?? '', range: g, title: `${name} › ${sheet().name}` }, T.newBlockId);
+        if (unknown.length) toast(t('Some formulas use functions a web app does not have ({names}). They are marked in the app to change.', { names: unknown.slice(0, 6).join(', ') }));
+        void B.openAppBuilder({ app });
+      });
+      return;
     }
     else if (c === 'viz') {
       const g = range();
