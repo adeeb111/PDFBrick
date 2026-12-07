@@ -158,8 +158,11 @@ async function liveValueOf(ref: LiveRef): Promise<{ text?: string; src?: string 
   if (!ref.chart) return { text: cells[0][0] };
   const { chartSvg, chartData, chartPng } = await import('../office/chart');
   const num = (v: string) => (v.trim() !== '' && !isNaN(Number(v.replace(/[,$€£%\s]/g, ''))) ? Number(v.replace(/[,$€£%\s]/g, '')) : null);
+  const ch = ref.chart, V = await import('../viz/data');
   // the same chart drawn from the same values is drawn once (Sources checks every item; a redraw is slow)
-  const svg = chartSvg(ref.chart.type, chartData(cells, num), ref.chart.title, ref.chart.w, ref.chart.h, ref.chart.opts);
+  const svg = ch.fields || V.isViz(ch.type)
+    ? (await (await import('../viz/render')).vizSvg(ch.type, cells, ch.fields ?? V.guessFields(ch.type, V.columns(cells)), ch.title, ch.w, ch.h, { ...ch.vopts, chart: ch.opts })).svg
+    : chartSvg(ch.type as import('../office/chart').ChartType, chartData(cells, num), ch.title, ch.w, ch.h, ch.opts);
   let src = drawn.get(svg);
   if (!src) { src = (await chartPng(svg)).src; drawn.set(svg, src); if (drawn.size > 40) drawn.delete(drawn.keys().next().value!); }
   return { src };
@@ -170,6 +173,10 @@ export async function liveValueFor(ref: LiveRef): Promise<{ text?: string; src?:
 }
 /** A short fingerprint of the cells a live item reads now (null: they cannot be read). Two equal fingerprints mean the
  *  same values, so whatever was made from them is still right. */
+/** The cells a place in a project workbook shows now (as readCells), for Visualization Studio to draw from. */
+export async function liveCells(ref: LiveRef): Promise<string[][] | null> {
+  try { return project?.books.some(b => b.id === ref.book) ? await readCells({ ...ref, chart: undefined }) : null; } catch { return null; }
+}
 export async function liveFingerprint(ref: LiveRef): Promise<string | null> {
   let cells: string[][] | null;
   try { cells = await readCells(ref); } catch { return null; }

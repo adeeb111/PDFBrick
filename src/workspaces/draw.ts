@@ -883,15 +883,15 @@ function pickPicture() {
   input.click();
 }
 
+/** A chart from Visualization Studio on the page: live (kept up to date) when its data is in the project. */
 async function insertChart() {
-  const { chartFromFile } = await import('../office/chart-from-file');
-  const c = await chartFromFile();
-  if (!c) return;
-  const k = Math.min(1, (pageW * 0.7) / c.w), w = c.w * k, h = c.h * k, at = pasteSpot();
-  const id = uid('DP:');
-  change(q => q.pics.push({ id, x: Math.max(10, Math.min(pageW - w - 10, at.x)), y: Math.max(10, Math.min(pageH - h - 10, at.y)), w, h, src: c.src, origin: c.origin }));
-  setTool('select'); select(id);
-  toast(t('Chart added. To keep it in step with the spreadsheet, put the workbook in a project and add the chart as a live brick from Sheets.'));
+  const at = pasteSpot();
+  const { openViz } = await import('../viz/studio');
+  await openViz({ insert: { label: t('Insert'), run: m => {
+    const k = Math.min(0.75, (pageW * 0.7) / m.w), w = m.w * k, h = m.h * k, id = uid('DP:');
+    change(q => q.pics.push({ id, x: Math.max(10, Math.min(pageW - w - 10, at.x)), y: Math.max(10, Math.min(pageH - h - 10, at.y)), w, h, src: m.src, ...(m.ref ? { live: m.ref } : {}) }));
+    setTool('select'); select(id);
+  } } });
 }
 
 async function addPicture(file: Blob, at: Pt) {

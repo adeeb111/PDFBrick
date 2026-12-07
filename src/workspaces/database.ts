@@ -92,6 +92,7 @@ function drawHead() {
     <span class="dbcount">${esc(tn(b.tables.reduce((n, x) => n + x.rows.length, 0), '{n} record', '{n} records'))}</span>${hintBtn(t('Tables of records kept on this computer. Link records across tables, see them as a grid, a board, a calendar or cards, and find, total and tidy them without writing SQL.'), t('Database'))}
     <span class="spacer"></span>
     <button class="secondary press dbtool" data-dbact="query">${I(IC.query)}<span>${esc(t('Query'))}</span></button>
+    <button class="secondary press dbtool" data-dbact="chart">${I('<path d="M4 20V10M10 20V4M16 20v-7M3 20h18"/>')}<span>${esc(t('Chart'))}</span></button>
     <button class="secondary press dbtool" data-dbact="report">${I(IC.report)}<span>${esc(t('Report'))}</span></button>
     <button class="secondary press dbtool" data-dbact="dups">${I(IC.dups)}<span>${esc(t('Duplicates'))}</span></button>
     <button class="secondary press dbtool" data-dbact="clean">${I(IC.clean)}<span>${esc(t('Clean'))}</span></button>
@@ -276,6 +277,12 @@ async function onClick(e: Event) {
     case 'delview': change(b => { const tb = b.tables.find(x => x.id === table()!.id)!; tb.views = tb.views.filter(v => v.id !== view().id); }, 'view'); viewId = ''; drawView(); return;
     case 'live': await toggleLive(); return;
     case 'query': await (await import('../database/panels')).queryPanel(base!, table()!.id, { saveView: (fl, match) => addView('grid', fl, match), open: openInSheets }); return;
+    case 'chart': {
+      const b = base!, tb = table()!, grid = M.gridOf(tb, b), S = await import('../database/store');
+      const live = b.live ? { book: S.liveBookId(b), sheet: tb.name.slice(0, 31) || 'Table', sheetId: tb.id, range: { r: 0, c: 0, r2: grid.length - 1, c2: Math.max(0, grid[0].length - 1) } } : undefined;
+      await (await import('../viz/studio')).openViz({ source: { id: `d:${b.id}:${tb.id}`, name: `${b.name} › ${tb.name}`, grid, ...(live ? { live } : {}) } });
+      return;
+    }
     case 'report': await (await import('../database/panels')).reportPanel(base!, table()!.id, openInSheets); return;
     case 'dups': await (await import('../database/panels')).dupsPanel(base!, table()!.id, gs => { undo.push(JSON.stringify(base)); redo.length = 0; let nb = base!; for (const ids of gs) nb = M.merge(nb, table()!.id, ids); set(nb); draw(); }); return;
     case 'clean': await cleanForm(); return;

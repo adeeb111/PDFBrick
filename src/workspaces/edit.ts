@@ -223,6 +223,7 @@ export function mountEdit(el: HTMLElement) {
       <div class="rgroup" data-g="refs" data-tabs="insert">
         <div class="rrow big">
           <button class="tool press" data-cmd="ins:eq" title="${esc(t('Equation…'))}">${ic('<path d="M5 6h14M9 6v12M15 6c0 4 0 8 3 12"/>')}${esc(t('Equation'))}</button>
+          <button class="tool press doconly" data-cmd="ins:chart" title="${esc(t('A chart: bars, lines, flows, maps, timelines and more, from a workbook, a database or a file'))}">${ic('<path d="M4 20V10M10 20V4M16 20v-7M3 20h18"/>')}${esc(t('Chart'))}</button>
           <button class="tool press doconly" data-cmd="ins:live" title="${esc(t('A value or chart from a project workbook, kept up to date'))}">${ic('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/><path d="m14 15 2 2 4-4"/>')}${esc(t('Live value'))}</button>
           <button class="tool press doconly" data-cmd="ins:cite" title="${esc(t('Citation…'))}">${ic('<path d="M7 7h4v4c0 3-2 5-4 6M14 7h4v4c0 3-2 5-4 6"/>')}${esc(t('Citation'))}</button>
           <button class="tool press doconly" data-cmd="ins:bib" title="${esc(t('Bibliography'))}">${ic('<path d="M5 4h4v16H5zM10 4h4v16h-4zM15 5l4 1-3 14-4-1z"/>')}${esc(t('Sources'))}</button>
@@ -1039,6 +1040,7 @@ async function reviewAction(k: string) {
 
 function run(cmd: string) {
   /* the tabs' own buttons: Insert's references, Review's actions, Make's */
+  if (cmd === 'ins:chart') { W.saveSel(); void insertViz(); return; }
   if (/^ins:(eq|cite|bib|live)$/.test(cmd)) { W.saveSel(); applyPop('ccins', cmd.slice(4)); return; }
   if (cmd.startsWith('rv:')) { W.saveSel(); void reviewAction(cmd.slice(3)); return; }
   if (cmd === 'mk:table') { W.saveSel(); applyPop('table', 'fromtext'); return; }
@@ -1330,6 +1332,17 @@ async function insertEquation(change?: HTMLElement) {
   }
   if (ed) { numberEquations(ed); ed.dispatchEvent(new Event('input', { bubbles: true })); }
   after();
+}
+/** A chart from Visualization Studio where the cursor is: live (kept up to date) when its data is in the project. */
+async function insertViz() {
+  const { openViz } = await import('../viz/studio');
+  await openViz({ insert: { label: t('Insert'), run: async m => {
+    if (!W.restoreSel()) throw new Error(t('Click into the text first.'));
+    const [P, L] = await Promise.all([import('../project/project'), import('../project/live-text')]);
+    const attr = m.ref ? L.liveAttr(m.ref) : null, fp = m.ref ? await P.liveFingerprint(m.ref) : null;
+    W.insertHtml(attr ? L.liveChartHtml(attr, m.src, m.title, m.w, fp ?? undefined) : `<p data-style="normal" style="text-align:center"><img src="${m.src}" alt="${esc(m.title)}" style="width:${Math.round(m.w * 0.75)}pt;max-width:100%"></p>`);
+    after();
+  } } });
 }
 /** A value or a chart from a project workbook, put in where the cursor is and kept up to date (Research ▸ Compile). */
 async function insertLive() {

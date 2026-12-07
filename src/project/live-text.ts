@@ -4,9 +4,27 @@
    <img data-live="book|sheet id|row|column|last row|last column|kind|width|height" src="…" alt="title">. */
 import type { LiveRef } from '../draw/model';
 import { parseLive } from '../inspect/fusion';
+import { ROLES, VIZ_KINDS, type Kind, type Fields } from '../viz/data';
 
 const CHARTS = ['bar', 'hbar', 'stacked', 'line', 'area', 'scatter', 'pie', 'histogram'] as const;
 type ChartKind = typeof CHARTS[number];
+const KINDS: Kind[] = [...CHARTS, ...VIZ_KINDS];
+/** A chart's fields in an attribute: each field's column in the kind's order, '.' between them; '+' between the columns
+ *  of a field that takes many; x for one left out. */
+export function fieldsText(kind: Kind, f: Fields): string {
+  return ROLES[kind].map(r => { const v = f[r.id]; return Array.isArray(v) ? (v.length ? v.join('+') : 'x') : typeof v === 'number' && v >= 0 ? String(v) : 'x'; }).join('.');
+}
+export function readFields(kind: Kind, s: string): Fields | null {
+  const parts = s.split('.'), roles = ROLES[kind]; if (parts.length !== roles.length) return null;
+  const out: Fields = {};
+  for (const [i, r] of roles.entries()) {
+    const p = parts[i];
+    if (r.many) out[r.id] = p === 'x' ? [] : p.split('+').map(Number);
+    else out[r.id] = p === 'x' ? -1 : Number(p);
+    if ([out[r.id]].flat().some(n => !Number.isInteger(n) || n < 0 || n > 16383)) return null;
+  }
+  return out;
+}
 const ID = /^[\w-]{1,60}$/;
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 
@@ -21,19 +39,23 @@ export function readLiveAttr(attr: string | null | undefined, title = ''): LiveR
     const [r, c, r2, c2] = [3, 4, 5, 6].map(i => Number(g[i]));
     return r2 < r || c2 < c ? null : { book: g[1], sheet: '', sheetId: g[2], range: { r, c, r2, c2 } };
   }
-  const m = /^([\w-]{1,60})\|([\w-]{1,60})\|(\d{1,7})\|(\d{1,5})\|(\d{1,7})\|(\d{1,5})\|([a-z]{3,9})\|(\d{2,4})\|(\d{2,4})$/.exec(attr);
+  const m = /^([\w-]{1,60})\|([\w-]{1,60})\|(\d{1,7})\|(\d{1,5})\|(\d{1,7})\|(\d{1,5})\|([a-z]{3,9})\|(\d{2,4})\|(\d{2,4})(?:\|([0-9x.+]{1,80})(?:\|([lv]{1,2}))?)?$/.exec(attr);
   if (!m) return null;
   const [r, c, r2, c2, w, h] = [3, 4, 5, 6, 8, 9].map(i => Number(m[i]));
-  const type = CHARTS.find(k => k === m[7]);
+  const type = KINDS.find(k => k === m[7]);
   if (!type || r2 < r || c2 < c || w < 40 || h < 40 || w > 4000 || h > 4000) return null;
-  return { book: m[1], sheet: '', sheetId: m[2], range: { r, c, r2, c2 }, chart: { type, title: title.slice(0, 200), w, h } };
+  const fields = m[10] ? readFields(type, m[10]) : null;
+  if (m[10] && !fields) return null;
+  const vopts = m[11] ? { ...(m[11].includes('l') ? { log: true } : {}), ...(m[11].includes('v') ? { labels: true } : {}) } : null;
+  return { book: m[1], sheet: '', sheetId: m[2], range: { r, c, r2, c2 }, chart: { type, title: title.slice(0, 200), w, h, ...(fields ? { fields } : {}), ...(vopts ? { vopts } : {}) } };
 }
 /** The attribute for a place (null when the workbook or sheet has no lasting id to point at). */
 export function liveAttr(ref: LiveRef): string | null {
   const g = ref.range;
   if (!ID.test(ref.book) || !ref.sheetId || !ID.test(ref.sheetId)) return null;
   if (!ref.chart) return g.r === g.r2 && g.c === g.c2 ? `${ref.book}|${ref.sheetId}|${g.r}|${g.c}` : `${ref.book}|${ref.sheetId}|${g.r}|${g.c}|${g.r2}|${g.c2}`;
-  return `${ref.book}|${ref.sheetId}|${g.r}|${g.c}|${g.r2}|${g.c2}|${ref.chart.type}|${Math.round(ref.chart.w)}|${Math.round(ref.chart.h)}`;
+  const ch = ref.chart, flags = `${ch.vopts?.log ? 'l' : ''}${ch.vopts?.labels ? 'v' : ''}`;
+  return `${ref.book}|${ref.sheetId}|${g.r}|${g.c}|${g.r2}|${g.c2}|${ch.type}|${Math.round(ch.w)}|${Math.round(ch.h)}${ch.fields ? `|${fieldsText(ch.type, ch.fields)}${flags ? `|${flags}` : ''}` : ''}`;
 }
 
 /** A live value as it goes into the text. */

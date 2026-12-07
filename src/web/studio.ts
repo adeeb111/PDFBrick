@@ -204,6 +204,7 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
         <button role="radio" aria-checked="false" data-dev="Phone" title="${esc(t('Phone'))}">${ic('<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>')}<span class="sr-hide">${esc(t('Phone'))}</span></button></div>
       <button class="rb press" data-w="undo" title="${esc(t('Undo (Ctrl+Z)'))}">${ic('<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>').replace('class="ico"', 'class="ico dirarrow"')}</button>
       <button class="rb press" data-w="redo" title="${esc(t('Redo (Ctrl+Y)'))}">${ic('<path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/>').replace('class="ico"', 'class="ico dirarrow"')}</button>
+      <button class="rb wide press" data-w="chart" aria-haspopup="dialog" title="${esc(t('A chart drawn into the page: bars, flows, maps, timelines and more'))}">${ic('<path d="M4 20V10M10 20V4M16 20v-7M3 20h18"/>')}${esc(t('Chart'))}</button>
       <button class="rb wide press" data-w="values" aria-haspopup="dialog" title="${esc(t('Put in a live value from Document Fusion'))}">${ic('<path d="M5 7h14M5 12h9M5 17h6"/><circle cx="18" cy="16" r="3"/>')}${esc(t('Values'))}</button>
       <button class="rb wide press" data-w="sketch" title="${esc(t('Draw a part of the page by hand; Convert brings it back here as real parts'))}">${ic('<path d="M3 21l3-1 12-12-2-2L4 18z"/><path d="m14 6 4 4"/>')}${esc(t('Sketch a part'))}</button>
       <button class="rb wide press" data-w="send" aria-haspopup="menu" aria-expanded="false">${ic('<path d="M4 12h12M12 6l6 6-6 6"/><path d="M20 5v14"/>')}${esc(t('Send to…'))}</button>
@@ -730,6 +731,11 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
         toast(t('Draw the part, then Convert ▸ Web page puts it into your page.'), 'ok', { label: t('Back to Web Studio'), run: () => void openStudio() });
       });
     }
+    if (w === 'chart') void import('../viz/studio').then(m => m.openViz({ insert: { label: t('Insert'), run: v => {
+      /* the chart goes in as its own drawing (SVG), so it stays sharp at any size and the page needs nothing else */
+      const sel = editor.getSelected(), target = sel && sel.get('type') !== 'image' && sel.get('droppable') !== false ? sel : editor.getWrapper()!;
+      target.append(`<figure style="margin:24px 0;max-width:${v.w}px">${v.svg.replace('<svg ', '<svg style="width:100%;height:auto" ')}</figure>`);
+    } } }));
     if (w === 'values') void import('./live-values').then(m => m.valuesMenu(editor, el.querySelector<HTMLElement>('[data-w="values"]')!));
     if (w === 'code') code();
     if (w === 'assets') await addAssets();
