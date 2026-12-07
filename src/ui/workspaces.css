@@ -2331,3 +2331,24 @@ img.devico, img.myic { object-fit: contain; }
 .protogrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 4px 12px; }
 .protogrid label { display: flex; align-items: center; gap: 6px; min-height: 32px; }
 .protogrid i { width: 18px; display: inline-block; }
+
+/* Draw ▸ Convert: the sketch engine's check step */
+.sketchbar { position: sticky; z-index: 6; top: 8px; margin: 0 16px 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 4px 16px rgb(0 0 0 / 0.08); }
+.sketchbar .hint { flex: 1 1 140px; min-width: 0; }
+.sketchbar .skphone { position: absolute; z-index: 7; min-width: 240px; }
+.sketchlayer { position: absolute; inset: 0; pointer-events: none; }
+.skpart { position: absolute; border: 1.5px solid color-mix(in srgb, var(--accent) 70%, transparent); border-radius: 4px; background: color-mix(in srgb, var(--accent) 4%, transparent); }
+.skpart.unsure { border-style: dashed; }
+.skpart.k-skip { border-color: var(--line); background: none; opacity: 0.6; }
+.skpart.k-text, .skpart.k-heading, .skpart.k-link { border-width: 1px; }
+.sktag { pointer-events: auto; position: absolute; left: -1px; bottom: 100%; margin-bottom: 2px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; line-height: 1; padding: 4px 7px; border-radius: 6px; border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent); background: var(--surface); color: var(--text); cursor: pointer; }
+@media (hover: hover) { .sktag:hover { border-color: var(--accent); } }
+.skpop { pointer-events: auto; position: absolute; z-index: 8; left: 0; top: 0; width: 280px; display: flex; flex-direction: column; gap: 8px; padding: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.12); font-size: 13px; }
+.skpop label { display: flex; flex-direction: column; gap: 4px; }
+.skpop .skkinds { display: flex; flex-wrap: wrap; gap: 4px; }
+.skpop .skkinds label { flex-direction: row; }
+.skpop .skkinds input { position: absolute; opacity: 0; pointer-events: none; }
+.skpop .skkinds span { padding: 4px 8px; border: 1px solid var(--line); border-radius: 999px; cursor: pointer; }
+.skpop .skkinds input:checked + span { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.skpop .skkinds input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.skpop .row { display: flex; justify-content: flex-end; gap: 6px; }

@@ -8022,5 +8022,46 @@
     "one": "{n} encontrado",
     "many": "{n} encontrados",
     "other": "{n} encontrados"
-  }
+  },
+  "As found": "Como se encontró",
+  "Convert the sketch": "Convertir el boceto",
+  "Hand-drawn page": "Página dibujada a mano",
+  "It is": "Es",
+  "Leave out": "Dejar fuera",
+  "My page": "Mi página",
+  "No table found. Draw a grid: lines across and down, or a box with lines inside.": "No se encontró ninguna tabla. Dibuja una cuadrícula: líneas horizontales y verticales, o un recuadro con líneas dentro.",
+  "Nothing to convert yet: draw boxes, scribbled lines, an X for a picture, a grid for a table.": "Aún no hay nada que convertir: dibuja recuadros, líneas garabateadas, una X para una imagen y una cuadrícula para una tabla.",
+  "Nothing to tidy: no rough boxes or lines on this page.": "Nada que ordenar: no hay recuadros ni líneas a mano alzada en esta página.",
+  "On phones: {sheet}": "En móviles: {sheet}",
+  "One drawing for every screen": "Un dibujo para todas las pantallas",
+  "Rough boxes and lines become clean ones, for a sharp PDF or SVG": "Los recuadros y líneas a mano alzada quedan limpios, para un PDF o SVG nítido",
+  "The drawing could not be made into a picture.": "No se pudo convertir el dibujo en imagen.",
+  "This page has nothing drawn on it.": "No hay nada dibujado en esta página.",
+  "This part": "Esta parte",
+  "This picture could not be traced.": "No se pudo calcar esta imagen.",
+  "Tidy shapes": "Ordenar formas",
+  "Trace into shapes": "Calcar en formas",
+  "Traced into {n} shape. Ctrl+Z gives the picture back.|Traced into {n} shapes. Ctrl+Z gives the picture back.": {
+    "one": "Calcada en {n} forma. Ctrl+Z devuelve la imagen.",
+    "many": "Calcada en {n} formas. Ctrl+Z devuelve la imagen.",
+    "other": "Calcada en {n} formas. Ctrl+Z devuelve la imagen."
+  },
+  "Tracing the picture…": "Calcando la imagen…",
+  "Turn the sketch into a web page, a sheet, slides or a document": "Convierte el boceto en una página web, una hoja, diapositivas o un documento",
+  "Turns the picture into filled shapes, sharp at any size (a painting, a drawing on paper)": "Convierte la imagen en formas rellenas, nítidas a cualquier tamaño (una pintura, un dibujo en papel)",
+  "What it says, also read aloud by screen readers": "Lo que dice; los lectores de pantalla también lo leen en voz alta",
+  "Your heading": "Tu título",
+  "Your site": "Tu sitio",
+  "Your words go here.": "Tu texto va aquí.",
+  "{n} part found. Click a tag to change it.|{n} parts found. Click a tag to change it.": {
+    "one": "Se encontró {n} parte. Haz clic en una etiqueta para cambiarla.",
+    "many": "Se encontraron {n} partes. Haz clic en una etiqueta para cambiarla.",
+    "other": "Se encontraron {n} partes. Haz clic en una etiqueta para cambiarla."
+  },
+  "{n} shape made clean. Ctrl+Z gives the rough one back.|{n} shapes made clean. Ctrl+Z gives the rough ones back.": {
+    "one": "Se ordenó {n} forma. Ctrl+Z devuelve la original.",
+    "many": "Se ordenaron {n} formas. Ctrl+Z devuelve las originales.",
+    "other": "Se ordenaron {n} formas. Ctrl+Z devuelve las originales."
+  },
+  "{what}: change": "{what}: cambiar"
 }

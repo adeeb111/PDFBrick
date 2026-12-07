@@ -7074,5 +7074,40 @@
   },
   "{n} found|{n} found": {
     "other": "找到 {n} 个"
-  }
+  },
+  "As found": "恢复识别结果",
+  "Convert the sketch": "转换草图",
+  "Hand-drawn page": "手绘网页",
+  "It is": "它是",
+  "Leave out": "不包括",
+  "My page": "我的网页",
+  "No table found. Draw a grid: lines across and down, or a box with lines inside.": "未找到表格。请画一个网格：横线和竖线，或里面有线的方框。",
+  "Nothing to convert yet: draw boxes, scribbled lines, an X for a picture, a grid for a table.": "还没有可转换的内容：画方框、波浪线，用 X 表示图片，用网格表示表格。",
+  "Nothing to tidy: no rough boxes or lines on this page.": "没有需要整理的：此页上没有手绘的方框或线条。",
+  "On phones: {sheet}": "手机上：{sheet}",
+  "One drawing for every screen": "所有屏幕使用同一张图",
+  "Rough boxes and lines become clean ones, for a sharp PDF or SVG": "手绘的方框和线条变得整齐，导出清晰的 PDF 或 SVG",
+  "The drawing could not be made into a picture.": "无法将绘图转换为图片。",
+  "This page has nothing drawn on it.": "此页上没有绘制任何内容。",
+  "This part": "此部分",
+  "This picture could not be traced.": "无法描摹此图片。",
+  "Tidy shapes": "整理形状",
+  "Trace into shapes": "描摹为形状",
+  "Traced into {n} shape. Ctrl+Z gives the picture back.|Traced into {n} shapes. Ctrl+Z gives the picture back.": {
+    "other": "已描摹为 {n} 个形状。Ctrl+Z 可恢复图片。"
+  },
+  "Tracing the picture…": "正在描摹图片…",
+  "Turn the sketch into a web page, a sheet, slides or a document": "将草图转换为网页、表格、幻灯片或文档",
+  "Turns the picture into filled shapes, sharp at any size (a painting, a drawing on paper)": "将图片转换为填充形状，任何尺寸都清晰（画作、纸上的手绘）",
+  "What it says, also read aloud by screen readers": "显示的文字，屏幕阅读器也会朗读",
+  "Your heading": "你的标题",
+  "Your site": "你的网站",
+  "Your words go here.": "在此输入你的文字。",
+  "{n} part found. Click a tag to change it.|{n} parts found. Click a tag to change it.": {
+    "other": "找到 {n} 个部分。点击标签可更改。"
+  },
+  "{n} shape made clean. Ctrl+Z gives the rough one back.|{n} shapes made clean. Ctrl+Z gives the rough ones back.": {
+    "other": "已整理 {n} 个形状。Ctrl+Z 可恢复手绘原样。"
+  },
+  "{what}: change": "{what}：更改"
 }

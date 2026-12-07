@@ -7548,5 +7548,43 @@
   "{n} found|{n} found": {
     "one": "{n}টি পাওয়া গেছে",
     "other": "{n}টি পাওয়া গেছে"
-  }
+  },
+  "As found": "যেমন পাওয়া গেছে",
+  "Convert the sketch": "স্কেচ রূপান্তর করুন",
+  "Hand-drawn page": "হাতে আঁকা পাতা",
+  "It is": "এটি",
+  "Leave out": "বাদ দিন",
+  "My page": "আমার পাতা",
+  "No table found. Draw a grid: lines across and down, or a box with lines inside.": "কোনো টেবিল পাওয়া যায়নি। একটি গ্রিড আঁকুন: আড়াআড়ি ও খাড়া রেখা, বা ভেতরে রেখাসহ একটি বাক্স।",
+  "Nothing to convert yet: draw boxes, scribbled lines, an X for a picture, a grid for a table.": "এখনো রূপান্তরের কিছু নেই: বাক্স, আঁকিবুঁকি রেখা, ছবির জন্য একটি X, টেবিলের জন্য একটি গ্রিড আঁকুন।",
+  "Nothing to tidy: no rough boxes or lines on this page.": "গোছানোর কিছু নেই: এই পাতায় হাতে আঁকা বাক্স বা রেখা নেই।",
+  "On phones: {sheet}": "ফোনে: {sheet}",
+  "One drawing for every screen": "সব স্ক্রিনের জন্য একটি আঁকা",
+  "Rough boxes and lines become clean ones, for a sharp PDF or SVG": "হাতে আঁকা বাক্স ও রেখা পরিষ্কার হয়, ঝকঝকে PDF বা SVG-এর জন্য",
+  "The drawing could not be made into a picture.": "আঁকাটিকে ছবিতে রূপান্তর করা যায়নি।",
+  "This page has nothing drawn on it.": "এই পাতায় কিছু আঁকা নেই।",
+  "This part": "এই অংশ",
+  "This picture could not be traced.": "এই ছবিটি ট্রেস করা যায়নি।",
+  "Tidy shapes": "আকার গোছান",
+  "Trace into shapes": "আকারে ট্রেস করুন",
+  "Traced into {n} shape. Ctrl+Z gives the picture back.|Traced into {n} shapes. Ctrl+Z gives the picture back.": {
+    "one": "{n}টি আকারে ট্রেস হয়েছে। Ctrl+Z ছবিটি ফিরিয়ে আনে।",
+    "other": "{n}টি আকারে ট্রেস হয়েছে। Ctrl+Z ছবিটি ফিরিয়ে আনে।"
+  },
+  "Tracing the picture…": "ছবি ট্রেস হচ্ছে…",
+  "Turn the sketch into a web page, a sheet, slides or a document": "স্কেচটিকে ওয়েব পেজ, শিট, স্লাইড বা ডকুমেন্টে রূপান্তর করুন",
+  "Turns the picture into filled shapes, sharp at any size (a painting, a drawing on paper)": "ছবিটিকে ভরাট আকারে রূপান্তর করে, যেকোনো মাপে ঝকঝকে (একটি চিত্রকর্ম, কাগজে আঁকা)",
+  "What it says, also read aloud by screen readers": "এতে যা লেখা, স্ক্রিন রিডারও তা জোরে পড়ে",
+  "Your heading": "আপনার শিরোনাম",
+  "Your site": "আপনার সাইট",
+  "Your words go here.": "আপনার লেখা এখানে।",
+  "{n} part found. Click a tag to change it.|{n} parts found. Click a tag to change it.": {
+    "one": "{n}টি অংশ পাওয়া গেছে। বদলাতে একটি ট্যাগে ক্লিক করুন।",
+    "other": "{n}টি অংশ পাওয়া গেছে। বদলাতে একটি ট্যাগে ক্লিক করুন।"
+  },
+  "{n} shape made clean. Ctrl+Z gives the rough one back.|{n} shapes made clean. Ctrl+Z gives the rough ones back.": {
+    "one": "{n}টি আকার গোছানো হয়েছে। Ctrl+Z আগেরটি ফিরিয়ে আনে।",
+    "other": "{n}টি আকার গোছানো হয়েছে। Ctrl+Z আগেরগুলো ফিরিয়ে আনে।"
+  },
+  "{what}: change": "{what}: বদলান"
 }

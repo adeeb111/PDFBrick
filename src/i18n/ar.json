@@ -9444,5 +9444,55 @@
     "few": "{n} نتائج",
     "many": "{n} نتيجة",
     "other": "{n} نتيجة"
-  }
+  },
+  "As found": "كما وُجد",
+  "Convert the sketch": "تحويل الرسم التخطيطي",
+  "Hand-drawn page": "صفحة مرسومة باليد",
+  "It is": "إنه",
+  "Leave out": "استبعاد",
+  "My page": "صفحتي",
+  "No table found. Draw a grid: lines across and down, or a box with lines inside.": "لم يُعثر على جدول. ارسم شبكة: خطوطًا أفقية وعمودية، أو مربعًا بداخله خطوط.",
+  "Nothing to convert yet: draw boxes, scribbled lines, an X for a picture, a grid for a table.": "لا شيء للتحويل بعد: ارسم مربعات وخطوطًا متعرجة، وعلامة X للصورة، وشبكة للجدول.",
+  "Nothing to tidy: no rough boxes or lines on this page.": "لا شيء للترتيب: لا مربعات أو خطوط تقريبية في هذه الصفحة.",
+  "On phones: {sheet}": "على الهواتف: {sheet}",
+  "One drawing for every screen": "رسم واحد لكل الشاشات",
+  "Rough boxes and lines become clean ones, for a sharp PDF or SVG": "تصبح المربعات والخطوط التقريبية نظيفة، لملف PDF أو SVG واضح",
+  "The drawing could not be made into a picture.": "تعذّر تحويل الرسم إلى صورة.",
+  "This page has nothing drawn on it.": "لا يوجد شيء مرسوم في هذه الصفحة.",
+  "This part": "هذا الجزء",
+  "This picture could not be traced.": "تعذّر تتبّع هذه الصورة.",
+  "Tidy shapes": "ترتيب الأشكال",
+  "Trace into shapes": "تتبّع إلى أشكال",
+  "Traced into {n} shape. Ctrl+Z gives the picture back.|Traced into {n} shapes. Ctrl+Z gives the picture back.": {
+    "zero": "تُتبّعت إلى {n} شكل. Ctrl+Z يعيد الصورة.",
+    "one": "تُتبّعت إلى شكل واحد ({n}). Ctrl+Z يعيد الصورة.",
+    "two": "تُتبّعت إلى شكلين ({n}). Ctrl+Z يعيد الصورة.",
+    "few": "تُتبّعت إلى {n} أشكال. Ctrl+Z يعيد الصورة.",
+    "many": "تُتبّعت إلى {n} شكلًا. Ctrl+Z يعيد الصورة.",
+    "other": "تُتبّعت إلى {n} شكل. Ctrl+Z يعيد الصورة."
+  },
+  "Tracing the picture…": "جارٍ تتبّع الصورة…",
+  "Turn the sketch into a web page, a sheet, slides or a document": "حوّل الرسم التخطيطي إلى صفحة ويب أو جدول أو شرائح أو مستند",
+  "Turns the picture into filled shapes, sharp at any size (a painting, a drawing on paper)": "يحوّل الصورة إلى أشكال مملوءة، واضحة بأي حجم (لوحة، رسم على ورق)",
+  "What it says, also read aloud by screen readers": "ما يقوله، وتقرؤه أيضًا قارئات الشاشة بصوت عالٍ",
+  "Your heading": "عنوانك",
+  "Your site": "موقعك",
+  "Your words go here.": "نصّك هنا.",
+  "{n} part found. Click a tag to change it.|{n} parts found. Click a tag to change it.": {
+    "zero": "وُجد {n} جزء. انقر على وسم لتغييره.",
+    "one": "وُجد جزء واحد ({n}). انقر على وسم لتغييره.",
+    "two": "وُجد جزآن ({n}). انقر على وسم لتغييره.",
+    "few": "وُجدت {n} أجزاء. انقر على وسم لتغييره.",
+    "many": "وُجد {n} جزءًا. انقر على وسم لتغييره.",
+    "other": "وُجد {n} جزء. انقر على وسم لتغييره."
+  },
+  "{n} shape made clean. Ctrl+Z gives the rough one back.|{n} shapes made clean. Ctrl+Z gives the rough ones back.": {
+    "zero": "رُتّب {n} شكل. Ctrl+Z يعيد الأصل.",
+    "one": "رُتّب شكل واحد ({n}). Ctrl+Z يعيد الأصل.",
+    "two": "رُتّب شكلان ({n}). Ctrl+Z يعيد الأصل.",
+    "few": "رُتّبت {n} أشكال. Ctrl+Z يعيد الأصل.",
+    "many": "رُتّب {n} شكلًا. Ctrl+Z يعيد الأصل.",
+    "other": "رُتّب {n} شكل. Ctrl+Z يعيد الأصل."
+  },
+  "{what}: change": "{what}: تغيير"
 }
