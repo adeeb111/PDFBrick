@@ -25,7 +25,7 @@ const mm = (pt: number) => Math.round((pt / MM) * 10) / 10;
 function remembered(): Partial<PrintOpts> { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}'); } catch { return {}; } }
 // Copies, labels already used, and the header, footer and watermark text belong to one job: kept, they would print
 // five copies of the next file, or another file's name at its top. Saved settings (presets) keep them.
-function remember(o: PrintOpts) { const { which: _w, range: _r, subset: _s, reverse: _v, area: _a, areaAll: _aa, paint: _p, skip: _k, copies: _c, labelSkip: _l, header: _h, footer: _f, watermark: _m, ...keep } = o; try { localStorage.setItem(KEY, JSON.stringify(keep)); } catch { /* not kept */ } }
+function remember(o: PrintOpts) { const { which: _w, range: _r, subset: _s, reverse: _v, area: _a, areaAll: _aa, paint: _p, skip: _k, hide: _hd, copies: _c, labelSkip: _l, header: _h, footer: _f, watermark: _m, ...keep } = o; try { localStorage.setItem(KEY, JSON.stringify(keep)); } catch { /* not kept */ } }
 
 let busy = false;
 
@@ -55,7 +55,8 @@ export async function printActive() {
     const { PDFDocument } = await import('pdf-lib');
     const colored = pc.hasPageColor(await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true }));
     const sizes = await renderer.withDoc(bytes, async (_e, doc) => doc.pages.map(p => ({ w: p.size.width, h: p.size.height })));
-    await studio({ id, name: controller.get(id).name, bytes, sizes, colored, current: Math.min(state.currentPage, sizes.length - 1) });
+    const { hiddenSlides } = await import('../office/hidden-slides');
+    await studio({ id, name: controller.get(id).name, bytes, sizes, colored, current: Math.min(state.currentPage, sizes.length - 1) }, { hide: hiddenSlides(id) });
   } catch (e) {
     toast(t('Could not print: {error}', { error: String((e as Error).message ?? e) }), 'bad');
   } finally { busy = false; }
@@ -130,7 +131,7 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
     paperW: r.paperW ?? 612, paperH: r.paperH ?? 792, margin: r.margin ?? MARGIN, gutter: r.gutter ?? 0, overlap: r.overlap ?? 18, rightBind: r.rightBind ?? false, signature: r.signature ?? 0,
     cutGuides: r.cutGuides ?? false, borders: r.borders ?? false, tileLabels: r.tileLabels ?? true, assembly: r.assembly ?? true, ruler: r.ruler ?? true,
     header: '', footer: '', watermark: '', noteLines: r.noteLines ?? true, slideNumbers: r.slideNumbers ?? true, photo: r.photo ?? 'passport-us', photoFill: r.photoFill ?? true,
-    label: r.label ?? 'avery-5160', labelRun: r.labelRun ?? 'repeat', labelSkip: 0, scaleFrom: r.scaleFrom ?? 1, scaleTo: r.scaleTo ?? 1, area: null, areaAll: false, paint: [], skip: [],
+    label: r.label ?? 'avery-5160', labelRun: r.labelRun ?? 'repeat', labelSkip: 0, scaleFrom: r.scaleFrom ?? 1, scaleTo: r.scaleTo ?? 1, area: null, areaAll: false, paint: [], skip: [], hide: start?.hide ?? [],
     quality: r.quality ?? 'normal', copies: 1, duplex: r.duplex ?? 'off', collate: r.collate ?? true, printer: r.printer ?? '',
   };
   const total = job.sizes.length;
@@ -166,7 +167,7 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
           </div>
           <div class="ptwo">${LINE(t('Subset'), SEL('subset', 'all', [['all', t('All in range')], ['odd', t('Odd only')], ['even', t('Even only')]]))}<div class="pflags">${CHK('reverse', false, t('Reverse'))}</div></div>
           <div class="ph" data-h="scale engineering"><div class="pflags">${CHK('part', false, t('Only part of the page'))}<span class="hint parthint" hidden>${t('Drag on the preview to choose it.')}</span><span class="ppartall" hidden>${CHK('partAll', !!o.areaAll, t('Same part of every page'))}</span><button type="button" class="linkbtn" data-area hidden>${t('Choose again')}</button></div><p class="hint partkept" hidden>${t('Only this part prints. Save as PDF keeps only this part too, as a picture of it.')}</p></div>
-          <p class="pskipped hint" hidden></p>
+          <p class="phidden hint" hidden></p><p class="pskipped hint" hidden></p>
         </div></details>
         <details class="pfold pmode" data-fold="layout"><summary><b>${t('Layout')}</b><span class="psumm"></span></summary><div class="pfbody">
           <div class="ph" data-h="scale">
@@ -659,6 +660,9 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
     try { bad = ''; pages = chosenPages(o, total, job.current); sheets = layoutSheets(job.sizes, pages, o); }
     catch (e) { bad = (e as Error).message; sheets = []; pages = []; range.setCustomValidity(bad); }
     at = Math.min(at, Math.max(0, sheets.length - 1));
+    const hid = $('.phidden');
+    hid.hidden = !o.hide?.length;
+    if (o.hide?.length) hid.innerHTML = `${esc(tn(o.hide.length, 'Leaving out {n} hidden slide ({pages}).', 'Leaving out {n} hidden slides ({pages}).', { pages: o.hide.map(i => i + 1).join(', ') }))} <button type="button" class="linkbtn" data-unhide>${t('Print them too')}</button>`;
     const skipped = $('.pskipped');
     skipped.hidden = !o.skip?.length;
     if (o.skip?.length) skipped.innerHTML = `${esc(t('Leaving out page {pages} (Print Doctor).', { pages: o.skip.map(i => i + 1).join(', ') }))} <button type="button" class="linkbtn" data-unskip>${t('Put them back')}</button>`;
@@ -701,6 +705,7 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
   wmBox.addEventListener('input', wmSync);
   form.addEventListener('input', changed);
   form.addEventListener('change', changed);
+  wrap.addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-unhide]')) { o.hide = []; update(); } });
   wrap.addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-unskip]')) { o.skip = []; update(); void check(); } });
   $('[data-p="prev"]').addEventListener('click', () => { if (at > 0) { at--; void draw(); } });
   $('[data-p="next"]').addEventListener('click', () => { if (at < sheets.length - 1) { at++; void draw(); } });

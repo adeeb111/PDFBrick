@@ -195,7 +195,7 @@ export async function openOffice(f: { name: string; bytes: Uint8Array; shown?: s
       const lostPics = p.unreadable + await picturesToPng(p.slides, p.turns, p.crops);
       if (lostPics) rep.left.push(tn(lostPics, '{n} picture in a format PDFBrick cannot show (such as EMF or WMF drawings)', '{n} pictures in a format PDFBrick cannot show (such as EMF or WMF drawings)'));
       if (p.unseen) rep.left.push(tn(p.unseen, '{n} chart or linked picture whose contents are not in the file', '{n} charts or linked pictures whose contents are not in the file'));
-      if (p.hidden) rep.left.push(tn(p.hidden, '{n} hidden slide (shown here as ordinary slides)', '{n} hidden slides (shown here as ordinary slides)'));
+      if (p.hidden) rep.left.push(tn(p.hidden, '{n} hidden slide (left out when presenting, printing and saving as PDF)', '{n} hidden slides (left out when presenting, printing and saving as PDF)'));
       if (p.turned) rep.left.push(tn(p.turned, '{n} turned text box (shown upright)', '{n} turned text boxes (shown upright)'));
       if (p.missing) { rep.left.push(tn(p.missing, '{n} slide listed in the file but missing from it', '{n} slides listed in the file but missing from it')); toast(tn(p.missing, '{name}: {n} slide is missing from the file (it may be damaged); the rest opened.', '{name}: {n} slides are missing from the file (it may be damaged); the rest opened.', { name: shown }), 'bad'); }
       await newPresentation(p.slides, p.size, `${base}.pdf`, shown).then(keep);

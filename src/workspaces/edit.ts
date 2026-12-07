@@ -1203,7 +1203,7 @@ function run(cmd: string) {
   }
   if (cmd === 'section') { void sectionForm(); return; }
   if (cmd === 'slidedup') { void duplicateSlide(); return; }
-  if (cmd === 'slidehide') { change(q => { if (q.hidden) delete q.hidden; else q.hidden = true; }); toast(page().hidden ? t('This slide is left out when presenting.') : t('This slide is shown when presenting.')); updateRibbon(); return; }
+  if (cmd === 'slidehide') { change(q => { if (q.hidden) delete q.hidden; else q.hidden = true; }); toast(page().hidden ? t('This slide is left out when presenting, printing and saving as PDF.') : t('This slide is shown when presenting.')); updateRibbon(); return; }
   if (cmd === 'slidesec') { flushEdits(); void import('./slide-panes').then(P => P.sectionPane(paneHost(), sectionName)); return; }
   if (cmd === 'anim') { flushEdits(); void import('./slide-panes').then(P => P.animationPane(paneHost())); return; }
   if (cmd === 'group' || cmd === 'ungroup') {
@@ -1432,6 +1432,8 @@ async function slideTool(kind: string, v: string) {
       q.covers = q.covers.filter(c => !c.id.startsWith('CV:bg'));
       /* (a picture background would lie over the colour; the saved file has the colour in its place) */
       if (v !== 'none') q.pics = q.pics.filter(p => !p.id.startsWith('LYbg'));
+      /* (picked for this slide alone, it stays when the deck gets another design) */
+      if (v !== 'none' && !all) q.ownBg = true; else delete q.ownBg;
       if (v !== 'none') { const z = slideSize(); void i; q.covers.unshift({ id: `CV:bg${Math.random().toString(36).slice(2, 8)}`, x: 0, y: 0, w: z.w, h: z.h, fill: v }); }
     };
     if (all) drawings.changeMany(docId(), [...Array(n).keys()], put); else change(q => put(q, state.currentPage));
@@ -1481,15 +1483,19 @@ async function applyDesign(name: string) {
   flushEdits();
   const S = await import('../office/slide-tools'), th = S.THEMES.find(x => x.name === name); if (!th) return;
   const id = docId(), n = controller.current(id).pageCount, z = slideSize();
+  let kept = 0;
   drawings.changeMany(id, [...Array(n).keys()], (q, i) => {
     /* (text from the master or kept as PowerPoint wrote it is left as it is) */
     for (const f of q.frames) if (!/^(LY|KP)/.test(f.id)) f.html = S.themeHtml(f.html, th);
     I.themeItems(q, th);
+    if (i === 0) q.theme = { ...q.theme, ...th };
+    /* (a slide given a background of its own keeps it, as in PowerPoint) */
+    if (q.ownBg) { kept++; return; }
     q.covers = q.covers.filter(c => !c.id.startsWith('CV:bg'));
     q.pics = q.pics.filter(p => !p.id.startsWith('LYbg'));
     q.covers.unshift({ id: `CV:bg${Math.random().toString(36).slice(2, 8)}`, x: 0, y: 0, w: z.w, h: z.h, fill: th.bg });
-    if (i === 0) q.theme = { ...q.theme, ...th };
   });
+  if (kept) toast(tn(kept, '{n} slide kept its own background. To change it too, choose Background ▸ No background colour, then the design again.', '{n} slides kept their own backgrounds. To change one too, choose Background ▸ No background colour, then the design again.'));
   layer.querySelectorAll<HTMLElement>('.ork-frame').forEach(e => delete e.dataset.src);
   refresh('doc');
 }

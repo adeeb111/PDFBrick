@@ -449,7 +449,7 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
   const slideOrder = ids.map(rid => { const t = pr.get(rid ?? ''); return t ? (t.startsWith('/') ? t.slice(1) : `ppt/${t.replace(/^\.\//, '')}`) : ''; }).filter(p => p && z[p]);
   const slides: DPage[] = [];
   let missing = 0, unreadable = 0, unseen = 0, hidden = 0, turned = 0;
-  const hiddenAt: number[] = [];
+  const hiddenAt: number[] = [], ownLook: string[] = [];
   const turns = new Map<string, number>(), crops = new Map<string, [number, number, number, number]>();
   /* the deck's sections: the name of each, by the id of the slide it starts with */
   const numIds = [...pres.getElementsByTagName('*')].filter(e => e.localName === 'sldId' && e.parentElement?.localName === 'sldIdLst' && e.parentElement.parentElement?.localName === 'presentation').map(e => e.getAttribute('id') ?? '');
@@ -494,6 +494,7 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
     const layoutPath = partFrom(path, /slideLayout/), masterPath = layoutPath ? partFrom(layoutPath, /slideMaster/) : null;
     const layout = layoutPath && z[layoutPath] ? xml(layoutPath) : null, master = masterPath && z[masterPath] ? xml(masterPath) : null;
     let bgFill = bgIn(s), bgPart = path;
+    const own = !!bgFill;
     if (!bgFill && layout) { bgFill = bgIn(layout); bgPart = layoutPath!; }
     if (!bgFill && master) { bgFill = bgIn(master); bgPart = masterPath!; }
     const bgc = bgFill ? color(bgFill) : undefined;
@@ -504,6 +505,7 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
     const grad = bgFill ? [...bgFill.children].find(c => c.localName === 'gradFill') : undefined, shade = grad ? gradientSvg(grad, size.w, size.h) : null;
     if (shade) page.pics.push({ id: `LYbg${uid('DP:')}`, x: 0, y: 0, w: size.w, h: size.h, src: `data:image/svg+xml;base64,${btoa(shade)}`, lock: true });
     else if (bgc) page.covers.push({ id: `CV:bg${uid('CV:').slice(3)}`, x: 0, y: 0, w: size.w, h: size.h, fill: bgc });
+    ownLook.push(own ? page.pics.find(p => p.id.startsWith('LYbg'))?.src ?? bgc ?? '' : '');
     // a slide the show skips (hidden in PowerPoint) is counted, so the opening note can say so
     if (/^(0|false)$/.test(s.documentElement.getAttribute('show') ?? '')) { hidden++; hiddenAt.push(slides.length); page.hidden = true; }
     { const sec = sectionAt.get(numIds[k] ?? ''); if (sec) page.section = sec; }
@@ -785,6 +787,10 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
     page.slide = path;
     slides.push(page);
   }
+  /* a background set on the slide is its own, unless most slides are given the same one: then it is the deck's, written
+     on each slide (as PDFBrick and some other programs save it) */
+  const looks = new Map<string, number>(); for (const l of ownLook) if (l) looks.set(l, (looks.get(l) ?? 0) + 1);
+  ownLook.forEach((l, i) => { if (l && slides[i] && !(looks.get(l)! > 1 && looks.get(l)! * 2 > slides.length)) slides[i].ownBg = true; });
   return { size, slides, missing, unreadable, unseen, turns, crops, hidden, turned, hiddenAt };
 }
 
