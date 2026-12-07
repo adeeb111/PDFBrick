@@ -54,8 +54,8 @@ export async function mountFusion(body: HTMLElement, outer: () => boolean) {
     if (a === 'sources') { (await import('./inspect')).showTab('sources'); return; }
     if (a === 'apply') {
       const on = [...view.querySelectorAll<HTMLInputElement>('[data-w]:checked')].map(x => waiting[Number(x.dataset.w)]);
-      const n = F.applySpans(on);
-      toast(tn(n, '{n} place updated. Ctrl+Z in that document takes it back.', '{n} places updated. Ctrl+Z in each document takes them back.'), 'ok');
+      const { n, steps } = F.applySpans(on);
+      (await import('../app/linked-undo')).linkedToast(tn(n, '{n} place updated. Ctrl+Z in that document takes it back.', '{n} places updated. Ctrl+Z in each document takes them back.'), steps);
       again(); return;
     }
     const v = tg.closest<HTMLElement>('.fuval');

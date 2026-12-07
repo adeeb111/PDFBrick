@@ -34,10 +34,18 @@ interface Page { name: string; path?: string; stamp?: string; src: string; enc?:
 
 const ic = (d: string) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 
+/* a page waiting for a part being sketched in Draw (Sketch a part): Convert ▸ Web page puts it in */
+let sketchInto: ((html: string, css: string) => void) | null = null;
+/** Where Convert ▸ Web page should put its part instead of opening a new page: the Studio put aside for it. */
+export const sketchTarget = () => sketchInto;
+
 /** Opens Web Studio: on a page from a file or a template, or on its start screen. */
 export async function openStudio(page?: Page | { template: string }) {
   /* one Studio at a time: the one open (perhaps with changes) is not thrown away */
-  if (document.querySelector('.webstudio')) { toast(t('Web Studio is already open. Close it first.')); return; }
+  /* one Studio at a time; one put aside while a part is sketched in Draw comes back */
+  const open = document.querySelector<HTMLElement>('.webstudio');
+  if (open?.hidden) { open.hidden = false; sketchInto = null; return; }
+  if (open) { toast(t('Web Studio is already open. Close it first.')); return; }
   const el = document.createElement('div');
   el.className = 'webstudio'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', t('Web Studio'));
   document.body.append(el);
@@ -195,6 +203,8 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
       <button class="rb press" data-w="undo" title="${esc(t('Undo (Ctrl+Z)'))}">${ic('<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>').replace('class="ico"', 'class="ico dirarrow"')}</button>
       <button class="rb press" data-w="redo" title="${esc(t('Redo (Ctrl+Y)'))}">${ic('<path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/>').replace('class="ico"', 'class="ico dirarrow"')}</button>
       <button class="rb wide press" data-w="values" aria-haspopup="dialog" title="${esc(t('Put in a live value from Document Fusion'))}">${ic('<path d="M5 7h14M5 12h9M5 17h6"/><circle cx="18" cy="16" r="3"/>')}${esc(t('Values'))}</button>
+      <button class="rb wide press" data-w="sketch" title="${esc(t('Draw a part of the page by hand; Convert brings it back here as real parts'))}">${ic('<path d="M3 21l3-1 12-12-2-2L4 18z"/><path d="m14 6 4 4"/>')}${esc(t('Sketch a part'))}</button>
+      <button class="rb wide press" data-w="send" aria-haspopup="menu" aria-expanded="false">${ic('<path d="M4 12h12M12 6l6 6-6 6"/><path d="M20 5v14"/>')}${esc(t('Send to…'))}</button>
       <button class="rb wide press" data-w="code">${ic('<path d="m8 8-4 4 4 4M16 8l4 4-4 4M14 5l-4 14"/>')}${esc(t('Code'))}</button>
       <span class="spacer"></span>
       <button class="secondary press" data-w="doc" title="${esc(t('Open the page as a document, to print it or make a PDF'))}">${esc(t('Open as document'))}</button>
@@ -703,6 +713,21 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
     if (w === 'undo') editor.UndoManager.undo();
     if (w === 'redo') editor.UndoManager.redo();
     if (w === 'save' || w === 'saveas') await save(w === 'saveas');
+    if (w === 'send') { const title = (editor.getWrapper()?.find('h1')[0]?.getEl()?.textContent ?? name.replace(/\.html?$/i, '')).trim(); void import('../app/sendto').then(m => m.sendTo(el.querySelector<HTMLElement>('[data-w="send"]')!, { kind: 'html', html: editor.getHtml().replace(/^<body[^>]*>|<\/body>$/g, ''), name: title || t('Web page') })); }
+    if (w === 'sketch') {
+      el.hidden = true;
+      sketchInto = (html, css) => {
+        el.hidden = false; sketchInto = null;
+        const sel = editor.getSelected(), parent = sel?.parent();
+        if (sel && parent) parent.append(html, { at: parent.components().indexOf(sel) + 1 }); else editor.getWrapper()!.append(html);
+        if (css) editor.Css.addRules(css);
+        toast(t('The sketched part is in the page, after what was selected. Ctrl+Z takes it out.'), 'ok');
+      };
+      void import('../workspaces/draw').then(async m => {
+        await m.newBlankDrawing(t('Sketch'));
+        toast(t('Draw the part, then Convert ▸ Web page puts it into your page.'), 'ok', { label: t('Back to Web Studio'), run: () => void openStudio() });
+      });
+    }
     if (w === 'values') void import('./live-values').then(m => m.valuesMenu(editor, el.querySelector<HTMLElement>('[data-w="values"]')!));
     if (w === 'code') code();
     if (w === 'assets') await addAssets();

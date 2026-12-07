@@ -9637,5 +9637,20 @@
   "Try other numbers in its tables": "جرّب أرقامًا أخرى في جداوله",
   "Try other numbers; totals follow": "جرّب أرقامًا أخرى؛ تتبعها المجاميع",
   "Try the numbers": "جرّب الأرقام",
-  "Write document": "مستند كتابة"
+  "Write document": "مستند كتابة",
+  "A slide a heading, its lines as points": "شريحة لكل عنوان، وسطوره نقاطًا",
+  "Back to Web Studio": "العودة إلى Web Studio",
+  "Draw a part of the page by hand; Convert brings it back here as real parts": "ارسم جزءًا من الصفحة باليد؛ يعيده التحويل إلى هنا كأجزاء حقيقية",
+  "Draw the part, then Convert ▸ Web page puts it into your page.": "ارسم الجزء، ثم يضعه التحويل ▸ صفحة ويب في صفحتك.",
+  "Each slide's words and speaker notes, to print or send": "نصوص كل شريحة وملاحظات المتحدث، للطباعة أو الإرسال",
+  "Handout document": "مستند للتوزيع",
+  "Sketch": "رسم تخطيطي",
+  "Sketch a part": "ارسم جزءًا",
+  "Slides from its headings": "شرائح من عناوينه",
+  "The same words as a page in Web Studio": "النص نفسه كصفحة في Web Studio",
+  "The sketched part is in the page, after what was selected. Ctrl+Z takes it out.": "الجزء المرسوم في الصفحة، بعد ما كان محددًا. Ctrl+Z يزيله.",
+  "There are no words to make slides from.": "لا توجد كلمات لصنع شرائح منها.",
+  "To finish, print or save as Word": "لإنهائه أو طباعته أو حفظه بصيغة Word",
+  "Undo everywhere": "تراجع في كل مكان",
+  "handout": "للتوزيع"
 }

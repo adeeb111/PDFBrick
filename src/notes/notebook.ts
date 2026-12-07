@@ -59,6 +59,7 @@ async function openNow(id?: string): Promise<void> {
       <label class="nb-find">${I.search}<input type="search" data-f="find" placeholder="${esc(t('Search this notebook'))}" aria-label="${esc(t('Search this notebook'))}"></label>
       <span class="nb-saved" aria-live="polite"></span>
       <button class="secondary press" data-a="write" title="${esc(t('Open this page as a Write document, to save it as Word or PDF'))}">${esc(t('To Write'))}</button>
+      <button class="secondary press" data-a="send" aria-haspopup="menu" aria-expanded="false">${esc(t('Send to…'))}</button>
     </header>
     <div class="nb-body">
       <aside class="nb-side">
@@ -493,6 +494,7 @@ function wire() {
     const a = tg.closest<HTMLElement>('[data-a]')?.dataset.a;
     if (a === 'close') { close(); return; }
     if (a === 'write') { void toWrite(); return; }
+    if (a === 'send') { flush(); void import('../app/sendto').then(m => m.sendTo((e.target as HTMLElement).closest<HTMLElement>('[data-a="send"]')!, { kind: 'html', html: page.html, name: page.title || t('Note') })); return; }
     if (a === 'bookmenu') { void bookMenu(tg.closest<HTMLElement>('[data-a]')!); return; }
     if (a === 'addsec') { void (async () => { flush(); if (nb.sections.length >= LIMITS.sections) { toast(t('A notebook holds at most {n} sections.', { n: LIMITS.sections.toLocaleString(locale()) })); return; } const { askText } = await import('../app/form'); const name = (await askText(t('Section name'), t('Section')))?.trim().slice(0, LIMITS.name); if (!name) return; sec = newSection(name); nb.sections.push(sec); page = sec.pages[0]; await keep(); show(); })(); return; }
     if (a === 'addpage') { flush(); if (nb.sections.reduce((n, s) => n + s.pages.length, 0) >= LIMITS.pages) { toast(t('A notebook holds at most {n} pages. Start another notebook for more.', { n: LIMITS.pages.toLocaleString(locale()) })); return; } const after = sec.pages.indexOf(page); page = newPage(); sec.pages.splice(after + 1, 0, page); void keep(); show(); Q<HTMLInputElement>('.nb-title').focus(); return; }

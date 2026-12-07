@@ -32,7 +32,7 @@ export function registerAppCommands(def: Def, active: () => string) {
       io.out(v.map(x => `${x.file}  ${x.label}  ${x.value}`).join('\n') + '\n'); return 0;
     }
     if (a[0] === 'apply') {
-      const w = await F.spanChanges(); const n = F.applySpans(w);
+      const w = await F.spanChanges(); const { n } = F.applySpans(w);
       io.out(`${n} place${n === 1 ? '' : 's'} updated in text; values placed on pages: Inspect ▸ Sources (inspect sources)\n`); return 0;
     }
     if (a.length) throw new ShError('fuse, fuse values, fuse apply or fuse open');

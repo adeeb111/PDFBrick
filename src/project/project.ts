@@ -207,7 +207,7 @@ function liveBanner() {
     <div class="spacer"></div><button class="secondary press" data-live="review">${esc(t('Review'))}</button><button class="secondary press" data-live="later">${esc(t('Not now'))}</button><button class="primary press" data-live="apply">${esc(t('Update all'))}</button></div>` : '';
   slot.onclick = async e => {
     const a = (e.target as HTMLElement).closest<HTMLElement>('[data-live]')?.dataset.live;
-    if (a === 'apply') { const n = await refreshLive(); pending = null; liveBanner(); toast(tn(n, 'Updated {n} live item.', 'Updated {n} live items.')); }
+    if (a === 'apply') { const n = await refreshLive(); pending = null; liveBanner(); (await import('../app/linked-undo')).linkedToast(tn(n, 'Updated {n} live item.', 'Updated {n} live items.'), liveSteps); }
     if (a === 'later') { pending = null; liveBanner(); }
     if (a === 'review') { const { showSources } = await import('../workspaces/inspect'); showSources(); }
   };
@@ -216,7 +216,10 @@ function liveBanner() {
 /** Updates live items in every open document of the project (only those showing one workbook, when given; only the
  *  items in `only`, keyed `document:item`, when the person ticked some). Returns how many changed; with apply false
  *  nothing changes and the count is of items that would. */
+/* the documents the last update changed (one entry a change), for Undo everywhere */
+let liveSteps: string[] = [];
 export async function refreshLive(bookId?: string, apply = true, only?: ReadonlySet<string>): Promise<number> {
+  if (apply) liveSteps = [];
   let n = 0;
   broken.clear();
   for (const d of projectDocs()) for (const [i, p] of drawings.allPages(d.id)) {
@@ -232,6 +235,7 @@ export async function refreshLive(bookId?: string, apply = true, only?: Readonly
     for (const t of p2.texts) { const v = vals.get(t.id); if (v?.text !== undefined && t.text !== v.text) here++; }
     for (const pic of p2.pics) { const v = vals.get(pic.id); if (v?.src && pic.src !== v.src) here++; }
     if (!apply || !here) { n += apply ? 0 : here; continue; }
+    liveSteps.push(d.id);
     drawings.change(d.id, i, (q: DPage) => {
       for (const t of q.texts) { const v = vals.get(t.id); if (v?.text !== undefined && t.text !== v.text) { t.text = v.text; n++; } }
       for (const pic of q.pics) { const v = vals.get(pic.id); if (v?.src && pic.src !== v.src) { pic.src = v.src; n++; } }

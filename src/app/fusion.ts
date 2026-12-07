@@ -58,11 +58,14 @@ const unesc = (s: string) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').repla
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 
 /** Applies the approved changes (each document changed once, so one Ctrl+Z there takes them back). */
-export function applySpans(list: SpanChange[]): number {
+export function applySpans(list: SpanChange[]): { n: number; steps: string[] } {
   const by = new Map<string, SpanChange[]>();
   for (const c of list) { const k = `${c.docId}\u0001${c.page}`; by.set(k, [...(by.get(k) ?? []), c]); }
   let n = 0;
-  for (const cs of by.values()) drawings.change(cs[0].docId, cs[0].page, p => {
+  const steps: string[] = [];
+  for (const cs of by.values()) {
+    steps.push(cs[0].docId);
+    drawings.change(cs[0].docId, cs[0].page, p => {
     for (const c of cs) {
       const f = p.frames.find(x => x.id === c.frame); if (!f) continue;
       const before = f.html;
@@ -70,5 +73,6 @@ export function applySpans(list: SpanChange[]): number {
       if (f.html !== before) n++;
     }
   });
-  return n;
+  }
+  return { n, steps };
 }

@@ -57,6 +57,15 @@ export function toWeb(pieces: Piece[], t: T, opts: { title?: string; lang?: stri
   const title = opts.title || header?.text || (body.flatMap(all).find(n => n.kind === 'heading' && n.text)?.text) || t('My page');
   return page(title, `${head}\n<main>\n${main.includes('<h1') ? main : `<section class="site-title"><div class="site-wrap"><h1>${esc(title)}</h1></div></section>\n${main}`}\n</main>\n${foot}`, opts.lang ?? 'en', SKETCH_CSS);
 }
+/** The sketch as a part to put into a page already open in Web Studio: its sections, and the few rules they need
+ *  (the site's button and section rules, which read the page's own look when it has one). */
+export function toWebPart(pieces: Piece[], t: T): { html: string; css: string } {
+  const full = toWeb(pieces, t);
+  const body = /<body>([\s\S]*)<\/body>/.exec(full)?.[1] ?? '';
+  const main = /<main>([\s\S]*)<\/main>/.exec(body)?.[1] ?? body;
+  const site = BASE_CSS.split('\n').filter(l => /^\.site-(wrap|button|section|muted)\b/.test(l)).join('\n');
+  return { html: `<div class="sk-part">${main.replace(/<section class="site-title">[\s\S]*?<\/section>/, '')}</div>`, css: `${site}\n${SKETCH_CSS}` };
+}
 const all = (n: Node): Node[] => [n, ...n.kids.flatMap(all)];
 /** columns as wide as drawn, in whole parts of 12 */
 const cols = (r: Piece[]) => { const w = r.reduce((s, n) => s + n.w, 0); return r.map(n => `${Math.max(1, Math.round((n.w / w) * 12))}fr`).join(' '); };
