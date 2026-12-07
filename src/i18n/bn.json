@@ -7240,7 +7240,6 @@
   "Open, Combine, Convert to PDF and Edit web pages with PDFBrick. Windows 11 shows them under Show more options.": "PDFBrick দিয়ে খুলুন, একত্র করুন, PDF-এ রূপান্তর করুন এবং ওয়েব পেজ সম্পাদনা করুন। Windows 11-এ এগুলো «আরও বিকল্প দেখান»-এর নিচে থাকে।",
   "Web Studio edits one page at a time: {name} is open.": "Web Studio একবারে একটি পেজ সম্পাদনা করে: {name} খোলা আছে।",
   "Website": "ওয়েবসাইট",
-  "Gather values from many invoices, forms and lists into one table": "অনেক ইনভয়েস, ফর্ম ও তালিকা থেকে মান এক টেবিলে জড়ো করুন",
   "In {own}; most of this column is in {most}": "{own}-এ; এই কলামের বেশিরভাগ {most}-এ",
   "The file also gives {values}": "ফাইলে আরও আছে {values}",
   "This page has scripts. They do not run here, and Save keeps them as they were: they are not checked or cleaned.": "এই পেজে স্ক্রিপ্ট আছে। এগুলো এখানে চলে না, আর সংরক্ষণ করলে যেমন ছিল তেমনই থাকে: যাচাই বা পরিষ্কার করা হয় না।",
@@ -8348,7 +8347,6 @@
   "Separate with commas": "কমা দিয়ে আলাদা করো",
   "Table 1": "টেবিল ১",
   "Tables of records kept on this computer. Link records across tables, see them as a grid, a board, a calendar or cards, and find, total and tidy them without writing SQL.": "এই কম্পিউটারে রাখা রেকর্ডের টেবিল। টেবিলের মধ্যে রেকর্ড লিংক করো, গ্রিড, বোর্ড, ক্যালেন্ডার বা কার্ড হিসেবে দেখো, আর SQL না লিখেই খোঁজো, মোট করো ও পরিপাটি করো।",
-  "Tables of records you can link, sort, filter and total, without SQL. Opens SQLite files.": "রেকর্ডের টেবিল যা তুমি লিংক, সাজানো, ফিল্টার ও মোট করতে পারো, SQL ছাড়াই। SQLite ফাইল খোলে।",
   "The 30 largest shown; all are in Sheets.": "সবচেয়ে বড় ৩০টি দেখানো হলো; সবগুলো শিটসে আছে।",
   "The first 2,000 shown. A filter or Find narrows them.": "প্রথম ২,০০০টি দেখানো হলো। ফিল্টার বা খোঁজো দিয়ে কমাও।",
   "Tick": "টিক",
@@ -8417,7 +8415,6 @@
   "Box plot": "বক্স প্লট",
   "Calendar heatmap": "ক্যালেন্ডার হিটম্যাপ",
   "Canada (provinces)": "কানাডা (প্রদেশ)",
-  "Charts": "চার্ট",
   "Data as of {time}": "{time} পর্যন্ত ডেটা",
   "Error (±)": "ত্রুটি (±)",
   "Error bars": "ত্রুটি বার",
@@ -8427,7 +8424,6 @@
   "Flow (sankey)": "প্রবাহ (স্যানকি)",
   "Flow and links": "প্রবাহ ও সংযোগ",
   "Flows, maps, timelines, gantt, heatmaps and more, from the selected cells": "বেছে নেওয়া ঘর থেকে প্রবাহ, মানচিত্র, টাইমলাইন, গ্যান্ট, হিটম্যাপ ও আরও",
-  "Flows, maps, timelines, gantt, heatmaps and the usual charts, from a workbook, a database or a file; and a dashboard of them": "প্রবাহ, মানচিত্র, টাইমলাইন, গ্যান্ট, হিটম্যাপ ও সাধারণ চার্ট, ওয়ার্কবুক, ডেটাবেস বা ফাইল থেকে; আর সেগুলোর ড্যাশবোর্ড",
   "Gantt": "গ্যান্ট",
   "Group": "গ্রুপ",
   "Headline number": "মূল সংখ্যা",
@@ -8759,5 +8755,9 @@
   "{n} value left out|{n} values left out": {
     "one": "{n}টি মান ধরা হয়নি",
     "other": "{n}টি মান ধরা হয়নি"
-  }
+  },
+  "Charts and dashboards": "চার্ট আর ড্যাশবোর্ড",
+  "Fewer": "কম",
+  "Gather from files": "ফাইল থেকে জড়ো করো",
+  "Tables of records you can link, sort, filter and total without SQL, with their charts and dashboards; gather values from many files into one table. Opens SQLite files.": "রেকর্ডের টেবিল, যা SQL ছাড়াই যুক্ত, সাজানো, ছাঁকা আর যোগ করা যায়, সাথে তাদের চার্ট আর ড্যাশবোর্ড; অনেক ফাইলের মান এক টেবিলে জড়ো করো। SQLite ফাইল খোলে।"
 }

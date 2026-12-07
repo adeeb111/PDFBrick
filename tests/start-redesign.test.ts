@@ -14,7 +14,7 @@ describe('start screen tiles', () => {
     expect(rest.hidden).toBe(true);
     el.querySelector<HTMLElement>('[data-more]')!.click();
     expect(rest.hidden).toBe(false);
-    expect([...rest.querySelectorAll<HTMLElement>('[data-tile]')].map(b => b.dataset.tile)).toContain('database');
+    expect([...rest.querySelectorAll<HTMLElement>('[data-tile]')].map(b => b.dataset.tile)).toContain('data');
     expect(rest.querySelector('[data-studios]')).not.toBeNull();
   });
   it('every view names only tiles that exist', async () => {
@@ -22,5 +22,14 @@ describe('start screen tiles', () => {
     const { TILES } = await import('../src/app/start');
     const ids = new Set(TILES.map(x => x.id));
     for (const v of VIEWS) for (const id of v.first) expect(ids.has(id)).toBe(true);
+  });
+});
+
+describe('Data takes over Database, Charts and Collect', () => {
+  it('no view names the old tiles, and the old ids still open something (links, lessons)', async () => {
+    const { VIEWS } = await import('../src/ui/views');
+    for (const v of VIEWS) for (const id of [...v.first, ...v.tiles]) expect(['database', 'charts', 'collect']).not.toContain(id);
+    const { TILES } = await import('../src/app/start');
+    expect(TILES.map(x => x.id)).toContain('data');
   });
 });

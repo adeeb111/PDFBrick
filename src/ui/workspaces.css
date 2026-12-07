@@ -502,6 +502,16 @@
 .sheetapp .sbar .sback { display: none; }
 [dir="rtl"] .sheetapp .sbar .sback .ico { transform: scaleX(-1); }
 .sheetapp .stools { display: contents; }
+/* two rows (UI redesign 1.1): the name, the tabs, Save as and Close; then undo, redo and the chosen tab's tools */
+.sheetapp .sbar { padding: 0 10px; gap: 4px 4px; }
+.sheetapp .sbar > * { order: 1; }
+.sheetapp .sbar > .spacer { order: 2; } .sheetapp .sbar > .sgroup:last-child { order: 3; }
+.sheetapp .sbar::after { content: ""; order: 4; flex-basis: 100%; height: 0; }
+.sheetapp .sbar > .sgroup:has([data-c="undo"]), .sheetapp .sbar > .stools > .sgroup { order: 5; }
+.sheetapp .sbar > .sgroup:has([data-c="undo"]) { padding-inline-start: 0; margin-block: 6px; }
+.sheetapp .stools > .sgroup[hidden] { display: none; }
+.stabsrow { display: flex; align-self: stretch; height: 40px; margin-inline-start: 8px; }
+.sheetapp .sbar .sgroup:last-child .secondary, .sheetapp .sbar .sgroup:last-child .primary { height: 30px; }
 .sgroup { display: flex; align-items: center; gap: 2px; padding: 0 6px; border-inline-end: 1px solid var(--line); }
 .sgroup:last-child { border-inline-end: 0; }
 .sname { width: 180px; height: 30px; padding: 0 8px; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--text); font: 600 14px/1 inherit; }
@@ -1973,6 +1983,11 @@ body.solo .resultcard { display: none; }
 @media (max-width: 720px), (max-height: 500px) and (pointer: coarse) {
   .sheetapp { padding-bottom: calc(58px + env(safe-area-inset-bottom)); }
   .sheetapp .sbar { flex-wrap: nowrap; overflow: visible; gap: 2px; padding: 4px 6px; }
+  /* a phone keeps every tool in the one row along the bottom: no tabs there */
+  .sheetapp .stabsrow, .sheetapp .sbar::after { display: none; }
+  .sheetapp .sbar > *, .sheetapp .sbar > .stools > .sgroup { order: 0 !important; }
+  .sheetapp .sbar > .sgroup:has([data-c="undo"]) { margin-block: 0; }
+  .sheetapp .stools > .sgroup[hidden] { display: flex !important; }
   /* one way back on a phone: the back arrow below, not also the PC's Back button */
   .sheetapp .sbar .crumbs, .sheetapp .sbar .navback, .sheetapp .sbar .sgroup [data-c="close"], .sheetapp .snext { display: none; }
   /* the way out on a phone: a back arrow at the start of the bar, in place of the path and Close */
@@ -3196,3 +3211,17 @@ img.devico, img.myic { object-fit: contain; }
   .wtright .search { width: 170px; }
   .wtright .search .count { display: none; }
 }
+/* Data's Tools menu: Query, Report, Duplicates and Clean (UI redesign 1.1) */
+.dbhead .menuwrap { position: relative; }
+.dbmenu { height: auto !important; max-height: none !important; position: absolute; top: calc(100% + 4px); inset-inline-end: 0; z-index: 30; min-width: 190px; padding: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px rgb(0 0 0 / .12); display: flex; flex-direction: column; }
+.dbmenu[hidden] { display: none; }
+.dbmenu .mi { display: flex !important; flex-direction: row !important; justify-content: flex-start !important; width: 100%; align-items: center; gap: 8px; height: 32px; min-height: 32px; padding: 0 10px; border: 0; border-radius: 6px; background: none; color: var(--text); font: inherit; text-align: start; }
+.dbmenu .mi .ico, .dbmenu .mi svg { width: 16px; height: 16px; }
+@media (hover: hover) and (pointer: fine) { .dbmenu .mi:hover { background: var(--hover); } }
+/* Draw's toolbar (UI redesign 1.1): the everyday tools, the rest behind More in the same row; a tool in use stays */
+.drawtools:not(.showall) :is([data-tool="lasso"], [data-tool="note"], [data-tool="table"], [data-tool="wireless"], [data-tool="arrow"], [data-tool="stamp"], [data-tool="laser"], [data-tool="paint"]):not([aria-pressed="true"]),
+.drawtools:not(.showall) :is([data-act="chart"], [data-act="blank"], [data-act="sketch"]),
+.drawtools:not(.showall) .menuwrap:has([data-act="menu-bricks"]),
+.drawtools:not(.showall):not([data-net="on"]) .menuwrap:has([data-tool-like="device"]) { display: none; }
+.drawmore .dless, .drawtools.showall .drawmore .dmore { display: none; }
+.drawtools.showall .drawmore .dless { display: inline; }

@@ -9048,7 +9048,6 @@
   "Open, Combine, Convert to PDF and Edit web pages with PDFBrick. Windows 11 shows them under Show more options.": "الفتح والدمج والتحويل إلى PDF وتحرير صفحات الويب باستخدام PDFBrick. يعرضها Windows 11 ضمن «إظهار المزيد من الخيارات».",
   "Web Studio edits one page at a time: {name} is open.": "يحرّر Web Studio صفحة واحدة في كل مرة: {name} مفتوحة.",
   "Website": "موقع ويب",
-  "Gather values from many invoices, forms and lists into one table": "اجمع القيم من فواتير ونماذج وقوائم كثيرة في جدول واحد",
   "In {own}; most of this column is in {most}": "بعملة {own}؛ ومعظم هذا العمود بعملة {most}",
   "The file also gives {values}": "يذكر الملف أيضًا {values}",
   "This page has scripts. They do not run here, and Save keeps them as they were: they are not checked or cleaned.": "تحتوي هذه الصفحة على نصوص برمجية. لا تعمل هنا، ويحتفظ بها الحفظ كما كانت: لا تُفحص ولا تُنظّف.",
@@ -10448,7 +10447,6 @@
   "Separate with commas": "افصل بفواصل",
   "Table 1": "جدول 1",
   "Tables of records kept on this computer. Link records across tables, see them as a grid, a board, a calendar or cards, and find, total and tidy them without writing SQL.": "جداول سجلات محفوظة على هذا الكمبيوتر. اربط السجلات بين الجداول، واعرضها كشبكة أو لوحة أو تقويم أو بطاقات، وابحث فيها واجمعها ونظّفها دون كتابة SQL.",
-  "Tables of records you can link, sort, filter and total, without SQL. Opens SQLite files.": "جداول سجلات يمكنك ربطها وفرزها وتصفيتها وجمعها، بلا SQL. يفتح ملفات SQLite.",
   "The 30 largest shown; all are in Sheets.": "تُعرض أكبر 30؛ والكل في الجداول.",
   "The first 2,000 shown. A filter or Find narrows them.": "تُعرض أول 2,000. يقلّصها عامل تصفية أو البحث.",
   "Tick": "علامة اختيار",
@@ -10545,7 +10543,6 @@
   "Box plot": "مخطط صندوقي",
   "Calendar heatmap": "تقويم حراري",
   "Canada (provinces)": "كندا (المقاطعات)",
-  "Charts": "المخططات",
   "Data as of {time}": "البيانات حتى {time}",
   "Error (±)": "الخطأ (±)",
   "Error bars": "أشرطة الخطأ",
@@ -10555,7 +10552,6 @@
   "Flow (sankey)": "تدفق (سانكي)",
   "Flow and links": "التدفقات والروابط",
   "Flows, maps, timelines, gantt, heatmaps and more, from the selected cells": "تدفقات وخرائط وخطوط زمنية وغانت وخرائط حرارية والمزيد، من الخلايا المحددة",
-  "Flows, maps, timelines, gantt, heatmaps and the usual charts, from a workbook, a database or a file; and a dashboard of them": "تدفقات وخرائط وخطوط زمنية وغانت وخرائط حرارية والمخططات المعتادة، من مصنف أو قاعدة بيانات أو ملف؛ ولوحة معلومات لها",
   "Gantt": "غانت",
   "Group": "المجموعة",
   "Headline number": "رقم رئيسي",
@@ -10935,5 +10931,9 @@
     "few": "{n} قيم لم تُحسب",
     "many": "{n} قيمة لم تُحسب",
     "other": "{n} قيمة لم تُحسب"
-  }
+  },
+  "Charts and dashboards": "المخططات ولوحات المعلومات",
+  "Fewer": "أقل",
+  "Gather from files": "اجمع من الملفات",
+  "Tables of records you can link, sort, filter and total without SQL, with their charts and dashboards; gather values from many files into one table. Opens SQLite files.": "جداول سجلات يمكنك ربطها وفرزها وتصفيتها وجمعها دون SQL، مع مخططاتها ولوحات معلوماتها؛ اجمع القيم من ملفات كثيرة في جدول واحد. يفتح ملفات SQLite."
 }

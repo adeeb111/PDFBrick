@@ -157,11 +157,10 @@ function drawHead() {
     <button class="iconbtn press" data-dbact="rename" aria-label="${esc(t('Rename the database'))}" title="${esc(t('Rename'))}">${I('<path d="m4 20 4-1L19 8a2.1 2.1 0 0 0-3-3L5 16z"/>')}</button>
     <span class="dbcount">${esc(tn(b.tables.reduce((n, x) => n + x.rows.length, 0), '{n} record', '{n} records'))}</span>${hintBtn(t('Tables of records kept on this computer. Link records across tables, see them as a grid, a board, a calendar or cards, and find, total and tidy them without writing SQL.'), t('Database'))}
     <span class="spacer"></span>
-    <button class="secondary press dbtool" data-dbact="query">${I(IC.query)}<span>${esc(t('Query'))}</span></button>
-    <button class="secondary press dbtool" data-dbact="chart">${I('<path d="M4 20V10M10 20V4M16 20v-7M3 20h18"/>')}<span>${esc(t('Chart'))}</span></button>
-    <button class="secondary press dbtool" data-dbact="report">${I(IC.report)}<span>${esc(t('Report'))}</span></button>
-    <button class="secondary press dbtool" data-dbact="dups">${I(IC.dups)}<span>${esc(t('Duplicates'))}</span></button>
-    <button class="secondary press dbtool" data-dbact="clean">${I(IC.clean)}<span>${esc(t('Clean'))}</span></button>
+    ${b.tables.some(x => x.rows.length) ? `<button class="secondary press dbtool" data-dbact="chart">${I('<path d="M4 20V10M10 20V4M16 20v-7M3 20h18"/>')}<span>${esc(t('Chart'))}</span></button>
+    <span class="menuwrap"><button class="secondary press dbtool" data-dbtools aria-haspopup="menu" aria-expanded="false">${I(IC.query)}<span>${esc(t('Tools'))}</span></button><span class="menu dbmenu" role="menu" hidden>
+      <button class="mi" role="menuitem" data-dbact="query">${I(IC.query)}${esc(t('Query'))}</button><button class="mi" role="menuitem" data-dbact="report">${I(IC.report)}${esc(t('Report'))}</button>
+      <button class="mi" role="menuitem" data-dbact="dups">${I(IC.dups)}${esc(t('Duplicates'))}</button><button class="mi" role="menuitem" data-dbact="clean">${I(IC.clean)}${esc(t('Clean'))}</button></span></span>` : ''}
     <button class="secondary press dbtool" data-dbact="export">${I(IC.up)}<span>${esc(t('Export'))}</span></button>
     <button class="secondary press dbtool" data-dbact="live" aria-pressed="${!!b.live}" title="${esc(t('Keep this database in the project, so its values can be put in documents and kept up to date'))}">${I(IC.live)}<span>${esc(b.live ? t('Live in documents') : t('Use in documents'))}</span></button>`;
 }
@@ -170,9 +169,12 @@ function drawSide() {
   const s = root!.querySelector<HTMLElement>('.dbside')!, b = base!, tb = table()!;
   s.innerHTML = `<p class="dbsec">${esc(t('Tables'))}</p>${b.tables.map(x => `<button class="dbtab press" data-dbtable="${x.id}" aria-current="${x.id === tb.id}">${I(IC.table)}<span>${esc(x.name)}</span><small>${x.rows.length}</small></button>`).join('')}
     <button class="dbadd press" data-dbact="newtable">${I(IC.plus)}${esc(t('New table'))}</button>
+    <p class="dbsec">${esc(t('Show'))}</p>
+    <button class="dbadd press" data-dbact="charts">${I('<path d="M4 20V10M10 20V4M16 20v-7M3 20h18"/>')}${esc(t('Charts and dashboards'))}</button>
     <p class="dbsec">${esc(t('Bring in'))}</p>
     <button class="dbadd press" data-dbact="import">${I(IC.down)}${esc(t('CSV, Excel or SQLite…'))}</button>
     <button class="dbadd press" data-dbact="fromcollect">${I(IC.table)}${esc(t("Collect's table"))}</button>
+    <button class="dbadd press" data-dbact="gather">${I('<rect x="3" y="4" width="11" height="16" rx="1.5"/><path d="M3 9h11M3 14h11M17 8h4M17 12h4M17 16h4"/>')}${esc(t('Gather from files'))}</button>
     <button class="dbadd press" data-dbact="fromfiles">${I('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>')}${esc(t('Your files'))}</button>`;
 }
 
@@ -338,6 +340,10 @@ function editCell(td: HTMLElement) {
 /* ---------------------------------------------------------------- events */
 async function onClick(e: Event) {
   const el = e.target as HTMLElement, btn = el.closest<HTMLElement>('button'), d = btn?.dataset ?? {};
+  /* Tools: Query, Report, Duplicates and Clean in one menu (UI redesign 1.1); any other click closes it */
+  const menu = root?.querySelector<HTMLElement>('.dbmenu');
+  if (d.dbtools !== undefined && menu) { const open = menu.hidden; menu.hidden = !open; btn!.setAttribute('aria-expanded', String(open)); if (open) menu.querySelector<HTMLElement>('.mi')?.focus(); return; }
+  if (menu && !menu.hidden) { menu.hidden = true; root?.querySelector('[data-dbtools]')?.setAttribute('aria-expanded', 'false'); }
   if (!btn) { const td = el.closest<HTMLElement>('td[data-cell]'); if (td) editCell(td); return; }
   if (d.dbtable) { tableId = d.dbtable; viewId = ''; search = ''; draw(); return; }
   if (d.dbview) { viewId = d.dbview; drawView(); return; }
@@ -370,6 +376,8 @@ async function onClick(e: Event) {
     case 'import': await importFiles(); return;
     case 'fromcollect': await fromCollect(); return;
     case 'fromfiles': await fromYourFiles(); return;
+    case 'gather': (await import('./inspect')).showCollect(); return;
+    case 'charts': void (await import('../viz/studio')).openViz(); return;
   }
 }
 async function onChange(e: Event) {
