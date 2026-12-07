@@ -53,7 +53,7 @@ function change(r: Row): string {
   const pct = x !== null && y !== null && x !== 0 ? (y - x) / Math.abs(x) * 100 : null;
   /* the size of the change, in one neutral colour: a rise is not always good (a cost) nor a fall bad */
   const tag = pct === null || !Number.isFinite(pct) ? '' : `<span class="pp-state src-pct">${pct >= 0 ? '+' : '−'}${Math.abs(pct) < 10 ? Math.abs(pct).toFixed(1) : Math.round(Math.abs(pct))}%</span>`;
-  return `<span class="src-chg"><span class="src-vh">${esc(t('Now'))}: </span><s>${esc(clip(a, 40))}</s><span aria-hidden="true">→</span><span class="src-vh">${esc(t('After the update'))}: </span><b>${esc(clip(b, 40))}</b>${tag}</span>`;
+  return `<span class="src-chg"><span class="sr-hide">${esc(t('Now'))}: </span><s>${esc(clip(a, 40))}</s><span aria-hidden="true">→</span><span class="sr-hide">${esc(t('After the update'))}: </span><b>${esc(clip(b, 40))}</b>${tag}</span>`;
 }
 
 export function mountSources(el: HTMLElement) {
