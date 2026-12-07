@@ -27,6 +27,7 @@ export const TILES: { id: string; label: string; hint: string; icon: string }[] 
   { id: 'flow', label: 'Flow', hint: 'Run the same steps on many files (Workflow Studio)', icon: svg('<rect x="3" y="4" width="7" height="6" rx="1.5"/><rect x="14" y="14" width="7" height="6" rx="1.5"/><path d="M6.5 10v4a3 3 0 0 0 3 3H14"/>') },
   { id: 'web', label: 'Website', hint: 'Web pages: start from a layout or open a page, edit it by eye, and keep its own code', icon: svg('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.6 2.4 3.8 5.2 3.8 8.5s-1.2 6.1-3.8 8.5c-2.6-2.4-3.8-5.2-3.8-8.5s1.2-6.1 3.8-8.5z"/>') },
   { id: 'collect', label: 'Collect', hint: 'Gather values from many invoices, forms and lists into one table', icon: svg('<rect x="3" y="4" width="11" height="16" rx="1.5"/><path d="M3 9h11M3 14h11M8.5 4v16M17 8h4M17 12h4M17 16h4"/>') },
+  { id: 'database', label: 'Database', hint: 'Tables of records you can link, sort, filter and total, without SQL. Opens SQLite files.', icon: svg('<ellipse cx="12" cy="5.5" rx="7.5" ry="2.8"/><path d="M4.5 5.5v13c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8v-13M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8"/>') },
   { id: 'inspect', label: 'Inspect', hint: 'See what a PDF hides: scripts, hidden text, signatures', icon: svg('<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5M9 11h4"/>') },
 ];
 
@@ -48,6 +49,7 @@ export async function runTile(id: string) {
   if (id === 'flow') return (await import('../workflow/studio')).openStudio();
   if (id === 'web') return (await import('../web/studio')).openStudio();
   if (id === 'collect') return (await import('../workspaces/inspect')).showCollect();
+  if (id === 'database') return (await import('../workspaces/database')).openDatabase();
   if (id === 'inspect') {
     const before = (await import('./state')).controller.list().length;
     await a.openFiles();
@@ -68,7 +70,7 @@ const ago = (at: number) => {
 const GROUPS: { label: string; tiles: string[] }[] = [
   { label: 'Workspace', tiles: ['pdf', 'write', 'sheets', 'slides', 'scan'] },
   { label: 'Creative space', tiles: ['draw', 'web', 'story', 'templates'] },
-  { label: 'Check and automate', tiles: ['inspect', 'collect', 'flow'] },
+  { label: 'Check and automate', tiles: ['inspect', 'collect', 'database', 'flow'] },
 ];
 function groupsFor(order: string[]) {
   const rank = (id: string) => order.indexOf(id) + 1 || 99;

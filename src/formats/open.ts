@@ -31,6 +31,7 @@ const KINDS: { re: RegExp; kind: () => string; pack: Pack; open: (f: { name: str
   { re: /\.(cr2|cr3|nef|nrw|arw|srf|sr2|dng|orf|rw2|raf|pef|srw|3fr|iiq|erf|kdc|mrw|x3f)$/i, kind: () => t('Camera RAW photo'), pack: 'packMedia', open: openRaw },
   { re: /\.(sav|zsav|dta)$/i, kind: () => t('Statistics data (SPSS or Stata)'), pack: 'packResearch', open: openStats },
   { re: /\.(mobi|azw|azw3|prc)$/i, kind: () => t('MOBI ebook'), pack: 'packOffice', open: openMobi },
+  { re: /\.(sqlite3?|db3)$/i, kind: () => t('SQLite database'), pack: 'packOffice', open: async f => { into(t('Database')); const D = await import('../workspaces/database'); D.openDatabase(); await D.importFile(f); } },
   { re: /\.har$/i, kind: () => t('Browser network log (HAR)'), pack: 'packNetwork', open: openHar },
   { re: /\.(graphml|gexf)$/i, kind: () => t('Graph (GraphML or GEXF)'), pack: 'packDev', open: openGraph },
   { re: /\.opml$/i, kind: () => t('Outline (OPML)'), pack: 'packOffice', open: openOpml },
