@@ -2301,3 +2301,10 @@ body.audience-page.black .stage { visibility: hidden; }
 .ck-tsum .ck-bar { width: 80px; }
 .ck-tadd { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
 .ck-tadd .ck-twrong { flex-basis: 100%; margin: 0; }
+
+/* Inspect ▸ Across files */
+.ac-vals { margin-top: 6px; border-collapse: collapse; font-size: 13px; }
+.ac-vals td { padding: 3px 12px 3px 0; vertical-align: baseline; }
+.ac-vals tr.odd td:last-child { font-weight: 600; color: var(--warn, #b26b00); }
+.ac-bar { display: inline-block; width: 60px; height: 4px; border-radius: 2px; background: var(--line); vertical-align: middle; overflow: hidden; }
+.ac-bar i { display: block; height: 100%; background: var(--accent); }

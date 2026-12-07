@@ -7450,5 +7450,34 @@
   "{n} test of this file fails|{n} tests of this file fail": {
     "one": "এই ফাইলের {n}টি টেস্ট ব্যর্থ",
     "other": "এই ফাইলের {n}টি টেস্ট ব্যর্থ"
+  },
+  "Across files": "ফাইল জুড়ে",
+  "In {n} of {all} files": "{all}টি ফাইলের {n}টিতে",
+  "Inside each file": "প্রতিটি ফাইলের ভেতরে",
+  "Its sheet is gone": "এর শিট আর নেই",
+  "Its workbook has a newer value": "এর ওয়ার্কবুকে নতুন মান আছে",
+  "Left out": "বাদ পড়েছে",
+  "Linked values and charts": "লিংক করা মান ও চার্ট",
+  "Not in:": "যেখানে নেই:",
+  "Open the documents that belong together (a contract, its proposal, the slides about it) to see where they disagree.": "একসাথে থাকা ডকুমেন্টগুলো খুলুন (চুক্তি, প্রস্তাব, স্লাইড) কোথায় মেলে না দেখতে।",
+  "Say different things": "ভিন্ন কথা বলে",
+  "The files agree": "ফাইলগুলো মেলে",
+  "Two values in one file": "একটি ফাইলে দুটি মান",
+  "Values, totals, dates and references were compared. Charts are compared through their links to a workbook.": "মান, মোট, তারিখ ও রেফারেন্স তুলনা করা হয়েছে। চার্ট তুলনা হয় ওয়ার্কবুকের লিংক দিয়ে।",
+  "{n} could not be read|{n} could not be read": {
+    "one": "{n}টি পড়া যায়নি",
+    "other": "{n}টি পড়া যায়নি"
+  },
+  "{n} file differs|{n} files differ": {
+    "one": "{n}টি ফাইল ভিন্ন",
+    "other": "{n}টি ফাইল ভিন্ন"
+  },
+  "{n} file read together|{n} files read together": {
+    "one": "একসাথে {n}টি ফাইল পড়া হয়েছে",
+    "other": "একসাথে {n}টি ফাইল পড়া হয়েছে"
+  },
+  "{n} problem|{n} problems": {
+    "one": "{n}টি সমস্যা",
+    "other": "{n}টি সমস্যা"
   }
 }

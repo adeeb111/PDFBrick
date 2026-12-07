@@ -113,6 +113,12 @@ async function fromBook(id: string, name: string, book: import('../office/sheet-
   return job;
 }
 
+/** Each file read and what Collect finds in it (Across files reads the same). */
+export async function harvests(): Promise<{ got: Harvest[]; failed: string[] }> {
+  const { all, failed } = await sources();
+  return { got: all.map(s => { let h = found.get(s); if (!h) { h = harvest(s); found.set(s, h); } return h; }), failed };
+}
+
 /** Everything that can be collected from: open documents, the project's workbooks, files added here. */
 async function sources(): Promise<{ all: CollectSource[]; failed: string[] }> {
   const all: CollectSource[] = [], failed: string[] = [];
