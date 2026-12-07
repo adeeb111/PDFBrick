@@ -1,7 +1,7 @@
 // Sheets' Data menu: sorting rows and Excel's AutoFilter (1.1 Part 4c). The work on the cells is here, apart from the
 // grid, so it can be tested on its own; office/sheet.ts draws the buttons and asks.
 import { key, shiftFormula, type Sheet, type FilterCond } from './sheet-io';
-import { colName, colIndex, literal } from './formula';
+import { colName, colIndex, literal, compareWords } from './formula';
 
 export type Box = { r1: number; c1: number; r2: number; c2: number };
 const filled = (s: Sheet, r: number, c: number) => (s.cells.get(key(r, c)) ?? '') !== '';
@@ -41,7 +41,7 @@ const rank = (v: unknown) => (typeof v === 'number' ? 0 : typeof v === 'string' 
 export function compareCells(a: unknown, b: unknown, desc: boolean, lang?: string): number {
   const ra = rank(a), rb = rank(b);
   if (ra === 4 || rb === 4) return ra === rb ? 0 : ra === 4 ? 1 : -1;
-  let d = ra !== rb ? ra - rb : ra === 0 ? (a as number) - (b as number) : ra === 1 ? (a as string).localeCompare(b as string, lang, { sensitivity: 'base', numeric: true }) : ra === 2 ? Number(a) - Number(b) : 0;
+  let d = ra !== rb ? ra - rb : ra === 0 ? (a as number) - (b as number) : ra === 1 ? compareWords(a as string, b as string, lang) : ra === 2 ? Number(a) - Number(b) : 0;
   if (desc) d = -d;
   return d;
 }
@@ -81,11 +81,11 @@ export const refBox = boxOf;
 export const boxRef = (b: Box) => `${colName(b.c1)}${b.r1 + 1}:${colName(b.c2)}${b.r2 + 1}`;
 
 /** The values a filter column shows (as the cells show them), each once, in order, blanks last. */
-export function columnValues(f: Box, c: number, text: (r: number, c: number) => string): string[] {
+export function columnValues(f: Box, c: number, text: (r: number, c: number) => string, value: (r: number, c: number) => unknown = text): string[] {
   // Apple and apple are one value, as in Excel (the first one met is shown)
-  const seen = new Map<string, string>();
-  for (let r = f.r1 + 1; r <= f.r2; r++) { const v = text(r, c); if (!seen.has(v.toLowerCase())) seen.set(v.toLowerCase(), v); }
-  const list = [...seen.values()].filter(v => v !== '').sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+  const seen = new Map<string, { v: string; raw: unknown }>();
+  for (let r = f.r1 + 1; r <= f.r2; r++) { const v = text(r, c); if (!seen.has(v.toLowerCase())) seen.set(v.toLowerCase(), { v, raw: value(r, c) }); }
+  const list = [...seen.values()].filter(x => x.v !== '').sort((a, b) => compareCells(a.raw, b.raw, false)).map(x => x.v);
   return seen.has('') ? [...list, ''] : list;
 }
 

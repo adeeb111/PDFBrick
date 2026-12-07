@@ -24,6 +24,7 @@ import { cfLooks, moveRules, boxesOf, refOf, type CfRule, type CfShown } from '.
 import { removeDuplicates, followRow, changeText, splitPlan, splitColumn, joinColumns, combineTables, goalSeek, readsOf, plainRefs, readersOf, sameSheet, type TextChange } from './sheet-clean';
 import { sparkSvg, type Spark } from './sheet-spark';
 import { FN_ARGS, fnMatches, formulaContext } from './fn-catalog';
+import { isOn, locked, forbids, broken as breaks, hasPassword, passwordOk } from './sheet-protect';
 import { currentRegion, hasHeader, sortRows, refBox, boxRef, columnValues, applyFilter, type Box } from './sheet-data';
 import { t, tn, currentLang } from '../i18n/i18n';
 import { pageRtl, pointerFromStart, columnAt, visibleColumns, scrollFromStart, scrollLeftFor, defaultAlign, widthDrag, entryDir } from './sheet-geom';
@@ -162,9 +163,25 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   /** The formula arrows shown: the cells a cell's formula reads ('in'), or the formulas that read it ('out'). Any change
    *  takes them away, as in Excel. */
   let arrows: { r: number; c: number; dir: 'in' | 'out'; readers?: { r: number; c: number }[] } | null = null;
+  /** The state before a change to a workbook with a protected sheet, until the change is seen not to break it. */
+  let guard: { was: string[]; at: number; saved: boolean } | null = null;
+  const PROTECTED = () => t('This sheet is protected, so that was not changed. Data ▸ Unprotect sheet lets you change it.');
+  /** Puts the workbook back when the change just made is one a sheet's protection forbids (checked before it is drawn). */
+  const keepProtected = () => {
+    const g = guard; guard = null; if (!g) return;
+    const old = g.was.map(x => JSON.parse(x) as Omit<Sheet, 'cells' | 'styles' | 'colW'> & { cells: [string, string][]; styles: [string, Style][]; colW: [number, number][] }).map((s): Sheet => ({ ...s, cells: new Map(s.cells), styles: new Map(s.styles), colW: new Map(s.colW) }));
+    /* (rows moved on another sheet, or a sheet renamed, change the formulas of every sheet: only the one being worked on counts) */
+    const wide = old.length === book.length && old.every((s, i) => s.name === book[i].name && (s.moves?.length ?? 0) === (book[i].moves?.length ?? 0));
+    if (!old.some((s, i) => { if (!wide && i !== g.at) return false; const now = book.find(b => (s.id ? b.id === s.id : b.name === s.name)); return !!now && breaks(s, now); })) return;
+    undo.pop(); restore(g.was); dirty = !g.saved;
+    toast(PROTECTED(), 'bad');
+  };
   const commit = () => {
     arrows = null;
-    undo.push(snap()); if (!dirty) savedSnap = undo.at(-1)!; if (undo.length > 100) undo.shift(); redo.length = 0; dirty = true;
+    keepProtected();
+    const now = snap();
+    if (book.some(isOn)) guard = { was: now, at: cur, saved: !dirty };
+    undo.push(now); if (!dirty) savedSnap = undo.at(-1)!; if (undo.length > 100) undo.shift(); redo.length = 0; dirty = true;
     if (++checks % 5 === 0) while (undo.length > 2 && sizeOf(undo) > UNDO_CHARS) undo.shift();
   };
   const width = (c: number) => sheet().colW.get(c) ?? DEF_W;
@@ -274,6 +291,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   /** A merged range's rows and columns (0-based). */
   const mergeBox = (m: string) => { const x = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(m); if (!x) return null; const cn = (q: string) => [...q].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1; return { r1: Number(x[2]) - 1, c1: cn(x[1]), r2: Number(x[4]) - 1, c2: cn(x[3]) }; };
   function draw() {
+    if (guard) keepProtected();
     freshValues();
     hidSync();
     colXs = []; /* widths may have changed; recounted once ROWS/COLS are known */
@@ -417,6 +435,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     const fbt = t.closest<HTMLElement>('.fbtn');
     if (fbt) { e.preventDefault(); if (editing) finishEdit(true); openFilter(Number(fbt.dataset.fcol), fbt); return; }
     if (t.dataset.resize) { /* drag a column edge */
+      if (forbids(sheet(), 'formatColumns')) { e.preventDefault(); toast(PROTECTED(), 'bad'); return; }
       e.preventDefault(); const c = Number(t.dataset.resize), x0 = e.clientX, w0 = width(c), rtl = pageRtl();
       // the first move makes an undo step, so Undo puts this width back on its own
       let moved = false;
@@ -436,6 +455,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   });
   grid.addEventListener('dblclick', e => { if ((e.target as HTMLElement).closest('.ch,.rh')) return; startEdit(); });
   function startEdit(initial?: string, took?: HTMLInputElement) {
+    if (locked(sheet(), sel.r, sel.c)) { toast(PROTECTED(), 'bad'); if (took) { took.remove(); catcher = newCatcher(); catcher.focus({ preventScroll: true }); } return; }
     const inp = took ?? document.createElement('input');
     if (took) took.style.cssText = '';
     inp.className = 'cedit'; inp.spellcheck = false; inp.removeAttribute('aria-label');
@@ -578,6 +598,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   /** A value typed for the selected cell, in the cell or in the formula bar. False when it was not taken. */
   function enter(v: string): boolean {
     v = typedCommas(v);
+    if (locked(sheet(), sel.r, sel.c) && v !== (sheet().cells.get(key(sel.r, sel.c)) ?? '')) { toast(PROTECTED(), 'bad'); grid.focus({ preventScroll: true }); draw(); return false; }
     if (spillGuard(sel.r, sel.c, v)) { grid.focus({ preventScroll: true }); draw(); return false; }
     // a value the cell's data validation does not allow: refused, asked about, or only said, as the rule says
     const r = sel.r, c = sel.c, rule = validAt(sheet().valid, r, c);
@@ -757,6 +778,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     const box = (e.target as HTMLElement).closest<HTMLElement>('[data-chart]');
     if (!box || (e.target as HTMLElement).closest('button')) return;
     e.preventDefault();
+    if (forbids(sheet(), 'objects')) return;
     const ch = sheet().charts!.find(x => x.id === box.dataset.chart)!, x0 = e.clientX, y0 = e.clientY, cx = ch.x, cy = ch.y, rtl = pageRtl();
     let moved = false;
     box.setPointerCapture(e.pointerId);
@@ -1398,6 +1420,19 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     if (!(await ask(t('{cell} = {value} gives {target}. Put it in?', { cell: addr(by.r, by.c), value: show(nice), target: show(target) }), t('Put it in')))) { draw(); return; }
     commit(); s.cells.set(k, String(nice)); dirty = true; draw();
   }
+  /** Takes the sheet's protection off, with its password when it has one. */
+  async function unprotect() {
+    const s = sheet(), p = s.protect!;
+    if (hasPassword(p)) {
+      const v = await askForm(t('Unprotect sheet'), [{ k: 'text', id: 'pw', label: t('Password'), value: '', password: true, raw: true }], t('Unprotect'));
+      if (!v) return;
+      toast(t('Checking the password…'));
+      if (!(await passwordOk(p, String(v.pw ?? '')))) { toast(t('That is not the sheet\'s password.'), 'bad'); return; }
+    }
+    if (book.indexOf(s) < 0) return;
+    commit(); s.protect = { ...p, off: true }; dirty = true; draw();
+    toast(t('The sheet can be changed. Saved like this, the file has no protection: Data ▸ Protect sheet again puts it back.'), 'ok');
+  }
   function dataMenu() {
     const s = sheet(), b = el.querySelector<HTMLElement>('[data-c="data"]')!;
     const item = (k: string, label: string, hint: string) => `<button role="menuitem" data-k="${k}" class="logoitem"><span><b>${esc(label)}</b><span>${esc(hint)}</span></span></button>`;
@@ -1421,6 +1456,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       arrows ? item('noarrows', t('Hide formula arrows'), t('Take the arrows off the grid')) : item('arrowsin', t('Cells this formula uses'), t('Arrows from each cell the selected formula reads')),
       ...(arrows ? [] : [item('arrowsout', t('Formulas using this cell'), t('Arrows to each formula on this sheet that reads the selected cell'))]),
       item('steps', t('Evaluate formula'), t('Each part of the selected formula with what it works out to')),
+      ...(s.protect ? [isOn(s) ? item('unprotect', t('Unprotect sheet'), hasPassword(s.protect) ? t('Its password is needed') : t('Lets every cell be changed')) : item('protect', t('Protect sheet again'), t('As it was when the file was opened'))] : []),
       item('print', t('Page setup'), t('Paper, way up, size, the cells printed and the rows on every page')),
       item('spark', t('Sparklines'), t('A small chart in a cell for each selected row')),
       ...(s.sparks?.some(x => { const p = parseRef(x.ref); return !!p && p.r >= range().r1 && p.r <= range().r2 && p.c >= range().c1 && p.c <= range().c2; }) ? [item('nospark', t('Remove sparklines'), t('From the selected cells'))] : []),
@@ -1439,6 +1475,8 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       else if (k === 'cf') void highlight();
       else if (k === 'valid') void allowedValues();
       else if (k === 'pivot') void refreshPivots();
+      else if (k === 'unprotect') void unprotect();
+      else if (k === 'protect') { commit(); delete sheet().protect!.off; dirty = true; draw(); toast(t('The sheet is protected again.'), 'ok'); }
       else if (k === 'newpivot') void newPivot();
       else if (k === 'editpivot') void editPivot();
       else if (k === 'print') void pageSetup();
@@ -1546,7 +1584,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     freshValues();
     const s = sheet(), f = s.filter && refBox(s.filter.ref); if (!f) return;
     document.querySelector('.fmenu')?.remove();
-    const vals = columnValues(f, col, shownText), shownNow = s.filter!.cols?.find(x => x.c === col - f.c1)?.vals;
+    const vals = columnValues(f, col, shownText, cellValue), shownNow = s.filter!.cols?.find(x => x.c === col - f.c1)?.vals;
     const MAX = 500, list = vals.slice(0, MAX);
     const m = document.createElement('div');
     m.className = 'menu fmenu'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-label', t('Filter {column}', { column: colName(col) }));

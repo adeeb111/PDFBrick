@@ -1188,6 +1188,8 @@ function mergeSheet(oXml: string, fXml: string, before: Sheet, now: Sheet, resty
       }
     }
   }
+  // protection taken off here (or put back): as it is now
+  if (!before.protect?.off !== !now.protect?.off || !before.protect !== !now.protect) xml = swapPart(xml, fXml, 'sheetProtection');
   // data validation changed here: the new file's list
   if (stable(moves.reduce((v, m) => moveRules(v, m.row, m.at, m.d), before.valid ?? [])) !== stable(now.valid ?? [])) xml = swapPart(xml, fXml, 'dataValidations');
   // the used range

@@ -22,6 +22,7 @@ function chartOpts(o: unknown): ChartOpts | undefined {
   return Object.keys(out).length ? out : undefined;
 }
 import { readValid, validXml, cleanValid, type Valid } from './sheet-valid';
+import { readProtect, cleanProtect, protectXml, type Protect } from './sheet-protect';
 import { readSparks, sparksExt, cleanSparks, type Spark } from './sheet-spark';
 import { readPivot, cleanPivot, pivotXml, type Pivot } from './sheet-pivot';
 import { boxOf as tableBox, columns as tableColumns, tableXml, toFileStructured, validName, type Table } from './sheet-table';
@@ -37,6 +38,8 @@ export const EDGE_STYLES = ['thin', 'medium', 'thick', 'double', 'dashed', 'dott
 export interface Style { b?: boolean; i?: boolean; color?: string; fill?: string;
   /** underlined, struck through, and the font and size (points) where they are not the workbook's own (Sheet.base) */
   u?: boolean; s?: boolean; font?: string; size?: number;
+  /** unlocked: it can be changed when the sheet is protected (Excel's Locked box cleared) */
+  open?: true;
   /** the cell's border, side by side (left, right, top, bottom) */
   bd?: { l?: Edge; r?: Edge; t?: Edge; b?: Edge }; align?: 'left' | 'center' | 'right'; fmt?: NumFmt; /** ISO currency code for currency cells */ cur?: string;
   /** the Excel number format the cell came with (code: its format code, or "builtin:N"), written back as it was while
@@ -87,6 +90,8 @@ export interface Sheet {
   print?: PrintSet;
   /** small charts inside cells (office/sheet-spark.ts) */
   sparks?: Spark[];
+  /** Excel's protection of the sheet (office/sheet-protect.ts) */
+  protect?: Protect;
 }
 export interface PrintSet {
   /** the cells printed (A1:F40) */
@@ -324,6 +329,7 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
     if (fill && fill !== 'FFFFFF') s.fill = `#${fill}`;
     const bd = borders[Number(xf.attrs.borderId ?? 0)]; if (bd) s.bd = bd;
     if (al === 'center' || al === 'right' || al === 'left') s.align = al;
+    if (/^(0|false)$/.test(kids(xf, 'protection')[0]?.attrs.locked ?? '')) s.open = true;
     if (fmt) s.fmt = fmt;
     if (cur) s.cur = cur;
     // any number format other than General is kept to be written back as it was (PDFBrick shows it in its nearest form)
@@ -428,7 +434,7 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
     // conditional formatting (rules of kinds not drawn here stay in the file when it is saved back)
     { const ws = kids(d, 'worksheet')[0] ?? d, got = readRules(ws, dxfs, colorOf); if (got.rules.length) s.cf = got.rules.slice(0, 2000).map(r => (r.f ? { ...r, f: r.f.map(fromFileFormula) } : r));
       if (got.other) readNotes.push(tn(got.other, '{sheet}: {n} conditional formatting rule (such as an icon set) is not shown here. It stays when you save into the same file, and is left out of a new one.', '{sheet}: {n} conditional formatting rules (such as icon sets) are not shown here. They stay when you save into the same file, and are left out of a new one.', { sheet: s.name })); }
-    { const ws = kids(d, 'worksheet')[0] ?? d, v = readValid(ws, fromFileFormula); if (v.length) s.valid = v; }
+    { const ws = kids(d, 'worksheet')[0] ?? d, v = readValid(ws, fromFileFormula); if (v.length) s.valid = v; const p = readProtect(ws, n => !!xfs[Number(n ?? 0)]?.open); if (p) s.protect = p; }
     // tables: each one's part, from the sheet's relationships
     if (z[part]) {
       const dir = part.slice(0, part.lastIndexOf('/') + 1), relPart = `${dir}_rels/${part.slice(dir.length)}.rels`;
@@ -740,8 +746,10 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
     }
     const hidCols = new Set(s.hiddenCols ?? []), hidRows = new Set(s.hiddenRows ?? []);
     for (const r of hidRows) if (!byRow.has(r)) byRow.set(r, []);
-    const colsXml = [...new Set([...s.colW.keys(), ...hidCols])].sort((a, b) => a - b).map(c => `<col min="${c + 1}" max="${c + 1}" width="${Math.max(2, ((s.colW.get(c) ?? 69) - 5) / 7).toFixed(2)}" customWidth="1"${hidCols.has(c) ? ' hidden="1"' : ''}/>`).join('');
-    files[`xl/worksheets/sheet${i + 1}.xml`] = `${XML}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${s.print?.fitW !== undefined || s.print?.fitH !== undefined ? '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' : ''}<sheetViews><sheetView workbookViewId="0"${i === 0 ? ' tabSelected="1"' : ''}>${s.freeze ? paneXml(s.split) : ''}</sheetView></sheetViews>${colsXml ? `<cols>${colsXml}</cols>` : ''}<sheetData>${[...byRow].sort((a, b) => a[0] - b[0]).map(([r, cs]) => `<row r="${r + 1}"${hidRows.has(r) ? ' hidden="1"' : ''}>${cs.sort((a, b) => a[0] - b[0]).map(q => q[1]).join('')}</row>`).join('')}</sheetData>${s.filter && !overlapsTable(s, s.filter.ref) ? filterXml(s.filter) : ''}${s.merges?.length ? `<mergeCells count="${s.merges.length}">${s.merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}${s.cf?.length ? rulesXml(s.cf, dxfs, f => fileFormula(f)) : ''}${s.valid?.length ? validXml(s.valid, f => fileFormula(f)) : ''}${s.print ? printXml(s.print) : ''}${s.charts?.length ? '<drawing xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rIdDr"/>' : ''}${s.tables?.length ? `<tableParts count="${s.tables.length}">${s.tables.map((_, k) => `<tablePart xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rIdTb${k + 1}"/>`).join('')}</tableParts>` : ''}${s.sparks?.length ? `<extLst>${sparksExt(s.sparks, names[i])}</extLst>` : ''}</worksheet>`;
+    /* (columns whose empty cells are unlocked on a protected sheet) */
+    const openCols = new Set((s.protect?.cols ?? []).flatMap(([a, b]) => Array.from({ length: Math.max(0, b - a + 1) }, (_, k) => a + k)));
+    const colsXml = [...new Set([...s.colW.keys(), ...hidCols, ...openCols])].sort((a, b) => a - b).map(c => `<col min="${c + 1}" max="${c + 1}" width="${Math.max(2, ((s.colW.get(c) ?? 69) - 5) / 7).toFixed(2)}" customWidth="1"${openCols.has(c) ? ` style="${styleId({ open: true })}"` : ''}${hidCols.has(c) ? ' hidden="1"' : ''}/>`).join('');
+    files[`xl/worksheets/sheet${i + 1}.xml`] = `${XML}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${s.print?.fitW !== undefined || s.print?.fitH !== undefined ? '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' : ''}<sheetViews><sheetView workbookViewId="0"${i === 0 ? ' tabSelected="1"' : ''}>${s.freeze ? paneXml(s.split) : ''}</sheetView></sheetViews>${colsXml ? `<cols>${colsXml}</cols>` : ''}<sheetData>${[...byRow].sort((a, b) => a[0] - b[0]).map(([r, cs]) => `<row r="${r + 1}"${hidRows.has(r) ? ' hidden="1"' : ''}>${cs.sort((a, b) => a[0] - b[0]).map(q => q[1]).join('')}</row>`).join('')}</sheetData>${protectXml(s.protect)}${s.filter && !overlapsTable(s, s.filter.ref) ? filterXml(s.filter) : ''}${s.merges?.length ? `<mergeCells count="${s.merges.length}">${s.merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}${s.cf?.length ? rulesXml(s.cf, dxfs, f => fileFormula(f)) : ''}${s.valid?.length ? validXml(s.valid, f => fileFormula(f)) : ''}${s.print ? printXml(s.print) : ''}${s.charts?.length ? '<drawing xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rIdDr"/>' : ''}${s.tables?.length ? `<tableParts count="${s.tables.length}">${s.tables.map((_, k) => `<tablePart xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rIdTb${k + 1}"/>`).join('')}</tableParts>` : ''}${s.sparks?.length ? `<extLst>${sparksExt(s.sparks, names[i])}</extLst>` : ''}</worksheet>`;
     // the sheet's charts: a drawing holding them, each its own chart part; its tables, each its own part
     const sheetRels: string[] = [];
     if (s.charts?.length) {
@@ -787,7 +795,7 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
   /* a border per style (0 is none) */
   const edge = (n: string, e?: Edge) => (e ? `<${n} style="${e.s}">${e.c ? `<color rgb="FF${e.c.slice(1).toUpperCase()}"/>` : '<color auto="1"/>'}</${n}>` : `<${n}/>`);
   const bordersXml = '<border><left/><right/><top/><bottom/><diagonal/></border>' + st.map(s => `<border>${edge('left', s.bd?.l)}${edge('right', s.bd?.r)}${edge('top', s.bd?.t)}${edge('bottom', s.bd?.b)}<diagonal/></border>`).join('');
-  const xfsXml = st.map((s, i) => `<xf numFmtId="${fmtOf(s)}" fontId="${i}" fillId="${i + 2}" borderId="${s.bd ? i + 1 : 0}" xfId="0" applyFont="1" applyFill="1"${s.bd ? ' applyBorder="1"' : ''} applyNumberFormat="1"${s.align ? ` applyAlignment="1"><alignment horizontal="${s.align}"/></xf>` : '/>'}`).join('');
+  const xfsXml = st.map((s, i) => `<xf numFmtId="${fmtOf(s)}" fontId="${i}" fillId="${i + 2}" borderId="${s.bd ? i + 1 : 0}" xfId="0" applyFont="1" applyFill="1"${s.bd ? ' applyBorder="1"' : ''} applyNumberFormat="1"${s.align ? ' applyAlignment="1"' : ''}${s.open ? ' applyProtection="1"' : ''}${s.align || s.open ? `>${s.align ? `<alignment horizontal="${s.align}"/>` : ''}${s.open ? '<protection locked="0"/>' : ''}</xf>` : '/>'}`).join('');
   files['xl/styles.xml'] = `${XML}<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${numFmtsXml}<fonts count="${st.length}">${fontsXml}</fonts><fills count="${st.length + 2}">${fillsXml}</fills><borders count="${st.length + 1}">${bordersXml}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${st.length}">${xfsXml}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>${dxfs.length ? `<dxfs count="${dxfs.length}">${dxfs.map(dxfXml).join('')}</dxfs>` : ''}</styleSheet>`;
   // Excel needs one sheet showing: when every sheet was hidden, the first one shows and the rest stay hidden
   files['xl/workbook.xml'] = `${XML}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((sh, i) => `<sheet name="${x(names[i])}" sheetId="${i + 1}"${sh.hidden && (i > 0 || sheets.some(o => !o.hidden)) ? ` state="${sh.deep ? 'veryHidden' : 'hidden'}"` : ''} r:id="rIdS${i + 1}"/>`).join('')}</sheets>${namesXml(sheets, fileFormula)}<calcPr calcId="191029" fullCalcOnLoad="1"/>${pivotCaches.length ? `<pivotCaches>${pivotCaches.map(pc => `<pivotCache cacheId="${pc.id}" r:id="${pc.rid}"/>`).join('')}</pivotCaches>` : ''}</workbook>`;
@@ -803,7 +811,7 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
 
 /** A workbook as plain data (for projects), and back. Reading checks every field. */
 export function bookToJson(book: Sheet[]) {
-  return book.map(s => ({ id: s.id, name: s.name, cells: [...s.cells], styles: [...s.styles], colW: [...s.colW], freeze: s.freeze, charts: s.charts ?? [], ...(s.names ? { names: s.names } : {}), ...(s.hidden ? { hidden: true } : {}), ...(s.hiddenRows?.length ? { hiddenRows: s.hiddenRows } : {}), ...(s.filter ? { filter: s.filter } : {}), ...(s.cf?.length ? { cf: s.cf } : {}), ...(s.valid?.length ? { valid: s.valid } : {}), ...(s.tables?.length ? { tables: s.tables } : {}), ...(s.pivots?.length ? { pivots: s.pivots } : {}), ...(s.print ? { print: s.print } : {}), ...(s.hiddenCols?.length ? { hiddenCols: s.hiddenCols } : {}), ...(s.split ? { split: s.split } : {}), ...(s.lost?.length ? { lost: s.lost } : {}), ...(s.merges?.length ? { merges: s.merges } : {}), ...(s.rowH?.length ? { rowH: s.rowH } : {}), ...(s.sparks?.length ? { sparks: s.sparks } : {}), ...(s.deep ? { deep: true } : {}), ...(s.base ? { base: s.base } : {}), ...(s.art?.length ? { art: s.art } : {}) }));
+  return book.map(s => ({ id: s.id, name: s.name, cells: [...s.cells], styles: [...s.styles], colW: [...s.colW], freeze: s.freeze, charts: s.charts ?? [], ...(s.names ? { names: s.names } : {}), ...(s.hidden ? { hidden: true } : {}), ...(s.hiddenRows?.length ? { hiddenRows: s.hiddenRows } : {}), ...(s.filter ? { filter: s.filter } : {}), ...(s.cf?.length ? { cf: s.cf } : {}), ...(s.valid?.length ? { valid: s.valid } : {}), ...(s.tables?.length ? { tables: s.tables } : {}), ...(s.pivots?.length ? { pivots: s.pivots } : {}), ...(s.print ? { print: s.print } : {}), ...(s.protect ? { protect: s.protect } : {}), ...(s.hiddenCols?.length ? { hiddenCols: s.hiddenCols } : {}), ...(s.split ? { split: s.split } : {}), ...(s.lost?.length ? { lost: s.lost } : {}), ...(s.merges?.length ? { merges: s.merges } : {}), ...(s.rowH?.length ? { rowH: s.rowH } : {}), ...(s.sparks?.length ? { sparks: s.sparks } : {}), ...(s.deep ? { deep: true } : {}), ...(s.base ? { base: s.base } : {}), ...(s.art?.length ? { art: s.art } : {}) }));
 }
 export function bookFromJson(raw: unknown): Sheet[] {
   if (!Array.isArray(raw)) return [];
@@ -822,6 +830,7 @@ export function bookFromJson(raw: unknown): Sheet[] {
       if (st.b) ok.b = true; if (st.i) ok.i = true; if (st.u) ok.u = true; if (st.s) ok.s = true;
       if (fontName(st.font)) ok.font = fontName(st.font); if (fontSize(st.size)) ok.size = fontSize(st.size);
       if (/^#[0-9a-f]{6}$/i.test(String(st.color))) ok.color = st.color; if (/^#[0-9a-f]{6}$/i.test(String(st.fill))) ok.fill = st.fill;
+      if (st.open === true) ok.open = true;
       if (st.align === 'left' || st.align === 'center' || st.align === 'right') ok.align = st.align;
       if (st.bd && typeof st.bd === 'object') { const bd: NonNullable<Style['bd']> = {}; for (const k of ['l', 'r', 't', 'b'] as const) { const e = (st.bd as Record<string, { s?: unknown; c?: unknown }>)[k]; if (e && (EDGE_STYLES as readonly string[]).includes(String(e.s))) bd[k] = /^#[0-9a-f]{6}$/i.test(String(e.c)) ? { s: String(e.s), c: String(e.c) } : { s: String(e.s) }; } if (Object.keys(bd).length) ok.bd = bd; }
       if (typeof st.fmt === 'string' && /^[a-z]{1,12}$/.test(st.fmt)) ok.fmt = st.fmt;
@@ -834,6 +843,7 @@ export function bookFromJson(raw: unknown): Sheet[] {
     s.freeze = !!x?.freeze;
     if (x?.hidden === true) s.hidden = true;
     if (x?.deep === true) s.deep = true;
+    { const p = cleanProtect(x?.protect); if (p) s.protect = p; }
     { const b = x?.base as { font?: unknown; size?: unknown } | undefined, font = fontName(b?.font), size = fontSize(b?.size); if (font || size) s.base = { ...(font ? { font } : {}), ...(size ? { size } : {}) }; }
     /* the file's own charts and pictures: each where it sits, with its chart part or picture */
     if (Array.isArray(x?.art)) {

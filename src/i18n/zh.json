@@ -4698,9 +4698,6 @@
   "{n} hidden layer|{n} hidden layers": {
     "other": "{n} 个隐藏图层"
   },
-  "{n} hidden slide (shown here as ordinary slides)|{n} hidden slides (shown here as ordinary slides)": {
-    "other": "{n} 张隐藏幻灯片（此处显示为普通幻灯片）"
-  },
   "{n} hit|{n} hits": {
     "other": "{n} 个结果"
   },
@@ -5990,7 +5987,6 @@
   "Align": "对齐",
   "Bring to front": "置于顶层",
   "Slide": "幻灯片",
-  "This slide is left out when presenting.": "演示时将跳过此幻灯片。",
   "Send to back": "置于底层",
   "Line up or space evenly (Shift+click boxes to pick several)": "对齐或均匀分布（Shift+单击可选择多个框）",
   "This slide is shown when presenting.": "演示时将显示此幻灯片。",
@@ -8159,5 +8155,30 @@
   "{n} pages": "{n} 页",
   "Drop files anywhere to open them. Nothing leaves this computer.": "把文件拖到任意位置即可打开。任何内容都不会离开这台电脑。",
   "Open Your files": "打开你的文件",
-  "What each one does": "各自的用途"
+  "What each one does": "各自的用途",
+  "This slide is left out when presenting, printing and saving as PDF.": "演示、打印和另存为 PDF 时将跳过此幻灯片。",
+  "{n} hidden slide (left out when presenting, printing and saving as PDF)|{n} hidden slides (left out when presenting, printing and saving as PDF)": {
+    "other": "{n} 张隐藏幻灯片（演示、打印和另存为 PDF 时跳过）"
+  },
+  "{n} slide kept its own background. To change it too, choose Background ▸ No background colour, then the design again.|{n} slides kept their own backgrounds. To change one too, choose Background ▸ No background colour, then the design again.": {
+    "other": "{n} 张幻灯片保留了自己的背景。若也要更改，请选择“背景 ▸ 无背景颜色”，然后再次应用该设计。"
+  },
+  "{n} hidden slide was left out of the PDF. Save the deck as PowerPoint to keep it.|{n} hidden slides were left out of the PDF. Save the deck as PowerPoint to keep them.": {
+    "other": "PDF 中未包含 {n} 张隐藏幻灯片。要保留它们，请将演示文稿另存为 PowerPoint。"
+  },
+  "Leaving out {n} hidden slide ({pages}).|Leaving out {n} hidden slides ({pages}).": {
+    "other": "跳过 {n} 张隐藏幻灯片（{pages}）。"
+  },
+  "Print them too": "一并打印",
+  "This sheet is protected, so that was not changed. Data ▸ Unprotect sheet lets you change it.": "此工作表受保护，未作更改。使用“数据 ▸ 取消工作表保护”后即可更改。",
+  "Unprotect sheet": "取消工作表保护",
+  "Unprotect": "取消保护",
+  "Its password is needed": "需要其密码",
+  "Lets every cell be changed": "允许更改所有单元格",
+  "Protect sheet again": "重新保护工作表",
+  "As it was when the file was opened": "与打开文件时相同",
+  "The sheet is protected again.": "工作表已重新受到保护。",
+  "That is not the sheet's password.": "这不是该工作表的密码。",
+  "The sheet can be changed. Saved like this, the file has no protection: Data ▸ Protect sheet again puts it back.": "工作表现在可以更改。若就此保存，文件将没有保护：使用“数据 ▸ 重新保护工作表”可恢复。",
+  "Checking the password…": "正在检查密码…"
 }

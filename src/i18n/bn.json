@@ -4912,10 +4912,6 @@
     "one": "{n}টি লুকানো লেয়ার",
     "other": "{n}টি লুকানো লেয়ার"
   },
-  "{n} hidden slide (shown here as ordinary slides)|{n} hidden slides (shown here as ordinary slides)": {
-    "one": "{n}টি লুকানো স্লাইড (এখানে সাধারণ স্লাইড হিসেবে দেখানো)",
-    "other": "{n}টি লুকানো স্লাইড (এখানে সাধারণ স্লাইড হিসেবে দেখানো)"
-  },
   "{n} hit|{n} hits": {
     "one": "{n}টি মিল",
     "other": "{n}টি মিল"
@@ -6394,7 +6390,6 @@
   "Align": "সারিবদ্ধ",
   "Bring to front": "সবার সামনে",
   "Slide": "স্লাইড",
-  "This slide is left out when presenting.": "উপস্থাপনের সময় এই স্লাইড বাদ যায়।",
   "Send to back": "সবার পেছনে",
   "Line up or space evenly (Shift+click boxes to pick several)": "সারিবদ্ধ বা সমান ফাঁকে সাজান (কয়েকটি বাছতে Shift+ক্লিক)",
   "This slide is shown when presenting.": "উপস্থাপনের সময় এই স্লাইড দেখানো হয়।",
@@ -8697,5 +8692,34 @@
   "{n} pages": "{n}টি পৃষ্ঠা",
   "Drop files anywhere to open them. Nothing leaves this computer.": "খুলতে যেকোনো জায়গায় ফাইল ছেড়ে দাও। কিছুই এই কম্পিউটারের বাইরে যায় না।",
   "Open Your files": "তোমার ফাইল খোলো",
-  "What each one does": "প্রতিটি কী করে"
+  "What each one does": "প্রতিটি কী করে",
+  "This slide is left out when presenting, printing and saving as PDF.": "উপস্থাপন, প্রিন্ট ও PDF হিসেবে সংরক্ষণের সময় এই স্লাইড বাদ যায়।",
+  "{n} hidden slide (left out when presenting, printing and saving as PDF)|{n} hidden slides (left out when presenting, printing and saving as PDF)": {
+    "one": "{n}টি লুকানো স্লাইড (উপস্থাপন, প্রিন্ট ও PDF হিসেবে সংরক্ষণের সময় বাদ যায়)",
+    "other": "{n}টি লুকানো স্লাইড (উপস্থাপন, প্রিন্ট ও PDF হিসেবে সংরক্ষণের সময় বাদ যায়)"
+  },
+  "{n} slide kept its own background. To change it too, choose Background ▸ No background colour, then the design again.|{n} slides kept their own backgrounds. To change one too, choose Background ▸ No background colour, then the design again.": {
+    "one": "{n}টি স্লাইড নিজের পটভূমি রেখেছে। সেটিও বদলাতে পটভূমি ▸ কোনো পটভূমির রং নেই বেছে আবার নকশাটি দিন।",
+    "other": "{n}টি স্লাইড নিজের পটভূমি রেখেছে। সেটিও বদলাতে পটভূমি ▸ কোনো পটভূমির রং নেই বেছে আবার নকশাটি দিন।"
+  },
+  "{n} hidden slide was left out of the PDF. Save the deck as PowerPoint to keep it.|{n} hidden slides were left out of the PDF. Save the deck as PowerPoint to keep them.": {
+    "one": "{n}টি লুকানো স্লাইড PDF-এ নেই। রাখতে উপস্থাপনাটি PowerPoint হিসেবে সংরক্ষণ করুন।",
+    "other": "{n}টি লুকানো স্লাইড PDF-এ নেই। রাখতে উপস্থাপনাটি PowerPoint হিসেবে সংরক্ষণ করুন।"
+  },
+  "Leaving out {n} hidden slide ({pages}).|Leaving out {n} hidden slides ({pages}).": {
+    "one": "{n}টি লুকানো স্লাইড বাদ যাচ্ছে ({pages})।",
+    "other": "{n}টি লুকানো স্লাইড বাদ যাচ্ছে ({pages})।"
+  },
+  "Print them too": "এগুলোও প্রিন্ট করুন",
+  "This sheet is protected, so that was not changed. Data ▸ Unprotect sheet lets you change it.": "এই শিটটি সুরক্ষিত, তাই কিছু বদলানো হয়নি। ডেটা ▸ শিটের সুরক্ষা সরান দিয়ে বদলাতে পারবেন।",
+  "Unprotect sheet": "শিটের সুরক্ষা সরান",
+  "Unprotect": "সুরক্ষা সরান",
+  "Its password is needed": "এর পাসওয়ার্ড লাগবে",
+  "Lets every cell be changed": "সব ঘর বদলানো যাবে",
+  "Protect sheet again": "শিটটি আবার সুরক্ষিত করুন",
+  "As it was when the file was opened": "ফাইল খোলার সময় যেমন ছিল",
+  "The sheet is protected again.": "শিটটি আবার সুরক্ষিত।",
+  "That is not the sheet's password.": "এটি শিটের পাসওয়ার্ড নয়।",
+  "The sheet can be changed. Saved like this, the file has no protection: Data ▸ Protect sheet again puts it back.": "শিটটি এখন বদলানো যাবে। এভাবে সংরক্ষণ করলে ফাইলে সুরক্ষা থাকবে না: ডেটা ▸ শিটটি আবার সুরক্ষিত করুন দিয়ে ফিরিয়ে আনুন।",
+  "Checking the password…": "পাসওয়ার্ড যাচাই করা হচ্ছে…"
 }

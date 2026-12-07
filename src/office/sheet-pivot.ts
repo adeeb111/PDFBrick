@@ -4,7 +4,7 @@
 import { x as xmlText } from '../rebuild/ooxml';
 import type { El } from '../formats/xmlite';
 import { kids, all } from '../formats/xmlite';
-import { colIndex, colName, Err, type Val } from './formula';
+import { colIndex, colName, compareWords, Err, type Val } from './formula';
 
 export type PivotFn = 'sum' | 'count' | 'average' | 'max' | 'min' | 'countNums' | 'product';
 export interface Pivot {
@@ -69,7 +69,7 @@ export function pivotGrid(p: Pivot, src: Val[][], labels: { total: string; blank
   /* (a number and the same digits as text are two items) */
   const one = (v: Val) => (typeof v === 'number' ? v : text(v).toLowerCase());
   const keyOf = (r: Val[], idx: number[]) => JSON.stringify(idx.map(i => one(label(r[i]))));
-  const order = (a: Val, b: Val) => (a === labels.blank ? (b === labels.blank ? 0 : 1) : b === labels.blank ? -1 : typeof a === 'number' && typeof b === 'number' ? a - b : typeof a === 'number' ? -1 : typeof b === 'number' ? 1 : text(a).localeCompare(text(b), undefined, { numeric: true, sensitivity: 'base' }));
+  const order = (a: Val, b: Val) => (a === labels.blank ? (b === labels.blank ? 0 : 1) : b === labels.blank ? -1 : typeof a === 'number' && typeof b === 'number' ? a - b : typeof a === 'number' ? -1 : typeof b === 'number' ? 1 : compareWords(text(a), text(b)));
   const uniq = (idx: number[]) => { const m = new Map<string, Val[]>(); for (const r of data) { const k = keyOf(r, idx); if (!m.has(k)) m.set(k, idx.map(i => label(r[i]))); } return [...m.values()].sort((a, b) => { for (let i = 0; i < a.length; i++) { const d = order(a[i], b[i]); if (d) return d; } return 0; }); };
   const rowKeys = rf.length ? uniq(rf) : [[]], colKeys = cf.length ? uniq(cf) : [[]];
   const agg = (rows: Val[][], i: number, fn: PivotFn): Val => {
@@ -148,7 +148,7 @@ export function pivotXml(p: Pivot, src: Val[][], cacheId: number): { table: stri
   /* a field's items as the table lists them: letter case aside, numbers first, then words, blanks last */
   const items = (i: number) => {
     const m = new Map<string, Val>(); for (const r of data) { const v = r[i], k = `${typeof v === 'number' ? 'n' : 's'}${text(v).toLowerCase()}`; if (!m.has(k)) m.set(k, v); }
-    return [...m.values()].sort((a, b) => (text(a) === '' ? 1 : text(b) === '' ? -1 : typeof a === 'number' && typeof b === 'number' ? a - b : typeof a === 'number' ? -1 : typeof b === 'number' ? 1 : text(a).localeCompare(text(b), undefined, { numeric: true, sensitivity: 'base' })));
+    return [...m.values()].sort((a, b) => (text(a) === '' ? 1 : text(b) === '' ? -1 : typeof a === 'number' && typeof b === 'number' ? a - b : typeof a === 'number' ? -1 : typeof b === 'number' ? 1 : compareWords(text(a), text(b))));
   };
   const axis = new Map<number, Val[]>(); for (const i of [...rf, ...cf]) axis.set(i, items(i));
   const item = (v: Val) => (text(v) === '' ? '<m/>' : typeof v === 'number' ? `<n v="${v}"/>` : `<s v="${xe(text(v))}"/>`);
