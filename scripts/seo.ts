@@ -231,10 +231,11 @@ ${Object.entries(GROUP_NAMES).map(([g, name]) => { const list = TOOLS.filter(t =
 });
 
 // ---------------------------------------------------------------- the blog
-type Post = { slug: string; title: string; headline: string; description: string; published: string; reviewed: string; minutes: number; tools: string[]; body: string };
+type Post = { slug: string; title: string; headline: string; description: string; published: string; reviewed: string; /** the release its words were checked against */ version: string; minutes: number; tools: string[]; body: string };
 const posts: Post[] = existsSync('content/blog') ? readdirSync('content/blog').filter(f => f.endsWith('.md')).sort().map(f => {
   const text = readText(join('content/blog', f)), m = text.match(/^---json\n([\s\S]*?)\n---\n([\s\S]*)$/);
   if (!m) throw new Error(`content/blog/${f}: starts with ---json ... ---`);
+  if (!/^\d+\.\d+\.\d+$/.test(JSON.parse(m[1]).version ?? '')) throw new Error(`content/blog/${f}: "version" says which release the post was checked against`);
   return { slug: f.replace(/\.md$/, ''), ...JSON.parse(m[1]), body: m[2] };
 }) : [];
 const bySlug = new Map(TOOLS.map(t => [t.id, t]));
@@ -250,7 +251,7 @@ for (const p of posts) {
     body: `${crumbs([['PDFBrick', '/'], ['Blog', '/blog/'], [p.headline]])}
 <article>
 <h1>${esc(p.headline)}</h1>
-${dek ? `<p class="dek">${inline(dek)}</p>\n` : ''}<ul class="meta"><li>${p.minutes} min read</li><li>Reviewed <time datetime="${p.reviewed}">${new Date(p.reviewed + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}</time></li><li>PDFBrick ${esc(F.released_version)}</li></ul>
+${dek ? `<p class="dek">${inline(dek)}</p>\n` : ''}<ul class="meta"><li>${p.minutes} min read</li><li>Reviewed <time datetime="${p.reviewed}">${new Date(p.reviewed + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}</time></li><li>PDFBrick ${esc(p.version)}</li></ul>
 ${html}
 ${tools.length ? `<h2>The tools in this guide</h2><ul class="grid">${tools.map(toolCard).join('')}</ul>` : ''}
 <section class="end"><h2>Try it on your own file.</h2><p>PDFBrick is free and open source. Your file stays on your device.</p><div class="cta"><a class="btn primary" href="/app/${tools[0] ? `#tool=${tools[0].id}` : ''}">Open PDFBrick Web</a><a class="btn plain" href="/get">Windows app</a></div></section>

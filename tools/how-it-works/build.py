@@ -3,7 +3,7 @@
 #   content/how-it-works/*.md   the same articles for the website (search engines read the Read more text)
 # Run from the repository root:  python3 tools/how-it-works/build.py
 # Facts in the articles are checked against the code each one lists; change both together.
-import html, json, os, sys
+import html, json, os, re, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from short import A
@@ -12,6 +12,11 @@ from figs import steps, device
 from runfail import RUN, FAIL
 ROOT = os.path.abspath(os.path.join(HERE, '..', '..'))
 e = html.escape
+
+# every tool has a card, and every card a tool
+reg = open(os.path.join(ROOT, 'src', 'tools', 'registry.ts'), encoding='utf-8').read()
+tools, cards = set(re.findall(r"\bt\(\{ id: '([a-z0-9-]+)'", reg)), {a['id'] for a in A}
+if tools != cards: sys.exit(f'No card: {sorted(tools - cards)}; no such tool: {sorted(cards - tools)}')
 
 out = {}
 for a in A:
@@ -27,7 +32,7 @@ ts = ('// Made by tools/how-it-works/build.py from short.py and long.py. Change 
       '  /** If it fails: [what the person sees, what it means and what to do] */\n  fail: [problem: string, fix: string][];\n'
       '  /** the files that do it, from the repository root */\n  code: string[];\n}\n\n'
       f'export const HOW: Record<string, How> = {json.dumps(out, ensure_ascii=False, indent=1)};\n')
-open(os.path.join(ROOT, 'src', 'tools', 'how.ts'), 'w').write(ts)
+open(os.path.join(ROOT, 'src', 'tools', 'how.ts'), 'w', encoding='utf-8', newline='\n').write(ts)
 
 md_dir = os.path.join(ROOT, 'content', 'how-it-works')
 os.makedirs(md_dir, exist_ok=True)
@@ -39,7 +44,7 @@ for a in A:
     more = ''.join(f'\n### {h}\n\n{p}\n' for h, p in (a.get('more') or []))
     runs = ''.join(f'- {line}\n' for _, line in RUN.get(a['id'], []))
     fails = ''.join(f'- **{p}**: {f}\n' for p, f in FAIL.get(a['id'], []))
-    open(os.path.join(md_dir, f"{a['id']}.md"), 'w').write(
+    open(os.path.join(md_dir, f"{a['id']}.md"), 'w', encoding='utf-8', newline='\n').write(
         f"---\ntool: {a['id']}\ntitle: How {a['title']} works\nquestion: {a['q']}\nchecked_against: [{', '.join(a['src'])}]\n---\n\n"
         f"## {a['q']}\n\n{''.join(parts)}\n\n## While it runs\n\n{runs}\n## If it fails\n\n{fails}\n## Read more\n{more}")
 print(f'{len(A)} tools: src/tools/how.ts and content/how-it-works/')

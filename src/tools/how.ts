@@ -3335,6 +3335,52 @@ export const HOW: Record<string, How> = {
    "src/tools/forms/fill-many.ts"
   ]
  },
+ "form-data": {
+  "q": "How do answers move between a form and a file?",
+  "figs": [
+   [
+    "<svg class=\"how-fig\" viewBox=\"0 0 360 108\" role=\"img\" aria-label=\"form → name = answer → answers\" font-family=\"inherit\"><path d=\"M18 14 H57.0 L68 25.0 V78 H18 Z\" fill=\"var(--surface,#fff)\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\" stroke-linejoin=\"round\"/><path d=\"M57.0 14 V25.0 H68\" fill=\"none\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\"/><text x=\"43\" y=\"52\" font-size=\"11\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"700\">form</text><path d=\"M78 46 L100 46 M94.7 48.9 L100 46 L94.7 43.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><rect x=\"108\" y=\"22\" width=\"144\" height=\"48\" rx=\"8\" fill=\"var(--accent-tint,#F6E9E4)\" stroke=\"var(--accent,#A6321F)\"/><text x=\"180\" y=\"42\" font-size=\"11\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"600\">name =</text><text x=\"180\" y=\"58\" font-size=\"11\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"600\">answer</text><path d=\"M260 46 L282 46 M276.7 48.9 L282 46 L276.7 43.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M290 14 H329.0 L340 25.0 V78 H290 Z\" fill=\"var(--accent-tint,#F6E9E4)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1\" stroke-linejoin=\"round\"/><path d=\"M329.0 14 V25.0 H340\" fill=\"none\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1\"/><text x=\"315\" y=\"52\" font-size=\"11\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">answers</text><text x=\"14\" y=\"98\" font-size=\"10.5\" fill=\"var(--muted,#636366)\" text-anchor=\"start\" font-weight=\"400\">PDF fields</text><text x=\"180\" y=\"98\" font-size=\"10.5\" fill=\"var(--muted,#636366)\" text-anchor=\"middle\" font-weight=\"400\">out, or back in</text><text x=\"346\" y=\"98\" font-size=\"10.5\" fill=\"var(--muted,#636366)\" text-anchor=\"end\" font-weight=\"400\">JSON, CSV, XFDF, FDF</text></svg>",
+    "Each answer goes by its field's name."
+   ]
+  ],
+  "steps": "<svg class=\"how-fig\" viewBox=\"0 0 360 74\" role=\"img\" aria-label=\"Read the fields → Save answers → Or pick a file → Matching fields filled\" font-family=\"inherit\"><circle cx=\"45.0\" cy=\"22\" r=\"15\" fill=\"var(--surface,#fff)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"45.0\" y=\"27\" font-size=\"13\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">1</text><text x=\"45.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Read the</text><text x=\"45.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">fields</text><path d=\"M65.0 22 L115.0 22 M109.7 24.9 L115.0 22 L109.7 19.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"135.0\" cy=\"22\" r=\"15\" fill=\"var(--surface,#fff)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"135.0\" y=\"27\" font-size=\"13\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">2</text><text x=\"135.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Save</text><text x=\"135.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">answers</text><path d=\"M155.0 22 L205.0 22 M199.7 24.9 L205.0 22 L199.7 19.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"225.0\" cy=\"22\" r=\"15\" fill=\"var(--surface,#fff)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"225.0\" y=\"27\" font-size=\"13\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">3</text><text x=\"225.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Or pick</text><text x=\"225.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">a file</text><path d=\"M245.0 22 L295.0 22 M289.7 24.9 L295.0 22 L289.7 19.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"315.0\" cy=\"22\" r=\"15\" fill=\"var(--accent,#A6321F)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"315.0\" y=\"27\" font-size=\"13\" fill=\"var(--on-accent,#fff)\" text-anchor=\"middle\" font-weight=\"700\">4</text><text x=\"315.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Matching</text><text x=\"315.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">fields filled</text></svg>",
+  "note": "Answers that match no field are counted.",
+  "more": [
+   [
+    "Four kinds of file",
+    "JSON for programs, CSV for a spreadsheet, XFDF and FDF for other PDF programs."
+   ],
+   [
+    "XFA forms",
+    "A static one is filled like any form. A dynamic one can only be filled in Adobe Acrobat and Reader; the answers it holds can still be saved."
+   ]
+  ],
+  "run": [
+   [
+    "file",
+    "Makes a new file. The one open stays as it is."
+   ],
+   [
+    "undo",
+    "Putting answers in is one change: Undo takes it back."
+   ]
+  ],
+  "fail": [
+   [
+    "No answers match",
+    "The file's names must be the form's field names; some of them are shown."
+   ],
+   [
+    "Not filled",
+    "The field is locked, or cannot take that answer."
+   ]
+  ],
+  "code": [
+   "src/tools/forms/form-data.ts",
+   "src/forms/data.ts",
+   "src/forms/xfa.ts"
+  ]
+ },
  "compare-forms": {
   "q": "Where do several filled forms disagree?",
   "figs": [

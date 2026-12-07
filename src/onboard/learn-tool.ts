@@ -8,7 +8,7 @@ import { lead } from '../ui/rows';
 import { TOOLS } from '../tools/registry';
 import { ABOUT } from '../tools/about';
 import { LEARN, SOURCE } from '../tools/learn';
-import { t } from '../i18n/i18n';
+import { t, currentLang } from '../i18n/i18n';
 
 const ARROW = '<svg class="lt-arr" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
 const SHIELD = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg>';
@@ -79,7 +79,7 @@ export async function showLearn(id: string) {
   wrap.dataset.state = 'closed';
   wrap.innerHTML = `<div class="hw-card" role="dialog" aria-modal="true" aria-labelledby="hw-h"><div class="hw-grab" aria-hidden="true"></div>
     <div class="hw-head"><h2 id="hw-h">${esc(h?.q ?? t('How {tool} works', { tool: tool.label }))}</h2><button class="hw-x press" data-x aria-label="${esc(t('Close'))}">${X}</button></div>
-    <div class="hw-body">${h ? drawn(h) : written(id)}</div></div>`;
+    <div class="hw-body">${currentLang() === 'en' ? '' : `<p class="hint">${esc(t('This explanation is in English only.'))}</p>`}${h ? drawn(h) : written(id)}</div></div>`;
   document.body.append(wrap);
   /* two frames: the closed state is drawn first, so the change to open is a transition (interruptible, not a keyframe) */
   requestAnimationFrame(() => requestAnimationFrame(() => { if (wrap.dataset.state === 'closed') wrap.dataset.state = 'open'; }));

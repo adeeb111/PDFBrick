@@ -27,6 +27,11 @@ describe('Learn how this tool works', () => {
       for (const c of h.code) expect(existsSync(c), `${id}: ${c}`).toBe(true);
     }
   });
+  it('every tool has its drawn card', () => {
+    const tools = [...readFileSync('src/tools/registry.ts', 'utf8').matchAll(/\bt\(\{ id: '([a-z0-9-]+)'/g)].map(m => m[1]);
+    expect(tools.length).toBeGreaterThan(70);
+    expect(tools.filter(id => !HOW[id] || !existsSync(`content/how-it-works/${id}.md`))).toEqual([]);
+  });
   it('a drawn card stays short: a question, two or three drawings, one line each', () => {
     for (const [id, h] of Object.entries(HOW)) {
       expect(h.q.endsWith('?'), id).toBe(true);

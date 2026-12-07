@@ -2,10 +2,10 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:52dec13f-edc0-4e7d-ab4a-7f6886d5356f",
+  "serialNumber": "urn:uuid:840ec2f5-afbc-4881-b026-ab1dd98ed792",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-02T07:57:40.667Z",
+    "timestamp": "2026-12-07T02:21:03.052Z",
     "lifecycles": [
       {
         "phase": "build"
@@ -19,13 +19,13 @@
       }
     ],
     "component": {
-      "bom-ref": "pdfbrick@0.7.0",
+      "bom-ref": "pdfbrick@1.0.0",
       "type": "library",
-      "name": "PDFBrick-dev",
-      "version": "0.7.0",
+      "name": "PDFBrick",
+      "version": "1.0.0",
       "scope": "required",
       "description": "PDFBrick: Read. Create. Understand. Automate. Publish. Offline, on your own computer.",
-      "purl": "pkg:npm/pdfbrick@0.7.0",
+      "purl": "pkg:npm/pdfbrick@1.0.0",
       "properties": [
         {
           "name": "cdx:npm:package:private",
@@ -3397,7 +3397,7 @@
   ],
   "dependencies": [
     {
-      "ref": "pdfbrick@0.7.0",
+      "ref": "pdfbrick@1.0.0",
       "dependsOn": [
         "@embedpdf/engines@2.15.1",
         "@embedpdf/models@2.15.1",

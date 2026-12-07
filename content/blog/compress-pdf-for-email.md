@@ -1,5 +1,5 @@
 ---json
-{"title": "How to make a PDF small enough to email", "headline": "How to make a PDF small enough to email", "description": "Why PDFs get big, how to shrink one without uploading it, and what to do when it is still too large.", "published": "2026-12-02", "reviewed": "2026-12-02", "minutes": 4, "tools": ["compress", "split", "remove-pages"]}
+{"title": "How to make a PDF small enough to email", "headline": "How to make a PDF small enough to email", "description": "Why PDFs get big, how to shrink one without uploading it, and what to do when it is still too large.", "published": "2026-12-02", "reviewed": "2026-12-02","version":"1.0.0", "minutes": 4, "tools": ["compress", "split", "remove-pages"]}
 ---
 # How to make a PDF small enough to email
 

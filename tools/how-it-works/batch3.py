@@ -368,6 +368,14 @@ card('fill-many', 'Fill forms from a spreadsheet', 'How do you fill one form 100
   [('Rows listed', 'An answer does not fit its field (a number, an email).'), ('Field left empty', 'Its column name must match the field name.')],
   [('Locked or open', 'Answers can be flattened so nobody changes them, and each file named by a column.')])
 
+card('form-data', 'Form answers in and out', 'How do answers move between a form and a file?',
+  convert('form', 'name =\nanswer', 'answers', 'PDF fields', 'out, or back in', 'JSON, CSV, XFDF, FDF', 'doc', 'doc'), 'Each answer goes by its field\'s name.',
+  ['Read the\nfields', 'Save\nanswers', 'Or pick\na file', 'Matching\nfields filled'], ['forms/form-data.ts', 'src/forms/data.ts', 'src/forms/xfa.ts'], 'Answers that match no field are counted.',
+  [NEWFILE, ('undo', 'Putting answers in is one change: Undo takes it back.')],
+  [('No answers match', 'The file\'s names must be the form\'s field names; some of them are shown.'), ('Not filled', 'The field is locked, or cannot take that answer.')],
+  [('Four kinds of file', 'JSON for programs, CSV for a spreadsheet, XFDF and FDF for other PDF programs.'),
+   ('XFA forms', 'A static one is filled like any form. A dynamic one can only be filled in Adobe Acrobat and Reader; the answers it holds can still be saved.')])
+
 card('compare-forms', 'Compare filled forms', 'Where do several filled forms disagree?',
   report([('Total', '3 of 5 agree', .6), ('Date', '5 of 5 agree', 1), ('Signed', '4 of 5 agree', .8)], 'Field by field', bars=True), 'Disagreements first, with how many agree.',
   ['Read each\nform', 'Line up\nfields', 'Differences\nfirst'], ['forms/compare.ts'], 'Save the table as CSV.',

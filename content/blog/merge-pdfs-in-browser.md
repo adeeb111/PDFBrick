@@ -1,5 +1,5 @@
 ---json
-{"title":"How to merge PDFs in your browser without uploading them","headline":"Several PDFs. One attachment.","description":"Combine PDFs into one file with PDFBrick Web on your phone or computer. Choose the order, merge locally and check the saved result.","published":"2026-12-02","reviewed":"2026-12-02","minutes":3,"tools":["merge","organize","compress"]}
+{"title":"How to merge PDFs in your browser without uploading them","headline":"Several PDFs. One attachment.","description":"Combine PDFs into one file with PDFBrick Web on your phone or computer. Choose the order, merge locally and check the saved result.","published":"2026-12-02","reviewed":"2026-12-02","version":"1.0.0","minutes":3,"tools":["merge","organize","compress"]}
 ---
 # How to merge PDFs in your browser without uploading them
 

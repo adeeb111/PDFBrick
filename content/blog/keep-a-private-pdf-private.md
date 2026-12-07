@@ -1,5 +1,5 @@
 ---json
-{"title": "How to keep a private PDF private", "headline": "How to keep a private PDF private", "description": "What a PDF can carry without you seeing it, and how to clean it, redact it and lock it before you share it, all on your own device.", "published": "2026-12-02", "reviewed": "2026-12-02", "minutes": 3, "tools": ["redact", "secure-export", "protect", "metadata"]}
+{"title": "How to keep a private PDF private", "headline": "How to keep a private PDF private", "description": "What a PDF can carry without you seeing it, and how to clean it, redact it and lock it before you share it, all on your own device.", "published": "2026-12-02", "reviewed": "2026-12-02","version":"1.0.0", "minutes": 3, "tools": ["redact", "secure-export", "protect", "metadata"]}
 ---
 # How to keep a private PDF private
 
