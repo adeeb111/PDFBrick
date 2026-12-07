@@ -307,7 +307,7 @@ describe('citations and sources', () => {
     expect(strFromU8(files['word/_rels/document.xml.rels'])).toContain('Target="../customXml/item1.xml"');
     const back = docxToHtml(bytes);
     expect(back.html).toContain('<span data-cite="CITATION Smi20 \\l 1033">(Smith &amp; Lee, 2020)</span>');
-    expect(back.page.sources).toEqual([{ ...src }]);
+    expect(back.page.sources).toEqual([{ ...src, kind: 'book' }]);
   });
 });
 

@@ -4191,9 +4191,7 @@
   "the file is cut short (it ends inside <{tag}>), so nodes and edges after the cut are missing": "文件被截断（在 <{tag}> 内结束），因此截断处之后的节点和边缺失",
   "the file is cut short (it has no 0 TRLR end line), so people and families after the cut are missing": "文件被截断（没有 0 TRLR 结束行），因此截断处之后的人物和家庭缺失",
   "the file is cut short (it has no end marker)": "文件被截断（没有结束标记）",
-  "the file is cut short inside its first reference": "文件在第一条参考文献内被截断",
   "the file is cut short inside its picture": "文件在其图片内被截断",
-  "the file is cut short: it ends part-way through its last reference, which was left out": "文件被截断：在最后一条参考文献中途结束，该条已略去",
   "the file is cut short: it ends part-way through its transactions ({n} of them could be read). Download the statement again": "文件被截断：在交易中途结束（可读取其中 {n} 笔）。请重新下载对账单",
   "the file is empty": "文件是空的",
   "the file is empty.": "文件是空的。",
@@ -4407,7 +4405,6 @@
   "{name} opened, but check it: {notes}": "{name} 已打开，但请检查：{notes}",
   "{name} opened, but check it: {notes} (and {more} more)": "{name} 已打开，但请检查：{notes}（另有 {more} 项）",
   "{name} opened. Saving makes a new file without the password; the original keeps it.": "{name} 已打开。保存时会生成不带密码的新文件；原始文件保留密码。",
-  "{name} references": "{name} 参考文献",
   "{name} requests": "{name} 请求",
   "{name} sequences": "{name} 序列",
   "{name} transactions": "{name} 交易",
@@ -4990,9 +4987,6 @@
   },
   "{n} recovered copy could not be opened and is kept for next time.|{n} recovered copies could not be opened and are kept for next time.": {
     "other": "{n} 个恢复的副本无法打开，已保留到下次。"
-  },
-  "{n} reference listed in APA style, sorted by author. Edit any of them like normal text.|{n} references listed in APA style, sorted by author. Edit any of them like normal text.": {
-    "other": "已按 APA 格式列出 {n} 条参考文献，按作者排序。可像普通文字一样编辑其中任何一条。"
   },
   "{n} removed": "已删除 {n} 个",
   "{n} removed with their answers": "已删除 {n} 个及其答案",
@@ -5958,7 +5952,6 @@
   "New style from this paragraph…": "根据此段落新建样式…",
   "There is a style with that name already.": "已有同名样式。",
   "^ raises the next character and _ lowers it: x^2, a_1, e^{iπ}. Word gets it as an equation.": "^ 将下一个字符设为上标，_ 设为下标：x^2、a_1、e^{iπ}。Word 会将其作为公式。",
-  "A new work": "新作品",
   "Authors (Last, First; Last, First)": "作者（姓, 名; 姓, 名）",
   "List to choose from": "选择列表",
   "Form fields: text to fill in, a list to choose from, a date or a check box": "表单字段：待填写文本、选择列表、日期或复选框",
@@ -5975,11 +5968,9 @@
   "Type here": "在此输入",
   "Citation…": "引文…",
   "Equation": "公式",
-  "Pick a work already cited, or fill in a new one. Word lists it in its sources and bibliography.": "选择已引用的作品，或填写新作品。Word 会将其列入来源和参考文献。",
   "Publisher": "出版者",
   "Type the date as year-month-day, such as 2026-03-31.": "请按年-月-日输入日期，例如 2026-03-31。",
   "Remove a style": "删除样式",
-  "Give the work an author or a title.": "请为作品填写作者或标题。",
   "Bring to the front or send to the back": "置于顶层或置于底层",
   "A4, on its side": "A4 横向",
   "Section name (empty: no section starts here)": "节名称（留空：此处不开始新节）",
@@ -7255,5 +7246,125 @@
   "Make a document": "生成文档",
   "Tabs": "制表符",
   "Wrap long lines": "长行自动换行",
-  "{n} found": "找到 {n} 处"
+  "{n} found": "找到 {n} 处",
+  "A draft with {n} finding, cited, and the reference list.|A draft with {n} findings, cited, and the reference list.": {
+    "other": "已生成草稿：{n} 条发现，均已引用，并附参考文献列表。"
+  },
+  "A new finding": "新的发现",
+  "A reference file (.bib, .ris, Zotero or Mendeley .json)": "参考文献文件（.bib、.ris，或 Zotero、Mendeley 的 .json）",
+  "Add sources": "添加来源",
+  "Add sources or findings first.": "请先添加来源或发现。",
+  "Add the PDF to collect passages from it.": "添加 PDF 后即可从中收集段落。",
+  "Add the source to Research first.": "请先把来源添加到“研究”。",
+  "All findings": "全部发现",
+  "All research": "全部研究",
+  "As evidence for": "作为以下内容的证据",
+  "Authors": "作者",
+  "Backed by a source": "有来源支持",
+  "Book": "图书",
+  "Chapter": "章节",
+  "Check details": "核对信息",
+  "Check the details of {n}: they were read from the page.|Check the details of {n}: they were read from the page.": {
+    "other": "请核对 {n} 个来源的信息：它们是从页面上读取的。"
+  },
+  "Choose a source or a source on a finding to see it here.": "选择一个来源，或某条发现中的来源，即可在这里查看。",
+  "Citation style": "引用格式",
+  "Cite": "引用",
+  "Cite a source": "引用来源",
+  "Cite as": "引用为",
+  "Cited {n} time in open documents|Cited {n} times in open documents": {
+    "other": "在打开的文档中被引用 {n} 次"
+  },
+  "Conference paper": "会议论文",
+  "Edit details": "编辑信息",
+  "Edit finding": "编辑发现",
+  "Evidence": "证据",
+  "Find a source": "查找来源",
+  "Finding deleted.": "已删除该发现。",
+  "Findings": "发现",
+  "Findings that disagree": "有分歧的发现",
+  "Give the source a title or an author.": "请为来源填写标题或作者。",
+  "In": "刊载于",
+  "In this document": "本文档中",
+  "Issue": "期",
+  "It is evidence for {n} finding: the finding stays, without it.|It is evidence for {n} findings: they stay, without it.": {
+    "other": "它是 {n} 条发现的证据：这些发现会保留，但不再引用它。"
+  },
+  "Its kept PDF goes too. Documents that cite it keep their citation.": "保存的 PDF 也会一并删除。引用它的文档会保留引用。",
+  "Journal, book or proceedings": "期刊、图书或会议论文集",
+  "Needs a source": "需要来源",
+  "New finding": "新发现",
+  "New things you add go into {topic}.": "你新添加的内容会放入“{topic}”。",
+  "New topic": "新主题",
+  "New topic…": "新主题…",
+  "No findings yet. Write what a source shows, then link the source and the page.": "还没有发现。写下某个来源说明了什么，再关联来源和页码。",
+  "No references or DOIs found in that text.": "该文本中没有找到参考文献或 DOI。",
+  "No source matches.": "没有匹配的来源。",
+  "No sources yet. Add PDFs, a .bib or .ris file, or paste DOIs.": "还没有来源。添加 PDF、.bib 或 .ris 文件，或粘贴 DOI。",
+  "No sources yet. Add them in Research, or open a .bib or .ris file.": "还没有来源。在“研究”中添加，或打开 .bib、.ris 文件。",
+  "Nothing new added.": "没有添加新内容。",
+  "Number (report, standard, RFC)": "编号（报告、标准、RFC）",
+  "One sentence each: what the sources show. Each one lists the sources that back it, and any that say otherwise.": "每条一句话：来源说明了什么。每条都列出支持它的来源，以及持不同说法的来源。",
+  "Open at page": "打开到该页",
+  "PDF files": "PDF 文件",
+  "Page or place": "页码或位置",
+  "Papers, books, standards and web pages this work rests on. Add PDFs, a .bib or .ris file, or paste DOIs.": "这项工作所依据的论文、图书、标准和网页。添加 PDF、.bib 或 .ris 文件，或粘贴 DOI。",
+  "Passage": "段落",
+  "Passage it rests on": "所依据的段落",
+  "Passages": "段落",
+  "Passages you collect while reading this source show here.": "阅读此来源时收集的段落会显示在这里。",
+  "Paste a reference list or DOIs first.": "请先粘贴参考文献列表或 DOI。",
+  "Paste here (for pasted text)": "在此粘贴（用于粘贴的文本）",
+  "Pasted text: a reference list or DOIs": "粘贴的文本：参考文献列表或 DOI",
+  "Remove from finding": "从发现中移除",
+  "Remove source": "移除来源",
+  "Remove {name}?": "要移除 {name} 吗？",
+  "Research": "研究",
+  "Research notes": "研究笔记",
+  "Settled": "已解决",
+  "Some details were read from the page: check them": "部分信息是从页面上读取的：请核对",
+  "Source details": "来源信息",
+  "Sources disagree": "来源有分歧",
+  "The PDF is not kept here. Add it again to open it.": "这里没有保存该 PDF。请重新添加后再打开。",
+  "The exact passage a finding rests on, and the source it is from.": "发现所依据的确切段落，以及它的来源。",
+  "The finding could not be kept on this computer.": "无法在这台电脑上保存该发现。",
+  "The passage this citation rests on": "这条引用所依据的段落",
+  "Thesis": "学位论文",
+  "They go into {topic}.": "它们会放入“{topic}”。",
+  "This source says otherwise": "此来源说法不同",
+  "To read": "待读",
+  "Topic": "主题",
+  "Topics (comma between)": "主题（用逗号分隔）",
+  "Use this passage": "使用此段落",
+  "Used": "已使用",
+  "Volume": "卷",
+  "What it shows, in one sentence": "用一句话说明它表明了什么",
+  "Write a finding, then press Enter": "写下一条发现，然后按 Enter",
+  "Write the finding first.": "请先写下这条发现。",
+  "Write with sources": "依据来源撰写",
+  "check": "待核对",
+  "needs a source": "需要来源",
+  "says otherwise": "说法不同",
+  "{n} finding has sources that disagree|{n} findings have sources that disagree": {
+    "other": "{n} 条发现的来源有分歧"
+  },
+  "{n} finding|{n} findings": {
+    "other": "{n} 条发现"
+  },
+  "{n} passage|{n} passages": {
+    "other": "{n} 个段落"
+  },
+  "{n} source added.|{n} sources added.": {
+    "other": "已添加 {n} 个来源。"
+  },
+  "{n} source|{n} sources": {
+    "other": "{n} 个来源"
+  },
+  "{n} was already here.|{n} were already here.": {
+    "other": "{n} 个已存在。"
+  },
+  "{n}% read": "已读 {n}%",
+  "{style}: {n} citation written again.|{style}: {n} citations written again.": {
+    "other": "{style}：已重写 {n} 条引用。"
+  }
 }
