@@ -9653,5 +9653,24 @@
   "Pen, highlighter, notes and stamps are in Draw.": "القلم والمظلّل والملاحظات والأختام في الرسم.",
   "Presentation opened.": "فُتح العرض التقديمي.",
   "Press ? for every key.": "اضغط ? لرؤية كل المفاتيح.",
-  "Run before Print, Share and Save as.": "تعمل قبل الطباعة والمشاركة والحفظ باسم."
+  "Run before Print, Share and Save as.": "تعمل قبل الطباعة والمشاركة والحفظ باسم.",
+  "Excalidraw drawing": "رسم Excalidraw",
+  "Mermaid flowchart": "مخطط انسيابي Mermaid",
+  "OpenDocument spreadsheet": "جدول بيانات OpenDocument",
+  "OpenDocument text": "نص OpenDocument",
+  "RTF document": "مستند RTF",
+  "Text file": "ملف نصي",
+  "draw.io diagram": "مخطط draw.io",
+  "it has no cells": "لا يحتوي على خلايا",
+  "it holds no diagram": "لا يحتوي على مخطط",
+  "the picture could not be read": "تعذّرت قراءة الصورة",
+  "{n} item with no match here, drawn as its nearest shape or left out|{n} items with no match here, drawn as their nearest shapes or left out": {
+    "zero": "{n} عنصر بلا مقابل هنا، رُسم كأقرب شكل أو استُبعد",
+    "one": "عنصر واحد ({n}) بلا مقابل هنا، رُسم كأقرب شكل أو استُبعد",
+    "two": "عنصران ({n}) بلا مقابل هنا، رُسما كأقرب شكل أو استُبعدا",
+    "few": "{n} عناصر بلا مقابل هنا، رُسمت كأقرب الأشكال أو استُبعدت",
+    "many": "{n} عنصرًا بلا مقابل هنا، رُسمت كأقرب الأشكال أو استُبعدت",
+    "other": "{n} عنصر بلا مقابل هنا، رُسمت كأقرب الأشكال أو استُبعدت"
+  },
+  "{shapes} shapes and {links} lines": "{shapes} أشكال و{links} خطوط"
 }

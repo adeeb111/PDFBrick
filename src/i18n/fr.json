@@ -8201,5 +8201,21 @@
   "Pen, highlighter, notes and stamps are in Draw.": "Le stylo, le surligneur, les notes et les tampons sont dans Dessin.",
   "Presentation opened.": "Présentation ouverte.",
   "Press ? for every key.": "Appuie sur ? pour voir toutes les touches.",
-  "Run before Print, Share and Save as.": "Exécutés avant Imprimer, Partager et Enregistrer sous."
+  "Run before Print, Share and Save as.": "Exécutés avant Imprimer, Partager et Enregistrer sous.",
+  "Excalidraw drawing": "Dessin Excalidraw",
+  "Mermaid flowchart": "Organigramme Mermaid",
+  "OpenDocument spreadsheet": "Classeur OpenDocument",
+  "OpenDocument text": "Texte OpenDocument",
+  "RTF document": "Document RTF",
+  "Text file": "Fichier texte",
+  "draw.io diagram": "Diagramme draw.io",
+  "it has no cells": "il n’a aucune cellule",
+  "it holds no diagram": "il ne contient aucun diagramme",
+  "the picture could not be read": "l’image n’a pas pu être lue",
+  "{n} item with no match here, drawn as its nearest shape or left out|{n} items with no match here, drawn as their nearest shapes or left out": {
+    "one": "{n} élément sans équivalent ici, dessiné comme la forme la plus proche ou laissé de côté",
+    "many": "{n} éléments sans équivalent ici, dessinés comme les formes les plus proches ou laissés de côté",
+    "other": "{n} éléments sans équivalent ici, dessinés comme les formes les plus proches ou laissés de côté"
+  },
+  "{shapes} shapes and {links} lines": "{shapes} formes et {links} lignes"
 }

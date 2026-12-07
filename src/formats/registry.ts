@@ -3,8 +3,8 @@
 // the website's format table are all made from this list, so they cannot drift apart. Plain data: no imports, so a
 // script can read it too (scripts/formats.ts writes the website's table from it).
 
-export type Into = 'PDF' | 'Write' | 'Sheets' | 'Slides' | 'Draw' | 'Viewer' | 'Inspect' | 'Project';
-export type Route = 'pdf' | 'office' | 'special' | 'visio' | 'capture' | 'project' | 'picture';
+export type Into = 'PDF' | 'Write' | 'Sheets' | 'Slides' | 'Draw' | 'Viewer' | 'Inspect' | 'Project' | 'Web Studio';
+export type Route = 'pdf' | 'office' | 'special' | 'visio' | 'capture' | 'project' | 'picture' | 'more';
 export interface Format {
   id: string;
   name: string;
@@ -21,6 +21,8 @@ export interface Format {
   starts?: string[];
   /** a binary format with no fixed start (camera RAW, binary STL): the plain-text check does not apply */
   binary?: true;
+  /** opened from PDFBrick, but not offered in Explorer's right-click menu (it would claim every such file on the PC) */
+  menu?: false;
 }
 
 const zip = ['504b0304'];
@@ -34,6 +36,15 @@ export const FORMATS: Format[] = [
   { id: 'json', name: 'JSON', exts: ['json'], into: 'Sheets', route: 'office', what: 'A list of records opens as a table', pack: 'packDev', starts: ['{', '['] },
   { id: 'picture', name: 'Pictures', exts: ['png', 'jpg', 'jpeg'], into: 'PDF', route: 'picture', what: 'Become PDF pages', magic: ['89504e47', 'ffd8ff'] },
   { id: 'vsdx', name: 'Visio', exts: ['vsdx'], into: 'Draw', route: 'visio', what: 'Shapes, connectors and text become an editable drawing', magic: zip },
+  { id: 'drawio', name: 'draw.io diagrams', exts: ['drawio', 'dio'], into: 'Draw', route: 'more', what: 'Every page as an editable drawing: shapes, connectors that stay attached, labels', starts: ['<mxfile', '<mxgraphmodel', '<?xml'] },
+  { id: 'excalidraw', name: 'Excalidraw drawings', exts: ['excalidraw'], into: 'Draw', route: 'more', what: 'Shapes, arrows, text and pen strokes, editable', starts: ['{'] },
+  { id: 'svg', name: 'SVG pictures', exts: ['svg'], into: 'Draw', route: 'more', what: 'Shapes, lines and text you can edit (draw.io SVGs open as their diagram)', starts: ['<svg', '<?xml', '<!--'] },
+  { id: 'mermaid', name: 'Mermaid flowcharts', exts: ['mmd', 'mermaid'], into: 'Draw', route: 'more', what: 'Laid out as an editable drawing' },
+  { id: 'pictures-more', name: 'More pictures', exts: ['webp', 'gif', 'bmp', 'avif', 'ico'], into: 'PDF', route: 'more', what: 'Become PDF pages', binary: true },
+  { id: 'text', name: 'Text, code and configs', exts: ['txt', 'text', 'log', 'cfg', 'conf', 'config', 'ini', 'toml', 'yaml', 'yml', 'env', 'properties', 'sh', 'bash', 'zsh', 'ps1', 'bat', 'cmd', 'py', 'js', 'mjs', 'ts', 'tsx', 'jsx', 'css', 'scss', 'sql', 'go', 'rs', 'java', 'c', 'h', 'cpp', 'hpp', 'cs', 'rb', 'php', 'pl', 'lua', 'r', 'swift', 'kt', 'tf', 'diff', 'patch', 'tex', 'rst', 'adoc'], into: 'Write', route: 'more', menu: false, what: 'Every line kept as written, in a fixed-width face' },
+  { id: 'rtf', name: 'Rich text (RTF)', exts: ['rtf'], into: 'Write', route: 'more', what: 'Paragraphs, bold, italic and underline', starts: ['{\\rtf'] },
+  { id: 'odt', name: 'OpenDocument text', exts: ['odt'], into: 'Write', route: 'more', what: 'Headings, paragraphs, lists and tables', magic: zip },
+  { id: 'ods', name: 'OpenDocument spreadsheets', exts: ['ods'], into: 'Sheets', route: 'more', what: 'Every sheet with its cells', magic: zip },
   { id: 'pcap', name: 'Packet captures', exts: ['pcap', 'pcapng', 'cap'], into: 'Inspect', route: 'capture', pack: 'packNetwork', what: 'Headers per layer, 4G/5G signalling, boxes and call flows', magic: ['d4c3b2a1', 'a1b2c3d4', '4d3cb2a1', 'a1b23c4d', '0a0d0d0a'] },
   { id: 'brick', name: 'PDFBrick projects', exts: ['brick'], into: 'Project', route: 'project', what: 'Files, workbooks and the story together', magic: zip },
   { id: 'ics', name: 'Calendar', exts: ['ics'], into: 'Sheets', route: 'special', pack: 'packOffice', what: 'Events as rows', starts: ['begin:vcalendar'] },
@@ -41,7 +52,8 @@ export const FORMATS: Format[] = [
   { id: 'epub', name: 'EPUB ebooks', exts: ['epub'], into: 'Write', route: 'special', pack: 'packOffice', what: 'The book as an editable document', magic: zip },
   { id: 'mobi', name: 'MOBI ebooks', exts: ['mobi', 'azw', 'azw3', 'prc'], into: 'Write', route: 'special', pack: 'packOffice', what: 'The book as an editable document (not DRM-locked ones)', binary: true },
   { id: 'mail', name: 'Mail', exts: ['eml', 'mbox'], into: 'Write', route: 'special', pack: 'packOffice', what: 'Messages without scripts, links or remote pictures' },
-  { id: 'webpage', name: 'Web pages', exts: ['html', 'htm', 'xhtml', 'mhtml', 'mht'], into: 'Write', route: 'special', pack: 'packOffice', what: 'A saved page as an editable document; nothing on it runs' },
+  { id: 'html', name: 'Web pages', exts: ['html', 'htm', 'xhtml'], into: 'Web Studio', route: 'more', what: 'Edit it as it looks or as code; saving changes only what you changed' },
+  { id: 'webpage', name: 'Saved web archives', exts: ['mhtml', 'mht'], into: 'Write', route: 'special', pack: 'packOffice', what: 'A saved page as an editable document; nothing on it runs' },
   { id: 'opml', name: 'Outlines (OPML)', exts: ['opml'], into: 'Write', route: 'special', pack: 'packOffice', what: 'An outline as a document with nested lists', starts: ['<?xml', '<opml'] },
   { id: 'gedcom', name: 'Family trees (GEDCOM)', exts: ['ged'], into: 'Sheets', route: 'special', pack: 'packOffice', what: 'People in a sheet and the family drawn as a tree', starts: ['0 head', '﻿0 head'] },
   { id: 'cbz', name: 'Comic books (CBZ)', exts: ['cbz'], into: 'PDF', route: 'special', pack: 'packMedia', what: 'The pages as a PDF', magic: zip },
@@ -66,6 +78,8 @@ export const FORMATS: Format[] = [
 
 /** Every extension, for the open dialog and the desktop app's file list. */
 export const ALL_EXTS = FORMATS.flatMap(f => f.exts);
+/** The extensions Explorer's right-click menu offers PDFBrick for (not plain text and code: every PC has thousands). */
+export const MENU_EXTS = FORMATS.filter(f => f.menu !== false).flatMap(f => f.exts);
 /** Extensions too general to say what a file is (.xml can be anything): these open only when the contents name one of
  *  the formats above, and never get Explorer's "Open with PDFBrick" (that would claim every such file on the PC). */
 export const BY_CONTENT = ['xml'];
