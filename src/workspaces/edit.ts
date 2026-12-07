@@ -468,8 +468,12 @@ function renderFrames() {
     ed.style.background = f.fill || '';
     ed.style.outline = f.border ? `0.75px solid ${f.border}` : '';
     // only replace the content when the stored text changed elsewhere (undo, another view), never
-    // because of our own save, so the caret and any saved selection stay valid
-    if (ed.dataset.src !== f.html && !ed.contains(document.activeElement)) { ed.innerHTML = f.html; ed.dataset.src = f.html; lockToc(ed); }
+    // because of our own save, so the caret and any saved selection stay valid. While the box has the caret it is
+    // replaced only when nothing typed is waiting to be saved and what it shows is not already the stored text (an
+    // undo from the toolbar, or a change made in Inspect ▸ Side by side): otherwise leaving the box would write the
+    // old text back over the change
+    if (ed.dataset.src !== f.html && (!ed.contains(document.activeElement) || (!commitTimers.has(f.id) && sanitizeHtml(ed.innerHTML, true) !== f.html))) { ed.innerHTML = f.html; ed.dataset.src = f.html; lockToc(ed); }
+    else if (ed.dataset.src !== f.html && !commitTimers.has(f.id)) ed.dataset.src = f.html;
   }
   layer.querySelectorAll<HTMLElement>('.ork-box').forEach(b => { if (!seen.has(b.dataset.id!)) b.remove(); });
   renderItems();
