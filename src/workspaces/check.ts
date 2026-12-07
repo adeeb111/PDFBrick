@@ -85,7 +85,7 @@ export async function mountCheck(body: HTMLElement, still: () => boolean) {
   const fine: [string, number, number][] = [[t('Totals'), p.totals, found(['total'])], [t('Dates'), p.dates, found(['date'])], [t('References'), p.refs, found(['page', 'label'])]];
   body.innerHTML = `<div class="dreport ckview">
     <header class="verdict ${CLS[worst]}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICON[worst]}</svg><div><h1>${esc(head)}</h1><p>${esc(sub)}</p></div>${text ? '' : `<button class="secondary press" data-fix="ocr">${esc(t('Make searchable (OCR)'))}</button>`}</header>
-    ${result.findings.length ? `<section class="dsec">${result.findings.map(f => `<div class="finding ${CLS[f.level]}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICON[f.level]}</svg><div><b>${esc(say(f))}</b> <span class="pill">${esc(f.id === 'date' && f.page2 !== f.page ? t('Pages {a} and {b}', { a: f.page, b: f.page2 }) : t('Page {n}', { n: f.page }))}</span></div><button class="secondary press" data-go="${f.page}" aria-label="${esc(t('Show page {n}', { n: f.page }))}">${esc(t('Show'))}</button></div>`).join('')}</section>` : ''}
+    ${result.findings.length ? `<section class="dsec">${result.findings.map(f => `<div class="finding ${CLS[f.level]}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICON[f.level]}</svg><div><b>${esc(say(f))}</b> <span class="pill">${esc(f.id === 'date' && f.page2 !== f.page ? t('Pages {a} and {b}', { a: f.page, b: f.page2 }) : t('Page {n}', { n: f.page }))}</span></div><div class="ck-acts">${f.id === 'total' ? `<button class="secondary press" data-simtotal="${f.page}" data-label="${esc(f.label)}">${esc(t('Try the numbers'))}</button>` : ''}<button class="secondary press" data-keeptest="${f.id === 'total' ? 'totals' : f.id === 'date' ? 'dates' : 'refs'}" title="${esc(t('Checked every time before it is printed, shared or saved as'))}">${esc(t('Keep as a test'))}</button><button class="secondary press" data-go="${f.page}" aria-label="${esc(t('Show page {n}', { n: f.page }))}">${esc(t('Show'))}</button></div></div>`).join('')}</section>` : ''}
     ${text ? `<section class="dsec"><h2>${esc(t('Checked and fine'))}</h2><div class="ck-fine">${fine.map(([label, ok, no]) => ok + no ? `<div><span>${esc(label)}</span><span class="ck-bar" aria-hidden="true"><i style="width:${(ok / (ok + no)) * 100}%"></i></span><span class="num">${ok}</span></div>` : `<div><span>${esc(label)}</span><span class="hint">${esc(t('None found to check'))}</span><span></span></div>`).join('')}</div>
       <p class="hint">${esc(t('Dates and references are read in English. Charts and the numbers in sentences are not checked yet.'))}</p></section>` : ''}
     <section class="dsec ck-tests"><h2>${esc(t('Tests in this file'))}</h2><p class="hint">${esc(t('Kept inside the file. Print, Share and Save as run them first.'))}</p><div class="ck-tlist"><p class="hint" role="status">${esc(t('Running the tests…'))}</p></div>
@@ -123,6 +123,17 @@ export async function mountCheck(body: HTMLElement, still: () => boolean) {
     /* removed by what the rule is (a second click before the list is drawn again removes nothing more) */
     if (drop !== undefined) { keep(rules().filter(x => ruleKey(x) !== drop)); list.inert = true; kind.focus(); void drawRules(body, rev.bytes, still); return; }
     if (el.closest('[data-fix="ocr"]')) await (await import('../app/actions')).runTool('ocr');
+    const sim = el.closest<HTMLElement>('[data-simtotal]');
+    if (sim) { (await import('./simulate')).simulateTable([[sim.dataset.label ?? '']], d.name, d.id, Number(sim.dataset.simtotal)); (await import('./inspect')).showTab('simulator'); return; }
+    const kt = el.closest<HTMLElement>('[data-keeptest]')?.dataset.keeptest;
+    if (kt) {
+      const D = await import('../inspect/doc-tests'), bytes = controller.current(d.id).bytes;
+      const now = await D.readTests(bytes);
+      if (now.tests.some(x => x.k === kt)) { toast(t('That test is already there.')); return; }
+      if (await D.isSigned(bytes)) { toast(t('This file is signed: changing it would break the signature. Add tests before signing.'), 'bad'); return; }
+      await controller.apply(d.id, D.writeTests({ ...now, tests: [...now.tests, { k: kt }] }, t('Added a test')));
+      toast(t('Kept as a test: it runs every time before this file is printed, shared or saved as.'), 'ok'); refresh('workspace', 'status');
+    }
   };
   void drawRules(body, rev.bytes, still);
   void drawTests(body, d.id, rev.bytes, still);

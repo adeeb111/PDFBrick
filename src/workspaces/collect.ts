@@ -3,6 +3,7 @@
    first; a column the rules leave empty can be filled by the AI chosen in Settings, only when the person asks, and
    each value it gives is marked. The table opens as a spreadsheet or becomes a Write document. */
 import { FUSION_BOOK } from '../inspect/fusion';
+import { sendTo, sendButton } from '../app/sendto';
 import { state, controller, renderer, refresh } from '../app/state';
 import { esc, toast } from '../app/dom';
 import { drawings } from '../draw/store';
@@ -181,7 +182,7 @@ export async function mountCollect(body: HTMLElement, outer: () => boolean) {
     ${pick.length && rows.length ? `<section class="dsec cl-out"><div class="cl-scroll"><table class="cl-table"><thead><tr><th scope="col">${esc(t('File'))}</th>${pick.map(k => `<th scope="col"><bdi>${esc(label(k))}</bdi></th>`).join('')}</tr></thead><tbody>
       ${rows.slice(0, 500).map(r => `<tr><th scope="row"><bdi>${esc(r.name)}</bdi></th>${pick.map(k => { const v = r.values.get(k), w = r.where.get(k); const why = doubtText(r.doubts.get(k)); return v ? `<td class="${w === 'AI' ? 'cl-ai' : ''}${why ? ' cl-doubt' : ''}" title="${esc([w ? `${r.name} › ${w === 'AI' ? t('found by AI') : w}` : r.name, why].filter(Boolean).join('\n'))}" dir="auto">${esc(v)}${w === 'AI' ? ` <span class="pill">${esc(t('AI'))}</span>` : ''}${why ? ` <span class="pill warn"><svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17h.01"/></svg>${esc(t('Check'))}</span><span class="sr-hide">${esc(why)}</span>` : ''}</td>` : `<td class="cl-none" aria-label="${esc(t('Empty'))}">—</td>`; }).join('')}</tr>`).join('')}
       </tbody></table></div>${rows.length > 500 ? `<p class="hint">${esc(t('The first {n} rows are shown; all of them go into the spreadsheet.', { n: 500 }))}</p>` : ''}
-      <div class="cl-do"><button class="primary press" data-a="sheet">${esc(t('Open as spreadsheet'))}</button><button class="secondary press" data-a="word">${esc(t('Make a Write document'))}</button>${gaps ? `<button class="secondary press" data-a="ai">${esc(t('Fill empty cells with AI'))}</button>` : ''}</div></section>` : ''}
+      <div class="cl-do"><button class="primary press" data-a="sheet">${esc(t('Open as spreadsheet'))}</button><button class="secondary press" data-a="word">${esc(t('Make a Write document'))}</button><button class="secondary press" data-a="fuse" title="${esc(t('Keep these values in one workbook, live wherever you use them'))}">${esc(t('Fuse'))}</button>${sendButton('data-a="send"')}${gaps ? `<button class="secondary press" data-a="ai">${esc(t('Fill empty cells with AI'))}</button>` : ''}</div></section>` : ''}
   </div>`;
 
   const view = body.querySelector<HTMLElement>('.clview')!;
@@ -219,6 +220,12 @@ export async function mountCollect(body: HTMLElement, outer: () => boolean) {
     if (a === 'more') { showAll = true; again(); return; }
     if (a === 'add') { await addFiles(); again(); }
     if (a === 'sheet') await toSheet(rows, pick, label);
+    if (a === 'fuse') {
+      const r = await (await import('../app/fusion')).fuse();
+      if (r) { toast(r.waiting ? tn(r.waiting, 'Fused. {n} place shows a changed value: approve it below.', 'Fused. {n} places show a changed value: approve them below.') : tn(r.rows, 'Fused {n} row. Everything that uses it is up to date.', 'Fused {n} rows. Everything that uses them is up to date.'), 'ok'); (await import('./inspect')).showTab('fusion'); }
+      return;
+    }
+    if (a === 'send') { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-a="send"]')!; sendTo(b, { kind: 'table', rows: [[t('File'), ...pick.map(label)], ...rows.map(r => [r.name, ...pick.map(k => r.values.get(k) ?? '')])], name: t('Collected values') }); return; }
     if (a === 'word' || a === 'ai') {
       const b = el.closest<HTMLButtonElement>('button')!; b.disabled = true;
       try { if (a === 'word') await toWord(rows, pick, label, used.length); else await fillWithAi(all.filter(s => !left.has(s.id)), got, rows, pick, label); }

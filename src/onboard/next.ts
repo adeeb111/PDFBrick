@@ -24,6 +24,9 @@ const isOff = () => state.prefs.suggestions === 'off';
 const tool = (id: string) => async () => (await import('../app/actions')).runTool(id);
 const ws = (w: 'edit' | 'draw' | 'inspect') => () => { state.workspace = w; refresh('chrome', 'workspace', 'doc'); };
 
+/** Send to…: the same menu every view has, for the file as a whole. */
+const sendStep = (): Step => ({ keep: true, label: t('Send to…'), hint: t('Check it, try its numbers, collect its values, present it'), run: async a => { if (state.activeDoc) (await import('../app/sendto')).sendTo(a, { kind: 'file', docId: state.activeDoc }); } });
+
 /** The steps, read when the strip is shown so they are in the chosen language. */
 const STEPS = (): Record<Kind, Step[]> => ({
   scan: [
@@ -38,6 +41,7 @@ const STEPS = (): Record<Kind, Step[]> => ({
     { label: t('Black out text'), hint: t('Redact: text under the marks is removed for real, and checked'), run: tool('redact') },
     { label: t('Make it smaller'), hint: t('Compress the PDF'), run: tool('compress') },
     { label: t('See what it hides'), hint: t('PDF Detective: scripts, hidden text, signatures'), run: ws('inspect'), to: 'inspect' },
+    sendStep(),
   ],
   drawing: [
     { label: t('Save as a picture'), hint: t('PNG or SVG, or in a hand-drawn look'), run: async () => {
@@ -50,6 +54,7 @@ const STEPS = (): Record<Kind, Step[]> => ({
     { label: t('Mark it'), hint: t('Confidential, Internal only, Draft and more, across every page'), keep: true, run: async a => (await import('../office/finish')).addMark(a) },
     { label: t('Present it'), hint: t('Full screen, page by page'), run: async () => (await import('../workspaces/present')).present({ docId: state.activeDoc!, page: state.currentPage, notes: false }) },
     { label: t('Compare with another version'), hint: t('Compare files: what boxes and links changed'), run: async () => (await import('../workspaces/inspect')).openTab('files') },
+    sendStep(),
   ],
   write: [
     { label: t('Add a logo'), hint: t('Your logo in the top corner of page 1; remembered for next time'), keep: true, run: async a => (await import('../office/finish')).addLogo(a) },
@@ -63,6 +68,7 @@ const STEPS = (): Record<Kind, Step[]> => ({
       const own = [...document.querySelectorAll<HTMLElement>('[data-pop="saveas"]')].find(b => b.offsetParent);
       if (own) own.click(); else (await import('../workspaces/home')).saveAsMenu(a);
     } },
+    sendStep(),
   ],
 });
 
