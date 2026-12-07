@@ -4,7 +4,7 @@
    bars). Import CSV, Excel, SQLite, Collect's table or Your files; export SQLite, Excel, or open in Sheets. A Live
    database is kept in the project as a workbook, so its values can be shown in documents and kept up to date. */
 import { esc, toast } from '../app/dom';
-import { state, refresh } from '../app/state';
+import { state, refresh, unsavedElsewhere } from '../app/state';
 import { t, tn, locale } from '../i18n/i18n';
 import { hintBtn } from '../ui/hint';
 import * as M from '../database/model';
@@ -29,7 +29,7 @@ const OPS: Op[] = ['contains', 'is', 'isnot', 'notcontains', 'gt', 'lt', 'empty'
 
 let root: HTMLElement | null = null;
 let all: Base[] = [], base: Base | null = null, tableId = '', viewId = '', search = '', month = '';
-const undo: string[] = [], redo: string[] = [];
+const undo: Base[] = [], redo: Base[] = [];
 const CUR = 'pdfbrick.db.current';
 const table = () => base?.tables.find(x => x.id === tableId) ?? base?.tables[0];
 const view = (): View => { const tb = table()!; return tb.views.find(v => v.id === viewId) ?? tb.views[0]; };
@@ -51,36 +51,102 @@ export async function mountDatabase(el: HTMLElement) {
     const col = (e.target as HTMLElement).closest<HTMLElement>('[data-col]'), id = e.dataTransfer?.getData('text/x-db-row'); if (!col || !id) return;
     e.preventDefault(); col.classList.remove('dropon');
     const g = view().group, f = table()!.fields.find(x => x.id === g); if (!f) return;
-    change(b => { const r = b.tables.find(x => x.id === tableId)!.rows.find(x => x.id === id); if (r) r.v[f.id] = col.dataset.col || null; });
+    const tid = table()!.id; change(b => { const r = b.tables.find(x => x.id === tid)!.rows.find(x => x.id === id); if (r) r.v[f.id] = col.dataset.col || null; });
   });
   await load();
 }
 
 async function load() {
   const S = await import('../database/store');
-  all = await S.bases();
-  if (!all.length) { const b = M.newBase(t('My database')); b.tables[0].name = t('Table 1'); b.tables[0].fields[0].name = t('Name'); b.tables[0].fields[1].name = t('Notes'); await S.saveBase(b); all = [b]; }
+  S.onSaved(id => void savedElsewhere(id));
+  await flush();
+  const kept = await S.readBases();
+  /* (an empty list would look like the databases are gone) */
+  if (!kept) {
+    base = null;
+    if (root?.isConnected) { root.querySelector('.dbmain')!.innerHTML = `<div class="dbempty">${I(IC.table, 'ico')}<p>${esc(t('Your databases could not be read just now. They are still on this computer.'))}</p><button class="secondary press" data-dbretry>${esc(t('Try again'))}</button></div>`; root.querySelector('[data-dbretry]')!.addEventListener('click', e => { e.stopPropagation(); void load(); }); }
+    return;
+  }
+  /* (one that could not be saved is still here as it was changed) */
+  all = kept.map(b => waiting.get(b.id) ?? b); for (const b of kept) if (!waiting.has(b.id)) seen.set(b.id, b.updated);
+  for (const b of waiting.values()) if (!all.some(x => x.id === b.id)) all.unshift(b);
+  if (!all.length) { const b = M.newBase(t('My database')); b.tables[0].name = t('Table 1'); b.tables[0].fields[0].name = t('Name'); b.tables[0].fields[1].name = t('Notes'); keep(b); all = [b]; }
   let want = ''; try { want = localStorage.getItem(CUR) ?? ''; } catch { /* not kept */ }
   base = all.find(b => b.id === want) ?? all[0];
-  if (!table()) tableId = base.tables[0].id;
+  tableId = table()!.id;
   draw();
 }
 
 /* ---------------------------------------------------------------- changes, saving, undo */
-let saveTimer = 0;
 /** A change: the database before it is kept for Undo; saved soon after (and kept in the project when Live). */
 function change(fn: (b: Base) => void, redraw: 'all' | 'view' = 'view') {
   if (!base) return;
-  undo.push(JSON.stringify(base)); if (undo.length > 40) undo.shift(); redo.length = 0;
-  const b: Base = structuredClone(base); fn(b); b.updated = Date.now(); set(b);
+  const b = M.copyBase(base); fn(b); done(b);
   if (redraw === 'all') draw(); else drawView();
 }
-function set(b: Base) {
-  base = b; all = all.map(x => (x.id === b.id ? b : x));
-  clearTimeout(saveTimer);
-  saveTimer = window.setTimeout(async () => { const S = await import('../database/store'); await S.saveBase(b); if (b.live) await S.mirror(b).catch(() => undefined); }, 400);
+/** A changed database takes the place of the one shown, which is kept for Undo. */
+function done(b: Base) {
+  if (!base) return;
+  undo.push(base); redo.length = 0; trim();
+  set(b);
 }
-function step(from: string[], to: string[]) { if (!base || !from.length) return; to.push(JSON.stringify(base)); const b = M.cleanBase(JSON.parse(from.pop()!)); if (b) { set(b); draw(); } }
+/* (a big database is kept for fewer steps back) */
+const size = (b: Base) => b.tables.reduce((n, x) => n + x.rows.length, 1), trim = () => { while (undo.length > 40 || (undo.length > 3 && undo.reduce((n, b) => n + size(b), 0) > 1_000_000)) undo.shift(); };
+function set(b: Base) {
+  /* always later than the one before, so a save by another window is told apart; a Live one's records keep their lines,
+     those of Undo too */
+  b.updated = Math.max(Date.now(), (base?.id === b.id ? base.updated : 0) + 1);
+  if (b.live) b.lines = M.linesOf(b, base?.id === b.id ? base.lines ?? b.lines : b.lines);
+  base = b; all = all.map(x => (x.id === b.id ? b : x));
+  keep(b);
+}
+/** The databases changed and not saved yet (each soon after its last change), and the `updated` each was last saved or
+ *  read with. */
+const waiting = new Map<string, Base>(), seen = new Map<string, number>();
+let timer = 0, saving: Promise<void> = Promise.resolve(), failed = false;
+function keep(b: Base) { waiting.set(b.id, b); clearTimeout(timer); timer = window.setTimeout(() => void flush(), 300); }
+function flush(): Promise<void> {
+  clearTimeout(timer);
+  return saving = saving.then(async () => {
+    const S = await import('../database/store');
+    for (const b of [...waiting.values()]) {
+      const r = await S.saveBase(b, seen.get(b.id));
+      if (r === 'failed') {
+        if (!failed) toast(t('{name} could not be saved. Leave this window open: it is tried again with your next change.', { name: b.name }), 'bad', { label: t('Try again'), run: () => void flush() });
+        failed = true; continue;
+      }
+      failed = false;
+      if (waiting.get(b.id) === b) waiting.delete(b.id);
+      if (r === 'ok') { seen.set(b.id, b.updated); if (b.live) await S.mirror(b).catch(() => toast(t('{name} is saved, but the project did not get its new values.', { name: b.name }), 'bad')); }
+      else await apart(b);
+    }
+  }).catch(() => undefined);
+}
+/** Another window saved this database after it was read here: both are kept, the changes made here as a database of
+ *  their own. */
+async function apart(mine: Base) {
+  const S = await import('../database/store'), theirs = await S.readBase(mine.id), latest = waiting.get(mine.id) ?? mine;
+  waiting.delete(mine.id);
+  const b: Base = { ...latest, id: M.uid('b'), name: t('{name} (changed in this window)', { name: latest.name }) }; delete b.live; delete b.lines;
+  all = [b, ...all.flatMap(x => (x.id !== mine.id ? [x] : theirs ? [theirs] : []))]; if (theirs) seen.set(theirs.id, theirs.updated);
+  if (base?.id === mine.id) { base = b; undo.length = redo.length = 0; try { localStorage.setItem(CUR, b.id); } catch { /* not kept */ } draw(); }
+  if (await S.saveBase(b) === 'ok') seen.set(b.id, b.updated); else keep(b);
+  toast(t('{name} was also changed in another window. Both are kept: yours is now {copy}.', { name: mine.name, copy: b.name }), 'bad');
+}
+/** Another window saved a database: with nothing of it waiting here, it is shown as it is now. */
+async function savedElsewhere(id: string) {
+  await saving;
+  if (waiting.has(id)) return;
+  const b = await (await import('../database/store')).readBase(id);
+  if (!b || waiting.has(id) || seen.get(id) === b.updated) return;
+  seen.set(id, b.updated); all = all.some(x => x.id === id) ? all.map(x => (x.id === id ? b : x)) : [b, ...all];
+  if (base?.id === id) { base = b; undo.length = redo.length = 0; tableId = table()!.id; }
+  /* (not while a cell is being typed in) */
+  if (!(root?.contains(document.activeElement) && (document.activeElement as HTMLElement).matches('td input, td select, form *'))) draw();
+}
+if (typeof addEventListener === 'function') { addEventListener('pagehide', () => void flush()); document.addEventListener('visibilitychange', () => { if (document.hidden) void flush(); }); }
+unsavedElsewhere.add(() => (failed ? [...waiting.values()].map(b => b.name) : []));
+function step(from: Base[], to: Base[]) { if (!base || !from.length) return; to.push(base); set({ ...from.pop()! }); tableId = table()!.id; draw(); }
 
 /* ---------------------------------------------------------------- drawing */
 function draw() { if (!root?.isConnected || !base) return; drawHead(); drawSide(); drawView(); }
@@ -116,7 +182,7 @@ function drawView() {
   const keepFocus = (document.activeElement as HTMLElement | null)?.dataset.dbsearch !== undefined;
   const fields = tb.fields.filter(f => !v.hidden?.includes(f.id));
   const rows = M.visible(tb, v, base, search);
-  const filters = (v.filters ?? []).map((fl, i) => { const f = tb.fields.find(x => x.id === fl.field); return f ? `<span class="dbchip">${esc(f.name)} ${esc(opName(fl.op))}${fl.value ? ` “${esc(fl.value)}”` : ''}<button class="iconbtn" data-dbunfilter="${i}" aria-label="${esc(t('Remove this filter'))}">${I(IC.x)}</button></span>` : ''; }).join('');
+  const filters = (v.filters ?? []).map((fl, i) => { const f = tb.fields.find(x => x.id === fl.field); return `<span class="dbchip">${esc(f?.name ?? t('(deleted field)'))} ${esc(opName(fl.op))}${fl.value ? ` “${esc(fl.value)}”` : ''}<button class="iconbtn" data-dbunfilter="${i}" aria-label="${esc(t('Remove this filter'))}">${I(IC.x)}</button></span>`; }).join('');
   const sort = v.sort?.[0] ? tb.fields.find(f => f.id === v.sort![0].field) : undefined;
   const choice = tb.fields.filter(f => f.type === 'select'), dates = tb.fields.filter(f => f.type === 'date');
   m.innerHTML = `<div class="dbviews" role="tablist" aria-label="${esc(t('Views'))}">${tb.views.map(x => `<button class="press" role="tab" data-dbview="${x.id}" aria-selected="${x.id === v.id}">${I(VIEW_IC[x.kind])}<span>${esc(x.name)}</span></button>`).join('')}
@@ -137,7 +203,7 @@ function drawView() {
 const cellText = (f: Field, v: Value) => M.toText(f, v, base ?? undefined);
 const shown = (f: Field, v: Value) => {
   if (f.type === 'check') return `<span class="dbtick" aria-label="${v ? esc(t('Yes')) : esc(t('No'))}">${v ? I('<path d="m5 12 5 5 9-10"/>') : ''}</span>`;
-  if ((f.type === 'tags' || f.type === 'link' || f.type === 'select') && v !== null && v !== undefined && !(Array.isArray(v) && !v.length)) return cellText(f, v).split(', ').map(x => `<span class="dbpill${f.type === 'link' ? ' link' : ''}">${esc(x)}</span>`).join('');
+  if ((f.type === 'tags' || f.type === 'link' || f.type === 'select') && v !== null && v !== undefined && !(Array.isArray(v) && !v.length)) return M.parts(f, v, base ?? undefined).map(x => `<span class="dbpill${f.type === 'link' ? ' link' : ''}">${esc(x)}</span>`).join('');
   if (f.type === 'url' && typeof v === 'string' && /^https?:/i.test(v)) return `<span class="dburl">${esc(v)}</span>`;
   return esc(cellText(f, v));
 };
@@ -145,24 +211,31 @@ function grid(tb: Table, fields: Field[], rows: Row[]): string {
   if (!rows.length && !tb.rows.length) return `<div class="dbempty">${I(IC.table, 'ico')}<p>${esc(t('No records yet. Add one, or bring in a CSV, Excel or SQLite file.'))}</p></div>`;
   return `<div class="dbscroll"><table class="dbt"><thead><tr><th class="dbn" aria-label="${esc(t('Record'))}"></th>${fields.map(f => `<th><button class="dbfield press" data-dbfield="${f.id}" title="${esc(typeName(f.type))}">${I(TYPE_IC[f.type])}<span>${esc(f.name)}</span></button></th>`).join('')}<th class="dbn"><button class="iconbtn press" data-dbact="addfield" aria-label="${esc(t('Add a field'))}" title="${esc(t('Add a field'))}">${I(IC.plus)}</button></th></tr></thead>
     <tbody>${rows.slice(0, 2000).map((r, i) => `<tr data-row="${r.id}"><td class="dbn"><span>${i + 1}</span><button class="iconbtn press" data-dbopen="${r.id}" aria-label="${esc(t('Open record {n}', { n: i + 1 }))}" title="${esc(t('Open the record'))}">${I('<path d="M14 4h6v6M20 4l-8 8M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>')}</button></td>${fields.map(f => `<td class="${f.type}" data-cell="${f.id}" tabindex="0">${shown(f, r.v[f.id])}</td>`).join('')}<td class="dbn"><button class="iconbtn press" data-dbdelrow="${r.id}" aria-label="${esc(t('Delete record {n}', { n: i + 1 }))}" title="${esc(t('Delete'))}">${I(IC.trash)}</button></td></tr>`).join('')}</tbody>
-    <tfoot><tr><td class="dbn"></td>${fields.map(f => `<td class="${f.type}">${f.type === 'money' || f.type === 'number' ? `<small>${esc(t('Sum'))}</small> ${esc(M.aggregate(rows.map(r => r.v[f.id]), 'sum').toLocaleString(locale(), { minimumFractionDigits: f.type === 'money' ? 2 : 0, maximumFractionDigits: 2 }))}` : ''}</td>`).join('')}<td class="dbn"></td></tr></tfoot></table>${rows.length > 2000 ? `<p class="hint">${esc(t('The first 2,000 shown. A filter or Find narrows them.'))}</p>` : ''}</div>`;
+    <tfoot><tr><td class="dbn"></td>${fields.map(f => `<td class="${f.type}">${f.type === 'money' || f.type === 'number' ? total(f, rows) : ''}</td>`).join('')}<td class="dbn"></td></tr></tfoot></table>${rows.length > 2000 ? `<p class="hint">${esc(t('The first 2,000 shown. A filter or Find narrows them.'))}</p>` : ''}</div>`;
+}
+/** A column's sum, and how many of its values are not in it. */
+function total(f: Field, rows: Row[]): string {
+  const vs = rows.map(r => r.v[f.id]), sum = M.aggregate(vs, 'sum'), out = M.notNumbers(vs);
+  return (sum === null ? '' : `<small>${esc(t('Sum'))}</small> ${esc(f.unit ? M.toText(f, sum) : sum.toLocaleString(locale(), { minimumFractionDigits: f.type === 'money' ? 2 : 0, maximumFractionDigits: f.type === 'money' ? 2 : 10 }))}`)
+    + (out ? `<small class="dbout" title="${esc(t('Not numbers, or in another currency'))}">${esc(tn(out, '{n} value left out', '{n} values left out'))}</small>` : '');
 }
 function kanban(tb: Table, rows: Row[], v: View): string {
   const g = tb.fields.find(f => f.id === v.group && f.type === 'select');
   if (!g) return `<div class="dbempty">${I(IC.kanban, 'ico')}<p>${esc(t('A board puts records in columns by a Choice field (like Status). Add one, then pick it above.'))}</p></div>`;
-  const cols = [...(g.options ?? []), ...(rows.some(r => !r.v[g.id]) ? [''] : [])], title = M.primary(tb), extra = tb.fields.filter(f => f !== title && f !== g).slice(0, 2);
-  return `<div class="dbboard">${cols.map(c => { const rs = rows.filter(r => (r.v[g.id] ?? '') === c); return `<section class="dbcol" data-col="${esc(c)}"><h3>${esc(c || t('No {field}', { field: g.name }))}<small>${rs.length}</small></h3>${rs.slice(0, 300).map(r => `<button class="dbcard press" draggable="true" data-card="${r.id}" data-dbopen="${r.id}"><b>${esc(cellText(title, r.v[title.id]) || '—')}</b>${extra.map(f => (r.v[f.id] === null || r.v[f.id] === undefined || r.v[f.id] === '' ? '' : `<small>${shown(f, r.v[f.id])}</small>`)).join('')}</button>`).join('')}<button class="dbadd press" data-dbaddin="${esc(c)}">${I(IC.plus)}${esc(t('Add'))}</button></section>`; }).join('')}</div>`;
+  /* (a value that is no longer a choice still has its column) */
+  const cols = [...new Set([...(g.options ?? []), ...rows.map(r => String(r.v[g.id] ?? '')).filter(Boolean), ...(rows.some(r => !r.v[g.id]) ? [''] : [])])], title = M.primary(tb), extra = tb.fields.filter(f => f !== title && f !== g).slice(0, 2);
+  return `<div class="dbboard">${cols.map(c => { const rs = rows.filter(r => String(r.v[g.id] ?? '') === c); return `<section class="dbcol" data-col="${esc(c)}"><h3>${esc(c || t('No {field}', { field: g.name }))}<small>${rs.length}</small></h3>${rs.slice(0, 300).map(r => `<button class="dbcard press" draggable="true" data-card="${r.id}" data-dbopen="${r.id}"><b>${esc(cellText(title, r.v[title.id]) || '—')}</b>${extra.map(f => (r.v[f.id] === null || r.v[f.id] === undefined || r.v[f.id] === '' ? '' : `<small>${shown(f, r.v[f.id])}</small>`)).join('')}</button>`).join('')}${rs.length > 300 ? `<small>${esc(t('+{n} more', { n: rs.length - 300 }))}</small>` : ''}<button class="dbadd press" data-dbaddin="${esc(c)}">${I(IC.plus)}${esc(t('Add'))}</button></section>`; }).join('')}</div>`;
 }
 function calendar(tb: Table, rows: Row[], v: View): string {
   const d = tb.fields.find(f => f.id === v.date && f.type === 'date');
   if (!d) return `<div class="dbempty">${I(IC.calendar, 'ico')}<p>${esc(t('A calendar places records on a Date field. Add one, then pick it above.'))}</p></div>`;
   const now = new Date(), [y, mo] = (month || `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`).split('-').map(Number);
   const first = new Date(y, mo - 1, 1), start = (first.getDay() + 6) % 7, days = new Date(y, mo, 0).getDate(), title = M.primary(tb);
-  const cells: string[] = [];
+  const cells: string[] = [], today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   for (let i = 0; i < Math.ceil((start + days) / 7) * 7; i++) {
     const day = i - start + 1, iso = `${y}-${String(mo).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
     const rs = day >= 1 && day <= days ? rows.filter(r => r.v[d.id] === iso) : [];
-    cells.push(`<div class="dbday${day < 1 || day > days ? ' out' : ''}${iso === now.toISOString().slice(0, 10) ? ' today' : ''}">${day >= 1 && day <= days ? `<span>${day}</span>${rs.slice(0, 4).map(r => `<button class="dbev press" data-dbopen="${r.id}">${esc(cellText(title, r.v[title.id]) || '—')}</button>`).join('')}${rs.length > 4 ? `<small>${esc(t('+{n} more', { n: rs.length - 4 }))}</small>` : ''}` : ''}</div>`);
+    cells.push(`<div class="dbday${day < 1 || day > days ? ' out' : ''}${iso === today ? ' today' : ''}">${day >= 1 && day <= days ? `<span>${day}</span>${rs.slice(0, 4).map(r => `<button class="dbev press" data-dbopen="${r.id}">${esc(cellText(title, r.v[title.id]) || '—')}</button>`).join('')}${rs.length > 4 ? `<small>${esc(t('+{n} more', { n: rs.length - 4 }))}</small>` : ''}` : ''}</div>`);
   }
   const wd = Array.from({ length: 7 }, (_, i) => new Date(2024, 0, 1 + i).toLocaleDateString(locale(), { weekday: 'short' }));
   return `<div class="dbcalhead"><button class="iconbtn press" data-dbmonth="-1" aria-label="${esc(t('Previous month'))}">${I('<path d="M15 6l-6 6 6 6"/>')}</button><h3>${esc(first.toLocaleDateString(locale(), { month: 'long', year: 'numeric' }))}</h3><button class="iconbtn press" data-dbmonth="1" aria-label="${esc(t('Next month'))}">${I('<path d="m9 6 6 6-6 6"/>')}</button></div>
@@ -171,7 +244,7 @@ function calendar(tb: Table, rows: Row[], v: View): string {
 function gallery(tb: Table, fields: Field[], rows: Row[]): string {
   if (!rows.length) return `<div class="dbempty">${I(IC.gallery, 'ico')}<p>${esc(t('No records to show.'))}</p></div>`;
   const title = M.primary(tb);
-  return `<div class="dbgallery">${rows.slice(0, 500).map(r => `<button class="dbgcard press" data-dbopen="${r.id}"><b>${esc(cellText(title, r.v[title.id]) || '—')}</b><dl>${fields.filter(f => f !== title).slice(0, 4).map(f => `<dt>${esc(f.name)}</dt><dd>${shown(f, r.v[f.id]) || '—'}</dd>`).join('')}</dl></button>`).join('')}</div>`;
+  return `<div class="dbgallery">${rows.slice(0, 500).map(r => `<button class="dbgcard press" data-dbopen="${r.id}"><b>${esc(cellText(title, r.v[title.id]) || '—')}</b><dl>${fields.filter(f => f !== title).slice(0, 4).map(f => `<dt>${esc(f.name)}</dt><dd>${shown(f, r.v[f.id]) || '—'}</dd>`).join('')}</dl></button>`).join('')}</div>${rows.length > 500 ? `<p class="hint">${esc(t('The first 500 shown. A filter or Find narrows them.'))}</p>` : ''}`;
 }
 function formView(tb: Table): string {
   return `<form class="dbform" data-dbform><h3>${esc(t('New record in {table}', { table: tb.name }))}</h3>${tb.fields.map(f => editor(f, null, true)).join('')}<div class="row"><span class="grow"></span><button class="primary press" type="submit">${esc(t('Add record'))}</button></div></form>`;
@@ -181,30 +254,35 @@ function formView(tb: Table): string {
 function editor(f: Field, v: Value, fresh = false): string {
   const id = `dbf-${f.id}`, label = `<label for="${id}">${I(TYPE_IC[f.type])}${esc(f.name)}</label>`;
   const val = esc(v === null || v === undefined ? '' : f.type === 'link' || f.type === 'tags' ? '' : String(v));
+  if (M.isBlob(v)) return `<div class="dbfld">${label}<input id="${id}" disabled value="${esc(cellText(f, v))}"></div>`;
   switch (f.type) {
     case 'long': return `<div class="dbfld">${label}<textarea id="${id}" name="${f.id}" rows="3">${esc(typeof v === 'string' ? v : '')}</textarea></div>`;
     case 'check': return `<div class="dbfld check"><input type="checkbox" id="${id}" name="${f.id}"${v ? ' checked' : ''}>${label}</div>`;
-    case 'date': return `<div class="dbfld">${label}<input type="date" id="${id}" name="${f.id}" value="${typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : ''}"></div>`;
+    /* (a date kept as it was written, like 31/02/2026, is shown so: a date box would come up empty and lose it) */
+    case 'date': return `<div class="dbfld">${label}<input type="${!v || (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) ? 'date' : 'text'}" id="${id}" name="${f.id}" value="${val}"></div>`;
     case 'number': case 'money': return `<div class="dbfld">${label}<input id="${id}" name="${f.id}" inputmode="decimal" value="${val}"></div>`;
-    case 'select': return `<div class="dbfld">${label}<select id="${id}" name="${f.id}"><option value=""></option>${(f.options ?? []).map(o => `<option${o === v ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select></div>`;
+    case 'select': return `<div class="dbfld">${label}<select id="${id}" name="${f.id}"><option value=""></option>${[...new Set([...(f.options ?? []), ...(typeof v === 'string' && v ? [v] : [])])].map(o => `<option${o === v ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select></div>`;
     case 'tags': return `<div class="dbfld">${label}<input id="${id}" name="${f.id}" value="${esc(Array.isArray(v) ? v.join(', ') : '')}" placeholder="${esc(t('Separate with commas'))}"></div>`;
     case 'link': {
       const tb = base!.tables.find(x => x.id === f.link); if (!tb) return '';
-      const p = M.primary(tb), on = new Set(Array.isArray(v) ? v : []);
-      return `<fieldset class="dbfld links"><legend>${I(TYPE_IC.link)}${esc(f.name)} <small>${esc(t('in {table}', { table: tb.name }))}</small></legend><div class="dblinks">${tb.rows.slice(0, 500).map(r => `<label><input type="checkbox" name="${f.id}" value="${r.id}"${on.has(r.id) ? ' checked' : ''}>${esc(String(r.v[p.id] ?? '') || '—')}</label>`).join('') || `<p class="hint">${esc(t('{table} has no records yet.', { table: tb.name }))}</p>`}</div></fieldset>`;
+      /* the records linked now come first, whatever the list's length, and a value that finds no record stays */
+      const on = new Set(Array.isArray(v) ? v : []), list = [...[...on].map(x => ({ id: x, r: M.rowOf(tb, x) })), ...tb.rows.filter(r => !on.has(r.id)).slice(0, 500).map(r => ({ id: r.id, r }))];
+      return `<fieldset class="dbfld links"><legend>${I(TYPE_IC.link)}${esc(f.name)} <small>${esc(t('in {table}', { table: tb.name }))}</small></legend><div class="dblinks">${list.map(x => `<label><input type="checkbox" name="${f.id}" value="${esc(x.id)}"${on.has(x.id) ? ' checked' : ''}>${esc(x.r ? M.rowName(tb, x.r, base!) || '—' : x.id)}</label>`).join('') + (tb.rows.length - list.length > 0 ? `<p class="hint">${esc(t('+{n} more', { n: tb.rows.length - list.length }))}</p>` : '') || `<p class="hint">${esc(t('{table} has no records yet.', { table: tb.name }))}</p>`}</div></fieldset>`;
     }
     default: return `<div class="dbfld">${label}<input id="${id}" name="${f.id}" type="${f.type === 'email' ? 'email' : f.type === 'url' ? 'url' : 'text'}" value="${val}"${fresh && f === table()?.fields[0] ? ' autofocus' : ''}></div>`;
   }
 }
-/** The values of a record's form. */
-function readForm(form: HTMLFormElement, tb: Table): Record<string, Value> {
-  const fd = new FormData(form), out: Record<string, Value> = {};
+/** The values of a record's form (what was not changed in it stays exactly as it is), and the units typed with them. */
+function readForm(form: HTMLFormElement, tb: Table, was: Record<string, Value> = {}): { vals: Record<string, Value>; units: [string, string][] } {
+  const fd = new FormData(form), out: Record<string, Value> = {}, units: [string, string][] = [];
   for (const f of tb.fields) {
-    if (f.type === 'check') out[f.id] = fd.has(f.id);
+    const box = form.querySelector<HTMLInputElement>(`#dbf-${f.id}`);
+    if (box?.disabled || (box && 'defaultValue' in box && box.type !== 'checkbox' && f.id in was && box.value === box.defaultValue)) continue;
+    if (f.type === 'check') { if (fd.has(f.id) !== !!was[f.id] || !(f.id in was)) out[f.id] = fd.has(f.id); }
     else if (f.type === 'link') out[f.id] = fd.getAll(f.id).map(String);
-    else out[f.id] = M.fromText(f, String(fd.get(f.id) ?? ''));
+    else { const x = M.typed(tb, f, String(fd.get(f.id) ?? '')); out[f.id] = x.v; if (x.unit) units.push([f.id, x.unit]); }
   }
-  return out;
+  return { vals: out, units };
 }
 
 /** A record in its own window: every field to change, and Delete. */
@@ -217,14 +295,14 @@ function openRecord(id: string) {
     <div class="row"><button class="secondary press" type="button" data-del>${I(IC.trash)}${esc(t('Delete'))}</button><span class="grow"></span><button class="secondary press" type="button" data-x>${esc(t('Cancel'))}</button><button class="primary press" type="submit">${esc(t('Save'))}</button></div></form>`;
   document.body.append(wrap);
   const form = wrap.querySelector('form')!, close = () => wrap.remove();
-  form.addEventListener('submit', e => { e.preventDefault(); const vals = readForm(form, tb); close(); change(b => { const row = b.tables.find(x => x.id === tb.id)!.rows.find(x => x.id === id); if (row) row.v = { ...row.v, ...vals }; }, 'all'); });
+  form.addEventListener('submit', e => { e.preventDefault(); const { vals, units } = readForm(form, tb, r.v); close(); if (!Object.keys(vals).length) return; change(b => { const t2 = b.tables.find(x => x.id === tb.id), row = t2?.rows.find(x => x.id === id); if (row) row.v = { ...row.v, ...vals }; for (const [f, u] of units) { const ff = t2?.fields.find(x => x.id === f); if (ff) ff.unit = u; } }, 'all'); });
   wrap.addEventListener('click', e => { const el = e.target as HTMLElement; if (el === wrap || el.closest('[data-x]')) close(); if (el.closest('[data-del]')) { close(); deleteRows([id]); } });
   wrap.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } });
   form.querySelector<HTMLElement>('input, textarea, select')?.focus();
 }
 function deleteRows(ids: string[]) {
-  const gone = new Set(ids);
-  change(b => { const tb = b.tables.find(x => x.id === tableId)!; tb.rows = tb.rows.filter(r => !gone.has(r.id)); for (const ot of b.tables) for (const f of ot.fields) if (f.type === 'link' && f.link === tb.id) for (const r of ot.rows) { const v = r.v[f.id]; if (Array.isArray(v)) r.v[f.id] = v.filter(x => !gone.has(x)); } }, 'all');
+  const gone = new Set(ids), tid = table()!.id;
+  change(b => { const tb = b.tables.find(x => x.id === tid)!; tb.rows = tb.rows.filter(r => !gone.has(r.id)); for (const ot of b.tables) for (const f of ot.fields) if (f.type === 'link' && f.link === tb.id) for (const r of ot.rows) { const v = r.v[f.id]; if (Array.isArray(v)) r.v[f.id] = v.filter(x => !gone.has(x)); } }, 'all');
   toast(tn(ids.length, '{n} record deleted. Ctrl+Z brings it back.', '{n} records deleted. Ctrl+Z brings them back.'));
 }
 
@@ -235,8 +313,9 @@ function editCell(td: HTMLElement) {
   if (f.type === 'check') { change(b => { const row = b.tables.find(x => x.id === tb.id)!.rows.find(x => x.id === r.id)!; row.v[f.id] = !row.v[f.id]; }); return; }
   if (f.type === 'link' || f.type === 'long') { openRecord(r.id); return; }
   const v = r.v[f.id];
-  td.innerHTML = f.type === 'select' ? `<select>${['', ...(f.options ?? [])].map(o => `<option${o === v ? ' selected' : ''}>${esc(o)}</option>`).join('')}<option value="\u0000new">${esc(t('New choice…'))}</option></select>`
-    : `<input type="${f.type === 'date' ? 'date' : 'text'}" value="${esc(v === null || v === undefined ? '' : Array.isArray(v) ? v.join(', ') : String(v))}">`;
+  if (M.isBlob(v)) { toast(t('This cell holds a picture or file from the database. It is kept as it is.')); return; }
+  td.innerHTML = f.type === 'select' ? `<select>${[...new Set(['', ...(f.options ?? []), ...(typeof v === 'string' ? [v] : [])])].map(o => `<option${o === v ? ' selected' : ''}>${esc(o)}</option>`).join('')}<option value="\u0000new">${esc(t('New choice…'))}</option></select>`
+    : `<input type="${f.type === 'date' && (!v || /^\d{4}-\d{2}-\d{2}$/.test(String(v))) ? 'date' : 'text'}" value="${esc(v === null || v === undefined ? '' : Array.isArray(v) ? v.join(', ') : String(v))}">`;
   const el = td.querySelector<HTMLInputElement | HTMLSelectElement>('input, select')!;
   el.focus(); if (el instanceof HTMLInputElement && el.type === 'text') el.select();
   let done = false;
@@ -245,9 +324,10 @@ function editCell(td: HTMLElement) {
     if (!keep) { drawView(); return; }
     let text = el.value;
     if (text === '\u0000new') { const { askText } = await import('../app/form'); const n = (await askText(t('New choice'), ''))?.trim(); if (!n) { drawView(); return; } text = n; change(b => { const ff = b.tables.find(x => x.id === tb.id)!.fields.find(x => x.id === f.id)!; ff.options = [...new Set([...(ff.options ?? []), n])]; }); }
-    const nv = M.fromText(f, text);
-    if (JSON.stringify(nv) === JSON.stringify(v ?? null)) { drawView(); return; }
-    change(b => { const row = b.tables.find(x => x.id === tb.id)!.rows.find(x => x.id === r.id); if (row) row.v[f.id] = nv; });
+    const was = v === null || v === undefined ? '' : Array.isArray(v) ? v.join(', ') : String(v);
+    if (text === was) { drawView(); return; }
+    const { v: nv, unit } = M.typed(tb, f, text);
+    change(b => { const t2 = b.tables.find(x => x.id === tb.id), row = t2?.rows.find(x => x.id === r.id); if (row) row.v[f.id] = nv; const ff = t2?.fields.find(x => x.id === f.id); if (unit && ff) ff.unit = unit; });
     root?.querySelector<HTMLElement>(`[data-row="${r.id}"] [data-cell="${f.id}"]`)?.focus();
   };
   el.addEventListener('keydown', ev => { const e = ev as KeyboardEvent; if (e.key === 'Enter') { e.preventDefault(); void commit(true); } if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); void commit(false); } });
@@ -265,7 +345,7 @@ async function onClick(e: Event) {
   if (d.dbdelrow) { deleteRows([d.dbdelrow]); return; }
   if (d.dbfield) { await fieldForm(d.dbfield); return; }
   if (d.dbunfilter) { const i = Number(d.dbunfilter); change(b => { const v = b.tables.find(x => x.id === table()!.id)!.views.find(x => x.id === view().id)!; v.filters = (v.filters ?? []).filter((_, k) => k !== i); }); return; }
-  if (d.dbmonth) { const [y, m] = (month || new Date().toISOString().slice(0, 7)).split('-').map(Number), n = new Date(y, m - 1 + Number(d.dbmonth), 1); month = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}`; drawView(); return; }
+  if (d.dbmonth) { const [y, m] = (month || `${new Date().getFullYear()}-${new Date().getMonth() + 1}`).split('-').map(Number), n = new Date(y, m - 1 + Number(d.dbmonth), 1); month = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}`; drawView(); return; }
   if (d.dbaddin !== undefined) { const g = view().group!; addRow({ [g]: d.dbaddin || null }); return; }
   switch (d.dbact) {
     case 'addrow': addRow(); return;
@@ -278,13 +358,13 @@ async function onClick(e: Event) {
     case 'live': await toggleLive(); return;
     case 'query': await (await import('../database/panels')).queryPanel(base!, table()!.id, { saveView: (fl, match) => addView('grid', fl, match), open: openInSheets }); return;
     case 'chart': {
-      const b = base!, tb = table()!, grid = M.gridOf(tb, b), S = await import('../database/store');
+      const b = base!, tb = table()!, grid = b.live ? M.liveGrid(tb, b) : M.gridOf(tb, b), S = await import('../database/store');
       const live = b.live ? { book: S.liveBookId(b), sheet: tb.name.slice(0, 31) || 'Table', sheetId: tb.id, range: { r: 0, c: 0, r2: grid.length - 1, c2: Math.max(0, grid[0].length - 1) } } : undefined;
       await (await import('../viz/studio')).openViz({ source: { id: `d:${b.id}:${tb.id}`, name: `${b.name} › ${tb.name}`, grid, ...(live ? { live } : {}) } });
       return;
     }
     case 'report': await (await import('../database/panels')).reportPanel(base!, table()!.id, openInSheets); return;
-    case 'dups': await (await import('../database/panels')).dupsPanel(base!, table()!.id, gs => { undo.push(JSON.stringify(base)); redo.length = 0; let nb = base!; for (const ids of gs) nb = M.merge(nb, table()!.id, ids); set(nb); draw(); }); return;
+    case 'dups': await (await import('../database/panels')).dupsPanel(base!, table()!.id, gs => { let nb = base!; for (const ids of gs) nb = M.merge(nb, table()!.id, ids); if (nb !== base) { done(nb); draw(); } }); return;
     case 'clean': await cleanForm(); return;
     case 'export': await exportForm(); return;
     case 'import': await importFiles(); return;
@@ -295,7 +375,7 @@ async function onClick(e: Event) {
 async function onChange(e: Event) {
   const el = e.target as HTMLSelectElement, d = el.dataset;
   if (d.dbbase !== undefined) {
-    if (el.value === '\u0000new') { const { askText } = await import('../app/form'); const n = (await askText(t('Name the database'), ''))?.trim(); if (n) { const b = M.newBase(n); b.tables[0].name = t('Table 1'); b.tables[0].fields[0].name = t('Name'); b.tables[0].fields[1].name = t('Notes'); await (await import('../database/store')).saveBase(b); all = [b, ...all]; choose(b); } else draw(); return; }
+    if (el.value === '\u0000new') { const { askText } = await import('../app/form'); const n = (await askText(t('Name the database'), ''))?.trim(); if (n) { const b = M.newBase(n); b.tables[0].name = t('Table 1'); b.tables[0].fields[0].name = t('Name'); b.tables[0].fields[1].name = t('Notes'); all = [b, ...all]; keep(b); choose(b); } else draw(); return; }
     if (el.value === '\u0000open') { await importFiles('.sqlite,.sqlite3,.db,.db3'); return; }
     const b = all.find(x => x.id === el.value); if (b) choose(b); return;
   }
@@ -321,15 +401,15 @@ function onKey(e: KeyboardEvent) {
 document.addEventListener('submit', e => {
   const form = (e.target as HTMLElement).closest<HTMLFormElement>('form[data-dbform]'); if (!form || !root?.contains(form)) return;
   e.preventDefault();
-  const vals = readForm(form, table()!);
-  addRow(vals, false);
+  const tid = table()!.id, { vals, units } = readForm(form, table()!);
+  addRow(vals, false, b => { for (const [f, u] of units) b.tables.find(x => x.id === tid)!.fields.find(x => x.id === f)!.unit = u; });
   toast(t('Added to {table}.', { table: table()!.name }), 'ok');
 });
 
 function choose(b: Base) { base = b; tableId = b.tables[0].id; viewId = ''; search = ''; undo.length = 0; redo.length = 0; try { localStorage.setItem(CUR, b.id); } catch { /* not kept */ } draw(); }
-function addRow(vals: Record<string, Value> = {}, open = true) {
+function addRow(vals: Record<string, Value> = {}, open = true, more?: (b: Base) => void) {
   const r: Row = { id: M.uid('r'), v: vals };
-  change(b => { b.tables.find(x => x.id === table()!.id)!.rows.push(r); }, 'all');
+  change(b => { b.tables.find(x => x.id === table()!.id)!.rows.push(r); more?.(b); }, 'all');
   if (open && view().kind === 'grid') requestAnimationFrame(() => { const td = root?.querySelector<HTMLElement>(`[data-row="${r.id}"] td[data-cell]`); td?.scrollIntoView({ block: 'nearest' }); if (td) editCell(td); });
 }
 function addView(kind: ViewKind, filters?: Filter[], match?: 'all' | 'any') {
@@ -341,6 +421,8 @@ function addView(kind: ViewKind, filters?: Filter[], match?: 'all' | 'any') {
 }
 
 /* ---------------------------------------------------------------- small forms */
+/** Choices as the form lists them (with semicolons when one has a comma in it). */
+const choices = (o: string[]) => o.join(o.some(x => x.includes(',')) ? '; ' : ', ');
 async function fieldForm(id?: string) {
   const tb = table()!, f = id ? tb.fields.find(x => x.id === id) : undefined;
   const { askForm } = await import('../app/form');
@@ -348,21 +430,29 @@ async function fieldForm(id?: string) {
   const v = await askForm(f ? t('Field') : t('New field'), [
     { k: 'text', id: 'name', label: t('Name'), value: f?.name ?? '', required: true, raw: true },
     { k: 'select', id: 'type', label: t('Kind'), value: f?.type ?? 'text', raw: true, options: M.FIELD_TYPES.filter(k => k !== 'link' || others.length || f?.type === 'link').map(k => [k, typeName(k)] as [string, string]) },
-    { k: 'text', id: 'options', label: t('Choices (for a Choice or Tags field), separated by commas'), value: (f?.options ?? []).join(', '), raw: true },
+    { k: 'text', id: 'options', label: t('Choices (for a Choice or Tags field), separated by commas'), value: choices(f?.options ?? []), raw: true },
+    { k: 'text', id: 'unit', label: t('Currency or unit (for a Number or Amount field): $, EUR, %…'), value: f?.unit ?? '', raw: true },
     ...(others.length ? [{ k: 'select' as const, id: 'link', label: t('Links to (for a Link field)'), value: f?.link ?? others[0].id, raw: true, options: others.map(x => [x.id, x.name] as [string, string]) }] : []),
     ...(f && tb.fields.length > 1 ? [{ k: 'check' as const, id: 'del', label: t('Delete this field and its values'), value: false, raw: true }] : []),
   ], f ? t('Save') : t('Add'));
   if (!v) return;
-  const type = v.type as FieldType, name = String(v.name).trim().slice(0, 120) || t('Field'), options = String(v.options ?? '').split(',').map(s => s.trim()).filter(Boolean);
+  const type = v.type as FieldType, name = String(v.name).trim().slice(0, 120) || t('Field'), listed = String(v.options ?? ''), options = listed === choices(f?.options ?? []) ? f?.options ?? [] : listed.split(listed.includes(';') ? ';' : ',').map(s => s.trim()).filter(Boolean), unit = String(v.unit ?? '').trim().slice(0, 12);
+  let dropped = 0;
   change(b => {
     const t2 = b.tables.find(x => x.id === tb.id)!;
-    if (f && v.del) { t2.fields = t2.fields.filter(x => x.id !== f.id); for (const r of t2.rows) delete r.v[f.id]; return; }
-    const nf: Field = { id: f?.id ?? M.uid('f'), name, type, ...(type === 'select' || type === 'tags' ? { options: options.length ? options : [...new Set(t2.rows.map(r => r.v[f?.id ?? ''] as string).filter(x => typeof x === 'string' && x))] } : {}), ...(type === 'link' ? { link: String(v.link) } : {}) };
+    if (f && v.del) {
+      t2.fields = t2.fields.filter(x => x.id !== f.id); for (const r of t2.rows) delete r.v[f.id];
+      /* what the views did with it goes too, and is said */
+      for (const w of t2.views) { const n = w.filters?.length ?? 0; w.filters = w.filters?.filter(x => x.field !== f.id); dropped += n - (w.filters?.length ?? 0); w.sort = w.sort?.filter(x => x.field !== f.id); w.hidden = w.hidden?.filter(x => x !== f.id); if (w.group === f.id) delete w.group; if (w.date === f.id) delete w.date; }
+      return;
+    }
+    const nf: Field = { id: f?.id ?? M.uid('f'), name, type, ...(type === 'select' || type === 'tags' ? { options: options.length ? options : [...new Set(t2.rows.map(r => r.v[f?.id ?? ''] as string).filter(x => typeof x === 'string' && x))] } : {}), ...(type === 'link' ? { link: String(v.link) } : {}), ...((type === 'number' || type === 'money') && unit ? { unit } : {}) };
     if (!f) { t2.fields.push(nf); return; }
     const at = t2.fields.findIndex(x => x.id === f.id); t2.fields[at] = nf;
     /* a field's kind changed: its values written again in the new kind */
-    if (f.type !== type) for (const r of t2.rows) r.v[nf.id] = type === 'link' ? [] : M.fromText(nf, M.toText(f, r.v[f.id] ?? null, b));
+    if (f.type !== type || (type === 'link' && f.link !== nf.link)) M.retype(b, t2, f, nf);
   }, 'all');
+  if (dropped) toast(tn(dropped, '{n} filter on that field was removed too. Ctrl+Z brings both back.', '{n} filters on that field were removed too. Ctrl+Z brings them back.'));
 }
 async function filterForm() {
   const tb = table()!, { askForm } = await import('../app/form');
@@ -372,6 +462,8 @@ async function filterForm() {
     { k: 'text', id: 'value', label: t('Value'), value: '', raw: true },
   ], t('Add filter'));
   if (!v) return;
+  /* (a date is kept as it was understood, so the filter says it) */
+  const ff = tb.fields.find(x => x.id === v.field); if (ff?.type === 'date' && /^(is|isnot|gt|lt)$/.test(String(v.op)) && String(v.value).trim()) { const d = M.isoDate(String(v.value).trim()); if (!d) { toast(t('{text} is not a date. Write it like 2026-12-31.', { text: String(v.value).trim() }), 'bad'); return; } v.value = d; }
   change(b => { const vw = b.tables.find(x => x.id === tb.id)!.views.find(x => x.id === view().id)!; vw.filters = [...(vw.filters ?? []), { field: String(v.field), op: v.op as Op, ...(String(v.value).trim() ? { value: String(v.value).trim() } : {}) }]; });
 }
 async function sortForm() {
@@ -383,6 +475,13 @@ async function sortForm() {
   if (!v) return;
   change(b => { const vw = b.tables.find(x => x.id === tb.id)!.views.find(x => x.id === view().id)!; vw.sort = v.field ? [{ field: String(v.field), ...(v.dir === 'desc' ? { desc: true } : {}) }] : undefined; });
 }
+/** Asks how dates that read both ways are written: the day first, or the month. Null when the question is closed. */
+async function askOrder(cols: { name: string; example: string }[]): Promise<M.Order | null | undefined> {
+  if (!cols.length) return undefined;
+  const { askForm } = await import('../app/form'), [a, b, y] = cols[0].example.split(/[-/.]/).map(Number), say = (m: number, d: number) => new Date(y, m - 1, d).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' });
+  const v = await askForm(t('How are the dates written?'), [{ k: 'select', id: 'o', label: t('{example} in {field} is', { example: cols[0].example, field: cols[0].name }), value: M.localOrder(), raw: true, options: [['dmy', say(b, a)], ['mdy', say(a, b)]] }], t('Continue'));
+  return v ? v.o as M.Order : null;
+}
 async function cleanForm() {
   const tb = table()!, { askForm } = await import('../app/form');
   const text = tb.fields.filter(f => f.type !== 'link' && f.type !== 'check');
@@ -391,9 +490,12 @@ async function cleanForm() {
     { k: 'select', id: 'how', label: t('Make it'), value: 'trim', raw: true, options: [['trim', t('Without extra spaces')], ['title', t('Capitalised Like This')], ['upper', t('ALL CAPITALS')], ['lower', t('all small letters')], ['dates', t('Dates written one way (2026-12-31)')], ['numbers', t('Numbers (from “$1,240.00” and the like)')]] },
   ], t('Clean'));
   if (!v) return;
-  const r = M.clean(base!, tb.id, String(v.field), v.how as M.Clean);
+  const said = tb.rows.map(x => x.v[String(v.field)]).filter((x): x is string => typeof x === 'string'), order = v.how === 'dates' && M.dateOrder(said) === 'doubt' ? await askOrder([{ name: tb.fields.find(x => x.id === v.field)!.name, example: said.find(x => M.dateOrder([x]) === 'doubt')!.trim() }]) : undefined;
+  if (order === null) return;
+  const r = M.clean(base!, tb.id, String(v.field), v.how as M.Clean, order);
+  if (r.units) { toast(t('This field has amounts in more than one currency or unit ({units}), so they were left as they are.', { units: r.units.join(', ') }), 'bad'); return; }
   if (!r.changed) { toast(t('Nothing to change: the field is tidy already.')); return; }
-  undo.push(JSON.stringify(base)); redo.length = 0; set(r.base); draw();
+  done(r.base); draw();
   toast(tn(r.changed, '{n} value tidied. Ctrl+Z puts it back.', '{n} values tidied. Ctrl+Z puts them back.'), 'ok');
 }
 async function toggleLive() {
@@ -409,7 +511,7 @@ async function toggleLive() {
 /* ---------------------------------------------------------------- in and out */
 async function openInSheets(grid: (string | number)[][], name: string) {
   const io = await import('../office/sheet-io'), s = io.newSheet(name.slice(0, 31) || 'Table');
-  grid.forEach((row, r) => row.forEach((v, c) => { if (v !== '' && v !== null && v !== undefined) s.cells.set(io.key(r, c), String(v)); }));
+  grid.forEach((row, r) => row.forEach((v, c) => { if (v !== '' && v !== null && v !== undefined) s.cells.set(io.key(r, c), M.sheetText(v)); }));
   const { openSheet } = await import('../office/sheet');
   openSheet(undefined, { id: `W${Date.now().toString(36)}`, name, book: [s] });
 }
@@ -420,10 +522,10 @@ async function exportForm() {
   const b = base!, tb = table()!, safe = b.name.replace(/[\\/:*?"<>|]/g, '').slice(0, 80) || 'Database';
   const { keepFile } = await import('../app/native');
   if (v.as === 'sheets') { await openInSheets(M.gridOf(tb, b), tb.name); return; }
-  if (v.as === 'csv') { const cell = (s: string) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s); await keepFile(`${tb.name.replace(/[\\/:*?"<>|]/g, '') || 'Table'}.csv`, new TextEncoder().encode(M.gridOf(tb, b).map(r => r.map(cell).join(',')).join('\r\n')), 'text/csv'); return; }
+  if (v.as === 'csv') { const cell = (s: string) => (/[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s); await keepFile(`${tb.name.replace(/[\\/:*?"<>|]/g, '') || 'Table'}.csv`, new TextEncoder().encode('\ufeff' + M.gridOf(tb, b).map(r => r.map(cell).join(',')).join('\r\n')), 'text/csv'); return; }
   if (v.as === 'xlsx') {
     const io = await import('../office/sheet-io');
-    const book = b.tables.map(x => { const s = io.newSheet(x.name.slice(0, 31) || 'Table'); M.gridOf(x, b).forEach((row, r) => row.forEach((c, k) => { if (c !== '') s.cells.set(io.key(r, k), c); })); return s; });
+    const book = b.tables.map(x => { const s = io.newSheet(x.name.slice(0, 31) || 'Table'); M.gridOf(x, b).forEach((row, r) => row.forEach((c, k) => { if (c !== '') s.cells.set(io.key(r, k), M.sheetText(c)); })); return s; });
     await keepFile(`${safe}.xlsx`, io.writeXlsx(book, b.name), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     return;
   }
@@ -438,16 +540,21 @@ async function importFiles(accept = '.csv,.tsv,.xlsx,.xlsm,.sqlite,.sqlite3,.db,
 export async function importFile(f: { name: string; bytes: Uint8Array }) {
   try {
     if (/\.(sqlite3?|db3?)$/i.test(f.name) || new TextDecoder().decode(f.bytes.subarray(0, 15)) === 'SQLite format 3') {
-      const { fromSqlite } = await import('../database/sqlite'), b = await fromSqlite(f.bytes, f.name);
-      if (all.some(x => x.id === b.id)) b.id = M.uid('b');
-      await (await import('../database/store')).saveBase(b); all = [b, ...all]; choose(b);
-      toast(t('{name} opened: {n} tables.', { name: f.name, n: b.tables.length }), 'ok');
+      const { fromSqlite } = await import('../database/sqlite'), left: string[] = [], b = await fromSqlite(f.bytes, f.name, undefined, left);
+      /* a database of its own, beside the one it may have been saved from */
+      if (all.some(x => x.id === b.id) || (await (await import('../database/store')).readBase(b.id))) b.id = M.uid('b');
+      delete b.live; delete b.lines;
+      all = [b, ...all]; keep(b); choose(b); await flush();
+      if (left.length) toast(t('{name} opened. These tables need a part of SQLite that is not here, and were left out: {tables}', { name: f.name, tables: left.join(', ') }), 'bad');
+      else toast(t('{name} opened: {n} tables.', { name: f.name, n: b.tables.length }), 'ok');
       return;
     }
     const io = await import('../office/sheet-io'), grids: { name: string; rows: string[][] }[] = [];
     if (/\.(xlsx|xlsm)$/i.test(f.name)) { const { gridsOf } = await import('./collect'); for (const g of await gridsOf(io.readXlsx(f.bytes))) grids.push({ name: g.name, rows: g.rows }); }
-    else { const text = (await import('../formats/registry')).decodeText(f.bytes); grids.push({ name: f.name.replace(/\.[^.]+$/, ''), rows: io.parseDelimited(text, io.guessSeparator(text, f.name)).slice(0, 200_000) }); }
-    const made = grids.filter(g => g.rows.length).map(g => M.tableFrom(g.name, g.rows));
+    else { const text = (await import('../formats/registry')).decodeText(f.bytes); grids.push({ name: f.name.replace(/\.[^.]+$/, ''), rows: io.parseDelimited(text, io.guessSeparator(text, f.name)) }); }
+    const { MAX_ROWS, tooMany } = await import('../database/sqlite'); for (const g of grids) if (g.rows.length - 1 > MAX_ROWS) { toast(tooMany(g.name, g.rows.length - 1).message, 'bad'); return; }
+    const order = await askOrder(grids.flatMap(g => M.doubtfulDates(g.rows))); if (order === null) return;
+    const made = grids.filter(g => g.rows.length).map(g => M.tableFrom(g.name, g.rows, order));
     if (!made.length) { toast(t('{name} has no rows to bring in.', { name: f.name })); return; }
     change(b => { if (starterOnly(b)) b.tables = []; b.tables.push(...made); }, 'all');
     tableId = made[0].id; viewId = ''; draw();
@@ -461,7 +568,8 @@ async function fromCollect() {
   const { rows, cols } = await collected();
   if (!rows.length) { toast(t("Collect's table is empty. Open the files to collect from (invoices, forms, lists), then try again.")); return; }
   const grid = [cols.map(c => c.label), ...rows.map(r => cols.map(c => r.values.get(c.key) ?? ''))];
-  const tb = M.tableFrom(t('Collected'), grid);
+  const order = await askOrder(M.doubtfulDates(grid)); if (order === null) return;
+  const tb = M.tableFrom(t('Collected'), grid, order);
   change(b => { if (starterOnly(b)) b.tables = []; b.tables.push(tb); }, 'all'); tableId = tb.id; viewId = ''; draw();
   toast(tn(tb.rows.length, '{n} record brought in from Collect.', '{n} records brought in from Collect.'), 'ok');
 }
