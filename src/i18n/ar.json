@@ -142,7 +142,6 @@
   "A [field name] is not closed.": "يوجد [اسم حقل] غير مغلق.",
   "A big offer, a product photo and the dates": "عرض ترويجي كبير وصورة منتج والتواريخ",
   "A big photo, the name, when and where": "صورة كبيرة والاسم والزمان والمكان",
-  "A blank document, like Word, with styles, tables and page numbers. Saves as Word or PDF.": "مستند فارغ مثل Word، فيه أنماط وجداول وأرقام صفحات. يُحفظ بصيغة Word أو PDF.",
   "A blank drawing for diagrams, network maps and sketches, with ready shapes and connectors.": "رسم فارغ للمخططات وخرائط الشبكات والرسومات السريعة، مع أشكال وموصلات جاهزة.",
   "A blank page after this one": "صفحة فارغة بعد هذه الصفحة",
   "A blank presentation of text boxes, shapes and pictures. Saves as PowerPoint or PDF.": "عرض تقديمي فارغ من مربعات النص والأشكال والصور. يُحفظ بصيغة PowerPoint أو PDF.",
@@ -7369,9 +7368,7 @@
   "{name} is open in Office by {person}. Saves can cross: if they do, both are kept.": "{name} مفتوح في Office لدى {person}. قد تتقاطع عمليات الحفظ: وإن حدث ذلك تُحفظ النسختان.",
   "{name} was changed on disk (someone saved it, or another program did).": "تغيّر {name} على القرص (حفظه شخص ما أو برنامج آخر).",
   "{person}'s copy": "نسخة {person}",
-  "Office app": "تطبيق Office",
   "Open Word, Excel and PowerPoint files in PDFBrick when you double-click them. Windows asks you to choose it for each type in Default apps.": "افتح ملفات Word وExcel وPowerPoint في PDFBrick بالنقر المزدوج. يطلب منك Windows اختياره لكل نوع في التطبيقات الافتراضية.",
-  "Make PDFBrick my Office app": "اجعل PDFBrick تطبيق Office الخاص بي",
   "Presentation": "عرض تقديمي",
   "Cover, agenda, points, numbers, a plan table and a closing slide": "غلاف وجدول أعمال ونقاط وأرقام وجدول خطة وشريحة ختامية",
   "Saving back keeps what is not edited here: tracked changes, comments, charts, pivot tables, animations and macros. SmartArt is shown but not edited, pivot tables refresh but are not built here, and macros never run.": "الحفظ في الملف يُبقي ما لا يُحرَّر هنا: التغييرات المتعقَّبة والتعليقات والمخططات والجداول المحورية والحركات ووحدات الماكرو. يُعرض SmartArt ولا يُحرَّر، وتُحدَّث الجداول المحورية ولا تُنشأ هنا، ولا تُشغَّل وحدات الماكرو أبدًا.",
@@ -11013,5 +11010,10 @@
     "few": "لم توضع {n} صور على الشرائح.",
     "many": "لم توضع {n} صورة على الشرائح.",
     "other": "لم توضع {n} صورة على الشرائح."
-  }
+  },
+  "A blank document with styles, tables and page numbers. Saves as Word or PDF.": "مستند فارغ فيه أنماط وجداول وأرقام صفحات. يُحفظ بصيغة Word أو PDF.",
+  "Office work": "العمل المكتبي",
+  "Documents app": "تطبيق المستندات",
+  "Make PDFBrick my documents app": "اجعل PDFBrick تطبيق المستندات الخاص بي",
+  "Microsoft, Windows, Word, Excel, PowerPoint and Office are trademarks of the Microsoft group of companies. They are named here only to say which files PDFBrick opens and saves. PDFBrick is not made, endorsed or sponsored by Microsoft.": "Microsoft وWindows وWord وExcel وPowerPoint وOffice علامات تجارية لمجموعة شركات Microsoft. تُذكر هنا فقط لبيان الملفات التي يفتحها PDFBrick ويحفظها. لم تصنع Microsoft تطبيق PDFBrick ولا تؤيده ولا ترعاه."
 }

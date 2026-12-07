@@ -114,7 +114,6 @@
   "A [field name] is not closed.": "একটি [ঘরের নাম] বন্ধ করা হয়নি।",
   "A big offer, a product photo and the dates": "একটি বড় অফার, পণ্যের ছবি ও তারিখ",
   "A big photo, the name, when and where": "একটি বড় ছবি, নাম, কখন ও কোথায়",
-  "A blank document, like Word, with styles, tables and page numbers. Saves as Word or PDF.": "Word-এর মতো একটি ফাঁকা ডকুমেন্ট, স্টাইল, টেবিল ও পৃষ্ঠা নম্বরসহ। Word বা PDF হিসেবে সংরক্ষণ হয়।",
   "A blank drawing for diagrams, network maps and sketches, with ready shapes and connectors.": "ডায়াগ্রাম, নেটওয়ার্ক ম্যাপ ও স্কেচের জন্য একটি ফাঁকা ড্রয়িং, তৈরি আকৃতি ও সংযোগকারীসহ।",
   "A blank page after this one": "এর পরে একটি ফাঁকা পৃষ্ঠা",
   "A blank presentation of text boxes, shapes and pictures. Saves as PowerPoint or PDF.": "টেক্সট বক্স, আকৃতি ও ছবির একটি ফাঁকা প্রেজেন্টেশন। PowerPoint বা PDF হিসেবে সংরক্ষণ হয়।",
@@ -5845,9 +5844,7 @@
   "{name} is open in Office by {person}. Saves can cross: if they do, both are kept.": "{person} Office-এ {name} খুলে রেখেছেন। সেভ একে অপরকে ছাপিয়ে যেতে পারে: তা হলে দুটিই রাখা হবে।",
   "{name} was changed on disk (someone saved it, or another program did).": "{name} ডিস্কে বদলেছে (কেউ সেভ করেছেন, বা অন্য কোনো প্রোগ্রাম)।",
   "{person}'s copy": "{person}-এর কপি",
-  "Office app": "Office অ্যাপ",
   "Open Word, Excel and PowerPoint files in PDFBrick when you double-click them. Windows asks you to choose it for each type in Default apps.": "ডাবল-ক্লিক করলে Word, Excel ও PowerPoint ফাইল PDFBrick-এ খুলুন। Windows ডিফল্ট অ্যাপে প্রতিটি ধরনের জন্য এটি বেছে নিতে বলে।",
-  "Make PDFBrick my Office app": "PDFBrick-কে আমার Office অ্যাপ করুন",
   "Presentation": "উপস্থাপনা",
   "Cover, agenda, points, numbers, a plan table and a closing slide": "প্রচ্ছদ, আলোচ্যসূচি, মূল কথা, সংখ্যা, একটি পরিকল্পনা টেবিল ও শেষ স্লাইড",
   "Saving back keeps what is not edited here: tracked changes, comments, charts, pivot tables, animations and macros. SmartArt is shown but not edited, pivot tables refresh but are not built here, and macros never run.": "ফাইলে আবার সেভ করলে এখানে সম্পাদনা না করা সবকিছু থাকে: ট্র্যাক করা পরিবর্তন, মন্তব্য, চার্ট, পিভট টেবিল, অ্যানিমেশন ও ম্যাক্রো। SmartArt দেখা যায় কিন্তু সম্পাদনা হয় না, পিভট টেবিল রিফ্রেশ হয় কিন্তু এখানে বানানো যায় না, আর ম্যাক্রো কখনো চলে না।",
@@ -8809,5 +8806,10 @@
   "{n} picture was not put on the slides.|{n} pictures were not put on the slides.": {
     "one": "{n}টি ছবি স্লাইডে রাখা হয়নি।",
     "other": "{n}টি ছবি স্লাইডে রাখা হয়নি।"
-  }
+  },
+  "A blank document with styles, tables and page numbers. Saves as Word or PDF.": "স্টাইল, টেবিল ও পৃষ্ঠা নম্বরসহ একটি ফাঁকা ডকুমেন্ট। Word বা PDF হিসেবে সংরক্ষণ হয়।",
+  "Office work": "অফিসের কাজ",
+  "Documents app": "ডকুমেন্ট অ্যাপ",
+  "Make PDFBrick my documents app": "PDFBrick-কে আমার ডকুমেন্ট অ্যাপ করুন",
+  "Microsoft, Windows, Word, Excel, PowerPoint and Office are trademarks of the Microsoft group of companies. They are named here only to say which files PDFBrick opens and saves. PDFBrick is not made, endorsed or sponsored by Microsoft.": "Microsoft, Windows, Word, Excel, PowerPoint ও Office হলো Microsoft গ্রুপের কোম্পানিগুলোর ট্রেডমার্ক। PDFBrick কোন ফাইল খোলে ও সংরক্ষণ করে, শুধু তা বলতেই এখানে এগুলোর নাম আছে। PDFBrick Microsoft-এর তৈরি, অনুমোদিত বা পৃষ্ঠপোষিত নয়।"
 }
