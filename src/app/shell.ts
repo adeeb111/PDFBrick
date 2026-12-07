@@ -29,6 +29,9 @@ const TABS: Workspace[] = ['home', 'edit', 'research', 'draw', 'tools', 'inspect
 /** The tabs' names, read each time so a change of language shows at once. */
 const tabName = (id: Workspace) => ({ home: t('File'), edit: t('Edit'), research: t('Research'), draw: t('Draw'), tools: t('Tools'), inspect: t('Inspect') } as Partial<Record<Workspace, string>>)[id] ?? id;
 
+/** Suggestions and everything that offers them (loaded on first use). */
+const suggestions = () => Promise.all([import('../onboard/suggest'), import('../onboard/next'), import('../onboard/suggest-sources')]);
+
 let mounted: Workspace | null = null;
 let homeMounted = false;
 
@@ -96,6 +99,8 @@ function labelShell(app: HTMLElement) {
   for (const id of TABS) set(`.wstabs [data-ws="${id}"]`, { text: tabName(id) });
   set('[data-act="readmode"]', { title: t('Back to the reading view: just the pages. Edits are put into the PDF first.') });
   set('[data-act="readmode"] .rmlabel', { text: t('Read') });
+  set('[data-act="suggest"] .sglabel', { text: t('Suggestions') });
+  set('[data-act="suggest"]', { title: t('Suggestions for what you are doing ({key})', { key: 'Ctrl+.' }) });
   set('#q', { placeholder: t('Search tools, files and text'), 'aria-label': t('Search tools, files and the text of open files') });
   const folders = t('Search folders on this PC ({key})', { key: 'Ctrl+Shift+F' }), term = t('Terminal ({key})', { key: 'Ctrl+`' });
   set('[data-act="folders"]', { 'aria-label': folders, title: folders });
@@ -124,6 +129,7 @@ export function mountShell(app: HTMLElement) {
       <div class="navarrows"><button class="iconbtn press" data-nav="back" disabled><svg class="ico dirarrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg></button><button class="iconbtn press" data-nav="forward" disabled><svg class="ico dirarrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div>
       <div role="tablist" class="wstabs" style="display:flex;gap:4px">${TABS.map(id => `<button class="tab" role="tab" data-ws="${id}"${id === 'research' ? ' data-pack="research"' : ''}></button>`).join('')}</div>
  <div class="spacer"></div>
+      <button class="suggestbtn press" data-act="suggest" aria-haspopup="menu" aria-expanded="false" hidden><svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg><span class="sglabel"></span><i class="sgdot" aria-hidden="true"></i></button>
       <button class="readmode press" data-act="readmode" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-2-1.5-5-2-8-2v14c3 0 6 .5 8 2 2-1.5 5-2 8-2V4c-3 0-6 .5-8 2z"/><path d="M12 6v14"/></svg><span class="rmlabel"></span></button>
       <button class="foldtools press" data-act="foldtools" aria-pressed="false"></button>
       <label class="search">${icons.search.replace('class="ico"', 'class="ico sm"')}
@@ -155,6 +161,7 @@ export function mountShell(app: HTMLElement) {
     const act = el.closest<HTMLElement>('[data-act]')?.dataset.act;
     if (act === 'new') void openFiles();
     if (act === 'readmode') { void readMode(); return; }
+    if (act === 'suggest') { const b = el.closest<HTMLElement>('[data-act]')!; void suggestions().then(([m]) => m.openSuggestions(b)); return; }
     if (act === 'sitehome') {
       /* PDFBrick Web lives under the website: its home page is the list of tools. Unsaved work is kept for recovery. */
       const open = controller.list().length;
@@ -340,7 +347,10 @@ export function mountShell(app: HTMLElement) {
     if (state.workspace === 'tools' && parts.has('workspace')) updateToolbox();
     if (parts.has('chrome') || parts.has('doc')) followFile();
     if (parts.has('status') || parts.has('chrome')) renderStatus(app);
-    if (parts.has('chrome') || parts.has('doc') || parts.has('workspace')) { const slot = app.querySelector<HTMLElement>('.next-slot'); if (slot) void import('../onboard/next').then(m => m.renderNext(slot)); }
+    if (parts.has('chrome') || parts.has('doc') || parts.has('workspace')) {
+      const slot = app.querySelector<HTMLElement>('.next-slot'), btn = app.querySelector<HTMLElement>('[data-act="suggest"]');
+      void suggestions().then(([m, next]) => { if (slot) void next.renderNext(slot); if (btn) void m.updateDot(btn); });
+    }
   });
   refresh('chrome', 'workspace', 'status');
   syncDayNight(app);

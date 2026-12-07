@@ -2423,6 +2423,8 @@ img.devico, img.myic { object-fit: contain; }
   .ribbon .wstabs { flex: 1 1 100%; min-width: 0; overflow-x: auto; scrollbar-width: none; }
   .ribbon .search { flex: 1 1 0; min-width: 0; order: 2; }
   .ribbon .readmode { order: 3; }
+  .ribbon .suggestbtn { order: 3; padding-inline: 8px; }
+  .ribbon .suggestbtn .sglabel { display: none; }
   .ribbon > .iconbtn { order: 4; }
 }
 
@@ -2565,3 +2567,34 @@ img.devico, img.myic { object-fit: contain; }
 .evcard small { color: var(--muted); font-size: 12px; }
 .pgroup { display: block; padding: 6px 12px 2px; font-size: 11.5px; font-weight: 650; color: var(--muted); }
 .rsev > .hint { margin: 10px 16px 0; }
+
+/* Suggestions (onboard/suggest.ts): the quietest control in the row. Read is the one brick button and Fold is outlined;
+   this one has no fill and no border until it is hovered or open, so it never competes with them. A small dot (no
+   motion) says something is waiting. Pressing gives the same 0.97 press as every button. */
+.suggestbtn { position: relative; display: inline-flex; align-items: center; gap: 6px; align-self: center; height: 30px; padding-inline: 8px 10px; margin-inline-end: 4px; border: 1px solid transparent; border-radius: 8px; background: none; color: var(--muted); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; transition: transform 160ms var(--ease-out), background-color 150ms ease, color 150ms ease; }
+@media (hover: hover) { .suggestbtn:hover { background: var(--hover); color: var(--text); } }
+.suggestbtn:active { transform: scale(.97); }
+.suggestbtn[aria-expanded="true"] { background: var(--hover); color: var(--text); }
+.suggestbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.suggestbtn .sgdot { display: none; position: absolute; top: 6px; inset-inline-start: 19px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--surface); }
+.suggestbtn.has .sgdot { display: block; }
+.suggestbtn.has { color: var(--text-2); }
+/* the list grows out of the button (its top end), fast and with ease-out; opened from the keyboard it just appears */
+.suggestmenu { transform-origin: top right; transition: transform 150ms var(--ease-out), opacity 150ms var(--ease-out); }
+[dir="rtl"] .suggestmenu { transform-origin: top left; }
+.suggestmenu.enter { transform: scale(.97); opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .suggestmenu { transition: none; } }
+.snext .suggestbtn { margin: 6px 12px; }
+.suggestmenu { padding: 6px 0 8px; max-height: min(70vh, 560px); overflow: auto; z-index: 60; }
+.suggestmenu h4 { margin: 0; padding: 10px 16px 4px; font-size: 11.5px; font-weight: 650; color: var(--muted); }
+.suggestmenu .sg { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 0 10px; align-items: center; width: 100%; padding: 8px 16px; border: 0; background: none; font: inherit; color: var(--text); text-align: start; cursor: pointer; }
+.suggestmenu .sg:focus-visible { background: var(--hover); outline: none; }
+@media (hover: hover) { .suggestmenu .sg:hover { background: var(--hover); } }
+.suggestmenu .sgic { grid-row: span 2; width: 30px; height: 30px; border-radius: 8px; background: var(--track); display: grid; place-items: center; color: var(--text-2); }
+.suggestmenu .sg.warn .sgic { background: color-mix(in srgb, var(--warn) 13%, var(--surface)); color: var(--warn); }
+.suggestmenu .sg b { font-weight: 600; font-size: 13.5px; }
+.suggestmenu .sg small { grid-column: 2; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.suggestmenu kbd { grid-row: span 2; font: 600 11px var(--font, inherit); color: var(--muted); border: 1px solid var(--line); border-radius: 5px; padding: 1px 6px; }
+.suggestmenu .sgnone { padding: 10px 16px; }
+.suggestmenu .sgfoot { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; padding: 8px 16px 0; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+.suggestmenu .sgfoot kbd { grid-row: auto; }

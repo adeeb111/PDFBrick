@@ -160,7 +160,6 @@
   "A stamp…": "印章…",
   "A story holds up to {max} scenes. Remove some to add more.": "故事最多可有 {max} 个场景。请删除一些后再添加。",
   "A story holds up to {max} scenes: {added} of {count} were added.": "故事最多可有 {max} 个场景：已添加 {count} 个中的 {added} 个。",
-  "A strip with the next things people usually do with that kind of file: OCR for a scan, Redact or Compress for a PDF.": "一栏建议，列出这类文件接下来常用的操作：扫描件用 OCR，PDF 用涂黑或压缩。",
   "A text in quotes is not closed.": "引号中的文字未闭合。",
   "A thank-you": "致谢",
   "A workbook can have up to {n} sheets.": "工作簿最多可有 {n} 个工作表。",
@@ -661,7 +660,6 @@
   "Close project": "关闭项目",
   "Close search results": "关闭搜索结果",
   "Close the file shown": "关闭当前显示的文件",
-  "Close these suggestions": "关闭这些建议",
   "Close this PDF": "关闭此 PDF",
   "Close this file": "关闭此文件",
   "Close without saving": "关闭且不保存",
@@ -1852,7 +1850,6 @@
   "Next page": "下一页",
   "Next sheet": "下一个工作表",
   "Next steps": "后续步骤",
-  "Next with {name}": "下一步用 {name}",
   "Night": "夜间",
   "No JavaScript": "无 JavaScript",
   "No Spacing": "无间隔",
@@ -3281,8 +3278,6 @@
   "Subtitles (.srt, .vtt) open as a transcript; Photo details lists camera, exposure, time and place of photos. 3D models (STL, OBJ, GLB) to turn and picture, CAD drawings (.dxf) in Draw, DICOM medical images with their fields, Photoshop files (flattened picture and layer names) and the preview inside camera RAW files. Comic books (.cbz) open as a PDF.": "字幕（.srt、.vtt）作为文字稿打开；“照片详细信息”列出照片的相机、曝光、时间和地点。3D 模型（STL、OBJ、GLB）可旋转查看并生成图片，CAD 图纸（.dxf）在绘图中打开，DICOM 医学图像附带其字段，Photoshop 文件（拼合后的图片和图层名称），以及相机 RAW 文件中的预览图。漫画书（.cbz）作为 PDF 打开。",
   "Suffix": "后缀",
   "Suggest fields": "建议字段",
-  "Suggestions after opening a file": "打开文件后的建议",
-  "Suggestions are off. Settings ▸ Opening and saving turns them back on.": "建议已关闭。可在“设置 ▸ 打开和保存”中重新开启。",
   "Sum": "求和",
   "Superscript (Ctrl+Shift+=)": "上标（Ctrl+Shift+=）",
   "Switch": "交换机",
@@ -3586,7 +3581,6 @@
   "This job is large for {dpi} dots an inch. Print it at {lower} dots an inch instead? Text stays readable; small print and QR codes get softer.\n\nCancel to stop and print fewer pages at a time.": "对于每英寸 {dpi} 点来说，此作业较大。改为以每英寸 {lower} 点打印吗？文字仍然清晰可读；小字和二维码会变得稍模糊。\n\n选择“取消”可停止，然后每次打印较少的页面。",
   "This line could not be read: {line}": "无法读取此行：{line}",
   "This link opens something other than a web page or email, so PDFBrick does not open it.": "此链接打开的不是网页或电子邮件，因此 PDFBrick 不会打开它。",
-  "This looks like a scan. {name}": "这看起来像扫描件。{name}",
   "This month as a printable grid": "本月的可打印网格",
   "This old encryption is weak and easy to break.": "这种旧加密很弱，容易被破解。",
   "This one needs the PDFBrick Windows app, which uses Word or LibreOffice on your PC.": "此功能需要 PDFBrick Windows 应用，它会使用你电脑上的 Word 或 LibreOffice。",
@@ -3681,7 +3675,6 @@
   "Turn handwriting into text": "将手写转为文字",
   "Turn into a sheet": "转为工作表",
   "Turn landscape pages {deg}°": "将横向页面旋转 {deg}°",
-  "Turn off": "关闭",
   "Turn on \"show the title\" where the file was made (DisplayDocTitle).": "请在创建文件的程序中开启“显示标题”（DisplayDocTitle）。",
   "Turn pages a quarter or half turn so they read the right way up.": "将页面旋转四分之一圈或半圈，使其正向显示。",
   "Turn paper into a sheet": "将纸张转为工作表",
@@ -7216,7 +7209,6 @@
   "handout": "讲义",
   "Dates and references are read in English.": "日期和引用按英文读取。",
   "Kept for every document you check.": "适用于你检查的每份文档。",
-  "More…": "更多…",
   "New presentation. Layout ▸ New slide adds one.": "新演示文稿。“布局 ▸ 新幻灯片”可添加一张。",
   "No saved drawings yet. In Draw, select something, then Bricks › Save.": "还没有保存的绘图。在绘图中选中内容，然后“积木 › 保存”。",
   "No tests yet.": "还没有测试。",
@@ -7366,5 +7358,32 @@
   "{n}% read": "已读 {n}%",
   "{style}: {n} citation written again.|{style}: {n} citations written again.": {
     "other": "{style}：已重写 {n} 条引用。"
+  },
+  "A first draft from the findings, cited, with the reference list": "根据发现生成初稿，带引用和参考文献列表",
+  "Add the reference list": "添加参考文献列表",
+  "Beside Read: what fits what you are doing (OCR for a scan, citing in a draft, a test that fails). It opens only when you click it or press Ctrl+.; a dot says something is waiting.": "位于“阅读”旁：与你正在做的事相关的建议（扫描件的 OCR、草稿中的引用、未通过的测试）。只有点击或按 Ctrl+. 时才会打开；圆点表示有事项待处理。",
+  "Changes with what you're doing": "随你正在做的事而变化",
+  "Check the details of {n} source|Check the details of {n} sources": {
+    "other": "核对 {n} 个来源的信息"
+  },
+  "Cite a source here": "在此处引用来源",
+  "Cite one: the mark is replaced by the citation": "引用一个来源：标记会被引用替换",
+  "For this file": "针对此文件",
+  "For what's selected": "针对所选内容",
+  "From Research or this document, with the page": "来自“研究”或本文档，含页码",
+  "Nothing to suggest here yet. Open a file or select something.": "这里暂时没有建议。打开一个文件或选择一些内容。",
+  "Read from the page, so worth a look": "从页面读取，值得核对一下",
+  "Suggestions": "建议",
+  "Suggestions button": "“建议”按钮",
+  "Suggestions for what you are doing ({key})": "针对你当前操作的建议（{key}）",
+  "Suggestions: something is waiting for you": "建议：有事项待处理",
+  "The checks this file keeps, before it is sent": "此文件保存的发送前检查",
+  "The works cited, at the end, in the citation style": "被引用的文献，放在文末，按引用格式排列",
+  "Waiting for you": "待处理",
+  "{n} finding needs a source|{n} findings need a source": {
+    "other": "{n} 条发现需要来源"
+  },
+  "{n} sentence needs a source|{n} sentences need a source": {
+    "other": "{n} 个句子需要来源"
   }
 }
