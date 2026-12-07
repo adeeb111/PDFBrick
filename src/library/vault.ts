@@ -4,7 +4,7 @@
    due:soon year:2026. "Charge", "line" or "item" above an amount looks at every amount in the file, not only its total.
    Also: saved searches, dates coming up (due, ending, expiring), and files related to a file (the same sender, or
    one mentioning the other's number). */
-import { CAT_IDS, readAmount, readDate, type Cat } from './sort';
+import { CAT_IDS, readAmount, readDate, type Cat, type CatId } from './sort';
 
 export interface Query {
   words: string[]; phrases: string[]; cats: Cat[]; from?: string;
@@ -12,14 +12,14 @@ export interface Query {
   /** any amount in the file at least (a charge or line above) */ anyMin?: number;
   after?: string; before?: string; due?: 'soon' | 'past' | 'any';
 }
-export interface Doc { path: string; name: string; text: string; cat: Cat; party?: string; amount?: number; date?: string; due?: string }
+export interface Doc { path: string; name: string; text: string; cat: CatId; party?: string; amount?: number; date?: string; due?: string }
 
 /* words for each category, as people say them (English, French, Spanish) */
 const CAT_WORDS: [RegExp, Cat][] = [
   [/^(invoices?|bills?|factures?|facturas?)$/, 'invoice'], [/^(receipts?|reçus?|recibos?)$/, 'receipt'], [/^(statements?|relevés?|extractos?)$/, 'statement'],
   [/^(contracts?|agreements?|leases?|contrats?|contratos?)$/, 'contract'], [/^(papers?|articles?|studies)$/, 'paper'], [/^(reports?|rapports?|informes?)$/, 'report'],
   [/^(letters?|lettres?|cartas?)$/, 'letter'], [/^(forms?|formulaires?|formularios?)$/, 'form'], [/^(resumes?|résumés?|cvs?)$/, 'resume'], [/^(manuals?|guides?|manuels?|manuales?)$/, 'manual'],
-  [/^(slides?|presentations?|decks?)$/, 'slides'], [/^(spreadsheets?|sheets?|workbooks?)$/, 'sheet'], [/^(pictures?|photos?|images?)$/, 'picture'], [/^(ebooks?|books?)$/, 'ebook'],
+  [/^(slides?|presentations?|decks?)$/, 'slides'], [/^(spreadsheets?|sheets?|workbooks?)$/, 'sheet'], [/^(pictures?|photos?|images?)$/, 'picture'], [/^(ebooks?|books?|livres?|libros?)$/, 'book'],
 ];
 const FILLER = new Set(['every', 'all', 'my', 'the', 'a', 'an', 'find', 'show', 'me', 'with', 'that', 'which', 'containing', 'contains', 'has', 'have', 'of', 'and', 'files', 'documents', 'docs', 'tous', 'les', 'des', 'todos', 'los', 'las']);
 const MONEY = /^(?:us\$|ca\$|c\$|\$|€|£|¥|₹)?(\d[\d,.\s]*\d|\d)(?:k)?$/i;
@@ -81,7 +81,7 @@ const day = () => new Date().toISOString().slice(0, 10);
 const plusDays = (n: number) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
 /** Whether a file answers a search; where its words were found (for showing the place). */
 export function matches(d: Doc, q: Query): boolean {
-  if (q.cats.length && !q.cats.includes(d.cat)) return false;
+  if (q.cats.length && !q.cats.includes(d.cat as Cat)) return false;
   if (q.from && !`${d.party ?? ''} ${d.name}`.toLowerCase().includes(q.from.toLowerCase())) return false;
   if (q.min !== undefined && !(d.amount !== undefined && d.amount >= q.min)) return false;
   if (q.max !== undefined && !(d.amount !== undefined && d.amount <= q.max)) return false;

@@ -11,6 +11,9 @@ use tauri_plugin_dialog::DialogExt;
 pub const INDEXES: &[&str] = &[
     "pdf", "docx", "pptx", "xlsx", "xlsm", "csv", "tsv", "txt", "md", "log", "cfg", "conf", "ini", "json", "xml", "html", "htm",
     "png", "jpg", "jpeg", "webp", "epub",
+    /* web pages and code (Your files' Web pages and Code), read as text */
+    "xhtml", "css", "scss", "js", "mjs", "cjs", "ts", "tsx", "jsx", "py", "ipynb", "java", "kt", "c", "h", "cpp", "hpp", "cs",
+    "go", "rs", "rb", "php", "swift", "sh", "ps1", "bat", "sql", "yaml", "yml", "toml", "r", "lua", "dart", "vue",
 ];
 const MAX_FILES: usize = 20_000;
 const MAX_DEPTH: usize = 8;
@@ -94,6 +97,19 @@ pub fn add_known_folder(app: AppHandle, key: String) -> Result<Option<String>, S
         save_roots(&app, &list)?;
     }
     Ok(Some(path.to_string_lossy().to_string()))
+}
+
+/// Your files' Delete: a file inside a folder the person added, moved to the Recycle Bin (never deleted for good, so it
+/// can be put back from there). The page asks first.
+#[tauri::command]
+pub async fn trash_search_file(app: AppHandle, path: String) -> Result<(), String> {
+    crate::files::off_thread(move || {
+        let real = allowed(&app, Path::new(&path)).ok_or("That file is not in your sorted folders.")?;
+        if !real.is_file() || !ext_ok(&real) {
+            return Err("Only the files Your files lists can be deleted here.".into());
+        }
+        trash::delete(&real).map_err(|e| format!("The file could not be moved to the Recycle Bin (is it open?): {e}"))
+    }).await
 }
 
 #[tauri::command]
@@ -183,6 +199,7 @@ mod tests {
         names.sort();
         /* pictures are listed (Your files sorts them by name); programs and hidden folders never are */
         assert_eq!(names, vec!["a.pdf", "b.DOCX", "c.cfg", "notes.txt", "photo.jpg"]);
+        assert!(ext_ok(Path::new("x/app.py")) && ext_ok(Path::new("site/index.html")) && !ext_ok(Path::new("setup.exe")) && !ext_ok(Path::new("x.dll")));
         let _ = std::fs::remove_dir_all(&root);
     }
 }
