@@ -2,10 +2,10 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:d8fb798d-bf32-4389-a348-f67e5b06eee1",
+  "serialNumber": "urn:uuid:25d9d122-e697-4a72-afe4-1d18a99677d3",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-07T02:47:13.835Z",
+    "timestamp": "2026-12-07T20:34:14.805Z",
     "lifecycles": [
       {
         "phase": "build"
@@ -2991,6 +2991,53 @@
       ]
     },
     {
+      "bom-ref": "imagetracerjs@1.2.6",
+      "type": "library",
+      "name": "imagetracerjs",
+      "version": "1.2.6",
+      "scope": "required",
+      "author": "András Jankovics",
+      "description": "raster image tracer and vectorizer, bitmap to SVG converter",
+      "purl": "pkg:npm/imagetracerjs@1.2.6",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/imagetracerjs"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/imagetracerjs/-/imagetracerjs-1.2.6.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/jankovicsandras/imagetracerjs.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/jankovicsandras/imagetracerjs#readme"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/jankovicsandras/imagetracerjs/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "2ca2659ca9971730dd87a219b574f20715dc08b4c093080a612f8d3223d78975679532e3402f1fabb53cf656944a01edca9241dd374c3032b879c1b9348fc283"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Unlicense"
+          }
+        }
+      ]
+    },
+    {
       "bom-ref": "is-reference@3.0.3",
       "type": "library",
       "name": "is-reference",
@@ -4055,6 +4102,52 @@
       ]
     },
     {
+      "bom-ref": "sql.js@1.17.0",
+      "type": "library",
+      "name": "sql.js",
+      "version": "1.17.0",
+      "scope": "required",
+      "description": "SQLite library with support for opening and writing databases, prepared statements, and more. Compiled to WebAssembly with Emscripten, with JavaScript bindings.",
+      "purl": "pkg:npm/sql.js@1.17.0",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/sql.js"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/sql.js/-/sql.js-1.17.0.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+ssh://git@github.com/sql-js/sql.js.git"
+        },
+        {
+          "type": "website",
+          "url": "http://github.com/sql-js/sql.js"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/sql-js/sql.js/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "1cd768e7ed9e493126ee22dc7d751dda68d95f739efb9989d2e0e02298ab4bb8122c7859230f645835b135c0d5785184201c49964828e76e60d02649a07f0680"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
       "bom-ref": "svelte@5.59.2",
       "type": "library",
       "name": "svelte",
@@ -4730,6 +4823,7 @@
         "harfbuzzjs@1.6.4",
         "highlight.js@11.12.0",
         "hyparquet@1.33.2",
+        "imagetracerjs@1.2.6",
         "marked@15.0.12",
         "mp4-muxer@5.2.2",
         "node-forge@1.4.4",
@@ -4739,6 +4833,7 @@
         "prettier@3.10.1",
         "qrcode-generator@2.0.4",
         "regenerator-runtime@0.14.1",
+        "sql.js@1.17.0",
         "tesseract.js@7.0.0",
         "webm-muxer@5.1.4"
       ]
@@ -5080,6 +5175,10 @@
       "dependsOn": []
     },
     {
+      "ref": "imagetracerjs@1.2.6",
+      "dependsOn": []
+    },
+    {
       "ref": "is-reference@3.0.3",
       "dependsOn": []
     },
@@ -5184,6 +5283,10 @@
     },
     {
       "ref": "scheduler@0.28.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "sql.js@1.17.0",
       "dependsOn": []
     },
     {
