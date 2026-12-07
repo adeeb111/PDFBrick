@@ -46,6 +46,8 @@ export async function printActive() {
   const id = state.activeDoc;
   if (!id) { toast(t('Open a file to print it.')); return; }
   if (busy || document.querySelector('.printdlg')) return;
+  /* the file's own tests first: a failing one stops it unless the person says to print anyway */
+  if (!(await (await import('./doc-tests')).mayPublish(id, 'print'))) return;
   busy = true;
   try {
     const bytes = await snapshot(id);

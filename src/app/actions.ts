@@ -360,6 +360,9 @@ function looksPdf(b: Uint8Array): boolean { return new TextDecoder('latin1').dec
 export async function saveActive(as = false): Promise<boolean> {
   const id = state.activeDoc;
   if (!id) return false;
+  /* Save as makes the copy that goes out: the file's own tests run first (Ctrl+S on the file being worked on does not:
+     a draft can always be kept) */
+  if (as && !(await (await import('./doc-tests')).mayPublish(id, 'saveas'))) return false;
   /* a Word or PowerPoint file opened from disk is saved back into it, as Word or PowerPoint (Ctrl+Shift+S still makes a
      PDF); it falls through to a PDF only when the work can no longer be one (office/saveas.ts saveBack) */
   if (!as && isTauri()) {

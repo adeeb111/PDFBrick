@@ -262,6 +262,11 @@ export function openTab(to: Tab) { tab = to; state.workspace = 'inspect'; refres
 
 /** Opens Inspect ▸ Imports (from a toast or the status line). */
 export function showSources() { tab = 'sources'; state.workspace = 'inspect'; refresh('chrome', 'workspace'); }
+/** Inspect ▸ Before sending, for the open document (its tests failed at Print, Share or Save as). */
+export function showCheck() {
+  tab = 'check'; state.workspace = 'inspect'; state.atStart = false; refresh('chrome', 'workspace');
+}
+
 /** Inspect ▸ Collect, from the start screen (it gathers from files open or added there, so none needs to be open). */
 export function showCollect() {
   tab = 'collect'; state.workspace = 'inspect'; state.atStart = false; refresh('chrome', 'workspace');

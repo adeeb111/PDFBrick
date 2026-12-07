@@ -576,8 +576,19 @@ function renderStatus(app: HTMLElement) {
   const sel = state.selection.length > 1 ? `<span>${esc(tn(state.selection.length, '{n} page selected', '{n} pages selected'))}</span>` : '';
   const hits = state.search.open && state.search.running ? `<span>${esc(t('Searching…'))}</span>` : state.search.open && state.search.hits.length ? `<span>${esc(tn(state.search.hits.length, '{at} of {n} hit', '{at} of {n} hits', { at: state.search.active + 1 }))}</span>` : '';
   s.innerHTML = `<span>${esc(t('Page {page} of {pages}', { page: state.currentPage + 1, pages: rev.pageCount }))}</span><span>${Math.round(state.zoom * 100)}%</span>${sel}${hits}
-    <div class="spacer"></div><span>${esc(rev.label)}</span>
+    <div class="spacer"></div><button class="tbadge press" data-tbadge hidden></button><span>${esc(rev.label)}</span>
     ${dirty ? `<span>${esc(t('Unsaved changes'))}</span>` : `<span class="ok">${icons.check.replace('class="ico"', 'class="ico sm"')}${esc(t('Saved'))}</span>`}`;
+  /* the file's own tests, when it has some: how many pass, a click away from Before sending (read only for a file that
+     names them, so most files cost nothing here) */
+  if (rev.bytes.length < 60_000_000 && new TextDecoder('latin1').decode(rev.bytes).includes('PDFBrickTests')) {
+    void import('./doc-tests').then(m => m.testsBadge()).then(b => {
+      const el = s.querySelector<HTMLButtonElement>('[data-tbadge]'); if (!el || !b || state.activeDoc !== id) return;
+      el.hidden = false; el.classList.toggle('bad', b.ok < b.all);
+      el.innerHTML = `${b.ok < b.all ? '<svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17h.01"/></svg>' : icons.check.replace('class="ico"', 'class="ico sm"')}${esc(t('Tests {ok}/{all}', b))}`;
+      el.title = b.ok < b.all ? tn(b.all - b.ok, '{n} test fails', '{n} tests fail') : t('Every test passes');
+      el.onclick = () => void import('../workspaces/inspect').then(m => m.showCheck());
+    });
+  }
 }
 
 /** Leaving Edit or Draw puts what was typed and drawn onto the pages (kept editable), so Home,

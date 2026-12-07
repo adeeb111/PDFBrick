@@ -2288,3 +2288,16 @@ body.audience-page.black .stage { visibility: hidden; }
 .wscheckrow { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 8px; border: 1px solid var(--line); border-radius: 10px; }
 .wscheckrow small { color: var(--muted); }
 .wsicbtn { display: inline-flex; align-items: center; gap: 6px; }
+
+/* a file's own tests: the status bar's mark, the gate before it goes out, the list in Before sending */
+.tbadge { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; color: var(--muted); font: inherit; font-size: inherit; padding: 2px 6px; border-radius: 6px; cursor: pointer; }
+.tbadge.bad { color: var(--warn, #b26b00); }
+@media (hover: hover) and (pointer: fine) { .tbadge:hover { background: var(--hover); } }
+.gate-list { list-style: none; margin: 8px 0 16px; padding: 0; display: grid; gap: 8px; max-height: 50vh; overflow: auto; }
+.gate-list li { display: flex; gap: 8px; align-items: flex-start; }
+.gate-list .ico { color: var(--warn, #b26b00); flex: 0 0 auto; margin-top: 2px; }
+.gate-list small { color: var(--muted); }
+.ck-tsum { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.ck-tsum .ck-bar { width: 80px; }
+.ck-tadd { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+.ck-tadd .ck-twrong { flex-basis: 100%; margin: 0; }

@@ -4,7 +4,7 @@
    nothing leaves the PC. */
 import { state, controller, renderer, refresh } from '../app/state';
 import { esc, toast } from '../app/dom';
-import { t, tn } from '../i18n/i18n';
+import { t, tn, dateTime } from '../i18n/i18n';
 import type { Consistency, Finding, CheckPage } from '../inspect/consistency';
 
 const ICON = { ok: '<path d="m5 12 5 5 9-10"/>', look: '<path d="M12 4 2 20h20zM12 10v4M12 17v.5"/>', bad: '<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/>' };
@@ -36,6 +36,24 @@ function rules(): Rule[] {
 }
 function keep(r: Rule[]) { try { localStorage.setItem(RULES_KEY, JSON.stringify(r)); } catch { /* storage full or off: the rules last until closing */ } }
 
+/** A document read for checking: each page's paragraphs (headings marked) and tables (a table that runs over a page
+ *  break is one), what the rules find in them, and whether it has text at all. `onPage` may throw to stop. */
+export async function readForCheck(bytes: Uint8Array, onPage?: (i: number, n: number) => void): Promise<{ result: Consistency; text: boolean; pages: CheckPage[] }> {
+  const { extract } = await import('../rebuild/extract');
+  const { consistency, joinBroken } = await import('../inspect/consistency');
+  const doc = await extract(renderer, bytes, { pictures: false, pageImages: false }, onPage);
+  const pages: CheckPage[] = doc.pages.map(p => ({ paras: p.blocks.flatMap(b => (b.kind === 'para' ? [{ text: b.spans.map(s => s.text).join(''), heading: b.heading > 0 }] : [])), tables: [] }));
+  /* a running header, footer or page number ("Page 3 of 9") is not between two parts of a table */
+  const furniture = (b: (typeof doc.pages)[number]['blocks'][number], h: number) => b.kind === 'pic' || (b.kind === 'para' && (b.y + b.h < h * 0.08 || b.y > h * 0.92 || /^\s*(page\s+)?\d+(\s*(of|\/)\s*\d+)?\s*$/i.test(b.spans.map(x => x.text).join(''))));
+  const joined = joinBroken(doc.pages.map(p => {
+    const blocks = p.blocks.filter(b => !furniture(b, p.h));
+    return { tables: blocks.flatMap((b, i) => (b.kind === 'table' ? [{ rows: b.rows, first: i === 0, last: i === blocks.length - 1 }] : [])) };
+  }));
+  joined.forEach((tb, i) => { pages[i].tables = tb; });
+  const text = pages.some(p => p.paras.some(x => x.text.trim()) || p.tables.length);
+  return { result: consistency(pages), text, pages };
+}
+
 // ---------------------------------------------------------------- the view
 export async function mountCheck(body: HTMLElement, still: () => boolean) {
   if (!state.activeDoc) { body.innerHTML = `<div class="empty"><div class="drop"><h1>${esc(t('Before sending'))}</h1><p>${esc(t('Open a document to check its totals, dates and references before it goes out.'))}</p></div></div>`; return; }
@@ -44,26 +62,10 @@ export async function mountCheck(body: HTMLElement, still: () => boolean) {
   shown = { body, still };
   let job = read.get(rev.bytes);
   if (!job) {
-    job = (async () => {
-      const { extract } = await import('../rebuild/extract');
-      const { consistency, joinBroken } = await import('../inspect/consistency');
-      /* reading stops when nobody is looking any more (another tab, another document) */
-      const doc = await extract(renderer, rev.bytes, { pictures: false, pageImages: false }, (i, n) => {
-        if (!shown?.still()) throw new Left();
-        const s = shown.body.querySelector('[role="status"]'); if (s) s.textContent = t('Reading page {n} of {total}…', { n: i + 1, total: n });
-      });
-      const pages: CheckPage[] = doc.pages.map(p => ({ paras: p.blocks.flatMap(b => (b.kind === 'para' ? [{ text: b.spans.map(s => s.text).join(''), heading: b.heading > 0 }] : [])), tables: [] }));
-      /* tables: a table that ends one page and starts the next is one table */
-      /* a running header, footer or page number ("Page 3 of 9") is not between two parts of a table */
-      const furniture = (b: (typeof doc.pages)[number]['blocks'][number], h: number) => b.kind === 'pic' || (b.kind === 'para' && (b.y + b.h < h * 0.08 || b.y > h * 0.92 || /^\s*(page\s+)?\d+(\s*(of|\/)\s*\d+)?\s*$/i.test(b.spans.map(x => x.text).join(''))));
-      const joined = joinBroken(doc.pages.map(p => {
-        const blocks = p.blocks.filter(b => !furniture(b, p.h));
-        return { tables: blocks.flatMap((b, i) => (b.kind === 'table' ? [{ rows: b.rows, first: i === 0, last: i === blocks.length - 1 }] : [])) };
-      }));
-      joined.forEach((tb, i) => { pages[i].tables = tb; });
-      const text = pages.some(p => p.paras.some(x => x.text.trim()) || p.tables.length);
-      return { result: consistency(pages), text };
-    })();
+    job = readForCheck(rev.bytes, (i, n) => {
+      if (!shown?.still()) throw new Left();
+      const st = shown.body.querySelector('[role="status"]'); if (st) st.textContent = t('Reading page {n} of {total}…', { n: i + 1, total: n });
+    }).then(r => ({ result: r.result, text: r.text }));
     read.set(rev.bytes, job);
     job.catch(() => read.delete(rev.bytes));
   }
@@ -86,6 +88,8 @@ export async function mountCheck(body: HTMLElement, still: () => boolean) {
     ${result.findings.length ? `<section class="dsec">${result.findings.map(f => `<div class="finding ${CLS[f.level]}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICON[f.level]}</svg><div><b>${esc(say(f))}</b> <span class="pill">${esc(f.id === 'date' && f.page2 !== f.page ? t('Pages {a} and {b}', { a: f.page, b: f.page2 }) : t('Page {n}', { n: f.page }))}</span></div><button class="secondary press" data-go="${f.page}" aria-label="${esc(t('Show page {n}', { n: f.page }))}">${esc(t('Show'))}</button></div>`).join('')}</section>` : ''}
     ${text ? `<section class="dsec"><h2>${esc(t('Checked and fine'))}</h2><div class="ck-fine">${fine.map(([label, ok, no]) => ok + no ? `<div><span>${esc(label)}</span><span class="ck-bar" aria-hidden="true"><i style="width:${(ok / (ok + no)) * 100}%"></i></span><span class="num">${ok}</span></div>` : `<div><span>${esc(label)}</span><span class="hint">${esc(t('None found to check'))}</span><span></span></div>`).join('')}</div>
       <p class="hint">${esc(t('Dates and references are read in English. Charts and the numbers in sentences are not checked yet.'))}</p></section>` : ''}
+    <section class="dsec ck-tests"><h2>${esc(t('Tests in this file'))}</h2><p class="hint">${esc(t('Kept inside the file. Print, Share and Save as run them first.'))}</p><div class="ck-tlist"><p class="hint" role="status">${esc(t('Running the tests…'))}</p></div>
+      <form class="ck-tadd"><label class="sr-hide" for="ck-tkind">${esc(t('Test'))}</label><select id="ck-tkind"></select><input id="ck-tvalue" aria-label="${esc(t('Value'))}" maxlength="200"><button class="secondary press">${esc(t('Add test'))}</button><p class="hint ck-twrong" role="alert"></p></form></section>
     <section class="dsec ck-rules"><h2>${esc(t('My rules'))}</h2><p class="sr-hide ck-said" role="status"></p><div class="ck-list"></div>
       <form class="ck-add"><label class="sr-hide" for="ck-kind">${esc(t('Rule'))}</label><select id="ck-kind">${KINDS().map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select><input id="ck-value" aria-label="${esc(t('Value'))}" aria-describedby="ck-wrong" maxlength="200"><button class="secondary press">${esc(t('Add rule'))}</button><p class="hint ck-wrong" id="ck-wrong" role="alert"></p></form></section></div>`;
   const kind = body.querySelector<HTMLSelectElement>('#ck-kind')!, value = body.querySelector<HTMLInputElement>('#ck-value')!;
@@ -121,6 +125,38 @@ export async function mountCheck(body: HTMLElement, still: () => boolean) {
     if (el.closest('[data-fix="ocr"]')) await (await import('../app/actions')).runTool('ocr');
   };
   void drawRules(body, rev.bytes, still);
+  void drawTests(body, d.id, rev.bytes, still);
+}
+
+/** The file's own tests, each run on this version of it, and adding or removing one (an undoable change to the file). */
+async function drawTests(body: HTMLElement, id: string, bytes: Uint8Array, still: () => boolean) {
+  const R = await import('../app/doc-tests'), D = await import('../inspect/doc-tests');
+  const box = body.querySelector<HTMLElement>('.ck-tlist'), form = body.querySelector<HTMLFormElement>('.ck-tadd'); if (!box || !form) return;
+  const kinds = R.TEST_KINDS();
+  const kind = form.querySelector<HTMLSelectElement>('#ck-tkind')!, value = form.querySelector<HTMLInputElement>('#ck-tvalue')!, wrong = form.querySelector<HTMLElement>('.ck-twrong')!;
+  kind.innerHTML = kinds.map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('');
+  const sync = () => { const k = kinds.find(x => x[0] === kind.value)!; value.hidden = !k[2]; value.placeholder = k[3]; value.type = /pages$/.test(k[0]) ? 'number' : 'text'; wrong.textContent = ''; };
+  kind.onchange = sync; sync();
+  let got: Awaited<ReturnType<typeof R.runTests>>;
+  try { got = await R.runTests(bytes); } catch (e) { if (still()) box.innerHTML = `<p class="hint">${esc((e as Error).message)}</p>`; return; }
+  if (!still() || !box.isConnected) return;
+  const { results, tests } = got;
+  box.innerHTML = results.length ? `<p class="ck-tsum"><span class="ck-bar" aria-hidden="true"><i style="width:${(results.filter(r => r.ok).length / results.length) * 100}%"></i></span>${esc(tn(results.filter(r => r.ok).length, '{n} of {all} passes', '{n} of {all} pass', { all: results.length }))}</p>${results.map((r, i) => `<div class="finding ${r.ok ? 'ok' : 'warn'}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICON[r.ok ? 'ok' : 'bad']}</svg><div><b>${esc(R.testName(r.test))}</b>${r.test.v ? ` <span class="pill">${esc(r.test.v)}</span>` : ''}<span class="sr-hide"> ${esc(r.ok ? t('Passes') : t('Fails'))}</span>${r.ok || !r.why ? '' : `<p><bdi>${esc(r.why)}</bdi></p>`}</div><button class="secondary press" data-tdrop="${i}" aria-label="${esc(t('Remove test: {test}', { test: R.testName(r.test) }))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>`).join('')}${tests.overrides.length ? `<p class="hint">${esc(tn(tests.overrides.length, 'Went out once with tests failing (last: {when}).', 'Went out {n} times with tests failing (last: {when}).', { when: dateTime(Date.parse(tests.overrides[tests.overrides.length - 1].at)) }))}</p>` : ''}`
+    : `<p class="hint">${esc(t('No tests yet. Add what this document must be before it goes out: totals that add up, a section it needs, a value it must not pass.'))}</p>`;
+  const change = async (next: typeof tests, label: string) => {
+    if (await D.isSigned(bytes)) { toast(t('This file is signed: changing it would break the signature. Add tests before signing.'), 'bad'); return; }
+    await controller.apply(id, D.writeTests(next, label));
+    refresh('workspace', 'status');
+  };
+  box.onclick = async e => { const i = (e.target as HTMLElement).closest<HTMLElement>('[data-tdrop]')?.dataset.tdrop; if (i === undefined) return; const x = results[Number(i)].test; await change({ ...tests, tests: tests.tests.filter(z => z !== x) }, t('Removed a test')); };
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const k = kind.value, needs = kinds.find(x => x[0] === k)![2], v = value.value.trim();
+    const x = needs ? { k, v } : { k };
+    if (!D.valid(x)) { wrong.textContent = k === 'value' ? t('Write a label, a comparison and a value, such as Total <= 10,000.') : /pages$/.test(k) ? t('Type a whole number of pages, such as 3.') : k === 'max-size' ? t('Type a size such as 500KB or 5MB.') : t('Type what the test needs.'); value.focus(); return; }
+    if (tests.tests.some(z => z.k === x.k && (z.v ?? '') === (x.v ?? ''))) { toast(t('That test is already there.')); return; }
+    await change({ ...tests, tests: [...tests.tests, x] }, t('Added a test'));
+  };
 }
 
 /** Each finding as one sentence, in the chosen language. */

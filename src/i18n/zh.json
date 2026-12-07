@@ -6936,5 +6936,54 @@
   "{n} to look at|{n} to look at": {
     "other": "{n} 项待查看"
   },
-  "{n} typefaces: one or two look calmer": "{n} 种字体：一两种看起来更沉稳"
+  "{n} typefaces: one or two look calmer": "{n} 种字体：一两种看起来更沉稳",
+  "A date is given two ways (page {page})|{n} dates are given two ways (first on page {page})": {
+    "other": "{n} 个日期有两种写法（首个在第 {page} 页）"
+  },
+  "A reference points nowhere (page {page})|{n} references point nowhere (first on page {page})": {
+    "other": "{n} 处引用指向不存在的内容（首个在第 {page} 页）"
+  },
+  "A total does not add up (page {page})|{n} totals do not add up (first on page {page})": {
+    "other": "{n} 个合计对不上（首个在第 {page} 页）"
+  },
+  "A value meets a condition": "某个值满足条件",
+  "Add test": "添加测试",
+  "Added a test": "已添加测试",
+  "Dates agree": "日期一致",
+  "Every test passes": "所有测试都通过",
+  "Has this section": "包含此章节",
+  "Kept inside the file. Print, Share and Save as run them first.": "保存在文件内。打印、共享和另存为会先运行这些测试。",
+  "No section called {name}": "没有名为 {name} 的章节",
+  "No tests yet. Add what this document must be before it goes out: totals that add up, a section it needs, a value it must not pass.": "还没有测试。添加此文档发出前必须满足的条件：合计正确、包含所需章节、某个值不超限。",
+  "Print anyway": "仍然打印",
+  "References point somewhere": "引用都指向实际内容",
+  "Remove test: {test}": "移除测试：{test}",
+  "Removed a test": "已移除测试",
+  "Running the tests…": "正在运行测试…",
+  "Save anyway": "仍然保存",
+  "Share anyway": "仍然共享",
+  "Show the tests": "查看测试",
+  "Terms and conditions": "条款和条件",
+  "Tests in this file": "此文件的测试",
+  "Tests {ok}/{all}": "测试 {ok}/{all}",
+  "That test is already there.": "该测试已存在。",
+  "This file is signed: changing it would break the signature. Add tests before signing.": "此文件已签名：修改会破坏签名。请在签名前添加测试。",
+  "Totals add up": "合计正确",
+  "Type what the test needs.": "输入测试所需的内容。",
+  "Went out once with tests failing (last: {when}).|Went out {n} times with tests failing (last: {when}).": {
+    "other": "已在测试未通过时发出 {n} 次（最近：{when}）。"
+  },
+  "Went out with failing tests": "在测试未通过时发出",
+  "Write a label, a comparison and a value, such as Total <= 10,000.": "写一个名称、比较符和值，例如 Total <= 10,000。",
+  "{label} is not in the document": "文档中没有 {label}",
+  "{label} is {have}, needs {want}": "{label} 为 {have}，需要 {want}",
+  "{n} of {all} passes|{n} of {all} pass": {
+    "other": "{all} 项中 {n} 项通过"
+  },
+  "{n} test fails|{n} tests fail": {
+    "other": "{n} 项测试未通过"
+  },
+  "{n} test of this file fails|{n} tests of this file fail": {
+    "other": "此文件有 {n} 项测试未通过"
+  }
 }

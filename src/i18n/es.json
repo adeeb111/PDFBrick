@@ -7852,5 +7852,68 @@
     "many": "{n} cosas que revisar",
     "other": "{n} cosas que revisar"
   },
-  "{n} typefaces: one or two look calmer": "{n} tipos de letra: uno o dos se ven más tranquilos"
+  "{n} typefaces: one or two look calmer": "{n} tipos de letra: uno o dos se ven más tranquilos",
+  "A date is given two ways (page {page})|{n} dates are given two ways (first on page {page})": {
+    "one": "Una fecha aparece de dos formas (página {page})",
+    "many": "{n} fechas aparecen de dos formas (la primera en la página {page})",
+    "other": "{n} fechas aparecen de dos formas (la primera en la página {page})"
+  },
+  "A reference points nowhere (page {page})|{n} references point nowhere (first on page {page})": {
+    "one": "Una referencia no lleva a ninguna parte (página {page})",
+    "many": "{n} referencias no llevan a ninguna parte (la primera en la página {page})",
+    "other": "{n} referencias no llevan a ninguna parte (la primera en la página {page})"
+  },
+  "A total does not add up (page {page})|{n} totals do not add up (first on page {page})": {
+    "one": "Un total no cuadra (página {page})",
+    "many": "{n} totales no cuadran (el primero en la página {page})",
+    "other": "{n} totales no cuadran (el primero en la página {page})"
+  },
+  "A value meets a condition": "Un valor cumple una condición",
+  "Add test": "Añadir prueba",
+  "Added a test": "Prueba añadida",
+  "Dates agree": "Las fechas coinciden",
+  "Every test passes": "Todas las pruebas pasan",
+  "Has this section": "Tiene esta sección",
+  "Kept inside the file. Print, Share and Save as run them first.": "Se guardan dentro del archivo. Imprimir, Compartir y Guardar como las ejecutan primero.",
+  "No section called {name}": "No hay ninguna sección llamada {name}",
+  "No tests yet. Add what this document must be before it goes out: totals that add up, a section it needs, a value it must not pass.": "Aún no hay pruebas. Añade lo que este documento debe cumplir antes de salir: totales que cuadren, una sección necesaria, un valor que no debe superar.",
+  "Print anyway": "Imprimir de todos modos",
+  "References point somewhere": "Las referencias llevan a algún sitio",
+  "Remove test: {test}": "Quitar prueba: {test}",
+  "Removed a test": "Prueba quitada",
+  "Running the tests…": "Ejecutando las pruebas…",
+  "Save anyway": "Guardar de todos modos",
+  "Share anyway": "Compartir de todos modos",
+  "Show the tests": "Ver las pruebas",
+  "Terms and conditions": "Términos y condiciones",
+  "Tests in this file": "Pruebas de este archivo",
+  "Tests {ok}/{all}": "Pruebas {ok}/{all}",
+  "That test is already there.": "Esa prueba ya está.",
+  "This file is signed: changing it would break the signature. Add tests before signing.": "Este archivo está firmado: cambiarlo rompería la firma. Añade las pruebas antes de firmar.",
+  "Totals add up": "Los totales cuadran",
+  "Type what the test needs.": "Escribe lo que necesita la prueba.",
+  "Went out once with tests failing (last: {when}).|Went out {n} times with tests failing (last: {when}).": {
+    "one": "Salió una vez con pruebas fallidas (última: {when}).",
+    "many": "Salió {n} veces con pruebas fallidas (última: {when}).",
+    "other": "Salió {n} veces con pruebas fallidas (última: {when})."
+  },
+  "Went out with failing tests": "Salió con pruebas fallidas",
+  "Write a label, a comparison and a value, such as Total <= 10,000.": "Escribe una etiqueta, una comparación y un valor, como Total <= 10,000.",
+  "{label} is not in the document": "{label} no está en el documento",
+  "{label} is {have}, needs {want}": "{label} es {have}, necesita {want}",
+  "{n} of {all} passes|{n} of {all} pass": {
+    "one": "{n} de {all} pasa",
+    "many": "{n} de {all} pasan",
+    "other": "{n} de {all} pasan"
+  },
+  "{n} test fails|{n} tests fail": {
+    "one": "Falla {n} prueba",
+    "many": "Fallan {n} pruebas",
+    "other": "Fallan {n} pruebas"
+  },
+  "{n} test of this file fails|{n} tests of this file fail": {
+    "one": "Falla {n} prueba de este archivo",
+    "many": "Fallan {n} pruebas de este archivo",
+    "other": "Fallan {n} pruebas de este archivo"
+  }
 }
