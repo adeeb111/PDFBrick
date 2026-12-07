@@ -8136,5 +8136,30 @@
     "many": "Se actualizaron {n} valores. Ctrl+Z los deshace.",
     "other": "Se actualizaron {n} valores. Ctrl+Z los deshace."
   },
-  "{what} of {file}: {value}": "{what} de {file}: {value}"
+  "{what} of {file}: {value}": "{what} de {file}: {value}",
+  "A simulation: {name} is not changed.": "Una simulación: {name} no se modifica.",
+  "Also said elsewhere in the document": "También aparece en otras partes del documento",
+  "Keep as a document": "Guardar como documento",
+  "Keep trying in Sheets": "Seguir probando en Hojas",
+  "Made from {name} on {date}. Not the original: nothing in {name} was changed.": "Hecho a partir de {name} el {date}. No es el original: no se cambió nada en {name}.",
+  "No table with numbers was found in {name}.": "No se encontró ninguna tabla con números en {name}.",
+  "Nothing changed.": "No cambió nada.",
+  "Nothing yet: change a number above.": "Nada todavía: cambia un número arriba.",
+  "Open a document with a table to try other numbers in it.": "Abre un documento con una tabla para probar otros números en ella.",
+  "Opened in Sheets with its total as a formula: change any number there.|Opened in Sheets with its {n} totals as formulas: change any number there.": {
+    "one": "Abierto en Hojas con su total como fórmula: cambia cualquier número allí.",
+    "many": "Abierto en Hojas con sus {n} totales como fórmulas: cambia cualquier número allí.",
+    "other": "Abierto en Hojas con sus {n} totales como fórmulas: cambia cualquier número allí."
+  },
+  "Simulation": "Simulación",
+  "Simulation kept as its own document. {name} is as it was.": "Simulación guardada como documento aparte. {name} sigue igual.",
+  "Simulator": "Simulador",
+  "Start again": "Empezar de nuevo",
+  "Table {n} · page {page}": "Tabla {n} · página {page}",
+  "The document could not be read.": "No se pudo leer el documento.",
+  "Type over any number. Totals and worked-out cells follow; a total you type over keeps your number.": "Escribe sobre cualquier número. Los totales y las celdas calculadas se ajustan; un total que cambies conserva tu número.",
+  "What if: {name}": "Y si: {name}",
+  "simulation": "simulación",
+  "was {value}": "era {value}",
+  "{row}, {col}": "{row}, {col}"
 }

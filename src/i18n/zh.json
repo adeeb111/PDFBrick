@@ -7170,5 +7170,28 @@
   "{n} value updated. Ctrl+Z takes it back.|{n} values updated. Ctrl+Z takes them back.": {
     "other": "已更新 {n} 个值。按 Ctrl+Z 可撤销。"
   },
-  "{what} of {file}: {value}": "{file} 的 {what}：{value}"
+  "{what} of {file}: {value}": "{file} 的 {what}：{value}",
+  "A simulation: {name} is not changed.": "这是模拟：{name} 不会被更改。",
+  "Also said elsewhere in the document": "文档中其他地方也提到",
+  "Keep as a document": "保存为文档",
+  "Keep trying in Sheets": "在表格中继续尝试",
+  "Made from {name} on {date}. Not the original: nothing in {name} was changed.": "于 {date} 根据 {name} 制作。这不是原件：{name} 中没有任何更改。",
+  "No table with numbers was found in {name}.": "在 {name} 中没有找到含数字的表格。",
+  "Nothing changed.": "没有任何更改。",
+  "Nothing yet: change a number above.": "还没有：请修改上面的数字。",
+  "Open a document with a table to try other numbers in it.": "打开含表格的文档，试试其他数字。",
+  "Opened in Sheets with its total as a formula: change any number there.|Opened in Sheets with its {n} totals as formulas: change any number there.": {
+    "other": "已在表格中打开，{n} 个合计均为公式：可在其中修改任何数字。"
+  },
+  "Simulation": "模拟",
+  "Simulation kept as its own document. {name} is as it was.": "模拟已另存为文档。{name} 保持原样。",
+  "Simulator": "模拟器",
+  "Start again": "重新开始",
+  "Table {n} · page {page}": "表 {n} · 第 {page} 页",
+  "The document could not be read.": "无法读取该文档。",
+  "Type over any number. Totals and worked-out cells follow; a total you type over keeps your number.": "直接改写任意数字。合计和计算出的单元格会随之更新；你改写的合计会保留你的数字。",
+  "What if: {name}": "假设：{name}",
+  "simulation": "模拟",
+  "was {value}": "原为 {value}",
+  "{row}, {col}": "{row}，{col}"
 }

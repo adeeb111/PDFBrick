@@ -9585,5 +9585,33 @@
     "many": "حُدّثت {n} قيمة. Ctrl+Z يتراجع عنها.",
     "other": "حُدّثت {n} قيمة. Ctrl+Z يتراجع عنها."
   },
-  "{what} of {file}: {value}": "{what} في {file}: {value}"
+  "{what} of {file}: {value}": "{what} في {file}: {value}",
+  "A simulation: {name} is not changed.": "محاكاة: لا يتغيّر {name}.",
+  "Also said elsewhere in the document": "مذكور أيضًا في مواضع أخرى من المستند",
+  "Keep as a document": "الاحتفاظ كمستند",
+  "Keep trying in Sheets": "تابع التجربة في الجداول",
+  "Made from {name} on {date}. Not the original: nothing in {name} was changed.": "صُنع من {name} في {date}. ليس الأصل: لم يُغيَّر شيء في {name}.",
+  "No table with numbers was found in {name}.": "لم يُعثر على جدول بأرقام في {name}.",
+  "Nothing changed.": "لم يتغيّر شيء.",
+  "Nothing yet: change a number above.": "لا شيء بعد: غيّر رقمًا أعلاه.",
+  "Open a document with a table to try other numbers in it.": "افتح مستندًا فيه جدول لتجربة أرقام أخرى فيه.",
+  "Opened in Sheets with its total as a formula: change any number there.|Opened in Sheets with its {n} totals as formulas: change any number there.": {
+    "zero": "فُتح في الجداول ومجاميعه الـ{n} صيغ: غيّر أي رقم هناك.",
+    "one": "فُتح في الجداول ومجموعه صيغة: غيّر أي رقم هناك.",
+    "two": "فُتح في الجداول ومجموعاه صيغتان: غيّر أي رقم هناك.",
+    "few": "فُتح في الجداول ومجاميعه الـ{n} صيغ: غيّر أي رقم هناك.",
+    "many": "فُتح في الجداول ومجاميعه الـ{n} صيغ: غيّر أي رقم هناك.",
+    "other": "فُتح في الجداول ومجاميعه الـ{n} صيغ: غيّر أي رقم هناك."
+  },
+  "Simulation": "محاكاة",
+  "Simulation kept as its own document. {name} is as it was.": "حُفظت المحاكاة كمستند مستقل. {name} كما هو.",
+  "Simulator": "المحاكي",
+  "Start again": "البدء من جديد",
+  "Table {n} · page {page}": "الجدول {n} · الصفحة {page}",
+  "The document could not be read.": "تعذّرت قراءة المستند.",
+  "Type over any number. Totals and worked-out cells follow; a total you type over keeps your number.": "اكتب فوق أي رقم. تتبعه المجاميع والخلايا المحسوبة؛ والمجموع الذي تكتب فوقه يحتفظ برقمك.",
+  "What if: {name}": "ماذا لو: {name}",
+  "simulation": "محاكاة",
+  "was {value}": "كان {value}",
+  "{row}, {col}": "{row}، {col}"
 }
