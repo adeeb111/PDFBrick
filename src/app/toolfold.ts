@@ -5,8 +5,10 @@ import { t } from '../i18n/i18n';
 import { toast } from './dom';
 
 const KEY = 'pdfbrick.toolsFolded';
-/* (the Edit ribbon's tabs are part of its row) */
-const ROW = '.ws > .toolbar, .ws > .wribbon, .ws > .wtabs';
+const ROW = '.ws > .toolbar, .ws > .wribbon';
+/* the tabs stay on screen when the tools are folded: the app's own, and in the editor its row (Home, Insert…, File and
+   More, app/onerow.ts) */
+const TABS = '.ribbon [data-ws], .wtrow [data-tab], .wtrow [data-ws]';
 const UP = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>';
 const DOWN = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
 
@@ -47,7 +49,7 @@ export function wireToolFold(app: HTMLElement) {
     const el = e.target as HTMLElement;
     if (el.closest('[data-act="foldtools"]')) { toggle(app); return; }
     if (!folded(app)) return;
-    const tab = el.closest<HTMLElement>('.ribbon [data-ws]');
+    const tab = el.closest<HTMLElement>(TABS);
     if (tab) { const same = tab.getAttribute('aria-selected') === 'true'; peek(app, !(same && app.classList.contains('tb-peek'))); return; }
     // a command in the row (not a menu opener, not a field) is done: slide away
     const btn = el.closest<HTMLElement>('button');
@@ -56,7 +58,7 @@ export function wireToolFold(app: HTMLElement) {
   document.addEventListener('pointerdown', e => {
     if (!app.classList.contains('tb-peek')) return;
     const el = e.target as HTMLElement;
-    if (el.closest(`${ROW}, .menu, .ribbon [data-ws], [data-act="foldtools"]`)) return;
+    if (el.closest(`${ROW}, .menu, ${TABS}, [data-act="foldtools"]`)) return;
     peek(app, false);
   }, true);
   document.addEventListener('keydown', e => {

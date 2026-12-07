@@ -141,7 +141,9 @@
 .wribbon .rgroup.offtab, .wribbon.deck .doconly { display: none !important; }
 /* Plain: the ribbon on one line with the everyday buttons only, like a simplified Office ribbon; Details shows the full
    groups with their names. Nothing here is removed: each hidden button is one click away under Details. */
-.wribbon.plain { height: 44px !important; min-height: 0 !important; padding: 0 8px !important; align-items: center; flex-wrap: nowrap !important; overflow-x: auto !important; }
+/* (one line; in a window too narrow for it a second one, never a tool cut off at the edge) */
+.wribbon.plain { height: auto !important; min-height: 44px !important; padding: 0 8px !important; align-items: center; flex-wrap: wrap !important; overflow-x: visible !important; }
+@media (max-width: 1480px) { .wribbon.plain[data-on="insert"] .rrow.big .tool { gap: 4px; padding: 0 5px !important; } }
 .wribbon.plain .rgroup { min-height: 0 !important; }
 .wribbon.plain [data-g="styles"] { display: none; }
 .wtright .readmode { margin: 0; height: 30px; }
@@ -1152,19 +1154,18 @@ body { touch-action: pan-x pan-y; }
 :root[data-motion="off"] .hint-tip { transform: none; transition: none; }
 
 /* the tool row folded away: it slides down over the page from its tab, and back up */
-.app.tb-fold .ws > .toolbar, .app.tb-fold .ws > .wribbon, .app.tb-fold .ws-leaving > .wribbon, .app.tb-fold .ws > .wtabs, .app.tb-fold .ws-leaving > .wtabs {
+.app.tb-fold .ws > .toolbar, .app.tb-fold .ws > .wribbon, .app.tb-fold .ws-leaving > .wribbon {
   position: absolute; top: 0; inset-inline-start: 0; inset-inline-end: 0; z-index: 40;
   clip-path: inset(0 0 100% 0); opacity: 0; visibility: hidden; pointer-events: none;
   box-shadow: 0 10px 24px -8px rgb(0 0 0 / .18);
   transition: clip-path 200ms cubic-bezier(.23,1,.32,1), opacity 160ms ease, visibility 0s linear 200ms;
 }
-.app.tb-fold.tb-peek .ws > .toolbar, .app.tb-fold.tb-peek .ws > .wribbon, .app.tb-fold.tb-peek .ws > .wtabs {
+.app.tb-fold.tb-peek .ws > .toolbar, .app.tb-fold.tb-peek .ws > .wribbon {
   clip-path: inset(0 -32px -100vh -32px); opacity: 1; visibility: visible; pointer-events: auto;
   transition: clip-path 220ms cubic-bezier(.23,1,.32,1), opacity 120ms ease, visibility 0s;
 }
-/* (folded: the ribbon's tabs above its groups, both sliding down together) */
-.app.tb-fold .ws > .wtabs + .wribbon, .app.tb-fold .ws-leaving > .wtabs + .wribbon { top: 34px; }
-.app.tb-fold .ws > .wtabs, .app.tb-fold .ws-leaving > .wtabs { z-index: 41; box-shadow: none; }
+/* (the editor's row of tabs stays: its groups slide down from under it) */
+.app.tb-fold .ws > .wtrow + .wribbon, .app.tb-fold .ws-leaving > .wtrow + .wribbon { top: 40px; }
 .foldtools { align-self: center; display: flex; align-items: center; gap: 6px; height: 30px; padding-block: 0 0; padding-inline: 8px 12px; margin-inline-end: 8px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--text-2); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; transition: transform 120ms var(--ease-out), background-color 120ms; }
 .foldtools .ico { width: 20px; height: 20px; }
 @media (hover: hover) { .foldtools:hover { background: var(--hover); color: var(--text); } }
@@ -1172,7 +1173,7 @@ body { touch-action: pan-x pan-y; }
 .foldtools[aria-pressed="true"] { color: var(--accent-text); border-color: var(--accent); }
 /* nothing to fold on this screen: still there (it says why when clicked), but plainly not doing anything */
 .foldtools.nofold { color: var(--muted); border-color: var(--line); cursor: default; }
-@media (prefers-reduced-motion: reduce) { .app.tb-fold .ws > .toolbar, .app.tb-fold .ws > .wribbon, .app.tb-fold .ws > .wtabs { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .app.tb-fold .ws > .toolbar, .app.tb-fold .ws > .wribbon { transition: none; } }
 
 /* donate (AdeeboMeter's heart) */
 .heart { width: 16px; height: 16px; fill: #D1245B; flex: none; }
@@ -1970,7 +1971,7 @@ body.solo .resultcard { display: none; }
   body:has(.editstage):not(.ph-chrome) .wribbon .gallery .more { width: auto; height: 40px; padding: 0 8px; gap: 4px; white-space: nowrap; }
   body:has(.editstage):not(.ph-chrome) .wribbon .gallery .more::before { content: attr(title); font-size: 12px; }
   /* (folding is for the PC's ribbon: the phone's row stays at the bottom) */
-  body:has(.editstage):not(.ph-chrome) .app.tb-fold .ws > .wtabs + .wribbon { position: fixed; top: auto; bottom: 0; z-index: 30; clip-path: none; opacity: 1; visibility: visible; pointer-events: auto; box-shadow: none; transition: none; }
+  body:has(.editstage):not(.ph-chrome) .app.tb-fold .ws > .wtrow + .wribbon { position: fixed; top: auto; bottom: 0; z-index: 30; clip-path: none; opacity: 1; visibility: visible; pointer-events: auto; box-shadow: none; transition: none; }
   body:has(.editstage):not(.ph-chrome) .editstage { padding-top: 64px; padding-bottom: 80px; }
   /* Slides: which slide this is, and the arrows to the others, float under the top bar */
   body:has(.editstage):not(.ph-chrome) .drawnav:not([hidden]) { position: fixed; top: calc(max(10px, env(safe-area-inset-top)) + 58px); left: 50%; transform: translateX(-50%); z-index: 29; display: flex; flex-direction: row; align-items: center; gap: 2px; width: auto; padding: 2px 6px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel, var(--bg)); box-shadow: 0 4px 14px -6px rgba(0,0,0,.25); }
