@@ -407,6 +407,12 @@ export async function officeKindOf(id: string): Promise<'docx' | 'pptx' | null> 
 
 /** Saves the tab as a PDF: over its own file, or where the person picks (`place`: picked already). */
 export async function savePdf(id: string, as: boolean, place?: Place): Promise<boolean> {
+  /* a PDF made from a deck (Save as, or a deck with no file yet) leaves out its hidden slides, as PowerPoint's does; a PDF
+     being worked in is saved whole, or they would be lost */
+  if ((as || place || (!isTauri() && !openedPdf.has(id))) && (await officeKindOf(id)) === 'pptx') {
+    const H = await import('../office/hidden-slides'), hid = H.hiddenSlides(id);
+    if (hid.length) return saveShown(id, hid, place);
+  }
   // drawings, text boxes and documents are kept editable inside the PDF, then saved with it
   if (drawings.isDirty(id)) { const { commitDrawings } = await import('../draw/commit'); if (!(await commitDrawings(id, 'editable', true))) { if (place) void forgetPlace(place); return false; } }
   // there is an original file only when saving back to the file it came from
@@ -431,6 +437,22 @@ export async function savePdf(id: string, as: boolean, place?: Place): Promise<b
     toast(saveFailed(e, original), 'bad');
     return false;
   }
+}
+
+/** A deck as a PDF without its hidden slides: a copy to send. The tab stays the deck (and unsaved, if it was). */
+async function saveShown(id: string, hid: number[], place?: Place): Promise<boolean> {
+  try {
+    const bytes = await (await import('../office/hidden-slides')).withoutHidden(id, hid), name = `${controller.get(id).name.replace(/\.[^.]+$/, '')}.pdf`;
+    const note = tn(hid.length, '{n} hidden slide was left out of the PDF. Save the deck as PowerPoint to keep it.', '{n} hidden slides were left out of the PDF. Save the deck as PowerPoint to keep them.');
+    if (!isTauri()) { download(name, bytes); toast(note); return true; }
+    const path = place ? await writePlace(place, bytes) : await saveAsPath(name, bytes, undefined, 'pdf');
+    if (!path) return false;
+    /* (written over the PDF of an open tab, this one's among them: that tab's work is no longer in a file) */
+    const over = openAt(await keyOf(path));
+    if (over) { savedAt.delete(over); fileKeys.delete(over); stamps.delete(over); controller.get(over).savedRevisionId = null; copySoon(over); refresh('chrome', 'status'); }
+    toast(`${t('Saved to {path}.', { path })} ${note}`);
+    return true;
+  } catch (e) { if (place) void forgetPlace(place); toast(saveFailed(e, false), 'bad'); return false; }
 }
 
 /** A tool's file picker (dom.ts pickWith: it also works when a phone's tap was used up by loading the tool). */

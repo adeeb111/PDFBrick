@@ -44,6 +44,8 @@ export interface PrintOpts {
   paint?: Paint[];
   /** pages left out of this printout (Print Doctor's blank pages) */
   skip?: number[];
+  /** a deck's hidden slides, left out unless the person asks for them */
+  hide?: number[];
   quality?: Quality; copies?: number; duplex?: Duplex; collate?: boolean; printer?: string;
 }
 
@@ -113,6 +115,8 @@ export function chosenPages(o: PrintOpts, total: number, current: number): numbe
   // odd and even are the page numbers people see (page 1 is odd)
   if (o.which !== 'current' && !(o.area && !o.areaAll) && o.subset !== 'all') list = list.filter(i => (i % 2 === 0) === (o.subset === 'odd'));
   if (o.skip?.length) { const s = new Set(o.skip); list = list.filter(i => !s.has(i)); }
+  /* (the page asked for by itself is printed even when hidden, and so is a deck with every slide hidden) */
+  if (o.hide?.length && o.which !== 'current' && !(o.area && !o.areaAll)) { const s = new Set(o.hide), shown = list.filter(i => !s.has(i)); if (shown.length) list = shown; }
   if (!list.length) throw new Error(t('No pages are left to print with these choices.'));
   return o.reverse ? list.reverse() : list;
 }

@@ -89,7 +89,8 @@ export async function shareActive() {
   const id = state.activeDoc; if (!id) return;
   if (!(await (await import('./doc-tests')).mayPublish(id, 'share'))) return;
   if (drawings.isDirty(id)) { const { commitDrawings } = await import('../draw/commit'); await commitDrawings(id, 'editable', true); }
-  const d = controller.get(id), file = new File([controller.current(id).bytes.slice()], /\.pdf$/i.test(d.name) ? d.name : `${d.name}.pdf`, { type: 'application/pdf' });
+  const H = await import('../office/hidden-slides'), hid = H.hiddenSlides(id), out = hid.length ? await H.withoutHidden(id, hid) : controller.current(id).bytes.slice();
+  const d = controller.get(id), file = new File([out as BlobPart], /\.pdf$/i.test(d.name) ? d.name : `${d.name}.pdf`, { type: 'application/pdf' });
   try { await navigator.share({ files: [file], title: d.name }); }
   catch (e) { if ((e as Error).name !== 'AbortError') toast(t('Could not share: {reason}', { reason: (e as Error).message }), 'bad'); }
 }
