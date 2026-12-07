@@ -139,10 +139,14 @@ export function recognise(p: DPage, fixes: Map<string, Fix> = new Map()): Piece[
   const freeH = hs.filter(l => !used.has(l.id)), freeV = vs.filter(l => !used.has(l.id));
   const crossing = (h: Stroke, v: Stroke) => v.r.x > h.r.x - 8 && v.r.x < h.r.x + h.r.w + 8 && h.r.y > v.r.y - 8 && h.r.y < v.r.y + v.r.h + 8;
   const gh = freeH.filter(h => freeV.filter(v => crossing(h, v)).length >= 2), gv = freeV.filter(v => gh.filter(h => crossing(h, v)).length >= 2);
-  if (gh.length >= 2 && gv.length >= 2) {
-    const all = [...gh, ...gv], x = Math.min(...all.map(l => l.r.x)), y = Math.min(...all.map(l => l.r.y));
-    const r = { x, y, w: Math.max(...all.map(l => l.r.x + l.r.w)) - x, h: Math.max(...all.map(l => l.r.y + l.r.h)) - y };
-    add(grid(gh[0].id, r, gh, gv, []));
+  /* (lines that cross, directly or through others, make one grid: two drawn apart are two tables) */
+  const left = new Set([...gh, ...gv]);
+  while (left.size) {
+    const group: Stroke[] = [[...left][0]]; left.delete(group[0]);
+    for (const l of group) for (const o of [...left]) if (l.k !== o.k && (l.k === 'h' ? crossing(l, o) : crossing(o, l))) { group.push(o); left.delete(o); }
+    const h = group.filter(l => l.k === 'h'), v = group.filter(l => l.k === 'v'); if (h.length < 2 || v.length < 2) continue;
+    const x = Math.min(...group.map(l => l.r.x)), y = Math.min(...group.map(l => l.r.y));
+    add(grid(h[0].id, { x, y, w: Math.max(...group.map(l => l.r.x + l.r.w)) - x, h: Math.max(...group.map(l => l.r.y + l.r.h)) - y }, h, v, []));
   }
 
   /* the other drawn boxes: a small one is a button, a larger one a part of the page */

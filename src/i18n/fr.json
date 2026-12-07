@@ -9355,5 +9355,10 @@
   "Changed in the folder since the site was opened here: {names}. Save over them?": "Modifiés dans le dossier depuis l’ouverture du site ici : {names}. Les remplacer ?",
   "The preview leaves out the site’s scripts. Download the site and open it from its folder to see them run.": "L’aperçu laisse de côté les scripts du site. Téléchargez le site et ouvrez-le depuis son dossier pour les voir fonctionner.",
   "{name} is not in the site.": "{name} n’est pas dans le site.",
-  "{px} px of this are cut off at the left edge of the screen": "{px} px de cet élément sont coupés au bord gauche de l’écran"
+  "{px} px of this are cut off at the left edge of the screen": "{px} px de cet élément sont coupés au bord gauche de l’écran",
+  "{n} picture was not put on the slides.|{n} pictures were not put on the slides.": {
+    "one": "{n} image n’a pas été mise sur les diapositives.",
+    "many": "{n} images n’ont pas été mises sur les diapositives.",
+    "other": "{n} images n’ont pas été mises sur les diapositives."
+  }
 }
