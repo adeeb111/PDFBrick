@@ -8217,5 +8217,7 @@
     "many": "{n} éléments sans équivalent ici, dessinés comme les formes les plus proches ou laissés de côté",
     "other": "{n} éléments sans équivalent ici, dessinés comme les formes les plus proches ou laissés de côté"
   },
-  "{shapes} shapes and {links} lines": "{shapes} formes et {links} lignes"
+  "{shapes} shapes and {links} lines": "{shapes} formes et {links} lignes",
+  "Add a device, place, vehicle, marker or icon (P)": "Ajouter un appareil, un lieu, un véhicule, un repère ou une icône (P)",
+  "Facts that belong to this object, such as a name, a price or a date. They stay with it when it moves.": "Les informations propres à cet objet, comme un nom, un prix ou une date. Elles le suivent quand il bouge."
 }

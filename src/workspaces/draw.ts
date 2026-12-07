@@ -687,7 +687,7 @@ function deviceList(all: boolean) {
     + deviceGroups(state.prefs, all).map(([g, list]) => `<p class="devgrp">${g}</p><div class="devgrid">${list.map(([id, nm]) => `<button role="menuitem" data-device="${id}" title="${nm}">${glyph(id, 'ico devico')}<span>${nm}</span></button>`).join('')}</div>`).join('');
 }
 function deviceButton() {
-  return `<div class="menuwrap"><button class="tool press" data-act="menu-devices" data-tool-like="device" aria-haspopup="menu" aria-expanded="false" title="${esc(t('Add a router, switch or any other device, place, vehicle, marker or flow icon (P; R draws a router)'))}">${glyph(ui.device)}<span data-devname>${esc(t('Devices'))}</span></button>
+  return `<div class="menuwrap"><button class="tool press" data-act="menu-devices" data-tool-like="device" aria-haspopup="menu" aria-expanded="false" title="${esc((state.prefs.packNetwork === 'on' ? t('Add a router, switch or any other device, place, vehicle, marker or flow icon (P; R draws a router)') : t('Add a device, place, vehicle, marker or icon (P)')))}">${glyph(ui.device)}<span data-devname>${esc(t('Devices'))}</span></button>
     <div class="menu devmenu" role="menu" data-menu="devices" hidden>${deviceList(false)}</div></div>`;
 }
 function refreshDeviceButton() {
@@ -1141,7 +1141,8 @@ function onKey(e: KeyboardEvent) {
   if (document.querySelector('.drawapp .menu:not([hidden]), .menu.open, [role="menu"]:not([hidden])')) return;
   const tool = TOOLS.find(x => x.key === e.key.toLowerCase());
   /* the radio link is the Network engineering pack's, like its button */
-  if (tool && !(tool.id === 'wireless' && state.prefs.packNetwork !== 'on')) { e.preventDefault(); setTool(tool.id); }
+  /* routers and radio links are the Network pack's: without it their keys do nothing */
+  if (tool && !((tool.id === 'wireless' || tool.id === 'router') && state.prefs.packNetwork !== 'on')) { e.preventDefault(); setTool(tool.id); }
   if (e.key === '[') ui.width = Math.max(1, ui.width - 1);
   if (e.key === ']') ui.width = Math.min(12, ui.width + 1);
 }
@@ -1304,7 +1305,7 @@ function keysSheet() {
   const row = (k: string, what: string) => `<tr><th><kbd>${esc(k)}</kbd></th><td>${esc(what)}</td></tr>`;
   const wrap = document.createElement('div'); wrap.className = 'dialog-wrap';
   wrap.innerHTML = `<div class="dialog keysdlg" role="dialog" aria-modal="true" aria-label="${esc(t('Keys'))}"><h2>${esc(t('Keys'))}</h2><div class="keycols">
-    <table><caption>${esc(t('Tools'))}</caption>${TOOLS.map(x => row(x.key.toUpperCase(), x.label)).join('')}${row('P', t('Device or icon'))}</table>
+    <table><caption>${esc(t('Tools'))}</caption>${TOOLS.filter(x => state.prefs.packNetwork === 'on' || (x.id !== 'router' && x.id !== 'wireless')).map(x => row(x.key.toUpperCase(), x.label)).join('')}${row('P', t('Device or icon'))}</table>
     <table><caption>${esc(t('Working'))}</caption>${row('Ctrl+A', t('Select everything'))}${row(t('Arrow keys'), t('Nudge (Shift: more)'))}${row('Ctrl+C / X / V', t('Copy, cut, paste'))}${row('Ctrl+Z / Y', t('Undo, redo'))}${row('Delete', t('Remove the selection'))}${row('[ / ]', t('Thinner, thicker pen'))}${row('Tab', t('Next item'))}${row('Esc', t('Stop, pick nothing'))}</table>
     <table><caption>${esc(t('Arrange and find'))}</caption>${row('Ctrl+] / Ctrl+[', t('Bring to front, send to back'))}${row('Ctrl+2 / Ctrl+3', t('Lock, hide'))}${row('Ctrl+Alt+2 / 3', t('Unlock all, show all'))}${row('Ctrl+F', t('Find in the drawing'))}${row('Shift+2', t('Zoom to the selection'))}${row('Shift+1', t('Show the whole page'))}${row('?', t('These keys'))}</table>
   </div><div class="row"><span class="grow"></span><button class="secondary press" data-x>${esc(t('Close'))}</button></div></div>`;
@@ -1371,7 +1372,7 @@ function panel() {
       <label class="frow">${esc(t('Shape'))} <select data-f="shape">${(['box', 'circle', 'router', 'server', 'switch', 'cloud'] as Shape[]).filter(s => !NETWORK_SHAPES.includes(s) || state.prefs.packNetwork === 'on' || box.shape === s).map(s => `<option value="${s}" ${box.shape === s ? 'selected' : ''}>${SHAPE_NAME[s]}</option>`).join('')}</select></label>
       <div class="frow">${esc(t('Colour'))} ${sw(box.color)}</div>
       <label class="frow" title="${esc(t('Clicking this box goes to that page: when presenting, and in the saved PDF'))}">${esc(t('Goes to page'))} <input data-f="go" type="number" min="1" max="${controller.current(docId()).pageCount}" step="1" value="${box.go ?? ''}" placeholder="${esc(t('none'))}" style="width:72px"></label>
-      <h3>${esc(t('Fields'))}</h3><p class="hint">${esc(t('Facts that belong to this object: interfaces, addresses, part numbers. They stay with it when it moves.'))}</p>
+      <h3>${esc(t('Fields'))}</h3><p class="hint">${esc((state.prefs.packNetwork === 'on' ? t('Facts that belong to this object: interfaces, addresses, part numbers. They stay with it when it moves.') : t('Facts that belong to this object, such as a name, a price or a date. They stay with it when it moves.')))}</p>
       <div class="fields">${rows.map(([k, v], i) => `<div class="field"><input data-pk="${i}" value="${esc(k)}" aria-label="${esc(t('Field name'))}"><input data-pv="${i}" value="${esc(v)}" aria-label="${esc(t('Field value'))}"><button class="iconbtn" data-pdel="${i}" aria-label="${esc(t('Remove field'))}">${icons.close}</button></div>`).join('')}</div>
       <button class="secondary press" data-padd>${esc(t('Add field'))}</button>${lockRow(box.lock)}</section>`;
   } else if (table) {
