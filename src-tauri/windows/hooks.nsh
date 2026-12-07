@@ -100,6 +100,21 @@ Var PdfbrickCardWnd
       System::Call 'user32::ShowWindow(p $PdfbrickCardWnd, i 8)'
     ${Loop}
     Pop $0
+  ${Else}
+    ; silent, passive and update runs (/S, /P, /UPDATE) have nobody to ask: with PDFBrick open they change nothing and
+    ; stop, with the exit code deployment tools know as "busy, try again later" (1618)
+    Push $0
+    nsis_tauri_utils::FindProcessCurrentUser "${MAINBINARYNAME}.exe"
+    Pop $0
+    ${If} $0 = 0
+      ${If} ${Silent}
+        !insertmacro WriteErrorToConsole "PDFBrick is open. Close it, then run this again to ${verb}."
+      ${EndIf}
+      SetErrorLevel 1618
+      Pop $0
+      Quit
+    ${EndIf}
+    Pop $0
   ${EndIf}
 !macroend
 
