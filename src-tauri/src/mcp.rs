@@ -145,7 +145,7 @@ static FOLDERS: std::sync::OnceLock<Vec<PathBuf>> = std::sync::OnceLock::new();
 fn folders() -> &'static [PathBuf] { FOLDERS.get().map(Vec::as_slice).unwrap_or(&[]) }
 
 /// A resolved path as it is usually written (C:\a.pdf, not \\?\C:\a.pdf); a very long one keeps the form it needs.
-fn usual(p: &std::path::Path) -> String {
+pub(crate) fn usual(p: &std::path::Path) -> String {
     let s = p.to_string_lossy().into_owned();
     if !cfg!(windows) || s.len() >= 250 { return s; }
     if let Some(r) = s.strip_prefix(r"\\?\UNC\") { format!(r"\\{r}") } else { s.strip_prefix(r"\\?\").map(String::from).unwrap_or(s) }

@@ -121,12 +121,14 @@ async function openSiteFolder(): Promise<SiteCtx | null> {
     if (!files.length) return null;
     const top = (files[0].webkitRelativePath || files[0].name).split('/')[0];
     site = { name: top, files: new Map(), changed: new Set() };
-    let total = 0;
+    let total = 0, left = 0;
     for (const f of files) {
       const rel = (f.webkitRelativePath || f.name).split('/').slice(1).join('/');
-      if (!rel || rel.split('/').some(x => x.startsWith('.') || x === 'node_modules') || total + f.size > 200_000_000) continue;
+      if (!rel || rel.split('/').some(x => x.startsWith('.') || x === 'node_modules')) continue;
+      if (total + f.size > S.MAX_BYTES || site.files.size >= S.MAX_FILES) { left++; continue; }
       total += f.size; site.files.set(rel, new Uint8Array(await f.arrayBuffer()));
     }
+    if (left) toast(tn(left, '{n} file of the folder was left out (too large, or not readable).', '{n} files of the folder were left out (too large, or not readable).'), 'bad');
   }
   const pages = S.pagesOf(site);
   if (!pages.length) {
@@ -464,9 +466,16 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
         const { ask } = await import('../app/form');
         if (!await ask(t('That folder already has web pages. Save the site there anyway? Pages with the same name are replaced.'))) return false;
       }
-      site!.dir = dir;
+      site!.dir = dir; site!.disk = there?.site.disk ?? new Map();
       for (const k of site!.files.keys()) site!.changed.add(k);
     }
+    try {
+      const other = await S!.changedOutside(site!);
+      if (other.length) {
+        const { ask } = await import('../app/form');
+        if (!await ask(t('Changed in the folder since the site was opened here: {names}. Save over them?', { names: other.slice(0, 6).join(', ') + (other.length > 6 ? '…' : '') }))) return false;
+      }
+    } catch (e) { toast(t('Not saved: {reason}', { reason: String((e as Error)?.message ?? e) }), 'bad'); return false; }
     try { const n = await S!.writeSite(site!); toast(n ? tn(n, 'Saved {n} file of {site}.', 'Saved {n} files of {site}.', { site: site!.name }) : t('Nothing to save.')); return true; }
     catch (e) { toast(t('Not saved: {reason}', { reason: String((e as Error)?.message ?? e) }), 'bad'); return false; }
   }
@@ -478,7 +487,8 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
       try { await S!.openInBrowser(site, ctx!.rel); } catch (e) { toast(String((e as Error)?.message ?? e), 'bad'); }
       return;
     }
-    if (!S!.preview(site, ctx!.rel, site.name)) toast(t('The browser blocked the new tab. Allow pop-ups for PDFBrick and try again.'), 'bad');
+    if (S!.preview(site, ctx!.rel, site.name, { missing: name => t('{name} is not in the site.', { name }), back: t('Back') })) { if (S!.hasScripts(site)) toast(t('The preview leaves out the site’s scripts. Download the site and open it from its folder to see them run.')); }
+    else toast(t('The browser blocked the new tab. Allow pop-ups for PDFBrick and try again.'), 'bad');
   }
 
   /** The Pages tab: each page (the one shown marked), and adding, renaming or taking one away. */
@@ -877,6 +887,7 @@ function checkWords(f: Finding): string {
     case 'motion-reduce': return t('Movement keeps going for people who ask their computer for less: add a reduced motion rule');
     case 'alt': return t('A picture without a description for people who cannot see it (Settings ▸ Alternative text)');
     case 'name': return t('A button or link with no words: say what it does');
+    case 'off': return t('{px} px of this are cut off at the left edge of the screen', v);
     case 'wide': return t('The page is {px} px wider than the screen: it scrolls sideways', v);
     case 'h1': return Number(v.n) ? t('{n} main headings: one per page is clearer', v) : t('No main heading: one big heading says what the page is');
     case 'levels': return t('Headings skip a level ({from} then {to})', v);

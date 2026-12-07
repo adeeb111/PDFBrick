@@ -11001,5 +11001,9 @@
   },
   "Create": "إنشاء",
   "From this phone": "من هذا الهاتف",
-  "Main": "الرئيسية"
+  "Main": "الرئيسية",
+  "Changed in the folder since the site was opened here: {names}. Save over them?": "تغيّرت في المجلد منذ فتح الموقع هنا: {names}. هل تريد الحفظ فوقها؟",
+  "The preview leaves out the site’s scripts. Download the site and open it from its folder to see them run.": "تستبعد المعاينة نصوص الموقع البرمجية. نزّل الموقع وافتحه من مجلده لتراها تعمل.",
+  "{name} is not in the site.": "{name} غير موجود في الموقع.",
+  "{px} px of this are cut off at the left edge of the screen": "{px} بكسل من هذا مقطوعة عند الحافة اليسرى للشاشة"
 }

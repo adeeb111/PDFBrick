@@ -56,6 +56,8 @@ export const mimeOf = (name: string) => MIME[(name.split('.').pop() ?? '').toLow
 export class Assets {
   private by = new Map<string, { name: string; path: string; bytes: Uint8Array }[]>();
   private urls = new Map<string, string>();
+  /** `whole`: every file has its whole path (a site's folder), so a picture is found only where the page says it is. */
+  constructor(private whole = false) {}
   /** A file added again (changed since) takes the place of the one before. */
   add(f: { name: string; path?: string; bytes: Uint8Array }) {
     const k = base(plain(f.name)), path = plain(f.path ?? f.name), list = (this.by.get(k) ?? []).filter(x => x.path !== path);
@@ -67,7 +69,8 @@ export class Assets {
    *  chosen without their folders cannot be told apart, so neither is guessed). */
   find(p: string) {
     const want = plain(p), list = this.by.get(base(want)); if (!list?.length) return null;
-    return list.find(x => x.path.endsWith(want) || want.endsWith(`/${x.path}`) || x.path === want) ?? (list.length === 1 ? list[0] : null);
+    const exact = list.find(x => x.path === want.replace(/^\/+/, '')); if (exact || this.whole) return exact ?? null;
+    return list.find(x => x.path.endsWith(`/${want}`) || want.endsWith(`/${x.path}`)) ?? (list.length === 1 ? list[0] : null);
   }
   /** The file as an address the editing view may load (data: only). */
   url(p: string): string | null {

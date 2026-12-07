@@ -9351,5 +9351,9 @@
   },
   "Create": "Crear",
   "From this phone": "Desde este teléfono",
-  "Main": "Principal"
+  "Main": "Principal",
+  "Changed in the folder since the site was opened here: {names}. Save over them?": "Cambiados en la carpeta desde que se abrió el sitio aquí: {names}. ¿Guardar encima?",
+  "The preview leaves out the site’s scripts. Download the site and open it from its folder to see them run.": "La vista previa deja fuera los scripts del sitio. Descarga el sitio y ábrelo desde su carpeta para verlos funcionar.",
+  "{name} is not in the site.": "{name} no está en el sitio.",
+  "{px} px of this are cut off at the left edge of the screen": "{px} px de esto quedan cortados en el borde izquierdo de la pantalla"
 }
