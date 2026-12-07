@@ -4,7 +4,7 @@
 import { esc, toast } from './dom';
 import { state, controller, decks as DECKS } from './state';
 import * as DRAW from '../draw/store';
-import { t } from '../i18n/i18n';
+import { t, tn } from '../i18n/i18n';
 
 export type Thing =
   | { kind: 'table'; rows: string[][]; name: string; /** where it is: the Simulator opens it there */ docId?: string; page?: number }
@@ -38,8 +38,8 @@ export function destinations(x: Thing): Dest[] {
     { id: 'sim', label: t('Simulator'), hint: t('Try other numbers; totals follow'), icon: I.sim, run: async () => { (await import('../workspaces/simulate')).simulateTable(x.rows, x.name, x.docId, x.page); await inspect('simulator'); } },
     { id: 'doc', label: t('Write document'), hint: t('A new document with this table'), icon: I.doc, run: async () => { await (await import('../office/newfile')).newDocument(undefined, `<h1>${escH(x.name)}</h1>${tableHtml(x.rows)}`, `${x.name}.pdf`); } },
     { id: 'slide', label: t('Slide'), hint: t('A slide with this table'), icon: I.slides, run: async () => {
-      const { uid } = await import('../draw/model'), c = Math.max(1, ...x.rows.map(r => r.length));
-      await (await import('../office/newfile')).newPresentation([{ boxes: [], texts: [], notes: [], links: [], ink: [], pics: [], covers: [], tables: [{ id: uid('TB:'), x: 60, y: 110, cols: Array.from({ length: c }, () => 840 / c), rows: x.rows.slice(0, 14).map(r => [...r]), header: true, fs: 14 }], frames: [{ id: uid('TF:'), ph: 'title', x: 60, y: 36, w: 840, h: 56, html: `<p data-style="title" style="font-size:32px;margin:0;color:#16181D">${escH(x.name)}</p>` }] }], undefined, `${x.name}.pdf`);
+      const { uid } = await import('../draw/model'), { tableSlides } = await import('../office/convert-docs');
+      await (await import('../office/newfile')).newPresentation(tableSlides(x.name, x.rows, uid), undefined, `${x.name}.pdf`);
     } },
     { id: 'web', label: t('Web page'), hint: t('A page in Web Studio with this table'), icon: I.web, run: async () => {
       const page = `<!DOCTYPE html>\n<html lang="en">\n<head>\n  <meta charset="utf-8">\n  <meta name="viewport" content="width=device-width, initial-scale=1">\n  <title>${escH(x.name)}</title>\n  <style>\n    body { margin: 0 auto; max-width: 960px; padding: 48px 24px; font-family: system-ui, sans-serif; line-height: 1.6; color: #1d1d1f; }\n    table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }\n    th, td { border-bottom: 1px solid #e5e5ea; padding: 10px 12px; text-align: left; }\n    th { font-weight: 600; }\n    .scroll { overflow-x: auto; }\n  </style>\n</head>\n<body>\n  <h1>${escH(x.name)}</h1>\n  <div class="scroll">${tableHtml(x.rows).replace(' border="1" style="border-collapse:collapse;width:100%"', '')}</div>\n</body>\n</html>\n`;
@@ -63,6 +63,8 @@ export function destinations(x: Thing): Dest[] {
     const parts = C.outline(html, name);
     if (!parts.length) { toast(t('There are no words to make slides from.'), 'bad'); return; }
     await (await import('../office/newfile')).newPresentation(C.slidesFrom(parts, name, () => uid('TF:')), undefined, `${name}.pdf`);
+    const pics = (html.match(/<img\b/gi) ?? []).length;
+    if (pics) toast(tn(pics, '{n} picture was not put on the slides.', '{n} pictures were not put on the slides.'));
   };
   if (x.kind === 'html') return [
     { id: 'doc', label: t('Write document'), hint: t('To finish, print or save as Word'), icon: I.doc, run: async () => { await (await import('../office/newfile')).newDocument(undefined, `<h1>${escH(x.name)}</h1>${x.html}`, `${x.name}.pdf`); } },

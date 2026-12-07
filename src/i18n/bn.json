@@ -8805,5 +8805,9 @@
   "Changed in the folder since the site was opened here: {names}. Save over them?": "সাইটটি এখানে খোলার পর ফোল্ডারে বদলেছে: {names}। এগুলোর ওপর সংরক্ষণ করবেন?",
   "The preview leaves out the site’s scripts. Download the site and open it from its folder to see them run.": "প্রিভিউতে সাইটের স্ক্রিপ্ট বাদ থাকে। সেগুলো চলতে দেখতে সাইটটি ডাউনলোড করে তার ফোল্ডার থেকে খুলুন।",
   "{name} is not in the site.": "{name} সাইটে নেই।",
-  "{px} px of this are cut off at the left edge of the screen": "এর {px} px পর্দার বাঁ প্রান্তে কেটে গেছে"
+  "{px} px of this are cut off at the left edge of the screen": "এর {px} px পর্দার বাঁ প্রান্তে কেটে গেছে",
+  "{n} picture was not put on the slides.|{n} pictures were not put on the slides.": {
+    "one": "{n}টি ছবি স্লাইডে রাখা হয়নি।",
+    "other": "{n}টি ছবি স্লাইডে রাখা হয়নি।"
+  }
 }

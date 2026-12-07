@@ -6948,6 +6948,7 @@
   "{n} picture saved inside the page|{n} pictures saved inside the page",
   "{n} picture that could not be read ({names})|{n} pictures that could not be read ({names})",
   "{n} picture under 300 dpi for print|{n} pictures under 300 dpi for print",
+  "{n} picture was not put on the slides.|{n} pictures were not put on the slides.",
   "{n} pictures in EMF, TIFF or other formats this does not read",
   "{n} piece of text under the marks|{n} pieces of text under the marks",
   "{n} place changed since this list was made, so it was left as it is.|{n} places changed since this list was made, so they were left as they are.",

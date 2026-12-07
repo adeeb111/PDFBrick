@@ -8,7 +8,20 @@ import { BASE_CSS, LOOK, lookCss } from '../web/sections';
 
 type T = (s: string) => string;
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
-const href = (n: Piece) => esc(n.href?.trim() || '#');
+/** Where a part goes, as the person typed it: a web page (www.x.org gets https://), an email address, a phone number, a page
+ *  of the site or a place in this one. Anything else (javascript:, data:, file:) goes nowhere. */
+export function linkOf(typed: string | undefined): string {
+  /* (a browser ignores control characters and line ends in an address, so they are taken out before looking) */
+  const u = (typed ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim();
+  if (!u) return '#';
+  if (/^[^\s@/:]+@[^\s@/:]+\.[^\s@/:]+$/.test(u)) return `mailto:${u}`;
+  if (/^www\./i.test(u)) return `https://${u}`;
+  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(u)?.[1].toLowerCase();
+  /* ("localhost:3000" and "x.org:8080/a" are addresses, not schemes) */
+  if (scheme && /^[^/:]+:\d+(?:[/?#]|$)/.test(u) && !/^(tel|sms)$/.test(scheme)) return `http://${u}`;
+  return !scheme || /^(https?|mailto|tel|sms)$/.test(scheme) ? u : '#';
+}
+const href = (n: Piece) => esc(linkOf(n.href));
 /** a grey picture spot, stretched to the drawn size (its width and height keep the shape), to be replaced by a real
  *  picture; a PNG, since the page editor takes no SVG pictures (they can carry scripts) */
 const SPOT = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGN48+Y9AAWPAsgZErxQAAAAAElFTkSuQmCC';
@@ -94,6 +107,8 @@ ${body}
 const ART_CSS = `.art { position: relative; max-width: var(--w); margin: 0 auto; }
 .art > img { display: block; width: 100%; height: auto; }
 .art-hit { position: absolute; display: block; border-radius: 6px; }
+/* (on a small screen the drawing shrinks and its links with it: a finger still gets a spot it can hit) */
+@media (pointer: coarse) { .art-hit::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); } }
 .art-hit:hover { background: color-mix(in srgb, var(--site-accent, #a6321f) 10%, transparent); }
 .art-hit:focus-visible { outline: 2px solid var(--site-accent, #a6321f); outline-offset: 2px; }
 .art-words { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; margin: 0; }
