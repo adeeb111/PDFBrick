@@ -253,6 +253,8 @@ Var PdfbrickCardWnd
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.png\shell\PDFBrick.convert"
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.jpg\shell\PDFBrick.convert"
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.jpeg\shell\PDFBrick.convert"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.html\shell\PDFBrick.studio"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.htm\shell\PDFBrick.studio"
 !macroend
 
 ; The lists of files and folders PDFBrick keeps (the full path of every file opened, the folders added to search and

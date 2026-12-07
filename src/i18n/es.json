@@ -2268,7 +2268,6 @@
   "Open two PDFs (or use Time Machine to compare with an earlier version of this one).": "Abre dos PDF (o usa la Máquina del tiempo para compararlo con una versión anterior de este).",
   "Open {name}": "Abrir {name}",
   "Open {name} to go to page {n}.": "Abre {name} para ir a la página {n}.",
-  "Open, Combine and Convert to PDF with PDFBrick. Windows 11 shows them under Show more options.": "Abrir, Combinar y Convertir a PDF con PDFBrick. Windows 11 los muestra en Mostrar más opciones.",
   "Opened": "Abierto",
   "Opened a new document with the packets. Keep writing around them.": "Se abrió un documento nuevo con los paquetes. Sigue escribiendo alrededor de ellos.",
   "Opened as": "Abierto como",
@@ -7724,5 +7723,8 @@
     "one": "Esta página usa {n} archivo junto a ella ({names}). Añádelo para ver la página tal como es.",
     "many": "Esta página usa {n} archivos junto a ella ({names}). Añádelos para ver la página tal como es.",
     "other": "Esta página usa {n} archivos junto a ella ({names}). Añádelos para ver la página tal como es."
-  }
+  },
+  "Add folder…": "Añadir carpeta…",
+  "Open, Combine, Convert to PDF and Edit web pages with PDFBrick. Windows 11 shows them under Show more options.": "Abrir, Combinar, Convertir a PDF y Editar páginas web con PDFBrick. Windows 11 los muestra en Mostrar más opciones.",
+  "Web Studio edits one page at a time: {name} is open.": "Web Studio edita una página a la vez: {name} está abierta."
 }

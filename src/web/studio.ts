@@ -56,12 +56,22 @@ function start(el: HTMLElement) {
   };
 }
 
+/** A web page opened from Explorer's right-click menu (Edit with PDFBrick Web Studio): Save writes back into it. */
+export async function editFile(f: { name: string; bytes: Uint8Array; path?: string; stamp?: string }) {
+  const page = await pageOf(f); if (page) await openStudio(page);
+}
+
 /** An .html file chosen by the person (the desktop app's own dialog, so Save can write it back). */
 async function pickPage(): Promise<Page | null> {
   const native = await import('../app/native');
   let files: { name: string; bytes: Uint8Array; path?: string; stamp?: string }[] | null = await native.pickNative(false);
   if (files === null) files = await (await import('../app/actions')).pickFiles('.html,.htm', false);
   const f = files?.[0]; if (!f) return null;
+  return pageOf(f);
+}
+
+/** A web page file made ready for editing; null (said why) when it is not one or is too large. */
+async function pageOf(f: { name: string; bytes: Uint8Array; path?: string; stamp?: string }): Promise<Page | null> {
   if (!/\.html?$/i.test(f.name)) { toast(t('Web Studio opens web pages (.html). Open other files from the start screen.'), 'bad'); return null; }
   if (f.bytes.length > 8_000_000) { toast(t('This page is too large to edit here (over 8 MB).'), 'bad'); return null; }
   const { readText } = await import('../formats/registry');
@@ -175,7 +185,7 @@ async function edit(el: HTMLElement, page: Page) {
     filesBar.hidden = !missing.length;
     if (!missing.length) return;
     const names = missing.slice(0, 3).map(p => p.split('/').pop()).join(', ') + (missing.length > 3 ? '…' : '');
-    filesBar.innerHTML = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h6l2 2h8v10H4z"/></svg><span>${esc(tn(missing.length, 'This page uses {n} file beside it ({names}). Add it to see the page as it looks.', 'This page uses {n} files beside it ({names}). Add them to see the page as it looks.', { names }))}</span><button class="secondary press" data-w="assets">${esc(t('Add files…'))}</button><button class="rb press" data-w="nofiles" aria-label="${esc(t('Not now'))}" title="${esc(t('Not now'))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>`;
+    filesBar.innerHTML = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h6l2 2h8v10H4z"/></svg><span>${esc(tn(missing.length, 'This page uses {n} file beside it ({names}). Add it to see the page as it looks.', 'This page uses {n} files beside it ({names}). Add them to see the page as it looks.', { names }))}</span><button class="secondary press" data-w="assets">${esc(t('Add files…'))}</button>${'__TAURI_INTERNALS__' in window ? '' : `<button class="secondary press" data-w="folder">${esc(t('Add folder…'))}</button>`/* (the app's own dialog gives each file's folder already) */}<button class="rb press" data-w="nofiles" aria-label="${esc(t('Not now'))}" title="${esc(t('Not now'))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>`;
   };
   paintFiles();
   /** Puts the added files into the editing view: the style sheets (with what they point to), and each picture or
@@ -195,6 +205,12 @@ async function edit(el: HTMLElement, page: Page) {
         const src = String(c.get('src') ?? ''), el = c.getEl() as HTMLImageElement | undefined; if (!el || !local(src)) return;
         const u = assets.url(src); if (u && el.getAttribute('src') !== u) el.setAttribute('src', u);
       });
+      /* a video stays a quiet box while the page is edited (nothing plays); its picture before it plays is shown on it */
+      for (const box of doc.querySelectorAll<HTMLElement>('pb-keep[data-kind=video]')) {
+        const v = original.keeps[Number(box.getAttribute('data-pb-keep'))], poster = v?.attrs.find(x => x.name === 'poster')?.value ?? '';
+        const u = local(poster) ? assets.url(poster) : null, bg = u ? `url("${u}") center / cover no-repeat` : '';
+        if (box.style.background !== bg && (bg || box.style.background)) { box.style.background = bg; box.style.minHeight = bg ? '160px' : ''; }
+      }
       /* (in the view only: the editor's own record of the page keeps each address, and that is what is saved) */
       for (const e of doc.querySelectorAll<HTMLElement>('[src],[poster]')) for (const k of ['src', 'poster']) {
         const v = e.getAttribute(k); if (!v || !local(v)) continue;
@@ -205,16 +221,43 @@ async function edit(el: HTMLElement, page: Page) {
   const watch = new MutationObserver(() => fixFrame());
   const startWatching = () => { const doc = editor.Canvas.getDocument(); if (doc) watch.observe(doc.documentElement, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['src', 'poster', 'srcset'] }); };
   startWatching();
-  async function addAssets() {
-    const native = await import('../app/native');
-    let files: { name: string; bytes: Uint8Array; path?: string }[] | null = await native.pickNative(true);
-    if (files === null) files = await (await import('../app/actions')).pickFiles('', true);
-    if (!files?.length) return;
-    for (const f of files) { if (assets.bytes + f.bytes.length > 60_000_000) { toast(t('That is more than 60 MB of files: the rest were left out.'), 'bad'); break; } assets.add(f); }
+  async function addAssets(folder = false) {
+    if (folder) { const got = await pickFolder(); if (!got.length) return; }
+    else {
+      const native = await import('../app/native');
+      let files: { name: string; bytes: Uint8Array; path?: string }[] | null = await native.pickNative(true);
+      if (files === null) files = await (await import('../app/actions')).pickFiles('', true);
+      if (!files?.length) return;
+      for (const f of files) { if (assets.bytes + f.bytes.length > 60_000_000) { toast(t('That is more than 60 MB of files: the rest were left out.'), 'bad'); break; } assets.add(f); }
+    }
     css = need.sheets.map(p => { const text = assets.text(p); return text === null ? '' : withFiles(text, p, assets); }).join('\n');
     fixFrame(); paintFiles();
     const left = wantedNow().filter(p => !assets.find(p)).length;
     toast(left ? tn(left, '{n} file the page uses is still missing.', '{n} files the page uses are still missing.') : t('The page shows with its own files now.'));
+  }
+  /** The page's folder chosen in the browser: only the files the page uses are read from it, each with its folder in
+   *  its path (two pictures named logo.png in different folders are told apart). Style sheets first, then what they
+   *  use too. */
+  function pickFolder(): Promise<File[]> {
+    return new Promise(done => {
+      const input = document.createElement('input');
+      input.type = 'file'; input.multiple = true; (input as HTMLInputElement & { webkitdirectory: boolean }).webkitdirectory = true;
+      input.addEventListener('cancel', () => done([]));
+      input.onchange = async () => {
+        const all = [...input.files ?? []], took: File[] = [];
+        const nameOf = (p: string) => (p.split('/').pop() ?? p).toLowerCase();
+        for (let round = 0; round < 4; round++) {
+          const names = new Set(wantedNow().filter(p => !assets.find(p)).map(nameOf));
+          const these = all.filter(f => !took.includes(f) && names.has(f.name.toLowerCase())); if (!these.length) break;
+          for (const f of these) {
+            if (assets.bytes + f.size > 60_000_000) { toast(t('That is more than 60 MB of files: the rest were left out.'), 'bad'); done(took); return; }
+            assets.add({ name: f.name, path: f.webkitRelativePath || f.name, bytes: new Uint8Array(await f.arrayBuffer()) }); took.push(f);
+          }
+        }
+        done(took);
+      };
+      input.click();
+    });
   }
   unsavedElsewhere.add(unsaved);
 
@@ -336,6 +379,7 @@ async function edit(el: HTMLElement, page: Page) {
     if (w === 'save' || w === 'saveas') await save(w === 'saveas');
     if (w === 'code') code();
     if (w === 'assets') await addAssets();
+    if (w === 'folder') await addAssets(true);
     if (w === 'nofiles') filesBar.hidden = true;
     if (w === 'doc') {
       let src: string; try { src = output(); } catch { return; }

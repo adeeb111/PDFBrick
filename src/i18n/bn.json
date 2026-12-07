@@ -2212,7 +2212,6 @@
   "Open two PDFs (or use Time Machine to compare with an earlier version of this one).": "দুটি PDF খুলুন (বা এটির আগের কোনো সংস্করণের সঙ্গে তুলনা করতে টাইম মেশিন ব্যবহার করুন)।",
   "Open {name}": "{name} খুলুন",
   "Open {name} to go to page {n}.": "পৃষ্ঠা {n}-এ যেতে {name} খুলুন।",
-  "Open, Combine and Convert to PDF with PDFBrick. Windows 11 shows them under Show more options.": "PDFBrick দিয়ে খুলুন, একত্র করুন ও PDF-এ রূপান্তর করুন। Windows 11 এগুলো Show more options-এর নিচে দেখায়।",
   "Opened": "খোলা হয়েছে",
   "Opened a new document with the packets. Keep writing around them.": "প্যাকেটগুলোসহ একটি নতুন ডকুমেন্ট খোলা হয়েছে। এগুলোর চারপাশে লেখা চালিয়ে যান।",
   "Opened as": "যা হিসেবে খোলা হয়েছে",
@@ -7270,5 +7269,8 @@
   "This page uses {n} file beside it ({names}). Add it to see the page as it looks.|This page uses {n} files beside it ({names}). Add them to see the page as it looks.": {
     "one": "পেজটি পাশে থাকা {n}টি ফাইল ব্যবহার করে ({names})। পেজটি যেমন দেখায় তেমন দেখতে সেগুলো যোগ করুন।",
     "other": "পেজটি পাশে থাকা {n}টি ফাইল ব্যবহার করে ({names})। পেজটি যেমন দেখায় তেমন দেখতে সেগুলো যোগ করুন।"
-  }
+  },
+  "Add folder…": "ফোল্ডার যোগ করুন…",
+  "Open, Combine, Convert to PDF and Edit web pages with PDFBrick. Windows 11 shows them under Show more options.": "PDFBrick দিয়ে খুলুন, একত্র করুন, PDF-এ রূপান্তর করুন এবং ওয়েব পেজ সম্পাদনা করুন। Windows 11-এ এগুলো «আরও বিকল্প দেখান»-এর নিচে থাকে।",
+  "Web Studio edits one page at a time: {name} is open.": "Web Studio একবারে একটি পেজ সম্পাদনা করে: {name} খোলা আছে।"
 }
