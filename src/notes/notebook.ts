@@ -462,9 +462,10 @@ export async function notesRow(host: HTMLElement) {
   if (!host.isConnected) return;
   const count = (b: Notebook) => b.sections.reduce((n, s2) => n + s2.pages.length, 0);
   const ico = '<svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h11a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6z"/><path d="M6 3v18M4 7h4M4 12h4M4 17h4M11 8h5M11 12h5"/></svg>';
-  host.innerHTML = `<div class="rhead"><span>${esc(t('Notes'))}</span><span class="rhead-acts"><button class="lnk" data-nb-new>${esc(t('New notebook'))}</button><button class="lnk" data-nb-import title="${esc(t('From PDFBrick, Evernote, OneNote (as Word), Notion, Obsidian, Joplin, Google Keep, Markdown'))}">${esc(t('Import notes'))}</button></span></div>
+  host.innerHTML = `<div class="rhead"><h2>${esc(t('Notes'))}</h2><span class="rhead-acts"><button class="lnk" data-nb-new>${esc(t('New notebook'))}</button><button class="lnk" data-nb-import title="${esc(t('From PDFBrick, Evernote, OneNote (as Word), Notion, Obsidian, Joplin, Google Keep, Markdown'))}">${esc(t('Import notes'))}</button></span></div>
     ${list.map(b => `<button class="ritem" data-nb="${esc(b.id)}">${ico}<span class="rname">${esc(b.name)}</span><span class="rwhen">${esc(tn(count(b), '{n} page', '{n} pages'))} · ${esc(new Date(b.at).toLocaleDateString(locale()))}</span></button>`).join('')}`;
-  host.hidden = false;
+  /* the Notes tile starts a notebook, so the row only shows once there is one to go back to */
+  host.hidden = !list.length;
   host.onclick = async e => {
     const tg = e.target as HTMLElement;
     if (tg.closest('[data-nb-import]')) { await importFromApps(); return; }

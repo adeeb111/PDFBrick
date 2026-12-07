@@ -233,7 +233,7 @@
 /* a document reads as the file wrote it, whatever the app's language: left to right, each paragraph taking the
    direction of its own first letters (an Arabic paragraph runs right to left) */
 .ork-frame :is(p, li, h1, h2, h3, h4, h5, h6, td, th, div) { unicode-bidi: plaintext; }
-.ork-frame { direction: ltr; position: relative; color: #16181D; font-size: 11px; line-height: 1.15; overflow-wrap: break-word; caret-color: #A6321F; font-family: "Calibri", "Noto Sans", "Noto Sans Bengali", "Noto Sans Arabic", "Noto Sans Devanagari", "Noto Sans Mono", "Noto Serif"; }
+.ork-frame { direction: ltr; position: relative; color: #16181D; font-size: 11px; line-height: 1.15; overflow-wrap: break-word; caret-color: #2457C5; font-family: "Calibri", "Noto Sans", "Noto Sans Bengali", "Noto Sans Arabic", "Noto Sans Devanagari", "Noto Sans Mono", "Noto Serif"; }
 .ork-frame p, .ork-frame h1, .ork-frame h2, .ork-frame h3 { margin: 0 0 8px; font-weight: 400; }
 .ork-frame ul, .ork-frame ol { margin: 0 0 8px; padding-inline-start: 24px; }
 .ork-frame li { margin: 0; }
@@ -492,7 +492,7 @@
 .grows { top: 0; width: 46px; }
 .ch, .rh { position: absolute; background: #F3F4F6; color: #5B6270; font-size: 11px; text-align: center; border-inline-end: 1px solid #DDE1E6; border-bottom: 1px solid #DDE1E6; user-select: none; cursor: default; }
 .ch { top: 0; height: 24px; } .rh { inset-inline-start: 0; width: 46px; height: 24px; }
-.ch.on, .rh.on { background: #F6E9E4; color: #A6321F; font-weight: 600; }
+.ch.on, .rh.on { background: var(--accent-tint); color: var(--ink); font-weight: 600; }
 .ch i { position: absolute; inset-inline-end: -3px; top: 0; bottom: 0; width: 6px; cursor: col-resize; }
 .cell { position: absolute; height: 24px; padding: 0 4px; border-inline-end: 1px solid #EEF0F3; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; pointer-events: none; }
 .cell.err { color: #E5484D; }
@@ -504,7 +504,7 @@
 .vprompt b { display: block; margin-bottom: 2px; }
 .fbtn { position: absolute; z-index: 2; width: 16px; height: 16px; padding: 0; display: grid; place-items: center; border: 1px solid #C9CED6; border-radius: 3px; background: #fff; color: #5B6270; cursor: pointer; }
 @media (hover: hover) { .fbtn:hover { border-color: #8E95A1; color: #16181D; } }
-.fbtn.on { background: #F6E9E4; border-color: #A6321F; color: #A6321F; }
+.fbtn.on { background: var(--accent-tint); border-color: var(--ink); color: var(--ink); }
 .fmenu { width: 260px; max-height: min(460px, calc(100vh - 16px)); display: flex; flex-direction: column; padding: 6px; z-index: 1000; }
 .fmenu > button { text-align: start; }
 .fmenu hr { border: 0; border-top: 1px solid #E4E7EC; margin: 4px 0; width: 100%; }
@@ -513,15 +513,15 @@
 .fmenu .fmore { font-size: 12px; color: #5B6270; margin: 0 6px 6px; }
 .fmenu .fbtns { display: flex; gap: 6px; justify-content: flex-end; }
 .fmenu .fbtns button { flex: 0 0 auto; width: auto; padding: 6px 16px; border-radius: 6px; justify-content: center; }
-.fmenu .fbtns .primary { background: #A6321F; color: #fff; }
+.fmenu .fbtns .primary { background: var(--accent); color: var(--on-accent); }
 @media (hover: hover) { .fmenu .fbtns .primary:hover { background: #8E2A1A; } }
 .fmenu .fbtns .secondary { border: 1px solid #C9CED6; background: #fff; }
 .cell.frozen { z-index: 2; background: #fff; }
 .cell.frozen.fedge { border-bottom: 2px solid #B8C0CC; }
 .cell.frozen.fcol { border-inline-end: 2px solid #B8C0CC; }
 .cell.frozen.corner { z-index: 3; }
-.gsel { position: absolute; z-index: 2; border: 2px solid #A6321F; background: rgb(166 50 31 / .06); pointer-events: none; }
-.cedit { position: absolute; z-index: 4; height: 24px; padding: 0 3px; border: 2px solid #A6321F; background: #fff; color: #16181D; font: inherit; outline: none; box-shadow: 0 2px 8px rgb(0 0 0 / .15); }
+.gsel { position: absolute; z-index: 2; border: 2px solid #2457C5; background: rgb(36 87 197 / .07); pointer-events: none; }
+.cedit { position: absolute; z-index: 4; height: 24px; padding: 0 3px; border: 2px solid #2457C5; background: #fff; color: #16181D; font: inherit; outline: none; box-shadow: 0 2px 8px rgb(0 0 0 / .15); }
 .tabsbar { display: flex; align-items: center; gap: 4px; padding: 4px 10px; border-top: 1px solid var(--line); background: var(--bg); }
 .stabs { display: flex; gap: 2px; }
 .stab { padding: 4px 12px; border: 1px solid transparent; border-radius: 0 0 6px 6px; background: none; color: var(--text-2); font: inherit; font-size: 13px; cursor: pointer; }
@@ -531,28 +531,39 @@
 
 /* ---------- start screen: quiet, one grid, nothing animates but the press ---------- */
 .start { flex: 1; overflow: auto; background: var(--bg); display: flex; justify-content: center; }
-.startin { width: min(760px, 100% - 48px); margin-block: auto; padding: 40px 0; display: flex; flex-direction: column; gap: 36px; }
-.brandblock { text-align: center; display: flex; flex-direction: column; align-items: center; }
-.brandblock .mark { width: 72px; height: 72px; }
-.brandblock h1 { margin: 14px 0 0; font-size: calc(26px * var(--ui-scale)); font-weight: 650; letter-spacing: -0.01em; }
-.brandblock .tag { margin: 4px 0 0; font-size: calc(16px * var(--ui-scale)); font-weight: 560; }
-.brandblock .sub { margin: 6px 0 0; color: var(--muted); }
-.startin .tiles { display: grid; gap: 8px; width: fit-content; max-width: 100%; margin-inline: auto; }
-/* the tiles in groups: a quiet label over each row (no boxes around them: the row itself is the group) */
-.stgroup { display: grid; gap: 2px; }
-.stglabel { margin: 0; font-size: calc(12.5px * var(--ui-scale)); font-weight: 500; color: var(--muted); padding-inline-start: 2px; }
-.strow { display: flex; flex-wrap: wrap; gap: 8px 2px; }
-.strow .stwrap { width: 76px; }
-.stile { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 6px 0; border: 0; background: none; border-radius: 10px; color: var(--text); transition: transform 160ms var(--ease-out); }
-.stile:active { transform: scale(.97); }
-.stwrap { position: relative; }
-.stwrap .stile { width: 100%; }
-.stwrap .hint-q { position: absolute; top: -3px; inset-inline-start: calc(50% + 24px); background: var(--bg); }
-.stile .tic { width: 64px; height: 64px; border-radius: 16px; display: grid; place-items: center; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); color: var(--text-2); transition: background-color 150ms ease; }
-.stile .tic .ico { width: 30px; height: 30px; stroke-width: 1.6; }
-@media (hover: hover) and (pointer: fine) { .stile:hover .tic { background: var(--hover); } }
-.stile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.recent { border-top: 1px solid var(--line); padding-top: 14px; display: flex; flex-direction: column; }
+/* the start screen (UI redesign 1.1): a title, one row of tiles, then Recent beside Your files; quiet, nothing moves */
+.startin { width: min(1000px, 100% - 64px); padding: 48px 0 24px; display: flex; flex-direction: column; gap: 36px; }
+.stnew { display: flex; flex-direction: column; gap: 14px; }
+.sthead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.sthead h1 { margin: 0; font-size: calc(20px * var(--ui-scale)); font-weight: 600; letter-spacing: -.01em; }
+.sthelp { width: auto; flex: none; margin: 0; display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; color: var(--text-2); padding: 4px 8px; border-radius: 6px; }
+.sthelp .ico { width: 16px; height: 16px; }
+.startin .tiles { display: flex; flex-direction: column; gap: 10px; }
+.strow { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; }
+.stile { height: 96px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; border: 1px solid var(--line); background: var(--surface); border-radius: 10px; color: var(--text); transition: border-color 120ms ease, transform 120ms var(--ease-out); }
+.stile:active { transform: scale(.98); background: var(--hover); }
+.stile .tic { display: grid; place-items: center; color: var(--text-2); transition: color 120ms ease; }
+.stile .tic .ico { width: 24px; height: 24px; stroke-width: 1.6; }
+@media (hover: hover) and (pointer: fine) { .stile:hover { border-color: var(--field-line); } .stile:hover .tic { color: var(--text); } }
+.stile:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.strest { padding-top: 10px; border-top: 1px solid var(--line); }
+.sthints { margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px 24px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.sthints dt { font-weight: 600; } .sthints dd { margin: 2px 0 0; color: var(--text-2); }
+.stcols { display: flex; flex-wrap: wrap; gap: 32px; }
+.stleft { flex: 999 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
+.stright { flex: 1 1 260px; display: flex; flex-direction: column; gap: 10px; }
+.stcols h2 { margin: 0; font-size: calc(13px * var(--ui-scale)); font-weight: 600; color: var(--text-2); }
+.stcats { display: flex; flex-direction: column; gap: 4px; }
+.stcats:empty { display: none; }
+.stcat { display: flex; flex-direction: column; gap: 6px; padding: 6px 8px; margin: 0 -8px; border: 0; background: none; border-radius: 6px; text-align: start; color: var(--text); }
+.stcatn { display: flex; justify-content: space-between; width: 100%; } .stcatn span:last-child { color: var(--muted); font-variant-numeric: tabular-nums; }
+.stcat .bar { height: 4px; border-radius: 2px; background: var(--track); display: block; } .stcat .bar span { display: block; height: 4px; border-radius: 2px; background: var(--muted); }
+@media (hover: hover) and (pointer: fine) { .stcat:hover { background: var(--hover); } }
+.stfoot { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px 20px; padding: 14px 0 0; border-top: 1px solid var(--line); color: var(--muted); font-size: calc(12px * var(--ui-scale)); }
+.stfoot .lnk { width: auto; margin: 0; border: 0; background: none; color: var(--ink); padding: 2px 4px; border-radius: 4px; display: inline-flex; align-items: center; gap: 6px; }
+.stfoot.over { color: var(--text); }
+.recent { display: flex; flex-direction: column; }
+.recent .rhead h2 { margin: 0; }
 .recent .rhead { display: flex; justify-content: space-between; align-items: center; color: var(--muted); margin-bottom: 4px; }
 .recent .lnk { border: 0; background: none; color: var(--muted); padding: 2px 6px; border-radius: 6px; }
 /* the link beside a heading ("Library" by "Continue reading") is its own width, not the full-width row link */
@@ -562,7 +573,6 @@
 .ritem .ico { color: var(--muted); }
 .ritem .rname { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ritem .rwhen { color: var(--muted); font-variant-numeric: tabular-nums; }
-.dropzone { width: auto; padding: 16px; flex-direction: row; justify-content: center; gap: 8px; color: var(--muted); background: transparent; border-radius: 12px; }
 @media (prefers-reduced-motion: reduce) { .stile, .stile .tic { transition: none; } }
 :root[data-motion="off"] .stile, :root[data-motion="off"] .stile .tic { transition: none; }
 
@@ -754,7 +764,8 @@ body { touch-action: pan-x pan-y; }
   .body:has(> .drawnav) { flex-direction: column; }
   .drawnav { width: auto; border-inline-end: 0; border-bottom: 1px solid var(--line); padding: 4px 0; align-items: center; }
   .startin { width: calc(100% - 32px); padding: 24px 0; gap: 26px; }
-  .startin .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .strow { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .stile { height: 84px; }
   .dialog.wide, .dialog { width: calc(100vw - 24px); max-width: 520px; }
   .status { gap: 10px; font-size: 11px; }
   .storyapp .sbar, .sheetapp .sbar { overflow-x: auto; flex-wrap: nowrap; }
@@ -1264,10 +1275,10 @@ html[data-reading] .viewer { gap: 28px; padding: 24px 0 72px; }
 .viewer.grabbing { cursor: grabbing; }
 .readbar .rzoom .rbtn { padding: 0 6px; }
 .readbar .rzoom .rz { min-width: 52px; justify-content: center; color: var(--text-2); }
-.ribbon .readmode { display: inline-flex; align-items: center; gap: 6px; align-self: center; height: 30px; padding-block: 0 0; padding-inline: 10px 12px; margin-inline-end: 8px; border: 1px solid var(--accent); border-radius: 8px; background: var(--accent); color: var(--on-accent); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; transition: transform 120ms var(--ease-out), background-color 120ms; }
+.ribbon .readmode { display: inline-flex; align-items: center; gap: 6px; align-self: center; height: 30px; padding-block: 0 0; padding-inline: 10px 12px; margin-inline-end: 8px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; transition: transform 120ms var(--ease-out), background-color 120ms; }
 .ribbon .readmode:active { transform: scale(0.97); }
 /* the way back to reading from every tab, so it stands out in the accent, as the reading view's Edit button does (issue #1) */
-@media (hover: hover) { .ribbon .readmode:hover { background: color-mix(in srgb, var(--accent) 88%, black); } }
+@media (hover: hover) and (pointer: fine) { .ribbon .readmode:hover { background: var(--hover); } }
 .ribbon .readmode .ico { width: 16px; height: 16px; }
 .ribbon .readmode[hidden] { display: none; }
 /* the print window: choices on the left, the sheet as it will print on the right */
@@ -2782,7 +2793,7 @@ img.devico, img.myic { object-fit: contain; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
 
 /* Your files (library/files.ts): the start screen's button, and the page of sorted files */
-.stfiles { margin-top: 16px; display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 14px; border-radius: 10px; }
+.stfiles { margin-top: 6px; align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 14px; border-radius: 10px; }
 .stfiles .stfn { color: var(--muted); font-variant-numeric: tabular-nums; }
 .stfiles .stfn:empty { display: none; }
 .stfiles { position: relative; }

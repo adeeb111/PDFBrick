@@ -961,7 +961,6 @@
   "Drawn: {what}.": "已绘制：{what}。",
   "Drone": "无人机",
   "Drop a PDF here": "将 PDF 拖放到此处",
-  "Drop files here to open them. Nothing leaves this PC.": "将文件拖放到此处即可打开。所有内容都不会离开这台电脑。",
   "Drop your PDFs here": "将你的 PDF 拖放到此处",
   "Dropdown field": "下拉字段",
   "Dual-homed site": "双归属站点",
@@ -2630,7 +2629,6 @@
     "other": "已识别 {n} 页。"
   },
   "Read-aloud timer: stopped. It goes on from here next time.": "朗读计时器：已停止。下次将从此处继续。",
-  "Read. Create. Understand. Automate. Publish.": "阅读。创作。理解。自动化。发布。",
   "Readers need the password, or respect the permission limits.": "读者需要密码，或须遵守权限限制。",
   "Reading": "阅读",
   "Reading aids": "阅读辅助",
@@ -6793,9 +6791,6 @@
   "Add folder…": "添加文件夹…",
   "Open, Combine, Convert to PDF and Edit web pages with PDFBrick. Windows 11 shows them under Show more options.": "用 PDFBrick 打开、合并、转换为 PDF 和编辑网页。Windows 11 将它们放在“显示更多选项”下。",
   "Web Studio edits one page at a time: {name} is open.": "Web Studio 一次编辑一个网页：{name} 已打开。",
-  "Workspace": "工作区",
-  "Creative space": "创作区",
-  "Check and automate": "检查与自动化",
   "Website": "网站",
   "Gather values from many invoices, forms and lists into one table": "把许多发票、表单和列表中的数值汇集到一张表中",
   "In {own}; most of this column is in {most}": "币种为 {own}；此列大多为 {most}",
@@ -8161,5 +8156,8 @@
   "then": "然后",
   "yes": "是",
   "your-name": "你的名字",
-  "{n} pages": "{n} 页"
+  "{n} pages": "{n} 页",
+  "Drop files anywhere to open them. Nothing leaves this computer.": "把文件拖到任意位置即可打开。任何内容都不会离开这台电脑。",
+  "Open Your files": "打开你的文件",
+  "What each one does": "各自的用途"
 }

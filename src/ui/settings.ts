@@ -1,6 +1,6 @@
 export interface Prefs {
   theme: 'light' | 'dark' | 'system';
-  accent: 'brick' | 'blue' | 'teal' | 'violet' | 'graphite';
+  accent: 'graphite' | 'blue' | 'teal' | 'violet';
   density: 'comfortable' | 'compact';
   textSize: 100 | 115 | 130;
   motion: 'system' | 'reduced' | 'off';
@@ -37,11 +37,11 @@ export interface Prefs {
 }
 
 const KEY = 'pdfbrick.prefs.v1', MIGRATED = 'pdfbrick.prefs.brick', THEME = 'pdfbrick.theme';
-export const DEFAULT_PREFS: Prefs = { theme: 'light', accent: 'brick', density: 'comfortable', textSize: 100, motion: 'system', pageBackground: 'grey', touch: 'auto', explorerMenu: 'on', lang: 'auto', openPdf: 'read', suggestions: 'on', undoMemory: 'normal', packNetwork: 'off', packDev: 'off', packOffice: 'off', packFinance: 'off', packMaps: 'off', packResearch: 'off', packMedia: 'off', view: 'everyday', viewPacks: {}, aiMode: 'offline', aiProvider: 'anthropic', aiModel: '', aiLocalModel: '', aiLocalUrl: '', aiCustomUrl: '' };
+export const DEFAULT_PREFS: Prefs = { theme: 'light', accent: 'graphite', density: 'comfortable', textSize: 100, motion: 'system', pageBackground: 'grey', touch: 'auto', explorerMenu: 'on', lang: 'auto', openPdf: 'read', suggestions: 'on', undoMemory: 'normal', packNetwork: 'off', packDev: 'off', packOffice: 'off', packFinance: 'off', packMaps: 'off', packResearch: 'off', packMedia: 'off', view: 'everyday', viewPacks: {}, aiMode: 'offline', aiProvider: 'anthropic', aiModel: '', aiLocalModel: '', aiLocalUrl: '', aiCustomUrl: '' };
 
 /** The values each setting may take; a setting not listed here is a string (lang, view). */
 const ALLOWED: Partial<Record<keyof Prefs, readonly unknown[]>> = {
-  theme: ['light', 'dark', 'system'], accent: ['brick', 'blue', 'teal', 'violet', 'graphite'], density: ['comfortable', 'compact'],
+  theme: ['light', 'dark', 'system'], accent: ['graphite', 'blue', 'teal', 'violet'], density: ['comfortable', 'compact'],
   textSize: [100, 115, 130], motion: ['system', 'reduced', 'off'], pageBackground: ['grey', 'white', 'dark'], touch: ['auto', 'on', 'off'],
   openPdf: ['read', 'edit'], undoMemory: ['normal', 'low'],
   aiMode: ['offline', 'local', 'connected'], aiProvider: ['anthropic', 'openai', 'gemini', 'custom'],
@@ -77,12 +77,12 @@ export function loadPrefs(): Prefs {
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) { try { p = cleanPrefs(JSON.parse(raw)); } catch { /* unreadable: the defaults */ } }
-    // once: the old defaults (blue, following the system) become the new ones (brick, light), so the app matches the
+    // once: the old defaults (blue, following the system) become the new ones (graphite, light), so the app matches the
     // website. Only for settings written by a version before the change: savePrefs marks its own, and a first start
     // has nothing to change, so a choice made in this version (Blue, Match Windows) is kept.
     if (!raw) localStorage.setItem(MIGRATED, '1');
     else if (localStorage.getItem(MIGRATED) !== '1') {
-      if (p.accent === 'blue') p.accent = 'brick';
+      if (p.accent === 'blue') p.accent = 'graphite';
       if (p.theme === 'system') p.theme = 'light';
       localStorage.setItem(MIGRATED, '1'); localStorage.setItem(KEY, JSON.stringify(p));
     }
@@ -149,8 +149,8 @@ export const PACKS: { key: 'packNetwork' | 'packDev' | 'packOffice' | 'packFinan
 ];
 
 export const ACCENTS: { v: Prefs['accent']; label: string; hex: string }[] = [
-  { v: 'brick', label: 'Brick', hex: '#A6321F' },   { v: 'blue', label: 'Blue', hex: '#1F5FD6' }, { v: 'teal', label: 'Teal', hex: '#0F7B74' },
-  { v: 'violet', label: 'Violet', hex: '#6B47D6' }, { v: 'graphite', label: 'Graphite', hex: '#3F4652' },
+  { v: 'graphite', label: 'Graphite', hex: '#1B1C1F' }, { v: 'blue', label: 'Blue', hex: '#1F5FD6' }, { v: 'teal', label: 'Teal', hex: '#0F7B74' },
+  { v: 'violet', label: 'Violet', hex: '#6B47D6' },
 ];
 
 /** The Light/Dark switch shared by the phone screens and the tool pages: flips the look, saves it for the website too. */

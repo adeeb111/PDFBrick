@@ -988,7 +988,6 @@
   "Drawn: {what}.": "আঁকা হয়েছে: {what}।",
   "Drone": "ড্রোন",
   "Drop a PDF here": "এখানে একটি PDF ছেড়ে দিন",
-  "Drop files here to open them. Nothing leaves this PC.": "খুলতে ফাইলগুলো এখানে ছেড়ে দিন। এই পিসি থেকে কিছুই বাইরে যায় না।",
   "Drop your PDFs here": "আপনার PDF এখানে ছেড়ে দিন",
   "Dropdown field": "ড্রপডাউন ঘর",
   "Dual-homed site": "দুই সংযোগের সাইট",
@@ -2708,7 +2707,6 @@
     "other": "{n}টি পৃষ্ঠা পড়া হয়েছে।"
   },
   "Read-aloud timer: stopped. It goes on from here next time.": "জোরে পড়ার টাইমার: বন্ধ। পরের বার এখান থেকে চলবে।",
-  "Read. Create. Understand. Automate. Publish.": "পড়ুন। তৈরি করুন। বুঝুন। স্বয়ংক্রিয় করুন। প্রকাশ করুন।",
   "Readers need the password, or respect the permission limits.": "পাঠকদের পাসওয়ার্ড লাগবে, অথবা অনুমতির সীমা মানতে হবে।",
   "Reading": "পড়া",
   "Reading aids": "পড়ার সহায়তা",
@@ -7246,9 +7244,6 @@
   "Add folder…": "ফোল্ডার যোগ করুন…",
   "Open, Combine, Convert to PDF and Edit web pages with PDFBrick. Windows 11 shows them under Show more options.": "PDFBrick দিয়ে খুলুন, একত্র করুন, PDF-এ রূপান্তর করুন এবং ওয়েব পেজ সম্পাদনা করুন। Windows 11-এ এগুলো «আরও বিকল্প দেখান»-এর নিচে থাকে।",
   "Web Studio edits one page at a time: {name} is open.": "Web Studio একবারে একটি পেজ সম্পাদনা করে: {name} খোলা আছে।",
-  "Workspace": "কাজের জায়গা",
-  "Creative space": "সৃজনশীল জায়গা",
-  "Check and automate": "যাচাই ও স্বয়ংক্রিয়",
   "Website": "ওয়েবসাইট",
   "Gather values from many invoices, forms and lists into one table": "অনেক ইনভয়েস, ফর্ম ও তালিকা থেকে মান এক টেবিলে জড়ো করুন",
   "In {own}; most of this column is in {most}": "{own}-এ; এই কলামের বেশিরভাগ {most}-এ",
@@ -8699,5 +8694,8 @@
   "then": "তারপর",
   "yes": "হ্যাঁ",
   "your-name": "তোমার-নাম",
-  "{n} pages": "{n}টি পৃষ্ঠা"
+  "{n} pages": "{n}টি পৃষ্ঠা",
+  "Drop files anywhere to open them. Nothing leaves this computer.": "খুলতে যেকোনো জায়গায় ফাইল ছেড়ে দাও। কিছুই এই কম্পিউটারের বাইরে যায় না।",
+  "Open Your files": "তোমার ফাইল খোলো",
+  "What each one does": "প্রতিটি কী করে"
 }

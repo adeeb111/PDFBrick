@@ -1096,7 +1096,6 @@
   "Drawn: {what}.": "مرسوم: {what}.",
   "Drone": "طائرة مسيّرة",
   "Drop a PDF here": "أفلت ملف PDF هنا",
-  "Drop files here to open them. Nothing leaves this PC.": "أفلت الملفات هنا لفتحها. لا يغادر أي شيء هذا الكمبيوتر.",
   "Drop your PDFs here": "أفلت ملفات PDF هنا",
   "Dropdown field": "حقل قائمة منسدلة",
   "Dual-homed site": "موقع مزدوج الاتصال",
@@ -3020,7 +3019,6 @@
     "other": "قُرئت {n} صفحة."
   },
   "Read-aloud timer: stopped. It goes on from here next time.": "مؤقت القراءة بصوت عالٍ: متوقف. يُستأنف من هنا في المرة القادمة.",
-  "Read. Create. Understand. Automate. Publish.": "اقرأ. أنشئ. افهم. أتمت. انشر.",
   "Readers need the password, or respect the permission limits.": "يحتاج القراء إلى كلمة المرور، أو يلتزمون بحدود الأذونات.",
   "Reading": "القراءة",
   "Reading aids": "أدوات مساعدة على القراءة",
@@ -9058,9 +9056,6 @@
   "Add folder…": "إضافة مجلد…",
   "Open, Combine, Convert to PDF and Edit web pages with PDFBrick. Windows 11 shows them under Show more options.": "الفتح والدمج والتحويل إلى PDF وتحرير صفحات الويب باستخدام PDFBrick. يعرضها Windows 11 ضمن «إظهار المزيد من الخيارات».",
   "Web Studio edits one page at a time: {name} is open.": "يحرّر Web Studio صفحة واحدة في كل مرة: {name} مفتوحة.",
-  "Workspace": "مساحة العمل",
-  "Creative space": "المساحة الإبداعية",
-  "Check and automate": "الفحص والأتمتة",
   "Website": "موقع ويب",
   "Gather values from many invoices, forms and lists into one table": "اجمع القيم من فواتير ونماذج وقوائم كثيرة في جدول واحد",
   "In {own}; most of this column is in {most}": "بعملة {own}؛ ومعظم هذا العمود بعملة {most}",
@@ -10851,5 +10846,8 @@
   "then": "ثم",
   "yes": "نعم",
   "your-name": "اسمك",
-  "{n} pages": "{n} صفحات"
+  "{n} pages": "{n} صفحات",
+  "Drop files anywhere to open them. Nothing leaves this computer.": "أفلت الملفات في أي مكان لفتحها. لا شيء يغادر هذا الحاسوب.",
+  "Open Your files": "افتح ملفاتك",
+  "What each one does": "ما يفعله كل واحد"
 }
