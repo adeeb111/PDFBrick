@@ -152,9 +152,10 @@ async function pptBytes(id: string): Promise<{ bytes: Uint8Array; notes: string[
     /* texts of the slide master or a layout typed here go into the master (once each); a design goes into the
        deck's theme only when one was chosen here (a footer alone leaves the theme as it is) */
     const mt = new Map<string, string>();
-    for (const p of slides) for (const f of p.frames) if (f.src && f.mEdit && !mt.has(f.src)) mt.set(f.src, f.html);
+    for (const p of slides) for (const f of p.frames) if (f.src && f.mEdit && !f.src.startsWith('ppt/diagrams/') && !mt.has(f.src)) mt.set(f.src, f.html);
     const masters = [...mt].map(([src, html]) => ({ src, paras: masterParas(html) }));
-    const told = { lost: 0 }, bytes = (await import('./package')).mergePptx(orig, fresh, pages.map((p, i) => ({ slide: p.slide, changed: changed[i], show: { builds: p.buildEdit, transition: p.trEdit, secs: p.secs }, section: p.section, charts: (p.charts ?? []).map(part => { const f = p.frames.find(x => x.src === part && keptChart(p, x)); return { part, ...(f ? { box: [f.x, f.y, f.w, f.h] as [number, number, number, number] } : {}) }; }) })), pages[0]?.theme?.name ? pages[0].theme : undefined, masters, told);
+    const { boxWords } = await import('./smartart'), smart = (p: DPage) => p.frames.filter(f => f.mEdit && f.src?.startsWith('ppt/diagrams/')).map(f => { const [part, id] = f.src!.split('#'); return { part, id, lines: boxWords(f.html) }; });
+    const told = { lost: 0 }, bytes = (await import('./package')).mergePptx(orig, fresh, pages.map((p, i) => ({ slide: p.slide, changed: changed[i], show: { builds: p.buildEdit, transition: p.trEdit, secs: p.secs }, section: p.section, smart: smart(p), charts: (p.charts ?? []).map(part => { const f = p.frames.find(x => x.src === part && keptChart(p, x)); return { part, ...(f ? { box: [f.x, f.y, f.w, f.h] as [number, number, number, number] } : {}) }; }) })), pages[0]?.theme?.name ? pages[0].theme : undefined, masters, told);
     /* steps that named shapes deleted here (or their lines) went with them, and that is said */
     if (told.lost) notes.push(tn(told.lost, '{n} animation step of something no longer on its slide was left out.', '{n} animation steps of things no longer on their slides were left out.'));
     return { bytes, notes };

@@ -251,7 +251,8 @@ async function drawOnPages(doc: PDFDocument, pages: Map<number, DPage>, layout: 
     // each stroke keeps its own opacity (highlighter 0.35, fading radio arcs, …)
     const states = new Map<number, PDFName>();
     const gs = (alpha: number) => { const a = Math.round(Math.max(0, Math.min(1, alpha)) * 100) / 100; let n = states.get(a); if (!n) { n = page.node.newExtGState(`OrkGS${states.size}`, doc.context.register(doc.context.obj({ Type: 'ExtGState', CA: a, ca: a }))); states.set(a, n); } return n; };
-    const prims = [...toPrims(dp).flatMap(p => (p.t === 'frame' ? layout.frames.get(p.id) ?? [] : [p])), ...(layout.pageArt?.get(i) ?? [])];
+    /* (a slide's box still waiting for its words, Click to add a title, is not drawn) */
+    const prims = [...toPrims(dp).flatMap(p => (p.t === 'frame' ? (/<p\b[^>]*\sdata-prompt=/.test(p.html) ? [] : layout.frames.get(p.id) ?? []) : [p])), ...(layout.pageArt?.get(i) ?? [])];
     const pageFonts = new Map<string, PDFName>();
     const ctxFont = (key: string) => {
       const ef = embedded.get(key);

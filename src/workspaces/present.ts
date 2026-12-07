@@ -11,6 +11,9 @@ import { t } from '../i18n/i18n';
 import { esc } from '../app/dom';
 import type { DPage } from '../draw/model';
 import { hiddenAt } from '../office/pptx-timing';
+import { packageOf } from '../office/origin';
+import { MediaLayer, mediaReader, type MediaWord } from './present-media';
+import { isUnfilled, without as itemsWithout } from '../office/slide-items';
 
 /** The words the speaker has for a page: its sticky notes and what was put on the notes layer (PowerPoint's speaker
  *  notes come in as these). */
@@ -61,7 +64,8 @@ export function present(o: { docId: string; page: number; notes: boolean; presen
   /* (a build whose items were all deleted takes no click) */
   const buildsOf = (p: DPage) => { if (!p.builds) return []; const there = new Set([...p.frames, ...p.pics, ...p.covers, ...p.boxes, ...p.ink].map(x => x.id)); return p.builds.filter(b => [...b.ids, ...(b.out ?? [])].some(id => there.has(id))); };
   const builds = () => buildsOf(drawings.page(o.docId, page));
-  const without = (p: DPage, hide: Set<string>): DPage => (hide.size ? { ...p, frames: p.frames.filter(x => !hide.has(x.id)), pics: p.pics.filter(x => !hide.has(x.id)), covers: p.covers.filter(x => !hide.has(x.id)), boxes: p.boxes.filter(x => !hide.has(x.id)), ink: p.ink.filter(x => !hide.has(x.id)) } : p);
+  /* (nor is a box still waiting for its words part of the show) */
+  const without = (p: DPage, hide: Set<string>): DPage => itemsWithout(p.frames.some(isUnfilled) ? { ...p, frames: p.frames.filter(f => !isUnfilled(f)) } : p, hide);
   const shown = () => without(drawings.page(o.docId, page), hiddenAt(builds(), step));
   const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const from = (dir: string | undefined, d = '100%') => (dir === 'r' ? `translateX(-${d})` : dir === 'u' ? `translateY(${d})` : dir === 'd' ? `translateY(-${d})` : `translateX(${d})`);
@@ -77,7 +81,7 @@ export function present(o: { docId: string; page: number; notes: boolean; presen
     step++;
     over.setAttribute('viewBox', svg.getAttribute('viewBox') ?? '');
     over.innerHTML = toSvg(toPrims(without(p, others), { notes: false, drawing: true }), new Set());
-    const done = () => { if (over.innerHTML) { svg.innerHTML = toSvg(toPrims(shown(), { notes, drawing: true }), new Set()); over.innerHTML = ''; } void tell(); };
+    const done = () => { if (over.innerHTML) { svg.innerHTML = toSvg(toPrims(shown(), { notes, drawing: true }), new Set()); over.innerHTML = ''; } void tell(); void placeMedia(); };
     if (b.out?.length) svg.innerHTML = toSvg(toPrims(without(p, new Set([...hiddenAt(builds(), step), ...b.ids])), { notes, drawing: true }), new Set());
     paintSide();
     if (b.effect === 'appear' || calm()) { done(); return; }
@@ -112,8 +116,23 @@ export function present(o: { docId: string; page: number; notes: boolean; presen
     over.innerHTML = '';
     last = { key, W, H };
     const src = await renderer.page(key, page, k * (devicePixelRatio || 1));
-    if (my === token) { img.src = src; void tell(); paintSide(); }
+    if (my === token) { img.src = src; void tell(); paintSide(); void placeMedia(); }
     return my;
+  }
+  // ---------------------------------------------------------------- video and sound
+  const readMedia = mediaReader(() => packageOf(o.docId));
+  const media = new MediaLayer(stage, { muted: pv, failed: () => say(t('This video or sound is in a format that cannot be played here.')), state: (id, m) => { tellMedia({ type: 'play', id, on: !m.paused, at: m.currentTime }); } });
+  let mediaFor = '';
+  const tellMedia = (m: MediaWord) => { if (channel && !over_) channel.postMessage(m); };
+  /** Those on the slide as it is now (one a click has yet to bring in is not there). */
+  async function placeMedia(again = false) {
+    const my = token, p = shown(); if (!last) return;
+    const items = p.pics.some(q => q.media) ? await readMedia(p, last.W, last.H) : [];
+    if (my !== token || over_) return;
+    const key = `${page}|${items.map(i => i.id).join()}`, fresh = key !== mediaFor; mediaFor = key;
+    media.set(items);
+    if (fresh || again) tellMedia({ type: 'media', items });
+    if (fresh && items.length) say(t('Click the video or sound to play it, or press {p}', { p: 'P' }));
   }
 
   // ---------------------------------------------------------------- presenter view
@@ -143,7 +162,7 @@ export function present(o: { docId: string; page: number; notes: boolean; presen
   }
   /* the audience's screen size: its picture is drawn for that size, so text is sharp on a projector */
   let aud: { w: number; h: number } | null = null, last: { key: string; W: number; H: number } | null = null;
-  if (channel) channel.onmessage = e => { const m = e.data as { type?: string; w?: unknown; h?: unknown }; if (m?.type === 'hello' || m?.type === 'size') { if (typeof m.w === 'number' && typeof m.h === 'number' && m.w > 0 && m.h > 0) aud = { w: Math.min(m.w, 8000), h: Math.min(m.h, 8000) }; void tell(); } };
+  if (channel) channel.onmessage = e => { const m = e.data as { type?: string; w?: unknown; h?: unknown }; if (m?.type === 'hello') void placeMedia(true); if (m?.type === 'silent') { /* (the audience's window may not make a sound yet: this one does) */ const x = media.get(String((m as { id?: unknown }).id)); if (x) x.muted = false; } if (m?.type === 'hello' || m?.type === 'size') { if (typeof m.w === 'number' && typeof m.h === 'number' && m.w > 0 && m.h > 0) aud = { w: Math.min(m.w, 8000), h: Math.min(m.h, 8000) }; void tell(); } };
   async function openAudience() {
     const N = await import('../app/native');
     if (N.isTauri()) { try { const { invoke } = await import('@tauri-apps/api/core'); await invoke('open_audience'); } catch { say(t('The audience window could not be opened.')); } return; }
@@ -228,6 +247,7 @@ export function present(o: { docId: string; page: number; notes: boolean; presen
     /* (in presenter view Tab moves between its buttons: the notes never go to the audience) */
     if (e.key === 'Tab' && !pv) { e.preventDefault(); notes = !notes; void show(); say(notes ? t('Notes shown') : t('Clean screen: notes hidden')); }
     if (e.key.toLowerCase() === 'l') { laser = !laser; dot.hidden = !laser; say(laser ? t('Laser on') : t('Laser off')); }
+    if (e.key.toLowerCase() === 'p' && media.ids.length && !e.ctrlKey && !e.metaKey) { e.preventDefault(); media.toggle(media.ids.find(i => !media.get(i)!.paused) ?? media.ids[0]); }
     if (pv && e.key.toLowerCase() === 'b') { e.preventDefault(); toggleBlack(); }
   };
   const onMove = (e: PointerEvent) => {
@@ -248,6 +268,9 @@ export function present(o: { docId: string; page: number; notes: boolean; presen
     }
     /* in presenter view only the slide itself turns the page */
     if (pv && !(e.target as HTMLElement).closest('.stage')) return;
+    /* a video or sound: played, or held */
+    const hit = document.elementsFromPoint?.(e.clientX, e.clientY).find(x => (x as HTMLElement).dataset?.media && stage.contains(x)) as HTMLElement | undefined;
+    if (hit) { media.toggle(hit.dataset.media!); return; }
     // a box that links to a page goes there; anywhere else turns the page
     const r = stage.getBoundingClientRect(), vb = svg.viewBox.baseVal;
     const x = ((e.clientX - r.left) / r.width) * vb.width, y = ((e.clientY - r.top) / r.height) * vb.height;
@@ -262,7 +285,7 @@ export function present(o: { docId: string; page: number; notes: boolean; presen
   const onResize = () => void show();
 
   function end() {
-    clearTimeout(hudTimer);
+    clearTimeout(hudTimer); media.end();
     if (pv) {
       over_ = true; ++token; leave(); clearInterval(ticker);
       channel?.postMessage({ type: 'end' }); channel?.close();
