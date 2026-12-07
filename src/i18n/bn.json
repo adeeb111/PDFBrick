@@ -7717,5 +7717,20 @@
   "Pen, highlighter, notes and stamps are in Draw.": "কলম, হাইলাইটার, নোট ও স্ট্যাম্প Draw-এ আছে।",
   "Presentation opened.": "প্রেজেন্টেশন খোলা হয়েছে।",
   "Press ? for every key.": "সব কী দেখতে ? চাপুন।",
-  "Run before Print, Share and Save as.": "Print, Share ও Save as-এর আগে চলে।"
+  "Run before Print, Share and Save as.": "Print, Share ও Save as-এর আগে চলে।",
+  "Excalidraw drawing": "Excalidraw আঁকা",
+  "Mermaid flowchart": "Mermaid ফ্লোচার্ট",
+  "OpenDocument spreadsheet": "OpenDocument স্প্রেডশিট",
+  "OpenDocument text": "OpenDocument টেক্সট",
+  "RTF document": "RTF ডকুমেন্ট",
+  "Text file": "টেক্সট ফাইল",
+  "draw.io diagram": "draw.io ডায়াগ্রাম",
+  "it has no cells": "এতে কোনো ঘর নেই",
+  "it holds no diagram": "এতে কোনো ডায়াগ্রাম নেই",
+  "the picture could not be read": "ছবিটি পড়া যায়নি",
+  "{n} item with no match here, drawn as its nearest shape or left out|{n} items with no match here, drawn as their nearest shapes or left out": {
+    "one": "এখানে মিল নেই এমন {n}টি আইটেম, নিকটতম আকারে আঁকা বা বাদ দেওয়া হয়েছে",
+    "other": "এখানে মিল নেই এমন {n}টি আইটেম, নিকটতম আকারে আঁকা বা বাদ দেওয়া হয়েছে"
+  },
+  "{shapes} shapes and {links} lines": "{shapes}টি আকার ও {links}টি রেখা"
 }

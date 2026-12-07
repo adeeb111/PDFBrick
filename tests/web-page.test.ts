@@ -14,11 +14,9 @@ const enc = (s: string) => new TextEncoder().encode(s);
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
 describe('web pages', () => {
-  it('opens .html, .htm, .xhtml, .mhtml and .mht as web pages', () => {
-    for (const n of ['a.html', 'a.HTM', 'a.xhtml', 'a.mhtml', 'a.mht']) {
-      expect(formatOf(n)?.id).toBe('webpage');
-      expect(SPECIAL.test(n)).toBe(true);
-    }
+  it('opens .html, .htm and .xhtml in Web Studio, and saved archives (.mhtml, .mht) as documents', () => {
+    for (const n of ['a.html', 'a.HTM', 'a.xhtml']) { expect(formatOf(n)?.id).toBe('html'); expect(formatOf(n)?.into).toBe('Web Studio'); expect(SPECIAL.test(n)).toBe(false); }
+    for (const n of ['a.mhtml', 'a.mht']) { expect(formatOf(n)?.id).toBe('webpage'); expect(SPECIAL.test(n)).toBe(true); }
     expect(looksLike(formatOf('a.xhtml')!, enc('<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><body>Hi</body></html>'))).toBe(true);
   });
 

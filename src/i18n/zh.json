@@ -7233,5 +7233,19 @@
   "Pen, highlighter, notes and stamps are in Draw.": "笔、荧光笔、便笺和印章都在绘图中。",
   "Presentation opened.": "演示文稿已打开。",
   "Press ? for every key.": "按 ? 查看所有按键。",
-  "Run before Print, Share and Save as.": "在打印、共享和另存为之前运行。"
+  "Run before Print, Share and Save as.": "在打印、共享和另存为之前运行。",
+  "Excalidraw drawing": "Excalidraw 绘图",
+  "Mermaid flowchart": "Mermaid 流程图",
+  "OpenDocument spreadsheet": "OpenDocument 电子表格",
+  "OpenDocument text": "OpenDocument 文本",
+  "RTF document": "RTF 文档",
+  "Text file": "文本文件",
+  "draw.io diagram": "draw.io 图表",
+  "it has no cells": "它没有单元格",
+  "it holds no diagram": "其中没有图表",
+  "the picture could not be read": "无法读取该图片",
+  "{n} item with no match here, drawn as its nearest shape or left out|{n} items with no match here, drawn as their nearest shapes or left out": {
+    "other": "{n} 个项目在此没有对应，已画成最接近的形状或略去"
+  },
+  "{shapes} shapes and {links} lines": "{shapes} 个形状和 {links} 条线"
 }

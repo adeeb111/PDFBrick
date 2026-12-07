@@ -67,6 +67,9 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
     const { isOfficeName, openOffice } = await import('../office/newfile');
     /* a Word, PowerPoint or Excel file from disk keeps its path, so Ctrl+S saves back into it (office/origin.ts) */
     if (isOfficeName(f.name)) { if (!(await openOffice(f === given && givenPath ? { ...f, path: givenPath, stamp: (given as { stamp?: string }).stamp } : f))) failed.add(given); continue; }
+    /* diagrams from other tools, web pages, text and code, RTF, OpenDocument, more picture kinds (formats/open-more.ts) */
+    const More = await import('../formats/open-more');
+    if (More.isMore(f.name, f.bytes)) { if (!(await More.openMore(f === given && givenPath ? { ...f, path: givenPath, stamp: (given as { stamp?: string }).stamp } : f))) failed.add(given); continue; }
     if (/\.vsdx$/i.test(f.name)) {
       try {
         const { readVsdx, visioNotes } = await import('../draw/visio');
