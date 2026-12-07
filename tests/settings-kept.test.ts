@@ -12,6 +12,7 @@ test('every store of names, paths or content can be cleared (PT-495, PT-496)', {
     'pdfbrick.signature': 'sig', 'pdfbrick.workflows': '[]', 'pdfbrick.runlog': '[]', 'pdfbrick.terminal.history': '["cat secret"]', 'pdfbrick.terminal.home': '{}',
     'pdfbrick.terminal.mounts': JSON.stringify([{ name: 'work', path: 'C:/Users/x/Work' }]),
     'pdfbrick.recentFonts': '["Example Sans"]',
+    'pdfbrick.collect.columns': JSON.stringify(['invoice number', 'vendor']),
     'pdfbrick.check.rules': JSON.stringify([{ k: 'contains', v: 'Confidential' }]),
   };
   for (const [k, v] of Object.entries(seed)) localStorage.setItem(k, v);
@@ -24,7 +25,7 @@ test('every store of names, paths or content can be cleared (PT-495, PT-496)', {
   const S = await import('../src/workspaces/settings');
   S.mountSettings(el);
   const ids = [...el.querySelectorAll<HTMLElement>('[data-clear]')].map(b => b.dataset.clear!);
-  expect(ids).toEqual(expect.arrayContaining(['recent', 'pinned', 'reader', 'bricks', 'logo', 'terminal', 'checkrules']));
+  expect(ids).toEqual(expect.arrayContaining(['recent', 'pinned', 'reader', 'bricks', 'logo', 'terminal', 'checkrules', 'collect']));
   const until = async (ok: () => boolean) => { for (let i = 0; i < 200 && !ok(); i++) await new Promise(r => setTimeout(r, 25)); };
   const left = () => Object.keys(seed).filter(k => localStorage.getItem(k) !== null && localStorage.getItem(k) !== '[]');
   for (const id of ids) {

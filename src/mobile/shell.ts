@@ -116,7 +116,7 @@ let pageSizes: { width: number; height: number }[] = [];
 const stopPages = () => { pageSeen?.disconnect(); pageSeen = null; };
 
 /* What a phone's Back closes first, top one first: a sheet or dialog, the page editor, Scan, Sheets, Story, Redact */
-const LAYERS = '.mb-sheetwrap, .dialog-wrap, .mb-ed, .scanapp, .sheetapp, .noteapp, .storyapp, .studio, .redact';
+const LAYERS = '.mb-sheetwrap, .dialog-wrap, .mb-ed, .scanapp, .sheetapp, .noteapp, .storyapp, .studio, .webstudio, .redact';
 const layers = () => [...document.body.children].filter(e => e.matches(LAYERS)) as HTMLElement[];
 /** Off the home screen: a PDF in the viewer, or a part (Write, Draw) open under this layer. */
 const away = () => root.dataset.screen === 'viewer' || state.workspace !== 'home';

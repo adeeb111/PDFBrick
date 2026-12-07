@@ -1,0 +1,166 @@
+// Collect: the values a project's files hold, gathered into one table. Read by rules, without AI: "Label: value" in
+// the text, two-column tables of labels and values, form fields, total rows, and lists (a table with column names
+// over rows). Every value keeps where it came from. Plain code: given each file's text, tables and fields; no page.
+import { readNumber } from './amount';
+import { TOTAL } from './consistency';
+
+/** One file as read: its paragraphs and tables (with the page each is on: 0 for a workbook or a Write document), and
+ *  its form fields. */
+export interface CollectSource {
+  id: string; name: string;
+  paras: { text: string; page: number }[];
+  /** list: a sheet's or CSV's table, read as rows under column names when its first row names them */
+  tables: { rows: string[][]; page: number; where?: string; list?: boolean }[];
+  fields?: { name: string; value: string }[];
+}
+/** A value found: under which label, and where (page, table, field). */
+export interface Found { label: string; key: string; value: string; where: string }
+/** A list: a table of rows under column names (line items, a register, a CSV). */
+export interface List { head: string[]; keys: string[]; rows: string[][]; where: string }
+export interface Harvest { id: string; name: string; pairs: Found[]; lists: List[] }
+
+/* words that mean "total" (not a subtotal) in the languages PDFBrick speaks: one column whatever a file calls it */
+const TOTALS = /^(?:grand total|total(?: amount| due| payable)?|amount due|total général|montant total|importe total|suma total|المجموع|الإجمالي|المبلغ الإجمالي|মোট|সর্বমোট|合计|总计|总额)$/u;
+
+/** A label as compared across files: "Invoice No.", "invoice #", "Inv. number" and "Invoice number" are one; so are
+ *  "P.O. number" and "PO #", and "Grand total", "المجموع" and "合计" (the total). */
+export function keyOf(label: string): string {
+  let k = label.slice(0, 80).normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim()
+    .replace(/[:：.]+$/, '').replace(/\[\d+\]/g, '')
+    /* initials written with dots: p.o. → po */
+    .replace(/\b((?:\p{L}\.){2,})/gu, m => m.replace(/\./g, ''))
+    .replace(/^inv\.?(?= )/, 'invoice')
+    .replace(/(^|\s)(?:#|no\.?|num\.?|nr\.?|nº|n°|নং|رقم)(?=\s|$)/gu, '$1number')
+    .replace(/#/g, ' number ')
+    .replace(/[^\p{L}\p{M}\p{N}%]+/gu, ' ').replace(/\s+/g, ' ').trim();
+  if (TOTALS.test(k)) k = 'total';
+  return k;
+}
+
+const LABEL = '[\\p{L}][\\p{L}\\p{N}\\p{M} .&/#\'’()-]{0,38}?';
+/* "Label: value" from where the line (or the last value) left off: several on a line ("Invoice no: 12  Date: 3 May
+   2026"), a value running to the next label or the end */
+const PAIR = new RegExp(`\\s*(${LABEL})\\s*[:：]\\s*(\\S.*?)(?=\\s{2,}${LABEL}\\s*[:：]|\\s+\\p{Lu}[\\p{Ll}\\p{N}.#'’-]*(?:\\s[\\p{Ll}\\p{N}.#'’-]+){0,3}\\s*[:：]\\s|\\s+\\|\\s+|\\t|$)`, 'uy');
+/* a label is a name for a value, not the start of a sentence ("The reason is: …", "Dear Sir: …", "Note: …") */
+const NOT_FIRST = /^(?:the|a|an|this|that|these|those|i|we|you|he|she|it|they|my|our|your|his|her|their|please|dear|note|notes|warning|caution|important|step|version|re|fw|fwd|mr|mrs|ms|dr|q|a|ps|p\.s)\b/i;
+const NOT_IN = /\b(?:is|are|was|were|be|been|said|says|says|following|because|which|who|will|would|should|can|could|has|have|had|do|does|did)\b/i;
+const isText = (s: string) => !!s.trim() && readNumber(s) === null;
+
+/** The "Label: value" pairs in a paragraph. */
+export function pairsIn(text: string): { label: string; value: string }[] {
+  const out: { label: string; value: string }[] = [];
+  /* (a long run of text is split where it has gaps or separators first; what is still long is a passage, not pairs) */
+  for (const line of text.split(/\n|\s{3,}|\t|\s\|\s|;\s/)) {
+    if (line.length > 400) continue;
+    PAIR.lastIndex = 0;
+    for (let m = PAIR.exec(line); m; m = PAIR.exec(line)) {
+      const label = m[1].trim(), value = m[2].trim().replace(/[;,]$/, '');
+      /* a time (at 10:30), an address (https://), a drive (C:\), a sentence: none of them pairs */
+      if (/(?:^|\s)\d{1,2}$/.test(label) && /^\d{2}\b/.test(value)) continue;
+      if (/^[\\/]/.test(value) || /^(https?|ftp|mailto|file)$/i.test(label) || label.length < 2) continue;
+      if (NOT_FIRST.test(label) || NOT_IN.test(label) || label.split(/\s+/).length > 5) continue;
+      if (!value || value.length > 120 || value.split(/\s+/).length > 12) continue;
+      out.push({ label, value });
+    }
+  }
+  return out;
+}
+
+/* a column name that is an amount: what a list of items has over its numbers */
+const AMOUNT_HEAD = /amount|cost|price|qty|quantity|total|value|sum|hours|rate|fee|\p{Sc}|montant|prix|precio|importe|cantidad|المبلغ|السعر|الكمية|পরিমাণ|দাম|金额|数量|价格|单价/iu;
+
+/** What a table is: a list (names over rows), labels and values side by side, or neither. */
+function tableKind(rows: string[][], sheet = false): 'list' | 'pairs' | 'grid' | null {
+  const body = rows.filter(r => r.some(c => c.trim()));
+  if (!body.length) return null;
+  const cols = Math.max(...body.map(r => r.length));
+  const head = body[0];
+  const headed = head.filter(c => c.trim()).length >= Math.min(2, cols) && head.every(c => !c.trim() || isText(c));
+  const label = (c: string | undefined) => !!c && isText(c) && c.trim().length <= 40;
+  if (cols === 2 && !(sheet && headed && body.length >= 2)) {
+    /* two columns: a list when the first row names them, the second an amount ("Item | Cost"), with numbers below it;
+       otherwise a label beside each value ("Vendor | Acme", "Total | 1,240") */
+    const below = body.slice(1).map(r => r[1] ?? '').filter(c => c.trim());
+    if (headed && body.length >= 2 && AMOUNT_HEAD.test(head[1] ?? '') && below.length && below.filter(c => !isText(c)).length / below.length >= 0.8) return 'list';
+    return body.every(r => label(r[0])) ? 'pairs' : null;
+  }
+  /* four or six columns of label, value, label, value (an invoice's heading box) */
+  if (!sheet && cols % 2 === 0 && cols <= 6 && body.length <= 8 && body.every(r => r.every((c, i) => i % 2 || !c.trim() || label(c))) && !(headed && body.slice(1).some(r => r.some((c, i) => i % 2 === 0 && c.trim() && !isText(c))))) {
+    if (body.some(r => r.some((c, i) => i % 2 === 1 && !isText(c) && c.trim())) || !headed) return 'grid';
+  }
+  return headed && body.length >= 2 ? 'list' : null;
+}
+
+/** Everything a file holds that can go into the table. */
+export function harvest(src: CollectSource): Harvest {
+  const pairs: Found[] = [], lists: List[] = [];
+  const add = (label: string, value: string, where: string) => {
+    const key = keyOf(label); if (!key || !value.trim()) return;
+    /* the first time a label is given is its value (a later "Total" in another table is the same total again) */
+    if (pairs.some(p => p.key === key)) return;
+    pairs.push({ label: label.trim().replace(/[:：]\s*$/, ''), key, value: value.trim(), where });
+  };
+  const at = (page: number) => (page ? `p. ${page}` : '');
+  for (const f of src.fields ?? []) add(f.name.split('.').pop()!.replace(/\[\d+\]/g, '').replace(/[_]+/g, ' '), f.value, 'field');
+  for (const p of src.paras) for (const x of pairsIn(p.text)) add(x.label, x.value, at(p.page));
+  for (const tb of src.tables) {
+    const where = tb.where ?? at(tb.page);
+    const kind = tableKind(tb.rows, tb.list);
+    if (kind === 'pairs') { for (const r of tb.rows) if (r[0]?.trim()) add(r[0], r.slice(1).find(c => c.trim()) ?? '', where); continue; }
+    if (kind === 'grid') { for (const r of tb.rows) for (let i = 0; i + 1 < r.length; i += 2) if (r[i]?.trim()) add(r[i], r[i + 1] ?? '', where); continue; }
+    if (kind !== 'list') continue;
+    const body = tb.rows.filter(r => r.some(c => c.trim()));
+    /* (a column with no name is left out: it could not be matched with another file's) */
+    const head = body[0].map(c => c.trim()), rows: string[][] = [];
+    for (const r of body.slice(1)) {
+      /* a total row is the file's total, not a line of the list */
+      const label = r.find(c => c.trim()) ?? '';
+      if (TOTAL.test(label) && readNumber(label) === null) { const v = [...r].reverse().find(c => readNumber(c) !== null); if (v) add(label, v, where); continue; }
+      rows.push(head.map((_, i) => (r[i] ?? '').trim()));
+    }
+    if (rows.length) lists.push({ head, keys: head.map(h => (h ? keyOf(h) : '')), rows, where });
+  }
+  /* a numbered run of the same label ("Paragraph 1:", "Paragraph 2:" … in a long text) is text, not values; and a file
+     gives at most 80 */
+  const stem = (l: string) => /^(.*\D)\s*\d+$/.exec(l)?.[1].trim().toLowerCase();
+  const runs = new Map<string, number>();
+  for (const p of pairs) { const s = stem(p.label); if (s) runs.set(s, (runs.get(s) ?? 0) + 1); }
+  const kept = pairs.filter(p => (runs.get(stem(p.label) ?? '') ?? 0) < 3).slice(0, 80);
+  return { id: src.id, name: src.name, pairs: kept, lists };
+}
+
+/** A column the person can choose: its label as most files write it, and how many files have it. */
+export interface Column { key: string; label: string; files: number; list: boolean }
+export function columns(all: Harvest[]): Column[] {
+  const by = new Map<string, { labels: Map<string, number>; files: Set<string>; list: boolean }>();
+  const note = (key: string, label: string, file: string, list: boolean) => {
+    const c = by.get(key) ?? { labels: new Map(), files: new Set(), list: false };
+    c.labels.set(label, (c.labels.get(label) ?? 0) + 1); c.files.add(file); c.list ||= list; by.set(key, c);
+  };
+  for (const h of all) {
+    for (const p of h.pairs) note(p.key, p.label, h.id, false);
+    for (const l of h.lists) l.keys.forEach((k, i) => { if (k) note(k, l.head[i], h.id, true); });
+  }
+  return [...by.entries()].map(([key, c]) => ({ key, label: [...c.labels.entries()].sort((a, b) => b[1] - a[1])[0][0], files: c.files.size, list: c.list }))
+    .sort((a, b) => b.files - a.files || Number(a.list) - Number(b.list) || a.label.localeCompare(b.label));
+}
+
+/** One row of the table: its values by column key, where each came from, and the file. */
+export interface Row { file: string; name: string; values: Map<string, string>; where: Map<string, string> }
+/** The table: one row a file; a file with a list in the chosen columns gives a row for each line of it (with the
+ *  file's own values beside each). */
+export function table(all: Harvest[], chosen: string[]): Row[] {
+  const out: Row[] = [];
+  for (const h of all) {
+    const own = new Map<string, string>(), where = new Map<string, string>();
+    for (const p of h.pairs) if (chosen.includes(p.key)) { own.set(p.key, p.value); where.set(p.key, p.where); }
+    const list = h.lists.find(l => l.keys.some(k => chosen.includes(k) && !own.has(k)));
+    if (!list) { out.push({ file: h.id, name: h.name, values: own, where }); continue; }
+    for (const r of list.rows) {
+      const values = new Map(own), w = new Map(where);
+      list.keys.forEach((k, i) => { if (chosen.includes(k) && !values.has(k) && r[i]) { values.set(k, r[i]); w.set(k, list.where); } });
+      out.push({ file: h.id, name: h.name, values, where: w });
+    }
+  }
+  return out;
+}

@@ -30,7 +30,10 @@ PDFBrick ships the packages below (production dependencies, exact versions, from
 | @tauri-apps/plugin-dialog | 2.8.4 | MIT OR Apache-2.0 |
 | @tesseract.js-data/ben | 1.0.0 | MIT |
 | @tesseract.js-data/eng | 1.0.0 | MIT |
+| @types/backbone | 1.4.15 | MIT |
 | @types/dom-webcodecs | 0.1.19 | MIT |
+| @types/jquery | 4.0.1 | MIT |
+| @types/underscore | 1.13.0 | MIT |
 | @types/wicg-file-system-access | 2020.9.8 | MIT |
 | @vue/compiler-core | 3.5.46 | MIT |
 | @vue/compiler-dom | 3.5.46 | MIT |
@@ -44,18 +47,25 @@ PDFBrick ships the packages below (production dependencies, exact versions, from
 | acorn | 8.19.0 | MIT |
 | aria-query | 5.3.1 | Apache-2.0 |
 | axobject-query | 4.1.0 | Apache-2.0 |
+| backbone | 1.4.1 | MIT |
+| backbone-undo | 0.2.6 | MIT |
 | bessel | 1.0.2 | Apache-2.0 |
 | bmp-js | 0.1.0 | MIT |
 | clsx | 2.1.1 | MIT |
+| codemirror | 5.63.0 | MIT |
+| codemirror-formatting | 1.0.0 | MIT |
 | csstype | 3.2.4 | MIT |
 | devalue | 6.0.4 | MIT |
+| entities | 6.0.1 | BSD-2-Clause |
 | esm-env | 1.2.2 | MIT |
 | esrap | 2.4.2 | MIT |
 | estree-walker | 2.0.2 | MIT |
 | fflate | 0.8.3 | MIT |
 | fzstd | 0.1.1 | MIT |
+| grapesjs | 0.22.16 | BSD-3-Clause |
 | harfbuzzjs | 1.6.4 | MIT |
 | highlight.js | 11.12.0 | BSD-3-Clause |
+| html-entities | 1.4.0 | MIT |
 | hyparquet | 1.33.2 | MIT |
 | idb-keyval | 6.3.0 | Apache-2.0 |
 | is-reference | 3.0.3 | MIT |
@@ -69,10 +79,12 @@ PDFBrick ships the packages below (production dependencies, exact versions, from
 | node-forge | 1.4.4 | (BSD-3-Clause OR GPL-2.0) |
 | opencollective-postinstall | 2.0.3 | MIT |
 | pako | 1.0.11 | (MIT AND Zlib) |
+| parse5 | 7.3.0 | MIT |
 | pdf-lib | 1.17.1 | MIT |
 | postal-mime | 4.2.1 | MIT-0 |
 | preact | 10.29.8 | MIT |
 | prettier | 3.10.1 | MIT |
+| promise-polyfill | 8.3.0 | MIT |
 | qrcode-generator | 2.0.4 | MIT |
 | react | 19.3.1 | MIT |
 | react-dom | 19.3.1 | MIT |
@@ -84,6 +96,7 @@ PDFBrick ships the packages below (production dependencies, exact versions, from
 | tesseract.js-core | 7.0.0 | Apache-2.0 |
 | tr46 | 0.0.3 | MIT |
 | tslib | 1.14.1 | 0BSD |
+| underscore | 1.13.8 | MIT |
 | vue | 3.5.46 | MIT |
 | wasm-feature-detect | 1.10.1 | Apache-2.0 |
 | webidl-conversions | 3.0.1 | BSD-2-Clause |

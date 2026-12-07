@@ -512,11 +512,11 @@ export async function useTemplate(which: TemplateId) {
   if (which === 'dashboard') { await dashboard(); toast(t('Dashboard template: change the numbers and the charts follow. Save as › PDF makes the report.')); }
 }
 
-export type TplKind = 'all' | 'Write' | 'Sheets' | 'Slides' | 'Draw';
+export type TplKind = 'all' | 'Write' | 'Sheets' | 'Slides' | 'Draw' | 'Web';
 // made when shown, so the words follow the language chosen (Word, Excel and PowerPoint are names of formats)
-const KINDS = (): [TplKind, string][] => [['all', t('All')], ['Write', 'Word'], ['Sheets', 'Excel'], ['Slides', 'PowerPoint'], ['Draw', t('Diagrams')]];
+const KINDS = (): [TplKind, string][] => [['all', t('All')], ['Write', 'Word'], ['Sheets', 'Excel'], ['Slides', 'PowerPoint'], ['Draw', t('Diagrams')], ['Web', t('Web pages')]];
 /** The editor a template opens in, in the chosen language. */
-const editorName = (w: string) => (w === 'Write' ? t('Write') : w === 'Sheets' ? t('Sheets') : w === 'Slides' ? t('Slides') : w === 'Draw' ? t('Draw') : w);
+const editorName = (w: string) => (w === 'Write' ? t('Write') : w === 'Sheets' ? t('Sheets') : w === 'Slides' ? t('Slides') : w === 'Draw' ? t('Draw') : w === 'Web' ? t('Web Studio') : w);
 let lastKind: TplKind = 'all';
 
 /** The template gallery, drawn into `host`: a row of file kinds (All, Word, Excel, PowerPoint), the view's own
@@ -524,7 +524,7 @@ let lastKind: TplKind = 'all';
  *  students…), then Everyday and Work. "Everything" lists every view's templates. Used on the start screen's Templates
  *  page and in the New menu's dialog. */
 export async function templateGallery(host: HTMLElement, o: { all?: boolean; kind?: TplKind; title?: string; lead?: string; picked?: () => void; focus?: string }) {
-  const [{ VIEW_TEMPLATES, DIAGRAMS, openDiagram }, { state }, { viewOf }] = await Promise.all([import('./templates-views'), import('../app/state'), import('../ui/views')]);
+  const [{ VIEW_TEMPLATES, DIAGRAMS, openDiagram }, { state }, { viewOf }, { TEMPLATES: WEB }] = await Promise.all([import('./templates-views'), import('../app/state'), import('../ui/views'), import('../web/template-list')]);
   // diagrams for everyone, led by the one-click dashboard made from a spreadsheet
   // labels, hints and group names are kept in English in the tables and said in the chosen language when shown
   const general = [{ id: 'dash-data', label: 'Dashboard from your data', hint: 'Pick a spreadsheet or CSV: totals, charts and a top-five table in one click', where: 'Draw' }, ...DIAGRAMS.filter(d => !d.pack).map(d => ({ id: `dg-${d.id}`, label: d.label, hint: d.hint, where: 'Draw' }))];
@@ -540,6 +540,8 @@ export async function templateGallery(host: HTMLElement, o: { all?: boolean; kin
     ...[...new Set(mine.map(t => t.group))].map(g => [g, mine.filter(t => t.group === g)] as const),
     ...(['Everyday', 'Posters and flyers', 'Work'] as const).map(g => [g, TEMPLATES.filter(t => t.group === g && fits(t))] as const),
     [t('Diagrams'), general.filter(fits)] as const,
+    /* web pages (already in the chosen language), opened in Web Studio */
+    [t('Web pages'), WEB().map(w => ({ id: `web-${w.id}`, label: w.name, hint: w.what, where: 'Web' })).filter(fits)] as const,
   ].filter(([, ts]) => ts.length);
   const radios = (cls: string, label: string, opts: [string, string, boolean][]) => `<div class="${cls}" role="radiogroup" aria-label="${label}">${opts.map(([v, l, c]) => `<button role="radio" aria-checked="${c}" tabindex="${c ? 0 : -1}" data-v="${v}">${l}</button>`).join('')}</div>`;
   const kinds = KINDS();
@@ -567,6 +569,7 @@ export async function templateGallery(host: HTMLElement, o: { all?: boolean; kin
     o.picked?.();
     const v = VIEW_TEMPLATES.find(x => x.id === tpl);
     if (tpl === 'dash-data') { void import('./dashboard').then(m => m.dashboardFromFile()); return; }
+    if (tpl.startsWith('web-')) { void import('../web/studio').then(m => m.openStudio({ template: tpl.slice(4) })); return; }
     const dg = !v && tpl.startsWith('dg-') ? DIAGRAMS.find(d => `dg-${d.id}` === tpl) : undefined;
     void (v ? v.make() : dg ? openDiagram(dg.id, dg.label) : useTemplate(tpl as TemplateId));
   };

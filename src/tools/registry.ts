@@ -19,6 +19,8 @@ const t = (d: Omit<ToolDef, 'keywords' | 'needsDocument'> & Partial<Pick<ToolDef
 
 export const TOOLS: ToolDef[] = [
   // Automate
+  t({ id: 'web-studio', label: 'Web Studio', group: 'edit', icon: 'code', keywords: ['html', 'css', 'website', 'web page', 'landing page', 'portfolio', 'menu', 'edit html'], needsDocument: false, load: () => import('./edit/web-studio') }),
+  t({ id: 'collect', label: 'Collect values from files', group: 'automate', icon: 'collect', keywords: ['extract', 'invoices', 'data', 'fields', 'gather', 'spreadsheet', 'summary', 'document intelligence'], needsDocument: false, load: () => import('./automate/collect') }),
   t({ id: 'factory', label: 'Document Factory', group: 'automate', icon: 'factory', keywords: ['mail merge', 'letters', 'invoices', 'certificates', 'labels', 'spreadsheet', 'placeholders', 'fill'], load: () => import('./automate/factory') }),
   t({ id: 'form-studio', label: 'Form Studio', group: 'edit', icon: 'fillable', keywords: ['form', 'fields', 'fillable', 'calculate', 'validation', 'conditional', 'xfdf', 'acroform', 'make form'], load: () => import('./forms/studio') }),
   t({ id: 'fill-many', label: 'Fill forms from a spreadsheet', group: 'automate', icon: 'fillForm', keywords: ['batch fill', 'mail merge form', 'excel to form', 'csv', 'many forms'], load: () => import('./forms/fill-many') }),

@@ -4,6 +4,8 @@ export const CARD: Record<string, string> = {
   'factory': 'One filled PDF for every spreadsheet row.',
   'form-studio': 'Build a form: fields, rules and totals.',
   'fill-many': 'Fill one form for every spreadsheet row.',
+  'web-studio': 'Make or change a web page, visually or as code.',
+  collect: 'Gather values from many files into one table.',
   'form-data': 'Form answers in and out: JSON, CSV, XFDF, FDF.',
   'compare-forms': 'Filled copies side by side, changes first.',
   'workflow': 'Chain tools into steps, run them on many files.',

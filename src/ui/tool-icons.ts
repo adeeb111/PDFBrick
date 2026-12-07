@@ -43,6 +43,8 @@ export const toolIcons: Record<string, string> = {
  "unlock": "<path d=\"M6 11V8a6 6 0 0 1 11-3\"/><path d=\"M5 11h14v10H5z\"/>",
  "shield": "<path d=\"M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z\"/><path d=\"m9 12 2 2 4-4\"/>",
  "table": "<path d=\"M3 4h18v16H3zM3 10h18M3 15h18M10 4v16\"/>",
+ "code": "<path d=\"m8 8-4 4 4 4M16 8l4 4-4 4M14 5l-4 14\"/>",
+ "collect": "<path d=\"M4 4h6v6H4zM4 14h6v6H4zM14 7h6M14 17h6\"/><path d=\"M10 7h4M10 17h4\"/>",
  "clip": "<path d=\"m21 12-8.5 8.5a5 5 0 0 1-7-7L14 5a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 8\"/>",
  "link": "<path d=\"M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1\"/>",
  "compare": "<path d=\"M4 4h7v16H4zM13 4h7v16h-7z\"/>",

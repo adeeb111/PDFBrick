@@ -1,0 +1,61 @@
+// Collect: values from several files gathered into one table, by rules (no AI).
+import { describe, it, expect } from 'vitest';
+import { harvest, columns, table, pairsIn, keyOf, type CollectSource } from '../src/inspect/collect';
+
+const pdf = (id: string, paras: string[], tables: string[][][] = []): CollectSource => ({ id, name: `${id}.pdf`, paras: paras.map(text => ({ text, page: 1 })), tables: tables.map(rows => ({ rows, page: 1 })) });
+
+describe('Collect', () => {
+  it('reads "Label: value" pairs, several on a line, and leaves times and addresses alone', () => {
+    expect(pairsIn('Invoice no: INV-12  Date: 3 May 2026')).toEqual([{ label: 'Invoice no', value: 'INV-12' }, { label: 'Date', value: '3 May 2026' }]);
+    expect(pairsIn('Vendor: Acme Ltd Due date: 1 June 2026')).toEqual([{ label: 'Vendor', value: 'Acme Ltd' }, { label: 'Due date', value: '1 June 2026' }]);
+    expect(pairsIn('Meet at 10:30 at https://example.com')).toEqual([]);
+    expect(keyOf('Invoice No.')).toBe(keyOf('invoice #'));
+    expect(keyOf('Invoice No:')).toBe('invoice number');
+  });
+
+  it('gathers one row a file, with the columns most files have first', () => {
+    const a = harvest(pdf('a', ['Invoice no: 1', 'Vendor: Acme'], [[['Subtotal', '100'], ['Tax', '13'], ['Total', '113']]]));
+    const b = harvest(pdf('b', ['Invoice #: 2', 'Vendor: Brick Co'], [[['Item', 'Cost'], ['Paint', '40'], ['Total', '40']]]));
+    const cols = columns([a, b]);
+    expect(cols.slice(0, 3).map(c => c.key)).toEqual(['invoice number', 'total', 'vendor']);
+    const rows = table([a, b], ['invoice number', 'vendor', 'total']);
+    expect(rows.map(r => [r.name, r.values.get('invoice number'), r.values.get('vendor'), r.values.get('total')])).toEqual([['a.pdf', '1', 'Acme', '113'], ['b.pdf', '2', 'Brick Co', '40']]);
+    expect(rows[0].where.get('vendor')).toBe('p. 1');
+  });
+
+  it('gives a row for each line of a list, with the file’s own values beside each', () => {
+    const h = harvest(pdf('a', ['Invoice no: 7'], [[['Item', 'Qty', 'Amount'], ['Paint', '2', '40.00'], ['Brush', '1', '5.00'], ['Total', '', '45.00']]]));
+    const rows = table([h], ['invoice number', 'item', 'amount']);
+    expect(rows.map(r => [r.values.get('invoice number'), r.values.get('item'), r.values.get('amount')])).toEqual([['7', 'Paint', '40.00'], ['7', 'Brush', '5.00']]);
+    expect(h.pairs.find(p => p.key === 'total')?.value).toBe('45.00');
+  });
+
+  it('reads form fields and a workbook’s list', () => {
+    const f = harvest({ id: 'f', name: 'form.pdf', paras: [], tables: [], fields: [{ name: 'applicant.Full_Name', value: 'Sara K' }] });
+    expect(f.pairs).toMatchObject([{ label: 'Full Name', value: 'Sara K', where: 'field' }]);
+    const w = harvest({ id: 'w', name: 'list.xlsx', paras: [], tables: [{ rows: [['Name', 'City'], ['Ana', 'Ottawa'], ['Bo', 'Dhaka']], page: 0, where: 'Sheet1', list: true }] });
+    expect(table([w], ['name', 'city']).map(r => r.values.get('city'))).toEqual(['Ottawa', 'Dhaka']);
+  });
+
+  it('merges the usual spellings, keeps words whole, and is quick on long labels', () => {
+    expect(new Set(['Invoice No.', 'invoice #', 'Inv. number', 'Invoice Number:'].map(keyOf)).size).toBe(1);
+    expect(keyOf('P.O. Number')).toBe(keyOf('PO #'));
+    expect(['Grand total', 'المجموع', 'মোট', '合计', 'Total due'].map(keyOf)).toEqual(['total', 'total', 'total', 'total', 'total']);
+    expect(keyOf('Subtotal')).toBe('subtotal');
+    expect(keyOf('Teléfono')).toBe('teléfono');
+    expect(keyOf('চালান নং')).toBe('চালান number');
+    const t0 = Date.now(); keyOf(`x${' '.repeat(100_000)}y`); expect(Date.now() - t0).toBeLessThan(100);
+  });
+
+  it('does not take sentences, notes or salutations for values', () => {
+    for (const s of ['The reason is simple: we shipped late', 'Note: bring ID', 'Dear Sir: thanks', 'Step 1: Open the box', 'Open C:\\Users now', 'WARNING: Do not open', 'Mr. Smith said: fine', 'Please note the following: payment is due'])
+      expect(pairsIn(s), s).toEqual([]);
+    expect(pairsIn('Q1: 40  Q2: 50')).toEqual([{ label: 'Q1', value: '40' }, { label: 'Q2', value: '50' }]);
+  });
+
+  it('reads a label-value table and an invoice heading box, and not a numbered run of paragraphs', () => {
+    expect(harvest(pdf('a', [], [[['Name', 'Sara'], ['Invoice no', '12'], ['Amount', '40']]])).pairs.map(p => p.key)).toEqual(['name', 'invoice number', 'amount']);
+    expect(harvest(pdf('b', [], [[['Invoice no', 'INV-1', 'Date', '3 May'], ['Vendor', 'Acme', 'Total', '40']]])).pairs.map(p => `${p.key}=${p.value}`)).toEqual(['invoice number=INV-1', 'date=3 May', 'vendor=Acme', 'total=40']);
+    expect(harvest(pdf('c', Array.from({ length: 20 }, (_, i) => `Paragraph ${i}: the quick fox`))).pairs).toEqual([]);
+  });
+});
