@@ -3,7 +3,7 @@
 // totals before it), and which columns are worked out on each line (an amount that is the quantity times the price).
 // A change to a line is then carried through: its worked-out cells, then every total that counts it, each written the
 // way the table writes its numbers. Nothing here touches the document; the result is a simulation, said to be one.
-import { readNumber } from './amount';
+import { readNumber, sameUnit, type Read } from './amount';
 import { TOTAL } from './consistency';
 
 const SUB = /^\s*(?:sub-?\s?total|subtotal|sous-total|المجموع\s+الفرعي|উপমোট|小计)/iu;
@@ -17,7 +17,17 @@ export interface Model {
   /** columns worked out on each line: column = a × b */
   products: { c: number; a: number; b: number }[];
 }
-const num = (s: string | undefined) => (s == null ? null : readNumber(s));
+/* (each text read once: a table's cells are looked at many times) */
+let read = new Map<string, Read | null>();
+const num = (s: string | undefined): Read | null => {
+  if (s == null) return null;
+  let n = read.get(s);
+  if (n === undefined) { if (read.size > 50_000) read = new Map(); n = readNumber(s); read.set(s, n); }
+  return n;
+};
+/* what a column of amounts, and the two it may be worked out from, are called */
+const AMOUNT = /amount|total|cost|value|extended|sum|montant|importe|coste|valor|المبلغ|الإجمالي|القيمة|পরিমাণ|মোট|মূল্য|金额|总价|合计|小计/iu;
+const FACTOR = /qty|quantit|units?|count|hours?|days?|price|rate|each|per\b|number|no\.|prix|taux|heures|jours|precio|tarifa|horas|días|cantidad|الكمية|السعر|عدد|ساعات|পরিমাণ|দর|দাম|সংখ্যা|ঘণ্টা|数量|单价|价格|小时/iu;
 const close = (x: number, y: number, tol: number) => Math.abs(x - y) <= tol + 1e-9;
 /** half the last digit a number is written with: how far off its own rounding lets it be */
 const half = (s: string) => { const n = num(s); return n ? 0.5 * Math.pow(10, -n.decimals) * n.scale : 0.5; };
@@ -31,20 +41,33 @@ export function model(rows: string[][]): Model {
   const cols = Math.max(0, ...rows.map(r => r.length));
   /* worked-out columns: on every line that has all three, column c is a × b (within c's rounding) */
   const products: Model['products'] = [];
+  const numbers = Array.from({ length: cols }, (_, c) => lines.reduce((n, r) => n + (num(rows[r][c]) ? 1 : 0), 0));
   for (let c = 0; c < cols; c++) for (let a = 0; a < cols; a++) for (let b = a + 1; b < cols; b++) {
     if (a === c || b === c || products.some(p => p.c === c)) continue;
-    const have = lines.filter(r => num(rows[r][a]) && num(rows[r][b]) && num(rows[r][c]));
-    if (have.length < 2) continue;
-    if (have.every(r => close(num(rows[r][a])!.value * num(rows[r][b])!.value, num(rows[r][c])!.value, half(rows[r][c]))) && have.some(r => num(rows[r][a])!.value !== 1 && num(rows[r][b])!.value !== 1)) products.push({ c, a, b });
+    if (numbers[a] < 2 || numbers[b] < 2 || numbers[c] < 2) continue;
+    /* a line tells something when neither side is 0 or 1 (2 × 1 = 2 says nothing). Where the header names the columns
+       (Qty, Price, Amount) one such line is enough; else it takes three, so columns that happen to multiply are not
+       taken for a formula */
+    let all = 0, telling = 0, holds = true;
+    for (const r of lines) {
+      const x = num(rows[r][a]), y = num(rows[r][b]), z = num(rows[r][c]); if (!x || !y || !z) continue;
+      if (!close(x.value * y.value, z.value, half(rows[r][c]))) { holds = false; break; }
+      all++; if (Math.abs(x.value) !== 1 && Math.abs(y.value) !== 1 && x.value && y.value) telling++;
+    }
+    const named = start === 1 && AMOUNT.test(head[c] ?? '') && (FACTOR.test(head[a] ?? '') || FACTOR.test(head[b] ?? ''));
+    if (holds && all >= 2 && telling >= (named ? 1 : 3)) products.push({ c, a, b });
   }
   /* totals: what each adds up, by trying each in turn as the table is read */
   const totals: Model['totals'] = [];
   const g = groups(rows, start, cols, isTotalRow);
+  const units = mixedUnits(rows, start, cols);
   for (const { r, sums } of g) {
     const label = rows[r].find(c => num(c) === null && TOTAL.test(c))?.trim() ?? '';
     const map = new Map<number, Group>();
     for (let c = 0; c < cols; c++) {
       const v = num(rows[r][c]); if (!v) continue;
+      /* amounts in more than one currency or unit are not added: that total is left as written */
+      if (units[c]) continue;
       const tol = half(rows[r][c]) * 6;
       const order: Group[] = SUB.test(label) ? ['since'] : GRAND.test(label) ? ['every', 'totals'] : ['since', 'every', 'totals'];
       const hit = order.find(k => sums[k][c].n >= 1 && close(sums[k][c].sum, v.value, tol));
@@ -54,6 +77,11 @@ export function model(rows: string[][]): Model {
     totals.push({ r, label, cols: map });
   }
   return { start, totals, products };
+}
+
+/** Which columns hold amounts in more than one currency or unit ($ and €, % and £). */
+export function mixedUnits(rows: string[][], start: number, cols: number): boolean[] {
+  return Array.from({ length: cols }, (_, c) => { const seen = new Set<string>(); for (let r = start; r < rows.length; r++) { const u = num(rows[r][c])?.unit; if (u) seen.add(u); } const l = [...seen]; return l.some((u, i) => l.slice(i + 1).some(v => !sameUnit(u, v))); });
 }
 
 /** The running sums as the table is read, at each total row. */
@@ -108,12 +136,12 @@ export function simulate(rows: string[][], edits: Map<string, string>, m: Model 
   }
   /* the totals, in order (a grand total counts the section totals worked out before it) */
   const cols = Math.max(0, ...out.map(r => r.length));
-  const g = groups(out, m.start, cols, r => totalRows.has(r));
+  const g = groups(out, m.start, cols, r => totalRows.has(r)), mixed = mixedUnits(out, m.start, cols);
   for (const t of m.totals) {
     const at = g.find(x => x.r === t.r); if (!at) continue;
     for (const [c, k] of t.cols) {
       if (edits.has(`${t.r},${c}`)) continue;
-      const s = at.sums[k][c]; if (!s.n) continue;
+      const s = at.sums[k][c]; if (!s.n || mixed[c]) continue;
       set(t.r, c, formatLike(s.sum, rows[t.r][c]), 'total');
     }
     /* (the rows after it are summed from what this total now says) */
@@ -143,7 +171,9 @@ export function mentions(pages: { paras: { text: string }[] }[], changed: Change
 /** The table as spreadsheet cells, with the totals and worked-out columns as formulas, so it keeps working in Sheets. */
 export function asFormulas(rows: string[][], m: Model = model(rows)): string[][] {
   const col = (c: number) => { let s = ''; for (let n = c + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s; return s; };
-  const out = rows.map(r => r.map(c => { const n = num(c); return n ? String(n.value) : c; }));
+  /* (amounts in several currencies stay as written: as plain numbers they would look as if they could be added) */
+  const mixed = mixedUnits(rows, m.start, Math.max(0, ...rows.map(r => r.length)));
+  const out = rows.map(r => r.map((c, i) => { const n = num(c); return n && !mixed[i] ? String(n.value) : c; }));
   const totalRows = m.totals.map(t => t.r);
   for (let r = m.start; r < rows.length; r++) if (!totalRows.includes(r)) for (const p of m.products) if (num(rows[r][p.c]) && num(rows[r][p.a]) && num(rows[r][p.b])) out[r][p.c] = `=${col(p.a)}${r + 1}*${col(p.b)}${r + 1}`;
   m.totals.forEach((t, i) => {

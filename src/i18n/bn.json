@@ -8759,5 +8759,44 @@
   "Charts and dashboards": "চার্ট আর ড্যাশবোর্ড",
   "Fewer": "কম",
   "Gather from files": "ফাইল থেকে জড়ো করো",
-  "Tables of records you can link, sort, filter and total without SQL, with their charts and dashboards; gather values from many files into one table. Opens SQLite files.": "রেকর্ডের টেবিল, যা SQL ছাড়াই যুক্ত, সাজানো, ছাঁকা আর যোগ করা যায়, সাথে তাদের চার্ট আর ড্যাশবোর্ড; অনেক ফাইলের মান এক টেবিলে জড়ো করো। SQLite ফাইল খোলে।"
+  "Tables of records you can link, sort, filter and total without SQL, with their charts and dashboards; gather values from many files into one table. Opens SQLite files.": "রেকর্ডের টেবিল, যা SQL ছাড়াই যুক্ত, সাজানো, ছাঁকা আর যোগ করা যায়, সাথে তাদের চার্ট আর ড্যাশবোর্ড; অনেক ফাইলের মান এক টেবিলে জড়ো করো। SQLite ফাইল খোলে।",
+  "A column with more than one currency or unit is not added up.": "একের বেশি মুদ্রা বা একক আছে এমন কলাম যোগ করা হয় না।",
+  "A file can have {n} tests. Remove one first.": "একটি ফাইলে {n}টি পরীক্ষা থাকতে পারে। আগে একটি সরান।",
+  "Could not be read, so their values are as they were: {names}": "পড়া যায়নি, তাই এগুলোর মান আগের মতোই আছে: {names}",
+  "Every value is up to date.": "সব মান হালনাগাদ আছে।",
+  "No totals were found to check": "যাচাই করার মতো কোনো মোট পাওয়া যায়নি",
+  "Show all {n} row|Show all {n} rows": {
+    "one": "সব {n}টি সারি দেখান",
+    "other": "সব {n}টি সারি দেখান"
+  },
+  "Source not found": "উৎস পাওয়া যায়নি",
+  "Tests that cannot be read": "যে পরীক্ষাগুলো পড়া যায় না",
+  "The file has no text to read. Run OCR first.": "ফাইলে পড়ার মতো লেখা নেই। আগে OCR চালান।",
+  "The file has tests in it that cannot be read. Remove this line to go on without them.": "ফাইলে এমন পরীক্ষা আছে যা পড়া যায় না। সেগুলো ছাড়া এগোতে এই লাইনটি সরান।",
+  "The tests of this file could not be run": "এই ফাইলের পরীক্ষাগুলো চালানো যায়নি",
+  "These live values keep what they say: their source is empty now, or is in another project.": "এই লাইভ মানগুলো যা আছে তা-ই থাকছে: এদের উৎস এখন খালি, অথবা অন্য প্রকল্পে আছে।",
+  "This could not be noted in the file": "এটি ফাইলে লিখে রাখা যায়নি",
+  "This file is signed, so going out with failing tests is not noted in it.": "ফাইলটি স্বাক্ষরিত, তাই ব্যর্থ পরীক্ষা নিয়ে পাঠানোর কথা এতে লেখা হয় না।",
+  "This version of PDFBrick does not know this test.": "PDFBrick-এর এই সংস্করণ এই পরীক্ষাটি চেনে না।",
+  "and {n} more|and {n} more": {
+    "one": "এবং আরও {n}টি",
+    "other": "এবং আরও {n}টি"
+  },
+  "{label} is {have}, which cannot be compared with {want}": "{label} হলো {have}, যা {want}-এর সঙ্গে তুলনা করা যায় না",
+  "{n} file was changed since, so it was left as it is. Use Undo in it.|{n} files were changed since, so they were left as they are. Use Undo in each.": {
+    "one": "{n}টি ফাইল পরে বদলানো হয়েছে, তাই যেমন আছে তেমনই রাখা হয়েছে। সেই ফাইলে পূর্বাবস্থা ব্যবহার করুন।",
+    "other": "{n}টি ফাইল পরে বদলানো হয়েছে, তাই যেমন আছে তেমনই রাখা হয়েছে। সেই ফাইলে পূর্বাবস্থা ব্যবহার করুন।"
+  },
+  "{n} live value has no source here: it keeps what it says.|{n} live values have no source here: they keep what they say.": {
+    "one": "{n}টি লাইভ মানের উৎস এখানে নেই: যা আছে তা-ই থাকছে।",
+    "other": "{n}টি লাইভ মানের উৎস এখানে নেই: যা আছে তা-ই থাকছে।"
+  },
+  "{n} more: type to find it|{n} more: type to find them": {
+    "one": "আরও {n}টি: খুঁজতে লিখুন",
+    "other": "আরও {n}টি: খুঁজতে লিখুন"
+  },
+  "{n} place changed since this list was made, so it was left as it is.|{n} places changed since this list was made, so they were left as they are.": {
+    "one": "এই তালিকা তৈরির পর {n}টি জায়গা বদলেছে, তাই যেমন আছে তেমনই রাখা হয়েছে।",
+    "other": "এই তালিকা তৈরির পর {n}টি জায়গা বদলেছে, তাই যেমন আছে তেমনই রাখা হয়েছে।"
+  }
 }

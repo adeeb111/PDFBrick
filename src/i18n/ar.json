@@ -10935,5 +10935,68 @@
   "Charts and dashboards": "المخططات ولوحات المعلومات",
   "Fewer": "أقل",
   "Gather from files": "اجمع من الملفات",
-  "Tables of records you can link, sort, filter and total without SQL, with their charts and dashboards; gather values from many files into one table. Opens SQLite files.": "جداول سجلات يمكنك ربطها وفرزها وتصفيتها وجمعها دون SQL، مع مخططاتها ولوحات معلوماتها؛ اجمع القيم من ملفات كثيرة في جدول واحد. يفتح ملفات SQLite."
+  "Tables of records you can link, sort, filter and total without SQL, with their charts and dashboards; gather values from many files into one table. Opens SQLite files.": "جداول سجلات يمكنك ربطها وفرزها وتصفيتها وجمعها دون SQL، مع مخططاتها ولوحات معلوماتها؛ اجمع القيم من ملفات كثيرة في جدول واحد. يفتح ملفات SQLite.",
+  "A column with more than one currency or unit is not added up.": "لا يُجمع عمود فيه أكثر من عملة أو وحدة.",
+  "A file can have {n} tests. Remove one first.": "يمكن أن يحتوي الملف على {n} اختبار. أزل واحدًا أولًا.",
+  "Could not be read, so their values are as they were: {names}": "تعذرت قراءتها، لذا بقيت قيمها كما كانت: {names}",
+  "Every value is up to date.": "كل القيم محدّثة.",
+  "No totals were found to check": "لم يُعثر على مجاميع للتحقق منها",
+  "Show all {n} row|Show all {n} rows": {
+    "zero": "عرض كل الصفوف ({n})",
+    "one": "عرض الصف",
+    "two": "عرض الصفين",
+    "few": "عرض كل الصفوف ({n})",
+    "many": "عرض كل الصفوف ({n})",
+    "other": "عرض كل الصفوف ({n})"
+  },
+  "Source not found": "لم يُعثر على المصدر",
+  "Tests that cannot be read": "اختبارات لا يمكن قراءتها",
+  "The file has no text to read. Run OCR first.": "لا يحتوي الملف على نص لقراءته. شغّل التعرف الضوئي (OCR) أولًا.",
+  "The file has tests in it that cannot be read. Remove this line to go on without them.": "يحتوي الملف على اختبارات لا يمكن قراءتها. أزل هذا السطر للمتابعة بدونها.",
+  "The tests of this file could not be run": "تعذر تشغيل اختبارات هذا الملف",
+  "These live values keep what they say: their source is empty now, or is in another project.": "تحتفظ هذه القيم الحية بما تعرضه: مصدرها فارغ الآن أو في مشروع آخر.",
+  "This could not be noted in the file": "تعذر تدوين ذلك في الملف",
+  "This file is signed, so going out with failing tests is not noted in it.": "هذا الملف موقَّع، لذا لن يُدوَّن فيه أنه خرج مع اختبارات فاشلة.",
+  "This version of PDFBrick does not know this test.": "لا يعرف هذا الإصدار من PDFBrick هذا الاختبار.",
+  "and {n} more|and {n} more": {
+    "zero": "و{n} أخرى",
+    "one": "وواحد آخر",
+    "two": "واثنان آخران",
+    "few": "و{n} أخرى",
+    "many": "و{n} أخرى",
+    "other": "و{n} أخرى"
+  },
+  "{label} is {have}, which cannot be compared with {want}": "{label} هو {have}، ولا يمكن مقارنته بـ {want}",
+  "{n} file was changed since, so it was left as it is. Use Undo in it.|{n} files were changed since, so they were left as they are. Use Undo in each.": {
+    "zero": "تغيّر {n} ملفًا بعد ذلك، لذا تُركت كما هي. استخدم التراجع في كل منها.",
+    "one": "تغيّر ملف واحد بعد ذلك، لذا تُرك كما هو. استخدم التراجع فيه.",
+    "two": "تغيّر ملفان بعد ذلك، لذا تُركا كما هما. استخدم التراجع في كل منهما.",
+    "few": "تغيّرت {n} ملفات بعد ذلك، لذا تُركت كما هي. استخدم التراجع في كل منها.",
+    "many": "تغيّر {n} ملفًا بعد ذلك، لذا تُركت كما هي. استخدم التراجع في كل منها.",
+    "other": "تغيّر {n} ملفًا بعد ذلك، لذا تُركت كما هي. استخدم التراجع في كل منها."
+  },
+  "{n} live value has no source here: it keeps what it says.|{n} live values have no source here: they keep what they say.": {
+    "zero": "{n} قيمة حية بلا مصدر هنا: تحتفظ بما تعرضه.",
+    "one": "قيمة حية واحدة بلا مصدر هنا: تحتفظ بما تعرضه.",
+    "two": "قيمتان حيتان بلا مصدر هنا: تحتفظان بما تعرضانه.",
+    "few": "{n} قيم حية بلا مصدر هنا: تحتفظ بما تعرضه.",
+    "many": "{n} قيمة حية بلا مصدر هنا: تحتفظ بما تعرضه.",
+    "other": "{n} قيمة حية بلا مصدر هنا: تحتفظ بما تعرضه."
+  },
+  "{n} more: type to find it|{n} more: type to find them": {
+    "zero": "{n} أخرى: اكتب للعثور عليها",
+    "one": "واحدة أخرى: اكتب للعثور عليها",
+    "two": "اثنتان أخريان: اكتب للعثور عليهما",
+    "few": "{n} أخرى: اكتب للعثور عليها",
+    "many": "{n} أخرى: اكتب للعثور عليها",
+    "other": "{n} أخرى: اكتب للعثور عليها"
+  },
+  "{n} place changed since this list was made, so it was left as it is.|{n} places changed since this list was made, so they were left as they are.": {
+    "zero": "تغيّر {n} موضعًا منذ إعداد هذه القائمة، لذا تُركت كما هي.",
+    "one": "تغيّر موضع واحد منذ إعداد هذه القائمة، لذا تُرك كما هو.",
+    "two": "تغيّر موضعان منذ إعداد هذه القائمة، لذا تُركا كما هما.",
+    "few": "تغيّرت {n} مواضع منذ إعداد هذه القائمة، لذا تُركت كما هي.",
+    "many": "تغيّر {n} موضعًا منذ إعداد هذه القائمة، لذا تُركت كما هي.",
+    "other": "تغيّر {n} موضعًا منذ إعداد هذه القائمة، لذا تُركت كما هي."
+  }
 }

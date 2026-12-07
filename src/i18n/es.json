@@ -9303,5 +9303,50 @@
   "Charts and dashboards": "Gráficos y paneles",
   "Fewer": "Menos",
   "Gather from files": "Reunir desde archivos",
-  "Tables of records you can link, sort, filter and total without SQL, with their charts and dashboards; gather values from many files into one table. Opens SQLite files.": "Tablas de registros que puedes vincular, ordenar, filtrar y totalizar sin SQL, con sus gráficos y paneles; reúne valores de muchos archivos en una sola tabla. Abre archivos SQLite."
+  "Tables of records you can link, sort, filter and total without SQL, with their charts and dashboards; gather values from many files into one table. Opens SQLite files.": "Tablas de registros que puedes vincular, ordenar, filtrar y totalizar sin SQL, con sus gráficos y paneles; reúne valores de muchos archivos en una sola tabla. Abre archivos SQLite.",
+  "A column with more than one currency or unit is not added up.": "Una columna con más de una moneda o unidad no se suma.",
+  "A file can have {n} tests. Remove one first.": "Un archivo puede tener {n} pruebas. Quita una primero.",
+  "Could not be read, so their values are as they were: {names}": "No se pudieron leer, así que sus valores siguen como estaban: {names}",
+  "Every value is up to date.": "Todos los valores están al día.",
+  "No totals were found to check": "No se encontraron totales que comprobar",
+  "Show all {n} row|Show all {n} rows": {
+    "one": "Mostrar la fila",
+    "many": "Mostrar las {n} filas",
+    "other": "Mostrar las {n} filas"
+  },
+  "Source not found": "Origen no encontrado",
+  "Tests that cannot be read": "Pruebas que no se pueden leer",
+  "The file has no text to read. Run OCR first.": "El archivo no tiene texto que leer. Ejecuta primero el OCR.",
+  "The file has tests in it that cannot be read. Remove this line to go on without them.": "El archivo contiene pruebas que no se pueden leer. Quita esta línea para seguir sin ellas.",
+  "The tests of this file could not be run": "No se pudieron ejecutar las pruebas de este archivo",
+  "These live values keep what they say: their source is empty now, or is in another project.": "Estos valores vinculados conservan lo que dicen: su origen está vacío ahora o está en otro proyecto.",
+  "This could not be noted in the file": "Esto no se pudo anotar en el archivo",
+  "This file is signed, so going out with failing tests is not noted in it.": "Este archivo está firmado, así que no se anota en él que salió con pruebas fallidas.",
+  "This version of PDFBrick does not know this test.": "Esta versión de PDFBrick no conoce esta prueba.",
+  "and {n} more|and {n} more": {
+    "one": "y {n} más",
+    "many": "y {n} más",
+    "other": "y {n} más"
+  },
+  "{label} is {have}, which cannot be compared with {want}": "{label} es {have}, que no se puede comparar con {want}",
+  "{n} file was changed since, so it was left as it is. Use Undo in it.|{n} files were changed since, so they were left as they are. Use Undo in each.": {
+    "one": "{n} archivo se cambió después, así que se dejó como está. Usa Deshacer en él.",
+    "many": "{n} archivos se cambiaron después, así que se dejaron como están. Usa Deshacer en cada uno.",
+    "other": "{n} archivos se cambiaron después, así que se dejaron como están. Usa Deshacer en cada uno."
+  },
+  "{n} live value has no source here: it keeps what it says.|{n} live values have no source here: they keep what they say.": {
+    "one": "{n} valor vinculado no tiene origen aquí: conserva lo que dice.",
+    "many": "{n} valores vinculados no tienen origen aquí: conservan lo que dicen.",
+    "other": "{n} valores vinculados no tienen origen aquí: conservan lo que dicen."
+  },
+  "{n} more: type to find it|{n} more: type to find them": {
+    "one": "{n} más: escribe para encontrarlo",
+    "many": "{n} más: escribe para encontrarlos",
+    "other": "{n} más: escribe para encontrarlos"
+  },
+  "{n} place changed since this list was made, so it was left as it is.|{n} places changed since this list was made, so they were left as they are.": {
+    "one": "{n} lugar cambió desde que se hizo esta lista, así que se dejó como está.",
+    "many": "{n} lugares cambiaron desde que se hizo esta lista, así que se dejaron como están.",
+    "other": "{n} lugares cambiaron desde que se hizo esta lista, así que se dejaron como están."
+  }
 }

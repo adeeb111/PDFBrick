@@ -7,22 +7,32 @@ import { t, tn } from '../i18n/i18n';
 
 const lives = (ed: Editor) => (ed.getWrapper()?.find('[data-live]') ?? []) as Component[];
 
-/** Checks the page's live values and, when some changed, shows the bar that updates them. */
+/** Checks the page's live values and, when some changed, shows the bar that updates them. One whose source cannot be
+ *  found keeps what it says, and the bar says how many there are. */
 export async function checkLive(ed: Editor, bar: HTMLElement) {
-  const list = lives(ed); if (!list.length) return;
   const F = await import('../app/fusion');
-  const changes: { c: Component; now: string }[] = [];
-  for (const c of list) {
-    const now = await F.nowOf(String(c.getAttributes()['data-live'] ?? ''));
-    if (now != null && now !== (c.getEl()?.textContent ?? '')) changes.push({ c, now });
-  }
-  if (!changes.length) return;
+  const look = async () => {
+    const changes: { c: Component; attr: string; was: string; now: string }[] = [];
+    let missing = 0;
+    for (const c of lives(ed)) {
+      const attr = String(c.getAttributes()['data-live'] ?? ''), was = c.getEl()?.textContent ?? '', now = await F.nowOf(attr);
+      if (!now) missing++; else if (now !== was) changes.push({ c, attr, was, now });
+    }
+    return { changes, missing };
+  };
+  const { changes, missing } = await look();
+  if (!changes.length && !missing) return;
   bar.hidden = false;
-  bar.innerHTML = `<span role="status">${esc(tn(changes.length, '{n} value in this page changed in its source.', '{n} values in this page changed in their sources.'))}</span><button class="primary press" data-lv="up">${esc(t('Update'))}</button><button class="secondary press" data-lv="no">${esc(t('Not now'))}</button>`;
-  bar.onclick = e => {
+  const lost = missing ? tn(missing, '{n} live value has no source here: it keeps what it says.', '{n} live values have no source here: they keep what they say.') : '';
+  bar.innerHTML = `<span role="status">${esc([changes.length ? tn(changes.length, '{n} value in this page changed in its source.', '{n} values in this page changed in their sources.') : '', lost].filter(Boolean).join(' '))}</span>${changes.length ? `<button class="primary press" data-lv="up">${esc(t('Update'))}</button><button class="secondary press" data-lv="no">${esc(t('Not now'))}</button>` : `<button class="secondary press" data-lv="no">${esc(t('OK'))}</button>`}`;
+  bar.onclick = async e => {
     const a = (e.target as HTMLElement).closest<HTMLElement>('[data-lv]')?.dataset.lv; if (!a) return;
-    if (a === 'up') { for (const x of changes) x.c.components(esc(x.now)); toast(tn(changes.length, '{n} value updated. Ctrl+Z takes it back.', '{n} values updated. Ctrl+Z takes them back.'), 'ok'); }
     bar.hidden = true; bar.innerHTML = '';
+    if (a !== 'up') return;
+    /* the bar may have stood there a while: what each source says now, and only values still in the page */
+    const now = (await look()).changes;
+    for (const x of now) x.c.components(esc(x.now));
+    toast(now.length ? tn(now.length, '{n} value updated. Ctrl+Z takes it back.', '{n} values updated. Ctrl+Z takes them back.') : t('Every value is up to date.'), 'ok');
   };
 }
 
@@ -35,11 +45,19 @@ export async function valuesMenu(ed: Editor, anchor: HTMLElement) {
   if (!vals.length) { toast(t('No fused values yet. Inspect ▸ Fusion fuses what Collect finds in your files.')); return; }
   const m = document.createElement('div');
   m.className = 'menu wsvalues'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-label', t('Values'));
-  m.innerHTML = `<input type="search" aria-label="${esc(t('Find a value'))}" placeholder="${esc(t('Find a value'))}"><div class="wsvlist" role="listbox" aria-label="${esc(t('Values'))}">${vals.slice(0, 400).map((v, i) => `<button role="option" data-i="${i}"><b dir="auto">${esc(v.value)}</b><span><bdi>${esc(v.label)}</bdi> · <bdi>${esc(v.file)}</bdi></span></button>`).join('')}</div>`;
+  m.innerHTML = `<input type="search" aria-label="${esc(t('Find a value'))}" placeholder="${esc(t('Find a value'))}"><div class="wsvlist" role="listbox" aria-label="${esc(t('Values'))}"></div>`;
+  /* the search looks at every value; the list shows the first of those it finds and says how many more there are */
+  const list = m.querySelector<HTMLElement>('.wsvlist')!, MOST = 400;
+  const draw = (q: string) => {
+    const hit = vals.map((v, i) => ({ v, i })).filter(({ v }) => !q || `${v.value} ${v.label} ${v.file}`.toLowerCase().includes(q));
+    list.innerHTML = hit.slice(0, MOST).map(({ v, i }) => `<button role="option" data-i="${i}"><b dir="auto">${esc(v.value)}</b><span><bdi>${esc(v.label)}</bdi> · <bdi>${esc(v.file)}</bdi></span></button>`).join('')
+      + (hit.length > MOST ? `<p class="hint">${esc(tn(hit.length - MOST, '{n} more: type to find it', '{n} more: type to find them'))}</p>` : '');
+  };
+  draw('');
   anchor.parentElement!.append(m);
   m.style.insetInlineStart = `${anchor.offsetLeft}px`;
-  const input = m.querySelector('input')!, opts = () => [...m.querySelectorAll<HTMLButtonElement>('[data-i]:not([hidden])')];
-  input.oninput = () => { const q = input.value.toLowerCase(); m.querySelectorAll<HTMLButtonElement>('[data-i]').forEach(b => { b.hidden = !!q && !b.textContent!.toLowerCase().includes(q); }); };
+  const input = m.querySelector('input')!, opts = () => [...m.querySelectorAll<HTMLButtonElement>('[data-i]')];
+  input.oninput = () => draw(input.value.trim().toLowerCase());
   const done = () => { m.remove(); document.removeEventListener('pointerdown', away, true); anchor.focus(); };
   const away = (e: Event) => { if (!m.contains(e.target as Node) && e.target !== anchor) done(); };
   document.addEventListener('pointerdown', away, true);

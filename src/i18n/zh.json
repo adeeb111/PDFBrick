@@ -8215,5 +8215,38 @@
   "Charts and dashboards": "图表和仪表板",
   "Fewer": "收起",
   "Gather from files": "从文件汇集",
-  "Tables of records you can link, sort, filter and total without SQL, with their charts and dashboards; gather values from many files into one table. Opens SQLite files.": "可以不用 SQL 就关联、排序、筛选和汇总的记录表，附带图表和仪表板；把许多文件中的值汇集到一张表。可打开 SQLite 文件。"
+  "Tables of records you can link, sort, filter and total without SQL, with their charts and dashboards; gather values from many files into one table. Opens SQLite files.": "可以不用 SQL 就关联、排序、筛选和汇总的记录表，附带图表和仪表板；把许多文件中的值汇集到一张表。可打开 SQLite 文件。",
+  "A column with more than one currency or unit is not added up.": "含有多种货币或单位的列不会相加。",
+  "A file can have {n} tests. Remove one first.": "一个文件最多可有 {n} 项测试。请先移除一项。",
+  "Could not be read, so their values are as they were: {names}": "无法读取，因此其值保持不变：{names}",
+  "Every value is up to date.": "所有值都是最新的。",
+  "No totals were found to check": "未找到可检查的合计",
+  "Show all {n} row|Show all {n} rows": {
+    "other": "显示全部 {n} 行"
+  },
+  "Source not found": "未找到来源",
+  "Tests that cannot be read": "无法读取的测试",
+  "The file has no text to read. Run OCR first.": "文件中没有可读取的文字。请先运行 OCR。",
+  "The file has tests in it that cannot be read. Remove this line to go on without them.": "文件中有无法读取的测试。移除此行即可在没有它们的情况下继续。",
+  "The tests of this file could not be run": "无法运行此文件的测试",
+  "These live values keep what they say: their source is empty now, or is in another project.": "这些实时值保持原样：其来源现在为空，或在另一个项目中。",
+  "This could not be noted in the file": "无法在文件中记录此事",
+  "This file is signed, so going out with failing tests is not noted in it.": "此文件已签名，因此不会在其中记录测试未通过仍发出的情况。",
+  "This version of PDFBrick does not know this test.": "此版本的 PDFBrick 不认识这项测试。",
+  "and {n} more|and {n} more": {
+    "other": "以及另外 {n} 项"
+  },
+  "{label} is {have}, which cannot be compared with {want}": "{label} 为 {have}，无法与 {want} 比较",
+  "{n} file was changed since, so it was left as it is. Use Undo in it.|{n} files were changed since, so they were left as they are. Use Undo in each.": {
+    "other": "{n} 个文件此后有更改，因此保持原样。请在相应文件中使用撤销。"
+  },
+  "{n} live value has no source here: it keeps what it says.|{n} live values have no source here: they keep what they say.": {
+    "other": "{n} 个实时值在此处没有来源：保持原样。"
+  },
+  "{n} more: type to find it|{n} more: type to find them": {
+    "other": "还有 {n} 个：输入即可查找"
+  },
+  "{n} place changed since this list was made, so it was left as it is.|{n} places changed since this list was made, so they were left as they are.": {
+    "other": "自此列表生成后有 {n} 处发生变化，因此保持原样。"
+  }
 }

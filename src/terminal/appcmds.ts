@@ -32,14 +32,16 @@ export function registerAppCommands(def: Def, active: () => string) {
       io.out(v.map(x => `${x.file}  ${x.label}  ${x.value}`).join('\n') + '\n'); return 0;
     }
     if (a[0] === 'apply') {
-      const w = await F.spanChanges(); const { n } = F.applySpans(w);
+      const w = await F.spanChanges(); const { n, left } = await F.applySpans(w);
+      if (left) io.err(`${left} changed meanwhile and left as it is: run fuse again\n`);
       io.out(`${n} place${n === 1 ? '' : 's'} updated in text; values placed on pages: Inspect ▸ Sources (inspect sources)\n`); return 0;
     }
     if (a.length) throw new ShError('fuse, fuse values, fuse apply or fuse open');
     const r = await F.fuse();
     if (!r) { io.out('Collect found no values yet: open files with values first (found shows what Collect finds)\n'); return 1; }
     for (const f of r.failed) io.err(`could not read ${f}\n`);
-    const w = await F.spanChanges();
+    const { changes: w, missing } = await F.spanReview();
+    if (missing.length) io.err(`${missing.length} live value${missing.length === 1 ? '' : 's'} in text with no source here: kept as written\n`);
     io.out(`fused ${r.rows} row${r.rows === 1 ? '' : 's'}; ${r.waiting} change${r.waiting === 1 ? '' : 's'} wait for approval\n`);
     for (const x of w) io.out(`  ${x.doc} page ${x.page + 1}: ${x.was} → ${x.now}\n`);
     if (w.length) io.out('fuse apply updates them\n');

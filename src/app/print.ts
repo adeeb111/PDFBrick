@@ -30,7 +30,7 @@ function remember(o: PrintOpts) { const { which: _w, range: _r, subset: _s, reve
 let busy = false;
 
 /** The document as it looks now, unsaved drawings and text boxes included, without changing the file. */
-async function snapshot(id: string): Promise<Uint8Array> {
+export async function snapshot(id: string): Promise<Uint8Array> {
   const bytes = controller.current(id).bytes;
   if (!drawings.isDirty(id)) return bytes;
   const all = new Map(drawings.allPages(id));
