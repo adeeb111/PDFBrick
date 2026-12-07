@@ -6,6 +6,10 @@ import { esc, toast, pickWith } from '../app/dom';
 import { backCrumb } from '../app/nav';
 import { icons as I } from '../ui/icons';
 import { sanitizeHtml } from '../text/sanitize';
+import { step, undoKeys } from '../text/undo-steps';
+import { liftLists } from '../text/word';
+import { isAnimated } from '../text/animated';
+import { putDraft, dropDraft, takeDrafts } from './draft';
 import { t, tn, locale } from '../i18n/i18n';
 import { idbBackend, newNotebook, newPage, newSection, packNotebook, unpackNotebook, searchNotebook, filesOf, uid, LIMITS, type Backend, type Notebook, type NSection, type NPage, type NInk } from './store';
 
@@ -38,6 +42,8 @@ async function openNow(id?: string): Promise<void> {
   if (el) { if (id && id !== nb.id) { flush(); const b = books.find(x => x.id === id); if (!b) gone(); else { nb = b; sec = nb.sections[0]; page = sec.pages[0]; fillBooks(); show(); } } Q<HTMLElement>('.nb-ed').focus(); return; }
   be ??= idbBackend();
   try { books = await be.books(); } catch { toast(t('Notes could not be read on this computer (its storage for PDFBrick is not available).'), 'bad'); return; }
+  /* what was typed just before the window closed last time, if it had not been written */
+  for (const b of takeDrafts(books)) await be.putBook(b).then(() => dropDraft(b.id), () => undefined);
   books.sort((a, b) => b.at - a.at);
   if (!books.length) { const first = newNotebook(t('My notebook'), t('Notes')); books = [first]; await be.putBook(first); }
   if (id && !books.some(b => b.id === id)) gone();
@@ -89,9 +95,11 @@ async function openNow(id?: string): Promise<void> {
 const madeInert: HTMLElement[] = [];
 /* typing not kept yet is kept when the window is hidden, reloaded or closed */
 if (typeof addEventListener === 'function') {
-  addEventListener('pagehide', () => { if (saveTimer) flush(); });
-  addEventListener('beforeunload', () => { if (saveTimer) flush(); });
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && saveTimer) flush(); });
+  /* (the window may close before the notebook is written: the page goes where writing is at once too) */
+  const last = () => { if (saveTimer) { flush(); putDraft(nb, page); } };
+  addEventListener('pagehide', last);
+  addEventListener('beforeunload', last);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') last(); });
 }
 /** Closes Notes (what was typed is kept), as when a file is opened over it. */
 export function closeNotes() { close(); }
@@ -118,7 +126,7 @@ function flush() {
 async function keep() {
   nb.at = Date.now();
   const s = el?.querySelector<HTMLElement>('.nb-saved');
-  try { await be!.putBook(nb); if (s) s.textContent = t('Kept on this computer'); }
+  try { await be!.putBook(nb); dropDraft(nb.id); if (s) s.textContent = t('Kept on this computer'); }
   catch { if (s) s.textContent = ''; toast(t('The note could not be kept: this computer\'s storage for PDFBrick is full.'), 'bad'); }
 }
 
@@ -131,9 +139,10 @@ function fillLists() {
   Q<HTMLElement>('[data-list="sections"]').innerHTML = nb.sections.map(s => `<li><button data-sec="${esc(s.id)}"${s === sec ? ' aria-current="true"' : ''} title="${esc(t('Double-click to rename'))}">${esc(s.name)}</button>${s === sec && nb.sections.length > 1 ? `<button class="nb-del" data-a="delsec" aria-label="${esc(t('Delete section'))}">${I.trash}</button>` : ''}</li>`).join('');
   const pagesH = Q<HTMLElement>('[data-h="pages"]');
   if (q) {
-    const found = searchNotebook(nb, q);
-    pagesH.textContent = tn(found.length, '{n} page found', '{n} pages found');
+    const all = searchNotebook(nb, q, Infinity), found = all.slice(0, 100);
+    pagesH.textContent = tn(all.length, '{n} page found', '{n} pages found');
     Q<HTMLElement>('[data-list="pages"]').innerHTML = found.map(f => `<li><button data-page="${esc(f.page.id)}" data-insec="${esc(f.section.id)}"${f.page === page ? ' aria-current="true"' : ''}><b>${esc(pageName(f.page))}</b><small>${esc(f.section.name)} · ${esc(f.snippet)}</small></button></li>`).join('') || `<li class="nb-none">${esc(t('Nothing found.'))}</li>`;
+    if (all.length > found.length) Q<HTMLElement>('[data-list="pages"]').insertAdjacentHTML('beforeend', `<li class="nb-none">${esc(t('The first {n} are shown. Add a word to find fewer.', { n: found.length }))}</li>`);
     return;
   }
   pagesH.textContent = t('Pages');
@@ -246,8 +255,11 @@ async function format(x: string) {
     /* (the lines are replaced in place, so what comes after them stays as it is: a heading stays a heading) */
     const M = await import('../text/make'), tmp = document.createElement('div');
     tmp.innerHTML = M.rowsToTable(M.linesToRows(bl.map(b => b.textContent ?? '')), 'border:1px solid #C9CED6;padding:4px 8px');
-    const table = tmp.firstElementChild!; bl[0].before(table); bl.forEach(b => b.remove());
-    const r = document.createRange(); r.selectNodeContents(table.querySelector('td')!); r.collapse(false); const sel = getSelection()!; sel.removeAllRanges(); sel.addRange(r);
+    const table = tmp.firstElementChild!;
+    step(ed, () => {
+      bl[0].before(table); bl.forEach(b => b.remove());
+      const r = document.createRange(); r.selectNodeContents(table.querySelector('td')!); r.collapse(false); const sel = getSelection()!; sel.removeAllRanges(); sel.addRange(r);
+    });
     toast(t('Made into a table.'));
   }
   else if (x === 'mk:chart') {
@@ -263,7 +275,7 @@ async function format(x: string) {
   else if (x === 'strike') document.execCommand('strikeThrough');
   else if (x === 'hilite') document.execCommand('hiliteColor', false, '#FFF3A3');
   else if (x === 'clear') document.execCommand('removeFormat');
-  else if (x === 'numbers') document.execCommand('insertOrderedList');
+  else if (x === 'numbers') { document.execCommand('insertOrderedList'); liftLists(ed); }
   else if (x === 'indent' || x === 'outdent') document.execCommand(x);
   else if (x === 'left' || x === 'center' || x === 'right') document.execCommand(x === 'left' ? 'justifyLeft' : x === 'center' ? 'justifyCenter' : 'justifyRight');
   else if (x === 'date') document.execCommand('insertText', false, new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }));
@@ -276,11 +288,11 @@ async function format(x: string) {
   }
   if (x === 'h1' || x === 'h2' || x === 'p') document.execCommand('formatBlock', false, x);
   else if (x === 'bold' || x === 'italic' || x === 'underline') document.execCommand(x);
-  else if (x === 'bullets') document.execCommand('insertUnorderedList');
+  else if (x === 'bullets') { document.execCommand('insertUnorderedList'); liftLists(ed); }
   else if (x === 'check') {
     const at = getSelection()?.anchorNode, li = (at?.nodeType === 1 ? at as Element : at?.parentElement)?.closest('li');
     const ul = li?.closest('ul');
-    if (ul && ed.contains(ul)) { if (ul.hasAttribute('data-check')) { ul.removeAttribute('data-check'); ul.querySelectorAll('li').forEach(i => i.removeAttribute('data-check')); } else { ul.setAttribute('data-check', '1'); ul.querySelectorAll(':scope > li').forEach(i => i.setAttribute('data-check', '0')); } }
+    if (ul && ed.contains(ul)) step(ed, () => { if (ul.hasAttribute('data-check')) { ul.removeAttribute('data-check'); ul.querySelectorAll('li').forEach(i => i.removeAttribute('data-check')); } else { ul.setAttribute('data-check', '1'); ul.querySelectorAll(':scope > li').forEach(i => i.setAttribute('data-check', '0')); } });
     else {
       /* the lines picked (or the one the cursor is in) become the checklist's items, their words kept */
       const bl = selectedBlocks(ed).filter(b => !b.closest('table, ul, ol'));
@@ -288,8 +300,10 @@ async function format(x: string) {
       else {
         const list = document.createElement('ul'); list.setAttribute('data-check', '1');
         for (const b of bl) { const item = document.createElement('li'); item.setAttribute('data-check', '0'); item.innerHTML = b.innerHTML || '<br>'; list.append(item); }
-        bl[0].before(list); bl.forEach(b => b.remove());
-        const r = document.createRange(); r.selectNodeContents(list.lastElementChild!); r.collapse(false); const sel = getSelection()!; sel.removeAllRanges(); sel.addRange(r);
+        step(ed, () => {
+          bl[0].before(list); bl.forEach(b => b.remove());
+          const r = document.createRange(); r.selectNodeContents(list.lastElementChild!); r.collapse(false); const sel = getSelection()!; sel.removeAllRanges(); sel.addRange(r);
+        });
       }
     }
   }
@@ -304,6 +318,7 @@ async function format(x: string) {
 
 /** A picture as PNG or JPEG data the page can keep (other kinds are drawn again as PNG), at most 1600 px wide. */
 async function asPicture(bytes: Uint8Array): Promise<string | null> {
+  if (isAnimated(bytes)) toast(t('That picture is animated: its first frame is kept here.'));
   try {
     const bmp = await createImageBitmap(new Blob([bytes as BlobPart]));
     const k = Math.min(1, 1600 / bmp.width), c = document.createElement('canvas');
@@ -452,7 +467,7 @@ export async function notesRow(host: HTMLElement) {
   host.onclick = async e => {
     const tg = e.target as HTMLElement;
     if (tg.closest('[data-nb-import]')) { await importFromApps(); return; }
-    if (tg.closest('[data-nb-new]')) { await openNotes(); if (el && list.length) void bookAction('new'); return; }
+    if (tg.closest('[data-nb-new]')) { await openNotes(); if (el) void bookAction(list.length ? 'new' : 'rename'); return; }
     const id = tg.closest<HTMLElement>('[data-nb]')?.dataset.nb; if (id) await openNotes(id);
   };
 }
@@ -479,8 +494,8 @@ function wire() {
     if (a === 'close') { close(); return; }
     if (a === 'write') { void toWrite(); return; }
     if (a === 'bookmenu') { void bookMenu(tg.closest<HTMLElement>('[data-a]')!); return; }
-    if (a === 'addsec') { void (async () => { flush(); if (nb.sections.length >= LIMITS.sections) return; const { askText } = await import('../app/form'); const name = (await askText(t('Section name'), t('Section')))?.trim().slice(0, LIMITS.name); if (!name) return; sec = newSection(name); nb.sections.push(sec); page = sec.pages[0]; await keep(); show(); })(); return; }
-    if (a === 'addpage') { flush(); if (nb.sections.reduce((n, s) => n + s.pages.length, 0) >= LIMITS.pages) return; const after = sec.pages.indexOf(page); page = newPage(); sec.pages.splice(after + 1, 0, page); void keep(); show(); Q<HTMLInputElement>('.nb-title').focus(); return; }
+    if (a === 'addsec') { void (async () => { flush(); if (nb.sections.length >= LIMITS.sections) { toast(t('A notebook holds at most {n} sections.', { n: LIMITS.sections.toLocaleString(locale()) })); return; } const { askText } = await import('../app/form'); const name = (await askText(t('Section name'), t('Section')))?.trim().slice(0, LIMITS.name); if (!name) return; sec = newSection(name); nb.sections.push(sec); page = sec.pages[0]; await keep(); show(); })(); return; }
+    if (a === 'addpage') { flush(); if (nb.sections.reduce((n, s) => n + s.pages.length, 0) >= LIMITS.pages) { toast(t('A notebook holds at most {n} pages. Start another notebook for more.', { n: LIMITS.pages.toLocaleString(locale()) })); return; } const after = sec.pages.indexOf(page); page = newPage(); sec.pages.splice(after + 1, 0, page); void keep(); show(); Q<HTMLInputElement>('.nb-title').focus(); return; }
     if (a === 'delpage') { void (async () => { const { ask } = await import('../app/form'); if (!(await ask(t('Delete the page {name}?', { name: pageName(page) }), t('Delete')))) return; const gone = page; for (const f of gone.files ?? []) await be!.delFile(f.id).catch(() => undefined); const i = sec.pages.indexOf(gone); sec.pages.splice(i, 1); page = sec.pages[Math.max(0, i - 1)]; await keep(); show(); })(); return; }
     if (a === 'delsec') { void (async () => { const { ask } = await import('../app/form'); if (!(await ask(t('Delete the section {name}, with its pages?', { name: sec.name }), t('Delete')))) return; const gone = sec; for (const p of gone.pages) for (const f of p.files ?? []) await be!.delFile(f.id).catch(() => undefined); nb.sections = nb.sections.filter(s => s !== gone); sec = nb.sections[0]; page = sec.pages[0]; await keep(); show(); })(); return; }
     const s = tg.closest<HTMLElement>('[data-sec]'); if (s) { flush(); sec = nb.sections.find(x => x.id === s.dataset.sec) ?? sec; page = sec.pages[0]; show(); return; }
@@ -514,13 +529,14 @@ function wire() {
   ed.addEventListener('input', () => { soon(); drawInk(); });
   /* (Ctrl+Z a word at a time, as in Write) */
   void import('../text/undo-words').then(U => U.undoByWords(ed, ed.parentElement ?? document.body));
+  undoKeys(ed);
   ed.addEventListener('blur', () => { if (saveTimer) flush(); });
   /* a checklist's box ticks and unticks; a new item starts unticked */
   ed.addEventListener('click', e => {
     const li = (e.target as HTMLElement).closest<HTMLElement>('ul[data-check] > li'); if (!li) return;
     const r = li.getBoundingClientRect(), rtl = getComputedStyle(li).direction === 'rtl';
     if (rtl ? e.clientX < r.right - 24 : e.clientX > r.left + 24) return;
-    li.setAttribute('data-check', li.getAttribute('data-check') === '1' ? '0' : '1'); soon();
+    step(ed, () => li.setAttribute('data-check', li.getAttribute('data-check') === '1' ? '0' : '1')); soon();
   });
   ed.addEventListener('keydown', e => {
     if (e.key !== 'Enter') return;
@@ -530,6 +546,12 @@ function wire() {
   ed.addEventListener('paste', e => {
     const html = e.clipboardData?.getData('text/html'); if (!html) return;
     e.preventDefault(); document.execCommand('insertHTML', false, sanitizeHtml(html.replace(/^[\s\S]*<!--StartFragment-->|<!--EndFragment-->[\s\S]*$/g, ''), true));
+  });
+  /* Ctrl+S keeps the page now; Ctrl+F searches the notebook */
+  root.addEventListener('keydown', e => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+    if (e.key.toLowerCase() === 's') { e.preventDefault(); flush(); }
+    else if (e.key.toLowerCase() === 'f') { e.preventDefault(); const f = Q<HTMLInputElement>('[data-f="find"]'); f.focus(); f.select(); }
   });
   root.addEventListener('keydown', e => { if (e.key === 'Escape' && pen !== 'off') { e.stopPropagation(); setPen(pen); } else if (e.key === 'Escape' && !document.querySelector('dialog[open], .finishmenu, .dialog-wrap') && !(e.target as HTMLElement).closest?.('.nb-ed, .nb-title, input, textarea, select')) close(); });
   wireInk();

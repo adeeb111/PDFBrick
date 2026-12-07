@@ -3,6 +3,8 @@
 // with the drawing layer, so "Keep editable" reopens them and "Flatten" makes them page content.
 import { state, controller, renderer, refresh, shownName, decks } from '../app/state';
 import { undoByWords } from '../text/undo-words';
+import { isAnimated } from '../text/animated';
+import { step, undoStep, undoKeys } from '../text/undo-steps';
 import { esc, $, toast } from '../app/dom';
 import { drawings, numberSlide } from '../draw/store';
 import { pageInk, toPrims, toSvg } from '../draw/display';
@@ -297,7 +299,7 @@ export function mountEdit(el: HTMLElement) {
     const k = p.slice(5);
     if (k === 'pdf') void import('../app/actions').then(m => m.saveActive());
     else void import('../office/saveas').then(x => x.saveAs(k as 'pdf'));
-  }, () => docMode() ? [] : [['slide', 'page', t('New slide'), t('A blank slide after this one'), () => void addSlide('blank')]]); wireStage();
+  }, () => docMode() ? [['nav', 'contents', t('Headings'), t('Go to a heading in this document'), () => void phoneHeadings()]] : [['slide', 'page', t('New slide'), t('A blank slide after this one'), () => void addSlide('blank')]]); wireStage();
   unsub?.();
   unsub = drawings.on(() => { if (root.isConnected) { renderFrames(); paintArt(); updateRibbon(); sizeDocument(); refresh('chrome', 'status'); } });
   document.addEventListener('selectionchange', updateRibbon);
@@ -540,7 +542,7 @@ function wireFrame(box: HTMLElement, id: string) {
   const ed = box.querySelector<HTMLElement>('.ork-frame')!;
   ed.addEventListener('input', () => { schedule(id); if (docMode()) sizeDocument(); });
   /* Ctrl+Z takes back a word at a time, as Word does */
-  undoByWords(ed, root);
+  undoByWords(ed, root); undoKeys(ed);
   ed.addEventListener('focusout', e => {
     if (box.contains(e.relatedTarget as Node)) return;
     // colour code blocks once typing is done here, so the cursor never jumps while typing
@@ -604,6 +606,12 @@ function wireFrame(box: HTMLElement, id: string) {
     if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey) {
       /* Tab stays in the text, as in Word: the next cell in a table, a list item a level in or out, else a tab */
       e.preventDefault();
+      /* in a form field: the next field, or with Shift the one before */
+      const n0 = getSelection()?.anchorNode, field = (n0?.nodeType === 1 ? n0 as Element : n0?.parentElement)?.closest<HTMLElement>('span[data-cc]');
+      if (field && ed.contains(field)) {
+        const all = [...ed.querySelectorAll<HTMLElement>('span[data-cc]')].filter(c => !c.contains(field) || c === field), to = all[all.indexOf(field) + (e.shiftKey ? -1 : 1)];
+        if (to) { const r = document.createRange(); r.selectNodeContents(to); const s = getSelection()!; s.removeAllRanges(); s.addRange(r); to.scrollIntoView({ block: 'nearest' }); return; }
+      }
       if (W.tabInTable(e.shiftKey)) { schedule(id); return; }
       const at = getSelection()?.anchorNode, li = (at?.nodeType === 1 ? at as Element : at?.parentElement)?.closest('li');
       if (li && ed.contains(li)) { if (e.shiftKey) W.outdent(); else W.indent(); }
@@ -641,6 +649,15 @@ function wireFrame(box: HTMLElement, id: string) {
 const lockToc = (ed: HTMLElement) => { ed.querySelectorAll<HTMLElement>('div[data-toc]').forEach(b => { b.contentEditable = 'false'; }); ed.querySelectorAll<HTMLElement>('span[data-xref]').forEach(s => { s.contentEditable = 'false'; }); };
 /** The document's own text (a Write document's flowing text box), when the page is one. */
 const docEditor = (): HTMLElement | null => { const f0 = state.activeDoc ? flowFrame(drawings.allPages(docId()).get(0)) : undefined; return f0 ? layer?.querySelector<HTMLElement>(`.ork-box[data-id="${CSS.escape(f0.id)}"] .ork-frame`) ?? null : null; };
+/** On a phone: the document's headings in a sheet; a tap goes to one. */
+async function phoneHeadings() {
+  const N = await import('../office/write-nav'), { sheet } = await import('../mobile/shell'), ed = docEditor(), heads = ed ? N.headingsIn(ed) : [];
+  if (!heads.length) { toast(t('This document has no headings yet.')); return; }
+  sheet(t('Headings'), heads.map((h, i) => `<button class="mb-row press" data-h="${i}" style="padding-inline-start:${12 + (Number(h.tagName[1]) - 1) * 16}px"><span><b>${esc(N.headingWords(h))}</b></span></button>`).join(''), (s, close) => s.addEventListener('click', e => {
+    const h = heads[Number((e.target as Element).closest<HTMLElement>('[data-h]')?.dataset.h ?? -1)]; if (!h) return;
+    close(); N.goTo(h);
+  }));
+}
 /** The navigation pane: shown for a document when asked for, its headings kept up to date. */
 let navTimer = 0;
 function paintNav() {
@@ -719,7 +736,7 @@ function wireStage() {
       removeEventListener('pointermove', move); removeEventListener('pointerup', up); ghost.remove();
       const x1 = (m.clientX - r.left) / k, w = Math.abs(x1 - x0);
       drawingBox = false; setPressed('textbox', false);
-      newFrame(Math.min(x0, x1), y0, w > 20 ? w : 220);
+      ribbonTab = 'textbox'; newFrame(Math.min(x0, x1), y0, w > 20 ? w : 220);
     };
     addEventListener('pointermove', move); addEventListener('pointerup', up);
   });
@@ -847,7 +864,8 @@ function syncTabs() {
   /* (outside a document Review would hold only Replace, which Home has) */
   const rv = root.querySelector<HTMLButtonElement>('.wtab[data-tab="review"]'); if (rv) rv.hidden = !docMode();
   $('.wribbon', root)!.classList.toggle('deck', !docMode());
-  if (picSel && picSel !== lastPic) ribbonTab = 'picture';
+  /* (a picture in a table, clicked while the table's tools are shown: they stay) */
+  if (picSel && picSel !== lastPic && !(ribbonTab === 'table' && ctx.table)) ribbonTab = 'picture';
   lastPic = picSel;
   showTab(ribbonTab);
 }
@@ -862,7 +880,7 @@ async function makeChart() {
   const M = await import('../text/make'), spec = await M.rowsToChart(rows);
   if (!spec) { toast(t('The table needs a row of names and at least one row of numbers.')); return; }
   /* (on a slide: a box of its own beside the table's, so it does not run off the slide) */
-  if (!docMode()) { const box = tb.closest<HTMLElement>('.ork-box'), f = page().frames.find(x => x.id === box?.dataset.id), w = Math.min(480, Math.round(pageW * 0.5)); const img = await M.chartImg(spec, w); const x = f && f.x + f.w + w + 20 <= pageW ? f.x + f.w + 20 : Math.max(20, pageW - w - 20), y = f ? Math.min(f.y, Math.max(20, pageH - w * 0.6 - 30)) : 60; newFrame(x, y, w, `<p style="margin:0">${img}</p>`); toast(t('Chart made from the table. Click it, then the chart button, to change it.')); return; }
+  if (!docMode()) { const box = tb.closest<HTMLElement>('.ork-box'), f = page().frames.find(x => x.id === box?.dataset.id), w0 = Math.min(480, Math.round(pageW * 0.5)), to = f ? M.chartPlace({ ...f, h: Math.max(f.h, tb.closest<HTMLElement>('.ork-frame')?.offsetHeight ?? 0) }, pageW, pageH, w0) : null, w = to?.w ?? w0; const img = await M.chartImg(spec, w); newFrame(to?.x ?? Math.max(20, pageW - w - 20), to?.y ?? Math.max(20, pageH - w * 0.6 - 30), w, `<p style="margin:0">${img}</p>`); toast(t('Chart made from the table. Click it, then the chart button, to change it.')); return; }
   const img = await M.chartImg(spec, Math.min(Math.round(tb.offsetWidth || 400), 520));
   const r = document.createRange(); r.setStartAfter(tb); r.collapse(true); const sel = getSelection()!; sel.removeAllRanges(); sel.addRange(r);
   W.insertHtml(`<p data-style="normal" style="${W.STYLES[0].css}">${img}</p>`);
@@ -1013,7 +1031,7 @@ async function reviewAction(k: string) {
       if (block && fr.contains(block)) { at.setStartAfter(block); } else at.setStart(fr, 0);
       at.collapse(true); sel.removeAllRanges(); sel.addRange(at);
       document.execCommand('insertHTML', false, html);
-      if (!fr.querySelector('[data-toc]')) { const box = document.createElement('div'); box.dataset.toc = '1'; box.contentEditable = 'false'; box.innerHTML = `<p>${esc(t('The table of contents is made when the document is saved.'))}</p>`; if (block && fr.contains(block)) block.after(box); else fr.prepend(box); }
+      if (!fr.querySelector('[data-toc]')) { const box = document.createElement('div'); box.dataset.toc = '1'; box.contentEditable = 'false'; box.innerHTML = `<p>${esc(t('The table of contents is made when the document is saved.'))}</p>`; step(fr, () => { if (block && fr.contains(block)) block.after(box); else fr.prepend(box); }); }
     fr.dispatchEvent(new Event('input', { bubbles: true })); after();
     return;
   }
@@ -1069,7 +1087,7 @@ function run(cmd: string) {
   if (cmd === 'undo' || cmd === 'redo') {
     /* while tracking, the steps tracked here are undone here (the browser's undo does not know them) */
     /* (with nothing left to undo in the text, the slide's own steps: a box moved, a background) */
-    if (W.activeFrame() && ((T && T.undoTracked(layer, cmd === 'redo')) || (document.queryCommandEnabled(cmd) && document.execCommand(cmd)))) return;
+    if (W.activeFrame() && ((T && T.undoTracked(layer, cmd === 'redo')) || undoStep(W.activeFrame(), cmd === 'redo') || (document.queryCommandEnabled(cmd) && document.execCommand(cmd)))) return;
     if (cmd === 'undo') drawings.undo(docId()); else drawings.redo(docId());
     return;
   }
@@ -1617,21 +1635,25 @@ function updateRibbon() {
 // ---------------------------------------------------------------- popovers (font list, colours, tables…)
 /** Stops the font list drawing names in their fonts (when the panel is replaced by another). */
 let stopFonts = () => {};
+let popOff = () => {};
 function openPop(kind: string, anchor: HTMLElement) {
   W.saveSel();
   const pop = $('.pop', root)!;
   const r = anchor.getBoundingClientRect(), host = root.getBoundingClientRect();
-  Object.assign(pop.style, { left: `${Math.min(r.left - host.left, host.width - 300)}px`, top: `${r.bottom - host.top + 4}px` });
+  Object.assign(pop.style, { left: `${Math.max(4, Math.min(r.left - host.left, host.width - 300))}px`, top: `${r.bottom - host.top + 4}px` });
   pop.dataset.kind = kind;
   stopFonts(); stopFonts = () => {};
   pop.innerHTML = popHtml(kind);
   pop.hidden = false;
+  /* (no room under the button, as on a phone, where the tools are along the bottom: above it) */
+  { const h = pop.offsetHeight, low = Math.min(innerHeight, host.bottom); if (r.bottom + 4 + h > low && r.top - 4 - h >= 0) pop.style.top = `${r.top - host.top - h - 4}px`; else if (r.bottom + 4 + h > low && r.top > low / 2) pop.style.top = `${Math.max(0, low - host.top - h - 8)}px`; }
   if (kind === 'family') stopFonts = showFontsWhenSeen(pop);
   const close = (ev: Event) => { if (!pop.contains(ev.target as Node) && ev.target !== anchor) { pop.hidden = true; removeEventListener('pointerdown', close, true); } };
-  addEventListener('pointerdown', close, true);
   // Escape closes any of these panels and gives the keyboard back to the button that opened it
+  /* (one panel at a time: the last one's listeners go) */
+  popOff(); popOff = () => { removeEventListener('keydown', esc, true); removeEventListener('pointerdown', close, true); };
   const esc = (ev: KeyboardEvent) => { if (pop.hidden) { removeEventListener('keydown', esc, true); return; } if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); pop.hidden = true; removeEventListener('keydown', esc, true); removeEventListener('pointerdown', close, true); anchor.focus(); } };
-  addEventListener('keydown', esc, true);
+  addEventListener('keydown', esc, true); addEventListener('pointerdown', close, true);
   // the table-size grid works from the keyboard too: arrows choose rows and columns, Enter inserts
   if (kind === 'table') {
     let r = 0, c = 0;
@@ -1742,6 +1764,17 @@ function popHtml(kind: string): string {
   return '';
 }
 
+/** The cursor put back in the text; a document that has had none yet gets what is put in at its end. False: no text box. */
+function intoText(): boolean {
+  if (W.restoreSel()) return true;
+  const ed = docMode() ? docEditor() : null; if (!ed || ed.contentEditable !== 'true') return false;
+  ed.focus({ preventScroll: true });
+  const last = ed.lastElementChild, r = document.createRange();
+  r.selectNodeContents(last && /^(P|H[1-6])$/.test(last.tagName) ? last : ed); r.collapse(false);
+  const s = getSelection()!; s.removeAllRanges(); s.addRange(r);
+  return true;
+}
+
 function applyPop(kind: string, v: string) {
   if (kind === 'table' && v === 'fromtext') {
     // each selected paragraph a row, cut at tabs (or commas when there are none)
@@ -1754,7 +1787,9 @@ function applyPop(kind: string, v: string) {
   }
   if (kind === 'table') {
     const [r, c] = v.split('x').map(Number);
-    if (!W.restoreSel()) { newFrame(40, 60, Math.min(pageW - 80, 480), W.tableHtml(r, c)); return; }
+    /* (a new table: its tools are shown, as Word does) */
+    ribbonTab = 'table';
+    if (!intoText()) { newFrame(40, 60, Math.min(pageW - 80, 480), W.tableHtml(r, c)); return; }
     W.insertHtml(W.tableHtml(r, c));
     // put the caret in the first cell of the new table, as Word does
     const t = W.activeFrame()?.querySelector<HTMLTableElement>('table[data-new]');
@@ -1841,7 +1876,7 @@ async function insertCode() {
   const { codeHtml } = await import('../text/code');
   const picked = getSelection()?.toString() ?? '';
   const { html } = await codeHtml(picked || t('Paste or type code here'), 'auto');
-  if (W.restoreSel()) { W.insertHtml(`${html}<p><br></p>`); after(); }
+  if (intoText()) { W.insertHtml(`${html}<p><br></p>`); after(); }
   else newFrame(40, 60, Math.min(pageW - 80, 520), `${html}<p><br></p>`);
   toast(t('Code block added. Paste code into it; colours appear when you click away. Format tidies it.'));
 }
@@ -1877,6 +1912,7 @@ async function onPaste(e: ClipboardEvent, id: string) {
 }
 
 async function toDataUri(file: Blob): Promise<string | null> {
+  if (isAnimated(new Uint8Array(await file.arrayBuffer()))) toast(t('That picture is animated: its first frame is kept here.'));
   if (file.size > 8 * 1024 * 1024) { toast(t('That picture is larger than 8 MB.'), 'bad'); return null; }
   const url = URL.createObjectURL(file);
   try {
@@ -1986,7 +2022,7 @@ async function editChart() {
     if (rows.length < 2 || rows[0].length < 2) { err = t('Type a row of names and at least one row of numbers.'); continue; }
     const dots = dotsGroup(rows.slice(1).flatMap(r => r.slice(1)).filter(c => !shown.has(c))), num = (c: string) => (c !== '' && shown.has(c) ? Number(c) : cellNumber(c, dots));
     const bad = rows.slice(1).findIndex(r => r.length > rows[0].length || r.slice(1).some(c => c !== '' && num(c) === null));
-    if (bad >= 0) { err = t('Row {n} has something that is not a number, or more cells than there are names. Write numbers without commas inside them.', { n: bad + 1 }); continue; }
+    if (bad >= 0) { err = t('Row {n} has something that is not a number, or more cells than there are names. Write numbers without commas inside them.', { n: bad + 2 }); continue; }
     const series = rows[0].slice(1).map((name, j) => ({ name, values: rows.slice(1).map(r => num(r[j + 1] ?? '')) }));
     next = readSpec(JSON.stringify({ type: cur.type, title: cur.title, data: { labels: rows.slice(1).map(r => r[0]), series }, opts: spec.opts, ...(spec.cut ? { cut: true } : {}), ...(cur.type === spec.type && spec.was !== 'other' ? { was: spec.was } : {}) }));
     if (!next || !next.data.series.some(q => q.values.some(x => x !== null))) { err = t('Type a row of names and at least one row of numbers.'); continue; }
@@ -2014,7 +2050,7 @@ async function insertChart() {
   if (!c) return;
   /* (its numbers go with the picture, so PowerPoint gets a chart of its own) */
   const img = `<img src="${c.src}" alt="${esc(c.title)}"${c.spec ? ` data-chart="${esc(JSON.stringify(c.spec)).replace(/"/g, '&quot;')}"` : ''} style="width:${Math.round(Math.min(c.w, pageW - 160))}px;max-width:100%">`;
-  if (W.restoreSel()) { putPictures(img); after(); }
+  if (intoText()) { putPictures(img); after(); }
   else newFrame(60, 80, Math.min(c.w, pageW - 120), `<p style="margin:0">${img}</p>`);
 }
 
@@ -2024,7 +2060,7 @@ function pickPicture() {
   input.onchange = async () => {
     const f = input.files?.[0]; if (!f) return;
     const src = await toDataUri(f); if (!src) return;
-    if (W.restoreSel()) { putPictures(await pictureTag(src, frameOfSel())); after(); }
+    if (intoText()) { putPictures(await pictureTag(src, frameOfSel())); after(); }
     else newFrame(60, 80, 240, `<p style="margin:0">${await pictureTag(src)}</p>`);
   };
   input.click();
@@ -2082,6 +2118,7 @@ function onKey(e: KeyboardEvent) {
     e.stopImmediatePropagation();
     /* steps tracked as changes are undone here: the browser's own undo does not know them */
     if (T && T.undoTracked(layer, k === 'y' || e.shiftKey)) e.preventDefault();
+    else if (undoStep(W.activeFrame(), k === 'y' || e.shiftKey)) e.preventDefault();
     /* nothing left to undo in the text: the slide's own steps (a box moved), as the Undo button does */
     else if (!document.queryCommandEnabled(k === 'y' || e.shiftKey ? 'redo' : 'undo')) { e.preventDefault(); if (k === 'y' || e.shiftKey) drawings.redo(docId()); else drawings.undo(docId()); }
   }

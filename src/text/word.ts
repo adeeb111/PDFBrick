@@ -2,6 +2,7 @@
 // Uses the browser's editing commands where they match Word, and direct DOM edits where not.
 import { cssStack } from './fonts';
 import { t } from '../i18n/i18n';
+import { step } from './undo-steps';
 
 export const SIZES = [8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72];
 
@@ -86,8 +87,8 @@ export function grow(dir: 1 | -1) {
 export const align = (a: 'left' | 'center' | 'right' | 'justify') => exec(a === 'left' ? 'justifyLeft' : a === 'center' ? 'justifyCenter' : a === 'right' ? 'justifyRight' : 'justifyFull');
 /** A list made in a paragraph: the browser puts it inside the paragraph (<p><ul>, with the lines after it as <div>s);
  *  taken out, its neighbours made paragraphs like the one it was in, the cursor where it was. */
-function liftLists() {
-  const ed = activeFrame(); if (!ed) return;
+export function liftLists(ed: HTMLElement | null = activeFrame()) { if (ed?.querySelector('p > ul, p > ol')) step(ed, () => lift(ed), true); }
+function lift(ed: HTMLElement) {
   const s0 = getSelection(), at = s0?.rangeCount ? { n: s0.anchorNode, o: s0.anchorOffset } : null;
   for (const l of [...ed.querySelectorAll<HTMLElement>('p > ul, p > ol')]) {
     const p = l.parentElement!; let run: Node[] = [];
@@ -103,12 +104,14 @@ function liftLists() {
 }
 export const bullets = () => { exec('insertUnorderedList'); liftLists(); };
 export const numbering = () => { exec('insertOrderedList'); liftLists(); };
-export const indent = () => { if (activeFrame()?.contains(sel()?.startContainer ?? null) && closestLi()) exec('indent'); else blocks().forEach(b => { b.style.marginLeft = `${(parseFloat(b.style.marginLeft) || 0) + 36}px`; }); };
-export const outdent = () => { if (closestLi()) exec('outdent'); else blocks().forEach(b => { b.style.marginLeft = `${Math.max(0, (parseFloat(b.style.marginLeft) || 0) - 36)}px`; }); };
-export const lineSpacing = (v: number) => blocks().forEach(b => (b.style.lineHeight = String(v)));
-export const spaceBefore = (pt: number) => blocks().forEach(b => (b.style.marginTop = `${pt}px`));
-export const spaceAfter = (pt: number) => blocks().forEach(b => (b.style.marginBottom = `${pt}px`));
-export function numberFormat(type: string) { const l = closestLi()?.parentElement; if (l) l.style.listStyleType = type; }
+/** The selected paragraphs changed as one undo step. */
+const restyle = (how: (b: HTMLElement) => void) => { const bs = blocks(); step(activeFrame(), () => bs.forEach(how)); };
+export const indent = () => { if (activeFrame()?.contains(sel()?.startContainer ?? null) && closestLi()) exec('indent'); else restyle(b => { b.style.marginLeft = `${(parseFloat(b.style.marginLeft) || 0) + 36}px`; }); };
+export const outdent = () => { if (closestLi()) exec('outdent'); else restyle(b => { b.style.marginLeft = `${Math.max(0, (parseFloat(b.style.marginLeft) || 0) - 36)}px`; }); };
+export const lineSpacing = (v: number) => restyle(b => { b.style.lineHeight = String(v); });
+export const spaceBefore = (pt: number) => restyle(b => { b.style.marginTop = `${pt}px`; });
+export const spaceAfter = (pt: number) => restyle(b => { b.style.marginBottom = `${pt}px`; });
+export function numberFormat(type: string) { const l = closestLi()?.parentElement; if (l) step(activeFrame(), () => { l.style.listStyleType = type; }); }
 const closestLi = () => { const r = sel(); const n = r?.startContainer; return (n?.nodeType === 3 ? n.parentElement : (n as HTMLElement | null))?.closest('li') ?? null; };
 
 /** Paragraph-level elements touched by the selection. */
@@ -180,6 +183,9 @@ export function applyStyle(b: HTMLElement, id: string) {
 }
 export function setStyle(id: string) {
   const bs = blocks();
+  step(activeFrame(), () => { styleAll(bs, id); });
+}
+function styleAll(bs: HTMLElement[], id: string) {
   const out = bs.map(b => applyStyle(b, id));
   // keep the caret inside the restyled paragraph
   if (out[0]) { const r = document.createRange(); r.selectNodeContents(out[out.length - 1]); r.collapse(false); const s = getSelection()!; s.removeAllRanges(); s.addRange(r); }
@@ -189,6 +195,9 @@ export function setStyle(id: string) {
  *  (data-pstyle), so Word shows it as that style. */
 export function setOwnStyle(id: string, css: string) {
   const bs = blocks();
+  step(activeFrame(), () => { ownStyleAll(bs, id, css); });
+}
+function ownStyleAll(bs: HTMLElement[], id: string, css: string) {
   const out = bs.map(b => {
     const p = applyStyle(b, 'normal');
     if (p.tagName === 'TD' || p.tagName === 'TH') { const d = document.createElement('p'); d.setAttribute('style', css); for (const k of [...d.style]) p.style.setProperty(k, d.style.getPropertyValue(k)); }
@@ -496,10 +505,13 @@ export function textToTable(sepr: string): boolean | 'table' {
   /* list items: the table goes where their list is, and a list left empty goes */
   const list = bs[0].tagName === 'LI' ? bs[0].closest('ul, ol') : null;
   const lists = new Set(bs.map(b => (b.tagName === 'LI' ? b.closest('ul, ol') : null)));
-  (list ?? bs[0]).before(t);
-  for (const b of bs) b.remove();
-  for (const l of lists) if (l && !l.querySelector('li')) l.remove();
-  styleTable(t);
+  step(f, () => {
+    (list ?? bs[0]).before(t);
+    for (const b of bs) b.remove();
+    for (const l of lists) if (l && !l.querySelector('li')) l.remove();
+    styleTable(t);
+    const c = document.createRange(); c.selectNodeContents(t.rows[0].cells[0]); c.collapse(true); const s = getSelection(); s?.removeAllRanges(); s?.addRange(c);
+  });
   return true;
 }
 /** The caret's table made into paragraphs: each row one, its cells joined by the separator, each cell's words,

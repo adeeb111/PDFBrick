@@ -366,7 +366,8 @@ async function listenForDrops(app: HTMLElement) {
     const p = e.payload;
     if (p.type === 'enter' || p.type === 'over') { zone(true); return; }
     zone(false);
-    if (p.type !== 'drop' || !p.paths.length || topLayer()) return;
+    /* (a file dropped on Notes opens over it, as one chosen in Open does) */
+    const on = topLayer(); if (p.type !== 'drop' || !p.paths.length || (on && !on.matches('.noteapp'))) return;
     const files = await n.readPaths(p.paths, true);
     /* (pictures let go on a text box go into the text there: the drop's place is in the window's own pixels) */
     const k = window.devicePixelRatio || 1;

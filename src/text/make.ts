@@ -49,6 +49,23 @@ export async function chartImg(spec: ChartSpec, w: number): Promise<string> {
   return `<img src="${png.src}" alt="${q(spec.title)}" data-chart="${q(JSON.stringify(spec))}" style="width:${w}px;max-width:100%">`;
 }
 
+/** Where a chart made from a table on a slide goes: beside the table, under it, left of it or above it, at the size
+ *  asked for where one has the room, else as large as the roomiest of them lets it be. Null: no room anywhere. */
+export function chartPlace(f: { x: number; y: number; w: number; h: number }, W: number, H: number, w0: number): { x: number; y: number; w: number } | null {
+  const gap = 20, r = f.x + f.w, b = f.y + f.h;
+  const fit = (w: number, h: number) => Math.floor(Math.min(w0, w, h / 0.6));
+  const at = [
+    { w: fit(W - r - 2 * gap, H - 2 * gap), x: () => r + gap, y: (h: number) => Math.max(gap, Math.min(f.y, H - h - gap)) },
+    { w: fit(W - 2 * gap, H - b - 2 * gap), x: (w: number) => Math.max(gap, Math.min(f.x, W - w - gap)), y: () => b + gap },
+    { w: fit(f.x - 2 * gap, H - 2 * gap), x: (w: number) => f.x - gap - w, y: (h: number) => Math.max(gap, Math.min(f.y, H - h - gap)) },
+    { w: fit(W - 2 * gap, f.y - 2 * gap), x: (w: number) => Math.max(gap, Math.min(f.x, W - w - gap)), y: (h: number) => f.y - gap - h },
+  ];
+  const best = at.find(o => o.w >= w0) ?? at.reduce((a, o) => (o.w > a.w ? o : a));
+  if (best.w < 140) return null;
+  const place = (o: { x: (w: number) => number; y: (h: number) => number; w: number }) => ({ x: o.x(o.w), y: o.y(o.w * 0.6), w: o.w });
+  return place(best as { x: (w: number) => number; y: (h: number) => number; w: number });
+}
+
 /** Slides from a document's HTML: a title slide from its first heading, then one for each heading with what is under
  *  it. Empty when there are no headings. */
 export function deckFromHtml(html: string, size = { w: 960, h: 540 }): DPage[] {

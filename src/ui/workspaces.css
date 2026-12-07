@@ -1900,7 +1900,13 @@ body.solo .resultcard { display: none; }
   body:has(.editstage):not(.ph-chrome) .wribbon .rrow { flex: none; display: flex; flex-wrap: nowrap; gap: 2px; }
   body:has(.editstage):not(.ph-chrome) .wribbon .rb, body:has(.editstage):not(.ph-chrome) .wribbon .combo { min-height: 40px; min-width: 40px; }
   body:has(.editstage):not(.ph-chrome) .wribbon .rrow.big .tool { min-height: 48px; }
-  body:has(.editstage):not(.ph-chrome) .wribbon .gallery { display: none; }
+  /* (of the styles, the button that opens the list of them all) */
+  body:has(.editstage):not(.ph-chrome) .wribbon .gallery { height: auto; border: 0; padding: 0; }
+  body:has(.editstage):not(.ph-chrome) .wribbon .gallery .sty { display: none; }
+  body:has(.editstage):not(.ph-chrome) .wribbon .gallery .more { width: auto; height: 40px; padding: 0 8px; gap: 4px; white-space: nowrap; }
+  body:has(.editstage):not(.ph-chrome) .wribbon .gallery .more::before { content: attr(title); font-size: 12px; }
+  /* (folding is for the PC's ribbon: the phone's row stays at the bottom) */
+  body:has(.editstage):not(.ph-chrome) .app.tb-fold .ws > .wtabs + .wribbon { position: fixed; top: auto; bottom: 0; z-index: 30; clip-path: none; opacity: 1; visibility: visible; pointer-events: auto; box-shadow: none; transition: none; }
   body:has(.editstage):not(.ph-chrome) .editstage { padding-top: 64px; padding-bottom: 80px; }
   /* Slides: which slide this is, and the arrows to the others, float under the top bar */
   body:has(.editstage):not(.ph-chrome) .drawnav:not([hidden]) { position: fixed; top: calc(max(10px, env(safe-area-inset-top)) + 58px); left: 50%; transform: translateX(-50%); z-index: 29; display: flex; flex-direction: row; align-items: center; gap: 2px; width: auto; padding: 2px 6px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel, var(--bg)); box-shadow: 0 4px 14px -6px rgba(0,0,0,.25); }

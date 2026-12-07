@@ -8890,5 +8890,11 @@
   "None found to check": "لم يُعثر على شيء للتحقق منه",
   "Type a whole number of pages, such as 3.": "اكتب عددًا صحيحًا من الصفحات، مثل 3.",
   "Type a size such as 500KB or 5MB.": "اكتب حجمًا مثل 500KB أو 5MB.",
-  "That rule is already there.": "هذه القاعدة موجودة بالفعل."
+  "That rule is already there.": "هذه القاعدة موجودة بالفعل.",
+  "Go to a heading in this document": "الانتقال إلى عنوان في هذا المستند",
+  "This document has no headings yet.": "لا توجد عناوين في هذا المستند بعد.",
+  "That picture is animated: its first frame is kept here.": "هذه الصورة متحركة: يُحفظ هنا إطارها الأول.",
+  "A notebook holds at most {n} sections.": "يتسع الدفتر لما لا يزيد على {n} قسم.",
+  "A notebook holds at most {n} pages. Start another notebook for more.": "يتسع الدفتر لما لا يزيد على {n} صفحة. ابدأ دفترًا آخر لإضافة المزيد.",
+  "The first {n} are shown. Add a word to find fewer.": "تُعرض أول {n} صفحة. أضف كلمة لتضييق النتائج."
 }
