@@ -2250,3 +2250,41 @@ body.audience-page.black .stage { visibility: hidden; }
 @media (max-width: 1180px) { .wsmain { grid-template-columns: 190px minmax(0, 1fr) 220px; } .wsbar .sname { width: 120px; } }
 @media (max-width: 640px) { .wsmain { grid-template-columns: 1fr; grid-template-rows: auto 1fr auto; } .wsside { max-height: 30vh; border: 0; border-bottom: 1px solid var(--line); } }
 @media (hover: hover) { .webstudio .gjs-block:hover { color: var(--accent); } .wscard:hover { border-color: var(--accent); } }
+
+/* Web Studio: a site's pages, its look and the design check */
+.wspages, .wslook, .wscheck { padding: 4px 2px; }
+.wsplist { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 2px; }
+.wsplist li { display: flex; align-items: center; gap: 2px; }
+.wspage { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 8px; border: 0; border-radius: 8px; background: none; color: var(--text); font: inherit; text-align: start; cursor: pointer; }
+.wspage span { display: grid; min-width: 0; }
+.wspage b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wspage small { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wspage.on { background: var(--hover); }
+.wspage.on b { color: var(--accent); }
+@media (hover: hover) and (pointer: fine) { .wspage:hover { background: var(--hover); } }
+.wsaddpage, .wslookf { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
+.wslookf { border-top: 0; padding-top: 4px; }
+.wslookf label, .wsnewsite > label { display: grid; gap: 4px; font-size: 13px; color: var(--text-2); }
+.wscol { display: flex; align-items: center; gap: 8px; }
+.wscol input[type=color] { width: 40px; height: 32px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.wsratio { flex: 1; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.wsratio i { display: block; height: 4px; border-radius: 2px; background: var(--accent); max-width: 70px; flex: 0 0 auto; }
+.wsratio.low i { background: var(--warn, #b26b00); }
+.wsratio.low span { color: var(--warn, #b26b00); }
+.wscheckbtn { gap: 6px; color: var(--warn, #b26b00); }
+.wscheckbtn.ok { color: var(--muted); }
+.wsfindings { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
+.wsfindings li { display: flex; align-items: flex-start; gap: 8px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; line-height: 1.4; }
+.wsfindings li > span:first-child { flex: 1; }
+.wsfindings li.fix { border-color: color-mix(in srgb, var(--warn, #b26b00) 40%, var(--line)); }
+.wsfact { display: flex; gap: 4px; flex: 0 0 auto; }
+.wsfixall { width: 100%; }
+.wsallgood { display: flex; gap: 8px; align-items: flex-start; color: var(--text-2); font-size: 13px; }
+.wsallgood .ico { color: var(--accent); flex: 0 0 auto; }
+.wsnewsite { display: grid; gap: 14px; max-width: 520px; }
+.wsnewsite h2 { margin: 0; font-size: 18px; font-weight: 600; }
+.wsnewsite fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 4px; }
+.wsnewsite legend { font-size: 13px; color: var(--text-2); margin-bottom: 4px; }
+.wscheckrow { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 8px; border: 1px solid var(--line); border-radius: 10px; }
+.wscheckrow small { color: var(--muted); }
+.wsicbtn { display: inline-flex; align-items: center; gap: 6px; }

@@ -8,6 +8,9 @@ import { backCrumb } from '../app/nav';
 import { TEMPLATES } from './template-list';
 import { Assets, needs, local, withFiles, sheetNeeds } from './assets';
 import { editorWords } from './editor-words';
+import type { Site } from './site';
+import { sections, LAYOUTS } from './sections';
+import type { Finding } from './design-check';
 import { prepare, rebuild, withoutNumbers, unsafe, canonDom, type Original } from './source';
 import { unsavedElsewhere } from '../app/state';
 import type { Editor, Component, CssRule } from 'grapesjs';
@@ -44,16 +47,83 @@ function start(el: HTMLElement) {
     <div class="wsstart"><h1>${esc(t('Web Studio'))}</h1><p class="hint">${esc(t('Edit a web page the way it looks, or as code. Saving changes only what you changed.'))}</p>
       <div class="wscards">
         <button class="wscard press" data-w="open">${ic('<path d="M4 6h6l2 2h8v10H4z"/>')}<b>${esc(t('Open a page…'))}</b><span>${esc(t('An .html file on this PC'))}</span></button>
+        <button class="wscard press" data-w="newsite">${ic('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.6 2.4 3.8 5.2 3.8 8.5s-1.2 6.1-3.8 8.5c-2.6-2.4-3.8-5.2-3.8-8.5s1.2-6.1 3.8-8.5z"/>')}<b>${esc(t('New website'))}</b><span>${esc(t('Several pages, one look, a menu'))}</span></button>
+        <button class="wscard press" data-w="opensite">${ic('<path d="M3 7h6l2 2h10v10H3z"/><path d="M12 13h5"/>')}<b>${esc(t('Open a website folder…'))}</b><span>${esc(t('Its pages, style sheet and pictures'))}</span></button>
         <button class="wscard press" data-w="blank">${ic('<path d="M6 3h9l4 4v14H6zM14 3v5h5"/>')}<b>${esc(t('Blank page'))}</b><span>${esc(t('Start from nothing'))}</span></button>
         ${TEMPLATES().map(x => `<button class="wscard press" data-tpl="${x.id}">${ic(x.icon)}<b>${esc(x.name)}</b><span>${esc(x.what)}</span></button>`).join('')}
       </div></div>`;
+  /* the start screen's clicks stop once a page is open (the editor has its own; this one's Close would skip asking) */
+  const go = async (page: Page, ctx?: SiteCtx) => { el.onclick = null; await edit(el, page, ctx); };
   el.onclick = async e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-w],[data-tpl]'); if (!b) return;
-    if (b.dataset.tpl) { await edit(el, { name: `${b.dataset.tpl}.html`, src: await template(b.dataset.tpl) }); return; }
+    if (b.dataset.tpl) { await go({ name: `${b.dataset.tpl}.html`, src: await template(b.dataset.tpl) }); return; }
     if (b.dataset.w === 'close') { el.remove(); return; }
-    if (b.dataset.w === 'blank') { await edit(el, { name: 'page.html', src: BLANK }); return; }
-    if (b.dataset.w === 'open') { const p = await pickPage(); if (p) await edit(el, p); }
+    if (b.dataset.w === 'blank') { await go({ name: 'page.html', src: BLANK }); return; }
+    if (b.dataset.w === 'open') { const p = await pickPage(); if (p) await go(p); }
+    if (b.dataset.w === 'newsite') newSiteForm(el, go);
+    if (b.dataset.w === 'opensite') { const got = await openSiteFolder(); if (got) await go({ name: got.rel, src: new TextDecoder().decode(got.site.files.get(got.rel)!) }, got); }
   };
+}
+
+/** The new website form, in place of the start screen's cards: the site's name, its pages and its accent colour. */
+function newSiteForm(el: HTMLElement, go: (page: Page, ctx?: SiteCtx) => Promise<void>) {
+  const box = el.querySelector<HTMLElement>('.wscards')!;
+  const L = LAYOUTS(t).filter(l => l.id !== 'blank');
+  box.outerHTML = `<form class="wsnewsite"><h2>${esc(t('New website'))}</h2>
+    <label>${esc(t('Name of the site'))}<input name="name" required maxlength="60" value="${esc(t('My site'))}"></label>
+    <fieldset><legend>${esc(t('Pages'))}</legend>${L.map(l => `<label class="wscheckrow"><input type="checkbox" name="p" value="${l.id}"${l.id === 'home' ? ' checked disabled' : l.id === 'prices' ? '' : ' checked'}><span><b>${esc(l.name)}</b> <small>${esc(l.what)}</small></span></label>`).join('')}</fieldset>
+    <label class="wscol">${esc(t('Accent colour'))}<input type="color" name="accent" value="#a6321f"></label>
+    <div class="row"><button type="button" class="secondary press" data-back>${esc(t('Back'))}</button><button class="primary press">${esc(t('Make the site'))}</button></div></form>`;
+  const form = el.querySelector<HTMLFormElement>('.wsnewsite')!;
+  form.querySelector<HTMLInputElement>('[name="name"]')!.select();
+  form.querySelector('[data-back]')!.addEventListener('click', e => { e.stopPropagation(); start(el); });
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const S = await import('./site'), M = await import('./sections');
+    const name = (form.elements.namedItem('name') as HTMLInputElement).value.trim() || t('My site');
+    const picked = ['home', ...[...form.querySelectorAll<HTMLInputElement>('[name="p"]:checked:not(:disabled)')].map(x => x.value)];
+    const site = S.newSite(name, picked, t, { ...M.LOOK, accent: (form.elements.namedItem('accent') as HTMLInputElement).value }, currentLang());
+    await go({ name: 'index.html', src: S.textOf(site, 'index.html')! }, { site, rel: 'index.html' });
+  };
+}
+
+/** A website folder opened: on the desktop the folder itself (saved back into it); in the browser its files read
+ *  through the folder picker (saved as a .zip). A folder with no pages can start a new site. */
+async function openSiteFolder(): Promise<SiteCtx | null> {
+  const S = await import('./site');
+  let site: Site;
+  if (S.isDesktop()) {
+    const dir = await S.pickFolder(); if (!dir) return null;
+    let got: Awaited<ReturnType<typeof S.readSite>>;
+    try { got = await S.readSite(dir); } catch (e) { toast(String((e as Error)?.message ?? e), 'bad'); return null; }
+    site = got.site;
+    if (got.left) toast(tn(got.left, '{n} file of the folder was left out (too large, or not readable).', '{n} files of the folder were left out (too large, or not readable).'), 'bad');
+  } else {
+    const files = await new Promise<File[]>(res => {
+      const input = document.createElement('input'); input.type = 'file'; input.multiple = true;
+      (input as HTMLInputElement & { webkitdirectory: boolean }).webkitdirectory = true;
+      input.onchange = () => res([...input.files ?? []]); input.addEventListener('cancel', () => res([])); input.click();
+    });
+    if (!files.length) return null;
+    const top = (files[0].webkitRelativePath || files[0].name).split('/')[0];
+    site = { name: top, files: new Map(), changed: new Set() };
+    let total = 0;
+    for (const f of files) {
+      const rel = (f.webkitRelativePath || f.name).split('/').slice(1).join('/');
+      if (!rel || rel.split('/').some(x => x.startsWith('.') || x === 'node_modules') || total + f.size > 200_000_000) continue;
+      total += f.size; site.files.set(rel, new Uint8Array(await f.arrayBuffer()));
+    }
+  }
+  const pages = S.pagesOf(site);
+  if (!pages.length) {
+    const { ask } = await import('../app/form');
+    if (!await ask(t('This folder has no web pages. Start a new site in it?'))) return null;
+    const fresh = S.newSite(site.name, ['home', 'about', 'contact'], t, undefined, currentLang());
+    for (const [k, v] of site.files) if (!fresh.files.has(k)) fresh.files.set(k, v);
+    fresh.dir = site.dir; site = fresh;
+  }
+  const rel = S.pagesOf(site)[0];
+  return { site, rel };
 }
 
 /** A web page opened from Explorer's right-click menu (Edit with PDFBrick Web Studio): Save writes back into it. */
@@ -89,7 +159,12 @@ const sameStyle = (a: Style, b: Style) => { const ka = Object.keys(a), kb = Obje
 /** An element's own style for every screen (not the one shown now, not :hover). */
 const styleOf = (c: Component): Style => { try { return (c.getStyle as (o?: object) => Style)({ mediaText: '', state: '' }) ?? {}; } catch { return c.getStyle() as Style; } };
 
-async function edit(el: HTMLElement, page: Page) {
+/** A page of a site being edited: the site, and the page's path in it. */
+interface SiteCtx { site: Site; rel: string }
+
+async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
+  const site = ctx?.site;
+  const S = site ? await import('./site') : null;
   el.onclick = null;
   el.innerHTML = `<p class="hint" style="padding:24px" role="status">${esc(t('Opening the editor…'))}</p>`;
   let grapesjs: typeof import('grapesjs').default, prep: ReturnType<typeof prepare>;
@@ -108,7 +183,7 @@ async function edit(el: HTMLElement, page: Page) {
 
   el.innerHTML = `<header class="wsbar">
       <button class="rb press" data-w="close" data-close aria-label="${esc(t('Close'))}" title="${esc(t('Close'))}"><svg class="ico dirarrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>${backCrumb(t('Web Studio'))}
-      <input class="sname" value="${esc(name)}" aria-label="${esc(t('File name'))}">
+      <input class="sname" value="${esc(name)}" aria-label="${esc(t('File name'))}"${site ? ' readonly' : ''}>
       <div class="seg" role="radiogroup" aria-label="${esc(t('Screen'))}">
         <button role="radio" aria-checked="true" data-dev="Desktop" title="${esc(t('Computer'))}">${ic('<rect x="3" y="4" width="18" height="12" rx="1"/><path d="M8 20h8M12 16v4"/>')}<span class="sr-hide">${esc(t('Computer'))}</span></button>
         <button role="radio" aria-checked="false" data-dev="Tablet" title="${esc(t('Tablet'))}">${ic('<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M11 18h2"/>')}<span class="sr-hide">${esc(t('Tablet'))}</span></button>
@@ -118,15 +193,16 @@ async function edit(el: HTMLElement, page: Page) {
       <button class="rb wide press" data-w="code">${ic('<path d="m8 8-4 4 4 4M16 8l4 4-4 4M14 5l-4 14"/>')}${esc(t('Code'))}</button>
       <span class="spacer"></span>
       <button class="secondary press" data-w="doc" title="${esc(t('Open the page as a document, to print it or make a PDF'))}">${esc(t('Open as document'))}</button>
-      <button class="secondary press" data-w="saveas">${esc(t('Save as…'))}</button>
-      <button class="primary press" data-w="save">${esc(t('Save'))}</button>
+      <button class="rb wide press wscheckbtn" data-w="check" hidden></button>
+      ${site ? `<button class="secondary press wsicbtn" data-w="browser">${ic('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.6 2.4 3.8 5.2 3.8 8.5s-1.2 6.1-3.8 8.5c-2.6-2.4-3.8-5.2-3.8-8.5s1.2-6.1 3.8-8.5z"/>')}${esc(t('Open in browser'))}</button>` : `<button class="secondary press" data-w="saveas">${esc(t('Save as…'))}</button>`}
+      <button class="primary press" data-w="save">${esc(site ? t('Save site') : t('Save'))}</button>
     </header>
     <div class="wsfiles" hidden></div>
     <div class="wsfiles wsrun" hidden></div>
     <div class="wsmain">
-      <aside class="wsside"><div class="seg" role="tablist"><button role="tab" aria-selected="true" data-left="blocks">${esc(t('Add'))}</button><button role="tab" aria-selected="false" data-left="layers">${esc(t('Layers'))}</button></div><div class="wsblocks"></div><div class="wslayers" hidden></div></aside>
+      <aside class="wsside"><div class="seg" role="tablist">${site ? `<button role="tab" aria-selected="true" data-left="pages">${esc(t('Pages'))}</button>` : ''}<button role="tab" aria-selected="${site ? 'false' : 'true'}" data-left="blocks">${esc(t('Add'))}</button><button role="tab" aria-selected="false" data-left="layers">${esc(t('Layers'))}</button></div>${site ? '<div class="wspages"></div>' : ''}<div class="wsblocks"${site ? ' hidden' : ''}></div><div class="wslayers" hidden></div></aside>
       <div class="wscanvas"><div class="wsgjs"></div></div>
-      <aside class="wsside"><div class="seg" role="tablist"><button role="tab" aria-selected="true" data-right="style">${esc(t('Style'))}</button><button role="tab" aria-selected="false" data-right="traits">${esc(t('Settings'))}</button></div><div class="wsstyle"></div><div class="wstraits" hidden></div></aside>
+      <aside class="wsside"><div class="seg" role="tablist"><button role="tab" aria-selected="true" data-right="style">${esc(t('Style'))}</button><button role="tab" aria-selected="false" data-right="traits">${esc(t('Settings'))}</button>${site ? `<button role="tab" aria-selected="false" data-right="look">${esc(t('Look'))}</button>` : ''}<button role="tab" aria-selected="false" data-right="check">${esc(t('Check'))}</button></div><div class="wsstyle"></div><div class="wstraits" hidden></div>${site ? '<div class="wslook" hidden></div>' : ''}<div class="wscheck" hidden></div></aside>
     </div>`;
 
   let editor: Editor;
@@ -142,7 +218,7 @@ async function edit(el: HTMLElement, page: Page) {
       i18n: { locale: lang, localeFallback: 'en', detectLocale: false, messages: { [lang]: editorWords() } },
       /* (nothing fetched: no icon font from the internet) */
       cssIcons: '', panels: { defaults: [] },
-      blockManager: { appendTo: el.querySelector<HTMLElement>('.wsblocks')!, blocks: blocks() },
+      blockManager: { appendTo: el.querySelector<HTMLElement>('.wsblocks')!, blocks: [...sectionBlocks(), ...blocks()] },
       layerManager: { appendTo: el.querySelector<HTMLElement>('.wslayers')! },
       styleManager: { appendTo: el.querySelector<HTMLElement>('.wsstyle')! },
       traitManager: { appendTo: el.querySelector<HTMLElement>('.wstraits')! },
@@ -174,10 +250,10 @@ async function edit(el: HTMLElement, page: Page) {
   /* typing in a paragraph is a change before the editor says so */
   editor.Canvas.getDocument()?.addEventListener('input', () => { dirty = true; });
   editor.Keymaps.add('pb:save', '⌘+s, ctrl+s', () => { void save(false); }, { prevent: true } as object);
-  const unsaved = () => (dirty ? [name] : []);
+  const unsaved = () => (dirty || site?.changed.size ? [site ? site.name : name] : []);
 
   /* the page's own files beside it (style sheets, pictures): added by choosing them, shown in the editing view only */
-  const assets = new Assets();
+  const assets = site ? S!.assetsOf(site) : new Assets();
   let need: { sheets: string[]; files: string[] } = { sheets: [], files: [] };
   try { need = needs(original); } catch { /* a page whose addresses cannot be read: it is edited without its files */ }
   /* what the page uses, and what its style sheets use once they are added */
@@ -202,6 +278,8 @@ async function edit(el: HTMLElement, page: Page) {
   /** Puts the added files into the editing view: the style sheets (with what they point to), and each picture or
    *  CSS address of a file beside the page. Only the view changes: what is saved keeps the page's own addresses. */
   let fixing = false, css = '';
+  /** The page's linked style sheets as the editing view shows them (with what they point to put in). */
+  const sheetsCss = () => { css = need.sheets.map(p => { const text = assets.text(p); return text === null ? '' : withFiles(text, p, assets); }).join('\n'); };
   const fixFrame = () => {
     const doc = editor.Canvas.getDocument(); if (!doc || fixing || !assets.size) return;
     fixing = true;
@@ -232,6 +310,8 @@ async function edit(el: HTMLElement, page: Page) {
   const watch = new MutationObserver(() => fixFrame());
   const startWatching = () => { const doc = editor.Canvas.getDocument(); if (doc) watch.observe(doc.documentElement, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['src', 'poster', 'srcset'] }); };
   startWatching();
+  /* a site's page shows with the site's style sheet and pictures from the start */
+  if (site) { sheetsCss(); fixFrame(); paintFiles(); }
   async function addAssets(folder = false) {
     if (folder) { const got = await pickFolder(); if (!got.length) return; }
     else {
@@ -241,8 +321,7 @@ async function edit(el: HTMLElement, page: Page) {
       if (!files?.length) return;
       for (const f of files) { if (assets.bytes + f.bytes.length > 60_000_000) { toast(t('That is more than 60 MB of files: the rest were left out.'), 'bad'); break; } assets.add(f); }
     }
-    css = need.sheets.map(p => { const text = assets.text(p); return text === null ? '' : withFiles(text, p, assets); }).join('\n');
-    fixFrame(); paintFiles();
+    sheetsCss(); fixFrame(); paintFiles();
     const left = wantedNow().filter(p => !assets.find(p)).length;
     toast(left ? tn(left, '{n} file the page uses is still missing.', '{n} files the page uses are still missing.') : t('The page shows with its own files now.'));
   }
@@ -293,6 +372,209 @@ async function edit(el: HTMLElement, page: Page) {
     });
   }
   unsavedElsewhere.add(unsaved);
+
+  // ---------------------------------------------------------------- side tabs
+  function showTab(side: 'left' | 'right', id: string) {
+    el.querySelectorAll(`[data-${side}]`).forEach(x => x.setAttribute('aria-selected', String(x.getAttribute(`data-${side}`) === id)));
+    const panes = side === 'left' ? { pages: '.wspages', blocks: '.wsblocks', layers: '.wslayers' } : { style: '.wsstyle', traits: '.wstraits', look: '.wslook', check: '.wscheck' };
+    for (const [k, sel] of Object.entries(panes)) { const p = el.querySelector<HTMLElement>(sel); if (p) p.hidden = k !== id; }
+    if (id === 'check') runCheck(true);
+    if (id === 'look') paintLook();
+  }
+
+  // ---------------------------------------------------------------- sections dropped in
+  /* a section brings its CSS: into the site's style sheet, or (a page alone) into the page's own Studio styles */
+  editor.on('block:drag:stop', (_c: unknown, block: { getId(): string | number } | undefined) => {
+    const id = String(block?.getId() ?? ''); if (!id.startsWith('sec-')) return;
+    void import('./sections').then(M => {
+      const sec = M.sections(t).find(x => `sec-${x.id}` === id); if (!sec) return;
+      const base = M.BASE_CSS.split('\n').filter(l => l.startsWith('.site-')).join('\n');
+      if (site) {
+        const now = S!.textOf(site, 'style.css') ?? '';
+        const add = [base, sec.css].filter(c => c && !now.includes(c.split('{')[0].trim())).join('\n');
+        if (add) { S!.put(site, 'style.css', `${now}\n${add}\n`); siteCssChanged(); }
+      } else {
+        const have = editor.getCss() ?? '';
+        const add = [base, sec.css].filter(c => c && !have.includes(c.split('{')[0].trim().split(',')[0])).join('\n');
+        if (add) editor.addStyle(add);
+      }
+    });
+  });
+  /** The site's style sheet changed (the look, a section's CSS): the editing view shows it again. */
+  function siteCssChanged() {
+    if (!site) return;
+    const b = site.files.get('style.css'); if (b) assets.add({ name: 'style.css', path: 'style.css', bytes: b });
+    if (!need.sheets.some(p => p === 'style.css')) need.sheets.push('style.css');
+    sheetsCss(); fixFrame(); scheduleCheck();
+  }
+
+  // ---------------------------------------------------------------- the site: pages, saving, the browser
+  /** The page being edited put into the site as it is now. */
+  const commit = () => { if (!site) return; const src = output(); S!.put(site, ctx!.rel, src); dirty = false; };
+  /** Another page of the site in the Studio (this one kept first). */
+  async function goTo(rel: string) {
+    if (!site) return;
+    try { commit(); } catch (e) { toast(t('The page could not be put together: {reason}', { reason: (e as Error).message }), 'bad'); return; }
+    unsavedElsewhere.delete(unsaved); watch.disconnect();
+    try { editor.destroy(); } catch { /* replaced anyway */ }
+    /* (a fresh window: this one's listeners go with it) */
+    const fresh = document.createElement('div'); fresh.className = el.className;
+    for (const a of ['role', 'aria-label']) fresh.setAttribute(a, el.getAttribute(a) ?? '');
+    el.replaceWith(fresh);
+    await edit(fresh, { name: rel, src: S!.textOf(site, rel) ?? '' }, { site, rel });
+  }
+  async function saveSite(src: string): Promise<boolean> {
+    S!.put(site!, ctx!.rel, src); dirty = false;
+    if (!S!.isDesktop()) {
+      const { download } = await import('../app/dom');
+      download(`${site!.name.replace(/[\\/:*?"<>|]+/g, '-') || 'site'}.zip`, await S!.zipOf(site!), 'application/zip');
+      site!.changed.clear();
+      toast(t('{name} was downloaded as a .zip. Unpack it to put the site online.', { name: site!.name }));
+      return true;
+    }
+    if (!site!.dir) {
+      toast(t('Choose an empty folder for the site.'));
+      const dir = await S!.pickFolder(); if (!dir) return false;
+      const there = await S!.readSite(dir).catch(() => null);
+      if (there && S!.pagesOf(there.site).length) {
+        const { ask } = await import('../app/form');
+        if (!await ask(t('That folder already has web pages. Save the site there anyway? Pages with the same name are replaced.'))) return false;
+      }
+      site!.dir = dir;
+      for (const k of site!.files.keys()) site!.changed.add(k);
+    }
+    try { const n = await S!.writeSite(site!); toast(n ? tn(n, 'Saved {n} file of {site}.', 'Saved {n} files of {site}.', { site: site!.name }) : t('Nothing to save.')); return true; }
+    catch (e) { toast(t('Not saved: {reason}', { reason: String((e as Error)?.message ?? e) }), 'bad'); return false; }
+  }
+  async function inBrowser() {
+    if (!site) return;
+    try { commit(); } catch (e) { toast(t('The page could not be put together: {reason}', { reason: (e as Error).message }), 'bad'); return; }
+    if (S!.isDesktop()) {
+      if (site.changed.size || !site.dir) { if (!await saveSite(S!.textOf(site, ctx!.rel)!)) return; }
+      try { await S!.openInBrowser(site, ctx!.rel); } catch (e) { toast(String((e as Error)?.message ?? e), 'bad'); }
+      return;
+    }
+    if (!S!.preview(site, ctx!.rel, site.name)) toast(t('The browser blocked the new tab. Allow pop-ups for PDFBrick and try again.'), 'bad');
+  }
+
+  /** The Pages tab: each page (the one shown marked), and adding, renaming or taking one away. */
+  function paintPages() {
+    const box = el.querySelector<HTMLElement>('.wspages'); if (!box || !site) return;
+    const pages = S!.pagesOf(site);
+    box.innerHTML = `<ul class="wsplist">${pages.map(p => `<li><button class="wspage press${p === ctx!.rel ? ' on' : ''}" data-page="${esc(p)}" ${p === ctx!.rel ? 'aria-current="page"' : ''}>${ic('<path d="M7 3h7l4 4v14H7zM14 3v4h4"/>')}<span><b>${esc(S!.titleOf(S!.textOf(site, p) ?? '', p))}</b><small>${esc(p)}</small></span></button>
+      <button class="rb press" data-rename="${esc(p)}" title="${esc(t('Rename'))}" aria-label="${esc(t('Rename'))}">${ic('<path d="m4 20 4-1L19 8a2.1 2.1 0 0 0-3-3L5 16z"/>')}</button>${p === 'index.html' ? '' : `<button class="rb press" data-unpage="${esc(p)}" title="${esc(t('Remove page'))}" aria-label="${esc(t('Remove page'))}">${ic('<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>')}</button>`}</li>`).join('')}</ul>
+      <form class="wsaddpage"><b>${esc(t('Add a page'))}</b><input name="title" required maxlength="60" placeholder="${esc(t('Our team'))}" aria-label="${esc(t('Page name'))}"><select name="layout" aria-label="${esc(t('Layout'))}">${LAYOUT_LIST().map(l => `<option value="${l.id}">${esc(l.name)}</option>`).join('')}</select><button class="secondary press">${esc(t('Add page'))}</button></form>`;
+    box.onclick = async e => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-page],[data-rename],[data-unpage]'); if (!b) return;
+      if (b.dataset.page && b.dataset.page !== ctx!.rel) await goTo(b.dataset.page);
+      if (b.dataset.rename) {
+        const { askText } = await import('../app/form');
+        const was = S!.titleOf(S!.textOf(site, b.dataset.rename) ?? '', b.dataset.rename);
+        const now = (await askText(t('The page’s name, as the menu shows it'), was))?.trim(); if (!now || now === was) return;
+        try { commit(); } catch { return; }
+        const html = S!.textOf(site, b.dataset.rename)!;
+        S!.put(site, b.dataset.rename, /<title[^>]*>[\s\S]*?<\/title>/i.test(html) ? html.replace(/(<title[^>]*>)[\s\S]*?(<\/title>)/i, (_m, a, z) => `${a}${esc(now)} — ${esc(site.name)}${z}`) : html.replace(/<\/head>/i, `<title>${esc(now)}</title></head>`));
+        S!.syncMenus(site); await reopen(ctx!.rel);
+      }
+      if (b.dataset.unpage) {
+        const { ask } = await import('../app/form');
+        if (!await ask(t('Remove {name} from the site? Its links in the menu go too.', { name: b.dataset.unpage }))) return;
+        try { commit(); } catch { return; }
+        site.files.delete(b.dataset.unpage); site.changed.delete(b.dataset.unpage);
+        S!.syncMenus(site);
+        if (site.dir) toast(t('{name} is out of the site. The file stays in the folder until you delete it.', { name: b.dataset.unpage }));
+        await reopen(b.dataset.unpage === ctx!.rel ? 'index.html' : ctx!.rel);
+      }
+    };
+    box.querySelector<HTMLFormElement>('.wsaddpage')!.onsubmit = async e => {
+      e.preventDefault();
+      const f = e.target as HTMLFormElement, title = (f.elements.namedItem('title') as HTMLInputElement).value.trim(), layout = (f.elements.namedItem('layout') as HTMLSelectElement).value;
+      if (!title) return;
+      try { commit(); } catch { return; }
+      const rel = S!.fileName(site, title);
+      S!.put(site, rel, S!.pageFrom(layout, title, site.name, t, lang));
+      S!.syncMenus(site);
+      await reopen(rel);
+    };
+  }
+  /** The site after a change to its pages: the page shown again (its menu may have changed too). */
+  async function reopen(rel: string) {
+    dirty = false;
+    unsavedElsewhere.delete(unsaved); watch.disconnect();
+    try { editor.destroy(); } catch { /* replaced anyway */ }
+    const fresh = document.createElement('div'); fresh.className = el.className;
+    for (const a of ['role', 'aria-label']) fresh.setAttribute(a, el.getAttribute(a) ?? '');
+    el.replaceWith(fresh);
+    await edit(fresh, { name: rel, src: S!.textOf(site!, rel) ?? '' }, { site: site!, rel });
+  }
+
+  /** The Look tab: the site's colours, type, corners and spacing, set once for every page, with what each colour
+   *  pair's contrast is. */
+  function paintLook() {
+    const box = el.querySelector<HTMLElement>('.wslook'); if (!box || !site) return;
+    void import('./sections').then(M => {
+      const look = M.lookOf(S!.textOf(site, 'style.css') ?? '');
+      const ratio = (a: string, b: string) => { const x = M.rgbOf(a), y = M.rgbOf(b); return x && y ? M.contrast(x, y) : 0; };
+      const bar = (r: number, need: number) => `<span class="wsratio${r >= need ? '' : ' low'}" title="${esc(t('Contrast {r}:1 (at least {need}:1 reads well)', { r: r.toFixed(1), need }))}"><i style="width:${Math.min(100, (r / 7) * 100)}%"></i><span>${r.toFixed(1)}:1</span></span>`;
+      const fonts: [string, string][] = [['system', t('Clean (the system’s)')], ['serif', t('Classic (serif)')], ['rounded', t('Friendly (rounded)')], ['mono', t('Technical (monospaced)')]];
+      box.innerHTML = `<form class="wslookf">
+        <label>${esc(t('Accent'))}<span class="wscol"><input type="color" name="accent" value="${look.accent}">${bar(ratio(look.accent, look.bg), 3)}</span></label>
+        <label>${esc(t('Text'))}<span class="wscol"><input type="color" name="text" value="${look.text}">${bar(ratio(look.text, look.bg), 4.5)}</span></label>
+        <label>${esc(t('Background'))}<span class="wscol"><input type="color" name="bg" value="${look.bg}"></span></label>
+        <label>${esc(t('Type'))}<select name="font">${fonts.map(([v, l]) => `<option value="${v}"${v === look.font ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+        <label>${esc(t('Corners'))}<input type="range" name="radius" min="0" max="24" step="2" value="${look.radius}"></label>
+        <label>${esc(t('Spacing'))}<input type="range" name="space" min="6" max="10" step="1" value="${look.space}"></label>
+        <p class="hint">${esc(t('Colours too close to read are made readable on the pages. Every page of the site uses this look.'))}</p></form>`;
+      const form = box.querySelector<HTMLFormElement>('form')!;
+      let timer = 0;
+      form.oninput = () => {
+        clearTimeout(timer);
+        timer = window.setTimeout(() => {
+          const v = (k: string) => (form.elements.namedItem(k) as HTMLInputElement).value;
+          const next = { accent: v('accent'), text: v('text'), bg: v('bg'), font: v('font') as typeof look.font, radius: Number(v('radius')), space: Number(v('space')) };
+          S!.put(site, 'style.css', M.withLook(S!.textOf(site, 'style.css') ?? '', next));
+          siteCssChanged();
+          for (const [k, need] of [['accent', 3], ['text', 4.5]] as const) { const r = form.querySelector(`[name="${k}"]`)!.nextElementSibling; if (r) r.outerHTML = bar(ratio(next[k], next.bg), need); }
+        }, 120);
+      };
+    });
+  }
+
+  // ---------------------------------------------------------------- the design check
+  let checkTimer = 0, findings: import('./design-check').Finding[] = [];
+  const scheduleCheck = () => { clearTimeout(checkTimer); checkTimer = window.setTimeout(() => runCheck(false), 900); };
+  editor.on('update', scheduleCheck);
+  editor.on('change:device device:select', scheduleCheck);
+  /** Checks the page as drawn now; `show`: the Check tab is drawn too. */
+  function runCheck(show: boolean) {
+    const doc = editor.Canvas.getDocument(); if (!doc || !el.isConnected) return;
+    void import('./design-check').then(D => {
+      if (!el.isConnected) return;
+      findings = D.designCheck(doc, editor.getDevice() === 'Phone');
+      const btn = el.querySelector<HTMLButtonElement>('.wscheckbtn')!;
+      const fixable = findings.filter(f => f.style).length;
+      btn.hidden = false;
+      btn.innerHTML = findings.length ? `${ic('<path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17h.01"/>')}${esc(tn(findings.length, '{n} to look at', '{n} to look at'))}` : `${ic('<path d="m5 12 5 5 9-10"/>')}${esc(t('Design check passes'))}`;
+      btn.classList.toggle('ok', !findings.length);
+      if (show || !el.querySelector<HTMLElement>('.wscheck')!.hidden) paintCheck(fixable);
+    });
+  }
+  function paintCheck(fixable: number) {
+    const box = el.querySelector<HTMLElement>('.wscheck')!;
+    const msg = (f: import('./design-check').Finding) => checkWords(f);
+    box.innerHTML = findings.length ? `${fixable > 1 ? `<button class="secondary press wsfixall" data-fixall>${esc(tn(fixable, 'Fix {n} simple one', 'Fix the {n} simple ones'))}</button>` : ''}<ul class="wsfindings">${findings.map((f, i) => `<li class="${f.level}"><span>${esc(msg(f))}</span><span class="wsfact">${f.el ? `<button class="rb press" data-show="${i}" title="${esc(t('Show'))}" aria-label="${esc(t('Show'))}">${ic('<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>')}</button>` : ''}${f.style ? `<button class="secondary press" data-fix="${i}">${esc(t('Fix'))}</button>` : ''}</span></li>`).join('')}</ul>${editor.getDevice() !== 'Phone' ? `<p class="hint">${esc(t('Switch to the phone screen to check sizes for fingers.'))}</p>` : ''}` : `<p class="wsallgood">${ic('<path d="m5 12 5 5 9-10"/>')}${esc(t('Nothing to fix: easy to read, easy to tap, calm to watch.'))}</p>${editor.getDevice() !== 'Phone' ? `<p class="hint">${esc(t('Switch to the phone screen to check sizes for fingers.'))}</p>` : ''}`;
+    const model = (e?: Element) => (e as (Element & { __gjsv?: { model?: Component } }) | undefined)?.__gjsv?.model;
+    const fix = (f: import('./design-check').Finding) => { const m = model(f.el); if (m && f.style) m.addStyle(f.style); };
+    box.onclick = e => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-show],[data-fix],[data-fixall]'); if (!b) return;
+      if (b.dataset.show) { const m = model(findings[Number(b.dataset.show)].el); if (m) { editor.select(m); (m.getEl() as HTMLElement | undefined)?.scrollIntoView({ block: 'center', behavior: 'smooth' }); } }
+      if (b.dataset.fix) fix(findings[Number(b.dataset.fix)]);
+      if (b.hasAttribute('data-fixall')) findings.filter(f => f.style).forEach(fix);
+      if (b.dataset.fix || b.hasAttribute('data-fixall')) { dirty = true; setTimeout(() => runCheck(true), 50); }
+    };
+  }
+  if (site) paintPages();
+  scheduleCheck();
 
   const nameInput = el.querySelector<HTMLInputElement>('.sname')!;
   nameInput.onchange = () => { name = /\.html?$/i.test(nameInput.value.trim()) ? nameInput.value.trim() : `${nameInput.value.trim() || 'page'}.html`; nameInput.value = name; };
@@ -366,6 +648,7 @@ async function edit(el: HTMLElement, page: Page) {
   const save = async (as: boolean) => {
     let src: string;
     try { src = output(); } catch (e) { toast(t('The page could not be put together: {reason}', { reason: (e as Error).message }), 'bad'); return false; }
+    if (site) return saveSite(src);
     const bytes = new TextEncoder().encode(`${page.bom ? '﻿' : ''}${src}`);
     const native = await import('../app/native');
     try {
@@ -390,9 +673,9 @@ async function edit(el: HTMLElement, page: Page) {
 
   const close = async (ask = true) => {
     finishTyping();
-    if (dirty && ask) {
+    if ((dirty || site?.changed.size) && ask) {
       const { ask: question } = await import('../app/form');
-      if (!await question(t('Close {name} without saving your changes?', { name }))) return;
+      if (!await question(t('Close {name} without saving your changes?', { name: site ? site.name : name }))) return;
     }
     unsavedElsewhere.delete(unsaved);
     watch.disconnect();
@@ -403,8 +686,8 @@ async function edit(el: HTMLElement, page: Page) {
   el.addEventListener('click', async e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-w],[data-dev],[data-left],[data-right]'); if (!b) return;
     if (b.dataset.dev) { editor.setDevice(b.dataset.dev); el.querySelectorAll('[data-dev]').forEach(x => x.setAttribute('aria-checked', String(x === b))); return; }
-    if (b.dataset.left) { el.querySelectorAll('[data-left]').forEach(x => x.setAttribute('aria-selected', String(x === b))); el.querySelector<HTMLElement>('.wsblocks')!.hidden = b.dataset.left !== 'blocks'; el.querySelector<HTMLElement>('.wslayers')!.hidden = b.dataset.left !== 'layers'; return; }
-    if (b.dataset.right) { el.querySelectorAll('[data-right]').forEach(x => x.setAttribute('aria-selected', String(x === b))); el.querySelector<HTMLElement>('.wsstyle')!.hidden = b.dataset.right !== 'style'; el.querySelector<HTMLElement>('.wstraits')!.hidden = b.dataset.right !== 'traits'; return; }
+    if (b.dataset.left) { showTab('left', b.dataset.left); return; }
+    if (b.dataset.right) { showTab('right', b.dataset.right); return; }
     const w = b.dataset.w;
     if (w === 'close') await close();
     if (w === 'undo') editor.UndoManager.undo();
@@ -415,6 +698,8 @@ async function edit(el: HTMLElement, page: Page) {
     if (w === 'folder') await addAssets(true);
     if (w === 'nofiles') filesBar.hidden = true;
     if (w === 'norun') runBar.hidden = true;
+    if (w === 'browser') await inBrowser();
+    if (w === 'check') showTab('right', 'check');
     if (w === 'doc') {
       let src: string; try { src = output(); } catch { return; }
       const { openFiles } = await import('../app/actions');
@@ -511,6 +796,37 @@ function rules(editor: Editor): Map<string, string> {
 function pretty(html: string): string { return html.replace(/></g, '>\n<'); }
 
 /** The blocks that can be dragged onto the page, in the page's own plain style. */
+/** The design-ready sections, as blocks to drag in. */
+function sectionBlocks() {
+  return sections(t).map(x => ({ id: `sec-${x.id}`, label: x.label, content: x.html, media: `<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6">${x.icon}</svg>`, category: t('Sections') }));
+}
+const LAYOUT_LIST = () => LAYOUTS(t);
+
+/** A design check finding in plain words. */
+function checkWords(f: Finding): string {
+  const v = f.v ?? {};
+  switch (f.id) {
+    case 'contrast': return t('Text too faint to read easily: {have}:1, needs {need}:1', v);
+    case 'small': return t('Text of {px} px is too small to read', v);
+    case 'body': return t('Reading text of {px} px: 16 px reads better', v);
+    case 'target': return t('Too small for a finger: {w} by {h} px (44 by 44 is comfortable)', v);
+    case 'measure': return t('Lines too long to follow: keep them under about 70 letters');
+    case 'fonts': return t('{n} typefaces: one or two look calmer', v);
+    case 'colours': return t('{n} text colours: fewer read as one design', v);
+    case 'motion-all': return t('Every property is animated ({sel}): animate only what moves', v);
+    case 'motion-long': return t('Movement of {ms} ms ({sel}): under 300 ms feels quicker', v);
+    case 'motion-in': return t('Movement that starts slowly ({sel}): starting fast feels more responsive', v);
+    case 'motion-zero': return t('Something grows from nothing ({sel}): start from 95% and faded', v);
+    case 'motion-reduce': return t('Movement keeps going for people who ask their computer for less: add a reduced motion rule');
+    case 'alt': return t('A picture without a description for people who cannot see it (Settings ▸ Alternative text)');
+    case 'name': return t('A button or link with no words: say what it does');
+    case 'wide': return t('The page is {px} px wider than the screen: it scrolls sideways', v);
+    case 'h1': return Number(v.n) ? t('{n} main headings: one per page is clearer', v) : t('No main heading: one big heading says what the page is');
+    case 'levels': return t('Headings skip a level ({from} then {to})', v);
+    case 'focus': return t('The keyboard focus is hidden ({sel}): people using a keyboard lose their place', v);
+  }
+}
+
 function blocks() {
   const b = (id: string, label: string, content: string, svg: string) => ({ id, label, content, media: `<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6">${svg}</svg>`, category: t('Blocks') });
   return [

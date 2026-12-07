@@ -166,7 +166,7 @@ pub fn file_away(app: AppHandle, path: String, name: String, into: String, from:
     Err("Too many files with that name.".into())
 }
 
-fn urlencoding_decode(s: &str) -> Result<String, String> {
+pub(crate) fn urlencoding_decode(s: &str) -> Result<String, String> {
     let b = s.as_bytes();
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
