@@ -271,8 +271,9 @@ async function renderPages(id: string, revId: number, bytes: Uint8Array, keepTop
 
 /** The button last tapped: a tap on iPhone and iPad does not focus a button, so the focus is still on the page when a
  *  sheet opens from it. */
-let tapped: HTMLElement | null = null;
-if (typeof addEventListener === 'function') addEventListener('pointerdown', e => { tapped = (e.target as Element | null)?.closest?.<HTMLElement>('button, [role="button"], a[href]') ?? null; }, true);
+/* (held weakly: a button of a window that has closed must not keep that window in memory) */
+let tapped: WeakRef<HTMLElement> | null = null;
+if (typeof addEventListener === 'function') addEventListener('pointerdown', e => { const b = (e.target as Element | null)?.closest?.<HTMLElement>('button, [role="button"], a[href]'); tapped = b ? new WeakRef(b) : null; }, true);
 
 /** A sheet that slides up from the bottom, closed by a tap outside it or the back of a choice. */
 export function sheet(title: string, body: string, wire: (s: HTMLElement, close: () => void) => void) {
@@ -280,7 +281,7 @@ export function sheet(title: string, body: string, wire: (s: HTMLElement, close:
   wrap.className = 'mb-sheetwrap';
   wrap.innerHTML = `<div class="mb-sheet" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="mb-grip" aria-hidden="true"></div><h2>${esc(title)}</h2>${body}</div>`;
   /* what opened it gets the focus back when it closes, unless something else took the focus meanwhile */
-  const opener = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : tapped?.isConnected ? tapped : null;
+  const opener = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : tapped?.deref()?.isConnected ? tapped.deref()! : null;
   document.body.append(wrap);
   const close = () => {
     if (!wrap.isConnected) return;

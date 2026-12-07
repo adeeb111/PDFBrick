@@ -7272,5 +7272,14 @@
   },
   "Add folder…": "ফোল্ডার যোগ করুন…",
   "Open, Combine, Convert to PDF and Edit web pages with PDFBrick. Windows 11 shows them under Show more options.": "PDFBrick দিয়ে খুলুন, একত্র করুন, PDF-এ রূপান্তর করুন এবং ওয়েব পেজ সম্পাদনা করুন। Windows 11-এ এগুলো «আরও বিকল্প দেখান»-এর নিচে থাকে।",
-  "Web Studio edits one page at a time: {name} is open.": "Web Studio একবারে একটি পেজ সম্পাদনা করে: {name} খোলা আছে।"
+  "Web Studio edits one page at a time: {name} is open.": "Web Studio একবারে একটি পেজ সম্পাদনা করে: {name} খোলা আছে।",
+  "Workspace": "কাজের জায়গা",
+  "Creative space": "সৃজনশীল জায়গা",
+  "Check and automate": "যাচাই ও স্বয়ংক্রিয়",
+  "Website": "ওয়েবসাইট",
+  "Web pages: start from a layout or open a page, edit it by eye, and keep its own code": "ওয়েব পেজ: একটি লেআউট থেকে শুরু করুন বা পেজ খুলুন, চোখে দেখে সম্পাদনা করুন, আর তার নিজের কোড রাখুন",
+  "Gather values from many invoices, forms and lists into one table": "অনেক ইনভয়েস, ফর্ম ও তালিকা থেকে মান এক টেবিলে জড়ো করুন",
+  "In {own}; most of this column is in {most}": "{own}-এ; এই কলামের বেশিরভাগ {most}-এ",
+  "The file also gives {values}": "ফাইলে আরও আছে {values}",
+  "This page has scripts. They do not run here, and Save keeps them as they were: they are not checked or cleaned.": "এই পেজে স্ক্রিপ্ট আছে। এগুলো এখানে চলে না, আর সংরক্ষণ করলে যেমন ছিল তেমনই থাকে: যাচাই বা পরিষ্কার করা হয় না।"
 }

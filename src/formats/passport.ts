@@ -3,7 +3,11 @@
 // and can be copied as plain text into a ticket or a mail. The original file is never written to.
 
 import { t, tn, currentLang } from '../i18n/i18n';
-import { holdOpenedLines, letGo } from '../app/toast-hold';
+import { holdOpenedLines, letGo, type Hold } from '../app/toast-hold';
+
+/* each import's held lines, by its passport */
+const holds = new WeakMap<object, Hold>();
+const showNow = (lines: string[]) => void import('../app/dom').then(({ toast }) => { for (const m of lines) toast(m); });
 
 export interface Passport {
   id: string; file: string; kind: string; size: number; at: number;
@@ -22,8 +26,9 @@ const MAX = 60;
 
 let made = 0;
 export function newPassport(f: { name: string; bytes: Uint8Array }, kind: string): Passport {
-  holdOpenedLines();
-  return { id: `P${Date.now().toString(36)}-${++made}`, file: f.name, kind, size: f.bytes.length, at: Date.now(), into: '', facts: [], imported: [], left: [], notes: [], bytes: f.bytes };
+  const p: Passport = { id: `P${Date.now().toString(36)}-${++made}`, file: f.name, kind, size: f.bytes.length, at: Date.now(), into: '', facts: [], imported: [], left: [], notes: [], bytes: f.bytes };
+  holds.set(p, holdOpenedLines(showNow));
+  return p;
 }
 
 export function keepPassport(p: Passport) {
@@ -34,10 +39,10 @@ export function keepPassport(p: Passport) {
   list.forEach((x, i) => { const n = x.bytes?.length ?? 0; if (i >= 8 || kept + n > 64 * 1024 * 1024) delete x.bytes; else kept += n; });
   list.splice(MAX);
   document.dispatchEvent(new CustomEvent('pdfbrick-passport'));
-  const said = letGo();
+  const said = letGo(holds.get(p)); holds.delete(p);
   if (!p.failed && p.into) void note(p, said);
   /* (a file that did not open: what was said while reading it is shown as it was) */
-  else if (said.length) void import('../app/dom').then(({ toast }) => { for (const m of said) toast(m); });
+  else if (said.length) showNow(said);
 }
 
 /** After an import, one short line saying what the file became, with a way to its passport. */

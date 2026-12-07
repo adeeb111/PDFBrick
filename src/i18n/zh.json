@@ -6818,5 +6818,14 @@
   },
   "Add folder…": "添加文件夹…",
   "Open, Combine, Convert to PDF and Edit web pages with PDFBrick. Windows 11 shows them under Show more options.": "用 PDFBrick 打开、合并、转换为 PDF 和编辑网页。Windows 11 将它们放在“显示更多选项”下。",
-  "Web Studio edits one page at a time: {name} is open.": "Web Studio 一次编辑一个网页：{name} 已打开。"
+  "Web Studio edits one page at a time: {name} is open.": "Web Studio 一次编辑一个网页：{name} 已打开。",
+  "Workspace": "工作区",
+  "Creative space": "创作区",
+  "Check and automate": "检查与自动化",
+  "Website": "网站",
+  "Web pages: start from a layout or open a page, edit it by eye, and keep its own code": "网页：从布局开始或打开网页，所见即所得地编辑，并保留网页自己的代码",
+  "Gather values from many invoices, forms and lists into one table": "把许多发票、表单和列表中的数值汇集到一张表中",
+  "In {own}; most of this column is in {most}": "币种为 {own}；此列大多为 {most}",
+  "The file also gives {values}": "文件中还写有 {values}",
+  "This page has scripts. They do not run here, and Save keeps them as they were: they are not checked or cleaned.": "此网页含有脚本。它们在这里不会运行，保存时原样保留：不会被检查或清理。"
 }
