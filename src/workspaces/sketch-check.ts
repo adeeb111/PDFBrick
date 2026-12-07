@@ -9,7 +9,7 @@ import { icons } from '../ui/icons';
 import { t, tn, currentLang } from '../i18n/i18n';
 
 export interface SketchCtx {
-  stage: HTMLElement; host: HTMLElement;
+  stage?: HTMLElement; host?: HTMLElement;
   page: () => DPage; pageCount: number; pageAt: (i: number) => DPage; index: number; sheetName: (i: number) => string;
   size: { w: number; h: number }; key: string; name: string;
   change: (fn: (p: DPage) => void) => void;
@@ -19,7 +19,7 @@ const fixesBy = new Map<string, Map<string, Fix>>();
 const ic = (d: string) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 
 /** Starts the check step on the page; a second call closes it. */
-export function openSketch(c: SketchCtx) {
+export function openSketch(c: SketchCtx & { stage: HTMLElement; host: HTMLElement }) {
   if (closeSketch(c.stage)) return;
   const fixes = fixesBy.get(c.key) ?? new Map<string, Fix>(); fixesBy.set(c.key, fixes);
   const bar = document.createElement('div');
@@ -87,7 +87,11 @@ export function closeSketch(stage: HTMLElement): boolean {
   bar.remove(); stage.querySelector('.sketchlayer')?.remove(); return true;
 }
 
-async function make(what: string, c: SketchCtx, pieces: Piece[], anchor: HTMLElement) {
+/** The parts of a page with the corrections made in its check step (for the Terminal's sketch command). */
+export const piecesOf = (c: Pick<SketchCtx, 'key' | 'page'>) => recognise(c.page(), fixesBy.get(c.key) ?? new Map());
+
+/** Makes one output from the parts; `anchor` is where the phone-drawing choice opens (without one, `phone` says). */
+export async function make(what: string, c: SketchCtx, pieces: Piece[], anchor?: HTMLElement, phone: number | null = null) {
   const O = await import('../draw/sketch-out');
   const lang = currentLang(), title = c.name.replace(/\.[^.]+$/, '');
   const real = pieces.filter(q => q.kind !== 'skip');
@@ -101,13 +105,13 @@ async function make(what: string, c: SketchCtx, pieces: Piece[], anchor: HTMLEle
   if (!real.length) { toast(t('Nothing to convert yet: draw boxes, scribbled lines, an X for a picture, a grid for a table.'), 'bad'); return; }
   if (what === 'web') { const { openStudio } = await import('../web/studio'); await openStudio({ name: 'sketch.html', src: O.toWeb(real, t, { lang }) }); return; }
   if (what === 'art') {
-    const phone = c.pageCount > 1 ? await pickPhone(c, anchor) : null;
-    if (phone === undefined) return;
+    const ph = anchor && c.pageCount > 1 ? await pickPhone(c, anchor) : phone;
+    if (ph === undefined) return;
     const wide = await artOf(c.page(), real);
     if (!wide) return;
-    const ph = phone == null ? undefined : await artOf(c.pageAt(phone), recognise(c.pageAt(phone), fixesBy.get(`${c.key.replace(/:\d+$/, '')}:${phone}`) ?? new Map()).filter(q => q.kind !== 'skip'));
+    const phoneArt = ph == null ? undefined : await artOf(c.pageAt(ph), recognise(c.pageAt(ph), fixesBy.get(`${c.key.replace(/:\d+$/, '')}:${ph}`) ?? new Map()).filter(q => q.kind !== 'skip'));
     const { openStudio } = await import('../web/studio');
-    await openStudio({ name: 'drawn.html', src: O.toArt(wide, t, { title, lang, phone: ph ?? undefined }) });
+    await openStudio({ name: 'drawn.html', src: O.toArt(wide, t, { title, lang, phone: phoneArt ?? undefined }) });
     return;
   }
   if (what === 'sheet') {

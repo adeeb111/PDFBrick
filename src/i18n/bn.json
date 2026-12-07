@@ -7497,7 +7497,6 @@
   "Device or icon": "ডিভাইস বা আইকন",
   "Down": "বন্ধ",
   "Drag over the part of the picture.": "ছবির অংশটির ওপর দিয়ে টানুন।",
-  "Drag over the part of the picture. Esc stops.": "ছবির অংশটির ওপর দিয়ে টানুন। Esc থামায়।",
   "Each and the next": "প্রতিটি ও পরেরটি",
   "Every pair": "প্রতিটি জোড়া",
   "Everything on the page is shown.": "পাতার সবকিছু দেখানো হচ্ছে।",
@@ -7586,5 +7585,73 @@
     "one": "{n}টি আকার গোছানো হয়েছে। Ctrl+Z আগেরটি ফিরিয়ে আনে।",
     "other": "{n}টি আকার গোছানো হয়েছে। Ctrl+Z আগেরগুলো ফিরিয়ে আনে।"
   },
-  "{what}: change": "{what}: বদলান"
+  "{what}: change": "{what}: বদলান",
+  "A line needs two different boxes.": "একটি রেখার জন্য দুটি আলাদা বাক্স লাগে।",
+  "A live value you can move, in Draw, slides or a PDF": "সরানো যায় এমন একটি লাইভ মান, Draw, স্লাইড বা PDF-এ",
+  "A long read that is easy on the eyes": "চোখের জন্য আরামদায়ক একটি দীর্ঘ লেখা",
+  "A short promise and a sign-up for the opening day": "একটি ছোট প্রতিশ্রুতি এবং উদ্বোধনের দিনের জন্য নিবন্ধন",
+  "Blog article": "ব্লগ নিবন্ধ",
+  "Box {n}": "বাক্স {n}",
+  "Choose a value to put it on the page, or copy it into text where it stays live.": "পাতায় রাখতে একটি মান বাছুন, বা লেখায় কপি করুন যেখানে এটি লাইভ থাকে।",
+  "Collect found no values yet. Open or add files in Inspect ▸ Collect and choose the columns.": "Collect এখনো কোনো মান পায়নি। Inspect ▸ Collect-এ ফাইল খুলুন বা যোগ করুন এবং কলাম বাছুন।",
+  "Collect reads your PDFs, documents and workbooks and finds their values.": "Collect আপনার PDF, ডকুমেন্ট ও ওয়ার্কবুক পড়ে তাদের মান খুঁজে বের করে।",
+  "Coming soon": "শীঘ্রই আসছে",
+  "Copied. Paste it where it goes (Ctrl+V): it stays live.": "কপি হয়েছে। যেখানে দরকার পেস্ট করুন (Ctrl+V): এটি লাইভ থাকবে।",
+  "Copy for text": "লেখার জন্য কপি",
+  "Document Fusion": "ডকুমেন্ট ফিউশন",
+  "Drag over the part of the picture, or move the box with the arrow keys (Alt+arrows: its size) and press Enter. Esc stops.": "ছবির অংশটির ওপর টানুন, অথবা তীর কী দিয়ে বাক্সটি সরান (Alt+তীর: আকার) এবং Enter চাপুন। Esc থামায়।",
+  "Event or conference": "অনুষ্ঠান বা সম্মেলন",
+  "Find a value": "একটি মান খুঁজুন",
+  "Fuse keeps them in one workbook, Fused values.": "Fuse সেগুলো একটি ওয়ার্কবুকে রাখে, Fused values।",
+  "Fuse what Collect found": "Collect যা পেয়েছে তা ফিউজ করুন",
+  "Fused values": "ফিউজ করা মান",
+  "Fused {n} row. Everything that uses it is up to date.|Fused {n} rows. Everything that uses them is up to date.": {
+    "one": "{n}টি সারি ফিউজ হয়েছে। যা কিছু এটি ব্যবহার করে সব হালনাগাদ।",
+    "other": "{n}টি সারি ফিউজ হয়েছে। যা কিছু এগুলো ব্যবহার করে সব হালনাগাদ।"
+  },
+  "Fused. {n} place shows a changed value: approve it below.|Fused. {n} places show a changed value: approve them below.": {
+    "one": "ফিউজ হয়েছে। {n}টি জায়গায় বদলানো মান দেখাচ্ছে: নিচে অনুমোদন দিন।",
+    "other": "ফিউজ হয়েছে। {n}টি জায়গায় বদলানো মান দেখাচ্ছে: নিচে অনুমোদন দিন।"
+  },
+  "Fusion": "ফিউশন",
+  "Help article": "সহায়তা নিবন্ধ",
+  "No fused values yet. Inspect ▸ Fusion fuses what Collect finds in your files.": "এখনো কোনো ফিউজ করা মান নেই। Inspect ▸ Fusion আপনার ফাইলে Collect যা পায় তা ফিউজ করে।",
+  "Open in Sheets": "Sheets-এ খুলুন",
+  "Paste into a Write document, a slide or Web Studio: it stays live": "Write ডকুমেন্ট, স্লাইড বা Web Studio-তে পেস্ট করুন: এটি লাইভ থাকে",
+  "Plans side by side, and answers to common questions": "পরিকল্পনাগুলো পাশাপাশি, এবং সাধারণ প্রশ্নের উত্তর",
+  "Pricing": "মূল্য",
+  "Put in a live value from Document Fusion": "ডকুমেন্ট ফিউশন থেকে একটি লাইভ মান বসান",
+  "Put on page {n} as a live value. Drag it into place in Draw.": "পাতা {n}-এ লাইভ মান হিসেবে রাখা হয়েছে। Draw-এ টেনে জায়গামতো বসান।",
+  "Put on the page open now": "এখন খোলা পাতায় রাখুন",
+  "Put them on pages, in text or in web pages: they stay live.": "পাতায়, লেখায় বা ওয়েব পেজে রাখুন: সেগুলো লাইভ থাকে।",
+  "Rebuild everything": "সব আবার তৈরি করুন",
+  "Rebuild reads the files again; you approve each change.": "Rebuild ফাইলগুলো আবার পড়ে; প্রতিটি পরিবর্তন আপনি অনুমোদন করেন।",
+  "Review in Sources": "Sources-এ পর্যালোচনা করুন",
+  "Résumé": "জীবনবৃত্তান্ত",
+  "Steps to follow, topics beside them and a search box": "অনুসরণের ধাপ, পাশে বিষয়গুলো এবং একটি খোঁজার বাক্স",
+  "The clipboard is not available here.": "এখানে ক্লিপবোর্ড পাওয়া যাচ্ছে না।",
+  "The day's talks, the speakers and how to register": "দিনের বক্তৃতা, বক্তারা এবং কীভাবে নিবন্ধন করবেন",
+  "Update selected": "বাছাই করা হালনাগাদ করুন",
+  "Value put in. It updates when its source changes, after you approve.": "মান বসানো হয়েছে। এর উৎস বদলালে, আপনার অনুমোদনের পর এটি হালনাগাদ হয়।",
+  "Values found in your files, kept in one place and live wherever you use them.": "আপনার ফাইলে পাওয়া মান, এক জায়গায় রাখা এবং যেখানেই ব্যবহার করুন লাইভ।",
+  "Waiting for your approval": "আপনার অনুমোদনের অপেক্ষায়",
+  "Where found": "কোথায় পাওয়া গেছে",
+  "Your experience and skills on one page that prints well": "আপনার অভিজ্ঞতা ও দক্ষতা এক পাতায়, যা ভালো প্রিন্ট হয়",
+  "{n} place updated. Ctrl+Z in that document takes it back.|{n} places updated. Ctrl+Z in each document takes them back.": {
+    "one": "{n}টি জায়গা হালনাগাদ হয়েছে। সেই ডকুমেন্টে Ctrl+Z এটি ফিরিয়ে নেয়।",
+    "other": "{n}টি জায়গা হালনাগাদ হয়েছে। প্রতিটি ডকুমেন্টে Ctrl+Z সেগুলো ফিরিয়ে নেয়।"
+  },
+  "{n} value in this page changed in its source.|{n} values in this page changed in their sources.": {
+    "one": "এই পাতার {n}টি মান তার উৎসে বদলেছে।",
+    "other": "এই পাতার {n}টি মান তাদের উৎসে বদলেছে।"
+  },
+  "{n} value placed on a page also waits.|{n} values placed on pages also wait.": {
+    "one": "পাতায় রাখা {n}টি মানও অপেক্ষা করছে।",
+    "other": "পাতায় রাখা {n}টি মানও অপেক্ষা করছে।"
+  },
+  "{n} value updated. Ctrl+Z takes it back.|{n} values updated. Ctrl+Z takes them back.": {
+    "one": "{n}টি মান হালনাগাদ হয়েছে। Ctrl+Z এটি ফিরিয়ে নেয়।",
+    "other": "{n}টি মান হালনাগাদ হয়েছে। Ctrl+Z সেগুলো ফিরিয়ে নেয়।"
+  },
+  "{what} of {file}: {value}": "{file}-এর {what}: {value}"
 }

@@ -81,10 +81,15 @@ let unsub: (() => void) | null = null;
 let pageW = 595, pageH = 842;
 let keepPanel = false; /* set while a panel field writes, so the field being typed in is not rebuilt */
 
+/* the area being marked on a picture from the keyboard (Black out, Blur, Crop) */
+let markBox: { x: number; y: number; w: number; h: number } | null = null;
 const docId = () => state.activeDoc!;
 const pageIndex = () => state.currentPage;
 const page = (): DPage => drawings.page(docId(), pageIndex());
 const change = (fn: (p: DPage) => void) => drawings.change(docId(), pageIndex(), fn);
+
+/** What is selected in Draw now (for the Terminal). */
+export const selection = (): ReadonlySet<string> => ui.sel;
 
 // what was selected belongs to the document it was selected in
 let drawnDoc: string | null = null;
@@ -320,6 +325,7 @@ function paint() {
   /* one line picked: a handle at each end, to drag that end onto another box */
   const ln = ui.tool === 'select' && oneId ? p.links.find(l => l.id === oneId) : undefined;
   if (ln) { const r = linkRoute(p, ln); if (r) { const R = 5 / state.zoom, [a, z] = [r.pts[0], r.pts[r.pts.length - 1]]; s += [[a, 'a'], [z, 'b']].map(([q, e]) => `<circle class="handle lend" data-lend="${e}" cx="${(q as Pt).x}" cy="${(q as Pt).y}" r="${R}"/>`).join(''); } }
+  if (ui.mark && markBox) s += `<rect class="marquee mark-${ui.mark.k}" x="${markBox.x}" y="${markBox.y}" width="${markBox.w}" height="${markBox.h}" pointer-events="none"/>`;
   // a change somewhere else (another page or file, a panel field) leaves this page's picture as it is
   if (s === shown && svg.childElementCount) return;
   shown = s; svg.innerHTML = s;
@@ -543,7 +549,7 @@ function wirePointer() {
       if (l && to && to.id !== (d.end === 'a' ? l.b : l.a) && to.id !== (d.end === 'a' ? l.a : l.b)) change(q => { const x = q.links.find(y => y.id === d.id); if (!x) return; if (d.end === 'a') { x.a = to.id; delete x.ja; } else { x.b = to.id; delete x.jb; } });
       paint(); panel(); return;
     }
-    if (d.k === 'mark') { d.el.remove(); const m = ui.mark; ui.mark = null; if (m) await markPicture(m, norm(d.start, pt)); paint(); panel(); return; }
+    if (d.k === 'mark') { d.el.remove(); const m = ui.mark; ui.mark = null; markBox = null; if (m) await markPicture(m, norm(d.start, pt)); paint(); panel(); return; }
     if (d.k === 'move') { if (d.moved) { const dx = pt.x - d.start.x, dy = pt.y - d.start.y; change(q => Object.assign(q, movedCopy(q, dx, dy))); } else paint(); }
     else if (d.k === 'resize') {
       const live = livePage; livePage = null;
@@ -1076,6 +1082,15 @@ function onKey(e: KeyboardEvent) {
   }
   /* Arrange (TopoDraw's keys): Ctrl+] front, Ctrl+[ back; Ctrl+2 lock, Ctrl+3 hide; Ctrl+Alt+2 unlock all, Ctrl+Alt+3
      show all (by the key's place, so it works on every keyboard layout) */
+  /* marking a picture from the keyboard: arrows move the area, Alt+arrows change its size (Shift: further), Enter
+     marks it, Esc stops */
+  if (ui.mark && !typing && markBox && (e.key.startsWith('Arrow') || e.key === 'Enter')) {
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (e.key === 'Enter') { const m = ui.mark, r = markBox; ui.mark = null; markBox = null; void markPicture(m, r).then(() => { paint(); panel(); }); return; }
+    const k = e.shiftKey ? 20 : 4, dx = e.key === 'ArrowLeft' ? -k : e.key === 'ArrowRight' ? k : 0, dy = e.key === 'ArrowUp' ? -k : e.key === 'ArrowDown' ? k : 0;
+    if (e.altKey) { markBox.w = Math.max(8, markBox.w + dx); markBox.h = Math.max(8, markBox.h + dy); } else { markBox.x += dx; markBox.y += dy; }
+    paint(); return;
+  }
   if (mod && !typing && !e.altKey && e.key.toLowerCase() === 'a') {
     /* everything on the page that is not locked or hidden */
     e.preventDefault(); e.stopImmediatePropagation();
@@ -1118,7 +1133,7 @@ function onKey(e: KeyboardEvent) {
     change(q => Object.assign(q, movedCopy(q, dx * k, dy * k)));
     return;
   }
-  if (e.key === 'Escape') { closeMenus(); ui.fmt = null; ui.mark = null; ui.sel.clear(); setTool('select'); paint(); panel(); return; }
+  if (e.key === 'Escape') { closeMenus(); ui.fmt = null; ui.mark = null; markBox = null; ui.sel.clear(); setTool('select'); paint(); panel(); return; }
   if (!mod && !typing && e.key.toLowerCase() === 'p') { e.preventDefault(); setTool('device'); return; }
   if (!mod && !typing && e.key.toLowerCase() === 'o' && state.prefs.packNetwork === 'on') { e.preventDefault(); protocols(); return; }
   // a letter typed while a Draw menu is open is for the menu, not a tool change
@@ -1256,6 +1271,14 @@ function findBar() {
   input.focus();
 }
 
+/** A line's end moved to another box from its list in the panel. */
+function lineEndTo(sel: HTMLSelectElement) {
+  const id = [...ui.sel][0], end = sel.dataset.lendTo as 'a' | 'b', to = sel.value;
+  const l = page().links.find(x => x.id === id); if (!l) return;
+  if (to === l[end === 'a' ? 'b' : 'a']) { toast(t('A line needs two different boxes.'), 'bad'); panel(); return; }
+  change(q => { const x = q.links.find(y => y.id === id); if (x) { x[end] = to; delete x[end === 'a' ? 'ja' : 'jb']; } });
+}
+
 /** A picture traced into filled shapes, put where it was (Ctrl+Z gives the picture back). */
 async function tracePic(id: string) {
   const pic = page().pics.find(x => x.id === id); if (!pic) return;
@@ -1361,12 +1384,15 @@ function panel() {
   } else if (pic) {
     props = `<section><h2>${esc(t('Picture'))}</h2>${lockRow(pic.lock)}
       <div class="arrrow">${(['redact', 'blur', 'crop'] as const).map(k => `<button class="secondary press" data-mark="${k}" aria-pressed="${ui.mark?.k === k}">${esc(k === 'redact' ? t('Black out') : k === 'blur' ? t('Blur') : t('Crop'))}</button>`).join('')}</div>
-      ${ui.mark ? `<p class="hint">${esc(t('Drag over the part of the picture. Esc stops.'))}</p>` : ''}
+      ${ui.mark ? `<p class="hint">${esc(t('Drag over the part of the picture, or move the box with the arrow keys (Alt+arrows: its size) and press Enter. Esc stops.'))}</p>` : ''}
       <button class="secondary press" data-compute title="${esc(t('Reads the boxes, lines and text in this picture and lays editable ones over it'))}">${esc(t('Build from picture'))}</button>
       <button class="secondary press" data-trace title="${esc(t('Turns the picture into filled shapes, sharp at any size (a painting, a drawing on paper)'))}">${esc(t('Trace into shapes'))}</button>
       <p class="hint">${esc(t('A picture of a diagram can become boxes, lines and text you can edit: Build from picture. Drag a corner to resize; it keeps its shape unless you hold Shift.'))}</p></section>`;
   } else if (link) {
-    const kindRow = `<div class="frow">${esc(t('Kind'))} <div class="seg" role="radiogroup"><button role="radio" data-radio="0" aria-checked="${!link.radio}">${esc(t('Wired'))}</button><button role="radio" data-radio="1" aria-checked="${!!link.radio}">${esc(t('Wireless'))}</button></div></div>`;
+    /* the line's two ends, as lists: what dragging an end does, for the keyboard and for touch */
+    const boxName = (b: DBox, i: number) => b.text.split('\n')[0].trim() || t('Box {n}', { n: i + 1 });
+    const ends = (['a', 'b'] as const).map(e => `<label class="frow">${esc(e === 'a' ? t('From') : t('To'))} <select data-lend-to="${e}">${p.boxes.map((b, i) => `<option value="${esc(b.id)}"${link[e] === b.id ? ' selected' : ''}>${esc(boxName(b, i))}</option>`).join('')}</select></label>`).join('');
+    const kindRow = `<div class="frow">${esc(t('Kind'))} <div class="seg" role="radiogroup"><button role="radio" data-radio="0" aria-checked="${!link.radio}">${esc(t('Wired'))}</button><button role="radio" data-radio="1" aria-checked="${!!link.radio}">${esc(t('Wireless'))}</button></div></div>${ends}`;
     if (link.radio) props = `<section><h2>${esc(t('Wireless link'))}</h2>${kindRow}
       <div class="frow">${esc(t('Colour'))} ${sw(link.color)}</div>
       <p class="hint">${esc(t('A radio hop: drawn as waves with broadcast arcs at each end. Double-click it to give it words (LTE-Uu, Wi-Fi, microwave).'))}</p></section>`;
@@ -1412,7 +1438,12 @@ function wirePanel() {
     const tg = e.target as HTMLElement;
     const one = ui.sel.size === 1 ? [...ui.sel][0] : null;
     const mk = tg.closest<HTMLElement>('[data-mark]')?.dataset.mark as 'redact' | 'blur' | 'crop' | undefined;
-    if (mk && one) { ui.mark = ui.mark?.k === mk ? null : { k: mk, id: one }; panel(); return; }
+    if (mk && one) {
+      ui.mark = ui.mark?.k === mk ? null : { k: mk, id: one };
+      const pic = page().pics.find(x => x.id === one);
+      markBox = ui.mark && pic ? { x: pic.x + pic.w / 4, y: pic.y + pic.h / 4, w: pic.w / 2, h: pic.h / 2 } : null;
+      paint(); panel(); return;
+    }
     if (tg.closest('[data-trace]') && one) { void tracePic(one); return; }
     const arr = tg.closest<HTMLElement>('[data-arr]')?.dataset.arr;
     if (arr) {
@@ -1458,6 +1489,8 @@ function wirePanel() {
     if (ds.tcol && one) change(q => { const x = q.tables.find(y => y.id === one); if (!x) return; if (ds.tcol === '1' && x.cols.length < 30) { x.cols.push(80); x.rows.forEach(r => r.push('')); } else if (ds.tcol === '-1' && x.cols.length > 1) { x.cols.pop(); x.rows.forEach(r => r.pop()); } });
   });
   el.addEventListener('change', e => {
+    const endSel = (e.target as HTMLElement).closest<HTMLSelectElement>('[data-lend-to]');
+    if (endSel && ui.sel.size === 1) { lineEndTo(endSel); return; }
     const t = e.target as HTMLInputElement;
     const one = ui.sel.size === 1 ? [...ui.sel][0] : null;
     if (t.dataset.layer) { if (t.dataset.layer === 'drawing') ui.showDrawing = t.checked; else ui.showNotes = t.checked; paint(); return; }
