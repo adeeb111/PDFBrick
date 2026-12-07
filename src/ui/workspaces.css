@@ -3072,3 +3072,51 @@ img.devico, img.myic { object-fit: contain; }
   .vizside { border: 0; border-top: 1px solid var(--line); }
   .dashgrid { grid-template-columns: 1fr; }
 }
+
+/* ---- App Builder (apps/builder.ts); the apps' own look is in apps/runtime.js */
+.dialog.appw { width: min(1320px, 97vw); max-width: none; height: min(880px, 94vh); display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.appname { height: 34px; font-weight: 600; font-size: 15px; border: 1px solid transparent; border-radius: 8px; padding: 0 8px; min-width: 200px; background: none; color: var(--text); }
+.appname:focus { border-color: var(--line-strong); }
+.appbody { flex: 1; min-height: 0; display: grid; grid-template-columns: 190px 1fr 300px; }
+.appprev { min-width: 0; overflow: auto; background: var(--track); padding: 18px; }
+.appstage { background: #fff; border-radius: 14px; box-shadow: 0 1px 3px rgba(0, 0, 0, .08); max-width: 760px; margin: 0 auto; color: #16181D; }
+.appstage [data-blk] { border-radius: 8px; outline: 1px dashed transparent; outline-offset: 4px; cursor: pointer; }
+.appstage [data-blk][data-picked] { outline: 2px solid var(--accent); }
+.appstage [data-blk]:focus-visible { outline: 2px solid var(--accent); }
+.appside { gap: 10px; }
+.appside textarea { font: inherit; padding: 8px 10px; border: 1px solid var(--field-line, var(--line-strong)); border-radius: 8px; resize: vertical; background: var(--surface); color: var(--text); }
+.appside .mono, .appcol .mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 13px; }
+.appside [aria-invalid="true"] { border-color: var(--bad); }
+.apptools { align-items: center; gap: 2px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+.appgrid { gap: 8px; }
+.appgrid .vizfld { flex: 1; min-width: 0; }
+.appferr { min-height: 1.2em; margin: -4px 0 0; color: var(--bad); }
+.appnames summary { cursor: pointer; color: var(--text-2); font-size: 13px; }
+.appnames > div { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.appnames .dbpill { border: 0; cursor: pointer; font-family: ui-monospace, Consolas, monospace; }
+.appcol { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.appcol input, .appcol select { height: 32px; min-width: 0; }
+.applogo { max-height: 36px; max-width: 120px; border-radius: 4px; }
+.appstart { flex: 1; overflow: auto; padding: 8px 20px 24px; }
+.appcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+.appcards.two { grid-template-columns: 1fr 1fr; margin-top: 12px; }
+.appcard { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text); text-align: start; min-height: 104px; }
+.appcard .ico { width: 22px; height: 22px; color: var(--accent-text); margin-bottom: 4px; }
+.appcard span { color: var(--text-2); font-size: 13px; }
+.appcard.note { border-style: dashed; }
+.applist { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 4px; max-width: 640px; }
+.applist li { display: flex; align-items: center; gap: 4px; }
+.appmine { flex: 1; display: flex; justify-content: space-between; gap: 10px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text); text-align: start; }
+.appmine span { color: var(--muted); font-size: 13px; }
+.dialog.webkind { width: min(620px, 94vw); }
+@media (hover: hover) {
+  .appstage [data-blk]:hover { outline-color: var(--line-strong); }
+  .appcard:hover, .appmine:hover { border-color: var(--line-strong); }
+}
+@media (max-width: 860px) {
+  .appbody { grid-template-columns: 1fr; grid-template-rows: auto auto auto; overflow: auto; }
+  .appbody .vizkinds { flex-direction: row; overflow-x: auto; border: 0; border-bottom: 1px solid var(--line); }
+  .appbody .vizkinds .vizsec { display: none; }
+  .appbody .vizkind { width: auto; white-space: nowrap; }
+  .appcards.two { grid-template-columns: 1fr; }
+}

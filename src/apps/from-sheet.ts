@@ -1,0 +1,63 @@
+/* An app from cells of a sheet: each number typed in becomes an input, each formula a result, named after the words
+   beside them ("Price" left of B4 makes B4 price). Cell references in the formulas become those names; a range
+   (B2:B6) becomes the list of its cells' names, so SUM(B2:B6) still adds them up. A formula the app's calculator does
+   not know is kept and said, so it can be changed in App Builder. */
+import type { App, Block } from './runtime.js';
+import { FUNCTIONS } from './runtime.js';
+
+export interface SheetCells { raw: (r: number, c: number) => string; range: { r1: number; c1: number; r2: number; c2: number }; title: string }
+const col = (c: number) => { let s = ''; c++; while (c) { s = String.fromCharCode(65 + ((c - 1) % 26)) + s; c = Math.floor((c - 1) / 26); } return s; };
+const colNum = (s: string) => [...s.toUpperCase()].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
+const isNum = (s: string) => /^-?[$€£]?\s?\d[\d,]*(\.\d+)?%?$/.test(s.trim());
+const slug = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 24);
+
+/** The app, and the formulas it could not take over as they are (with the function names it does not know). */
+export function appFromCells(s: SheetCells, newId: () => string): { app: App; unknown: string[] } {
+  const { r1, c1, r2, c2 } = s.range, names = new Map<string, string>(), used = new Set<string>(), labelOf = new Map<string, string>(), labelCells = new Set<string>();
+  const key = (r: number, c: number) => `${r},${c}`;
+  const unique = (base: string) => { let b = base && /^[a-z_]/.test(base) ? base : `v_${base || 'x'}`, n = 2; const root = b; while (used.has(b) || FUNCTIONS.includes(b.toUpperCase()) || b === 'true' || b === 'false') b = `${root}_${n++}`; used.add(b); return b; };
+  /* the words for a cell: the text to its left in the same row, else the text above it */
+  const words = (r: number, c: number) => {
+    for (let x = c - 1; x >= Math.max(0, c1 - 1); x--) { const v = s.raw(r, x).trim(); if (v && !isNum(v) && !v.startsWith('=')) { labelCells.add(key(r, x)); return v; } if (v) break; }
+    for (let y = r - 1; y >= Math.max(0, r1 - 1); y--) { const v = s.raw(y, c).trim(); if (v && !isNum(v) && !v.startsWith('=')) { labelCells.add(key(y, c)); return v; } if (v) break; }
+    return '';
+  };
+  const cells: { r: number; c: number; raw: string }[] = [];
+  for (let r = r1; r <= r2; r++) for (let c = c1; c <= c2; c++) { const v = s.raw(r, c).trim(); if (v) cells.push({ r, c, raw: v }); }
+  for (const x of cells) if (x.raw.startsWith('=') || isNum(x.raw)) { const w = words(x.r, x.c); labelOf.set(key(x.r, x.c), w || `${col(x.c)}${x.r + 1}`); names.set(key(x.r, x.c), unique(slug(w) || `${col(x.c).toLowerCase()}${x.r + 1}`)); }
+  /* a formula reading a cell outside the cells chosen: that cell comes in as an input too */
+  const outside = new Map<string, { r: number; c: number }>();
+  const nameAt = (r: number, c: number) => { const k = key(r, c); if (!names.has(k) && r >= r1 && r <= r2 && c >= c1 && c <= c2) return JSON.stringify(s.raw(r, c).trim()); if (!names.has(k)) { names.set(k, unique(`${col(c).toLowerCase()}${r + 1}`)); labelOf.set(k, `${col(c)}${r + 1}`); outside.set(k, { r, c }); } return names.get(k)!; };
+  const unknown: string[] = [];
+  const translate = (f: string) => {
+    const body = f.replace(/^=/, '').replace(/'[^']*'!|[A-Za-z0-9_]+!/g, '');
+    const out = body.replace(/("[^"]*")|\$?([A-Z]{1,3})\$?(\d{1,7})(?::\$?([A-Z]{1,3})\$?(\d{1,7}))?(?![\w(])/g, (_m, str, a, b, c, d) => {
+      if (str) return str;
+      const ra = Number(b) - 1, ca = colNum(a);
+      if (!c) return nameAt(ra, ca);
+      const rb = Number(d) - 1, cb = colNum(c), list: string[] = [];
+      for (let r = Math.min(ra, rb); r <= Math.max(ra, rb) && list.length < 400; r++) for (let x = Math.min(ca, cb); x <= Math.max(ca, cb); x++) if (s.raw(r, x).trim()) list.push(nameAt(r, x));
+      return list.length ? list.join(', ') : '0';
+    });
+    for (const fn of out.match(/[A-Za-z_][\w.]*(?=\s*\()/g) ?? []) if (!FUNCTIONS.includes(fn.toUpperCase()) && !unknown.includes(fn.toUpperCase())) unknown.push(fn.toUpperCase());
+    return `=${out}`;
+  };
+  const formulas = new Map<string, string>();
+  for (const x of cells) if (x.raw.startsWith('=')) formulas.set(key(x.r, x.c), translate(x.raw));
+  /* a formula no other formula reads is a result; the last of them is the big one */
+  const readByOthers = new Set<string>();
+  for (const [k, f] of formulas) for (const [k2, n] of names) if (k2 !== k && new RegExp(`(^|[^\\w.])${n}([^\\w]|$)`).test(f.slice(1))) readByOthers.add(k2);
+  const blocks: Block[] = [];
+  for (const { r, c } of outside.values()) { const raw = s.raw(r, c).trim(); blocks.push({ id: newId(), kind: 'number', name: names.get(key(r, c)), label: labelOf.get(key(r, c)), value: raw.startsWith('=') ? 0 : raw.replace(/[$€£,\s%]/g, '') }); }
+  const results: Block[] = [];
+  for (const x of cells) {
+    const k = key(x.r, x.c);
+    if (labelCells.has(k)) continue;
+    if (formulas.has(k)) { const b: Block = { id: newId(), kind: readByOthers.has(k) ? 'formula' : 'result', name: names.get(k), label: labelOf.get(k), formula: formulas.get(k), show: true }; blocks.push(b); if (b.kind === 'result') results.push(b); continue; }
+    if (isNum(x.raw)) { const pct = x.raw.trim().endsWith('%'); blocks.push({ id: newId(), kind: 'number', name: names.get(k), label: labelOf.get(k), value: pct ? Number(x.raw.replace(/[%,\s]/g, '')) / 100 : x.raw.replace(/[$€£,\s]/g, ''), ...(/[$€£]/.test(x.raw) ? { fmt: 'money' } : {}) }); continue; }
+    blocks.push({ id: newId(), kind: x.r === r1 && x.c === c1 ? 'heading' : 'text', text: x.raw });
+  }
+  if (results.length) results[results.length - 1].big = true;
+  blocks.push({ id: newId(), kind: 'buttons', actions: ['copy', 'print', 'reset'] });
+  return { app: { id: `A${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, name: s.title, title: s.title, currency: '$', blocks }, unknown };
+}
