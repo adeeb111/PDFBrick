@@ -1655,6 +1655,12 @@ const spillVal = (v: Val): Val => (v === null ? 0 : v instanceof Lambda ? ERR.ca
 const transpose = (m: Val[][]): Val[][] => (m.length ? m[0].map((_, j) => m.map(row => row[j])) : m);
 /** A value as UNIQUE compares it: text whatever its case. */
 const keyOf = (v: Val) => (v instanceof Err ? `e${v.code}` : typeof v === 'string' ? `s${v.toLowerCase()}` : typeof v === 'number' ? `n${Number(v.toPrecision(15)) + 0}` : typeof v === 'boolean' ? `b${v}` : 'z');
+/** Words in Excel's order: letter by letter (A10 before A2), letter case aside, hyphens and apostrophes passed over
+ *  unless the words are the same without them (the one with them is then last). */
+export function compareWords(a: string, b: string, lang?: string): number {
+  const bare = (s: string) => s.replace(/['’\-‐]/g, '');
+  return bare(a).localeCompare(bare(b), lang, { sensitivity: 'accent', numeric: false }) || a.length - b.length;
+}
 /** Rows sorted by keys, keeping their order where the keys are equal: numbers, then text (whatever its case), then
  *  FALSE and TRUE, then errors, and empty cells last, as Excel's SORT. */
 function sortRows(m: Val[][], keys: { get: (row: Val[]) => Val; desc: boolean }[]): Val[][] {
@@ -1663,7 +1669,7 @@ function sortRows(m: Val[][], keys: { get: (row: Val[]) => Val; desc: boolean }[
     const p = rank(a), q = rank(b);
     if (p !== q) return p - q;
     if (typeof a === 'number' && typeof b === 'number') return a - b;
-    if (typeof a === 'string' && typeof b === 'string') { const x = a.toLowerCase(), y = b.toLowerCase(); return x < y ? -1 : x > y ? 1 : 0; }
+    if (typeof a === 'string' && typeof b === 'string') return compareWords(a, b);
     if (typeof a === 'boolean' && typeof b === 'boolean') return Number(a) - Number(b);
     return 0;
   };

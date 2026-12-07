@@ -5768,14 +5768,6 @@
     "many": "{n} طبقة مخفية",
     "other": "{n} طبقة مخفية"
   },
-  "{n} hidden slide (shown here as ordinary slides)|{n} hidden slides (shown here as ordinary slides)": {
-    "zero": "{n} شريحة مخفية (تظهر هنا كشرائح عادية)",
-    "one": "شريحة مخفية واحدة (تظهر هنا كشريحة عادية)",
-    "two": "شريحتان مخفيتان (تظهران هنا كشريحتين عاديتين)",
-    "few": "{n} شرائح مخفية (تظهر هنا كشرائح عادية)",
-    "many": "{n} شريحة مخفية (تظهر هنا كشرائح عادية)",
-    "other": "{n} شريحة مخفية (تظهر هنا كشرائح عادية)"
-  },
   "{n} hit|{n} hits": {
     "zero": "{n} نتيجة",
     "one": "نتيجة واحدة",
@@ -8010,7 +8002,6 @@
   "Align": "محاذاة",
   "Bring to front": "إحضار إلى الأمام",
   "Slide": "الشريحة",
-  "This slide is left out when presenting.": "هذه الشريحة تُستبعد عند العرض.",
   "Send to back": "إرسال إلى الخلف",
   "Line up or space evenly (Shift+click boxes to pick several)": "محاذاة أو توزيع متساوٍ (Shift+نقر لاختيار عدة مربعات)",
   "This slide is shown when presenting.": "هذه الشريحة تُعرض عند العرض.",
@@ -10849,5 +10840,50 @@
   "{n} pages": "{n} صفحات",
   "Drop files anywhere to open them. Nothing leaves this computer.": "أفلت الملفات في أي مكان لفتحها. لا شيء يغادر هذا الحاسوب.",
   "Open Your files": "افتح ملفاتك",
-  "What each one does": "ما يفعله كل واحد"
+  "What each one does": "ما يفعله كل واحد",
+  "This slide is left out when presenting, printing and saving as PDF.": "تُستبعد هذه الشريحة عند العرض والطباعة والحفظ بصيغة PDF.",
+  "{n} hidden slide (left out when presenting, printing and saving as PDF)|{n} hidden slides (left out when presenting, printing and saving as PDF)": {
+    "zero": "{n} شريحة مخفية (تُستبعد عند العرض والطباعة والحفظ بصيغة PDF)",
+    "one": "شريحة مخفية واحدة (تُستبعد عند العرض والطباعة والحفظ بصيغة PDF)",
+    "two": "شريحتان مخفيتان (تُستبعدان عند العرض والطباعة والحفظ بصيغة PDF)",
+    "few": "{n} شرائح مخفية (تُستبعد عند العرض والطباعة والحفظ بصيغة PDF)",
+    "many": "{n} شريحة مخفية (تُستبعد عند العرض والطباعة والحفظ بصيغة PDF)",
+    "other": "{n} شريحة مخفية (تُستبعد عند العرض والطباعة والحفظ بصيغة PDF)"
+  },
+  "{n} slide kept its own background. To change it too, choose Background ▸ No background colour, then the design again.|{n} slides kept their own backgrounds. To change one too, choose Background ▸ No background colour, then the design again.": {
+    "zero": "احتفظت {n} شريحة بخلفياتها الخاصة. لتغيير إحداها أيضًا، اختر الخلفية ▸ بلا لون خلفية، ثم التصميم مرة أخرى.",
+    "one": "احتفظت شريحة واحدة بخلفيتها الخاصة. لتغييرها أيضًا، اختر الخلفية ▸ بلا لون خلفية، ثم التصميم مرة أخرى.",
+    "two": "احتفظت شريحتان بخلفيتيهما. لتغيير إحداهما أيضًا، اختر الخلفية ▸ بلا لون خلفية، ثم التصميم مرة أخرى.",
+    "few": "احتفظت {n} شرائح بخلفياتها الخاصة. لتغيير إحداها أيضًا، اختر الخلفية ▸ بلا لون خلفية، ثم التصميم مرة أخرى.",
+    "many": "احتفظت {n} شريحة بخلفياتها الخاصة. لتغيير إحداها أيضًا، اختر الخلفية ▸ بلا لون خلفية، ثم التصميم مرة أخرى.",
+    "other": "احتفظت {n} شريحة بخلفياتها الخاصة. لتغيير إحداها أيضًا، اختر الخلفية ▸ بلا لون خلفية، ثم التصميم مرة أخرى."
+  },
+  "{n} hidden slide was left out of the PDF. Save the deck as PowerPoint to keep it.|{n} hidden slides were left out of the PDF. Save the deck as PowerPoint to keep them.": {
+    "zero": "استُبعدت {n} شريحة مخفية من ملف PDF. احفظ العرض بصيغة PowerPoint للاحتفاظ بها.",
+    "one": "استُبعدت شريحة مخفية واحدة من ملف PDF. احفظ العرض بصيغة PowerPoint للاحتفاظ بها.",
+    "two": "استُبعدت شريحتان مخفيتان من ملف PDF. احفظ العرض بصيغة PowerPoint للاحتفاظ بهما.",
+    "few": "استُبعدت {n} شرائح مخفية من ملف PDF. احفظ العرض بصيغة PowerPoint للاحتفاظ بها.",
+    "many": "استُبعدت {n} شريحة مخفية من ملف PDF. احفظ العرض بصيغة PowerPoint للاحتفاظ بها.",
+    "other": "استُبعدت {n} شريحة مخفية من ملف PDF. احفظ العرض بصيغة PowerPoint للاحتفاظ بها."
+  },
+  "Leaving out {n} hidden slide ({pages}).|Leaving out {n} hidden slides ({pages}).": {
+    "zero": "تُستبعد {n} شريحة مخفية ({pages}).",
+    "one": "تُستبعد شريحة مخفية واحدة ({pages}).",
+    "two": "تُستبعد شريحتان مخفيتان ({pages}).",
+    "few": "تُستبعد {n} شرائح مخفية ({pages}).",
+    "many": "تُستبعد {n} شريحة مخفية ({pages}).",
+    "other": "تُستبعد {n} شريحة مخفية ({pages})."
+  },
+  "Print them too": "اطبعها أيضًا",
+  "This sheet is protected, so that was not changed. Data ▸ Unprotect sheet lets you change it.": "هذه الورقة محمية، لذا لم يتغير شيء. يتيح لك البيانات ▸ إلغاء حماية الورقة تغييرها.",
+  "Unprotect sheet": "إلغاء حماية الورقة",
+  "Unprotect": "إلغاء الحماية",
+  "Its password is needed": "كلمة المرور مطلوبة",
+  "Lets every cell be changed": "يتيح تغيير كل الخلايا",
+  "Protect sheet again": "حماية الورقة مجددًا",
+  "As it was when the file was opened": "كما كانت عند فتح الملف",
+  "The sheet is protected again.": "الورقة محمية من جديد.",
+  "That is not the sheet's password.": "هذه ليست كلمة مرور الورقة.",
+  "The sheet can be changed. Saved like this, the file has no protection: Data ▸ Protect sheet again puts it back.": "يمكن تغيير الورقة الآن. إذا حُفظ الملف هكذا فلن تكون له حماية: يعيدها البيانات ▸ حماية الورقة مجددًا.",
+  "Checking the password…": "جارٍ التحقق من كلمة المرور…"
 }

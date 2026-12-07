@@ -5126,11 +5126,6 @@
     "many": "{n} calques masqués",
     "other": "{n} calques masqués"
   },
-  "{n} hidden slide (shown here as ordinary slides)|{n} hidden slides (shown here as ordinary slides)": {
-    "one": "{n} diapositive masquée (affichée ici comme une diapositive ordinaire)",
-    "many": "{n} diapositives masquées (affichées ici comme des diapositives ordinaires)",
-    "other": "{n} diapositives masquées (affichées ici comme des diapositives ordinaires)"
-  },
   "{n} hit|{n} hits": {
     "one": "{n} résultat",
     "many": "{n} résultats",
@@ -6798,7 +6793,6 @@
   "Align": "Aligner",
   "Bring to front": "Premier plan",
   "Slide": "Diapositive",
-  "This slide is left out when presenting.": "Cette diapositive est ignorée pendant la présentation.",
   "Send to back": "Arrière-plan",
   "Line up or space evenly (Shift+click boxes to pick several)": "Aligner ou répartir (Maj+clic pour en choisir plusieurs)",
   "This slide is shown when presenting.": "Cette diapositive est affichée pendant la présentation.",
@@ -9235,5 +9229,38 @@
   "{n} pages": "{n} pages",
   "Drop files anywhere to open them. Nothing leaves this computer.": "Dépose des fichiers n’importe où pour les ouvrir. Rien ne quitte cet ordinateur.",
   "Open Your files": "Ouvrir Tes fichiers",
-  "What each one does": "Ce que fait chacun"
+  "What each one does": "Ce que fait chacun",
+  "This slide is left out when presenting, printing and saving as PDF.": "Cette diapositive est ignorée pendant la présentation, à l’impression et dans le PDF.",
+  "{n} hidden slide (left out when presenting, printing and saving as PDF)|{n} hidden slides (left out when presenting, printing and saving as PDF)": {
+    "one": "{n} diapositive masquée (ignorée pendant la présentation, à l’impression et dans le PDF)",
+    "many": "{n} diapositives masquées (ignorées pendant la présentation, à l’impression et dans le PDF)",
+    "other": "{n} diapositives masquées (ignorées pendant la présentation, à l’impression et dans le PDF)"
+  },
+  "{n} slide kept its own background. To change it too, choose Background ▸ No background colour, then the design again.|{n} slides kept their own backgrounds. To change one too, choose Background ▸ No background colour, then the design again.": {
+    "one": "{n} diapositive a gardé son propre arrière-plan. Pour le changer aussi, choisissez Arrière-plan ▸ Aucune couleur de fond, puis de nouveau le thème.",
+    "many": "{n} diapositives ont gardé leur propre arrière-plan. Pour en changer un aussi, choisissez Arrière-plan ▸ Aucune couleur de fond, puis de nouveau le thème.",
+    "other": "{n} diapositives ont gardé leur propre arrière-plan. Pour en changer un aussi, choisissez Arrière-plan ▸ Aucune couleur de fond, puis de nouveau le thème."
+  },
+  "{n} hidden slide was left out of the PDF. Save the deck as PowerPoint to keep it.|{n} hidden slides were left out of the PDF. Save the deck as PowerPoint to keep them.": {
+    "one": "{n} diapositive masquée n’est pas dans le PDF. Enregistrez la présentation au format PowerPoint pour la garder.",
+    "many": "{n} diapositives masquées ne sont pas dans le PDF. Enregistrez la présentation au format PowerPoint pour les garder.",
+    "other": "{n} diapositives masquées ne sont pas dans le PDF. Enregistrez la présentation au format PowerPoint pour les garder."
+  },
+  "Leaving out {n} hidden slide ({pages}).|Leaving out {n} hidden slides ({pages}).": {
+    "one": "{n} diapositive masquée n’est pas imprimée ({pages}).",
+    "many": "{n} diapositives masquées ne sont pas imprimées ({pages}).",
+    "other": "{n} diapositives masquées ne sont pas imprimées ({pages})."
+  },
+  "Print them too": "Les imprimer aussi",
+  "This sheet is protected, so that was not changed. Data ▸ Unprotect sheet lets you change it.": "Cette feuille est protégée : rien n’a été modifié. Données ▸ Ôter la protection permet de la modifier.",
+  "Unprotect sheet": "Ôter la protection",
+  "Unprotect": "Ôter la protection",
+  "Its password is needed": "Son mot de passe est nécessaire",
+  "Lets every cell be changed": "Permet de modifier toutes les cellules",
+  "Protect sheet again": "Protéger de nouveau la feuille",
+  "As it was when the file was opened": "Comme à l’ouverture du fichier",
+  "The sheet is protected again.": "La feuille est de nouveau protégée.",
+  "That is not the sheet's password.": "Ce n’est pas le mot de passe de la feuille.",
+  "The sheet can be changed. Saved like this, the file has no protection: Data ▸ Protect sheet again puts it back.": "La feuille peut être modifiée. Enregistré ainsi, le fichier n’a plus de protection : Données ▸ Protéger de nouveau la feuille la remet.",
+  "Checking the password…": "Vérification du mot de passe…"
 }

@@ -5126,11 +5126,6 @@
     "many": "{n} de capas ocultas",
     "other": "{n} capas ocultas"
   },
-  "{n} hidden slide (shown here as ordinary slides)|{n} hidden slides (shown here as ordinary slides)": {
-    "one": "{n} diapositiva oculta (aquí se muestra como diapositiva normal)",
-    "many": "{n} de diapositivas ocultas (aquí se muestran como diapositivas normales)",
-    "other": "{n} diapositivas ocultas (aquí se muestran como diapositivas normales)"
-  },
   "{n} hit|{n} hits": {
     "one": "{n} resultado",
     "many": "{n} de resultados",
@@ -6798,7 +6793,6 @@
   "Align": "Alinear",
   "Bring to front": "Traer al frente",
   "Slide": "Diapositiva",
-  "This slide is left out when presenting.": "Esta diapositiva se omite al presentar.",
   "Send to back": "Enviar al fondo",
   "Line up or space evenly (Shift+click boxes to pick several)": "Alinear o distribuir (Mayús+clic para elegir varios)",
   "This slide is shown when presenting.": "Esta diapositiva se muestra al presentar.",
@@ -9235,5 +9229,38 @@
   "{n} pages": "{n} páginas",
   "Drop files anywhere to open them. Nothing leaves this computer.": "Suelta archivos en cualquier lugar para abrirlos. Nada sale de este ordenador.",
   "Open Your files": "Abrir Tus archivos",
-  "What each one does": "Qué hace cada uno"
+  "What each one does": "Qué hace cada uno",
+  "This slide is left out when presenting, printing and saving as PDF.": "Esta diapositiva se omite al presentar, al imprimir y al guardar como PDF.",
+  "{n} hidden slide (left out when presenting, printing and saving as PDF)|{n} hidden slides (left out when presenting, printing and saving as PDF)": {
+    "one": "{n} diapositiva oculta (se omite al presentar, al imprimir y al guardar como PDF)",
+    "many": "{n} diapositivas ocultas (se omiten al presentar, al imprimir y al guardar como PDF)",
+    "other": "{n} diapositivas ocultas (se omiten al presentar, al imprimir y al guardar como PDF)"
+  },
+  "{n} slide kept its own background. To change it too, choose Background ▸ No background colour, then the design again.|{n} slides kept their own backgrounds. To change one too, choose Background ▸ No background colour, then the design again.": {
+    "one": "{n} diapositiva conservó su propio fondo. Para cambiarlo también, elige Fondo ▸ Sin color de fondo y luego el diseño otra vez.",
+    "many": "{n} diapositivas conservaron su propio fondo. Para cambiar alguno también, elige Fondo ▸ Sin color de fondo y luego el diseño otra vez.",
+    "other": "{n} diapositivas conservaron su propio fondo. Para cambiar alguno también, elige Fondo ▸ Sin color de fondo y luego el diseño otra vez."
+  },
+  "{n} hidden slide was left out of the PDF. Save the deck as PowerPoint to keep it.|{n} hidden slides were left out of the PDF. Save the deck as PowerPoint to keep them.": {
+    "one": "{n} diapositiva oculta no está en el PDF. Guarda la presentación como PowerPoint para conservarla.",
+    "many": "{n} diapositivas ocultas no están en el PDF. Guarda la presentación como PowerPoint para conservarlas.",
+    "other": "{n} diapositivas ocultas no están en el PDF. Guarda la presentación como PowerPoint para conservarlas."
+  },
+  "Leaving out {n} hidden slide ({pages}).|Leaving out {n} hidden slides ({pages}).": {
+    "one": "Se omite {n} diapositiva oculta ({pages}).",
+    "many": "Se omiten {n} diapositivas ocultas ({pages}).",
+    "other": "Se omiten {n} diapositivas ocultas ({pages})."
+  },
+  "Print them too": "Imprimirlas también",
+  "This sheet is protected, so that was not changed. Data ▸ Unprotect sheet lets you change it.": "Esta hoja está protegida, así que no se cambió nada. Datos ▸ Desproteger hoja te permite cambiarla.",
+  "Unprotect sheet": "Desproteger hoja",
+  "Unprotect": "Desproteger",
+  "Its password is needed": "Hace falta su contraseña",
+  "Lets every cell be changed": "Permite cambiar todas las celdas",
+  "Protect sheet again": "Proteger la hoja otra vez",
+  "As it was when the file was opened": "Como estaba al abrir el archivo",
+  "The sheet is protected again.": "La hoja vuelve a estar protegida.",
+  "That is not the sheet's password.": "Esa no es la contraseña de la hoja.",
+  "The sheet can be changed. Saved like this, the file has no protection: Data ▸ Protect sheet again puts it back.": "La hoja se puede cambiar. Si guardas así, el archivo queda sin protección: Datos ▸ Proteger la hoja otra vez la restablece.",
+  "Checking the password…": "Comprobando la contraseña…"
 }
