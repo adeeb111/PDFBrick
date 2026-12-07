@@ -15,7 +15,7 @@ export interface Consistency { findings: Finding[]; passed: { totals: number; da
 /* a word ends where no letter or digit follows (\b knows only English letters) */
 const END = '(?![\\p{L}\\p{N}])';
 /** A total row's label, in the languages PDFBrick speaks ("Sum" only as the whole label: "Sum insured" is not one). */
-const TOTAL = new RegExp(`^\\s*(?:(?:grand\\s+total|sub-?\\s?total|totals?|subtotal|sous-total|total\\s+général|importe\\s+total|المجموع(?:\\s+الفرعي)?|الإجمالي|মোট|সর্বমোট|উপমোট|合计|总计|小计)${END}|(?:sum|suma|somme)\\s*:?\\s*$)`, 'iu');
+export const TOTAL = new RegExp(`^\\s*(?:(?:grand\\s+total|sub-?\\s?total|totals?|subtotal|sous-total|total\\s+général|importe\\s+total|المجموع(?:\\s+الفرعي)?|الإجمالي|মোট|সর্বমোট|উপমোট|合计|总计|小计)${END}|(?:sum|suma|somme)\\s*:?\\s*$)`, 'iu');
 const SUB = new RegExp(`^\\s*(?:sub-?\\s?total|subtotal|sous-total|المجموع\\s+الفرعي|উপমোট|小计)${END}`, 'iu');
 /* what may follow "Total" and leave it the table's total: a colon, a period (Q1, 2025, FY25), due, incl. or excl. tax,
    a currency. Anything else ("Total tax", "Total pages", "Total North") may be a total or an ordinary row: it is

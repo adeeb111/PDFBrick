@@ -3545,5 +3545,97 @@ export const HOW: Record<string, How> = {
   "code": [
    "src/tools/convert/photo-details.ts"
   ]
+ },
+ "web-studio": {
+  "q": "How do you change a web page without breaking its code?",
+  "figs": [
+   [
+    "<svg class=\"how-fig\" viewBox=\"0 0 360 108\" role=\"img\" aria-label=\"page → only what you changed → page\" font-family=\"inherit\"><path d=\"M18 14 H57.0 L68 25.0 V78 H18 Z\" fill=\"var(--surface,#fff)\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\" stroke-linejoin=\"round\"/><path d=\"M57.0 14 V25.0 H68\" fill=\"none\" stroke=\"var(--line,#E5E5EA)\" stroke-width=\"1\"/><text x=\"43\" y=\"52\" font-size=\"11\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"700\">page</text><path d=\"M78 46 L100 46 M94.7 48.9 L100 46 L94.7 43.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><rect x=\"108\" y=\"22\" width=\"144\" height=\"48\" rx=\"8\" fill=\"var(--accent-tint,#F6E9E4)\" stroke=\"var(--accent,#A6321F)\"/><text x=\"180\" y=\"42\" font-size=\"11\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"600\">only what</text><text x=\"180\" y=\"58\" font-size=\"11\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"600\">you changed</text><path d=\"M260 46 L282 46 M276.7 48.9 L282 46 L276.7 43.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M290 14 H329.0 L340 25.0 V78 H290 Z\" fill=\"var(--accent-tint,#F6E9E4)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1\" stroke-linejoin=\"round\"/><path d=\"M329.0 14 V25.0 H340\" fill=\"none\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1\"/><text x=\"315\" y=\"52\" font-size=\"11\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">page</text><text x=\"14\" y=\"98\" font-size=\"10.5\" fill=\"var(--muted,#636366)\" text-anchor=\"start\" font-weight=\"400\">your .html</text><text x=\"180\" y=\"98\" font-size=\"10.5\" fill=\"var(--muted,#636366)\" text-anchor=\"middle\" font-weight=\"400\">edited by sight or as code</text><text x=\"346\" y=\"98\" font-size=\"10.5\" fill=\"var(--muted,#636366)\" text-anchor=\"end\" font-weight=\"400\">same file, small change</text></svg>",
+    "Untouched parts are written back exactly as they were."
+   ]
+  ],
+  "steps": "<svg class=\"how-fig\" viewBox=\"0 0 360 74\" role=\"img\" aria-label=\"Open or pick a template → Edit by sight or code → Check phone and tablet → Save\" font-family=\"inherit\"><circle cx=\"45.0\" cy=\"22\" r=\"15\" fill=\"var(--surface,#fff)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"45.0\" y=\"27\" font-size=\"13\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">1</text><text x=\"45.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Open or</text><text x=\"45.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">pick a template</text><path d=\"M65.0 22 L115.0 22 M109.7 24.9 L115.0 22 L109.7 19.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"135.0\" cy=\"22\" r=\"15\" fill=\"var(--surface,#fff)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"135.0\" y=\"27\" font-size=\"13\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">2</text><text x=\"135.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Edit by</text><text x=\"135.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">sight or code</text><path d=\"M155.0 22 L205.0 22 M199.7 24.9 L205.0 22 L199.7 19.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"225.0\" cy=\"22\" r=\"15\" fill=\"var(--surface,#fff)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"225.0\" y=\"27\" font-size=\"13\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">3</text><text x=\"225.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Check phone</text><text x=\"225.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">and tablet</text><path d=\"M245.0 22 L295.0 22 M289.7 24.9 L295.0 22 L289.7 19.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"315.0\" cy=\"22\" r=\"15\" fill=\"var(--accent,#A6321F)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"315.0\" y=\"27\" font-size=\"13\" fill=\"var(--on-accent,#fff)\" text-anchor=\"middle\" font-weight=\"700\">4</text><text x=\"315.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Save</text></svg>",
+  "note": "Scripts in the page never run here.",
+  "more": [
+   [
+    "Only what changed",
+    "Every part of the page you did not touch is copied back from the file as it was: its spacing, comments and quotes. A style you set on one element goes into its own style attribute."
+   ],
+   [
+    "Nothing runs",
+    "Scripts, frames and event handlers are kept out of the editor and put back on save. Nothing is fetched from the internet."
+   ]
+  ],
+  "run": [
+   [
+    "check",
+    "Scripts, frames and handlers stay out of the editor and are put back as they were."
+   ],
+   [
+    "undo",
+    "Undo takes back each change while the page is open."
+   ]
+  ],
+  "fail": [
+   [
+    "\"Could not be opened\"",
+    "A page made of frames has no body to edit."
+   ],
+   [
+    "A picture is blank",
+    "Pictures from the internet are not loaded. Add it with Picture."
+   ]
+  ],
+  "code": [
+   "src/web/studio.ts",
+   "src/web/source.ts",
+   "src/tools/edit/web-studio.ts"
+  ]
+ },
+ "collect": {
+  "q": "How do the values in many files become one table?",
+  "figs": [
+   [
+    "<svg class=\"how-fig\" viewBox=\"0 0 360 110\" role=\"img\" aria-label=\"One row a file: inv-101.pdf Acme · 52.50; inv-102.pdf Brick Co · 300.00; quote.docx Delta · 1,240.00\" font-family=\"inherit\"><text x=\"20\" y=\"18\" font-size=\"12\" fill=\"var(--accent,#A6321F)\" text-anchor=\"start\" font-weight=\"600\">One row a file</text><rect x=\"14\" y=\"30\" width=\"332\" height=\"22\" rx=\"4\" fill=\"var(--track,#EBEBF0)\"/><text x=\"24\" y=\"45\" font-size=\"11\" fill=\"var(--muted,#636366)\" text-anchor=\"start\" font-weight=\"400\">inv-101.pdf</text><text x=\"336\" y=\"45\" font-size=\"11\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"end\" font-weight=\"600\">Acme · 52.50</text><rect x=\"14\" y=\"54\" width=\"332\" height=\"22\" rx=\"4\" fill=\"var(--surface,#fff)\"/><text x=\"24\" y=\"69\" font-size=\"11\" fill=\"var(--muted,#636366)\" text-anchor=\"start\" font-weight=\"400\">inv-102.pdf</text><text x=\"336\" y=\"69\" font-size=\"11\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"end\" font-weight=\"600\">Brick Co · 300.00</text><rect x=\"14\" y=\"78\" width=\"332\" height=\"22\" rx=\"4\" fill=\"var(--track,#EBEBF0)\"/><text x=\"24\" y=\"93\" font-size=\"11\" fill=\"var(--muted,#636366)\" text-anchor=\"start\" font-weight=\"400\">quote.docx</text><text x=\"336\" y=\"93\" font-size=\"11\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"end\" font-weight=\"600\">Delta · 1,240.00</text></svg>",
+    "One row a file; each value keeps where it came from."
+   ]
+  ],
+  "steps": "<svg class=\"how-fig\" viewBox=\"0 0 360 74\" role=\"img\" aria-label=\"Open the files → Pick the columns → Fill gaps with AI? → Sheet or document\" font-family=\"inherit\"><circle cx=\"45.0\" cy=\"22\" r=\"15\" fill=\"var(--surface,#fff)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"45.0\" y=\"27\" font-size=\"13\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">1</text><text x=\"45.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Open the</text><text x=\"45.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">files</text><path d=\"M65.0 22 L115.0 22 M109.7 24.9 L115.0 22 L109.7 19.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"135.0\" cy=\"22\" r=\"15\" fill=\"var(--surface,#fff)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"135.0\" y=\"27\" font-size=\"13\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">2</text><text x=\"135.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Pick the</text><text x=\"135.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">columns</text><path d=\"M155.0 22 L205.0 22 M199.7 24.9 L205.0 22 L199.7 19.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"225.0\" cy=\"22\" r=\"15\" fill=\"var(--surface,#fff)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"225.0\" y=\"27\" font-size=\"13\" fill=\"var(--accent,#A6321F)\" text-anchor=\"middle\" font-weight=\"700\">3</text><text x=\"225.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Fill gaps</text><text x=\"225.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">with AI?</text><path d=\"M245.0 22 L295.0 22 M289.7 24.9 L295.0 22 L289.7 19.1\" fill=\"none\" stroke=\"var(--muted,#636366)\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><circle cx=\"315.0\" cy=\"22\" r=\"15\" fill=\"var(--accent,#A6321F)\" stroke=\"var(--accent,#A6321F)\" stroke-width=\"1.5\"/><text x=\"315.0\" y=\"27\" font-size=\"13\" fill=\"var(--on-accent,#fff)\" text-anchor=\"middle\" font-weight=\"700\">4</text><text x=\"315.0\" y=\"55\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">Sheet or</text><text x=\"315.0\" y=\"69\" font-size=\"12\" fill=\"var(--text,#1D1D1F)\" text-anchor=\"middle\" font-weight=\"500\">document</text></svg>",
+  "note": "Label spellings are matched: Invoice No. and invoice #.",
+  "more": [
+   [
+    "What is found",
+    "\"Label: value\" lines, tables of labels and values, form fields, totals, and lists of line items, where one file gives a row for each line."
+   ],
+   [
+    "AI only when asked",
+    "A value from the AI is kept only when the file says it word for word, and it is marked so you can check it."
+   ]
+  ],
+  "run": [
+   [
+    "bg",
+    "Read on this computer. AI is asked only when you choose, and shows what it sends."
+   ],
+   [
+    "file",
+    "Makes a new file. The one open stays as it is."
+   ]
+  ],
+  "fail": [
+   [
+    "A file shows no values",
+    "A scan has no text: make it searchable (OCR) first."
+   ],
+   [
+    "A column is empty",
+    "That file names it differently: add the name it uses."
+   ]
+  ],
+  "code": [
+   "src/workspaces/collect.ts",
+   "src/inspect/collect.ts",
+   "src/tools/automate/collect.ts"
+  ]
  }
 };

@@ -6,7 +6,7 @@
 // opened it when it closes, so a keyboard user carries on where they were instead of at the top of the window.
 
 /** The layers, newest last in the page. */
-export const LAYERS = '.sheetapp, .noteapp, .storyapp, .scanapp, .studio, .redact, .present, .dialog-wrap';
+export const LAYERS = '.sheetapp, .noteapp, .storyapp, .scanapp, .studio, .webstudio, .redact, .present, .dialog-wrap';
 
 const open = () => [...document.body.children].filter((c): c is HTMLElement => c instanceof HTMLElement && c.matches(LAYERS) && !c.hidden);
 

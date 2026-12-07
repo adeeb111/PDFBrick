@@ -4,12 +4,14 @@
   <url><loc>https://pdfbrick.com/app/</loc><lastmod>2026-12-02</lastmod></url>
   <url><loc>https://pdfbrick.com/get</loc><lastmod>2026-12-02</lastmod></url>
   <url><loc>https://pdfbrick.com/privacy.html</loc><lastmod>2026-12-02</lastmod></url>
-  <url><loc>https://pdfbrick.com/tools/document-factory.html</loc><lastmod>2026-12-02</lastmod></url>
-  <url><loc>https://pdfbrick.com/tools/form-studio.html</loc><lastmod>2026-12-02</lastmod></url>
-  <url><loc>https://pdfbrick.com/tools/fill-forms-from-a-spreadsheet.html</loc><lastmod>2026-12-02</lastmod></url>
+  <url><loc>https://pdfbrick.com/tools/web-studio.html</loc><lastmod>2026-12-07</lastmod></url>
+  <url><loc>https://pdfbrick.com/tools/collect-values-from-files.html</loc><lastmod>2026-12-07</lastmod></url>
+  <url><loc>https://pdfbrick.com/tools/document-factory.html</loc><lastmod>2026-12-07</lastmod></url>
+  <url><loc>https://pdfbrick.com/tools/form-studio.html</loc><lastmod>2026-12-07</lastmod></url>
+  <url><loc>https://pdfbrick.com/tools/fill-forms-from-a-spreadsheet.html</loc><lastmod>2026-12-07</lastmod></url>
   <url><loc>https://pdfbrick.com/tools/form-answers-in-and-out.html</loc><lastmod>2026-12-07</lastmod></url>
-  <url><loc>https://pdfbrick.com/tools/compare-filled-forms.html</loc><lastmod>2026-12-02</lastmod></url>
-  <url><loc>https://pdfbrick.com/tools/workflow-studio.html</loc><lastmod>2026-12-02</lastmod></url>
+  <url><loc>https://pdfbrick.com/tools/compare-filled-forms.html</loc><lastmod>2026-12-07</lastmod></url>
+  <url><loc>https://pdfbrick.com/tools/workflow-studio.html</loc><lastmod>2026-12-07</lastmod></url>
   <url><loc>https://pdfbrick.com/tools/screenshot-studio.html</loc><lastmod>2026-12-02</lastmod></url>
   <url><loc>https://pdfbrick.com/tools/photos-on-a-map.html</loc><lastmod>2026-12-02</lastmod></url>
   <url><loc>https://pdfbrick.com/tools/photo-details.html</loc><lastmod>2026-12-02</lastmod></url>
@@ -32,26 +34,26 @@
   <url><loc>https://pdfbrick.com/tools/all-pages-on-one-page.html</loc><lastmod>2026-12-02</lastmod></url>
   <url><loc>https://pdfbrick.com/tools/remove-repeated-pages.html</loc><lastmod>2026-12-02</lastmod></url>
   <url><loc>https://pdfbrick.com/tools/poster.html</loc><lastmod>2026-12-02</lastmod></url>
-  <url><loc>https://pdfbrick.com/tools/annotate-pdf.html</loc><lastmod>2026-12-02</lastmod></url>
-  <url><loc>https://pdfbrick.com/tools/fill-pdf-form.html</loc><lastmod>2026-12-02</lastmod></url>
-  <url><loc>https://pdfbrick.com/tools/make-a-fillable-form.html</loc><lastmod>2026-12-02</lastmod></url>
-  <url><loc>https://pdfbrick.com/tools/sign-pdf.html</loc><lastmod>2026-12-02</lastmod></url>
-  <url><loc>https://pdfbrick.com/tools/add-a-stamp.html</loc><lastmod>2026-12-02</lastmod></url>
-  <url><loc>https://pdfbrick.com/tools/add-watermark-to-pdf.html</loc><lastmod>2026-12-02</lastmod></url>
-  <url><loc>https://pdfbrick.com/tools/add-page-numbers-to-pdf.html</loc><lastmod>2026-12-02</lastmod></url>
-  <url><loc>https://pdfbrick.com/tools/add-header-and-footer-to-pdf.html</loc><lastmod>2026-12-02</lastmod></url>
-  <url><loc>https://pdfbrick.com/tools/page-labels.html</loc><lastmod>2026-12-02</lastmod></url>
-  <url><loc>https://pdfbrick.com/tools/table-of-contents.html</loc><lastmod>2026-12-02</lastmod></url>
-  <url><loc>https://pdfbrick.com/tools/trim-white-margins.html</loc><lastmod>2026-12-02</lastmod></url>
-  <url><loc>https://pdfbrick.com/tools/crop-pdf.html</loc><lastmod>2026-12-02</lastmod></url>
-  <url><loc>https://pdfbrick.com/tools/edit-bookmarks.html</loc><lastmod>2026-12-02</lastmod></url>
-  <url><loc>https://pdfbrick.com/tools/edit-metadata.html</loc><lastmod>2026-12-02</lastmod></url>
-  <url><loc>https://pdfbrick.com/tools/bates-numbering.html</loc><lastmod>2026-12-02</lastmod></url>
-  <url><loc>https://pdfbrick.com/tools/add-qr-code.html</loc><lastmod>2026-12-02</lastmod></url>
-  <url><loc>https://pdfbrick.com/tools/add-picture.html</loc><lastmod>2026-12-02</lastmod></url>
-  <url><loc>https://pdfbrick.com/tools/overlay-pdf.html</loc><lastmod>2026-12-02</lastmod></url>
-  <url><loc>https://pdfbrick.com/tools/flatten-forms.html</loc><lastmod>2026-12-02</lastmod></url>
-  <url><loc>https://pdfbrick.com/tools/remove-comments.html</loc><lastmod>2026-12-02</lastmod></url>
+  <url><loc>https://pdfbrick.com/tools/annotate-pdf.html</loc><lastmod>2026-12-07</lastmod></url>
+  <url><loc>https://pdfbrick.com/tools/fill-pdf-form.html</loc><lastmod>2026-12-07</lastmod></url>
+  <url><loc>https://pdfbrick.com/tools/make-a-fillable-form.html</loc><lastmod>2026-12-07</lastmod></url>
+  <url><loc>https://pdfbrick.com/tools/sign-pdf.html</loc><lastmod>2026-12-07</lastmod></url>
+  <url><loc>https://pdfbrick.com/tools/add-a-stamp.html</loc><lastmod>2026-12-07</lastmod></url>
+  <url><loc>https://pdfbrick.com/tools/add-watermark-to-pdf.html</loc><lastmod>2026-12-07</lastmod></url>
+  <url><loc>https://pdfbrick.com/tools/add-page-numbers-to-pdf.html</loc><lastmod>2026-12-07</lastmod></url>
+  <url><loc>https://pdfbrick.com/tools/add-header-and-footer-to-pdf.html</loc><lastmod>2026-12-07</lastmod></url>
+  <url><loc>https://pdfbrick.com/tools/page-labels.html</loc><lastmod>2026-12-07</lastmod></url>
+  <url><loc>https://pdfbrick.com/tools/table-of-contents.html</loc><lastmod>2026-12-07</lastmod></url>
+  <url><loc>https://pdfbrick.com/tools/trim-white-margins.html</loc><lastmod>2026-12-07</lastmod></url>
+  <url><loc>https://pdfbrick.com/tools/crop-pdf.html</loc><lastmod>2026-12-07</lastmod></url>
+  <url><loc>https://pdfbrick.com/tools/edit-bookmarks.html</loc><lastmod>2026-12-07</lastmod></url>
+  <url><loc>https://pdfbrick.com/tools/edit-metadata.html</loc><lastmod>2026-12-07</lastmod></url>
+  <url><loc>https://pdfbrick.com/tools/bates-numbering.html</loc><lastmod>2026-12-07</lastmod></url>
+  <url><loc>https://pdfbrick.com/tools/add-qr-code.html</loc><lastmod>2026-12-07</lastmod></url>
+  <url><loc>https://pdfbrick.com/tools/add-picture.html</loc><lastmod>2026-12-07</lastmod></url>
+  <url><loc>https://pdfbrick.com/tools/overlay-pdf.html</loc><lastmod>2026-12-07</lastmod></url>
+  <url><loc>https://pdfbrick.com/tools/flatten-forms.html</loc><lastmod>2026-12-07</lastmod></url>
+  <url><loc>https://pdfbrick.com/tools/remove-comments.html</loc><lastmod>2026-12-07</lastmod></url>
   <url><loc>https://pdfbrick.com/tools/word-or-powerpoint-to-pdf.html</loc><lastmod>2026-12-02</lastmod></url>
   <url><loc>https://pdfbrick.com/tools/pdf-to-word.html</loc><lastmod>2026-12-02</lastmod></url>
   <url><loc>https://pdfbrick.com/tools/pdf-to-powerpoint.html</loc><lastmod>2026-12-02</lastmod></url>
@@ -84,7 +86,7 @@
   <url><loc>https://pdfbrick.com/tools/remove-pdf-password.html</loc><lastmod>2026-12-02</lastmod></url>
   <url><loc>https://pdfbrick.com/tools/secure-export.html</loc><lastmod>2026-12-02</lastmod></url>
   <url><loc>https://pdfbrick.com/tools/compare-two-pdfs.html</loc><lastmod>2026-12-02</lastmod></url>
-  <url><loc>https://pdfbrick.com/tools/</loc><lastmod>2026-12-02</lastmod></url>
+  <url><loc>https://pdfbrick.com/tools/</loc><lastmod>2026-12-07</lastmod></url>
   <url><loc>https://pdfbrick.com/blog/compress-pdf-for-email.html</loc><lastmod>2026-12-02</lastmod></url>
   <url><loc>https://pdfbrick.com/blog/fill-pdf-form-in-browser.html</loc><lastmod>2026-12-02</lastmod></url>
   <url><loc>https://pdfbrick.com/blog/fix-pdf-page-order-and-rotation.html</loc><lastmod>2026-12-02</lastmod></url>

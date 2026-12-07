@@ -10,7 +10,7 @@ import { t } from '../i18n/i18n';
 export type Place = Workspace | 'start';
 
 /** The full-screen views and open dialogs, newest last in the page: Back closes (cancels) these first. */
-const LAYERS = '.sheetapp, .noteapp, .storyapp, .scanapp, .studio, .redact, .dialog-wrap';
+const LAYERS = '.sheetapp, .noteapp, .storyapp, .scanapp, .studio, .webstudio, .redact, .dialog-wrap';
 /** Their own close buttons, which Back presses (so unsaved-work questions still come first). */
 const CLOSE = '[data-c="close"], [data-a="close"], [data-close], [data-x]';
 const MAX = 50;

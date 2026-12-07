@@ -7,7 +7,7 @@ import { investigate, type Section } from '../inspect/detective';
 import { words, diffWords, alignPages, type Part } from '../inspect/diff';
 import { t, tn, currentLang, timeOfDay, dateTime } from '../i18n/i18n';
 
-type Tab = 'detective' | 'preflight' | 'fonts' | 'structure' | 'size' | 'compare' | 'files' | 'packets' | 'history' | 'imports' | 'sources' | 'check' | 'twin';
+type Tab = 'detective' | 'preflight' | 'fonts' | 'structure' | 'size' | 'compare' | 'files' | 'packets' | 'history' | 'imports' | 'sources' | 'check' | 'twin' | 'collect';
 let tab: Tab = 'detective';
 let root: HTMLElement;
 let compareSrc: { a: { name: string; bytes: Uint8Array } | null; b: { name: string; bytes: Uint8Array } | null } = { a: null, b: null };
@@ -17,7 +17,7 @@ const ICON: Record<string, string> = { ok: '<path d="m5 12 5 5 9-10"/>', note: '
 export function mountInspect(el: HTMLElement) {
   root = el;
   el.innerHTML = `<div class="tabs" role="tablist" aria-label="${esc(t('Inspect'))}">
-      <button role="tab" data-tab="detective">${esc(t('PDF Detective'))}</button><button role="tab" data-tab="preflight">${esc(t('Preflight'))}</button><button role="tab" data-tab="check">${esc(t('Before sending'))}</button><button role="tab" data-tab="fonts">${esc(t('Fonts'))}</button><button role="tab" data-tab="structure">${esc(t('Structure'))}</button><button role="tab" data-tab="size">${esc(t('Size'))}</button><button role="tab" data-tab="compare">${esc(t('Smart compare'))}</button><button role="tab" data-tab="files">${esc(t('Compare files'))}</button><button role="tab" data-tab="twin">${esc(t('Side by side'))}</button><button role="tab" data-tab="packets" data-pack="network">${esc(t('Packets'))}</button><button role="tab" data-tab="history">${esc(t('Time Machine'))}</button><button role="tab" data-tab="imports">${esc(t('Imports'))}</button><button role="tab" data-tab="sources">${esc(t('Sources'))}</button></div>
+      <button role="tab" data-tab="detective">${esc(t('PDF Detective'))}</button><button role="tab" data-tab="preflight">${esc(t('Preflight'))}</button><button role="tab" data-tab="check">${esc(t('Before sending'))}</button><button role="tab" data-tab="fonts">${esc(t('Fonts'))}</button><button role="tab" data-tab="structure">${esc(t('Structure'))}</button><button role="tab" data-tab="size">${esc(t('Size'))}</button><button role="tab" data-tab="compare">${esc(t('Smart compare'))}</button><button role="tab" data-tab="files">${esc(t('Compare files'))}</button><button role="tab" data-tab="twin">${esc(t('Side by side'))}</button><button role="tab" data-tab="collect">${esc(t('Collect'))}</button><button role="tab" data-tab="packets" data-pack="network">${esc(t('Packets'))}</button><button role="tab" data-tab="history">${esc(t('Time Machine'))}</button><button role="tab" data-tab="imports">${esc(t('Imports'))}</button><button role="tab" data-tab="sources">${esc(t('Sources'))}</button></div>
     <div class="inspect"></div>`;
   el.querySelector('.tabs')!.addEventListener('click', e => { const to = (e.target as HTMLElement).closest<HTMLElement>('[data-tab]')?.dataset.tab as Tab; if (to) { tab = to; draw(); } });
   draw();
@@ -49,6 +49,7 @@ function draw() {
   else if (tab === 'packets') void import('./packets').then(m => m.mountPackets(body));
   else if (tab === 'imports') void import('./imports').then(m => m.mountImports(body));
   else if (tab === 'sources') void import('./sources').then(m => m.mountSources(body));
+  else if (tab === 'collect') void import('./collect').then(m => m.mountCollect(body, () => tab === 'collect'));
   else if (tab === 'twin') void import('./twin').then(m => m.mountTwin(body, () => tab === 'twin'));
   else if (tab === 'check') void import('./check').then(m => m.mountCheck(body, () => tab === 'check'));
   else history(body);

@@ -110,7 +110,7 @@ pub const BY_CONTENT: &[&str] = &["xml"];
 pub const BACKUP_OPENS: &[(&str, &str)] = &[("docx", "Word document"), ("pptx", "PowerPoint presentation"), ("xlsx", "Excel workbook"), ("xlsm", "Excel workbook")];
 /// Types saved back in place by Ctrl+S: PDFs, and the Word, PowerPoint and Excel files PDFBrick opens and writes again
 /// (office/origin.ts). Each is checked to be what its name says before it is written.
-pub const SAVES_IN_PLACE: &[&str] = &["pdf", "docx", "pptx", "xlsx"];
+pub const SAVES_IN_PLACE: &[&str] = &["pdf", "docx", "pptx", "xlsx", "html", "htm"];
 /// Types that "Combine into one PDF" accepts (pages and pictures).
 #[cfg_attr(not(windows), allow(dead_code))]
 pub const COMBINES: &[&str] = &["pdf", "png", "jpg", "jpeg"];
@@ -827,10 +827,10 @@ pub async fn save_to(request: Request<'_>) -> Result<String, String> {
     let (target, was) = may_save(&path).ok_or("That file was not opened in PDFBrick, so it is not written to. Use Save as.")?;
     let ext = ext_of(&target.to_string_lossy());
     if !SAVES_IN_PLACE.contains(&ext.as_str()) {
-        return Err("Only PDF, Word, PowerPoint and Excel files are saved in place.".into());
+        return Err("Only PDF, Word, PowerPoint, Excel and web page files are saved in place.".into());
     }
-    // a Word, PowerPoint or Excel file is a zip package: anything else is never written over one
-    let bytes = if ext == "pdf" { pdf_body(&request)? } else { zip_body(&request)? };
+    // a Word, PowerPoint or Excel file is a zip package, a web page is text: anything else is never written over one
+    let bytes = if ext == "pdf" { pdf_body(&request)? } else if ext == "html" || ext == "htm" { html_body(&request)? } else { zip_body(&request)? };
     let force = request.headers().get("x-force").is_some_and(|v| v == "1");
     let seen = request.headers().get("x-stamp").and_then(|v| v.to_str().ok()).map(str::to_string);
     off_thread(move || {
@@ -996,6 +996,19 @@ pub async fn save_picked(app: tauri::AppHandle, request: Request<'_>) -> Result<
     write_chosen(&app, pick.path, pick.ext, bytes, ticket).await
 }
 
+/// A web page written back (Web Studio): text in UTF-8 that starts with a tag, never a binary file in its place.
+fn html_body(request: &Request<'_>) -> Result<Vec<u8>, String> {
+    let bytes = body_bytes(request)?;
+    if !looks_like_html(&bytes) {
+        return Err("What would be written is not a web page, so nothing was saved.".into());
+    }
+    Ok(bytes)
+}
+pub(crate) fn looks_like_html(bytes: &[u8]) -> bool {
+    let Ok(text) = std::str::from_utf8(bytes) else { return false };
+    !text.contains('\0') && text.trim_start_matches('\u{feff}').trim_start().starts_with('<')
+}
+
 /// A project file: a zip, so it starts with a zip's local header.
 fn zip_body(request: &Request<'_>) -> Result<Vec<u8>, String> {
     let bytes = body_bytes(request)?;
@@ -1008,6 +1021,16 @@ fn zip_body(request: &Request<'_>) -> Result<Vec<u8>, String> {
 #[cfg(test)]
 mod save_tests {
     use super::*;
+
+    #[test]
+    fn a_web_page_is_written_back_only_as_text() {
+        assert!(looks_like_html(b"<!doctype html><p>Hi</p>"));
+        assert!(looks_like_html("\u{feff}\n  <html></html>".as_bytes()));
+        assert!(!looks_like_html(b"PK\x03\x04 not a page"));
+        assert!(!looks_like_html(b"<p>a\0b</p>"));
+        assert!(!looks_like_html(&[0x3c, 0xff, 0xfe]));
+        assert!(SAVES_IN_PLACE.contains(&"html") && SAVES_IN_PLACE.contains(&"htm"));
+    }
 
     #[test]
     fn decodes_percent_paths() {
