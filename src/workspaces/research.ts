@@ -15,11 +15,12 @@ import type { RefKind } from '../research/ref';
 
 type Filter = 'all' | 'toread' | 'cited' | 'notes';
 type Pane = 'sources' | 'findings' | 'evidence';
+type View = 'findings' | 'compare' | 'map' | 'timeline';
 interface Clip { id: string; text: string; source: { name: string; page: number; fid?: string } }
 interface Book { fid: string; pages: number; furthest: number }
 
 let root: HTMLElement | null = null;
-let topic = '', filter: Filter = 'all', q = '', pane: Pane = 'findings', reviewing = false;
+let topic = '', filter: Filter = 'all', q = '', pane: Pane = 'findings', reviewing = false, view: View = 'findings', year = 0;
 let sel: { tag: string; finding?: string; ev?: number } | null = null;
 let data: { sources: Source[]; findings: Finding[]; clips: Clip[]; books: Book[]; cited: Map<string, number> } = { sources: [], findings: [], clips: [], books: [], cited: new Map() };
 const STYLE_KEY = 'pdfbrick.research.style', TOPIC_KEY = 'pdfbrick.research.topic';
@@ -92,7 +93,7 @@ function draw() {
   const r = root.querySelector<HTMLElement>('.rs')!;
   r.dataset.pane = pane;
   root.querySelectorAll<HTMLElement>('.rstabs [data-pane]').forEach(b => b.setAttribute('aria-current', String(b.dataset.pane === pane)));
-  drawHead(); drawSources(); drawFindings(); drawEvidence();
+  drawHead(); drawSources(); drawMain(); drawEvidence();
 }
 
 function drawHead() {
@@ -102,6 +103,7 @@ function drawHead() {
     <span class="rscount">${esc(tn(ss.length, '{n} source', '{n} sources'))} · ${esc(tn(fs.length, '{n} finding', '{n} findings'))}</span>
     <span class="spacer"></span>
     <label class="rsstyle"><span class="sr-hide">${esc(t('Citation style'))}</span><select data-style aria-label="${esc(t('Citation style'))}">${STYLES.map(s => `<option value="${s.id}"${s.id === style() ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label>
+    <button class="secondary press rsadd" data-act="find">${I('<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>')}${esc(t('Find papers'))}</button>
     <button class="secondary press rsadd" data-act="add">${I(PLUS)}${esc(t('Add'))}</button>
     <button class="primary press" data-act="write">${I('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>')}${esc(t('Write with sources'))}</button>`;
 }
@@ -112,12 +114,13 @@ function drawSources() {
   if (filter === 'toread') list = list.filter(s => progress(s) < 1 && s.read !== 'read');
   if (filter === 'cited') list = list.filter(s => (data.cited.get(s.tag) ?? 0) > 0 || data.findings.some(f => f.ev.some(e => e.ref === s.tag)));
   if (filter === 'notes') list = list.filter(s => clipsOf(s).length > 0);
+  if (year) list = list.filter(s => Number(s.year) === year);
   list.sort((a, b) => b.added - a.added);
   const chip = (id: Filter, label: string) => `<button class="press" data-filter="${id}" aria-pressed="${filter === id}">${esc(label)}</button>`;
   const keep = host.querySelector<HTMLInputElement>('[data-q]') === document.activeElement;
   host.innerHTML = `<h2>${esc(t('Sources'))}${hintBtn(t('Papers, books, standards and web pages this work rests on. Add PDFs, a .bib or .ris file, or paste DOIs.'), t('Sources'))}</h2>
     <label class="rssearch">${I('<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>')}<input type="search" data-q value="${esc(q)}" placeholder="${esc(t('Find a source'))}" aria-label="${esc(t('Find a source'))}"></label>
-    <div class="rschips" role="group" aria-label="${esc(t('Show'))}">${chip('all', t('All'))}${chip('toread', t('To read'))}${chip('cited', t('Used'))}${chip('notes', t('Passages'))}</div>
+    <div class="rschips" role="group" aria-label="${esc(t('Show'))}">${chip('all', t('All'))}${chip('toread', t('To read'))}${chip('cited', t('Used'))}${chip('notes', t('Passages'))}${year ? `<button class="press" data-year="0" aria-pressed="true">${year} ×</button>` : ''}</div>
     <div class="rslist" role="list">${list.map(s => {
       const n = (data.cited.get(s.tag) ?? 0), p = progress(s), meta = [namesLine(s.author), s.year, kindName(s.kind), s.number].filter(Boolean).join(' · ');
       return `<button class="rssrow press${sel?.tag === s.tag && !sel.finding ? ' on' : ''}" role="listitem" data-src="${esc(s.tag)}">
@@ -127,6 +130,10 @@ function drawSources() {
     }).join('') || `<p class="hint rsempty">${esc(q || filter !== 'all' ? t('No source matches.') : t('No sources yet. Add PDFs, a .bib or .ris file, or paste DOIs.'))}</p>`}</div>`;
   if (keep) { const i = host.querySelector<HTMLInputElement>('[data-q]')!; i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
 }
+
+const VIEWS = (): [View, string][] => [['findings', t('Findings')], ['compare', t('Compare')], ['map', t('Map')], ['timeline', t('Timeline')]];
+const viewTabs = () => `<div class="rsseg" role="tablist" aria-label="${esc(t('View'))}">${VIEWS().map(([v, l]) => `<button class="press" role="tab" data-view="${v}" aria-selected="${view === v}">${esc(l)}</button>`).join('')}</div>`;
+function drawMain() { if (view === 'compare') drawCompare(); else if (view === 'map') drawMap(); else if (view === 'timeline') drawTimeline(); else drawFindings(); }
 
 function drawFindings() {
   const host = root!.querySelector<HTMLElement>('.rsmain')!;
@@ -138,14 +145,14 @@ function drawFindings() {
     const s = byTag(e.ref), name = s ? shortName(s) : e.ref, cls = e.against ? 'warn' : 'ok', on = sel?.finding === f.id && sel.ev === i;
     return `<button class="rspill ${cls} press${on ? ' on' : ''}" data-ev="${f.id}:${i}">${I(e.against ? WARN : OK)}${esc(name)}${e.at ? `, ${esc(/^\d/.test(e.at) ? t('p. {n}', { n: e.at }) : e.at)}` : ''}${e.against ? ` · ${esc(t('says otherwise'))}` : ''}</button>`;
   };
-  host.innerHTML = `<div class="rstop"><h2>${esc(reviewing ? t('Findings that disagree') : t('Findings'))}${hintBtn(t('One sentence each: what the sources show. Each one lists the sources that back it, and any that say otherwise.'), t('Findings'))}</h2>${reviewing ? `<button class="secondary press" data-act="allfind">${esc(t('All findings'))}</button>` : ''}</div>
+  host.innerHTML = `<div class="rstop"><h2>${esc(reviewing ? t('Findings that disagree') : t('Findings'))}${hintBtn(t('One sentence each: what the sources show. Each one lists the sources that back it, and any that say otherwise.'), t('Findings'))}</h2>${reviewing ? `<button class="secondary press" data-act="allfind">${esc(t('All findings'))}</button>` : viewTabs()}</div>
     ${!reviewing && disagree.length ? `<div class="rsalert" role="status">${I(WARN)}<span>${esc(tn(disagree.length, '{n} finding has sources that disagree', '{n} findings have sources that disagree'))}</span><button class="press" data-act="review">${esc(t('Review'))}</button></div>` : ''}
     ${reviewing ? '' : `<form class="rsnew" data-newfind><input data-newtext placeholder="${esc(t('Write a finding, then press Enter'))}" aria-label="${esc(t('New finding'))}" maxlength="1000"><button class="secondary press" type="submit">${esc(t('Add'))}</button></form>`}
     <div class="rsfinds">${shown.map(f => {
       const st = stateOf(f);
       return `<article class="rscard ${st}" data-find="${f.id}">
         <p class="rsclaim">${esc(f.text)}</p>
-        <div class="rsevs">${f.ev.map((e, i) => chip(f, e, i)).join('')}<button class="rspill ${f.ev.length ? 'more' : 'need'} press" data-addev="${f.id}">${I(PLUS)}${esc(f.ev.length ? t('Source') : t('Needs a source'))}</button></div>
+        ${numbersDiffer(f)}<div class="rsevs">${f.ev.map((e, i) => chip(f, e, i)).join('')}<button class="rspill ${f.ev.length ? 'more' : 'need'} press" data-addev="${f.id}">${I(PLUS)}${esc(f.ev.length ? t('Source') : t('Needs a source'))}</button></div>
         <div class="rsfoot">${st === 'disagree' ? `<button class="press" data-settle="${f.id}">${I(OK)}${esc(t('Settled'))}</button>` : ''}<span class="spacer"></span><button class="iconbtn press" data-editfind="${f.id}" aria-label="${esc(t('Edit'))}">${I('<path d="m4 20 4-1L19 8a2.1 2.1 0 0 0-3-3L5 16z"/>')}</button><button class="iconbtn press" data-delfind="${f.id}" aria-label="${esc(t('Delete'))}">${I('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>')}</button></div>
       </article>`;
     }).join('') || (reviewing ? '' : `<p class="hint rsempty">${esc(t('No findings yet. Write what a source shows, then link the source and the page.'))}</p>`)}</div>
@@ -167,16 +174,18 @@ function drawEvidence() {
     <dl class="rsmeta">${row('title', t('Title'), s.title)}${row('author', t('Authors'), s.author)}${row('year', t('Year'), s.year)}${row('container', t('In'), [s.container, s.volume && `${s.volume}${s.issue ? `(${s.issue})` : ''}`, s.pages].filter(Boolean).join(', '))}${row('publisher', t('Publisher'), s.publisher)}${row('number', t('Number'), s.number)}${row('doi', 'DOI', s.doi)}${row('url', t('Link'), s.url)}
       <dt>${esc(t('Cite as'))}</dt><dd>${esc(cite(ctx, [{ tag: s.tag, ...(e?.at ? { at: e.at } : {}) }]))}</dd></dl>
     ${clips.length ? `<h3>${esc(tn(clips.length, '{n} passage', '{n} passages'))}</h3><ul class="rsclips">${clips.slice(0, 50).map(c => `<li><button class="press" data-clip="${esc(c.id)}"><small>${esc(t('p. {n}', { n: c.source.page + 1 }))}</small>${esc(c.text.length > 180 ? `${c.text.slice(0, 180)}…` : c.text)}</button></li>`).join('')}</ul>` : `<p class="hint">${esc(s.fid ? t('Passages you collect while reading this source show here.') : t('Add the PDF to collect passages from it.'))}</p>`}
-    <div class="rsact">${s.fid ? `<button class="secondary press" data-act="openpdf">${I(KIND_ICON.book)}${esc(t('Open at page'))}</button>` : ''}<button class="secondary press" data-act="editsrc">${I('<path d="m4 20 4-1L19 8a2.1 2.1 0 0 0-3-3L5 16z"/>')}${esc(s.check?.length ? t('Check details') : t('Edit details'))}</button>${e ? `<button class="secondary press" data-act="dropev">${esc(t('Remove from finding'))}</button>` : `<button class="iconbtn press" data-act="delsrc" aria-label="${esc(t('Remove source'))}">${I('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>')}</button>`}</div>`;
+    <div class="rsact">${s.fid ? `<button class="secondary press" data-act="openpdf">${I(KIND_ICON.book)}${esc(t('Open at page'))}</button>` : ''}${s.doi && (s.check?.length || !s.container) ? `<button class="secondary press" data-act="filldoi" title="${esc(t('Asks Crossref for this DOI only'))}">${I('<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>')}${esc(t('Fill in from DOI'))}</button>` : ''}<button class="secondary press" data-act="editsrc">${I('<path d="m4 20 4-1L19 8a2.1 2.1 0 0 0-3-3L5 16z"/>')}${esc(s.check?.length ? t('Check details') : t('Edit details'))}</button>${e ? `<button class="secondary press" data-act="dropev">${esc(t('Remove from finding'))}</button>` : `<button class="iconbtn press" data-act="delsrc" aria-label="${esc(t('Remove source'))}">${I('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>')}</button>`}</div>`;
 }
 
 /* ---------------------------------------------------------------- actions */
 function onInput(e: Event) {
   const el = e.target as HTMLElement;
   if (el.matches('[data-q]')) { q = (el as HTMLInputElement).value; drawSources(); }
+  if (el.matches('[data-answer]')) { scheduleAnswer(el as HTMLTextAreaElement); }
 }
 async function onChange(e: Event) {
   const el = e.target as HTMLElement;
+  if (el.matches('[data-why]')) { const s = byTag((el as HTMLSelectElement).dataset.why!); if (s) { const v = (el as HTMLSelectElement).value; await saveSource({ ...s, why: v || undefined } as Source); await load(); } return; }
   if (el.matches('[data-style]')) { remember(STYLE_KEY, (el as HTMLSelectElement).value); drawEvidence(); return; }
   if (el.matches('[data-topic]')) {
     const v = (el as HTMLSelectElement).value;
@@ -204,6 +213,10 @@ async function onClick(e: Event) {
   const d = el.dataset;
   if (d.pane) { pane = d.pane as Pane; draw(); return; }
   if (d.filter) { filter = d.filter as Filter; drawSources(); return; }
+  if (d.view) { view = d.view as View; drawMain(); return; }
+  if (d.year !== undefined) { year = Number(d.year); filter = 'all'; if (year && matchMedia('(max-width: 760px)').matches) pane = 'sources'; draw(); return; }
+  if (d.screen) { await screen(d.screen, d.as as 'in' | 'out' | ''); return; }
+  if (d.askq !== undefined) { await editQuestion(d.askq); return; }
   if (d.src) { sel = { tag: d.src }; if (matchMedia('(max-width: 760px)').matches) pane = 'evidence'; draw(); return; }
   if (d.ev) { const [id, i] = d.ev.split(':'); const f = data.findings.find(x => x.id === id), ev = f?.ev[Number(i)]; if (ev) { sel = { tag: ev.ref, finding: id, ev: Number(i) }; if (matchMedia('(max-width: 760px)').matches) pane = 'evidence'; draw(); } return; }
   if (d.addev) { await addEvidence(d.addev); return; }
@@ -213,6 +226,9 @@ async function onClick(e: Event) {
   if (d.clip) { await clipToFinding(d.clip); return; }
   switch (d.act) {
     case 'add': await addMenu(el); return;
+    case 'find': await findPapersDialog(); return;
+    case 'filldoi': await fillFromDoi(); return;
+    case 'tosheet': await reviewToSheet(el); return;
     case 'write': await writeWithSources(); return;
     case 'review': reviewing = true; drawFindings(); return;
     case 'allfind': reviewing = false; drawFindings(); return;
@@ -394,4 +410,153 @@ async function writeWithSources() {
   /* the numbers and the list follow the order the draft cites them in */
   setTimeout(() => { const ed = document.querySelector<HTMLElement>('.ork-frame[contenteditable]'); if (ed) { C.refreshCitations(ed, docSources, st); ed.dispatchEvent(new Event('input', { bubbles: true })); } }, 400);
   toast(tn(fs.length, 'A draft with {n} finding, cited, and the reference list.', 'A draft with {n} findings, cited, and the reference list.'), 'ok');
+}
+
+/* ---------------------------------------------------------------- step 2: compare, map, timeline, finding papers */
+/** "Numbers differ" under a finding whose sources give different values in one unit (research/analyze.ts). */
+function numbersDiffer(f: Finding): string {
+  const ds = analyze?.disagreements(f) ?? [];
+  if (!ds.length) return '';
+  const d = ds[0], vals = [...new Map(d.values.map(v => [v.value, v])).values()].slice(0, 3).map(v => `${shortName(byTag(v.ref) ?? { author: v.ref, title: '', year: '' })}: ${v.text}`);
+  return `<p class="rsdiff">${I(WARN)}${esc(t('Numbers differ: {list}', { list: vals.join(' · ') }))}</p>`;
+}
+let analyze: typeof import('../research/analyze') | null = null;
+void import('../research/analyze').then(m => { analyze = m; if (root?.isConnected) drawMain(); });
+
+/** Compare: one row a source, one column a question you ask of every source (method, sample, result…), and the
+ *  screening of a systematic review: keep or leave out, with the reason, and the counts as bars. */
+function drawCompare() {
+  const host = root!.querySelector<HTMLElement>('.rsmain')!;
+  if (!analyze) { host.innerHTML = ''; return; }
+  const ss = data.sources.filter(inTopic).sort((a, b) => (a.year || '9999').localeCompare(b.year || '9999') || a.title.localeCompare(b.title));
+  const qs = analyze.questions(topic), sc = analyze.screening(ss), max = Math.max(1, sc.found);
+  const bar = (label: string, n: number, cls = '') => `<div class="rsbarrow"><span>${esc(label)}</span><span class="rsbig ${cls}"><i style="width:${(n / max) * 100}%"></i></span><b>${n}</b></div>`;
+  const REASONS = [t('Off topic'), t('Wrong kind of study'), t('Too old'), t('Not available'), t('Duplicate')];
+  host.innerHTML = `<div class="rstop"><h2>${esc(t('Compare'))}${hintBtn(t('Ask every source the same questions, side by side. Keep or leave out each one; the counts below follow.'), t('Compare'))}</h2>${viewTabs()}</div>
+    ${ss.length ? `<div class="rsprisma" aria-label="${esc(t('Screening'))}">${bar(t('Found'), sc.found)}${bar(t('Screened'), sc.screened)}${bar(t('Kept'), sc.kept, 'ok')}${bar(t('Left out'), sc.left, 'out')}${sc.reasons.length ? `<p class="hint">${sc.reasons.map(([r, n]) => `${esc(r || t('No reason given'))}: ${n}`).join(' · ')}</p>` : ''}</div>` : ''}
+    <div class="rstablewrap"><table class="rstable"><thead><tr><th>${esc(t('Source'))}</th><th>${esc(t('Keep'))}</th>${qs.map((x, i) => `<th><button class="press rsq" data-askq="${i}">${esc(x)}</button></th>`).join('')}<th><button class="press rsq add" data-askq="">${I(PLUS)}${esc(t('Question'))}</button></th></tr></thead>
+    <tbody>${ss.map(s => `<tr${s.screen === 'out' ? ' class="out"' : ''}><th scope="row"><button class="press rsrowsrc" data-src="${esc(s.tag)}"><b>${esc(shortName(s))}</b><small>${esc(s.title)}</small></button></th>
+      <td class="rskeep"><button class="press${s.screen === 'in' ? ' on' : ''}" data-screen="${esc(s.tag)}" data-as="${s.screen === 'in' ? '' : 'in'}" aria-label="${esc(t('Keep'))}" aria-pressed="${s.screen === 'in'}">${I(OK)}</button><button class="press${s.screen === 'out' ? ' on' : ''}" data-screen="${esc(s.tag)}" data-as="${s.screen === 'out' ? '' : 'out'}" aria-label="${esc(t('Leave out'))}" aria-pressed="${s.screen === 'out'}">${I('<path d="M6 6l12 12M18 6 6 18"/>')}</button>${s.screen === 'out' ? `<select data-why="${esc(s.tag)}" aria-label="${esc(t('Why'))}"><option value="">${esc(t('Why?'))}</option>${REASONS.map(r => `<option${s.why === r ? ' selected' : ''}>${esc(r)}</option>`).join('')}</select>` : ''}</td>
+      ${qs.map(x => `<td><textarea data-answer="${esc(s.tag)}" data-qn="${esc(x)}" rows="2" placeholder="…" aria-label="${esc(`${shortName(s)}: ${x}`)}">${esc(s.answers?.[x] ?? '')}</textarea></td>`).join('')}<td></td></tr>`).join('')}</tbody></table></div>
+    ${ss.length ? `<div class="rsact"><button class="secondary press" data-act="tosheet">${I(KIND_ICON.dataset)}${esc(t('Send to…'))}</button></div>` : `<p class="hint rsempty">${esc(t('No sources yet. Add PDFs, a .bib or .ris file, or paste DOIs.'))}</p>`}`;
+}
+async function screen(tag: string, as: 'in' | 'out' | '') {
+  const s = byTag(tag); if (!s) return;
+  const next: Source = { ...s }; if (as) next.screen = as; else delete next.screen; if (as !== 'out') delete next.why;
+  await saveSource(next); await load();
+}
+async function editQuestion(i: string) {
+  const qs = analyze!.questions(topic), { askText } = await import('../app/form');
+  const v = (await askText(i === '' ? t('A question to ask every source') : t('Question'), i === '' ? '' : qs[Number(i)]))?.trim().slice(0, 120);
+  if (v === undefined || (i === '' && !v)) return;
+  if (i === '') analyze!.setQuestions(topic, [...qs, v]);
+  else if (!v) analyze!.setQuestions(topic, qs.filter((_, k) => k !== Number(i)));
+  else { const old = qs[Number(i)]; qs[Number(i)] = v; analyze!.setQuestions(topic, qs); for (const s of data.sources.filter(x => x.answers?.[old])) { const a = { ...s.answers }; a[v] = a[old]; delete a[old]; await saveSource({ ...s, answers: a }); } await load(); return; }
+  drawMain();
+}
+const answerTimers = new Map<string, number>();
+function scheduleAnswer(el: HTMLTextAreaElement) {
+  const tag = el.dataset.answer!, qn = el.dataset.qn!, key = `${tag}\u0000${qn}`;
+  clearTimeout(answerTimers.get(key));
+  answerTimers.set(key, window.setTimeout(async () => {
+    const s = (await sources()).find(x => x.tag === tag); if (!s) return;
+    const a = { ...(s.answers ?? {}) }; if (el.value.trim()) a[qn] = el.value.slice(0, 2000); else delete a[qn];
+    const next: Source = { ...s, answers: a }; if (!Object.keys(a).length) delete next.answers;
+    await saveSource(next); const i = data.sources.findIndex(x => x.tag === tag); if (i >= 0) data.sources[i] = next;
+  }, 500));
+}
+async function reviewToSheet(anchor: HTMLElement) {
+  const ss = data.sources.filter(inTopic), qs = analyze!.questions(topic);
+  const rows = [[t('Source'), t('Year'), t('Title'), t('Keep'), t('Why'), ...qs], ...ss.map(s => [shortName(s), s.year, s.title, s.screen === 'in' ? t('Kept') : s.screen === 'out' ? t('Left out') : '', s.why ?? '', ...qs.map(x => s.answers?.[x] ?? '')])];
+  (await import('../app/sendto')).sendTo(anchor, { kind: 'table', rows, name: topic || t('Literature review') });
+}
+
+/** Map: findings on one side, sources on the other, a line for each piece of evidence (green backs, amber says
+ *  otherwise). A source many findings rest on stands out; one nothing rests on is easy to see. */
+function drawMap() {
+  const host = root!.querySelector<HTMLElement>('.rsmain')!;
+  const fs = data.findings.filter(inTopic).sort((a, b) => a.created - b.created);
+  const used = [...new Set(fs.flatMap(f => f.ev.map(e => e.ref)))].map(byTag).filter((s): s is Source => !!s);
+  const rest = data.sources.filter(inTopic).filter(s => !used.includes(s));
+  const ss = [...used, ...rest];
+  const row = 46, h = Math.max(fs.length, ss.length) * row + 24, W = 720, lx = 250, rx = W - 250;
+  const fy = (i: number) => 24 + i * row + (Math.max(0, ss.length - fs.length) * row) / 2, sy = (i: number) => 24 + i * row + (Math.max(0, fs.length - ss.length) * row) / 2;
+  const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+  const lines = fs.flatMap((f, i) => f.ev.map(e => { const j = ss.findIndex(s => s.tag === e.ref); return j < 0 ? '' : `<path d="M${lx} ${fy(i)} C ${lx + 110} ${fy(i)}, ${rx - 110} ${sy(j)}, ${rx} ${sy(j)}" class="${e.against ? 'warn' : 'ok'}"/>`; })).join('');
+  const counts = new Map<string, number>(); for (const f of fs) for (const e of f.ev) counts.set(e.ref, (counts.get(e.ref) ?? 0) + 1);
+  host.innerHTML = `<div class="rstop"><h2>${esc(t('Map'))}${hintBtn(t('Which sources each finding rests on. A thick line of sources under one finding is strong; a source nothing rests on may not be needed.'), t('Map'))}</h2>${viewTabs()}</div>
+    ${fs.length || ss.length ? `<div class="rsmapwrap"><svg class="rsmap" viewBox="0 0 ${W} ${h}" role="img" aria-label="${esc(t('Findings and the sources they rest on'))}">${lines}
+      ${fs.map((f, i) => `<g class="fnode ${stateOf(f)}" data-mapfind="${f.id}"><rect x="8" y="${fy(i) - 17}" width="${lx - 8}" height="34" rx="8"/><text x="20" y="${fy(i) + 4}">${esc(cut(f.text, 34))}</text></g>`).join('')}
+      ${ss.map((s, j) => `<g class="snode${counts.get(s.tag) ? '' : ' idle'}" data-src="${esc(s.tag)}"><rect x="${rx}" y="${sy(j) - 17}" width="${W - rx - 8}" height="34" rx="8"/><text x="${rx + 12}" y="${sy(j) + 4}">${esc(cut(shortName(s), 22))}</text>${counts.get(s.tag) ? `<text class="n" x="${W - 20}" y="${sy(j) + 4}" text-anchor="end">${counts.get(s.tag)}</text>` : ''}</g>`).join('')}
+    </svg></div><p class="rslegend"><span><i class="ok"></i>${esc(t('Backs it'))}</span><span><i class="disagree"></i>${esc(t('Says otherwise'))}</span><span><i class="needs"></i>${esc(t('Not used yet'))}</span></p>` : `<p class="hint rsempty">${esc(t('No findings yet. Write what a source shows, then link the source and the page.'))}</p>`}`;
+  host.querySelector('.rsmap')?.addEventListener('click', e => {
+    const g = (e.target as Element).closest<SVGGElement>('[data-src],[data-mapfind]'); if (!g) return;
+    if (g.dataset.src) sel = { tag: g.dataset.src }; else { const f = fs.find(x => x.id === g.dataset.mapfind); if (f?.ev[0]) sel = { tag: f.ev[0].ref, finding: f.id, ev: 0 }; }
+    draw();
+  });
+}
+
+/** Timeline: how many sources each year, as bars; a year picks its sources in the list. */
+function drawTimeline() {
+  const host = root!.querySelector<HTMLElement>('.rsmain')!;
+  if (!analyze) { host.innerHTML = ''; return; }
+  const { years, undated } = analyze.byYear(data.sources.filter(inTopic)), max = Math.max(1, ...years.map(y => y.tags.length));
+  host.innerHTML = `<div class="rstop"><h2>${esc(t('Timeline'))}${hintBtn(t('Sources by the year they came out. Pick a year to see its sources.'), t('Timeline'))}</h2>${viewTabs()}</div>
+    ${years.length ? `<div class="rstime" role="list">${years.map(y => `<button class="press rsyear${y.year === year ? ' on' : ''}" role="listitem" data-year="${y.year === year ? 0 : y.year}" ${y.tags.length ? '' : 'disabled'} aria-label="${esc(tn(y.tags.length, '{year}: {n} source', '{year}: {n} sources', { year: y.year }))}"><b class="yn">${y.tags.length || ''}</b><span class="yb"><i style="height:${(y.tags.length / max) * 100}%"></i></span><small>${y.year}</small></button>`).join('')}</div>` : `<p class="hint rsempty">${esc(t('No dated sources yet.'))}</p>`}
+    ${undated ? `<p class="hint">${esc(tn(undated, '{n} source has no year', '{n} sources have no year'))}</p>` : ''}`;
+}
+
+/** Find papers: Crossref and OpenAlex, asked only when Search is pressed. Each result shows how often it has been
+ *  cited (a bar, against the most cited here); ticked ones are added to the topic. */
+async function findPapersDialog() {
+  const wrap = document.createElement('div');
+  wrap.className = 'dialog-wrap rsfindwrap';
+  wrap.innerHTML = `<div class="dialog rsfind" role="dialog" aria-modal="true" aria-label="${esc(t('Find papers'))}">
+    <header><h2>${esc(t('Find papers'))}</h2><button class="iconbtn press" data-close aria-label="${esc(t('Close'))}">${I('<path d="M6 6l12 12M18 6 6 18"/>')}</button></header>
+    <form class="rsfq"><input type="search" placeholder="${esc(t('Words, a title or a DOI'))}" aria-label="${esc(t('Words, a title or a DOI'))}" maxlength="300"><button class="primary press">${esc(t('Search'))}</button></form>
+    <p class="hint rsfnote">${I('<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/>')}${esc(t('Sends only what you type to Crossref and OpenAlex, the open indexes of published research.'))}</p>
+    <div class="rsfres" role="list"></div>
+    <footer><span class="rsfcount"></span><button class="primary press" data-addsel disabled>${esc(t('Add'))}</button></footer></div>`;
+  document.body.append(wrap);
+  const input = wrap.querySelector('input')!, res = wrap.querySelector<HTMLElement>('.rsfres')!, addBtn = wrap.querySelector<HTMLButtonElement>('[data-addsel]')!;
+  let found: import('../research/search').Found[] = [];
+  const close = () => { wrap.remove(); document.removeEventListener('keydown', key, true); };
+  const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  document.addEventListener('keydown', key, true);
+  wrap.querySelector('[data-close]')!.addEventListener('click', close);
+  wrap.addEventListener('pointerdown', e => { if (e.target === wrap) close(); });
+  const have = new Set(data.sources.map(s => s.doi?.toLowerCase()).filter(Boolean));
+  const count = () => { const n = res.querySelectorAll('input:checked').length; addBtn.disabled = !n; addBtn.textContent = n ? tn(n, 'Add {n}', 'Add {n}') : t('Add'); };
+  wrap.querySelector('form')!.addEventListener('submit', async e => {
+    e.preventDefault(); const q = input.value.trim(); if (!q) return;
+    res.innerHTML = `<p class="hint" role="status">${esc(t('Searching…'))}</p>`;
+    const S = await import('../research/search');
+    const r = await S.findPapers(q, data.sources.map(s => s.tag)).catch(() => ({ found: [], failed: ['Crossref', 'OpenAlex'] }));
+    found = r.found;
+    const most = Math.max(1, ...found.map(f => f.cited ?? 0));
+    res.innerHTML = (r.failed.length === 2 ? `<p class="hint">${esc(t('Could not reach Crossref or OpenAlex. Check the connection and try again.'))}</p>` : '')
+      + (found.length ? found.map((f, i) => { const known = !!f.ref.doi && have.has(f.ref.doi.toLowerCase()); return `<label class="rsfrow${known ? ' known' : ''}" role="listitem"><input type="checkbox" data-i="${i}"${known ? ' disabled' : ''}><span><b>${esc(f.ref.title)}</b><small>${esc([namesLine(f.ref.author), f.ref.year, f.ref.container].filter(Boolean).join(' · '))}</small></span>${f.cited !== undefined ? `<span class="rsfcite" title="${esc(tn(f.cited, 'Cited {n} time', 'Cited {n} times'))}"><span class="rsbar"><i style="width:${Math.max(4, (f.cited / most) * 100)}%"></i></span><small>${f.cited}</small></span>` : '<span></span>'}${known ? `<em>${esc(t('Already added'))}</em>` : ''}</label>`; }).join('')
+      : r.failed.length < 2 ? `<p class="hint">${esc(t('Nothing found. Try other words.'))}</p>` : '');
+    count();
+  });
+  res.addEventListener('change', count);
+  addBtn.addEventListener('click', async () => {
+    const picked = [...res.querySelectorAll<HTMLInputElement>('input:checked')].map(c => found[Number(c.dataset.i)]).filter(Boolean);
+    const taken = new Set(data.sources.map(s => s.tag)), { refTag } = await import('../research/ref');
+    for (const f of picked) { const tag = taken.has(f.ref.tag) ? refTag(f.ref, taken) : f.ref.tag; taken.add(tag); await saveSource({ ...f.ref, tag, added: Date.now(), topics: topic ? [topic] : [], read: 'toread', ...(f.oa && !f.ref.url ? { url: f.oa } : {}) }); }
+    close(); toast(tn(picked.length, '{n} source added.', '{n} sources added.'), 'ok'); await load();
+  });
+  input.focus();
+}
+
+/** A source's missing details (journal, volume, pages, the exact title and names) from its DOI, asked of Crossref. */
+async function fillFromDoi() {
+  const s = sel ? byTag(sel.tag) : undefined; if (!s?.doi) return;
+  const S = await import('../research/search');
+  let r: Awaited<ReturnType<typeof S.byDoi>> = null;
+  try { r = await S.byDoi(s.doi, s.tag); } catch { toast(t('Could not reach Crossref. Check the connection and try again.'), 'bad'); return; }
+  if (!r) { toast(t('Crossref does not know this DOI.'), 'bad'); return; }
+  const next: Source = { ...s, ...Object.fromEntries(Object.entries(r).filter(([, v]) => v)), tag: s.tag };
+  delete next.check;
+  await saveSource(next); toast(t('Details filled in from the DOI.'), 'ok'); await load();
 }

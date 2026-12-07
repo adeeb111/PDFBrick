@@ -7883,5 +7883,98 @@
   "{n} sentence needs a source|{n} sentences need a source": {
     "one": "{n}টি বাক্যের উৎস দরকার",
     "other": "{n}টি বাক্যের উৎস দরকার"
+  },
+  "A question to ask every source": "প্রতিটি উৎসকে করার মতো একটি প্রশ্ন",
+  "Add {n}|Add {n}": {
+    "one": "{n}টি যোগ করো",
+    "other": "{n}টি যোগ করো"
+  },
+  "Already added": "আগেই যোগ করা হয়েছে",
+  "Ask every source the same questions, side by side. Keep or leave out each one; the counts below follow.": "প্রতিটি উৎসকে একই প্রশ্ন করো, পাশাপাশি। প্রতিটি রাখো বা বাদ দাও; গণনা সঙ্গে সঙ্গে বদলাবে।",
+  "Asks Crossref for this DOI only": "শুধু এই DOI-টির জন্য Crossref-কে জিজ্ঞেস করে",
+  "Backs it": "সমর্থন করে",
+  "Check the citations": "উদ্ধৃতিগুলো যাচাই করো",
+  "Citations": "উদ্ধৃতি",
+  "Citations, but no reference list yet": "উদ্ধৃতি আছে, কিন্তু এখনো তথ্যসূত্রের তালিকা নেই",
+  "Cited {n} time|Cited {n} times": {
+    "one": "{n} বার উদ্ধৃত",
+    "other": "{n} বার উদ্ধৃত"
+  },
+  "Clear Research?": "গবেষণা মুছে ফেলবে?",
+  "Could not reach Crossref or OpenAlex. Check the connection and try again.": "Crossref বা OpenAlex-এ পৌঁছানো গেল না। সংযোগ দেখে আবার চেষ্টা করো।",
+  "Could not reach Crossref. Check the connection and try again.": "Crossref-এ পৌঁছানো গেল না। সংযোগ দেখে আবার চেষ্টা করো।",
+  "Crossref does not know this DOI.": "Crossref এই DOI চেনে না।",
+  "Details filled in from the DOI.": "DOI থেকে বিবরণ পূরণ করা হয়েছে।",
+  "Duplicate": "একই জিনিস দুবার",
+  "Fill in from DOI": "DOI থেকে পূরণ করো",
+  "Find papers": "প্রবন্ধ খোঁজো",
+  "Findings and the sources they rest on": "ফলাফল আর যে উৎসগুলোর ওপর সেগুলো দাঁড়িয়ে",
+  "Kept": "রাখা হয়েছে",
+  "Literature review": "সাহিত্য পর্যালোচনা",
+  "No dated sources yet.": "এখনো তারিখযুক্ত কোনো উৎস নেই।",
+  "No reason given": "কারণ দেওয়া হয়নি",
+  "Not available": "পাওয়া যায় না",
+  "Not used yet": "এখনো ব্যবহার হয়নি",
+  "Nothing found. Try other words.": "কিছু পাওয়া যায়নি। অন্য শব্দ দিয়ে চেষ্টা করো।",
+  "Numbers differ in {n} finding|Numbers differ in {n} findings": {
+    "one": "{n}টি ফলাফলে সংখ্যা মিলছে না",
+    "other": "{n}টি ফলাফলে সংখ্যা মিলছে না"
+  },
+  "Numbers differ: {list}": "সংখ্যা মিলছে না: {list}",
+  "Off topic": "বিষয়ের বাইরে",
+  "Question": "প্রশ্ন",
+  "Reference list added at the end.": "তথ্যসূত্রের তালিকা শেষে যোগ হয়েছে।",
+  "Reference list written again.": "তথ্যসূত্রের তালিকা আবার লেখা হয়েছে।",
+  "Research cleared.": "গবেষণা মুছে ফেলা হয়েছে।",
+  "Says otherwise": "অন্য কথা বলে",
+  "Screened": "বাছাই করা",
+  "Screening": "বাছাই",
+  "Sends only what you type to Crossref and OpenAlex, the open indexes of published research.": "শুধু যা লেখো তা Crossref আর OpenAlex-এ পাঠায়, প্রকাশিত গবেষণার উন্মুক্ত সূচি।",
+  "Sources by the year they came out. Pick a year to see its sources.": "প্রকাশের বছর অনুযায়ী উৎস। কোনো বছরের উৎস দেখতে বছরটি বেছে নাও।",
+  "Sources give different values in the same unit: check, or mark one as saying otherwise": "উৎসগুলো একই এককে আলাদা মান দেয়: যাচাই করো, বা একটিকে \"অন্য কথা বলে\" হিসেবে চিহ্নিত করো",
+  "The reference list is not in the order or style the citations now need": "তথ্যসূত্রের তালিকা উদ্ধৃতিগুলোর এখনকার ক্রম বা ধরনে নেই",
+  "Too old": "খুব পুরোনো",
+  "Which sources each finding rests on. A thick line of sources under one finding is strong; a source nothing rests on may not be needed.": "প্রতিটি ফলাফল কোন উৎসের ওপর দাঁড়িয়ে। একটি ফলাফলের নিচে অনেক উৎস মানে সেটি শক্ত; যে উৎসের ওপর কিছু দাঁড়িয়ে নেই, সেটি হয়তো দরকার নেই।",
+  "Why": "কেন",
+  "Why?": "কেন?",
+  "Words, a title or a DOI": "শব্দ, শিরোনাম বা DOI",
+  "Write the list again": "তালিকা আবার লেখো",
+  "Wrong kind of study": "ভুল ধরনের গবেষণা",
+  "Your sources, findings, review answers and the PDFs you added to Research. Documents that cite them keep their citations.": "তোমার উৎস, ফলাফল, পর্যালোচনার উত্তর আর গবেষণায় যোগ করা PDF। যে নথিগুলো এগুলো উদ্ধৃত করে, সেগুলোর উদ্ধৃতি থাকবে।",
+  "{n} citation names a work this document does not have|{n} citations name works this document does not have": {
+    "one": "{n}টি উদ্ধৃতি এমন রচনার নাম দেয় যা এই নথিতে নেই",
+    "other": "{n}টি উদ্ধৃতি এমন রচনার নাম দেয় যা এই নথিতে নেই"
+  },
+  "{n} citation, each with its work in the reference list|{n} citations, each with its work in the reference list": {
+    "one": "{n}টি উদ্ধৃতি, প্রতিটির রচনা তথ্যসূত্রের তালিকায় আছে",
+    "other": "{n}টি উদ্ধৃতি, প্রতিটির রচনা তথ্যসূত্রের তালিকায় আছে"
+  },
+  "{n} cited work has no year|{n} cited works have no year": {
+    "one": "{n}টি উদ্ধৃত রচনার সাল নেই",
+    "other": "{n}টি উদ্ধৃত রচনার সাল নেই"
+  },
+  "{n} cited work is missing from the reference list|{n} cited works are missing from the reference list": {
+    "one": "{n}টি উদ্ধৃত রচনা তথ্যসূত্রের তালিকায় নেই",
+    "other": "{n}টি উদ্ধৃত রচনা তথ্যসূত্রের তালিকায় নেই"
+  },
+  "{n} sentence still needs a source|{n} sentences still need a source": {
+    "one": "{n}টি বাক্যের এখনো উৎস দরকার",
+    "other": "{n}টি বাক্যের এখনো উৎস দরকার"
+  },
+  "{n} source has no year|{n} sources have no year": {
+    "one": "{n}টি উৎসের সাল নেই",
+    "other": "{n}টি উৎসের সাল নেই"
+  },
+  "{n} thing to fix in the citations or the reference list|{n} things to fix in the citations or the reference list": {
+    "one": "উদ্ধৃতি বা তথ্যসূত্রের তালিকায় {n}টি জিনিস ঠিক করতে হবে",
+    "other": "উদ্ধৃতি বা তথ্যসূত্রের তালিকায় {n}টি জিনিস ঠিক করতে হবে"
+  },
+  "{n} work in the list is never cited|{n} works in the list are never cited": {
+    "one": "তালিকার {n}টি রচনা কখনো উদ্ধৃত হয়নি",
+    "other": "তালিকার {n}টি রচনা কখনো উদ্ধৃত হয়নি"
+  },
+  "{year}: {n} source|{year}: {n} sources": {
+    "one": "{year}: {n}টি উৎস",
+    "other": "{year}: {n}টি উৎস"
   }
 }

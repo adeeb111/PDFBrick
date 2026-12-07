@@ -14,6 +14,8 @@ export interface Source extends Ref {
   fid?: string; file?: string; path?: string; /** the PDF's page count */ pageCount?: number;
   /** fields read by rules from the page or guessed, to be checked (title, author, year…) */ check?: string[];
   read?: 'toread' | 'reading' | 'read';
+  /** a systematic review's decision: kept or left out, and why it was left out */ screen?: 'in' | 'out'; why?: string;
+  /** the review table: this source's answer to each question, by the question's words */ answers?: Record<string, string>;
 }
 /** A piece of evidence for a finding: a source, the place in it, and the words, when a passage was collected. */
 export interface Ev { ref: string; at?: string; clip?: string; quote?: string; /** this source says otherwise */ against?: boolean; note?: string }
@@ -33,7 +35,7 @@ function db(): Promise<IDBDatabase | null> {
       if (!d.objectStoreNames.contains('findings')) d.createObjectStore('findings', { keyPath: 'id' });
       if (!d.objectStoreNames.contains('files')) d.createObjectStore('files', { keyPath: 'fid' });
     };
-    r.onsuccess = () => res(r.result); r.onerror = () => res(null); r.onblocked = () => res(null);
+    r.onsuccess = () => { const d = r.result; d.onversionchange = () => { d.close(); opening = null; }; res(d); }; r.onerror = () => res(null); r.onblocked = () => res(null);
   });
   return opening;
 }
@@ -48,6 +50,12 @@ export function cleanSource(o: unknown): Source | null {
   for (const k of ['fid', 'file', 'path'] as const) { const v = str(x[k], 2000); if (v) s[k] = v; }
   if (Number.isInteger(x.pageCount) && (x.pageCount as number) > 0) s.pageCount = x.pageCount as number;
   if (x.read === 'toread' || x.read === 'reading' || x.read === 'read') s.read = x.read;
+  if (x.screen === 'in' || x.screen === 'out') s.screen = x.screen;
+  { const w = str(x.why, 200)?.trim(); if (w) s.why = w; }
+  if (x.answers && typeof x.answers === 'object') {
+    const a = Object.entries(x.answers as Record<string, unknown>).filter(([k, v]) => typeof v === 'string' && v.trim() && k.length <= 200).slice(0, 12).map(([k, v]) => [k, (v as string).slice(0, 2000)]);
+    if (a.length) s.answers = Object.fromEntries(a);
+  }
   if (Array.isArray(x.check)) { const c = x.check.filter((k): k is string => typeof k === 'string' && /^[a-z]{2,12}$/.test(k)).slice(0, 20); if (c.length) s.check = c; }
   return s;
 }

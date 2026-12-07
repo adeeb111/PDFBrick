@@ -93,6 +93,7 @@ export async function mountCheck(body: HTMLElement, still: () => boolean) {
       <form class="ck-tadd"><label class="sr-hide" for="ck-tkind">${esc(t('Test'))}</label><select id="ck-tkind"></select><input id="ck-tvalue" aria-label="${esc(t('Value'))}" maxlength="200"><button class="secondary press">${esc(t('Add test'))}</button><p class="hint ck-twrong" role="alert"></p></form></section>
     <section class="dsec ck-rules"><h2>${esc(t('My rules'))}</h2><p class="sr-hide ck-said" role="status"></p><div class="ck-list"></div>
       <form class="ck-add"><label class="sr-hide" for="ck-kind">${esc(t('Rule'))}</label><select id="ck-kind">${KINDS().map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select><input id="ck-value" aria-label="${esc(t('Value'))}" aria-describedby="ck-wrong" maxlength="200"><button class="secondary press">${esc(t('Add rule'))}</button><p class="hint ck-wrong" id="ck-wrong" role="alert"></p></form></section></div>`;
+  void drawCitations(body, d.id, still);
   const kind = body.querySelector<HTMLSelectElement>('#ck-kind')!, value = body.querySelector<HTMLInputElement>('#ck-value')!;
   const valued = () => KINDS().find(k => k[0] === kind.value)?.[2] ?? false;
   const wrong = body.querySelector<HTMLElement>('.ck-wrong')!;
@@ -138,6 +139,48 @@ export async function mountCheck(body: HTMLElement, still: () => boolean) {
   };
   void drawRules(body, rev.bytes, still);
   void drawTests(body, d.id, rev.bytes, still);
+}
+
+/** A Write document's citations (research/check-cites.ts): first in the report, with the fixes Check can make itself
+ *  (write the reference list again, add one) and a way to the sentence for the rest. */
+async function drawCitations(body: HTMLElement, id: string, still: () => boolean) {
+  const { drawings } = await import('../draw/store'), { flowFrame } = await import('../office/flow');
+  const f = flowFrame(drawings.allPages(id).get(0));
+  if (!f || !still() || (!/data-cite=/.test(f.html) && !f.flow?.sources?.length)) return;
+  const C = await import('../research/check-cites'), style = f.flow!.citeStyle ?? 'apa';
+  const r = C.checkCitations(f.html, f.flow!.sources ?? [], style, `[${t('needs a source')}]`);
+  const say = (i: (typeof r.issues)[number]) => ({
+    broken: tn(i.n, '{n} citation names a work this document does not have', '{n} citations name works this document does not have'),
+    needs: tn(i.n, '{n} sentence still needs a source', '{n} sentences still need a source'),
+    nolist: t('Citations, but no reference list yet'),
+    unlisted: tn(i.n, '{n} cited work is missing from the reference list', '{n} cited works are missing from the reference list'),
+    uncited: tn(i.n, '{n} work in the list is never cited', '{n} works in the list are never cited'),
+    noyear: tn(i.n, '{n} cited work has no year', '{n} cited works have no year'),
+    stale: t('The reference list is not in the order or style the citations now need'),
+  })[i.id];
+  const fix = (i: (typeof r.issues)[number]) => (i.id === 'unlisted' || i.id === 'stale' || i.id === 'uncited' ? `<button class="secondary press" data-cite-fix="relist">${esc(t('Write the list again'))}</button>`
+    : i.id === 'nolist' ? `<button class="secondary press" data-cite-fix="addlist">${esc(t('Add the reference list'))}</button>`
+    : `<button class="secondary press" data-cite-fix="edit">${esc(t('Show'))}</button>`);
+  const sec = document.createElement('section');
+  sec.className = 'dsec ck-cites';
+  sec.innerHTML = `<h2>${esc(t('Citations'))}</h2>${r.issues.length ? r.issues.map(i => `<div class="finding ${CLS[i.level]}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICON[i.level]}</svg><div><b>${esc(say(i))}</b></div><div class="ck-acts">${fix(i)}</div></div>`).join('')
+    : `<div class="finding ok"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICON.ok}</svg><div><b>${esc(tn(r.cited, '{n} citation, each with its work in the reference list', '{n} citations, each with its work in the reference list'))}</b></div></div>`}`;
+  if (!still()) return;
+  body.querySelector('.ckview .verdict')?.after(sec);
+  sec.onclick = async e => {
+    const how = (e.target as HTMLElement).closest<HTMLElement>('[data-cite-fix]')?.dataset.citeFix; if (!how) return;
+    if (how === 'edit') { state.workspace = 'edit'; refresh('chrome', 'workspace', 'doc'); return; }
+    const W = await import('../research/write-cite');
+    drawings.change(id, 0, q => {
+      const g = flowFrame(q); if (!g) return;
+      const box = document.createElement('div'); box.innerHTML = g.html;
+      if (how === 'addlist') box.insertAdjacentHTML('beforeend', W.bibliographyHtml(g.flow!.sources ?? [], style, W.citedOrder(box)));
+      W.refreshCitations(box, g.flow!.sources ?? [], style);
+      g.html = box.innerHTML;
+    });
+    toast(how === 'addlist' ? t('Reference list added at the end.') : t('Reference list written again.'), 'ok');
+    refresh('workspace', 'doc');
+  };
 }
 
 /** The file's own tests, each run on this version of it, and adding or removing one (an undoable change to the file). */

@@ -8381,5 +8381,110 @@
     "one": "{n} phrase a besoin d’une source",
     "many": "{n} phrases ont besoin d’une source",
     "other": "{n} phrases ont besoin d’une source"
+  },
+  "A question to ask every source": "Une question à poser à chaque source",
+  "Add {n}|Add {n}": {
+    "one": "Ajouter {n}",
+    "many": "Ajouter {n}",
+    "other": "Ajouter {n}"
+  },
+  "Already added": "Déjà ajoutée",
+  "Ask every source the same questions, side by side. Keep or leave out each one; the counts below follow.": "Pose les mêmes questions à chaque source, côte à côte. Garde ou écarte chacune ; les comptes suivent.",
+  "Asks Crossref for this DOI only": "Demande à Crossref ce DOI seulement",
+  "Backs it": "L'appuie",
+  "Check the citations": "Vérifier les citations",
+  "Citations": "Citations",
+  "Citations, but no reference list yet": "Des citations, mais pas encore de liste des références",
+  "Cited {n} time|Cited {n} times": {
+    "one": "Citée {n} fois",
+    "many": "Citée {n} fois",
+    "other": "Citée {n} fois"
+  },
+  "Clear Research?": "Effacer Recherche ?",
+  "Could not reach Crossref or OpenAlex. Check the connection and try again.": "Impossible de joindre Crossref ou OpenAlex. Vérifie la connexion et réessaie.",
+  "Could not reach Crossref. Check the connection and try again.": "Impossible de joindre Crossref. Vérifie la connexion et réessaie.",
+  "Crossref does not know this DOI.": "Crossref ne connaît pas ce DOI.",
+  "Details filled in from the DOI.": "Détails complétés à partir du DOI.",
+  "Duplicate": "Doublon",
+  "Fill in from DOI": "Compléter avec le DOI",
+  "Find papers": "Trouver des articles",
+  "Findings and the sources they rest on": "Les constats et les sources sur lesquelles ils s'appuient",
+  "Kept": "Gardées",
+  "Literature review": "Revue de la littérature",
+  "No dated sources yet.": "Pas encore de source datée.",
+  "No reason given": "Sans raison",
+  "Not available": "Indisponible",
+  "Not used yet": "Pas encore utilisée",
+  "Nothing found. Try other words.": "Rien trouvé. Essaie d'autres mots.",
+  "Numbers differ in {n} finding|Numbers differ in {n} findings": {
+    "one": "Les chiffres diffèrent dans {n} constat",
+    "many": "Les chiffres diffèrent dans {n} constats",
+    "other": "Les chiffres diffèrent dans {n} constats"
+  },
+  "Numbers differ: {list}": "Les chiffres diffèrent : {list}",
+  "Off topic": "Hors sujet",
+  "Question": "Question",
+  "Reference list added at the end.": "Liste des références ajoutée à la fin.",
+  "Reference list written again.": "Liste des références réécrite.",
+  "Research cleared.": "Recherche effacée.",
+  "Says otherwise": "Dit le contraire",
+  "Screened": "Triées",
+  "Screening": "Tri",
+  "Sends only what you type to Crossref and OpenAlex, the open indexes of published research.": "N'envoie que ce que tu tapes à Crossref et OpenAlex, les index ouverts de la recherche publiée.",
+  "Sources by the year they came out. Pick a year to see its sources.": "Les sources par année de parution. Choisis une année pour voir ses sources.",
+  "Sources give different values in the same unit: check, or mark one as saying otherwise": "Les sources donnent des valeurs différentes dans la même unité : vérifie, ou indique qu'une dit le contraire",
+  "The reference list is not in the order or style the citations now need": "La liste des références n'est pas dans l'ordre ou le style que demandent maintenant les citations",
+  "Too old": "Trop ancienne",
+  "Which sources each finding rests on. A thick line of sources under one finding is strong; a source nothing rests on may not be needed.": "Les sources sur lesquelles repose chaque constat. Beaucoup de sources sous un constat le rendent solide ; une source sur laquelle rien ne repose n'est peut-être pas utile.",
+  "Why": "Pourquoi",
+  "Why?": "Pourquoi ?",
+  "Words, a title or a DOI": "Des mots, un titre ou un DOI",
+  "Write the list again": "Réécrire la liste",
+  "Wrong kind of study": "Mauvais type d'étude",
+  "Your sources, findings, review answers and the PDFs you added to Research. Documents that cite them keep their citations.": "Tes sources, constats, réponses de revue et les PDF ajoutés à Recherche. Les documents qui les citent gardent leurs citations.",
+  "{n} citation names a work this document does not have|{n} citations name works this document does not have": {
+    "one": "{n} citation nomme une œuvre que ce document n'a pas",
+    "many": "{n} citations nomment des œuvres que ce document n'a pas",
+    "other": "{n} citations nomment des œuvres que ce document n'a pas"
+  },
+  "{n} citation, each with its work in the reference list|{n} citations, each with its work in the reference list": {
+    "one": "{n} citation, avec son œuvre dans la liste des références",
+    "many": "{n} citations, chacune avec son œuvre dans la liste des références",
+    "other": "{n} citations, chacune avec son œuvre dans la liste des références"
+  },
+  "{n} cited work has no year|{n} cited works have no year": {
+    "one": "{n} œuvre citée n’a pas d’année",
+    "many": "{n} œuvres citées n’ont pas d’année",
+    "other": "{n} œuvres citées n’ont pas d’année"
+  },
+  "{n} cited work is missing from the reference list|{n} cited works are missing from the reference list": {
+    "one": "{n} œuvre citée manque dans la liste des références",
+    "many": "{n} œuvres citées manquent dans la liste des références",
+    "other": "{n} œuvres citées manquent dans la liste des références"
+  },
+  "{n} sentence still needs a source|{n} sentences still need a source": {
+    "one": "{n} phrase a encore besoin d’une source",
+    "many": "{n} phrases ont encore besoin d’une source",
+    "other": "{n} phrases ont encore besoin d’une source"
+  },
+  "{n} source has no year|{n} sources have no year": {
+    "one": "{n} source n’a pas d’année",
+    "many": "{n} sources n’ont pas d’année",
+    "other": "{n} sources n’ont pas d’année"
+  },
+  "{n} thing to fix in the citations or the reference list|{n} things to fix in the citations or the reference list": {
+    "one": "{n} chose à corriger dans les citations ou la liste des références",
+    "many": "{n} choses à corriger dans les citations ou la liste des références",
+    "other": "{n} choses à corriger dans les citations ou la liste des références"
+  },
+  "{n} work in the list is never cited|{n} works in the list are never cited": {
+    "one": "{n} œuvre de la liste n’est jamais citée",
+    "many": "{n} œuvres de la liste ne sont jamais citées",
+    "other": "{n} œuvres de la liste ne sont jamais citées"
+  },
+  "{year}: {n} source|{year}: {n} sources": {
+    "one": "{year} : {n} source",
+    "many": "{year} : {n} sources",
+    "other": "{year} : {n} sources"
   }
 }
