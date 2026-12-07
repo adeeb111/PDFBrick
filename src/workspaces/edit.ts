@@ -265,6 +265,7 @@ export function mountEdit(el: HTMLElement) {
           <button class="tool press doconly" data-cmd="rv:toc" title="${esc(t('From the headings, with their page numbers; made again each time the document is saved'))}">${ic('<path d="M4 6h10M4 12h10M4 18h10M18 6h2M18 12h2M18 18h2"/>')}${esc(t('Contents'))}</button>
           <button class="tool press" data-cmd="mk:table" title="${esc(t('The selected lines as a table: cells split at tabs or commas'))}">${ic('<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M3 10h18M3 15h18M10 5v14"/>')}${esc(t('To table'))}</button>
           <button class="tool press" data-cmd="mk:chart" title="${esc(t('The table the cursor is in as a chart: its first row and first column are the names, the rest the numbers'))}">${ic('<path d="M4 20V4M4 20h16"/><path d="M8 16v-5M12 16V8M16 16v-3"/>')}${esc(t('To chart'))}</button>
+          <button class="tool press doconly" data-cmd="mk:vnotes" title="${esc(t('Visual notes from this document: its headings become hand-drawn sections'))}">${ic('<path d="M6 3h11a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6z"/><path d="M6 3v18M3 7h3M3 12h3M3 17h3"/>')}${esc(t('Visual notes'))}</button>
           <button class="tool press doconly" data-cmd="mk:deck" title="${esc(t('A deck from this document: a slide for each heading, with the text under it'))}">${ic('<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M12 16v4M8 20h8"/>')}${esc(t('Deck'))}</button>
         </div>
         <span class="rlabel">${esc(t('Make from this'))}</span>
@@ -1046,6 +1047,7 @@ function run(cmd: string) {
   if (cmd === 'mk:table') { W.saveSel(); applyPop('table', 'fromtext'); return; }
   if (cmd === 'mk:chart') { void makeChart(); return; }
   if (cmd === 'mk:deck') { void makeDeck(); return; }
+  if (cmd === 'mk:vnotes') { flushEdits(); const f0 = flowFrame(drawings.allPages(docId()).get(0)); if (!f0) return; const d0 = controller.list().find(x => x.id === docId()), nm = (d0 ? shownName(d0) : t('Document')).replace(/\.[^.]+$/, ''); void import('../vnotes/parse').then(P => import('../vnotes/studio').then(S => S.openVisualNotes({ text: P.notesFromHtml(f0.html, /^#\s/m.test(P.notesFromHtml(f0.html)) ? '' : nm), name: nm }))); return; }
   const textCmds: Record<string, () => unknown> = {
     bold: W.bold, italic: W.italic, underline: W.underline, strike: W.strike, sub: W.sub, sup: W.sup, clear: W.clearFormatting,
     grow: () => W.grow(1), shrink: () => W.grow(-1), bullets: W.bullets, numbering: W.numbering, indent: W.indent, outdent: W.outdent,

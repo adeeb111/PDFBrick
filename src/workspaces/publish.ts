@@ -53,6 +53,7 @@ function drawHead() {
   h.innerHTML = `<label class="pbbook"><span class="sr-hide">${esc(t('Book'))}</span><select data-book aria-label="${esc(t('Book'))}">${all.map(b => `<option value="${b.id}"${b.id === book?.id ? ' selected' : ''}>${esc(b.title)}</option>`).join('')}<option value="\u0000new">${esc(t('New book…'))}</option></select></label>
     ${book ? `<span class="pbcount">${esc(LAYOUT_NAME(book.layout))} · ${esc(tn(book.chapters.length, '{n} chapter', '{n} chapters'))}${pages.length ? ` · ${esc(tn(pages.length, '{n} page', '{n} pages'))}` : ''}</span>` : ''}
     <span class="spacer"></span>
+    <button class="secondary press pbvn" data-act="vnotes" title="${esc(t('Cheat sheets and explainers that look hand-written'))}">${I('<path d="M6 3h11a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6z"/><path d="M6 3v18M3 7h3M3 12h3M3 17h3"/>')}${esc(t('Visual notes'))}</button>
     ${book ? `<button class="iconbtn press" data-act="details" aria-label="${esc(t('Title, subtitle and author'))}" title="${esc(t('Title, subtitle and author'))}">${I('<path d="m4 20 4-1L19 8a2.1 2.1 0 0 0-3-3L5 16z"/>')}</button><button class="secondary press" data-act="addch">${I('<path d="M12 5v14M5 12h14"/>')}${esc(t('Add chapter'))}</button>` : ''}`;
 }
 
@@ -230,6 +231,7 @@ async function onClick(e: Event) {
   if (d.opench && book) { await openChapter(Number(d.opench)); return; }
   switch (d.act) {
     case 'newbook': await createBook(); return;
+    case 'vnotes': await (await import('../vnotes/studio')).openVisualNotes(); return;
     case 'addch': await addChapter(); return;
     case 'details': await editDetails(); return;
     case 'terms': await editTerms(); return;

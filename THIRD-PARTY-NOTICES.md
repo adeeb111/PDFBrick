@@ -68,6 +68,7 @@ PDFBrick ships the packages below (production dependencies, exact versions, from
 | html-entities | 1.4.0 | MIT |
 | hyparquet | 1.33.2 | MIT |
 | idb-keyval | 6.3.0 | Apache-2.0 |
+| imagetracerjs | 1.2.6 | Unlicense |
 | is-reference | 3.0.3 | MIT |
 | is-url | 1.2.4 | MIT |
 | jstat | 1.9.6 | MIT |
@@ -91,6 +92,7 @@ PDFBrick ships the packages below (production dependencies, exact versions, from
 | regenerator-runtime | 0.13.11 | MIT |
 | regenerator-runtime | 0.14.1 | MIT |
 | scheduler | 0.28.0 | MIT |
+| sql.js | 1.17.0 | MIT |
 | svelte | 5.59.2 | MIT |
 | tesseract.js | 7.0.0 | Apache-2.0 |
 | tesseract.js-core | 7.0.0 | Apache-2.0 |
@@ -112,6 +114,8 @@ PDFBrick ships the packages below (production dependencies, exact versions, from
 | Noto Sans, Serif, Sans Mono, Sans Bengali, Sans Arabic, Sans Devanagari (TTF, via @expo-google-fonts) | `public/fonts/` | SIL Open Font License 1.1 (`public/fonts/OFL.txt`) |
 | Noto Sans Symbols 2 (TTF, via @expo-google-fonts) | `public/fonts/` | SIL Open Font License 1.1 (`public/fonts/OFL.txt`) |
 | Noto Sans SC, Noto Sans KR (TTF, via @expo-google-fonts; Noto Sans KR cut down to Hangul, Latin, Greek, Cyrillic and punctuation) | `public/fonts/` | SIL Open Font License 1.1 (`public/fonts/OFL-NotoSansCJK.txt`) |
+| Patrick Hand, Kalam, Caveat (handwriting; Kalam and Caveat cut down to Latin and punctuation, as WOFF2) | `public/fonts/` | SIL Open Font License 1.1 (`public/fonts/OFL-PatrickHand.txt`, `OFL-Kalam.txt`, `OFL-Caveat.txt`) |
+| Natural Earth map shapes (countries; provinces and states of Canada, the United States, India, China; divisions of Bangladesh), simplified by `scripts/geo.py` | `src/viz/geo-*.json` | Public domain (naturalearthdata.com) |
 | Tesseract OCR engine (tesseract.js-core) and the trained data for the 21 OCR languages (tessdata best_int) | `public/ocr/` | Apache-2.0 |
 
 ## Rust crates in the desktop shell

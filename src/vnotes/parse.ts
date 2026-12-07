@@ -1,0 +1,115 @@
+/* Visual Notes' writing: plain text read into pages of sections. One line, one kind of thing:
+     # Title                    the page's title (each page can have its own)
+     > words                    a line under the title
+     ## Heading                 a section, in a box of its own
+     - item / 1. item           a list (two spaces in for a list inside)
+     | a | b |                  a table (the first row is its heading; a |---| row is skipped)
+     ```  ```                   code; ```flow for a diagram (A --> B, A -- label --> B)
+     !remember !tip !takeaway !warning !definition  words   a callout with its doodle
+     ![wide]                    the next section takes the whole width
+     ---                        a new page
+   In the words: **bold** (in the accent colour), ==highlight==, `code`. Anything else is a paragraph. */
+
+export type Callout = 'remember' | 'tip' | 'takeaway' | 'warning' | 'definition';
+export const CALLOUTS: Callout[] = ['remember', 'tip', 'takeaway', 'warning', 'definition'];
+export type Block =
+  | { k: 'p'; text: string }
+  | { k: 'list'; ordered: boolean; items: { text: string; depth: number }[] }
+  | { k: 'table'; head: string[]; rows: string[][] }
+  | { k: 'code'; lang: string; text: string }
+  | { k: 'flow'; src: string }
+  | { k: 'callout'; kind: Callout; title: string; text: string[] };
+export interface Section { title: string; blocks: Block[]; wide?: boolean; line: number }
+export interface Page { title: string; sub: string; sections: Section[]; line: number }
+
+/** Reads the writing into pages. Each section remembers the line it starts on, so the page can point back at it. */
+export function parseNotes(src: string): Page[] {
+  const lines = src.replace(/\r\n?/g, '\n').split('\n');
+  const pages: Page[] = [];
+  let page: Page = { title: '', sub: '', sections: [], line: 0 }, sec: Section | null = null, wideNext = false;
+  const newSec = (title: string, line: number) => { sec = { title, blocks: [], line, ...(wideNext ? { wide: true } : {}) }; wideNext = false; page.sections.push(sec); return sec; };
+  const cur = (line: number) => sec ?? newSec('', line);
+  /* the section open now (read through a function: it is changed inside the helpers above) */
+  const now = (): Section | null => sec;
+  const last = () => { const b = cur(0).blocks; return b[b.length - 1]; };
+  for (let i = 0; i < lines.length; i++) {
+    const raw = lines[i], l = raw.trim();
+    if (/^-{3,}$/.test(l)) { pages.push(page); page = { title: page.title, sub: '', sections: [], line: i + 1 }; sec = null; continue; }
+    if (!l) continue;
+    let m: RegExpExecArray | null;
+    if ((m = /^```\s*(\w*)/.exec(l))) {
+      const lang = m[1].toLowerCase(), body: string[] = [];
+      for (i++; i < lines.length && !/^\s*```/.test(lines[i]); i++) body.push(lines[i]);
+      const text = body.join('\n').replace(/\s+$/, '');
+      cur(i).blocks.push(lang === 'flow' || lang === 'mermaid' ? { k: 'flow', src: text } : { k: 'code', lang, text });
+      continue;
+    }
+    if ((m = /^#\s+(.+)/.exec(l))) { page.title = m[1].trim(); if (!page.sections.length) page.line = i; sec = null; continue; }
+    if ((m = /^##+\s+(.+)/.exec(l))) { newSec(m[1].trim(), i); continue; }
+    if ((m = /^>\s?(.*)/.exec(l)) && !sec) { page.sub = page.sub ? `${page.sub} ${m[1]}` : m[1]; continue; }
+    if (/^!\[?wide\]?$/i.test(l)) { wideNext = true; sec = null; continue; }
+    if ((m = /^!(remember|tip|takeaway|warning|definition)\b:?\s*(.*)/i.exec(l))) {
+      const kind = m[1].toLowerCase() as Callout, text: string[] = m[2] ? [m[2]] : [], first = i;
+      /* the lines right under it (indented, or starting with -) belong to it */
+      while (i + 1 < lines.length && /^(\s{2,}\S|\s*-\s)/.test(lines[i + 1])) text.push(lines[++i].trim().replace(/^-\s*/, '• '));
+      /* right under a section's lines it is part of that section; after an empty line (or before any section) it stands
+         on its own, across the page */
+      const open = now(), inside = !!(open?.title && lines[first - 1]?.trim());
+      const into = inside && open ? open : newSec('', first);
+      if (!inside) { into.wide = true; sec = null; }
+      into.blocks.push({ k: 'callout', kind, title: '', text });
+      continue;
+    }
+    if (/^\|.*\|$/.test(l)) {
+      const cells = l.slice(1, -1).split('|').map(c => c.trim());
+      if (cells.every(c => /^:?-{2,}:?$/.test(c))) continue;
+      const b = last();
+      if (b?.k === 'table') b.rows.push(cells); else cur(i).blocks.push({ k: 'table', head: cells, rows: [] });
+      continue;
+    }
+    if ((m = /^(\s*)([-*•]|\d+[.)])\s+(.*)/.exec(raw))) {
+      const depth = Math.min(2, Math.floor(m[1].replace(/\t/g, '  ').length / 2)), ordered = /\d/.test(m[2]), b = last();
+      if (b?.k === 'list' && (depth > 0 || b.ordered === ordered)) b.items.push({ text: m[3], depth }); else cur(i).blocks.push({ k: 'list', ordered, items: [{ text: m[3], depth }] });
+      continue;
+    }
+    const b = last();
+    if (b?.k === 'p' && lines[i - 1]?.trim()) b.text += ` ${l}`; else cur(i).blocks.push({ k: 'p', text: l });
+  }
+  pages.push(page);
+  return pages.filter((p, i) => i === 0 || p.sections.length || p.title !== pages[i - 1]?.title);
+}
+
+/** Words with their marks: **bold**, ==highlight==, `code`. */
+export interface Run { t: string; b?: boolean; hl?: boolean; code?: boolean }
+export function runs(s: string): Run[] {
+  const out: Run[] = [], re = /\*\*(.+?)\*\*|==(.+?)==|`([^`]+)`/g;
+  let at = 0, m: RegExpExecArray | null;
+  while ((m = re.exec(s))) {
+    if (m.index > at) out.push({ t: s.slice(at, m.index) });
+    out.push(m[1] !== undefined ? { t: m[1], b: true } : m[2] !== undefined ? { t: m[2], hl: true } : { t: m[3], code: true });
+    at = m.index + m[0].length;
+  }
+  if (at < s.length) out.push({ t: s.slice(at) });
+  return out;
+}
+/** The writing of a document (Write's HTML): headings, lists, tables, code and quotes as Visual Notes lines. */
+export function notesFromHtml(html: string, title = ''): string {
+  const tpl = document.createElement('template'); tpl.innerHTML = html;
+  const out: string[] = title ? [`# ${title}`] : [];
+  const text = (el: Element) => (el.textContent ?? '').replace(/\s+/g, ' ').trim();
+  const walk = (el: Element, depth = 0) => {
+    for (const c of [...el.children]) {
+      const tag = c.tagName.toLowerCase(), s = text(c);
+      if (tag === 'h1') out.push(`# ${s}`);
+      else if (/^h[2-6]$/.test(tag)) out.push('', `## ${s}`);
+      else if (tag === 'ul' || tag === 'ol') { let n = 1; for (const li of c.children) if (li.tagName === 'LI') { const own = [...li.childNodes].filter(x => !(x instanceof Element && /^(UL|OL)$/.test(x.tagName))).map(x => x.textContent ?? '').join('').replace(/\s+/g, ' ').trim(); out.push(`${'  '.repeat(depth)}${tag === 'ol' ? `${n++}.` : '-'} ${own}`); for (const sub of li.children) if (/^(UL|OL)$/.test(sub.tagName)) walk({ children: [sub] } as unknown as Element, depth + 1); } }
+      else if (tag === 'table') { const rows = [...c.querySelectorAll('tr')].map(tr => [...tr.children].map(td => text(td).replace(/\|/g, '/'))); rows.forEach((r, i) => { out.push(`| ${r.join(' | ')} |`); if (!i) out.push(`|${r.map(() => '---').join('|')}|`); }); out.push(''); }
+      else if (tag === 'pre') out.push('```', c.textContent ?? '', '```');
+      else if (tag === 'blockquote') out.push(`!remember ${s}`);
+      else if (tag === 'div' || tag === 'section' || tag === 'article') walk(c, depth);
+      else if (s) out.push(s);
+    }
+  };
+  walk(tpl.content as unknown as Element);
+  return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
