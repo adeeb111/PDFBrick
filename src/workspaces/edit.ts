@@ -223,6 +223,7 @@ export function mountEdit(el: HTMLElement) {
       <div class="rgroup" data-g="refs" data-tabs="insert">
         <div class="rrow big">
           <button class="tool press" data-cmd="ins:eq" title="${esc(t('Equation…'))}">${ic('<path d="M5 6h14M9 6v12M15 6c0 4 0 8 3 12"/>')}${esc(t('Equation'))}</button>
+          <button class="tool press doconly" data-cmd="ins:live" title="${esc(t('A value or chart from a project workbook, kept up to date'))}">${ic('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/><path d="m14 15 2 2 4-4"/>')}${esc(t('Live value'))}</button>
           <button class="tool press doconly" data-cmd="ins:cite" title="${esc(t('Citation…'))}">${ic('<path d="M7 7h4v4c0 3-2 5-4 6M14 7h4v4c0 3-2 5-4 6"/>')}${esc(t('Citation'))}</button>
           <button class="tool press doconly" data-cmd="ins:bib" title="${esc(t('Bibliography'))}">${ic('<path d="M5 4h4v16H5zM10 4h4v16h-4zM15 5l4 1-3 14-4-1z"/>')}${esc(t('Sources'))}</button>
           <button class="tool press doconly" data-cmd="rv:notes" title="${esc(t('Add one where the cursor is, or change the ones there are'))}">${ic('<path d="M5 5h14M5 10h14M5 15h8"/><path d="M17 17h3M18.5 15.5v3"/>')}${esc(t('Footnote'))}</button>
@@ -1038,7 +1039,7 @@ async function reviewAction(k: string) {
 
 function run(cmd: string) {
   /* the tabs' own buttons: Insert's references, Review's actions, Make's */
-  if (/^ins:(eq|cite|bib)$/.test(cmd)) { W.saveSel(); applyPop('ccins', cmd.slice(4)); return; }
+  if (/^ins:(eq|cite|bib|live)$/.test(cmd)) { W.saveSel(); applyPop('ccins', cmd.slice(4)); return; }
   if (cmd.startsWith('rv:')) { W.saveSel(); void reviewAction(cmd.slice(3)); return; }
   if (cmd === 'mk:table') { W.saveSel(); applyPop('table', 'fromtext'); return; }
   if (cmd === 'mk:chart') { void makeChart(); return; }
@@ -1328,6 +1329,17 @@ async function insertEquation(change?: HTMLElement) {
     W.insertHtml(got.numbered ? `<p data-style="normal" data-eqn="1" style="text-align:center">${got.html}\u2003<span data-eqno="1">(0)</span></p>` : `${got.html}\u200b`);
   }
   if (ed) { numberEquations(ed); ed.dispatchEvent(new Event('input', { bubbles: true })); }
+  after();
+}
+/** A value or a chart from a project workbook, put in where the cursor is and kept up to date (Research ▸ Compile). */
+async function insertLive() {
+  const [{ pickCells }, P, L] = await Promise.all([import('../project/pick-cells'), import('../project/project'), import('../project/live-text')]);
+  const got = await pickCells(t('Live value or chart'), true);
+  if (!got) { W.restoreSel(); return; }
+  const v = await P.liveValueFor(got.ref);
+  if (!v || (got.chart ? !v.src : v.text === undefined)) { toast(t('Those cells could not be read.'), 'bad'); W.restoreSel(); return; }
+  if (!W.restoreSel()) { toast(t('Click into the text first.')); return; }
+  W.insertHtml(got.chart ? L.liveChartHtml(got.attr, v.src!, got.ref.chart?.title ?? '', got.ref.chart?.w ?? 480) : `${L.liveValueHtml(got.attr, v.text ?? '')}\u200b`);
   after();
 }
 /** Double-click on an equation typed here: it opens to be changed. */
@@ -1763,7 +1775,7 @@ function popHtml(kind: string): string {
     case 'replace': return `<div class="tglabel">${esc(t('Find and replace'))}</div><div class="repl"><input data-r="find" placeholder="${esc(t('Find'))}" aria-label="${esc(t('Find'))}"><input data-r="with" placeholder="${esc(t('Replace with'))}" aria-label="${esc(t('Replace with'))}"><label class="chk"><input type="checkbox" data-r="case"> ${esc(t('Match case'))}</label><label class="chk"><input type="checkbox" data-r="whole"> ${esc(t('Whole words only'))}</label><label class="chk" title="${esc(t('? stands for any one character, * for any run of them'))}"><input type="checkbox" data-r="wild"> ${esc(t('Use wildcards'))}</label><button class="primary press" data-v="all">${esc(t('Replace all'))}</button></div>`;
     case 'saveas': return `<button class="pitem" data-v="commit"><b>${esc(docMode() ? t('Update pages') : t('Put into PDF'))}</b><small>${esc(t('without saving'))}</small></button><button class="pitem" data-v="pdf"><b>PDF</b><small>.pdf</small></button><button class="pitem" data-v="word"><b>Word</b><small>.docx</small></button><button class="pitem" data-v="ppt"><b>PowerPoint</b><small>.pptx</small></button><button class="pitem" data-v="excel"><b>${esc(t('Excel (tables)'))}</b><small>.xlsx</small></button>`;
     case 'tborders': return ['all', 'outside', 'inside', 'top', 'bottom', 'left', 'right', 'none'].map(k => `<button class="pitem" data-v="${k}">${esc(({ all: t('All borders'), outside: t('Outside borders'), inside: t('Inside borders'), top: t('Top border'), bottom: t('Bottom border'), left: t('Left border'), right: t('Right border'), none: t('No borders') } as Record<string, string>)[k])}</button>`).join('');
-    case 'ccins': return (['text', 'drop', 'date', 'check'] as const).map(k => `<button class="pitem" data-v="${k}">${esc(({ text: t('Text to fill in'), drop: t('List to choose from'), date: t('Date'), check: t('Check box') })[k])}</button>`).join('') + `<hr><button class="pitem" data-v="eq">${esc(t('Equation…'))}</button><button class="pitem" data-v="cite">${esc(t('Citation…'))}</button><button class="pitem" data-v="bib">${esc(t('Bibliography'))}</button><hr><span class="pgroup">${esc(t('Citation style'))}</span>${(['apa', 'ieee', 'mla', 'chicago', 'harvard'] as const).map(k => `<button class="pitem" role="menuitemradio" aria-checked="${(flowFrame(drawings.allPages(docId()).get(0))?.flow?.citeStyle ?? 'apa') === k}" data-v="style:${k}">${esc(({ apa: 'APA 7', ieee: 'IEEE', mla: 'MLA 9', chicago: 'Chicago', harvard: 'Harvard' })[k])}</button>`).join('')}`;
+    case 'ccins': return (['text', 'drop', 'date', 'check'] as const).map(k => `<button class="pitem" data-v="${k}">${esc(({ text: t('Text to fill in'), drop: t('List to choose from'), date: t('Date'), check: t('Check box') })[k])}</button>`).join('') + `<hr><button class="pitem" data-v="eq">${esc(t('Equation…'))}</button><button class="pitem" data-v="live">${esc(t('Live value or chart…'))}</button><button class="pitem" data-v="cite">${esc(t('Citation…'))}</button><button class="pitem" data-v="bib">${esc(t('Bibliography'))}</button><hr><span class="pgroup">${esc(t('Citation style'))}</span>${(['apa', 'ieee', 'mla', 'chicago', 'harvard'] as const).map(k => `<button class="pitem" role="menuitemradio" aria-checked="${(flowFrame(drawings.allPages(docId()).get(0))?.flow?.citeStyle ?? 'apa') === k}" data-v="style:${k}">${esc(({ apa: 'APA 7', ieee: 'IEEE', mla: 'MLA 9', chicago: 'Chicago', harvard: 'Harvard' })[k])}</button>`).join('')}`;
     case 'slidebg': return `<div class="swatches">${['#FFFFFF', '#F5F3EE', '#EEF1F6', '#16181D', '#1F3A5F', '#3B7A57', '#A6321F', '#B7791F'].map(c => `<button class="swatch-sm press" data-v="${c}" style="background:${c}" aria-label="${c}"></button>`).join('')}</div><button class="pitem" data-v="none">${esc(t('No background colour'))}</button><label class="pitem"><input type="checkbox" data-bgall> ${esc(t('On every slide'))}</label>`;
     case 'design': return `${THEME_LIST().map(th => `<button class="pitem" data-v="${esc(th.name)}"><span style="display:flex;gap:8px;align-items:center"><span style="width:44px;height:26px;border-radius:4px;border:1px solid var(--line);background:${th.bg};display:inline-flex;align-items:center;justify-content:center;font-family:'${th.head}';color:${th.accent};font-weight:700">Aa</span>${esc(th.name)}</span></button>`).join('')}<hr><button class="pitem" data-v="footer">${esc(t('Footer and slide numbers…'))}</button>`;
     case 'newslide': return [['title', t('Title slide')], ['content', t('Title and content')], ['titleonly', t('Title only')], ['blank', t('Blank')]].map(([k, l]) => `<button class="pitem" data-v="${k}">${esc(l)}</button>`).join('');
@@ -1836,6 +1848,7 @@ function applyPop(kind: string, v: string) {
   if (kind === 'newslide') { void addSlide(v as I.SlideLayout); return; }
   if (kind === 'slidebg' || kind === 'slidesize' || kind === 'align' || kind === 'order') { void slideTool(kind, v); return; }
   if (kind === 'ccins' && v === 'eq') { void insertEquation(); return; }
+  if (kind === 'ccins' && v === 'live') { void insertLive(); return; }
   if (kind === 'ccins' && (v === 'cite' || v === 'bib')) { void (v === 'cite' ? insertCitation() : insertBibliography()); return; }
   if (kind === 'ccins' && v.startsWith('style:')) { void setCiteStyle(v.slice(6) as 'apa'); return; }
   if (kind === 'ccins') { void insertField(v as 'text' | 'drop' | 'date' | 'check'); return; }

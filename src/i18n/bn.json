@@ -8074,5 +8074,69 @@
   "{n} term, pages found when built|{n} terms, pages found when built": {
     "one": "{n}টি পরিভাষা, তৈরির সময় পাতা খোঁজা হয়",
     "other": "{n}টি পরিভাষা, তৈরির সময় পাতা খোঁজা হয়"
+  },
+  "A chart needs more than one cell: type a range like A1:C6.": "চার্টের জন্য একাধিক ঘর লাগে: A1:C6-এর মতো একটি পরিসর লেখো।",
+  "A value or chart from a project workbook, kept up to date": "প্রকল্পের ওয়ার্কবুক থেকে একটি মান বা চার্ট, সবসময় হালনাগাদ",
+  "Built {date}": "{date}-এ তৈরি",
+  "Chart: {kind}": "চার্ট: {kind}",
+  "Checking what the data feeds…": "ডেটা কোথায় ব্যবহৃত হচ্ছে দেখা হচ্ছে…",
+  "Compile": "কম্পাইল",
+  "Everything made from the project's data: live values and charts, findings tied to data, and books built from them. When the data changes, Rebuild brings them up to date. Sentences are never rewritten: a finding whose data changed is flagged for you to read again.": "প্রকল্পের ডেটা থেকে তৈরি সবকিছু: লাইভ মান ও চার্ট, ডেটার সাথে যুক্ত সিদ্ধান্ত, আর সেগুলো দিয়ে তৈরি বই। ডেটা বদলালে আবার তৈরি করো সেগুলো হালনাগাদ করে। বাক্য কখনও নতুন করে লেখা হয় না: যে সিদ্ধান্তের ডেটা বদলেছে তা আবার পড়ার জন্য চিহ্নিত হয়।",
+  "Everything matches the data.": "সবকিছু ডেটার সাথে মিলছে।",
+  "It still holds": "এখনও ঠিক আছে",
+  "Keep a workbook in a project first: in Sheets, Save as › Keep in project. Then its cells can be linked here.": "আগে একটি ওয়ার্কবুক প্রকল্পে রাখো: Sheets-এ, এভাবে সেভ করো › প্রকল্পে রাখো। তারপর এর ঘরগুলো এখানে যুক্ত করা যাবে।",
+  "Link {text} to the data": "{text} ডেটার সাথে যুক্ত করো",
+  "Live value": "লাইভ মান",
+  "Live value or chart": "লাইভ মান বা চার্ট",
+  "Live value or chart…": "লাইভ মান বা চার্ট…",
+  "Making {name} again…": "{name} আবার তৈরি হচ্ছে…",
+  "Not made again: {list}": "আবার তৈরি হয়নি: {list}",
+  "Nothing uses the project's data yet. In Write, Insert ▸ Live value puts a number or chart in the text; on a finding, + Data ties it to cells.": "এখনও কিছুই প্রকল্পের ডেটা ব্যবহার করছে না। Write-এ, যোগ করো ▸ লাইভ মান লেখায় একটি সংখ্যা বা চার্ট বসায়; একটি সিদ্ধান্তে, + ডেটা সেটিকে ঘরের সাথে যুক্ত করে।",
+  "Open or start a project to compile: keep a workbook in it (Sheets ▸ Save as ▸ Keep in project), then link its cells.": "কম্পাইল করতে একটি প্রকল্প খোলো বা শুরু করো: তাতে একটি ওয়ার্কবুক রাখো (Sheets ▸ এভাবে সেভ করো ▸ প্রকল্পে রাখো), তারপর এর ঘর যুক্ত করো।",
+  "Put in": "বসাও",
+  "Read \"{text}\" again against {where}. Does it still hold?": "{where}-এর সাথে মিলিয়ে \"{text}\" আবার পড়ো। এটা কি এখনও ঠিক?",
+  "Read, keep": "পড়েছি, রাখো",
+  "Rebuild": "আবার তৈরি করো",
+  "Rebuild stopped: {reason}": "আবার তৈরি থেমে গেছে: {reason}",
+  "Rebuild {n}": "{n}টি আবার তৈরি করো",
+  "Take away": "সরাও",
+  "Take away the link to {where}?": "{where}-এর সংযোগ সরাবে?",
+  "That sheet cannot be linked to yet. Keep the workbook in the project again, then try.": "এই শিটটি এখনও যুক্ত করা যায় না। ওয়ার্কবুকটি আবার প্রকল্পে রাখো, তারপর চেষ্টা করো।",
+  "The data changed since they were put in": "বসানোর পর থেকে ডেটা বদলেছে",
+  "The data changed since this finding was last read against it. Read it again, then press to mark it read.": "শেষবার পড়ার পর থেকে এই সিদ্ধান্তের ডেটা বদলেছে। আবার পড়ো, তারপর পড়া হয়েছে চিহ্নিত করতে চাপো।",
+  "The data this finding rests on. Press to take the link away.": "এই সিদ্ধান্ত যে ডেটার উপর দাঁড়িয়ে। সংযোগ সরাতে চাপো।",
+  "The value (one cell)": "মান (একটি ঘর)",
+  "Their data changed since they were last read against it": "শেষবার পড়ার পর থেকে এগুলোর ডেটা বদলেছে",
+  "Those cells could not be read.": "এই ঘরগুলো পড়া যায়নি।",
+  "Tie this finding to cells of a project workbook: when they change, the finding is flagged to read again": "এই সিদ্ধান্তটি প্রকল্পের ওয়ার্কবুকের ঘরের সাথে যুক্ত করো: সেগুলো বদলালে আবার পড়ার জন্য চিহ্নিত হবে",
+  "Tie to data": "ডেটার সাথে যুক্ত করো",
+  "Type cells like B4, or A1:C6 for a chart.": "B4-এর মতো ঘর লেখো, বা চার্টের জন্য A1:C6।",
+  "Update {n} live value|Update {n} live values": {
+    "one": "{n}টি লাইভ মান হালনাগাদ করো",
+    "other": "{n}টি লাইভ মান হালনাগাদ করো"
+  },
+  "Updating values and charts…": "মান ও চার্ট হালনাগাদ হচ্ছে…",
+  "Uses": "ব্যবহার",
+  "Uses {name}": "{name} ব্যবহার করে",
+  "data changed": "ডেটা বদলেছে",
+  "previous": "আগের",
+  "rebuild": "আবার তৈরি",
+  "update": "হালনাগাদ",
+  "{items}, {files}.": "{items}, {files}।",
+  "{n} file made again|{n} files made again": {
+    "one": "{n}টি ফাইল আবার তৈরি হয়েছে",
+    "other": "{n}টি ফাইল আবার তৈরি হয়েছে"
+  },
+  "{n} finding to read again|{n} findings to read again": {
+    "one": "আবার পড়ার মতো {n}টি সিদ্ধান্ত",
+    "other": "আবার পড়ার মতো {n}টি সিদ্ধান্ত"
+  },
+  "{n} use|{n} uses": {
+    "one": "{n}টি ব্যবহার",
+    "other": "{n}টি ব্যবহার"
+  },
+  "{n} value or chart updated|{n} values and charts updated": {
+    "one": "{n}টি মান বা চার্ট হালনাগাদ হয়েছে",
+    "other": "{n}টি মান ও চার্ট হালনাগাদ হয়েছে"
   }
 }

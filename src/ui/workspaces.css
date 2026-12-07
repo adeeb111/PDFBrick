@@ -2506,6 +2506,28 @@ img.devico, img.myic { object-fit: contain; }
 .rspill.need { background: none; border: 1px dashed var(--field-line); color: var(--muted); }
 .rspill.more { background: none; color: var(--muted); }
 .rspill.on { outline: 2px solid var(--accent); outline-offset: 1px; }
+.rspill.data { background: var(--track); color: var(--text); }
+.rspill.data.warn { background: color-mix(in srgb, var(--warn) 13%, var(--surface)); color: var(--warn); }
+/* Research ▸ Compile: the data, what uses it, and Rebuild */
+.cpsets, .cpuses { padding: 4px 0 8px; }
+.cpsets h3, .cpuses h3 { margin: 10px 16px 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.cpset { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; width: 100%; padding: 9px 16px; border: 0; border-top: 1px solid var(--line); background: none; font: inherit; color: var(--text); text-align: start; }
+.cpset span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 550; }
+.cpset small { color: var(--muted); }
+.cpset.on { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.cpst { font-size: 12px; font-weight: 550; padding: 2px 8px; border-radius: 6px; white-space: nowrap; background: color-mix(in srgb, var(--good) 12%, var(--surface)); color: var(--good); }
+.cpst.changed { background: color-mix(in srgb, var(--warn) 13%, var(--surface)); color: var(--warn); }
+.cpst.broken { background: color-mix(in srgb, var(--bad) 12%, var(--surface)); color: var(--bad); }
+.cpuses ul { list-style: none; margin: 0; padding: 0; }
+.cpuse { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 8px 16px; border-top: 1px solid var(--line); }
+.cpwhat { display: flex; flex-direction: column; min-width: 0; }
+.cpwhat > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cpwhat small, .cpuse > small { color: var(--muted); }
+.cpwas s { color: var(--muted); }
+.cpfoot { position: sticky; bottom: 0; display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--line); background: var(--surface); }
+.cpfoot .secondary, .cpfoot .primary { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+@media (max-width: 760px) { .cpfoot .cpcheck span { display: none; } }
+.cpempty { display: flex; gap: 12px; align-items: flex-start; color: var(--muted); }
 .rsfoot { display: flex; align-items: center; gap: 6px; }
 .rsfoot .spacer { flex: 1; }
 .rsfoot > button:not(.iconbtn) { display: inline-flex; align-items: center; gap: 5px; font: inherit; font-size: 12.5px; font-weight: 600; border: 0; background: none; color: var(--good); }

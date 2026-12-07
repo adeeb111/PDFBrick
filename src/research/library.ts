@@ -19,7 +19,11 @@ export interface Source extends Ref {
 }
 /** A piece of evidence for a finding: a source, the place in it, and the words, when a passage was collected. */
 export interface Ev { ref: string; at?: string; clip?: string; quote?: string; /** this source says otherwise */ against?: boolean; note?: string }
-export interface Finding { id: string; text: string; ev: Ev[]; topics: string[]; created: number; updated: number; /** set by the person: settled, so a disagreement is no longer raised */ settled?: boolean }
+export interface Finding { id: string; text: string; ev: Ev[]; topics: string[]; created: number; updated: number; /** set by the person: settled, so a disagreement is no longer raised */ settled?: boolean;
+  /** The data the finding rests on (a project workbook's cells, in live text's form: research/live-text) with the
+   *  fingerprint of those cells when the person last read the finding against them, and where they are in words. */
+  data?: FindingData[] }
+export interface FindingData { attr: string; fp: string; where: string }
 export interface StoredFile { fid: string; name: string; bytes: Uint8Array }
 
 type Store = 'sources' | 'findings' | 'files';
@@ -59,6 +63,14 @@ export function cleanSource(o: unknown): Source | null {
   if (Array.isArray(x.check)) { const c = x.check.filter((k): k is string => typeof k === 'string' && /^[a-z]{2,12}$/.test(k)).slice(0, 20); if (c.length) s.check = c; }
   return s;
 }
+const dataOf = (v: unknown): { data?: FindingData[] } => {
+  if (!Array.isArray(v)) return {};
+  const data = v.slice(0, 20).flatMap(d => {
+    const x = (d ?? {}) as Record<string, unknown>;
+    return typeof x.attr === 'string' && /^[\w|-]{5,300}$/.test(x.attr) && typeof x.fp === 'string' && /^[0-9a-f]{8}$/.test(x.fp) ? [{ attr: x.attr, fp: x.fp, where: typeof x.where === 'string' ? x.where.slice(0, 200) : '' }] : [];
+  });
+  return data.length ? { data } : {};
+};
 export function cleanFinding(o: unknown): Finding | null {
   if (!o || typeof o !== 'object') return null;
   const x = o as Record<string, unknown>;
@@ -73,7 +85,7 @@ export function cleanFinding(o: unknown): Finding | null {
     if (at) out.at = at; if (clip) out.clip = clip; if (quote) out.quote = quote; if (note) out.note = note; if (y.against === true) out.against = true;
     return [out];
   });
-  return { id, text, ev, topics: topics(x.topics), created: Number(x.created) || Date.now(), updated: Number(x.updated) || Date.now(), ...(x.settled === true ? { settled: true } : {}) };
+  return { id, text, ev, topics: topics(x.topics), created: Number(x.created) || Date.now(), updated: Number(x.updated) || Date.now(), ...(x.settled === true ? { settled: true } : {}), ...dataOf(x.data) };
 }
 
 async function all<T>(s: Store, clean: (o: unknown) => T | null): Promise<T[]> {

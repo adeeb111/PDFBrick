@@ -71,3 +71,48 @@ registerSuggestions(async m => {
   if (!b || b.ok === b.all) return [];
   return [{ id: 't:fail', group: 'waiting', label: tn(b.all - b.ok, '{n} test fails', '{n} tests fail'), hint: t('The checks this file keeps, before it is sent'), run: async () => (await import('../workspaces/inspect')).showCheck() }];
 });
+
+/* Project data (Research ▸ Compile): a number typed in Write that a project workbook has (link it, so it stays right),
+   live values in this document that are out of date, and findings whose data changed. */
+const TABLE = '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/>';
+const plainNum = (s: string) => s.replace(/[\s ,]/g, '');
+registerSuggestions(async m => {
+  const P = await import('../project/project'), p = P.currentProject();
+  if (!p?.books.length) return [];
+  const out: Suggestion[] = [];
+  if (m.workspace === 'edit' && m.docId) {
+    const sel = m.selection, ed = editor(), text = sel?.toString().trim() ?? '';
+    if (ed && sel?.rangeCount && ed.contains(sel.anchorNode) && text.length <= 30 && /\d/.test(text) && !sel.anchorNode?.parentElement?.closest('[data-live]')) {
+      const want = plainNum(text), r = sel.getRangeAt(0).cloneRange(), { key: cellKey } = await import('../office/sheet-io');
+      let found = 0;
+      for (const wb of p.books) for (const s of wb.book) {
+        if (!s.id || found >= 2) continue;
+        let seen = 0;
+        for (const [k, v] of s.cells) {
+          if (++seen > 20_000 || found >= 2) break;
+          if (v.startsWith('=') || plainNum(v) !== want) continue;
+          const [row, col] = k.split(',').map(Number);
+          if (!Number.isInteger(row) || !Number.isInteger(col) || cellKey(row, col) !== k) continue;
+          const ref = { book: wb.id, sheet: s.name, sheetId: s.id, range: { r: row, c: col, r2: row, c2: col } };
+          const L = await import('../project/live-text'), attr = L.liveAttr(ref); if (!attr) continue;
+          found++;
+          out.push({ id: `d:link:${attr}`, group: 'selected', label: t('Link {text} to the data', { text }), hint: P.liveWhere(ref), icon: TABLE, run: () => { place(r); document.execCommand('insertHTML', false, L.liveValueHtml(attr, text)); ed.dispatchEvent(new Event('input', { bubbles: true })); } });
+        }
+      }
+    }
+    const f = flowFrame(drawings.allPages(m.docId).get(0));
+    if (f?.html.includes('data-live')) {
+      const [L, C] = await Promise.all([import('../project/live-text'), import('../research/compile')]);
+      let old = 0;
+      for (const x of L.liveInHtml(f.html)) { const v = await P.liveValueFor(x.ref); if (v && (x.chart ? v.src && v.src !== x.src : v.text !== undefined && v.text !== x.text)) old++; }
+      if (old) out.push({ id: 'd:update', group: 'waiting', label: tn(old, 'Update {n} live value', 'Update {n} live values'), hint: t('The data changed since they were put in'), icon: TABLE, run: async () => { const r = await C.updateText(); (await import('../app/linked-undo')).linkedToast(tn(r.n, 'Updated {n} live item.', 'Updated {n} live items.'), r.steps); } });
+    }
+  }
+  if (m.workspace === 'research') {
+    const [L, P2, LT] = [await import('../research/library'), P, await import('../project/live-text')];
+    let n = 0;
+    for (const fd of await L.findings()) for (const d of fd.data ?? []) { const ref = LT.readLiveAttr(d.attr), fp = ref ? await P2.liveFingerprint(ref) : null; if (fp && fp !== d.fp) { n++; break; } }
+    if (n) out.push({ id: 'd:claims', group: 'waiting', label: tn(n, '{n} finding to read again', '{n} findings to read again'), hint: t('Their data changed since they were last read against it'), icon: '<path d="M12 3 2 21h20z"/><path d="M12 10v4M12 17h.01"/>', run: () => document.querySelector<HTMLElement>('[data-view="compile"]')?.click() });
+  }
+  return out;
+});
