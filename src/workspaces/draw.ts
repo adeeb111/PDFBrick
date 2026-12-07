@@ -114,9 +114,10 @@ export function mountDraw(el: HTMLElement) {
       <button role="menuitem" data-ph="save-svg">${row('picture', t('Save as SVG'), t('Sharp at any size'))}</button>
       <button role="menuitem" data-ph="add-pdf">${row('open', t('Draw on a PDF'), t('Open a PDF and draw on its pages'))}</button>
     </div>
-    <div class="toolbar drawtools" role="toolbar" aria-label="${esc(t('Drawing tools'))}">
+    <div class="toolbar drawtools${moreTools() ? ' showall' : ''}" data-net="${state.prefs.packNetwork}" role="toolbar" aria-label="${esc(t('Drawing tools'))}">
       <button class="tool press phone-only" data-ph="format" aria-expanded="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>${esc(t('Style'))}</button>
       ${TOOLS.map(x => x.id === 'router' ? deviceButton() : `<button class="tool press" data-tool="${x.id}"${x.id === 'wireless' ? ' data-pack="network"' : ''} title="${esc(x.label)} (${x.key.toUpperCase()})"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${x.svg}</svg>${esc(x.label)}</button>`).join('')}
+      <button class="tool press drawmore" data-act="moretools" aria-expanded="${moreTools()}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg><span class="dmore">${esc(t('More'))}</span><span class="dless">${esc(t('Fewer'))}</span></button>
       <div class="sep"></div>
       <button class="tool press" data-act="undo" title="Ctrl+Z">${icons.undo}${esc(t('Undo'))}</button>
       <button class="tool press" data-act="redo" title="Ctrl+Y">${icons.redo}${esc(t('Redo'))}</button>
@@ -181,6 +182,7 @@ export function mountDraw(el: HTMLElement) {
     if (!b) return;
     if (b.dataset.tool) { setTool(b.dataset.tool as Tool); return; }
     const a = b.dataset.act;
+    if (a === 'moretools') { const on = !moreTools(); try { localStorage.setItem(MORE_KEY, on ? '1' : ''); } catch { /* this session */ } b.closest('.drawtools')!.classList.toggle('showall', on); b.setAttribute('aria-expanded', String(on)); return; }
     if (b.dataset.devall !== undefined) { const all = b.dataset.devall === '1', m = root.querySelector<HTMLElement>('.devmenu')!; m.innerHTML = deviceList(all); m.scrollTop = 0; m.querySelector<HTMLElement>(`[data-devall="${all ? '1' : ''}"]`)?.focus(); return; }
     if (b.hasAttribute('data-myicon-add')) {
       closeMenus();
@@ -686,6 +688,11 @@ function deviceList(all: boolean) {
     + `<p class="devgrp">${esc(t('Your icons'))}</p><div class="devgrid myicons">${myIcons().map(x => `<span class="myicon"><button role="menuitem" data-device="my:${esc(x.id)}" title="${esc(x.name)}"><img src="${x.src}" alt="" class="ico devico"><span>${esc(x.name)}</span></button><button class="myx" data-myicon-del="${esc(x.id)}" aria-label="${esc(t('Remove {name}', { name: x.name }))}" title="${esc(t('Remove {name}', { name: x.name }))}">×</button></span>`).join('')}<button role="menuitem" data-myicon-add title="${esc(t('SVG, PNG or JPG from this PC'))}"><svg class="ico devico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>${esc(t('Import…'))}</span></button></div>`
     + deviceGroups(state.prefs, all).map(([g, list]) => `<p class="devgrp">${g}</p><div class="devgrid">${list.map(([id, nm]) => `<button role="menuitem" data-device="${id}" title="${nm}">${glyph(id, 'ico devico')}<span>${nm}</span></button>`).join('')}</div>`).join('');
 }
+/* The toolbar shows the everyday tools; More shows the rest in the same row (UI redesign 1.1). Their keys work either
+   way, and a tool in use always shows. */
+const MORE_KEY = 'pdfbrick.draw.more';
+function moreTools() { try { return localStorage.getItem(MORE_KEY) === '1'; } catch { return false; } }
+
 function deviceButton() {
   return `<div class="menuwrap"><button class="tool press" data-act="menu-devices" data-tool-like="device" aria-haspopup="menu" aria-expanded="false" title="${esc((state.prefs.packNetwork === 'on' ? t('Add a router, switch or any other device, place, vehicle, marker or flow icon (P; R draws a router)') : t('Add a device, place, vehicle, marker or icon (P)')))}">${glyph(ui.device)}<span data-devname>${esc(t('Devices'))}</span></button>
     <div class="menu devmenu" role="menu" data-menu="devices" hidden>${deviceList(false)}</div></div>`;

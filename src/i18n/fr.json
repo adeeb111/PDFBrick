@@ -7692,7 +7692,6 @@
   "Open, Combine, Convert to PDF and Edit web pages with PDFBrick. Windows 11 shows them under Show more options.": "Ouvrir, Combiner, Convertir en PDF et Modifier les pages web avec PDFBrick. Windows 11 les affiche sous Afficher d'autres options.",
   "Web Studio edits one page at a time: {name} is open.": "Web Studio modifie une page à la fois : {name} est ouverte.",
   "Website": "Site web",
-  "Gather values from many invoices, forms and lists into one table": "Rassemblez les valeurs de nombreuses factures, formulaires et listes dans un seul tableau",
   "In {own}; most of this column is in {most}": "En {own} ; la plupart de cette colonne est en {most}",
   "The file also gives {values}": "Le fichier indique aussi {values}",
   "This page has scripts. They do not run here, and Save keeps them as they were: they are not checked or cleaned.": "Cette page contient des scripts. Ils ne s'exécutent pas ici, et Enregistrer les garde tels quels : ils ne sont ni vérifiés ni nettoyés.",
@@ -8873,7 +8872,6 @@
   "Separate with commas": "Sépare par des virgules",
   "Table 1": "Tableau 1",
   "Tables of records kept on this computer. Link records across tables, see them as a grid, a board, a calendar or cards, and find, total and tidy them without writing SQL.": "Des tableaux de fiches gardés sur cet ordinateur. Relie des fiches entre tableaux, affiche-les en grille, tableau, calendrier ou cartes, et cherche, totalise et nettoie sans écrire de SQL.",
-  "Tables of records you can link, sort, filter and total, without SQL. Opens SQLite files.": "Des tableaux de fiches à relier, trier, filtrer et totaliser, sans SQL. Ouvre les fichiers SQLite.",
   "The 30 largest shown; all are in Sheets.": "Les 30 plus grands affichés ; tous sont dans Feuilles.",
   "The first 2,000 shown. A filter or Find narrows them.": "Les 2 000 premières affichées. Un filtre ou Chercher les réduit.",
   "Tick": "Case à cocher",
@@ -8949,7 +8947,6 @@
   "Box plot": "Boîte à moustaches",
   "Calendar heatmap": "Calendrier de chaleur",
   "Canada (provinces)": "Canada (provinces)",
-  "Charts": "Graphiques",
   "Data as of {time}": "Données à {time}",
   "Error (±)": "Erreur (±)",
   "Error bars": "Barres d’erreur",
@@ -8959,7 +8956,6 @@
   "Flow (sankey)": "Flux (sankey)",
   "Flow and links": "Flux et liens",
   "Flows, maps, timelines, gantt, heatmaps and more, from the selected cells": "Flux, cartes, frises, Gantt, cartes de chaleur et plus, depuis les cellules choisies",
-  "Flows, maps, timelines, gantt, heatmaps and the usual charts, from a workbook, a database or a file; and a dashboard of them": "Flux, cartes, frises, Gantt, cartes de chaleur et graphiques habituels, depuis un classeur, une base de données ou un fichier ; et un tableau de bord",
   "Gantt": "Gantt",
   "Group": "Groupe",
   "Headline number": "Chiffre clé",
@@ -9303,5 +9299,9 @@
     "one": "{n} valeur non comptée",
     "many": "{n} valeurs non comptées",
     "other": "{n} valeurs non comptées"
-  }
+  },
+  "Charts and dashboards": "Graphiques et tableaux de bord",
+  "Fewer": "Moins",
+  "Gather from files": "Rassembler depuis des fichiers",
+  "Tables of records you can link, sort, filter and total without SQL, with their charts and dashboards; gather values from many files into one table. Opens SQLite files.": "Des tables de fiches que tu peux relier, trier, filtrer et totaliser sans SQL, avec leurs graphiques et tableaux de bord ; rassemble les valeurs de nombreux fichiers dans une seule table. Ouvre les fichiers SQLite."
 }

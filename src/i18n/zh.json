@@ -6788,7 +6788,6 @@
   "Open, Combine, Convert to PDF and Edit web pages with PDFBrick. Windows 11 shows them under Show more options.": "用 PDFBrick 打开、合并、转换为 PDF 和编辑网页。Windows 11 将它们放在“显示更多选项”下。",
   "Web Studio edits one page at a time: {name} is open.": "Web Studio 一次编辑一个网页：{name} 已打开。",
   "Website": "网站",
-  "Gather values from many invoices, forms and lists into one table": "把许多发票、表单和列表中的数值汇集到一张表中",
   "In {own}; most of this column is in {most}": "币种为 {own}；此列大多为 {most}",
   "The file also gives {values}": "文件中还写有 {values}",
   "This page has scripts. They do not run here, and Save keeps them as they were: they are not checked or cleaned.": "此网页含有脚本。它们在这里不会运行，保存时原样保留：不会被检查或清理。",
@@ -7823,7 +7822,6 @@
   "Separate with commas": "用逗号分隔",
   "Table 1": "表 1",
   "Tables of records kept on this computer. Link records across tables, see them as a grid, a board, a calendar or cards, and find, total and tidy them without writing SQL.": "保存在本机的记录表。跨表链接记录，以表格、看板、日历或卡片查看，无需写 SQL 就能查找、汇总和整理。",
-  "Tables of records you can link, sort, filter and total, without SQL. Opens SQLite files.": "可链接、排序、筛选和汇总的记录表，无需 SQL。可打开 SQLite 文件。",
   "The 30 largest shown; all are in Sheets.": "显示最大的 30 项；全部在“表格”中。",
   "The first 2,000 shown. A filter or Find narrows them.": "仅显示前 2,000 条。使用筛选或查找可缩小范围。",
   "Tick": "勾选",
@@ -7885,7 +7883,6 @@
   "Box plot": "箱线图",
   "Calendar heatmap": "日历热力图",
   "Canada (provinces)": "加拿大（省）",
-  "Charts": "图表",
   "Data as of {time}": "数据截至 {time}",
   "Error (±)": "误差 (±)",
   "Error bars": "误差线",
@@ -7895,7 +7892,6 @@
   "Flow (sankey)": "流向（桑基图）",
   "Flow and links": "流向与关联",
   "Flows, maps, timelines, gantt, heatmaps and more, from the selected cells": "用所选单元格绘制流向、地图、时间线、甘特图、热力图等",
-  "Flows, maps, timelines, gantt, heatmaps and the usual charts, from a workbook, a database or a file; and a dashboard of them": "流向、地图、时间线、甘特图、热力图和常用图表，来自工作簿、数据库或文件；以及汇总它们的仪表板",
   "Gantt": "甘特图",
   "Group": "分组",
   "Headline number": "关键数字",
@@ -8215,5 +8211,9 @@
   },
   "{n} value left out|{n} values left out": {
     "other": "{n} 个值未计入"
-  }
+  },
+  "Charts and dashboards": "图表和仪表板",
+  "Fewer": "收起",
+  "Gather from files": "从文件汇集",
+  "Tables of records you can link, sort, filter and total without SQL, with their charts and dashboards; gather values from many files into one table. Opens SQLite files.": "可以不用 SQL 就关联、排序、筛选和汇总的记录表，附带图表和仪表板；把许多文件中的值汇集到一张表。可打开 SQLite 文件。"
 }
