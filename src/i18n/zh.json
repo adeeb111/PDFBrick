@@ -107,7 +107,6 @@
   "A [field name] is not closed.": "[字段名] 未闭合。",
   "A big offer, a product photo and the dates": "醒目的优惠、产品照片和日期",
   "A big photo, the name, when and where": "大幅照片、名称、时间和地点",
-  "A blank document, like Word, with styles, tables and page numbers. Saves as Word or PDF.": "空白文档，和 Word 一样，带样式、表格和页码。可保存为 Word 或 PDF。",
   "A blank drawing for diagrams, network maps and sketches, with ready shapes and connectors.": "空白绘图，用于图表、网络拓扑图和草图，带现成的形状和连接线。",
   "A blank page after this one": "在此页之后添加空白页",
   "A blank presentation of text boxes, shapes and pictures. Saves as PowerPoint or PDF.": "空白演示文稿，由文本框、形状和图片组成。可保存为 PowerPoint 或 PDF。",
@@ -5464,9 +5463,7 @@
   "{name} is open in Office by {person}. Saves can cross: if they do, both are kept.": "{person} 正在 Office 中打开 {name}。保存可能交叉：若发生，两个版本都会保留。",
   "{name} was changed on disk (someone saved it, or another program did).": "{name} 已在磁盘上更改（有人保存了它，或其他程序更改了它）。",
   "{person}'s copy": "{person} 的副本",
-  "Office app": "Office 应用",
   "Open Word, Excel and PowerPoint files in PDFBrick when you double-click them. Windows asks you to choose it for each type in Default apps.": "双击时在 PDFBrick 中打开 Word、Excel 和 PowerPoint 文件。Windows 会让你在“默认应用”中为每种类型选择它。",
-  "Make PDFBrick my Office app": "将 PDFBrick 设为我的 Office 应用",
   "Presentation": "演示文稿",
   "Cover, agenda, points, numbers, a plan table and a closing slide": "封面、议程、要点、数字、计划表和结束页",
   "Saving back keeps what is not edited here: tracked changes, comments, charts, pivot tables, animations and macros. SmartArt is shown but not edited, pivot tables refresh but are not built here, and macros never run.": "保存回文件时会保留此处未编辑的内容：修订、批注、图表、数据透视表、动画和宏。SmartArt 可显示但不能编辑，数据透视表可刷新但不能在此新建，宏从不运行。",
@@ -8258,5 +8255,10 @@
   "{px} px of this are cut off at the left edge of the screen": "此内容有 {px} px 在屏幕左边缘被截掉",
   "{n} picture was not put on the slides.|{n} pictures were not put on the slides.": {
     "other": "有 {n} 张图片未放到幻灯片上。"
-  }
+  },
+  "A blank document with styles, tables and page numbers. Saves as Word or PDF.": "空白文档，带样式、表格和页码。可保存为 Word 或 PDF。",
+  "Office work": "办公",
+  "Documents app": "文档应用",
+  "Make PDFBrick my documents app": "将 PDFBrick 设为我的文档应用",
+  "Microsoft, Windows, Word, Excel, PowerPoint and Office are trademarks of the Microsoft group of companies. They are named here only to say which files PDFBrick opens and saves. PDFBrick is not made, endorsed or sponsored by Microsoft.": "Microsoft、Windows、Word、Excel、PowerPoint 和 Office 是 Microsoft 集团公司的商标。此处提及仅为说明 PDFBrick 可打开和保存哪些文件。PDFBrick 并非由 Microsoft 制作、认可或赞助。"
 }

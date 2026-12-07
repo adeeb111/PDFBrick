@@ -23,7 +23,7 @@ export const VIEWS: View[] = ([
     tiles: ['pdf', 'write', 'sheets', 'slides', 'templates', 'draw', 'web', 'vnotes', 'story', 'scan', 'flow', 'inspect', 'data'], first: ['pdf', 'write', 'sheets', 'slides', 'notes', 'draw', 'scan', 'templates', 'web', 'vnotes', 'story', 'flow', 'inspect', 'data'], tabs: TABS_STD },
   { id: 'everyday', name: 'Everyday', hint: 'PDFs, documents and scans', packs: [],
     tiles: ['pdf', 'write', 'scan', 'sheets', 'slides', 'templates', 'draw', 'web', 'vnotes', 'story', 'flow', 'inspect', 'data'], first: ['pdf', 'write', 'sheets', 'slides', 'notes', 'draw', 'scan'], tabs: TABS_STD },
-  { id: 'office', name: 'Office', hint: 'Write, Sheets and Slides first', packs: ['packOffice', 'packFinance'],
+  { id: 'office', name: 'Office work', hint: 'Write, Sheets and Slides first', packs: ['packOffice', 'packFinance'],
     tiles: ['write', 'sheets', 'slides', 'templates', 'pdf', 'scan', 'draw', 'web', 'vnotes', 'flow', 'story', 'inspect', 'data'], first: ['write', 'sheets', 'slides', 'pdf', 'notes', 'scan', 'flow'], tabs: TABS_STD },
   { id: 'engineer', name: 'Network engineer', hint: 'Draw, Inspect and packet captures', packs: ['packNetwork', 'packDev'],
     tiles: ['draw', 'web', 'vnotes', 'pdf', 'write', 'inspect', 'data', 'sheets', 'slides', 'templates', 'scan', 'flow', 'story'], first: ['draw', 'pdf', 'write', 'inspect', 'sheets', 'notes', 'data'], tabs: [T.home, T.draw, T.edit, T.research, T.publish, T.database, T.inspect, T.tools] },

@@ -121,7 +121,6 @@
   "A [field name] is not closed.": "Un [nom de champ] n'est pas fermé.",
   "A big offer, a product photo and the dates": "Une grosse offre, une photo du produit et les dates",
   "A big photo, the name, when and where": "Une grande photo, le nom, la date et le lieu",
-  "A blank document, like Word, with styles, tables and page numbers. Saves as Word or PDF.": "Un document vierge, comme Word, avec styles, tableaux et numéros de page. S'enregistre en Word ou en PDF.",
   "A blank drawing for diagrams, network maps and sketches, with ready shapes and connectors.": "Un dessin vierge pour les diagrammes, les plans de réseau et les croquis, avec des formes et des connecteurs prêts à l'emploi.",
   "A blank page after this one": "Une page vierge après celle-ci",
   "A blank presentation of text boxes, shapes and pictures. Saves as PowerPoint or PDF.": "Une présentation vierge avec zones de texte, formes et images. S'enregistre en PowerPoint ou en PDF.",
@@ -6226,9 +6225,7 @@
   "{name} is open in Office by {person}. Saves can cross: if they do, both are kept.": "{name} est ouvert dans Office par {person}. Les enregistrements peuvent se croiser : dans ce cas, les deux sont gardés.",
   "{name} was changed on disk (someone saved it, or another program did).": "{name} a été modifié sur le disque (quelqu’un l’a enregistré, ou un autre programme).",
   "{person}'s copy": "copie de {person}",
-  "Office app": "Application Office",
   "Open Word, Excel and PowerPoint files in PDFBrick when you double-click them. Windows asks you to choose it for each type in Default apps.": "Ouvrir les fichiers Word, Excel et PowerPoint dans PDFBrick d'un double-clic. Windows vous demande de le choisir pour chaque type dans Applications par défaut.",
-  "Make PDFBrick my Office app": "Faire de PDFBrick mon application Office",
   "Presentation": "Présentation",
   "Cover, agenda, points, numbers, a plan table and a closing slide": "Couverture, ordre du jour, points, chiffres, un tableau de plan et une diapositive de fin",
   "Saving back keeps what is not edited here: tracked changes, comments, charts, pivot tables, animations and macros. SmartArt is shown but not edited, pivot tables refresh but are not built here, and macros never run.": "L'enregistrement dans le fichier garde ce qui n'est pas modifié ici : modifications suivies, commentaires, graphiques, tableaux croisés dynamiques, animations et macros. Les SmartArt sont affichés mais pas modifiés, les tableaux croisés s'actualisent mais ne se créent pas ici, et les macros ne s'exécutent jamais.",
@@ -9360,5 +9357,10 @@
     "one": "{n} image n’a pas été mise sur les diapositives.",
     "many": "{n} images n’ont pas été mises sur les diapositives.",
     "other": "{n} images n’ont pas été mises sur les diapositives."
-  }
+  },
+  "A blank document with styles, tables and page numbers. Saves as Word or PDF.": "Un document vierge avec styles, tableaux et numéros de page. S'enregistre en Word ou en PDF.",
+  "Office work": "Travail de bureau",
+  "Documents app": "Application de documents",
+  "Make PDFBrick my documents app": "Faire de PDFBrick mon application de documents",
+  "Microsoft, Windows, Word, Excel, PowerPoint and Office are trademarks of the Microsoft group of companies. They are named here only to say which files PDFBrick opens and saves. PDFBrick is not made, endorsed or sponsored by Microsoft.": "Microsoft, Windows, Word, Excel, PowerPoint et Office sont des marques du groupe de sociétés Microsoft. Elles ne sont citées ici que pour indiquer quels fichiers PDFBrick ouvre et enregistre. PDFBrick n’est ni créé, ni approuvé, ni parrainé par Microsoft."
 }

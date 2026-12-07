@@ -15,7 +15,7 @@ const DOC = '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z
 
 export const TILES: { id: string; label: string; hint: string; icon: string }[] = [
   { id: 'pdf', label: 'PDF', hint: 'Open a PDF, or a Word, PowerPoint, Excel or other file, to read, edit, sign and convert it.', icon: svg(`${DOC}<path d="M9 13h6M9 17h4"/>`) },
-  { id: 'write', label: 'Write', hint: 'A blank document, like Word, with styles, tables and page numbers. Saves as Word or PDF.', icon: svg(`${DOC}<path d="M9 12h6M12 12v6"/>`) },
+  { id: 'write', label: 'Write', hint: 'A blank document with styles, tables and page numbers. Saves as Word or PDF.', icon: svg(`${DOC}<path d="M9 12h6M12 12v6"/>`) },
   { id: 'sheets', label: 'Sheets', hint: 'A blank spreadsheet with formulas and charts. Saves as Excel, CSV or PDF.', icon: svg('<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M4 15h16M10 4v16"/>') },
   { id: 'slides', label: 'Slides', hint: 'A blank presentation of text boxes, shapes and pictures. Saves as PowerPoint or PDF.', icon: svg('<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M12 16v3M8 21l4-2 4 2"/>') },
   { id: 'notes', label: 'Notes', hint: 'Notebooks for everyday notes: checklists, tables, pictures, drawing and files kept with each page. Kept on this computer.', icon: svg('<path d="M6 3h11a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6z"/><path d="M6 3v18M4 7h4M4 12h4M4 17h4M11 8h5M11 12h5"/>') },
