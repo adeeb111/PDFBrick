@@ -34,12 +34,21 @@ export function syncRow(app: HTMLElement) {
   }
 }
 
-/** The More menu of the editor's row: the app's other places (Draw, Tools, Inspect and the packs' own), as the app's tab
- *  row shows them now, so a hidden pack stays hidden. */
+/** The editor's tabs that are cut off or out of sight in a window too narrow for all of them (longer words in another
+ *  language take more room). */
+export function cutTabs(row: HTMLElement): HTMLElement[] {
+  const box = row.querySelector<HTMLElement>('.wtabs'); if (!box) return [];
+  const b = box.getBoundingClientRect();
+  return [...box.querySelectorAll<HTMLElement>('.wtab:not([hidden])')].filter(x => { const r = x.getBoundingClientRect(); return r.right > b.right + 1 || r.left < b.left - 1; });
+}
+
+/** The More menu of the editor's row: the editor's tabs there was no room for, then the app's other places (Draw, Tools,
+ *  Inspect and the packs' own), as the app's tab row shows them now, so a hidden pack stays hidden. */
 function openMore(btn: HTMLElement, app: HTMLElement) {
   const menu = btn.nextElementSibling as HTMLElement;
-  const tabs = [...app.querySelectorAll<HTMLElement>('.wstabs .tab[data-ws]')].filter(b => !b.hidden && b.dataset.ws !== 'home' && b.dataset.ws !== 'edit');
-  menu.innerHTML = tabs.map(b => `<button class="mi" role="menuitem" data-ws="${esc(b.dataset.ws!)}">${esc(b.textContent ?? '')}</button>`).join('');
+  const tabs = [...app.querySelectorAll<HTMLElement>('.wstabs .tab[data-ws]')].filter(b => !b.hidden && getComputedStyle(b).display !== 'none' && b.dataset.ws !== 'home' && b.dataset.ws !== 'edit');
+  const cut = cutTabs(btn.closest<HTMLElement>('.wtrow')!).map(b => `<button class="mi" role="menuitem" data-cuttab="${esc(b.dataset.tab!)}">${esc(b.textContent ?? '')}</button>`).join('');
+  menu.innerHTML = (cut ? `${cut}<span class="misep" role="separator"></span>` : '') + tabs.map(b => `<button class="mi" role="menuitem" data-ws="${esc(b.dataset.ws!)}">${esc(b.textContent ?? '')}</button>`).join('');
   openMenu(btn, menu);
 }
 
@@ -66,6 +75,8 @@ export function wireOneRow(app: HTMLElement) {
     const el = e.target as HTMLElement;
     const more = el.closest<HTMLElement>('[data-wsmore]');
     if (more) { const m = more.nextElementSibling as HTMLElement; if (m.hidden) openMore(more, app); else toggleMenu(more, m); return; }
+    const cut = el.closest<HTMLElement>('[data-cuttab]');
+    if (cut) { const tab = cut.closest('.wtrow')!.querySelector<HTMLElement>(`.wtab[data-tab="${cut.dataset.cuttab}"]`); tab?.click(); tab?.scrollIntoView({ block: 'nearest', inline: 'center' }); return; }
     const seg = el.closest<HTMLElement>('[data-ribbon]');
     if (seg) {
       const plain = seg.dataset.ribbon === 'plain';
