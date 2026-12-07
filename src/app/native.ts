@@ -172,13 +172,13 @@ export function forgetRecent(path: string) { storeRecent(recentFiles().filter(r 
 export function clearRecent() { storeRecent([]); }
 
 // ---------------------------------------------------------------- right-click menu
-type Mode = 'open' | 'combine' | 'convert';
+type Mode = 'open' | 'combine' | 'convert' | 'studio';
 let batch: { mode: Mode; paths: string[]; timer: number } | null = null;
 
 /** Explorer starts one PDFBrick per selected file; each hands its file to the open window. Files
  *  arriving within a moment of each other are treated as one selection. */
 function gather(args: string[], handle: (mode: Mode, paths: string[]) => void) {
-  const mode: Mode = args.includes('--combine') ? 'combine' : args.includes('--convert') ? 'convert' : 'open';
+  const mode: Mode = args.includes('--combine') ? 'combine' : args.includes('--convert') ? 'convert' : args.includes('--studio') ? 'studio' : 'open';
   const paths = args.filter(a => !a.startsWith('--'));
   if (!paths.length) return;
   if (batch && batch.mode !== mode) { clearTimeout(batch.timer); const b = batch; batch = null; handle(b.mode, b.paths); }

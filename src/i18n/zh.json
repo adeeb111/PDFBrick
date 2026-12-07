@@ -2156,7 +2156,6 @@
   "Open two PDFs (or use Time Machine to compare with an earlier version of this one).": "打开两个 PDF（或使用时光机与此文件的较早版本比较）。",
   "Open {name}": "打开 {name}",
   "Open {name} to go to page {n}.": "打开 {name} 以转到第 {n} 页。",
-  "Open, Combine and Convert to PDF with PDFBrick. Windows 11 shows them under Show more options.": "使用 PDFBrick 打开、合并和转换为 PDF。在 Windows 11 中，这些选项位于“显示更多选项”下。",
   "Opened": "已打开",
   "Opened a new document with the packets. Keep writing around them.": "已用这些数据包打开新文档。可以围绕它们继续写作。",
   "Opened as": "打开方式",
@@ -6816,5 +6815,8 @@
   },
   "This page uses {n} file beside it ({names}). Add it to see the page as it looks.|This page uses {n} files beside it ({names}). Add them to see the page as it looks.": {
     "other": "此网页使用了旁边的 {n} 个文件（{names}）。添加后即可看到网页原本的样子。"
-  }
+  },
+  "Add folder…": "添加文件夹…",
+  "Open, Combine, Convert to PDF and Edit web pages with PDFBrick. Windows 11 shows them under Show more options.": "用 PDFBrick 打开、合并、转换为 PDF 和编辑网页。Windows 11 将它们放在“显示更多选项”下。",
+  "Web Studio edits one page at a time: {name} is open.": "Web Studio 一次编辑一个网页：{name} 已打开。"
 }

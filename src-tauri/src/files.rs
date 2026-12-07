@@ -116,6 +116,8 @@ pub const SAVES_IN_PLACE: &[&str] = &["pdf", "docx", "pptx", "xlsx", "html", "ht
 pub const COMBINES: &[&str] = &["pdf", "png", "jpg", "jpeg"];
 /// Types that "Convert to PDF" accepts (everything that is not already a PDF).
 #[cfg_attr(not(windows), allow(dead_code))]
+/// The types Explorer offers "Edit with PDFBrick Web Studio" for: a web page, opened for editing as a page.
+pub const STUDIO: &[&str] = &["html", "htm"];
 pub const CONVERTS: &[&str] = &["docx", "pptx", "xlsx", "xlsm", "csv", "tsv", "png", "jpg", "jpeg"];
 
 const MAX_BYTES: u64 = 512 * 1024 * 1024;
@@ -128,10 +130,10 @@ fn ext_of(path: &str) -> String {
     Path::new(path).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase()
 }
 
-/// The arguments PDFBrick was started with: an optional --combine or --convert, then file paths.
+/// The arguments PDFBrick was started with: an optional --combine, --convert or --studio, then file paths.
 pub fn file_args(args: impl IntoIterator<Item = String>) -> Vec<String> {
     args.into_iter()
-        .filter(|a| a == "--combine" || a == "--convert" || (!a.starts_with('-') && opens(&ext_of(a))))
+        .filter(|a| a == "--combine" || a == "--convert" || a == "--studio" || (!a.starts_with('-') && opens(&ext_of(a))))
         .collect()
 }
 
@@ -407,7 +409,7 @@ pub(crate) fn safe_name(name: &str) -> String {
 
 #[cfg(windows)]
 mod menu {
-    use super::{COMBINES, CONVERTS, OPENS};
+    use super::{COMBINES, CONVERTS, OPENS, STUDIO};
     use winreg::enums::HKEY_CURRENT_USER;
     use winreg::RegKey;
 
@@ -418,6 +420,7 @@ mod menu {
             ("PDFBrick.open", "Open with PDFBrick", "", OPENS),
             ("PDFBrick.combine", "Combine into one PDF with PDFBrick", "--combine ", COMBINES),
             ("PDFBrick.convert", "Convert to PDF with PDFBrick", "--convert ", CONVERTS),
+            ("PDFBrick.studio", "Edit with PDFBrick Web Studio", "--studio ", STUDIO),
         ]
     }
 
@@ -588,6 +591,13 @@ mod tests {
     }
 
     #[test]
+    fn edit_in_web_studio_is_offered_for_web_pages_and_passed_on() {
+        let args = ["--studio", "C:\\site\\index.html"].map(String::from);
+        assert_eq!(file_args(args), vec!["--studio", "C:\\site\\index.html"]);
+        assert!(STUDIO.iter().all(|e| OPENS.contains(e)), "a page Web Studio edits is one PDFBrick opens");
+    }
+
+    #[test]
     fn device_names_get_a_safe_name() {
         for d in ["CON", "con.pdf", "Nul.tar.gz", "AUX .pdf", "prn", "COM1.pdf", "lpt9.PDF", "com0", "COM¹.pdf", "conin$.pdf", "CONOUT$", "clock$.pdf"] {
             assert!(device_name(d), "{d}");
@@ -642,7 +652,7 @@ mod tests {
     fn the_uninstaller_removes_every_menu_entry() {
         let nsh = include_str!("../windows/hooks.nsh");
         let mut want = Vec::new();
-        for (verb, exts) in [("PDFBrick.open", OPENS), ("PDFBrick.combine", COMBINES), ("PDFBrick.convert", CONVERTS)] {
+        for (verb, exts) in [("PDFBrick.open", OPENS), ("PDFBrick.combine", COMBINES), ("PDFBrick.convert", CONVERTS), ("PDFBrick.studio", STUDIO)] {
             for ext in exts {
                 want.push(format!(r#"DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.{ext}\shell\{verb}""#));
             }

@@ -2,6 +2,7 @@
 import { ALL_EXTS, BY_CONTENT } from '../formats/registry';
 import { onToolPage, forToolPage } from './tool-page-words';
 import { t } from '../i18n/i18n';
+import { heldBack } from './toast-hold';
 export const esc = (s: unknown) =>
   String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
@@ -15,6 +16,8 @@ const MAX_TOASTS = 4;
 
 export function toast(message: string, kind: 'ok' | 'bad' = 'ok', action?: { label: string; run: () => void }) {
   if (onToolPage()) { message = forToolPage(message); if (!message) return; }
+  /* an import's own "opened" line waits to be joined to the import's closing line (toast-hold.ts) */
+  if (kind === 'ok' && !action && heldBack(message)) return;
   if (kind === 'bad') { recentProblems.push(`${new Date().toISOString().slice(11, 19)} ${message}`); if (recentProblems.length > 8) recentProblems.shift(); }
   let box = $('.toasts');
   if (!box) { box = document.createElement('div'); box.className = 'toasts'; box.setAttribute('role', 'status'); document.body.append(box); }

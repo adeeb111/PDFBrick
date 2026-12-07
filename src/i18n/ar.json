@@ -2436,7 +2436,6 @@
   "Open two PDFs (or use Time Machine to compare with an earlier version of this one).": "افتح ملفي PDF (أو استخدم «آلة الزمن» للمقارنة بإصدار سابق من هذا الملف).",
   "Open {name}": "فتح {name}",
   "Open {name} to go to page {n}.": "افتح {name} للانتقال إلى الصفحة {n}.",
-  "Open, Combine and Convert to PDF with PDFBrick. Windows 11 shows them under Show more options.": "الفتح والدمج والتحويل إلى PDF باستخدام PDFBrick. يعرضها Windows 11 تحت «إظهار المزيد من الخيارات».",
   "Opened": "مفتوح",
   "Opened a new document with the packets. Keep writing around them.": "فُتح مستند جديد بالحزم. تابع الكتابة حولها.",
   "Opened as": "فُتح كـ",
@@ -9086,5 +9085,8 @@
     "few": "تستخدم هذه الصفحة {n} ملفات بجانبها ({names}). أضفها لترى الصفحة كما تبدو.",
     "many": "تستخدم هذه الصفحة {n} ملفًا بجانبها ({names}). أضفها لترى الصفحة كما تبدو.",
     "other": "تستخدم هذه الصفحة {n} ملف بجانبها ({names}). أضفها لترى الصفحة كما تبدو."
-  }
+  },
+  "Add folder…": "إضافة مجلد…",
+  "Open, Combine, Convert to PDF and Edit web pages with PDFBrick. Windows 11 shows them under Show more options.": "الفتح والدمج والتحويل إلى PDF وتحرير صفحات الويب باستخدام PDFBrick. يعرضها Windows 11 ضمن «إظهار المزيد من الخيارات».",
+  "Web Studio edits one page at a time: {name} is open.": "يحرّر Web Studio صفحة واحدة في كل مرة: {name} مفتوحة."
 }
