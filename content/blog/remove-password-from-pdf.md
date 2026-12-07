@@ -1,5 +1,5 @@
 ---json
-{"title": "How to remove a password from a PDF you can open", "headline": "How to remove a password from a PDF", "description": "With PDFBrick, save a copy of a PDF without its password when you know it, and add a password back when you need one.", "published": "2026-12-02", "reviewed": "2026-12-02", "minutes": 3, "tools": ["unlock", "protect", "secure-export"]}
+{"title": "How to remove a password from a PDF you can open", "headline": "How to remove a password from a PDF", "description": "With PDFBrick, save a copy of a PDF without its password when you know it, and add a password back when you need one.", "published": "2026-12-02", "reviewed": "2026-12-02","version":"1.0.0", "minutes": 3, "tools": ["unlock", "protect", "secure-export"]}
 ---
 # How to remove a password from a PDF
 

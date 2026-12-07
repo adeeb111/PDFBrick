@@ -6,14 +6,15 @@ import { parseCsv, releaseProblems } from './discovery-audit.mjs';
 
 test('unchanged content keeps its date when another release is reviewed', () => {
   const previous = {};
-  contentDate('tools/merge.html', 'Merge selected pages.', '2026-12-02', {}, previous);
+  contentDate('tools/merge.html', 'Merge selected pages.', '2026-12-02', {}, previous, '2026-12-02');
   const next = {};
   assert.equal(contentDate('tools/merge.html', 'Merge selected pages.', '2026-12-09', previous, next), '2026-12-02');
 });
-test('a substantive tool-method change gets the provided review date', () => {
+test('a substantive change gets the later of its own day and the review date', () => {
   const previous = {};
-  contentDate('ocr', 'One OCR language.', '2026-12-02', {}, previous);
-  assert.equal(contentDate('ocr', 'Two OCR languages.', '2026-12-09', previous, {}), '2026-12-09');
+  contentDate('ocr', 'One OCR language.', '2026-12-02', {}, previous, '2026-12-02');
+  assert.equal(contentDate('ocr', 'Two OCR languages.', '2026-12-09', previous, {}, '2026-12-05'), '2026-12-09');
+  assert.equal(contentDate('ocr', 'Two OCR languages.', '2026-12-02', previous, {}, '2026-12-06'), '2026-12-06');
 });
 test('review labels, release labels and Windows newlines are not content changes', () => {
   const before = 'PDFBrick 1.0.0\r\nReviewed <time datetime="2026-12-02">2 December 2026</time>';

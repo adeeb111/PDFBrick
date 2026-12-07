@@ -56,6 +56,7 @@ jobs:
           for t in $(printf '%s\n' "$tags" | grep -E '^v[0-9]+(\.[0-9]+){1,3}$' || true); do
             c=${t#v}
             if [ "$(printf '%s\n%s\n' "$c" "$main_v" | sort -V | tail -n1)" = "$main_v" ]; then v=$c; break; fi
+            echo "::warning::Release $t is newer than main ($main_v), so Download does not point at it. Merge its version to main, then run this again."
           done
           # without an answer (the releases could not be read), keep what the site offers now rather than guess a
           # version that may never have been released

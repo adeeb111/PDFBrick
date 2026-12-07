@@ -1,5 +1,5 @@
 ---json
-{"title": "How to sign a PDF on your phone", "headline": "How to sign a PDF on your phone", "description": "Sign a PDF with your finger in a browser, with no app to install and no upload, and when you need a certificate signature instead.", "published": "2026-12-02", "reviewed": "2026-12-02", "minutes": 3, "tools": ["sign", "fill-form", "sign-cert", "flatten-forms"]}
+{"title": "How to sign a PDF on your phone", "headline": "How to sign a PDF on your phone", "description": "Sign a PDF with your finger in a browser, with no app to install and no upload, and when you need a certificate signature instead.", "published": "2026-12-02", "reviewed": "2026-12-02","version":"1.0.0", "minutes": 3, "tools": ["sign", "fill-form", "sign-cert", "flatten-forms"]}
 ---
 # How to sign a PDF on your phone
 

@@ -14,7 +14,8 @@ Facts only: what each version opens, makes and checks. Created by Adeeb Khan.
 
 ### PDF
 - Form answers in and out: JSON, CSV, XFDF and FDF
-- Inspect: Structure, Font Doctor, Earlier versions, Size and Preflight
+- Inspect: Structure, Fonts (Font Doctor), Size, Preflight, earlier versions saved inside a PDF, Before sending, Side by side, Sources
+- Bengali, Hindi and other joined scripts stored wrongly in a PDF (Word with Vrinda or Nirmala UI) read from the shapes drawn
 - Text read letter by letter, so copying, searching and editing keep the words; OCR in 37 languages
 
 ### Assistant and other AI apps
@@ -33,7 +34,7 @@ Facts only: what each version opens, makes and checks. Created by Adeeb Khan.
 - After a tool saves one file PDFBrick opens, the message has **Open**
 
 ### Learn how this tool works
-- A card for 79 tools: a question, a drawing, the steps, While it runs, If it fails and Read more, each
+- A card for each of the 80 tools: a question, a drawing, the steps, While it runs, If it fails and Read more, each
   line checked against the tool's code; follows the accent colour and dark mode; a sheet on phones
 
 ### Updates and privacy

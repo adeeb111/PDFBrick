@@ -11,11 +11,13 @@ export function normalizeContent(text) {
     .replace(/Reviewed <time datetime="\d{4}-\d{2}-\d{2}">[^<]*<\/time>/g, 'Reviewed [date]');
 }
 
-export function contentDate(key, content, reviewed, previous, next) {
+/** A page's date: kept while its content is the same; a new or changed page gets the day it changed (today, when the
+ *  pages are written), or the review's when that is later. */
+export function contentDate(key, content, reviewed, previous, next, today = new Date().toISOString().slice(0, 10)) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(reviewed) || Number.isNaN(Date.parse(reviewed))) throw new Error(`Invalid reviewed date for ${key}`);
   const hash = createHash('sha256').update(normalizeContent(content)).digest('hex');
   const old = previous[key];
-  const lastmod = old?.hash === hash ? old.lastmod : reviewed;
+  const lastmod = old?.hash === hash ? old.lastmod : today > reviewed ? today : reviewed;
   next[key] = { hash, lastmod };
   return lastmod;
 }

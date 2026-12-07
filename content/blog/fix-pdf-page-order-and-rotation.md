@@ -1,5 +1,5 @@
 ---json
-{"title":"Reorder and rotate PDF pages in your browser","headline":"The right pages. The right way up.","description":"Fix sideways PDF pages and put a document in order with PDFBrick Web. Short browser steps for phones and computers, with a final save check.","published":"2026-12-02","reviewed":"2026-12-02","minutes":3,"tools":["organize","rotate","remove-pages"]}
+{"title":"Reorder and rotate PDF pages in your browser","headline":"The right pages. The right way up.","description":"Fix sideways PDF pages and put a document in order with PDFBrick Web. Short browser steps for phones and computers, with a final save check.","published":"2026-12-02","reviewed":"2026-12-02","version":"1.0.0","minutes":3,"tools":["organize","rotate","remove-pages"]}
 ---
 # Reorder and rotate PDF pages in your browser
 

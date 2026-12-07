@@ -236,6 +236,20 @@ export const LEARN: Record<string, Learn> = {
     expect: 'You see a pass or fail report. Keep your original if you may need the hidden parts again.',
     code: ['src/secure/redact.ts', 'src/workspaces/redact.ts'],
   },
+  'form-data': {
+    steps: [
+      ['open', 'Open the form', 'Its fields and what is filled in them are read on your device.'],
+      ['save', 'Answers out', 'Saved as JSON, CSV, XFDF or FDF, each answer under its field’s name.'],
+      ['fillForm', 'Or answers in', 'Pick such a file: each answer goes into the field with the same name.'],
+      ['check', 'See the count', 'You are told how many fields were filled, and which could not take their answer.'],
+    ],
+    method: [
+      'CSV opens in a spreadsheet; XFDF and FDF are the formats other PDF programs use.',
+      'A static XFA form is filled like any form. A dynamic one can only have its answers saved.',
+    ],
+    expect: 'Names must match: an answer whose name is not a field of the form is left out and counted.',
+    code: ['src/tools/forms/form-data.ts', 'src/forms/data.ts', 'src/forms/xfa.ts'],
+  },
 };
 
 export const SOURCE = 'https://github.com/adeeb111/PDFBrick/blob/main/';

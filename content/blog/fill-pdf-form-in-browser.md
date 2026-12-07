@@ -1,5 +1,5 @@
 ---json
-{"title":"How to fill a PDF form in your browser","headline":"Fill it. Check it. Send the saved copy.","description":"Fill an interactive PDF form in PDFBrick Web on a phone or computer. Learn why scanned forms behave differently and check answers before sharing.","published":"2026-12-02","reviewed":"2026-12-02","minutes":3,"tools":["fill-form","sign","flatten-forms"]}
+{"title":"How to fill a PDF form in your browser","headline":"Fill it. Check it. Send the saved copy.","description":"Fill an interactive PDF form in PDFBrick Web on a phone or computer. Learn why scanned forms behave differently and check answers before sharing.","published":"2026-12-02","reviewed":"2026-12-02","version":"1.0.0","minutes":3,"tools":["fill-form","sign","flatten-forms"]}
 ---
 # How to fill a PDF form in your browser
 

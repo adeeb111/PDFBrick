@@ -78,9 +78,16 @@ Each tool also has its own page on the website, with what it does and how.
 
 ## Inspect
 
-- **PDF Detective**: what is inside besides what you see (scripts, attachments, hidden text, signatures).
-- **Accessibility check**, **fingerprints** (SHA-256, SHA-1, MD5).
-- **Compare**: two files, the difference word by word. F7 jumps to the next change.
+- **PDF Detective**: what is inside besides what you see (scripts, attachments, hidden text, signatures), and the
+  file's **fingerprints** (SHA-256, SHA-1, MD5).
+- **Preflight**: is it ready to print or to keep? **Before sending**: totals, dates, references and rules of your own.
+- **Fonts**: which fonts the file uses, and whether their letters can be copied and searched.
+- **Structure**: the parts a PDF is made of. **Size**: what takes the room.
+- **Smart compare** and **Compare files**: the difference word by word. F7 jumps to the next change. **Side by side**
+  shows two files together.
+- **Time Machine**: every change since you opened the file, and earlier versions saved inside the PDF. Compare one with
+  now, or go back to it.
+- **Sources**: where numbers taken from a workbook come from; see each new value before updating.
 
 ## Write, Sheets and Slides {#make}
 
@@ -94,6 +101,28 @@ Each tool also has its own page on the website, with what it does and how.
 these editors do not keep, PDFBrick says so when it opens, and the first save offers **Save a copy** instead.
 
 No Office on the PC? Double-click a .docx, .pptx or .xlsx and choose PDFBrick in Windows' list.
+
+## Notes {#notes}
+
+Notebooks with sections and pages: text, checklists, tables, pictures, ink and files. Open them from the start screen.
+Pages are kept on this computer as you type. A notebook saves as one file, and a page can go on to Write.
+
+## Form answers
+
+**Form answers in and out** (Tools) saves what is filled in a form as JSON, CSV, XFDF or FDF, or fills the form from such
+a file. Answers go by the names of the fields.
+
+## The Assistant and AI apps (Windows app) {#assistant}
+
+Off until you turn it on.
+
+1. **Settings → Intelligence**: choose an AI service with your own key, or a model running on your computer.
+2. In a document, open **Edit → Assistant**: write, improve, check grammar, summarise, translate or ask.
+3. A window shows exactly what will be sent. Nothing goes before you press **Send**.
+4. Read the answer, then **Replace** or **Insert below**. Undo takes it back.
+
+Other AI apps on your PC can use PDFBrick's tools too: **Settings → Intelligence → AI apps on this PC (MCP)** shows what
+to copy into that app. Add `--folder` and a folder after `mcp` to keep it to that folder.
 
 ## Studios
 

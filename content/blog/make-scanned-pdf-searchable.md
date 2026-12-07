@@ -1,5 +1,5 @@
 ---json
-{"title": "How to make a scanned PDF searchable (OCR)", "headline": "How to make a scanned PDF searchable", "description": "Turn a scan into a PDF you can search and copy from, with OCR that runs on your own device. What works well and what does not.", "published": "2026-12-02", "reviewed": "2026-12-02", "minutes": 4, "tools": ["ocr", "clean-scans", "pdf-to-word", "tables-to-excel"]}
+{"title": "How to make a scanned PDF searchable (OCR)", "headline": "How to make a scanned PDF searchable", "description": "Turn a scan into a PDF you can search and copy from, with OCR that runs on your own device. What works well and what does not.", "published": "2026-12-02", "reviewed": "2026-12-02","version":"1.0.0", "minutes": 4, "tools": ["ocr", "clean-scans", "pdf-to-word", "tables-to-excel"]}
 ---
 # How to make a scanned PDF searchable
 

@@ -8897,5 +8897,6 @@
   "A notebook holds at most {n} sections.": "يتسع الدفتر لما لا يزيد على {n} قسم.",
   "A notebook holds at most {n} pages. Start another notebook for more.": "يتسع الدفتر لما لا يزيد على {n} صفحة. ابدأ دفترًا آخر لإضافة المزيد.",
   "The first {n} are shown. Add a word to find fewer.": "تُعرض أول {n} صفحة. أضف كلمة لتضييق النتائج.",
-  "This PDF stores its text wrongly; reading the lines as they show…": "يحفظ ملف PDF هذا نصه بشكل خاطئ؛ تجري قراءة الأسطر كما تظهر…"
+  "This PDF stores its text wrongly; reading the lines as they show…": "يحفظ ملف PDF هذا نصه بشكل خاطئ؛ تجري قراءة الأسطر كما تظهر…",
+  "This explanation is in English only.": "هذا الشرح متوفر بالإنجليزية فقط."
 }
