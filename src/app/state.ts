@@ -71,6 +71,8 @@ export const shownNames = new Map<string, string>();
 export const shownName = (d: { id: string; name: string }) => shownNames.get(d.id) ?? d.name;
 /** Tabs made as presentations here (New ▸ Presentation, a deck template): Save as offers PowerPoint for them too. */
 export const decks = new Set<string>();
+/** Tabs made as Word documents here (New ▸ Document, a document template): the taskbar shows the DOC icon for them. */
+export const writes = new Set<string>();
 export const unsavedElsewhere = new Set<() => string[]>();
 /** Whether the studio window (a sheet) holding an element has unsaved changes, by window rather than by name: Sheets
  *  sets it when it loads (before, no sheet is open). */

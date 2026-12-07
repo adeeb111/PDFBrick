@@ -36,7 +36,12 @@
     "resources": {
       "icons/files/docx.ico": "filetypes/docx.ico",
       "icons/files/xlsx.ico": "filetypes/xlsx.ico",
-      "icons/files/pptx.ico": "filetypes/pptx.ico"
+      "icons/files/pptx.ico": "filetypes/pptx.ico",
+      "icons/files/pdf.ico": "filetypes/pdf.ico",
+      "icons/files/csv.ico": "filetypes/csv.ico",
+      "icons/files/md.ico": "filetypes/md.ico",
+      "icons/files/db.ico": "filetypes/db.ico",
+      "icons/files/brick.ico": "filetypes/brick.ico"
     },
     "icon": [
       "icons/32x32.png",

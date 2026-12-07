@@ -125,7 +125,8 @@ Var PdfbrickCardWnd
   !insertmacro PDFBRICK_WAIT_FOR_APP "carry on installing"
 !macroend
 
-; After an install or update: Word, PowerPoint and Excel files already offered to PDFBrick get their own icons
+; After an install or update: the files already offered to PDFBrick (PDF, Word, PowerPoint, Excel, CSV, Markdown,
+; SQLite and its own projects) get their own icons
 ; (installed in filetypes; the app writes the same at each start, reader::file_icon in src-tauri/src/files.rs), and
 ; Explorer is told, so it does not keep showing the old ones.
 !macro NSIS_HOOK_POSTINSTALL
@@ -142,6 +143,27 @@ Var PdfbrickCardWnd
   ReadRegStr $0 HKCU "Software\Classes\PDFBrick.xlsm" ""
   StrCmp $0 "" +2 0
   WriteRegStr HKCU "Software\Classes\PDFBrick.xlsm\DefaultIcon" "" '"$INSTDIR\filetypes\xlsx.ico",0'
+  ReadRegStr $0 HKCU "Software\Classes\PDFBrick.pdf" ""
+  StrCmp $0 "" +2 0
+  WriteRegStr HKCU "Software\Classes\PDFBrick.pdf\DefaultIcon" "" '"$INSTDIR\filetypes\pdf.ico",0'
+  ReadRegStr $0 HKCU "Software\Classes\PDFBrick.csv" ""
+  StrCmp $0 "" +2 0
+  WriteRegStr HKCU "Software\Classes\PDFBrick.csv\DefaultIcon" "" '"$INSTDIR\filetypes\csv.ico",0'
+  ReadRegStr $0 HKCU "Software\Classes\PDFBrick.md" ""
+  StrCmp $0 "" +2 0
+  WriteRegStr HKCU "Software\Classes\PDFBrick.md\DefaultIcon" "" '"$INSTDIR\filetypes\md.ico",0'
+  ReadRegStr $0 HKCU "Software\Classes\PDFBrick.sqlite" ""
+  StrCmp $0 "" +2 0
+  WriteRegStr HKCU "Software\Classes\PDFBrick.sqlite\DefaultIcon" "" '"$INSTDIR\filetypes\db.ico",0'
+  ReadRegStr $0 HKCU "Software\Classes\PDFBrick.sqlite3" ""
+  StrCmp $0 "" +2 0
+  WriteRegStr HKCU "Software\Classes\PDFBrick.sqlite3\DefaultIcon" "" '"$INSTDIR\filetypes\db.ico",0'
+  ReadRegStr $0 HKCU "Software\Classes\PDFBrick.db3" ""
+  StrCmp $0 "" +2 0
+  WriteRegStr HKCU "Software\Classes\PDFBrick.db3\DefaultIcon" "" '"$INSTDIR\filetypes\db.ico",0'
+  ReadRegStr $0 HKCU "Software\Classes\PDFBrick.brick" ""
+  StrCmp $0 "" +2 0
+  WriteRegStr HKCU "Software\Classes\PDFBrick.brick\DefaultIcon" "" '"$INSTDIR\filetypes\brick.ico",0'
   Pop $0
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 !macroend
@@ -152,7 +174,7 @@ Var PdfbrickCardWnd
   ; PDFBrick as a PDF reader (Open with, Default apps)
   DeleteRegValue HKCU "Software\Classes\.pdf\OpenWithProgids" "PDFBrick.pdf"
   DeleteRegKey HKCU "Software\Classes\PDFBrick.pdf"
-  ; Word, PowerPoint and Excel files (BACKUP_OPENS in src-tauri/src/files.rs; checked by the_uninstaller_removes_every_open_with_entry)
+  ; Word, PowerPoint, Excel, CSV, Markdown, SQLite and project files (BACKUP_OPENS in src-tauri/src/files.rs; checked by the_uninstaller_removes_every_open_with_entry)
   DeleteRegValue HKCU "Software\Classes\.docx\OpenWithProgids" "PDFBrick.docx"
   DeleteRegKey HKCU "Software\Classes\PDFBrick.docx"
   DeleteRegValue HKCU "Software\Classes\.pptx\OpenWithProgids" "PDFBrick.pptx"
@@ -161,6 +183,20 @@ Var PdfbrickCardWnd
   DeleteRegKey HKCU "Software\Classes\PDFBrick.xlsx"
   DeleteRegValue HKCU "Software\Classes\.xlsm\OpenWithProgids" "PDFBrick.xlsm"
   DeleteRegKey HKCU "Software\Classes\PDFBrick.xlsm"
+  DeleteRegValue HKCU "Software\Classes\.csv\OpenWithProgids" "PDFBrick.csv"
+  DeleteRegKey HKCU "Software\Classes\PDFBrick.csv"
+  DeleteRegValue HKCU "Software\Classes\.md\OpenWithProgids" "PDFBrick.md"
+  DeleteRegKey HKCU "Software\Classes\PDFBrick.md"
+  DeleteRegValue HKCU "Software\Classes\.sqlite\OpenWithProgids" "PDFBrick.sqlite"
+  DeleteRegKey HKCU "Software\Classes\PDFBrick.sqlite"
+  DeleteRegValue HKCU "Software\Classes\.sqlite3\OpenWithProgids" "PDFBrick.sqlite3"
+  DeleteRegKey HKCU "Software\Classes\PDFBrick.sqlite3"
+  DeleteRegValue HKCU "Software\Classes\.db3\OpenWithProgids" "PDFBrick.db3"
+  DeleteRegKey HKCU "Software\Classes\PDFBrick.db3"
+  DeleteRegValue HKCU "Software\Classes\.brick\OpenWithProgids" "PDFBrick.brick"
+  DeleteRegKey HKCU "Software\Classes\PDFBrick.brick"
+  ; .brick is PDFBrick's own kind of file: its default goes with it
+  DeleteRegValue HKCU "Software\Classes\.brick" ""
   DeleteRegValue HKCU "Software\RegisteredApplications" "PDFBrick"
   DeleteRegKey HKCU "Software\PDFBrick\Capabilities"
   DeleteRegKey /ifempty HKCU "Software\PDFBrick"

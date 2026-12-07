@@ -1,4 +1,4 @@
-import { state, controller, refresh, onRefresh, unsavedElsewhere, studioUnsaved, shownName, type Workspace } from './state';
+import { state, controller, refresh, onRefresh, unsavedElsewhere, studioUnsaved, shownName, decks, writes, type Workspace } from './state';
 import { esc, $, readFiles, toast } from './dom';
 import { icons } from '../ui/icons';
 import { saveShortcut } from './save-keys';
@@ -508,10 +508,31 @@ function windowTitle() {
   const d = state.atStart ? null : controller.list().find(x => x.id === state.activeDoc);
   /* a sheet with unsaved changes gets the dot too (Sheets lists them for the close warning; Story keeps no such state) */
   const studioDirty = !!studio?.closest('.sheetapp') && studioUnsaved.of(studio);
+  taskIcon(studio ? (studio.closest('.sheetapp') ? 'xls' : 'app') : state.workspace === 'database' && !state.atStart ? 'db' : d ? kindOf(d) : 'app');
   const title = studio ? `${studioDirty ? '• ' : ''}${studio.value.trim() || studio.closest('[aria-label]')?.getAttribute('aria-label') || ''} - PDFBrick` : d ? `${controller.isDirty(d.id) || drawings.isDirty(d.id) ? '• ' : ''}${shownName(d)} - PDFBrick` : 'PDFBrick';
   if (document.title === title) return;
   document.title = title;
   if ('__TAURI_INTERNALS__' in window) void import('@tauri-apps/api/window').then(w => w.getCurrentWindow().setTitle(title)).catch(() => { /* an older app without the permission */ });
+}
+
+/** The kind of file a tab holds, for the window's icon: what it was made as here, else its name's ending. */
+function kindOf(d: { id: string; name: string }): string {
+  const n = shownName(d).toLowerCase();
+  if (writes.has(d.id) || /\.(docx?|odt|rtf)$/.test(n)) return 'doc';
+  if (decks.has(d.id) || /\.(pptx?|odp)$/.test(n)) return 'ppt';
+  if (/\.(xlsx|xlsm|xls|ods)$/.test(n)) return 'xls';
+  if (/\.(csv|tsv)$/.test(n)) return 'csv';
+  if (/\.(md|markdown)$/.test(n)) return 'md';
+  if (/\.(html?|mhtml?)$/.test(n)) return 'html';
+  return 'pdf';
+}
+/** The taskbar shows the kind of file this window holds (the logo on the start screen); asked of the app only when
+ *  it changes. */
+let shownIcon = '';
+function taskIcon(kind: string) {
+  if (kind === shownIcon || !('__TAURI_INTERNALS__' in window)) return;
+  shownIcon = kind;
+  void import('@tauri-apps/api/core').then(c => c.invoke('set_task_icon', { kind })).catch(() => { /* an older app: the logo stays */ });
 }
 
 const when = (at: number) => dateTime(at);

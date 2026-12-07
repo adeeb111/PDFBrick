@@ -100,7 +100,9 @@ function setUp(page: DPage, paper: 'a4' | 'letter', margin: number | undefined, 
 export async function newDocument(paper: 'a4' | 'letter' = regionPaper(), html?: string, name = 'Document.pdf', margin?: number, landscape = false, numbers = false, shown?: string, hf?: HFSet, notes?: DNoteText[], track?: boolean, comments?: DComment[], sides?: [number, number, number], more?: Sectioned) {
   const b = blankDocument(paper, html, landscape);
   setUp(b.page, paper, margin, landscape, numbers, hf, notes, track, comments, sides, more);
-  return openWithDrawings(name, await b.pdf, new Map([[0, b.page]]), 'edit', shown);
+  const id = await openWithDrawings(name, await b.pdf, new Map([[0, b.page]]), 'edit', shown);
+  if (id) (await import('../app/state')).writes.add(id);
+  return id;
 }
 
 export async function newPresentation(slides?: DPage[], size = { w: 960, h: 540 }, name = 'Presentation.pdf', shown?: string) {
