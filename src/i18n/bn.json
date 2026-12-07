@@ -8798,5 +8798,8 @@
   "{n} place changed since this list was made, so it was left as it is.|{n} places changed since this list was made, so they were left as they are.": {
     "one": "এই তালিকা তৈরির পর {n}টি জায়গা বদলেছে, তাই যেমন আছে তেমনই রাখা হয়েছে।",
     "other": "এই তালিকা তৈরির পর {n}টি জায়গা বদলেছে, তাই যেমন আছে তেমনই রাখা হয়েছে।"
-  }
+  },
+  "Create": "তৈরি করো",
+  "From this phone": "এই ফোন থেকে",
+  "Main": "প্রধান"
 }

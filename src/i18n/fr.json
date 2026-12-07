@@ -9348,5 +9348,8 @@
     "one": "{n} endroit a changé depuis cette liste et reste donc tel quel.",
     "many": "{n} endroits ont changé depuis cette liste et restent donc tels quels.",
     "other": "{n} endroits ont changé depuis cette liste et restent donc tels quels."
-  }
+  },
+  "Create": "Créer",
+  "From this phone": "Depuis ce téléphone",
+  "Main": "Principal"
 }

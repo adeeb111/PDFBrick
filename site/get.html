@@ -23,8 +23,8 @@
 /* no grey flash over what is tapped on phones; buttons have their own pressed look */
 html { -webkit-tap-highlight-color: transparent; }
 @font-face { font-family: Archivo; src: url(assets/archivo.woff2) format('woff2'); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
-:root { --paper: #FFFFFF; --mortar: #F2F2F7; --line: #E5E5EA; --ink: #1D1D1F; --ink-2: #6E6E73; --brick: #A6321F; --brick-dark: #84271A; --brick-text: #A6321F; --tint: #F6E9E4; --ease-out: cubic-bezier(0.23, 1, 0.32, 1); color-scheme: light; }
-:root[data-theme="dark"] { --paper: #0E0E10; --mortar: #1C1C1E; --line: #2C2C2E; --ink: #F5F5F7; --ink-2: #A1A1A6; --brick: #B8432C; --brick-dark: #A6321F; --brick-text: #F0A38F; --tint: #3A2621; color-scheme: dark; }
+:root { --paper: #FFFFFF; --mortar: #F2F2F7; --line: #E5E5EA; --ink: #1D1D1F; --ink-2: #6E6E73; --brick: #1B1C1F; --brick-dark: #33353B; --brick-text: #2457C5; --on-brick: #FFFFFF; --tint: #ECEDEF; --ease-out: cubic-bezier(0.23, 1, 0.32, 1); color-scheme: light; }
+:root[data-theme="dark"] { --paper: #0E0E10; --mortar: #1C1C1E; --line: #2C2C2E; --ink: #F5F5F7; --ink-2: #A1A1A6; --brick: #ECEDEF; --brick-dark: #FFFFFF; --brick-text: #7FA6F5; --on-brick: #1B1C1F; --tint: #2E3035; color-scheme: dark; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--paper); color: var(--ink); font: 400 1.0625rem/1.6 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", Inter, system-ui, sans-serif; }
 main { max-width: 34rem; margin: 0 auto; padding: 24px 20px 56px; display: grid; gap: 16px; }
@@ -36,7 +36,7 @@ h1 { font-size: clamp(1.9rem, 7vw, 2.5rem); letter-spacing: -0.03em; line-height
 p { margin: 0; color: var(--ink-2); }
 a { color: var(--brick-text); text-underline-offset: 3px; }
 :focus-visible { outline: 2px solid var(--brick-text); outline-offset: 2px; }
-.big { display: block; padding: 18px; border-radius: 14px; background: var(--brick); color: #FFF; font-weight: 700; font-size: 1.15rem; text-align: center; text-decoration: none; }
+.big { display: block; padding: 18px; border-radius: 14px; background: var(--brick); color: var(--on-brick, #FFF); font-weight: 700; font-size: 1.15rem; text-align: center; text-decoration: none; }
 .big:active { transform: scale(0.98); }
 .sendlist { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .sendlist button, .sendlist a { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 60px; padding: 10px 14px; border: 0; border-radius: 14px; background: var(--mortar); color: var(--ink); font: inherit; text-align: left; text-decoration: none; cursor: pointer; transition: transform 160ms var(--ease-out); }
