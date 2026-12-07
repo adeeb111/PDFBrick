@@ -77,7 +77,25 @@ export function linkRoute(p: DPage, l: DLink, ctx?: RouteCtx): Route | null {
     const inside = r.pts.every(q => q.x > area.left + 24 && q.x < area.right - 24 && q.y > area.top + 24 && q.y < area.bottom - 24);
     return inside ? r : elbowRoute(A, B, l, c.rects.filter(not));
   }
-  return straightRoute(A, B, l);
+  const r = straightRoute(A, B, l);
+  /* a straight line never runs under a third box (TopoDraw's dodge, hunt T2-007): it bends, the least that clears
+     every box, and gets its straight shape back when the boxes move away. Lines pinned to ports are left as drawn */
+  if (l.ja || l.jb || l.radio || styled(l).curved) return r;
+  const c = ctx ?? routeCtx(p), a = r.pts[0], z = r.pts[1];
+  const area = { left: Math.min(a.x, z.x) - 4, right: Math.max(a.x, z.x) + 4, top: Math.min(a.y, z.y) - 4, bottom: Math.max(a.y, z.y) + 4 };
+  const others = nearRects(c, area).filter(o => o.id !== A.id && o.id !== B.id && o.right > area.left && o.left < area.right && o.bottom > area.top && o.top < area.bottom);
+  if (!others.length) return r;
+  const hits = (pts: Pt[]) => others.filter(o => pts.some(q => q.x > o.left && q.x < o.right && q.y > o.top && q.y < o.bottom)).length;
+  const line = Array.from({ length: 31 }, (_, i) => ({ x: a.x + (z.x - a.x) * i / 30, y: a.y + (z.y - a.y) * i / 30 }));
+  if (!hits(line)) return r;
+  const L = Math.hypot(z.x - a.x, z.y - a.y) || 1, nx = -(z.y - a.y) / L, ny = (z.x - a.x) / L;
+  const curve = (k: number) => { const v = { x: (a.x + z.x) / 2 + nx * k * L, y: (a.y + z.y) / 2 + ny * k * L }; return Array.from({ length: 31 }, (_, i) => { const t = i / 30, u = 1 - t; return { x: u * u * a.x + 2 * t * u * v.x + t * t * z.x, y: u * u * a.y + 2 * t * u * v.y + t * t * z.y }; }); };
+  let best: Pt[] | null = null, bestN = hits(line);
+  for (const g of [0.12, 0.18, 0.25, 0.33, 0.42, 0.52, 0.65]) {
+    for (const side of [1, -1]) { const pts = curve(g * side), n = hits(pts); if (n < bestN) { best = pts; bestN = n; } }
+    if (best && !bestN) break;
+  }
+  return best ? { pts: best, mid: best[15], axis: null } : r;
 }
 
 type FontName = Parameters<typeof StandardFontEmbedder.for>[0];
@@ -188,7 +206,9 @@ function labelPrim(p: DPage, l: DLink, pts: Pt[], mid: Pt, placed: { x1: number;
   const w = textWidth(s, 10, false);
   const hit = (q: { x1: number; y1: number; x2: number; y2: number }) => placed.some(o => o.x1 < q.x2 && o.x2 > q.x1 && o.y1 < q.y2 && o.y2 > q.y1) ||
     p.boxes.some(b => b.x - b.w / 2 < q.x2 && b.x + b.w / 2 > q.x1 && b.y - b.h / 2 < q.y2 && b.y + b.h / 2 + (b.icon ? (b.fs || 10) * 1.4 : 0) > q.y1);
-  const spots = [mid.y - 5, mid.y + 13, mid.y - 17, mid.y + 25].map(y => ({ y, r: { x1: mid.x - w / 2, y1: y - 8, x2: mid.x + w / 2, y2: y + 2 } }));
+  /* a line bowed downwards keeps its words under the bow, so two bowed lines between the same boxes never share a spot */
+  const cy = (pts[0].y + pts[pts.length - 1].y) / 2, down = mid.y > cy + 1;
+  const spots = (down ? [mid.y + 13, mid.y + 25, mid.y - 5, mid.y - 17] : [mid.y - 5, mid.y - 17, mid.y + 13, mid.y + 25]).map(y => ({ y, r: { x1: mid.x - w / 2, y1: y - 8, x2: mid.x + w / 2, y2: y + 2 } }));
   const at = spots.find(c => !hit(c.r)) ?? spots[0];
   placed.push(at.r);
   return { t: 'text', id: l.id, x: mid.x, y: at.y, s, size: 10, color, anchor: 'middle' };
@@ -196,7 +216,17 @@ function labelPrim(p: DPage, l: DLink, pts: Pt[], mid: Pt, placed: { x1: number;
 
 /** A footer's date kept up to date. */
 const today = (html: string) => html.replace(/(<span\b[^>]*data-field="datetime1"[^>]*>)[^<]*(?=<)/, (_w, a) => a + new Date().toLocaleDateString(locale()));
+/** The page without its hidden items (Arrange ▸ Hide): they are not drawn, printed or exported; a hidden box takes its
+ *  lines with it. The page itself when nothing is hidden. */
+export function withoutHidden(p: DPage): DPage {
+  if (!hasHidden(p)) return p;
+  const gone = new Set([...p.boxes, ...p.texts, ...p.notes, ...p.links, ...p.ink, ...(p.tables ?? []), ...(p.pics ?? []), ...(p.frames ?? [])].filter(x => (x as { hide?: boolean }).hide).map(x => x.id));
+  return { ...p, boxes: p.boxes.filter(x => !gone.has(x.id)), texts: p.texts.filter(x => !gone.has(x.id)), notes: p.notes.filter(x => !gone.has(x.id)), links: p.links.filter(x => !gone.has(x.id) && !gone.has(x.a) && !gone.has(x.b)), ink: p.ink.filter(x => !gone.has(x.id)), tables: (p.tables ?? []).filter(x => !gone.has(x.id)), pics: (p.pics ?? []).filter(x => !gone.has(x.id)), frames: (p.frames ?? []).filter(x => !gone.has(x.id)) };
+}
+const hasHidden = (p: DPage) => [p.boxes, p.texts, p.notes, p.links, p.ink, p.tables ?? [], p.pics ?? [], p.frames ?? []].some(l => (l as { hide?: boolean }[]).some(x => x.hide));
+
 export function toPrims(p: DPage, opts: { notes?: boolean; drawing?: boolean } = {}): Prim[] {
+  p = withoutHidden(p);
   const showNotes = opts.notes !== false, showDrawing = opts.drawing !== false, ink = pageInk(p), soft = ink === INK ? '#3F4652' : ink;
   const out: Prim[] = [];
   const on = (layer?: string) => (layer === 'notes' ? showNotes : showDrawing);
@@ -260,7 +290,12 @@ export function toPrims(p: DPage, opts: { notes?: boolean; drawing?: boolean } =
   for (const f of p.frames || []) if (on(f.layer)) out.push({ t: 'frame', id: f.id, x: f.x, y: f.y, w: f.w, h: f.h, html: f.id.startsWith('FT:d') ? today(f.html) : f.html, border: f.border, fill: f.fill });
   for (const t of p.texts) if (on(t.layer)) t.text.split('\n').forEach((s, i) => out.push({ t: 'text', id: t.id, x: t.x, y: t.y + i * (t.size || 12) * 1.3, s, size: t.size || 12, color: t.color || ink, bold: t.b, anchor: 'start', mono: t.mono }));
   if (showDrawing && p.legend) out.push(...legendPrims(p, p.legend));
-  for (const k of p.ink) if (k.kind !== 'hl' && on(k.layer)) out.push({ t: 'poly', id: k.id, pts: k.pts.map(q => ({ x: q[0], y: q[1] })), stroke: k.col, sw: avgW(k.pts) * (k.kind === 'marker' ? 2 : 1), smooth: !k.straight, arrowEnd: k.kind === 'arrow', ...(k.dash ? { dash: k.dash } : {}), ...(k.fill ? { fill: k.fill } : {}) });
+  for (const k of p.ink) if (k.kind !== 'hl' && on(k.layer)) {
+    /* a pen stroke whose width follows the pen's pressure is drawn as its own outline, so it looks as it was drawn */
+    const shape = k.kind === 'pen' && !k.straight && !k.dash && !k.fill ? outline(k.pts) : null;
+    if (shape) { out.push({ t: 'poly', id: k.id, pts: shape, stroke: k.col, sw: 0.4, fill: k.col }); continue; }
+    out.push({ t: 'poly', id: k.id, pts: k.pts.map(q => ({ x: q[0], y: q[1] })), stroke: k.col, sw: avgW(k.pts) * (k.kind === 'marker' ? 2 : 1), smooth: !k.straight, arrowEnd: k.kind === 'arrow', ...(k.dash ? { dash: k.dash } : {}), ...(k.fill ? { fill: k.fill } : {}) });
+  }
   if (showNotes) for (const n of p.notes) {
     const lines = wrap(n.text || ' ', 26);
     const h = 16 + lines.length * 14;
@@ -291,6 +326,26 @@ function tablePrims(t: DTable): Prim[] {
     out.push({ t: 'text', id: t.id, x: box.x + 4, y: box.y + rh / 2 + fs * 0.35, s: cell.length > max ? cell.slice(0, max - 1) + '…' : cell, size: fs, color: INK, bold: t.header && r === 0, anchor: 'start' });
   }));
   return out;
+}
+
+/** A stroke whose width changes along it (pen pressure) as the outline of its two sides, smoothed, round at both
+ *  ends; null when its width hardly changes (drawn as a plain line then). */
+export function outline(pts: [number, number, number][]): Pt[] | null {
+  if (pts.length < 4) return null;
+  const ws = pts.map(q => q[2] || 2), lo = Math.min(...ws), hi = Math.max(...ws);
+  if (hi / Math.max(0.1, lo) < 1.25) return null;
+  /* widths eased over neighbours, so the edge does not jitter with the pressure reading */
+  const w = ws.map((_, i) => { let s = 0, n = 0; for (let j = Math.max(0, i - 2); j <= Math.min(ws.length - 1, i + 2); j++) { s += ws[j]; n++; } return s / n; });
+  const left: Pt[] = [], right: Pt[] = [];
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+    const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L, h = w[i] / 2;
+    left.push({ x: pts[i][0] + nx * h, y: pts[i][1] + ny * h }); right.push({ x: pts[i][0] - nx * h, y: pts[i][1] - ny * h });
+  }
+  /* round caps: half circles at each end */
+  const cap = (c: [number, number, number], from: Pt, r: number) => { const a0 = Math.atan2(from.y - c[1], from.x - c[0]); return Array.from({ length: 6 }, (_, k) => { const a = a0 + (Math.PI * (k + 1)) / 7; return { x: c[0] + Math.cos(a) * r, y: c[1] + Math.sin(a) * r }; }); };
+  const end = pts[pts.length - 1], start = pts[0];
+  return [...left, ...cap(end, left[left.length - 1], w[w.length - 1] / 2), ...right.reverse(), ...cap(start, right[right.length - 1], w[0] / 2)];
 }
 
 const avgW = (pts: [number, number, number][]) => (pts.length ? pts.reduce((s, q) => s + (q[2] || 2), 0) / pts.length : 2);

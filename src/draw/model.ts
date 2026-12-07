@@ -13,7 +13,7 @@ export interface DBox {
   color?: string; fill?: string; fs?: number;
   b?: boolean; i?: boolean;
   props?: Record<string, string>;                          /* object fields: interfaces, addresses, part numbers… */
-  lock?: boolean; layer?: 'drawing' | 'notes';
+  lock?: boolean; hide?: boolean; layer?: 'drawing' | 'notes';
   /** Clicking the box goes to this page (1-based): in Present, and as a link in the saved PDF. */
   go?: number;
   /** A device icon (glyphs.ts) drawn in place of the box, its name under it. */
@@ -25,10 +25,12 @@ export interface DBox {
 export interface Origin { file: string; where?: string; at: number }
 /** A Live Brick: this item shows a project workbook's cell or chart and updates with it. */
 export interface LiveRef { book: string; sheet: string; /** the sheet's lasting id (a rename keeps it); older items have only the name */ sheetId?: string; range: { r: number; c: number; r2: number; c2: number }; chart?: { type: 'bar' | 'hbar' | 'stacked' | 'line' | 'area' | 'scatter' | 'pie' | 'histogram'; title: string; w: number; h: number; opts?: { xTitle?: string; yTitle?: string; legend?: 'bottom' | 'top' | 'right' | 'none'; labels?: boolean; trend?: boolean; fmt?: 'general' | 'number' | 'percent' | 'currency' } } }
-export interface DText { id: string; text: string; x: number; y: number; size?: number; color?: string; b?: boolean; mono?: boolean; layer?: 'drawing' | 'notes'; live?: LiveRef; origin?: Origin }
-export interface DNote { id: string; text: string; x: number; y: number }
+export interface DText { id: string; hide?: boolean; text: string; x: number; y: number; size?: number; color?: string; b?: boolean; mono?: boolean; layer?: 'drawing' | 'notes'; live?: LiveRef; origin?: Origin }
+export interface DNote { id: string; text: string; x: number; y: number; hide?: boolean }
 export interface DLink {
-  id: string; a: string; b: string; label?: string; color?: string; width?: number;
+  id: string; a: string; b: string; label?: string; color?: string; width?: number; hide?: boolean;
+  /** a protocol run between the two (TopoDraw's key O): its key, the end that alone runs it, and whether it is down */
+  proto?: string; pend?: 'a' | 'b'; pdown?: boolean;
   dash?: '' | 'dash' | 'dot'; arrow?: '' | 'to' | 'from' | 'both'; curve?: '' | 'elbow';
   em?: number;                                             /* right-angle middle shift */
   ja?: Port; jb?: Port;
@@ -41,15 +43,15 @@ export interface DInk {
   dash?: 'dash' | 'dot';
   fill?: string;                                           /* a closed outline filled (a triangle from Visio) */
   pts: [number, number, number][];                         /* x, y, width */
-  lock?: boolean; layer?: 'drawing' | 'notes';
+  lock?: boolean; hide?: boolean; layer?: 'drawing' | 'notes';
 }
 /** A table (TopoDraw "Add > Table" or a paste from Excel). Top-left placed; widths per column. */
-export interface DTable { id: string; x: number; y: number; cols: number[]; rows: string[][]; header: boolean; fs?: number; lock?: boolean; layer?: 'drawing' | 'notes'; origin?: Origin }
+export interface DTable { id: string; x: number; y: number; cols: number[]; rows: string[][]; header: boolean; fs?: number; lock?: boolean; hide?: boolean; layer?: 'drawing' | 'notes'; origin?: Origin }
 /** A picture (pasted screenshot or imported image / icon). `src` is a PNG or JPEG data URI. */
-export interface DPic { id: string; x: number; y: number; w: number; h: number; src: string; lock?: boolean; layer?: 'drawing' | 'notes'; live?: LiveRef; origin?: Origin; /** the video or sound it stands for: its part in the PowerPoint file (played in Present) */ media?: string }
+export interface DPic { id: string; x: number; y: number; w: number; h: number; src: string; lock?: boolean; hide?: boolean; layer?: 'drawing' | 'notes'; live?: LiveRef; origin?: Origin; /** the video or sound it stands for: its part in the PowerPoint file (played in Present) */ media?: string }
 /** A Word-style text box (Edit workspace). `html` is sanitized rich text; 1 CSS px = 1 pt. */
 export interface DFrame { id: string; x: number; y: number; w: number; h: number; html: string; /** a PowerPoint placeholder it stands for (title, body:1…), kept when saved back */ ph?: string; /** where in the PowerPoint file it was read from: a text of the master or a layout (part#shape id; editing it edits
-   *  the master), a chart (its chart part), or a SmartArt shape whose words can be changed (its drawing part#model id) */ src?: string; /** that master text or chart was changed here (saved into the master; the chart written again) */ mEdit?: boolean; border?: string; fill?: string; lock?: boolean; layer?: 'drawing' | 'notes';
+   *  the master), a chart (its chart part), or a SmartArt shape whose words can be changed (its drawing part#model id) */ src?: string; /** that master text or chart was changed here (saved into the master; the chart written again) */ mEdit?: boolean; border?: string; fill?: string; lock?: boolean; hide?: boolean; layer?: 'drawing' | 'notes';
   /** A Word-style document body: flows over as many pages as it needs (page 0 holds it; margin in pt). */
   flow?: { margin: number; /** the top, right and bottom margins when they differ from the left one (pt) */ sides?: [number, number, number]; numbers?: boolean; paper?: 'a4' | 'letter'; /** the paper turned on its side */ landscape?: boolean; /** page colour (core/page-color.ts) */ bg?: string;
     /** headers and footers (a Word file's, or typed here) */ hf?: HFSet;
@@ -236,7 +238,7 @@ export function sanitizePage(raw: unknown): DPage {
     boxes: boxes.map(b => cleanOrigin(size({ ...colour({ ...b, text: String(b.text ?? ''), shape: (b.shape || 'box') as Shape, go: Number.isInteger(b.go) && b.go! >= 1 ? b.go : undefined }, 'color', 'fill'), ...(b.fill === 'none' ? { fill: 'none' } : {}) }))),
     texts: arr<DText>('texts', x => str(x.id) && num(x.x) && num(x.y)).map(t => cleanOrigin(size(colour({ ...t, text: String(t.text ?? '') }, 'color')))),
     notes: arr<DNote>('notes', x => str(x.id) && num(x.x) && num(x.y)).map(n => ({ ...n, text: String(n.text ?? '') })),
-    links: arr<DLink>('links', x => str(x.id) && ids.has(x.a as string) && ids.has(x.b as string)).map(l => colour({ ...l, lt: l.lt === undefined || (typeof l.lt === 'string' && /^[a-z0-9]{1,8}$/.test(l.lt)) ? l.lt : undefined, ja: port(l.ja), jb: port(l.jb), ...(l.width !== undefined ? { width: clamp(l.width, 0.25, 40) } : {}), ...(l.em !== undefined ? { em: clamp(l.em, -LINK_MAX_SHIFT, LINK_MAX_SHIFT) } : {}) }, 'color')),
+    links: arr<DLink>('links', x => str(x.id) && ids.has(x.a as string) && ids.has(x.b as string)).map(l => (l.proto !== undefined || l.pend !== undefined || l.pdown !== undefined ? { ...l, proto: typeof l.proto === 'string' && /^[a-z-]{2,10}$/.test(l.proto) ? l.proto : undefined, pend: l.pend === 'a' || l.pend === 'b' ? l.pend : undefined, pdown: l.pdown === true ? true : undefined } : l)).map(l => colour({ ...l, lt: l.lt === undefined || (typeof l.lt === 'string' && /^[a-z0-9]{1,8}$/.test(l.lt)) ? l.lt : undefined, ja: port(l.ja), jb: port(l.jb), ...(l.width !== undefined ? { width: clamp(l.width, 0.25, 40) } : {}), ...(l.em !== undefined ? { em: clamp(l.em, -LINK_MAX_SHIFT, LINK_MAX_SHIFT) } : {}) }, 'color')),
     // every row as wide as the column list, so no cell is drawn outside the table
     tables: arr<DTable>('tables', x => str(x.id) && num(x.x) && num(x.y) && Array.isArray(x.rows) && Array.isArray(x.cols) && (x.cols as unknown[]).length > 0).map(t => {
       const cols = t.cols.slice(0, TABLE_MAX_COLS).map(w => (Number.isFinite(w) && w > 0 ? Number(w) : 80));

@@ -29,7 +29,13 @@ export const linkType = (id: string | undefined) => (id ? BY.get(id) : undefined
 export const usedTypes = (p: DPage) => LINK_TYPES.filter(t => p.links.some(l => l.lt === t.id));
 
 /** A link with its type's look applied; a colour the user picked for this one line still wins. */
+/** Protocols drawn between two devices (TopoDraw's key O): their names stay as they are in every language. */
+export const PROTOCOLS: [string, string, string][] = [['isis', 'IS-IS', '#0F766E'], ['ospf', 'OSPF', '#2563EB'], ['bgp', 'BGP', '#4F46E5'], ['ldp', 'LDP', '#7C3AED'], ['rsvp', 'RSVP', '#9333EA'], ['sr', 'SR', '#0E7490'], ['bfd', 'BFD', '#EA580C'], ['lacp', 'LACP', '#65A30D'], ['pim', 'PIM', '#DB2777'], ['vrrp', 'VRRP', '#CA8A04'], ['ptp', 'PTP', '#0891B2'], ['evpn', 'EVPN', '#C026D3'], ['mpls', 'MPLS', '#B45309'], ['macsec', 'MACsec', '#475569'], ['synce', 'Sync-E', '#0D9488']];
+export const protoName = (k: string) => PROTOCOLS.find(x => x[0] === k)?.[1] ?? k;
+
 export function styled(l: DLink): { color?: string; width?: number; dash?: DLink['dash']; double?: boolean; curved?: boolean } {
+  /* a protocol line: its colour (red when down), dotted when both ends run it, dashed when only one does; curved */
+  if (l.proto) return { color: l.color || (l.pdown ? '#DC2626' : PROTOCOLS.find(x => x[0] === l.proto)?.[2] ?? '#64748B'), width: l.width ?? 1.8, dash: l.pend ? 'dash' : 'dot', curved: true };
   const t = linkType(l.lt);
   if (!t) return { color: l.color, width: l.width, dash: l.dash };
   // what the user set on this one line wins over its type's look
