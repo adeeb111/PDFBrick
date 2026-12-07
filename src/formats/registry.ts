@@ -3,7 +3,7 @@
 // the website's format table are all made from this list, so they cannot drift apart. Plain data: no imports, so a
 // script can read it too (scripts/formats.ts writes the website's table from it).
 
-export type Into = 'PDF' | 'Write' | 'Sheets' | 'Slides' | 'Draw' | 'Viewer' | 'Inspect' | 'Project' | 'Web Studio' | 'Code' | 'Research';
+export type Into = 'PDF' | 'Write' | 'Sheets' | 'Slides' | 'Draw' | 'Viewer' | 'Inspect' | 'Project' | 'Web Studio' | 'Code' | 'Research' | 'Database';
 export type Route = 'pdf' | 'office' | 'special' | 'visio' | 'capture' | 'project' | 'picture' | 'more';
 export interface Format {
   id: string;
@@ -72,6 +72,7 @@ export const FORMATS: Format[] = [
   { id: 'raw', name: 'Camera RAW', exts: ['cr2', 'cr3', 'nef', 'nrw', 'arw', 'srf', 'sr2', 'dng', 'orf', 'rw2', 'raf', 'pef', 'srw', '3fr', 'iiq', 'erf', 'kdc', 'mrw', 'x3f'], into: 'Viewer', route: 'special', pack: 'packMedia', what: 'The camera\'s own preview and its details', binary: true },
   { id: 'notebook', name: 'Jupyter notebooks', exts: ['ipynb'], into: 'Write', route: 'special', pack: 'packDev', what: 'Text, code and results as a document; nothing is run', starts: ['{'] },
   { id: 'parquet', name: 'Parquet data', exts: ['parquet'], into: 'Sheets', route: 'special', pack: 'packDev', what: 'The first 20,000 rows', magic: ['50415231'] },
+  { id: 'sqlite', name: 'SQLite databases', exts: ['sqlite', 'sqlite3', 'db3'], into: 'Database', route: 'special', pack: 'packOffice', what: 'Every table, with links between them; saves back as SQLite', magic: ['53514c69746520666f726d6174203300'] },
   { id: 'har', name: 'Browser network logs (HAR)', exts: ['har'], into: 'Sheets', route: 'special', pack: 'packNetwork', what: 'Every request with its timings, and a waterfall drawing', starts: ['{'] },
   { id: 'graph', name: 'Graphs (GraphML, GEXF)', exts: ['graphml', 'gexf'], into: 'Draw', route: 'special', pack: 'packDev', what: 'Nodes and edges laid out as an editable drawing', starts: ['<?xml', '<graphml', '<gexf'] },
 ];
