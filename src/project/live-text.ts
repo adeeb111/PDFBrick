@@ -1,0 +1,71 @@
+/* Live values and charts in text (a Write document, a text box): a number or a chart from a project workbook, kept up
+   to date the same way as the live items on slides and drawings (Live Bricks). In the HTML a live value is Document
+   Fusion's <span data-live="book|sheet id|row|column">value</span>, and a live chart
+   <img data-live="book|sheet id|row|column|last row|last column|kind|width|height" src="…" alt="title">. */
+import type { LiveRef } from '../draw/model';
+import { parseLive } from '../inspect/fusion';
+
+const CHARTS = ['bar', 'hbar', 'stacked', 'line', 'area', 'scatter', 'pie', 'histogram'] as const;
+type ChartKind = typeof CHARTS[number];
+const ID = /^[\w-]{1,60}$/;
+const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
+
+/** The place a live item in text reads (null: not one, or not well formed): one cell (a value), a range (the data a
+ *  finding rests on), or a range drawn as a chart, whose title comes from its alt text. */
+export function readLiveAttr(attr: string | null | undefined, title = ''): LiveRef | null {
+  if (!attr || attr.length > 300) return null;
+  const v = parseLive(attr);
+  if (v) return { book: v.book, sheet: '', sheetId: v.sheetId, range: { r: v.r, c: v.c, r2: v.r, c2: v.c } };
+  const g = /^([\w-]{1,60})\|([\w-]{1,60})\|(\d{1,7})\|(\d{1,5})\|(\d{1,7})\|(\d{1,5})$/.exec(attr);
+  if (g) {
+    const [r, c, r2, c2] = [3, 4, 5, 6].map(i => Number(g[i]));
+    return r2 < r || c2 < c ? null : { book: g[1], sheet: '', sheetId: g[2], range: { r, c, r2, c2 } };
+  }
+  const m = /^([\w-]{1,60})\|([\w-]{1,60})\|(\d{1,7})\|(\d{1,5})\|(\d{1,7})\|(\d{1,5})\|([a-z]{3,9})\|(\d{2,4})\|(\d{2,4})$/.exec(attr);
+  if (!m) return null;
+  const [r, c, r2, c2, w, h] = [3, 4, 5, 6, 8, 9].map(i => Number(m[i]));
+  const type = CHARTS.find(k => k === m[7]);
+  if (!type || r2 < r || c2 < c || w < 40 || h < 40 || w > 4000 || h > 4000) return null;
+  return { book: m[1], sheet: '', sheetId: m[2], range: { r, c, r2, c2 }, chart: { type, title: title.slice(0, 200), w, h } };
+}
+/** The attribute for a place (null when the workbook or sheet has no lasting id to point at). */
+export function liveAttr(ref: LiveRef): string | null {
+  const g = ref.range;
+  if (!ID.test(ref.book) || !ref.sheetId || !ID.test(ref.sheetId)) return null;
+  if (!ref.chart) return g.r === g.r2 && g.c === g.c2 ? `${ref.book}|${ref.sheetId}|${g.r}|${g.c}` : `${ref.book}|${ref.sheetId}|${g.r}|${g.c}|${g.r2}|${g.c2}`;
+  return `${ref.book}|${ref.sheetId}|${g.r}|${g.c}|${g.r2}|${g.c2}|${ref.chart.type}|${Math.round(ref.chart.w)}|${Math.round(ref.chart.h)}`;
+}
+
+/** A live value as it goes into the text. */
+export const liveValueHtml = (attr: string, text: string) => `<span data-live="${esc(attr)}">${esc(text || '—')}</span>`;
+/** A live chart as a paragraph of its own. */
+export const liveChartHtml = (attr: string, src: string, title: string, w: number) => `<p data-style="normal" style="text-align:center"><img data-live="${esc(attr)}" src="${esc(src)}" alt="${esc(title)}" style="width:${Math.round(w * 0.75)}pt;max-width:100%"></p>`;
+
+export interface TextLive { i: number; attr: string; ref: LiveRef; chart: boolean; text: string; src: string }
+const parse = (html: string) => { const tpl = document.createElement('template'); tpl.innerHTML = html; return tpl; };
+const items = (tpl: HTMLTemplateElement) => [...tpl.content.querySelectorAll<HTMLElement>('span[data-live], img[data-live]')];
+
+/** The live values and charts in some text, in order (i: the item's place among them). */
+export function liveInHtml(html: string): TextLive[] {
+  if (!html.includes('data-live')) return [];
+  const out: TextLive[] = [];
+  items(parse(html)).forEach((el, i) => {
+    const attr = el.getAttribute('data-live') ?? '', img = el.tagName === 'IMG';
+    const ref = readLiveAttr(attr, img ? el.getAttribute('alt') ?? '' : '');
+    if (ref && img === !!ref.chart && (img || (ref.range.r === ref.range.r2 && ref.range.c === ref.range.c2))) out.push({ i, attr, ref, chart: img, text: img ? '' : el.textContent ?? '', src: img ? el.getAttribute('src') ?? '' : '' });
+  });
+  return out;
+}
+
+/** The text with new values put in (by each item's place); n: how many changed. Nothing else in the text is touched. */
+export function setLiveInHtml(html: string, vals: Map<number, { text?: string; src?: string }>): { html: string; n: number } {
+  const tpl = parse(html);
+  let n = 0;
+  items(tpl).forEach((el, i) => {
+    const v = vals.get(i); if (!v) return;
+    if (el.tagName === 'IMG') { if (v.src && el.getAttribute('src') !== v.src) { el.setAttribute('src', v.src); n++; } }
+    else if (v.text !== undefined && el.textContent !== v.text) { el.textContent = v.text; n++; }
+  });
+  return n ? { html: tpl.innerHTML, n } : { html, n: 0 };
+}
+export type { ChartKind };

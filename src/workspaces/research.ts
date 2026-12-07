@@ -15,14 +15,16 @@ import type { RefKind } from '../research/ref';
 
 type Filter = 'all' | 'toread' | 'cited' | 'notes';
 type Pane = 'sources' | 'findings' | 'evidence';
-type View = 'findings' | 'compare' | 'map' | 'timeline';
+type View = 'findings' | 'compare' | 'map' | 'timeline' | 'compile';
 interface Clip { id: string; text: string; source: { name: string; page: number; fid?: string } }
 interface Book { fid: string; pages: number; furthest: number }
 
 let root: HTMLElement | null = null;
 let topic = '', filter: Filter = 'all', q = '', pane: Pane = 'findings', reviewing = false, view: View = 'findings', year = 0;
 let sel: { tag: string; finding?: string; ev?: number } | null = null;
-let data: { sources: Source[]; findings: Finding[]; clips: Clip[]; books: Book[]; cited: Map<string, number> } = { sources: [], findings: [], clips: [], books: [], cited: new Map() };
+let data: { sources: Source[]; findings: Finding[]; clips: Clip[]; books: Book[]; cited: Map<string, number>; stale: Set<string> } = { sources: [], findings: [], clips: [], books: [], cited: new Map(), stale: new Set() };
+/* Compile: what was last worked out, the dataset shown, and what a rebuild is doing */
+let compiled: import('../research/compile').Compiled | null = null, compSet = '', compBusy = '', compiling = false;
 const STYLE_KEY = 'pdfbrick.research.style', TOPIC_KEY = 'pdfbrick.research.topic';
 const style = (): StyleId => { try { const v = localStorage.getItem(STYLE_KEY); return STYLES.some(s => s.id === v) ? v as StyleId : 'apa'; } catch { return 'apa'; } };
 const remember = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private window: not remembered */ } };
@@ -40,6 +42,7 @@ const KIND_ICON: Record<RefKind, string> = {
   dataset: '<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
   other: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/>',
 };
+const TABLE = '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/>';
 const OK = '<path d="m5 12 5 5 9-10"/>', WARN = '<path d="M12 3 2 21h20z"/><path d="M12 10v4M12 17h.01"/>', PLUS = '<path d="M12 5v14M5 12h14"/>';
 const kindName = (k?: RefKind) => ({ article: t('Paper'), conference: t('Conference paper'), book: t('Book'), chapter: t('Chapter'), report: t('Report'), standard: t('Standard'), thesis: t('Thesis'), web: t('Web page'), dataset: t('Data'), other: t('Document') })[k ?? 'other'];
 
@@ -77,11 +80,19 @@ async function load() {
   const { all } = await import('../reader/store');
   const [ss, fs, clips, books] = await Promise.all([sources(), findings(), all<Clip>('clips'), all<Book>('books')]);
   const htmls = controller.list().map(d => flowFrame(drawings.allPages(d.id).get(0))?.html ?? '').filter(Boolean);
-  data = { sources: ss, findings: fs, clips, books, cited: citeCounts(htmls) };
+  data = { sources: ss, findings: fs, clips, books, cited: citeCounts(htmls), stale: await staleData(fs) };
   if (sel && !ss.some(s => s.tag === sel!.tag)) sel = null;
   draw();
 }
 
+/** The findings' data links whose cells changed since the finding was last read against them ("finding:link"). */
+async function staleData(fs: Finding[]): Promise<Set<string>> {
+  const out = new Set<string>();
+  if (!fs.some(f => f.data?.length)) return out;
+  const [P, L] = await Promise.all([import('../project/project'), import('../project/live-text')]);
+  for (const f of fs) for (const [k, d] of (f.data ?? []).entries()) { const ref = L.readLiveAttr(d.attr), fp = ref ? await P.liveFingerprint(ref) : null; if (fp && fp !== d.fp) out.add(`${f.id}:${k}`); }
+  return out;
+}
 const inTopic = <T extends { topics: string[] }>(x: T) => !topic || x.topics.includes(topic);
 const topics = () => [...new Set([...data.sources, ...data.findings].flatMap(x => x.topics))].sort((a, b) => a.localeCompare(b));
 const clipsOf = (s: Source) => data.clips.filter(c => (s.fid && c.source.fid === s.fid) || (!!s.file && c.source.name === s.file));
@@ -105,7 +116,7 @@ function drawHead() {
     <label class="rsstyle"><span class="sr-hide">${esc(t('Citation style'))}</span><select data-style aria-label="${esc(t('Citation style'))}">${STYLES.map(s => `<option value="${s.id}"${s.id === style() ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label>
     <button class="secondary press rsadd" data-act="find">${I('<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>')}${esc(t('Find papers'))}</button>
     <button class="secondary press rsadd" data-act="add">${I(PLUS)}${esc(t('Add'))}</button>
-    <button class="primary press" data-act="write">${I('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>')}${esc(t('Write with sources'))}</button>`;
+    <button class="${view === 'compile' ? 'secondary' : 'primary'} press" data-act="write">${I('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>')}${esc(t('Write with sources'))}</button>`;
 }
 
 function drawSources() {
@@ -131,9 +142,9 @@ function drawSources() {
   if (keep) { const i = host.querySelector<HTMLInputElement>('[data-q]')!; i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
 }
 
-const VIEWS = (): [View, string][] => [['findings', t('Findings')], ['compare', t('Compare')], ['map', t('Map')], ['timeline', t('Timeline')]];
+const VIEWS = (): [View, string][] => [['findings', t('Findings')], ['compare', t('Compare')], ['map', t('Map')], ['timeline', t('Timeline')], ['compile', t('Compile')]];
 const viewTabs = () => `<div class="rsseg" role="tablist" aria-label="${esc(t('View'))}">${VIEWS().map(([v, l]) => `<button class="press" role="tab" data-view="${v}" aria-selected="${view === v}">${esc(l)}</button>`).join('')}</div>`;
-function drawMain() { if (view === 'compare') drawCompare(); else if (view === 'map') drawMap(); else if (view === 'timeline') drawTimeline(); else drawFindings(); }
+function drawMain() { if (view === 'compare') drawCompare(); else if (view === 'map') drawMap(); else if (view === 'timeline') drawTimeline(); else if (view === 'compile') drawCompile(); else drawFindings(); drawHead(); }
 
 function drawFindings() {
   const host = root!.querySelector<HTMLElement>('.rsmain')!;
@@ -153,10 +164,84 @@ function drawFindings() {
       return `<article class="rscard ${st}" data-find="${f.id}">
         <p class="rsclaim">${esc(f.text)}</p>
         ${numbersDiffer(f)}<div class="rsevs">${f.ev.map((e, i) => chip(f, e, i)).join('')}<button class="rspill ${f.ev.length ? 'more' : 'need'} press" data-addev="${f.id}">${I(PLUS)}${esc(f.ev.length ? t('Source') : t('Needs a source'))}</button></div>
+        <div class="rsevs">${(f.data ?? []).map((d, k) => { const old = data.stale.has(`${f.id}:${k}`); return `<button class="rspill data${old ? ' warn' : ''} press" data-fdata="${f.id}:${k}" title="${esc(old ? t('The data changed since this finding was last read against it. Read it again, then press to mark it read.') : t('The data this finding rests on. Press to take the link away.'))}">${I(old ? WARN : TABLE)}${esc(d.where)}${old ? ` · ${esc(t('data changed'))}` : ''}</button>`; }).join('')}<button class="rspill more press" data-adddata="${f.id}" title="${esc(t('Tie this finding to cells of a project workbook: when they change, the finding is flagged to read again'))}">${I(PLUS)}${esc(t('Data'))}</button></div>
         <div class="rsfoot">${st === 'disagree' ? `<button class="press" data-settle="${f.id}">${I(OK)}${esc(t('Settled'))}</button>` : ''}<span class="spacer"></span><button class="iconbtn press" data-editfind="${f.id}" aria-label="${esc(t('Edit'))}">${I('<path d="m4 20 4-1L19 8a2.1 2.1 0 0 0-3-3L5 16z"/>')}</button><button class="iconbtn press" data-delfind="${f.id}" aria-label="${esc(t('Delete'))}">${I('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>')}</button></div>
       </article>`;
     }).join('') || (reviewing ? '' : `<p class="hint rsempty">${esc(t('No findings yet. Write what a source shows, then link the source and the page.'))}</p>`)}</div>
     ${fs.length ? `<p class="rslegend"><span><i class="ok"></i>${esc(t('Backed by a source'))}</span><span><i class="disagree"></i>${esc(t('Sources disagree'))}</span><span><i class="needs"></i>${esc(t('Needs a source'))}</span></p>` : ''}`;
+}
+
+/* ---------------------------------------------------------------- Compile */
+const USE_ICON: Record<string, string> = {
+  item: '<rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8"/>', value: '<path d="M5 6h14M5 12h9M5 18h6"/><path d="m15 17 2 2 4-4"/>',
+  chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', claim: '<path d="M7 7h4v4c0 3-2 5-4 6M14 7h4v4c0 3-2 5-4 6"/>',
+  book: KIND_ICON.book, file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>',
+};
+function drawCompile() {
+  const host = root!.querySelector<HTMLElement>('.rsmain')!;
+  const top = `<div class="rstop"><h2>${esc(t('Compile'))}${hintBtn(t("Everything made from the project's data: live values and charts, findings tied to data, and books built from them. When the data changes, Rebuild brings them up to date. Sentences are never rewritten: a finding whose data changed is flagged for you to read again."), t('Compile'))}</h2>${viewTabs()}</div>`;
+  if (!compiled) {
+    host.innerHTML = `${top}<p class="hint rsempty" role="status">${esc(t('Checking what the data feeds…'))}</p>`;
+    if (!compiling) { compiling = true; void import('../research/compile').then(C => C.compile()).then(c => { compiled = c; }).catch(() => { compiled = { project: null, sets: [], uses: [] }; }).finally(() => { compiling = false; if (view === 'compile' && root?.isConnected) drawCompile(); }); }
+    return;
+  }
+  const c = compiled;
+  if (!c.project || !c.sets.length) {
+    host.innerHTML = `${top}<div class="rsempty cpempty">${I(TABLE, 'ico')}<p>${esc(!c.project ? t('Open or start a project to compile: keep a workbook in it (Sheets ▸ Save as ▸ Keep in project), then link its cells.') : t("Nothing uses the project's data yet. In Write, Insert ▸ Live value puts a number or chart in the text; on a finding, + Data ties it to cells."))}</p></div>`;
+    return;
+  }
+  const set = c.sets.find(x => x.key === compSet) ?? c.sets[0];
+  const badge = (st: string) => `<span class="cpst ${st}">${esc(st === 'changed' ? t('Changed') : st === 'broken' ? t('Not found') : t('Up to date'))}</span>`;
+  const act = (u: import('../research/compile').Use) => u.state !== 'changed' ? '' : u.kind === 'claim' ? `<button class="secondary press" data-cclaim="${esc(u.finding!)}">${esc(t('Read, keep'))}</button>` : `<small>${esc(u.kind === 'book' || u.kind === 'file' ? t('rebuild') : t('update'))}</small>`;
+  const what = (u: import('../research/compile').Use) => u.kind === 'value' || (u.kind === 'item' && u.was !== undefined && u.now !== undefined) ? `<span class="cpwas">${u.state === 'changed' && u.now !== undefined ? `<s>${esc(u.was ?? '')}</s> ${esc(u.now)}` : esc(u.was ?? u.label)}</span>` : `<span>${esc(u.label)}</span>`;
+  const plan = { items: 0, books: new Set<string>(), claims: 0 };
+  for (const u of c.uses) if (u.state === 'changed') { if (u.kind === 'claim') plan.claims++; else if (u.kind === 'book') plan.books.add(u.book!); else if (u.kind !== 'file') plan.items++; }
+  const total = plan.items + plan.books.size;
+  host.innerHTML = `${top}
+    <section class="cpsets" aria-label="${esc(t('Data'))}"><h3>${esc(t('Data'))}</h3>${c.sets.map(x => `<button class="cpset press${x === set ? ' on' : ''}" data-cset="${esc(x.key)}" aria-pressed="${x === set}">${I(TABLE)}<span>${esc(x.name)}</span><small>${esc(tn(x.uses.length, '{n} use', '{n} uses'))}</small>${badge(x.state)}</button>`).join('')}</section>
+    <section class="cpuses" aria-label="${esc(t('Uses'))}"><h3>${esc(t('Uses {name}', { name: set.name }))}</h3><ul>${set.uses.map(u => `<li class="cpuse ${u.state}">${I(USE_ICON[u.kind])}<span class="cpwhat">${what(u)}<small>${esc(u.where)}</small></span>${u.docId ? `<button class="iconbtn press" data-copen="${esc(u.docId)}" aria-label="${esc(t('Open'))}">${I('<path d="M14 4h6v6M20 4l-8 8M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>')}</button>` : '<span></span>'}${act(u) || badge(u.state)}</li>`).join('')}</ul></section>
+    <div class="cpfoot" role="status">${compBusy ? `<span class="hint">${esc(compBusy)}</span>` : `<span class="hint">${esc(plan.claims ? tn(plan.claims, '{n} finding to read again', '{n} findings to read again') : total ? '' : t('Everything matches the data.'))}</span>`}
+      <span class="spacer"></span><button class="secondary press cpcheck" data-cact="refresh" aria-label="${esc(t('Check again'))}">${I('<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>')}<span>${esc(t('Check again'))}</span></button>
+      <button class="primary press" data-cact="rebuild"${compBusy ? ' aria-busy="true"' : ''}>${esc(total ? t('Rebuild {n}', { n: total }) : t('Rebuild'))}</button></div>`;
+}
+
+async function rebuildAll() {
+  if (compBusy) return;
+  const C = await import('../research/compile');
+  const c = compiled ?? await C.compile(), plan = C.toRebuild(c);
+  if (!plan.items.length && !plan.books.length) { toast(t('Everything matches the data.')); return; }
+  compBusy = t('Updating values and charts…'); drawCompile();
+  try {
+    const r = await C.rebuild(s => { compBusy = s; if (view === 'compile') drawCompile(); });
+    const { linkedToast } = await import('../app/linked-undo');
+    linkedToast(t('{items}, {files}.', { items: tn(r.items, '{n} value or chart updated', '{n} values and charts updated'), files: tn(r.files, '{n} file made again', '{n} files made again') }), r.steps);
+    if (r.failed.length) toast(t('Not made again: {list}', { list: r.failed.slice(0, 3).join('; ') }), 'bad');
+    refresh('doc');
+  } catch (e) { toast(t('Rebuild stopped: {reason}', { reason: (e as Error).message }), 'bad'); }
+  finally { compBusy = ''; compiled = null; if (root?.isConnected) drawCompile(); }
+}
+
+async function addData(id: string) {
+  const f = data.findings.find(x => x.id === id); if (!f) return;
+  const [{ pickCells }, P] = await Promise.all([import('../project/pick-cells'), import('../project/project')]);
+  const got = await pickCells(t('Tie to data'), false); if (!got) return;
+  const fp = await P.liveFingerprint(got.ref);
+  if (!fp) { toast(t('Those cells could not be read.'), 'bad'); return; }
+  await saveFinding({ ...f, data: [...(f.data ?? []).filter(d => d.attr !== got.attr), { attr: got.attr, fp, where: got.where }].slice(0, 20) });
+  await load();
+}
+async function dataPill(v: string) {
+  const [id, k] = v.split(':'), f = data.findings.find(x => x.id === id), d = f?.data?.[Number(k)];
+  if (!f || !d) return;
+  const { ask } = await import('../app/form');
+  if (data.stale.has(v)) {
+    if (!(await ask(t('Read "{text}" again against {where}. Does it still hold?', { text: f.text.slice(0, 120), where: d.where }), t('It still holds')))) return;
+    const C = await import('../research/compile'); await C.claimChecked(f.id);
+  } else {
+    if (!(await ask(t('Take away the link to {where}?', { where: d.where }), t('Take away')))) return;
+    await saveFinding({ ...f, data: f.data!.filter((_, i) => i !== Number(k)) });
+  }
+  await load();
 }
 
 function drawEvidence() {
@@ -213,7 +298,14 @@ async function onClick(e: Event) {
   const d = el.dataset;
   if (d.pane) { pane = d.pane as Pane; draw(); return; }
   if (d.filter) { filter = d.filter as Filter; drawSources(); return; }
-  if (d.view) { view = d.view as View; drawMain(); return; }
+  if (d.view) { view = d.view as View; if (view === 'compile') compiled = null; drawMain(); return; }
+  if (d.cset !== undefined) { compSet = d.cset; drawCompile(); return; }
+  if (d.cact === 'rebuild') { await rebuildAll(); return; }
+  if (d.cact === 'refresh') { compiled = null; drawCompile(); return; }
+  if (d.copen) { const A = await import('../app/actions'); A.switchDoc(d.copen); state.workspace = 'edit'; refresh('chrome', 'workspace', 'doc'); return; }
+  if (d.cclaim) { const C = await import('../research/compile'); await C.claimChecked(d.cclaim); compiled = null; await load(); return; }
+  if (d.adddata) { await addData(d.adddata); return; }
+  if (d.fdata) { await dataPill(d.fdata); return; }
   if (d.year !== undefined) { year = Number(d.year); filter = 'all'; if (year && matchMedia('(max-width: 760px)').matches) pane = 'sources'; draw(); return; }
   if (d.screen) { await screen(d.screen, d.as as 'in' | 'out' | ''); return; }
   if (d.askq !== undefined) { await editQuestion(d.askq); return; }

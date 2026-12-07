@@ -133,7 +133,10 @@ async function liveValue(ref: LiveRef): Promise<{ text?: string; src?: string } 
   // one item that cannot be worked out (a chart that cannot be drawn) is reported, never stops the others
   try { return await liveValueOf(ref); } catch { broken.add(liveWhere(ref)); return null; }
 }
-async function liveValueOf(ref: LiveRef): Promise<{ text?: string; src?: string } | null> {
+/** The cells a live item reads, as the workbook shows them now (a chart's whole range; a value's one cell), or null when
+ *  they cannot be read (no such workbook or sheet, a range too big). Charts are drawn from these; the Compiler keeps a
+ *  fingerprint of them, so it knows what changed since a book was built or a claim was checked. */
+async function readCells(ref: LiveRef): Promise<string[][] | null> {
   const wb = project?.books.find(b => b.id === ref.book); if (!wb) return null;
   if (ref.range.r < 0 || ref.range.c < 0) { broken.add(liveWhere(ref)); return null; }
   // a sheet that is gone (renamed or deleted) is a broken link: the item keeps its last value and is reported, never
@@ -142,13 +145,18 @@ async function liveValueOf(ref: LiveRef): Promise<{ text?: string; src?: string 
   if (!sheet) { broken.add(`${wb.name} › ${ref.sheet}`); return null; }
   const { Calc, show, cellFmt } = await import('../office/formula');
   const calc = new Calc({ formulas: (sn: string) => formulaCells(wb.book.find(b => b.name === sn)), names: (sn: string) => wb.book.find(b => b.name === sn)?.names, raw: (sn, r, c) => wb.book.find(b => b.name === sn)?.cells.get(key(r, c)) ?? '', extent: (sn: string) => { const sh = wb.book.find(b => b.name === sn); return sh ? used(sh) : { rows: 0, cols: 0 }; }, sheets: () => wb.book.map(b => b.name), text: (sn, r, c) => wb.book.find(b => b.name === sn)?.styles.get(key(r, c))?.fmt === 'text' });
-  const cell = (r: number, c: number) => (sheet.cells.has(key(r, c)) || calc.spilled(sheet.name, r, c) ? show(calc.value(sheet.name, r, c), cellFmt(sheet.cells.get(key(r, c)), sheet.styles.get(key(r, c))?.fmt), sheet.styles.get(key(r, c))?.cur) : '');
-  if (!ref.chart) return { text: cell(ref.range.r, ref.range.c) };
+  const has = (r: number, c: number) => sheet.cells.has(key(r, c)) || calc.spilled(sheet.name, r, c);
+  if (!ref.chart && ref.range.r === ref.range.r2 && ref.range.c === ref.range.c2) { const { r, c } = ref.range; return [[has(r, c) ? show(calc.value(sheet.name, r, c), cellFmt(sheet.cells.get(key(r, c)), sheet.styles.get(key(r, c))?.fmt), sheet.styles.get(key(r, c))?.cur) : '']]; }
   const R = ref.range, size = (R.r2 - R.r + 1) * (R.c2 - R.c + 1);
   if (![R.r, R.r2, R.c, R.c2].every(Number.isInteger) || R.r < 0 || R.c < 0 || size <= 0 || size > MAX_LIVE_CELLS) { broken.add(liveWhere(ref)); return null; }
-  const { chartSvg, chartData, chartPng } = await import('../office/chart');
   const cells: string[][] = [];
-  for (let r = ref.range.r; r <= ref.range.r2; r++) { const row: string[] = []; for (let c = ref.range.c; c <= ref.range.c2; c++) row.push(sheet.cells.has(key(r, c)) || calc.spilled(sheet.name, r, c) ? show(calc.value(sheet.name, r, c), calc.fmtAt(sheet.name, r, c, cellFmt(sheet.cells.get(key(r, c))))) : ''); cells.push(row); }
+  for (let r = R.r; r <= R.r2; r++) { const row: string[] = []; for (let c = R.c; c <= R.c2; c++) row.push(has(r, c) ? show(calc.value(sheet.name, r, c), calc.fmtAt(sheet.name, r, c, cellFmt(sheet.cells.get(key(r, c))))) : ''); cells.push(row); }
+  return cells;
+}
+async function liveValueOf(ref: LiveRef): Promise<{ text?: string; src?: string } | null> {
+  const cells = await readCells(ref); if (!cells) return null;
+  if (!ref.chart) return { text: cells[0][0] };
+  const { chartSvg, chartData, chartPng } = await import('../office/chart');
   const num = (v: string) => (v.trim() !== '' && !isNaN(Number(v.replace(/[,$€£%\s]/g, ''))) ? Number(v.replace(/[,$€£%\s]/g, '')) : null);
   // the same chart drawn from the same values is drawn once (Sources checks every item; a redraw is slow)
   const svg = chartSvg(ref.chart.type, chartData(cells, num), ref.chart.title, ref.chart.w, ref.chart.h, ref.chart.opts);
@@ -156,6 +164,26 @@ async function liveValueOf(ref: LiveRef): Promise<{ text?: string; src?: string 
   if (!src) { src = (await chartPng(svg)).src; drawn.set(svg, src); if (drawn.size > 40) drawn.delete(drawn.keys().next().value!); }
   return { src };
 }
+/** A live item's value now (a cell's text, a chart's picture); null when it cannot be worked out. */
+export async function liveValueFor(ref: LiveRef): Promise<{ text?: string; src?: string } | null> {
+  return project?.books.some(b => b.id === ref.book) ? liveValue(ref) : null;
+}
+/** A short fingerprint of the cells a live item reads now (null: they cannot be read). Two equal fingerprints mean the
+ *  same values, so whatever was made from them is still right. */
+export async function liveFingerprint(ref: LiveRef): Promise<string | null> {
+  let cells: string[][] | null;
+  try { cells = await readCells(ref); } catch { return null; }
+  return cells ? fingerprint(JSON.stringify(cells)) : null;
+}
+/** FNV-1a, 32 bits, as 8 hex digits: enough to tell "changed" from "the same" for one range. */
+export function fingerprint(s: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+/** One key for the place a live item reads (workbook, sheet, range, and chart or value), so two items reading the same
+ *  cells are known as one input. */
+export const liveKey = (ref: LiveRef) => `${ref.book}|${ref.sheetId ?? ref.sheet}|${ref.range.r},${ref.range.c},${ref.range.r2},${ref.range.c2}`;
 
 /** The sheet a live item shows. An item made since sheets have lasting ids is found by its id only: a sheet deleted
  *  and another made with the same name is a different sheet, so the item reports a broken link rather than showing it.
@@ -218,6 +246,8 @@ function liveBanner() {
  *  nothing changes and the count is of items that would. */
 /* the documents the last update changed (one entry a change), for Undo everywhere */
 let liveSteps: string[] = [];
+/** The documents the last update changed (for one Undo everywhere that also covers other changes made with it). */
+export const lastLiveSteps = () => [...liveSteps];
 export async function refreshLive(bookId?: string, apply = true, only?: ReadonlySet<string>): Promise<number> {
   if (apply) liveSteps = [];
   let n = 0;

@@ -321,30 +321,10 @@ async function openChapter(i: number) {
 async function build() {
   if (!book || busy) return;
   busy = true; drawSide();
-  const b = book, w = words(), safe = b.title.replace(/[\\/:*?"<>|]/g, '').slice(0, 80) || 'Book';
   try {
-    const B = await import('../publish/build'), X = await import('../publish/exports'), { keepFile } = await import('../app/native');
-    const { chapters, updated } = B.freshChapters(b);
-    if (updated) await saveBook({ ...b, chapters });
-    let made = 0;
-    const needsPdf = b.outputs.includes('print') || b.outputs.includes('screen');
-    const pdf = needsPdf ? await B.buildPdf(b, chapters, w, b.back.index ? b.terms ?? [] : []) : null;
-    if (pdf && Object.keys(pdf.index).length) await saveBook({ ...b, chapters, index: pdf.index });
-    const withIdx = { ...b, chapters, index: pdf?.index ?? b.index };
-    for (const o of b.outputs) {
-      if (o === 'print' && pdf) { await keepFile(`${safe} (print).pdf`, await B.printMarks(pdf.bytes, b.bleed, b.marks), 'application/pdf'); made++; }
-      if (o === 'screen' && pdf) { await keepFile(`${safe}.pdf`, pdf.bytes, 'application/pdf'); made++; }
-      if (o === 'epub') { await keepFile(`${safe}.epub`, X.epub(withIdx, X.bookParts(withIdx, chapters, w), w), 'application/epub+zip'); made++; }
-      if (o === 'web') { await keepFile(`${safe}.html`, new TextEncoder().encode(X.webPage(withIdx, X.bookParts(withIdx, chapters, w), w)), 'text/html'); made++; }
-      if (o === 'latex') { await keepFile(`${safe} (LaTeX).zip`, X.latex(withIdx, X.bookParts(withIdx, chapters, w)), 'application/zip'); made++; }
-      if (o === 'word') {
-        const A = await import('../publish/assemble'), D = await import('../office/docx-io');
-        const a = A.assemble(b, chapters, w);
-        const [l, top, r, bot] = a.margins;
-        await keepFile(`${safe}.docx`, D.htmlToDocx(await D.picturesForWord(a.html), { w: b.paper.w, h: b.paper.h, margin: l, sides: [top, r, bot], notes: a.notes, sects: a.sects, sources: a.sources, ...(b.front.title || b.front.contents ? { pageFmt: 'lowerRoman' as const } : {}) }, b.title), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
-        made++;
-      }
-    }
+    const { makeBook } = await import('../publish/make');
+    const { made, book: b } = await makeBook(book);
+    if (book?.id === b.id) book = b;
     toast(tn(made, '{n} file made.', '{n} files made.'), 'ok');
   } catch (e) { toast(t('The book could not be built: {reason}', { reason: (e as Error).message }), 'bad'); }
   finally { busy = false; if (root?.isConnected) drawSide(); }

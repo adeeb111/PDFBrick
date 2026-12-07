@@ -7558,5 +7558,64 @@
   },
   "{n} term, pages found when built|{n} terms, pages found when built": {
     "other": "{n} 个词条，生成时查找页码"
+  },
+  "A chart needs more than one cell: type a range like A1:C6.": "图表需要多个单元格：请输入 A1:C6 这样的区域。",
+  "A value or chart from a project workbook, kept up to date": "来自项目工作簿的数值或图表，保持最新",
+  "Built {date}": "生成于 {date}",
+  "Chart: {kind}": "图表：{kind}",
+  "Checking what the data feeds…": "正在检查数据的用处…",
+  "Compile": "编译",
+  "Everything made from the project's data: live values and charts, findings tied to data, and books built from them. When the data changes, Rebuild brings them up to date. Sentences are never rewritten: a finding whose data changed is flagged for you to read again.": "由项目数据生成的一切：实时数值和图表、与数据关联的发现，以及用它们生成的书籍。数据变化时，“重新生成”会将其更新。句子绝不会被改写：数据已变化的发现会被标记，供你重读。",
+  "Everything matches the data.": "一切都与数据一致。",
+  "It still holds": "仍然成立",
+  "Keep a workbook in a project first: in Sheets, Save as › Keep in project. Then its cells can be linked here.": "请先将工作簿保存在项目中：在 Sheets 中，另存为 › 保存在项目中。之后即可在此链接其单元格。",
+  "Link {text} to the data": "将 {text} 链接到数据",
+  "Live value": "实时数值",
+  "Live value or chart": "实时数值或图表",
+  "Live value or chart…": "实时数值或图表…",
+  "Making {name} again…": "正在重新生成 {name}…",
+  "Not made again: {list}": "未能重新生成：{list}",
+  "Nothing uses the project's data yet. In Write, Insert ▸ Live value puts a number or chart in the text; on a finding, + Data ties it to cells.": "还没有内容使用项目数据。在 Write 中，插入 ▸ 实时数值会在正文中放入数字或图表；在发现上，+ 数据会将其与单元格关联。",
+  "Open or start a project to compile: keep a workbook in it (Sheets ▸ Save as ▸ Keep in project), then link its cells.": "打开或新建项目以编译：在其中保存工作簿（Sheets ▸ 另存为 ▸ 保存在项目中），然后链接其单元格。",
+  "Put in": "插入",
+  "Read \"{text}\" again against {where}. Does it still hold?": "对照 {where} 重读“{text}”。它仍然成立吗？",
+  "Read, keep": "已读，保留",
+  "Rebuild": "重新生成",
+  "Rebuild stopped: {reason}": "重新生成已停止：{reason}",
+  "Rebuild {n}": "重新生成 {n} 项",
+  "Take away": "移除",
+  "Take away the link to {where}?": "移除与 {where} 的链接？",
+  "That sheet cannot be linked to yet. Keep the workbook in the project again, then try.": "暂时无法链接该工作表。请再次将工作簿保存到项目中，然后重试。",
+  "The data changed since they were put in": "插入后数据已变化",
+  "The data changed since this finding was last read against it. Read it again, then press to mark it read.": "自上次对照数据阅读此发现以来，数据已变化。请重读，然后按下标记为已读。",
+  "The data this finding rests on. Press to take the link away.": "此发现所依据的数据。按下可移除链接。",
+  "The value (one cell)": "数值（一个单元格）",
+  "Their data changed since they were last read against it": "自上次阅读以来，其数据已变化",
+  "Those cells could not be read.": "无法读取这些单元格。",
+  "Tie this finding to cells of a project workbook: when they change, the finding is flagged to read again": "将此发现关联到项目工作簿的单元格：单元格变化时，此发现会被标记以便重读",
+  "Tie to data": "关联数据",
+  "Type cells like B4, or A1:C6 for a chart.": "请输入 B4 这样的单元格，图表请输入 A1:C6。",
+  "Update {n} live value|Update {n} live values": {
+    "other": "更新 {n} 个实时数值"
+  },
+  "Updating values and charts…": "正在更新数值和图表…",
+  "Uses": "用处",
+  "Uses {name}": "使用 {name} 的内容",
+  "data changed": "数据已变化",
+  "previous": "上一版",
+  "rebuild": "重新生成",
+  "update": "更新",
+  "{items}, {files}.": "{items}，{files}。",
+  "{n} file made again|{n} files made again": {
+    "other": "已重新生成 {n} 个文件"
+  },
+  "{n} finding to read again|{n} findings to read again": {
+    "other": "{n} 个发现需要重读"
+  },
+  "{n} use|{n} uses": {
+    "other": "{n} 处用到"
+  },
+  "{n} value or chart updated|{n} values and charts updated": {
+    "other": "已更新 {n} 个数值和图表"
   }
 }

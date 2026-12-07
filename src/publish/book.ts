@@ -29,7 +29,11 @@ export interface Book {
   style: StyleId; front: { title: boolean; contents: boolean }; back: { refs: boolean; index: boolean };
   chapters: Chapter[]; outputs: OutputId[]; bleed: number; marks: boolean; created: number; updated: number;
   /** the index's terms, and the pages found for them at the last build */ terms?: string[]; index?: Record<string, string>;
+  /** the last build: when, the live data it was made from (each place's key and the fingerprint of its cells then), and
+   *  where each file went (a path in the desktop app, so Rebuild can write the same file again) */
+  built?: Built;
 }
+export interface Built { at: number; data: Record<string, string>; files: Partial<Record<OutputId, string>> }
 
 export function newBook(title: string, layout: LayoutId = 'book'): Book {
   const L = LAYOUTS[layout], now = Date.now();
@@ -40,6 +44,13 @@ export function newBook(title: string, layout: LayoutId = 'book'): Book {
 export function withLayout(b: Book, id: LayoutId): Book { const L = LAYOUTS[id]; return { ...b, layout: id, paper: { ...L.paper }, cols: L.cols, type: { ...L.type } }; }
 
 const num = (v: unknown, lo: number, hi: number, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
+const builtOf = (v: unknown): { built?: Built } => {
+  if (!v || typeof v !== 'object') return {};
+  const x = v as Record<string, unknown>, d = (x.data ?? {}) as Record<string, unknown>, f = (x.files ?? {}) as Record<string, unknown>;
+  const data = Object.fromEntries(Object.entries(d).filter(([k, fp]) => k.length <= 300 && typeof fp === 'string' && /^[0-9a-f]{8}$/.test(fp)).slice(0, 2000)) as Record<string, string>;
+  const files = Object.fromEntries(Object.entries(f).filter(([k, p]) => OUTPUTS.includes(k as OutputId) && typeof p === 'string' && p.length <= 2000)) as Built['files'];
+  return { built: { at: Number(x.at) || 0, data, files } };
+};
 /** A book as read back, checked field by field. */
 export function cleanBook(o: unknown): Book | null {
   if (!o || typeof o !== 'object') return null;
@@ -64,6 +75,7 @@ export function cleanBook(o: unknown): Book | null {
     chapters, outputs: (Array.isArray(x.outputs) ? x.outputs : []).filter((v): v is OutputId => OUTPUTS.includes(v as OutputId)),
     bleed: num(x.bleed, 0, 18, 9), marks: x.marks !== false, created: Number(x.created) || Date.now(), updated: Number(x.updated) || Date.now(),
     ...(Array.isArray(x.terms) ? { terms: (x.terms as unknown[]).filter((v): v is string => typeof v === 'string' && !!v.trim()).map(v => v.trim().slice(0, 80)).slice(0, 2000) } : {}),
+    ...builtOf(x.built),
     ...(x.index && typeof x.index === 'object' ? { index: Object.fromEntries(Object.entries(x.index as Record<string, unknown>).filter(([, v]) => typeof v === 'string').slice(0, 5000)) as Record<string, string> } : {}),
   };
 }
