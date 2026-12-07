@@ -767,12 +767,9 @@ async function showPickable() {
   const pl = $('.picklayer', root)!;
   const lines = await pageLines(baseKey || `${docId()}#base`, state.currentPage);
   /* (a page whose lines will be read by eye: the reader starts loading now, so a click reads at once) */
-  void Promise.all([import('../text/indic-ocr'), import('../text/repair')]).then(([I, R]) => {
-    const broken = I.brokenIndic(lines.filter(l => !l.eye).map(l => l.text));
+  void Promise.all([import('../text/indic-ocr'), import('../text/line-eye')]).then(async ([I, E]) => {
     /* (two languages at most: as many readers as are kept) */
-    const whole = lines.map(l => l.text).join('\n'), langs = new Set<string>();
-    for (const l of lines) { const lang = I.ocrLangOf(l.text, whole); if (lang && langs.size < 2 && ((broken && /[\u0900-\u0DFF]/.test(l.text)) || l.eye || R.needsEye(l.text, l.unmapped))) langs.add(lang); }
-    for (const lang of langs) I.warmReader(lang);
+    for (const lang of [...new Set((await E.linesForEye(lines)).values())].slice(0, 2)) I.warmReader(lang);
   });
   pl.innerHTML = lines.map((l, i) => `<button class="pickline" data-i="${i}" style="left:${l.x - 1}px;top:${l.y - 1}px;width:${l.w + 2}px;height:${l.h + 2}px" title="${esc(t('Click to change this text'))}"></button>`).join('');
   pl.hidden = false;
@@ -791,12 +788,12 @@ async function replaceLine(l: Line, all: Line[] = [l]) {
   const fill = sampleBackground(l), pg = state.currentPage, doc = docId();
   /* text the PDF stores wrongly, that could not be mended (a Bangla page from Word, letters the file cannot name):
      the line is read by eye, as it shows */
-  const I = await import('../text/indic-ocr'), R = await import('../text/repair'), lang = I.ocrLangOf(l.text, all.map(x => x.text).join('\n'));
-  if (lang && ((/[\u0900-\u0DFF]/.test(l.text) && I.brokenIndic(all.filter(x => !x.eye).map(x => x.text))) || l.eye || R.needsEye(l.text, l.unmapped))) {
+  const lang = (await (await import('../text/line-eye')).linesForEye(all)).get(all.indexOf(l));
+  if (lang) {
     toast(t('This PDF stores its text wrongly; reading the line as it shows…'));
     reading = true;
     let read = '';
-    try { read = await readLineByEye(l, lang).catch(() => ''); } finally { reading = false; }
+    try { read = await readLineByEye(l, lang, all).catch(() => ''); } finally { reading = false; }
     /* (another page or document opened meanwhile: nothing is put on it) */
     if (state.currentPage !== pg || docId() !== doc) return;
     if (read) l = { ...l, text: read };
@@ -810,25 +807,10 @@ async function replaceLine(l: Line, all: Line[] = [l]) {
   void id;
 }
 
-/** A line of the page as shown, read by eye (made bigger first, so small letters read well). */
-async function readLineByEye(l: Line, lang: string): Promise<string> {
-  /* (the page drawn sharp for it: about 216 dots an inch) */
-  const img = new Image();
-  try { img.src = await renderer.page(baseKey || `${docId()}#base`, state.currentPage, 3); await img.decode(); } catch { return ''; }
-  if (!img.naturalWidth) return '';
-  const k = img.naturalWidth / pageW, pad = l.h * 0.3;
-  const x = Math.max(0, (l.x - pad) * k), y = Math.max(0, (l.y - pad) * k), w = Math.min(img.naturalWidth - x, (l.w + 2 * pad) * k), h = Math.min(img.naturalHeight - y, (l.h + 2 * pad) * k);
-  /* (letters as high as the language's reader reads best: about 48 pixels) */
-  const I = await import('../text/indic-ocr'), up = Math.max(0.5, Math.min(4, I.letterPx(lang) / Math.max(1, l.h * k)));
-  /* (with a white margin round it, as the reader likes; and the marks of the lines above and below that the crop
-     catches whited out, which it would read into this line's words) */
-  const m = Math.round(l.h * k * up * 0.5), c = document.createElement('canvas'); c.width = Math.round(w * up) + 2 * m; c.height = Math.round(h * up) + 2 * m;
-  const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high';
-  g.drawImage(img, x, y, w, h, m, m, c.width - 2 * m, c.height - 2 * m);
-  const band = { x: 0, y: (l.y * k - y) * up + m, w: c.width, h: l.h * k * up };
-  g.fillRect(0, 0, c.width, Math.max(0, band.y - band.h * 0.08)); g.fillRect(0, band.y + band.h * 1.08, c.width, c.height);
-  const [text] = await I.readBoxes(c, [band], lang, 0, true);
-  return text.trim();
+/** A line of the page as shown, read by eye. */
+async function readLineByEye(l: Line, lang: string, all: Line[]): Promise<string> {
+  const E = await import('../text/line-eye'), img = await E.sharpPage(baseKey || `${docId()}#base`, state.currentPage);
+  return img ? E.readLine(img, pageW, l, lang, all) : '';
 }
 
 function sampleBackground(l: Line): string {

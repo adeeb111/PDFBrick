@@ -7,7 +7,7 @@ export type Req = { id: number; key: string; bytes?: Uint8Array; page: number; c
  *  the top). */
 export type Rule = { x: number; top: number; bottom: number };
 export type PageChars = { w: number; h: number; rot: number; chars: Char[]; rules?: Rule[] } | null;
-export type Char = { u: number; gen: 0 | 1; err: 0 | 1; obj: number; l: number; r: number; b: number; t: number; ox: number; oy: number; size: number; angle: number; font: number };
+export type Char = { u: number; gen: 0 | 1; err: 0 | 1; obj: number; l: number; r: number; b: number; t: number; ox: number; oy: number; size: number; angle: number; font: number; /** a letter of a word settled by its shapes: the page's glyph after that word */ set?: number };
 export type FontRef = { name: string; weight: number; italic: boolean; mono: boolean; color: [number, number, number] };
 
 type Pdfium = Awaited<ReturnType<typeof init>>;

@@ -8,7 +8,7 @@ import { state, renderer, controller } from './state';
 import { toast, esc } from './dom';
 import { pieces, repeatedLines, withoutFurniture } from './aloud-text';
 import { t, tn } from '../i18n/i18n';
-import { pageTextRead } from '../text/page-text';
+import { CAREFUL, pageTextRead } from '../text/page-text';
 
 const RATE = 'pdfbrick.aloud.rate', VOICE = 'pdfbrick.aloud.voice';
 let run: { doc: string; page: number; parts: string[]; at: number; paused: boolean; repeated: Set<string>; resume?: number; chapters: number[]; read: Map<number, string>; rev?: number } | null = null;
@@ -70,7 +70,8 @@ async function readPage() {
     if (r.rev !== controller.current(r.doc).id) r.read.clear();
     const kept = r.read.get(r.page);
     r.read.delete(r.page);
-    const text = kept ?? await pageTextRead(r.doc, r.page).catch(() => '');
+    /* (a line the file stores wrongly is read as it shows, when its page's turn comes) */
+    const text = kept !== undefined && !CAREFUL.test(kept) ? kept : await pageTextRead(r.doc, r.page, true).catch(() => kept ?? '');
     if (run !== r) return;
 
     r.parts = pieces(withoutFurniture(text, r.repeated)); r.at = 0;

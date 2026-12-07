@@ -4,7 +4,7 @@
 // (Chrome draws at three quarters), boxes to a fraction of a point, and each run's font by its own weight and name.
 import type { PdfTextRun } from '@embedpdf/models';
 import type { Char, FontRef, PageChars, Rule } from './text.worker';
-import { plainLetters, mendLines, misplaced, needsEye } from '../text/repair';
+import { plainLetters, mendLines, misplaced, needsEye, drawnOrder, readingOrderOf, mendWord } from '../text/repair';
 
 /** A text run as the page engine gives it, built from the letters: its spaces are the file's (or a word's gap). */
 /** base: the baseline (from the top); spaced: the page writes its own spaces between words. */
@@ -55,7 +55,7 @@ export async function pageLetters(key: string, bytes: Uint8Array, page: number):
   let r = await ask(key, page);
   if (r.error === 'need the file') r = await ask(key, page, bytes);
   if (r.error || !r.page) return null;
-  const fixed = badness(r.page) ? await byFonts(key, bytes, page, r.page).catch(() => null) : null;
+  const fixed = doubtful(r.page) ? await byFonts(key, bytes, page, r.page).catch(() => null) : null;
   return { read: r.page, fonts: r.fonts ?? [], fixed };
 }
 
@@ -63,7 +63,7 @@ export async function pageLetters(key: string, bytes: Uint8Array, page: number):
  *  wrongly, the page turned upright. */
 export async function runsFrom(read: NonNullable<PageChars>, fonts: FontRef[], key: string, bytes: Uint8Array, page: number): Promise<PageRuns> {
   /* (letters the file names wrongly or not at all: named from the fonts themselves, when that reads better) */
-  const fixed = badness(read) ? await byFonts(key, bytes, page, read).catch(() => null) : null;
+  const fixed = doubtful(read) ? await byFonts(key, bytes, page, read).catch(() => null) : null;
   /* (a turned page is read in its own space, where its words stand upright: its size there, unturned) */
   const pc = fixed ?? read, rot = ((pc.rot % 4) + 4) % 4;
   const runs = buildRuns(rot % 2 ? { ...pc, w: pc.h, h: pc.w } : pc, fonts);
@@ -71,10 +71,14 @@ export async function runsFrom(read: NonNullable<PageChars>, fonts: FontRef[], k
   return Object.assign(runs, { rules: pc.rules ?? [], turn: rot ? { rot, w: rot % 2 ? pc.h : pc.w, h: rot % 2 ? pc.w : pc.h } : undefined });
 }
 
+const linesIn = (pc: NonNullable<PageChars>) => pc.chars.map(c => (c.u === 13 || c.u === 10 ? '\n' : String.fromCodePoint(c.u))).join('').split('\n');
+/* whether a page's text is worth checking against its fonts: it looks wrong, or it is in drawing order */
+const doubtful = (pc: NonNullable<PageChars>) => badness(pc) > 0 || drawnOrder(linesIn(pc));
+
 /* how wrong a page's text looks: signs where reading order cannot have them, lines with letters the file cannot
    name or that it names as another alphabet's */
 export function badness(pc: NonNullable<PageChars>): number {
-  const lines = pc.chars.map(c => (c.u === 13 || c.u === 10 ? '\n' : String.fromCodePoint(c.u))).join('').split('\n');
+  const lines = linesIn(pc);
   if (!lines.some(l => JOINED.test(l)) && !pc.chars.some(c => c.err)) return 0;
   const mended = mendLines(lines);
   return misplaced(mended) + mended.filter(l => needsEye(l)).length * 3 + pc.chars.filter(c => c.err).length;
@@ -87,6 +91,9 @@ export async function byFonts(key: string, bytes: Uint8Array, index: number, pc:
   const G = await import('../text/glyph-map');
   const doc = await G.glyphDoc(key, bytes), glyphs = G.pageGlyphs(doc, index);
   if (!glyphs.length) return null;
+  /* first whole words, where they can be known for certain; then the letters still not named */
+  const words = await byWords(pc, glyphs).catch(() => null);
+  if (words) pc = words;
   const fonts = [...new Set(glyphs.map(g => g.font))], letters = new Map(await Promise.all(fonts.map(async f => [f, await G.lettersOfCodes(f)] as const)));
   /* the page's letters and the glyphs walked together, both in drawing order: each glyph takes as many of PDFium's
      letters as the file's table gives it, when the first stands where the glyph does; letters of fonts not followed
@@ -97,6 +104,8 @@ export async function byFonts(key: string, bytes: Uint8Array, index: number, pc:
   for (let i = 0; i < pc.chars.length;) {
     const c = pc.chars[i];
     if (c.gen || !c.obj) { out.push(c); i++; continue; }
+    /* (a word settled already: its letters stay, and the walk goes on after its glyphs) */
+    if (c.set) { out.push(c); gi = c.set; i++; continue; }
     /* (the glyph for this letter: the next one, or one a little further when some were drawn without letters) */
     let k = gi; while (k < glyphs.length && k < gi + 8 && !near(c, glyphs[k])) k++;
     if (k >= glyphs.length || !near(c, glyphs[k])) { out.push(c); i++; continue; }
@@ -115,9 +124,77 @@ export async function byFonts(key: string, bytes: Uint8Array, index: number, pc:
     [...s].forEach((ch, q) => out.push({ ...c, u: ch.codePointAt(0)!, err: 0, l: q ? r : l, r }));
     i = j;
   }
-  if (!changed) return null;
+  if (!changed) return words;
   const next = { ...pc, chars: out };
-  return badness(next) < badness(pc) ? next : null;
+  return badness(next) < badness(pc) ? next : words;
+}
+
+/* scripts whose words are drawn in another order than they are read */
+const REORDERED = /[\u0900-\u0DFF\u1000-\u109F\u1780-\u17FF]/;
+/** A page's words in the Indic scripts, Burmese and Khmer as their fonts prove them (text/prove.ts), put in place of the
+ *  letters the file gives. On a page whose letters are given wrongly (Word with Vrinda or Nirmala UI), a word that
+ *  cannot be proved is taken from the font's own character map when that names every shape in it; else its letters are
+ *  marked as not known, so the line is read by eye. Null when nothing changed. */
+async function byWords(pc: NonNullable<PageChars>, glyphs: import('../text/glyph-map').Glyph[]): Promise<NonNullable<PageChars> | null> {
+  const G = await import('../text/glyph-map'), P = await import('../text/prove'), lines = linesIn(pc);
+  if (!lines.some(l => REORDERED.test(l))) return null;
+  const letters = lines.filter(l => REORDERED.test(l)).join('').length, drawn = drawnOrder(lines), wrong = misplaced(lines) >= Math.max(4, letters / 120) && !drawn;
+  /* each glyph with the letters PDFium gives for it (from, to), both walked in drawing order */
+  const spans: ([number, number] | null)[] = glyphs.map(() => null);
+  let gi = 0;
+  for (let i = 0; i < pc.chars.length;) {
+    const c = pc.chars[i];
+    if (c.gen || !c.obj) { i++; continue; }
+    const at = (g: typeof glyphs[number]) => Math.abs(g.x - c.ox) < 0.6 && Math.abs(g.y - c.oy) < 0.6;
+    let k = gi; while (k < glyphs.length && k < gi + 8 && !at(glyphs[k])) k++;
+    if (k >= glyphs.length || !at(glyphs[k])) { i++; continue; }
+    let j = i + 1, n = 1; const g = glyphs[k];
+    while (j < pc.chars.length && n < g.font.given(g.code)) { if (!pc.chars[j].gen) n++; j++; }
+    spans[k] = [i, j]; gi = k + 1; i = j;
+  }
+  const out: Char[][] = pc.chars.map(c => [c]), until = new Map<unknown, number>();
+  let changed = 0, proved = 0, rest = performance.now();
+  for (let a = 0; a < glyphs.length;) {
+    const f = glyphs[a].font, whole = await G.wholeFont(f), prover = whole ? await P.proverOf(whole) : null, map = await G.lettersOfCodes(f);
+    const blank = (g: typeof glyphs[number]) => map?.get(g.code) === ' ' || !!prover?.space(f.gidOf(g.code));
+    if (blank(glyphs[a])) { a++; continue; }
+    /* (a sign with no width of its own can stand a little past the letter it goes with) */
+    const mark = (g: typeof glyphs[number]) => Math.abs(g.x2 - g.x) < g.size * 0.01;
+    /* a word: glyphs of one font on one line, each where the ones before end, or set back over them (a sign) */
+    let b = a + 1, end = glyphs[a].x2;
+    while (b < glyphs.length && glyphs[b].font === f && !blank(glyphs[b]) && Math.abs(glyphs[b].y - glyphs[a].y) < glyphs[a].size * 0.6 && glyphs[b].x - end < glyphs[a].size * (mark(glyphs[b]) ? 0.6 : 0.14) && glyphs[b].x > end - glyphs[a].size * 1.6) { if (!mark(glyphs[b])) end = Math.max(end, glyphs[b].x2); b++; }
+    const word = glyphs.slice(a, b), at = spans.slice(a, b), got = at.filter((s): s is [number, number] => !!s), set = b; a = b;
+    if (!got.length) continue;
+    const from = got[0][0], to = got[got.length - 1][1], own = pc.chars.slice(from, to).filter(c => !c.gen), had = own.map(c => String.fromCodePoint(c.u)).join('');
+    const named = word.map(g => map?.get(g.code));
+    if (!REORDERED.test(had) && !named.some(s => s && REORDERED.test(s))) continue;
+    /* (Chrome gives a cluster's letters to its first shape, in reading order: nothing to put right) */
+    if (!wrong && got.length < word.length) continue;
+    /* (letters drawn between them that are not this word's, or ones out of order: left as they are) */
+    /* (and where PDFium put a space of its own among one shape's letters, its order is not the drawing's) */
+    if (got.some((s, i) => (i > 0 && s[0] < got[i - 1][1]) || pc.chars.slice(...s).some(c => c.gen)) || pc.chars.slice(from, to).some((c, i) => !c.gen && !got.some(s => from + i >= s[0] && from + i < s[1]))) continue;
+    /* (a long page lets the window go on between words) */
+    if (performance.now() - rest > 40) { await new Promise(r => setTimeout(r)); rest = performance.now(); }
+    /* (so much work for a page and a font, no more) */
+    if (prover && !until.has(prover)) until.set(prover, prover.used() + 120_000);
+    let s = prover?.word(word.map(g => f.gidOf(g.code)), until.get(prover)) ?? null;
+    if (s === null && wrong) {
+      if (named.every(x => x && [...x].length === 1 && !/[\u094D\u09CD\u0A4D\u0ACD\u0B4D\u0BCD\u0C4D\u0CCD\u0D4D\u0DCA\u1039\u17D2]/.test(x))) { const r = readingOrderOf(named.join('')); if (!misplaced([r])) s = r; }
+      if (s === null) { for (let i = from; i < to; i++) if (!pc.chars[i].gen) out[i] = [{ ...pc.chars[i], err: 1, set }]; changed++; continue; }
+    }
+    /* (a page in drawing order: an unproved word as the rest of the page is mended, and still for the eye) */
+    const unsure = s === null && drawn && /\p{M}/u.test(had);
+    if (unsure) s = mendWord(word.map((_g, i) => named[i] ?? (at[i] ? pc.chars.slice(...at[i]!).filter(c => !c.gen).map(c => String.fromCodePoint(c.u)).join('') : '')).join('')); else if (s !== null) proved++;
+    if (unsure && s === had) { for (let i = from; i < to; i++) if (!pc.chars[i].gen) out[i] = [{ ...pc.chars[i], err: 1, set }]; changed++; continue; }
+    if (s === null || !unsure && s.normalize('NFC') === had.normalize('NFC')) continue;
+    changed++;
+    /* the word's letters set out evenly over its place, in the order they are read */
+    const l = Math.min(...own.map(c => c.l)), r = Math.max(...own.map(c => c.r)), lo = Math.min(...own.map(c => c.b)), hi = Math.max(...own.map(c => c.t)), ls = [...s], w = (r - l) / ls.length;
+    for (let i = from; i < to; i++) out[i] = [];
+    out[from] = ls.map((ch, q) => ({ ...own[0], u: ch.codePointAt(0)!, set, err: unsure ? 1 as const : 0 as const, gen: 0 as const, l: l + q * w, r: l + (q + 1) * w, b: lo, t: hi, ox: l + q * w }));
+  }
+  /* (none proved: the page is left to the mending of whole pages) */
+  return changed && (proved || wrong) ? { ...pc, chars: out.flat() } : null;
 }
 
 /* scripts whose letters join into clusters (Indic, Thai, Lao, Myanmar, Khmer, Arabic, Hebrew, Syriac, Thaana; and

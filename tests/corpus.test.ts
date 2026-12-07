@@ -28,7 +28,7 @@ async function linesOfFile(f: string): Promise<string[]> {
   const r = await readPage({ id: 1, key: f, bytes, page: 0 });
   if (!r.page) return ['(no page)'];
   const runs = await runsFrom(r.page, r.fonts, f, bytes, 0);
-  return linesOf(runs).map(l => `${l.eye ? '~' : ''}${norm(l.text)}`);
+  return linesOf(runs).map(l => `${l.eye || (l.unmapped && /[ऀ-෿က-႟ក-៿]/.test(l.text)) ? '~' : ''}${norm(l.text)}`);
 }
 
 describe('reference corpus', () => {

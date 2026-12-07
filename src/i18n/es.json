@@ -7552,5 +7552,6 @@
   "That picture is animated: its first frame is kept here.": "Esa imagen es animada: aquí se guarda su primer fotograma.",
   "A notebook holds at most {n} sections.": "Un cuaderno tiene como máximo {n} secciones.",
   "A notebook holds at most {n} pages. Start another notebook for more.": "Un cuaderno tiene como máximo {n} páginas. Empieza otro cuaderno para añadir más.",
-  "The first {n} are shown. Add a word to find fewer.": "Se muestran las primeras {n}. Añade una palabra para encontrar menos."
+  "The first {n} are shown. Add a word to find fewer.": "Se muestran las primeras {n}. Añade una palabra para encontrar menos.",
+  "This PDF stores its text wrongly; reading the lines as they show…": "Este PDF guarda mal su texto; leyendo las líneas tal como se ven…"
 }

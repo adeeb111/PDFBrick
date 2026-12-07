@@ -46,6 +46,9 @@ const PARTS: [RegExp, string][] = [
   [/ा([ँं]?)े/g, 'ो$1'], [/ा([ँं]?)ै/g, 'ौ$1'],
 ];
 
+/** A vowel sign written as its parts, as the one sign it is. */
+export function joinParts(s: string): string { for (const [re, to] of PARTS) s = s.replace(re, to); return s; }
+
 /** A line in drawing order, put in reading order: each sign drawn first goes after its letter (and its joined letters),
  *  the "r" drawn over a syllable goes before it, and a vowel's parts are made one again. */
 export function readingOrderOf(t: string): string {
@@ -55,7 +58,7 @@ export function readingOrderOf(t: string): string {
   /* (Hindi's ई is drawn as इ with the reph's mark) */
   s = s.replace(/इर्/gu, 'ई');
   s = s.replace(new RegExp(`(${CLUSTER}[\\p{M}]{0,3})${'(' + REPH + ')'}`, 'gu'), '$2$1');
-  for (const [re, to] of PARTS) s = s.replace(re, to);
+  s = joinParts(s);
   /* (a space PDFium puts before a vowel sign that goes on the letter before it) */
   return s.replace(/([ऀ-෿]) +(?=\p{M})/gu, '$1');
 }
@@ -92,6 +95,15 @@ const ALIEN = new RegExp(`${W}[${OTHER}]|[${OTHER}]${W}|${W}[\\p{S}\\uFFFD\\uE00
  *  letter, or shapes it names as letters of another alphabet inside a word. */
 export function needsEye(t: string, unmapped = 0): boolean {
   return unmapped > 0 || ALIEN.test(t) || (t.match(STRAY) ?? []).length > 0 || (t.normalize('NFC').match(SIGN_VIRAMA) ?? []).length > 0;
+}
+
+/** A word of a page in drawing order put in reading order, when it shows that order itself and its place in it can be
+ *  followed; else as it is. */
+export function mendWord(s: string): string {
+  DRAWN_FIRST.lastIndex = 0; RISKY.lastIndex = 0;
+  const on = DRAWN_FIRST.test(s) && !RISKY.test(s), m = on ? readingOrderOf(s) : s;
+  DRAWN_FIRST.lastIndex = 0; RISKY.lastIndex = 0;
+  return misplaced([m]) ? s : m;
 }
 
 /** A page's lines in reading order when they are in drawing order: each line put so when that leaves it sound (no sign
