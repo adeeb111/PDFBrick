@@ -113,14 +113,49 @@
 /* ---------- Edit: Word-style ribbon ---------- */
 .wribbon { height: 98px; display: flex; align-items: stretch; gap: 0; padding: 6px 8px 4px; background: var(--surface); border-bottom: 1px solid var(--line); overflow-x: auto; flex: none; }
 /* the ribbon's tabs (as Word's): one row of groups at a time; a table's, a picture's and a text box's tabs only while one is in use */
-.wtabs { display: flex; gap: 2px; height: 34px; box-sizing: border-box; padding: 4px 10px 0; background: var(--surface); flex: none; overflow-x: auto; scrollbar-width: none; }
-.wtab { border: 0; background: none; color: var(--muted); font: inherit; font-size: 13px; padding: 5px 12px 6px; border-radius: 6px 6px 0 0; cursor: pointer; border-bottom: 2px solid transparent; white-space: nowrap; }
-.wtab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
-.wtab.ctxtab { color: var(--accent); }
+.wtabs { display: flex; gap: 2px; height: 40px; box-sizing: border-box; padding: 0 4px; background: none; flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; align-items: stretch; }
+/* the editor's one row (UI redesign 1.1): Back, Forward and File, the editor's tabs, then More, Plain/Details, Read and search */
+.wtrow { display: flex; align-items: center; gap: 4px; height: 40px; padding: 0 10px; background: var(--surface); border-bottom: 1px solid var(--line); flex: none; }
+.app.onerow > .ribbon { display: none; }
+.wtlead, .wtright { display: flex; align-items: center; gap: 6px; flex: none; }
+.wtright { margin-inline-start: auto; }
+.wtlead .navarrows { margin-inline-end: 2px; }
+.wtright .search { width: 240px; }
+.wsjump { display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 10px; border: 0; border-radius: 6px; background: none; color: var(--text-2); font: inherit; white-space: nowrap; transition: background-color 120ms ease, transform 120ms var(--ease-out); }
+.wsjump:active { background: var(--press); transform: scale(.97); }
+.wtright .menuwrap { position: relative; }
+.wtright .menu { position: absolute; top: calc(100% + 4px); inset-inline-start: 0; z-index: 30; min-width: 180px; padding: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px rgb(0 0 0 / .12); display: flex; flex-direction: column; }
+.wtright .menu[hidden] { display: none; }
+.wtright .menu .mi { text-align: start; height: 32px; padding: 0 10px; border: 0; border-radius: 6px; background: none; color: var(--text); font: inherit; }
+.rowseg { display: inline-flex; padding: 2px; border-radius: 7px; background: var(--track); }
+.rowsegb { height: 24px; padding: 0 10px; border: 0; border-radius: 5px; background: none; color: var(--text-2); font: inherit; font-size: 12px; }
+.rowsegb[aria-pressed="true"] { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgb(0 0 0 / .12); }
+@media (hover: hover) and (pointer: fine) { .wsjump:hover, .wtright .menu .mi:hover { background: var(--hover); } .rowsegb[aria-pressed="false"]:hover { color: var(--text); } }
+.wtab { border: 0; background: none; color: var(--muted); font: inherit; font-size: 13px; padding: 0 10px; border-radius: 0; cursor: pointer; box-shadow: inset 0 -2px 0 transparent; white-space: nowrap; transition: color 120ms ease; }
+.wtab[aria-selected="true"] { color: var(--text); font-weight: 600; box-shadow: inset 0 -2px 0 var(--text); }
+.wtab.ctxtab { color: var(--ink); }
+@media (hover: hover) and (pointer: fine) { .wtab:hover { color: var(--text); } }
 .wtab[hidden] { display: none; }
-.wtab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.wtab:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
 @media (hover: hover) { .wtab:hover { color: var(--text); background: color-mix(in srgb, var(--text) 5%, transparent); } }
 .wribbon .rgroup.offtab, .wribbon.deck .doconly { display: none !important; }
+/* Plain: the ribbon on one line with the everyday buttons only, like a simplified Office ribbon; Details shows the full
+   groups with their names. Nothing here is removed: each hidden button is one click away under Details. */
+.wribbon.plain { height: 44px !important; min-height: 0 !important; padding: 0 8px !important; align-items: center; flex-wrap: nowrap !important; overflow-x: auto !important; }
+.wribbon.plain .rgroup { min-height: 0 !important; }
+.wribbon.plain [data-g="styles"] { display: none; }
+.wtright .readmode { margin: 0; height: 30px; }
+.wribbon.plain .rgroup { flex-direction: row; align-items: center; gap: 2px; padding: 0 8px !important; }
+.wribbon.plain .rlabel { display: none; }
+.wribbon.plain .rrow.big { flex: none; align-items: center; }
+.wribbon.plain .rrow.big .tool { height: 30px !important; min-width: 0; flex-direction: row; gap: 6px; padding: 0 8px !important; }
+.wribbon.plain .rrow.big .tool .ico { width: 16px; height: 16px; }
+.wribbon.plain .gallery { height: auto !important; }
+.wribbon.plain .sty,
+.wribbon.plain :is([data-cmd="grow"], [data-cmd="shrink"], [data-cmd="strike"], [data-cmd="sub"], [data-cmd="sup"], [data-pop="hilite"], [data-cmd="clear"], [data-pop="fontmore"]),
+.wribbon.plain :is([data-pop="numfmt"], [data-cmd="outdent"], [data-cmd="indent"], [data-cmd="justify"], [data-pop="spacing"]),
+.wribbon.plain [data-g="save"] :is([data-cmd="nav"], [data-pop="replace"]),
+.wribbon.plain[data-on="home"] [data-g="insert"] .tool:not([data-pop="table"]):not([data-cmd="picture"]) { display: none; }
 .wribbon .spacer { flex: 0 0 0; } /* groups are packed from the left, as in Office: no gap before Save on a wide window */
 .rgroup { position: relative; display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 0 10px 16px; border-inline-end: 1px solid var(--line); flex: none; }
 .rgroup:last-child { border-inline-end: 0; }
@@ -753,9 +788,9 @@ body { touch-action: pan-x pan-y; }
   .ribbon { overflow-x: auto; scrollbar-width: none; padding: 0 8px; }
   /* search stays: a narrower box, and its results under the pages */
   .ribbon { flex-wrap: wrap; row-gap: 6px; height: auto; min-height: 44px; padding-top: 4px; padding-bottom: 6px; overflow-x: visible; }
-  .ribbon .search { min-width: 0; flex: 1 1 100%; order: 10; margin: 0; }
-  .ribbon .search .count { display: none; }
-  .ribbon [data-act="terminal"] { display: none; }
+  :is(.ribbon, .wtright) .search { min-width: 0; flex: 1 1 100%; order: 10; margin: 0; }
+  :is(.ribbon, .wtright) .search .count { display: none; }
+  :is(.ribbon, .wtright) [data-act="terminal"] { display: none; }
   .toolbar, .wribbon, .rrow { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .thumbs { display: none !important; }
   /* the Draw panel (colours, layers, Put into PDF) and the search results move below the page */
@@ -1275,12 +1310,12 @@ html[data-reading] .viewer { gap: 28px; padding: 24px 0 72px; }
 .viewer.grabbing { cursor: grabbing; }
 .readbar .rzoom .rbtn { padding: 0 6px; }
 .readbar .rzoom .rz { min-width: 52px; justify-content: center; color: var(--text-2); }
-.ribbon .readmode { display: inline-flex; align-items: center; gap: 6px; align-self: center; height: 30px; padding-block: 0 0; padding-inline: 10px 12px; margin-inline-end: 8px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; transition: transform 120ms var(--ease-out), background-color 120ms; }
-.ribbon .readmode:active { transform: scale(0.97); }
+:is(.ribbon, .wtright) .readmode { display: inline-flex; align-items: center; gap: 6px; align-self: center; height: 30px; padding-block: 0 0; padding-inline: 10px 12px; margin-inline-end: 8px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; transition: transform 120ms var(--ease-out), background-color 120ms; }
+:is(.ribbon, .wtright) .readmode:active { transform: scale(0.97); }
 /* the way back to reading from every tab, so it stands out in the accent, as the reading view's Edit button does (issue #1) */
-@media (hover: hover) and (pointer: fine) { .ribbon .readmode:hover { background: var(--hover); } }
-.ribbon .readmode .ico { width: 16px; height: 16px; }
-.ribbon .readmode[hidden] { display: none; }
+@media (hover: hover) and (pointer: fine) { :is(.ribbon, .wtright) .readmode:hover { background: var(--hover); } }
+:is(.ribbon, .wtright) .readmode .ico { width: 16px; height: 16px; }
+:is(.ribbon, .wtright) .readmode[hidden] { display: none; }
 /* the print window: choices on the left, the sheet as it will print on the right */
 .printdlg { width: min(940px, calc(100vw - 32px)); max-width: none; max-height: calc(100vh - 32px); overflow: auto; }
 .printdlg h2 .pname { font-weight: 400; color: var(--muted); margin-inline-start: 6px; }
@@ -2429,13 +2464,13 @@ img.devico, img.myic { object-fit: contain; }
   .titlebar .langwrap, .titlebar .viewwrap, .titlebar .daynight { display: none; }
   .titlebar { flex-wrap: nowrap; }
   .titlebar .filetabs { min-width: 0; overflow-x: auto; scrollbar-width: none; }
-  .ribbon .navarrows, .ribbon .foldtools, .ribbon > .spacer { display: none; }
+  :is(.ribbon, .wtlead) .navarrows, :is(.ribbon, .wtright) .foldtools, .ribbon > .spacer { display: none; }
   .ribbon { flex-wrap: wrap; row-gap: 6px; height: auto; padding-block: 6px; }
   .ribbon .wstabs { flex: 1 1 100%; min-width: 0; overflow-x: auto; scrollbar-width: none; }
-  .ribbon .search { flex: 1 1 0; min-width: 0; order: 2; }
-  .ribbon .readmode { order: 3; }
-  .ribbon .suggestbtn { order: 3; padding-inline: 8px; }
-  .ribbon .suggestbtn .sglabel { display: none; }
+  :is(.ribbon, .wtright) .search { flex: 1 1 0; min-width: 0; order: 2; }
+  :is(.ribbon, .wtright) .readmode { order: 3; }
+  :is(.ribbon, .wtright) .suggestbtn { order: 3; padding-inline: 8px; }
+  :is(.ribbon, .wtright) .suggestbtn .sglabel { display: none; }
   .ribbon > .iconbtn { order: 4; }
 }
 
@@ -3152,4 +3187,11 @@ img.devico, img.myic { object-fit: contain; }
   .vnbody { grid-template-columns: 1fr; grid-template-rows: auto auto; overflow: auto; }
   .vnwrite { border: 0; }
   .vnstyle { grid-template-columns: 1fr; }
+}
+/* the editor's one row on a narrower window: Suggestions, Read and Fold keep their icons (their names stay as labels
+   for screen readers and in the tooltips) and search narrows, so the editor's tabs keep their room */
+@media (max-width: 1280px) {
+  .wtright .suggestbtn .sglabel, .wtright .readmode .rmlabel, .wtright .foldtools span { display: none; }
+  .wtright .search { width: 170px; }
+  .wtright .search .count { display: none; }
 }

@@ -20,6 +20,7 @@ import { replaceInPage, findPattern, wordCount } from '../text/replace';
 import { pageLines, lineCopy, knownFamilies, type Line } from '../text/pdf-lines';
 import * as I from '../office/slide-items';
 import { phoneTop, wirePhoneTop } from '../ui/phonetop';
+import { rowEnds, ribbonPlain, syncRow } from '../app/onerow';
 import { t, tn, currentLang, locale } from '../i18n/i18n';
 
 const PT = 96 / 72;
@@ -64,9 +65,10 @@ export function mountEdit(el: HTMLElement) {
     ['continue', t('Continue writing'), '<path d="M5 12h14M13 6l6 6-6 6"/>'],
     ['facts', t('Check facts'), '<path d="M12 3l7 3v6c0 4.5-3 8-7 9-4-1-7-4.5-7-9V6z"/><path d="m9 12 2 2 4-4"/>'],
   ];
+  const R = rowEnds();
   el.innerHTML = `${phoneTop([['pdf', 'pdf', t('Save as PDF'), t('Stays editable in PDFBrick')], ['word', 'doc', t('Save as Word'), '.docx'], ['ppt', 'slides', t('Save as PowerPoint'), '.pptx']])}
-    <div class="wtabs" role="tablist" aria-label="${esc(t('Ribbon'))}">${([['home', t('Home')], ['insert', t('Insert')], ['layout', t('Layout')], ['review', t('Review')], ['assist', t('Assistant')], ['make', t('Make')], ['table', t('Table')], ['picture', t('Picture')], ['textbox', t('Text box')]] as const).map(([k, l]) => { const ctx = k === 'table' || k === 'picture' || k === 'textbox'; return `<button role="tab" class="wtab${ctx ? ' ctxtab' : ''}" data-tab="${k}" aria-selected="${k === 'home'}" tabindex="${k === 'home' ? 0 : -1}"${ctx ? ' hidden' : ''}>${esc(l)}</button>`; }).join('')}</div>
-    <div class="wribbon" role="toolbar" aria-label="${esc(t('Formatting'))}">
+    <div class="wtrow"><span class="wtlead">${R.lead}</span><div class="wtabs" role="tablist" aria-label="${esc(t('Ribbon'))}">${([['home', t('Home')], ['insert', t('Insert')], ['layout', t('Layout')], ['review', t('Review')], ['assist', t('Assistant')], ['make', t('Make')], ['table', t('Table')], ['picture', t('Picture')], ['textbox', t('Text box')]] as const).map(([k, l]) => { const ctx = k === 'table' || k === 'picture' || k === 'textbox'; return `<button role="tab" class="wtab${ctx ? ' ctxtab' : ''}" data-tab="${k}" aria-selected="${k === 'home'}" tabindex="${k === 'home' ? 0 : -1}"${ctx ? ' hidden' : ''}>${esc(l)}</button>`; }).join('')}</div><span class="wtright">${R.right}</span></div>
+    <div class="wribbon${ribbonPlain() ? ' plain' : ''}" role="toolbar" aria-label="${esc(t('Formatting'))}">
       <div class="rgroup" data-g="font" data-tabs="home">
         <div class="rrow">
           <button class="combo press" data-pop="family" aria-haspopup="listbox" title="${esc(t('Font'))}"><span data-v="family">${esc(t('Font'))}</span>${ic('<path d="m7 10 5 5 5-5"/>')}</button>
@@ -293,6 +295,7 @@ export function mountEdit(el: HTMLElement) {
     </div>
     <div class="pop" hidden></div>`;
   layer = $('.frames', root)!;
+  syncRow(document.body);
   svg = $('svg.ink', root) as unknown as SVGSVGElement;
   // with Track my edits on, typing and deleting in the document's text go in as tracked changes
   { const l = layer; void import('../office/track').then(m => { T = m; m.trackEdits(l, () => !!state.activeDoc && !!flowFrame(drawings.page(docId(), 0))?.flow?.track); }); }

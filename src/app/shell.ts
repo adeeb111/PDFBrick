@@ -147,6 +147,7 @@ export function mountShell(app: HTMLElement) {
   langChip(app);
   wireLayers(app);
   void import('./toolfold').then(m => m.wireToolFold(app.querySelector<HTMLElement>('.app')!));
+  void import('./onerow').then(m => m.wireOneRow(app));
   // the start screen is a place of its own in Back and Forward, beside the workspaces
   void import('./nav').then(m => m.wireNav(p => p === 'start' ? showStart() : goTo(p), () => state.atStart && state.workspace === 'home' ? 'start' : state.workspace, fn => onRefresh(fn)));
   app.addEventListener('click', e => {
