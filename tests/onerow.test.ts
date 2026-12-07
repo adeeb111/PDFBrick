@@ -2,7 +2,7 @@
 // The editor's one row (UI redesign 1.1): the app's Back/Forward, Read and search move into it and come back after.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 vi.hoisted(() => { (globalThis as Record<string, unknown>).Worker ??= class { postMessage() {} addEventListener() {} removeEventListener() {} terminate() {} onmessage = null; }; });
-import { syncRow, ribbonPlain, setRibbonPlain } from '../src/app/onerow';
+import { syncRow, cutTabs, ribbonPlain, setRibbonPlain } from '../src/app/onerow';
 import { state } from '../src/app/state';
 
 const shell = () => {
@@ -33,4 +33,12 @@ describe('the editor row', () => {
     setRibbonPlain(false);
     expect(ribbonPlain()).toBe(false);
   });
+});
+
+it('finds the editor tabs there is no room for, at either end', () => {
+  const row = document.createElement('div');
+  row.innerHTML = '<div class="wtabs"><button class="wtab" data-tab="a"></button><button class="wtab" data-tab="b"></button><button class="wtab" data-tab="c"></button><button class="wtab" data-tab="d" hidden></button></div>';
+  const at = (s: string, left: number, right: number) => { row.querySelector(s)!.getBoundingClientRect = () => ({ left, right }) as DOMRect; };
+  at('.wtabs', 100, 300); at('[data-tab="a"]', 60, 130); at('[data-tab="b"]', 130, 220); at('[data-tab="c"]', 270, 340); at('[data-tab="d"]', 340, 400);
+  expect(cutTabs(row).map(x => x.dataset.tab)).toEqual(['a', 'c']);
 });
