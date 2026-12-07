@@ -1,5 +1,5 @@
-/* pressed: a light brick tint while the finger is down (grey read as switched off, and could stay on iPhone) */
-:root { --press-tint: color-mix(in srgb, var(--accent) 12%, transparent); }
+/* pressed: a soft graphite tint while the finger is down */
+:root { --press-tint: color-mix(in srgb, var(--accent) 10%, transparent); }
 /* PDFBrick on a phone (src/mobile/shell.ts): its own screens over the PC window, which stays mounted underneath for
    the parts that have their own phone layouts. Same palette as the rest of the app. */
 .mob { position: fixed; inset: 0; z-index: 55; display: flex; flex-direction: column; background: var(--bg); color: var(--text); font-size: 15px; }
@@ -173,3 +173,19 @@ body.mobile:has(> .mob[data-screen="viewer"]:not([hidden])) .toasts { bottom: ca
 .fradio { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; color: var(--text); line-height: 1.35; }
 :root .dialog .fradio input[type="radio"] { width: 18px; height: 18px; margin: 1px 0 0; flex: none; accent-color: var(--accent); }
 .fradio:has(input:checked) { border-color: var(--accent); }
+
+/* ---- UI redesign 1.1: a phone app's own layout, not the PC's. Quick actions in a row along the top, a tab bar at the
+   bottom with Create in its middle, within the thumb's reach; sheets for choices. */
+.mb-quick { display: flex; gap: 4px; overflow-x: auto; margin: -4px -16px 18px; padding: 2px 12px; scrollbar-width: none; }
+.mb-quick::-webkit-scrollbar { display: none; }
+.mb-q { flex: none; width: 72px; display: flex; flex-direction: column; align-items: center; gap: 6px; border: 0; background: none; color: var(--text); font: inherit; font-size: 12px; text-align: center; text-decoration: none; line-height: 1.2; }
+.mb-qi { width: 58px; height: 58px; border-radius: 29px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); display: grid; place-items: center; transition: transform 120ms var(--ease-out); }
+.mb-q:active .mb-qi { transform: scale(.94); background: var(--hover); }
+.mb-home { padding-bottom: calc(100px + env(safe-area-inset-bottom)); }
+.mb-tabs { position: fixed; inset-inline: 0; bottom: 0; z-index: 2; display: flex; align-items: flex-start; padding: 4px 6px calc(6px + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--line); }
+.mb-tab { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 50px; padding-top: 6px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 10.5px; }
+.mb-tab[aria-current="page"] { color: var(--text); }
+.mb-tab .ico { width: 24px; height: 24px; }
+.mb-plus { flex: 1; display: flex; justify-content: center; border: 0; background: none; padding-top: 2px; }
+.mb-plus > .ico { width: 52px; height: 52px; padding: 14px; border-radius: 26px; background: var(--accent); stroke: var(--on-accent); stroke-width: 2.2; transition: transform 120ms var(--ease-out); }
+.mb-plus:active > .ico { transform: scale(.94); }

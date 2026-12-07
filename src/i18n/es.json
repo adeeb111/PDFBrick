@@ -9348,5 +9348,8 @@
     "one": "{n} lugar cambió desde que se hizo esta lista, así que se dejó como está.",
     "many": "{n} lugares cambiaron desde que se hizo esta lista, así que se dejaron como están.",
     "other": "{n} lugares cambiaron desde que se hizo esta lista, así que se dejaron como están."
-  }
+  },
+  "Create": "Crear",
+  "From this phone": "Desde este teléfono",
+  "Main": "Principal"
 }

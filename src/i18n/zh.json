@@ -8248,5 +8248,8 @@
   },
   "{n} place changed since this list was made, so it was left as it is.|{n} places changed since this list was made, so they were left as they are.": {
     "other": "自此列表生成后有 {n} 处发生变化，因此保持原样。"
-  }
+  },
+  "Create": "新建",
+  "From this phone": "来自这部手机",
+  "Main": "主要"
 }
