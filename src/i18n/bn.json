@@ -7653,5 +7653,29 @@
     "one": "{n}টি মান হালনাগাদ হয়েছে। Ctrl+Z এটি ফিরিয়ে নেয়।",
     "other": "{n}টি মান হালনাগাদ হয়েছে। Ctrl+Z সেগুলো ফিরিয়ে নেয়।"
   },
-  "{what} of {file}: {value}": "{file}-এর {what}: {value}"
+  "{what} of {file}: {value}": "{file}-এর {what}: {value}",
+  "A simulation: {name} is not changed.": "একটি সিমুলেশন: {name} বদলানো হয়নি।",
+  "Also said elsewhere in the document": "ডকুমেন্টের অন্য জায়গাতেও বলা আছে",
+  "Keep as a document": "ডকুমেন্ট হিসেবে রাখুন",
+  "Keep trying in Sheets": "Sheets-এ চেষ্টা চালিয়ে যান",
+  "Made from {name} on {date}. Not the original: nothing in {name} was changed.": "{date}-এ {name} থেকে তৈরি। এটি মূল নয়: {name}-এর কিছুই বদলানো হয়নি।",
+  "No table with numbers was found in {name}.": "{name}-এ সংখ্যাসহ কোনো টেবিল পাওয়া যায়নি।",
+  "Nothing changed.": "কিছুই বদলায়নি।",
+  "Nothing yet: change a number above.": "এখনো কিছু নেই: ওপরে একটি সংখ্যা বদলান।",
+  "Open a document with a table to try other numbers in it.": "অন্য সংখ্যা চেষ্টা করতে টেবিলসহ একটি ডকুমেন্ট খুলুন।",
+  "Opened in Sheets with its total as a formula: change any number there.|Opened in Sheets with its {n} totals as formulas: change any number there.": {
+    "one": "Sheets-এ খোলা হয়েছে, এর মোট একটি সূত্র হিসেবে: সেখানে যেকোনো সংখ্যা বদলান।",
+    "other": "Sheets-এ খোলা হয়েছে, এর {n}টি মোট সূত্র হিসেবে: সেখানে যেকোনো সংখ্যা বদলান।"
+  },
+  "Simulation": "সিমুলেশন",
+  "Simulation kept as its own document. {name} is as it was.": "সিমুলেশন আলাদা ডকুমেন্ট হিসেবে রাখা হয়েছে। {name} আগের মতোই আছে।",
+  "Simulator": "সিমুলেটর",
+  "Start again": "আবার শুরু করুন",
+  "Table {n} · page {page}": "টেবিল {n} · পাতা {page}",
+  "The document could not be read.": "ডকুমেন্টটি পড়া যায়নি।",
+  "Type over any number. Totals and worked-out cells follow; a total you type over keeps your number.": "যেকোনো সংখ্যার ওপর লিখুন। মোট ও হিসাব করা ঘর সেই অনুযায়ী বদলায়; আপনি যে মোট বদলান তা আপনার সংখ্যাই রাখে।",
+  "What if: {name}": "যদি এমন হয়: {name}",
+  "simulation": "সিমুলেশন",
+  "was {value}": "ছিল {value}",
+  "{row}, {col}": "{row}, {col}"
 }

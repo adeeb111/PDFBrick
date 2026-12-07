@@ -6,7 +6,7 @@ import { drawings } from '../draw/store';
 import { ShError, type AppCmd } from './sh';
 
 type Def = (name: string, usage: string, help: string, cmd: AppCmd) => void;
-const INSPECT = ['detective', 'preflight', 'check', 'across', 'fonts', 'structure', 'size', 'compare', 'files', 'twin', 'collect', 'fusion', 'packets', 'history', 'imports', 'sources'];
+const INSPECT = ['detective', 'preflight', 'check', 'across', 'fonts', 'structure', 'size', 'compare', 'files', 'twin', 'collect', 'fusion', 'simulator', 'packets', 'history', 'imports', 'sources'];
 const OUTPUTS = ['web', 'art', 'sheet', 'slides', 'doc', 'tidy'];
 
 export function registerAppCommands(def: Def, active: () => string) {
