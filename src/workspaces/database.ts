@@ -3,6 +3,7 @@
    Query (find and total without SQL), Duplicates (find and merge), Clean (tidy a field), Report (totals by group, with
    bars). Import CSV, Excel, SQLite, Collect's table or Your files; export SQLite, Excel, or open in Sheets. A Live
    database is kept in the project as a workbook, so its values can be shown in documents and kept up to date. */
+import { toggleMenu } from '../app/menu';
 import { esc, toast } from '../app/dom';
 import { state, refresh, unsavedElsewhere } from '../app/state';
 import { t, tn, locale } from '../i18n/i18n';
@@ -340,10 +341,9 @@ function editCell(td: HTMLElement) {
 /* ---------------------------------------------------------------- events */
 async function onClick(e: Event) {
   const el = e.target as HTMLElement, btn = el.closest<HTMLElement>('button'), d = btn?.dataset ?? {};
-  /* Tools: Query, Report, Duplicates and Clean in one menu (UI redesign 1.1); any other click closes it */
+  /* Tools: Query, Report, Duplicates and Clean in one menu (UI redesign 1.1) */
   const menu = root?.querySelector<HTMLElement>('.dbmenu');
-  if (d.dbtools !== undefined && menu) { const open = menu.hidden; menu.hidden = !open; btn!.setAttribute('aria-expanded', String(open)); if (open) menu.querySelector<HTMLElement>('.mi')?.focus(); return; }
-  if (menu && !menu.hidden) { menu.hidden = true; root?.querySelector('[data-dbtools]')?.setAttribute('aria-expanded', 'false'); }
+  if (d.dbtools !== undefined && menu) { toggleMenu(btn!, menu); return; }
   if (!btn) { const td = el.closest<HTMLElement>('td[data-cell]'); if (td) editCell(td); return; }
   if (d.dbtable) { tableId = d.dbtable; viewId = ''; search = ''; draw(); return; }
   if (d.dbview) { viewId = d.dbview; drawView(); return; }
