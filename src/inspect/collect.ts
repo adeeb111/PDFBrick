@@ -164,3 +164,41 @@ export function table(all: Harvest[], chosen: string[]): Row[] {
   }
   return out;
 }
+
+/** Page furniture that sits beside a number without being a value: "Page 2", a page header's number. */
+const FURNITURE = /^(?:page|p\.|pg\.?|seite|página|pág\.?|صفحة|পৃষ্ঠা|页|第)$/iu;
+
+/** Lines of a page made of exactly a label and an amount, as "Label: amount". A plain small whole number counts only
+ *  beside an amount word (a contents page's "Introduction 1", a header's "Annual Report 2026" are not values); the
+ *  top and bottom of the page (headers, footers) are left out when the page height is known; a label's own colon and
+ *  numbering ("1. Subtotal:") are dropped; a right-to-left line (amount on the left) is read the other way round. */
+export function sideBySide(blocks: { kind: string; x?: number; y?: number; h?: number; spans?: { text: string }[] }[], pageH?: number): string[] {
+  const textOf = (b: { spans: { text: string }[] }) => b.spans.map(s => s.text).join('').trim();
+  const paras = (blocks.filter(b => b.kind === 'para' && b.spans && b.y !== undefined && b.x !== undefined && b.h !== undefined) as { x: number; y: number; h: number; spans: { text: string }[] }[])
+    /* (one wrapped paragraph is not one line) */
+    .filter(b => !textOf(b).includes('\n'))
+    .filter(b => !pageH || (b.y > pageH * 0.07 && b.y + b.h < pageH * 0.93))
+    .sort((p, q) => p.y - q.y);
+  const out: string[] = [];
+  /* lines: pieces whose middles are level (a band, so a slightly lower third piece still joins the line) */
+  const lines: (typeof paras)[] = [];
+  for (const b of paras) {
+    const last = lines[lines.length - 1], mid = b.y + b.h / 2;
+    if (last && last.some(o => Math.abs(o.y + o.h / 2 - mid) < Math.min(o.h, b.h) * 0.5)) last.push(b); else lines.push([b]);
+  }
+  for (const line of lines) {
+    if (line.length !== 2) continue;
+    const [p, q] = [...line].sort((m, n) => m.x - n.x);
+    /* a tall block beside a short one is a paragraph next to a number, not a line */
+    if (Math.max(p.h, q.h) > Math.min(p.h, q.h) * 2.2) continue;
+    let l = textOf(p), r = textOf(q);
+    if (readNumber(l) !== null && readNumber(r) === null) [l, r] = [r, l];
+    l = l.replace(/^(?:\d{1,2}[.)]|\(?[a-z]\)|[•·\-–])\s+/iu, '').replace(/\s*[:：]$/, '').trim();
+    if (!l || /[:：]/.test(l) || l.split(/\s+/).length > 5 || readNumber(l) !== null || readNumber(r) === null || FURNITURE.test(l)) continue;
+    /* a bare small whole number (no sign, separator, decimals, currency or %) only beside an amount word or a number's name (invoice no. 1042) */
+    if (/^[\d০-৯٠-٩]{1,4}$/u.test(r) && !(AMOUNT_HEAD.test(l) || TOTALS.test(l.toLowerCase()) || TOTAL.test(l) || /(?:^|[\s_])(?:number|id)$/.test(keyOf(l)))) continue;
+    out.push(`${l}: ${r}`);
+  }
+  return out;
+}
+
