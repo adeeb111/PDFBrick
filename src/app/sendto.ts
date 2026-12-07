@@ -2,13 +2,16 @@
 // lists only the places that thing can go in PDFBrick, and goes there in one step (live where it can be), so the
 // parts of the app work as one rather than side by side. Keyboard: arrows move, Enter chooses, Esc closes.
 import { esc, toast } from './dom';
-import { state, controller } from './state';
+import { state, controller, decks as DECKS } from './state';
+import * as DRAW from '../draw/store';
 import { t } from '../i18n/i18n';
 
 export type Thing =
   | { kind: 'table'; rows: string[][]; name: string; /** where it is: the Simulator opens it there */ docId?: string; page?: number }
   | { kind: 'picture'; src: string; name: string }
-  | { kind: 'file'; docId: string };
+  | { kind: 'file'; docId: string }
+  /** a page of words: a note, a web page */
+  | { kind: 'html'; html: string; name: string };
 interface Dest { id: string; label: string; hint: string; icon: string; run: () => Promise<void> | void }
 
 const I = {
@@ -55,9 +58,34 @@ export function destinations(x: Thing): Dest[] {
       drawings.change(id, 0, p => { p.pics.push({ id: uid('DP:'), x: 60, y: 60, w: 400, h: 300, src: x.src }); });
     } },
   ];
+  const slides = async (html: string, name: string) => {
+    const C = await import('../office/convert-docs'), { uid } = await import('../draw/model');
+    const parts = C.outline(html, name);
+    if (!parts.length) { toast(t('There are no words to make slides from.'), 'bad'); return; }
+    await (await import('../office/newfile')).newPresentation(C.slidesFrom(parts, name, () => uid('TF:')), undefined, `${name}.pdf`);
+  };
+  if (x.kind === 'html') return [
+    { id: 'doc', label: t('Write document'), hint: t('To finish, print or save as Word'), icon: I.doc, run: async () => { await (await import('../office/newfile')).newDocument(undefined, `<h1>${escH(x.name)}</h1>${x.html}`, `${x.name}.pdf`); } },
+    { id: 'slides', label: t('Slides'), hint: t('A slide a heading, its lines as points'), icon: I.slides, run: () => slides(x.html, x.name) },
+    { id: 'web', label: t('Web page'), hint: t('The same words as a page in Web Studio'), icon: I.web, run: async () => {
+      const { BASE_CSS, LOOK, lookCss } = await import('../web/sections');
+      const src = `<!DOCTYPE html>\n<html lang="en">\n<head>\n  <meta charset="utf-8">\n  <meta name="viewport" content="width=device-width, initial-scale=1">\n  <title>${escH(x.name)}</title>\n  <style>\n${lookCss(LOOK)}\n${BASE_CSS}\n  </style>\n</head>\n<body>\n<main class="site-section"><div class="site-wrap">\n<h1>${escH(x.name)}</h1>\n${x.html}\n</div></main>\n</body>\n</html>\n`;
+      await (await import('../web/studio')).openStudio({ name: `${x.name.replace(/[^\w-]+/g, '-').toLowerCase() || 'page'}.html`, src });
+    } },
+  ];
   /* a whole file */
   const go = async (tab: string) => { if (state.activeDoc !== x.docId) (await import('./actions')).switchDoc(x.docId); await inspect(tab); };
+    const { drawings } = DRAW;
+  const pages = [...drawings.allPages(x.docId).values()];
+  const flow = pages[0]?.frames.find(f => f.flow);
+  const deck = DECKS.has(x.docId);
+  const name = controller.list().find(d => d.id === x.docId)?.name.replace(/\.[^.]+$/, '') ?? t('Document');
   return [
+    ...(flow ? [{ id: 'slides', label: t('Slides from its headings'), hint: t('A slide a heading, its lines as points'), icon: I.slides, run: () => slides(flow.html, name) }] : []),
+    ...(deck ? [{ id: 'handout', label: t('Handout document'), hint: t('Each slide\'s words and speaker notes, to print or send'), icon: I.doc, run: async () => {
+      const C = await import('../office/convert-docs');
+      await (await import('../office/newfile')).newDocument(undefined, C.handout(pages, name, { slide: n => t('Slide {n}', { n }), notes: t('Notes:') }), `${name} (${t('handout')}).pdf`);
+    } }] : []),
     { id: 'check', label: t('Before sending'), hint: t('Totals, dates, references and its tests'), icon: I.check, run: () => go('check') },
     { id: 'sim', label: t('Simulator'), hint: t('Try other numbers in its tables'), icon: I.sim, run: () => go('simulator') },
     { id: 'collect', label: t('Collect and Fusion'), hint: t('Its values, with your other files'), icon: I.collect, run: () => go('collect') },

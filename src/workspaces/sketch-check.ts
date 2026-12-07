@@ -103,7 +103,12 @@ export async function make(what: string, c: SketchCtx, pieces: Piece[], anchor?:
     return;
   }
   if (!real.length) { toast(t('Nothing to convert yet: draw boxes, scribbled lines, an X for a picture, a grid for a table.'), 'bad'); return; }
-  if (what === 'web') { const { openStudio } = await import('../web/studio'); await openStudio({ name: 'sketch.html', src: O.toWeb(real, t, { lang }) }); return; }
+  if (what === 'web') {
+    const W = await import('../web/studio'), into = W.sketchTarget();
+    /* sketched for a page in Web Studio (Sketch a part): the part goes back into that page */
+    if (into) { const part = O.toWebPart(real, t); into(part.html, part.css); return; }
+    await W.openStudio({ name: 'sketch.html', src: O.toWeb(real, t, { lang }) }); return;
+  }
   if (what === 'art') {
     const ph = anchor && c.pageCount > 1 ? await pickPhone(c, anchor) : phone;
     if (ph === undefined) return;

@@ -147,7 +147,7 @@
 .gallery { display: flex; align-items: stretch; gap: 3px; height: 59px; }
 .sty { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 2px; width: 62px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: #FFF; color: #16181D; cursor: pointer; overflow: hidden; transition: border-color 120ms ease, transform 160ms cubic-bezier(.23,1,.32,1); }
 .sty span { white-space: nowrap; line-height: 1.1; font-family: "Calibri", "Noto Sans", sans-serif; }
-.sty small { font-size: 10px; color: #5B6270; }
+.sty small { font-size: 11px; color: #5B6270; }
 @media (hover: hover) { .sty:hover { border-color: var(--line-strong); } }
 .sty[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .gallery .more { height: auto; }
@@ -270,8 +270,11 @@
 .report th { color: var(--muted); font-weight: 600; }
 
 /* ---------- Inspect ---------- */
-.ws > .tabs { display: flex; gap: 4px; padding: 8px 16px 0; background: var(--surface); border-bottom: 1px solid var(--line); flex: none; }
-.ws > .tabs button { padding: 8px 14px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--text-2); font: inherit; font-weight: 500; cursor: pointer; }
+.ws > .tabs { display: flex; align-items: flex-end; gap: 2px; padding: 8px 16px 0; background: var(--surface); border-bottom: 1px solid var(--line); flex: none; overflow-x: auto; scrollbar-width: thin; }
+/* the group a run of tabs belongs to (Check, Compare, Values): a quiet label, a gap before it */
+.ws > .tabs .tabgroup { flex: none; align-self: center; padding: 0 6px 6px 14px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.ws > .tabs .tabgroup:first-child { padding-inline-start: 0; }
+.ws > .tabs button { white-space: nowrap; flex: none; min-height: 40px; padding: 8px 12px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--text-2); font: inherit; font-weight: 500; cursor: pointer; }
 .ws > .tabs button[aria-selected="true"] { color: var(--accent-text); border-bottom-color: var(--accent); }
 .inspect { flex: 1; overflow: auto; background: var(--bg); display: flex; flex-direction: column; }
 .inspect > .dreport, .inspect > .timeline { width: 100%; }
@@ -1567,7 +1570,7 @@ html[data-reading] .viewer { gap: 28px; padding: 24px 0 72px; }
 .formdlg .ffield { position: absolute; border: 1.5px solid color-mix(in srgb, var(--accent) 70%, transparent); background: color-mix(in srgb, var(--accent) 9%, transparent); border-radius: 3px; cursor: move; }
 .formdlg .ffield.new { border-style: dashed; }
 .formdlg .ffield.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); }
-.formdlg .ffield span { position: absolute; left: 0; bottom: 100%; max-width: 220px; padding: 0 4px; font-size: 10px; line-height: 14px; color: var(--accent-text); background: var(--surface); border-radius: 3px 3px 0 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.formdlg .ffield span { position: absolute; left: 0; bottom: 100%; max-width: 220px; padding: 0 4px; font-size: 11px; line-height: 14px; color: var(--accent-text); background: var(--surface); border-radius: 3px 3px 0 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 .formdlg .ffield span b { color: var(--warn); }
 .formdlg .ffield.ghost { border-style: dashed; pointer-events: none; }
 .formdlg .fgrip { position: absolute; right: -5px; bottom: -5px; width: 10px; height: 10px; background: var(--accent); border: 2px solid var(--surface); border-radius: 2px; cursor: nwse-resize; }

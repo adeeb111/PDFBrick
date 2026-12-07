@@ -7701,5 +7701,20 @@
   "Try other numbers in its tables": "এর টেবিলে অন্য সংখ্যা চেষ্টা করুন",
   "Try other numbers; totals follow": "অন্য সংখ্যা চেষ্টা করুন; মোট সেই অনুযায়ী বদলায়",
   "Try the numbers": "সংখ্যা চেষ্টা করুন",
-  "Write document": "Write ডকুমেন্ট"
+  "Write document": "Write ডকুমেন্ট",
+  "A slide a heading, its lines as points": "প্রতিটি শিরোনামে একটি স্লাইড, তার লাইনগুলো পয়েন্ট হিসেবে",
+  "Back to Web Studio": "Web Studio-তে ফিরুন",
+  "Draw a part of the page by hand; Convert brings it back here as real parts": "পাতার একটি অংশ হাতে আঁকুন; Convert সেটিকে আসল অংশ হিসেবে এখানে ফিরিয়ে আনে",
+  "Draw the part, then Convert ▸ Web page puts it into your page.": "অংশটি আঁকুন, তারপর Convert ▸ Web page সেটি আপনার পাতায় বসায়।",
+  "Each slide's words and speaker notes, to print or send": "প্রতিটি স্লাইডের লেখা ও বক্তার নোট, প্রিন্ট বা পাঠানোর জন্য",
+  "Handout document": "হ্যান্ডআউট ডকুমেন্ট",
+  "Sketch": "স্কেচ",
+  "Sketch a part": "একটি অংশ স্কেচ করুন",
+  "Slides from its headings": "এর শিরোনাম থেকে স্লাইড",
+  "The same words as a page in Web Studio": "একই লেখা Web Studio-তে একটি পাতা হিসেবে",
+  "The sketched part is in the page, after what was selected. Ctrl+Z takes it out.": "স্কেচ করা অংশটি পাতায়, বাছাই করা অংশের পরে আছে। Ctrl+Z সেটি সরিয়ে দেয়।",
+  "There are no words to make slides from.": "স্লাইড বানানোর মতো কোনো লেখা নেই।",
+  "To finish, print or save as Word": "শেষ করতে, প্রিন্ট করতে বা Word হিসেবে সেভ করতে",
+  "Undo everywhere": "সব জায়গায় আগের অবস্থায়",
+  "handout": "হ্যান্ডআউট"
 }

@@ -8185,5 +8185,20 @@
   "Try other numbers in its tables": "Essayer d’autres nombres dans ses tableaux",
   "Try other numbers; totals follow": "Essayer d’autres nombres ; les totaux suivent",
   "Try the numbers": "Essayer les nombres",
-  "Write document": "Document Écrire"
+  "Write document": "Document Écrire",
+  "A slide a heading, its lines as points": "Une diapositive par titre, ses lignes en points",
+  "Back to Web Studio": "Retour à Web Studio",
+  "Draw a part of the page by hand; Convert brings it back here as real parts": "Dessine une partie de la page à la main ; Convertir la ramène ici en vrais éléments",
+  "Draw the part, then Convert ▸ Web page puts it into your page.": "Dessine la partie, puis Convertir ▸ Page web la met dans ta page.",
+  "Each slide's words and speaker notes, to print or send": "Le texte et les notes de chaque diapositive, à imprimer ou envoyer",
+  "Handout document": "Document à distribuer",
+  "Sketch": "Croquis",
+  "Sketch a part": "Esquisser une partie",
+  "Slides from its headings": "Diapositives à partir de ses titres",
+  "The same words as a page in Web Studio": "Le même texte en page dans Web Studio",
+  "The sketched part is in the page, after what was selected. Ctrl+Z takes it out.": "La partie esquissée est dans la page, après ce qui était sélectionné. Ctrl+Z la retire.",
+  "There are no words to make slides from.": "Il n’y a pas de texte pour faire des diapositives.",
+  "To finish, print or save as Word": "À terminer, imprimer ou enregistrer en Word",
+  "Undo everywhere": "Annuler partout",
+  "handout": "document à distribuer"
 }
