@@ -334,7 +334,7 @@ export function sales() {
   ];
   return sheetFrom('Sales summary', rows, [100, 90, 90, 100, 24, 90, 100, 24, 120, 100], s => {
     s.freeze = true;
-    s.charts = [{ id: 'C1', type: 'bar', title: 'Sales by region', range: { r: 2, c: 5, r2: 6, c2: 6 }, x: 0, y: 19 * 24, w: 420, h: 260 }];
+    s.charts = [{ id: 'C1', type: 'bar', title: 'Sales by region', /* (down to the table's last row: there can be no more regions than rows) */ range: { r: 2, c: 5, r2: 14, c2: 6 }, x: 0, y: 19 * 24, w: 420, h: 260 }];
   });
 }
 /** Grade book: scores, each student's average and letter (XLOOKUP on the scale, nearest below), and the students

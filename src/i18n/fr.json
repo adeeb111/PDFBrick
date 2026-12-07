@@ -6250,11 +6250,6 @@
   "Type the cells as a range, such as A1:F40.": "Saisissez les cellules sous forme de plage, par exemple A1:F40.",
   "Type the rows as a number, or two numbers such as 1:2.": "Saisissez les lignes sous forme d’un nombre, ou de deux nombres comme 1:2.",
   "Way up": "Orientation",
-  "The animations on {n} slide changed here were left out.|The animations on {n} slides changed here were left out.": {
-    "one": "Les animations de {n} diapositive modifiée ici ont été retirées.",
-    "many": "Les animations de {n} diapositives modifiées ici ont été retirées.",
-    "other": "Les animations de {n} diapositives modifiées ici ont été retirées."
-  },
   "Row Labels": "Étiquettes de lignes",
   "That is too many choices to write in the rule. Type them in cells and give the range, such as =Lists!$A$1:$A$40.": "Trop de choix pour les écrire dans la règle. Saisissez-les dans des cellules et indiquez la plage, par exemple =Lists!$A$1:$A$40.",
   "{name} needs more room: cells next to it have something in them. Replace them?": "{name} a besoin de plus de place : des cellules voisines ne sont pas vides. Les remplacer ?",
@@ -6555,7 +6550,6 @@
   "The audience window could not be opened.": "La fenêtre du public n’a pas pu s’ouvrir.",
   "The browser stopped the audience window from opening: allow pop-ups for this page, then press Audience window.": "Le navigateur a bloqué la fenêtre du public : autorisez les fenêtres pour cette page, puis appuyez sur Fenêtre du public.",
   "The presentation has ended.": "La présentation est terminée.",
-  "The rehearsal took {time}. Keep the time each page took? Presenter view shows them next time.": "La répétition a duré {time}. Garder la durée de chaque page ? Le mode présentateur les affichera la prochaine fois.",
   "This page {time}": "Cette page {time}",
   "Time since the start": "Temps depuis le début",
   "Waiting for the presentation… Double-click for full screen.": "En attente de la présentation… Double-cliquez pour le plein écran.",
@@ -7393,5 +7387,14 @@
     "one": "{n} dessin fait dans la page elle-même (SVG)",
     "many": "{n} dessins faits dans la page elle-même (SVG)",
     "other": "{n} dessins faits dans la page elle-même (SVG)"
-  }
+  },
+  "{n} animation step of something no longer on its slide was left out.|{n} animation steps of things no longer on their slides were left out.": {
+    "one": "{n} étape d’animation d’un élément qui n’est plus sur sa diapositive a été laissée de côté.",
+    "many": "{n} étapes d’animation d’éléments qui ne sont plus sur leurs diapositives ont été laissées de côté.",
+    "other": "{n} étapes d’animation d’éléments qui ne sont plus sur leurs diapositives ont été laissées de côté."
+  },
+  "The rehearsal took {time}. Keep the time each page took? Presenter view shows them next time, and a PowerPoint file saved from here turns its slides by them.": "La répétition a duré {time}. Garder le temps passé sur chaque page ? Le mode présentateur l’affichera la prochaine fois, et un fichier PowerPoint enregistré ici fera défiler ses diapositives selon ces temps.",
+  "That notebook is no longer here, so another one is shown.": "Ce carnet n’est plus ici : un autre est affiché.",
+  "This page holds as much ink as a page can. Go on with a new page.": "Cette page contient autant de traits qu’une page peut en contenir. Continuez sur une nouvelle page.",
+  "Picture not found: {name}": "Image introuvable : {name}"
 }

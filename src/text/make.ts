@@ -23,8 +23,10 @@ export function rowsToTable(rows: string[][], cellStyle = ''): string {
 
 /** A number as people write it in a table: currency and per cent signs, thousands commas, a typographic minus, a decimal
  *  comma (1,5 and 1.200,50). */
-export function cellNumber(c: string): number | null {
-  const z = c.replace(/[\s$€£¥%]/g, '').replace(/−/g, '-'), v = Number(/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(z) ? z.replace(/,/g, '') : /^-?(\d+|\d{1,3}(\.\d{3})+),\d+$/.test(z) ? z.replace(/\./g, '').replace(',', '.') : z);
+/** Whether these cells write a dot between thousands (1.200.000, or 1.200 beside 3,5), as in much of Europe. */
+export const dotsGroup = (cells: string[]) => { const z = cells.map(c => c.replace(/[\s$€£¥%−-]/g, '')); return z.some(c => /^\d{1,3}(\.\d{3}){2,}$/.test(c) || /^(\d+|\d{1,3}(\.\d{3})+),\d{1,2}$/.test(c)) && !z.some(c => /^\d+\.(\d{1,2}|\d{4,})$/.test(c)); };
+export function cellNumber(c: string, dots = false): number | null {
+  const z0 = c.replace(/[\s$€£¥%]/g, '').replace(/−/g, '-'), z = dots && /^-?\d{1,3}(\.\d{3})+$/.test(z0) ? z0.replace(/\./g, '') : z0, v = Number(/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(z) ? z.replace(/,/g, '') : /^-?(\d+|\d{1,3}(\.\d{3})+),\d+$/.test(z) ? z.replace(/\./g, '').replace(',', '.') : z);
   return z !== '' && Number.isFinite(v) ? v : null;
 }
 
@@ -32,7 +34,8 @@ export function cellNumber(c: string): number | null {
  *  numbers in it. */
 export async function rowsToChart(rows: string[][]): Promise<ChartSpec | null> {
   if (rows.length < 2 || rows[0].length < 2) return null;
-  const series = rows[0].slice(1).map((name, j) => ({ name: name || t('Series {n}', { n: j + 1 }), values: rows.slice(1).map(r => cellNumber(r[j + 1] ?? '')) }));
+  const dots = dotsGroup(rows.slice(1).flatMap(r => r.slice(1)));
+  const series = rows[0].slice(1).map((name, j) => ({ name: name || t('Series {n}', { n: j + 1 }), values: rows.slice(1).map(r => cellNumber(r[j + 1] ?? '', dots)) }));
   if (!series.some(q => q.values.some(v => v !== null))) return null;
   const { readSpec } = await import('../office/chart-part');
   return readSpec(JSON.stringify({ type: 'bar', title: '', data: { labels: rows.slice(1).map(r => r[0]), series } }));

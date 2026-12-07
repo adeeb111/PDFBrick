@@ -21,6 +21,9 @@ export const PALETTE = ['#A6321F', '#3F6E95', '#3B7A57', '#B7791F', '#6B5CA5', '
  * column is text it labels the points. Everything else is read as numbers (blank = no point).
  */
 export function chartData(cells: string[][], num: (s: string) => number | null): ChartData {
+  /* (empty rows at the end are no categories: a chart can cover room its block grows into) */
+  let end = cells.length; while (end > 1 && cells[end - 1].every(v => !v.trim())) end--;
+  cells = cells.slice(0, end);
   if (!cells.length || !cells[0].length) return { labels: [], series: [] };
   const isText = (s: string) => s.trim() !== '' && num(s) === null;
   const headRow = cells[0].slice(1).some(isText) || (cells[0].length === 1 && isText(cells[0][0]));
@@ -275,7 +278,7 @@ export async function chartPng(svg: string, scale = 2): Promise<{ src: string; w
 
 /** A chart kept with a picture of it: its kind, title, numbers and look. `was`: the kind it has in the Office file when
  *  that is not one of these kinds (a ring and a radar are written as themselves; `other` cannot be). */
-export interface ChartSpec { type: ChartType; title: string; data: ChartData; opts?: ChartOpts; was?: 'doughnut' | 'radar' | 'other' }
+export interface ChartSpec { type: ChartType; title: string; data: ChartData; opts?: ChartOpts; was?: 'doughnut' | 'radar' | 'other'; /** made from only the first part of the cells asked for */ cut?: boolean }
 
 /** An Office chart (a PowerPoint slide's or an Excel sheet's chart part) drawn by this chart engine: bar, line or pie, from the categories and
  *  numbers saved in it. Null when it holds nothing to draw. */

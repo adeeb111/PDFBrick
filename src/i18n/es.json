@@ -6250,11 +6250,6 @@
   "Type the cells as a range, such as A1:F40.": "Escribe las celdas como un rango, por ejemplo A1:F40.",
   "Type the rows as a number, or two numbers such as 1:2.": "Escribe las filas como un número, o dos números como 1:2.",
   "Way up": "Orientación",
-  "The animations on {n} slide changed here were left out.|The animations on {n} slides changed here were left out.": {
-    "one": "Se quitaron las animaciones de {n} diapositiva cambiada aquí.",
-    "other": "Se quitaron las animaciones de {n} diapositivas cambiadas aquí.",
-    "many": "Se quitaron las animaciones de {n} diapositivas cambiadas aquí."
-  },
   "Row Labels": "Etiquetas de fila",
   "That is too many choices to write in the rule. Type them in cells and give the range, such as =Lists!$A$1:$A$40.": "Son demasiadas opciones para escribirlas en la regla. Escríbelas en celdas e indica el rango, por ejemplo =Lists!$A$1:$A$40.",
   "{name} needs more room: cells next to it have something in them. Replace them?": "{name} necesita más espacio: hay celdas al lado con contenido. ¿Reemplazarlas?",
@@ -6555,7 +6550,6 @@
   "The audience window could not be opened.": "No se pudo abrir la ventana del público.",
   "The browser stopped the audience window from opening: allow pop-ups for this page, then press Audience window.": "El navegador bloqueó la ventana del público: permite las ventanas emergentes en esta página y pulsa Ventana del público.",
   "The presentation has ended.": "La presentación ha terminado.",
-  "The rehearsal took {time}. Keep the time each page took? Presenter view shows them next time.": "El ensayo duró {time}. ¿Guardar cuánto duró cada página? La vista del moderador lo mostrará la próxima vez.",
   "This page {time}": "Esta página {time}",
   "Time since the start": "Tiempo desde el inicio",
   "Waiting for the presentation… Double-click for full screen.": "Esperando la presentación… Haz doble clic para pantalla completa.",
@@ -7393,5 +7387,14 @@
     "one": "{n} dibujo hecho en la propia página (SVG)",
     "many": "{n} dibujos hechos en la propia página (SVG)",
     "other": "{n} dibujos hechos en la propia página (SVG)"
-  }
+  },
+  "{n} animation step of something no longer on its slide was left out.|{n} animation steps of things no longer on their slides were left out.": {
+    "one": "Se omitió {n} paso de animación de algo que ya no está en su diapositiva.",
+    "many": "Se omitieron {n} pasos de animación de cosas que ya no están en sus diapositivas.",
+    "other": "Se omitieron {n} pasos de animación de cosas que ya no están en sus diapositivas."
+  },
+  "The rehearsal took {time}. Keep the time each page took? Presenter view shows them next time, and a PowerPoint file saved from here turns its slides by them.": "El ensayo duró {time}. ¿Guardar el tiempo de cada página? La vista del presentador los mostrará la próxima vez, y un archivo de PowerPoint guardado desde aquí pasará sus diapositivas según esos tiempos.",
+  "That notebook is no longer here, so another one is shown.": "Ese cuaderno ya no está aquí, así que se muestra otro.",
+  "This page holds as much ink as a page can. Go on with a new page.": "Esta página ya tiene todos los trazos que caben en una página. Sigue en una página nueva.",
+  "Picture not found: {name}": "Imagen no encontrada: {name}"
 }

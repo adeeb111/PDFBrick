@@ -5,6 +5,7 @@
 // relationships and content types kept consistent. In Excel, a cell that was not changed keeps its exact original
 // XML, so its borders, number formats and rich text stay as Excel wrote them.
 import { addInto, around, bodyBlocks, blocksOf, childrenOf, floatBack, joinParas, listBack } from './docx-keep';
+import { showIn } from './pptx-timing';
 import { readSources } from './sources';
 import { strFromU8, strToU8 } from 'fflate';
 import { safeUnzip } from '../formats/zip';
@@ -1388,10 +1389,10 @@ function fixTables(out: Parts, sheetPart: string, sheet: Sheet, moves: Move[], b
 /** The new PowerPoint file (from slidesToPptx, a slide per page) laid into the original one. A slide not changed here
  *  stays the original's own part, exactly (its animations, sounds, charts and all); a changed one keeps its layout,
  *  background, transition and speaker-notes part, gets the new shapes, and keeps the original objects PDFBrick does
- *  not read (charts, SmartArt, video, sound, embedded objects) where they were; animations of a changed slide go
- *  (they name shapes that are no longer there). A new slide uses the original's blank layout. Slides taken out here
+ *  not read (charts, SmartArt, video, sound, embedded objects) where they were; its animations stay, less the steps
+ *  of shapes deleted here. A new slide uses the original's blank layout. Slides taken out here
  *  leave the file, with their notes. Masters, layouts, the theme and everything else stay. */
-export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slide?: string; changed: boolean; section?: string; /** the slide's charts read as ones that can be changed: box (pt) where PowerPoint's own is kept, none when it leaves */ charts?: { part: string; box?: [number, number, number, number] }[] }[], theme?: { head: string; body: string; accent: string }, masters: { src: string; paras: string }[] = []): Uint8Array {
+export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slide?: string; changed: boolean; /** what of its show was changed here, and its rehearsed time */ show?: { builds?: boolean; transition?: boolean; secs?: number }; section?: string; /** the slide's charts read as ones that can be changed: box (pt) where PowerPoint's own is kept, none when it leaves */ charts?: { part: string; box?: [number, number, number, number] }[] }[], theme?: { head: string; body: string; accent: string }, masters: { src: string; paras: string }[] = [], /** animation steps that went with their shapes, added to */ told?: { lost: number }): Uint8Array {
   const O = safeUnzip(original), F = safeUnzip(fresh);
   const top = rels(txt(O, '_rels/.rels')).find(r => ofType(r, 'officeDocument'));
   const presPart = top ? resolve('', top.target) : 'ppt/presentation.xml';
@@ -1417,6 +1418,8 @@ export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slid
   const layouts = Object.keys(O).filter(n => /^ppt\/slideLayouts\/[^/]+\.xml$/i.test(n));
   const firstLayout = [...origSlides.keys()].map(p => rels(txt(O, relsOf(p))).find(r => ofType(r, 'slideLayout'))).find(Boolean);
   const blank = layouts.find(n => /<(?:[\w-]+:)?sldLayout\b[^>]*\stype="blank"/.test(txt(O, n))) ?? (firstLayout ? resolve([...origSlides.keys()][0], firstLayout.target) : layouts[0]);
+  /* (a new slide with a title, or a title and text: the original's layout of that kind, when it has one) */
+  const layoutFor = (fx: string) => { const want = /<p:ph type="ctrTitle"/.test(fx) ? 'title' : /<p:ph type="title"/.test(fx) ? (/<p:ph(?: type="body")? idx="1"/.test(fx) ? 'obj' : 'titleOnly') : ''; return (want && layouts.find(n => new RegExp(`<(?:[\\w-]+:)?sldLayout\\b[^>]*\\stype="${want}"`).test(txt(O, n)))) || blank; };
   let notesMaster = Object.keys(O).find(n => /^ppt\/notesMasters\/[^/]+\.xml$/i.test(n));
   /* a deck with no notes master gets the new file's (and its theme) when notes are added here, so they are kept */
   const needMaster = () => {
@@ -1489,12 +1492,15 @@ export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slid
       const take = () => { let n = 0, id: string; do id = `rIdPBs${++n}`; while (have.has(id)); have.add(id); return id; };
       notesOf(pl.part, fPart, rels(txt(F, relsOf(fPart))), list, take);
       if (list.length !== own.length) set(out, relsOf(pl.part), relsXml(list));
+      const show = pages[i]?.show; if (show?.builds || show?.transition || show?.secs) { const was = txt(O, pl.orig!), now = showIn(was, txt(F, fPart), show).xml; if (now !== was) set(out, pl.part, now); }
       order.push(origSlides.get(pl.orig!)!.xml); return;
     }
     const fPart = `ppt/slides/slide${i + 1}.xml`, fx = txt(F, fPart), fRels = rels(txt(F, relsOf(fPart)));
     const base = pl.from ? txt(O, pl.from) : '';
     const copy = !pl.orig && !!pl.from;
     let oRels = pl.from ? rels(txt(O, relsOf(pl.from))) : [];
+    /* parts copied for this slide, by the relationship that names each */
+    const copies = new Map<string, string>();
     if (copy) {
       oRels = oRels.filter(r => !ofType(r, 'notesSlide') && !/\/comments$|\/comment$/.test(r.type));
       /* a chart or SmartArt part belongs to one slide: the copy gets a copy of it */
@@ -1502,6 +1508,7 @@ export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slid
         if (r.mode === 'External' || !/\/(chart|diagram\w*)$/.test(r.type)) return r;
         const src = resolve(pl.from!, r.target), ext = src.split('.').pop() ?? 'xml', dot = src.lastIndexOf('.'), name = free(src.slice(0, dot).replace(/\d+$/, ''), ext);
         if (!O[src]) return r;
+        copies.set(r.id, name);
         out[name] = O[src]; if (O[relsOf(src)]) out[relsOf(name)] = O[relsOf(src)];
         const ty = new RegExp(`<Override\\b[^>]*PartName="/${src.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"[^>]*ContentType="([^"]+)"`).exec(ct)?.[1];
         if (ty) overrides.push([name, ty]);
@@ -1551,8 +1558,10 @@ export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slid
       }
     }
     // their ids above the new shapes' (each shape's id is the slide's own)
-    let top = Math.max(1, ...[...fx.matchAll(/<(?:[\w-]+:)?cNvPr\b[^>]*\sid="(\d+)"/g)].map(m => Number(m[1])));
-    const keptXml = kept.map(el => el.replace(/(<(?:[\w-]+:)?cNvPr\b[^>]*\sid=")\d+"/g, (_w, a) => `${a}${++top}"`)).join('');
+    /* (a kept one keeps its own id, which its animations name, unless a new shape has it) */
+    const idsIn = (x: string) => [...x.matchAll(/<(?:[\w-]+:)?cNvPr\b[^>]*\sid="(\d+)"/g)].map(m => Number(m[1])), usedIds = new Set(idsIn(fx));
+    let top = Math.max(1, ...usedIds, ...idsIn(base));
+    const keptXml = kept.map(el => el.replace(/(<(?:[\w-]+:)?cNvPr\b[^>]*\sid=")(\d+)"/g, (_w, a, n) => { const v = usedIds.has(Number(n)) ? ++top : Number(n); usedIds.add(v); return `${a}${v}"`; })).join('');
     const keptIds = new Set(kept.flatMap(el => [...el.matchAll(/\sr:(?:id|embed|link|dm|lo|qs|cs|pict)="([^"]+)"/g)].map(m => m[1])));
     /* SmartArt's drawing is named by its data part (dataModelExt relId), not by the slide's shapes */
     for (const el of kept) for (const m of el.matchAll(/\sr:dm="([^"]+)"/g)) {
@@ -1566,10 +1575,12 @@ export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slid
     // (a relationship the old shapes used goes with them; the rest stay: the layout, notes, comments, tags…)
     const shapeRel = /\/(image|hyperlink|media|video|audio|chart|oleObject|package|slide|diagram\w*|ink|control)$/;
     for (const r of oRels) if (!shapeRel.test(r.type) || keptIds.has(r.id)) { finalRels.push(r); relIds.add(r.id); }
+    /* (a copy nothing on the slide uses, its chart changed or deleted here, is not left behind) */
+    for (const [id, name] of copies) if (!relIds.has(id)) { delete out[name]; delete out[relsOf(name)]; const k = overrides.findIndex(q => q[0] === name); if (k >= 0) overrides.splice(k, 1); }
     const rn = new Map<string, string>();
     const take = () => { let n = 0, id: string; do id = `rIdPBs${++n}`; while (relIds.has(id)); relIds.add(id); return id; };
     for (const r of fRels) {
-      if (ofType(r, 'slideLayout')) { if (!pl.from && blank) { const id = take(); rn.set(r.id, id); finalRels.push({ id, type: r.type, target: relative(pl.part, blank), xml: relXml(id, r.type, relative(pl.part, blank)) }); } continue; }
+      if (ofType(r, 'slideLayout')) { const lay = layoutFor(fx); if (!pl.from && lay) { const id = take(); rn.set(r.id, id); finalRels.push({ id, type: r.type, target: relative(pl.part, lay), xml: relXml(id, r.type, relative(pl.part, lay)) }); } continue; }
       if (ofType(r, 'notesSlide')) continue;
       const id = take(); rn.set(r.id, id);
       if (r.mode === 'External') { finalRels.push({ ...r, id, xml: relXml(id, r.type, r.target, r.mode) }); continue; }
@@ -1594,7 +1605,7 @@ export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slid
       /* (spliced, never a replacement string: a $ in the slide's text must stay a $) */
       const at = base.indexOf(t0[0]);
       let sx = `${base.slice(0, at)}<${t0[1]}spTree>${freshTree.replace(/<\/?p:/g, m => m.replace('p:', t0[1]))}${keptXml}</${t0[1]}spTree>${base.slice(at + t0[0].length)}`;
-      sx = sx.replace(/<((?:[\w-]+:)?)timing\b[\s\S]*?<\/\1timing>/, '');
+      const shown = showIn(sx, fx, pages[i]?.show ?? {}); sx = shown.xml; if (told) told.lost += shown.lost;
       /* the background chosen here (a colour), replacing the slide's; a colour taken away goes, a picture or the
          theme's background stays */
       const fBg = /<p:bg>[\s\S]*?<\/p:bg>/.exec(fx)?.[0], bBg = new RegExp(`<${t0[1]}bg\\b[\\s\\S]*?<\\/${t0[1]}bg>`).exec(sx);

@@ -32,12 +32,15 @@ export function openNotes(id?: string): Promise<void> {
   opening = openNow(id).finally(() => { opening = null; });
   return opening;
 }
+/** The notebook asked for is not there any more (deleted in another window): said, as another one opens. */
+const gone = () => toast(t('That notebook is no longer here, so another one is shown.'), 'bad');
 async function openNow(id?: string): Promise<void> {
-  if (el) { if (id && id !== nb.id) { flush(); const b = books.find(x => x.id === id); if (b) { nb = b; sec = nb.sections[0]; page = sec.pages[0]; fillBooks(); show(); } } Q<HTMLElement>('.nb-ed').focus(); return; }
+  if (el) { if (id && id !== nb.id) { flush(); const b = books.find(x => x.id === id); if (!b) gone(); else { nb = b; sec = nb.sections[0]; page = sec.pages[0]; fillBooks(); show(); } } Q<HTMLElement>('.nb-ed').focus(); return; }
   be ??= idbBackend();
   try { books = await be.books(); } catch { toast(t('Notes could not be read on this computer (its storage for PDFBrick is not available).'), 'bad'); return; }
   books.sort((a, b) => b.at - a.at);
   if (!books.length) { const first = newNotebook(t('My notebook'), t('Notes')); books = [first]; await be.putBook(first); }
+  if (id && !books.some(b => b.id === id)) gone();
   nb = books.find(b => b.id === id) ?? books[0]; sec = nb.sections[0]; page = sec.pages[0];
   el = document.createElement('div');
   el.className = 'noteapp'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', t('Notes'));
@@ -172,10 +175,21 @@ function wireInk() {
     Object.entries({ stroke: inkColor, 'stroke-width': '2', fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }).forEach(([a, v]) => live!.setAttribute(a, v));
     svg.append(live);
   });
-  svg.addEventListener('pointermove', e => { if (!live || pts.length >= 4000) return; pts.push(`L${at(e)}`); live.setAttribute('d', pts.join(' ')); });
+  /* a stroke is kept when the pen lifts; a page that is full says so, instead of losing it quietly */
+  const put = () => {
+    if (pts.length < 2) return;
+    if ((page.ink?.length ?? 0) >= LIMITS.ink) { toast(t('This page holds as much ink as a page can. Go on with a new page.'), 'bad'); return; }
+    (page.ink ??= []).push({ d: pts.join(' '), c: inkColor, w: 2 } satisfies NInk); page.at = Date.now(); void keep();
+  };
+  svg.addEventListener('pointermove', e => {
+    if (!live) return;
+    pts.push(`L${at(e)}`); live.setAttribute('d', pts.join(' '));
+    /* (a very long line goes on as another stroke from where it is) */
+    if (pts.length >= 4000) { put(); pts = [`M${at(e)}`]; live = live.parentNode!.insertBefore(live.cloneNode() as SVGPathElement, live.nextSibling); live.setAttribute('d', pts[0]); }
+  });
   const end = () => {
     if (!live) return;
-    if (pts.length > 1 && (page.ink?.length ?? 0) < LIMITS.ink) { (page.ink ??= []).push({ d: pts.join(' '), c: inkColor, w: 2 } satisfies NInk); page.at = Date.now(); void keep(); }
+    put();
     live = null; pts = []; drawInk();
   };
   svg.addEventListener('pointerup', end); svg.addEventListener('pointercancel', end);

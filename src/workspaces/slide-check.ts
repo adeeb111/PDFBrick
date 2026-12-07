@@ -4,7 +4,7 @@
 import type { DPage } from '../draw/model';
 import { INK } from '../draw/display';
 
-export type Issue = { page: number; kind: 'off' | 'small' | 'align' | 'contrast'; id: string; detail?: number };
+export type Issue = { page: number; kind: 'off' | 'small' | 'align' | 'contrast'; id: string; detail?: number; /** lined up down the slide (its top moves), not across it */ down?: boolean };
 /** A slide's items as rectangles (left, top, width, height), with their text size and colours when they have them. */
 type Item = { id: string; kind: 'box' | 'frame' | 'pic' | 'other'; l: number; t: number; w: number; h: number; sizes: number[]; colors: string[]; fill?: string; /** kept as PowerPoint wrote it, or locked: never moved */ fixed?: boolean };
 
@@ -55,30 +55,37 @@ export function checkSlides(pages: DPage[], size: (i: number) => { w: number; h:
       const worst = it.colors.filter(c => HEX6.test(c)).map(c => contrast(c, back)).sort((a, b) => a - b)[0];
       if (worst !== undefined && worst < (small >= 18 ? 3 : 4.5)) out.push({ page: i, kind: 'contrast', id: it.id, detail: Math.round(worst * 10) / 10 });
     }
-    /* left edges a hair apart: each group of them is lined up on one edge (the first that stays, or one kept as it is) */
-    const to = new Map<string, number>(), stays = new Set<string>();
-    for (let a = 0; a < items.length; a++) for (let b = a + 1; b < items.length; b++) {
-      const d = Math.abs((to.get(items[a].id) ?? items[a].l) - (to.get(items[b].id) ?? items[b].l));
-      /* the one moved is never one kept as PowerPoint wrote it or locked (it can be the one lined up with) */
-      if (d <= 0.1 || d > NEAR) continue;
-      let [keep, move] = items[b].fixed || (stays.has(items[b].id) && !stays.has(items[a].id)) ? [items[b], items[a]] : [items[a], items[b]];
-      if (to.has(keep.id) && !to.has(move.id) && !move.fixed) { /* the first already moves: this one goes to the same edge */ }
-      else if (to.has(move.id) || move.fixed) { if (keep.fixed || to.has(keep.id) || stays.has(keep.id)) continue; [keep, move] = [move, keep]; }
-      const edge = to.get(keep.id) ?? keep.l;
-      stays.add(keep.id); to.set(move.id, edge);
-      out.push({ page: i, kind: 'align', id: move.id, detail: edge });
+    /* edges and middles a hair apart: each group of them is lined up on one (the first that stays, or one kept as it is) */
+    const apart = (a: Item, b: Item) => a.l + a.w <= b.l || b.l + b.w <= a.l || a.t + a.h <= b.t || b.t + b.h <= a.t;
+    for (const down of [false, true]) {
+      const to = new Map<string, number>(), stays = new Set<string>(), pos = (q: Item) => to.get(q.id) ?? (down ? q.t : q.l), len = (q: Item) => (down ? q.h : q.w);
+      for (let a = 0; a < items.length; a++) for (let b = a + 1; b < items.length; b++) {
+        /* the near edge, the middle and the far edge (0, 1/2, 1): a pair lined up on one of them is lined up. Items one
+           over the other (words on a shape) only by their left edges; text's height is its words', so only by its top */
+        const A = items[a], B = items[b], tall = [A, B].every(q => q.kind === 'box' || q.kind === 'pic'), at = (q: Item, f: number) => pos(q) + f * len(q);
+        const ways = apart(A, B) ? (down && !tall ? [0] : [0, 0.5, 1]) : down ? [] : [0], gap = (f: number) => Math.abs(at(A, f) - at(B, f));
+        if (!ways.length || ways.some(f => gap(f) <= 0.1)) continue;
+        const f = ways.reduce((m, q) => (gap(q) < gap(m) ? q : m)); if (gap(f) > NEAR) continue;
+        /* the one moved is never one kept as PowerPoint wrote it or locked (it can be the one lined up with) */
+        let [keep, move] = B.fixed || (stays.has(B.id) && !stays.has(A.id)) ? [B, A] : [A, B];
+        if (to.has(keep.id) && !to.has(move.id) && !move.fixed) { /* the first already moves: this one goes to the same edge */ }
+        else if (to.has(move.id) || move.fixed) { if (keep.fixed || to.has(keep.id) || stays.has(keep.id)) continue; [keep, move] = [move, keep]; }
+        const edge = at(keep, f) - f * len(move);
+        stays.add(keep.id); to.set(move.id, edge);
+        out.push({ page: i, kind: 'align', id: move.id, detail: edge, ...(down ? { down } : {}) });
+      }
     }
   });
   return out;
 }
 
-/** Lines up the items found nearly lined up: each moved so its left edge is where the other one's is. */
+/** Lines up the items found nearly lined up: each moved to where the other one's edge or middle is. */
 export function lineUp(p: DPage, issues: Issue[]): number {
   let n = 0;
   for (const x of issues) {
     if (x.kind !== 'align' || x.detail === undefined) continue;
-    const b = p.boxes.find(q => q.id === x.id); if (b) { b.x = x.detail + b.w / 2; n++; continue; }
-    const f = p.frames.find(q => q.id === x.id) ?? p.pics.find(q => q.id === x.id); if (f) { f.x = x.detail; n++; }
+    const b = p.boxes.find(q => q.id === x.id); if (b) { if (x.down) b.y = x.detail + b.h / 2; else b.x = x.detail + b.w / 2; n++; continue; }
+    const f = p.frames.find(q => q.id === x.id) ?? p.pics.find(q => q.id === x.id); if (f) { if (x.down) f.y = x.detail; else f.x = x.detail; n++; }
   }
   return n;
 }
