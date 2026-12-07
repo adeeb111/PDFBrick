@@ -8022,5 +8022,46 @@
     "one": "{n} trouvé",
     "many": "{n} trouvés",
     "other": "{n} trouvés"
-  }
+  },
+  "As found": "Comme trouvé",
+  "Convert the sketch": "Convertir le croquis",
+  "Hand-drawn page": "Page dessinée à la main",
+  "It is": "C’est",
+  "Leave out": "Laisser de côté",
+  "My page": "Ma page",
+  "No table found. Draw a grid: lines across and down, or a box with lines inside.": "Aucun tableau trouvé. Dessine une grille : des lignes en travers et vers le bas, ou une boîte avec des lignes dedans.",
+  "Nothing to convert yet: draw boxes, scribbled lines, an X for a picture, a grid for a table.": "Rien à convertir pour l’instant : dessine des boîtes, des lignes gribouillées, un X pour une image, une grille pour un tableau.",
+  "Nothing to tidy: no rough boxes or lines on this page.": "Rien à nettoyer : aucune boîte ni ligne approximative sur cette page.",
+  "On phones: {sheet}": "Sur téléphone : {sheet}",
+  "One drawing for every screen": "Un seul dessin pour tous les écrans",
+  "Rough boxes and lines become clean ones, for a sharp PDF or SVG": "Les boîtes et lignes approximatives deviennent nettes, pour un PDF ou un SVG précis",
+  "The drawing could not be made into a picture.": "Le dessin n’a pas pu être transformé en image.",
+  "This page has nothing drawn on it.": "Rien n’est dessiné sur cette page.",
+  "This part": "Cette partie",
+  "This picture could not be traced.": "Cette image n’a pas pu être vectorisée.",
+  "Tidy shapes": "Nettoyer les formes",
+  "Trace into shapes": "Vectoriser en formes",
+  "Traced into {n} shape. Ctrl+Z gives the picture back.|Traced into {n} shapes. Ctrl+Z gives the picture back.": {
+    "one": "Vectorisée en {n} forme. Ctrl+Z rétablit l’image.",
+    "many": "Vectorisée en {n} formes. Ctrl+Z rétablit l’image.",
+    "other": "Vectorisée en {n} formes. Ctrl+Z rétablit l’image."
+  },
+  "Tracing the picture…": "Vectorisation de l’image…",
+  "Turn the sketch into a web page, a sheet, slides or a document": "Transformer le croquis en page web, feuille, diapositives ou document",
+  "Turns the picture into filled shapes, sharp at any size (a painting, a drawing on paper)": "Transforme l’image en formes pleines, nettes à toute taille (une peinture, un dessin sur papier)",
+  "What it says, also read aloud by screen readers": "Ce qui est écrit, lu aussi à voix haute par les lecteurs d’écran",
+  "Your heading": "Ton titre",
+  "Your site": "Ton site",
+  "Your words go here.": "Ton texte va ici.",
+  "{n} part found. Click a tag to change it.|{n} parts found. Click a tag to change it.": {
+    "one": "{n} partie trouvée. Clique sur une étiquette pour la changer.",
+    "many": "{n} parties trouvées. Clique sur une étiquette pour la changer.",
+    "other": "{n} parties trouvées. Clique sur une étiquette pour la changer."
+  },
+  "{n} shape made clean. Ctrl+Z gives the rough one back.|{n} shapes made clean. Ctrl+Z gives the rough ones back.": {
+    "one": "{n} forme nettoyée. Ctrl+Z rétablit l’original.",
+    "many": "{n} formes nettoyées. Ctrl+Z rétablit les originaux.",
+    "other": "{n} formes nettoyées. Ctrl+Z rétablit les originaux."
+  },
+  "{what}: change": "{what} : modifier"
 }

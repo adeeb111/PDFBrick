@@ -123,6 +123,7 @@ export function mountDraw(el: HTMLElement) {
         <div class="menu bricks" role="menu" data-menu="bricks" hidden></div></div>
       <div class="sep"></div>
       <button class="tool press" data-act="blank">${icons.plus}${esc(t('Blank page'))}</button>
+      <button class="tool press" data-act="sketch" title="${esc(t('Turn the sketch into a web page, a sheet, slides or a document'))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17c3-5 5 1 8-4"/><path d="M14 7h6v6"/><path d="m20 7-6 6"/><rect x="3" y="3" width="8" height="6" rx="1"/></svg>${esc(t('Convert'))}</button>
       <div class="menuwrap"><button class="tool press" data-act="menu-export" aria-haspopup="menu" aria-expanded="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 13v6h14v-6"/></svg>${esc(t('Export'))}</button>
         <div class="menu" role="menu" data-menu="export" hidden>
           <button role="menuitem" data-export="svg">${row('picture', t('SVG picture'), t('Sharp at any size'))}</button>
@@ -205,6 +206,7 @@ export function mountDraw(el: HTMLElement) {
     if (a === 'undo') drawings.undo(docId());
     if (a === 'redo') drawings.redo(docId());
     if (a === 'blank') void addBlankPage();
+    if (a === 'sketch') void convert();
   });
   root.querySelector('.drawnav')!.addEventListener('click', e => {
     const a = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')?.dataset.act;
@@ -259,6 +261,8 @@ export function unmountDraw() {
 }
 
 async function loadBackground() {
+  /* the check step belongs to the page it was opened on */
+  const st = root && $('.drawstage', root); if (st?.querySelector('.sketchbar')) void import('./sketch-check').then(m => m.closeSketch(st));
   const id = docId(), rev = controller.current(id);
   // Show the page without PDFBrick's earlier drawn art; the editable drawing sits on top. A PDF with no art is the
   // same file, so its own copy in the page renderer is used rather than a second one
@@ -1252,6 +1256,25 @@ function findBar() {
   input.focus();
 }
 
+/** A picture traced into filled shapes, put where it was (Ctrl+Z gives the picture back). */
+async function tracePic(id: string) {
+  const pic = page().pics.find(x => x.id === id); if (!pic) return;
+  toast(t('Tracing the picture…'));
+  const { tracePicture } = await import('../draw/trace');
+  const shapes = await tracePicture(pic.src, { x: pic.x, y: pic.y, w: pic.w, h: pic.h }, () => uid('K:'));
+  if (!shapes?.length) { toast(t('This picture could not be traced.'), 'bad'); return; }
+  change(q => { q.pics = q.pics.filter(x => x.id !== id); q.ink.push(...shapes); });
+  ui.sel = new Set(shapes.map(x => x.id)); paint(); panel();
+  toast(tn(shapes.length, 'Traced into {n} shape. Ctrl+Z gives the picture back.', 'Traced into {n} shapes. Ctrl+Z gives the picture back.'));
+}
+
+/** Convert: the sketch engine's check step on this page (a second click closes it). */
+async function convert() {
+  const { openSketch } = await import('./sketch-check');
+  const stage = $('.drawstage', root)!, host = $('.drawpage', root)!;
+  openSketch({ stage, host, page, pageCount: controller.current(docId()).pageCount, pageAt: i => drawings.page(docId(), i), index: pageIndex(), sheetName, size: { w: pageW, h: pageH }, key: `${docId()}:${pageIndex()}`, name: controller.list().find(d => d.id === docId())?.name ?? t('Drawing'), change });
+}
+
 /** The keys, on one sheet (?). */
 function keysSheet() {
   const row = (k: string, what: string) => `<tr><th><kbd>${esc(k)}</kbd></th><td>${esc(what)}</td></tr>`;
@@ -1340,6 +1363,7 @@ function panel() {
       <div class="arrrow">${(['redact', 'blur', 'crop'] as const).map(k => `<button class="secondary press" data-mark="${k}" aria-pressed="${ui.mark?.k === k}">${esc(k === 'redact' ? t('Black out') : k === 'blur' ? t('Blur') : t('Crop'))}</button>`).join('')}</div>
       ${ui.mark ? `<p class="hint">${esc(t('Drag over the part of the picture. Esc stops.'))}</p>` : ''}
       <button class="secondary press" data-compute title="${esc(t('Reads the boxes, lines and text in this picture and lays editable ones over it'))}">${esc(t('Build from picture'))}</button>
+      <button class="secondary press" data-trace title="${esc(t('Turns the picture into filled shapes, sharp at any size (a painting, a drawing on paper)'))}">${esc(t('Trace into shapes'))}</button>
       <p class="hint">${esc(t('A picture of a diagram can become boxes, lines and text you can edit: Build from picture. Drag a corner to resize; it keeps its shape unless you hold Shift.'))}</p></section>`;
   } else if (link) {
     const kindRow = `<div class="frow">${esc(t('Kind'))} <div class="seg" role="radiogroup"><button role="radio" data-radio="0" aria-checked="${!link.radio}">${esc(t('Wired'))}</button><button role="radio" data-radio="1" aria-checked="${!!link.radio}">${esc(t('Wireless'))}</button></div></div>`;
@@ -1389,6 +1413,7 @@ function wirePanel() {
     const one = ui.sel.size === 1 ? [...ui.sel][0] : null;
     const mk = tg.closest<HTMLElement>('[data-mark]')?.dataset.mark as 'redact' | 'blur' | 'crop' | undefined;
     if (mk && one) { ui.mark = ui.mark?.k === mk ? null : { k: mk, id: one }; panel(); return; }
+    if (tg.closest('[data-trace]') && one) { void tracePic(one); return; }
     const arr = tg.closest<HTMLElement>('[data-arr]')?.dataset.arr;
     if (arr) {
       const ids = [...ui.sel], A = arrangeMod;

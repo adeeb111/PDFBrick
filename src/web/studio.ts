@@ -2,6 +2,7 @@
    back changing only what was changed (source.ts). Pages open from a file, from a template, or blank. Nothing on the
    page runs while it is edited: scripts, frames and handlers stay out of the editor and go back into the file as they
    were. Nothing is fetched: pictures added here are put into the page itself. */
+import { keepVarShorthands } from './css-vars';
 import { esc, toast } from '../app/dom';
 import { t, tn, currentLang } from '../i18n/i18n';
 import { backCrumb } from '../app/nav';
@@ -227,6 +228,8 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
       deviceManager: { devices: [{ id: 'Desktop', name: 'Desktop', width: '' }, { id: 'Tablet', name: 'Tablet', width: '768px', widthMedia: '992px' }, { id: 'Phone', name: 'Phone', width: '375px', widthMedia: '480px' }] },
       parser: { optionsHtml: { allowScripts: false, allowUnsafeAttr: false, allowUnsafeAttrValue: false } } as object,
       plugins: [(ed: Editor) => {
+        /* a shorthand written with a variable is kept as written (the editor's reader would drop it) */
+        ed.on('parse:css', x => keepVarShorthands(x.input, x.output as { style?: Record<string, string>; mediaText?: string }[]));
         /* a kept part (a script, a frame) is a box that can be moved or taken away, never opened or typed into */
         const kept = { selectable: true, hoverable: true, editable: false, droppable: false, copyable: false, stylable: false, highlightable: true, layerable: true };
         /* an empty table body, head or foot stays empty (the editor would put a row and a cell of its own into it) */
