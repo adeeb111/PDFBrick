@@ -168,7 +168,6 @@
   "A stamp…": "একটি স্ট্যাম্প…",
   "A story holds up to {max} scenes. Remove some to add more.": "একটি স্টোরিতে সর্বোচ্চ {max}টি দৃশ্য থাকতে পারে। আরও যোগ করতে কয়েকটি সরান।",
   "A story holds up to {max} scenes: {added} of {count} were added.": "একটি স্টোরিতে সর্বোচ্চ {max}টি দৃশ্য থাকতে পারে: {count}টির মধ্যে {added}টি যোগ করা হয়েছে।",
-  "A strip with the next things people usually do with that kind of file: OCR for a scan, Redact or Compress for a PDF.": "এ ধরনের ফাইল নিয়ে মানুষ সাধারণত এরপর যা করে তার একটি সারি: স্ক্যানের জন্য OCR, PDF-এর জন্য রিড্যাক্ট বা কমপ্রেস।",
   "A text in quotes is not closed.": "উদ্ধৃতিচিহ্নের ভেতরের একটি টেক্সট বন্ধ করা হয়নি।",
   "A thank-you": "একটি ধন্যবাদ",
   "A workbook can have up to {n} sheets.": "একটি ওয়ার্কবুকে সর্বোচ্চ {n}টি শিট থাকতে পারে।",
@@ -683,7 +682,6 @@
   "Close project": "প্রজেক্ট বন্ধ করুন",
   "Close search results": "খোঁজের ফলাফল বন্ধ করুন",
   "Close the file shown": "দেখানো ফাইলটি বন্ধ করুন",
-  "Close these suggestions": "এই পরামর্শগুলো বন্ধ করুন",
   "Close this PDF": "এই PDF বন্ধ করুন",
   "Close this file": "এই ফাইল বন্ধ করুন",
   "Close without saving": "সংরক্ষণ না করে বন্ধ করুন",
@@ -1900,7 +1898,6 @@
   "Next page": "পরের পৃষ্ঠা",
   "Next sheet": "পরের শিট",
   "Next steps": "পরের পদক্ষেপ",
-  "Next with {name}": "{name} দিয়ে পরেরটি",
   "Night": "রাত",
   "No JavaScript": "JavaScript নেই",
   "No Spacing": "ব্যবধান নেই",
@@ -3381,8 +3378,6 @@
   "Subtitles (.srt, .vtt) open as a transcript; Photo details lists camera, exposure, time and place of photos. 3D models (STL, OBJ, GLB) to turn and picture, CAD drawings (.dxf) in Draw, DICOM medical images with their fields, Photoshop files (flattened picture and layer names) and the preview inside camera RAW files. Comic books (.cbz) open as a PDF.": "সাবটাইটেল (.srt, .vtt) ট্রান্সক্রিপ্ট হিসেবে খোলে; ছবির বিবরণ ছবির ক্যামেরা, এক্সপোজার, সময় ও স্থান দেখায়। ঘুরিয়ে দেখা ও ছবি নেওয়ার জন্য 3D মডেল (STL, OBJ, GLB), ড্রয়িং-এ CAD ড্রয়িং (.dxf), ঘরসহ DICOM মেডিকেল ছবি, Photoshop ফাইল (ফ্ল্যাটেন করা ছবি ও লেয়ারের নাম) এবং ক্যামেরার RAW ফাইলের ভেতরের প্রিভিউ। কমিক বই (.cbz) PDF হিসেবে খোলে।",
   "Suffix": "প্রত্যয়",
   "Suggest fields": "ঘরের পরামর্শ দিন",
-  "Suggestions after opening a file": "ফাইল খোলার পর পরামর্শ",
-  "Suggestions are off. Settings ▸ Opening and saving turns them back on.": "পরামর্শ বন্ধ আছে। সেটিংস ▸ খোলা ও সংরক্ষণ এগুলো আবার চালু করে।",
   "Sum": "যোগফল",
   "Superscript (Ctrl+Shift+=)": "সুপারস্ক্রিপ্ট (Ctrl+Shift+=)",
   "Switch": "সুইচ",
@@ -3693,7 +3688,6 @@
   "This job is large for {dpi} dots an inch. Print it at {lower} dots an inch instead? Text stays readable; small print and QR codes get softer.\n\nCancel to stop and print fewer pages at a time.": "{dpi} ডট প্রতি ইঞ্চির জন্য এই কাজটি বড়। এর বদলে {lower} ডট প্রতি ইঞ্চিতে প্রিন্ট করবেন? টেক্সট পড়া যাবে; ছোট লেখা ও QR কোড একটু অস্পষ্ট হবে।\n\nথামাতে ও একবারে কম পৃষ্ঠা প্রিন্ট করতে বাতিল করুন।",
   "This line could not be read: {line}": "এই লাইনটি পড়া যায়নি: {line}",
   "This link opens something other than a web page or email, so PDFBrick does not open it.": "এই লিংকটি ওয়েব পৃষ্ঠা বা ইমেইল ছাড়া অন্য কিছু খোলে, তাই PDFBrick এটি খোলে না।",
-  "This looks like a scan. {name}": "এটি স্ক্যান বলে মনে হচ্ছে। {name}",
   "This month as a printable grid": "এই মাস, প্রিন্টযোগ্য গ্রিড হিসেবে",
   "This old encryption is weak and easy to break.": "এই পুরোনো এনক্রিপশন দুর্বল ও সহজে ভাঙা যায়।",
   "This one needs the PDFBrick Windows app, which uses Word or LibreOffice on your PC.": "এর জন্য PDFBrick Windows অ্যাপ লাগবে, যা আপনার পিসির Word বা LibreOffice ব্যবহার করে।",
@@ -3790,7 +3784,6 @@
   "Turn handwriting into text": "হাতের লেখাকে টেক্সটে রূপান্তর করুন",
   "Turn into a sheet": "শিটে রূপান্তর করুন",
   "Turn landscape pages {deg}°": "আড়াআড়ি পৃষ্ঠা {deg}° ঘোরান",
-  "Turn off": "বন্ধ করুন",
   "Turn on \"show the title\" where the file was made (DisplayDocTitle).": "যেখানে ফাইলটি তৈরি হয়েছে সেখানে \"show the title\" চালু করুন (DisplayDocTitle)।",
   "Turn pages a quarter or half turn so they read the right way up.": "পৃষ্ঠাগুলো এক-চতুর্থাংশ বা অর্ধেক ঘোরান যাতে সোজা করে পড়া যায়।",
   "Turn paper into a sheet": "কাগজকে শিটে রূপান্তর করুন",
@@ -7699,7 +7692,6 @@
   "handout": "হ্যান্ডআউট",
   "Dates and references are read in English.": "তারিখ ও রেফারেন্স ইংরেজিতে পড়া হয়।",
   "Kept for every document you check.": "আপনি যত ডকুমেন্ট যাচাই করবেন সবগুলোর জন্য রাখা হয়।",
-  "More…": "আরও…",
   "New presentation. Layout ▸ New slide adds one.": "নতুন প্রেজেন্টেশন। Layout ▸ New slide একটি যোগ করে।",
   "No saved drawings yet. In Draw, select something, then Bricks › Save.": "এখনো কোনো সেভ করা আঁকা নেই। Draw-এ কিছু বাছুন, তারপর Bricks › Save।",
   "No tests yet.": "এখনো কোনো পরীক্ষা নেই।",
@@ -7861,5 +7853,35 @@
   "{style}: {n} citation written again.|{style}: {n} citations written again.": {
     "one": "{style}: {n}টি উদ্ধৃতি আবার লেখা হয়েছে।",
     "other": "{style}: {n}টি উদ্ধৃতি আবার লেখা হয়েছে।"
+  },
+  "A first draft from the findings, cited, with the reference list": "ফলাফল থেকে প্রথম খসড়া, উদ্ধৃতি আর তথ্যসূত্রের তালিকাসহ",
+  "Add the reference list": "তথ্যসূত্রের তালিকা যোগ করো",
+  "Beside Read: what fits what you are doing (OCR for a scan, citing in a draft, a test that fails). It opens only when you click it or press Ctrl+.; a dot says something is waiting.": "পড়ুন-এর পাশে: তুমি যা করছ তার সঙ্গে যা মানায় (স্ক্যানের জন্য OCR, খসড়ায় উদ্ধৃতি, ব্যর্থ পরীক্ষা)। ক্লিক করলে বা Ctrl+. চাপলেই খোলে; একটি বিন্দু বলে কিছু অপেক্ষা করছে।",
+  "Changes with what you're doing": "তুমি যা করছ, সেই অনুযায়ী বদলায়",
+  "Check the details of {n} source|Check the details of {n} sources": {
+    "one": "{n}টি উৎসের বিবরণ যাচাই করো",
+    "other": "{n}টি উৎসের বিবরণ যাচাই করো"
+  },
+  "Cite a source here": "এখানে একটি উৎস উদ্ধৃত করো",
+  "Cite one: the mark is replaced by the citation": "একটি উদ্ধৃত করো: চিহ্নটির জায়গায় উদ্ধৃতি বসবে",
+  "For this file": "এই ফাইলের জন্য",
+  "For what's selected": "যা বেছে নেওয়া হয়েছে তার জন্য",
+  "From Research or this document, with the page": "গবেষণা বা এই নথি থেকে, পাতাসহ",
+  "Nothing to suggest here yet. Open a file or select something.": "এখানে এখনো প্রস্তাব করার কিছু নেই। একটি ফাইল খোলো বা কিছু বেছে নাও।",
+  "Read from the page, so worth a look": "পাতা থেকে পড়া, তাই একবার দেখে নেওয়া ভালো",
+  "Suggestions": "প্রস্তাব",
+  "Suggestions button": "প্রস্তাবের বোতাম",
+  "Suggestions for what you are doing ({key})": "তুমি যা করছ তার জন্য প্রস্তাব ({key})",
+  "Suggestions: something is waiting for you": "প্রস্তাব: কিছু একটা তোমার অপেক্ষায়",
+  "The checks this file keeps, before it is sent": "পাঠানোর আগে এই ফাইল যে পরীক্ষাগুলো রাখে",
+  "The works cited, at the end, in the citation style": "উদ্ধৃত রচনাগুলো, শেষে, উদ্ধৃতির ধরনে",
+  "Waiting for you": "তোমার অপেক্ষায়",
+  "{n} finding needs a source|{n} findings need a source": {
+    "one": "{n}টি ফলাফলের উৎস দরকার",
+    "other": "{n}টি ফলাফলের উৎস দরকার"
+  },
+  "{n} sentence needs a source|{n} sentences need a source": {
+    "one": "{n}টি বাক্যের উৎস দরকার",
+    "other": "{n}টি বাক্যের উৎস দরকার"
   }
 }

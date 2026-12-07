@@ -1282,7 +1282,10 @@ async function insertCitation() {
   }
   if (!W.restoreSel()) { toast(t('Click into the text first.')); return; }
   const now = flowFrame(drawings.allPages(docId()).get(0))!.flow!.sources ?? [];
-  W.insertHtml(`${C.citationHtml([got.item], now, style, got.clip?.id)}\u00a0`);
+  /* a space after the citation, unless a space or a full stop, comma or bracket follows already */
+  const r = getSelection()?.rangeCount ? getSelection()!.getRangeAt(0) : null, n = r?.endContainer;
+  const next = n?.nodeType === 3 ? (n.textContent ?? '').charAt(r!.endOffset) : '';
+  W.insertHtml(`${C.citationHtml([got.item], now, style, got.clip?.id)}${/^[\s.,;:!?)\]\u00a0]/.test(next) ? '' : '\u00a0'}`);
   const ed = docEditor(); if (ed) C.refreshCitations(ed, now, style);
   after();
 }
