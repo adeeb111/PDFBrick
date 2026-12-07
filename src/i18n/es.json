@@ -2974,7 +2974,6 @@
   "Reverse page order": "Invertir el orden de las páginas",
   "Reversed page order": "Orden de páginas invertido",
   "Review": "Revisar",
-  "Review below, then Update all": "Revisa abajo y luego Actualizar todo",
   "Review what you made while reading": "Revisa lo que creaste mientras leías",
   "Revocation: not checked (that needs the internet)": "Revocación: no comprobada (eso necesita internet)",
   "Right": "Derecha",
@@ -3979,7 +3978,6 @@
   },
   "Up to {max} pages are added at a time: the first {max} of the {count} you picked now. Add pages again for the rest.": "Se añaden hasta {max} páginas a la vez: ahora, las primeras {max} de las {count} que elegiste. Vuelve a añadir páginas para el resto.",
   "Update all": "Actualizar todo",
-  "Update all ({n})": "Actualizar todo ({n})",
   "Update index": "Actualizar índice",
   "Update pages": "Actualizar páginas",
   "Updated 1 December 2026. If this ever changes, this page changes first.": "Actualizado el 1 de diciembre de 2026. Si algo cambia, esta página cambia primero.",
@@ -7396,5 +7394,12 @@
   "The rehearsal took {time}. Keep the time each page took? Presenter view shows them next time, and a PowerPoint file saved from here turns its slides by them.": "El ensayo duró {time}. ¿Guardar el tiempo de cada página? La vista del presentador los mostrará la próxima vez, y un archivo de PowerPoint guardado desde aquí pasará sus diapositivas según esos tiempos.",
   "That notebook is no longer here, so another one is shown.": "Ese cuaderno ya no está aquí, así que se muestra otro.",
   "This page holds as much ink as a page can. Go on with a new page.": "Esta página ya tiene todos los trazos que caben en una página. Sigue en una página nueva.",
-  "Picture not found: {name}": "Imagen no encontrada: {name}"
+  "Picture not found: {name}": "Imagen no encontrada: {name}",
+  "Update selected ({n})": "Actualizar lo seleccionado ({n})",
+  "Now → after the update": "Ahora → tras actualizar",
+  "Update": "Actualizar",
+  "Update {item}": "Actualizar: {item}",
+  "The new value cannot be worked out": "No se puede calcular el nuevo valor",
+  "After the update": "Tras actualizar",
+  "Review below": "Revisar abajo"
 }

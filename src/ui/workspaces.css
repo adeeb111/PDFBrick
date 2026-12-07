@@ -2094,3 +2094,14 @@ body.audience-page.black .stage { visibility: hidden; }
 .aisend-page .hint { margin: 4px 0 0; }
 .aisend-page .aisend { flex: 1; min-height: 60px; max-height: none; overflow-wrap: anywhere; }
 .aisend-page .row { display: flex; justify-content: flex-end; gap: 8px; }
+/* Sources: the before and after of a waiting item, and its tick box */
+.src-pick { width: 32px; } .src-pick input { width: 18px; height: 18px; accent-color: var(--accent); }
+.src-chg { position: relative; display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.src-chg s { color: var(--muted); }
+.src-pct { font-size: 11px; padding: 1px 7px; }
+.src-thumb { width: 72px; height: 44px; object-fit: contain; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+.src-thumb.old { opacity: .55; }
+[dir="rtl"] .src-chg > span[aria-hidden] { transform: scaleX(-1); }
+.src-pct { background: transparent; color: var(--muted); border: 1px solid var(--line); }
+/* words for screen readers only ("now", "after the update"): the strike-through and arrow say it to the eye */
+.src-vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

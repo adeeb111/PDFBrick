@@ -167,6 +167,10 @@ export function findSheet(wb: Workbook, ref: LiveRef) {
 
 /** A live item's state against its workbook now: the same, changed (an update waits), or broken (its sheet is gone). */
 export type LiveState = 'fresh' | 'changed' | 'broken' | 'no-project';
+/** What a live item would show after an update (its workbook's value now), or null when that cannot be worked out. */
+export async function liveNext(ref: LiveRef): Promise<{ text?: string; src?: string } | null> {
+  return project?.books.some(b => b.id === ref.book) ? liveValue(ref) : null;
+}
 export async function liveState(item: { live?: LiveRef; text?: string; src?: string }): Promise<LiveState> {
   if (!item.live) return 'fresh';
   if (!project?.books.some(b => b.id === item.live!.book)) return 'no-project';
@@ -209,13 +213,14 @@ function liveBanner() {
   };
 }
 
-/** Updates live items in every open document (only those showing one workbook, when given). Returns how many changed;
- *  with apply false nothing changes and the count is of items that would. */
-export async function refreshLive(bookId?: string, apply = true): Promise<number> {
+/** Updates live items in every open document of the project (only those showing one workbook, when given; only the
+ *  items in `only`, keyed `document:item`, when the person ticked some). Returns how many changed; with apply false
+ *  nothing changes and the count is of items that would. */
+export async function refreshLive(bookId?: string, apply = true, only?: ReadonlySet<string>): Promise<number> {
   let n = 0;
   broken.clear();
   for (const d of projectDocs()) for (const [i, p] of drawings.allPages(d.id)) {
-    const items = [...p.pics, ...p.texts].filter(x => x.live && (!bookId || x.live.book === bookId));
+    const items = [...p.pics, ...p.texts].filter(x => x.live && (!bookId || x.live.book === bookId) && (!only || only.has(`${d.id}:${x.id}`)));
     if (!items.length) continue;
     const vals = new Map<string, { text?: string; src?: string }>();
     for (const it of items) { const v = await liveValue(it.live!); if (v) vals.set(it.id, v); }
@@ -232,7 +237,13 @@ export async function refreshLive(bookId?: string, apply = true): Promise<number
       for (const pic of q.pics) { const v = vals.get(pic.id); if (v?.src && pic.src !== v.src) { pic.src = v.src; n++; } }
     });
   }
-  if (n && apply) { refresh('doc'); if (!bookId) { pending = null; liveBanner(); } changed(); }
+  if (n && apply) {
+    refresh('doc');
+    if (!bookId && !only) { pending = null; liveBanner(); }
+    /* some updated, some left: the banner counts what is still waiting (and goes once nothing is) */
+    else if (only && pending) { const seen = [...broken], left = await refreshLive(undefined, false); broken.clear(); seen.forEach(x => broken.add(x)); pending = left ? { ...pending, n: left } : null; liveBanner(); }
+    changed();
+  }
   // said when items are updated; counting what would change (a workbook kept, a project opened) stays quiet, and
   // Sources shows the broken ones
   if (broken.size && apply) toast(t('Some live items point to a sheet that is not there any more ({list}). They keep their last value until the sheet is back or the item is linked again.', { list: [...broken].slice(0, 3).join(', ') }), 'bad');

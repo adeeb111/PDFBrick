@@ -2974,7 +2974,6 @@
   "Reverse page order": "Inverser l'ordre des pages",
   "Reversed page order": "Ordre des pages inversé",
   "Review": "Révision",
-  "Review below, then Update all": "Vérifiez ci-dessous, puis Tout mettre à jour",
   "Review what you made while reading": "Revoir ce que vous avez créé en lisant",
   "Revocation: not checked (that needs the internet)": "Révocation : non vérifiée (cela nécessite Internet)",
   "Right": "Droite",
@@ -3979,7 +3978,6 @@
   },
   "Up to {max} pages are added at a time: the first {max} of the {count} you picked now. Add pages again for the rest.": "Jusqu'à {max} pages sont ajoutées à la fois : les {max} premières des {count} choisies maintenant. Ajoutez de nouveau des pages pour le reste.",
   "Update all": "Tout mettre à jour",
-  "Update all ({n})": "Tout mettre à jour ({n})",
   "Update index": "Mettre à jour l'index",
   "Update pages": "Mettre à jour les pages",
   "Updated 1 December 2026. If this ever changes, this page changes first.": "Mis à jour le 1er décembre 2026. Si cela change un jour, cette page changera d'abord.",
@@ -7396,5 +7394,12 @@
   "The rehearsal took {time}. Keep the time each page took? Presenter view shows them next time, and a PowerPoint file saved from here turns its slides by them.": "La répétition a duré {time}. Garder le temps passé sur chaque page ? Le mode présentateur l’affichera la prochaine fois, et un fichier PowerPoint enregistré ici fera défiler ses diapositives selon ces temps.",
   "That notebook is no longer here, so another one is shown.": "Ce carnet n’est plus ici : un autre est affiché.",
   "This page holds as much ink as a page can. Go on with a new page.": "Cette page contient autant de traits qu’une page peut en contenir. Continuez sur une nouvelle page.",
-  "Picture not found: {name}": "Image introuvable : {name}"
+  "Picture not found: {name}": "Image introuvable : {name}",
+  "Update selected ({n})": "Mettre à jour la sélection ({n})",
+  "Now → after the update": "Maintenant → après la mise à jour",
+  "Update": "Mettre à jour",
+  "Update {item}": "Mettre à jour : {item}",
+  "The new value cannot be worked out": "La nouvelle valeur ne peut pas être calculée",
+  "After the update": "Après la mise à jour",
+  "Review below": "Voir la liste"
 }

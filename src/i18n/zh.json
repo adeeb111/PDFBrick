@@ -2802,7 +2802,6 @@
   "Reverse page order": "反转页面顺序",
   "Reversed page order": "已反转页面顺序",
   "Review": "审阅",
-  "Review below, then Update all": "请查看下方内容，然后选择“全部更新”",
   "Review what you made while reading": "查看你在阅读时制作的内容",
   "Revocation: not checked (that needs the internet)": "吊销状态：未检查（需要联网）",
   "Right": "右",
@@ -3757,7 +3756,6 @@
   },
   "Up to {max} pages are added at a time: the first {max} of the {count} you picked now. Add pages again for the rest.": "每次最多添加 {max} 页：现在添加你所选 {count} 页中的前 {max} 页。其余页面请再次添加。",
   "Update all": "全部更新",
-  "Update all ({n})": "全部更新（{n}）",
   "Update index": "更新索引",
   "Update pages": "更新页面",
   "Updated 1 December 2026. If this ever changes, this page changes first.": "更新于 2026 年 12 月 1 日。如有任何变更，会先更新此页面。",
@@ -6512,5 +6510,12 @@
   "The rehearsal took {time}. Keep the time each page took? Presenter view shows them next time, and a PowerPoint file saved from here turns its slides by them.": "排练用时 {time}。要保留每页的用时吗？下次演示者视图会显示，从这里保存的 PowerPoint 文件也会按这些用时切换幻灯片。",
   "That notebook is no longer here, so another one is shown.": "那个笔记本已不在这里，因此显示了另一个。",
   "This page holds as much ink as a page can. Go on with a new page.": "此页的墨迹已达到一页的上限。请换新页继续。",
-  "Picture not found: {name}": "找不到图片：{name}"
+  "Picture not found: {name}": "找不到图片：{name}",
+  "Update selected ({n})": "更新所选项（{n}）",
+  "Now → after the update": "现在 → 更新后",
+  "Update": "更新",
+  "Update {item}": "更新：{item}",
+  "The new value cannot be worked out": "无法算出新值",
+  "After the update": "更新后",
+  "Review below": "在下方查看"
 }

@@ -1,0 +1,62 @@
+// Numbers as people write them in documents and cells: read for comparing and adding up (Sources' before and after,
+// Check's totals). Plain code: no page, no DOM.
+
+/* the whole value a number: a sign, a currency sign or code before it ("$", "US$", "CAD "), a unit after it (%, k, M,
+   bn, a currency sign or code), nothing else. Each separator must be followed by digits, so the pattern never
+   backtracks over long runs of spaces; and a value longer than a cell's worth of text is not read at all. */
+const NUMBER = /^([-−+])?(?:(?:([A-Z]{0,2}\p{Sc})|([A-Z]{3}))\s?)?([-−+])?(\d+(?:[.,   ]\d+)*)\s?(%|k|K|m|M|mn|bn|Bn|BN|b|B|\p{Sc}|[A-Z]{3})?$/u;
+
+interface Read { value: number; decimals: number }
+
+/** The value and how many digits it has after its decimal separator; null when the text is not one number, or when
+ *  its separators can be read two ways ("1.234": a thousand and more, or one and a bit). */
+function read(raw: string): Read | null {
+  let s = raw.trim();
+  if (!s || s.length > 64) return null;
+  /* "(1,234)" is how accounts write a negative */
+  let neg = false;
+  const paren = /^\((.*)\)$/.exec(s); if (paren) { neg = true; s = paren[1].trim(); }
+  const m = NUMBER.exec(s); if (!m) return null;
+  if (m[1] && m[4]) return null;
+  if (m[1] === '-' || m[1] === '−' || m[4] === '-' || m[4] === '−') neg = !neg;
+  /* a currency before and another after ("$5 €") is not one amount */
+  if ((m[2] || m[3]) && m[6] && /^(\p{Sc}|[A-Z]{3})$/u.test(m[6])) return null;
+  const body = m[5].replace(/[   ]/g, '');
+  const dots = (body.match(/\./g) ?? []).length, commas = (body.match(/,/g) ?? []).length;
+  let int: string, frac = '';
+  if (dots && commas) {
+    /* "1,234.5" or "1.234,5": the later separator is the decimal one, and there is only one of it */
+    const dec = body.lastIndexOf('.') > body.lastIndexOf(',') ? '.' : ',', group = dec === '.' ? ',' : '.';
+    if ((dec === '.' ? dots : commas) > 1) return null;
+    [int, frac] = body.split(dec);
+    if (!grouped(int, group)) return null;
+    int = int.split(group).join('');
+  } else if (dots + commas > 1) {
+    /* "1,234,567" or "1.234.567": thousands only */
+    const sep = dots ? '.' : ',';
+    if (!grouped(body, sep)) return null;
+    int = body.split(sep).join('');
+  } else if (dots + commas === 1) {
+    const sep = dots ? '.' : ',';
+    [int, frac] = body.split(sep);
+    if (frac.length === 3 && int !== '0') {
+      /* "1,234" is a thousand and more (the usual way); "1.234" could be either, so it is not read */
+      if (sep === '.' || int.length > 3) return null;
+      int += frac; frac = '';
+    }
+  } else int = body;
+  /* spaces group thousands too ("1 234 567"): each group after the first is three digits */
+  if (/[   ]/.test(m[5]) && !grouped(m[5].split(/[.,]/)[0].replace(/[  ]/g, ' '), ' ')) return null;
+  const n = Number(`${int}${frac ? `.${frac}` : ''}`); if (!Number.isFinite(n)) return null;
+  const scale = ({ k: 1e3, m: 1e6, mn: 1e6, b: 1e9, bn: 1e9 } as Record<string, number>)[(m[6] ?? '').toLowerCase()] ?? 1;
+  return { value: (neg ? -n : n) * scale, decimals: frac.length };
+}
+/** Every group after the first exactly three digits, the first one to three. */
+const grouped = (s: string, sep: string) => { const g = s.split(sep); return g[0].length >= 1 && g[0].length <= 3 && g.slice(1).every(x => /^\d{3}$/.test(x)); };
+
+/** A number as the person reads it ("$1.24 M", "12%", "1,248", "(500)"), for the change between two values; null when
+ *  not one. */
+export function amount(s: string): number | null { return read(s)?.value ?? null; }
+
+/** How many digits a written number has after its decimal separator ("1,234.50" → 2), for a fair rounding margin. */
+export function decimals(s: string): number { return read(s)?.decimals ?? 0; }

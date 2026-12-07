@@ -2888,7 +2888,6 @@
   "Reverse page order": "পৃষ্ঠার ক্রম উল্টে দিন",
   "Reversed page order": "পৃষ্ঠার ক্রম উল্টে দেওয়া হয়েছে",
   "Review": "পর্যালোচনা",
-  "Review below, then Update all": "নিচে দেখে নিন, তারপর সব আপডেট করুন",
   "Review what you made while reading": "পড়ার সময় যা তৈরি করেছেন তা ঝালিয়ে নিন",
   "Revocation: not checked (that needs the internet)": "বাতিলের অবস্থা: যাচাই করা হয়নি (এর জন্য ইন্টারনেট লাগে)",
   "Right": "ডানে",
@@ -3868,7 +3867,6 @@
   },
   "Up to {max} pages are added at a time: the first {max} of the {count} you picked now. Add pages again for the rest.": "একবারে সর্বোচ্চ {max}টি পৃষ্ঠা যোগ হয়: আপনার বেছে নেওয়া {count}টির মধ্যে প্রথম {max}টি এখন। বাকিগুলোর জন্য আবার পৃষ্ঠা যোগ করুন।",
   "Update all": "সব আপডেট করুন",
-  "Update all ({n})": "সব আপডেট করুন ({n})",
   "Update index": "সূচি আপডেট করুন",
   "Update pages": "পৃষ্ঠা আপডেট করুন",
   "Updated 1 December 2026. If this ever changes, this page changes first.": "হালনাগাদ: 1 ডিসেম্বর 2026। এটি কখনো বদলালে এই পৃষ্ঠা আগে বদলাবে।",
@@ -6954,5 +6952,12 @@
   "The rehearsal took {time}. Keep the time each page took? Presenter view shows them next time, and a PowerPoint file saved from here turns its slides by them.": "মহড়ায় {time} লেগেছে। প্রতিটি পৃষ্ঠার সময় রাখবেন? পরের বার উপস্থাপকের দৃশ্যে এগুলো দেখা যাবে, আর এখান থেকে সংরক্ষিত PowerPoint ফাইল সেই সময় অনুযায়ী স্লাইড বদলাবে।",
   "That notebook is no longer here, so another one is shown.": "সেই নোটবুকটি আর এখানে নেই, তাই অন্য একটি দেখানো হচ্ছে।",
   "This page holds as much ink as a page can. Go on with a new page.": "একটি পৃষ্ঠায় যত কালি ধরে, এই পৃষ্ঠায় ততটাই আছে। নতুন পৃষ্ঠায় চালিয়ে যান।",
-  "Picture not found: {name}": "ছবি পাওয়া যায়নি: {name}"
+  "Picture not found: {name}": "ছবি পাওয়া যায়নি: {name}",
+  "Update selected ({n})": "বাছাই করাগুলো আপডেট করুন ({n})",
+  "Now → after the update": "এখন → আপডেটের পরে",
+  "Update": "আপডেট",
+  "Update {item}": "আপডেট করুন: {item}",
+  "The new value cannot be worked out": "নতুন মান বের করা যাচ্ছে না",
+  "After the update": "আপডেটের পরে",
+  "Review below": "নিচে দেখুন"
 }

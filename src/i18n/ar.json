@@ -3232,7 +3232,6 @@
   "Reverse page order": "عكس ترتيب الصفحات",
   "Reversed page order": "تم عكس ترتيب الصفحات",
   "Review": "مراجعة",
-  "Review below, then Update all": "راجع أدناه، ثم «تحديث الكل»",
   "Review what you made while reading": "راجع ما أنشأته أثناء القراءة",
   "Revocation: not checked (that needs the internet)": "الإبطال: لم يُفحص (يحتاج ذلك إلى الإنترنت)",
   "Right": "اليمين",
@@ -4312,7 +4311,6 @@
   },
   "Up to {max} pages are added at a time: the first {max} of the {count} you picked now. Add pages again for the rest.": "تُضاف حتى {max} صفحة في كل مرة: أول {max} من الـ{count} التي اخترتها الآن. أضف الصفحات مجددًا للباقي.",
   "Update all": "تحديث الكل",
-  "Update all ({n})": "تحديث الكل ({n})",
   "Update index": "تحديث الفهرس",
   "Update pages": "تحديث الصفحات",
   "Updated 1 December 2026. If this ever changes, this page changes first.": "حُدّث في 1 ديسمبر 2026. إذا تغير هذا يومًا، تتغير هذه الصفحة أولاً.",
@@ -8722,5 +8720,12 @@
   "The rehearsal took {time}. Keep the time each page took? Presenter view shows them next time, and a PowerPoint file saved from here turns its slides by them.": "استغرق التدريب {time}. هل تريد حفظ وقت كل صفحة؟ سيعرضها وضع المقدّم في المرة القادمة، وسيقلب ملف PowerPoint المحفوظ من هنا شرائحه وفقها.",
   "That notebook is no longer here, so another one is shown.": "لم يعد هذا الدفتر موجودًا هنا، لذلك يُعرض دفتر آخر.",
   "This page holds as much ink as a page can. Go on with a new page.": "تحتوي هذه الصفحة على أقصى قدر من الحبر يمكن أن تحمله صفحة. تابع في صفحة جديدة.",
-  "Picture not found: {name}": "الصورة غير موجودة: {name}"
+  "Picture not found: {name}": "الصورة غير موجودة: {name}",
+  "Update selected ({n})": "تحديث المحدد ({n})",
+  "Now → after the update": "الآن ← بعد التحديث",
+  "Update": "تحديث",
+  "Update {item}": "تحديث: {item}",
+  "The new value cannot be worked out": "لا يمكن حساب القيمة الجديدة",
+  "After the update": "بعد التحديث",
+  "Review below": "راجع القائمة أدناه"
 }
