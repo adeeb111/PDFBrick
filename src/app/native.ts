@@ -67,10 +67,16 @@ const enc = (s: string) => encodeURIComponent(s);
 /** Writes back to a PDF opened from that path. The app writes beside it, reads it back, then swaps it in. `stamp`:
  *  the file as this tab last read or wrote it; when the file is no longer that, nothing is written (CHANGED). Returns
  *  the stamp of the file now written. */
-export async function saveToPath(path: string, bytes: Uint8Array, overwrite = false, stamp?: string): Promise<string | undefined> {
+export async function saveToPath(path: string, bytes: Uint8Array, overwrite = false, stamp?: string, previous?: string): Promise<string | undefined> {
   const { invoke } = await import('@tauri-apps/api/core');
-  const now = await invoke<string | null>('save_to', bytes, { headers: { 'x-path': enc(path), ...(overwrite ? { 'x-force': '1' } : {}), ...(stamp ? { 'x-stamp': stamp } : {}) } });
+  const now = await invoke<string | null>('save_to', bytes, { headers: { 'x-path': enc(path), ...(overwrite ? { 'x-force': '1' } : {}), ...(stamp ? { 'x-stamp': stamp } : {}), ...(previous ? { 'x-previous': enc(previous) } : {}) } });
   return now ?? undefined;
+}
+/** A file the person chose before (opened or saved with Save as), made writable again (Rebuild writes the same files):
+ *  its stamp now, or null when it may not be written (not chosen by the person, gone, or a type not saved in place). */
+export async function allowAgain(path: string): Promise<string | null> {
+  if (!isTauri()) return null;
+  try { const t = ticket(); return (await invoke<boolean>('allow_again', { path, ticket: t })) ? (await takeStamp(t)) ?? '' : null; } catch { return null; }
 }
 /** The error Save gives when another program changed the file after PDFBrick opened it. */
 export const changedElsewhere = (e: unknown) => String((e as Error)?.message ?? e).startsWith('CHANGED:');

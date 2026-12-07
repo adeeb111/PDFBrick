@@ -40,8 +40,8 @@ export async function compile(): Promise<Compiled> {
     }
     /* live values and charts in text */
     for (const f of pg.frames) for (const x of L.liveInHtml(f.html)) {
-      const v = await valueOf(x.attr, x.ref);
-      const state: UseState = !v ? 'broken' : x.chart ? (v.src && v.src !== x.src ? 'changed' : 'fresh') : (v.text !== undefined && v.text !== x.text ? 'changed' : 'fresh');
+      const v = await valueOf(x.attr, x.ref), fp = x.chart ? await P.liveFingerprint(x.ref) : null;
+      const state: UseState = !v ? 'broken' : L.textStale(x, v, fp) ? 'changed' : 'fresh';
       uses.push({ id: `${x.chart ? 'chart' : 'value'}:${d.id}:${i}:${f.id}:${x.i}`, kind: x.chart ? 'chart' : 'value', label: x.chart ? (x.ref.chart?.title || t('Chart')) : x.text, where: `${d.name} · ${t('p. {n}', { n: i + 1 })}`, state, sets: [setOf(x.ref)], docId: d.id, page: i,
         ...(!x.chart ? { was: x.text, ...(v?.text !== undefined ? { now: v.text } : {}) } : {}) });
     }
@@ -99,8 +99,11 @@ export async function updateText(): Promise<{ n: number; steps: string[] }> {
   for (const d of P.projectDocs()) for (const [i, pg] of drawings.allPages(d.id)) {
     const per = new Map<string, Map<number, { text?: string; src?: string }>>();
     for (const f of pg.frames) for (const x of L.liveInHtml(f.html)) {
-      const v = await P.liveValueFor(x.ref); if (!v) continue;
-      const m = per.get(f.id) ?? new Map(); m.set(x.i, v); per.set(f.id, m);
+      const fp = x.chart ? await P.liveFingerprint(x.ref) : null;
+      /* a chart whose data has not changed is not drawn again */
+      if (x.chart && x.fp && fp && x.fp === fp) continue;
+      const v = await P.liveValueFor(x.ref); if (!v || !L.textStale(x, v, fp)) continue;
+      const m = per.get(f.id) ?? new Map(); m.set(x.i, { ...v, ...(fp ? { fp } : {}) }); per.set(f.id, m);
     }
     if (!per.size) continue;
     /* counted first, so a page already up to date is not touched (no undo step, not marked unsaved) */

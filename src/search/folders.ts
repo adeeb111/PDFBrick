@@ -54,6 +54,40 @@ async function invoke<T>(cmd: string, args?: Record<string, unknown>) { const { 
 const baseName = (p: string) => p.split(/[\\/]/).pop() || p;
 
 class Stopped extends Error {}
+const NAMED_ONLY = /\.(png|jpe?g|webp|epub)$/i;
+let changeListeners: (() => void)[] = [];
+/** Called after the index changes (an update, a folder added or removed): Your files draws again. */
+export const onIndexChange = (f: () => void) => { changeListeners.push(f); return () => { changeListeners = changeListeners.filter(x => x !== f); }; };
+const indexChanged = () => changeListeners.forEach(f => { try { f(); } catch { /* one listener never stops the others */ } });
+
+/** Every file in the index (folders removed this session left out). */
+export async function indexed(): Promise<Entry[]> { return (await all()).filter(e => !removedFolders.has(e.folder)); }
+export type { Entry as IndexEntry };
+/** The folders being indexed, and when the index was last brought up to date. */
+export async function indexFolders(): Promise<{ folders: string[]; when: number }> {
+  if (!isTauri()) return { folders: [], when: 0 };
+  return { folders: await invoke<string[]>('search_folders').catch(() => [] as string[]), when: Number(localStorage.getItem(META) || 0) };
+}
+/** Documents, Downloads and Desktop on this PC, and whether each is indexed already. */
+export const knownFolders = () => (isTauri() ? invoke<{ key: string; path: string; added: boolean }[]>('known_folders').catch(() => []) : Promise.resolve([]));
+/** Adds folders: the usual ones by key, or one picked in the folder dialog ('pick'). Returns those added. */
+export async function addFolders(keys: string[]): Promise<string[]> {
+  const out: string[] = [];
+  for (const k of keys) {
+    const p = k === 'pick' ? await invoke<string | null>('add_search_folder') : await invoke<string | null>('add_known_folder', { key: k });
+    if (p) { removedFolders.delete(p); out.push(p); }
+  }
+  return out;
+}
+export async function removeFolder(path: string) { await invoke('remove_search_folder', { path }); await dropFolder(path); indexChanged(); }
+let updating: Promise<void> | null = null;
+/** Brings the index up to date (one update at a time; asked again while one runs, the same one is returned). */
+export function refreshIndex(status: (s: string) => void = () => {}, stop: () => boolean = () => false): Promise<void> {
+  updating ??= update(s => { status(s); }, stop).finally(() => { updating = null; indexChanged(); });
+  return updating;
+}
+/** Opens a file found in the index (at a page, for a PDF). */
+export const openIndexed = (path: string, page?: number) => openHit(path, page);
 /** A long PDF says how far it has got, and Stop works between its pages (a half-read file is not kept, so it is read again next time). */
 async function pdfUnits(path: string, bytes: Uint8Array, stop: () => boolean = () => false, status: (s: string) => void = () => {}): Promise<Unit[]> {
   const id = `index:${path}`;
@@ -88,8 +122,10 @@ async function update(status: (s: string) => void, stop: () => boolean, full = f
       // times are to the millisecond; Read all again also catches an edit that kept the size and the time
       if (!full && old && old.modified === f.modified && old.size === f.size) continue;
       try {
-        const buf = new Uint8Array(await invoke<ArrayBuffer>('read_search_file', { path: f.path }));
-        const units = /\.pdf$/i.test(f.path) ? await pdfUnits(f.path, buf, stop, status) : textUnits(f.path, buf);
+        /* pictures and eBooks are listed by name (Your files sorts them); their contents are not read for words */
+        const named = NAMED_ONLY.test(f.path);
+        const buf = named ? new Uint8Array() : new Uint8Array(await invoke<ArrayBuffer>('read_search_file', { path: f.path }));
+        const units = named ? [] : /\.pdf$/i.test(f.path) ? await pdfUnits(f.path, buf, stop, status) : textUnits(f.path, buf);
         if (removedFolders.has(folder)) break;
         await put({ path: f.path, name: baseName(f.path), folder, modified: f.modified, size: f.size, units });
         read++;
@@ -145,7 +181,7 @@ const snippet = (t: string, at: number, len: number) => {
 };
 
 async function openHit(path: string, page?: number) {
-  if (!/\.(pdf|docx|pptx|xlsx|xlsm|csv|tsv)$/i.test(path)) {
+  if (!/\.(pdf|docx|pptx|xlsx|xlsm|csv|tsv|png|jpe?g|webp|epub|md|json|html?)$/i.test(path)) {
     try { await navigator.clipboard.writeText(path); toast(t('PDFBrick does not open {name}. Its location is copied, to paste in File Explorer.', { name: baseName(path) })); } catch { toast(path); }
     return;
   }

@@ -110,7 +110,8 @@ pub const BY_CONTENT: &[&str] = &["xml"];
 pub const BACKUP_OPENS: &[(&str, &str)] = &[("docx", "Word document"), ("pptx", "PowerPoint presentation"), ("xlsx", "Excel workbook"), ("xlsm", "Excel workbook")];
 /// Types saved back in place by Ctrl+S: PDFs, and the Word, PowerPoint and Excel files PDFBrick opens and writes again
 /// (office/origin.ts). Each is checked to be what its name says before it is written.
-pub const SAVES_IN_PLACE: &[&str] = &["pdf", "docx", "pptx", "xlsx", "html", "htm"];
+/// EPUB and zip: books and LaTeX folders Publish made, written again by Rebuild (zip packages, checked as such).
+pub const SAVES_IN_PLACE: &[&str] = &["pdf", "docx", "pptx", "xlsx", "html", "htm", "epub", "zip"];
 /// Types that "Combine into one PDF" accepts (pages and pictures).
 #[cfg_attr(not(windows), allow(dead_code))]
 pub const COMBINES: &[&str] = &["pdf", "png", "jpg", "jpeg"];
@@ -585,6 +586,34 @@ mod tests {
     use super::*;
 
     #[test]
+    fn keeps_one_previous_copy_replaced_each_time() {
+        let dir = std::env::temp_dir().join(format!("pb-prev-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("Book.pdf");
+        std::fs::write(&f, b"one").unwrap();
+        keep_previous(&f, "previous").unwrap();
+        std::fs::write(&f, b"two").unwrap();
+        keep_previous(&f, "previous").unwrap();
+        assert_eq!(std::fs::read(dir.join("Book (previous).pdf")).unwrap(), b"two");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
+        /* a folder in the copy's place is never written over */
+        let g = dir.join("Other.pdf");
+        std::fs::write(&g, b"x").unwrap();
+        std::fs::create_dir(dir.join("Other (previous).pdf")).unwrap();
+        assert!(keep_previous(&g, "previous").is_err());
+        /* nothing to keep: no file yet */
+        assert!(keep_previous(&dir.join("New.pdf"), "previous").is_ok());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn previous_word_is_letters_only() {
+        assert!(previous_word_ok("previous") && previous_word_ok("version précédente") && previous_word_ok("上一版"));
+        for w in ["", "../x", "a/b", "x.pdf", &"a".repeat(31)] { assert!(!previous_word_ok(w)); }
+    }
+
+    #[test]
     fn keeps_supported_files_and_flags_only() {
         let args = ["--combine", "C:\\a\\One.PDF", "notes.txt", "--other", "b.docx"].map(String::from);
         assert_eq!(file_args(args), vec!["--combine", "C:\\a\\One.PDF", "b.docx"]);
@@ -837,12 +866,13 @@ pub async fn save_to(request: Request<'_>) -> Result<String, String> {
     let (target, was) = may_save(&path).ok_or("That file was not opened in PDFBrick, so it is not written to. Use Save as.")?;
     let ext = ext_of(&target.to_string_lossy());
     if !SAVES_IN_PLACE.contains(&ext.as_str()) {
-        return Err("Only PDF, Word, PowerPoint, Excel and web page files are saved in place.".into());
+        return Err("Only PDF, Word, PowerPoint, Excel, web page, EPUB and zip files are saved in place.".into());
     }
     // a Word, PowerPoint or Excel file is a zip package, a web page is text: anything else is never written over one
     let bytes = if ext == "pdf" { pdf_body(&request)? } else if ext == "html" || ext == "htm" { html_body(&request)? } else { zip_body(&request)? };
     let force = request.headers().get("x-force").is_some_and(|v| v == "1");
     let seen = request.headers().get("x-stamp").and_then(|v| v.to_str().ok()).map(str::to_string);
+    let previous = header(&request, "x-previous").map(percent_decode).transpose()?.filter(|w| previous_word_ok(w));
     off_thread(move || {
         let _lock = SaveLock::take(&target)?;
         // changed since this tab read or saved it (another program, or this file saved from another tab): the page asks
@@ -850,9 +880,42 @@ pub async fn save_to(request: Request<'_>) -> Result<String, String> {
         if !force && stale(&target, seen.as_deref(), was) {
             return Err("CHANGED: The file was changed after you opened it here.".into());
         }
+        if let Some(word) = previous { keep_previous(&target, &word)?; }
         write_atomic(&target, &bytes)?;
         allow_save(&target);
         Ok(token(stamp(&target)))
+    }).await
+}
+
+/// The word put in the kept copy's name ("Book (previous).pdf"), in the person's language: letters and spaces only.
+fn previous_word_ok(w: &str) -> bool {
+    !w.is_empty() && w.chars().count() <= 30 && w.chars().all(|c| c.is_alphabetic() || c == ' ')
+}
+/// Before a file is written again (Rebuild), the one it replaces is kept beside it as "name (previous).ext": one copy,
+/// replaced each time, so they never pile up. Never written over: anything there that is not a plain file.
+fn keep_previous(target: &Path, word: &str) -> Result<(), String> {
+    if !target.is_file() { return Ok(()); }
+    let stem = target.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+    let ext = target.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+    let dir = target.parent().ok_or("No folder.")?;
+    let copy = dir.join(format!("{stem} ({word}){ext}"));
+    if let Ok(m) = std::fs::symlink_metadata(&copy) {
+        if !m.file_type().is_file() { return Err("The copy of the last version could not be kept beside the file, so nothing was saved.".into()); }
+    }
+    std::fs::copy(target, &copy).map(|_| ()).map_err(|e| format!("The copy of the last version could not be kept: {e}"))
+}
+
+/// A file the person chose before (opened, or saved with Save as) made writable again in this session, for Rebuild,
+/// which writes the same files as the last build. Only files chosen by the person (not every file of a searched
+/// folder) and only the types saved in place. Answers whether it may be written; its stamp goes to the ticket.
+#[tauri::command]
+pub async fn allow_again(app: tauri::AppHandle, path: String, ticket: Option<String>) -> Result<bool, String> {
+    off_thread(move || {
+        let Ok(p) = std::fs::canonicalize(&path) else { return Ok(false) };
+        if !SAVES_IN_PLACE.contains(&ext_of(&path).as_str()) || !p.is_file() || !with_granted(&app, |g| g.has(&p)) { return Ok(false); }
+        keep_ticket(ticket, stamp(&p));
+        allow_save(&p);
+        Ok(true)
     }).await
 }
 
@@ -1040,6 +1103,7 @@ mod save_tests {
         assert!(!looks_like_html(b"<p>a\0b</p>"));
         assert!(!looks_like_html(&[0x3c, 0xff, 0xfe]));
         assert!(SAVES_IN_PLACE.contains(&"html") && SAVES_IN_PLACE.contains(&"htm"));
+        assert!(SAVES_IN_PLACE.contains(&"epub") && SAVES_IN_PLACE.contains(&"zip"));
     }
 
     #[test]
