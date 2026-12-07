@@ -21,7 +21,14 @@
   // a tool's line on its card: its short line (scripts/site-cards.ts), else the first sentence of what it does
   const line = d => (d.match(/^.*?[.!?](\s|$)/) || [d])[0].trim();
   const card = t => `<li><a class="tcard" href="${t.href}"><span class="ti">${t.icon}</span><b>${t.name}</b><small>${attr(t.s || line(t.d))}</small></a></li>`;
-  let chip = '';
+  /* the short wall: half the app's own parts, half the everyday PDF jobs */
+  const TASTE = ['pdf', 'write', 'sheets', 'slides', 'draw', 'scan', 'merge', 'split', 'compress', 'pdf-to-word', 'office-to-pdf', 'sign'];
+  let chip = '', open = false;
+  wall.addEventListener('click', e => {
+    if (!e.target.closest('.tmore')) return;
+    open = true; build();
+    const f = wall.querySelector('a.tcard'); if (f) f.focus({ preventScroll: true });
+  });
   function build() {
     const list = tools.filter(t => (!chip || t.g === chip) && words.every(w => `${t.name} ${t.d} ${t.k}`.toLowerCase().includes(w)));
     // a result whose name has the words comes before one that only mentions them (Sign before Inspect for "sign"),
@@ -29,7 +36,11 @@
     if (words.length) { const named = t => words.every(w => t.name.toLowerCase().includes(w)) ? 0 : 1; list.sort((a, b) => named(a) - named(b)); }
     none.hidden = list.length > 0;
     const cnt = document.getElementById('tcount'); if (cnt) cnt.textContent = words.length || chip ? `${list.length} tool${list.length === 1 ? '' : 's'}` : '';
-    wall.innerHTML = `<ul class="tgrid" aria-label="Tools">${list.map(card).join('')}</ul>`;
+    /* with no search and no chip, the wall is a short taste: the first 12, then one button for the rest */
+    const short = !open && !words.length && !chip;
+    const shown = short ? TASTE.map(id => list.find(t => t.id === id)).filter(Boolean) : list;
+    wall.innerHTML = `<ul class="tgrid" aria-label="Tools">${shown.map(card).join('')}</ul>`
+      + (short ? '<button type="button" class="tmore">Show all tools</button>' : '');
     if (words.length) showFirst();
   }
   /* on a phone the Download button and the chips push the results below the fold (and under the keyboard): bring
