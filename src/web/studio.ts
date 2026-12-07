@@ -81,7 +81,7 @@ async function pageOf(f: { name: string; bytes: Uint8Array; path?: string; stamp
 
 // ---------------------------------------------------------------- editing
 /* the editing view's own rules: nothing in the page may run, load or send anything (the app's rules stand too) */
-const CANVAS = '<!DOCTYPE html><html><head><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data: blob:; media-src data: blob:; style-src \'unsafe-inline\'; font-src data:"></head><body></body></html>';
+const CANVAS = '<!DOCTYPE html><html><head><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; form-action \'none\'; base-uri \'none\'; img-src data: blob:; media-src data: blob:; style-src \'unsafe-inline\'; font-src data:"></head><body></body></html>';
 type Style = Record<string, string>;
 const styleText = (st: Style) => Object.entries(st).map(([k, v]) => `${k}:${v}`).join(';');
 const parseStyle = (text: string): Style => { const o: Style = {}; for (const d of text.split(';')) { const i = d.indexOf(':'); if (i > 0) o[d.slice(0, i).trim().toLowerCase()] = d.slice(i + 1).trim(); } return o; };
@@ -122,6 +122,7 @@ async function edit(el: HTMLElement, page: Page) {
       <button class="primary press" data-w="save">${esc(t('Save'))}</button>
     </header>
     <div class="wsfiles" hidden></div>
+    <div class="wsfiles wsrun" hidden></div>
     <div class="wsmain">
       <aside class="wsside"><div class="seg" role="tablist"><button role="tab" aria-selected="true" data-left="blocks">${esc(t('Add'))}</button><button role="tab" aria-selected="false" data-left="layers">${esc(t('Layers'))}</button></div><div class="wsblocks"></div><div class="wslayers" hidden></div></aside>
       <div class="wscanvas"><div class="wsgjs"></div></div>
@@ -152,6 +153,8 @@ async function edit(el: HTMLElement, page: Page) {
       plugins: [(ed: Editor) => {
         /* a kept part (a script, a frame) is a box that can be moved or taken away, never opened or typed into */
         const kept = { selectable: true, hoverable: true, editable: false, droppable: false, copyable: false, stylable: false, highlightable: true, layerable: true };
+        /* an empty table body, head or foot stays empty (the editor would put a row and a cell of its own into it) */
+        for (const type of ['tbody', 'thead', 'tfoot']) ed.DomComponents.addType(type, { model: { defaults: { rows: 0, columns: 0 } } as object });
         ed.DomComponents.addType('pb-keep', { isComponent: (n: HTMLElement) => n.tagName === 'PB-KEEP' || (n.tagName === 'TEMPLATE' && n.hasAttribute('data-pb-keep')), model: { defaults: kept } });
       }],
     });
@@ -179,7 +182,15 @@ async function edit(el: HTMLElement, page: Page) {
   try { need = needs(original); } catch { /* a page whose addresses cannot be read: it is edited without its files */ }
   /* what the page uses, and what its style sheets use once they are added */
   const wantedNow = () => [...new Set([...need.sheets, ...need.files, ...need.sheets.flatMap(p => sheetNeeds(p, assets))])];
-  const filesBar = el.querySelector<HTMLElement>('.wsfiles')!;
+  const filesBar = el.querySelector<HTMLElement>('.wsfiles:not(.wsrun)')!;
+  /* a page with scripts or handlers: they do not run here, and they are saved back as they were, not checked or
+     cleaned (the Studio is an editor, not a filter: a page from somewhere else stays as safe or unsafe as it came) */
+  const runBar = el.querySelector<HTMLElement>('.wsrun')!;
+  const runs = (() => { try { return /<script\b|\son[a-z]+\s*=|javascript:/i.test(original.src); } catch { return false; } })();
+  if (runs) {
+    runBar.hidden = false;
+    runBar.innerHTML = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6z"/><path d="M12 8v5M12 16h.01"/></svg><span>${esc(t('This page has scripts. They do not run here, and Save keeps them as they were: they are not checked or cleaned.'))}</span><button class="rb press" data-w="norun" aria-label="${esc(t('Not now'))}" title="${esc(t('Not now'))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>`;
+  }
   const paintFiles = () => {
     const missing = wantedNow().filter(p => !assets.find(p));
     filesBar.hidden = !missing.length;
@@ -235,23 +246,45 @@ async function edit(el: HTMLElement, page: Page) {
     const left = wantedNow().filter(p => !assets.find(p)).length;
     toast(left ? tn(left, '{n} file the page uses is still missing.', '{n} files the page uses are still missing.') : t('The page shows with its own files now.'));
   }
-  /** The page's folder chosen in the browser: only the files the page uses are read from it, each with its folder in
-   *  its path (two pictures named logo.png in different folders are told apart). Style sheets first, then what they
-   *  use too. */
+  /** The page's folder chosen in the browser: only the files the page uses are read from it. Each is found by its
+   *  path below the page (img/a.png is …/img/a.png, never another folder's a.png); where the page sits in the chosen
+   *  folder is learnt from the files found that way. A file found by its name alone is taken only when it is the one
+   *  file of that name in the folder. Style sheets first, then what they use too. */
   function pickFolder(): Promise<File[]> {
     return new Promise(done => {
       const input = document.createElement('input');
       input.type = 'file'; input.multiple = true; (input as HTMLInputElement & { webkitdirectory: boolean }).webkitdirectory = true;
       input.addEventListener('cancel', () => done([]));
       input.onchange = async () => {
-        const all = [...input.files ?? []], took: File[] = [];
-        const nameOf = (p: string) => (p.split('/').pop() ?? p).toLowerCase();
+        const all = [...input.files ?? []].map(f => ({ f, rel: (f.webkitRelativePath || f.name).replace(/\\/g, '/').toLowerCase() }));
+        const took: File[] = [], named = new Map<string, number>();
+        for (const x of all) { const n = x.rel.split('/').pop()!; named.set(n, (named.get(n) ?? 0) + 1); }
+        /* the folder the page is in, inside the one chosen ("site/"), learnt from the first file found by its path */
+        let home: string | null = null;
+        const pick = (want: string) => {
+          if (home !== null) {
+            /* (a path that climbs out with ../ is followed from the page's folder) */
+            const parts: string[] = home.split('/').filter(Boolean);
+            for (const seg of want.split('/')) { if (seg === '..') parts.pop(); else if (seg && seg !== '.') parts.push(seg); }
+            const at = parts.join('/'), hit = all.find(x => x.rel === at); if (hit || !want.includes('..')) return hit;
+          }
+          const by = all.filter(x => x.rel === want || x.rel.endsWith(`/${want}`));
+          if (by.length === 1) { home = by[0].rel.slice(0, by[0].rel.length - want.length); return by[0]; }
+          if (by.length > 1) {
+            /* (several: the shallowest is the page's own; the folder is learnt only when that is clear) */
+            by.sort((p, q) => p.rel.length - q.rel.length);
+            if (by[0].rel.length < by[1].rel.length) { home = by[0].rel.slice(0, by[0].rel.length - want.length); return by[0]; }
+            return undefined;
+          }
+          const name = want.split('/').pop()!;
+          return named.get(name) === 1 ? all.find(x => x.rel.split('/').pop() === name) : undefined;
+        };
         for (let round = 0; round < 4; round++) {
-          const names = new Set(wantedNow().filter(p => !assets.find(p)).map(nameOf));
-          const these = all.filter(f => !took.includes(f) && names.has(f.name.toLowerCase())); if (!these.length) break;
-          for (const f of these) {
+          const these = wantedNow().filter(p => !assets.find(p)).map(pick).filter((x): x is { f: File; rel: string } => !!x && !took.includes(x.f));
+          if (!these.length) break;
+          for (const { f, rel } of these) {
             if (assets.bytes + f.size > 60_000_000) { toast(t('That is more than 60 MB of files: the rest were left out.'), 'bad'); done(took); return; }
-            assets.add({ name: f.name, path: f.webkitRelativePath || f.name, bytes: new Uint8Array(await f.arrayBuffer()) }); took.push(f);
+            assets.add({ name: f.name, path: rel, bytes: new Uint8Array(await f.arrayBuffer()) }); took.push(f);
           }
         }
         done(took);
@@ -381,6 +414,7 @@ async function edit(el: HTMLElement, page: Page) {
     if (w === 'assets') await addAssets();
     if (w === 'folder') await addAssets(true);
     if (w === 'nofiles') filesBar.hidden = true;
+    if (w === 'norun') runBar.hidden = true;
     if (w === 'doc') {
       let src: string; try { src = output(); } catch { return; }
       const { openFiles } = await import('../app/actions');

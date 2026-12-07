@@ -14,7 +14,9 @@ export interface CollectSource {
   fields?: { name: string; value: string }[];
 }
 /** A value found: under which label, and where (page, table, field). */
-export interface Found { label: string; key: string; value: string; where: string }
+/** A value found: `others` are different values the same file gives for the same label later on (two totals, two
+ *  invoices in one PDF), kept so the table can say the value needs checking instead of choosing one quietly. */
+export interface Found { label: string; key: string; value: string; where: string; others?: string[] }
 /** A list: a table of rows under column names (line items, a register, a CSV). */
 export interface List { head: string[]; keys: string[]; rows: string[][]; where: string }
 export interface Harvest { id: string; name: string; pairs: Found[]; lists: List[] }
@@ -91,13 +93,32 @@ function tableKind(rows: string[][], sheet = false): 'list' | 'pairs' | 'grid' |
   return headed && body.length >= 2 ? 'list' : null;
 }
 
+/** Two writings of one value: the same amount ("1,240.00" and "1240"), else the same text. */
+function same(a: string, b: string) {
+  const x = readNumber(a), y = readNumber(b);
+  if (x && y) return x.value === y.value && currencyOf(a) === currencyOf(b);
+  return a.trim().replace(/\s+/g, ' ').toLowerCase() === b.trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+/* currency signs by the code they stand for; "$" stays "$" (dollars of which country is not said) */
+const SIGNS: Record<string, string> = { '€': 'EUR', '£': 'GBP', '¥': 'JPY', '৳': 'BDT', '₹': 'INR', '₨': 'PKR', '₩': 'KRW', '₺': 'TRY', '₽': 'RUB', '₪': 'ILS', '₦': 'NGN', '₱': 'PHP', '฿': 'THB', '₫': 'VND' };
+/** The currency an amount is written in (EUR, GBP, "$", CAD…), or null when it names none. */
+export function currencyOf(v: string): string | null {
+  if (readNumber(v) === null) return null;
+  const code = /(?:^|[^A-Z])([A-Z]{3})(?![A-Z])/.exec(v)?.[1]; if (code) return code;
+  const sign = /\p{Sc}/u.exec(v)?.[0]; if (!sign) return null;
+  return SIGNS[sign] ?? sign;
+}
+
 /** Everything a file holds that can go into the table. */
 export function harvest(src: CollectSource): Harvest {
   const pairs: Found[] = [], lists: List[] = [];
   const add = (label: string, value: string, where: string) => {
     const key = keyOf(label); if (!key || !value.trim()) return;
-    /* the first time a label is given is its value (a later "Total" in another table is the same total again) */
-    if (pairs.some(p => p.key === key)) return;
+    /* the first time a label is given is its value (a later "Total" in another table is the same total again); a
+       later different value is kept beside it, to be checked */
+    const had = pairs.find(p => p.key === key);
+    if (had) { if (!same(had.value, value) && !had.others?.some(o => same(o, value))) (had.others ??= []).push(value.trim()); return; }
     pairs.push({ label: label.trim().replace(/[:：]\s*$/, ''), key, value: value.trim(), where });
   };
   const at = (page: number) => (page ? `p. ${page}` : '');
@@ -146,21 +167,33 @@ export function columns(all: Harvest[]): Column[] {
 }
 
 /** One row of the table: its values by column key, where each came from, and the file. */
-export interface Row { file: string; name: string; values: Map<string, string>; where: Map<string, string> }
+/** Why a value should be checked: the file gives other values for it, or it is in another currency than the rest
+ *  of its column. */
+export interface Doubt { others?: string[]; currency?: { own: string; most: string } }
+export interface Row { file: string; name: string; values: Map<string, string>; where: Map<string, string>; doubts: Map<string, Doubt> }
 /** The table: one row a file; a file with a list in the chosen columns gives a row for each line of it (with the
  *  file's own values beside each). */
 export function table(all: Harvest[], chosen: string[]): Row[] {
   const out: Row[] = [];
   for (const h of all) {
-    const own = new Map<string, string>(), where = new Map<string, string>();
-    for (const p of h.pairs) if (chosen.includes(p.key)) { own.set(p.key, p.value); where.set(p.key, p.where); }
+    const own = new Map<string, string>(), where = new Map<string, string>(), doubts = new Map<string, Doubt>();
+    for (const p of h.pairs) if (chosen.includes(p.key)) { own.set(p.key, p.value); where.set(p.key, p.where); if (p.others?.length) doubts.set(p.key, { others: p.others }); }
     const list = h.lists.find(l => l.keys.some(k => chosen.includes(k) && !own.has(k)));
-    if (!list) { out.push({ file: h.id, name: h.name, values: own, where }); continue; }
+    if (!list) { out.push({ file: h.id, name: h.name, values: own, where, doubts }); continue; }
     for (const r of list.rows) {
       const values = new Map(own), w = new Map(where);
       list.keys.forEach((k, i) => { if (chosen.includes(k) && !values.has(k) && r[i]) { values.set(k, r[i]); w.set(k, list.where); } });
-      out.push({ file: h.id, name: h.name, values, where: w });
+      out.push({ file: h.id, name: h.name, values, where: w, doubts: new Map([...doubts].map(([k, d]) => [k, { ...d }])) });
     }
+  }
+  /* a column of amounts in more than one currency: those not in the column's usual one are marked (they would not
+     add up with the rest) */
+  for (const k of chosen) {
+    const cur = out.map(r => { const v = r.values.get(k); return v ? currencyOf(v) : null; });
+    const count = new Map<string, number>(); for (const c of cur) if (c) count.set(c, (count.get(c) ?? 0) + 1);
+    if (count.size < 2) continue;
+    const most = [...count].sort((a, b) => b[1] - a[1])[0][0];
+    out.forEach((r, i) => { const c = cur[i]; if (c && c !== most) r.doubts.set(k, { ...r.doubts.get(k), currency: { own: c, most } }); });
   }
   return out;
 }

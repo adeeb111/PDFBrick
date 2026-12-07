@@ -9088,5 +9088,14 @@
   },
   "Add folder…": "إضافة مجلد…",
   "Open, Combine, Convert to PDF and Edit web pages with PDFBrick. Windows 11 shows them under Show more options.": "الفتح والدمج والتحويل إلى PDF وتحرير صفحات الويب باستخدام PDFBrick. يعرضها Windows 11 ضمن «إظهار المزيد من الخيارات».",
-  "Web Studio edits one page at a time: {name} is open.": "يحرّر Web Studio صفحة واحدة في كل مرة: {name} مفتوحة."
+  "Web Studio edits one page at a time: {name} is open.": "يحرّر Web Studio صفحة واحدة في كل مرة: {name} مفتوحة.",
+  "Workspace": "مساحة العمل",
+  "Creative space": "المساحة الإبداعية",
+  "Check and automate": "الفحص والأتمتة",
+  "Website": "موقع ويب",
+  "Web pages: start from a layout or open a page, edit it by eye, and keep its own code": "صفحات الويب: ابدأ من تخطيط أو افتح صفحة، وعدّلها بالنظر، واحتفظ بشيفرتها كما هي",
+  "Gather values from many invoices, forms and lists into one table": "اجمع القيم من فواتير ونماذج وقوائم كثيرة في جدول واحد",
+  "In {own}; most of this column is in {most}": "بعملة {own}؛ ومعظم هذا العمود بعملة {most}",
+  "The file also gives {values}": "يذكر الملف أيضًا {values}",
+  "This page has scripts. They do not run here, and Save keeps them as they were: they are not checked or cleaned.": "تحتوي هذه الصفحة على نصوص برمجية. لا تعمل هنا، ويحتفظ بها الحفظ كما كانت: لا تُفحص ولا تُنظّف."
 }

@@ -136,6 +136,12 @@ export function rebuild(o: Original, body: Element, css: { managed: string | nul
   const mark = (e: P5Element) => { used.add(e); for (const c of e.childNodes) if (isElement(c)) mark(c); };
 
   const startTag = (e: P5Element) => { const l = e.sourceCodeLocation?.startTag; return l ? o.src.slice(l.startOffset, l.endOffset) : null; };
+  /** The bytes of the file between the nodes on either side of an element that has no place of its own. */
+  const madeUp = (e: P5Element) => {
+    const sib = (e.parentNode as P5Parent | null)?.childNodes ?? [], i = sib.indexOf(e as unknown as (typeof sib)[number]);
+    const a = sib[i - 1]?.sourceCodeLocation?.endOffset, b = sib[i + 1]?.sourceCodeLocation?.startOffset;
+    return a !== undefined && b !== undefined && a <= b ? o.src.slice(a, b) : '';
+  };
   const endTag = (e: P5Element) => { const l = e.sourceCodeLocation?.endTag; return l ? o.src.slice(l.startOffset, l.endOffset) : null; };
 
   /** Which element of the file a part of the page is: by its number, else by what it is, else (its code edited by
@@ -162,9 +168,13 @@ export function rebuild(o: Original, body: Element, css: { managed: string | nul
     const O = resolve(n), c = canonDom(n);
     /* the same as in the file: copied as it was */
     if (O && cOf(O) === c && O.sourceCodeLocation) { mark(O); return slice(o, O); }
+    /* one the browser made up where the file has no tag for it (a stray </p>): the file's own bytes between its
+       neighbours, which are that stray tag */
+    if (O && cOf(O) === c && !O.sourceCodeLocation) { mark(O); return madeUp(O); }
     const attrs: [string, string][] = [...n.attributes].filter(a => a.name !== 'data-pb' && a.name !== 'data-pb-keep').map(a => [a.name, a.value]);
-    /* an element the page never wrote out (an implied tbody): its content only */
-    if (O && O.tagName === tag && !O.sourceCodeLocation?.startTag && !n.attributes.length) return children(O, n);
+    /* an element the page never opened (an implied tbody; a stray </p> the browser opens a paragraph for): its
+       content, and its closing tag only when the file has one */
+    if (O && O.tagName === tag && !O.sourceCodeLocation?.startTag && !attrs.length) return `${children(O, n)}${endTag(O) ?? ''}`;
     const same = O && O.tagName === tag && canonAttrs(O.attrs.map(a => [a.name, a.value])) === canonAttrs(attrs);
     /* the tag as it was, or written again with the file's own active attributes (onclick…) put back */
     const open = same && startTag(O!) ? startTag(O!)! : `<${tag}${[...attrs, ...(O && O.tagName === tag ? O.attrs.filter(a => unsafe(a.name, a.value) && !attrs.some(([k]) => k === a.name)).map(a => [a.name, a.value] as [string, string]) : [])].map(([k, v]) => ` ${k}="${escAttr(v)}"`).join('')}>`;

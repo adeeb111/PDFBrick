@@ -262,6 +262,11 @@ export function openTab(to: Tab) { tab = to; state.workspace = 'inspect'; refres
 
 /** Opens Inspect ▸ Imports (from a toast or the status line). */
 export function showSources() { tab = 'sources'; state.workspace = 'inspect'; refresh('chrome', 'workspace'); }
+/** Inspect ▸ Collect, from the start screen (it gathers from files open or added there, so none needs to be open). */
+export function showCollect() {
+  tab = 'collect'; state.workspace = 'inspect'; state.atStart = false; refresh('chrome', 'workspace');
+}
+
 export function showImports(pid?: string) {
   tab = 'imports'; state.workspace = 'inspect'; refresh('chrome', 'workspace');
   // the passport asked for is brought into view and marked for a moment

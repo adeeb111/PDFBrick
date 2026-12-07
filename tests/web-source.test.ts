@@ -104,4 +104,11 @@ describe('Web Studio source', () => {
     expect(out).toContain('<a href="https://example.com" onclick="b()">L</a>');
     expect(out).toContain('data-gjs-content');
   });
+
+  it('writes nothing for tags the browser made up: a stray </p>, a table body the file never opened', () => {
+    for (const PAGE of ['<!DOCTYPE html><html><body>\n<p>a\n<pre>x</pre>\n</p>\n<p>b</p>\n</body></html>', '<html><body><table><tr><td>1</td></tr></table><table><tbody id="rows"></tbody></table></body></html>']) {
+      const p = prepare(PAGE);
+      expect(rebuild(p.original, body(p.html), { managed: null })).toBe(PAGE);
+    }
+  });
 });

@@ -1,6 +1,6 @@
 // Collect: values from several files gathered into one table, by rules (no AI).
 import { describe, it, expect } from 'vitest';
-import { harvest, columns, table, pairsIn, keyOf, sideBySide, type CollectSource } from '../src/inspect/collect';
+import { harvest, columns, table, pairsIn, keyOf, sideBySide, currencyOf, type CollectSource } from '../src/inspect/collect';
 
 const pdf = (id: string, paras: string[], tables: string[][][] = []): CollectSource => ({ id, name: `${id}.pdf`, paras: paras.map(text => ({ text, page: 1 })), tables: tables.map(rows => ({ rows, page: 1 })) });
 
@@ -75,5 +75,25 @@ describe('Collect', () => {
     expect(sideBySide([b(40, 100, '1,240.00'), b(400, 100, 'المجموع')])).toEqual(['المجموع: 1,240.00']);
     expect(sideBySide([b(40, 100, 'A long paragraph that wraps', 60), b(400, 110, '5.00')])).toEqual([]);
     expect(sideBySide([b(40, 100, 'Subtotal'), b(300, 105, '100.00'), b(500, 109, '200.00')])).toEqual([]);
+  });
+
+  it('flags money it cannot be sure of instead of choosing quietly', () => {
+    /* the same total written twice is one total; two different totals (two invoices in one PDF) are flagged */
+    const one = harvest(pdf('a', ['Total: 1,240.00', 'Total: 1240']));
+    expect(one.pairs.find(p => p.key === 'total')).toMatchObject({ value: '1,240.00' });
+    expect(one.pairs.find(p => p.key === 'total')!.others).toBeUndefined();
+    const two = harvest(pdf('b', ['Invoice no: 1001', 'Total: 500.00', 'Invoice no: 1002', 'Total: 750.00']));
+    const rows = table([two], ['invoice number', 'total']);
+    expect(rows[0].doubts.get('total')?.others).toEqual(['750.00']);
+    expect(rows[0].doubts.get('invoice number')?.others).toEqual(['1002']);
+    /* negatives, credit notes, European decimals and leading zeros keep what they say */
+    const neg = harvest(pdf('c', ['Credit note no: 0042', 'Total: (1.234,50) €', 'Balance: -12.00']));
+    expect(neg.pairs.map(p => `${p.key}=${p.value}`)).toEqual(['credit note number=0042', 'total=(1.234,50) €', 'balance=-12.00']);
+    /* mixed currencies in one column: the odd one out is flagged with both currencies named */
+    expect([currencyOf('CAD 1,234.50'), currencyOf('1.234,50 €'), currencyOf('$5'), currencyOf('12'), currencyOf('USD')]).toEqual(['CAD', 'EUR', '$', null, null]);
+    const mixed = table(['€ 10.00', '€ 20.00', 'USD 30.00'].map((v, i) => harvest(pdf(`m${i}`, [`Total: ${v}`]))), ['total']);
+    expect(mixed.map(r => r.doubts.get('total')?.currency ?? null)).toEqual([null, null, { own: 'USD', most: 'EUR' }]);
+    /* a value written the same in every file is never flagged */
+    expect(table(['€ 10.00', '€ 20.00'].map((v, i) => harvest(pdf(`n${i}`, [`Total: ${v}`]))), ['total']).every(r => !r.doubts.size)).toBe(true);
   });
 });

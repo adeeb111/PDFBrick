@@ -8,7 +8,7 @@ import { drawings } from '../draw/store';
 import { flowFrame } from '../office/flow';
 import { currentProject } from '../project/project';
 import { t, tn, dateTime } from '../i18n/i18n';
-import { harvest, columns, table, keyOf, sideBySide, type CollectSource, type Harvest, type Row } from '../inspect/collect';
+import { harvest, columns, table, keyOf, sideBySide, currencyOf, type CollectSource, type Harvest, type Row, type Doubt } from '../inspect/collect';
 import { readNumber } from '../inspect/amount';
 
 /* files added here (a spreadsheet or CSV read as it is; other kinds open as documents and are read from there) */
@@ -159,7 +159,7 @@ export async function mountCollect(body: HTMLElement, outer: () => boolean) {
       <form class="cl-new"><input id="cl-new" maxlength="40" aria-label="${esc(t('Add a column'))}" placeholder="${esc(t('Add a column'))}"><button class="secondary press">${esc(t('Add'))}</button></form></section>` : ''}
     ${!pick.length && cols.length ? `<p class="hint">${esc(t('Choose the columns you want above.'))}</p>` : ''}
     ${pick.length && rows.length ? `<section class="dsec cl-out"><div class="cl-scroll"><table class="cl-table"><thead><tr><th scope="col">${esc(t('File'))}</th>${pick.map(k => `<th scope="col"><bdi>${esc(label(k))}</bdi></th>`).join('')}</tr></thead><tbody>
-      ${rows.slice(0, 500).map(r => `<tr><th scope="row"><bdi>${esc(r.name)}</bdi></th>${pick.map(k => { const v = r.values.get(k), w = r.where.get(k); return v ? `<td${w === 'AI' ? ' class="cl-ai"' : ''} title="${esc(w ? `${r.name} › ${w === 'AI' ? t('found by AI') : w}` : r.name)}" dir="auto">${esc(v)}${w === 'AI' ? ` <span class="pill">${esc(t('AI'))}</span>` : ''}</td>` : `<td class="cl-none" aria-label="${esc(t('Empty'))}">—</td>`; }).join('')}</tr>`).join('')}
+      ${rows.slice(0, 500).map(r => `<tr><th scope="row"><bdi>${esc(r.name)}</bdi></th>${pick.map(k => { const v = r.values.get(k), w = r.where.get(k); const why = doubtText(r.doubts.get(k)); return v ? `<td class="${w === 'AI' ? 'cl-ai' : ''}${why ? ' cl-doubt' : ''}" title="${esc([w ? `${r.name} › ${w === 'AI' ? t('found by AI') : w}` : r.name, why].filter(Boolean).join('\n'))}" dir="auto">${esc(v)}${w === 'AI' ? ` <span class="pill">${esc(t('AI'))}</span>` : ''}${why ? ` <span class="pill warn"><svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17h.01"/></svg>${esc(t('Check'))}</span><span class="sr-hide">${esc(why)}</span>` : ''}</td>` : `<td class="cl-none" aria-label="${esc(t('Empty'))}">—</td>`; }).join('')}</tr>`).join('')}
       </tbody></table></div>${rows.length > 500 ? `<p class="hint">${esc(t('The first {n} rows are shown; all of them go into the spreadsheet.', { n: 500 }))}</p>` : ''}
       <div class="cl-do"><button class="primary press" data-a="sheet">${esc(t('Open as spreadsheet'))}</button><button class="secondary press" data-a="word">${esc(t('Make a Write document'))}</button>${gaps ? `<button class="secondary press" data-a="ai">${esc(t('Fill empty cells with AI'))}</button>` : ''}</div></section>` : ''}
   </div>`;
@@ -242,6 +242,15 @@ async function addFiles() {
 
 /** A cell as a spreadsheet takes it: a plain amount as a number, so it adds up; anything else as written. */
 const CODES = /number|\bno\b|\bid\b|code|phone|tel|fax|postal|zip|account|iban|sku|ref|reference|nº|رقم|নং|编号|号码|电话/iu;
+/** Why a value needs checking, in words. */
+function doubtText(d: Doubt | undefined): string {
+  if (!d) return '';
+  const out: string[] = [];
+  if (d.others?.length) out.push(t('The file also gives {values}', { values: d.others.slice(0, 3).join(', ') }));
+  if (d.currency) out.push(t('In {own}; most of this column is in {most}', d.currency));
+  return out.join('. ');
+}
+
 const SIGN: Record<string, string> = { '€': 'EUR', '£': 'GBP', '¥': 'JPY', '৳': 'BDT', '₹': 'INR', '₨': 'PKR' };
 function cellOf(v: string, key: string): { cell: string; fmt?: 'number' | 'currency'; cur?: string } {
   /* an identifier stays as written: an invoice or phone number, a code with a leading zero, a long run of digits */
@@ -250,6 +259,9 @@ function cellOf(v: string, key: string): { cell: string; fmt?: 'number' | 'curre
   const n = readNumber(v); if (!n) return { cell: v };
   const sign = /\p{Sc}/u.exec(v)?.[0];
   if (sign) return { cell: String(n.value), fmt: 'currency', ...(SIGN[sign] ? { cur: SIGN[sign] } : {}) };
+  /* a currency written as its code (CAD 1,234.50) keeps it: amounts in two currencies must not read as one */
+  const code = currencyOf(v);
+  if (code && /^[A-Z]{3}$/.test(code)) return { cell: String(n.value), fmt: 'currency', cur: code };
   return { cell: String(n.value), ...(n.decimals ? { fmt: 'number' as const } : {}) };
 }
 
@@ -257,7 +269,8 @@ async function toSheet(rows: Row[], pick: string[], label: (k: string) => string
   const io = await import('../office/sheet-io');
   const s = io.newSheet(t('Collected'));
   const ai = rows.some(r => [...r.where.values()].includes('AI'));
-  const head = [t('File'), ...pick.map(label), ...(ai ? [t('Found by AI')] : [])];
+  const doubt = rows.some(r => pick.some(k => r.doubts.has(k) && r.values.has(k)));
+  const head = [t('File'), ...pick.map(label), ...(ai ? [t('Found by AI')] : []), ...(doubt ? [t('To check')] : [])];
   head.forEach((h, c) => s.cells.set(io.key(0, c), h));
   rows.forEach((r, i) => {
     s.cells.set(io.key(i + 1, 0), r.name);
@@ -269,6 +282,8 @@ async function toSheet(rows: Row[], pick: string[], label: (k: string) => string
       if (x.fmt) s.styles.set(at, { fmt: x.fmt, ...(x.cur ? { cur: x.cur } : {}) });
     });
     if (ai) { const which = pick.filter(k => r.where.get(k) === 'AI').map(label).join(', '); if (which) s.cells.set(io.key(i + 1, pick.length + 1), which); }
+    /* each value that needs checking, said beside the row (never chosen quietly) */
+    if (doubt) { const why = pick.filter(k => r.doubts.has(k) && r.values.has(k)).map(k => `${label(k)}: ${doubtText(r.doubts.get(k))}`).join('; '); if (why) s.cells.set(io.key(i + 1, pick.length + 1 + (ai ? 1 : 0)), why); }
   });
   const { openSheet } = await import('../office/sheet');
   openSheet(undefined, { id: `collect-${Date.now().toString(36)}`, name: t('Collected values'), book: [s] });
@@ -286,6 +301,7 @@ async function toWord(all: Row[], pick: string[], label: (k: string) => string, 
     <table style="border-collapse:collapse"><tr>${[t('File'), ...pick.map(label)].map(h => `<th style="border:1px solid #d1d1d6;padding:3px 6px;text-align:left">${e(h)}</th>`).join('')}</tr>${rows.map(r => `<tr>${cell(r.name)}${pick.map(k => { const v = r.values.get(k) ?? ''; return cell(`${v}${r.where.get(k) === 'AI' ? ' *' : ''}`, !!v && readNumber(v) !== null); }).join('')}</tr>`).join('')}</table>
     ${all.length > rows.length ? `<p>${e(t('The first {n} rows are here; Open as spreadsheet takes all of them.', { n: rows.length }))}</p>` : ''}
     ${rows.some(r => [...r.where.values()].includes('AI')) ? `<p>${e(t('* Found by AI: check it against the file.'))}</p>` : ''}
+    ${rows.some(r => pick.some(k => r.doubts.has(k) && r.values.has(k))) ? `<h2>${e(t('To check'))}</h2>${rows.flatMap(r => pick.filter(k => r.doubts.has(k) && r.values.has(k)).map(k => `<p><b>${e(r.name)}</b> › ${e(label(k))} (${e(r.values.get(k)!)}): ${e(doubtText(r.doubts.get(k)))}</p>`)).slice(0, 200).join('')}` : ''}
     <h2>${e(t('Where each value came from'))}</h2>${[...where].slice(0, 200).map(([n, l]) => `<p><b>${e(n)}</b>: ${e(l.join(', '))}</p>`).join('')}`;
   const { newDocument } = await import('../office/newfile');
   const id = await newDocument(undefined, html, `${t('Collected values')}.pdf`);

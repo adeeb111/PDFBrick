@@ -25,6 +25,8 @@ export const TILES: { id: string; label: string; hint: string; icon: string }[] 
   { id: 'story', label: 'Story', hint: 'Pictures, pages and text as a video, a scrolling story or a photo book', icon: svg('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 5v14M17 5v14M3 9.5h4M3 14.5h4M17 9.5h4M17 14.5h4"/>') },
   { id: 'scan', label: 'Scan', hint: 'Scan paper from a scanner on this PC, with a phone camera, or from pictures, straightened and cleaned', icon: svg('<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M4 12h16"/>') },
   { id: 'flow', label: 'Flow', hint: 'Run the same steps on many files (Workflow Studio)', icon: svg('<rect x="3" y="4" width="7" height="6" rx="1.5"/><rect x="14" y="14" width="7" height="6" rx="1.5"/><path d="M6.5 10v4a3 3 0 0 0 3 3H14"/>') },
+  { id: 'web', label: 'Website', hint: 'Web pages: start from a layout or open a page, edit it by eye, and keep its own code', icon: svg('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.6 2.4 3.8 5.2 3.8 8.5s-1.2 6.1-3.8 8.5c-2.6-2.4-3.8-5.2-3.8-8.5s1.2-6.1 3.8-8.5z"/>') },
+  { id: 'collect', label: 'Collect', hint: 'Gather values from many invoices, forms and lists into one table', icon: svg('<rect x="3" y="4" width="11" height="16" rx="1.5"/><path d="M3 9h11M3 14h11M8.5 4v16M17 8h4M17 12h4M17 16h4"/>') },
   { id: 'inspect', label: 'Inspect', hint: 'See what a PDF hides: scripts, hidden text, signatures', icon: svg('<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5M9 11h4"/>') },
 ];
 
@@ -44,6 +46,8 @@ export async function runTile(id: string) {
   if (id === 'story') return (await import('../story/editor')).openStory();
   if (id === 'scan') return (await import('../phone/scan')).openScanStudio();
   if (id === 'flow') return (await import('../workflow/studio')).openStudio();
+  if (id === 'web') return (await import('../web/studio')).openStudio();
+  if (id === 'collect') return (await import('../workspaces/inspect')).showCollect();
   if (id === 'inspect') {
     const before = (await import('./state')).controller.list().length;
     await a.openFiles();
@@ -59,6 +63,18 @@ const ago = (at: number) => {
   if (at > Date.now() + 60_000) return new Date(at).toLocaleDateString(locale());
   return d <= 0 ? t('Today') : d === 1 ? t('Yesterday') : d < 7 ? tn(d, '{n} day ago', '{n} days ago') : new Date(at).toLocaleDateString(locale());
 };
+/** The start screen's tiles in groups, one row each: making documents, making something to look at, and checking
+ *  or repeating work. The view chosen puts its own group first and its tiles first within each group. */
+const GROUPS: { label: string; tiles: string[] }[] = [
+  { label: 'Workspace', tiles: ['pdf', 'write', 'sheets', 'slides', 'scan'] },
+  { label: 'Creative space', tiles: ['draw', 'web', 'story', 'templates'] },
+  { label: 'Check and automate', tiles: ['inspect', 'collect', 'flow'] },
+];
+function groupsFor(order: string[]) {
+  const rank = (id: string) => order.indexOf(id) + 1 || 99;
+  return GROUPS.map(g => ({ label: g.label, tiles: ordered(TILES.filter(x => g.tiles.includes(x.id)), order) }))
+    .sort((a, b) => Math.min(...a.tiles.map(x => rank(x.id))) - Math.min(...b.tiles.map(x => rank(x.id))));
+}
 const kindIcon = (name: string) => /\.(xlsx|xlsm|csv|tsv)$/i.test(name) ? TILES[2].icon : /\.pptx$/i.test(name) ? TILES[3].icon : /\.docx$/i.test(name) ? TILES[1].icon : TILES[0].icon;
 
 let newsChecked = false;
@@ -87,7 +103,7 @@ export function mountStart(el: HTMLElement) {
     </div>
     ${welcomeHtml()}
     <div class="tiles" role="group" aria-label="${esc(t('Start something'))}">
-      ${ordered(TILES.filter(x => x.id !== 'notes' /* Notes has its own row below */), viewOf(state.prefs.view).tiles).map(x => `<div class="stwrap"><button class="stile" data-tile="${x.id}"><span class="tic">${x.icon}</span><span>${esc(t(x.label))}</span></button>${hintBtn(t(x.hint), t(x.label))}</div>`).join('')}
+      ${groupsFor(viewOf(state.prefs.view).tiles).map(g => `<section class="stgroup" aria-label="${esc(t(g.label))}"><h2 class="stglabel">${esc(t(g.label))}</h2><div class="strow">${g.tiles.map(x => `<div class="stwrap"><button class="stile" data-tile="${x.id}"><span class="tic">${x.icon}</span><span>${esc(t(x.label))}</span></button>${hintBtn(t(x.hint), t(x.label))}</div>`).join('')}</div></section>`).join('')}
     </div>
     <section class="recent creading" aria-label="${esc(t('Continue reading'))}" hidden></section>
     <section class="recent cnotes" aria-label="${esc(t('Notes'))}" hidden></section>
@@ -115,8 +131,11 @@ export function mountStart(el: HTMLElement) {
   el.querySelector('.tiles')!.addEventListener('keydown', e => {
     const k = (e as KeyboardEvent).key, i = tiles.indexOf(document.activeElement as HTMLElement);
     if (i < 0) return;
-    const perRow = Math.max(1, Math.round(el.querySelector('.tiles')!.clientWidth / (tiles[0].offsetWidth + 8)));
-    const next = { ArrowRight: i + 1, ArrowLeft: i - 1, ArrowDown: i + perRow, ArrowUp: i - perRow, Home: 0, End: tiles.length - 1 }[k];
+    /* up and down: the tile in the same place of the group row above or below (rows differ in length) */
+    const rows = [...el.querySelectorAll('.strow')].map(r => [...r.querySelectorAll<HTMLElement>('.stile')]);
+    const r = rows.findIndex(x => x.includes(tiles[i])), c = rows[r].indexOf(tiles[i]);
+    const at = (rr: number) => rows[rr] ? tiles.indexOf(rows[rr][Math.min(c, rows[rr].length - 1)]) : i;
+    const next = { ArrowRight: i + 1, ArrowLeft: i - 1, ArrowDown: at(r + 1), ArrowUp: at(r - 1), Home: 0, End: tiles.length - 1 }[k];
     if (next == null) return;
     e.preventDefault();
     tiles[Math.max(0, Math.min(tiles.length - 1, next))].focus();

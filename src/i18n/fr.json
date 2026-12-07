@@ -7726,5 +7726,14 @@
   },
   "Add folder…": "Ajouter un dossier…",
   "Open, Combine, Convert to PDF and Edit web pages with PDFBrick. Windows 11 shows them under Show more options.": "Ouvrir, Combiner, Convertir en PDF et Modifier les pages web avec PDFBrick. Windows 11 les affiche sous Afficher d'autres options.",
-  "Web Studio edits one page at a time: {name} is open.": "Web Studio modifie une page à la fois : {name} est ouverte."
+  "Web Studio edits one page at a time: {name} is open.": "Web Studio modifie une page à la fois : {name} est ouverte.",
+  "Workspace": "Espace de travail",
+  "Creative space": "Espace créatif",
+  "Check and automate": "Vérifier et automatiser",
+  "Website": "Site web",
+  "Web pages: start from a layout or open a page, edit it by eye, and keep its own code": "Pages web : partez d'une mise en page ou ouvrez une page, modifiez-la à l'œil, et gardez son propre code",
+  "Gather values from many invoices, forms and lists into one table": "Rassemblez les valeurs de nombreuses factures, formulaires et listes dans un seul tableau",
+  "In {own}; most of this column is in {most}": "En {own} ; la plupart de cette colonne est en {most}",
+  "The file also gives {values}": "Le fichier indique aussi {values}",
+  "This page has scripts. They do not run here, and Save keeps them as they were: they are not checked or cleaned.": "Cette page contient des scripts. Ils ne s'exécutent pas ici, et Enregistrer les garde tels quels : ils ne sont ni vérifiés ni nettoyés."
 }
