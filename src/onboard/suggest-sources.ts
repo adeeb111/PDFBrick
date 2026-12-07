@@ -131,3 +131,12 @@ registerSuggestions(async m => {
   const cat = Y.catName(me.s.cat);
   return [{ id: 'y:like', group: 'file', label: party ? tn(like.length, '{n} more from {party}', '{n} more from {party}', { party }) : tn(like.length, '{n} more in {cat}', '{n} more in {cat}', { cat }), hint: t('In Your files, sorted on this PC'), icon: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>', run: async () => (await import('../app/start')).openYourFiles({ cat: me.s.cat, q: party ?? '' }) }];
 });
+
+/* the Vault's reminders: dates coming up in Your files (due, ending, expiring), on the start screen and in Your files */
+registerSuggestions(async m => {
+  if (m.docId && m.workspace !== 'home') return [];
+  const N = await import('../app/native'); if (!N.isTauri()) return [];
+  const Y = await import('../library/files'), list = await Y.upcoming();
+  if (!list.length) return [];
+  return [{ id: 'y:soon', group: 'waiting', label: tn(list.length, '{n} date coming up', '{n} dates coming up'), hint: `${list[0].e.name} · ${list[0].s.facts.due}`, icon: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', run: async () => (await import('../app/start')).openYourFiles({ cat: 'all', q: 'due:any' }) }];
+});

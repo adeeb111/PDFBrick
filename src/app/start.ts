@@ -131,6 +131,8 @@ export function mountStart(el: HTMLElement) {
   el.querySelector('[data-files]')!.addEventListener('click', () => void import('../library/files').then(m => m.showFiles(el, () => { mountStart(el); el.querySelector<HTMLElement>('[data-files]')?.focus(); })));
   /* how many files are sorted, once the index is read (quietly: nothing shown until then) */
   if (isTauri()) void import('../search/folders').then(F => F.indexed()).then(l => { const n = el.querySelector('.stfn'); if (n && l.length) n.textContent = l.length.toLocaleString(locale()); }).catch(() => undefined);
+  /* a date coming up (due, ending, expiring): a small dot on the button, the dates said in its tooltip */
+  if (isTauri()) void import('../library/files').then(Y => Y.upcoming()).then(l => { const b = el.querySelector<HTMLElement>('[data-files]'); if (b && l.length) { b.classList.add('stdot'); b.title = tn(l.length, '{n} date coming up', '{n} dates coming up'); } }).catch(() => undefined);
   void import('../reader/shelf').then(m => m.continueRow(el.querySelector<HTMLElement>('.creading')!));
   void import('../notes/notebook').then(m => m.notesRow(el.querySelector<HTMLElement>('.cnotes')!));
   el.querySelector('[data-learn]')!.addEventListener('click', () => void import('../onboard/lessons').then(m => m.openLessons()));
