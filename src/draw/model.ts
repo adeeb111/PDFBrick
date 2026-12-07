@@ -2,6 +2,7 @@
 // The JSON shape matches TopoDraw's ED.dg page so drawings can move between the two apps.
 // Units are PDF points of the displayed page, origin top left.
 import { sanitizeHtml } from '../text/sanitize';
+import { cleanRef } from '../research/ref';
 
 /** diamond: a decision; slant: input or output (a parallelogram), as flowcharts use them. */
 export type Shape = 'box' | 'circle' | 'router' | 'server' | 'switch' | 'cloud' | 'stamp' | 'diamond' | 'slant';
@@ -60,12 +61,16 @@ export interface DFrame { id: string; x: number; y: number; w: number; h: number
     /** spelling: not checked (false), and the language it is checked in (fr, en…; the app's own when not set) */ spell?: boolean; lang?: string;
     /** the first section's page numbers: where they start and how they are written */ pageStart?: number; pageFmt?: PageFmt;
     /** the works the document cites (Word's sources), each by its tag */ sources?: DSource[];
+    /** how its citations and reference list are written (APA when not set) */ citeStyle?: 'apa' | 'ieee' | 'mla' | 'chicago' | 'harvard';
     /** paragraph styles made here or read from a Word file, by id (the paragraphs carry data-pstyle="id") */ styles?: DStyle[];
     /** later sections' own settings, by the id their first paragraph carries (<p data-sect="…" data-sid="id">) */ sects?: Record<string, DSect>;
     /** comments: their text and who wrote them; the words they are on carry <span data-c="id"> */ comments?: DComment[] } }
 /** A work the document cites: its tag (the citation fields name it), authors (Smith, Ann; Lee, Bo), title, year and
  *  publisher. */
-export interface DSource { tag: string; author: string; title: string; year: string; publisher?: string }
+export interface DSource { tag: string; author: string; title: string; year: string; publisher?: string;
+  /** the rest of a full reference (research/ref.ts: kind, journal, volume, pages, DOI…), kept when there is one */
+  kind?: string; container?: string; volume?: string; issue?: string; pages?: string; editor?: string; edition?: string; place?: string;
+  doi?: string; url?: string; isbn?: string; issn?: string; accessed?: string; number?: string; date?: string }
 /** A paragraph style of the document's own: its name and how its text looks (CSS: font, size, colour, weight,
  *  alignment, spacing). */
 export interface DStyle { id: string; name: string; css: string }
@@ -151,7 +156,8 @@ function cleanFlow(f: unknown): DFrame['flow'] {
     ...(PAGE_FMTS.includes(o.pageFmt as PageFmt) ? { pageFmt: o.pageFmt as PageFmt } : {}),
     ...(cleanSects(o.sects) ? { sects: cleanSects(o.sects) } : {}),
     ...(Array.isArray(o.styles) ? { styles: cleanStyles(o.styles) } : {}),
-    ...(Array.isArray(o.sources) ? { sources: (o.sources as unknown[]).slice(0, 2000).filter((x): x is DSource => !!x && typeof x === 'object' && typeof (x as DSource).tag === 'string' && /^[^\s"\\]{1,40}$/.test((x as DSource).tag)).map(x => ({ tag: x.tag, author: String(x.author ?? '').slice(0, 300), title: String(x.title ?? '').slice(0, 300), year: String(x.year ?? '').slice(0, 20), ...(x.publisher ? { publisher: String(x.publisher).slice(0, 200) } : {}) })) } : {}),
+    ...(Array.isArray(o.sources) ? { sources: (o.sources as unknown[]).slice(0, 2000).map(x => cleanRef(x)).filter((x): x is NonNullable<ReturnType<typeof cleanRef>> => !!x).map(({ abstract: _a, keywords: _k, note: _n, lang: _l, ...x }) => x) } : {}),
+    ...(['apa', 'ieee', 'mla', 'chicago', 'harvard'].includes(o.citeStyle as string) ? { citeStyle: o.citeStyle as 'apa' } : {}),
     ...(Array.isArray(o.comments) ? { comments: (o.comments as unknown[]).slice(0, 5000).filter((c): c is DComment => !!c && typeof c === 'object' && typeof (c as DComment).id === 'string' && /^[\w-]{1,40}$/.test((c as DComment).id) && typeof (c as DComment).html === 'string' && (c as DComment).html.length < 100_000).map(c => ({ id: c.id, author: String(c.author ?? '').slice(0, 80), html: cleanFrameHtml(c.html), ...(typeof c.date === 'string' && /^\d{4}-\d\d-\d\dT[\d:.]+Z?$/.test(c.date) ? { date: c.date } : {}), ...(typeof c.parent === 'string' && /^[\w-]{1,40}$/.test(c.parent) ? { parent: c.parent } : {}), ...(c.done === true ? { done: true } : {}) })) } : {}),
     ...(Array.isArray(o.notes) ? { notes: (o.notes as unknown[]).slice(0, 5000).filter((n): n is DNoteText => !!n && typeof n === 'object' && typeof (n as DNoteText).id === 'string' && /^[fe]?[\w-]{1,40}$/.test((n as DNoteText).id) && typeof (n as DNoteText).html === 'string' && (n as DNoteText).html.length < 200_000).map(n => ({ id: n.id, html: cleanFrameHtml(n.html), ...(n.end ? { end: true } : {}), ...(typeof n.orig === 'string' && /^\d{1,9}$/.test(n.orig) ? { orig: n.orig } : {}) })) } : {}),
   };

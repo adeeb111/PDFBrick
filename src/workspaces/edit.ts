@@ -303,6 +303,7 @@ export function mountEdit(el: HTMLElement) {
   unsub?.();
   unsub = drawings.on(() => { if (root.isConnected) { renderFrames(); paintArt(); updateRibbon(); sizeDocument(); refresh('chrome', 'status'); } });
   document.addEventListener('selectionchange', updateRibbon);
+  document.addEventListener('selectionchange', citeUnderCaret);
   document.addEventListener('keydown', onKey, true);
   /* the shell keeps the last page on screen until this one is drawn (a save lays the document out again) */
   void loadPage().finally(() => el.dispatchEvent(new Event('ws-ready')));
@@ -311,9 +312,17 @@ export function mountEdit(el: HTMLElement) {
 /** The text being typed kept now (before another file opens over it). */
 export function flushEdits() { for (const id of [...commitTimers.keys()]) flush(id); }
 
+/** The citation the cursor is in, if it rests on a collected passage: its card shows the passage beside the page. */
+function citeUnderCaret() {
+  const n = getSelection()?.anchorNode, el = (n instanceof HTMLElement ? n : n?.parentElement)?.closest<HTMLElement>('span[data-cite][data-ev]') ?? null;
+  if (!el && !document.querySelector('.evcard')) return;
+  void import('../research/write-cite').then(m => m.evidenceCard(el));
+}
 export function unmountEdit() {
   for (const id of [...commitTimers.keys()]) flush(id);
   document.removeEventListener('selectionchange', updateRibbon);
+  document.removeEventListener('selectionchange', citeUnderCaret);
+  void import('../research/write-cite').then(m => m.evidenceCard(null));
   document.removeEventListener('keydown', onKey, true);
   unsub?.(); unsub = null;
 }
@@ -1256,41 +1265,45 @@ async function ownStyleForm(make: boolean) {
   ed?.dispatchEvent(new Event('input', { bubbles: true }));
   after();
 }
-/** A citation at the cursor: of a work already cited in the document, or of a new one (kept with the document as
- *  Word keeps its sources). */
+/** A citation at the cursor, picked from the document's sources or Research's, with the page and the passage it
+ *  rests on; written in the document's citation style (kept as a Word citation field, so Word knows it too). */
 async function insertCitation() {
   const f0 = flowFrame(drawings.allPages(docId()).get(0));
   if (!f0) { toast(t('Citations belong to documents: start one with New, Document.')); return; }
+  let near: DOMRect | null = null;
+  if (W.restoreSel()) { const sel = getSelection(); near = sel?.rangeCount ? sel.getRangeAt(0).getBoundingClientRect() : null; W.saveSel(); }
+  const C = await import('../research/write-cite'), style = f0.flow!.citeStyle ?? 'apa';
+  const got = await C.pickCitation(near, f0.flow!.sources ?? [], style);
+  if (!got) { W.restoreSel(); return; }
   const list = f0.flow!.sources ?? [];
-  const { askForm } = await import('../app/form'), S = await import('../office/sources');
-  const v = await askForm(t('Citation'), [
-    ...(list.length ? [{ k: 'select' as const, id: 'tag', label: t('Work'), value: '', raw: true, options: [['', t('A new work')] as [string, string], ...list.map(x => [x.tag, `${x.author || x.title} (${x.year || 'n.d.'})`] as [string, string])] }] : []),
-    { k: 'text', id: 'author', label: t('Authors (Last, First; Last, First)'), value: '', raw: true },
-    { k: 'text', id: 'title', label: t('Title'), value: '', raw: true },
-    { k: 'text', id: 'year', label: t('Year'), value: '', raw: true },
-    { k: 'text', id: 'publisher', label: t('Publisher'), value: '', raw: true },
-  ], t('Insert'), t('Pick a work already cited, or fill in a new one. Word lists it in its sources and bibliography.'));
-  if (!v) return;
-  let src = list.find(x => x.tag === v.tag);
-  if (!src) {
-    const clean = (k: string, n: number) => String(v[k] ?? '').trim().replace(/[\u0000-\u001f<>]/g, '').slice(0, n);
-    const author = clean('author', 300), title = clean('title', 300), year = clean('year', 20), publisher = clean('publisher', 200);
-    if (!author && !title) { toast(t('Give the work an author or a title.')); return; }
-    src = { tag: S.newTag({ author, title, year }, list.map(x => x.tag)), author, title, year, ...(publisher ? { publisher } : {}) };
-    const made = src;
-    drawings.change(docId(), 0, q => { const f = flowFrame(q); if (f) f.flow!.sources = [...(f.flow!.sources ?? []), made]; });
+  if (!list.some(x => x.tag === got.source.tag)) {
+    const { abstract: _a, keywords: _k, note: _n, lang: _l, ...keep } = got.source;
+    drawings.change(docId(), 0, q => { const f = flowFrame(q); if (f) f.flow!.sources = [...(f.flow!.sources ?? []), keep]; });
   }
   if (!W.restoreSel()) { toast(t('Click into the text first.')); return; }
-  W.insertHtml(`<span data-cite="CITATION ${esc(src.tag)} \\l 1033">${esc(S.citeText(src))}</span>\u00a0`); after();
+  const now = flowFrame(drawings.allPages(docId()).get(0))!.flow!.sources ?? [];
+  W.insertHtml(`${C.citationHtml([got.item], now, style, got.clip?.id)}\u00a0`);
+  const ed = docEditor(); if (ed) C.refreshCitations(ed, now, style);
+  after();
 }
-/** The works cited, as a bibliography at the cursor (APA, by the first author's name). */
+/** The works cited, as a reference list at the cursor, in the document's style. It is written again whenever the
+ *  style changes or a citation is added (Citation style, in the same menu). */
 async function insertBibliography() {
   const f0 = flowFrame(drawings.allPages(docId()).get(0)), list = [...(f0?.flow?.sources ?? [])];
   if (!list.length) { toast(t('Cite a work first: Insert, Citation.')); return; }
-  const S = await import('../office/sources');
-  list.sort((a, b) => (a.author || a.title).localeCompare(b.author || b.title));
+  const C = await import('../research/write-cite'), ed = docEditor();
   if (!W.restoreSel()) { toast(t('Click into the text first.')); return; }
-  W.insertHtml(`<h2 data-style="h2">${esc(t('References'))}</h2>${list.map(x => `<p data-style="normal" style="margin-left:36px;text-indent:-36px">${S.bibHtml(x)}</p>`).join('')}`); after();
+  W.insertHtml(C.bibliographyHtml(list, f0!.flow!.citeStyle ?? 'apa', ed ? C.citedOrder(ed) : [])); after();
+}
+/** The document's citation style: every citation and the reference list are written again in it. */
+async function setCiteStyle(style: 'apa' | 'ieee' | 'mla' | 'chicago' | 'harvard') {
+  const f0 = flowFrame(drawings.allPages(docId()).get(0)); if (!f0) return;
+  drawings.change(docId(), 0, q => { const f = flowFrame(q); if (f) f.flow!.citeStyle = style; });
+  const C = await import('../research/write-cite'), S = await import('../research/styles'), ed = docEditor();
+  const n = ed ? C.refreshCitations(ed, f0.flow!.sources ?? [], style) : 0;
+  ed?.dispatchEvent(new Event('input', { bubbles: true }));
+  after();
+  toast(tn(n, '{style}: {n} citation written again.', '{style}: {n} citations written again.', { style: S.STYLES.find(x => x.id === style)!.name }));
 }
 /** An equation typed as text (x^2 + y_1 = z^{10}) put in at the cursor, shown with its raised and lowered parts and
  *  saved to Word as an equation. */
@@ -1730,7 +1743,7 @@ function popHtml(kind: string): string {
     case 'replace': return `<div class="tglabel">${esc(t('Find and replace'))}</div><div class="repl"><input data-r="find" placeholder="${esc(t('Find'))}" aria-label="${esc(t('Find'))}"><input data-r="with" placeholder="${esc(t('Replace with'))}" aria-label="${esc(t('Replace with'))}"><label class="chk"><input type="checkbox" data-r="case"> ${esc(t('Match case'))}</label><label class="chk"><input type="checkbox" data-r="whole"> ${esc(t('Whole words only'))}</label><label class="chk" title="${esc(t('? stands for any one character, * for any run of them'))}"><input type="checkbox" data-r="wild"> ${esc(t('Use wildcards'))}</label><button class="primary press" data-v="all">${esc(t('Replace all'))}</button></div>`;
     case 'saveas': return `<button class="pitem" data-v="commit"><b>${esc(docMode() ? t('Update pages') : t('Put into PDF'))}</b><small>${esc(t('without saving'))}</small></button><button class="pitem" data-v="pdf"><b>PDF</b><small>.pdf</small></button><button class="pitem" data-v="word"><b>Word</b><small>.docx</small></button><button class="pitem" data-v="ppt"><b>PowerPoint</b><small>.pptx</small></button><button class="pitem" data-v="excel"><b>${esc(t('Excel (tables)'))}</b><small>.xlsx</small></button>`;
     case 'tborders': return ['all', 'outside', 'inside', 'top', 'bottom', 'left', 'right', 'none'].map(k => `<button class="pitem" data-v="${k}">${esc(({ all: t('All borders'), outside: t('Outside borders'), inside: t('Inside borders'), top: t('Top border'), bottom: t('Bottom border'), left: t('Left border'), right: t('Right border'), none: t('No borders') } as Record<string, string>)[k])}</button>`).join('');
-    case 'ccins': return (['text', 'drop', 'date', 'check'] as const).map(k => `<button class="pitem" data-v="${k}">${esc(({ text: t('Text to fill in'), drop: t('List to choose from'), date: t('Date'), check: t('Check box') })[k])}</button>`).join('') + `<hr><button class="pitem" data-v="eq">${esc(t('Equation…'))}</button><button class="pitem" data-v="cite">${esc(t('Citation…'))}</button><button class="pitem" data-v="bib">${esc(t('Bibliography'))}</button>`;
+    case 'ccins': return (['text', 'drop', 'date', 'check'] as const).map(k => `<button class="pitem" data-v="${k}">${esc(({ text: t('Text to fill in'), drop: t('List to choose from'), date: t('Date'), check: t('Check box') })[k])}</button>`).join('') + `<hr><button class="pitem" data-v="eq">${esc(t('Equation…'))}</button><button class="pitem" data-v="cite">${esc(t('Citation…'))}</button><button class="pitem" data-v="bib">${esc(t('Bibliography'))}</button><hr><span class="pgroup">${esc(t('Citation style'))}</span>${(['apa', 'ieee', 'mla', 'chicago', 'harvard'] as const).map(k => `<button class="pitem" role="menuitemradio" aria-checked="${(flowFrame(drawings.allPages(docId()).get(0))?.flow?.citeStyle ?? 'apa') === k}" data-v="style:${k}">${esc(({ apa: 'APA 7', ieee: 'IEEE', mla: 'MLA 9', chicago: 'Chicago', harvard: 'Harvard' })[k])}</button>`).join('')}`;
     case 'slidebg': return `<div class="swatches">${['#FFFFFF', '#F5F3EE', '#EEF1F6', '#16181D', '#1F3A5F', '#3B7A57', '#A6321F', '#B7791F'].map(c => `<button class="swatch-sm press" data-v="${c}" style="background:${c}" aria-label="${c}"></button>`).join('')}</div><button class="pitem" data-v="none">${esc(t('No background colour'))}</button><label class="pitem"><input type="checkbox" data-bgall> ${esc(t('On every slide'))}</label>`;
     case 'design': return `${THEME_LIST().map(th => `<button class="pitem" data-v="${esc(th.name)}"><span style="display:flex;gap:8px;align-items:center"><span style="width:44px;height:26px;border-radius:4px;border:1px solid var(--line);background:${th.bg};display:inline-flex;align-items:center;justify-content:center;font-family:'${th.head}';color:${th.accent};font-weight:700">Aa</span>${esc(th.name)}</span></button>`).join('')}<hr><button class="pitem" data-v="footer">${esc(t('Footer and slide numbers…'))}</button>`;
     case 'newslide': return [['title', t('Title slide')], ['content', t('Title and content')], ['titleonly', t('Title only')], ['blank', t('Blank')]].map(([k, l]) => `<button class="pitem" data-v="${k}">${esc(l)}</button>`).join('');
@@ -1804,6 +1817,7 @@ function applyPop(kind: string, v: string) {
   if (kind === 'slidebg' || kind === 'slidesize' || kind === 'align' || kind === 'order') { void slideTool(kind, v); return; }
   if (kind === 'ccins' && v === 'eq') { void insertEquation(); return; }
   if (kind === 'ccins' && (v === 'cite' || v === 'bib')) { void (v === 'cite' ? insertCitation() : insertBibliography()); return; }
+  if (kind === 'ccins' && v.startsWith('style:')) { void setCiteStyle(v.slice(6) as 'apa'); return; }
   if (kind === 'ccins') { void insertField(v as 'text' | 'drop' | 'date' | 'check'); return; }
   if (kind === 'picwrap' || kind === 'picsize') {
     if (!picSel?.isConnected) { toast(t('Click a picture in the text first.')); return; }

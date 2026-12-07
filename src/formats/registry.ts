@@ -3,7 +3,7 @@
 // the website's format table are all made from this list, so they cannot drift apart. Plain data: no imports, so a
 // script can read it too (scripts/formats.ts writes the website's table from it).
 
-export type Into = 'PDF' | 'Write' | 'Sheets' | 'Slides' | 'Draw' | 'Viewer' | 'Inspect' | 'Project' | 'Web Studio' | 'Code';
+export type Into = 'PDF' | 'Write' | 'Sheets' | 'Slides' | 'Draw' | 'Viewer' | 'Inspect' | 'Project' | 'Web Studio' | 'Code' | 'Research';
 export type Route = 'pdf' | 'office' | 'special' | 'visio' | 'capture' | 'project' | 'picture' | 'more';
 export interface Format {
   id: string;
@@ -61,7 +61,7 @@ export const FORMATS: Format[] = [
   { id: 'qif', name: 'Bank statements (QIF)', exts: ['qif'], into: 'Sheets', route: 'special', pack: 'packFinance', what: 'Transactions with money-in, money-out and net formulas', starts: ['!'] },
   { id: 'camt', name: 'Bank statements (ISO 20022 CAMT.053)', exts: ['camt', 'camt053'], into: 'Sheets', route: 'special', pack: 'packFinance', what: 'Booked entries with money-in, money-out and net formulas', starts: ['<?xml', '<document'] },
   { id: 'map', name: 'Maps (GPX, KML, GeoJSON)', exts: ['gpx', 'kml', 'geojson'], into: 'Draw', route: 'special', pack: 'packMaps', what: 'Routes, places and areas drawn, offline' },
-  { id: 'refs', name: 'References (BibTeX, RIS)', exts: ['bib', 'ris'], into: 'Write', route: 'special', pack: 'packResearch', what: 'An APA reference list' },
+  { id: 'refs', name: 'References (BibTeX, RIS)', exts: ['bib', 'ris'], into: 'Research', route: 'special', pack: 'packResearch', what: 'Sources in Research, ready to cite in five styles' },
   { id: 'fasta', name: 'Sequences (FASTA)', exts: ['fasta', 'fa', 'fna', 'faa', 'ffn'], into: 'Sheets', route: 'special', pack: 'packResearch', what: 'Sequences with length and GC %', starts: ['>', ';'] },
   { id: 'stats', name: 'SPSS and Stata data', exts: ['sav', 'zsav', 'dta'], into: 'Sheets', route: 'special', pack: 'packResearch', what: 'Data with variable and value labels', magic: ['24464c32', '24464c33', '3c73746174615f6474613e', '710101', '710201', '720101', '720201', '730101', '730201'] },
   { id: 'subs', name: 'Subtitles (SRT, VTT)', exts: ['srt', 'vtt'], into: 'Write', route: 'special', pack: 'packMedia', what: 'A timed transcript' },

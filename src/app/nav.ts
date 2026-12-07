@@ -19,7 +19,7 @@ const back: Place[] = [], fwd: Place[] = [];
 let last: Place | null = null, moving = false, go: (w: Place) => void | Promise<void> = () => undefined;
 
 /** The places' names as the tabs show them (the document's tab is File; the house tab is the start screen). */
-const name = (p: Place) => ({ start: t('Start screen'), home: t('File'), edit: t('Edit'), draw: t('Draw'), tools: t('Tools'), inspect: t('Inspect'), settings: t('Settings') }[p]);
+const name = (p: Place) => ({ start: t('Start screen'), home: t('File'), edit: t('Edit'), research: t('Research'), draw: t('Draw'), tools: t('Tools'), inspect: t('Inspect'), settings: t('Settings') }[p]);
 
 /** Text made safe for HTML (dom.ts's esc, without loading dom.ts). */
 const q = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));

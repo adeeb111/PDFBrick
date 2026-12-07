@@ -250,14 +250,13 @@ async function openEpub(f: { name: string; bytes: Uint8Array }, base: string) {
   await doc(base, await styleHtml(`<h1>${esc(b.title)}</h1>${b.html}`, true), b.missing ? `${opened} ${tn(b.missing, '{n} chapter is missing from the file.', '{n} chapters are missing from the file.')}` : opened);
 }
 
-async function openRefs(f: { name: string; bytes: Uint8Array }, base: string) {
-  const { refs, cut } = await runReader('refs', f.bytes, f.name);
-  if (!refs.length) throw new Error(cut ? t('the file is cut short inside its first reference') : t('no references in it'));
-  if (cut) cutShort(f, t('the file is cut short: it ends part-way through its last reference, which was left out'));
-  refs.sort((a, b) => P.refLine(a).localeCompare(P.refLine(b)));
-  const { styleHtml } = await import('../office/markdown');
-  await doc(t('{name} references', { name: base }), await styleHtml(`${h('h1', t('References'))}${refs.map(r => `<p style="padding-left:24px;text-indent:-24px">${esc(P.refLine(r))}</p>`).join('')}`),
-    tn(refs.length, '{n} reference listed in APA style, sorted by author. Edit any of them like normal text.', '{n} references listed in APA style, sorted by author. Edit any of them like normal text.'));
+/* a reference file fills Research (its sources, ready to cite in Write), and Research opens on them */
+async function openRefs(f: { name: string; bytes: Uint8Array }, _base: string) {
+  const { readRefs } = await import('../research/formats');
+  if (!readRefs(decodeText(f.bytes)).length) throw new Error(t('no references in it'));
+  const R = await import('../workspaces/research');
+  await R.addFiles([f]);
+  R.openResearch();
 }
 
 async function openSubtitles(f: { name: string; bytes: Uint8Array }, base: string) {

@@ -80,7 +80,7 @@ export async function wordPages(html: string, page: { w: number; h: number; marg
   return { page: b.page, pdf: await b.pdf, paper, land };
 }
 /** A Word file's sections and page numbers, kept with the document. */
-type Sectioned = { lang?: string; pageStart?: number; pageFmt?: PageFmt; sects?: Record<string, DSect>; styles?: DStyle[]; sources?: DSource[] };
+type Sectioned = { lang?: string; pageStart?: number; pageFmt?: PageFmt; sects?: Record<string, DSect>; styles?: DStyle[]; sources?: DSource[]; citeStyle?: 'apa' | 'ieee' | 'mla' | 'chicago' | 'harvard' };
 function setUp(page: DPage, paper: 'a4' | 'letter', margin: number | undefined, landscape: boolean, numbers: boolean, hf?: HFSet, notes?: DNoteText[], track?: boolean, comments?: DComment[], sides?: [number, number, number], more?: Sectioned) {
   if (more?.lang) page.frames[0].flow!.lang = more.lang;
   if (more?.pageStart !== undefined) page.frames[0].flow!.pageStart = more.pageStart;
@@ -88,6 +88,7 @@ function setUp(page: DPage, paper: 'a4' | 'letter', margin: number | undefined, 
   if (more?.sects) page.frames[0].flow!.sects = more.sects;
   if (more?.styles?.length) page.frames[0].flow!.styles = cleanStyles(more.styles);
   if (more?.sources?.length) page.frames[0].flow!.sources = more.sources;
+  if (more?.citeStyle) page.frames[0].flow!.citeStyle = more.citeStyle;
   if (numbers) page.frames[0].flow!.numbers = true;
   if (hf) page.frames[0].flow!.hf = hf;
   if (notes?.length) page.frames[0].flow!.notes = notes;

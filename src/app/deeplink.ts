@@ -7,7 +7,7 @@ import { t } from '../i18n/i18n';
 
 /** The website's feature cards (app/#open=draw): straight into that part of PDFBrick. Ones that need a file (PDF,
  *  Inspect) open on the start screen, whose drop area asks for it. */
-const OPENS = new Set(['pdf', 'write', 'sheets', 'slides', 'notes', 'templates', 'draw', 'story', 'scan', 'flow', 'inspect', 'library']);
+const OPENS = new Set(['pdf', 'write', 'sheets', 'slides', 'notes', 'templates', 'draw', 'story', 'scan', 'flow', 'inspect', 'library', 'research']);
 async function openPart(id: string) {
   history.replaceState(null, '', location.pathname + location.search);
   try { sessionStorage.setItem('pdfbrick.fromsite', '1'); } catch { /* not fatal */ }
@@ -15,6 +15,7 @@ async function openPart(id: string) {
   document.querySelector('.welcome')?.remove();
   if (id === 'pdf' || id === 'inspect') return;
   if (id === 'library') return (await import('../reader/shelf')).showLibrary();
+  if (id === 'research') return (await import('../workspaces/research')).openResearch();
   await (await import('./start')).runTile(id);
 }
 
