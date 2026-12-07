@@ -9226,5 +9226,89 @@
     "many": "{n} أمرًا للمراجعة",
     "other": "{n} أمر للمراجعة"
   },
-  "{n} typefaces: one or two look calmer": "{n} خطوط: خط أو خطان يبدوان أهدأ"
+  "{n} typefaces: one or two look calmer": "{n} خطوط: خط أو خطان يبدوان أهدأ",
+  "A date is given two ways (page {page})|{n} dates are given two ways (first on page {page})": {
+    "zero": "{n} تاريخ مذكور بطريقتين (الصفحة {page})",
+    "one": "تاريخ مذكور بطريقتين (الصفحة {page})",
+    "two": "تاريخان مذكوران بطريقتين (أولهما في الصفحة {page})",
+    "few": "{n} تواريخ مذكورة بطريقتين (أولها في الصفحة {page})",
+    "many": "{n} تاريخًا مذكورًا بطريقتين (أولها في الصفحة {page})",
+    "other": "{n} تاريخ مذكور بطريقتين (أولها في الصفحة {page})"
+  },
+  "A reference points nowhere (page {page})|{n} references point nowhere (first on page {page})": {
+    "zero": "{n} إحالة لا تشير إلى شيء (الصفحة {page})",
+    "one": "إحالة لا تشير إلى شيء (الصفحة {page})",
+    "two": "إحالتان لا تشيران إلى شيء (أولاهما في الصفحة {page})",
+    "few": "{n} إحالات لا تشير إلى شيء (أولها في الصفحة {page})",
+    "many": "{n} إحالة لا تشير إلى شيء (أولها في الصفحة {page})",
+    "other": "{n} إحالة لا تشير إلى شيء (أولها في الصفحة {page})"
+  },
+  "A total does not add up (page {page})|{n} totals do not add up (first on page {page})": {
+    "zero": "{n} مجموع لا يتطابق (الصفحة {page})",
+    "one": "مجموع لا يتطابق (الصفحة {page})",
+    "two": "مجموعان لا يتطابقان (أولهما في الصفحة {page})",
+    "few": "{n} مجاميع لا تتطابق (أولها في الصفحة {page})",
+    "many": "{n} مجموعًا لا يتطابق (أولها في الصفحة {page})",
+    "other": "{n} مجموع لا يتطابق (أولها في الصفحة {page})"
+  },
+  "A value meets a condition": "قيمة تحقق شرطًا",
+  "Add test": "إضافة اختبار",
+  "Added a test": "أُضيف اختبار",
+  "Dates agree": "التواريخ متفقة",
+  "Every test passes": "كل الاختبارات ناجحة",
+  "Has this section": "يحتوي هذا القسم",
+  "Kept inside the file. Print, Share and Save as run them first.": "محفوظة داخل الملف. تُشغَّل أولًا عند الطباعة والمشاركة والحفظ باسم.",
+  "No section called {name}": "لا يوجد قسم باسم {name}",
+  "No tests yet. Add what this document must be before it goes out: totals that add up, a section it needs, a value it must not pass.": "لا اختبارات بعد. أضف ما يجب أن يكون عليه هذا المستند قبل إرساله: مجاميع صحيحة، وقسم لازم، وقيمة لا يتجاوزها.",
+  "Print anyway": "الطباعة على أي حال",
+  "References point somewhere": "الإحالات تشير إلى شيء",
+  "Remove test: {test}": "إزالة الاختبار: {test}",
+  "Removed a test": "أُزيل اختبار",
+  "Running the tests…": "جارٍ تشغيل الاختبارات…",
+  "Save anyway": "الحفظ على أي حال",
+  "Share anyway": "المشاركة على أي حال",
+  "Show the tests": "عرض الاختبارات",
+  "Terms and conditions": "الشروط والأحكام",
+  "Tests in this file": "اختبارات هذا الملف",
+  "Tests {ok}/{all}": "الاختبارات {ok}/{all}",
+  "That test is already there.": "هذا الاختبار موجود بالفعل.",
+  "This file is signed: changing it would break the signature. Add tests before signing.": "هذا الملف موقّع: تغييره يُبطل التوقيع. أضف الاختبارات قبل التوقيع.",
+  "Totals add up": "المجاميع صحيحة",
+  "Type what the test needs.": "اكتب ما يحتاجه الاختبار.",
+  "Went out once with tests failing (last: {when}).|Went out {n} times with tests failing (last: {when}).": {
+    "zero": "أُرسل {n} مرة مع اختبارات فاشلة (آخرها: {when}).",
+    "one": "أُرسل مرة واحدة مع اختبارات فاشلة (آخرها: {when}).",
+    "two": "أُرسل مرتين مع اختبارات فاشلة (آخرها: {when}).",
+    "few": "أُرسل {n} مرات مع اختبارات فاشلة (آخرها: {when}).",
+    "many": "أُرسل {n} مرة مع اختبارات فاشلة (آخرها: {when}).",
+    "other": "أُرسل {n} مرة مع اختبارات فاشلة (آخرها: {when})."
+  },
+  "Went out with failing tests": "أُرسل مع اختبارات فاشلة",
+  "Write a label, a comparison and a value, such as Total <= 10,000.": "اكتب اسمًا ومقارنة وقيمة، مثل Total <= 10,000.",
+  "{label} is not in the document": "{label} غير موجود في المستند",
+  "{label} is {have}, needs {want}": "{label} قيمته {have}، والمطلوب {want}",
+  "{n} of {all} passes|{n} of {all} pass": {
+    "zero": "ينجح {n} من {all}",
+    "one": "ينجح واحد من {all}",
+    "two": "ينجح اثنان من {all}",
+    "few": "تنجح {n} من {all}",
+    "many": "ينجح {n} من {all}",
+    "other": "ينجح {n} من {all}"
+  },
+  "{n} test fails|{n} tests fail": {
+    "zero": "يفشل {n} اختبار",
+    "one": "يفشل اختبار واحد",
+    "two": "يفشل اختباران",
+    "few": "تفشل {n} اختبارات",
+    "many": "يفشل {n} اختبارًا",
+    "other": "يفشل {n} اختبار"
+  },
+  "{n} test of this file fails|{n} tests of this file fail": {
+    "zero": "يفشل {n} اختبار في هذا الملف",
+    "one": "يفشل اختبار واحد في هذا الملف",
+    "two": "يفشل اختباران في هذا الملف",
+    "few": "تفشل {n} اختبارات في هذا الملف",
+    "many": "يفشل {n} اختبارًا في هذا الملف",
+    "other": "يفشل {n} اختبار في هذا الملف"
+  }
 }

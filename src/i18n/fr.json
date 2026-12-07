@@ -7852,5 +7852,68 @@
     "many": "{n} points à voir",
     "other": "{n} points à voir"
   },
-  "{n} typefaces: one or two look calmer": "{n} polices : une ou deux paraissent plus calmes"
+  "{n} typefaces: one or two look calmer": "{n} polices : une ou deux paraissent plus calmes",
+  "A date is given two ways (page {page})|{n} dates are given two ways (first on page {page})": {
+    "one": "Une date est donnée de deux façons (page {page})",
+    "many": "{n} dates sont données de deux façons (d'abord page {page})",
+    "other": "{n} dates sont données de deux façons (d'abord page {page})"
+  },
+  "A reference points nowhere (page {page})|{n} references point nowhere (first on page {page})": {
+    "one": "Un renvoi ne mène nulle part (page {page})",
+    "many": "{n} renvois ne mènent nulle part (d'abord page {page})",
+    "other": "{n} renvois ne mènent nulle part (d'abord page {page})"
+  },
+  "A total does not add up (page {page})|{n} totals do not add up (first on page {page})": {
+    "one": "Un total ne correspond pas (page {page})",
+    "many": "{n} totaux ne correspondent pas (d'abord page {page})",
+    "other": "{n} totaux ne correspondent pas (d'abord page {page})"
+  },
+  "A value meets a condition": "Une valeur respecte une condition",
+  "Add test": "Ajouter le test",
+  "Added a test": "Test ajouté",
+  "Dates agree": "Les dates concordent",
+  "Every test passes": "Tous les tests passent",
+  "Has this section": "Contient cette section",
+  "Kept inside the file. Print, Share and Save as run them first.": "Gardés dans le fichier. Imprimer, Partager et Enregistrer sous les exécutent d'abord.",
+  "No section called {name}": "Aucune section nommée {name}",
+  "No tests yet. Add what this document must be before it goes out: totals that add up, a section it needs, a value it must not pass.": "Aucun test pour l'instant. Ajoutez ce que ce document doit respecter avant de partir : des totaux justes, une section requise, une valeur à ne pas dépasser.",
+  "Print anyway": "Imprimer quand même",
+  "References point somewhere": "Les renvois mènent quelque part",
+  "Remove test: {test}": "Retirer le test : {test}",
+  "Removed a test": "Test retiré",
+  "Running the tests…": "Exécution des tests…",
+  "Save anyway": "Enregistrer quand même",
+  "Share anyway": "Partager quand même",
+  "Show the tests": "Voir les tests",
+  "Terms and conditions": "Conditions générales",
+  "Tests in this file": "Tests de ce fichier",
+  "Tests {ok}/{all}": "Tests {ok}/{all}",
+  "That test is already there.": "Ce test existe déjà.",
+  "This file is signed: changing it would break the signature. Add tests before signing.": "Ce fichier est signé : le modifier casserait la signature. Ajoutez les tests avant de signer.",
+  "Totals add up": "Les totaux sont justes",
+  "Type what the test needs.": "Saisissez ce dont le test a besoin.",
+  "Went out once with tests failing (last: {when}).|Went out {n} times with tests failing (last: {when}).": {
+    "one": "Parti une fois avec des tests en échec (dernière : {when}).",
+    "many": "Parti {n} fois avec des tests en échec (dernière : {when}).",
+    "other": "Parti {n} fois avec des tests en échec (dernière : {when})."
+  },
+  "Went out with failing tests": "Parti avec des tests en échec",
+  "Write a label, a comparison and a value, such as Total <= 10,000.": "Écrivez un libellé, une comparaison et une valeur, par exemple Total <= 10,000.",
+  "{label} is not in the document": "{label} n'est pas dans le document",
+  "{label} is {have}, needs {want}": "{label} vaut {have}, il faut {want}",
+  "{n} of {all} passes|{n} of {all} pass": {
+    "one": "{n} sur {all} passe",
+    "many": "{n} sur {all} passent",
+    "other": "{n} sur {all} passent"
+  },
+  "{n} test fails|{n} tests fail": {
+    "one": "{n} test échoue",
+    "many": "{n} tests échouent",
+    "other": "{n} tests échouent"
+  },
+  "{n} test of this file fails|{n} tests of this file fail": {
+    "one": "{n} test de ce fichier échoue",
+    "many": "{n} tests de ce fichier échouent",
+    "other": "{n} tests de ce fichier échouent"
+  }
 }

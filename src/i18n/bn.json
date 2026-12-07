@@ -7394,5 +7394,61 @@
     "one": "{n}টি দেখার বিষয়",
     "other": "{n}টি দেখার বিষয়"
   },
-  "{n} typefaces: one or two look calmer": "{n}টি টাইপফেস: এক বা দুটি হলে বেশি শান্ত দেখায়"
+  "{n} typefaces: one or two look calmer": "{n}টি টাইপফেস: এক বা দুটি হলে বেশি শান্ত দেখায়",
+  "A date is given two ways (page {page})|{n} dates are given two ways (first on page {page})": {
+    "one": "{n}টি তারিখ দুইভাবে দেওয়া (প্রথমটি পৃষ্ঠা {page})",
+    "other": "{n}টি তারিখ দুইভাবে দেওয়া (প্রথমটি পৃষ্ঠা {page})"
+  },
+  "A reference points nowhere (page {page})|{n} references point nowhere (first on page {page})": {
+    "one": "{n}টি রেফারেন্স কোথাও নির্দেশ করে না (প্রথমটি পৃষ্ঠা {page})",
+    "other": "{n}টি রেফারেন্স কোথাও নির্দেশ করে না (প্রথমটি পৃষ্ঠা {page})"
+  },
+  "A total does not add up (page {page})|{n} totals do not add up (first on page {page})": {
+    "one": "{n}টি মোট মেলে না (প্রথমটি পৃষ্ঠা {page})",
+    "other": "{n}টি মোট মেলে না (প্রথমটি পৃষ্ঠা {page})"
+  },
+  "A value meets a condition": "একটি মান শর্ত মানে",
+  "Add test": "টেস্ট যোগ করুন",
+  "Added a test": "একটি টেস্ট যোগ হয়েছে",
+  "Dates agree": "তারিখগুলো মেলে",
+  "Every test passes": "সব টেস্ট পাস করেছে",
+  "Has this section": "এই অংশটি আছে",
+  "Kept inside the file. Print, Share and Save as run them first.": "ফাইলের ভেতরেই রাখা। প্রিন্ট, শেয়ার আর সেভ অ্যাজ আগে এগুলো চালায়।",
+  "No section called {name}": "{name} নামে কোনো অংশ নেই",
+  "No tests yet. Add what this document must be before it goes out: totals that add up, a section it needs, a value it must not pass.": "এখনও কোনো টেস্ট নেই। পাঠানোর আগে এই ডকুমেন্ট কেমন হতে হবে তা যোগ করুন: মোট মিলবে, দরকারি অংশ থাকবে, কোনো মান সীমা ছাড়াবে না।",
+  "Print anyway": "তবুও প্রিন্ট করুন",
+  "References point somewhere": "রেফারেন্সগুলো কোথাও নির্দেশ করে",
+  "Remove test: {test}": "টেস্ট সরান: {test}",
+  "Removed a test": "একটি টেস্ট সরানো হয়েছে",
+  "Running the tests…": "টেস্ট চলছে…",
+  "Save anyway": "তবুও সেভ করুন",
+  "Share anyway": "তবুও শেয়ার করুন",
+  "Show the tests": "টেস্টগুলো দেখুন",
+  "Terms and conditions": "শর্তাবলি",
+  "Tests in this file": "এই ফাইলের টেস্ট",
+  "Tests {ok}/{all}": "টেস্ট {ok}/{all}",
+  "That test is already there.": "এই টেস্টটি আগেই আছে।",
+  "This file is signed: changing it would break the signature. Add tests before signing.": "এই ফাইলটি সই করা: বদলালে সই নষ্ট হবে। সই করার আগে টেস্ট যোগ করুন।",
+  "Totals add up": "মোটগুলো মেলে",
+  "Type what the test needs.": "টেস্টের যা লাগে তা লিখুন।",
+  "Went out once with tests failing (last: {when}).|Went out {n} times with tests failing (last: {when}).": {
+    "one": "{n} বার ব্যর্থ টেস্টসহ পাঠানো হয়েছে (শেষবার: {when})।",
+    "other": "{n} বার ব্যর্থ টেস্টসহ পাঠানো হয়েছে (শেষবার: {when})।"
+  },
+  "Went out with failing tests": "ব্যর্থ টেস্টসহ পাঠানো হয়েছে",
+  "Write a label, a comparison and a value, such as Total <= 10,000.": "একটি নাম, তুলনা আর মান লিখুন, যেমন Total <= 10,000।",
+  "{label} is not in the document": "{label} ডকুমেন্টে নেই",
+  "{label} is {have}, needs {want}": "{label} হলো {have}, দরকার {want}",
+  "{n} of {all} passes|{n} of {all} pass": {
+    "one": "{all}টির মধ্যে {n}টি পাস",
+    "other": "{all}টির মধ্যে {n}টি পাস"
+  },
+  "{n} test fails|{n} tests fail": {
+    "one": "{n}টি টেস্ট ব্যর্থ",
+    "other": "{n}টি টেস্ট ব্যর্থ"
+  },
+  "{n} test of this file fails|{n} tests of this file fail": {
+    "one": "এই ফাইলের {n}টি টেস্ট ব্যর্থ",
+    "other": "এই ফাইলের {n}টি টেস্ট ব্যর্থ"
+  }
 }
