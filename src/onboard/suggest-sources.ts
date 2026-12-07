@@ -16,7 +16,7 @@ const command = (cmd: string) => document.querySelector<HTMLElement>(`[data-cmd=
 function place(r: Range) { const ed = editor(); ed?.focus(); const s = getSelection(); s?.removeAllRanges(); s?.addRange(r); }
 
 /* Write */
-registerSuggestions(m => {
+registerSuggestions(async m => {
   if (m.workspace !== 'edit' || !m.docId) return [];
   const f = flowFrame(drawings.allPages(m.docId).get(0)); if (!f) return [];
   const out: Suggestion[] = [], ed = editor(), research = state.prefs.packResearch === 'on' || !!f.flow?.sources?.length;
@@ -32,6 +32,10 @@ registerSuggestions(m => {
       (n.parentElement as HTMLElement).scrollIntoView({ block: 'center' }); place(r); command('ins:cite'); return;
     }
   } });
+  /* other citation problems Check finds: a work the document does not have, a list out of date */
+  const C = await import('../research/check-cites');
+  const bad = C.checkCitations(html, f.flow?.sources ?? [], f.flow?.citeStyle ?? 'apa', mark).issues.filter(i => i.id === 'broken' || i.id === 'unlisted' || i.id === 'stale');
+  if (bad.length) out.push({ id: 'w:check', group: 'waiting', label: t('Check the citations'), hint: tn(bad.length, '{n} thing to fix in the citations or the reference list', '{n} things to fix in the citations or the reference list'), icon: LIST, run: async () => (await import('../workspaces/inspect')).showCheck() });
   /* citations but no reference list */
   if (/data-cite=/.test(html) && !/data-bib="h"/.test(html) && ed) out.push({ id: 'w:bib', group: 'waiting', label: t('Add the reference list'), hint: t('The works cited, at the end, in the citation style'), icon: LIST, run: () => {
     const r = document.createRange(); r.selectNodeContents(ed); r.collapse(false); place(r); command('ins:bib');
@@ -50,6 +54,8 @@ registerSuggestions(async m => {
   const need = fs.filter(f => L.stateOf(f) === 'needs'), check = ss.filter(s => s.check?.length);
   const out: Suggestion[] = [];
   const show = (sel: string) => { const el = document.querySelector<HTMLElement>(sel); el?.scrollIntoView({ block: 'center' }); el?.click(); };
+  const A = await import('../research/analyze'), differ = fs.filter(f => A.disagreements(f).length);
+  if (differ.length) out.push({ id: 'r:differ', group: 'waiting', label: tn(differ.length, 'Numbers differ in {n} finding', 'Numbers differ in {n} findings'), hint: t('Sources give different values in the same unit: check, or mark one as saying otherwise'), icon: '<path d="M12 3 2 21h20z"/><path d="M12 10v4M12 17h.01"/>', run: () => show(`[data-find="${CSS.escape(differ[0].id)}"] .rspill`) });
   if (need.length) out.push({ id: 'r:need', group: 'waiting', label: tn(need.length, '{n} finding needs a source', '{n} findings need a source'), hint: need[0].text.length > 60 ? `“${need[0].text.slice(0, 60)}…”` : `“${need[0].text}”`, icon: QUOTE, run: () => show(`[data-addev="${CSS.escape(need[0].id)}"]`) });
   if (check.length) out.push({ id: 'r:check', group: 'waiting', label: tn(check.length, 'Check the details of {n} source', 'Check the details of {n} sources'), hint: t('Read from the page, so worth a look'), icon: '<path d="m4 20 4-1L19 8a2.1 2.1 0 0 0-3-3L5 16z"/>', run: () => show(`[data-src="${CSS.escape(check[0].tag)}"]`) });
   if (fs.length) out.push({ id: 'r:write', group: 'file', label: t('Write with sources'), hint: t('A first draft from the findings, cited, with the reference list'), icon: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>', run: () => document.querySelector<HTMLElement>('.rshead [data-act="write"]')?.click() });

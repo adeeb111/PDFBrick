@@ -2598,3 +2598,72 @@ img.devico, img.myic { object-fit: contain; }
 .suggestmenu .sgnone { padding: 10px 16px; }
 .suggestmenu .sgfoot { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; padding: 8px 16px 0; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
 .suggestmenu .sgfoot kbd { grid-row: auto; }
+
+/* Research, step 2: the view switch, numbers that differ, Compare (review table, screening), Map, Timeline, Find papers */
+.rsseg { display: inline-flex; background: var(--track); border-radius: 9px; padding: 3px; gap: 2px; }
+.rsseg button { font: inherit; font-size: 13px; font-weight: 550; min-height: 30px; padding: 0 12px; border: 0; border-radius: 7px; background: none; color: var(--muted); }
+.rsseg button[aria-selected="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgb(0 0 0 / .08); }
+.rsdiff { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12.5px; font-weight: 550; color: var(--warn); }
+.rsprisma { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; display: flex; flex-direction: column; gap: 6px; }
+.rsbarrow { display: grid; grid-template-columns: 90px minmax(0, 1fr) 36px; gap: 10px; align-items: center; font-size: 12.5px; }
+.rsbarrow b { text-align: end; font-variant-numeric: tabular-nums; }
+.rsbig { height: 8px; border-radius: 4px; background: var(--track); overflow: hidden; }
+.rsbig i { display: block; height: 100%; border-radius: 4px; background: var(--muted); }
+.rsbig.ok i { background: var(--good); }
+.rsbig.out i { background: var(--warn); }
+.rstablewrap { overflow: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+.rstable { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+.rstable th, .rstable td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: start; vertical-align: top; }
+.rstable thead th { font-weight: 650; color: var(--muted); background: var(--bg); position: sticky; top: 0; white-space: nowrap; }
+.rstable tr.out > * { opacity: .55; }
+.rstable .rsrowsrc { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; max-width: 220px; border: 0; background: none; font: inherit; text-align: start; color: var(--text); padding: 0; }
+.rstable .rsrowsrc small { color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.rstable textarea { width: 100%; min-width: 150px; border: 1px solid transparent; border-radius: 6px; padding: 4px 6px; font: inherit; color: var(--text); background: none; resize: vertical; }
+.rstable textarea:focus { border-color: var(--line-strong); background: var(--surface); outline: none; }
+.rskeep { white-space: nowrap; }
+.rskeep button { width: 30px; height: 30px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--muted); display: inline-grid; place-items: center; margin-inline-end: 4px; }
+.rskeep button.on:first-child { background: color-mix(in srgb, var(--good) 14%, var(--surface)); color: var(--good); border-color: transparent; }
+.rskeep button.on:nth-child(2) { background: color-mix(in srgb, var(--warn) 14%, var(--surface)); color: var(--warn); border-color: transparent; }
+.rskeep select { display: block; margin-top: 4px; font: inherit; font-size: 12px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); color: var(--text); }
+.rsq { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; font: inherit; font-weight: 650; color: var(--text); padding: 0; }
+.rsq.add { color: var(--muted); font-weight: 550; }
+.rsmapwrap { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 8px; overflow: auto; }
+.rsmap { width: 100%; min-width: 560px; height: auto; display: block; }
+.rsmap path { fill: none; stroke-width: 2; opacity: .7; }
+.rsmap path.ok { stroke: var(--good); }
+.rsmap path.warn { stroke: var(--warn); stroke-dasharray: 5 4; }
+.rsmap rect { fill: var(--surface); stroke: var(--line-strong); }
+.rsmap text { font-size: 12.5px; fill: var(--text); }
+.rsmap text.n { fill: var(--muted); font-weight: 650; }
+.rsmap .fnode.needs rect { stroke-dasharray: 4 3; }
+.rsmap .fnode.disagree rect { stroke: var(--warn); }
+.rsmap .snode.idle rect { stroke-dasharray: 4 3; }
+.rsmap .snode.idle text { fill: var(--muted); }
+.rsmap g { cursor: pointer; }
+.rstime { display: flex; align-items: flex-end; gap: 4px; min-height: 180px; padding: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow-x: auto; }
+.rsyear { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 34px; height: 170px; border: 0; background: none; font: inherit; color: var(--muted); padding: 0; justify-content: flex-end; }
+.rsyear .yb { flex: 1; width: 18px; display: flex; align-items: flex-end; }
+.rsyear .yb i { display: block; width: 100%; min-height: 0; border-radius: 4px 4px 0 0; background: var(--muted); }
+.rsyear.on .yb i { background: var(--accent); }
+.rsyear small { font-size: 11px; font-variant-numeric: tabular-nums; }
+.rsyear:disabled { cursor: default; }
+.rsfind { width: min(640px, calc(100vw - 24px)); max-height: min(80vh, 720px); display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.rsfind header { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px 8px; }
+.rsfind h2 { margin: 0; font-size: 17px; }
+.rsfq { display: flex; gap: 8px; padding: 0 16px; }
+.rsfq input { flex: 1; min-width: 0; height: 40px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 10px; font: inherit; color: var(--text); background: var(--surface); }
+.rsfnote { display: flex; align-items: center; gap: 6px; margin: 8px 16px; font-size: 12px; }
+.rsfres { flex: 1; overflow: auto; border-top: 1px solid var(--line); }
+.rsfres > .hint { padding: 14px 16px; }
+.rsfrow { display: grid; grid-template-columns: 20px minmax(0, 1fr) 90px; gap: 10px; align-items: start; padding: 10px 16px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.rsfrow input { margin-top: 3px; }
+.rsfrow b { display: block; font-size: 13.5px; font-weight: 600; line-height: 1.3; }
+.rsfrow small { color: var(--muted); font-size: 12px; }
+.rsfrow.known { opacity: .6; cursor: default; }
+.rsfrow em { grid-column: 2; font-style: normal; font-size: 12px; color: var(--muted); }
+.rsfcite { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; padding-top: 4px; }
+.rsfcite .rsbar { width: 80px; margin: 0; }
+.rsfind footer { display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding: 10px 16px; border-top: 1px solid var(--line); }
+@media (max-width: 760px) { .rsseg { display: flex; width: 100%; } .rsseg button { flex: 1; padding: 0 6px; } .rstop { flex-wrap: wrap; } }
+.rsyear .yn { font-size: 11px; font-weight: 650; color: var(--text-2); min-height: 14px; }
+.rsyear .yb i { background: color-mix(in srgb, var(--muted) 70%, var(--surface)); }
