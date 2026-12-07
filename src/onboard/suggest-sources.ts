@@ -104,7 +104,7 @@ registerSuggestions(async m => {
     if (f?.html.includes('data-live')) {
       const [L, C] = await Promise.all([import('../project/live-text'), import('../research/compile')]);
       let old = 0;
-      for (const x of L.liveInHtml(f.html)) { const v = await P.liveValueFor(x.ref); if (v && (x.chart ? v.src && v.src !== x.src : v.text !== undefined && v.text !== x.text)) old++; }
+      for (const x of L.liveInHtml(f.html)) { const fp = x.chart ? await P.liveFingerprint(x.ref) : null; if (x.chart && x.fp && fp) { if (x.fp !== fp) old++; continue; } if (L.textStale(x, await P.liveValueFor(x.ref), fp)) old++; }
       if (old) out.push({ id: 'd:update', group: 'waiting', label: tn(old, 'Update {n} live value', 'Update {n} live values'), hint: t('The data changed since they were put in'), icon: TABLE, run: async () => { const r = await C.updateText(); (await import('../app/linked-undo')).linkedToast(tn(r.n, 'Updated {n} live item.', 'Updated {n} live items.'), r.steps); } });
     }
   }
@@ -115,4 +115,19 @@ registerSuggestions(async m => {
     if (n) out.push({ id: 'd:claims', group: 'waiting', label: tn(n, '{n} finding to read again', '{n} findings to read again'), hint: t('Their data changed since they were last read against it'), icon: '<path d="M12 3 2 21h20z"/><path d="M12 10v4M12 17h.01"/>', run: () => document.querySelector<HTMLElement>('[data-view="compile"]')?.click() });
   }
   return out;
+});
+
+/* Your files: beside a file opened from the PC, the files like it (the same category, from the same sender) */
+registerSuggestions(async m => {
+  if (!m.docId || (m.workspace !== 'home' && m.workspace !== 'edit')) return [];
+  const N = await import('../app/native');
+  if (!N.isTauri()) return [];
+  const path = (await import('../app/actions')).pathOf(m.docId);
+  if (!path) return [];
+  const Y = await import('../library/files'), all = await Y.sortedFiles(), me = all.find(f => f.e.path === path);
+  if (!me) return [];
+  const party = me.s.facts.party, like = all.filter(f => f !== me && f.s.cat === me.s.cat && (!party || f.s.facts.party === party));
+  if (!like.length) return [];
+  const cat = Y.catName(me.s.cat);
+  return [{ id: 'y:like', group: 'file', label: party ? tn(like.length, '{n} more from {party}', '{n} more from {party}', { party }) : tn(like.length, '{n} more in {cat}', '{n} more in {cat}', { cat }), hint: t('In Your files, sorted on this PC'), icon: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>', run: async () => (await import('../app/start')).openYourFiles({ cat: me.s.cat, q: party ?? '' }) }];
 });

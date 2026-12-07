@@ -91,8 +91,18 @@ async function showTemplates(el: HTMLElement) {
   await (await import('../office/templates')).templateGallery(page, { title: t('Templates'), lead: `<button class="lnk tplback" data-back>${svg('<path d="M15 6l-6 6 6 6"/>')}<span>${esc(t('Back'))}</span></button>` });
 }
 
+/* Your files asked for from elsewhere (a suggestion beside an open file): shown as the start screen mounts */
+let wantFiles: { cat?: string; q?: string } | null = null;
+/** Opens Your files (at a category, with words to find). */
+export async function openYourFiles(opts: { cat?: string; q?: string } = {}) {
+  wantFiles = opts;
+  const { state: st, refresh } = await import('./state');
+  st.atStart = true; st.workspace = 'home'; refresh('chrome', 'workspace', 'status');
+}
+
 export function mountStart(el: HTMLElement) {
   startHost = el;
+  if (wantFiles) { const o = wantFiles; wantFiles = null; void import('../library/files').then(m => m.showFiles(el, () => mountStart(el), o)); return; }
   const recent = isTauri() ? recentFiles().slice(0, 5) : [];
   el.innerHTML = `<div class="start"><div class="startin">
     <div class="brandblock">
@@ -100,6 +110,7 @@ export function mountStart(el: HTMLElement) {
       <h1>PDFBrick</h1>
       <p class="tag">${esc(t('Read. Create. Understand. Automate. Publish.'))}</p>
       <p class="sub">${esc(t('On your own computer. Nothing leaves it.'))}</p>
+      <button class="secondary press stfiles" data-files>${svg('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M8 13h8"/>')}<span>${esc(t('Your files'))}</span><small class="stfn"></small></button>
     </div>
     ${welcomeHtml()}
     <div class="tiles" role="group" aria-label="${esc(t('Start something'))}">
@@ -117,6 +128,9 @@ export function mountStart(el: HTMLElement) {
   el.querySelector('[data-privacy]')!.addEventListener('click', () => void import('../onboard/privacy').then(m => m.showPrivacy()));
   el.querySelector('[data-studios]')!.addEventListener('click', () => void import('./studios').then(m => m.openStudios()));
   el.querySelector('[data-library]')!.addEventListener('click', () => void import('../reader/shelf').then(m => m.showLibrary()));
+  el.querySelector('[data-files]')!.addEventListener('click', () => void import('../library/files').then(m => m.showFiles(el, () => { mountStart(el); el.querySelector<HTMLElement>('[data-files]')?.focus(); })));
+  /* how many files are sorted, once the index is read (quietly: nothing shown until then) */
+  if (isTauri()) void import('../search/folders').then(F => F.indexed()).then(l => { const n = el.querySelector('.stfn'); if (n && l.length) n.textContent = l.length.toLocaleString(locale()); }).catch(() => undefined);
   void import('../reader/shelf').then(m => m.continueRow(el.querySelector<HTMLElement>('.creading')!));
   void import('../notes/notebook').then(m => m.notesRow(el.querySelector<HTMLElement>('.cnotes')!));
   el.querySelector('[data-learn]')!.addEventListener('click', () => void import('../onboard/lessons').then(m => m.openLessons()));

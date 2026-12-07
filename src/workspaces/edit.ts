@@ -1339,7 +1339,8 @@ async function insertLive() {
   const v = await P.liveValueFor(got.ref);
   if (!v || (got.chart ? !v.src : v.text === undefined)) { toast(t('Those cells could not be read.'), 'bad'); W.restoreSel(); return; }
   if (!W.restoreSel()) { toast(t('Click into the text first.')); return; }
-  W.insertHtml(got.chart ? L.liveChartHtml(got.attr, v.src!, got.ref.chart?.title ?? '', got.ref.chart?.w ?? 480) : `${L.liveValueHtml(got.attr, v.text ?? '')}\u200b`);
+  const fp = got.chart ? await P.liveFingerprint(got.ref) : null;
+  W.insertHtml(got.chart ? L.liveChartHtml(got.attr, v.src!, got.ref.chart?.title ?? '', got.ref.chart?.w ?? 480, fp ?? undefined) : `${L.liveValueHtml(got.attr, v.text ?? '')}\u200b`);
   after();
 }
 /** Double-click on an equation typed here: it opens to be changed. */

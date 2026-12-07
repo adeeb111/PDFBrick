@@ -35,6 +35,19 @@ describe('live items in text', () => {
     expect(r.html).toContain('>this</span>');
     expect(L.setLiveInHtml(r.html, new Map([[0, { text: '19%' }]])).n).toBe(0);
   });
+  it('a chart is out of date by its data, not its picture', () => {
+    const html = L.liveChartHtml(L.liveAttr(chart)!, 'data:image/png;base64,AAA', 'Latency', 480, '0a1b2c3d');
+    const [x] = L.liveInHtml(html);
+    expect(x.fp).toBe('0a1b2c3d');
+    expect(L.textStale(x, { src: 'data:image/png;base64,ZZZ' }, '0a1b2c3d')).toBe(false);
+    expect(L.textStale(x, { src: 'data:image/png;base64,AAA' }, 'ffffffff')).toBe(true);
+    const r = L.setLiveInHtml(html, new Map([[0, { src: 'data:image/png;base64,BBB', fp: 'ffffffff' }]]));
+    expect(r.html).toContain('data-lfp="ffffffff"');
+    expect(L.setLiveInHtml(r.html, new Map([[0, { src: 'data:image/png;base64,CCC', fp: 'ffffffff' }]])).n).toBe(0);
+    const [old] = L.liveInHtml(L.liveChartHtml(L.liveAttr(chart)!, 'data:image/png;base64,AAA', 'Latency', 480));
+    expect(old.fp).toBeUndefined();
+    expect(L.textStale(old, { src: 'data:image/png;base64,BBB' }, 'ffffffff')).toBe(true);
+  });
   it('escapes the value', () => { expect(L.liveValueHtml('wb1|S1|1|1', '<b>x</b>')).toContain('&lt;b&gt;'); });
 });
 

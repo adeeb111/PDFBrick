@@ -38,10 +38,11 @@ export function liveAttr(ref: LiveRef): string | null {
 
 /** A live value as it goes into the text. */
 export const liveValueHtml = (attr: string, text: string) => `<span data-live="${esc(attr)}">${esc(text || '—')}</span>`;
-/** A live chart as a paragraph of its own. */
-export const liveChartHtml = (attr: string, src: string, title: string, w: number) => `<p data-style="normal" style="text-align:center"><img data-live="${esc(attr)}" src="${esc(src)}" alt="${esc(title)}" style="width:${Math.round(w * 0.75)}pt;max-width:100%"></p>`;
+/** A live chart as a paragraph of its own; fp: the fingerprint of the cells it was drawn from, so it is known to be out
+ *  of date by its data (a picture drawn again can differ by a pixel while the data has not changed). */
+export const liveChartHtml = (attr: string, src: string, title: string, w: number, fp?: string) => `<p data-style="normal" style="text-align:center"><img data-live="${esc(attr)}"${fp && /^[0-9a-f]{8}$/.test(fp) ? ` data-lfp="${fp}"` : ''} src="${esc(src)}" alt="${esc(title)}" style="width:${Math.round(w * 0.75)}pt;max-width:100%"></p>`;
 
-export interface TextLive { i: number; attr: string; ref: LiveRef; chart: boolean; text: string; src: string }
+export interface TextLive { i: number; attr: string; ref: LiveRef; chart: boolean; text: string; src: string; /** a chart's data fingerprint when drawn */ fp?: string }
 const parse = (html: string) => { const tpl = document.createElement('template'); tpl.innerHTML = html; return tpl; };
 const items = (tpl: HTMLTemplateElement) => [...tpl.content.querySelectorAll<HTMLElement>('span[data-live], img[data-live]')];
 
@@ -52,20 +53,33 @@ export function liveInHtml(html: string): TextLive[] {
   items(parse(html)).forEach((el, i) => {
     const attr = el.getAttribute('data-live') ?? '', img = el.tagName === 'IMG';
     const ref = readLiveAttr(attr, img ? el.getAttribute('alt') ?? '' : '');
-    if (ref && img === !!ref.chart && (img || (ref.range.r === ref.range.r2 && ref.range.c === ref.range.c2))) out.push({ i, attr, ref, chart: img, text: img ? '' : el.textContent ?? '', src: img ? el.getAttribute('src') ?? '' : '' });
+    if (ref && img === !!ref.chart && (img || (ref.range.r === ref.range.r2 && ref.range.c === ref.range.c2))) out.push({ i, attr, ref, chart: img, text: img ? '' : el.textContent ?? '', src: img ? el.getAttribute('src') ?? '' : '', ...(img && /^[0-9a-f]{8}$/.test(el.getAttribute('data-lfp') ?? '') ? { fp: el.getAttribute('data-lfp')! } : {}) });
   });
   return out;
 }
 
 /** The text with new values put in (by each item's place); n: how many changed. Nothing else in the text is touched. */
-export function setLiveInHtml(html: string, vals: Map<number, { text?: string; src?: string }>): { html: string; n: number } {
+export function setLiveInHtml(html: string, vals: Map<number, { text?: string; src?: string; fp?: string }>): { html: string; n: number } {
   const tpl = parse(html);
   let n = 0;
   items(tpl).forEach((el, i) => {
     const v = vals.get(i); if (!v) return;
-    if (el.tagName === 'IMG') { if (v.src && el.getAttribute('src') !== v.src) { el.setAttribute('src', v.src); n++; } }
+    if (el.tagName === 'IMG') {
+      if (v.fp && el.getAttribute('data-lfp') === v.fp) return;
+      if (v.src && el.getAttribute('src') !== v.src) { el.setAttribute('src', v.src); n++; }
+      if (v.fp) el.setAttribute('data-lfp', v.fp);
+    }
     else if (v.text !== undefined && el.textContent !== v.text) { el.textContent = v.text; n++; }
   });
   return n ? { html: tpl.innerHTML, n } : { html, n: 0 };
 }
 export type { ChartKind };
+
+/** Whether a live item in text no longer shows its data: a value by its text; a chart by the fingerprint of its cells
+ *  when it has one (else by its picture). */
+export function textStale(x: TextLive, now: { text?: string; src?: string } | null, fp: string | null): boolean {
+  if (!now) return false;
+  if (!x.chart) return now.text !== undefined && now.text !== x.text;
+  if (x.fp && fp) return x.fp !== fp;
+  return !!now.src && now.src !== x.src;
+}

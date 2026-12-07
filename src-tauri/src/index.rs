@@ -10,6 +10,7 @@ use tauri_plugin_dialog::DialogExt;
 /// Types the index reads: what PDFBrick opens, plus plain text formats.
 pub const INDEXES: &[&str] = &[
     "pdf", "docx", "pptx", "xlsx", "xlsm", "csv", "tsv", "txt", "md", "log", "cfg", "conf", "ini", "json", "xml", "html", "htm",
+    "png", "jpg", "jpeg", "webp", "epub",
 ];
 const MAX_FILES: usize = 20_000;
 const MAX_DEPTH: usize = 8;
@@ -62,6 +63,31 @@ pub fn search_folders(app: AppHandle) -> Vec<String> {
 pub async fn add_search_folder(app: AppHandle) -> Result<Option<String>, String> {
     let Some(picked) = app.dialog().file().blocking_pick_folder() else { return Ok(None) };
     let path = picked.into_path().map_err(|e| e.to_string())?;
+    let mut list = roots(&app);
+    if !list.contains(&path) {
+        list.push(path.clone());
+        save_roots(&app, &list)?;
+    }
+    Ok(Some(path.to_string_lossy().to_string()))
+}
+
+/// The usual folders (Documents, Downloads, Desktop) where they are on this PC, for Your files' first-run offer:
+/// each with its key, its path, and whether it is already added. Folders that do not exist are left out.
+#[derive(serde::Serialize)]
+pub struct Known { key: &'static str, path: String, added: bool }
+fn known_path(app: &AppHandle, key: &str) -> Option<PathBuf> {
+    let p = match key { "documents" => app.path().document_dir().ok()?, "downloads" => app.path().download_dir().ok()?, "desktop" => app.path().desktop_dir().ok()?, _ => return None };
+    p.is_dir().then_some(p)
+}
+#[tauri::command]
+pub fn known_folders(app: AppHandle) -> Vec<Known> {
+    let list = roots(&app);
+    ["documents", "downloads", "desktop"].into_iter().filter_map(|k| known_path(&app, k).map(|p| Known { key: k, added: list.contains(&p), path: p.to_string_lossy().to_string() })).collect()
+}
+/// Adds one of the usual folders by its key (the page never names a path), after the person ticked it.
+#[tauri::command]
+pub fn add_known_folder(app: AppHandle, key: String) -> Result<Option<String>, String> {
+    let Some(path) = known_path(&app, &key) else { return Ok(None) };
     let mut list = roots(&app);
     if !list.contains(&path) {
         list.push(path.clone());
@@ -155,7 +181,8 @@ mod tests {
         walk(&root, 0, &mut out);
         let mut names: Vec<String> = out.iter().map(|f| Path::new(&f.path).file_name().unwrap().to_string_lossy().to_string()).collect();
         names.sort();
-        assert_eq!(names, vec!["a.pdf", "b.DOCX", "c.cfg", "notes.txt"]);
+        /* pictures are listed (Your files sorts them by name); programs and hidden folders never are */
+        assert_eq!(names, vec!["a.pdf", "b.DOCX", "c.cfg", "notes.txt", "photo.jpg"]);
         let _ = std::fs::remove_dir_all(&root);
     }
 }

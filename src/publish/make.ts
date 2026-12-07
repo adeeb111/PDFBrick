@@ -21,18 +21,16 @@ export async function bookData(htmls: string[]): Promise<Record<string, string>>
   return out;
 }
 
-/** Writes a file. With the path of the last build (the desktop app), the same file is written again, with the one it
- *  replaces kept beside it as "(previous)"; where that cannot be done (a file type the app does not write in place, a file
- *  moved or changed by another program, a new session) Save as opens in the same folder with the same name. */
+/** Writes a file. With the path of the last build (the desktop app), the same file is written again, and the one it
+ *  replaces is kept beside it as "(previous)" (one copy, replaced each time); where that cannot be done (the file moved,
+ *  or changed by another program since) Save as opens in the same folder with the same name. */
 async function write(name: string, bytes: Uint8Array, mime: string, prev?: string): Promise<string | null> {
   const N = await import('../app/native');
   if (!N.isTauri()) { (await import('../app/dom')).download(name, bytes, mime); return 'download'; }
-  if (prev && /\.(pdf|docx|html)$/i.test(prev)) {
-    const [old] = await N.readPaths([prev], true);
-    if (old) {
-      const dot = old.name.lastIndexOf('.');
-      if (!/\.html$/i.test(prev)) await N.saveBeside(prev, `${old.name.slice(0, dot)} (${t('previous')})${old.name.slice(dot)}`, old.bytes).catch(() => undefined);
-      try { await N.saveToPath(prev, bytes, false, old.stamp); return prev; } catch { /* changed elsewhere or not writable: Save as below */ }
+  if (prev && /\.(pdf|docx|html|epub|zip)$/i.test(prev)) {
+    const stamp = await N.allowAgain(prev);
+    if (stamp !== null) {
+      try { await N.saveToPath(prev, bytes, false, stamp || undefined, t('previous')); return prev; } catch { /* changed elsewhere or not writable: Save as below */ }
     }
   }
   if (!prev) return N.keepFile(name, bytes, mime).then(p => (p === 'download' ? null : p));
