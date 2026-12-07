@@ -7967,7 +7967,6 @@
   "Device or icon": "Dispositivo o icono",
   "Down": "Caído",
   "Drag over the part of the picture.": "Arrastra sobre la parte de la imagen.",
-  "Drag over the part of the picture. Esc stops.": "Arrastra sobre la parte de la imagen. Esc detiene.",
   "Each and the next": "Cada uno con el siguiente",
   "Every pair": "Todos los pares",
   "Everything on the page is shown.": "Todo lo de la página está visible.",
@@ -8063,5 +8062,79 @@
     "many": "Se ordenaron {n} formas. Ctrl+Z devuelve las originales.",
     "other": "Se ordenaron {n} formas. Ctrl+Z devuelve las originales."
   },
-  "{what}: change": "{what}: cambiar"
+  "{what}: change": "{what}: cambiar",
+  "A line needs two different boxes.": "Una línea necesita dos recuadros distintos.",
+  "A live value you can move, in Draw, slides or a PDF": "Un valor vinculado que puedes mover, en Dibujo, diapositivas o un PDF",
+  "A long read that is easy on the eyes": "Una lectura larga y cómoda para la vista",
+  "A short promise and a sign-up for the opening day": "Una promesa breve y un registro para el día de apertura",
+  "Blog article": "Artículo de blog",
+  "Box {n}": "Recuadro {n}",
+  "Choose a value to put it on the page, or copy it into text where it stays live.": "Elige un valor para ponerlo en la página, o cópialo en un texto donde siga vinculado.",
+  "Collect found no values yet. Open or add files in Inspect ▸ Collect and choose the columns.": "Recopilar aún no encontró valores. Abre o añade archivos en Inspeccionar ▸ Recopilar y elige las columnas.",
+  "Collect reads your PDFs, documents and workbooks and finds their values.": "Recopilar lee tus PDF, documentos y libros, y encuentra sus valores.",
+  "Coming soon": "Próximamente",
+  "Copied. Paste it where it goes (Ctrl+V): it stays live.": "Copiado. Pégalo donde va (Ctrl+V): seguirá vinculado.",
+  "Copy for text": "Copiar para texto",
+  "Document Fusion": "Fusión de documentos",
+  "Drag over the part of the picture, or move the box with the arrow keys (Alt+arrows: its size) and press Enter. Esc stops.": "Arrastra sobre la parte de la imagen, o mueve el recuadro con las flechas (Alt+flechas: su tamaño) y pulsa Intro. Esc detiene.",
+  "Event or conference": "Evento o conferencia",
+  "Find a value": "Buscar un valor",
+  "Fuse keeps them in one workbook, Fused values.": "Fusionar los guarda en un solo libro, Valores fusionados.",
+  "Fuse what Collect found": "Fusionar lo que encontró Recopilar",
+  "Fused values": "Valores fusionados",
+  "Fused {n} row. Everything that uses it is up to date.|Fused {n} rows. Everything that uses them is up to date.": {
+    "one": "Se fusionó {n} fila. Todo lo que la usa está al día.",
+    "many": "Se fusionaron {n} filas. Todo lo que las usa está al día.",
+    "other": "Se fusionaron {n} filas. Todo lo que las usa está al día."
+  },
+  "Fused. {n} place shows a changed value: approve it below.|Fused. {n} places show a changed value: approve them below.": {
+    "one": "Fusionado. {n} lugar muestra un valor cambiado: apruébalo abajo.",
+    "many": "Fusionado. {n} lugares muestran un valor cambiado: apruébalos abajo.",
+    "other": "Fusionado. {n} lugares muestran un valor cambiado: apruébalos abajo."
+  },
+  "Fusion": "Fusión",
+  "Help article": "Artículo de ayuda",
+  "No fused values yet. Inspect ▸ Fusion fuses what Collect finds in your files.": "Aún no hay valores fusionados. Inspeccionar ▸ Fusión fusiona lo que Recopilar encuentra en tus archivos.",
+  "Open in Sheets": "Abrir en Hojas",
+  "Paste into a Write document, a slide or Web Studio: it stays live": "Pégalo en un documento de Escribir, una diapositiva o Web Studio: seguirá vinculado",
+  "Plans side by side, and answers to common questions": "Los planes lado a lado y respuestas a preguntas frecuentes",
+  "Pricing": "Precios",
+  "Put in a live value from Document Fusion": "Insertar un valor vinculado de Fusión de documentos",
+  "Put on page {n} as a live value. Drag it into place in Draw.": "Puesto en la página {n} como valor vinculado. Arrástralo a su sitio en Dibujo.",
+  "Put on the page open now": "Poner en la página abierta",
+  "Put them on pages, in text or in web pages: they stay live.": "Ponlos en páginas, en texto o en páginas web: siguen vinculados.",
+  "Rebuild everything": "Reconstruir todo",
+  "Rebuild reads the files again; you approve each change.": "Reconstruir vuelve a leer los archivos; tú apruebas cada cambio.",
+  "Review in Sources": "Revisar en Fuentes",
+  "Résumé": "Currículum",
+  "Steps to follow, topics beside them and a search box": "Pasos a seguir, temas al lado y un cuadro de búsqueda",
+  "The clipboard is not available here.": "El portapapeles no está disponible aquí.",
+  "The day's talks, the speakers and how to register": "Las charlas del día, los ponentes y cómo inscribirse",
+  "Update selected": "Actualizar lo seleccionado",
+  "Value put in. It updates when its source changes, after you approve.": "Valor insertado. Se actualiza cuando cambia su fuente, después de que lo apruebes.",
+  "Values found in your files, kept in one place and live wherever you use them.": "Los valores de tus archivos, guardados en un solo lugar y vinculados dondequiera que los uses.",
+  "Waiting for your approval": "Esperando tu aprobación",
+  "Where found": "Dónde se encontró",
+  "Your experience and skills on one page that prints well": "Tu experiencia y habilidades en una página que se imprime bien",
+  "{n} place updated. Ctrl+Z in that document takes it back.|{n} places updated. Ctrl+Z in each document takes them back.": {
+    "one": "Se actualizó {n} lugar. Ctrl+Z en ese documento lo deshace.",
+    "many": "Se actualizaron {n} lugares. Ctrl+Z en cada documento los deshace.",
+    "other": "Se actualizaron {n} lugares. Ctrl+Z en cada documento los deshace."
+  },
+  "{n} value in this page changed in its source.|{n} values in this page changed in their sources.": {
+    "one": "{n} valor de esta página cambió en su fuente.",
+    "many": "{n} valores de esta página cambiaron en sus fuentes.",
+    "other": "{n} valores de esta página cambiaron en sus fuentes."
+  },
+  "{n} value placed on a page also waits.|{n} values placed on pages also wait.": {
+    "one": "{n} valor puesto en una página también espera.",
+    "many": "{n} valores puestos en páginas también esperan.",
+    "other": "{n} valores puestos en páginas también esperan."
+  },
+  "{n} value updated. Ctrl+Z takes it back.|{n} values updated. Ctrl+Z takes them back.": {
+    "one": "Se actualizó {n} valor. Ctrl+Z lo deshace.",
+    "many": "Se actualizaron {n} valores. Ctrl+Z los deshace.",
+    "other": "Se actualizaron {n} valores. Ctrl+Z los deshace."
+  },
+  "{what} of {file}: {value}": "{what} de {file}: {value}"
 }

@@ -21,6 +21,9 @@ async function template(id: string): Promise<string> {
   const all: Record<string, () => Promise<{ default: string }>> = {
     landing: () => import('./templates/landing.html?raw'), portfolio: () => import('./templates/portfolio.html?raw'),
     business: () => import('./templates/business.html?raw'), menu: () => import('./templates/menu.html?raw'),
+    event: () => import('./templates/event.html?raw'), pricing: () => import('./templates/pricing.html?raw'),
+    resume: () => import('./templates/resume.html?raw'), help: () => import('./templates/help.html?raw'),
+    blog: () => import('./templates/blog.html?raw'), soon: () => import('./templates/soon.html?raw'),
   };
   return (await all[id]()).default;
 }
@@ -191,6 +194,7 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
         <button role="radio" aria-checked="false" data-dev="Phone" title="${esc(t('Phone'))}">${ic('<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>')}<span class="sr-hide">${esc(t('Phone'))}</span></button></div>
       <button class="rb press" data-w="undo" title="${esc(t('Undo (Ctrl+Z)'))}">${ic('<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>').replace('class="ico"', 'class="ico dirarrow"')}</button>
       <button class="rb press" data-w="redo" title="${esc(t('Redo (Ctrl+Y)'))}">${ic('<path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/>').replace('class="ico"', 'class="ico dirarrow"')}</button>
+      <button class="rb wide press" data-w="values" aria-haspopup="dialog" title="${esc(t('Put in a live value from Document Fusion'))}">${ic('<path d="M5 7h14M5 12h9M5 17h6"/><circle cx="18" cy="16" r="3"/>')}${esc(t('Values'))}</button>
       <button class="rb wide press" data-w="code">${ic('<path d="m8 8-4 4 4 4M16 8l4 4-4 4M14 5l-4 14"/>')}${esc(t('Code'))}</button>
       <span class="spacer"></span>
       <button class="secondary press" data-w="doc" title="${esc(t('Open the page as a document, to print it or make a PDF'))}">${esc(t('Open as document'))}</button>
@@ -198,6 +202,7 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
       ${site ? `<button class="secondary press wsicbtn" data-w="browser">${ic('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.6 2.4 3.8 5.2 3.8 8.5s-1.2 6.1-3.8 8.5c-2.6-2.4-3.8-5.2-3.8-8.5s1.2-6.1 3.8-8.5z"/>')}${esc(t('Open in browser'))}</button>` : `<button class="secondary press" data-w="saveas">${esc(t('Save as…'))}</button>`}
       <button class="primary press" data-w="save">${esc(site ? t('Save site') : t('Save'))}</button>
     </header>
+    <div class="wslive" hidden></div>
     <div class="wsfiles" hidden></div>
     <div class="wsfiles wsrun" hidden></div>
     <div class="wsmain">
@@ -239,6 +244,8 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
     });
     await new Promise<void>(res => editor.on('load', () => res()));
   } catch (e) { toast(t('The page could not be opened: {reason}', { reason: (e as Error).message }), 'bad'); el.remove(); return; }
+  /* live values (Document Fusion) checked against their sources; updated only when asked */
+  if (/data-live=/.test(page.src)) void import('./live-values').then(m => m.checkLive(editor, el.querySelector<HTMLElement>('.wslive')!));
 
   /* what was there when the page was opened: each element's own style, and the page's CSS rules (without and with the
      Studio's own block) */
@@ -696,6 +703,7 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
     if (w === 'undo') editor.UndoManager.undo();
     if (w === 'redo') editor.UndoManager.redo();
     if (w === 'save' || w === 'saveas') await save(w === 'saveas');
+    if (w === 'values') void import('./live-values').then(m => m.valuesMenu(editor, el.querySelector<HTMLElement>('[data-w="values"]')!));
     if (w === 'code') code();
     if (w === 'assets') await addAssets();
     if (w === 'folder') await addAssets(true);

@@ -2209,7 +2209,7 @@ body.audience-page.black .stage { visibility: hidden; }
   --gjs-font-color: var(--text); --gjs-font-color-active: var(--text); --gjs-main-dark-color: rgba(0,0,0,.06); --gjs-secondary-dark-color: rgba(0,0,0,.04);
   --gjs-main-light-color: rgba(0,0,0,.04); --gjs-secondary-light-color: var(--text-2); --gjs-light-border: var(--line); --gjs-arrow-color: var(--text-2);
   --gjs-dark-text-shadow: transparent; --gjs-main-font: inherit; --gjs-font-size: 12.5px; --gjs-canvas-top: 0px; --gjs-left-width: 0px; }
-.wsbar { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.wsbar { position: relative; display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .wsbar .spacer { flex: 1; }
 .wsbar .sname { width: 180px; }
 .wsbar .seg button .ico { width: 18px; height: 18px; }
@@ -2352,3 +2352,23 @@ img.devico, img.myic { object-fit: contain; }
 .skpop .skkinds input:checked + span { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .skpop .skkinds input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
 .skpop .row { display: flex; justify-content: flex-end; gap: 6px; }
+
+/* Inspect ▸ Fusion */
+.fuview .fuwait { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.fuview .fuwait label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 44px; }
+.fuview .fuchg s { color: var(--muted); }
+.fuview .fuval { all: unset; font: inherit; box-sizing: border-box; display: block; width: 100%; min-height: 32px; padding: 4px 6px; border-radius: 6px; cursor: pointer; font-variant-numeric: tabular-nums; }
+.fuview .fuval:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+@media (hover: hover) { .fuview .fuval:hover { background: var(--accent-tint); } }
+.fuview td { position: relative; }
+.fumenu { position: absolute; z-index: 20; top: 100%; inset-inline-start: 0; min-width: 260px; }
+.fusteps { margin: 8px 24px; display: flex; flex-direction: column; gap: 8px; color: var(--muted); }
+.webstudio .wslive { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 16px; background: var(--accent-tint); border-bottom: 1px solid var(--line); }
+.webstudio .wslive[hidden] { display: none; }
+.webstudio .wslive [role="status"] { flex: 1 1 200px; }
+.wsvalues { position: absolute; z-index: 30; top: 100%; width: 320px; max-height: 60vh; display: flex; flex-direction: column; gap: 6px; padding: 8px; }
+.wsvalues .wsvlist { overflow: auto; display: flex; flex-direction: column; }
+.wsvalues .wsvlist button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: start; min-height: 44px; }
+.wsvalues .wsvlist button[hidden] { display: none; }
+/* touch: the check step's tags big enough for a finger */
+@media (pointer: coarse) { .sktag { font-size: 13px; padding: 9px 12px; } .skpop { width: min(320px, 90vw); } .skpop .skkinds span { padding: 8px 12px; } }

@@ -7027,7 +7027,6 @@
   "Device or icon": "设备或图标",
   "Down": "中断",
   "Drag over the part of the picture.": "在图片的这部分上拖动。",
-  "Drag over the part of the picture. Esc stops.": "在图片的这部分上拖动。按 Esc 停止。",
   "Each and the next": "每个与下一个",
   "Every pair": "每一对",
   "Everything on the page is shown.": "页面上的所有内容都已显示。",
@@ -7109,5 +7108,67 @@
   "{n} shape made clean. Ctrl+Z gives the rough one back.|{n} shapes made clean. Ctrl+Z gives the rough ones back.": {
     "other": "已整理 {n} 个形状。Ctrl+Z 可恢复手绘原样。"
   },
-  "{what}: change": "{what}：更改"
+  "{what}: change": "{what}：更改",
+  "A line needs two different boxes.": "线条需要连接两个不同的方框。",
+  "A live value you can move, in Draw, slides or a PDF": "可移动的实时值，用于绘图、幻灯片或 PDF",
+  "A long read that is easy on the eyes": "适合长时间阅读的长文",
+  "A short promise and a sign-up for the opening day": "一句简短的承诺和开业当天的登记",
+  "Blog article": "博客文章",
+  "Box {n}": "方框 {n}",
+  "Choose a value to put it on the page, or copy it into text where it stays live.": "选择一个值放到页面上，或复制到文字中并保持实时更新。",
+  "Collect found no values yet. Open or add files in Inspect ▸ Collect and choose the columns.": "“收集”还没有找到任何值。请在“检查 ▸ 收集”中打开或添加文件并选择列。",
+  "Collect reads your PDFs, documents and workbooks and finds their values.": "“收集”会读取你的 PDF、文档和工作簿并找出其中的值。",
+  "Coming soon": "即将推出",
+  "Copied. Paste it where it goes (Ctrl+V): it stays live.": "已复制。粘贴到所需位置（Ctrl+V），它会保持实时更新。",
+  "Copy for text": "复制到文字中",
+  "Document Fusion": "文档融合",
+  "Drag over the part of the picture, or move the box with the arrow keys (Alt+arrows: its size) and press Enter. Esc stops.": "在图片的这部分上拖动，或用方向键移动方框（Alt+方向键：调整大小）后按 Enter。按 Esc 停止。",
+  "Event or conference": "活动或会议",
+  "Find a value": "查找值",
+  "Fuse keeps them in one workbook, Fused values.": "“融合”会把它们保存在一个工作簿“融合值”中。",
+  "Fuse what Collect found": "融合“收集”找到的内容",
+  "Fused values": "融合值",
+  "Fused {n} row. Everything that uses it is up to date.|Fused {n} rows. Everything that uses them is up to date.": {
+    "other": "已融合 {n} 行。使用它们的所有内容都是最新的。"
+  },
+  "Fused. {n} place shows a changed value: approve it below.|Fused. {n} places show a changed value: approve them below.": {
+    "other": "已融合。有 {n} 处显示的值已更改：请在下方批准。"
+  },
+  "Fusion": "融合",
+  "Help article": "帮助文章",
+  "No fused values yet. Inspect ▸ Fusion fuses what Collect finds in your files.": "还没有融合值。“检查 ▸ 融合”会融合“收集”在你的文件中找到的内容。",
+  "Open in Sheets": "在表格中打开",
+  "Paste into a Write document, a slide or Web Studio: it stays live": "粘贴到写作文档、幻灯片或 Web Studio 中，它会保持实时更新",
+  "Plans side by side, and answers to common questions": "并排列出的套餐和常见问题解答",
+  "Pricing": "价格",
+  "Put in a live value from Document Fusion": "插入来自文档融合的实时值",
+  "Put on page {n} as a live value. Drag it into place in Draw.": "已作为实时值放在第 {n} 页。请在绘图中拖到合适位置。",
+  "Put on the page open now": "放到当前打开的页面",
+  "Put them on pages, in text or in web pages: they stay live.": "把它们放到页面、文字或网页中，它们会保持实时更新。",
+  "Rebuild everything": "全部重建",
+  "Rebuild reads the files again; you approve each change.": "重建会重新读取文件；每处更改都由你批准。",
+  "Review in Sources": "在“来源”中查看",
+  "Résumé": "简历",
+  "Steps to follow, topics beside them and a search box": "操作步骤、旁边的主题列表和搜索框",
+  "The clipboard is not available here.": "此处无法使用剪贴板。",
+  "The day's talks, the speakers and how to register": "当天的演讲、讲者和报名方式",
+  "Update selected": "更新所选项",
+  "Value put in. It updates when its source changes, after you approve.": "已插入值。来源更改时，经你批准后会更新。",
+  "Values found in your files, kept in one place and live wherever you use them.": "在你的文件中找到的值，集中保存，用在哪里都保持实时更新。",
+  "Waiting for your approval": "等待你批准",
+  "Where found": "找到的位置",
+  "Your experience and skills on one page that prints well": "在一页上展示你的经历和技能，打印效果好",
+  "{n} place updated. Ctrl+Z in that document takes it back.|{n} places updated. Ctrl+Z in each document takes them back.": {
+    "other": "已更新 {n} 处。在各文档中按 Ctrl+Z 可撤销。"
+  },
+  "{n} value in this page changed in its source.|{n} values in this page changed in their sources.": {
+    "other": "此页中有 {n} 个值在来源中已更改。"
+  },
+  "{n} value placed on a page also waits.|{n} values placed on pages also wait.": {
+    "other": "放在页面上的 {n} 个值也在等待。"
+  },
+  "{n} value updated. Ctrl+Z takes it back.|{n} values updated. Ctrl+Z takes them back.": {
+    "other": "已更新 {n} 个值。按 Ctrl+Z 可撤销。"
+  },
+  "{what} of {file}: {value}": "{file} 的 {what}：{value}"
 }

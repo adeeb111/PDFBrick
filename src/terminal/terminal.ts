@@ -18,6 +18,7 @@ import './builtins';
 import { Folders, type OpenFiles, type Mounted } from './vfs';
 import { mounts, mountNamed, listMount, readMount, writeMount } from './mounts';
 import { registerToolCommands, flagsFor } from './toolcmds';
+import { registerAppCommands } from './appcmds';
 import { pageTextRead } from '../text/page-text';
 
 const HKEY = 'pdfbrick.terminal.history', FKEY = 'pdfbrick.terminal.home', LKEY = 'pdfbrick.terminal.layout';
@@ -258,6 +259,7 @@ def('seddoc', '', '', async (a, io) => {
 });
 // every tool by name, run, tools, mount and umount (toolcmds.ts); after the commands above, so they keep their names
 registerToolCommands(def, name => name in app, fileNames, () => state.activeDoc);
+registerAppCommands(def, active);
 def('record', 'record start NAME | record stop', 'Keeps the commands that match what you do in tool windows; record stop saves them as ~/NAME.sh (run it again with: sh ~/NAME.sh).', async (a, io, sh) => {
   if (a[0] === 'start') {
     const name = (a[1] ?? 'recording').replace(/\.sh$/, '');

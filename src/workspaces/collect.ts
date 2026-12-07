@@ -2,6 +2,7 @@
    forms, lists, quotes) gathered into one table: one row a file, or a row for each line of a list. Found by rules
    first; a column the rules leave empty can be filled by the AI chosen in Settings, only when the person asks, and
    each value it gives is marked. The table opens as a spreadsheet or becomes a Write document. */
+import { FUSION_BOOK } from '../inspect/fusion';
 import { state, controller, renderer, refresh } from '../app/state';
 import { esc, toast } from '../app/dom';
 import { drawings } from '../draw/store';
@@ -119,13 +120,26 @@ export async function harvests(): Promise<{ got: Harvest[]; failed: string[] }> 
   return { got: all.map(s => { let h = found.get(s); if (!h) { h = harvest(s); found.set(s, h); } return h; }), failed };
 }
 
+/** Collect's table as it stands (the files and columns chosen here, else the usual ones), for Document Fusion. */
+export async function collected(): Promise<{ rows: import('../inspect/collect').Row[]; cols: { key: string; label: string }[]; failed: string[] }> {
+  const { all, failed } = await sources();
+  const got = all.map(s => { let h = found.get(s); if (!h) { h = harvest(s); found.set(s, h); } return h; });
+  const used = got.filter(h => !left.has(h.id)), cols = columns(used);
+  for (const [k, label] of typed) if (!cols.some(c => c.key === k)) cols.push({ key: k, label, files: 0, list: false });
+  let pick = (chosen ?? []).filter(k => cols.some(c => c.key === k));
+  if (!pick.length) pick = remembered().filter(k => cols.some(c => c.key === k));
+  if (!pick.length) pick = cols.filter(c => !c.list && (used.length > 1 ? c.files >= 2 : true)).slice(0, 8).map(c => c.key);
+  return { rows: withAi(table(used, pick), got, all), cols: pick.map(k => ({ key: k, label: cols.find(c => c.key === k)?.label ?? k })), failed };
+}
+
 /** Everything that can be collected from: open documents, the project's workbooks, files added here. */
 async function sources(): Promise<{ all: CollectSource[]; failed: string[] }> {
   const all: CollectSource[] = [], failed: string[] = [];
   /* a file that cannot be read is named and left out; the others are still collected */
   const one = async (name: string, job: () => Promise<CollectSource>) => { try { all.push(await job()); } catch { failed.push(name); } };
   for (const d of controller.list()) if (!made.has(d.id)) await one(d.name, () => fromDocument(d.id));
-  for (const wb of currentProject()?.books ?? []) await one(wb.name, () => fromBook(`book:${wb.id}`, wb.name, wb.book));
+  /* (not the fused values: they come from these files) */
+  for (const wb of currentProject()?.books ?? []) if (wb.id !== FUSION_BOOK) await one(wb.name, () => fromBook(`book:${wb.id}`, wb.name, wb.book));
   all.push(...added);
   return { all, failed };
 }
