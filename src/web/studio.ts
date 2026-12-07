@@ -57,11 +57,12 @@ export async function openStudio(page?: Page | { template: string }) {
 function start(el: HTMLElement) {
   el.innerHTML = `<header class="wsbar"><button class="rb press" data-w="close" aria-label="${esc(t('Close'))}" title="${esc(t('Close'))}">${ic('<path d="m15 18-6-6 6-6"/>')}</button>${backCrumb(t('Web Studio'))}<span class="spacer"></span><button class="secondary press" data-w="close">${esc(t('Close'))}</button></header>
     <div class="wsstart"><h1>${esc(t('Web Studio'))}</h1><p class="hint">${esc(t('Edit a web page the way it looks, or as code. Saving changes only what you changed.'))}</p>
-      <div class="wscards">
+      <div class="wscards wsfirst">
         <button class="wscard press" data-w="open">${ic('<path d="M4 6h6l2 2h8v10H4z"/>')}<b>${esc(t('Open a page…'))}</b><span>${esc(t('An .html file on this PC'))}</span></button>
         <button class="wscard press" data-w="newsite">${ic('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.6 2.4 3.8 5.2 3.8 8.5s-1.2 6.1-3.8 8.5c-2.6-2.4-3.8-5.2-3.8-8.5s1.2-6.1 3.8-8.5z"/>')}<b>${esc(t('New website'))}</b><span>${esc(t('Several pages, one look, a menu'))}</span></button>
         <button class="wscard press" data-w="opensite">${ic('<path d="M3 7h6l2 2h10v10H3z"/><path d="M12 13h5"/>')}<b>${esc(t('Open a website folder…'))}</b><span>${esc(t('Its pages, style sheet and pictures'))}</span></button>
         <button class="wscard press" data-w="blank">${ic('<path d="M6 3h9l4 4v14H6zM14 3v5h5"/>')}<b>${esc(t('Blank page'))}</b><span>${esc(t('Start from nothing'))}</span></button>
+      </div><h2 class="wstplh">${esc(t('Templates'))}</h2><div class="wscards wstpls">
         ${TEMPLATES().map(x => `<button class="wscard press" data-tpl="${x.id}">${ic(x.icon)}<b>${esc(x.name)}</b><span>${esc(x.what)}</span></button>`).join('')}
       </div></div>`;
   /* the start screen's clicks stop once a page is open (the editor has its own; this one's Close would skip asking) */
@@ -80,6 +81,7 @@ function start(el: HTMLElement) {
 /** The new website form, in place of the start screen's cards: the site's name, its pages and its accent colour. */
 function newSiteForm(el: HTMLElement, go: (page: Page, ctx?: SiteCtx) => Promise<void>) {
   const box = el.querySelector<HTMLElement>('.wscards')!;
+  el.querySelector('.wstplh')?.remove(); el.querySelector('.wstpls')?.remove();
   const L = LAYOUTS(t).filter(l => l.id !== 'blank');
   box.outerHTML = `<form class="wsnewsite"><h2>${esc(t('New website'))}</h2>
     <label>${esc(t('Name of the site'))}<input name="name" required maxlength="60" value="${esc(t('My site'))}"></label>

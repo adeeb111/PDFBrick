@@ -98,6 +98,28 @@ async function kindOf(id: string): Promise<Kind> {
   return kind;
 }
 
+/** The steps that did not fit, as a menu under More… (arrows, Enter, Esc). */
+function moreMenu(anchor: HTMLElement, items: { i: number; label: string; hint: string }[], run: (i: number) => void) {
+  document.querySelector('.nbmore')?.remove();
+  const m = document.createElement('div');
+  m.className = 'menu nbmore'; m.setAttribute('role', 'menu');
+  m.innerHTML = items.map(x => `<button role="menuitem" data-i="${x.i}"><b>${esc(x.label)}</b><span>${esc(x.hint)}</span></button>`).join('');
+  document.body.append(m);
+  const r = anchor.getBoundingClientRect();
+  m.style.position = 'fixed'; m.style.top = `${r.bottom + 4}px`; m.style.left = `${Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8))}px`;
+  anchor.setAttribute('aria-expanded', 'true');
+  const done = (back: boolean) => { m.remove(); anchor.setAttribute('aria-expanded', 'false'); document.removeEventListener('pointerdown', away, true); if (back) anchor.focus(); };
+  const away = (e: Event) => { if (!m.contains(e.target as Node) && e.target !== anchor) done(false); };
+  document.addEventListener('pointerdown', away, true);
+  m.addEventListener('keydown', e => {
+    const b = [...m.querySelectorAll<HTMLButtonElement>('button')], k = b.indexOf(document.activeElement as HTMLButtonElement);
+    if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); done(true); }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); b[(k + (e.key === 'ArrowDown' ? 1 : -1) + b.length) % b.length].focus(); }
+  });
+  m.addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-i]'); if (b) { done(false); run(Number(b.dataset.i)); } });
+  m.querySelector<HTMLButtonElement>('button')?.focus();
+}
+
 export async function renderNext(slot: HTMLElement) {
   const id = state.activeDoc;
   const show = id && !isOff() && !closed.has(id) && (state.workspace === 'home' || state.workspace === 'edit' || state.workspace === 'draw');
@@ -106,10 +128,14 @@ export async function renderNext(slot: HTMLElement) {
   if (state.activeDoc !== id) return;
   /* a step that only goes to the workspace already shown (Edit or sign, in Edit) would do nothing */
   const steps = STEPS()[kind].filter(s => s.to !== state.workspace);
+  /* four steps and Send to… in sight; the rest under More… (fewer choices read faster) */
+  const send = steps.findIndex(s => s.label === t('Send to…'));
+  const rest = steps.map((_, i) => i).filter(i => i !== send);
+  const shown = [...rest.slice(0, 4), ...(send >= 0 ? [send] : [])], more = rest.slice(4);
   const name = controller.list().find(d => d.id === id)?.name ?? '';
   const b = `<b>${esc(name)}</b>`;
   slot.innerHTML = `<div class="nextbar" role="region" aria-label="${esc(t('Next steps'))}"><span class="nb-lead">${esc(kind === 'scan' ? t('This looks like a scan. {name}') : t('Next with {name}')).replace('{name}', b)}</span>
-    ${steps.map((s, i) => `<button class="nb-step press" data-step="${i}" title="${esc(s.hint)}">${esc(s.label)}</button>`).join('')}
+    ${shown.map(i => `<button class="nb-step press" data-step="${i}" title="${esc(steps[i].hint)}">${esc(steps[i].label)}</button>`).join('')}${more.length ? `<button class="nb-step press" data-more aria-haspopup="menu" aria-expanded="false">${esc(t('More…'))}</button>` : ''}
     <div class="spacer"></div><button class="lnk nb-off" data-off>${esc(t('Turn off'))}</button><button class="iconbtn nb-x" data-x aria-label="${esc(t('Close these suggestions'))}"><svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>`;
   slot.onclick = e => {
     const el = e.target as HTMLElement;
@@ -120,6 +146,8 @@ export async function renderNext(slot: HTMLElement) {
       void import('../app/dom').then(d => d.toast(t('Suggestions are off. Settings ▸ Opening and saving turns them back on.')));
       return;
     }
+    const mb = el.closest<HTMLElement>('[data-more]');
+    if (mb) { moreMenu(mb, more.map(i => ({ i, label: steps[i].label, hint: steps[i].hint })), i => { const st = steps[i]; if (!st.keep) { closed.add(id!); slot.innerHTML = ''; } void st.run(mb); }); return; }
     const i = el.closest<HTMLElement>('[data-step]')?.dataset.step;
     if (i !== undefined) {
       const st = steps[Number(i)], b = el.closest<HTMLElement>('[data-step]')!;
