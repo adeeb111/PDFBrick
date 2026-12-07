@@ -3,9 +3,11 @@
    page runs while it is edited: scripts, frames and handlers stay out of the editor and go back into the file as they
    were. Nothing is fetched: pictures added here are put into the page itself. */
 import { esc, toast } from '../app/dom';
-import { t, currentLang } from '../i18n/i18n';
+import { t, tn, currentLang } from '../i18n/i18n';
 import { backCrumb } from '../app/nav';
 import { TEMPLATES } from './template-list';
+import { Assets, needs, local, withFiles, sheetNeeds } from './assets';
+import { editorWords } from './editor-words';
 import { prepare, rebuild, withoutNumbers, unsafe, canonDom, type Original } from './source';
 import { unsavedElsewhere } from '../app/state';
 import type { Editor, Component, CssRule } from 'grapesjs';
@@ -86,7 +88,6 @@ async function edit(el: HTMLElement, page: Page) {
     [{ default: grapesjs }] = await Promise.all([import('grapesjs'), import('grapesjs/dist/css/grapes.min.css')]);
   } catch (e) { toast(t('The page could not be opened: {reason}', { reason: (e as Error).message }), 'bad'); el.remove(); return; }
   const lang = currentLang();
-  const locale = await ({ fr: () => import('grapesjs/locale/fr.mjs'), es: () => import('grapesjs/locale/es.mjs'), ar: () => import('grapesjs/locale/ar.mjs'), zh: () => import('grapesjs/locale/zh.mjs') } as Record<string, () => Promise<{ default: object }>>)[lang]?.().catch(() => null);
   const original: Original = prep.original;
   let dirty = false, name = page.name, path = page.path, stamp = page.stamp;
   /* the CSS as typed in the code view, which then stands for the page's own styles */
@@ -110,6 +111,7 @@ async function edit(el: HTMLElement, page: Page) {
       <button class="secondary press" data-w="saveas">${esc(t('Save as…'))}</button>
       <button class="primary press" data-w="save">${esc(t('Save'))}</button>
     </header>
+    <div class="wsfiles" hidden></div>
     <div class="wsmain">
       <aside class="wsside"><div class="seg" role="tablist"><button role="tab" aria-selected="true" data-left="blocks">${esc(t('Add'))}</button><button role="tab" aria-selected="false" data-left="layers">${esc(t('Layers'))}</button></div><div class="wsblocks"></div><div class="wslayers" hidden></div></aside>
       <div class="wscanvas"><div class="wsgjs"></div></div>
@@ -122,10 +124,11 @@ async function edit(el: HTMLElement, page: Page) {
       container: el.querySelector<HTMLElement>('.wsgjs')!,
       height: '100%', width: 'auto', fromElement: false, storageManager: false, undoManager: { trackSelection: false },
       components: prep.html, style: prep.css, protectedCss: '',
-      canvas: { frameContent: CANVAS } as object,
+      canvas: { frameContent: CANVAS, frameStyle: 'html { background-color: #fff }' } as object,
       /* only for the editing view, never saved: kept parts shown as a quiet box, scripts not at all */
       canvasCss: `pb-keep{display:block;min-height:24px;margin:4px 0;border:1px dashed #c7c7cc;border-radius:6px;background:repeating-linear-gradient(45deg,#f5f5f7 0 8px,#fff 8px 16px)}p pb-keep,span pb-keep,a pb-keep,li pb-keep,h1 pb-keep,h2 pb-keep,h3 pb-keep{display:inline-block;min-width:40px;vertical-align:middle}pb-keep[data-kind=script],pb-keep[data-kind=style],pb-keep[data-kind=link],pb-keep[data-kind=meta],pb-keep[data-kind=base],pb-keep[data-kind=noscript],pb-keep[data-kind=template]{display:none}`,
-      i18n: locale ? { locale: lang, detectLocale: false, messages: { [lang]: locale.default } } : undefined,
+      /* the editor's own words, in PDFBrick's language (every one of them, through the app's translations) */
+      i18n: { locale: lang, localeFallback: 'en', detectLocale: false, messages: { [lang]: editorWords() } },
       /* (nothing fetched: no icon font from the internet) */
       cssIcons: '', panels: { defaults: [] },
       blockManager: { appendTo: el.querySelector<HTMLElement>('.wsblocks')!, blocks: blocks() },
@@ -159,6 +162,60 @@ async function edit(el: HTMLElement, page: Page) {
   editor.Canvas.getDocument()?.addEventListener('input', () => { dirty = true; });
   editor.Keymaps.add('pb:save', '⌘+s, ctrl+s', () => { void save(false); }, { prevent: true } as object);
   const unsaved = () => (dirty ? [name] : []);
+
+  /* the page's own files beside it (style sheets, pictures): added by choosing them, shown in the editing view only */
+  const assets = new Assets();
+  let need: { sheets: string[]; files: string[] } = { sheets: [], files: [] };
+  try { need = needs(original); } catch { /* a page whose addresses cannot be read: it is edited without its files */ }
+  /* what the page uses, and what its style sheets use once they are added */
+  const wantedNow = () => [...new Set([...need.sheets, ...need.files, ...need.sheets.flatMap(p => sheetNeeds(p, assets))])];
+  const filesBar = el.querySelector<HTMLElement>('.wsfiles')!;
+  const paintFiles = () => {
+    const missing = wantedNow().filter(p => !assets.find(p));
+    filesBar.hidden = !missing.length;
+    if (!missing.length) return;
+    const names = missing.slice(0, 3).map(p => p.split('/').pop()).join(', ') + (missing.length > 3 ? '…' : '');
+    filesBar.innerHTML = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h6l2 2h8v10H4z"/></svg><span>${esc(tn(missing.length, 'This page uses {n} file beside it ({names}). Add it to see the page as it looks.', 'This page uses {n} files beside it ({names}). Add them to see the page as it looks.', { names }))}</span><button class="secondary press" data-w="assets">${esc(t('Add files…'))}</button><button class="rb press" data-w="nofiles" aria-label="${esc(t('Not now'))}" title="${esc(t('Not now'))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>`;
+  };
+  paintFiles();
+  /** Puts the added files into the editing view: the style sheets (with what they point to), and each picture or
+   *  CSS address of a file beside the page. Only the view changes: what is saved keeps the page's own addresses. */
+  let fixing = false, css = '';
+  const fixFrame = () => {
+    const doc = editor.Canvas.getDocument(); if (!doc || fixing || !assets.size) return;
+    fixing = true;
+    try {
+      let linked = doc.head.querySelector<HTMLStyleElement>('style[data-pb-linked]');
+      if (!linked) { linked = doc.createElement('style'); linked.setAttribute('data-pb-linked', ''); doc.head.append(linked); }
+      if (linked.textContent !== css) linked.textContent = css;
+      for (const st of doc.querySelectorAll<HTMLStyleElement>('style:not([data-pb-linked])')) { const now = withFiles(st.textContent ?? '', '', assets); if (now !== st.textContent) st.textContent = now; }
+      /* a picture: its view shown from the file, by the address the editor keeps for it (the view may already show the
+         editor's stand-in, put there when the address could not load) */
+      editor.getWrapper()!.find('img').forEach((c: Component) => {
+        const src = String(c.get('src') ?? ''), el = c.getEl() as HTMLImageElement | undefined; if (!el || !local(src)) return;
+        const u = assets.url(src); if (u && el.getAttribute('src') !== u) el.setAttribute('src', u);
+      });
+      /* (in the view only: the editor's own record of the page keeps each address, and that is what is saved) */
+      for (const e of doc.querySelectorAll<HTMLElement>('[src],[poster]')) for (const k of ['src', 'poster']) {
+        const v = e.getAttribute(k); if (!v || !local(v)) continue;
+        const u = assets.url(v); if (u) e.setAttribute(k, u);
+      }
+    } finally { fixing = false; }
+  };
+  const watch = new MutationObserver(() => fixFrame());
+  const startWatching = () => { const doc = editor.Canvas.getDocument(); if (doc) watch.observe(doc.documentElement, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['src', 'poster', 'srcset'] }); };
+  startWatching();
+  async function addAssets() {
+    const native = await import('../app/native');
+    let files: { name: string; bytes: Uint8Array; path?: string }[] | null = await native.pickNative(true);
+    if (files === null) files = await (await import('../app/actions')).pickFiles('', true);
+    if (!files?.length) return;
+    for (const f of files) { if (assets.bytes + f.bytes.length > 60_000_000) { toast(t('That is more than 60 MB of files: the rest were left out.'), 'bad'); break; } assets.add(f); }
+    css = need.sheets.map(p => { const text = assets.text(p); return text === null ? '' : withFiles(text, p, assets); }).join('\n');
+    fixFrame(); paintFiles();
+    const left = wantedNow().filter(p => !assets.find(p)).length;
+    toast(left ? tn(left, '{n} file the page uses is still missing.', '{n} files the page uses are still missing.') : t('The page shows with its own files now.'));
+  }
   unsavedElsewhere.add(unsaved);
 
   const nameInput = el.querySelector<HTMLInputElement>('.sname')!;
@@ -170,14 +227,37 @@ async function edit(el: HTMLElement, page: Page) {
   /** The page as it would be saved now. */
   const output = (): string => {
     finishTyping();
-    const tpl = document.createElement('template');
-    tpl.innerHTML = editor.getHtml().replace(/^<body[^>]*>|<\/body>\s*$/g, '');
-    const body = document.createElement('body'); body.append(tpl.content);
+    /* an element styled for one screen or state keeps an id to be found by: a readable one (p-2), not the editor's own */
+    const taken = new Set(editor.getWrapper()!.find('[id]').map((c: Component) => c.getId()));
+    for (const r of editor.Css.getRules()) {
+      const m = /^#([\w-]+)/.exec(r.selectorsToString()); if (!m || !(r.getAtRule() || r.get('state')) || ownIds.has(m[1]) || /^ws-/.test(m[1]) || !Object.keys(r.getStyle() ?? {}).length) continue;
+      const c = editor.getWrapper()!.find('*').find((x: Component) => x.getId() === m[1]); if (!c) continue;
+      const tag = (c.get('tagName') as string | undefined) || 'el';
+      let n = 1; while (taken.has(`ws-${tag}-${n}`) || ownIds.has(`ws-${tag}-${n}`)) n++;
+      const was = m[1], id = `ws-${tag}-${n}`;
+      /* every rule of the old id, in the page's order (the editor moves only the one of the screen and state shown, so
+         all are moved here, in the same order: a phone's rule stays after the tablet's and still wins) */
+      const of = (x: string) => editor.Css.getRules().filter(o => new RegExp(`^#${x}(?![\\w-])`).test(o.selectorsToString()));
+      const moved = of(was).map(o => ({ style: { ...(o.getStyle() as Record<string, string>) }, state: (o.get('state') as string) || '', mediaText: (o.get('mediaText') as string) || '' }));
+      c.setId(id); taken.add(id);
+      for (const o of [...of(was), ...of(id)]) editor.Css.remove(o);
+      for (const o of moved) editor.Css.setIdRule(id, o.style, { state: o.state, mediaText: o.mediaText } as object);
+    }
     /* a style kept per screen or per state (:hover) needs the element's id to find it */
     const byRule = new Set<string>();
     for (const r of editor.Css.getRules()) { const m = /^#([\w-]+)/.exec(r.selectorsToString()); if (m && (r.getAtRule() || r.get('state')) && Object.keys(r.getStyle() ?? {}).length) byRule.add(m[1]); }
-    editor.getWrapper()!.find('*').forEach((c: Component) => {
-      const id = c.getId(), node = body.querySelector(`#${CSS.escape(id)}`); if (!node) return;
+    /* each element found again in the page by a mark of its own (the editor writes an id only for the screen shown) */
+    const all = editor.getWrapper()!.find('*');
+    all.forEach((c: Component, i: number) => c.addAttributes({ 'data-ws-at': String(i) }, { silent: true }));
+    let html: string;
+    try { html = editor.getHtml(); } finally { all.forEach((c: Component) => c.removeAttributes('data-ws-at', { silent: true })); }
+    const tpl = document.createElement('template');
+    tpl.innerHTML = html.replace(/^<body[^>]*>|<\/body>\s*$/g, '');
+    const body = document.createElement('body'); body.append(tpl.content);
+    const at = new Map<string, Element>(); for (const n of body.querySelectorAll('[data-ws-at]')) { at.set(n.getAttribute('data-ws-at')!, n); n.removeAttribute('data-ws-at'); }
+    all.forEach((c: Component, i: number) => {
+      const id = c.getId(), node = at.get(String(i)); if (!node) return;
+      node.setAttribute('id', id);
       const n = c.getAttributes()['data-pb'], O = n !== undefined ? original.els[Number(n)] : undefined;
       const own = O?.attrs.find(a => a.name === 'id')?.value, inline = O?.attrs.find(a => a.name === 'style')?.value ?? null;
       /* an element's own style goes back into its style attribute, as the page had it: unchanged, exactly as written;
@@ -239,6 +319,7 @@ async function edit(el: HTMLElement, page: Page) {
       if (!await question(t('Close {name} without saving your changes?', { name }))) return;
     }
     unsavedElsewhere.delete(unsaved);
+    watch.disconnect();
     try { editor.destroy(); } catch { /* the window goes anyway */ }
     el.remove();
   };
@@ -254,6 +335,8 @@ async function edit(el: HTMLElement, page: Page) {
     if (w === 'redo') editor.UndoManager.redo();
     if (w === 'save' || w === 'saveas') await save(w === 'saveas');
     if (w === 'code') code();
+    if (w === 'assets') await addAssets();
+    if (w === 'nofiles') filesBar.hidden = true;
     if (w === 'doc') {
       let src: string; try { src = output(); } catch { return; }
       const { openFiles } = await import('../app/actions');
@@ -333,14 +416,17 @@ async function edit(el: HTMLElement, page: Page) {
  *  attribute), and not an empty rule (made when an element is only picked). */
 function rules(editor: Editor): Map<string, string> {
   const ids = new Set(editor.getWrapper()!.find('*').map((c: Component) => c.getId()));
-  const out = new Map<string, string>();
+  const got: [string, string, number][] = [];
   editor.Css.getRules().forEach((r: CssRule) => {
-    const sel = r.selectorsToString(), state = r.get('state') ?? '';
+    const sel = r.selectorsToString(), state = r.get('state') ?? '', at = r.getAtRule();
     if (!Object.keys(r.getStyle() ?? {}).length) return;
-    if (sel.startsWith('#') && ids.has(sel.slice(1)) && !r.getAtRule() && !state) return;
-    out.set(`${r.getAtRule()}|${sel}|${state}`, r.toCSS());
+    if (sel.startsWith('#') && ids.has(sel.slice(1)) && !at && !state) return;
+    /* the order screens need: every screen first, then narrower and narrower (a phone's rule after the tablet's, so it
+       wins on a phone), then wider and wider; anything else as it stood */
+    const max = /max-width:\s*([\d.]+)px/.exec(at), min = /min-width:\s*([\d.]+)px/.exec(at);
+    got.push([`${at}|${sel}|${state}`, r.toCSS(), !at ? 0 : max ? 1e6 - Number(max[1]) : min ? 2e6 + Number(min[1]) : 3e6]);
   });
-  return out;
+  return new Map(got.map((g, i) => [g, i] as const).sort((a, b) => a[0][2] - b[0][2] || a[1] - b[1]).map(([g]) => [g[0], g[1]]));
 }
 
 /** HTML laid out one element a line, for reading. */

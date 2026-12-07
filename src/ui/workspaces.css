@@ -2174,6 +2174,7 @@ body.audience-page.black .stage { visibility: hidden; }
 .cl-file { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; }
 .cl-file label { display: inline-flex; align-items: center; gap: 6px; }
 .cl-file input { accent-color: var(--accent); }
+.cl-ocr { padding: 2px 10px; font-size: 12px; }
 .cl-x { border: 0; background: transparent; color: var(--text-2); padding: 2px; cursor: pointer; display: inline-grid; }
 .cl-x .ico { width: 14px; height: 14px; }
 .cl-cols { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -2203,6 +2204,10 @@ body.audience-page.black .stage { visibility: hidden; }
 .wsbar .spacer { flex: 1; }
 .wsbar .sname { width: 180px; }
 .wsbar .seg button .ico { width: 18px; height: 18px; }
+.wsfiles { display: flex; align-items: center; gap: 10px; padding: 6px 12px; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--text-2); }
+.wsfiles[hidden] { display: none; }
+.wsfiles > span { flex: 1; }
+.wsfiles .ico { width: 18px; height: 18px; }
 .wsmain { flex: 1; min-height: 0; display: grid; grid-template-columns: 240px minmax(0, 1fr) 280px; }
 .wsside { min-height: 0; overflow: auto; border-inline-end: 1px solid var(--line); padding: 8px; }
 .wsside:last-child { border-inline-end: 0; border-inline-start: 1px solid var(--line); }

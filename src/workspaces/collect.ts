@@ -2,13 +2,13 @@
    forms, lists, quotes) gathered into one table: one row a file, or a row for each line of a list. Found by rules
    first; a column the rules leave empty can be filled by the AI chosen in Settings, only when the person asks, and
    each value it gives is marked. The table opens as a spreadsheet or becomes a Write document. */
-import { state, controller, renderer } from '../app/state';
+import { state, controller, renderer, refresh } from '../app/state';
 import { esc, toast } from '../app/dom';
 import { drawings } from '../draw/store';
 import { flowFrame } from '../office/flow';
 import { currentProject } from '../project/project';
 import { t, tn, dateTime } from '../i18n/i18n';
-import { harvest, columns, table, keyOf, type CollectSource, type Harvest, type Row } from '../inspect/collect';
+import { harvest, columns, table, keyOf, sideBySide, type CollectSource, type Harvest, type Row } from '../inspect/collect';
 import { readNumber } from '../inspect/amount';
 
 /* files added here (a spreadsheet or CSV read as it is; other kinds open as documents and are read from there) */
@@ -26,6 +26,7 @@ const made = new Set<string>();
 /* each file as read, and what was found in it: read again only when the file changed */
 const books = new WeakMap<object, Promise<CollectSource>>();
 const found = new WeakMap<CollectSource, Harvest>();
+const sourceOf = new WeakMap<Uint8Array, CollectSource>();
 let showAll = false;
 let mounts = 0;
 const KEPT = 'pdfbrick.collect.columns';
@@ -57,7 +58,12 @@ async function fromDocument(id: string): Promise<CollectSource> {
       const { extract } = await import('../rebuild/extract');
       const doc = await extract(renderer, bytes, { pictures: false, pageImages: false });
       const paras: CollectSource['paras'] = [], tables: CollectSource['tables'] = [];
-      doc.pages.forEach((p, i) => { for (const b of p.blocks) { if (b.kind === 'para') paras.push({ text: b.spans.map(s => s.text).join(''), page: i + 1 }); else if (b.kind === 'table') tables.push({ rows: b.rows, page: i + 1 }); } });
+      doc.pages.forEach((p, i) => {
+        for (const b of p.blocks) { if (b.kind === 'para') paras.push({ text: b.spans.map(s => s.text).join(''), page: i + 1 }); else if (b.kind === 'table') tables.push({ rows: b.rows, page: i + 1 }); }
+        /* a label and an amount side by side on one line, read as two pieces ("Subtotal      1,240.00", a total row of a
+           table whose other cells are empty): one pair */
+        paras.push(...sideBySide(p.blocks, p.h).map(text => ({ text, page: i + 1 })));
+      });
       /* a form's answers */
       const fields: { name: string; value: string }[] = [];
       try {
@@ -72,7 +78,11 @@ async function fromDocument(id: string): Promise<CollectSource> {
     })();
     read.set(bytes, job); job.catch(() => read.delete(bytes));
   }
-  return { ...(await job), id, name };
+  /* the same object each time the file is unchanged, so what was found in it is kept (found is keyed by it) */
+  const was = sourceOf.get(bytes);
+  if (was && was.id === id && was.name === name) return was;
+  const src = { ...(await job), id, name }; sourceOf.set(bytes, src);
+  return src;
 }
 
 /** A workbook's sheets, each a table of what its cells show: a formula worked out, a date or a percentage as it is
@@ -144,7 +154,7 @@ export async function mountCollect(body: HTMLElement, outer: () => boolean) {
   body.innerHTML = `<div class="dreport clview">
     <header class="verdict ${rows.length ? 'ok' : 'note'}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 12h16M4 19h10"/></svg><div><h1>${esc(t('Collect'))}</h1><p>${esc(tn(used.length, '{n} file', '{n} files'))} · ${esc(tn(rows.length, '{n} row', '{n} rows'))}${gaps ? ` · ${esc(tn(gaps, '{n} empty cell', '{n} empty cells'))}` : ''}</p></div>
       <button class="secondary press" data-a="add">${esc(t('Add files'))}</button></header>
-    <section class="dsec"><h2>${esc(t('Files'))}</h2>${got.length ? `<div class="cl-files">${got.map(h => `<span class="cl-file"><label><input type="checkbox" data-file="${esc(h.id)}"${left.has(h.id) ? '' : ' checked'}><bdi>${esc(h.name)}</bdi></label>${(() => { const n = h.pairs.length + h.lists.reduce((x, l) => x + l.rows.length * l.keys.filter(Boolean).length, 0); const src = all.find(x => x.id === h.id); return n ? `<span class="pill">${esc(tn(n, '{n} value', '{n} values'))}</span>` : `<span class="pill">${esc(src && !textOf(src).trim() ? t('No text: a scan?') : t('No values found'))}</span>`; })()}${h.id.startsWith('added:') ? `<button class="cl-x" data-drop="${esc(h.id)}" aria-label="${esc(t('Remove {name}', { name: h.name }))}" title="${esc(t('Remove {name}', { name: h.name }))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>` : ''}</span>`).join('')}</div>` : `<p class="hint">${esc(t('Open documents, keep workbooks in a project, or add files: invoices, forms, quotes, lists.'))}</p>`}</section>
+    <section class="dsec"><h2>${esc(t('Files'))}</h2>${got.length ? `<div class="cl-files">${got.map(h => `<span class="cl-file"><label><input type="checkbox" data-file="${esc(h.id)}"${left.has(h.id) ? '' : ' checked'}><bdi>${esc(h.name)}</bdi></label>${(() => { const n = h.pairs.length + h.lists.reduce((x, l) => x + l.rows.length * l.keys.filter(Boolean).length, 0); const src = all.find(x => x.id === h.id); return n ? `<span class="pill">${esc(tn(n, '{n} value', '{n} values'))}</span>` : (src && !textOf(src).trim() ? `<span class="pill">${esc(t('No text: a scan?'))}</span>${controller.list().some(d => d.id === h.id) && !flowFrame(drawings.page(h.id, 0)) ? `<button class="secondary press cl-ocr" data-ocr="${esc(h.id)}">${esc(t('Make searchable (OCR)'))}</button>` : ''}` : `<span class="pill">${esc(t('No values found'))}</span>`); })()}${h.id.startsWith('added:') ? `<button class="cl-x" data-drop="${esc(h.id)}" aria-label="${esc(t('Remove {name}', { name: h.name }))}" title="${esc(t('Remove {name}', { name: h.name }))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>` : ''}</span>`).join('')}</div>` : `<p class="hint">${esc(t('Open documents, keep workbooks in a project, or add files: invoices, forms, quotes, lists.'))}</p>`}</section>
     ${cols.length ? `<section class="dsec"><h2>${esc(t('Columns'))}</h2><div class="cl-cols" role="group" aria-label="${esc(t('Columns'))}">${(showAll ? cols : cols.filter((c, i) => i < 40 || pick.includes(c.key))).map(c => `<button class="cl-col" aria-pressed="${pick.includes(c.key)}" data-col="${esc(c.key)}" title="${esc(tn(c.files, 'In {n} file', 'In {n} files'))}"><bdi>${esc(c.label)}</bdi><span class="sr-hide">${esc(tn(c.files, 'In {n} file', 'In {n} files'))}</span><span class="cl-bar" aria-hidden="true"><i style="width:${(c.files / most) * 100}%"></i></span></button>`).join('')}${!showAll && cols.length > 40 ? `<button class="cl-col cl-more" data-a="more">${esc(t('Show all ({n})', { n: cols.length }))}</button>` : ''}</div>
       <form class="cl-new"><input id="cl-new" maxlength="40" aria-label="${esc(t('Add a column'))}" placeholder="${esc(t('Add a column'))}"><button class="secondary press">${esc(t('Add'))}</button></form></section>` : ''}
     ${!pick.length && cols.length ? `<p class="hint">${esc(t('Choose the columns you want above.'))}</p>` : ''}
@@ -175,6 +185,15 @@ export async function mountCollect(body: HTMLElement, outer: () => boolean) {
     const col = el.closest<HTMLElement>('[data-col]')?.dataset.col;
     if (col) { chosen = chosen!.includes(col) ? chosen!.filter(k => k !== col) : [...chosen!, col]; remember(chosen); again(); return; }
     const a = el.closest<HTMLElement>('[data-a]')?.dataset.a;
+    const ocr = el.closest<HTMLElement>('[data-ocr]')?.dataset.ocr;
+    /* a scan read first (OCR on that document), then collected again */
+    if (ocr) {
+      const b = el.closest<HTMLButtonElement>('button')!; if (b.disabled) return; b.disabled = true;
+      /* (the document shown as the one being worked on, so the tabs say which file OCR reads) */
+      state.activeDoc = ocr; refresh('chrome', 'doc', 'status');
+      try { await (await import('../app/actions')).runTool('ocr'); } finally { b.disabled = false; }
+      return;
+    }
     const drop = el.closest<HTMLElement>('[data-drop]')?.dataset.drop;
     if (drop) { const i = added.findIndex(x => x.id === drop); if (i >= 0) added.splice(i, 1); left.delete(drop); again(); return; }
     if (a === 'more') { showAll = true; again(); return; }

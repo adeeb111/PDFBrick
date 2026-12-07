@@ -1,6 +1,6 @@
 // Collect: values from several files gathered into one table, by rules (no AI).
 import { describe, it, expect } from 'vitest';
-import { harvest, columns, table, pairsIn, keyOf, type CollectSource } from '../src/inspect/collect';
+import { harvest, columns, table, pairsIn, keyOf, sideBySide, type CollectSource } from '../src/inspect/collect';
 
 const pdf = (id: string, paras: string[], tables: string[][][] = []): CollectSource => ({ id, name: `${id}.pdf`, paras: paras.map(text => ({ text, page: 1 })), tables: tables.map(rows => ({ rows, page: 1 })) });
 
@@ -57,5 +57,23 @@ describe('Collect', () => {
     expect(harvest(pdf('a', [], [[['Name', 'Sara'], ['Invoice no', '12'], ['Amount', '40']]])).pairs.map(p => p.key)).toEqual(['name', 'invoice number', 'amount']);
     expect(harvest(pdf('b', [], [[['Invoice no', 'INV-1', 'Date', '3 May'], ['Vendor', 'Acme', 'Total', '40']]])).pairs.map(p => `${p.key}=${p.value}`)).toEqual(['invoice number=INV-1', 'date=3 May', 'vendor=Acme', 'total=40']);
     expect(harvest(pdf('c', Array.from({ length: 20 }, (_, i) => `Paragraph ${i}: the quick fox`))).pairs).toEqual([]);
+  });
+
+  it('reads a label and an amount that stand side by side as one pair', () => {
+    const b = (x: number, y: number, text: string) => ({ kind: 'para', x, y, h: 12, spans: [{ text }] });
+    expect(sideBySide([b(40, 100, 'Subtotal'), b(400, 101, '1,240.00'), b(40, 120, 'Thank you for your order'), b(40, 140, 'HST'), b(400, 140, '161.20'), b(200, 140, 'x')])).toEqual(['Subtotal: 1,240.00']);
+  });
+
+  it('leaves page furniture alone and reads colons, numbering and right-to-left lines', () => {
+    const b = (x: number, y: number, text: string, h = 12) => ({ kind: 'para', x, y, h, spans: [{ text }] });
+    expect(sideBySide([b(40, 780, 'Page'), b(500, 780, '2')], 800)).toEqual([]);
+    expect(sideBySide([b(40, 10, 'Acme Annual Report'), b(500, 10, '3.50')], 800)).toEqual([]);
+    expect(sideBySide([b(40, 200, 'Introduction'), b(500, 200, '1'), b(40, 220, 'Annual Report'), b(500, 220, '2026')])).toEqual([]);
+    expect(sideBySide([b(40, 200, 'Quantity'), b(500, 200, '3'), b(40, 220, 'Invoice no.'), b(500, 220, '1042')])).toEqual(['Quantity: 3', 'Invoice no.: 1042']);
+    expect(sideBySide([b(40, 100, 'Total:'), b(400, 100, '1,240.00')])).toEqual(['Total: 1,240.00']);
+    expect(sideBySide([b(40, 100, '1. Subtotal'), b(400, 100, '100.00')])).toEqual(['Subtotal: 100.00']);
+    expect(sideBySide([b(40, 100, '1,240.00'), b(400, 100, 'المجموع')])).toEqual(['المجموع: 1,240.00']);
+    expect(sideBySide([b(40, 100, 'A long paragraph that wraps', 60), b(400, 110, '5.00')])).toEqual([]);
+    expect(sideBySide([b(40, 100, 'Subtotal'), b(300, 105, '100.00'), b(500, 109, '200.00')])).toEqual([]);
   });
 });
