@@ -304,6 +304,7 @@ export function mountEdit(el: HTMLElement) {
   unsub = drawings.on(() => { if (root.isConnected) { renderFrames(); paintArt(); updateRibbon(); sizeDocument(); refresh('chrome', 'status'); } });
   document.addEventListener('selectionchange', updateRibbon);
   document.addEventListener('selectionchange', citeUnderCaret);
+  document.addEventListener('dblclick', onEqDblClick);
   document.addEventListener('keydown', onKey, true);
   /* the shell keeps the last page on screen until this one is drawn (a save lays the document out again) */
   void loadPage().finally(() => el.dispatchEvent(new Event('ws-ready')));
@@ -322,6 +323,7 @@ export function unmountEdit() {
   for (const id of [...commitTimers.keys()]) flush(id);
   document.removeEventListener('selectionchange', updateRibbon);
   document.removeEventListener('selectionchange', citeUnderCaret);
+  document.removeEventListener('dblclick', onEqDblClick);
   void import('../research/write-cite').then(m => m.evidenceCard(null));
   document.removeEventListener('keydown', onKey, true);
   unsub?.(); unsub = null;
@@ -1308,15 +1310,30 @@ async function setCiteStyle(style: 'apa' | 'ieee' | 'mla' | 'chicago' | 'harvard
   after();
   toast(tn(n, '{style}: {n} citation written again.', '{style}: {n} citations written again.', { style: S.STYLES.find(x => x.id === style)!.name }));
 }
-/** An equation typed as text (x^2 + y_1 = z^{10}) put in at the cursor, shown with its raised and lowered parts and
- *  saved to Word as an equation. */
-async function insertEquation() {
-  const { askForm } = await import('../app/form');
-  const v = await askForm(t('Equation'), [{ k: 'text', id: 'eq', label: t('Equation'), value: '', raw: true }], t('Insert'), t('^ raises the next character and _ lowers it: x^2, a_1, e^{i\u03c0}. Word gets it as an equation.'));
-  const src = String(v?.eq ?? '').trim(); if (!v || !src) return;
-  const [{ linearHtml }, { EQ_STYLE }] = await Promise.all([import('../office/omml'), import('../office/docx-io')]);
-  if (!W.restoreSel()) { toast(t('Click into the text first.')); return; }
-  W.insertHtml(`<span data-eq="" style="${EQ_STYLE}">${linearHtml(src.slice(0, 500))}</span>\u200b`); after();
+/** An equation at the cursor, typed as LaTeX (office/equation-dialog.ts): Word gets it as a real equation, and a
+ *  numbered one sits on a line of its own with (1), (2)… beside it. Double-clicking an equation changes it. */
+async function insertEquation(change?: HTMLElement) {
+  const [{ equationDialog, numberEquations }, { EQ_STYLE }] = await Promise.all([import('../office/equation-dialog'), import('../office/docx-io')]);
+  const line = change?.closest<HTMLElement>('[data-eqn]');
+  const got = await equationDialog(change?.dataset.tex ?? '', !!line, EQ_STYLE);
+  if (!got) { W.restoreSel(); return; }
+  const ed = docEditor();
+  if (change?.isConnected) {
+    const tmp = document.createElement('template'); tmp.innerHTML = got.html;
+    if (got.numbered && !line) { const p = document.createElement('p'); p.dataset.style = 'normal'; p.dataset.eqn = '1'; p.style.textAlign = 'center'; p.innerHTML = `${got.html}\u2003<span data-eqno="1">(0)</span>`; change.closest('p')?.after(p) ?? change.after(p); change.remove(); }
+    else if (!got.numbered && line) { line.replaceWith(tmp.content); }
+    else change.replaceWith(tmp.content);
+  } else {
+    if (!W.restoreSel()) { toast(t('Click into the text first.')); return; }
+    W.insertHtml(got.numbered ? `<p data-style="normal" data-eqn="1" style="text-align:center">${got.html}\u2003<span data-eqno="1">(0)</span></p>` : `${got.html}\u200b`);
+  }
+  if (ed) { numberEquations(ed); ed.dispatchEvent(new Event('input', { bubbles: true })); }
+  after();
+}
+/** Double-click on an equation typed here: it opens to be changed. */
+function onEqDblClick(e: MouseEvent) {
+  const eq = (e.target as HTMLElement).closest?.<HTMLElement>('.ork-frame[contenteditable] span[data-eq][data-tex]');
+  if (eq) { e.preventDefault(); void insertEquation(eq); }
 }
 /** A form field put in at the cursor (Word's content controls). */
 async function insertField(kind: 'text' | 'drop' | 'date' | 'check') {

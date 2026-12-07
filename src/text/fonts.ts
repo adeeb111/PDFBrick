@@ -37,7 +37,7 @@ const BUNDLED: Face[] = [
 ];
 /** Stand-ins with the same letter widths as Word's default fonts (Carlito for Calibri, Caladea for Cambria), used when
  *  the PC does not have them: a Word file then runs to the same lines and pages as in Word. Fetched only when used. */
-const STAND_INS: Record<string, string> = { Calibri: 'Carlito', Cambria: 'Caladea' };
+const STAND_INS: Record<string, string> = { Calibri: 'Carlito', Cambria: 'Caladea', 'Cambria Math': 'Caladea' };
 const STAND_IN_FACES: Face[] = ['Carlito', 'Caladea'].flatMap(f => [B(f, `${f}-Regular`), B(f, `${f}-Bold`, true), B(f, `${f}-Italic`, false, true), B(f, `${f}-BoldItalic`, true, true)]);
 /** Fonts used only for the letters the others lack, fetched only when text needs them (Noto Sans SC is 10 MB):
  *  the browser through each face's unicode-range, the PDF writers through LAZY_RANGES. Not in the font menu.

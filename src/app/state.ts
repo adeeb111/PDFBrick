@@ -2,7 +2,7 @@ import { DocumentController } from '../core/controller';
 import { Renderer } from '../engine/pdfium';
 import { loadPrefs, type Prefs } from '../ui/settings';
 
-export type Workspace = 'home' | 'edit' | 'research' | 'draw' | 'tools' | 'inspect' | 'settings';
+export type Workspace = 'home' | 'edit' | 'research' | 'publish' | 'draw' | 'tools' | 'inspect' | 'settings';
 
 export interface SearchHit { docId: string; page: number; before: string; match: string; after: string; rects: { x: number; y: number; w: number; h: number }[]; drawing?: boolean }
 

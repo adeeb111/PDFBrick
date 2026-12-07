@@ -164,13 +164,13 @@ const fieldShown = (kind: string, page: string | number, pages: number, sec: num
 
 /** The operation that writes a flowing document into the PDF: as many pages as it needs, each section on its own
  *  paper. */
-export async function documentOp(pages: Map<number, DPage>, mode: 'editable' | 'flatten', paper: { w: number; h: number }, tocMade = false): Promise<Operation & { headingPages?: string[]; refPages?: Map<string, string>; fieldPages?: FieldAt[] }> {
+export async function documentOp(pages: Map<number, DPage>, mode: 'editable' | 'flatten', paper: { w: number; h: number }, tocMade = false, cols?: { n: number; gap: number }): Promise<Operation & { headingPages?: string[]; refPages?: Map<string, string>; fieldPages?: FieldAt[]; pageLabels?: string[] }> {
   const p0 = pages.get(0)!, f = flowFrame(p0)!, M = marginsOf(f.flow!);
   // a table of contents is made from the headings; their page numbers are known once the text is laid out, so the
   // document is laid out twice when it has one (the numbers do not change the contents' height)
   if (!tocMade && /data-toc=|data-xref=|data-field=/.test(f.html)) {
-    const first = await documentOp(withFrameHtml(pages, f.id, contents(f.html)), mode, paper, true);
-    return documentOp(withFrameHtml(pages, f.id, bodyFields(contents(f.html, first.headingPages ?? [], first.refPages), first.fieldPages ?? [])), mode, paper, true);
+    const first = await documentOp(withFrameHtml(pages, f.id, contents(f.html)), mode, paper, true, cols);
+    return documentOp(withFrameHtml(pages, f.id, bodyFields(contents(f.html, first.headingPages ?? [], first.refPages), first.fieldPages ?? [])), mode, paper, true, cols);
   }
   // the text as it is laid out: note marks numbered in order, endnotes after the text
   const notes = withNotes(f.html, f.flow!.notes ?? []);
@@ -190,8 +190,11 @@ export async function documentOp(pages: Map<number, DPage>, mode: 'editable' | '
   });
   // each section laid out across its own width (the first in the document's own text box)
   const ids = secs.map((_, k) => (k ? `SECT:${k}` : f.id));
-  const extra: DFrame[] = secs.slice(1).map((sc, k) => ({ id: ids[k + 1], x: per[k + 1].M.l, y: per[k + 1].M.t, w: sc.size[0] - per[k + 1].M.l - per[k + 1].M.r, h: 20, html: sc.html }));
-  const shown = notes.html === f.html && !extra.length ? pages : new Map([...pages].map(([i, p]) => [i, i ? p : { ...p, frames: [...p.frames.map(x => (x.id === f.id ? { ...x, html: secs[0].html, w: secs[0].size[0] - M.l - M.r } : x)), ...extra] }]));
+  /* columns (Publish's layouts): the text is laid out one column wide, then each page takes n column-heights side by side */
+  const nCol = cols && cols.n > 1 ? Math.min(4, Math.floor(cols.n)) : 1, gap = cols?.gap ?? 18;
+  const colW = (w: number) => (nCol > 1 ? (w - gap * (nCol - 1)) / nCol : w);
+  const extra: DFrame[] = secs.slice(1).map((sc, k) => ({ id: ids[k + 1], x: per[k + 1].M.l, y: per[k + 1].M.t, w: colW(sc.size[0] - per[k + 1].M.l - per[k + 1].M.r), h: 20, html: sc.html }));
+  const shown = notes.html === f.html && !extra.length && nCol === 1 ? pages : new Map([...pages].map(([i, p]) => [i, i ? p : { ...p, frames: [...p.frames.map(x => (x.id === f.id ? { ...x, html: secs[0].html, w: colW(secs[0].size[0] - M.l - M.r) } : x)), ...extra] }]));
   const layout: TextLayout = await layoutPages(shown);
   // a header or footer taller than its margin pushes the text in, as Word does (worked out once for each set)
   const insets = new Map<HFSet | undefined, { t: number; b: number }>();
@@ -201,7 +204,8 @@ export async function documentOp(pages: Map<number, DPage>, mode: 'editable' | '
   for (let k = 0; k < secs.length; k++) {
     const size = { w: secs[k].size[0], h: secs[k].size[1] }, P = per[k];
     if (!insets.has(P.hf)) insets.set(P.hf, P.hf ? await hfInset(P.hf, size.w - P.M.l - P.M.r, P.M, layout.fonts) : { t: 0, b: 0 });
-    const part = await footnotes((layout.frames.get(ids[k]) ?? []).map(p => (k && !p.id.startsWith('__') ? { ...p, id: f.id } as Prim : p)), notes.foot, k ? P.M.t : f.y, size, P.M, f.id, layout.fonts, insets.get(P.hf));
+    const one = await footnotes((layout.frames.get(ids[k]) ?? []).map(p => (k && !p.id.startsWith('__') ? { ...p, id: f.id } as Prim : p)), notes.foot, k ? P.M.t : f.y, size, P.M, f.id, layout.fonts, insets.get(P.hf));
+    const part = nCol > 1 ? sideBySide(one, nCol, colW(size.w - P.M.l - P.M.r) + gap) : one;
     if (P.start !== undefined) num = P.start - 1;
     const fields: FieldAt[] = [];
     part.forEach((pr, j) => {
@@ -228,7 +232,7 @@ export async function documentOp(pages: Map<number, DPage>, mode: 'editable' | '
   /* (the last few documents' are enough) */
   if (lastHeadingPages.size > 30) lastHeadingPages.delete(lastHeadingPages.keys().next().value!);
   return {
-    headingPages, refPages, fieldPages,
+    headingPages, refPages, fieldPages, pageLabels: info.map(x => x.label),
     kind: 'document-save', label: t('Laid out the document'),
     async run(bytes) {
       const doc = await PDFDocument.load(bytes, { updateMetadata: false });
@@ -238,10 +242,26 @@ export async function documentOp(pages: Map<number, DPage>, mode: 'editable' | '
       doc.getPages().forEach((pg, i) => { const z = sizes[i]; if (z && (Math.abs(pg.getWidth() - z.w) > 0.5 || Math.abs(pg.getHeight() - z.h) > 0.5)) pg.setSize(z.w, z.h); });
       // the page colour goes on every page, new ones included (white takes it off)
       (await import('../core/page-color')).setPageColor(doc, f.flow!.bg ?? null);
-      const saved = await saveDrawingsOp(pages, mode, layout).run(await doc.save());
+      /* (flattened, every page laid out here is one drawn on: a page past the first that the drawing map does not list
+         yet, as in a book built in one go, is not taken for one that should have stayed as it was) */
+      const drawnOn = mode === 'flatten' && cut.length > pages.size ? new Map([...[...Array(cut.length).keys()].map(i => [i, pages.get(i) ?? emptyPage()] as [number, DPage])]) : pages;
+      const saved = await saveDrawingsOp(drawnOn, mode, layout).run(await doc.save());
       return linksAndBookmarks(saved, cut, sizes.map(z => z.h), f.html);
     },
   };
+}
+
+/** Column pages put side by side: every n pages of one-column text become one page, each next column moved right. */
+export function sideBySide(pages: Prim[][], n: number, step: number): Prim[][] {
+  const move = (p: Prim, dx: number): Prim => {
+    if (!dx) return p;
+    if (p.t === 'ellipse') return { ...p, cx: p.cx + dx };
+    if (p.t === 'poly') return { ...p, pts: p.pts.map(q => ({ ...q, x: q.x + dx })) };
+    return { ...p, x: (p as { x: number }).x + dx } as Prim;
+  };
+  const out: Prim[][] = [];
+  for (let i = 0; i < pages.length; i += n) out.push(pages.slice(i, i + n).flatMap((pr, j) => pr.map(p => move(p, j * step))));
+  return out;
 }
 
 /** The text with its note marks numbered (footnotes and endnotes each from 1, in the order they come) and its endnotes
