@@ -123,6 +123,8 @@ export function factsOf(text: string): Facts {
   const head = /^\s*([A-Z][\w&.'-]{1,30}(?:\s+(?:[A-Z][\w&.'-]{1,30}|&|of|and)){0,3})/.exec(s);
   const DOCWORD = /\s+(invoice|receipt|statement|tax|bill|page|date|total|facture|reçu|factura|recibo|rechnung|order|no|number)\b.*$/i;
   const party = (from?.[1] ?? head?.[1])?.replace(DOCWORD, '').trim();
-  if (party && !/^(invoice|receipt|statement|page|date|total|tax|bill|facture|reçu)\b/i.test(party) && party.length >= 2) out.party = party.slice(0, 60);
+  /* a title is not a sender ("Residential Lease Agreement", "Annual Report") */
+  const TITLE = /\b(agreement|lease|contract|report|statement|abstract|curriculum|vitae|manual|guide|letter|form|application|policy|invoice|receipt|contrat|rapport|contrato|informe)\b/i;
+  if (party && !/^(invoice|receipt|statement|page|date|total|tax|bill|facture|reçu)\b/i.test(party) && !TITLE.test(party) && party.length >= 2) out.party = party.slice(0, 60);
   return out;
 }

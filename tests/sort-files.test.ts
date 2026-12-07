@@ -50,6 +50,7 @@ describe('facts', () => {
     expect(factsOf('Montant total 1.234,56 €').amount).toBe(1234.56);
     expect(factsOf('Pay $5.00 or $120.50 now').amount).toBe(120.5);
   });
+  it('a title is not a sender', () => { expect(factsOf('Residential Lease Agreement between the Landlord').party).toBeUndefined(); });
   it('a due or end date', () => {
     expect(factsOf('Lease ... This lease expires on March 31, 2027.').due).toBe('2027-03-31');
     expect(factsOf('Payment due: 15/12/2026').due).toBe('2026-12-15');

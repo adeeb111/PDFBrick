@@ -8,7 +8,7 @@ import { t, tn, locale } from '../i18n/i18n';
 import { joinSplitWords } from './split-words';
 import { pageTextRead } from '../text/page-text';
 
-interface Entry { path: string; name: string; folder: string; modified: number; size: number; units: Unit[] }
+interface Entry { path: string; name: string; folder: string; modified: number; size: number; units: Unit[]; /** the file as it was before each change the index saw (the Vault's version history), oldest first */ seen?: { modified: number; size: number }[]; /** its words were read from the page's picture (OCR) */ ocr?: boolean }
 interface Found { path: string; size: number; modified: number }
 
 const DB = 'pdfbrick-index', STORE = 'files', META = 'pdfbrick.index.updated';
@@ -54,6 +54,23 @@ async function invoke<T>(cmd: string, args?: Record<string, unknown>) { const { 
 const baseName = (p: string) => p.split(/[\\/]/).pop() || p;
 
 class Stopped extends Error {}
+const OCR_KEY = 'pdfbrick.files.ocr';
+/** Read scanned pages (Your files ▸ Folders): slower, so off until chosen. */
+export const ocrOn = () => { try { return localStorage.getItem(OCR_KEY) === '1'; } catch { return false; } };
+export const setOcr = (on: boolean) => { try { localStorage.setItem(OCR_KEY, on ? '1' : '0'); } catch { /* not kept */ } };
+/** The first two pages of a scanned PDF read from their pictures (Tesseract, on this PC), in the language of the app
+ *  as well as English. */
+async function ocrUnits(bytes: Uint8Array, stop: () => boolean, status: (s: string) => void, name: string): Promise<Unit[]> {
+  if (stop()) return [];
+  status(t('Reading the scanned pages of {name}…', { name }));
+  try {
+    const { recognise } = await import('../tools/optimize/ocr');
+    const lang = ({ fr: 'eng+fra', es: 'eng+spa', ar: 'eng+ara', bn: 'eng+ben', zh: 'eng+chi_sim' } as Record<string, string>)[locale().slice(0, 2)] ?? 'eng';
+    /* (a one-page scan has no second page to read) */
+    const words = await recognise(renderer, bytes, lang, [0, 1], false).catch(() => recognise(renderer, bytes, lang, [0], false));
+    return [...words].filter(([i]) => i < 2).sort((a, b) => a[0] - b[0]).map(([i, ws]) => ({ where: `Page ${i + 1}`, page: i + 1, text: ws.map(w => w.s).join(' ').slice(0, 20_000) })).filter(u => u.text.trim());
+  } catch { return []; }
+}
 const NAMED_ONLY = /\.(png|jpe?g|webp|epub)$/i;
 let changeListeners: (() => void)[] = [];
 /** Called after the index changes (an update, a folder added or removed): Your files draws again. */
@@ -127,7 +144,13 @@ async function update(status: (s: string) => void, stop: () => boolean, full = f
         const buf = named ? new Uint8Array() : new Uint8Array(await invoke<ArrayBuffer>('read_search_file', { path: f.path }));
         const units = named ? [] : /\.pdf$/i.test(f.path) ? await pdfUnits(f.path, buf, stop, status) : textUnits(f.path, buf);
         if (removedFolders.has(folder)) break;
-        await put({ path: f.path, name: baseName(f.path), folder, modified: f.modified, size: f.size, units });
+        /* a scanned PDF (no words on its first pages) is read from its pictures when Read scanned pages is on */
+        let ocr = false;
+        if (!named && /\.pdf$/i.test(f.path) && ocrOn() && units.slice(0, 2).reduce((n, u) => n + u.text.trim().length, 0) < 80) {
+          const got = await ocrUnits(buf, stop, status, baseName(f.path)); if (got.length) { units.splice(0, units.length, ...got); ocr = true; }
+        }
+        const seen = old ? [...(old.seen ?? []), { modified: old.modified, size: old.size }].slice(-12) : undefined;
+        await put({ path: f.path, name: baseName(f.path), folder, modified: f.modified, size: f.size, units, ...(seen ? { seen } : {}), ...(ocr ? { ocr } : {}) });
         read++;
       } catch (e) { if (e instanceof Stopped) return; /* damaged or locked file: skipped, tried again next time */ }
       if (done % 5 === 0) status(t('Reading files… {done} of {n} in {folder}', { done, n: files.length, folder: baseName(folder) }));
