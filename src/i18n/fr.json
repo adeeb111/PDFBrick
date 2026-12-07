@@ -8207,7 +8207,6 @@
   "OpenDocument spreadsheet": "Classeur OpenDocument",
   "OpenDocument text": "Texte OpenDocument",
   "RTF document": "Document RTF",
-  "Text file": "Fichier texte",
   "draw.io diagram": "Diagramme draw.io",
   "it has no cells": "il n’a aucune cellule",
   "it holds no diagram": "il ne contient aucun diagramme",
@@ -8219,5 +8218,12 @@
   },
   "{shapes} shapes and {links} lines": "{shapes} formes et {links} lignes",
   "Add a device, place, vehicle, marker or icon (P)": "Ajouter un appareil, un lieu, un véhicule, un repère ou une icône (P)",
-  "Facts that belong to this object, such as a name, a price or a date. They stay with it when it moves.": "Les informations propres à cet objet, comme un nom, un prix ou une date. Elles le suivent quand il bouge."
+  "Facts that belong to this object, such as a name, a price or a date. They stay with it when it moves.": "Les informations propres à cet objet, comme un nom, un prix ou une date. Elles le suivent quand il bouge.",
+  "A document with the code is open. {name} is as it was.": "Un document avec le code est ouvert. {name} reste tel quel.",
+  "A document with this code as a coloured block, to print or make a PDF": "Un document avec ce code en bloc coloré, pour l’imprimer ou en faire un PDF",
+  "Line {l}, column {c}": "Ligne {l}, colonne {c}",
+  "Make a document": "Faire un document",
+  "Tabs": "Tabulations",
+  "Wrap long lines": "Renvoyer les longues lignes",
+  "{n} found": "{n} trouvé(s)"
 }

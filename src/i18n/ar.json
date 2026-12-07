@@ -9659,7 +9659,6 @@
   "OpenDocument spreadsheet": "جدول بيانات OpenDocument",
   "OpenDocument text": "نص OpenDocument",
   "RTF document": "مستند RTF",
-  "Text file": "ملف نصي",
   "draw.io diagram": "مخطط draw.io",
   "it has no cells": "لا يحتوي على خلايا",
   "it holds no diagram": "لا يحتوي على مخطط",
@@ -9674,5 +9673,12 @@
   },
   "{shapes} shapes and {links} lines": "{shapes} أشكال و{links} خطوط",
   "Add a device, place, vehicle, marker or icon (P)": "أضف جهازًا أو مكانًا أو مركبة أو علامة أو أيقونة (P)",
-  "Facts that belong to this object, such as a name, a price or a date. They stay with it when it moves.": "معلومات تخص هذا العنصر، مثل اسم أو سعر أو تاريخ. تبقى معه عند تحريكه."
+  "Facts that belong to this object, such as a name, a price or a date. They stay with it when it moves.": "معلومات تخص هذا العنصر، مثل اسم أو سعر أو تاريخ. تبقى معه عند تحريكه.",
+  "A document with the code is open. {name} is as it was.": "تم فتح مستند يحتوي على الشيفرة. بقي {name} كما هو.",
+  "A document with this code as a coloured block, to print or make a PDF": "مستند يضم هذه الشيفرة ككتلة ملوّنة، للطباعة أو لإنشاء PDF",
+  "Line {l}, column {c}": "السطر {l}، العمود {c}",
+  "Make a document": "إنشاء مستند",
+  "Tabs": "علامات الجدولة",
+  "Wrap long lines": "التفاف الأسطر الطويلة",
+  "{n} found": "عدد النتائج: {n}"
 }

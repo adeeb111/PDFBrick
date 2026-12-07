@@ -7239,7 +7239,6 @@
   "OpenDocument spreadsheet": "OpenDocument 电子表格",
   "OpenDocument text": "OpenDocument 文本",
   "RTF document": "RTF 文档",
-  "Text file": "文本文件",
   "draw.io diagram": "draw.io 图表",
   "it has no cells": "它没有单元格",
   "it holds no diagram": "其中没有图表",
@@ -7249,5 +7248,12 @@
   },
   "{shapes} shapes and {links} lines": "{shapes} 个形状和 {links} 条线",
   "Add a device, place, vehicle, marker or icon (P)": "添加设备、地点、车辆、标记或图标（P）",
-  "Facts that belong to this object, such as a name, a price or a date. They stay with it when it moves.": "属于此对象的信息，如名称、价格或日期。移动时会随之一起移动。"
+  "Facts that belong to this object, such as a name, a price or a date. They stay with it when it moves.": "属于此对象的信息，如名称、价格或日期。移动时会随之一起移动。",
+  "A document with the code is open. {name} is as it was.": "已打开包含此代码的文档。{name} 保持不变。",
+  "A document with this code as a coloured block, to print or make a PDF": "将此代码作为彩色代码块放入文档，便于打印或生成 PDF",
+  "Line {l}, column {c}": "第 {l} 行，第 {c} 列",
+  "Make a document": "生成文档",
+  "Tabs": "制表符",
+  "Wrap long lines": "长行自动换行",
+  "{n} found": "找到 {n} 处"
 }

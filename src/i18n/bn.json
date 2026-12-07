@@ -7723,7 +7723,6 @@
   "OpenDocument spreadsheet": "OpenDocument স্প্রেডশিট",
   "OpenDocument text": "OpenDocument টেক্সট",
   "RTF document": "RTF ডকুমেন্ট",
-  "Text file": "টেক্সট ফাইল",
   "draw.io diagram": "draw.io ডায়াগ্রাম",
   "it has no cells": "এতে কোনো ঘর নেই",
   "it holds no diagram": "এতে কোনো ডায়াগ্রাম নেই",
@@ -7734,5 +7733,12 @@
   },
   "{shapes} shapes and {links} lines": "{shapes}টি আকার ও {links}টি রেখা",
   "Add a device, place, vehicle, marker or icon (P)": "একটি ডিভাইস, স্থান, যানবাহন, চিহ্ন বা আইকন যোগ করুন (P)",
-  "Facts that belong to this object, such as a name, a price or a date. They stay with it when it moves.": "এই বস্তুর নিজস্ব তথ্য, যেমন নাম, দাম বা তারিখ। এটি সরালে তথ্যগুলোও সাথে যায়।"
+  "Facts that belong to this object, such as a name, a price or a date. They stay with it when it moves.": "এই বস্তুর নিজস্ব তথ্য, যেমন নাম, দাম বা তারিখ। এটি সরালে তথ্যগুলোও সাথে যায়।",
+  "A document with the code is open. {name} is as it was.": "কোডসহ একটি নথি খোলা হয়েছে। {name} আগের মতোই আছে।",
+  "A document with this code as a coloured block, to print or make a PDF": "এই কোডটি রঙিন ব্লক হিসেবে একটি নথিতে, প্রিন্ট বা PDF করার জন্য",
+  "Line {l}, column {c}": "লাইন {l}, কলাম {c}",
+  "Make a document": "নথি তৈরি করো",
+  "Tabs": "ট্যাব",
+  "Wrap long lines": "লম্বা লাইন মুড়িয়ে দেখাও",
+  "{n} found": "{n}টি পাওয়া গেছে"
 }

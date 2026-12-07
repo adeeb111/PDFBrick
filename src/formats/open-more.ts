@@ -59,12 +59,8 @@ export async function openMore(f: F): Promise<boolean> {
       const { openFiles } = await import('../app/actions');
       return (await openFiles([{ name: `${base(f.name)}.png`, bytes: png }])).length > 0;
     }
-    if (TEXT_EXTS.includes(e)) {
-      const { readText } = await import('./registry');
-      await NF.newDocument(undefined, Doc.textToHtml(readText(f.bytes).text, f.name), `${f.name}.pdf`);
-      note(P, f, t('Text file'), t('A Write document'));
-      return true;
-    }
+    /* code, configs and plain text open in the code view: exactly as written, saved back as the same file */
+    if (TEXT_EXTS.includes(e)) { await (await import('../code/editor')).openCode(f); return true; }
   } catch (err) { return fail(err); }
   return false;
 }

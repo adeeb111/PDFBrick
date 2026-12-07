@@ -3,7 +3,7 @@
 // the website's format table are all made from this list, so they cannot drift apart. Plain data: no imports, so a
 // script can read it too (scripts/formats.ts writes the website's table from it).
 
-export type Into = 'PDF' | 'Write' | 'Sheets' | 'Slides' | 'Draw' | 'Viewer' | 'Inspect' | 'Project' | 'Web Studio';
+export type Into = 'PDF' | 'Write' | 'Sheets' | 'Slides' | 'Draw' | 'Viewer' | 'Inspect' | 'Project' | 'Web Studio' | 'Code';
 export type Route = 'pdf' | 'office' | 'special' | 'visio' | 'capture' | 'project' | 'picture' | 'more';
 export interface Format {
   id: string;
@@ -41,7 +41,7 @@ export const FORMATS: Format[] = [
   { id: 'svg', name: 'SVG pictures', exts: ['svg'], into: 'Draw', route: 'more', what: 'Shapes, lines and text you can edit (draw.io SVGs open as their diagram)', starts: ['<svg', '<?xml', '<!--'] },
   { id: 'mermaid', name: 'Mermaid flowcharts', exts: ['mmd', 'mermaid'], into: 'Draw', route: 'more', what: 'Laid out as an editable drawing' },
   { id: 'pictures-more', name: 'More pictures', exts: ['webp', 'gif', 'bmp', 'avif', 'ico'], into: 'PDF', route: 'more', what: 'Become PDF pages', binary: true },
-  { id: 'text', name: 'Text, code and configs', exts: ['txt', 'text', 'log', 'cfg', 'conf', 'config', 'ini', 'toml', 'yaml', 'yml', 'env', 'properties', 'sh', 'bash', 'zsh', 'ps1', 'bat', 'cmd', 'py', 'js', 'mjs', 'ts', 'tsx', 'jsx', 'css', 'scss', 'sql', 'go', 'rs', 'java', 'c', 'h', 'cpp', 'hpp', 'cs', 'rb', 'php', 'pl', 'lua', 'r', 'swift', 'kt', 'tf', 'diff', 'patch', 'tex', 'rst', 'adoc'], into: 'Write', route: 'more', menu: false, what: 'Every line kept as written, in a fixed-width face' },
+  { id: 'text', name: 'Text, code and configs', exts: ['txt', 'text', 'log', 'cfg', 'conf', 'config', 'ini', 'toml', 'yaml', 'yml', 'env', 'properties', 'sh', 'bash', 'zsh', 'ps1', 'bat', 'cmd', 'py', 'js', 'mjs', 'ts', 'tsx', 'jsx', 'css', 'scss', 'sql', 'go', 'rs', 'java', 'c', 'h', 'cpp', 'hpp', 'cs', 'rb', 'php', 'pl', 'lua', 'r', 'swift', 'kt', 'tf', 'diff', 'patch', 'tex', 'rst', 'adoc'], into: 'Code', route: 'more', menu: false, what: 'Line numbers and colours; saved back exactly as written' },
   { id: 'rtf', name: 'Rich text (RTF)', exts: ['rtf'], into: 'Write', route: 'more', what: 'Paragraphs, bold, italic and underline', starts: ['{\\rtf'] },
   { id: 'odt', name: 'OpenDocument text', exts: ['odt'], into: 'Write', route: 'more', what: 'Headings, paragraphs, lists and tables', magic: zip },
   { id: 'ods', name: 'OpenDocument spreadsheets', exts: ['ods'], into: 'Sheets', route: 'more', what: 'Every sheet with its cells', magic: zip },
