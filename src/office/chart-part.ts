@@ -24,7 +24,7 @@ export function readSpec(json: string | undefined): ChartSpec | null {
   if (o.labels === true) opts.labels = true;
   if (o.trend === true) opts.trend = true;
   if (['number', 'percent', 'currency'].includes(o.fmt as string)) opts.fmt = o.fmt as ChartOpts['fmt'];
-  return { type: s.type as ChartType, title: str(s.title).slice(0, 200), data: { labels, series }, ...(Object.keys(opts).length ? { opts } : {}), ...(s.was === 'doughnut' || s.was === 'radar' || s.was === 'other' ? { was: s.was } : {}) };
+  return { type: s.type as ChartType, title: str(s.title).slice(0, 200), data: { labels, series }, ...(Object.keys(opts).length ? { opts } : {}), ...(s.was === 'doughnut' || s.was === 'radar' || s.was === 'other' ? { was: s.was } : {}), ...(s.cut === true ? { cut: true } : {}) };
 }
 
 /** The chart part's XML. */

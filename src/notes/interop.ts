@@ -138,13 +138,15 @@ export function fromEnex(text: string, name: string, files: Map<string, Uint8Arr
 
 // ---------------------------------------------------------------- Markdown, HTML, Keep, Word
 /** Markdown with its local pictures (relative links, or Obsidian's ![[name]]) put into the page. */
+/** What stands where a picture that did not come with the page was: its words, or its file's name. */
+const noPicture = (alt: string, ref: string) => `[${t('Picture not found: {name}', { name: alt.trim() || (/^data:/i.test(ref) ? '' : decode(ref.split(/[?#]/)[0]).split(/[\\/]/).pop() ?? '').slice(0, 80) || '?' })}]`;
 const decode = (s: string) => { try { return decodeURIComponent(s); } catch { return s; } };
 async function fromMarkdown(md: string, picture: (ref: string) => string | null, attach?: (ref: string) => boolean): Promise<string> {
   const pics: string[] = [];
   md = md.replace(/\r\n?/g, '\n');
   /* links to files kept beside the page (a PDF, a sheet) become the page's own files; the link stays its words */
   if (attach) md = md.replace(/(?<!!)\[([^\]]*)\]\(<?([^)\s>]+)>?\)/g, (all, words: string, ref: string) => (!/^[a-z][\w+.-]*:|^#/i.test(ref) && attach(decode(ref.split(/[?#]/)[0])) ? words : all));
-  const keep = (ref: string, alt: string) => { const url = picture(decode(ref.split(/[?#]/)[0])); if (!url) return alt ? `*${alt}*` : ''; pics.push(`<img src="${url}" alt="${esc(alt)}">`); return `PBPIC${pics.length - 1}PBPIC`; };
+  const keep = (ref: string, alt: string) => { const url = picture(decode(ref.split(/[?#]/)[0])); if (!url) return `*${noPicture(alt, ref)}*`; pics.push(`<img src="${url}" alt="${esc(alt)}">`); return `PBPIC${pics.length - 1}PBPIC`; };
   md = md.replace(/!\[([^\]]*)\]\(<?([^)\s>]+)>?(?:\s+"[^"]*")?\)/g, (_m, alt: string, ref: string) => keep(ref, alt))
     .replace(/!\[\[([^\]|]+)(?:\|[^\]]*)?\]\]/g, (_m, ref: string) => keep(ref, ''))
     /* front matter (Joplin, Obsidian, Bear): not text */
@@ -159,7 +161,7 @@ async function fromMarkdown(md: string, picture: (ref: string) => string | null,
 /** An HTML page's body (Notion, OneNote saved as a web page, any exporter) with its local pictures. */
 function fromHtml(html: string, picture: (ref: string) => string | null): { title: string; html: string } {
   const d = new DOMParser().parseFromString(html, 'text/html');
-  for (const img of [...d.querySelectorAll('img')]) { const url = picture(decode((img.getAttribute('src') ?? '').split(/[?#]/)[0])); if (url) img.setAttribute('src', url); else img.replaceWith(img.getAttribute('alt') ?? ''); }
+  for (const img of [...d.querySelectorAll('img')]) { const url = picture(decode((img.getAttribute('src') ?? '').split(/[?#]/)[0])); if (url) img.setAttribute('src', url); else img.replaceWith(noPicture(img.getAttribute('alt') ?? '', img.getAttribute('src') ?? '')); }
   /* a title the page shows on its own (Notion's) is the page's title, not its first line */
   const h = d.querySelector('header h1, h1.page-title') ?? null, title = (d.title || h?.textContent || '').trim();
   h?.remove();

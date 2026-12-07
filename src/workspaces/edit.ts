@@ -1383,7 +1383,9 @@ async function duplicateSlide() {
   const ren = new Map<string, string>(), fresh = (old: string) => { const keep = /^(CV:bg|FT:[nt]?|LYbg|LY|KP)/.exec(old)?.[0] ?? `${old.split(':')[0]}:`; const n = `${keep}${Math.random().toString(36).slice(2, 10)}`; ren.set(old, n); return n; };
   for (const k of ['frames', 'pics', 'covers', 'boxes', 'texts', 'ink', 'tables', 'notes'] as const) for (const it of src[k] as { id: string }[]) it.id = fresh(it.id);
   src.links = src.links.map(l => ({ ...l, id: fresh(l.id), a: ren.get(l.a) ?? l.a, b: ren.get(l.b) ?? l.b }));
-  if (src.builds) src.builds = src.builds.map(b => ({ ...b, ids: b.ids.map(i => ren.get(i) ?? i) }));
+  if (src.builds) src.builds = src.builds.map(b => ({ ...b, ids: b.ids.map(i => ren.get(i) ?? i), ...(b.out ? { out: b.out.map(i => ren.get(i) ?? i) } : {}) }));
+  if (src.spids) src.spids = Object.fromEntries(Object.entries(src.spids).map(([k, v]) => [ren.get(k) ?? k, v]));
+  if (src.groups) src.groups = src.groups.map(g => ({ ...g, items: g.items.map(i => ren.get(i) ?? i) }));
   /* (a copy of a PowerPoint slide stays one: saving copies the file's slide with its layout, charts and SmartArt) */
   delete src.section;
   /* (the copy has not been rehearsed) */
@@ -1852,9 +1854,11 @@ async function editChart() {
   const kinds = C.CHART_TYPES;
   /* a cell: text, or "text in quotes" holding commas */
   const cells = (r: string, tabs: boolean) => { if (tabs) return r.split('\t').map(c => c.trim()); const out: string[] = []; let cur = '', inQ = false; for (const ch of r) { if (ch === '"') inQ = !inQ; else if (ch === ',' && !inQ) { out.push(cur.trim()); cur = ''; } else cur += ch; } out.push(cur.trim()); return out; };
-  const { cellNumber: num } = await import('../text/make');
+  const { cellNumber, dotsGroup } = await import('../text/make');
+  /* (a number still as it was shown is that number: 1.234 stays 1.234 beside a 3,5 typed now) */
+  const shown = new Set(spec.data.series.flatMap(q => q.values.map(v => String(v ?? ''))));
   /* the form asks again, with what was typed and what was wrong, until the numbers can be read (or it is closed) */
-  let cur = { type: spec.type as string, title: spec.title, data: text }, err = spec.was === 'other' ? t('PowerPoint has this chart in a kind that cannot be written here. Changing it makes it the kind chosen below.') : '', next: ReturnType<typeof readSpec> = null;
+  let cur = { type: spec.type as string, title: spec.title, data: text }, err = spec.was === 'other' ? t('PowerPoint has this chart in a kind that cannot be written here. Changing it makes it the kind chosen below.') : spec.cut ? t('Only the first {rows} rows and {cols} columns of these cells are charted.', { rows: 500, cols: 60 }) : '', next: ReturnType<typeof readSpec> = null;
   for (;;) {
     const v = await askForm(t('Chart'), [
       { k: 'select', id: 'type', label: t('Kind'), value: cur.type, options: kinds.map(k => [k, C.chartName(k)] as [string, string]), raw: true },
@@ -1866,10 +1870,11 @@ async function editChart() {
     const lines = cur.data.split(/\r?\n/).filter(r => r.trim()), tabs = lines.some(r => r.includes('\t'));
     const rows = lines.map(r => cells(r, tabs));
     if (rows.length < 2 || rows[0].length < 2) { err = t('Type a row of names and at least one row of numbers.'); continue; }
+    const dots = dotsGroup(rows.slice(1).flatMap(r => r.slice(1)).filter(c => !shown.has(c))), num = (c: string) => (c !== '' && shown.has(c) ? Number(c) : cellNumber(c, dots));
     const bad = rows.slice(1).findIndex(r => r.length > rows[0].length || r.slice(1).some(c => c !== '' && num(c) === null));
     if (bad >= 0) { err = t('Row {n} has something that is not a number, or more cells than there are names. Write numbers without commas inside them.', { n: bad + 1 }); continue; }
     const series = rows[0].slice(1).map((name, j) => ({ name, values: rows.slice(1).map(r => num(r[j + 1] ?? '')) }));
-    next = readSpec(JSON.stringify({ type: cur.type, title: cur.title, data: { labels: rows.slice(1).map(r => r[0]), series }, opts: spec.opts, ...(cur.type === spec.type && spec.was !== 'other' ? { was: spec.was } : {}) }));
+    next = readSpec(JSON.stringify({ type: cur.type, title: cur.title, data: { labels: rows.slice(1).map(r => r[0]), series }, opts: spec.opts, ...(spec.cut ? { cut: true } : {}), ...(cur.type === spec.type && spec.was !== 'other' ? { was: spec.was } : {}) }));
     if (!next || !next.data.series.some(q => q.values.some(x => x !== null))) { err = t('Type a row of names and at least one row of numbers.'); continue; }
     break;
   }

@@ -27,7 +27,7 @@ describe('5a a deck saved back into its own file', () => {
     const m = parts(save(o, slides, () => false)), O = parts(o);
     for (const n of Object.keys(O)) if (n !== 'ppt/presentation.xml' && n !== 'ppt/_rels/presentation.xml.rels' && n !== '[Content_Types].xml') expect(s(m, n), n).toBe(s(O, n));
   });
-  it('a changed slide: new words, its layout, transition and chart kept, its animations gone', () => {
+  it('a changed slide: new words, its layout, transition, chart and animations kept', () => {
     const o = load('review-deck.pptx'), { slides } = pptxToSlides(o);
     const f2 = slides[1].frames.find(f => /Up 80%/.test(f.html))!; f2.html = f2.html.replace('Up 80%', 'Up 90%');
     const f3 = slides[2].frames.find(f => /Hire two/.test(f.html))!; f3.html = f3.html.replace('Hire two people', 'Hire three people');
@@ -35,7 +35,9 @@ describe('5a a deck saved back into its own file', () => {
     const m = parts(b), x2 = s(m, 'ppt/slides/slide2.xml'), x3 = s(m, 'ppt/slides/slide3.xml');
     expect(x2).toContain('Up 90%'); expect(x2).toMatch(/<p:graphicFrame>[\s\S]*c:chart/);
     expect(s(m, 'ppt/slides/_rels/slide2.xml.rels')).toMatch(/slideLayout[\s\S]*\/chart"/);
-    expect(x3).toContain('Hire three people'); expect(x3).toContain('<p:transition spd="med"><p:fade/></p:transition>'); expect(x3).not.toContain('<p:timing');
+    expect(x3).toContain('Hire three people'); expect(x3).toContain('<p:transition spd="med"><p:fade/></p:transition>'); expect(x3).toContain('<p:timing');
+    /* (every shape the animations name is there) */
+    for (const [, id] of x3.matchAll(/spid="(\d+)"/g)) expect(x3).toContain(`<p:cNvPr id="${id}"`);
     const ids = [...x2.matchAll(/<p:cNvPr id="(\d+)"/g)].map(q => q[1]);
     expect(new Set(ids).size).toBe(ids.length);
     // slide 1 untouched

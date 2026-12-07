@@ -5867,10 +5867,6 @@
   "Type the cells as a range, such as A1:F40.": "ঘরগুলো একটি পরিসর হিসেবে লিখুন, যেমন A1:F40।",
   "Type the rows as a number, or two numbers such as 1:2.": "সারিগুলো একটি সংখ্যা, বা 1:2-এর মতো দুটি সংখ্যা হিসেবে লিখুন।",
   "Way up": "দিক",
-  "The animations on {n} slide changed here were left out.|The animations on {n} slides changed here were left out.": {
-    "one": "এখানে বদলানো {n}টি স্লাইডের অ্যানিমেশন বাদ দেওয়া হয়েছে।",
-    "other": "এখানে বদলানো {n}টি স্লাইডের অ্যানিমেশন বাদ দেওয়া হয়েছে।"
-  },
   "Row Labels": "সারির লেবেল",
   "That is too many choices to write in the rule. Type them in cells and give the range, such as =Lists!$A$1:$A$40.": "নিয়মে লেখার জন্য পছন্দ অনেক বেশি। সেগুলো ঘরে লিখে পরিসরটি দিন, যেমন =Lists!$A$1:$A$40।",
   "{name} needs more room: cells next to it have something in them. Replace them?": "{name}-এর আরও জায়গা দরকার: পাশের ঘরগুলোতে কিছু আছে। সেগুলো বদলাবেন?",
@@ -6159,7 +6155,6 @@
   "The audience window could not be opened.": "দর্শকের উইন্ডো খোলা যায়নি।",
   "The browser stopped the audience window from opening: allow pop-ups for this page, then press Audience window.": "ব্রাউজার দর্শকের উইন্ডো আটকে দিয়েছে: এই পৃষ্ঠার জন্য পপ-আপ চালু করুন, তারপর দর্শকের উইন্ডো চাপুন।",
   "The presentation has ended.": "উপস্থাপনা শেষ হয়েছে।",
-  "The rehearsal took {time}. Keep the time each page took? Presenter view shows them next time.": "মহড়ায় {time} লেগেছে। প্রতিটি পৃষ্ঠার সময় রাখবেন? পরের বার প্রেজেন্টার ভিউ দেখাবে।",
   "This page {time}": "এই পৃষ্ঠা {time}",
   "Time since the start": "শুরু থেকে সময়",
   "Waiting for the presentation… Double-click for full screen.": "উপস্থাপনার অপেক্ষায়… পূর্ণ স্ক্রিনের জন্য ডাবল-ক্লিক করুন।",
@@ -6951,5 +6946,13 @@
   "{n} drawing made in the page itself (SVG)|{n} drawings made in the page itself (SVG)": {
     "one": "পেজের ভেতরেই আঁকা {n}টি ছবি (SVG)",
     "other": "পেজের ভেতরেই আঁকা {n}টি ছবি (SVG)"
-  }
+  },
+  "{n} animation step of something no longer on its slide was left out.|{n} animation steps of things no longer on their slides were left out.": {
+    "one": "স্লাইডে আর নেই এমন কিছুর {n}টি অ্যানিমেশন ধাপ বাদ দেওয়া হয়েছে।",
+    "other": "স্লাইডে আর নেই এমন জিনিসের {n}টি অ্যানিমেশন ধাপ বাদ দেওয়া হয়েছে।"
+  },
+  "The rehearsal took {time}. Keep the time each page took? Presenter view shows them next time, and a PowerPoint file saved from here turns its slides by them.": "মহড়ায় {time} লেগেছে। প্রতিটি পৃষ্ঠার সময় রাখবেন? পরের বার উপস্থাপকের দৃশ্যে এগুলো দেখা যাবে, আর এখান থেকে সংরক্ষিত PowerPoint ফাইল সেই সময় অনুযায়ী স্লাইড বদলাবে।",
+  "That notebook is no longer here, so another one is shown.": "সেই নোটবুকটি আর এখানে নেই, তাই অন্য একটি দেখানো হচ্ছে।",
+  "This page holds as much ink as a page can. Go on with a new page.": "একটি পৃষ্ঠায় যত কালি ধরে, এই পৃষ্ঠায় ততটাই আছে। নতুন পৃষ্ঠায় চালিয়ে যান।",
+  "Picture not found: {name}": "ছবি পাওয়া যায়নি: {name}"
 }

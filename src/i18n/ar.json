@@ -7399,14 +7399,6 @@
   "Type the cells as a range, such as A1:F40.": "اكتب الخلايا كنطاق، مثل A1:F40.",
   "Type the rows as a number, or two numbers such as 1:2.": "اكتب الصفوف كرقم، أو رقمين مثل 1:2.",
   "Way up": "الاتجاه",
-  "The animations on {n} slide changed here were left out.|The animations on {n} slides changed here were left out.": {
-    "zero": "أُزيلت الحركات من {n} شرائح غُيّرت هنا.",
-    "one": "أُزيلت الحركات من {n} شريحة غُيّرت هنا.",
-    "two": "أُزيلت الحركات من {n} شرائح غُيّرت هنا.",
-    "few": "أُزيلت الحركات من {n} شرائح غُيّرت هنا.",
-    "many": "أُزيلت الحركات من {n} شريحة غُيّرت هنا.",
-    "other": "أُزيلت الحركات من {n} شريحة غُيّرت هنا."
-  },
   "Row Labels": "تسميات الصفوف",
   "That is too many choices to write in the rule. Type them in cells and give the range, such as =Lists!$A$1:$A$40.": "الخيارات كثيرة جدًا لكتابتها في القاعدة. اكتبها في خلايا واذكر النطاق، مثل ‎=Lists!$A$1:$A$40.",
   "{name} needs more room: cells next to it have something in them. Replace them?": "يحتاج {name} إلى مساحة أكبر: في الخلايا المجاورة محتوى. هل تستبدلها؟",
@@ -7743,7 +7735,6 @@
   "The audience window could not be opened.": "تعذّر فتح نافذة الجمهور.",
   "The browser stopped the audience window from opening: allow pop-ups for this page, then press Audience window.": "منع المتصفح فتح نافذة الجمهور: اسمح بالنوافذ المنبثقة لهذه الصفحة ثم اضغط «نافذة الجمهور».",
   "The presentation has ended.": "انتهى العرض.",
-  "The rehearsal took {time}. Keep the time each page took? Presenter view shows them next time.": "استغرق التدريب {time}. هل تحفظ مدة كل صفحة؟ سيعرضها عرض المقدّم في المرة القادمة.",
   "This page {time}": "هذه الصفحة {time}",
   "Time since the start": "الوقت منذ البداية",
   "Waiting for the presentation… Double-click for full screen.": "بانتظار العرض… انقر مرتين لملء الشاشة.",
@@ -8719,5 +8710,17 @@
     "few": "{n} رسوم داخل الصفحة نفسها (SVG)",
     "many": "{n} رسمًا داخل الصفحة نفسها (SVG)",
     "other": "{n} رسم داخل الصفحة نفسها (SVG)"
-  }
+  },
+  "{n} animation step of something no longer on its slide was left out.|{n} animation steps of things no longer on their slides were left out.": {
+    "zero": "لم تُترك أي خطوة حركة.",
+    "one": "تُركت خطوة حركة واحدة لعنصر لم يعد على شريحته.",
+    "two": "تُركت خطوتا حركة لعناصر لم تعد على شرائحها.",
+    "few": "تُركت {n} خطوات حركة لعناصر لم تعد على شرائحها.",
+    "many": "تُركت {n} خطوة حركة لعناصر لم تعد على شرائحها.",
+    "other": "تُركت {n} خطوة حركة لعناصر لم تعد على شرائحها."
+  },
+  "The rehearsal took {time}. Keep the time each page took? Presenter view shows them next time, and a PowerPoint file saved from here turns its slides by them.": "استغرق التدريب {time}. هل تريد حفظ وقت كل صفحة؟ سيعرضها وضع المقدّم في المرة القادمة، وسيقلب ملف PowerPoint المحفوظ من هنا شرائحه وفقها.",
+  "That notebook is no longer here, so another one is shown.": "لم يعد هذا الدفتر موجودًا هنا، لذلك يُعرض دفتر آخر.",
+  "This page holds as much ink as a page can. Go on with a new page.": "تحتوي هذه الصفحة على أقصى قدر من الحبر يمكن أن تحمله صفحة. تابع في صفحة جديدة.",
+  "Picture not found: {name}": "الصورة غير موجودة: {name}"
 }

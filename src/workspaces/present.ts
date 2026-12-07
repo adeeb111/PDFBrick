@@ -10,6 +10,7 @@ import { withoutArt } from '../draw/pdf';
 import { t } from '../i18n/i18n';
 import { esc } from '../app/dom';
 import type { DPage } from '../draw/model';
+import { hiddenAt } from '../office/pptx-timing';
 
 /** The words the speaker has for a page: its sticky notes and what was put on the notes layer (PowerPoint's speaker
  *  notes come in as these). */
@@ -58,10 +59,10 @@ export function present(o: { docId: string; page: number; notes: boolean; presen
   // what the page shows at this click: the items of its builds not reached yet are left out
   let step = 0;
   /* (a build whose items were all deleted takes no click) */
-  const buildsOf = (p: DPage) => { if (!p.builds) return []; const there = new Set([...p.frames, ...p.pics, ...p.covers, ...p.boxes, ...p.ink].map(x => x.id)); return p.builds.filter(b => b.ids.some(id => there.has(id))); };
+  const buildsOf = (p: DPage) => { if (!p.builds) return []; const there = new Set([...p.frames, ...p.pics, ...p.covers, ...p.boxes, ...p.ink].map(x => x.id)); return p.builds.filter(b => [...b.ids, ...(b.out ?? [])].some(id => there.has(id))); };
   const builds = () => buildsOf(drawings.page(o.docId, page));
   const without = (p: DPage, hide: Set<string>): DPage => (hide.size ? { ...p, frames: p.frames.filter(x => !hide.has(x.id)), pics: p.pics.filter(x => !hide.has(x.id)), covers: p.covers.filter(x => !hide.has(x.id)), boxes: p.boxes.filter(x => !hide.has(x.id)), ink: p.ink.filter(x => !hide.has(x.id)) } : p);
-  const shown = () => without(drawings.page(o.docId, page), new Set(builds().slice(step).flatMap(b => b.ids)));
+  const shown = () => without(drawings.page(o.docId, page), hiddenAt(builds(), step));
   const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const from = (dir: string | undefined, d = '100%') => (dir === 'r' ? `translateX(-${d})` : dir === 'u' ? `translateY(${d})` : dir === 'd' ? `translateY(-${d})` : `translateX(${d})`);
   /** The next click's items come in, with their effect (fade, fly in, zoom; appear is at once). */
@@ -71,16 +72,18 @@ export function present(o: { docId: string; page: number; notes: boolean; presen
   function reveal() {
     const b = builds()[step]; if (!b) return;
     settle();
-    const p = drawings.page(o.docId, page), only = new Set(b.ids), others = new Set([...p.frames, ...p.pics, ...p.covers, ...p.boxes, ...p.ink].map(x => x.id).filter(id => !only.has(id)));
+    /* (a click that only takes things away shows them leaving) */
+    const leaving = !b.ids.length, p = drawings.page(o.docId, page), only = new Set(leaving ? b.out : b.ids), others = new Set([...p.frames, ...p.pics, ...p.covers, ...p.boxes, ...p.ink].map(x => x.id).filter(id => !only.has(id)));
     step++;
     over.setAttribute('viewBox', svg.getAttribute('viewBox') ?? '');
     over.innerHTML = toSvg(toPrims(without(p, others), { notes: false, drawing: true }), new Set());
     const done = () => { if (over.innerHTML) { svg.innerHTML = toSvg(toPrims(shown(), { notes, drawing: true }), new Set()); over.innerHTML = ''; } void tell(); };
+    if (b.out?.length) svg.innerHTML = toSvg(toPrims(without(p, new Set([...hiddenAt(builds(), step), ...b.ids])), { notes, drawing: true }), new Set());
     paintSide();
     if (b.effect === 'appear' || calm()) { done(); return; }
     const frames: Keyframe[] = b.effect === 'fly' ? [{ transform: from(b.dir === 'u' ? 'd' : b.dir === 'd' ? 'u' : b.dir === 'l' ? 'r' : 'l', '40%'), opacity: 0 }, { transform: 'none', opacity: 1 }]
       : b.effect === 'zoom' ? [{ transform: 'scale(0.6)', opacity: 0 }, { transform: 'none', opacity: 1 }] : [{ opacity: 0 }, { opacity: 1 }];
-    running = over.animate(frames, { duration: 450, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' });
+    running = over.animate(leaving ? [...frames].reverse() : frames, { duration: 450, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' });
     running.onfinish = () => { running = null; done(); };
   }
   /** The page coming in with the transition it was given in PowerPoint. */
@@ -166,7 +169,7 @@ export function present(o: { docId: string; page: number; notes: boolean; presen
     el.querySelector<HTMLElement>('.pv-end')!.hidden = np < n;
     nStage.hidden = np >= n;
     if (np >= n) return;
-    const p = drawings.page(o.docId, np), hide = new Set(buildsOf(p).slice(nextBuild ? step + 1 : 0).flatMap(b => b.ids));
+    const p = drawings.page(o.docId, np), hide = hiddenAt(buildsOf(p), nextBuild ? step + 1 : 0);
     void (async () => {
       const rev = controller.current(o.docId), base = await withoutArt(rev.bytes), key = base === rev.bytes ? o.docId : `${o.docId}#base`;
       const doc = await renderer.sync(key, rev.id, base), pg = doc.doc.pages[np]; if (!pg || my !== sideToken) return;
@@ -294,7 +297,7 @@ export function present(o: { docId: string; page: number; notes: boolean; presen
     const total = [...times.values()].reduce((a, b) => a + b, 0);
     if (total < 2000) return;
     const { ask } = await import('../app/form');
-    if (!(await ask(t('The rehearsal took {time}. Keep the time each page took? Presenter view shows them next time.', { time: clock(total) }), t('Keep')))) return;
+    if (!(await ask(t('The rehearsal took {time}. Keep the time each page took? Presenter view shows them next time, and a PowerPoint file saved from here turns its slides by them.', { time: clock(total) }), t('Keep')))) return;
     /* every page shown gets its time (one shown under a second loses an older one) */
     drawings.changeMany(o.docId, [...times.keys()], (p, i) => { const s = Math.round((times.get(i) ?? 0) / 1000); if (s >= 1) p.secs = s; else delete p.secs; });
   }

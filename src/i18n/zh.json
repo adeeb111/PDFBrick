@@ -5484,9 +5484,6 @@
   "Type the cells as a range, such as A1:F40.": "请以区域形式输入单元格，例如 A1:F40。",
   "Type the rows as a number, or two numbers such as 1:2.": "请将行输入为一个数字，或两个数字如 1:2。",
   "Way up": "方向",
-  "The animations on {n} slide changed here were left out.|The animations on {n} slides changed here were left out.": {
-    "other": "此处更改的 {n} 张幻灯片上的动画已被去掉。"
-  },
   "Row Labels": "行标签",
   "That is too many choices to write in the rule. Type them in cells and give the range, such as =Lists!$A$1:$A$40.": "选项太多，无法写在规则中。请把它们输入到单元格中并给出区域，例如 =Lists!$A$1:$A$40。",
   "{name} needs more room: cells next to it have something in them. Replace them?": "{name} 需要更多空间：旁边的单元格中有内容。要替换它们吗？",
@@ -5763,7 +5760,6 @@
   "The audience window could not be opened.": "无法打开观众窗口。",
   "The browser stopped the audience window from opening: allow pop-ups for this page, then press Audience window.": "浏览器阻止了观众窗口：请允许此页面弹出窗口，然后点“观众窗口”。",
   "The presentation has ended.": "演示已结束。",
-  "The rehearsal took {time}. Keep the time each page took? Presenter view shows them next time.": "排练用时 {time}。保存每页用时吗？下次演讲者视图会显示。",
   "This page {time}": "本页 {time}",
   "Time since the start": "已用时间",
   "Waiting for the presentation… Double-click for full screen.": "等待演示开始… 双击进入全屏。",
@@ -6509,5 +6505,12 @@
   },
   "{n} drawing made in the page itself (SVG)|{n} drawings made in the page itself (SVG)": {
     "other": "页面内绘制的 {n} 幅图（SVG）"
-  }
+  },
+  "{n} animation step of something no longer on its slide was left out.|{n} animation steps of things no longer on their slides were left out.": {
+    "other": "有 {n} 个动画步骤对应的内容已不在幻灯片上，未保留。"
+  },
+  "The rehearsal took {time}. Keep the time each page took? Presenter view shows them next time, and a PowerPoint file saved from here turns its slides by them.": "排练用时 {time}。要保留每页的用时吗？下次演示者视图会显示，从这里保存的 PowerPoint 文件也会按这些用时切换幻灯片。",
+  "That notebook is no longer here, so another one is shown.": "那个笔记本已不在这里，因此显示了另一个。",
+  "This page holds as much ink as a page can. Go on with a new page.": "此页的墨迹已达到一页的上限。请换新页继续。",
+  "Picture not found: {name}": "找不到图片：{name}"
 }

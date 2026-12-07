@@ -63,7 +63,7 @@ describe('speaker notes', () => {
 
 describe('made from text', () => {
   it('numbers as people write them', () => {
-    expect(['1,5', '1.200,50', '1,200', '1,200.5', '-3,25', '$4', '12%', 'x', '1,2,3'].map(cellNumber)).toEqual([1.5, 1200.5, 1200, 1200.5, -3.25, 4, 12, null, null]);
+    expect(['1,5', '1.200,50', '1,200', '1,200.5', '-3,25', '$4', '12%', 'x', '1,2,3'].map(c => cellNumber(c))).toEqual([1.5, 1200.5, 1200, 1200.5, -3.25, 4, 12, null, null]);
   });
   it('a cell in quotes keeps its comma', () => {
     expect(linesToRows(['"Smith, John",4,', 'a, b ,"say ""hi"""'])).toEqual([['Smith, John', '4', ''], ['a', 'b', 'say "hi"']]);

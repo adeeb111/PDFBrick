@@ -114,7 +114,7 @@ export async function chartFromFile(): Promise<{ src: string; w: number; h: numb
     form.addEventListener('submit', async e => {
       e.preventDefault();
       if (!svg) { rangeIn.focus(); return; }
-      done({ ...(await chartPng(svg)), title, origin: { file: got.name, where: `${sheet.name} ${range}`, at: Date.now() }, ...(data ? { spec: { type, title, data } } : {}) });
+      done({ ...(await chartPng(svg)), title, origin: { file: got.name, where: `${sheet.name} ${range}`, at: Date.now() }, ...(data ? { spec: { type, title, data, ...(cut ? { cut } : {}) } } : {}) });
     });
     draw();
     rangeIn.focus(); rangeIn.select();

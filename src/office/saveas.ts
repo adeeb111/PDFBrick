@@ -109,18 +109,21 @@ async function pptBytes(id: string): Promise<{ bytes: Uint8Array; notes: string[
     const bgs: (Uint8Array | null)[] = [];
     for (let i = 0; i < n; i++) {
       const px = await renderer.pixels(e, doc, i, 0.25);
-      let ink = 0; for (let k = 0; k < px.data.length; k += 4) if (px.data[k] < 250 || px.data[k + 1] < 250 || px.data[k + 2] < 250) ink++;
+      /* (very pale art counts: only white itself is nothing) */
+      let ink = 0; for (let k = 0; k < px.data.length; k += 4) if (px.data[k] < 254 || px.data[k + 1] < 254 || px.data[k + 2] < 254) ink++;
       if (ink < 4) { bgs.push(null); continue; }
-      const big = await renderer.pixels(e, doc, i, 2);
+      const big = await renderer.pixels(e, doc, i, 3);
       const c = new OffscreenCanvas(big.width, big.height); c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(big.data), big.width, big.height), 0, 0);
-      bgs.push(new Uint8Array(await (await c.convertToBlob({ type: 'image/jpeg', quality: 0.88 })).arrayBuffer()));
+      /* lines and text stay sharp as PNG; a photo, far bigger that way, goes as JPEG */
+      const png = await c.convertToBlob({ type: 'image/png' }), pic = png.size <= 1_500_000 ? png : await c.convertToBlob({ type: 'image/jpeg', quality: 0.92 });
+      bgs.push(new Uint8Array(await pic.arrayBuffer()));
     }
     return bgs;
   });
   const sizes = renderer.get(id)?.doc.pages.map(p => p.size) ?? [], sz = sizes[0] ?? { width: 960, height: 540 };
   // copies, so the pictures PowerPoint cannot take (GIF, WebP and others) are made PNG without changing the slides
   const slides = Array.from({ length: n }, (_, i) => structuredClone(drawings.page(id, i)));
-  const lost = await picturesToPng(slides, new Map());
+  const lost = await picturesToPng(slides, new Map(), new Map(), true);
   // PowerPoint has one slide size for the whole file: slides of another size are said, never resized quietly
   const odd = sizes.filter(s => Math.abs(s.width - sz.width) > 1 || Math.abs(s.height - sz.height) > 1).length;
   const notes = [odd ? tn(odd, '{n} slide has a different size from the first; PowerPoint uses one size for all, so it is shown at the first slide\'s size.', '{n} slides have a different size from the first; PowerPoint uses one size for all, so they are shown at the first slide\'s size.') : '', lost ? tn(lost, '{n} picture could not be read and was left out.', '{n} pictures could not be read and were left out.') : ''].filter(Boolean);
@@ -140,19 +143,21 @@ async function pptBytes(id: string): Promise<{ bytes: Uint8Array; notes: string[
     /* (only the first frame of a chart part: any other is written fresh) */
     const keptChart = (p: DPage, f: DFrame) => !!p.slide && !!f.src?.startsWith('ppt/charts/') && !f.mEdit && !!p.charts?.includes(f.src) && p.frames.find(x => x.src === f.src && !x.mEdit) === f;
     const plain = slides.map(p => (p.slide ? { ...p, covers: own(p.covers), pics: own(p.pics), frames: own(p.frames).filter(f => !keptChart(p, f)), boxes: own(p.boxes), ink: own(p.ink) } : p));
-    const fresh = slidesToPptx(plain, { w: sz.width, h: sz.height }, nameOf(id), out);
+    const { safeUnzip } = await import('../formats/zip'), z = safeUnzip(orig), text = (p?: string) => (p && z[p] ? new TextDecoder().decode(z[p]) : '');
+    /* (new shapes get ids above the original slide's, so its animations never find the wrong one) */
+    const above = pages.map(p => { let n = 1; for (const m of text(p.slide).matchAll(/<(?:[\w-]+:)?cNvPr\b[^>]*\sid="(\d{1,10})"/g)) n = Math.max(n, Number(m[1])); return n; });
+    const fresh = slidesToPptx(plain, { w: sz.width, h: sz.height }, nameOf(id), out, above);
     /* a PDF-level change on the slide (a stamp, a mark, a redaction) changes it too: it is drawn as its background */
     const changed = pages.map((p, i) => !p.slide || out[i] != null || O.slideSig(p) !== sigs.get(p.slide));
-    // animations of a slide changed here name shapes that are no longer there: they are left out, and said
-    const { safeUnzip } = await import('../formats/zip'), z = safeUnzip(orig);
-    const anim = pages.filter((p, i) => changed[i] && p.slide && z[p.slide] && /<(?:\w+:)?timing\b/.test(new TextDecoder().decode(z[p.slide]))).length;
-    if (anim) notes.push(tn(anim, 'The animations on {n} slide changed here were left out.', 'The animations on {n} slides changed here were left out.'));
     /* texts of the slide master or a layout typed here go into the master (once each); a design goes into the
        deck's theme only when one was chosen here (a footer alone leaves the theme as it is) */
     const mt = new Map<string, string>();
     for (const p of slides) for (const f of p.frames) if (f.src && f.mEdit && !mt.has(f.src)) mt.set(f.src, f.html);
     const masters = [...mt].map(([src, html]) => ({ src, paras: masterParas(html) }));
-    return { bytes: (await import('./package')).mergePptx(orig, fresh, pages.map((p, i) => ({ slide: p.slide, changed: changed[i], section: p.section, charts: (p.charts ?? []).map(part => { const f = p.frames.find(x => x.src === part && keptChart(p, x)); return { part, ...(f ? { box: [f.x, f.y, f.w, f.h] as [number, number, number, number] } : {}) }; }) })), pages[0]?.theme?.name ? pages[0].theme : undefined, masters), notes };
+    const told = { lost: 0 }, bytes = (await import('./package')).mergePptx(orig, fresh, pages.map((p, i) => ({ slide: p.slide, changed: changed[i], show: { builds: p.buildEdit, transition: p.trEdit, secs: p.secs }, section: p.section, charts: (p.charts ?? []).map(part => { const f = p.frames.find(x => x.src === part && keptChart(p, x)); return { part, ...(f ? { box: [f.x, f.y, f.w, f.h] as [number, number, number, number] } : {}) }; }) })), pages[0]?.theme?.name ? pages[0].theme : undefined, masters, told);
+    /* steps that named shapes deleted here (or their lines) went with them, and that is said */
+    if (told.lost) notes.push(tn(told.lost, '{n} animation step of something no longer on its slide was left out.', '{n} animation steps of things no longer on their slides were left out.'));
+    return { bytes, notes };
   }
   return { bytes: slidesToPptx(slides, { w: sz.width, h: sz.height }, nameOf(id), out), notes };
 }
