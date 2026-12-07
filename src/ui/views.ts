@@ -9,8 +9,8 @@ export type PackKey = 'packNetwork' | 'packDev' | 'packOffice' | 'packFinance' |
 export const PACK_KEYS: PackKey[] = ['packNetwork', 'packDev', 'packOffice', 'packFinance', 'packMaps', 'packResearch', 'packMedia'];
 
 export interface View { id: string; name: string; hint: string; packs: PackKey[]; tiles: string[]; tabs: string[] }
-const T = { home: 'home', edit: 'edit', research: 'research', draw: 'draw', tools: 'tools', inspect: 'inspect' };
-const TABS_STD = [T.home, T.edit, T.research, T.draw, T.tools, T.inspect];
+const T = { home: 'home', edit: 'edit', research: 'research', publish: 'publish', draw: 'draw', tools: 'tools', inspect: 'inspect' };
+const TABS_STD = [T.home, T.edit, T.research, T.publish, T.draw, T.tools, T.inspect];
 
 // a view's name and hint show in the chosen language (read each time, so a change of language shows at once)
 const named = (v: View): View => {
@@ -26,13 +26,13 @@ export const VIEWS: View[] = ([
   { id: 'office', name: 'Office', hint: 'Write, Sheets and Slides first', packs: ['packOffice', 'packFinance'],
     tiles: ['write', 'sheets', 'slides', 'templates', 'pdf', 'scan', 'draw', 'web', 'flow', 'story', 'inspect', 'collect'], tabs: TABS_STD },
   { id: 'engineer', name: 'Network engineer', hint: 'Draw, Inspect and packet captures', packs: ['packNetwork', 'packDev'],
-    tiles: ['draw', 'web', 'pdf', 'write', 'inspect', 'collect', 'sheets', 'slides', 'templates', 'scan', 'flow', 'story'], tabs: [T.home, T.draw, T.edit, T.research, T.inspect, T.tools] },
+    tiles: ['draw', 'web', 'pdf', 'write', 'inspect', 'collect', 'sheets', 'slides', 'templates', 'scan', 'flow', 'story'], tabs: [T.home, T.draw, T.edit, T.research, T.publish, T.inspect, T.tools] },
   { id: 'developer', name: 'Developer', hint: 'Code, Markdown and notebooks', packs: ['packDev'],
-    tiles: ['write', 'pdf', 'inspect', 'collect', 'draw', 'web', 'sheets', 'slides', 'templates', 'flow', 'scan', 'story'], tabs: [T.home, T.edit, T.research, T.inspect, T.draw, T.tools] },
+    tiles: ['write', 'pdf', 'inspect', 'collect', 'draw', 'web', 'sheets', 'slides', 'templates', 'flow', 'scan', 'story'], tabs: [T.home, T.edit, T.research, T.publish, T.inspect, T.draw, T.tools] },
   { id: 'research', name: 'Student and research', hint: 'References, maps and data', packs: ['packResearch', 'packOffice', 'packMaps'],
     tiles: ['write', 'pdf', 'sheets', 'slides', 'templates', 'scan', 'draw', 'web', 'story', 'inspect', 'collect', 'flow'], tabs: TABS_STD },
   { id: 'creator', name: 'Media and design', hint: 'Story, Draw, 3D and photos', packs: ['packMedia'],
-    tiles: ['story', 'draw', 'web', 'slides', 'templates', 'pdf', 'write', 'scan', 'sheets', 'flow', 'inspect', 'collect'], tabs: [T.home, T.draw, T.edit, T.research, T.tools, T.inspect] },
+    tiles: ['story', 'draw', 'web', 'slides', 'templates', 'pdf', 'write', 'scan', 'sheets', 'flow', 'inspect', 'collect'], tabs: [T.home, T.draw, T.edit, T.research, T.publish, T.tools, T.inspect] },
 ] as View[]).map(named);
 
 /** Each view's icon in the menus and cards (names from ui/rows.ts). */
