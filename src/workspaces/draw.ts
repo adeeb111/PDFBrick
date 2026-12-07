@@ -1,4 +1,5 @@
 import { ask } from '../app/form';
+import { sendTo, sendButton, docName } from '../app/sendto';
 // Draw workspace: TopoDraw on a PDF page. The page is a locked background; the drawing is
 // an SVG layer in page points. Tool keys work like TopoDraw's and never animate.
 import { hooks } from '../app/hooks';
@@ -1380,12 +1381,14 @@ function panel() {
       <div class="frow">${esc(t('Columns'))} <span class="stepper"><button class="iconbtn press" data-tcol="-1" aria-label="${esc(t('Remove last column'))}">−</button><b>${table.cols.length}</b><button class="iconbtn press" data-tcol="1" aria-label="${esc(t('Add column'))}">+</button></span></div>
       <label class="layer"><input type="checkbox" data-theader ${table.header ? 'checked' : ''}> ${esc(t('First row is a header'))}</label>
       ${lockRow(table.lock)}
+      <div class="row">${sendButton('data-sendthing="table"')}</div>
       <p class="hint">${esc(t('Double-click a cell to type; Tab moves to the next one. Paste cells from Excel to make a table (up to 200 rows and 30 columns). {w} × {h} pt.', { w: Math.round(s.w), h: Math.round(s.h) }))}</p></section>`;
   } else if (pic) {
     props = `<section><h2>${esc(t('Picture'))}</h2>${lockRow(pic.lock)}
       <div class="arrrow">${(['redact', 'blur', 'crop'] as const).map(k => `<button class="secondary press" data-mark="${k}" aria-pressed="${ui.mark?.k === k}">${esc(k === 'redact' ? t('Black out') : k === 'blur' ? t('Blur') : t('Crop'))}</button>`).join('')}</div>
       ${ui.mark ? `<p class="hint">${esc(t('Drag over the part of the picture, or move the box with the arrow keys (Alt+arrows: its size) and press Enter. Esc stops.'))}</p>` : ''}
       <button class="secondary press" data-compute title="${esc(t('Reads the boxes, lines and text in this picture and lays editable ones over it'))}">${esc(t('Build from picture'))}</button>
+      <div class="row">${sendButton('data-sendthing="pic"')}</div>
       <button class="secondary press" data-trace title="${esc(t('Turns the picture into filled shapes, sharp at any size (a painting, a drawing on paper)'))}">${esc(t('Trace into shapes'))}</button>
       <p class="hint">${esc(t('A picture of a diagram can become boxes, lines and text you can edit: Build from picture. Drag a corner to resize; it keeps its shape unless you hold Shift.'))}</p></section>`;
   } else if (link) {
@@ -1445,6 +1448,13 @@ function wirePanel() {
       paint(); panel(); return;
     }
     if (tg.closest('[data-trace]') && one) { void tracePic(one); return; }
+    const st = tg.closest<HTMLElement>('[data-sendthing]');
+    if (st && one) {
+      const p = page(), name = docName(docId()), tb = p.tables.find(x => x.id === one), pic = p.pics.find(x => x.id === one);
+      if (st.dataset.sendthing === 'table' && tb) sendTo(st, { kind: 'table', rows: tb.rows, name });
+      if (st.dataset.sendthing === 'pic' && pic) sendTo(st, { kind: 'picture', src: pic.src, name });
+      return;
+    }
     const arr = tg.closest<HTMLElement>('[data-arr]')?.dataset.arr;
     if (arr) {
       const ids = [...ui.sel], A = arrangeMod;
