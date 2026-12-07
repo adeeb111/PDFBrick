@@ -14,7 +14,7 @@ import { icons } from '../ui/icons';
 import { listBricks, saveBrick, deleteBrick, brickBounds } from '../draw/bricks';
 import { drawings } from '../draw/store';
 import { NET_KIT, kitPiece, kitClip } from '../draw/netkit';
-import { LINK_TYPES, LINK_GROUPS, linkType, usedTypes, type LinkType } from '../draw/linktypes';
+import { LINK_TYPES, LINK_GROUPS, linkType, usedTypes, PROTOCOLS, protoName, type LinkType } from '../draw/linktypes';
 import { toPrims, toSvg, linkRoute, cellRect, ROW_H, type Prim } from '../draw/display';
 import { uid, bbOf, type DPage, type DBox, type Shape, type DLink, type DTable } from '../draw/model';
 import {
@@ -23,6 +23,8 @@ import {
   allItems,
 } from '../draw/features';
 import { present } from './present';
+import * as arrangeMod from '../draw/arrange';
+import { myIcons, addIcons, removeIcon } from '../draw/my-icons';
 import { smooth, snapShape, portAt, distToPolyline, type Pt } from '../draw/geometry';
 import { withoutArt } from '../draw/pdf';
 import { commitDrawings } from '../draw/commit';
@@ -43,7 +45,7 @@ const SHAPE_NAME: Record<string, string> = {
   get box() { return t('Box'); }, get circle() { return t('Circle'); }, get router() { return t('Router'); },
   get server() { return t('Server'); }, get switch() { return t('Switch'); }, get cloud() { return t('Cloud'); },
 };
-type Tool = 'select' | 'lasso' | 'box' | 'circle' | 'router' | 'device' | 'text' | 'note' | 'table' | 'line' | 'wireless' | 'pen' | 'hl' | 'arrow' | 'erase' | 'stamp' | 'paint';
+type Tool = 'select' | 'lasso' | 'box' | 'circle' | 'router' | 'device' | 'text' | 'note' | 'table' | 'line' | 'wireless' | 'pen' | 'hl' | 'arrow' | 'erase' | 'stamp' | 'paint' | 'laser';
 export const TOOLS: { id: Tool; key: string; label: string; svg: string }[] = [
   { id: 'select', key: 'v', get label() { return t('Select'); }, svg: '<path d="m4 3 7 17 2-7 7-2z"/>' },
   { id: 'lasso', key: 'q', get label() { return t('Lasso'); }, svg: '<path d="M12 4c5 0 8 2.5 8 5.5S16 15 12 15s-8-2.5-8-5.5S7 4 12 4z" stroke-dasharray="3 2"/><path d="M6 13c-1 2 0 4 2 5"/>' },
@@ -60,6 +62,7 @@ export const TOOLS: { id: Tool; key: string; label: string; svg: string }[] = [
   { id: 'arrow', key: 'a', get label() { return t('Arrow pen'); }, svg: '<path d="M5 19 19 5M10 5h9v9"/>' },
   { id: 'erase', key: 'e', get label() { return t('Eraser'); }, svg: '<path d="m7 21-4-4L15 5l4 4L9 19"/><path d="M7 21h13"/>' },
   { id: 'stamp', key: 's', get label() { return t('Stamp'); }, svg: '<circle cx="12" cy="12" r="8"/><path d="M11 9h1.5v7"/>' },
+  { id: 'laser', key: 'w', get label() { return t('Laser pointer'); }, svg: '<circle cx="17" cy="7" r="2.5"/><path d="M4 20c4-1 7-4 11-11"/>' },
   { id: 'paint', key: 'f', get label() { return t('Format'); }, svg: '<rect x="4" y="3" width="14" height="6" rx="1.5"/><path d="M18 6h2v5h-8v3"/><rect x="10.5" y="14" width="3" height="7" rx="1"/>' },
 ];
 const COLORS = ['#1F5FD6', '#16181D', '#5B6270', '#E5484D', '#1E8E5A', '#B54708', '#6B47D6'];
@@ -68,6 +71,8 @@ const ui = {
   tool: 'select' as Tool, sel: new Set<string>(), color: '#1F5FD6', width: 2, elbow: true,
   showDrawing: true, showNotes: true, mode: 'editable' as 'editable' | 'flatten',
   fmt: null as Fmt | null, clip: null as Clip | null, clipText: '', pasteN: 0, lastMermaid: '', device: 'pc', lt: '',
+  /* a picture being marked: the next drag over it blacks out, pixelates or crops that part */
+  mark: null as { k: 'redact' | 'blur' | 'crop'; id: string } | null,
 };
 
 let root: HTMLElement;
@@ -170,6 +175,18 @@ export function mountDraw(el: HTMLElement) {
     if (b.dataset.tool) { setTool(b.dataset.tool as Tool); return; }
     const a = b.dataset.act;
     if (b.dataset.devall !== undefined) { const all = b.dataset.devall === '1', m = root.querySelector<HTMLElement>('.devmenu')!; m.innerHTML = deviceList(all); m.scrollTop = 0; m.querySelector<HTMLElement>(`[data-devall="${all ? '1' : ''}"]`)?.focus(); return; }
+    if (b.hasAttribute('data-myicon-add')) {
+      closeMenus();
+      void (async () => {
+      const { chooseFiles } = await import('../app/dom');
+      const files = await chooseFiles('.svg,.png,.jpg,.jpeg', true); if (!files.length) return;
+      const r = await addIcons(files);
+      toast(r.full ? t('This computer has no room for more icons. Remove some first.') : tn(r.added, 'Added {n} icon. It is under Your icons.', 'Added {n} icons. They are under Your icons.') + (r.unread ? ` ${tn(r.unread, '{n} could not be added (over 2 MB, or the list is full).', '{n} could not be added (over 2 MB, or the list is full).')}` : ''), r.full ? 'bad' : 'ok');
+      root.querySelectorAll('.devmenu').forEach(m => { m.innerHTML = deviceList(false); });
+      })();
+      return;
+    }
+    if (b.dataset.myiconDel) { removeIcon(b.dataset.myiconDel); root.querySelectorAll('.devmenu').forEach(m => { m.innerHTML = deviceList(false); }); return; }
     if (b.dataset.device) { closeMenus(); ui.device = b.dataset.device; refreshDeviceButton(); setTool('device'); return; }
     if (b.dataset.template) { closeMenus(); insertTemplate(b.dataset.template as TemplateId); return; }
     if (b.dataset.kit) { closeMenus(); insertKit(b.dataset.kit); return; }
@@ -296,6 +313,9 @@ function paint() {
     s += [[bb.left, bb.top], [bb.right, bb.top], [bb.left, bb.bottom], [bb.right, bb.bottom]]
       .map(([x, y], i) => `<rect class="handle" data-handle="${i}" x="${x - r}" y="${y - r}" width="${2 * r}" height="${2 * r}"/>`).join('');
   }
+  /* one line picked: a handle at each end, to drag that end onto another box */
+  const ln = ui.tool === 'select' && oneId ? p.links.find(l => l.id === oneId) : undefined;
+  if (ln) { const r = linkRoute(p, ln); if (r) { const R = 5 / state.zoom, [a, z] = [r.pts[0], r.pts[r.pts.length - 1]]; s += [[a, 'a'], [z, 'b']].map(([q, e]) => `<circle class="handle lend" data-lend="${e}" cx="${(q as Pt).x}" cy="${(q as Pt).y}" r="${R}"/>`).join(''); } }
   // a change somewhere else (another page or file, a panel field) leaves this page's picture as it is
   if (s === shown && svg.childElementCount) return;
   shown = s; svg.innerHTML = s;
@@ -304,6 +324,9 @@ let shown = '';
 
 // ---------------------------------------------------------------- pointer handling
 type Drag =
+  | { k: 'laser' }
+  | { k: 'lend'; id: string; end: 'a' | 'b'; el: SVGLineElement; from: Pt }
+  | { k: 'mark'; start: Pt; el: SVGRectElement }
   | { k: 'move'; start: Pt; orig: DPage; moved: boolean }
   | { k: 'resize'; id: string; corner: number; bb: { left: number; right: number; top: number; bottom: number }; pic: boolean }
   | { k: 'lasso'; pts: Pt[]; el: SVGPolygonElement }
@@ -314,6 +337,27 @@ type Drag =
 let drag: Drag | null = null;
 let penAt = -1e9;
 
+/* the laser pointer: a red trail that fades in a second and a half, for pointing at things while presenting or on a
+   call; never saved, never in the drawing */
+const LASER_MS = 1500;
+let trail: { x: number; y: number; t: number; gap?: boolean }[] = [], laserFrame = 0;
+function laser(pt: Pt, start: boolean) {
+  trail.push({ x: pt.x, y: pt.y, t: performance.now(), ...(start ? { gap: true } : {}) });
+  if (!laserFrame) laserFrame = requestAnimationFrame(laserTick);
+}
+function laserTick() {
+  laserFrame = 0;
+  const now = performance.now();
+  trail = trail.filter(q => now - q.t < LASER_MS);
+  let g = svg.querySelector<SVGGElement>('g.laser');
+  if (!g) { g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.setAttribute('class', 'laser'); g.setAttribute('pointer-events', 'none'); svg.append(g); }
+  let d = '';
+  trail.forEach((q, i) => { d += `${i === 0 || q.gap ? 'M' : 'L'}${q.x.toFixed(1)} ${q.y.toFixed(1)}`; });
+  const last = trail[trail.length - 1], fade = last ? 1 - (now - last.t) / LASER_MS : 0;
+  g.innerHTML = trail.length ? `<path d="${d}" fill="none" stroke="#E5484D" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity="${Math.max(0, fade).toFixed(2)}"/><circle cx="${last.x}" cy="${last.y}" r="5" fill="#E5484D" opacity="${Math.max(0, fade).toFixed(2)}"/>` : '';
+  if (trail.length) laserFrame = requestAnimationFrame(laserTick);
+}
+
 function toPage(e: PointerEvent | MouseEvent): Pt {
   const r = svg.getBoundingClientRect();
   return { x: ((e.clientX - r.left) / r.width) * pageW, y: ((e.clientY - r.top) / r.height) * pageH };
@@ -323,6 +367,8 @@ function hitBox(p: DPage, pt: Pt): DBox | undefined {
   return [...p.boxes].reverse().find(b => { const bb = bbOf(b); return pt.x >= bb.left - 3 && pt.x <= bb.right + 3 && pt.y >= bb.top - 3 && pt.y <= bb.bottom + 3; });
 }
 
+/* A pointer that has already gone (or a synthetic one) cannot be captured; drawing still works without it. */
+function captureOn(svg: SVGSVGElement, id: number): void { try { svg.setPointerCapture(id); } catch { /* not capturable */ } }
 function wirePointer() {
   // Keep focus where the tool put it (the text being typed), not on the canvas behind it.
   // (no text selection on the canvas; the canvas itself takes focus, so Tab and the arrows work after a click)
@@ -334,11 +380,23 @@ function wirePointer() {
     // Palm rejection: while a pen is in use, a resting hand or finger does not draw.
     if (e.pointerType === 'touch' && e.timeStamp - penAt < 1500) return;
     // The pen's eraser end, or its barrel button, erases.
-    if (e.pointerType === 'pen' && (e.button === 5 || (e.buttons & 32) !== 0)) { svg.setPointerCapture(e.pointerId); drag = { k: 'erase' }; eraseAt(toPage(e)); return; }
+    if (e.pointerType === 'pen' && (e.button === 5 || (e.buttons & 32) !== 0)) { captureOn(svg, e.pointerId); drag = { k: 'erase' }; eraseAt(toPage(e)); return; }
     if (e.button !== 0) return;
     const pt = toPage(e), p = page(), target = (e.target as Element).closest('[data-id], [data-handle]') as SVGElement | null;
-    svg.setPointerCapture(e.pointerId);
+    captureOn(svg, e.pointerId);
     const tl = ui.tool;
+    if (tl === 'select' && ui.mark) {
+      const el = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      el.setAttribute('class', `marquee mark-${ui.mark.k}`); svg.append(el);
+      drag = { k: 'mark', start: pt, el }; return;
+    }
+    const lend = (e.target as Element).closest('[data-lend]')?.getAttribute('data-lend') as 'a' | 'b' | null;
+    if (tl === 'select' && lend && ui.sel.size === 1) {
+      const id = [...ui.sel][0], c = e.target as SVGCircleElement, from = { x: Number(c.getAttribute('cx')), y: Number(c.getAttribute('cy')) };
+      const el = document.createElementNS('http://www.w3.org/2000/svg', 'line'); el.setAttribute('class', 'marquee');
+      for (const [k, v] of Object.entries({ x1: from.x, y1: from.y, x2: pt.x, y2: pt.y })) el.setAttribute(k, String(v));
+      svg.append(el); drag = { k: 'lend', id, end: lend, el, from }; return;
+    }
     if (tl === 'select') {
       const h = target?.getAttribute('data-handle');
       if (h != null) {
@@ -359,6 +417,7 @@ function wirePointer() {
       }
       paint(); panel(); return;
     }
+    if (tl === 'laser') { laser(pt, true); drag = { k: 'laser' }; return; }
     if (tl === 'lasso') {
       // a polygon whose point list grows by one per move: the outline is never rebuilt as a string
       const el = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
@@ -417,6 +476,9 @@ function wirePointer() {
   svg.addEventListener('pointermove', e => {
     if (!drag) return;
     const pt = toPage(e);
+    if (drag.k === 'laser') { laser(pt, false); return; }
+    if (drag.k === 'lend') { drag.el.setAttribute('x2', String(pt.x)); drag.el.setAttribute('y2', String(pt.y)); return; }
+    if (drag.k === 'mark') { const r = norm(drag.start, pt); for (const [k, v] of Object.entries({ x: r.x, y: r.y, width: r.w, height: r.h })) drag.el.setAttribute(k, String(v)); return; }
     if (drag.k === 'move') {
       const dx = pt.x - drag.start.x, dy = pt.y - drag.start.y;
       if (!drag.moved && Math.hypot(dx, dy) < 2) return;
@@ -465,10 +527,19 @@ function wirePointer() {
     }
   });
 
-  const end = (e: PointerEvent) => {
+  const end = async (e: PointerEvent) => {
     if (!drag) return;
     const d = drag; drag = null;
     const pt = toPage(e);
+    if (d.k === 'laser') return;
+    if (d.k === 'lend') {
+      /* the end dropped on another box joins that box (not the box at its other end) */
+      d.el.remove();
+      const p = page(), l = p.links.find(x => x.id === d.id), to = hitBox(p, pt);
+      if (l && to && to.id !== (d.end === 'a' ? l.b : l.a) && to.id !== (d.end === 'a' ? l.a : l.b)) change(q => { const x = q.links.find(y => y.id === d.id); if (!x) return; if (d.end === 'a') { x.a = to.id; delete x.ja; } else { x.b = to.id; delete x.jb; } });
+      paint(); panel(); return;
+    }
+    if (d.k === 'mark') { d.el.remove(); const m = ui.mark; ui.mark = null; if (m) await markPicture(m, norm(d.start, pt)); paint(); panel(); return; }
     if (d.k === 'move') { if (d.moved) { const dx = pt.x - d.start.x, dy = pt.y - d.start.y; change(q => Object.assign(q, movedCopy(q, dx, dy))); } else paint(); }
     else if (d.k === 'resize') {
       const live = livePage; livePage = null;
@@ -601,6 +672,7 @@ function deviceList(all: boolean) {
   const v = viewOf(state.prefs.view).name;
   // the switch only when the two lists differ (in the Everything view, or with every pack on, they are the same)
   return (viewHasFewer(state.prefs) ? `<div class="devscope" role="radiogroup" aria-label="${esc(t('Which icons'))}"><button role="radio" aria-checked="${!all}" tabindex="${all ? -1 : 0}" data-devall="">${esc(v)}</button><button role="radio" aria-checked="${all}" tabindex="${all ? 0 : -1}" data-devall="1">${esc(t('Everything'))}</button></div>` : '')
+    + `<p class="devgrp">${esc(t('Your icons'))}</p><div class="devgrid myicons">${myIcons().map(x => `<span class="myicon"><button role="menuitem" data-device="my:${esc(x.id)}" title="${esc(x.name)}"><img src="${x.src}" alt="" class="ico devico"><span>${esc(x.name)}</span></button><button class="myx" data-myicon-del="${esc(x.id)}" aria-label="${esc(t('Remove {name}', { name: x.name }))}" title="${esc(t('Remove {name}', { name: x.name }))}">×</button></span>`).join('')}<button role="menuitem" data-myicon-add title="${esc(t('SVG, PNG or JPG from this PC'))}"><svg class="ico devico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>${esc(t('Import…'))}</span></button></div>`
     + deviceGroups(state.prefs, all).map(([g, list]) => `<p class="devgrp">${g}</p><div class="devgrid">${list.map(([id, nm]) => `<button role="menuitem" data-device="${id}" title="${nm}">${glyph(id, 'ico devico')}<span>${nm}</span></button>`).join('')}</div>`).join('');
 }
 function deviceButton() {
@@ -609,9 +681,19 @@ function deviceButton() {
 }
 function refreshDeviceButton() {
   const b = root.querySelector<HTMLElement>('[data-act="menu-devices"]');
-  if (b) { b.querySelector('svg')!.outerHTML = glyph(ui.device); b.title = t('{device}: click the page to add one (P). Open the list for others.', { device: deviceName(ui.device) }); }
+  if (!b) return;
+  const mine = ui.device.startsWith('my:') ? myIcons().find(x => `my:${x.id}` === ui.device) : undefined;
+  const now = b.querySelector('svg, img.myic');
+  if (mine) { if (now) now.outerHTML = `<img class="ico myic" src="${mine.src}" alt="">`; }
+  else if (now) now.outerHTML = glyph(ui.device);
+  b.title = t('{device}: click the page to add one (P). Open the list for others.', { device: mine ? mine.name : deviceName(ui.device) });
 }
 function placeDevice(pt: Pt) {
+  /* one of your own icons: a picture in the drawing (so it shows anywhere the drawing goes) */
+  if (ui.device.startsWith('my:')) {
+    const ic = myIcons().find(x => `my:${x.id}` === ui.device); if (!ic) { toast(t('That icon is no longer in your icons.'), 'bad'); return; }
+    const pid = uid('DP:'); change(q => q.pics.push({ id: pid, x: pt.x - 20, y: pt.y - 20, w: 40, h: 40, src: ic.src })); select(pid); return;
+  }
   const id = uid('DB:'), name = deviceName(ui.device).split(' /')[0];
   change(q => q.boxes.push({ id, text: /^(Arrow|Two-way|Loop|Split|Merge|Packet|Dropped|Opposite)/.test(name) ? '' : name, shape: 'box', icon: ui.device, x: pt.x, y: pt.y, w: 40, h: 40, color: ui.color }));
   select(id);
@@ -988,7 +1070,32 @@ function onKey(e: KeyboardEvent) {
     (e.key.toLowerCase() === 'y' || e.shiftKey) ? drawings.redo(docId()) : drawings.undo(docId());
     return;
   }
+  /* Arrange (TopoDraw's keys): Ctrl+] front, Ctrl+[ back; Ctrl+2 lock, Ctrl+3 hide; Ctrl+Alt+2 unlock all, Ctrl+Alt+3
+     show all (by the key's place, so it works on every keyboard layout) */
+  if (mod && !typing && !e.altKey && e.key.toLowerCase() === 'a') {
+    /* everything on the page that is not locked or hidden */
+    e.preventDefault(); e.stopImmediatePropagation();
+    ui.sel = new Set(arrangeMod.everything(page())); paint(); panel(); return;
+  }
+  if (mod && !typing && !e.altKey && e.key.toLowerCase() === 'f') { e.preventDefault(); e.stopImmediatePropagation(); findBar(); return; }
+  if (mod && !typing) {
+    const A = arrangeMod;
+    const code = e.code;
+    if (code === 'BracketRight' || code === 'BracketLeft') { if (!ui.sel.size) return; e.preventDefault(); change(q => A.restack(q, new Set(ui.sel), code === 'BracketRight' ? 'front' : 'back')); return; }
+    if (code === 'Digit2' || code === 'Digit3') {
+      e.preventDefault();
+      const flag = code === 'Digit2' ? 'lock' : 'hide';
+      if (e.altKey) { change(q => A.setFlag(q, 'all', flag, false)); toast(flag === 'lock' ? t('Everything on the page is unlocked.') : t('Everything on the page is shown.')); return; }
+      if (!ui.sel.size) return;
+      change(q => A.setFlag(q, new Set(ui.sel), flag, true));
+      if (flag === 'hide') { ui.sel.clear(); toast(t('Hidden. Ctrl+Alt+3 shows everything again.')); }
+      return;
+    }
+  }
   if (typing || mod || e.altKey) return;
+  /* Shift+2 zooms to what is selected, Shift+1 shows the whole page (by the key's place); ? shows the keys */
+  if (e.shiftKey && (e.code === 'Digit1' || e.code === 'Digit2')) { e.preventDefault(); zoomTo(e.code === 'Digit2'); return; }
+  if (e.key === '?') { e.preventDefault(); keysSheet(); return; }
   if ((e.key === 'Delete' || e.key === 'Backspace') && ui.sel.size) { e.preventDefault(); deleteSelected(); return; }
   // Keyboard only: Tab picks the next item on the canvas, arrows move it (Shift: 10 at a time).
   const onCanvas = !!$('.drawstage', root)?.contains(document.activeElement);
@@ -1007,15 +1114,159 @@ function onKey(e: KeyboardEvent) {
     change(q => Object.assign(q, movedCopy(q, dx * k, dy * k)));
     return;
   }
-  if (e.key === 'Escape') { closeMenus(); ui.fmt = null; ui.sel.clear(); setTool('select'); paint(); panel(); return; }
+  if (e.key === 'Escape') { closeMenus(); ui.fmt = null; ui.mark = null; ui.sel.clear(); setTool('select'); paint(); panel(); return; }
   if (!mod && !typing && e.key.toLowerCase() === 'p') { e.preventDefault(); setTool('device'); return; }
+  if (!mod && !typing && e.key.toLowerCase() === 'o' && state.prefs.packNetwork === 'on') { e.preventDefault(); protocols(); return; }
   // a letter typed while a Draw menu is open is for the menu, not a tool change
   if (document.querySelector('.drawapp .menu:not([hidden]), .menu.open, [role="menu"]:not([hidden])')) return;
-  const t = TOOLS.find(x => x.key === e.key.toLowerCase());
+  const tool = TOOLS.find(x => x.key === e.key.toLowerCase());
   /* the radio link is the Network engineering pack's, like its button */
-  if (t && !(t.id === 'wireless' && state.prefs.packNetwork !== 'on')) { e.preventDefault(); setTool(t.id); }
+  if (tool && !(tool.id === 'wireless' && state.prefs.packNetwork !== 'on')) { e.preventDefault(); setTool(tool.id); }
   if (e.key === '[') ui.width = Math.max(1, ui.width - 1);
   if (e.key === ']') ui.width = Math.min(12, ui.width + 1);
+}
+
+const norm = (a: Pt, b: Pt) => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(b.x - a.x), h: Math.abs(b.y - a.y) });
+
+/** A part of a picture blacked out, pixelated (coarse blocks: nothing under them can be read back) or cropped to,
+ *  changed in the picture itself (Ctrl+Z gives the picture back). */
+async function markPicture(m: { k: 'redact' | 'blur' | 'crop'; id: string }, r: { x: number; y: number; w: number; h: number }) {
+  const pic = page().pics.find(x => x.id === m.id); if (!pic || pic.lock) return;
+  const x0 = Math.max(pic.x, r.x), y0 = Math.max(pic.y, r.y), x1 = Math.min(pic.x + pic.w, r.x + r.w), y1 = Math.min(pic.y + pic.h, r.y + r.h);
+  if (x1 - x0 < 2 || y1 - y0 < 2) { toast(t('Drag over the part of the picture.')); return; }
+  const img = new Image(); img.src = pic.src; await img.decode();
+  const sx = img.naturalWidth / pic.w, sy = img.naturalHeight / pic.h;
+  const R = { x: Math.round((x0 - pic.x) * sx), y: Math.round((y0 - pic.y) * sy), w: Math.round((x1 - x0) * sx), h: Math.round((y1 - y0) * sy) };
+  const c = document.createElement('canvas'), g = c.getContext('2d')!;
+  if (m.k === 'crop') { c.width = R.w; c.height = R.h; g.drawImage(img, R.x, R.y, R.w, R.h, 0, 0, R.w, R.h); }
+  else {
+    c.width = img.naturalWidth; c.height = img.naturalHeight; g.drawImage(img, 0, 0);
+    if (m.k === 'redact') { g.fillStyle = '#000'; g.fillRect(R.x, R.y, R.w, R.h); }
+    else {
+      /* coarse blocks, each one colour: the words or face under them are gone, not hidden */
+      const b = Math.max(8, Math.round(Math.min(R.w, R.h) / 6)), d = g.getImageData(R.x, R.y, R.w, R.h);
+      for (let y = 0; y < R.h; y += b) for (let x = 0; x < R.w; x += b) {
+        let rr = 0, gg = 0, bb = 0, n = 0;
+        for (let yy = y; yy < Math.min(y + b, R.h); yy++) for (let xx = x; xx < Math.min(x + b, R.w); xx++) { const i = (yy * R.w + xx) * 4; rr += d.data[i]; gg += d.data[i + 1]; bb += d.data[i + 2]; n++; }
+        g.fillStyle = `rgb(${rr / n | 0},${gg / n | 0},${bb / n | 0})`; g.fillRect(R.x + x, R.y + y, Math.min(b, R.w - x), Math.min(b, R.h - y));
+      }
+    }
+  }
+  const src = /^data:image\/jpeg/.test(pic.src) ? c.toDataURL('image/jpeg', 0.92) : c.toDataURL('image/png');
+  change(q => { const p2 = q.pics.find(x => x.id === m.id); if (!p2) return; p2.src = src; if (m.k === 'crop') Object.assign(p2, { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }); });
+  toast(m.k === 'redact' ? t('Blacked out in the picture itself. Ctrl+Z gives it back.') : m.k === 'blur' ? t('Pixelated in the picture itself. Ctrl+Z gives it back.') : t('Cropped. Ctrl+Z gives the whole picture back.'));
+}
+
+/** Protocols between picked devices (TopoDraw's key O): one curved line per protocol, its name on it; dotted when both
+ *  ends run it, dashed when only one does, red when down. Picking the same two again shows what they have. */
+function protocols() {
+  const p = page(), ids = [...ui.sel].filter(id => p.boxes.some(b => b.id === id));
+  if (ids.length < 2) { toast(t('Pick the two ends first (click one, Shift-click the other), then O for protocols.')); return; }
+  const name = (id: string) => (p.boxes.find(b => b.id === id)?.text || t('Box')).split('\n')[0].slice(0, 30);
+  const between = (q: DPage, a: string, b: string) => q.links.filter(l => l.proto && ((l.a === a && l.b === b) || (l.a === b && l.b === a)));
+  const two = ids.length === 2, have = two ? between(p, ids[0], ids[1]) : [];
+  const wrap = document.createElement('div'); wrap.className = 'dialog-wrap';
+  wrap.innerHTML = `<form class="dialog protodlg" role="dialog" aria-modal="true" aria-labelledby="proto-h"><h2 id="proto-h">${esc(two ? t('Protocols between {a} and {b}', { a: name(ids[0]), b: name(ids[1]) }) : tn(ids.length, 'Protocols between the {n} picked', 'Protocols between the {n} picked'))}</h2>
+    <div class="protogrid">${PROTOCOLS.map(([k, n, c]) => `<label><input type="checkbox" name="p" value="${k}"${have.some(l => l.proto === k) ? ' checked' : ''}><i style="border-bottom:2px dotted ${c}"></i>${esc(n)}</label>`).join('')}</div>
+    ${two ? `<label class="frow">${esc(t('Runs on'))} <select name="end"><option value="">${esc(t('Both ends'))}</option><option value="a">${esc(t('Only {name}', { name: name(ids[0]) }))}</option><option value="b">${esc(t('Only {name}', { name: name(ids[1]) }))}</option></select></label>` : `<label class="frow">${esc(t('Between'))} <select name="how"><option value="chain">${esc(t('Each and the next'))}</option><option value="all">${esc(t('Every pair'))}</option></select></label>`}
+    <label class="layer"><input type="checkbox" name="down"${have.some(l => l.pdown) ? ' checked' : ''}> ${esc(t('Down'))}</label>
+    <div class="row"><span class="grow"></span><button type="button" class="secondary press" data-x>${esc(t('Cancel'))}</button><button class="primary press">${esc(t('Done'))}</button></div></form>`;
+  document.body.append(wrap);
+  const form = wrap.querySelector('form')!;
+  const close = () => { wrap.remove(); removeEventListener('keydown', key, true); };
+  const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
+  addEventListener('keydown', key, true);
+  form.querySelector('[data-x]')!.addEventListener('click', close);
+  form.onsubmit = e => {
+    e.preventDefault();
+    const on = new Set([...form.querySelectorAll<HTMLInputElement>('[name="p"]:checked')].map(x => x.value));
+    const end = (form.elements.namedItem('end') as HTMLSelectElement | null)?.value ?? '', how = (form.elements.namedItem('how') as HTMLSelectElement | null)?.value ?? 'chain';
+    const down = (form.elements.namedItem('down') as HTMLInputElement).checked;
+    const pairs: [string, string][] = [];
+    if (two || how === 'chain') for (let i = 0; i + 1 < ids.length; i++) pairs.push([ids[i], ids[i + 1]]);
+    else for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) pairs.push([ids[i], ids[j]]);
+    change(q => {
+      for (const [a, b] of pairs) {
+        const now = between(q, a, b);
+        q.links = q.links.filter(l => !(now.includes(l) && !on.has(l.proto!)));
+        for (const k of on) {
+          let l = now.find(x => x.proto === k);
+          if (!l) { l = { id: uid('DL:'), a, b, proto: k }; q.links.push(l); }
+          const pend = end === 'a' ? (l.a === a ? 'a' : 'b') : end === 'b' ? (l.b === b ? 'b' : 'a') : undefined;
+          if (pend) l.pend = pend; else delete l.pend;
+          if (down) l.pdown = true; else delete l.pdown;
+          l.label = `${protoName(k)}${pend ? ` · ${t('only on {name}', { name: name(pend === 'a' ? l.a : l.b) })}` : ''}${down ? ` · ${t('down')}` : ''}`;
+        }
+      }
+    });
+    close(); paint(); panel();
+  };
+  form.querySelector<HTMLInputElement>('input')!.focus();
+}
+
+/** Zooms so what is selected fills the canvas (`sel`), or so the whole page shows. */
+async function zoomTo(sel: boolean) {
+  const stage = $('.drawstage', root); if (!stage) return;
+  const p = page();
+  let bb: [number, number, number, number] = [0, 0, pageW, pageH];
+  if (sel) {
+    const all = [...ui.sel].map(id => arrangeMod.boundsOf(p, id)).filter((x): x is [number, number, number, number] => !!x);
+    if (!all.length) { toast(t('Select something first: Shift+2 zooms to it, Shift+1 shows the whole page.')); return; }
+    bb = [Math.min(...all.map(x => x[0])), Math.min(...all.map(x => x[1])), Math.max(...all.map(x => x[2])), Math.max(...all.map(x => x[3]))];
+  }
+  const w = Math.max(40, bb[2] - bb[0]), h = Math.max(40, bb[3] - bb[1]);
+  state.zoom = Math.min(4, Math.max(0.25, Math.round(Math.min(stage.clientWidth * 0.85 / (w * PT), stage.clientHeight * 0.85 / (h * PT)) * 100) / 100));
+  await loadBackground(); paint();
+  const f = PT * state.zoom, pg = $('.drawpage', root)!;
+  stage.scrollTo({ left: pg.offsetLeft + ((bb[0] + bb[2]) / 2) * f - stage.clientWidth / 2, top: pg.offsetTop + ((bb[1] + bb[3]) / 2) * f - stage.clientHeight / 2 });
+  refresh('status');
+}
+
+/** Find in the drawing: names, texts, notes, line words and table cells on every page; each hit picked and shown. */
+function findBar() {
+  $('.drawfind', root)?.remove();
+  const bar = document.createElement('form');
+  bar.className = 'drawfind';
+  bar.innerHTML = `<input type="search" aria-label="${esc(t('Find in the drawing'))}" placeholder="${esc(t('Find in the drawing'))}"><span class="hint" role="status"></span><button type="button" class="rb press" data-x aria-label="${esc(t('Close'))}">${icons.close ?? '×'}</button>`;
+  $('.drawstage', root)!.prepend(bar);
+  const input = bar.querySelector('input')!, said = bar.querySelector<HTMLElement>('[role="status"]')!;
+  let hits: { page: number; id: string }[] = [], at = -1;
+  const words = (x: { text?: string; label?: string; rows?: string[][]; props?: Record<string, string> }) => [x.text ?? '', x.label ?? '', ...(x.rows ?? []).flat(), ...Object.values(x.props ?? {})].join(' ').toLowerCase();
+  const run = () => {
+    const q = input.value.trim().toLowerCase(); hits = []; at = -1;
+    if (!q) { said.textContent = ''; return; }
+    for (const [i, pg] of drawings.allPages(docId())) for (const x of [...pg.boxes, ...pg.texts, ...pg.notes, ...pg.links, ...pg.tables]) if (words(x as never).includes(q)) hits.push({ page: i, id: x.id });
+    said.textContent = hits.length ? tn(hits.length, '{n} found', '{n} found') : t('Not found');
+  };
+  input.oninput = run;
+  bar.onsubmit = async e => {
+    e.preventDefault(); if (!hits.length) return;
+    at = (at + 1) % hits.length;
+    const h = hits[at];
+    if (h.page !== pageIndex()) { state.currentPage = h.page; refresh('doc'); await new Promise(r => setTimeout(r, 120)); }
+    ui.sel = new Set([h.id]); paint(); panel(); void zoomTo(true);
+    said.textContent = t('{at} of {n}', { at: at + 1, n: hits.length });
+  };
+  bar.querySelector('[data-x]')!.addEventListener('click', () => bar.remove());
+  bar.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); bar.remove(); $('.drawstage', root)?.focus(); } });
+  input.focus();
+}
+
+/** The keys, on one sheet (?). */
+function keysSheet() {
+  const row = (k: string, what: string) => `<tr><th><kbd>${esc(k)}</kbd></th><td>${esc(what)}</td></tr>`;
+  const wrap = document.createElement('div'); wrap.className = 'dialog-wrap';
+  wrap.innerHTML = `<div class="dialog keysdlg" role="dialog" aria-modal="true" aria-label="${esc(t('Keys'))}"><h2>${esc(t('Keys'))}</h2><div class="keycols">
+    <table><caption>${esc(t('Tools'))}</caption>${TOOLS.map(x => row(x.key.toUpperCase(), x.label)).join('')}${row('P', t('Device or icon'))}</table>
+    <table><caption>${esc(t('Working'))}</caption>${row('Ctrl+A', t('Select everything'))}${row(t('Arrow keys'), t('Nudge (Shift: more)'))}${row('Ctrl+C / X / V', t('Copy, cut, paste'))}${row('Ctrl+Z / Y', t('Undo, redo'))}${row('Delete', t('Remove the selection'))}${row('[ / ]', t('Thinner, thicker pen'))}${row('Tab', t('Next item'))}${row('Esc', t('Stop, pick nothing'))}</table>
+    <table><caption>${esc(t('Arrange and find'))}</caption>${row('Ctrl+] / Ctrl+[', t('Bring to front, send to back'))}${row('Ctrl+2 / Ctrl+3', t('Lock, hide'))}${row('Ctrl+Alt+2 / 3', t('Unlock all, show all'))}${row('Ctrl+F', t('Find in the drawing'))}${row('Shift+2', t('Zoom to the selection'))}${row('Shift+1', t('Show the whole page'))}${row('?', t('These keys'))}</table>
+  </div><div class="row"><span class="grow"></span><button class="secondary press" data-x>${esc(t('Close'))}</button></div></div>`;
+  document.body.append(wrap);
+  const close = () => { wrap.remove(); removeEventListener('keydown', key, true); };
+  const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
+  addEventListener('keydown', key, true);
+  wrap.addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-x]') || e.target === wrap) close(); });
+  wrap.querySelector<HTMLElement>('[data-x]')!.focus();
 }
 
 function deleteSelected() {
@@ -1086,6 +1337,8 @@ function panel() {
       <p class="hint">${esc(t('Double-click a cell to type; Tab moves to the next one. Paste cells from Excel to make a table (up to 200 rows and 30 columns). {w} × {h} pt.', { w: Math.round(s.w), h: Math.round(s.h) }))}</p></section>`;
   } else if (pic) {
     props = `<section><h2>${esc(t('Picture'))}</h2>${lockRow(pic.lock)}
+      <div class="arrrow">${(['redact', 'blur', 'crop'] as const).map(k => `<button class="secondary press" data-mark="${k}" aria-pressed="${ui.mark?.k === k}">${esc(k === 'redact' ? t('Black out') : k === 'blur' ? t('Blur') : t('Crop'))}</button>`).join('')}</div>
+      ${ui.mark ? `<p class="hint">${esc(t('Drag over the part of the picture. Esc stops.'))}</p>` : ''}
       <button class="secondary press" data-compute title="${esc(t('Reads the boxes, lines and text in this picture and lays editable ones over it'))}">${esc(t('Build from picture'))}</button>
       <p class="hint">${esc(t('A picture of a diagram can become boxes, lines and text you can edit: Build from picture. Drag a corner to resize; it keeps its shape unless you hold Shift.'))}</p></section>`;
   } else if (link) {
@@ -1109,7 +1362,16 @@ function panel() {
   }
   const dirty = drawings.isDirty(docId());
   const hasArt = [...drawings.allPages(docId()).values()].some(p => allItems(p).length > 0);
-  el.innerHTML = `${props}
+  /* Arrange: one row of small icons, the keys in each tooltip */
+  const I = (d: string) => `<svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+  const ab = (id: string, label: string, keys: string, d: string) => `<button class="iconbtn press" data-arr="${id}" title="${esc(keys ? `${label} (${keys})` : label)}" aria-label="${esc(label)}">${I(d)}</button>`;
+  const hiddenN = arrangeMod.hiddenCount(p), n = ui.sel.size;
+  const arrange = n || hiddenN ? `<section class="arrange"><h2>${esc(t('Arrange'))}</h2>
+    ${n ? `<div class="arrrow">${ab('front', t('Bring to front'), 'Ctrl+]', '<rect x="8" y="8" width="12" height="12" rx="1"/><path d="M4 16V4h12"/>')}${ab('back', t('Send to back'), 'Ctrl+[', '<rect x="4" y="4" width="12" height="12" rx="1"/><path d="M20 8v12H8"/>')}${ab('lock', t('Lock'), 'Ctrl+2', '<rect x="5" y="11" width="14" height="9" rx="1"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>')}${ab('hide', t('Hide'), 'Ctrl+3', '<path d="M3 3l18 18M10.6 6.1A9 9 0 0 1 21 12a13 13 0 0 1-2.2 2.9M6.6 6.6A13 13 0 0 0 3 12s3.5 6 9 6a8.7 8.7 0 0 0 4-.9"/>')}</div>` : ''}
+    ${n > 1 ? `<div class="arrrow">${ab('left', t('Align left'), '', '<path d="M4 3v18M8 7h10M8 12h6M8 17h12"/>')}${ab('centre', t('Align centres'), '', '<path d="M12 3v18M6 7h12M8 12h8M5 17h14"/>')}${ab('right', t('Align right'), '', '<path d="M20 3v18M6 7h10M10 12h6M4 17h12"/>')}${ab('top', t('Align tops'), '', '<path d="M3 4h18M7 8v10M12 8v6M17 8v12"/>')}${ab('middle', t('Align middles'), '', '<path d="M3 12h18M7 6v12M12 8v8M17 5v14"/>')}${ab('bottom', t('Align bottoms'), '', '<path d="M3 20h18M7 6v10M12 10v6M17 4v12"/>')}</div>` : ''}
+    ${n > 2 ? `<div class="arrrow">${ab('spacex', t('Space evenly across'), '', '<path d="M4 4v16M20 4v16"/><rect x="9" y="8" width="6" height="8" rx="1"/>')}${ab('spacey', t('Space evenly down'), '', '<path d="M4 4h16M4 20h16"/><rect x="8" y="9" width="8" height="6" rx="1"/>')}</div>` : ''}
+    ${hiddenN ? `<button class="lnk" data-arr="showall">${esc(tn(hiddenN, 'Show the hidden item (Ctrl+Alt+3)', 'Show the {n} hidden items (Ctrl+Alt+3)'))}</button>` : ''}</section>` : '';
+  el.innerHTML = `${props}${arrange}
     <section><h2>${esc(t('Layers'))}</h2>
       <label class="layer"><input type="checkbox" data-layer="drawing" ${ui.showDrawing ? 'checked' : ''}> ${esc(t('Drawing'))}</label>
       <label class="layer"><input type="checkbox" data-layer="notes" ${ui.showNotes ? 'checked' : ''}> ${esc(t('Notes'))}</label>
@@ -1125,6 +1387,19 @@ function wirePanel() {
   el.addEventListener('click', e => {
     const tg = e.target as HTMLElement;
     const one = ui.sel.size === 1 ? [...ui.sel][0] : null;
+    const mk = tg.closest<HTMLElement>('[data-mark]')?.dataset.mark as 'redact' | 'blur' | 'crop' | undefined;
+    if (mk && one) { ui.mark = ui.mark?.k === mk ? null : { k: mk, id: one }; panel(); return; }
+    const arr = tg.closest<HTMLElement>('[data-arr]')?.dataset.arr;
+    if (arr) {
+      const ids = [...ui.sel], A = arrangeMod;
+      if (arr === 'front' || arr === 'back') change(q => A.restack(q, new Set(ids), arr));
+      else if (arr === 'lock') change(q => A.setFlag(q, new Set(ids), 'lock', !A.allFlagged(q, ids, 'lock')));
+      else if (arr === 'hide') { change(q => A.setFlag(q, new Set(ids), 'hide', true)); ui.sel.clear(); }
+      else if (arr === 'showall') change(q => A.setFlag(q, 'all', 'hide', false));
+      else if (arr === 'spacex' || arr === 'spacey') change(q => A.spaceEvenly(q, ids, arr === 'spacex' ? 'x' : 'y'));
+      else change(q => A.align(q, ids, arr as Parameters<typeof A.align>[2]));
+      paint(); panel(); return;
+    }
     const c = tg.closest<HTMLElement>('[data-color]')?.dataset.color;
     if (c) {
       ui.color = c;

@@ -2,7 +2,7 @@
 // lasso, format painter, templates, exports and drawing text for search. Ported from TopoDraw
 // 2.9.2 including the DR292 review fixes (locked items are skipped, tables are bounded, etc.).
 import { uid, bbOf, parseTsv, type DPage, type DBox, type DText, type DTable, type DPic, type DInk, type DLink, type Shape } from './model';
-import { toPrims, toSvg, ROW_H, type Prim } from './display';
+import { toPrims, toSvg, ROW_H, withoutHidden, type Prim } from './display';
 import { type Pt } from './geometry';
 import { styled } from './linktypes';
 import { GLYPH, GFILL, GHOLE, GTOP } from './glyphs';
@@ -464,6 +464,7 @@ const xmlEsc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').rep
 
 /** draw.io (diagrams.net) file. Works for pages with only pictures or areas too (DR292). */
 export function exportDrawio(p: DPage, opts: { notes: boolean; drawing: boolean }, name = 'PDFBrick drawing'): string {
+  p = withoutHidden(p);
   const on = (l?: string) => (l === 'notes' ? opts.notes : opts.drawing);
   const cells: string[] = [];
   const shapeStyle: Record<string, string> = { box: 'rounded=1;', circle: 'ellipse;', router: 'rounded=1;arcSize=40;', server: 'shape=process;', switch: 'shape=process;', cloud: 'ellipse;shape=cloud;', stamp: 'ellipse;', diamond: 'rhombus;', slant: 'shape=parallelogram;perimeter=parallelogramPerimeter;' };

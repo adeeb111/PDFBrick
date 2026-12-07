@@ -7479,5 +7479,74 @@
   "{n} problem|{n} problems": {
     "one": "{n}টি সমস্যা",
     "other": "{n}টি সমস্যা"
+  },
+  "Added {n} icon. It is under Your icons.|Added {n} icons. They are under Your icons.": {
+    "one": "{n}টি আইকন যোগ হয়েছে। এটি আপনার আইকনে আছে।",
+    "other": "{n}টি আইকন যোগ হয়েছে। এগুলো আপনার আইকনে আছে।"
+  },
+  "Align bottoms": "নিচের প্রান্ত মেলান",
+  "Align centres": "কেন্দ্র মেলান",
+  "Align middles": "মাঝখান মেলান",
+  "Align tops": "উপরের প্রান্ত মেলান",
+  "Arrange and find": "সাজানো ও খোঁজা",
+  "Blacked out in the picture itself. Ctrl+Z gives it back.": "ছবির ভেতরেই কালো করা হয়েছে। Ctrl+Z ফিরিয়ে আনে।",
+  "Both ends": "দুই প্রান্ত",
+  "Bring to front, send to back": "সামনে আনুন, পেছনে পাঠান",
+  "Copy, cut, paste": "কপি, কাট, পেস্ট",
+  "Cropped. Ctrl+Z gives the whole picture back.": "ক্রপ হয়েছে। Ctrl+Z পুরো ছবি ফিরিয়ে আনে।",
+  "Device or icon": "ডিভাইস বা আইকন",
+  "Down": "বন্ধ",
+  "Drag over the part of the picture.": "ছবির অংশটির ওপর দিয়ে টানুন।",
+  "Drag over the part of the picture. Esc stops.": "ছবির অংশটির ওপর দিয়ে টানুন। Esc থামায়।",
+  "Each and the next": "প্রতিটি ও পরেরটি",
+  "Every pair": "প্রতিটি জোড়া",
+  "Everything on the page is shown.": "পাতার সবকিছু দেখানো হচ্ছে।",
+  "Everything on the page is unlocked.": "পাতার সবকিছু আনলক করা হয়েছে।",
+  "Find in the drawing": "আঁকায় খুঁজুন",
+  "Hidden. Ctrl+Alt+3 shows everything again.": "লুকানো হয়েছে। Ctrl+Alt+3 আবার সব দেখায়।",
+  "Import…": "আমদানি…",
+  "Keys": "কী",
+  "Laser pointer": "লেজার পয়েন্টার",
+  "Lock, hide": "লক, লুকান",
+  "Not found": "পাওয়া যায়নি",
+  "Nudge (Shift: more)": "সামান্য সরান (Shift: বেশি)",
+  "Only {name}": "শুধু {name}",
+  "Pick the two ends first (click one, Shift-click the other), then O for protocols.": "আগে দুই প্রান্ত বাছুন (একটিতে ক্লিক, অন্যটিতে Shift-ক্লিক), তারপর প্রোটোকলের জন্য O।",
+  "Pixelated in the picture itself. Ctrl+Z gives it back.": "ছবির ভেতরেই পিক্সেল করা হয়েছে। Ctrl+Z ফিরিয়ে আনে।",
+  "Protocols between the {n} picked|Protocols between the {n} picked": {
+    "one": "বাছাই করা {n}টির মধ্যে প্রোটোকল",
+    "other": "বাছাই করা {n}টির মধ্যে প্রোটোকল"
+  },
+  "Protocols between {a} and {b}": "{a} ও {b}-এর মধ্যে প্রোটোকল",
+  "Remove the selection": "বাছাই করা অংশ সরান",
+  "Runs on": "চলে",
+  "SVG, PNG or JPG from this PC": "এই পিসি থেকে SVG, PNG বা JPG",
+  "Select everything": "সব বাছুন",
+  "Select something first: Shift+2 zooms to it, Shift+1 shows the whole page.": "আগে কিছু বাছুন: Shift+2 সেটিতে জুম করে, Shift+1 পুরো পাতা দেখায়।",
+  "Show the hidden item (Ctrl+Alt+3)|Show the {n} hidden items (Ctrl+Alt+3)": {
+    "one": "লুকানো আইটেমটি দেখান (Ctrl+Alt+3)",
+    "other": "লুকানো {n}টি আইটেম দেখান (Ctrl+Alt+3)"
+  },
+  "Show the whole page": "পুরো পাতা দেখান",
+  "Stop, pick nothing": "থামুন, কিছুই বাছবেন না",
+  "That icon is no longer in your icons.": "সেই আইকনটি আর আপনার আইকনে নেই।",
+  "These keys": "এই কী-গুলো",
+  "Thinner, thicker pen": "পাতলা, মোটা কলম",
+  "This computer has no room for more icons. Remove some first.": "এই কম্পিউটারে আর আইকনের জায়গা নেই। আগে কিছু সরান।",
+  "Undo, redo": "আগের অবস্থায়, আবার করুন",
+  "Unlock all, show all": "সব আনলক, সব দেখান",
+  "Working": "চালু",
+  "Your icons": "আপনার আইকন",
+  "Zoom to the selection": "বাছাই করা অংশে জুম",
+  "down": "বন্ধ",
+  "only on {name}": "শুধু {name}-এ",
+  "{at} of {n}": "{n}-এর মধ্যে {at}",
+  "{n} could not be added (over 2 MB, or the list is full).|{n} could not be added (over 2 MB, or the list is full).": {
+    "one": "{n}টি যোগ করা যায়নি (২ MB-এর বেশি, বা তালিকা ভরা)।",
+    "other": "{n}টি যোগ করা যায়নি (২ MB-এর বেশি, বা তালিকা ভরা)।"
+  },
+  "{n} found|{n} found": {
+    "one": "{n}টি পাওয়া গেছে",
+    "other": "{n}টি পাওয়া গেছে"
   }
 }

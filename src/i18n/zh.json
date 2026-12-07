@@ -7010,5 +7010,69 @@
   },
   "{n} problem|{n} problems": {
     "other": "{n} 个问题"
+  },
+  "Added {n} icon. It is under Your icons.|Added {n} icons. They are under Your icons.": {
+    "other": "已添加 {n} 个图标，在“你的图标”中。"
+  },
+  "Align bottoms": "底部对齐",
+  "Align centres": "水平居中对齐",
+  "Align middles": "垂直居中对齐",
+  "Align tops": "顶部对齐",
+  "Arrange and find": "排列和查找",
+  "Blacked out in the picture itself. Ctrl+Z gives it back.": "已在图片本身中涂黑。Ctrl+Z 可还原。",
+  "Both ends": "两端",
+  "Bring to front, send to back": "置于顶层、置于底层",
+  "Copy, cut, paste": "复制、剪切、粘贴",
+  "Cropped. Ctrl+Z gives the whole picture back.": "已裁剪。Ctrl+Z 可恢复整张图片。",
+  "Device or icon": "设备或图标",
+  "Down": "中断",
+  "Drag over the part of the picture.": "在图片的这部分上拖动。",
+  "Drag over the part of the picture. Esc stops.": "在图片的这部分上拖动。按 Esc 停止。",
+  "Each and the next": "每个与下一个",
+  "Every pair": "每一对",
+  "Everything on the page is shown.": "页面上的所有内容都已显示。",
+  "Everything on the page is unlocked.": "页面上的所有内容都已解锁。",
+  "Find in the drawing": "在绘图中查找",
+  "Hidden. Ctrl+Alt+3 shows everything again.": "已隐藏。Ctrl+Alt+3 重新显示全部。",
+  "Import…": "导入…",
+  "Keys": "按键",
+  "Laser pointer": "激光笔",
+  "Lock, hide": "锁定、隐藏",
+  "Not found": "未找到",
+  "Nudge (Shift: more)": "微移（Shift：更多）",
+  "Only {name}": "仅 {name}",
+  "Pick the two ends first (click one, Shift-click the other), then O for protocols.": "先选两端（单击一个，Shift+单击另一个），再按 O 设置协议。",
+  "Pixelated in the picture itself. Ctrl+Z gives it back.": "已在图片本身中打码。Ctrl+Z 可还原。",
+  "Protocols between the {n} picked|Protocols between the {n} picked": {
+    "other": "所选 {n} 个之间的协议"
+  },
+  "Protocols between {a} and {b}": "{a} 与 {b} 之间的协议",
+  "Remove the selection": "删除所选内容",
+  "Runs on": "运行于",
+  "SVG, PNG or JPG from this PC": "来自本电脑的 SVG、PNG 或 JPG",
+  "Select everything": "全选",
+  "Select something first: Shift+2 zooms to it, Shift+1 shows the whole page.": "请先选择内容：Shift+2 缩放到所选，Shift+1 显示整页。",
+  "Show the hidden item (Ctrl+Alt+3)|Show the {n} hidden items (Ctrl+Alt+3)": {
+    "other": "显示 {n} 个隐藏项（Ctrl+Alt+3）"
+  },
+  "Show the whole page": "显示整页",
+  "Stop, pick nothing": "停止，取消选择",
+  "That icon is no longer in your icons.": "该图标已不在你的图标中。",
+  "These keys": "这些按键",
+  "Thinner, thicker pen": "笔更细、更粗",
+  "This computer has no room for more icons. Remove some first.": "这台电脑放不下更多图标了，请先删除一些。",
+  "Undo, redo": "撤销、重做",
+  "Unlock all, show all": "全部解锁、全部显示",
+  "Working": "正常",
+  "Your icons": "你的图标",
+  "Zoom to the selection": "缩放到所选内容",
+  "down": "中断",
+  "only on {name}": "仅在 {name} 上",
+  "{at} of {n}": "第 {at} 个，共 {n} 个",
+  "{n} could not be added (over 2 MB, or the list is full).|{n} could not be added (over 2 MB, or the list is full).": {
+    "other": "有 {n} 个无法添加（超过 2 MB，或列表已满）。"
+  },
+  "{n} found|{n} found": {
+    "other": "找到 {n} 个"
   }
 }
