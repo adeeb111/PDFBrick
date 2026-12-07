@@ -7915,5 +7915,38 @@
     "one": "{n} test de ce fichier échoue",
     "many": "{n} tests de ce fichier échouent",
     "other": "{n} tests de ce fichier échouent"
+  },
+  "Across files": "Entre fichiers",
+  "In {n} of {all} files": "Dans {n} fichiers sur {all}",
+  "Inside each file": "Dans chaque fichier",
+  "Its sheet is gone": "Sa feuille n'existe plus",
+  "Its workbook has a newer value": "Son classeur a une valeur plus récente",
+  "Left out": "Absent",
+  "Linked values and charts": "Valeurs et graphiques liés",
+  "Not in:": "Absent de :",
+  "Open the documents that belong together (a contract, its proposal, the slides about it) to see where they disagree.": "Ouvrez les documents qui vont ensemble (un contrat, sa proposition, la présentation) pour voir où ils divergent.",
+  "Say different things": "Disent des choses différentes",
+  "The files agree": "Les fichiers concordent",
+  "Two values in one file": "Deux valeurs dans un fichier",
+  "Values, totals, dates and references were compared. Charts are compared through their links to a workbook.": "Valeurs, totaux, dates et renvois ont été comparés. Les graphiques le sont par leurs liens vers un classeur.",
+  "{n} could not be read|{n} could not be read": {
+    "one": "{n} illisible",
+    "many": "{n} illisibles",
+    "other": "{n} illisibles"
+  },
+  "{n} file differs|{n} files differ": {
+    "one": "{n} fichier diffère",
+    "many": "{n} fichiers diffèrent",
+    "other": "{n} fichiers diffèrent"
+  },
+  "{n} file read together|{n} files read together": {
+    "one": "{n} fichier lu",
+    "many": "{n} fichiers lus ensemble",
+    "other": "{n} fichiers lus ensemble"
+  },
+  "{n} problem|{n} problems": {
+    "one": "{n} problème",
+    "many": "{n} problèmes",
+    "other": "{n} problèmes"
   }
 }

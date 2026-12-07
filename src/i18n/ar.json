@@ -9310,5 +9310,50 @@
     "few": "تفشل {n} اختبارات في هذا الملف",
     "many": "يفشل {n} اختبارًا في هذا الملف",
     "other": "يفشل {n} اختبار في هذا الملف"
+  },
+  "Across files": "عبر الملفات",
+  "In {n} of {all} files": "في {n} من {all} ملفات",
+  "Inside each file": "داخل كل ملف",
+  "Its sheet is gone": "ورقته لم تعد موجودة",
+  "Its workbook has a newer value": "في مصنفه قيمة أحدث",
+  "Left out": "غير مذكور",
+  "Linked values and charts": "القيم والرسوم البيانية المرتبطة",
+  "Not in:": "غير موجود في:",
+  "Open the documents that belong together (a contract, its proposal, the slides about it) to see where they disagree.": "افتح المستندات المترابطة (عقد ومقترحه والشرائح عنه) لترى أين تختلف.",
+  "Say different things": "تقول أشياء مختلفة",
+  "The files agree": "الملفات متفقة",
+  "Two values in one file": "قيمتان في ملف واحد",
+  "Values, totals, dates and references were compared. Charts are compared through their links to a workbook.": "قورنت القيم والمجاميع والتواريخ والإحالات. وتُقارن الرسوم البيانية عبر روابطها بمصنف.",
+  "{n} could not be read|{n} could not be read": {
+    "zero": "لا شيء غير مقروء",
+    "one": "تعذرت قراءة {n} ملف",
+    "two": "تعذرت قراءة {n} ملفين",
+    "few": "تعذرت قراءة {n} ملفات",
+    "many": "تعذرت قراءة {n} ملفًا",
+    "other": "تعذرت قراءة {n} ملف"
+  },
+  "{n} file differs|{n} files differ": {
+    "zero": "{n} ملف مختلف",
+    "one": "ملف واحد مختلف",
+    "two": "ملفان مختلفان",
+    "few": "{n} ملفات مختلفة",
+    "many": "{n} ملفًا مختلفًا",
+    "other": "{n} ملف مختلف"
+  },
+  "{n} file read together|{n} files read together": {
+    "zero": "{n} ملف مقروء",
+    "one": "ملف واحد مقروء",
+    "two": "ملفان مقروءان معًا",
+    "few": "{n} ملفات مقروءة معًا",
+    "many": "{n} ملفًا مقروءًا معًا",
+    "other": "{n} ملف مقروء معًا"
+  },
+  "{n} problem|{n} problems": {
+    "zero": "{n} مشكلة",
+    "one": "مشكلة واحدة",
+    "two": "مشكلتان",
+    "few": "{n} مشكلات",
+    "many": "{n} مشكلة",
+    "other": "{n} مشكلة"
   }
 }

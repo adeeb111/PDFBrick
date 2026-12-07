@@ -6985,5 +6985,30 @@
   },
   "{n} test of this file fails|{n} tests of this file fail": {
     "other": "此文件有 {n} 项测试未通过"
+  },
+  "Across files": "跨文件",
+  "In {n} of {all} files": "{all} 个文件中有 {n} 个",
+  "Inside each file": "每个文件内部",
+  "Its sheet is gone": "它的工作表已不存在",
+  "Its workbook has a newer value": "其工作簿中有更新的值",
+  "Left out": "缺漏",
+  "Linked values and charts": "链接的数值和图表",
+  "Not in:": "不在：",
+  "Open the documents that belong together (a contract, its proposal, the slides about it) to see where they disagree.": "打开相关的文档（合同、方案、演示文稿），查看哪里不一致。",
+  "Say different things": "说法不一致",
+  "The files agree": "文件内容一致",
+  "Two values in one file": "同一文件中有两个值",
+  "Values, totals, dates and references were compared. Charts are compared through their links to a workbook.": "已比较数值、合计、日期和引用。图表通过与工作簿的链接进行比较。",
+  "{n} could not be read|{n} could not be read": {
+    "other": "{n} 个无法读取"
+  },
+  "{n} file differs|{n} files differ": {
+    "other": "{n} 个文件不同"
+  },
+  "{n} file read together|{n} files read together": {
+    "other": "共读取 {n} 个文件"
+  },
+  "{n} problem|{n} problems": {
+    "other": "{n} 个问题"
   }
 }

@@ -7915,5 +7915,38 @@
     "one": "Falla {n} prueba de este archivo",
     "many": "Fallan {n} pruebas de este archivo",
     "other": "Fallan {n} pruebas de este archivo"
+  },
+  "Across files": "Entre archivos",
+  "In {n} of {all} files": "En {n} de {all} archivos",
+  "Inside each file": "Dentro de cada archivo",
+  "Its sheet is gone": "Su hoja ya no existe",
+  "Its workbook has a newer value": "Su libro tiene un valor más reciente",
+  "Left out": "Falta",
+  "Linked values and charts": "Valores y gráficos vinculados",
+  "Not in:": "No está en:",
+  "Open the documents that belong together (a contract, its proposal, the slides about it) to see where they disagree.": "Abre los documentos que van juntos (un contrato, su propuesta, las diapositivas) para ver dónde no coinciden.",
+  "Say different things": "Dicen cosas distintas",
+  "The files agree": "Los archivos coinciden",
+  "Two values in one file": "Dos valores en un archivo",
+  "Values, totals, dates and references were compared. Charts are compared through their links to a workbook.": "Se compararon valores, totales, fechas y referencias. Los gráficos se comparan por sus vínculos con un libro.",
+  "{n} could not be read|{n} could not be read": {
+    "one": "{n} no se pudo leer",
+    "many": "{n} no se pudieron leer",
+    "other": "{n} no se pudieron leer"
+  },
+  "{n} file differs|{n} files differ": {
+    "one": "{n} archivo difiere",
+    "many": "{n} archivos difieren",
+    "other": "{n} archivos difieren"
+  },
+  "{n} file read together|{n} files read together": {
+    "one": "{n} archivo leído",
+    "many": "{n} archivos leídos juntos",
+    "other": "{n} archivos leídos juntos"
+  },
+  "{n} problem|{n} problems": {
+    "one": "{n} problema",
+    "many": "{n} problemas",
+    "other": "{n} problemas"
   }
 }
