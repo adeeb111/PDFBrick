@@ -148,6 +148,7 @@ export class Renderer {
   }
 
   /** The file of the revision loaded for a document (its text is read letter by letter from it: text-chars.ts). */
+  widthOf(docId: string, index: number): number { return this.loaded.get(docId)?.doc.pages[index]?.size.width ?? 0; }
   fileOf(docId: string): { key: string; bytes: Uint8Array } | null {
     const f = this.files.get(docId), l = this.loaded.get(docId);
     return f && l && f.revId === l.revId ? { key: `${docId}@${f.revId}`, bytes: f.bytes } : null;

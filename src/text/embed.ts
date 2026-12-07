@@ -71,6 +71,8 @@ function scriptOf(c: number): string {
   if (c >= 0x0e80 && c <= 0x0eff) return 'laoo';
   if (c >= 0x1000 && c <= 0x109f) return 'mymr';
   if (c >= 0x1780 && c <= 0x17ff) return 'khmr';
+  if ((c >= 0x10a0 && c <= 0x10ff) || (c >= 0x1c90 && c <= 0x1cbf) || (c >= 0x2d00 && c <= 0x2d2f)) return 'geor';
+  if ((c >= 0x0530 && c <= 0x058f) || (c >= 0xfb13 && c <= 0xfb17)) return 'armn';
   if ((c >= 0x1200 && c <= 0x139f) || (c >= 0x2d80 && c <= 0x2ddf)) return 'ethi';
   return '';
 }

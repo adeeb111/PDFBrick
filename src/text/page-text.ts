@@ -32,10 +32,13 @@ export function linesPlaced(lines: Line[]): { text: string; at: Map<Line, number
   return { text, at };
 }
 
-/** A page's text: the engine's, or read letter by letter on a page in a script the engine misreads. */
-export async function pageTextRead(docKey: string, page: number): Promise<string> {
+/** A page's text: the engine's, or read letter by letter on a page in a script the engine misreads. With `eye`, the
+ *  lines whose letters the file stores wrongly are read as they show (copying a page, reading it aloud; too slow for
+ *  searching every page); `start` is called before the first of them. */
+export async function pageTextRead(docKey: string, page: number, eye = false, start?: () => void): Promise<string> {
   const raw = await renderer.pageText(docKey, page);
   if (!CAREFUL.test(raw)) return raw;
   const lines = await carefulLines(docKey, page);
-  return lines ? linesText(lines) : raw;
+  if (!lines) return raw;
+  return linesText(eye ? await (await import('./line-eye')).readByEye(docKey, page, lines, start).catch(() => lines) : lines);
 }

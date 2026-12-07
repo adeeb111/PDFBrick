@@ -7104,5 +7104,6 @@
   "That picture is animated: its first frame is kept here.": "ছবিটি অ্যানিমেটেড: এখানে এর প্রথম ফ্রেমটি রাখা হয়।",
   "A notebook holds at most {n} sections.": "একটি নোটবুকে সর্বোচ্চ {n}টি অংশ থাকতে পারে।",
   "A notebook holds at most {n} pages. Start another notebook for more.": "একটি নোটবুকে সর্বোচ্চ {n}টি পৃষ্ঠা থাকতে পারে। আরও দরকার হলে আরেকটি নোটবুক শুরু করুন।",
-  "The first {n} are shown. Add a word to find fewer.": "প্রথম {n}টি দেখানো হচ্ছে। কম ফল পেতে আরেকটি শব্দ যোগ করুন।"
+  "The first {n} are shown. Add a word to find fewer.": "প্রথম {n}টি দেখানো হচ্ছে। কম ফল পেতে আরেকটি শব্দ যোগ করুন।",
+  "This PDF stores its text wrongly; reading the lines as they show…": "এই PDF তার লেখা ভুলভাবে রাখে; লাইনগুলো যেমন দেখা যায় তেমন পড়া হচ্ছে…"
 }

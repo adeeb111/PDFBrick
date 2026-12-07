@@ -11,12 +11,12 @@ import fontkit from '@pdf-lib/fontkit';
 
 /** A glyph drawn on a page: its origin in the page's space (points, from the shown box's bottom left), its font, and
  *  its code in that font. */
-export type Glyph = { x: number; y: number; code: number; font: FontInfo };
+export type Glyph = { x: number; y: number; code: number; font: FontInfo; /** where its width ends, and its size, in the page's points */ x2: number; size: number };
 type M = [number, number, number, number, number, number];
 const mul = (a: M, b: M): M => [a[0] * b[0] + a[1] * b[2], a[0] * b[1] + a[1] * b[3], a[2] * b[0] + a[3] * b[2], a[2] * b[1] + a[3] * b[3], a[4] * b[0] + a[5] * b[2] + b[4], a[4] * b[1] + a[5] * b[3] + b[5]];
 
 /** A font as drawn: codes of two bytes (Identity-H), the glyph for each code, widths, and its program. */
-export type FontInfo = { name: string; twoByte: boolean; gidOf: (code: number) => number; width: (code: number) => number; program: Uint8Array | null; widths: Map<number, number>; letters?: Promise<Map<number, string> | null>;
+export type FontInfo = { name: string; twoByte: boolean; gidOf: (code: number) => number; width: (code: number) => number; program: Uint8Array | null; widths: Map<number, number>; letters?: Promise<Map<number, string> | null>; whole?: Promise<Uint8Array | null>;
   /** how many letters the file's own table gives for a code (PDFium gives that many for the glyph; 1 with none) */
   given: (code: number) => number };
 
@@ -183,8 +183,8 @@ export function pageGlyphs(doc: PDFDocument, index: number, fonts = new Map<PDFD
       for (let k = 0; k < codes.length; k += f?.twoByte ? 2 : 1) {
         const code = f?.twoByte ? (codes[k] << 8) | (codes[k + 1] ?? 0) : codes[k];
         const at = mul(mul([size * th, 0, 0, size, 0, rise], tm), ctm);
-        if (f) out.push({ x: at[4], y: at[5], code, font: f });
         const w = (f ? f.width(code) : 0) / 1000;
+        if (f) out.push({ x: at[4], y: at[5], code, font: f, x2: at[4] + w * at[0], size: Math.hypot(at[2], at[3]) });
         const adv = (w * size + tc + (!f?.twoByte && code === 32 ? tw : 0)) * th;
         tm = mul([1, 0, 0, 1, adv, 0], tm);
       }
@@ -254,8 +254,9 @@ type Fk = { characterSet: number[]; glyphForCodePoint(c: number): { id: number }
 
 /** For each glyph of a font, the letters it stands for: from its character map, then through its substitutions (a
  *  shape put for another stands for the same letters; a shape put for several, for theirs together). */
-export function lettersOfFont(program: Uint8Array): Map<number, string> {
-  const f = (fontkit as unknown as { create(b: Uint8Array): Fk }).create(program), map = new Map<number, string>();
+/** `also`: filled with every set of letters met for a glyph, those it does not stand for surely too. */
+export function lettersOfFont(program: Uint8Array, also?: Map<number, Set<string>>): Map<number, string> {
+  const made = (fontkit as unknown as { create(b: Uint8Array): Fk & { fonts?: Fk[] } }).create(program), f: Fk = made.fonts?.[0] ?? made, map = new Map<number, string>();
   for (const cp of f.characterSet ?? []) {
     const g = f.glyphForCodePoint(cp).id;
     /* (a glyph for several letters is named by its first, the plain one, not by a variant or a compatibility form) */
@@ -283,6 +284,7 @@ export function lettersOfFont(program: Uint8Array): Map<number, string> {
        nukta is a mark drawn apart, as Gujarati's "ga" before its "u" sign; Sinhala's joiner joins nothing there) */
     const NUKTA = /[\u093C\u09BC\u0A3C\u0ABC\u0B3C\u0CBC]/gu;
     const put = (g: number, s: string) => {
+      if (also && s && [...s].length < 9) { const a = also.get(g); if (!a) also.set(g, new Set([s])); else if (a.size < 12) a.add(s); }
       const had = map.get(g), sorted = (t: string) => [...t].sort().join('');
       if (had === undefined || (had === '' && s)) { if (had !== s) grew = true; map.set(g, s); }
       /* (a part of a split shape, which carries none of the letters, gives way; and the same letters met in another
@@ -339,7 +341,7 @@ export function lettersOfFont(program: Uint8Array): Map<number, string> {
 }
 
 /* PDFBrick's own fonts, by the names files give them */
-const OWN: [RegExp, string][] = [
+const OWNS: [RegExp, string][] = [
   [/^NotoSansDevanagari-Bold/, 'NotoSansDevanagari_700Bold'], [/^NotoSansDevanagari/, 'NotoSansDevanagari_400Regular'],
   [/^NotoSansBengali-Bold/, 'NotoSansBengali_700Bold'], [/^NotoSansBengali/, 'NotoSansBengali_400Regular'],
   [/^NotoSansArabic-Bold/, 'NotoSansArabic_700Bold'], [/^NotoSansArabic/, 'NotoSansArabic_400Regular'],
@@ -368,7 +370,8 @@ const ownFetch: Fetch = async file => {
 
 /* the advance of each glyph of a font, in thousandths of its size */
 function advances(program: Uint8Array): (gid: number) => number {
-  const f = (fontkit as unknown as { create(b: Uint8Array): { unitsPerEm: number; getGlyph(g: number): { advanceWidth: number } } }).create(program);
+  type Adv = { unitsPerEm: number; getGlyph(g: number): { advanceWidth: number } };
+  const c = (fontkit as unknown as { create(b: Uint8Array): Adv & { fonts?: Adv[] } }).create(program), f = c.fonts?.[0] ?? c;
   return g => { try { return (f.getGlyph(g).advanceWidth * 1000) / f.unitsPerEm; } catch { return NaN; } };
 }
 
@@ -390,7 +393,7 @@ export function lettersOfCodes(f: FontInfo, own: Fetch = ownFonts): Promise<Map<
       /* (all named: done; else PDFBrick's copy of the font names the rest, as an XeLaTeX subset's ligatures) */
       if (out.size >= f.widths.size) return out;
     }
-    const file = OWN.find(([re]) => re.test(f.name))?.[1];
+    const file = OWNS.find(([re]) => re.test(f.name))?.[1];
     const bytes = file ? await own(file) : null;
     if (!bytes) return out.size ? out : null;
     try {
@@ -401,6 +404,32 @@ export function lettersOfCodes(f: FontInfo, own: Fetch = ownFonts): Promise<Map<
       for (const [c, s] of m) if (!out.has(c)) out.set(c, s);
       return out;
     } catch { return out.size ? out : null; }
+  })();
+}
+
+/* the whole font on this computer that a file's font was made from, by its name (the Windows app only; the tests give
+   theirs) */
+type Installed = (name: string) => Promise<Uint8Array | null>;
+let installed: Installed = async name => {
+  if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) return null;
+  const F = await import('./fonts'), plain = (s: string) => s.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
+  const bold = /bold/i.test(name), italic = /italic|oblique/i.test(name), want = plain(name.replace(/[,-](Bold|Italic|Regular|Oblique|MT|PS)+.*$/i, ''));
+  const fam = (await F.listFamilies()).find(x => x.source === 'system' && plain(x.family) === want);
+  return fam ? (await F.loadFace(fam.family, bold, italic))?.bytes ?? null : null;
+};
+export const useInstalledFonts = (f: Installed) => { installed = f; };
+
+/** The whole font a file's font is a part of (its glyphs under the same numbers, with the tables that join letters):
+ *  PDFBrick's own copy or the one installed, when every glyph drawn has the file's width in it. Null: not here. */
+export function wholeFont(f: FontInfo): Promise<Uint8Array | null> {
+  return f.whole ??= (async () => {
+    const file = OWNS.find(([re]) => re.test(f.name))?.[1];
+    try {
+      const bytes = (file ? await ownFonts(file) : null) ?? await installed(f.name);
+      if (!bytes) return null;
+      const adv = advances(bytes), used = [...f.widths.keys()];
+      return used.length && used.filter(c => Math.abs(adv(f.gidOf(c)) - f.width(c)) < 1.5).length >= used.length * 0.98 ? bytes : null;
+    } catch { return null; }
   })();
 }
 

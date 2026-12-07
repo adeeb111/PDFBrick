@@ -17,5 +17,7 @@ describe('Indic text a PDF stores wrongly', () => {
   });
   it('the OCR language goes by the script', () => {
     expect(ocrLangOf('বাংলা')).toBe('ben'); expect(ocrLangOf('हिन्दी PDF')).toBe('hin+eng'); expect(ocrLangOf('English')).toBe(null);
+    /* (Hindi with a name that has Marathi's letter; Marathi; a Marathi line without it, on a page that has it) */
+    expect(ocrLangOf('शेळके जी दिल्ली में रहते हैं')).toBe('hin'); expect(ocrLangOf('मुले शाळेत आहेत')).toBe('mar'); expect(ocrLangOf('तो घरी आला', 'मुले शाळेत आहेत')).toBe('mar');
   });
 });

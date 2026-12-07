@@ -45,13 +45,17 @@ export function tidyOcr(text: string, lang: string): string {
 /** How tall a line's letters read best, in pixels, for a language (the Punjabi model reads nothing from big letters). */
 export function letterPx(lang: string): number { return lang.startsWith('pan') ? 28 : 48; }
 
+/* Hindi's and Marathi's most common words: Hindi has Marathi's letters too, in names ("तमिळ", "शेळके") */
+const count = (s: string, words: string) => (s.match(new RegExp(`(?<![\\p{L}\\p{M}])(?:${words})(?![\\p{L}\\p{M}])`, 'gu')) ?? []).length;
+const hindi = (s: string) => count(s, 'है|हैं|और|में|नहीं|था|थी|थे|के|को|से|यह|पर') > count(s, 'आहे|आहेत|आणि|होते|होता|होती|नाही|या|हे|ही|हा|तो|ते|व|मध्ये|केली|केले');
+
 /** The OCR language for a piece of text in an Indic script (with English beside it when the line has English words:
  *  English alone beside the script makes the reader take some of its letters for Latin ones), or null for other text. */
 export function ocrLangOf(text: string, page = ''): string | null {
   const first = SCRIPTS.find(([re]) => re.test(text));
   if (!first) return null;
   /* (a line without Marathi's own letters, on a page that has them, is Marathi too) */
-  const lang = first[1] === 'hin' && /[\u0933\u0931]/.test(page) ? 'mar' : first[1];
+  const lang = /^(hin|mar)$/.test(first[1]) && /[\u0933\u0931]/.test(text + page) ? (hindi(`${text}\n${page}`) ? 'hin' : 'mar') : first[1];
   /* (a word of another script in the line, three letters or more, is read with that script's reader beside it; stray
      letters are the file's mistakes) */
   const block = (l: string) => (/^(ara|urd|fas)$/.test(l) ? 'arabic' : /^(hin|mar)$/.test(l) ? 'deva' : l);

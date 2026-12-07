@@ -6656,5 +6656,6 @@
   "That picture is animated: its first frame is kept here.": "该图片是动图：此处保留其第一帧。",
   "A notebook holds at most {n} sections.": "一个笔记本最多包含 {n} 个分区。",
   "A notebook holds at most {n} pages. Start another notebook for more.": "一个笔记本最多包含 {n} 页。如需更多，请新建另一个笔记本。",
-  "The first {n} are shown. Add a word to find fewer.": "仅显示前 {n} 个结果。再添加一个词可缩小范围。"
+  "The first {n} are shown. Add a word to find fewer.": "仅显示前 {n} 个结果。再添加一个词可缩小范围。",
+  "This PDF stores its text wrongly; reading the lines as they show…": "此 PDF 存储的文字有误；正在按显示的样子读取各行…"
 }

@@ -105,7 +105,7 @@ const drawSelection = (target: HTMLElement) => state.workspace === 'draw' && !!t
 async function copyPageText(page: HTMLElement) {
   const id = state.activeDoc;
   if (!id) return;
-  const text = await (await import('../text/page-text')).pageTextRead(id, Number(page.dataset.i));
+  const text = await (await import('../text/page-text')).pageTextRead(id, Number(page.dataset.i), true, () => toast(t('This PDF stores its text wrongly; reading the lines as they show…')));
   if (!text.trim()) { toast(t('This page has no text. Scanned pages need Make searchable (OCR) first.')); return; }
   await navigator.clipboard.writeText(text);
   toast(t('Copied the text of page {n}.', { n: Number(page.dataset.i) + 1 }));
