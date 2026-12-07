@@ -2,6 +2,7 @@
 // It is PDFBrick's own page opened with ?audience=1; it reads no files and calls nothing in the desktop app.
 import { t } from '../i18n/i18n';
 import { CHANNEL } from './present';
+import { MediaLayer, type MediaItem } from './present-media';
 import { installFontFaces } from '../text/fonts';
 
 export function mountAudience() {
@@ -14,9 +15,20 @@ export function mountAudience() {
   let w = 0, h = 0;
   const fit = () => { if (!w || !h) return; const k = Math.min(innerWidth / w, innerHeight / h); Object.assign(stage.style, { width: `${w * k}px`, height: `${h * k}px` }); };
   const ch = new BroadcastChannel(CHANNEL);
+  const media = new MediaLayer(stage, {});
+  /** Only a video or sound from PDFBrick's own window, at its place on the slide. */
+  const okItem = (i: MediaItem) => !!i && typeof i.id === 'string' && i.blob instanceof Blob && /^(video|audio)\//.test(i.type) && Array.isArray(i.box) && i.box.length === 4 && i.box.every(Number.isFinite);
   ch.onmessage = e => {
+    const x = e.data as { type?: string; items?: MediaItem[]; id?: string; on?: boolean; at?: number };
+    if (x?.type === 'media') { media.set((Array.isArray(x.items) ? x.items : []).filter(okItem)); return; }
+    if (x?.type === 'play') {
+      const el = media.get(String(x.id)); if (!el) return;
+      if (Number.isFinite(x.at) && Math.abs(el.currentTime - x.at!) > 0.4) el.currentTime = x.at!;
+      if (x.on) void media.start(el).then(ok => { if (!ok) ch.postMessage({ type: 'silent', id: x.id }); }); else el.pause();
+      return;
+    }
     const m = e.data as { type?: string; img?: string; svg?: string; black?: boolean; w?: number; h?: number };
-    if (m?.type === 'end') { stage.hidden = true; wait.hidden = false; wait.textContent = t('The presentation has ended.'); setTimeout(() => window.close(), 1500); return; }
+    if (m?.type === 'end') { media.end(); stage.hidden = true; wait.hidden = false; wait.textContent = t('The presentation has ended.'); setTimeout(() => window.close(), 1500); return; }
     if (m?.type !== 'frame') return;
     w = Number(m.w) || 0; h = Number(m.h) || 0; fit();
     /* only a picture of the page and its drawing (made by PDFBrick's own window) are shown */

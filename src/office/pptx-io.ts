@@ -4,7 +4,8 @@ import { strFromU8 } from 'fflate';
 import { safeUnzip, parseSafeXml } from '../formats/zip';
 import { x, EMU, XML, zip, coreProps, imageSize } from '../rebuild/ooxml';
 import { bbOf, uid, emptyPage, type DPage, type DFrame, type DBox, type TransitionKind } from '../draw/model';
-import { linkRoute } from '../draw/display';
+import { smartWords, boxWords } from './smartart';
+import { pageInk, linkRoute } from '../draw/display';
 import { chartFromXml, chartSpecFromXml, chartSvg } from './chart';
 import { readSpec, chartPart, type ChartSpec } from './chart-part';
 import { timingXml, transitionXml } from './pptx-timing';
@@ -191,7 +192,7 @@ function htmlText(html: string): string {
 export const masterParas = (html: string): string => htmlParas(html).replace(/(<a:rPr\b[^>]*?) b="0"/g, '$1').replace(/(<a:rPr\b[^>]*?) i="0"/g, '$1');
 
 /** The names of the footer's boxes in the file, so they are known again when it is opened. */
-const FOOT_T = 'PDFBrick Footer', FOOT_N = 'PDFBrick Slide Number';
+const FOOT_T = 'PDFBrick Footer', FOOT_N = 'PDFBrick Slide Number', FOOT_D = 'PDFBrick Date';
 
 /** The layout a slide's placeholders ask for: 1 title slide, 2 title and content, 3 title only, 4 blank. */
 const layoutOf = (ph: string[]) => (ph.includes('ctrTitle') ? 1 : ph.some(q => /^title/.test(q)) ? (ph.some(q => /^(body|obj)/.test(q)) ? 2 : 3) : 4);
@@ -260,14 +261,14 @@ export function slidesToPptx(pages: DPage[], size: { w: number; h: number }, tit
       const lines = [...(b.text || ' ').split('\n'), ...Object.entries(b.props ?? {}).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`)];
       /* text too long for its shape is made smaller in it, as PowerPoint does, not run over its edges */
       const fs = b.fs ?? 11, need = textHeight(lines.join('\n'), fs, b.w - 7.2) + 7.2, fit = need > b.h ? ` fontScale="${Math.max(25, Math.floor((b.h / need) * 100)) * 1000}"` : '';
-      add(b.id, () => `<p:sp><p:nvSpPr><p:cNvPr id="${newId()}" name="${x(b.text || 'Shape')}">${go ? `<a:hlinkClick r:id="${go}" action="ppaction://hlinksldjump"/>` : ''}</p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>${xfrm(bb.left, bb.top, b.w, b.h)}<a:prstGeom prst="${geom}"><a:avLst/></a:prstGeom>${b.fill && b.fill !== 'none' ? `<a:solidFill><a:srgbClr val="${hex6(b.fill)}"/></a:solidFill>` : '<a:noFill/>'}<a:ln w="19050"><a:solidFill><a:srgbClr val="${hex6(b.color ?? '#1F5FD6')}"/></a:solidFill></a:ln></p:spPr><p:txBody><a:bodyPr wrap="square" lIns="45720" tIns="45720" rIns="45720" bIns="45720" anchor="ctr"><a:normAutofit${fit}/></a:bodyPr><a:lstStyle/>${lines.map((l, li) => `<a:p><a:pPr algn="ctr"/><a:r><a:rPr lang="en-US" sz="${Math.round((b.fs ?? 11) * (li >= (b.text || ' ').split('\n').length ? 85 : 100))}" b="${b.b === false || li >= (b.text || ' ').split('\n').length ? 0 : 1}"><a:solidFill><a:srgbClr val="16181D"/></a:solidFill></a:rPr><a:t>${x(l)}</a:t></a:r></a:p>`).join('')}</p:txBody></p:sp>`);
+      add(b.id, () => `<p:sp><p:nvSpPr><p:cNvPr id="${newId()}" name="${x(b.text || 'Shape')}">${go ? `<a:hlinkClick r:id="${go}" action="ppaction://hlinksldjump"/>` : ''}</p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>${xfrm(bb.left, bb.top, b.w, b.h)}<a:prstGeom prst="${geom}"><a:avLst/></a:prstGeom>${b.fill && b.fill !== 'none' ? `<a:solidFill><a:srgbClr val="${hex6(b.fill)}"/></a:solidFill>` : b.fill || b.icon ? '<a:noFill/>' : '<a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill>'}<a:ln w="19050"><a:solidFill><a:srgbClr val="${hex6(b.color ?? '#1F5FD6')}"/></a:solidFill></a:ln></p:spPr><p:txBody><a:bodyPr wrap="square" lIns="45720" tIns="45720" rIns="45720" bIns="45720" anchor="ctr"><a:normAutofit${fit}/></a:bodyPr><a:lstStyle/>${lines.map((l, li) => `<a:p><a:pPr algn="ctr"/><a:r><a:rPr lang="en-US" sz="${Math.round((b.fs ?? 11) * (li >= (b.text || ' ').split('\n').length ? 85 : 100))}" b="${b.b === false || li >= (b.text || ' ').split('\n').length ? 0 : 1}"><a:solidFill><a:srgbClr val="${b.fill === 'none' || b.icon ? hex6(pageInk(p)) : '16181D'}"/></a:solidFill></a:rPr><a:t>${x(l)}</a:t></a:r></a:p>`).join('')}</p:txBody></p:sp>`);
     }
     for (const l of p.links) {
       const r = linkRoute(p, l); if (!r || r.pts.length < 2) continue;
       for (let k = 0; k < r.pts.length - 1; k++) {
         const a = r.pts[k], z = r.pts[k + 1], last = k === r.pts.length - 2;
         const flipH = z.x < a.x, flipV = z.y < a.y;
-        add(l.id, () => `<p:cxnSp><p:nvCxnSpPr><p:cNvPr id="${newId()}" name="Line"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr><p:spPr><a:xfrm${flipH ? ' flipH="1"' : ''}${flipV ? ' flipV="1"' : ''}><a:off x="${EMU(Math.min(a.x, z.x))}" y="${EMU(Math.min(a.y, z.y))}"/><a:ext cx="${EMU(Math.abs(z.x - a.x))}" cy="${EMU(Math.abs(z.y - a.y))}"/></a:xfrm><a:prstGeom prst="line"><a:avLst/></a:prstGeom><a:ln w="${EMU(l.width ?? 1.5)}"><a:solidFill><a:srgbClr val="${hex6(l.color ?? '#16181D')}"/></a:solidFill>${l.dash ? `<a:prstDash val="${l.dash === 'dot' ? 'sysDot' : 'dash'}"/>` : ''}${last && (l.arrow === 'to' || l.arrow === 'both') ? '<a:tailEnd type="triangle"/>' : ''}</a:ln></p:spPr></p:cxnSp>`);
+        add(l.id, () => `<p:cxnSp><p:nvCxnSpPr><p:cNvPr id="${newId()}" name="Line"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr><p:spPr><a:xfrm${flipH ? ' flipH="1"' : ''}${flipV ? ' flipV="1"' : ''}><a:off x="${EMU(Math.min(a.x, z.x))}" y="${EMU(Math.min(a.y, z.y))}"/><a:ext cx="${EMU(Math.abs(z.x - a.x))}" cy="${EMU(Math.abs(z.y - a.y))}"/></a:xfrm><a:prstGeom prst="line"><a:avLst/></a:prstGeom><a:ln w="${EMU(l.width ?? 1.5)}"><a:solidFill><a:srgbClr val="${hex6(l.color ?? pageInk(p))}"/></a:solidFill>${l.dash ? `<a:prstDash val="${l.dash === 'dot' ? 'sysDot' : 'dash'}"/>` : ''}${last && (l.arrow === 'to' || l.arrow === 'both') ? '<a:tailEnd type="triangle"/>' : ''}</a:ln></p:spPr></p:cxnSp>`);
       }
       // the link's label ("10 Gb/s") goes out as a small text box on the middle of the line, as Draw shows it
       const label = l.label;
@@ -279,7 +280,7 @@ export function slidesToPptx(pages: DPage[], size: { w: number; h: number }, tit
     }
     /* a placeholder read from PowerPoint stays one (a title stays the slide's title) */
     const phXml = (f: DFrame) => { const m = f.ph ? /^([a-zA-Z]+)(?::(\d+))?$/.exec(f.ph) : null; return m ? `<p:ph${m[1] === 'obj' ? '' : ` type="${m[1]}"`}${m[2] ? ` idx="${m[2]}"` : ''}/>` : ''; };
-    const textFrame = (f: DFrame, paras: string) => `<p:sp><p:nvSpPr><p:cNvPr id="${newId()}" name="${f.ph ? 'Placeholder' : f.id.startsWith('FT:n') ? FOOT_N : f.id.startsWith('FT:t') ? FOOT_T : 'Text'}"/><p:cNvSpPr${f.ph ? '><a:spLocks noGrp="1"/></p:cNvSpPr>' : ' txBox="1"/>'}<p:nvPr>${phXml(f)}</p:nvPr></p:nvSpPr><p:spPr>${xfrm(f.x, f.y, f.w, f.h)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${f.fill ? `<a:solidFill><a:srgbClr val="${hex6(f.fill)}"/></a:solidFill>` : '<a:noFill/>'}${f.border ? `<a:ln w="9525"><a:solidFill><a:srgbClr val="${hex6(f.border)}"/></a:solidFill></a:ln>` : ''}</p:spPr><p:txBody><a:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0"><a:spAutoFit/></a:bodyPr><a:lstStyle/>${paras}</p:txBody></p:sp>`;
+    const textFrame = (f: DFrame, paras: string) => `<p:sp><p:nvSpPr><p:cNvPr id="${newId()}" name="${f.ph ? 'Placeholder' : f.id.startsWith('FT:n') ? FOOT_N : f.id.startsWith('FT:t') ? FOOT_T : f.id.startsWith('FT:d') ? FOOT_D : 'Text'}"/><p:cNvSpPr${f.ph ? '><a:spLocks noGrp="1"/></p:cNvSpPr>' : ' txBox="1"/>'}<p:nvPr>${phXml(f)}</p:nvPr></p:nvSpPr><p:spPr>${xfrm(f.x, f.y, f.w, f.h)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${f.fill ? `<a:solidFill><a:srgbClr val="${hex6(f.fill)}"/></a:solidFill>` : '<a:noFill/>'}${f.border ? `<a:ln w="9525"><a:solidFill><a:srgbClr val="${hex6(f.border)}"/></a:solidFill></a:ln>` : ''}</p:spPr><p:txBody><a:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0"><a:spAutoFit/></a:bodyPr><a:lstStyle/>${paras}</p:txBody></p:sp>`;
     // a table inside a text frame goes out as a real PowerPoint table, below whatever text comes before it
     const link = (url: string) => {
       const rid = `rIdH${rels.length}`, go = /^#page=(\d+)$/.exec(url);
@@ -327,7 +328,7 @@ export function slidesToPptx(pages: DPage[], size: { w: number; h: number }, tit
       return out;
     };
     for (const f of p.frames) add(f.id, () => frame(f));
-    for (const t of p.texts) add(t.id, () => `<p:sp><p:nvSpPr><p:cNvPr id="${newId()}" name="Text"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr>${xfrm(t.x, t.y - (t.size ?? 12), Math.max(40, t.text.length * (t.size ?? 12) * 0.6), (t.size ?? 12) * 1.4 * t.text.split('\n').length)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr><p:txBody><a:bodyPr wrap="none" lIns="0" tIns="0" rIns="0" bIns="0"/><a:lstStyle/>${t.text.split('\n').map(l => `<a:p><a:r><a:rPr lang="en-US" sz="${Math.round((t.size ?? 12) * 100)}"${t.b ? ' b="1"' : ''}><a:solidFill><a:srgbClr val="${hex6(t.color)}"/></a:solidFill>${t.mono ? '<a:latin typeface="Consolas"/>' : ''}</a:rPr><a:t>${x(l)}</a:t></a:r></a:p>`).join('')}</p:txBody></p:sp>`);
+    for (const t of p.texts) add(t.id, () => `<p:sp><p:nvSpPr><p:cNvPr id="${newId()}" name="Text"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr>${xfrm(t.x, t.y - (t.size ?? 12), Math.max(40, t.text.length * (t.size ?? 12) * 0.6), (t.size ?? 12) * 1.4 * t.text.split('\n').length)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr><p:txBody><a:bodyPr wrap="none" lIns="0" tIns="0" rIns="0" bIns="0"/><a:lstStyle/>${t.text.split('\n').map(l => `<a:p><a:r><a:rPr lang="en-US" sz="${Math.round((t.size ?? 12) * 100)}"${t.b ? ' b="1"' : ''}><a:solidFill><a:srgbClr val="${hex6(t.color ?? pageInk(p))}"/></a:solidFill>${t.mono ? '<a:latin typeface="Consolas"/>' : ''}</a:rPr><a:t>${x(l)}</a:t></a:r></a:p>`).join('')}</p:txBody></p:sp>`);
     for (const tb of p.tables) {
       const rh = (tb.fs ?? 10) * 2.1, w = tb.cols.reduce((a, b) => a + b, 0);
       add(tb.id, () => `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="${newId()}" name="Table"/><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="${EMU(tb.x)}" y="${EMU(tb.y)}"/><a:ext cx="${EMU(w)}" cy="${EMU(rh * tb.rows.length)}"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblPr firstRow="${tb.header ? 1 : 0}"/><a:tblGrid>${tb.cols.map(c => `<a:gridCol w="${EMU(c)}"/>`).join('')}</a:tblGrid>${tb.rows.map((r, ri) => `<a:tr h="${EMU(rh)}">${r.map(c => `<a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="${Math.round((tb.fs ?? 10) * 100)}"${tb.header && ri === 0 ? ' b="1"' : ''}/><a:t>${x(c)}</a:t></a:r></a:p></a:txBody><a:tcPr><a:lnL w="6350"><a:solidFill><a:srgbClr val="9AA3AF"/></a:solidFill></a:lnL><a:lnR w="6350"><a:solidFill><a:srgbClr val="9AA3AF"/></a:solidFill></a:lnR><a:lnT w="6350"><a:solidFill><a:srgbClr val="9AA3AF"/></a:solidFill></a:lnT><a:lnB w="6350"><a:solidFill><a:srgbClr val="9AA3AF"/></a:solidFill></a:lnB>${tb.header && ri === 0 ? '<a:solidFill><a:srgbClr val="EEF1F5"/></a:solidFill>' : '<a:noFill/>'}</a:tcPr></a:tc>`).join('')}</a:tr>`).join('')}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>`);
@@ -548,6 +549,8 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
       for (const [sp, ids] of made) made.set(sp, ids.map(id => ren.get(id) ?? id));
       for (const [a, b] of ren) if (a in spids) { spids[b] = spids[a]; delete spids[a]; }
     };
+    /* (a SmartArt's shapes keep their words as written, over the shape) */
+    let inSmart = false;
     const walkOne = (el: Element, tx: (X: number, Y: number) => [number, number], k: [number, number]) => {
       {
         const ln = el.localName;
@@ -583,7 +586,9 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
           const crop = cut ? (['l', 't', 'r', 'b'] as const).map(a => Math.min(0.99, Math.max(0, Number(cut.getAttribute(a) ?? 0) / 100000))) : null;
           // a video or sound shows its poster picture; PowerPoint's own is kept when saved back
           const isMedia = /<(?:\w+:)?(videoFile|audioFile|wavAudioFile|quickTimeFile)\b|<p14:media\b/.test(new XMLSerializer().serializeToString(el));
-          if (src) { const id = isMedia ? `KP${uid('DP:')}` : uid('DP:'); page.pics.push({ id, x: px, y: py, w: W, h: H, src }); if (rot % 360) turns.set(id, rot % 360); if (crop?.some(v => v > 0)) crops.set(id, crop as [number, number, number, number]); }
+          /* (the file itself, when it is inside this one: Present plays it) */
+          const mid = isMedia ? [...el.getElementsByTagName('*')].filter(e => /^(media|videoFile|audioFile|wavAudioFile|quickTimeFile)$/.test(e.localName)).flatMap(e => ['embed', 'link'].map(a => e.getAttributeNS(R, a) || e.getAttribute(`r:${a}`))).map(r => (r ? rels.get(r) ?? '' : '')).map(r => (r.startsWith('/') ? r.slice(1) : `ppt/${r.replace(/^\.\.\//, '')}`)).find(r => /^ppt\/media\/[\w.-]{1,80}$/.test(r) && !!z[r]) : undefined;
+          if (src) { const id = isMedia ? `KP${uid('DP:')}` : uid('DP:'); page.pics.push({ id, x: px, y: py, w: W, h: H, src, ...(mid ? { media: mid } : {}) }); if (rot % 360) turns.set(id, rot % 360); if (crop?.some(v => v > 0)) crops.set(id, crop as [number, number, number, number]); }
         } else if (ln === 'cxnSp' || (ln === 'sp' && /^(line|straightConnector\d*)$/.test(first(el, 'prstGeom')?.getAttribute('prst') ?? ''))) {
           // a line or connector (PDFBrick writes its arrows this way): a straight line, with its arrow head
           const line = first(el, 'ln');
@@ -604,6 +609,9 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
           // master's title or body text style
           const styles = [lstOf(el), ...(ph ? [lstOf(phIn(layout, ph, true)), lstOf(phIn(master, ph, false)), txStyle(pht)] : [])].filter((e): e is Element => !!e);
           let html = tb ? txHtml(tb, ph && /title/i.test(pht) ? (pht === 'subTitle' ? 24 : 36) : 18, styles, linkOf) : '';
+          /* words with no colour of their own have the one their shape's style gives them (white on PowerPoint's blue) */
+          const fr = !ph && html ? first([...el.children].find(c => c.localName === 'style') ?? el, 'fontRef') : undefined, fc = fr ? color(fr) : undefined;
+          if (fc) html = html.replace(/<(p|li)\b([^>]*)>/g, (w, tag, a: string) => (/[";\s]color:/.test(a) ? w : / style="/.test(a) ? `<${tag}${a.replace(/ style="/, ` style="color:${fc};`)}>` : `<${tag}${a} style="color:${fc}">`));
           /* a link on the whole shape (click it to go to a slide or a page) becomes a link over its words */
           const shl = byLocal(el, 'cNvPr')[0] ? [...byLocal(el, 'cNvPr')[0].children].find(c => c.localName === 'hlinkClick') : undefined;
           const shref = shl ? linkOf(shl.getAttributeNS(R, 'id') || shl.getAttribute('r:id') || '', shl.getAttribute('action') ?? '') : null;
@@ -624,14 +632,16 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
           // a shape (ellipse, diamond, parallelogram, others as a box) with a short text stays a shape with that text
           const plain = html.replace(/<br>/g, '\n').replace(/<\/p>/g, '\n').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\n+$/, '').trim();
           const shapeOfGeom = (g: string | null | undefined): DBox['shape'] => g === 'ellipse' ? 'circle' : g === 'diamond' ? 'diamond' : g === 'parallelogram' ? 'slant' : 'box';
-          if (geom && geom !== 'rect' && plain && plain.length <= 120 && !/<(table|ul|ol|img)/.test(html)) {
+          if (!inSmart && geom && geom !== 'rect' && plain && plain.length <= 120 && !/<(table|ul|ol|img)/.test(html)) {
             page.boxes.push({ id: uid('DB:'), text: plain, shape: shapeOfGeom(geom), x: px + W / 2, y: py + H / 2, w: W, h: H, color: lineColor ?? bgColor ?? '#1F5FD6', fill: bgColor ?? 'none' });
             return;
           }
           // a longer or richer text in a shape keeps the shape, with the text in a frame over it
-          if ((geom === 'ellipse' || geom === 'diamond' || geom === 'parallelogram') && plain) {
+          if ((geom === 'ellipse' || geom === 'diamond' || geom === 'parallelogram' || (inSmart && geom && geom !== 'rect')) && plain) {
             page.boxes.push({ id: uid('DB:'), text: '', shape: shapeOfGeom(geom), x: px + W / 2, y: py + H / 2, w: W, h: H, color: lineColor ?? bgColor ?? '#1F5FD6', fill: bgColor ?? 'none' });
-            page.frames.push({ id: uid('TF:'), x: px, y: py, w: Math.max(W, 20), h: H, html });
+            /* (SmartArt's words are in the middle of their shape: about where, from their size and length) */
+            const high = inSmart ? html.split(/<\/(?:p|li)>/).slice(0, -1).reduce((a, q) => { const fs = Number(/font-size:([\d.]+)px/.exec(q)?.[1] ?? 18); return a + fs * 1.1 * Math.max(1, Math.ceil((q.replace(/<[^>]+>/g, '').length * fs * 0.5) / Math.max(20, W))); }, 0) : H, dy = Math.max(0, (H - high) / 2);
+            page.frames.push({ id: uid('TF:'), x: px, y: py + dy, w: Math.max(W, 20), h: H - dy, html });
             return;
           }
           if (geom === 'ellipse' && !html.replace(/<[^>]+>/g, '').trim()) { page.boxes.push({ id: uid('DB:'), text: '', shape: 'circle', x: px + W / 2, y: py + H / 2, w: W, h: H, color: lineColor ?? bgColor, fill: bgColor ?? '#FFFFFF' }); return; }
@@ -643,7 +653,7 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
             return;
           }
           if (bgColor && !html.replace(/<[^>]+>/g, '').trim()) { page.covers.push({ id: uid('CV:'), x: px, y: py, w: W, h: H, fill: bgColor }); return; }
-          if (html) { const sid = decorPart && ln === 'sp' && !byLocal(el, 'fld').length ? cNvPrId(el) : null, once = sid && decorPart && (decorIds.get(sid) ?? 0) === 1; const nm = byLocal(el, 'cNvPr')[0]?.getAttribute('name'), foot = decorPart ? '' : nm === FOOT_T ? 'FT:t' : nm === FOOT_N ? 'FT:n' : ''; page.frames.push({ id: foot ? `${foot}${slides.length + 1}` : uid('TF:'), x: px, y: py, w: Math.max(W, 20), h: H, html, fill: bgColor, border: lineColor, ...(foot ? { lock: true } : {}), ...(ph ? { ph: `${ph.own}${ph.idx !== null ? `:${ph.idx}` : ''}` } : {}), ...(once ? { src: `${decorPart}#${sid}` } : {}) }); }
+          if (html) { const sid = decorPart && ln === 'sp' && !byLocal(el, 'fld').length ? cNvPrId(el) : null, once = sid && decorPart && (decorIds.get(sid) ?? 0) === 1; const nm = byLocal(el, 'cNvPr')[0]?.getAttribute('name'), foot = decorPart ? '' : nm === FOOT_T ? 'FT:t' : nm === FOOT_N ? 'FT:n' : nm === FOOT_D ? 'FT:d' : ''; page.frames.push({ id: foot ? `${foot}${slides.length + 1}` : uid('TF:'), x: px, y: py, w: Math.max(W, 20), h: H, html, fill: bgColor, border: lineColor, ...(foot ? { lock: true } : {}), ...(ph ? { ph: `${ph.own}${ph.idx !== null ? `:${ph.idx}` : ''}` } : {}), ...(once ? { src: `${decorPart}#${sid}` } : {}) }); }
         } else if (ln === 'graphicFrame' && !first(el, 'tbl')) {
           // a chart, drawn by Sheets' chart engine from the numbers PowerPoint saved with it; SmartArt, drawn from the
           // shapes PowerPoint saved for it. Both are shown as they are (marked, so saving back keeps PowerPoint's own)
@@ -673,7 +683,17 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
             const dp = (ext ? rels.get(ext) : undefined) ?? [...rels.values()].find(tt => /diagrams\/drawing(PB)?\d*\.xml$/.test(tt));
             const dpath = dp ? (dp.startsWith('/') ? dp.slice(1) : `ppt/${dp.replace(/^\.\.\//, '')}`) : '';
             const dtree = dpath && z[dpath] ? [...xml(dpath).getElementsByTagName('*')].find(e => e.localName === 'spTree') : undefined;
-            if (dtree) for (const sp of dtree.children) walkOne(sp, (a, b) => [px + a, py + b], k);
+            inSmart = true;
+            if (dtree) for (const sp of dtree.children) {
+              const n0 = page.frames.length, model = sp.getAttribute('modelId') ?? '';
+              walkOne(sp, (a, b) => [px + a, py + b], k);
+              /* its words, when the diagram's data says where they come from, can be changed here */
+              const f = page.frames.length === n0 + 1 ? page.frames[n0] : undefined;
+              if (!f || decorPart || keptDepth || !/^[\w{}-]{1,60}$/.test(model) || !/^ppt\/diagrams\/[\w.-]{1,60}$/.test(dpath) || !z[dmPath]) continue;
+              const said = smartWords(read(dmPath), read(dpath), model), here = boxWords(f.html);
+              if (said && said.length === here.length && said.every((s, i) => s.trim() === here[i].trim())) f.src = `${dpath}#${model}`;
+            }
+            inSmart = false;
           }
           const lists = [page.pics, page.frames, page.covers, page.boxes, page.ink] as { id: string; lock?: boolean }[][];
           lists.forEach((l, i) => { for (const it of l.slice(before[i])) { it.id = `KP${it.id}`; if (i < 2) it.lock = true; } });

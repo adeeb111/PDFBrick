@@ -127,8 +127,11 @@ const short = (t: string) => { if (t.length <= 512) return t; let h = 0; for (le
 const canon = (v: unknown): unknown => (typeof v === 'string' ? short(v) : Array.isArray(v) ? v.map(canon) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v as object).sort().filter(k => (v as Record<string, unknown>)[k] !== undefined).map(k => [k, canon((v as Record<string, unknown>)[k])])) : v);
 /* (the slide master's own texts are left out too: a change to them is saved into the master, not the slide; so are the
    deck's sections and design, how the slide is shown (written into the file's own slide: office/pptx-timing.ts), and the number PowerPoint works out) */
-const unnumbered = <F extends { id: string }>(f: F): F => { const h = (f as { html?: unknown }).html; return typeof h === 'string' && h.includes('data-field="page"') ? { ...f, html: h.replace(/(<span\b[^>]*data-field="page"[^>]*>)\d+(?=<)/g, '$1#') } : f; };
-export const slideSig = (page: { slide?: string; frames?: { id: string }[] }) => JSON.stringify(canon({ ...page, slide: undefined, notes: undefined, section: undefined, theme: undefined, secs: undefined, transition: undefined, builds: undefined, trEdit: undefined, buildEdit: undefined, spids: undefined, frames: page.frames?.filter(f => !/^LY/.test(f.id)).map(unnumbered) }));
+const unnumbered = <F extends { id: string }>(f0: F): F => {
+  /* (SmartArt's words are in the diagram's own parts: the slide is as it was) */
+  const f = ((f0 as { src?: unknown }).src as string | undefined)?.startsWith?.('ppt/diagrams/') ? { ...f0, html: '', h: 0, mEdit: undefined } : f0;
+  const h = (f as { html?: unknown }).html; return typeof h === 'string' && h.includes('data-field="page"') ? { ...f, html: h.replace(/(<span\b[^>]*data-field="page"[^>]*>)\d+(?=<)/g, '$1#') } : f; };
+export const slideSig = (page: { slide?: string; frames?: { id: string }[] }) => JSON.stringify(canon({ ...page, slide: undefined, notes: undefined, section: undefined, theme: undefined, secs: undefined, transition: undefined, builds: undefined, trEdit: undefined, buildEdit: undefined, spids: undefined, spell: undefined, frames: page.frames?.filter(f => !/^LY/.test(f.id)).map(unnumbered) }));
 export function rememberSlides(key: string, pages: { slide?: string }[]) { slideSigs.set(key, new Map(pages.filter(p => p.slide).map(p => [p.slide!, slideSig(p)]))); }
 export const slidesOf = (key: string) => slideSigs.get(key);
 

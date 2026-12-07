@@ -109,7 +109,7 @@ export async function newPresentation(slides?: DPage[], size = { w: 960, h: 540 
   const id = await openWithDrawings(name, await doc.save(), new Map(list.map((p, i) => [i, p])), 'edit', shown);
   if (id) (await import('../app/state')).decks.add(id);
   if (document.body.classList.contains('mobile')) toast(slides ? t('Presentation opened. Tap a text box to edit it.') : t('New presentation. ⋯ ▸ New slide adds the next one.'));
-  else toast(slides ? t('Presentation opened. Edit text here, shapes in Draw; Present is in Draw.') : t('New presentation. Add slides with Blank page in Draw; Present shows it full screen.'));
+  else toast(slides ? t('Presentation opened. Edit text here, shapes in Draw; Present is in Draw.') : t('New presentation. New slide on the Layout tab adds the next one; Present in Draw shows it full screen.'));
   return id;
 }
 
@@ -142,7 +142,7 @@ export async function openOffice(f: { name: string; bytes: Uint8Array; shown?: s
   /* the name the person picked: a .docm read as a Word file by its contents is still "x.docm" in every message and on
      its tab (SAFETY-5, OFFICE-3); f.name (as its format) only chooses the reader */
   const shown = f.shown ?? f.name;
-  const { officeLosses, lossNote, rememberLosses, keptOnSave, outsideTemplate } = await import('./losses');
+  const { officeLosses, lossNote, rememberLosses, keptOnSave, unseen, outsideTemplate } = await import('./losses');
   // a .docx that is really something else is said so, before any reader is tried
   try { (await import('../formats/open')).checkContents(f); } catch (e) { toast(t('{name} could not be opened: {why}.', { name: shown, why: (e as Error).message }), 'bad'); return false; }
   // an empty file is said to be empty, as every other kind is, rather than opening as a blank sheet or document
@@ -157,7 +157,7 @@ export async function openOffice(f: { name: string; bytes: Uint8Array; shown?: s
   const rep = P.newPassport({ ...f, name: shown }, /\.docx$/i.test(f.name) ? t('Word document') : /\.pptx$/i.test(f.name) ? t('PowerPoint presentation') : /\.(xlsx|xlsm)$/i.test(f.name) ? t('Excel workbook') : /\.(md|markdown)$/i.test(f.name) ? t('Markdown text') : /\.json$/i.test(f.name) ? t('JSON data') : t('Table (CSV or TSV)'));
   rep.into = /\.(docx|md|markdown)$/i.test(f.name) ? t('A Write document') : /\.pptx$/i.test(f.name) ? t('Slides') : t('Sheets');
   if (lost.length) rep.left.push(...lost.map(x => (x === 'parts PDFBrick could not check' ? t('parts PDFBrick could not check') : t('{what} (kept in the original file only)', { what: x }))));
-  if (kept.length) rep.left.push(...kept.map(x => t('{what} (not shown here, kept when saved)', { what: x })));
+  if (kept.length) rep.left.push(...unseen(shown, kept).map(x => t('{what} (not shown here, kept when saved)', { what: x })));
   // the warning belongs to the document this file becomes (the newest open one), or to the spreadsheet's own file
   const { controller } = await import('../app/state');
   const { kindOf, rememberOrigin, rememberPackage } = await import('./origin');

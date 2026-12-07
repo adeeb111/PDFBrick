@@ -4,6 +4,7 @@ import { StandardFontEmbedder, StandardFonts } from 'pdf-lib';
 import { styled, bow, usedTypes } from './linktypes';
 import { bbOf, type BB, type DPage, type DBox, type DLink, type DTable } from './model';
 import { elbowRoute, straightRoute, type Pt, type Route } from './geometry';
+import { locale } from '../i18n/i18n';
 import { GLYPH, GFILL, GHOLE, GTOP } from './glyphs';
 import './device-sets'; /* the Developer pack's icons join GLYPH */
 
@@ -23,6 +24,8 @@ export type Prim =
   | { t: 'glyph'; id: string; x: number; y: number; size: number; d: string; hole?: string; top?: string; filled: boolean; color: string };
 
 export const INK = '#16181D';
+/** The colour words and lines have on this page when they were given none: light on a slide with a dark background. */
+export const pageInk = (p: DPage) => { const c = p.covers?.find(q => q.id.startsWith('CV:bg'))?.fill, n = c && /^#[0-9a-f]{6}$/i.test(c) ? parseInt(c.slice(1), 16) : 0xffffff; return 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) < 110 ? '#F2F4F7' : INK; };
 export const NOTE_FILL = '#FFF4C2', NOTE_INK = '#3D3517';
 
 /** How far round a right-angle link's two boxes other boxes are looked at as things to route round (points). */
@@ -97,7 +100,7 @@ export function textWidth(t: string, size: number, bold = true): number {
   return n * size;
 }
 
-function boxPrims(b: DBox): Prim[] {
+function boxPrims(b: DBox, ink: string): Prim[] {
   // fill 'none': a see-through shape (an outline only, as PowerPoint shapes can be)
   const stroke = b.color || '#1F5FD6', fill = b.fill === 'none' ? null : b.fill ?? '#FFFFFF', sw = 1.5;
   const out: Prim[] = [];
@@ -108,7 +111,7 @@ function boxPrims(b: DBox): Prim[] {
     out.push({ t: 'glyph', id: b.id, x: b.x - size / 2, y: b.y - size / 2, size, d: GLYPH[b.icon], hole: GHOLE[b.icon], top: GTOP[b.icon], filled: GFILL.has(b.icon), color: stroke });
     // up to three lines under the icon; a longer name ends its third line with …
     const nl = (b.text || '').split('\n').filter(Boolean), shown = nl.length > 3 ? [...nl.slice(0, 2), `${nl[2]}…`] : nl;
-    shown.forEach((s, i) => out.push({ t: 'text', id: b.id, x: b.x, y: b.y + b.h / 2 + fs * 1.15 + i * fs * 1.25, s, size: fs, color: INK, bold: b.b ?? true, anchor: 'middle' }));
+    shown.forEach((s, i) => out.push({ t: 'text', id: b.id, x: b.x, y: b.y + b.h / 2 + fs * 1.15 + i * fs * 1.25, s, size: fs, color: b.fill && b.fill !== 'none' ? INK : ink, bold: b.b ?? true, anchor: 'middle' }));
     return out;
   }
   if (b.shape === 'circle') out.push({ t: 'ellipse', id: b.id, cx: b.x, cy: b.y, rx: b.w / 2, ry: b.h / 2, stroke, fill, sw });
@@ -134,7 +137,7 @@ function boxPrims(b: DBox): Prim[] {
   if (lines.length > fit) { lines = lines.slice(0, fit); lines[fit - 1] = `${lines[fit - 1].replace(/.$/u, '')}…`; }
   const all = [...lines, ...props];
   const lh = size * 1.3, top = b.y - ((all.length - 1) * lh) / 2 + size * 0.35;
-  all.forEach((s, i) => out.push({ t: 'text', id: b.id, x: b.x, y: top + i * lh, s, size: i < lines.length ? size : size * 0.85, color: i < lines.length ? (b.shape === 'stamp' ? stroke : INK) : '#5B6270', bold: i < lines.length && (b.b ?? true), anchor: 'middle' }));
+  all.forEach((s, i) => out.push({ t: 'text', id: b.id, x: b.x, y: top + i * lh, s, size: i < lines.length ? size : size * 0.85, color: i < lines.length ? (b.shape === 'stamp' ? stroke : fill ? INK : ink) : fill || ink === INK ? '#5B6270' : ink, bold: i < lines.length && (b.b ?? true), anchor: 'middle' }));
   return out;
 }
 
@@ -178,7 +181,7 @@ export function legendPrims(p: DPage, at: { x: number; y: number }): Prim[] {
 
 /** A line's words centred on its middle: no wider than the gap between its two ends (shortened with … when the gap is
  *  narrower), above the line, or under it when a box or another line's words are in the way. */
-function labelPrim(p: DPage, l: DLink, pts: Pt[], mid: Pt, placed: { x1: number; y1: number; x2: number; y2: number }[]): Prim {
+function labelPrim(p: DPage, l: DLink, pts: Pt[], mid: Pt, placed: { x1: number; y1: number; x2: number; y2: number }[], color: string): Prim {
   const room = Math.max(40, Math.abs(pts[pts.length - 1].x - pts[0].x) - 8);
   let s = l.label!;
   if (textWidth(s, 10, false) > room) { while (s.length > 1 && textWidth(`${s}…`, 10, false) > room) s = s.slice(0, -1).trimEnd(); s = `${s}…`; }
@@ -188,11 +191,13 @@ function labelPrim(p: DPage, l: DLink, pts: Pt[], mid: Pt, placed: { x1: number;
   const spots = [mid.y - 5, mid.y + 13, mid.y - 17, mid.y + 25].map(y => ({ y, r: { x1: mid.x - w / 2, y1: y - 8, x2: mid.x + w / 2, y2: y + 2 } }));
   const at = spots.find(c => !hit(c.r)) ?? spots[0];
   placed.push(at.r);
-  return { t: 'text', id: l.id, x: mid.x, y: at.y, s, size: 10, color: '#3F4652', anchor: 'middle' };
+  return { t: 'text', id: l.id, x: mid.x, y: at.y, s, size: 10, color, anchor: 'middle' };
 }
 
+/** A footer's date kept up to date. */
+const today = (html: string) => html.replace(/(<span\b[^>]*data-field="datetime1"[^>]*>)[^<]*(?=<)/, (_w, a) => a + new Date().toLocaleDateString(locale()));
 export function toPrims(p: DPage, opts: { notes?: boolean; drawing?: boolean } = {}): Prim[] {
-  const showNotes = opts.notes !== false, showDrawing = opts.drawing !== false;
+  const showNotes = opts.notes !== false, showDrawing = opts.drawing !== false, ink = pageInk(p), soft = ink === INK ? '#3F4652' : ink;
   const out: Prim[] = [];
   const on = (layer?: string) => (layer === 'notes' ? showNotes : showDrawing);
   // covers hide original page content under replaced text, so they come first
@@ -221,7 +226,7 @@ export function toPrims(p: DPage, opts: { notes?: boolean; drawing?: boolean } =
         const side = Math.abs(ny) < 0.35;   /* a steep link: words beside it, not on it */
         const est = l.label.length * 5.2;    /* roughly how wide 10 pt words are */
         const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
-        out.push({ t: 'text', id: l.id, x: side ? (nx < 0 ? mx - 10 - est : mx + 10) : mx + nx * 12, y: side ? my + 3 : my + ny * 12 + (ny > 0 ? 8 : 0), s: l.label, size: 10, color: '#3F4652', anchor: side ? 'start' : 'middle' });
+        out.push({ t: 'text', id: l.id, x: side ? (nx < 0 ? mx - 10 - est : mx + 10) : mx + nx * 12, y: side ? my + 3 : my + ny * 12 + (ny > 0 ? 8 : 0), s: l.label, size: 10, color: soft, anchor: side ? 'start' : 'middle' });
       }
       continue;
     }
@@ -238,22 +243,22 @@ export function toPrims(p: DPage, opts: { notes?: boolean; drawing?: boolean } =
     const arrows = { arrowEnd: l.arrow === 'to' || l.arrow === 'both', arrowStart: l.arrow === 'from' || l.arrow === 'both' };
     if (st.double) {
       // a double line: a band in the type's colour with a white line down its middle
-      out.push({ t: 'poly', id: l.id, pts, stroke: st.color || INK, sw: 7, ...arrows });
+      out.push({ t: 'poly', id: l.id, pts, stroke: st.color || ink, sw: 7, ...arrows });
       out.push({ t: 'poly', id: l.id, pts, stroke: '#FFFFFF', sw: 2 });
-    } else out.push({ t: 'poly', id: l.id, pts, stroke: st.color || INK, sw: st.width || 1.5, dash: st.dash || undefined, ...arrows });
+    } else out.push({ t: 'poly', id: l.id, pts, stroke: st.color || ink, sw: st.width || 1.5, dash: st.dash || undefined, ...arrows });
     const mid = pts !== r.pts ? pts[8] : r.mid;   /* a curved line's words sit on its curve */
     // a slanted straight line: its words beside it, on its upper side, not across it
     const slant = pts.length === 2 && Math.abs(pts[1].x - pts[0].x) > 8 && Math.abs(pts[1].y - pts[0].y) > 8;
     if (l.label && slant) {
       const a = pts[0], b = pts[1], up = (b.x - a.x) * (b.y - a.y) > 0;   /* falling to the right: words to its upper right */
-      out.push({ t: 'text', id: l.id, x: mid.x + (up ? 6 : -6 - l.label.length * 5.2), y: mid.y - 6, s: l.label, size: 10, color: '#3F4652', anchor: 'start' });
-    } else if (l.label && r.axis === 'x') out.push({ t: 'text', id: l.id, x: mid.x + 6, y: mid.y - 5, s: l.label, size: 10, color: '#3F4652', anchor: 'start' });
-    else if (l.label) out.push(labelPrim(p, l, pts, mid, placed));
+      out.push({ t: 'text', id: l.id, x: mid.x + (up ? 6 : -6 - l.label.length * 5.2), y: mid.y - 6, s: l.label, size: 10, color: soft, anchor: 'start' });
+    } else if (l.label && r.axis === 'x') out.push({ t: 'text', id: l.id, x: mid.x + 6, y: mid.y - 5, s: l.label, size: 10, color: soft, anchor: 'start' });
+    else if (l.label) out.push(labelPrim(p, l, pts, mid, placed, soft));
   }
-  for (const b of p.boxes) if (on(b.layer)) out.push(...boxPrims(b));
+  for (const b of p.boxes) if (on(b.layer)) out.push(...boxPrims(b, ink));
   for (const tb of p.tables || []) if (on(tb.layer)) out.push(...tablePrims(tb));
-  for (const f of p.frames || []) if (on(f.layer)) out.push({ t: 'frame', id: f.id, x: f.x, y: f.y, w: f.w, h: f.h, html: f.html, border: f.border, fill: f.fill });
-  for (const t of p.texts) if (on(t.layer)) t.text.split('\n').forEach((s, i) => out.push({ t: 'text', id: t.id, x: t.x, y: t.y + i * (t.size || 12) * 1.3, s, size: t.size || 12, color: t.color || INK, bold: t.b, anchor: 'start', mono: t.mono }));
+  for (const f of p.frames || []) if (on(f.layer)) out.push({ t: 'frame', id: f.id, x: f.x, y: f.y, w: f.w, h: f.h, html: f.id.startsWith('FT:d') ? today(f.html) : f.html, border: f.border, fill: f.fill });
+  for (const t of p.texts) if (on(t.layer)) t.text.split('\n').forEach((s, i) => out.push({ t: 'text', id: t.id, x: t.x, y: t.y + i * (t.size || 12) * 1.3, s, size: t.size || 12, color: t.color || ink, bold: t.b, anchor: 'start', mono: t.mono }));
   if (showDrawing && p.legend) out.push(...legendPrims(p, p.legend));
   for (const k of p.ink) if (k.kind !== 'hl' && on(k.layer)) out.push({ t: 'poly', id: k.id, pts: k.pts.map(q => ({ x: q[0], y: q[1] })), stroke: k.col, sw: avgW(k.pts) * (k.kind === 'marker' ? 2 : 1), smooth: !k.straight, arrowEnd: k.kind === 'arrow', ...(k.dash ? { dash: k.dash } : {}), ...(k.fill ? { fill: k.fill } : {}) });
   if (showNotes) for (const n of p.notes) {

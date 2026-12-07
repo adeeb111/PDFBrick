@@ -4,6 +4,7 @@
 // headers and footers, footnotes, charts, tables, macros, custom XML…) goes back byte for byte, with the
 // relationships and content types kept consistent. In Excel, a cell that was not changed keeps its exact original
 // XML, so its borders, number formats and rich text stay as Excel wrote them.
+import { setSmartWords } from './smartart';
 import { addInto, around, bodyBlocks, blocksOf, childrenOf, floatBack, joinParas, listBack } from './docx-keep';
 import { showIn } from './pptx-timing';
 import { readSources } from './sources';
@@ -1392,7 +1393,7 @@ function fixTables(out: Parts, sheetPart: string, sheet: Sheet, moves: Move[], b
  *  not read (charts, SmartArt, video, sound, embedded objects) where they were; its animations stay, less the steps
  *  of shapes deleted here. A new slide uses the original's blank layout. Slides taken out here
  *  leave the file, with their notes. Masters, layouts, the theme and everything else stay. */
-export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slide?: string; changed: boolean; /** what of its show was changed here, and its rehearsed time */ show?: { builds?: boolean; transition?: boolean; secs?: number }; section?: string; /** the slide's charts read as ones that can be changed: box (pt) where PowerPoint's own is kept, none when it leaves */ charts?: { part: string; box?: [number, number, number, number] }[] }[], theme?: { head: string; body: string; accent: string }, masters: { src: string; paras: string }[] = [], /** animation steps that went with their shapes, added to */ told?: { lost: number }): Uint8Array {
+export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slide?: string; changed: boolean; /** what of its show was changed here, and its rehearsed time */ show?: { builds?: boolean; transition?: boolean; secs?: number }; section?: string; /** words of its SmartArt changed here: the drawing part, the shape's model id and its paragraphs */ smart?: { part: string; id: string; lines: string[] }[]; /** the slide's charts read as ones that can be changed: box (pt) where PowerPoint's own is kept, none when it leaves */ charts?: { part: string; box?: [number, number, number, number] }[] }[], theme?: { head: string; body: string; accent: string }, masters: { src: string; paras: string }[] = [], /** animation steps that went with their shapes, added to */ told?: { lost: number }): Uint8Array {
   const O = safeUnzip(original), F = safeUnzip(fresh);
   const top = rels(txt(O, '_rels/.rels')).find(r => ofType(r, 'officeDocument'));
   const presPart = top ? resolve('', top.target) : 'ppt/presentation.xml';
@@ -1631,6 +1632,17 @@ export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slid
       let id = ++maxId; if (id > 2147483647) { const have = new Set([...sldIds.map(x => x.id), ...added.map(a => a.id)]); id = 256; while (have.has(id)) id++; }
       added.push({ id, after: order.length ? Number(attr(order[order.length - 1], 'id')) || 0 : 0 });
       order.push(`<${prefix}sldId id="${id}" ${rp}:id="${rid}"/>`);
+    }
+  });
+  // SmartArt's words changed here go into the diagram's data and its drawing (a copied slide's own copies)
+  pages.forEach((pg, i) => {
+    const part = plan[i]?.part; if (!pg.smart?.length || !part) return;
+    const rl = rels(txt(out, relsOf(part))), was = pg.slide ? rels(txt(O, relsOf(pg.slide))) : [];
+    for (const s of pg.smart) {
+      const rid = was.find(r => /\/diagramDrawing$/.test(r.type) && resolve(pg.slide!, r.target) === s.part)?.id, to = rl.find(r => r.id === rid); if (!to) continue;
+      const drawing = resolve(part, to.target), datas = rl.filter(r => /\/diagramData$/.test(r.type)).map(r => resolve(part, r.target)), data = datas.find(d => txt(out, d).includes(`relId="${rid}"`)) ?? (datas.length === 1 ? datas[0] : '');
+      const got = data && out[drawing] ? setSmartWords(txt(out, data), txt(out, drawing), s.id, s.lines) : null;
+      if (got) { set(out, data, got.data); set(out, drawing, got.drawing); }
     }
   });
   // slides taken out here: their parts and notes go, and what only they used (their charts, comments, pictures)

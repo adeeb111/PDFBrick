@@ -46,6 +46,7 @@ export function officeLosses(name: string, bytes: Uint8Array): string[] {
   }
   if (/\.pptx$/i.test(name)) {
     if (inside(/^ppt\/slides\//, /<p:timing\b/)) out.push(t('animations'));
+    if (inside(/^ppt\/slides\//, /presetClass="(emph|path)"/)) out.push(t('emphasis effects and motion paths'));
     if (inside(/^ppt\/slides\//, /<p:transition\b/)) out.push(t('slide transitions'));
     if (has(/^ppt\/media\/.*\.(mp4|mov|wmv|avi|m4v|mp3|wav|m4a)$/i)) out.push(t('video and sound'));
   }
@@ -76,6 +77,10 @@ export function keptOnSave(name: string, l: string[]): { lost: string[]; kept: s
   if (/\.pptx$/i.test(name)) return { lost: l.filter(x => x === UNCHECKED), kept: l.filter(x => x !== UNCHECKED) };
   return { lost: l, kept: [] };
 }
+
+/** Of what is kept, what is not shown here either: a presentation's transitions, animations, charts, SmartArt, video and
+ *  sound are. */
+export const unseen = (name: string, kept: string[]) => { const seen = new Set([t('animations'), t('slide transitions'), t('video and sound'), t('charts'), 'SmartArt']); return /\.pptx$/i.test(name) ? kept.filter(x => !seen.has(x)) : kept; };
 
 // English keeps its "a, b and c"; other languages join the list their own way
 const list = (l: string[]) => currentLang() !== 'en' ? new Intl.ListFormat(currentLang(), { type: 'conjunction' }).format(l) : l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`;

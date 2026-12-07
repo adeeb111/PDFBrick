@@ -5,8 +5,8 @@ import { state, controller, renderer, refresh, shownName, decks } from '../app/s
 import { undoByWords } from '../text/undo-words';
 import { esc, $, toast } from '../app/dom';
 import { drawings, numberSlide } from '../draw/store';
-import { toPrims, toSvg } from '../draw/display';
-import { uid, type DPage, type DFrame } from '../draw/model';
+import { pageInk, toPrims, toSvg } from '../draw/display';
+import { emptyPage, uid, type DPage } from '../draw/model';
 import { withoutArt } from '../draw/pdf';
 import { commitDrawings } from '../draw/commit';
 import { flowFrame, flowSize } from '../office/flow';
@@ -16,8 +16,9 @@ import { fontListHtml, showFontsWhenSeen } from './font-menu';
 import * as W from '../text/word';
 import { replaceInPage, findPattern, wordCount } from '../text/replace';
 import { pageLines, lineCopy, knownFamilies, type Line } from '../text/pdf-lines';
+import * as I from '../office/slide-items';
 import { phoneTop, wirePhoneTop } from '../ui/phonetop';
-import { t, tn, currentLang } from '../i18n/i18n';
+import { t, tn, currentLang, locale } from '../i18n/i18n';
 
 const PT = 96 / 72;
 let root: HTMLElement, layer: HTMLElement, svg: SVGSVGElement, unsub: (() => void) | null = null;
@@ -153,6 +154,7 @@ export function mountEdit(el: HTMLElement) {
         </div>
         <div class="rrow">
           <button class="rb press" data-cmd="lockbox" data-state="lock" title="${esc(t('Lock in place'))}">${ic('<rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>')}</button>
+          <button class="rb press" data-cmd="smarttext" hidden title="${esc(t('SmartArt text'))}">${ic('<path d="M5 6h14M12 6v12"/><path d="M4 20h16"/>')}</button>
           <button class="rb press" data-cmd="delbox" title="${esc(t('Delete text box'))}">${ic('<path d="M5 7h14M6 7l1 13h10l1-13M9 7V4h6v3"/>')}</button>
         </div>
         <span class="rlabel">${esc(t('Text box'))}</span>
@@ -173,6 +175,7 @@ export function mountEdit(el: HTMLElement) {
       </div>
       <div class="rgroup ctx" data-g="slide" data-tabs="layout" hidden>
         <div class="rrow">
+          <button class="rb wide press" data-pop="newslide" title="${esc(t('New slide after this one'))}">${ic('<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M12 9v6M9 12h6"/>')}${esc(t('New slide'))}</button>
           <button class="rb wide press" data-pop="slidebg" title="${esc(t('Slide background colour'))}">${ic('<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="m3 15 5-5 4 4 3-3 6 6"/>')}${esc(t('Background'))}</button>
           <button class="rb wide press" data-pop="design" title="${esc(t('Design: fonts and colours for every slide, and the footer'))}">${ic('<circle cx="12" cy="12" r="8"/><circle cx="9" cy="10" r="1.2"/><circle cx="14" cy="9" r="1.2"/><circle cx="15.5" cy="13.5" r="1.2"/>')}${esc(t('Design'))}</button>
           <button class="rb wide press" data-pop="slidesize" title="${esc(t('Slide size'))}">${ic('<rect x="3" y="6" width="18" height="12" rx="1"/><path d="M7 10v4M17 10v4"/>')}${esc(t('Size'))}</button>
@@ -180,7 +183,9 @@ export function mountEdit(el: HTMLElement) {
         <div class="rrow">
           <button class="rb press" data-cmd="slidedup" title="${esc(t('Duplicate this slide'))}">${ic('<rect x="8" y="8" width="12" height="10" rx="1"/><path d="M4 14V5h12"/>')}</button>
           <button class="rb press" data-cmd="slidehide" data-state="hidden" title="${esc(t('Hide this slide when presenting'))}">${ic('<path d="M3 12s3-6 9-6 9 6 9 6-3 6-9 6-9-6-9-6z"/><path d="M4 4l16 16"/>')}</button>
-          <button class="rb press" data-cmd="slidesec" title="${esc(t('Start a section of the deck at this slide'))}">${ic('<path d="M4 6h16M4 12h10M4 18h16"/><path d="M17 10l3 2-3 2"/>')}</button>
+          <button class="rb press" data-cmd="slidesec" title="${esc(t('Sections of the deck'))}">${ic('<path d="M4 6h16M4 12h10M4 18h16"/><path d="M17 10l3 2-3 2"/>')}</button>
+          <button class="rb press" data-cmd="anim" title="${esc(t('Transition and animations'))}">${ic('<path d="m12 4 2.2 5.2 5.8.4-4.4 3.7 1.4 5.6L12 15.9 7 18.9l1.4-5.6L4 9.6l5.8-.4z"/>')}</button>
+          <button class="rb press" data-pop="spelling" title="${esc(t('Spelling: on or off, and the language checked'))}">${ic('<path d="M4 17 8 7l4 10M5.5 13.5h5"/><path d="m13 15 3 3 5-6"/>')}</button>
           <button class="rb press" data-cmd="editmaster" data-state="master" title="${esc(t('Edit the slide master: its texts change on every slide'))}">${ic('<rect x="3" y="4" width="18" height="14" rx="1.5"/><path d="M7 8h10M7 12h6"/><path d="m14 20 6-6"/>')}</button>
         </div>
         <span class="rlabel">${esc(t('Slide'))}</span>
@@ -192,6 +197,8 @@ export function mountEdit(el: HTMLElement) {
         </div>
         <div class="rrow">
           <button class="rb press" data-cmd="boxsize" title="${esc(t('Exact place and size'))}">${ic('<rect x="5" y="5" width="14" height="14" rx="1"/><path d="M9 9h6v6"/>')}</button>
+          <button class="rb press" data-cmd="group" title="${esc(t('Group: pick and move these together'))}">${ic('<rect x="4" y="4" width="9" height="9" rx="1"/><rect x="11" y="11" width="9" height="9" rx="1"/><path d="M4 17v3h3M17 4h3v3"/>')}</button>
+          <button class="rb press" data-cmd="ungroup" title="${esc(t('Ungroup'))}">${ic('<rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/>')}</button>
           <button class="rb press" data-cmd="selpane" title="${esc(t('Everything on this slide: pick, hide or show items'))}">${ic('<path d="M4 6h16M4 12h16M4 18h16"/><circle cx="19" cy="6" r="1"/>')}</button>
         </div>
         <span class="rlabel">${esc(t('Arrange'))}</span>
@@ -290,7 +297,7 @@ export function mountEdit(el: HTMLElement) {
     const k = p.slice(5);
     if (k === 'pdf') void import('../app/actions').then(m => m.saveActive());
     else void import('../office/saveas').then(x => x.saveAs(k as 'pdf'));
-  }, () => docMode() ? [] : [['slide', 'page', t('New slide'), t('A blank slide after this one'), () => void addSlide()]]); wireStage();
+  }, () => docMode() ? [] : [['slide', 'page', t('New slide'), t('A blank slide after this one'), () => void addSlide('blank')]]); wireStage();
   unsub?.();
   unsub = drawings.on(() => { if (root.isConnected) { renderFrames(); paintArt(); updateRibbon(); sizeDocument(); refresh('chrome', 'status'); } });
   document.addEventListener('selectionchange', updateRibbon);
@@ -311,8 +318,9 @@ export function unmountEdit() {
 
 let baseKey = '', fitted = '';
 
-/** Slides on a phone (⋯ ▸ New slide): a blank slide after the one in view, the same size. */
-async function addSlide() {
+/** A slide after the one in view, the same size, with the boxes of the layout chosen and the deck's design and footer. */
+async function addSlide(layout: I.SlideLayout) {
+  flushEdits();
   const id = docId(), at = state.currentPage + 1;
   const { PDFDocument } = await import('pdf-lib');
   await controller.apply(id, {
@@ -329,9 +337,25 @@ async function addSlide() {
   for (let i = 0; i < controller.current(id).pageCount; i++) map[i] = i >= at ? i + 1 : i;
   for (const i of drawings.allPages(id).keys()) map[i] ??= i >= at ? i + 1 : i;
   drawings.remap(id, map);
+  const th = deckTheme(id), S = await import('../office/slide-tools'), z = slideSize(), design = th?.name ? th : undefined, spell = drawings.page(id, at - 1).spell;
+  /* (a deck whose design was not chosen here: the background, colours and footer of the slide before it) */
+  const prev = drawings.page(id, at - 1), bg = design?.bg ?? prev.covers.find(c => c.id.startsWith('CV:bg'))?.fill, first = prev.frames.find(f => /^(ctrT|t)itle/.test(f.ph ?? '')), head = /color:\s*(#[0-9a-f]{6})/i.exec(first?.html ?? '')?.[1];
+  const look = design ?? (bg ? { accent: head ?? pageInk(prev), text: pageInk(prev) } : undefined);
+  const foot = th ? [] : prev.frames.filter(f => f.id.startsWith('FT:')).map(f => ({ ...structuredClone(f), id: `${f.id.slice(0, 4)}${at + 1}` }));
+  const frames = [...foot, ...I.layoutFrames(layout, z, { title: t('Click to add a title'), sub: t('Subtitle'), text: t('Click to add text') }, () => uid('TF:'), look), ...(th && !(th.noTitle && layout === 'title') ? S.footerFrames(th.footer ?? '', !!th.numbers, at + 1, z, th.text, footDate(th.date)) : [])];
+  if (frames.length || bg || spell) drawings.change(id, at, q => {
+    q.frames.push(...frames);
+    if (bg) q.covers.unshift({ id: `CV:bg${Math.random().toString(36).slice(2, 8)}`, x: 0, y: 0, w: z.w, h: z.h, fill: bg });
+    if (spell) q.spell = spell;
+    numberSlide(q, at);
+  });
   state.currentPage = at;
   refresh('doc', 'status');
 }
+/** The deck's design and footer (on its first slide, unless that has moved). */
+const deckTheme = (id: string) => [...Array(controller.current(id).pageCount).keys()].map(i => drawings.page(id, i).theme).find(Boolean);
+/** The footer's date: today's, kept up to date ('auto'), or the words typed. */
+const footDate = (d?: string) => (!d ? undefined : d === 'auto' ? { auto: true, text: new Date().toLocaleDateString(locale()) } : { auto: false, text: d });
 async function loadPage() {
   const id = docId(), rev = controller.current(id), base = await withoutArt(rev.bytes);
   // a PDF with no drawn art is the same file: its own copy in the page renderer is used, not a second one
@@ -397,7 +421,7 @@ function sizeDocument() {
 
 /** Drawing art (and covers) under the text boxes; not interactive here. */
 function paintArt() {
-  const p = page(), s = toSvg(toPrims({ ...p, frames: [] }));
+  const p = page(), s = toSvg(toPrims(I.without({ ...p, frames: [] }, hiddenBoxes)));
   // typing in a text box changes only the box: the art under it is not rebuilt
   if (s === artShown && svg.isConnected && (svg.childElementCount || !s)) return;
   artShown = s; svg.innerHTML = s;
@@ -428,13 +452,14 @@ function renderFrames() {
     if (/^(LY|KP)/.test(f.id)) {
       const fr = box.querySelector<HTMLElement>('.ork-frame')!, open = masterOn() && !!f.src && /^LY/.test(f.id);
       fr.contentEditable = open ? 'true' : 'false';
-      fr.title = open ? t('This text is on the slide master: it changes on every slide that shows it.') : /^LY/.test(f.id) ? (f.src ? t('This text is on the slide master. Turn on Edit master to change it.') : t('This text is on the slide master. Change it in PowerPoint.')) : t('PowerPoint keeps this as it is. Change it in PowerPoint.');
+      fr.title = open ? t('This text is on the slide master: it changes on every slide that shows it.') : /^LY/.test(f.id) ? (f.src ? t('This text is on the slide master. Turn on Edit master to change it.') : t('This text is on the slide master. Change it in PowerPoint.')) : f.src?.startsWith('ppt/diagrams/') ? t('SmartArt: double-click to change its words.') : t('PowerPoint keeps this as it is. Change it in PowerPoint.');
       box.classList.toggle('masterbox', open);
     }
     Object.assign(box.style, { left: `${f.x}px`, top: `${f.y}px`, width: `${f.w}px` });
     box.classList.toggle('locked', !!f.lock);
     // a document's spelling: checked in its own language (the system's dictionaries, offline), or not at all
     if (f.flow) { const fr = box.querySelector<HTMLElement>('.ork-frame')!; fr.spellcheck = f.flow.spell !== false; fr.lang = f.flow.lang ?? currentLang(); }
+    else if (isDeck()) { const fr = box.querySelector<HTMLElement>('.ork-frame')!; fr.spellcheck = p.spell !== 'off'; fr.lang = p.spell && p.spell !== 'off' ? p.spell : currentLang(); }
     box.classList.toggle('flowbox', !!f.flow);
     box.classList.toggle('picked', selBox === f.id || selMany.has(f.id));
     box.hidden = hiddenBoxes.has(f.id);
@@ -447,6 +472,64 @@ function renderFrames() {
     if (ed.dataset.src !== f.html && !ed.contains(document.activeElement)) { ed.innerHTML = f.html; ed.dataset.src = f.html; lockToc(ed); }
   }
   layer.querySelectorAll<HTMLElement>('.ork-box').forEach(b => { if (!seen.has(b.dataset.id!)) b.remove(); });
+  renderItems();
+}
+/** A deck: slides opened or made as slides (a PDF has its pages, not slides). */
+const isDeck = () => !!state.activeDoc && decks.has(state.activeDoc) && !docMode();
+/** A slide's shapes, pictures, tables and ink, drawn under the text boxes: an area over each one, to pick and move it. */
+function renderItems() {
+  let host = layer.querySelector<HTMLElement>('.ork-items');
+  const items = isDeck() ? I.itemsOf(page()).filter(i => i.kind !== 'frame' && !i.fixed && !hiddenBoxes.has(i.id)) : [];
+  if (!items.length) { host?.remove(); return; }
+  if (!host) { host = document.createElement('div'); host.className = 'ork-items'; layer.prepend(host); }
+  const old = new Map([...host.children].map(e => [(e as HTMLElement).dataset.item!, e as HTMLElement]));
+  items.forEach((i, n) => {
+    let el = old.get(i.id);
+    if (el) old.delete(i.id);
+    else { el = document.createElement('div'); el.className = 'ork-item'; el.dataset.item = i.id; el.title = t('Drag to move. Click to pick it.'); const d = el; d.addEventListener('pointerdown', e => dragItems(e, d, i.id)); }
+    /* (a thin line has room round it to be caught) */
+    const px = Math.max(0, (10 - i.w) / 2), py = Math.max(0, (10 - i.h) / 2);
+    Object.assign(el.style, { left: `${i.x - px}px`, top: `${i.y - py}px`, width: `${i.w + 2 * px}px`, height: `${i.h + 2 * py}px` });
+    el.classList.toggle('picked', selBox === i.id || selMany.has(i.id)); el.classList.toggle('locked', i.lock);
+    if (host!.children[n] !== el) host!.insertBefore(el, host!.children[n] ?? null);
+  });
+  old.forEach(e => e.remove());
+}
+/** Picks an item, with its group. */
+function pickItem(id: string | null) {
+  selMany.clear(); selBox = id;
+  if (id) { const all = I.withGroups(page(), [id]); if (all.length > 1) all.forEach(i => selMany.add(i)); }
+  renderFrames(); updateRibbon();
+}
+/** A press on an item or a text box's grip: Shift picks it too; a drag moves all that is picked, and its groups. */
+function dragItems(e: PointerEvent, el: HTMLElement, id: string) {
+  if (drawingBox || pickText || e.button) return;
+  if (e.shiftKey) {
+    e.preventDefault();
+    const mine = I.withGroups(page(), [id]);
+    if (selBox && !selMany.size) selMany.add(selBox);
+    if (selMany.has(id)) { mine.forEach(i => selMany.delete(i)); selBox = [...selMany].pop() ?? null; } else { mine.forEach(i => selMany.add(i)); selBox = id; }
+    renderFrames(); updateRibbon(); return;
+  }
+  const had = selBox === id || selMany.has(id);
+  /* (typing elsewhere ends, so the arrow keys move what is picked) */
+  if (el.classList.contains('ork-item')) (document.activeElement as HTMLElement | null)?.blur?.();
+  if (!selMany.has(id)) pickItem(id); else { selBox = id; renderFrames(); updateRibbon(); }
+  const it = I.itemsOf(page()).find(x => x.id === id);
+  /* (a finger on something not picked yet scrolls the page) */
+  if (it?.lock || it?.fixed || (e.pointerType === 'touch' && !had && el.classList.contains('ork-item'))) return;
+  e.preventDefault(); el.setPointerCapture(e.pointerId);
+  const k = PT * state.zoom, sx = e.clientX, sy = e.clientY, ids = new Set(selMany.size ? selMany : [id]);
+  const free = new Set(I.itemsOf(page()).filter(x => ids.has(x.id) && !x.lock && !x.fixed).map(x => x.id)), els = [...layer.querySelectorAll<HTMLElement>('.ork-box, .ork-item')].filter(b => free.has(b.dataset.id ?? b.dataset.item ?? ''));
+  const move = (m: PointerEvent) => { for (const b of els) b.style.transform = `translate(${(m.clientX - sx) / k}px, ${(m.clientY - sy) / k}px)`; };
+  const end = (m: PointerEvent) => {
+    el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', end); el.removeEventListener('pointercancel', end);
+    for (const b of els) b.style.transform = '';
+    const dx = (m.clientX - sx) / k, dy = (m.clientY - sy) / k;
+    if (m.type === 'pointercancel' || Math.hypot(dx, dy) < 1) return;
+    change(q => I.moveItems(q, free, dx, dy));
+  };
+  el.addEventListener('pointermove', move); el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
 }
 
 function wireFrame(box: HTMLElement, id: string) {
@@ -460,10 +543,13 @@ function wireFrame(box: HTMLElement, id: string) {
     if (ed.querySelector('[data-code]')) void recolour(ed).then(() => flush(id)); else flush(id);
   });
   ed.addEventListener('focusin', () => {
-    selBox = id; selMany.clear(); layer.querySelectorAll('.ork-box').forEach(b => b.classList.toggle('picked', b === box)); updateRibbon();
+    selBox = id; selMany.clear(); layer.querySelectorAll('.ork-box, .ork-item').forEach(b => b.classList.toggle('picked', b === box)); updateRibbon();
     /* a new slide's prompt (Click to add a title, Subtitle) goes as soon as the box is clicked, as in PowerPoint */
     if (isPrompt(ed)) { const p = ed.querySelector('p'); if (p) { p.removeAttribute('data-prompt'); p.innerHTML = '<br>'; ed.replaceChildren(p); const r = document.createRange(); r.selectNodeContents(p); r.collapse(true); const sel = getSelection()!; sel.removeAllRanges(); sel.addRange(r); } }
   });
+  /* SmartArt's words: picked by a click, changed in a form (its shapes are PowerPoint's) */
+  ed.addEventListener('click', () => { if (isSmart(id)) pickItem(id); });
+  ed.addEventListener('dblclick', e => { if (isSmart(id)) { e.preventDefault(); void smartForm(id); } });
   ed.addEventListener('paste', e => void onPaste(e, id));
   /* a footnote mark is a mark only: typing at it goes after it, never into it (nor into the next paragraph's copy of it) */
   ed.addEventListener('beforeinput', e => {
@@ -528,31 +614,23 @@ function wireFrame(box: HTMLElement, id: string) {
     if (cc && cc.dataset.cc !== 'text' && ed.contains(cc) && plainKey && ((e.altKey && e.key === 'ArrowDown') || (!e.altKey && !atEnd && (e.key === 'Enter' || (e.key === ' ' && cc.dataset.cc === 'check'))))) { e.preventDefault(); void fillField(cc); }
   });
   // move by the grip, width by the right edge
-  const drag = (el: HTMLElement, kind: 'move' | 'width') => el.addEventListener('pointerdown', e => {
-    /* Shift+click picks several boxes (for Align, Distribute and Order) */
-    if (e.shiftKey && kind === 'move') { e.preventDefault(); if (selBox && !selMany.size) selMany.add(selBox); if (selMany.has(id)) { selMany.delete(id); selBox = [...selMany].pop() ?? null; } else { selMany.add(id); selBox = id; } renderFrames(); updateRibbon(); return; }
+  const grip = box.querySelector<HTMLElement>('.grip')!, wgrip = box.querySelector<HTMLElement>('.wgrip')!;
+  grip.addEventListener('pointerdown', e => dragItems(e, grip, id));
+  wgrip.addEventListener('pointerdown', e => {
     if (!selMany.has(id)) selMany.clear();
-    const f = page().frames.find(x => x.id === id);
-    if (!f || f.lock) { selBox = id; renderFrames(); updateRibbon(); return; }
-    e.preventDefault(); el.setPointerCapture(e.pointerId);
-    const k = PT * state.zoom, sx = e.clientX, sy = e.clientY, o = { x: f.x, y: f.y, w: f.w };
     selBox = id; renderFrames(); updateRibbon();
-    const move = (m: PointerEvent) => {
-      const dx = (m.clientX - sx) / k, dy = (m.clientY - sy) / k;
-      if (kind === 'move') Object.assign(box.style, { left: `${o.x + dx}px`, top: `${o.y + dy}px` });
-      else box.style.width = `${Math.max(30, o.w + dx)}px`;
-    };
+    const f = page().frames.find(x => x.id === id); if (!f || f.lock) return;
+    e.preventDefault(); wgrip.setPointerCapture(e.pointerId);
+    const k = PT * state.zoom, sx = e.clientX, w = f.w, to = (m: PointerEvent) => Math.max(30, w + (m.clientX - sx) / k);
+    const move = (m: PointerEvent) => { box.style.width = `${to(m)}px`; };
     const up = (m: PointerEvent) => {
-      el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up);
-      const dx = (m.clientX - sx) / k, dy = (m.clientY - sy) / k;
-      if (Math.hypot(dx, dy) < 1) return;
-      change(q => { const x = q.frames.find(y => y.id === id); if (!x) return; if (kind === 'move') { x.x = o.x + dx; x.y = o.y + dy; } else x.w = Math.max(30, o.w + dx); });
+      wgrip.removeEventListener('pointermove', move); wgrip.removeEventListener('pointerup', up);
+      if (Math.abs(to(m) - w) < 1) return;
+      change(q => { const x = q.frames.find(y => y.id === id); if (x) x.w = to(m); });
       requestAnimationFrame(() => measure(id));
     };
-    el.addEventListener('pointermove', move); el.addEventListener('pointerup', up);
+    wgrip.addEventListener('pointermove', move); wgrip.addEventListener('pointerup', up);
   });
-  drag(box.querySelector('.grip')!, 'move');
-  drag(box.querySelector('.wgrip')!, 'width');
 }
 
 /* a table of contents is made from the headings each time: words typed into it would be lost, so it is not typed in */
@@ -624,8 +702,8 @@ let drawingBox = false;
 function wireStage() {
   const stage = $('.editpage', root)!;
   /* a click on the slide or the grey round it (not on a box) lets the picked box go, and its tab with it */
-  stage.addEventListener('pointerdown', e => { if (!drawingBox && !(e.target as Element).closest('.ork-box') && (selBox || selMany.size)) { selBox = null; selMany.clear(); layer.querySelectorAll('.ork-box.picked').forEach(b => b.classList.remove('picked')); updateRibbon(); } });
-  root.querySelector('.editstage')?.addEventListener('pointerdown', e => { if (!(e.target as Element).closest('.editpage') && (selBox || selMany.size)) { selBox = null; selMany.clear(); layer.querySelectorAll('.ork-box.picked').forEach(b => b.classList.remove('picked')); updateRibbon(); } });
+  stage.addEventListener('pointerdown', e => { if (!drawingBox && !(e.target as Element).closest('.ork-box, .ork-item') && (selBox || selMany.size)) { selBox = null; selMany.clear(); layer.querySelectorAll('.picked').forEach(b => b.classList.remove('picked')); updateRibbon(); } });
+  root.querySelector('.editstage')?.addEventListener('pointerdown', e => { if (!(e.target as Element).closest('.editpage') && (selBox || selMany.size)) { selBox = null; selMany.clear(); layer.querySelectorAll('.picked').forEach(b => b.classList.remove('picked')); updateRibbon(); } });
   stage.addEventListener('pointerdown', e => {
     if (!drawingBox || (e.target as Element).closest('.ork-box')) return;
     e.preventDefault();
@@ -1106,15 +1184,23 @@ function run(cmd: string) {
   if (cmd === 'section') { void sectionForm(); return; }
   if (cmd === 'slidedup') { void duplicateSlide(); return; }
   if (cmd === 'slidehide') { change(q => { if (q.hidden) delete q.hidden; else q.hidden = true; }); toast(page().hidden ? t('This slide is left out when presenting.') : t('This slide is shown when presenting.')); updateRibbon(); return; }
-  if (cmd === 'slidesec') { void sectionName(); return; }
+  if (cmd === 'slidesec') { flushEdits(); void import('./slide-panes').then(P => P.sectionPane(paneHost(), sectionName)); return; }
+  if (cmd === 'anim') { flushEdits(); void import('./slide-panes').then(P => P.animationPane(paneHost())); return; }
+  if (cmd === 'group' || cmd === 'ungroup') {
+    const ids = picked(); let ok = false;
+    change(q => { ok = cmd === 'group' ? I.groupItems(q, ids) : I.ungroupItems(q, ids); });
+    if (!ok) toast(cmd === 'group' ? t('Pick two or more items (Shift+click) to group them.') : t('What is picked is not in a group.')); else if (cmd === 'group') pickItem(ids[0]);
+    return;
+  }
   if (cmd === 'editmaster') {
     flushEdits(); masterEdit = masterOn() ? '' : docId(); renderFrames(); updateRibbon();
     toast(!masterOn() ? t('Back to editing the slides.') : page().frames.some(f => f.src && /^LY/.test(f.id)) ? t('Editing the slide master: its texts change on every slide.') : t('This slide shows no text from the master.'));
     return;
   }
+  if (cmd === 'smarttext') { if (selBox && isSmart(selBox)) void smartForm(selBox); return; }
   if (cmd === 'chartedit') { void editChart(); return; }
   if (cmd === 'boxsize') { void boxSizeForm(); return; }
-  if (cmd === 'selpane') { selectionPane(); return; }
+  if (cmd === 'selpane') { void import('./slide-panes').then(P => P.selectionPane(paneHost())); return; }
   if (cmd === 'picrotl' || cmd === 'picrotr' || cmd === 'picflip' || cmd === 'piccrop') { void picCommand(cmd); return; }
   if (cmd === 'pnum') { change(q => { const f = flowFrame(q); if (f) f.flow!.numbers = !f.flow!.numbers; }); return; }
   if (cmd === 'pbreak') { if (W.restoreSel() || W.activeFrame()) { W.insertHtml('<p data-break="1" style="break-before:page;margin:0"><br></p>'); after(); } return; }
@@ -1266,9 +1352,9 @@ async function fillField(cc: HTMLElement) {
     put(d);
   }
 }
-/** Several text boxes picked together (Shift+click on their grips), for Align, Distribute and Order. */
+/** Several items picked together (Shift+click; a group), for Align, Distribute, Order and Group. */
 const selMany = new Set<string>();
-/** The boxes the arranging tools work on: those picked together, else the one picked. */
+/** The items the arranging tools work on: those picked together, else the one picked. */
 const picked = () => (selMany.size > 1 ? [...selMany] : selBox ? [selBox] : []);
 const slideSize = () => ({ w: pageW, h: pageH });
 async function slideTool(kind: string, v: string) {
@@ -1286,15 +1372,39 @@ async function slideTool(kind: string, v: string) {
     if (all) drawings.changeMany(docId(), [...Array(n).keys()], put); else change(q => put(q, state.currentPage));
     return;
   }
-  if (kind === 'slidesize') { await resizeDeck(S.SLIDE_SIZES.find(z => z.id === v)!); return; }
-  const ids = new Set(picked()); if (!ids.size) { toast(t('Pick a box first.')); return; }
-  if (kind === 'order') { change(q => { q.frames = S.reorder(q.frames, ids, v as 'front'); }); return; }
-  const z = slideSize();
-  change(q => {
-    const items = q.frames.filter(f => ids.has(f.id) && !f.lock);
-    if (v === 'dist-h' || v === 'dist-v') { if (!S.distribute(items, v === 'dist-h')) toast(t('Pick three or more boxes (Shift+click) to space them evenly.')); }
-    else S.alignItems(items, v as 'left', z);
-  });
+  if (kind === 'slidesize') { const z = v === 'custom' ? await customSize() : S.SLIDE_SIZES.find(x => x.id === v); if (z) await resizeDeck(z); return; }
+  const ids = picked(); if (!ids.length) { toast(t('Pick something on the slide first.')); return; }
+  if (kind === 'order') {
+    let moved = false; change(q => { moved = I.orderItems(q, new Set(I.withGroups(q, ids)), v as 'front'); });
+    if (!moved) toast(t('It is already there among items of its kind: text boxes are always in front of shapes, and shapes in front of pictures.'));
+    return;
+  }
+  const z = slideSize(); let done = true;
+  change(q => { done = I.arrange(q, ids, v as 'left', z); });
+  if (!done) toast(t('Pick three or more items (Shift+click) to space them evenly.'));
+}
+const isSmart = (id: string | null) => !!page().frames.find(f => f.id === id)?.src?.startsWith('ppt/diagrams/');
+/** The words of a SmartArt shape, a field for each of its paragraphs. */
+async function smartForm(id: string) {
+  const f = page().frames.find(x => x.id === id); if (!f) return;
+  const { boxWords, setBoxWords } = await import('../office/smartart'), { askForm } = await import('../app/form'), words = boxWords(f.html);
+  const v = await askForm(t('SmartArt text'), words.map((w, i) => ({ k: 'text' as const, id: `w${i}`, label: words.length > 1 ? t('Line {n}', { n: i + 1 }) : t('Text'), value: w, raw: true })), t('Apply'), t('PowerPoint fits the text to its shapes again when you change the diagram there.'));
+  if (!v) return;
+  const lines = words.map((_w, i) => String(v[`w${i}`] ?? '').replace(/[\u0000-\u001f]/g, ' ').slice(0, 2000)); if (lines.every((l, i) => l === words[i])) return;
+  change(q => { const x = q.frames.find(y => y.id === id); if (x) { x.html = setBoxWords(x.html, lines); x.mEdit = true; } });
+}
+/** A slide size typed in (PowerPoint takes 1 to 56 inches). */
+async function customSize(): Promise<{ w: number; h: number } | null> {
+  const { askForm } = await import('../app/form'), us = /^en-(US|CA)$/i.test(navigator.language), per = { cm: 72 / 2.54, in: 72, pt: 1 }, u0 = us ? 'in' : 'cm', z = slideSize();
+  const v = await askForm(t('Slide size'), [
+    { k: 'number', id: 'w', label: t('Width'), value: Math.round((z.w / per[u0]) * 100) / 100, min: 1, max: 4032, step: 0.01 },
+    { k: 'number', id: 'h', label: t('Height'), value: Math.round((z.h / per[u0]) * 100) / 100, min: 1, max: 4032, step: 0.01 },
+    { k: 'select', id: 'u', label: t('Unit'), value: u0, options: [['cm', t('Centimetres')], ['in', t('Inches')], ['pt', t('Points')]] },
+  ], t('Apply'), t('What is on the slides is scaled to fit.'));
+  if (!v) return null;
+  const k = per[v.u as 'cm'] ?? 1, w = Number(v.w) * k, h = Number(v.h) * k;
+  if (![w, h].every(n => n >= 71.9 && n <= 4032.1)) { toast(t('A slide can be 1 to 56 inches (2.54 to 142.24 cm) wide and high.'), 'bad'); return null; }
+  return { w: Math.round(w * 100) / 100, h: Math.round(h * 100) / 100 };
 }
 /** The designs offered (loaded with the slide tools; empty until then). */
 let themeList: import('../office/slide-tools').DeckTheme[] = [];
@@ -1309,10 +1419,11 @@ async function applyDesign(name: string) {
   drawings.changeMany(id, [...Array(n).keys()], (q, i) => {
     /* (text from the master or kept as PowerPoint wrote it is left as it is) */
     for (const f of q.frames) if (!/^(LY|KP)/.test(f.id)) f.html = S.themeHtml(f.html, th);
+    I.themeItems(q, th);
     q.covers = q.covers.filter(c => !c.id.startsWith('CV:bg'));
     q.pics = q.pics.filter(p => !p.id.startsWith('LYbg'));
     q.covers.unshift({ id: `CV:bg${Math.random().toString(36).slice(2, 8)}`, x: 0, y: 0, w: z.w, h: z.h, fill: th.bg });
-    if (i === 0) q.theme = { ...th, ...(q.theme?.footer !== undefined ? { footer: q.theme.footer } : {}), ...(q.theme?.numbers ? { numbers: true } : {}) };
+    if (i === 0) q.theme = { ...q.theme, ...th };
   });
   layer.querySelectorAll<HTMLElement>('.ork-frame').forEach(e => delete e.dataset.src);
   refresh('doc');
@@ -1322,16 +1433,25 @@ async function footerForm() {
   const id = docId(), n = controller.current(id).pageCount, has = [...Array(n).keys()].flatMap(i => drawings.page(id, i).frames.filter(f => f.id.startsWith('FT:')));
   /* (what the slides have now: the first slide, which keeps the setting, may have been taken out since) */
   const now = has.find(f => f.id.startsWith('FT:t')), words = now ? new DOMParser().parseFromString(now.html, 'text/html').body.textContent ?? '' : '';
+  const was = deckTheme(id), d0 = has.find(f => f.id.startsWith('FT:d')), dText = d0 ? new DOMParser().parseFromString(d0.html, 'text/html').body.textContent ?? '' : '', auto = !!d0?.html.includes('data-field=');
   const { askForm } = await import('../app/form');
   const v = await askForm(t('Footer and slide numbers'), [
     { k: 'text', id: 'text', label: t('Footer'), value: words, raw: true },
     { k: 'check', id: 'num', label: t('Slide numbers'), value: has.some(f => f.id.startsWith('FT:n')) },
+    { k: 'select', id: 'date', label: t('Date'), value: !d0 ? '' : auto ? 'auto' : 'fixed', options: [['', t('No date')], ['auto', t('Today\'s date, kept up to date')], ['fixed', t('The date typed below')]] },
+    { k: 'text', id: 'day', label: t('Date to show'), value: dText || new Date().toLocaleDateString(locale()), raw: true },
+    { k: 'check', id: 'noTitle', label: t('Not on the title slide'), value: !!was?.noTitle },
+    { k: 'check', id: 'noHidden', label: t('Not on hidden slides'), value: !!was?.noHidden },
   ], t('Apply to all slides'));
   if (!v) return;
   const S = await import('../office/slide-tools'), z = slideSize(), text = String(v.text ?? '').replace(/[\u0000-\u001f]/g, ' ').slice(0, 200);
+  const clean = String(v.day ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 60), date = v.date === 'auto' ? 'auto' : v.date === 'fixed' ? clean : '';
+  const pages = [...Array(n).keys()].map(i => drawings.page(id, i)), cover = (q: DPage) => q.frames.some(f => f.ph === 'ctrTitle'), first = pages.some(cover);
+  /* (the title slides, or the first slide in a deck with none marked as one) */
+  const off = (q: DPage, i: number) => (!!v.noTitle && (first ? cover(q) : i === 0)) || (!!v.noHidden && !!q.hidden);
   drawings.changeMany(id, [...Array(n).keys()], (q, i) => {
-    q.frames = [...q.frames.filter(f => !f.id.startsWith('FT:')), ...S.footerFrames(text, !!v.num, i + 1, z, q.theme?.text ?? drawings.page(id, 0).theme?.text)];
-    if (i === 0) q.theme = { ...(q.theme ?? { name: '', head: 'Noto Sans', body: 'Noto Sans', text: '#16181D', accent: '#1F5FD6', bg: '#FFFFFF' }), footer: text, numbers: !!v.num || undefined };
+    q.frames = [...q.frames.filter(f => !f.id.startsWith('FT:')), ...(off(q, i) ? [] : S.footerFrames(text, !!v.num, i + 1, z, was?.text ?? (pageInk(q) === pageInk(emptyPage()) ? undefined : pageInk(q)), footDate(date)))];
+    if (i === 0) q.theme = { ...(q.theme ?? was ?? { name: '', head: 'Noto Sans', body: 'Noto Sans', text: '#16181D', accent: '#1F5FD6', bg: '#FFFFFF' }), footer: text, numbers: !!v.num || undefined, date: date || undefined, noTitle: !!v.noTitle || undefined, noHidden: !!v.noHidden || undefined };
   });
   refresh('doc');
 }
@@ -1380,7 +1500,7 @@ async function duplicateSlide() {
   /* the copy is made from the slide as it is after the move (its jumps to other slides already point where they go) */
   const src = structuredClone(drawings.page(id, at - 1));
   /* every item gets a new id (a background stays one), and builds point at the new ids */
-  const ren = new Map<string, string>(), fresh = (old: string) => { const keep = /^(CV:bg|FT:[nt]?|LYbg|LY|KP)/.exec(old)?.[0] ?? `${old.split(':')[0]}:`; const n = `${keep}${Math.random().toString(36).slice(2, 10)}`; ren.set(old, n); return n; };
+  const ren = new Map<string, string>(), fresh = (old: string) => { const keep = /^(CV:bg|FT:[ntd]?|LYbg|LY|KP)/.exec(old)?.[0] ?? `${old.split(':')[0]}:`; const n = `${keep}${Math.random().toString(36).slice(2, 10)}`; ren.set(old, n); return n; };
   for (const k of ['frames', 'pics', 'covers', 'boxes', 'texts', 'ink', 'tables', 'notes'] as const) for (const it of src[k] as { id: string }[]) it.id = fresh(it.id);
   src.links = src.links.map(l => ({ ...l, id: fresh(l.id), a: ren.get(l.a) ?? l.a, b: ren.get(l.b) ?? l.b }));
   if (src.builds) src.builds = src.builds.map(b => ({ ...b, ids: b.ids.map(i => ren.get(i) ?? i), ...(b.out ? { out: b.out.map(i => ren.get(i) ?? i) } : {}) }));
@@ -1402,43 +1522,28 @@ async function sectionName() {
   const { askForm } = await import('../app/form');
   const v = await askForm(t('Section'), [{ k: 'text', id: 'name', label: t('Section name (empty: no section starts here)'), value: page().section ?? '', raw: true }], t('Apply'), t('Sections group the slides of a long deck; PowerPoint shows them in its slide list.'));
   if (!v) return;
-  const name = String(v.name ?? '').trim().replace(/[\u0000-\u001f<>]/g, '').slice(0, 60);
+  const name = (await import('./slide-panes')).cleanName(v.name);
   change(q => { if (name) q.section = name; else delete q.section; });
 }
-/** The picked box's place and size, typed exactly. */
+/** The picked item's place and size, typed exactly. */
 async function boxSizeForm() {
-  const f = page().frames.find(x => x.id === selBox); if (!f) { toast(t('Pick a box first.')); return; }
-  if (f.lock) { toast(t('This box is locked in place. Unlock it first.')); return; }
-  const { askForm } = await import('../app/form');
+  const f = I.itemsOf(page()).find(x => x.id === selBox); if (!f) { toast(t('Pick something on the slide first.')); return; }
+  if (f.lock || f.fixed) { toast(t('This box is locked in place. Unlock it first.')); return; }
+  const { askForm } = await import('../app/form'), r1 = (n: number) => Math.round(n * 10) / 10, sized = ['box', 'pic', 'cover'].includes(f.kind), wide = sized || f.kind === 'frame';
   const v = await askForm(t('Exact place and size'), [
-    { k: 'number', id: 'x', label: t('From the left'), value: Math.round(f.x * 10) / 10, unit: 'pt' },
-    { k: 'number', id: 'y', label: t('From the top'), value: Math.round(f.y * 10) / 10, unit: 'pt' },
-    { k: 'number', id: 'w', label: t('Width'), value: Math.round(f.w * 10) / 10, min: 10, max: 5000, unit: 'pt' },
-  ], t('Apply'), t('The height follows the text in the box.'));
+    { k: 'number', id: 'x', label: t('From the left'), value: r1(f.x), unit: 'pt' },
+    { k: 'number', id: 'y', label: t('From the top'), value: r1(f.y), unit: 'pt' },
+    ...(wide ? [{ k: 'number' as const, id: 'w', label: t('Width'), value: r1(f.w), min: f.kind === 'frame' ? 10 : 1, max: 5000, unit: 'pt' }] : []),
+    ...(sized ? [{ k: 'number' as const, id: 'h', label: t('Height'), value: r1(f.h), min: 1, max: 5000, unit: 'pt' }] : []),
+  ], t('Apply'), f.kind === 'frame' ? t('The height follows the text in the box.') : undefined);
   if (!v) return;
-  const n = (k: string) => Number(v[k]);
-  if (![n('x'), n('y'), n('w')].every(Number.isFinite)) return;
-  change(q => { const x = q.frames.find(y => y.id === f.id); if (x && !x.lock) { x.x = n('x'); x.y = n('y'); x.w = Math.max(10, n('w')); } });
-  requestAnimationFrame(() => measure(f.id));
+  const x = Number(v.x), y = Number(v.y), w = wide ? Number(v.w) : undefined, h = sized ? Number(v.h) : undefined;
+  if (![x, y, w ?? 1, h ?? 1].every(Number.isFinite)) return;
+  change(q => I.placeItem(q, f.id, { x, y, w, h }));
+  if (f.kind === 'frame') requestAnimationFrame(() => measure(f.id));
 }
-/** Everything on the slide in a list, front to back: pick one, hide or show it while working. */
-function selectionPane() {
-  document.querySelector('.selpane')?.remove();
-  const p = page(), pane = document.createElement('div');
-  pane.className = 'menu selpane'; pane.setAttribute('role', 'dialog'); pane.setAttribute('aria-label', t('On this slide'));
-  const name = (f: DFrame) => (f.html.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40) || (/<img\b/.test(f.html) ? t('Picture') : t('Text box')));
-  pane.innerHTML = `<p class="mhead">${esc(t('On this slide'))}</p>${[...p.frames].reverse().map(f => `<div class="selrow"><button class="pitem" data-pick="${esc(f.id)}"${selBox === f.id ? ' aria-current="true"' : ''}>${esc(name(f))}</button><button class="iconbtn" data-eye="${esc(f.id)}" aria-pressed="${!hiddenBoxes.has(f.id)}" aria-label="${esc(hiddenBoxes.has(f.id) ? t('Show') : t('Hide'))}">${ic(hiddenBoxes.has(f.id) ? '<path d="M3 12s3-6 9-6 9 6 9 6-3 6-9 6-9-6-9-6z"/><path d="M4 4l16 16"/>' : '<path d="M3 12s3-6 9-6 9 6 9 6-3 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="2.5"/>')}</button></div>`).join('') || `<p class="hint">${esc(t('Nothing on this slide yet.'))}</p>`}`;
-  root.append(pane);
-  const b = root.querySelector<HTMLElement>('[data-cmd="selpane"]')!.getBoundingClientRect(), host = root.getBoundingClientRect();
-  Object.assign(pane.style, { position: 'absolute', left: `${Math.max(8, b.left - host.left - 160)}px`, top: `${b.bottom - host.top + 4}px`, zIndex: '20' });
-  pane.addEventListener('click', e => {
-    const pk = (e.target as HTMLElement).closest<HTMLElement>('[data-pick]')?.dataset.pick, eye = (e.target as HTMLElement).closest<HTMLElement>('[data-eye]')?.dataset.eye;
-    if (pk) { selBox = pk; selMany.clear(); renderFrames(); updateRibbon(); selectionPane(); }
-    if (eye) { if (hiddenBoxes.has(eye)) hiddenBoxes.delete(eye); else hiddenBoxes.add(eye); renderFrames(); selectionPane(); }
-  });
-  const close = (ev: Event) => { if (!pane.contains(ev.target as Node) && !(ev.target as HTMLElement).closest?.('[data-cmd="selpane"]')) { pane.remove(); removeEventListener('pointerdown', close, true); } };
-  addEventListener('pointerdown', close, true);
-}
+/** What the lists beside the slide work on. */
+const paneHost = (): import('./slide-panes').PaneHost => ({ root, page, change, picked, pick: pickItem, hidden: hiddenBoxes, redraw: () => { renderFrames(); paintArt(); } });
 /** Boxes hidden while working on the slide (the selection pane's eye): only out of view here, still saved and shown. */
 const hiddenBoxes = new Set<string>();
 /** The picture the Picture tools work on (the last one clicked in the text). */
@@ -1488,10 +1593,11 @@ function updateRibbon() {
   }
   const box = selBox ? page().frames.find(x => x.id === selBox && !x.flow) : null;
   $('[data-g="box"]', root)!.hidden = !box;
+  $('[data-cmd="smarttext"]', root)!.hidden = !box || !isSmart(box.id);
   /* (a deck: slides opened or made as slides; a PDF has its pages, not slides) */
-  const deck = !docMode() && !!state.activeDoc && decks.has(state.activeDoc);
+  const deck = isDeck();
   $('[data-g="slide"]', root)!.hidden = !deck;
-  $('[data-g="arrange"]', root)!.hidden = !deck || !box;
+  $('[data-g="arrange"]', root)!.hidden = !deck;
   if (deck) { set('hidden', !!page().hidden); set('master', masterOn()); }
   if (picSel && !picSel.isConnected) picSel = null;
   $('[data-g="pic"]', root)!.hidden = !picSel;
@@ -1611,7 +1717,7 @@ function popHtml(kind: string): string {
     case 'tstyles': return W.TABLE_STYLES.map(s => `<button class="pitem tsty" data-v="${s.id}"><i style="border-color:${s.border || '#D5DAE1'};${s.header ? `border-top:6px solid ${s.header.bg}` : ''};${s.band ? `background:repeating-linear-gradient(#fff 0 5px, ${s.band} 5px 10px)` : ''}"></i>${W.styleName(s.label)}</button>`).join('');
     case 'paper': return `<button class="pitem" data-v="a4">A4 (210 × 297 mm)</button><button class="pitem" data-v="letter">${esc(t('Letter (8.5 × 11 in)'))}</button>`;
     case 'margins': return `<button class="pitem" data-v="72">${esc(t('Normal (2.5 cm)'))}</button><button class="pitem" data-v="36">${esc(t('Narrow (1.27 cm)'))}</button><button class="pitem" data-v="54">${esc(t('Moderate (1.9 cm)'))}</button><button class="pitem" data-v="108">${esc(t('Wide (3.8 cm)'))}</button>`;
-    case 'spelling': { const fl = flowFrame(page())?.flow; const langs: [string, string][] = [['en', 'English'], ['fr', 'Français'], ['es', 'Español'], ['ar', 'العربية'], ['bn', 'বাংলা'], ['de', 'Deutsch'], ['pt', 'Português'], ['it', 'Italiano']];
+    case 'spelling': { const sp = page().spell, fl = flowFrame(page())?.flow ?? (sp === 'off' ? { spell: false, lang: undefined } : { spell: undefined, lang: sp }); const langs: [string, string][] = [['en', 'English'], ['fr', 'Français'], ['es', 'Español'], ['ar', 'العربية'], ['bn', 'বাংলা'], ['de', 'Deutsch'], ['pt', 'Português'], ['it', 'Italiano']];
       return `<button class="pitem" data-v="off" aria-pressed="${fl?.spell === false}">${esc(t('Do not check spelling'))}</button>${langs.map(([k, l]) => `<button class="pitem" data-v="${k}" aria-pressed="${fl?.spell !== false && (fl?.lang ?? currentLang()) === k}">${esc(l)}</button>`).join('')}`; }
     case 'replace': return `<div class="tglabel">${esc(t('Find and replace'))}</div><div class="repl"><input data-r="find" placeholder="${esc(t('Find'))}" aria-label="${esc(t('Find'))}"><input data-r="with" placeholder="${esc(t('Replace with'))}" aria-label="${esc(t('Replace with'))}"><label class="chk"><input type="checkbox" data-r="case"> ${esc(t('Match case'))}</label><label class="chk"><input type="checkbox" data-r="whole"> ${esc(t('Whole words only'))}</label><label class="chk" title="${esc(t('? stands for any one character, * for any run of them'))}"><input type="checkbox" data-r="wild"> ${esc(t('Use wildcards'))}</label><button class="primary press" data-v="all">${esc(t('Replace all'))}</button></div>`;
     case 'saveas': return `<button class="pitem" data-v="commit"><b>${esc(docMode() ? t('Update pages') : t('Put into PDF'))}</b><small>${esc(t('without saving'))}</small></button><button class="pitem" data-v="pdf"><b>PDF</b><small>.pdf</small></button><button class="pitem" data-v="word"><b>Word</b><small>.docx</small></button><button class="pitem" data-v="ppt"><b>PowerPoint</b><small>.pptx</small></button><button class="pitem" data-v="excel"><b>${esc(t('Excel (tables)'))}</b><small>.xlsx</small></button>`;
@@ -1619,7 +1725,8 @@ function popHtml(kind: string): string {
     case 'ccins': return (['text', 'drop', 'date', 'check'] as const).map(k => `<button class="pitem" data-v="${k}">${esc(({ text: t('Text to fill in'), drop: t('List to choose from'), date: t('Date'), check: t('Check box') })[k])}</button>`).join('') + `<hr><button class="pitem" data-v="eq">${esc(t('Equation…'))}</button><button class="pitem" data-v="cite">${esc(t('Citation…'))}</button><button class="pitem" data-v="bib">${esc(t('Bibliography'))}</button>`;
     case 'slidebg': return `<div class="swatches">${['#FFFFFF', '#F5F3EE', '#EEF1F6', '#16181D', '#1F3A5F', '#3B7A57', '#A6321F', '#B7791F'].map(c => `<button class="swatch-sm press" data-v="${c}" style="background:${c}" aria-label="${c}"></button>`).join('')}</div><button class="pitem" data-v="none">${esc(t('No background colour'))}</button><label class="pitem"><input type="checkbox" data-bgall> ${esc(t('On every slide'))}</label>`;
     case 'design': return `${THEME_LIST().map(th => `<button class="pitem" data-v="${esc(th.name)}"><span style="display:flex;gap:8px;align-items:center"><span style="width:44px;height:26px;border-radius:4px;border:1px solid var(--line);background:${th.bg};display:inline-flex;align-items:center;justify-content:center;font-family:'${th.head}';color:${th.accent};font-weight:700">Aa</span>${esc(th.name)}</span></button>`).join('')}<hr><button class="pitem" data-v="footer">${esc(t('Footer and slide numbers…'))}</button>`;
-    case 'slidesize': return [['wide', t('Widescreen (16:9)')], ['standard', t('Standard (4:3)')], ['a4', t('A4, on its side')], ['letter', t('Letter, on its side')]].map(([k, l]) => `<button class="pitem" data-v="${k}">${esc(l)}</button>`).join('');
+    case 'newslide': return [['title', t('Title slide')], ['content', t('Title and content')], ['titleonly', t('Title only')], ['blank', t('Blank')]].map(([k, l]) => `<button class="pitem" data-v="${k}">${esc(l)}</button>`).join('');
+    case 'slidesize': return [['wide', t('Widescreen (16:9)')], ['standard', t('Standard (4:3)')], ['a4', t('A4, on its side')], ['letter', t('Letter, on its side')], ['custom', t('Another size…')]].map(([k, l]) => `<button class="pitem" data-v="${k}">${esc(l)}</button>`).join('');
     case 'align': return [['left', t('Align left')], ['center', t('Align centre')], ['right', t('Align right')], ['top', t('Align top')], ['middle', t('Align middle')], ['bottom', t('Align bottom')]].map(([k, l]) => `<button class="pitem" data-v="${k}">${esc(l)}</button>`).join('') + `<hr><button class="pitem" data-v="dist-h">${esc(t('Space evenly across'))}</button><button class="pitem" data-v="dist-v">${esc(t('Space evenly down'))}</button>`;
     case 'order': return [['front', t('Bring to front')], ['forward', t('Bring forward')], ['backward', t('Send backward')], ['back', t('Send to back')]].map(([k, l]) => `<button class="pitem" data-v="${k}">${esc(l)}</button>`).join('');
     case 'picwrap': { const w = picSel ? (picSel.dataset.wrap ?? 'inline') : ''; return (['inline', 'left', 'right'] as const).map(k => `<button class="pitem" data-v="${k}" aria-pressed="${w === k}">${esc(({ inline: t('In line with the text'), left: t('On the left, text round it'), right: t('On the right, text round it') })[k])}</button>`).join(''); }
@@ -1652,7 +1759,9 @@ function applyPop(kind: string, v: string) {
   }
   if (kind === 'replace') { replaceAll(); return; }
   if (kind === 'spelling') {
-    const f = flowFrame(page()); if (!f) return;
+    const f = flowFrame(page());
+    /* (a deck: every slide) */
+    if (!f) { if (isDeck()) { flushEdits(); drawings.changeMany(docId(), [...Array(controller.current(docId()).pageCount).keys()], p => { p.spell = v; }); } return; }
     drawings.change(docId(), 0, p => { const fr = p.frames.find(x => x.id === f.id); if (!fr?.flow) return; if (v === 'off') fr.flow.spell = false; else { delete fr.flow.spell; fr.flow.lang = v; } });
     refresh('doc'); return;
   }
@@ -1670,6 +1779,7 @@ function applyPop(kind: string, v: string) {
     return;
   }
   if (kind === 'design') { void (v === 'footer' ? footerForm() : applyDesign(v)); return; }
+  if (kind === 'newslide') { void addSlide(v as I.SlideLayout); return; }
   if (kind === 'slidebg' || kind === 'slidesize' || kind === 'align' || kind === 'order') { void slideTool(kind, v); return; }
   if (kind === 'ccins' && v === 'eq') { void insertEquation(); return; }
   if (kind === 'ccins' && (v === 'cite' || v === 'bib')) { void (v === 'cite' ? insertCitation() : insertBibliography()); return; }
@@ -1939,7 +2049,7 @@ function replaceAll() {
 
 function onKey(e: KeyboardEvent) {
   /* Esc lets a picked box go (not while typing in it, nor with a menu open) */
-  if (e.key === 'Escape' && state.workspace === 'edit' && (selBox || selMany.size) && !(document.activeElement as HTMLElement | null)?.isContentEditable && !!root?.querySelector('.pop')?.hasAttribute('hidden') && !document.querySelector('.menu, .dialog-wrap')) { selBox = null; selMany.clear(); layer.querySelectorAll('.ork-box.picked').forEach(b => b.classList.remove('picked')); updateRibbon(); return; }
+  if (e.key === 'Escape' && state.workspace === 'edit' && (selBox || selMany.size) && !(document.activeElement as HTMLElement | null)?.isContentEditable && !!root?.querySelector('.pop')?.hasAttribute('hidden') && !document.querySelector('.menu, .dialog-wrap')) { selBox = null; selMany.clear(); layer.querySelectorAll('.picked').forEach(b => b.classList.remove('picked')); updateRibbon(); return; }
   if (state.workspace === 'edit' && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'h') {
     const b = $('[data-g="save"] [data-pop="replace"]', root); if (b) { e.preventDefault(); e.stopImmediatePropagation(); openPop('replace', b); } return;
   }
@@ -1947,8 +2057,9 @@ function onKey(e: KeyboardEvent) {
   const onStage = (() => { const a = document.activeElement as HTMLElement | null; return !a || a === document.body || !!a.closest?.('.editstage'); })() && !!root?.querySelector('.pop')?.hasAttribute('hidden') && !document.querySelector('.dialog-wrap, .selpane');
   if (state.workspace === 'edit' && !docMode() && selBox && onStage && /^Arrow(Left|Right|Up|Down)$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey && !(document.activeElement as HTMLElement | null)?.isContentEditable) {
     e.preventDefault(); e.stopImmediatePropagation();
-    const d = e.shiftKey ? 10 : 1, ids = new Set(picked());
-    change(q => { for (const f of q.frames) if (ids.has(f.id) && !f.lock) { if (e.key === 'ArrowLeft') f.x -= d; else if (e.key === 'ArrowRight') f.x += d; else if (e.key === 'ArrowUp') f.y -= d; else f.y += d; } });
+    const d = e.shiftKey ? 10 : 1;
+    const dx = e.key === 'ArrowLeft' ? -d : e.key === 'ArrowRight' ? d : 0, dy = e.key === 'ArrowUp' ? -d : e.key === 'ArrowDown' ? d : 0;
+    change(q => I.moveItems(q, new Set(I.withGroups(q, picked())), dx, dy));
     return;
   }
   if (state.workspace !== 'edit' || !W.activeFrame()) return;
