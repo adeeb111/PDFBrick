@@ -8251,5 +8251,9 @@
   },
   "Create": "新建",
   "From this phone": "来自这部手机",
-  "Main": "主要"
+  "Main": "主要",
+  "Changed in the folder since the site was opened here: {names}. Save over them?": "自在此处打开网站以来，文件夹中有更改：{names}。要覆盖保存吗？",
+  "The preview leaves out the site’s scripts. Download the site and open it from its folder to see them run.": "预览不包含网站的脚本。请下载网站并从其文件夹中打开，以查看脚本运行。",
+  "{name} is not in the site.": "{name} 不在网站中。",
+  "{px} px of this are cut off at the left edge of the screen": "此内容有 {px} px 在屏幕左边缘被截掉"
 }

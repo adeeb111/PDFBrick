@@ -3,9 +3,10 @@
 // each page) is kept in step whenever a page is added, renamed or taken away. On the desktop a site is a folder on the
 // PC (written through the app's site-folder commands, which keep to web files inside it); in the browser it is kept
 // while the Studio is open and saved as a .zip. "Open in browser" shows the site as a visitor sees it: from its folder
-// in the PC's own browser, or (in the browser version) in a new tab where the site runs walled off from PDFBrick.
+// in the PC's own browser, or (in the browser version) in a new tab, walled off from PDFBrick (its scripts do not run).
 import { BASE_CSS, LOOK, sectionsCss, sections, LAYOUTS, withLook, type Look } from './sections';
-import { Assets, withFiles, local, plain } from './assets';
+import { parse, type DefaultTreeAdapterMap } from 'parse5';
+import { Assets, withFiles, join, local } from './assets';
 
 export interface Site {
   /** the folder on the PC (desktop), once there is one */
@@ -15,7 +16,26 @@ export interface Site {
   files: Map<string, Uint8Array>;
   /** files changed since the site was last saved */
   changed: Set<string>;
+  /** each file as the folder had it when it was last read or written here (size and time), to see a change made outside */
+  disk?: Map<string, string>;
 }
+
+// ---------------------------------------------------------------- reading and changing a page's own source
+type El = DefaultTreeAdapterMap['element'];
+/** The elements of a page with their places in the file. What looks like a tag in a comment, a script or a text is none. */
+function elements(html: string): El[] {
+  const out: El[] = [];
+  const walk = (n: DefaultTreeAdapterMap['node']) => { if ('tagName' in n && n.sourceCodeLocation) out.push(n); if ('childNodes' in n) for (const c of n.childNodes) walk(c); };
+  walk(parse(html, { sourceCodeLocationInfo: true }));
+  return out;
+}
+type Edit = [from: number, to: number, text: string];
+const splice = (html: string, edits: Edit[]) => [...edits].sort((a, b) => b[0] - a[0]).reduce((h, [f, t, x]) => h.slice(0, f) + x + h.slice(t), html);
+const attr = (e: El, k: string) => e.attrs.find(a => a.name === k)?.value;
+/** The change that gives an attribute another value (written with double quotes); none when it is not in the file. */
+function setAttr(e: El, k: string, value: string): Edit[] { const l = e.sourceCodeLocation?.attrs?.[k]; return l ? [[l.startOffset, l.endOffset, `${k}="${escHtml(value)}"`]] : []; }
+/** What is between an element's tags (null when it is not closed in the file). */
+function inner(e: El): [number, number] | null { const l = e.sourceCodeLocation; return l?.startTag && l.endTag ? [l.startTag.endOffset, l.endTag.startOffset] : null; }
 
 const enc = new TextEncoder(), dec = new TextDecoder();
 export const textOf = (s: Site, rel: string) => { const b = s.files.get(rel); return b ? dec.decode(b) : null; };
@@ -28,7 +48,10 @@ export const put = (s: Site, rel: string, text: string | Uint8Array) => {
 export const pagesOf = (s: Site) => [...s.files.keys()].filter(p => /^[^/]+\.html?$/i.test(p)).sort((a, b) => (b === 'index.html' ? 1 : 0) - (a === 'index.html' ? 1 : 0) || a.localeCompare(b));
 /** A page's name as its menu shows it: its <title> (before a dash or bar), else its file name. */
 export function titleOf(html: string, rel: string) {
-  const tt = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1].replace(/\s+/g, ' ').trim();
+  /* (read from the head only: a drawing in the page can have a title of its own) */
+  const head = html.slice(0, /<\/head\s*>|<body[\s>]/i.exec(html)?.index ?? html.length);
+  const el = elements(head).find(e => e.tagName === 'title' && e.namespaceURI === 'http://www.w3.org/1999/xhtml');
+  const tt = el?.childNodes.map(n => ('value' in n ? n.value : '')).join('').replace(/\s+/g, ' ').trim();
   return (tt?.split(/\s[—–|-]\s/)[0].trim() || rel.replace(/\.html?$/i, '').replace(/[-_]+/g, ' ')).replace(/^./, c => c.toUpperCase());
 }
 const escHtml = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
@@ -73,6 +96,9 @@ export function newSite(name: string, layouts: string[], t: (s: string) => strin
   return s;
 }
 
+/* a file's name as a link to it (letters of any script as they are) */
+const hrefOf = (rel: string) => rel.replace(/[%?#\s"]/g, encodeURIComponent);
+
 /** Each page's menu (<nav data-site-menu>) made to list every page, the page itself marked. Only the menu's inside
  *  changes; a page without such a menu is left as it is. */
 export function syncMenus(s: Site) {
@@ -80,30 +106,47 @@ export function syncMenus(s: Site) {
   const names = new Map(pages.map(p => [p, titleOf(textOf(s, p) ?? '', p)]));
   for (const p of pages) {
     const html = textOf(s, p)!;
-    const m = /(<nav\b[^>]*\bdata-site-menu\b[^>]*>)([\s\S]*?)(<\/nav>)/i.exec(html); if (!m) continue;
-    const links = pages.map(q => `<a href="${escHtml(q)}"${q === p ? ' aria-current="page"' : ''}>${escHtml(names.get(q)!)}</a>`).join('');
-    if (m[2] !== links) put(s, p, html.slice(0, m.index) + m[1] + links + m[3] + html.slice(m.index + m[0].length));
+    const links = pages.map(q => `<a href="${escHtml(hrefOf(q))}"${q === p ? ' aria-current="page"' : ''}>${escHtml(names.get(q)!)}</a>`).join('');
+    const edits: Edit[] = [];
+    for (const nav of elements(html)) {
+      if (nav.tagName !== 'nav' || attr(nav, 'data-site-menu') === undefined) continue;
+      const at = inner(nav); if (at && html.slice(...at) !== links) edits.push([...at, links]);
+    }
+    if (edits.length) put(s, p, splice(html, edits));
   }
 }
 
+/* names Windows keeps for devices: a file called con.html cannot be made there */
+const DEVICE = /^(?:con|prn|aux|nul|conin|conout|clock|com[0-9]|lpt[0-9])$/i;
 /** A page's file name made from what the person typed ("Our team" → our-team.html), not one the site has. */
 export function fileName(s: Site, typed: string) {
   const base = typed.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\.html?$/, '').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'page';
-  let f = `${base}.html`; for (let n = 2; s.files.has(f); n++) f = `${base}-${n}.html`;
+  /* (Windows and many hosts take About.html and about.html for one file) */
+  const have = new Set([...s.files.keys()].map(x => x.toLowerCase())), name = DEVICE.test(base) ? `${base}-page` : base;
+  let f = `${name}.html`; for (let n = 2; have.has(f.toLowerCase()); n++) f = `${name}-${n}.html`;
   return f;
 }
 
-/** The links of every other page that point at `from` made to point at `to` (or, with no `to`, left as they are). */
+/* what points to a page */
+const LINKS: Record<string, string> = { a: 'href', area: 'href', link: 'href', form: 'action', iframe: 'src' };
+/** The links in every page of the site (those in folders too) that point at `from` made to point at `to`. */
 export function relink(s: Site, from: string, to: string) {
-  for (const p of pagesOf(s)) {
-    const html = textOf(s, p)!, out = html.replace(/(\bhref=")([^"#?]+)([#?][^"]*)?"/g, (all, a, u, rest) => (plain(u) === from.toLowerCase() ? `${a}${to}${rest ?? ''}"` : all));
-    if (out !== html) put(s, p, out);
+  for (const p of s.files.keys()) {
+    if (!/\.html?$/i.test(p)) continue;
+    const html = textOf(s, p)!, edits: Edit[] = [];
+    for (const e of elements(html)) {
+      const k = LINKS[e.tagName], u = k && attr(e, k); if (!u || !local(u)) continue;
+      const m = /^([^?#]*)([\s\S]*)$/.exec(u.trim())!, top = m[1].startsWith('/'); if (!m[1]) continue;
+      if (join(top ? '' : p.toLowerCase(), m[1]) !== from.toLowerCase()) continue;
+      edits.push(...setAttr(e, k, `${top ? '/' : '../'.repeat(p.split('/').length - 1)}${hrefOf(to)}${m[2]}`));
+    }
+    if (edits.length) put(s, p, splice(html, edits));
   }
 }
 
 /** The site's files as the editing view can use them (pictures, fonts, the style sheet). */
 export function assetsOf(s: Site): Assets {
-  const a = new Assets();
+  const a = new Assets(true);
   for (const [rel, bytes] of s.files) if (!/\.html?$/i.test(rel)) a.add({ name: rel.split('/').pop()!, path: rel, bytes });
   return a;
 }
@@ -117,71 +160,155 @@ const invoke: Invoke = async (cmd, args, body, headers) => {
 export const isDesktop = () => '__TAURI_INTERNALS__' in window;
 export const pickFolder = () => invoke<string | null>('pick_site_folder');
 
+interface Listed { path: string; size: number; modified: number }
+/** The most a site may hold here: files, and bytes in all. */
+export const MAX_FILES = 5000, MAX_BYTES = 200_000_000;
+const stamp = (f: Listed) => `${f.size}|${f.modified}`;
+const listing = (dir: string) => invoke<Listed[]>('list_site_files', { path: dir });
+
 /** A site read from its folder: its web files up to 200 MB in all (the rest are left out and counted). */
 export async function readSite(dir: string): Promise<{ site: Site; left: number }> {
-  const list = await invoke<{ path: string; size: number }[]>('list_site_files', { path: dir });
-  const s: Site = { dir, name: dir.split(/[\\/]/).filter(Boolean).pop() ?? 'site', files: new Map(), changed: new Set() };
-  let total = 0, left = 0;
-  for (const f of list) {
-    if (total + f.size > 200_000_000) { left++; continue; }
-    try { s.files.set(f.path, new Uint8Array(await invoke<ArrayBuffer>('read_site_file', { path: dir, rel: f.path }))); total += f.size; } catch { left++; }
+  const list = await listing(dir);
+  const s: Site = { dir, name: dir.split(/[\\/]/).filter(Boolean).pop() ?? 'site', files: new Map(), changed: new Set(), disk: new Map() };
+  /* pages and style sheets first: what is left out of a large site is its pictures and films */
+  const first = (f: Listed) => (/\.html?$/i.test(f.path) ? 0 : /\.css$/i.test(f.path) ? 1 : 2);
+  let total = 0, left = Math.max(0, list.length - MAX_FILES);
+  for (const f of list.sort((a, b) => first(a) - first(b)).slice(0, MAX_FILES)) {
+    if (total + f.size > MAX_BYTES) { left++; continue; }
+    try {
+      const b = new Uint8Array(await invoke<ArrayBuffer>('read_site_file', { path: dir, rel: f.path }));
+      /* (it can have grown since the folder was listed) */
+      if (total + b.length > MAX_BYTES) { left++; continue; }
+      s.files.set(f.path, b); total += b.length; s.disk!.set(f.path, stamp(f));
+    } catch { left++; }
   }
   return { site: s, left };
 }
 
-/** Writes what changed into the site's folder. Returns how many files were written. */
+/** The files about to be saved that the folder has otherwise than this site last saw them: changed by another program,
+ *  or there without having been read here. */
+export async function changedOutside(s: Site): Promise<string[]> {
+  const seen = new Map([...s.disk ?? []].map(([k, v]) => [k.toLowerCase(), v])), mine = new Set([...s.changed].filter(k => s.files.has(k)).map(k => k.toLowerCase()));
+  return (await listing(s.dir!)).filter(f => mine.has(f.path.toLowerCase()) && seen.get(f.path.toLowerCase()) !== stamp(f)).map(f => f.path);
+}
+
+/** Writes what changed into the site's folder: every file beside its place first, then all put in place together, so a
+ *  save that fails half way (a full disk, a locked file) leaves the site as it was. Returns how many files were written. */
 export async function writeSite(s: Site): Promise<number> {
   if (!s.dir) throw new Error('no folder');
-  let n = 0;
-  for (const rel of [...s.changed]) {
-    const b = s.files.get(rel); if (!b) { s.changed.delete(rel); continue; }
-    await invoke('write_site_file', undefined, b, { 'x-folder': encodeURIComponent(s.dir), 'x-name': encodeURIComponent(rel) });
-    s.changed.delete(rel); n++;
-  }
-  return n;
+  for (const rel of [...s.changed]) if (!s.files.has(rel)) s.changed.delete(rel);
+  const rels = [...s.changed], sent = new Map(rels.map(r => [r, s.files.get(r)!]));
+  if (!rels.length) return 0;
+  try {
+    for (const [rel, b] of sent) await invoke('write_site_file', undefined, b, { 'x-folder': encodeURIComponent(s.dir), 'x-name': encodeURIComponent(rel) });
+    await invoke('finish_site_files', { path: s.dir, rels, keep: true });
+  } catch (e) { await invoke('finish_site_files', { path: s.dir, rels, keep: false }).catch(() => undefined); throw e; }
+  /* (a file changed again while the others were written is still to be saved) */
+  for (const [rel, b] of sent) if (s.files.get(rel) === b) s.changed.delete(rel);
+  const now = new Map((await listing(s.dir).catch(() => [] as Listed[])).map(f => [f.path.toLowerCase(), stamp(f)]));
+  s.disk ??= new Map();
+  for (const rel of rels) { const v = now.get(rel.toLowerCase()); if (v) s.disk.set(rel, v); }
+  return rels.length;
 }
 
 export const openInBrowser = (s: Site, rel: string) => invoke('open_site_page', { path: s.dir, rel });
 
-/** The whole site as a .zip (the browser version saves it this way). */
+/** The whole site as a .zip (the browser version saves it this way), a file at a time so the window stays awake. */
 export async function zipOf(s: Site): Promise<Uint8Array> {
-  const { zipSync } = await import('fflate');
-  const entries: Record<string, Uint8Array> = {};
-  for (const [rel, b] of s.files) entries[`${s.name.replace(/[\\/:*?"<>|]+/g, '-') || 'site'}/${rel}`] = b;
-  return zipSync(entries, { level: 6 });
+  const { Zip, ZipDeflate, ZipPassThrough } = await import('fflate');
+  const parts: Uint8Array[] = [];
+  let failed: Error | null = null;
+  const zip = new Zip((e, d) => { if (e) failed = e; else parts.push(d); });
+  const top = s.name.replace(/[\\/:*?"<>|]+/g, '-') || 'site';
+  let at = performance.now();
+  for (const [rel, b] of s.files) {
+    /* (pictures, films and fonts are packed already) */
+    const f = /\.(?:png|jpe?g|gif|webp|avif|woff2?|mp[34]|webm|ogg|pdf)$/i.test(rel) ? new ZipPassThrough(`${top}/${rel}`) : new ZipDeflate(`${top}/${rel}`, { level: 6 });
+    zip.add(f);
+    for (let i = 0; i < b.length || i === 0; i += 1 << 20) {
+      f.push(b.slice(i, i + (1 << 20)), i + (1 << 20) >= b.length);
+      if (performance.now() - at > 40) { await new Promise(r => setTimeout(r)); at = performance.now(); }
+    }
+    if (failed) throw failed;
+  }
+  zip.end();
+  if (failed) throw failed;
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let i = 0; for (const p of parts) { out.set(p, i); i += p.length; }
+  return out;
 }
 
 // ---------------------------------------------------------------- the browser version's preview
-/** A page made whole for the preview: its style sheets, pictures and scripts put in from the site's files, and a few
- *  lines that hand a click on a link to another page of the site to the preview (the page itself has no address). */
+/** A page made whole for the preview: its style sheets and pictures put in from the site's files. Its scripts are left
+ *  out (they cannot run there). */
 export function standalone(s: Site, rel: string, a: Assets = assetsOf(s)): string {
-  let html = textOf(s, rel) ?? '';
-  html = html.replace(/<link\b[^>]*\brel=["']?stylesheet["']?[^>]*>/gi, tag => {
-    const href = /\bhref=["']([^"']+)["']/i.exec(tag)?.[1]; if (!href || !local(href)) return tag;
-    const css = a.text(href); return css === null ? tag : `<style>${withFiles(css, plain(href), a).replace(/<\/style/gi, '<\\/style')}</style>`;
-  });
-  html = html.replace(/<style\b([^>]*)>([\s\S]*?)<\/style>/gi, (_all, at, css) => `<style${at}>${withFiles(css, '', a)}</style>`);
-  html = html.replace(/<script\b([^>]*)\bsrc=["']([^"']+)["']([^>]*)>\s*<\/script>/gi, (all, x, src, y) => { if (!local(src)) return all; const js = a.text(src); return js === null ? all : `<script${x}${y}>${js.replace(/<\/script/gi, '<\\/script')}</script>`; });
-  html = html.replace(/(\s(?:src|poster)=["'])([^"']+)(["'])/gi, (all, p, u, q) => { if (!local(u)) return all; const d = a.url(u); return d ? `${p}${d}${q}` : all; });
-  const hand = `<script>document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href]');if(!a)return;var h=a.getAttribute('href');if(!h||/^(#|[a-z][a-z0-9+.-]*:|\\/\\/)/i.test(h))return;e.preventDefault();parent.postMessage({pbPage:h},'*');},true);</script>`;
-  return /<\/body>/i.test(html) ? html.replace(/<\/body>/i, `${hand}</body>`) : html + hand;
+  const html = textOf(s, rel) ?? '', edits: Edit[] = [];
+  const url = (u: string) => (local(u) ? a.url(join(u.trim().startsWith('/') ? '' : rel, u)) : null);
+  for (const e of elements(html)) {
+    const l = e.sourceCodeLocation!;
+    if (e.tagName === 'script') { edits.push([l.startOffset, l.endOffset, '']); continue; }
+    if (e.tagName === 'link') {
+      const kind = (attr(e, 'rel') ?? '').toLowerCase().split(/\s+/), href = attr(e, 'href');
+      if (!kind.includes('stylesheet') || kind.includes('alternate') || attr(e, 'disabled') !== undefined || !href || !local(href)) continue;
+      const at = join(href.trim().startsWith('/') ? '' : rel, href), css = a.text(at); if (css === null) continue;
+      const media = attr(e, 'media');
+      edits.push([l.startOffset, l.endOffset, `<style${media ? ` media="${escHtml(media)}"` : ''}>${withFiles(css, at, a).replace(/<\/style/gi, '<\\/style')}</style>`]);
+      continue;
+    }
+    if (e.tagName === 'style') { const at = inner(e); if (at) edits.push([...at, withFiles(html.slice(...at), rel, a)]); continue; }
+    for (const k of ['src', 'poster']) { const u = attr(e, k), d = u && url(u); if (d) edits.push(...setAttr(e, k, d)); }
+    const set = attr(e, 'srcset');
+    if (set) edits.push(...setAttr(e, 'srcset', set.split(/,\s+/).map(part => { const [u, ...size] = part.trim().split(/\s+/), d = url(u); return [d ?? u, ...size].join(' '); }).join(', ')));
+    const st = attr(e, 'style'); if (st && /url\(/i.test(st)) edits.push(...setAttr(e, 'style', withFiles(st, rel, a)));
+  }
+  return splice(html, edits);
 }
 
-/** The browser version's "Open in browser": a new tab showing the site, walled off from PDFBrick (its scripts run,
- *  but in a frame of its own with no access to the app), with the site's links between pages working. */
-export function preview(s: Site, rel: string, title: string) {
+/** Where a link in the preview goes: another page of the site (and the place in it), a place in this page, an address
+ *  outside, or a page the site does not have. */
+export function follow(s: Site, from: string, href: string): { page: string; hash: string } | { out: string } | { missing: string } {
+  const h = href.trim();
+  if (!local(h) && !h.startsWith('#')) return { out: h };
+  const m = /^([^?#]*)(?:\?[^#]*)?(?:#([\s\S]*))?$/.exec(h)!;
+  let hash = m[2] ?? ''; try { hash = decodeURIComponent(hash); } catch { /* as written */ }
+  if (!m[1]) return { page: from, hash };
+  const want = join(m[1].startsWith('/') ? '' : from.toLowerCase(), m[1]);
+  const all = [...s.files.keys()].filter(p => /\.html?$/i.test(p));
+  const page = all.find(p => p.toLowerCase() === want) ?? all.find(p => p.toLowerCase() === `${want ? `${want.replace(/\/$/, '')}/` : ''}index.html`);
+  return page ? { page, hash } : { missing: m[1] };
+}
+
+/** The browser version's "Open in browser": a new tab showing the site, walled off from PDFBrick, with the links between
+ *  its pages working. PDFBrick's own rules let no other script run in a tab it opens, so the site's scripts are left out
+ *  (the Studio says so) and the links are followed from here. `words`: what the tab says for a page that is not there. */
+export function preview(s: Site, rel: string, title: string, words: { missing: (name: string) => string; back: string }) {
   const w = window.open('', '_blank'); if (!w) return false;
-  /* (the tab gives no way back to PDFBrick: the site's frame could otherwise message the app through it) */
+  /* (the tab gives no way back to PDFBrick) */
   try { w.opener = null; } catch { /* already none */ }
   const a = assetsOf(s);
   w.document.title = title;
   w.document.body.style.margin = '0';
   const f = w.document.createElement('iframe');
-  f.setAttribute('sandbox', 'allow-scripts');
+  /* no allow-scripts: nothing in the page can run, so reading it from here gives it nothing */
+  f.setAttribute('sandbox', 'allow-same-origin');
   f.style.cssText = 'border:0;width:100vw;height:100vh;display:block';
-  const show = (page: string) => { const p = pagesOf(s).find(x => x.toLowerCase() === plain(page)) ?? rel; f.srcdoc = standalone(s, p, a); w.document.title = `${titleOf(textOf(s, p) ?? '', p)} — ${title}`; };
-  w.addEventListener('message', e => { if (e.source === f.contentWindow && e.data && typeof e.data.pbPage === 'string') show(e.data.pbPage); });
+  let now = rel, place = '', lost = false;
+  const jump = (hash: string) => { const d = f.contentDocument; if (!d) return; const to = hash && (d.getElementById(hash) ?? d.getElementsByName(hash)[0]); if (to) to.scrollIntoView(); else if (!hash || hash === 'top') f.contentWindow?.scrollTo(0, 0); };
+  const show = (page: string, hash = '') => { now = page; place = hash; lost = false; f.srcdoc = standalone(s, page, a); w.document.title = `${titleOf(textOf(s, page) ?? '', page)} — ${title}`; };
+  f.addEventListener('load', () => {
+    if (place) jump(place);
+    f.contentDocument?.addEventListener('click', e => {
+      const link = (e.target as Element | null)?.closest?.('a[href], area[href]'); if (!link) return;
+      e.preventDefault();
+      const to = follow(s, now, link.getAttribute('href') ?? '');
+      if ('out' in to) { if (/^(https?:|\/\/)/i.test(to.out)) w.open(to.out.replace(/^\/\//, 'https://'), '_blank', 'noopener'); return; }
+      if ('missing' in to) { f.srcdoc = `<body style="font:16px system-ui;padding:48px"><p>${escHtml(words.missing(to.missing))}</p><p><a href="${escHtml(now.split('/').pop()!)}">${escHtml(words.back)}</a></p>`; place = ''; lost = true; return; }
+      if (to.page === now && !lost) jump(to.hash); else show(to.page, to.hash);
+    }, true);
+  });
   w.document.body.append(f);
   show(rel);
   return true;
 }
+/** Whether a page of the site has scripts (the browser version's preview leaves them out, and says so). */
+export const hasScripts = (s: Site) => [...s.files.keys()].some(p => /\.html?$/i.test(p) && /<script\b/i.test(textOf(s, p) ?? ''));

@@ -64,6 +64,5 @@ describe('Web Studio sites', () => {
     expect(out).not.toContain('href="style.css"');
     expect(out).toContain('--site-accent');
     expect(out).toContain('src="data:image/png;base64,');
-    expect(out).toContain('pbPage');
   });
 });

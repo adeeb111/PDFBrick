@@ -10,7 +10,8 @@ use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::DialogExt;
 
 const MAX_BYTES: u64 = 64 * 1024 * 1024;
-const MAX_FILES: usize = 5000;
+/// (more than the page takes, which says how many it left out)
+const MAX_FILES: usize = 20_000;
 /// The kinds of file a website is made of: nothing that runs on the PC.
 pub const WEB: &[&str] = &["html", "htm", "css", "js", "mjs", "json", "txt", "xml", "webmanifest", "png", "jpg", "jpeg", "gif", "webp", "avif", "svg", "ico", "bmp", "woff", "woff2", "ttf", "otf", "mp4", "webm", "mp3", "ogg", "wav", "pdf"];
 
@@ -74,7 +75,7 @@ pub async fn pick_site_folder(app: AppHandle) -> Result<Option<String>, String> 
 }
 
 #[derive(serde::Serialize)]
-pub struct SiteFile { path: String, size: u64 }
+pub struct SiteFile { path: String, size: u64, modified: u64 }
 
 /// The site's web files, with their paths inside it (folders a few levels deep; links, hidden folders and
 /// node_modules left out).
@@ -84,15 +85,15 @@ pub async fn list_site_files(app: AppHandle, path: String) -> Result<Vec<SiteFil
         let root = folder(&app, &path)?;
         let mut out = vec![];
         let mut todo = vec![(root.clone(), String::new(), 0usize)];
-        while let Some((dir, pre, depth)) = todo.pop() {
+        'all: while let Some((dir, pre, depth)) = todo.pop() {
             for e in std::fs::read_dir(&dir).map_err(|e| e.to_string())?.flatten() {
                 let Ok(m) = e.metadata() else { continue };
                 let name = e.file_name().to_string_lossy().to_string();
                 if is_link(&m) || name.starts_with('.') || name == "node_modules" { continue; }
                 let rel = format!("{pre}{name}");
                 if m.is_dir() { if depth < 6 { todo.push((e.path(), format!("{rel}/"), depth + 1)); } continue; }
-                if m.is_file() && rel_ok(&rel).is_ok() { out.push(SiteFile { path: rel, size: m.len() }); }
-                if out.len() >= MAX_FILES { return Ok(out); }
+                if m.is_file() && rel_ok(&rel).is_ok() { out.push(SiteFile { path: rel, size: m.len(), modified: m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_micros() as u64).unwrap_or(0) }); }
+                if out.len() >= MAX_FILES { break 'all; }
             }
         }
         out.sort_by(|a, b| a.path.cmp(&b.path));
@@ -109,24 +110,67 @@ pub async fn read_site_file(app: AppHandle, path: String, rel: String) -> Result
     }).await
 }
 
-/// Writes one of the site's files, in place of the one there (written beside it first, then put in its place, so a
-/// failed write never leaves half a page).
+/// A file being saved, beside its place until every file of the save is there; and the copy of what it takes the place of.
+fn beside(file: &Path, what: &str) -> PathBuf { file.with_file_name(format!(".{}.pdfbrick-{what}", file.file_name().and_then(|n| n.to_str()).unwrap_or("file"))) }
+/// The temporary file made anew: what is there by that name (a link, say) is taken away, never written through.
+fn fresh(p: &Path) -> std::io::Result<std::fs::File> {
+    if std::fs::symlink_metadata(p).is_ok() { std::fs::remove_file(p)?; }
+    std::fs::OpenOptions::new().write(true).create_new(true).open(p)
+}
+
+/// Writes one of the site's files beside its place; finish_site_files then puts every file of the save in its place.
 #[tauri::command]
 pub async fn write_site_file(app: AppHandle, request: Request<'_>) -> Result<(), String> {
     let h = |k: &str| -> Result<String, String> { crate::watch::urlencoding_decode(request.headers().get(k).and_then(|v| v.to_str().ok()).ok_or("Missing folder or name.")?) };
     let (dir, rel) = (folder(&app, &h("x-folder")?)?, h("x-name")?);
     let bytes = crate::files::body_bytes(&request)?;
     if bytes.len() as u64 > MAX_BYTES { return Err("The file is larger than 64 MB.".into()); }
-    crate::files::off_thread(move || {
-        let file = target(&dir, &rel, true)?;
-        let tmp = file.with_file_name(format!(".{}.pdfbrick-saving", file.file_name().and_then(|n| n.to_str()).unwrap_or("file")));
-        {
-            use std::io::Write;
-            let mut f = std::fs::File::create(&tmp).map_err(|e| format!("The site folder could not be written to: {e}"))?;
-            f.write_all(&bytes).and_then(|_| f.sync_all()).map_err(|e| { let _ = std::fs::remove_file(&tmp); format!("Writing failed: {e}") })?;
+    crate::files::off_thread(move || stage(&dir, &rel, &bytes)).await
+}
+fn stage(dir: &Path, rel: &str, bytes: &[u8]) -> Result<(), String> {
+    use std::io::Write;
+    let tmp = beside(&target(dir, rel, true)?, "saving");
+    let mut f = fresh(&tmp).map_err(|e| format!("The site folder could not be written to: {e}"))?;
+    f.write_all(bytes).and_then(|_| f.sync_all()).map_err(|e| { let _ = std::fs::remove_file(&tmp); format!("Writing failed: {e}") })
+}
+
+/// Ends a save: with `keep`, every file written beside its place is put in it, all of them or (when one cannot be) none;
+/// without, they are taken away.
+#[tauri::command]
+pub async fn finish_site_files(app: AppHandle, path: String, rels: Vec<String>, keep: bool) -> Result<(), String> {
+    crate::files::off_thread(move || finish(&folder(&app, &path)?, &rels, keep)).await
+}
+fn finish(dir: &Path, rels: &[String], keep: bool) -> Result<(), String> {
+    let files: Vec<PathBuf> = rels.iter().map(|r| target(dir, r, false)).collect::<Result<_, _>>()?;
+    let clear = || for f in &files { for what in ["saving", "before"] { let _ = std::fs::remove_file(beside(f, what)); } };
+    if !keep { clear(); return Ok(()); }
+    /* first everything that can go wrong without a trace: each file is there, and what it replaces is copied */
+    let ready = || -> Result<(), String> {
+        for f in &files {
+            if !std::fs::symlink_metadata(beside(f, "saving")).map(|m| m.is_file() && !is_link(&m)).unwrap_or(false) { return Err("A file of the site was not written.".into()); }
+            if f.exists() {
+                let mut to = fresh(&beside(f, "before")).map_err(|e| format!("Writing failed: {e}"))?;
+                std::fs::File::open(f).and_then(|mut from| std::io::copy(&mut from, &mut to)).map_err(|e| format!("Writing failed: {e}"))?;
+            }
         }
-        std::fs::rename(&tmp, &file).map_err(|e| { let _ = std::fs::remove_file(&tmp); format!("Writing failed: {e}") })
-    }).await
+        Ok(())
+    };
+    if let Err(e) = ready() { clear(); return Err(e); }
+    for (i, f) in files.iter().enumerate() {
+        if let Err(e) = std::fs::rename(beside(f, "saving"), f) {
+            let mut stuck = vec![];
+            for g in &files[..i] {
+                let before = beside(g, "before");
+                let back = if before.exists() { std::fs::rename(&before, g) } else { std::fs::remove_file(g) };
+                if back.is_err() { stuck.push(g.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()); }
+            }
+            let name = f.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            if stuck.is_empty() { clear(); return Err(format!("{name} could not be replaced ({e}). The site in the folder is as it was.")); }
+            return Err(format!("{name} could not be replaced ({e}), and these could not be put back: {}. Their earlier copies are beside them (names ending in .pdfbrick-before).", stuck.join(", ")));
+        }
+    }
+    clear();
+    Ok(())
 }
 
 /// Opens one of the site's pages in the PC's own web browser (the program the PC opens web pages with).
@@ -135,7 +179,7 @@ pub fn open_site_page(app: AppHandle, path: String, rel: String) -> Result<(), S
     let file = target(&folder(&app, &path)?, &rel, false)?;
     if !file.is_file() || !matches!(file.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).as_deref(), Some("html" | "htm")) { return Err("Only a page of the site can be opened.".into()); }
     #[cfg(windows)]
-    let opened = std::process::Command::new("explorer").arg(&file).spawn();
+    let opened = std::process::Command::new("explorer").arg(crate::mcp::usual(&file)).spawn();
     #[cfg(target_os = "macos")]
     let opened = std::process::Command::new("open").arg(&file).spawn();
     #[cfg(all(unix, not(target_os = "macos")))]
@@ -153,6 +197,42 @@ mod tests {
         for bad in ["../x.html", "a/../b.html", "/etc/x.html", "C:/x.html", ".git/config.html", "a//b.html", "run.exe", "x.bat", "img\\a.png", "CON.html", "a.html.", "", "a/b/c/d/e/f/g/h/i.html"] {
             assert!(rel_ok(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn a_save_goes_in_whole_or_not_at_all() {
+        let dir = std::env::temp_dir().join(format!("pb-site-save-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let dir = dir.canonicalize().unwrap();
+        let (a, b) = ("index.html".to_string(), "img/b.css".to_string());
+        std::fs::write(dir.join(&a), "old").unwrap();
+        let read = |r: &str| std::fs::read_to_string(dir.join(r)).ok();
+        stage(&dir, &a, b"new").unwrap();
+        assert_eq!(read(&a).as_deref(), Some("old"), "nothing changes until the end");
+        assert!(finish(&dir, &[a.clone(), b.clone()], true).is_err(), "one file was never written");
+        assert_eq!(read(&a).as_deref(), Some("old"));
+        stage(&dir, &a, b"new").unwrap();
+        stage(&dir, &b, b"css").unwrap();
+        finish(&dir, &[a.clone(), b.clone()], true).unwrap();
+        assert_eq!((read(&a).as_deref(), read(&b).as_deref()), (Some("new"), Some("css")));
+        stage(&dir, &a, b"third").unwrap();
+        finish(&dir, &[a.clone()], false).unwrap();
+        assert_eq!(read(&a).as_deref(), Some("new"));
+        #[cfg(windows)]
+        {
+            /* a file another program holds: the one already put in place goes back */
+            use std::os::windows::fs::OpenOptionsExt;
+            stage(&dir, &a, b"fourth").unwrap();
+            stage(&dir, &b, b"fourth").unwrap();
+            let held = std::fs::OpenOptions::new().read(true).share_mode(1).open(dir.join(&b)).unwrap();
+            assert!(finish(&dir, &[a.clone(), b.clone()], true).is_err());
+            drop(held);
+            assert_eq!((read(&a).as_deref(), read(&b).as_deref()), (Some("new"), Some("css")));
+        }
+        let left: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().starts_with('.')).collect();
+        assert!(left.is_empty(), "no temporary files stay");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
