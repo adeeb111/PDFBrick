@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { classify, learn, emptyLearned, factsOf, readDate, readAmount, wordsOf } from '../src/library/sort';
+import { classify, learn, forgetCat, emptyLearned, factsOf, readDate, readAmount, wordsOf } from '../src/library/sort';
 
 const f = (name: string, text = '', path = `C:/d/${name}`) => ({ path, name, text });
 
@@ -9,7 +9,11 @@ describe('categories', () => {
     expect(classify(f('budget.xlsx')).cat).toBe('sheet');
     expect(classify(f('IMG_2041.jpg')).cat).toBe('picture');
     expect(classify(f('receipt-costco.jpg')).cat).toBe('receipt');
-    expect(classify(f('book.epub')).cat).toBe('ebook');
+    expect(classify(f('book.epub')).cat).toBe('book');
+    expect(classify({ ...f('novel.pdf', 'Copyright 2020. All rights reserved. ISBN 978-0-00-000000-0 Table of Contents Chapter 1'), pages: 240 }).cat).toBe('book');
+    expect(classify(f('index.html', 'Invoice number 4 amount due $10')).cat).toBe('web');
+    expect(classify(f('app.py')).cat).toBe('code');
+    expect(classify(f('config.yaml')).cat).toBe('code');
   });
   it('by the words on the first pages', () => {
     expect(classify(f('ACME-0412.pdf', 'ACME Supplies Invoice Number 0412 Bill To Ann Lee Subtotal 1,100.00 HST 140.00 Total Due $1,240.00')).cat).toBe('invoice');
@@ -33,6 +37,12 @@ describe('categories', () => {
 });
 
 describe('learning from files moved by hand', () => {
+  it("a category of one's own works the same, and can be forgotten", () => {
+    let l = learn(emptyLearned(), f('a.pdf', 'tax slip T4 employer'), 'u_taxes');
+    expect(classify(f('a.pdf', 'tax slip T4 employer'), l).cat).toBe('u_taxes');
+    l = forgetCat(l, 'u_taxes');
+    expect(classify(f('a.pdf', 'tax slip T4 employer'), l).cat).toBe('other');
+  });
   it('a moved file stays; files like it follow', () => {
     const a = f('Hydro Ottawa Nov.pdf', 'Hydro Ottawa electricity usage kWh meter reading account'), b = f('Hydro Ottawa Oct.pdf', 'Hydro Ottawa electricity usage kWh meter reading', 'C:/d/b.pdf');
     expect(classify(a).cat).toBe('other');

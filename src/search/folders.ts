@@ -103,6 +103,10 @@ export function refreshIndex(status: (s: string) => void = () => {}, stop: () =>
   updating ??= update(s => { status(s); }, stop).finally(() => { updating = null; indexChanged(); });
   return updating;
 }
+/** A file in the index read from disk (for Your files' thumbnails and previews). */
+export async function readIndexed(path: string): Promise<Uint8Array> { return new Uint8Array(await invoke<ArrayBuffer>('read_search_file', { path })); }
+/** Moves a file in the index to the Recycle Bin and forgets it. */
+export async function trashIndexed(path: string) { await invoke('trash_search_file', { path }); await drop(path); indexChanged(); }
 /** Opens a file found in the index (at a page, for a PDF). */
 export const openIndexed = (path: string, page?: number) => openHit(path, page);
 /** A long PDF says how far it has got, and Stop works between its pages (a half-read file is not kept, so it is read again next time). */
