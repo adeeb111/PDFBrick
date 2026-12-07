@@ -486,6 +486,8 @@ const drawingOnly = (r: string) => (/<w:(t|tab|br|cr|sym|noBreakHyphen|softHyphe
 function shownPic(r: string, shows: (id: string) => boolean): string {
   for (const k of kidsOf(r)) {
     if (nameOf(k) === 'w:drawing') { const id = embedOf(k); if (id && !/<w:txbxContent\b/.test(k) && shows(id)) return id; }
+    /* (a chart with its picture beside it, as Write saves one) */
+    else if (nameOf(k) === 'mc:AlternateContent' && /<c:chart\b/.test(k)) { const id = embedOf(k.slice(Math.max(0, k.indexOf('<mc:Fallback')))); if (id && shows(id)) return id; }
     else if (nameOf(k) === 'w:pict' || nameOf(k) === 'w:object') { const id = /<v:imagedata\b[^>]*\br:id="([^"]+)"/.exec(k)?.[1]; if (id && shows(id)) return id; }
   }
   return '';

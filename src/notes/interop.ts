@@ -150,7 +150,7 @@ async function fromMarkdown(md: string, picture: (ref: string) => string | null,
   md = md.replace(/!\[([^\]]*)\]\(<?([^)\s>]+)>?(?:\s+"[^"]*")?\)/g, (_m, alt: string, ref: string) => keep(ref, alt))
     .replace(/!\[\[([^\]|]+)(?:\|[^\]]*)?\]\]/g, (_m, ref: string) => keep(ref, ''))
     /* front matter (Joplin, Obsidian, Bear): not text */
-    .replace(/^---\n[\s\S]*?\n---\n/, '')
+    .replace(/^---\n[\s\S]*?\n---\n/, '').replace(/^(?:[ \t]*\n)+---\n(?=[\w -]+:)[\s\S]*?\n---(?:\n|$)/, '')
     /* task lists: kept as checklists */
     .replace(/^(\s*[-*+]\s+)\[( |x|X)\]\s+/gm, (_m, lead: string, on: string) => `${lead}${on === ' ' ? '☐' : '☑'} `);
   const { markdownToHtml } = await import('../office/markdown');
@@ -370,7 +370,7 @@ export async function exportEnex(nb: Notebook, file: (id: string) => Promise<Uin
     const resource = (bytes: Uint8Array, mime: string, name: string) => { const h = md5(bytes); if (hashes.has(h)) return h; hashes.add(h); res.push(`<resource><data encoding="base64">${enc(bytes)}</data><mime>${xmlEsc(mime)}</mime><resource-attributes><file-name>${xmlEsc(name)}</file-name></resource-attributes></resource>`); return h; };
     const d = new DOMParser().parseFromString(`<body>${p.html}</body>`, 'text/html');
     for (const img of [...d.querySelectorAll('img')]) {
-      const m = /^data:(image\/(?:png|jpeg));base64,(.*)$/.exec(img.getAttribute('src') ?? ''); if (!m) { img.remove(); continue; }
+      const m = /^data:(image\/(?:png|jpeg));base64,(.*)$/.exec(img.getAttribute('src') ?? ''); if (!m) { img.replaceWith(noPicture(img.getAttribute('alt') ?? '', '')); continue; }
       const bin = atob(m[2]), bytes = new Uint8Array(bin.length); for (let j = 0; j < bin.length; j++) bytes[j] = bin.charCodeAt(j);
       const media = d.createElement('en-media'); media.setAttribute('type', m[1]); media.setAttribute('hash', resource(bytes, m[1], img.getAttribute('alt') || 'picture'));
       img.replaceWith(media);

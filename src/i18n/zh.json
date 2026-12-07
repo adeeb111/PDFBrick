@@ -6650,5 +6650,11 @@
   "None found to check": "没有找到可检查的内容",
   "Type a whole number of pages, such as 3.": "请输入整数页数，例如 3。",
   "Type a size such as 500KB or 5MB.": "请输入大小，例如 500KB 或 5MB。",
-  "That rule is already there.": "这条规则已经存在。"
+  "That rule is already there.": "这条规则已经存在。",
+  "Go to a heading in this document": "转到此文档中的标题",
+  "This document has no headings yet.": "此文档还没有标题。",
+  "That picture is animated: its first frame is kept here.": "该图片是动图：此处保留其第一帧。",
+  "A notebook holds at most {n} sections.": "一个笔记本最多包含 {n} 个分区。",
+  "A notebook holds at most {n} pages. Start another notebook for more.": "一个笔记本最多包含 {n} 页。如需更多，请新建另一个笔记本。",
+  "The first {n} are shown. Add a word to find fewer.": "仅显示前 {n} 个结果。再添加一个词可缩小范围。"
 }

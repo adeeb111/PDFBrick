@@ -1,4 +1,4 @@
-// Full-window views (Sheets, Story, Scan, Workflow Studio, Redact, Present) and dialogs sit on top of the window, as
+// Full-window views (Sheets, Notes, Story, Scan, Workflow Studio, Redact, Present) and dialogs sit on top of the window, as
 // children of the page body. While one is open it is the only thing the keyboard, the mouse and a screen reader can
 // reach: the window under it is made inert, and so is every layer under the top one. The app's own shortcuts check
 // topLayer() and leave the keys to the layer.
@@ -6,7 +6,7 @@
 // opened it when it closes, so a keyboard user carries on where they were instead of at the top of the window.
 
 /** The layers, newest last in the page. */
-export const LAYERS = '.sheetapp, .storyapp, .scanapp, .studio, .redact, .present, .dialog-wrap';
+export const LAYERS = '.sheetapp, .noteapp, .storyapp, .scanapp, .studio, .redact, .present, .dialog-wrap';
 
 const open = () => [...document.body.children].filter((c): c is HTMLElement => c instanceof HTMLElement && c.matches(LAYERS) && !c.hidden);
 

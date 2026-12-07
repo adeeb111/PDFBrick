@@ -7098,5 +7098,11 @@
   "None found to check": "যাচাই করার মতো কিছু পাওয়া যায়নি",
   "Type a whole number of pages, such as 3.": "পৃষ্ঠার একটি পূর্ণ সংখ্যা লিখুন, যেমন 3।",
   "Type a size such as 500KB or 5MB.": "500KB বা 5MB-এর মতো একটি আকার লিখুন।",
-  "That rule is already there.": "এই নিয়মটি আগে থেকেই আছে।"
+  "That rule is already there.": "এই নিয়মটি আগে থেকেই আছে।",
+  "Go to a heading in this document": "এই ডকুমেন্টের কোনো শিরোনামে যান",
+  "This document has no headings yet.": "এই ডকুমেন্টে এখনও কোনো শিরোনাম নেই।",
+  "That picture is animated: its first frame is kept here.": "ছবিটি অ্যানিমেটেড: এখানে এর প্রথম ফ্রেমটি রাখা হয়।",
+  "A notebook holds at most {n} sections.": "একটি নোটবুকে সর্বোচ্চ {n}টি অংশ থাকতে পারে।",
+  "A notebook holds at most {n} pages. Start another notebook for more.": "একটি নোটবুকে সর্বোচ্চ {n}টি পৃষ্ঠা থাকতে পারে। আরও দরকার হলে আরেকটি নোটবুক শুরু করুন।",
+  "The first {n} are shown. Add a word to find fewer.": "প্রথম {n}টি দেখানো হচ্ছে। কম ফল পেতে আরেকটি শব্দ যোগ করুন।"
 }

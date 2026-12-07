@@ -7546,5 +7546,11 @@
   "None found to check": "No se encontró nada que revisar",
   "Type a whole number of pages, such as 3.": "Escribe un número entero de páginas, por ejemplo 3.",
   "Type a size such as 500KB or 5MB.": "Escribe un tamaño como 500KB o 5MB.",
-  "That rule is already there.": "Esa regla ya está."
+  "That rule is already there.": "Esa regla ya está.",
+  "Go to a heading in this document": "Ir a un título de este documento",
+  "This document has no headings yet.": "Este documento aún no tiene títulos.",
+  "That picture is animated: its first frame is kept here.": "Esa imagen es animada: aquí se guarda su primer fotograma.",
+  "A notebook holds at most {n} sections.": "Un cuaderno tiene como máximo {n} secciones.",
+  "A notebook holds at most {n} pages. Start another notebook for more.": "Un cuaderno tiene como máximo {n} páginas. Empieza otro cuaderno para añadir más.",
+  "The first {n} are shown. Add a word to find fewer.": "Se muestran las primeras {n}. Añade una palabra para encontrar menos."
 }

@@ -9,6 +9,8 @@ import { x, XML, zip, coreProps, imageSize, EMU } from '../rebuild/ooxml';
 import { isPageNumberPart } from './pagenum';
 import { sanitizeHtml } from '../text/sanitize';
 import { STYLES } from '../text/word';
+import { chartPart, readSpec } from './chart-part';
+import { chartSpecFromXml } from './chart';
 import { t } from '../i18n/i18n';
 import { mathHtml, equationXml, storeOmml } from './omml';
 import { sourcesXml, SOURCES_PROPS, readSources } from './sources';
@@ -105,6 +107,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
   const media: { name: string; bytes: Uint8Array; rid: string }[] = [];
   /* pictures of the headers and footers (their relationships are in the header's or footer's own part) */
   const hfMedia: typeof media = [];
+  const charts: { rid: string; name: string; xml: string }[] = [];
   /* comments: the words each is on, in order, and Word's number for each comment on words still in the text (and
      each reply to one) */
   const cSpans = new Map<string, HTMLElement[]>();
@@ -243,7 +246,15 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
        (its position and wrapping), scaled when resized here */
     const fl = opts.keep ? /^(float|left|right|inline|ole):(\d+)$/.exec(img.dataset.fl ?? '') : null, readW = fl ? Number(fl[2]) : 0;
     const mark = fl && (img.dataset.wrap ?? '') === (fl[1] === 'left' || fl[1] === 'right' ? fl[1] : '') ? `<!--PBF:${readW > 0 && /px$/.test(sw) ? +(parseFloat(sw) / readW).toFixed(4) : readW > 0 && /%$/.test(sw) ? +(w / readW).toFixed(4) : 1}-->` : '';
-    return `<w:r>${mark}<w:drawing>${open}<wp:docPr id="${id}" name="Picture ${id}"/>${wrap ? '<wp:cNvGraphicFramePr/>' : ''}<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${id}" name="${name}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${EMU(w)}" cy="${EMU(h)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic>${wrap ? '</wp:anchor>' : '</wp:inline>'}</w:drawing></w:r>`;
+    const pictureRun = `<w:r>${mark}<w:drawing>${open}<wp:docPr id="${id}" name="Picture ${id}"/>${wrap ? '<wp:cNvGraphicFramePr/>' : ''}<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${id}" name="${name}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${EMU(w)}" cy="${EMU(h)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic>${wrap ? '</wp:anchor>' : '</wp:inline>'}</w:drawing></w:r>`;
+    /* a chart made here: Word's own chart with its numbers, so it can be changed there; the picture of it beside it, for
+       programs that do not draw charts (and for this one, which shows the picture) */
+    const spec = inBody && !mark ? readSpec(img.dataset.chart) : null;
+    if (spec) {
+      const cn = charts.length + 1, cid = pid++; charts.push({ rid: `rIdChart${cn}`, name: `chart${cn}.xml`, xml: chartPart(spec) });
+      return `<w:r><mc:AlternateContent><mc:Choice Requires="wps"><w:drawing>${open}<wp:docPr id="${cid}" name="Chart ${cn}"${spec.title ? ` descr="${x(spec.title)}"` : ''}/><wp:cNvGraphicFramePr/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="rIdChart${cn}"/></a:graphicData></a:graphic></wp:${wrap ? 'anchor' : 'inline'}></w:drawing></mc:Choice><mc:Fallback>${pictureRun.replace(/^<w:r>|<\/w:r>$/g, '')}</mc:Fallback></mc:AlternateContent></w:r>`;
+    }
+    return pictureRun;
   };
   // paragraph properties in the order Word's file format sets: style, page break, numbering, direction, spacing,
   // indents, alignment. num: the list numbering; fallback: the style when the element names none; indent: a left
@@ -622,6 +633,11 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
   for (const m of hfMedia) files[`word/media/${m.name}`] = m.bytes;
   if (numFooter) files['word/footer1.xml'] = `${XML}<w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p></w:ftr>`;
   for (const m of media) files[`word/media/${m.name}`] = m.bytes;
+  for (const c of charts) {
+    files[`word/charts/${c.name}`] = c.xml;
+    files['[Content_Types].xml'] = (files['[Content_Types].xml'] as string).replace('</Types>', `<Override PartName="/word/charts/${c.name}" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/></Types>`);
+    files['word/_rels/document.xml.rels'] = (files['word/_rels/document.xml.rels'] as string).replace('</Relationships>', `<Relationship Id="${c.rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="charts/${c.name}"/></Relationships>`);
+  }
   /* the works cited, where Word's Source Manager and bibliography find them */
   if (page.sources?.length) {
     files['customXml/item1.xml'] = sourcesXml(page.sources);
@@ -767,7 +783,9 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
       pendingBoxes.push(...made);
       return '';
     }
-    for (const c of r.children) {
+    /* a chart with a picture of it beside it (as Write saves one): the picture is shown, with the chart's numbers */
+    const parts = [...r.children].flatMap(c => { const fb = c.localName === 'AlternateContent' && byLocal(c, 'chart').length ? kid(c, 'Fallback') : null; return fb && byLocal(fb, 'blip').length ? [...fb.children] : [c]; });
+    for (const c of parts) {
       if (c.localName === 't' || c.localName === 'delText') s += esc(c.textContent ?? '');
       // a tab stays a tab (kept as written, four spaces wide), not a fixed space
       else if (c.localName === 'tab') s += '<span style="white-space:pre">\t</span>';
@@ -799,7 +817,11 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
         const uri = byLocal(c, 'graphicData')[0]?.getAttribute('uri') ?? '', 
           /* (one cropped, turned or mirrored in Word is shown whole here: marked too) */
           plainPic = /\/picture$/.test(uri) && !byLocal(c, 'srcRect').some(e => ['l', 't', 'r', 'b'].some(k => Number(e.getAttribute(k)))) && !byLocal(c, 'xfrm').some(e => ['rot', 'flipH', 'flipV'].some(k => !/^(|0|false)$/.test(e.getAttribute(k) ?? '')));
-        s += picture(rAttr(blip, 'embed'), ext ? Number(ext.getAttribute('cx')) / 12700 : 0, wrap, anc ? wrap || 'float' : plainPic ? '' : 'inline');
+        const alt = c.parentElement?.localName === 'Fallback' ? c.parentElement.parentElement! : null, target = alt ? rel.get(rAttr(byLocal(alt, 'chart')[0], 'id') ?? '') : undefined, part = target ? z[`word/${target.replace(/^\.?\//, '')}`] ?? z[target.replace(/^\//, '')] : undefined;
+        const spec = part ? chartSpecFromXml(strFromU8(part)) : null;
+        let pic = picture(rAttr(blip, 'embed'), ext ? Number(ext.getAttribute('cx')) / 12700 : 0, wrap, spec ? '' : anc ? wrap || 'float' : plainPic ? '' : 'inline');
+        if (spec) pic = pic.replace('<img ', () => `<img alt="${esc(spec.title).replace(/"/g, '&quot;')}" data-chart="${esc(JSON.stringify(spec)).replace(/"/g, '&quot;')}" `);
+        s += pic;
       } else if (c.localName === 'pict' || c.localName === 'object') {
         // a picture as older Word versions and converters write it (VML): its size is in the shape's style
         const im = byLocal(c, 'imagedata')[0], shape = im?.parentElement;

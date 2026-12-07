@@ -28,7 +28,9 @@ export function officeLosses(name: string, bytes: Uint8Array): string[] {
   const out: string[] = [];
   if (has(/vbaProject\.bin$/)) out.push(t('macros'));
   /* an Excel workbook's charts are shown, printed and kept as they are (Sheets); Word's are not drawn */
-  if (has(/\/charts\//) && !/\.xls[xm]$/i.test(name)) out.push(t('charts'));
+  /* (one with a picture of it beside it, as Write saves them, is shown) */
+  const drawn = inside(/^word\//, /<c:chart\s/) && /\.docx$/i.test(name) && !Object.entries(files).some(([n, b]) => /^word\//.test(n) && /<c:chart\b/.test(strFromU8(b).replace(/<mc:Choice\b[^>]*>(?:(?!<\/mc:Choice>)[\s\S])*<\/mc:Choice><mc:Fallback><w:drawing>/g, '')));
+  if (has(/\/charts\//) && !/\.xls[xm]$/i.test(name) && !drawn) out.push(t('charts'));
   if (has(/\/diagrams\//)) out.push('SmartArt');
   // Word's comments are read and written back (1.1); PowerPoint's are not
   if (!/\.docx$/i.test(name) && has(/comments\d*\.xml$|\/comments\//)) out.push(t('comments'));
