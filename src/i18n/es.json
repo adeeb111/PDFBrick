@@ -1015,7 +1015,6 @@
   "Drawn: {what}.": "Dibujado: {what}.",
   "Drone": "Dron",
   "Drop a PDF here": "Suelta un PDF aquí",
-  "Drop files here to open them. Nothing leaves this PC.": "Suelta archivos aquí para abrirlos. Nada sale de este PC.",
   "Drop your PDFs here": "Suelta tus PDF aquí",
   "Dropdown field": "Campo desplegable",
   "Dual-homed site": "Sede con doble conexión",
@@ -2786,7 +2785,6 @@
     "other": "Leídas {n} páginas."
   },
   "Read-aloud timer: stopped. It goes on from here next time.": "Temporizador de lectura en voz alta: detenido. La próxima vez sigue desde aquí.",
-  "Read. Create. Understand. Automate. Publish.": "Lee. Crea. Entiende. Automatiza. Publica.",
   "Readers need the password, or respect the permission limits.": "Los lectores necesitan la contraseña, o respetan los límites de permisos.",
   "Reading": "Lectura",
   "Reading aids": "Ayudas de lectura",
@@ -7699,9 +7697,6 @@
   "Add folder…": "Añadir carpeta…",
   "Open, Combine, Convert to PDF and Edit web pages with PDFBrick. Windows 11 shows them under Show more options.": "Abrir, Combinar, Convertir a PDF y Editar páginas web con PDFBrick. Windows 11 los muestra en Mostrar más opciones.",
   "Web Studio edits one page at a time: {name} is open.": "Web Studio edita una página a la vez: {name} está abierta.",
-  "Workspace": "Espacio de trabajo",
-  "Creative space": "Espacio creativo",
-  "Check and automate": "Revisar y automatizar",
   "Website": "Sitio web",
   "Gather values from many invoices, forms and lists into one table": "Reúne valores de muchas facturas, formularios y listas en una sola tabla",
   "In {own}; most of this column is in {most}": "En {own}; la mayoría de esta columna está en {most}",
@@ -9237,5 +9232,8 @@
   "then": "luego",
   "yes": "sí",
   "your-name": "tu-nombre",
-  "{n} pages": "{n} páginas"
+  "{n} pages": "{n} páginas",
+  "Drop files anywhere to open them. Nothing leaves this computer.": "Suelta archivos en cualquier lugar para abrirlos. Nada sale de este ordenador.",
+  "Open Your files": "Abrir Tus archivos",
+  "What each one does": "Qué hace cada uno"
 }

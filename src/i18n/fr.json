@@ -1015,7 +1015,6 @@
   "Drawn: {what}.": "Dessiné : {what}.",
   "Drone": "Drone",
   "Drop a PDF here": "Déposez un PDF ici",
-  "Drop files here to open them. Nothing leaves this PC.": "Déposez des fichiers ici pour les ouvrir. Rien ne quitte ce PC.",
   "Drop your PDFs here": "Déposez vos PDF ici",
   "Dropdown field": "Champ de liste déroulante",
   "Dual-homed site": "Site à double raccordement",
@@ -2786,7 +2785,6 @@
     "other": "{n} pages lues."
   },
   "Read-aloud timer: stopped. It goes on from here next time.": "Minuteur de lecture à voix haute : arrêté. Il reprendra d'ici la prochaine fois.",
-  "Read. Create. Understand. Automate. Publish.": "Lire. Créer. Comprendre. Automatiser. Publier.",
   "Readers need the password, or respect the permission limits.": "Les lecteurs ont besoin du mot de passe, ou respectent les limites d'autorisation.",
   "Reading": "Lecture",
   "Reading aids": "Aides à la lecture",
@@ -7699,9 +7697,6 @@
   "Add folder…": "Ajouter un dossier…",
   "Open, Combine, Convert to PDF and Edit web pages with PDFBrick. Windows 11 shows them under Show more options.": "Ouvrir, Combiner, Convertir en PDF et Modifier les pages web avec PDFBrick. Windows 11 les affiche sous Afficher d'autres options.",
   "Web Studio edits one page at a time: {name} is open.": "Web Studio modifie une page à la fois : {name} est ouverte.",
-  "Workspace": "Espace de travail",
-  "Creative space": "Espace créatif",
-  "Check and automate": "Vérifier et automatiser",
   "Website": "Site web",
   "Gather values from many invoices, forms and lists into one table": "Rassemblez les valeurs de nombreuses factures, formulaires et listes dans un seul tableau",
   "In {own}; most of this column is in {most}": "En {own} ; la plupart de cette colonne est en {most}",
@@ -9237,5 +9232,8 @@
   "then": "puis",
   "yes": "oui",
   "your-name": "ton-nom",
-  "{n} pages": "{n} pages"
+  "{n} pages": "{n} pages",
+  "Drop files anywhere to open them. Nothing leaves this computer.": "Dépose des fichiers n’importe où pour les ouvrir. Rien ne quitte cet ordinateur.",
+  "Open Your files": "Ouvrir Tes fichiers",
+  "What each one does": "Ce que fait chacun"
 }

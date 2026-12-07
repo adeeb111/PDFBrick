@@ -1,5 +1,5 @@
-// The start screen: what PDFBrick shows when no file is open. One quiet grid of everything the
-// app makes, recent files, and a drop zone. It is seen many times a day, so nothing on it
+// The start screen: what PDFBrick shows when no file is open. One quiet row of what the chosen view makes most (the rest
+// under More), recent files beside Your files, and the whole window as a drop zone. It is seen many times a day, so nothing on it
 // animates except the press feedback on a tile.
 import { esc, $ } from './dom';
 import { icons } from '../ui/icons';
@@ -8,7 +8,6 @@ import { isTauri, recentFiles, readPaths, clearRecent, type RecentFile } from '.
 import { state } from './state';
 import { viewOf, ordered } from '../ui/views';
 import { welcomeHtml, wireWelcome } from '../onboard/welcome';
-import { hintBtn } from '../ui/hint';
 import { t, tn, locale } from '../i18n/i18n';
 
 const svg = (d: string) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
@@ -69,18 +68,13 @@ const ago = (at: number) => {
   if (at > Date.now() + 60_000) return new Date(at).toLocaleDateString(locale());
   return d <= 0 ? t('Today') : d === 1 ? t('Yesterday') : d < 7 ? tn(d, '{n} day ago', '{n} days ago') : new Date(at).toLocaleDateString(locale());
 };
-/** The start screen's tiles in groups, one row each: making documents, making something to look at, and checking
- *  or repeating work. The view chosen puts its own group first and its tiles first within each group. */
-const GROUPS: { label: string; tiles: string[] }[] = [
-  { label: 'Workspace', tiles: ['pdf', 'write', 'sheets', 'slides', 'scan'] },
-  { label: 'Creative space', tiles: ['draw', 'web', 'vnotes', 'story', 'templates'] },
-  { label: 'Check and automate', tiles: ['inspect', 'collect', 'database', 'charts', 'flow'] },
-];
-function groupsFor(order: string[]) {
-  const rank = (id: string) => order.indexOf(id) + 1 || 99;
-  return GROUPS.map(g => ({ label: g.label, tiles: ordered(TILES.filter(x => g.tiles.includes(x.id)), order) }))
-    .sort((a, b) => Math.min(...a.tiles.map(x => rank(x.id))) - Math.min(...b.tiles.map(x => rank(x.id))));
+/** The start screen's tiles: the view's own few in one row, the rest under More (one click away, never hidden for good). */
+function tilesFor(view: { first: string[]; tiles: string[] }) {
+  const all = ordered(TILES, view.tiles);
+  const first = view.first.map(id => TILES.find(x => x.id === id)).filter((x): x is typeof TILES[number] => !!x);
+  return { first, rest: all.filter(x => !view.first.includes(x.id)) };
 }
+const MORE = svg('<path d="M5 12h.01M12 12h.01M19 12h.01"/>');
 const kindIcon = (name: string) => /\.(xlsx|xlsm|csv|tsv)$/i.test(name) ? TILES[2].icon : /\.pptx$/i.test(name) ? TILES[3].icon : /\.docx$/i.test(name) ? TILES[1].icon : TILES[0].icon;
 
 let newsChecked = false;
@@ -110,30 +104,55 @@ export function mountStart(el: HTMLElement) {
   startHost = el;
   if (wantFiles) { const o = wantFiles; wantFiles = null; void import('../library/files').then(m => m.showFiles(el, () => mountStart(el), o)); return; }
   const recent = isTauri() ? recentFiles().slice(0, 5) : [];
+  const { first, rest } = tilesFor(viewOf(state.prefs.view));
+  const tileHtml = (x: typeof TILES[number]) => `<button class="stile press" data-tile="${x.id}"><span class="tic">${x.icon}</span><span>${esc(t(x.label))}</span></button>`;
   el.innerHTML = `<div class="start"><div class="startin">
-    <div class="brandblock">
-      <svg class="mark" viewBox="0 0 1024 1024" aria-hidden="true"><rect width="1024" height="1024" rx="224" fill="#A6321F"/><path d="M272 152H600L752 304V872H272Z" fill="#FBF3EA"/><g stroke="#A6321F" stroke-width="30"><path d="M240 316H784M240 470H784"/><path d="M488 128V316M392 316V470M632 316V470"/></g><path d="M600 152V304H752Z" fill="#E8A08A"/><path transform="translate(380 232) scale(0.03077)" d="m-90 2030 45-863a95 95 0 0 0-111-98l-859 151 116-320a65 65 0 0 0-20-73l-941-762 212-99a65 65 0 0 0 34-79l-186-572 542 115a65 65 0 0 0 73-38l105-247 423 454a65 65 0 0 0 111-57l-204-1052 327 189a65 65 0 0 0 91-27l332-652 332 652a65 65 0 0 0 91 27l327-189-204 1052a65 65 0 0 0 111 57l423-454 105 247a65 65 0 0 0 73 38l542-115-186 572a65 65 0 0 0 34 79l212 99-941 762a65 65 0 0 0-20 73l116 320-859-151a95 95 0 0 0-111 98l45 863z" fill="#A6321F"/><rect x="176" y="560" width="672" height="250" rx="44" fill="#2A1410"/><g fill="none" stroke="#FBF3EA" stroke-width="46" stroke-linejoin="round" stroke-linecap="square"><path d="M292 755V615H352A42 42 0 0 1 352 699H292"/><path d="M462 615V755H498A70 70 0 0 0 498 615Z"/><path d="M652 755V615H742M652 688H727"/></g></svg>
-      <h1>PDFBrick</h1>
-      <p class="tag">${esc(t('Read. Create. Understand. Automate. Publish.'))}</p>
-      <p class="sub">${esc(t('On your own computer. Nothing leaves it.'))}</p>
-      <button class="secondary press stfiles" data-files>${svg('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M8 13h8"/>')}<span>${esc(t('Your files'))}</span><small class="stfn"></small></button>
-    </div>
     ${welcomeHtml()}
-    <div class="tiles" role="group" aria-label="${esc(t('Start something'))}">
-      ${groupsFor(viewOf(state.prefs.view).tiles).map(g => `<section class="stgroup" aria-label="${esc(t(g.label))}"><h2 class="stglabel">${esc(t(g.label))}</h2><div class="strow">${g.tiles.map(x => `<div class="stwrap"><button class="stile" data-tile="${x.id}"><span class="tic">${x.icon}</span><span>${esc(t(x.label))}</span></button>${hintBtn(t(x.hint), t(x.label))}</div>`).join('')}</div></section>`).join('')}
+    <section class="stnew" aria-labelledby="st-h">
+      <div class="sthead"><h1 id="st-h">${esc(t('Start something'))}</h1>
+        <button class="lnk sthelp" data-hints aria-expanded="false">${svg('<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6M12 17h.01"/>')}<span>${esc(t('What each one does'))}</span></button></div>
+      <div class="tiles" role="group" aria-label="${esc(t('Start something'))}">
+        <div class="strow">${first.map(tileHtml).join('')}${rest.length ? `<button class="stile press" data-more aria-expanded="false"><span class="tic">${MORE}</span><span>${esc(t('More'))}</span></button>` : ''}</div>
+        ${rest.length ? `<div class="strow strest" hidden>${rest.map(tileHtml).join('')}<button class="stile press" data-studios><span class="tic">${icons.open}</span><span>${esc(t('Studios'))}</span></button><button class="stile press" data-library><span class="tic">${svg('<path d="M4 19V5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-2zM8 7h6"/>')}</span><span>${esc(t('Library'))}</span></button></div>` : ''}
+      </div>
+      <dl class="sthints" hidden>${[...first, ...rest].map(x => `<div><dt>${esc(t(x.label))}</dt><dd>${esc(t(x.hint))}</dd></div>`).join('')}</dl>
+    </section>
+    <div class="stcols">
+      <div class="stleft">
+        <section class="recent creading" aria-label="${esc(t('Continue reading'))}" hidden></section>
+        <section class="recent cnotes" aria-label="${esc(t('Notes'))}" hidden></section>
+        ${recent.length ? `<section class="recent" aria-label="${esc(t('Recent files'))}"><div class="rhead"><h2>${esc(t('Recent'))}</h2><button class="lnk" data-clear>${esc(t('Clear'))}</button></div>
+          ${recent.map((r: RecentFile) => `<button class="ritem" data-path="${esc(r.path)}" title="${esc(r.path)}">${kindIcon(r.name).replace('class="ico"', 'class="ico sm"')}<span class="rname">${esc(r.name)}</span><span class="rwhen">${ago(r.at)}</span></button>`).join('')}</section>` : ''}
+      </div>
+      <section class="stright" aria-labelledby="yf-h">
+        <h2 id="yf-h">${esc(t('Your files'))}</h2>
+        <div class="stcats"></div>
+        <button class="secondary press stfiles" data-files>${svg('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>')}<span>${esc(t('Open Your files'))}</span><small class="stfn"></small></button>
+      </section>
     </div>
-    <section class="recent creading" aria-label="${esc(t('Continue reading'))}" hidden></section>
-    <section class="recent cnotes" aria-label="${esc(t('Notes'))}" hidden></section>
-    <div class="start-links"><button class="lnk tpl-link" data-studios>${esc(t('Studios'))}</button><button class="lnk tpl-link" data-library>${esc(t('Library'))}</button><button class="lnk tpl-link" data-learn>${esc(t('Learn PDFBrick'))}</button><button class="lnk tpl-link" data-privacy>${esc(t('Privacy'))}</button><button class="lnk tpl-link donate-link" data-donate>${HEART}${esc(t('Donate'))}</button></div>
-    ${recent.length ? `<section class="recent" aria-label="${esc(t('Recent files'))}"><div class="rhead"><span>${esc(t('Recent'))}</span><button class="lnk" data-clear>${esc(t('Clear'))}</button></div>
-      ${recent.map((r: RecentFile) => `<button class="ritem" data-path="${esc(r.path)}" title="${esc(r.path)}">${kindIcon(r.name).replace('class="ico"', 'class="ico sm"')}<span class="rname">${esc(r.name)}</span><span class="rwhen">${ago(r.at)}</span></button>`).join('')}</section>` : ''}
-    <div class="drop dropzone">${icons.open.replace('class="ico"', 'class="ico sm"')}<span>${esc(t('Drop files here to open them. Nothing leaves this PC.'))}</span></div>
+    <footer class="stfoot dropzone"><span>${esc(t('Drop files anywhere to open them. Nothing leaves this computer.'))}</span>
+      <button class="lnk tpl-link" data-learn>${esc(t('Learn PDFBrick'))}</button><button class="lnk tpl-link" data-privacy>${esc(t('Privacy'))}</button><button class="lnk tpl-link donate-link" data-donate>${HEART}${esc(t('Donate'))}</button></footer>
   </div></div>`;
+
+  const moreBtn = el.querySelector<HTMLElement>('[data-more]'), restRow = el.querySelector<HTMLElement>('.strest');
+  moreBtn?.addEventListener('click', () => { const open = restRow!.hidden; restRow!.hidden = !open; moreBtn.setAttribute('aria-expanded', String(open)); if (open) restRow!.querySelector<HTMLElement>('.stile')?.focus(); });
+  const hintsBtn = el.querySelector<HTMLElement>('[data-hints]')!, hints = el.querySelector<HTMLElement>('.sthints')!;
+  hintsBtn.addEventListener('click', () => { hints.hidden = !hints.hidden; hintsBtn.setAttribute('aria-expanded', String(!hints.hidden)); });
+  /* Your files by kind: a bar for each of the five biggest groups (only when the index has files) */
+  if (isTauri()) void import('../library/files').then(async Y => {
+    const files = await Y.sortedFiles(), box = el.querySelector<HTMLElement>('.stcats');
+    if (!box || !files.length) return;
+    const n = new Map<string, number>();
+    for (const f of files) n.set(f.s.cat, (n.get(f.s.cat) ?? 0) + 1);
+    const top = [...n].sort((a, b) => b[1] - a[1]).slice(0, 5), max = top[0][1];
+    box.innerHTML = top.map(([c, k]) => `<button class="stcat" data-cat="${esc(c)}"><span class="stcatn"><span>${esc(Y.catName(c as Parameters<typeof Y.catName>[0]))}</span><span>${k.toLocaleString(locale())}</span></span><span class="bar"><span style="width:${Math.max(4, Math.round(k / max * 100))}%"></span></span></button>`).join('');
+    box.addEventListener('click', e => { const c = (e.target as HTMLElement).closest<HTMLElement>('[data-cat]')?.dataset.cat; if (c) void openYourFiles({ cat: c }); });
+  }).catch(() => undefined);
 
   el.querySelector('[data-donate]')!.addEventListener('click', () => openDonate());
   el.querySelector('[data-privacy]')!.addEventListener('click', () => void import('../onboard/privacy').then(m => m.showPrivacy()));
-  el.querySelector('[data-studios]')!.addEventListener('click', () => void import('./studios').then(m => m.openStudios()));
-  el.querySelector('[data-library]')!.addEventListener('click', () => void import('../reader/shelf').then(m => m.showLibrary()));
+  el.querySelector('[data-studios]')?.addEventListener('click', () => void import('./studios').then(m => m.openStudios()));
+  el.querySelector('[data-library]')?.addEventListener('click', () => void import('../reader/shelf').then(m => m.showLibrary()));
   el.querySelector('[data-files]')!.addEventListener('click', () => void import('../library/files').then(m => m.showFiles(el, () => { mountStart(el); el.querySelector<HTMLElement>('[data-files]')?.focus(); })));
   /* how many files are sorted, once the index is read (quietly: nothing shown until then) */
   if (isTauri()) void import('../search/folders').then(F => F.indexed()).then(l => { const n = el.querySelector('.stfn'); if (n && l.length) n.textContent = l.length.toLocaleString(locale()); }).catch(() => undefined);
@@ -144,17 +163,18 @@ export function mountStart(el: HTMLElement) {
   el.querySelector('[data-learn]')!.addEventListener('click', () => void import('../onboard/lessons').then(m => m.openLessons()));
   wireWelcome(el, () => mountStart(el));
   if (!newsChecked) { newsChecked = true; void import('../onboard/whatsnew').then(m => m.maybeShowNews()); }
-  const tiles = [...el.querySelectorAll<HTMLElement>('.stile')];
   el.querySelector('.tiles')!.addEventListener('click', e => {
     const id = (e.target as HTMLElement).closest<HTMLElement>('[data-tile]')?.dataset.tile;
     if (id) void runTile(id);
   });
   // Arrow keys move between tiles, like a grid of icons on the desktop.
   el.querySelector('.tiles')!.addEventListener('keydown', e => {
+    /* the tiles on show now: the More row only while it is open */
+    const tiles = [...el.querySelectorAll<HTMLElement>('.strow:not([hidden]) .stile')];
     const k = (e as KeyboardEvent).key, i = tiles.indexOf(document.activeElement as HTMLElement);
     if (i < 0) return;
-    /* up and down: the tile in the same place of the group row above or below (rows differ in length) */
-    const rows = [...el.querySelectorAll('.strow')].map(r => [...r.querySelectorAll<HTMLElement>('.stile')]);
+    /* up and down: the tile in the same place of the row above or below (rows differ in length) */
+    const rows = [...el.querySelectorAll('.strow:not([hidden])')].map(r => [...r.querySelectorAll<HTMLElement>('.stile')]);
     const r = rows.findIndex(x => x.includes(tiles[i])), c = rows[r].indexOf(tiles[i]);
     const at = (rr: number) => rows[rr] ? tiles.indexOf(rows[rr][Math.min(c, rows[rr].length - 1)]) : i;
     const next = { ArrowRight: i + 1, ArrowLeft: i - 1, ArrowDown: at(r + 1), ArrowUp: at(r - 1), Home: 0, End: tiles.length - 1 }[k];
