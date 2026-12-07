@@ -97,13 +97,13 @@ export async function updateText(): Promise<{ n: number; steps: string[] }> {
   let n = 0;
   const steps: string[] = [];
   for (const d of P.projectDocs()) for (const [i, pg] of drawings.allPages(d.id)) {
-    const per = new Map<string, Map<number, { text?: string; src?: string }>>();
+    const per = new Map<string, Map<number, { text?: string; src?: string; fp?: string; attr?: string }>>();
     for (const f of pg.frames) for (const x of L.liveInHtml(f.html)) {
       const fp = x.chart ? await P.liveFingerprint(x.ref) : null;
       /* a chart whose data has not changed is not drawn again */
       if (x.chart && x.fp && fp && x.fp === fp) continue;
       const v = await P.liveValueFor(x.ref); if (!v || !L.textStale(x, v, fp)) continue;
-      const m = per.get(f.id) ?? new Map(); m.set(x.i, { ...v, ...(fp ? { fp } : {}) }); per.set(f.id, m);
+      const m = per.get(f.id) ?? new Map(); m.set(x.i, { ...v, attr: x.attr, ...(fp ? { fp } : {}) }); per.set(f.id, m);
     }
     if (!per.size) continue;
     /* counted first, so a page already up to date is not touched (no undo step, not marked unsaved) */

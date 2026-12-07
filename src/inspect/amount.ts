@@ -7,8 +7,21 @@
 const NUMBER = /^([-−+])?(?:(?:([A-Z]{0,2}\p{Sc})|([A-Z]{3}))\s?)?([-−+])?(\d+(?:[.,\u00a0\u202f '\u2019]\d+)*)\s?(%|k|K|m|M|mn|bn|Bn|BN|b|B|\p{Sc}|[A-Z]{3})?$/u;
 
 /** A number read: its value, the digits after its decimal separator, the unit it was scaled by (k, M, bn: 1 when
- *  none), and whether it writes decimals with a comma (1.234,5). */
-export interface Read { value: number; decimals: number; scale: number; comma: boolean }
+ *  none), whether it writes decimals with a comma (1.234,5), and its currency or % as written ('' when none). */
+export interface Read { value: number; decimals: number; scale: number; comma: boolean; unit: string }
+
+const CODES: Record<string, string> = { USD: '$', CAD: '$', AUD: '$', NZD: '$', SGD: '$', HKD: '$', MXN: '$', EUR: '€', GBP: '£', JPY: '¥', CNY: '¥', RMB: '¥', INR: '₹', BDT: '৳' };
+/** Whether two units can be the same: one left out fits any ("100" beside "$100"), a bare sign fits each currency that
+ *  uses it ("$" and CAD or "US$"), and two that both say which must say the same (US$ is not CA$, % is not €). */
+export function sameUnit(a: string, b: string): boolean {
+  if (!a || !b || a === b) return true;
+  const of = (u: string) => { const m = /^([A-Z]*)(\p{Sc})$/u.exec(u); return m ? { sign: m[2], who: m[1].slice(0, 2) } : { sign: CODES[u] ?? u, who: u.slice(0, 2) }; };
+  const x = of(a), y = of(b);
+  if (x.sign !== y.sign) return false;
+  if (!x.who || !y.who) return true;
+  /* ("C$" and "A$" are short for CA$ and AU$) */
+  return x.who.startsWith(y.who) || y.who.startsWith(x.who);
+}
 
 /* digits of every script read as 0-9, and the Arabic decimal and thousands marks as . and , */
 const ZEROS = [0x660, 0x6f0, 0x966, 0x9e6, 0xa66, 0xae6, 0xbe6, 0xc66, 0xce6, 0xd66, 0xe50, 0xff10];
@@ -62,7 +75,8 @@ export function readNumber(raw: string): Read | null {
   if (/[\u00a0\u202f '\u2019]/.test(m[5]) && !grouped(m[5].split(/[.,]/)[0].replace(/[\u00a0\u202f'\u2019]/g, ' '), ' ')) return null;
   const n = Number(`${int}${frac ? `.${frac}` : ''}`); if (!Number.isFinite(n)) return null;
   const scale = ({ k: 1e3, m: 1e6, mn: 1e6, b: 1e9, bn: 1e9 } as Record<string, number>)[(m[6] ?? '').toLowerCase()] ?? 1;
-  return { value: (neg ? -n : n) * scale, decimals: frac.length, scale, comma };
+  const unit = m[2] ?? m[3] ?? (m[6] && /^(?:%|\p{Sc}|[A-Z]{3})$/u.test(m[6]) ? m[6] : '');
+  return { value: (neg ? -n : n) * scale, decimals: frac.length, scale, comma, unit };
 }
 /** Thousands groups: every group after the first three digits, the first one to three; or grouped the South Asian
  *  way (1,23,45,678: the last group three digits, those before it two). */

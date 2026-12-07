@@ -2,7 +2,7 @@
    forms, lists, quotes) gathered into one table: one row a file, or a row for each line of a list. Found by rules
    first; a column the rules leave empty can be filled by the AI chosen in Settings, only when the person asks, and
    each value it gives is marked. The table opens as a spreadsheet or becomes a Write document. */
-import { FUSION_BOOK } from '../inspect/fusion';
+import { isFusion } from '../inspect/fusion';
 import { sendTo, sendButton } from '../app/sendto';
 import { state, controller, renderer, refresh } from '../app/state';
 import { esc, toast } from '../app/dom';
@@ -140,7 +140,7 @@ async function sources(): Promise<{ all: CollectSource[]; failed: string[] }> {
   const one = async (name: string, job: () => Promise<CollectSource>) => { try { all.push(await job()); } catch { failed.push(name); } };
   for (const d of controller.list()) if (!made.has(d.id)) await one(d.name, () => fromDocument(d.id));
   /* (not the fused values: they come from these files) */
-  for (const wb of currentProject()?.books ?? []) if (wb.id !== FUSION_BOOK) await one(wb.name, () => fromBook(`book:${wb.id}`, wb.name, wb.book));
+  for (const wb of currentProject()?.books ?? []) if (!isFusion(wb.id)) await one(wb.name, () => fromBook(`book:${wb.id}`, wb.name, wb.book));
   all.push(...added);
   return { all, failed };
 }

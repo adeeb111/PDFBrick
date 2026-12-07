@@ -19,9 +19,11 @@ export function readFields(kind: Kind, s: string): Fields | null {
   const out: Fields = {};
   for (const [i, r] of roles.entries()) {
     const p = parts[i];
-    if (r.many) out[r.id] = p === 'x' ? [] : p.split('+').map(Number);
-    else out[r.id] = p === 'x' ? -1 : Number(p);
-    if ([out[r.id]].flat().some(n => !Number.isInteger(n) || n < 0 || n > 16383)) return null;
+    /* (x: a field left out, kept as the studio keeps it) */
+    if (p === 'x') { out[r.id] = r.many ? [] : -1; continue; }
+    const cols = p.split('+');
+    if ((!r.many && cols.length > 1) || cols.some(c => !/^\d{1,5}$/.test(c) || Number(c) > 16383)) return null;
+    out[r.id] = r.many ? cols.map(Number) : Number(cols[0]);
   }
   return out;
 }
@@ -39,14 +41,15 @@ export function readLiveAttr(attr: string | null | undefined, title = ''): LiveR
     const [r, c, r2, c2] = [3, 4, 5, 6].map(i => Number(g[i]));
     return r2 < r || c2 < c ? null : { book: g[1], sheet: '', sheetId: g[2], range: { r, c, r2, c2 } };
   }
-  const m = /^([\w-]{1,60})\|([\w-]{1,60})\|(\d{1,7})\|(\d{1,5})\|(\d{1,7})\|(\d{1,5})\|([a-z]{3,9})\|(\d{2,4})\|(\d{2,4})(?:\|([0-9x.+]{1,80})(?:\|([lv]{1,2}))?)?$/.exec(attr);
+  const m = /^([\w-]{1,60})\|([\w-]{1,60})\|(\d{1,7})\|(\d{1,5})\|(\d{1,7})\|(\d{1,5})\|([a-z]{3,9})\|(\d{2,4})\|(\d{2,4})(?:\|([0-9x.+]{1,80})(?:\|([lv]{1,2}))?|\|\|([lv]{1,2}))?$/.exec(attr);
   if (!m) return null;
   const [r, c, r2, c2, w, h] = [3, 4, 5, 6, 8, 9].map(i => Number(m[i]));
   const type = KINDS.find(k => k === m[7]);
   if (!type || r2 < r || c2 < c || w < 40 || h < 40 || w > 4000 || h > 4000) return null;
   const fields = m[10] ? readFields(type, m[10]) : null;
   if (m[10] && !fields) return null;
-  const vopts = m[11] ? { ...(m[11].includes('l') ? { log: true } : {}), ...(m[11].includes('v') ? { labels: true } : {}) } : null;
+  const flags = m[11] ?? m[12];
+  const vopts = flags ? { ...(flags.includes('l') ? { log: true } : {}), ...(flags.includes('v') ? { labels: true } : {}) } : null;
   return { book: m[1], sheet: '', sheetId: m[2], range: { r, c, r2, c2 }, chart: { type, title: title.slice(0, 200), w, h, ...(fields ? { fields } : {}), ...(vopts ? { vopts } : {}) } };
 }
 /** The attribute for a place (null when the workbook or sheet has no lasting id to point at). */
@@ -55,11 +58,13 @@ export function liveAttr(ref: LiveRef): string | null {
   if (!ID.test(ref.book) || !ref.sheetId || !ID.test(ref.sheetId)) return null;
   if (!ref.chart) return g.r === g.r2 && g.c === g.c2 ? `${ref.book}|${ref.sheetId}|${g.r}|${g.c}` : `${ref.book}|${ref.sheetId}|${g.r}|${g.c}|${g.r2}|${g.c2}`;
   const ch = ref.chart, flags = `${ch.vopts?.log ? 'l' : ''}${ch.vopts?.labels ? 'v' : ''}`;
-  return `${ref.book}|${ref.sheetId}|${g.r}|${g.c}|${g.r2}|${g.c2}|${ch.type}|${Math.round(ch.w)}|${Math.round(ch.h)}${ch.fields ? `|${fieldsText(ch.type, ch.fields)}${flags ? `|${flags}` : ''}` : ''}`;
+  return `${ref.book}|${ref.sheetId}|${g.r}|${g.c}|${g.r2}|${g.c2}|${ch.type}|${Math.round(ch.w)}|${Math.round(ch.h)}${ch.fields || flags ? `|${ch.fields ? fieldsText(ch.type, ch.fields) : ''}${flags ? `|${flags}` : ''}` : ''}`;
 }
 
+/** What a live value in text shows: a dash for an empty cell, so its place can still be seen. */
+const shown = (text: string) => text || '—';
 /** A live value as it goes into the text. */
-export const liveValueHtml = (attr: string, text: string) => `<span data-live="${esc(attr)}">${esc(text || '—')}</span>`;
+export const liveValueHtml = (attr: string, text: string) => `<span data-live="${esc(attr)}">${esc(shown(text))}</span>`;
 /** A live chart as a paragraph of its own; fp: the fingerprint of the cells it was drawn from, so it is known to be out
  *  of date by its data (a picture drawn again can differ by a pixel while the data has not changed). */
 export const liveChartHtml = (attr: string, src: string, title: string, w: number, fp?: string) => `<p data-style="normal" style="text-align:center"><img data-live="${esc(attr)}"${fp && /^[0-9a-f]{8}$/.test(fp) ? ` data-lfp="${fp}"` : ''} src="${esc(src)}" alt="${esc(title)}" style="width:${Math.round(w * 0.75)}pt;max-width:100%"></p>`;
@@ -80,28 +85,51 @@ export function liveInHtml(html: string): TextLive[] {
   return out;
 }
 
-/** The text with new values put in (by each item's place); n: how many changed. Nothing else in the text is touched. */
-export function setLiveInHtml(html: string, vals: Map<number, { text?: string; src?: string; fp?: string }>): { html: string; n: number } {
+/** A new value in a live item's text, in the format its first words have (a bold value stays bold). */
+function setWords(el: HTMLElement, text: string) {
+  const words: Text[] = [];
+  const walk = (n: Node) => { for (const c of [...n.childNodes]) if (c.nodeType === 3) words.push(c as Text); else walk(c); };
+  walk(el);
+  const first = words.find(w => w.data.trim()) ?? words[0];
+  if (!first) { el.textContent = text; return; }
+  first.data = text;
+  for (const w of words) {
+    if (w === first) continue;
+    let gone: ChildNode = w;
+    while (gone.parentElement && gone.parentElement !== el && gone.parentElement.childNodes.length === 1) gone = gone.parentElement;
+    gone.remove();
+  }
+}
+
+/** The text with new values put in; n: how many changed. An item is found by its place, and changed only if it is still
+ *  the one meant: its link (attr) and what it said (was), where given. Nothing else in the text is touched. */
+export function setLiveInHtml(html: string, vals: Map<number, { text?: string; src?: string; fp?: string; attr?: string; was?: string }>): { html: string; n: number } {
   const tpl = parse(html);
   let n = 0;
   items(tpl).forEach((el, i) => {
     const v = vals.get(i); if (!v) return;
+    if (v.attr !== undefined && v.attr !== el.getAttribute('data-live')) return;
+    if (v.was !== undefined && v.was !== (el.textContent ?? '')) return;
     if (el.tagName === 'IMG') {
       if (v.fp && el.getAttribute('data-lfp') === v.fp) return;
-      if (v.src && el.getAttribute('src') !== v.src) { el.setAttribute('src', v.src); n++; }
+      /* (the same picture from changed data: its new fingerprint is kept, or it would be called out of date for ever) */
+      const redrawn = !!v.src && el.getAttribute('src') !== v.src;
+      if (redrawn) el.setAttribute('src', v.src!);
       if (v.fp) el.setAttribute('data-lfp', v.fp);
+      if (redrawn || v.fp) n++;
     }
-    else if (v.text !== undefined && el.textContent !== v.text) { el.textContent = v.text; n++; }
+    else if (v.text !== undefined && el.textContent !== shown(v.text)) { setWords(el, shown(v.text)); n++; }
   });
   return n ? { html: tpl.innerHTML, n } : { html, n: 0 };
 }
 export type { ChartKind };
 
 /** Whether a live item in text no longer shows its data: a value by its text; a chart by the fingerprint of its cells
- *  when it has one (else by its picture). */
+ *  when it has one (else by its picture). An item whose data cannot be read (`now` null) is neither: callers ask that
+ *  first and say so (it cannot be updated). */
 export function textStale(x: TextLive, now: { text?: string; src?: string } | null, fp: string | null): boolean {
   if (!now) return false;
-  if (!x.chart) return now.text !== undefined && now.text !== x.text;
+  if (!x.chart) return now.text !== undefined && shown(now.text) !== x.text;
   if (x.fp && fp) return x.fp !== fp;
   return !!now.src && now.src !== x.src;
 }

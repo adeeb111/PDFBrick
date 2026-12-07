@@ -9303,5 +9303,50 @@
   "Charts and dashboards": "Graphiques et tableaux de bord",
   "Fewer": "Moins",
   "Gather from files": "Rassembler depuis des fichiers",
-  "Tables of records you can link, sort, filter and total without SQL, with their charts and dashboards; gather values from many files into one table. Opens SQLite files.": "Des tables de fiches que tu peux relier, trier, filtrer et totaliser sans SQL, avec leurs graphiques et tableaux de bord ; rassemble les valeurs de nombreux fichiers dans une seule table. Ouvre les fichiers SQLite."
+  "Tables of records you can link, sort, filter and total without SQL, with their charts and dashboards; gather values from many files into one table. Opens SQLite files.": "Des tables de fiches que tu peux relier, trier, filtrer et totaliser sans SQL, avec leurs graphiques et tableaux de bord ; rassemble les valeurs de nombreux fichiers dans une seule table. Ouvre les fichiers SQLite.",
+  "A column with more than one currency or unit is not added up.": "Une colonne qui a plus d’une devise ou d’une unité n’est pas additionnée.",
+  "A file can have {n} tests. Remove one first.": "Un fichier peut avoir {n} tests. Retirez-en un d’abord.",
+  "Could not be read, so their values are as they were: {names}": "Illisibles, leurs valeurs restent donc telles quelles : {names}",
+  "Every value is up to date.": "Toutes les valeurs sont à jour.",
+  "No totals were found to check": "Aucun total à vérifier n’a été trouvé",
+  "Show all {n} row|Show all {n} rows": {
+    "one": "Afficher la ligne",
+    "many": "Afficher les {n} lignes",
+    "other": "Afficher les {n} lignes"
+  },
+  "Source not found": "Source introuvable",
+  "Tests that cannot be read": "Tests illisibles",
+  "The file has no text to read. Run OCR first.": "Le fichier n’a pas de texte à lire. Lancez d’abord l’OCR.",
+  "The file has tests in it that cannot be read. Remove this line to go on without them.": "Le fichier contient des tests illisibles. Retirez cette ligne pour continuer sans eux.",
+  "The tests of this file could not be run": "Les tests de ce fichier n’ont pas pu être lancés",
+  "These live values keep what they say: their source is empty now, or is in another project.": "Ces valeurs liées gardent leur contenu : leur source est vide maintenant, ou se trouve dans un autre projet.",
+  "This could not be noted in the file": "Cela n’a pas pu être noté dans le fichier",
+  "This file is signed, so going out with failing tests is not noted in it.": "Ce fichier est signé : l’envoi avec des tests en échec n’y est donc pas noté.",
+  "This version of PDFBrick does not know this test.": "Cette version de PDFBrick ne connaît pas ce test.",
+  "and {n} more|and {n} more": {
+    "one": "et {n} autre",
+    "many": "et {n} autres",
+    "other": "et {n} autres"
+  },
+  "{label} is {have}, which cannot be compared with {want}": "{label} vaut {have}, ce qui ne peut pas être comparé à {want}",
+  "{n} file was changed since, so it was left as it is. Use Undo in it.|{n} files were changed since, so they were left as they are. Use Undo in each.": {
+    "one": "{n} fichier a été modifié depuis et reste donc tel quel. Utilisez Annuler dans ce fichier.",
+    "many": "{n} fichiers ont été modifiés depuis et restent donc tels quels. Utilisez Annuler dans chacun.",
+    "other": "{n} fichiers ont été modifiés depuis et restent donc tels quels. Utilisez Annuler dans chacun."
+  },
+  "{n} live value has no source here: it keeps what it says.|{n} live values have no source here: they keep what they say.": {
+    "one": "{n} valeur liée n’a pas de source ici : elle garde son contenu.",
+    "many": "{n} valeurs liées n’ont pas de source ici : elles gardent leur contenu.",
+    "other": "{n} valeurs liées n’ont pas de source ici : elles gardent leur contenu."
+  },
+  "{n} more: type to find it|{n} more: type to find them": {
+    "one": "{n} de plus : tapez pour la trouver",
+    "many": "{n} de plus : tapez pour les trouver",
+    "other": "{n} de plus : tapez pour les trouver"
+  },
+  "{n} place changed since this list was made, so it was left as it is.|{n} places changed since this list was made, so they were left as they are.": {
+    "one": "{n} endroit a changé depuis cette liste et reste donc tel quel.",
+    "many": "{n} endroits ont changé depuis cette liste et restent donc tels quels.",
+    "other": "{n} endroits ont changé depuis cette liste et restent donc tels quels."
+  }
 }

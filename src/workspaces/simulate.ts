@@ -53,6 +53,7 @@ async function mountOn(body: HTMLElement, still: () => boolean, tables: { page: 
   const key = `${id}:${ti}`, edits = typed.get(key) ?? new Map<string, string>(); typed.set(key, edits);
   const m = S.model(tb.rows);
   const totalRows = new Set(m.totals.map(x => x.r));
+  const mixed = S.mixedUnits(tb.rows, m.start, Math.max(...tb.rows.map(r => r.length))).some(Boolean);
 
   const draw = () => {
     const sim = S.simulate(tb.rows, edits, m);
@@ -73,7 +74,7 @@ async function mountOn(body: HTMLElement, still: () => boolean, tables: { page: 
       <header class="verdict note"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16M7 16V9M12 16V5M17 16v-4"/></svg>
         <div><h1>${esc(t('Simulator'))}</h1><p>${esc(t('A simulation: {name} is not changed.', { name: d.name }))}</p></div>
         ${tables.length > 1 ? `<label class="smpick">${esc(t('Table'))} <select data-sm="table">${tables.map((x, i) => `<option value="${i}"${i === ti ? ' selected' : ''}>${esc(t('Table {n} · page {page}', { n: i + 1, page: x.page }))}</option>`).join('')}</select></label>` : ''}</header>
-      <section class="dsec"><p class="hint">${esc(t('Type over any number. Totals and worked-out cells follow; a total you type over keeps your number.'))}</p>
+      <section class="dsec"><p class="hint">${esc(t('Type over any number. Totals and worked-out cells follow; a total you type over keeps your number.'))}${mixed ? ` ${esc(t('A column with more than one currency or unit is not added up.'))}` : ''}</p>
         <div class="cl-scroll"><table class="cl-table smgrid">${tb.rows.map((_row, r) => `<tr${totalRows.has(r) ? ' class="sm-totalrow"' : ''}>${Array.from({ length: cols }, (_, c) => cell(r, c)).join('')}</tr>`).join('')}</table></div>
         <div class="cl-do"><button class="secondary press" data-sm="reset"${edits.size ? '' : ' disabled'}>${esc(t('Start again'))}</button><button class="primary press" data-sm="doc">${esc(t('Keep as a document'))}</button><button class="secondary press" data-sm="sheet">${esc(t('Keep trying in Sheets'))}</button>${sendButton('data-sm="send"')}</div></section>
       <section class="dsec"><h2>${esc(t('What changes'))}</h2>

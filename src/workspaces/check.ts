@@ -132,6 +132,7 @@ export async function mountCheck(body: HTMLElement, still: () => boolean) {
       const D = await import('../inspect/doc-tests'), bytes = controller.current(d.id).bytes;
       const now = await D.readTests(bytes);
       if (now.tests.some(x => x.k === kt)) { toast(t('That test is already there.')); return; }
+      if (now.tests.length >= D.MAX) { toast(t('A file can have {n} tests. Remove one first.', { n: D.MAX }), 'bad'); return; }
       if (await D.isSigned(bytes)) { toast(t('This file is signed: changing it would break the signature. Add tests before signing.'), 'bad'); return; }
       await controller.apply(d.id, D.writeTests({ ...now, tests: [...now.tests, { k: kt }] }, t('Added a test')));
       toast(t('Kept as a test: it runs every time before this file is printed, shared or saved as.'), 'ok'); refresh('workspace', 'status');
@@ -210,6 +211,7 @@ async function drawTests(body: HTMLElement, id: string, bytes: Uint8Array, still
     const x = needs ? { k, v } : { k };
     if (!D.valid(x)) { wrong.textContent = k === 'value' ? t('Write a label, a comparison and a value, such as Total <= 10,000.') : /pages$/.test(k) ? t('Type a whole number of pages, such as 3.') : k === 'max-size' ? t('Type a size such as 500KB or 5MB.') : t('Type what the test needs.'); value.focus(); return; }
     if (tests.tests.some(z => z.k === x.k && (z.v ?? '') === (x.v ?? ''))) { toast(t('That test is already there.')); return; }
+    if (tests.tests.length >= D.MAX) { toast(t('A file can have {n} tests. Remove one first.', { n: D.MAX }), 'bad'); return; }
     await change({ ...tests, tests: [...tests.tests, x] }, t('Added a test'));
   };
 }
