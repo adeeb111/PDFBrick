@@ -9672,5 +9672,7 @@
     "many": "{n} عنصرًا بلا مقابل هنا، رُسمت كأقرب الأشكال أو استُبعدت",
     "other": "{n} عنصر بلا مقابل هنا، رُسمت كأقرب الأشكال أو استُبعدت"
   },
-  "{shapes} shapes and {links} lines": "{shapes} أشكال و{links} خطوط"
+  "{shapes} shapes and {links} lines": "{shapes} أشكال و{links} خطوط",
+  "Add a device, place, vehicle, marker or icon (P)": "أضف جهازًا أو مكانًا أو مركبة أو علامة أو أيقونة (P)",
+  "Facts that belong to this object, such as a name, a price or a date. They stay with it when it moves.": "معلومات تخص هذا العنصر، مثل اسم أو سعر أو تاريخ. تبقى معه عند تحريكه."
 }

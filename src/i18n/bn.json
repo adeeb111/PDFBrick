@@ -7732,5 +7732,7 @@
     "one": "এখানে মিল নেই এমন {n}টি আইটেম, নিকটতম আকারে আঁকা বা বাদ দেওয়া হয়েছে",
     "other": "এখানে মিল নেই এমন {n}টি আইটেম, নিকটতম আকারে আঁকা বা বাদ দেওয়া হয়েছে"
   },
-  "{shapes} shapes and {links} lines": "{shapes}টি আকার ও {links}টি রেখা"
+  "{shapes} shapes and {links} lines": "{shapes}টি আকার ও {links}টি রেখা",
+  "Add a device, place, vehicle, marker or icon (P)": "একটি ডিভাইস, স্থান, যানবাহন, চিহ্ন বা আইকন যোগ করুন (P)",
+  "Facts that belong to this object, such as a name, a price or a date. They stay with it when it moves.": "এই বস্তুর নিজস্ব তথ্য, যেমন নাম, দাম বা তারিখ। এটি সরালে তথ্যগুলোও সাথে যায়।"
 }
