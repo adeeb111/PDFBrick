@@ -5,6 +5,7 @@
 // Ctrl+F search box and every global lookup keep working; leaving the editor puts them back.
 import { state, onRefresh } from './state';
 import { esc } from './dom';
+import { openMenu, toggleMenu } from './menu';
 import { t } from '../i18n/i18n';
 
 let held: { nav: HTMLElement | null; parts: HTMLElement[] } | null = null;
@@ -39,17 +40,7 @@ function openMore(btn: HTMLElement, app: HTMLElement) {
   const menu = btn.nextElementSibling as HTMLElement;
   const tabs = [...app.querySelectorAll<HTMLElement>('.wstabs .tab[data-ws]')].filter(b => !b.hidden && b.dataset.ws !== 'home' && b.dataset.ws !== 'edit');
   menu.innerHTML = tabs.map(b => `<button class="mi" role="menuitem" data-ws="${esc(b.dataset.ws!)}">${esc(b.textContent ?? '')}</button>`).join('');
-  menu.hidden = false; btn.setAttribute('aria-expanded', 'true');
-  menu.querySelector<HTMLElement>('.mi')?.focus();
-  const close = (e?: Event) => {
-    if (e && e.type === 'keydown' && (e as KeyboardEvent).key !== 'Escape') return;
-    if (e && e.type === 'pointerdown' && menu.contains(e.target as Node)) return;
-    menu.hidden = true; btn.setAttribute('aria-expanded', 'false');
-    document.removeEventListener('pointerdown', close, true); document.removeEventListener('keydown', close, true);
-    if (e?.type === 'keydown') btn.focus();
-  };
-  document.addEventListener('pointerdown', close, true); document.addEventListener('keydown', close, true);
-  menu.addEventListener('click', () => close(), { once: true });
+  openMenu(btn, menu);
 }
 
 /** The editor row's lead (File) and end (More, Plain/Details) as markup, for the editor to put around its tabs. */
@@ -74,7 +65,7 @@ export function wireOneRow(app: HTMLElement) {
   app.addEventListener('click', e => {
     const el = e.target as HTMLElement;
     const more = el.closest<HTMLElement>('[data-wsmore]');
-    if (more) { const m = more.nextElementSibling as HTMLElement; if (m.hidden) openMore(more, app); return; }
+    if (more) { const m = more.nextElementSibling as HTMLElement; if (m.hidden) openMore(more, app); else toggleMenu(more, m); return; }
     const seg = el.closest<HTMLElement>('[data-ribbon]');
     if (seg) {
       const plain = seg.dataset.ribbon === 'plain';
