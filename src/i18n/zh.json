@@ -6272,7 +6272,6 @@
   "Asking for models…": "正在获取模型…",
   "Assistant": "助手",
   "Automatic document uploads": "自动上传文档",
-  "Check facts": "核查事实",
   "Check grammar": "检查语法",
   "Choose a model in Settings ▸ Intelligence first.": "请先在“设置 ▸ 智能”中选择模型。",
   "Choose how much PDFBrick may use AI. Editing always works offline.": "选择 PDFBrick 可在多大程度上使用 AI。编辑始终离线进行。",
@@ -8617,5 +8616,7 @@
   "{n} web page|{n} web pages": {
     "other": "{n} 个网页"
   },
-  "An attached file still has the words, so the file was not changed. Make a copy without attached files with Secure Export, then redact that copy.": "某个附件中仍含有这些文字，因此文件未作更改。请用“安全导出”生成一份不含附件的副本，然后对该副本进行涂黑。"
+  "An attached file still has the words, so the file was not changed. Make a copy without attached files with Secure Export, then redact that copy.": "某个附件中仍含有这些文字，因此文件未作更改。请用“安全导出”生成一份不含附件的副本，然后对该副本进行涂黑。",
+  "Review claims": "审查说法",
+  "The text could not be put in here. Copy it instead.": "无法在此处插入文本。请改为复制。"
 }

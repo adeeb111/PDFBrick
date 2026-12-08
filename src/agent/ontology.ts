@@ -27,7 +27,8 @@ const KIND_WORDS: [Kind, RegExp][] = [
   ['cv', /\bcvs?\b|\bresumes?\b|\brésumés?\b/], ['statement', /\bstatements?\b/], ['report', /\breports?\b/], ['form', /\bforms?\b/], ['letter', /\bletters?\b/],
 ];
 
-const CUR: [RegExp, string][] = [[/\$|usd|cad|us\$|c\$/i, '$'], [/€|eur/i, '€'], [/£|gbp/i, '£'], [/৳|bdt|tk\.?/i, '৳'], [/₹|inr|rs\.?/i, '₹']];
+/* (a currency named by its code stays that currency: CAD 1,000 and USD 500 are never one total; a bare "$" is kept as "$") */
+const CUR: [RegExp, string][] = [[/\bcad\b|c\$|ca\$/i, 'CA$'], [/\busd\b|us\$/i, 'US$'], [/\baud\b|a\$/i, 'AU$'], [/\$/, '$'], [/€|eur/i, '€'], [/£|gbp/i, '£'], [/৳|bdt|tk\.?/i, '৳'], [/₹|inr|rs\.?/i, '₹']];
 /** What an amount is worth, however it is grouped: 1,234.50, 1,23,456.00, 1 234,50, 1.234,56. */
 export function money(s: string): number {
   const x = s.replace(/[\s']/g, '');
@@ -189,14 +190,22 @@ export function filterBy(a: Ask, docs: Doc[]): { d: Doc; f: Facts }[] {
 }
 
 /** The sum of the files' totals, by currency, worked out by code; files without a total are named, not guessed. */
-export function totals(rows: { d: Doc; f: Facts }[]): { byCurrency: [string, number][]; counted: { d: Doc; a: Amount }[]; without: Doc[] } {
-  const by = new Map<string, number>(), counted: { d: Doc; a: Amount }[] = [], without: Doc[] = [];
+export function totals(rows: { d: Doc; f: Facts }[]): { byCurrency: [string, number][]; counted: { d: Doc; a: Amount }[]; without: Doc[]; twice: Doc[] } {
+  /* (in cents, so the sum of 0.10 + 0.20 is 0.30; one total per currency, never added across currencies) */
+  const cents = new Map<string, number>(), counted: { d: Doc; a: Amount }[] = [], without: Doc[] = [], twice: Doc[] = [];
+  /* the same invoice kept in two folders (or sent twice) is counted once: the same number and amount, or the same text */
+  const seen = new Set<string>();
   for (const { d, f } of rows) {
     if (!f.total) { without.push(d); continue; }
-    by.set(f.total.currency, Math.round(((by.get(f.total.currency) ?? 0) + f.total.value) * 100) / 100);
+    let h = 0x811c9dc5; const text = d.units.map(u => u.text).join('\n');
+    for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+    const keys = [`text:${h >>> 0}:${text.length}`, ...f.ids.map(id => `id:${id}:${f.total!.currency}:${f.total!.value}`)];
+    if (keys.some(k => seen.has(k))) { twice.push(d); continue; }
+    keys.forEach(k => seen.add(k));
+    cents.set(f.total.currency, (cents.get(f.total.currency) ?? 0) + Math.round(f.total.value * 100));
     counted.push({ d, a: f.total });
   }
-  return { byCurrency: [...by], counted, without };
+  return { byCurrency: [...cents].map(([c, n]) => [c, n / 100]), counted, without, twice };
 }
 
 export const KIND_LABEL: Record<Kind, string> = { invoice: 'Invoice', receipt: 'Receipt', quote: 'Quote', contract: 'Contract', cv: 'CV', statement: 'Statement', report: 'Report', form: 'Form', letter: 'Letter', slides: 'Slides', spreadsheet: 'Spreadsheet', other: 'Document' };
