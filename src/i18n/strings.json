@@ -2497,6 +2497,7 @@
   "Made a {n}-page PDF. It opened as a new tab.",
   "Made a {n}-up file. It opened as a new tab.",
   "Made by PDFBrick on {when}",
+  "Made from the first {n} of {all} rows.",
   "Made from your file: move, resize or retitle anything in Draw; Present shows it full screen.",
   "Made from {name} on {date}. Not the original: nothing in {name} was changed.",
   "Made into a table.",

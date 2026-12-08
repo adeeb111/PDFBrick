@@ -42,7 +42,7 @@ export interface Col { i: number; name: string; kind: 'number' | 'date' | 'text'
 /** What each column holds, read from the rows under the names (the first row). A column is numbers or dates when
  *  nearly all of its filled cells are. */
 export function columns(grid: string[][]): Col[] {
-  const [head = [], ...rows] = grid, width = Math.max(head.length, ...rows.map(r => r.length), 0);
+  const [head = [], ...rows] = grid, width = rows.reduce((w, r) => Math.max(w, r.length), head.length);
   return Array.from({ length: width }, (_, i) => {
     const xs = rows.map(r => (r[i] ?? '').trim()).filter(Boolean);
     const share = (f: (s: string) => boolean) => xs.filter(f).length / (xs.length || 1);

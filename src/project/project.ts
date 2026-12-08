@@ -127,7 +127,7 @@ export async function keepWorkbook(wb: Workbook) {
 // ---------------------------------------------------------------- Live Bricks
 const broken = new Set<string>();
 // a live chart shows at most this many cells: a larger range (only a damaged or made-up file has one) is a broken link
-const MAX_LIVE_CELLS = 20_000;
+export const MAX_LIVE_CELLS = 20_000;
 const drawn = new Map<string, string>();
 async function liveValue(ref: LiveRef): Promise<{ text?: string; src?: string } | null> {
   // one item that cannot be worked out (a chart that cannot be drawn) is reported, never stops the others
@@ -136,7 +136,7 @@ async function liveValue(ref: LiveRef): Promise<{ text?: string; src?: string } 
 /** The cells a live item reads, as the workbook shows them now (a chart's whole range; a value's one cell), or null when
  *  they cannot be read (no such workbook or sheet, a range too big). Charts are drawn from these; the Compiler keeps a
  *  fingerprint of them, so it knows what changed since a book was built or a claim was checked. */
-async function readCells(ref: LiveRef): Promise<string[][] | null> {
+async function readCells(ref: LiveRef, most = MAX_LIVE_CELLS): Promise<string[][] | null> {
   const wb = project?.books.find(b => b.id === ref.book); if (!wb) return null;
   if (ref.range.r < 0 || ref.range.c < 0) { broken.add(liveWhere(ref)); return null; }
   // a sheet that is gone (renamed or deleted) is a broken link: the item keeps its last value and is reported, never
@@ -148,7 +148,7 @@ async function readCells(ref: LiveRef): Promise<string[][] | null> {
   const has = (r: number, c: number) => sheet.cells.has(key(r, c)) || calc.spilled(sheet.name, r, c);
   if (!ref.chart && ref.range.r === ref.range.r2 && ref.range.c === ref.range.c2) { const { r, c } = ref.range; return [[has(r, c) ? show(calc.value(sheet.name, r, c), cellFmt(sheet.cells.get(key(r, c)), sheet.styles.get(key(r, c))?.fmt), sheet.styles.get(key(r, c))?.cur) : '']]; }
   const R = ref.range, size = (R.r2 - R.r + 1) * (R.c2 - R.c + 1);
-  if (![R.r, R.r2, R.c, R.c2].every(Number.isInteger) || R.r < 0 || R.c < 0 || size <= 0 || size > MAX_LIVE_CELLS) { broken.add(liveWhere(ref)); return null; }
+  if (![R.r, R.r2, R.c, R.c2].every(Number.isInteger) || R.r < 0 || R.c < 0 || size <= 0 || size > most) { broken.add(liveWhere(ref)); return null; }
   const cells: string[][] = [];
   for (let r = R.r; r <= R.r2; r++) { const row: string[] = []; for (let c = R.c; c <= R.c2; c++) row.push(has(r, c) ? show(calc.value(sheet.name, r, c), calc.fmtAt(sheet.name, r, c, cellFmt(sheet.cells.get(key(r, c))))) : ''); cells.push(row); }
   return cells;
@@ -174,8 +174,8 @@ export async function liveValueFor(ref: LiveRef): Promise<{ text?: string; src?:
 /** A short fingerprint of the cells a live item reads now (null: they cannot be read). Two equal fingerprints mean the
  *  same values, so whatever was made from them is still right. */
 /** The cells a place in a project workbook shows now (as readCells), for Visualization Studio to draw from. */
-export async function liveCells(ref: LiveRef): Promise<string[][] | null> {
-  try { return project?.books.some(b => b.id === ref.book) ? await readCells({ ...ref, chart: undefined }) : null; } catch { return null; }
+export async function liveCells(ref: LiveRef, most?: number): Promise<string[][] | null> {
+  try { return project?.books.some(b => b.id === ref.book) ? await readCells({ ...ref, chart: undefined }, most) : null; } catch { return null; }
 }
 export async function liveFingerprint(ref: LiveRef): Promise<string | null> {
   let cells: string[][] | null;
