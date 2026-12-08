@@ -136,7 +136,10 @@ export function readLabels(doc: PDFDocument): { style: string; prefix: string; n
   if (!ranges.length) return null;
   const str = (d: PDFDict, key: string) => { const v = d.lookup(PDFName.of(key)); return v instanceof PDFName ? v.decodeText() : text(v); };
   return doc.getPages().map((_, i) => {
-    const r = [...ranges].reverse().find(x => x.from <= i) ?? ranges[0], st = r.dict.lookup(PDFName.of('St'));
+    const r = [...ranges].reverse().find(x => x.from <= i);
+    /* (before the first range: plain numbers) */
+    if (!r) return { style: 'D', prefix: '', n: i + 1 };
+    const st = r.dict.lookup(PDFName.of('St'));
     return { style: str(r.dict, 'S'), prefix: str(r.dict, 'P'), n: (st instanceof PDFNumber ? st.asNumber() : 1) + Math.max(0, i - r.from) };
   });
 }
@@ -161,18 +164,22 @@ export function writeLabels(doc: PDFDocument, own: { style: string; prefix: stri
  *  out). Each pointer is set to the real page in the new file; a link to a page that was left out is removed, as it
  *  would open nothing. The unused copies then go with the garbage. */
 function fixPageRefs(out: PDFDocument, pages: PDFPage[]) {
-  const ctx = out.context, real = new Map<string, PDFRef>(), same = new Map<string, PDFRef | null>();
+  const ctx = out.context, real = new Map<string, PDFRef>(), same = new Map<string, PDFPage[]>();
   for (const p of out.getPages()) {
     real.set(p.ref.toString(), p.ref);
     // a stray copy shares its content with the page it copies (one copy of each content stream is made per call)
     const c = p.node.get(PDFName.of('Contents'));
-    if (c) { const k = c.toString(); same.set(k, same.has(k) ? null : p.ref); }
+    if (c) { const k = c.toString(); same.set(k, [...(same.get(k) ?? []), p]); }
   }
   const pageFor = (r: unknown): PDFRef | undefined => {
     if (!(r instanceof PDFRef)) return undefined;
     if (real.has(r.toString())) return r;
     const d = ctx.lookup(r), c = d instanceof PDFDict ? d.get(PDFName.of('Contents')) : undefined;
-    return (c && same.get(c.toString())) || undefined;
+    const like = (c && same.get(c.toString())) || [];
+    if (like.length < 2) return like[0]?.ref;
+    /* several pages drawn from one content: the one with the same fonts and pictures too (alike in both, they look the same) */
+    const res = (d as PDFDict).get(PDFName.of('Resources'))?.toString();
+    return like.find(p => p.node.get(PDFName.of('Resources'))?.toString() === res)?.ref;
   };
   for (const p of pages) {
     const annots = p.node.lookup(PDFName.of('Annots'));

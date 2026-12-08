@@ -52,9 +52,9 @@ export async function runTile(id: string) {
   if (id === 'charts') return void (await import('../viz/studio')).openViz();
   if (id === 'database' || id === 'data') return (await import('../workspaces/database')).openDatabase();
   if (id === 'inspect') {
-    const before = (await import('./state')).controller.list().length;
-    await a.openFiles();
-    if ((await import('./state')).controller.list().length > before) { state.workspace = 'inspect'; refresh('chrome', 'workspace'); }
+    const shown: string[] = [];
+    await a.openFiles(undefined, false, shown);
+    if (shown.length) { state.workspace = 'inspect'; refresh('chrome', 'workspace'); }
   }
 }
 

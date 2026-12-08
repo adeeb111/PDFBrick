@@ -71,7 +71,8 @@ export function openSolo(tool: ToolDef, about: string, icon: string) {
   };
   // documents this page opened (and the tool made from them) are closed for the next file; others open in the app stay
   const mine = new Set<string>();
-  const clear = () => { for (const id of mine) if (controller.list().some(d => d.id === id)) controller.close(id); mine.clear(); if (state.activeDoc && !controller.list().some(d => d.id === state.activeDoc)) state.activeDoc = null; };
+  /* closed as a tab is, with everything kept for it; without asking: the file itself is untouched, and its result was on offer */
+  const clear = async () => { const ids = [...mine].filter(id => controller.list().some(d => d.id === id)); mine.clear(); if (!ids.length) return; const A = await import('./actions'); for (const id of ids) await A.closeDoc(id, true); };
   let results: Result[] = [];
 
   const run = async (files?: { name: string; bytes: Uint8Array }[]) => {
@@ -83,11 +84,12 @@ export function openSolo(tool: ToolDef, about: string, icon: string) {
       if (other.length) { const first = other.slice(0, 3).map(f => f.name).join(', '); toast(t('{names}: {tool} works on PDF files.', { names: other.length > 3 ? t('{names} and {n} more', { names: first, n: other.length - 3 }) : first, tool: tool.label }), 'bad'); }
       files = files.filter(f => /\.pdf$/i.test(f.name));
       if (!files.length) return;
-      clear();
-      const open = new Set(controller.list().map(d => d.id));
-      await A.openFiles(tool.id === 'bates' ? files : [files[0]]);
+      await clear();
+      const shown: string[] = [], open = new Set(controller.list().map(d => d.id));
+      await A.openFiles(tool.id === 'bates' ? files : [files[0]], false, shown);
       for (const d of controller.list()) if (!open.has(d.id)) mine.add(d.id);
-      if (!state.activeDoc || !mine.size) return;
+      /* (a file open in the app already is the one worked on) */
+      if (!state.activeDoc || !shown.length) return;
     }
     // a tool worked by hand on the page: the editor is the tool page from here
     if (IN_EDITOR.has(tool.id)) { leave(); await A.runTool(tool.id); return; }
@@ -97,11 +99,12 @@ export function openSolo(tool: ToolDef, about: string, icon: string) {
     if (tool.id === 'rotate' && id) state.selection = Array.from({ length: controller.current(id).pageCount }, (_, i) => i);
     if (tool.id === 'merge' && files && files.length > 1) {
       const { merge } = await import('../core/ops');
-      await controller.apply(id!, merge(files.slice(1)));
+      try { await controller.apply(id!, merge(files.slice(1))); } catch (e) { toast((e as Error).message, 'bad'); return; }
     } else await A.runTool(tool.id);
+    if (tool.id === 'rotate') state.selection = [];
     for (const d of controller.list()) if (!revs.has(d.id)) mine.add(d.id);
     // every file the tool changed or made, in tab order
-    const made = controller.list().filter(d => mine.has(d.id) && controller.current(d.id).id !== revs.get(d.id));
+    const made = controller.list().filter(d => (mine.has(d.id) || d.id === id) && controller.current(d.id).id !== revs.get(d.id));
     if (made.length) {
       results = made.map(d => ({ id: d.id, name: /\.pdf$/i.test(d.name) ? d.name : `${d.name}.pdf`, bytes: controller.current(d.id).bytes }));
       // a result that is the file as it came (Compress on a file already compact) has nothing unsaved to warn about
@@ -122,7 +125,7 @@ export function openSolo(tool: ToolDef, about: string, icon: string) {
     const save = el.closest<HTMLElement>('[data-save]'), r = save ? results[Number(save.dataset.save)] : undefined;
     // downloaded is saved: leaving the page afterwards does not ask about unsaved changes
     if (r) { void import('./actions').then(A => A.savedOnToolPage(r.id, b => download(r.name, b))); return; }
-    if (el.closest('[data-again]')) { clear(); results = []; pick(); return; }
+    if (el.closest('[data-again]')) { void clear(); results = []; pick(); return; }
     if (el.closest('[data-editor]')) { leave(); return; }
     /* the app stops links inside documents from leaving it; this page's own links go where they say */
     const a = el.closest<HTMLAnchorElement>('a[href]');

@@ -101,9 +101,12 @@ export function parsePages(s: string, total: number, inOrder = false): number[] 
     if (!m) throw new Error(t('"{part}" is not a page or range.', { part }));
     let a = Number(m[1] || 1), b = m[2] === undefined ? a : Number(m[2] || total);
     // a range typed backwards ("3-1") means the same pages as "1-3"
-    if (m[1] && m[2] && a > b) [a, b] = [b, a];
+    const down = !!m[1] && !!m[2] && a > b;
+    if (down) [a, b] = [b, a];
     if (a < 1 || b > total || a > b) throw new Error(t('Pages go from 1 to {total}.', { total }));
-    for (let i = a; i <= b; i++) out.add(i - 1);
+    /* (in the order typed, 3-1 is 3, 2, 1) */
+    if (down && inOrder) for (let i = b; i >= a; i--) out.add(i - 1);
+    else for (let i = a; i <= b; i++) out.add(i - 1);
   }
   /* in the order typed when asked (Extract pages: "3, 1" makes page 3 first; round 2, WEBTOOLS-4) */
   return inOrder ? [...out] : [...out].sort((x, y) => x - y);

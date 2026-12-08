@@ -54,6 +54,8 @@ export async function toggle(host: HTMLElement, goto: (i: number) => void) {
   if (n > 3 && sample.length < 6) for (let i = Math.max(0, r.page - 6); i < r.page; i++) sample.push(await pageTextRead(id, i).catch(() => ''));
   r.repeated = repeatedLines(sample);
   const { readMarks } = await import('../tools/_bookmarks');
+  /* (stopped, or its file closed, while the pages were looked at) */
+  if (run !== r || !isOpen(id)) return;
   r.chapters = [...new Set((await readMarks(renderer, controller.current(id).bytes).catch(() => [])).filter(m => m.level === 0 && m.page >= 0).map(m => m.page))].sort((a, b) => a - b);
   const L = await import('../reader/library'), at = await L.placeOf(id).catch(() => null);
   if (at && at.page === r.page && at.sentence) r.resume = at.sentence;
@@ -62,8 +64,13 @@ export async function toggle(host: HTMLElement, goto: (i: number) => void) {
   void readPage();
 }
 
+const isOpen = (id: string) => controller.list().some(d => d.id === id);
+/** A file was closed: its reading stops with it. */
+export function closed(id: string) { if (run?.doc === id) stop(); }
+
 async function readPage() {
   if (!run) return;
+  if (!isOpen(run.doc)) { stop(); return; }
   const r = run, n = controller.current(r.doc).pageCount;
   // skip pages with no text (pictures, blank pages) until one has some
   while (r.page < n) {
@@ -73,7 +80,7 @@ async function readPage() {
     /* (a line the file stores wrongly is read as it shows, when its page's turn comes) */
     const text = kept !== undefined && !CAREFUL.test(kept) ? kept : await pageTextRead(r.doc, r.page, true).catch(() => kept ?? '');
     if (run !== r) return;
-
+    if (!isOpen(r.doc)) { stop(); return; }
     r.parts = pieces(withoutFurniture(text, r.repeated)); r.at = 0;
     if (r.resume !== undefined) { r.at = Math.min(r.resume, Math.max(0, r.parts.length - 1)); r.resume = undefined; if (r.at > 0) toast(t('Going on from where you stopped.')); }
     if (r.parts.length) break;

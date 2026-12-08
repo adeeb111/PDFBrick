@@ -1,4 +1,4 @@
-import { state, controller, renderer, refresh, saveUi, shownName, shownNames, decks } from './state';
+import { state, controller, renderer, refresh, saveUi, shownName, shownNames, decks, writes } from './state';
 import { originOf, forgetOrigin } from '../office/origin';
 import { routeOf } from '../formats/registry';
 import { toast, askNumber, pickPdfs, pickWith, download, esc } from './dom';
@@ -39,7 +39,16 @@ const PICTURE = /\.(png|jpe?g)$/i;
  *  never replaces the project mid-open). */
 /** Opens files; gives the ids of the documents it opened, in order, so a caller works on exactly those (never "the last
  *  one in the list", which another opening at the same time could change: review PB-01). */
-export async function openFiles(files?: { name: string; bytes: Uint8Array; path?: string; stamp?: string }[], inProject = false): Promise<string[]> {
+type Opening = { name: string; bytes: Uint8Array; path?: string; stamp?: string }[];
+/** `shown`: filled with every PDF this put in front, one that was open already included (a tool page works on that one). */
+export async function openFiles(files?: Opening, inProject = false, shown: string[] = []): Promise<string[]> {
+  const turn = { done: () => {} };
+  try { return await openEach(files, inProject, shown, turn); } finally { turn.done(); }
+}
+/** Files being opened now, by their key: the same file given twice at once (Explorer and a drop) waits for the first, and
+ *  is then found open. */
+const beingOpened = new Map<string, Promise<void>>();
+async function openEach(files: Opening | undefined, inProject: boolean, shown: string[], turn: { done: () => void }): Promise<string[]> {
   const opened: string[] = [];
   /* what was just typed in Edit is kept first (the file opening takes its place on screen) */
   if (state.workspace === 'edit') (await import('../workspaces/edit')).flushEdits();
@@ -48,6 +57,7 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
   // only the files that opened go into Recent (in the order given), not one refused or broken
   const failed = new Set<object>();
   for (const given of list) {
+    turn.done();
     /* a BrickNote notebook goes into Notes (kept on this computer from then on) */
     if (/\.bricknote$/i.test(given.name)) { if (!(await (await import('../notes/notebook')).importNotebook(given.name, given.bytes))) failed.add(given); continue; }
     /* an Evernote export goes into Notes as a notebook; a OneNote file gets the advice on bringing it in */
@@ -62,8 +72,10 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
     // The file is known by its full real path, so C:\Docs\a.pdf and C:\Docs\sub\..\a.pdf (or a mapped drive and
     // its network path) are one file
     const givenPath = (given as { path?: string }).path, key = givenPath ? await keyOf(givenPath) : undefined;
+    while (key && beingOpened.has(key)) await beingOpened.get(key);
+    if (key) { let free = () => {}; beingOpened.set(key, new Promise<void>(r => { free = r; })); turn.done = () => { beingOpened.delete(key); turn.done = () => {}; free(); }; }
     const open = openAt(key);
-    if (open) { state.activeDoc = open; state.atStart = false; toast(t('{name} is already open.', { name: f.name })); refresh('chrome', 'doc', 'workspace', 'status'); continue; }
+    if (open) { shown.push(open); state.activeDoc = open; state.atStart = false; toast(t('{name} is already open.', { name: f.name })); refresh('chrome', 'doc', 'workspace', 'status'); continue; }
     const { isOfficeName, openOffice } = await import('../office/newfile');
     /* a Word, PowerPoint or Excel file from disk keeps its path, so Ctrl+S saves back into it (office/origin.ts) */
     if (isOfficeName(f.name)) { if (!(await openOffice(f === given && givenPath ? { ...f, path: givenPath, stamp: (given as { stamp?: string }).stamp } : f))) failed.add(given); continue; }
@@ -92,7 +104,9 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
       // a damaged picture is named here like every other kind of file; nothing outside catches it
       let pdf: Uint8Array;
       try { pdf = await picturesToPdf([f]); } catch (e) { failed.add(given); toast(t('{name} could not be opened: {reason}.', { name: f.name, reason: (e as Error).message }), 'bad'); continue; }
-      for (const id of await openFiles([{ name: f.name.replace(/\.[^.]+$/, '.pdf'), bytes: pdf }])) { controller.get(id).savedRevisionId = null; opened.push(id); }
+      const made = await openFiles([{ name: f.name.replace(/\.[^.]+$/, '.pdf'), bytes: pdf }]);
+      for (const id of made) { controller.get(id).savedRevisionId = null; opened.push(id); shown.push(id); }
+      if (!made.length) failed.add(given);
       continue;
     }
     /* a file no reader here takes (an SVG, a text file) that is not a PDF inside is said to be so, never called
@@ -140,7 +154,7 @@ export async function openFiles(files?: { name: string; bytes: Uint8Array; path?
       const unlocked = await unlockForOpen(f);
       if (unlocked === null) { failed.add(given); continue; }
       const id = await controller.open(f.name, unlocked ?? f.bytes);
-      opened.push(id);
+      opened.push(id); shown.push(id);
       if (repairedCopy) controller.get(id).savedRevisionId = null;
       // Save writes back only to a real PDF the person opened, never to a .docx or picture it was made from
       const from = (given as { path?: string }).path;
@@ -228,8 +242,9 @@ export async function closeDoc(id: string, force = false) {
   // read the closed document and threw "That document is no longer open" on the page
   if (state.activeDoc === id) { state.activeDoc = controller.list().at(-1)?.id ?? null; state.currentPage = 0; state.selection = []; }
   drawings.close(id);
-  savedAt.delete(id); shownNames.delete(id); decks.delete(id); fileKeys.delete(id); stamps.delete(id); recoveredFrom.delete(id); locked.delete(id);
+  savedAt.delete(id); shownNames.delete(id); decks.delete(id); fileKeys.delete(id); stamps.delete(id); recoveredFrom.delete(id); locked.delete(id); wasEncrypted.delete(id); writes.delete(id); openedPdf.delete(id);
   forgetOrigin(id);
+  void import('./aloud').then(m => m.closed(id));
   await renderer.close(id);
   await renderer.close(`${id}#base`);
   await removeCopy(id);

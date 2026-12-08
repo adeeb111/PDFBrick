@@ -302,6 +302,9 @@ function photos(sizes: { w: number; h: number }[], pages: number[], o: PrintOpts
   return sheets;
 }
 
+/** How many labels a sheet of this kind holds. */
+export const perLabelSheet = (k: PrintOpts['label']) => { const l = LABELS[k ?? 'avery-5160']; return l.cols * l.rows; };
+
 function labels(sizes: { w: number; h: number }[], pages: number[], o: PrintOpts): Sheet[] {
   // each page is fitted inside one label. repeat: every label on a sheet shows the same page (one sheet a page);
   // sequence: the pages run one a label, and labels already used on a partly used sheet can be skipped

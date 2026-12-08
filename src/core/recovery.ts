@@ -55,11 +55,15 @@ export const recovery = {
       const meta = await tx<RecoveryMeta[]>([META], 'readonly', t => t.objectStore(META).getAll());
       const keys = await tx<IDBValidKey[]>([STORE], 'readonly', t => t.objectStore(STORE).getAllKeys());
       if (keys.length === meta.length) return meta;
-      const have = new Set(meta.map(m => m.key)), out = [...meta];
+      /* (a listing without its copy is dropped) */
+      const kept = new Set(keys.map(String)), have = new Set(meta.map(m => m.key)), out = meta.filter(m => kept.has(m.key));
       for (const k of keys) {
         if (have.has(String(k))) continue;
         const e = await this.get(String(k));
-        if (e) { out.push({ key: e.key, name: e.name, at: e.at, size: e.bytes.byteLength }); await tx([META], 'readwrite', t => t.objectStore(META).put(out[out.length - 1])); }
+        if (e) { out.push({ key: e.key, name: e.name, at: e.at, size: e.bytes.byteLength, ...(e.path ? { path: e.path } : {}) });
+          /* (only while the copy is still there: it may have been removed since the list was read) */
+          const m = out[out.length - 1];
+          await tx([STORE, META], 'readwrite', t => { const r = t.objectStore(STORE).getKey(m.key); r.onsuccess = () => { if (r.result !== undefined) t.objectStore(META).put(m); }; }); }
       }
       return out;
     } catch (e) { if (strict) throw e; return []; }
