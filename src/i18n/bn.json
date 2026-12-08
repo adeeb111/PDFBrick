@@ -9188,5 +9188,6 @@
   "{n} web page|{n} web pages": {
     "one": "{n}টি ওয়েব পেজ",
     "other": "{n}টি ওয়েব পেজ"
-  }
+  },
+  "An attached file still has the words, so the file was not changed. Make a copy without attached files with Secure Export, then redact that copy.": "একটি সংযুক্ত ফাইলে এখনও শব্দগুলো আছে, তাই ফাইলটি বদলানো হয়নি। নিরাপদ এক্সপোর্ট দিয়ে সংযুক্ত ফাইল ছাড়া একটি কপি বানান, তারপর সেই কপিটি রিড্যাক্ট করুন।"
 }
