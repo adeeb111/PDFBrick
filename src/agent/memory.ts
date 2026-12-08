@@ -102,7 +102,7 @@ const LEARN = 'pdfbrick.agent.learn';
 export const learningOn = () => { try { return localStorage.getItem(LEARN) !== 'off'; } catch { return true; } };
 export function setLearning(on: boolean) { try { localStorage.setItem(LEARN, on ? 'on' : 'off'); } catch { /* not kept */ } }
 
-export interface Used { q: string; words: string[]; path: string; name: string; page?: number; at: number; times: number; /** you said an answer from it was not right: it is left out for questions like this */ wrong?: boolean }
+export interface Used { q: string; words: string[]; path: string; name: string; page?: number; at: number; times: number; /** you said an answer from it was not right: it is left out for questions like this */ wrong?: boolean; /** the line that was not right, and the version of the file it was in (only that line, in that version, is left out) */ line?: string; ver?: number }
 export const used = (): Used[] => read<Used>('used');
 const askWords = (q: string) => [...new Set(q.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [])].filter(w => !/^(what|when|where|which|who|how|does|did|the|and|for|with|this|that|from|about|our|your|are|was|were|is)$/.test(w));
 /** You opened this source for this question: remembered (when learning is on). */
@@ -114,28 +114,34 @@ export function recordUse(q: string, path: string, name: string, page?: number) 
   store('used', l);
 }
 /** You said an answer from this source was not right: it is left out for questions like this one from now on. */
-export function recordMiss(q: string, path: string, name: string, page?: number) {
+export function recordMiss(q: string, path: string, name: string, page?: number, line?: string, ver?: number) {
   if (!learningOn() || !q.trim() || !path) return;
-  const words = askWords(q);
-  const l = used().filter(u => !(u.path === path && u.words.join(' ') === words.join(' ')));
-  l.push({ q: q.trim().slice(0, 200), words, path, name, page, at: Date.now(), times: 1, wrong: true });
+  const words = askWords(q), lineKept = line?.trim().slice(0, 400) || undefined;
+  const l = used().filter(u => !(u.path === path && u.words.join(' ') === words.join(' ') && u.line === lineKept));
+  l.push({ q: q.trim().slice(0, 200), words, path, name, page, at: Date.now(), times: 1, wrong: true, line: lineKept, ver });
   store('used', l);
 }
-/** You asked again in other words after "I couldn't find that", and the new words found it: the word you changed is
- *  kept in your words ("lease end" → also "terminates"), shown in Memory, where it can be removed. Only a change of
- *  one word for one or two is learned; anything bigger is a new question, not a rewording. */
-export function learnRephrase(before: string, after: string): Glossed | null {
+/** You asked again in other words after "I couldn't find that", and the new words found it: the word you changed MAY
+ *  mean the new one ("finish" → "terminate"). It is only offered: Ask asks before keeping it, since a rewording can be a
+ *  different question ("revenue" is not "profit"). Only a change of one word for one or two is offered. */
+export function suggestRephrase(before: string, after: string): Glossed | null {
   if (!learningOn()) return null;
   const a = askWords(before), b = askWords(after);
   const gone = a.filter(w => !b.includes(w)), came = b.filter(w => !a.includes(w));
   const kept = a.filter(w => b.includes(w));
   if (gone.length !== 1 || !came.length || came.length > 2 || !kept.length) return null;
   if (glossary().some(g => g.term.toLowerCase() === gone[0])) return null;
-  const g = { term: gone[0], means: came.join(' ') };
-  return teach(g.term, g.means) ? g : null;
+  return { term: gone[0], means: came.join(' ') };
 }
 export function unuse(at: number) { store('used', used().filter(u => u.at !== at)); }
 /** Files you opened before for questions like this one (most of the same words), and how much more they count. */
+/** The lines you said were not right for questions like this one, each with its file and the version it was in. */
+export function wrongFor(q: string): { path: string; line: string; ver?: number }[] {
+  if (!learningOn()) return [];
+  const w = new Set(askWords(q));
+  if (!w.size) return [];
+  return used().filter(u => u.wrong && u.line && (() => { const both = u.words.filter(x => w.has(x)).length, all = new Set([...u.words, ...w]).size; return all > 0 && both / all >= 0.5; })()).map(u => ({ path: u.path, line: u.line!, ver: u.ver }));
+}
 export function usedFor(q: string): Map<string, number> {
   const out = new Map<string, number>();
   if (!learningOn()) return out;
@@ -144,7 +150,8 @@ export function usedFor(q: string): Map<string, number> {
   for (const u of used()) {
     const both = u.words.filter(x => w.has(x)).length, all = new Set([...u.words, ...w]).size;
     if (!all || both / all < 0.5) continue;
-    /* (0: left out; a "not right" wins over having been opened) */
+    /* (0: left out; a "not right" wins over having been opened. One with its line leaves out only that line: wrongFor) */
+    if (u.wrong && u.line) continue;
     if (u.wrong) out.set(u.path, 0);
     else if (out.get(u.path) !== 0) out.set(u.path, Math.max(out.get(u.path) ?? 1, 1.5 + Math.min(1, u.times * 0.25)));
   }

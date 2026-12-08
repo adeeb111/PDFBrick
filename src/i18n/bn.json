@@ -6697,7 +6697,6 @@
   "Asking for models…": "মডেল খোঁজা হচ্ছে…",
   "Assistant": "সহকারী",
   "Automatic document uploads": "স্বয়ংক্রিয় নথি আপলোড",
-  "Check facts": "তথ্য যাচাই",
   "Check grammar": "ব্যাকরণ দেখুন",
   "Choose a model in Settings ▸ Intelligence first.": "আগে সেটিংস ▸ ইন্টেলিজেন্সে একটি মডেল বেছে নিন।",
   "Choose how much PDFBrick may use AI. Editing always works offline.": "PDFBrick কতটা এআই ব্যবহার করবে বেছে নিন। সম্পাদনা সবসময় অফলাইনে চলে।",
@@ -9188,5 +9187,7 @@
   "{n} web page|{n} web pages": {
     "one": "{n}টি ওয়েব পেজ",
     "other": "{n}টি ওয়েব পেজ"
-  }
+  },
+  "Review claims": "দাবিগুলো যাচাই",
+  "The text could not be put in here. Copy it instead.": "লেখাটি এখানে বসানো গেল না। বরং কপি করুন।"
 }

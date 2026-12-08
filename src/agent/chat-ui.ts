@@ -20,7 +20,7 @@ const spots = new Map<string, Spot>();
 /** Answers marked "Not right" whose correction box is open. */
 const fixing = new Set<string>();
 /** What each writing action's reply is called. */
-const WROTE: Record<Action, string> = { improve: en('Improved'), grammar: en('Grammar fixed'), summarize: en('Summary'), translate: en('Translation'), continue: en('Continued'), facts: en('Facts checked'), write: en('Draft'), ask: en('Rewritten') };
+const WROTE: Record<Action, string> = { improve: en('Improved'), grammar: en('Grammar fixed'), summarize: en('Summary'), translate: en('Translation'), continue: en('Continued'), facts: en('Claims reviewed'), write: en('Draft'), ask: en('Rewritten') };
 type Write = { action?: Action; spot: Spot | null; after?: () => void };
 /* the open panel's way to start a writing action (Edit's ribbon buttons), and to show a change of model */
 let startWrite: ((w: Write) => void) | null = null, modelChanged: (() => void) | null = null;
@@ -79,6 +79,8 @@ function say(s: string): string {
 /** The state of an answer, said in words with an icon (never by colour alone). */
 const STATE: Record<string, [string, string]> = {
   verified: [en('Verified'), '<path d="M20 7 10 17l-5-5"/>'],
+  /* (the files' own lines, quoted exactly: what is verified is the quote, not that it answers every part of the question) */
+  quoted: [en('Quoted from your files'), '<path d="M20 7 10 17l-5-5"/>'],
   inferred: [en('Inferred'), '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>'],
   closest: [en('Closest lines'), '<circle cx="12" cy="12" r="8"/><path d="M12 8v5M12 16h.01"/>'],
   contradictory: [en('Your files differ'), '<path d="M8 4v16M16 4v16M4 8h4M16 16h4"/>'],
@@ -98,7 +100,7 @@ function replyAt(msgs: Msg[], id: string): { reply: Reply; q: string } | null {
 }
 
 async function body(m: Msg): Promise<string> {
-  if (m.who === 'me') return `${esc(m.text ?? '')}${m.files?.length ? `<small class="chatatt">${esc(enN(m.files.length, '{n} file attached', '{n} files attached'))}</small>` : ''}`;
+  if (m.who === 'me') return `${esc(m.text ?? '')}${(m.text?.length ?? 0) > 2000 ? `<small class="chatatt">${esc(en('Only the first 2,000 characters were read'))}</small>` : ''}${m.files?.length ? `<small class="chatatt">${esc(enN(m.files.length, '{n} file attached', '{n} files attached'))}</small>` : ''}`;
   const r = m.reply as Reply;
   if (r.kind === 'say') return esc(say(r.text));
   if (r.kind === 'multi') return (await Promise.all(r.parts.map(async (x, k) => `<div class="chatpart"><b class="chattitle">${esc(x.q)}</b>${await body({ id: `${m.id}#${k}`, who: 'pb', at: m.at, reply: x.reply, via: m.via })}</div>`))).join('');
@@ -116,8 +118,9 @@ async function body(m: Msg): Promise<string> {
   if (r.kind === 'written') {
     const live = spots.get(m.id)?.host.isConnected;
     return `<b class="chattitle">${esc(r.label)}</b><div class="chattext askwritten" dir="auto">${esc(r.text).replace(/\n/g, '<br>')}</div>
+      ${r.changed ? `<small class="chatmeta askwarn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20zM12 10v4M12 17h.01"/></svg>${esc(en('Numbers changed: {what}. Check before you use it.', { what: r.changed }))}</small>` : ''}
       ${r.short ? `<small class="chatmeta">${esc(en('Cut off: the model reached its length limit. Select less text and try again.'))}</small>` : ''}
-      <div class="chatbtns">${live && r.replace ? `<button class="primary press" data-putr="${m.id}">${esc(en('Replace'))}</button>` : ''}${live ? `<button class="${r.replace ? 'secondary' : 'primary'} press" data-putb="${m.id}">${esc(en('Insert below'))}</button>` : ''}<button class="secondary press" data-copy="${m.id}">${esc(en('Copy'))}</button></div>`;
+      <div class="chatbtns">${live && r.replace && !r.short ? `<button class="primary press" data-putr="${m.id}">${esc(en('Replace'))}</button>` : ''}${live ? `<button class="${r.replace && !r.short ? 'secondary' : 'primary'} press" data-putb="${m.id}">${esc(en('Insert below'))}</button>` : ''}<button class="secondary press" data-copy="${m.id}">${esc(en('Copy'))}</button></div>`;
   }
   if (r.kind === 'book') {
     const c: Cite = { path: r.path ?? '', name: r.book, where: r.sheet ?? '', ver: r.ver };
@@ -147,13 +150,15 @@ async function body(m: Msg): Promise<string> {
   if (r.kind === 'summary') return `<b class="chattitle">${esc(r.title)}</b><ul class="chatsum">${r.lines.map((l, i) => `<li><span>${esc(l.text)}</span>${r.path ? `<button class="chatpage press" data-open="${esc(r.path)}" data-page="${l.page}" data-quote="${esc(l.text)}" data-ver="">${esc(r.at?.[i] ?? '')}</button></li>` : `<button class="chatpage press" data-gopage="${l.page}" aria-label="${esc(en('Go to page {n}', { n: l.page }))}">${esc(en('p. {n}', { n: l.page }))}</button></li>`}`).join('')}</ul><small class="chatmeta">${esc(r.from === 'model' ? en('Written by {name}, checked against the file', { name: m.via?.name ?? en('the model') }) : en('The file\'s own sentences'))}</small>`;
   if (r.kind === 'taught') return esc(r.ok ? en('Got it: {term} means {means}.', { term: r.term, means: r.means }) : en('The glossary is full. Remove a word in Memory first.'));
   if (r.kind === 'sum') {
-    return `<div class="chattext"><b>${esc(r.totals.map(([c, v]) => `${c}${v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`).join(' + '))}</b> ${esc(enN(r.rows.length, 'from {n} file', 'from {n} files'))}</div>
+    /* one total per currency, side by side: CA$ and US$ are never added together */
+    return `<div class="chattext"><b>${esc(r.totals.map(([c, v]) => `${c}${v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`).join(' · '))}</b> ${esc(enN(r.rows.length, 'from {n} file', 'from {n} files'))}${r.totals.length > 1 ? `<small class="chatmeta">${esc(en('Different currencies are not added together.'))}</small>` : ''}</div>
       <div class="chatrows">${(await Promise.all(r.rows.map(x => row(x, x.amount)))).join('')}</div>
       ${r.without.length ? `<small class="chatmeta">${esc(en('No total found in: {files}', { files: r.without.map(w => w.name).join(', ') }))}</small>` : ''}
-      <small class="chatmeta">${esc(en('Added up by PDFBrick from each file\'s total'))}</small>`;
+      ${r.twice?.length ? `<small class="chatmeta">${esc(en('Counted once (the same invoice again): {files}', { files: r.twice.map(w => w.name).join(', ') }))}</small>` : ''}
+      <small class="chatmeta">${esc(en('Added up by PDFBrick from each file\'s total: what the files bill, not what was paid'))}</small>`;
   }
   if (r.kind === 'answer') {
-    return `${r.state ? badge(r.state) : ''}<div class="chattext">${esc(r.text).replace(/\n/g, '<br>')}</div>
+    return `${r.state ? badge(r.state === 'verified' && r.from === 'files' ? 'quoted' : r.state) : ''}<div class="chattext">${esc(r.text).replace(/\n/g, '<br>')}</div>
       <div class="chatcites">${(await Promise.all(r.cites.map(chip))).join('')}</div>
       ${r.fixed.length ? `<small class="chatmeta">${esc(en('Read as: {words}', { words: r.fixed.map(f => `${f[0]} → ${f[1]}`).join(', ') }))}</small>` : ''}
       ${r.note ? `<small class="chatmeta">${esc(say(r.note))}</small>` : ''}
@@ -285,7 +290,7 @@ async function startersNow(here?: Here & { current: number }): Promise<Starter[]
   /* in Edit: what can be done to the text where the cursor is */
   if (state.workspace === 'edit') {
     const { ICONS } = await import('../ai/assistant');
-    const W: [Action, string, string?][] = [['improve', en('Improve writing')], ['grammar', en('Check grammar')], ['summarize', en('Summarize')], ['translate', en('Translate…'), 'translate into '], ['continue', en('Continue writing')], ['facts', en('Check facts')], ['write', en('Write a document…'), 'write ']];
+    const W: [Action, string, string?][] = [['improve', en('Improve writing')], ['grammar', en('Check grammar')], ['summarize', en('Summarize')], ['translate', en('Translate…'), 'translate into '], ['continue', en('Continue writing')], ['facts', en('Review claims')], ['write', en('Write a document…'), 'write ']];
     return W.map(([a, label, fill]) => ({ label, write: fill ? undefined : a, fill, icon: ICONS[a] }));
   }
   if (here) {
@@ -450,7 +455,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
   document.addEventListener('selectionchange', onSel);
   usesLine();
 
-  const bubble = async (m: Msg) => `<div class="msg ${m.who === 'me' ? 'mine' : 'them'}" data-id="${m.id}">${m.who === 'pb' ? why(m) : ''}${await body(m)}${m.learned ? `<small class="chatmeta asklearned"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a4 4 0 0 0-4 4v1a4 4 0 0 0-2 7.4V17a4 4 0 0 0 6 3.5A4 4 0 0 0 18 17v-1.6A4 4 0 0 0 16 8V7a4 4 0 0 0-4-4z"/></svg>${esc(en('Learned: “{term}” can mean “{means}”. Remove it in Memory if not.', m.learned))}</small>` : ''}${m.who === 'pb' ? caveat(m) : ''}</div>`;
+  const bubble = async (m: Msg) => `<div class="msg ${m.who === 'me' ? 'mine' : 'them'}" data-id="${m.id}">${m.who === 'pb' ? why(m) : ''}${await body(m)}${m.learned && !m.learned.declined ? `<small class="chatmeta asklearned"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a4 4 0 0 0-4 4v1a4 4 0 0 0-2 7.4V17a4 4 0 0 0 6 3.5A4 4 0 0 0 18 17v-1.6A4 4 0 0 0 16 8V7a4 4 0 0 0-4-4z"/></svg>${m.learned.kept ? esc(en('Learned: “{term}” can mean “{means}”. Remove it in Memory if not.', { term: m.learned.term, means: m.learned.means })) : `${esc(en('Learn that “{term}” can mean “{means}”?', { term: m.learned.term, means: m.learned.means }))} <button class="linkbtn press" data-learnyes="${m.id}">${esc(en('Yes'))}</button> <button class="linkbtn press" data-learnno="${m.id}">${esc(en('No'))}</button>`}</small>` : ''}${m.who === 'pb' ? caveat(m) : ''}</div>`;
   const draw = async () => {
     const hello = msgs.length ? '' : `<div class="msg them">${esc(say('Hi. Ask me about your files, or tell me what to do with them.'))}</div>`;
     const writing = starters.some(x => x.icon);
@@ -502,7 +507,8 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
   document.addEventListener('keydown', onKey, true);
 
   /* the chat so far, short, for a model to follow the conversation */
-  const before = () => msgs.slice(-6).map(m => m.who === 'me' ? `Person: ${m.text ?? ''}` : `PDFBrick: ${m.reply?.kind === 'answer' || m.reply?.kind === 'say' || m.reply?.kind === 'none' ? m.reply.text : m.reply?.kind ?? ''}`).map(x => x.slice(0, 300)).join('\n');
+  /* (an earlier answer quoted from a file can carry words aimed at AI tools: such a line is left out, as in passages) */
+  const before = async () => { const { aimedAtAI } = await import('./hidden'); return msgs.slice(-6).map(m => m.who === 'me' ? `Person: ${m.text ?? ''}` : `PDFBrick: ${m.reply?.kind === 'answer' || m.reply?.kind === 'say' || m.reply?.kind === 'none' ? m.reply.text : m.reply?.kind ?? ''}`).map(x => x.slice(0, 300)).filter(x => !aimedAtAI(x)).join('\n'); };
   /** A writing action on the text where the cursor is (Edit), answered as a message with Replace and Insert below. */
   const writeIt = async (action: Action, opts: { lang?: string; ask?: string }, said: string) => {
     if (el.querySelector<HTMLButtonElement>('[data-send]')!.disabled) return;
@@ -520,7 +526,10 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       if (r === null) pb.reply = { kind: 'say', text: en('Not sent.') };
       else if ('problem' in r) pb.reply = { kind: 'none', text: en(r.problem), pickModel: r.problem.startsWith('Writing needs a model') };
       else {
-        pb.reply = { kind: 'written', action, label: action === 'translate' && opts.lang ? en('Translation into {lang}', { lang: opts.lang }) : WROTE[action], text: r.text, short: r.short, replace: A.replaces(action) && !!at };
+        /* a rewrite keeps every number of the text it came from: one that changed is said, and it is not put in its place */
+        const kept = at && (action === 'improve' || action === 'grammar' || action === 'translate' || action === 'ask') ? (await import('./facts')).numbersChanged(at.text, r.text) : null;
+        const changed = kept && (kept.gone.length || kept.added.length) ? [kept.gone.length ? en('missing {list}', { list: kept.gone.slice(0, 4).join(', ') }) : '', kept.added.length ? en('new {list}', { list: kept.added.slice(0, 4).join(', ') }) : ''].filter(Boolean).join('; ') : undefined;
+        pb.reply = { kind: 'written', action, label: action === 'translate' && opts.lang ? en('Translation into {lang}', { lang: opts.lang }) : WROTE[action], text: r.text, short: r.short, replace: A.replaces(action) && !!at && !changed, changed };
         if (chosen) pb.via = { name: chosen.name, leaves: chosen.leaves };
         if (at) spots.set(pb.id, at);
       }
@@ -532,7 +541,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
   /* a ribbon button or a chip: started at once, or (translate, write) the words to finish typed for you */
   const begin = (a: Action) => {
     if (a === 'translate' || a === 'write') { input.value = a === 'translate' ? 'translate into ' : 'write '; ghost(); input.focus(); usesLine(); return; }
-    void writeIt(a, {}, starters.find(x => x.write === a)?.label ?? ({ improve: en('Improve writing'), grammar: en('Check grammar'), summarize: en('Summarize'), continue: en('Continue writing'), facts: en('Check facts'), ask: en('Rewrite') } as Record<string, string>)[a] ?? a);
+    void writeIt(a, {}, starters.find(x => x.write === a)?.label ?? ({ improve: en('Improve writing'), grammar: en('Check grammar'), summarize: en('Summarize'), continue: en('Continue writing'), facts: en('Review claims'), ask: en('Rewrite') } as Record<string, string>)[a] ?? a);
   };
 
   const send = async (text: string, preset?: () => Promise<Reply>) => {
@@ -554,16 +563,18 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       const { complete } = await import('../ai/client');
       const { meaning } = await import('./meaning');
       const last = [...msgs].reverse().find(m => m.reply?.kind === 'plan')?.reply as Extract<Reply, { kind: 'plan' }> | undefined;
+      /* the question just before, if it was asked in the last 10 minutes: "and the deposit?" builds on it */
+      const earlier = msgs.slice(0, -1).reverse().find(m => m.who === 'me'), prev = earlier && Date.now() - earlier.at < 600_000 ? earlier.text : undefined;
       const steps: string[] = [], t0 = performance.now();
-      const reply = preset ? await preset() : await respond(text, { why: steps, docs: indexDocs, attached: mine, kinds: mine.length ? myKinds : undefined, model, ask: async (s, u, schema) => { waiting = true; try { return await complete(s, u, undefined, undefined, schema); } finally { waiting = false; } }, before: A.history ? before() : undefined, passages: A.passages, length: A.length, wait: chosen?.leaves ? 600_000 : undefined, last: last?.steps, meaning: await meaning(), packs: async () => (await import('./packs')).packDocs(), app: async () => (await import('./app-knows')).appKnows(), books: booksFor, read: readFor, pdfText, here: await hereNow().catch(() => undefined), findHere, tools: toolsFor });
+      const reply = preset ? await preset() : await respond(text, { why: steps, docs: indexDocs, attached: mine, kinds: mine.length ? myKinds : undefined, model, ask: async (s, u, schema) => { waiting = true; try { return await complete(s, u, undefined, undefined, schema); } finally { waiting = false; } }, before: A.history ? await before() : undefined, passages: A.passages, length: A.length, prev, wait: chosen?.leaves ? 600_000 : undefined, last: last?.steps, meaning: await meaning(), packs: async () => (await import('./packs')).packDocs(), app: async () => (await import('./app-knows')).appKnows(), books: booksFor, read: readFor, pdfText, here: await hereNow().catch(() => undefined), findHere, tools: toolsFor });
       /* (the person's time in the Send window is not the reply's) */
       const pb: Msg = { id: crypto.randomUUID(), who: 'pb', at: Date.now(), reply, why: steps.length ? steps : undefined, ms: Math.round(performance.now() - t0), via: model && (reply.kind === 'multi' ? reply.parts.map(x => x.reply) : [reply]).some(x => 'from' in x && x.from === 'model') ? via : undefined };
       if (mine.length) { if (reply.kind === 'plan') given.set(pb.id, mine); if (reply.kind === 'multi') reply.parts.forEach((x, k) => { if (x.reply.kind === 'plan') given.set(`${pb.id}#${k}`, mine); }); }
       /* asked again in other words after "I couldn't find that", and found: the changed word is learned */
       const [was, missed] = msgs.slice(-3, -1);
       if (reply.kind === 'answer' && was?.who === 'me' && missed?.reply?.kind === 'none' && missed.reply.text === 'I couldn\'t find that in your files.') {
-        const g = (await import('./memory')).learnRephrase(was.text ?? '', text);
-        if (g) { pb.learned = g; steps.push(`Learned: "${g.term}" can mean "${g.means}" (you asked again in those words). Kept in Memory.`); }
+        const g = (await import('./memory')).suggestRephrase(was.text ?? '', text);
+        if (g) { pb.learned = g; steps.push(`You asked again with "${g.means}" for "${g.term}": offered as a word to learn, kept only if you say yes.`); }
       }
       msgs.push(pb); keep(msgs);
     } catch (err) { toast((err as Error).message, 'bad'); }
@@ -599,7 +610,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       if (r?.kind !== 'answer') return;
       if (!fixing.has(ds.wrong)) {
         const { recordMiss } = await import('./memory');
-        for (const c of r.cites) if (misses(c)) recordMiss(q, c.path, c.name, c.page);
+        for (const c of r.cites) if (misses(c)) recordMiss(q, c.path, c.name, c.page, c.quote, c.ver);
         fixing.add(ds.wrong); await draw(); el.querySelector<HTMLInputElement>(`[data-fix="${ds.wrong}"] [data-right]`)?.focus();
       }
       return;
@@ -621,6 +632,13 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       return;
     }
     if (ds.copyformula) { const r = replyAt(msgs, ds.copyformula)?.reply; if (r?.kind === 'book' && r.formula) void navigator.clipboard.writeText(r.formula).then(() => toast(en('Copied.'))); return; }
+    if (ds.learnyes || ds.learnno) {
+      const m = msgs.find(x => x.id === (ds.learnyes ?? ds.learnno));
+      if (!m?.learned) return;
+      if (ds.learnyes) { const { teach } = await import('./memory'); m.learned.kept = teach(m.learned.term, m.learned.means); if (!m.learned.kept) toast(en('Your words are full. Remove some in Memory first.')); }
+      else m.learned.declined = true;
+      keep(msgs); await draw(); return;
+    }
     if (ds.copy) { const r = msgs.find(x => x.id === ds.copy)?.reply; if (r?.kind === 'written') void navigator.clipboard.writeText(r.text).then(() => toast(en('Copied.'))); return; }
     /* asked in the chosen language, answered without reading the words (the question is known) */
     if (ds.howwork !== undefined) { void send(en('How do you work?'), async () => { await showModel(); return { kind: 'about', model: !!chosen, name: chosen?.name, leaves: chosen?.leaves, meaning: !!(await (await import('./meaning')).meaning()) }; }); return; }

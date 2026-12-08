@@ -11,9 +11,12 @@ import { store, learningOn } from './memory';
 const MEM = 'pdfbrick.agent.memory', MAX = 200;
 export interface Memory { asked: string; steps: WorkStep[]; at: number; times: number }
 export const memory = (): Memory[] => { try { const v = JSON.parse(localStorage.getItem(MEM) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
-/* (numbers and small words too: "the first 3 pages" is not "the first 5 pages") */
-const key = (text: string) => [...new Set(tokens(text).map(t => t.word).filter(w => /\d/.test(w) || !SMALL.has(w)))].sort();
-const SMALL = new Set(['a', 'an', 'the', 'please', 'can', 'you', 'could', 'my', 'me', 'i', 'want', 'need', 'to', 'just', 'now', 'them', 'these', 'those', 'all']);
+/* (numbers too: "the first 3 pages" is not "the first 5 pages"; and in their order: "rotate, then watermark" is not
+   "watermark, then rotate". "all" stays: "compress all" is not "compress") */
+const key = (text: string) => tokens(text).map(t => t.word).filter(w => /\d/.test(w) || !SMALL.has(w));
+/* bricks that protect what goes out: never dropped from a flow the request asks them in */
+const SAFETY = /redact|protect|password|encrypt|lock|metadata|sanitize|clean|flatten|watermark|sign/i;
+const SMALL = new Set(['a', 'an', 'the', 'please', 'can', 'you', 'could', 'my', 'me', 'i', 'want', 'need', 'to', 'just', 'now', 'them', 'these', 'those']);
 
 /** Remembers a request with the flow that ran (after any changes made to it): offered next time something like it is asked. */
 export function remember(asked: string, steps: WorkStep[]) {
@@ -169,6 +172,10 @@ export async function fromModel(text: string, ctx: Context, ask: (system: string
       const flow = flowFromText(JSON.stringify({ pdfbrick: 'brickflow', schema: 1, name: 'Agent', steps: o.steps }));
       const steps: WorkStep[] = flow.steps.map(s => ('module' in s ? { step: 'module', params: {}, module: s.module, version: s.version } : { step: s.brick, params: s.params, only: s.only, first: s.first }));
       const own = await understand(text, ctx);
+      /* fail closed: a protecting step the request asks for (redact, a password, removing metadata…) that the model's
+         flow leaves out refuses the whole flow, so "redact, compress, export" never runs as "compress, export" */
+      const guard = own.steps.filter(s => SAFETY.test(s.step) && !steps.some(x => x.step === s.step));
+      if (guard.length) throw new Error(`the request asks for ${guard.map(s => s.step).join(', ')}, and the flow leaves it out`);
       return { ...own, steps, heard: steps.map(s => ({ said: 'model', brick: labelOf(s.step) })), questions: typeof o.question === 'string' && o.question ? [o.question.slice(0, 200)] : [], notes: ['Written by the model, then checked brick by brick.'] };
     } catch (e) {
       user = `${text}\nYour last answer was refused: ${(e as Error).message}. Reply with corrected JSON only.`;

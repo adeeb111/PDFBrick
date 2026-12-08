@@ -7122,7 +7122,6 @@
   "Asking for models…": "Recherche des modèles…",
   "Assistant": "Assistant",
   "Automatic document uploads": "Envoi automatique de documents",
-  "Check facts": "Vérifier les faits",
   "Check grammar": "Vérifier la grammaire",
   "Choose a model in Settings ▸ Intelligence first.": "Choisissez d’abord un modèle dans Paramètres ▸ Intelligence.",
   "Choose how much PDFBrick may use AI. Editing always works offline.": "Choisissez dans quelle mesure PDFBrick peut utiliser l’IA. L’édition fonctionne toujours hors ligne.",
@@ -9760,5 +9759,7 @@
     "one": "{n} page web",
     "many": "{n} pages web",
     "other": "{n} pages web"
-  }
+  },
+  "Review claims": "Examiner les affirmations",
+  "The text could not be put in here. Copy it instead.": "Le texte ne peut pas être inséré ici. Copiez-le plutôt."
 }
