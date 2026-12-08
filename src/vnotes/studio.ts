@@ -13,7 +13,13 @@ const I = (d: string) => `<svg class="ico sm" viewBox="0 0 24 24" aria-hidden="t
 const uid = () => `N${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 export function savedNotes(): Note[] { try { const l = JSON.parse(localStorage.getItem(KEY) ?? '[]'); return Array.isArray(l) ? l.filter((n: Note) => n && typeof n.text === 'string') : []; } catch { return []; } }
-function keep(n: Note) { n.updated = Date.now(); try { localStorage.setItem(KEY, JSON.stringify([n, ...savedNotes().filter(x => x.id !== n.id)].slice(0, 100))); } catch { /* not kept: too big */ } }
+let full = false;
+/** Keeps a note on this computer. When there is no room left it says so (once, until a note is kept again). */
+function keep(n: Note) {
+  n.updated = Date.now();
+  try { localStorage.setItem(KEY, JSON.stringify([n, ...savedNotes().filter(x => x.id !== n.id)])); full = false; }
+  catch { if (!full) toast(t('There is no room left to keep these notes on this computer. Save them as a PDF or pictures, or delete old ones.'), 'bad'); full = true; }
+}
 function forget(id: string) { try { localStorage.setItem(KEY, JSON.stringify(savedNotes().filter(x => x.id !== id))); } catch { /* not kept */ } }
 
 const words = (): Words => ({ remember: t('Remember'), tip: t('Tip'), takeaway: t('Key takeaway'), warning: t('Watch out'), definition: t('Definition'), page: t('Page {n} / {all}') });
@@ -95,7 +101,7 @@ export function openVisualNotes(o: { text?: string; name?: string } = {}): Promi
     wrap.innerHTML = `<div class="dialog appw vnw" role="dialog" aria-modal="true" aria-label="${esc(t('Visual notes'))}"></div>`;
     document.body.append(wrap);
     const box = wrap.querySelector<HTMLElement>('.vnw')!, back = document.activeElement as HTMLElement | null;
-    const close = () => { if (note) keep(note); document.removeEventListener('keydown', onKey, true); wrap.remove(); back?.focus?.(); resolve(); };
+    const close = () => { clearTimeout(typing); if (note) keep(note); document.removeEventListener('keydown', onKey, true); wrap.remove(); back?.focus?.(); resolve(); };
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !wrap.nextElementSibling?.matches('.dialog-wrap')) { e.stopPropagation(); close(); } };
     document.addEventListener('keydown', onKey, true);
 
@@ -114,7 +120,7 @@ export function openVisualNotes(o: { text?: string; name?: string } = {}): Promi
       box.innerHTML = `<header class="vizhead"><button class="iconbtn press" data-act="home" aria-label="${esc(t('All notes'))}" title="${esc(t('All notes'))}">${I('<path d="M15 6l-6 6 6 6"/>')}</button><input class="appname" data-name value="${esc(n.name)}" aria-label="${esc(t('Name'))}"><span class="hint vncount"></span><span class="grow"></span>
           <button class="secondary press" data-act="draw">${I('<path d="m4 20 4-1L19 8a2.1 2.1 0 0 0-3-3L5 16z"/>')}${esc(t('Open in Draw'))}</button><button class="secondary press" data-act="slides">${I('<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M12 16v4M8 20h8"/>')}${esc(t('Slides'))}</button><button class="secondary press" data-act="pdf">PDF</button><button class="primary press" data-act="png">${esc(t('Save pictures'))}</button><button class="iconbtn press" data-x aria-label="${esc(t('Close'))}">${I('<path d="M6 6l12 12M18 6 6 18"/>')}</button></header>
         <div class="vnbody"><section class="vnwrite"><div class="vnblocks" role="toolbar" aria-label="${esc(t('Add a block'))}">${SNIPPETS.map(([id, name, ic]) => `<button class="iconbtn press" data-snip="${id}" title="${esc(name())}" aria-label="${esc(name())}">${I(ic)}</button>`).join('')}</div>
-          <textarea class="vntext" spellcheck="true" aria-label="${esc(t('Your notes'))}">${esc(n.text)}</textarea>
+          <textarea class="vntext" dir="auto" spellcheck="true" aria-label="${esc(t('Your notes'))}">${esc(n.text)}</textarea>
           <details class="vnhelp"><summary>${esc(t('How to write'))}</summary><pre>${esc(`# ${t('Title')}\n> ${t('A line under it')}\n## ${t('Section')}\n- ${t('A point')}   1. ${t('A step')}\n| a | b |   ${t('a table')}\n\`\`\`flow  A --> B  \`\`\`\n!remember !tip !takeaway !warning !definition\n**${t('bold')}** ==${t('highlight')}== \`code\`\n![wide]   ---  (${t('new page')})`)}</pre></details>
           <div class="vnstyle">${sel('theme', THEMES.map(x => [x.id, themeName(x.id)]), s.theme)}${sel('paper', [['ruled', t('Ruled')], ['dotted', t('Dotted')], ['grid', t('Grid')], ['plain', t('Plain')]], s.paper)}${sel('font', [['kalam', 'Kalam'], ['caveat', 'Caveat'], ['patrick', 'Patrick Hand']], s.font)}${sel('size', [['post', t('Post (1080 × 1350)')], ['square', t('Square (1080 × 1080)')], ['a4', 'A4'], ['letter', 'Letter'], ['slide', t('Slide (16:9)')]], s.size)}${sel('cols', [['0', t('Automatic')], ['1', '1'], ['2', '2'], ['3', '3']], String(s.cols))}
             <label class="vizchk"><input type="checkbox" data-st="spiral"${s.spiral ? ' checked' : ''}>${esc(t('Spiral'))}</label><label class="vizchk"><input type="checkbox" data-st="margin"${s.margin ? ' checked' : ''}>${esc(t('Margin line'))}</label>
@@ -133,7 +139,7 @@ export function openVisualNotes(o: { text?: string; name?: string } = {}): Promi
       const c = box.querySelector('.vncount'); if (c) c.textContent = drawn.length > 1 ? t('{n} pages', { n: drawn.length }) : '';
     };
     let typing = 0;
-    const changed = () => { if (!note) return; clearTimeout(typing); typing = window.setTimeout(() => { void paint(); keep(note!); }, 250); };
+    const changed = () => { if (!note) return; clearTimeout(typing); const n = note; typing = window.setTimeout(() => { typing = 0; if (note === n) void paint(); keep(n); }, 250); };
     const insert = (s: string) => { const ta = box.querySelector<HTMLTextAreaElement>('.vntext'); if (!ta || !note) return; const a = ta.selectionStart, b = ta.selectionEnd, before = ta.value.slice(0, a), lead = before && !before.endsWith('\n') && !s.startsWith('\n') ? '\n' : ''; ta.value = before + lead + s + ta.value.slice(b); const at = a + lead.length + s.length; ta.focus(); ta.setSelectionRange(at, at); note.text = ta.value; changed(); };
     const name = () => (note?.name || 'notes').replace(/[\\/:*?"<>|]/g, '').slice(0, 80) || 'notes';
     const pictures = async (scale: number) => { const f = note!.style.font; const out: Uint8Array[] = []; for (const d of drawn) out.push(await png(d, f, scale)); return out; };
@@ -152,7 +158,9 @@ export function openVisualNotes(o: { text?: string; name?: string } = {}): Promi
       const part = el.closest<SVGGElement>('[data-line]');
       if (part && note) { const ta = box.querySelector<HTMLTextAreaElement>('.vntext')!, line = Number(part.getAttribute('data-line')), at = note.text.split('\n').slice(0, line).join('\n').length + (line ? 1 : 0); const end = at + (note.text.split('\n')[line]?.length ?? 0); ta.focus(); ta.setSelectionRange(end, end); const lhPx = parseFloat(getComputedStyle(ta).lineHeight) || 20; ta.scrollTop = Math.max(0, line * lhPx - ta.clientHeight / 3); return; }
       const act = el.closest<HTMLElement>('[data-act]')?.dataset.act; if (!act) return;
-      if (act === 'home') { if (note) keep(note); note = null; drawStart(); return; }
+      if (act === 'home') { clearTimeout(typing); typing = 0; if (note) keep(note); note = null; drawStart(); return; }
+      /* (what was typed a moment ago is in what is saved) */
+      if (typing) { clearTimeout(typing); typing = 0; if (note) keep(note); await paint(); }
       if (!note || !drawn.length) return;
       const { keepFile } = await import('../app/native');
       try {

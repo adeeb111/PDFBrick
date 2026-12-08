@@ -14,7 +14,7 @@ export type Callout = 'remember' | 'tip' | 'takeaway' | 'warning' | 'definition'
 export const CALLOUTS: Callout[] = ['remember', 'tip', 'takeaway', 'warning', 'definition'];
 export type Block =
   | { k: 'p'; text: string }
-  | { k: 'list'; ordered: boolean; items: { text: string; depth: number }[] }
+  | { k: 'list'; ordered: boolean; items: { text: string; depth: number }[]; /** how many steps came before (a list that goes on from the page before) */ from?: number }
   | { k: 'table'; head: string[]; rows: string[][] }
   | { k: 'code'; lang: string; text: string }
   | { k: 'flow'; src: string }
