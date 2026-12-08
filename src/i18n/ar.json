@@ -11476,5 +11476,6 @@
     "few": "{n} صفحات ويب",
     "many": "{n} صفحة ويب",
     "other": "{n} صفحة ويب"
-  }
+  },
+  "An attached file still has the words, so the file was not changed. Make a copy without attached files with Secure Export, then redact that copy.": "لا يزال ملف مرفق يحتوي على الكلمات، لذلك لم يتغير الملف. أنشئ نسخة بلا ملفات مرفقة باستخدام التصدير الآمن، ثم احجب النص في تلك النسخة."
 }

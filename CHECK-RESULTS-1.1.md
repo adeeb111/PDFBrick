@@ -110,8 +110,9 @@ Numbers 128 to 141 are the security review (PB-128 to PB-141), which came in wit
 ## Before the release
 
 1. Version number, release notes and What's new (the build still says 1.0.0).
-2. Signing the installer in GitHub: to be decided.
-3. A redaction passes, with a clear warning, while an attachment still holds the word: to be decided.
+2. Signing the installer in GitHub: later, by Adeeb.
+3. Decided on 8 December and built: a redaction does not pass while an attached file still has the word. The file stays
+   as it was, and the message says what to do.
 4. The Store listing for 1.1 is in `docs/store-listing-1.1.md` (1.0 was refused for a keyword, rule 10.1.3).
 
 # First check, 6 December 2026

@@ -7,7 +7,7 @@
 
 /** A site's look. Colours as #rrggbb. */
 export interface Look { accent: string; text: string; bg: string; font: 'system' | 'serif' | 'rounded' | 'mono'; radius: number; space: number }
-export const LOOK: Look = { accent: '#a6321f', text: '#1d1d1f', bg: '#ffffff', font: 'system', radius: 12, space: 8 };
+export const LOOK: Look = { accent: '#2457c5', text: '#1d1d1f', bg: '#ffffff', font: 'system', radius: 12, space: 8 };
 
 const FONTS: Record<Look['font'], string> = {
   system: 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif',
@@ -71,7 +71,9 @@ export function lookOf(css: string): Look {
   const font = (Object.entries(FONTS).find(([, f]) => f === v('font'))?.[0] ?? 'system') as Look['font'];
   /* (0 is a choice: square corners) */
   const px = (k: string, or: number) => { const n = parseInt(v(k) ?? '', 10); return Number.isFinite(n) ? n : or; };
-  return { accent: v('accent') ?? LOOK.accent, text: v('text') ?? LOOK.text, bg: v('bg') ?? LOOK.bg, font, radius: px('radius', LOOK.radius), space: px('space', LOOK.space) };
+  /* (a site made before the look was written out keeps the accent its styles fall back to) */
+  const accent = v('accent') ?? /var\(--site-accent,\s*(#[0-9a-f]{6})\)/i.exec(css)?.[1] ?? LOOK.accent;
+  return { accent, text: v('text') ?? LOOK.text, bg: v('bg') ?? LOOK.bg, font, radius: px('radius', LOOK.radius), space: px('space', LOOK.space) };
 }
 /** The style sheet with its look block put in (or replaced). */
 export const withLook = (css: string, l: Look) => /\/\* site-look: start[\s\S]*?site-look: end \*\//.test(css) ? css.replace(/\/\* site-look: start[\s\S]*?site-look: end \*\//, lookCss(l)) : `${lookCss(l)}\n${css}`;
@@ -88,17 +90,17 @@ h1 { font-size: clamp(2.1rem, 1.4rem + 3vw, 3.4rem); }
 h2 { font-size: clamp(1.6rem, 1.2rem + 1.6vw, 2.3rem); }
 h3 { font-size: 1.25rem; }
 p { margin: 0 0 ${SP(2)}; max-width: 68ch; text-wrap: pretty; }
-a { color: var(--site-link, ${V('accent', '#a6321f')}); text-underline-offset: 0.18em; }
+a { color: var(--site-link, ${V('accent', '#2457c5')}); text-underline-offset: 0.18em; }
 img { max-width: 100%; height: auto; display: block; }
-::selection { background: color-mix(in srgb, ${V('accent', '#a6321f')} 22%, transparent); }
-:focus-visible { outline: 2px solid ${V('accent', '#a6321f')}; outline-offset: 3px; border-radius: 4px; }
+::selection { background: color-mix(in srgb, ${V('accent', '#2457c5')} 22%, transparent); }
+:focus-visible { outline: 2px solid ${V('accent', '#2457c5')}; outline-offset: 3px; border-radius: 4px; }
 .site-wrap { max-width: 1120px; margin: 0 auto; padding: 0 ${SP(3)}; }
 .site-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: ${SP(1)} ${SP(2)}; min-height: 64px; padding-block: ${SP(1)}; }
 .site-brand { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; font-size: 1.125rem; color: inherit; text-decoration: none; white-space: nowrap; }
 .site-menu { display: flex; flex-wrap: wrap; gap: ${SP(0.5)}; }
 .site-menu a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 ${SP(1.5)}; border-radius: ${V('radius', '12px')}; color: inherit; text-decoration: none; }
-.site-menu a[aria-current="page"] { color: var(--site-link, ${V('accent', '#a6321f')}); font-weight: 600; }
-.site-button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 ${SP(2.5)}; border-radius: ${V('radius', '12px')}; background: ${V('accent', '#a6321f')}; color: ${V('on-accent', '#fff')}; font-weight: 600; text-decoration: none; border: 1px solid transparent; transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1); }
+.site-menu a[aria-current="page"] { color: var(--site-link, ${V('accent', '#2457c5')}); font-weight: 600; }
+.site-button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 ${SP(2.5)}; border-radius: ${V('radius', '12px')}; background: ${V('accent', '#2457c5')}; color: ${V('on-accent', '#fff')}; font-weight: 600; text-decoration: none; border: 1px solid transparent; transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1); }
 .site-button.quiet { background: transparent; color: inherit; border-color: ${V('line', '#e5e5ea')}; }
 .site-button:active { transform: scale(0.97); }
 .site-section { padding: ${SP(10)} 0; }
@@ -120,7 +122,7 @@ export function sections(t: (s: string) => string, name = 'Northwind'): Section[
     s('features', t('Three features'), '<rect x="3" y="5" width="5" height="14" rx="1"/><rect x="10" y="5" width="5" height="14" rx="1"/><rect x="17" y="5" width="4" height="14" rx="1"/>', `<section class="site-section" id="more"><div class="site-wrap"><h2>${t('Why people choose us')}</h2><div class="site-grid3">${[[t('Simple'), t('Explain the first thing people get.')], [t('Quick'), t('Explain the second thing.')], [t('Yours'), t('Explain the third thing.')]].map(([h, p]) => `<div class="site-card"><h3>${h}</h3><p class="site-muted">${p}</p></div>`).join('')}</div></div></section>`,
       `.site-grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: ${SP(3)}; } .site-card { padding: ${SP(3)}; border: 1px solid ${V('line', '#e5e5ea')}; border-radius: ${V('radius', '12px')}; background: ${V('bg', '#fff')}; } .site-card p { margin: 0; }`),
     s('pricing', t('Prices'), '<path d="M12 3v18M16 7H10a3 3 0 0 0 0 6h4a3 3 0 0 1 0 6H8"/>', `<section class="site-section site-band"><div class="site-wrap"><h2>${t('Prices')}</h2><div class="site-grid3">${[[t('Starter'), '$0', t('For trying it out')], [t('Plus'), '$9', t('For regular use')], [t('Team'), '$29', t('For a few people together')]].map(([h, p, d], i) => `<div class="site-card${i === 1 ? ' site-pick' : ''}"><h3>${h}</h3><p class="site-price">${p}<span class="site-muted"> ${t('a month')}</span></p><p class="site-muted">${d}</p><a class="site-button${i === 1 ? '' : ' quiet'}" href="contact.html">${t('Choose')}</a></div>`).join('')}</div></div></section>`,
-      `.site-band { background: ${V('surface', '#f5f5f7')}; } .site-price { font-size: 2rem; font-weight: 700; margin: ${SP(1)} 0; } .site-price span { font-size: 1rem; font-weight: 400; } .site-pick { border: 2px solid ${V('accent', '#a6321f')}; }`),
+      `.site-band { background: ${V('surface', '#f5f5f7')}; } .site-price { font-size: 2rem; font-weight: 700; margin: ${SP(1)} 0; } .site-price span { font-size: 1rem; font-weight: 400; } .site-pick { border: 2px solid ${V('accent', '#2457c5')}; }`),
     s('quotes', t('What people say'), '<path d="M7 7h4v4c0 3-2 5-4 6M15 7h4v4c0 3-2 5-4 6"/>', `<section class="site-section"><div class="site-wrap"><h2>${t('What people say')}</h2><div class="site-grid3">${[1, 2].map(() => `<figure class="site-quote"><blockquote>${t('Write what someone really said about you, with their permission.')}</blockquote><figcaption class="site-muted">${t('Their name, their role')}</figcaption></figure>`).join('')}</div></div></section>`,
       `.site-quote { margin: 0; padding: ${SP(3)}; border-radius: ${V('radius', '12px')}; background: ${V('surface', '#f5f5f7')}; } .site-quote blockquote { margin: 0 0 ${SP(2)}; font-size: 1.125rem; }`),
     s('faq', t('Questions and answers'), '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01"/>', `<section class="site-section"><div class="site-wrap site-narrow"><h2>${t('Questions and answers')}</h2>${[1, 2, 3].map(i => `<details class="site-faq"><summary>${t('A question people ask')} ${i}</summary><p>${t('A short, plain answer.')}</p></details>`).join('')}</div></section>`,

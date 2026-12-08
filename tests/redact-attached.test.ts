@@ -1,4 +1,4 @@
-// Redact and attached files: they are not changed, so one that still holds the words, or cannot be read to tell, is named
+// Redact and attached files: they are not changed, so one that still holds the words fails the check, and one that cannot be read to tell is named
 // in the check. And the answer of a tick box or option, which is a name, goes with the other words.
 import { describe, it, expect } from 'vitest';
 import { PDFDocument, PDFName, PDFDict, PDFString } from 'pdf-lib';
@@ -31,9 +31,9 @@ describe('words in attached files', () => {
     const fake = { withDoc: async (b: Uint8Array, fn: (e: unknown, d: unknown) => Promise<unknown>) => fn({ getPageTextRuns: () => ({ toPromise: async () => ({ runs: [] }) }), redactTextInRects: () => ({ toPromise: async () => true }), saveAsCopy: () => ({ toPromise: async () => b.slice().buffer }) }, { pages: [{ index: 0 }] }) } as unknown as Renderer;
     const go = async (files: Record<string, Uint8Array>) => redact(fake, await withFiles(files), new Map([[0, [{ x: 10, y: 10, w: 20, h: 20 }]]]), false, ['jane roe']);
     const a = await go({ 'c.docx': docx('Jane Roe') });
-    expect(a.attached).toBe('holding'); expect(a.checks.some(r => r[1] === 'c.docx' && /STILL THERE/.test(r[2]))).toBe(true);
-    expect((await go({ 'x.txt': strToU8('fine') })).attached).toBeUndefined();
-    expect((await go({ 'x.pdf': strToU8('%PDF-') })).attached).toBe('unread');
+    expect(a.attached).toBe('holding'); expect(a.passed).toBe(false); expect(a.checks.some(r => r[1] === 'c.docx' && /STILL THERE/.test(r[2]))).toBe(true);
+    expect(await go({ 'x.txt': strToU8('fine') })).toMatchObject({ attached: undefined, passed: true });
+    expect(await go({ 'x.pdf': strToU8('%PDF-') })).toMatchObject({ attached: 'unread', passed: true });
   });
 });
 

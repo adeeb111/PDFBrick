@@ -25,6 +25,7 @@ import { cfLooks, moveRules, boxesOf, refOf, type CfRule, type CfShown } from '.
 import { removeDuplicates, followRow, changeText, splitPlan, splitColumn, joinColumns, combineTables, goalSeek, readsOf, plainRefs, readersOf, sameSheet, type TextChange } from './sheet-clean';
 import { sparkSvg, type Spark } from './sheet-spark';
 import { FN_ARGS, fnMatches, formulaContext } from './fn-catalog';
+import { fnEnglish, fnHere, formulaOut } from './fn-names';
 import { isOn, locked, forbids, broken as breaks, hasPassword, passwordOk } from './sheet-protect';
 import { currentRegion, hasHeader, sortRows, refBox, boxRef, columnValues, applyFilter, type Box } from './sheet-data';
 import { t, tn, currentLang } from '../i18n/i18n';
@@ -401,7 +402,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     const spill = g.r1 === g.r2 && g.c1 === g.c2 ? calc.spillAt(s.name, sel.r, sel.c) : undefined;
     const ghost = !!spill && !s.cells.get(key(sel.r, sel.c));
     finput.readOnly = ghost; finput.classList.toggle('ghost', ghost);
-    if (document.activeElement !== finput) finput.value = ghost ? s.cells.get(key(spill!.r, spill!.c)) ?? '' : s.cells.get(key(sel.r, sel.c)) ?? '';
+    if (document.activeElement !== finput) finput.value = ghost ? rawHere(spill!.r, spill!.c) : rawHere(sel.r, sel.c);
     finput.dir = entryDir(finput.value);
     if (spill && (spill.rows > 1 || spill.cols > 1)) cellsEl.insertAdjacentHTML('beforeend', `<div class="spillbox${spill.blocked ? ' blocked' : ''}" aria-hidden="true" style="${rtl ? 'right' : 'left'}:${HEAD_W + colX(spill.c)}px;top:${ROW_H + rowY(spill.r)}px;width:${colX(spill.c + spill.cols) - colX(spill.c)}px;height:${rowY(spill.r + spill.rows) - rowY(spill.r)}px"></div>`);
     const st0 = s.styles.get(key(sel.r, sel.c));
@@ -463,7 +464,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     if (took) took.style.cssText = '';
     inp.className = 'cedit'; inp.spellcheck = false; inp.removeAttribute('aria-label');
     Object.assign(inp.style, { [pageRtl() ? 'right' : 'left']: `${HEAD_W + colX(sel.c)}px`, top: `${ROW_H + rowY(sel.r)}px`, width: `${Math.max(width(sel.c), 120)}px` });
-    if (!took) inp.value = initial ?? sheet().cells.get(key(sel.r, sel.c)) ?? '';
+    if (!took) inp.value = initial ?? rawHere(sel.r, sel.c);
     else { catcher = newCatcher(); }
     // a formula reads left to right; other text follows its own letters
     inp.dir = entryDir(inp.value);
@@ -543,22 +544,23 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       const f = input.value, ctx = formulaContext(f, input.selectionStart ?? f.length);
       refs();
       list = ctx.word.length >= 1 ? fnMatches(ctx.word) : [];
-      if (list.length === 1 && list[0] === ctx.word.toUpperCase() && f[(input.selectionStart ?? f.length)] === '(') list = [];
+      if (list.length === 1 && list[0] === fnEnglish(ctx.word) && f[(input.selectionStart ?? f.length)] === '(') list = [];
       at = Math.min(at, Math.max(0, list.length - 1));
       if (list.length) {
-        box.innerHTML = list.map((n, i) => `<div role="option" data-fn="${n}" aria-selected="${i === at}"><b>${n}</b><span>(${esc(FN_ARGS[n])})</span></div>`).join('') + `<p>${esc(t('Tab adds it'))}</p>`;
-      } else if (ctx.fn && FN_ARGS[ctx.fn] !== undefined) {
-        const parts = FN_ARGS[ctx.fn].split(', '), rep2 = parts.findIndex(p => p === '…');
+        box.innerHTML = list.map((n, i) => `<div role="option" data-fn="${n}" aria-selected="${i === at}"><b>${fnHere(n)}</b><span>(${esc(FN_ARGS[n])})</span></div>`).join('') + `<p>${esc(t('Tab adds it'))}</p>`;
+      } else if (ctx.fn && FN_ARGS[fnEnglish(ctx.fn)] !== undefined) {
+        const parts = FN_ARGS[fnEnglish(ctx.fn)].split(', '), rep2 = parts.findIndex(p => p === '…');
         const cur = rep2 >= 0 && ctx.arg >= rep2 ? rep2 - 1 : Math.min(ctx.arg, parts.length - 1);
         box.innerHTML = `<div class="fsig"><b>${ctx.fn}</b>(${parts.map((p, i) => (i === cur ? `<u>${esc(p)}</u>` : esc(p))).join(', ')})</div>`;
       } else { box.hidden = true; return; }
       box.hidden = false; place();
     };
-    const take = (name: string) => {
+    const take = (fn: string) => {
       if (!input) return;
+      const name = fnHere(fn);
       const f = input.value, caret = input.selectionStart ?? f.length, word = formulaContext(f, caret).word;
       /* the whole word is replaced (the caret may sit inside it), and a bracket already after it is not doubled */
-      const tail = /^[A-Za-z0-9_.]*/.exec(f.slice(caret))![0], after = f.slice(caret + tail.length), open = after.startsWith('(');
+      const tail = /^[\p{L}\p{M}\p{N}_.]*/u.exec(f.slice(caret))![0], after = f.slice(caret + tail.length), open = after.startsWith('(');
       const start = caret - word.length, next = `${f.slice(0, start)}${name}${open ? '' : '('}${after}`;
       input.value = next; const pos = start + name.length + 1; input.setSelectionRange(pos, pos);
       input.dispatchEvent(new Event('input'));
@@ -591,6 +593,16 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     toast(t('This cell shows part of {cell}’s answer. Change {cell} instead.', { cell: sp ? addr(sp.r, sp.c) : '' }), 'bad');
     return true;
   }
+  /** A value typed for a rule: a formula (formula: also without its =) with the English function names; words stay. */
+  function ruleIn(x: unknown, formula = false, words = false): string {
+    const v = String(x ?? '').trim();
+    return words || !v || !(formula || v.startsWith('=')) ? v : typedHere(`=${v.replace(/^=/, '')}`);
+  }
+  /** What a cell holds, as the formula bar shows it: a formula with the chosen language's function names. */
+  function rawHere(r: number, c: number): string {
+    const raw = sheet().cells.get(key(r, c)) ?? '';
+    return sheet().styles.get(key(r, c))?.fmt === 'text' ? raw : formulaOut(raw);
+  }
   function finishEdit(save: boolean) {
     if (!editing) return;
     aid.hide();
@@ -600,7 +612,8 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   }
   /** A value typed for the selected cell, in the cell or in the formula bar. False when it was not taken. */
   function enter(v: string): boolean {
-    v = sheet().styles.get(key(sel.r, sel.c))?.fmt === 'text' ? typedCommas(v) : typedHere(v);
+    /* a formula opened and left as it was stays exactly as the workbook holds it */
+    v = v === rawHere(sel.r, sel.c) ? sheet().cells.get(key(sel.r, sel.c)) ?? '' : sheet().styles.get(key(sel.r, sel.c))?.fmt === 'text' ? typedCommas(v) : typedHere(v);
     if (locked(sheet(), sel.r, sel.c) && v !== (sheet().cells.get(key(sel.r, sel.c)) ?? '')) { toast(PROTECTED(), 'bad'); grid.focus({ preventScroll: true }); draw(); return false; }
     if (spillGuard(sel.r, sel.c, v)) { grid.focus({ preventScroll: true }); draw(); return false; }
     // a value the cell's data validation does not allow: refused, asked about, or only said, as the rule says
@@ -695,11 +708,11 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       draw(); return;
     }
     if (sheetClip && sheetClip.text === text) { const k = sheetClip; k.raw.forEach((row, i) => row.forEach((v, j) => setCell(sel.r + i, sel.c + j, v.startsWith('=') ? shiftFormula(v, sel.r - k.r, sel.c - k.c) : v))); draw(); return; }
-    parseDelimited(text.replace(/\n$/, ''), '\t').forEach((row, i) => row.forEach((v, j) => setCell(sel.r + i, sel.c + j, v))); draw();
+    parseDelimited(text.replace(/\n$/, ''), '\t').forEach((row, i) => row.forEach((v, j) => setCell(sel.r + i, sel.c + j, v.startsWith('=') ? typedHere(v) : v))); draw();
   });
   finput.addEventListener('input', () => { finput.dir = entryDir(finput.value); });
   finput.addEventListener('focus', () => { if (!finput.readOnly) aid.attach(finput); });
-  finput.addEventListener('keydown', e => { if (!finput.readOnly && aid.key(e)) return; if (e.key === 'Enter' && finput.readOnly) { e.preventDefault(); grid.focus(); move(1, 0); return; } if (e.key === 'Enter') { e.preventDefault(); if (enter(finput.value)) move(1, 0); } if (e.key === 'Escape') { finput.value = sheet().cells.get(key(sel.r, sel.c)) ?? ''; grid.focus(); } });
+  finput.addEventListener('keydown', e => { if (!finput.readOnly && aid.key(e)) return; if (e.key === 'Enter' && finput.readOnly) { e.preventDefault(); grid.focus(); move(1, 0); return; } if (e.key === 'Enter') { e.preventDefault(); if (enter(finput.value)) move(1, 0); } if (e.key === 'Escape') { finput.value = rawHere(sel.r, sel.c); grid.focus(); } });
 
   // ---- charts: drawn from their cells every time the cells change
   const chartsEl = el.querySelector<HTMLElement>('.gcharts')!;
@@ -881,7 +894,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       { k: 'select', id: 'look', label: t('Look'), value: 'red', raw: true, options: LOOKS.map(l => [l[0], l[1]] as [string, string]) },
     ], t('Apply'), t('On {range}', { range: refOf(g) }));
     if (!v) return;
-    const kind = String(v.kind), v1 = String(v.v1 ?? '').trim(), v2 = String(v.v2 ?? '').trim(), look = LOOKS.find(l => l[0] === v.look)?.[2] ?? LOOKS[0][2];
+    const kind = String(v.kind), v1 = ruleIn(v.v1, kind === 'formula', kind === 'text'), v2 = ruleIn(v.v2), look = LOOKS.find(l => l[0] === v.look)?.[2] ?? LOOKS[0][2];
     const val = (x: string) => (x.startsWith('=') ? x.slice(1) : typeof literal(x) === 'number' ? String(literal(x)) : `"${x.replace(/"/g, '""')}"`);
     const ref = refOf(g);
     let rule: CfRule | null = null;
@@ -953,7 +966,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     const g = range(), s = sheet(), now = validAt(s.valid, g.r1, g.c1);
     const kindOf = (v?: Valid) => (!v || v.type === 'none' ? 'any' : v.type);
     const opNames: [string, string][] = [['between', t('Between')], ['greaterThanOrEqual', t('At least')], ['lessThanOrEqual', t('At most')], ['equal', t('Equal to')], ['notEqual', t('Not equal to')], ['greaterThan', t('Greater than')], ['lessThan', t('Less than')]];
-    const shownF = (i: number) => { const f = now?.f?.[i]; if (!f) return ''; const q = /^"((?:[^"]|"")*)"$/.exec(f); return q ? q[1].replace(/""/g, '"') : now!.type === 'list' ? `=${f}` : f; };
+    const shownF = (i: number) => { const f = now?.f?.[i]; if (!f) return ''; const q = /^"((?:[^"]|"")*)"$/.exec(f); return q ? q[1].replace(/""/g, '"') : now!.type === 'list' ? formulaOut(`=${f}`) : formulaOut(`=${f}`).slice(1); };
     const v = await askForm(t('Allowed values'), [
       { k: 'select', id: 'kind', label: t('Allow'), value: kindOf(now), raw: true, options: [['any', t('Any value')], ['list', t('A list of choices')], ['whole', t('Whole numbers')], ['decimal', t('Numbers')], ['date', t('Dates')], ['textLength', t('Text of a length')], ['custom', t('A formula is true')]] },
       { k: 'select', id: 'op', label: t('Which'), value: now?.op ?? 'between', raw: true, options: opNames },
@@ -963,7 +976,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       { k: 'check', id: 'blank', label: t('Empty is allowed'), value: now ? !!now.blank : true, raw: true },
     ], t('Apply'), t('On {range}', { range: refOf(g) }));
     if (!v) return;
-    const kind = String(v.kind), v1 = String(v.v1 ?? '').trim(), v2 = String(v.v2 ?? '').trim(), op = String(v.op) as Valid['op'];
+    const kind = String(v.kind), v1 = ruleIn(v.v1, kind === 'custom'), v2 = ruleIn(v.v2), op = String(v.op) as Valid['op'];
     const ref = refOf(g);
     // the selection no longer under any rule it had (a rule's other cells keep it)
     const cut = (b: { r1: number; c1: number; r2: number; c2: number }) => {
@@ -1288,7 +1301,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       const rows = v as Val[][], cells = rows.slice(0, 6).map(row => row.slice(0, 6).map(x => show(x)).join(',') + (row.length > 6 ? ',…' : ''));
       return `{${cells.join(';')}${rows.length > 6 ? ';…' : ''}}`;
     };
-    const rows = steps.slice(-300).map(f => `<div class="estep"><code>${esc(f.length > 80 ? `${f.slice(0, 79)}…` : f)}</code><b>${esc(val(f))}</b></div>`).join('');
+    const rows = steps.slice(-300).map(f => `<div class="estep"><code>${esc((x => (x.length > 80 ? `${x.slice(0, 79)}…` : x))(formulaOut(`=${f}`).slice(1)))}</code><b>${esc(val(f))}</b></div>`).join('');
     const b = el.querySelector<HTMLElement>('[data-c="data"]')!;
     void import('./finish').then(F => F.menu(b, `<p class="mhead">${esc(t('{cell}, step by step', { cell: addr(sel.r, sel.c) }))}</p>${rows}`, () => undefined));
   }

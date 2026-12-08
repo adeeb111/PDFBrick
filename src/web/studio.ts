@@ -86,7 +86,7 @@ function newSiteForm(el: HTMLElement, go: (page: Page, ctx?: SiteCtx) => Promise
   box.outerHTML = `<form class="wsnewsite"><h2>${esc(t('New website'))}</h2>
     <label>${esc(t('Name of the site'))}<input name="name" required maxlength="60" value="${esc(t('My site'))}"></label>
     <fieldset><legend>${esc(t('Pages'))}</legend>${L.map(l => `<label class="wscheckrow"><input type="checkbox" name="p" value="${l.id}"${l.id === 'home' ? ' checked disabled' : l.id === 'prices' ? '' : ' checked'}><span><b>${esc(l.name)}</b> <small>${esc(l.what)}</small></span></label>`).join('')}</fieldset>
-    <label class="wscol">${esc(t('Accent colour'))}<input type="color" name="accent" value="#a6321f"></label>
+    <label class="wscol">${esc(t('Accent colour'))}<input type="color" name="accent" value="#2457c5"></label>
     <div class="row"><button type="button" class="secondary press" data-back>${esc(t('Back'))}</button><button class="primary press">${esc(t('Make the site'))}</button></div></form>`;
   const form = el.querySelector<HTMLFormElement>('.wsnewsite')!;
   form.querySelector<HTMLInputElement>('[name="name"]')!.select();
@@ -906,7 +906,7 @@ function blocks() {
     b('heading', t('Heading'), '<h2>A heading</h2>', '<path d="M6 5v14M18 5v14M6 12h12"/>'),
     b('text', t('Text'), '<p>A paragraph of text. Click to change it.</p>', '<path d="M4 7h16M4 12h16M4 17h10"/>'),
     b('image', t('Picture'), { type: 'image', style: { 'max-width': '100%' }, activate: true } as unknown as string, '<rect x="3" y="5" width="18" height="14" rx="1"/><circle cx="9" cy="10" r="2"/><path d="m21 17-5-5-8 7"/>'),
-    b('button', t('Button'), '<a href="#" style="display:inline-block;background:#a6321f;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600">A button</a>', '<rect x="4" y="8" width="16" height="8" rx="3"/>'),
+    b('button', t('Button'), '<a href="#" style="display:inline-block;background:#2457c5;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600">A button</a>', '<rect x="4" y="8" width="16" height="8" rx="3"/>'),
     b('columns2', t('Two columns'), '<div style="display:grid;grid-template-columns:1fr 1fr;gap:24px"><div><h3>One</h3><p>Text</p></div><div><h3>Two</h3><p>Text</p></div></div>', '<rect x="3" y="5" width="8" height="14" rx="1"/><rect x="13" y="5" width="8" height="14" rx="1"/>'),
     b('columns3', t('Three columns'), '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:20px"><div><h3>One</h3><p>Text</p></div><div><h3>Two</h3><p>Text</p></div><div><h3>Three</h3><p>Text</p></div></div>', '<rect x="2" y="5" width="6" height="14" rx="1"/><rect x="9" y="5" width="6" height="14" rx="1"/><rect x="16" y="5" width="6" height="14" rx="1"/>'),
     b('card', t('Card'), '<div style="border:1px solid #e5e5ea;border-radius:12px;padding:22px"><h3 style="margin:0 0 6px">A card</h3><p style="margin:0;color:#515154">A few words.</p></div>', '<rect x="4" y="5" width="16" height="14" rx="3"/><path d="M8 10h8M8 14h5"/>'),

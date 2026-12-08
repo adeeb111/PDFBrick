@@ -118,7 +118,11 @@ export async function openRedact() {
       b.textContent = t('Redacting…'); (b as HTMLButtonElement).disabled = true;
       try {
         const res = await redact(renderer, rev.bytes, new Map([...marks].filter(([, v]) => v.length)), strong, wanted);
-        if (!res.passed) { toast(t('The check found text that was not removed, so the file was not changed. Try the strongest mode.'), 'bad'); b.textContent = t('Redact'); (b as HTMLButtonElement).disabled = false; showChecks(res.checks, false); return; }
+        if (!res.passed) {
+          /* (the strongest mode does not reach into attached files) */
+          toast(res.attached === 'holding' ? IN_ATTACHED() : t('The check found text that was not removed, so the file was not changed. Try the strongest mode.'), 'bad');
+          b.textContent = t('Redact'); (b as HTMLButtonElement).disabled = false; showChecks(res.checks, false, res.attached === 'holding'); return;
+        }
         await controller.apply(id, { kind: 'redact', label: t('Redacted'), run: async () => res.out });
         close();
         showChecks(res.checks, true, !!res.attached);
@@ -129,11 +133,12 @@ export async function openRedact() {
   void show();
 }
 
+const IN_ATTACHED = () => t('An attached file still has the words, so the file was not changed. Make a copy without attached files with Secure Export, then redact that copy.');
 function showChecks(rows: string[][], passed: boolean, attached = false) {
   const wrap = document.createElement('div');
   wrap.className = 'dialog-wrap';
   wrap.innerHTML = `<div class="dialog report" role="dialog" aria-modal="true" aria-label="${esc(t('Redaction check'))}"><h2>${passed ? esc(attached ? t('Pages redacted. Look at the attached files') : t('Redacted and checked')) : esc(t('Redaction check failed'))}</h2>
-    <p class="hint">${passed ? esc(t('PDFBrick read the new file back like anyone receiving it would. Save the file to keep it. For sharing, also run Secure Export to remove metadata and earlier versions.')) + (attached ? ` <b>${esc(t('Secure Export also removes attached files.'))}</b>` : '') : esc(t('Nothing was changed.'))}</p>
+    <p class="hint">${passed ? esc(t('PDFBrick read the new file back like anyone receiving it would. Save the file to keep it. For sharing, also run Secure Export to remove metadata and earlier versions.')) + (attached ? ` <b>${esc(t('Secure Export also removes attached files.'))}</b>` : '') : esc(attached ? IN_ATTACHED() : t('Nothing was changed.'))}</p>
     <table><thead><tr><th>${esc(t('Where'))}</th><th>${esc(t('Before'))}</th><th>${esc(t('Result'))}</th></tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>
     <div class="row"><button class="primary press" data-x>${esc(t('Close'))}</button></div></div>`;
   document.body.append(wrap);

@@ -8616,5 +8616,6 @@
   },
   "{n} web page|{n} web pages": {
     "other": "{n} 个网页"
-  }
+  },
+  "An attached file still has the words, so the file was not changed. Make a copy without attached files with Secure Export, then redact that copy.": "某个附件中仍含有这些文字，因此文件未作更改。请用“安全导出”生成一份不含附件的副本，然后对该副本进行涂黑。"
 }

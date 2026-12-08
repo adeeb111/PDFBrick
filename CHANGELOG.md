@@ -8,6 +8,8 @@ Facts only: what each version opens, makes and checks. Created by Adeeb Khan.
 - Word, PowerPoint and Excel files saved back into their own file: what was not changed stays as Office wrote it
 - Write: headers and footers, footnotes, sections, tracked changes, comments, cross-references, citations, equations
 - Sheets: sort and filter, conditional formatting, data validation, tables, pivot tables, spilled formulas, charts
+- Sheets in French and Spanish: formulas typed and shown with the names used there (SOMME, BUSCARV); the file keeps the
+  English names, as Excel's files do, and English names still work
 - Slides: masters and layouts, charts, transitions, presenter view
 - Word, PowerPoint and Excel to PDF without Office, in PDFBrick Web too
 - Notes: notebooks of their own (BrickNote)
@@ -77,6 +79,7 @@ web and phones, plus independent code reviews), all fixed.
 
 ### Safety
 - Signatures inside another file never verify; weak certificate hashes are flagged
+- Redact does not pass, and leaves the file as it was, while an attached file still has the words
 - Redact also cleans comments, form fields, properties and alternate text, keeping its boxes and the file dates
 - Secure Export and Detective catch XFA scripts, 3D content and hidden links; Office conversion never fetches linked files
 

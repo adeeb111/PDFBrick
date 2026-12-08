@@ -3,6 +3,7 @@
 // follows Excel's behaviour for several hundred functions.
 import * as F from '@formulajs/formulajs';
 import { locale } from '../i18n/i18n';
+import { formulaIn } from './fn-names';
 
 export type Val = number | string | boolean | null | Err;
 export class Err { constructor(public code: string) {} toString() { return this.code; } }
@@ -1551,9 +1552,10 @@ const YES_NO: Record<string, [yes: string, no: string]> = { fr: ['vrai', 'faux']
 const decimals = new Map<string, string>();
 const decimalOf = (loc: string) => { let d = decimals.get(loc); if (!d) decimals.set(loc, d = new Intl.NumberFormat(loc).formatToParts(1.5).find(p => p.type === 'decimal')?.value ?? '.'); return d; };
 /** What was typed in a cell, read the way the chosen language writes it: 1,5 and 1 234,50 in French are the numbers 1.5
- *  and 1234.50, Bengali and Arabic digits are digits, VRAI is TRUE and 14h30 is a time. Anything else stays as typed. */
+ *  and 1234.50, Bengali and Arabic digits are digits, VRAI is TRUE, 14h30 is a time and =SOMME(A1:A5) is =SUM(A1:A5).
+ *  Anything else stays as typed. */
 export function typedHere(raw: string, loc = locale()): string {
-  if (raw.startsWith('=')) return typedCommas(raw);
+  if (raw.startsWith('=')) return formulaIn(typedCommas(raw), loc);
   const v = raw.trim(), lang = loc.split('-')[0], yes = YES_NO[lang]?.indexOf(v.toLowerCase()) ?? -1;
   if (yes >= 0) return yes ? 'FALSE' : 'TRUE';
   const west = v.replace(/[\u0660-\u0669\u06F0-\u06F9\u09E6-\u09EF]/g, d => String((d >= '০' ? d.charCodeAt(0) - 6 : d.charCodeAt(0)) % 16)).replace(/\u066B/g, '.').replace(/\u066C/g, ',');

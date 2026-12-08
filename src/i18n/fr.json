@@ -9760,5 +9760,6 @@
     "one": "{n} page web",
     "many": "{n} pages web",
     "other": "{n} pages web"
-  }
+  },
+  "An attached file still has the words, so the file was not changed. Make a copy without attached files with Secure Export, then redact that copy.": "Un fichier joint contient encore ces mots, le fichier n’a donc pas été modifié. Créez une copie sans fichiers joints avec l’Exportation sécurisée, puis caviardez cette copie."
 }

@@ -1,5 +1,7 @@
 // The functions Sheets offers while a formula is typed: each name with its arguments as Excel writes them (an
 // argument in [brackets] may be left out; … means more may follow).
+import { fnHere } from './fn-names';
+
 export const FN_ARGS: Record<string, string> = {
   'CEILING.MATH': 'number, [significance], [mode]', 'FLOOR.MATH': 'number, [significance], [mode]', 'RANK.EQ': 'number, ref, [order]', 'RANK.AVG': 'number, ref, [order]', 'MODE.SNGL': 'number1, [number2], …',
   'PERCENTILE.INC': 'array, k', 'PERCENTILE.EXC': 'array, k', 'QUARTILE.INC': 'array, quart', 'QUARTILE.EXC': 'array, quart', 'VAR.S': 'number1, [number2], …',
@@ -44,13 +46,14 @@ export const FN_ARGS: Record<string, string> = {
   XMATCH: 'lookup_value, lookup_array, [match_mode], [search_mode]', YEAR: 'serial_number', YEARFRAC: 'start_date, end_date, [basis]',
 };
 
-/** The functions whose names start with what was typed, the commonest first, then A to Z. */
+/** The functions (by their English names) whose name, in the chosen language or in English, starts with what was typed:
+ *  the commonest first, then A to Z. */
 const COMMON = ['SUM', 'IF', 'VLOOKUP', 'XLOOKUP', 'COUNTIF', 'AVERAGE', 'SUMIF', 'INDEX', 'MATCH', 'IFERROR', 'COUNT', 'MAX', 'MIN', 'ROUND', 'TODAY', 'FILTER', 'SORT', 'UNIQUE', 'TEXT', 'LEN'];
 export function fnMatches(prefix: string, max = 8): string[] {
-  const p = prefix.toUpperCase();
+  const bare = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toUpperCase(), p = bare(prefix);
   if (!p) return [];
-  const all = Object.keys(FN_ARGS).filter(n => n.startsWith(p));
-  return all.sort((a, b) => { const x = COMMON.indexOf(a), y = COMMON.indexOf(b); return (x < 0 ? 99 : x) - (y < 0 ? 99 : y) || a.localeCompare(b); }).slice(0, max);
+  const all = Object.keys(FN_ARGS).filter(n => n.startsWith(p) || bare(fnHere(n)).startsWith(p));
+  return all.sort((a, b) => { const x = COMMON.indexOf(a), y = COMMON.indexOf(b); return (x < 0 ? 99 : x) - (y < 0 ? 99 : y) || fnHere(a).localeCompare(fnHere(b)); }).slice(0, max);
 }
 
 /** Where the caret is in a formula being typed: the name being typed (for the list of functions), and the function
@@ -71,11 +74,11 @@ export function formulaContext(f: string, caret: number): { word: string; fn?: s
     if (ch === ']') { square = Math.max(0, square - 1); continue; }
     if (square) continue;
     if (ch === '{') braces++; else if (ch === '}') braces = Math.max(0, braces - 1);
-    else if (ch === '(') { const m = /([A-Za-z_][A-Za-z0-9_.]*)$/.exec(s.slice(0, i)); stack.push({ fn: m ? m[1].toUpperCase() : '', arg: 0 }); }
+    else if (ch === '(') { const m = /([\p{L}_][\p{L}\p{M}\p{N}_.]*)$/u.exec(s.slice(0, i)); stack.push({ fn: m ? m[1].toUpperCase() : '', arg: 0 }); }
     else if (ch === ')') stack.pop();
     else if ((ch === ',' || ch === ';') && !braces && stack.length) stack[stack.length - 1].arg++;
   }
-  const word = inStr || inName || square ? '' : /(?:^|[^A-Za-z0-9_.$!'])([A-Za-z_][A-Za-z0-9_.]*)$/.exec(s)?.[1] ?? '';
+  const word = inStr || inName || square ? '' : /(?:^|[^\p{L}\p{M}\p{N}_.$!'])([\p{L}_][\p{L}\p{M}\p{N}_.]*)$/u.exec(s)?.[1] ?? '';
   const top = [...stack].reverse().find(x => x.fn);
   return { word: /^[A-Za-z]{1,3}\d+$/.test(word) ? '' : word, fn: top?.fn, arg: top?.arg ?? 0 };
 }
