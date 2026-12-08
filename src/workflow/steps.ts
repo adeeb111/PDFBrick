@@ -105,7 +105,14 @@ export const STEPS: StepDef[] = [
   { id: 'merge', label: 'Merge all into one file', defaults: { name: 'Combined', marks: true }, summary: p => (p.marks ? t('Merge into “{name}.pdf”, a bookmark per file', { name: String(p.name) }) : t('Merge into “{name}.pdf”', { name: String(p.name) })), fields: p => [{ k: 'text', id: 'name', label: 'File name', value: String(p.name) }, { k: 'check', id: 'marks', label: 'A bookmark for each file', value: !!p.marks }] },
 ];
 
-export interface Workflow { id: string; name: string; steps: { step: string; params: Params }[] }
+/** One brick in a workflow: a step with its settings, and (bricks engine) what it works on. A folded brick is a step
+ *  with `module` and the exact `version` it was built with. */
+export interface WorkStep {
+  step: string; params: Params;
+  only?: import('../bricks/types').Kind[]; first?: number; mode?: 'each' | 'all'; required?: boolean; mustPass?: boolean;
+  module?: string; version?: string;
+}
+export interface Workflow { id: string; name: string; steps: WorkStep[]; /** if any file fails, nothing is written */ allOrNothing?: boolean }
 
 /** The ready-made workflows, named in the language chosen when they are offered (the name is then the person's own). */
 export const examples = (): Workflow[] => [

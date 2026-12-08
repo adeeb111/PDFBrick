@@ -86,7 +86,7 @@ async function startApp() {
   // link layer (href="#") does its own thing. The phone screens' own links (a tool, All tools, Privacy) do go.
   document.addEventListener('click', e => { const a = (e.target as Element | null)?.closest?.('a[href]'); if (a && a.getAttribute('href') !== '#' && !a.closest('.mob, .mb-sheetwrap')) e.preventDefault(); }, true);
   // watched folders keep running in the desktop app whenever PDFBrick is open
-  if ('__TAURI_INTERNALS__' in window) void import('./workflow/watch').then(w => w.start());
+  if ('__TAURI_INTERNALS__' in window) void import('./workflow/watch').then(w => { w.start(); void w.wireTray(); });
   void checkRecovery();
   // a link from the website's tool grid (app/#tool=merge) opens that tool
   void import('./app/deeplink').then(m => m.openFromLink());

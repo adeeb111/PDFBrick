@@ -8,7 +8,7 @@ import { TOOLS, toolById, findTools } from '../tools/registry';
 
 export interface CliJob {
   /** 'run' a tool, list the 'tools', show a tool's settings ('help'), or 'check' files against conditions */
-  mode: 'run' | 'tools' | 'help' | 'check' | 'flow';
+  mode: 'run' | 'tools' | 'help' | 'check' | 'flow' | 'bricks';
   /** the tool's id as typed; for 'tools', the words that pick some of them */
   tool: string;
   /** the tool's own flags as typed (--level high, --yes…) */
@@ -18,6 +18,9 @@ export interface CliJob {
   withs: string[];
   /** -o names one file (not a folder): a run that makes more than one result writes none */
   outFile?: boolean;
+  /** bricks: the full paths typed (folders or files) and the -o folder (src/bricks/cli.ts) */
+  paths?: string[];
+  out?: string | null;
 }
 
 const invoke = async <T>(cmd: string, args?: Record<string, unknown> | Uint8Array, headers?: Record<string, string>) => {
@@ -62,7 +65,10 @@ export async function runCli(job: CliJob) {
   try {
     const U = await import('../terminal/unattended');
     const read = async (kind: 'in' | 'with', i: number, name: string) => ({ name, bytes: new Uint8Array(await invoke<ArrayBuffer>('cli_input', { kind, index: i })) });
-    if (job.mode === 'tools') {
+    if (job.mode === 'bricks') {
+      const { runBricksCli } = await import('../bricks/cli');
+      code = await runBricksCli({ flags: job.flags, paths: job.paths ?? [], withs: job.withs, out: job.out }, async i => (await read('with', i, job.withs[i])).bytes, say, warn);
+    } else if (job.mode === 'tools') {
       // words after tools pick the tools that match them, as in the Terminal
       const only = job.tool ? findTools(job.tool).filter(t => t.load) : null;
       if (only && !only.length) throw new Error(`no tool matches ${job.tool} (pdfbrick tools lists them all)`);

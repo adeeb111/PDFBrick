@@ -1,0 +1,33 @@
+// A Disk on the real file system for the release-gate tests. A rename never replaces a file (as on Windows): it links
+// the new name first, which fails if the name is taken. `failAfter` makes the n-th change fail, as a crash, a full disk
+// or an unplugged drive would.
+import { promises as fs } from 'node:fs';
+import type { Disk } from '../../src/bricks/safe';
+
+export function nodeDisk(o: { failAfter?: number; failOn?: (op: string, path: string) => boolean } = {}) {
+  let changes = 0;
+  const step = (op: string, p: string) => { changes++; if ((o.failAfter !== undefined && changes > o.failAfter) || o.failOn?.(op, p)) throw new Error(`stopped at ${op} ${p}`); };
+  const d: Disk & { changes: () => number } = {
+    sep: '/',
+    changes: () => changes,
+    list: async dir => (await fs.readdir(dir)).sort(),
+    files: async dir => (await fs.readdir(dir, { withFileTypes: true })).filter(e => e.isFile()).map(e => e.name).sort(),
+    read: async p => new Uint8Array(await fs.readFile(p)),
+    write: async (p, b) => { step('write', p); await fs.writeFile(p, b); },
+    rename: async (a, b) => {
+      step('rename', a);
+      const st = await fs.lstat(a);
+      if (st.isDirectory()) { await fs.rename(a, b); return; }
+      // as Windows' MoveFile: the source is taken whole (only one mover gets it), and the name is never replaced
+      const mid = `${a}.${process.pid}.${Math.random().toString(36).slice(2)}.moving`;
+      await fs.rename(a, mid);
+      try { await fs.link(mid, b); } catch (e) { await fs.rename(mid, a); throw e; }
+      await fs.unlink(mid);
+    },
+    remove: async p => { step('remove', p); const st = await fs.lstat(p).catch(() => null); if (!st) return; if (st.isDirectory()) await fs.rmdir(p); else await fs.unlink(p); },
+    exists: async p => fs.lstat(p).then(() => true, () => false),
+    mkdir: async p => { await fs.mkdir(p, { recursive: true }); },
+    isLink: async p => (await fs.lstat(p)).isSymbolicLink(),
+  };
+  return d;
+}

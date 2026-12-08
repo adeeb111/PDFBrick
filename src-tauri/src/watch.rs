@@ -20,6 +20,9 @@ fn roots(app: &AppHandle) -> Vec<PathBuf> {
     store(app).ok().and_then(|p| std::fs::read_to_string(p).ok()).and_then(|s| serde_json::from_str::<Vec<String>>(&s).ok()).unwrap_or_default().into_iter().map(PathBuf::from).collect()
 }
 
+/// The folders picked for watching (the automation engine may work inside them: bricks.rs).
+pub(crate) fn picked(app: &AppHandle) -> Vec<PathBuf> { roots(app) }
+
 /// The folder, if it is one the person picked for watching (after resolving links and "..").
 fn folder(app: &AppHandle, path: &str) -> Result<PathBuf, String> {
     let real = Path::new(path).canonicalize().map_err(|_| "That folder is no longer there.".to_string())?;
