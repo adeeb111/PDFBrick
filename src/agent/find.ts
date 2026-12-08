@@ -259,18 +259,23 @@ If the passages do not hold the answer, reply {"found":false,"answer":"","cites"
 /** With a model on this PC: it writes the answer from the passages, then the answer is checked against them (each
  *  cited passage exists, each number is in one of them). An answer that fails the check is not shown; the quoted one
  *  is, with a note. */
-export async function answer(question: string, ps: Passage[], ask?: (system: string, user: string, schema: object) => Promise<string | null>, m?: Meaning | null, role?: string): Promise<Answer> {
-  const quoted = quoteAnswer(question, ps, m);
+export async function answer(question: string, all: Passage[], ask?: (system: string, user: string, schema: object) => Promise<string | null>, m?: Meaning | null, role?: string, o: { before?: string; passages?: number; length?: 'short' | 'normal' | 'long' } = {}): Promise<Answer> {
+  const quoted = quoteAnswer(question, all, m);
   /* the model writes only what the files hold: when they do not hold enough, it is not asked (it would guess) */
-  if (!ask || !ps.length || !quoted.found) return quoted;
-  const user = `${ps.map((p, i) => `[${i + 1}] (${p.name}, ${p.where}) ${p.text}`).join('\n')}\n\nQuestion: ${question}`;
-  const raw = await ask(role ? `${role}\n\n${SYSTEM}` : SYSTEM, user, ANSWER_SCHEMA).catch(() => null);
+  if (!ask || !all.length || !quoted.found) return quoted;
+  /* (as many passages as Ask's settings give a model; the quoted answer above used them all) */
+  const ps = all.slice(0, Math.max(1, o.passages ?? 6)), before = o.before;
+  const { LENGTH } = await import('./ask-settings'), len = LENGTH[o.length ?? 'normal'];
+  const schema = { ...ANSWER_SCHEMA, properties: { ...ANSWER_SCHEMA.properties, answer: { type: 'string', maxLength: len.max }, cites: { ...ANSWER_SCHEMA.properties.cites, items: { type: 'integer', minimum: 1, maximum: ps.length } } } };
+  /* the chat so far helps the model read the question ("and for March?"); the answer still comes from the passages */
+  const user = `${before ? `Earlier in this chat (for context only, not a source):\n${before}\n\n` : ''}${ps.map((p, i) => `[${i + 1}] (${p.name}, ${p.where}) ${p.text}`).join('\n')}\n\nQuestion: ${question}`;
+  const raw = await ask(`${role ? `${role}\n\n` : ''}${SYSTEM}\n${len.say}`, user, schema).catch(() => null);
   if (!raw) return quoted;
   try {
     const o = JSON.parse(/\{[\s\S]*\}/.exec(raw)?.[0] ?? '');
     if (o.found === false) return quoted.found ? { ...quoted, note: 'The model found no answer; these are the closest lines in your files.' } : { ...quoted, from: 'none' };
     const cites = [...new Set((Array.isArray(o.cites) ? o.cites : []) as unknown[])].filter((n): n is number => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= ps.length).map(n => ps[n - 1]);
-    const text = typeof o.answer === 'string' ? o.answer.trim().slice(0, 800) : '';
+    const text = typeof o.answer === 'string' ? o.answer.trim().slice(0, len.max) : '';
     if (!text || !cites.length || !grounded(text, cites) || !quotesHold(text, cites)) return quoted.found ? { ...quoted, note: 'The model\'s answer did not match your files, so the lines from the files are shown instead.' } : { ...quoted, from: 'none' };
     return { found: true, text, cites, from: 'model', fixed: quoted.fixed };
   } catch { return quoted; }

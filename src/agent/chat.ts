@@ -13,7 +13,7 @@ import { nearestIntent, type Meaning } from './meaning';
 import { whenSaid, fromThen } from './when';
 import { formulaOf, calculate } from './calc';
 import { aboutCode, DEV_SYSTEM } from './packs';
-import { KEYS, store, clearPart, teaching, teach, spelledOut, usedFor } from './memory';
+import { KEYS, store, clearPart, teaching, teach, spelledOut, usedFor, pins } from './memory';
 import { askOf, filterBy, totals, KIND_LABEL, showMoney, type Facts } from './ontology';
 import { isPack } from './packs';
 import { docAsk, partOf, summarize, inOwnWords, type Here } from './here';
@@ -25,7 +25,7 @@ export type Reply =
   | { kind: 'answer'; text: string; cites: Cite[]; from: 'model' | 'files'; fixed: [string, string][]; note?: string; state?: State; checks?: Check[] }
   | { kind: 'compare'; cmp: Comparison }
   | { kind: 'multi'; parts: { q: string; reply: Reply }[] }
-  | { kind: 'none'; text: string; addFolders?: boolean }
+  | { kind: 'none'; text: string; addFolders?: boolean; /** offer to choose a model */ pickModel?: boolean }
   | { kind: 'files'; text: string; files: Cite[] }
   | { kind: 'plan'; name: string; asked: string; steps: WorkStep[]; labels: string[]; files: Cite[]; attached: boolean; questions: string[]; notes: string[]; fixed: [string, string][] }
   | { kind: 'calc'; formula: string; result: string }
@@ -33,11 +33,12 @@ export type Reply =
   | { kind: 'taught'; term: string; means: string; ok: boolean }
   | { kind: 'went'; title: string; page: number }
   | { kind: 'summary'; title: string; lines: { text: string; page: number }[]; from: 'model' | 'files'; file: string }
-  | { kind: 'about'; model: boolean; meaning: boolean }
+  | { kind: 'about'; model: boolean; meaning: boolean; /** the model chosen, and whether text sent to it leaves this PC */ name?: string; leaves?: boolean }
+  | { kind: 'written'; action: string; label: string; text: string; short: boolean; replace: boolean }
   | { kind: 'hits'; query: string; hits: { k: number; page: number; before: string; match: string; after: string }[]; total: number; file: string }
   | { kind: 'tools'; tools: { id: string; label: string; about: string }[] }
   | { kind: 'say'; text: string };
-export interface Msg { id: string; who: 'me' | 'pb'; at: number; text?: string; reply?: Reply; files?: string[]; /** how the reply was worked out, step by step, and how long it took */ why?: string[]; ms?: number }
+export interface Msg { id: string; who: 'me' | 'pb'; at: number; text?: string; reply?: Reply; files?: string[]; /** how the reply was worked out, step by step, and how long it took */ why?: string[]; ms?: number; /** the model that was chosen when it was answered, and whether text sent to it leaves this PC */ via?: { name: string; leaves: boolean }; /** a word learned from this question (asked again in other words) */ learned?: { term: string; means: string } }
 
 export interface Sources {
   /** The indexed files (Your files ▸ Folders). */
@@ -45,8 +46,13 @@ export interface Sources {
   /** Files given with this message, if any. */
   attached: { name: string; bytes: Uint8Array }[];
   kinds?: Partial<Record<Kind, number>>;
-  /** A model on this PC may write answers and flows (both are checked). */
+  /** A model may write answers and flows (both are checked): the one chosen in Settings ▸ Intelligence. */
   model: boolean;
+  /** The last few messages of this chat, so a model follows the conversation ("and the one before that?"). */
+  before?: string;
+  /** Passages a model is given for one answer (6 unless said), and how long its answers are. */
+  passages?: number;
+  length?: 'short' | 'normal' | 'long';
   ask?: (system: string, user: string, schema: object) => Promise<string | null>;
   /** The steps of the last plan in this chat, for "also add page numbers". */
   last?: WorkStep[];
@@ -141,7 +147,7 @@ export async function respond(text: string, src: Sources): Promise<Reply> {
     note(`Picked the ${lines.length} sentences that carry most of what the part is about (its words' weight across it), in their order.`);
     if (!lines.length) return { kind: 'none', text: 'There is no text to sum up there. If the pages are scans, make them searchable (OCR) first.' };
     const own = src.model && src.ask ? await inOwnWords(lines, src.ask) : null;
-    note(own ? 'The model on this PC put them in its own words; every number and quote was checked against those sentences.' : src.model ? 'The model\'s version did not check out against the sentences, so they are shown as written.' : 'No model on this PC: the sentences are shown as the file has them.');
+    note(own ? 'The model put them in its own words; every number and quote was checked against those sentences.' : src.model ? 'The model\'s version did not check out against the sentences, so they are shown as written.' : 'No model chosen: the sentences are shown as the file has them.');
     return { kind: 'summary', title: span === 'whole' ? h.name : span.title, lines: (own ?? lines).map(l => ({ text: l.text, page: l.page + 1 })), from: own ? 'model' : 'files', file: h.name };
   }
   const own = await understand(text, { kinds: src.kinds, last: src.last });
@@ -228,20 +234,23 @@ export async function respond(text: string, src: Sources): Promise<Reply> {
   }
 
   /* files you opened before for questions like this one come first (learning, memory.ts) */
-  const prefer = usedFor(unsaid);
-  if (prefer.size) docs = docs.map(x => (prefer.has(x.path) ? { ...x, boost: (x.boost ?? 1) * prefer.get(x.path)! } : x));
-  if (prefer.size) note(`Learning: ${prefer.size} file${prefer.size === 1 ? '' : 's'} you opened for questions like this come first.`);
-  const ps = retrieve([...docs, ...packs], unsaid, 6, src.meaning);
+  const prefer = usedFor(unsaid), wrong = [...prefer.values()].filter(v => v === 0).length;
+  if (prefer.size) docs = docs.filter(x => prefer.get(x.path) !== 0).map(x => (prefer.has(x.path) ? { ...x, boost: (x.boost ?? 1) * prefer.get(x.path)! } : x));
+  if (prefer.size - wrong) note(`Learning: ${prefer.size - wrong} file${prefer.size - wrong === 1 ? '' : 's'} you opened for questions like this come first.`);
+  if (wrong) note(`Learning: ${wrong} file${wrong === 1 ? '' : 's'} you said gave a wrong answer to a question like this ${wrong === 1 ? 'is' : 'are'} left out.`);
+  /* answers you pinned, or corrected, are a source of their own */
+  const pinned: Doc[] = pins().map(p => ({ path: `pin:${p.at}`, name: 'Your pinned answer', modified: p.at, units: [{ where: 'Pinned', text: `${p.q}. ${p.text}` }] }));
+  const ps = retrieve([...docs, ...packs, ...pinned], unsaid, Math.max(6, src.passages ?? 6), src.meaning);
   { const qs = terms(unsaid); note(`Words looked for: ${qs.join(', ') || 'none'}${ps.fixed.length ? ` (read ${ps.fixed.map(x => `${x[0]} as ${x[1]}`).join(', ')})` : ''}.`); }
   if (ps[0]) note(`Best match: ${ps[0].name}${ps[0].page ? `, page ${ps[0].page}` : ''}. It holds ${Math.round((ps[0].sure ?? 0) * 100)}% of what the question weighs${ps[0].near !== undefined ? ` and is ${Math.round(ps[0].near * 100)}% alike in meaning` : ''}.`);
   /* text a reader cannot see, or words aimed at AI tools, never reach a model; the answer says where it was */
   const flags = src.model ? await hiddenIn(ps, src.read) : new Map<Passage, Cite['hidden']>();
   const safe = ps.filter(p => { const h = flags.get(p); return !h || h === 'white'; });
-  let a = await answer(unsaid, Object.assign(safe, { fixed: ps.fixed }), src.model ? src.ask : undefined, src.meaning, aboutCode(text) ? DEV_SYSTEM : undefined);
+  let a = await answer(unsaid, Object.assign(safe, { fixed: ps.fixed }), src.model ? src.ask : undefined, src.meaning, aboutCode(text) ? DEV_SYSTEM : undefined, { before: src.before, passages: src.passages, length: src.length });
   if (!a.found && safe.length < ps.length) a = quoteAnswer(unsaid, ps, src.meaning);
   if (flags.size) note(`Kept from the model: ${flags.size} passage${flags.size === 1 ? '' : 's'} with hidden text or words aimed at AI tools.`);
   if (!a.found) { note(ps.length ? 'Not enough: an answer needs most of the question\'s weight in one place, so I say I could not find it rather than guess.' : 'Nothing matched.'); return docs.length ? { kind: 'none', text: NOT_FOUND, addFolders: true } : { kind: 'none', text: NO_INDEX, addFolders: true }; }
-  note(a.from === 'model' ? 'The model on this PC wrote it from those passages; its numbers and quotes were checked against them.' : src.model ? 'Shown as the files have it (the model\'s version did not check out, or it did not answer).' : 'No model on this PC: the lines are shown as the files have them.');
+  note(a.from === 'model' ? 'The model wrote it from those passages; its numbers and quotes were checked against them.' : src.model ? 'Shown as the files have it (the model\'s version did not check out, or it did not answer).' : 'No model chosen: the lines are shown as the files have them.');
   const lines = a.text.split('\n');
   const cites = a.cites.map((p, i) => ({ ...cite(p), quote: a.from === 'files' ? lines[i] : lineOf(p.text, a.text), hidden: flags.get(p) }));
   const caveat = a.note ?? (safe.length < ps.length ? 'Some of the matching text is hidden on its page or written for AI tools, so it was kept from the model.' : undefined);
