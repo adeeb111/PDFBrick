@@ -63,7 +63,7 @@ export function mountEdit(el: HTMLElement) {
     ['summarize', t('Summarize'), '<path d="M4 6h16M4 12h10M4 18h6"/>'],
     ['translate', t('Translate'), '<path d="M4 5h8M8 3v2M6 5c0 4 3 7 6 8M10 5c0 4-3 7-6 8M13 21l4-9 4 9M14.5 18h5"/>'],
     ['continue', t('Continue writing'), '<path d="M5 12h14M13 6l6 6-6 6"/>'],
-    ['facts', t('Check facts'), '<path d="M12 3l7 3v6c0 4.5-3 8-7 9-4-1-7-4.5-7-9V6z"/><path d="m9 12 2 2 4-4"/>'],
+    ['facts', t('Review claims'), '<path d="M12 3l7 3v6c0 4.5-3 8-7 9-4-1-7-4.5-7-9V6z"/><path d="m9 12 2 2 4-4"/>'],
   ];
   const R = rowEnds();
   el.innerHTML = `${phoneTop([['pdf', 'pdf', t('Save as PDF'), t('Stays editable in PDFBrick')], ['word', 'doc', t('Save as Word'), '.docx'], ['ppt', 'slides', t('Save as PowerPoint'), '.pptx']])}

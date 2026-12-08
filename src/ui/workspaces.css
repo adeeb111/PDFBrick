@@ -3297,6 +3297,9 @@ img.devico, img.myic { object-fit: contain; }
 .chatbtns { display: flex; gap: 8px; margin-top: 8px; }
 .chatq { margin: 8px 0 0; }
 .msg.typing { display: flex; gap: 4px; padding: 13px; }
+/* the dots show only when a reply takes long enough to notice (about 300 ms); a quick reply just appears */
+.msg.typing { visibility: hidden; animation: asklate 1ms 300ms forwards; }
+@keyframes asklate { to { visibility: visible; } }
 .msg.typing span { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); opacity: .5; }
 .chatbar { display: flex; align-items: center; gap: 8px; padding: 10px max(16px, calc(50% - 340px)) 4px; }
 .chatbar .askbox input, .chatbar .askbox .ghost { border-radius: 20px; padding: 9px 14px; }
@@ -3419,3 +3422,8 @@ body.asking .readbar .rsearch { min-width: 0; flex: 0 1 200px; }
 .chatpin[aria-pressed="true"] { color: var(--text); background: var(--hover); }
 .asklearned { display: flex !important; align-items: flex-start; gap: 6px; }
 .asklearned svg { width: 13px; height: 13px; flex: none; margin-top: 2px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+/* a rewrite whose numbers differ from the text it came from */
+.askwarn { display: flex !important; align-items: flex-start; gap: 6px; color: var(--text) !important; }
+.askwarn svg { width: 13px; height: 13px; flex: none; margin-top: 2px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+/* Yes / No on a word Ask offers to learn */
+.asklearned .linkbtn { border: 0; background: none; padding: 0 2px; font: inherit; font-size: 12px; font-weight: 600; color: var(--text); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
