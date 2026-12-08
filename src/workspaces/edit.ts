@@ -236,7 +236,7 @@ export function mountEdit(el: HTMLElement) {
       </div>
       <div class="rgroup" data-g="assist" data-tabs="assist">
         <div class="rrow big">${AI_ACTIONS.map(([a, l, path]) => `<button class="tool press" data-ai="${a}" title="${esc(l)}">${ic(path)}${esc(l)}</button>`).join('')}</div>
-        <span class="rlabel">${esc(t('Writing Assistant'))}</span>
+        <span class="rlabel">${esc(t('Ask PDFBrick'))}</span>
       </div>
       <div class="rgroup" data-g="words" data-tabs="review">
         <div class="rrow big">

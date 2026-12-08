@@ -135,10 +135,10 @@ export async function runOnFolder(f: Workflow, s: Screen, last: Checked | null, 
 }
 
 /** What each brick would do, on files chosen now or on a folder: nothing is moved or written. */
-export async function dryOn(f: Workflow, what: 'files' | 'folder'): Promise<Checked | null> {
+export async function dryOn(f: Workflow, what: 'files' | 'folder', given?: Input[]): Promise<Checked | null> {
   const flow = studioFlow(f);
   if (what === 'files') {
-    const inputs = await pick();
+    const inputs = given ?? await pick();
     return inputs.length ? { dry: await dryRun(flow, asItems(inputs, 'd'), appProbe, moduleSource) } : null;
   }
   const inDir = await folder(t('Pick the folder whose files to run.'));

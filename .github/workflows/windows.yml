@@ -66,6 +66,8 @@ jobs:
           python -m pip install --disable-pip-version-check --quiet pillow==12.3.0
           $v = node -p "require('./src-tauri/tauri.conf.json').version"
           python src-tauri/windows/make_card.py src-tauri/windows/card $v
+      # Ask PDFBrick's meaning model (about 30 MB) and Linux pack go inside the installer: the app never downloads them
+      - run: npm run bundle:fetch
       - run: npx tauri build
       # one download, always the same name: the website links straight to it (releases/download/v<version>/PDFBrick-Setup.exe)
       - name: The one file people download

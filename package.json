@@ -17,7 +17,8 @@
     "check:comments": "node scripts/trailing-comments.mjs",
     "seo": "node --experimental-strip-types --no-warnings scripts/seo.ts",
     "seo:check": "node --experimental-strip-types --no-warnings scripts/seo.ts --check",
-    "i18n": "node scripts/i18n-strings.mjs"
+    "i18n": "node scripts/i18n-strings.mjs",
+    "bundle:fetch": "node scripts/fetch-meaning.mjs && node scripts/fetch-packs.mjs"
   },
   "license": "Apache-2.0",
   "dependencies": {

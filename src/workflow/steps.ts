@@ -142,7 +142,8 @@ export function pageList(spec: string, n: number): number[] {
   return out;
 }
 
-export interface Workflow { id: string; name: string; steps: WorkStep[]; /** if any file fails, nothing is written */ allOrNothing?: boolean }
+export interface Workflow { id: string; name: string; steps: WorkStep[]; /** if any file fails, nothing is written */ allOrNothing?: boolean;
+  /** made by the agent: what was asked, and the flow it proposed (what the person changed after teaches it) */ asked?: string; proposed?: WorkStep[] }
 
 /** The ready-made workflows, named in the language chosen when they are offered (the name is then the person's own). */
 export const examples = (): Workflow[] => [

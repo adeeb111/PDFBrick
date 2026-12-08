@@ -89,6 +89,13 @@ async function ready(d: Disk, o: FolderOptions) {
   }
 }
 
+/** A quick fingerprint (FNV-1a and the length), to notice that a file changed between two reads of one run. */
+function print(b: Uint8Array): string {
+  let a = 0x811c9dc5;
+  for (let i = 0; i < b.length; i++) a = Math.imul(a ^ b[i], 0x01000193);
+  return `${b.length}:${a >>> 0}`;
+}
+
 export async function runFolder(d: Disk, o: FolderOptions): Promise<FolderResult> {
   const now = o.now ?? Date.now, run = o.run ?? newRun();
   const notes: string[] = [], review: Review[] = [];
@@ -134,7 +141,14 @@ export async function runFolder(d: Disk, o: FolderOptions): Promise<FolderResult
     for (const [i, n] of taken.entries()) {
       const path = join(d, proc, n);
       // read again when a brick needs it, not held: 1,000 photos are not kept in memory at once
-      const read = () => d.read(path);
+      // Every read must be of the same bytes: a file changed while the flow runs fails, never mixes two versions
+      let first = '';
+      const read = async () => {
+        const b = await d.read(path), now = print(b);
+        if (first && first !== now) throw new Error(t('{name} changed while the flow was running', { name: n }));
+        first = now;
+        return b;
+      };
       try {
         const size = sizes.get(n) ?? -1, want = size <= LIMITS.fileBytes ? o.hashes?.[n] : undefined, all = want || !d.head ? await read() : null, head = all ?? await d.head!(path, 8);
         const it: Item = { id: `${run}:${i}`, name: n, kind: kindOf(n, head.subarray(0, 8)), size: all?.length ?? size, read, sources: [{ file: n }], losses: [] };

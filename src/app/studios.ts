@@ -7,6 +7,7 @@ import { t } from '../i18n/i18n';
 interface Entry { icon: string; label: string; what: string; needsFile?: boolean; go: () => Promise<unknown> }
 
 const ENTRIES: Entry[] = [
+  { icon: 'chat', label: 'Ask PDFBrick', what: 'Ask about your files, or say what to do', go: async () => (await import('../agent/chat-ui')).openChat() },
   { icon: 'print', label: 'Print Studio', what: 'Booklets, posters, labels, photos', needsFile: true, go: async () => (await import('./print')).printActive() },
   { icon: 'form', label: 'Form Studio', what: 'Fillable forms with totals and checks', needsFile: true, go: async () => (await import('./actions')).runTool('form-studio') },
   { icon: 'scan', label: 'Scan Studio', what: 'Scanner, phone or pictures', go: async () => (await import('../phone/scan')).openScanStudio() },
