@@ -10,35 +10,60 @@ const FN = {
   MAX: a => { const x = flat(a).filter(v => v !== '' && v != null).map(num); return x.length ? Math.max(...x) : 0; },
   COUNT: a => flat(a).filter(v => v !== '' && v != null && !isNaN(Number(v))).length,
   COUNTA: a => flat(a).filter(v => v !== '' && v != null).length,
-  SUMPRODUCT: a => { const [x, y] = a.map(flat); return (x || []).reduce((s, v, i) => s + num(v) * num((y || [])[i] ?? 1), 0); },
-  ROUND: ([x, d]) => round(num(x), num(d ?? 0), Math.round),
+  SUMPRODUCT: a => { const l = a.map(x => flat([x])); return l.some(x => x.length !== l[0].length) ? ERR : (l[0] || []).reduce((s, _, i) => s + l.reduce((p, x) => p * num(x[i]), 1), 0); },
+  ROUND: ([x, d]) => round(num(x), num(d ?? 0), v => Math.sign(v) * Math.round(Math.abs(v))),
   ROUNDUP: ([x, d]) => round(num(x), num(d ?? 0), v => (v < 0 ? Math.floor(v) : Math.ceil(v))),
   ROUNDDOWN: ([x, d]) => round(num(x), num(d ?? 0), Math.trunc),
-  CEILING: ([x, s]) => { const k = num(s ?? 1) || 1; return Math.ceil(num(x) / k) * k; },
-  FLOOR: ([x, s]) => { const k = num(s ?? 1) || 1; return Math.floor(num(x) / k) * k; },
+  CEILING: ([x, s]) => { const k = num(s ?? 1) || 1; return tidy(Math.ceil(tidy(num(x) / k)) * k); },
+  FLOOR: ([x, s]) => { const k = num(s ?? 1) || 1; return tidy(Math.floor(tidy(num(x) / k)) * k); },
   INT: ([x]) => Math.floor(num(x)),
   ABS: ([x]) => Math.abs(num(x)),
   SQRT: ([x]) => Math.sqrt(num(x)),
   POWER: ([x, y]) => num(x) ** num(y),
   MOD: ([x, y]) => { const b = num(y); return b ? num(x) - b * Math.floor(num(x) / b) : NaN; },
-  IF: ([c, a, b]) => (truth(c) ? a : b ?? false),
-  IFERROR: ([a, b]) => (a === ERR || (typeof a === 'number' && !isFinite(a)) ? b : a),
+  IF: ([c, a, b]) => (bad(c) ? ERR : truth(c) ? a : b ?? false),
+  IFERROR: ([a, b]) => (bad(a) ? b : a),
   AND: a => flat(a).every(truth), OR: a => flat(a).some(truth), NOT: ([x]) => !truth(x),
   PMT: ([r, n, pv, fv, type]) => { r = num(r); n = num(n); pv = num(pv); fv = num(fv ?? 0); const t = num(type ?? 0); if (!r) return -(pv + fv) / n; const q = (1 + r) ** n; return -(r * (pv * q + fv)) / ((1 + r * t) * (q - 1)); },
   FV: ([r, n, pmt, pv, type]) => { r = num(r); n = num(n); pmt = num(pmt); pv = num(pv ?? 0); const t = num(type ?? 0); if (!r) return -(pv + pmt * n); const q = (1 + r) ** n; return -(pv * q + (pmt * (1 + r * t) * (q - 1)) / r); },
   PV: ([r, n, pmt, fv, type]) => { r = num(r); n = num(n); pmt = num(pmt); fv = num(fv ?? 0); const t = num(type ?? 0); if (!r) return -(fv + pmt * n); const q = (1 + r) ** n; return -(fv + (pmt * (1 + r * t) * (q - 1)) / r) / q; },
   CONCAT: a => flat(a).map(text).join(''),
   LEN: ([x]) => text(x).length, UPPER: ([x]) => text(x).toUpperCase(), LOWER: ([x]) => text(x).toLowerCase(),
-  TODAY: () => new Date().toISOString().slice(0, 10),
+  TODAY: () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; },
   DAYS: ([a, b]) => Math.round((Date.parse(text(a)) - Date.parse(text(b))) / 86400000),
   PI: () => Math.PI,
 };
 const ERR = '#ERR';
 function flat(a) { return a.flatMap(v => (Array.isArray(v) ? v : [v])); }
-function num(v) { if (typeof v === 'number') return v; if (typeof v === 'boolean') return v ? 1 : 0; if (v === '' || v == null) return 0; const n = Number(String(v).replace(/[,\s$€£%]/g, '')); return isFinite(n) ? n : NaN; }
+/* a mistake, carried through: a formula that uses one shows it too, rather than a number that looks right */
+function bad(v) { return v === ERR || (typeof v === 'number' && !isFinite(v)); }
+const SEES_MISTAKES = ['IF', 'IFERROR', 'COUNT', 'COUNTA'];
+function num(v) { return typeof v === 'number' ? v : typeof v === 'boolean' ? (v ? 1 : 0) : readNumber(v, false); }
+/** Whether a language writes 12,5 for twelve and a half. */
+function commaLang(lang) { try { return new Intl.NumberFormat(lang || undefined).formatToParts(1.5).some(p => p.type === 'decimal' && p.value === ','); } catch { return false; } }
+/** A number as people write it: 1,234.50 or 1.234,50, $ 5, 13% (0.13), (5) for minus five, Arabic and Bengali digits. Where a
+ *  lone comma could be either (1,234), `comma` (the app's language writes 12,5) decides. Empty is 0, words are NaN. */
+export function readNumber(v, comma) {
+  if (v === '' || v == null) return 0;
+  let s = String(v).replace(/[\u0660-\u0669]/g, c => String(c.charCodeAt(0) - 0x660)).replace(/[\u06f0-\u06f9]/g, c => String(c.charCodeAt(0) - 0x6f0)).replace(/[\u09e6-\u09ef]/g, c => String(c.charCodeAt(0) - 0x9e6))
+    .replace(/\u066b/g, '.').replace(/[\u066c'’]/g, '').replace(/\u066a/g, '%').replace(/\u2212/g, '-').replace(/[\s\u200e\u200f\p{Sc}]/gu, '');
+  if (!s) return 0;
+  let k = 1;
+  if (/^\(.*\)$/.test(s)) { k = -1; s = s.slice(1, -1); }
+  if (s.endsWith('%')) { k /= 100; s = s.slice(0, -1); }
+  const c = s.lastIndexOf(','), d = s.lastIndexOf('.');
+  if (c >= 0 && d >= 0) s = c > d ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
+  else if (c >= 0) s = /^[-+]?\d{1,3}(,\d{2,3})*,\d{3}$/.test(s) && !(comma && s.indexOf(',') === c) ? s.replace(/,/g, '') : s.replace(',', '.');
+  else if (d >= 0 && comma && /^[-+]?[1-9]\d{0,2}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+  if (!/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(s)) return NaN;
+  const n = Number(s) * k; return k === 1 ? n : tidy(n);
+}
+/** A number without the dust of binary arithmetic (15 digits, as Excel keeps): 1.005 * 100 is 100.5. */
+function tidy(x) { return isFinite(x) ? Number(x.toPrecision(15)) : x; }
 function text(v) { return v == null ? '' : Array.isArray(v) ? v.join(', ') : String(v); }
-function truth(v) { return typeof v === 'string' ? v !== '' && v.toUpperCase() !== 'FALSE' : !!num(v); }
-function round(x, d, f) { const k = 10 ** d; return f(x * k) / k; }
+function truth(v) { if (typeof v !== 'string') return !!num(v); if (v === '' || v.toUpperCase() === 'FALSE') return false; const n = num(v); return isNaN(n) || n !== 0; }
+function same(a, b) { if (typeof a !== 'string' && typeof b !== 'string') return num(a) === num(b); if (a === '' || b === '') return text(a) === text(b); const x = num(a), y = num(b); return isNaN(x) || isNaN(y) ? text(a).toLowerCase() === text(b).toLowerCase() : x === y; }
+function round(x, d, f) { d = Math.trunc(d); const k = 10 ** Math.abs(d); return tidy(d < 0 ? f(tidy(x / k)) * k : f(tidy(x * k)) / k); }
 /** The functions a formula can use, for the builder's help. */
 export const FUNCTIONS = Object.keys(FN);
 
@@ -51,7 +76,7 @@ export function parse(src) {
     if (/\s/.test(c)) { i++; continue; }
     const m = /^(\d+(?:\.\d+)?(?:[eE][-+]?\d+)?|\.\d+)/.exec(s.slice(i));
     if (m) { toks.push({ t: 'n', v: Number(m[1]) }); i += m[1].length; continue; }
-    if (c === '"') { let j = i + 1, v = ''; while (j < s.length && s[j] !== '"') v += s[j++]; if (j >= s.length) throw new Error('"'); toks.push({ t: 's', v }); i = j + 1; continue; }
+    if (c === '"') { let j = i + 1, v = ''; while (j < s.length && (s[j] !== '"' || s[j + 1] === '"')) { if (s[j] === '"') j++; v += s[j++]; } if (j >= s.length) throw new Error('"'); toks.push({ t: 's', v }); i = j + 1; continue; }
     const w = /^[A-Za-z_À-￿][\wÀ-￿]*(?:\.[A-Za-z_À-￿][\wÀ-￿]*)?/.exec(s.slice(i));
     if (w) { toks.push({ t: 'w', v: w[0] }); i += w[0].length; continue; }
     const op = /^(<=|>=|<>|!=|==|[-+*/^%&(),<>=;])/.exec(s.slice(i));
@@ -98,14 +123,17 @@ export function evaluate(tree, scope) {
       case 'n': case 's': return e.v;
       case 'v': { if (!(e.v in scope)) throw new Error(e.v); return scope[e.v]; }
       case 'u': return -num(ev(e.a));
-      case 'f': return FN[e.f](e.args.map(ev));
+      case 'f': { const a = e.args.map(ev); return !SEES_MISTAKES.includes(e.f) && flat(a).some(bad) ? ERR : FN[e.f](a); }
       case 'b': {
         const a = ev(e.a), b = ev(e.b);
+        if (bad(a) || bad(b)) return ERR;
+        if (['<', '>', '<=', '>='].includes(e.o) && typeof a === 'string' && typeof b === 'string' && (isNaN(num(a)) || isNaN(num(b)))) { const x = text(a).toLowerCase(), y = text(b).toLowerCase(); return e.o === '<' ? x < y : e.o === '>' ? x > y : e.o === '<=' ? x <= y : x >= y; }
+        if (!['&', '=', '==', '<>', '!='].includes(e.o) && (isNaN(num(a)) || isNaN(num(b)))) return ERR;
         switch (e.o) {
           case '+': return num(a) + num(b); case '-': return num(a) - num(b); case '*': return num(a) * num(b);
           case '/': return num(b) === 0 ? ERR : num(a) / num(b); case '^': return num(a) ** num(b); case '&': return text(a) + text(b);
-          case '=': case '==': return typeof a === 'string' || typeof b === 'string' ? text(a).toLowerCase() === text(b).toLowerCase() : num(a) === num(b);
-          case '<>': case '!=': return typeof a === 'string' || typeof b === 'string' ? text(a).toLowerCase() !== text(b).toLowerCase() : num(a) !== num(b);
+          case '=': case '==': return same(a, b);
+          case '<>': case '!=': return !same(a, b);
           case '<': return num(a) < num(b); case '>': return num(a) > num(b); case '<=': return num(a) <= num(b); case '>=': return num(a) >= num(b);
         }
       }
@@ -120,17 +148,17 @@ function tree(src) { if (!cache.has(src)) { let t = null; try { t = parse(src); 
 /* ---------------------------------------------------------------- working the app out */
 /** Every value in the app, from what is typed in (vals: name -> value; rows: items name -> rows) and its formulas. */
 export function compute(app, vals, rows) {
-  const scope = {};
+  const scope = {}, comma = commaLang(app.lang);
   for (const b of app.blocks) {
-    if (INPUTS.includes(b.kind)) scope[b.name] = vals[b.name] ?? def(b);
+    if (INPUTS.includes(b.kind)) scope[b.name] = vals[b.name] === undefined ? def(b) : b.kind === 'number' ? readNumber(vals[b.name], comma) : b.kind === 'slider' ? num(vals[b.name]) : vals[b.name];
     if (b.kind === 'items') { scope[b.name] = { rows: rows[b.name] ?? b.rows ?? [] }; }
   }
   /* each row's formula columns, then each column as a list (items.total) */
   const itemCols = b => {
     const out = (rows[b.name] ?? b.rows ?? []).map(r => {
       const rs = { ...flatScope(scope) };
-      for (const c of b.cols) if (c.kind !== 'formula') rs[c.name] = c.kind === 'number' ? num(r[c.name] ?? '') : r[c.name] ?? '';
-      for (let pass = 0; pass < 3; pass++) for (const c of b.cols) if (c.kind === 'formula') { const t = tree(c.formula); rs[c.name] = t ? evaluate(t, rs) : ERR; }
+      for (const c of b.cols) if (c.kind !== 'formula') rs[c.name] = c.kind === 'number' ? readNumber(r[c.name] ?? '', comma) : r[c.name] ?? '';
+      for (let pass = 0; pass < Math.max(3, b.cols.length); pass++) for (const c of b.cols) if (c.kind === 'formula') { const t = tree(c.formula); rs[c.name] = t ? evaluate(t, rs) : ERR; }
       return Object.fromEntries(b.cols.map(c => [c.name, rs[c.name]]));
     });
     return out;
@@ -139,7 +167,7 @@ export function compute(app, vals, rows) {
   const flatScope = sc => { const o = {}; for (const [k, v] of Object.entries(sc)) { if (v && typeof v === 'object' && 'rows' in v) { const it = app.blocks.find(b => b.name === k); if (it && v.done) for (const c of it.cols) o[`${k}.${c.name}`] = v.done.map(r => r[c.name]); o[`${k}.count`] = (v.done || v.rows).length; } else o[k] = v; } return o; };
   /* passes until nothing changes: formulas may be in any order */
   let last = '';
-  for (let pass = 0; pass < 8; pass++) {
+  for (let pass = 0; pass < 8 + calcs.length; pass++) {
     for (const b of app.blocks) if (b.kind === 'items') scope[b.name].done = itemCols(b);
     const fs = flatScope(scope);
     for (const b of calcs) { const t = tree(b.formula ?? ''); const v = t ? evaluate(t, fs) : ERR; if (b.name) { scope[b.name] = v; fs[b.name] = v; } }
@@ -160,8 +188,8 @@ export function show(v, fmt, app) {
   if (typeof v === 'boolean') return v ? '✓' : '—';
   if (typeof v !== 'number') { const n = Number(v); if (v === '' || isNaN(n) || fmt === 'text' || !fmt) return text(v); v = n; }
   const L = app.lang || undefined;
-  if (fmt === 'money') return `${app.currency ?? '$'}${v.toLocaleString(L, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  if (fmt === 'percent') return `${(v * 100).toLocaleString(L, { maximumFractionDigits: 1 })}%`;
+  if (fmt === 'money') { const r = round(Math.abs(v), 2, Math.round); return `${v < 0 && r ? '-' : ''}${app.currency ?? '$'}${r.toLocaleString(L, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`; }
+  if (fmt === 'percent') return `${tidy(v * 100).toLocaleString(L, { maximumFractionDigits: 2 })}%`;
   if (fmt === 'int') return Math.round(v).toLocaleString(L);
   return v.toLocaleString(L, { maximumFractionDigits: 4 });
 }

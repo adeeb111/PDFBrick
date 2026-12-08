@@ -27,8 +27,8 @@ const FMTS: [Fmt, () => string][] = [['', () => t('As typed')], ['number', () =>
 export function savedApps(): App[] { try { const l = JSON.parse(localStorage.getItem(KEY) ?? '[]'); return Array.isArray(l) ? (l as App[]).filter(a => a && Array.isArray(a.blocks)) : []; } catch { return []; } }
 function keep(a: App) {
   a.updated = Date.now();
-  const all = [a, ...savedApps().filter(x => x.id !== a.id)].slice(0, 100);
-  try { localStorage.setItem(KEY, JSON.stringify(all)); } catch { toast(t('This app is too big to keep (the logo, mostly). Pick a smaller logo.'), 'bad'); }
+  const all = [a, ...savedApps().filter(x => x.id !== a.id)];
+  try { localStorage.setItem(KEY, JSON.stringify(all)); } catch { toast(t('There is no room left to keep this app on this computer. Export it, use a smaller logo, or delete old apps.'), 'bad'); }
 }
 function forget(id: string) { try { localStorage.setItem(KEY, JSON.stringify(savedApps().filter(x => x.id !== id))); } catch { /* not kept */ } }
 

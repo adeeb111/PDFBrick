@@ -9107,7 +9107,6 @@
   "Show it in the app": "L’afficher dans l’application",
   "Shown as": "Affiché comme",
   "Slider": "Curseur",
-  "Some formulas use functions a web app does not have ({names}). They are marked in the app to change.": "Certaines formules utilisent des fonctions absentes d’une application web ({names}). Elles sont signalées dans l’application, à modifier.",
   "Something is not right near “{at}”": "Quelque chose ne va pas près de « {at} »",
   "Split a bill": "Partager l’addition",
   "Start from": "Partir de",
@@ -9118,7 +9117,6 @@
   "Tax": "Taxe",
   "Tax (%)": "Taxe (%)",
   "The app": "L’application",
-  "This app is too big to keep (the logo, mostly). Pick a smaller logo.": "Cette application est trop grosse pour être gardée (surtout le logo). Choisis un logo plus petit.",
   "Tick box": "Case à cocher",
   "Ticked to start with": "Cochée au départ",
   "Total with tip": "Total avec pourboire",
@@ -9364,5 +9362,7 @@
   "Make PDFBrick my documents app": "Faire de PDFBrick mon application de documents",
   "Microsoft, Windows, Word, Excel, PowerPoint and Office are trademarks of the Microsoft group of companies. They are named here only to say which files PDFBrick opens and saves. PDFBrick is not made, endorsed or sponsored by Microsoft.": "Microsoft, Windows, Word, Excel, PowerPoint et Office sont des marques du groupe de sociétés Microsoft. Elles ne sont citées ici que pour indiquer quels fichiers PDFBrick ouvre et enregistre. PDFBrick n’est ni créé, ni approuvé, ni parrainé par Microsoft.",
   "Not reached now: {names}. What was read from there before is kept.": "Inaccessible pour le moment : {names}. Ce qui y a été lu auparavant est conservé.",
-  "There is no room left to keep these notes on this computer. Save them as a PDF or pictures, or delete old ones.": "Il n’y a plus de place pour garder ces notes sur cet ordinateur. Enregistrez-les en PDF ou en images, ou supprimez-en d’anciennes."
+  "There is no room left to keep these notes on this computer. Save them as a PDF or pictures, or delete old ones.": "Il n’y a plus de place pour garder ces notes sur cet ordinateur. Enregistrez-les en PDF ou en images, ou supprimez-en d’anciennes.",
+  "There is no room left to keep this app on this computer. Export it, use a smaller logo, or delete old apps.": "Il n’y a plus de place pour garder cette application sur cet ordinateur. Exportez-la, utilisez un logo plus petit ou supprimez d’anciennes applications.",
+  "Some formulas use what a web app does not have ({names}). They show a mistake in the app until you change them.": "Certaines formules utilisent ce qu’une application web n’a pas ({names}). Elles affichent une erreur dans l’application tant que vous ne les modifiez pas."
 }
