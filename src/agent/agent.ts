@@ -148,6 +148,14 @@ export async function localModel(): Promise<boolean> {
   return !!tg && !tg.leaves && !notReady();
 }
 
+/** The model chosen in Settings ▸ Intelligence, when it is ready to use: its name, and whether text sent to it leaves
+ *  this PC (then the desktop app shows each text first, in its Send window). */
+export async function chosenModel(): Promise<{ name: string; model: string; leaves: boolean } | null> {
+  const { target, notReady, desktopApp } = await import('../ai/client');
+  const tg = target();
+  return tg && desktopApp() && !notReady() ? { name: tg.name, model: tg.model, leaves: tg.leaves } : null;
+}
+
 /** The model's flow, checked: a brick or setting that does not exist is sent back once with the reason, then given up. */
 export async function fromModel(text: string, ctx: Context, ask: (system: string, user: string, schema: object) => Promise<string | null>): Promise<Understood | null> {
   const schema = await flowSchema();

@@ -2183,7 +2183,7 @@ body.audience-page.black .stage { visibility: hidden; }
 .selpane .selrow .iconbtn { flex: none; width: 28px; min-width: 28px; height: 28px; padding: 0; display: grid; place-items: center; } .selpane .selrow .pitem { min-width: 0; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; padding: 6px 8px; }
 .selpane hr { border: 0; border-top: 1px solid var(--line); margin: 6px 0; } .selpane small { color: var(--text-2, #5B6270); } .selpane .hint { margin: 6px 8px; font-size: 12px; } .selpane select { font: inherit; } .selpane .selrow:has(select) { flex-wrap: wrap; padding: 2px 8px; } .selpane > .pitem { white-space: normal; text-align: start; }
 
-/* Intelligence (Settings) and the Writing Assistant (Edit) */
+/* Intelligence (Settings) */
 .aimodes { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
 .aimode { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
 .aimode[aria-checked="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
@@ -2197,23 +2197,7 @@ body.audience-page.black .stage { visibility: hidden; }
 .aimcp { margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--hover); font: 12px/1.5 "Noto Sans Mono", Consolas, monospace; overflow-x: auto; }
 .aiprev .aistats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .aiprev .aistats > div { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; } .aiprev .aistats small { display: block; color: var(--muted); font-size: 11.5px; }
 .aiprev .aisend { max-height: 40vh; overflow: auto; margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--hover); font: 12.5px/1.55 "Noto Sans Mono", Consolas, monospace; white-space: pre-wrap; } .aiprev .aikey { display: flex; align-items: center; gap: 8px; }
-.aipanel { position: fixed; inset-inline-end: 12px; top: 150px; bottom: 44px; width: min(360px, calc(100vw - 24px)); z-index: 40; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 28px rgba(16,24,40,.16); }
-.aipanel header { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); } .aipanel h2 { margin: 0; font-size: 15px; font-weight: 700; }
-.aichip { margin-inline-start: auto; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-2); border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.aichip i { width: 7px; height: 7px; border-radius: 50%; background: var(--field-line); flex: none; } .aichip i.on, .aichip i.local { background: var(--good); }
-.aipanel .iconbtn svg, .aiacts svg, .aioff svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.aibody { padding: 12px; display: flex; flex-direction: column; gap: 10px; overflow: auto; min-height: 0; }
-.aiacts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-.aiacts button { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); font-size: 13px; text-align: start; }
-.aiacts button:disabled { opacity: .45; } @media (hover: hover) { .aiacts button:not(:disabled):hover { background: var(--hover); } }
-.aibody label.lbl { display: flex; flex-direction: column; gap: 4px; font-size: 12px; } .aibody textarea { resize: vertical; }
-.aiout { border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 10px; } .aiout .row { display: flex; gap: 6px; align-items: center; }
-.aitext { font-size: 13.5px; line-height: 1.55; white-space: pre-wrap; max-height: 40vh; overflow: auto; } .aierr { color: var(--bad); margin: 0; font-size: 13px; }
-.aioff { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 28px; text-align: center; } .aioff svg { width: 28px; height: 28px; } .aioff h3 { margin: 0; font-size: 16px; } .aioff p { margin: 0; color: var(--muted); font-size: 13.5px; } .aioff small { color: var(--muted); }
-.aiconn input, .aiconn select, .aibody select, .aibody textarea { height: 34px; box-sizing: border-box; border: 1px solid var(--field-line); border-radius: 8px; padding: 0 10px; background: var(--surface); color: var(--text); font: inherit; font-size: 13px; }
-.aibody textarea { height: auto; padding: 6px 10px; }
-.aipanel h2 { white-space: nowrap; } .aichip { max-width: 150px; display: block; } .aichip i { display: inline-block; margin-inline-end: 6px; vertical-align: 1px; }
-.aiout .row { flex-wrap: wrap; } .aiout .row button { white-space: nowrap; }
+.aiconn input, .aiconn select { height: 34px; box-sizing: border-box; border: 1px solid var(--field-line); border-radius: 8px; padding: 0 10px; background: var(--surface); color: var(--text); font: inherit; font-size: 13px; }
 
 /* (a report's level classes are not the small grey .note of the page) */
 .verdict.note, .finding.note { font-size: inherit; color: inherit; } .verdict.note { padding: 16px 18px; } .finding.note { padding: 8px 0; }
@@ -3284,7 +3268,7 @@ img.devico, img.myic { object-fit: contain; }
 @media (min-width: 1100px) { body.asking .app { margin-inline-end: min(400px, 100vw); } }
 .askpanel header { display: flex; align-items: center; gap: 4px; padding: 10px 10px 10px 16px; border-bottom: 1px solid var(--line); background: var(--surface); }
 .askpanel header h2 { margin: 0; font-size: 14px; font-weight: 600; white-space: nowrap; }
-.askwhere { flex: 1; min-width: 0; margin-inline-start: 6px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.askwhere { flex: 0 1 auto; min-width: 0; max-width: 34%; margin-inline: 6px auto; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .askpanel .iconbtn { width: 30px; height: 30px; display: inline-grid; place-items: center; border-radius: 8px; }
 .askpanel .iconbtn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .askpanel .iconbtn.primary { background: var(--text); color: var(--bg); border: 0; }
@@ -3348,7 +3332,30 @@ img.devico, img.myic { object-fit: contain; }
    readers), so none is pushed out of reach */
 body.asking .readbar .rbtn > span:not(.rside) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 body.asking .readbar .rsearch { min-width: 0; flex: 0 1 200px; }
-.asktitle { display: flex; flex-direction: column; line-height: 1.2; } .asktitle small { color: var(--muted); font-size: 11px; }
+.asktitle { flex: 1 1 auto; display: flex; flex-direction: column; align-items: flex-start; line-height: 1.2; min-width: 0; }
+.askmodel { max-width: 100%; }
+/* the line under the title is the model switch: a dot says where answers come from (hollow: offline; filled: a model) */
+.askmodel { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 5px; max-width: 220px; margin-inline-start: -5px; padding: 1px 5px; border-radius: 6px; color: var(--muted); font-size: 11px; cursor: pointer; transition: transform 160ms cubic-bezier(.23, 1, .32, 1); }
+.askmodel span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.askmodel i { width: 6px; height: 6px; flex: none; border-radius: 50%; border: 1.5px solid currentColor; box-sizing: border-box; }
+.askmodel.on i { background: var(--text); border-color: var(--text); } .askmodel.on { color: var(--text-2, var(--text)); }
+.askmodel svg { width: 12px; height: 12px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.askmodel:active { transform: scale(.97); } .askmodel:focus-visible { outline: 2px solid var(--ink); }
+@media (hover: hover) { .askmodel:hover { background: var(--hover); } }
+.askmenu { position: absolute; inset-inline: 10px; top: 54px; z-index: 2; display: flex; flex-direction: column; padding: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 24px rgb(0 0 0 / .12); transform-origin: top left; animation: askmenu 160ms cubic-bezier(.23, 1, .32, 1); }
+@keyframes askmenu { from { opacity: 0; transform: scale(.97); } }
+@media (prefers-reduced-motion: reduce) { .askmenu { animation: none; } }
+.askopt { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+.askopt > svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; color: var(--muted); }
+.askopt span { flex: 1; min-width: 0; display: flex; flex-direction: column; } .askopt b { font-size: 13px; font-weight: 600; } .askopt small { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.askopt .askcheck { visibility: hidden; color: var(--text); } .askopt[aria-checked="true"] .askcheck { visibility: visible; }
+.askopt:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; } @media (hover: hover) { .askopt:hover { background: var(--hover); } }
+.askset { border-top: 1px solid var(--line); border-radius: 0 0 8px 8px; margin-top: 4px; }
+/* writing in Edit: the actions as chips with icons, two to a row */
+.suggwrite { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.suggwrite .sugg-item { display: flex; align-items: center; gap: 8px; }
+.suggwrite .sugg-item svg { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; color: var(--muted); }
+.askwritten { white-space: normal; max-height: 50vh; overflow: auto; margin-top: 2px; }
 .chathits { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .chathit { display: flex; gap: 8px; align-items: baseline; width: 100%; text-align: start; padding: 6px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; transition: transform 160ms cubic-bezier(.23, 1, .32, 1), background-color 150ms ease; }
 @media (hover: hover) { .chathit:hover { background: var(--hover); } }
@@ -3387,3 +3394,39 @@ body.asking .readbar .rsearch { min-width: 0; flex: 0 1 200px; }
 .askcmp-row b, .askcmp-changes b { font-variant-numeric: tabular-nums; font-size: 13px; }
 .askcmp-changes { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .askcmp-changes li { display: grid; grid-template-columns: minmax(70px, 30%) 1fr auto; gap: 8px; align-items: center; font-size: 12px; }
+
+/* Ask settings: a sheet over the chat, under the header (model, files, learning) */
+.asksheet { position: absolute; inset-inline: 0; bottom: 0; z-index: 3; overflow-y: auto; padding: 4px 16px 20px; background: var(--bg); animation: asksheet 200ms cubic-bezier(.23, 1, .32, 1); }
+@keyframes asksheet { from { opacity: 0; transform: translateY(-6px); } }
+@media (prefers-reduced-motion: reduce) { .asksheet { animation: none; } }
+.askshead { display: flex; align-items: center; justify-content: space-between; padding: 8px 0 4px; }
+.askshead h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.asksheet section { display: flex; flex-direction: column; gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.asksheet section:last-child { border-bottom: 0; }
+.asksheet h4 { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.asksheet section > .secondary { align-self: flex-start; }
+.askopts { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 10px; padding: 2px; background: var(--surface); }
+.askrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; }
+.asksegs { display: inline-flex; padding: 2px; gap: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.asksegs button { all: unset; box-sizing: border-box; min-width: 40px; padding: 3px 9px; border-radius: 6px; font-size: 12px; text-align: center; cursor: pointer; font-variant-numeric: tabular-nums; color: var(--muted); transition: transform 160ms cubic-bezier(.23, 1, .32, 1); }
+.asksegs button[aria-pressed="true"] { background: var(--text); color: var(--bg); }
+.asksegs button:active { transform: scale(.97); } .asksegs button:focus-visible { outline: 2px solid var(--ink); }
+@media (hover: hover) { .asksegs button:not([aria-pressed="true"]):hover { background: var(--hover); color: var(--text); } }
+.asklbl { margin: 4px 0 0; font-size: 12px; font-weight: 600; } .askline { margin: 0; font-size: 13px; color: var(--muted); }
+.askline .linkbtn { border: 0; background: none; padding: 0; font: inherit; color: var(--accent-text); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.askfolders { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.askfolders label { display: flex; align-items: center; gap: 8px; cursor: pointer; } .askfolders label span { overflow-wrap: anywhere; }
+.askfixed { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.askfixed svg { width: 14px; height: 14px; flex: none; margin-inline: 1px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.asklearn { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+.askcounts { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.askcounts li { display: flex; flex-direction: column; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; font-size: 11px; color: var(--muted); }
+.askcounts b { font-size: 16px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+.askbudget { display: flex; align-items: center; gap: 8px; } .askbudget .membar { flex: 1; width: auto; } .askbudget small { font-size: 12px; color: var(--muted); }
+/* "Not right": the correction box under an answer */
+.askfix { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.askfix small { font-size: 12px; color: var(--muted); } .askfix div { display: flex; gap: 6px; }
+.askfix input { flex: 1; min-width: 0; height: 30px; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--field-line); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; font-size: 13px; }
+.chatpin[aria-pressed="true"] { color: var(--text); background: var(--hover); }
+.asklearned { display: flex !important; align-items: flex-start; gap: 6px; }
+.asklearned svg { width: 13px; height: 13px; flex: none; margin-top: 2px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }

@@ -100,6 +100,8 @@ export function tokens(text: string): Token[] {
     for (const v of VOCAB) {
       if (Math.abs(v.length - p.length) > limit || v.length <= 4) continue;
       const dd = distance(p, v);
+      /* (a tie goes to the word with the same first letter; never past the limit, which bestD starts one above) */
+      if (dd > limit) continue;
       if (dd < bestD || (dd === bestD && v[0] === p[0] && best[0] !== p[0])) { best = v; bestD = dd; }
     }
     out.push(best ? { said, word: best, fixed: true } : { said, word: p, fixed: false });
