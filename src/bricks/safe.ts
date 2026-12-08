@@ -22,8 +22,10 @@ export interface Disk {
   remove(path: string): Promise<void>;
   exists(path: string): Promise<boolean>;
   mkdir(path: string): Promise<void>;
-  /** True for a symlink or junction. */
+  /** True for a symlink or junction. Fails when the file cannot be looked at (then it is not used). */
   isLink(path: string): Promise<boolean>;
+  /** A file's size without reading it, where the disk can tell. */
+  size?(path: string): Promise<number>;
 }
 
 export const RUNS = '.pdfbrick-run', MARKER = 'COMMIT', PROCESSING = 'Processing', DONE = 'Done', REVIEW = 'Review', ALIVE = '.alive';

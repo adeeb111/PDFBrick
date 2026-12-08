@@ -77,6 +77,13 @@ export async function runFlow(flow: Flow, input: Item[], ctx: BrickCtx, modules:
         finally { ctx.reject = undefined; }
         for (const x of rejected) review.push({ files: origin(x.it), why: `${label}: ${x.why}` });
         if (s.mustPass && rejected.length) throw new StopRun(`${label}: ${rejected[0].why}`, i);
+        /* what was made from a rejected file goes with it: an output made only from rejected files is dropped, and one
+           made from others too (a merge that left the broken file out) no longer names the rejected file as a source.
+           Matched by the files they came from, not by object: a brick that returns a copy is caught as well */
+        if (rejected.length) {
+          const bad = new Set(rejected.flatMap(x => origin(x.it)));
+          out = out.filter(o => !rejected.some(x => x.it === o) && origin(o).some(f => !bad.has(f))).map(o => (origin(o).some(f => bad.has(f)) ? { ...o, sources: o.sources.filter(src => !bad.has(src.file)) } : o));
+        }
         const at = basket.indexOf(g[0]);
         basket = [...basket.slice(0, at).filter(x => !g.includes(x)), ...out, ...basket.slice(at).filter(x => !g.includes(x))];
       }

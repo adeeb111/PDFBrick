@@ -21,5 +21,6 @@ export function appDisk(): Disk & { files(dir: string): Promise<string[]> } {
     exists: p => op<boolean>('exists', p),
     mkdir: async p => { await op('mkdir', p); },
     isLink: p => op<boolean>('isLink', p),
+    size: p => op<number>('size', p),
   };
 }

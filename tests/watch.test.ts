@@ -22,7 +22,16 @@ vi.mock('@tauri-apps/api/core', () => ({
         case 'isLink': return false;
         case 'mkdir': dirs.add(p); return true;
         case 'remove': if (files.has(p)) files.delete(p); else if (!kids(p).length) dirs.delete(p); else throw new Error('not empty'); return true;
-        case 'rename': if (!files.has(p) || files.has(x.to!)) throw new Error('cannot'); files.set(x.to!, files.get(p)!); files.delete(p); return true;
+        case 'rename': {
+          const to = x.to!;
+          if (files.has(to) || dirs.has(to)) throw new Error('cannot');
+          if (files.has(p)) { files.set(to, files.get(p)!); files.delete(p); return true; }
+          /* a folder: it and everything in it (as the real disks do, in one step) */
+          if (!dirs.has(p)) throw new Error('cannot');
+          for (const [k, v] of [...files]) if (k.startsWith(`${p}/`)) { files.set(to + k.slice(p.length), v); files.delete(k); }
+          for (const k of [...dirs]) if (k === p || k.startsWith(`${p}/`)) { dirs.add(to + k.slice(p.length)); dirs.delete(k); }
+          return true;
+        }
       }
     }
     throw new Error(cmd);
