@@ -36,7 +36,7 @@ The table above is how `60dc834` behaved. "App" below means checked in a built a
 | ID | What changed | Checked |
 |---|---|---|
 | W01 | pdf-lib stops for the window after every 1,500 objects, not every 100 (50 when saving): `core/pdf-lib-limits.ts` | Tests. Opening times not measured again yet |
-| W02 | Answers that need shaping or several fonts are drawn into the field with their fonts: `forms/draw-shaped.ts`. Passwords, one-letter-a-box fields and turned boxes are still left to the reader, and said | Tests. Not yet seen in PDFBrick or Acrobat |
+| W02 | Answers that need shaping or several fonts are drawn into the field with their fonts: `forms/draw-shaped.ts`. Passwords, one-letter-a-box fields and turned boxes are still drawn by the PDF reader, and PDFBrick says so | Tests. Not yet seen in PDFBrick or Acrobat |
 | W04 | A run closes its window, waits for WebView2, then removes its folder. The next run clears what an ended run left, 1.0's included | App: 9 of 10 runs left nothing. For the tenth, WebView2 is now ended after 2 s: code |
 | W05, W06 | "Shrink pictures" counts only pictures Compress can shrink. Attached files are only those a file description leads to | Tests |
 | W07 | The MCP server's runs end with it (a Windows job object) | App: force-ended, the run stopped and wrote nothing |
@@ -45,8 +45,8 @@ The table above is how `60dc834` behaved. "App" below means checked in a built a
 | W10 | Uninstalling (not updating) removes the AI addresses and AI keys | Code |
 | W11 to W13 | Unsaved drawings show in the status bar; a change that puts the saved drawing back is clean; results follow the file shown | Tests (W12, W13), code (W11) |
 | W14 | What the command line says leaves out Undo, and "Made a copy" comes only once the file is written. The MCP text for `confirm` says what it does | App |
-| W16 | The step is in the handover | |
-| W17 | Left for the release | |
+| W16 | The step is in the handover | Nothing to run: a written step |
+| W17 | Left for the release | Not yet |
 | W18, new | Opening Edit within a frame of scrolling could label page 1 as the last page, so text could go onto the wrong page. A view that has been left no longer sets the page | Tests |
 
 Findings PB-NEW-014 to 023 came from a separate source review. For 014 to 019 only the one-line summaries were at hand.

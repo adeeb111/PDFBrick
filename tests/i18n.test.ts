@@ -10,6 +10,12 @@ const ROOT = join(__dirname, '..');
 const strings: string[] = JSON.parse(readFileSync(join(ROOT, OUT), 'utf8'));
 
 describe('strings.json', () => {
+  it('has one form in each plural slot, not two joined by a bar', () => {
+    for (const l of ['fr', 'es', 'ar', 'bn', 'zh']) {
+      const d = JSON.parse(readFileSync(`src/i18n/${l}.json`, 'utf8')) as Record<string, string | Record<string, string>>;
+      expect(Object.entries(d).filter(([, v]) => typeof v === 'object' && Object.values(v).some(x => x.includes('|'))).map(([k]) => k), l).toEqual([]);
+    }
+  });
   it('is current (run npm run i18n after changing text given to t() or tn())', () => {
     expect(collect(ROOT).strings).toEqual(strings);
   }, 60_000); /* reads every source file with the TypeScript parser */

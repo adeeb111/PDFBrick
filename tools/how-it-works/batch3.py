@@ -410,7 +410,7 @@ card('photo-details', 'Photo details', 'What does a photo say about itself?',
 
 # ================================================================ web pages and values from many files
 card('web-studio', 'Web Studio', 'How do you change a web page without breaking its code?',
-  convert('page', 'only what\nyou changed', 'page', 'your .html', 'edited by sight or as code', 'same file, small change', 'doc', 'doc'), 'Untouched parts are written back exactly as they were.',
+  convert('page', 'only what\nyou changed', 'page', 'your .html', 'by sight or as code', 'same file, small change', 'doc', 'doc'), 'Untouched parts are written back exactly as they were.',
   ['Open or\npick a template', 'Edit by\nsight or code', 'Check phone\nand tablet', 'Save'], ['src/web/studio.ts', 'src/web/source.ts', 'edit/web-studio.ts'], 'Scripts in the page never run here.',
   [('check', 'Scripts, frames and handlers stay out of the editor and are put back as they were.'), ('undo', 'Undo takes back each change while the page is open.')],
   [('"Could not be opened"', 'A page made of frames has no body to edit.'), ('A picture is blank', 'Pictures from the internet are not loaded. Add it with Picture.')],

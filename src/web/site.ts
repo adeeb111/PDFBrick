@@ -57,7 +57,7 @@ export function titleOf(html: string, rel: string) {
 const escHtml = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 
 /** A new page from a layout: the site's style sheet linked, the sections in order. */
-export function pageFrom(layout: string, title: string, siteName: string, t: (s: string) => string, lang = 'en'): string {
+export function pageFrom(layout: string, title: string, siteName: string, t: (s: string) => string, lang = 'en', contact = true): string {
   const l = LAYOUTS(t).find(x => x.id === layout) ?? LAYOUTS(t)[0];
   const all = new Map(sections(t, escHtml(siteName)).map(s => [s.id, s.html]));
   /* every page has one main heading: without the big opening, its first heading is the main one */
@@ -67,6 +67,10 @@ export function pageFrom(layout: string, title: string, siteName: string, t: (s:
     /* (a section heading that only says the page's name again goes) */
     body = body.replace(new RegExp(`<h2>${escHtml(title).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}</h2>`), '');
   }
+  /* the opening's buttons go only where there is something: the contact page (`contact`), the features further down */
+  if (!contact) body = body.replace(/<a class="site-button" href="contact\.html">[^<]*<\/a>/g, '');
+  if (!/id="more"/.test(body)) body = body.replace(/<a class="site-button quiet" href="#more">[^<]*<\/a>/g, '');
+  body = body.replace(/<div class="site-actions"><\/div>/g, '');
   return `<!DOCTYPE html>
 <html lang="${lang}">
 <head>
@@ -90,7 +94,7 @@ export function newSite(name: string, layouts: string[], t: (s: string) => strin
   for (const id of layouts) {
     const l = L.find(x => x.id === id); if (!l) continue;
     let file = l.file; for (let n = 2; s.files.has(file); n++) file = l.file.replace(/\.html$/, `-${n}.html`);
-    put(s, file, pageFrom(id, l.title, name, t, lang));
+    put(s, file, pageFrom(id, l.title, name, t, lang, layouts.includes('contact')));
   }
   syncMenus(s);
   return s;
@@ -185,11 +189,12 @@ export async function readSite(dir: string): Promise<{ site: Site; left: number 
   return { site: s, left };
 }
 
-/** The files about to be saved that the folder has otherwise than this site last saw them: changed by another program,
- *  or there without having been read here. */
+/** The files about to be saved that the folder has otherwise than this site last saw them: changed or deleted by another
+ *  program, or there without having been read here. */
 export async function changedOutside(s: Site): Promise<string[]> {
   const seen = new Map([...s.disk ?? []].map(([k, v]) => [k.toLowerCase(), v])), mine = new Set([...s.changed].filter(k => s.files.has(k)).map(k => k.toLowerCase()));
-  return (await listing(s.dir!)).filter(f => mine.has(f.path.toLowerCase()) && seen.get(f.path.toLowerCase()) !== stamp(f)).map(f => f.path);
+  const there = await listing(s.dir!), now = new Set(there.map(f => f.path.toLowerCase()));
+  return [...there.filter(f => mine.has(f.path.toLowerCase()) && seen.get(f.path.toLowerCase()) !== stamp(f)).map(f => f.path), ...[...s.changed].filter(k => s.files.has(k) && seen.has(k.toLowerCase()) && !now.has(k.toLowerCase()))];
 }
 
 /** Writes what changed into the site's folder: every file beside its place first, then all put in place together, so a
@@ -301,7 +306,7 @@ export function preview(s: Site, rel: string, title: string, words: { missing: (
       const link = (e.target as Element | null)?.closest?.('a[href], area[href]'); if (!link) return;
       e.preventDefault();
       const to = follow(s, now, link.getAttribute('href') ?? '');
-      if ('out' in to) { if (/^(https?:|\/\/)/i.test(to.out)) w.open(to.out.replace(/^\/\//, 'https://'), '_blank', 'noopener'); return; }
+      if ('out' in to) { if (/^(https?:|\/\/)/i.test(to.out)) w.open(to.out.replace(/^\/\//, 'https://'), '_blank', 'noopener'); else if (/^(mailto|tel|sms):/i.test(to.out)) w.location.href = to.out; return; }
       if ('missing' in to) { f.srcdoc = `<body style="font:16px system-ui;padding:48px"><p>${escHtml(words.missing(to.missing))}</p><p><a href="${escHtml(now.split('/').pop()!)}">${escHtml(words.back)}</a></p>`; place = ''; lost = true; return; }
       if (to.page === now && !lost) jump(to.hash); else show(to.page, to.hash);
     }, true);

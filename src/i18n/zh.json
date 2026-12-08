@@ -6778,7 +6778,7 @@
   "A button or link with no words: say what it does": "按钮或链接没有文字：写明它的作用",
   "A form and how to reach you": "表单和联系方式",
   "A header and a footer": "页眉和页脚",
-  "A picture without a description for people who cannot see it (Settings ▸ Alternative text)": "图片缺少给看不到的人的描述（设置 ▸ 替代文字）",
+  "A picture without a description for people who cannot see it (Settings ▸ Picture description)": "图片缺少给看不到的人的描述（设置 ▸ 图片说明）",
   "A question people ask": "人们常问的问题",
   "A short, plain answer.": "简短明了的回答。",
   "About": "关于",
@@ -8356,11 +8356,15 @@
   "Print Studio is opening…": "打印工作室正在打开…",
   "The screenshot could not be taken: {reason}": "无法截屏:{reason}",
   "{n} page that could not be read|{n} pages that could not be read": {
-    "other": "{n} 页无法读取|{n} 页无法读取"
+    "other": "{n} 页无法读取"
   },
   "Tables (their text came in)": "表格（其文字已导入）",
   "Fonts, sizes and colours": "字体、字号和颜色",
   "Formulas (their results came in), formatting and charts": "公式（其结果已导入）、格式和图表",
   "the picture is too large ({w} × {h} pixels)": "图片太大（{w} × {h} 像素）",
-  "read \"{text}\" as {value}: one of its brackets is missing": "将“{text}”读作 {value}：缺少一个括号"
+  "read \"{text}\" as {value}: one of its brackets is missing": "将“{text}”读作 {value}：缺少一个括号",
+  "{n} link goes nowhere yet: give it an address (Settings ▸ Link to)|{n} links go nowhere yet: give each an address (Settings ▸ Link to)": {
+    "other": "{n} 个链接还没有指向任何地方：请填写地址（设置 ▸ 链接到）"
+  },
+  "This form sends nothing yet: its action needs the address that receives the answers": "此表单还不会发送任何内容：其 action 需要填写接收答案的地址"
 }

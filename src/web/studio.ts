@@ -338,6 +338,8 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
   startWatching();
   /* a site's page shows with the site's style sheet and pictures from the start */
   if (site) { sheetsCss(); fixFrame(); paintFiles(); }
+  /* 60 MB may be added, beside what the site has itself */
+  const most = assets.bytes + 60_000_000;
   async function addAssets(folder = false) {
     if (folder) { const got = await pickFolder(); if (!got.length) return; }
     else {
@@ -345,7 +347,7 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
       let files: { name: string; bytes: Uint8Array; path?: string }[] | null = await native.pickNative(true);
       if (files === null) files = await (await import('../app/actions')).pickFiles('', true);
       if (!files?.length) return;
-      for (const f of files) { if (assets.bytes + f.bytes.length > 60_000_000) { toast(t('That is more than 60 MB of files: the rest were left out.'), 'bad'); break; } assets.add(f); }
+      for (const f of files) { if (assets.bytes + f.bytes.length > most) { toast(t('That is more than 60 MB of files: the rest were left out.'), 'bad'); break; } assets.add(f); }
     }
     sheetsCss(); fixFrame(); paintFiles();
     const left = wantedNow().filter(p => !assets.find(p)).length;
@@ -388,7 +390,7 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
           const these = wantedNow().filter(p => !assets.find(p)).map(pick).filter((x): x is { f: File; rel: string } => !!x && !took.includes(x.f));
           if (!these.length) break;
           for (const { f, rel } of these) {
-            if (assets.bytes + f.size > 60_000_000) { toast(t('That is more than 60 MB of files: the rest were left out.'), 'bad'); done(took); return; }
+            if (assets.bytes + f.size > most) { toast(t('That is more than 60 MB of files: the rest were left out.'), 'bad'); done(took); return; }
             assets.add({ name: f.name, path: rel, bytes: new Uint8Array(await f.arrayBuffer()) }); took.push(f);
           }
         }
@@ -526,7 +528,7 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
       if (!title) return;
       try { commit(); } catch { return; }
       const rel = S!.fileName(site, title);
-      S!.put(site, rel, S!.pageFrom(layout, title, site.name, t, lang));
+      S!.put(site, rel, S!.pageFrom(layout, title, site.name, t, lang, site.files.has('contact.html')));
       S!.syncMenus(site);
       await reopen(rel);
     };
@@ -885,12 +887,14 @@ function checkWords(f: Finding): string {
     case 'motion-in': return t('Movement that starts slowly ({sel}): starting fast feels more responsive', v);
     case 'motion-zero': return t('Something grows from nothing ({sel}): start from 95% and faded', v);
     case 'motion-reduce': return t('Movement keeps going for people who ask their computer for less: add a reduced motion rule');
-    case 'alt': return t('A picture without a description for people who cannot see it (Settings ▸ Alternative text)');
+    case 'alt': return t('A picture without a description for people who cannot see it (Settings ▸ Picture description)');
     case 'name': return t('A button or link with no words: say what it does');
     case 'off': return t('{px} px of this are cut off at the left edge of the screen', v);
     case 'wide': return t('The page is {px} px wider than the screen: it scrolls sideways', v);
     case 'h1': return Number(v.n) ? t('{n} main headings: one per page is clearer', v) : t('No main heading: one big heading says what the page is');
     case 'levels': return t('Headings skip a level ({from} then {to})', v);
+    case 'nowhere': return tn(Number(v?.n), '{n} link goes nowhere yet: give it an address (Settings ▸ Link to)', '{n} links go nowhere yet: give each an address (Settings ▸ Link to)');
+    case 'form': return t('This form sends nothing yet: its action needs the address that receives the answers');
     case 'focus': return t('The keyboard focus is hidden ({sel}): people using a keyboard lose their place', v);
   }
 }

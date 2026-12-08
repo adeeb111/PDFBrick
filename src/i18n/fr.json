@@ -7682,7 +7682,7 @@
   "A button or link with no words: say what it does": "Un bouton ou un lien sans mots : dites ce qu'il fait",
   "A form and how to reach you": "Un formulaire et comment vous joindre",
   "A header and a footer": "Un en-tête et un pied de page",
-  "A picture without a description for people who cannot see it (Settings ▸ Alternative text)": "Une image sans description pour les personnes qui ne la voient pas (Réglages ▸ Texte alternatif)",
+  "A picture without a description for people who cannot see it (Settings ▸ Picture description)": "Une image sans description pour les personnes qui ne la voient pas (Réglages ▸ Description de l’image)",
   "A question people ask": "Une question qu'on vous pose",
   "A short, plain answer.": "Une réponse courte et simple.",
   "About": "À propos",
@@ -9462,13 +9462,19 @@
   "Print Studio is opening…": "Studio Impression s’ouvre…",
   "The screenshot could not be taken: {reason}": "La capture d’écran n’a pas pu être prise : {reason}",
   "{n} page that could not be read|{n} pages that could not be read": {
-    "one": "{n} page qui n’a pas pu être lue|{n} pages qui n’ont pas pu être lues",
-    "many": "{n} page qui n’a pas pu être lue|{n} pages qui n’ont pas pu être lues",
-    "other": "{n} page qui n’a pas pu être lue|{n} pages qui n’ont pas pu être lues"
+    "one": "{n} page qui n’a pas pu être lue",
+    "many": "{n} pages qui n’ont pas pu être lues",
+    "other": "{n} pages qui n’ont pas pu être lues"
   },
   "Tables (their text came in)": "Les tableaux (leur texte est repris)",
   "Fonts, sizes and colours": "Les polices, tailles et couleurs",
   "Formulas (their results came in), formatting and charts": "Les formules (leurs résultats sont repris), la mise en forme et les graphiques",
   "the picture is too large ({w} × {h} pixels)": "l’image est trop grande ({w} × {h} pixels)",
-  "read \"{text}\" as {value}: one of its brackets is missing": "« {text} » lu comme {value} : il manque une de ses parenthèses"
+  "read \"{text}\" as {value}: one of its brackets is missing": "« {text} » lu comme {value} : il manque une de ses parenthèses",
+  "{n} link goes nowhere yet: give it an address (Settings ▸ Link to)|{n} links go nowhere yet: give each an address (Settings ▸ Link to)": {
+    "one": "{n} lien ne mène encore nulle part : donnez-lui une adresse (Réglages ▸ Lien vers)",
+    "many": "{n} liens ne mènent encore nulle part : donnez une adresse à chacun (Réglages ▸ Lien vers)",
+    "other": "{n} liens ne mènent encore nulle part : donnez une adresse à chacun (Réglages ▸ Lien vers)"
+  },
+  "This form sends nothing yet: its action needs the address that receives the answers": "Ce formulaire n’envoie encore rien : son action doit contenir l’adresse qui reçoit les réponses"
 }

@@ -9038,7 +9038,7 @@
   "A button or link with no words: say what it does": "زر أو رابط بلا كلمات: قل ما يفعله",
   "A form and how to reach you": "نموذج وطريقة الوصول إليك",
   "A header and a footer": "رأس وتذييل",
-  "A picture without a description for people who cannot see it (Settings ▸ Alternative text)": "صورة بلا وصف لمن لا يستطيع رؤيتها (الإعدادات ▸ النص البديل)",
+  "A picture without a description for people who cannot see it (Settings ▸ Picture description)": "صورة بلا وصف لمن لا يستطيع رؤيتها (الإعدادات ▸ وصف الصورة)",
   "A question people ask": "سؤال يطرحه الناس",
   "A short, plain answer.": "إجابة قصيرة وواضحة.",
   "About": "من نحن",
@@ -11121,16 +11121,25 @@
   "Print Studio is opening…": "يجري فتح استوديو الطباعة…",
   "The screenshot could not be taken: {reason}": "تعذر التقاط لقطة الشاشة: {reason}",
   "{n} page that could not be read|{n} pages that could not be read": {
-    "zero": "صفحة واحدة ({n}) تعذّرت قراءتها|{n} من الصفحات تعذّرت قراءتها",
-    "one": "صفحة واحدة ({n}) تعذّرت قراءتها|{n} من الصفحات تعذّرت قراءتها",
-    "two": "صفحة واحدة ({n}) تعذّرت قراءتها|{n} من الصفحات تعذّرت قراءتها",
-    "few": "صفحة واحدة ({n}) تعذّرت قراءتها|{n} من الصفحات تعذّرت قراءتها",
-    "many": "صفحة واحدة ({n}) تعذّرت قراءتها|{n} من الصفحات تعذّرت قراءتها",
-    "other": "صفحة واحدة ({n}) تعذّرت قراءتها|{n} من الصفحات تعذّرت قراءتها"
+    "zero": "{n} صفحة تعذّرت قراءتها",
+    "one": "صفحة واحدة تعذّرت قراءتها",
+    "two": "صفحتان تعذّرت قراءتهما",
+    "few": "{n} صفحات تعذّرت قراءتها",
+    "many": "{n} صفحة تعذّرت قراءتها",
+    "other": "{n} صفحة تعذّرت قراءتها"
   },
   "Tables (their text came in)": "الجداول (أُدرج نصها)",
   "Fonts, sizes and colours": "الخطوط والأحجام والألوان",
   "Formulas (their results came in), formatting and charts": "الصيغ (أُدرجت نتائجها) والتنسيق والمخططات",
   "the picture is too large ({w} × {h} pixels)": "الصورة كبيرة جدًا ({w} × {h} بكسل)",
-  "read \"{text}\" as {value}: one of its brackets is missing": "قُرئ «{text}» على أنه {value}: أحد قوسيه مفقود"
+  "read \"{text}\" as {value}: one of its brackets is missing": "قُرئ «{text}» على أنه {value}: أحد قوسيه مفقود",
+  "{n} link goes nowhere yet: give it an address (Settings ▸ Link to)|{n} links go nowhere yet: give each an address (Settings ▸ Link to)": {
+    "zero": "{n} رابطًا لا يؤدي إلى أي مكان بعد: أعطِ كلًا منها عنوانًا (الإعدادات ▸ رابط إلى)",
+    "one": "رابط واحد لا يؤدي إلى أي مكان بعد: أعطه عنوانًا (الإعدادات ▸ رابط إلى)",
+    "two": "رابطان لا يؤديان إلى أي مكان بعد: أعطِ كلًا منهما عنوانًا (الإعدادات ▸ رابط إلى)",
+    "few": "{n} روابط لا تؤدي إلى أي مكان بعد: أعطِ كلًا منها عنوانًا (الإعدادات ▸ رابط إلى)",
+    "many": "{n} رابطًا لا يؤدي إلى أي مكان بعد: أعطِ كلًا منها عنوانًا (الإعدادات ▸ رابط إلى)",
+    "other": "{n} رابطًا لا يؤدي إلى أي مكان بعد: أعطِ كلًا منها عنوانًا (الإعدادات ▸ رابط إلى)"
+  },
+  "This form sends nothing yet: its action needs the address that receives the answers": "هذا النموذج لا يرسل شيئًا بعد: يحتاج إجراؤه إلى العنوان الذي يستقبل الإجابات"
 }

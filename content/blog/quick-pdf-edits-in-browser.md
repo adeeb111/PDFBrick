@@ -1,5 +1,5 @@
 ---json
-{"title":"Quick PDF edits in your browser: where to start","headline":"One PDF. One small fix. Back to your day.","description":"Use PDFBrick Web for quick PDF jobs: reorder pages, combine files, fill a form or make photos into a PDF, without installing an app.","published":"2026-12-02","reviewed":"2026-12-02","version":"1.0.0","minutes":3,"tools":["organize","merge","fill-form","images-to-pdf"]}
+{"title":"Quick PDF edits in your browser: where to start","headline":"One PDF. One small fix. Back to your day.","description":"Use PDFBrick Web for quick PDF jobs: reorder pages, combine files, fill a form or make photos into a PDF, without installing an app.","published":"2026-12-02","reviewed":"2026-12-06","version":"1.0.0","minutes":3,"tools":["organize","merge","fill-form","images-to-pdf"]}
 ---
 # Quick PDF edits in your browser: where to start
 

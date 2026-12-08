@@ -11,7 +11,7 @@
   tools.sort((a, b) => rank(a) - rank(b));
   tools.unshift(...parts);
   const search = document.getElementById('tq'), none = document.querySelector('.hero-tools .none');
-  // on a phone the examples do not fit and were cut mid-word: just "Search 79 tools" there
+  // on a phone the examples do not fit and were cut mid-word: just "Search … tools" there
   const fullHint = search.placeholder, narrow = matchMedia('(max-width: 560px)');
   const hint = () => { search.placeholder = narrow.matches ? fullHint.replace(/:.*$/, '') : fullHint; };
   hint(); narrow.addEventListener('change', hint);
@@ -104,8 +104,3 @@
   addEventListener('keydown', e => { if (e.key === 'Escape') hide(); });
   addEventListener('scroll', hide, { passive: true });
 })();
-
-// the page keeps working without internet once it has been opened (the app under /app/ has its own worker). Browsers
-// allow a worker on https and on this computer (localhost) only; where one cannot start, the page simply needs the
-// internet, which it does anyway the first time, so a failure is noted in the console and nothing more.
-if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js', { scope: './' }).catch(e => console.warn('No offline copy of this page:', e));

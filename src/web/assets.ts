@@ -8,7 +8,8 @@ export const local = (url: string) => !!url.trim() && !/^(?:[a-z][a-z0-9+.-]*:|\
 /** A local path made plain: no ./, no query or anchor, forward slashes, lower case for matching. */
 export const plain = (url: string) => decode(url.trim().replace(/[?#].*$/, '')).replace(/\\/g, '/').replace(/^(\.\/)+/, '').toLowerCase();
 /** %20 read as a space; a lone % ("50%off.png", a folder "100% done") kept as it is. */
-function decode(s: string) { try { return decodeURIComponent(s); } catch { return s; } }
+/* (a / written as %2F is part of a name, not a folder) */
+function decode(s: string) { try { return decodeURIComponent(s.replace(/%2f/gi, '%252F')); } catch { return s; } }
 const base = (p: string) => p.split('/').pop() ?? p;
 /** A path relative to another file's folder ("../img/a.png" from "css/site.css" is "img/a.png"). */
 export function join(from: string, rel: string): string {
@@ -88,15 +89,28 @@ export function sheetNeeds(p: string, a: Assets, depth = 0): string[] {
   return cssNeeds(text, p).flatMap(q => /\.css$/i.test(q) ? [q, ...sheetNeeds(q, a, depth + 1)] : [q]);
 }
 
+/** A sheet's text inside what its @import asked for: a layer, then supports(…), then the screens it is for. */
+function imported(css: string, on: string): string {
+  let rest = on.trim(), open = '', close = '';
+  const wrap = (s: string) => { open += `${s}{`; close += '}'; };
+  const layer = /^layer(?:\(\s*([^)]*?)\s*\))?(?=\s|$)/i.exec(rest);
+  if (layer) { wrap(`@layer ${layer[1] ?? ''}`.trim()); rest = rest.slice(layer[0].length).trim(); }
+  if (/^supports\(/i.test(rest)) {
+    let i = 8, depth = 0; do { if (rest[i] === '(') depth++; else if (rest[i] === ')') depth--; i++; } while (depth && i < rest.length);
+    wrap(`@supports ${rest.slice(8, i)}`); rest = rest.slice(i).trim();
+  }
+  if (rest) wrap(`@media ${rest}`);
+  return `${open}${css}${close}`;
+}
+
 /** CSS with each local file it points to put in from the files added (relative to `from`); others left as they are.
- *  An imported sheet is put in where it is imported (inside @media when it is imported for some screens only). */
+ *  An imported sheet is put in where it is imported (inside its layer, @supports or @media when it is imported with one). */
 export function withFiles(css: string, from: string, a: Assets, depth = 0): string {
   return css.replace(URL_IN_CSS, (all, _q, imp, media, _q2, u) => {
     if (imp !== undefined) {
       if (!local(imp)) return all;
       const p = join(from, imp), inner = depth < 3 ? a.text(p) : null; if (inner === null) return all;
-      const text = withFiles(inner, p, a, depth + 1), m = String(media ?? '').trim();
-      return m ? `@media ${m}{${text}}` : text;
+      return imported(withFiles(inner, p, a, depth + 1), String(media ?? ''));
     }
     if (!u || !local(u)) return all;
     const url = a.url(join(from, u)); return url ? `url("${url}")` : all;
