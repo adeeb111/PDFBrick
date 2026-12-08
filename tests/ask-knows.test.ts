@@ -20,6 +20,9 @@ describe('what it knows', () => {
     expect(k.code.filter(c => !c.about).map(c => c.path).length).toBeLessThan(25);
     expect(JSON.stringify(k).length).toBeLessThan(900_000);
   });
+  it('not the example questions of the guide', async () => {
+    expect(JSON.stringify(await appKnows())).not.toContain('When does the office lease end');
+  });
   it('the architecture names every folder of the code, and only files that exist', () => {
     const md = ['docs/ARCHITECTURE.md', 'docs/THEORY-OF-EVERYTHING.md', 'README.md', 'HOW-TO-USE.md'].map(f => readFileSync(f, 'utf8')).join('\n');
     const dirs = readdirSync('src', { withFileTypes: true }).filter(d => d.isDirectory()).map(d => d.name);
@@ -66,5 +69,13 @@ describe('where a question goes', () => {
   it('a model words the answer only from those parts', async () => {
     let seen = ''; const r = await ask('how does undo work in PDFBrick?', { model: true, ask: async (_s, u) => { seen = u; return JSON.stringify({ found: true, answer: 'It keeps 99 revisions.', cites: [1] }); } });
     expect(seen).toContain('revision'); expect(JSON.stringify(r)).not.toContain('99 revisions');
+  });
+});
+
+describe('a request after another one', () => {
+  it.each([['make all pdfs smaller and add page numbers', 'compress numbers'], ['add page numbers to all invoices', 'numbers'], ['also add page numbers', 'combine numbers'], ['make it smaller', 'combine compress'], ['add page numbers', 'combine numbers']])('%s', async (q, steps) => {
+    const { understand } = await import('../src/agent/understand');
+    const last = (await understand('combine the Acme invoices into one PDF')).steps;
+    expect((await understand(q, { last })).steps.map(s => s.step).join(' ')).toBe(steps);
   });
 });

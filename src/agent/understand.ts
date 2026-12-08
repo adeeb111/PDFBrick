@@ -86,7 +86,9 @@ export async function understand(text: string, ctx: Context = {}): Promise<Under
   const toks: Token[] = tokens(text), ws = toks.map(t => t.word);
   const fixed = toks.filter(t => t.fixed).map(t => ({ said: t.said, word: t.word }));
   const questions: string[] = [], notes: string[] = [];
-  const followUp = !!ctx.last?.length && (FOLLOW.has(ws[0]) || ws.includes('instead'));
+  /* "make it smaller" goes on from the last flow; "make all PDFs smaller" names its own files, so it starts anew */
+  const ownFiles = /^(add|make|change|remove)$/.test(ws[0]) && /\b(?:all|every|each|these|those|the|my|our|to|from)\s+(?:[\w-]+\s+){0,2}?(files|pdfs?|documents?|photos?|pictures?|images?|scans?|receipts?|invoices?|contracts?)\b|^\W*make\s+(pdfs|photos|pictures|images|scans)\b/i.test(text);
+  const followUp = !!ctx.last?.length && ((FOLLOW.has(ws[0]) && !ownFiles) || ws.includes('instead'));
 
   // which bricks, where said; a brick said after "remove / without / no" is one to take away
   const found: { id: string; at: number; len: number }[] = [], dropped = new Set<string>();
@@ -118,6 +120,8 @@ export async function understand(text: string, ctx: Context = {}): Promise<Under
   if (!has('combine') && targets.includes('pdf') && /\b(one|single)\s+pdf\b/i.test(text)) found.push({ id: 'combine', at: ws.indexOf('pdf'), len: 1 });
   if (has('combine') && has('topdf') && !ws.includes('each')) drop('topdf');
   if (has('combine')) { drop('topdf'); }
+  /* "make all PDFs smaller": they are PDFs already */
+  if (/\bmake\s+(?:(?:all|the|my|these|those|each|every|both|our)\s+)*pdfs?\s+(?!(?:out|from|of|and|then|with|for|files?|copies|versions?)\b)[a-z]/i.test(text)) drop('topdf');
   if (!has('combine')) targets = targets.filter(x => x === 'pdf');
   if (has('compress') && has('secure') && !/\bsmall|compress|shrink|reduce/i.test(text)) drop('compress');
 

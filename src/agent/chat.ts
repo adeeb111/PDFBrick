@@ -275,7 +275,7 @@ export async function respond(text: string, src: Sources): Promise<Reply> {
     const about = terms(text).filter(w => !SUMMING.has(w)), fits = about.length ? mine.filter(d => { const n = terms(d.name.replace(/\.[a-z0-9]+$/i, '').replace(/[_-]+/g, ' ')); return about.every(w => n.includes(w)); }) : [];
     if (fits.length === 1) {
       const d = fits[0], us = d.units.filter(u => u.where !== 'File name');
-      const lines = await summarize({ name: d.name, pages: us.length, outline: async () => [], text: async i => us[i]?.text ?? '', go: () => {} }, 'whole');
+      const lines = await summarize({ name: d.name, pages: us.length, outline: async () => [], text: async i => us[i]?.text ?? '', go: () => {} }, 'whole').then(l => l.filter(x => !aimedAtAI(x.text)));
       if (lines.length) {
         note(`Summed up ${d.name}: the ${lines.length} sentences that carry most of what it is about, as the file has them (from the pages the index holds).`);
         return { kind: 'summary', title: d.name, lines: lines.map(l => ({ text: l.text, page: us[l.page].page ?? 1 })), from: 'files', file: d.name, path: d.path, at: lines.map(l => us[l.page].where) };

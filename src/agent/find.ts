@@ -120,7 +120,8 @@ export function retrieve(docs: Doc[], question: string, k = 6, m?: Meaning | nul
     /* words and meaning together: each passage's place in both lists, added (reciprocal rank fusion) */
     const byWords = [...scored].sort((a, b) => (b.sure ?? 0) - (a.sure ?? 0) || b.score - a.score), byMeaning = [...scored].sort((a, b) => (b.near ?? 0) - (a.near ?? 0));
     const fused = new Map<Passage, number>();
-    byWords.forEach((p, i) => fused.set(p, (p.score ? 1 / (60 + i) : 0)));
+    /* (and a passage of your files with every word asked, "the office lease", before one like it) */
+    byWords.forEach((p, i) => fused.set(p, (p.score ? 1 / (60 + i) : 0) + (p.all && !p.strict && (p.hits ?? 0) >= 2 ? 0.02 : 0)));
     byMeaning.forEach((p, i) => fused.set(p, fused.get(p)! + ((p.near ?? 0) >= NEAR_LOW ? 1 / (60 + i) : 0)));
     scored.sort((a, b) => fused.get(b)! - fused.get(a)!);
   } else scored.sort((a, b) => Math.round((b.sure ?? 0) * 10) - Math.round((a.sure ?? 0) * 10) || b.score - a.score);
@@ -233,7 +234,8 @@ export function quoteAnswer(question: string, ps: Passage[], m?: Meaning | null)
   const qs = new Set(terms(question).map(q => fixed.find(f => f[0] === q)?.[1] ?? q));
   /* when one file has every word asked ("the office lease"), a file without one of them ("the car lease") is about
      something else */
-  const fit = ps.filter(answers), whole = fit.filter(p => p.all && !p.strict), ok = whole.length ? whole : fit, top = ok[0];
+  const fit = ps.filter(answers), whole = fit.filter(p => p.all && !p.strict), /* (and your files come before the built-in guides) */
+    own = fit.filter(p => !p.strict), ok = whole.length ? whole : own.length ? own : fit, top = ok[0];
   const good = ok.filter(p => (p.sure ?? 1) >= (top.sure ?? 1) - 0.25 || (p.near ?? 0) >= NEAR_SURE).slice(0, 3);
   const asksWhen = /\b(when|date|deadline|until|expire|end)\b/i.test(question), asksLong = /\bhow (long|much time|many (days|weeks|months|years|hours|minutes))\b/i.test(question), asksMuch = !asksLong && /\b(how much|how many|total|amount|cost|price)\b/i.test(question);
   const lines = good.map(p => {

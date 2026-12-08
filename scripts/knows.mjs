@@ -62,7 +62,8 @@ function walk(root, dir) {
 }
 
 export function knows(root) {
-  const docs = DOCS.filter(([f]) => existsSync(join(root, f))).map(([file, name]) => ({ file, name, parts: partsOf(readFileSync(join(root, file), 'utf8'), file === 'CHANGELOG.md').filter(([h]) => h !== "PDFBrick's architecture") }));
+  /* (a table of example questions is no answer to them: rows that start with a quote are left out) */
+  const docs = DOCS.filter(([f]) => existsSync(join(root, f))).map(([file, name]) => ({ file, name, parts: partsOf(readFileSync(join(root, file), 'utf8').split(/\r?\n/).filter(l => !l.startsWith('| "')).join('\n'), file === 'CHANGELOG.md').filter(([h]) => h !== "PDFBrick's architecture") }));
   const files = [...walk(root, 'src'), ...walk(root, 'src-tauri/src')].filter(f => /\.(ts|js|rs)$/.test(f) && !SKIP.test(f)).sort(), at = new Map(files.map((f, i) => [f, i]));
   const code = files.map(path => {
     const s = readFileSync(join(root, path), 'utf8'), uses = new Set();
