@@ -6,7 +6,7 @@ import { rgbOf, contrast, readable } from './sections';
 
 export type Level = 'fix' | 'look';
 export interface Finding {
-  id: 'contrast' | 'small' | 'body' | 'target' | 'measure' | 'fonts' | 'colours' | 'motion-all' | 'motion-long' | 'motion-in' | 'motion-zero' | 'motion-reduce' | 'alt' | 'wide' | 'off' | 'h1' | 'levels' | 'focus' | 'name';
+  id: 'contrast' | 'small' | 'body' | 'target' | 'measure' | 'fonts' | 'colours' | 'motion-all' | 'motion-long' | 'motion-in' | 'motion-zero' | 'motion-reduce' | 'alt' | 'wide' | 'off' | 'h1' | 'levels' | 'focus' | 'name' | 'nowhere' | 'form';
   level: Level;
   el?: Element;
   /** words the message needs (a ratio, a size, a name) */
@@ -116,6 +116,11 @@ export function designCheck(doc: Document, phone: boolean): Finding[] {
   const h1 = h.filter(e => e.tagName === 'H1').length;
   if ((h.length || (doc.body.textContent ?? '').trim()) && h1 !== 1) add({ id: 'h1', level: 'look', v: { n: h1 } });
   for (let i = 1; i < h.length; i++) if (Number(h[i].tagName[1]) > Number(h[i - 1].tagName[1]) + 1) { add({ id: 'levels', level: 'look', el: h[i], v: { from: h[i - 1].tagName.toLowerCase(), to: h[i].tagName.toLowerCase() } }); break; }
+  /* what a template leaves to fill in: links to "#" and forms with no address */
+  const none = (v: string | null) => (v ?? '').trim() === '#', loose = [...doc.body.querySelectorAll('a[href]')].filter(e => none(e.getAttribute('href')) && visible(e));
+  if (loose.length) add({ id: 'nowhere', level: 'look', el: loose[0], v: { n: loose.length } });
+  const form = [...doc.body.querySelectorAll('form[action]')].find(e => none(e.getAttribute('action')) && visible(e));
+  if (form) add({ id: 'form', level: 'look', el: form });
   out.push(...motion(doc));
   return out;
 }
@@ -153,10 +158,14 @@ function motion(doc: Document): Finding[] {
     }
   };
   for (const ss of [...doc.styleSheets]) { try { walk(ss.cssRules); } catch { /* a sheet from elsewhere: not read */ } }
+  /* every rule, those inside @media, @layer and @supports too */
+  const every = (rules: CSSRuleList): CSSRule[] => [...rules].flatMap(r => [r, ...(!(K && r instanceof K) && (r as CSSGroupingRule).cssRules ? every((r as CSSGroupingRule).cssRules) : [])]);
+  const all = [...doc.styleSheets].flatMap(ss => { try { return every(ss.cssRules); } catch { /* a sheet from elsewhere: not read */ return []; } });
   /* (keyframes: a step that grows from nothing) */
-  for (const ss of [...doc.styleSheets]) { try { for (const r of [...ss.cssRules]) if ((r as CSSKeyframesRule).cssRules && /scale\(\s*0(\.0+)?\s*\)/.test(r.cssText)) { add('motion-zero', `@keyframes ${(r as CSSKeyframesRule).name}`); } } catch { /* not read */ } }
+  for (const r of all) if (K && r instanceof K && /scale\(\s*0(\.0+)?\s*\)/.test(r.cssText)) add('motion-zero', `@keyframes ${(r as CSSKeyframesRule).name}`);
   if (moves && !reduce) out.push({ id: 'motion-reduce', level: 'look' });
   /* focus taken away with nothing in its place */
-  for (const ss of [...doc.styleSheets]) { try { for (const r of [...ss.cssRules]) { const sel = (r as CSSStyleRule).selectorText ?? ''; if (/:focus(?!-visible|-within)/.test(sel) && /outline:\s*(none|0)/.test(r.cssText)) { out.push({ id: 'focus', level: 'look', v: { sel: sel.slice(0, 60) } }); throw 0; } } } catch { /* done */ } }
+  const lost = all.map(r => r as CSSStyleRule).find(r => /:focus(?!-visible|-within)/.test(r.selectorText ?? '') && /^(none|0(px)?)$/.test(r.style.getPropertyValue('outline-style') || r.style.getPropertyValue('outline-width')) || /:focus(?!-visible|-within)/.test(r.selectorText ?? '') && /outline:\s*(none|0)/.test(r.style.cssText));
+  if (lost) out.push({ id: 'focus', level: 'look', v: { sel: lost.selectorText.slice(0, 60) } });
   return out;
 }

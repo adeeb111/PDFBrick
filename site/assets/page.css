@@ -134,3 +134,8 @@ footer.foot a { color: var(--ink-2); text-decoration: none; }
 
 /* less motion when the device asks for it */
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; } }
+
+/* a tool's drawings (the app's own, in this site's colours) */
+.how { --accent: var(--brick-text); --accent-tint: var(--tint); --surface: var(--card); --text: var(--ink); --muted: var(--ink-2); --track: var(--chip); --on-accent: var(--paper); margin: 18px 0; }
+.how svg { display: block; width: min(100%, 560px); height: auto; }
+.how figcaption { margin-top: 6px; color: var(--ink-2); font-size: .95rem; }

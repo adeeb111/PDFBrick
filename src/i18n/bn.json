@@ -7230,7 +7230,7 @@
   "A button or link with no words: say what it does": "শব্দ ছাড়া একটি বোতাম বা লিংক: কী করে তা লিখুন",
   "A form and how to reach you": "একটি ফর্ম আর আপনার সাথে যোগাযোগের উপায়",
   "A header and a footer": "একটি হেডার আর একটি ফুটার",
-  "A picture without a description for people who cannot see it (Settings ▸ Alternative text)": "যারা দেখতে পান না তাদের জন্য বর্ণনাহীন একটি ছবি (সেটিংস ▸ বিকল্প টেক্সট)",
+  "A picture without a description for people who cannot see it (Settings ▸ Picture description)": "যারা দেখতে পান না তাদের জন্য বর্ণনাহীন একটি ছবি (সেটিংস ▸ ছবির বর্ণনা)",
   "A question people ask": "মানুষ যে প্রশ্ন করে",
   "A short, plain answer.": "একটি ছোট, সহজ উত্তর।",
   "About": "পরিচিতি",
@@ -8909,12 +8909,17 @@
   "Print Studio is opening…": "প্রিন্ট স্টুডিও খুলছে…",
   "The screenshot could not be taken: {reason}": "স্ক্রিনশট নেওয়া যায়নি: {reason}",
   "{n} page that could not be read|{n} pages that could not be read": {
-    "one": "{n}টি পৃষ্ঠা পড়া যায়নি|{n}টি পৃষ্ঠা পড়া যায়নি",
-    "other": "{n}টি পৃষ্ঠা পড়া যায়নি|{n}টি পৃষ্ঠা পড়া যায়নি"
+    "one": "{n}টি পৃষ্ঠা পড়া যায়নি",
+    "other": "{n}টি পৃষ্ঠা পড়া যায়নি"
   },
   "Tables (their text came in)": "টেবিল (লেখাগুলো এসেছে)",
   "Fonts, sizes and colours": "ফন্ট, আকার ও রং",
   "Formulas (their results came in), formatting and charts": "সূত্র (ফলাফল এসেছে), ফরম্যাটিং ও চার্ট",
   "the picture is too large ({w} × {h} pixels)": "ছবিটি খুব বড় ({w} × {h} পিক্সেল)",
-  "read \"{text}\" as {value}: one of its brackets is missing": "\"{text}\" কে {value} হিসেবে পড়া হয়েছে: একটি বন্ধনী নেই"
+  "read \"{text}\" as {value}: one of its brackets is missing": "\"{text}\" কে {value} হিসেবে পড়া হয়েছে: একটি বন্ধনী নেই",
+  "{n} link goes nowhere yet: give it an address (Settings ▸ Link to)|{n} links go nowhere yet: give each an address (Settings ▸ Link to)": {
+    "one": "{n}টি লিংক এখনও কোথাও যায় না: ঠিকানা দিন (সেটিংস ▸ লিংক করুন)",
+    "other": "{n}টি লিংক এখনও কোথাও যায় না: ঠিকানা দিন (সেটিংস ▸ লিংক করুন)"
+  },
+  "This form sends nothing yet: its action needs the address that receives the answers": "এই ফর্ম এখনও কিছু পাঠায় না: এর action-এ উত্তর গ্রহণের ঠিকানা দিতে হবে"
 }

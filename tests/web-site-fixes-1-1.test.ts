@@ -2,7 +2,9 @@
 // Web Studio's sites: names, links, menus, the preview and saving (PB-NEW-028, 066 to 080).
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { unzipSync } from 'fflate';
-import { put, textOf, syncMenus, relink, fileName, titleOf, standalone, follow, zipOf, writeSite, changedOutside, readSite, assetsOf, type Site } from '../src/web/site';
+import { put, textOf, syncMenus, relink, fileName, titleOf, standalone, follow, zipOf, writeSite, changedOutside, readSite, assetsOf, newSite, pageFrom, type Site } from '../src/web/site';
+import { lookCss, lookOf, rgbOf, contrast, LOOK } from '../src/web/sections';
+import { Assets, withFiles, plain } from '../src/web/assets';
 
 const io = vi.hoisted(() => ({ calls: [] as string[], disk: [] as { path: string; size: number; modified: number }[], fail: '' }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: async (cmd: string, args: Record<string, unknown>, o?: { headers?: Record<string, string> }) => {
@@ -90,5 +92,33 @@ describe('the folder', () => {
     io.disk = [{ path: 'film.mp4', size: 199_999_999, modified: 1 }, { path: 'index.html', size: 3, modified: 1 }];
     const r = await readSite('C:\\s');
     expect([[...r.site.files.keys()], r.left]).toEqual([['index.html'], 1]);
+  });
+});
+
+describe('round 2 of the 1.1 hunt', () => {
+  const t = (x: string) => x;
+  it('square corners stay square; links are dark enough to read; colours in every way of writing', () => {
+    expect(lookOf(lookCss({ ...LOOK, radius: 0 })).radius).toBe(0);
+    const css = lookCss({ ...LOOK, accent: '#e0784a' }), of = (k: string) => rgbOf(new RegExp(`--site-${k}: ([^;]+);`).exec(css)![1])!;
+    expect(contrast(of('link'), of('bg'))).toBeGreaterThanOrEqual(4.5); expect(contrast(of('link'), of('surface'))).toBeGreaterThanOrEqual(4.5);
+    expect(rgbOf('rgb(100%, 0%, 0%)')![0]).toBeCloseTo(255); expect(rgbOf('#ff000080')).toEqual([255, 0, 0]); expect(rgbOf('#f008')).toEqual([255, 0, 0]);
+  });
+  it('a new site has no button to a page or place it does not have', () => {
+    const s = newSite('X', ['home', 'about'], t);
+    expect(textOf(s, 'index.html')).not.toContain('contact.html'); expect(textOf(s, 'index.html')).toContain('#more');
+    expect(textOf(s, 'about.html')).not.toMatch(/#more|contact\.html|site-actions/);
+    expect(textOf(newSite('X', ['home', 'contact'], t), 'index.html')).toContain('class="site-button" href="contact.html"');
+    expect(pageFrom('about', 'A', 'X', t)).toContain('contact.html');
+  });
+  it('a file deleted in the folder is asked about before it is written again', async () => {
+    io.disk = [{ path: 'a.html', size: 3, modified: 1 }, { path: 'b.html', size: 3, modified: 1 }];
+    const { site: s } = await readSite('C:\s'); put(s, 'a.html', 'new'); put(s, 'c.html', 'mine');
+    io.disk.shift(); expect(await changedOutside(s)).toEqual(['a.html']);
+  });
+  it('an imported sheet keeps its layer, its supports and its screens', () => {
+    const a = new Assets(true); a.add({ name: 'x.css', path: 'x.css', bytes: new TextEncoder().encode('p{}') });
+    const of = (on: string) => withFiles(`@import url(x.css)${on};`, 'style.css', a);
+    expect([of(''), of(' print'), of(' layer'), of(' layer(base) screen'), of(' supports(not (display: grid)) print')]).toEqual(['p{}', '@media print{p{}}', '@layer{p{}}', '@layer base{@media screen{p{}}}', '@supports (not (display: grid)){@media print{p{}}}']);
+    expect(plain('img/a%2Fb%20c.png')).toBe('img/a%2fb c.png');
   });
 });

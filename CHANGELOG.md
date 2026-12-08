@@ -34,7 +34,7 @@ Facts only: what each version opens, makes and checks. Created by Adeeb Khan.
 - After a tool saves one file PDFBrick opens, the message has **Open**
 
 ### Learn how this tool works
-- A card for each of the 80 tools: a question, a drawing, the steps, While it runs, If it fails and Read more, each
+- A card for each of the 82 tools: a question, a drawing, the steps, While it runs, If it fails and Read more, each
   line checked against the tool's code; follows the accent colour and dark mode; a sheet on phones
 
 ### Updates and privacy

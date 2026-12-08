@@ -1,16 +1,17 @@
 // The website's findable pages, made from sources that must not drift from them:
 //   geo/products/pdfbrick.json   reviewed facts   -> site/product-facts.html, product-facts.json, llms.txt, home JSON-LD
-//   src/tools/registry.ts (text), about.ts, learn.ts -> site/tools/ (one page per tool) and its index
+//   src/tools/registry.ts (text), about.ts, learn.ts, how.ts -> site/tools/ (one page per tool) and its index
 //   content/blog/*.md                                -> site/blog/ and its index
 //   HOW-TO-USE.md, docs/THEORY-OF-EVERYTHING.md      -> site/how-to-use.html, site/theory-of-everything.html
 //   all of the above                                 -> site/sitemap.xml
 // npm run seo           writes them
-// npm run seo -- --check  fails when any is stale or a page breaks a rule (CI runs it through scripts/site-check.mjs)
-// Node strips the types; about.ts, learn.ts and tool-icons.ts have no imports, the registry and rows.ts are read as text.
+// npm run seo -- --check  fails when any is stale or a page breaks a rule (the Pages workflow runs it before publishing)
+// Node strips the types; about.ts, learn.ts, how.ts and tool-icons.ts have no imports, the registry and rows.ts are read as text.
 import { readFileSync, writeFileSync, readdirSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { ABOUT } from '../src/tools/about.ts';
 import { LEARN, SOURCE } from '../src/tools/learn.ts';
+import { HOW } from '../src/tools/how.ts';
 import { toolIcons } from '../src/ui/tool-icons.ts';
 import { contentDate } from './seo-dates.mjs';
 
@@ -174,6 +175,8 @@ const GENERIC: [string, string, string][] = [
   ['pdf', 'Choose your file', 'It is read on your device. Nothing is uploaded.'],
   ['save', 'Save the result', 'Download it, or keep working on it in PDFBrick.'],
 ];
+/* the website does not speak of other companies' products: what names one stays in the app */
+const OTHERS = /\b(Acrobat|Adobe|Microsoft|LibreOffice)\b/;
 const toolCard = (t: typeof TOOLS[number]) => `<li><a class="card" href="/tools/${slugOf(t)}.html"><span class="ci">${svg(toolIcons[t.icon] ?? '')}</span><span><b>${esc(t.label)}</b><span>${esc(ABOUT[t.id] ?? '')}</span></span></a></li>`;
 for (const t of TOOLS) {
   const about = ABOUT[t.id] ?? '', learn = LEARN[t.id], desktop = DESKTOP_ONLY.has(t.id), slug = slugOf(t);
@@ -191,13 +194,18 @@ for (const t of TOOLS) {
   const words = [t.label, ...t.keywords.filter(k => k.toLowerCase() !== t.label.toLowerCase()).slice(0, 4)].join(', ');
   const title = `${t.label}: free, on your own device | PDFBrick`;
   const description = `${about} Free, ${desktop ? "in the Windows app" : "in your browser or on Windows"}, and the file never leaves your device.`.replace(/\s+/g, ' ').slice(0, 300);
-  const howTo = learn ? `<h2 id="how">How it works</h2>
+  /* the app's own article: its drawings, the longer text, what happens while it runs and what to do when it fails */
+  const h = HOW[t.id], ours = (p: string[]) => !OTHERS.test(p.join(' '));
+  const drawn = h ? `<h2 id="how">${esc(h.q)}</h2>\n${[...h.figs, [h.steps, ''] as [string, string]].filter(ours).map(([pic, cap]) => `<figure class="how">${pic}${cap ? `<figcaption>${esc(cap)}</figcaption>` : ''}</figure>`).join('\n')}\n` : '';
+  const list = (title: string, rows: string[][], item: (r: string[]) => string) => { const own = rows.filter(ours); return own.length ? `\n<h3>${title}</h3><ul>${own.map(x => `<li>${item(x)}</li>`).join('')}</ul>` : ''; };
+  const more = h ? `${!learn ? (h.more ?? []).filter(ours).map(([a, b]) => `\n<h3>${esc(a)}</h3><p>${esc(b)}</p>`).join('') : ''}${list('While it runs', h.run, x => esc(x[1]))}${list('If it fails', h.fail, x => `<b>${esc(x[0])}</b>: ${esc(x[1])}`)}${!learn && h.code.length ? `\n<h3>Check it yourself</h3><p>The code that does it: ${h.code.map(x => `<a href="${SOURCE}${x}">${esc(x)}</a>`).join(', ')}.</p>` : ''}` : '';
+  const howTo = drawn + (learn ? `${h ? '<h3>Step by step</h3>' : '<h2 id="how">How it works</h2>'}
 <ol class="steps">${steps.map(([ic, s, line]) => `<li><span class="si">${svg(ROW_ICONS[ic] ?? toolIcons[t.icon] ?? '')}</span><span><b>${esc(s)}</b><span>${esc(line)}</span></span></li>`).join('')}</ol>
 <h3>The method</h3>${learn.method.map(m => `<p>${esc(m)}</p>`).join('')}
 <div class="note"><p><b>What to expect.</b> ${esc(learn.expect)}</p></div>
 <h3>Check it yourself</h3><p>The code that does it: ${learn.code.map(c => `<a href="${SOURCE}${c}">${esc(c)}</a>`).join(', ')}.</p>`
-    : `<h2 id="how">How to use it</h2>
-<ol class="steps">${steps.map(([ic, s, line]) => `<li><span class="si">${svg(ROW_ICONS[ic] ?? '')}</span><span><b>${esc(s)}</b><span>${esc(line)}</span></span></li>`).join('')}</ol>`;
+    : `${h ? '<h3>How to use it</h3>' : '<h2 id="how">How to use it</h2>'}
+<ol class="steps">${steps.map(([ic, s, line]) => `<li><span class="si">${svg(ROW_ICONS[ic] ?? '')}</span><span><b>${esc(s)}</b><span>${esc(line)}</span></span></li>`).join('')}</ol>`) + more;
   const open = desktop
     ? `<a class="btn primary" href="/get">${svg('<path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/>')}Get the Windows app</a>`
     : `<a class="btn primary" href="/app/#tool=${t.id}">Open ${esc(t.label)}</a><a class="btn plain" href="/get">Windows app</a>`;
@@ -226,7 +234,7 @@ add({
     { '@context': 'https://schema.org', '@type': 'ItemList', name: 'PDFBrick tools', numberOfItems: TOOLS.length, itemListElement: TOOLS.map((t, i) => ({ '@type': 'ListItem', position: i + 1, name: t.label, url: SITE + `tools/${slugOf(t)}.html` })) }],
   body: `${crumbs([['PDFBrick', '/'], ['Tools']])}
 <h1>All ${TOOLS.length} tools</h1>
-<p class="dek">Each one runs on your own device. Use PDFBrick Web in your browser or the Windows app; Office and HTML conversion require Windows. Free, no account, nothing uploaded.</p>
+<p class="dek">Each one runs on your own device. Use PDFBrick Web in your browser or the Windows app; turning a web page into a PDF needs Windows. Free, no account, nothing uploaded.</p>
 ${Object.entries(GROUP_NAMES).map(([g, name]) => { const list = TOOLS.filter(t => t.group === g); return list.length ? `<h2 class="group-h" id="${g}">${esc(name)}</h2><ul class="grid">${list.map(toolCard).join('')}</ul>` : ''; }).join('\n')}`,
 });
 
@@ -354,7 +362,8 @@ ${homeQa.length ? `<script type="application/ld+json">${JSON.stringify(faqLd(hom
 const homeNew = /<!-- seo:jsonld:start[\s\S]*?seo:jsonld:end -->/.test(home)
   ? home.replace(/<!-- seo:jsonld:start[\s\S]*?seo:jsonld:end -->/, homeLd)
   : home.replace('</head>', `${homeLd}\n</head>`);
-files.set('site/index.html', homeNew);
+/* Download goes to the released version also before the publish fills in the newest one */
+files.set('site/index.html', homeNew.replace(/(releases\/(?:download|tag)\/v)\d[^/"]*/g, `$1${F.released_version}`).replace(/(data-ver>)\d[^<]*/g, `$1${F.released_version}`));
 
 // ---------------------------------------------------------------- the sitemap: the hand-made pages, then the made ones
 const fixed = [['', F.reviewed], ['app/', F.reviewed], ['get', F.reviewed], ['privacy.html', F.reviewed]] as const;
@@ -374,6 +383,10 @@ ${all.map(u => `  <url><loc>${u.loc}</loc><lastmod>${u.lastmod}</lastmod></url>`
 
 // ---------------------------------------------------------------- write, or check
 const problems: string[] = [];
+if (!homeQa.length) problems.push('site/index.html: its questions were not found (the "Questions" heading), so search engines get none');
+/* how many tools there are, wherever it is written by hand */
+for (const p of ['geo/products/pdfbrick.json', 'HOW-TO-USE.md', 'site/index.html']) for (const m of readText(p).replace(/<!-- seo:jsonld:start[\s\S]*?seo:jsonld:end -->/, '').matchAll(/\b(\d{2,3}) (?:PDF )?tools\b/g)) if (Number(m[1]) !== TOOLS.length) problems.push(`${p}: says "${m[0]}", there are ${TOOLS.length}`);
+const toolIds = new Set(TOOLS.map(t => t.id)), opens = new Set([...readText('src/app/deeplink.ts').match(/OPENS = new Set\(\[([^\]]*)\]/)![1].matchAll(/'([^']+)'/g)].map(m => m[1]));
 const locs = all.map(u => u.loc);
 if (new Set(locs).size !== locs.length) problems.push('the sitemap lists a page twice (two tools with the same address?)');
 for (const [path, text] of files) {
@@ -382,10 +395,17 @@ for (const [path, text] of files) {
     if (!/<link rel="canonical" href="https:\/\/pdfbrick\.com\//.test(text)) problems.push(`${path}: no canonical address`);
     if (/noindex/i.test(text)) problems.push(`${path}: says noindex`);
     // every link inside the site goes to a page or file that exists (made now, or already in site/)
-    for (const m of text.matchAll(/(?:href|src)="(\/[^"#?]*)/g)) {
-      const target = m[1] === '/' ? 'site/index.html' : 'site' + m[1] + (m[1].endsWith('/') ? 'index.html' : '');
-      const ok = files.has(target) || existsSync(target) || existsSync(target + '.html') || m[1] === '/app/';
-      if (!ok) problems.push(`${path}: link to ${m[1]} goes nowhere`);
+    for (const m of text.replace(/<script\b(?![^>]*\bsrc=)[^>]*>[\s\S]*?<\/script>/gi, '').matchAll(/\s(?:href|src|poster)=(?:"([^"]*)"|'([^']*)')/g)) {
+      const u = (m[1] ?? m[2]).trim(); if (!u || u.startsWith('#') || u.startsWith('//') || /^[a-z][a-z0-9+.-]*:/i.test(u)) continue;
+      const at = new URL(u, SITE + path.slice('site/'.length)), to = at.pathname;
+      if (to === '/app/') {
+        /* into the app: a tool or a part it has */
+        const [, kind, id] = /^#(tool|open)=(.*)$/.exec(at.hash) ?? [];
+        if (kind && !(kind === 'tool' ? toolIds : opens).has(id)) problems.push(`${path}: ${u} is not in the app`);
+        continue;
+      }
+      const target = 'site' + to + (to.endsWith('/') ? 'index.html' : '');
+      if (!files.has(target) && !existsSync(target) && !existsSync(target + '.html')) problems.push(`${path}: link to ${u} goes nowhere`);
     }
   }
 }

@@ -7682,7 +7682,7 @@
   "A button or link with no words: say what it does": "Un botón o enlace sin palabras: di lo que hace",
   "A form and how to reach you": "Un formulario y cómo contactarte",
   "A header and a footer": "Un encabezado y un pie de página",
-  "A picture without a description for people who cannot see it (Settings ▸ Alternative text)": "Una imagen sin descripción para quienes no pueden verla (Ajustes ▸ Texto alternativo)",
+  "A picture without a description for people who cannot see it (Settings ▸ Picture description)": "Una imagen sin descripción para quienes no pueden verla (Ajustes ▸ Descripción de la imagen)",
   "A question people ask": "Una pregunta que te hacen",
   "A short, plain answer.": "Una respuesta corta y sencilla.",
   "About": "Acerca de",
@@ -9462,13 +9462,19 @@
   "Print Studio is opening…": "Estudio de impresión se está abriendo…",
   "The screenshot could not be taken: {reason}": "No se pudo hacer la captura de pantalla: {reason}",
   "{n} page that could not be read|{n} pages that could not be read": {
-    "one": "{n} página que no se pudo leer|{n} páginas que no se pudieron leer",
-    "many": "{n} página que no se pudo leer|{n} páginas que no se pudieron leer",
-    "other": "{n} página que no se pudo leer|{n} páginas que no se pudieron leer"
+    "one": "{n} página que no se pudo leer",
+    "many": "{n} páginas que no se pudieron leer",
+    "other": "{n} páginas que no se pudieron leer"
   },
   "Tables (their text came in)": "Tablas (su texto sí entró)",
   "Fonts, sizes and colours": "Fuentes, tamaños y colores",
   "Formulas (their results came in), formatting and charts": "Fórmulas (sus resultados sí entraron), formato y gráficos",
   "the picture is too large ({w} × {h} pixels)": "la imagen es demasiado grande ({w} × {h} píxeles)",
-  "read \"{text}\" as {value}: one of its brackets is missing": "«{text}» leído como {value}: falta uno de sus paréntesis"
+  "read \"{text}\" as {value}: one of its brackets is missing": "«{text}» leído como {value}: falta uno de sus paréntesis",
+  "{n} link goes nowhere yet: give it an address (Settings ▸ Link to)|{n} links go nowhere yet: give each an address (Settings ▸ Link to)": {
+    "one": "{n} enlace aún no lleva a ninguna parte: dale una dirección (Ajustes ▸ Enlace a)",
+    "many": "{n} enlaces aún no llevan a ninguna parte: dale una dirección a cada uno (Ajustes ▸ Enlace a)",
+    "other": "{n} enlaces aún no llevan a ninguna parte: dale una dirección a cada uno (Ajustes ▸ Enlace a)"
+  },
+  "This form sends nothing yet: its action needs the address that receives the answers": "Este formulario aún no envía nada: su acción necesita la dirección que recibe las respuestas"
 }

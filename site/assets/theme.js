@@ -22,3 +22,12 @@
   // another tab (the app, a tool page) changed it: follow
   addEventListener('storage', function (e) { if (e.key === KEY) paint(get()); });
 })();
+
+// the site keeps working without internet once any of its pages has been opened (the app under /app/ has its own
+// worker). Browsers allow a worker on https and on this computer (localhost) only; where one cannot start, the page
+// simply needs the internet, so a failure is noted in the console and nothing more.
+(function () {
+  var me = document.currentScript; if (!me || !('serviceWorker' in navigator) || !isSecureContext) return;
+  var root = new URL('../', me.src).href;
+  addEventListener('load', function () { navigator.serviceWorker.register(root + 'sw.js', { scope: root }).catch(function (e) { console.warn('No offline copy of this page:', e); }); });
+})();

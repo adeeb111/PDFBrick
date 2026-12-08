@@ -19,9 +19,9 @@ const FONTS: Record<Look['font'], string> = {
 // ---------------------------------------------------------------- colour arithmetic (also used by the design check)
 export function rgbOf(c: string): [number, number, number] | null {
   const s = c.trim().toLowerCase();
-  let m = /^#([0-9a-f]{3})$/.exec(s); if (m) return [...m[1]].map(x => parseInt(x + x, 16)) as [number, number, number];
-  m = /^#([0-9a-f]{6})/.exec(s); if (m) return [0, 2, 4].map(i => parseInt(m![1].slice(i, i + 2), 16)) as [number, number, number];
-  m = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/.exec(s); if (m) return [Number(m[1]), Number(m[2]), Number(m[3])];
+  let m = /^#([0-9a-f]{3})[0-9a-f]?$/.exec(s); if (m) return [...m[1]].map(x => parseInt(x + x, 16)) as [number, number, number];
+  m = /^#([0-9a-f]{6})(?:[0-9a-f]{2})?$/.exec(s); if (m) return [0, 2, 4].map(i => parseInt(m![1].slice(i, i + 2), 16)) as [number, number, number];
+  m = /^rgba?\(\s*([\d.]+%?)[,\s]+([\d.]+%?)[,\s]+([\d.]+%?)/.exec(s); if (m) return m.slice(1, 4).map(v => (v.endsWith('%') ? parseFloat(v) * 2.55 : Number(v))) as [number, number, number];
   return null;
 }
 const lum = ([r, g, b]: [number, number, number]) => { const f = (v: number) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
@@ -47,11 +47,13 @@ export function lookCss(l: Look): string {
   const line = hex(mix(bg, rgbOf(text)!, dark ? 0.2 : 0.11)), surface = hex(mix(bg, rgbOf(text)!, dark ? 0.08 : 0.035));
   /* quieter text reads on the page and on the tinted bands and cards alike */
   const muted = readable(readable(hex(mix(rgbOf(text)!, bg, 0.38)), l.bg, 4.6), surface, 4.6);
-  const accent = readable(l.accent, l.bg, 3), s = Math.max(4, Math.min(12, Math.round(l.space)));
+  /* links are reading text: the accent made darker (or lighter) where it is too faint for that */
+  const accent = readable(l.accent, l.bg, 3), link = readable(readable(accent, l.bg, 4.6), surface, 4.6), s = Math.max(4, Math.min(12, Math.round(l.space)));
   return `/* site-look: start (Web Studio keeps the site's look here) */
 :root {
   --site-accent: ${accent};
   --site-on-accent: ${onColour(accent)};
+  --site-link: ${link};
   --site-text: ${text};
   --site-muted: ${muted};
   --site-bg: ${hex(bg)};
@@ -67,7 +69,9 @@ export function lookCss(l: Look): string {
 export function lookOf(css: string): Look {
   const v = (k: string) => new RegExp(`--site-${k}:\\s*([^;]+);`).exec(css)?.[1].trim();
   const font = (Object.entries(FONTS).find(([, f]) => f === v('font'))?.[0] ?? 'system') as Look['font'];
-  return { accent: v('accent') ?? LOOK.accent, text: v('text') ?? LOOK.text, bg: v('bg') ?? LOOK.bg, font, radius: parseInt(v('radius') ?? '', 10) || LOOK.radius, space: parseInt(v('space') ?? '', 10) || LOOK.space };
+  /* (0 is a choice: square corners) */
+  const px = (k: string, or: number) => { const n = parseInt(v(k) ?? '', 10); return Number.isFinite(n) ? n : or; };
+  return { accent: v('accent') ?? LOOK.accent, text: v('text') ?? LOOK.text, bg: v('bg') ?? LOOK.bg, font, radius: px('radius', LOOK.radius), space: px('space', LOOK.space) };
 }
 /** The style sheet with its look block put in (or replaced). */
 export const withLook = (css: string, l: Look) => /\/\* site-look: start[\s\S]*?site-look: end \*\//.test(css) ? css.replace(/\/\* site-look: start[\s\S]*?site-look: end \*\//, lookCss(l)) : `${lookCss(l)}\n${css}`;
@@ -84,7 +88,7 @@ h1 { font-size: clamp(2.1rem, 1.4rem + 3vw, 3.4rem); }
 h2 { font-size: clamp(1.6rem, 1.2rem + 1.6vw, 2.3rem); }
 h3 { font-size: 1.25rem; }
 p { margin: 0 0 ${SP(2)}; max-width: 68ch; text-wrap: pretty; }
-a { color: ${V('accent', '#a6321f')}; text-underline-offset: 0.18em; }
+a { color: var(--site-link, ${V('accent', '#a6321f')}); text-underline-offset: 0.18em; }
 img { max-width: 100%; height: auto; display: block; }
 ::selection { background: color-mix(in srgb, ${V('accent', '#a6321f')} 22%, transparent); }
 :focus-visible { outline: 2px solid ${V('accent', '#a6321f')}; outline-offset: 3px; border-radius: 4px; }
@@ -93,7 +97,7 @@ img { max-width: 100%; height: auto; display: block; }
 .site-brand { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; font-size: 1.125rem; color: inherit; text-decoration: none; white-space: nowrap; }
 .site-menu { display: flex; flex-wrap: wrap; gap: ${SP(0.5)}; }
 .site-menu a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 ${SP(1.5)}; border-radius: ${V('radius', '12px')}; color: inherit; text-decoration: none; }
-.site-menu a[aria-current="page"] { color: ${V('accent', '#a6321f')}; font-weight: 600; }
+.site-menu a[aria-current="page"] { color: var(--site-link, ${V('accent', '#a6321f')}); font-weight: 600; }
 .site-button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 ${SP(2.5)}; border-radius: ${V('radius', '12px')}; background: ${V('accent', '#a6321f')}; color: ${V('on-accent', '#fff')}; font-weight: 600; text-decoration: none; border: 1px solid transparent; transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1); }
 .site-button.quiet { background: transparent; color: inherit; border-color: ${V('line', '#e5e5ea')}; }
 .site-button:active { transform: scale(0.97); }
