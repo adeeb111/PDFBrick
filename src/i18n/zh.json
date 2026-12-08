@@ -8260,5 +8260,7 @@
   "Office work": "办公",
   "Documents app": "文档应用",
   "Make PDFBrick my documents app": "将 PDFBrick 设为我的文档应用",
-  "Microsoft, Windows, Word, Excel, PowerPoint and Office are trademarks of the Microsoft group of companies. They are named here only to say which files PDFBrick opens and saves. PDFBrick is not made, endorsed or sponsored by Microsoft.": "Microsoft、Windows、Word、Excel、PowerPoint 和 Office 是 Microsoft 集团公司的商标。此处提及仅为说明 PDFBrick 可打开和保存哪些文件。PDFBrick 并非由 Microsoft 制作、认可或赞助。"
+  "Microsoft, Windows, Word, Excel, PowerPoint and Office are trademarks of the Microsoft group of companies. They are named here only to say which files PDFBrick opens and saves. PDFBrick is not made, endorsed or sponsored by Microsoft.": "Microsoft、Windows、Word、Excel、PowerPoint 和 Office 是 Microsoft 集团公司的商标。此处提及仅为说明 PDFBrick 可打开和保存哪些文件。PDFBrick 并非由 Microsoft 制作、认可或赞助。",
+  "Not reached now: {names}. What was read from there before is kept.": "目前无法访问：{names}。之前从中读取的内容已保留。",
+  "There is no room left to keep these notes on this computer. Save them as a PDF or pictures, or delete old ones.": "此电脑上已没有空间保存这些笔记。请将其保存为 PDF 或图片，或删除旧笔记。"
 }

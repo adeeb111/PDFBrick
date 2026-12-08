@@ -8811,5 +8811,7 @@
   "Office work": "অফিসের কাজ",
   "Documents app": "ডকুমেন্ট অ্যাপ",
   "Make PDFBrick my documents app": "PDFBrick-কে আমার ডকুমেন্ট অ্যাপ করুন",
-  "Microsoft, Windows, Word, Excel, PowerPoint and Office are trademarks of the Microsoft group of companies. They are named here only to say which files PDFBrick opens and saves. PDFBrick is not made, endorsed or sponsored by Microsoft.": "Microsoft, Windows, Word, Excel, PowerPoint ও Office হলো Microsoft গ্রুপের কোম্পানিগুলোর ট্রেডমার্ক। PDFBrick কোন ফাইল খোলে ও সংরক্ষণ করে, শুধু তা বলতেই এখানে এগুলোর নাম আছে। PDFBrick Microsoft-এর তৈরি, অনুমোদিত বা পৃষ্ঠপোষিত নয়।"
+  "Microsoft, Windows, Word, Excel, PowerPoint and Office are trademarks of the Microsoft group of companies. They are named here only to say which files PDFBrick opens and saves. PDFBrick is not made, endorsed or sponsored by Microsoft.": "Microsoft, Windows, Word, Excel, PowerPoint ও Office হলো Microsoft গ্রুপের কোম্পানিগুলোর ট্রেডমার্ক। PDFBrick কোন ফাইল খোলে ও সংরক্ষণ করে, শুধু তা বলতেই এখানে এগুলোর নাম আছে। PDFBrick Microsoft-এর তৈরি, অনুমোদিত বা পৃষ্ঠপোষিত নয়।",
+  "Not reached now: {names}. What was read from there before is kept.": "এখন পাওয়া যাচ্ছে না: {names}। সেখান থেকে আগে যা পড়া হয়েছিল তা রাখা আছে।",
+  "There is no room left to keep these notes on this computer. Save them as a PDF or pictures, or delete old ones.": "এই কম্পিউটারে এই নোটগুলো রাখার আর জায়গা নেই। এগুলো PDF বা ছবি হিসেবে সংরক্ষণ করুন, অথবা পুরোনো নোট মুছুন।"
 }

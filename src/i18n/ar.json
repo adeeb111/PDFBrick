@@ -11015,5 +11015,7 @@
   "Office work": "العمل المكتبي",
   "Documents app": "تطبيق المستندات",
   "Make PDFBrick my documents app": "اجعل PDFBrick تطبيق المستندات الخاص بي",
-  "Microsoft, Windows, Word, Excel, PowerPoint and Office are trademarks of the Microsoft group of companies. They are named here only to say which files PDFBrick opens and saves. PDFBrick is not made, endorsed or sponsored by Microsoft.": "Microsoft وWindows وWord وExcel وPowerPoint وOffice علامات تجارية لمجموعة شركات Microsoft. تُذكر هنا فقط لبيان الملفات التي يفتحها PDFBrick ويحفظها. لم تصنع Microsoft تطبيق PDFBrick ولا تؤيده ولا ترعاه."
+  "Microsoft, Windows, Word, Excel, PowerPoint and Office are trademarks of the Microsoft group of companies. They are named here only to say which files PDFBrick opens and saves. PDFBrick is not made, endorsed or sponsored by Microsoft.": "Microsoft وWindows وWord وExcel وPowerPoint وOffice علامات تجارية لمجموعة شركات Microsoft. تُذكر هنا فقط لبيان الملفات التي يفتحها PDFBrick ويحفظها. لم تصنع Microsoft تطبيق PDFBrick ولا تؤيده ولا ترعاه.",
+  "Not reached now: {names}. What was read from there before is kept.": "يتعذر الوصول الآن إلى: {names}. ما قُرئ منها من قبل محفوظ.",
+  "There is no room left to keep these notes on this computer. Save them as a PDF or pictures, or delete old ones.": "لم يبقَ مكان لحفظ هذه الملاحظات على هذا الكمبيوتر. احفظها بصيغة PDF أو صورًا، أو احذف ملاحظات قديمة."
 }

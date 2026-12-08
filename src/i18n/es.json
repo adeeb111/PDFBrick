@@ -9362,5 +9362,7 @@
   "Office work": "Trabajo de oficina",
   "Documents app": "Aplicación de documentos",
   "Make PDFBrick my documents app": "Hacer de PDFBrick mi aplicación de documentos",
-  "Microsoft, Windows, Word, Excel, PowerPoint and Office are trademarks of the Microsoft group of companies. They are named here only to say which files PDFBrick opens and saves. PDFBrick is not made, endorsed or sponsored by Microsoft.": "Microsoft, Windows, Word, Excel, PowerPoint y Office son marcas del grupo de empresas Microsoft. Se nombran aquí solo para decir qué archivos abre y guarda PDFBrick. PDFBrick no está hecho, respaldado ni patrocinado por Microsoft."
+  "Microsoft, Windows, Word, Excel, PowerPoint and Office are trademarks of the Microsoft group of companies. They are named here only to say which files PDFBrick opens and saves. PDFBrick is not made, endorsed or sponsored by Microsoft.": "Microsoft, Windows, Word, Excel, PowerPoint y Office son marcas del grupo de empresas Microsoft. Se nombran aquí solo para decir qué archivos abre y guarda PDFBrick. PDFBrick no está hecho, respaldado ni patrocinado por Microsoft.",
+  "Not reached now: {names}. What was read from there before is kept.": "No accesible ahora: {names}. Se conserva lo que se leyó de ahí antes.",
+  "There is no room left to keep these notes on this computer. Save them as a PDF or pictures, or delete old ones.": "No queda espacio para guardar estas notas en este ordenador. Guárdalas como PDF o imágenes, o elimina algunas antiguas."
 }
