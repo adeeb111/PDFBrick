@@ -3366,3 +3366,24 @@ body.asking .readbar .rsearch { min-width: 0; flex: 0 1 200px; }
 @media (prefers-reduced-motion: reduce) { .chatwhy summary::before { transition: none; } }
 .chatwhy ol { margin: 6px 0 2px; padding-inline-start: 18px; display: flex; flex-direction: column; gap: 3px; border-inline-start: 1px solid var(--line); }
 .chatcaveat { display: block; margin-top: 8px; font-size: 11px; color: var(--muted); }
+/* Evidence: the state of an answer in words with an icon, then the checks behind it. Monochrome; the one state that
+   needs attention (the files disagree) is set apart by its outline, not by colour alone. */
+.evstate { display: inline-flex; align-items: center; gap: 5px; margin-bottom: 6px; padding: 1px 8px 1px 6px; border-radius: 999px; background: var(--hover); font-size: 11px; font-weight: 600; letter-spacing: .01em; color: var(--text); }
+.evstate svg, .evchecks svg { width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.evstate.ev-inferred, .evstate.ev-none { background: none; border: 1px solid var(--line-strong); color: var(--muted); }
+.evstate.ev-contradictory { background: none; border: 1.5px solid var(--text); }
+.evchecks { list-style: none; margin: 8px 0 0; padding: 8px 0 0; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
+.evchecks li { display: flex; align-items: center; gap: 6px; } .evchecks li.warn { color: var(--text); font-weight: 500; }
+.chatpart + .chatpart { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+/* a comparison: two bars on one scale, the difference above them, the biggest changes below */
+.askcmp-head { display: flex; flex-direction: column; font-size: 17px; font-weight: 600; margin: 2px 0 10px; font-variant-numeric: tabular-nums; } .askcmp-head small { font-size: 12px; font-weight: 400; color: var(--muted); }
+.askcmp { display: flex; flex-direction: column; gap: 6px; }
+.askcmp-row { display: grid; grid-template-columns: minmax(70px, 30%) 1fr auto; grid-template-rows: auto auto; column-gap: 8px; align-items: center; }
+.askcmp-row small { grid-column: 3; color: var(--muted); font-size: 11px; text-align: end; }
+.askcmp-label { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; grid-row: span 2; }
+.askcmp-bar, .askcmp-delta { height: 8px; border-radius: 4px; background: var(--hover); overflow: hidden; }
+.askcmp-bar i, .askcmp-delta i { display: block; height: 100%; border-radius: 4px; background: var(--text); }
+.askcmp-delta i.down { background: none; border: 1.5px solid var(--text); box-sizing: border-box; }
+.askcmp-row b, .askcmp-changes b { font-variant-numeric: tabular-nums; font-size: 13px; }
+.askcmp-changes { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.askcmp-changes li { display: grid; grid-template-columns: minmax(70px, 30%) 1fr auto; gap: 8px; align-items: center; font-size: 12px; }

@@ -7,6 +7,8 @@ import { propose } from './agent';
 import { BRICK_PHRASES, TARGET_WORDS, KIND_WORDS, STAMPS, tokens } from './words';
 import { retrieve, answer, quoteAnswer, headingsApart, intent, filesAbout, subjectOf, terms, type Doc, type Passage } from './find';
 import { aimedAtAI, hiddenPages } from './hidden';
+import { judge, disagree, parts, type State, type Check } from './evidence';
+import { compare, sidesOf, type Comparison } from './compare';
 import { nearestIntent, type Meaning } from './meaning';
 import { whenSaid, fromThen } from './when';
 import { formulaOf, calculate } from './calc';
@@ -18,9 +20,11 @@ import { docAsk, partOf, summarize, inOwnWords, type Here } from './here';
 import type { WorkStep } from '../workflow/steps';
 import type { Kind } from '../bricks/types';
 
-export interface Cite { path: string; name: string; where: string; page?: number; /** what the file is and holds ("Invoice · Acme Ltd · $3,100.00 · 4 Mar 2026") */ facts?: string; /** the line the answer came from, to mark when the file opens */ quote?: string; /** text a reader may not see on that page */ hidden?: 'invisible' | 'white' | 'aimed' }
+export interface Cite { path: string; name: string; where: string; page?: number; /** the file's version when it was cited */ ver?: number; /** what the file is and holds ("Invoice · Acme Ltd · $3,100.00 · 4 Mar 2026") */ facts?: string; /** the line the answer came from, to mark when the file opens */ quote?: string; /** text a reader may not see on that page */ hidden?: 'invisible' | 'white' | 'aimed' }
 export type Reply =
-  | { kind: 'answer'; text: string; cites: Cite[]; from: 'model' | 'files'; fixed: [string, string][]; note?: string }
+  | { kind: 'answer'; text: string; cites: Cite[]; from: 'model' | 'files'; fixed: [string, string][]; note?: string; state?: State; checks?: Check[] }
+  | { kind: 'compare'; cmp: Comparison }
+  | { kind: 'multi'; parts: { q: string; reply: Reply }[] }
   | { kind: 'none'; text: string; addFolders?: boolean }
   | { kind: 'files'; text: string; files: Cite[] }
   | { kind: 'plan'; name: string; asked: string; steps: WorkStep[]; labels: string[]; files: Cite[]; attached: boolean; questions: string[]; notes: string[]; fixed: [string, string][] }
@@ -56,6 +60,8 @@ export interface Sources {
   here?: Here & { current: number };
   /** Where the steps of working out the reply are written, to show as "how I got this". */
   why?: string[];
+  /** false: answer the text as one question (a part of a longer one). */
+  whole?: boolean;
   /** How long to wait for the model (ms); 45 s unless said. */
   wait?: number;
   /** Find in the open file (the reading bar's search): its hits, marked on the pages. */
@@ -73,13 +79,21 @@ const HELP = 'Ask about your files and I answer with the file and page. I also k
 export const NO_INDEX = 'No folders are indexed yet. Add the folders with your files, then ask again.';
 export const NOT_FOUND = 'I couldn\'t find that in your files.';
 
-const cite = (p: { path: string; name: string; where: string; page?: number }): Cite => ({ path: p.path, name: p.name, where: p.where, page: p.page });
+const cite = (p: { path: string; name: string; where: string; page?: number; modified?: number }): Cite => ({ path: p.path, name: p.name, where: p.where, page: p.page, ver: p.modified });
 
 export async function respond(text: string, src: Sources): Promise<Reply> {
   /* a message is read to its first 2,000 characters: enough for any request, and quick */
   text = text.slice(0, 2000).replace(/\S{41,}/g, ' ');
   const note = (x: string) => { src.why?.push(x); };
   if (!/[\p{L}\p{N}]/u.test(text)) return { kind: 'say', text: HELLO };
+  /* a question that asks more than one thing: each part answered on its own */
+  const bits = src.whole === false ? [text] : parts(text);
+  if (bits.length > 1 && !sidesOf(text)) {
+    note(`Asks ${bits.length} things: each is answered on its own.`);
+    const out: { q: string; reply: Reply }[] = [];
+    for (const [k, q] of bits.entries()) { const why: string[] = []; out.push({ q, reply: await respond(q, { ...src, whole: false, why }) }); note(`Part ${k + 1}, “${q}”: ${why.join(' ')}`); }
+    return { kind: 'multi', parts: out };
+  }
   /* "how do you work?", "are you online?": said plainly, with what is on now */
   if (aboutMe(text)) { note('A question about me: answered from what I am, not searched.'); return { kind: 'about', model: src.model, meaning: !!src.meaning }; }
   /* the time and date: this computer's clock */
@@ -170,6 +184,14 @@ export async function respond(text: string, src: Sources): Promise<Reply> {
     const { textUnits } = await import('../search/extract');
     for (const f of src.attached) if (!/\.pdf$/i.test(f.name)) docs.push({ path: '', name: f.name, units: textUnits(f.name, f.bytes) });
   }
+  /* a comparison has a time (or name) on each side: it is worked out before the question narrows the files */
+  /* "compare December invoices with November": both sides added up by code, and what changed most */
+  const cmp = sidesOf(text) ? compare(text, docs.filter(d => !isPack(d.path)), src.now) : null;
+  if (cmp) {
+    note(`Compared "${cmp.left.label}" (${cmp.left.files.length} files) with "${cmp.right.label}" (${cmp.right.files.length} files), each file's own total added up by code.`);
+    if (cmp.left.without + cmp.right.without) note(`${cmp.left.without + cmp.right.without} file(s) without a readable total were left out and named.`);
+    return { kind: 'compare', cmp };
+  }
   if (span) { const then = narrow(docs); if (then.length) docs = then; }
   /* the open file is searched too, page by page (its pages cite as "page n" of it) */
   if (src.here && what === 'ask') docs = [...docs, await openDoc(src.here)];
@@ -178,8 +200,8 @@ export async function respond(text: string, src: Sources): Promise<Reply> {
   note(`Searched ${docs.length.toLocaleString('en-US')} file${docs.length === 1 ? '' : 's'}${packs.length ? ` and ${packs.length.toLocaleString('en-US')} entries of my built-in guides${packs.some(x => x.path.startsWith('pack:linux:')) ? ' (Linux commands included)' : ''}` : ''}${src.meaning ? ', by words and by meaning' : ', by words'}.`);
   if (!docs.length && !packs.length) return { kind: 'none', text: NO_INDEX, addFolders: true };
 
-  /* kinds, names and amounts: the files that fit, or the sum of their totals, worked out by code */
   const mine = docs.filter(d => !isPack(d.path));
+  /* kinds, names and amounts: the files that fit, or the sum of their totals, worked out by code */
   const facts = askOf(text, mine, src.now);
   if (facts) {
     const rows = filterBy(facts, mine);
@@ -223,7 +245,11 @@ export async function respond(text: string, src: Sources): Promise<Reply> {
   const lines = a.text.split('\n');
   const cites = a.cites.map((p, i) => ({ ...cite(p), quote: a.from === 'files' ? lines[i] : lineOf(p.text, a.text), hidden: flags.get(p) }));
   const caveat = a.note ?? (safe.length < ps.length ? 'Some of the matching text is hidden on its page or written for AI tools, so it was kept from the model.' : undefined);
-  return { kind: 'answer', text: a.text, cites, from: a.from === 'model' ? 'model' : 'files', fixed: a.fixed, note: caveat };
+  /* how far it can be trusted: by checks (evidence.ts), never by what a model says of itself */
+  const split = a.from === 'files' && disagree(unsaid, a.cites.map((p, i) => ({ text: lines[i] ?? p.text, path: p.path })));
+  const verdict = judge({ from: a.from === 'model' ? 'model' : 'files', text: a.text, sources: a.cites.map(p => p.text), numbersChecked: /\d/.test(a.text), quotesChecked: /["“]/.test(a.text), contradictory: split, hidden: flags.size });
+  note(verdict.state === 'contradictory' ? 'Your files give different values for this: both are shown, with their sources.' : verdict.state === 'verified' ? 'Verified: every line is in the sources.' : 'Inferred: worded by the model; its numbers and quotes were found in the sources.');
+  return { kind: 'answer', text: a.text, cites, from: a.from === 'model' ? 'model' : 'files', fixed: a.fixed, note: caveat, state: verdict.state, checks: verdict.checks };
 }
 
 /** The sentence of a passage that an answer rests on most (to mark it when the file opens). */

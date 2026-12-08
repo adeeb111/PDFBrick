@@ -8,7 +8,7 @@ import { Capped, RAM_BUDGET } from './memory';
 import { datesIn } from './when';
 
 export interface Doc { path: string; name: string; modified?: number; /** how much more this entry counts (an everyday command over a rare one) */ boost?: number; /** answers only when it has every word of the question (the built-in packs: general text that would fit too much) */ strict?: boolean; units: { where: string; page?: number; text: string }[] }
-export interface Passage { path: string; name: string; where: string; page?: number; text: string; score: number; covered: number; /** the share of the question's weight it holds: its rare words count most (0 to 1) */ sure?: number; /** every word of the question is in it, or its source answers only then */ all?: boolean; strict?: boolean; /** the rarest word it shares with the question, 0 to 1 */ rare?: number; hits?: number; /** words matched as written, not by a spelling guess */ exact?: number; /** the question names it: a word of its title is in the question */ named?: boolean; /** how near in meaning (0 to 1), with the meaning model */ near?: number }
+export interface Passage { path: string; name: string; /** the file's version (when it last changed), so an answer can tell when its source has changed since */ modified?: number; where: string; page?: number; text: string; score: number; covered: number; /** the share of the question's weight it holds: its rare words count most (0 to 1) */ sure?: number; /** every word of the question is in it, or its source answers only then */ all?: boolean; strict?: boolean; /** the rarest word it shares with the question, 0 to 1 */ rare?: number; hits?: number; /** words matched as written, not by a spelling guess */ exact?: number; /** the question names it: a word of its title is in the question */ named?: boolean; /** how near in meaning (0 to 1), with the meaning model */ near?: number }
 
 /** Words that ask, point or join: they say nothing about what to look for. */
 const QUIET = new Set(('a an and are as at be been but by can could did do does for from had has have how i if in into is it its me my ' +
@@ -113,7 +113,7 @@ export function retrieve(docs: Doc[], question: string, k = 6, m?: Meaning | nul
     if (!hit && !(near !== undefined && near >= NEAR_LOW)) continue;
     /* a question that names the file or command ("tar", "Acme") favours it; so does an entry's own weight */
     if (score) score *= (c.d.boost ?? 1) * (nameOf(c.d).some(w => qs.includes(w)) ? 1.6 : 1);
-    scored.push({ c, path: c.d.path, name: c.d.name, where: c.where, page: c.page, text: c.text, score, covered: qs.length ? hit / qs.length : 0, sure: Math.min(1, held / total), all: hit === qs.length, strict: !!c.d.strict, rare, hits: hit, exact, named: nameOf(c.d).some(w => qs.includes(w)), near });
+    scored.push({ c, path: c.d.path, name: c.d.name, modified: c.d.modified, where: c.where, page: c.page, text: c.text, score, covered: qs.length ? hit / qs.length : 0, sure: Math.min(1, held / total), all: hit === qs.length, strict: !!c.d.strict, rare, hits: hit, exact, named: nameOf(c.d).some(w => qs.includes(w)), near });
   }
   if (qv) {
     /* words and meaning together: each passage's place in both lists, added (reciprocal rank fusion) */

@@ -30,7 +30,7 @@ async function chip(c: Cite): Promise<string> {
   }
   if (c.path.startsWith('open:')) return `<button class="chatcite press" data-gopage="${c.page ?? 1}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>${esc(en('This file'))} · ${esc(w)}</button>`;
   const warn = c.hidden ? `<span class="chatwarn">${esc(c.hidden === 'aimed' ? en('words for AI tools') : c.hidden === 'white' ? en('white text on page') : en('hidden text on page'))}</span>` : '';
-  return `<button class="chatcite press" data-open="${esc(c.path)}" data-page="${c.page ?? ''}" data-quote="${esc(c.quote ?? '')}" ${c.path ? '' : 'disabled'}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>${esc(c.name)}${w ? ` · ${esc(w)}` : ''}${warn}</button>`;
+  return `<button class="chatcite press" data-open="${esc(c.path)}" data-page="${c.page ?? ''}" data-quote="${esc(c.quote ?? '')}" data-ver="${c.ver ?? ''}" ${c.path ? '' : 'disabled'}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>${esc(c.name)}${w ? ` · ${esc(w)}` : ''}${warn}</button>`;
 }
 /** The facts line in the chosen language: its first part is the kind of document. */
 function factsSay(f: string): string {
@@ -59,11 +59,33 @@ function say(s: string): string {
   }
 }
 
+/** The state of an answer, said in words with an icon (never by colour alone). */
+const STATE: Record<string, [string, string]> = {
+  verified: [en('Verified'), '<path d="M20 7 10 17l-5-5"/>'],
+  inferred: [en('Inferred'), '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>'],
+  contradictory: [en('Your files disagree'), '<path d="M8 4v16M16 4v16M4 8h4M16 16h4"/>'],
+  none: [en('Not in your files'), '<circle cx="12" cy="12" r="8"/><path d="M8 12h8"/>'],
+};
+const badge = (k: string) => { const [label, icon] = STATE[k]; return `<span class="evstate ev-${k}"><svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg>${esc(label)}</span>`; };
+const checks = (l: { label: string; ok: boolean }[]) => `<ul class="evchecks" aria-label="${esc(en('Verification'))}">${l.map(c => `<li class="${c.ok ? 'ok' : 'warn'}"><svg viewBox="0 0 24 24" aria-hidden="true">${c.ok ? '<path d="M20 7 10 17l-5-5"/>' : '<path d="M12 8v5M12 16.5v.5"/><circle cx="12" cy="12" r="9"/>'}</svg>${esc(en(c.label))}</li>`).join('')}</ul>`;
+const money = (cur: string, v: number) => `${v < 0 ? '−' : ''}${cur}${Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
 async function body(m: Msg): Promise<string> {
   if (m.who === 'me') return `${esc(m.text ?? '')}${m.files?.length ? `<small class="chatatt">${esc(enN(m.files.length, '{n} file attached', '{n} files attached'))}</small>` : ''}`;
   const r = m.reply as Reply;
   if (r.kind === 'say') return esc(say(r.text));
-  if (r.kind === 'none') return `${esc(say(r.text))}${r.addFolders && '__TAURI_INTERNALS__' in window ? `<div class="chatbtns"><button class="secondary press" data-folders>${esc(en('Add folders…'))}</button></div>` : ''}`;
+  if (r.kind === 'multi') return (await Promise.all(r.parts.map(async x => `<div class="chatpart"><b class="chattitle">${esc(x.q)}</b>${await body({ id: m.id, who: 'pb', at: m.at, reply: x.reply })}</div>`))).join('');
+  if (r.kind === 'compare') {
+    const { left: L, right: R, changes, currency } = r.cmp, max = Math.max(L.total, R.total) || 1, diff = Math.round((L.total - R.total) * 100) / 100;
+    const bar = (x: typeof L) => `<div class="askcmp-row"><span class="askcmp-label">${esc(x.label)}</span><span class="askcmp-bar" role="img" aria-label="${esc(money(x.currency, x.total))}"><i style="width:${Math.max(2, Math.round((x.total / max) * 100))}%"></i></span><b>${esc(money(x.currency, x.total))}</b><small>${esc(enN(x.files.length, '{n} file', '{n} files'))}</small></div>`;
+    const cmax = Math.max(1, ...changes.map(c => Math.abs(c.delta)));
+    return `${badge('verified')}<div class="askcmp-head">${esc(diff === 0 ? en('No change') : diff > 0 ? en('Up {d}', { d: money(currency, diff) }) : en('Down {d}', { d: money(currency, -diff) }))}<small>${esc(en('{a} against {b}', { a: L.label, b: R.label }))}</small></div>
+      <div class="askcmp">${bar(L)}${bar(R)}</div>
+      ${changes.length ? `<small class="chatmeta">${esc(en('Most of the change'))}</small><ul class="askcmp-changes">${changes.map(c => `<li><span>${esc(c.name)}</span><span class="askcmp-delta" role="img" aria-label="${esc(money(currency, c.delta))}"><i class="${c.delta < 0 ? 'down' : ''}" style="width:${Math.max(4, Math.round((Math.abs(c.delta) / cmax) * 100))}%"></i></span><b>${esc(`${c.delta > 0 ? '+' : ''}${money(currency, c.delta)}`)}</b></li>`).join('')}</ul>` : ''}
+      <details class="chatwhy"><summary>${esc(en('Evidence: {n} files', { n: L.files.length + R.files.length }))}</summary><div class="chatrows">${(await Promise.all([...L.files, ...R.files].slice(0, 30).map(f => row(f, f.amount)))).join('')}</div></details>
+      ${checks([{ label: 'Totals added up by PDFBrick, not a model', ok: true }, { label: 'Every amount opens at its page', ok: true }, ...(L.without + R.without ? [{ label: `${L.without + R.without} file(s) without a readable total left out`, ok: false }] : [])])}`;
+  }
+  if (r.kind === 'none') return `${r.text.startsWith('I couldn') && !r.text.includes('sum') ? badge('none') : ''}${esc(say(r.text))}${r.addFolders && '__TAURI_INTERNALS__' in window ? `<div class="chatbtns"><button class="secondary press" data-folders>${esc(en('Add folders…'))}</button></div>` : ''}`;
   if (r.kind === 'calc') return `<div class="chattext chatcalc"><span>${esc(r.formula.replace(/^=/, ''))}</span> = <b>${esc(r.result)}</b></div><small class="chatmeta">${esc(en('Worked out like a Sheets formula'))}</small>`;
   if (r.kind === 'files') return `${esc(enN(r.files.length, 'Found {n} file.', 'Found {n} files.'))}${r.files.some(f => f.facts) ? `<div class="chatrows">${(await Promise.all(r.files.map(f => row(f)))).join('')}</div>` : `<div class="chatcites">${(await Promise.all(r.files.map(chip))).join('')}</div>`}`;
   if (r.kind === 'about') {
@@ -88,10 +110,11 @@ async function body(m: Msg): Promise<string> {
       <small class="chatmeta">${esc(en('Added up by PDFBrick from each file\'s total'))}</small>`;
   }
   if (r.kind === 'answer') {
-    return `<div class="chattext">${esc(r.text).replace(/\n/g, '<br>')}</div>
+    return `${r.state ? badge(r.state) : ''}<div class="chattext">${esc(r.text).replace(/\n/g, '<br>')}</div>
       <div class="chatcites">${(await Promise.all(r.cites.map(chip))).join('')}</div>
       ${r.fixed.length ? `<small class="chatmeta">${esc(en('Read as: {words}', { words: r.fixed.map(f => `${f[0]} → ${f[1]}`).join(', ') }))}</small>` : ''}
       ${r.note ? `<small class="chatmeta">${esc(say(r.note))}</small>` : ''}
+      ${r.checks ? checks(r.checks) : ''}
       <div class="chatfoot"><small class="chatmeta">${esc(r.from === 'model' ? en('Written by the model on this PC, checked against your files') : en('Lines from your files'))}</small><button class="iconbtn press chatpin" data-pin="${m.id}" aria-label="${esc(en('Pin this answer'))}" title="${esc(en('Pin this answer'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l-1 6 3 3H7l3-3z"/><path d="M12 13v7"/></svg></button></div>`;
   }
   /* a flow card */
@@ -107,8 +130,10 @@ async function body(m: Msg): Promise<string> {
 }
 
 /** Opens the file at the page, with the cited line marked (found with Find in this file). */
-async function openAt(path: string, page?: number, quote?: string) {
-  const { openIndexed } = await import('../search/folders');
+async function openAt(path: string, page?: number, quote?: string, ver?: number) {
+  const { openIndexed, indexed } = await import('../search/folders');
+  /* the file changed since the answer: the page or line may have moved */
+  if (ver) { const now = (await indexed()).find(e => e.path === path)?.modified; if (now && now !== ver) toast(en('This file has changed since this answer. The cited line may have moved: ask again to be sure.')); }
   await openIndexed(path, page);
   if (!quote || !/\.pdf$/i.test(path)) return;
   const [{ state, refresh }, S] = await Promise.all([import('../app/state'), import('../search/search')]);
@@ -184,7 +209,7 @@ async function startersNow(here?: Here & { current: number }): Promise<{ say?: s
 }
 
 /** The replies that state facts end with the offline caveat. */
-const CAVEAT = new Set(['answer', 'summary', 'sum', 'files', 'hits']);
+const CAVEAT = new Set(['answer', 'summary', 'sum', 'files', 'hits', 'compare', 'multi']);
 /** How the reply was worked out: folded, opened with a click (never on hover). */
 function why(m: Msg): string {
   if (!m.why?.length) return '';
@@ -320,7 +345,7 @@ export function openChat(o: { keyboard?: boolean } = {}) {
     /* opening the source of an answer teaches which file answers this kind of question */
     const question = () => { const id = b.closest<HTMLElement>('.msg')?.dataset.id; const k = msgs.findIndex(x => x.id === id); return k > 0 ? msgs[k - 1].text ?? '' : ''; };
     if ((ds.open || ds.learn) && b.closest('.chatcites, .chatrows')) void import('./memory').then(m => m.recordUse(question(), ds.open ?? `pack:tool:${ds.learn}`, b.textContent?.split(' · ')[0]?.trim() ?? '', ds.page ? Number(ds.page) : undefined));
-    if (ds.open !== undefined && ds.open) { await openAt(ds.open, ds.page ? Number(ds.page) : undefined, ds.quote); return; }
+    if (ds.open !== undefined && ds.open) { await openAt(ds.open, ds.page ? Number(ds.page) : undefined, ds.quote, ds.ver ? Number(ds.ver) : undefined); return; }
     if (ds.memory !== undefined) { (await import('./memory-ui')).openMemory(() => { msgs = thread(); void draw(); }); return; }
     if (ds.pin) {
       const m = msgs.find(x => x.id === ds.pin), r = m?.reply, q = msgs[msgs.indexOf(m!) - 1]?.text ?? '';
