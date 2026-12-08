@@ -47,6 +47,7 @@ const READBAR = () => `<div class="readbar" role="toolbar" aria-label="${t('Read
   <button class="rbtn press" data-r="annot" aria-pressed="false" title="${t('Annotate: with this on, text you select is highlighted at once. Without it, selecting text offers highlight colours, Note and more')}">${ICO('<path d="m9 15 6-6 3 3-6 6H9z"/><path d="m15 9 2-2 3 3-2 2"/><path d="M4 20h7"/>')}<span>${t('Annotate')}</span></button>
   <button class="rbtn press" data-r="print" aria-label="${t('Print')}" title="${t('Print ({key})', { key: 'Ctrl+P' })}">${ICO('<path d="M7 8V3h10v5"/><rect x="3" y="8" width="18" height="9" rx="2"/><path d="M7 14h10v7H7z"/>')}</button>
   <button class="rbtn press" data-r="full" aria-label="${t('Full screen')}" title="${t('Full screen ({key})', { key: 'F11' })}">${ICO('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>')}</button>
+  <button class="rbtn press" data-r="ask" aria-label="${t('Ask PDFBrick')}" title="${t('Ask PDFBrick: questions, summaries and suggestions for what you are doing ({key})', { key: 'Ctrl+.' })}">${ICO('<path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-4 3v-3H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/><path d="M8 10h8M8 13h5"/>')}<span>${t('Ask')}</span></button>
   <button class="primary press redit" data-r="edit" title="${t('Bring out the tools: edit, sign, fill, organise, convert')}">${ICO('<path d="m4 20 4-1L19 8a2.1 2.1 0 0 0-3-3L5 16z"/>')}${t('Edit')}</button>
 </div>`;
 
@@ -545,6 +546,7 @@ function wireReadbar() {
     const b = el.closest<HTMLElement>('[data-r]')!;
     if (r === 'side') sideMenu(b);
     if (r === 'view') viewMenu(b);
+    if (r === 'ask') { void import('../agent/chat-ui').then(m => m.toggleChat()); return; }
     if (r === 'aloud') void import('../app/aloud').then(m => m.toggle(bar.querySelector<HTMLElement>('.aloud')!, scrollToPage));
     if (r === 'full') void import('../app/reader').then(m => m.toggleFullscreen());
     if (r === 'print') void import('../app/print').then(m => m.printActive());

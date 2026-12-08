@@ -111,7 +111,12 @@ export async function runFlow(flow: Flow, input: Item[], ctx: BrickCtx, modules:
         }
         for (const x of rejected) review.push({ files: origin(x.it), why: t('{brick}: {why}', { brick: label, why: x.why }) });
         if (s.mustPass && rejected.length) throw new StopRun(t('{brick}: {why}', { brick: label, why: rejected[0].why }), i);
-        out = out.filter(x => !rejected.some(r => r.it === x));
+        /* what was made from a rejected file goes with it, matched by the files it came from (a brick may return a copy);
+           a result made from others too no longer names the rejected file as a source */
+        if (rejected.length) {
+          const bad = new Set(rejected.flatMap(x => origin(x.it)));
+          out = out.filter(o => !rejected.some(x => x.it === o) && origin(o).some(f => !bad.has(f))).map(o => (origin(o).some(f => bad.has(f)) ? { ...o, sources: o.sources.filter(x => !bad.has(x.file)) } : o));
+        }
         const here = basket.indexOf(g[0]);
         basket = [...basket.slice(0, here).filter(x => !g.includes(x)), ...out, ...basket.slice(here).filter(x => !g.includes(x))];
         rest = rest.filter(x => !g.includes(x));

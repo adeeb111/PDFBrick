@@ -113,7 +113,7 @@ export async function trashIndexed(path: string) { await invoke('trash_search_fi
 /** Opens a file found in the index (at a page, for a PDF). */
 export const openIndexed = (path: string, page?: number) => openHit(path, page);
 /** A long PDF says how far it has got, and Stop works between its pages (a half-read file is not kept, so it is read again next time). */
-async function pdfUnits(path: string, bytes: Uint8Array, stop: () => boolean = () => false, status: (s: string) => void = () => {}): Promise<Unit[]> {
+export async function pdfUnits(path: string, bytes: Uint8Array, stop: () => boolean = () => false, status: (s: string) => void = () => {}): Promise<Unit[]> {
   const id = `index:${path}`;
   try {
     const l = await renderer.sync(id, 1, bytes), out: Unit[] = [], n = Math.min(l.doc.pages.length, 1000);

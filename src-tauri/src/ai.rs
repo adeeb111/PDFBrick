@@ -11,6 +11,8 @@ use serde_json::{json, Value};
 const SERVICE: &str = "PDFBrick AI";
 const MAX_BODY: usize = 4 * 1024 * 1024;
 const MAX_REPLY: u64 = 8 * 1024 * 1024;
+/// The most an answer may be, in tokens, for every provider (a model that would go on is cut off and says so).
+const MAX_OUT: u32 = 4096;
 
 /// local: a model on this PC or this network (Ollama, LM Studio…); custom: another service with an OpenAI-style API.
 const PROVIDERS: [&str; 5] = ["openai", "anthropic", "gemini", "local", "custom"];
@@ -72,11 +74,25 @@ fn under(base: &url::Url, parts: &[&str]) -> Option<url::Url> {
 /// The whole request for one instruction and one text: where it goes and what it says.
 fn question(name: &str, base: &url::Url, model: &str, system: &str, text: &str) -> Option<(url::Url, Value)> {
     Some(match name {
-        "anthropic" => (under(base, &["messages"])?, json!({ "model": model, "max_tokens": 4096, "system": system, "messages": [{ "role": "user", "content": text }] })),
-        "gemini" => (under(base, &["models", &format!("{model}:generateContent")])?, json!({ "systemInstruction": { "parts": [{ "text": system }] }, "contents": [{ "role": "user", "parts": [{ "text": text }] }] })),
-        /* OpenAI, a local model (Ollama, LM Studio) and others with the same API */
-        _ => (under(base, &["chat", "completions"])?, json!({ "model": model, "messages": [{ "role": "system", "content": system }, { "role": "user", "content": text }] })),
+        "anthropic" => (under(base, &["messages"])?, json!({ "model": model, "max_tokens": MAX_OUT, "system": system, "messages": [{ "role": "user", "content": text }] })),
+        "gemini" => (under(base, &["models", &format!("{model}:generateContent")])?, json!({ "systemInstruction": { "parts": [{ "text": system }] }, "contents": [{ "role": "user", "parts": [{ "text": text }] }], "generationConfig": { "maxOutputTokens": MAX_OUT } })),
+        /* OpenAI names its limit max_completion_tokens (its newer models refuse max_tokens) */
+        "openai" => (under(base, &["chat", "completions"])?, json!({ "model": model, "max_completion_tokens": MAX_OUT, "messages": [{ "role": "system", "content": system }, { "role": "user", "content": text }] })),
+        /* a local model (Ollama, LM Studio, llama-server) and others with the same API: every answer has a limit */
+        _ => (under(base, &["chat", "completions"])?, json!({ "model": model, "max_tokens": MAX_OUT, "messages": [{ "role": "system", "content": system }, { "role": "user", "content": text }] })),
     })
+}
+
+/// The answer held to a shape (a JSON schema), for a model with the OpenAI API (Ollama, llama-server, LM Studio and
+/// OpenAI itself turn it into a grammar the model cannot step outside): the agent's flows can then only name real
+/// bricks and settings. The others answer freely and the page checks the answer as before.
+fn shaped(provider: &str, body: &mut Value, schema: Option<Value>) -> Result<(), String> {
+    let Some(schema) = schema else { return Ok(()) };
+    if schema.to_string().len() > 200_000 { return Err("The answer's shape is too large.".into()); }
+    if !matches!(provider, "anthropic" | "gemini") {
+        body["response_format"] = json!({ "type": "json_schema", "json_schema": { "name": "answer", "strict": false, "schema": schema } });
+    }
+    Ok(())
 }
 
 /// Whether this system has a keychain PDFBrick keeps keys in (Windows Credential Manager, macOS Keychain).
@@ -115,25 +131,44 @@ static ASKING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 /// Whether the person allowed this address. A Local or Custom address can be anything the page names, so the first
 /// request to each one asks in a window of the system's own, which the page cannot answer: without it, a script in the
 /// page could send the Custom key anywhere, or read pages on the local network. The text is agreed to apart (`agreed`).
+/// What is allowed: an address for one provider and one key (or none). Allowing http://192.168.1.5 for Local AI with no
+/// key does not let a Custom provider's key be sent there, and a new key asks again.
+fn grant(provider: &str, address: &str, key: Option<&str>) -> String {
+    let fp = key.filter(|k| !k.is_empty()).map(|k| { use std::hash::{Hash, Hasher}; let mut h = std::collections::hash_map::DefaultHasher::new(); k.hash(&mut h); format!("key {:08x}", h.finish() as u32) }).unwrap_or_else(|| "no key".into());
+    format!("{address} · {provider} · {fp}")
+}
+/// Allowed in this session when the list could not be saved (asked again next time, never allowed silently for good).
+static SESSION: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+/// The list, written whole to a new file and then put in place: a crash mid-write never leaves half a list.
+fn save_list(store: &std::path::Path, list: &[String]) -> Result<(), String> {
+    let tmp = store.with_extension("json.part");
+    std::fs::write(&tmp, serde_json::to_string(list).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, store).map_err(|e| { let _ = std::fs::remove_file(&tmp); e.to_string() })
+}
+
 fn approved(app: &tauri::AppHandle, provider: &str, u: &url::Url) -> bool {
     let address = u.as_str().trim_end_matches('/').to_string();
     let _g = ASKING.lock().unwrap_or_else(|e| e.into_inner());
     let store = approved_store(app);
     let mut list: Vec<String> = store.as_ref().and_then(|s| std::fs::read_to_string(s).ok()).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
-    if list.contains(&address) { return true; }
+    let saved = keyring::Entry::new(SERVICE, provider).and_then(|e| e.get_password()).ok().filter(|k| !k.is_empty());
+    let entry = grant(provider, &address, saved.as_deref());
+    if list.contains(&entry) || SESSION.lock().map(|s| s.contains(&entry)).unwrap_or(false) { return true; }
     use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
-    let key = keyring::Entry::new(SERVICE, provider).and_then(|e| e.get_password()).is_ok_and(|k| !k.is_empty());
-    let key = if key { " The key you saved for it goes there too." } else { "" };
+    let key = if saved.is_some() { " The key you saved for it goes there too." } else { "" };
+    let plain = if u.scheme() == "http" && !this_pc(u) { "\n\nThis address is not encrypted (http): others on the network could read what is sent. A key is never sent to it." } else { "" };
     let yes = app.dialog()
-        .message(format!("Let PDFBrick send text to {address}?{key}\n\nSay yes only if this is the AI model you set up in Settings ▸ Intelligence."))
+        .message(format!("Let PDFBrick send text to {address} ({provider})?{key}{plain}\n\nSay yes only if this is the AI model you set up in Settings ▸ Intelligence."))
         .title("PDFBrick")
         .kind(MessageDialogKind::Warning)
         .buttons(MessageDialogButtons::OkCancelCustom("Allow".into(), "Don't allow".into()))
         .blocking_show();
     if yes {
-        list.push(address);
+        list.push(entry.clone());
         if list.len() > 50 { list.remove(0); }
-        if let (Some(s), Ok(j)) = (store, serde_json::to_string(&list)) { let _ = std::fs::write(s, j); }
+        let kept = store.as_deref().ok_or_else(|| "no data folder".to_string()).and_then(|s| save_list(s, &list));
+        /* not saved: allowed for this session only, and said where it can be seen (the app's log) */
+        if let Err(e) = kept { eprintln!("PDFBrick: the allowed AI address could not be saved ({e}); it is allowed until PDFBrick closes."); if let Ok(mut s) = SESSION.lock() { s.push(entry); } }
     }
     yes
 }
@@ -148,8 +183,9 @@ pub async fn ai_forget_address(app: tauri::AppHandle, address: String) -> Result
     tauri::async_runtime::spawn_blocking(move || {
         let _g = ASKING.lock().unwrap_or_else(|e| e.into_inner());
         let list: Vec<String> = allowed_list(&app).into_iter().filter(|a| *a != address).collect();
+        if let Ok(mut s) = SESSION.lock() { s.retain(|a| *a != address); }
         let store = approved_store(&app).ok_or("PDFBrick's data folder could not be reached.")?;
-        std::fs::write(store, serde_json::to_string(&list).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+        save_list(&store, &list)
     }).await.map_err(|e| e.to_string())?
 }
 /// Stop was pressed in the main window: a text still waiting for Send is not sent.
@@ -210,20 +246,38 @@ fn find(host: &str) -> std::io::Result<Vec<std::net::SocketAddr>> {
             let p: u16 = port.parse().map_err(std::io::Error::other)?;
             Ok(vec![(Ipv4Addr::LOCALHOST, p).into(), (Ipv6Addr::LOCALHOST, p).into()])
         }
-        /* (looking a name up has no time limit of its own) */
+        /* (looking a name up has no time limit of its own, and the system's lookup cannot be stopped: one that runs past
+           ten seconds is left to finish, but no more than a few are ever left running at once) */
         _ => {
+            let Some(slot) = Lookup::take() else { return Err(std::io::Error::other("too many address lookups are still waiting; try again in a moment")) };
             let (tx, rx) = std::sync::mpsc::channel();
             let h = host.to_string();
-            std::thread::spawn(move || { let _ = tx.send(h.to_socket_addrs().map(|a| a.collect())); });
+            std::thread::spawn(move || { let _slot = slot; let _ = tx.send(h.to_socket_addrs().map(|a| a.collect())); });
             rx.recv_timeout(std::time::Duration::from_secs(10)).unwrap_or_else(|_| Err(std::io::Error::new(std::io::ErrorKind::TimedOut, "its name could not be looked up in time")))
         }
     }
 }
 
+/// A place among the few address lookups that may run at once; given back when the lookup ends.
+struct Lookup;
+static LOOKUPS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+const MOST_LOOKUPS: usize = 4;
+impl Lookup {
+    fn take() -> Option<Lookup> {
+        use std::sync::atomic::Ordering;
+        LOOKUPS.fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| (n < MOST_LOOKUPS).then_some(n + 1)).ok().map(|_| Lookup)
+    }
+}
+impl Drop for Lookup { fn drop(&mut self) { LOOKUPS.fetch_sub(1, std::sync::atomic::Ordering::AcqRel); } }
+
+/// A key goes only over an encrypted connection, or to this PC itself.
+fn key_may_go(target: &url::Url) -> bool { target.scheme() == "https" || this_pc(target) }
+
 /// One request, with the key from the keychain; the reply's text. Without a body it is a GET.
 fn send(provider: &str, target: &url::Url, body: Option<&Value>) -> Result<String, String> {
     let key = keyring::Entry::new(SERVICE, provider).and_then(|e| e.get_password()).ok();
     if key.is_none() && !matches!(provider, "local" | "custom") { return Err("No key is saved for this provider. Add it in Settings ▸ Intelligence.".to_string()); }
+    if key.is_some() && !key_may_go(target) { return Err("Not sent: a key is never sent over an unencrypted (http) connection. Use an https:// address, or remove the key.".to_string()); }
     let agent = ureq::AgentBuilder::new().resolver(find).timeout_connect(std::time::Duration::from_secs(10)).timeout(std::time::Duration::from_secs(180)).redirects(0).build();
     /* (the address as checked, parsed once: the host checked is the host reached) */
     let mut req = agent.request_url(if body.is_some() { "POST" } else { "GET" }, target);
@@ -254,11 +308,12 @@ fn typed(provider: &str) -> bool { matches!(provider, "local" | "custom") }
 
 /// One instruction and one text to the chosen model; its whole reply, or None when the person chose not to send it.
 #[tauri::command]
-pub async fn ai_ask(app: tauri::AppHandle, provider: String, address: String, model: String, system: String, text: String) -> Result<Option<String>, String> {
+pub async fn ai_ask(app: tauri::AppHandle, provider: String, address: String, model: String, system: String, text: String, schema: Option<Value>) -> Result<Option<String>, String> {
     let Some(base) = base(&provider, &address) else { return Err(no_address(&provider)) };
     if system.len() + text.len() > MAX_BODY { return Err("The text is too long to send.".into()); }
     if model.is_empty() || model.len() > 200 || model.chars().any(char::is_control) { return Err("That is not a model's name.".into()); }
-    let (target, body) = question(&provider, &base, &model, &system, &text).ok_or_else(|| no_address(&provider))?;
+    let (target, mut body) = question(&provider, &base, &model, &system, &text).ok_or_else(|| no_address(&provider))?;
+    shaped(&provider, &mut body, schema)?;
     tauri::async_runtime::spawn_blocking(move || {
         if typed(&provider) && !approved(&app, &provider, &base) { return Err(NOT_ALLOWED.to_string()); }
         /* a model on this PC: the text stays on it. Everything else is seen first, each time */
@@ -327,7 +382,7 @@ mod tests {
         let ask = |p: &str, typed: &str, m: &str| { let (u, b) = question(p, &base(p, typed).unwrap(), m, "sys", "hello").unwrap(); (u.to_string(), b) };
         let (u, b) = ask("anthropic", "", "claude-sonnet-5-5");
         assert_eq!(u, "https://api.anthropic.com/v1/messages");
-        assert_eq!(b, json!({ "model": "claude-sonnet-5-5", "max_tokens": 4096, "system": "sys", "messages": [{ "role": "user", "content": "hello" }] }));
+        assert_eq!(b, json!({ "model": "claude-sonnet-5-5", "max_tokens": MAX_OUT, "system": "sys", "messages": [{ "role": "user", "content": "hello" }] }));
         let (u, b) = ask("gemini", "", "gemini-x");
         assert_eq!(u, "https://generativelanguage.googleapis.com/v1beta/models/gemini-x:generateContent");
         assert_eq!(b["contents"][0]["parts"][0]["text"], "hello");
@@ -337,6 +392,12 @@ mod tests {
         let (u, b) = ask("local", "http://localhost:11434/v1/", "llama3.1:8b");
         assert_eq!(u, "http://localhost:11434/v1/chat/completions");
         assert_eq!(b["messages"][1]["content"], "hello");
+        let mut shaped_body = b.clone();
+        shaped("local", &mut shaped_body, Some(json!({ "type": "object" }))).unwrap();
+        assert_eq!(shaped_body["response_format"]["json_schema"]["schema"], json!({ "type": "object" }));
+        let mut free = json!({});
+        shaped("anthropic", &mut free, Some(json!({ "type": "object" }))).unwrap();
+        assert!(free.get("response_format").is_none());
     }
     #[test]
     fn what_stays_on_this_pc() {
@@ -354,5 +415,35 @@ mod tests {
     fn the_uninstaller_removes_every_key() {
         let hooks = include_str!("../windows/hooks.nsh");
         for p in PROVIDERS { assert!(hooks.contains(&format!("CredDeleteW(w \"{p}.{SERVICE}\", i 1, i 0)")), "{p}"); }
+    }
+
+    #[test]
+    fn approvals_are_for_one_provider_and_one_key() {
+        let a = grant("local", "http://192.168.1.5:11434/v1", None);
+        assert_ne!(a, grant("custom", "http://192.168.1.5:11434/v1", None));
+        assert_ne!(a, grant("local", "http://192.168.1.5:11434/v1", Some("sk-1")));
+        assert_ne!(grant("custom", "https://x.example/v1", Some("sk-1")), grant("custom", "https://x.example/v1", Some("sk-2")));
+        assert!(!grant("custom", "https://x.example/v1", Some("sk-secret")).contains("sk-secret"));
+    }
+    #[test]
+    fn keys_never_go_unencrypted() {
+        assert!(key_may_go(&url::Url::parse("https://api.example/v1").unwrap()));
+        assert!(key_may_go(&url::Url::parse("http://localhost:11434/v1").unwrap()));
+        assert!(key_may_go(&url::Url::parse("http://127.0.0.1:1234/v1").unwrap()));
+        assert!(!key_may_go(&url::Url::parse("http://192.168.1.5:1234/v1").unwrap()));
+    }
+    #[test]
+    fn every_answer_has_a_limit() {
+        let b = url::Url::parse("https://api.openai.com/v1").unwrap();
+        assert_eq!(question("openai", &b, "m", "s", "t").unwrap().1["max_completion_tokens"], json!(MAX_OUT));
+        assert_eq!(question("local", &url::Url::parse("http://localhost:11434/v1").unwrap(), "m", "s", "t").unwrap().1["max_tokens"], json!(MAX_OUT));
+        assert_eq!(question("gemini", &url::Url::parse("https://generativelanguage.googleapis.com/v1beta").unwrap(), "m", "s", "t").unwrap().1["generationConfig"]["maxOutputTokens"], json!(MAX_OUT));
+    }
+    #[test]
+    fn only_a_few_lookups_at_once() {
+        let held: Vec<_> = (0..MOST_LOOKUPS).map(|_| Lookup::take().unwrap()).collect();
+        assert!(Lookup::take().is_none());
+        drop(held);
+        assert!(Lookup::take().is_some());
     }
 }

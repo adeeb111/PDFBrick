@@ -5,11 +5,17 @@ import { esc, toast, download } from '../app/dom';
 import { askForm, ask } from '../app/form';
 import { STEPS, sessionPasswords, plainWhy, type Workflow, type WorkStep } from './steps';
 import { loadFlows, save } from './store';
-import type { Again, Checked, Screen } from './studio-run';
+import type { Again, Checked, Input, Screen } from './studio-run';
 import { t, tn, currentLang } from '../i18n/i18n';
 
 const desk = () => '__TAURI_INTERNALS__' in window;
 let openRes = false; /* Open results here: kept while PDFBrick is open */
+
+/** A flow made in the chat (Ask PDFBrick), opened here with its files: shown with its dry run, and run at once when Run
+ *  was pressed there. One way to run a flow, so results, the run log and what Ask learns are the same. */
+export interface Handed { name: string; steps: WorkStep[]; asked: string; files: Input[]; run: boolean }
+let handed: Handed | null = null, take: () => void = () => undefined;
+export function openStudioWith(o: Handed) { handed = o; openStudio(); take(); }
 
 export function openStudio() {
   // one Studio at a time: two would each save their own copy of the workflows
@@ -26,6 +32,8 @@ export function openStudio() {
   /** The run or dry run going on now: until it ends only Stop, the Run log and Close work. */
   let job: { stop: { now: boolean }; done: Promise<void> } | null = null;
   let checked: Checked | null = null, again: Again | null = null, panelHtml = '', logText = '';
+  /* the ask bar: one element kept across redraws, so what is being typed is never lost; the files given with a request, and the workflow made for them */
+  let askEl: HTMLElement | null = null, given: { flow: string; files: Input[] } = { flow: '', files: [] };
 
   const get = () => flows.find(f => f.id === cur);
   const panel = (html: string) => { panelHtml = html; const h = el.querySelector('.bpanelhost'); if (h) h.innerHTML = html; };
@@ -37,12 +45,13 @@ export function openStudio() {
     const at = document.activeElement as HTMLElement | null, key = at && el.contains(at) ? [...at.attributes].find(a => a.name.startsWith('data-')) : undefined;
     const want = focus ?? (key ? `[${key.name}="${CSS.escape(key.value)}"]` : '');
     el.innerHTML = head() + (L ? body(L) : `<p class="hint wfwait" role="status">${esc(broken || t('Loading…'))}</p>`);
+    if (askEl) { el.querySelector('main')?.prepend(askEl); if (!job) askEl.querySelectorAll<HTMLButtonElement | HTMLInputElement>('button, input').forEach(x => { x.disabled = false; }); }
     const l = el.querySelector('.log'); if (l) { l.textContent = logText; l.scrollTop = l.scrollHeight; }
     if (job) lock();
     if (want) (el.querySelector<HTMLElement>(want) ?? el.querySelector<HTMLElement>('[data-add]') ?? el).focus();
   };
   const body = ({ U, B }: Loaded) => {
-    const f = get(), latest = B.latestModules(), open = controller.list().length;
+    const f = get(), latest = B.latestModules(), open = controller.list().length, mine = f && given.flow === f.id ? given.files.length : 0;
     const step = (s: WorkStep, i: number) => {
       const upd = s.module ? latest.find(m => m.name === s.module) : undefined, missing = !!s.module && !B.keptModules().some(m => m.name === s.module && m.version === s.version), name = U.stepLabel(s);
       const icon = (what: string, label: string, sign: string, off = false) => `<button class="iconbtn" data-${what}="${i}" aria-label="${esc(`${label}: ${name}`)}" title="${esc(label)}" ${off ? 'disabled' : ''}>${sign}</button>`;
@@ -59,7 +68,8 @@ export function openStudio() {
           <div class="addstep"><select data-add aria-label="${esc(t('Add a brick'))}">${U.addOptions(latest)}</select></div>
           <div class="runbar"><span>${esc(t('Run on'))}</span>
             <button class="secondary press" data-run="open" ${open ? '' : 'disabled'}>${esc(tn(open, 'The {n} open file', 'The {n} open files'))}</button>
-            <button class="primary press" data-run="pick">${esc(t('Choose files…'))}</button>
+            ${mine ? `<button class="primary press" data-run="asked">${esc(tn(mine, 'The file you gave', 'The {n} files you gave'))}</button>` : ''}
+            <button class="${mine ? 'secondary' : 'primary'} press" data-run="pick">${esc(t('Choose files…'))}</button>
             ${desk() ? `<button class="secondary press" data-run="folder" title="${esc(t('Take every file in a folder; originals move to Done or Review'))}">${esc(t('A folder…'))}</button>` : ''}
             <button class="secondary press" data-dry="files" title="${esc(t('See what each brick would do, without moving or writing anything'))}">${esc(t('Dry run…'))}</button>
             ${desk() ? `<button class="secondary press" data-dry="folder" title="${esc(t('See what each brick would do, without moving or writing anything'))}">${esc(t('Dry run on a folder…'))}</button>` : ''}
@@ -214,10 +224,15 @@ export function openStudio() {
     if (!ds.run && !ds.dry) return;
     if (!f.steps.length) { toast(t('Add a brick first.')); return; }
     if (ds.dry) return work(async () => { const c = await R.dryOn(f, ds.dry as 'files' | 'folder'); if (!c) return; checked = c; panel(U.dryPanel(c.dry)); log(U.dryLine(c.dry)); });
+    runIt(f, L, ds.run!);
+  }
+  function runIt(f: Workflow, { R }: Loaded, on: string) {
     work(async scr => {
-      if (ds.run === 'folder') { again = await R.runOnFolder(f, scr, checked) ?? again; return; }
-      const inputs = ds.run === 'open' ? R.openInputs() : await R.pick();
-      if (inputs.length) again = await R.runOnFiles(f, inputs, scr, openRes, checked) ?? again;
+      const inputs = on === 'folder' ? [] : on === 'open' ? R.openInputs() : on === 'asked' ? given.files : await R.pick();
+      const ran = on === 'folder' ? await R.runOnFolder(f, scr, checked) : inputs.length ? await R.runOnFiles(f, inputs, scr, openRes, checked) : null;
+      again = ran ?? again;
+      // what was changed in the flow Ask made, before it was run, teaches Ask (kept on this computer)
+      if (ran && f.asked && f.proposed) { const a = await import('../agent/agent'); a.learn(f.asked.split('; ').at(-1)!, f.proposed, f.steps); }
     });
   }
 
@@ -240,8 +255,28 @@ export function openStudio() {
     if (picked.length) changed('[data-name]');
   }
 
-  void Promise.all([import('./bricks-ui'), import('../bricks/studio-flow'), import('./studio-run'), import('./watch'), import('../bricks/registry')])
-    .then(([U, B, R, W, { brick }]) => { L = { U, B, R, W, brick }; draw(); }).catch(e => { L = null; broken = t('Workflow Studio could not start: {why}', { why: plainWhy(e) }); draw(); });
+  /** A flow Ask made: a new workflow, or the selected one changed by a follow-up. A run that is going on ends first. */
+  const adopt = async (o: Omit<Handed, 'run'> & { followUp?: boolean; run?: boolean }) => {
+    while (job) await job.done;
+    if (!L || !el.isConnected) return;
+    const now = get(), files = o.files.length ? o.files : o.followUp && given.flow === cur ? given.files : [];
+    if (o.followUp && now?.asked) { now.steps = o.steps; now.asked = `${now.asked}; ${o.asked}`; now.proposed = structuredClone(o.steps); }
+    else { const w: Workflow = { id: crypto.randomUUID(), name: o.name, steps: o.steps, asked: o.asked, proposed: structuredClone(o.steps) }; flows.push(w); choose(w.id); }
+    given = { flow: cur, files };
+    changed();
+    const f = get()!, { U, R } = L;
+    if (!files.length) return;
+    if (o.run) runIt(f, L, 'asked');
+    else work(async () => { const c = await R.dryOn(f, 'files', files); if (!c) return; checked = c; panel(U.dryPanel(c.dry)); log(U.dryLine(c.dry)); });
+  };
+  take = () => { if (!L || !handed || !el.isConnected) return; const h = handed; handed = null; void adopt(h); };
+
+  void Promise.all([import('./bricks-ui'), import('../bricks/studio-flow'), import('./studio-run'), import('./watch'), import('../bricks/registry'), import('../agent/ask-ui')])
+    .then(([U, B, R, W, { brick }, { askBar }]) => {
+      L = { U, B, R, W, brick };
+      askEl = askBar({ pick: () => R.pick(), last: () => { const f = get(); return f?.asked ? f.steps : undefined; }, adopt: o => void adopt(o) });
+      draw(); take();
+    }).catch(e => { L = null; broken = t('Workflow Studio could not start: {why}', { why: plainWhy(e) }); draw(); });
   draw();
   el.focus();
 }

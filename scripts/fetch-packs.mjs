@@ -1,0 +1,43 @@
+// Makes Ask PDFBrick's Linux pack from tldr-pages (CC BY 4.0): the English pages for common and Linux commands, as one
+// JSON file in src-tauri/resources/packs, shipped in the installer. Run by the Windows and Store builds.
+import { mkdir, writeFile, rename } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { unzipSync, strFromU8 } from 'fflate';
+
+const DIR = new URL('../src-tauri/resources/packs/', import.meta.url);
+const ZIP = 'https://github.com/tldr-pages/tldr/releases/latest/download/tldr.zip';
+
+const r = await fetch(ZIP, { redirect: 'follow' });
+if (!r.ok) throw new Error(`tldr.zip: ${r.status} ${r.statusText}`);
+const zip = new Uint8Array(await r.arrayBuffer());
+console.log(`tldr.zip: ${zip.length} bytes, sha256 ${createHash('sha256').update(zip).digest('hex')}`);
+const files = unzipSync(zip, { filter: f => /^pages\/(common|linux)\/[^/]+\.md$/.test(f.name) });
+
+/** A page: "# tar", "> what it does", then "- what an example does:" and "`the command`" pairs. */
+function page(md) {
+  const name = /^#\s+(.+)$/m.exec(md)?.[1]?.trim();
+  if (!name) return null;
+  const about = [...md.matchAll(/^>\s?(.*)$/gm)].map(m => m[1]).filter(l => !/^More information:/i.test(l)).join(' ').trim();
+  const examples = [];
+  const lines = md.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const w = /^-\s+(.+?):?\s*$/.exec(lines[i]);
+    if (!w) continue;
+    const code = lines.slice(i + 1).find(l => /^`.+`$/.test(l.trim()));
+    if (code) examples.push([w[1].replace(/\[(\w+)\]/g, '$1'), code.trim().slice(1, -1).replace(/\{\{(.+?)\}\}/g, '$1')]);
+  }
+  return { name, about, examples };
+}
+
+const seen = new Map();
+for (const [path, bytes] of Object.entries(files)) {
+  const p = page(strFromU8(bytes));
+  /* a Linux page wins over the common page of the same name */
+  if (p && (!seen.has(p.name) || path.includes('/linux/'))) seen.set(p.name, p);
+}
+const pages = [...seen.values()].sort((a, b) => a.name.localeCompare(b.name));
+if (pages.length < 1000) throw new Error(`only ${pages.length} pages: tldr.zip is not what was expected`);
+await mkdir(DIR, { recursive: true });
+await writeFile(new URL('linux.json.part', DIR), JSON.stringify({ source: 'tldr-pages, CC BY 4.0, https://github.com/tldr-pages/tldr', pages }));
+await rename(new URL('linux.json.part', DIR), new URL('linux.json', DIR));
+console.log(`linux.json: ${pages.length} commands`);

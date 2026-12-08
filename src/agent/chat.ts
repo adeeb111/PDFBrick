@@ -1,0 +1,331 @@
+// Ask PDFBrick: one place to ask about your files or say what to do with them. A question is answered from the folder
+// index, each answer with the file and page it came from; when the files do not hold the answer, it says so. A
+// request to do something becomes a flow card (the agent's bricks), on the files you attached or the files the request
+// names. Nothing runs until Run is pressed, and nothing leaves this computer.
+import { understand, labelOf } from './understand';
+import { propose } from './agent';
+import { BRICK_PHRASES, TARGET_WORDS, KIND_WORDS, STAMPS, tokens } from './words';
+import { retrieve, answer, quoteAnswer, headingsApart, intent, filesAbout, subjectOf, terms, type Doc, type Passage } from './find';
+import { aimedAtAI, hiddenPages } from './hidden';
+import { judge, disagree, parts, type State, type Check } from './evidence';
+import { compare, sidesOf, type Comparison } from './compare';
+import { nearestIntent, type Meaning } from './meaning';
+import { whenSaid, fromThen } from './when';
+import { formulaOf, calculate } from './calc';
+import { aboutCode, DEV_SYSTEM } from './packs';
+import { KEYS, store, clearPart, teaching, teach, spelledOut, usedFor, pins } from './memory';
+import { askOf, filterBy, totals, KIND_LABEL, showMoney, type Facts } from './ontology';
+import { isPack } from './packs';
+import { docAsk, partOf, summarize, inOwnWords, type Here } from './here';
+import type { WorkStep } from '../workflow/steps';
+import type { Kind } from '../bricks/types';
+
+export interface Cite { path: string; name: string; where: string; page?: number; /** the file's version when it was cited */ ver?: number; /** what the file is and holds ("Invoice · Acme Ltd · $3,100.00 · 4 Mar 2026") */ facts?: string; /** the line the answer came from, to mark when the file opens */ quote?: string; /** text a reader may not see on that page */ hidden?: 'invisible' | 'white' | 'aimed' }
+export type Reply =
+  | { kind: 'answer'; text: string; cites: Cite[]; from: 'model' | 'files'; fixed: [string, string][]; note?: string; state?: State; checks?: Check[] }
+  | { kind: 'compare'; cmp: Comparison }
+  | { kind: 'multi'; parts: { q: string; reply: Reply }[] }
+  | { kind: 'none'; text: string; addFolders?: boolean; /** offer to choose a model */ pickModel?: boolean }
+  | { kind: 'files'; text: string; files: Cite[]; /** how many fit, when more than are listed */ total?: number }
+  | { kind: 'plan'; name: string; asked: string; steps: WorkStep[]; labels: string[]; files: Cite[]; attached: boolean; questions: string[]; notes: string[]; fixed: [string, string][] }
+  | { kind: 'calc'; formula: string; result: string }
+  | { kind: 'sum'; totals: [string, number][]; rows: (Cite & { amount: string })[]; without: Cite[] }
+  | { kind: 'taught'; term: string; means: string; ok: boolean }
+  | { kind: 'went'; title: string; page: number }
+  | { kind: 'summary'; title: string; lines: { text: string; page: number }[]; from: 'model' | 'files'; file: string }
+  | { kind: 'about'; model: boolean; meaning: boolean; /** the model chosen, and whether text sent to it leaves this PC */ name?: string; leaves?: boolean }
+  | { kind: 'written'; action: string; label: string; text: string; short: boolean; replace: boolean }
+  | { kind: 'hits'; query: string; hits: { k: number; page: number; before: string; match: string; after: string }[]; total: number; file: string }
+  | { kind: 'tools'; tools: { id: string; label: string; about: string }[] }
+  | { kind: 'say'; text: string };
+export interface Msg { id: string; who: 'me' | 'pb'; at: number; text?: string; reply?: Reply; files?: string[]; /** how the reply was worked out, step by step, and how long it took */ why?: string[]; ms?: number; /** the model that was chosen when it was answered, and whether text sent to it leaves this PC */ via?: { name: string; leaves: boolean }; /** a word learned from this question (asked again in other words) */ learned?: { term: string; means: string } }
+
+export interface Sources {
+  /** The indexed files (Your files ▸ Folders). */
+  docs(): Promise<Doc[]>;
+  /** Files given with this message, if any. */
+  attached: { name: string; bytes: Uint8Array }[];
+  kinds?: Partial<Record<Kind, number>>;
+  /** A model may write answers and flows (both are checked): the one chosen in Settings ▸ Intelligence. */
+  model: boolean;
+  /** The last few messages of this chat, so a model follows the conversation ("and the one before that?"). */
+  before?: string;
+  /** Passages a model is given for one answer (6 unless said), and how long its answers are. */
+  passages?: number;
+  length?: 'short' | 'normal' | 'long';
+  ask?: (system: string, user: string, schema: object) => Promise<string | null>;
+  /** The steps of the last plan in this chat, for "also add page numbers". */
+  last?: WorkStep[];
+  /** The meaning model shipped with the app (null in the browser, or a build without it). */
+  meaning?: Meaning | null;
+  /** What PDFBrick knows besides your files: its own tools, how files work, Linux commands (packs.ts). */
+  packs?: () => Promise<Doc[]>;
+  /** A file's bytes, to look for text a reader cannot see before passages go to a model. */
+  read?: (path: string) => Promise<Uint8Array>;
+  /** The text of an attached PDF's pages. */
+  pdfText?: (bytes: Uint8Array) => Promise<string[]>;
+  /** The file open now, and the page being read (from 0): for "go to chapter 2", "summarize this chapter". */
+  here?: Here & { current: number };
+  /** Where the steps of working out the reply are written, to show as "how I got this". */
+  why?: string[];
+  /** false: answer the text as one question (a part of a longer one). */
+  whole?: boolean;
+  /** How long to wait for the model (ms); 45 s unless said. */
+  wait?: number;
+  /** Find in the open file (the reading bar's search): its hits, marked on the pages. */
+  findHere?: (q: string) => Promise<{ k: number; page: number; before: string; match: string; after: string }[]>;
+  /** The tools whose names fit (the search box's tool list). */
+  tools?: (q: string) => { id: string; label: string; about: string }[];
+  now?: Date;
+}
+
+/** The words that name bricks and what they make: left out when looking for which files a request is about. */
+const DOING = new Set(terms([...BRICK_PHRASES.flatMap(([, ps]) => ps), ...TARGET_WORDS.flatMap(([, ps]) => ps), ...Object.keys(KIND_WORDS), ...STAMPS].join(' ')));
+
+const HELLO = 'Hi. Ask me about your files, or tell me what to do with them.';
+const HELP = 'Ask about your files and I answer with the file and page. I also know PDFBrick\'s tools, PDF and Office files, and Linux commands, and I do sums ("15% of 4,820"). Say what to do ("combine the March invoices into one sheet") and I make a flow to check and run. If I don\'t know, I say so.';
+export const NO_INDEX = 'No folders are indexed yet. Add the folders with your files, then ask again.';
+export const NOT_FOUND = 'I couldn\'t find that in your files.';
+
+const cite = (p: { path: string; name: string; where: string; page?: number; modified?: number }): Cite => ({ path: p.path, name: p.name, where: p.where, page: p.page, ver: p.modified });
+
+export async function respond(text: string, src: Sources): Promise<Reply> {
+  /* a message is read to its first 2,000 characters: enough for any request, and quick */
+  text = text.slice(0, 2000).replace(/\S{41,}/g, ' ');
+  const note = (x: string) => { src.why?.push(x); };
+  if (!/[\p{L}\p{N}]/u.test(text)) return { kind: 'say', text: HELLO };
+  /* a question that asks more than one thing: each part answered on its own */
+  const bits = src.whole === false ? [text] : parts(text);
+  if (bits.length > 1 && !sidesOf(text)) {
+    note(`Asks ${bits.length} things: each is answered on its own.`);
+    const out: { q: string; reply: Reply }[] = [];
+    for (const [k, q] of bits.entries()) { const why: string[] = []; out.push({ q, reply: await respond(q, { ...src, whole: false, why }) }); note(`Part ${k + 1}, “${q}”: ${why.join(' ')}`); }
+    return { kind: 'multi', parts: out };
+  }
+  /* "how do you work?", "are you online?": said plainly, with what is on now */
+  if (aboutMe(text)) { note('A question about me: answered from what I am, not searched.'); return { kind: 'about', model: src.model, meaning: !!src.meaning }; }
+  /* the time and date: this computer's clock */
+  if (/^(what('s| is) the |whats the )?(time|date|day)( is it| today| now| is today)?\s*\??$|^what time is it\??$|^what day is (it|today)\??$/i.test(text.trim())) {
+    const now = src.now ?? new Date();
+    return { kind: 'say', text: `It is ${now.toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' })} on ${now.toLocaleDateString('en-CA', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}, by this computer's clock.` };
+  }
+  /* a sum is worked out, never searched for */
+  const f = formulaOf(text);
+  if (f) { note(`Read as a sum: ${f.replace(/^=/, '')}`); note('Worked out by the Sheets formula engine.'); const v = calculate(f); return v !== null ? { kind: 'calc', formula: f, result: v } : { kind: 'none', text: 'I couldn\'t work that sum out. Check the numbers and signs, or the units (they must measure the same thing).' }; }
+  /* a model that does not answer in time is not waited for: the file's own lines are shown instead */
+  if (src.ask) { const ask = src.ask, wait = src.wait ?? MODEL_WAIT; src = { ...src, ask: (a, b, c) => Promise.race([ask(a, b, c), new Promise<null>(res => setTimeout(() => res(null), wait))]) }; }
+  /* "PO means purchase order": your words, kept in the glossary and used when searching */
+  const g = teaching(text);
+  if (g) { note(`You taught a word: "${g.term}" means "${g.means}". Kept in Memory.`); return { kind: 'taught', ...g, ok: teach(g.term, g.means) }; }
+  { const was = text; text = spelledOut(text); if (text !== was) note(`Your words from Memory: also searched "${text.slice(was.length).trim()}".`); }
+  /* what the search box does: tools by name, and words in the open file (then in your folders) */
+  if (src.tools && /\btools?\b/i.test(text) && /^(find|show|open|where|which|search|look|get|use|i need|is there)/i.test(text.trim())) {
+    const q = text.replace(/\b(find|show|me|open|where|which|search|for|look|get|use|i need|is there|a|an|the|tools?|is|to|that|can|in|pdfbrick)\b/gi, ' ').replace(/[?!.]/g, ' ').trim();
+    const list = q ? src.tools(q).slice(0, 6) : [];
+    note(`Looked for tools named like "${q}": ${list.length} found.`);
+    if (list.length) return { kind: 'tools', tools: list };
+  }
+  const look = /^(?:find|search(?: for)?|look for|locate|where (?:is|are|does it (?:say|mention)|do(?:es)? it talk about)|show me where(?: it says)?)\s+["“']?(.+?)["”']?(?:\s+(?:in|on) (?:this|the) (?:file|book|document|pdf|page|text))?\s*\??$/i.exec(text.trim());
+  if (look && src.here && src.findHere) {
+    const hits = await src.findHere(look[1].trim()).catch(() => []);
+    note(`Looked for "${look[1].trim()}" in ${src.here.name}: ${hits.length} found${hits.length ? '' : ', so I looked in your folders next'}.`);
+    if (hits.length) return { kind: 'hits', query: look[1].trim(), hits: hits.slice(0, 12), total: hits.length, file: src.here.name };
+  }
+  /* the open file: go to a part of it, or sum up a part or all of it */
+  const d = src.here ? docAsk(text) : null, part = d && src.here ? await partOf(text, src.here, src.here.current) : null;
+  /* "show me how to add a password", "in short, how much is the deposit?": no part of the file is named, and there is
+     more to it than the file */
+  const elsewhere = part === null && !/\b(chapter|part|section|pages?)\b/i.test(text) && (d?.kind === 'go' || terms(text).some(w => !SUMMING.has(w)));
+  if (d && src.here && !elsewhere) {
+    const h = src.here;
+    note(`About the open file (${h.name}): ${d.kind === 'go' ? 'go to' : 'sum up'} ${part === 'whole' ? 'all of it' : part ? `${part.title} (pages ${part.from + 1}–${part.to + 1})` : 'a part I could not find'}.`);
+    if (part !== null) note(part === 'whole' || (part && /chapter|part|section/i.test(part.title)) ? 'Chapters from the file\'s contents list, or its "Chapter N" headings.' : 'Pages as numbered in the file.');
+    const named = /\b(chapter|part|section|page|pages)\b/i.test(text);
+    if (d.kind === 'go') {
+      if (!part || part === 'whole') return { kind: 'none', text: 'I couldn\'t find that part of this file.' };
+      h.go(part.from);
+      return { kind: 'went', title: part.title, page: part.from + 1 };
+    }
+    const span = part ?? (named ? null : 'whole');
+    if (!span) return { kind: 'none', text: 'I couldn\'t find that part of this file.' };
+    const lines = await summarize(h, span);
+    note(`Picked the ${lines.length} sentences that carry most of what the part is about (its words' weight across it), in their order.`);
+    if (!lines.length) return { kind: 'none', text: 'There is no text to sum up there. If the pages are scans, make them searchable (OCR) first.' };
+    const plain = lines.filter(l => !aimedAtAI(l.text));
+    if (plain.length < lines.length && src.model) note(`Kept from the model: ${lines.length - plain.length} with words aimed at AI tools.`);
+    const own = src.model && src.ask ? await inOwnWords(plain, src.ask) : null;
+    note(own ? 'The model put them in its own words; every number and quote was checked against those sentences.' : src.model ? 'The model\'s version did not check out against the sentences, so they are shown as written.' : 'No model chosen: the sentences are shown as the file has them.');
+    return { kind: 'summary', title: span === 'whole' ? h.name : span.title, lines: (own ?? lines).map(l => ({ text: l.text, page: l.page + 1 })), from: own ? 'model' : 'files', file: h.name };
+  }
+  const own = await understand(text, { kinds: src.kinds, last: src.last });
+  const hasSteps = own.steps.length > 0 || (own.followUp && !!src.last);
+  let what = intent(text, hasSteps);
+  /* the nearest example in meaning decides when it is clearly near; doing still needs bricks to do */
+  if (src.meaning) { const n = nearestIntent(src.meaning, text); if (n.score >= 0.7 && (n.intent !== 'act' || hasSteps)) what = n.intent; }
+  note(what === 'act' ? `Read as something to do: ${own.steps.map(x => labelOf(x.step)).join(' → ') || 'no bricks found'}.` : what === 'find' ? 'Read as: find files.' : what === 'ask' ? 'Read as a question.' : `Read as: ${what}.`);
+  if (own.fixed.length) note(`Spelling: ${own.fixed.map(x => `${x.said} → ${x.word}`).join(', ')}.`);
+  if (what === 'hello') return { kind: 'say', text: HELLO };
+  if (what === 'help') return { kind: 'say', text: HELP };
+  /* "last month", "in March", "since Monday": only files from then */
+  const span = whenSaid(text, src.now);
+  if (span) note(`Time: "${span.said}" is ${new Date(span.from).toDateString()} to ${new Date(span.to).toDateString()}.`);
+  /* a relative time ("last month") is not in the files' words, so it is left out of the search; a month's name is */
+  const named = !!span && /january|february|march|april|may|june|july|august|september|october|november|december|\b(jan|feb|apr|jun|jul|aug|sep|sept|oct|nov|dec)\b/.test(span.said);
+  const unsaid = span && !named ? text.slice(0, text.toLowerCase().indexOf(span.said)) + text.slice(text.toLowerCase().indexOf(span.said) + span.said.length) : text;
+  const narrow = (ds: Doc[]) => (span ? ds.filter(d => fromThen(span, d)) : ds);
+
+  if (what === 'act') {
+    const p = await propose(text, { kinds: src.kinds, last: src.last }, { model: src.model, ask: src.ask });
+    let files: Cite[] = [], questions = [...p.questions];
+    if (!src.attached.length) {
+      /* misspelled doing words read as what they are ("spredsheet" is not a file's name) */
+      const subject = subjectOf(tokens(unsaid).map(x => (x.fixed ? x.word : x.said)).join(' '), DOING);
+      const all = await src.docs();
+      /* "all invoices from Acme over $500": by kind, name and amount first; else by the words that name them */
+      const a = askOf(text, all, src.now, w => !subjectOf(tokens(w).map(x => x.word).join(' '), DOING));
+      const docs = a ? filterBy({ ...a, sum: false }, all).map(x => x.d) : subject ? narrow(filesAbout(all, subject)) : span ? narrow(all) : [];
+      if (docs.length > 500) questions.push(`${docs.length} files fit; a flow from here takes the first 500. For all of them, run it on their folder in Workflow Studio.`);
+      files = docs.slice(0, 500).map(d => ({ path: d.path, name: d.name, where: 'File name' }));
+      note(a ? `Files by kind, name and amount: ${files.length}.` : subject ? `Files named or about "${subject}": ${files.length}.` : 'No files named: you can attach them.');
+      if (!files.length) questions = [subject || span ? 'No file in your indexed folders fits that. Attach the files with +.' : 'Which files? Attach them with +, or name them (for example "the March invoices").', ...questions];
+    }
+    return { kind: 'plan', name: p.name, asked: text, steps: p.steps, labels: p.steps.map(s => labelOf(s.step)), files, attached: !!src.attached.length, questions, notes: p.notes, fixed: p.fixed.map(f => [f.said, f.word]) };
+  }
+
+  let docs = await src.docs();
+  /* files given with a question are searched too (their words, not their pictures) */
+  if (src.attached.length) {
+    const { textUnits } = await import('../search/extract'), given: Doc[] = [];
+    for (const f of src.attached) {
+      const pdf = /\.pdf$/i.test(f.name);
+      const units = !pdf ? textUnits(f.name, f.bytes) : ((await src.pdfText?.(f.bytes).catch(() => [])) ?? []).map((x, i) => ({ where: `Page ${i + 1}`, page: i + 1, text: headingsApart(x) })).filter(u => u.text);
+      if (units.length) given.push({ path: '', name: f.name, units }); else note(`${f.name} has no text I can read${pdf ? ' (a scan needs OCR first)' : ''}.`);
+    }
+    /* a question with files is about those files */
+    if (given.length) docs = given;
+  }
+  /* a comparison has a time (or name) on each side: it is worked out before the question narrows the files */
+  /* "compare December invoices with November": both sides added up by code, and what changed most */
+  const cmp = sidesOf(text) ? compare(text, docs.filter(d => !isPack(d.path)), src.now) : null;
+  if (cmp) {
+    note(`Compared "${cmp.left.label}" (${cmp.left.files.length} files) with "${cmp.right.label}" (${cmp.right.files.length} files), each file's own total added up by code.`);
+    if (cmp.left.without + cmp.right.without) note(`${cmp.left.without + cmp.right.without} file(s) without a readable total were left out and named.`);
+    return { kind: 'compare', cmp };
+  }
+  const always = docs;
+  if (span) { const then = narrow(docs); if (then.length) docs = then; }
+  /* the open file is searched too, page by page (its pages cite as "page n" of it) */
+  if (src.here && what === 'ask') docs = [...docs, await openDoc(src.here)];
+  /* the Linux pack answers questions about commands, not every question (it has thousands of entries) */
+  const packs = what === 'ask' && src.packs ? (await src.packs()).filter(x => !x.path.startsWith('pack:linux:') || linuxy(text)) : [];
+  note(`Searched ${docs.length.toLocaleString('en-US')} file${docs.length === 1 ? '' : 's'}${packs.length ? ` and ${packs.length.toLocaleString('en-US')} entries of my built-in guides${packs.some(x => x.path.startsWith('pack:linux:')) ? ' (Linux commands included)' : ''}` : ''}${src.meaning ? ', by words and by meaning' : ', by words'}.`);
+  if (!docs.length && !packs.length) return { kind: 'none', text: NO_INDEX, addFolders: true };
+
+  const mine = docs.filter(d => !isPack(d.path));
+  /* kinds, names and amounts: the files that fit, or the sum of their totals, worked out by code */
+  const facts = askOf(text, mine, src.now);
+  if (facts) {
+    const rows = filterBy(facts, mine);
+    note(`Read the facts of each file (kind, names, totals, dates): ${[facts.kind && `kind ${facts.kind}`, facts.party && `from or for ${facts.party}`, facts.over !== undefined && `over ${facts.over}`, facts.under !== undefined && `under ${facts.under}`].filter(Boolean).join(', ') || 'all'} → ${rows.length} file${rows.length === 1 ? '' : 's'}.`);
+    if (facts.sum) note('Added up each file\'s own total in code; files without a total are named, not guessed.');
+    if (!rows.length) return { kind: 'none', text: 'No file in your indexed folders fits that.', addFolders: true };
+    if (facts.sum) {
+      const t = totals(rows);
+      if (t.counted.length) return { kind: 'sum', totals: t.byCurrency, rows: t.counted.map(({ d, a: am }) => ({ path: d.path, name: d.name, where: am.where, page: am.page, amount: showMoney(am), facts: factLine({ ...factsFor(rows, d), total: undefined }) })), without: t.without.map(d => ({ path: d.path, name: d.name, where: 'File name' })) };
+    }
+    return { kind: 'files', text: '', total: rows.length, files: rows.slice(0, 20).map(({ d, f }) => ({ path: d.path, name: d.name, where: f.total?.where ?? 'File name', page: f.total?.page, facts: factLine(f) })) };
+  }
+
+  if (what === 'find') {
+    const query = unsaid.replace(/^(find|show me|open|where is|where are|look for|search for|locate|which files?)\s+/i, '');
+    const ps = retrieve(docs, query, 30, src.meaning);
+    const seen = new Set<string>(), files: Cite[] = [];
+    /* files whose names hold most of the words come first; then those whose words fit */
+    const qT = new Set(terms(query));
+    const byName = qT.size ? docs.map(d => { const n = new Set(terms(d.name.replace(/\.[a-z0-9]+$/i, '').replace(/[_-]+/g, ' '))); return { d, n: [...qT].filter(w => n.has(w)).length / qT.size }; }).filter(x => x.n >= 0.66).sort((a, b) => b.n - a.n) : [];
+    for (const { d } of byName.slice(0, 8)) { seen.add(d.path); files.push({ path: d.path, name: d.name, where: 'File name' }); }
+    for (const p of ps) if (p.where !== 'File name' && (p.covered >= 0.5 || (p.near ?? 0) >= 0.6) && !seen.has(p.path)) { seen.add(p.path); files.push(cite(p)); }
+    return files.length ? { kind: 'files', text: files.length === 1 ? 'Found 1 file.' : `Found ${files.length} files.`, files: files.slice(0, 8) } : { kind: 'none', text: 'No file in your indexed folders fits that.', addFolders: true };
+  }
+
+  /* files you opened before for questions like this one come first (learning, memory.ts) */
+  const prefer = usedFor(unsaid), wrong = [...prefer.values()].filter(v => v === 0).length;
+  if (prefer.size) docs = docs.filter(x => prefer.get(x.path) !== 0).map(x => (prefer.has(x.path) ? { ...x, boost: (x.boost ?? 1) * prefer.get(x.path)! } : x));
+  if (prefer.size - wrong) note(`Learning: ${prefer.size - wrong} file${prefer.size - wrong === 1 ? '' : 's'} you opened for questions like this come first.`);
+  if (wrong) note(`Learning: ${wrong} file${wrong === 1 ? '' : 's'} you said gave a wrong answer to a question like this ${wrong === 1 ? 'is' : 'are'} left out.`);
+  /* answers you pinned, or corrected, are a source of their own */
+  const pinned: Doc[] = pins().filter(p => prefer.get(`pin:${p.at}`) !== 0).map(p => ({ path: `pin:${p.at}`, name: 'Your pinned answer', modified: p.at, units: [{ where: 'Pinned', text: `${p.q}. ${p.text}` }] }));
+  const look2 = (ds: Doc[]) => retrieve([...ds, ...packs, ...pinned], unsaid, Math.max(6, src.passages ?? 6), src.meaning);
+  let ps = look2(docs);
+  /* the files of that time do not hold it ("what is due in January" is in December's plan): all of them are searched */
+  if (span && always.length > docs.length && !quoteAnswer(unsaid, ps, src.meaning).found) { note('Not in the files of that time, so I searched all of them.'); ps = look2(always.filter(x => prefer.get(x.path) !== 0)); }
+  { const qs = terms(unsaid); note(`Words looked for: ${qs.join(', ') || 'none'}${ps.fixed.length ? ` (read ${ps.fixed.map(x => `${x[0]} as ${x[1]}`).join(', ')})` : ''}.`); }
+  if (ps[0]) note(`Best match: ${ps[0].name}${ps[0].page ? `, page ${ps[0].page}` : ''}. It holds ${Math.round((ps[0].sure ?? 0) * 100)}% of what the question weighs${ps[0].near !== undefined ? ` and is ${Math.round(ps[0].near * 100)}% alike in meaning` : ''}.`);
+  /* text a reader cannot see, or words aimed at AI tools, never reach a model; the answer says where it was */
+  const flags = src.model ? await hiddenIn(ps, src.read) : new Map<Passage, Cite['hidden']>();
+  const safe = ps.filter(p => { const h = flags.get(p); return !h || h === 'white'; });
+  let a = await answer(unsaid, Object.assign(safe, { fixed: ps.fixed }), src.model ? src.ask : undefined, src.meaning, aboutCode(text) ? DEV_SYSTEM : undefined, { before: src.before, passages: src.passages, length: src.length });
+  if (!a.found && safe.length < ps.length) a = quoteAnswer(unsaid, ps, src.meaning);
+  const kept = ps.length - safe.length;
+  if (kept) note(`Kept from the model: ${kept} passage${kept === 1 ? '' : 's'} with hidden text or words aimed at AI tools.`);
+  if (!a.found) { note(ps.length ? 'Not enough: an answer needs most of the question\'s weight in one place, so I say I could not find it rather than guess.' : 'Nothing matched.'); return docs.length ? { kind: 'none', text: NOT_FOUND, addFolders: true } : { kind: 'none', text: NO_INDEX, addFolders: true }; }
+  note(a.from === 'model' ? 'The model wrote it from those passages; its numbers and quotes were checked against them.' : src.model ? 'Shown as the files have it (the model\'s version did not check out, or it did not answer).' : 'No model chosen: the lines are shown as the files have them.');
+  const lines = a.text.split('\n');
+  const cites = a.cites.map((p, i) => ({ ...cite(p), quote: a.from === 'files' ? lines[i] : lineOf(p.text, a.text), hidden: flags.get(p) }));
+  const caveat = a.note ?? (safe.length < ps.length ? 'Some of the matching text is hidden on its page or written for AI tools, so it was kept from the model.' : undefined);
+  /* how far it can be trusted: by checks (evidence.ts), never by what a model says of itself */
+  const split = a.from === 'files' && disagree(unsaid, a.cites.map((p, i) => ({ text: lines[i] ?? p.text, path: p.path })));
+  const verdict = judge({ from: a.from === 'model' ? 'model' : 'files', text: a.text, sources: a.cites.map(p => p.text), numbersChecked: /\d/.test(a.text), quotesChecked: /["“]/.test(a.text), contradictory: split, hidden: ps.length - safe.length });
+  note(verdict.state === 'contradictory' ? 'Your files give different values for this: both are shown, with their sources.' : verdict.state === 'verified' ? 'Verified: every line is in the sources.' : 'Inferred: worded by the model; its numbers and quotes were found in the sources.');
+  return { kind: 'answer', text: a.text, cites, from: a.from === 'model' ? 'model' : 'files', fixed: a.fixed, note: caveat, state: verdict.state, checks: verdict.checks };
+}
+
+/** The sentence of a passage that an answer rests on most (to mark it when the file opens). */
+function lineOf(passage: string, answerText: string): string {
+  const want = new Set(terms(answerText));
+  return passage.split(/(?<=[.!?])\s+/).map(x => ({ x, n: terms(x).filter(w => want.has(w)).length })).sort((p, q) => q.n - p.n)[0]?.x ?? passage;
+}
+/** Which passages come from text a reader may not see, or hold words aimed at AI tools. */
+async function hiddenIn(ps: Passage[], read?: (path: string) => Promise<Uint8Array>): Promise<Map<Passage, Cite['hidden']>> {
+  const out = new Map<Passage, Cite['hidden']>();
+  for (const p of ps) if (aimedAtAI(p.text)) out.set(p, 'aimed');
+  if (!read) return out;
+  const byFile = new Map<string, Passage[]>();
+  for (const p of ps) if (!out.has(p) && p.page && /\.pdf$/i.test(p.path) && !isPack(p.path)) byFile.set(p.path, [...(byFile.get(p.path) ?? []), p]);
+  for (const [path, list] of byFile) {
+    try {
+      const hid = await hiddenPages(await read(path), list.map(p => p.page!));
+      for (const p of list) { const h = hid.get(p.page!); if (h) out.set(p, h); }
+    } catch { /* a file that cannot be read again is not checked */ }
+  }
+  return out;
+}
+
+const factsFor = (rows: { d: Doc; f: Facts }[], d: Doc) => rows.find(r => r.d === d)!.f;
+/** "Invoice · Acme Supplies Ltd · $3,100.00 · 4 Mar 2026" */
+export function factLine(f: Facts): string {
+  const date = f.dates[0] !== undefined ? new Date(f.dates[0]).toLocaleDateString('en-CA', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  return [KIND_LABEL[f.kind], f.parties[0] ?? '', f.total ? showMoney(f.total) : '', date].filter(Boolean).join(' · ');
+}
+
+/** The open file as a document to search: its pages, to the first 600. */
+async function openDoc(h: Here): Promise<Doc> {
+  const units: Doc['units'] = [];
+  for (let p = 0; p < Math.min(h.pages, 600); p++) { const text = headingsApart(await h.text(p).catch(() => '')); if (text) units.push({ where: `Page ${p + 1}`, page: p + 1, text }); }
+  return { path: `open:${h.name}`, name: h.name, rev: h.rev, units };
+}
+
+const SUMMING = new Set(terms('summarize summarise summary summaries sum up tldr tl dr key points main ideas gist overview recap short brief book report paper thing whole entire full everything quick quickly make write few sentences lines words bullet bullets'));
+const MODEL_WAIT = 45_000;
+/** A question about commands: it says so, or names an everyday command. */
+const linuxy = (q: string) => /\b(linux|unix|ubuntu|debian|fedora|centos|terminal|shell|bash|zsh|command|commands|cli|console|sudo|cmd|script|ssh|cron|process|processes|directory|folder permissions|chmod|grep|tar|disk space|port|ports)\b/i.test(q) || EVERYDAY_WORDS.some(c => new RegExp(`(^|\\s|\`)${c}(\\s|\`|$)`).test(q));
+const EVERYDAY_WORDS = ['ls', 'cd', 'cp', 'mv', 'rm', 'mkdir', 'chmod', 'chown', 'grep', 'find', 'tar', 'gzip', 'curl', 'wget', 'ssh', 'scp', 'rsync', 'ping', 'traceroute', 'netstat', 'df', 'du', 'ps', 'top', 'kill', 'pkill', 'systemctl', 'journalctl', 'awk', 'sed', 'xargs', 'crontab', 'iptables', 'tcpdump', 'nmap', 'dig', 'nslookup', 'apt', 'yum', 'dnf', 'git', 'vim', 'nano', 'lsof', 'ip', 'ifconfig'];
+
+/** A question about Ask PDFBrick itself: how it works, whether it is online or an AI. */
+export const aboutMe = (q: string) => /\b(how (do|does|did|can|could) (you|it|this|ask pdfbrick) (work|talk|speak|understand|know|answer|think|learn|chat|reply)|are you (online|offline|an? ai|ai|a bot|a robot|chatgpt|gpt|claude|connected|on the internet|using the internet|real|human)|is (this|it) (an? )?(ai|online|chatgpt|connected)|who (made|built|are|is) (you|this)|what are you|do you (use|need|send|go to) (the )?(internet|cloud|web)|where do (your|the) answers come from|how are you (made|built|designed))\b/i.test(q);
+
+// ---- the thread, kept on this computer (what files were attached is kept by name only)
+export function thread(): Msg[] { try { const l = JSON.parse(localStorage.getItem(KEYS.thread) ?? '[]'); return Array.isArray(l) ? l : []; } catch { return []; } }
+/** Kept under its budget (memory.ts): the oldest messages go first. */
+export function keep(l: Msg[]) { store('thread', l.slice(-100)); }
+export function clearThread() { clearPart('thread'); }

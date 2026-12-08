@@ -20,7 +20,7 @@ describe('AI client', () => {
   it('Anthropic: the usual model, the text as it is, its answer back', async () => {
     reply = JSON.stringify({ content: [{ type: 'text', text: 'Hi' }] });
     expect(await C.complete('sys', 'hello', { ...base, aiMode: 'connected' } as never)).toBe('Hi');
-    expect(calls).toEqual([{ cmd: 'ai_ask', provider: 'anthropic', address: '', model: 'claude-sonnet-5-5', system: 'sys', text: 'hello' }]);
+    expect(calls).toEqual([{ cmd: 'ai_ask', provider: 'anthropic', address: '', model: 'claude-sonnet-5-5', system: 'sys', text: 'hello', schema: null }]);
   });
   it('says when the model stopped at its length limit', async () => {
     let cut = 0;
@@ -31,6 +31,17 @@ describe('AI client', () => {
     reply = JSON.stringify({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'All' }] });
     await C.complete('s', 'u', on, () => { cut++; });
     expect(cut).toBe(1);
+  });
+  it('a cut-off answer that must have a shape is not used at all (PB-135)', async () => {
+    const on = { ...base, aiMode: 'connected', aiProvider: 'openai', aiModel: 'gpt-x' } as never;
+    reply = JSON.stringify({ choices: [{ finish_reason: 'length', message: { content: '{"steps":[{"brick":"ocr"}' } }] });
+    expect(await C.complete('s', 'u', on, undefined, { type: 'object' })).toBeNull();
+    reply = JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: '{"steps":[]}' } }] });
+    expect(await C.complete('s', 'u', on, undefined, { type: 'object' })).toBe('{"steps":[]}');
+  });
+  it('a model elsewhere on the network is not taken for one on this PC (PB-128)', () => {
+    expect(C.target({ ...base, aiMode: 'local', aiLocalUrl: 'http://192.168.1.5:11434/v1' } as never)?.leaves).toBe(true);
+    expect(C.target({ ...base, aiMode: 'local', aiLocalUrl: 'http://localhost:11434/v1' } as never)?.leaves).toBe(false);
   });
   it('Gemini and OpenAI answers', async () => {
     reply = JSON.stringify({ candidates: [{ content: { parts: [{ text: 'G' }] } }] });
