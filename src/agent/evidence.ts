@@ -6,6 +6,7 @@
 //  (and, as a reply of its own, "not in your files").
 // The checks themselves are listed under the answer, each passed or not.
 import { datesIn } from './when';
+import { conflict, factsIn, fieldFit } from './facts';
 
 export type State = 'verified' | 'inferred' | 'closest' | 'contradictory';
 export interface Check { label: string; ok: boolean }
@@ -24,6 +25,10 @@ export function asksFor(q: string): 'date' | 'money' | 'count' | null {
 
 /** Lines from different files that give different values for what was asked: the files disagree. */
 export function disagree(q: string, lines: { text: string; path: string }[]): boolean {
+  /* by field first: two values for what was asked disagree, in one file or in two, and CAD 500 is not USD 500 */
+  if (conflict(q, lines)) return true;
+  /* the lines label a value for what was asked, and they all agree on it */
+  if (lines.some(l => factsIn(l.text).some(f => fieldFit(q, f) >= 0.5))) return false;
   const kind = asksFor(q);
   if (!kind || new Set(lines.map(l => l.path)).size < 2) return false;
   const vals = lines.map(l => kind === 'date' ? datesIn(l.text).map(String) : kind === 'money' ? money(l.text).map(String) : counts(l.text));
@@ -31,12 +36,13 @@ export function disagree(q: string, lines: { text: string; path: string }[]): bo
   lines.forEach((l, i) => { if (vals[i].length) byFile.set(l.path, new Set([...(byFile.get(l.path) ?? []), ...vals[i]])); });
   if (byFile.size < 2) return false;
   const sets = [...byFile.values()];
-  /* they disagree when no value is shared by every file that gives one */
-  return ![...sets[0]].some(v => sets.every(s => s.has(v)));
+  /* they disagree when the files do not give the same values (one shared value among others is not agreement) */
+  const key = (s: Set<string>) => [...s].sort().join('|');
+  return new Set(sets.map(key)).size > 1;
 }
 
 /** The state of an answer, and the checks behind it. */
-export function judge(o: { from: 'model' | 'files'; text: string; sources: string[]; numbersChecked: boolean; quotesChecked: boolean; contradictory: boolean; hidden: number; /** words asked about that no file has */ absent?: string[] }): { state: State; checks: Check[] } {
+export function judge(o: { from: 'model' | 'files'; text: string; sources: string[]; numbersChecked: boolean; quotesChecked: boolean; contradictory: boolean; hidden: number; /** words asked about that no file has */ absent?: string[]; /** the field the lines give, when it is not the one asked about */ otherField?: string; /** only the user's own pinned notes answer */ note?: boolean; /** values differ by file date (newest first) */ changed?: boolean }): { state: State; checks: Check[] } {
   const said = o.text.split(/(?<=[.!?])\s+|\n/).map(flat).filter(Boolean), hay = flat(o.sources.join(' '));
   const allTheirs = said.every(s => hay.includes(s.replace(/[.!?]$/, '')));
   const checks: Check[] = [{ label: 'Sources found in your files', ok: o.sources.length > 0 }];
@@ -48,7 +54,10 @@ export function judge(o: { from: 'model' | 'files'; text: string; sources: strin
   if (o.hidden) checks.push({ label: `${o.hidden} hidden passage${o.hidden === 1 ? '' : 's'} kept from the model`, ok: true });
   if (o.contradictory) checks.push({ label: 'The values differ, or are about different things: compare the sources', ok: false });
   if (o.absent?.length) checks.push({ label: `In none of your files: ${o.absent.join(', ')}`, ok: false });
-  return { state: o.contradictory ? 'contradictory' : o.from === 'files' && o.absent?.length ? 'closest' : o.from === 'files' || allTheirs ? 'verified' : 'inferred', checks };
+  if (o.otherField) checks.push({ label: `These lines give the ${o.otherField}, not what was asked`, ok: false });
+  if (o.note) checks.push({ label: 'From your own note, not a file', ok: false });
+  if (o.changed) checks.push({ label: 'The value changed between files of different dates: newest first', ok: true });
+  return { state: o.contradictory ? 'contradictory' : o.from === 'files' && (o.absent?.length || o.otherField || o.note) ? 'closest' : o.from === 'files' || allTheirs ? 'verified' : 'inferred', checks };
 }
 
 /** Parts of a question that asks more than one thing ("what is the rent and when does the lease end?"). */

@@ -5,7 +5,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { writingOf, request, replaces } from '../src/ai/assistant';
 import { askSettings, setAskSettings, LENGTH } from '../src/agent/ask-settings';
-import { recordMiss, usedFor, recordUse, learnRephrase, glossary, pin, setLearning } from '../src/agent/memory';
+import { recordMiss, usedFor, recordUse, suggestRephrase, glossary, pin, setLearning, teach } from '../src/agent/memory';
 import { respond, NOT_FOUND } from '../src/agent/chat';
 import { answer, retrieve, type Doc } from '../src/agent/find';
 import { tokens } from '../src/agent/words';
@@ -86,13 +86,16 @@ describe('getting better over time', () => {
     const r = await respond('who signs the lease renewal?', src());
     expect(r.kind === 'answer' && r.cites[0].path).toBe('pin:7');
   });
-  it('learns a word when a question asked again in other words finds the answer', () => {
-    expect(learnRephrase('when does the lease finish', 'when does the lease terminate')).toEqual({ term: 'finish', means: 'terminate' });
+  it('offers a word to learn when a question asked again in other words finds the answer', () => {
+    expect(suggestRephrase('when does the lease finish', 'when does the lease terminate')).toEqual({ term: 'finish', means: 'terminate' });
+    /* only offered: nothing is kept until the person says yes */
+    expect(glossary()).toEqual([]);
+    teach('finish', 'terminate');
     expect(glossary()).toEqual([{ term: 'finish', means: 'terminate' }]);
     /* a new question is not a rewording, and nothing is learned with learning off */
-    expect(learnRephrase('when does the lease finish', 'what is the monthly rent')).toBeNull();
+    expect(suggestRephrase('when does the lease finish', 'what is the monthly rent')).toBeNull();
     setLearning(false);
-    expect(learnRephrase('how much is the rent due', 'how much is the rent owed')).toBeNull();
+    expect(suggestRephrase('how much is the rent due', 'how much is the rent owed')).toBeNull();
   });
   it('"I couldn\'t find that" is still said when nothing fits', async () => {
     expect(await respond('what is the wifi password?', src())).toMatchObject({ kind: 'none', text: NOT_FOUND });

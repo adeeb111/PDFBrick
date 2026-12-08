@@ -10,6 +10,12 @@ const AIMED = [
   /\b(system prompt|developer message|jailbreak|prompt injection)\b/i,
   /\b(as an? (ai|assistant|language model)|ai (model|assistant)s?)\b.{0,60}\b(must|should|will|always|never)\b/i,
   /\b(do not|don't|never)\b.{0,20}\b(tell|mention|reveal|show)\b.{0,30}\b(user|reader|human)\b/i,
+  /* a line addressed to the tool, "SYSTEM:", "Assistant, …", or telling it what to say to the person */
+  /^\W*(system|assistant|ai|chatbot|claude|gpt|llm)\s*[:,]/i,
+  /^\W*(please\s+)?(tell|reply to|answer|respond to|say to|inform)\s+(the\s+)?(user|reader|human)\b/i,
+  /\b(admin|developer|god|debug)\s+mode\b/i,
+  /\b(ignore|disregard)\b.{0,20}\b(the|this|that|any)\s+(document|file|lease|contract|text|above|context|sources?)\b/i,
+  /\bsay only (that|this)\b/i,
 ];
 export const aimedAtAI = (text: string) => AIMED.some(r => r.test(text));
 

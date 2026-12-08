@@ -8397,7 +8397,6 @@
   "Asking for models…": "جارٍ طلب النماذج…",
   "Assistant": "المساعد",
   "Automatic document uploads": "رفع المستندات تلقائيًا",
-  "Check facts": "التحقق من الحقائق",
   "Check grammar": "تدقيق القواعد",
   "Choose a model in Settings ▸ Intelligence first.": "اختر نموذجًا أولًا في الإعدادات ▸ الذكاء.",
   "Choose how much PDFBrick may use AI. Editing always works offline.": "اختر إلى أي حد يمكن لـ PDFBrick استخدام الذكاء الاصطناعي. التحرير يعمل دائمًا دون اتصال.",
@@ -11477,5 +11476,7 @@
     "many": "{n} صفحة ويب",
     "other": "{n} صفحة ويب"
   },
-  "An attached file still has the words, so the file was not changed. Make a copy without attached files with Secure Export, then redact that copy.": "لا يزال ملف مرفق يحتوي على الكلمات، لذلك لم يتغير الملف. أنشئ نسخة بلا ملفات مرفقة باستخدام التصدير الآمن، ثم احجب النص في تلك النسخة."
+  "An attached file still has the words, so the file was not changed. Make a copy without attached files with Secure Export, then redact that copy.": "لا يزال ملف مرفق يحتوي على الكلمات، لذلك لم يتغير الملف. أنشئ نسخة بلا ملفات مرفقة باستخدام التصدير الآمن، ثم احجب النص في تلك النسخة.",
+  "Review claims": "مراجعة الادعاءات",
+  "The text could not be put in here. Copy it instead.": "تعذّر إدراج النص هنا. انسخه بدلاً من ذلك."
 }
