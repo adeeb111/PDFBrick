@@ -4,12 +4,12 @@
    Draw or Slides); from a project workbook or a Live database it stays up to date there (Research ▸ Compile). Export
    saves it as SVG or PNG; Add to dashboard keeps it on the project's dashboard. */
 import { esc, toast } from '../app/dom';
-import { t } from '../i18n/i18n';
+import { t, locale } from '../i18n/i18n';
 import type { LiveRef } from '../draw/model';
 import { chartName, CHART_TYPES } from '../office/chart';
 import { ROLES, VIZ_KINDS, MAP_KINDS, columns, recommend, guessFields, complete, isViz, isMap, type Kind, type Fields, type Col, type MapKind } from './data';
 
-export interface Source { id: string; name: string; grid: string[][]; /** where it is in the project, when it can stay up to date */ live?: Omit<LiveRef, 'chart'> }
+export interface Source { id: string; name: string; grid: string[][]; /** the rows there are, when more than the grid holds: charts and totals say so */ all?: number; /** where it is in the project, when it can stay up to date */ live?: Omit<LiveRef, 'chart'> }
 export interface Made { svg: string; src: string; w: number; h: number; title: string; kind: Kind; fields: Fields; /** the chart as a live item (data from a project workbook) */ ref?: LiveRef }
 export interface Open { /** the cells the window opens with (Sheets' selection) */ source?: Source; /** what Insert does; none: only Export and Add to dashboard */ insert?: { label: string; run: (m: Made) => void | Promise<void> }; kind?: Kind; fields?: Fields; title?: string }
 
@@ -36,20 +36,26 @@ const SIZES: [string, number, number][] = [['s', 480, 300], ['m', 640, 400], ['l
 
 /** The sources the window offers: the cells it was opened with, the project's workbooks (each sheet's cells in use),
  *  Database Studio's tables (Live ones stay up to date), and a file. */
+export const MAX_ROWS = 50_000;
+/** The first rows of a table, with how many there are when that is not all of them. */
+export const firstRows = (grid: string[][], max = MAX_ROWS): { grid: string[][]; all?: number } => (grid.length > max ? { grid: grid.slice(0, max), all: grid.length - 1 } : { grid });
+/** What a chart or a total made from part of its rows says. */
+export const partNote = (s: { grid: string[][]; all?: number }): string[] => (s.all && s.all > s.grid.length - 1 ? [t('Made from the first {n} of {all} rows.', { n: (s.grid.length - 1).toLocaleString(locale()), all: s.all.toLocaleString(locale()) })] : []);
 export async function sources(first?: Source): Promise<Source[]> {
   const out: Source[] = first ? [first] : [];
   const P = await import('../project/project'), io = await import('../office/sheet-io'), p = P.currentProject();
   for (const b of p?.books ?? []) for (const s of b.book) {
     if (!s.id || b.id.startsWith('db_')) continue;
     const u = io.used(s); if (u.rows < 2 || u.cols < 1) continue;
-    const live = { book: b.id, sheet: s.name, sheetId: s.id, range: { r: 0, c: 0, r2: Math.min(u.rows, 5000) - 1, c2: Math.min(u.cols, 60) - 1 } };
-    const grid = await P.liveCells(live as LiveRef); if (grid) out.push({ id: `p:${b.id}:${s.id}`, name: `${b.name} › ${s.name}`, grid, live });
+    const width = Math.min(u.cols, 60), rows = Math.min(u.rows, MAX_ROWS);
+    const live = { book: b.id, sheet: s.name, sheetId: s.id, range: { r: 0, c: 0, r2: rows - 1, c2: width - 1 } };
+    const grid = await P.liveCells(live as LiveRef, MAX_ROWS * 60); if (grid) out.push({ id: `p:${b.id}:${s.id}`, name: `${b.name} › ${s.name}`, grid, /* a longer table can be charted, but not kept up to date inside a document */ ...(rows * width <= P.MAX_LIVE_CELLS ? { live } : {}), ...(u.rows > rows ? { all: u.rows - 1 } : {}) });
   }
   const [S, M] = await Promise.all([import('../database/store'), import('../database/model')]);
   for (const base of await S.bases()) for (const tb of base.tables) {
     if (!tb.rows.length) continue;
     const id = S.liveBookId(base), live = !!base.live && !!p?.books.some(b => b.id === id), grid = live ? M.liveGrid(tb, base) : M.gridOf(tb, base);
-    out.push({ id: `d:${base.id}:${tb.id}`, name: `${base.name} › ${tb.name}`, grid, ...(live ? { live: { book: id, sheet: tb.name.slice(0, 31) || 'Table', sheetId: tb.id, range: { r: 0, c: 0, r2: grid.length - 1, c2: grid[0].length - 1 } } } : {}) });
+    out.push({ id: `d:${base.id}:${tb.id}`, name: `${base.name} › ${tb.name}`, grid, ...(live && grid.length * grid[0].length <= P.MAX_LIVE_CELLS ? { live: { book: id, sheet: tb.name.slice(0, 31) || 'Table', sheetId: tb.id, range: { r: 0, c: 0, r2: grid.length - 1, c2: grid[0].length - 1 } } } : {}) });
   }
   return out;
 }
@@ -108,7 +114,7 @@ export async function openViz(o: Open = {}): Promise<Made | null> {
     if (!complete(kind, fields)) { prev.innerHTML = `<p class="hint">${esc(t('Pick a column for each field.'))}</p>`; $('.viznotes').textContent = ''; made = null; return; }
     const R = await import('./render'), d = await R.vizSvg(kind, src.grid, fields, title, w, h, { log, labels, chart: { labels } });
     if (me !== seq) return;
-    notes = d.notes;
+    notes = [...partNote(src), ...d.notes];
     prev.innerHTML = d.svg; $('.viznotes').textContent = notes.join(' ');
     const ref: LiveRef | undefined = src.live ? { ...src.live, chart: { type: kind, title, w, h, fields, ...(log || labels ? { vopts: { ...(log ? { log } : {}), ...(labels ? { labels } : {}) } } : {}), ...(labels ? { opts: { labels } } : {}) } } as LiveRef : undefined;
     made = { svg: d.svg, src: '', w, h, title, kind, fields, ...(ref ? { ref } : {}) };
@@ -165,9 +171,9 @@ async function fromFile(): Promise<Source | null> {
   const [f] = await pickFiles('.csv,.tsv,.txt,.xlsx,.xlsm', false); if (!f) return null;
   const io = await import('../office/sheet-io');
   try {
-    if (/\.xlsx|\.xlsm$/i.test(f.name)) { const { gridsOf } = await import('../workspaces/collect'); const g = (await gridsOf(io.readXlsx(f.bytes))).find(x => x.rows.length > 1); return g ? { id: `f:${f.name}`, name: f.name, grid: g.rows.slice(0, 5000) } : null; }
+    if (/\.xlsx|\.xlsm$/i.test(f.name)) { const { gridsOf } = await import('../workspaces/collect'); const g = (await gridsOf(io.readXlsx(f.bytes))).find(x => x.rows.length > 1); return g ? { id: `f:${f.name}`, name: f.name, ...firstRows(g.rows) } : null; }
     const text = (await import('../formats/registry')).decodeText(f.bytes);
-    return { id: `f:${f.name}`, name: f.name, grid: io.parseDelimited(text, io.guessSeparator(text, f.name)).slice(0, 5000) };
+    return { id: `f:${f.name}`, name: f.name, ...firstRows(io.parseDelimited(text, io.guessSeparator(text, f.name))) };
   } catch (e) { toast(t('{name} could not be read: {reason}', { name: f.name, reason: (e as Error).message }), 'bad'); return null; }
 }
 

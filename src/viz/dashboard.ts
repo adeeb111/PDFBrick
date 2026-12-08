@@ -7,7 +7,7 @@ import { t, locale } from '../i18n/i18n';
 import type { Kind, Fields } from './data';
 import type { Source } from './studio';
 
-export interface Tile { id: string; kind: Kind | 'number'; fields: Fields; title: string; src: string; srcName: string; grid: string[][]; log?: boolean; labels?: boolean; wide?: boolean; /** a headline number: how the column is added up */ agg?: 'sum' | 'avg' | 'count' | 'last' }
+export interface Tile { id: string; kind: Kind | 'number'; fields: Fields; title: string; src: string; srcName: string; grid: string[][]; /** the rows there are, when the grid holds only the first of them */ all?: number; log?: boolean; labels?: boolean; wide?: boolean; /** a headline number: how the column is added up */ agg?: 'sum' | 'avg' | 'count' | 'last' }
 interface Dash { id: string; name: string; tiles: Tile[]; updated: number }
 const KEY = 'pdfbrick.dashboard';
 const I = (d: string) => `<svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
@@ -18,16 +18,19 @@ function load(): Dash {
 }
 function save(d: Dash) {
   d.updated = Date.now();
-  /* a tile keeps at most 2,000 rows of its data (a dashboard is a summary) */
-  for (const x of d.tiles) if (x.grid.length > 2000) x.grid = x.grid.slice(0, 2000);
-  try { localStorage.setItem(KEY, JSON.stringify(d)); } catch { toast(t('The dashboard is too big to keep. Remove a tile with a lot of data.'), 'bad'); }
+  /* What is drawn is never cut, only what is kept, and only when there is no room for all of it: data read again from its
+     workbook or database keeps its first 2,000 rows (and says so if it is ever drawn from those); a file's is kept whole,
+     since this is its only copy. */
+  const kept = (cut: boolean) => JSON.stringify(cut ? { ...d, tiles: d.tiles.map(x => (x.src.startsWith('f:') || x.grid.length <= 2000 ? x : { ...x, grid: x.grid.slice(0, 2000), all: x.all ?? x.grid.length - 1 })) } : d);
+  try { localStorage.setItem(KEY, kept(false)); return; } catch { /* no room for all of it */ }
+  try { localStorage.setItem(KEY, kept(true)); } catch { toast(t('The dashboard is too big to keep. Remove a tile with a lot of data.'), 'bad'); }
 }
 const uid = () => `T${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 
 /** Adds a chart (from Visualization Studio) to the dashboard. */
 export async function addTile(x: { kind: Kind; fields: Fields; title: string; src: Source; log?: boolean; labels?: boolean }) {
   const d = load();
-  d.tiles.push({ id: uid(), kind: x.kind, fields: x.fields, title: x.title, src: x.src.id, srcName: x.src.name, grid: x.src.grid, ...(x.log ? { log: true } : {}), ...(x.labels ? { labels: true } : {}) });
+  d.tiles.push({ id: uid(), kind: x.kind, fields: x.fields, title: x.title, src: x.src.id, srcName: x.src.name, grid: x.src.grid, ...(x.src.all ? { all: x.src.all } : {}), ...(x.log ? { log: true } : {}), ...(x.labels ? { labels: true } : {}) });
   save(d);
 }
 
@@ -43,9 +46,11 @@ let numOf: (s: string) => number | null = s => (s.trim() && Number.isFinite(Numb
 
 /** A tile's picture at a size, from its data as it is now. */
 async function tileSvg(x: Tile, W: number, H: number): Promise<{ svg: string; notes: string[] }> {
-  if (x.kind === 'number') return { svg: numberTile(x, W, H), notes: [] };
+  const part = (await import('./studio')).partNote(x);
+  if (x.kind === 'number') return { svg: numberTile(x, W, H), notes: part };
   const R = await import('./render');
-  return R.vizSvg(x.kind, x.grid, x.fields, x.title, W, H, { log: x.log, labels: x.labels, chart: { labels: x.labels } });
+  const s = await R.vizSvg(x.kind, x.grid, x.fields, x.title, W, H, { log: x.log, labels: x.labels, chart: { labels: x.labels } });
+  return { svg: s.svg, notes: [...part, ...s.notes] };
 }
 
 /** Opens the dashboard: the tiles drawn from their data as it is now. */
@@ -54,7 +59,7 @@ export async function openDashboard() {
   const d = load(), S = await import('./studio');
   /* each tile's data read again from where it came from (a file's stays as it was kept) */
   const now = await S.sources();
-  for (const x of d.tiles) { const s = now.find(q => q.id === x.src); if (s) { x.grid = s.grid; x.srcName = s.name; } }
+  for (const x of d.tiles) { const s = now.find(q => q.id === x.src); if (s) { x.grid = s.grid; x.srcName = s.name; if (s.all) x.all = s.all; else delete x.all; } }
   save(d);
   const wrap = document.createElement('div');
   wrap.className = 'dialog-wrap';
@@ -99,7 +104,7 @@ export async function openDashboard() {
     if (tile && act === 'del') { d.tiles = d.tiles.filter(x => x !== tile); save(d); await draw(); toast(t('Tile removed.')); return; }
     if (tile && act === 'wide') { tile.wide = !tile.wide; save(d); await draw(); return; }
     if (tile && act === 'edit' && tile.kind !== 'number') {
-      const src: Source = { id: tile.src, name: tile.srcName, grid: tile.grid };
+      const src: Source = { id: tile.src, name: tile.srcName, grid: tile.grid, ...(tile.all ? { all: tile.all } : {}) };
       await S.openViz({ source: src, kind: tile.kind, fields: tile.fields, title: tile.title, insert: { label: t('Save'), run: m => { tile.kind = m.kind; tile.fields = m.fields; tile.title = m.title; save(d); } } });
       await draw(); return;
     }
@@ -125,14 +130,14 @@ async function addNumber(d: Dash, list: Source[]) {
   ], t('Add'));
   if (!v) return;
   const col = cols.find(c => c.i === Number(v.col))!;
-  d.tiles.push({ id: uid(), kind: 'number', fields: { value: col.i }, title: String(v.title || col.name).slice(0, 80), src: s.id, srcName: s.name, grid: s.grid, agg: v.agg as Tile['agg'] });
+  d.tiles.push({ id: uid(), kind: 'number', fields: { value: col.i }, title: String(v.title || col.name).slice(0, 80), src: s.id, srcName: s.name, grid: s.grid, ...(s.all ? { all: s.all } : {}), agg: v.agg as Tile['agg'] });
   save(d);
 }
 
 /** One HTML page holding the dashboard's pictures as they are now: opens in any browser, offline. */
 export async function exportPage(d: Dash) {
   const parts: string[] = [];
-  for (const x of d.tiles) { const num = x.kind === 'number', s = await tileSvg(x, x.wide ? 880 : 430, num ? 150 : 300); parts.push(`<figure class="${x.wide ? 'w' : ''}">${s.svg}<figcaption>${esc(x.srcName)}</figcaption></figure>`); }
+  for (const x of d.tiles) { const num = x.kind === 'number', s = await tileSvg(x, x.wide ? 880 : 430, num ? 150 : 300); parts.push(`<figure class="${x.wide ? 'w' : ''}">${s.svg}<figcaption>${esc([x.srcName, ...s.notes].join(' · '))}</figcaption></figure>`); }
   const when = new Date().toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' });
   const html = `<!DOCTYPE html><html lang="${esc(locale())}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(d.name)}</title><style>
 body{margin:0;background:#F4F5F7;color:#16181D;font:14px/1.4 Inter,"Segoe UI","Noto Sans",sans-serif}main{max-width:900px;margin:0 auto;padding:28px 16px}h1{font-size:22px;margin:0 0 4px}p{margin:0 0 20px;color:#5B6270}

@@ -9364,5 +9364,6 @@
   "Not reached now: {names}. What was read from there before is kept.": "No accesible ahora: {names}. Se conserva lo que se leyó de ahí antes.",
   "There is no room left to keep these notes on this computer. Save them as a PDF or pictures, or delete old ones.": "No queda espacio para guardar estas notas en este ordenador. Guárdalas como PDF o imágenes, o elimina algunas antiguas.",
   "There is no room left to keep this app on this computer. Export it, use a smaller logo, or delete old apps.": "No queda espacio para guardar esta aplicación en este ordenador. Expórtala, usa un logotipo más pequeño o elimina aplicaciones antiguas.",
-  "Some formulas use what a web app does not have ({names}). They show a mistake in the app until you change them.": "Algunas fórmulas usan algo que una aplicación web no tiene ({names}). Muestran un error en la aplicación hasta que las cambies."
+  "Some formulas use what a web app does not have ({names}). They show a mistake in the app until you change them.": "Algunas fórmulas usan algo que una aplicación web no tiene ({names}). Muestran un error en la aplicación hasta que las cambies.",
+  "Made from the first {n} of {all} rows.": "Hecho con las primeras {n} filas de {all}."
 }
