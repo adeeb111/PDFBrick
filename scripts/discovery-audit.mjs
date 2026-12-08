@@ -72,7 +72,12 @@ export async function audit(args = process.argv.slice(2)) {
     const urls = ['https://pdfbrick.com/', 'https://pdfbrick.com/robots.txt', 'https://pdfbrick.com/sitemap.xml', 'https://pdfbrick.com/product-facts.html', 'https://pdfbrick.com/app/'];
     for (const url of urls) {
       try {
-        const response = await fetch(url, { signal: AbortSignal.timeout(12000), headers: { 'User-Agent': 'PDFBrickDiscoveryAudit/1.0' } });
+        const get = () => fetch(url, { signal: AbortSignal.timeout(12000), headers: { 'User-Agent': 'PDFBrickDiscoveryAudit/1.0' } });
+        const wait = () => new Promise(done => setTimeout(done, 15000));
+        /* a hiccup gets a second try; a site that is still down after it is a problem, not a warning */
+        let response = await get().catch(() => null);
+        if (!response || response.status >= 500) { await wait(); response = await get(); }
+        require(response.status < 500, `live ${response.status}: ${url}`);
         const type = response.headers.get('content-type') ?? '';
         live.push({ url, status: response.status, final_url: response.url, type, robots: response.headers.get('x-robots-tag') });
         require(![404, 410].includes(response.status), `confirmed missing live URL: ${url}`);
@@ -83,7 +88,7 @@ export async function audit(args = process.argv.slice(2)) {
         if (response.ok && url.endsWith('/robots.txt')) require(/User-agent:\s*\*\s+Allow:\s*\//i.test(text) && text.includes('https://pdfbrick.com/sitemap.xml'), 'live robots policy/sitemap mismatch');
         if (response.ok && url.endsWith('/sitemap.xml')) require(/<urlset\b/.test(text) && type.includes('xml'), 'live sitemap is not XML');
         if (response.ok && url.endsWith('/product-facts.html')) require(text.includes(`Version ${f.released_version}`), 'live fact sheet version differs');
-      } catch (error) { warnings.push(`INCONCLUSIVE transport: ${url} (${error.name})`); }
+      } catch (error) { problems.push(`no answer from ${url} (${error.name}), tried twice`); }
     }
   }
   const report = { checked_at_utc: new Date().toISOString(), reviewed_version: f.released_version, tool_count: toolCount, discovery_questions: questions.length, recorded_observations: observations.length, problems, warnings, live, note: 'Source/HTTP consistency only. No AI tests, keyword rankings, security certification or visitor growth inferred.' };

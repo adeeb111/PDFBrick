@@ -31,16 +31,21 @@ async function linesOfFile(f: string): Promise<string[]> {
   return linesOf(runs).map(l => `${l.eye || (l.unmapped && /[ऀ-෿က-႟ក-៿]/.test(l.text)) ? '~' : ''}${norm(l.text)}`);
 }
 
+if (process.env.UPDATE_CORPUS && process.env.CI) throw new Error('UPDATE_CORPUS rewrites what is expected: never in an automatic build');
+
 describe('reference corpus', () => {
   const got: Record<string, string[]> = {};
   it.each(files)('%s reads as before', async f => {
     got[f] = await linesOfFile(f);
+    expect(got[f], 'a page that cannot be read is never what is expected').not.toEqual(['(no page)']);
     if (process.env.UPDATE_CORPUS) return;
     expect(expected[f], `${f} is new: run with UPDATE_CORPUS=1`).toBeDefined();
     expect(got[f]).toEqual(expected[f]);
   }, 60_000);
   it('reads as many lines exactly as before', () => {
-    const exact = Object.entries(truth).reduce((n, [f, want]) => n + want.filter((w, i) => got[f]?.[i]?.replace(/^~/, '') === norm(w)).length, 0);
+    const right = (read: Record<string, string[]>, f: string) => truth[f].filter((w, i) => read[f]?.[i]?.replace(/^~/, '') === norm(w)).length;
+    const exact = Object.keys(truth).reduce((n, f) => n + right(got, f), 0);
+    if (!process.env.UPDATE_CORPUS) expect(Object.keys(truth).filter(f => right(got, f) < right(expected, f)), 'files read less well than before').toEqual([]);
     const score = { exact, of: Object.values(truth).reduce((n, w) => n + w.length, 0) };
     if (process.env.UPDATE_CORPUS) { writeFileSync(expectedPath, JSON.stringify(got, null, 1) + '\n'); writeFileSync(join(DIR, 'score.json'), JSON.stringify(score) + '\n'); return; }
     const before = JSON.parse(readFileSync(join(DIR, 'score.json'), 'utf8')) as { exact: number };

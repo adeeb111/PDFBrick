@@ -37,7 +37,7 @@ jobs:
   application-tests:
     if: github.event_name == 'pull_request'
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -46,5 +46,13 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca   # stable
+      - uses: Swatinem/rust-cache@98c8021b550208e191a6a3145459bfc9fb29c4c0   # v2.8.0
+        with: { workspaces: src-tauri }
+      # the checks of the Windows build (windows.yml), without building the installer
       - run: npm ci
+      - run: npm run typecheck
+      - run: npm run check:comments
+      - run: python -m pip install --disable-pip-version-check --quiet openpyxl==3.1.5
       - run: npm test
+      - run: cargo test --manifest-path src-tauri/Cargo.toml

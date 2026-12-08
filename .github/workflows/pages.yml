@@ -20,7 +20,8 @@ jobs:
   publish:
     # after a Windows build, only one that can have attached an installer: a release, or a rebuild started by hand
     # with a tag (dev and main builds change nothing on the site)
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.event == 'release' || github.event.workflow_run.event == 'workflow_dispatch'
+    # that succeeded
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && (github.event.workflow_run.event == 'release' || github.event.workflow_run.event == 'workflow_dispatch'))
     # one publish at a time; a publish that has started is never cancelled (a later one waits, and the newest waiting
     # one replaces any other waiting), so a push cannot stop the publish that moves Download to a new installer
     concurrency:
@@ -29,9 +30,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-        with: { ref: main, fetch-depth: 0 }
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
+        with: { ref: main, fetch-depth: 0, persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4.4.0
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm run build
@@ -42,14 +43,14 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
         run: |
-          # The newest published release (tester builds are pre-releases) that has PDFBrick-Setup.exe: one whose build
+          # The newest published release (not a pre-release: those are for testers) that has PDFBrick-Setup.exe: one whose build
           # is still running has none yet, and pointing at it showed a 404. Only tags shaped v<version> (the links are
           # built that way), and none newer than main's own version: a pre-release published from a dev branch before
           # its merge would otherwise be offered beside an older /app/ and changelog. Every page of releases is read.
           main_v=$(node -p "require('./package.json').version")
           tags=""
           for try in 1 2 3; do
-            if tags=$(gh api --paginate "repos/$REPO/releases?per_page=100" --jq '.[] | select(.draft | not) | select(any(.assets[]; .name == "PDFBrick-Setup.exe")) | .tag_name'); then break; fi
+            if tags=$(gh api --paginate "repos/$REPO/releases?per_page=100" --jq '.[] | select(.draft or .prerelease | not) | select(any(.assets[]; .name == "PDFBrick-Setup.exe")) | .tag_name'); then break; fi
             tags=""; echo "Reading the releases failed (try $try)"; sleep 10
           done
           v=""

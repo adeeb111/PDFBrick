@@ -15,4 +15,11 @@ describe('content security policy', () => {
       expect(directive(meta, 'connect-src')).toContain(src);
     }
   });
+  it('is the same in both places: an address only one of them allows is blocked (Check for updates was)', () => {
+    const meta = /http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(readFileSync('index.html', 'utf8'))![1];
+    const conf = JSON.parse(readFileSync('src-tauri/tauri.conf.json', 'utf8')).app.security.csp as string;
+    const rules = (csp: string) => csp.split(';').map(s => s.trim().split(/\s+/)).map(([n, ...v]) => [n, ...v.sort()].join(' ')).sort();
+    expect(rules(meta)).toEqual(rules(conf));
+    expect(directive(meta, 'connect-src')).toContain(new URL(/LATEST = '([^']+)'/.exec(readFileSync('src/app/updates.ts', 'utf8'))![1]).origin);
+  });
 });

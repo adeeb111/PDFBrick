@@ -7,7 +7,8 @@ import { decodeCapped } from '../src/inspect/stream';
 import { preflight } from '../src/inspect/preflight';
 
 /* 64 MB of spaces packs to about 64 KB */
-const bomb = () => zlibSync(new Uint8Array(64 << 20).fill(0x20), { level: 9 });
+let made: Uint8Array | undefined;
+const bomb = () => (made ??= zlibSync(new Uint8Array(64 << 20).fill(0x20), { level: 9 }));
 
 describe('decodeCapped', () => {
   it('stops a Flate bomb at the ceiling', async () => {

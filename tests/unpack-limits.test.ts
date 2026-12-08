@@ -36,9 +36,10 @@ describe('pdf-lib pauses', () => {
     const d = await PDFDocument.create(); d.addPage();
     for (let i = 0; i < 6000; i++) d.context.register(d.context.obj({ N: i }));
     const spy = vi.spyOn(globalThis, 'setTimeout');
-    const bytes = await d.save({ useObjectStreams: false });
-    await PDFDocument.load(bytes);
-    expect(spy.mock.calls.length).toBeLessThan(20);
-    spy.mockRestore();
+    try {
+      const bytes = await d.save({ useObjectStreams: false });
+      await PDFDocument.load(bytes);
+      expect(spy.mock.calls.length).toBeLessThan(20);
+    } finally { spy.mockRestore(); }
   });
 });

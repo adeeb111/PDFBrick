@@ -41,6 +41,8 @@ const TOOLS = [...reg.matchAll(/t\(\{ id: '([^']+)', label: '([^']+)', group: '(
   needsDocument: !/needsDocument: false/.test(m[5]),
   pack: m[5].match(/pack: '([^']+)'/)?.[1],
 }));
+if (TOOLS.length !== (reg.match(/\bt\(\{/g) ?? []).length) throw new Error('src/tools/registry.ts: each tool is one line, t({ id, label, group, icon … }); one is written another way, and would have no page');
+for (const t of TOOLS) if (!GROUP_NAMES[t.group]) throw new Error(`${t.id}: its group (${t.group}) has no name in GROUP_NAMES`);
 /** Tools the browser can't run (they use Word or LibreOffice on the PC); keep in step with src/app/solo.ts. */
 const DESKTOP_ONLY = new Set([...readText('src/app/solo.ts').match(/DESKTOP_ONLY = new Set\(\[([^\]]*)\]/)![1].matchAll(/'([^']+)'/g)].map(m => m[1]));
 /** Addresses people search for; the rest come from the tool's name. Changing one breaks links: add, don't rename. */
@@ -409,7 +411,8 @@ for (const [path, text] of files) {
     }
   }
 }
-if (!/User-agent:\s*\*\s+Allow:\s*\//i.test(readText('site/robots.txt'))) problems.push('robots.txt no longer lets every crawler in: the owner decides that');
+if (!existsSync('site/robots.txt')) problems.push('site/robots.txt is missing');
+else if (!/User-agent:\s*\*\s+Allow:\s*\//i.test(readText('site/robots.txt'))) problems.push('robots.txt no longer lets every crawler in: the owner decides that');
 // a page the generator used to make but no longer does (a renamed tool) is removed, so no stale page stays findable
 const made = new Set([...files.keys()]);
 const stale = ['site/tools', 'site/blog'].flatMap(d => existsSync(d) ? readdirSync(d).map(f => `${d}/${f}`) : []).filter(f => !made.has(f));

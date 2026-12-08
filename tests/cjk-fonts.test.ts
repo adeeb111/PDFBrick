@@ -45,14 +45,10 @@ it('the browser fetches the lazy fonts only for their letters (unicode-range)', 
 
 it('a Chinese name in a form field keeps a drawn appearance, with only its letters embedded', async () => {
   const T = await import('../src/core/pages-tools');
-  const src = fs.existsSync('/home/claude/qa/corpus/03-form-fillable.pdf') ? new Uint8Array(fs.readFileSync('/home/claude/qa/corpus/03-form-fillable.pdf')) : null;
-  let bytes: Uint8Array, name: string;
-  if (src) { bytes = src; name = 'name'; }
-  else {
-    const d = await PDFDocument.create(), p = d.addPage([595, 842]);
-    d.getForm().createTextField('name').addToPage(p, { x: 60, y: 600, width: 200, height: 20 });
-    await d.embedFont(StandardFonts.Helvetica); bytes = await d.save(); name = 'name';
-  }
+  const form = await PDFDocument.create(), name = 'name';
+  form.getForm().createTextField(name).addToPage(form.addPage([595, 842]), { x: 60, y: 600, width: 200, height: 20 });
+  await form.embedFont(StandardFonts.Helvetica);
+  const bytes = await form.save();
   const r = await T.fillForm(bytes, { [name]: 'Zoë 名前' });
   expect(r.changed).toBe(1);
   const d = await PDFDocument.load(r.bytes), f = d.getForm().getField(name) as PDFTextField;

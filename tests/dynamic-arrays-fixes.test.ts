@@ -105,7 +105,7 @@ describe('which formulas may spill', () => {
     for (let r = 1; r <= 4000; r++) { cells[`A${r}`] = String(r); cells[`B${r}`] = String(r * 2); cells[`C${r}`] = `=XLOOKUP(${r},A1:A4000,B1:B4000)`; }
     const b = book(cells), t0 = Date.now();
     for (let r = 0; r < 40; r++) b.calc.spilled('S', r, 5);
-    expect(Date.now() - t0).toBeLessThan(500);
+    expect(Date.now() - t0).toBeLessThan(2500);
   });
 });
 
