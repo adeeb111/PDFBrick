@@ -1,3 +1,4 @@
+import { namesTests } from './names-tests';
 import { state, controller, refresh, onRefresh, unsavedElsewhere, studioUnsaved, shownName, decks, writes, type Workspace } from './state';
 import { esc, $, readFiles, toast } from './dom';
 import { icons } from '../ui/icons';
@@ -615,7 +616,7 @@ function renderStatus(app: HTMLElement) {
     ${dirty ? `<span>${esc(t('Unsaved changes'))}</span>` : `<span class="ok">${icons.check.replace('class="ico"', 'class="ico sm"')}${esc(t('Saved'))}</span>`}`;
   /* the file's own tests, when it has some: how many pass, a click away from Before sending (read only for a file that
      names them, so most files cost nothing here) */
-  if (rev.bytes.length < 60_000_000 && new TextDecoder('latin1').decode(rev.bytes).includes('PDFBrickTests')) {
+  if (namesTests(rev.bytes)) {
     void import('./doc-tests').then(m => m.testsBadge()).then(b => {
       const el = s.querySelector<HTMLButtonElement>('[data-tbadge]'); if (!el || !b || state.activeDoc !== id) return;
       el.hidden = false; el.classList.toggle('bad', b.ok < b.all);

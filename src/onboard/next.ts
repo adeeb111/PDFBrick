@@ -10,7 +10,8 @@ type Kind = 'scan' | 'pdf' | 'drawing' | 'write';
 /** `keep`: the strip stays after the step, for finishing touches done one after another. */
 interface Step { label: string; hint: string; run: (anchor: HTMLElement) => Promise<unknown> | unknown; keep?: boolean; /** the workspace it goes to, left out when already there */ to?: 'edit' | 'draw' | 'inspect' }
 
-const kinds = new Map<string, Kind>();
+/** Whether a file is a scan, for the version of it that was looked at. */
+const scans = new Map<string, { rev: string; scan: boolean }>();
 const isOff = () => state.prefs.suggestions === 'off';
 
 const tool = (id: string) => async () => (await import('../app/actions')).runTool(id);
@@ -67,12 +68,13 @@ const STEPS = (): Record<Kind, Step[]> => ({
 const hasImage = (b: Uint8Array) => { const s = new TextDecoder('latin1').decode(b); return /\/Subtype\s*\/Image/.test(s); };
 
 async function kindOf(id: string): Promise<Kind> {
-  const k = kinds.get(id); if (k) return k;
   const pages = drawings.allPages(id), first = drawings.page(id, 0);
-  let kind: Kind = 'pdf';
-  if (first.frames.some(f => f.flow)) kind = 'write';
-  else if ([...pages.values()].some(p => p.boxes.length || p.links.length)) kind = 'drawing';
-  else {
+  if (first.frames.some(f => f.flow)) return 'write';
+  if ([...pages.values()].some(p => p.boxes.length || p.links.length)) return 'drawing';
+  const at = String(controller.current(id).id), was = scans.get(id);
+  if (was?.rev === at) return was.scan ? 'scan' : 'pdf';
+  let scan = false;
+  {
     // a page with no text of its own at all (just a picture of one) is a scan; a cover, poster or certificate with a short
     // real title and a logo is not
     // the renderer may not have this file yet (just opened): load it first, or every new file looks like a scan
@@ -83,11 +85,11 @@ async function kindOf(id: string): Promise<Kind> {
       let bare = 0; for (let i = 0; i < look; i++) if (!(await renderer.pageText(id, i)).trim().length) bare++;
       // a scan is a picture of a page: no picture at all (a new blank drawing or document) is not a scan. Images are
       // streams, and a stream's dictionary is never inside a compressed object stream, so this finds every one
-      if (look && bare === look && hasImage(rev.bytes)) kind = 'scan';
+      if (look && bare === look && hasImage(rev.bytes)) scan = true;
     } catch { /* keep pdf */ }
   }
-  kinds.set(id, kind);
-  return kind;
+  scans.set(id, { rev: at, scan });
+  return scan ? 'scan' : 'pdf';
 }
 
 /* The usual next steps for this kind of file, as the "For this file" part of Suggestions (onboard/suggest.ts). The
@@ -95,6 +97,7 @@ async function kindOf(id: string): Promise<Kind> {
 const NEXT = '<path d="M5 12h14M13 6l6 6-6 6"/>';
 registerSuggestions(async m => {
   if (!m.docId || !(m.workspace === 'home' || m.workspace === 'edit' || m.workspace === 'draw')) return [];
+  if (m.dot) return [];
   const kind = await kindOf(m.docId);
   return STEPS()[kind].filter(s => s.to !== m.workspace).map((s, i): Suggestion => ({ id: `next:${kind}:${i}`, group: 'file', label: s.label, hint: s.hint, icon: NEXT, run: a => s.run(a) }));
 });

@@ -9478,5 +9478,9 @@
   },
   "This form sends nothing yet: its action needs the address that receives the answers": "Ce formulaire n’envoie encore rien : son action doit contenir l’adresse qui reçoit les réponses",
   "The AI app can then use PDFBrick on any file you can open. To keep it to one folder, change the last line to this, with your folder:": "L’application d’IA peut alors utiliser PDFBrick sur tout fichier que vous pouvez ouvrir. Pour la limiter à un dossier, remplacez la dernière ligne par celle-ci, avec votre dossier :",
-  "Only the first {n} files are read in: {names}. Add the folders inside it one by one to read the rest.": "Seuls les {n} premiers fichiers sont lus dans : {names}. Ajoutez un par un les dossiers qu’il contient pour lire le reste."
+  "Only the first {n} files are read in: {names}. Add the folders inside it one by one to read the rest.": "Seuls les {n} premiers fichiers sont lus dans : {names}. Ajoutez un par un les dossiers qu’il contient pour lire le reste.",
+  "Red": "Rouge",
+  "Pink": "Rose",
+  "The first {n} of {all} pages are shown. Build makes them all.": "Les {n} premières pages sur {all} sont affichées. La construction les fait toutes.",
+  "A test from a newer PDFBrick ({name})": "Un test d’une version plus récente de PDFBrick ({name})"
 }

@@ -43,7 +43,7 @@ export async function mountDatabase(el: HTMLElement) {
   el.innerHTML = `<div class="dbw"><header class="dbhead"></header><div class="dbbody"><nav class="dbside" aria-label="${esc(t('Tables'))}"></nav><main class="dbmain"></main></div></div>`;
   el.addEventListener('click', e => void onClick(e));
   el.addEventListener('change', e => void onChange(e));
-  el.addEventListener('input', e => { const s = (e.target as HTMLElement).closest<HTMLInputElement>('[data-dbsearch]'); if (s) { search = s.value; drawView(); } });
+  el.addEventListener('input', e => { const s = (e.target as HTMLElement).closest<HTMLInputElement>('[data-dbsearch]'); if (s) { search = s.value; clearTimeout(finding); finding = window.setTimeout(drawRows, (table()?.rows.length ?? 0) > 300 ? 180 : 0); } });
   el.addEventListener('keydown', onKey);
   el.addEventListener('dragstart', e => { const c = (e.target as HTMLElement).closest<HTMLElement>('[data-card]'); if (c && e.dataTransfer) { e.dataTransfer.setData('text/x-db-row', c.dataset.card!); e.dataTransfer.effectAllowed = 'move'; } });
   el.addEventListener('dragover', e => { const col = (e.target as HTMLElement).closest<HTMLElement>('[data-col]'); if (col && e.dataTransfer?.types.includes('text/x-db-row')) { e.preventDefault(); col.classList.add('dropon'); } });
@@ -104,7 +104,9 @@ function set(b: Base) {
 /** The databases changed and not saved yet (each soon after its last change), and the `updated` each was last saved or
  *  read with. */
 const waiting = new Map<string, Base>(), seen = new Map<string, number>();
-let timer = 0, saving: Promise<void> = Promise.resolve(), failed = false;
+let timer = 0, saving: Promise<void> = Promise.resolve();
+/** The databases whose last save did not work. */
+const failed = new Set<string>();
 function keep(b: Base) { waiting.set(b.id, b); clearTimeout(timer); timer = window.setTimeout(() => void flush(), 300); }
 function flush(): Promise<void> {
   clearTimeout(timer);
@@ -113,10 +115,10 @@ function flush(): Promise<void> {
     for (const b of [...waiting.values()]) {
       const r = await S.saveBase(b, seen.get(b.id));
       if (r === 'failed') {
-        if (!failed) toast(t('{name} could not be saved. Leave this window open: it is tried again with your next change.', { name: b.name }), 'bad', { label: t('Try again'), run: () => void flush() });
-        failed = true; continue;
+        if (!failed.has(b.id)) toast(t('{name} could not be saved. Leave this window open: it is tried again with your next change.', { name: b.name }), 'bad', { label: t('Try again'), run: () => void flush() });
+        failed.add(b.id); continue;
       }
-      failed = false;
+      failed.delete(b.id);
       if (waiting.get(b.id) === b) waiting.delete(b.id);
       if (r === 'ok') { seen.set(b.id, b.updated); if (b.live) await S.mirror(b).catch(() => toast(t('{name} is saved, but the project did not get its new values.', { name: b.name }), 'bad')); }
       else await apart(b);
@@ -146,7 +148,7 @@ async function savedElsewhere(id: string) {
   if (!(root?.contains(document.activeElement) && (document.activeElement as HTMLElement).matches('td input, td select, form *'))) draw();
 }
 if (typeof addEventListener === 'function') { addEventListener('pagehide', () => void flush()); document.addEventListener('visibilitychange', () => { if (document.hidden) void flush(); }); }
-unsavedElsewhere.add(() => (failed ? [...waiting.values()].map(b => b.name) : []));
+unsavedElsewhere.add(() => [...waiting.values()].filter(b => failed.has(b.id)).map(b => b.name));
 function step(from: Base[], to: Base[]) { if (!base || !from.length) return; to.push(base); set({ ...from.pop()! }); tableId = table()!.id; draw(); }
 
 /* ---------------------------------------------------------------- drawing */
@@ -179,10 +181,21 @@ function drawSide() {
     <button class="dbadd press" data-dbact="fromfiles">${I('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>')}${esc(t('Your files'))}</button>`;
 }
 
+const viewBody = (tb: Table, v: View, fields: Field[], rows: Row[]) => (v.kind === 'grid' ? grid(tb, fields, rows) : v.kind === 'kanban' ? kanban(tb, rows, v) : v.kind === 'calendar' ? calendar(tb, rows, v) : v.kind === 'gallery' ? gallery(tb, fields, rows) : formView(tb));
+const countText = (tb: Table, rows: Row[]) => (rows.length === tb.rows.length ? tn(rows.length, '{n} record', '{n} records') : t('{n} of {all}', { n: rows.length, all: tb.rows.length }));
+let finding = 0;
+/** Find: only the records are drawn again, so the box being typed in stays as it is. */
+function drawRows() {
+  const host = root?.isConnected && base ? root.querySelector<HTMLElement>('.dbview') : null; if (!host) return;
+  const tb = table()!, v = view(), rows = M.visible(tb, v, base!, search);
+  host.innerHTML = viewBody(tb, v, tb.fields.filter(f => !v.hidden?.includes(f.id)), rows);
+  const n = root!.querySelector('.dbshown'); if (n) n.textContent = countText(tb, rows);
+}
+
 function drawView() {
   if (!root?.isConnected || !base) return;
   const m = root.querySelector<HTMLElement>('.dbmain')!, tb = table()!, v = view();
-  const keepFocus = (document.activeElement as HTMLElement | null)?.dataset.dbsearch !== undefined;
+  const at = document.activeElement as HTMLInputElement | null, caret = at?.dataset.dbsearch !== undefined ? at.selectionStart ?? at.value.length : -1;
   const fields = tb.fields.filter(f => !v.hidden?.includes(f.id));
   const rows = M.visible(tb, v, base, search);
   const filters = (v.filters ?? []).map((fl, i) => { const f = tb.fields.find(x => x.id === fl.field); return `<span class="dbchip">${esc(f?.name ?? t('(deleted field)'))} ${esc(opName(fl.op))}${fl.value ? ` “${esc(fl.value)}”` : ''}<button class="iconbtn" data-dbunfilter="${i}" aria-label="${esc(t('Remove this filter'))}">${I(IC.x)}</button></span>`; }).join('');
@@ -196,11 +209,11 @@ function drawView() {
       <button class="secondary press dbtool" data-dbact="sort">${I(IC.sort)}<span>${esc(sort ? `${sort.name} ${v.sort![0].desc ? '↓' : '↑'}` : t('Sort'))}</span></button>
       ${v.kind === 'kanban' ? `<label class="dbpick"><span>${esc(t('Columns by'))}</span><select data-dbgroup>${choice.map(f => `<option value="${f.id}"${f.id === v.group ? ' selected' : ''}>${esc(f.name)}</option>`).join('') || `<option value="">${esc(t('Add a Choice field first'))}</option>`}</select></label>` : ''}
       ${v.kind === 'calendar' ? `<label class="dbpick"><span>${esc(t('By'))}</span><select data-dbdate>${dates.map(f => `<option value="${f.id}"${f.id === v.date ? ' selected' : ''}>${esc(f.name)}</option>`).join('') || `<option value="">${esc(t('Add a Date field first'))}</option>`}</select></label>` : ''}
-      <span class="spacer"></span><span class="dbshown">${esc(rows.length === tb.rows.length ? tn(rows.length, '{n} record', '{n} records') : t('{n} of {all}', { n: rows.length, all: tb.rows.length }))}</span>
+      <span class="spacer"></span><span class="dbshown">${esc(countText(tb, rows))}</span>
       <button class="primary press dbtool" data-dbact="addrow">${I(IC.plus)}${esc(t('Add record'))}</button></div>
       ${filters ? `<div class="dbfilters">${(v.filters?.length ?? 0) > 1 ? `<label class="dbpick"><select data-dbmatch><option value="all"${v.match !== 'any' ? ' selected' : ''}>${esc(t('All of these'))}</option><option value="any"${v.match === 'any' ? ' selected' : ''}>${esc(t('Any of these'))}</option></select></label>` : ''}${filters}</div>` : ''}`}
-    <div class="dbview ${v.kind}">${v.kind === 'grid' ? grid(tb, fields, rows) : v.kind === 'kanban' ? kanban(tb, rows, v) : v.kind === 'calendar' ? calendar(tb, rows, v) : v.kind === 'gallery' ? gallery(tb, fields, rows) : formView(tb)}</div>`;
-  if (keepFocus) { const s = m.querySelector<HTMLInputElement>('[data-dbsearch]'); s?.focus(); s?.setSelectionRange(s.value.length, s.value.length); }
+    <div class="dbview ${v.kind}">${viewBody(tb, v, fields, rows)}</div>`;
+  if (caret >= 0) { const s = m.querySelector<HTMLInputElement>('[data-dbsearch]'); s?.focus(); s?.setSelectionRange(caret, caret); }
 }
 
 const cellText = (f: Field, v: Value) => M.toText(f, v, base ?? undefined);
@@ -331,7 +344,8 @@ function editCell(td: HTMLElement) {
     if (text === was) { drawView(); return; }
     const { v: nv, unit } = M.typed(tb, f, text);
     change(b => { const t2 = b.tables.find(x => x.id === tb.id), row = t2?.rows.find(x => x.id === r.id); if (row) row.v[f.id] = nv; const ff = t2?.fields.find(x => x.id === f.id); if (unit && ff) ff.unit = unit; });
-    root?.querySelector<HTMLElement>(`[data-row="${r.id}"] [data-cell="${f.id}"]`)?.focus();
+    /* (a record that no longer fits the search or a filter has gone: its place is taken by the first one, or Find) */
+    (root?.querySelector<HTMLElement>(`[data-row="${r.id}"] [data-cell="${f.id}"]`) ?? root?.querySelector<HTMLElement>(`[data-cell="${f.id}"]`) ?? root?.querySelector<HTMLElement>('[data-dbsearch]'))?.focus();
   };
   el.addEventListener('keydown', ev => { const e = ev as KeyboardEvent; if (e.key === 'Enter') { e.preventDefault(); void commit(true); } if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); void commit(false); } });
   el.addEventListener('blur', () => void commit(true));

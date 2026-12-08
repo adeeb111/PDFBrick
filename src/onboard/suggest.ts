@@ -15,7 +15,7 @@ export interface Suggestion {
   run: (anchor: HTMLElement) => unknown;
 }
 /** Where things are when the list is asked for. */
-export interface Moment { workspace: string; docId: string | null; selection: Selection | null }
+export interface Moment { workspace: string; docId: string | null; selection: Selection | null; /** only the dot is asked for: what is waiting, nothing for the file or the selection */ dot?: boolean }
 export type Provider = (m: Moment) => Suggestion[] | Promise<Suggestion[]>;
 
 const providers: Provider[] = [];
@@ -77,7 +77,7 @@ export async function updateDot(btn: HTMLElement) {
   const off = state.prefs.suggestions === 'off', show = !off && (!!state.activeDoc || state.workspace === 'research');
   btn.hidden = !show;
   if (!show) return;
-  const n = ++checking, waiting = (await collect()).filter(s => s.group === 'waiting').length;
+  const n = ++checking, waiting = (await collect({ ...moment(), selection: null, dot: true })).filter(s => s.group === 'waiting').length;
   if (n !== checking) return;
   btn.classList.toggle('has', waiting > 0);
   btn.setAttribute('aria-label', waiting ? t('Suggestions: something is waiting for you') : t('Suggestions'));

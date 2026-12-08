@@ -13,7 +13,7 @@ import { STYLES, type StyleId } from '../research/styles';
 import { books, saveBook, removeBook, newBook, withLayout, LAYOUTS, PAPERS, OUTPUTS, type Book, type Chapter, type LayoutId, type OutputId } from '../publish/book';
 
 type Look = 'print' | 'screen' | 'ebook' | 'web';
-let root: HTMLElement | null = null, book: Book | null = null, all: Book[] = [], look: Look = 'print', pages: string[] = [], previewing = 0, previewNote = '', busy = false;
+let root: HTMLElement | null = null, book: Book | null = null, all: Book[] = [], look: Look = 'print', pages: string[] = [], total = 0, previewing = 0, previewNote = '', busy = false;
 const KEY = 'pdfbrick.publish.book';
 const I = (d: string, cls = 'ico sm') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const words = () => ({ contents: t('Contents'), references: t('References'), index: t('Index'), appendix: t('Appendix'), by: t('by') });
@@ -51,7 +51,7 @@ function draw() {
 function drawHead() {
   const h = root!.querySelector<HTMLElement>('.pbhead')!;
   h.innerHTML = `<label class="pbbook"><span class="sr-hide">${esc(t('Book'))}</span><select data-book aria-label="${esc(t('Book'))}">${all.map(b => `<option value="${b.id}"${b.id === book?.id ? ' selected' : ''}>${esc(b.title)}</option>`).join('')}<option value="\u0000new">${esc(t('New book…'))}</option></select></label>
-    ${book ? `<span class="pbcount">${esc(LAYOUT_NAME(book.layout))} · ${esc(tn(book.chapters.length, '{n} chapter', '{n} chapters'))}${pages.length ? ` · ${esc(tn(pages.length, '{n} page', '{n} pages'))}` : ''}</span>` : ''}
+    ${book ? `<span class="pbcount">${esc(LAYOUT_NAME(book.layout))} · ${esc(tn(book.chapters.length, '{n} chapter', '{n} chapters'))}${pages.length ? ` · ${esc(tn(Math.max(total, pages.length), '{n} page', '{n} pages'))}` : ''}</span>` : ''}
     <span class="spacer"></span>
     <button class="secondary press pbvn" data-act="vnotes" title="${esc(t('Cheat sheets and explainers that look hand-written'))}">${I('<path d="M6 3h11a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6z"/><path d="M6 3v18M3 7h3M3 12h3M3 17h3"/>')}${esc(t('Visual notes'))}</button>
     ${book ? `<button class="iconbtn press" data-act="details" aria-label="${esc(t('Title, subtitle and author'))}" title="${esc(t('Title, subtitle and author'))}">${I('<path d="m4 20 4-1L19 8a2.1 2.1 0 0 0-3-3L5 16z"/>')}</button><button class="secondary press" data-act="addch">${I('<path d="M12 5v14M5 12h14"/>')}${esc(t('Add chapter'))}</button>` : ''}`;
@@ -103,7 +103,8 @@ function drawMain() {
   if (look === 'ebook' || look === 'web') { host.innerHTML = `${seg}<iframe class="pbread ${look}" sandbox="" title="${esc(look === 'ebook' ? t('eBook') : t('Web page'))}"></iframe>`; void readPreview(host.querySelector('iframe')!); return; }
   const spreads: string[][] = [[pages[0]].filter(Boolean)];
   for (let i = 1; i < pages.length; i += 2) spreads.push(pages.slice(i, i + 2));
-  host.innerHTML = `${seg}${pages.length ? `<div class="pbpages ${look}">${spreads.filter(s => s.length).map(s => `<div class="pbspread${look === 'print' && book!.marks ? ' marks' : ''}">${s.map(u => `<img src="${u}" alt="" style="aspect-ratio:${book!.paper.w}/${book!.paper.h}">`).join('')}</div>`).join('')}</div>` : `<p class="hint pbnone" role="status">${esc(previewNote || t('Laying out the pages…'))}</p>`}
+  host.innerHTML = `${seg}${pages.length ? `<div class="pbpages ${look}">${spreads.filter(s => s.length).map(s => `<div class="pbspread${look === 'print' && book!.marks ? ' marks' : ''}">${s.map(u => `<img src="${esc(u)}" alt="" style="aspect-ratio:${book!.paper.w}/${book!.paper.h}">`).join('')}</div>`).join('')}</div>` : `<p class="hint pbnone" role="status">${esc(previewNote || t('Laying out the pages…'))}</p>`}
+    ${pages.length && total > pages.length ? `<p class="hint">${esc(t('The first {n} of {all} pages are shown. Build makes them all.', { n: pages.length, all: total }))}</p>` : ''}
     ${look === 'print' && pages.length ? `<p class="pbnote"><span>${I('<path d="M3 7V3h4M21 7V3h-4M3 17v4h4M21 17v4h-4"/>')}${esc(book.marks ? t('Crop marks') : t('No crop marks'))}</span><span class="bleed">┅ ${esc(t('{n} mm bleed', { n: Math.round((book.bleed / 72) * 25.4) }))}</span><span>${esc(t('Facing pages, running heads, figures and equations numbered by chapter'))}</span></p>` : ''}`;
 }
 async function readPreview(frame: HTMLIFrameElement) {
@@ -163,7 +164,7 @@ async function drawChecks(host: HTMLElement) {
   if (book.outputs.includes('print')) out.push(coarse ? { ok: false, text: tn(coarse, '{n} picture under 300 dpi for print', '{n} pictures under 300 dpi for print') } : { ok: true, text: imgs.length ? t('Pictures sharp enough to print') : t('No pictures to check') });
   /* figures and tables referred to but not there */
   const text = a.html.replace(/<[^>]+>/g, ' '), captions = new Set([...a.html.matchAll(/data-caption="1"[^>]*>(\S+)\s+([\dA-Z]+\.\d+)/g)].map(m => `${m[1]} ${m[2]}`));
-  const missing = [...new Set([...text.matchAll(/\b(Figure|Table|Fig\.)\s+(\d+\.\d+)/g)].map(m => `${m[1] === 'Fig.' ? 'Figure' : m[1]} ${m[2]}`))].filter(r => !captions.has(r));
+  const missing = [...new Set([...text.matchAll(/\b(Figure|Table|Fig\.)\s+((?:\d+|[A-Z])\.\d+)/g)].map(m => `${m[1] === 'Fig.' ? 'Figure' : m[1]} ${m[2]}`))].filter(r => !captions.has(r));
   out.push(missing.length ? { ok: false, text: t('{list} referred to, but not there', { list: missing.slice(0, 3).join(', ') }) } : { ok: true, text: t('Every figure and table referred to is there') });
   out.push({ ok: true, text: t('Fonts can be embedded') });
   if (!host.isConnected) return;
@@ -188,7 +189,7 @@ async function preview() {
     const urls: string[] = [];
     for (let i = 0; i < Math.min(built.pages, 60); i++) urls.push(await renderer.page(id, i, 0.55));
     if (n !== previewing) return;
-    pages = urls; previewNote = '';
+    pages = urls; total = built.pages; previewNote = '';
     if (Object.keys(built.index).length) { book = { ...b, index: built.index }; await saveBook(book); }
     drawHead(); drawMain();
   } catch (e) { if (n === previewing) { previewNote = t('The pages could not be laid out: {reason}', { reason: (e as Error).message }); drawMain(); } }
@@ -289,7 +290,7 @@ async function addChapter() {
     { k: 'select', id: 'as', label: t('As'), value: 'chapter', options: [['chapter', t('Chapter')], ['appendix', t('Appendix')]] },
   ], t('Add'));
   if (!v || !book) return;
-  if (v.from === 'blank') { await save({ ...book, chapters: [...book.chapters, { id: `c${Date.now().toString(36)}`, title: '', html: '', sources: [], updated: Date.now(), kind: 'blank' }] }); return; }
+  if (v.from === 'blank') { await save({ ...book, chapters: [...book.chapters, { id: `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, title: '', html: '', sources: [], updated: Date.now(), kind: 'blank' }] }); return; }
   let id = String(v.from);
   if (id === 'file') {
     const before = new Set(controller.list().map(d => d.id));
@@ -310,13 +311,13 @@ async function addChapter() {
  *  then becomes the chapter's document). */
 async function openChapter(i: number) {
   if (!book) return;
-  const c = book.chapters[i], d = c.doc ? controller.list().find(x => x.name === c.doc) : undefined;
+  const c = book.chapters[i], d = (await import('../publish/build')).docOf(c);
   const A = await import('../app/actions');
   if (d) { A.switchDoc(d.id); state.workspace = 'edit'; refresh('chrome', 'workspace', 'doc'); return; }
   const { newDocument } = await import('../office/newfile');
   const name = `${(c.title || 'Chapter').replace(/[\\/:*?"<>|]/g, '').slice(0, 80)}.pdf`;
   await newDocument(undefined, c.html, name, undefined, false, false, undefined, undefined, c.notes, undefined, undefined, undefined, { sources: c.sources, ...(c.style ? { citeStyle: c.style } : {}) });
-  const chapters = [...book.chapters]; chapters[i] = { ...c, doc: name }; await saveBook({ ...book, chapters });
+  const chapters = [...book.chapters]; chapters[i] = { ...c, doc: name }; await save({ ...book, chapters }, false);
 }
 
 /** Everything picked, made and saved: each output one file (LaTeX a .zip of its files). */
@@ -327,9 +328,10 @@ async function build() {
     const { makeBook } = await import('../publish/make');
     const { made, book: b } = await makeBook(book);
     if (book?.id === b.id) book = b;
+    all = await books();
     toast(tn(made, '{n} file made.', '{n} files made.'), 'ok');
   } catch (e) { toast(t('The book could not be built: {reason}', { reason: (e as Error).message }), 'bad'); }
-  finally { busy = false; if (root?.isConnected) drawSide(); }
+  finally { busy = false; if (root?.isConnected) { drawHead(); drawToc(); drawSide(); } }
 }
 
 /** Opens Publish. */

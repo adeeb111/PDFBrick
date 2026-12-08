@@ -8923,5 +8923,9 @@
   },
   "This form sends nothing yet: its action needs the address that receives the answers": "এই ফর্ম এখনও কিছু পাঠায় না: এর action-এ উত্তর গ্রহণের ঠিকানা দিতে হবে",
   "The AI app can then use PDFBrick on any file you can open. To keep it to one folder, change the last line to this, with your folder:": "তখন এআই অ্যাপটি আপনি খুলতে পারেন এমন যেকোনো ফাইলে PDFBrick ব্যবহার করতে পারবে। একটি ফোল্ডারে সীমিত রাখতে শেষ লাইনটি বদলে এটি দিন, আপনার ফোল্ডারসহ:",
-  "Only the first {n} files are read in: {names}. Add the folders inside it one by one to read the rest.": "শুধু প্রথম {n}টি ফাইল পড়া হয়েছে: {names}। বাকিগুলো পড়তে ভেতরের ফোল্ডারগুলো একে একে যোগ করুন।"
+  "Only the first {n} files are read in: {names}. Add the folders inside it one by one to read the rest.": "শুধু প্রথম {n}টি ফাইল পড়া হয়েছে: {names}। বাকিগুলো পড়তে ভেতরের ফোল্ডারগুলো একে একে যোগ করুন।",
+  "Red": "লাল",
+  "Pink": "গোলাপি",
+  "The first {n} of {all} pages are shown. Build makes them all.": "{all}টির মধ্যে প্রথম {n}টি পৃষ্ঠা দেখানো হচ্ছে। তৈরি করলে সবগুলো হবে।",
+  "A test from a newer PDFBrick ({name})": "নতুন সংস্করণের PDFBrick-এর একটি পরীক্ষা ({name})"
 }

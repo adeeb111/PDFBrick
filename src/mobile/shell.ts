@@ -116,7 +116,7 @@ let pageSizes: { width: number; height: number }[] = [];
 const stopPages = () => { pageSeen?.disconnect(); pageSeen = null; };
 
 /* What a phone's Back closes first, top one first: a sheet or dialog, the page editor, Scan, Sheets, Story, Redact */
-const LAYERS = '.mb-sheetwrap, .dialog-wrap, .mb-ed, .scanapp, .sheetapp, .noteapp, .storyapp, .studio, .webstudio, .redact';
+const LAYERS = '.mb-sheetwrap, .present, .dialog-wrap, .mb-ed, .scanapp, .sheetapp, .noteapp, .storyapp, .studio, .webstudio, .redact';
 const layers = () => [...document.body.children].filter(e => e.matches(LAYERS)) as HTMLElement[];
 /** Off the home screen: a PDF in the viewer, or a part (Write, Draw) open under this layer. */
 const away = () => root.dataset.screen === 'viewer' || state.workspace !== 'home';
@@ -204,7 +204,7 @@ function showHome() {
   const rec = state.recoveryOffer, make = MAKE();
   const tabBtn = (k: string, ic: string, l: string, on = false) => `<button class="mb-tab press" data-m="${k}"${on ? ' aria-current="page"' : ''}>${ic}<span>${esc(l)}</span></button>`;
   const body = tab === 'tools'
-    ? `<h1 class="mb-title">${esc(t('Tools'))}</h1><div class="mb-tools">${EVERYDAY.map(tile).join('')}<a class="mb-tool mb-all" href="../#tools"><span class="mb-ti">${I.tools}</span><span class="mb-tn">${esc(t('All tools'))}</span>${I.next}</a></div>`
+    ? `<h1 class="mb-title">${esc(t('Tools'))}</h1><div class="mb-tools">${EVERYDAY.map(tile).join('')}<a class="mb-tool mb-all" href="../#tools"${docs.length ? ' target="_blank" rel="noopener"' : ''}><span class="mb-ti">${I.tools}</span><span class="mb-tn">${esc(t('All tools'))}</span>${I.next}</a></div>`
     : `<h1 class="mb-title">${icons.logo}PDFBrick</h1>
       <div class="mb-quick"><button class="mb-q press" data-make="scan"><span class="mb-qi">${make[0][2]}</span><span>${esc(t('Scan'))}</span></button>${QUICK.map(quick).join('')}</div>
       <button class="mb-open press" data-m="open">${I.open}<span><b>${esc(t('Open a PDF'))}</b><small>${esc(t('Stays on this phone'))}</small></span>${I.next}</button>
@@ -314,6 +314,13 @@ export function sheet(title: string, body: string, wire: (s: HTMLElement, close:
   /* a keyboard (or a phone's Escape) closes it too, and focus starts inside it rather than on the screen behind;
      one Escape closes only this sheet, not a toast as well */
   wrap.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); close(); } });
+  /* Tab stays in the sheet while it is open */
+  wrap.addEventListener('keydown', e => {
+    if (e.key !== 'Tab') return;
+    const all = [...wrap.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled)')].filter(x => !x.closest('[hidden]')), i = all.indexOf(document.activeElement as HTMLElement);
+    if (!all.length) { e.preventDefault(); return; }
+    if (e.shiftKey ? i <= 0 : i === all.length - 1) { e.preventDefault(); all[e.shiftKey ? all.length - 1 : 0].focus(); }
+  });
   const s = wrap.querySelector<HTMLElement>('.mb-sheet')!;
   s.tabIndex = -1; s.focus({ preventScroll: true });
   wire(s, close);
@@ -327,7 +334,10 @@ async function startMake(make: string, from?: Element | null) {
   making = true;
   holdFor('launch'); launching = make === 'draw' ? 'draw' : make === 'write' || make === 'slides' ? 'edit' : null;
   from?.classList.add('mb-busy');
-  try { await (await import('../app/start')).runTile(make); } catch (err) { making = false; throw err; }
+  try { await (await import('../app/start')).runTile(make); } catch (err) {
+    (await import('../app/dom')).toast(t('That did not work: {reason}', { reason: String((err as Error)?.message ?? err) }), 'bad');
+    hold = ''; launching = null; making = false; root.querySelector('.mb-busy')?.classList.remove('mb-busy'); sync(); return;
+  }
   /* a part that opened nothing (Scan closed at once, a cancelled pick) leaves home as it was */
   setTimeout(() => { making = false; root.querySelector('.mb-busy')?.classList.remove('mb-busy'); if (hold === 'launch' && state.workspace === 'home' && !document.querySelector('.sheetapp, .storyapp, .scanapp')) { hold = ''; sync(); } }, 1500);
 }

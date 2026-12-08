@@ -46,9 +46,11 @@ const TABLE = '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h1
 const OK = '<path d="m5 12 5 5 9-10"/>', WARN = '<path d="M12 3 2 21h20z"/><path d="M12 10v4M12 17h.01"/>', PLUS = '<path d="M12 5v14M5 12h14"/>';
 const kindName = (k?: RefKind) => ({ article: t('Paper'), conference: t('Conference paper'), book: t('Book'), chapter: t('Chapter'), report: t('Report'), standard: t('Standard'), thesis: t('Thesis'), web: t('Web page'), dataset: t('Data'), other: t('Document') })[k ?? 'other'];
 
+/** A source to bring into view once the list is drawn. */
+let show = '';
 /** Opens Research (from the start screen, a link, or a .bib file just added). */
 export function openResearch(focus?: string) {
-  if (focus) sel = { tag: focus };
+  if (focus) { sel = { tag: focus }; show = focus; }
   state.workspace = 'research'; state.atStart = false; refresh('chrome', 'workspace');
 }
 
@@ -83,6 +85,7 @@ async function load() {
   data = { sources: ss, findings: fs, clips, books, cited: citeCounts(htmls), stale: await staleData(fs) };
   if (sel && !ss.some(s => s.tag === sel!.tag)) sel = null;
   draw();
+  if (show) { root?.querySelector(`[data-src="${CSS.escape(show)}"]`)?.scrollIntoView({ block: 'center' }); show = ''; }
 }
 
 /** The findings' data links whose cells changed since the finding was last read against them ("finding:link"). */
@@ -94,7 +97,7 @@ async function staleData(fs: Finding[]): Promise<Set<string>> {
   return out;
 }
 const inTopic = <T extends { topics: string[] }>(x: T) => !topic || x.topics.includes(topic);
-const topics = () => [...new Set([...data.sources, ...data.findings].flatMap(x => x.topics))].sort((a, b) => a.localeCompare(b));
+const topics = () => [...new Set([...data.sources, ...data.findings].flatMap(x => x.topics).concat(topic || []))].sort((a, b) => a.localeCompare(b));
 const clipsOf = (s: Source) => data.clips.filter(c => (s.fid && c.source.fid === s.fid) || (!!s.file && c.source.name === s.file));
 const progress = (s: Source) => { const b = s.fid ? data.books.find(x => x.fid === s.fid) : undefined; return b && b.pages ? Math.min(1, (b.furthest + 1) / b.pages) : s.read === 'read' ? 1 : 0; };
 const byTag = (tag: string) => data.sources.find(s => s.tag === tag);
@@ -618,6 +621,8 @@ async function findPapersDialog() {
   wrap.querySelector('[data-close]')!.addEventListener('click', close);
   wrap.addEventListener('pointerdown', e => { if (e.target === wrap) close(); });
   const have = new Set(data.sources.map(s => s.doi?.toLowerCase()).filter(Boolean));
+  /* (one with no DOI: the same title and year) */
+  const named = (x: { title?: string; year?: string | number }) => `${(x.title ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()}|${x.year ?? ''}`, haveNamed = new Set(data.sources.map(named));
   const count = () => { const n = res.querySelectorAll('input:checked').length; addBtn.disabled = !n; addBtn.textContent = n ? tn(n, 'Add {n}', 'Add {n}') : t('Add'); };
   wrap.querySelector('form')!.addEventListener('submit', async e => {
     e.preventDefault(); const q = input.value.trim(); if (!q) return;
@@ -627,7 +632,7 @@ async function findPapersDialog() {
     found = r.found;
     const most = Math.max(1, ...found.map(f => f.cited ?? 0));
     res.innerHTML = (r.failed.length === 2 ? `<p class="hint">${esc(t('Could not reach Crossref or OpenAlex. Check the connection and try again.'))}</p>` : '')
-      + (found.length ? found.map((f, i) => { const known = !!f.ref.doi && have.has(f.ref.doi.toLowerCase()); return `<label class="rsfrow${known ? ' known' : ''}" role="listitem"><input type="checkbox" data-i="${i}"${known ? ' disabled' : ''}><span><b>${esc(f.ref.title)}</b><small>${esc([namesLine(f.ref.author), f.ref.year, f.ref.container].filter(Boolean).join(' · '))}</small></span>${f.cited !== undefined ? `<span class="rsfcite" title="${esc(tn(f.cited, 'Cited {n} time', 'Cited {n} times'))}"><span class="rsbar"><i style="width:${Math.max(4, (f.cited / most) * 100)}%"></i></span><small>${f.cited}</small></span>` : '<span></span>'}${known ? `<em>${esc(t('Already added'))}</em>` : ''}</label>`; }).join('')
+      + (found.length ? found.map((f, i) => { const known = f.ref.doi ? have.has(f.ref.doi.toLowerCase()) : haveNamed.has(named(f.ref)); return `<label class="rsfrow${known ? ' known' : ''}" role="listitem"><input type="checkbox" data-i="${i}"${known ? ' disabled' : ''}><span><b>${esc(f.ref.title)}</b><small>${esc([namesLine(f.ref.author), f.ref.year, f.ref.container].filter(Boolean).join(' · '))}</small></span>${f.cited !== undefined ? `<span class="rsfcite" title="${esc(tn(f.cited, 'Cited {n} time', 'Cited {n} times'))}"><span class="rsbar"><i style="width:${Math.max(4, (f.cited / most) * 100)}%"></i></span><small>${f.cited}</small></span>` : '<span></span>'}${known ? `<em>${esc(t('Already added'))}</em>` : ''}</label>`; }).join('')
       : r.failed.length < 2 ? `<p class="hint">${esc(t('Nothing found. Try other words.'))}</p>` : '');
     count();
   });

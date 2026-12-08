@@ -6,7 +6,7 @@ import { hooks } from '../app/hooks';
 import { GLYPH } from '../draw/glyphs';
 import { deviceGroups, deviceName as nameOf, viewHasFewer } from '../draw/device-sets';
 import { row } from '../ui/rows';
-import { closePopupsOnOutside } from '../ui/phonetop';
+import { closePopupsOnOutside, showSave } from '../ui/phonetop';
 const deviceName = (id: string) => nameOf(id, state.prefs);
 import { viewOf } from '../ui/views';
 import { state, controller, renderer, refresh } from '../app/state';
@@ -106,7 +106,7 @@ export function mountDraw(el: HTMLElement) {
   el.innerHTML = `
     <div class="phonetop" aria-label="${esc(t('Drawing'))}">
       <div class="pt-pill"><button class="iconbtn press" data-ph="back" aria-label="${esc(t('Back'))}">${icons.back}</button><span class="pt-name"></span></div>
-      <div class="pt-pill"><button class="iconbtn press" data-ph="undo" aria-label="${esc(t('Undo'))}">${icons.undo}</button><button class="iconbtn press" data-ph="redo" aria-label="${esc(t('Redo'))}">${icons.redo}</button><button class="iconbtn press" data-ph="save" aria-label="${esc(t('Save or download'))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/></svg></button><button class="iconbtn press" data-ph="more" aria-label="${esc(t('More'))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="19" cy="12" r="1.4" fill="currentColor"/></svg></button></div>
+      <div class="pt-pill"><button class="iconbtn press" data-ph="undo" aria-label="${esc(t('Undo'))}">${icons.undo}</button><button class="iconbtn press" data-ph="redo" aria-label="${esc(t('Redo'))}">${icons.redo}</button><button class="iconbtn press" data-ph="save" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(t('Save or download'))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/></svg></button><button class="iconbtn press" data-ph="more" aria-label="${esc(t('More'))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="19" cy="12" r="1.4" fill="currentColor"/></svg></button></div>
     </div>
     <div class="phsave" role="menu" aria-label="${esc(t('Save'))}" hidden>
       <button role="menuitem" data-ph="save-pdf">${row('pdf', t('Save as PDF'), t('Stays editable in PDFBrick'))}</button>
@@ -168,8 +168,8 @@ export function mountDraw(el: HTMLElement) {
       ['present', 'slides', t('Present'), t('This page full screen'), () => root.querySelector<HTMLElement>('[data-act="present"]')?.click()],
     ]));
     const sheet = root.querySelector<HTMLElement>('.phsave')!;
-    if (p === 'save') { sheet.hidden = !sheet.hidden; return; }
-    sheet.hidden = true;
+    if (p === 'save') { showSave(sheet, sheet.hidden); return; }
+    showSave(sheet, false);
     if (p === 'save-pdf') void import('../app/actions').then(m => m.saveActive());
     if (p === 'save-png') void exportAs('png');
     if (p === 'save-svg') void exportAs('svg');
