@@ -67,14 +67,25 @@ function sankey(c: Ctx): string {
   for (const n of names) { out.set(n, []); into.set(n, []); }
   /* a flow back to where it came from (a loop) cannot be drawn left to right: it is left out and said so */
   const state = new Map<string, 0 | 1 | 2>(), keep = new Set<(typeof links)[number]>();
-  const visit = (n: string) => { state.set(n, 1); for (const l of links.filter(x => x.a === n)) { const s = state.get(l.b) ?? 0; if (s === 1) continue; keep.add(l); if (s === 0) visit(l.b); } state.set(n, 2); };
-  for (const n of names) if (!state.get(n)) visit(n);
+  /* (with a list of its own in place of calls within calls, so a chain of thousands of steps is drawn too) */
+  const from = new Map<string, typeof links>(names.map(n => [n, []])), done: string[] = [];
+  for (const l of links) from.get(l.a)!.push(l);
+  for (const first of names) {
+    if (state.get(first)) continue;
+    const open: [string, number][] = [[first, 0]]; state.set(first, 1);
+    while (open.length) {
+      const at = open[open.length - 1], l = from.get(at[0])![at[1]++];
+      if (!l) { state.set(at[0], 2); done.push(at[0]); open.pop(); continue; }
+      const s = state.get(l.b) ?? 0; if (s === 1) continue;
+      keep.add(l); if (s === 0) { state.set(l.b, 1); open.push([l.b, 0]); }
+    }
+  }
   const loops = links.length - keep.size; if (loops) c.notes.push(tn(loops, '{n} flow back to an earlier step left out.', '{n} flows back to an earlier step left out.'));
   const L = [...keep];
   for (const l of L) { out.get(l.a)!.push(l); into.get(l.b)!.push(l); }
-  const layer = new Map<string, number>();
-  const depth = (n: string): number => { if (layer.has(n)) return layer.get(n)!; layer.set(n, 0); const d = Math.max(0, ...into.get(n)!.map(l => depth(l.a) + 1)); layer.set(n, d); return d; };
-  names.forEach(depth);
+  /* each step one place after the last of those that flow into it (the steps in order: those before it come first) */
+  const layer = new Map<string, number>(names.map(n => [n, 0]));
+  for (const n of done.reverse()) for (const l of out.get(n)!) layer.set(l.b, Math.max(layer.get(l.b)!, layer.get(n)! + 1));
   const last = Math.max(...layer.values());
   const value = (n: string) => Math.max(out.get(n)!.reduce((s, l) => s + l.v, 0), into.get(n)!.reduce((s, l) => s + l.v, 0));
   const cols = Array.from({ length: last + 1 }, (_, i) => names.filter(n => layer.get(n) === i));
@@ -149,10 +160,12 @@ type Box = { x: number; y: number; w: number; h: number };
 /** Squarified treemap (Bruls, Huizing, van Wijk): boxes as close to squares as the values allow. */
 export function squarify(vals: number[], b: Box): Box[] {
   const total = vals.reduce((s, v) => s + v, 0), out: Box[] = new Array(vals.length);
-  if (!(total > 0)) return vals.map(() => ({ ...b, w: 0, h: 0 }));
+  if (!(total > 0) || !(b.w > 0 && b.h > 0)) return vals.map(() => ({ ...b, w: 0, h: 0 }));
   const order = vals.map((_, i) => i).sort((a, c) => vals[c] - vals[a]);
   let { x, y, w, h } = b, rest = total, i = 0;
   while (i < order.length) {
+    /* (nothing left to fill: rounding used up the last of it) */
+    if (!(w > 1e-9 && h > 1e-9 && rest > 0)) { for (; i < order.length; i++) out[order[i]] = { x, y, w: 0, h: 0 }; break; }
     const side = Math.min(w, h), scale = (w * h) / rest;
     let row: number[] = [order[i]], best = Infinity;
     const worst = (r: number[]) => { const s = r.reduce((q, j) => q + vals[j] * scale, 0), mx = Math.max(...r.map(j => vals[j] * scale)), mn = Math.min(...r.map(j => vals[j] * scale)); return Math.max((side * side * mx) / (s * s), (s * s) / (side * side * mn)); };
@@ -311,7 +324,9 @@ async function map(c: Ctx, kind: MapKind): Promise<string> {
     if (v !== null) val.set(s.k, (val.get(s.k) ?? 0) + v);
   });
   if (missed.size) c.notes.push(t('Not found on the map: {names}', { names: [...missed].slice(0, 8).join(', ') + (missed.size > 8 ? ` (+${missed.size - 8})` : '') }));
-  const pw = W - 20, ph = H - top - 40, { d, mid } = G.paths(A, kind, pw, ph), xs = [...val.values()], lo = Math.min(0, ...xs), hi = Math.max(...xs, 1);
+  const pw = W - 20, ph = H - top - 40, { d, mid } = G.paths(A, kind, pw, ph), xs = [...val.values()], lo = Math.min(0, ...xs), hi = Math.max(0, ...xs) || (lo ? 0 : 1);
+  /* (no number for any place: a map in grey, and no scale that would say otherwise) */
+  if (!xs.length) c.notes.push(t('No numbers to draw.'));
   const lang = Math.max(0, ['en', 'fr', 'es', 'ar', 'bn', 'zh'].indexOf(locale().slice(0, 2))), clip = `vc${(keys = (keys + 1) % 1e6).toString(36)}`;
   const k = (v: number) => (v - lo) / (hi - lo || 1);
   let out = `<defs><clipPath id="${clip}"><rect width="${pw}" height="${ph}"/></clipPath></defs><g transform="translate(10,${top})" clip-path="url(#${clip})">`;
@@ -326,7 +341,7 @@ async function map(c: Ctx, kind: MapKind): Promise<string> {
     /* dark words with a white edge read on every shade */
     out += text(m[0], m[1] + 4, label, { anchor: 'middle', size: 10, bold: true }).replace('<text ', '<text stroke="#fff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" ');
   }
-  return `${out}</g>${scaleKey(14, H - 28, lo, hi)}`;
+  return `${out}</g>${xs.length ? scaleKey(14, H - 28, lo, hi) : ''}`;
 }
 
 /* ---------------------------------------------------------------- spread */
@@ -354,24 +369,27 @@ export function quartiles(xs: number[]): { q1: number; med: number; q3: number; 
 function box(c: Ctx): string {
   const { W, H, top, o } = c, gs = rowsOf(c.grid, c.f, 'group'), vs = rowsOf(c.grid, c.f, 'value'), by = new Map<string, number[]>();
   vs.forEach((x, i) => { const v = num(x); if (v === null || (o.log && v <= 0)) return; const g = gs[i] || ''; (by.get(g) ?? by.set(g, []).get(g)!).push(v); });
-  const groups = [...by.entries()].filter(([, v]) => v.length).slice(0, 40);
+  const groups = [...by.entries()].slice(0, 40);
+  if (by.size > 40) c.notes.push(t('The first {m} of {n} groups shown.', { m: 40, n: by.size }));
   if (!groups.length) return say(W, H, t('No numbers to draw.'));
-  const qs = groups.map(([, v]) => quartiles(v)), all = groups.flatMap(([, v]) => v);
-  const left = 52, bottom = H - 30, { Y, svg } = yAxis(Math.min(...all), Math.max(...all), top + 6, bottom, left, W - 10, !!o.log);
+  const qs = groups.map(([, v]) => quartiles(v)), ends = groups.map(([, v]) => v.reduce((a, x) => [Math.min(a[0], x), Math.max(a[1], x)], [Infinity, -Infinity]));
+  const left = 52, bottom = H - 30, { Y, svg } = yAxis(Math.min(...ends.map(e => e[0])), Math.max(...ends.map(e => e[1])), top + 6, bottom, left, W - 10, !!o.log);
   const bw = (W - left - 20) / groups.length;
   let out = svg;
   groups.forEach(([g], i) => {
     const q = qs[i], cx = left + 10 + i * bw + bw / 2, w = Math.min(60, bw * 0.5), col = PALETTE[0];
     out += `<line x1="${r1(cx)}" y1="${r1(Y(q.hi))}" x2="${r1(cx)}" y2="${r1(Y(q.lo))}" stroke="${INK}"/><line x1="${r1(cx - w / 4)}" y1="${r1(Y(q.hi))}" x2="${r1(cx + w / 4)}" y2="${r1(Y(q.hi))}" stroke="${INK}"/><line x1="${r1(cx - w / 4)}" y1="${r1(Y(q.lo))}" x2="${r1(cx + w / 4)}" y2="${r1(Y(q.lo))}" stroke="${INK}"/>`;
     out += `<rect x="${r1(cx - w / 2)}" y="${r1(Y(q.q3))}" width="${r1(w)}" height="${r1(Math.max(1, Y(q.q1) - Y(q.q3)))}" rx="2" fill="${col}" fill-opacity=".25" stroke="${col}"><title>${esc(`${g}: ${short(q.q1)} – ${short(q.med)} – ${short(q.q3)}`)}</title></rect><line x1="${r1(cx - w / 2)}" y1="${r1(Y(q.med))}" x2="${r1(cx + w / 2)}" y2="${r1(Y(q.med))}" stroke="${col}" stroke-width="2"/>`;
-    out += q.out.slice(0, 200).map(v => `<circle cx="${r1(cx)}" cy="${r1(Y(v))}" r="2.5" fill="none" stroke="${SOFT}"/>`).join('');
+    /* (every value far out, once for each place it is drawn at) */
+    out += [...new Set(q.out.map(v => r1(Y(v))))].map(y => `<circle cx="${r1(cx)}" cy="${y}" r="2.5" fill="none" stroke="${SOFT}"/>`).join('');
     if (g) out += text(cx, bottom + 16, fit(g, bw), { anchor: 'middle', size: 10.5 });
   });
   return out;
 }
 function errorbar(c: Ctx): string {
   const { W, H, top, o } = c, ls = rowsOf(c.grid, c.f, 'label'), vs = rowsOf(c.grid, c.f, 'value'), es = rowsOf(c.grid, c.f, 'error');
-  const pts = ls.map((l, i) => ({ l, v: num(vs[i] ?? ''), e: Math.abs(num(es[i] ?? '') ?? 0) })).filter((p): p is { l: string; v: number; e: number } => p.v !== null && (!o.log || p.v > 0)).slice(0, 60);
+  let pts = ls.map((l, i) => ({ l, v: num(vs[i] ?? ''), e: Math.abs(num(es[i] ?? '') ?? 0) })).filter((p): p is { l: string; v: number; e: number } => p.v !== null && (!o.log || p.v > 0));
+  if (pts.length > 60) { c.notes.push(t('The first {m} of {n} values shown.', { m: 60, n: pts.length })); pts = pts.slice(0, 60); }
   if (!pts.length) return say(W, H, t('No numbers to draw.'));
   const lo = Math.min(...pts.map(p => (o.log ? Math.max(p.v - p.e, p.v / 10) : p.v - p.e))), hi = Math.max(...pts.map(p => p.v + p.e));
   const left = 52, bottom = H - 30, { Y, svg } = yAxis(lo, hi, top + 6, bottom, left, W - 10, !!o.log), bw = (W - left - 20) / pts.length;

@@ -25,7 +25,7 @@ const I = (s: string) => (s ? `<i>${esc(s)}</i>` : '');
 const MON = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const MON_IEEE = ['Jan.', 'Feb.', 'Mar.', 'Apr.', 'May', 'Jun.', 'Jul.', 'Aug.', 'Sep.', 'Oct.', 'Nov.', 'Dec.'];
 const MON_MLA = ['Jan.', 'Feb.', 'Mar.', 'Apr.', 'May', 'June', 'July', 'Aug.', 'Sept.', 'Oct.', 'Nov.', 'Dec.'];
-const dateParts = (d?: string) => { const m = (d ?? '').match(/^(\d{4})-(\d\d)(?:-(\d\d))?/); return m ? { y: m[1], m: Number(m[2]), d: m[3] ? Number(m[3]) : 0 } : null; };
+const dateParts = (d?: string) => { const m = (d ?? '').match(/^(\d{4})-(\d\d)(?:-(\d\d))?/); return m && Number(m[2]) >= 1 && Number(m[2]) <= 12 ? { y: m[1], m: Number(m[2]), d: m[3] && Number(m[3]) <= 31 ? Number(m[3]) : 0 } : null; };
 /** A sentence's end: adds the full stop unless the text ends with one already (?, !, .). */
 const stop = (s: string) => (/[.?!]$/.test(s.replace(/<\/?i>$/g, '').trim()) ? s : `${s}.`);
 const doiLink = (r: Ref) => (r.doi ? `https://doi.org/${esc(r.doi)}` : r.url ? esc(r.url) : '');

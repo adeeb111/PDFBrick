@@ -100,7 +100,8 @@ export function tableIntoBox(t: DTable, b: DBox) {
 // ---------------------------------------------------------------- eraser
 /** Cuts a stroke where the eraser touched it. Long two-point strokes are subdivided first, so the
  * eraser removes only the touched part instead of missing the line or deleting all of it (DR292). */
-export function eraseStroke(k: DInk, pt: Pt, r: number): DInk[] | null {
+export function eraseStroke(k: DInk, pt: Pt, size: number): DInk[] | null {
+  const r = Math.max(0.5, size);
   const dense: [number, number, number][] = [];
   for (let i = 0; i < k.pts.length; i++) {
     const a = k.pts[i]; dense.push(a);
@@ -146,6 +147,14 @@ export function lassoPick(p: DPage, poly: Pt[]): Set<string> {
   return sel;
 }
 
+/** A text box's words at another size (their own sizes, and the usual one where none is given). */
+export function scaleWords(html: string, f: number): string {
+  const px = (n: number) => `${Math.max(1, Math.round(n * f * 10) / 10)}px`;
+  const d = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
+  for (const e of d.body.querySelectorAll<HTMLElement>('[style*="font-size"]')) { const m = /^([\d.]+)(px|pt)$/.exec(e.style.fontSize); if (m) e.style.fontSize = px(Number(m[1]) * (m[2] === 'pt' ? 4 / 3 : 1)); }
+  for (const e of d.body.querySelectorAll<HTMLElement>('p, li, div, td, th')) if (!e.style.fontSize && !e.parentElement!.closest('[style*="font-size"]') && !e.querySelector('p, li, div, td, th')) e.style.fontSize = px(11);
+  return d.body.innerHTML;
+}
 /** Scales the picked items about a centre (lasso resize). */
 export function scaleItems(p: DPage, sel: Set<string>, c: Pt, f: number) {
   const sx = (x: number) => c.x + (x - c.x) * f, sy = (y: number) => c.y + (y - c.y) * f;
@@ -155,7 +164,7 @@ export function scaleItems(p: DPage, sel: Set<string>, c: Pt, f: number) {
   for (const k of p.ink) if (sel.has(k.id) && !k.lock) k.pts = k.pts.map(q => [sx(q[0]), sy(q[1]), q[2] * f]);
   for (const t of p.tables) if (sel.has(t.id) && !t.lock) { t.x = sx(t.x); t.y = sy(t.y); t.cols = t.cols.map(w => w * f); t.fs = (t.fs || 10) * f; }
   for (const i of p.pics) if (sel.has(i.id) && !i.lock) { i.x = sx(i.x); i.y = sy(i.y); i.w *= f; i.h *= f; }
-  for (const i of p.frames) if (sel.has(i.id) && !i.lock) { i.x = sx(i.x); i.y = sy(i.y); i.w *= f; i.h *= f; }
+  for (const i of p.frames) if (sel.has(i.id) && !i.lock) { i.x = sx(i.x); i.y = sy(i.y); i.w *= f; i.h *= f; i.html = scaleWords(i.html, f); }
   for (const i of p.covers ?? []) if (sel.has(i.id)) { i.x = sx(i.x); i.y = sy(i.y); i.w *= f; i.h *= f; }
 }
 

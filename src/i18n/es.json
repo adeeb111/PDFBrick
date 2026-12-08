@@ -9482,5 +9482,9 @@
   "Red": "Rojo",
   "Pink": "Rosa",
   "The first {n} of {all} pages are shown. Build makes them all.": "Se muestran las primeras {n} de {all} páginas. Al crear el libro se hacen todas.",
-  "A test from a newer PDFBrick ({name})": "Una prueba de una versión más nueva de PDFBrick ({name})"
+  "A test from a newer PDFBrick ({name})": "Una prueba de una versión más nueva de PDFBrick ({name})",
+  "The first {m} of {n} groups shown.": "Se muestran los primeros {m} de {n} grupos.",
+  "The first {m} of {n} values shown.": "Se muestran los primeros {m} de {n} valores.",
+  "No value above zero, so there are no slices to draw.": "Ningún valor es mayor que cero, así que no hay porciones que dibujar.",
+  "{name} has no table to draw: it needs a row of names and a row under it.": "{name} no tiene ninguna tabla que dibujar: hace falta una fila de nombres y otra debajo."
 }

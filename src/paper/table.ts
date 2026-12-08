@@ -208,7 +208,7 @@ const PAID = /\b(total|cash|change|tender(ed)?|paid|payment|card|visa|master\s*c
 const BOUGHT = /^gift\b|\b(fee|surcharge)s?\b/i;
 const SUB = /^sub\s*-?\s*total\b/i;
 // a tax or tip line starts with the word ("HST 13%", "Sales tax", "Tip"); "Tax-free tea" is an item
-const EXTRA = /^(sales\s+|service\s+|state\s+|city\s+)?(tax|hst|gst|pst|qst|vat|tip|gratuity)\b(?![\s-]*(free|exempt))/i;
+const EXTRA = /^(sales\s+|service\s+|state\s+|city\s+)?(tax(?:es)?|hst|gst|pst|qst|vat|tips?|gratuity)\b(?![\s-]*(free|exempt))/i;
 
 /** A receipt: the right-most column is mostly amounts and a line says total. The items are added up and checked. */
 function receipt(tb: PaperTable) {

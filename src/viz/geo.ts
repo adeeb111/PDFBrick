@@ -93,6 +93,22 @@ export function lambertCanada(lon: number, lat: number): [number, number] {
 }
 const lower48 = albers(29.5, 45.5, -96, 37.5), alaska = albers(55, 65, -154, 50), hawaii = albers(8, 18, -157, 13);
 
+type Ring = [number, number][];
+const cross = (r: Ring, i: number) => { const a = r[i], b = r[(i + 1) % r.length]; return a[0] * b[1] - b[0] * a[1]; };
+const areaOf = (r: Ring) => Math.abs(r.reduce((s, _, i) => s + cross(r, i), 0) / 2);
+/** Where a shape's label goes: the middle of its area, or, when that is outside it (a crescent, a shape around another),
+ *  the middle of the widest part of it. */
+export function inside(r: Ring): [number, number] {
+  const ys = r.map(p => p[1]), y0 = Math.min(...ys), y1 = Math.max(...ys), A = r.reduce((s, _, i) => s + cross(r, i), 0);
+  const c: [number, number] = A ? [r.reduce((s, p, i) => s + (p[0] + r[(i + 1) % r.length][0]) * cross(r, i), 0) / (3 * A), r.reduce((s, p, i) => s + (p[1] + r[(i + 1) % r.length][1]) * cross(r, i), 0) / (3 * A)] : r[0];
+  /* the stretches of a level line that are in the shape */
+  const spans = (y: number) => { const xs: number[] = []; r.forEach((p, i) => { const q = r[(i + 1) % r.length]; if ((p[1] > y) !== (q[1] > y)) xs.push(p[0] + ((y - p[1]) / (q[1] - p[1])) * (q[0] - p[0])); }); xs.sort((a, b) => a - b); return xs.flatMap((x, i) => (i % 2 || xs[i + 1] === undefined ? [] : [[x, xs[i + 1]]])); };
+  if (spans(c[1]).some(([a, b]) => c[0] >= a && c[0] <= b)) return c;
+  let best = c, wide = -1;
+  for (let i = 1; i < 12; i++) { const y = y0 + ((y1 - y0) * i) / 12; for (const [a, b] of spans(y)) if (b - a > wide) { wide = b - a; best = [(a + b) / 2, y]; } }
+  return best;
+}
+
 /** Every shape as an SVG path fitted into w × h, in its map's projection: a part of the world is fitted to its box
  *  (shapes beyond it are cut off by the caller's clip); Alaska and Hawaii sit at the bottom left of the United States.
  *  at(lon, lat) gives a place's position, for labels. */
@@ -126,7 +142,7 @@ export function paths(a: Atlas, map: MapKind, w: number, h: number): { d: Map<Sh
   for (const s of shapes) {
     const rs = pts.get(s)!; if (!rs.length) continue;
     d.set(s, rs.map(r => `M${r.map(([x, y]) => `${X(x).toFixed(1)},${Y(y).toFixed(1)}`).join('L')}Z`).join(''));
-    const big = rs.reduce((p, q) => (q.length > p.length ? q : p)); mid.set(s, [X(big.reduce((q, p) => q + p[0], 0) / big.length), Y(big.reduce((q, p) => q + p[1], 0) / big.length)]);
+    const m = inside(rs.reduce((p, q) => (areaOf(q) > areaOf(p) ? q : p))); mid.set(s, [X(m[0]), Y(m[1])]);
   }
   return { d, box: { x: ox, y: oy, w: (B.x1 - B.x0) * k, h: (B.y1 - B.y0) * k }, mid };
 }

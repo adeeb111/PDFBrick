@@ -11147,5 +11147,9 @@
   "Red": "أحمر",
   "Pink": "وردي",
   "The first {n} of {all} pages are shown. Build makes them all.": "تُعرض أول {n} من {all} صفحة. البناء يصنعها كلها.",
-  "A test from a newer PDFBrick ({name})": "اختبار من إصدار أحدث من PDFBrick ({name})"
+  "A test from a newer PDFBrick ({name})": "اختبار من إصدار أحدث من PDFBrick ({name})",
+  "The first {m} of {n} groups shown.": "تُعرض أول {m} من {n} مجموعة.",
+  "The first {m} of {n} values shown.": "تُعرض أول {m} من {n} قيمة.",
+  "No value above zero, so there are no slices to draw.": "لا توجد قيمة أكبر من صفر، فلا شرائح لرسمها.",
+  "{name} has no table to draw: it needs a row of names and a row under it.": "لا يحتوي {name} على جدول لرسمه: يلزم صف للأسماء وصف تحته."
 }

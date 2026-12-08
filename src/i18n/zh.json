@@ -8372,5 +8372,9 @@
   "Red": "红色",
   "Pink": "粉色",
   "The first {n} of {all} pages are shown. Build makes them all.": "显示 {all} 页中的前 {n} 页。生成时会包含全部页面。",
-  "A test from a newer PDFBrick ({name})": "来自更新版 PDFBrick 的测试（{name}）"
+  "A test from a newer PDFBrick ({name})": "来自更新版 PDFBrick 的测试（{name}）",
+  "The first {m} of {n} groups shown.": "显示 {n} 组中的前 {m} 组。",
+  "The first {m} of {n} values shown.": "显示 {n} 个值中的前 {m} 个。",
+  "No value above zero, so there are no slices to draw.": "没有大于零的值，因此没有可绘制的扇区。",
+  "{name} has no table to draw: it needs a row of names and a row under it.": "{name} 中没有可绘制的表格：需要一行名称，且其下至少有一行。"
 }

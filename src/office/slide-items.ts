@@ -53,10 +53,12 @@ export function withGroups(p: DPage, ids: Iterable<string>): string[] {
 
 /** Lines items up or spaces them evenly; a group counts as one. False: not enough of them to space. */
 export function arrange(p: DPage, ids: string[], how: Align | 'dist-h' | 'dist-v', slide: { w: number; h: number }): boolean {
-  const all = itemsOf(p).filter(i => !i.lock && !i.fixed), left = new Set(withGroups(p, ids)), units: { ids: Set<string>; x: number; y: number; w: number; h: number }[] = [];
+  const every = itemsOf(p), stay = new Set(every.filter(i => i.lock || i.fixed).map(i => i.id)), all = every.filter(i => !stay.has(i.id)), left = new Set(withGroups(p, ids)), units: { ids: Set<string>; x: number; y: number; w: number; h: number }[] = [];
   for (const id of [...left]) {
     if (!left.has(id)) continue;
     const mine = new Set(withGroups(p, [id])); for (const i of mine) left.delete(i);
+    /* (a group with a locked item stays whole, where it is) */
+    if ([...mine].some(i => stay.has(i))) continue;
     const at = all.filter(i => mine.has(i.id)); if (!at.length) continue;
     const x = Math.min(...at.map(i => i.x)), y = Math.min(...at.map(i => i.y));
     units.push({ ids: mine, x, y, w: Math.max(...at.map(i => i.x + i.w)) - x, h: Math.max(...at.map(i => i.y + i.h)) - y });

@@ -52,7 +52,7 @@ export function toWeb(pieces: Piece[], t: T, opts: { title?: string; lang?: stri
       case 'link': return `<p><a href="${href(n)}">${esc(words(n, t))}</a></p>`;
       case 'button': return `<p><a class="site-button" href="${href(n)}">${esc(words(n, t))}</a></p>`;
       case 'picture': return `<img class="sk-pic" src="${n.src && /^data:image\//.test(n.src) ? n.src : spot(n.w, n.h)}" alt="${esc(n.text?.trim() ?? '')}" width="${Math.round(n.w)}" height="${Math.round(n.h)}">`;
-      case 'table': return table(n.rows ?? [[]]);
+      case 'table': return table(n.rows ?? [[]], n.plain);
       default: return `<div class="sk-box">${n.text ? heading(n, depth + 1) : ''}${group(n.kids, depth + 1)}</div>`;
     }
   };
@@ -84,7 +84,7 @@ const all = (n: Node): Node[] => [n, ...n.kids.flatMap(all)];
 const cols = (r: Piece[]) => { const w = r.reduce((s, n) => s + n.w, 0); return r.map(n => `${Math.max(1, Math.round((n.w / w) * 12))}fr`).join(' '); };
 /* (an empty cell keeps a line's height: a space that does not collapse) */
 const cellOf = (c: string) => esc(c) || '&nbsp;';
-const table = (rs: string[][]) => `<table class="sk-table"><thead><tr>${(rs[0] ?? []).map(c => `<th scope="col">${cellOf(c)}</th>`).join('')}</tr></thead><tbody>${rs.slice(1).map(r => `<tr>${r.map(c => `<td>${cellOf(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+const table = (rs: string[][], plain = false) => `<table class="sk-table">${plain ? '' : `<thead><tr>${(rs[0] ?? []).map(c => `<th scope="col">${cellOf(c)}</th>`).join('')}</tr></thead>`}<tbody>${rs.slice(plain ? 0 : 1).map(r => `<tr>${r.map(c => `<td>${cellOf(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
 const page = (title: string, body: string, lang: string, css: string) => `<!DOCTYPE html>
 <html lang="${esc(lang)}">
 <head>
@@ -147,7 +147,9 @@ ${parts}</div>`;
 export function toCsv(pieces: Piece[]): string | null {
   const tbs = layout(pieces).flatMap(all).filter(n => n.kind === 'table' && n.rows?.length);
   if (!tbs.length) return null;
-  const cell = (s: string) => /[",\n\r]/.test(s) || /^[=+\-@]/.test(s) ? `"${(/^[=+\-@]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"` : s;
+  /* (words that a spreadsheet would work out as a formula stay words, also after a space; -5 and +3.2% are numbers) */
+  const acts = (s: string) => /^\s*[=+\-@]/.test(s) && !/^\s*[-+]?[\d.,]+\s*%?\s*$/.test(s);
+  const cell = (s: string) => (/[",\n\r]/.test(s) || acts(s) ? `"${(acts(s) ? `'${s}` : s).replace(/"/g, '""')}"` : s);
   return tbs.map(tb => tb.rows!.map(r => r.map(cell).join(',')).join('\r\n')).join('\r\n\r\n') + '\r\n';
 }
 
@@ -161,7 +163,7 @@ export function toDoc(pieces: Piece[], t: T): string {
       case 'text': return `<p>${esc(words(n, t))}</p>`;
       case 'link': case 'button': return n.kind === 'button' && !n.text?.trim() ? '' : `<p><a href="${href(n)}">${esc(words(n, t))}</a></p>`;
       case 'picture': return n.src && /^data:image\//.test(n.src) ? `<p><img src="${n.src}" alt="${esc(n.text ?? '')}" style="max-width:100%"></p>` : `<p style="color:#6e6e73">[${esc(words(n, t))}]</p>`;
-      case 'table': return table(n.rows ?? [[]]).replace(' class="sk-table"', ' border="1" style="border-collapse:collapse;width:100%"');
+      case 'table': return table(n.rows ?? [[]], n.plain).replace(' class="sk-table"', ' border="1" style="border-collapse:collapse;width:100%"');
       default: return `${n.text ? `<h${h1 ? 2 : 1}>${esc(n.text)}</h${h1 ? 2 : 1}>` : ''}${n.kids.map(k => one(k, d + 1)).join('')}`;
     }
   };
@@ -190,7 +192,7 @@ export function toSlide(pieces: Piece[], t: T, size = { w: 960, h: 540 }): DPage
       else out.boxes.push({ id: uid('DB:'), shape: 'box', text: t('Picture'), x: r.x + r.w / 2, y: r.y + r.h / 2, w: r.w, h: r.h, fill: '#ECECEF', color: '#C7C7CC' } as DBox);
       continue;
     }
-    if (n.kind === 'table' && n.rows?.length) { const c = n.rows[0].length || 1; out.tables.push({ id: uid('TB:'), x: r.x, y: r.y, cols: Array.from({ length: c }, () => r.w / c), rows: n.rows.map(x => [...x]), header: true, fs: 12 } as DTable); }
+    if (n.kind === 'table' && n.rows?.length) { const c = Math.max(1, ...n.rows.map(x => x.length)); out.tables.push({ id: uid('TB:'), x: r.x, y: r.y, cols: Array.from({ length: c }, () => r.w / c), rows: n.rows.map(x => [...x, ...Array<string>(c - x.length).fill('')]), header: !n.plain, fs: 12 } as DTable); }
   }
   return out;
 }

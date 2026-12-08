@@ -38,7 +38,10 @@ export function checkCitations(html: string, sources: DSource[], style: StyleId,
     /* each cited work's entry, as the style writes it, is in the list (by its first 40 letters, so a hand fix of a
        comma further on is not called missing) */
     const bare = (x: string) => x.replace(/^\[\d+\]\s*/, '');
-    const missing = want.filter(w => !listed.some(l => bare(l).startsWith(bare(text(w.html)).slice(0, 40))));
+    /* (an entry stands for one work: two that begin alike each need their own) */
+    const left = listed.map(bare), take = (i: number) => { if (i >= 0) left.splice(i, 1); return i >= 0; };
+    const inexact = want.filter(w => !take(left.indexOf(bare(text(w.html)))));
+    const missing = inexact.filter(w => !take(left.findIndex(l => l.startsWith(bare(text(w.html)).slice(0, 40)))));
     if (missing.length) issues.push({ id: 'unlisted', level: 'bad', n: missing.length, tags: missing.map(m => m.tag) });
     const extra = listed.length - (want.length - missing.length);
     if (order.length && extra > 0) issues.push({ id: 'uncited', level: 'look', n: extra });

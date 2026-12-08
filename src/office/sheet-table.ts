@@ -90,7 +90,8 @@ function resolveRef(w: Where, spec: string, here: { sheet: string; r: number; c:
   const find = (n?: string) => (n === undefined ? -1 : cols.findIndex(x => x.toLowerCase() === n.toLowerCase()));
   let c1 = b.c1, c2 = b.c2;
   if (colA !== undefined) { const a = find(colA), z = colB !== undefined ? find(colB) : a; if (a < 0 || z < 0) return '#REF!'; c1 = b.c1 + Math.min(a, z); c2 = b.c1 + Math.max(a, z); }
-  if (r2 < r1) return '#REF!';
+  /* a table with no rows yet: the empty row under its headings, where its first one goes (as Excel has it) */
+  if (r2 < r1) { if (tot >= 0 || head < 0) return '#REF!'; r2 = r1; }
   const one = (r: number, c: number) => `$${colName(c)}$${r + 1}`;
   const ref = r1 === r2 && c1 === c2 ? one(r1, c1) : `${one(r1, c1)}:${one(r2, c2)}`;
   return w.sheet === here.sheet ? ref : `${quoteSheet(w.sheet)}!${ref}`;
@@ -106,7 +107,7 @@ function walk(f: string, tables: Where[], here: { sheet: string; r: number; c: n
     if (ch === '"' || ch === "'") { let j = i + 1; while (j < f.length) { if (f[j] === ch) { if (f[j + 1] === ch) { j += 2; continue; } break; } j++; } out += f.slice(i, j + 1); i = j + 1; continue; }
     if (ch === '[') {
       // the identifier just before: a table's name, or none (this cell's own table)
-      const m = /([A-Za-z_\\][A-Za-z0-9_.\\]*)$/.exec(out), name = m && !/[!$]$/.test(out.slice(0, out.length - m[1].length)) ? m[1] : '';
+      const m = /([\p{L}_\\][\p{L}\p{N}_.\\]*)$/u.exec(out), name = m && !/[!$]$/.test(out.slice(0, out.length - m[1].length)) ? m[1] : '';
       let depth = 0, j = i;
       for (; j < f.length; j++) { if (f[j] === "'" && f[j - 1] !== undefined && depth > 0) { j++; continue; } if (f[j] === '[') depth++; else if (f[j] === ']') { depth--; if (!depth) break; } }
       const spec = f.slice(i + 1, j);

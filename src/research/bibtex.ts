@@ -41,6 +41,9 @@ export function parseBib(src: string): Entry[] {
   let i = 0;
   const n = src.length;
   const ws = () => { while (i < n && /\s/.test(src[i])) i++; };
+  /* a value never closed ends at its line's end: the fields and entries after it are read */
+  let cut = false;
+  const cutOff = (from: number) => { const m = /\n\s*(?=@[a-zA-Z]+\s*[{(]|[a-zA-Z-]+\s*=\s*[{"\d]|\}\s*(?:\n|$))/.exec(src.slice(from)); return m ? from + m.index : n; };
   /* a value: {…} with nesting, "…" (braces inside may hold quotes), a number, or a macro name; joined with # */
   const value = (): string => {
     let v = '';
@@ -50,10 +53,12 @@ export function parseBib(src: string): Entry[] {
       if (c === '{') {
         let d = 0, j = i;
         for (; j < n; j++) { if (src[j] === '\\') { j++; continue; } if (src[j] === '{') d++; else if (src[j] === '}' && --d === 0) break; }
+        if (j >= n) { j = cutOff(i); v += src.slice(i + 1, j).replace(/[\s,}]+$/, ''); i = j; cut = true; return v; }
         v += src.slice(i + 1, j); i = j + 1;
       } else if (c === '"') {
         let d = 0, j = i + 1;
         for (; j < n; j++) { if (src[j] === '\\') { j++; continue; } if (src[j] === '{') d++; else if (src[j] === '}') d--; else if (src[j] === '"' && d <= 0) break; }
+        if (j >= n) { j = cutOff(i); v += src.slice(i + 1, j).replace(/[\s,}]+$/, ''); i = j; cut = true; return v; }
         v += src.slice(i + 1, j); i = j + 1;
       } else {
         const m = /^[^\s,#}{)"]+/.exec(src.slice(i, i + 200)); if (!m) break;
@@ -80,8 +85,9 @@ export function parseBib(src: string): Entry[] {
     ws();
     const km = /^[^\s,]*/.exec(src.slice(i, i + 300))!; const key = km[0]; i += key.length; ws();
     const fields: Record<string, string> = {};
-    while (i < n && src[i] === ',') {
-      i++; ws(); if (src[i] === close) break;
+    while (i < n && (src[i] === ',' || cut)) {
+      if (!cut) i++;
+      cut = false; ws(); if (src[i] === close) break;
       const fm = /^([^\s=,}]+)\s*=/.exec(src.slice(i, i + 120)); if (!fm) break;
       i += fm[0].length;
       fields[fm[1].toLowerCase()] = value();
@@ -143,7 +149,7 @@ export function readBib(src: string, taken: Iterable<string> = []): Ref[] {
 
 const TYPE: Record<RefKind, string> = { article: 'article', book: 'book', chapter: 'incollection', conference: 'inproceedings', report: 'techreport', thesis: 'phdthesis', web: 'misc', dataset: 'misc', standard: 'techreport', other: 'misc' };
 /* characters BibTeX treats as special go back to their LaTeX form; accented letters stay (biber and modern bibtex read UTF-8) */
-const tex = (s: string) => s.replace(/\\/g, '\\textbackslash{}').replace(/([&%$#_])/g, '\\$1').replace(/[{}]/g, '').replace(/–/g, '--').replace(/—/g, '---');
+const tex = (s: string) => s.replace(/[\\&%$#_{}]/g, c => (c === '\\' ? '\\textbackslash{}' : c === '{' || c === '}' ? '' : `\\${c}`)).replace(/–/g, '--').replace(/—/g, '---');
 
 /** References as a .bib file. Organisations are braced so BibTeX keeps them whole; titles are braced to keep their case. */
 export function writeBib(refs: Ref[]): string {

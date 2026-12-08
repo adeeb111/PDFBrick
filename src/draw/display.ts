@@ -31,6 +31,16 @@ export const NOTE_FILL = '#FFF4C2', NOTE_INK = '#3D3517';
 /** How far round a right-angle link's two boxes other boxes are looked at as things to route round (points). */
 const ROUTE_NEAR = 240;
 
+/** Whether a line from a to b goes through a box (however thin). */
+export function crosses(a: Pt, b: Pt, o: { left: number; right: number; top: number; bottom: number }): boolean {
+  if ((a.x <= o.left && b.x <= o.left) || (a.x >= o.right && b.x >= o.right) || (a.y <= o.top && b.y <= o.top) || (a.y >= o.bottom && b.y >= o.bottom)) return false;
+  if (b.x > o.left && b.x < o.right && b.y > o.top && b.y < o.bottom) return true;
+  const dx = b.x - a.x, dy = b.y - a.y;
+  let t0 = 0, t1 = 1;
+  if (dx) { const u = (o.left - a.x) / dx, v = (o.right - a.x) / dx; t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v)); }
+  if (dy) { const u = (o.top - a.y) / dy, v = (o.bottom - a.y) / dy; t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v)); }
+  return t1 > t0;
+}
 /** What linkRoute needs from a page, worked out once when many links are routed (toPrims). */
 export interface RouteCtx { byId: Map<string, DBox>; rects: (BB & { id?: string })[]; grid: Map<string, number[]> }
 const CELL = 200;
@@ -85,7 +95,7 @@ export function linkRoute(p: DPage, l: DLink, ctx?: RouteCtx): Route | null {
   const area = { left: Math.min(a.x, z.x) - 4, right: Math.max(a.x, z.x) + 4, top: Math.min(a.y, z.y) - 4, bottom: Math.max(a.y, z.y) + 4 };
   const others = nearRects(c, area).filter(o => o.id !== A.id && o.id !== B.id && o.right > area.left && o.left < area.right && o.bottom > area.top && o.top < area.bottom);
   if (!others.length) return r;
-  const hits = (pts: Pt[]) => others.filter(o => pts.some(q => q.x > o.left && q.x < o.right && q.y > o.top && q.y < o.bottom)).length;
+  const hits = (pts: Pt[]) => others.filter(o => pts.some((q, i) => i > 0 && crosses(pts[i - 1], q, o))).length;
   const line = Array.from({ length: 31 }, (_, i) => ({ x: a.x + (z.x - a.x) * i / 30, y: a.y + (z.y - a.y) * i / 30 }));
   if (!hits(line)) return r;
   const L = Math.hypot(z.x - a.x, z.y - a.y) || 1, nx = -(z.y - a.y) / L, ny = (z.x - a.x) / L;
@@ -129,7 +139,7 @@ function boxPrims(b: DBox, ink: string): Prim[] {
     out.push({ t: 'glyph', id: b.id, x: b.x - size / 2, y: b.y - size / 2, size, d: GLYPH[b.icon], hole: GHOLE[b.icon], top: GTOP[b.icon], filled: GFILL.has(b.icon), color: stroke });
     // up to three lines under the icon; a longer name ends its third line with …
     const nl = (b.text || '').split('\n').filter(Boolean), shown = nl.length > 3 ? [...nl.slice(0, 2), `${nl[2]}…`] : nl;
-    shown.forEach((s, i) => out.push({ t: 'text', id: b.id, x: b.x, y: b.y + b.h / 2 + fs * 1.15 + i * fs * 1.25, s, size: fs, color: b.fill && b.fill !== 'none' ? INK : ink, bold: b.b ?? true, anchor: 'middle' }));
+    shown.forEach((s, i) => out.push({ t: 'text', id: b.id, x: b.x, y: b.y + b.h / 2 + fs * 1.15 + i * fs * 1.25, s, size: fs, color: ink, bold: b.b ?? true, anchor: 'middle' }));
     return out;
   }
   if (b.shape === 'circle') out.push({ t: 'ellipse', id: b.id, cx: b.x, cy: b.y, rx: b.w / 2, ry: b.h / 2, stroke, fill, sw });
@@ -320,7 +330,9 @@ function tablePrims(t: DTable): Prim[] {
   for (let r = 1; r < t.rows.length; r++) out.push({ t: 'poly', id: t.id, pts: [{ x: t.x, y: t.y + r * rh }, { x: t.x + W, y: t.y + r * rh }], stroke: '#C5CCD6', sw: 0.5 });
   let x = t.x;
   for (let c = 0; c < t.cols.length - 1; c++) { x += t.cols[c]; out.push({ t: 'poly', id: t.id, pts: [{ x, y: t.y }, { x, y: t.y + H }], stroke: '#C5CCD6', sw: 0.5 }); }
-  t.rows.forEach((row, r) => row.forEach((cell, c) => {
+  t.rows.forEach((row, r) => row.forEach((words, c) => {
+    /* (a cell is one line: a line break in it is a space, on the page as in the saved PDF) */
+    const cell = words.replace(/\s*[\r\n\t]+\s*/g, ' ');
     if (!cell) return;
     const box = cellRect(t, r, c), max = Math.max(1, Math.floor((box.w - 8) / (fs * 0.55)));
     out.push({ t: 'text', id: t.id, x: box.x + 4, y: box.y + rh / 2 + fs * 0.35, s: cell.length > max ? cell.slice(0, max - 1) + '…' : cell, size: fs, color: INK, bold: t.header && r === 0, anchor: 'start' });
