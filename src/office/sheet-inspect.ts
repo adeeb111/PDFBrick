@@ -1,7 +1,7 @@
 // Check workbook: what in a workbook is easy to miss before it is shared or saved: hidden sheets, rows and columns,
 // formulas that end in an error (a blocked spill, a circular formula), names that point nowhere, text too long for
 // Excel, and what the file holds that Sheets does not edit.
-import { t, tn } from '../i18n/i18n';
+import { locale, t, tn } from '../i18n/i18n';
 import { Err, addr, sheetRef, type Calc } from './formula';
 import { unkey, type Sheet } from './sheet-io';
 
@@ -42,7 +42,7 @@ export function inspectBook(book: Sheet[], calc: Calc, fileParts: string[] = [])
   const broken = new Set<string>();
   for (const s of book) for (const [n, v] of Object.entries(s.names ?? {})) if (/#REF!/i.test(v)) broken.add(n);
   for (const n of broken) out.push({ kind: 'name', text: t('The name {name} points at cells that are gone (#REF!)', { name: n }) });
-  if (looked > MAX_CELLS) out.push({ kind: 'error', text: t('Only the first {n} formulas were checked.', { n: MAX_CELLS.toLocaleString() }) });
+  if (looked > MAX_CELLS) out.push({ kind: 'error', text: t('Only the first {n} formulas were checked.', { n: MAX_CELLS.toLocaleString(locale()) }) });
   for (const p of fileParts) out.push({ kind: 'file', text: t('The file has {what}: kept as it is, not edited here', { what: p }) });
   const order = { error: 0, hidden: 1, name: 2, text: 3, file: 4 };
   return out.sort((a, b) => order[a.kind] - order[b.kind]);

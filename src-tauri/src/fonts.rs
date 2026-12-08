@@ -16,10 +16,12 @@ pub struct FontFace {
 }
 
 /// One letter of each script, in the order of src/text/fonts.ts SCRIPT_RANGES: Han, kana, Hangul, Thai, Hebrew, Tamil,
-/// Telugu, Kannada, Malayalam, Gujarati, Gurmukhi, Sinhala, Khmer, Lao, Myanmar, Ethiopic, Armenian, Georgian.
-const SCRIPTS: [char; 18] = [
+/// Telugu, Kannada, Malayalam, Gujarati, Gurmukhi, Sinhala, Khmer, Lao, Myanmar, Ethiopic, Armenian, Georgian,
+/// Tibetan, Mongolian, Cherokee, Yi, Canadian syllabics.
+const SCRIPTS: [char; 23] = [
     '\u{4E00}', '\u{3042}', '\u{AC00}', '\u{0E01}', '\u{05D0}', '\u{0B85}', '\u{0C05}', '\u{0C85}', '\u{0D05}',
     '\u{0A85}', '\u{0A05}', '\u{0D85}', '\u{1780}', '\u{0E81}', '\u{1000}', '\u{1200}', '\u{0531}', '\u{10D0}',
+    '\u{0F40}', '\u{1820}', '\u{13A0}', '\u{A000}', '\u{1401}',
 ];
 
 fn scripts_of(face: &ttf_parser::Face) -> u32 {

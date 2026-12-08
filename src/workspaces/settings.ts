@@ -17,13 +17,13 @@ const sections = (): [id: string, name: string][] => [['appearance', t('Appearan
 const desktop = () => '__TAURI_INTERNALS__' in window;
 
 /** The OCR reader's language codes as the language tags Intl knows. */
-const OCR_TAG: Record<string, string> = { eng: 'en', chi_sim: 'zh-Hans', chi_tra: 'zh-Hant', hin: 'hi', spa: 'es', ara: 'ar', fra: 'fr', ben: 'bn', por: 'pt', rus: 'ru', urd: 'ur', ind: 'id', deu: 'de', jpn: 'ja', mar: 'mr', tel: 'te', tur: 'tr', tam: 'ta', vie: 'vi', kor: 'ko', ita: 'it' };
+const OCR_TAG: Record<string, string> = { eng: 'en', chi_sim: 'zh-Hans', chi_tra: 'zh-Hant', hin: 'hi', spa: 'es', ara: 'ar', fra: 'fr', ben: 'bn', por: 'pt', rus: 'ru', urd: 'ur', ind: 'id', deu: 'de', jpn: 'ja', mar: 'mr', tel: 'te', tur: 'tr', tam: 'ta', vie: 'vi', kor: 'ko', ita: 'it', pan: 'pa', fas: 'fa', tha: 'th', heb: 'he', ell: 'el', guj: 'gu', ori: 'or', mal: 'ml', kan: 'kn', sin: 'si', khm: 'km', lao: 'lo', mya: 'my', amh: 'am', kat: 'ka', hye: 'hy' };
 /** An OCR language named in the chosen language (the browser knows every language's name); English keeps the list's own
  *  names, and a name the browser cannot give stays English. */
 function ocrName(code: string, english: string) {
   const l = currentLang();
   if (l === 'en' || !OCR_TAG[code]) return english;
-  try { return new Intl.DisplayNames([l], { type: 'language' }).of(OCR_TAG[code]) ?? english; } catch { return english; }
+  try { const n = new Intl.DisplayNames([l], { type: 'language' }).of(OCR_TAG[code]) ?? english; return n.charAt(0).toLocaleUpperCase(l) + n.slice(1); } catch { return english; }
 }
 /** The key column: key names stay as they are on the keyboard, the words around them are translated. */
 function keyText(k: string) {
