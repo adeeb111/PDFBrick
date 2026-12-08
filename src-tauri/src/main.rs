@@ -15,6 +15,8 @@ mod print;
 mod runs;
 mod scan;
 mod taskicon;
+mod bricks;
+mod tray;
 
 fn main() {
     // pdfbrick run TOOL …, pdfbrick tools, pdfbrick help: a run with no window (cli.rs); anything else is the app
@@ -34,7 +36,6 @@ fn main() {
         // A second launch (right-click on more files, "Open with") hands its files to the
         // window that is already open, then exits. A command-line run stays on its own.
         .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
-            use tauri::Manager;
             // a second launch from a console names files from its own folder, not this one's: made full paths here
             let files: Vec<String> = files::file_args(argv.into_iter().skip(1))
                 .into_iter()
@@ -45,13 +46,12 @@ fn main() {
                 // kept until the page listens, if it does not yet (a second launch during start-up)
                 files::hand_over(app, files);
             }
-            if let Some(w) = app.get_webview_window("main") {
-                let _ = w.unminimize();
-                let _ = w.set_focus();
-            }
+            // (a window hidden in the tray comes back too)
+            tray::show_main(app);
         }));
     }
-    // No tray, no background service, no auto-start: closing the window ends the app.
+    // Closing the window ends the app, unless the person turned on the tray runner for watched folders (tray.rs).
+    let in_tray = tray::started_in_tray(&args);
     let built = builder
         .plugin(tauri_plugin_dialog::init())
         // The window is made here, not in tauri.conf.json, so a file it was started with is known before the
@@ -72,11 +72,17 @@ fn main() {
                 .min_inner_size(960.0, 600.0)
                 .center()
                 .initialization_script(&script)
+                .visible(!in_tray)
                 .build()?;
+            if in_tray { tray::start_hidden(app.handle()); }
             Ok(())
         })
         // Files dropped on the window are the person's choice: the page may read them.
         .on_window_event(|w, e| {
+            // the tray runner keeps watched folders going: the window hides instead of closing
+            if let tauri::WindowEvent::CloseRequested { api, .. } = e {
+                if w.label() == "main" && tray::ON.load(std::sync::atomic::Ordering::SeqCst) { api.prevent_close(); let _ = w.hide(); }
+            }
             // the audience's window goes with the main one (it would keep the app running on the projector)
             if matches!(e, tauri::WindowEvent::Destroyed) && w.label() == "main" { use tauri::Manager; audience::close_audience(w.app_handle().clone()); }
             // closed by its own X, or with the main window: not sent
@@ -95,7 +101,7 @@ fn main() {
         // the app's commands answer the main window only: another window (the audience's in presenter view, a print
         // preview) can call none of them
         .invoke_handler({
-            let handler: Box<dyn Fn(tauri::ipc::Invoke) -> bool + Send + Sync> = Box::new(tauri::generate_handler![fonts::list_system_fonts, fonts::read_font, office::office_to_pdf, files::startup_paths, files::read_file, files::file_key, files::pick_files, files::import_recent, files::context_menu, files::open_link, files::pdf_reader, files::open_pdf_link, files::show_in_folder, ai::ai_save_key, ai::ai_has_key, ai::ai_addresses, ai::ai_forget_address, ai::ai_dont_send, ai::ai_ask, ai::ai_models, ai::ai_shown, ai::ai_answer, ai::ai_exe_path, files::save_to, files::save_as, files::pick_save, files::save_picked, files::forget_pick, audience::open_audience, audience::close_audience, files::read_stamp, files::file_stamp, files::file_owner, files::claim_file, files::release_file, files::save_beside, files::allow_again, watch::pick_watch_folder, watch::list_watch_folder, watch::read_watch_file, watch::write_watch_file, watch::file_away, watch::forget_watch_folder, site::pick_site_folder, site::list_site_files, site::read_site_file, site::write_site_file, site::finish_site_files, site::open_site_page, index::search_folders, index::add_search_folder, index::remove_search_folder, index::known_folders, index::add_known_folder, index::trash_search_file, index::list_search_files, index::read_search_file, print::list_printers, print::list_jobs, print::cancel_job, print::print_pdf, scan::scan_page, cli::cli_input, cli::cli_output, cli::cli_done, taskicon::set_task_icon]);
+            let handler: Box<dyn Fn(tauri::ipc::Invoke) -> bool + Send + Sync> = Box::new(tauri::generate_handler![fonts::list_system_fonts, fonts::read_font, office::office_to_pdf, files::startup_paths, files::read_file, files::file_key, files::pick_files, files::import_recent, files::context_menu, files::open_link, files::pdf_reader, files::open_pdf_link, files::show_in_folder, ai::ai_save_key, ai::ai_has_key, ai::ai_addresses, ai::ai_forget_address, ai::ai_dont_send, ai::ai_ask, ai::ai_models, ai::ai_shown, ai::ai_answer, ai::ai_exe_path, files::save_to, files::save_as, files::pick_save, files::save_picked, files::forget_pick, audience::open_audience, audience::close_audience, files::read_stamp, files::file_stamp, files::file_owner, files::claim_file, files::release_file, files::save_beside, files::allow_again, watch::pick_watch_folder, watch::list_watch_folder, watch::read_watch_file, watch::write_watch_file, watch::file_away, watch::forget_watch_folder, site::pick_site_folder, site::list_site_files, site::read_site_file, site::write_site_file, site::finish_site_files, site::open_site_page, index::search_folders, index::add_search_folder, index::remove_search_folder, index::known_folders, index::add_known_folder, index::trash_search_file, index::list_search_files, index::read_search_file, print::list_printers, print::list_jobs, print::cancel_job, print::print_pdf, scan::scan_page, cli::cli_input, cli::cli_output, cli::cli_done, taskicon::set_task_icon, bricks::brick_disk, bricks::brick_read, bricks::brick_write, tray::set_tray, tray::set_autostart]);
             move |invoke: tauri::ipc::Invoke| {
                 let (label, own) = (invoke.message.webview().label().to_string(), ai::WINDOW_COMMANDS.contains(&invoke.message.command()));
                 // (the window that shows what will go to an AI model has its two commands, and the main window has not)

@@ -461,6 +461,27 @@
 .steps li > div { flex: 1; display: flex; flex-direction: column; } .steps small { color: var(--muted); font-size: 12px; }
 .steps .num { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--hover); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .addstep select { height: 34px; padding: 0 8px; border: 1px dashed var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--text); }
+/* bricks: chips under a brick, dragging, the dry run and the run view */
+.steps li[draggable="true"] { cursor: grab; }
+.steps li.dragging { opacity: .5; }
+.bchips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.bchips span { padding: 1px 8px; border-radius: 999px; background: var(--hover); color: var(--text-2); font-size: 11.5px; }
+.runbar { flex-wrap: wrap; }
+.bpanel { margin-top: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font-size: 13px; }
+.bpanel h3 { margin: 0 0 8px; font-size: 14px; } .bpanel h3 small { color: var(--muted); font-weight: 400; margin-inline-start: 6px; }
+.bkrow { display: grid; grid-template-columns: 18px 110px 1fr 36px; align-items: center; gap: 8px; padding: 2px 0; }
+.bkrow b { text-align: end; font-variant-numeric: tabular-nums; }
+.bkbar { display: block; height: 6px; border-radius: 3px; background: var(--hover); overflow: hidden; }
+.bkbar i { display: block; height: 100%; background: var(--text-2); border-radius: 3px; }
+.bkrow.part .bkbar i, .bmark.part { color: var(--text-2); } .bkrow.part .bkbar i { background: var(--muted); }
+.bkrow.none .bkbar i { background: var(--ink); } .bmark.none, .bkrow.none .bmark { color: var(--ink); }
+.bmark { display: inline-grid; place-items: center; width: 18px; font-weight: 700; font-size: 14px; }
+.bfiles, .btrace { margin: 8px 0 0; padding-inline-start: 20px; display: flex; flex-direction: column; gap: 3px; }
+.bfiles { list-style: none; padding: 0; } .bfiles small, .btrace small { color: var(--muted); }
+.btrace li { display: grid; grid-template-columns: 1fr 120px; align-items: center; gap: 8px; } .btrace li:not(:has(.bkbar)) { display: list-item; }
+.btrace li.nothing { color: var(--muted); }
+.bfix { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: var(--accent-tint); } .bfix span { flex: 1; }
+.bstop { margin: 8px 0 0; color: var(--ink); font-weight: 600; }
 .watchrow { display: flex; align-items: center; gap: 12px; margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; color: var(--muted); }
 .watchrow span { flex: 1; }
 .watchrow.on { color: var(--text); background: var(--accent-tint); border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); }

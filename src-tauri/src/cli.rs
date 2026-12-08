@@ -21,6 +21,8 @@ pub const USAGE: &str = "PDFBrick on the command line
   pdfbrick run TOOL --help                lists a tool's settings
   pdfbrick check FILE.pdf [conditions]    checks a document (pdfbrick check --help)
   pdfbrick flow FILE.flow.json FILE.pdf   runs a workflow exported from Workflow Studio
+  pdfbrick run FLOW.brickflow FOLDER      runs a flow on every file in a folder (results in FOLDER\\Results,
+                                          originals into Done or Review); --dry-run says what it would do
   pdfbrick run TOOL FILE.pdf [FILE.pdf …] [--setting value …] [-o OUT]
   pdfbrick mcp [--folder DIR …]           serves PDFBrick's tools to AI apps (MCP, over stdin/stdout);
                                           with --folder, only files inside those folders
@@ -151,6 +153,36 @@ pub fn parse(args: &[String]) -> Parsed {
                 Parsed::Run(mut j) => { j.mode = "flow"; j.withs.insert(0, f); Parsed::Run(j) }
                 other => other,
             }
+        }
+        // pdfbrick run FLOW.brickflow FOLDER|FILE … [-o FOLDER] [--dry-run] [--json] [--all-or-nothing] [--with MODULE.brickmodule]
+        "run" if args.get(2).is_some_and(|f| f.to_lowercase().ends_with(".brickflow")) => {
+            let flow = typed_path(&args[2]);
+            if !flow.is_file() { return Parsed::Usage(format!("{} is not a file that is there", flow.display()), 2); }
+            let (mut flags, mut inputs, mut withs, mut out, mut timeout) = (vec![], vec![], vec![flow], None, LIMIT_SECONDS * 12);
+            let mut i = 3;
+            while i < args.len() {
+                let (a, next) = (&args[i], args.get(i + 1));
+                match a.as_str() {
+                    "-o" | "--out" => { let Some(o) = next else { return Parsed::Usage("-o needs a folder".into(), 2) }; out = Some(typed_path(o)); i += 1; }
+                    "--with" => { let Some(w) = next else { return Parsed::Usage("--with needs a .brickmodule file".into(), 2) }; withs.push(typed_path(w)); i += 1; }
+                    "--timeout" => { let Some(t) = next.and_then(|t| seconds(t)) else { return Parsed::Usage(TIMEOUT_HELP.into(), 2) }; timeout = t; i += 1; }
+                    "--dry-run" | "--json" | "--all-or-nothing" => flags.push(a.clone()),
+                    _ if a.starts_with('-') => return Parsed::Usage(format!("{a}: a flow takes -o, --with, --dry-run, --json, --all-or-nothing and --timeout"), 2),
+                    _ => match expand(a) { Ok(found) => inputs.extend(found), Err(e) => return Parsed::Usage(e, 2) },
+                }
+                i += 1;
+            }
+            if inputs.is_empty() { return Parsed::Usage("name the folder or the files to run the flow on".into(), 2); }
+            for p in inputs.iter().chain(withs.iter()) {
+                match std::fs::metadata(p) {
+                    Ok(m) if m.is_dir() && !withs.contains(p) => {}
+                    Ok(m) if m.is_file() && m.len() <= MAX_BYTES => {}
+                    Ok(m) if m.is_file() => return Parsed::Usage(format!("{} is larger than 512 MB", p.display()), 2),
+                    _ => return Parsed::Usage(format!("{} is not there", p.display()), 2),
+                }
+            }
+            if let Some(o) = out.as_deref() { if !o.is_dir() { return Parsed::Usage(format!("-o is a folder that is there ({} is not)", o.display()), 2); } }
+            Parsed::Run(Job { mode: "bricks", tool: String::new(), flags, inputs, withs, out, new_only: false, timeout })
         }
         "run" | "check" => {
             let check = verb == "check";
@@ -345,7 +377,13 @@ pub fn setup(app: &mut tauri::App, job: Job) -> Result<(), Box<dyn std::error::E
     let name = |p: &PathBuf| p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
     // outFile: -o names one file, so a run with several results writes none (the page checks before writing)
     let out_file = job.out.as_deref().is_some_and(|o| !is_dir_like(o));
-    let page = serde_json::json!({ "mode": job.mode, "tool": job.tool, "flags": job.flags, "inputs": job.inputs.iter().map(name).collect::<Vec<_>>(), "withs": job.withs.iter().map(name).collect::<Vec<_>>(), "outFile": out_file });
+    let mut page = serde_json::json!({ "mode": job.mode, "tool": job.tool, "flags": job.flags, "inputs": job.inputs.iter().map(name).collect::<Vec<_>>(), "withs": job.withs.iter().map(name).collect::<Vec<_>>(), "outFile": out_file });
+    // a flow works on folders through bricks.rs, which takes full paths (only inside the folders typed here)
+    if job.mode == "bricks" {
+        let full = |p: &PathBuf| std::path::absolute(p).unwrap_or_else(|_| p.clone()).to_string_lossy().to_string();
+        page["paths"] = serde_json::json!(job.inputs.iter().map(full).collect::<Vec<_>>());
+        page["out"] = serde_json::json!(job.out.as_ref().map(full));
+    }
     let script = format!("window.__PDFBRICK_CLI__ = {page};");
     mute_children_stderr();
     let limit = job.timeout;
@@ -370,6 +408,16 @@ pub fn setup(app: &mut tauri::App, job: Job) -> Result<(), Box<dyn std::error::E
 /// Characters that change the direction text is shown in.
 pub(crate) fn is_bidi(c: char) -> bool {
     matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+}
+
+/// The folders a `pdfbrick run FLOW.brickflow` command line named: each folder typed, the folder of each file typed,
+/// and the -o folder. The automation engine may work inside them (bricks.rs); nothing for any other run.
+pub(crate) fn job_folders(app: &AppHandle) -> Vec<PathBuf> {
+    let Some(s) = app.try_state::<Cli>() else { return vec![] };
+    if s.job.mode != "bricks" { return vec![]; }
+    let mut v: Vec<PathBuf> = s.job.inputs.iter().map(|p| if p.is_dir() { p.clone() } else { p.parent().map(Path::to_path_buf).unwrap_or_default() }).collect();
+    if let Some(o) = &s.job.out { v.push(if is_dir_like(o) { o.clone() } else { o.parent().map(Path::to_path_buf).unwrap_or_default() }); }
+    v.into_iter().filter(|p| !p.as_os_str().is_empty()).map(|p| std::path::absolute(&p).unwrap_or(p)).collect()
 }
 
 fn job(app: &AppHandle) -> Result<tauri::State<'_, Cli>, String> { app.try_state::<Cli>().ok_or_else(|| "Only for pdfbrick run.".to_string()) }
@@ -508,6 +556,25 @@ pub fn cli_done(app: AppHandle, code: i32, out: String, err: String) {
 mod tests {
     use super::*;
     fn args(s: &[&str]) -> Vec<String> { s.iter().map(|x| x.to_string()).collect() }
+
+    #[test]
+    fn a_brickflow_runs_on_folders_and_files() {
+        let dir = std::env::temp_dir().join(format!("pdfbrick-cli-bricks-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("Scans")).unwrap();
+        std::fs::write(dir.join("Pack.brickflow"), "{}").unwrap();
+        std::fs::write(dir.join("Scans/a.pdf"), "%PDF-").unwrap();
+        let s = |p: &str| dir.join(p).to_string_lossy().to_string();
+        match parse(&args(&["pdfbrick", "run", &s("Pack.brickflow"), &s("Scans"), "--dry-run"])) {
+            Parsed::Run(j) => { assert_eq!(j.mode, "bricks"); assert_eq!(j.inputs.len(), 1); assert_eq!(j.flags, vec!["--dry-run"]); assert_eq!(j.withs.len(), 1); }
+            _ => panic!("not a run"),
+        }
+        assert!(matches!(parse(&args(&["pdfbrick", "run", &s("Pack.brickflow")])), Parsed::Usage(_, 2)), "needs a folder or files");
+        assert!(matches!(parse(&args(&["pdfbrick", "run", &s("Pack.brickflow"), &s("Scans"), "--level", "high"])), Parsed::Usage(_, 2)), "a flow takes no tool settings");
+        assert!(matches!(parse(&args(&["pdfbrick", "run", &s("Pack.brickflow"), &s("Scans"), "-o", &s("missing")])), Parsed::Usage(_, 2)), "-o must be a folder that is there");
+        assert!(matches!(parse(&args(&["pdfbrick", "run", &s("Missing.brickflow"), &s("Scans")])), Parsed::Usage(_, 2)));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn direction_marks_are_found() {
