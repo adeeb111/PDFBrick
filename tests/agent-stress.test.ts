@@ -137,3 +137,52 @@ describe('quick', () => {
     for (const q of qs) { const t0 = performance.now(); await ask(q); expect(performance.now() - t0, q).toBeLessThan(500); }
   });
 });
+
+describe('evidence', () => {
+  it('a verified answer says so, with its checks', async () => {
+    const r = await ask('how many vacation days do we get?');
+    expect(r.kind === 'answer' && r.state).toBe('verified');
+    expect(r.kind === 'answer' && r.checks?.every(c => c.ok)).toBe(true);
+  });
+  it('a model\'s own wording, checked, is inferred', async () => {
+    const r = await ask('how many vacation days do we get?', { model: true, ask: async () => JSON.stringify({ found: true, answer: 'Staff get 20 paid vacation days each year.', cites: [1] }), wait: 50 });
+    expect(r.kind === 'answer' && r.state).toBe('inferred');
+  });
+  it('files that disagree are shown as disagreeing', async () => {
+    const two: Doc[] = [{ path: 'a.pdf', name: 'Lease 2024.pdf', units: [{ where: 'Page 1', page: 1, text: 'The office lease terminates on June 30, 2028.' }] }, { path: 'b.pdf', name: 'Lease amendment.pdf', units: [{ where: 'Page 1', page: 1, text: 'The office lease terminates on December 31, 2029.' }] }];
+    const r = await respond('when does the office lease end?', { docs: async () => two, attached: [], model: false, now });
+    expect(r.kind === 'answer' && r.state).toBe('contradictory');
+    expect(r.kind === 'answer' && r.cites.length).toBe(2);
+  });
+  it('carries the version of each source, to tell when it changed', async () => {
+    const r = await ask('how many vacation days do we get?');
+    expect(r.kind === 'answer' && 'ver' in r.cites[0]).toBe(true);
+  });
+});
+
+describe('comparisons and questions in parts', () => {
+  it('compares two months of invoices, added up by code', async () => {
+    const r = await ask('Compare my December 2025 invoices with November 2025. Why did expenses change?');
+    expect(r.kind).toBe('compare');
+    if (r.kind === 'compare') {
+      const sum = (f: { amount: string }[]) => Math.round(f.reduce((n, x) => n + Number(x.amount.replace(/[^\d.]/g, '')), 0) * 100) / 100;
+      expect(r.cmp.left.total).toBe(sum(r.cmp.left.files));
+      expect(r.cmp.right.total).toBe(sum(r.cmp.right.files));
+      expect(r.cmp.left.files.length).toBeGreaterThan(0);
+      expect(r.cmp.changes.length).toBeGreaterThan(0);
+    }
+  });
+  it('compares two companies', async () => {
+    const r = await ask('Acme invoices vs Globex invoices');
+    expect(r.kind === 'compare' && r.cmp.left.files.every(f => f.name.startsWith('Acme'))).toBe(true);
+  });
+  it('answers each part of a question that asks two things', async () => {
+    const r = await ask('what is the monthly rent and when does the lease end?');
+    expect(r.kind).toBe('multi');
+    if (r.kind === 'multi') { expect(r.parts.map(p => p.reply.kind)).toEqual(['answer', 'answer']); expect(r.parts[1].reply.kind === 'answer' && r.parts[1].reply.text).toContain('2028'); }
+  });
+  it('one part known, one not: says which', async () => {
+    const r = await ask('what is the monthly rent? who is the landlord\'s lawyer?');
+    expect(r.kind === 'multi' && r.parts.map(p => p.reply.kind)).toEqual(['answer', 'none']);
+  });
+});
