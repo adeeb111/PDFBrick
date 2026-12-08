@@ -2,8 +2,8 @@
 
 ## Get a tester build (no admin rights needed)
 
-Every push to `main` or to a `dev-<version>` branch (the one being worked on, for example `dev-0.8.1`) builds PDFBrick
-for Windows. There are two places to get it:
+Every push to `main` or to a `dev-<version>` branch (the one being worked on, for example `dev-1.1`) builds PDFBrick
+for Windows, except one that changes only the website, `docs/` or `.md` files. There are two places to get it:
 
 | | Tester build (any push) | Release (a published version) |
 | --- | --- | --- |
@@ -48,8 +48,9 @@ fonts, Office to PDF and the phone link are not available.
 
 ## Known limits
 
-- **Office files:** basic Word, PowerPoint and Excel features. Tracked changes, comments, SmartArt, animations, pivot
-  tables and macros are not supported; complex files open simplified.
+- **Office files:** Write, Sheets and Slides edit the common parts of Word, Excel and PowerPoint files, tracked changes,
+  comments, pivot tables and transitions among them. SmartArt, animations inside a slide and macros cannot be edited;
+  before a save that would change or drop something, PDFBrick names it and offers a copy.
 - **Office to PDF:** uses Microsoft Office or LibreOffice installed on the PC; PDFBrick does not include them. Workflow
   Studio needs them too for Word and PowerPoint files.
 - **SBI:** only unencrypted HTTP/2 can be read; SBI over TLS shows as TCP. A connection whose start is not in the

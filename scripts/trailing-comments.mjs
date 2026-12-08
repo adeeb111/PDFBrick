@@ -6,16 +6,17 @@
 //   node scripts/trailing-comments.mjs --suspect  list notes whose text looks like code that was swallowed
 // TypeScript 7 (the compiler here) has no JavaScript API yet; its parser comes from TypeScript 5 (dev only, as ts5)
 import ts from 'ts5';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 
 const mode = process.argv[2] ?? '';
-const files = execFileSync('git', ['ls-files', '*.ts', '*.mjs', '*.js'], { encoding: 'utf8' }).split('\n')
-  .filter(f => f && !f.startsWith('node_modules/') && !f.endsWith('.d.ts') && !f.startsWith('public/') && !/\.min\.js$/.test(f));
+const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '*.ts', '*.mts', '*.mjs', '*.js'], { encoding: 'utf8' }).split('\n')
+  /* (files not added yet count too; one deleted but still in git's list does not) */
+  .filter(f => f && existsSync(f) && !f.startsWith('node_modules/') && !f.endsWith('.d.ts') && !f.startsWith('public/') && !/\.min\.js$/.test(f));
 
 /** Every `//` comment that has code before it on its line, as [start, end] offsets. */
 function trailing(name, text) {
-  const sf = ts.createSourceFile(name, text, ts.ScriptTarget.Latest, true, name.endsWith('.ts') ? ts.ScriptKind.TS : ts.ScriptKind.JS);
+  const sf = ts.createSourceFile(name, text, ts.ScriptTarget.Latest, true, /\.m?ts$/.test(name) ? ts.ScriptKind.TS : ts.ScriptKind.JS);
   const out = new Map();
   const visit = node => {
     for (const r of ts.getTrailingCommentRanges(text, node.end) ?? []) if (r.kind === ts.SyntaxKind.SingleLineCommentTrivia) out.set(r.pos, r.end);
@@ -27,7 +28,7 @@ function trailing(name, text) {
 }
 
 const CODEY = /;\s*[A-Za-z_$][\w$.]*\s*[(=.[]|\)\s*;|\)\s*\{|^\s*(const|let|var|await|return|if|for|while)\b[^:]*[=(;]|=>\s*[{(\w]|\b\w+\([^)]*\)\s*;/;
-let total = 0, changed = 0;
+let total = 0, changed = 0, rust = 0;
 const suspects = [];
 for (const f of files) {
   const text = readFileSync(f, 'utf8');
@@ -44,14 +45,18 @@ for (const f of files) {
 }
 // Rust (the desktop shell): no parser here, so string literals are blanked first and a // left after code is flagged.
 // Rare raw strings (r#"…"#) holding // would show up here and can be written another way.
-for (const f of execFileSync('git', ['ls-files', 'src-tauri/src/*.rs'], { encoding: 'utf8' }).split('\n').filter(Boolean)) {
+for (const f of execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', 'src-tauri/src/*.rs'], { encoding: 'utf8' }).split('\n').filter(f => f && existsSync(f))) {
   readFileSync(f, 'utf8').split('\n').forEach((line, i) => {
     const code = line.replace(/"(?:[^"\\]|\\.)*"/g, '""').replace(/'(?:[^'\\]|\\.)'/g, "''");
     const at = code.indexOf('//');
-    if (at > 0 && code.slice(0, at).trim() && mode !== '--fix') { total++; if (mode !== '--suspect') console.log(`${f}:${i + 1}`); }
+    if (at > 0 && code.slice(0, at).trim()) { rust++; if (mode !== '--suspect') console.log(`${f}:${i + 1}`); }
   });
 }
+if (mode !== '--fix') total += rust;
 if (mode === '--suspect') { console.log(suspects.join('\n')); console.log(`${suspects.length} of ${total} notes look like code`); }
-else if (mode === '--fix') console.log(`${total} notes after code turned into /* */ in ${changed} files`);
+else if (mode === '--fix') {
+  console.log(`${total} notes after code turned into /* */ in ${changed} files`);
+  if (rust) { console.error(`${rust} in Rust files (listed above) are not changed here: write them as /* note */ by hand.`); process.exit(1); }
+}
 else if (total) { console.error(`${total} // notes after code. Write them as /* note */ (or on their own line): code added after a // is silently ignored.`); process.exit(1); }
 else console.log('No // notes after code.');

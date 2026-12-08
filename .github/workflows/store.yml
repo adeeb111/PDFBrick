@@ -48,7 +48,11 @@ jobs:
       - run: npm ci
       # the same app as the release: its checks run again on the same code before anything is signed
       - run: npm run typecheck
+      - run: npm run check:comments
+      - run: python -m pip install --disable-pip-version-check --quiet openpyxl==3.1.5
       - run: npm test
+      - run: cargo test --manifest-path src-tauri/Cargo.toml
+      - run: npm run bench
       - run: npx tauri build --no-bundle
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         with:
@@ -94,7 +98,7 @@ jobs:
           # and it is this release's app: the version in the file is the tag's
           $v = (Get-Item src-tauri/target/release/pdfbrick.exe).VersionInfo.ProductVersion
           $tagv = $env:TAG.TrimStart('v')
-          if (-not $v.StartsWith($tagv)) { throw "pdfbrick.exe is version $v, the tag is $tagv" }
+          if ($v -ne $tagv -and $v -ne "$tagv.0") { throw "pdfbrick.exe is version $v, the tag is $tagv" }
       - name: Setup card pictures (shown instead of the installer wizard)
         shell: pwsh
         run: |

@@ -3168,6 +3168,13 @@
           "alg": "SHA-512",
           "content": "acf06425b2b64e703ca73b3ddd07030cf94a72bb595aeb82a367554744c52ce252c61a9f58e5424a9f1a577fe849b9fee2e638cb0d5446d2e91d079db665dfba"
         }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
       ]
     },
     {

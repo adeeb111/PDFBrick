@@ -12,7 +12,9 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'src-tauri', 'icons', 'files')
-FONT = '/usr/share/fonts/opentype/inter/Inter-ExtraBold.otf'
+FONT = os.environ.get('INTER_FONT', '/usr/share/fonts/opentype/inter/Inter-ExtraBold.otf')
+if not os.path.exists(FONT):
+    raise SystemExit(f'{FONT} is not there: get Inter from https://rsms.me/inter and set INTER_FONT to its Inter-ExtraBold file')
 
 KINDS = {
     'pdf': ('PDF', '#A6321F'), 'docx': ('DOC', '#2457C5'), 'xlsx': ('XLS', '#1E7A4C'), 'pptx': ('PPT', '#C2571A'),

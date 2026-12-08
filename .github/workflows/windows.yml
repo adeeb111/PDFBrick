@@ -23,8 +23,9 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: windows-${{ github.ref }}
-  cancel-in-progress: true
+  # a newer push replaces the build of an older one; a release's build is never cancelled
+  group: windows-${{ github.ref }}-${{ github.event_name }}-${{ github.event.inputs.tag }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 jobs:
   build:
     runs-on: windows-latest
@@ -115,7 +116,10 @@ jobs:
           Add-Content -Encoding utf8 "release-files/RELEASE-NOTES-$ver.md" "`n`nSHA-256 of PDFBrick-Setup.exe: ``$hash`` (check it in PowerShell with ``Get-FileHash PDFBrick-Setup.exe``)"
           # from 1.0 a release is a stable one, marked as the latest; before it, a tester pre-release
           if ([int]$ver.Split('.')[0] -ge 1) {
-            gh release edit $tag --title "PDFBrick $ver" --notes-file "release-files/RELEASE-NOTES-$ver.md" --prerelease=false --latest
+            # an older version built again does not become the latest (Check for updates reads that)
+            $now = "$(gh api "repos/$env:GH_REPO/releases/latest" --jq .tag_name)".TrimStart('v')
+            $newest = if ($now -match '^[0-9]+(\.[0-9]+){1,3}$' -and [version]$now -gt [version]$ver) { 'false' } else { 'true' }
+            gh release edit $tag --title "PDFBrick $ver" --notes-file "release-files/RELEASE-NOTES-$ver.md" --prerelease=false --latest=$newest
           } else {
             gh release edit $tag --title "PDFBrick $ver (testers)" --notes-file "release-files/RELEASE-NOTES-$ver.md" --prerelease
           }

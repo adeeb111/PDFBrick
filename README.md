@@ -29,10 +29,10 @@ npm run tauri build   # the Windows app (needs Rust)
 The Windows app is Tauri 2 on WebView2 with a per-user installer (`src-tauri/`).
 
 **Branches and releases** (the same as AdeeboMeter): work goes to `dev-<next version>`; each push there or to `main` makes
-a tester build (Actions › Windows build › the run › Artifacts), never a release. The version changes only when a
+a tester build, unless only `site/`, `docs/` or `.md` files changed (Actions › Windows build › the run › Artifacts), never a release. The version changes only when a
 release is ready: set it in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, add
 `RELEASE-NOTES-<version>.md`, its `CHANGELOG.md` entry and its notes in `src/onboard/whatsnew.ts`, review
-`geo/products/pdfbrick.json` and run `npm run seo`, merge to `main`, then publish a GitHub release tagged
+`geo/products/pdfbrick.json`, run `npm run seo` and `npm run notices` (the list of packages that ship), merge to `main`, then publish a GitHub release tagged
 `v<version>`. The build attaches the installer and its `.sha256` checksum and sets the release's title and notes (which end with the same SHA-256). The website and PDFBrick Web are
 published from `site/` by `.github/workflows/pages.yml` on every push to main and after each release build; its Download links point at the newest released installer that is not newer than main's version.
 

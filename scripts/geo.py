@@ -61,7 +61,7 @@ def admin1(code, tol, least, feats=None, iso=False):
         if p['adm0_a3'] != code: continue
         if iso and '~' in p['iso_3166_2']: continue
         if iso: p = {**p, 'postal': p['iso_3166_2'].split('-')[-1]}
-        out.append({'k': p['postal'] or POSTAL.get(p['name'], p['iso_3166_2'].split('-')[-1]), 'a3': p['iso_3166_2'], 'n': [p['name'], p.get('name_fr') or p['name'], p.get('name_es') or p['name'], p.get('name_ar') or p['name'], p.get('name_bn') or p['name'], p.get('name_zh') or p['name']], 'p': rings(f['geometry'], tol, 100, least) or rings(f['geometry'], tol / 4, 100, 0)})
+        out.append({'k': p.get('postal') or POSTAL.get(p['name'], p['iso_3166_2'].split('-')[-1]), 'a3': p['iso_3166_2'], 'n': [p['name'], p.get('name_fr') or p['name'], p.get('name_es') or p['name'], p.get('name_ar') or p['name'], p.get('name_bn') or p['name'], p.get('name_zh') or p['name']], 'p': rings(f['geometry'], tol, 100, least) or rings(f['geometry'], tol / 4, 100, 0)})
     return out
 canada, us = admin1('CAN', 0.08, 0.4), admin1('USA', 0.04, 0.02)
 india, bangladesh, china = admin1('IND', 0.03, 0.005, c10), admin1('BGD', 0.008, 0.0005, c10), admin1('CHN', 0.05, 0.02, c10, True)
