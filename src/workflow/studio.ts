@@ -45,6 +45,7 @@ export function openStudio() {
   };
   let U: typeof import('./bricks-ui'), B: typeof import('../bricks/studio-flow') & { latestFor(n: string): { version: string } | undefined };
   let lastDry: DryRun | null = null;
+  let lastRun: { files: { name: string; bytes: Uint8Array }[] } | { inDir: string; outDir: string } | null = null;
   const stop = { now: false };
   const panel = (html: string) => { const h = el.querySelector('.bpanelhost'); if (h) h.innerHTML = html; };
   void Promise.all([import('./bricks-ui'), import('../bricks/studio-flow')]).then(([u, b]) => { U = u; B = { ...b, latestFor: (n: string) => b.latestModules().find(m => m.name === n) }; draw(); });
@@ -88,6 +89,25 @@ export function openStudio() {
     if (ds.new !== undefined) { const w: Workflow = { id: crypto.randomUUID(), name: t('New workflow'), steps: [] }; flows.push(w); cur = w.id; save(flows); draw(); return; }
     if (!f) return;
     if (ds.import !== undefined) { await importFlow(); return; }
+    if (ds.retry !== undefined && lastRun && f) {
+      stop.now = false;
+      if ('files' in lastRun) lastRun = { files: await runFlow(f, lastRun.files, log, (el.querySelector('[data-openres]') as HTMLInputElement).checked, panel, stop) };
+      else {
+        const [{ retryReview }, { appDisk }] = await Promise.all([import('../bricks/folder'), import('../bricks/app-disk')]);
+        const back = await retryReview(appDisk(), lastRun.inDir);
+        log(t('Back from Review: {files}', { files: back.join(', ') }));
+        lastRun = await runOnFolder(f, log, panel, stop, undefined, lastRun);
+      }
+      return;
+    }
+    if (ds.retrywatch !== undefined && f) {
+      const W = await import('./watch'), w = W.watches().find(x => x.flowId === f.id);
+      if (!w) return;
+      const [{ retryReview }, { appDisk }] = await Promise.all([import('../bricks/folder'), import('../bricks/app-disk')]);
+      const back = await retryReview(appDisk(), w.inDir);
+      toast(back.length ? tn(back.length, '{n} file is back in the watched folder and runs again.', '{n} files are back in the watched folder and run again.') : t('Review is empty.'));
+      return;
+    }
     if (ds.stop !== undefined) { stop.now = true; (b as HTMLButtonElement).disabled = true; return; }
     if (ds.watch !== undefined) { await setUpWatch(f); draw(); return; }
     if (ds.fold !== undefined) {
@@ -157,12 +177,12 @@ export function openStudio() {
       if (!f.steps.length) { toast(t('Add a brick first.')); return; }
       const busy = (on: boolean) => { el.querySelectorAll<HTMLButtonElement>('[data-run],[data-dry]').forEach(x => (x.disabled = on || (x.dataset.run === 'open' && !controller.list().length) || (x.dataset.run === 'folder' && !('__TAURI_INTERNALS__' in window)))); const sb = el.querySelector<HTMLButtonElement>('[data-stop]'); if (sb) { sb.hidden = !on; sb.disabled = false; } };
       stop.now = false;
-      if (ds.run === 'folder') { busy(true); try { await runOnFolder(f, log, panel, stop); } finally { busy(false); } return; }
+      if (ds.run === 'folder') { busy(true); try { lastRun = await runOnFolder(f, log, panel, stop, lastDry?.hashes); } finally { busy(false); } return; }
       const inputs = ds.run === 'open' ? controller.list().map(d => ({ name: d.name, bytes: controller.current(d.id).bytes })) : await pick();
       if (!inputs.length) return;
       const openRes = (el.querySelector('[data-openres]') as HTMLInputElement).checked;
       busy(true);
-      try { await runFlow(f, inputs, log, openRes, panel, stop); } finally { busy(false); }
+      try { lastRun = { files: await runFlow(f, inputs, log, openRes, panel, stop, lastDry?.hashes) }; } finally { busy(false); }
     }
   });
 }
@@ -174,7 +194,7 @@ function watchRow(f: Workflow) {
   try { ws = JSON.parse(localStorage.getItem('pdfbrick.watches') || '[]'); } catch { ws = []; }
   const w = ws.find(x => x.flowId === f.id);
   const tray = localStorage.getItem('pdfbrick.tray') === '1';
-  if (w) return `<div class="watchrow on"><span>${t('Watching {folder}: results go to {results}. Each original moves to Processing while it runs, then to Done (or Review, with the reason) inside the watched folder.', { folder: `<b>${esc(w.inDir)}</b>`, results: `<b>${esc(w.outDir)}</b>` })}</span><button class="secondary press" data-tray title="${esc(t('A PDFBrick icon in the tray keeps the folders running while the window is closed'))}">${esc(tray ? t('Tray: on') : t('Tray: off'))}</button><button class="secondary press" data-unwatch>${esc(t('Stop watching'))}</button></div>`;
+  if (w) return `<div class="watchrow on"><span>${t('Watching {folder}: results go to {results}. Each original moves to Processing while it runs, then to Done (or Review, with the reason) inside the watched folder.', { folder: `<b>${esc(w.inDir)}</b>`, results: `<b>${esc(w.outDir)}</b>` })}</span><button class="secondary press" data-tray title="${esc(t('A PDFBrick icon in the tray keeps the folders running while the window is closed'))}">${esc(tray ? t('Tray: on') : t('Tray: off'))}</button><button class="secondary press" data-retrywatch title="${esc(t('Put the files in Review back into the folder, to run them again'))}">${esc(t('Retry Review'))}</button><button class="secondary press" data-unwatch>${esc(t('Stop watching'))}</button></div>`;
   return `<div class="watchrow"><span>${esc(desk ? t('Run it by itself on every file put in a folder, while PDFBrick is open.') : t('Watched folders work in the desktop app.'))}</span><button class="secondary press" data-watch ${desk ? '' : 'disabled'}>${esc(t('Watch a folder…'))}</button></div>`;
 }
 
@@ -302,21 +322,30 @@ export async function runSteps(f: Workflow, inputs: { name: string; bytes: Uint8
   return files;
 }
 
-async function runFlow(f: Workflow, inputs: { name: string; bytes: Uint8Array }[], log: (s: string) => void, openRes: boolean, panel: (html: string) => void, stop: { now: boolean }) {
+/** Runs the workflow on the files; returns the ones that failed (for Run them again). */
+async function runFlow(f: Workflow, inputs: { name: string; bytes: Uint8Array }[], log: (s: string) => void, openRes: boolean, panel: (html: string) => void, stop: { now: boolean }, hashes?: Record<string, string>): Promise<{ name: string; bytes: Uint8Array }[]> {
   // run by hand: an Add password step with no password yet this session asks for it now (kept in memory only)
   if (f.steps.some(s => s.step === 'protect') && !sessionPasswords.get(f.id)) {
     const v = await askForm(t('{name}: password', { name: f.name }), [{ k: 'text', id: 'pw', label: t('Password to open the results'), value: '', password: true }, { k: 'note', text: t('Kept only until PDFBrick closes; never saved with the workflow.') }], t('Run'));
-    if (!v || !String(v.pw ?? '')) { log(t('Not run: the Add password step needs a password.')); return; }
+    if (!v || !String(v.pw ?? '')) { log(t('Not run: the Add password step needs a password.')); return []; }
     sessionPasswords.set(f.id, String(v.pw));
   }
   const started = Date.now();
   log(tn(inputs.length, '— {name}: {n} file —', '— {name}: {n} files —', { name: f.name }));
+  // a file changed since the dry run is checked again, and said
+  if (hashes) {
+    const [{ hash }, { checkFile }, { appProbe }, { itemFromFile: mk }] = await Promise.all([import('../bricks/safe'), import('../bricks/dryrun'), import('../bricks/probe'), import('../bricks/builders')]);
+    for (const x of inputs) if (hashes[x.name] && hashes[x.name] !== await hash(x.bytes)) {
+      const c = await checkFile(mk(x.name, x.bytes.length, async () => x.bytes, 'h', x.bytes.subarray(0, 8)), appProbe);
+      log(t('{name}: changed since the dry run; checked again: {result}', { name: x.name, result: c.mark === 'full' ? t('reads fully') : c.why.join('; ') }));
+    }
+  }
   const [{ runFlow: run }, { itemFromFile }, { studioFlow, moduleSource }, U, { logRun }] = await Promise.all([import('../bricks/run'), import('../bricks/builders'), import('../bricks/studio-flow'), import('./bricks-ui'), import('./runlog')]);
   let seq = 0;
   const items = inputs.map((x, i) => itemFromFile(x.name, x.bytes.length, async () => x.bytes, `i${i}`, x.bytes.subarray(0, 8)));
   let r: Awaited<ReturnType<typeof run>>;
   try { r = await run(studioFlow(f), items, { log, renderer, flowId: f.id, stop, id: () => `s${seq++}` }, moduleSource); }
-  catch (e) { const why = stepWhy(e, t('the workflow')); log(t('Stopped: {why}', { why })); inputs.forEach(x => logRun({ at: Date.now(), flow: f.name, file: x.name, ok: false, result: said(x.name, why), outputs: [], ms: Date.now() - started, source: 'manual' })); return; }
+  catch (e) { const why = stepWhy(e, t('the workflow')); log(t('Stopped: {why}', { why })); inputs.forEach(x => logRun({ at: Date.now(), flow: f.name, file: x.name, ok: false, result: said(x.name, why), outputs: [], ms: Date.now() - started, source: 'manual' })); return inputs; }
   r.notes.forEach(log);
   r.review.forEach(v => log(t('Not done: {files}: {why}', { files: v.files.join(', '), why: v.why })));
   let files = await Promise.all(r.outputs.map(async o => ({ name: o.name, bytes: await o.read() })));
@@ -327,8 +356,9 @@ async function runFlow(f: Workflow, inputs: { name: string; bytes: Uint8Array }[
     const rv = r.review.find(v => v.files.includes(x.name));
     logRun({ at: Date.now(), flow: f.name, file: x.name, ok: !rv && !fatal, result: rv ? said(x.name, rv.why) : fatal ? r.stopped! : t('Done'), outputs: files.length ? r.outputs.filter(o => o.sources.some(s => s.file === x.name)).map(o => o.name) : [], ms: Date.now() - started, source: 'manual' });
   });
-  panel(U.runPanel(r, files.map(x => x.name)));
-  if (!files.length) { log(t('Nothing left to save.')); return; }
+  const failed = inputs.filter(x => r.review.some(v => v.files.includes(x.name)));
+  panel(U.runPanel(r, files.map(x => x.name), failed.length ? tn(failed.length, 'Fix the file, then run it again.', 'Fix the files, then run only these {n} again.') : ''));
+  if (!files.length) { log(t('Nothing left to save.')); return failed; }
   const pdfs = files.filter(x => /\.pdf$/i.test(x.name)), other = files.filter(x => !/\.pdf$/i.test(x.name));
   if (openRes && pdfs.length) {
     const { openFiles } = await import('../app/actions');
@@ -345,31 +375,32 @@ async function runFlow(f: Workflow, inputs: { name: string; bytes: Uint8Array }[
     download(`${f.name}.zip`, zipSync(Object.fromEntries(named), { level: 0 }), 'application/zip');
   }
   log(t('Done in {n} s.', { n: Math.round((Date.now() - started) / 100) / 10 }));
+  return failed;
 }
 
 /** Runs the workflow on every file in a folder (desktop app): results to a folder you pick, originals into Done, or
  *  Review with the reason, inside the folder. The same runner as watched folders and the command line. */
-async function runOnFolder(f: Workflow, log: (s: string) => void, panel: (html: string) => void, stop: { now: boolean }) {
+async function runOnFolder(f: Workflow, log: (s: string) => void, panel: (html: string) => void, stop: { now: boolean }, hashes?: Record<string, string>, dirs?: { inDir: string; outDir: string }): Promise<{ inDir: string; outDir: string } | null> {
   const W = await import('./watch');
-  toast(t('Pick the folder whose files to run.'));
-  const inDir = await W.pickFolder().catch(e => { toast(String(e), 'bad'); return null; });
-  if (!inDir) return;
-  toast(t('Now pick the folder for the results.'));
-  const outDir = await W.pickFolder().catch(e => { toast(String(e), 'bad'); return null; });
-  if (!outDir) return;
+  let inDir = dirs?.inDir ?? null, outDir = dirs?.outDir ?? null;
+  if (!inDir) { toast(t('Pick the folder whose files to run.')); inDir = await W.pickFolder().catch(e => { toast(String(e), 'bad'); return null; }); }
+  if (!inDir) return null;
+  if (!outDir) { toast(t('Now pick the folder for the results.')); outDir = await W.pickFolder().catch(e => { toast(String(e), 'bad'); return null; }); }
+  if (!outDir) return null;
   const why = W.loopProblem({ flowId: f.id, inDir, outDir }, []);
-  if (why) { toast(why, 'bad'); return; }
+  if (why) { toast(why, 'bad'); return null; }
   const [{ runFolder }, { appDisk }, { studioFlow, moduleSource }, { appProbe }, U, { logRun }] = await Promise.all([import('../bricks/folder'), import('../bricks/app-disk'), import('../bricks/studio-flow'), import('../bricks/probe'), import('./bricks-ui'), import('./runlog'), import('../bricks/builders')]);
   const t0 = Date.now();
   let seq = 0;
   log(t('— {name}: {folder} —', { name: f.name, folder: inDir }));
   try {
-    const r = await runFolder(appDisk(), { inDir, outDir, flow: studioFlow(f), modules: moduleSource, allOrNothing: f.allOrNothing, probe: appProbe, ctx: { log, renderer, flowId: f.id, stop, id: () => `f${seq++}` } });
+    const r = await runFolder(appDisk(), { inDir, outDir, flow: studioFlow(f), modules: moduleSource, hashes, allOrNothing: f.allOrNothing, probe: appProbe, ctx: { log, renderer, flowId: f.id, stop, id: () => `f${seq++}` } });
     r.notes.forEach(log);
     r.wrote.forEach(w => log(t('Wrote {file}', { file: w })));
     for (const n of r.taken) { const rv = r.review.find(x => x.files.includes(n)); logRun({ at: Date.now(), flow: f.name, file: n, ok: !rv, result: rv ? rv.why : t('Done'), outputs: rv ? [] : r.wrote, ms: Date.now() - t0, source: 'manual' }); }
-    panel(U.runPanel(r, r.wrote));
+    panel(U.runPanel(r, r.wrote, r.review.length ? t('They are in Review, each with its reason. Fix them, then:') : ''));
   } catch (e) { log(t('Stopped: {why}', { why: (e as Error).message })); }
+  return { inDir, outDir };
 }
 
 /** Opens a .brickflow file as a new workflow. Checked first: anything PDFBrick does not know is refused, and a flow

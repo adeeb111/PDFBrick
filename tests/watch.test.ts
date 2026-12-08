@@ -79,12 +79,19 @@ describe('Watched folders', () => {
     files.set('C:/Out/.pdfbrick-run/run-a/0', { bytes: new Uint8Array([9]), modified: 1 });
     files.set('C:/Out/.pdfbrick-run/run-a/COMMIT', { bytes: new TextEncoder().encode(JSON.stringify({ outputs: ['a.pdf'], moves: [{ from: 'C:/In/Processing/run-a/a.pdf', dir: 'C:/In/Done' }] })), modified: 1 });
     files.set('C:/In/Processing/run-b/b.pdf', { bytes: new Uint8Array(3), modified: 1 });
+    vi.useFakeTimers({ toFake: ['Date'] });
     W.start();
     await vi.waitFor(() => expect(plainNames('C:/In/Done')).toEqual(['a.pdf']));
     expect(plainNames('C:/Out')).toEqual(['a.pdf']);
-    expect(plainNames('C:/In')).toEqual(['b.pdf']); /* back in the folder, to be run once it is seen again */
+    // run B is only noted as stale (it may be a PC waking from sleep); a minute later, still stale, it is taken back
+    expect(plainNames('C:/In')).toEqual([]);
+    W.stop();
+    vi.setSystemTime(Date.now() + 120_000);
+    W.start();
+    await vi.waitFor(() => expect(plainNames('C:/In')).toEqual(['b.pdf'])); /* back in the folder, to be run once */
     expect(runs).toBe(0);
     W.stop();
+    vi.useRealTimers();
   });
 
   it('files that stop changing together run as one batch (so Combine into gets them all)', async () => {

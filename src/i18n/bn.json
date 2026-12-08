@@ -8871,5 +8871,31 @@
   "required": "আবশ্যক",
   "took {n}, basket {a} → {b}": "{n}টি নিয়েছে, ঝুড়ি {a} → {b}",
   "{name} now uses the newest version.": "{name} এখন সবচেয়ে নতুন সংস্করণ ব্যবহার করে।",
-  "— {name}: {folder} —": "— {name}: {folder} —"
+  "— {name}: {folder} —": "— {name}: {folder} —",
+  "Any files into one web page": "যেকোনো ফাইল একটি ওয়েব পেজে",
+  "Back from Review: {files}": "Review থেকে ফিরেছে: {files}",
+  "Bulk: one PDF, watermarked, with a password": "একসাথে: একটি PDF, ওয়াটারমার্ক ও পাসওয়ার্ডসহ",
+  "Contracts: a clean copy for legal": "চুক্তি: আইন বিভাগের জন্য পরিষ্কার কপি",
+  "Fix the file, then run it again.|Fix the files, then run only these {n} again.": {
+    "one": "ফাইলটি ঠিক করে আবার চালান।",
+    "other": "ফাইলগুলো ঠিক করে শুধু এই {n}টি আবার চালান।"
+  },
+  "Incoming scans to archive": "আসা স্ক্যান আর্কাইভে",
+  "Invoices: first pages, properties, smaller": "ইনভয়েস: প্রথম পাতা, প্রপার্টি, ছোট আকার",
+  "Keep pages": "পাতা রাখুন",
+  "Keep pages {pages}": "{pages} পাতা রাখুন",
+  "Pages (1-3, 5, last)": "পাতা (1-3, 5, last)",
+  "Put the files in Review back into the folder, to run them again": "Review-এর ফাইলগুলো আবার চালাতে ফোল্ডারে ফিরিয়ে দিন",
+  "Retry Review": "Review আবার চেষ্টা",
+  "Review is empty.": "Review খালি।",
+  "Run them again": "আবার চালান",
+  "They are in Review, each with its reason. Fix them, then:": "এগুলো Review-তে আছে, প্রতিটির কারণসহ। ঠিক করে তারপর:",
+  "and {n} more": "আরও {n}টি",
+  "none of the pages “{pages}” is in this file ({n} pages)": "“{pages}” পাতার কোনোটিই এই ফাইলে নেই ({n} পাতা)",
+  "reads fully": "পুরোটা পড়া যায়",
+  "{name}: changed since the dry run; checked again: {result}": "{name}: ড্রাই রানের পরে বদলেছে; আবার যাচাই: {result}",
+  "{n} file is back in the watched folder and runs again.|{n} files are back in the watched folder and run again.": {
+    "one": "{n}টি ফাইল নজরে থাকা ফোল্ডারে ফিরেছে, আবার চলবে।",
+    "other": "{n}টি ফাইল নজরে থাকা ফোল্ডারে ফিরেছে, আবার চলবে।"
+  }
 }

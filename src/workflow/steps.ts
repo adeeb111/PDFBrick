@@ -102,6 +102,15 @@ export const STEPS: StepDef[] = [
     run: async b => { const { reverse } = await import('../core/ops'); return reverse((await PDFDocument.load(b, { updateMetadata: false })).getPageCount()).run(b); } },
   { id: 'dark', label: 'Dark reading copy', defaults: {}, summary: () => t('Light text on dark pages'), fields: () => [{ k: 'note', text: 'Photos come out as negatives.' }],
     run: async b => (await import('../core/pages-tools')).darkCopy(b) },
+  { id: 'pages', label: 'Keep pages', defaults: { which: '1' }, summary: p => t('Keep pages {pages}', { pages: String(p.which) }),
+    fields: p => [{ k: 'text', id: 'which', label: 'Pages (1-3, 5, last)', value: String(p.which) }],
+    run: async (b, p) => {
+      const d = await PDFDocument.load(b, { updateMetadata: false }), n = d.getPageCount(), keep = pageList(String(p.which), n);
+      if (!keep.length) throw new Error(t('none of the pages “{pages}” is in this file ({n} pages)', { pages: String(p.which), n }));
+      const out = await PDFDocument.create();
+      (await out.copyPages(d, keep)).forEach(pg => out.addPage(pg));
+      return out.save();
+    } },
   { id: 'merge', label: 'Merge all into one file', defaults: { name: 'Combined', marks: true }, summary: p => (p.marks ? t('Merge into “{name}.pdf”, a bookmark per file', { name: String(p.name) }) : t('Merge into “{name}.pdf”', { name: String(p.name) })), fields: p => [{ k: 'text', id: 'name', label: 'File name', value: String(p.name) }, { k: 'check', id: 'marks', label: 'A bookmark for each file', value: !!p.marks }] },
 ];
 
@@ -112,6 +121,20 @@ export interface WorkStep {
   only?: import('../bricks/types').Kind[]; first?: number; mode?: 'each' | 'all'; required?: boolean; mustPass?: boolean;
   module?: string; version?: string;
 }
+/** "1-3, 5, last" as page indexes (0-based, in order, each once) within a file of n pages. */
+export function pageList(spec: string, n: number): number[] {
+  const out: number[] = [];
+  const num = (x: string) => (/^last$/i.test(x.trim()) ? n : Number(x.trim()));
+  for (const part of spec.split(/[,;]/)) {
+    const [a, b] = part.split('-');
+    if (!a?.trim()) continue;
+    const from = num(a), to = b === undefined ? from : num(b);
+    if (!Number.isInteger(from) || !Number.isInteger(to)) continue;
+    for (let k = Math.max(1, from); k <= Math.min(n, to); k++) if (!out.includes(k - 1)) out.push(k - 1);
+  }
+  return out;
+}
+
 export interface Workflow { id: string; name: string; steps: WorkStep[]; /** if any file fails, nothing is written */ allOrNothing?: boolean }
 
 /** The ready-made workflows, named in the language chosen when they are offered (the name is then the person's own). */
@@ -122,4 +145,10 @@ export const examples = (): Workflow[] => [
   { id: 'ex-configs', name: t('Configs into one PDF'), steps: [{ step: 'merge', params: { name: 'Configs', marks: true } }, { step: 'numbers', params: { ...STEPS.find(s => s.id === 'numbers')!.defaults, fmt: '{n} / {total}' } }] },
   { id: 'ex-photos', name: t('Photos into one small PDF'), steps: [{ step: 'merge', params: { name: 'Photos', marks: false } }, { step: 'compress', params: { level: 'high' } }] },
   { id: 'ex-confidential', name: t('Stamp confidential'), steps: [{ step: 'watermark', params: { ...STEPS.find(s => s.id === 'watermark')!.defaults } }, { step: 'numbers', params: { ...STEPS.find(s => s.id === 'numbers')!.defaults } }] },
+  // Adeeb's four (plan, step 1), with the bricks there are today; classify, find personal data and notify come later
+  { id: 'ex-scans', name: t('Incoming scans to archive'), steps: [{ step: 'topdf', params: {} }, { step: 'ocr', params: { lang: 'eng' } }, { step: 'compress', params: { level: 'low' } }, { step: 'numbers', params: { ...STEPS.find(s => s.id === 'numbers')!.defaults } }] },
+  { id: 'ex-contracts', name: t('Contracts: a clean copy for legal'), steps: [{ step: 'topdf', params: {} }, { step: 'secure', params: { ...CLEAN_DEFAULTS } }, { step: 'watermark', params: { ...STEPS.find(s => s.id === 'watermark')!.defaults } }, { step: 'numbers', params: { ...STEPS.find(s => s.id === 'numbers')!.defaults } }] },
+  { id: 'ex-invoices', name: t('Invoices: first pages, properties, smaller'), steps: [{ step: 'topdf', params: {} }, { step: 'pages', params: { which: '1-2' } }, { step: 'metadata', params: { title: '{name}', author: '', subject: 'Invoice' } }, { step: 'compress', params: { level: 'medium' } }] },
+  { id: 'ex-bulk', name: t('Bulk: one PDF, watermarked, with a password'), steps: [{ step: 'combine', params: { into: 'pdf', name: 'Bundle', order: 'name', marks: true, shrink: true, keep: false } }, { step: 'watermark', params: { ...STEPS.find(s => s.id === 'watermark')!.defaults } }, { step: 'protect', params: { print: true, copy: true } }] },
+  { id: 'ex-webpage', name: t('Any files into one web page'), steps: [{ step: 'combine', params: { into: 'web', name: 'Report', order: 'kind', marks: false, shrink: true, keep: false } }] },
 ];

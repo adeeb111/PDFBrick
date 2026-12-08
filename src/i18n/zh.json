@@ -8320,5 +8320,29 @@
   "required": "必需",
   "took {n}, basket {a} → {b}": "处理 {n} 个，篮子 {a} → {b}",
   "{name} now uses the newest version.": "{name} 现在使用最新版本。",
-  "— {name}: {folder} —": "— {name}：{folder} —"
+  "— {name}: {folder} —": "— {name}：{folder} —",
+  "Any files into one web page": "任意文件合成一个网页",
+  "Back from Review: {files}": "已从 Review 取回：{files}",
+  "Bulk: one PDF, watermarked, with a password": "批量：一个 PDF，加水印并设密码",
+  "Contracts: a clean copy for legal": "合同：给法务的干净副本",
+  "Fix the file, then run it again.|Fix the files, then run only these {n} again.": {
+    "other": "修复文件后只重新运行这 {n} 个。"
+  },
+  "Incoming scans to archive": "新扫描件归档",
+  "Invoices: first pages, properties, smaller": "发票：首页、属性、更小",
+  "Keep pages": "保留页面",
+  "Keep pages {pages}": "保留第 {pages} 页",
+  "Pages (1-3, 5, last)": "页面（1-3, 5, last）",
+  "Put the files in Review back into the folder, to run them again": "把 Review 中的文件放回文件夹，重新运行",
+  "Retry Review": "重试 Review",
+  "Review is empty.": "Review 是空的。",
+  "Run them again": "重新运行",
+  "They are in Review, each with its reason. Fix them, then:": "它们在 Review 中，各附原因。修复后：",
+  "and {n} more": "还有 {n} 个",
+  "none of the pages “{pages}” is in this file ({n} pages)": "此文件中没有“{pages}”中的任何页面（共 {n} 页）",
+  "reads fully": "可完整读取",
+  "{name}: changed since the dry run; checked again: {result}": "{name}：试运行后已更改；重新检查：{result}",
+  "{n} file is back in the watched folder and runs again.|{n} files are back in the watched folder and run again.": {
+    "other": "{n} 个文件已回到被监视的文件夹，将重新运行。"
+  }
 }

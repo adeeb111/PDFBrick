@@ -11075,5 +11075,39 @@
   "required": "إلزامية",
   "took {n}, basket {a} → {b}": "أخذ {n}، السلة {a} ← {b}",
   "{name} now uses the newest version.": "يستخدم {name} الآن أحدث نسخة.",
-  "— {name}: {folder} —": "— {name}: {folder} —"
+  "— {name}: {folder} —": "— {name}: {folder} —",
+  "Any files into one web page": "أي ملفات في صفحة ويب واحدة",
+  "Back from Review: {files}": "عادت من Review: {files}",
+  "Bulk: one PDF, watermarked, with a password": "دفعة: ملف PDF واحد بعلامة مائية وكلمة مرور",
+  "Contracts: a clean copy for legal": "العقود: نسخة نظيفة للشؤون القانونية",
+  "Fix the file, then run it again.|Fix the files, then run only these {n} again.": {
+    "zero": "أصلح الملفات ثم شغّل هذه الـ {n} فقط مجددًا.",
+    "one": "أصلح الملف ثم شغّله مجددًا.",
+    "two": "أصلح الملفات ثم شغّل هذه الـ {n} فقط مجددًا.",
+    "few": "أصلح الملفات ثم شغّل هذه الـ {n} فقط مجددًا.",
+    "many": "أصلح الملفات ثم شغّل هذه الـ {n} فقط مجددًا.",
+    "other": "أصلح الملفات ثم شغّل هذه الـ {n} فقط مجددًا."
+  },
+  "Incoming scans to archive": "الممسوحات الواردة إلى الأرشيف",
+  "Invoices: first pages, properties, smaller": "الفواتير: الصفحات الأولى، الخصائص، حجم أصغر",
+  "Keep pages": "الإبقاء على صفحات",
+  "Keep pages {pages}": "الإبقاء على الصفحات {pages}",
+  "Pages (1-3, 5, last)": "الصفحات (1-3، 5، last)",
+  "Put the files in Review back into the folder, to run them again": "أعد ملفات Review إلى المجلد لتشغيلها مجددًا",
+  "Retry Review": "إعادة محاولة Review",
+  "Review is empty.": "Review فارغ.",
+  "Run them again": "شغّلها مجددًا",
+  "They are in Review, each with its reason. Fix them, then:": "إنها في Review، كلٌّ مع سببه. أصلحها ثم:",
+  "and {n} more": "و{n} أخرى",
+  "none of the pages “{pages}” is in this file ({n} pages)": "لا توجد أي من الصفحات ”{pages}“ في هذا الملف ({n} صفحة)",
+  "reads fully": "يُقرأ كاملًا",
+  "{name}: changed since the dry run; checked again: {result}": "{name}: تغيّر منذ التشغيل التجريبي؛ أُعيد فحصه: {result}",
+  "{n} file is back in the watched folder and runs again.|{n} files are back in the watched folder and run again.": {
+    "zero": "عادت {n} ملفات إلى المجلد المراقب وستعمل مجددًا.",
+    "one": "عاد {n} ملف إلى المجلد المراقب وسيعمل مجددًا.",
+    "two": "عادت {n} ملفات إلى المجلد المراقب وستعمل مجددًا.",
+    "few": "عادت {n} ملفات إلى المجلد المراقب وستعمل مجددًا.",
+    "many": "عادت {n} ملفات إلى المجلد المراقب وستعمل مجددًا.",
+    "other": "عادت {n} ملفات إلى المجلد المراقب وستعمل مجددًا."
+  }
 }
