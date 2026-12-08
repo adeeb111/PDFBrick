@@ -16,7 +16,8 @@ pub const INDEXES: &[&str] = &[
     "go", "rs", "rb", "php", "swift", "sh", "ps1", "bat", "sql", "yaml", "yml", "toml", "r", "lua", "dart", "vue",
 ];
 const MAX_FILES: usize = 20_000;
-const MAX_DEPTH: usize = 8;
+/// (links are not followed, so folders cannot go round in a circle)
+const MAX_DEPTH: usize = 32;
 const MAX_BYTES: u64 = 100 * 1024 * 1024;
 
 fn store(app: &AppHandle) -> Result<PathBuf, String> {
@@ -47,6 +48,12 @@ fn allowed(app: &AppHandle, path: &Path) -> Option<PathBuf> {
     roots(app).iter().filter_map(|r| r.canonicalize().ok()).any(|r| real.starts_with(&r)).then_some(real)
 }
 
+/// The folder in the list that is this one, however it is written (C:\Docs, c:\docs\, a short name).
+fn listed<'a>(list: &'a [PathBuf], p: &Path) -> Option<&'a PathBuf> {
+    let real = p.canonicalize().ok();
+    list.iter().find(|q| q.as_path() == p || (real.is_some() && q.canonicalize().ok() == real))
+}
+
 /// For `read_file`: a search result is opened from inside a folder the person added.
 pub fn in_search_folder(app: &AppHandle, path: &Path) -> bool {
     allowed(app, path).is_some()
@@ -67,10 +74,9 @@ pub async fn add_search_folder(app: AppHandle) -> Result<Option<String>, String>
     let Some(picked) = app.dialog().file().blocking_pick_folder() else { return Ok(None) };
     let path = picked.into_path().map_err(|e| e.to_string())?;
     let mut list = roots(&app);
-    if !list.contains(&path) {
-        list.push(path.clone());
-        save_roots(&app, &list)?;
-    }
+    if let Some(there) = listed(&list, &path) { return Ok(Some(there.to_string_lossy().to_string())); }
+    list.push(path.clone());
+    save_roots(&app, &list)?;
     Ok(Some(path.to_string_lossy().to_string()))
 }
 
@@ -85,17 +91,16 @@ fn known_path(app: &AppHandle, key: &str) -> Option<PathBuf> {
 #[tauri::command]
 pub fn known_folders(app: AppHandle) -> Vec<Known> {
     let list = roots(&app);
-    ["documents", "downloads", "desktop"].into_iter().filter_map(|k| known_path(&app, k).map(|p| Known { key: k, added: list.contains(&p), path: p.to_string_lossy().to_string() })).collect()
+    ["documents", "downloads", "desktop"].into_iter().filter_map(|k| known_path(&app, k).map(|p| Known { key: k, added: listed(&list, &p).is_some(), path: p.to_string_lossy().to_string() })).collect()
 }
 /// Adds one of the usual folders by its key (the page never names a path), after the person ticked it.
 #[tauri::command]
 pub fn add_known_folder(app: AppHandle, key: String) -> Result<Option<String>, String> {
     let Some(path) = known_path(&app, &key) else { return Ok(None) };
     let mut list = roots(&app);
-    if !list.contains(&path) {
-        list.push(path.clone());
-        save_roots(&app, &list)?;
-    }
+    if let Some(there) = listed(&list, &path) { return Ok(Some(there.to_string_lossy().to_string())); }
+    list.push(path.clone());
+    save_roots(&app, &list)?;
     Ok(Some(path.to_string_lossy().to_string()))
 }
 
@@ -105,6 +110,8 @@ pub fn add_known_folder(app: AppHandle, key: String) -> Result<Option<String>, S
 pub async fn trash_search_file(app: AppHandle, path: String) -> Result<(), String> {
     crate::files::off_thread(move || {
         let real = allowed(&app, Path::new(&path)).ok_or("That file is not in your sorted folders.")?;
+        /* (links are not listed; one put there since would take the file it leads to) */
+        if std::fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_symlink()) { return Err("That is a link to a file, so nothing was deleted.".into()); }
         if !real.is_file() || !ext_ok(&real) {
             return Err("Only the files Your files lists can be deleted here.".into());
         }
@@ -194,11 +201,7 @@ pub async fn read_search_file(app: AppHandle, path: String) -> Result<Response, 
         if !ext_ok(&real) {
             return Err("Search does not read this type of file.".into());
         }
-        let meta = std::fs::metadata(&real).map_err(|e| e.to_string())?;
-        if meta.len() > MAX_BYTES {
-            return Err("The file is larger than 100 MB.".into());
-        }
-        std::fs::read(&real).map(Response::new).map_err(|e| e.to_string())
+        crate::files::read_at_most(&real, MAX_BYTES).map_err(|e| e.to_string())?.map(Response::new).ok_or_else(|| "The file is larger than 100 MB.".into())
     }).await
 }
 

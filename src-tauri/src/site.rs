@@ -68,7 +68,7 @@ pub async fn pick_site_folder(app: AppHandle) -> Result<Option<String>, String> 
     let path = picked.into_path().map_err(|e| e.to_string())?.canonicalize().map_err(|e| e.to_string())?;
     let mut list = roots(&app);
     if !list.contains(&path) { list.push(path.clone()); }
-    list.retain(|p| p.exists());
+    /* (one that cannot be reached now, on a drive not plugged in, is kept) */
     let json = serde_json::to_string(&list.iter().map(|p| p.to_string_lossy().to_string()).collect::<Vec<_>>()).map_err(|e| e.to_string())?;
     std::fs::write(store(&app)?, json).map_err(|e| e.to_string())?;
     Ok(Some(path.to_string_lossy().to_string()))
@@ -105,8 +105,8 @@ pub async fn list_site_files(app: AppHandle, path: String) -> Result<Vec<SiteFil
 pub async fn read_site_file(app: AppHandle, path: String, rel: String) -> Result<Response, String> {
     crate::files::off_thread(move || {
         let file = target(&folder(&app, &path)?, &rel, false)?;
-        if std::fs::metadata(&file).map_err(|_| "The file is no longer there.".to_string())?.len() > MAX_BYTES { return Err("The file is larger than 64 MB.".into()); }
-        std::fs::read(&file).map(Response::new).map_err(|e| e.to_string())
+        std::fs::metadata(&file).map_err(|_| "The file is no longer there.".to_string())?;
+        crate::files::read_at_most(&file, MAX_BYTES).map_err(|e| e.to_string())?.map(Response::new).ok_or_else(|| "The file is larger than 64 MB.".into())
     }).await
 }
 

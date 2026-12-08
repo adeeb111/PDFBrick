@@ -107,15 +107,15 @@ fn pdfbrick(args: &[String], limit: Duration) -> (String, bool) {
     let (Ok(out), Ok(err)) = (fresh(&out_path), fresh(&err_path)) else { return ("no room to run PDFBrick".into(), false) };
     let child = match Command::new(exe).args(args).stdin(Stdio::null()).stdout(out).stderr(err).spawn() { Ok(c) => c, Err(e) => return (format!("PDFBrick could not run: {e}"), false) };
     let pid = child.id();
-    RUNNING.lock().unwrap().get_or_insert_with(HashMap::new).insert(pid, child);
+    running().get_or_insert_with(HashMap::new).insert(pid, child);
     let start = Instant::now();
     let status = loop {
         let done = {
-            let mut g = RUNNING.lock().unwrap();
+            let mut g = running();
             let Some(c) = g.as_mut().and_then(|m| m.get_mut(&pid)) else { break None };
             match c.try_wait() { Ok(Some(s)) => Some(Some(s)), Ok(None) if start.elapsed() > limit => { let _ = c.kill(); let _ = c.wait(); Some(None) } Ok(None) => None, Err(_) => Some(None) }
         };
-        if let Some(s) = done { RUNNING.lock().unwrap().as_mut().map(|m| m.remove(&pid)); break s; }
+        if let Some(s) = done { running().as_mut().map(|m| m.remove(&pid)); break s; }
         std::thread::sleep(Duration::from_millis(100));
     };
     let read = |p: &PathBuf| { let mut b = Vec::new(); if let Ok(f) = std::fs::File::open(p) { let _ = std::io::Read::read_to_end(&mut std::io::Read::take(f, (MAX_TEXT * 2) as u64), &mut b); } String::from_utf8_lossy(&b).into_owned() };
@@ -130,8 +130,10 @@ fn pdfbrick(args: &[String], limit: Duration) -> (String, bool) {
     (cap(text.trim().to_string()), ok)
 }
 
+/// (a thread that failed while it held the list does not take the server down with it)
+fn running() -> std::sync::MutexGuard<'static, Option<HashMap<u32, Child>>> { RUNNING.lock().unwrap_or_else(|e| e.into_inner()) }
 /// Stops every run still going (the AI app closed the connection).
-fn stop_all() { if let Some(m) = RUNNING.lock().unwrap().as_mut() { for (_, c) in m.iter_mut() { let _ = c.kill(); } } }
+fn stop_all() { if let Some(m) = running().as_mut() { for (_, c) in m.iter_mut() { let _ = c.kill(); } } }
 
 fn strings(v: Option<&Value>) -> Vec<String> {
     v.and_then(|x| x.as_array()).map(|a| a.iter().filter_map(|s| s.as_str().map(String::from)).collect()).unwrap_or_default()
@@ -265,7 +267,7 @@ pub fn answer(msg: &Value, free: bool) -> Option<Value> {
             let name = msg.pointer("/params/name").and_then(|v| v.as_str()).unwrap_or("");
             if !NAMES.contains(&name) { return Some(error(id, -32602, &format!("PDFBrick has no tool called {name}"))); }
             let empty = Map::new();
-            let args = msg.pointer("/params/arguments").and_then(|v| v.as_object()).unwrap_or(&empty);
+            let args = match msg.pointer("/params/arguments") { None | Some(Value::Null) => &empty, Some(Value::Object(o)) => o, Some(_) => return Some(error(id, -32602, "arguments must be an object")) };
             if !free {
                 return Some(json!({ "jsonrpc": "2.0", "id": id, "result": { "content": [{ "type": "text", "text": format!("PDFBrick is already running {MAX_RUNNING} tools. Try again when one has finished.") }], "isError": true } }));
             }
@@ -316,7 +318,8 @@ fn next_line(input: &mut impl BufRead) -> Option<Option<String>> {
     let mut buf = Vec::new();
     let n = input.by_ref().take(MAX_MESSAGE as u64 + 1).read_until(b'\n', &mut buf).ok()?;
     if n == 0 { return None; }
-    if buf.len() > MAX_MESSAGE && buf.last() != Some(&b'\n') {
+    if buf.len() > MAX_MESSAGE {
+        if buf.last() == Some(&b'\n') { return Some(None); }
         let mut rest = Vec::new();
         loop { rest.clear(); match input.by_ref().take(1 << 16).read_until(b'\n', &mut rest) { Ok(0) | Err(_) => return None, Ok(_) if rest.last() == Some(&b'\n') => break, Ok(_) => {} } }
         return Some(None);
@@ -332,7 +335,7 @@ pub fn serve(args: &[String]) -> ! {
     runs_end_with_this();
     sweep_left_behind();
     let out = Arc::new(Mutex::new(std::io::stdout()));
-    let say = |out: &Arc<Mutex<std::io::Stdout>>, r: Value| { let mut o = out.lock().unwrap(); let _ = writeln!(o, "{r}").and_then(|_| o.flush()); };
+    let say = |out: &Arc<Mutex<std::io::Stdout>>, r: Value| { let mut o = out.lock().unwrap_or_else(|e| e.into_inner()); let _ = writeln!(o, "{r}").and_then(|_| o.flush()); };
     let mut input = std::io::stdin().lock();
     let mut swept = std::time::Instant::now();
     while let Some(line) = next_line(&mut input) {

@@ -8366,5 +8366,7 @@
   "{n} link goes nowhere yet: give it an address (Settings ▸ Link to)|{n} links go nowhere yet: give each an address (Settings ▸ Link to)": {
     "other": "{n} 个链接还没有指向任何地方：请填写地址（设置 ▸ 链接到）"
   },
-  "This form sends nothing yet: its action needs the address that receives the answers": "此表单还不会发送任何内容：其 action 需要填写接收答案的地址"
+  "This form sends nothing yet: its action needs the address that receives the answers": "此表单还不会发送任何内容：其 action 需要填写接收答案的地址",
+  "The AI app can then use PDFBrick on any file you can open. To keep it to one folder, change the last line to this, with your folder:": "这样，AI 应用就可以用 PDFBrick 处理你能打开的任何文件。若要限制在一个文件夹内，请把最后一行改成下面这样，并填入你的文件夹：",
+  "Only the first {n} files are read in: {names}. Add the folders inside it one by one to read the rest.": "以下文件夹只读取前 {n} 个文件：{names}。要读取其余文件，请逐个添加其中的子文件夹。"
 }

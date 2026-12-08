@@ -36,8 +36,9 @@ const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : /(ch|sh|s|x)
 function fileNames(): Map<string, string> {
   const m = new Map<string, string>();
   for (const d of controller.list()) {
-    let n = d.name.replace(/\//g, '∕'), k = 2;
-    while (m.has(n)) n = d.name.replace(/(\.[^.]*)?$/, ` (${k++})$1`);
+    const base = d.name.replace(/\//g, '∕');
+    let n = base, k = 2;
+    while (m.has(n)) n = base.replace(/(\.[^.]*)?$/, ` (${k++})$1`);
     m.set(n, d.id);
   }
   return m;
@@ -153,7 +154,9 @@ def('delete', 'delete pages', 'Removes pages from the file in view (undo brings 
   await controller.apply(id, deletePages(p)); io.out(`removed ${plural(p.length, 'page')}; undo brings them back\n`); return 0;
 });
 def('extract', 'extract pages [-o name.pdf]', 'Copies pages into a new file (it opens as a tab).', async (a, io) => {
-  const id = active(), p = pagesOf(a[0], id), o = a.indexOf('-o'), name = o >= 0 && a[o + 1] ? a[o + 1] : `${controller.get(id).name.replace(/\.pdf$/i, '')} pages ${a[0]}.pdf`;
+  const id = active(), p = pagesOf(a[0], id), o = a.indexOf('-o');
+  if (o >= 0 && !a[o + 1]) throw new ShError('-o needs a name for the new file');
+  const name = o >= 0 ? a[o + 1] : `${controller.get(id).name.replace(/\.pdf$/i, '')} pages ${a[0]}.pdf`;
   await settled(id);
   const bytes = await extract(controller.current(id).bytes, p);
   const { openFiles: add } = await import('../app/actions'); for (const opened of await add([{ name: /\.pdf$/i.test(name) ? name : `${name}.pdf`, bytes }])) controller.get(opened).savedRevisionId = null;

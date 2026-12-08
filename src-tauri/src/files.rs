@@ -762,6 +762,17 @@ pub fn open_link(url: String) -> Result<(), String> {
     opened.map(|_| ()).map_err(|e| format!("The browser could not be opened: {e}"))
 }
 
+/// A file's bytes, or None when it holds more than `max`: counted while it is read, as it can grow after it is measured.
+pub(crate) fn read_at_most(p: &std::path::Path, max: u64) -> std::io::Result<Option<Vec<u8>>> {
+    use std::io::Read;
+    let f = std::fs::File::open(p)?;
+    let len = f.metadata()?.len();
+    if len > max { return Ok(None); }
+    let mut b = Vec::with_capacity(len as usize + 1);
+    f.take(max + 1).read_to_end(&mut b)?;
+    Ok((b.len() as u64 <= max).then_some(b))
+}
+
 /// The PDF bytes and the target path of a save, sent as a raw body with the path in a header (no number arrays).
 /// The bytes a command was sent. Usually raw; but when the page cannot use Tauri's fast channel (a filtering proxy
 /// such as AdGuard blocks it) Tauri falls back to postMessage and sends them as a JSON list of numbers. Taking only

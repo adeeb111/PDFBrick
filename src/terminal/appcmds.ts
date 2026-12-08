@@ -116,13 +116,18 @@ export function registerAppCommands(def: Def, active: () => string) {
   });
 
   def('draw', 'draw [convert|find|keys]', 'Opens Draw on the file in view; convert opens the sketch check step, find the find bar, keys the list of keys.', async a => {
+    if (a.length && !['convert', 'find', 'keys'].includes(a[0])) throw new ShError('draw, draw convert, draw find or draw keys');
     active(); state.workspace = 'draw'; refresh('chrome', 'workspace', 'doc');
-    await new Promise(r => setTimeout(r, 150));
-    const stage = document.querySelector<HTMLElement>('.drawstage');
+    if (!a.length) return 0;
+    /* Draw is loaded and drawn first: on a slow PC that takes a while */
+    const stage = await new Promise<HTMLElement | null>(res => {
+      const from = Date.now(), look = () => { const s = document.querySelector<HTMLElement>('.drawstage'), ready = s && (a[0] !== 'convert' || document.querySelector('[data-act="sketch"]')); if (ready || Date.now() - from > 10_000) res(ready ? s : null); else setTimeout(look, 100); };
+      setTimeout(look, 150);
+    });
+    if (!stage) throw new ShError('Draw did not open in time: try again once it is in view');
     if (a[0] === 'convert') document.querySelector<HTMLElement>('[data-act="sketch"]')?.click();
-    else if (a[0] === 'find') stage?.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', code: 'KeyF', ctrlKey: true, bubbles: true }));
-    else if (a[0] === 'keys') stage?.dispatchEvent(new KeyboardEvent('keydown', { key: '?', bubbles: true }));
-    else if (a.length) throw new ShError('draw, draw convert, draw find or draw keys');
+    else if (a[0] === 'find') stage.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', code: 'KeyF', ctrlKey: true, bubbles: true }));
+    else stage.dispatchEvent(new KeyboardEvent('keydown', { key: '?', bubbles: true }));
     return 0;
   });
 

@@ -9476,5 +9476,7 @@
     "many": "{n} enlaces aún no llevan a ninguna parte: dale una dirección a cada uno (Ajustes ▸ Enlace a)",
     "other": "{n} enlaces aún no llevan a ninguna parte: dale una dirección a cada uno (Ajustes ▸ Enlace a)"
   },
-  "This form sends nothing yet: its action needs the address that receives the answers": "Este formulario aún no envía nada: su acción necesita la dirección que recibe las respuestas"
+  "This form sends nothing yet: its action needs the address that receives the answers": "Este formulario aún no envía nada: su acción necesita la dirección que recibe las respuestas",
+  "The AI app can then use PDFBrick on any file you can open. To keep it to one folder, change the last line to this, with your folder:": "La aplicación de IA puede entonces usar PDFBrick con cualquier archivo que puedas abrir. Para limitarla a una carpeta, cambia la última línea por esta, con tu carpeta:",
+  "Only the first {n} files are read in: {names}. Add the folders inside it one by one to read the rest.": "Solo se leen los primeros {n} archivos en: {names}. Añade una a una las carpetas que contiene para leer el resto."
 }

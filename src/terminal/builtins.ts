@@ -68,6 +68,8 @@ async function inputs(sh: Shell, files: string[], io: Io): Promise<{ name: strin
 /** A write that was not made, said with its reason (read-only, ~ full, the computer would not keep it). */
 const notWritten = (sh: Shell, shown: string, p: string) => `${shown}: not written: ${sh.fs.whyNot?.(p) ?? 'read-only here (your own folder is ~)'}\n`;
 const need = (x: unknown, what: string) => { if (!x) throw new ShError(what); };
+/** A whole number given with an option; anything else is a mistake, said. */
+const whole = (v: string, opt: string) => { if (!/^[+-]?\d+$/.test(v)) throw new ShError(`-${opt} takes a whole number, not "${v}"`); return Number(v); };
 const noInput = 'give a file, or pipe something in (for example: cat notes.txt | sort)';
 
 // ---------------------------------------------------------------- shell's own
@@ -77,7 +79,7 @@ builtin('echo', 'echo [-n] [-e] words', 'Writes the words.', (a, io) => {
   if (e) s = unescape(s);
   io.out(s + (n ? '' : '\n')); return 0;
 });
-const unescape = (s: string) => s.replace(/\\(n|t|r|\\|e|a|0[0-7]{0,3}|x[0-9a-fA-F]{1,2})/g, (_m, c: string) => c === 'n' ? '\n' : c === 't' ? '\t' : c === 'r' ? '\r' : c === '\\' ? '\\' : c === 'e' ? '\x1b' : c === 'a' ? '' : c[0] === 'x' ? String.fromCharCode(parseInt(c.slice(1), 16)) : String.fromCharCode(parseInt(c, 8)));
+const unescape = (s: string) => s.replace(/\\(n|t|r|\\|e|a|0[0-7]{0,3}|x[0-9a-fA-F]{1,2})/g, (_m, c: string) => c === 'n' ? '\n' : c === 't' ? '\t' : c === 'r' ? '\r' : c === '\\' ? '\\' : c === 'e' ? '\x1b' : c === 'a' ? '\x07' : c[0] === 'x' ? String.fromCharCode(parseInt(c.slice(1), 16)) : String.fromCharCode(parseInt(c, 8)));
 builtin('printf', 'printf format [args]', 'Writes formatted text: %s %d %5.2f %x, \\n for a new line.', (a, io) => {
   need(a.length, 'give a format, for example printf "%s=%d\\n" a 1');
   const fmt = unescape(a[0]), rest = a.slice(1);
@@ -261,7 +263,8 @@ builtin('touch', 'touch file', 'Makes an empty file, or marks one in ~ as change
     const p = sh.path(x); if (await sh.fs.isDir(p)) continue;
     const t = await sh.fs.read(p);
     // a file in ~ is written again as it is, which gives it the time of now; open files and mounted ones keep theirs
-    if (t === null ? !(await sh.fs.write(p, '')) : p.startsWith('/home/') && !(await sh.fs.write(p, t))) { io.err(notWritten(sh, x, p)); r = 1; }
+    if (t !== null && !p.startsWith('/home/')) { io.err(`${x}: not changed: only files in ~ can be marked as changed now\n`); r = 1; continue; }
+    if (!(await sh.fs.write(p, t ?? ''))) { io.err(notWritten(sh, x, p)); r = 1; }
   }
   return r;
 });
@@ -298,16 +301,19 @@ builtin('cp', 'cp from… to', 'Copies files (into ~). A PDF copies as its text.
   }
   return r;
 });
-builtin('mv', 'mv from to', 'Moves or renames a file in ~.', async (a, io, sh) => {
+builtin('mv', 'mv from to', 'Moves or renames a file or a folder in ~.', async (a, io, sh) => {
   const { rest } = opts(a); need(rest.length === 2, 'say what to move and where: mv a.txt b.txt');
   const from = sh.path(rest[0]), toDir = await sh.fs.isDir(sh.path(rest[1])), to = toDir ? `${sh.path(rest[1])}/${from.split('/').pop()}` : sh.path(rest[1]);
   if (!from.startsWith('/home')) { io.err(`${rest[0]}: read-only here: mv moves only in ~\n`); return 1; }
-  const t = await sh.fs.read(from); if (t === null) { io.err(`${rest[0]}: no such file\n`); return 1; }
+  const folder = await sh.fs.isDir(from);
+  if (folder && (from === '/home' || to === from || to.startsWith(`${from}/`))) { io.err(`${rest[0]}: a folder cannot be moved into itself\n`); return 1; }
+  if (folder && !to.startsWith('/home/')) { io.err(`${rest[0]}: folders are moved only inside ~\n`); return 1; }
+  const t = folder ? '' : await sh.fs.read(from); if (t === null) { io.err(`${rest[0]}: no such file\n`); return 1; }
   // onto itself (mv a.txt ./a.txt, mv a.txt .): nothing to do, and the file must not be deleted
   if (to === from) { io.err(`${rest[0]} and ${rest[1]} are the same file\n`); return 1; }
   // inside ~ the move is one change: the file is never left in both places, or lost
   const fs = sh.fs as typeof sh.fs & { rename?(from: string, to: string): Promise<boolean> };
-  if (to.startsWith('/home/') && fs.rename) { if (!(await fs.rename(from, to))) { io.err(notWritten(sh, rest[1], to)); return 1; } return 0; }
+  if (to.startsWith('/home/') && fs.rename) { if (!(await fs.rename(from, to))) { io.err(notWritten(sh, rest[1], to)); return 1; } if (folder && `${sh.cwd}/`.startsWith(`${from}/`)) sh.cwd = to + sh.cwd.slice(from.length); return 0; }
   if (!(await sh.fs.write(to, t))) { io.err(notWritten(sh, rest[1], to)); return 1; }
   if (!(await sh.fs.remove(from))) { io.err(`${rest[0]}: copied to ${rest[1]}, but it could not be removed here (${sh.fs.whyNot?.(from) ?? 'not removed'}), so it is in both places\n`); return 1; }
   return 0;
@@ -367,11 +373,11 @@ builtin(['tac'], 'tac file', 'Shows the lines last first.', async (a, io, sh) =>
 for (const which of ['head', 'tail'] as const) {
   BUILTINS[which] = async (a, io, sh) => {
     const { f, rest } = opts(a, 'nc');
-    const nRaw = f.get('n') ?? '10', fromStart = which === 'tail' && nRaw.startsWith('+'), n = Math.abs(Number(nRaw.replace('+', ''))) || 0;
+    const nRaw = f.get('n') ?? '10', fromStart = which === 'tail' && nRaw.startsWith('+'), n = Math.abs(whole(nRaw, 'n'));
     const ins = await inputs(sh, rest, io); if (!ins) throw new ShError(noInput);
     for (const x of ins) {
       if (ins.length > 1) io.out(`==> ${x.name} <==\n`);
-      if (f.has('c')) { const c = Number(f.get('c')); io.out(which === 'head' ? x.text.slice(0, c) : x.text.slice(-c)); continue; }
+      if (f.has('c')) { const raw = f.get('c')!, c = whole(raw, 'c'), k = Math.abs(c); io.out(which === 'head' ? x.text.slice(0, c) : raw.startsWith('+') ? x.text.slice(Math.max(0, k - 1)) : k ? x.text.slice(-k) : ''); continue; }
       const ls = lines(x.text);
       io.out(join(which === 'head' ? (nRaw.startsWith('-') ? ls.slice(0, -n) : ls.slice(0, n)) : fromStart ? ls.slice(n - 1) : n ? ls.slice(-n) : []));
     }
@@ -638,12 +644,12 @@ builtin('seq', 'seq [first [step]] last', 'Counts: seq 5, seq 2 10, seq 0 5 100.
   const [first, step, last] = nums.length === 1 ? [1, 1, nums[0]] : nums.length === 2 ? [nums[0], 1, nums[1]] : nums;
   if (!step) throw new ShError('the step cannot be 0');
   const out: string[] = [], dp = Math.max(...[first, step].map(v => (String(v).split('.')[1] ?? '').length));
-  for (let v = first; step > 0 ? v <= last + 1e-9 : v >= last - 1e-9; v += step) { sh.tick(); out.push(v.toFixed(dp)); if (out.length > 1_000_000) break; }
+  for (let v = first; step > 0 ? v <= last + 1e-9 : v >= last - 1e-9; v += step) { sh.tick(); out.push(v.toFixed(dp)); if (out.length > 1_000_000) throw new ShError('that is more than 1,000,000 numbers: count in parts'); }
   const w = f.has('w') ? Math.max(...out.map(s => s.length)) : 0;
   // nothing to count (seq 5 1) prints nothing, not an empty line
   if (out.length) io.out(out.map(s => s.padStart(w, '0')).join(f.get('s') ?? '\n') + '\n'); return 0;
 });
-builtin('shuf', 'shuf [-n N] file', 'Puts lines in a random order.', async (a, io, sh) => { const { f, rest } = opts(a, 'n'); const ins = await inputs(sh, rest, io); if (!ins) throw new ShError(noInput); const ls = ins.flatMap(x => lines(x.text)); for (let i = ls.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ls[i], ls[j]] = [ls[j], ls[i]]; } io.out(join(ls.slice(0, f.has('n') ? Number(f.get('n')) : ls.length))); return 0; });
+builtin('shuf', 'shuf [-n N] file', 'Puts lines in a random order.', async (a, io, sh) => { const { f, rest } = opts(a, 'n'); const ins = await inputs(sh, rest, io); if (!ins) throw new ShError(noInput); const ls = ins.flatMap(x => lines(x.text)); for (let i = ls.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ls[i], ls[j]] = [ls[j], ls[i]]; } io.out(join(ls.slice(0, f.has('n') ? Math.max(0, whole(f.get('n')!, 'n')) : ls.length))); return 0; });
 builtin('paste', 'paste [-d sep] [-s] files', 'Puts lines of files side by side.', async (a, io, sh) => {
   const { f, rest } = opts(a, 'd'); const ins = await inputs(sh, rest, io); if (!ins) throw new ShError(noInput);
   const d = unescape(f.get('d') ?? '\t'), cols = ins.map(x => lines(x.text));
@@ -657,7 +663,7 @@ builtin('column', 'column -t [-s sep] file', 'Lines the columns up.', async (a, 
   io.out(rows.map(r => r.map((c, i) => (i === r.length - 1 ? c : c + ' '.repeat(w[i] + 2 - [...c].length))).join('').trimEnd()).join('\n') + '\n'); return 0;
 });
 builtin('fold', 'fold [-w N] [-s] file', 'Wraps long lines.', async (a, io, sh) => {
-  const { f, rest } = opts(a, 'w'); const W = Number(f.get('w') ?? 80); const ins = await inputs(sh, rest, io); if (!ins) throw new ShError(noInput);
+  const { f, rest } = opts(a, 'w'); const W = whole(f.get('w') ?? '80', 'w'); need(W > 0, 'the width is 1 or more'); const ins = await inputs(sh, rest, io); if (!ins) throw new ShError(noInput);
   // counted and cut in characters (an emoji is one, never split in half)
   for (const x of ins) for (const l of lines(x.text)) { let s = [...l]; while (s.length > W) { let cut = W; if (f.has('s')) { const sp = s.slice(0, W).lastIndexOf(' '); if (sp > 0) cut = sp + 1; } io.out(s.slice(0, cut).join('') + '\n'); s = s.slice(cut); } io.out(s.join('') + '\n'); }
   return 0;
@@ -674,7 +680,7 @@ builtin('diff', 'diff [-u] a b', 'Shows what changed between two files.', async 
 });
 builtin('comm', 'comm [-1] [-2] [-3] a b', 'Lines only in a, only in b, and in both (sorted files).', async (a, io, sh) => {
   const { f, rest } = opts(a); need(rest.length === 2, 'give two sorted files');
-  const [x, y] = await Promise.all(rest.map(async r => lines((await sh.fs.read(sh.path(r))) ?? '')));
+  const [x, y] = await Promise.all(rest.map(async r => { const s = await sh.fs.read(sh.path(r)); if (s === null) throw new ShError(`${r}: no such file`); return lines(s); }));
   let i = 0, j = 0;
   const col = (n: 1 | 2 | 3, s: string) => { if (f.has(String(n))) return; const pad = [1, 2].filter(k => k < n && !f.has(String(k))).length; io.out('\t'.repeat(pad) + s + '\n'); };
   while (i < x.length || j < y.length) { if (j >= y.length || (i < x.length && x[i] < y[j])) col(1, x[i++]); else if (i >= x.length || y[j] < x[i]) col(2, y[j++]); else { col(3, x[i]); i++; j++; } }
@@ -684,14 +690,13 @@ builtin('comm', 'comm [-1] [-2] [-3] a b', 'Lines only in a, only in b, and in b
 // ---------------------------------------------------------------- fingerprints
 for (const [name, alg] of [['sha256sum', 'SHA-256'], ['sha1sum', 'SHA-1'], ['sha512sum', 'SHA-512'], ['md5sum', 'MD5']] as const) {
   builtin(name, `${name} file…`, `The ${alg} fingerprint of files or piped text.`, async (a, io, sh) => {
-    const { fingerprints } = await import('../inspect/hash');
+    const { sha, md5 } = await import('../inspect/hash');
     const files = a.length ? a : ['-'];
     for (const x of files) {
       let bytes: Uint8Array;
       if (x === '-') bytes = new TextEncoder().encode(io.stdin ?? '');
       else { const b = await fileBytes(sh, x, io); if (!b) continue; bytes = b; }
-      const fp = await fingerprints(bytes) as Record<string, string>;
-      io.out(`${fp[alg] ?? fp[alg.replace('-', '')] ?? Object.values(fp)[0]}  ${x}\n`);
+      io.out(`${alg === 'MD5' ? md5(bytes) : await sha(alg, bytes)}  ${x}\n`);
       // an open file with changes not saved: the fingerprint is of the file as it is now, and changes when it is saved
       if (x !== '-' && (sh.fs as { dirty?(p: string): boolean }).dirty?.(sh.path(x))) io.err(`${x}: not saved yet; this fingerprint changes when you save it\n`);
     }
