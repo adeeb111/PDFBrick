@@ -18,6 +18,14 @@ Facts only: what each version opens, makes and checks. Created by Adeeb Khan.
 - Bengali, Hindi and other joined scripts stored wrongly in a PDF (Word with Vrinda or Nirmala UI) read from the shapes drawn
 - Text read letter by letter, so copying, searching and editing keep the words; OCR in 37 languages
 
+### Ask PDFBrick
+- A panel at the side of every screen (Ctrl+.): questions about the files in your folders, each answer with its file and
+  page; no AI model needed, and nothing leaves the computer without one
+- Questions about a workbook (open in Sheets, attached, or named): totals, averages, counts, the highest and lowest, by
+  a column or a month, worked out by Sheets' own formulas, with the formula shown
+- Questions about PDFBrick itself: what it does, how it works, and its source code, file by file
+- Requests ("combine the March invoices into one PDF") become a flow of bricks to check before it runs
+
 ### Assistant and other AI apps
 - The Assistant (Windows app) works with an AI service or a local model the person sets up; a window shows exactly what
   is sent, and nothing goes before Send

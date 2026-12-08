@@ -134,6 +134,17 @@ export const sheetId = () => `S${Date.now().toString(36)}${Math.random().toStrin
  *  Only new sheets get it: a sheet keeps its name once made, and live items and formulas find it by that name. */
 export const sheetName = (n: number) => t('Sheet{n}', { n });
 export const newSheet = (name: string): Sheet =>({ id: sheetId(), name, cells: new Map(), styles: new Map(), colW: new Map(), freeze: false });
+/** The rows of a CSV or TSV file as a sheet (see readTable: a file with ; between fields is one saved where the comma
+ *  is the decimal mark, so its 1,25 and 1.234,56 are numbers 1.25 and 1234.56). */
+export function tableSheet(t: Pick<Delimited, 'rows' | 'text'>, name: string): Sheet {
+  const s = newSheet(name);
+  /* an apostrophe in front is the text's own ('tis), unless it guards a sign, as PDFBrick's own CSV writes '=… */
+  t.rows.forEach((r, ri) => r.forEach((v, ci) => v !== '' && s.cells.set(key(ri, ci), /^'(?![=+\-@\t\r])/.test(v) ? `'${v}` : v)));
+  /* an amount in euros, pounds or yen keeps its sign on screen, as one typed into a cell does */
+  t.rows.forEach((r, ri) => r.forEach((v, ci) => { const m = /^[-(]? ?([€£¥])/.exec(v); if (m && typeof literal(v) === 'number') s.styles.set(key(ri, ci), { fmt: 'currency', cur: CUR_SYMBOL[m[1]] }); }));
+  for (const [r, c] of t.text) s.styles.set(key(r, c), { fmt: 'text' });
+  return s;
+}
 /** Excel's own limits: a workbook may hold more sheets, but nobody needs more than this many tabs */
 export const MAX_SHEETS = 255;
 export { MAX_ROWS, MAX_COLS };
@@ -153,6 +164,7 @@ export function used(s: Sheet) {
 }
 
 // ---------------------------------------------------------------- CSV / TSV
+import type { Table as Delimited } from './delimited';
 export { guessSeparator, parseDelimited, toDelimited, decimalCommas } from './delimited';
 
 // ---------------------------------------------------------------- .xlsx in

@@ -4,9 +4,9 @@ import { ask, askText, askForm } from '../app/form';
 import { chartSvg, chartData, chartPng, chartFromXml, chartName, CHART_TYPES, type Chart, type ChartType, type ChartOpts } from './chart';
 import { PDFDocument, rgb, pushGraphicsState, popGraphicsState, rectangle, clip, endPath, type PDFImage } from 'pdf-lib';
 import { esc, toast } from '../app/dom';
-import { unsavedElsewhere, studioUnsaved } from '../app/state';
+import { state, unsavedElsewhere, studioUnsaved } from '../app/state';
 import { Calc, show, FILL, typedCommas, typedHere, chartText, chartNum, addr, colName, colIndex, sheetRef, formulaSteps, Err, literal, parseRef, type Val } from './formula';
-import { newSheet, sheetName, key, unkey, type FilterCond, used, parseDelimited, shiftRefs, shiftFormula, moveRefs, renameSheet, sheetNameProblem, toDelimited, readXlsx, writeNotes, writeXlsx, bookToJson, bookFromJson, readNotes, MAX_SHEETS, type Sheet, type Style, type Edge } from './sheet-io';
+import { newSheet, tableSheet, sheetName, key, unkey, type FilterCond, used, parseDelimited, shiftRefs, shiftFormula, moveRefs, renameSheet, sheetNameProblem, toDelimited, readXlsx, writeNotes, writeXlsx, bookToJson, bookFromJson, readNotes, MAX_SHEETS, type Sheet, type Style, type Edge } from './sheet-io';
 import { currentProject, keepWorkbook, noteShift, forgetShifts, type Workbook } from '../project/project';
 import { Stamper } from '../tools/_text';
 import { missingSentence } from '../text/line';
@@ -36,12 +36,17 @@ let ROWS = 1000, COLS = 52;
 /** The last copy made inside Sheets: its cells as typed, for pasting formulas as formulas. */
 let sheetClip: { text: string; raw: string[][]; r: number; c: number; /** where cut cells came from: pasting them moves them */ cut?: { sheet: string; r1: number; c1: number; r2: number; c2: number } } | null = null;
 /** The open sheet windows, each with whether it has changes not saved or kept: closing PDFBrick asks about them. */
-const openWindows = new Set<{ el: HTMLElement; name: () => string; dirty: () => boolean }>();
+const openWindows = new Set<{ el: HTMLElement; name: () => string; dirty: () => boolean; book: () => { sheets: Sheet[]; at: number } }>();
 /* the window title's unsaved dot asks by window, not by name (two sheets can share a name) */
 studioUnsaved.of = (inside: Element) => [...openWindows].some(w => w.el.contains(inside) && w.dirty());
 /** Names of the sheet windows open now with unsaved changes. */
 export const unsavedSheets = () => [...openWindows].filter(w => w.el.isConnected && w.dirty()).map(w => w.name());
 unsavedElsewhere.add(unsavedSheets);
+/** The workbook in front, as it is now (unsaved changes too), for Ask PDFBrick to answer from. */
+export function sheetInFront(): { name: string; sheets: Sheet[]; at: number } | null {
+  const top = [...document.querySelectorAll<HTMLElement>('body > .sheetapp')].at(-1), w = [...openWindows].find(x => x.el === top);
+  return w ? { name: w.name(), ...w.book() } : null;
+}
 
 /* several sheets open at once (Open with many files): each header shows how many are open, and a list to bring any of
  * them to the front. The one shown is the last in the page. */
@@ -201,7 +206,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
 
   const el = document.createElement('div');
   for (const w of openWindows) if (!w.el.isConnected) openWindows.delete(w);
-  openWindows.add({ el, name: () => name, dirty: () => dirty });
+  openWindows.add({ el, name: () => name, dirty: () => dirty, book: () => ({ sheets: book, at: cur }) });
   // an Excel file opened from disk is watched while its window is open (a change elsewhere, who else has it)
   if (opts.origin) { const o = opts.origin; void import('./origin').then(O => O.share(`sheet:${o.path}:${sheetWindows++}`, o, () => el.isConnected)); }
   el.className = 'sheetapp'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', t('Spreadsheet'));
@@ -214,7 +219,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       <input class="sname" value="${esc(name)}" aria-label="${esc(t('File name'))}">
       <button class="rb press sswitch" data-c="switch" aria-haspopup="menu" hidden>${ic('<rect x="7" y="7" width="13" height="13" rx="2"/><path d="M4 16V6a2 2 0 0 1 2-2h10"/>')}<span class="scount"></span></button>
       <div class="stabsrow" role="tablist" aria-label="${esc(t('Ribbon'))}">${([['home', t('Home')], ['insert', t('Insert')], ['data', t('Data')], ['make', t('Make')]] as const).map(([k, l]) => `<button class="wtab" role="tab" data-stab-go="${k}" aria-selected="${k === 'home'}" tabindex="${k === 'home' ? 0 : -1}">${esc(l)}</button>`).join('')}</div>
-      <div class="sgroup"><button class="rb press" data-c="undo" title="${esc(t('Undo (Ctrl+Z)'))}">${icd('<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>')}</button><button class="rb press" data-c="redo" title="${esc(t('Redo (Ctrl+Y)'))}">${icd('<path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/>')}</button></div>
+      <div class="sgroup"><button class="rb press" data-c="undo" title="${esc(t('Undo (Ctrl+Z)'))}">${icd('<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>')}</button><button class="rb press" data-c="redo" title="${esc(t('Redo (Ctrl+Y)'))}">${icd('<path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/>')}</button>${state.prefs.suggestions === 'off' ? '' : `<button class="rb press" data-c="ask" aria-label="${esc(t('Ask PDFBrick'))}" title="${esc(t('Ask PDFBrick'))} (Ctrl+.)">${ic('<path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-4 3v-3H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/>')}</button>`}</div>
       <div class="stools">
         <div class="sgroup" data-stab="home"><button class="rb press" data-c="b" title="${esc(t('Bold (Ctrl+B)'))}"><span class="glyph" style="font-weight:700">B</span></button><button class="rb press" data-c="i" title="${esc(t('Italic (Ctrl+I)'))}"><span class="glyph" style="font-style:italic;font-family:serif">I</span></button><label class="rb colorpick" title="${esc(t('Text colour'))}"><span class="glyph" style="border-bottom:3px solid #E5484D">A</span><input type="color" data-c="color" value="#E5484D"></label><label class="rb colorpick" title="${esc(t('Fill colour'))}">${ic('<path d="m5 13 7-7 6 6-7 7z"/><path d="M19 15s2 2.5 2 4a2 2 0 0 1-4 0c0-1.5 2-4 2-4z"/>')}<input type="color" data-c="fill" value="#FFF2CC"></label><button class="rb press" data-c="nofill" title="${esc(t('No fill'))}">${ic('<path d="M4 4l16 16"/><rect x="5" y="5" width="14" height="14" rx="1"/>')}</button></div>
         <div class="sgroup" data-stab="home"><button class="rb press" data-c="left" title="${esc(t('Align left'))}">${ic('<path d="M4 6h16M4 10h10M4 14h16M4 18h10"/>')}</button><button class="rb press" data-c="center" title="${esc(t('Centre'))}">${ic('<path d="M4 6h16M7 10h10M4 14h16M7 18h10"/>')}</button><button class="rb press" data-c="right" title="${esc(t('Align right'))}">${ic('<path d="M4 6h16M10 10h10M4 14h16M10 18h10"/>')}</button></div>
@@ -1634,6 +1639,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   // ---- toolbar
   async function act(c: string, v?: string) {
     const st0 = sheet().styles.get(key(sel.r, sel.c)) ?? {};
+    if (c === 'ask') { void import('../agent/chat-ui').then(m => m.toggleChat()); return; }
     if (c === 'undo' && undo.length) stepTo(undo, redo);
     else if (c === 'redo' && redo.length) stepTo(redo, undo);
     else if (c === 'b') return setStyle({ b: !st0.b });
@@ -1956,16 +1962,6 @@ const sparkEnd = (s: Sheet) => { let rows = 0, cols = 0; for (const sp of s.spar
 const frozenRow = (s: Sheet) => s.freeze && (!s.split || s.split.rows > 0);
 /** The rows and columns frozen at the top and start of a sheet (the top row when only that is frozen). */
 const panes = (s: Sheet) => (s.freeze ? { rows: s.split ? s.split.rows : 1, cols: s.split ? s.split.cols : 0 } : { rows: 0, cols: 0 });
-
-/** The rows of a CSV or TSV file as a sheet (see readTable: a file with ; between fields is one saved where the comma
- *  is the decimal mark, so its 1,25 and 1.234,56 are numbers 1.25 and 1234.56). */
-function tableSheet(t: Table, name: string): Sheet {
-  const s = newSheet(name);
-  /* an apostrophe in front is the text's own ('tis), unless it guards a sign, as PDFBrick's own CSV writes '=… */
-  t.rows.forEach((r, ri) => r.forEach((v, ci) => v !== '' && s.cells.set(key(ri, ci), /^'(?![=+\-@\t\r])/.test(v) ? `'${v}` : v)));
-  for (const [r, c] of t.text) s.styles.set(key(r, c), { fmt: 'text' });
-  return s;
-}
 
 /** A chart's number from a shown value: 1,234 or $1.50, and a shown 12.5% is the value 0.125. */
 /** A cell as a chart reads it: a number as the number itself (never its shown text, whose separators differ by
