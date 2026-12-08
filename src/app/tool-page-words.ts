@@ -30,7 +30,7 @@ const WORDS: Record<Lang, Words> = {
   },
   fr: {
     /* "Annuler" is also the Cancel button: only its Undo uses ("Annuler le retire", "un seul Annuler", "Annulez la dernière") */
-    undo: /\b[Aa]nnuler (?:l[ea]s?\b|la\b|rétablit|retire|réassemble|fonctionne|ou\b)|\bun seul Annuler\b|\bAnnulez la dernière/,
+    undo: /\b[Aa]nnuler (?:l[ea]s?\b|la\b|rétablit|retire|réassemble|fonctionne|ou\b)|\b(?:un seul|le bouton) Annuler\b|\bAnnulez la dernière|\bAnnuler(?: partout|, rétablir| ?:)|[Hh]istorique d['’]annulation/,
     tab: /nouvel onglet/, tabSentence: /^(?:Il|Elle)s? s'est ouverte?s? dans un nouvel onglet/,
     ready: [
       [/s'est ouvert(e?)(s?) dans un nouvel onglet/g, (_m, e, s) => `est prêt${e}${s}`],
@@ -55,7 +55,7 @@ const WORDS: Record<Lang, Words> = {
     keep: /^احفظ (?:الملف|كل ملف) للاحتفاظ/,
   },
   bn: {
-    undo: /আনডু/, tab: /নতুন ট্যাবে/, tabSentence: /^এটি .*নতুন ট্যাবে খুলেছে/,
+    undo: /আনডু|আগের অবস্থায়/, tab: /নতুন ট্যাবে/, tabSentence: /^এটি .*নতুন ট্যাবে খুলেছে/,
     ready: [[/নতুন ট্যাবে (?:খোলা হয়েছে|খুলেছে)/g, 'তৈরি']],
     keep: /^রাখতে (?:ফাইলটি|প্রতিটি ফাইল) সংরক্ষণ করুন/,
   },

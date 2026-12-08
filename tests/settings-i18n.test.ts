@@ -20,7 +20,7 @@ test('OCR names, shortcut words and Clear questions follow the language (UI-019,
 
   useTable('fr', { 'Hold {key}': 'Maintenir {key}', 'Arrow keys': 'Touches fléchées', '{a} or {b}': '{a} ou {b}', '{a} and {b}': '{a} et {b}', 'Clear the recent files?': 'Effacer les fichiers récents ?' });
   S.renderSettings();
-  expect(chips(el)).toContain('espagnol');
+  expect(chips(el)).toContain('Espagnol');
   expect(chips(el)).not.toContain('Spanish');
   expect(keys(el)).toEqual(expect.arrayContaining(['Ctrl+Y ou Ctrl+Shift+Z', 'Maintenir Space', 'Touches fléchées', 'Ctrl+= et Ctrl+−', 'Ctrl+O']));
 

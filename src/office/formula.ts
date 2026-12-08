@@ -2,6 +2,7 @@
 // A small parser and evaluator; the functions themselves come from formula.js (MIT), which
 // follows Excel's behaviour for several hundred functions.
 import * as F from '@formulajs/formulajs';
+import { locale } from '../i18n/i18n';
 
 export type Val = number | string | boolean | null | Err;
 export class Err { constructor(public code: string) {} toString() { return this.code; } }
@@ -1546,6 +1547,26 @@ export function typedCommas(raw: string): string {
   }))).join('');
 }
 
+const YES_NO: Record<string, [yes: string, no: string]> = { fr: ['vrai', 'faux'], es: ['verdadero', 'falso'] };
+const decimals = new Map<string, string>();
+const decimalOf = (loc: string) => { let d = decimals.get(loc); if (!d) decimals.set(loc, d = new Intl.NumberFormat(loc).formatToParts(1.5).find(p => p.type === 'decimal')?.value ?? '.'); return d; };
+/** What was typed in a cell, read the way the chosen language writes it: 1,5 and 1 234,50 in French are the numbers 1.5
+ *  and 1234.50, Bengali and Arabic digits are digits, VRAI is TRUE and 14h30 is a time. Anything else stays as typed. */
+export function typedHere(raw: string, loc = locale()): string {
+  if (raw.startsWith('=')) return typedCommas(raw);
+  const v = raw.trim(), lang = loc.split('-')[0], yes = YES_NO[lang]?.indexOf(v.toLowerCase()) ?? -1;
+  if (yes >= 0) return yes ? 'FALSE' : 'TRUE';
+  const west = v.replace(/[\u0660-\u0669\u06F0-\u06F9\u09E6-\u09EF]/g, d => String((d >= '০' ? d.charCodeAt(0) - 6 : d.charCodeAt(0)) % 16)).replace(/\u066B/g, '.').replace(/\u066C/g, ',');
+  if (west !== v) return typeof literal(west) === 'number' ? west : raw;
+  const clock = lang === 'fr' ? /^(\d{1,2}) ?h ?(\d{2})$/i.exec(v) : null;
+  if (clock && Number(clock[1]) < 24 && Number(clock[2]) < 60) return `${clock[1]}:${clock[2]}`;
+  if (decimalOf(loc) !== ',') return raw;
+  /* (one point and three digits, 1.234, may be either: it is left as it is) */
+  const m = /^(-?\s?[$€£¥]?\s?)(\d{1,3}(?:[ \u00A0\u202F]\d{3})+|\d{1,3}(?:\.\d{3})+|\d+)(,\d+)?(\s?[%€$£¥]?)$/.exec(v);
+  if (!m || (!m[3] && !/[ \u00A0\u202F]|\..*\./.test(m[2]))) return raw;
+  return `${m[1]}${m[2].replace(/\D/g, '')}${(m[3] ?? '').replace(',', '.')}${m[4].trim() === '%' ? '%' : m[4]}`;
+}
+
 /** A formula's parts in the order they are worked out, innermost first, ending with the whole formula: each
  *  function, operation and range (not the plain numbers and text typed in it). */
 export function formulaSteps(raw: string): string[] {
@@ -1913,9 +1934,9 @@ export function show(v: Val, fmt: NumFmt = 'general', cur?: string): string {
   if (v === null) return '';
   if (typeof v === 'boolean') return v ? 'TRUE' : 'FALSE';
   if (typeof v === 'number') {
-    if (fmt === 'number') return v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    if (fmt === 'currency') { try { return v.toLocaleString(undefined, { style: 'currency', currency: cur || 'CAD', currencyDisplay: 'narrowSymbol' }); } catch { return v.toLocaleString(undefined, { style: 'currency', currency: 'CAD', currencyDisplay: 'narrowSymbol' }); } }
-    if (fmt === 'percent') return `${(v * 100).toLocaleString(undefined, { maximumFractionDigits: 2 })}%`;
+    if (fmt === 'number') return v.toLocaleString(locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    if (fmt === 'currency') { try { return v.toLocaleString(locale(), { style: 'currency', currency: cur || 'CAD', currencyDisplay: 'narrowSymbol' }); } catch { return v.toLocaleString(locale(), { style: 'currency', currency: 'CAD', currencyDisplay: 'narrowSymbol' }); } }
+    if (fmt === 'percent') return `${(v * 100).toLocaleString(locale(), { maximumFractionDigits: 2 })}%`;
     if (fmt === 'time') return v >= 0 ? clock(v) : '#####';
     // a day number before 1900 or after the year 9999 is no date: it shows #####, as in Excel, rather than breaking;
     // a date with a time of day shows the time too
@@ -1938,6 +1959,20 @@ export function show(v: Val, fmt: NumFmt = 'general', cur?: string): string {
 // ---------------------------------------------------------------- TEXT(value, format)
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+interface Names { months: string[]; mon: string[]; days: string[]; day: string[] }
+const named = new Map<string, Names>([['en', { months: MONTHS, mon: MONTHS.map(m => m.slice(0, 3)), days: DAYS, day: DAYS.map(d => d.slice(0, 3)) }]]);
+/** Month and weekday names in a language, as Excel there writes them. */
+function namesIn(lang: string): Names {
+  let n = named.get(lang);
+  if (!n) {
+    const list = (count: number, at: (i: number) => number, o: Intl.DateTimeFormatOptions) => { const f = new Intl.DateTimeFormat(lang, { ...o, timeZone: 'UTC' }); return Array.from({ length: count }, (_, i) => f.format(at(i))); };
+    const month = (i: number) => Date.UTC(2023, i, 1), day = (i: number) => Date.UTC(2023, 0, 1 + i); /* (a Sunday) */
+    named.set(lang, n = { months: list(12, month, { month: 'long' }), mon: list(12, month, { month: 'short' }), days: list(7, day, { weekday: 'long' }), day: list(7, day, { weekday: 'short' }) });
+  }
+  return n;
+}
+/** The languages a format code can ask for itself ([$-40C] is French), by Windows' number for them. */
+const ASKED: Record<number, string> = { 0x01: 'ar', 0x04: 'zh', 0x07: 'de', 0x09: 'en', 0x0a: 'es', 0x0c: 'fr', 0x10: 'it', 0x16: 'pt', 0x39: 'hi', 0x45: 'bn' };
 
 /** Before the character a number format fills the cell's spare width with (the * of accounting formats). */
 export const FILL = '\u0001';
@@ -1960,11 +1995,12 @@ export function formatText(x: number, code: string, fill = false): string {
   else if (x < 0 && sections.length > 1 && sections[1] !== '') { sec = sections[1]; x = -x; }
   else if (x === 0 && sections.length > 2) sec = sections[2];
   else if (x < 0) { sign = '-'; x = -x; }
+  const asked = /\[\$-([0-9a-f]+)/i.exec(sec);
   // colours and conditions in brackets are left out; elapsed time ([h]) is kept
   sec = sec.replace(/\[(?![hms]+\])[^\]]*\]/gi, '');
   const bare = sec.replace(/"[^"]*"|\\./g, '');
   if (/^\s*general\s*$/i.test(sec)) return sign + show(x);
-  if (/[ymdhs]/i.test(bare.replace(/[eE][+-]/g, '')) && !/[0#?]/.test(bare.replace(/\.0+/g, ''))) return sign + formatDate(x, sec);
+  if (/[ymdhs]/i.test(bare.replace(/[eE][+-]/g, '')) && !/[0#?]/.test(bare.replace(/\.0+/g, ''))) return sign + formatDate(x, sec, (asked && ASKED[parseInt(asked[1], 16) & 0x3ff]) ?? locale().split('-')[0]);
   // literal pieces, and the run of digit places between them
   const toks: { lit?: string; ph?: string }[] = [];
   for (let i = 0; i < sec.length; i++) {
@@ -2006,7 +2042,8 @@ export function formatText(x: number, code: string, fill = false): string {
   return sign + lits(0, firstPh) + out + lits(lastPh + 1 + tail, toks.length);
 }
 
-function formatDate(v: number, sec: string): string {
+function formatDate(v: number, sec: string, lang: string): string {
+  const names = namesIn(lang);
   /* (seconds shown with decimals: ss.000 is counted in thousandths, and the second is not rounded up) */
   const dec = Math.min(3, /s+\.(0+)/i.exec(sec)?.[1].length ?? 0), day = Math.floor(v), fine = Math.round((v - day) * 86400 * 10 ** dec), secs = Math.floor(fine / 10 ** dec), part = String(fine % 10 ** dec).padStart(dec, '0'), d = fromExcelDate(day);
   const Y = day === 60 ? 1900 : d.getUTCFullYear(), M = day === 60 ? 2 : d.getUTCMonth() + 1, D = day === 60 ? 29 : day === 0 ? 0 : d.getUTCDate(), W = day === 0 ? 6 : (day + 6) % 7;
@@ -2030,8 +2067,8 @@ function formatDate(v: number, sec: string): string {
     const at = coded.indexOf(t);
     if (/^m+$/.test(lk) && (isTime(coded[at - 1]?.k) || isSec(coded[at + 1]?.k))) return lk.length >= 2 ? pad2(MI) : String(MI);
     if (/^y+$/.test(lk)) return lk.length <= 2 ? pad2(Y % 100) : String(Y);
-    if (/^m+$/.test(lk)) return lk.length === 1 ? String(M) : lk.length === 2 ? pad2(M) : lk.length === 3 ? MONTHS[M - 1].slice(0, 3) : lk.length === 5 ? MONTHS[M - 1][0] : MONTHS[M - 1];
-    if (/^d+$/.test(lk)) return lk.length === 1 ? String(D) : lk.length === 2 ? pad2(D) : lk.length === 3 ? DAYS[W].slice(0, 3) : DAYS[W];
+    if (/^m+$/.test(lk)) return lk.length === 1 ? String(M) : lk.length === 2 ? pad2(M) : lk.length === 3 ? names.mon[M - 1] : lk.length === 5 ? names.months[M - 1][0] : names.months[M - 1];
+    if (/^d+$/.test(lk)) return lk.length === 1 ? String(D) : lk.length === 2 ? pad2(D) : lk.length === 3 ? names.day[W] : names.days[W];
     if (/^h+$/.test(lk)) { const h = ampm ? (H % 12 || 12) : H; return lk.length >= 2 ? pad2(h) : String(h); }
     if (/^s+$/.test(lk)) return lk.length >= 2 ? pad2(S) : String(S);
     if (/^\[h+\]$/.test(lk)) return String(day * 24 + H);

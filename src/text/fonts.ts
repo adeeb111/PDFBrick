@@ -165,6 +165,7 @@ const SCRIPT_RANGES: [number, number, number][] = [
   [8, 0x0D00, 0x0D7F], [9, 0x0A80, 0x0AFF], [10, 0x0A00, 0x0A7F], [11, 0x0D80, 0x0DFF], [12, 0x1780, 0x17FF], [13, 0x0E80, 0x0EFF],
   [14, 0x1000, 0x109F], [15, 0x1200, 0x139F], [15, 0x2D80, 0x2DDF],
   [16, 0x0530, 0x058F], [16, 0xFB13, 0xFB17], [17, 0x10A0, 0x10FF], [17, 0x1C90, 0x1CBF], [17, 0x2D00, 0x2D2F],
+  [18, 0x0F00, 0x0FFF], [19, 0x1800, 0x18AF], [20, 0x13A0, 0x13FF], [20, 0xAB70, 0xABBF], [21, 0xA000, 0xA4CF], [22, 0x1400, 0x167F], [22, 0x18B0, 0x18FF],
 ];
 const scriptBits = (cps: number[]) => cps.reduce((m, c) => { const r = SCRIPT_RANGES.find(([, a, b]) => c >= a && c <= b); return r ? m | (1 << r[0]) : m; }, 0);
 
@@ -174,7 +175,7 @@ async function installedFaceFor(cps: number[], bold: boolean, italic: boolean): 
   const need = scriptBits(cps);
   if (!need) return null;
   const fams = (await listFamilies()).filter(f => f.source === 'system' && f.faces.some(x => ((x.scripts ?? 0) & need) === need));
-  for (const fam of fams.slice(0, 6)) {
+  for (const fam of fams.slice(0, 20)) {
     const lf = await loadFace(fam.family, bold, italic);
     if (lf && cps.every(c => lf.fk.hasGlyphForCodePoint(c))) return lf;
   }
@@ -220,6 +221,7 @@ const isCollection = (b: Uint8Array) => b[0] === 0x74 && b[1] === 0x74 && b[2] =
 /** Copies one font out of a .ttc so it can be embedded on its own. */
 export function extractFromCollection(b: Uint8Array, index: number): Uint8Array {
   const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  if (index >= dv.getUint32(8)) throw new Error('this collection has no such font');
   const off = dv.getUint32(12 + 4 * index);
   const n = dv.getUint16(off + 4);
   const recs = Array.from({ length: n }, (_, i) => { const r = off + 12 + 16 * i; return { tag: dv.getUint32(r), sum: dv.getUint32(r + 4), o: dv.getUint32(r + 8), len: dv.getUint32(r + 12) }; });

@@ -55,7 +55,8 @@ export const currentLang = () => lang;
  *  Egypt's data, for one, would write other digits beside them. */
 export function locale(): string {
   const pc = typeof navigator !== 'undefined' ? navigator.language : '';
-  const l = pc && pc.toLowerCase().split('-')[0] === lang ? pc : lang;
+  /* (the Chinese here is Simplified: a PC in Taiwan or Hong Kong would write its numbers and dates in the other script) */
+  const l = lang === 'zh' && /-(hant|tw|hk|mo)\b/i.test(pc) ? 'zh-Hans' : pc && pc.toLowerCase().split('-')[0] === lang ? pc : lang;
   return lang === 'ar' && !l.includes('-u-') ? `${l}-u-nu-latn` : l;
 }
 

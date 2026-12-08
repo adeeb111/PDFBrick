@@ -1,6 +1,6 @@
 // Charts for Sheets: bar, line and pie, drawn as SVG from a range of cells. The same picture
 // shows on the sheet, goes into the PDF and becomes a brick for documents and slides.
-import { t, tn } from '../i18n/i18n';
+import { locale, t, tn } from '../i18n/i18n';
 import { parseSafeXml } from '../formats/zip';
 
 const byLocal = (el: Document | Element, n: string) => [...el.getElementsByTagName('*')].filter(e => e.localName === n);
@@ -82,7 +82,7 @@ export interface ChartOpts { xTitle?: string; yTitle?: string; legend?: 'bottom'
 function fmtAs(n: number, step: number, f: ChartOpts['fmt']): string {
   if (f === 'percent') return `${+(n * 100).toFixed(Math.min(6, Math.max(0, -Math.floor(Math.log10(step * 100)) + 1)))}%`;
   if (f === 'currency') return `${n < 0 ? '-' : ''}$${fmt(Math.abs(n), step)}`;
-  if (f === 'number' && Math.abs(n) < 1e3) return n.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  if (f === 'number' && Math.abs(n) < 1e3) return n.toLocaleString(locale(), { maximumFractionDigits: 2 });
   return fmt(n, step);
 }
 
