@@ -36,7 +36,7 @@ const CUR: [RegExp, string][] = [[/€|\bEUR\b/i, 'EUR'], [/£|\bGBP\b/i, 'GBP']
 const MONEY_MARK = /\b(?:US|C|A|NZ|HK|S)\$|[$€£¥৳₹]|\b(?:USD|CAD|EUR|GBP|BDT|INR|JPY|AUD|CHF|CNY|RMB|MXN|NZD|HKD|SGD|PKR|AED|SAR|KWD|Tk)\b|\bRs\.?(?=\s*\d)/gi;
 // digits of other scripts read as 0–9: Bengali ০–৯, Devanagari ०–९, Arabic-Indic ٠–٩ and ۰–۹
 const toAscii = (s: string) => s.replace(/[০-৯]/g, d => String(d.charCodeAt(0) - 0x09e6)).replace(/[०-९]/g, d => String(d.charCodeAt(0) - 0x0966)).replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x0660)).replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x06f0));
-export function readNumber(raw: string): { v: number; fixed: boolean; money: boolean; cur?: string; dotThousands?: boolean } | null {
+export function readNumber(raw: string): { v: number; fixed: boolean; money: boolean; cur?: string; dotThousands?: boolean; bracket?: boolean } | null {
   let s = toAscii(raw.trim());
   if (!s) return null;
   const money = new RegExp(MONEY_MARK.source, 'i').test(s);
@@ -46,6 +46,9 @@ export function readNumber(raw: string): { v: number; fixed: boolean; money: boo
   // in groups (a card number 4111 1111 1111 1111) are not one number
   if (/\s/.test(s)) { if (/^[(\-−–+]?\d{1,3}(\s\d{3})+([.,]\d+)?[)\-]?$/.test(s)) s = s.replace(/\s+/g, ''); else return null; }
   let neg = false;
+  // an amount with one of its two brackets lost ("12.50)") is read as in brackets, and flagged; "1)" is a list's number
+  const bracket = /^(\(\s*[\d.,]*[.,]\d{2}|[\d.,]*[.,]\d{2}\s*\))$/.test(s);
+  if (bracket) { neg = true; s = s.replace(/[()\s]/g, ''); }
   if (/^\(.*\)$/.test(s)) { neg = true; s = s.slice(1, -1); }
   if (/-$/.test(s)) { neg = true; s = s.slice(0, -1); }
   if (/^[-−–]/.test(s)) { neg = true; s = s.slice(1); }
@@ -74,7 +77,7 @@ export function readNumber(raw: string): { v: number; fixed: boolean; money: boo
   // 1234: the value stands and is flagged, so the person checks it
   const dotThousands = /^\d{1,3}\.\d{3}$/.test(s);
   const v = Number(s);
-  return Number.isFinite(v) ? { v: neg ? -v : v, fixed, money, cur, ...(dotThousands ? { dotThousands } : {}) } : null;
+  return Number.isFinite(v) ? { v: neg ? -v : v, fixed, money, cur, ...(dotThousands ? { dotThousands } : {}), ...(bracket ? { bracket } : {}) } : null;
 }
 
 interface Seg { x0: number; x1: number; y0: number; y1: number; text: string; conf: number }
@@ -173,6 +176,7 @@ export function readPaper(words: OcrWord[]): PaperTable {
       if (n) {
         nrow[c] = n.v; money ||= n.money; cur ??= n.cur; crow[c] = n.cur; if (n.money) marked[c] = true;
         if (n.fixed) flags.push({ r, c, why: t('read "{text}" as {value}: letters looked like digits', { text: row[c], value: n.v }) });
+        if (n.bracket) flags.push({ r, c, why: t('read "{text}" as {value}: one of its brackets is missing', { text: row[c], value: n.v }) });
         if (n.dotThousands) flags.push({ r, c, why: t('read "{text}" as {value}; if the dot groups thousands it is {other}', { text: row[c], value: n.v, other: Math.round(n.v * 1000) }) });
         if (joined) flags.push({ r, c, why: t('read as one value from two pieces: "{text}"', { text: row[c] }) });
       }
@@ -200,7 +204,8 @@ const TOTAL = /^(grand\s*total|total(\s*(due|amount|to\s*pay))?|amount\s*due|bal
 // bought after the subtotal is a purchase the total includes (a gift card paid with is printed after the total, where
 // nothing is added up).
 const PAID = /\b(total|cash|change|tender(ed)?|paid|payment|card|visa|master\s*card|amex|debit|credit|balance)\b/i;
-const BOUGHT = /^gift\b/i;
+// Nor is a charge for paying by card ("Card fee", "Credit card surcharge"): the total includes it.
+const BOUGHT = /^gift\b|\b(fee|surcharge)s?\b/i;
 const SUB = /^sub\s*-?\s*total\b/i;
 // a tax or tip line starts with the word ("HST 13%", "Sales tax", "Tip"); "Tax-free tea" is an item
 const EXTRA = /^(sales\s+|service\s+|state\s+|city\s+)?(tax|hst|gst|pst|qst|vat|tip|gratuity)\b(?![\s-]*(free|exempt))/i;

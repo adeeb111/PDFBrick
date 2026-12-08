@@ -11119,5 +11119,18 @@
   "The result is not a number that can be written.": "النتيجة ليست رقمًا يمكن كتابته.",
   "This document was certified with no changes allowed after it, so adding a signature would break that. Ask its author for a version that can be signed": "صُدّق هذا المستند مع عدم السماح بأي تغيير بعده، لذا فإن إضافة توقيع ستُبطل ذلك. اطلب من مؤلفه نسخة يمكن توقيعها",
   "Print Studio is opening…": "يجري فتح استوديو الطباعة…",
-  "The screenshot could not be taken: {reason}": "تعذر التقاط لقطة الشاشة: {reason}"
+  "The screenshot could not be taken: {reason}": "تعذر التقاط لقطة الشاشة: {reason}",
+  "{n} page that could not be read|{n} pages that could not be read": {
+    "zero": "صفحة واحدة ({n}) تعذّرت قراءتها|{n} من الصفحات تعذّرت قراءتها",
+    "one": "صفحة واحدة ({n}) تعذّرت قراءتها|{n} من الصفحات تعذّرت قراءتها",
+    "two": "صفحة واحدة ({n}) تعذّرت قراءتها|{n} من الصفحات تعذّرت قراءتها",
+    "few": "صفحة واحدة ({n}) تعذّرت قراءتها|{n} من الصفحات تعذّرت قراءتها",
+    "many": "صفحة واحدة ({n}) تعذّرت قراءتها|{n} من الصفحات تعذّرت قراءتها",
+    "other": "صفحة واحدة ({n}) تعذّرت قراءتها|{n} من الصفحات تعذّرت قراءتها"
+  },
+  "Tables (their text came in)": "الجداول (أُدرج نصها)",
+  "Fonts, sizes and colours": "الخطوط والأحجام والألوان",
+  "Formulas (their results came in), formatting and charts": "الصيغ (أُدرجت نتائجها) والتنسيق والمخططات",
+  "the picture is too large ({w} × {h} pixels)": "الصورة كبيرة جدًا ({w} × {h} بكسل)",
+  "read \"{text}\" as {value}: one of its brackets is missing": "قُرئ «{text}» على أنه {value}: أحد قوسيه مفقود"
 }

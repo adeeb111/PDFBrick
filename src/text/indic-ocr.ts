@@ -129,14 +129,15 @@ export async function openReader(lang: string): Promise<Reader> {
 }
 
 /* readers kept warm between reads, a language each: loading one takes a second or more; let go after a while unused */
-const pool = new Map<string, { reader: Promise<Reader>; queue: Promise<unknown>; busy: number; timer?: ReturnType<typeof setTimeout> }>();
+const pool = new Map<string, { reader: Promise<Reader>; queue: Promise<unknown>; busy: number; used: number; timer?: ReturnType<typeof setTimeout> }>();
 const IDLE = 120_000;
 function slot(lang: string) {
   let s = pool.get(lang);
   if (!s) {
-    /* (two at most: each holds a model and the reader's memory; the one used longest ago goes) */
-    if (pool.size >= 2) { const [old, o] = pool.entries().next().value!; pool.delete(old); clearTimeout(o.timer); void o.queue.then(() => o.reader).then(r => r.done()).catch(() => {}); }
-    const made = { reader: openReader(lang), queue: Promise.resolve() as Promise<unknown>, busy: 0 };
+    /* (two at most: each holds a model and the reader's memory; the one used longest ago goes, one at work only when
+       both are) */
+    if (pool.size >= 2) { const [old, o] = [...pool].sort((a, b) => Number(a[1].busy > 0) - Number(b[1].busy > 0) || a[1].used - b[1].used)[0]; pool.delete(old); clearTimeout(o.timer); void o.queue.then(() => o.reader).then(r => r.done()).catch(() => {}); }
+    const made = { reader: openReader(lang), queue: Promise.resolve() as Promise<unknown>, busy: 0, used: 0 };
     s = made;
     pool.set(lang, made);
     /* (one that cannot load is not kept) */
@@ -161,8 +162,8 @@ export function sharedReader(lang: string): Reader {
   return {
     read(picture, boxes, minConf, line) {
       const s = slot(lang);
-      /* (the one used last goes to the end: kept longest) */
-      pool.delete(lang); pool.set(lang, s);
+      /* (the one used last is kept longest) */
+      s.used = Date.now();
       s.busy++; clearTimeout(s.timer);
       const run = s.queue.then(async () => { try { return await (await s.reader).read(picture, boxes, minConf, line); } finally { s.busy--; idle(lang); } });
       s.queue = run.catch(() => {});

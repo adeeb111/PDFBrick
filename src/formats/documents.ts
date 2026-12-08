@@ -19,11 +19,15 @@ export function textToHtml(text: string, name: string): string {
 }
 
 // ---------------------------------------------------------------- RTF
+/** What a file had that did not come in, for its import note. */
+export interface LeftOut { pictures?: number; tables?: number; notes?: number }
 /** RTF as HTML: paragraphs, bold, italic, underline, line breaks, tabs and the usual escapes and Unicode characters.
- *  Pictures, tables and fonts are not read; their text, where they have any, still comes in. */
-export function rtfToHtml(rtf: string): string {
+ *  Pictures, tables and fonts are not read; a table's text comes in, a row a line (`left` counts them). */
+export function rtfToHtml(rtf: string, left: LeftOut = {}): string {
   if (!/^\s*\{\\rtf/.test(rtf)) throw new Error('this is not an RTF file');
-  const out: string[] = []; let para = '', i = 0, depth = 0;
+  const out: string[] = []; let para = '', i = 0;
+  /* the code page its \'xx letters are in (Western unless it says: 1250 to 1258 are one byte a letter) */
+  const page = /\\ansicpg(125[0-8]|874)\b/.exec(rtf.slice(0, 2000))?.[1], letters = new TextDecoder(page ? `windows-${page}` : 'windows-1252');
   const st = [{ b: false, i: false, u: false, skip: false, uc: 1 }];
   const cur = () => st[st.length - 1];
   let open = { b: false, i: false, u: false };
@@ -41,21 +45,27 @@ export function rtfToHtml(rtf: string): string {
   const SKIP = /^(fonttbl|colortbl|stylesheet|info|pict|object|header|footer|headerl|headerr|footerl|footerr|listtable|listoverridetable|themedata|colorschememapping|datastore|latentstyles|rsidtbl|generator|xmlnstbl|mmathPr|fldinst)$/;
   while (i < rtf.length && out.length < 200_000) {
     const c = rtf[i];
-    if (c === '{') { st.push({ ...cur() }); depth++; i++; continue; }
-    if (c === '}') { if (st.length > 1) st.pop(); depth--; i++; continue; }
+    if (c === '{') { st.push({ ...cur() }); i++; continue; }
+    if (c === '}') { if (st.length > 1) st.pop(); i++; continue; }
     if (c === '\r' || c === '\n') { i++; continue; }
     if (c !== '\\') { put(esc(c)); i++; continue; }
     const nx = rtf[i + 1];
     if (nx === '\\' || nx === '{' || nx === '}') { put(esc(nx)); i += 2; continue; }
     if (nx === '*') { cur().skip = true; i += 2; continue; }
-    if (nx === "'") { const code = parseInt(rtf.substr(i + 2, 2), 16); put(esc(new TextDecoder('windows-1252').decode(new Uint8Array([code])))); i += 4; continue; }
+    if (nx === "'") { const code = parseInt(rtf.substr(i + 2, 2), 16); if (code >= 0) put(esc(letters.decode(new Uint8Array([code])))); i += 4; continue; }
     if (nx === '~') { put('&nbsp;'); i += 2; continue; }
     const m = /^\\([a-zA-Z]+)(-?\d+)? ?/.exec(rtf.slice(i, i + 40));
     if (!m) { i += 2; continue; }
     const [w, word, arg] = m; i += w.length;
     const n = arg === undefined ? undefined : Number(arg);
+    /* the next n bytes are a picture's or an object's own, not text */
+    if (word === 'bin') { i += Math.max(0, n ?? 0); continue; }
+    if (word === 'pict' && !cur().skip) left.pictures = (left.pictures ?? 0) + 1;
     if (SKIP.test(word)) cur().skip = true;
-    else if (word === 'par') end();
+    else if (word === 'trowd') { if (!cur().skip) left.tables = (left.tables ?? 0) + 1; }
+    else if (word === 'cell' || word === 'nestcell') put('&emsp;');
+    else if (word === 'row' || word === 'nestrow') { if (!cur().skip) end(); }
+    else if (word === 'par') { if (!cur().skip) end(); }
     else if (word === 'line') put('<br>');
     else if (word === 'tab') put('&emsp;');
     else if (word === 'b') cur().b = n !== 0;
@@ -64,50 +74,73 @@ export function rtfToHtml(rtf: string): string {
     else if (word === 'ulnone') cur().u = false;
     else if (word === 'plain') { cur().b = false; cur().i = false; cur().u = false; }
     else if (word === 'uc') cur().uc = n ?? 1;
-    else if (word === 'u' && n !== undefined) { put(esc(String.fromCharCode(n < 0 ? n + 65536 : n))); i += cur().uc; }
+    else if (word === 'u' && n !== undefined) { put(esc(String.fromCharCode(n < 0 ? n + 65536 : n))); i = past(rtf, i, cur().uc); }
     else if (word === 'emdash') put('—'); else if (word === 'endash') put('–'); else if (word === 'bullet') put('•');
     else if (word === 'lquote') put('‘'); else if (word === 'rquote') put('’'); else if (word === 'ldblquote') put('“'); else if (word === 'rdblquote') put('”');
   }
   if (para) end();
-  void depth;
   return out.join('');
+}
+
+/** Past the n letters written after a \u for readers without Unicode: each a letter, an \'xx or a control word. */
+function past(rtf: string, i: number, n: number): number {
+  for (; n > 0 && i < rtf.length; n--) {
+    if (rtf[i] === '{' || rtf[i] === '}') break;
+    if (rtf[i] !== '\\') { i++; continue; }
+    i += rtf[i + 1] === "'" ? 4 : /^\\[a-zA-Z]+-?\d* ?/.exec(rtf.slice(i, i + 40))?.[0].length ?? 2;
+  }
+  return i;
 }
 
 // ---------------------------------------------------------------- OpenDocument
 const ODF_TEXT = 'urn:oasis:names:tc:opendocument:xmlns:text:1.0', ODF_TABLE = 'urn:oasis:names:tc:opendocument:xmlns:table:1.0';
-async function contentXml(bytes: Uint8Array): Promise<Document> {
+/** A table's own rows (in header and grouped rows too), not those of a table inside one of its cells. */
+const rowsOf = (e: Element): Element[] => [...e.children].flatMap(x => (x.localName === 'table-row' ? [x] : /^table-(header-rows|rows|row-group)$/.test(x.localName) ? rowsOf(x) : []));
+async function parts(bytes: Uint8Array): Promise<{ doc: Document; styles: Document | null }> {
   const { safeUnzip } = await import('./zip');
-  const files = safeUnzip(bytes, { want: n => n === 'content.xml' || n === 'mimetype', maxTotal: 200_000_000 }) as Record<string, Uint8Array>;
+  const files = safeUnzip(bytes, { want: n => n === 'content.xml' || n === 'styles.xml' || n === 'mimetype', maxTotal: 200_000_000 }) as Record<string, Uint8Array>;
   const c = files['content.xml']; if (!c) throw new Error('this OpenDocument file has no content');
-  return new DOMParser().parseFromString(strFromU8(c), 'application/xml');
+  const read = (b: Uint8Array) => new DOMParser().parseFromString(strFromU8(b), 'application/xml');
+  return { doc: read(c), styles: files['styles.xml'] ? read(files['styles.xml']) : null };
 }
-/** OpenDocument text: headings, paragraphs, lists, tables, bold and italic by their style names. */
-export async function odtToHtml(bytes: Uint8Array): Promise<string> {
-  const doc = await contentXml(bytes);
-  const styles = new Map<string, { b: boolean; i: boolean }>();
-  for (const s of [...doc.getElementsByTagNameNS('urn:oasis:names:tc:opendocument:xmlns:style:1.0', 'style')]) {
-    const tp = s.getElementsByTagNameNS('urn:oasis:names:tc:opendocument:xmlns:style:1.0', 'text-properties')[0];
-    const name = s.getAttributeNS('urn:oasis:names:tc:opendocument:xmlns:style:1.0', 'name') ?? '';
-    if (tp) styles.set(name, { b: /bold|[6-9]00/.test(tp.getAttributeNS('urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0', 'font-weight') ?? ''), i: (tp.getAttributeNS('urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0', 'font-style') ?? '') === 'italic' });
+const ODF_STYLE = 'urn:oasis:names:tc:opendocument:xmlns:style:1.0', ODF_FO = 'urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0';
+/** Bold and italic as a style says them; not said: as the style it is based on, then as the text round it. */
+interface Bi { b?: boolean; i?: boolean; from?: string }
+/** OpenDocument text: headings, paragraphs, lists, tables, bold and italic by their styles (`left` counts what is not
+ *  read). */
+export async function odtToHtml(bytes: Uint8Array, left: LeftOut = {}): Promise<string> {
+  const { doc, styles: named } = await parts(bytes);
+  const styles = new Map<string, Bi>();
+  for (const s of [named, doc].flatMap(d => (d ? [...d.getElementsByTagNameNS(ODF_STYLE, 'style')] : []))) {
+    const tp = s.getElementsByTagNameNS(ODF_STYLE, 'text-properties')[0], weight = tp?.getAttributeNS(ODF_FO, 'font-weight'), slant = tp?.getAttributeNS(ODF_FO, 'font-style');
+    const name = s.getAttributeNS(ODF_STYLE, 'name') ?? '', from = s.getAttributeNS(ODF_STYLE, 'parent-style-name');
+    styles.set(name, { ...(weight ? { b: /bold|[6-9]00/.test(weight) } : {}), ...(slant ? { i: /italic|oblique/.test(slant) } : {}), ...(from ? { from } : {}) });
   }
-  const inline = (n: Node): string => {
-    if (n.nodeType === 3) return esc(n.nodeValue ?? '');
+  const lookOf = (e: Element, round: Bi): Bi => {
+    let b: boolean | undefined, i: boolean | undefined, name: string | null | undefined = e.getAttributeNS(ODF_TEXT, 'style-name');
+    for (let k = 0; name && k < 20; k++) { const s = styles.get(name); b ??= s?.b; i ??= s?.i; name = s?.from; }
+    return { b: b ?? round.b, i: i ?? round.i };
+  };
+  const inline = (n: Node, look: Bi): string => {
+    if (n.nodeType === 3) { const s = esc(n.nodeValue ?? ''); return s && `${look.b ? '<b>' : ''}${look.i ? '<i>' : ''}${s}${look.i ? '</i>' : ''}${look.b ? '</b>' : ''}`; }
+    if (n.nodeType !== 1) return '';
     const e = n as Element, ln = e.localName;
-    if (ln === 's') return '&nbsp;'.repeat(Number(e.getAttributeNS(ODF_TEXT, 'c') ?? 1));
+    if (ln === 's') return '&nbsp;'.repeat(Math.min(1000, Math.max(1, Math.floor(Number(e.getAttributeNS(ODF_TEXT, 'c') || 1)) || 1)));
     if (ln === 'tab') return '&emsp;';
     if (ln === 'line-break') return '<br>';
-    const inner = [...e.childNodes].map(inline).join('');
-    if (ln === 'span') { const s = styles.get(e.getAttributeNS(ODF_TEXT, 'style-name') ?? ''); return s ? `${s.b ? '<b>' : ''}${s.i ? '<i>' : ''}${inner}${s.i ? '</i>' : ''}${s.b ? '</b>' : ''}` : inner; }
+    if (ln === 'note') { left.notes = (left.notes ?? 0) + 1; return ''; }
+    if (ln === 'annotation') return '';
+    if (ln === 'image') left.pictures = (left.pictures ?? 0) + 1;
+    const own = ln === 'span' ? lookOf(e, look) : look, inner = [...e.childNodes].map(x => inline(x, own)).join('');
     if (ln === 'a') return `<a href="${esc(e.getAttributeNS('http://www.w3.org/1999/xlink', 'href') ?? '')}">${inner}</a>`;
-    if (ln === 'note') return '';
     return inner;
   };
   const block = (e: Element): string => {
-    const ln = e.localName;
-    if (ln === 'h') { const lv = Math.min(6, Math.max(1, Number(e.getAttributeNS(ODF_TEXT, 'outline-level') ?? 1))); return `<h${lv}>${[...e.childNodes].map(inline).join('')}</h${lv}>`; }
-    if (ln === 'p') return `<p>${[...e.childNodes].map(inline).join('') || '<br>'}</p>`;
+    const ln = e.localName, all = (round: Bi) => [...e.childNodes].map(x => inline(x, lookOf(e, round))).join('');
+    if (ln === 'h') { const lv = Math.min(6, Math.max(1, Number(e.getAttributeNS(ODF_TEXT, 'outline-level') ?? 1))); return `<h${lv}>${[...e.childNodes].map(x => inline(x, { i: lookOf(e, {}).i })).join('')}</h${lv}>`; }
+    if (ln === 'p') return `<p>${all({}) || '<br>'}</p>`;
     if (ln === 'list') return `<ul>${[...e.children].filter(x => x.localName === 'list-item').map(li => `<li>${[...li.children].map(block).join('').replace(/^<p>|<\/p>$/g, '')}</li>`).join('')}</ul>`;
-    if (ln === 'table') return `<table border="1" style="border-collapse:collapse">${[...e.getElementsByTagNameNS(ODF_TABLE, 'table-row')].map(r => `<tr>${[...r.children].filter(x => x.localName === 'table-cell').map(c => `<td>${[...c.children].map(block).join('')}</td>`).join('')}</tr>`).join('')}</table>`;
+    if (ln === 'table') return `<table border="1" style="border-collapse:collapse">${rowsOf(e).map(r => `<tr>${[...r.children].filter(x => x.localName === 'table-cell').map(c => `<td>${[...c.children].map(block).join('')}</td>`).join('')}</tr>`).join('')}</table>`;
     if (ln === 'section' || ln === 'text') return [...e.children].map(block).join('');
     return '';
   };
@@ -117,10 +150,10 @@ export async function odtToHtml(bytes: Uint8Array): Promise<string> {
 }
 /** OpenDocument spreadsheet: each sheet's cells as rows (repeated rows and columns spread out, up to a limit). */
 export async function odsToRows(bytes: Uint8Array): Promise<{ name: string; rows: string[][] }[]> {
-  const doc = await contentXml(bytes);
+  const { doc } = await parts(bytes);
   return [...doc.getElementsByTagNameNS(ODF_TABLE, 'table')].slice(0, 50).map(tb => {
     const rows: string[][] = [];
-    for (const r of [...tb.getElementsByTagNameNS(ODF_TABLE, 'table-row')]) {
+    for (const r of rowsOf(tb)) {
       const row: string[] = [];
       for (const c of [...r.children].filter(x => x.localName === 'table-cell' || x.localName === 'covered-table-cell')) {
         const rep = Math.min(Number(c.getAttributeNS(ODF_TABLE, 'number-columns-repeated') ?? 1), 1000);

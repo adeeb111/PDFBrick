@@ -100,10 +100,10 @@ function toUnicode(src: string): Map<number, number> {
   const out = new Map<number, number>(), hex = (h: string) => parseInt(h, 16), len = (h: string) => [...String.fromCharCode(...(h.slice(0, 400).match(/.{1,4}/g) ?? []).map(hex))].length;
   /* (a font has at most 65,536 codes: a table that goes on past them many times over is made to hang) */
   let left = 400_000;
-  for (const block of src.matchAll(/beginbfchar([\s\S]*?)endbfchar/g)) for (const m of block[1].matchAll(/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]*)>/g)) out.set(hex(m[1]), len(m[2]));
+  for (const block of src.matchAll(/beginbfchar([\s\S]*?)endbfchar/g)) for (const m of block[1].matchAll(/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]*)>/g)) { if (left-- <= 0) return out; out.set(hex(m[1]), len(m[2])); }
   for (const block of src.matchAll(/beginbfrange([\s\S]*?)endbfrange/g)) for (const m of block[1].matchAll(/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>\s*(<[0-9a-fA-F]*>|\[[^\]]*\])/g)) {
     const a = hex(m[1]), b = hex(m[2]);
-    if (m[3].startsWith('[')) [...m[3].matchAll(/<([0-9a-fA-F]*)>/g)].forEach((d, k) => out.set(a + k, len(d[1])));
+    if (m[3].startsWith('[')) { let k = 0; for (const d of m[3].matchAll(/<([0-9a-fA-F]*)>/g)) { if (left-- <= 0) return out; out.set(a + k++, len(d[1])); } }
     else { const l = len(m[3].slice(1, -1)); for (let c = a; c <= b && c - a < 65536 && left-- > 0; c++) out.set(c, l); }
   }
   return out;
@@ -247,7 +247,9 @@ const joinedOnly = (t?: string) => (t && /[\u0590-\u0DFF\u0E00-\u0EFF]/.test(t) 
 type Cov = { version: number; glyphs?: Lz<number>; rangeRecords?: Lz<{ start: number; end: number }> };
 /* (fontkit reads a table's arrays lazily) */
 const arr = <T>(x: T[] | { toArray(): T[] } | undefined): T[] => !x ? [] : Array.isArray(x) ? x : x.toArray();
-const covered = (c: Cov | undefined): number[] => !c ? [] : c.version === 1 ? arr(c.glyphs) : arr(c.rangeRecords).flatMap(r => Array.from({ length: r.end - r.start + 1 }, (_, k) => r.start + k));
+const covered = (c: Cov | undefined): number[] => !c ? [] : c.version === 1 ? arr(c.glyphs) : spread(arr(c.rangeRecords));
+/* (a font has at most 65,536 glyphs: ranges that come to more were made to hang) */
+function spread(rs: { start: number; end: number }[]): number[] { const out: number[] = []; for (const r of rs) for (let g = r.start; g <= r.end && out.length < 65536; g++) out.push(g); return out; }
 type Sub = { substFormat?: number; coverage?: Cov; deltaGlyphID?: number; substitute?: Lz<number>; sequences?: Lz<Lz<number>>; alternateSet?: Lz<Lz<number>>; ligatureSets?: Lz<Lz<{ glyph: number; components: Lz<number> }>>; lookupType?: number; extension?: Sub };
 type Lookup = { lookupType: number; subTables: Lz<Sub> };
 type Fk = { characterSet: number[]; glyphForCodePoint(c: number): { id: number }; getGlyph(g: number): { name?: string }; numGlyphs: number; GSUB?: { lookupList?: Lookup[] | { toArray(): Lookup[] } } };
@@ -388,10 +390,11 @@ export function lettersOfCodes(f: FontInfo, own: Fetch = ownFonts): Promise<Map<
     if (f.program) {
       try {
         const m = lettersOfFont(f.program);
-        for (const code of f.widths.keys()) { const s = m.get(f.gidOf(code)); if (s) out.set(code, s); }
+        /* (a font that gives no widths, every letter being as wide: all the codes it can have) */
+        for (const code of f.widths.size ? f.widths.keys() : Array.from({ length: 65536 }, (_, k) => k)) { const s = m.get(f.gidOf(code)); if (s) out.set(code, s); }
       } catch { /* a program fontkit cannot read */ }
       /* (all named: done; else PDFBrick's copy of the font names the rest, as an XeLaTeX subset's ligatures) */
-      if (out.size >= f.widths.size) return out;
+      if (out.size && out.size >= f.widths.size) return out;
     }
     const file = OWNS.find(([re]) => re.test(f.name))?.[1];
     const bytes = file ? await own(file) : null;

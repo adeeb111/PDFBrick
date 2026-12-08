@@ -100,7 +100,7 @@ export function deckFromHtml(html: string, size = { w: 960, h: 540 }): DPage[] {
   }
   const id = (p: string) => `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
   const empty = () => ({ boxes: [], texts: [], notes: [], links: [], ink: [], tables: [], pics: [], covers: [] });
-  return slides.slice(0, 2000).map((sl, i) => ({ ...empty(), frames: [
+  return slides.map((sl, i) => ({ ...empty(), frames: [
     /* (the first slide is a title slide, its title in the middle, unless it has text of its own under it) */
     { id: id('TF:'), x: 60, y: i || sl.body ? 40 : size.h * 0.36, w: size.w - 120, h: 50, ph: 'title', html: `<p data-style="title" style="font-size:${i ? 34 : 44}px;line-height:1.1;margin:0;${i || sl.body ? '' : 'text-align:center;'}color:#16181D">${esc(sl.title)}</p>` },
     ...(sl.body ? [{ id: id('TF:'), x: 60, y: 120, w: size.w - 120, h: 360, ph: 'body', html: `<div style="font-size:20px;line-height:1.35;color:#16181D">${sl.body}</div>` }] : []),

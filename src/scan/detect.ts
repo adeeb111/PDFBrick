@@ -134,7 +134,7 @@ export function findItems(img: ImageBitmap): Pt[][] {
   if (items.length < 2) return [];
   const pad = -1; /* just inside each item's edge, for the same reason */
   return items.sort((a, b) => (Math.abs(a.y0 - b.y0) < h * 0.08 ? a.x0 - b.x0 : a.y0 - b.y0)).map(r => {
-    const x0 = Math.max(0, r.x0 - pad) * k, y0 = Math.max(0, r.y0 - pad) * k, x1 = Math.min(w - 1, r.x1 + pad) * k, y1 = Math.min(h - 1, r.y1 + pad) * k;
+    const x0 = Math.max(0, r.x0 - pad) * k, y0 = Math.max(0, r.y0 - pad) * k, x1 = Math.min(w, r.x1 + 1 + pad) * k, y1 = Math.min(h, r.y1 + 1 + pad) * k;
     return [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
   });
 }

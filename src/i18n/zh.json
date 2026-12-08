@@ -8354,5 +8354,13 @@
   "The result is not a number that can be written.": "结果不是可以写出的数字。",
   "This document was certified with no changes allowed after it, so adding a signature would break that. Ask its author for a version that can be signed": "此文档经认证后不允许任何更改,添加签名会破坏认证。请向作者索取可签名的版本",
   "Print Studio is opening…": "打印工作室正在打开…",
-  "The screenshot could not be taken: {reason}": "无法截屏:{reason}"
+  "The screenshot could not be taken: {reason}": "无法截屏:{reason}",
+  "{n} page that could not be read|{n} pages that could not be read": {
+    "other": "{n} 页无法读取|{n} 页无法读取"
+  },
+  "Tables (their text came in)": "表格（其文字已导入）",
+  "Fonts, sizes and colours": "字体、字号和颜色",
+  "Formulas (their results came in), formatting and charts": "公式（其结果已导入）、格式和图表",
+  "the picture is too large ({w} × {h} pixels)": "图片太大（{w} × {h} 像素）",
+  "read \"{text}\" as {value}: one of its brackets is missing": "将“{text}”读作 {value}：缺少一个括号"
 }
