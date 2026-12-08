@@ -56,6 +56,23 @@ describe('pdfbrick run FLOW.brickflow', () => {
     expect((await fs.readdir(join(IN, 'Done'))).sort()).toEqual(['a.md', 'b.csv']);
     expect(out.join('\n')).toMatch(/wrote .*Pack\.html/);
   });
+  it('files of a run that was ended are said, and run at once when it is sure; those of a live run are only said', async () => {
+    const { runBricksCli } = await import('../src/bricks/cli'), IN = join(root, 'Scans'), was = join(IN, 'Processing', 'run-a-b');
+    const go = async () => { const said: string[] = [], say = (s: string) => said.push(s); await runBricksCli({ flags: [], paths: [IN], withs: ['Pack.brickflow'] }, async () => new TextEncoder().encode(FLOW), say, say); return said.join('\n'); };
+    await fs.mkdir(was, { recursive: true });
+    await fs.writeFile(join(was, 'a.md'), '# A'); await fs.writeFile(join(was, '.alive'), `${Date.now()}|1`); await fs.writeFile(join(was, '.out'), join(IN, 'Results'));
+    const live = await go();
+    expect(live).toContain('0 files done'); expect(live).toContain('1 file in Processing: another run has it');
+    /* the minute it waits goes by at once */
+    let later = 200_000; const now = Date.now.bind(Date), timer = globalThis.setTimeout;
+    vi.spyOn(Date, 'now').mockImplementation(() => now() + later);
+    vi.spyOn(globalThis, 'setTimeout').mockImplementation(((f: () => void, ms?: number) => { if ((ms ?? 0) > 50_000) { later += ms!; return timer(f, 0); } return timer(f, ms); }) as never);
+    try {
+      const ended = await go();
+      expect(ended).toContain('making sure for a minute'); expect(ended).toContain('1 file done');
+      expect(await fs.readdir(join(IN, 'Done'))).toEqual(['a.md']);
+    } finally { vi.restoreAllMocks(); }
+  });
   it('--dry-run moves and writes nothing, and shows marks with bars', async () => {
     const IN = join(root, 'Scans');
     await fs.mkdir(IN);
