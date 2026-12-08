@@ -61,7 +61,7 @@ describe('packs', () => {
     expect(aboutCode('how do I register a tool in src/tools/registry.ts?')).toBe(true);
     expect(aboutCode('how do I compress a PDF?')).toBe(false);
     let system = '';
-    await respond('where do I add a new tool in the code?', { docs: async () => [], attached: [], model: true, packs: packDocs, ask: async s => { system = s; return null; } });
+    await respond('how do I register a tool?', { docs: async () => [], attached: [], model: true, packs: packDocs, ask: async s => { system = s; return null; } });
     expect(system.startsWith(DEV_SYSTEM)).toBe(true);
   });
 

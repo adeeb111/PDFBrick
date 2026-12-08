@@ -34,7 +34,7 @@ describe('finding passages', () => {
 
   it('keeps the meaning words and drops the asking ones', () => {
     expect(terms('What did we pay Acme in March?')).toEqual(['pay', 'acme', 'march']);
-    expect(terms('Invoices invoicing')).toEqual(['invoice', 'invoic']);
+    expect(terms('Invoices invoicing')).toEqual(['invoic', 'invoic']);
   });
 });
 
@@ -94,8 +94,8 @@ describe('what a message is', () => {
   ] as const)('%s → %s', (text, steps, want) => expect(intent(text, steps)).toBe(want));
 
   it('names the files a request is about', () => {
-    expect(subjectOf('put all March invoices in one sheet', new Set(['sheet']))).toBe('march invoice');
-    expect(filesAbout(DOCS, 'march invoice').map(d => d.name)).toEqual(['Acme-INV-2231.pdf', 'Acme-INV-2264.pdf']);
+    expect(subjectOf('put all March invoices in one sheet', new Set(['sheet']))).toBe('march invoic');
+    expect(filesAbout(DOCS, 'march invoic').map(d => d.name)).toEqual(['Acme-INV-2231.pdf', 'Acme-INV-2264.pdf']);
   });
 });
 

@@ -3357,3 +3357,12 @@ body.asking .readbar .rsearch { min-width: 0; flex: 0 1 200px; }
 .chathit mark { background: color-mix(in srgb, var(--text) 14%, transparent); color: inherit; border-radius: 3px; padding: 0 1px; }
 .memlearn { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--line); cursor: pointer; }
 .memlearn input { margin-top: 3px; } .memlearn span { display: flex; flex-direction: column; } .memlearn small { color: var(--muted); font-size: 12px; }
+/* how a reply was worked out: one quiet line, opened with a click */
+.chatwhy { margin: -2px 0 6px; font-size: 12px; color: var(--muted); }
+.chatwhy summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 4px; border-radius: 6px; }
+.chatwhy summary::-webkit-details-marker { display: none; }
+.chatwhy summary::before { content: ''; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); transition: transform 160ms cubic-bezier(.23, 1, .32, 1); margin-inline-end: 2px; }
+.chatwhy[open] summary::before { transform: rotate(45deg); }
+@media (prefers-reduced-motion: reduce) { .chatwhy summary::before { transition: none; } }
+.chatwhy ol { margin: 6px 0 2px; padding-inline-start: 18px; display: flex; flex-direction: column; gap: 3px; border-inline-start: 1px solid var(--line); }
+.chatcaveat { display: block; margin-top: 8px; font-size: 11px; color: var(--muted); }

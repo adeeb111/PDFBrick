@@ -7,21 +7,24 @@ import { alike, type Meaning } from './meaning';
 import { Capped, RAM_BUDGET } from './memory';
 import { datesIn } from './when';
 
-export interface Doc { path: string; name: string; modified?: number; /** how much more this entry counts (an everyday command over a rare one) */ boost?: number; units: { where: string; page?: number; text: string }[] }
-export interface Passage { path: string; name: string; where: string; page?: number; text: string; score: number; covered: number; /** how near in meaning (0 to 1), with the meaning model */ near?: number }
+export interface Doc { path: string; name: string; modified?: number; /** how much more this entry counts (an everyday command over a rare one) */ boost?: number; /** answers only when it has every word of the question (the built-in packs: general text that would fit too much) */ strict?: boolean; units: { where: string; page?: number; text: string }[] }
+export interface Passage { path: string; name: string; where: string; page?: number; text: string; score: number; covered: number; /** the share of the question's weight it holds: its rare words count most (0 to 1) */ sure?: number; /** every word of the question is in it, or its source answers only then */ all?: boolean; strict?: boolean; /** the rarest word it shares with the question, 0 to 1 */ rare?: number; hits?: number; /** words matched as written, not by a spelling guess */ exact?: number; /** the question names it: a word of its title is in the question */ named?: boolean; /** how near in meaning (0 to 1), with the meaning model */ near?: number }
 
 /** Words that ask, point or join: they say nothing about what to look for. */
 const QUIET = new Set(('a an and are as at be been but by can could did do does for from had has have how i if in into is it its me my ' +
   'of on or our please show tell than that the their them there these they this those to us was we were what when where which who whom ' +
   'whose why will with would you your about any all find get give list much many say says said need want know let lets one ones some ' +
-  'pdfbrick file files document documents page pages').split(' '));
+  'pdfbrick file files document documents page pages much many lot lots so too very just really also any there here its im get got cant dont doesnt isnt please ok okay hi hey thanks thank i\'m it\'s').split(' '));
 
 /** The words of a text that carry meaning, plain and lower case ("Invoices," → "invoice"). Numbers stay as written. */
 export function terms(text: string): string[] {
   const out: string[] = [];
-  for (const m of text.toLowerCase().matchAll(/[\p{L}\p{N}][\p{L}\p{N}'’.-]*/gu)) {
-    const w = m[0].replace(/['’.-]+$/, '').replace(/['’]s$/, '');
-    if (!w || QUIET.has(w)) continue;
+  /* PDF/A, PDF/X and PDF/UA are names of their own, not "pdf" and a letter */
+  for (const m of text.toLowerCase().replace(/\bpdf\s?\/\s?(a|x|ua|e|vt)\b/g, 'pdf$1').matchAll(/[\p{L}\p{N}][\p{L}\p{N}'’.-]*/gu)) {
+    let w = m[0].replace(/['’.-]+$/, '').replace(/['’]s$/, '');
+    /* "Wi-Fi" is "wifi", "e-mail" is "email" (a number such as 2026-03-04 keeps its dashes) */
+    if (/^\p{L}[\p{L}-]*-\p{L}+$/u.test(w) && w.length <= 12) w = w.replace(/-/g, '');
+    if (!w || QUIET.has(w) || w.length > 40) continue;
     out.push(/^\d/.test(w) ? w.replace(/[,]/g, '') : stem(w));
   }
   return out;
@@ -29,7 +32,9 @@ export function terms(text: string): string[] {
 /** A word without its ending, so "invoices", "invoiced" and "invoicing" are found as one. */
 export function stem(w: string): string {
   if (w.length <= 4 || /\d/.test(w)) return w;
-  return w.replace(/(?:ies)$/, 'y').replace(/(?:sses)$/, 'ss').replace(/(?:ing|ed)$/, '').replace(/([^s])s$/, '$1');
+  /* expire, expires, expired → expir: a final e goes too, so every form is one word */
+  const r = w.replace(/(?:ies)$/, 'y').replace(/(?:sses)$/, 'ss').replace(/(?:ing|ed)$/, '').replace(/([^s])s$/, '$1');
+  return r.length > 5 ? r.replace(/e$/, '') : r;
 }
 
 interface Chunk { d: Doc; where: string; page?: number; text: string; tf: Map<string, number>; len: number }
@@ -82,33 +87,42 @@ export function retrieve(docs: Doc[], question: string, k = 6, m?: Meaning | nul
   const df = new Map<string, number>();
   for (const c of all) for (const w of c.tf.keys()) df.set(w, (df.get(w) ?? 0) + 1);
   const qs = [...new Set(terms(question))], fixed: [string, string][] = [];
-  const groups = qs.map(q => { const g = match(q, df); if (g.length && g[0] !== q) fixed.push([q, g[0]]); return [...g, ...(SAME[g[0] ?? q] ?? []).filter(w => df.has(w))]; }).filter(g => g.length);
+  /* a synonym is a word's beginning ("terminat" is terminate, terminates, termination): the words the files have */
+  const vocab = [...df.keys()];
+  const each = qs.map(q => { const g = match(q, df); if (g.length && g[0] !== q) fixed.push([q, g[0]]); const syn = SAME[q] ?? SAME[g[0] ?? ''] ?? SAME[Object.keys(SAME).find(k => k.length >= 5 && q.length >= 5 && q.slice(0, 5) === k.slice(0, 5)) ?? ''] ?? [];
+    return [...g, ...syn.flatMap(x => vocab.filter(w => w.startsWith(x)).slice(0, 6))]; });
+  const groups = each.filter(g => g.length);
   const N = all.length || 1, avg = all.reduce((n, c) => n + c.len, 0) / N;
   const idf = (w: string) => Math.log(1 + (N - (df.get(w) ?? 0) + 0.5) / ((df.get(w) ?? 0) + 0.5));
+  /* each word of the question weighs what it is worth: a rare word much, a common one little; a word no file has at
+     all weighs half (it may be a way of asking, not what is asked about) */
+  const maxIdf = Math.log(1 + (N + 0.5) / 0.5);
+  const total = each.reduce((n, g) => n + (g.length ? Math.max(...g.map(idf)) : maxIdf * 0.5), 0) || 1;
   const scored: (Passage & { c: Chunk })[] = [];
   /* meaning: every piece is compared with the question (pieces are remembered while the app is open) */
   const qv = m ? m.embed(question) : null;
   for (const c of all) {
-    let score = 0, hit = 0;
+    let score = 0, hit = 0, held = 0, rare = 0, exact = 0;
     for (const g of groups) {
-      let best = 0;
-      for (const w of g) { const f = c.tf.get(w) ?? 0; if (!f) continue; best = Math.max(best, idf(w) * (f * 2.2) / (f + 1.2 * (0.25 + 0.75 * c.len / avg))); }
-      if (best) { score += best; hit++; }
+      let best = 0, bestW = '';
+      for (const w of g) { const f = c.tf.get(w) ?? 0; if (!f) continue; const v = idf(w) * (f * 2.2) / (f + 1.2 * (0.25 + 0.75 * c.len / avg)); if (v > best) { best = v; bestW = w; } }
+      /* a word matched only by a spelling guess counts half towards how sure the answer is */
+      if (best) { score += best; hit++; const guessed = !qs.includes(bestW) && fixed.some(f => f[1] === bestW); held += Math.max(...g.map(idf)) * (guessed ? 0.9 : 1); if (!guessed) exact++; rare = Math.max(rare, idf(bestW) / maxIdf); }
     }
-    const near = qv && m && c.where !== 'File name' && all.length <= MEANING_MOST ? alike(qv, vecOf(m, c)) : undefined;
+    const near = qv && m && c.where !== 'File name' && !c.d.path.startsWith('pack:linux:') && all.length <= MEANING_MOST ? alikeQ(qv, vecOf(m, c)) : undefined;
     if (!hit && !(near !== undefined && near >= NEAR_LOW)) continue;
     /* a question that names the file or command ("tar", "Acme") favours it; so does an entry's own weight */
     if (score) score *= (c.d.boost ?? 1) * (nameOf(c.d).some(w => qs.includes(w)) ? 1.6 : 1);
-    scored.push({ c, path: c.d.path, name: c.d.name, where: c.where, page: c.page, text: c.text, score, covered: qs.length ? hit / qs.length : 0, near });
+    scored.push({ c, path: c.d.path, name: c.d.name, where: c.where, page: c.page, text: c.text, score, covered: qs.length ? hit / qs.length : 0, sure: Math.min(1, held / total), all: hit === qs.length, strict: !!c.d.strict, rare, hits: hit, exact, named: nameOf(c.d).some(w => qs.includes(w)), near });
   }
   if (qv) {
     /* words and meaning together: each passage's place in both lists, added (reciprocal rank fusion) */
-    const byWords = [...scored].sort((a, b) => b.covered - a.covered || b.score - a.score), byMeaning = [...scored].sort((a, b) => (b.near ?? 0) - (a.near ?? 0));
+    const byWords = [...scored].sort((a, b) => (b.sure ?? 0) - (a.sure ?? 0) || b.score - a.score), byMeaning = [...scored].sort((a, b) => (b.near ?? 0) - (a.near ?? 0));
     const fused = new Map<Passage, number>();
     byWords.forEach((p, i) => fused.set(p, (p.score ? 1 / (60 + i) : 0)));
     byMeaning.forEach((p, i) => fused.set(p, fused.get(p)! + ((p.near ?? 0) >= NEAR_LOW ? 1 / (60 + i) : 0)));
     scored.sort((a, b) => fused.get(b)! - fused.get(a)!);
-  } else scored.sort((a, b) => b.covered - a.covered || b.score - a.score);
+  } else scored.sort((a, b) => Math.round((b.sure ?? 0) * 10) - Math.round((a.sure ?? 0) * 10) || b.score - a.score);
   /* at most two passages from one file, so one long file does not crowd out the rest */
   const per = new Map<string, number>(), out: Passage[] = [];
   for (const { c: _c, ...p } of scored) { const n = per.get(p.path) ?? 0; if (n >= 2) continue; per.set(p.path, n + 1); out.push(p); if (out.length >= k) break; }
@@ -121,24 +135,48 @@ function nameOf(d: Doc): string[] { let n = names.get(d); if (!n) { n = terms(d.
 /** Passages this near in meaning are worth showing; this near, they are taken as the answer. */
 export const NEAR_LOW = 0.45, NEAR_SURE = 0.6;
 /** Past this many pieces, meaning is not worked out on every question (words only). */
-const MEANING_MOST = 80_000;
-const vecs = new Capped<Float32Array>(RAM_BUDGET.meaning, v => v.byteLength + 96);
+const MEANING_MOST = 150_000;
+/* meaning numbers kept as whole numbers from -127 to 127: a quarter of the memory, and as good for comparing */
+const vecs = new Capped<Int8Array>(RAM_BUDGET.meaning, v => v.byteLength + 96);
 /** Working memory in use, in bytes. */
 export const ramUsed = () => ({ pieces: chunked.bytes, meaning: vecs.bytes });
 export function freeRam() { chunked.clear(); vecs.clear(); }
-function vecOf(m: Meaning, c: Chunk): Float32Array {
+function vecOf(m: Meaning, c: Chunk): Int8Array {
   const key = `${c.d.path}\u0000${c.where}\u0000${c.text.length}\u0000${c.text.slice(0, 40)}`;
   let v = vecs.get(key);
-  if (!v) { v = m.embed(c.text); vecs.set(key, v); }
+  if (!v) { const f = m.embed(c.text); v = new Int8Array(f.length); for (let k = 0; k < f.length; k++) v[k] = Math.round(f[k] * 127); vecs.set(key, v); }
   return v;
+}
+const alikeQ = (q: Float32Array, v: Int8Array) => { let s = 0; for (let k = 0; k < q.length; k++) s += q[k] * v[k]; return s / 127; };
+/** Works out the meaning of every piece ahead of the first question, a few hundred at a time so the window stays
+ *  responsive (the Linux pack is searched by words only). */
+export async function warmMeaning(docs: Doc[], m: Meaning) {
+  let n = 0;
+  for (const d of docs) {
+    if (d.path.startsWith('pack:linux:')) continue;
+    for (const c of chunks(d)) { if (c.where !== 'File name') vecOf(m, c); if (++n % 400 === 0) await new Promise(r => setTimeout(r, 0)); }
+  }
 }
 
 /** True when the passages hold enough of the question to answer from. */
-export const enough = (ps: Passage[]) => !!ps.length && ps[0].where !== 'File name' && (ps[0].covered >= 0.5 || (ps[0].near ?? 0) >= NEAR_SURE);
+/** A passage that answers: enough of the question's weight, more than one shared word unless that word is rare, and
+ *  every word when it is from a built-in pack. A file's name alone is never an answer. */
+export function answers(p: Passage): boolean {
+  if (p.where === 'File name') return false;
+  if ((p.near ?? 0) >= NEAR_SURE) return true;
+  const enoughWords = p.covered >= 0.5 && (p.sure ?? 1) >= SURE;
+  const notOneCommonWord = (p.hits ?? 2) >= 2 || (p.rare ?? 1) >= 0.6;
+  /* a built-in guide answers with every word of the question, and with more than one unless its title has it */
+  const guideFits = !p.strict || (!!p.all && ((p.hits ?? 0) >= 2 || !!p.named));
+  return enoughWords && notOneCommonWord && (p.exact ?? 1) >= 1 && guideFits;
+}
+export const enough = (ps: Passage[]) => ps.some(answers);
+/** How much of the question's weight the best passage must hold to be an answer: less, and it is "not found". */
+export const SURE = 0.55;
 
 /** Words that ask the same thing in other words ("when does it end" finds "terminates"). Stems, as terms() makes them. */
 const SAME: Record<string, string[]> = {
-  end: ['terminat', 'expir', 'expiry', 'until'], start: ['commenc', 'begin', 'effective'], pay: ['paid', 'payment', 'amount', 'total'], paid: ['pay', 'payment', 'amount', 'total'],
+  end: ['terminat', 'expir', 'until'], expire: ['terminat', 'end', 'until', 'expiry'], terminate: ['expir', 'end'], finish: ['end', 'complet'], over: ['end', 'terminat'], start: ['commenc', 'begin', 'effective'], pay: ['paid', 'payment', 'amount', 'total'], paid: ['pay', 'payment', 'amount', 'total'],
   cost: ['price', 'amount', 'total', 'fee'], price: ['cost', 'amount', 'fee'], due: ['payable', 'deadline'], cancel: ['terminat'], salary: ['pay', 'wage', 'compensation'],
   vacation: ['leave', 'holiday', 'pto'], leave: ['vacation', 'holiday'], boss: ['manager', 'supervisor'], address: ['street', 'location'], phone: ['telephone', 'mobile', 'tel'],
 };
@@ -187,7 +225,8 @@ export function quoteAnswer(question: string, ps: Passage[], m?: Meaning | null)
   const fixed = (ps as Passage[] & { fixed?: [string, string][] }).fixed ?? [];
   if (!enough(ps)) return { found: false, text: '', cites: [], from: 'none', fixed };
   const qs = new Set(terms(question).map(q => fixed.find(f => f[0] === q)?.[1] ?? q));
-  const good = ps.filter(p => p.where !== 'File name' && (p.covered >= Math.max(0.5, ps[0].covered - 0.25) || (p.near ?? 0) >= NEAR_SURE)).slice(0, 3);
+  const ok = ps.filter(answers), top = ok[0];
+  const good = ok.filter(p => (p.sure ?? 1) >= (top.sure ?? 1) - 0.25 || (p.near ?? 0) >= NEAR_SURE).slice(0, 3);
   const asksWhen = /\b(when|date|deadline|until|expire|end)\b/i.test(question), asksMuch = /\b(how much|how many|total|amount|cost|price)\b/i.test(question);
   const lines = good.map(p => {
     const qv = m?.embed(question);
@@ -222,7 +261,8 @@ If the passages do not hold the answer, reply {"found":false,"answer":"","cites"
  *  is, with a note. */
 export async function answer(question: string, ps: Passage[], ask?: (system: string, user: string, schema: object) => Promise<string | null>, m?: Meaning | null, role?: string): Promise<Answer> {
   const quoted = quoteAnswer(question, ps, m);
-  if (!ask || !ps.length) return quoted;
+  /* the model writes only what the files hold: when they do not hold enough, it is not asked (it would guess) */
+  if (!ask || !ps.length || !quoted.found) return quoted;
   const user = `${ps.map((p, i) => `[${i + 1}] (${p.name}, ${p.where}) ${p.text}`).join('\n')}\n\nQuestion: ${question}`;
   const raw = await ask(role ? `${role}\n\n${SYSTEM}` : SYSTEM, user, ANSWER_SCHEMA).catch(() => null);
   if (!raw) return quoted;
@@ -246,10 +286,15 @@ export function intent(text: string, hasSteps: boolean): Intent {
   if (/^(hi|hello|hey|salam|thanks|thank you|thx|ok|okay|good (morning|evening|afternoon))\b[!. ]*$/.test(s)) return 'hello';
   if (/^(help|what can you do|how do (i|you) use|how does this work)\b/.test(s)) return 'help';
   if (/^(find|show me|open|where is|where are|look for|search for|locate|which files?)\b/.test(s) && !hasSteps) return 'find';
-  const question = /\?\s*$/.test(s) || /^(what|when|who|whom|whose|which|why|how|is|are|was|were|did|do|does|has|have|had|can|could|should|will|would|tell me|summari[sz]e|explain)\b/.test(s);
-  if (hasSteps && !/^(what|when|who|why|how much|how many|is|are|was|were|did|does)\b/.test(s)) return 'act';
-  return question ? 'ask' : hasSteps ? 'act' : 'ask';
+  const question = /\?\s*$/.test(s) || /^(what|when|where|who|whom|whose|which|why|how|is|are|was|were|did|do|does|has|have|had|should|will|would|tell me|summari[sz]e|explain)\b/.test(s);
+  /* asking for it to be done ("can you combine…", "please make…") is doing; asking about it is a question */
+  const request = /^(can|could|would|will) you\b|^please\b/.test(s);
+  /* doing needs a doing word: "wifi password" names a thing, "add a password" asks for one */
+  const verb = DOING_VERBS.test(s);
+  if (hasSteps && verb && (!question || request)) return 'act';
+  return question ? 'ask' : 'ask';
 }
+const DOING_VERBS = /\b(combine|merge|join|put|make|turn|convert|add|compress|shrink|reduce|rotate|remove|delete|strip|clean|stamp|watermark|number|protect|lock|encrypt|password-protect|ocr|split|keep|reverse|flatten|sign|fit|resize|archive|bundle|stitch|compile|collect|change|export|save|create|build|mark|darken|fix)\b/;
 
 /** The part of a request that names which files ("put all March invoices in one sheet" → "march invoices"): what is
  *  left once the doing words are taken out. */
