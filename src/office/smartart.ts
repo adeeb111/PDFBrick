@@ -2,7 +2,7 @@
 // written back into both, so PowerPoint shows them at once and keeps them when it draws the diagram again. Its layout
 // is PowerPoint's. The parts are changed as text: everything else in them stays as it was, byte for byte.
 const esc = (s: string) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]!));
-const un = (s: string) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(x?)([0-9a-f]+);/gi, (_w, h, n) => String.fromCodePoint(Math.min(0x10ffff, parseInt(n, h ? 16 : 10)))).replace(/&amp;/g, '&');
+const un = (s: string) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(x?)([0-9a-f]+);/gi, (_w, h, n) => String.fromCodePoint(Math.min(0x10ffff, parseInt(n, h ? 16 : 10) || 0xfffd))).replace(/&amp;/g, '&');
 const PARA = /<a:p>[\s\S]*?<\/a:p>|<a:p\/>|<a:p\s[^>]*>[\s\S]*?<\/a:p>/g;
 const attr = (tag: string, a: string) => new RegExp(`\\s${a}="([^"]*)"`).exec(tag)?.[1];
 

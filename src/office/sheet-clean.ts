@@ -86,7 +86,7 @@ export function changeText(s: Sheet, b: Box, how: TextChange, lang?: string): nu
     const k = key(r, c), whole = s.cells.get(k);
     if (!whole || isFormula(whole)) continue;
     /* (a ' at the start marks text and is not part of it) */
-    const mark = whole.startsWith("'") && how !== 'trim' ? "'" : '', raw = whole.slice(mark.length);
+    const mark = whole.startsWith("'") ? "'" : '', raw = whole.slice(mark.length);
     /* (Excel's TRIM: spaces only; the lines of a cell with several stay) */
     const out = how === 'trim' ? raw.split('\n').map(l => l.replace(/[ \t\u00a0]+/g, ' ').trim()).join('\n').trim()
       /* (ß stays ß in capitals, as Excel's UPPER keeps it: SS could not be made small again) */

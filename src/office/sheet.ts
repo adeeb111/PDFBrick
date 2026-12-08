@@ -775,7 +775,12 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     const box = (e.target as HTMLElement).closest<HTMLElement>('[data-chart]');
     if (!box || (e.target as HTMLElement).closest('button')) return;
     e.preventDefault();
-    if (forbids(sheet(), 'objects')) return;
+    if (forbids(sheet(), 'objects')) {
+      const x = e.clientX, y = e.clientY; box.setPointerCapture(e.pointerId);
+      box.onpointermove = ev => { if (Math.hypot(ev.clientX - x, ev.clientY - y) > 4) { box.onpointermove = null; toast(PROTECTED(), 'bad'); } };
+      box.onpointerup = box.onpointercancel = () => { box.onpointermove = null; };
+      return;
+    }
     const ch = sheet().charts!.find(x => x.id === box.dataset.chart)!, x0 = e.clientX, y0 = e.clientY, cx = ch.x, cy = ch.y, rtl = pageRtl();
     let moved = false;
     box.setPointerCapture(e.pointerId);

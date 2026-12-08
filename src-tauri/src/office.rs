@@ -22,17 +22,33 @@ fn kill_tree(child: &mut std::process::Child) {
     let _ = child.wait();
 }
 
+/// What went wrong, from what a converter said: its first line that says something. PowerShell puts the message first and
+/// where in the script after it ("At line:1", "+ ..."); LibreOffice may warn about Java before it.
+fn reason(said: &str) -> String {
+    let line = said.lines().map(str::trim).find(|l| !l.is_empty() && !l.starts_with('+') && !l.starts_with("At line:") && !l.starts_with("javaldx") && !l.to_ascii_lowercase().starts_with("warn"));
+    line.map_or_else(|| "the converter stopped with an error".to_string(), |l| l.chars().take(300).collect())
+}
+
 fn run_with_timeout(mut cmd: Command, secs: u64) -> Result<(), String> {
     #[cfg(windows)]
     cmd.creation_flags(0x0800_0000); /* CREATE_NO_WINDOW */
     let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
+    // what it says is read while it runs: a converter that says more than the pipe holds would wait for ever
+    let (tx, rx) = std::sync::mpsc::channel();
+    if let Some(mut s) = child.stderr.take() {
+        std::thread::spawn(move || {
+            use std::io::Read;
+            let (mut kept, mut buf) = (Vec::new(), [0u8; 8192]);
+            while let Ok(n) = s.read(&mut buf) { if n == 0 { break; } if kept.len() < 65_536 { kept.extend_from_slice(&buf[..n]); } }
+            let _ = tx.send(String::from_utf8_lossy(&kept).into_owned());
+        });
+    }
     let start = Instant::now();
     loop {
         if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
             if status.success() { return Ok(()); }
-            let mut err = String::new();
-            if let Some(mut s) = child.stderr.take() { use std::io::Read; let _ = s.read_to_string(&mut err); }
-            return Err(err.lines().last().unwrap_or("the converter stopped with an error").to_string());
+            // (a program it started can keep the pipe open: not waited for)
+            return Err(reason(&rx.recv_timeout(Duration::from_secs(2)).unwrap_or_default()));
         }
         if start.elapsed() > Duration::from_secs(secs) { kill_tree(&mut child); return Err("the conversion took too long and was stopped".into()); }
         std::thread::sleep(Duration::from_millis(200));
@@ -280,6 +296,21 @@ mod tests {
             assert!(PPT_UNLINK.contains(part), "{part}");
         }
         assert_eq!(PPT_UNLINK.matches('{').count(), PPT_UNLINK.matches('}').count());
+    }
+
+    #[test]
+    fn a_failed_conversion_says_why() {
+        assert_eq!(reason("\r\nThe file is damaged.\r\nAt line:1 char:5\r\n+ $p=$a.Open\r\n    + FullyQualifiedErrorId : X\r\n"), "The file is damaged.");
+        assert_eq!(reason("javaldx failed!\nWarning: no Java\nError: source file could not be loaded\n"), "Error: source file could not be loaded");
+        assert_eq!(reason(" \n"), "the converter stopped with an error");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_converter_that_says_a_lot_still_ends() {
+        let mut c = Command::new("powershell");
+        c.args(["-NoProfile", "-NonInteractive", "-Command", "[Console]::Error.WriteLine('first'); [Console]::Error.Write('x' * 300000); exit 3"]);
+        assert_eq!(run_with_timeout(c, 60), Err("first".into()));
     }
 
     #[test]

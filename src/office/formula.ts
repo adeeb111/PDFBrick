@@ -1995,11 +1995,11 @@ export function formatText(x: number, code: string, fill = false): string {
   let [is, ds = ''] = roundTo(x, decMax).toFixed(decMax).split('.');
   while (ds.length > decMin && ds.endsWith('0')) ds = ds.slice(0, -1);
   if (is === '0' && intMin === 0) is = '';
-  is = is.padStart(intMin, '0');
   /* (? holds a digit's place with a space; not in a fraction, # ?/?) */
-  const spaces = !bare.includes('/'), lead = spaces ? Math.max(0, (ip.match(/[0?]/g) ?? []).length - is.length) : 0;
+  const spaces = !bare.includes('/'), held = ip.replace(/[^0#?]/g, '');
+  if (spaces && held.includes('?')) { if (is === '0') is = ''; is = held.slice(0, Math.max(0, held.length - is.length)).replace(/#/g, '').replace(/\?/g, ' ') + is; }
+  else is = is.padStart(intMin, '0');
   if (ip.includes(',')) is = is.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  if (ip.includes('?')) is = ' '.repeat(lead) + is;
   if (spaces) { const places = dp.replace(/[^0#?]/g, ''); for (let k = ds.length; k < places.length && places[k] === '?'; k++) ds += ' '; }
   let out = is + (mant.includes('.') ? `.${ds}` : '');
   if (expo !== undefined) { const es = body.match(/E([+-])/)![1]; out += `E${e < 0 ? '-' : es === '+' ? '+' : ''}${String(Math.abs(e)).padStart(expo.length, '0')}`; }

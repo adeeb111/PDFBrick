@@ -117,8 +117,10 @@ export function themeHtml(html: string, th: DeckTheme): string {
 export function footerFrames(text: string, numbers: boolean, n: number, size: { w: number; h: number }, colour = '#5B6270', date?: { auto: boolean; text: string }): DFrame[] {
   const out: DFrame[] = [], y = size.h - 34, st = `font-size:12px;color:${colour};margin:0`;
   const esc = (s: string) => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]!));
-  if (text.trim()) out.push({ id: `FT:t${n}`, x: 36, y, w: size.w * 0.6, h: 18, html: `<p style="${st}">${esc(text.trim().slice(0, 200))}</p>`, lock: true });
-  if (date?.text.trim()) out.push({ id: `FT:d${n}`, x: size.w * 0.6 + 44, y, w: Math.max(60, size.w * 0.4 - 148), h: 18, html: `<p style="${st};text-align:center">${date.auto ? `<span data-field="datetime1">${esc(date.text)}</span>` : esc(date.text.trim().slice(0, 60))}</p>`, lock: true });
+  /* (on a narrow slide the date stays clear of the number, and the words of the date) */
+  const dx = Math.max(44, Math.min(size.w * 0.6 + 44, size.w - 96 - 8 - 60));
+  if (text.trim()) out.push({ id: `FT:t${n}`, x: 36, y, w: date?.text.trim() ? Math.max(20, dx - 44) : size.w * 0.6, h: 18, html: `<p style="${st}">${esc(text.trim().slice(0, 200))}</p>`, lock: true });
+  if (date?.text.trim()) out.push({ id: `FT:d${n}`, x: dx, y, w: Math.max(60, size.w * 0.4 - 148), h: 18, html: `<p style="${st};text-align:center">${date.auto ? `<span data-field="datetime1">${esc(date.text)}</span>` : esc(date.text.trim().slice(0, 60))}</p>`, lock: true });
   if (numbers) out.push({ id: `FT:n${n}`, x: size.w - 96, y, w: 60, h: 18, html: `<p style="${st};text-align:right"><span data-field="page">${n}</span></p>`, lock: true });
   return out;
 }

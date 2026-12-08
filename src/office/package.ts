@@ -415,7 +415,7 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
     for (const m of body.matchAll(/<!--PB([KX]):([\d-]+)-->[\s\S]*?<!--\/PB\1-->/g)) { const last = Number(m[2].split('-').pop()); if (last < i && last > best) { best = last; at = m.index! + m[0].length; } }
     if (at < 0) at = (/<w:body\b[^>]*>/.exec(body)?.index ?? 0) + (/<w:body\b[^>]*>/.exec(body)?.[0].length ?? 0);
     /* (two in a row keep their order) */
-    while (BETWEEN.test(body.slice(at, at + 40))) at += childrenOf(body.slice(at, at + 2000))[0].length;
+    for (let one; BETWEEN.test(body.slice(at, at + 40)) && (one = childrenOf(body.slice(at, at + 2000))[0]);) at += one.length;
     body = body.slice(0, at) + b + body.slice(at);
   });
   body = body.replace(/<!--PBK:([\d-]+)-->([\s\S]*?)<!--\/PBK-->/g, (_m, at: string, made: string) => blocksOf(oBlocks, at) ?? made);
