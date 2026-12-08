@@ -8594,5 +8594,15 @@
   "“{part}” is not a page or a range of pages: write them as 1-3, 5, last": "“{part}”不是页码或页码范围：请写成 1-3, 5, last",
   "▸ {name} is in the Add list, under My bricks.": "▸ {name} 已在添加列表的“我的积木”中。",
   "formulas that get something from the web or another program (their last values are used)": "从网络或其他程序获取内容的公式（使用其最后的值）",
-  "{n} min ago": "{n} 分钟前"
+  "{n} min ago": "{n} 分钟前",
+  "Delete a table or the database": "删除表或数据库",
+  "Delete…": "删除…",
+  "What to delete": "删除什么",
+  "The table {name} (Undo brings it back)": "表 {name}（可撤销）",
+  "The whole database {name}": "整个数据库 {name}",
+  "Delete the database {name}, with all its tables? This cannot be undone.": "删除数据库 {name} 及其所有表？此操作无法撤销。",
+  "{name} could not be deleted.": "无法删除 {name}。",
+  "Delete saved settings…": "删除已保存的设置…",
+  "Delete saved settings": "删除已保存的设置",
+  "You have not saved any settings yet.": "您还没有保存任何设置。"
 }

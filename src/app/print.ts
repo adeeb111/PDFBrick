@@ -244,7 +244,7 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
       </div>
     </div>
     <div class="row pfoot">
-      <select name="preset" aria-label="${esc(t('Saved settings'))}"><option value="">${t('Saved settings…')}</option>${presets().map(p => opt(p.name, p.name, false)).join('')}<option value="+">${t('Save these settings…')}</option></select>
+      <select name="preset" aria-label="${esc(t('Saved settings'))}"><option value="">${t('Saved settings…')}</option>${presets().map(p => opt(p.name, p.name, false)).join('')}<option value="+">${t('Save these settings…')}</option><option value="-">${t('Delete saved settings…')}</option></select>
       ${native ? `<button type="button" class="secondary press" data-queue>${t('Queue')}</button>` : ''}
       <span class="grow"></span>
       <button type="button" class="secondary press" data-save>${t('Save as PDF')}</button>
@@ -722,8 +722,15 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
     if (v === '+') {
       const name = await askText('Name for these settings', o.handling === 'scale' ? t('My settings') : (MODES().find(m => m[0] === o.handling)?.[1] ?? t('My settings')));
       if (!name) return;
-      try { P.savePreset(name, o, native ? o.printer : undefined); presetSel.querySelector('option[value="+"]')!.insertAdjacentHTML('beforebegin', opt(name.trim(), name.trim(), false)); toast(t('Saved "{name}".', { name: name.trim() })); }
+      try { P.savePreset(name, o, native ? o.printer : undefined); [...presetSel.options].find(x => x.value === name.trim())?.remove(); presetSel.querySelector('option[value="+"]')!.insertAdjacentHTML('beforebegin', opt(name.trim(), name.trim(), false)); toast(t('Saved "{name}".', { name: name.trim() })); }
       catch (e) { toast((e as Error).message, 'bad'); }
+      return;
+    }
+    if (v === '-') {
+      const mine = P.presets().filter(x => !x.builtIn);
+      if (!mine.length) { toast(t('You have not saved any settings yet.')); return; }
+      const got = await (await import('./form')).askForm(t('Delete saved settings'), [{ k: 'select', id: 'name', label: t('Saved settings'), value: mine[0].name, options: mine.map(x => [x.name, x.name]) }], t('Delete'));
+      if (got) { P.deletePreset(String(got.name)); [...presetSel.options].find(x => x.value === got.name)?.remove(); }
       return;
     }
     const p = P.presets().find(x => x.name === v);

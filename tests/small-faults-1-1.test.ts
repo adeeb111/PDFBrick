@@ -9,7 +9,7 @@ import { mergeSources, prepareChapter } from '../src/publish/assemble';
 import { fileName } from '../src/publish/make';
 import { evaluate, parse } from '../src/apps/runtime.js';
 import { appFromHtml } from '../src/apps/builder';
-import { cleanBase, newBase } from '../src/database/model';
+import { cleanBase, dropTable, newBase, newTable } from '../src/database/model';
 import { fromSqlite, toSqlite } from '../src/database/sqlite';
 import { joinTables } from '../src/rebuild/join';
 import { toMarkdown } from '../src/rebuild/markdown';
@@ -65,6 +65,16 @@ describe('Database', () => {
     expect(Object.values(back.tables[0].rows[0].v)).toContain(said);
     t.views[0].filters = [{ field: t.fields[0].id, op: 'sounds like' as never, value: 'x' }];
     expect(cleanBase(JSON.parse(JSON.stringify(b)))!.tables[0].views[0].filters).toEqual([]);
+  });
+  it('a table deleted: links to it keep the names they showed, and the last table stays', () => {
+    const b = newBase('B'), people = b.tables[0], jobs = newTable('Jobs'), who = { id: 'who', name: 'Who', type: 'link' as const, link: people.id };
+    people.rows = [{ id: 'p1', v: { [people.fields[0].id]: 'Ann' } }, { id: 'p2', v: { [people.fields[0].id]: 'Bo' } }];
+    jobs.fields.push(who); jobs.rows = [{ id: 'j1', v: { who: ['p1', 'p2'] } }, { id: 'j2', v: {} }]; b.tables.push(jobs);
+    dropTable(b, people.id);
+    expect(b.tables.map(t => t.name)).toEqual(['Jobs']);
+    expect([jobs.fields.at(-1)!.type, jobs.rows[0].v.who]).toEqual(['text', 'Ann, Bo']);
+    dropTable(b, jobs.id);
+    expect(b.tables).toHaveLength(1);
   });
 });
 

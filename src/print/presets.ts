@@ -26,7 +26,7 @@ export function presets(): Preset[] {
 export function savePreset(name: string, o: PrintOpts, printer?: string) {
   const { which: _w, range: _r, subset: _s, reverse: _v, area: _a, areaAll: _aa, paint: _p, skip: _k, ...opts } = o;
   const clean = name.trim().slice(0, 60);
-  if (!clean || BUILT_IN.some(b => b.name === clean)) throw new Error(t('Choose another name.'));
+  if (!clean || clean === '+' || clean === '-' || BUILT_IN.some(b => b.name === clean)) throw new Error(t('Choose another name.'));
   const mine = presets().filter(p => !p.builtIn && p.name !== clean);
   mine.push({ name: clean, opts, printer });
   try { localStorage.setItem(KEY, JSON.stringify(mine)); } catch { throw new Error(t('The settings could not be kept on this computer.')); }

@@ -40,7 +40,7 @@ describe('reading places', () => {
 });
 
 describe('a table over a page break', () => {
-  const table = (rows: string[][]): Table => ({ kind: 'table', x: 50, y: 50, w: 200, h: 40, cols: [100, 100], rows, size: 10 });
+  const table = (rows: string[][]): Table => ({ kind: 'table', x: 50, y: 50, w: 200, h: 740, cols: [100, 100], rows, size: 10 });
   const page = (...blocks: RPage['blocks']): RPage => ({ w: 595, h: 842, blocks });
   const pages = [page(table([['Name', 'Sum'], ['a', '1']])), page(table([['Name', 'Sum'], ['b', '2']])), page(table([['c', '3']]), { ...table([['x', 'y']]), x: 90 })];
   it('is one table again, its heading once', () => {
