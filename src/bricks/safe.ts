@@ -337,6 +337,19 @@ export async function takeBack(d: Disk, inDir: string, now = Date.now(), staleMs
   return back;
 }
 
+/** The files in Processing that runs have now, and whether one of those runs has given no sign of life for a while (the
+ *  next look, a minute on, takes its files back). */
+export async function inProcessing(d: Disk, inDir: string, now = Date.now(), staleMs = STALE_MS): Promise<{ files: number; quiet: boolean }> {
+  const root = join(d, inDir, PROCESSING), out = { files: 0, quiet: false };
+  for (const run of (await d.list(root).catch(() => [] as string[])).filter(isRun)) {
+    const dir = join(d, root, run), n = (await d.files(dir).catch(() => [] as string[])).filter(f => ![ALIVE, SEEN, WHERE].includes(f)).length;
+    if (!n) continue;
+    out.files += n;
+    if (Math.abs(now - (Number((await text(d, join(d, dir, ALIVE))).split('|')[0]) || 0)) >= staleMs) out.quiet = true;
+  }
+  return out;
+}
+
 /** sha-256 of a file's bytes: compared between the dry run and the run, so a file changed in between is checked again. */
 export async function hash(b: Uint8Array): Promise<string> {
   const { sha256 } = await import('./sha256');

@@ -9,7 +9,7 @@ import { dryRun, type DryRun } from './dryrun';
 import { appProbe } from './probe';
 import { isInput, itemsAt, newRun, retryReview, runFolder } from './folder';
 import { origin, runFlow } from './run';
-import { commit, isReason, join, recover, REVIEW, type Committed, type Disk } from './safe';
+import { commit, GRACE_MS, inProcessing, isReason, join, recover, REVIEW, type Committed, type Disk } from './safe';
 import { appDisk } from './app-disk';
 import { plainWhy } from '../workflow/steps';
 import type { Flow, Item } from './types';
@@ -86,10 +86,19 @@ export async function runBricksCli(job: BricksJob, readWith: (i: number) => Prom
     if (!job.out && !await d.exists(out)) await d.mkdir(out);
     const back = retry ? await retryReview(d, dir) : [];
     if (back.length && !json) say(`back from Review: ${back.join(', ')}`);
-    const r = await runFolder(d, { inDir: dir, outDir: out, flow, modules: mods, ctx, allOrNothing, probe: appProbe });
-    if (json) report[dir] = { taken: r.taken, wrote: r.wrote, made: r.made, back: r.back, review: r.review, notes: r.notes, stopped: r.stopped ?? null, recovered: r.recovered, trace: r.trace };
+    const go = () => runFolder(d, { inDir: dir, outDir: out, flow, modules: mods, ctx, allOrNothing, probe: appProbe });
+    let r = await go(), held = await inProcessing(d, dir);
+    /* a run that was ended (the PC turned off, the program closed) left files: once it is sure, they are run now */
+    if (!r.taken.length && held.quiet) {
+      if (!json) say(`${files(held.files)} in Processing from a run that seems to have stopped: making sure for a minute…`);
+      await new Promise(done => setTimeout(done, GRACE_MS + 500));
+      r = await go(); held = await inProcessing(d, dir);
+    }
+    if (json) report[dir] = { taken: r.taken, processing: held.files, wrote: r.wrote, made: r.made, back: r.back, review: r.review, notes: r.notes, stopped: r.stopped ?? null, recovered: r.recovered, trace: r.trace };
     else {
-      say(`— ${dir}: ${files(r.taken.length)} done`);
+      const review = new Set(r.review.flatMap(v => v.files)).size, done = r.taken.length - review - r.back.length;
+      say(`— ${dir}: ${files(Math.max(0, done))} done${review ? `, ${review} to Review` : ''}`);
+      if (held.files) warn(`${files(held.files)} in Processing: another run has ${held.files === 1 ? 'it' : 'them'}. If that run was ended, start this again in three minutes to run ${held.files === 1 ? 'it' : 'them'}.`);
       recovered(r.recovered);
       r.notes.forEach(say);
       r.wrote.forEach(w => say(`wrote ${join(d, out, w)}`));
