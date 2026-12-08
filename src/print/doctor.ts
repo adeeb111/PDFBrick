@@ -116,7 +116,7 @@ function qrCorner(a: { x: number; y: number; m: number }, b: { x: number; y: num
 
 /** What the checks read from one page, whatever the print settings: its fonts, pictures and thin lines from the file,
  *  and how it looks (ink, QR codes) from its pixels. */
-interface PageScan { fonts: { base: string; missing: boolean }[]; images: { pxW: number; w: number }[]; thin: number; redact: boolean; text: number }
+interface PageScan { fonts: { base: string; missing: boolean }[]; images: { pxW: number; w: number }[]; thin: number; strokes: number; redact: boolean; text: number }
 interface PageLook { cover: number; dark: number; box: { x: number; y: number; w: number; h: number } | null; qr?: number[] }
 /** Kept for one document while Print Studio is open: a check after a change of settings reads and draws nothing again. */
 export interface DoctorCache { doc?: Promise<PDFDocument>; scans: Map<number, PageScan>; looks: Map<number, PageLook> }
@@ -149,7 +149,7 @@ function scanOf(doc: PDFDocument, p: PDFPage): PageScan {
   let redact = false;
   const an = p.node.Annots();
   if (an) for (let k = 0; k < an.size(); k++) { const a = an.lookup(k); if (a instanceof PDFDict && a.get(PDFName.of('Subtype'))?.toString() === '/Redact') { redact = true; break; } }
-  return { fonts, images: s.images.map(im => ({ pxW: im.pxW, w: im.w })), thin: s.thinStrokes, redact, text: s.textOps - s.invisibleText - s.whiteText };
+  return { fonts, images: s.images.map(im => ({ pxW: im.pxW, w: im.w })), thin: s.thinStrokes, strokes: s.strokes, redact, text: s.textOps - s.invisibleText - s.whiteText };
 }
 
 export async function examine(inp: DoctorInput, progress?: (done: number, of: number) => void): Promise<Finding[]> {
@@ -158,6 +158,8 @@ export async function examine(inp: DoctorInput, progress?: (done: number, of: nu
   const out: Finding[] = [];
   /* the file is read once while Print Studio is open, not again for each check */
   cache.doc ??= PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true });
+  /* (a reading that failed is tried again at the next check) */
+  cache.doc.catch(() => { cache.doc = undefined; });
   const doc = await cache.doc;
   const all = doc.getPages();
   // each page's largest printed scale (a page can sit on several sheets: labels, tiles)
@@ -244,9 +246,9 @@ export async function examine(inp: DoctorInput, progress?: (done: number, of: nu
   for (const i of want) {
     const ink = cache.looks.get(i);
     if (!ink) continue;
-    // a page with any visible text or picture is never blank, however little ink it has (two short lines on a page
+    // a page with any visible text, picture or drawn line is never blank, however little ink it has (two short lines on a page
     // stay under the ink measure): WEBSPACES-2
-    const sc = cache.scans.get(i), shows = !!sc && (sc.text > 0 || sc.images.length > 0);
+    const sc = cache.scans.get(i), shows = !!sc && (sc.text > 0 || sc.images.length > 0 || (sc.strokes > 0 && !!ink.box));
     if (ink.cover < 0.0015 && !shows) blank.push(i);
     if (ink.dark > 0.45) darkPages.push(i);
     // ink close to the paper's edge where the page prints at full size: printers leave 3 to 6 mm unprinted

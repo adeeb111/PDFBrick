@@ -8,7 +8,7 @@ import type { Words } from './assemble';
 
 export const bookWords = (): Words => ({ contents: t('Contents'), references: t('References'), index: t('Index'), appendix: t('Appendix'), by: t('by') });
 export const fileName = (b: Book, o: OutputId) => {
-  const safe = b.title.replace(/[\\/:*?"<>|]/g, '').slice(0, 80) || 'Book';
+  const safe = b.title.replace(/\s+/g, ' ').replace(/[\\/:*?"<>|\u0000-\u001f\u007f]/g, '').trim().slice(0, 80) || 'Book';
   return ({ print: `${safe} (print).pdf`, screen: `${safe}.pdf`, epub: `${safe}.epub`, web: `${safe}.html`, word: `${safe}.docx`, latex: `${safe} (LaTeX).zip` })[o];
 };
 const MIME: Record<OutputId, string> = { print: 'application/pdf', screen: 'application/pdf', epub: 'application/epub+zip', web: 'text/html', word: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', latex: 'application/zip' };

@@ -103,7 +103,9 @@ export function fromEnex(text: string, name: string, files: Map<string, Uint8Arr
     const res = new Map<string, { bytes: Uint8Array; mime: string; name: string }>(), kept: { id: string; name: string; size: number }[] = [];
     for (const r of [...n.getElementsByTagName('resource')]) {
       try {
-        const bytes = b64(r.getElementsByTagName('data')[0]?.textContent ?? ''), mime = r.getElementsByTagName('mime')[0]?.textContent ?? 'application/octet-stream';
+        const data = r.getElementsByTagName('data')[0]?.textContent ?? '';
+        if (data.length * 0.7 > LIMITS.fileBytes) { skipped++; continue; }
+        const bytes = b64(data), mime = r.getElementsByTagName('mime')[0]?.textContent ?? 'application/octet-stream';
         const fname = r.getElementsByTagName('file-name')[0]?.textContent || `file.${mime.split('/')[1] ?? 'bin'}`;
         res.set(md5(bytes), { bytes, mime, name: fname });
       } catch { skipped++; }
@@ -191,13 +193,14 @@ function titled(fallback: string, html: string): { title: string; html: string }
 }
 async function onePage(name: string, bytes: Uint8Array, picture: (ref: string) => string | null, files: Map<string, Uint8Array>, attach?: (ref: string) => boolean): Promise<NPage | null> {
   const ext = (/\.([^.]+)$/.exec(name)?.[1] ?? '').toLowerCase();
+  if (bytes.length > LIMITS.fileBytes) return null;
   const text = () => strFromU8(bytes).replace(/^﻿/, '');
   if (ext === 'md' || ext === 'markdown') { const tt = titled(base(name), await fromMarkdown(text(), picture, attach)); return pageOf(tt.title, tt.html, undefined, true); }
   if (ext === 'html' || ext === 'htm') { const h = fromHtml(text(), picture); return pageOf(h.title || base(name), h.html); }
   if (ext === 'txt') return pageOf(base(name), textHtml(text()));
   if (ext === 'json') { try { const k = fromKeep(JSON.parse(text()), picture); return k ? pageOf(k.title || base(name), k.html, k.at) : null; } catch { return null; } }
   if (ext === 'docx') { const { docxToHtml } = await import('../office/docx-io'); return pageOf(base(name), docxToHtml(bytes).html, undefined, true); }
-  if (bytes.length > LIMITS.fileBytes || files.size >= LIMITS.files) return null;
+  if (files.size >= LIMITS.files) return null;
   /* anything else (a PDF, a sheet, a picture) is kept as a file on a page named after it */
   const id = uid('nf'); files.set(id, bytes);
   const p = pageOf(base(name), IMG.test(name) && keepsInPage(mimeOf(name)) && bytes.length < 20 * 1024 * 1024 ? `<p><img src="${dataUrl(bytes, mimeOf(name))}" alt="${esc(name)}"></p>` : '<p><br></p>');

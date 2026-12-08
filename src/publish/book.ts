@@ -4,6 +4,7 @@
    from the document whenever that document is open in PDFBrick. */
 import type { DSource, DNoteText } from '../draw/model';
 import type { StyleId } from '../research/styles';
+import { cleanRef } from '../research/ref';
 
 export type LayoutId = 'book' | 'paper' | 'thesis' | 'magazine';
 export type OutputId = 'print' | 'screen' | 'epub' | 'web' | 'word' | 'latex';
@@ -62,7 +63,7 @@ export function cleanBook(o: unknown): Book | null {
     if (!c || typeof c !== 'object') return [];
     const y = c as Record<string, unknown>;
     if (typeof y.id !== 'string' || !/^[\w-]{1,40}$/.test(y.id) || typeof y.html !== 'string' || y.html.length > 20_000_000) return [];
-    return [{ id: y.id, title: String(y.title ?? '').slice(0, 300), html: y.html, sources: Array.isArray(y.sources) ? (y.sources as DSource[]).slice(0, 5000) : [], ...(Array.isArray(y.notes) ? { notes: (y.notes as DNoteText[]).slice(0, 5000) } : {}),
+    return [{ id: y.id, title: String(y.title ?? '').slice(0, 300), html: y.html, sources: Array.isArray(y.sources) ? (y.sources as DSource[]).filter(s => !!cleanRef(s)).slice(0, 5000) : [], ...(Array.isArray(y.notes) ? { notes: (y.notes as DNoteText[]).filter(n => n && typeof n.id === 'string' && typeof n.html === 'string').slice(0, 5000) } : {}),
       ...(typeof y.style === 'string' ? { style: y.style as StyleId } : {}), ...(typeof y.doc === 'string' ? { doc: y.doc.slice(0, 300) } : {}), updated: Number(y.updated) || 0, ...(y.kind === 'appendix' || y.kind === 'blank' ? { kind: y.kind } : {}) }];
   });
   const fr = (x.front ?? {}) as Record<string, unknown>, bk = (x.back ?? {}) as Record<string, unknown>;
@@ -89,7 +90,8 @@ function db(): Promise<IDBDatabase | null> {
     const r = indexedDB.open(DB, 1);
     r.onupgradeneeded = () => { if (!r.result.objectStoreNames.contains('books')) r.result.createObjectStore('books', { keyPath: 'id' }); };
     r.onsuccess = () => { const d = r.result; d.onversionchange = () => { d.close(); opening = null; }; res(d); };
-    r.onerror = () => res(null); r.onblocked = () => res(null);
+    /* (an opening held up by another window goes through when that one lets go; one that fails is tried again) */
+    r.onerror = () => { opening = null; res(null); };
   });
 }
 export async function books(): Promise<Book[]> {

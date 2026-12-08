@@ -65,8 +65,8 @@ export async function buildPrintPdf(src: PDFDocument, sheets: Sheet[], o: PrintO
   const out = await PDFDocument.create();
   out.setTitle(`${info.name} (print layout)`); out.setProducer('PDFBrick'); out.setCreator('PDFBrick Print Studio');
   const list = only ? only.map(k => sheets[k]).filter(Boolean) : sheets;
-  const used = [...new Set(list.flatMap(s => s.cells.map(c => c.i)))];
-  const srcPages = src.getPages();
+  /* (a sheet laid out before a page was taken out leaves that place empty) */
+  const srcPages = src.getPages(), used = [...new Set(list.flatMap(s => s.cells.map(c => c.i)))].filter(i => srcPages[i]);
   const boxes = used.map(i => shownBox(srcPages[i]));
   const embedded = new Map<number, PDFEmbeddedPage>((await out.embedPages(used.map(i => srcPages[i]), boxes)).map((e, k) => [used[k], e]));
   const rot = new Map(used.map(i => [i, quarterTurns(srcPages[i].getRotation().angle)]));
@@ -78,7 +78,7 @@ export async function buildPrintPdf(src: PDFDocument, sheets: Sheet[], o: PrintO
     const n = only ? only[k] : k;
     const page = out.addPage([sh.w, sh.h]);
     for (const c of sh.cells) {
-      const e = embedded.get(c.i)!, r = rot.get(c.i) ?? 0;
+      const e = embedded.get(c.i), r = rot.get(c.i) ?? 0; if (!e) continue;
       const X = c.x, Y = sh.h - c.y - c.h;
       if (c.clip) page.pushOperators(pushGraphicsState(), rectangle(c.clip.x, sh.h - c.clip.y - c.clip.h, c.clip.w, c.clip.h), clip(), endPath());
       // a page turned in its file (Rotate) is drawn turned, so it sits on the sheet as it shows on screen

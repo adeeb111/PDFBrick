@@ -34,10 +34,10 @@ const plain = (s: string) => [...s].filter(c => c >= ' ').join('');
 /** What a database's tables, columns and join tables are called in its SQLite file. */
 function plan(base: Base) {
   const used = new Set<string>(['_pdfbrick']);
-  const unique = (s: string) => { let n = plain(s).slice(0, 60) || 'table', k = 2; while (used.has(n.toLowerCase())) n = `${s.slice(0, 56)} ${k++}`; used.add(n.toLowerCase()); return n; };
+  const unique = (s: string) => { let n = plain(s).slice(0, 60) || 'table', k = 2; while (used.has(n.toLowerCase())) n = `${plain(s).slice(0, 56)} ${k++}`; used.add(n.toLowerCase()); return n; };
   const names = new Map(base.tables.map(t => [t.id, unique(t.name)]));
   const tables = base.tables.map(t => {
-    const taken = new Set<string>(['id']), col = (f: Field) => { let n = plain(f.name).slice(0, 60) || 'field', k = 2; while (taken.has(n.toLowerCase())) n = `${f.name.slice(0, 56)} ${k++}`; taken.add(n.toLowerCase()); return n; };
+    const taken = new Set<string>(['id']), col = (f: Field) => { let n = plain(f.name).slice(0, 60) || 'field', k = 2; while (taken.has(n.toLowerCase())) n = `${plain(f.name).slice(0, 56)} ${k++}`; taken.add(n.toLowerCase()); return n; };
     return { t, name: names.get(t.id)!, cols: t.fields.filter(f => f.type !== 'link').map(f => ({ f, name: col(f) })) };
   });
   const joins = base.tables.flatMap(t => t.fields.filter(f => f.type === 'link' && f.link && names.has(f.link)).map(f => ({ t, f, name: unique(`${names.get(t.id)} ${f.name}`), from: names.get(t.id)!, to: names.get(f.link!)! })));
@@ -56,7 +56,7 @@ function build(SQL: SqlJsStatic, base: Base): Database {
     const ins = db.prepare(`INSERT INTO ${q(name)} VALUES (?${cols.map(() => ', ?').join('')})`);
     t.rows.forEach((r, i) => {
       rowNo.set(r.id, i + 1);
-      ins.run([i + 1, ...cols.map(({ f }): Cell => { const v = r.v[f.id]; return v === null || v === undefined ? null : Array.isArray(v) ? v.join(', ') : typeof v === 'boolean' ? (v ? 1 : 0) : isBlob(v) ? blobBytes(v as string) : v; })]);
+      ins.run([i + 1, ...cols.map(({ f }): Cell => { const v = r.v[f.id]; return v === null || v === undefined ? null : Array.isArray(v) ? v.join(', ') : typeof v === 'boolean' ? (v ? 1 : 0) : isBlob(v) ? blobBytes(v as string) ?? v : v; })]);
     });
     ins.free();
   }
@@ -191,8 +191,8 @@ function changedSince(SQL: SqlJsStatic, db: Database, saved: Base, names: string
     }
     b.tables.push(...foreign(db, [...here.values()].filter(n => n !== '_pdfbrick'), budget, left));
     const fields = new Set(b.tables.flatMap(t => t.fields.map(f => f.id)));
-    /* (a view's filters on a field taken out go with it) */
-    for (const t of b.tables) for (const v of t.views) { if (v.filters?.some(x => !fields.has(x.field))) v.filters = v.filters.filter(x => fields.has(x.field)); if (v.sort?.some(x => !fields.has(x.field))) v.sort = v.sort.filter(x => fields.has(x.field)); }
+    /* (what a view says about a field taken out goes with it) */
+    for (const t of b.tables) for (const v of t.views) { if (v.group && !fields.has(v.group)) delete v.group; if (v.date && !fields.has(v.date)) delete v.date; if (v.hidden) v.hidden = v.hidden.filter(x => fields.has(x)); if (v.filters?.some(x => !fields.has(x.field))) v.filters = v.filters.filter(x => fields.has(x.field)); if (v.sort?.some(x => !fields.has(x.field))) v.sort = v.sort.filter(x => fields.has(x.field)); }
     return b;
   } finally { was.close(); }
 }

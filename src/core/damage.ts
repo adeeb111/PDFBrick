@@ -58,7 +58,7 @@ export async function bestReading(bytes: Uint8Array, repair: () => Promise<Uint8
   try { fixed = await repair(); } catch { fixed = null; }
   const mended = fixed ? await pagesIn(fixed) : null;
   const declared = [own?.declared, mended?.declared].find(n => typeof n === 'number' && n > 0) ?? null;
-  if (own && own.n >= 1 && mended && mended.n === own.n) return { bytes, pages: own.n, declared, repaired: false, countOnly: true };
+  if (own && own.n >= 1 && mended && mended.n === own.n && mended.drawn <= own.drawn) return { bytes, pages: own.n, declared, repaired: false, countOnly: true };
   /* (more pages, but fewer with anything on them, is not the better reading) */
   if (mended && mended.n >= 1 && mended.n >= (own?.n ?? 0) && mended.drawn >= (own?.drawn ?? 0)) return { bytes: fixed!, pages: mended.n, declared, repaired: true, countOnly: false };
   if (own && own.n >= 1) return { bytes, pages: own.n, declared, repaired: false, countOnly: false };

@@ -2,6 +2,7 @@
    name and the words on its first pages, with the facts a person looks for (who it is from, the amount, the date, a
    date it is due or ends). Rules only, on this PC: no AI, nothing sent anywhere. A file moved to another category by
    hand stays there, and its words count toward that category for files like it (learned). */
+import { localOrder, type Order } from '../database/model';
 
 export type Cat = 'invoice' | 'receipt' | 'statement' | 'contract' | 'paper' | 'resume' | 'form' | 'letter' | 'manual' | 'report' | 'book' | 'slides' | 'sheet' | 'picture' | 'web' | 'code' | 'notes' | 'other';
 /** A category of the person's own ("u_" and its name's letters) or one of PDFBrick's. */
@@ -89,17 +90,17 @@ export function learn(l: Learned, f: { path: string; name: string; text: string 
 
 /* ---------------------------------------------------------------- facts */
 const MONTHS: Record<string, number> = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, sept: 9, oct: 10, nov: 11, dec: 12, janv: 1, févr: 2, fevr: 2, mars: 3, avr: 4, mai: 5, juin: 6, juil: 7, août: 8, aout: 8, déc: 12, ene: 1, abr: 4, ago: 8, dic: 12 };
-const iso = (y: number, m: number, d: number) => (y > 1900 && y < 2200 && m >= 1 && m <= 12 && d >= 1 && d <= 31 ? `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}` : undefined);
+const iso = (y: number, m: number, d: number) => (y > 1900 && y < 2200 && m >= 1 && m <= 12 && d >= 1 && d <= new Date(y, m, 0).getDate() ? `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}` : undefined);
 /** The first date in some text, as YYYY-MM-DD (2026-11-30, 30/11/2026, Nov 30, 2026, 30 November 2026). Day and month
- *  written as numbers are read day first unless the day cannot be a month (13 and over) the other way. */
-export function readDate(s: string): string | undefined {
+ *  written as numbers are read in this PC's order unless only the other one makes a date. */
+export function readDate(s: string, order: Order = localOrder()): string | undefined {
   const a = /\b(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})\b/.exec(s);
   const b = /\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})\b/.exec(s);
   const c = /\b([A-Za-zéû]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b/.exec(s);
   const d = /\b(\d{1,2})(?:er|st|nd|rd|th)?\s+([A-Za-zéû]{3,9})\.?,?\s+(\d{4})\b/.exec(s);
   const found: { at: number; v?: string }[] = [];
   if (a) found.push({ at: a.index, v: iso(+a[1], +a[2], +a[3]) });
-  if (b) { const x = +b[1], y = +b[2]; found.push({ at: b.index, v: x > 12 ? iso(+b[3], y, x) : y > 12 ? iso(+b[3], x, y) : iso(+b[3], y, x) }); }
+  if (b) { const x = +b[1], y = +b[2]; found.push({ at: b.index, v: x > 12 ? iso(+b[3], y, x) : y > 12 || order === 'mdy' ? iso(+b[3], x, y) : iso(+b[3], y, x) }); }
   if (c) { const m = MONTHS[c[1].toLowerCase().slice(0, 4)] ?? MONTHS[c[1].toLowerCase().slice(0, 3)]; if (m) found.push({ at: c.index, v: iso(+c[3], m, +c[2]) }); }
   if (d) { const m = MONTHS[d[2].toLowerCase().slice(0, 4)] ?? MONTHS[d[2].toLowerCase().slice(0, 3)]; if (m) found.push({ at: d.index, v: iso(+d[3], m, +d[1]) }); }
   return found.filter(x => x.v).sort((x, y) => x.at - y.at)[0]?.v;
@@ -119,7 +120,7 @@ const NUM = '(\\d{1,3}(?:[,.\\s\\u00a0]\\d{3})*(?:[.,]\\d{1,2})?|\\d+(?:[.,]\\d{
  *  largest amount with a currency), its date, a due or end date, and who it is from. */
 export function factsOf(text: string): Facts {
   const s = text.slice(0, 20_000), out: Facts = {};
-  const totalRe = new RegExp(`\\b(grand total|total due|amount due|balance due|total(?: amount)?|montant total|total à payer|importe total|gesamtbetrag)\\b[^\\d$€£¥₹৳]{0,24}${CUR.source}?\\s?${NUM}`, 'gi');
+  const totalRe = new RegExp(`\\b(grand total|total due|amount due|balance due|total(?: amount)?|montant total|total à payer|importe total|gesamtbetrag)\\b(?!\\W*(?:(?:no\\.?|number|nombre|número) (?:of|de) )?(?:pages?|items?|hours?|qty|quantity|units?|articles?|heures?|páginas?|artículos?|horas?)\\b)[^\\d$€£¥₹৳]{0,24}${CUR.source}?\\s?${NUM}`, 'gi');
   let last: RegExpExecArray | null = null;
   for (let m = totalRe.exec(s); m; m = totalRe.exec(s)) last = m;
   if (last) { const v = readAmount(last[3]); if (v !== undefined) { out.amount = v; if (last[2]) out.currency = last[2]; } }

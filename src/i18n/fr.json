@@ -9727,5 +9727,6 @@
   "{why}: it will go to Review": "{why} : il ira dans Review",
   "“{part}” is not a page or a range of pages: write them as 1-3, 5, last": "« {part} » n'est ni une page ni une plage de pages : écrivez 1-3, 5, last",
   "▸ {name} is in the Add list, under My bricks.": "▸ {name} est dans la liste d'ajout, sous Mes briques.",
-  "formulas that get something from the web or another program (their last values are used)": "des formules qui prennent des données sur le web ou dans un autre programme (leurs dernières valeurs sont utilisées)"
+  "formulas that get something from the web or another program (their last values are used)": "des formules qui prennent des données sur le web ou dans un autre programme (leurs dernières valeurs sont utilisées)",
+  "{n} min ago": "il y a {n} min"
 }

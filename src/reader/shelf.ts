@@ -7,7 +7,9 @@ import { books, progress, update, forgetBook } from './library';
 import type { Book } from './store';
 import { t, tn, currentLang } from '../i18n/i18n';
 
-const ago = (ts: number) => { const m = (Date.now() - ts) / 60000; return m < 60 ? t('just now') : m < 1440 ? t('{n} h ago', { n: Math.round(m / 60) }) : m < 10080 ? tn(Math.round(m / 1440), '{n} day ago', '{n} days ago') : new Date(ts).toLocaleDateString(currentLang()); };
+const ago = (ts: number) => { const m = (Date.now() - ts) / 60000; return m < 1 ? t('just now') : m < 59.5 ? t('{n} min ago', { n: Math.round(m) }) : m < 1440 ? t('{n} h ago', { n: Math.round(m / 60) }) : m < 10080 ? tn(Math.round(m / 1440), '{n} day ago', '{n} days ago') : new Date(ts).toLocaleDateString(currentLang()); };
+/* (a book opened and left at its first page is not started) */
+const isReading = (b: Book) => progress(b) < 0.98 && (b.furthest > 0 || b.minutes >= 1);
 const pct = (b: Book) => Math.round(progress(b) * 100);
 const time = (min: number) => (min < 1 ? t('under a minute') : min < 60 ? t('{n} min', { n: Math.round(min) }) : t('{n} h', { n: (min / 60).toFixed(min < 600 ? 1 : 0) }));
 
@@ -56,7 +58,7 @@ export async function showLibrary() {
   const $ = (s: string) => wrap.querySelector<HTMLElement>(s)!;
   const draw = () => {
     const cols = [...new Set(list.flatMap(b => b.collections))].sort();
-    const done = list.filter(b => progress(b) >= 0.98).length, reading = list.filter(b => progress(b) < 0.98).length;
+    const done = list.filter(b => progress(b) >= 0.98).length, reading = list.filter(isReading).length;
     const mins = list.reduce((s, b) => s + b.minutes, 0);
     // the shelf at a glance: finished, being read, not started, as one bar
     const n = Math.max(1, list.length);
@@ -64,7 +66,7 @@ export async function showLibrary() {
       <span class="lsplit" aria-hidden="true"><i class="ldone" style="width:${(done / n) * 100}%"></i><i class="lreading" style="width:${(reading / n) * 100}%"></i></span>
       <div class="lkey"><span><i class="ldone"></i>${esc(t('Finished'))}</span><span><i class="lreading"></i>${esc(t('Reading'))}</span></div>` : '';
     $('.lchips').innerHTML = [['all', t('All')], ['reading', t('Reading')], ['fav', t('Favourites')], ['done', t('Finished')], ...cols.map(c => [`c:${c}`, c])].map(([v, l]) => `<button role="tab" aria-selected="${filter === v}" data-f="${esc(v)}">${esc(l)}</button>`).join('');
-    const shown = list.filter(b => (filter === 'all' || (filter === 'fav' && b.fav) || (filter === 'reading' && progress(b) < 0.98) || (filter === 'done' && progress(b) >= 0.98) || (filter.startsWith('c:') && b.collections.includes(filter.slice(2))))
+    const shown = list.filter(b => (filter === 'all' || (filter === 'fav' && b.fav) || (filter === 'reading' && isReading(b)) || (filter === 'done' && progress(b) >= 0.98) || (filter.startsWith('c:') && b.collections.includes(filter.slice(2))))
       && (!q || b.name.toLowerCase().includes(q))).sort((a, b) => b.updated - a.updated);
     $('.lgrid').innerHTML = shown.length ? shown.map(b => `<div class="lbook" data-fid="${esc(b.fid)}">
         <button class="lopen" data-open title="${esc(t('Open {name}', { name: b.name }))}">${coverHtml(b)}</button>

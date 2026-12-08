@@ -20,7 +20,7 @@ function inNameTree(node: unknown, name: string, depth = 0): unknown {
 }
 
 /** A destination written as a name, looked up in the file's named destinations. */
-function named(doc: PDFDocument, d: unknown): unknown {
+export function named(doc: PDFDocument, d: unknown): unknown {
   const key = d instanceof PDFName ? d.decodeText() : text(d);
   if (!key) return d;
   const old = doc.catalog.lookup(PDFName.of('Dests'));

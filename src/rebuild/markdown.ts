@@ -16,9 +16,11 @@ const inline = (spans: Span[]) => spans.map(s => {
 
 export function toMarkdown(d: RDoc, title = ''): string {
   const out: string[] = title ? [`# ${esc(title)}`, ''] : [];
-  joinTables(d.pages).forEach((p, i) => {
-    if (i && !p.blocks.length && d.pages[i].blocks.length) return;
-    if (i && d.pages.length > 1) out.push('---', '');
+  let some = false;
+  joinTables(d.pages).forEach(p => {
+    if (!p.blocks.length) return;
+    if (some) out.push('---', '');
+    some = true;
     for (const b of p.blocks) {
       // a list ends with a blank line before whatever comes next
       const listing = b.kind === 'para' && !!b.list && !b.heading;

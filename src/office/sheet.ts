@@ -5,7 +5,7 @@ import { chartSvg, chartData, chartPng, chartFromXml, chartName, CHART_TYPES, ty
 import { PDFDocument, rgb, pushGraphicsState, popGraphicsState, rectangle, clip, endPath, type PDFImage } from 'pdf-lib';
 import { esc, toast } from '../app/dom';
 import { unsavedElsewhere, studioUnsaved } from '../app/state';
-import { Calc, show, formatText, FILL, typedCommas, typedHere, addr, colName, colIndex, sheetRef, formulaSteps, Err, literal, parseRef, type Val } from './formula';
+import { Calc, show, formatText, FILL, typedCommas, typedHere, chartText, chartNum, addr, colName, colIndex, sheetRef, formulaSteps, Err, literal, parseRef, type Val } from './formula';
 import { newSheet, sheetName, key, unkey, formulaCells, type FilterCond, used, parseDelimited, shiftRefs, shiftFormula, moveRefs, renameSheet, sheetNameProblem, toDelimited, readXlsx, writeNotes, writeXlsx, bookToJson, bookFromJson, readNotes, MAX_SHEETS, type Sheet, type Style, type Edge } from './sheet-io';
 import { currentProject, keepWorkbook, noteShift, forgetShifts, type Workbook } from '../project/project';
 import { Stamper } from '../tools/_text';
@@ -1975,7 +1975,6 @@ function tableSheet(t: Table, name: string): Sheet {
 /** A chart's number from a shown value: 1,234 or $1.50, and a shown 12.5% is the value 0.125. */
 /** A cell as a chart reads it: a number as the number itself (never its shown text, whose separators differ by
  *  language: 1 200,50 $ is 1200.5, not 120050), a date or a time as shown (they name the categories). */
-const chartText = (v: Val, f: ReturnType<Calc['fmtAt']>) => (typeof v === 'number' && f !== 'date' && f !== 'time' ? String(v) : show(v, f));
 /* Excel's own number format, kept from the file while the cell's format was not changed here: a number shown as
    Excel shows it (#,##0 with no decimals, 0.0, 0% whole, accounting brackets). Dates and times keep the app's way. */
 const BUILTIN: Record<number, string> = { 1: '0', 2: '0.00', 3: '#,##0', 4: '#,##0.00', 9: '0%', 10: '0.00%', 11: '0.00E+00', 37: '#,##0 ;(#,##0)', 38: '#,##0 ;(#,##0)', 39: '#,##0.00;(#,##0.00)', 40: '#,##0.00;(#,##0.00)', 48: '##0.0E+0' };
@@ -1985,7 +1984,6 @@ function xlShow(v: Val, st: { fmt?: string; xl?: { code: string; fmt?: string } 
   if (!code || /\[\$/.test(code) || /[dmyhs]/i.test(code.replace(/"[^"]*"|\[[^\]]*\]/g, '')) || /\?\/\?|#\/#/.test(code)) return undefined;
   try { return formatText(v, code, fill); } catch { return undefined; }
 }
-export const chartNum = (v: string) => (v.trim() !== '' && !isNaN(Number(v.replace(/[,$€£%\s]/g, ''))) ? Number(v.replace(/[,$€£%\s]/g, '')) / (/%\s*$/.test(v) ? 100 : 1) : null);
 
 /** Prints the used part of every sheet: rows split over pages, wide sheets turned landscape and scaled to fit. */
 /** A spreadsheet file (.xlsx, .csv, .tsv) as a PDF, for "Convert to PDF". */

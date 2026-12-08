@@ -51,8 +51,8 @@ function pictures(html: string, dir: string, files: Record<string, Uint8Array>, 
 /** HTML made well-formed XHTML (an eBook reader insists): parsed and written back as XML, PDFBrick's own marks left out. */
 function xhtml(html: string): string {
   const d = new DOMParser().parseFromString(`<!DOCTYPE html><html><body>${html}</body></html>`, 'text/html');
-  d.body.querySelectorAll('*').forEach(el => { for (const a of [...el.attributes]) if (/^data-|^contenteditable$/.test(a.name)) el.removeAttribute(a.name); });
   d.body.querySelectorAll('[data-toc]').forEach(el => el.remove());
+  d.body.querySelectorAll('*').forEach(el => { for (const a of [...el.attributes]) if (/^data-|^contenteditable$/.test(a.name)) el.removeAttribute(a.name); });
   return [...d.body.childNodes].map(n => new XMLSerializer().serializeToString(n)).join('').replace(/ xmlns="http:\/\/www\.w3\.org\/1999\/xhtml"/g, '');
 }
 const NOTE = (p: Part) => (p.notes.length ? `<section class="notes"><hr/><ol>${p.notes.map(n => `<li id="${esc(p.id)}-${esc(n.id)}">${xhtml(n.html)}</li>`).join('')}</ol></section>` : '');
@@ -94,7 +94,8 @@ export function webPage(b: Book, x: Parts, words: Words): string {
  *  equations as LaTeX (as typed, when they were). Opens in Overleaf or any TeX setup. */
 export function latex(b: Book, x: Parts): Uint8Array {
   const files: Record<string, Uint8Array> = {}, made = { n: 0 };
-  const tex = (s: string) => s.replace(/\\/g, '\\textbackslash{}').replace(/([#$%&_{}])/g, '\\$1').replace(/~/g, '\\textasciitilde{}').replace(/\^/g, '\\textasciicircum{}').replace(/\u00a0/g, '~');
+  const TEX: Record<string, string> = { '\\': '\\textbackslash{}', '~': '\\textasciitilde{}', '^': '\\textasciicircum{}', '\u00a0': '~' };
+  const tex = (s: string) => s.replace(/[\\~^\u00a0#$%&_{}]/g, c => TEX[c] ?? `\\${c}`);
   const conv = (html: string, notes: Part['notes']): string => {
     const d = new DOMParser().parseFromString(`<body>${pictures(html, 'figures/', files, made).replace(/src="img\//g, 'src="figures/')}</body>`, 'text/html');
     /* A caption next to a table or picture goes inside it as \caption; LaTeX numbers it, so "Table 1.1:" is dropped. */
@@ -123,7 +124,7 @@ export function latex(b: Book, x: Parts): Uint8Array {
         case 'sup': return `\\textsuperscript{${inner()}}`;
         case 'sub': return `\\textsubscript{${inner()}}`;
         case 'br': return '\\\\\n';
-        case 'a': return el.getAttribute('href')?.startsWith('http') ? `\\href{${el.getAttribute('href')!.replace(/([#%])/g, '\\$1')}}{${inner()}}` : inner();
+        case 'a': return el.getAttribute('href')?.startsWith('http') ? `\\href{${el.getAttribute('href')!.replace(/[\\{}]/g, encodeURIComponent).replace(/([#%&])/g, '\\$1')}}{${inner()}}` : inner();
         case 'ul': return `\n\\begin{itemize}\n${[...el.children].map(li => `  \\item ${walk(li).trim()}`).join('\n')}\n\\end{itemize}\n`;
         case 'ol': return `\n\\begin{enumerate}\n${[...el.children].map(li => `  \\item ${walk(li).trim()}`).join('\n')}\n\\end{enumerate}\n`;
         case 'li': return inner();
@@ -140,7 +141,7 @@ export function latex(b: Book, x: Parts): Uint8Array {
   for (const p of x.parts) files[`${p.id}.tex`] = strToU8(`\\chapter{${tex(p.title)}}\n\n${conv(p.html, p.notes)}\n`);
   if (x.sources.length) files['refs.bib'] = strToU8(writeBib(x.sources));
   const cls = b.layout === 'paper' ? 'article' : b.layout === 'magazine' ? 'article' : b.layout === 'thesis' ? 'report' : 'book';
-  const chapterCmd = cls === 'article' ? '\\renewcommand{\\chapter}[1]{\\section*{#1}}\n' : '';
+  const chapterCmd = cls === 'article' ? '\\newcommand{\\chapter}[1]{\\section*{#1}}\n' : '';
   const natbib = b.style === 'ieee' ? '\\bibliographystyle{IEEEtran}' : '\\usepackage{natbib}\n\\bibliographystyle{plainnat}';
   files['main.tex'] = strToU8(`\\documentclass[${b.type.size >= 11.5 ? '12pt' : b.type.size >= 10.5 ? '11pt' : '10pt'}${b.cols > 1 ? ',twocolumn' : ''}]{${cls}}
 \\usepackage[utf8]{inputenc}

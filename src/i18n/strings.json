@@ -7140,6 +7140,7 @@
   "{n} messages are cut short, so text or attachments after the cut are missing",
   "{n} message|{n} messages",
   "{n} min",
+  "{n} min ago",
   "{n} min|{n} min",
   "{n} mm bleed",
   "{n} mm margins",

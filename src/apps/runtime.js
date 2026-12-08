@@ -37,6 +37,7 @@ const ERR = '#ERR';
 function flat(a) { return a.flatMap(v => (Array.isArray(v) ? v : [v])); }
 /* a mistake, carried through: a formula that uses one shows it too, rather than a number that looks right */
 function bad(v) { return v === ERR || (typeof v === 'number' && !isFinite(v)); }
+const OVER_WORDS = ['SUM', 'AVERAGE', 'MIN', 'MAX'];
 const SEES_MISTAKES = ['IF', 'IFERROR', 'COUNT', 'COUNTA'];
 function num(v) { return typeof v === 'number' ? v : typeof v === 'boolean' ? (v ? 1 : 0) : readNumber(v, false); }
 /** Whether a language writes 12,5 for twelve and a half. */
@@ -123,7 +124,8 @@ export function evaluate(tree, scope) {
       case 'n': case 's': return e.v;
       case 'v': { if (!(e.v in scope)) throw new Error(e.v); return scope[e.v]; }
       case 'u': return -num(ev(e.a));
-      case 'f': { const a = e.args.map(ev); return !SEES_MISTAKES.includes(e.f) && flat(a).some(bad) ? ERR : FN[e.f](a); }
+      /* (words among the cells added up, a heading or a note, are passed over, as in a sheet) */
+      case 'f': { const a = (OVER_WORDS.includes(e.f) ? e.args.filter(x => x.k !== 's' || !isNaN(num(x.v))) : e.args).map(ev); return !SEES_MISTAKES.includes(e.f) && flat(a).some(bad) ? ERR : FN[e.f](a); }
       case 'b': {
         const a = ev(e.a), b = ev(e.b);
         if (bad(a) || bad(b)) return ERR;
