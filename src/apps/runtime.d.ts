@@ -15,6 +15,7 @@ export interface Block {
 export interface App { id: string; name: string; title: string; accent?: string; logo?: string; currency?: string; lang?: string; blocks: Block[]; words?: Record<string, string>; updated?: number }
 export type Tree = unknown;
 export const FUNCTIONS: string[];
+export function readNumber(v: unknown, comma: boolean): number;
 export function parse(src: string): Tree;
 export function namesIn(tree: Tree, out?: Set<string>): Set<string>;
 export function evaluate(tree: Tree, scope: Record<string, unknown>): unknown;

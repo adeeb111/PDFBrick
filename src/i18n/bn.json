@@ -8570,7 +8570,6 @@
   "Show it in the app": "অ্যাপে দেখাও",
   "Shown as": "যেভাবে দেখাবে",
   "Slider": "স্লাইডার",
-  "Some formulas use functions a web app does not have ({names}). They are marked in the app to change.": "কিছু সূত্রে এমন ফাংশন আছে যা ওয়েব অ্যাপে নেই ({names})। বদলানোর জন্য সেগুলো অ্যাপে চিহ্নিত।",
   "Something is not right near “{at}”": "“{at}”-এর কাছে কিছু ঠিক নেই",
   "Split a bill": "বিল ভাগ করো",
   "Start from": "শুরু করো",
@@ -8581,7 +8580,6 @@
   "Tax": "কর",
   "Tax (%)": "কর (%)",
   "The app": "অ্যাপটি",
-  "This app is too big to keep (the logo, mostly). Pick a smaller logo.": "এই অ্যাপ রাখার জন্য খুব বড় (মূলত লোগো)। ছোট একটি লোগো বেছে নাও।",
   "Tick box": "টিক বক্স",
   "Ticked to start with": "শুরুতে টিক দেওয়া",
   "Total with tip": "টিপসহ মোট",
@@ -8813,5 +8811,7 @@
   "Make PDFBrick my documents app": "PDFBrick-কে আমার ডকুমেন্ট অ্যাপ করুন",
   "Microsoft, Windows, Word, Excel, PowerPoint and Office are trademarks of the Microsoft group of companies. They are named here only to say which files PDFBrick opens and saves. PDFBrick is not made, endorsed or sponsored by Microsoft.": "Microsoft, Windows, Word, Excel, PowerPoint ও Office হলো Microsoft গ্রুপের কোম্পানিগুলোর ট্রেডমার্ক। PDFBrick কোন ফাইল খোলে ও সংরক্ষণ করে, শুধু তা বলতেই এখানে এগুলোর নাম আছে। PDFBrick Microsoft-এর তৈরি, অনুমোদিত বা পৃষ্ঠপোষিত নয়।",
   "Not reached now: {names}. What was read from there before is kept.": "এখন পাওয়া যাচ্ছে না: {names}। সেখান থেকে আগে যা পড়া হয়েছিল তা রাখা আছে।",
-  "There is no room left to keep these notes on this computer. Save them as a PDF or pictures, or delete old ones.": "এই কম্পিউটারে এই নোটগুলো রাখার আর জায়গা নেই। এগুলো PDF বা ছবি হিসেবে সংরক্ষণ করুন, অথবা পুরোনো নোট মুছুন।"
+  "There is no room left to keep these notes on this computer. Save them as a PDF or pictures, or delete old ones.": "এই কম্পিউটারে এই নোটগুলো রাখার আর জায়গা নেই। এগুলো PDF বা ছবি হিসেবে সংরক্ষণ করুন, অথবা পুরোনো নোট মুছুন।",
+  "There is no room left to keep this app on this computer. Export it, use a smaller logo, or delete old apps.": "এই কম্পিউটারে এই অ্যাপ রাখার আর জায়গা নেই। এটি এক্সপোর্ট করুন, ছোট লোগো ব্যবহার করুন, অথবা পুরোনো অ্যাপ মুছুন।",
+  "Some formulas use what a web app does not have ({names}). They show a mistake in the app until you change them.": "কিছু সূত্রে এমন কিছু আছে যা ওয়েব অ্যাপে নেই ({names})। না বদলানো পর্যন্ত অ্যাপে সেগুলো ভুল দেখাবে।"
 }

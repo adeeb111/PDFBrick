@@ -10718,7 +10718,6 @@
   "Show it in the app": "إظهاره في التطبيق",
   "Shown as": "يُعرض بصيغة",
   "Slider": "شريط تمرير",
-  "Some formulas use functions a web app does not have ({names}). They are marked in the app to change.": "تستخدم بعض الصيغ دوال لا يملكها تطبيق الويب ({names}). وهي مُعلَّمة في التطبيق لتغييرها.",
   "Something is not right near “{at}”": "هناك خطأ قرب “{at}”",
   "Split a bill": "تقسيم الفاتورة",
   "Start from": "ابدأ من",
@@ -10729,7 +10728,6 @@
   "Tax": "الضريبة",
   "Tax (%)": "الضريبة (%)",
   "The app": "التطبيق",
-  "This app is too big to keep (the logo, mostly). Pick a smaller logo.": "هذا التطبيق أكبر من أن يُحفظ (الشعار غالبًا). اختر شعارًا أصغر.",
   "Tick box": "مربع اختيار",
   "Ticked to start with": "مؤشَّر في البداية",
   "Total with tip": "المجموع مع الإكرامية",
@@ -11017,5 +11015,7 @@
   "Make PDFBrick my documents app": "اجعل PDFBrick تطبيق المستندات الخاص بي",
   "Microsoft, Windows, Word, Excel, PowerPoint and Office are trademarks of the Microsoft group of companies. They are named here only to say which files PDFBrick opens and saves. PDFBrick is not made, endorsed or sponsored by Microsoft.": "Microsoft وWindows وWord وExcel وPowerPoint وOffice علامات تجارية لمجموعة شركات Microsoft. تُذكر هنا فقط لبيان الملفات التي يفتحها PDFBrick ويحفظها. لم تصنع Microsoft تطبيق PDFBrick ولا تؤيده ولا ترعاه.",
   "Not reached now: {names}. What was read from there before is kept.": "يتعذر الوصول الآن إلى: {names}. ما قُرئ منها من قبل محفوظ.",
-  "There is no room left to keep these notes on this computer. Save them as a PDF or pictures, or delete old ones.": "لم يبقَ مكان لحفظ هذه الملاحظات على هذا الكمبيوتر. احفظها بصيغة PDF أو صورًا، أو احذف ملاحظات قديمة."
+  "There is no room left to keep these notes on this computer. Save them as a PDF or pictures, or delete old ones.": "لم يبقَ مكان لحفظ هذه الملاحظات على هذا الكمبيوتر. احفظها بصيغة PDF أو صورًا، أو احذف ملاحظات قديمة.",
+  "There is no room left to keep this app on this computer. Export it, use a smaller logo, or delete old apps.": "لم يبقَ مكان لحفظ هذا التطبيق على هذا الكمبيوتر. صدّره، أو استخدم شعارًا أصغر، أو احذف تطبيقات قديمة.",
+  "Some formulas use what a web app does not have ({names}). They show a mistake in the app until you change them.": "تستخدم بعض الصيغ ما لا يتوفر في تطبيق الويب ({names}). ستُظهر خطأً في التطبيق حتى تغيّرها."
 }

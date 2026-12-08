@@ -8033,7 +8033,6 @@
   "Show it in the app": "在应用中显示",
   "Shown as": "显示为",
   "Slider": "滑块",
-  "Some formulas use functions a web app does not have ({names}). They are marked in the app to change.": "有些公式使用了网页应用没有的函数（{names}）。它们已在应用中标出，以便修改。",
   "Something is not right near “{at}”": "“{at}” 附近有错误",
   "Split a bill": "分摊账单",
   "Start from": "从这里开始",
@@ -8044,7 +8043,6 @@
   "Tax": "税",
   "Tax (%)": "税率（%）",
   "The app": "应用",
-  "This app is too big to keep (the logo, mostly). Pick a smaller logo.": "此应用太大，无法保存（主要是标志）。请选择更小的标志。",
   "Tick box": "复选框",
   "Ticked to start with": "默认勾选",
   "Total with tip": "含小费总额",
@@ -8262,5 +8260,7 @@
   "Make PDFBrick my documents app": "将 PDFBrick 设为我的文档应用",
   "Microsoft, Windows, Word, Excel, PowerPoint and Office are trademarks of the Microsoft group of companies. They are named here only to say which files PDFBrick opens and saves. PDFBrick is not made, endorsed or sponsored by Microsoft.": "Microsoft、Windows、Word、Excel、PowerPoint 和 Office 是 Microsoft 集团公司的商标。此处提及仅为说明 PDFBrick 可打开和保存哪些文件。PDFBrick 并非由 Microsoft 制作、认可或赞助。",
   "Not reached now: {names}. What was read from there before is kept.": "目前无法访问：{names}。之前从中读取的内容已保留。",
-  "There is no room left to keep these notes on this computer. Save them as a PDF or pictures, or delete old ones.": "此电脑上已没有空间保存这些笔记。请将其保存为 PDF 或图片，或删除旧笔记。"
+  "There is no room left to keep these notes on this computer. Save them as a PDF or pictures, or delete old ones.": "此电脑上已没有空间保存这些笔记。请将其保存为 PDF 或图片，或删除旧笔记。",
+  "There is no room left to keep this app on this computer. Export it, use a smaller logo, or delete old apps.": "此电脑上已没有空间保存此应用。请将其导出、使用更小的徽标，或删除旧应用。",
+  "Some formulas use what a web app does not have ({names}). They show a mistake in the app until you change them.": "部分公式使用了网页应用没有的内容（{names}）。在您修改之前，它们会在应用中显示错误。"
 }

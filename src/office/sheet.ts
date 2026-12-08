@@ -1697,7 +1697,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       commit();
       void Promise.all([import('../apps/from-sheet'), import('../apps/builder'), import('../apps/templates')]).then(([F, B, T]) => {
         const { app, unknown } = F.appFromCells({ raw: (r, cc) => sheet().cells.get(key(r, cc)) ?? '', range: g, title: `${name} › ${sheet().name}` }, T.newBlockId);
-        if (unknown.length) toast(t('Some formulas use functions a web app does not have ({names}). They are marked in the app to change.', { names: unknown.slice(0, 6).join(', ') }));
+        if (unknown.length) toast(t('Some formulas use what a web app does not have ({names}). They show a mistake in the app until you change them.', { names: unknown.slice(0, 6).join(', ') }));
         void B.openAppBuilder({ app });
       });
       return;

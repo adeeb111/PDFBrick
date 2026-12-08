@@ -3,7 +3,7 @@
    (B2:B6) becomes the list of its cells' names, so SUM(B2:B6) still adds them up. A formula the app's calculator does
    not know is kept and said, so it can be changed in App Builder. */
 import type { App, Block } from './runtime.js';
-import { FUNCTIONS } from './runtime.js';
+import { FUNCTIONS, parse } from './runtime.js';
 
 export interface SheetCells { raw: (r: number, c: number) => string; range: { r1: number; c1: number; r2: number; c2: number }; title: string }
 const col = (c: number) => { let s = ''; c++; while (c) { s = String.fromCharCode(65 + ((c - 1) % 26)) + s; c = Math.floor((c - 1) / 26); } return s; };
@@ -27,34 +27,47 @@ export function appFromCells(s: SheetCells, newId: () => string): { app: App; un
   for (const x of cells) if (x.raw.startsWith('=') || isNum(x.raw)) { const w = words(x.r, x.c); labelOf.set(key(x.r, x.c), w || `${col(x.c)}${x.r + 1}`); names.set(key(x.r, x.c), unique(slug(w) || `${col(x.c).toLowerCase()}${x.r + 1}`)); }
   /* a formula reading a cell outside the cells chosen: that cell comes in as an input too */
   const outside = new Map<string, { r: number; c: number }>();
-  const nameAt = (r: number, c: number) => { const k = key(r, c); if (!names.has(k) && r >= r1 && r <= r2 && c >= c1 && c <= c2) return JSON.stringify(s.raw(r, c).trim()); if (!names.has(k)) { names.set(k, unique(`${col(c).toLowerCase()}${r + 1}`)); labelOf.set(k, `${col(c)}${r + 1}`); outside.set(k, { r, c }); } return names.get(k)!; };
-  const unknown: string[] = [];
-  const translate = (f: string) => {
-    const body = f.replace(/^=/, '').replace(/'[^']*'!|[A-Za-z0-9_]+!/g, '');
+  const quoted = (v: string) => `"${v.replace(/"/g, '""')}"`, formulas = new Map<string, string>(), unknown: string[] = [];
+  const said = (x: string) => { if (!unknown.includes(x)) unknown.push(x); };
+  /* (a formula outside them comes in as a formula, with what it reads in turn; words as words) */
+  const nameAt = (r: number, c: number): string => {
+    const k = key(r, c), v = s.raw(r, c).trim();
+    if (names.has(k)) return names.get(k)!;
+    if ((r >= r1 && r <= r2 && c >= c1 && c <= c2) || (v && !isNum(v) && !v.startsWith('='))) return quoted(v);
+    names.set(k, unique(`${col(c).toLowerCase()}${r + 1}`)); labelOf.set(k, `${col(c)}${r + 1}`); outside.set(k, { r, c });
+    if (v.startsWith('=')) formulas.set(k, translate(v));
+    return names.get(k)!;
+  };
+  const translate = (f: string): string => {
+    /* what is on another sheet is not here: it is said, and the formula shows a mistake instead of another cell's number */
+    const body = f.replace(/^=/, '').replace(/("[^"]*")|(?:'(?:[^']|'')*'|[\p{L}\p{N}_.]+)!\$?[A-Z]{1,3}\$?\d*(?::\$?[A-Z]{1,3}\$?\d*)?/gu, (m, str) => { if (str) return str; said(m); return 'not_in_this_app'; });
     const out = body.replace(/("[^"]*")|\$?([A-Z]{1,3})\$?(\d{1,7})(?::\$?([A-Z]{1,3})\$?(\d{1,7}))?(?![\w(])/g, (_m, str, a, b, c, d) => {
       if (str) return str;
       const ra = Number(b) - 1, ca = colNum(a);
       if (!c) return nameAt(ra, ca);
       const rb = Number(d) - 1, cb = colNum(c), list: string[] = [];
-      for (let r = Math.min(ra, rb); r <= Math.max(ra, rb) && list.length < 400; r++) for (let x = Math.min(ca, cb); x <= Math.max(ca, cb); x++) if (s.raw(r, x).trim()) list.push(nameAt(r, x));
+      if ((Math.abs(ra - rb) + 1) * (Math.abs(ca - cb) + 1) > 5000) { said(_m); return 'not_in_this_app'; }
+      for (let r = Math.min(ra, rb); r <= Math.max(ra, rb); r++) for (let x = Math.min(ca, cb); x <= Math.max(ca, cb); x++) if (s.raw(r, x).trim()) list.push(nameAt(r, x));
       return list.length ? list.join(', ') : '0';
     });
-    for (const fn of out.match(/[A-Za-z_][\w.]*(?=\s*\()/g) ?? []) if (!FUNCTIONS.includes(fn.toUpperCase()) && !unknown.includes(fn.toUpperCase())) unknown.push(fn.toUpperCase());
+    const fns = (out.replace(/"[^"]*"/g, '""').match(/[A-Za-z_][\w.]*(?=\s*\()/g) ?? []).map(x => x.toUpperCase()).filter(x => !FUNCTIONS.includes(x));
+    fns.forEach(said);
+    if (!fns.length) try { parse(out); } catch { said(f); }
     return `=${out}`;
   };
-  const formulas = new Map<string, string>();
   for (const x of cells) if (x.raw.startsWith('=')) formulas.set(key(x.r, x.c), translate(x.raw));
   /* a formula no other formula reads is a result; the last of them is the big one */
   const readByOthers = new Set<string>();
   for (const [k, f] of formulas) for (const [k2, n] of names) if (k2 !== k && new RegExp(`(^|[^\\w.])${n}([^\\w]|$)`).test(f.slice(1))) readByOthers.add(k2);
   const blocks: Block[] = [];
-  for (const { r, c } of outside.values()) { const raw = s.raw(r, c).trim(); blocks.push({ id: newId(), kind: 'number', name: names.get(key(r, c)), label: labelOf.get(key(r, c)), value: raw.startsWith('=') ? 0 : raw.replace(/[$€£,\s%]/g, '') }); }
+  const typed = (raw: string) => (raw.endsWith('%') ? Number((Number(raw.replace(/[$€£%,\s]/g, '')) / 100).toPrecision(15)) : raw.replace(/[$€£,\s]/g, ''));
+  for (const [k, { r, c }] of outside) { const b = { id: newId(), name: names.get(k), label: labelOf.get(k) }; blocks.push(formulas.has(k) ? { ...b, kind: 'formula', formula: formulas.get(k) } : { ...b, kind: 'number', value: typed(s.raw(r, c).trim()) }); }
   const results: Block[] = [];
   for (const x of cells) {
     const k = key(x.r, x.c);
     if (labelCells.has(k)) continue;
     if (formulas.has(k)) { const b: Block = { id: newId(), kind: readByOthers.has(k) ? 'formula' : 'result', name: names.get(k), label: labelOf.get(k), formula: formulas.get(k), show: true }; blocks.push(b); if (b.kind === 'result') results.push(b); continue; }
-    if (isNum(x.raw)) { const pct = x.raw.trim().endsWith('%'); blocks.push({ id: newId(), kind: 'number', name: names.get(k), label: labelOf.get(k), value: pct ? Number(x.raw.replace(/[%,\s]/g, '')) / 100 : x.raw.replace(/[$€£,\s]/g, ''), ...(/[$€£]/.test(x.raw) ? { fmt: 'money' } : {}) }); continue; }
+    if (isNum(x.raw)) { blocks.push({ id: newId(), kind: 'number', name: names.get(k), label: labelOf.get(k), value: typed(x.raw), ...(/[$€£]/.test(x.raw) ? { fmt: 'money' } : {}) }); continue; }
     blocks.push({ id: newId(), kind: x.r === r1 && x.c === c1 ? 'heading' : 'text', text: x.raw });
   }
   if (results.length) results[results.length - 1].big = true;
