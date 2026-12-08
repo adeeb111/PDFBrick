@@ -4,7 +4,7 @@ import { describe, it, expect, vi } from 'vitest';
 vi.hoisted(() => { (globalThis as Record<string, unknown>).Worker ??= class { postMessage() {} addEventListener() {} removeEventListener() {} terminate() {} onmessage = null; }; });
 import { PDFDocument, PDFName, PDFString } from 'pdf-lib';
 import { readConditions, checkPdf } from '../src/terminal/check';
-import { flowFromFile, flowToFile, flowScript, flowFileName } from '../src/workflow/flowfile';
+import { flowFromFile } from '../src/workflow/flowfile';
 import type { Renderer } from '../src/engine/pdfium';
 import type { Workflow } from '../src/workflow/steps';
 
@@ -57,25 +57,21 @@ describe('check', () => {
 describe('workflow files', () => {
   const flow: Workflow = { id: 'x', name: 'Monthly: report', steps: [{ step: 'compress', params: { level: 'high' } }, { step: 'watermark', params: { text: 'DRAFT' } }] };
   it('round-trips, keeping only real steps and their own settings', () => {
-    const back = flowFromFile(flowToFile(flow));
+    const back = flowFromFile(JSON.stringify({ pdfbrick: 'workflow', v: 1, name: flow.name, steps: flow.steps }));
     expect(back.name).toBe('Monthly: report');
     expect(back.steps.map(s => s.step)).toEqual(['compress', 'watermark']);
     expect(back.steps[0].params.level).toBe('high');
     expect(back.steps[1].params.text).toBe('DRAFT');
   });
-  it('refuses what is not a workflow, and drops settings a step does not have', () => {
+  it('refuses what is not a workflow, a newer one, and settings a step does not have', () => {
     expect(() => flowFromFile('{')).toThrow(/not JSON/);
     expect(() => flowFromFile('{"steps":[]}')).toThrow(/not a PDFBrick workflow/);
     expect(() => flowFromFile(JSON.stringify({ pdfbrick: 'workflow', steps: [{ step: 'format-disk', params: {} }] }))).toThrow(/not a Workflow Studio step/);
-    const f = flowFromFile(JSON.stringify({ pdfbrick: 'workflow', steps: [{ step: 'compress', params: { level: 'low', evil: 'x', other: { a: 1 } } }] }));
-    expect(f.steps[0].params).toEqual({ level: 'low' });
-  });
-  it('the script runs the flow file beside it on each PDF in a folder', () => {
-    expect(flowFileName(flow.name)).toBe('Monthly  report.flow.json');
-    const ps = flowScript(flow);
-    expect(ps).toContain("Join-Path $PSScriptRoot 'Monthly  report.flow.json'");
-    expect(ps).toContain('Get-ChildItem -Path $In -Filter *.pdf -File');
-    expect(ps).toContain("@('flow',");
+    const one = (params: unknown, more = {}) => () => flowFromFile(JSON.stringify({ pdfbrick: 'workflow', steps: [{ step: 'compress', params }], ...more }));
+    expect(one({ level: 'low', levle: 'high' })).toThrow(/"levle" is not a setting of Compress/);
+    expect(one({ level: { a: 1 } })).toThrow(/cannot use/); expect(one('low')).toThrow(/not a list of settings/);
+    expect(one({}, { v: 2 })).toThrow(/newer PDFBrick/); expect(one({}, { name: 42 })).toThrow(/name is not text/);
+    expect(one({ level: 'low' })().steps[0].params).toEqual({ level: 'low' });
   });
 });
 

@@ -189,7 +189,7 @@ export function registerToolCommands(def: Def, taken: (name: string) => boolean,
     const { out, dry, rest } = split(a);
     if (!rest[0]) throw new ShError('say which workflow: flow NAME FILES… (Workflow Studio lists them; Export as script saves one as a file)');
     const { flowFromFile } = await import('../workflow/flowfile');
-    const { loadFlows, runSteps } = await import('../workflow/studio');
+    const [{ loadFlows }, { runSteps }] = await Promise.all([import('../workflow/store'), import('../workflow/run-steps')]);
     const want = rest[0], byName = loadFlows().find(w => w.name.toLowerCase() === want.toLowerCase());
     let flow = byName;
     if (!flow) { const p = sh.path(want), t = await sh.fs.read(p); if (t === null) throw new ShError(`no workflow called ${want}, and no flow file there`); flow = flowFromFile(t); }

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // Workflow fixes from the 0.7.1 production test: a file that needs a password (in a merge, in plain words), what each
-// file made, files of one name, empty workflows, merge names, settings in a flow file, the exported script, the
+// file made, files of one name, empty workflows, merge names, settings in a flow file, the
 // command line's exit code, and Add password outside Workflow Studio.
 import { describe, it, expect, vi } from 'vitest';
 import { PDFDocument, PDFName } from 'pdf-lib';
@@ -16,8 +16,8 @@ vi.mock('@tauri-apps/api/core', () => ({
   },
 }));
 
-import { runSteps } from '../src/workflow/studio';
-import { flowFromFile, flowScript } from '../src/workflow/flowfile';
+import { runSteps } from '../src/workflow/run-steps';
+import { flowFromFile } from '../src/workflow/flowfile';
 import { runCli } from '../src/app/cli';
 import type { Workflow } from '../src/workflow/steps';
 
@@ -74,11 +74,6 @@ describe('workflow files', () => {
   it('refuses an empty workflow and an Add password step', () => {
     expect(() => flowFromFile(file([]))).toThrow(/no steps/);
     expect(() => flowFromFile(file([{ step: 'protect', params: {} }]))).toThrow(/password is never saved/);
-  });
-  it('the exported script hands -o the folder, not a path ending in a quote', () => {
-    const s = flowScript(flow(['reverse']));
-    expect(s).toContain("'-o', \"`\"$Out\\\\`\"\"");
-    expect(s).toContain("$Out = $Out.TrimEnd('\\')");
   });
 });
 

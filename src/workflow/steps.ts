@@ -12,12 +12,12 @@ import { recognise, addTextLayer } from '../tools/optimize/ocr';
 import { PdfPermissionFlag as P } from '@embedpdf/models';
 import { t, currentLang } from '../i18n/i18n';
 
-export interface StepCtx { renderer: Renderer; name: string; log(s: string): void; flowId?: string }
+export interface StepCtx { renderer: Renderer; name: string; log(s: string): void; flowId?: string; /** asked between pages: throws when the run was stopped */ check?(): void }
 
 /**
  * Passwords for the Add password step, kept only in memory until PDFBrick closes: never written to this computer's
- * settings with the workflow. After a restart the workflow asks again when it is run by hand; a watched folder holds
- * such files back (in Problems) until it has been given.
+ * settings with the workflow. After a restart the workflow asks again when it is run by hand; a watched folder leaves
+ * its files where they are until it has been given.
  */
 export const sessionPasswords = new Map<string, string>();
 export interface StepDef {
@@ -28,11 +28,19 @@ export interface StepDef {
 }
 export type Params = Record<string, string | number | boolean>;
 
-/** Why a step stopped, as the person reads it: a file that needs a password says so and what to do, not the PDF
- *  library's own words for programmers. */
+/** An error as the person reads it, not the library's own words for programmers. */
+export function plainWhy(e: unknown): string {
+  const m = String((e as Error)?.message ?? e);
+  if (/is encrypted|encrypted document/i.test(m)) return t('needs a password: remove it in PDFBrick first');
+  if (/No PDF header|Failed to parse|Invalid PDF|Expected instance of PDF|Pages? tree|missing catalog|FormatErrorCode|invalid zip|unexpected EOF|invalid (block|length|distance)/i.test(m)) return t('the file is damaged, or not what its name says');
+  if (/Invalid array length|Array buffer allocation|out of memory|Invalid typed array length/i.test(m)) return t('too large for the memory of this PC');
+  if (e instanceof TypeError || e instanceof RangeError || /Cannot read prop|is not a function|undefined/i.test(m)) return t('something in the file PDFBrick did not expect ({detail})', { detail: m.slice(0, 200) });
+  return m;
+}
+/** Why a step stopped: a file that needs a password says so and what to do. */
 export function stepWhy(e: unknown, label: string): string {
-  const m = e instanceof Error ? e.message : String(e);
-  if (/is encrypted|needs a password|password is (wrong|incorrect)/i.test(m) && !/Add password step/.test(m)) return t('needs a password to open: open it in PDFBrick, remove the password, then run the workflow again');
+  const m = plainWhy(e);
+  if (m === t('needs a password: remove it in PDFBrick first') || (/needs a password|password is (wrong|incorrect)/i.test(m) && !/Add password step/.test(m))) return t('needs a password to open: open it in PDFBrick, remove the password, then run the workflow again');
   return t('stopped at "{step}": {why}', { step: label, why: m });
 }
 /** A file's name with why it stopped: "two.pdf needs a password…", "two.pdf: stopped at…". */
@@ -40,12 +48,12 @@ export const said = (name: string, why: string) => (why === t('needs a password 
   ? t('{name} needs a password to open: open it in PDFBrick, remove the password, then run the workflow again', { name }) : t('{name}: {why}', { name, why }));
 /** The merged file's name as a file can have it (as the command line tidies names): "Q3/Q4 report" gives
  *  "Q3 - Q4 report", so a watched folder does not refuse every result. */
-export const mergeName = (p: Params) => String(p.name || 'Combined').replace(/[\x00-\x1f]+/g, '').replace(/\s*[\\/:*?"<>|]+\s*/g, ' - ').replace(/^[\s.-]+/, '').replace(/[\s.]+$/, '').trim().slice(0, 120) || 'Combined';
+export const mergeName = (p: Params) => String(p.name || 'Combined').replace(/[\x00-\x1f\x7f-\x9f\u200e\u200f\u202a-\u202e\u2066-\u2069]+/g, '').replace(/\s*[\\/:*?"<>|]+\s*/g, ' - ').replace(/^[\s.-]+/, '').replace(/[\s.]+$/, '').trim().slice(0, 120) || 'Combined';
 
 export const STEPS: StepDef[] = [
   { id: 'ocr', label: 'Make searchable (OCR)', defaults: { lang: 'eng' }, summary: p => t('Read text ({lang})', { lang: langName(langOf(p)) }),
     fields: p => langFields([p.lang, p.lang2].filter(Boolean).join('+') || 'eng'),
-    run: async (b, p, c) => addTextLayer(b, await recognise(c.renderer, b, langOf(p), null, true, (_i, k, n) => c.log(t('{name}: reading page {page} of {count}', { name: c.name, page: k + 1, count: n })))) },
+    run: async (b, p, c) => addTextLayer(b, await recognise(c.renderer, b, langOf(p), null, true, (_i, k, n) => { c.check?.(); c.log(t('{name}: reading page {page} of {count}', { name: c.name, page: k + 1, count: n })); })) },
   { id: 'rotate', label: 'Rotate pages', defaults: { by: 90, which: 'all' }, summary: p => (p.which === 'landscape' ? t('Turn landscape pages {deg}°', { deg: String(p.by) }) : p.which === 'portrait' ? t('Turn portrait pages {deg}°', { deg: String(p.by) }) : t('Turn all pages {deg}°', { deg: String(p.by) })),
     fields: p => [{ k: 'select', id: 'by', label: 'Turn by', value: String(p.by), options: [['90', '90° right'], ['180', '180°'], ['270', '90° left']] }, { k: 'select', id: 'which', label: 'Pages', value: String(p.which), options: [['all', 'All pages'], ['landscape', 'Only landscape pages'], ['portrait', 'Only portrait pages']] }],
     run: async (b, p) => { const d = await PDFDocument.load(b, { updateMetadata: false }); for (const pg of d.getPages()) { const { width, height } = pg.getSize(), land = (pg.getRotation().angle % 180 ? height > width : width > height); if (p.which === 'all' || (p.which === 'landscape') === land) pg.setRotation(degrees((pg.getRotation().angle + Number(p.by)) % 360)); } return d.save(); } },
@@ -62,8 +70,8 @@ export const STEPS: StepDef[] = [
     fields: p => [{ k: 'select', id: 'level', label: 'How much', value: String(p.level), options: [['low', 'Light'], ['medium', 'Recommended'], ['high', 'Strong']] }],
     run: async (b, p) => { const r = await compress(b, String(p.level)); return r.out.length < b.length ? r.out : b; } },
   { id: 'secure', label: 'Secure Export clean-up', defaults: { ...CLEAN_DEFAULTS }, summary: p => t('Clean for sharing ({n} kinds removed)', { n: Object.entries(p).filter(([, v]) => v === true).length }),
-    fields: p => Object.entries({ metadata: t('Properties and metadata'), scripts: t('Scripts and actions'), attachments: t('Attached files'), layers: t('Hidden layers'), hiddenText: t('Invisible text'), comments: t('Comments'), bookmarks: t('Bookmarks and alternate text'), pdfbrick: t('PDFBrick editing data') }).map(([id, label]) => ({ k: 'check' as const, id, label, value: !!p[id] })),
-    run: async (b, p) => (await secureClean(b, { ...CLEAN_DEFAULTS, ...p } as never)).out },
+    fields: p => Object.entries({ metadata: t('Properties and metadata'), scripts: t('Scripts and actions'), attachments: t('Attached files'), layers: t('Hidden layers'), hiddenText: t('Invisible text'), comments: t('Comments'), forms: t('Form fields (what is filled in stays on the page)'), bookmarks: t('Bookmarks and alternate text'), pdfbrick: t('PDFBrick editing data') }).map(([id, label]) => ({ k: 'check' as const, id, label, value: !!p[id] })),
+    run: async (b, p) => (await secureClean(b, { ...CLEAN_DEFAULTS, ...p } as never, async x => (await (await import('../core/pages-more')).flattenForms(x)).bytes)).out },
   { id: 'pdfa', label: 'PDF/A for archiving', defaults: {}, summary: () => t('Make a PDF/A-2b copy'), fields: () => [{ k: 'note', text: 'Adds the colour profile and archive metadata.' }],
     run: async (b, _p, c) => { const r = await makePdfa(b, c.name.replace(/\.pdf$/i, '')); r.problems.forEach(x => c.log(t('{name}: PDF/A note: {note}', { name: c.name, note: x }))); return r.out; } },
   { id: 'protect', label: 'Add password', defaults: { print: true, copy: true }, summary: () => t('Password protect'),
@@ -107,9 +115,8 @@ export const STEPS: StepDef[] = [
     run: async (b, p) => {
       const d = await PDFDocument.load(b, { updateMetadata: false }), n = d.getPageCount(), keep = pageList(String(p.which), n);
       if (!keep.length) throw new Error(t('none of the pages “{pages}” is in this file ({n} pages)', { pages: String(p.which), n }));
-      const out = await PDFDocument.create();
-      (await out.copyPages(d, keep)).forEach(pg => out.addPage(pg));
-      return out.save();
+      /* as Extract pages does it: the form fields, bookmarks and page labels of these pages stay, the others' go */
+      return (await import('../core/ops')).extractFrom(d, keep);
     } },
   { id: 'merge', label: 'Merge all into one file', defaults: { name: 'Combined', marks: true }, summary: p => (p.marks ? t('Merge into “{name}.pdf”, a bookmark per file', { name: String(p.name) }) : t('Merge into “{name}.pdf”', { name: String(p.name) })), fields: p => [{ k: 'text', id: 'name', label: 'File name', value: String(p.name) }, { k: 'check', id: 'marks', label: 'A bookmark for each file', value: !!p.marks }] },
 ];
@@ -123,14 +130,14 @@ export interface WorkStep {
 }
 /** "1-3, 5, last" as page indexes (0-based, in order, each once) within a file of n pages. */
 export function pageList(spec: string, n: number): number[] {
-  const out: number[] = [];
+  const out: number[] = [], seen = new Set<number>();
   const num = (x: string) => (/^last$/i.test(x.trim()) ? n : Number(x.trim()));
   for (const part of spec.split(/[,;]/)) {
-    const [a, b] = part.split('-');
-    if (!a?.trim()) continue;
-    const from = num(a), to = b === undefined ? from : num(b);
-    if (!Number.isInteger(from) || !Number.isInteger(to)) continue;
-    for (let k = Math.max(1, from); k <= Math.min(n, to); k++) if (!out.includes(k - 1)) out.push(k - 1);
+    if (!part.trim()) continue;
+    const [a, b, more] = part.split(/[-\u2013]/), from = num(a), to = b === undefined ? from : num(b);
+    if (!a.trim() || b?.trim() === '' || more !== undefined || !Number.isInteger(from) || !Number.isInteger(to) || from < 1 || to < 1) throw new Error(t('“{part}” is not a page or a range of pages: write them as 1-3, 5, last', { part: part.trim() }));
+    /* a range written backwards (5-2) gives its pages backwards */
+    for (let k = from, step = from <= to ? 1 : -1; step > 0 ? k <= Math.min(n, to) : k >= to; k += step) if (k <= n && !seen.has(k)) { seen.add(k); out.push(k - 1); }
   }
   return out;
 }
@@ -139,12 +146,12 @@ export interface Workflow { id: string; name: string; steps: WorkStep[]; /** if 
 
 /** The ready-made workflows, named in the language chosen when they are offered (the name is then the person's own). */
 export const examples = (): Workflow[] => [
-  { id: 'ex-share', name: t('Share safely'), steps: [{ step: 'secure', params: { ...CLEAN_DEFAULTS } }, { step: 'compress', params: { level: 'medium' } }] },
-  { id: 'ex-archive', name: t('Archive scans'), steps: [{ step: 'ocr', params: { lang: 'eng' } }, { step: 'compress', params: { level: 'low' } }, { step: 'pdfa', params: {} }] },
+  { id: 'ex-share', name: t('Share safely'), steps: [{ step: 'topdf', params: {} }, { step: 'secure', params: { ...CLEAN_DEFAULTS } }, { step: 'compress', params: { level: 'medium' } }] },
+  { id: 'ex-archive', name: t('Archive scans'), steps: [{ step: 'topdf', params: {} }, { step: 'ocr', params: { lang: 'eng' } }, { step: 'compress', params: { level: 'low' } }, { step: 'pdfa', params: {} }] },
   { id: 'ex-bookmarks', name: t('Merge with bookmarks'), steps: [{ step: 'merge', params: { name: 'Combined', marks: true } }, { step: 'numbers', params: { ...STEPS.find(s => s.id === 'numbers')!.defaults } }] },
   { id: 'ex-configs', name: t('Configs into one PDF'), steps: [{ step: 'merge', params: { name: 'Configs', marks: true } }, { step: 'numbers', params: { ...STEPS.find(s => s.id === 'numbers')!.defaults, fmt: '{n} / {total}' } }] },
   { id: 'ex-photos', name: t('Photos into one small PDF'), steps: [{ step: 'merge', params: { name: 'Photos', marks: false } }, { step: 'compress', params: { level: 'high' } }] },
-  { id: 'ex-confidential', name: t('Stamp confidential'), steps: [{ step: 'watermark', params: { ...STEPS.find(s => s.id === 'watermark')!.defaults } }, { step: 'numbers', params: { ...STEPS.find(s => s.id === 'numbers')!.defaults } }] },
+  { id: 'ex-confidential', name: t('Stamp confidential'), steps: [{ step: 'topdf', params: {} }, { step: 'watermark', params: { ...STEPS.find(s => s.id === 'watermark')!.defaults } }, { step: 'numbers', params: { ...STEPS.find(s => s.id === 'numbers')!.defaults } }] },
   // Adeeb's four (plan, step 1), with the bricks there are today; classify, find personal data and notify come later
   { id: 'ex-scans', name: t('Incoming scans to archive'), steps: [{ step: 'topdf', params: {} }, { step: 'ocr', params: { lang: 'eng' } }, { step: 'compress', params: { level: 'low' } }, { step: 'numbers', params: { ...STEPS.find(s => s.id === 'numbers')!.defaults } }] },
   { id: 'ex-contracts', name: t('Contracts: a clean copy for legal'), steps: [{ step: 'topdf', params: {} }, { step: 'secure', params: { ...CLEAN_DEFAULTS } }, { step: 'watermark', params: { ...STEPS.find(s => s.id === 'watermark')!.defaults } }, { step: 'numbers', params: { ...STEPS.find(s => s.id === 'numbers')!.defaults } }] },

@@ -121,7 +121,7 @@ fn fresh(p: &Path) -> std::io::Result<std::fs::File> {
 /// Writes one of the site's files beside its place; finish_site_files then puts every file of the save in its place.
 #[tauri::command]
 pub async fn write_site_file(app: AppHandle, request: Request<'_>) -> Result<(), String> {
-    let h = |k: &str| -> Result<String, String> { crate::watch::urlencoding_decode(request.headers().get(k).and_then(|v| v.to_str().ok()).ok_or("Missing folder or name.")?) };
+    let h = |k: &str| -> Result<String, String> { crate::files::percent_decode(request.headers().get(k).and_then(|v| v.to_str().ok()).ok_or("Missing folder or name.")?) };
     let (dir, rel) = (folder(&app, &h("x-folder")?)?, h("x-name")?);
     let bytes = crate::files::body_bytes(&request)?;
     if bytes.len() as u64 > MAX_BYTES { return Err("The file is larger than 64 MB.".into()); }

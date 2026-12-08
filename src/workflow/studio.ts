@@ -1,422 +1,342 @@
-// Workflow Studio: build a chain of steps once, run it on any number of files.
+// Workflow Studio: build a stack of bricks once, run it on any number of files.
 import { backCrumb } from '../app/nav';
-import { PDFDocument } from 'pdf-lib';
-import { controller, renderer, state, refresh } from '../app/state';
-import { esc, toast, download, readFiles } from '../app/dom';
+import { controller } from '../app/state';
+import { esc, toast, download } from '../app/dom';
 import { askForm, ask } from '../app/form';
-import { STEPS, sessionPasswords, stepWhy, said, mergeName, type Workflow } from './steps';
+import { STEPS, sessionPasswords, plainWhy, type Workflow, type WorkStep } from './steps';
+import { loadFlows, save } from './store';
+import type { Again, Checked, Screen } from './studio-run';
 import { t, tn, currentLang } from '../i18n/i18n';
 
-import { load, save } from './store';
-import type { DryRun } from '../bricks/dryrun';
-export { loadFlows } from './store';
+const desk = () => '__TAURI_INTERNALS__' in window;
+let openRes = false; /* Open results here: kept while PDFBrick is open */
 
 export function openStudio() {
-  let flows = load(), cur = flows[0]?.id ?? '';
+  // one Studio at a time: two would each save their own copy of the workflows
+  const there = document.querySelector<HTMLElement>('.wfstudio');
+  if (there) { there.focus(); return; }
+  let flows = loadFlows(), cur = flows[0]?.id ?? '';
+  const opener = document.activeElement as HTMLElement | null;
   const el = document.createElement('div');
-  el.className = 'studio';
-  el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', t('Workflow Studio'));
+  el.className = 'studio wfstudio'; el.tabIndex = -1;
+  el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', t('Workflow Studio'));
   document.body.append(el);
+  type Loaded = { U: typeof import('./bricks-ui'); B: typeof import('../bricks/studio-flow'); R: typeof import('./studio-run'); W: typeof import('./watch'); brick: typeof import('../bricks/registry')['brick'] };
+  let L: Loaded | null = null, broken = '';
+  /** The run or dry run going on now: until it ends only Stop, the Run log and Close work. */
+  let job: { stop: { now: boolean }; done: Promise<void> } | null = null;
+  let checked: Checked | null = null, again: Again | null = null, panelHtml = '', logText = '';
+
   const get = () => flows.find(f => f.id === cur);
-  const draw = () => {
-    const f = get();
-    if (!U) { el.innerHTML = `<header>${backCrumb(t('Workflow Studio'))}</header>`; return; }
-    el.innerHTML = `<header>${backCrumb(t('Workflow Studio'))}<span class="hint" title="${esc(t('Stack bricks once, run them on any files. Each brick does its part on the files it understands and passes the rest on. Everything runs on this computer.'))}">${esc(t('Stack bricks once, run them on any files. Each brick does its part on the files it understands and passes the rest on. Everything runs on this computer.'))}</span><div class="spacer"></div><button class="secondary press" data-runlog>${esc(t('Run log'))}</button><button class="secondary press" data-close>${esc(t('Close'))}</button></header>
-      <div class="sbody">
-        <nav class="flows" aria-label="${esc(t('Workflows'))}">${flows.map(w => `<button data-flow="${w.id}" aria-current="${w.id === cur}">${esc(w.name)}<small>${esc(tn(w.steps.length, '{n} step', '{n} steps'))}</small></button>`).join('')}
-          <button class="secondary press" data-new>${esc(t('New workflow'))}</button><button class="secondary press" data-import>${esc(t('Open a .brickflow…'))}</button></nav>
-        <main>${f ? `
-          <div class="fhead"><input data-name value="${esc(f.name)}" aria-label="${esc(t('Workflow name'))}"><button class="secondary press" data-fold title="${esc(t('Save this stack as one brick you can add to any workflow'))}">${esc(t('Fold into a brick'))}</button><button class="secondary press" data-export title="${esc(t('Save it as a .brickflow file, to run with pdfbrick run or share'))}">${esc(t('Save as .brickflow'))}</button><button class="secondary press" data-schedule title="${esc(t('Run it on a folder every few minutes with Windows Task Scheduler'))}">${esc(t('Schedule…'))}</button><button class="iconbtn" data-del title="${esc(t('Delete workflow'))}" aria-label="${esc(t('Delete workflow'))}">✕</button></div>
-          <ol class="steps">${f.steps.map((s, i) => { const upd = s.module ? B.latestFor(s.module) : undefined; return `<li draggable="true" data-i="${i}"><span class="num" aria-hidden="true">${i + 1}</span><div><b>${esc(U.stepLabel(s))}</b><small>${esc(U.stepSummary(s))}</small>${U.stepChips(s)}</div>
-            ${upd && upd.version !== s.version ? `<button class="secondary press" data-upd="${i}" title="${esc(t('A newer version of this brick is saved; this workflow keeps the one it was built with until you take the new one'))}">${esc(t('Update available'))}</button>` : ''}
-            <button class="secondary press" data-edit="${i}">${esc(t('Settings'))}</button><button class="iconbtn" data-up="${i}" aria-label="${esc(t('Move up'))}">↑</button><button class="iconbtn" data-down="${i}" aria-label="${esc(t('Move down'))}">↓</button><button class="iconbtn" data-rm="${i}" aria-label="${esc(t('Remove brick'))}">✕</button></li>`; }).join('') || `<li class="hint">${esc(t('No bricks yet. Add the first one below.'))}</li>`}</ol>
-          <div class="addstep"><select data-add aria-label="${esc(t('Add a brick'))}">${U.addOptions(B.latestModules())}</select></div>
-          <div class="runbar"><span>${esc(t('Run on'))}</span>
-            <button class="secondary press" data-run="open" ${controller.list().length ? '' : 'disabled'}>${esc(tn(controller.list().length, 'The {n} open file', 'The {n} open files'))}</button>
-            <button class="primary press" data-run="pick">${esc(t('Choose files…'))}</button>
-            <button class="secondary press" data-run="folder" ${'__TAURI_INTERNALS__' in window ? '' : 'disabled'} title="${esc(t('Take every file in a folder; originals move to Done or Review'))}">${esc(t('A folder…'))}</button>
-            <button class="secondary press" data-dry title="${esc(t('See what each brick would do, without moving or writing anything'))}">${esc(t('Dry run…'))}</button>
-            <button class="secondary press" data-stop hidden>${esc(t('Stop'))}</button>
-            <label class="chk"><input type="checkbox" data-openres> ${esc(t('Open results here instead of downloading'))}</label>
-            <label class="chk"><input type="checkbox" data-aon ${f.allOrNothing ? 'checked' : ''}> ${esc(t('All or nothing: if any file fails, write nothing'))}</label></div>
-          <div class="bpanelhost"></div>
-          ${watchRow(f)}
-          <pre class="log" aria-live="polite"></pre>` : `<p class="hint">${esc(t('Make a workflow to start.'))}</p>`}</main></div>`;
+  const panel = (html: string) => { panelHtml = html; const h = el.querySelector('.bpanelhost'); if (h) h.innerHTML = html; };
+  const log = (s: string) => { logText = `${logText}${s}\n`.slice(-200_000); const l = el.querySelector('.log'); if (l) { l.textContent = logText; l.scrollTop = l.scrollHeight; } };
+
+  const head = () => `<header>${backCrumb(t('Workflow Studio'))}<span class="hint">${esc(t('Stack bricks once, run them on any files. Each brick does its part on the files it understands and passes the rest on. Everything runs on this computer.'))}</span><div class="spacer"></div><button class="secondary press" data-runlog>${esc(t('Run log'))}</button><button class="secondary press" data-close>${esc(t('Close'))}</button></header>`;
+  /** Redraws, with the keyboard where it was (or on `focus`). */
+  const draw = (focus?: string) => {
+    const at = document.activeElement as HTMLElement | null, key = at && el.contains(at) ? [...at.attributes].find(a => a.name.startsWith('data-')) : undefined;
+    const want = focus ?? (key ? `[${key.name}="${CSS.escape(key.value)}"]` : '');
+    el.innerHTML = head() + (L ? body(L) : `<p class="hint wfwait" role="status">${esc(broken || t('Loading…'))}</p>`);
+    const l = el.querySelector('.log'); if (l) { l.textContent = logText; l.scrollTop = l.scrollHeight; }
+    if (job) lock();
+    if (want) (el.querySelector<HTMLElement>(want) ?? el.querySelector<HTMLElement>('[data-add]') ?? el).focus();
   };
-  let U: typeof import('./bricks-ui'), B: typeof import('../bricks/studio-flow') & { latestFor(n: string): { version: string } | undefined };
-  let lastDry: DryRun | null = null;
-  let lastRun: { files: { name: string; bytes: Uint8Array }[] } | { inDir: string; outDir: string } | null = null;
-  const stop = { now: false };
-  const panel = (html: string) => { const h = el.querySelector('.bpanelhost'); if (h) h.innerHTML = html; };
-  void Promise.all([import('./bricks-ui'), import('../bricks/studio-flow')]).then(([u, b]) => { U = u; B = { ...b, latestFor: (n: string) => b.latestModules().find(m => m.name === n) }; draw(); });
+  const body = ({ U, B }: Loaded) => {
+    const f = get(), latest = B.latestModules(), open = controller.list().length;
+    const step = (s: WorkStep, i: number) => {
+      const upd = s.module ? latest.find(m => m.name === s.module) : undefined, missing = !!s.module && !B.keptModules().some(m => m.name === s.module && m.version === s.version), name = U.stepLabel(s);
+      const icon = (what: string, label: string, sign: string, off = false) => `<button class="iconbtn" data-${what}="${i}" aria-label="${esc(`${label}: ${name}`)}" title="${esc(label)}" ${off ? 'disabled' : ''}>${sign}</button>`;
+      return `<li draggable="true" data-i="${i}"><span class="num" aria-hidden="true">${i + 1}</span><div><b>${esc(name)}</b><small>${esc(U.stepSummary(s))}</small>${U.stepChips(s, missing)}</div><span class="sbtns">
+        ${upd && upd.version !== s.version ? `<button class="secondary press" data-upd="${i}" title="${esc(t('A newer version of this brick is saved; this workflow keeps the one it was built with until you take the new one'))}">${esc(t('Update available'))}</button>` : ''}
+        <button class="secondary press" data-edit="${i}" aria-label="${esc(`${t('Settings')}: ${name}`)}">${esc(t('Settings'))}</button>${icon('up', t('Move up'), '↑', !i)}${icon('down', t('Move down'), '↓', i === f!.steps.length - 1)}${icon('rm', t('Remove brick'), '✕')}</span></li>`;
+    };
+    return `<div class="sbody">
+        <nav class="flows" aria-label="${esc(t('Workflows'))}">${flows.map(w => `<button data-flow="${esc(w.id)}" aria-current="${w.id === cur}"><span dir="auto">${esc(w.name)}</span><small>${esc(tn(w.steps.length, '{n} step', '{n} steps'))}</small></button>`).join('')}
+          <button class="secondary press" data-new>${esc(t('New workflow'))}</button><button class="secondary press" data-import>${esc(t('Open a workflow or brick file…'))}</button></nav>
+        <main>${f ? `
+          <div class="fhead"><input data-name value="${esc(f.name)}" maxlength="120" dir="auto" aria-label="${esc(t('Workflow name'))}"><button class="secondary press" data-fold title="${esc(t('Save this stack as one brick you can add to any workflow'))}">${esc(t('Fold into a brick'))}</button><button class="secondary press" data-export title="${esc(t('Save it as a .brickflow file, to run with pdfbrick run or share'))}">${esc(t('Save as .brickflow'))}</button>${desk() ? `<button class="secondary press" data-schedule title="${esc(t('Run it on a folder every few minutes with Windows Task Scheduler'))}">${esc(t('Schedule…'))}</button>` : ''}<button class="iconbtn" data-del title="${esc(t('Delete workflow'))}" aria-label="${esc(t('Delete workflow'))}">✕</button></div>
+          <ol class="steps">${f.steps.map(step).join('') || `<li class="hint">${esc(t('No bricks yet. Add the first one below.'))}</li>`}</ol>
+          <div class="addstep"><select data-add aria-label="${esc(t('Add a brick'))}">${U.addOptions(latest)}</select></div>
+          <div class="runbar"><span>${esc(t('Run on'))}</span>
+            <button class="secondary press" data-run="open" ${open ? '' : 'disabled'}>${esc(tn(open, 'The {n} open file', 'The {n} open files'))}</button>
+            <button class="primary press" data-run="pick">${esc(t('Choose files…'))}</button>
+            ${desk() ? `<button class="secondary press" data-run="folder" title="${esc(t('Take every file in a folder; originals move to Done or Review'))}">${esc(t('A folder…'))}</button>` : ''}
+            <button class="secondary press" data-dry="files" title="${esc(t('See what each brick would do, without moving or writing anything'))}">${esc(t('Dry run…'))}</button>
+            ${desk() ? `<button class="secondary press" data-dry="folder" title="${esc(t('See what each brick would do, without moving or writing anything'))}">${esc(t('Dry run on a folder…'))}</button>` : ''}
+            <button class="secondary press" data-stop hidden>${esc(t('Stop'))}</button>
+            <label class="chk"><input type="checkbox" data-openres ${openRes ? 'checked' : ''}> ${esc(t('Open results here instead of downloading'))}</label>
+            <label class="chk"><input type="checkbox" data-aon ${f.allOrNothing ? 'checked' : ''}> ${esc(t('All or nothing: if any file fails, write nothing'))}</label></div>
+          <div class="bpanelhost">${panelHtml}</div>
+          <div class="watchhost">${watchRow(f)}</div>
+          <pre class="log" aria-live="polite" tabindex="0" aria-label="${esc(t('What the run said'))}"></pre>` : `<p class="hint">${esc(t('Make a workflow to start.'))}</p>`}</main></div>`;
+  };
+
+  /** The watched-folder line under a workflow: what it watches and how it goes, or how to start (desktop app only). */
+  const watchRow = (f: Workflow) => {
+    const W = L!.W, w = W.watches().find(x => x.flowId === f.id);
+    if (!w) return `<div class="watchrow"><span>${esc(desk() ? t('Run it by itself on every file put in a folder, while PDFBrick is open.') : t('Watched folders work in the desktop app.'))}</span><button class="secondary press" data-watch ${desk() ? '' : 'disabled'}>${esc(t('Watch a folder…'))}</button></div>`;
+    const s = W.watchState(f.id);
+    const now = W.isPaused() ? t('Paused: resume from the PDFBrick icon in the tray.') : s?.problem ? t('Not running now: {why}', { why: s.problem }) : s?.working ? t('Running…')
+      : [s?.last ? t('Last run {when}: {done} done, {bad} in Review.', { when: new Date(s.last.at).toLocaleTimeString(currentLang()), done: s.last.done, bad: s.last.bad }) : '', s?.note ? t('Waiting: {why}', { why: s.note }) : ''].filter(Boolean).join(' ');
+    return `<div class="watchrow on"><span>${t('Watching {folder}: results go to {results}. Each original moves to Processing while it runs, then to Done (or Review, with the reason) inside the watched folder.', { folder: `<b dir="auto">${esc(W.shown(w.inDir))}</b>`, results: `<b dir="auto">${esc(W.shown(w.outDir))}</b>` })}${now ? `<em class="${s?.problem && !W.isPaused() ? 'bad' : ''}" role="status">${esc(now)}</em>` : ''}</span><button class="secondary press" data-tray title="${esc(t('A PDFBrick icon in the tray keeps the folders running while the window is closed'))}">${esc(W.trayOn() ? t('Tray: on') : t('Tray: off'))}</button><button class="secondary press" data-retrywatch title="${esc(t('Put the files in Review back into the folder, to run them again'))}">${esc(t('Retry Review'))}</button><button class="secondary press" data-unwatch>${esc(t('Stop watching'))}</button></div>`;
+  };
+  const onWatch = () => {
+    const f = get(), h = el.querySelector('.watchhost');
+    if (!L || !f || !h) return;
+    const html = watchRow(f), at = document.activeElement, key = h.contains(at) ? [...at!.attributes].find(a => a.name.startsWith('data-'))?.name : '';
+    if (h.innerHTML !== html) { h.innerHTML = html; if (job) lock(); if (key) h.querySelector<HTMLElement>(`[${key}]`)?.focus(); }
+  };
+
+  /** While a run goes on, nothing it uses can be changed. */
+  const lock = () => {
+    el.querySelectorAll<HTMLButtonElement | HTMLInputElement | HTMLSelectElement>('.sbody button, .sbody input, .sbody select').forEach(x => { x.disabled = !x.matches('[data-stop]'); });
+    el.querySelectorAll<HTMLElement>('.steps li').forEach(x => { x.draggable = false; });
+    const b = el.querySelector<HTMLButtonElement>('[data-stop]'); if (b) { b.hidden = false; b.disabled = job!.stop.now; }
+  };
+  /** One thing at a time: a run, a dry run, or anything that picks files or folders for one. */
+  const work = (what: (s: Screen) => Promise<unknown>) => {
+    if (job) return;
+    const stop = { now: false }, start = document.activeElement as HTMLElement | null, key = start?.dataset.run ? `[data-run="${start.dataset.run}"]` : start?.dataset.dry ? `[data-dry="${start.dataset.dry}"]` : undefined;
+    const done = Promise.resolve().then(() => what({ log, panel, stop })).then(() => undefined, e => { const why = plainWhy(e); log(t('Stopped: {why}', { why })); toast(why, 'bad'); })
+      .finally(() => { job = null; if (el.isConnected) draw(key); });
+    job = { stop, done };
+    lock();
+  };
+  /** The workflow changed: saved, and what was said about the one before goes. */
+  const changed = (focus?: string) => { checked = null; panelHtml = ''; save(flows); draw(focus); };
+  const choose = (id: string) => { cur = id; checked = again = null; panelHtml = logText = ''; };
+
+  let closing = false;
+  const close = async () => {
+    if (closing) return;
+    if (job) {
+      closing = true;
+      const yes = await ask(t('The workflow is still running. Stop it and close? What is not done stays as it was.'), t('Stop and close'));
+      closing = false;
+      if (!yes) return;
+      if (job) { job.stop.now = true; lock(); await job.done; }
+    }
+    /* a name being typed is kept (its change is saved as it loses focus) */
+    if (el.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
+    el.remove();
+    document.removeEventListener('keydown', onKey, true); document.removeEventListener('pdfbrick-watch', onWatch); document.removeEventListener('pdfbrick-studio-done', finished);
+    if (desk()) void L?.W.studioClosed();
+    if (opener?.isConnected) opener.focus();
+  };
+  /* (asked for by the run itself, which is then still the job: it closes once the run has ended) */
+  const finished = () => { void (job?.done ?? Promise.resolve()).then(close); };
+  /* Escape closes the studio, as it does Story; a dialog opened from it (step settings, Run log) closes first */
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('.dialog-wrap')) return;
+    e.stopPropagation(); e.preventDefault();
+    void close();
+  };
+  document.addEventListener('keydown', onKey, true);
+  document.addEventListener('pdfbrick-watch', onWatch);
+  document.addEventListener('pdfbrick-studio-done', finished);
+
   /* drag a brick to a new place (the arrows do the same from the keyboard) */
   let dragFrom = -1;
-  el.addEventListener('dragstart', e => { const li = (e.target as HTMLElement).closest<HTMLElement>('li[data-i]'); if (li) { dragFrom = Number(li.dataset.i); e.dataTransfer?.setData('text/plain', String(dragFrom)); li.classList.add('dragging'); } });
+  el.addEventListener('dragstart', e => { const li = (e.target as HTMLElement).closest<HTMLElement>('li[data-i]'); if (li && !job) { dragFrom = Number(li.dataset.i); e.dataTransfer?.setData('text/plain', String(dragFrom)); li.classList.add('dragging'); } });
   el.addEventListener('dragover', e => { if (dragFrom >= 0 && (e.target as HTMLElement).closest('li[data-i]')) e.preventDefault(); });
   el.addEventListener('drop', e => {
     const li = (e.target as HTMLElement).closest<HTMLElement>('li[data-i]'), f = get();
-    if (!li || !f || dragFrom < 0) return;
+    if (!li || !f || dragFrom < 0 || job) return;
     e.preventDefault();
-    const to = Number(li.dataset.i), [x] = f.steps.splice(dragFrom, 1);
-    f.steps.splice(to, 0, x); dragFrom = -1; save(flows); draw();
+    f.steps.splice(Number(li.dataset.i), 0, ...f.steps.splice(dragFrom, 1)); dragFrom = -1; changed();
   });
   el.addEventListener('dragend', () => { dragFrom = -1; el.querySelectorAll('.dragging').forEach(x => x.classList.remove('dragging')); });
-  /* Escape closes the studio, as it does Story; a dialog opened from it (step settings, Run log) closes first */
-  const onKey = (e: KeyboardEvent) => {
-    if (!el.isConnected) { document.removeEventListener('keydown', onKey, true); return; }
-    if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('.dialog-wrap')) return;
-    e.stopPropagation(); e.preventDefault();
-    /* a name being typed is kept (its change is saved as it loses focus) */
-    (document.activeElement as HTMLElement | null)?.blur?.();
-    el.remove(); document.removeEventListener('keydown', onKey, true);
-  };
-  document.addEventListener('keydown', onKey, true);
-  const log = (s: string) => { const l = el.querySelector('.log'); if (l) { l.textContent += s + '\n'; l.scrollTop = l.scrollHeight; } };
-  el.addEventListener('change', async e => {
+
+  el.addEventListener('change', e => {
     const tg = e.target as HTMLInputElement | HTMLSelectElement, f = get();
-    if (!f) return;
-    if (tg.matches('[data-name]')) { f.name = tg.value.trim() || t('Workflow'); save(flows); draw(); }
-    if (tg.matches('[data-aon]')) { f.allOrNothing = (tg as HTMLInputElement).checked || undefined; save(flows); return; }
-    if (tg.matches('[data-add]') && tg.value.startsWith('module:')) { const m = B.latestFor(tg.value.slice(7)); if (m) { f.steps.push({ step: 'module', params: {}, module: tg.value.slice(7), version: m.version }); save(flows); draw(); } return; }
-    if (tg.matches('[data-add]') && tg.value) { const { brick } = await import('../bricks/registry'); const d = brick(tg.value); if (d) { f.steps.push({ step: d.id, params: structuredClone(d.defaults) }); save(flows); draw(); } }
-  });
-  el.addEventListener('click', async e => {
-    const b = (e.target as HTMLElement).closest<HTMLElement>('button'); if (!b) return;
-    const ds = b.dataset, f = get();
-    if (ds.close !== undefined) { el.remove(); return; }
-    if (ds.flow) { cur = ds.flow; draw(); return; }
-    if (ds.runlog !== undefined) { void showRunLog(); return; }
-    if (ds.new !== undefined) { const w: Workflow = { id: crypto.randomUUID(), name: t('New workflow'), steps: [] }; flows.push(w); cur = w.id; save(flows); draw(); return; }
-    if (!f) return;
-    if (ds.import !== undefined) { await importFlow(); return; }
-    if (ds.retry !== undefined && lastRun && f) {
-      stop.now = false;
-      if ('files' in lastRun) lastRun = { files: await runFlow(f, lastRun.files, log, (el.querySelector('[data-openres]') as HTMLInputElement).checked, panel, stop) };
-      else {
-        const [{ retryReview }, { appDisk }] = await Promise.all([import('../bricks/folder'), import('../bricks/app-disk')]);
-        const back = await retryReview(appDisk(), lastRun.inDir);
-        log(t('Back from Review: {files}', { files: back.join(', ') }));
-        lastRun = await runOnFolder(f, log, panel, stop, undefined, lastRun);
-      }
-      return;
+    if (!f || !L || job) return;
+    if (tg.matches('[data-name]')) {
+      f.name = tg.value.trim() || t('Workflow'); tg.value = f.name; save(flows);
+      /* only the name in the list changes: the keyboard stays where it went */
+      const n = el.querySelector(`[data-flow="${CSS.escape(f.id)}"] span`); if (n) n.textContent = f.name;
     }
-    if (ds.retrywatch !== undefined && f) {
-      const W = await import('./watch'), w = W.watches().find(x => x.flowId === f.id);
+    if (tg.matches('[data-aon]')) { f.allOrNothing = (tg as HTMLInputElement).checked || undefined; save(flows); }
+    if (tg.matches('[data-openres]')) openRes = (tg as HTMLInputElement).checked;
+    if (!tg.matches('[data-add]') || !tg.value) return;
+    const name = tg.value.startsWith('module:') ? tg.value.slice(7) : '', m = name ? L.B.latestModules().find(x => x.name === name) : undefined, d = name ? undefined : L.brick(tg.value);
+    if (m) f.steps.push({ step: 'module', params: {}, module: name, version: m.version });
+    else if (d) f.steps.push({ step: d.id, params: structuredClone(d.defaults) });
+    else { toast(t('That brick is no longer here.'), 'bad'); tg.value = ''; return; }
+    changed('[data-add]');
+  });
+
+  el.addEventListener('click', e => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('button');
+    if (b) void act(b.dataset).catch(err => toast(plainWhy(err), 'bad'));
+  });
+  async function act(ds: DOMStringMap) {
+    if (ds.close !== undefined) return close();
+    if (!L) return;
+    const { U, B, R, W } = L, f = get();
+    if (ds.runlog !== undefined) return (await import('./runlog-ui')).showRunLog();
+    if (ds.stop !== undefined) { if (job) { job.stop.now = true; lock(); log(t('Stopping after the file it is on…')); } return; }
+    if (job) return;
+    if (ds.flow) { choose(ds.flow); return draw(); }
+    if (ds.new !== undefined) { const w: Workflow = { id: crypto.randomUUID(), name: t('New workflow'), steps: [] }; flows.push(w); choose(w.id); return changed('[data-name]'); }
+    if (ds.import !== undefined) return importFiles(L);
+    if (!f) return;
+    if (ds.retry !== undefined && again) { const last = again; return work(async s => { again = ('files' in last ? await R.runOnFiles(f, last.files, s, openRes, checked) : await R.runOnFolder(f, s, checked, last)) ?? again; }); }
+    if (ds.retrywatch !== undefined) {
+      const w = W.watches().find(x => x.flowId === f.id);
       if (!w) return;
       const [{ retryReview }, { appDisk }] = await Promise.all([import('../bricks/folder'), import('../bricks/app-disk')]);
-      const back = await retryReview(appDisk(), w.inDir);
-      toast(back.length ? tn(back.length, '{n} file is back in the watched folder and runs again.', '{n} files are back in the watched folder and run again.') : t('Review is empty.'));
+      const back = await retryReview(appDisk(), w.inDir, W.heldHere);
+      if (back.length) W.lookSoon(f.id);
+      toast(!back.length ? t('Review is empty.') : W.isPaused() ? tn(back.length, '{n} file is back in the watched folder. Watching is paused: it runs once you resume it from the tray.', '{n} files are back in the watched folder. Watching is paused: they run once you resume it from the tray.')
+        : tn(back.length, '{n} file is back in the watched folder and runs again in a few seconds.', '{n} files are back in the watched folder and run again in a few seconds.'));
       return;
     }
-    if (ds.stop !== undefined) { stop.now = true; (b as HTMLButtonElement).disabled = true; return; }
-    if (ds.watch !== undefined) { await setUpWatch(f); draw(); return; }
-    if (ds.fold !== undefined) {
-      if (!f.steps.length) { toast(t('Add a brick first.')); return; }
-      if (f.steps.some(s => s.step === 'protect')) { toast(t('A brick with a password cannot be folded: its password is never saved.'), 'bad'); return; }
-      const v = await askForm(t('Fold into a brick'), [{ k: 'text', id: 'name', label: t('Name of the brick'), value: f.name }, { k: 'note', text: t('Workflows that use it keep this version until you take a newer one.') }], t('Fold'));
-      const name = String(v?.name ?? '').trim();
-      if (!name) return;
-      await B.foldModule(f, name.slice(0, 80));
-      toast(t('Folded into ▸ {name}. Add it to any workflow from the Add list.', { name })); draw(); return;
-    }
-    if (ds.upd !== undefined) { const s = f.steps[Number(ds.upd)], m = s.module ? B.latestFor(s.module) : undefined; if (m) { s.version = m.version; save(flows); draw(); toast(t('{name} now uses the newest version.', { name: s.module! })); } return; }
-    if (ds.fix !== undefined && lastDry) { U.applyFix(f, lastDry.fixes[Number(ds.fix)]); lastDry = null; save(flows); draw(); toast(t('Done. Run the dry run again to check.')); return; }
-    if (ds.schedule !== undefined) {
-      await askForm(t('Run it on a schedule'), [
-        { k: 'note', text: t('1. Save the workflow as a .brickflow file (Save as .brickflow). 2. Copy this line, change the two paths to your flow file and your folder, and paste it into a Command Prompt. It runs every 5 minutes, also while PDFBrick is closed; no administrator rights needed.') },
-        { k: 'text', id: 'line', label: t('Command'), value: U.scheduleLine(f.name) },
-        { k: 'note', text: t('Results go to the folder’s Results folder; originals to Done, or Review with the reason. Delete the task with schtasks /Delete /TN "PDFBrick - {name}".', { name: f.name }) },
-      ], t('Close'));
-      return;
-    }
-    if (ds.dry !== undefined) {
-      if (!f.steps.length) { toast(t('Add a brick first.')); return; }
-      const inputs = await pick();
-      if (!inputs.length) return;
-      const [{ dryRun }, { appProbe }, { itemFromFile }] = await Promise.all([import('../bricks/dryrun'), import('../bricks/probe'), import('../bricks/builders')]);
-      try { lastDry = await dryRun(B.studioFlow(f), inputs.map((x, i) => itemFromFile(x.name, x.bytes.length, async () => x.bytes, `d${i}`, x.bytes.subarray(0, 8))), appProbe, B.moduleSource); panel(U.dryPanel(lastDry)); }
-      catch (e) { toast((e as Error).message, 'bad'); }
-      return;
-    }
-    if (ds.tray !== undefined) { const W = await import('./watch'); await W.setTray(!W.trayOn()); toast(W.trayOn() ? t('Watched folders keep running when the window is closed (PDFBrick icon in the tray).') : t('Watching stops when the window closes.')); draw(); return; }
-    if (ds.unwatch !== undefined) { const W = await import('./watch'); W.removeWatch(f.id); draw(); return; }
-    // the flow as a file, and a script that runs it on every PDF in a folder (workflow/flowfile.ts);
-    // an Add password step's password is never saved, so a script could never run it: said now, not at every file
-    if (ds.export !== undefined && f.steps.some(s => s.step === 'protect')) { toast(t('This workflow has an Add password step, which cannot run from a file: its password is never saved. Remove the step to save it, or run the workflow here.'), 'bad'); return; }
-    if (ds.export !== undefined && !f.steps.length) { toast(t('Add a brick first.')); return; }
-    if (ds.export !== undefined) {
-      const { flowToText } = await import('../bricks/flowfile');
-      const base = f.name.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'workflow';
-      download(`${base}.brickflow`, new TextEncoder().encode(flowToText(B.studioFlow(f))), 'application/json');
-      // the folded bricks it uses go with it (pdfbrick run … --with NAME.brickmodule)
-      for (const s of f.steps) { const m = s.module ? B.keptModules().find(x => x.name === s.module && x.version === s.version) : undefined; if (m) download(`${m.name.replace(/[\\/:*?"<>|]+/g, ' ')}.brickmodule`, new TextEncoder().encode(m.text), 'application/json'); }
-      toast(t('Saved {file}. Run it with: pdfbrick run "{file}" FOLDER', { file: `${base}.brickflow` }));
-      return;
-    }
+    if (ds.watch !== undefined) { await setUpWatch(f, W); return draw(); }
+    if (ds.fold !== undefined) { await fold(f, L); return draw(); }
+    if (ds.upd !== undefined) { const s = f.steps[Number(ds.upd)], m = B.latestModules().find(x => x.name === s.module); if (m) { s.version = m.version; changed(`[data-edit="${ds.upd}"]`); toast(t('{name} now uses the newest version. Its Settings can go back to an older one.', { name: s.module! })); } return; }
+    if (ds.fix !== undefined) { const ok = checked && U.applyFix(f, checked.dry.fixes[Number(ds.fix)]); changed('[data-dry]'); toast(ok ? t('Done. Run the dry run again to check.') : t('The workflow changed since: run the dry run again.')); return; }
+    if (ds.schedule !== undefined) return schedule(f, L);
+    if (ds.tray !== undefined) { await W.setTray(!W.trayOn()); toast(W.trayOn() ? t('Watched folders keep running when the window is closed (PDFBrick icon in the tray).') : t('Watching stops when the window closes.')); return onWatch(); }
+    if (ds.unwatch !== undefined) { const w = W.watches().find(x => x.flowId === f.id); if (w && await ask(t('Stop watching {folder}? Its files stay where they are. To watch it again, pick both folders again.', { folder: W.shown(w.inDir) }), t('Stop watching'))) W.removeWatch(f.id); return draw('[data-watch]'); }
+    if (ds.export !== undefined) return exportFlow(f, L);
     if (ds.del !== undefined) {
       // a workflow that watches a folder stops watching it when deleted: its folder is not left with files no one runs
-      const W = await import('./watch'), watching = W.watches().find(w => w.flowId === f.id);
-      if (!await ask(watching ? t('Delete the workflow "{name}"? It stops watching {folder}.', { name: f.name, folder: watching.inDir }) : t('Delete the workflow "{name}"?', { name: f.name }))) return;
-      if (watching) W.removeWatch(f.id);
-      flows = flows.filter(w => w !== f); cur = flows[0]?.id ?? ''; save(flows); draw(); return;
+      const w = W.watches().find(x => x.flowId === f.id);
+      if (!await ask(w ? t('Delete the workflow "{name}"? It stops watching {folder}.', { name: f.name, folder: W.shown(w.inDir) }) : t('Delete the workflow "{name}"?', { name: f.name }))) return;
+      if (w) W.removeWatch(f.id);
+      flows = flows.filter(x => x !== f); choose(flows[0]?.id ?? ''); return changed('[data-new]');
     }
-    const i = Number(ds.edit ?? ds.up ?? ds.down ?? ds.rm);
-    if (ds.up !== undefined && i > 0) [f.steps[i - 1], f.steps[i]] = [f.steps[i], f.steps[i - 1]];
-    if (ds.down !== undefined && i < f.steps.length - 1) [f.steps[i + 1], f.steps[i]] = [f.steps[i], f.steps[i + 1]];
-    if (ds.rm !== undefined) f.steps.splice(i, 1);
-    if (ds.edit !== undefined) {
-      const s = f.steps[i];
-      if (s.module) { toast(t('A folded brick keeps its own settings. To change them, change the workflow it was folded from and fold it again.')); return; }
-      const { brick } = await import('../bricks/registry'), d = brick(s.step === 'merge' ? 'combine' : s.step);
-      const own = s.step === 'merge' ? STEPS.find(x => x.id === 'merge')!.fields(s.params) : d?.fields(s.params) ?? [];
-      const v = await askForm(U.stepLabel(s), [...own, ...(s.step === 'merge' ? [] : U.extraFields(s))], t('Save'));
-      if (v) { const { pw } = v as Record<string, unknown>; if (typeof pw === 'string' && pw) sessionPasswords.set(f.id, pw); U.applyFields(s, v as Record<string, unknown>); }
+    const i = Number(ds.edit ?? ds.up ?? ds.down ?? ds.rm), s = f.steps[i];
+    if (ds.up !== undefined && i > 0) { f.steps.splice(i - 1, 0, ...f.steps.splice(i, 1)); return changed(i > 1 ? `[data-up="${i - 1}"]` : '[data-down="0"]'); }
+    if (ds.down !== undefined && i < f.steps.length - 1) { f.steps.splice(i + 1, 0, ...f.steps.splice(i, 1)); return changed(i + 2 < f.steps.length ? `[data-down="${i + 1}"]` : `[data-up="${i + 1}"]`); }
+    if (ds.rm !== undefined) { f.steps.splice(i, 1); return changed(f.steps.length ? `[data-rm="${Math.min(i, f.steps.length - 1)}"]` : '[data-add]'); }
+    if (ds.edit !== undefined && s) { if (await settings(f, s, L)) changed(`[data-edit="${i}"]`); return; }
+    if (!ds.run && !ds.dry) return;
+    if (!f.steps.length) { toast(t('Add a brick first.')); return; }
+    if (ds.dry) return work(async () => { const c = await R.dryOn(f, ds.dry as 'files' | 'folder'); if (!c) return; checked = c; panel(U.dryPanel(c.dry)); log(U.dryLine(c.dry)); });
+    work(async scr => {
+      if (ds.run === 'folder') { again = await R.runOnFolder(f, scr, checked) ?? again; return; }
+      const inputs = ds.run === 'open' ? R.openInputs() : await R.pick();
+      if (inputs.length) again = await R.runOnFiles(f, inputs, scr, openRes, checked) ?? again;
+    });
+  }
+
+  /** Opens .brickflow files as workflows, and .brickmodule files as folded bricks. Checked first: anything PDFBrick does
+   *  not know is refused, and a flow file never brings folders with it (they are picked when it runs). */
+  async function importFiles({ B, R }: Loaded) {
+    const picked = (await R.pick('.brickflow,.brickmodule')).map(x => ({ name: x.name, text: new TextDecoder().decode(x.bytes) }));
+    const bad = (name: string, e: unknown) => toast(t('{name} was not opened: {why}', { name, why: plainWhy(e) }), 'bad');
+    // the folded bricks first, and those inside others before them: the workflows need them
+    let left = picked.filter(x => /"pdfbrick"\s*:\s*"brickmodule"/.test(x.text));
+    const flowFiles = picked.filter(x => !left.includes(x));
+    for (let n = -1, why: unknown[] = []; left.length; ) {
+      if (n === left.length) { left.forEach((x, i) => bad(x.name, why[i])); break; }
+      n = left.length; why = [];
+      const not: typeof left = [];
+      for (const x of left) try { toast(t('▸ {name} is in the Add list, under My bricks.', { name: (await B.addModule(x.text)).name })); } catch (e) { not.push(x); why.push(e); }
+      left = not;
     }
-    if (ds.up !== undefined || ds.down !== undefined || ds.rm !== undefined || ds.edit !== undefined) { save(flows); draw(); return; }
-    if (ds.run) {
-      if (!f.steps.length) { toast(t('Add a brick first.')); return; }
-      const busy = (on: boolean) => { el.querySelectorAll<HTMLButtonElement>('[data-run],[data-dry]').forEach(x => (x.disabled = on || (x.dataset.run === 'open' && !controller.list().length) || (x.dataset.run === 'folder' && !('__TAURI_INTERNALS__' in window)))); const sb = el.querySelector<HTMLButtonElement>('[data-stop]'); if (sb) { sb.hidden = !on; sb.disabled = false; } };
-      stop.now = false;
-      if (ds.run === 'folder') { busy(true); try { lastRun = await runOnFolder(f, log, panel, stop, lastDry?.hashes); } finally { busy(false); } return; }
-      const inputs = ds.run === 'open' ? controller.list().map(d => ({ name: d.name, bytes: controller.current(d.id).bytes })) : await pick();
-      if (!inputs.length) return;
-      const openRes = (el.querySelector('[data-openres]') as HTMLInputElement).checked;
-      busy(true);
-      try { lastRun = { files: await runFlow(f, inputs, log, openRes, panel, stop, lastDry?.hashes) }; } finally { busy(false); }
-    }
-  });
+    for (const x of flowFiles) try { const w = B.workflowFrom(x.text, crypto.randomUUID()); flows.push(w); choose(w.id); toast(t('Opened {name}.', { name: w.name })); } catch (e) { bad(x.name, e); }
+    if (picked.length) changed('[data-name]');
+  }
+
+  void Promise.all([import('./bricks-ui'), import('../bricks/studio-flow'), import('./studio-run'), import('./watch'), import('../bricks/registry')])
+    .then(([U, B, R, W, { brick }]) => { L = { U, B, R, W, brick }; draw(); }).catch(e => { L = null; broken = t('Workflow Studio could not start: {why}', { why: plainWhy(e) }); draw(); });
+  draw();
+  el.focus();
 }
 
-/** The watched-folder line under a workflow: what it watches, or how to start (desktop app only). */
-function watchRow(f: Workflow) {
-  const desk = '__TAURI_INTERNALS__' in window;
-  let ws: { flowId: string; inDir: string; outDir: string }[] = [];
-  try { ws = JSON.parse(localStorage.getItem('pdfbrick.watches') || '[]'); } catch { ws = []; }
-  const w = ws.find(x => x.flowId === f.id);
-  const tray = localStorage.getItem('pdfbrick.tray') === '1';
-  if (w) return `<div class="watchrow on"><span>${t('Watching {folder}: results go to {results}. Each original moves to Processing while it runs, then to Done (or Review, with the reason) inside the watched folder.', { folder: `<b>${esc(w.inDir)}</b>`, results: `<b>${esc(w.outDir)}</b>` })}</span><button class="secondary press" data-tray title="${esc(t('A PDFBrick icon in the tray keeps the folders running while the window is closed'))}">${esc(tray ? t('Tray: on') : t('Tray: off'))}</button><button class="secondary press" data-retrywatch title="${esc(t('Put the files in Review back into the folder, to run them again'))}">${esc(t('Retry Review'))}</button><button class="secondary press" data-unwatch>${esc(t('Stop watching'))}</button></div>`;
-  return `<div class="watchrow"><span>${esc(desk ? t('Run it by itself on every file put in a folder, while PDFBrick is open.') : t('Watched folders work in the desktop app.'))}</span><button class="secondary press" data-watch ${desk ? '' : 'disabled'}>${esc(t('Watch a folder…'))}</button></div>`;
-}
+type Parts = { U: typeof import('./bricks-ui'); B: typeof import('../bricks/studio-flow'); brick: typeof import('../bricks/registry')['brick'] };
 
-async function setUpWatch(f: Workflow) {
-  if (!f.steps.length) { toast(t('Add a step first.')); return; }
-  const W = await import('./watch');
-  toast(t('First pick the folder to watch (files you put there are run).'));
-  const inDir = await W.pickFolder().catch(e => { toast(String(e), 'bad'); return null; });
-  if (!inDir) return;
-  toast(t('Now pick the folder for the results.'));
-  const outDir = await W.pickFolder().catch(e => { toast(String(e), 'bad'); return null; });
-  if (!outDir) return;
-  try { W.addWatch({ flowId: f.id, inDir, outDir }); }
-  catch (e) { toast(t('Not watching: {why}', { why: (e as Error).message }), 'bad'); return; }
-  // asked once: keep watching while the window is closed (a PDFBrick icon in the tray), and start with Windows
-  if (!W.trayAsked()) {
-    const v = await askForm(t('Keep watching when PDFBrick is closed?'), [
-      { k: 'note', text: t('Closing the window then hides it: a PDFBrick icon stays in the tray, the folders keep running, and the icon’s menu pauses or quits. Off: watching stops when the window closes.') },
-      { k: 'check', id: 'tray', label: t('Keep watching when the window is closed'), value: false },
-      { k: 'check', id: 'auto', label: t('Also start with Windows (in the tray)'), value: false },
+/** A brick's settings. True when they changed. */
+async function settings(f: Workflow, s: WorkStep, { U, B, brick }: Parts): Promise<boolean> {
+  if (s.module) {
+    const all = B.keptModules().filter(m => m.name === s.module).sort((a, b) => b.at - a.at), here = all.find(m => m.version === s.version);
+    if (!all.length) { toast(t('This folded brick is not on this computer: open its .brickmodule file, or remove it.'), 'bad'); return false; }
+    const v = await askForm(U.stepLabel(s), [
+      { k: 'select', id: 'version', label: t('Version'), value: s.version ?? '', raw: true, options: [...(here ? [] : [[s.version ?? '', t('not on this computer')] as [string, string]]), ...all.map(m => [m.version, new Date(m.at).toLocaleString(currentLang())] as [string, string])] },
+      { k: 'note', text: here?.from ? t('A folded brick keeps its own settings. To change them, change the workflow “{name}” it was folded from and fold it again.', { name: here.from }) : t('A folded brick keeps its own settings. To change them, change the workflow it was folded from and fold it again.') },
     ], t('Save'));
-    await W.setTray(!!v?.tray, !!v?.tray && !!v?.auto);
+    if (!v || v.version === s.version) return false;
+    s.version = String(v.version);
+    return true;
   }
-  toast(t('Watching {folder}. Files put there run through "{name}".', { folder: inDir, name: f.name }));
+  const own = s.step === 'merge' ? STEPS.find(x => x.id === 'merge')!.fields(s.params) : brick(s.step)?.fields(s.params);
+  if (!own) { toast(t('This PDFBrick does not have that brick: the workflow cannot run until it is removed'), 'bad'); return false; }
+  const v = await askForm(U.stepLabel(s), [...own, ...(s.step === 'merge' ? [] : U.extraFields(s))], t('Save')) as Record<string, unknown> | null;
+  if (!v) return false;
+  if (typeof v.pw === 'string' && v.pw) sessionPasswords.set(f.id, v.pw);
+  U.applyFields(s, v);
+  return true;
 }
 
-async function showRunLog() {
-  const { runLog, runLogCsv, clearRunLog } = await import('./runlog');
-  const list = runLog();
-  const wrap = document.createElement('div');
-  wrap.className = 'dialog-wrap';
-  wrap.innerHTML = `<div class="dialog runlog" role="dialog" aria-modal="true" aria-labelledby="rl-h"><h2 id="rl-h">${esc(t('Run log'))}</h2>
-    <p class="hint">${esc(t('Every file a workflow handled on this computer, newest first (the last {n}).', { n: (1000).toLocaleString(currentLang()) }))}</p>
-    ${list.length ? `<div class="rl-scroll"><table><thead><tr><th>${esc(t('When'))}</th><th>${esc(t('Workflow'))}</th><th>${esc(t('File'))}</th><th>${esc(t('Result'))}</th><th>${esc(t('Made'))}</th></tr></thead><tbody>${list.slice(0, 300).map(e => `<tr class="${e.ok ? '' : 'bad'}"><td>${new Date(e.at).toLocaleString(currentLang())}</td><td>${esc(e.flow)}</td><td>${esc(e.file)}${e.source === 'watch' ? ` <small>${esc(t('(watched)'))}</small>` : ''}</td><td>${e.ok ? esc(t('Done')) : esc(e.result)}</td><td>${esc(e.outputs.join(', '))}</td></tr>`).join('')}</tbody></table></div>` : `<p>${esc(t('Nothing has run yet.'))}</p>`}
-    <div class="row rl-actions"><button class="secondary press" data-clear ${list.length ? '' : 'disabled'}>${esc(t('Clear'))}</button><div class="spacer"></div><button class="secondary press" data-csv ${list.length ? '' : 'disabled'}>${esc(t('Save as CSV'))}</button><button class="primary press" data-x>${esc(t('Close'))}</button></div></div>`;
-  document.body.append(wrap);
-  const close = () => wrap.remove();
-  wrap.addEventListener('click', e => {
-    const tg = e.target as HTMLElement;
-    if (tg === wrap || tg.closest('[data-x]')) close();
-    if (tg.closest('[data-csv]')) download(`PDFBrick run log ${new Date().toISOString().slice(0, 10)}.csv`, new TextEncoder().encode('\ufeff' + runLogCsv()), 'text/csv');
-    if (tg.closest('[data-clear]')) void ask(t('Clear the run log?')).then(yes => { if (yes) { clearRunLog(); close(); void showRunLog(); } });
-  });
-  wrap.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
-  wrap.querySelector<HTMLElement>('[data-x]')?.focus();
+async function fold(f: Workflow, { B }: Parts) {
+  if (!f.steps.length) { toast(t('Add a brick first.')); return; }
+  if (f.steps.some(s => s.step === 'protect')) { toast(t('A brick with a password cannot be folded: its password is never saved.'), 'bad'); return; }
+  const v = await askForm(t('Fold into a brick'), [{ k: 'text', id: 'name', label: t('Name of the brick'), value: f.name }, { k: 'note', text: t('Workflows that use it keep this version until you take a newer one.') }], t('Fold'));
+  const name = String(v?.name ?? '').trim();
+  if (!name) return;
+  const had = B.latestModules().find(m => m.name === name);
+  if (had && had.from !== f.name && !await ask(t('There is already a folded brick called “{name}”. Save this as its newer version? Workflows that use it keep the one they have until you take the new one.', { name }), t('Save as newer version'))) return;
+  const k = await B.foldModule(f, name);
+  toast(t('Folded into ▸ {name}. Add it to any workflow from the Add list.', { name: k.name }));
 }
 
-function pick(): Promise<{ name: string; bytes: Uint8Array }[]> {
-  return new Promise(res => {
-    // any file: each becomes a PDF before the steps run (inputs.ts)
-    const i = document.createElement('input'); i.type = 'file'; i.multiple = true;
-    i.onchange = async () => res(await readFiles([...(i.files ?? [])])); i.oncancel = () => res([]);
-    i.click();
-  });
+/** The flow as a file; with the folded bricks it uses, all in one .zip (pdfbrick run … --with NAME.brickmodule). */
+async function exportFlow(f: Workflow, { U, B }: Parts) {
+  if (!f.steps.length) { toast(t('Add a brick first.')); return; }
+  // an Add password step's password is never saved, so a script could never run it: said now, not at every file
+  if (f.steps.some(s => s.step === 'protect')) { toast(t('This workflow has an Add password step, which cannot run from a file: its password is never saved. Remove the step to save it, or run the workflow here.'), 'bad'); return; }
+  const [{ flowToText, expand }, { zipSync }] = await Promise.all([import('../bricks/flowfile'), import('fflate')]);
+  const flow = B.studioFlow(f), enc = (s: string) => new TextEncoder().encode(s), name = `${U.fileOf(f.name)}.brickflow`;
+  expand(flow, B.moduleSource); /* a folded brick that is missing is said here, not by whoever gets the file */
+  const mods = B.modulesOf(f);
+  if (!mods.length) { download(name, enc(flowToText(flow)), 'application/json'); toast(t('Saved {file}. Run it with: pdfbrick run "{file}" FOLDER', { file: name })); return; }
+  const files: Record<string, Uint8Array> = { [name]: enc(flowToText(flow)) }, withs: string[] = [];
+  for (const m of mods) { let n = `${U.fileOf(m.name)}.brickmodule`; for (let k = 2; n in files; k++) n = `${U.fileOf(m.name)} (${k}).brickmodule`; files[n] = enc(m.text); withs.push(n); }
+  files['Run.txt'] = enc(`pdfbrick run "${name}" FOLDER ${withs.map(w => `--with "${w}"`).join(' ')}\r\n`);
+  download(`${U.fileOf(f.name)}.zip`, zipSync(files), 'application/zip');
+  toast(t('Saved {file}: the workflow, the folded bricks it uses, and the line that runs it.', { file: `${U.fileOf(f.name)}.zip` }));
 }
 
-/** A result of the steps. from: the inputs it came from (their places in the list given): one, or all of a merge. */
-export interface Made { name: string; bytes: Uint8Array; from: number[] }
-
-/** Runs the steps on the files and returns the results, without saving them anywhere (the caller decides). Each input
- *  that cannot go through is named in `failed` with why, by its place in the list (two files of one name from two
- *  folders are two entries; -1 is the merged file), never just left out: a merge with a file missing does not happen
- *  at all. */
-export async function runSteps(f: Workflow, inputs: { name: string; bytes: Uint8Array }[], log: (s: string) => void, failed = new Map<number, string>()): Promise<Made[]> {
-  const fail = (k: number, why: string) => { if (!failed.has(k)) failed.set(k, why); };
-  // a workflow with every step removed would only copy the files: it is refused, each file told why
-  if (!f.steps.length) { log(t('This workflow has no steps. Add one in Workflow Studio, then run it again.')); inputs.forEach((_, k) => fail(k, t('the workflow has no steps'))); return []; }
-  // every file a PDF first: pictures, workbooks, Office files and plain text are turned into pages
-  const { asPdf } = await import('./inputs');
-  let files: { name: string; bytes: Uint8Array; from: number[] }[] = [];
-  let todo = inputs.map((x, k) => ({ ...x, k }));
-  // in the browser, Word and PowerPoint files cannot be turned into PDFs (that needs Office on a PC): said once, up front
-  if (!('__TAURI_INTERNALS__' in window)) {
-    const office = todo.filter(x => /\.(docx?|pptx?|ppsx?|odt|odp|ods|rtf|xls)$/i.test(x.name));
-    if (office.length) { log(tn(office.length, '{n} Word or PowerPoint file is left out: turning them into PDFs needs the PDFBrick Windows app.', '{n} Word or PowerPoint files are left out: turning them into PDFs needs the PDFBrick Windows app.')); office.forEach(x => fail(x.k, t('needs the PDFBrick Windows app'))); todo = todo.filter(x => !office.includes(x)); }
-  }
-  for (const x of todo) {
-    const r = await asPdf(x);
-    if (typeof r === 'string') { log(r); fail(x.k, r); continue; }
-    if (r.name !== x.name) log(t('{name}: made into {pdf}', { name: x.name, pdf: r.name }));
-    files.push({ name: r.name, bytes: r.bytes, from: [x.k] });
-  }
-  if (!files.length) { log(t('Nothing to run the steps on.')); return []; }
-  /** A step that failed on a file: said in the log, and kept against each input the file came from. */
-  const stopped = (x: { name: string; from: number[] }, label: string, e: unknown) => {
-    const why = stepWhy(e, label);
-    log(said(x.name, why));
-    if (x.from.length === 1) fail(x.from[0], why); else fail(-1, why);
-  };
-  for (const s of f.steps) {
-    const d = STEPS.find(x => x.id === s.step)!;
-    if (d.id === 'merge') {
-      // a merge with a file missing would look complete: it is not made, and the files that stopped are named
-      const notMerged = () => {
-        const names = [...failed.keys()].map(k => inputs[k]?.name ?? t('the merged file')), list = names.slice(0, 5).join(', ');
-        log(names.length > 5 ? t('Not merged: {names} and {more} more did not get this far. Fix them or leave them out, then run again.', { names: list, more: names.length - 5 })
-          : tn(names.length, 'Not merged: {names} did not get this far. Fix it or leave it out, then run again.', 'Not merged: {names} did not get this far. Fix them or leave them out, then run again.', { names: list }));
-      };
-      if (failed.size) { notMerged(); return []; }
-      const out = await PDFDocument.create();
-      const marks: { title: string; page: number; level: number }[] = [];
-      for (const x of files) {
-        // a file that cannot be read (one that needs a password) stops the merge, named, like a file that failed a step
-        let src: PDFDocument;
-        try { src = await PDFDocument.load(x.bytes, { updateMetadata: false }); } catch (e) { stopped(x, t(d.label), e); continue; }
-        marks.push({ title: x.name.replace(/\.[^.]+$/, ''), page: out.getPageCount(), level: 0 });
-        (await out.copyPages(src, src.getPageIndices())).forEach(p => out.addPage(p));
-      }
-      if (failed.size) { notMerged(); return []; }
-      let merged = await out.save();
-      // a bookmark at the first page of each file, so the merged PDF can be found through
-      if (s.params.marks && marks.length > 1) { const { writeMarks } = await import('../tools/_bookmarks'); merged = await writeMarks(renderer, merged, marks); }
-      files = [{ name: `${mergeName(s.params)}.pdf`, bytes: merged, from: files.flatMap(x => x.from) }];
-      log(t('Merged into {name}', { name: files[0].name }));
-      continue;
-    }
-    const next = [];
-    for (const x of files) {
-      log(`${x.name}: ${t(d.label)}…`);
-      try { next.push({ ...x, bytes: await d.run!(x.bytes, s.params, { renderer, name: x.name, log, flowId: f.id }) }); }
-      catch (e) { stopped(x, t(d.label), e); }
-    }
-    files = next;
-  }
-  return files;
+async function schedule(f: Workflow, { U, B }: Parts) {
+  const mods = B.modulesOf(f).map(m => `${U.fileOf(m.name)}.brickmodule`);
+  const v = await askForm(t('Run it on a schedule'), [
+    { k: 'note', text: t('First save the workflow (Save as .brickflow) and put the file where it can stay. Then say where it is, and which folder to run it on.') },
+    { k: 'text', id: 'flow', label: t('The .brickflow file, with its folder'), placeholder: `C:\\…\\${U.fileOf(f.name)}.brickflow`, required: true },
+    { k: 'text', id: 'folder', label: t('The folder whose files to run'), placeholder: 'D:\\…', required: true },
+  ], t('Make the command'));
+  if (!v) return;
+  const file = String(v.flow).trim().replace(/"/g, ''), folder = String(v.folder).trim().replace(/"/g, ''), full = /^([A-Za-z]:\\|\\\\[^\\]+\\[^\\]+)/;
+  if (!full.test(file) || !/\.brickflow$/i.test(file) || !full.test(folder)) { toast(t('Give both in full, from the drive on, and the file’s name with .brickflow at its end.'), 'bad'); return; }
+  const line = U.scheduleLine(f.name, file, folder, mods.map(m => file.replace(/[^\\]+$/, m)));
+  if (U.tooLong(line)) { toast(t('Windows takes at most 261 characters for a scheduled command, and this is longer: use a folder with a shorter name.'), 'bad'); return; }
+  const copy = await askForm(t('Run it on a schedule'), [
+    { k: 'area', id: 'line', label: t('Command'), value: line, rows: 4, mono: true },
+    { k: 'note', text: t('Copy it and paste it into a Command Prompt. It runs every 5 minutes while you are signed in, also when PDFBrick is closed; no administrator rights needed.') },
+    { k: 'note', text: t('Results go to the folder’s Results folder; originals to Done, or Review with the reason. Delete the task with schtasks /Delete /TN "{name}".', { name: U.taskName(f.name) }) },
+  ], t('Copy'));
+  if (copy) await navigator.clipboard.writeText(line).then(() => toast(t('Copied.')), () => toast(t('The clipboard is not available here.'), 'bad'));
 }
 
-/** Runs the workflow on the files; returns the ones that failed (for Run them again). */
-async function runFlow(f: Workflow, inputs: { name: string; bytes: Uint8Array }[], log: (s: string) => void, openRes: boolean, panel: (html: string) => void, stop: { now: boolean }, hashes?: Record<string, string>): Promise<{ name: string; bytes: Uint8Array }[]> {
-  // run by hand: an Add password step with no password yet this session asks for it now (kept in memory only)
-  if (f.steps.some(s => s.step === 'protect') && !sessionPasswords.get(f.id)) {
-    const v = await askForm(t('{name}: password', { name: f.name }), [{ k: 'text', id: 'pw', label: t('Password to open the results'), value: '', password: true }, { k: 'note', text: t('Kept only until PDFBrick closes; never saved with the workflow.') }], t('Run'));
-    if (!v || !String(v.pw ?? '')) { log(t('Not run: the Add password step needs a password.')); return []; }
-    sessionPasswords.set(f.id, String(v.pw));
-  }
-  const started = Date.now();
-  log(tn(inputs.length, '— {name}: {n} file —', '— {name}: {n} files —', { name: f.name }));
-  // a file changed since the dry run is checked again, and said
-  if (hashes) {
-    const [{ hash }, { checkFile }, { appProbe }, { itemFromFile: mk }] = await Promise.all([import('../bricks/safe'), import('../bricks/dryrun'), import('../bricks/probe'), import('../bricks/builders')]);
-    for (const x of inputs) if (hashes[x.name] && hashes[x.name] !== await hash(x.bytes)) {
-      const c = await checkFile(mk(x.name, x.bytes.length, async () => x.bytes, 'h', x.bytes.subarray(0, 8)), appProbe);
-      log(t('{name}: changed since the dry run; checked again: {result}', { name: x.name, result: c.mark === 'full' ? t('reads fully') : c.why.join('; ') }));
-    }
-  }
-  const [{ runFlow: run }, { itemFromFile }, { studioFlow, moduleSource }, U, { logRun }] = await Promise.all([import('../bricks/run'), import('../bricks/builders'), import('../bricks/studio-flow'), import('./bricks-ui'), import('./runlog')]);
-  let seq = 0;
-  const items = inputs.map((x, i) => itemFromFile(x.name, x.bytes.length, async () => x.bytes, `i${i}`, x.bytes.subarray(0, 8)));
-  let r: Awaited<ReturnType<typeof run>>;
-  try { r = await run(studioFlow(f), items, { log, renderer, flowId: f.id, stop, id: () => `s${seq++}` }, moduleSource); }
-  catch (e) { const why = stepWhy(e, t('the workflow')); log(t('Stopped: {why}', { why })); inputs.forEach(x => logRun({ at: Date.now(), flow: f.name, file: x.name, ok: false, result: said(x.name, why), outputs: [], ms: Date.now() - started, source: 'manual' })); return inputs; }
-  r.notes.forEach(log);
-  r.review.forEach(v => log(t('Not done: {files}: {why}', { files: v.files.join(', '), why: v.why })));
-  let files = await Promise.all(r.outputs.map(async o => ({ name: o.name, bytes: await o.read() })));
-  const fatal = !!r.stopped && r.stopped !== 'stopped by you';
-  if (fatal || (f.allOrNothing && r.review.length)) { files = []; log(fatal ? t('Stopped: {why}', { why: r.stopped! }) : t('Nothing written: a file failed, and this workflow is all or nothing.')); }
-  // one line in the run log per input file, with only what came from it
-  inputs.forEach(x => {
-    const rv = r.review.find(v => v.files.includes(x.name));
-    logRun({ at: Date.now(), flow: f.name, file: x.name, ok: !rv && !fatal, result: rv ? said(x.name, rv.why) : fatal ? r.stopped! : t('Done'), outputs: files.length ? r.outputs.filter(o => o.sources.some(s => s.file === x.name)).map(o => o.name) : [], ms: Date.now() - started, source: 'manual' });
-  });
-  const failed = inputs.filter(x => r.review.some(v => v.files.includes(x.name)));
-  panel(U.runPanel(r, files.map(x => x.name), failed.length ? tn(failed.length, 'Fix the file, then run it again.', 'Fix the files, then run only these {n} again.') : ''));
-  if (!files.length) { log(t('Nothing left to save.')); return failed; }
-  const pdfs = files.filter(x => /\.pdf$/i.test(x.name)), other = files.filter(x => !/\.pdf$/i.test(x.name));
-  if (openRes && pdfs.length) {
-    const { openFiles } = await import('../app/actions');
-    await openFiles(pdfs);
-    state.workspace = 'home'; refresh('chrome', 'workspace', 'status');
-  }
-  const save = openRes ? other : files;
-  if (save.length === 1) download(save[0].name, save[0].bytes);
-  else if (save.length) {
-    const { zipSync } = await import('fflate');
-    // two results with one name are both kept: the second is "name (2).ext"
-    const named = new Map<string, Uint8Array>(), taken = new Set<string>(); /* Windows sees A.pdf and a.pdf as one name */
-    for (const x of save) { const m = /^(.*?)(\.[^.]*)?$/.exec(x.name)!; let n = x.name; for (let k = 2; taken.has(n.toLowerCase()); k++) n = `${m[1]} (${k})${m[2] ?? ''}`; taken.add(n.toLowerCase()); named.set(n, x.bytes); }
-    download(`${f.name}.zip`, zipSync(Object.fromEntries(named), { level: 0 }), 'application/zip');
-  }
-  log(t('Done in {n} s.', { n: Math.round((Date.now() - started) / 100) / 10 }));
-  return failed;
-}
-
-/** Runs the workflow on every file in a folder (desktop app): results to a folder you pick, originals into Done, or
- *  Review with the reason, inside the folder. The same runner as watched folders and the command line. */
-async function runOnFolder(f: Workflow, log: (s: string) => void, panel: (html: string) => void, stop: { now: boolean }, hashes?: Record<string, string>, dirs?: { inDir: string; outDir: string }): Promise<{ inDir: string; outDir: string } | null> {
-  const W = await import('./watch');
-  let inDir = dirs?.inDir ?? null, outDir = dirs?.outDir ?? null;
-  if (!inDir) { toast(t('Pick the folder whose files to run.')); inDir = await W.pickFolder().catch(e => { toast(String(e), 'bad'); return null; }); }
-  if (!inDir) return null;
-  if (!outDir) { toast(t('Now pick the folder for the results.')); outDir = await W.pickFolder().catch(e => { toast(String(e), 'bad'); return null; }); }
-  if (!outDir) return null;
-  const why = W.loopProblem({ flowId: f.id, inDir, outDir }, []);
-  if (why) { toast(why, 'bad'); return null; }
-  const [{ runFolder }, { appDisk }, { studioFlow, moduleSource }, { appProbe }, U, { logRun }] = await Promise.all([import('../bricks/folder'), import('../bricks/app-disk'), import('../bricks/studio-flow'), import('../bricks/probe'), import('./bricks-ui'), import('./runlog'), import('../bricks/builders')]);
-  const t0 = Date.now();
-  let seq = 0;
-  log(t('— {name}: {folder} —', { name: f.name, folder: inDir }));
-  try {
-    const r = await runFolder(appDisk(), { inDir, outDir, flow: studioFlow(f), modules: moduleSource, hashes, allOrNothing: f.allOrNothing, probe: appProbe, ctx: { log, renderer, flowId: f.id, stop, id: () => `f${seq++}` } });
-    r.notes.forEach(log);
-    r.wrote.forEach(w => log(t('Wrote {file}', { file: w })));
-    for (const n of r.taken) { const rv = r.review.find(x => x.files.includes(n)); logRun({ at: Date.now(), flow: f.name, file: n, ok: !rv, result: rv ? rv.why : t('Done'), outputs: rv ? [] : r.wrote, ms: Date.now() - t0, source: 'manual' }); }
-    panel(U.runPanel(r, r.wrote, r.review.length ? t('They are in Review, each with its reason. Fix them, then:') : ''));
-  } catch (e) { log(t('Stopped: {why}', { why: (e as Error).message })); }
-  return { inDir, outDir };
-}
-
-/** Opens a .brickflow file as a new workflow. Checked first: anything PDFBrick does not know is refused, and a flow
- *  file never brings folders with it (they are picked when it runs). */
-async function importFlow() {
-  const [file] = await new Promise<{ name: string; bytes: Uint8Array }[]>(res => {
-    const i = document.createElement('input'); i.type = 'file'; i.accept = '.brickflow,.brickmodule,application/json';
-    i.onchange = async () => res(await readFiles([...(i.files ?? [])])); i.oncancel = () => res([]);
-    i.click();
-  });
-  if (!file) return;
-  const { workflowFrom } = await import('../bricks/studio-flow');
-  try {
-    const w = workflowFrom(new TextDecoder().decode(file.bytes), crypto.randomUUID());
-    const flows = load(); flows.push(w); save(flows);
-    toast(t('Opened {name}. Pick it on the left.', { name: w.name }));
-    document.querySelector('.studio')?.remove(); openStudio();
-  } catch (e) { toast(t('Not opened: {why}', { why: (e as Error).message }), 'bad'); }
+async function setUpWatch(f: Workflow, W: typeof import('./watch')) {
+  if (!f.steps.length) { toast(t('Add a brick first.')); return; }
+  const pick = (say: string) => { toast(say); return W.pickFolder(); };
+  const inDir = await pick(t('First pick the folder to watch (files you put there are run).'));
+  if (!inDir) return;
+  const taken = W.watchedBy(inDir, f.id);
+  const outDir = taken ? null : await pick(t('Now pick the folder for the results.'));
+  if (taken) toast(t('Not watching: {why}', { why: t('Another workflow already watches this folder.') }), 'bad');
+  if (!outDir) { await W.release(inDir); return; }
+  try { W.addWatch({ flowId: f.id, inDir, outDir }); }
+  catch (e) { toast(t('Not watching: {why}', { why: (e as Error).message }), 'bad'); await W.release(inDir, outDir); return; }
+  toast(t('Watching {folder}. Files put there run through "{name}".', { folder: W.shown(inDir), name: f.name }));
+  // asked until answered: keep watching while the window is closed (a PDFBrick icon in the tray), and start with Windows
+  if (W.trayAsked()) return;
+  const v = await askForm(t('Keep watching when PDFBrick is closed?'), [
+    { k: 'note', text: t('Closing the window then hides it: a PDFBrick icon stays in the tray, the folders keep running, and the icon’s menu pauses or quits. Off: watching stops when the window closes.') },
+    { k: 'check', id: 'tray', label: t('Keep watching when the window is closed'), value: false },
+    { k: 'check', id: 'auto', label: t('Also start with Windows (in the tray)'), value: false },
+  ], t('Save'));
+  if (v) await W.setTray(!!v.tray || !!v.auto, !!v.auto);
 }

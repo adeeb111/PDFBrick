@@ -35,7 +35,8 @@ export async function asPdf(f: { name: string; bytes: Uint8Array }): Promise<{ n
 export function asText(b: Uint8Array, named: boolean): string | null {
   if (b[0] === 0xff && b[1] === 0xfe) return new TextDecoder('utf-16le').decode(b.subarray(2));
   if (b[0] === 0xfe && b[1] === 0xff) return new TextDecoder('utf-16be').decode(b.subarray(2));
-  if (named) return new TextDecoder().decode(b);
+  /* not UTF-8: Windows' own letters, as Notepad and many tools write them */
+  if (named) { try { return new TextDecoder('utf-8', { fatal: true }).decode(b); } catch { return new TextDecoder('windows-1252').decode(b); } }
   if (b.includes(0)) return null;
   let t: string;
   try { t = new TextDecoder('utf-8', { fatal: true }).decode(b); } catch { return null; }
@@ -54,10 +55,14 @@ export async function textToPdf(name: string, text: string): Promise<Uint8Array>
   const { paperSize } = await import('../office/paper');
   const [W, H] = paperSize(), M = 48, size = 9, lh = size * 1.35, cols = Math.floor((W - 2 * M) / (size * 0.6));
   // a tab goes to the next tab stop, every 8 columns as editors and terminals have them, so columns stay lined up
-  const tabs = (l: string) => { let out = ''; for (const ch of l) out += ch === '\t' ? ' '.repeat(8 - ([...out].length % 8)) : ch; return out; };
+  const tabs = (l: string) => { if (!l.includes('\t')) return l; let out = '', at = 0; for (const ch of l) { const n = ch === '\t' ? 8 - (at % 8) : 1; out += ch === '\t' ? ' '.repeat(n) : ch; at += n; } return out; };
   const wrap = (l: string) => { const s = [...tabs(l)]; if (!s.length) return ['']; const out: string[] = []; for (let i = 0; i < s.length; i += cols) out.push(s.slice(i, i + cols).join('')); return out; };
+  // a log of millions of lines would fill the memory before the first page: refused, with the number of pages
+  const per = Math.floor((H - 2 * M - 24) / lh), most = 5000, tooLong = (n: number) => new Error(t('{n} pages of text, more than the limit of {max}', { n: Math.ceil(n), max: most }));
+  if (text.length / cols / per > 2 * most) throw tooLong(text.length / cols / per);
   const lines = text.replace(/\r\n?/g, '\n').split('\n').flatMap(wrap);
-  const per = Math.floor((H - 2 * M - 24) / lh), pages = Math.max(1, Math.ceil(lines.length / per));
+  const pages = Math.max(1, Math.ceil(lines.length / per));
+  if (pages > most) throw tooLong(pages);
   const ink = rgb(0.09, 0.09, 0.11);
   const draw = await (western(text) && western(name) ? standardWriter(d) : shapedWriter(d));
   for (let p = 0; p < pages; p++) {

@@ -112,8 +112,9 @@ export function readText(b: Uint8Array): { text: string; enc: string } {
 function validUtf8(b: Uint8Array): boolean {
   const strict = new TextDecoder('utf-8', { fatal: true });
   try { strict.decode(b); return true; } catch { /* perhaps only the last character is cut */ }
-  for (let k = 1; k <= 3 && k < b.length; k++) { try { strict.decode(b.subarray(0, b.length - k)); return true; } catch { /* go on */ } }
-  return false;
+  // a last character cut short is UTF-8 only where other letters of the file are: a file of plain letters ending in one
+  // byte of its own (Café) is Windows text
+  try { return /[^ -]/.test(new TextDecoder('utf-8', { fatal: true }).decode(b, { stream: true })); } catch { return false; }
 }
 /** UTF-16 with no byte-order mark: in the first bytes, zeros on one side of each pair and almost none on the other. */
 function utf16Guess(b: Uint8Array): 'utf-16le' | 'utf-16be' | undefined {

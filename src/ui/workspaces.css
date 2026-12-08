@@ -458,7 +458,7 @@
 .fhead input:focus { border-color: var(--line-strong); background: var(--surface); } @media (hover: hover) { .fhead input:hover { border-color: var(--line-strong); background: var(--surface); } }
 .steps { list-style: none; margin: 14px 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .steps li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
-.steps li > div { flex: 1; display: flex; flex-direction: column; } .steps small { color: var(--muted); font-size: 12px; }
+.steps li > div { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; } .steps .sbtns { display: flex; align-items: center; gap: 6px; } .steps small { color: var(--muted); font-size: 12px; }
 .steps .num { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--hover); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .addstep select { height: 34px; padding: 0 8px; border: 1px dashed var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--text); }
 /* bricks: chips under a brick, dragging, the dry run and the run view */
@@ -466,8 +466,7 @@
 .steps li.dragging { opacity: .5; }
 .bchips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .bchips span { padding: 1px 8px; border-radius: 999px; background: var(--hover); color: var(--text-2); font-size: 11.5px; }
-.runbar { flex-wrap: wrap; }
-.bpanel { margin-top: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font-size: 13px; }
+.bpanel { overflow-wrap: anywhere; margin-top: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font-size: 13px; }
 .bpanel h3 { margin: 0 0 8px; font-size: 14px; } .bpanel h3 small { color: var(--muted); font-weight: 400; margin-inline-start: 6px; }
 .bkrow { display: grid; grid-template-columns: 18px 110px 1fr 36px; align-items: center; gap: 8px; padding: 2px 0; }
 .bkrow b { text-align: end; font-variant-numeric: tabular-nums; }
@@ -485,7 +484,7 @@
 .bfix { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: var(--accent-tint); } .bfix span { flex: 1; }
 .bstop { margin: 8px 0 0; color: var(--ink); font-weight: 600; }
 .watchrow { display: flex; align-items: center; gap: 12px; margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; color: var(--muted); }
-.watchrow span { flex: 1; }
+.watchrow span { flex: 1; min-width: 0; overflow-wrap: anywhere; } .watchrow em { display: block; margin-top: 4px; font-style: normal; color: var(--text-2); } .watchrow em.bad { color: var(--bad); }
 .watchrow.on { color: var(--text); background: var(--accent-tint); border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); }
 .dialog.runlog { width: min(920px, 94vw); }
 .rl-scroll { max-height: 55vh; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
@@ -493,10 +492,20 @@
 .runlog th, .runlog td { text-align: start; padding: 6px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
 .runlog th { position: sticky; top: 0; background: var(--surface); font-weight: 600; }
 .runlog tr.bad td { color: var(--bad); }
-.runlog td small { color: var(--muted); }
+.runlog td small { color: var(--muted); } .runlog td { overflow-wrap: anywhere; } .runlog .rl-at { display: block; white-space: pre-line; }
 .rl-actions { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
 .rl-actions .spacer { flex: 1; }
 .runbar { display: flex; align-items: center; gap: 10px; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.wfwait { padding: 24px; }
+@media (max-width: 760px) {
+  .wfstudio header { flex-wrap: wrap; } .wfstudio header > .hint { display: none; }
+  .sbody { display: block; overflow-y: auto; }
+  .flows { flex-direction: row; overflow: auto hidden; border-inline-end: 0; border-bottom: 1px solid var(--line); } .flows button { flex: none; max-width: 70vw; } .flows .secondary { margin-top: 0; align-self: center; }
+  .wfstudio main { padding: 14px 16px; overflow: visible; }
+  .wfstudio .fhead, .watchrow, .steps li { flex-wrap: wrap; } .wfstudio .fhead input { flex-basis: 100%; } .watchrow span { flex-basis: 100%; }
+  .steps li > div { flex-basis: calc(100% - 40px); } .steps .sbtns { margin-inline-start: auto; }
+  .bbasket { grid-template-columns: 1fr; } .btrace summary { grid-template-columns: 1fr 60px; }
+}
 .log { margin-top: 14px; max-height: 220px; overflow: auto; padding: 10px 12px; border-radius: 8px; background: var(--surface); border: 1px solid var(--line); font: 12px/1.5 "Noto Sans Mono", Consolas, monospace; white-space: pre-wrap; }
 .log:empty { display: none; }
 .phone .qr { display: grid; place-items: center; padding: 8px; }

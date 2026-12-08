@@ -51,4 +51,5 @@ export interface Flow { kind: 'brickflow' | 'brickmodule'; schema: number; name:
 /** Folded bricks by name and version (sha-256 of the module file), supplied by the app or a flow package. */
 export type ModuleSource = (name: string, version: string) => Flow | undefined;
 
-export class StopRun extends Error { constructor(m: string, readonly brick?: number) { super(m); } }
+/** Ends a run. byYou: by the Stop button, so what is not done is simply run later. */
+export class StopRun extends Error { constructor(m: string, readonly brick?: number, readonly byYou?: boolean) { super(m); } }

@@ -73,7 +73,7 @@ async function startApp() {
   // Tab stays inside an open dialog, so keyboard focus never wanders onto the page behind it
   document.addEventListener('keydown', e => {
     if (e.key !== 'Tab') return;
-    const wraps = document.querySelectorAll<HTMLElement>('.dialog-wrap'), top = wraps[wraps.length - 1];
+    const wraps = document.querySelectorAll<HTMLElement>('.dialog-wrap, .wfstudio'), top = wraps[wraps.length - 1];
     if (!top) return;
     const f = [...top.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter(x => !(x as HTMLButtonElement).disabled && x.offsetParent !== null);
     if (!f.length) return;
@@ -86,7 +86,10 @@ async function startApp() {
   // link layer (href="#") does its own thing. The phone screens' own links (a tool, All tools, Privacy) do go.
   document.addEventListener('click', e => { const a = (e.target as Element | null)?.closest?.('a[href]'); if (a && a.getAttribute('href') !== '#' && !a.closest('.mob, .mb-sheetwrap')) e.preventDefault(); }, true);
   // watched folders keep running in the desktop app whenever PDFBrick is open
-  if ('__TAURI_INTERNALS__' in window) void import('./workflow/watch').then(w => { w.start(); void w.wireTray(); });
+  if ('__TAURI_INTERNALS__' in window) void Promise.all([import('./workflow/watch'), import('./app/actions'), import('./app/state')]).then(([w, { pathOf }, { controller }]) => {
+    w.useOpenFiles(() => controller.list().map(d => pathOf(d.id)).filter(p => p !== undefined));
+    w.start(); void w.wireTray();
+  });
   void checkRecovery();
   // a link from the website's tool grid (app/#tool=merge) opens that tool
   void import('./app/deeplink').then(m => m.openFromLink());

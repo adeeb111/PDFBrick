@@ -2,7 +2,7 @@ import type { Kind } from './types';
 
 const BY_NAME: [RegExp, Kind][] = [
   [/\.pdf$/i, 'pdf'],
-  [/\.(png|jpe?g|webp|gif|bmp|tiff?)$/i, 'image'],
+  [/\.(png|jpe?g|webp|gif|bmp)$/i, 'image'], /* (not TIFF: nothing here can read one) */
   [/\.(docx|doc|odt|rtf)$/i, 'word'],
   [/\.(xlsx|xlsm|xls|ods|csv|tsv)$/i, 'sheet'],
   [/\.(pptx|ppt|ppsx|odp)$/i, 'slides'],

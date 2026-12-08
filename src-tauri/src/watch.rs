@@ -16,6 +16,16 @@ fn store(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(dir.join("watch-folders.json"))
 }
 
+/// The list is read, changed and written by one at a time (two folder windows answered at once keep both folders).
+static LIST: std::sync::Mutex<()> = std::sync::Mutex::new(());
+fn change(app: &AppHandle, with: impl FnOnce(&mut Vec<PathBuf>)) -> Result<(), String> {
+    let _one = LIST.lock().unwrap_or_else(|e| e.into_inner());
+    let (file, mut list) = (store(app)?, roots(app));
+    with(&mut list);
+    let json = serde_json::to_string(&list.iter().map(|p| p.to_string_lossy().to_string()).collect::<Vec<_>>()).map_err(|e| e.to_string())?;
+    crate::files::write_atomic(&file, json.as_bytes())
+}
+
 fn roots(app: &AppHandle) -> Vec<PathBuf> {
     store(app).ok().and_then(|p| std::fs::read_to_string(p).ok()).and_then(|s| serde_json::from_str::<Vec<String>>(&s).ok()).unwrap_or_default().into_iter().map(PathBuf::from).collect()
 }
@@ -29,30 +39,13 @@ fn folder(app: &AppHandle, path: &str) -> Result<PathBuf, String> {
     if roots(app).iter().filter_map(|r| r.canonicalize().ok()).any(|r| r == real) { Ok(real) } else { Err("That folder was not picked for a workflow.".into()) }
 }
 
-/// The subfolders PDFBrick keeps inside a watched folder.
-fn sub_ok(s: &str) -> Result<&str, String> { if matches!(s, "Done" | "Problems" | "Processing") { Ok(s) } else { Err("Unknown subfolder.".into()) } }
-
-/// A real (not linked) subfolder of a watched folder, made if needed, and checked to resolve inside it.
-fn subdir(dir: &Path, sub: &str) -> Result<PathBuf, String> {
-    let p = dir.join(sub_ok(sub)?);
-    match std::fs::symlink_metadata(&p) {
-        Ok(m) if is_link(&m) || !m.is_dir() => return Err(format!("{sub} in the watched folder is a link or not a folder, so it is not used.")),
-        Ok(_) => {}
-        Err(_) => std::fs::create_dir(&p).map_err(|e| e.to_string())?,
-    }
-    let real = p.canonicalize().map_err(|e| e.to_string())?;
-    if real.parent() != Some(dir) { return Err(format!("{sub} leads outside the watched folder.")); }
-    Ok(real)
-}
-
-/// A file directly in `dir` (or its subfolder), that is not a link and resolves to where it says it is.
-fn file_in(dir: &Path, sub: Option<&str>, name: &str) -> Result<PathBuf, String> {
-    let base = match sub { Some(s) => subdir(dir, s)?, None => dir.to_path_buf() };
-    let p = base.join(plain(name)?);
+/// A file directly in `dir`, that is not a link and resolves to where it says it is.
+fn file_in(dir: &Path, name: &str) -> Result<PathBuf, String> {
+    let p = dir.join(plain(name)?);
     let m = std::fs::symlink_metadata(&p).map_err(|_| "The file is no longer there.".to_string())?;
     if is_link(&m) || !m.is_file() { return Err("That is a link or not a file, so it is not used.".into()); }
     let real = p.canonicalize().map_err(|e| e.to_string())?;
-    if real.parent() != Some(base.as_path()) { return Err("The file leads outside the watched folder.".into()); }
+    if real.parent() != Some(dir) { return Err("The file leads outside the watched folder.".into()); }
     Ok(real)
 }
 
@@ -67,7 +60,8 @@ fn busy(_p: &Path) -> bool { false }
 
 /// A bare file name: no folder parts, nothing hidden or special.
 fn plain(name: &str) -> Result<&str, String> {
-    if name.is_empty() || name.starts_with('.') || name.contains(['/', '\\', ':', '\0']) || name == ".." { Err("Not a plain file name.".into()) } else { Ok(name) }
+    /* (a colon is a letter like any other outside Windows: "12:30 report.pdf") */
+    if name.is_empty() || name.starts_with('.') || name.contains(['/', '\\', '\0']) || (cfg!(windows) && name.contains(':')) { Err("Not a plain file name.".into()) } else { Ok(name) }
 }
 
 /// Opens the folder picker and remembers the folder. Returns its path, or None when cancelled.
@@ -75,110 +69,73 @@ fn plain(name: &str) -> Result<&str, String> {
 pub async fn pick_watch_folder(app: AppHandle) -> Result<Option<String>, String> {
     let Some(picked) = app.dialog().file().blocking_pick_folder() else { return Ok(None) };
     let path = picked.into_path().map_err(|e| e.to_string())?.canonicalize().map_err(|e| e.to_string())?;
-    let mut list = roots(&app);
-    if !list.contains(&path) { list.push(path.clone()); }
-    let json = serde_json::to_string(&list.iter().map(|p| p.to_string_lossy().to_string()).collect::<Vec<_>>()).map_err(|e| e.to_string())?;
-    std::fs::write(store(&app)?, json).map_err(|e| e.to_string())?;
+    change(&app, |list| if !list.contains(&path) { list.push(path.clone()); })?;
     Ok(Some(path.to_string_lossy().to_string()))
 }
 
 #[derive(serde::Serialize)]
-pub struct Entry { name: String, size: u64, modified: u64, busy: bool }
+pub struct Entry { pub name: String, size: u64, modified: u64, busy: bool }
 
-/// The files directly in a watched folder (or its Processing subfolder), with size, change time and whether another
-/// program still has them open, to tell when a copy is done. Links and junctions are left out.
-/// Listing, reading and writing are async so a watched folder's files (up to 512 MB) never load on the window's thread.
-/// file_away stays on it: its "is the name free, then move" must not run twice at once.
-#[tauri::command]
-pub async fn list_watch_folder(app: AppHandle, path: String, sub: Option<String>) -> Result<Vec<Entry>, String> {
-    crate::files::off_thread(move || {
-        let root = folder(&app, &path)?;
-        let dir = match sub.as_deref() { Some(s) => subdir(&root, s)?, None => root };
-        let mut out = vec![];
-        for e in std::fs::read_dir(&dir).map_err(|e| e.to_string())?.flatten() {
-            let Ok(m) = e.metadata() else { continue }; /* DirEntry::metadata does not follow links */
-            let name = e.file_name().to_string_lossy().to_string();
-            if is_link(&m) || !m.is_file() || plain(&name).is_err() || name.ends_with(".pdfbrick-saving") { continue; }
-            let modified = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64).unwrap_or(0);
-            out.push(Entry { busy: busy(&e.path()), name, size: m.len(), modified });
+/// The files directly in a folder, in name order, with size, change time and (when asked) whether another program still
+/// has them open, to tell when a copy is done. Links and junctions are left out.
+pub(crate) fn entries(dir: &Path, ask_busy: bool) -> Result<Vec<Entry>, String> {
+    let mut out = vec![];
+    for e in std::fs::read_dir(dir).map_err(|e| e.to_string())? {
+        let e = e.map_err(|e| e.to_string())?;
+        let name = e.file_name().to_string_lossy().to_string();
+        match e.metadata() { /* does not follow links */
+            Ok(m) if is_link(&m) || !m.is_file() => {}
+            Ok(m) => {
+                let modified = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64).unwrap_or(0);
+                out.push(Entry { busy: ask_busy && busy(&e.path()), name, size: m.len(), modified });
+            }
+            Err(x) if x.kind() == std::io::ErrorKind::NotFound => {} /* gone since the list was read */
+            /* a file that cannot be looked at now is still there: in use, not missing */
+            Err(_) => if e.file_type().is_ok_and(|t| t.is_file()) { out.push(Entry { name, size: 0, modified: 0, busy: true }); },
         }
-        out.sort_by(|a, b| a.name.cmp(&b.name));
-        Ok(out)
-    }).await
+    }
+    out.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(out)
+}
+
+/// The files directly in a watched folder. Listing, reading and writing are async so a watched folder's files never load
+/// on the window's thread.
+#[tauri::command]
+pub async fn list_watch_folder(app: AppHandle, path: String) -> Result<Vec<Entry>, String> {
+    crate::files::off_thread(move || Ok(entries(&folder(&app, &path)?, true)?.into_iter().filter(|e| plain(&e.name).is_ok() && !e.name.ends_with(".pdfbrick-saving")).collect())).await
 }
 
 /// Forgets a folder picked for watching, so it can no longer be read or written through these commands.
 #[tauri::command]
 pub fn forget_watch_folder(app: AppHandle, path: String) -> Result<(), String> {
-    let gone = Path::new(&path).canonicalize().unwrap_or_else(|_| PathBuf::from(&path));
-    // a folder that cannot be reached right now (a drive unplugged, a network share offline) is kept: only this one goes
-    let list: Vec<PathBuf> = roots(&app).into_iter().filter(|r| *r != gone && r.canonicalize().map_or(true, |c| c != gone)).collect();
-    let json = serde_json::to_string(&list.iter().map(|p| p.to_string_lossy().to_string()).collect::<Vec<_>>()).map_err(|e| e.to_string())?;
-    std::fs::write(store(&app)?, json).map_err(|e| e.to_string())
+    let given = PathBuf::from(&path);
+    let gone = given.canonicalize().ok();
+    // by the spelling it was kept under, also while its drive is not there; another folder that cannot be reached is kept
+    change(&app, |list| list.retain(|r| *r != given && gone.as_ref().is_none_or(|g| r != g && r.canonicalize().map_or(true, |c| c != *g))))
 }
 
 #[tauri::command]
-pub async fn read_watch_file(app: AppHandle, path: String, name: String, sub: Option<String>) -> Result<Response, String> {
+pub async fn read_watch_file(app: AppHandle, path: String, name: String) -> Result<Response, String> {
     crate::files::off_thread(move || {
-        let file = file_in(&folder(&app, &path)?, sub.as_deref(), &name)?;
+        let file = file_in(&folder(&app, &path)?, &name)?;
         crate::files::read_at_most(&file, MAX_BYTES).map_err(|e| e.to_string())?.map(Response::new).ok_or_else(|| "The file is larger than 512 MB.".into())
     }).await
 }
 
-/// Writes a result. A name already there gets " (2)", " (3)"… so nothing is overwritten. Returns the name used.
+/// Writes a result, whole or not at all. A name already there gets " (2)", " (3)"… so nothing is overwritten. Returns the
+/// name used.
 #[tauri::command]
 pub async fn write_watch_file(app: AppHandle, request: Request<'_>) -> Result<String, String> {
-    let h = |k: &str| -> Result<String, String> { urlencoding_decode(request.headers().get(k).and_then(|v| v.to_str().ok()).ok_or("Missing folder or name.")?) };
-    let dir = folder(&app, &h("x-folder")?)?;
+    let h = |k: &str| -> Result<String, String> { crate::files::percent_decode(request.headers().get(k).and_then(|v| v.to_str().ok()).ok_or("Missing folder or name.")?) };
+    let (dir, name) = (h("x-folder")?, h("x-name")?);
     // a Windows device name (CON.pdf, nul.pdf) would swallow the result: it gets "_" instead (CON_.pdf)
-    let want = crate::files::safe_name(plain(&h("x-name")?)?);
+    let want = crate::files::safe_name(plain(&name)?);
+    plain(&want)?;
     let bytes = crate::files::body_bytes(&request)?;
-    let (stem, ext) = match plain(&want)?.rsplit_once('.') { Some((s, e)) => (s.to_string(), format!(".{e}")), None => (want.clone(), String::new()) };
     crate::files::off_thread(move || {
-        for n in 1..1000 {
-            let name = if n == 1 { format!("{stem}{ext}") } else { format!("{stem} ({n}){ext}") };
-            match std::fs::OpenOptions::new().write(true).create_new(true).open(dir.join(&name)) {
-                Ok(mut f) => {
-                    use std::io::Write;
-                    f.write_all(&bytes).and_then(|_| f.sync_all()).map_err(|e| { let _ = std::fs::remove_file(dir.join(&name)); format!("Writing failed: {e}") })?;
-                    return Ok(name);
-                }
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-                Err(e) => return Err(format!("The folder could not be written to: {e}")),
-            }
-        }
-        Err("Too many files with that name.".into())
+        let at = crate::cli::write_new(&folder(&app, &dir)?.join(&want), &bytes)?;
+        Ok(at.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or(want))
     }).await
-}
-
-/// Moves a file between a watched folder and its subfolders: into Processing when it is taken, then into Done or
-/// Problems, so it is never run twice. A name already there gets " (2)" and so on.
-#[tauri::command]
-pub fn file_away(app: AppHandle, path: String, name: String, into: String, from: Option<String>) -> Result<String, String> {
-    let dir = folder(&app, &path)?;
-    let src = file_in(&dir, from.as_deref(), &name)?;
-    let sub = subdir(&dir, &into)?;
-    let (stem, ext) = match name.rsplit_once('.') { Some((s, e)) => (s.to_string(), format!(".{e}")), None => (name.clone(), String::new()) };
-    for n in 1..1000 {
-        let to_name = if n == 1 { name.clone() } else { format!("{stem} ({n}){ext}") };
-        let to = sub.join(&to_name);
-        if std::fs::symlink_metadata(&to).is_ok() { continue; }
-        return std::fs::rename(&src, &to).map(|_| to_name).map_err(|e| format!("The file could not be moved (is it still open?): {e}"));
-    }
-    Err("Too many files with that name.".into())
-}
-
-pub(crate) fn urlencoding_decode(s: &str) -> Result<String, String> {
-    let b = s.as_bytes();
-    let mut out = Vec::with_capacity(b.len());
-    let mut i = 0;
-    while i < b.len() {
-        if b[i] == b'%' && i + 3 <= b.len() {
-            out.push(u8::from_str_radix(std::str::from_utf8(&b[i + 1..i + 3]).map_err(|_| "Bad name.")?, 16).map_err(|_| "Bad name.")?);
-            i += 3;
-        } else { out.push(b[i]); i += 1; }
-    }
-    String::from_utf8(out).map_err(|_| "Bad name.".to_string())
 }
 
 #[cfg(test)]
@@ -186,9 +143,9 @@ mod tests {
     use super::*;
     #[test]
     fn only_plain_names() {
-        for bad in ["", "..", "../x.pdf", "a/b.pdf", "a\\b.pdf", "C:x", ".hidden"] { assert!(plain(bad).is_err(), "{bad}"); }
+        for bad in ["", "..", "../x.pdf", "a/b.pdf", "a\\b.pdf", ".hidden"] { assert!(plain(bad).is_err(), "{bad}"); }
         assert!(plain("Site survey (2).pdf").is_ok());
-        assert_eq!(urlencoding_decode("R%C3%A9sum%C3%A9.pdf").unwrap(), "Résumé.pdf");
+        assert_eq!(plain("12:30.pdf").is_ok(), !cfg!(windows));
         // device names are written under a safe name, never lost
         assert_eq!(crate::files::safe_name(plain("nul.pdf").unwrap()), "nul_.pdf");
         assert!(plain(&crate::files::safe_name("...")).is_err());
@@ -203,16 +160,16 @@ mod tests {
         let outside = std::env::temp_dir().join(format!("pdfbrick-outside-{}.txt", std::process::id()));
         std::fs::write(&outside, b"secret").unwrap();
         std::fs::write(dir.join("ok.pdf"), b"%PDF-").unwrap();
-        assert!(file_in(&dir, None, "ok.pdf").is_ok());
+        assert!(file_in(&dir, "ok.pdf").is_ok());
         #[cfg(unix)]
         {
             std::os::unix::fs::symlink(&outside, dir.join("link.pdf")).unwrap();
-            assert!(file_in(&dir, None, "link.pdf").is_err(), "a link to a file elsewhere is refused");
-            std::os::unix::fs::symlink(std::env::temp_dir(), dir.join("Done")).unwrap();
-            assert!(subdir(&dir, "Done").is_err(), "a Done folder that is a link is refused");
+            assert!(file_in(&dir, "link.pdf").is_err(), "a link to a file elsewhere is refused");
         }
-        assert!(subdir(&dir, "Processing").is_ok());
-        assert!(subdir(&dir, "Elsewhere").is_err());
+        std::fs::create_dir(dir.join("Processing")).unwrap();
+        assert_eq!(entries(&dir, true).unwrap().iter().map(|e| (e.name.as_str(), e.size, e.busy)).collect::<Vec<_>>(), vec![("ok.pdf", 5, false)]);
+        #[cfg(windows)]
+        { let _open = std::fs::File::open(dir.join("ok.pdf")).unwrap(); assert!(entries(&dir, true).unwrap()[0].busy, "open in another program, even one that shares it"); }
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::remove_file(&outside);
     }

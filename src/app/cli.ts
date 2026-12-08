@@ -66,8 +66,8 @@ export async function runCli(job: CliJob) {
     const U = await import('../terminal/unattended');
     const read = async (kind: 'in' | 'with', i: number, name: string) => ({ name, bytes: new Uint8Array(await invoke<ArrayBuffer>('cli_input', { kind, index: i })) });
     if (job.mode === 'bricks') {
-      const { runBricksCli } = await import('../bricks/cli');
-      code = await runBricksCli({ flags: job.flags, paths: job.paths ?? [], withs: job.withs, out: job.out }, async i => (await read('with', i, job.withs[i])).bytes, say, warn);
+      const [{ runBricksCli }, { renderer }] = await Promise.all([import('../bricks/cli'), import('./state')]);
+      code = await runBricksCli({ flags: job.flags, paths: job.paths ?? [], withs: job.withs, out: job.out }, async i => (await read('with', i, job.withs[i])).bytes, say, warn, { renderer });
     } else if (job.mode === 'tools') {
       // words after tools pick the tools that match them, as in the Terminal
       const only = job.tool ? findTools(job.tool).filter(t => t.load) : null;
@@ -100,7 +100,7 @@ export async function runCli(job: CliJob) {
       // the flow file is the first --with file; the inputs run through it together, as in Workflow Studio
       const json = job.flags.includes('--json'), stray = job.flags.filter(f => f !== '--json');
       if (stray.length) throw new Error(`${stray.join(' ')}: pdfbrick flow takes -o, --json and --timeout`);
-      const { flowFromFile } = await import('../workflow/flowfile'), { runSteps } = await import('../workflow/studio');
+      const { flowFromFile } = await import('../workflow/flowfile'), { runSteps } = await import('../workflow/run-steps');
       const flow = flowFromFile(new TextDecoder().decode((await read('with', 0, job.withs[0])).bytes));
       if (!job.inputs.length) throw new Error('name the files to run it on');
       const said: string[] = [], warned: string[] = [], wrote: string[] = [], failed = new Map<number, string>();
