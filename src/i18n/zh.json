@@ -8345,5 +8345,14 @@
   "{name}: changed since the dry run; checked again: {result}": "{name}：试运行后已更改；重新检查：{result}",
   "{n} file is back in the watched folder and runs again.|{n} files are back in the watched folder and run again.": {
     "other": "{n} 个文件已回到被监视的文件夹，将重新运行。"
-  }
+  },
+  "Changed since it was signed": "签名后有更改",
+  "Changes after signing: yes. Whether they are only of the kind this signer allowed is not checked: compare with the signed version": "签名后的更改:有。未检查这些更改是否仅限于此签名者允许的类型:请与签名时的版本比较",
+  "Pattern: it cannot be read, or uses something PDFBrick does not check (like \\1 or (?=…)).": "模式:无法读取,或使用了 PDFBrick 不检查的内容(如 \\1 或 (?=…))。",
+  "The certificate in this file does not belong to its private key, so it cannot sign": "此文件中的证书与其私钥不匹配,因此无法签名",
+  "The file is too large to be a form’s answers (over 50 MB).": "文件太大,不像是表单答案(超过 50 MB)。",
+  "The result is not a number that can be written.": "结果不是可以写出的数字。",
+  "This document was certified with no changes allowed after it, so adding a signature would break that. Ask its author for a version that can be signed": "此文档经认证后不允许任何更改,添加签名会破坏认证。请向作者索取可签名的版本",
+  "Print Studio is opening…": "打印工作室正在打开…",
+  "The screenshot could not be taken: {reason}": "无法截屏:{reason}"
 }

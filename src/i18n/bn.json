@@ -8898,5 +8898,14 @@
   "{n} file is back in the watched folder and runs again.|{n} files are back in the watched folder and run again.": {
     "one": "{n}টি ফাইল নজরে থাকা ফোল্ডারে ফিরেছে, আবার চলবে।",
     "other": "{n}টি ফাইল নজরে থাকা ফোল্ডারে ফিরেছে, আবার চলবে।"
-  }
+  },
+  "Changed since it was signed": "স্বাক্ষরের পরে বদলানো হয়েছে",
+  "Changes after signing: yes. Whether they are only of the kind this signer allowed is not checked: compare with the signed version": "স্বাক্ষরের পরে পরিবর্তন: হ্যাঁ। সেগুলো শুধু এই স্বাক্ষরকারীর অনুমোদিত ধরনের কি না তা যাচাই করা হয়নি: স্বাক্ষরিত সংস্করণের সঙ্গে মিলিয়ে দেখুন",
+  "Pattern: it cannot be read, or uses something PDFBrick does not check (like \\1 or (?=…)).": "প্যাটার্ন: এটি পড়া যায় না, অথবা এমন কিছু ব্যবহার করে যা PDFBrick যাচাই করে না (যেমন \\1 বা (?=…))।",
+  "The certificate in this file does not belong to its private key, so it cannot sign": "এই ফাইলের সার্টিফিকেটটি এর প্রাইভেট কী-র নয়, তাই এটি দিয়ে স্বাক্ষর করা যায় না",
+  "The file is too large to be a form’s answers (over 50 MB).": "ফাইলটি কোনো ফর্মের উত্তর হওয়ার জন্য অনেক বড় (৫০ MB-র বেশি)।",
+  "The result is not a number that can be written.": "ফলাফলটি লেখা যায় এমন কোনো সংখ্যা নয়।",
+  "This document was certified with no changes allowed after it, so adding a signature would break that. Ask its author for a version that can be signed": "এই নথিটি পরে কোনো পরিবর্তনের অনুমতি ছাড়াই প্রত্যয়িত, তাই স্বাক্ষর যোগ করলে তা ভেঙে যাবে। লেখকের কাছে স্বাক্ষর করা যায় এমন সংস্করণ চান",
+  "Print Studio is opening…": "প্রিন্ট স্টুডিও খুলছে…",
+  "The screenshot could not be taken: {reason}": "স্ক্রিনশট নেওয়া যায়নি: {reason}"
 }

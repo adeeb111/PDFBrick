@@ -86,6 +86,22 @@ export function parse(src: string): Node {
   return e;
 }
 
+/** A formula with a field's new name wherever it read the old one (any case; text in quotes is left alone). */
+export function renameRef(src: string, from: string, to: string): string {
+  const plain = /^[A-Za-z_][\w.]*$/.test(to) && !/^(true|false)$/i.test(to);
+  let out = '';
+  for (let i = 0; i < src.length;) {
+    let j = i + 1, name: string | null = null;
+    if (src[i] === '"') { j = src.indexOf('"', i + 1) + 1 || src.length; }
+    else if (src[i] === '[') { let d = 1; for (; j < src.length && d; j++) { if (src[j] === '[') d++; else if (src[j] === ']') d--; } name = src.slice(i + 1, j - 1).trim(); }
+    else if (/[A-Za-z_]/.test(src[i])) { j = i + /^[\w.]+/.exec(src.slice(i))![0].length; if (!/^\s*\(/.test(src.slice(j))) name = src.slice(i, j); }
+    else if (/[0-9.]/.test(src[i])) j = i + /^[\w.]+/.exec(src.slice(i))![0].length;
+    out += name !== null && name.toLowerCase() === from.toLowerCase() ? (plain ? to : `[${to}]`) : src.slice(i, j);
+    i = j;
+  }
+  return out;
+}
+
 /** The field names a formula reads. */
 export function refs(n: Node, out = new Set<string>()): Set<string> {
   if (n.t === 'ref') out.add(n.name);
@@ -212,6 +228,8 @@ export function calculate(formulas: Record<string, string>, values: Record<strin
     if (errors[f]) continue;
     let v: number | string;
     try { v = evaluate(trees.get(f)!, get); } catch (e) { errors[f] = (e as Error).message; out[f] = ''; continue; }
+    /* (a number too large to write, or none at all, is not an answer) */
+    if (typeof v === 'number' && !Number.isFinite(v)) { errors[f] = t('The result is not a number that can be written.'); out[f] = ''; continue; }
     out[f] = typeof v === 'number' ? String(Math.round(v * 1e6) / 1e6) : v;
   }
   return { values: out, errors };

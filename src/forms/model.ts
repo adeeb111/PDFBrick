@@ -144,7 +144,10 @@ function readerScripts(doc: PDFDocument, rules: Rules, on: boolean) {
     d.set(PDFName.of('AA'), holder);
     order.push(f.acroField.ref);
   }
-  if (order.length) acro.set(PDFName.of('CO'), ctx.obj(order)); else if (acro.lookup(PDFName.of('CO')) instanceof PDFArray && !on) acro.delete(PDFName.of('CO'));
+  /* the order the form itself works its totals out in stays; PDFBrick's own totals come after it, and go when not wanted */
+  const was = acro.lookup(PDFName.of('CO')), mine = new Set(order.map(String));
+  const kept = was instanceof PDFArray ? was.asArray().filter(x => { if (mine.has(String(x))) return false; const d = x instanceof PDFRef ? ctx.lookup(x) : x, aa = d instanceof PDFDict ? d.lookup(PDFName.of('AA')) : undefined; return aa instanceof PDFDict && !!aa.get(PDFName.of('C')); }) : [];
+  if (kept.length + order.length) acro.set(PDFName.of('CO'), ctx.obj([...kept, ...order])); else acro.delete(PDFName.of('CO'));
 }
 
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
@@ -182,7 +185,7 @@ export function check(rule: Rule | undefined, value: string): string | null {
     }
     case 'date': return isDate(v) ? null : t('Must be a date, like 2026-11-30.');
     case 'email': return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? null : t('Must be an email address.');
-    case 'phone': return /^[+()\d\s.-]{7,}$/.test(v) ? null : t('Must be a phone number.');
+    case 'phone': return /^[+()\p{Nd}\s.-]{7,}$/u.test(v) && (v.match(/\p{Nd}/gu)?.length ?? 0) >= 5 ? null : t('Must be a phone number.');
     /* matched without the browser's matcher, which some patterns from a file can keep busy for minutes */
     case 'pattern': return matchWhole(rule.pattern ?? '.*', v) === false ? t('Does not match the expected form.') : null;
   }
@@ -190,8 +193,10 @@ export function check(rule: Rule | undefined, value: string): string | null {
   return null;
 }
 
-/** Checks a rule's formulas can be read; the message for the first that cannot. */
+/** Checks a rule's formulas and pattern can be read; the message for the first that cannot. */
 export function formulaProblem(r: Rule, names: string[]): string | null {
+  /* (a pattern that cannot be read would let any answer through, without a word) */
+  if (r.accept === 'pattern' && r.pattern && matchWhole(r.pattern, '') === null) return t('Pattern: it cannot be read, or uses something PDFBrick does not check (like \\1 or (?=…)).');
   for (const [what, src] of [['calc', r.calc], ['show', r.showIf]] as const) {
     if (!src?.trim()) continue;
     try {

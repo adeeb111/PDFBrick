@@ -29,9 +29,21 @@ try {
   exit 2
 }"#;
 
+    /// Scanned pages left in the temporary folder by an app that was closed in the middle of a scan.
+    pub fn clear_old(dir: &std::path::Path, age: std::time::Duration) {
+        for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let n = e.file_name().to_string_lossy().into_owned();
+            if !(n.starts_with("PDFBrick-scan-") && n.ends_with(".jpg")) { continue; }
+            let old = e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|a| a >= age);
+            if old { let _ = std::fs::remove_file(e.path()); }
+        }
+    }
+
     pub fn scan() -> Result<tauri::ipc::Response, String> {
-        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
-        let file = std::env::temp_dir().join(format!("PDFBrick-scan-{stamp}.jpg"));
+        clear_old(&std::env::temp_dir(), std::time::Duration::from_secs(3600));
+        // a name nobody can guess (the standard library's own random keys)
+        let r = || { use std::hash::{BuildHasher, Hasher}; std::collections::hash_map::RandomState::new().build_hasher().finish() };
+        let file = std::env::temp_dir().join(format!("PDFBrick-scan-{:016x}{:016x}.jpg", r(), r()));
         let out = std::process::Command::new("powershell.exe")
             .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", SCRIPT])
             .env("PDFBRICK_SCAN", &file)

@@ -73,7 +73,8 @@ describe('Certificate signing', () => {
     const certified = { ...s, mdp: 1, changedAfter: true, coversAll: false };
     expect(judge(certified)).toMatchObject({ verdict: 'bad', result: 'Changed against the signer\u2019s rule' });
     expect(checks(certified)).toContain('Signer allowed after signing: no changes');
-    expect(judge({ ...s, mdp: 2, changedAfter: true }).result).toBe('Intact, with notes');
+    /* (what changed is not checked against the rule, so it is not called intact) */
+    expect(judge({ ...s, mdp: 2, changedAfter: true })).toMatchObject({ verdict: 'warn', result: 'Changed since it was signed' });
   });
 
   it('notices a change to signed bytes', async () => {

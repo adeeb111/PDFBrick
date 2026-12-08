@@ -52,6 +52,8 @@ function parsePattern(src: string): Ast {
         let hi = src[i++];
         if (hi === '\\') { hi = src[i++]; if (hi === undefined || /[A-Za-z0-9]/.test(hi)) throw new Unsupported(); }
         const a = lo, b = hi;
+        /* (from a later letter to an earlier one is a mistake, as the browser's matcher says: nothing could match it) */
+        if (a > b) throw new Unsupported();
         t = x => x >= a && x <= b;
       }
       parts.push(t);
@@ -154,12 +156,16 @@ export function matchWhole(pattern: string, text: string): boolean | null {
   let states: State[];
   try { states = compile(parsePattern(pattern)); } catch (e) { if (e instanceof Unsupported || e instanceof RangeError) return null; throw e; }
   const start = states.length - 1, chars = [...text];
+  /* (an answer this long for a pattern this large is not looked at: it would keep the window busy) */
+  if (states.length * chars.length > 50_000_000) return null;
+  const seen = new Uint32Array(states.length);
+  let round = 0;
   const reach = (from: number[], pos: number) => {
-    const seen = new Uint8Array(states.length), out: number[] = [], stack = [...from];
+    const out: number[] = [], stack = [...from]; round++;
     while (stack.length) {
       const s = stack.pop()!;
-      if (seen[s]) continue;
-      seen[s] = 1;
+      if (seen[s] === round) continue;
+      seen[s] = round;
       const st = states[s];
       if (st.k === 'fork') { stack.push(st.b, st.a); }
       else if (st.k === 'bol') { if (pos === 0) stack.push(st.out); }

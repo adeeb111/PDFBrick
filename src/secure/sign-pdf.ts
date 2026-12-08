@@ -1,14 +1,14 @@
 // Signing a PDF with a certificate, and checking the signatures in one. Signing appends to the file (an incremental
 // update), so what was there before, including earlier signatures, stays byte for byte as it was. Offline.
 import { PDFDocument, PDFName, PDFArray, PDFDict, PDFRef, PDFHexString, PDFString, PDFNumber, type PDFObject } from 'pdf-lib';
-import { checkCms, signCms, type Identity, type CmsCheck } from './certs';
+import { checkCms, signCms, certSize, type Identity, type CmsCheck } from './certs';
 import { shownMatrix } from './redact';
 import { t } from '../i18n/i18n';
 
 const enc = new TextEncoder();
 const latin1 = (u: Uint8Array) => new TextDecoder('latin1').decode(u);
-/** Room for the signature: the CMS with a few certificates fits well within this. */
-const ROOM = 24_000;
+/** Room for the signature: the CMS with a few certificates fits well within this; a long chain gets more. */
+const roomFor = (id: Identity) => Math.max(24_000, 12_000 + id.info.der.length + id.chain.reduce((n, c) => n + certSize(c), 0));
 
 export interface SignOptions { reason?: string; location?: string; contact?: string; page?: number; visible?: 'none' | 'bottom-right' | 'bottom-left'; when?: Date }
 
@@ -23,7 +23,9 @@ const serialize = (o: PDFObject) => { const b = new Uint8Array(o.sizeInBytes());
 export async function signPdf(original: Uint8Array, id: Identity, opt: SignOptions = {}): Promise<Uint8Array> {
   const doc = await PDFDocument.load(original, { updateMetadata: false, ignoreEncryption: true });
   if (doc.isEncrypted) throw new Error(t('This file has a password. Remove it first (Tools, Remove password), then sign'));
-  const ctx = doc.context, when = opt.when ?? new Date();
+  /* a document certified as final would no longer count as certified with anything added, a signature included */
+  if (certifiedRule(doc) === 1) throw new Error(t('This document was certified with no changes allowed after it, so adding a signature would break that. Ask its author for a version that can be signed'));
+  const ctx = doc.context, when = opt.when ?? new Date(), ROOM = roomFor(id);
   const pageIndex = Math.min(Math.max(0, opt.page ?? doc.getPageCount() - 1), doc.getPageCount() - 1);
   const page = doc.getPage(pageIndex);
   const changed = new Set<PDFRef>();
@@ -174,12 +176,15 @@ function concat(a: Uint8Array, b: Uint8Array) { const o = new Uint8Array(a.lengt
 function runs(nums: number[]) { const out: number[][] = []; for (const n of nums) { const r = out[out.length - 1]; if (r && r[r.length - 1] === n - 1) r.push(n); else out.push([n]); } return out; }
 
 function lastXref(b: Uint8Array) {
-  const tail = latin1(b.subarray(Math.max(0, b.length - 4096)));
-  const m = [...tail.matchAll(/startxref\s+(\d+)/g)].pop();
+  /* (near the end; a file may carry other bytes after it, so further back too) */
+  const find = (n: number) => [...latin1(b.subarray(Math.max(0, b.length - n))).matchAll(/startxref\s+(\d+)/g)].pop();
+  const m = find(4096) ?? find(1 << 20);
   if (!m) throw new Error(t('This PDF has no cross-reference table, so it cannot be signed safely. Use Repair first'));
   const offset = Number(m[1]);
   const at = latin1(b.subarray(offset, Math.min(b.length, offset + 65536)));
-  const size = Number(at.match(/\/Size\s+(\d+)/)?.[1] ?? 0);
+  let size = Number(at.match(/\/Size\s+(\d+)(?!\s+\d+\s+R)/)?.[1] ?? 0);
+  /* not there (a long table puts it further on) or not a plain number: one past the highest object number in the file */
+  if (!size) for (let i = 0, PIECE = 4 << 20; i < b.length; i += PIECE) for (const o of latin1(b.subarray(i, i + PIECE + 32)).matchAll(/(?<!\d)(\d{1,8})\s+\d{1,5}\s+obj\b/g)) size = Math.max(size, Number(o[1]) + 1);
   return { offset, size, table: at.trimStart().startsWith('xref') };
 }
 
@@ -191,6 +196,20 @@ export interface SigReport extends CmsCheck {
   attached: boolean | null;
   /** A certifying signature's rule for later changes: 1 none, 2 form filling and signing, 3 also comments. */
   mdp: number | null;
+}
+
+/** A certifying signature's rule: /Reference [<< /TransformMethod /DocMDP /TransformParams << /P n >> >>], 2 unless it says. */
+function ruleOf(sig: PDFDict, ctx: PDFDocument['context']): number {
+  const ref = sig.lookup(PDFName.of('Reference'));
+  const by = ref instanceof PDFArray ? ref.asArray().map(x => (x instanceof PDFRef ? ctx.lookup(x) : x)).find(x => x instanceof PDFDict && x.get(PDFName.of('TransformMethod'))?.toString() === '/DocMDP') : undefined;
+  const tp = by instanceof PDFDict ? by.lookup(PDFName.of('TransformParams')) : undefined, n = tp instanceof PDFDict ? tp.lookup(PDFName.of('P')) : undefined;
+  return n instanceof PDFNumber ? n.asNumber() : 2;
+}
+/** What the document's certifying signature allows afterwards (1 nothing, 2 filling in and signing, 3 comments too), or
+ *  null when it is not certified. */
+export function certifiedRule(doc: PDFDocument): number | null {
+  const perms = doc.catalog.lookup(PDFName.of('Perms')), sig = perms instanceof PDFDict ? perms.lookup(PDFName.of('DocMDP')) : undefined;
+  return sig instanceof PDFDict ? ruleOf(sig, doc.context) : null;
 }
 
 /** The signatures the document itself declares: each signature field's value, and the certifying (DocMDP) one. */
@@ -221,14 +240,7 @@ async function declared(b: Uint8Array): Promise<{ ranges: Map<string, number | n
       if (!(br instanceof PDFArray) || br.size() !== 4) { unread++; continue; }
       const key = br.asArray().map(n => (n as PDFNumber).asNumber()).join(' ');
       let p: number | null = null;
-      if (v === mdpSig) {
-        // the certifying signature's rule: /Reference [<< /TransformMethod /DocMDP /TransformParams << /P n >> >>]
-        const ref = v.lookup(PDFName.of('Reference'));
-        const t = ref instanceof PDFArray ? ref.asArray().map(x => ctx.lookup(x)).find(x => x instanceof PDFDict && x.get(PDFName.of('TransformMethod'))?.toString() === '/DocMDP') : undefined;
-        const tp = t instanceof PDFDict ? t.lookup(PDFName.of('TransformParams')) : undefined;
-        const pn = tp instanceof PDFDict ? tp.lookup(PDFName.of('P')) : undefined;
-        p = pn instanceof PDFNumber ? pn.asNumber() : 2;
-      }
+      if (v === mdpSig) p = ruleOf(v, ctx);
       ranges.set(key, p);
       const c = v.lookup(PDFName.of('Contents'));
       if (c instanceof PDFHexString || c instanceof PDFString) contents.set(key, c.asBytes());
@@ -245,6 +257,10 @@ export async function checkSignatures(b: Uint8Array): Promise<SigReport[]> {
     const r = m.slice(1, 5).map(Number);
     if (r[0] !== 0 || r[1] >= r[2] || r[2] + r[3] > b.length) continue;
     const raw = text.slice(r[1], r[2]), key = r.join(' ');
+    /* (the words of a byte range inside a stream, a signed file carried in this one or text about signatures, are no
+       signature of this document) */
+    const st = text.lastIndexOf('stream', m.index!);
+    if (known && !known.ranges.has(key) && st >= 0 && text.slice(st - 3, st) !== 'end') continue;
     // the unsigned gap must be exactly the signature's hex string: anything else there (a /Reason written into the
     // padding after signing) is outside what was signed, and would be shown as if it were part of the signature
     if (!/^<[0-9A-Fa-f\s]*>$/.test(raw)) {
@@ -298,14 +314,21 @@ export async function checkSignatures(b: Uint8Array): Promise<SigReport[]> {
 
 /** The dictionary that directly holds position `at`, with nested dictionaries inside it blanked out. */
 export function enclosingDict(t: string, at: number): string {
-  let depth = 0, start = -1;
-  for (let i = at; i > 1 && i > at - 200_000; i--) {
-    if (t[i] === '>' && t[i - 1] === '>') { depth++; i--; }
-    else if (t[i] === '<' && t[i - 1] === '<') { if (depth === 0) { start = i - 1; break; } depth--; i--; }
+  /* read from the start of the object it is in, so a << or >> inside a text is not taken for a dictionary's edge */
+  const from = Math.max(0, at - 200_000);
+  let i = from, start = -1; for (const m of t.slice(from, at).matchAll(/\d\s+\d+\s+obj\b/g)) i = from + m.index! + m[0].length;
+  const text = (k: number) => { let d = 0; for (; k < t.length; k++) { if (t[k] === '\\') { k++; continue; } if (t[k] === '(') d++; else if (t[k] === ')' && --d === 0) return k; } return k; };
+  const open: number[] = [];
+  for (; i < at; i++) {
+    if (t[i] === '(') i = text(i);
+    else if (t[i] === '<' && t[i + 1] === '<') { open.push(i); i++; }
+    else if (t[i] === '>' && t[i + 1] === '>') { open.pop(); i++; }
   }
+  start = open.pop() ?? -1;
   if (start < 0) return '';
   let d = 0, out = '';
   for (let i = start; i < t.length && i < start + 400_000; i++) {
+    if (t[i] === '(') { const e = text(i); if (d === 1) out += t.slice(i, e + 1); i = e; continue; }
     if (t[i] === '<' && t[i + 1] === '<') { d++; i++; if (d === 1) out += '<<'; continue; }
     if (t[i] === '>' && t[i + 1] === '>') { d--; i++; if (d === 0) { out += '>>'; break; } continue; }
     if (d === 1) out += t[i];

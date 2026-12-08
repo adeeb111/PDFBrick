@@ -27,6 +27,8 @@ const oidOf = (a: Asn1) => asn1.derToOid(a.value as string);
  *  allowing the zero padding that follows a signature in a PDF. */
 const parse = (u: Uint8Array) => (asn1.fromDer as unknown as (b: string, o: object) => Asn1)(bin(u), { strict: false, parseAllBytes: false, decodeBitStrings: false });
 const kids = (a: Asn1) => a.value as Asn1[];
+/** A part that is only extra: one that cannot be read does not make the rest unreadable. */
+const quiet = <T>(f: () => T, other: T): T => { try { return f(); } catch { return other; } };
 
 /** A certificate's parts that matter here, for any key type. */
 export interface Cert {
@@ -35,7 +37,11 @@ export interface Cert {
   spki: Uint8Array; keyAlg: string; curve: string;
   tbs: Uint8Array; sigAlg: string; sig: Uint8Array;
   subjectDer: string; issuerDer: string;
+  /** its key's identifier (hex), when the certificate gives one: some signatures name their signer by it */ keyId: string;
+  /** how it was signed, when by RSA-PSS */ pss: Pss | null;
 }
+/** RSA-PSS settings: the hash, and how long its salt is. Hash '' : settings that cannot be checked here. */
+export interface Pss { hash: string; salt: number }
 
 function nameOf(n: Asn1) {
   const out: Record<string, string> = {};
@@ -43,6 +49,29 @@ function nameOf(n: Asn1) {
   return out;
 }
 const time = (t: Asn1) => (t.type === asn1.Type.UTCTIME ? asn1.utcTimeToDate(t.value as string) : asn1.generalizedTimeToDate(t.value as string));
+
+/** The settings beside an RSA-PSS signature (SHA-1 and 20 where they are left out), or null for another kind. */
+function pssOf(alg: Asn1): Pss | null {
+  if (oidOf(kids(alg)[0]) !== OID.rsaPss) return null;
+  const p = kids(alg)[1], part = (n: number) => (p && Array.isArray(p.value) ? kids(p).find(x => x.tagClass === asn1.Class.CONTEXT_SPECIFIC && x.type === n) : undefined);
+  const h = part(0), g = part(1), s = part(2), hash = h ? HASH[oidOf(kids(kids(h)[0])[0])] ?? '' : 'SHA-1';
+  /* (the mask made with another hash than the text is not something the browser can check) */
+  const mask = g ? HASH[oidOf(kids(kids(kids(g)[0])[1])[0])] ?? '' : 'SHA-1';
+  return { hash: hash === mask ? hash : '', salt: s ? parseInt(forge.util.bytesToHex(kids(s)[0].value as string), 16) : 20 };
+}
+/** The certificate's own key identifier (its extension 2.5.29.14), in hex. */
+function keyIdOf(tbs: Asn1[]): string {
+  const ext = tbs.find(x => x.tagClass === asn1.Class.CONTEXT_SPECIFIC && x.type === 3);
+  if (!ext) return '';
+  for (const e of kids(kids(ext)[0])) {
+    const p = kids(e); if (oidOf(p[0]) !== '2.5.29.14') continue;
+    const v = p[p.length - 1].value, inner = typeof v === 'string' ? parse(bytes(v)) : v[0];
+    return typeof inner?.value === 'string' ? forge.util.bytesToHex(inner.value) : '';
+  }
+  return '';
+}
+/** A certificate's size in a signature. */
+export const certSize = (c: forge.pki.Certificate) => asn1.toDer(forge.pki.certificateToAsn1(c)).length();
 
 export function readCert(der: Uint8Array): Cert {
   const c = parse(der), [tbs, alg, sig] = kids(c);
@@ -59,13 +88,22 @@ export function readCert(der: Uint8Array): Cert {
     spki: bytes(asn1.toDer(spki).getBytes()), keyAlg: oidOf(kparts[0]), curve: kparts[1]?.type === asn1.Type.OID ? oidOf(kparts[1]) : '',
     tbs: bytes(asn1.toDer(tbs).getBytes()), sigAlg: oidOf(kids(alg)[0]), sig: bytes((sig.value as string).slice(1)),
     subjectDer: asn1.toDer(subject).getBytes(), issuerDer: asn1.toDer(issuer).getBytes(),
+    keyId: quiet(() => keyIdOf(t), ''), pss: quiet(() => pssOf(alg), { hash: '', salt: 0 }),
   };
 }
 
 /** Checks a signature with WebCrypto. Returns null when the kind of key or signature is not one it can check. */
-export async function verifyWith(cert: Cert, hash: string, sig: Uint8Array, data: Uint8Array, sigAlg = ''): Promise<boolean | null> {
+export async function verifyWith(cert: Cert, hash: string, sig: Uint8Array, data: Uint8Array, sigAlg = '', pss: Pss | null = null): Promise<boolean | null> {
   const b = (u: Uint8Array) => u.slice().buffer as ArrayBuffer;
   try {
+    if ((cert.keyAlg === OID.rsa || cert.keyAlg === OID.rsaPss) && sigAlg === OID.rsaPss) {
+      if (!pss?.hash) return null;
+      /* (a key marked as for PSS only is the same RSA key: browsers read it under RSA's own name) */
+      let spki = cert.spki;
+      if (cert.keyAlg === OID.rsaPss) { const k = parse(spki), U = asn1.Class.UNIVERSAL; spki = bytes(asn1.toDer(asn1.create(U, asn1.Type.SEQUENCE, true, [asn1.create(U, asn1.Type.SEQUENCE, true, [asn1.create(U, asn1.Type.OID, false, asn1.oidToDer(OID.rsa).getBytes()), asn1.create(U, asn1.Type.NULL, false, '')]), kids(k)[1]])).getBytes()); }
+      const k = await crypto.subtle.importKey('spki', b(spki), { name: 'RSA-PSS', hash: pss.hash }, false, ['verify']);
+      return crypto.subtle.verify({ name: 'RSA-PSS', saltLength: pss.salt }, k, b(sig), b(data));
+    }
     if (cert.keyAlg === OID.rsa && sigAlg !== OID.rsaPss) {
       const k = await crypto.subtle.importKey('spki', b(cert.spki), { name: 'RSASSA-PKCS1-v1_5', hash }, false, ['verify']);
       return crypto.subtle.verify('RSASSA-PKCS1-v1_5', k, b(sig), b(data));
@@ -115,7 +153,7 @@ export async function checkCms(cms: Uint8Array, signed: Uint8Array[]): Promise<C
   let i = 2;
   const hashOid = oidOf(kids(f[i++])[0]), hash = HASH[hashOid] ?? '';
   const attrs = f[i].tagClass === asn1.Class.CONTEXT_SPECIFIC && f[i].type === 0 ? f[i++] : null;
-  const sigAlg = oidOf(kids(f[i++])[0]), sig = bytes(f[i].value as string);
+  const algOf = f[i++], sigAlg = oidOf(kids(algOf)[0]), pss = quiet(() => pssOf(algOf), { hash: '', salt: 0 }), sig = bytes(f[i].value as string);
   const sid = f[1];
   // the signer's certificate: by issuer and serial number (or the only one there)
   let signer: Cert | null = chain.length === 1 ? chain[0] : null;
@@ -123,6 +161,8 @@ export async function checkCms(cms: Uint8Array, signed: Uint8Array[]): Promise<C
     const [iss, ser] = kids(sid), want = forge.util.bytesToHex(ser.value as string), issDer = asn1.toDer(iss).getBytes();
     signer = chain.find(c => c.serial === want && c.issuerDer === issDer) ?? signer;
   }
+  /* (the other way to name the signer: the key identifier in the certificate) */
+  else if (sid.tagClass === asn1.Class.CONTEXT_SPECIFIC && sid.type === 0 && typeof sid.value === 'string') { const want = forge.util.bytesToHex(sid.value); signer = chain.find(c => c.keyId && c.keyId === want) ?? signer; }
   const out: CmsCheck = { hash, signer, chain, digestOk: false, signatureOk: null, signingTime: null, issuedByIncluded: null, selfSigned: false };
   if (hashOid === '1.2.840.113549.2.5') { out.problem = t('It uses MD5, a broken hash anyone can forge, so it cannot be trusted'); out.weak = 'MD5'; return out; }
   if (!hash) { out.problem = t('It uses a digest PDFBrick does not know'); return out; }
@@ -133,7 +173,9 @@ export async function checkCms(cms: Uint8Array, signed: Uint8Array[]): Promise<C
     const m = list.find(a => a.oid === OID.messageDigest);
     out.digestOk = !!m && bin(md) === m.v.value;
     const st = list.find(a => a.oid === OID.signingTime);
-    if (st) out.signingTime = time(st.v);
+    /* (a date that cannot be read is no date; the rest is still checked) */
+    const at = st ? quiet(() => time(st.v), null) : null;
+    if (at && Number.isFinite(at.getTime())) out.signingTime = at;
     // the signature covers the attributes as a SET (the [0] tag swapped for SET OF)
     const set = asn1.create(asn1.Class.UNIVERSAL, asn1.Type.SET, true, kids(attrs));
     toVerify = bytes(asn1.toDer(set).getBytes());
@@ -143,15 +185,15 @@ export async function checkCms(cms: Uint8Array, signed: Uint8Array[]): Promise<C
     let o = 0; for (const p of signed) { toVerify.set(p, o); o += p.length; }
   }
   if (!signer) { out.problem = t('The signer’s certificate is not in the file'); return out; }
-  out.signatureOk = await verifyWith(signer, SIG_HASH[sigAlg] ?? hash, sig, toVerify, sigAlg);
+  out.signatureOk = await verifyWith(signer, SIG_HASH[sigAlg] ?? hash, sig, toVerify, sigAlg, pss);
   if (!attrs && out.signatureOk === false) out.digestOk = false;
   out.selfSigned = signer.subjectDer === signer.issuerDer;
   // SHA-1 can be forged: a signature (or signer certificate) made with it is checked, but never shown as trusted
-  const weak = [hash === 'SHA-1' && t('the document hash'), SIG_HASH[sigAlg] === 'SHA-1' && t('the signature'), SIG_HASH[signer.sigAlg] === 'SHA-1' && t('the signer\u2019s certificate')].filter(Boolean);
+  const weak = [hash === 'SHA-1' && t('the document hash'), (SIG_HASH[sigAlg] === 'SHA-1' || pss?.hash === 'SHA-1') && t('the signature'), (SIG_HASH[signer.sigAlg] === 'SHA-1' || signer.pss?.hash === 'SHA-1') && t('the signer\u2019s certificate')].filter(Boolean);
   if (weak.length) out.weak = t('SHA-1 in {parts}', { parts: weak.join(', ') });
   if (BROKEN_SIG[signer.sigAlg] || BROKEN_SIG[sigAlg]) out.weak = BROKEN_SIG[signer.sigAlg] ?? BROKEN_SIG[sigAlg];
   const parent = chain.find(c => c !== signer && c.subjectDer === signer!.issuerDer);
-  if (parent) out.issuedByIncluded = await verifyWith(parent, SIG_HASH[signer.sigAlg] ?? 'SHA-256', signer.sig, signer.tbs, signer.sigAlg);
+  if (parent) out.issuedByIncluded = await verifyWith(parent, SIG_HASH[signer.sigAlg] ?? 'SHA-256', signer.sig, signer.tbs, signer.sigAlg, signer.pss);
   return out;
 }
 
@@ -176,8 +218,10 @@ export function readIdentity(p12: Uint8Array, password: string): Identity {
   }
   const certs = certBags.map(b => b.cert).filter((c): c is forge.pki.Certificate => !!c);
   const pub = forge.pki.setRsaPublicKey(key.n, key.e);
-  const cert = certs.find(c => (c.publicKey as forge.pki.rsa.PublicKey).n?.equals(pub.n)) ?? certs[0];
-  if (!cert) throw new Error(t('There is no certificate in this file'));
+  const cert = certs.find(c => (c.publicKey as forge.pki.rsa.PublicKey).n?.equals(pub.n));
+  if (!certs.length) throw new Error(t('There is no certificate in this file'));
+  /* (signed with another key's certificate, every signature would be found false) */
+  if (!cert) throw new Error(t('The certificate in this file does not belong to its private key, so it cannot sign'));
   return { key, cert, chain: certs.filter(c => c !== cert), info: readCert(bytes(asn1.toDer(forge.pki.certificateToAsn1(cert)).getBytes())) };
 }
 

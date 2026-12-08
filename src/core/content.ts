@@ -4,18 +4,22 @@
 import { PDFDocument, PDFName, PDFDict, PDFRef, PDFArray, PDFRawStream, PDFStream, PDFNumber, decodePDFRawStream, type PDFPage } from 'pdf-lib';
 import { displayMatrix } from '../draw/pdf';
 import { collectGarbage } from './gc';
+import { inlineImageEnd } from './inline-image';
 
 export type M = [number, number, number, number, number, number];
 const mul = (a: M, b: M): M => [a[0] * b[0] + a[1] * b[2], a[0] * b[1] + a[1] * b[3], a[2] * b[0] + a[3] * b[2], a[2] * b[1] + a[3] * b[3], a[4] * b[0] + a[5] * b[2] + b[4], a[4] * b[1] + a[5] * b[3] + b[5]];
 const inv = (m: M): M => { const d = m[0] * m[3] - m[1] * m[2]; return [m[3] / d, -m[1] / d, -m[2] / d, m[0] / d, (m[2] * m[5] - m[3] * m[4]) / d, (m[1] * m[4] - m[0] * m[5]) / d]; };
 const apply = (m: M, x: number, y: number) => ({ x: x * m[0] + y * m[2] + m[4], y: x * m[1] + y * m[3] + m[5] });
 
-export interface PlacedImage { name: string; ref: PDFRef | null; x: number; y: number; w: number; h: number; filter: string; pxW: number; pxH: number }
+export interface PlacedImage { name: string; ref: PDFRef | null; x: number; y: number; w: number; h: number; filter: string; pxW: number; pxH: number;
+  /** how it is placed: from the picture's unit square (its bottom left corner at 0,0) to the displayed page, so a turned or mirrored picture is known as one */ m: M;
+  /** the reused drawings (form XObjects) it is inside, outermost first, by the name each is drawn with */ within: string[] }
 export interface PageScan { images: PlacedImage[]; textOps: number; invisibleText: number; whiteText: number; offPage: number; ops: number; forms: number; thinStrokes: number }
 
-type Tok = ({ t: 'num'; v: number } | { t: 'name'; v: string } | { t: 'op'; v: string } | { t: 'other' }) & { at?: number; end?: number };
+export type Tok = ({ t: 'num'; v: number } | { t: 'name'; v: string } | { t: 'op'; v: string } | { t: 'other' }) & { at?: number; end?: number };
 
-function* tokens(s: string): Generator<Tok> {
+/** The content read as tokens: strings, comments and the data of inline pictures are stepped over, never read as operators. */
+export function* tokens(s: string): Generator<Tok> {
   let i = 0;
   const n = s.length;
   while (i < n) {
@@ -27,13 +31,13 @@ function* tokens(s: string): Generator<Tok> {
     if (c === '>' && s[i + 1] === '>') { i += 2; yield { t: 'other' }; continue; }
     if (c === '<') { while (i < n && s[i] !== '>') i++; i++; yield { t: 'other' }; continue; }
     if (c === '[' || c === ']' || c === '{' || c === '}') { i++; yield { t: 'other' }; continue; }
-    if (c === '/') { let j = i + 1; while (j < n && !/[\s/[\]<>(){}%]/.test(s[j])) j++; yield { t: 'name', v: s.slice(i + 1, j) }; i = j; continue; }
+    if (c === '/') { let j = i + 1; while (j < n && !/[\s/[\]<>(){}%]/.test(s[j])) j++; yield { t: 'name', v: s.slice(i + 1, j), at: i, end: j }; i = j; continue; }
     let j = i; while (j < n && !/[\s/[\]<>(){}%]/.test(s[j])) j++;
     // a stray ')' or '>' is not a token: step over it, or the scan would never move on
     if (j === i) { i++; yield { t: 'other' }; continue; }
     const w = s.slice(i, j); i = j;
     if (/^[+-]?(\d+\.?\d*|\.\d+)$/.test(w)) { yield { t: 'num', v: parseFloat(w) }; continue; }
-    if (w === 'BI') { const m = /\sEI(?=[\s%/[\]<>(){}]|$)/g; m.lastIndex = i; const f = m.exec(s); const end = f ? f.index + 1 : -1; i = end < 0 ? n : end + 2; yield { t: 'op', v: 'BI', at: j - 2, end: i }; continue; }
+    if (w === 'BI') { i = inlineImageEnd(s, i); yield { t: 'op', v: 'BI', at: j - 2, end: i }; continue; }
     yield { t: 'op', v: w, at: j - w.length, end: j };
   }
 }
@@ -66,13 +70,15 @@ export function scanPage(doc: PDFDocument, page: PDFPage): PageScan {
   const DW = rot ? H : W, DH = rot ? W : H;
   const resources = page.node.Resources();
   /** A picture drawn into the unit square under the matrix: its box on the displayed page, or off the page. */
-  const placed = (im: Omit<PlacedImage, 'x' | 'y' | 'w' | 'h'>, ctm: M) => {
+  const placed = (im: Omit<PlacedImage, 'x' | 'y' | 'w' | 'h' | 'm'>, ctm: M) => {
     const full = mul(ctm, toDisplay);
     const pts = [apply(full, 0, 0), apply(full, 1, 0), apply(full, 0, 1), apply(full, 1, 1)];
     const x1 = Math.min(...pts.map(p => p.x)), x2 = Math.max(...pts.map(p => p.x)), y1 = Math.min(...pts.map(p => p.y)), y2 = Math.max(...pts.map(p => p.y));
-    if (x2 < 0 || y2 < 0 || x1 > DW || y1 > DH) out.offPage++; else out.images.push({ ...im, x: x1, y: y1, w: x2 - x1, h: y2 - y1 });
+    if (x2 < 0 || y2 < 0 || x1 > DW || y1 > DH) out.offPage++; else out.images.push({ ...im, x: x1, y: y1, w: x2 - x1, h: y2 - y1, m: full });
   };
-  const run = (src: string, res: PDFDict | undefined, ctm0: M, depth: number) => {
+  /* (a size may be kept as an object of its own, or be missing in a damaged file) */
+  const size = (d: PDFDict, k: string) => { const v = d.lookup(PDFName.of(k)); return v instanceof PDFNumber ? v.asNumber() : 0; };
+  const run = (src: string, res: PDFDict | undefined, ctm0: M, within: string[]) => {
     let ctm = ctm0;
     const stack: { ctm: M; tr: number; white: boolean; lw: number }[] = [];
     let tr = 0, white = false, lw = 1;
@@ -106,7 +112,7 @@ export function scanPage(doc: PDFDocument, page: PDFPage): PageScan {
         const num = (re: RegExp) => Number(re.exec(head)?.[1] ?? 0);
         const fm = /\/(?:F|Filter)\s*(\[[^\]]*\]|\/[\w.]+)/.exec(head)?.[1] ?? '';
         const f = [...fm.matchAll(/\/([\w.]+)/g)].pop()?.[1] ?? '';
-        placed({ name: 'inline', ref: null, filter: INLINE_FILTERS[f] ?? f, pxW: num(/\/(?:W|Width)\s+(\d+)/), pxH: num(/\/(?:H|Height)\s+(\d+)/) }, ctm);
+        placed({ name: 'inline', ref: null, filter: INLINE_FILTERS[f] ?? f, pxW: num(/\/(?:W|Width)\s+(\d+)/), pxH: num(/\/(?:H|Height)\s+(\d+)/), within }, ctm);
       }
       else if (op === 'Do' && lastName) {
         const xo = lookupDict(doc, lookupDict(doc, res?.get(PDFName.of('XObject')))?.get(PDFName.of(lastName)));
@@ -116,16 +122,17 @@ export function scanPage(doc: PDFDocument, page: PDFPage): PageScan {
         const sub = dict?.get(PDFName.of('Subtype'))?.toString();
         if (sub === '/Image') {
           const f = dict!.get(PDFName.of('Filter'));
-          placed({ name: lastName, ref: ref instanceof PDFRef ? ref : null, filter: (f instanceof PDFArray ? f.get(f.size() - 1) : f)?.toString().slice(1) ?? '', pxW: (dict!.get(PDFName.of('Width')) as PDFNumber | undefined)?.asNumber() ?? 0, pxH: (dict!.get(PDFName.of('Height')) as PDFNumber | undefined)?.asNumber() ?? 0 }, ctm);
-        } else if (sub === '/Form' && depth < 4 && stream) {
+          placed({ name: lastName, ref: ref instanceof PDFRef ? ref : null, filter: (f instanceof PDFArray ? f.get(f.size() - 1) : f)?.toString().slice(1) ?? '', pxW: size(dict!, 'Width'), pxH: size(dict!, 'Height'), within }, ctm);
+        } else if (sub === '/Form' && within.length < 4 && stream) {
           out.forms++;
-          const mtx = (dict!.get(PDFName.of('Matrix')) as PDFArray | undefined)?.asArray().map(x => (x as PDFNumber).asNumber()) as M | undefined;
-          run(streamText(doc, stream), lookupDict(doc, dict!.get(PDFName.of('Resources'))) ?? res, mtx ? mul(mtx, ctm) : ctm, depth + 1);
+          const mx = dict!.lookup(PDFName.of('Matrix')), ns = mx instanceof PDFArray ? mx.asArray().map((_, k) => { const v = mx.lookup(k); return v instanceof PDFNumber ? v.asNumber() : NaN; }) : [];
+          const mtx = ns.length === 6 && ns.every(Number.isFinite) ? ns as M : undefined;
+          run(streamText(doc, stream), lookupDict(doc, dict!.get(PDFName.of('Resources'))) ?? res, mtx ? mul(mtx, ctm) : ctm, [...within, lastName]);
         }
       }
     }
   };
-  run(streamText(doc, page.node.get(PDFName.of('Contents'))), resources, [1, 0, 0, 1, 0, 0], 0);
+  run(streamText(doc, page.node.get(PDFName.of('Contents'))), resources, [1, 0, 0, 1, 0, 0], []);
   return out;
 }
 

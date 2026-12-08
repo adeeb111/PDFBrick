@@ -52,8 +52,9 @@ export function xfaAnswers(doc: PDFDocument): Answers {
     if (depth > 200) return;
     const kids = [...el.children].filter(c => c.localName !== 'dataDescription');
     const ownText = [...el.childNodes].some(n => n.nodeType === 3 && n.textContent!.trim());
-    if (!kids.length || ownText) { /* (an answer left empty is one too: put back, it empties the field) */
-      out[path] = el.textContent?.trim() ?? ''; return; }
+    /* (an answer left empty is one too: put back, it empties the field; formatted text is one answer, with its tags) */
+    if (!kids.length || kids.some(k => k.namespaceURI === 'http://www.w3.org/1999/xhtml' || (ownText && /^(body|p|span|b|i|u|br|sub|sup)$/.test(k.localName)))) { out[path] = el.textContent?.trim() ?? ''; return; }
+    if (ownText) out[path] = [...el.childNodes].filter(n => n.nodeType === 3 || n.nodeType === 4).map(n => n.textContent).join('').trim();
     const seen = new Map<string, number>();
     for (const k of kids) { const n = seen.get(k.localName) ?? 0; seen.set(k.localName, n + 1); walk(k, `${path}.${k.localName}${n ? `[${n}]` : ''}`, depth + 1); }
   };
@@ -146,8 +147,9 @@ export function readFdf(bytes: Uint8Array): Answers {
   };
   /* the form data: the catalog's /FDF (the trailer's /Root), else the first object that has one */
   let fdf: V | undefined;
-  const tr = s.lastIndexOf('trailer');
-  if (tr >= 0) { i = tr + 7; const t = value(); if (isDict(t)) { const root = deref((t as Record<string, V>).Root); if (isDict(root)) fdf = deref((root as Record<string, V>).FDF); } }
+  /* (the word on a line of its own: an answer may hold it too) */
+  const tr = [...s.matchAll(/(?<=^|[\r\n])[ \t]*trailer(?=[\s<])/g)].pop()?.index ?? -1;
+  if (tr >= 0) { i = s.indexOf('trailer', tr) + 7; const t = value(); if (isDict(t)) { const root = deref((t as Record<string, V>).Root); if (isDict(root)) fdf = deref((root as Record<string, V>).FDF); } }
   let broke: unknown = null;
   if (!isDict(fdf)) for (const at of objs.values()) { i = at; let o: V; try { o = value(); } catch (e) { broke ??= e; continue; } if (isDict(o) && (o as Record<string, V>).FDF) { fdf = deref((o as Record<string, V>).FDF); break; } }
   if (!isDict(fdf)) { if (broke) throw broke; return {}; }
