@@ -112,6 +112,23 @@ Pages are kept on this computer as you type. A notebook saves as one file, and a
 **Form answers in and out** (Tools) saves what is filled in a form as JSON, CSV, XFDF or FDF, or fills the form from such
 a file. Answers go by the names of the fields.
 
+## Ask PDFBrick {#ask}
+
+Press **Ask** at the top, or Ctrl+. (Ctrl and the full stop). It works without any AI model and sends nothing.
+
+| Ask | You get |
+|---|---|
+| "When does the office lease end?" | The line from your file, with its page |
+| "Total of the Acme invoices" | The sum, and each invoice in it |
+| "Total amount by region" with a workbook open in Sheets | The answer, and the formula that worked it out |
+| "Combine the March invoices into one PDF" | A plan to check. It runs when you press **Run** |
+| "How do I compress a PDF?" | The tool, ready to open |
+| "How does undo work in PDFBrick?" | The answer from PDFBrick's own documents |
+
+To ask about your files, add their folders first: **Your files → Folders** (Windows app). Answers can be wrong: open the
+page it names to check. With a model chosen in **Settings → Intelligence**, the model words the answer, and PDFBrick
+checks its numbers and quotes against your files.
+
 ## The Assistant and AI apps (Windows app) {#assistant}
 
 Off until you turn it on.
