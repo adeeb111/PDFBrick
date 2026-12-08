@@ -47,13 +47,15 @@ function shortNames(r: Ref, and: string, many: number): string {
 }
 
 /* ---- the year with its letter (Smith 2020a, 2020b) when the same names cite two works of one year */
+/* a to z, then aa, ab… */
+const letter = (i: number): string => (i < 26 ? '' : letter(Math.floor(i / 26) - 1)) + String.fromCharCode(97 + (i % 26));
 function letters(refs: Ref[], key: (r: Ref) => string): Map<string, string> {
   const groups = new Map<string, Ref[]>();
   for (const r of refs) { const k = `${key(r)}|${r.year}`; groups.set(k, [...(groups.get(k) ?? []), r]); }
   const out = new Map<string, string>();
   for (const g of groups.values()) {
     if (g.length < 2) continue;
-    [...g].sort((a, b) => a.title.localeCompare(b.title)).forEach((r, i) => out.set(r.tag, String.fromCharCode(97 + (i % 26))));
+    [...g].sort((a, b) => a.title.localeCompare(b.title)).forEach((r, i) => out.set(r.tag, letter(i)));
   }
   return out;
 }
@@ -93,7 +95,7 @@ export function cite(c: StyleCtx, items: CiteItem[], o: CiteOpts = {}): string {
     const at = it.at ? (c.style === 'mla' || c.style === 'chicago' ? it.at.replace(/^pp?\.\s*/, '') : loc(it.at)) : '';
     if (c.style === 'mla') {
       /* MLA has no year; when the same author has two works here, a short title tells them apart */
-      const twin = [...c.refs.values()].some(x => x !== r && people(x.author)[0]?.family === people(r.author)[0]?.family);
+      const fam = people(r.author)[0]?.family, twin = !!fam && [...c.refs.values()].some(x => x !== r && people(x.author)[0]?.family === fam);
       const t = twin ? `, ${r.title.split(/[:.?]/)[0].split(/\s+/).slice(0, 4).join(' ')}` : '';
       return o.narrative ? `${name}${at || t ? ` (${[t.replace(/^, /, ''), at].filter(Boolean).join(' ')})` : ''}` : `${name}${t}${at ? ` ${at}` : ''}`;
     }

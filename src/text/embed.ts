@@ -32,6 +32,7 @@ async function subsetter(): Promise<Ex> {
 export async function subsetFont(font: Uint8Array, text: string): Promise<Uint8Array> {
   const ex = await subsetter();
   const ptr = ex.malloc(font.length);
+  if (!ptr) return font; /* no memory for it here: embedded whole */
   new Uint8Array(ex.memory.buffer).set(font, ptr);
   const blob = ex.hb_blob_create(ptr, font.length, 2, 0, 0), face = ex.hb_face_create(blob, 0);
   ex.hb_blob_destroy(blob);

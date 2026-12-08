@@ -2,7 +2,7 @@
 // tables, pictures). These turn that into a PowerPoint file and back, keeping things editable.
 import { strFromU8 } from 'fflate';
 import { safeUnzip, parseSafeXml } from '../formats/zip';
-import { x, EMU, XML, zip, coreProps, imageSize } from '../rebuild/ooxml';
+import { x, EMU, XML, zip, coreProps, imageSize, fromBase64 } from '../rebuild/ooxml';
 import { bbOf, uid, emptyPage, type DPage, type DFrame, type DBox, type TransitionKind } from '../draw/model';
 import { smartWords, boxWords } from './smartart';
 import { pageInk, linkRoute } from '../draw/display';
@@ -130,6 +130,7 @@ const LINE = 'w="6350"><a:solidFill><a:srgbClr val="9AA3AF"/></a:solidFill>';
  *  cell per column: cells covered by a cell above that spans rows (vMerge) or beside one that spans columns (hMerge),
  *  and empty cells at the end of a short row. */
 function htmlTable(t: HTMLTableElement, w: number, link?: (url: string) => string): { xml: string; h: number } {
+  if (!(w >= 20)) w = 400;
   const rows = [...t.rows];
   // the grid: which column each cell starts in, with rows covered from above
   const below: { left: number; span: number }[] = [];
@@ -208,7 +209,8 @@ export function groupParts(parts: { item: string; xml: string }[], has: Set<stri
   /* up to the last one's place: nothing between may lie over an earlier one; down to the first one's: nor under a later */
   const up = !others.some(o => mine.some(m => m < o && hit(parts[m].xml, parts[o].xml))), down = !up && !others.some(o => mine.some(m => m > o && hit(parts[m].xml, parts[o].xml)));
   if (!up && !down) return null;
-  const xml = mine.map(k => parts[k].xml).join(''), all = boxes(xml), x0 = Math.min(...all.map(b => b[0])), y0 = Math.min(...all.map(b => b[1])), joined = { item: parts[up ? hi : lo].item, xml };
+  const xml = mine.map(k => parts[k].xml).join(''), all = boxes(xml); if (!all.length) return null;
+  const x0 = Math.min(...all.map(b => b[0])), y0 = Math.min(...all.map(b => b[1])), joined = { item: parts[up ? hi : lo].item, xml };
   const rest = parts.flatMap((q, k) => (k === (up ? hi : lo) ? [joined] : mine.includes(k) ? [] : [q]));
   parts.splice(0, parts.length, ...rest);
   return { at: parts.indexOf(joined), x: x0, y: y0, w: Math.max(...all.map(b => b[0] + b[2])) - x0, h: Math.max(...all.map(b => b[1] + b[3])) - y0 };
@@ -241,8 +243,9 @@ export function slidesToPptx(pages: DPage[], size: { w: number; h: number }, tit
     const xfrm = (X: number, Y: number, W: number, H: number) => `<a:xfrm><a:off x="${EMU(X)}" y="${EMU(Y)}"/><a:ext cx="${EMU(Math.max(1, W))}" cy="${EMU(Math.max(1, H))}"/></a:xfrm>`;
     const pic = (src: string, X: number, Y: number, W: number, H: number, alt = '') => {
       const m = /^data:image\/(png|jpeg);base64,(.*)$/.exec(src); if (!m) return '';
+      const data = fromBase64(m[2]); if (!data) return '';
       const name = `image${++img}.${m[1]}`, rid = `rIdI${img}`;
-      files[`ppt/media/${name}`] = Uint8Array.from(atob(m[2]), c => c.charCodeAt(0));
+      files[`ppt/media/${name}`] = data;
       rels.push(`<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/${name}"/>`);
       return `<p:pic><p:nvPicPr><p:cNvPr id="${newId()}" name="Picture"${alt ? ` descr="${x(alt)}"` : ''}/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>${xfrm(X, Y, W, H)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`;
     };
@@ -314,7 +317,7 @@ export function slidesToPptx(pages: DPage[], size: { w: number; h: number }, tit
         if (!p.el) continue;
         if (p.el.tagName === 'IMG') {
           const im = p.el as HTMLImageElement, src = im.getAttribute('src') ?? '', b64 = /^data:image\/(?:png|jpeg);base64,(.*)$/.exec(src)?.[1];
-          const own = b64 ? imageSize(Uint8Array.from(atob(b64), c => c.charCodeAt(0))) : { w: 10, h: 6 };
+          const data = b64 ? fromBase64(b64) : null, own = data ? imageSize(data) : { w: 10, h: 6 };
           const set = im.style.width || im.getAttribute('width') || '', v = parseFloat(set), w = Math.min(f.w, set.endsWith('%') ? (f.w * v) / 100 : v > 0 ? v : own.w), tall = parseFloat(im.style.height);
           const h = /px$/.test(im.style.height) && tall > 0 ? tall : (w * own.h) / Math.max(1, own.w), al = (im.closest('[style*="text-align"]') as HTMLElement | null)?.style.textAlign;
           const X = f.x + (al === 'center' ? (f.w - w) / 2 : al === 'right' ? f.w - w : 0), sp1 = readSpec(im.dataset.chart), alt = im.getAttribute('alt') ?? '';

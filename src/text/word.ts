@@ -286,17 +286,22 @@ export function deleteRow() { const c = currentCell(); if (!c) return; const t =
 export function deleteCol() { const c = currentCell(); if (!c) return; const t = tableOf(c), idx = c.cellIndex; for (const tr of [...t.rows]) tr.cells[idx]?.remove(); if (!t.rows[0]?.cells.length) t.remove(); else styleTable(t); }
 export function deleteTable() { currentCell()?.closest('table')?.remove(); }
 
-/** Merges the selected cells into the first one (content is kept, like Word). */
+/** Merges the selected cells into the first one (content is kept, like Word): the block from the cell where the
+ *  selection starts to the one where it ends, made larger where a merged cell reaches out of it. */
 export function mergeCells() {
-  const r = sel(), c = currentCell(); if (!r || !c) return;
-  const t = tableOf(c);
-  const cells = [...t.querySelectorAll<HTMLTableCellElement>('td, th')].filter(x => r.intersectsNode(x));
-  if (cells.length < 2) return false;
-  const rows = [...new Set(cells.map(x => x.parentElement as HTMLTableRowElement))];
+  const picked = selectedCells(); if (!picked.length) return;
+  if (picked.length < 2) return false;
+  const t = tableOf(picked[0]), g = gridOf(t), span = (x: HTMLTableCellElement) => { const q = g.get(x)!; return { r: q.r, c: q.c, r2: q.r + x.rowSpan - 1, c2: q.c + x.colSpan - 1 }; };
+  const join = (a: ReturnType<typeof span>, b: ReturnType<typeof span>) => ({ r: Math.min(a.r, b.r), c: Math.min(a.c, b.c), r2: Math.max(a.r2, b.r2), c2: Math.max(a.c2, b.c2) });
+  let box = join(span(picked[0]), span(picked[picked.length - 1])), cells: HTMLTableCellElement[] = [];
+  for (let n = -1; n !== cells.length;) {
+    n = cells.length;
+    cells = [...g.keys()].filter(x => { const s = span(x); return s.r <= box.r2 && s.r2 >= box.r && s.c <= box.c2 && s.c2 >= box.c; });
+    box = cells.map(span).reduce(join, box);
+  }
   const first = cells[0];
-  const colsIn = (tr: HTMLTableRowElement) => cells.filter(x => x.parentElement === tr).reduce((a, x) => a + x.colSpan, 0);
-  first.colSpan = colsIn(rows[0]);
-  first.rowSpan = rows.length;
+  first.colSpan = box.c2 - box.c + 1;
+  first.rowSpan = box.r2 - box.r + 1;
   for (const x of cells.slice(1)) { if (x.textContent?.trim()) { first.append(document.createElement('br'), ...x.childNodes); } x.remove(); }
   styleTable(t); return true;
 }
@@ -537,9 +542,12 @@ export function tableToText(sepr: string) {
     while (nodes.length && nodes[nodes.length - 1].nodeName === 'BR') nodes.pop();
     return nodes;
   };
+  const g = gridOf(t), wide = Math.max(0, ...[...g].map(([x, q]) => q.c + x.colSpan));
   for (const tr of t.rows) {
     const p = document.createElement('p'); p.dataset.style = 'normal';
-    [...tr.cells].forEach((x, i) => { if (i) p.append(sepr); p.append(...inline(x)); });
+    /* (a merged cell's words stand in its first place; the places it covers stay empty, so columns line up) */
+    const own = new Map([...tr.cells].map(x => [g.get(x)!.c, x])), end = [...t.rows].some(q => [...q.cells].some(x => x.colSpan > 1 || x.rowSpan > 1)) ? wide : tr.cells.length;
+    for (let i = 0; i < end; i++) { const x = own.get(i); if (i) p.append(sepr); if (x) p.append(...inline(x)); }
     if (!(p.textContent ?? '').trim() && !p.querySelector('img')) p.innerHTML = '<br>';
     out.push(p);
   }
@@ -551,7 +559,9 @@ export function tableToText(sepr: string) {
 export function captionTable(label: string, words: string, root: HTMLElement) {
   const c = currentCell(); if (!c) return;
   /* (the document's own tables: one inside a cell is not counted) */
-  const t = tableOf(c), n = [...root.querySelectorAll('table')].filter(x => !x.parentElement?.closest('td, th')).indexOf(t) + 1;
+  let t = tableOf(c);
+  for (let up = t.parentElement?.closest('table'); up && root.contains(up); up = t.parentElement?.closest('table')) t = up;
+  const n = [...root.querySelectorAll('table')].filter(x => !x.parentElement?.closest('td, th')).indexOf(t) + 1;
   const p = document.createElement('p'); p.dataset.style = 'caption'; p.dataset.caption = '1';
   p.style.cssText = 'font-size:10pt;font-style:italic;color:#3F4652;margin:6pt 0 3pt';
   p.textContent = `${label} ${n}${words.trim() ? `: ${words.trim()}` : ''}`;

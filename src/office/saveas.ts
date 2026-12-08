@@ -110,8 +110,8 @@ async function pptBytes(id: string): Promise<{ bytes: Uint8Array; notes: string[
     for (let i = 0; i < n; i++) {
       const px = await renderer.pixels(e, doc, i, 0.25);
       /* (very pale art counts: only white itself is nothing) */
-      let ink = 0; for (let k = 0; k < px.data.length; k += 4) if (px.data[k] < 254 || px.data[k + 1] < 254 || px.data[k + 2] < 254) ink++;
-      if (ink < 4) { bgs.push(null); continue; }
+      let ink = false; for (let k = 0; k < px.data.length && !ink; k += 4) ink = px.data[k] < 254 || px.data[k + 1] < 254 || px.data[k + 2] < 254;
+      if (!ink) { bgs.push(null); continue; }
       const big = await renderer.pixels(e, doc, i, 3);
       const c = new OffscreenCanvas(big.width, big.height); c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(big.data), big.width, big.height), 0, 0);
       /* lines and text stay sharp as PNG; a photo, far bigger that way, goes as JPEG */

@@ -5,12 +5,12 @@
 import { markOriginal, fingerprintMarked, fingerprint } from './docx-keep';
 import { strFromU8 } from 'fflate';
 import { safeUnzip, parseSafeXml } from '../formats/zip';
-import { x, XML, zip, coreProps, imageSize, EMU } from '../rebuild/ooxml';
+import { x, XML, zip, coreProps, imageSize, fromBase64, EMU } from '../rebuild/ooxml';
 import { isPageNumberPart } from './pagenum';
 import { sanitizeHtml } from '../text/sanitize';
 import { STYLES } from '../text/word';
 import { chartPart, readSpec } from './chart-part';
-import { chartSpecFromXml } from './chart';
+import { chartSpecFromXml, chartSvg } from './chart';
 import { t } from '../i18n/i18n';
 import { mathHtml, equationXml, storeOmml } from './omml';
 import { sourcesXml, SOURCES_PROPS, readSources } from './sources';
@@ -40,7 +40,7 @@ const TOC_OK = /^TOC(?: \\[a-zA-Z](?: (?:"[^"<>]{0,200}"|[\w-]{1,40}))?){0,14}$/
 const CITE_OK = /^CITATION [^\s"\\]{1,40}(?: \\[a-zA-Z]+(?: (?:"[^"<>]{0,200}"|[\w.-]{1,20}))?){0,30}$/;
 const hex = (c: string) => {
   const m = /rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)(?:[,\s/]+([\d.]+))?/.exec(c);
-  if (m) return m[4] !== undefined && Number(m[4]) === 0 ? '' : [m[1], m[2], m[3]].map(v => Number(v).toString(16).padStart(2, '0')).join('').toUpperCase();
+  if (m) return m[4] !== undefined && Number(m[4]) === 0 ? '' : [m[1], m[2], m[3]].map(v => Math.min(255, Number(v)).toString(16).padStart(2, '0')).join('').toUpperCase();
   const h = /^#([0-9a-f]{6})$/i.exec(c.trim()); return h ? h[1].toUpperCase() : '';
 };
 // the first real font of a CSS font list: Word has no font named "monospace" or "serif", so a list of only those
@@ -234,9 +234,10 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
   const image = (img: HTMLImageElement) => {
     const m = /^data:image\/(png|jpeg);base64,(.*)$/.exec(img.getAttribute('src') || '');
     if (!m) return '';
-    const bytes = Uint8Array.from(atob(m[2]), c => c.charCodeAt(0)), sz = imageSize(bytes);
+    const bytes = fromBase64(m[2]); if (!bytes) return '';
+    const sz = imageSize(bytes);
     // a width of 50% is half the text width, not 50 points
-    const maxW = textWidth, sw = img.style.width, w = Math.min(maxW, /%$/.test(sw) ? (maxW * parseFloat(sw)) / 100 : parseFloat(sw) || sz.w * 0.75), h = w * (sz.h / sz.w);
+    const maxW = textWidth, sw = img.style.width, w = Math.min(maxW, /%$/.test(sw) ? (maxW * parseFloat(sw)) / 100 : parseFloat(sw) || sz.w * 0.75), h = w * (sz.h / Math.max(1, sz.w));
     const n = media.length + hfMedia.length + 1, name = `image${n}.${m[1] === 'png' ? 'png' : 'jpeg'}`, rid = `rIdImg${n}`, id = pid++;
     media.push({ name, bytes, rid });
     /* a picture text flows round (left or right of the column): Word's square wrapping, anchored to its paragraph */
@@ -821,6 +822,8 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
         const alt = c.parentElement?.localName === 'Fallback' ? c.parentElement.parentElement! : null, target = alt ? rel.get(rAttr(byLocal(alt, 'chart')[0], 'id') ?? '') : undefined, part = target ? z[`word/${target.replace(/^\.?\//, '')}`] ?? z[target.replace(/^\//, '')] : undefined;
         const spec = part ? chartSpecFromXml(strFromU8(part)) : null;
         let pic = picture(rAttr(blip, 'embed'), ext ? Number(ext.getAttribute('cx')) / 12700 : 0, wrap, spec ? '' : anc ? wrap || 'float' : plainPic ? '' : 'inline');
+        /* (its picture is a kind that cannot be shown: the chart is drawn from its own numbers) */
+        if (spec && !pic) { const w = Math.min(600, Number(ext?.getAttribute('cx')) / 12700 || 440), h = Number(ext?.getAttribute('cy')) / 12700 || w * 0.6; pic = `<img src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(chartSvg(spec.type, spec.data, spec.title, Math.max(80, w), Math.max(60, h), spec.opts))}" style="width:${Math.round(w)}px">`; }
         if (spec) pic = pic.replace('<img ', () => `<img alt="${esc(spec.title).replace(/"/g, '&quot;')}" data-chart="${esc(JSON.stringify(spec)).replace(/"/g, '&quot;')}" `);
         s += pic;
       } else if (c.localName === 'pict' || c.localName === 'object') {
