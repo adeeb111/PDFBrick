@@ -36,6 +36,8 @@ export function outline(html: string, fallback: string): Part[] {
       if (/^h[1-3]$/.test(tag)) { const tt = clean(c.textContent ?? ''); if (tt) out.push({ title: tt, points: [] }); continue; }
       /* an item with a list of its own: its words, then each of theirs */
       if (tag === 'li' && c.querySelector('ul, ol, table')) { const own = c.cloneNode(true) as Element; own.querySelectorAll('ul, ol, table').forEach(x => x.remove()); point(own.textContent ?? ''); c.querySelectorAll(':scope > ul, :scope > ol, :scope > table').forEach(x => { const box = doc.createElement('div'); box.append(x.cloneNode(true)); walk(box); }); continue; }
+      /* (a quotation holding headings, lists or a table is gone through like the rest) */
+      if (tag === 'blockquote' && c.querySelector('h1, h2, h3, ul, ol, table')) { walk(c); continue; }
       if (tag === 'p' || tag === 'li' || /^h[4-6]$/.test(tag) || tag === 'blockquote' || tag === 'pre') { point(c.textContent ?? ''); continue; }
       if (tag === 'table') { const rows = tableRows(c); if (rows.length) { const p = last(); p.tables = [...p.tables ?? [], rows]; } continue; }
       if (tag === 'script' || tag === 'style' || tag === 'nav') continue;

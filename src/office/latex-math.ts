@@ -24,10 +24,14 @@ const FUNCS = new Set(['sin', 'cos', 'tan', 'cot', 'sec', 'csc', 'arcsin', 'arcc
 const ENV: Record<string, [string, string]> = { matrix: ['', ''], pmatrix: ['(', ')'], bmatrix: ['[', ']'], Bmatrix: ['{', '}'], vmatrix: ['|', '|'], Vmatrix: ['‖', '‖'], cases: ['{', ''] };
 const ACCENT: Record<string, string> = { hat: '̂', bar: '̅', overline: '̅', vec: '⃗', dot: '̇', ddot: '̈', tilde: '̃', widehat: '̂', widetilde: '̃' };
 
+const MOST = 8000;
 /** The equation as OMML (an m:oMath element with its namespace), or null when there is nothing to write. */
 export function latexToOmml(src: string): string | null {
   let i = 0;
-  const s = src.slice(0, 2000);
+  /* (what is past this, far more than an equation, is put after it as typed) */
+  const s = src.slice(0, MOST), over = src.slice(MOST);
+  /* a command by its whole name: \right, not the start of \rightarrow */
+  const on = (name: string) => s.startsWith(`\\${name}`, i) && !/[a-zA-Z]/.test(s[i + name.length + 1] ?? '');
   const ws = () => { while (i < s.length && /\s/.test(s[i])) i++; };
   const command = (): string => { const m = /^\\([a-zA-Z]+|.)/.exec(s.slice(i)); if (!m) return ''; i += m[0].length; return m[1]; };
   const group = (): string => { ws(); if (s[i] === '{') { i++; const g = seq('}'); i++; return g; } return atom() ?? ''; };
@@ -41,16 +45,18 @@ export function latexToOmml(src: string): string | null {
     if (c === '{') { i++; const g = seq('}'); i++; return g; }
     if (/\d/.test(c)) { const m = /^\d+(?:\.\d+)?/.exec(s.slice(i))!; i += m[0].length; return run(m[0]); }
     if (c !== '\\') { i++; return /[a-zA-Z]/.test(c) ? run(c) : run(c === '-' ? '−' : c === "'" ? '′' : c, true); }
-    if (s.startsWith('\\\\', i) || s.startsWith('\\right', i) || s.startsWith('\\end', i)) return null;
+    if (s.startsWith('\\\\', i) || on('right') || on('end')) return null;
     const cmd = command();
     if (cmd === 'frac' || cmd === 'dfrac' || cmd === 'tfrac') { const a = group(), b = group(); return `<m:f><m:num>${a}</m:num><m:den>${b}</m:den></m:f>`; }
     if (cmd === 'binom') { const a = group(), b = group(); return `<m:d><m:e><m:f><m:fPr><m:type m:val="noBar"/></m:fPr><m:num>${a}</m:num><m:den>${b}</m:den></m:f></m:e></m:d>`; }
     if (cmd === 'sqrt') { const deg = optional(), e = group(); return deg ? `<m:rad><m:deg>${deg}</m:deg><m:e>${e}</m:e></m:rad>` : `<m:rad><m:radPr><m:degHide m:val="1"/></m:radPr><m:deg/><m:e>${e}</m:e></m:rad>`; }
     if (cmd === 'text' || cmd === 'mathrm' || cmd === 'textrm' || cmd === 'operatorname' || cmd === 'mbox') { ws(); if (s[i] !== '{') return ''; let d = 1, j = i + 1; for (; j < s.length && d; j++) { if (s[j] === '{') d++; else if (s[j] === '}') d--; } const t = s.slice(i + 1, j - 1); i = j; return cmd === 'text' || cmd === 'mbox' ? text(t) : run(t, true); }
     if (cmd === 'mathbf' || cmd === 'boldsymbol') { const g = group(); return g.replace(/<m:r>(<m:rPr>.*?<\/m:rPr>)?/g, '<m:r><m:rPr><m:sty m:val="b"/></m:rPr>'); }
-    if (cmd === 'left') { const open = delim(), body = seq('\\right'); i += 6; const close = delim(); return `<m:d><m:dPr><m:begChr m:val="${esc(open)}"/><m:endChr m:val="${esc(close)}"/></m:dPr><m:e>${body}</m:e></m:d>`; }
+    if (cmd === 'left') { const open = delim(), body = seq('\\right'); let close = ''; if (on('right')) { i += 6; close = delim(); } return `<m:d><m:dPr><m:begChr m:val="${esc(open)}"/><m:endChr m:val="${esc(close)}"/></m:dPr><m:e>${body}</m:e></m:d>`; }
     if (cmd === 'begin') {
       const env = /^\{(\w+\*?)\}/.exec(s.slice(i))?.[1] ?? ''; i += env.length + 2;
+      /* (an array says how its columns stand, {c|cc}: not part of its first cell) */
+      if (/^(array|tabular|alignat|alignedat)\*?$/.test(env)) { const m = /^\s*(?:\[[^\]]*\])?\s*\{(?:[^{}]|\{[^{}]*\})*\}/.exec(s.slice(i)); if (m) i += m[0].length; }
       const rows: string[][] = [[]];
       for (;;) {
         rows[rows.length - 1].push(seq('cell'));
@@ -58,7 +64,7 @@ export function latexToOmml(src: string): string | null {
         if (s.startsWith('\\\\', i)) { i += 2; rows.push([]); continue; }
         break;
       }
-      if (s.startsWith('\\end', i)) { i += 4; const m = /^\{\w+\*?\}/.exec(s.slice(i)); if (m) i += m[0].length; }
+      if (on('end')) { i += 4; const m = /^\{\w+\*?\}/.exec(s.slice(i)); if (m) i += m[0].length; }
       const full = rows.filter(r => r.some(x => x)), cols = Math.max(1, ...full.map(r => r.length));
       const m = `<m:m>${full.map(r => `<m:mr>${Array.from({ length: cols }, (_, k) => `<m:e>${r[k] ?? ''}</m:e>`).join('')}</m:mr>`).join('')}</m:m>`;
       const [o, c2] = ENV[env] ?? ['', ''];
@@ -66,8 +72,9 @@ export function latexToOmml(src: string): string | null {
     }
     if (NARY[cmd]) {
       let sub = '', sup = '';
+      /* (\limits and \nolimits: Word places them itself) */
+      ws(); for (const l of ['limits', 'nolimits', 'displaylimits']) if (on(l)) i += l.length + 1;
       for (let k = 0; k < 2; k++) { ws(); if (s[i] === '_') { i++; sub = group(); } else if (s[i] === '^') { i++; sup = group(); } }
-      ws(); if (s.startsWith('\\limits', i)) i += 7;
       const body = atomWithScripts() ?? '';
       return `<m:nary><m:naryPr><m:chr m:val="${NARY[cmd]}"/>${sub ? '' : '<m:subHide m:val="1"/>'}${sup ? '' : '<m:supHide m:val="1"/>'}</m:naryPr><m:sub>${sub}</m:sub><m:sup>${sup}</m:sup><m:e>${body}</m:e></m:nary>`;
     }
@@ -90,13 +97,13 @@ export function latexToOmml(src: string): string | null {
   /* things in a row, until the end of a group, an optional argument, a \right, or a cell of a matrix */
   const seq = (until: '}' | ']' | '\\right' | 'cell' | ''): string => {
     let out = '';
-    for (let guard = 0; guard < 5000; guard++) {
+    for (let guard = 0; guard <= MOST; guard++) {
       ws();
       if (i >= s.length) break;
       if (until === '}' && s[i] === '}') break;
       if (until === ']' && s[i] === ']') break;
-      if (until === '\\right' && s.startsWith('\\right', i)) break;
-      if (until === 'cell' && (s[i] === '&' || s.startsWith('\\\\', i) || s.startsWith('\\end', i))) break;
+      if (until === '\\right' && on('right')) break;
+      if (until === 'cell' && (s[i] === '&' || s.startsWith('\\\\', i) || on('end'))) break;
       if (s[i] === '}' || s[i] === ']') { if (!until) { out += run(s[i], true); i++; continue; } break; }
       const a = atomWithScripts();
       if (a === null) { if (!until) { out += run(s[i], true); i++; continue; } break; }
@@ -104,7 +111,9 @@ export function latexToOmml(src: string): string | null {
     }
     return out;
   };
-  const body = seq('');
+  let body: string;
+  /* (brackets inside brackets by the thousand: as typed) */
+  try { body = seq('') + run(over, true); } catch (e) { if (!(e instanceof RangeError)) throw e; body = run(src, true); }
   return body ? `<m:oMath xmlns:m="${M}">${body}</m:oMath>` : null;
 }
 

@@ -284,7 +284,7 @@ export function paraBack(made: string, orig: string): string {
     let own = kidsOf(pr);
     const put = (name: string, attrs: string) => { own = own.some(c => nameOf(c) === name) ? own.map(c => (nameOf(c) === name ? c.replace(/\s*\/>$/, `${attrs}/>`) : c)) : [...own, `<${name}${attrs}/>`]; };
     if (line && (rule === 'exact' || rule === 'atLeast') && usual(val(own.find(c => nameOf(c) === 'w:spacing'), 'line'))) { own = own.map(c => (nameOf(c) === 'w:spacing' ? c.replace(/\s+w:line(?:Rule)?="[^"]*"/g, '') : c)); put('w:spacing', ` w:line="${line}" w:lineRule="${rule}"`); }
-    if (right && val(own.find(c => nameOf(c) === 'w:ind'), 'right') === undefined) put('w:ind', ` w:right="${right}"`);
+    if (right && ['right', 'end'].every(a => val(own.find(c => nameOf(c) === 'w:ind'), a) === undefined)) put('w:ind', ` w:right="${right}"`);
     const all = [...own, ...add]; if (!all.length) return k;
     const at = (c: string) => { const i = PPR.indexOf(nameOf(c)); return i < 0 ? PPR.length : i; };
     const next = make(pr, all.map((c, i) => [c, i] as const).sort((a, b) => at(a[0]) - at(b[0]) || a[1] - b[1]).map(([c]) => c));

@@ -97,7 +97,9 @@ export function pruneTiming(xml: string, shapes: Map<number, number>): { xml: st
     /* what goes: the effect it is in, else the video, sound or sequence it starts */
     let q: Node | undefined = t; while (q && !(q.name === 'par' && cls(q))) q = q.up;
     if (!q) { q = t; while (q && !/^(audio|video|seq)$/.test(q.name)) q = q.up; }
-    if (!q) return { xml: '', lost: 1 };
+    /* (a movement outside any effect: itself) */
+    if (!q) { q = t; while (q && !/^(set|cmd|anim\w*)$/.test(q.name)) q = q.up; }
+    if (!q) return { xml: '', lost: Math.max(1, all(root).filter(cls).length) };
     cut.add(q); lost++;
   }
   /* a build listed for a shape that is gone */

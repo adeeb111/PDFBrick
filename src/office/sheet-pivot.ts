@@ -49,7 +49,8 @@ export function readPivot(def: El, cache: El | undefined, part: string, cachePar
   return { name: (pt.attrs.name ?? 'PivotTable').slice(0, 255), ref: loc, ...(source ? { source } : {}), rows, cols, values, part, cache: cachePart, ...(odd ? { odd } : {}) };
 }
 
-const text = (v: Val) => (v === null || v === undefined || v instanceof Err ? '' : typeof v === 'boolean' ? (v ? 'TRUE' : 'FALSE') : String(v));
+/* (an error is an item of its own, #N/A, as in Excel: not a blank) */
+const text = (v: Val) => (v === null || v === undefined ? '' : v instanceof Err ? v.code : typeof v === 'boolean' ? (v ? 'TRUE' : 'FALSE') : String(v));
 /** The pivot table's cells, worked out from its source (the first row naming the fields): a column for each row
  *  field, then the values (for each item of the first column field, when there is one), and a grand total. */
 export function pivotGrid(p: Pivot, src: Val[][], labels: { total: string; blank: string; rowLabels?: string }): Val[][] | string {
@@ -64,7 +65,7 @@ export function pivotGrid(p: Pivot, src: Val[][], labels: { total: string; blank
   for (const f of p.filters ?? []) { const i = at(f.field); if (i < 0) return f.field; const keep = new Set(f.vals.map(v => v.toLowerCase())); data = data.filter(r => keep.has(text(r[i]).toLowerCase())); }
   // dates grouped: each date stands for its month, quarter or year
   for (const g of p.group ?? []) { const i = at(g.field); if (i < 0) return g.field; data = data.map(r => { const c = r.slice(); c[i] = dateGroup(r[i], g.by); return c; }); }
-  const label = (v: Val) => (text(v) === '' ? labels.blank : v);
+  const label = (v: Val) => (text(v) === '' ? labels.blank : v instanceof Err ? v.code : v);
   // items as Excel groups them: letter case aside, blanks last
   /* (a number and the same digits as text are two items) */
   const one = (v: Val) => (typeof v === 'number' ? v : text(v).toLowerCase());

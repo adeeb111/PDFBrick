@@ -90,10 +90,13 @@ export function equationXml(shown: HTMLElement): string {
 /** An equation kept as Word wrote it, when what is shown is still what it showed: its XML (checked), else null. */
 export function keptOmml(stored: string, shown: Element): string | null { const root = storedOmml(stored); return root && keptFrom(root, shown); }
 
+/* what is shown, each letter with how it is raised or lowered: x² is not x2 */
+const drawn = (el: Element) => lettersOf(el).map(q => q.c + q.at).join(' ');
+const sameShown = (root: Element, shown: Element) => drawn(new DOMParser().parseFromString(`<body>${mathHtml(root)}</body>`, 'text/html').body) === drawn(shown);
 const bare = (h: string) => h.replace(/<[^>]+>/g, '').replace(/\s+/g, '');
 const written = (root: Element) => new XMLSerializer().serializeToString(root).replace(/\sxmlns:m="[^"]*"/g, '');
 function keptFrom(root: Element, shown: Element): string | null {
-  if (bare(mathHtml(root)) === bare(shown.innerHTML)) return written(root);
+  if (sameShown(root, shown)) return written(root);
   return withLetters(root, shown) ? written(root) : null;
 }
 
@@ -135,7 +138,9 @@ function withLetters(root: Element, shown: Element): boolean {
   }
   /* (spaces are not compared: a piece whose letters did not change keeps its own) */
   pieces.forEach((p, q) => { const now = text.get(q) ?? ''; if (bare(p.textContent ?? '') === bare(now)) return; p.textContent = now; if (now !== now.trim()) p.setAttribute('xml:space', 'preserve'); });
-  return bare(mathHtml(root)) === bare(shown.innerHTML);
+  /* (a power or an index left with nothing in it is gone: Word would show an empty box for it) */
+  if ([...root.getElementsByTagName('*')].some(e => /^(sup|sub)$/.test(e.localName) && /^(sSup|sSub|sSubSup|sPre)$/.test(e.parentElement?.localName ?? '') && e.children.length && !(e.textContent ?? '').trim())) return false;
+  return sameShown(root, shown);
 }
 
 /** A stored equation's XML, checked: nothing but maths and Word's run properties in it. */

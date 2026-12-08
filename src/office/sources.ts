@@ -71,14 +71,14 @@ export function readSources(parts: Record<string, Uint8Array>, text: (b: Uint8Ar
         const corp = byName(box, 'Corporate').map(c => c.textContent?.trim() ?? '');
         return [...people, ...corp].filter(Boolean).join('; ').slice(0, 2000);
       };
-      const kind = WKIND[one('SourceType')] ?? 'book', v = (n: string, len = 300) => one(n).slice(0, len);
+      const type = one('SourceType'), kind = WKIND[type] ?? (type ? 'other' : 'book'), v = (n: string, len = 300) => one(n).slice(0, len);
       const month = Number(one('Month')), year = v('Year', 20);
       const src: DSource = { tag, author: who('Author'), title: v('Title', 600), year, kind };
       const add = (k: keyof DSource, val: string) => { if (val) (src as unknown as Record<string, string>)[k] = val; };
       add('publisher', v('Publisher', 600)); add('editor', who('Editor'));
       add('container', v('JournalName') || v('ConferenceName') || v('BookTitle') || v('InternetSiteTitle') || v('PeriodicalTitle'));
       add('place', v('City')); add('volume', v('Volume', 60)); add('issue', v('Issue', 60)); add('pages', v('Pages', 60)); add('edition', v('Edition', 60));
-      add('doi', v('DOI')); add('url', /^https?:\/\//i.test(v('URL', 2000)) ? v('URL', 2000) : ''); add('number', v('StandardNumber', 120));
+      add('doi', v('DOI')); add('url', /^(https?|ftp):\/\//i.test(v('URL', 2000)) ? v('URL', 2000) : ''); add('number', v('StandardNumber', 120));
       if (month >= 1 && month <= 12 && /^\d{4}$/.test(year)) src.date = `${year}-${String(month).padStart(2, '0')}`;
       out.push(src);
     }
