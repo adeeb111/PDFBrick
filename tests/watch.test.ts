@@ -1,85 +1,111 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// a pretend watched folder (with subfolders) and the desktop app's commands working on it
-const disk = new Map<string, { bytes: Uint8Array; modified: number; busy?: boolean }>(); /* key: "sub/name" or "name" */
-const out = new Map<string, Uint8Array>();
+// a pretend disk with a watched folder C:/In and a results folder C:/Out, and the desktop app's commands on it
+const files = new Map<string, { bytes: Uint8Array; modified: number; busy?: boolean }>(); /* key: full path */
+const dirs = new Set<string>(['C:/In', 'C:/Out']);
 let runs = 0;
-const at = (sub: string | undefined, name: string) => (sub ? `${sub}/${name}` : name);
+const kids = (dir: string) => [...new Set([...files.keys(), ...dirs].filter(p => p.startsWith(`${dir}/`)).map(p => p.slice(dir.length + 1).split('/')[0]))].sort();
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: async (cmd: string, a: Record<string, unknown> | Uint8Array, o?: { headers: Record<string, string> }) => {
     const x = a as Record<string, string | undefined>;
-    if (cmd === 'list_watch_folder') return [...disk].filter(([k]) => (x.sub ? k.startsWith(`${x.sub}/`) : !k.includes('/'))).map(([k, f]) => ({ name: k.split('/').pop(), size: f.bytes.length, modified: f.modified, busy: !!f.busy }));
-    if (cmd === 'read_watch_file') return disk.get(at(x.sub, x.name!))!.bytes.buffer;
-    if (cmd === 'write_watch_file') { const n = decodeURIComponent(o!.headers['x-name']); out.set(n, a as Uint8Array); return n; }
-    if (cmd === 'file_away') { const f = disk.get(at(x.from, x.name!))!; disk.delete(at(x.from, x.name!)); disk.set(`${x.into}/${x.name}`, f); return x.name; }
+    if (cmd === 'list_watch_folder') return kids(x.path!).filter(n => files.has(`${x.path}/${n}`)).map(n => { const f = files.get(`${x.path}/${n}`)!; return { name: n, size: f.bytes.length, modified: f.modified, busy: !!f.busy }; });
     if (cmd === 'forget_watch_folder') return null;
+    if (cmd === 'brick_read') return files.get(x.path!)!.bytes.buffer;
+    if (cmd === 'brick_write') { files.set(decodeURIComponent(o!.headers['x-path']), { bytes: a as Uint8Array, modified: 1 }); return null; }
+    if (cmd === 'brick_disk') {
+      const p = x.path!;
+      switch (x.opName) {
+        case 'list': return kids(p);
+        case 'files': return kids(p).filter(n => files.has(`${p}/${n}`));
+        case 'exists': return files.has(p) || dirs.has(p);
+        case 'isLink': return false;
+        case 'mkdir': dirs.add(p); return true;
+        case 'remove': if (files.has(p)) files.delete(p); else if (!kids(p).length) dirs.delete(p); else throw new Error('not empty'); return true;
+        case 'rename': if (!files.has(p) || files.has(x.to!)) throw new Error('cannot'); files.set(x.to!, files.get(p)!); files.delete(p); return true;
+      }
+    }
     throw new Error(cmd);
   },
 }));
-const flow = { id: 'F1', name: 'Stamp', steps: [{ step: 'rotate', params: {} }] };
-vi.mock('../src/workflow/studio', () => ({
-  loadFlows: () => [flow],
-  runSteps: async (_f: unknown, inputs: { name: string; bytes: Uint8Array }[]) => { runs++; return inputs[0].name.includes('bad') ? [] : inputs.map(i => ({ name: i.name.replace(/\.\w+$/, '.pdf'), bytes: new Uint8Array([1, 2, 3]) })); },
-}));
+const flow = { id: 'F1', name: 'Stamp', steps: [{ step: 'test-pdf', params: {} }] };
+vi.mock('../src/workflow/studio', () => ({ loadFlows: () => [flow] }));
+vi.mock('../src/app/state', () => ({ renderer: null }));
+Object.defineProperty(navigator, 'userAgent', { value: 'Linux', configurable: true });
+const plainNames = (dir: string) => kids(dir).filter(n => files.has(`${dir}/${n}`));
 
 describe('Watched folders', () => {
   beforeEach(async () => {
-    disk.clear(); out.clear(); runs = 0; localStorage.clear();
+    files.clear(); dirs.clear(); dirs.add('C:/In'); dirs.add('C:/Out'); runs = 0; localStorage.clear();
     (window as unknown as { __TAURI_INTERNALS__: object }).__TAURI_INTERNALS__ = {};
+    const { register } = await import('../src/bricks/registry');
+    register({ id: 'test-pdf', label: 'Make it a PDF', takes: ['pdf', 'image', 'text', 'word', 'sheet', 'slides', 'html', 'other'], mode: 'each', defaults: {}, fields: () => [],
+      run: async (items, _p, c) => { runs++; if (items[0].name.includes('bad')) throw new Error('cannot read it'); return items.map(i => ({ ...i, id: c.id(), name: i.name.replace(/\.\w+$/, '.pdf'), read: async () => new Uint8Array([1, 2, 3]) })); } });
     const W = await import('../src/workflow/watch'); W.removeWatch('F1'); W.stop();
   });
 
-  it('waits until a file is finished, takes it into Processing, writes the result, files it in Done', async () => {
+  it('waits until a file is finished, takes it, writes the result, files it in Done (or Review with the reason)', async () => {
     vi.useFakeTimers();
     const W = await import('../src/workflow/watch');
     const { runLog } = await import('../src/workflow/runlog');
     W.addWatch({ flowId: 'F1', inDir: 'C:/In', outDir: 'C:/Out' });
-    disk.set('scan.jpg', { bytes: new Uint8Array(10), modified: 1 });
+    await vi.dynamicImportSettled();
+    await vi.advanceTimersByTimeAsync(100);
+    files.set('C:/In/scan.jpg', { bytes: new Uint8Array(10), modified: 1 });
     await vi.advanceTimersByTimeAsync(4100);
-    disk.set('scan.jpg', { bytes: new Uint8Array(20), modified: 2 }); /* it grew */
+    files.set('C:/In/scan.jpg', { bytes: new Uint8Array(20), modified: 2 }); /* it grew */
     await vi.advanceTimersByTimeAsync(4100);
-    disk.get('scan.jpg')!.busy = true; /* same size, but another program still has it open */
+    files.get('C:/In/scan.jpg')!.busy = true; /* same size, but another program still has it open */
     await vi.advanceTimersByTimeAsync(4100);
-    expect(out.size).toBe(0);
-    disk.get('scan.jpg')!.busy = false;
+    expect(plainNames('C:/Out')).toEqual([]);
+    files.get('C:/In/scan.jpg')!.busy = false;
     await vi.advanceTimersByTimeAsync(4100);
-    expect([...out.keys()]).toEqual(['scan.pdf']);
-    expect([...disk.keys()]).toEqual(['Done/scan.jpg']);
-    disk.set('bad.txt', { bytes: new Uint8Array(5), modified: 1 });
+    expect(plainNames('C:/Out')).toEqual(['scan.pdf']);
+    expect(plainNames('C:/In/Done')).toEqual(['scan.jpg']);
+    files.set('C:/In/bad.txt', { bytes: new Uint8Array(5), modified: 1 });
     await vi.advanceTimersByTimeAsync(8200);
-    expect(disk.has('Problems/bad.txt')).toBe(true);
+    expect(plainNames('C:/In/Review')).toEqual(['bad.txt', 'bad.txt.reason.txt']);
+    expect(new TextDecoder().decode(files.get('C:/In/Review/bad.txt.reason.txt')!.bytes)).toMatch(/cannot read it/);
     expect(runLog().map(e => [e.file, e.ok])).toEqual([['bad.txt', false], ['scan.jpg', true]]);
     vi.useRealTimers();
   });
 
-  it('after a crash, a file whose results were written is only filed away, not run again', async () => {
+  it('after a crash: a run that committed is finished, one that had not is taken back and run once', async () => {
     const W = await import('../src/workflow/watch');
     W.addWatch({ flowId: 'F1', inDir: 'C:/In', outDir: 'C:/Out' }); W.stop();
-    disk.set('Processing/a.pdf', { bytes: new Uint8Array(3), modified: 1 });
-    disk.set('Processing/b.pdf', { bytes: new Uint8Array(3), modified: 1 });
-    localStorage.setItem('pdfbrick.watch.journal', JSON.stringify([{ inDir: 'C:/In', name: 'a.pdf', stage: 'written', outputs: ['a.pdf'] }, { inDir: 'C:/In', name: 'b.pdf', stage: 'processing', outputs: [] }]));
+    // run A wrote its marker (a.pdf done) but stopped before the renames; run B had only taken b.pdf
+    for (const d of ['C:/In/Processing', 'C:/In/Processing/run-a', 'C:/In/Processing/run-b', 'C:/Out/.pdfbrick-run', 'C:/Out/.pdfbrick-run/run-a']) dirs.add(d);
+    files.set('C:/In/Processing/run-a/a.pdf', { bytes: new Uint8Array(3), modified: 1 });
+    files.set('C:/Out/.pdfbrick-run/run-a/0', { bytes: new Uint8Array([9]), modified: 1 });
+    files.set('C:/Out/.pdfbrick-run/run-a/COMMIT', { bytes: new TextEncoder().encode(JSON.stringify({ outputs: ['a.pdf'], moves: [{ from: 'C:/In/Processing/run-a/a.pdf', dir: 'C:/In/Done' }] })), modified: 1 });
+    files.set('C:/In/Processing/run-b/b.pdf', { bytes: new Uint8Array(3), modified: 1 });
+    vi.useFakeTimers({ toFake: ['Date'] });
     W.start();
-    await vi.waitFor(() => expect(disk.has('Done/a.pdf') && disk.has('Done/b.pdf')).toBe(true));
-    expect(runs).toBe(1); /* only b ran again */
-    expect(JSON.parse(localStorage.getItem('pdfbrick.watch.journal') || '[]')).toEqual([]);
+    await vi.waitFor(() => expect(plainNames('C:/In/Done')).toEqual(['a.pdf']));
+    expect(plainNames('C:/Out')).toEqual(['a.pdf']);
+    // run B is only noted as stale (it may be a PC waking from sleep); a minute later, still stale, it is taken back
+    expect(plainNames('C:/In')).toEqual([]);
+    W.stop();
+    vi.setSystemTime(Date.now() + 120_000);
+    W.start();
+    await vi.waitFor(() => expect(plainNames('C:/In')).toEqual(['b.pdf'])); /* back in the folder, to be run once */
+    expect(runs).toBe(0);
+    W.stop();
+    vi.useRealTimers();
   });
 
-  it('writes the journal once when results are written and once at the end of the pass, not three times a file', async () => {
+  it('files that stop changing together run as one batch (so Combine into gets them all)', async () => {
     vi.useFakeTimers();
     const W = await import('../src/workflow/watch');
     W.addWatch({ flowId: 'F1', inDir: 'C:/In', outDir: 'C:/Out' });
+    await vi.dynamicImportSettled();
     await vi.advanceTimersByTimeAsync(100);
-    disk.set('one.jpg', { bytes: new Uint8Array(10), modified: 1 });
-    disk.set('two.jpg', { bytes: new Uint8Array(10), modified: 1 });
-    await vi.advanceTimersByTimeAsync(4100);
-    const seen: string[] = [], real = localStorage.setItem.bind(localStorage);
-    const set = vi.spyOn(localStorage, 'setItem').mockImplementation((k: string, v: string) => { if (k === 'pdfbrick.watch.journal') seen.push(v); real(k, v); });
-    await vi.advanceTimersByTimeAsync(4100);
-    set.mockRestore();
-    expect([...out.keys()].sort()).toEqual(['one.pdf', 'two.pdf']);
-    /* each file's "written" entry at once, then the emptied journal at the end of the pass */
-    expect(seen.map(v => JSON.parse(v).map((s: { name: string; stage: string }) => `${s.name}:${s.stage}`))).toEqual([['one.jpg:written'], ['two.jpg:written'], []]);
+    files.set('C:/In/one.jpg', { bytes: new Uint8Array(10), modified: 1 });
+    files.set('C:/In/two.jpg', { bytes: new Uint8Array(10), modified: 1 });
+    await vi.advanceTimersByTimeAsync(8200);
+    expect(plainNames('C:/Out')).toEqual(['one.pdf', 'two.pdf']);
+    expect(plainNames('C:/In/Done')).toEqual(['one.jpg', 'two.jpg']);
+    expect(kids('C:/In')).toEqual(['Done']);
     vi.useRealTimers();
   });
 
@@ -114,7 +140,7 @@ describe('Watched folders', () => {
     vi.useFakeTimers();
     const W = await import('../src/workflow/watch');
     W.addWatch({ flowId: 'gone', inDir: 'C:/Gone', outDir: 'C:/Out' });
-    disk.set('scan 1.pdf', { bytes: new Uint8Array(3), modified: 1 });
+    dirs.add('C:/Gone'); files.set('C:/Gone/scan 1.pdf', { bytes: new Uint8Array(3), modified: 1 });
     await vi.advanceTimersByTimeAsync(4100);
     expect(W.watches()).toEqual([]);
     vi.useRealTimers();
