@@ -1,6 +1,6 @@
 // Ask PDFBrick's knowledge packs: what it can answer from besides your own files. All of it ships with the app:
 //  - PDFBrick: every tool (its one line, its Learn card's steps, what to do if it fails, the files that do it), every
-//    brick (what it works on), and how the code is put together, for developers;
+//    brick (what it works on), the how-to, and how the code is put together, for developers (app-knows.ts has the rest);
 //  - Office and PDF: how the files work (guide.ts);
 //  - Linux: tldr-pages, the common and Linux commands with examples (CC BY 4.0; in the desktop app's folder).
 // Each piece is a Doc like an indexed file's, so the same search and answers work on it; its path starts "pack:".
@@ -64,6 +64,7 @@ async function build(): Promise<Doc[]> {
   } catch { /* no bricks in this build */ }
   out.push({ path: 'pack:dev', name: 'PDFBrick · For developers', strict: true, units: DEV_NOTES.map(([where, text]) => ({ where, text })) });
   GUIDE.forEach(([title, text], i) => out.push({ path: `pack:guide:${i}`, name: `Guide · ${title}`, strict: true, boost: 1.3, units: [{ where: title, text: `${title}. ${text}` }] }));
+  try { const A = await import('./app-knows'); out.push(...A.docEntries(await A.appKnows(), true)); } catch { /* not in this build */ }
   out.push(...await linux());
   return out;
 }

@@ -3250,7 +3250,11 @@ img.devico, img.myic { object-fit: contain; }
 .askpanel.instant { transition: none; }
 @media (prefers-reduced-motion: reduce) { .askpanel { transition: none; } }
 /* a wide window makes room for it, so the page being read stays in view; a narrow one shows it over the page */
-@media (min-width: 1100px) { body.asking .app { margin-inline-end: min(400px, 100vw); } }
+@media (min-width: 1100px) { body.asking .app { margin-inline-end: min(400px, 100vw); } body.asking .sheetapp { inset-inline-end: min(400px, 100vw); } }
+/* an answer from a workbook: what it is, the value, and the formula it came from */
+.askbook small { display: block; color: var(--muted); font-size: 12px; } .askbook b { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.askbook-rows { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 13px; } .askbook-rows th { text-align: start; font-weight: 400; overflow-wrap: anywhere; } .askbook-rows td { text-align: end; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; } .askbook-rows :is(th, td) { padding: 4px 0; border-bottom: 1px solid var(--line); vertical-align: top; } .askbook-rows td { padding-inline-start: 12px; }
+.askbook-formula { display: flex; align-items: center; gap: 6px; margin-top: 8px; } .askbook-formula code { flex: 1; min-width: 0; font-size: 12px; overflow-wrap: anywhere; }
 .askpanel header { display: flex; align-items: center; gap: 4px; padding: 10px 10px 10px 16px; border-bottom: 1px solid var(--line); background: var(--surface); }
 .askpanel header h2 { margin: 0; font-size: 14px; font-weight: 600; white-space: nowrap; }
 .askwhere { flex: 0 1 auto; min-width: 0; max-width: 34%; margin-inline: 6px auto; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -11,6 +11,7 @@ import type { Kind } from '../bricks/types';
 import type { Here } from './here';
 import type { Action, Spot } from '../ai/assistant';
 import { learningOn } from './memory';
+import type { AskBook } from './book-ask';
 
 /** Files attached to a message, kept while the window is open (the thread keeps only their names). */
 const given = new Map<string, { name: string; bytes: Uint8Array }[]>();
@@ -60,7 +61,7 @@ const row = async (c: Cite, right = '') => `<div class="chatrow">${await chip(c)
 function say(s: string): string {
   switch (s) {
     case 'Hi. Ask me about your files, or tell me what to do with them.': return en('Hi. Ask me about your files, or tell me what to do with them.');
-    case 'Ask about your files and I answer with the file and page. I also know PDFBrick\'s tools, PDF and Office files, and Linux commands, and I do sums ("15% of 4,820"). Say what to do ("combine the March invoices into one sheet") and I make a flow to check and run. If I don\'t know, I say so.': return en('Ask about your files and I answer with the file and page. I also know PDFBrick\'s tools, PDF and Office files, and Linux commands, and I do sums ("15% of 4,820"). Say what to do ("combine the March invoices into one sheet") and I make a flow to check and run. If I don\'t know, I say so.');
+    case 'Ask about your files and I answer with the file and page. Ask about a workbook ("total amount by region") and I work it out with Sheets\' own formulas. I also know PDFBrick inside out (its features, how it works and its code), PDF and Office files, and Linux commands, and I do sums ("15% of 4,820"). Say what to do ("combine the March invoices into one sheet") and I make a flow to check and run. If I don\'t know, I say so.': return en('Ask about your files and I answer with the file and page. Ask about a workbook ("total amount by region") and I work it out with Sheets\' own formulas. I also know PDFBrick inside out (its features, how it works and its code), PDF and Office files, and Linux commands, and I do sums ("15% of 4,820"). Say what to do ("combine the March invoices into one sheet") and I make a flow to check and run. If I don\'t know, I say so.');
     case 'No folders are indexed yet. Add the folders with your files, then ask again.': return en('No folders are indexed yet. Add the folders with your files, then ask again.');
     case 'I couldn\'t find that in your files.': return en('I couldn\'t find that in your files.');
     case 'No file in your indexed folders fits that.': return en('No file in your indexed folders fits that.');
@@ -117,15 +118,25 @@ async function body(m: Msg): Promise<string> {
       ${r.short ? `<small class="chatmeta">${esc(en('Cut off: the model reached its length limit. Select less text and try again.'))}</small>` : ''}
       <div class="chatbtns">${live && r.replace ? `<button class="primary press" data-putr="${m.id}">${esc(en('Replace'))}</button>` : ''}${live ? `<button class="${r.replace ? 'secondary' : 'primary'} press" data-putb="${m.id}">${esc(en('Insert below'))}</button>` : ''}<button class="secondary press" data-copy="${m.id}">${esc(en('Copy'))}</button></div>`;
   }
+  if (r.kind === 'book') {
+    const c: Cite = { path: r.path ?? '', name: r.book, where: r.sheet ?? '', ver: r.ver };
+    return `${r.from === 'model' ? badge('inferred') : ''}<div class="chattext askbook"><small>${esc(r.title)}</small>${r.value !== undefined ? `<b dir="auto">${esc(r.value)}</b>` : ''}</div>
+      ${r.rows?.length ? `<table class="askbook-rows"><tbody>${r.rows.map(([a, b]) => `<tr><th scope="row" dir="auto">${esc(a)}</th><td dir="auto">${esc(b)}</td></tr>`).join('')}</tbody></table>` : ''}
+      ${r.of ? `<small class="chatmeta">${esc(en('The first {n} of {all}.', { n: r.rows?.length ?? 0, all: r.of }))}</small>` : ''}
+      ${r.notes.map(n => `<small class="chatmeta">${esc(n)}</small>`).join('')}
+      ${r.formula ? `<div class="askbook-formula"><code dir="ltr">${esc(r.formula)}</code><button class="iconbtn press" data-copyformula="${m.id}" aria-label="${esc(en('Copy the formula'))}" title="${esc(en('Copy the formula'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg></button></div>` : ''}
+      <div class="chatcites">${r.path ? await chip(c) : `<span class="chatcite"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 10h16M10 5v14"/></svg>${esc(r.book)}${r.sheet && r.sheet !== r.book ? ` · ${esc(r.sheet)}` : ''}</span>`}</div>
+      <small class="chatmeta">${esc(r.from === 'model' ? en('Formula written by {name}, worked out by Sheets', { name: m.via?.name ?? en('the model') }) : en('Worked out by Sheets\' own formulas'))}</small>`;
+  }
   if (r.kind === 'calc') return `<div class="chattext chatcalc"><span>${esc(r.formula.replace(/^=/, ''))}</span> = <b>${esc(r.result)}</b></div><small class="chatmeta">${esc(en('Worked out like a Sheets formula'))}</small>`;
   if (r.kind === 'files') return `${esc(enN(r.total ?? r.files.length, 'Found {n} file.', 'Found {n} files.'))}${(r.total ?? 0) > r.files.length ? ` ${esc(en('The first {n}:', { n: r.files.length }))}` : ''}${r.files.some(f => f.facts) ? `<div class="chatrows">${(await Promise.all(r.files.map(f => row(f)))).join('')}</div>` : `<div class="chatcites">${(await Promise.all(r.files.map(chip))).join('')}</div>`}`;
   if (r.kind === 'about') {
     const line = (icon: string, title: string, text: string) => `<li><svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg><div><b>${esc(title)}</b><span>${esc(text)}</span></div></li>`;
     return `<div class="chattext">${esc(r.leaves ? en('I run on this computer. With {name} chosen, the passages for an answer go to it only after you see them and press Send.', { name: r.name ?? '' }) : en('I run entirely on this computer. Nothing you ask or open is sent anywhere.'))}</div><ul class="chatabout">
       ${line('<path d="M4 6h16M4 12h10M4 18h7"/>', en('Reading what you ask'), en('Rules and a spelling check work out what you want: a question, files to find, or something to do. Your own words ("PO means purchase order") are added from Memory.'))}
-      ${line('<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>', en('Finding the answer'), en('I search your indexed folders, the open file and my built-in guides (PDFBrick\'s tools, how PDF and Office files work, Linux commands). A small table of word meanings shipped with PDFBrick (Model2Vec) finds lines that say the same thing in other words.'))}
+      ${line('<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>', en('Finding the answer'), en('I search your indexed folders, the open file and my built-in guides (PDFBrick\'s features, how it works and its code, how PDF and Office files work, Linux commands). A small table of word meanings shipped with PDFBrick (Model2Vec) finds lines that say the same thing in other words.'))}
       ${line('<path d="M4 5h16v14H4zM8 9h8M8 13h5"/>', en('Answering'), en('Without a model I do not write freely: I show the best lines from the files, each with its file and page, and say plainly when nothing fits.'))}
-      ${line('<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 11h2M12 11h2M8 15h2M12 15h2"/>', en('Sums and tasks'), en('Sums are worked out by the Sheets formula engine, never guessed. Tasks become brick flows you check before anything runs.'))}
+      ${line('<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 11h2M12 11h2M8 15h2M12 15h2"/>', en('Sums and tasks'), en('Sums and questions about workbooks become formulas, worked out by the Sheets formula engine, never guessed. Tasks become brick flows you check before anything runs.'))}
       ${line('<path d="M12 3v3M12 18v3M3 12h3M18 12h3M6 6l2 2M16 16l2 2M6 18l2-2M16 8l2-2"/><circle cx="12" cy="12" r="3"/>', en('A model (optional)'), en('Choose one at the top: Local AI keeps everything on this PC; with Claude, GPT or Gemini only the matching passages go, after you see them. It writes answers and text in its own words. Every number and quote in an answer is checked against your files; one that fails the check is not shown.'))}
     </ul><div class="chatstate"><span class="${r.model ? 'on' : ''}">${esc(r.model && r.name ? en('Model: {name}', { name: r.name }) : en('Model: none'))}</span><span class="${r.meaning ? 'on' : ''}">${esc(r.meaning ? en('Meaning search: on') : en('Meaning search: words only'))}</span></div>`;
   }
@@ -146,7 +157,7 @@ async function body(m: Msg): Promise<string> {
       ${r.fixed.length ? `<small class="chatmeta">${esc(en('Read as: {words}', { words: r.fixed.map(f => `${f[0]} → ${f[1]}`).join(', ') }))}</small>` : ''}
       ${r.note ? `<small class="chatmeta">${esc(say(r.note))}</small>` : ''}
       ${r.checks ? checks(r.checks) : ''}
-      <div class="chatfoot"><small class="chatmeta">${esc(r.from === 'model' ? en('Written by {name}, checked against your files', { name: m.via?.name ?? en('the model') }) : r.cites.every(c => c.path.startsWith('pin:')) ? en('Your pinned answer') : en('Lines from your files'))}</small><button class="iconbtn press chatpin" data-wrong="${m.id}" aria-label="${esc(en('Not right'))}" title="${esc(en('Not right'))}" ${fixing.has(m.id) ? 'aria-pressed="true"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 14V4M7 14l4 6c1.5 0 2.5-1 2.2-2.5L12.6 14H18a2 2 0 0 0 2-2.3l-1-6A2 2 0 0 0 17 4H7"/></svg></button><button class="iconbtn press chatpin" data-pin="${m.id}" aria-label="${esc(en('Pin this answer'))}" title="${esc(en('Pin this answer'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l-1 6 3 3H7l3-3z"/><path d="M12 13v7"/></svg></button></div>
+      <div class="chatfoot"><small class="chatmeta">${esc(r.from === 'model' ? en(r.cites.every(c => c.path.startsWith('pack:')) ? 'Written by {name}, checked against PDFBrick\'s own documents' : 'Written by {name}, checked against your files', { name: m.via?.name ?? en('the model') }) : r.cites.every(c => c.path.startsWith('pin:')) ? en('Your pinned answer') : r.cites.every(c => c.path.startsWith('pack:')) ? en('From PDFBrick\'s built-in knowledge') : en('Lines from your files'))}</small><button class="iconbtn press chatpin" data-wrong="${m.id}" aria-label="${esc(en('Not right'))}" title="${esc(en('Not right'))}" ${fixing.has(m.id) ? 'aria-pressed="true"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 14V4M7 14l4 6c1.5 0 2.5-1 2.2-2.5L12.6 14H18a2 2 0 0 0 2-2.3l-1-6A2 2 0 0 0 17 4H7"/></svg></button><button class="iconbtn press chatpin" data-pin="${m.id}" aria-label="${esc(en('Pin this answer'))}" title="${esc(en('Pin this answer'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l-1 6 3 3H7l3-3z"/><path d="M12 13v7"/></svg></button></div>
       ${fixing.has(m.id) ? `<form class="askfix" data-fix="${m.id}"><small>${esc(`${learningOn() && r.cites.some(misses) ? en('Got it: that source won\'t answer this again.') : en('Thanks.')} ${en('What is the right answer? (optional)')}`)}</small><div><input data-right autocomplete="off" aria-label="${esc(en('The right answer'))}" placeholder="${esc(en('The right answer'))}"><button class="secondary press">${esc(en('Save'))}</button></div></form>` : ''}`;
   }
   /* a flow card */
@@ -194,6 +205,25 @@ const pdfText = async (bytes: Uint8Array): Promise<string[]> => {
   for (const u of await pdfUnits(`ask:${crypto.randomUUID()}`, bytes)) out[(u.page ?? 1) - 1] = u.text;
   return Array.from(out, x => x ?? '');
 };
+
+/** The workbook in front in Sheets, as it is now. */
+const sheetNow = async () => (document.querySelector('body > .sheetapp') ? (await import('../office/sheet')).sheetInFront() : null);
+/* the last workbook read for a question, so the next question about it is quick */
+let lastBook: AskBook | null = null;
+/** The workbooks a question may be about: the one open in Sheets, else those in the indexed folders whose name it says. */
+async function booksFor(text: string): Promise<AskBook[]> {
+  const open = await sheetNow();
+  const [{ isBook, readBook }, { terms }] = await Promise.all([import('./book-ask'), import('./find')]);
+  const said = new Set(terms(text.replace(/[_-]+/g, ' '))), low = text.toLowerCase(), words = (n: string) => terms(n.replace(/\.[a-z0-9]+$/i, '').replace(/[_-]+/g, ' '));
+  const named = (await indexDocs()).filter(d => isBook(d.name)).map(d => ({ d, w: words(d.name), whole: low.includes(d.name.toLowerCase()) })).filter(x => x.whole || (x.w.length > 0 && x.w.every(w => said.has(w)))).sort((a, b) => Number(b.whole) - Number(a.whole) || b.w.length - a.w.length || (b.d.modified ?? 0) - (a.d.modified ?? 0)).slice(0, 3);
+  const out: AskBook[] = [];
+  for (const { d } of named) {
+    if (lastBook?.path !== d.path || lastBook.modified !== d.modified) try { lastBook = { name: d.name, path: d.path, modified: d.modified, sheets: readBook(d.name, await readFor(d.path)) }; } catch { continue; }
+    out.push(lastBook);
+  }
+  /* a file named in full comes before the one open */
+  return open ? (named[0]?.whole ? [...out, open] : [open, ...out]) : out;
+}
 
 const pageCache: { key: string; texts: Map<number, string> } = { key: '', texts: new Map() };
 /** The file open now, for "go to chapter 2" and "summarize this chapter": a PDF (or a book) in the reader. */
@@ -243,6 +273,14 @@ type Starter = { say?: string; label: string; run?: (a: HTMLElement) => unknown;
 async function startersNow(here?: Here & { current: number }): Promise<Starter[]> {
   const out: Starter[] = [];
   const { state } = await import('../app/state');
+  /* in Sheets: what can be asked of this workbook, with its own headings */
+  const book = await sheetNow();
+  if (book) {
+    const [{ gridOf }, { bookCalc }] = await Promise.all([import('./book-ask'), import('../office/book-calc')]);
+    const g = gridOf(book.sheets[book.at], bookCalc(() => book.sheets)), n = g?.cols.find(c => c.kind === 'number' && !c.id), by = g?.cols.find(c => c.kind === 'text');
+    const qs = [...(n ? [`total ${n.head}`, ...(by ? [`average ${n.head} by ${by.head}`, `which ${by.head} has the highest ${n.head}?`] : [])] : []), 'what is in this workbook?', 'are there any errors in this workbook?'];
+    return qs.map(q => ({ say: q, label: q.charAt(0).toUpperCase() + q.slice(1) }));
+  }
   /* in Edit: what can be done to the text where the cursor is */
   if (state.workspace === 'edit') {
     const { ICONS } = await import('../ai/assistant');
@@ -265,7 +303,7 @@ async function startersNow(here?: Here & { current: number }): Promise<Starter[]
 }
 
 /** The replies that state facts end with a caveat: how they were made, and that they can be wrong. */
-const CAVEAT = new Set(['answer', 'summary', 'sum', 'files', 'hits', 'compare', 'multi']);
+const CAVEAT = new Set(['answer', 'summary', 'sum', 'files', 'hits', 'compare', 'multi', 'book']);
 function caveat(m: Msg): string {
   const k = m.reply?.kind ?? '', v = m.via;
   const line = k === 'written' ? en('Written by {name}. Read it before you use it.', { name: v?.name ?? en('the model') })
@@ -420,8 +458,8 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
     log.scrollTop = log.scrollHeight;
   };
   const where = async () => {
-    const h = await hereNow().catch(() => undefined);
-    el.querySelector<HTMLElement>('[data-where]')!.textContent = h ? en('{file} · page {n}', { file: h.name, n: h.current + 1 }) : '';
+    const book = await sheetNow().catch(() => null), h = book ? undefined : await hereNow().catch(() => undefined);
+    el.querySelector<HTMLElement>('[data-where]')!.textContent = book ? [...new Set([book.name, book.sheets[book.at]?.name])].filter(Boolean).join(' · ') : h ? en('{file} · page {n}', { file: h.name, n: h.current + 1 }) : '';
     starters = await startersNow(h).catch(() => []);
     void draw();
   };
@@ -452,7 +490,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
     if (waiting) void import('../ai/client').then(m => m.dontSend());
     const gone = () => { if (!el.classList.contains('open')) el.remove(); };
     if (el.classList.contains('instant') || matchMedia('(prefers-reduced-motion: reduce)').matches) gone(); else setTimeout(gone, 220);
-    (document.querySelector('[data-r="ask"]:not([hidden]), [data-act="suggest"]:not([hidden])') as HTMLElement | null)?.focus();
+    ([...document.querySelectorAll<HTMLElement>('body > .sheetapp [data-c="ask"]')].at(-1) ?? document.querySelector<HTMLElement>('[data-r="ask"]:not([hidden]), [data-act="suggest"]:not([hidden])'))?.focus();
   };
   const onKey = (e: KeyboardEvent) => {
     if (e.key !== 'Escape' || !el.contains(document.activeElement) || document.querySelector('.dialog-wrap, .studio')) return;
@@ -516,7 +554,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       const { meaning } = await import('./meaning');
       const last = [...msgs].reverse().find(m => m.reply?.kind === 'plan')?.reply as Extract<Reply, { kind: 'plan' }> | undefined;
       const steps: string[] = [], t0 = performance.now();
-      const reply = preset ? await preset() : await respond(text, { why: steps, docs: indexDocs, attached: mine, kinds: mine.length ? myKinds : undefined, model, ask: async (s, u, schema) => { waiting = true; try { return await complete(s, u, undefined, undefined, schema); } finally { waiting = false; } }, before: A.history ? before() : undefined, passages: A.passages, length: A.length, wait: chosen?.leaves ? 600_000 : undefined, last: last?.steps, meaning: await meaning(), packs: async () => (await import('./packs')).packDocs(), read: readFor, pdfText, here: await hereNow().catch(() => undefined), findHere, tools: toolsFor });
+      const reply = preset ? await preset() : await respond(text, { why: steps, docs: indexDocs, attached: mine, kinds: mine.length ? myKinds : undefined, model, ask: async (s, u, schema) => { waiting = true; try { return await complete(s, u, undefined, undefined, schema); } finally { waiting = false; } }, before: A.history ? before() : undefined, passages: A.passages, length: A.length, wait: chosen?.leaves ? 600_000 : undefined, last: last?.steps, meaning: await meaning(), packs: async () => (await import('./packs')).packDocs(), app: async () => (await import('./app-knows')).appKnows(), books: booksFor, read: readFor, pdfText, here: await hereNow().catch(() => undefined), findHere, tools: toolsFor });
       /* (the person's time in the Send window is not the reply's) */
       const pb: Msg = { id: crypto.randomUUID(), who: 'pb', at: Date.now(), reply, why: steps.length ? steps : undefined, ms: Math.round(performance.now() - t0), via: model && (reply.kind === 'multi' ? reply.parts.map(x => x.reply) : [reply]).some(x => 'from' in x && x.from === 'model') ? via : undefined };
       if (mine.length) { if (reply.kind === 'plan') given.set(pb.id, mine); if (reply.kind === 'multi') reply.parts.forEach((x, k) => { if (x.reply.kind === 'plan') given.set(`${pb.id}#${k}`, mine); }); }
@@ -581,6 +619,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       if (await A.put(r.text, ds.putr ? 'replace' : 'below', spots.get(id) ?? null, after)) { spots.delete(id); spot = A.capture() ?? spot; await draw(); }
       return;
     }
+    if (ds.copyformula) { const r = replyAt(msgs, ds.copyformula)?.reply; if (r?.kind === 'book' && r.formula) void navigator.clipboard.writeText(r.formula).then(() => toast(en('Copied.'))); return; }
     if (ds.copy) { const r = msgs.find(x => x.id === ds.copy)?.reply; if (r?.kind === 'written') void navigator.clipboard.writeText(r.text).then(() => toast(en('Copied.'))); return; }
     /* asked in the chosen language, answered without reading the words (the question is known) */
     if (ds.howwork !== undefined) { void send(en('How do you work?'), async () => { await showModel(); return { kind: 'about', model: !!chosen, name: chosen?.name, leaves: chosen?.leaves, meaning: !!(await (await import('./meaning')).meaning()) }; }); return; }

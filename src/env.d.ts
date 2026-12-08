@@ -3,3 +3,5 @@ declare const __APP_VERSION__: string;
 /** Branch and short commit the build was made from, e.g. "dev-0.6.0 8db162d". */
 declare const __APP_BUILD__: string;
 declare module 'imagetracerjs';
+/** What Ask PDFBrick knows of PDFBrick itself, collected when the app is built (scripts/knows.mjs). */
+declare module 'virtual:pdfbrick-knows' { const k: import('./agent/app-knows').Knows; export default k; }

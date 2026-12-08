@@ -7,6 +7,8 @@ import { propose } from './agent';
 import { BRICK_PHRASES, TARGET_WORDS, KIND_WORDS, STAMPS, tokens } from './words';
 import { retrieve, answer, quoteAnswer, headingsApart, intent, filesAbout, subjectOf, terms, type Doc, type Passage } from './find';
 import { aimedAtAI, hiddenPages } from './hidden';
+import { aboutApp, askApp, type Knows } from './app-knows';
+import type { AskBook, BookReply } from './book-ask';
 import { judge, disagree, parts, type State, type Check } from './evidence';
 import { compare, sidesOf, type Comparison } from './compare';
 import { nearestIntent, type Meaning } from './meaning';
@@ -29,6 +31,7 @@ export type Reply =
   | { kind: 'files'; text: string; files: Cite[]; /** how many fit, when more than are listed */ total?: number }
   | { kind: 'plan'; name: string; asked: string; steps: WorkStep[]; labels: string[]; files: Cite[]; attached: boolean; questions: string[]; notes: string[]; fixed: [string, string][] }
   | { kind: 'calc'; formula: string; result: string }
+  | BookReply
   | { kind: 'sum'; totals: [string, number][]; rows: (Cite & { amount: string })[]; without: Cite[] }
   | { kind: 'taught'; term: string; means: string; ok: boolean }
   | { kind: 'went'; title: string; page: number }
@@ -60,6 +63,10 @@ export interface Sources {
   meaning?: Meaning | null;
   /** What PDFBrick knows besides your files: its own tools, how files work, Linux commands (packs.ts). */
   packs?: () => Promise<Doc[]>;
+  /** PDFBrick's own documents and code, for questions about PDFBrick (app-knows.ts). */
+  app?: () => Promise<Knows>;
+  /** The workbooks a question may be about: the one open in Sheets, and indexed ones it names. */
+  books?: (text: string) => Promise<AskBook[]>;
   /** A file's bytes, to look for text a reader cannot see before passages go to a model. */
   read?: (path: string) => Promise<Uint8Array>;
   /** The text of an attached PDF's pages. */
@@ -83,7 +90,7 @@ export interface Sources {
 const DOING = new Set(terms([...BRICK_PHRASES.flatMap(([, ps]) => ps), ...TARGET_WORDS.flatMap(([, ps]) => ps), ...Object.keys(KIND_WORDS), ...STAMPS].join(' ')));
 
 const HELLO = 'Hi. Ask me about your files, or tell me what to do with them.';
-const HELP = 'Ask about your files and I answer with the file and page. I also know PDFBrick\'s tools, PDF and Office files, and Linux commands, and I do sums ("15% of 4,820"). Say what to do ("combine the March invoices into one sheet") and I make a flow to check and run. If I don\'t know, I say so.';
+const HELP = 'Ask about your files and I answer with the file and page. Ask about a workbook ("total amount by region") and I work it out with Sheets\' own formulas. I also know PDFBrick inside out (its features, how it works and its code), PDF and Office files, and Linux commands, and I do sums ("15% of 4,820"). Say what to do ("combine the March invoices into one sheet") and I make a flow to check and run. If I don\'t know, I say so.';
 export const NO_INDEX = 'No folders are indexed yet. Add the folders with your files, then ask again.';
 export const NOT_FOUND = 'I couldn\'t find that in your files.';
 
@@ -109,15 +116,35 @@ export async function respond(text: string, src: Sources): Promise<Reply> {
     const now = src.now ?? new Date();
     return { kind: 'say', text: `It is ${now.toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' })} on ${now.toLocaleDateString('en-CA', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}, by this computer's clock.` };
   }
+  /* a question about a workbook (attached, open in Sheets, or named): a formula, worked out by Sheets' own engine */
+  if (src.books || src.attached.some(f => isBookName(f.name))) {
+    const B = await import('./book-ask'), books: AskBook[] = [];
+    for (const f of src.attached) if (B.isBook(f.name)) try { books.push({ name: f.name, sheets: B.readBook(f.name, f.bytes) }); } catch { note(`${f.name} could not be read as a workbook.`); }
+    if (!src.attached.length) books.push(...(await src.books?.(text).catch(() => [])) ?? []);
+    const r = books.length ? await B.askBooks(text, books, { now: src.now, ask: src.model ? waited(src) : undefined, note }) : null;
+    if (r) { note(`Read as a question about the workbook ${r.book}${r.sheet ? `, sheet ${r.sheet}` : ''}.`); if (r.formula) note(`Made into a formula and worked out by the engine Sheets uses: ${r.formula}`); return r; }
+  }
   /* a sum is worked out, never searched for */
   const f = formulaOf(text);
   if (f) { note(`Read as a sum: ${f.replace(/^=/, '')}`); note('Worked out by the Sheets formula engine.'); const v = calculate(f); return v !== null ? { kind: 'calc', formula: f, result: v } : { kind: 'none', text: 'I couldn\'t work that sum out. Check the numbers and signs, or the units (they must measure the same thing).' }; }
   /* a model that does not answer in time is not waited for: the file's own lines are shown instead */
-  if (src.ask) { const ask = src.ask, wait = src.wait ?? MODEL_WAIT; src = { ...src, ask: (a, b, c) => Promise.race([ask(a, b, c), new Promise<null>(res => setTimeout(() => res(null), wait))]) }; }
+  if (src.ask) src = { ...src, ask: waited(src) };
   /* "PO means purchase order": your words, kept in the glossary and used when searching */
   const g = teaching(text);
   if (g) { note(`You taught a word: "${g.term}" means "${g.means}". Kept in Memory.`); return { kind: 'taught', ...g, ok: teach(g.term, g.means) }; }
   { const was = text; text = spelledOut(text); if (text !== was) note(`Your words from Memory: also searched "${text.slice(was.length).trim()}".`); }
+  /* about PDFBrick itself: its parts, features and code */
+  if (src.app && aboutApp(text) && asksApp(text)) {
+    const k = await src.app().catch(() => null), said = k && await askApp(text, k, (await src.packs?.() ?? []).filter(d => !d.path.startsWith('pack:linux:')), src.meaning);
+    if (said) {
+      note(`Read as a question about PDFBrick: answered from its own documents and the notes in its code (${k.code.length} files), as they were when this version was built.`);
+      const own = !said.plain && src.model && src.ask ? await answer(text, Object.assign([...said.cites], { fixed: [] }), src.ask, null, DEV_SYSTEM, { before: src.before, passages: src.passages, length: src.length }) : null;
+      const model = own?.from === 'model';
+      if (own) note(model ? 'The model wrote it from those parts; its numbers and quotes were checked against them.' : 'The model\'s version did not check out, so the part is shown as written.');
+      return { kind: 'answer', text: model ? own.text : said.text, cites: (model ? own.cites : said.cites).map(cite), from: model ? 'model' : 'files', fixed: [], state: model ? 'inferred' : 'verified', checks: [{ label: 'From PDFBrick\'s own documents and code, as of this version', ok: true }] };
+    }
+    note('PDFBrick\'s own documents do not say, so I searched your files and the guides.');
+  }
   /* what the search box does: tools by name, and words in the open file (then in your folders) */
   if (src.tools && /\btools?\b/i.test(text) && /^(find|show|open|where|which|search|look|get|use|i need|is there)/i.test(text.trim())) {
     const q = text.replace(/\b(find|show|me|open|where|which|search|for|look|get|use|i need|is there|a|an|the|tools?|is|to|that|can|in|pdfbrick)\b/gi, ' ').replace(/[?!.]/g, ' ').trim();
@@ -317,6 +344,10 @@ async function openDoc(h: Here): Promise<Doc> {
 
 const SUMMING = new Set(terms('summarize summarise summary summaries sum up tldr tl dr key points main ideas gist overview recap short brief book report paper thing whole entire full everything quick quickly make write few sentences lines words bullet bullets'));
 const MODEL_WAIT = 45_000;
+const waited = (src: Sources): Sources['ask'] => { const ask = src.ask, wait = src.wait ?? MODEL_WAIT; return ask && ((a, b, c) => Promise.race([ask(a, b, c), new Promise<null>(res => setTimeout(() => res(null), wait))])); };
+const isBookName = (n: string) => /\.(xlsx|xlsm|csv|tsv)$/i.test(n);
+/** Asked of PDFBrick, not something to do with it, and not about a file that names it. */
+const asksApp = (q: string) => (/^(hey |ok |please )*(how|what|whats|which|where|who|why|when|does|do|is|are|can|could|explain|describe|tell|list)\b/i.test(q.trim()) || /\?\s*$/.test(q) || q.trim().split(/\s+/).length <= 4) && !/\b(this|the open|the attached|these|those) (file|files|document|documents|pdf|page|book|contract|report)\b|\bmention/i.test(q);
 /** A question about commands: it says so, or names an everyday command. */
 const linuxy = (q: string) => /\b(linux|unix|ubuntu|debian|fedora|centos|terminal|shell|bash|zsh|command|commands|cli|console|sudo|cmd|script|ssh|cron|process|processes|directory|folder permissions|chmod|grep|tar|disk space|port|ports)\b/i.test(q) || EVERYDAY_WORDS.some(c => new RegExp(`(^|\\s|\`)${c}(\\s|\`|$)`).test(q));
 const EVERYDAY_WORDS = ['ls', 'cd', 'cp', 'mv', 'rm', 'mkdir', 'chmod', 'chown', 'grep', 'find', 'tar', 'gzip', 'curl', 'wget', 'ssh', 'scp', 'rsync', 'ping', 'traceroute', 'netstat', 'df', 'du', 'ps', 'top', 'kill', 'pkill', 'systemctl', 'journalctl', 'awk', 'sed', 'xargs', 'crontab', 'iptables', 'tcpdump', 'nmap', 'dig', 'nslookup', 'apt', 'yum', 'dnf', 'git', 'vim', 'nano', 'lsof', 'ip', 'ifconfig'];
