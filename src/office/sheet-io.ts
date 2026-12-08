@@ -416,13 +416,15 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
     // hidden rows and columns are kept hidden in the saved file; the opening note says they show here
     const hr = (data ? kids(data, 'row') : []).filter(r => /^(1|true)$/.test(r.attrs.hidden ?? '')).map(r => Number(r.attrs.r) - 1).filter(r => r >= 0 && r < MAX_ROWS);
     const hc: number[] = [];
+    /* (each column is set once in a sound file, so this many in all) */
+    let room = MAX_COLS + 1;
     for (const col of each(d, 'col')) {
       const w = Number(col.attrs.width), lo = Number(col.attrs.min), hi = Math.min(Number(col.attrs.max), MAX_COLS);
       if (!(lo >= 1)) continue;
       const hid = /^(1|true)$/.test(col.attrs.hidden ?? '');
       if (hid) for (let i = lo; i <= Math.min(hi, lo + 1000); i++) hc.push(i - 1);
       if (!Number.isFinite(w) || (hid && w === 0)) continue;
-      for (let i = lo; i <= hi; i++) s.colW.set(i - 1, Math.round(w * 7 + 5));
+      for (let i = lo; i <= hi && room > 0; i++, room--) s.colW.set(i - 1, Math.round(w * 7 + 5));
     }
     if (hr.length) s.hiddenRows = hr;
     const rh = (data ? kids(data, 'row') : []).filter(r => /^(1|true)$/.test(r.attrs.customHeight ?? '') && Number(r.attrs.ht) > 0).slice(0, 100_000).map(r => [Number(r.attrs.r) - 1, Math.min(409, Number(r.attrs.ht))] as [number, number]).filter(([r]) => r >= 0 && r < MAX_ROWS);

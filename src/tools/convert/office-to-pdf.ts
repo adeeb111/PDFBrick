@@ -114,7 +114,7 @@ export function offlineBook(xml: string): string {
  * - the attached template group ({\*\template …}) goes
  * - a linked object ({\object\objautlink or \objlink …}) is replaced by its shown result
  */
-export function offlineRtf(bytes: Uint8Array): Uint8Array {
+export function offlineRtf(bytes: Uint8Array, deep = 0): Uint8Array {
   const text = new TextDecoder('latin1').decode(bytes);
   /* the end of the group that opens at `at` (a "{"), or the end of the text */
   const close = (at: number) => {
@@ -140,7 +140,8 @@ export function offlineRtf(bytes: Uint8Array): Uint8Array {
       const end = close(i), group = text.slice(i, end);
       if (/\\objautlink|\\objlink|\\linkself/i.test(group)) {
         const r = group.search(/\{\\result\b/);
-        out += r >= 0 ? offlineRtfText(group.slice(r, r + closeIn(group, r))) : '';
+        /* (objects within objects past any real file's depth are left out) */
+        out += r >= 0 && deep < 20 ? offlineRtfText(group.slice(r, r + closeIn(group, r)), deep + 1) : '';
         i = end; changed = true; continue;
       }
     }
@@ -160,8 +161,8 @@ function closeIn(s: string, at: number): number {
   return s.length - at;
 }
 /* an object's shown result, itself cleaned (it could hold a field) */
-function offlineRtfText(s: string): string {
-  return new TextDecoder('latin1').decode(offlineRtf(Uint8Array.from(s, ch => ch.charCodeAt(0) & 0xff)));
+function offlineRtfText(s: string, deep: number): string {
+  return new TextDecoder('latin1').decode(offlineRtf(Uint8Array.from(s, ch => ch.charCodeAt(0) & 0xff), deep));
 }
 
 /**

@@ -89,7 +89,7 @@ function sankey(c: Ctx): string {
   const last = Math.max(...layer.values());
   const value = (n: string) => Math.max(out.get(n)!.reduce((s, l) => s + l.v, 0), into.get(n)!.reduce((s, l) => s + l.v, 0));
   const cols = Array.from({ length: last + 1 }, (_, i) => names.filter(n => layer.get(n) === i));
-  const nodeW = 12, gap = 10, plotH = H - top - 12, k = Math.min(...cols.map(col => (plotH - gap * (col.length - 1)) / col.reduce((s, n) => s + value(n), 0)));
+  const nodeW = 12, plotH = Math.max(40, H - top - 12), gap = Math.min(10, (plotH * 0.5) / Math.max(1, ...cols.map(col => col.length - 1))), k = Math.min(...cols.map(col => (plotH - gap * (col.length - 1)) / col.reduce((s, n) => s + value(n), 0)));
   const x = (i: number) => 8 + (last ? (i * (W - 16 - nodeW)) / last : (W - nodeW) / 2);
   const pos = new Map<string, { y: number; h: number }>();
   const stack = (col: string[]) => { const total = col.reduce((s, n) => s + value(n) * k, 0) + gap * (col.length - 1); let y = top + (plotH - total) / 2; for (const n of col) { pos.set(n, { y, h: Math.max(1, value(n) * k) }); y += value(n) * k + gap; } };
@@ -298,7 +298,7 @@ function heatmap(c: Ctx): string {
   if (R.length > 60 || C.length > 60) c.notes.push(t('At most 60 rows and 60 columns shown.'));
   const rows = R.slice(0, 60), cols = C.slice(0, 60), vals = [...sum.values()], lo = Math.min(...vals), hi = Math.max(...vals);
   const labW = Math.min(140, W * 0.25), headH = cols.some(x => x.length > 6) && cols.length > 6 ? 56 : 22;
-  const cw = (W - labW - 16) / cols.length, ch = Math.min(40, (H - top - headH - 40) / rows.length);
+  const cw = Math.max(3, (W - labW - 16) / cols.length), ch = Math.max(3, Math.min(40, (H - top - headH - 40) / rows.length));
   let out = '';
   cols.forEach((col, j) => { const x = labW + 8 + j * cw + cw / 2; out += headH > 22 ? `<text transform="translate(${r1(x + 3)},${r1(top + headH - 4)}) rotate(-45)" font-size="10" fill="${SOFT}">${esc(fit(col, 70))}</text>` : text(x, top + 14, fit(col, cw), { anchor: 'middle', size: 10, fill: SOFT }); });
   rows.forEach((r, i) => {
@@ -374,7 +374,7 @@ function box(c: Ctx): string {
   if (!groups.length) return say(W, H, t('No numbers to draw.'));
   const qs = groups.map(([, v]) => quartiles(v)), ends = groups.map(([, v]) => v.reduce((a, x) => [Math.min(a[0], x), Math.max(a[1], x)], [Infinity, -Infinity]));
   const left = 52, bottom = H - 30, { Y, svg } = yAxis(Math.min(...ends.map(e => e[0])), Math.max(...ends.map(e => e[1])), top + 6, bottom, left, W - 10, !!o.log);
-  const bw = (W - left - 20) / groups.length;
+  const bw = Math.max(2, (W - left - 20) / groups.length);
   let out = svg;
   groups.forEach(([g], i) => {
     const q = qs[i], cx = left + 10 + i * bw + bw / 2, w = Math.min(60, bw * 0.5), col = PALETTE[0];
@@ -392,7 +392,7 @@ function errorbar(c: Ctx): string {
   if (pts.length > 60) { c.notes.push(t('The first {m} of {n} values shown.', { m: 60, n: pts.length })); pts = pts.slice(0, 60); }
   if (!pts.length) return say(W, H, t('No numbers to draw.'));
   const lo = Math.min(...pts.map(p => (o.log ? Math.max(p.v - p.e, p.v / 10) : p.v - p.e))), hi = Math.max(...pts.map(p => p.v + p.e));
-  const left = 52, bottom = H - 30, { Y, svg } = yAxis(lo, hi, top + 6, bottom, left, W - 10, !!o.log), bw = (W - left - 20) / pts.length;
+  const left = 52, bottom = H - 30, { Y, svg } = yAxis(lo, hi, top + 6, bottom, left, W - 10, !!o.log), bw = Math.max(2, (W - left - 20) / pts.length);
   let out = svg;
   pts.forEach((p, i) => {
     const cx = left + 10 + i * bw + bw / 2, a = Y(o.log ? Math.max(p.v - p.e, p.v / 10) : p.v - p.e), b = Y(p.v + p.e);
