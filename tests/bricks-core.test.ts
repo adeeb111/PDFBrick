@@ -4,7 +4,8 @@ import { flowFromText, flowToText, expand, versionOf } from '../src/bricks/flowf
 import { register, type BrickCtx } from '../src/bricks/registry';
 import { runFlow } from '../src/bricks/run';
 import { dryRun } from '../src/bricks/dryrun';
-import { claim, commit, recover, pathProblem, RUNS, MARKER, type Disk } from '../src/bricks/safe';
+import { claim, commit, hash, join, recover, safeName, MARKER, RUNS, type Disk } from '../src/bricks/safe';
+import { plain } from '../src/bricks/sha256';
 import { kindOf } from '../src/bricks/kinds';
 import type { Flow, Item } from '../src/bricks/types';
 
@@ -87,14 +88,19 @@ describe('the dry run', () => {
 function memDisk(failWritesAfter = Infinity) {
   const files = new Map<string, Uint8Array>(), dirs = new Set<string>(), links = new Set<string>();
   let writes = 0;
+  const kids = (dir: string) => [...new Set([...files.keys(), ...dirs].filter(p => p.startsWith(dir + '/')).map(p => p.slice(dir.length + 1).split('/')[0]))];
   const d: Disk & { store: typeof files; links: typeof links } = {
     sep: '/', store: files, links,
-    list: async dir => [...new Set([...files.keys(), ...dirs].filter(p => p.startsWith(dir + '/')).map(p => p.slice(dir.length + 1).split('/')[0]))],
+    list: async dir => kids(dir),
+    files: async dir => kids(dir).filter(n => files.has(`${dir}/${n}`)),
     read: async p => { const b = files.get(p); if (!b) throw new Error('missing'); return b; },
     write: async (p, b) => { if (++writes > failWritesAfter) throw new Error('disk full'); files.set(p, b); },
-    rename: async (a, b) => { if (!files.has(a)) throw new Error('missing'); if (files.has(b)) throw new Error('exists'); files.set(b, files.get(a)!); files.delete(a); },
-    remove: async p => { files.delete(p); dirs.delete(p); },
-    exists: async p => files.has(p) || dirs.has(p),
+    rename: async (a, b) => {
+      if (kids(a).length) { for (const [p, v] of [...files]) if (p.startsWith(`${a}/`)) { files.delete(p); files.set(b + p.slice(a.length), v); } if (dirs.delete(a)) dirs.add(b); return; }
+      if (!files.has(a)) throw new Error('missing'); if (files.has(b)) throw new Error('exists'); files.set(b, files.get(a)!); files.delete(a);
+    },
+    remove: async p => { if (kids(p).length) throw new Error('not empty'); files.delete(p); dirs.delete(p); },
+    exists: async p => files.has(p) || dirs.has(p) || kids(p).length > 0,
     mkdir: async p => { dirs.add(p); },
     isLink: async p => links.has(p),
   };
@@ -108,27 +114,49 @@ describe('safe runs', () => {
     const [x, y] = await Promise.all([claim(d, '/in', 'a.pdf', 'r1'), claim(d, '/in', 'a.pdf', 'r2')]);
     expect([x, y].filter(Boolean)).toEqual(['/in/Processing/r1/a.pdf']);
   });
+  const out = (name: string, s: string, from: string[] = []) => ({ name, read: async () => bytes(s), from });
   it('writes all outputs or none, and keeps both on a name clash', async () => {
     const d = memDisk(); d.store.set('/out/r.pdf', bytes('old'));
-    expect(await commit(d, '/out', 'run1', [{ name: 'r.pdf', bytes: bytes('1') }, { name: 'r.html', bytes: bytes('2') }])).toEqual(['r (2).pdf', 'r.html']);
+    expect((await commit(d, '/out', 'run-1', [out('r.pdf', '1'), out('r.html', '2')])).made).toEqual(['r (2).pdf', 'r.html']);
     expect(new TextDecoder().decode(d.store.get('/out/r.pdf'))).toBe('old');
-    const full = memDisk(1);
-    await expect(commit(full, '/out', 'run2', [{ name: 'a.pdf', bytes: bytes('1') }, { name: 'b.pdf', bytes: bytes('2') }])).rejects.toThrow(/disk full/);
-    expect([...full.store.keys()].filter(k => !k.includes(RUNS))).toEqual([]);
+    const full = memDisk(2); /* the heartbeat and the first result */
+    await expect(commit(full, '/out', 'run-2', [out('a.pdf', '1'), out('b.pdf', '2')])).rejects.toThrow(/disk full/);
+    expect([...full.store.keys()]).toEqual([]);
   });
-  it('after a crash, a run with its marker is finished and one without is thrown away', async () => {
-    const d = memDisk();
-    d.store.set(`/out/${RUNS}/done/0`, bytes('a')); d.store.set(`/out/${RUNS}/done/${MARKER}`, bytes('["a.pdf"]'));
-    d.store.set(`/out/${RUNS}/half/0`, bytes('b'));
-    expect(await recover(d, '/out')).toEqual(['a.pdf']);
-    expect([...d.store.keys()]).toEqual(['/out/a.pdf']);
+  it('after a crash, a run with its marker is finished and one without is thrown away, once each was seen stopped twice', async () => {
+    const d = memDisk(), at = (n: string) => `/out/${RUNS}/${n}`, hour = 3_600_000;
+    const mark = async (s: string) => bytes(JSON.stringify({ v: 2, flow: 'F', inDir: '', outputs: [{ name: 'a.pdf', size: 1, hash: await hash(bytes(s)), from: [] }], moves: [] }));
+    d.store.set(at('run-done/0'), bytes('a')); d.store.set(at(`run-done/${MARKER}`), await mark('a'));
+    d.store.set(at('run-half/0'), bytes('b'));
+    d.store.set(at('mine/notes.txt'), bytes('not PDFBrick\'s'));
+    expect(await recover(d, '/out', hour)).toEqual([]);
+    expect((await recover(d, '/out', hour + 61_000)).map(r => [r.flow, r.made])).toEqual([['F', ['a.pdf']]]);
+    expect([...d.store.keys()].sort()).toEqual([at('mine/notes.txt'), '/out/a.pdf'].sort());
+    // a result damaged in the crash is not put in place
+    d.store.set(at('run-bad/0'), bytes('x')); d.store.set(at(`run-bad/${MARKER}`), await mark('a')); d.store.delete('/out/a.pdf');
+    await recover(d, '/out', hour); await recover(d, '/out', hour + 61_000);
+    expect(d.store.has('/out/a.pdf')).toBe(false);
   });
-  it('refuses "..", folders not picked, network paths and links', async () => {
-    const d = memDisk(); d.links.add('/in/sneaky');
-    expect(await pathProblem(d, '/in/a.pdf', ['/in'])).toBe('');
-    expect(await pathProblem(d, '/in/../etc', ['/in'])).toMatch(/\.\./);
-    expect(await pathProblem(d, '/elsewhere/a.pdf', ['/in'])).toMatch(/outside/);
-    expect(await pathProblem(d, '/in/sneaky', ['/in'])).toMatch(/link/);
-    expect(await pathProblem(d, '\\\\server\\share\\a.pdf', ['/in'])).toMatch(/outside/);
+  it('a run still going is left alone, and a clock set back does not free it', async () => {
+    const d = memDisk(); d.store.set(`/out/${RUNS}/run-a/0`, bytes('a')); d.store.set(`/out/${RUNS}/run-a/.alive`, bytes('1000000|1'));
+    for (const now of [1_010_000, 1_080_000, 990_000]) await recover(d, '/out', now);
+    expect(d.store.has(`/out/${RUNS}/run-a/0`)).toBe(true);
+  });
+  it('paths keep what Windows puts in front of them', () => {
+    const w = { sep: '\\' as const };
+    expect(join(w, '\\\\?\\C:\\Scans\\', 'Done', 'a.pdf')).toBe('\\\\?\\C:\\Scans\\Done\\a.pdf');
+    expect(join(w, '\\\\?\\UNC\\srv\\share', 'a')).toBe('\\\\?\\UNC\\srv\\share\\a');
+    expect(join(w, '\\\\srv\\share', 'a')).toBe('\\\\srv\\share\\a');
+    expect(join(w, 'C:\\', 'a')).toBe('C:\\a');
+    expect(join({ sep: '/' }, '/in/', 'a')).toBe('/in/a');
+  });
+  it('names every system takes, showing what they are', () => {
+    expect(['../x.pdf', 'CON.pdf', 'nul', 'a\u202efdp.exe', '.hidden', 'x. . ', '', 'a:b.pdf'].map(n => safeName(n))).toEqual(['_. x.pdf', 'CON_.pdf', 'nul_', 'afdp.exe', '_hidden', 'x', 'result', 'a b.pdf']);
+    const long = safeName(`${'é'.repeat(300)}.pdf`); expect(long.length).toBeLessThanOrEqual(200); expect(long.endsWith('.pdf')).toBe(true);
+  });
+  it('sha-256 without the browser\'s help', async () => {
+    const hex = (b: Uint8Array) => [...b].map(x => x.toString(16).padStart(2, '0')).join('');
+    expect(hex(plain(bytes('abc')))).toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+    for (const n of [0, 1, 55, 56, 63, 64, 65, 1000]) { const b = Uint8Array.from({ length: n }, (_, i) => i * 7); expect(hex(plain(b)), String(n)).toBe(await hash(b)); }
   });
 });

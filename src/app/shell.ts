@@ -305,37 +305,49 @@ export function mountShell(app: HTMLElement) {
   const elsewhere = () => [...unsavedElsewhere].flatMap(f => f());
   void import('./native').then(n => {
     if (!n.isTauri()) { window.addEventListener('beforeunload', e => { if (unsaved().length || elsewhere().length) e.preventDefault(); }); return; }
-    void import('@tauri-apps/api/window').then(({ getCurrentWindow }) => {
+    void Promise.all([import('@tauri-apps/api/window'), import('@tauri-apps/api/core'), import('@tauri-apps/api/event')]).then(([{ getCurrentWindow }, { invoke }, { listen }]) => {
       const w = getCurrentWindow();
       let asking = false;
-      void w.onCloseRequested(async e => {
-        /* (a second press of the close button while the question is open adds nothing) */
-        if (asking) { e.preventDefault(); return; }
-        const list = unsaved(); if (!list.length && !elsewhere().length) return;
-        e.preventDefault();
-        asking = true;
-        try {
+      /** True when PDFBrick may close: unsaved files were saved or let go, and no workflow is running. */
+      const mayClose = async (): Promise<boolean> => {
+        const { running, stopAll } = await import('../workflow/active');
+        if (running().length) {
+          if (!await ask(t('The workflow “{name}” is still running. Stop it and close PDFBrick? Files not done stay as they were.', { name: running()[0] }), 'Stop and close', { cancelFirst: true })) return false;
+          await stopAll();
+        }
         /* the open files can be saved from here: Save, Don't save or Cancel (PDFCORE-1); Save goes on when every one of
            them was saved. Then sheet windows and project workbooks, which are saved in their own windows */
+        const list = unsaved();
         if (list.length) {
           const how = await askUnsaved(list.length === 1 ? t('{name} has unsaved changes. Save before closing?', { name: shownName(list[0]) }) : tn(list.length, '{n} file has unsaved changes. Save before closing?', '{n} files have unsaved changes. Save before closing?'));
-          if (!how) return;
+          if (!how) return false;
           if (how === 'save') {
             for (const d of list) {
               if (!controller.list().some(x => x.id === d.id)) continue;
               switchDoc(d.id);
-              if (!await saveActive() || controller.isDirty(d.id) || drawings.isDirty(d.id)) return;
+              if (!await saveActive() || controller.isDirty(d.id) || drawings.isDirty(d.id)) return false;
             }
-            if (unsaved().length) return;
+            if (unsaved().length) return false;
           }
         }
         const rest = elsewhere();
-        if (rest.length && !await ask(rest.length === 1 ? t('{name} has unsaved changes. Close PDFBrick anyway?', { name: rest[0] }) : tn(rest.length, '{n} file has unsaved changes. Close PDFBrick anyway?', '{n} files have unsaved changes. Close PDFBrick anyway?'), 'Close without saving', { cancelFirst: true })) return;
+        if (rest.length && !await ask(rest.length === 1 ? t('{name} has unsaved changes. Close PDFBrick anyway?', { name: rest[0] }) : tn(rest.length, '{n} file has unsaved changes. Close PDFBrick anyway?', '{n} files have unsaved changes. Close PDFBrick anyway?'), 'Close without saving', { cancelFirst: true })) return false;
         // the files let go are not offered back at the next start (as when a tab is closed without saving)
         await dropCopies(list.map(d => d.id));
-        await w.destroy();
-        } finally { asking = false; }
+        return true;
+      };
+      const leave = async () => {
+        /* (a second press of the close button while the question is open adds nothing) */
+        if (asking) return;
+        asking = true;
+        try { if (await mayClose()) await w.destroy(); else await invoke('tray_stay'); } finally { asking = false; }
+      };
+      void w.onCloseRequested(async e => {
+        e.preventDefault();
+        // with the tray runner on, the window only hides (tray.rs does that): the folders keep running
+        if (!await invoke<boolean>('tray_hides').catch(() => false)) await leave();
       });
+      void listen('tray-quit', () => void leave());
     });
   });
 

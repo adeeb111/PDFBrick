@@ -23,16 +23,9 @@ pub fn process_of(name: &str) -> Option<u32> {
     pid.parse().ok()
 }
 
-/// True for a link of any kind: a symbolic link, or on Windows any reparse point (junctions included).
-pub fn is_link(m: &std::fs::Metadata) -> bool {
-    if m.file_type().is_symlink() { return true; }
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        if m.file_attributes() & 0x400 != 0 { return true; } /* FILE_ATTRIBUTE_REPARSE_POINT */
-    }
-    false
-}
+/// True for a link to another place: a symbolic link, or on Windows a junction (Rust counts both as symlinks). Not the
+/// other reparse points: a file or folder OneDrive keeps in the cloud has one too, and is where it says it is.
+pub fn is_link(m: &std::fs::Metadata) -> bool { m.file_type().is_symlink() }
 fn real_dir(p: &Path) -> bool { std::fs::symlink_metadata(p).is_ok_and(|m| m.is_dir() && !is_link(&m)) }
 
 /// Whether the process is known to have ended. Where that cannot be told it counts as running (its age decides).

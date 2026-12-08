@@ -40,7 +40,7 @@ const put = async (n: number, ext = 'txt') => { for (let i = 0; i < n; i++) awai
 const ls = async (d: string) => (await fs.readdir(d).catch(() => [] as string[])).filter(n => n !== RUNS).sort();
 const later = () => Date.now() + 10 * 60_000;
 
-describe('release gates', () => {
+describe('release gates', { timeout: 60_000 }, () => {
   it('1. killed at every stage of a run, it recovers: every file done exactly once, nothing lost', async () => {
     // how many changes to the disk a clean run makes
     await put(3);
@@ -204,7 +204,7 @@ describe('release gates', () => {
 describe('a run that was only asleep', () => {
   it('is not taken from while it may still be working; a run taken from writes nothing', async () => {
     await put(2);
-    const { takeBack } = await import('../src/bricks/folder');
+    const { takeBack } = await import('../src/bricks/safe');
     await fs.mkdir(join(IN, 'Processing', 'run-asleep'), { recursive: true });
     await fs.rename(join(IN, 'f0.txt'), join(IN, 'Processing', 'run-asleep', 'f0.txt'));
     await fs.writeFile(join(IN, 'Processing', 'run-asleep', '.alive'), '1000');

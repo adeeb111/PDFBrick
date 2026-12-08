@@ -5,11 +5,12 @@ import { promises as fs, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { nodeDisk } from './helpers/node-disk';
+import { reasonText } from '../src/bricks/safe';
 
 const disk = nodeDisk();
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: async (cmd: string, a: Record<string, unknown> | Uint8Array, o?: { headers: Record<string, string> }) => {
-    if (cmd === 'brick_read') return (await disk.read((a as { path: string }).path)).buffer;
+    if (cmd === 'brick_read') { const { path, head } = a as { path: string; head?: number }; return (head ? await disk.head!(path, head) : await disk.read(path)).buffer; }
     if (cmd === 'brick_write') return disk.write(decodeURIComponent(o!.headers['x-path']), a as Uint8Array);
     const { opName, path, to } = a as { opName: string; path: string; to?: string };
     if (opName === 'files') { const st = await fs.stat(path); if (!st.isDirectory()) throw new Error('not a folder'); return disk.files!(path); }
@@ -46,7 +47,7 @@ describe('pdfbrick run FLOW.brickflow', () => {
     const out: string[] = [];
     const code = await runBricksCli({ flags: ['--dry-run'], paths: [IN], withs: ['Pack.brickflow'] }, async () => new TextEncoder().encode(FLOW), s => out.push(s), () => {});
     expect(code).toBe(1);
-    expect((await fs.readdir(IN)).sort()).toEqual(['Results', 'a.md', 'plan.dwg']);
+    expect((await fs.readdir(IN)).sort()).toEqual(['a.md', 'plan.dwg']);
     expect(out.join('\n')).toMatch(/✕ can't read\s+▰+▱+ 1/);
     expect(out.join('\n')).toMatch(/✕ plan\.dwg: PDFBrick cannot read/);
   });
@@ -65,7 +66,7 @@ describe('pdfbrick run FLOW.brickflow', () => {
     const IN = join(root, 'Scans');
     await fs.mkdir(join(IN, 'Review'), { recursive: true });
     await fs.writeFile(join(IN, 'Review', 'a.md'), '# A');
-    await fs.writeFile(join(IN, 'Review', 'a.md.reason.txt'), 'it failed');
+    await fs.writeFile(join(IN, 'Review', 'a.md.reason.txt'), reasonText('it failed'));
     const { runBricksCli } = await import('../src/bricks/cli');
     const out: string[] = [];
     expect(await runBricksCli({ flags: ['--retry'], paths: [IN], withs: ['Pack.brickflow'] }, async () => new TextEncoder().encode(FLOW), s => out.push(s), () => {})).toBe(0);
@@ -78,5 +79,42 @@ describe('pdfbrick run FLOW.brickflow', () => {
     const { runBricksCli } = await import('../src/bricks/cli');
     expect(await runBricksCli({ flags: [], paths: [join(root, 'a.md')], withs: ['Pack.brickflow'] }, async () => new TextEncoder().encode(FLOW), () => {}, () => {})).toBe(0);
     expect((await fs.readdir(root)).sort()).toEqual(['Pack.html', 'a.md']);
+  });
+  const run = async (flags: string[], paths: string[], flow = FLOW, out?: string) => {
+    const { runBricksCli } = await import('../src/bricks/cli'), said: string[] = [], warned: string[] = [];
+    const code = await runBricksCli({ flags, paths, withs: ['x.brickflow'], out }, async () => new TextEncoder().encode(flow), s => said.push(s), s => warned.push(s));
+    return { code, said, warned, json: () => JSON.parse(said[said.length - 1]) };
+  };
+  it('a run that fails ends with 1 and still prints its JSON; the next folder runs', async () => {
+    const A = join(root, 'A'), B = join(root, 'B');
+    for (const d of [A, B]) { await fs.mkdir(d); await fs.writeFile(join(d, 'a.md'), '# A'); }
+    await fs.writeFile(join(A, 'Done'), 'a file where the folder goes');
+    const r = await run(['--json'], [A, B]);
+    expect(r.code).toBe(1);
+    expect(r.json()[A].error).toMatch(/Done is not a folder PDFBrick can use/);
+    expect(r.json()[B]).toMatchObject({ wrote: ['Pack.html'], made: { 'a.md': ['Pack.html'] }, taken: ['a.md'], review: [], stopped: null });
+    expect((await fs.readdir(A)).sort()).toEqual(['Done', 'Results', 'a.md']);
+  });
+  it('a wrong flow file is said in JSON too; a folder that is not there is not taken for a file', async () => {
+    expect((await run(['--json'], [root], '{')).json().error).toMatch(/not JSON/);
+    const r = await run([], [join(root, 'none')]);
+    expect(r.code).toBe(1); expect(r.warned.join()).toMatch(/cannot be read/);
+  });
+  it('--retry --dry-run counts what is in Review and moves nothing', async () => {
+    const IN = join(root, 'Scans');
+    await fs.mkdir(join(IN, 'Review'), { recursive: true });
+    await fs.writeFile(join(IN, 'Review', 'a.md'), '# A'); await fs.writeFile(join(IN, 'Review', 'a.md.reason.txt'), reasonText('it failed'));
+    const r = await run(['--retry', '--dry-run', '--json'], [IN]);
+    expect(r.json()[IN].files.map((f: { name: string }) => f.name)).toEqual(['a.md']);
+    expect(await fs.readdir(IN)).toEqual(['Review']);
+  });
+  it('--all-or-nothing on named files writes nothing when one fails; two files of one name are told apart', async () => {
+    const A = join(root, 'A'), B = join(root, 'B');
+    for (const d of [A, B]) await fs.mkdir(d);
+    await fs.writeFile(join(A, 'x.md'), '# A'); await fs.writeFile(join(B, 'x.md'), '# B'); await fs.writeFile(join(B, 'bad.docx'), 'no zip');
+    const none = await run(['--all-or-nothing'], [join(A, 'x.md'), join(B, 'bad.docx')]);
+    expect(none.code).toBe(1); expect(await fs.readdir(A)).toEqual(['x.md']);
+    const r = await run(['--json'], [join(A, 'x.md'), join(B, 'x.md')]);
+    expect(r.code).toBe(0); expect(Object.keys(r.json().files.made)).toEqual(['Pack.html']); expect(r.json().files.made['Pack.html']).toEqual(['x.md', 'x.md [2]']);
   });
 });

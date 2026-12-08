@@ -9,6 +9,8 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, Emitter, Manager};
 
 pub static ON: AtomicBool = AtomicBool::new(false);
+/// Set by Quit in the tray menu: closing the window then ends PDFBrick.
+pub static QUIT: AtomicBool = AtomicBool::new(false);
 static PAUSED: AtomicBool = AtomicBool::new(false);
 const ID: &str = "pdfbrick-tray";
 
@@ -32,7 +34,9 @@ fn build(app: &AppHandle) -> tauri::Result<()> {
                 if let Some(t) = app.tray_by_id(ID) { let _ = t.set_tooltip(Some(if now { "PDFBrick: watching paused" } else { "PDFBrick: watching folders" })); }
                 let _ = app.emit_to("main", "tray-pause", now);
             }
-            "tray-quit" => { ON.store(false, Ordering::SeqCst); app.exit(0); }
+            // through the page, as closing the window does: it finishes or stops a run, and asks about unsaved files
+            // (chosen a second time while the first is unanswered, the page does not answer: PDFBrick ends)
+            "tray-quit" => { let again = QUIT.swap(true, Ordering::SeqCst); show_main(app); if again || app.emit_to("main", "tray-quit", ()).is_err() { app.exit(0); } }
             _ => {}
         })
         .on_tray_icon_event(|t, e| { if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e { show_main(t.app_handle()); } });
@@ -44,9 +48,19 @@ fn build(app: &AppHandle) -> tauri::Result<()> {
 /// Turns the tray runner on or off (the page asks once, from a watched folder, and keeps the answer).
 #[tauri::command]
 pub fn set_tray(app: AppHandle, on: bool) -> Result<(), String> {
+    // on only once the icon is there: a hidden window with no icon could not be brought back
+    if on { build(&app).map_err(|e| e.to_string())?; } else { let _ = app.remove_tray_by_id(ID); PAUSED.store(false, Ordering::SeqCst); }
     ON.store(on, Ordering::SeqCst);
-    if on { build(&app).map_err(|e| e.to_string()) } else { let _ = app.remove_tray_by_id(ID); Ok(()) }
+    Ok(())
 }
+
+/// Whether closing the window only hides it.
+#[tauri::command]
+pub fn tray_hides() -> bool { ON.load(Ordering::SeqCst) && !QUIT.load(Ordering::SeqCst) }
+
+/// Quit was answered with Cancel: PDFBrick goes on, and closing the window hides it again.
+#[tauri::command]
+pub fn tray_stay() { QUIT.store(false, Ordering::SeqCst); }
 
 /// Start with Windows (the person's own Run key; nothing for all users, no administrator rights).
 #[tauri::command]
@@ -54,14 +68,10 @@ pub fn set_autostart(on: bool) -> Result<(), String> {
     #[cfg(windows)]
     {
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-        let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
-        let mut c = std::process::Command::new("reg");
-        if on { c.args(["add", key, "/v", "PDFBrick", "/t", "REG_SZ", "/d", &format!("\"{}\" --tray", exe.display()), "/f"]); }
-        else { c.args(["delete", key, "/v", "PDFBrick", "/f"]); }
-        use std::os::windows::process::CommandExt;
-        let out = c.creation_flags(0x0800_0000).output().map_err(|e| e.to_string())?; /* no console window */
-        if !out.status.success() && on { return Err(String::from_utf8_lossy(&out.stderr).trim().to_string()); }
-        Ok(())
+        let key = r"Software\Microsoft\Windows\CurrentVersion\Run";
+        let (key, _) = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER).create_subkey(key).map_err(|e| e.to_string())?;
+        if on { return key.set_value("PDFBrick", &format!("\"{}\" --tray", exe.display())).map_err(|e| e.to_string()); }
+        match key.delete_value("PDFBrick") { Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()), _ => Ok(()) }
     }
     #[cfg(not(windows))]
     { let _ = on; Err("Starting with the computer is set up in the Windows app.".into()) }
@@ -71,6 +81,5 @@ pub fn set_autostart(on: bool) -> Result<(), String> {
 pub fn started_in_tray(args: &[String]) -> bool { args.iter().any(|a| a == "--tray") }
 
 pub fn start_hidden(app: &AppHandle) {
-    ON.store(true, Ordering::SeqCst);
-    let _ = build(app);
+    if build(app).is_ok() { ON.store(true, Ordering::SeqCst); } else { show_main(app); }
 }

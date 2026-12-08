@@ -4,9 +4,14 @@
 import { READABLE, byName } from './kinds';
 import { expand } from './flowfile';
 import { brick } from './registry';
-import type { Flow, Item, Kind, Mark, ModuleSource } from './types';
+import { brickLabel, modeOf, takes } from './run';
+import { limitProblem } from './limits';
+import { hash } from './safe';
+import { plainWhy } from '../workflow/steps';
+import { t, tn } from '../i18n/i18n';
+import type { BrickStep, Flow, Item, Kind, Mark, ModuleSource } from './types';
 
-export interface FileCheck { name: string; kind: Kind; mark: Mark; why: string[] }
+export interface FileCheck { name: string; kind: Kind; mark: Mark; why: string[]; /** of its bytes, when it could be read */ hash?: string }
 export interface BrickCheck { index: number; label: string; takes: number; nothing: boolean; required: boolean }
 /** A suggestion Studio can apply in one tap: add a brick at a place, or move one up. Indexes are the flow's own
  *  (only given when the flow has no folded bricks, so they match what is on screen). */
@@ -19,77 +24,83 @@ export interface Probe {
   pdf?(bytes: Uint8Array): Promise<{ encrypted: boolean; hasText: boolean }>;
 }
 
-export const SCRIPTS = /<script\b|\bon[a-z]+\s*=|javascript:/i;
+const SCRIPTS = /<script\b|<[a-z][^<>]*\son[a-z]+\s*=|javascript:/i, REMOTE = /<(img|source|video|audio|iframe)\b[^<>]*\s(src|srcset|poster)\s*=\s*["']?\s*(https?:)?\/\//i;
+/** Formats only Office or LibreOffice on the PC can turn into a PDF. */
+const OLD = /\.(doc|xls|ppt|odp)$/i;
+const intoPdf = (s?: BrickStep) => !!s && (s.brick === 'topdf' || (s.brick === 'combine' && s.params.into === 'pdf'));
 
-export async function checkFile(it: Item, probe: Probe): Promise<FileCheck> {
-  if (!READABLE.includes(it.kind)) return { name: it.name, kind: it.kind, mark: 'none', why: ['PDFBrick cannot read this kind of file: convert it to PDF, Word, Excel or a picture'] };
-  let bytes: Uint8Array;
-  try { bytes = await it.read(); } catch (e) { return { name: it.name, kind: it.kind, mark: 'none', why: [`could not be read: ${(e as Error).message}`] }; }
-  const why: string[] = [];
-  let mark: Mark = 'full';
+/** One file: how well it is read by `first`, the first brick that takes it. */
+export async function checkFile(it: Item, probe: Probe, first?: BrickStep): Promise<FileCheck> {
+  const why: string[] = [], as = (mark: Mark, ...w: string[]): FileCheck => ({ name: it.name, kind: it.kind, mark, why: [...w, ...why] });
+  if (!READABLE.includes(it.kind)) return as('none', t('PDFBrick cannot read this kind of file: convert it to PDF, Word, Excel or a picture'));
+  let bytes: Uint8Array, over: string;
+  try { over = await limitProblem(it, it.size < 0 ? await it.read() : undefined); if (over) return as('none', t('{why}: it will go to Review', { why: over.replace(`${it.name}: `, '') })); bytes = await it.read(); }
+  catch (e) { return as('none', t('could not be read: {why}', { why: plainWhy(e) })); }
+  const ole = bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0;
+  if (OLD.test(it.name)) {
+    if (!intoPdf(first) || !('__TAURI_INTERNALS__' in globalThis)) return as('none', t('an old Office format PDFBrick cannot read here: save it as .docx, .xlsx or .pptx first'));
+    why.push(t('needs Office or LibreOffice on this PC'));
+  } else if (ole && ['word', 'sheet', 'slides'].includes(it.kind)) return as('none', t('needs a password: remove it in Office first'));
   if (it.kind === 'pdf' && probe.pdf) {
     const p = await probe.pdf(bytes).catch(() => null);
-    if (!p) return { name: it.name, kind: it.kind, mark: 'none', why: ['the PDF is damaged'] };
-    if (p.encrypted) return { name: it.name, kind: it.kind, mark: 'none', why: ['needs a password: remove it in PDFBrick first'] };
-    if (!p.hasText) { mark = 'partial'; why.push('a scan with no text yet: add Make searchable (OCR) above'); }
+    if (!p) return as('none', t('the PDF is damaged'));
+    if (p.encrypted) return as('none', t('needs a password: remove it in PDFBrick first'));
+    if (!p.hasText) why.push(t('a scan with no text yet: add Make searchable (OCR) above'));
   }
-  if (it.kind === 'html' && SCRIPTS.test(new TextDecoder().decode(bytes.subarray(0, 4_000_000)))) { mark = 'partial'; why.push('scripts and active content are removed, never run'); }
+  if (it.kind === 'html') {
+    const s = (await import('../formats/registry')).decodeText(bytes);
+    if (SCRIPTS.test(s)) why.push(t('scripts and active content are removed, never run'));
+    if (REMOTE.test(s)) why.push(t('pictures from the web are left out: nothing is fetched'));
+  }
   if (probe.losses) {
-    const l = await probe.losses(it, bytes);
-    if (l.length) { mark = 'partial'; why.push(...l.map(x => `${x} will not carry over`)); }
+    try { why.push(...(await probe.losses(it, bytes)).map(x => t('{what} will not carry over', { what: x }))); }
+    catch (e) { return as('none', plainWhy(e)); }
   }
-  return { name: it.name, kind: it.kind, mark, why };
+  return { ...as(why.length ? 'partial' : 'full'), hash: await hash(bytes) };
 }
 
+/** Bricks that give the same result on each file as on the files put together: better above Combine into. */
+const PER_FILE = ['ocr', 'compress', 'secure', 'flatten', 'nocomments', 'paper', 'dark'];
+
 export async function dryRun(flow: Flow, input: Item[], probe: Probe = {}, modules: ModuleSource = () => undefined): Promise<DryRun> {
-  const items = [...input].sort(byName);
-  const files: FileCheck[] = [], notes: string[] = [], hashes: Record<string, string> = {};
-  const { hash } = await import('./safe'), { limitProblem } = await import('./limits');
+  const { steps, from } = expand(flow, modules);
+  const items = [...input].sort(byName), files: FileCheck[] = [], notes: string[] = [], hashes: Record<string, string> = {};
   for (const it of items) {
-    const f = await checkFile(it, probe);
-    if (f.mark !== 'none') {
-      const b = await it.read();
-      hashes[it.name] = await hash(b);
-      const over = await limitProblem(it, b);
-      if (over) { f.mark = 'none'; f.why = [over.replace(`${it.name}: `, '') + ': it will go to Review']; }
-    }
+    const f = await checkFile(it, probe, steps.find(s => takes({ ...s, first: undefined }, [it]).length));
+    if (f.hash) hashes[it.sources[0]?.file ?? it.name] = f.hash;
     files.push(f);
   }
   const counts = { full: 0, partial: 0, none: 0 } as Record<Mark, number>;
   for (const f of files) counts[f.mark]++;
 
-  const { steps } = expand(flow, modules);
-  const have = new Map<Kind, number>();
-  for (const f of files) if (f.mark !== 'none') have.set(f.kind, (have.get(f.kind) ?? 0) + 1);
+  // the files as they go down the stack: only what kind each is, and whether a brick has worked on it
+  let basket: { kind: Kind; final?: boolean; name: string; used?: boolean }[] = files.filter(f => f.mark !== 'none').map(f => ({ kind: f.kind, name: f.name }));
   const bricks: BrickCheck[] = [], suggestions: string[] = [], fixes: Fix[] = [];
   const flat = flow.steps.every(s => !('module' in s));
   const suggest = (f: Fix) => { suggestions.push(f.text); fixes.push(flat ? f : { text: f.text }); };
-  let willStop: string | undefined, combinedAt = -1, before = 0;
+  let willStop: string | undefined, combinedAt = -1;
   steps.forEach((s, i) => {
-    const b = brick(s.brick);
-    const label = b?.label ?? s.brick;
-    if (!b) { willStop ??= `${label} is not a brick in this PDFBrick`; return; }
-    const kinds = b.takes.filter(k => (have.get(k) ?? 0) > 0 && (!s.only || s.only.includes(k)));
-    let n = kinds.reduce((a, k) => a + (have.get(k) ?? 0), 0);
-    if (s.first) n = Math.min(n, s.first);
-    bricks.push({ index: i, label, takes: n, nothing: !n, required: !!s.required });
-    if (!n) {
-      if (s.required) willStop ??= `${label} is required but will find nothing to work on`;
-      const others = [...have.keys()].filter(k => k !== 'pdf');
-      if (b.takes.length === 1 && b.takes[0] === 'pdf' && others.length) suggest({ text: `${label} works on PDFs and finds none here: add Make PDFs above it`, insert: { at: i, brick: 'topdf' } });
+    const b = brick(s.brick), label = brickLabel(s, from[i]);
+    const took = b ? takes(s, basket) : [];
+    bricks.push({ index: i, label, takes: took.length, nothing: !took.length, required: !!s.required });
+    if (!b) { willStop ??= t('{brick} is not a brick in this PDFBrick', { brick: label }); return; }
+    if (!took.length) {
+      if (s.required) willStop ??= t('{brick} is required but will find nothing to work on', { brick: label });
+      if (b.takes.length === 1 && b.takes[0] === 'pdf' && basket.some(x => !x.final && x.kind !== 'pdf' && x.kind !== 'other') && !fixes.some(f => f.insert)) suggest({ text: t('{brick} works on PDFs and finds none here: add Make PDFs above it', { brick: label }), insert: { at: i, brick: 'topdf' } });
       return;
     }
-    const mode = s.mode ?? (b.mode === 'both' ? 'each' : b.mode);
-    // a per-file PDF brick after everything was combined into one PDF: one bad file would fail the whole result
-    if (combinedAt >= 0 && mode === 'each' && b.takes.includes('pdf') && before > 1 && ['ocr', 'compress'].includes(b.id))
-      suggest({ text: `Run ${label} above Combine into, so one file it cannot handle goes to Review alone`, move: { from: i, to: combinedAt } });
-    if (b.id === 'combine' && s.params.into === 'web' && s.params.shrink && kinds.includes('image')) notes.push('Pictures are shrunk to screen size for the web page; the originals are not changed (Combine into settings)');
-    if (b.gives && !(b.id === 'combine' && s.params.keep)) {
-      const k = b.gives(s.params);
-      for (const t of kinds) have.delete(t);
-      if (mode === 'all') { have.set(k, (have.get(k) ?? 0) + 1); if (b.id === 'combine' && k === 'pdf') { combinedAt = i; before = n; } }
-      else have.set(k, (have.get(k) ?? 0) + n);
-    }
+    const all = modeOf(s) === 'all', kind = b.gives?.(s.params);
+    // a per-file brick after everything was combined into one PDF: one bad file would fail the whole result
+    if (combinedAt >= 0 && !all && PER_FILE.includes(b.id)) suggest({ text: t('Run {brick} above Combine into, so one file it cannot handle goes to Review alone', { brick: label }), move: { from: i, to: combinedAt } });
+    if (b.id === 'combine' && s.params.into === 'web' && s.params.shrink && took.some(x => x.kind === 'image')) notes.push(t('Pictures are shrunk to screen size for the web page; the originals are not changed (Combine into settings)'));
+    took.forEach(x => { x.used = true; });
+    if (!kind) return;
+    const keep = b.id === 'combine' && !!s.params.keep;
+    if (all) basket = [{ kind, name: label, used: true, final: keep }, ...(keep ? basket : basket.filter(x => !took.includes(x)))];
+    else took.forEach(x => { x.kind = kind; });
+    if (b.id === 'combine' && kind === 'pdf' && !keep && took.length > 1) combinedAt = i;
   });
+  const idle = basket.filter(x => !x.used).map(x => x.name);
+  if (idle.length) notes.push(tn(idle.length, 'No brick works on {files}: it would go to Review, or stay as it is', 'No brick works on {files}: they would go to Review, or stay as they are', { files: idle.length > 5 ? `${idle.slice(0, 5).join(', ')}…` : idle.join(', ') }));
   return { files, bricks, suggestions, fixes, counts, willStop, notes, hashes };
 }

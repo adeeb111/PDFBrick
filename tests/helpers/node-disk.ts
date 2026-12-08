@@ -12,7 +12,10 @@ export function nodeDisk(o: { failAfter?: number; failOn?: (op: string, path: st
     changes: () => changes,
     list: async dir => (await fs.readdir(dir)).sort(),
     files: async dir => (await fs.readdir(dir, { withFileTypes: true })).filter(e => e.isFile()).map(e => e.name).sort(),
+    /* (written a while ago: a file of the last seconds is waited for) */
+    entries: async dir => Promise.all((await d.files(dir)).map(async name => { const s = await fs.stat(`${dir}/${name}`); return { name, size: s.size, modified: s.mtimeMs - 60_000 }; })),
     read: async p => new Uint8Array(await fs.readFile(p)),
+    head: async (p, n) => new Uint8Array(await fs.readFile(p)).slice(0, n),
     write: async (p, b) => { step('write', p); await fs.writeFile(p, b); },
     rename: async (a, b) => {
       step('rename', a);

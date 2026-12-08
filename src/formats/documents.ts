@@ -100,7 +100,12 @@ async function parts(bytes: Uint8Array): Promise<{ doc: Document; styles: Docume
   const { safeUnzip } = await import('./zip');
   const files = safeUnzip(bytes, { want: n => n === 'content.xml' || n === 'styles.xml' || n === 'mimetype', maxTotal: 200_000_000 }) as Record<string, Uint8Array>;
   const c = files['content.xml']; if (!c) throw new Error('this OpenDocument file has no content');
-  const read = (b: Uint8Array) => new DOMParser().parseFromString(strFromU8(b), 'application/xml');
+  const read = (b: Uint8Array) => {
+    const x = strFromU8(b);
+    /* no real one defines its own entities; they can grow a small file to gigabytes */
+    if (/<!ENTITY/i.test(x)) throw new Error('the file defines text that grows as it is read, so it is not opened');
+    return new DOMParser().parseFromString(x, 'application/xml');
+  };
   return { doc: read(c), styles: files['styles.xml'] ? read(files['styles.xml']) : null };
 }
 const ODF_STYLE = 'urn:oasis:names:tc:opendocument:xmlns:style:1.0', ODF_FO = 'urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0';
@@ -151,7 +156,10 @@ export async function odtToHtml(bytes: Uint8Array, left: LeftOut = {}): Promise<
 /** OpenDocument spreadsheet: each sheet's cells as rows (repeated rows and columns spread out, up to a limit). */
 export async function odsToRows(bytes: Uint8Array): Promise<{ name: string; rows: string[][] }[]> {
   const { doc } = await parts(bytes);
-  return [...doc.getElementsByTagNameNS(ODF_TABLE, 'table')].slice(0, 50).map(tb => {
+  const into = (e: Element | Document | undefined, name: string) => [...e?.children ?? []].filter(x => x.localName === name), sheets = into(into(into(doc, 'document-content')[0], 'body')[0], 'spreadsheet')[0];
+  /* a cell or row can say it repeats a million times: what one file may grow to is limited */
+  let room = 5_000_000;
+  return into(sheets, 'table').slice(0, 200).map(tb => {
     const rows: string[][] = [];
     for (const r of rowsOf(tb)) {
       const row: string[] = [];
@@ -162,7 +170,7 @@ export async function odsToRows(bytes: Uint8Array): Promise<{ name: string; rows
       }
       while (row.length && !row[row.length - 1]) row.pop();
       const rep = Math.min(Number(r.getAttributeNS(ODF_TABLE, 'number-rows-repeated') ?? 1), 1000);
-      for (let k = 0; k < rep && rows.length < 100_000; k++) rows.push([...row]);
+      for (let k = 0; k < rep && rows.length < 100_000 && room >= 0; k++) { rows.push([...row]); room -= row.length + 1; }
     }
     while (rows.length && !rows[rows.length - 1].length) rows.pop();
     return { name: tb.getAttributeNS(ODF_TABLE, 'name') ?? 'Sheet', rows };

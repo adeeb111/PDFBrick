@@ -118,3 +118,41 @@ export function iccProfile(b: Uint8Array): { data: Uint8Array; n: number } | nul
   const n = space === 'RGB ' ? 3 : space === 'GRAY' ? 1 : space === 'CMYK' ? 4 : 0;
   return n ? { data, n } : null;
 }
+
+/** Any picture for a page that will be passed on, without what it says about the person, place and camera. The picture
+ *  itself is not decoded; a photo meant to be shown turned keeps that one fact. */
+export function cleanPicture(b: Uint8Array): Uint8Array {
+  const joined = (parts: Uint8Array[]) => { const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0)); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; } return out; };
+  if (b[0] === 0xff && b[1] === 0xd8) {
+    const turn = jpegOrientation(b), plain = stripJpegMeta(b);
+    if (turn === 1 || plain === b) return plain;
+    /* an EXIF block with the orientation alone */
+    const exif = Uint8Array.of(0xff, 0xe1, 0, 34, 0x45, 0x78, 0x69, 0x66, 0, 0, 0x4d, 0x4d, 0, 0x2a, 0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, turn, 0, 0, 0, 0, 0, 0);
+    return joined([plain.subarray(0, 2), exif, plain.subarray(2)]);
+  }
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength), word = (i: number) => String.fromCharCode(b[i], b[i + 1], b[i + 2], b[i + 3]);
+  if (b[0] === 0x89 && b[1] === 0x50) {
+    const keep = [b.subarray(0, 8)];
+    for (let i = 8; i + 12 <= b.length;) {
+      const end = i + 12 + v.getUint32(i), type = word(i + 4);
+      if (end > b.length) return b;
+      if (!['tEXt', 'zTXt', 'iTXt', 'eXIf', 'tIME'].includes(type)) keep.push(b.subarray(i, end));
+      i = end;
+      if (type === 'IEND') return joined(keep);
+    }
+    return b;
+  }
+  if (b.length > 30 && word(0) === 'RIFF' && word(8) === 'WEBP') {
+    const keep: Uint8Array[] = [];
+    for (let i = 12; i + 8 <= b.length;) {
+      const n = v.getUint32(i + 4, true), end = Math.min(b.length, i + 8 + n + (n & 1)), part = b.slice(i, end), type = word(i);
+      if (type === 'VP8X') part[8] &= ~0x0c; /* it no longer has EXIF or XMP */
+      if (type !== 'EXIF' && type !== 'XMP ') keep.push(part);
+      i = end;
+    }
+    const out = joined([b.slice(0, 12), ...keep]);
+    new DataView(out.buffer).setUint32(4, out.length - 8, true);
+    return out;
+  }
+  return b;
+}

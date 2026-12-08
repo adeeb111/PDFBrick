@@ -26,6 +26,10 @@ winreg = "0.55"
 windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Graphics_Printing", "Win32_Storage_FileSystem", "Win32_Storage_Xps", "Win32_System_Console", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
 webview2-com = "0.39"
 
+# a rename that never replaces a file (bricks.rs)
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [profile.release]
 lto = true
 opt-level = "s"
