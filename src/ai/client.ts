@@ -67,11 +67,12 @@ export async function listModels(p: Prefs = state.prefs): Promise<string[]> {
 
 /** One instruction and one text in, the model's answer out; null when the person chose not to send it. `cut` is called
  *  when the model stopped at its length limit, so the answer is not whole. */
-export async function complete(system: string, user: string, p: Prefs = state.prefs, cut?: () => void): Promise<string | null> {
+/** `schema`: the shape the answer must have (JSON schema); a local or OpenAI-compatible model is held to it. */
+export async function complete(system: string, user: string, p: Prefs = state.prefs, cut?: () => void, schema?: object): Promise<string | null> {
   const tg = target(p);
   if (!tg) throw new AiOff(t('Intelligence is off.'));
   if (!tg.model) throw new Error(t('Choose a model in Settings ▸ Intelligence first.'));
-  const text = await ask<string | null>('ai_ask', { provider: tg.provider, address: tg.address, model: tg.model, system, text: user });
+  const text = await ask<string | null>('ai_ask', { provider: tg.provider, address: tg.address, model: tg.model, system, text: user, schema: schema ?? null });
   if (text === null) return null;
   let r: { stop_reason?: string; content?: { type: string; text?: string }[]; candidates?: { finishReason?: string; content?: { parts?: { text?: string }[] } }[]; choices?: { finish_reason?: string; message?: { content?: string | { text?: string }[] | null } }[] };
   try { r = JSON.parse(text); } catch { throw new Error(t('The model sent back something PDFBrick could not read.')); }

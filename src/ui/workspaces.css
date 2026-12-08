@@ -461,6 +461,23 @@
 .steps li > div { flex: 1; display: flex; flex-direction: column; } .steps small { color: var(--muted); font-size: 12px; }
 .steps .num { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--hover); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .addstep select { height: 34px; padding: 0 8px; border: 1px dashed var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--text); }
+/* the ask bar: the grey hint sits right after what is typed (a layer under the input, same font and padding) */
+.askbar { margin: 0 0 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.askline { display: flex; gap: 8px; align-items: center; }
+.askbox { position: relative; flex: 1; min-width: 0; }
+.askbox input, .askbox .ghost { font: inherit; font-size: 14px; line-height: 20px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; width: 100%; box-sizing: border-box; letter-spacing: normal; }
+.askbox input { position: relative; background: transparent; color: var(--text); }
+.askbox input:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+.askbox .ghost { position: absolute; inset: 0; border-color: transparent; white-space: pre; overflow: hidden; pointer-events: none; background: var(--bg); }
+.askbox .ghost .typed { color: transparent; } .askbox .ghost .rest { color: var(--muted); }
+.askmeta { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; font-size: 12px; color: var(--muted); }
+.askbar:not(.hinted) .askkey { visibility: hidden; }
+.askout:empty { display: none; } .askout { margin-top: 10px; font-size: 13px; }
+.askfrom { margin: 0 0 6px; color: var(--muted); font-size: 12px; }
+.askheard { display: flex; flex-wrap: wrap; gap: 6px; } .askheard span { padding: 2px 10px; border-radius: 999px; background: var(--hover); color: var(--text-2); }
+.askheard i { font-style: normal; color: var(--muted); }
+.askfixed { margin: 6px 0 0; color: var(--muted); font-size: 12px; }
+.askq { margin: 8px 0 0; padding: 8px 10px; border-radius: 8px; background: var(--accent-tint); color: var(--text); }
 /* bricks: chips under a brick, dragging, the dry run and the run view */
 .steps li[draggable="true"] { cursor: grab; }
 .steps li.dragging { opacity: .5; }
@@ -3255,3 +3272,88 @@ img.devico, img.myic { object-fit: contain; }
 .drawtools:not(.showall):not([data-net="on"]) .menuwrap:has([data-tool-like="device"]) { display: none; }
 .drawmore .dless, .drawtools.showall .drawmore .dmore { display: none; }
 .drawtools.showall .drawmore .dless { display: inline; }
+
+/* Ask PDFBrick: a thread like a phone's. Mine on the right in ink, PDFBrick's on the left on the surface; the file and
+   page under an answer are small chips that open the file there. */
+.askpanel { --askw: min(400px, 100vw); position: fixed; inset-block: 0; inset-inline-end: 0; z-index: 64; width: var(--askw); display: flex; flex-direction: column; background: var(--bg); border-inline-start: 1px solid var(--line); box-shadow: -8px 0 24px rgb(0 0 0 / .06); transform: translateX(100%); transition: transform 240ms cubic-bezier(.32, .72, 0, 1); }
+[dir="rtl"] .askpanel { transform: translateX(-100%); box-shadow: 8px 0 24px rgb(0 0 0 / .06); }
+.askpanel.open { transform: none; }
+.askpanel.instant { transition: none; }
+@media (prefers-reduced-motion: reduce) { .askpanel { transition: none; } }
+/* a wide window makes room for it, so the page being read stays in view; a narrow one shows it over the page */
+@media (min-width: 1100px) { body.asking .app { margin-inline-end: min(400px, 100vw); } }
+.askpanel header { display: flex; align-items: center; gap: 4px; padding: 10px 10px 10px 16px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.askpanel header h2 { margin: 0; font-size: 14px; font-weight: 600; white-space: nowrap; }
+.askwhere { flex: 1; min-width: 0; margin-inline-start: 6px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.askpanel .iconbtn { width: 30px; height: 30px; display: inline-grid; place-items: center; border-radius: 8px; }
+.askpanel .iconbtn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.askpanel .iconbtn.primary { background: var(--text); color: var(--bg); border: 0; }
+.askpanel .iconbtn.primary:disabled { opacity: .4; }
+.askpanel :focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+.askpanel .chatlog { padding: 14px 14px; }
+.askpanel .msg { max-width: 92%; }
+.askpanel .chatbar { padding: 8px 10px 4px; }
+.askpanel .chatwhat { padding: 0 14px 10px; }
+.sugg { display: flex; flex-direction: column; gap: 6px; }
+.sugglist { display: flex; flex-direction: column; gap: 4px; }
+.sugg-item { text-align: start; padding: 7px 10px; min-height: 32px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; transition: transform 160ms cubic-bezier(.23, 1, .32, 1), background-color 150ms ease; }
+@media (hover: hover) { .sugg-item:hover { background: var(--hover); } }
+.sugg-item:active, .chatcite:active, .chatpage:active { transform: scale(.97); }
+.chattitle { display: block; margin-bottom: 4px; }
+.chatsum { margin: 0; padding-inline-start: 18px; display: flex; flex-direction: column; gap: 6px; }
+.chatsum li span { margin-inline-end: 6px; }
+.chatpage { padding: 0 7px; height: 22px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--bg); color: var(--muted); font: inherit; font-size: 11px; font-variant-numeric: tabular-nums; cursor: pointer; vertical-align: 1px; }
+.chatabout { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.chatabout li { display: flex; gap: 10px; } .chatabout svg { flex: none; width: 18px; height: 18px; margin-top: 2px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; color: var(--muted); }
+.chatabout b { display: block; font-size: 13px; } .chatabout span { font-size: 13px; color: var(--muted); }
+.chatstate { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; } .chatstate span { padding: 1px 8px; border: 1px solid var(--line-strong); border-radius: 999px; font-size: 12px; color: var(--muted); } .chatstate span.on { color: var(--text); border-color: var(--text); }
+.chatlog { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 20px max(16px, calc(50% - 340px)); }
+.msg { max-width: min(78%, 560px); padding: 9px 13px; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.msg.mine { align-self: flex-end; background: var(--text); color: var(--bg); border-radius: 16px 16px 4px 16px; }
+.msg.them { align-self: flex-start; background: var(--surface); border: 1px solid var(--line); border-radius: 16px 16px 16px 4px; }
+.msg .chatatt, .msg .chatmeta { display: block; margin-top: 6px; font-size: 12px; opacity: .75; }
+.msg.them .chatmeta { color: var(--muted); opacity: 1; }
+.chatcites { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.chatcite { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 2px 9px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--bg); color: var(--text); font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chatcite svg { width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.chatcite:disabled, span.chatcite { cursor: default; }
+.chatcalc { font-variant-numeric: tabular-nums; } .chatcalc span { font-family: var(--mono, ui-monospace, monospace); font-size: 13px; }
+.chatcard { margin-top: 8px; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--bg); }
+.chatcard ol { margin: 0; padding-inline-start: 20px; } .chatcard li small { color: var(--muted); }
+.chatfiles { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; }
+.chatbtns { display: flex; gap: 8px; margin-top: 8px; }
+.chatq { margin: 8px 0 0; }
+.msg.typing { display: flex; gap: 4px; padding: 13px; }
+.msg.typing span { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); opacity: .5; }
+.chatbar { display: flex; align-items: center; gap: 8px; padding: 10px max(16px, calc(50% - 340px)) 4px; }
+.chatbar .askbox input, .chatbar .askbox .ghost { border-radius: 20px; padding: 9px 14px; }
+.chatbar .iconbtn { width: 36px; height: 36px; border-radius: 50%; font-size: 20px; }
+.chatwhat { display: block; min-height: 18px; padding: 0 max(16px, calc(50% - 340px)) 10px; color: var(--muted); font-size: 12px; }
+.chatrows { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+.chatrow { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; }
+.chatrow small { color: var(--muted); font-size: 12px; }
+.chatrow b { font-variant-numeric: tabular-nums; } .chatrow small { min-width: 0; }
+.chatwarn { margin-inline-start: 6px; padding: 0 6px; border-radius: 999px; border: 1px solid var(--line-strong); font-size: 11px; color: var(--muted); }
+.chatfoot { display: flex; align-items: center; gap: 8px; } .chatfoot .chatmeta { flex: 1; }
+.chatpin { width: 26px; height: 26px; } .chatpin svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+/* Memory: each part with a small bar against its budget, every entry removable */
+.memdlg { width: min(640px, 92vw); max-height: 86vh; overflow-y: auto; }
+.memdlg section { border-top: 1px solid var(--line); padding: 10px 0; }
+.memhead { display: flex; align-items: center; gap: 10px; } .memhead b { flex: 1; } .memhead small { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.membar { display: inline-block; width: 80px; height: 6px; border-radius: 3px; background: var(--hover); overflow: hidden; } .membar i { display: block; height: 100%; background: var(--text); }
+.memlist { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.memlist li { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; } .memlist li > span { flex: 1; overflow-wrap: anywhere; } .memlist small { color: var(--muted); }
+.memadd { display: flex; gap: 6px; margin-top: 6px; } .memadd input { flex: 1; min-width: 0; height: 30px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text); }
+/* with Ask PDFBrick at the side, the reading bar's buttons show their icons only (their names stay for screen
+   readers), so none is pushed out of reach */
+body.asking .readbar .rbtn > span:not(.rside) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+body.asking .readbar .rsearch { min-width: 0; flex: 0 1 200px; }
+.asktitle { display: flex; flex-direction: column; line-height: 1.2; } .asktitle small { color: var(--muted); font-size: 11px; }
+.chathits { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.chathit { display: flex; gap: 8px; align-items: baseline; width: 100%; text-align: start; padding: 6px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; transition: transform 160ms cubic-bezier(.23, 1, .32, 1), background-color 150ms ease; }
+@media (hover: hover) { .chathit:hover { background: var(--hover); } }
+.chathit:active { transform: scale(.98); }
+.chathit .chatpage { flex: none; display: inline-grid; place-items: center; }
+.chathit mark { background: color-mix(in srgb, var(--text) 14%, transparent); color: inherit; border-radius: 3px; padding: 0 1px; }
+.memlearn { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--line); cursor: pointer; }
+.memlearn input { margin-top: 3px; } .memlearn span { display: flex; flex-direction: column; } .memlearn small { color: var(--muted); font-size: 12px; }

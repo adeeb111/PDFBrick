@@ -10,3 +10,10 @@ bench/results.json
 src-tauri/windows/card/
 __pycache__/
 release-files/
+
+# the meaning model is fetched when the installer is built (scripts/fetch-meaning.mjs)
+src-tauri/resources/meaning/*.json
+src-tauri/resources/meaning/*.safetensors
+src-tauri/resources/meaning/*.part
+src-tauri/resources/packs/*.json
+src-tauri/resources/packs/*.part

@@ -7826,7 +7826,6 @@
   },
   "A first draft from the findings, cited, with the reference list": "ফলাফল থেকে প্রথম খসড়া, উদ্ধৃতি আর তথ্যসূত্রের তালিকাসহ",
   "Add the reference list": "তথ্যসূত্রের তালিকা যোগ করো",
-  "Beside Read: what fits what you are doing (OCR for a scan, citing in a draft, a test that fails). It opens only when you click it or press Ctrl+.; a dot says something is waiting.": "পড়ুন-এর পাশে: তুমি যা করছ তার সঙ্গে যা মানায় (স্ক্যানের জন্য OCR, খসড়ায় উদ্ধৃতি, ব্যর্থ পরীক্ষা)। ক্লিক করলে বা Ctrl+. চাপলেই খোলে; একটি বিন্দু বলে কিছু অপেক্ষা করছে।",
   "Changes with what you're doing": "তুমি যা করছ, সেই অনুযায়ী বদলায়",
   "Check the details of {n} source|Check the details of {n} sources": {
     "one": "{n}টি উৎসের বিবরণ যাচাই করো",
@@ -7840,9 +7839,6 @@
   "Nothing to suggest here yet. Open a file or select something.": "এখানে এখনো প্রস্তাব করার কিছু নেই। একটি ফাইল খোলো বা কিছু বেছে নাও।",
   "Read from the page, so worth a look": "পাতা থেকে পড়া, তাই একবার দেখে নেওয়া ভালো",
   "Suggestions": "প্রস্তাব",
-  "Suggestions button": "প্রস্তাবের বোতাম",
-  "Suggestions for what you are doing ({key})": "তুমি যা করছ তার জন্য প্রস্তাব ({key})",
-  "Suggestions: something is waiting for you": "প্রস্তাব: কিছু একটা তোমার অপেক্ষায়",
   "The checks this file keeps, before it is sent": "পাঠানোর আগে এই ফাইল যে পরীক্ষাগুলো রাখে",
   "The works cited, at the end, in the citation style": "উদ্ধৃত রচনাগুলো, শেষে, উদ্ধৃতির ধরনে",
   "Waiting for you": "তোমার অপেক্ষায়",
@@ -8931,5 +8927,25 @@
   "The first {m} of {n} groups shown.": "{n}টির মধ্যে প্রথম {m}টি দল দেখানো হয়েছে।",
   "The first {m} of {n} values shown.": "{n}টির মধ্যে প্রথম {m}টি মান দেখানো হয়েছে।",
   "No value above zero, so there are no slices to draw.": "শূন্যের বেশি কোনো মান নেই, তাই আঁকার মতো কোনো অংশ নেই।",
-  "{name} has no table to draw: it needs a row of names and a row under it.": "{name}-এ আঁকার মতো কোনো টেবিল নেই: নামের একটি সারি ও তার নিচে একটি সারি দরকার।"
+  "{name} has no table to draw: it needs a row of names and a row under it.": "{name}-এ আঁকার মতো কোনো টেবিল নেই: নামের একটি সারি ও তার নিচে একটি সারি দরকার।",
+  "Ask PDFBrick": "PDFBrick-কে বলুন",
+  "Files…": "ফাইল…",
+  "Like a flow you ran before": "আগে চালানো একটি ফ্লোর মতো",
+  "Make the flow": "ফ্লো তৈরি করুন",
+  "Read as: {words}": "এভাবে পড়া হয়েছে: {words}",
+  "Read by PDFBrick on this computer": "এই কম্পিউটারে PDFBrick পড়েছে",
+  "Say what should happen to your files…": "আপনার ফাইলের কী হবে বলুন…",
+  "Tab takes the grey hint": "Tab চাপলে ধূসর ইঙ্গিত নেওয়া হয়",
+  "The file you gave|The {n} files you gave": {
+    "one": "আপনার দেওয়া ফাইল",
+    "other": "আপনার দেওয়া {n}টি ফাইল"
+  },
+  "What should happen to your files": "আপনার ফাইলের কী হবে",
+  "Written by the model on this PC, checked brick by brick": "এই পিসির মডেল লিখেছে, প্রতিটি ব্রিক যাচাই করা",
+  "Ask about your files, or say what to do": "ফাইল নিয়ে প্রশ্ন করুন, বা কী করতে হবে বলুন",
+  "Ask about your files, or say what to do with them. Answers say which file and page they came from.": "ফাইল নিয়ে প্রশ্ন করুন বা কী করতে হবে বলুন। প্রতিটি উত্তরে ফাইল ও পৃষ্ঠা থাকে।",
+  "Ask PDFBrick, on every screen: questions about your files, summaries of the open file, and suggestions for what you are doing. It opens only when you click it or press Ctrl+.; a dot says something is waiting.": "Ask PDFBrick, on every screen: questions about your files, summaries of the open file, and suggestions for what you are doing. It opens only when you click it or press Ctrl+.; a dot says something is waiting.",
+  "Ask PDFBrick: questions, summaries and suggestions for what you are doing ({key})": "Ask PDFBrick: questions, summaries and suggestions for what you are doing ({key})",
+  "Ask PDFBrick: something is waiting for you": "Ask PDFBrick: something is waiting for you",
+  "Ask button": "Ask button"
 }

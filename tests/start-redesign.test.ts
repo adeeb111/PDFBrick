@@ -9,7 +9,7 @@ describe('start screen tiles', () => {
     const el = document.createElement('div'); document.body.append(el);
     mountStart(el);
     const first = [...el.querySelectorAll<HTMLElement>('.strow:not(.strest) [data-tile]')].map(b => b.dataset.tile);
-    expect(first).toEqual(['pdf', 'write', 'sheets', 'slides', 'notes', 'draw', 'scan']);
+    expect(first).toEqual(['ask', 'pdf', 'write', 'sheets', 'slides', 'notes', 'draw']);
     const rest = el.querySelector<HTMLElement>('.strest')!;
     expect(rest.hidden).toBe(true);
     el.querySelector<HTMLElement>('[data-more]')!.click();

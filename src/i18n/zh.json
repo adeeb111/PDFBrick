@@ -7332,7 +7332,6 @@
   },
   "A first draft from the findings, cited, with the reference list": "根据发现生成初稿，带引用和参考文献列表",
   "Add the reference list": "添加参考文献列表",
-  "Beside Read: what fits what you are doing (OCR for a scan, citing in a draft, a test that fails). It opens only when you click it or press Ctrl+.; a dot says something is waiting.": "位于“阅读”旁：与你正在做的事相关的建议（扫描件的 OCR、草稿中的引用、未通过的测试）。只有点击或按 Ctrl+. 时才会打开；圆点表示有事项待处理。",
   "Changes with what you're doing": "随你正在做的事而变化",
   "Check the details of {n} source|Check the details of {n} sources": {
     "other": "核对 {n} 个来源的信息"
@@ -7345,9 +7344,6 @@
   "Nothing to suggest here yet. Open a file or select something.": "这里暂时没有建议。打开一个文件或选择一些内容。",
   "Read from the page, so worth a look": "从页面读取，值得核对一下",
   "Suggestions": "建议",
-  "Suggestions button": "“建议”按钮",
-  "Suggestions for what you are doing ({key})": "针对你当前操作的建议（{key}）",
-  "Suggestions: something is waiting for you": "建议：有事项待处理",
   "The checks this file keeps, before it is sent": "此文件保存的发送前检查",
   "The works cited, at the end, in the citation style": "被引用的文献，放在文末，按引用格式排列",
   "Waiting for you": "待处理",
@@ -8376,5 +8372,24 @@
   "The first {m} of {n} groups shown.": "显示 {n} 组中的前 {m} 组。",
   "The first {m} of {n} values shown.": "显示 {n} 个值中的前 {m} 个。",
   "No value above zero, so there are no slices to draw.": "没有大于零的值，因此没有可绘制的扇区。",
-  "{name} has no table to draw: it needs a row of names and a row under it.": "{name} 中没有可绘制的表格：需要一行名称，且其下至少有一行。"
+  "{name} has no table to draw: it needs a row of names and a row under it.": "{name} 中没有可绘制的表格：需要一行名称，且其下至少有一行。",
+  "Ask PDFBrick": "询问 PDFBrick",
+  "Files…": "文件…",
+  "Like a flow you ran before": "类似你之前运行过的流程",
+  "Make the flow": "生成流程",
+  "Read as: {words}": "理解为：{words}",
+  "Read by PDFBrick on this computer": "由此电脑上的 PDFBrick 理解",
+  "Say what should happen to your files…": "说说要怎样处理你的文件…",
+  "Tab takes the grey hint": "按 Tab 接受灰色提示",
+  "The file you gave|The {n} files you gave": {
+    "other": "你提供的 {n} 个文件"
+  },
+  "What should happen to your files": "要怎样处理你的文件",
+  "Written by the model on this PC, checked brick by brick": "由此电脑上的模型编写，逐个积木检查",
+  "Ask about your files, or say what to do": "询问你的文件，或说出要做的事",
+  "Ask about your files, or say what to do with them. Answers say which file and page they came from.": "询问你的文件，或说出要怎样处理。每个回答都注明来自哪个文件和哪一页。",
+  "Ask PDFBrick, on every screen: questions about your files, summaries of the open file, and suggestions for what you are doing. It opens only when you click it or press Ctrl+.; a dot says something is waiting.": "Ask PDFBrick, on every screen: questions about your files, summaries of the open file, and suggestions for what you are doing. It opens only when you click it or press Ctrl+.; a dot says something is waiting.",
+  "Ask PDFBrick: questions, summaries and suggestions for what you are doing ({key})": "Ask PDFBrick: questions, summaries and suggestions for what you are doing ({key})",
+  "Ask PDFBrick: something is waiting for you": "Ask PDFBrick: something is waiting for you",
+  "Ask button": "Ask button"
 }
