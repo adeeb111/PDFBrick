@@ -28,6 +28,7 @@ export function nodeDisk(o: { failAfter?: number; failOn?: (op: string, path: st
     exists: async p => fs.lstat(p).then(() => true, () => false),
     mkdir: async p => { await fs.mkdir(p, { recursive: true }); },
     isLink: async p => (await fs.lstat(p)).isSymbolicLink(),
+    size: async p => (await fs.lstat(p)).size,
   };
   return d;
 }

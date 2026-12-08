@@ -67,7 +67,10 @@ fn op(roots: &[PathBuf], op: &str, path: &str, to: Option<&str>) -> Result<serde
             Ok(json!(names))
         }
         "exists" => Ok(json!(std::fs::symlink_metadata(&p).is_ok())),
-        "isLink" => Ok(json!(std::fs::symlink_metadata(&p).map(|m| is_link(&m)).unwrap_or(false))),
+        /* a file that cannot be looked at is not taken for a plain one: the error goes back, and the runner leaves it */
+        "isLink" => std::fs::symlink_metadata(&p).map(|m| json!(is_link(&m))).map_err(|e| e.to_string()),
+        /* its size, without reading it (a file over the limit is refused before it is read at all) */
+        "size" => { let m = std::fs::symlink_metadata(&p).map_err(|e| e.to_string())?; if is_link(&m) || !m.is_file() { return Err("That is a link or not a file.".into()); } Ok(json!(m.len())) }
         "mkdir" => { if !p.is_dir() { std::fs::create_dir(&p).map_err(|e| e.to_string())?; } Ok(json!(true)) }
         "remove" => {
             let m = std::fs::symlink_metadata(&p).map_err(|e| e.to_string())?;

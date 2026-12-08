@@ -9503,5 +9503,6 @@
   "Ask PDFBrick, on every screen: questions about your files, summaries of the open file, and suggestions for what you are doing. It opens only when you click it or press Ctrl+.; a dot says something is waiting.": "Ask PDFBrick, on every screen: questions about your files, summaries of the open file, and suggestions for what you are doing. It opens only when you click it or press Ctrl+.; a dot says something is waiting.",
   "Ask PDFBrick: questions, summaries and suggestions for what you are doing ({key})": "Ask PDFBrick: questions, summaries and suggestions for what you are doing ({key})",
   "Ask PDFBrick: something is waiting for you": "Ask PDFBrick: something is waiting for you",
-  "Ask button": "Ask button"
+  "Ask button": "Ask button",
+  "Local AI on your network": "Local AI on your network"
 }

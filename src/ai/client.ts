@@ -20,7 +20,9 @@ const HERE = /^https?:\/\/(localhost|127\.\d+\.\d+\.\d+|\[::1\])(:\d+)?(\/|$)/i;
 /** Which model a request goes to, and whether it leaves this PC (then it is shown first). address: the one typed, for a
  *  local or custom model; the desktop app knows the others' own. */
 export function target(p: Prefs = state.prefs): { provider: Provider; address: string; model: string; leaves: boolean; name: string } | null {
-  if (p.aiMode === 'local') { const address = p.aiLocalUrl || LOCAL_URL; return { provider: 'local', address, model: p.aiLocalModel, leaves: !HERE.test(address), name: t('Local AI') }; }
+  if (p.aiMode === 'local') { const address = p.aiLocalUrl || LOCAL_URL; /* a model on this PC keeps the text on it; one elsewhere on the network does not, and is named so (and shown first) */
+    const here = HERE.test(address);
+    return { provider: 'local', address, model: p.aiLocalModel, leaves: !here, name: here ? t('Local AI') : t('Local AI on your network') }; }
   if (p.aiMode === 'connected') {
     const provider = p.aiProvider;
     return { provider, address: provider === 'custom' ? p.aiCustomUrl : '', model: p.aiModel || FIRST[provider] || '', leaves: true, name: PROVIDERS[provider] };
@@ -76,7 +78,11 @@ export async function complete(system: string, user: string, p: Prefs = state.pr
   if (text === null) return null;
   let r: { stop_reason?: string; content?: { type: string; text?: string }[]; candidates?: { finishReason?: string; content?: { parts?: { text?: string }[] } }[]; choices?: { finish_reason?: string; message?: { content?: string | { text?: string }[] | null } }[] };
   try { r = JSON.parse(text); } catch { throw new Error(t('The model sent back something PDFBrick could not read.')); }
-  if (r.stop_reason === 'max_tokens' || r.candidates?.[0]?.finishReason === 'MAX_TOKENS' || r.choices?.[0]?.finish_reason === 'length') cut?.();
+  const truncated = r.stop_reason === 'max_tokens' || r.candidates?.[0]?.finishReason === 'MAX_TOKENS' || r.choices?.[0]?.finish_reason === 'length';
+  if (truncated) cut?.();
+  /* an answer that must have a shape (a flow, an answer with its sources) and was cut off is not used at all: half of
+     one could still parse, and be wrong */
+  if (truncated && schema) return null;
   if (tg.provider === 'anthropic') return (r.content ?? []).filter(c => c.type === 'text').map(c => c.text ?? '').join('').trim();
   if (tg.provider === 'gemini') return (r.candidates?.[0]?.content?.parts ?? []).map(x => x.text ?? '').join('').trim();
   /* OpenAI, a local model (Ollama, LM Studio) and others with the same API */

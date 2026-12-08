@@ -32,6 +32,17 @@ describe('AI client', () => {
     await C.complete('s', 'u', on, () => { cut++; });
     expect(cut).toBe(1);
   });
+  it('a cut-off answer that must have a shape is not used at all (PB-135)', async () => {
+    const on = { ...base, aiMode: 'connected', aiProvider: 'openai', aiModel: 'gpt-x' } as never;
+    reply = JSON.stringify({ choices: [{ finish_reason: 'length', message: { content: '{"steps":[{"brick":"ocr"}' } }] });
+    expect(await C.complete('s', 'u', on, undefined, { type: 'object' })).toBeNull();
+    reply = JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: '{"steps":[]}' } }] });
+    expect(await C.complete('s', 'u', on, undefined, { type: 'object' })).toBe('{"steps":[]}');
+  });
+  it('a model elsewhere on the network is not taken for one on this PC (PB-128)', () => {
+    expect(C.target({ ...base, aiMode: 'local', aiLocalUrl: 'http://192.168.1.5:11434/v1' } as never)?.leaves).toBe(true);
+    expect(C.target({ ...base, aiMode: 'local', aiLocalUrl: 'http://localhost:11434/v1' } as never)?.leaves).toBe(false);
+  });
   it('Gemini and OpenAI answers', async () => {
     reply = JSON.stringify({ candidates: [{ content: { parts: [{ text: 'G' }] } }] });
     expect(await C.complete('s', 'u', { ...base, aiMode: 'connected', aiProvider: 'gemini', aiModel: 'gemini-x' } as never)).toBe('G');
