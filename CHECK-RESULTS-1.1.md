@@ -1,4 +1,120 @@
-# PDFBrick 1.1: results of the Windows check
+# PDFBrick 1.1: results of the Windows checks
+
+Two checks: the second (7 and 8 December 2026, below) covers everything added since the first (6 December, after it).
+
+# Second check, 7 and 8 December 2026
+
+*Windows 11 Pro (build 26300). Builds of `dev-1.1` made on this PC, the last one at `7e31a7f` (the fixes in the
+commit of this report are covered by tests only). `npm test`: 3,390 of 3,390. `cargo test`: 73 of 73.*
+
+No known P0 or P1 is open. What is left before a release is at the end of this part.
+
+## The handover's list
+
+| ID | Result |
+|---|---|
+| PC-1, PC-2, PC-3 | Pass |
+| PC-4 | Opening passes. The menu entries after an uninstall were not looked at |
+| PC-5 | Passes in Edge and Chrome, offline, with the page made by Web Studio in the browser build. The desktop Save window was not driven |
+| PC-6 | Passes in the app (the files were compared) |
+| PC-7 | Passes. The only outside address in a saved page, `local.adguard.org`, is put there by AdGuard on this PC |
+| PC-8 | Not tested: it needs the work PC |
+| K-1 | As stated: kept in the browser's storage |
+| K-2 | As stated: pages come as pictures |
+| K-3 | Fixed |
+| K-4 | The frame works in the saved page |
+| K-5 | Said under the map |
+| K-6 | As stated: 8 classic chart kinds on the sheet |
+| K-7 | As stated: about 30 functions; others are reported |
+
+## Findings 014 to 120
+
+All have a verdict, and all that were faults are fixed.
+
+| How it was checked | Findings |
+|---|---|
+| Fixed before this check | 014 to 027, 029 |
+| Reproduced, then fixed | 030, 032, 035, 041, 042, 050 to 052, 059 to 061, 063, 064, 068 to 076, 089 to 115 |
+| By reading the code and tests | 028, 031, 033, 034, 036 to 040, 043 to 049, 053 to 058, 062, 065 to 067, 077 to 088, 116 to 120 |
+| Kept as a limit | 034 (Paint to web keeps the drawing as a picture), 078 (a link's query is not given to the page in the browser preview) |
+
+The later reviews were cleared too: round 2 (518 findings: 382 fixed, 14 fixed already, 99 not faults, 19 limits, 4
+decided by the owner) and the automation engine (288: 241 fixed, 30 limits, 17 not faults).
+
+## New faults found in this check, all fixed
+
+| No. | Area | What was wrong | Commit |
+|---|---|---|---|
+| 121 | Database Studio | Saves lost, a delete right after opening, "30 largest" in the wrong order, today's date in UTC, large SQLite numbers, CSV cut at 200,000 rows, text turned into formulas | `90b0987` |
+| 122 | Redaction | A photo's rotation tag moved the black box; pictures with a `/Decode` list came back negative | in `dev-1.1` |
+| 123 | Dashboards and charts | Totals of only the first 2,000 rows; live charts drew percentages 100 times too large | in `dev-1.1` |
+| 124 | Automation engine | The faults of the engine review, and text ending in Windows letters read as UTF-8 | `d722ed9` |
+| 125 | Conversion | RTF letters doubled after `\u`, `\rightarrow` read as `\right` | `aa65029` |
+| 126 | Terminal, Publish, Draw | Results sent to `~/` failed; at most 60 pages counted; screenshots landed half off the page | `c77da9c`, `a807153`, `a283047` |
+| 127 | Sheets | Text starting with an apostrophe lost it on saving | `b4bbcb4` |
+| 142 | Updates | Check for updates could never work | `f223027` |
+| 143 | Excel conversion | It could refresh a workbook's data connections | `9cede10` |
+| 144 | Databases | No way to delete a database, a table or saved print settings | `20cf9a0` |
+| 145 | Command line | A run that was ended did not say what it left | `1eab33f` |
+| 146 | Ask PDFBrick | Totals of every invoice for a question about one; totals read from subtotals; an edited open file answered from its old text; attached PDFs not read; dates read as sums | `e927434` |
+| 147 | Sheets | Amounts in €, £ and ¥ in a CSV lost their sign | `924582e` |
+| 148 | Ask PDFBrick | A name three letters off taken as a spelling guess; another file's line given as the answer; "Verified" on a line that did not answer; useless Linux commands | `7e31a7f` |
+| 149 | Ask PDFBrick | "Make all PDFs smaller" after another request kept that request's steps | with this report |
+
+Numbers 128 to 141 are the security review (PB-128 to PB-141), which came in with the merge `e927434`.
+
+## The automation engine in the real app
+
+| Checked | Result |
+|---|---|
+| Dry run | Moves nothing |
+| Damaged and locked PDFs | Go to Review, each with its reason |
+| A run ended part way | The next one finishes: 150 of 150 files, each done once |
+| Two runs at once on 80 files | No file done twice |
+| A file open in another program | Left alone |
+| Bengali and accented names, a 297-character path | Work |
+| Watched folder, chosen in Windows' own folder window | 3 files done, 1 damaged file in Review |
+| Window closed to the tray | The folder goes on; an earlier result is not overwritten |
+| Pause, Resume, Open and Quit in the tray menu | Work. Paused files wait |
+| A file put in the folder while PDFBrick was not running | Done after the next start |
+
+## Ask PDFBrick in the real app
+
+| Checked | Result |
+|---|---|
+| About 40 questions on a folder of 9 test files | Right, or "not in your files", after the fixes above |
+| Totals and comparisons of invoices | Right to the cent, each file listed |
+| Questions on a workbook | Worked out by Sheets' formulas; the formula is shown |
+| Questions about PDFBrick, its features and code | Answered from the documents and notes of the same version |
+| A flow run from the chat | Runs; the result is saved |
+| A stand-in model on this PC that lies, sends junk, HTML or errors | Its answer is not shown; the files' own lines are |
+| Text hidden in a PDF, with orders for AI tools | Not sent to the model |
+| Offline mode | No request reached the stand-in server |
+
+## Choices made, to know about
+
+- A fused table's rows are recognised by their values: a renamed label counts as new, and the old one as missing.
+- A live value whose source is gone keeps what it says and is listed.
+- Undo everywhere leaves out files changed since.
+- Amounts in different currencies are not added together; unclear dates and unlike units are not compared.
+- A `totals` check fails when it finds no totals.
+- The site preview leaves scripts out.
+- Ask PDFBrick is in English only in 1.1. It finds text in files in any language.
+
+## Not tested
+
+- AI with a real key, a real Ollama, Claude Desktop.
+- The work PC (PC-8), the new file icons in Explorer, and the installer's steps in the last build.
+- Start with Windows (the setting was left off on this PC).
+
+## Before the release
+
+1. Version number, release notes and What's new (the build still says 1.0.0).
+2. Signing the installer in GitHub: to be decided.
+3. A redaction passes, with a clear warning, while an attachment still holds the word: to be decided.
+4. The Store listing for 1.1 is in `docs/store-listing-1.1.md` (1.0 was refused for a keyword, rule 10.1.3).
+
+# First check, 6 December 2026
 
 *6 December 2026, Windows 11 Pro (build 26300), 125 % screen scale, Smart App Control off. Build: `dev-1.1` at
 `60dc834`, made on this PC with `npx tauri build`. The fix for W03 was checked in a second build.*
