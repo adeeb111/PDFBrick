@@ -334,6 +334,16 @@ export function retype(b: Base, t: Table, f: Field, nf: Field) {
   });
 }
 
+/** Takes a table out. Fields of other tables that link to it keep the names they showed, as text. */
+export function dropTable(b: Base, id: string) {
+  if (b.tables.length < 2) return;
+  for (const t of b.tables) if (t.id !== id) t.fields.forEach((f, i) => {
+    if (f.type !== 'link' || f.link !== id) return;
+    const nf: Field = { id: f.id, name: f.name, type: 'text' }; retype(b, t, f, nf); t.fields[i] = nf;
+  });
+  b.tables = b.tables.filter(t => t.id !== id);
+}
+
 /* ---------------------------------------------------------------- tables from other places */
 /** The columns whose dates all read both ways (03/04/2026): which way has to be asked. */
 export function doubtfulDates(grid: string[][]): { name: string; example: string }[] {

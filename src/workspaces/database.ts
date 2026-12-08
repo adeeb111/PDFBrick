@@ -158,6 +158,7 @@ function drawHead() {
   const h = root!.querySelector<HTMLElement>('.dbhead')!, b = base!;
   h.innerHTML = `<label class="dbpick"><span class="sr-hide">${esc(t('Database'))}</span><select data-dbbase aria-label="${esc(t('Database'))}">${all.map(x => `<option value="${x.id}"${x.id === b.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}<option value="\u0000new">${esc(t('New database…'))}</option><option value="\u0000open">${esc(t('Open a SQLite file…'))}</option></select></label>
     <button class="iconbtn press" data-dbact="rename" aria-label="${esc(t('Rename the database'))}" title="${esc(t('Rename'))}">${I('<path d="m4 20 4-1L19 8a2.1 2.1 0 0 0-3-3L5 16z"/>')}</button>
+    <button class="iconbtn press" data-dbact="delete" aria-label="${esc(t('Delete a table or the database'))}" title="${esc(t('Delete…'))}">${I(IC.trash)}</button>
     <span class="dbcount">${esc(tn(b.tables.reduce((n, x) => n + x.rows.length, 0), '{n} record', '{n} records'))}</span>${hintBtn(t('Tables of records kept on this computer. Link records across tables, see them as a grid, a board, a calendar or cards, and find, total and tidy them without writing SQL.'), t('Database'))}
     <span class="spacer"></span>
     ${b.tables.some(x => x.rows.length) ? `<button class="secondary press dbtool" data-dbact="chart">${I('<path d="M4 20V10M10 20V4M16 20v-7M3 20h18"/>')}<span>${esc(t('Chart'))}</span></button>
@@ -372,6 +373,7 @@ async function onClick(e: Event) {
     case 'addfield': await fieldForm(); return;
     case 'newtable': { const { askText } = await import('../app/form'); const n = (await askText(t('Name the table'), ''))?.trim(); if (!n) return; const tb = M.newTable(n.slice(0, 80)); tb.fields[0].name = t('Name'); tb.fields[1].name = t('Notes'); change(b => { b.tables.push(tb); }, 'all'); tableId = tb.id; viewId = ''; draw(); return; }
     case 'rename': { const { askText } = await import('../app/form'); const n = (await askText(t('Name the database'), base!.name))?.trim(); if (n) change(b => { b.name = n.slice(0, 120); }, 'all'); return; }
+    case 'delete': await deleteForm(); return;
     case 'filter': await filterForm(); return;
     case 'sort': await sortForm(); return;
     case 'delview': change(b => { const tb = b.tables.find(x => x.id === table()!.id)!; tb.views = tb.views.filter(v => v.id !== view().id); }, 'view'); viewId = ''; drawView(); return;
@@ -519,6 +521,20 @@ async function cleanForm() {
   if (!r.changed) { toast(t('Nothing to change: the field is tidy already.')); return; }
   done(r.base); draw();
   toast(tn(r.changed, '{n} value tidied. Ctrl+Z puts it back.', '{n} values tidied. Ctrl+Z puts them back.'), 'ok');
+}
+/** Deletes the table shown (Undo brings it back) or the whole database. */
+async function deleteForm() {
+  const b = base!, tb = table()!, { askForm, ask } = await import('../app/form');
+  if (b.tables.length > 1) {
+    const v = await askForm(t('Delete'), [{ k: 'select', id: 'what', label: t('What to delete'), value: 'table', options: [['table', t('The table {name} (Undo brings it back)', { name: tb.name })], ['base', t('The whole database {name}', { name: b.name })]] }], t('Delete'));
+    if (!v || base !== b) return;
+    if (v.what === 'table') { change(x => M.dropTable(x, tb.id)); tableId = viewId = ''; tableId = table()!.id; draw(); return; }
+  }
+  if (!(await ask(t('Delete the database {name}, with all its tables? This cannot be undone.', { name: b.name }), t('Delete'), { cancelFirst: true })) || base?.id !== b.id) return;
+  await flush();
+  if (!(await (await import('../database/store')).removeBase(b.id))) { toast(t('{name} could not be deleted.', { name: b.name }), 'bad'); return; }
+  waiting.delete(b.id); failed.delete(b.id); seen.delete(b.id); undo.length = redo.length = 0; tableId = viewId = '';
+  await load();
 }
 async function toggleLive() {
   const b = base!;

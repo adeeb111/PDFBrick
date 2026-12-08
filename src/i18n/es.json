@@ -9728,5 +9728,15 @@
   "“{part}” is not a page or a range of pages: write them as 1-3, 5, last": "«{part}» no es una página ni un intervalo: escríbelo como 1-3, 5, last",
   "▸ {name} is in the Add list, under My bricks.": "▸ {name} está en la lista de añadir, en Mis bloques.",
   "formulas that get something from the web or another program (their last values are used)": "fórmulas que toman algo de la web o de otro programa (se usan sus últimos valores)",
-  "{n} min ago": "hace {n} min"
+  "{n} min ago": "hace {n} min",
+  "Delete a table or the database": "Eliminar una tabla o la base de datos",
+  "Delete…": "Eliminar…",
+  "What to delete": "Qué eliminar",
+  "The table {name} (Undo brings it back)": "La tabla {name} (Deshacer la recupera)",
+  "The whole database {name}": "Toda la base de datos {name}",
+  "Delete the database {name}, with all its tables? This cannot be undone.": "¿Eliminar la base de datos {name}, con todas sus tablas? Esto no se puede deshacer.",
+  "{name} could not be deleted.": "No se pudo eliminar {name}.",
+  "Delete saved settings…": "Eliminar ajustes guardados…",
+  "Delete saved settings": "Eliminar ajustes guardados",
+  "You have not saved any settings yet.": "Todavía no has guardado ningún ajuste."
 }

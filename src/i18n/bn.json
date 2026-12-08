@@ -9161,5 +9161,15 @@
   "“{part}” is not a page or a range of pages: write them as 1-3, 5, last": "“{part}” কোনো পাতা বা পাতার সীমা নয়: এভাবে লিখুন 1-3, 5, last",
   "▸ {name} is in the Add list, under My bricks.": "▸ {name} যোগ করার তালিকায়, আমার ব্রিক-এর নিচে।",
   "formulas that get something from the web or another program (their last values are used)": "যেসব সূত্র ওয়েব বা অন্য প্রোগ্রাম থেকে কিছু আনে (সেগুলোর শেষ মান ব্যবহার করা হয়)",
-  "{n} min ago": "{n} মিনিট আগে"
+  "{n} min ago": "{n} মিনিট আগে",
+  "Delete a table or the database": "একটি টেবিল বা ডেটাবেস মুছুন",
+  "Delete…": "মুছুন…",
+  "What to delete": "কী মুছবেন",
+  "The table {name} (Undo brings it back)": "{name} টেবিল (আনডু করলে ফিরে আসে)",
+  "The whole database {name}": "পুরো {name} ডেটাবেস",
+  "Delete the database {name}, with all its tables? This cannot be undone.": "{name} ডেটাবেসটি এর সব টেবিলসহ মুছবেন? এটি আর ফেরানো যাবে না।",
+  "{name} could not be deleted.": "{name} মোছা যায়নি।",
+  "Delete saved settings…": "সংরক্ষিত সেটিংস মুছুন…",
+  "Delete saved settings": "সংরক্ষিত সেটিংস মুছুন",
+  "You have not saved any settings yet.": "আপনি এখনও কোনো সেটিংস সংরক্ষণ করেননি।"
 }
