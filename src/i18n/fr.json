@@ -9422,5 +9422,33 @@
   "required": "obligatoire",
   "took {n}, basket {a} → {b}": "en a pris {n}, panier {a} → {b}",
   "{name} now uses the newest version.": "{name} utilise maintenant la version la plus récente.",
-  "— {name}: {folder} —": "— {name} : {folder} —"
+  "— {name}: {folder} —": "— {name} : {folder} —",
+  "Any files into one web page": "Tous fichiers en une page web",
+  "Back from Review: {files}": "Revenus de Review : {files}",
+  "Bulk: one PDF, watermarked, with a password": "En lot : un PDF, filigrané, avec mot de passe",
+  "Contracts: a clean copy for legal": "Contrats : une copie propre pour le juridique",
+  "Fix the file, then run it again.|Fix the files, then run only these {n} again.": {
+    "one": "Corrigez le fichier, puis relancez-le.",
+    "many": "Corrigez les fichiers, puis relancez seulement ces {n}.",
+    "other": "Corrigez les fichiers, puis relancez seulement ces {n}."
+  },
+  "Incoming scans to archive": "Scans entrants vers l'archive",
+  "Invoices: first pages, properties, smaller": "Factures : premières pages, propriétés, plus légères",
+  "Keep pages": "Garder des pages",
+  "Keep pages {pages}": "Garder les pages {pages}",
+  "Pages (1-3, 5, last)": "Pages (1-3, 5, last)",
+  "Put the files in Review back into the folder, to run them again": "Remettre les fichiers de Review dans le dossier pour les relancer",
+  "Retry Review": "Relancer Review",
+  "Review is empty.": "Review est vide.",
+  "Run them again": "Les relancer",
+  "They are in Review, each with its reason. Fix them, then:": "Ils sont dans Review, chacun avec sa raison. Corrigez-les, puis :",
+  "and {n} more": "et {n} de plus",
+  "none of the pages “{pages}” is in this file ({n} pages)": "aucune des pages « {pages} » n'est dans ce fichier ({n} pages)",
+  "reads fully": "lu entièrement",
+  "{name}: changed since the dry run; checked again: {result}": "{name} : modifié depuis l'essai à blanc ; revérifié : {result}",
+  "{n} file is back in the watched folder and runs again.|{n} files are back in the watched folder and run again.": {
+    "one": "{n} fichier est revenu dans le dossier surveillé et sera relancé.",
+    "many": "{n} fichiers sont revenus dans le dossier surveillé et seront relancés.",
+    "other": "{n} fichiers sont revenus dans le dossier surveillé et seront relancés."
+  }
 }

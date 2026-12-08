@@ -82,16 +82,21 @@ export function dryPanel(d: DryRun): string {
     ${notFull.length ? `<ul class="bfiles">${notFull.map(f => `<li><span class="bmark ${f.mark === 'none' ? 'none' : 'part'}">${f.mark === 'none' ? '✕' : '◐'}</span><b>${esc(f.name)}</b> <small>${esc(f.why.join('; '))}</small></li>`).join('')}</ul>` : ''}
     <ol class="btrace">${d.bricks.map(b => `<li class="${b.nothing ? 'nothing' : ''}">${esc(b.label)} <small>${b.nothing ? esc(b.required ? t('nothing to do: required, so the run would stop') : t('nothing to do')) : esc(tn(b.takes, '{n} file', '{n} files'))}</small></li>`).join('')}</ol>
     ${d.fixes.map((f, i) => `<div class="bfix"><span>${esc(f.text)}</span>${f.insert || f.move ? `<button class="secondary press" data-fix="${i}">${esc(t('Do it'))}</button>` : ''}</div>`).join('')}
+    ${d.notes.map(n => `<p class="hint">${esc(n)}</p>`).join('')}
     ${d.willStop ? `<p class="bstop">${esc(t('Would stop: {why}', { why: d.willStop }))}</p>` : ''}</section>`;
 }
 
-export function runPanel(r: Pick<RunResult, 'trace' | 'review' | 'stopped'> & { untouched?: { name: string }[] }, wrote: string[]): string {
+export function runPanel(r: Pick<RunResult, 'trace' | 'review' | 'stopped'> & { untouched?: { name: string }[] }, wrote: string[], retry = ''): string {
   const max = Math.max(1, ...r.trace.map(x => Math.max(x.before, x.after)));
+  const list = (n: string[], of: number) => `<ul>${n.map(x => `<li>${esc(x)}</li>`).join('')}${of > n.length ? `<li>${esc(t('and {n} more', { n: of - n.length }))}</li>` : ''}</ul>`;
+  // each brick opens to show the basket before and after it (always there to click, never behind a hover)
   return `<section class="bpanel" aria-label="${esc(t('Run'))}"><h3>${esc(r.stopped ? t('Stopped: {why}', { why: r.stopped }) : t('Done'))}</h3>
-    <ol class="btrace">${r.trace.map(x => `<li class="${x.nothing ? 'nothing' : ''}"><span>${esc(x.brick)} <small>${x.nothing ? esc(t('nothing to do')) : esc(t('took {n}, basket {a} → {b}', { n: x.took, a: x.before, b: x.after }))}</small></span>${bar(x.after, max)}</li>`).join('')}</ol>
+    <ol class="btrace">${r.trace.map(x => `<li class="${x.nothing ? 'nothing' : ''}"><details><summary><span>${esc(x.brick)} <small>${x.nothing ? esc(t('nothing to do')) : esc(t('took {n}, basket {a} → {b}', { n: x.took, a: x.before, b: x.after }))}</small></span>${bar(x.after, max)}</summary>
+      <div class="bbasket"><div><b>${esc(t('Before'))}</b>${list(x.beforeNames, x.before)}</div><div><b>${esc(t('After'))}</b>${list(x.afterNames, x.after)}</div></div></details></li>`).join('')}</ol>
     ${wrote.length ? `<p class="hint">${esc(t('Made: {files}', { files: wrote.join(', ') }))}</p>` : ''}
     ${r.untouched?.length ? `<p class="hint">${esc(t('No brick used: {files}', { files: r.untouched.map(u => u.name).join(', ') }))}</p>` : ''}
-    ${r.review.length ? `<ul class="bfiles">${r.review.map(v => `<li><span class="bmark none">✕</span><b>${esc(v.files.join(', '))}</b> <small>${esc(v.why)}</small></li>`).join('')}</ul>` : ''}</section>`;
+    ${r.review.length ? `<ul class="bfiles">${r.review.map(v => `<li><span class="bmark none">✕</span><b>${esc(v.files.join(', '))}</b> <small>${esc(v.why)}</small></li>`).join('')}</ul>` : ''}
+    ${r.review.length && retry ? `<div class="bfix"><span>${esc(retry)}</span><button class="secondary press" data-retry>${esc(t('Run them again'))}</button></div>` : ''}</section>`;
 }
 
 /** Applies a dry-run fix to the workflow: a brick added, or one moved up. */

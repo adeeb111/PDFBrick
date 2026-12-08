@@ -22,7 +22,8 @@ pub const USAGE: &str = "PDFBrick on the command line
   pdfbrick check FILE.pdf [conditions]    checks a document (pdfbrick check --help)
   pdfbrick flow FILE.flow.json FILE.pdf   runs a workflow exported from Workflow Studio
   pdfbrick run FLOW.brickflow FOLDER      runs a flow on every file in a folder (results in FOLDER\\Results,
-                                          originals into Done or Review); --dry-run says what it would do
+                                          originals into Done or Review); --dry-run says what it would do,
+                                          --retry runs what is in Review again
   pdfbrick run TOOL FILE.pdf [FILE.pdf …] [--setting value …] [-o OUT]
   pdfbrick mcp [--folder DIR …]           serves PDFBrick's tools to AI apps (MCP, over stdin/stdout);
                                           with --folder, only files inside those folders
@@ -154,7 +155,7 @@ pub fn parse(args: &[String]) -> Parsed {
                 other => other,
             }
         }
-        // pdfbrick run FLOW.brickflow FOLDER|FILE … [-o FOLDER] [--dry-run] [--json] [--all-or-nothing] [--with MODULE.brickmodule]
+        // pdfbrick run FLOW.brickflow FOLDER|FILE … [-o FOLDER] [--dry-run] [--json] [--all-or-nothing] [--retry] [--with MODULE.brickmodule]
         "run" if args.get(2).is_some_and(|f| f.to_lowercase().ends_with(".brickflow")) => {
             let flow = typed_path(&args[2]);
             if !flow.is_file() { return Parsed::Usage(format!("{} is not a file that is there", flow.display()), 2); }
@@ -166,8 +167,8 @@ pub fn parse(args: &[String]) -> Parsed {
                     "-o" | "--out" => { let Some(o) = next else { return Parsed::Usage("-o needs a folder".into(), 2) }; out = Some(typed_path(o)); i += 1; }
                     "--with" => { let Some(w) = next else { return Parsed::Usage("--with needs a .brickmodule file".into(), 2) }; withs.push(typed_path(w)); i += 1; }
                     "--timeout" => { let Some(t) = next.and_then(|t| seconds(t)) else { return Parsed::Usage(TIMEOUT_HELP.into(), 2) }; timeout = t; i += 1; }
-                    "--dry-run" | "--json" | "--all-or-nothing" => flags.push(a.clone()),
-                    _ if a.starts_with('-') => return Parsed::Usage(format!("{a}: a flow takes -o, --with, --dry-run, --json, --all-or-nothing and --timeout"), 2),
+                    "--dry-run" | "--json" | "--all-or-nothing" | "--retry" => flags.push(a.clone()),
+                    _ if a.starts_with('-') => return Parsed::Usage(format!("{a}: a flow takes -o, --with, --dry-run, --json, --all-or-nothing, --retry and --timeout"), 2),
                     _ => match expand(a) { Ok(found) => inputs.extend(found), Err(e) => return Parsed::Usage(e, 2) },
                 }
                 i += 1;

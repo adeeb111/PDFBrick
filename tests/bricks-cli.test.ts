@@ -61,6 +61,18 @@ describe('pdfbrick run FLOW.brickflow', () => {
     expect(err[0]).toMatch(/not part of a PDFBrick flow/);
     expect(await fs.readdir(IN)).toEqual(['a.md']);
   });
+  it('--retry runs what is in Review again', async () => {
+    const IN = join(root, 'Scans');
+    await fs.mkdir(join(IN, 'Review'), { recursive: true });
+    await fs.writeFile(join(IN, 'Review', 'a.md'), '# A');
+    await fs.writeFile(join(IN, 'Review', 'a.md.reason.txt'), 'it failed');
+    const { runBricksCli } = await import('../src/bricks/cli');
+    const out: string[] = [];
+    expect(await runBricksCli({ flags: ['--retry'], paths: [IN], withs: ['Pack.brickflow'] }, async () => new TextEncoder().encode(FLOW), s => out.push(s), () => {})).toBe(0);
+    expect(out[0]).toBe('back from Review: a.md');
+    expect(await fs.readdir(join(IN, 'Results'))).toEqual(['Pack.html']);
+    expect((await fs.readdir(IN)).sort()).toEqual(['Done', 'Results']);
+  });
   it('files named one by one are only read; results go beside them', async () => {
     await fs.writeFile(join(root, 'a.md'), '# A');
     const { runBricksCli } = await import('../src/bricks/cli');

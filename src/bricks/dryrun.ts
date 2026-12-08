@@ -11,7 +11,7 @@ export interface BrickCheck { index: number; label: string; takes: number; nothi
 /** A suggestion Studio can apply in one tap: add a brick at a place, or move one up. Indexes are the flow's own
  *  (only given when the flow has no folded bricks, so they match what is on screen). */
 export interface Fix { text: string; insert?: { at: number; brick: string }; move?: { from: number; to: number } }
-export interface DryRun { files: FileCheck[]; bricks: BrickCheck[]; suggestions: string[]; fixes: Fix[]; counts: Record<Mark, number>; willStop?: string }
+export interface DryRun { files: FileCheck[]; bricks: BrickCheck[]; suggestions: string[]; fixes: Fix[]; counts: Record<Mark, number>; willStop?: string; notes: string[]; hashes: Record<string, string> }
 
 /** What a file holds that will not carry over. Supplied by the app (Office and PDF checks); tests pass their own. */
 export interface Probe {
@@ -43,8 +43,18 @@ export async function checkFile(it: Item, probe: Probe): Promise<FileCheck> {
 
 export async function dryRun(flow: Flow, input: Item[], probe: Probe = {}, modules: ModuleSource = () => undefined): Promise<DryRun> {
   const items = [...input].sort(byName);
-  const files: FileCheck[] = [];
-  for (const it of items) files.push(await checkFile(it, probe));
+  const files: FileCheck[] = [], notes: string[] = [], hashes: Record<string, string> = {};
+  const { hash } = await import('./safe'), { limitProblem } = await import('./limits');
+  for (const it of items) {
+    const f = await checkFile(it, probe);
+    if (f.mark !== 'none') {
+      const b = await it.read();
+      hashes[it.name] = await hash(b);
+      const over = await limitProblem(it, b);
+      if (over) { f.mark = 'none'; f.why = [over.replace(`${it.name}: `, '') + ': it will go to Review']; }
+    }
+    files.push(f);
+  }
   const counts = { full: 0, partial: 0, none: 0 } as Record<Mark, number>;
   for (const f of files) counts[f.mark]++;
 
@@ -73,12 +83,13 @@ export async function dryRun(flow: Flow, input: Item[], probe: Probe = {}, modul
     // a per-file PDF brick after everything was combined into one PDF: one bad file would fail the whole result
     if (combinedAt >= 0 && mode === 'each' && b.takes.includes('pdf') && before > 1 && ['ocr', 'compress'].includes(b.id))
       suggest({ text: `Run ${label} above Combine into, so one file it cannot handle goes to Review alone`, move: { from: i, to: combinedAt } });
-    if (b.gives) {
+    if (b.id === 'combine' && s.params.into === 'web' && s.params.shrink && kinds.includes('image')) notes.push('Pictures are shrunk to screen size for the web page; the originals are not changed (Combine into settings)');
+    if (b.gives && !(b.id === 'combine' && s.params.keep)) {
       const k = b.gives(s.params);
       for (const t of kinds) have.delete(t);
       if (mode === 'all') { have.set(k, (have.get(k) ?? 0) + 1); if (b.id === 'combine' && k === 'pdf') { combinedAt = i; before = n; } }
       else have.set(k, (have.get(k) ?? 0) + n);
     }
   });
-  return { files, bricks, suggestions, fixes, counts, willStop };
+  return { files, bricks, suggestions, fixes, counts, willStop, notes, hashes };
 }

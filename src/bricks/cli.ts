@@ -1,4 +1,4 @@
-// pdfbrick run FLOW.brickflow FOLDER|FILE … [-o FOLDER] [--dry-run] [--json] [--all-or-nothing] [--with MODULE.brickmodule]
+// pdfbrick run FLOW.brickflow FOLDER|FILE … [-o FOLDER] [--dry-run] [--json] [--all-or-nothing] [--retry] [--with MODULE.brickmodule]
 // A folder runs as a watched folder does: its files are taken into Processing, the results are written to -o (or
 // FOLDER\Results), and each original moves to Done or, with its reason, to Review. Files named one by one are only
 // read: their results go to -o (or beside them), all or none. Exit codes: 0 done, 1 something went to Review or the
@@ -7,7 +7,7 @@ import './builders';
 import { flowFromText, versionOf } from './flowfile';
 import { dryRun, type DryRun } from './dryrun';
 import { appProbe } from './probe';
-import { runFolder } from './folder';
+import { retryReview, runFolder } from './folder';
 import { runFlow } from './run';
 import { commit, hash, join } from './safe';
 import { appDisk } from './app-disk';
@@ -33,12 +33,13 @@ export function dryRunText(d: DryRun): string[] {
   lines.push('');
   for (const b of d.bricks) lines.push(`${b.index + 1}. ${b.label}: ${b.nothing ? `nothing to do${b.required ? ' (required: the run will stop)' : ''}` : `${b.takes} file${b.takes === 1 ? '' : 's'}`}`);
   for (const s of d.suggestions) lines.push(`suggestion: ${s}`);
+  for (const n of d.notes) lines.push(`note: ${n}`);
   if (d.willStop) lines.push(`will stop: ${d.willStop}`);
   return lines;
 }
 
 export async function runBricksCli(job: BricksJob, readWith: (i: number) => Promise<Uint8Array>, say: Say, warn: Say): Promise<number> {
-  const json = job.flags.includes('--json'), dry = job.flags.includes('--dry-run'), allOrNothing = job.flags.includes('--all-or-nothing');
+  const json = job.flags.includes('--json'), dry = job.flags.includes('--dry-run'), allOrNothing = job.flags.includes('--all-or-nothing'), retry = job.flags.includes('--retry');
   const report: Record<string, unknown> = {};
   let flow: Flow;
   const modules = new Map<string, Flow>();
@@ -62,6 +63,8 @@ export async function runBricksCli(job: BricksJob, readWith: (i: number) => Prom
   for (const dir of folders) {
     const out = job.out ?? join(d, dir, 'Results');
     await d.mkdir(out).catch(() => undefined);
+    // --retry: what is in Review goes back into the folder first, to be run again
+    if (retry && !dry) { const back = await retryReview(d, dir); if (back.length && !json) say(`back from Review: ${back.join(', ')}`); }
     if (dry) {
       const names = (await d.files(dir)).filter(n => !n.startsWith('.') && !n.startsWith('~$'));
       const items = names.map((n, i): Item => ({ id: `d${i}`, name: n, kind: kindOf(n), size: 0, read: () => d.read(join(d, dir, n)), sources: [{ file: n }], losses: [] }));

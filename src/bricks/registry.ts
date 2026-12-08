@@ -13,6 +13,9 @@ export interface BrickCtx {
   stop: { now: boolean };
   /** A new item id. */
   id(): string;
+  /** A brick working on many files at once sets one aside that it cannot use: it goes to Review with the reason, and
+   *  the brick carries on with the others (set by the runner for each run of a brick). */
+  reject?(it: Item, why: string): void;
 }
 
 export interface Brick {

@@ -19,6 +19,8 @@ export interface Item {
   sources: Source[];
   /** What was lost on the way, in plain words ("text boxes in report.docx"). */
   losses: string[];
+  /** A finished result kept aside: written out, but no later brick takes it (Combine into with "keep the files"). */
+  final?: boolean;
 }
 
 /** How well a file can be read: fully, best effort (with what is lost), or not at all. */

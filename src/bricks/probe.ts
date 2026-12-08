@@ -6,7 +6,15 @@ export const appProbe: Probe = {
   async losses(it, bytes) {
     if (!['word', 'sheet', 'slides'].includes(it.kind) || !/\.(docx|xlsx|xlsm|pptx)$/i.test(it.name)) return [];
     const { officeLosses } = await import('../office/losses');
-    return officeLosses(it.name, bytes);
+    const out = officeLosses(it.name, bytes);
+    // links to other workbooks cannot be worked out here: their last saved values are used
+    if (/\.xls[xm]$/i.test(it.name)) {
+      const { unzipSync } = await import('fflate');
+      let linked = false;
+      try { unzipSync(bytes, { filter: f => { if (/^xl\/externalLinks\//.test(f.name)) linked = true; return false; } }); } catch { /* officeLosses says it could not check */ }
+      if (linked) out.push('links to other workbooks (their last saved values are used)');
+    }
+    return out;
   },
   async pdf(bytes) {
     const { PDFDocument } = await import('pdf-lib');

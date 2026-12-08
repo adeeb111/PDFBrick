@@ -65,12 +65,33 @@ export async function sheetRows(name: string, bytes: Uint8Array): Promise<{ name
   });
 }
 
+export const SCREEN = 1920;
+/** A picture made at most SCREEN pixels on its long side, for a web page (a phone photo goes from megabytes to a few
+ *  hundred kilobytes). The original is never changed. Where the browser cannot redraw pictures (tests), it is kept. */
+export async function shrinkPicture(name: string, b: Uint8Array): Promise<{ name: string; bytes: Uint8Array; shrunk: boolean }> {
+  const { pictureSize } = await import('./limits');
+  const s = pictureSize(b);
+  if (!s || Math.max(s.w, s.h) <= SCREEN || typeof OffscreenCanvas === 'undefined' || typeof createImageBitmap === 'undefined') return { name, bytes: b, shrunk: false };
+  try {
+    const bmp = await createImageBitmap(new Blob([b as Uint8Array<ArrayBuffer>]), { imageOrientation: 'from-image' });
+    const k = SCREEN / Math.max(bmp.width, bmp.height), w = Math.round(bmp.width * k), h = Math.round(bmp.height * k);
+    const cv = new OffscreenCanvas(w, h), g = cv.getContext('2d')!;
+    g.drawImage(bmp, 0, 0, w, h); bmp.close();
+    const png = /\.png$/i.test(name); /* a PNG may be see-through: it stays a PNG */
+    const blob = await cv.convertToBlob(png ? { type: 'image/png' } : { type: 'image/jpeg', quality: 0.85 });
+    return { name: png ? name : name.replace(/\.[^.]+$/, '.jpg'), bytes: new Uint8Array(await blob.arrayBuffer()), shrunk: true };
+  } catch { return { name, bytes: b, shrunk: false }; }
+}
+
 /** A file's contents as HTML and tables. Needs the PDF renderer for PDFs and slides (desktop app and Studio). */
-export async function readSection(it: Item, c: BrickCtx): Promise<Section> {
+export async function readSection(it: Item, c: BrickCtx, o: { shrink?: boolean } = {}): Promise<Section> {
   const bytes = await it.read(), losses = [...it.losses], title = base(it.name);
   const { sanitizeHtml } = await import('../text/sanitize');
   switch (it.kind) {
-    case 'image': return { title, html: `<figure><img src="${dataUrl(it.name, bytes)}" alt="${esc(title)}"><figcaption>${esc(title)}</figcaption></figure>`, tables: [], source: it, losses };
+    case 'image': {
+      const pic = o.shrink ? await shrinkPicture(it.name, bytes) : { name: it.name, bytes, shrunk: false };
+      return { title, html: `<figure><img src="${dataUrl(pic.name, pic.bytes)}" alt="${esc(title)}"><figcaption>${esc(title)}</figcaption></figure>`, tables: [], source: it, losses };
+    }
     case 'word': {
       const { docxToHtml } = await import('../office/docx-io');
       const html = sanitizeHtml(docxToHtml(bytes).html, true);
@@ -96,7 +117,9 @@ export async function readSection(it: Item, c: BrickCtx): Promise<Section> {
       let pdf = bytes;
       if (it.kind === 'slides') pdf = (await (await import('../office/own-pdf')).toPdf(it.name, bytes)).bytes;
       const [{ extract }, { toMarkdown }, { markdownToHtml }] = await Promise.all([import('../rebuild/extract'), import('../rebuild/markdown'), import('../office/markdown')]);
-      const d = await extract(c.renderer, pdf, { pictures: true, pageImages: false });
+      let d: Awaited<ReturnType<typeof extract>>;
+      try { d = await extract(c.renderer, pdf, { pictures: true, pageImages: false }); }
+      catch (e) { throw new Error(/password|encrypt/i.test(String((e as Error)?.message)) ? 'needs a password: remove it in PDFBrick first' : 'the PDF is damaged, or not really a PDF'); }
       const tables = d.pages.flatMap(p => p.blocks.filter(b => b.kind === 'table').map(b => (b as { rows: string[][] }).rows));
       const md = toMarkdown(d);
       if (!md.replace(/[\s-]/g, '')) losses.push(`${it.name}: no text found (a scan? add Make searchable (OCR) above)`);
@@ -139,13 +162,26 @@ function made(c: BrickCtx, name: string, kind: Kind, bytes: Uint8Array, from: It
   return { id: c.id(), name, kind, size: bytes.length, read: async () => bytes, sources: from.flatMap(f => f.sources), losses };
 }
 
+/** Each file through `fn`; one that fails is set aside to Review (the rest go on), and when none is left the brick fails. */
+async function eachOrReject<T>(items: Item[], c: BrickCtx, fn: (it: Item) => Promise<T>): Promise<{ it: Item; v: T }[]> {
+  const ok: { it: Item; v: T }[] = [];
+  for (const it of items) {
+    try { ok.push({ it, v: await fn(it) }); }
+    catch (e) { const why = (e as Error)?.message ?? String(e); if (c.reject && items.length > 1) c.reject(it, `${it.name}: ${why}`); else throw e; }
+  }
+  if (!ok.length) throw new Error('none of the files could be read');
+  return ok;
+}
+
 async function combinePdf(items: Item[], p: Params, c: BrickCtx): Promise<{ bytes: Uint8Array; losses: string[] }> {
   const [{ PDFDocument }, { asPdf }] = await Promise.all([import('pdf-lib'), import('../workflow/inputs')]);
   const out = await PDFDocument.create(), marks: { title: string; page: number; level: number }[] = [], losses: string[] = [];
-  for (const it of items) {
+  const read = await eachOrReject(items, c, async it => {
     const pdf = await asPdf({ name: it.name, bytes: await it.read() });
     if (typeof pdf === 'string') throw new Error(pdf);
-    const src = await PDFDocument.load(pdf.bytes, { updateMetadata: false });
+    return PDFDocument.load(pdf.bytes, { updateMetadata: false });
+  });
+  for (const { it, v: src } of read) {
     marks.push({ title: base(it.name), page: out.getPageCount(), level: 0 });
     (await out.copyPages(src, src.getPageIndices())).forEach(pg => out.addPage(pg));
     losses.push(...it.losses);
@@ -170,7 +206,7 @@ async function combineSheet(items: Item[], c: BrickCtx, title: string): Promise<
     rows.forEach((r, i) => r.forEach((v, j) => { if (v !== '') s.cells.set(`${i},${j}`, v.startsWith('=') ? `'${v}` : v); }));
     book.push(s);
   };
-  for (const it of items) {
+  await eachOrReject(items, c, async it => {
     const bytes = await it.read();
     if (it.kind === 'sheet' && /\.(xlsx|xlsm)$/i.test(it.name)) {
       const own = io.readXlsx(bytes), map = new Map<string, string>();
@@ -181,10 +217,10 @@ async function combineSheet(items: Item[], c: BrickCtx, title: string): Promise<
       for (const s of await sheetRows(it.name, bytes)) fromRows(base(it.name), s.rows);
     } else {
       const sec = await readSection(it, c);
-      if (!sec.tables.length) { losses.push(`${it.name}: has no tables, so it is not in the workbook`); continue; }
+      if (!sec.tables.length) { losses.push(`${it.name}: has no tables, so it is not in the workbook`); return; }
       sec.tables.forEach((t, i) => fromRows(sec.tables.length > 1 ? `${base(it.name)} ${i + 1}` : base(it.name), t));
     }
-  }
+  });
   if (!book.length) throw new Error('none of the files has a table to put in a workbook');
   return { bytes: io.writeXlsx(book, title), losses };
 }
@@ -204,22 +240,26 @@ register({
 
 register({
   id: 'combine', label: 'Combine into', takes: READABLE, mode: 'all',
-  defaults: { into: 'web', name: 'Combined', order: 'name', marks: true },
+  defaults: { into: 'web', name: 'Combined', order: 'name', marks: true, shrink: true, keep: false },
   fields: p => [
     { k: 'select', id: 'into', label: 'Into', value: String(p.into), options: [['web', 'Web page (.html)'], ['pdf', 'PDF'], ['word', 'Word document (.docx)'], ['sheet', 'Workbook (.xlsx)']] },
     { k: 'text', id: 'name', label: 'File name', value: String(p.name) },
     { k: 'select', id: 'order', label: 'Order', value: String(p.order), options: [['name', 'By name'], ['kind', 'By kind of file'], ['as-is', 'As they are in the basket']] },
     { k: 'check', id: 'marks', label: 'A bookmark for each file (PDF)', value: !!p.marks },
+    { k: 'check', id: 'shrink', label: 'Shrink pictures to screen size (web page; the originals are not changed)', value: !!p.shrink },
+    { k: 'check', id: 'keep', label: 'Keep the files for the bricks below (to make more than one result)', value: !!p.keep },
   ],
   gives: p => TARGET_KIND[String(p.into)] ?? 'html',
   async run(items, p, c) {
     const list = [...items].sort(ORDER(p)), name = cleanName(p.name), into = String(p.into);
-    let bytes: Uint8Array, losses: string[] = [];
+    let bytes: Uint8Array, losses: string[] = [], used = list.length;
     if (into === 'pdf') ({ bytes, losses } = await combinePdf(list, p, c));
     else if (into === 'sheet') ({ bytes, losses } = await combineSheet(list, c, name));
     else {
       const sections: Section[] = [];
-      for (const it of list) { const s = await readSection(it, c); s.html = noRemote(s.html); sections.push(s); losses.push(...s.losses); }
+      const read = await eachOrReject(list, c, it => readSection(it, c, { shrink: into === 'web' && !!p.shrink }));
+      used = read.length;
+      for (const { v: s } of read) { s.html = noRemote(s.html); sections.push(s); losses.push(...s.losses); }
       grouped(sections);
       if (into === 'word') {
         const { htmlToDocx, picturesForWord } = await import('../office/docx-io');
@@ -227,8 +267,11 @@ register({
         bytes = htmlToDocx(await picturesForWord(html), { w: 595, h: 842, margin: 72 }, name);
       } else bytes = new TextEncoder().encode(webPage(name, sections));
     }
-    c.log(`Combined ${list.length} file${list.length === 1 ? '' : 's'} into ${name}.${EXT[into]}`);
-    return [made(c, `${name}.${EXT[into]}`, TARGET_KIND[into], bytes, list, [...new Set(losses)])];
+    c.log(`Combined ${used} file${used === 1 ? '' : 's'} into ${name}.${EXT[into]}`);
+    const out = made(c, `${name}.${EXT[into]}`, TARGET_KIND[into], bytes, list, [...new Set(losses)]);
+    // keep: the result is set aside (written, no later brick takes it) and the files go on, for another result
+    if (p.keep) return [{ ...out, final: true }, ...items];
+    return [out];
   },
 });
 

@@ -9422,5 +9422,33 @@
   "required": "obligatorio",
   "took {n}, basket {a} → {b}": "tomó {n}, cesta {a} → {b}",
   "{name} now uses the newest version.": "{name} usa ahora la versión más nueva.",
-  "— {name}: {folder} —": "— {name}: {folder} —"
+  "— {name}: {folder} —": "— {name}: {folder} —",
+  "Any files into one web page": "Cualquier archivo en una página web",
+  "Back from Review: {files}": "De vuelta de Review: {files}",
+  "Bulk: one PDF, watermarked, with a password": "En lote: un PDF, con marca de agua y contraseña",
+  "Contracts: a clean copy for legal": "Contratos: una copia limpia para el área legal",
+  "Fix the file, then run it again.|Fix the files, then run only these {n} again.": {
+    "one": "Corrige el archivo y vuelve a ejecutarlo.",
+    "many": "Corrige los archivos y vuelve a ejecutar solo estos {n}.",
+    "other": "Corrige los archivos y vuelve a ejecutar solo estos {n}."
+  },
+  "Incoming scans to archive": "Escaneos entrantes al archivo",
+  "Invoices: first pages, properties, smaller": "Facturas: primeras páginas, propiedades, más ligeras",
+  "Keep pages": "Conservar páginas",
+  "Keep pages {pages}": "Conservar las páginas {pages}",
+  "Pages (1-3, 5, last)": "Páginas (1-3, 5, last)",
+  "Put the files in Review back into the folder, to run them again": "Devolver los archivos de Review a la carpeta para ejecutarlos de nuevo",
+  "Retry Review": "Reintentar Review",
+  "Review is empty.": "Review está vacía.",
+  "Run them again": "Volver a ejecutarlos",
+  "They are in Review, each with its reason. Fix them, then:": "Están en Review, cada uno con su motivo. Corrígelos y luego:",
+  "and {n} more": "y {n} más",
+  "none of the pages “{pages}” is in this file ({n} pages)": "ninguna de las páginas «{pages}» está en este archivo ({n} páginas)",
+  "reads fully": "se lee completo",
+  "{name}: changed since the dry run; checked again: {result}": "{name}: cambió desde la prueba en seco; comprobado de nuevo: {result}",
+  "{n} file is back in the watched folder and runs again.|{n} files are back in the watched folder and run again.": {
+    "one": "{n} archivo ha vuelto a la carpeta vigilada y se ejecutará de nuevo.",
+    "many": "{n} archivos han vuelto a la carpeta vigilada y se ejecutarán de nuevo.",
+    "other": "{n} archivos han vuelto a la carpeta vigilada y se ejecutarán de nuevo."
+  }
 }

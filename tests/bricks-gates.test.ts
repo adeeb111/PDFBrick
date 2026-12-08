@@ -52,8 +52,10 @@ describe('release gates', () => {
       await fs.rm(IN, { recursive: true, force: true }); await fs.rm(OUT, { recursive: true, force: true }); await fs.mkdir(IN); await fs.mkdir(OUT);
       await put(3);
       await runFolder(nodeDisk({ failAfter: k }), { inDir: IN, outDir: OUT, flow: flow([{ brick: 'gate-copy', params: { copies: 2 } }]), ctx: ctx() }).catch(() => undefined);
-      // PDFBrick starts again later: the stopped run is finished or taken back, then whatever is left is run
+      // PDFBrick starts again later: the stopped run is finished or, once seen stopped twice a minute apart, taken
+      // back; then whatever is left is run
       await runFolder(nodeDisk(), { inDir: IN, outDir: OUT, flow: flow([{ brick: 'gate-copy', params: { copies: 2 } }]), ctx: ctx(), now: later });
+      await runFolder(nodeDisk(), { inDir: IN, outDir: OUT, flow: flow([{ brick: 'gate-copy', params: { copies: 2 } }]), ctx: ctx(), now: () => later() + 120_000 });
       expect(await ls(join(IN, 'Done')), `stopped after change ${k}`).toEqual(['f0.txt', 'f1.txt', 'f2.txt']);
       expect(await ls(OUT), `stopped after change ${k}`).toEqual(['f0.txt.1.out', 'f0.txt.out', 'f1.txt.1.out', 'f1.txt.out', 'f2.txt.1.out', 'f2.txt.out']);
       expect(await ls(IN)).toEqual(['Done']);
@@ -196,6 +198,25 @@ describe('release gates', () => {
       expect(html).toMatch(/default-src 'none'/);
       expect(html).toContain('href="https://ok.example"');
     } finally { vi.unstubAllGlobals(); }
+  });
+});
+
+describe('a run that was only asleep', () => {
+  it('is not taken from while it may still be working; a run taken from writes nothing', async () => {
+    await put(2);
+    const { takeBack } = await import('../src/bricks/folder');
+    await fs.mkdir(join(IN, 'Processing', 'run-asleep'), { recursive: true });
+    await fs.rename(join(IN, 'f0.txt'), join(IN, 'Processing', 'run-asleep', 'f0.txt'));
+    await fs.writeFile(join(IN, 'Processing', 'run-asleep', '.alive'), '1000');
+    const d = nodeDisk();
+    // the PC wakes: the run looks stale, but the first look only notes it
+    expect(await takeBack(d, IN, 10_000_000, 120_000)).toEqual([]);
+    // it beats again (it was only asleep): the note no longer counts
+    await fs.writeFile(join(IN, 'Processing', 'run-asleep', '.alive'), '10000000');
+    expect(await takeBack(d, IN, 10_060_000, 120_000)).toEqual([]);
+    // it really stopped: stale on two looks a minute apart, then taken back
+    expect(await takeBack(d, IN, 10_200_000, 120_000)).toEqual([]);
+    expect(await takeBack(d, IN, 10_270_000, 120_000)).toEqual(['f0.txt']);
   });
 });
 
