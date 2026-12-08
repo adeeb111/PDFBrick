@@ -133,7 +133,9 @@ export async function showFiles(el: HTMLElement, back: () => void, opts: { cat?:
   el.innerHTML = `<div class="start yfwrap"><div class="yfpage"></div></div>`;
   const page = el.querySelector<HTMLElement>('.yfpage')!;
   const { onIndexChange } = await import('../search/folders');
-  const off = onIndexChange(() => { if (page.isConnected) void draw(page); else off(); });
+  /* (while files are still being read, the page is drawn again only when nobody is in the middle of something on it) */
+  const inUse = () => { if (page.querySelector('.yfmenu') || document.querySelector('.yfprevbody') || page.querySelector('input:focus, select:focus, textarea:focus')) return true; for (let p: HTMLElement | null = page; p; p = p.parentElement) if (p.scrollTop > 0) return true; return false; };
+  const off = onIndexChange(reading => { if (!page.isConnected) off(); else if (!reading || !inUse()) void draw(page); });
   page.addEventListener('click', e => void onClick(e, page, () => { off(); back(); }));
   let timer = 0;
   page.addEventListener('change', async e => {

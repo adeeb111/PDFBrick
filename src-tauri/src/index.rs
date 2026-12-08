@@ -108,9 +108,29 @@ pub async fn trash_search_file(app: AppHandle, path: String) -> Result<(), Strin
         if !real.is_file() || !ext_ok(&real) {
             return Err("Only the files Your files lists can be deleted here.".into());
         }
+        if !has_bin(&real) {
+            return Err("This drive has no Recycle Bin, so the file was not deleted. Delete it in File Explorer if you are sure.".into());
+        }
         trash::delete(&real).map_err(|e| format!("The file could not be moved to the Recycle Bin (is it open?): {e}"))
     }).await
 }
+
+/// Whether a file deleted here goes to a Recycle Bin. Windows has one on the PC's own drives only: on a USB stick, a memory
+/// card or a network folder, "move to the Recycle Bin" deletes for good.
+#[cfg(windows)]
+fn has_bin(real: &Path) -> bool {
+    use std::path::{Component, Prefix};
+    use windows::Win32::Storage::FileSystem::GetDriveTypeW;
+    let letter = match real.components().next() {
+        Some(Component::Prefix(p)) => match p.kind() { Prefix::Disk(d) | Prefix::VerbatimDisk(d) => d, _ => return false },
+        _ => return false,
+    };
+    let root: Vec<u16> = format!("{}:\\", letter as char).encode_utf16().chain([0]).collect();
+    const FIXED: u32 = 3;
+    unsafe { GetDriveTypeW(windows::core::PCWSTR(root.as_ptr())) == FIXED }
+}
+#[cfg(not(windows))]
+fn has_bin(_real: &Path) -> bool { true }
 
 #[tauri::command]
 pub fn remove_search_folder(app: AppHandle, path: String) -> Result<(), String> {
@@ -158,6 +178,8 @@ fn walk(dir: &Path, depth: usize, out: &mut Vec<Found>) {
 pub async fn list_search_files(app: AppHandle, folder: String) -> Result<Vec<Found>, String> {
     crate::files::off_thread(move || {
         let root = allowed(&app, Path::new(&folder)).ok_or("That folder is not in your search folders.")?;
+        /* (a folder that cannot be read is not an empty one: the index keeps what it knows of it) */
+        std::fs::read_dir(&root).map_err(|e| e.to_string())?;
         let mut out = Vec::new();
         walk(&root, 0, &mut out);
         Ok(out)
@@ -183,6 +205,14 @@ pub async fn read_search_file(app: AppHandle, path: String) -> Result<Response, 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn only_the_pcs_own_drives_have_a_bin() {
+        assert!(has_bin(&std::env::temp_dir().canonicalize().unwrap()));
+        assert!(!has_bin(Path::new(r"\\?\UNC\server\share\a.txt")));
+        assert!(!has_bin(Path::new(r"\\server\share\a.txt")));
+    }
 
     #[test]
     fn walks_supported_files_and_skips_hidden_ones() {

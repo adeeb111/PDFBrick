@@ -72,10 +72,11 @@ async function ocrUnits(bytes: Uint8Array, stop: () => boolean, status: (s: stri
   } catch { return []; }
 }
 const NAMED_ONLY = /\.(png|jpe?g|webp|epub)$/i;
-let changeListeners: (() => void)[] = [];
-/** Called after the index changes (an update, a folder added or removed): Your files draws again. */
-export const onIndexChange = (f: () => void) => { changeListeners.push(f); return () => { changeListeners = changeListeners.filter(x => x !== f); }; };
-const indexChanged = () => changeListeners.forEach(f => { try { f(); } catch { /* one listener never stops the others */ } });
+let changeListeners: ((reading: boolean) => void)[] = [];
+/** Called after the index changes (an update, a folder added or removed) and, with `reading`, now and then while a long
+ *  update goes on: Your files draws again. */
+export const onIndexChange = (f: (reading: boolean) => void) => { changeListeners.push(f); return () => { changeListeners = changeListeners.filter(x => x !== f); }; };
+const indexChanged = (reading = false) => changeListeners.forEach(f => { try { f(reading); } catch { /* one listener never stops the others */ } });
 
 /** Every file in the index (folders removed this session left out). */
 export async function indexed(): Promise<Entry[]> { return (await all()).filter(e => !removedFolders.has(e.folder)); }
@@ -126,26 +127,47 @@ async function pdfUnits(path: string, bytes: Uint8Array, stop: () => boolean = (
   } finally { await renderer.close(id); }
 }
 
+/** Reads files a few ahead, since most of a small file's time is spent waiting (the virus scanner looks at each): at most
+ *  eight at once, and only small ones, so little is held in memory. */
+export function readAhead<F extends { path: string; size: number }>(files: F[], read: (f: F) => Promise<Uint8Array>, ahead = 8, small = 2_000_000) {
+  const under = new Map<string, Promise<Uint8Array>>();
+  let next = 0;
+  return (f: F, i: number): Promise<Uint8Array> => {
+    next = Math.max(next, i + 1);
+    const mine = under.get(f.path) ?? read(f); under.delete(f.path);
+    for (; next < files.length && under.size < ahead - 1; next++) {
+      const g = files[next]; if (g.size > small) continue;
+      const p = read(g); p.catch(() => { /* said when its turn comes */ }); under.set(g.path, p);
+    }
+    return mine;
+  };
+}
+
 /** Brings the index up to date. Unchanged files are skipped, so later updates are quick. */
 async function update(status: (s: string) => void, stop: () => boolean, full = false) {
   const folders = await invoke<string[]>('search_folders');
   const have = new Map((await all()).map(e => [e.path, e]));
-  let done = 0, read = 0;
+  let read = 0, shown = performance.now(), wait = 2500;
+  const away: string[] = [];
   for (const folder of folders) {
-    const files = await invoke<Found[]>('list_search_files', { folder }).catch(() => [] as Found[]);
+    /* a folder that cannot be reached now (a drive not plugged in, a network away) keeps what is known of it */
+    const files = await invoke<Found[]>('list_search_files', { folder }).catch(() => null);
+    if (!files) { away.push(baseName(folder)); continue; }
     const seen = new Set(files.map(f => f.path));
     for (const e of have.values()) if (e.folder === folder && !seen.has(e.path)) await drop(e.path);
-    for (const f of files) {
+    // times are to the millisecond; Read all again also catches an edit that kept the size and the time
+    const same = (f: Found) => { const o = have.get(f.path); return !full && !!o && o.modified === f.modified && o.size === f.size; };
+    /* pictures and eBooks are listed by name (Your files sorts them); their contents are not read for words */
+    const isNamed = (f: Found) => NAMED_ONLY.test(f.path);
+    const todo = files.filter(f => !same(f)), bytesOf = readAhead(todo, async f => (isNamed(f) ? new Uint8Array() : new Uint8Array(await invoke<ArrayBuffer>('read_search_file', { path: f.path }))));
+    let done = files.length - todo.length;
+    for (const [i, f] of todo.entries()) {
       if (stop()) return;
       if (removedFolders.has(folder)) break;
       done++;
       const old = have.get(f.path);
-      // times are to the millisecond; Read all again also catches an edit that kept the size and the time
-      if (!full && old && old.modified === f.modified && old.size === f.size) continue;
       try {
-        /* pictures and eBooks are listed by name (Your files sorts them); their contents are not read for words */
-        const named = NAMED_ONLY.test(f.path);
-        const buf = named ? new Uint8Array() : new Uint8Array(await invoke<ArrayBuffer>('read_search_file', { path: f.path }));
+        const named = isNamed(f), buf = await bytesOf(f, i);
         const units = named ? [] : /\.pdf$/i.test(f.path) ? await pdfUnits(f.path, buf, stop, status) : textUnits(f.path, buf);
         if (removedFolders.has(folder)) break;
         /* a scanned PDF (no words on its first pages) is read from its pictures when Read scanned pages is on */
@@ -158,10 +180,13 @@ async function update(status: (s: string) => void, stop: () => boolean, full = f
         read++;
       } catch (e) { if (e instanceof Stopped) return; /* damaged or locked file: skipped, tried again next time */ }
       if (done % 5 === 0) status(t('Reading files… {done} of {n} in {folder}', { done, n: files.length, folder: baseName(folder) }));
+      /* what is read so far is shown now and then, less often as it grows */
+      if (performance.now() - shown > wait) { indexChanged(true); shown = performance.now(); wait = Math.min(20_000, wait * 2); }
     }
   }
   for (const e of have.values()) if (!folders.includes(e.folder)) await drop(e.path);
   try { localStorage.setItem(META, String(Date.now())); } catch { /* not fatal */ }
+  if (away.length) { status(t('Not reached now: {names}. What was read from there before is kept.', { names: away.join(', ') })); return; }
   status(read ? tn(read, '{n} new or changed file read. Index up to date.', '{n} new or changed files read. Index up to date.') : t('Index up to date.'));
 }
 
