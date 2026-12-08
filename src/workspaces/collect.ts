@@ -99,7 +99,7 @@ export async function gridsOf(book: import('../office/sheet-io').Sheet[]): Promi
       const k = io.key(r, c), raw = sh.cells.get(k);
       if (raw === undefined) return '';
       const fmt = sh.styles.get(k)?.fmt;
-      if (!raw.startsWith('=') && (!fmt || fmt === 'general' || fmt === 'text' || fmt === 'number')) return raw;
+      if (!raw.startsWith('=') && (!fmt || fmt === 'general' || fmt === 'text' || fmt === 'number')) return raw.replace(/^'/, '');
       return show(calc.value(sh.name, r, c), cellFmt(raw, fmt));
     };
     for (let r = 0; r < Math.min(rows, 5000); r++) grid.push(Array.from({ length: Math.min(cols, 60) }, (_, c) => cell(r, c)));

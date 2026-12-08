@@ -37,7 +37,6 @@ const could = (s: BrickStep, it: Like) => { const b = brick(s.brick); return !it
 /** The files a brick takes from the basket. */
 export const takes = <T extends Like>(s: BrickStep, items: T[]): T[] => { const ok = items.filter(it => could(s, it)); return s.first ? ok.slice(0, s.first) : ok; };
 
-export const modeOf = (s: BrickStep) => { const m = brick(s.brick)?.mode; return s.mode ?? (m === 'all' ? 'all' : 'each'); };
 /** A brick's name, with the folded brick it is in. */
 export const brickLabel = (s: BrickStep, from?: string) => { const b = brick(s.brick), l = b ? t(b.label) : s.brick; return from ? t('{brick} (in {folded})', { brick: l, folded: from }) : l; };
 /** The files an item was made from. */
@@ -84,7 +83,7 @@ export async function runFlow(flow: Flow, input: Item[], ctx: BrickCtx, modules:
         notes.push(t('{brick}: nothing to do', { brick: label }));
         continue;
       }
-      const groups = modeOf(s) === 'each' ? took.map(x => [x]) : [took];
+      const groups = b.mode === 'each' ? took.map(x => [x]) : [took];
       rest = [...took];
       for (const g of groups) {
         check();

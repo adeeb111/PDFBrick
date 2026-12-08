@@ -63,7 +63,7 @@ async function linesFor(ext: string, name: string, b: Uint8Array, short: (s: str
     const { readXlsx, unkey } = await import('../office/sheet-io');
     const { colName } = await import('../office/formula');
     return readXlsx(b).flatMap(s => [...s.cells].filter(([, v]) => v !== '')
-      .map(([k, v]) => { const [r, c] = unkey(k); return { r, c, line: `${s.name}!${colName(c)}${r + 1} = ${short(v)}` }; })
+      .map(([k, v]) => { const [r, c] = unkey(k); return { r, c, line: `${s.name}!${colName(c)}${r + 1} = ${short(v.replace(/^'/, ''))}` }; })
       .sort((x, y) => x.r - y.r || x.c - y.c).map(x => x.line));
   }
   if (ext === 'vsdx') {

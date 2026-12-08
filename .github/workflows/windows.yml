@@ -46,6 +46,8 @@ jobs:
       - run: npm run typecheck
       # a // note after code swallows whatever is added to that line later: such notes stop the build
       - run: npm run check:comments
+      # release gate 8 opens PDFBrick's workbooks in another spreadsheet program
+      - run: python -m pip install --disable-pip-version-check --quiet openpyxl==3.1.5
       - run: npm test
       # the Rust side's own tests (MCP, AI, files, command line): compiling alone does not show they pass
       - run: cargo test --manifest-path src-tauri/Cargo.toml

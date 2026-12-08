@@ -4,7 +4,7 @@
 import { READABLE, byName } from './kinds';
 import { expand } from './flowfile';
 import { brick } from './registry';
-import { brickLabel, modeOf, takes } from './run';
+import { brickLabel, takes } from './run';
 import { limitProblem } from './limits';
 import { hash } from './safe';
 import { plainWhy } from '../workflow/steps';
@@ -89,7 +89,7 @@ export async function dryRun(flow: Flow, input: Item[], probe: Probe = {}, modul
       if (b.takes.length === 1 && b.takes[0] === 'pdf' && basket.some(x => !x.final && x.kind !== 'pdf' && x.kind !== 'other') && !fixes.some(f => f.insert)) suggest({ text: t('{brick} works on PDFs and finds none here: add Make PDFs above it', { brick: label }), insert: { at: i, brick: 'topdf' } });
       return;
     }
-    const all = modeOf(s) === 'all', kind = b.gives?.(s.params);
+    const all = b.mode === 'all', kind = b.gives?.(s.params);
     // a per-file brick after everything was combined into one PDF: one bad file would fail the whole result
     if (combinedAt >= 0 && !all && PER_FILE.includes(b.id)) suggest({ text: t('Run {brick} above Combine into, so one file it cannot handle goes to Review alone', { brick: label }), move: { from: i, to: combinedAt } });
     if (b.id === 'combine' && s.params.into === 'web' && s.params.shrink && took.some(x => x.kind === 'image')) notes.push(t('Pictures are shrunk to screen size for the web page; the originals are not changed (Combine into settings)'));

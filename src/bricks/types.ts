@@ -34,8 +34,6 @@ export interface BrickStep {
   only?: Kind[];
   /** At most this many items, after the fixed order (first N files). */
   first?: number;
-  /** Per file or once on the whole basket, for bricks that can do both. */
-  mode?: 'each' | 'all';
   /** Stop the run if this brick finds nothing to work on. */
   required?: boolean;
   /** Stop the run if this brick fails (validation bricks). */

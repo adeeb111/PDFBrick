@@ -401,6 +401,8 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
       // text that starts with = is kept as text the same way; a formula in a cell formatted as Text still works out,
       // as it does in Excel
       if (!f && val.startsWith('=') && t !== 'e') st.fmt = 'text';
+      /* text whose own first sign is an apostrophe ('tis): one more in front, which is the one not shown or saved */
+      if (!f && (t === 's' || t === 'inlineStr' || t === 'str') && val.startsWith("'")) val = `'${val}`;
       if (f && st.fmt === 'text') delete st.fmt;
       if (!f && shift1904 && st.fmt === 'date' && typeof literal(val) === 'number') val = String(Number(val) + shift1904);
       if (val !== '') s.cells.set(k, val);

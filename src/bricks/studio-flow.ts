@@ -14,7 +14,7 @@ export function studioFlow(w: Workflow): Flow {
     // Merge (1.0's) is Combine into PDF
     if (s.step === 'merge') return { brick: 'combine', params: { into: 'pdf', name: mergeName(s.params), order: 'as-is', marks: !!s.params.marks } };
     const out: Step = { brick: s.step, params: { ...s.params } };
-    for (const k of ['only', 'first', 'mode', 'required', 'mustPass'] as const) if (s[k] !== undefined) (out as unknown as Record<string, unknown>)[k] = s[k];
+    for (const k of ['only', 'first', 'required', 'mustPass'] as const) if (s[k] !== undefined) (out as unknown as Record<string, unknown>)[k] = s[k];
     return out;
   });
   steps.forEach((s, i) => { if ('module' in s) return; const b = brick(s.brick); if (b) s.params = checkParams(b, s.params, t('brick {n}', { n: i + 1 }), true); });
@@ -24,7 +24,7 @@ export function studioFlow(w: Workflow): Flow {
 /** A .brickflow file read back as a workflow for Studio (checked: flowfile.ts refuses anything it does not know). */
 export function workflowFrom(text: string, id: string): Workflow {
   const f = flowFromText(text);
-  return { id, name: f.name, steps: f.steps.map(s => ('module' in s ? { step: 'module', params: {}, module: s.module, version: s.version } : { step: s.brick, params: s.params, only: s.only, first: s.first, mode: s.mode, required: s.required, mustPass: s.mustPass })) };
+  return { id, name: f.name, steps: f.steps.map(s => ('module' in s ? { step: 'module', params: {}, module: s.module, version: s.version } : { step: s.brick, params: s.params, only: s.only, first: s.first, required: s.required, mustPass: s.mustPass })) };
 }
 
 const KEY = 'pdfbrick.bricks.modules';

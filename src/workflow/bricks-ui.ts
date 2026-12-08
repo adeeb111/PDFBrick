@@ -44,7 +44,6 @@ export function stepChips(s: WorkStep, missing: boolean): string {
   if (missing) c.push(t('not on this computer: remove it, or open its .brickmodule file'));
   if (s.only?.length) c.push(t('only {kinds}', { kinds: s.only.map(kindName).join(', ') }));
   if (s.first) c.push(t('first {n}', { n: s.first }));
-  if (s.mode === 'all') c.push(t('once on all files'));
   if (s.required) c.push(t('required'));
   if (s.mustPass) c.push(t('must pass'));
   return c.length ? `<span class="bchips">${c.map(x => `<span>${esc(x)}</span>`).join('')}</span>` : '';
@@ -56,7 +55,6 @@ export function extraFields(s: WorkStep): Field[] {
   /* several kinds (from a flow file) are one more choice, so saving the settings keeps them */
   if (kinds.length > 1) f.push({ k: 'select', id: '_only', label: t('Works on'), value: s.only?.join(',') ?? '', options: [['', t('Every file it can')], ...(s.only && s.only.length > 1 ? [only(s.only)] : []), ...kinds.map(k => only([k]))] });
   f.push({ k: 'number', id: '_first', label: t('At most this many files (0 = all)'), value: s.first ?? 0, min: 0, max: 100000, step: 1 });
-  if (b?.mode === 'both') f.push({ k: 'select', id: '_mode', label: t('Runs'), value: s.mode ?? 'each', options: [['each', t('On each file')], ['all', t('Once on all files')]] });
   f.push({ k: 'check', id: '_required', label: t('Required: stop the run if it finds nothing to work on'), value: !!s.required });
   f.push({ k: 'check', id: '_mustPass', label: t('Must pass: stop the run if it fails'), value: !!s.mustPass });
   return f;
@@ -70,7 +68,6 @@ export function applyFields(s: WorkStep, v: Record<string, unknown>): void {
   const only = String(v._only ?? '').split(',').filter((k): k is Kind => KINDS.includes(k as Kind));
   s.only = only.length ? only : undefined;
   s.first = Number(v._first) > 0 ? Math.floor(Number(v._first)) : undefined;
-  s.mode = v._mode === 'all' ? 'all' : v._mode === 'each' ? 'each' : undefined;
   s.required = v._required ? true : undefined;
   s.mustPass = v._mustPass ? true : undefined;
 }

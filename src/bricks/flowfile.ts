@@ -11,7 +11,7 @@ export const MAX_STEPS = 100, MAX_DEPTH = 4, MAX_EXPANDED = 300;
 export const EXT = { flow: '.brickflow', module: '.brickmodule' } as const;
 
 const TOP = new Set(['pdfbrick', 'schema', 'name', 'steps']);
-const STEP = new Set(['brick', 'params', 'only', 'first', 'mode', 'required', 'mustPass']);
+const STEP = new Set(['brick', 'params', 'only', 'first', 'required', 'mustPass']);
 const MOD = new Set(['module', 'version']);
 
 function onlyKeys(o: object, allowed: Set<string>, where: string) {
@@ -60,10 +60,6 @@ export function flowFromText(text: string): Flow {
     if (st.first !== undefined) {
       if (typeof st.first !== 'number' || !Number.isInteger(st.first) || st.first < 1 || st.first > 100_000) throw new Error(t('{where}: "first" is a whole number of files', { where }));
       out.first = st.first;
-    }
-    if (st.mode !== undefined) {
-      if (b.mode !== 'both' || (st.mode !== 'each' && st.mode !== 'all')) throw new Error(t('{where}: {brick} cannot switch between each file and all files', { where, brick: t(b.label) }));
-      out.mode = st.mode;
     }
     for (const k of ['required', 'mustPass'] as const) if (st[k] !== undefined) {
       if (typeof st[k] !== 'boolean') throw new Error(t('{where}: {setting} is true or false', { where, setting: k }));
