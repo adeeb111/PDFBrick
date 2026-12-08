@@ -11110,5 +11110,14 @@
     "few": "عادت {n} ملفات إلى المجلد المراقب وستعمل مجددًا.",
     "many": "عادت {n} ملفات إلى المجلد المراقب وستعمل مجددًا.",
     "other": "عادت {n} ملفات إلى المجلد المراقب وستعمل مجددًا."
-  }
+  },
+  "Changed since it was signed": "تغيّر منذ توقيعه",
+  "Changes after signing: yes. Whether they are only of the kind this signer allowed is not checked: compare with the signed version": "تغييرات بعد التوقيع: نعم. لا يُفحص ما إذا كانت من النوع الذي سمح به هذا الموقّع فقط: قارن بالنسخة الموقّعة",
+  "Pattern: it cannot be read, or uses something PDFBrick does not check (like \\1 or (?=…)).": "النمط: تتعذر قراءته، أو يستخدم شيئًا لا يفحصه PDFBrick (مثل \\1 أو (?=…)).",
+  "The certificate in this file does not belong to its private key, so it cannot sign": "الشهادة في هذا الملف لا تخص مفتاحه الخاص، لذا لا يمكن التوقيع بها",
+  "The file is too large to be a form’s answers (over 50 MB).": "الملف أكبر من أن يكون إجابات نموذج (أكثر من 50 ميغابايت).",
+  "The result is not a number that can be written.": "النتيجة ليست رقمًا يمكن كتابته.",
+  "This document was certified with no changes allowed after it, so adding a signature would break that. Ask its author for a version that can be signed": "صُدّق هذا المستند مع عدم السماح بأي تغيير بعده، لذا فإن إضافة توقيع ستُبطل ذلك. اطلب من مؤلفه نسخة يمكن توقيعها",
+  "Print Studio is opening…": "يجري فتح استوديو الطباعة…",
+  "The screenshot could not be taken: {reason}": "تعذر التقاط لقطة الشاشة: {reason}"
 }

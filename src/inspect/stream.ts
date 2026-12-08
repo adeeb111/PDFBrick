@@ -18,6 +18,16 @@ function predicted(o: PDFRawStream): boolean {
   return n instanceof PDFNumber && n.asNumber() > 1;
 }
 
+/** A stream's whole content, for an engine that must read all of it: a Flate stream that would unpack past `cap` throws
+ *  instead of filling the memory. (A chain of filters is unpacked as it is.) */
+export function decodeWhole(o: PDFRawStream, cap = 512 << 20): Uint8Array {
+  const f = filtersOf(o);
+  if (f.length !== 1 || f[0] !== '/FlateDecode') return decodePDFRawStream(o).decode();
+  /* (Flate grows at most 1,032 times: a small stream needs no counting first) */
+  if (o.contents.length * 1032 > cap && decodeCapped(o, cap, true).cut) throw new Error(t('too large to unpack here'));
+  return decodePDFRawStream(o).decode();
+}
+
 /** A stream's content, at most `cap` bytes, and whether it was cut there. Flate by itself is unpacked a slice at a time
  *  and stopped at the cap; other filters only for a stream small enough that its worst case stays small (else it
  *  throws, as a stream that cannot be read does). `asPacked` takes Flate's output as it is, before a predictor (for

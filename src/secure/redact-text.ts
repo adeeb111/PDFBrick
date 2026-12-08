@@ -4,6 +4,7 @@
 // (/ActualText, which Chrome writes around each Bangla or Hindi cluster) are emptied with it. Every other byte of the
 // page stays as it was: its other words, their order, their fonts and their marks for reading. A page drawn in a way
 // this cannot follow (a font whose glyph widths are not given, text in a form drawn by the page) is left to PDFium.
+import { inlineImageEnd } from '../core/inline-image';
 import { PDFDocument, PDFName, PDFArray, PDFDict, PDFRef, PDFStream, PDFRawStream, PDFString, decodePDFRawStream, type PDFPage } from 'pdf-lib';
 import { fontInfo, type FontInfo } from '../text/glyph-map';
 
@@ -76,7 +77,7 @@ function* tokens(s: string): Generator<Tok> {
     let j = i; while (j < n && !/[\s/[\]<>(){}%]/.test(s[j])) j++;
     const w = s.slice(i, j); i = j;
     if (/^[+-]?(\d+\.?\d*|\.\d+)$/.test(w)) { yield { t: 'num', v: parseFloat(w), a, b: j }; continue; }
-    if (w === 'ID') { const m = /\sEI(?=[\s%/[\]<>(){}]|$)/g; m.lastIndex = i; const f = m.exec(s); i = f ? f.index + 3 : n; continue; }
+    if (w === 'BI') { i = inlineImageEnd(s, i); continue; }
     yield { t: 'op', v: w, a, b: j };
   }
 }

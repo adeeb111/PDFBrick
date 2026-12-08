@@ -1,12 +1,13 @@
 // Verified redaction. Marked text is removed from the page content (redact-text.ts, else PDFium), pictures under
 // the marks are blacked out in their pixels, a black box is drawn, and then the result is read
 // back to prove nothing under the marks can still be found or copied.
-import { PDFDocument, PDFName, PDFRawStream, PDFNumber, PDFArray, PDFDict, PDFRef, rgb, decodePDFRawStream, type PDFPage } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFRawStream, PDFNumber, PDFArray, PDFDict, PDFRef, rgb, type PDFPage } from 'pdf-lib';
 import type { Renderer, Engine } from '../engine/pdfium';
 import type { PdfDocumentObject } from '@embedpdf/models';
 import { scanPage } from '../core/content';
 import { displayMatrix } from '../draw/pdf';
 import { collectGarbage } from '../core/gc';
+import { decodeWhole } from '../inspect/stream';
 import { blankElsewhere, inAttached, leftElsewhere, type Wanted } from './find-elsewhere';
 import { t, tn } from '../i18n/i18n';
 
@@ -146,44 +147,118 @@ async function textUnder(r: Renderer, bytes: Uint8Array, marks: Marks) {
   });
 }
 
-/** Blacks out the marked part of a picture in its own pixels. Returns the new picture, or null if the picture's
- *  format can't be edited. */
-async function blackOutImage(doc: PDFDocument, ref: PDFRef, imgBox: Box, marks: Box[]): Promise<PDFRawStream | null> {
+/** A JPEG's own size, and the file without its camera notes (EXIF): a browser turns a photo as they say, a PDF reader
+ *  does not, and the marks would land on another part of it. Null when it is not a JPEG that can be read. */
+export function plainJpeg(b: Uint8Array): { w: number; h: number; bytes: Uint8Array } | null {
+  if (b[0] !== 0xff || b[1] !== 0xd8) return null;
+  const keep: Uint8Array[] = [b.subarray(0, 2)];
+  for (let i = 2; i + 9 < b.length;) {
+    if (b[i] !== 0xff) return null;
+    const k = b[i + 1];
+    if (k === 0xff) { i++; continue; }
+    const len = (b[i + 2] << 8) | b[i + 3];
+    if (len < 2) return null;
+    if (k >= 0xc0 && k <= 0xcf && k !== 0xc4 && k !== 0xc8 && k !== 0xcc) {
+      const h = (b[i + 5] << 8) | b[i + 6], w = (b[i + 7] << 8) | b[i + 8], size = keep.reduce((n, p) => n + p.length, 0), out = new Uint8Array(size + b.length - i);
+      let at = 0; for (const p of keep) { out.set(p, at); at += p.length; }
+      out.set(b.subarray(i), at);
+      return { w, h, bytes: out };
+    }
+    if (k !== 0xe1) keep.push(b.subarray(i, i + 2 + len));
+    i += 2 + len;
+  }
+  return null;
+}
+
+/** A mark (a box on the page as shown) as the four corners it has in a picture's own pixels; null when the picture is
+ *  placed with no area. `m` is the picture's placement: its unit square to the page as shown. */
+export function markInPicture(m: M, b: Box, W: number, H: number): { x: number; y: number }[] | null {
+  const det = m[0] * m[3] - m[1] * m[2];
+  if (!Number.isFinite(det) || Math.abs(det) < 1e-9) return null;
+  const back = inv(m);
+  /* (a picture's rows go down from the top of its square) */
+  return [[b.x, b.y], [b.x + b.w, b.y], [b.x + b.w, b.y + b.h], [b.x, b.y + b.h]].map(([x, y]) => { const u = apply(back, x, y); return { x: u.x * W, y: (1 - u.y) * H }; });
+}
+
+/** Pictures past this many pixels are not unpacked (about 400 MB in memory). */
+const MAX_PIXELS = 100_000_000, BAND = 512;
+
+/** Blacks out the marked part of a picture in its own pixels, however the picture is turned on the page (`m`: its unit
+ *  square to the page as shown). Returns the new picture, or null when it cannot be edited or is not fully understood
+ *  (a kind not read here, a damaged description): the page is then made a picture instead. */
+async function blackOutImage(doc: PDFDocument, ref: PDFRef, m: M, marks: Box[]): Promise<PDFRawStream | null> {
   const obj = doc.context.lookup(ref);
   if (!(obj instanceof PDFRawStream)) return null;
-  const d = obj.dict, W = (d.get(PDFName.of('Width')) as PDFNumber).asNumber(), H = (d.get(PDFName.of('Height')) as PDFNumber).asNumber();
-  const f = d.get(PDFName.of('Filter')), filter = (f instanceof PDFArray ? (f.size() === 1 ? f.get(0) : undefined) : f)?.toString();
-  let cs = d.get(PDFName.of('ColorSpace')); if (cs instanceof PDFRef) cs = doc.context.lookup(cs);
-  const comps = cs?.toString() === '/DeviceGray' ? 1 : cs?.toString() === '/DeviceRGB' ? 3 : cs instanceof PDFArray && cs.get(0)?.toString() === '/ICCBased' ? ((doc.context.lookup(cs.get(1)) as PDFRawStream).dict.get(PDFName.of('N')) as PDFNumber)?.asNumber() : 0;
-  let bmp: ImageBitmap;
+  const d = obj.dict, n = (k: string) => { const v = d.lookup(PDFName.of(k)); return v instanceof PDFNumber ? v.asNumber() : 0; };
+  const W = n('Width'), H = n('Height');
+  if (!(W > 0 && H > 0 && Number.isInteger(W) && Number.isInteger(H) && W * H <= MAX_PIXELS)) return null;
+  /* (colours turned round by a decode list, and pictures that are only a stencil, are left to the page's own drawing) */
+  if (d.lookup(PDFName.of('Decode')) || d.lookup(PDFName.of('ImageMask'))?.toString() === 'true') return null;
+  const at = marks.map(b => markInPicture(m, b, W, H));
+  if (at.some(x => !x)) return null;
+  const g = new OffscreenCanvas(W, H).getContext('2d');
+  if (!g) return null;
   try {
-    if (filter === '/DCTDecode' && (comps === 1 || comps === 3)) bmp = await createImageBitmap(new Blob([obj.contents.slice().buffer as ArrayBuffer], { type: 'image/jpeg' }));
-    else if ((filter === '/FlateDecode' || filter === undefined) && (comps === 1 || comps === 3) && (d.get(PDFName.of('BitsPerComponent')) as PDFNumber)?.asNumber() === 8) {
-      /* (a size the picture's data does not have, or past what can be held: not a picture that can be edited) */
-      if (!(W > 0 && H > 0 && W * H <= 100_000_000)) return null;
-      const raw = decodePDFRawStream(obj).decode();
+    const f = d.lookup(PDFName.of('Filter')), filter = (f instanceof PDFArray ? (f.size() === 1 ? f.lookup(0) : undefined) : f)?.toString();
+    if (f instanceof PDFArray && f.size() > 1) return null;
+    const cs = d.lookup(PDFName.of('ColorSpace')), icc = cs instanceof PDFArray && cs.lookup(0)?.toString() === '/ICCBased' ? cs.lookup(1) : undefined;
+    const iccN = icc instanceof PDFRawStream ? icc.dict.lookup(PDFName.of('N')) : undefined;
+    const comps = cs?.toString() === '/DeviceGray' ? 1 : cs?.toString() === '/DeviceRGB' ? 3 : iccN instanceof PDFNumber ? iccN.asNumber() : 0;
+    if (comps !== 1 && comps !== 3) return null;
+    if (filter === '/DCTDecode') {
+      /* the size the picture itself gives is what is unpacked, whatever the PDF says of it */
+      const j = plainJpeg(obj.contents);
+      if (!j || !(j.w > 0 && j.h > 0 && j.w * j.h <= MAX_PIXELS)) return null;
+      const bmp = await createImageBitmap(new Blob([j.bytes.slice().buffer as ArrayBuffer], { type: 'image/jpeg' }));
+      g.drawImage(bmp, 0, 0, W, H); bmp.close();
+    } else if ((filter === '/FlateDecode' || filter === undefined) && n('BitsPerComponent') === 8) {
+      const raw = decodeWhole(obj);
       if (raw.length < W * H * comps) return null;
-      const rgba = new Uint8ClampedArray(W * H * 4);
-      for (let i = 0; i < W * H; i++) { const s = i * comps; rgba[i * 4] = raw[s]; rgba[i * 4 + 1] = raw[comps === 3 ? s + 1 : s]; rgba[i * 4 + 2] = raw[comps === 3 ? s + 2 : s]; rgba[i * 4 + 3] = 255; }
-      bmp = await createImageBitmap(new ImageData(rgba, W, H));
+      /* (a band of rows at a time, so the picture is not held three times over) */
+      for (let y = 0; y < H; y += BAND) {
+        const h = Math.min(BAND, H - y), rgba = new Uint8ClampedArray(W * h * 4);
+        for (let i = 0, s = y * W * comps; i < W * h; i++, s += comps) { rgba[i * 4] = raw[s]; rgba[i * 4 + 1] = raw[comps === 3 ? s + 1 : s]; rgba[i * 4 + 2] = raw[comps === 3 ? s + 2 : s]; rgba[i * 4 + 3] = 255; }
+        g.putImageData(new ImageData(rgba, W, h), 0, y);
+      }
     } else return null;
   } catch { return null; }
-  const c = new OffscreenCanvas(W, H), g = c.getContext('2d')!;
-  g.drawImage(bmp, 0, 0); bmp.close();
-  g.fillStyle = '#000';
-  for (const m of marks) {
-    // mark box in page space → picture pixels (pictures are drawn upright in nearly all files)
-    const x = ((m.x - imgBox.x) / imgBox.w) * W, y = ((m.y - imgBox.y) / imgBox.h) * H;
-    g.fillRect(Math.floor(x) - 1, Math.floor(y) - 1, Math.ceil((m.w / imgBox.w) * W) + 2, Math.ceil((m.h / imgBox.h) * H) + 2);
+  g.fillStyle = g.strokeStyle = '#000'; g.lineWidth = 3; g.lineJoin = 'miter';
+  for (const pts of at) {
+    /* (filled, and its edge drawn over: at least a whole pixel past the mark on every side) */
+    g.beginPath(); pts!.forEach((p, k) => (k ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y))); g.closePath(); g.fill(); g.stroke();
   }
   // stored losslessly (Flate) so nothing of the original pixels survives under the black
-  const px = g.getImageData(0, 0, W, H).data, rgbBytes = new Uint8Array(W * H * 3);
-  for (let i = 0; i < W * H; i++) { rgbBytes[i * 3] = px[i * 4]; rgbBytes[i * 3 + 1] = px[i * 4 + 1]; rgbBytes[i * 3 + 2] = px[i * 4 + 2]; }
+  const rgbBytes = new Uint8Array(W * H * 3);
+  for (let y = 0, o = 0; y < H; y += BAND) { const px = g.getImageData(0, y, W, Math.min(BAND, H - y)).data; for (let i = 0; i < px.length; i += 4) { rgbBytes[o++] = px[i]; rgbBytes[o++] = px[i + 1]; rgbBytes[o++] = px[i + 2]; } }
   const nd = doc.context.obj({ Type: 'XObject', Subtype: 'Image', Width: W, Height: H, BitsPerComponent: 8, ColorSpace: 'DeviceRGB' });
   // no soft mask: the old one could make the blacked-out part see-through (or carry the shape of what was there)
   const fs = doc.context.flateStream(rgbBytes);
   for (const [k, v] of nd.entries()) fs.dict.set(k, v);
   return fs;
+}
+
+/** The list of pictures a picture on this page is drawn from, made the page's own all the way down: each reused drawing
+ *  it is inside (a letterhead, a stamp) is copied for this page the first time, so other pages that draw it stay as they
+ *  are. Undefined when the way down cannot be followed. */
+export function ownWithin(doc: PDFDocument, page: PDFPage, within: string[], owned: Set<PDFPage>, copies: Set<PDFRef>): PDFDict | undefined {
+  let xo = ownXObjects(doc, page, owned);
+  for (const name of within) {
+    const ref = xo?.get(PDFName.of(name)), form = ref instanceof PDFRef ? doc.context.lookup(ref) : undefined;
+    if (!xo || !(ref instanceof PDFRef) || !(form instanceof PDFRawStream)) return undefined;
+    const res = form.dict.lookup(PDFName.of('Resources'));
+    /* (a drawing with no list of its own uses the one around it) */
+    if (!(res instanceof PDFDict)) continue;
+    const list = res.lookup(PDFName.of('XObject'));
+    if (!(list instanceof PDFDict)) return undefined;
+    if (copies.has(ref)) { xo = list; continue; }
+    const fd = form.dict.clone(doc.context), nr = doc.context.obj({}), nx = doc.context.obj({});
+    for (const [k, v] of res.entries()) nr.set(k, v);
+    for (const [k, v] of list.entries()) nx.set(k, v);
+    nr.set(PDFName.of('XObject'), nx); fd.set(PDFName.of('Resources'), nr);
+    const copy = doc.context.register(PDFRawStream.of(fd, form.contents));
+    copies.add(copy); xo.set(PDFName.of(name), copy); xo = nx;
+  }
+  return xo;
 }
 
 function drawBoxes(page: PDFPage, boxes: Box[]) {
@@ -271,11 +346,10 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
         // an inline picture has no object of its own to black out: the page is made a picture instead
         if (!placed.ref) { raster.add(i); continue; }
         // the picture as the page names it now: an earlier mark may have given the page its own copy
-        const xo = ownXObjects(doc, page, owned), named = xo?.get(PDFName.of(placed.name));
-        const ref = named instanceof PDFRef ? named : placed.ref;
-        const black = await blackOutImage(doc, ref, im, hit);
-        if (!black) { raster.add(i); continue; }
-        if (copies.has(ref) || !xo || !(named instanceof PDFRef)) { doc.context.assign(ref, black); continue; }
+        const xo = ownWithin(doc, page, placed.within, owned, copies), ref = xo?.get(PDFName.of(placed.name));
+        const black = xo && ref instanceof PDFRef ? await blackOutImage(doc, ref, mul(placed.m, fromScan), hit).catch(() => null) : null;
+        if (!xo || !(ref instanceof PDFRef) || !black) { raster.add(i); continue; }
+        if (copies.has(ref)) { doc.context.assign(ref, black); continue; }
         // the same picture may be drawn on other pages (a logo, a letterhead): only this page gets the blacked-out copy
         const copy = doc.context.register(black);
         copies.add(copy);
@@ -299,11 +373,13 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
     const imgs = await r.withDoc(out, async (e, d) => {
       const m = new Map<number, Uint8Array>();
       for (const i of raster) {
-        const px = await r.pixels(e, d, i, 200 / 72);
+        /* 200 dots an inch, less for a page so large that its picture would not fit in memory */
+        const { width: pw, height: ph } = d.pages[i].size, k = Math.min(200 / 72, Math.sqrt(MAX_PIXELS / 2 / Math.max(1, pw * ph)), 16000 / Math.max(1, pw, ph));
+        const px = await r.pixels(e, d, i, k);
         const c = new OffscreenCanvas(px.width, px.height), g = c.getContext('2d')!;
         g.putImageData(new ImageData(new Uint8ClampedArray(px.data), px.width, px.height), 0, 0);
         g.fillStyle = '#000';
-        for (const b of marks.get(i) ?? []) g.fillRect(b.x * (200 / 72), b.y * (200 / 72), b.w * (200 / 72), b.h * (200 / 72));
+        for (const b of marks.get(i) ?? []) g.fillRect(Math.floor(b.x * k) - 1, Math.floor(b.y * k) - 1, Math.ceil(b.w * k) + 2, Math.ceil(b.h * k) + 2);
         m.set(i, new Uint8Array(await (await c.convertToBlob({ type: 'image/jpeg', quality: 0.9 })).arrayBuffer()));
       }
       return m;

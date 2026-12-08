@@ -9451,5 +9451,14 @@
     "one": "{n} fichier est revenu dans le dossier surveillé et sera relancé.",
     "many": "{n} fichiers sont revenus dans le dossier surveillé et seront relancés.",
     "other": "{n} fichiers sont revenus dans le dossier surveillé et seront relancés."
-  }
+  },
+  "Changed since it was signed": "Modifié depuis la signature",
+  "Changes after signing: yes. Whether they are only of the kind this signer allowed is not checked: compare with the signed version": "Modifications après la signature : oui. Il n’est pas vérifié si elles sont seulement du type autorisé par ce signataire : comparez avec la version signée",
+  "Pattern: it cannot be read, or uses something PDFBrick does not check (like \\1 or (?=…)).": "Modèle : il est illisible, ou utilise un élément que PDFBrick ne vérifie pas (comme \\1 ou (?=…)).",
+  "The certificate in this file does not belong to its private key, so it cannot sign": "Le certificat de ce fichier ne correspond pas à sa clé privée : il ne peut pas signer",
+  "The file is too large to be a form’s answers (over 50 MB).": "Le fichier est trop volumineux pour des réponses de formulaire (plus de 50 Mo).",
+  "The result is not a number that can be written.": "Le résultat n’est pas un nombre qui peut être écrit.",
+  "This document was certified with no changes allowed after it, so adding a signature would break that. Ask its author for a version that can be signed": "Ce document a été certifié sans aucune modification autorisée ensuite : ajouter une signature romprait cette certification. Demandez à son auteur une version qui peut être signée",
+  "Print Studio is opening…": "Studio Impression s’ouvre…",
+  "The screenshot could not be taken: {reason}": "La capture d’écran n’a pas pu être prise : {reason}"
 }

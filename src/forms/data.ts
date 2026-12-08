@@ -13,7 +13,7 @@ export function toJson(a: Answers) { return JSON.stringify(a, null, 2); }
 /* text a spreadsheet would run as a formula (=, +, -, @ first) gets a ' in front, as the Sheets export does; answers
    come from forms other people filled. A plain number such as -5 is left alone. Bringing answers back in takes the '
    off again. */
-const risky = (s: string) => /^'*[=+\-@\t\r]/.test(s) && !/^[+-]?[\d.,]+$/.test(s);
+const risky = (s: string) => /^'*\s*[=+\-@\t\r]/.test(s) && !/^\s*[+-]?[\d.,]+$/.test(s);
 export function toCsv(rows: Answers[]) {
   const names = [...new Set(rows.flatMap(r => Object.keys(r)))];
   /* a tab is quoted too: reading a CSV back takes a tab as a separator */
@@ -45,6 +45,7 @@ export function csvRows(text: string): string[][] {
 /** Answers from a JSON, CSV (first row of answers), XFDF or FDF file. `more` is told how many other rows of answers a
  *  CSV file holds: a form takes one. */
 export function readAnswers(name: string, bytes: Uint8Array, more?: (rows: number) => void): Answers {
+  if (bytes.length > 50_000_000) throw new Error(t('The file is too large to be a form\u2019s answers (over 50 MB).'));
   if (/\.fdf$/i.test(name)) return readFdf(bytes);
   const text = new TextDecoder().decode(bytes).replace(/^﻿/, '');
   if (/\.json$/i.test(name)) {
@@ -61,13 +62,15 @@ export function readAnswers(name: string, bytes: Uint8Array, more?: (rows: numbe
     if (doc.querySelector('parsererror')) throw new Error(t('The XFDF file could not be read.'));
     const out: Answers = {};
     // nested fields make dotted names (person.name), as in the PDF itself
-    const walk = (el: Element, prefix: string) => {
+    const walk = (el: Element, prefix: string, depth = 0) => {
+      /* (no form is nested this deep) */
+      if (depth > 200) return;
       for (const f of [...el.children].filter(c => c.localName === 'field')) {
         const n = prefix ? `${prefix}.${f.getAttribute('name') ?? ''}` : f.getAttribute('name') ?? '';
         // a list with several items chosen has one value each: kept one per line, as PDFBrick saves them
         const vs = [...f.children].filter(c => c.localName === 'value');
         if (vs.length && n) out[n] = vs.map(v => v.textContent ?? '').join('\n');
-        walk(f, n);
+        walk(f, n, depth + 1);
       }
     };
     const fields = [...doc.documentElement.children].find(c => c.localName === 'fields') ?? [...doc.getElementsByTagNameNS('*', 'fields')][0];

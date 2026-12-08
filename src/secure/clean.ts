@@ -3,6 +3,8 @@
 import { DATA_KEYS, ART_KEYS } from '../draw/pdf';
 import { PDFDocument, PDFName, PDFDict, PDFArray, PDFRef, PDFRawStream, PDFStream, PDFHexString, PDFString, decodePDFRawStream, type PDFContext } from 'pdf-lib';
 import { collectGarbage } from '../core/gc';
+import { tokens } from '../core/content';
+import { inlineImageEnd } from '../core/inline-image';
 import { stripJpegMeta } from '../formats/photo-meta';
 import { t, tn } from '../i18n/i18n';
 
@@ -20,31 +22,31 @@ const enc = (s: string) => Uint8Array.from(s, c => c.charCodeAt(0) & 255);
 /** A name as written in page content, with its #xx escapes undone (/L#61yer is /Layer). */
 const unescapeName = (n: string) => n.replace(/#([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
 
+/** Takes out what is drawn on switched-off layers: /OC /Name BDC … EMC, with whatever marked content is nested in it. A
+ *  name may be written with #xx escapes, the tag too. A property list written in the content itself (<< … >> BDC) cannot
+ *  name a layer (it holds no references), so readers never hide it. A layer that is never closed (a damaged stream) is
+ *  left in place: the rest of the page is not cut with it. */
+export function withoutLayers(s: string, offNames: Set<string>): string {
+  const open: { off: boolean; at: number }[] = [], cuts: [number, number][] = [];
+  let names: { v: string; at: number }[] = [];
+  for (const tk of tokens(s)) {
+    if (tk.t === 'name') { names.push({ v: unescapeName(tk.v), at: tk.at! }); continue; }
+    if (tk.t !== 'op') { if (tk.t === 'num') names = []; continue; }
+    if (tk.v === 'BDC' || tk.v === 'BMC') { const [tag, n] = names.slice(-2); open.push({ off: tk.v === 'BDC' && names.length >= 2 && tag.v === 'OC' && offNames.has(n.v), at: tag?.at ?? tk.at! }); }
+    else if (tk.v === 'EMC') { const o = open.pop(); if (o?.off) { while (cuts.length && cuts[cuts.length - 1][0] >= o.at) cuts.pop(); cuts.push([o.at, tk.end!]); } }
+    names = [];
+  }
+  let out = '', from = 0;
+  for (const [a, b] of cuts) { out += s.slice(from, a); from = b; }
+  return out + s.slice(from);
+}
+
 /** Removes text drawn invisibly (render mode 3) and marked content of switched-off layers (`offNames`, by their
  *  unescaped names). `altText` also takes alternate and actual text out of the marked content's own property lists.
  *  `text` says whether any invisible text was removed (the report names only what was). */
 function cleanStream(src: string, offNames: Set<string>, hiddenText: boolean, onDo?: OnDo, altText = false): { s: string; text: boolean } {
   let s = altText ? withoutInlineAlt(src) : src;
-  if (offNames.size) {
-    // /OC /Name BDC … EMC (nested marked content is counted); a name may be written with #xx escapes, the tag too.
-    // A property list written in the content itself (<< … >> BDC) cannot name a layer (it holds no references), so
-    // readers never hide it
-    s = s.replace(/\/([^\s/<>[\]()]+)\s*\/([^\s/<>[\]()]+)\s*BDC/g, (m, tag, n) => (unescapeName(tag) === 'OC' && offNames.has(unescapeName(n)) ? `\u0000CUT${n}\u0000` : m));
-    let out = '', i = 0;
-    while (i < s.length) {
-      const k = s.indexOf('\u0000CUT', i);
-      if (k < 0) { out += s.slice(i); break; }
-      out += s.slice(i, k);
-      let depth = 1, j = s.indexOf('\u0000', k + 4) + 1;
-      const re = /\b(BDC|BMC|EMC)\b/g; re.lastIndex = j;
-      let m: RegExpExecArray | null;
-      while (depth && (m = re.exec(s))) { if (m[1] === 'EMC') depth--; else depth++; j = re.lastIndex; }
-      // a layer that is never closed (a damaged stream) is left in place: the rest of the page is not cut with it
-      if (depth) { const end = s.indexOf('\u0000', k + 4); out += `/OC /${s.slice(k + 4, end)} BDC`; i = end + 1; continue; }
-      i = j;
-    }
-    s = out;
-  }
+  if (offNames.size) s = withoutLayers(s, offNames);
   if (!hiddenText) return { s, text: false };
   const t = withoutInvisibleText(s, 0, onDo);
   /* a part renamed to its copy without text is not text removed from this stream (the copy is counted) */
@@ -68,7 +70,7 @@ export function withoutInlineAlt(src: string, drop: (written: string) => boolean
     if (c === '<' && src[i + 1] === '<') { depth++; i += 2; continue; }
     if (c === '>' && src[i + 1] === '>') { depth = Math.max(0, depth - 1); i += 2; continue; }
     if (c === 'B' && src.startsWith('BI', i) && /[\s]/.test(src[i + 2] ?? ' ') && (i === 0 || /[\s]/.test(src[i - 1]))) {
-      const m = /\sEI(?=[\s]|$)/g; m.lastIndex = i + 2; const r = m.exec(src); i = r ? r.index + 3 : src.length; continue;
+      i = inlineImageEnd(src, i + 2); continue;
     }
     if (c === '/' && depth > 0) {
       let j = i + 1; while (j < src.length && !/[\s/<>[\]()%{}]/.test(src[j])) j++;
@@ -124,7 +126,7 @@ export function withoutInvisibleText(src: string, startTr = 0, onDo?: OnDo): str
       // an operator
       if (operands.length === 0) opStart = tokStart;
       if (w === 'BI') {   /* inline image: skip to EI standing on its own, never reading the picture as operators */
-        const m = /\sEI(?=[\s]|$)/g; m.lastIndex = i; const r = m.exec(src); i = r ? r.index + 3 : src.length;
+        i = inlineImageEnd(src, i);
       } else if (w === 'q') stack.push(tr);
       else if (w === 'Q') tr = stack.pop() ?? 0;
       else if (w === 'Tr') tr = Math.round(Number(operands[operands.length - 1] ?? 0));
@@ -432,9 +434,15 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
     }
     // reused content (form XObjects: logos, stamps, imported pages) is cleaned the same way as the pages
     const copies = new Set([...hiddenCopies.values()].map(r => r.toString()));
+    // (so are the patterns a page is filled with, and fonts whose letters are drawings of their own, Type 3)
+    const letters = new Map<unknown, unknown>();
+    for (const [, f] of ctx.enumerateIndirectObjects()) {
+      const cp = f instanceof PDFDict && f.get(PDFName.of('Subtype'))?.toString() === '/Type3' ? f.lookup(PDFName.of('CharProcs')) : undefined;
+      if (f instanceof PDFDict && cp instanceof PDFDict) for (const [, g] of cp.entries()) letters.set(g instanceof PDFRef ? ctx.lookup(g) : g, f.lookup(PDFName.of('Resources')));
+    }
     for (const [ref, obj] of [...ctx.enumerateIndirectObjects()]) {
-      if (!(obj instanceof PDFRawStream) || obj.dict.get(PDFName.of('Subtype'))?.toString() !== '/Form') continue;
-      const props = obj.dict.lookup(PDFName.of('Resources'));
+      if (!(obj instanceof PDFRawStream) || !(obj.dict.get(PDFName.of('Subtype'))?.toString() === '/Form' || obj.dict.lookup(PDFName.of('PatternType'))?.toString() === '1' || letters.has(obj))) continue;
+      const props = obj.dict.lookup(PDFName.of('Resources')) ?? letters.get(obj);
       const pr = props instanceof PDFDict ? props.lookup(PDFName.of('Properties')) : undefined;
       const offNames = offNamesOf(pr);
       let src: string;

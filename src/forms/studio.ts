@@ -5,6 +5,7 @@
 // so Undo takes it all back.
 import { controller, renderer, state } from '../app/state';
 import { toast, esc, download } from '../app/dom';
+import { renameRef } from './expr';
 import { fieldsOf, readRules, load, applyEdits, formulaProblem, simpleTotal, type FieldGeo, type Kind, type Rules, type Rule } from './model';
 import type { Answers } from './data';
 import { row } from '../ui/rows';
@@ -122,6 +123,8 @@ export async function openFormStudio() {
       const v = el.value.trim();
       if (!v || (v !== f.name && names().includes(v))) { toast(v ? t('There is already a field called {name}.', { name: v }) : t('A field needs a name.'), 'bad'); el.value = f.name; return; }
       if (rules[f.name]) { rules[v] = rules[f.name]; delete rules[f.name]; }
+      /* the formulas that read it go on reading it */
+      for (const q of Object.values(rules)) { if (q.calc) q.calc = renameRef(q.calc, f.name, v); if (q.showIf) q.showIf = renameRef(q.showIf, f.name, v); }
       f.name = v; f.dirty = true;
     }
     if (key === 'kind') { f.kind = el.value as Kind; r.accept = f.kind === 'number' ? 'number' : f.kind === 'date' ? 'date' : r.accept === 'number' || r.accept === 'date' ? 'any' : r.accept; f.dirty = true; }

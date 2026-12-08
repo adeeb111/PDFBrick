@@ -9451,5 +9451,14 @@
     "one": "{n} archivo ha vuelto a la carpeta vigilada y se ejecutará de nuevo.",
     "many": "{n} archivos han vuelto a la carpeta vigilada y se ejecutarán de nuevo.",
     "other": "{n} archivos han vuelto a la carpeta vigilada y se ejecutarán de nuevo."
-  }
+  },
+  "Changed since it was signed": "Modificado desde que se firmó",
+  "Changes after signing: yes. Whether they are only of the kind this signer allowed is not checked: compare with the signed version": "Cambios después de la firma: sí. No se comprueba si son solo del tipo que permitió este firmante: compáralo con la versión firmada",
+  "Pattern: it cannot be read, or uses something PDFBrick does not check (like \\1 or (?=…)).": "Patrón: no se puede leer, o usa algo que PDFBrick no comprueba (como \\1 o (?=…)).",
+  "The certificate in this file does not belong to its private key, so it cannot sign": "El certificado de este archivo no corresponde a su clave privada, así que no puede firmar",
+  "The file is too large to be a form’s answers (over 50 MB).": "El archivo es demasiado grande para ser las respuestas de un formulario (más de 50 MB).",
+  "The result is not a number that can be written.": "El resultado no es un número que se pueda escribir.",
+  "This document was certified with no changes allowed after it, so adding a signature would break that. Ask its author for a version that can be signed": "Este documento se certificó sin permitir cambios posteriores, así que añadir una firma rompería la certificación. Pide a su autor una versión que se pueda firmar",
+  "Print Studio is opening…": "Estudio de impresión se está abriendo…",
+  "The screenshot could not be taken: {reason}": "No se pudo hacer la captura de pantalla: {reason}"
 }
