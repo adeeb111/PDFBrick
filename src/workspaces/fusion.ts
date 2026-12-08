@@ -78,6 +78,7 @@ function valueMenu(anchor: HTMLElement, r: number, c: number, value: string) {
   m.innerHTML = `<button role="menuitem" data-m="page"${state.activeDoc ? '' : ' disabled'}><b>${esc(t('Put on the page open now'))}</b><span>${esc(t('A live value you can move, in Draw, slides or a PDF'))}</span></button>
     <button role="menuitem" data-m="copy"><b>${esc(t('Copy for text'))}</b><span>${esc(t('Paste into a Write document, a slide or Web Studio: it stays live'))}</span></button>`;
   anchor.parentElement!.append(m);
+  m.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   const done = () => { m.remove(); document.removeEventListener('pointerdown', away, true); anchor.focus(); };
   const away = (e: Event) => { if (!m.contains(e.target as Node)) done(); };
   document.addEventListener('pointerdown', away, true);

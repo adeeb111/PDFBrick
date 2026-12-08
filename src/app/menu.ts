@@ -3,7 +3,7 @@
 
 /** Opens the menu of a button (`menu`: its element, hidden until now). */
 export function openMenu(btn: HTMLElement, menu: HTMLElement) {
-  const items = () => [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')].filter(x => !x.hidden);
+  const items = () => [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')].filter(x => !x.hidden && !(x as HTMLButtonElement).disabled);
   const close = (back = false) => {
     menu.hidden = true; btn.setAttribute('aria-expanded', 'false');
     document.removeEventListener('pointerdown', away, true); document.removeEventListener('keydown', keys, true); menu.removeEventListener('click', chosen);

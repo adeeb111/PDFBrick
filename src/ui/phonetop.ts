@@ -12,7 +12,7 @@ export type SaveItem = [key: string, icon: string, label: string, hint: string];
 export const phoneTop = (saves: SaveItem[]) => `
   <div class="phonetop" aria-label="${esc(t('File'))}">
     <div class="pt-pill"><button class="iconbtn press" data-ph="back" aria-label="${esc(t('Back'))}">${icons.back}</button><span class="pt-name"></span></div>
-    <div class="pt-pill"><button class="iconbtn press" data-ph="undo" aria-label="${esc(t('Undo'))}">${icons.undo}</button><button class="iconbtn press" data-ph="redo" aria-label="${esc(t('Redo'))}">${icons.redo}</button><button class="iconbtn press" data-ph="save" aria-label="${esc(t('Save or download'))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/></svg></button><button class="iconbtn press" data-ph="more" aria-label="${esc(t('More'))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="19" cy="12" r="1.4" fill="currentColor"/></svg></button></div>
+    <div class="pt-pill"><button class="iconbtn press" data-ph="undo" aria-label="${esc(t('Undo'))}">${icons.undo}</button><button class="iconbtn press" data-ph="redo" aria-label="${esc(t('Redo'))}">${icons.redo}</button><button class="iconbtn press" data-ph="save" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(t('Save or download'))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/></svg></button><button class="iconbtn press" data-ph="more" aria-label="${esc(t('More'))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="19" cy="12" r="1.4" fill="currentColor"/></svg></button></div>
   </div>
   <div class="phsave" role="menu" aria-label="${esc(t('Save'))}" hidden>${saves.map(([k, i, l, h]) => `<button role="menuitem" data-ph="save-${esc(k)}">${row(i, l, h)}</button>`).join('')}</div>`;
 
@@ -54,6 +54,8 @@ export function goBackOut() {
 /* the phone layout (the same media query as the phone screens in mobile/shell.ts, kept here so this file stays light) */
 const PHONE = '(max-width: 720px), (max-height: 500px) and (pointer: coarse)';
 let outsideWired = false;
+/** The Save list shown or put away, and its button saying which. */
+export function showSave(list: HTMLElement, on: boolean) { list.hidden = !on; (list.parentElement ?? document).querySelector('[data-ph="save"]')?.setAttribute('aria-expanded', String(on)); }
 
 /** The Save list under the top bar and Draw's Style panel close as the other phone sheets do: a tap outside them, or
  *  Escape (which then closes only that, not a toast or the selection as well). Wired once, for every editor. */
@@ -64,7 +66,7 @@ export function closePopupsOnOutside() {
   const closeFormat = () => { document.body.classList.remove('ph-format'); document.querySelectorAll('[data-ph="format"]').forEach(b => b.setAttribute('aria-expanded', 'false')); };
   document.addEventListener('pointerdown', e => {
     const at = e.target as Element | null;
-    document.querySelectorAll<HTMLElement>('.phsave:not([hidden])').forEach(s => { if (!at?.closest?.('.phsave, [data-ph="save"]')) s.hidden = true; });
+    document.querySelectorAll<HTMLElement>('.phsave:not([hidden])').forEach(s => { if (!at?.closest?.('.phsave, [data-ph="save"]')) showSave(s, false); });
     if (formatOpen() && !at?.closest?.('.drawpanel, [data-ph="format"], .mb-sheetwrap, .dialog-wrap, .menu')) closeFormat();
   }, true);
   document.addEventListener('keydown', e => {
@@ -73,7 +75,7 @@ export function closePopupsOnOutside() {
     if (e.key !== 'Escape' || e.defaultPrevented || (e.target as Element | null)?.closest?.('.mb-sheetwrap, .dialog-wrap') || document.querySelector('.mb-sheetwrap, .dialog-wrap')) return;
     const open = [...document.querySelectorAll<HTMLElement>('.phsave:not([hidden])')];
     if (open.length) {
-      open.forEach(s => { s.hidden = true; });
+      open.forEach(s => showSave(s, false));
       e.preventDefault(); e.stopPropagation();
       document.querySelector<HTMLElement>('[data-ph="save"]')?.focus({ preventScroll: true });
       return;
@@ -92,8 +94,8 @@ export function wirePhoneTop(root: HTMLElement, name: string, act: (what: string
   root.addEventListener('click', e => {
     const p = (e.target as HTMLElement).closest<HTMLElement>('[data-ph]')?.dataset.ph; if (!p) return;
     const sheet = root.querySelector<HTMLElement>('.phsave');
-    if (p === 'save') { if (sheet) sheet.hidden = !sheet.hidden; e.stopPropagation(); return; }
-    if (sheet && (p === 'undo' || p === 'redo' || p === 'more' || p === 'back' || p.startsWith('save-'))) sheet.hidden = true;
+    if (p === 'save') { if (sheet) showSave(sheet, sheet.hidden); e.stopPropagation(); return; }
+    if (sheet && (p === 'undo' || p === 'redo' || p === 'more' || p === 'back' || p.startsWith('save-'))) showSave(sheet, false);
     if (p === 'more') { e.stopPropagation(); void phoneMore(more()); return; }
     if (p === 'back') { e.stopPropagation(); void goBackOut(); return; }
     if (p === 'undo' || p === 'redo' || p.startsWith('save-')) { e.stopPropagation(); act(p); }

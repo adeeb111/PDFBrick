@@ -1,29 +1,33 @@
-// Round 2 of the 1.1 hunt, the app itself: page ranges, carried page labels, duplicate files, cancelled readers.
+// @vitest-environment happy-dom
+// Round 2 of the 1.1 hunt: menus, file tests, the phone sheet and what a file names.
 import { describe, it, expect, vi } from 'vitest';
-import { PDFDocument, PDFName } from 'pdf-lib';
 
-const bill = (name: string, total: string) => ({ path: `C:/b/${name}`, name, size: 5000, modified: 1, units: [{ page: 1, text: `${'The same opening page of every bill. '.repeat(20)} Total ${total}` }] });
-vi.mock('../src/search/folders', () => ({ indexed: async () => [bill('a.pdf', '10.00'), bill('b.pdf', '99.00'), bill('a copy.pdf', '10.00')], onIndexChange: () => () => {} }));
+vi.hoisted(() => { (globalThis as { Worker?: unknown }).Worker ??= class { postMessage() {} addEventListener() {} terminate() {} }; });
+import { readFileSync } from 'node:fs';
+import { openMenu } from '../src/app/menu';
+import { namesTests } from '../src/app/names-tests';
+import { testName } from '../src/app/doc-tests';
+import { showSave } from '../src/ui/phonetop';
 
-describe('the app, round 2', () => {
-  it('a range typed backwards keeps its order where order counts', async () => {
-    const { parsePages } = await import('../src/app/form');
-    expect(parsePages('3-1, 5', 6, true)).toEqual([2, 1, 0, 4]);
-    expect(parsePages('3-1, 5', 6)).toEqual([0, 1, 2, 4]);
+describe('app, round 2', () => {
+  it('the arrows pass over a menu item that is off', () => {
+    document.body.innerHTML = '<button id="b"></button><div id="m" hidden><button role="menuitem" id="1"></button><button role="menuitem" id="2" disabled></button><button role="menuitem" id="3"></button></div>';
+    openMenu(document.getElementById('b')!, document.getElementById('m')!);
+    const key = (k: string) => document.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+    expect(document.activeElement!.id).toBe('1'); key('ArrowDown'); expect(document.activeElement!.id).toBe('3'); key('ArrowUp'); expect(document.activeElement!.id).toBe('1');
   });
-  it('pages before the first label range have plain numbers', async () => {
-    const { readLabels } = await import('../src/core/carry');
-    const d = await PDFDocument.create(); for (let i = 0; i < 4; i++) d.addPage();
-    d.catalog.set(PDFName.of('PageLabels'), d.context.obj({ Nums: [2, { S: 'r', P: PDFName.of('B') }] as never }));
-    expect(readLabels(d)!.map(l => `${l.style}${l.prefix}${l.n}`)).toEqual(['D1', 'D2', 'rB1', 'rB2']);
+  it('finds the name of a file\'s tests wherever it is, also across two pieces', () => {
+    const at = (n: number, len: number) => { const b = new Uint8Array(len); b.set(new TextEncoder().encode('/PDFBrickTests'), n); return b; };
+    for (const n of [0, (1 << 20) - 5, (1 << 20) + 40, 3_000_000 - 14]) expect(namesTests(at(n, 3_000_000)), String(n)).toBe(true);
+    expect(namesTests(new Uint8Array(3_000_000))).toBe(false);
   });
-  it('two bills from one template are not duplicates; a copy is', async () => {
-    const { sortedFiles } = await import('../src/library/files');
-    const by = Object.fromEntries((await sortedFiles()).map(f => [f.e.name, f.dup]));
-    expect(by['a.pdf']).toBeTruthy(); expect(by['a copy.pdf']).toBe(by['a.pdf']); expect(by['b.pdf']).toBeUndefined();
+  it('a test this version does not know is named as one', () => { expect(testName({ k: 'max-words' } as never)).toBe('A test from a newer PDFBrick (max-words)'); });
+  it('the phone Save button says whether its list is open', () => {
+    document.body.innerHTML = '<div><button data-ph="save" aria-expanded="false"></button><div class="phsave" hidden></div></div>';
+    const list = document.querySelector<HTMLElement>('.phsave')!, b = document.querySelector('[data-ph="save"]')!;
+    showSave(list, true); expect(list.hidden).toBe(false); expect(b.getAttribute('aria-expanded')).toBe('true'); showSave(list, false); expect(b.getAttribute('aria-expanded')).toBe('false');
   });
-  it('labels to skip: as many as the sheet has', async () => {
-    const { perLabelSheet } = await import('../src/app/print-layout');
-    expect(perLabelSheet('avery-5160')).toBe(30);
+  it('More is on the start screen in every view, with Studios and Library in it', () => {
+    const s = readFileSync('src/app/start.ts', 'utf8'); expect(s).not.toMatch(/rest\.length \? `<(div class="strow strest|button class="stile press" data-more)/); expect(s).toContain('data-studios');
   });
 });

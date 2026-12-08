@@ -55,7 +55,10 @@ export function destinations(x: Thing): Dest[] {
       const D = await import('../workspaces/draw'); await D.newBlankDrawing(x.name);
       const id = state.activeDoc; if (!id) return;
       const { drawings } = await import('../draw/store'), { uid } = await import('../draw/model');
-      drawings.change(id, 0, p => { p.pics.push({ id: uid('DP:'), x: 60, y: 60, w: 400, h: 300, src: x.src }); });
+      /* (in its own proportions, at most 400 by 300) */
+      const im = new Image(); im.src = x.src; await im.decode().catch(() => undefined);
+      const k = im.naturalWidth && im.naturalHeight ? Math.min(400 / im.naturalWidth, 300 / im.naturalHeight) : 0;
+      drawings.change(id, 0, p => { p.pics.push({ id: uid('DP:'), x: 60, y: 60, w: k ? im.naturalWidth * k : 400, h: k ? im.naturalHeight * k : 300, src: x.src }); });
     } },
   ];
   const slides = async (html: string, name: string) => {
@@ -105,7 +108,8 @@ export function sendTo(anchor: HTMLElement, x: Thing) {
   document.body.append(m);
   const r = anchor.getBoundingClientRect();
   m.style.position = 'fixed';
-  m.style.top = `${Math.min(r.bottom + 4, innerHeight - m.offsetHeight - 8)}px`;
+  m.style.maxHeight = `${innerHeight - 16}px`; m.style.overflowY = 'auto';
+  m.style.top = `${Math.max(8, Math.min(r.bottom + 4, innerHeight - m.offsetHeight - 8))}px`;
   m.style.left = `${Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8))}px`;
   anchor.setAttribute('aria-expanded', 'true');
   const done = (back = true) => { m.remove(); anchor.setAttribute('aria-expanded', 'false'); document.removeEventListener('pointerdown', away, true); if (back) anchor.focus(); };

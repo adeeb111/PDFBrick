@@ -12,10 +12,17 @@ import { assemble, type Assembled, type Words } from './assemble';
 import type { Book, Chapter } from './book';
 
 /** Each chapter's text from its document when that document is open now (it may have changed since it was added). */
+const titleOf = (id: string) => /<h1[^>]*>([\s\S]*?)<\/h1>/.exec(flowFrame(drawings.allPages(id).get(0))?.html ?? '')?.[1]?.replace(/<[^>]+>/g, '').trim();
+/** A chapter's document, when it is open: by its name, and of several with that name the one that starts with the
+ *  chapter's title. */
+export function docOf(c: Chapter) {
+  const same = c.doc ? controller.list().filter(x => x.name === c.doc) : [];
+  return same.length > 1 ? same.find(d => flowFrame(drawings.allPages(d.id).get(0))?.html === c.html) ?? same.find(d => titleOf(d.id) === c.title) ?? same[0] : same[0];
+}
 export function freshChapters(b: Book): { chapters: Chapter[]; updated: number } {
   let updated = 0;
   const chapters = b.chapters.map(c => {
-    const d = c.doc ? controller.list().find(x => x.name === c.doc) : undefined;
+    const d = docOf(c);
     const f = d ? flowFrame(drawings.allPages(d.id).get(0)) : undefined;
     if (!f || (f.html === c.html && JSON.stringify(f.flow?.sources ?? []) === JSON.stringify(c.sources))) return c;
     updated++;

@@ -3,6 +3,7 @@
    and citing at the cursor; Research: findings that need a source and sources whose details were read from the page;
    any file: its own tests that fail. Each is quick to work out, so the dot on the button stays cheap. */
 import { state, controller } from '../app/state';
+import { namesTests } from '../app/names-tests';
 import { drawings } from '../draw/store';
 import { flowFrame } from '../office/flow';
 import { t, tn } from '../i18n/i18n';
@@ -66,7 +67,7 @@ registerSuggestions(async m => {
 registerSuggestions(async m => {
   if (!m.docId) return [];
   const rev = controller.current(m.docId);
-  if (rev.bytes.length > 60_000_000 || !new TextDecoder('latin1').decode(rev.bytes).includes('PDFBrickTests')) return [];
+  if (!namesTests(rev.bytes)) return [];
   const b = await (await import('../app/doc-tests')).testsBadge();
   if (!b || b.ok === b.all) return [];
   return [{ id: 't:fail', group: 'waiting', label: tn(b.all - b.ok, '{n} test fails', '{n} tests fail'), hint: t('The checks this file keeps, before it is sent'), run: async () => (await import('../workspaces/inspect')).showCheck() }];
@@ -119,7 +120,7 @@ registerSuggestions(async m => {
 
 /* Your files: beside a file opened from the PC, the files like it (the same category, from the same sender) */
 registerSuggestions(async m => {
-  if (!m.docId || (m.workspace !== 'home' && m.workspace !== 'edit')) return [];
+  if (m.dot || !m.docId || (m.workspace !== 'home' && m.workspace !== 'edit')) return [];
   const N = await import('../app/native');
   if (!N.isTauri()) return [];
   const path = (await import('../app/actions')).pathOf(m.docId);

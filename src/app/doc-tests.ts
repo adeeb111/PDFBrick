@@ -14,7 +14,7 @@ export const TEST_KINDS = (): [string, string, boolean, string][] => [
   ['max-pages', t('At most this many pages'), true, '10'], ['max-size', t('No larger than (for example 5MB)'), true, '5MB'], ['fonts-embedded', t('Every font is in the file'), false, ''],
   ['no-javascript', t('No JavaScript'), false, ''], ['no-metadata', t('No hidden details (metadata)'), false, ''], ['signed', t('Signed'), false, ''], ['fields-filled', t('Every form field filled in'), false, ''],
 ];
-export const testName = (x: Test) => x.k === 'unreadable' ? t('Tests that cannot be read') : TEST_KINDS().find(k => k[0] === x.k)?.[1] ?? x.k;
+export const testName = (x: Test) => x.k === 'unreadable' ? t('Tests that cannot be read') : TEST_KINDS().find(k => k[0] === x.k)?.[1] ?? t('A test from a newer PDFBrick ({name})', { name: x.k });
 
 /* each version of a file's results, so the status bar, the tab and the gate read it once */
 const runs = new WeakMap<Uint8Array, Promise<{ tests: Tests; results: Result[] }>>();

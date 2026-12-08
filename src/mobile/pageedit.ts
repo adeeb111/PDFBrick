@@ -22,6 +22,7 @@ const I = {
   text: svg('<path d="M5 6V4h14v2M12 4v16M9 20h6"/>'),
   undo: '<svg class="ico dirarrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>',
 };
+const COLOR = (): Record<string, string> => ({ '#1B1D21': t('Black'), '#1F4FD8': t('Blue'), '#C9302C': t('Red'), '#FFD84D': t('Yellow'), '#7CE38B': t('Green'), '#FF8FC7': t('Pink') });
 const PEN = ['#1B1D21', '#1F4FD8', '#C9302C'], HL = ['#FFD84D', '#7CE38B', '#FF8FC7'];
 
 /** Display point (u right, v down, in the page's points as it is shown) to the page's own coordinates. */
@@ -85,7 +86,7 @@ export function openPageEdit(mode: 'mark' | 'sign', sig?: { src: string; w: numb
     const s = wrap.querySelector('.mb-swatches'); if (!s) return;
     const set = tool === 'hl' ? HL : PEN;
     if (!set.includes(color)) color = set[0];
-    s.innerHTML = set.map(c => `<button class="mb-sw press" data-c="${c}" style="--sw:${c}" aria-label="${esc(t('Colour'))}" aria-pressed="${c === color}"></button>`).join('');
+    s.innerHTML = set.map(c => `<button class="mb-sw press" data-c="${c}" style="--sw:${c}" aria-label="${esc(COLOR()[c])}" aria-pressed="${c === color}"></button>`).join('');
   };
 
   const paint = () => {
@@ -146,7 +147,12 @@ export function openPageEdit(mode: 'mark' | 'sign', sig?: { src: string; w: numb
       if (drag.grip) { m.w = Math.max(30, s.w + dx); m.h = m.w * s.h / s.w; } else { m.u = Math.max(0, Math.min(dispW - m.w, s.u + dx)); m.v = Math.max(0, Math.min(dispH - m.h, s.v + dy)); }
       paint(); return;
     }
-    if (ink && ink.kind === 'ink') { ink.pts.push(p); paint(); }
+    if (ink && ink.kind === 'ink') {
+      ink.pts.push(p);
+      /* (only the line being drawn grows: the rest of the page is not drawn again for each point) */
+      const line = art.lastElementChild;
+      if (line?.tagName.toLowerCase() === 'polyline') line.setAttribute('points', `${line.getAttribute('points')} ${p.join(',')}`); else paint();
+    }
   });
   const up = () => { drag = null; ink = null; };
   art.addEventListener('pointerup', up); art.addEventListener('pointercancel', up);

@@ -21,9 +21,12 @@ export const itemName = (i: I.SlideItem) => i.words.replace(/\s+/g, ' ').trim().
 
 /** A list under its button, shut by a click elsewhere or Esc; drawn again after each change. */
 function pane(h: PaneHost, cmd: string, title: string, draw: () => string, act: (k: string, v: string, el: HTMLElement) => void | Promise<void>) {
-  h.root.querySelector('.selpane')?.dispatchEvent(new Event('shut'));
+  const was = h.root.querySelector<HTMLElement>('.selpane'), same = was?.dataset.of === cmd;
+  was?.dispatchEvent(new Event('shut'));
+  /* (its own button again: shut) */
+  if (same) return;
   const el = document.createElement('div');
-  el.className = 'menu selpane'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', title); el.tabIndex = -1;
+  el.className = 'menu selpane'; el.dataset.of = cmd; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', title); el.tabIndex = -1;
   const paint = () => {
     const at = (document.activeElement as HTMLElement | null)?.closest?.<HTMLElement>('[data-k]'), was = at && el.contains(at) ? [at.dataset.k!, at.dataset.at ?? ''] : null;
     el.innerHTML = `<p class="mhead">${esc(title)}</p>${draw()}`;
@@ -31,7 +34,7 @@ function pane(h: PaneHost, cmd: string, title: string, draw: () => string, act: 
   };
   h.root.append(el); paint();
   const b = h.root.querySelector<HTMLElement>(`[data-cmd="${cmd}"]`)?.getBoundingClientRect(), host = h.root.getBoundingClientRect();
-  Object.assign(el.style, { position: 'absolute', left: `${Math.max(8, Math.min((b?.left ?? 8) - host.left - 120, host.width - 340))}px`, top: `${(b?.bottom ?? host.top + 80) - host.top + 4}px`, zIndex: '20' });
+  Object.assign(el.style, { position: 'absolute', left: `${Math.max(8, Math.min((b?.left ?? 8) - host.left - 120, host.width - 340))}px`, top: `${Math.max(8, Math.min((b?.bottom ?? host.top + 80) - host.top + 4, host.height - el.offsetHeight - 8))}px`, zIndex: '20' });
   const run = (x: HTMLElement, v: string) => { void Promise.resolve(act(x.dataset.k!, v, x)).then(() => { if (el.isConnected) paint(); }); };
   el.addEventListener('click', e => { const x = (e.target as HTMLElement).closest<HTMLElement>('button[data-k]'); if (x) run(x, x.dataset.at ?? ''); });
   el.addEventListener('change', e => { const x = (e.target as HTMLElement).closest<HTMLSelectElement>('select[data-k]'); if (x) run(x, x.value); });
@@ -51,9 +54,10 @@ export function selectionPane(h: PaneHost) {
 }
 
 const opts = (list: [string, string][], now: string) => list.map(([v, l]) => `<option value="${v}"${v === now ? ' selected' : ''}>${esc(l)}</option>`).join('');
+/* the effect last picked, for the next step too */
+let effect: Build['effect'] = 'fade', dir: NonNullable<Build['dir']> = 'l';
 /** How the slide comes in, and what each click brings in or takes away. */
 export function animationPane(h: PaneHost) {
-  let effect: Build['effect'] = 'fade', dir: NonNullable<Build['dir']> = 'l';
   const TR = (): [string, string][] => [['', t('None')], ['fade', t('Fade')], ['push', t('Push')], ['wipe', t('Wipe')], ['cover', t('Cover')], ['split', t('Split')], ['zoom', t('Zoom')], ['cut', t('Cut')]];
   const FX = (): [string, string][] => [['appear', t('Appear')], ['fade', t('Fade')], ['fly', t('Fly in')], ['zoom', t('Zoom')]];
   const DIR = (): [string, string][] => [['l', t('To the left')], ['r', t('To the right')], ['u', t('Upwards')], ['d', t('Downwards')]];

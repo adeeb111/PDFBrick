@@ -47,7 +47,7 @@ async function rows(docs: { id: string; name: string }[]): Promise<Row[]> {
 /** The before and after of one waiting item: words struck through and the new ones, or two small pictures. */
 function change(r: Row): string {
   if (!r.next) return `<span class="hint">${esc(t('The new value cannot be worked out'))}</span>`;
-  if (r.next.src !== undefined) return `<span class="src-chg"><img class="src-thumb old" src="${esc(r.now?.src ?? '')}" alt="${esc(t('Now'))}"><span aria-hidden="true">→</span><img class="src-thumb" src="${esc(r.next.src)}" alt="${esc(t('After the update'))}"></span>`;
+  if (r.next.src !== undefined) return `<span class="src-chg">${r.now?.src ? `<img class="src-thumb old" src="${esc(r.now.src)}" alt="${esc(t('Now'))}"><span aria-hidden="true">→</span>` : ''}<img class="src-thumb" src="${esc(r.next.src)}" alt="${esc(t('After the update'))}"></span>`;
   const a = r.now?.text ?? '', b = r.next.text ?? '';
   const x = amount(a), y = amount(b);
   const pct = x !== null && y !== null && x !== 0 ? (y - x) / Math.abs(x) * 100 : null;
@@ -116,7 +116,7 @@ async function draw() {
   /* an untick lasts while the item still waits for the same value it was unticked at */
   for (const [k, v] of skipped) {
     const r = all.find(x => keyOf(x) === k);
-    if (r ? !can(r) || sig(r.next) !== v : scope.some(d => k.startsWith(`${d.id}:`))) skipped.delete(k);
+    if (!open.some(d => k.startsWith(`${d.id}:`)) || (r ? !can(r) || sig(r.next) !== v : scope.some(d => k.startsWith(`${d.id}:`)))) skipped.delete(k);
   }
   const waiting = all.filter(can).length;
   const picked = all.filter(r => can(r) && !skipped.has(keyOf(r))).length;

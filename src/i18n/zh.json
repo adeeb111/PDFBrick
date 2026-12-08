@@ -8368,5 +8368,9 @@
   },
   "This form sends nothing yet: its action needs the address that receives the answers": "此表单还不会发送任何内容：其 action 需要填写接收答案的地址",
   "The AI app can then use PDFBrick on any file you can open. To keep it to one folder, change the last line to this, with your folder:": "这样，AI 应用就可以用 PDFBrick 处理你能打开的任何文件。若要限制在一个文件夹内，请把最后一行改成下面这样，并填入你的文件夹：",
-  "Only the first {n} files are read in: {names}. Add the folders inside it one by one to read the rest.": "以下文件夹只读取前 {n} 个文件：{names}。要读取其余文件，请逐个添加其中的子文件夹。"
+  "Only the first {n} files are read in: {names}. Add the folders inside it one by one to read the rest.": "以下文件夹只读取前 {n} 个文件：{names}。要读取其余文件，请逐个添加其中的子文件夹。",
+  "Red": "红色",
+  "Pink": "粉色",
+  "The first {n} of {all} pages are shown. Build makes them all.": "显示 {all} 页中的前 {n} 页。生成时会包含全部页面。",
+  "A test from a newer PDFBrick ({name})": "来自更新版 PDFBrick 的测试（{name}）"
 }

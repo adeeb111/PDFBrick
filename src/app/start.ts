@@ -110,8 +110,8 @@ export function mountStart(el: HTMLElement) {
       <div class="sthead"><h1 id="st-h">${esc(t('Start something'))}</h1>
         <button class="lnk sthelp" data-hints aria-expanded="false">${svg('<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6M12 17h.01"/>')}<span>${esc(t('What each one does'))}</span></button></div>
       <div class="tiles" role="group" aria-label="${esc(t('Start something'))}">
-        <div class="strow">${first.map(tileHtml).join('')}${rest.length ? `<button class="stile press" data-more aria-expanded="false"><span class="tic">${MORE}</span><span>${esc(t('More'))}</span></button>` : ''}</div>
-        ${rest.length ? `<div class="strow strest" hidden>${rest.map(tileHtml).join('')}<button class="stile press" data-studios><span class="tic">${icons.open}</span><span>${esc(t('Studios'))}</span></button><button class="stile press" data-library><span class="tic">${svg('<path d="M4 19V5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-2zM8 7h6"/>')}</span><span>${esc(t('Library'))}</span></button></div>` : ''}
+        <div class="strow">${first.map(tileHtml).join('')}<button class="stile press" data-more aria-expanded="false"><span class="tic">${MORE}</span><span>${esc(t('More'))}</span></button></div>
+        <div class="strow strest" hidden>${rest.map(tileHtml).join('')}<button class="stile press" data-studios><span class="tic">${icons.open}</span><span>${esc(t('Studios'))}</span></button><button class="stile press" data-library><span class="tic">${svg('<path d="M4 19V5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-2zM8 7h6"/>')}</span><span>${esc(t('Library'))}</span></button></div>
       </div>
       <dl class="sthints" hidden>${[...first, ...rest].map(x => `<div><dt>${esc(t(x.label))}</dt><dd>${esc(t(x.hint))}</dd></div>`).join('')}</dl>
     </section>

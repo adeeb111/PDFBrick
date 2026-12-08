@@ -96,7 +96,8 @@ function inItsLanguage(u: SpeechSynthesisUtterance) {
   const chosen = voices().find(x => x.voiceURI === get(VOICE)), lang = spokenLang(u.text), speaks = (v: SpeechSynthesisVoice) => v.lang.toLowerCase().startsWith(lang!);
   const v = !lang || (chosen && speaks(chosen)) ? chosen : voices().find(speaks) ?? chosen;
   if (v) u.voice = v;
-  if (lang) u.lang = v && speaks(v) ? v.lang : lang;
+  /* (a voice reads in its own language: the text's is only for the computer to pick a voice by) */
+  if (lang) u.lang = v ? v.lang : lang;
 }
 
 function speak() {

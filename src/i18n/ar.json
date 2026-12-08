@@ -11143,5 +11143,9 @@
   },
   "This form sends nothing yet: its action needs the address that receives the answers": "هذا النموذج لا يرسل شيئًا بعد: يحتاج إجراؤه إلى العنوان الذي يستقبل الإجابات",
   "The AI app can then use PDFBrick on any file you can open. To keep it to one folder, change the last line to this, with your folder:": "يمكن لتطبيق الذكاء الاصطناعي عندئذٍ استخدام PDFBrick على أي ملف يمكنك فتحه. لحصره في مجلد واحد، غيّر السطر الأخير إلى هذا، مع مجلدك:",
-  "Only the first {n} files are read in: {names}. Add the folders inside it one by one to read the rest.": "تُقرأ أول {n} ملف فقط في: {names}. أضف المجلدات الموجودة داخله واحدًا تلو الآخر لقراءة الباقي."
+  "Only the first {n} files are read in: {names}. Add the folders inside it one by one to read the rest.": "تُقرأ أول {n} ملف فقط في: {names}. أضف المجلدات الموجودة داخله واحدًا تلو الآخر لقراءة الباقي.",
+  "Red": "أحمر",
+  "Pink": "وردي",
+  "The first {n} of {all} pages are shown. Build makes them all.": "تُعرض أول {n} من {all} صفحة. البناء يصنعها كلها.",
+  "A test from a newer PDFBrick ({name})": "اختبار من إصدار أحدث من PDFBrick ({name})"
 }
