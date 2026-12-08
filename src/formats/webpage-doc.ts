@@ -21,11 +21,10 @@ export async function pageDoc(markup: string, toPng: (src: string) => Promise<st
   /* a site's menus go, unless they are all the page has (a saved table of contents) */
   const navs = [...body.querySelectorAll('nav')];
   if (navs.length) {
-    const outside = body.cloneNode(true) as HTMLElement;
-    outside.querySelectorAll('nav').forEach(n => n.remove());
-    if (outside.textContent?.trim() || outside.querySelector('img')) navs.forEach(n => n.remove());
+    const outside = (el: Node): boolean => [...el.childNodes].some(n => (n.nodeType === 3 ? !!n.nodeValue?.trim() : n.nodeType === 1 && n.nodeName !== 'NAV' && (n.nodeName === 'IMG' || outside(n))));
+    if (outside(body)) navs.forEach(n => n.remove());
   }
-  const drawings = body.querySelectorAll('svg').length;
+  let drawings = body.querySelectorAll('svg').length;
   /* the page's own data-* attributes are its scripts' business, never Write's */
   for (const el of [body, ...body.querySelectorAll('*')]) for (const a of [...el.attributes]) if (a.name.startsWith('data-')) el.removeAttribute(a.name);
   /* a term and its meaning, a caption, a summary: each its own paragraph, as on the page */
@@ -37,11 +36,19 @@ export async function pageDoc(markup: string, toPng: (src: string) => Promise<st
   }
   let away = 0, unshown = 0, converted = 0, pixels = 0;
   for (const img of [...body.querySelectorAll('img')]) {
-    const src = img.getAttribute('src') ?? '';
+    let src = img.getAttribute('src') ?? '';
+    /* a picture given only in srcset, its own or its <picture>'s */
+    if (!src.startsWith('data:')) {
+      const sets = [img, ...(img.parentElement?.tagName === 'PICTURE' ? img.parentElement.querySelectorAll('source') : [])].map(e => e.getAttribute('srcset') ?? '');
+      const own = sets.map(s => /data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+/.exec(s)?.[0]).find(Boolean);
+      if (own) { src = own; img.setAttribute('src', own); }
+    }
     /* a 1×1 picture is a tracking pixel: nothing to miss */
-    const tiny = (a: string) => img.hasAttribute(a) && Number(img.getAttribute(a)) <= 1;
+    const tiny = (a: string) => !!img.getAttribute(a)?.trim() && Number(img.getAttribute(a)) <= 1;
     if (tiny('width') || tiny('height')) { img.remove(); continue; }
     const kind = /^data:image\/(png|jpeg|gif|webp);base64,/.exec(src)?.[1];
+    /* (a drawing inside the file is not a picture kept outside it) */
+    if (/^data:image\/svg/i.test(src)) { drawings++; img.remove(); continue; }
     if (!kind) { away++; img.remove(); continue; }
     const size = pictureSize(src);
     const px = size ? size.w * size.h : Infinity;

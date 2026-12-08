@@ -34,7 +34,7 @@ export const MAX_VIEW_PIXELS = 64_000_000;
  *  size a picture by its page, not by its pixels, so a lower scale only makes a giant page less sharp. */
 export function fitScale(w: number, h: number, scale: number): number {
   const area = w * h * scale * scale, max = scale < 1 ? MAX_RENDER_PIXELS : MAX_VIEW_PIXELS;
-  return Number.isFinite(area) && area > max ? Math.sqrt(max / (w * h)) : scale;
+  return area > max ? Math.sqrt(max / w) / Math.sqrt(h) : scale;
 }
 
 const revokeLater =(url: string) => { setTimeout(() => URL.revokeObjectURL(url), REVOKE_DELAY_MS); };

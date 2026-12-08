@@ -8907,5 +8907,14 @@
   "The result is not a number that can be written.": "ফলাফলটি লেখা যায় এমন কোনো সংখ্যা নয়।",
   "This document was certified with no changes allowed after it, so adding a signature would break that. Ask its author for a version that can be signed": "এই নথিটি পরে কোনো পরিবর্তনের অনুমতি ছাড়াই প্রত্যয়িত, তাই স্বাক্ষর যোগ করলে তা ভেঙে যাবে। লেখকের কাছে স্বাক্ষর করা যায় এমন সংস্করণ চান",
   "Print Studio is opening…": "প্রিন্ট স্টুডিও খুলছে…",
-  "The screenshot could not be taken: {reason}": "স্ক্রিনশট নেওয়া যায়নি: {reason}"
+  "The screenshot could not be taken: {reason}": "স্ক্রিনশট নেওয়া যায়নি: {reason}",
+  "{n} page that could not be read|{n} pages that could not be read": {
+    "one": "{n}টি পৃষ্ঠা পড়া যায়নি|{n}টি পৃষ্ঠা পড়া যায়নি",
+    "other": "{n}টি পৃষ্ঠা পড়া যায়নি|{n}টি পৃষ্ঠা পড়া যায়নি"
+  },
+  "Tables (their text came in)": "টেবিল (লেখাগুলো এসেছে)",
+  "Fonts, sizes and colours": "ফন্ট, আকার ও রং",
+  "Formulas (their results came in), formatting and charts": "সূত্র (ফলাফল এসেছে), ফরম্যাটিং ও চার্ট",
+  "the picture is too large ({w} × {h} pixels)": "ছবিটি খুব বড় ({w} × {h} পিক্সেল)",
+  "read \"{text}\" as {value}: one of its brackets is missing": "\"{text}\" কে {value} হিসেবে পড়া হয়েছে: একটি বন্ধনী নেই"
 }

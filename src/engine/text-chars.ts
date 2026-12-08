@@ -84,6 +84,26 @@ export function badness(pc: NonNullable<PageChars>): number {
   return misplaced(mended) + mended.filter(l => needsEye(l)).length * 3 + pc.chars.filter(c => c.err).length;
 }
 
+/** Finds the glyph a letter stands for, from glyph `gi` on: one of the next 8 (some are drawn without letters), else,
+ *  after a longer row of such glyphs (ornaments, a line of symbols), the first one further on that stands where the
+ *  letter does with the letter after it following. -1: none. */
+function finder(chars: Char[], glyphs: import('../text/glyph-map').Glyph[]): (i: number, gi: number) => number {
+  const near = (c: Char, g: typeof glyphs[number]) => Math.abs(g.x - c.ox) < 0.6 && Math.abs(g.y - c.oy) < 0.6;
+  const within = (c: Char, from: number, n: number) => { for (let k = from; k < glyphs.length && k < from + n; k++) if (near(c, glyphs[k])) return k; return -1; };
+  let places: Map<string, number[]> | null = null;
+  return (i, gi) => {
+    const c = chars[i], k = within(c, gi, 8);
+    if (k >= 0) return k;
+    if (!places) { places = new Map(); glyphs.forEach((g, j) => { const at = `${Math.round(g.x)},${Math.round(g.y)}`, l = places!.get(at); if (l) l.push(j); else places!.set(at, [j]); }); }
+    let next = i + 1; while (next < chars.length && (chars[next].gen || !chars[next].obj)) next++;
+    if (next >= chars.length) return -1;
+    let best = -1;
+    const X = Math.round(c.ox), Y = Math.round(c.oy);
+    for (let x = X - 1; x <= X + 1; x++) for (let y = Y - 1; y <= Y + 1; y++) for (const j of places.get(`${x},${y}`) ?? []) if (j >= gi + 8 && (best < 0 || j < best) && near(c, glyphs[j]) && within(chars[next], j, 9) >= 0) best = j;
+    return best;
+  };
+}
+
 /** A page's letters named from its fonts (text/glyph-map.ts): each glyph drawn is matched to the letters PDFium gave
  *  for it (the same place, the same text object), which are put back with the font's letters for that glyph. Null
  *  when nothing could be named, or the page reads no better. */
@@ -100,15 +120,15 @@ export async function byFonts(key: string, bytes: Uint8Array, index: number, pc:
      (and PDFium's made-up spaces) pass as they are */
   const out: Char[] = [];
   let changed = 0, gi = 0;
-  const near = (c: Char, g: typeof glyphs[number]) => Math.abs(g.x - c.ox) < 0.6 && Math.abs(g.y - c.oy) < 0.6;
+  const find = finder(pc.chars, glyphs);
   for (let i = 0; i < pc.chars.length;) {
     const c = pc.chars[i];
     if (c.gen || !c.obj) { out.push(c); i++; continue; }
     /* (a word settled already: its letters stay, and the walk goes on after its glyphs) */
     if (c.set) { out.push(c); gi = c.set; i++; continue; }
     /* (the glyph for this letter: the next one, or one a little further when some were drawn without letters) */
-    let k = gi; while (k < glyphs.length && k < gi + 8 && !near(c, glyphs[k])) k++;
-    if (k >= glyphs.length || !near(c, glyphs[k])) { out.push(c); i++; continue; }
+    const k = find(i, gi);
+    if (k < 0) { out.push(c); i++; continue; }
     const g = glyphs[k]; gi = k + 1;
     let j = i + 1, n = 1;
     while (j < pc.chars.length && n < g.font.given(g.code)) { if (!pc.chars[j].gen) n++; j++; }
@@ -142,12 +162,12 @@ async function byWords(pc: NonNullable<PageChars>, glyphs: import('../text/glyph
   /* each glyph with the letters PDFium gives for it (from, to), both walked in drawing order */
   const spans: ([number, number] | null)[] = glyphs.map(() => null);
   let gi = 0;
+  const find = finder(pc.chars, glyphs);
   for (let i = 0; i < pc.chars.length;) {
     const c = pc.chars[i];
     if (c.gen || !c.obj) { i++; continue; }
-    const at = (g: typeof glyphs[number]) => Math.abs(g.x - c.ox) < 0.6 && Math.abs(g.y - c.oy) < 0.6;
-    let k = gi; while (k < glyphs.length && k < gi + 8 && !at(glyphs[k])) k++;
-    if (k >= glyphs.length || !at(glyphs[k])) { i++; continue; }
+    const k = find(i, gi);
+    if (k < 0) { i++; continue; }
     let j = i + 1, n = 1; const g = glyphs[k];
     while (j < pc.chars.length && n < g.font.given(g.code)) { if (!pc.chars[j].gen) n++; j++; }
     spans[k] = [i, j]; gi = k + 1; i = j;
@@ -225,7 +245,8 @@ export function buildRuns(pc: NonNullable<PageChars>, fonts: FontRef[]): CharRun
     if (ALEFS.has(a.u) && b.u === 0x0644 && b.l >= a.l - 0.01 && b.l <= a.r + 0.01 && a.r > a.l && !same(cs[i - 1]) && !(same(b) && same(cs[i + 2]))) { cs[i] = { ...b }; cs[i + 1] = { ...a }; i++; }
   }
   /* whether the page has spaces of its own (then no space is added for a gap) */
-  const spaced = cs.some(c => !c.gen && c.u === 32);
+  /* (a stray one, in an address or a heading of a TeX page, where the gaps are the spaces, does not make it one) */
+  const ownCount = cs.filter(c => !c.gen && c.u === 32).length, spaced = ownCount > 0 && ownCount * 50 >= cs.filter(c => c.gen && isSpace(c.u)).length;
   /* (LibreOffice draws a line's spaces apart, in a font of their own that draws no letters, all in one go: PDFium gives
      the first as the file's and makes up the rest, off their gaps. There the gaps say where words part) */
   const lettered = new Set(cs.filter(c => !c.gen && /\p{L}/u.test(String.fromCodePoint(c.u))).map(c => c.font));

@@ -50,9 +50,10 @@ describe('Excalidraw and SVG', () => {
     const [pg] = readSvgShapes('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100"><rect x="10" y="10" width="50" height="30" fill="#ff0000"/><g transform="translate(100,0)"><circle cx="20" cy="20" r="10"/></g><path d="M0 50 L50 50 Q75 25 100 50 Z" stroke="#000"/><text x="5" y="90">Hi</text><g transform="rotate(10)"><rect width="5" height="5"/></g></svg>');
     expect(pg.page.boxes.map(b => b.shape)).toEqual(['box', 'circle']);
     expect(pg.page.boxes[0].fill).toBe('#FF0000');
-    expect(pg.page.ink).toHaveLength(1);
+    /* the path, and the box turned by 10 degrees as an outline */
+    expect(pg.page.ink).toHaveLength(2);
     expect(pg.page.texts[0].text).toBe('Hi');
-    expect(pg.skipped).toBe(1);
+    expect(pg.skipped).toBe(0);
     expect(pathPoints('M0 0 h10 v10 z')).toEqual([[0, 0], [10, 0], [10, 10], [0, 0]]);
   });
 });

@@ -21,7 +21,8 @@ export async function reviewFlags(read: { page: number; t: PaperTable }[], rende
     const px = await renderer.withDoc(bytes, (e, doc) => renderer.pixels(e, doc, page, SCALE));
     const c = document.createElement('canvas'); c.width = px.width; c.height = px.height;
     c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px.data), px.width, px.height), 0, 0);
-    pics.set(page, c); return c;
+    /* (one page at a time: the values are asked about page by page, and each picture is some 12 MB) */
+    pics.clear(); pics.set(page, c); return c;
   };
   return new Promise(resolve => {
     let i = 0, fixed = 0;

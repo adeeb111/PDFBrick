@@ -29,11 +29,13 @@ export function htmlText(b: Uint8Array): string {
 
 /** A page saved as one file: MIME headers first (only headers before the first blank line), the page and the files it
  *  uses after, each with the address it had. */
+/* (blank lines and a mailbox's "From someone@…" line before the headers are not part of them) */
+const LEAD = /^(?:\xEF\xBB\xBF)?\s*(?:From [^\r\n]*\r?\n)?/;
 function isSingle(b: Uint8Array): boolean {
-  const head = latin1(b.subarray(0, 8192)), top = head.split(/\r?\n\r?\n/)[0];
+  const head = latin1(b.subarray(0, 8192)).replace(LEAD, ''), top = head.split(/\r?\n\r?\n/)[0];
   /* (every line a header, or a header's folded go-on: a web page that only mentions MIME in its text is not one) */
   const lines = top.split(/\r?\n/);
-  return lines.every(l => /^[A-Za-z][\w-]*\s*:/.test(l) || /^[ \t]/.test(l)) && /^mime-version\s*:/im.test(top) && /content-type\s*:\s*multipart\//i.test(top);
+  return lines.every(l => /^[A-Za-z][\w-]*\s*:/.test(l) || /^[ \t]/.test(l)) && /^content-type\s*:\s*multipart\//im.test(top) && /\bboundary\s*=/i.test(top);
 }
 
 interface Part { type: string; charset?: string; location: string; id: string; bytes: Uint8Array }
@@ -64,7 +66,7 @@ function base64(s: string): Uint8Array {
 }
 
 function partsOf(b: Uint8Array): Part[] {
-  const all = latin1(b);
+  const all = latin1(b).replace(LEAD, '');
   const split = /\r?\n\r?\n/.exec(all); if (!split) return [];
   const top = headersOf(all.slice(0, split.index));
   const boundary = param(top['content-type'] ?? '', 'boundary'); if (!boundary) return [];
@@ -90,7 +92,8 @@ function partsIn(all: string, boundary: string, depth: number): Part[] {
 const PICTURE = /^image\/(png|jpeg|gif|webp)$/;
 function dataUrl(p: Part): string { let bin = ''; for (let i = 0; i < p.bytes.length; i += 32768) bin += String.fromCharCode(...p.bytes.subarray(i, i + 32768)); return `data:${p.type};base64,${btoa(bin)}`; }
 const absolute = (src: string, base: string) => { try { return new URL(src, base || undefined).href; } catch { return ''; } };
-const lastName = (u: string) => decodeURIComponent(u.split(/[?#]/)[0].split(/[\\/]/).pop() ?? '').toLowerCase();
+/* (a name with a bare % in it, "50%.png", is taken as written) */
+const lastName = (u: string) => { const n = u.split(/[?#]/)[0].split(/[\\/]/).pop() ?? ''; try { return decodeURIComponent(n).toLowerCase(); } catch { return n.toLowerCase(); } };
 const unescape = (v: string) => v.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
 
 /** A web page, saved as .html or as one file. */
@@ -127,10 +130,10 @@ export function readWebPage(b: Uint8Array): WebPage {
 }
 
 /** A picture's size from its first bytes (PNG, JPEG, GIF, WebP), without drawing it; null when it cannot be told. */
-export function pictureSize(dataUrl: string): { w: number; h: number } | null {
+export function pictureSize(dataUrl: string, chars = 131072): { w: number; h: number } | null {
   const m = /^data:image\/(png|jpeg|gif|webp);base64,/.exec(dataUrl); if (!m) return null;
-  /* the first 96 KB is enough: a JPEG's size can sit after its camera details */
-  let b64 = dataUrl.slice(m[0].length, m[0].length + 131072).replace(/[^A-Za-z0-9+/]/g, '');
+  /* the first 96 KB is enough, or 3 MB for a JPEG whose size comes after long camera details */
+  let b64 = dataUrl.slice(m[0].length, m[0].length + chars).replace(/[^A-Za-z0-9+/]/g, '');
   b64 = b64.slice(0, b64.length - (b64.length % 4));
   let bin: string; try { bin = atob(b64); } catch { return null; }
   const u8 = (i: number) => bin.charCodeAt(i), be16 = (i: number) => (u8(i) << 8) | u8(i + 1), le16 = (i: number) => u8(i) | (u8(i + 1) << 8);
@@ -155,5 +158,5 @@ export function pictureSize(dataUrl: string): { w: number; h: number } | null {
     if (mk >= 0xc0 && mk <= 0xcf && mk !== 0xc4 && mk !== 0xc8 && mk !== 0xcc) return ok(be16(i + 7), be16(i + 5));
     i += 2 + be16(i + 2);
   }
-  return null;
+  return chars < 4_000_000 && dataUrl.length > m[0].length + chars ? pictureSize(dataUrl, 4_000_000) : null;
 }

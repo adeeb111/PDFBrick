@@ -67,6 +67,17 @@ function clean(el: Element) {
   for (const n of [...el.childNodes]) if (n.nodeType === Node.COMMENT_NODE || n.nodeType === Node.PROCESSING_INSTRUCTION_NODE) n.remove();
 }
 
+/* the most each may come to, in px (as near as needed: an em as 16, a window's hundredth as 10) */
+const LONGEST: Record<string, number> = { width: 5000, 'font-size': 1000, 'line-height': 2000, height: 2000, 'margin-top': 2000, 'margin-bottom': 2000, 'padding-top': 2000, 'padding-bottom': 2000 };
+const UNIT: Record<string, number> = { px: 1, pt: 1, pc: 16, in: 96, cm: 37.8, mm: 3.78, q: 0.95, em: 16, rem: 16, ex: 8, ch: 8, vw: 10, vh: 10, vmin: 10, vmax: 10 };
+function tooLong(k: string, v: string): boolean {
+  if (/^[a-z-]+$/i.test(v)) return false;
+  /* (a sum, calc() or clamp(), can come to anything) */
+  const m = /^([-+]?[\d.]+(?:e[-+]?\d+)?)([a-z%]*)$/i.exec(v); if (!m) return true;
+  const unit = m[2].toLowerCase(), one = unit === '%' ? (k === 'font-size' || k === 'line-height' ? 0.16 : 10) : unit ? UNIT[unit] ?? 10 : k === 'line-height' ? 16 : 1;
+  return !(Math.abs(Number(m[1])) * one <= LONGEST[k]);
+}
+
 function keepStyles(el: HTMLElement) {
   const st = el.style;
   if (!st || !el.getAttribute('style')) return;
@@ -76,9 +87,8 @@ function keepStyles(el: HTMLElement) {
     if (!v || /url\(|expression|javascript:/i.test(v)) continue;
     /* lengths that would push the text pages away (a row a million points tall) are kept to a page or two */
     if (/^(height|margin-top|margin-bottom|padding-top|padding-bottom|line-height)$/.test(k) && !/^-?[\d.]+(px|pt|em|%)?$|^normal$|^auto$/.test(v.trim())) continue;
-    /* (nor is text larger than any page, or a box wider than any) */
-    if (/^(width|font-size)$/.test(k) && /px|pt|^[\d.]+$/.test(v) && Math.abs(parseFloat(v)) > (k === 'width' ? 5000 : 1000)) continue;
-    if (/^(height|margin-top|margin-bottom|padding-top|padding-bottom)$/.test(k) && /px|pt|^[\d.]+$/.test(v) && Math.abs(parseFloat(v)) > 2000) continue;
+    /* (nor is text larger than any page, or a box wider than any, whatever the unit) */
+    if (LONGEST[k] && tooLong(k, v.trim())) continue;
     if (k === 'float' && !/^(left|right|none)$/.test(v.trim())) continue;
     keep.push(`${k}:${v}`);
   }

@@ -9460,5 +9460,15 @@
   "The result is not a number that can be written.": "El resultado no es un número que se pueda escribir.",
   "This document was certified with no changes allowed after it, so adding a signature would break that. Ask its author for a version that can be signed": "Este documento se certificó sin permitir cambios posteriores, así que añadir una firma rompería la certificación. Pide a su autor una versión que se pueda firmar",
   "Print Studio is opening…": "Estudio de impresión se está abriendo…",
-  "The screenshot could not be taken: {reason}": "No se pudo hacer la captura de pantalla: {reason}"
+  "The screenshot could not be taken: {reason}": "No se pudo hacer la captura de pantalla: {reason}",
+  "{n} page that could not be read|{n} pages that could not be read": {
+    "one": "{n} página que no se pudo leer|{n} páginas que no se pudieron leer",
+    "many": "{n} página que no se pudo leer|{n} páginas que no se pudieron leer",
+    "other": "{n} página que no se pudo leer|{n} páginas que no se pudieron leer"
+  },
+  "Tables (their text came in)": "Tablas (su texto sí entró)",
+  "Fonts, sizes and colours": "Fuentes, tamaños y colores",
+  "Formulas (their results came in), formatting and charts": "Fórmulas (sus resultados sí entraron), formato y gráficos",
+  "the picture is too large ({w} × {h} pixels)": "la imagen es demasiado grande ({w} × {h} píxeles)",
+  "read \"{text}\" as {value}: one of its brackets is missing": "«{text}» leído como {value}: falta uno de sus paréntesis"
 }
