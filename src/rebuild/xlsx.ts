@@ -33,7 +33,7 @@ export function numberOf(text: string): { n: number; s?: number } | null {
 export function buildXlsx(sheets: Sheet[], title: string): Uint8Array {
   const files: Record<string, string> = {};
   const names = new Set<string>();
-  const safe = (n: string) => { let s = n.replace(/[\\/?*[\]:]/g, ' ').slice(0, 28).trim() || 'Sheet'; let k = 1, t = s; while (names.has(t.toLowerCase())) t = `${s} ${++k}`; names.add(t.toLowerCase()); return t; };
+  const safe = (n: string) => { let s = n.replace(/[\\/?*[\]:]/g, ' ').slice(0, 31).trim() || 'Sheet'; let k = 1, t = s; while (names.has(t.toLowerCase())) { const end = ` ${++k}`; t = s.slice(0, 31 - end.length) + end; } names.add(t.toLowerCase()); return t; };
   const titled = sheets.map(s => ({ ...s, name: safe(s.name) }));
   titled.forEach((s, i) => {
     const widths = (s.rows[0] ?? []).map((_, c) => Math.min(60, Math.max(8, ...s.rows.map(r => (r[c] ?? '').length + 2))));

@@ -24,7 +24,8 @@ export async function openCode(f: CodeFile) {
   const { readText } = await import('../formats/registry');
   const read = readText(f.bytes);
   const bom = f.bytes[0] === 0xef && f.bytes[1] === 0xbb && f.bytes[2] === 0xbf;
-  const crlf = /\r\n/.test(read.text.slice(0, 20000));
+  /* the line ends the file uses (the most of them, where it has both; a lone return in very old files) */
+  const crlfs = read.text.split('\r\n').length - 1, lfs = read.text.split('\n').length - 1, eol = crlfs && crlfs * 2 >= lfs ? '\r\n' : !lfs && read.text.includes('\r') ? '\r' : '\n';
   let text = read.text.replace(/\r\n?/g, '\n');
   const tabs = /^\t/m.test(text);
   const lang = LANG[ext(f.name)] ?? (/\.(txt|text|log)$/i.test(f.name) ? 'plaintext' : 'auto');
@@ -43,7 +44,7 @@ export async function openCode(f: CodeFile) {
       <button class="primary press" data-cv="save">${esc(t('Save'))}</button>
     </header>
     <div class="cvbody"><pre class="cvnums" aria-hidden="true"></pre><div class="cvwrap"><pre class="cvhl" aria-hidden="true"><code></code></pre><textarea class="cvtext" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" dir="ltr" aria-label="${esc(name)}"></textarea></div></div>
-    <footer class="cvstatus"><span class="cvpos"></span><span>${esc(crlf ? 'CRLF' : 'LF')} · ${esc(bom ? 'UTF-8 BOM' : read.enc.toUpperCase())} · ${esc(tabs ? t('Tabs') : t('Spaces'))}</span></footer>`;
+    <footer class="cvstatus"><span class="cvpos"></span><span>${esc(eol === '\n' ? 'LF' : eol === '\r' ? 'CR' : 'CRLF')} · ${esc(bom ? 'UTF-8 BOM' : read.enc.toUpperCase())} · ${esc(tabs ? t('Tabs') : t('Spaces'))}</span></footer>`;
   document.body.append(el);
   const ta = el.querySelector<HTMLTextAreaElement>('.cvtext')!, hl = el.querySelector<HTMLElement>('.cvhl code')!, nums = el.querySelector<HTMLElement>('.cvnums')!, pos = el.querySelector<HTMLElement>('.cvpos')!;
   el.querySelector('.cvname')!.textContent = name;
@@ -66,11 +67,16 @@ export async function openCode(f: CodeFile) {
   ta.addEventListener('scroll', () => { hl.parentElement!.scrollTop = ta.scrollTop; hl.parentElement!.scrollLeft = ta.scrollLeft; nums.scrollTop = ta.scrollTop; });
   ta.addEventListener('keyup', where); ta.addEventListener('click', where);
   ta.addEventListener('keydown', e => {
-    /* Tab indents the way the file does (a tab, or two spaces); Shift+Tab takes one step back */
+    /* Tab indents the way the file does (a tab, or two spaces), every line of a selection over several; Shift+Tab
+       takes one step back */
     if (e.key === 'Tab' && !e.ctrlKey && !e.altKey) {
       e.preventDefault();
       const step = tabs ? '\t' : '  ', s = ta.selectionStart, eIdx = ta.selectionEnd, v = ta.value;
-      if (e.shiftKey) {
+      if (v.slice(s, eIdx).includes('\n')) {
+        const from = v.lastIndexOf('\n', s - 1) + 1, to = v[eIdx - 1] === '\n' ? eIdx - 1 : eIdx, was = v.slice(from, to).split('\n');
+        const now = was.map(l => (!e.shiftKey ? l && step + l : l.startsWith(step) ? l.slice(step.length) : l.replace(/^ /, ''))).join('\n');
+        ta.setRangeText(now, from, to, 'select');
+      } else if (e.shiftKey) {
         const ls = v.lastIndexOf('\n', s - 1) + 1, cut = v.startsWith(step, ls) ? step.length : v.startsWith(' ', ls) ? 1 : 0;
         if (cut) { ta.setRangeText('', ls, ls + cut, 'preserve'); ta.selectionStart = ta.selectionEnd = Math.max(ls, s - cut); }
       } else ta.setRangeText(step, s, eIdx, 'end');
@@ -101,7 +107,7 @@ export async function openCode(f: CodeFile) {
   find.onsubmit = e => { e.preventDefault(); go(false); };
   fin.addEventListener('keydown', e => { if (e.key === 'Enter' && e.shiftKey) { e.preventDefault(); go(true); } if (e.key === 'Escape') { e.preventDefault(); ta.focus(); } });
 
-  const bytesOf = () => { const body = crlf ? ta.value.replace(/\n/g, '\r\n') : ta.value; return new TextEncoder().encode(`${bom ? '﻿' : ''}${body}`); };
+  const bytesOf = () => { const body = eol === '\n' ? ta.value : ta.value.replace(/\n/g, eol); return new TextEncoder().encode(`${bom ? '﻿' : ''}${body}`); };
   const save = async (as: boolean) => {
     const native = await import('../app/native');
     try {

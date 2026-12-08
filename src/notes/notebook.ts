@@ -188,7 +188,7 @@ function wireInk() {
   /* a stroke is kept when the pen lifts; a page that is full says so, instead of losing it quietly */
   const put = () => {
     if (pts.length < 2) return;
-    if ((page.ink?.length ?? 0) >= LIMITS.ink) { toast(t('This page holds as much ink as a page can. Go on with a new page.'), 'bad'); return; }
+    if ((page.ink?.length ?? 0) >= LIMITS.ink || (page.ink ?? []).reduce((n, k) => n + k.d.length, 0) > LIMITS.inkChars) { toast(t('This page holds as much ink as a page can. Go on with a new page.'), 'bad'); return; }
     (page.ink ??= []).push({ d: pts.join(' '), c: inkColor, w: 2 } satisfies NInk); page.at = Date.now(); void keep();
   };
   svg.addEventListener('pointermove', e => {

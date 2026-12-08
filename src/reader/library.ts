@@ -9,6 +9,8 @@ interface Session { book: Book | null; ready: Promise<Book | null>; timer: numbe
 const sessions = new Map<string, Session>();
 const ACTIVE = 5 * 60_000; /* page turns closer together than this count as reading time */
 
+/** The open document that is this book, when its reading session knows it. */
+export const openAs = (fid: string) => [...sessions].find(([, s]) => s.book?.fid === fid)?.[0];
 /** Starts (or finds) the library entry for an open document. */
 export function session(docId: string): Promise<Book | null> {
   const had = sessions.get(docId);
@@ -64,7 +66,8 @@ export function remember(docId: string, page: number, sentence?: number) {
     const saved = await change<Book>('books', b.fid, cur => {
       const x = { ...(cur ?? b) };
       const moved = page !== x.page;
-      x.page = Math.max(0, page);
+      page = Math.max(0, Math.min(page, (x.pages || Infinity) - 1));
+      x.page = page;
       if (sentence !== undefined) x.sentence = sentence; else if (moved) delete x.sentence;
       x.furthest = Math.max(x.furthest, page);
       if (gap < ACTIVE) x.minutes += gap / 60_000;

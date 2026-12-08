@@ -4,6 +4,7 @@
 // (whole media box, never turned) and leaves out everything that sits on top of it.
 import { PDFDocument, PDFName, PDFDict, PDFArray, PDFNumber, PDFRef, PDFString, PDFHexString, PDFObjectCopier, degrees, type PDFPage, type PDFEmbeddedPage } from 'pdf-lib';
 import { flattenForPrint } from '../print/annots';
+import { named } from './carry';
 
 export interface Shown { e: PDFEmbeddedPage; turn: number; w: number; h: number; src: PDFPage }
 
@@ -67,7 +68,8 @@ function appearance(doc: PDFDocument, a: PDFDict) {
     const da = String((a.lookup(PDFName.of('DA')) as PDFString | undefined)?.decodeText?.() ?? '');
     const size = Number(/([\d.]+)\s+Tf/.exec(da)?.[1]) || 11, colour = /([\d.]+\s+[\d.]+\s+[\d.]+\s+rg|[\d.]+\s+g)\s*$/.exec(da.replace(/\/\S+\s+[\d.]+\s+Tf/, '').trim())?.[1] ?? '0 g';
     const v = a.lookup(PDFName.of('Contents')), text = v instanceof PDFString || v instanceof PDFHexString ? v.decodeText() : '';
-    const safe = (s: string) => s.replace(/[^\x20-\x7E]/g, '?').replace(/([\\()])/g, '\\$1');
+    /* (accented Latin letters have the same numbers in the font; other scripts are not in it) */
+    const safe = (s: string) => s.normalize('NFC').replace(/([\\()])/g, '\\$1').replace(/[^\x20-\x7E]/gu, c => (/[\u00a0-\u00ff]/.test(c) ? `\\${c.charCodeAt(0).toString(8)}` : '?'));
     ops.push(col(c, 'RG') ? `${col(c, 'RG')} 1 w 0.5 0.5 ${f2(w - 1)} ${f2(h - 1)} re S` : '', 'BT', `/Helv ${f2(size)} Tf ${colour}`, `2 ${f2(h - size - 2)} Td ${f2(size * 1.2)} TL`);
     for (const line of text.split(/\r\n|\r|\n/)) ops.push(`(${safe(line)}) Tj T*`);
     ops.push('ET');
@@ -137,7 +139,7 @@ export function placeLinks(out: PDFDocument, sheet: PDFPage, p: Shown, x: number
     const uri = act instanceof PDFDict && act.get(PDFName.of('S'))?.toString() === '/URI' ? act.lookup(PDFName.of('URI')) : undefined;
     if (uri instanceof PDFString || uri instanceof PDFHexString) target = { A: { S: 'URI', URI: PDFString.of(uri.decodeText()) } };
     else {
-      const dest = a.lookup(PDFName.of('Dest')) ?? (act instanceof PDFDict && act.get(PDFName.of('S'))?.toString() === '/GoTo' ? act.lookup(PDFName.of('D')) : undefined);
+      const dest = named(p.src.doc, a.lookup(PDFName.of('Dest')) ?? (act instanceof PDFDict && act.get(PDFName.of('S'))?.toString() === '/GoTo' ? act.lookup(PDFName.of('D')) : undefined));
       const to = dest instanceof PDFArray ? dest.get(0) : undefined, i = to instanceof PDFRef ? index.get(to.toString()) : undefined;
       const ref = i === undefined ? undefined : sheetOf(i);
       if (ref) target = { Dest: [ref, PDFName.of('Fit')] };

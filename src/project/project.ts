@@ -143,26 +143,27 @@ async function readCells(ref: LiveRef, most = MAX_LIVE_CELLS): Promise<string[][
   // filled from another sheet
   const sheet = findSheet(wb, ref);
   if (!sheet) { broken.add(`${wb.name} › ${ref.sheet}`); return null; }
-  const { Calc, show, cellFmt } = await import('../office/formula');
+  const [{ Calc, show, cellFmt, chartText }, { isViz }] = await Promise.all([import('../office/formula'), import('../viz/data')]);
+  /* a chart made in Sheets is drawn from the numbers, as Sheets draws it; Visualization Studio reads the cells as shown */
+  const text = ref.chart && !ref.chart.fields && !isViz(ref.chart.type) ? chartText : show;
   const calc = new Calc({ formulas: (sn: string) => formulaCells(wb.book.find(b => b.name === sn)), names: (sn: string) => wb.book.find(b => b.name === sn)?.names, raw: (sn, r, c) => wb.book.find(b => b.name === sn)?.cells.get(key(r, c)) ?? '', extent: (sn: string) => { const sh = wb.book.find(b => b.name === sn); return sh ? used(sh) : { rows: 0, cols: 0 }; }, sheets: () => wb.book.map(b => b.name), text: (sn, r, c) => wb.book.find(b => b.name === sn)?.styles.get(key(r, c))?.fmt === 'text' });
   const has = (r: number, c: number) => sheet.cells.has(key(r, c)) || calc.spilled(sheet.name, r, c);
   if (!ref.chart && ref.range.r === ref.range.r2 && ref.range.c === ref.range.c2) { const { r, c } = ref.range; return [[has(r, c) ? show(calc.value(sheet.name, r, c), cellFmt(sheet.cells.get(key(r, c)), sheet.styles.get(key(r, c))?.fmt), sheet.styles.get(key(r, c))?.cur) : '']]; }
   const R = ref.range, size = (R.r2 - R.r + 1) * (R.c2 - R.c + 1);
   if (![R.r, R.r2, R.c, R.c2].every(Number.isInteger) || R.r < 0 || R.c < 0 || size <= 0 || size > most) { broken.add(liveWhere(ref)); return null; }
   const cells: string[][] = [];
-  for (let r = R.r; r <= R.r2; r++) { const row: string[] = []; for (let c = R.c; c <= R.c2; c++) row.push(has(r, c) ? show(calc.value(sheet.name, r, c), calc.fmtAt(sheet.name, r, c, cellFmt(sheet.cells.get(key(r, c))))) : ''); cells.push(row); }
+  for (let r = R.r; r <= R.r2; r++) { const row: string[] = []; for (let c = R.c; c <= R.c2; c++) row.push(has(r, c) ? text(calc.value(sheet.name, r, c), calc.fmtAt(sheet.name, r, c, cellFmt(sheet.cells.get(key(r, c))))) : ''); cells.push(row); }
   return cells;
 }
 async function liveValueOf(ref: LiveRef): Promise<{ text?: string; src?: string } | null> {
   const cells = await readCells(ref); if (!cells) return null;
   if (!ref.chart) return { text: cells[0][0] };
-  const { chartSvg, chartData, chartPng } = await import('../office/chart');
-  const num = (v: string) => (v.trim() !== '' && !isNaN(Number(v.replace(/[,$€£%\s]/g, ''))) ? Number(v.replace(/[,$€£%\s]/g, '')) : null);
+  const [{ chartSvg, chartData, chartPng }, { chartNum }] = await Promise.all([import('../office/chart'), import('../office/formula')]);
   const ch = ref.chart, V = await import('../viz/data');
   // the same chart drawn from the same values is drawn once (Sources checks every item; a redraw is slow)
   const svg = ch.fields || V.isViz(ch.type)
     ? (await (await import('../viz/render')).vizSvg(ch.type, cells, ch.fields ?? V.guessFields(ch.type, V.columns(cells)), ch.title, ch.w, ch.h, { ...ch.vopts, chart: ch.opts })).svg
-    : chartSvg(ch.type as import('../office/chart').ChartType, chartData(cells, num), ch.title, ch.w, ch.h, ch.opts);
+    : chartSvg(ch.type as import('../office/chart').ChartType, chartData(cells, chartNum), ch.title, ch.w, ch.h, ch.opts);
   let src = drawn.get(svg);
   if (!src) { src = (await chartPng(svg)).src; drawn.set(svg, src); if (drawn.size > 40) drawn.delete(drawn.keys().next().value!); }
   return { src };

@@ -20,7 +20,9 @@ export async function collect(text: string, source: Clip['source'], boxes?: Clip
 /** Goes back to where a passage came from: the page, if the book is open; otherwise the book is opened there. */
 async function goTo(c: Clip) {
   const { controller, state, refresh } = await import('../app/state');
-  const open = controller.list().find(d => d.name === c.source.name);
+  /* (the document itself; by its name only when none is known to be it) */
+  const docs = controller.list(), known = c.source.fid ? (await import('./library')).openAs(c.source.fid) : undefined;
+  const open = docs.find(d => d.id === known) ?? docs.find(d => d.name === c.source.name);
   if (open) {
     state.activeDoc = open.id; state.workspace = 'home';
     const { readDoc } = await import('../app/reader'); readDoc(open.id);
@@ -30,7 +32,7 @@ async function goTo(c: Clip) {
     return;
   }
   const { books } = await import('./library'), { openBook } = await import('./shelf');
-  const b = (await books()).find(x => x.fid === c.source.fid || x.name === c.source.name);
+  const all = await books(), b = all.find(x => x.fid === c.source.fid) ?? all.find(x => x.name === c.source.name);
   if (!b) { toast(t('Open {name} to go to page {n}.', { name: c.source.name, n: c.source.page + 1 })); return; }
   // the book opens where this passage is
   b.page = c.source.page; b.furthest = Math.max(b.furthest, c.source.page);

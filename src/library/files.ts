@@ -87,7 +87,7 @@ const SAVED = 'pdfbrick.files.saved';
 export const savedSearches = (): { name: string; q: string }[] => { try { const v = JSON.parse(localStorage.getItem(SAVED) ?? '[]'); return Array.isArray(v) ? v.filter(x => x && typeof x.name === 'string' && typeof x.q === 'string').slice(0, 20) : []; } catch { return []; } };
 const keepSaved = (l: { name: string; q: string }[]) => { try { localStorage.setItem(SAVED, JSON.stringify(l.slice(0, 20))); } catch { /* not kept */ } };
 /** Files with a date coming up (due, ending, expiring) in the next 30 days, or passed in the last week. */
-export async function upcoming(): Promise<Filed[]> { return comingUp((await sortedFiles()).map(f => Object.assign(f, { due: f.s.facts.due })), 30); }
+export async function upcoming(): Promise<Filed[]> { return comingUp((await sortedFiles()).map(f => Object.assign(f, { due: f.s.facts.due }))); }
 const textOf = (e: IndexEntry) => e.units.slice(0, 2).map(u => u.text).join(' ').slice(0, 8000);
 const cache = new Map<string, { at: number; s: Sorted }>();
 let lastLearned = '';
@@ -439,7 +439,7 @@ function drawSaved(page: HTMLElement) {
 /** Dates coming up (due, ending, expiring): the Vault's reminders, shown when nothing is searched. */
 function drawSoon(page: HTMLElement, all: Filed[], asked: boolean) {
   const box = page.querySelector<HTMLElement>('.yfsoon'); if (!box) return;
-  const list = asked ? [] : comingUp(all.map(f => Object.assign(f, { due: f.s.facts.due })), 30).slice(0, 5);
+  const list = asked ? [] : comingUp(all.map(f => Object.assign(f, { due: f.s.facts.due }))).slice(0, 5);
   box.hidden = !list.length;
   const day = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString(locale(), { month: 'short', day: 'numeric' }); };
   box.innerHTML = list.length ? `<h3>${svg('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', 'ico sm')}${esc(t('Coming up'))}</h3>${list.map(f => `<button class="yfsoonrow press" data-yfpath="${esc(f.e.path)}"><span>${esc(f.e.name)}</span><span class="yfdue${f.s.facts.due! < new Date().toISOString().slice(0, 10) ? ' past' : ''}">${esc(day(f.s.facts.due!))}</span></button>`).join('')}` : '';
@@ -556,7 +556,8 @@ async function totalsTable(list: Filed[], c: typeof cat) {
 
 /** The newest papers (PDFs) added to Research as sources, their details read from the page. */
 async function toResearch(list: Filed[]) {
-  const pdfs = list.filter(f => /\.pdf$/i.test(f.e.name)).slice(0, 25);
+  /* (the newest, whatever order they are shown in) */
+  const pdfs = list.filter(f => /\.pdf$/i.test(f.e.name)).sort((a, b) => b.when - a.when).slice(0, 25);
   const { readPaths } = await import('../app/native'), { addPdf } = await import('../research/add');
   let added = 0, known = 0;
   for (const f of await readPaths(pdfs.map(x => x.e.path), true)) { try { const r = await addPdf({ name: f.name, bytes: f.bytes }); if (r.known) known++; else added++; } catch { /* a paper that cannot be read is left out */ } }

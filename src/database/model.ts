@@ -33,7 +33,8 @@ export const copyBase = (b: Base): Base => ({ ...b, tables: b.tables.map(t => ({
 const BLOB = 'data:application/x-sqlite-blob;base64,';
 export const isBlob = (v: unknown): boolean => typeof v === 'string' && v.startsWith(BLOB);
 export function blobText(b: Uint8Array): string { let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return BLOB + btoa(s); }
-export const blobBytes = (v: string) => Uint8Array.from(atob(v.slice(BLOB.length)), c => c.charCodeAt(0));
+/** The bytes of such a cell; null for words that only start the same way. */
+export const blobBytes = (v: string): Uint8Array | null => { try { return Uint8Array.from(atob(v.slice(BLOB.length)), c => c.charCodeAt(0)); } catch { return null; } };
 const blobSize = (v: string) => Math.floor((v.length - BLOB.length) * 3 / 4) - (v.endsWith('==') ? 2 : v.endsWith('=') ? 1 : 0);
 
 /** The order of a date written 03/04/2026: the day first, or the month. */
@@ -113,6 +114,7 @@ export function rowOf(t: Table | undefined, id: string): Row | undefined {
   let m = index.get(t.rows); if (!m || m.size !== t.rows.length) { m = new Map(t.rows.map(r => [r.id, r])); index.set(t.rows, m); }
   return m.get(id);
 }
+const OPS: Op[] = ['empty', 'notempty', 'contains', 'notcontains', 'is', 'isnot', 'gt', 'lt'];
 /** What a record is called: its first field. */
 export const rowName = (t: Table, r: Row, base?: Base, deep = 0): string => toText(primary(t), r.v[primary(t).id] ?? null, deep < 3 ? base : undefined, deep + 1);
 /** A value's parts as text: each tag, each linked record's name; one for the others. */
@@ -388,7 +390,7 @@ export function cleanBase(o: unknown): Base | null {
     const fields = (t.fields as unknown[]).flatMap((ff): Field[] => { const f = ff as Record<string, unknown>, fid = id(f?.id); if (!fid) return []; const type = FIELD_TYPES.includes(f.type as FieldType) ? f.type as FieldType : 'text'; return [{ id: fid, name: String(f.name ?? '') || 'Field', type, ...(Array.isArray(f.options) ? { options: (f.options as unknown[]).filter(s => typeof s === 'string') as string[] } : {}), ...(id(f.link) ? { link: id(f.link)! } : {}), ...(typeof f.unit === 'string' && f.unit ? { unit: f.unit.slice(0, 12) } : {}) }]; });
     if (!fields.length) return [];
     const rows = (Array.isArray(t.rows) ? t.rows as unknown[] : []).flatMap((rr): Row[] => { const r = rr as Record<string, unknown>, rid = id(r?.id); if (!rid || !r.v || typeof r.v !== 'object') return []; const rv = r.v as Record<string, unknown>; return [{ id: rid, v: Object.fromEntries(fields.filter(f => f.id in rv).map(f => [f.id, val(rv[f.id])])) }]; });
-    const views = (Array.isArray(t.views) ? t.views as unknown[] : []).flatMap((vv): View[] => { const v = vv as Record<string, unknown>, vid = id(v?.id); const kind = (['grid', 'kanban', 'calendar', 'gallery', 'form'] as ViewKind[]).find(k => k === v?.kind); if (!vid || !kind) return []; return [{ id: vid, name: String(v.name ?? '').slice(0, 80) || kind, kind, ...(Array.isArray(v.filters) ? { filters: (v.filters as Filter[]).filter(fl => fl && typeof fl.field === 'string' && typeof fl.op === 'string').map(fl => ({ field: fl.field, op: fl.op, ...(typeof fl.value === 'string' ? { value: fl.value } : {}) })) } : {}), ...(v.match === 'any' ? { match: 'any' as const } : {}), ...(Array.isArray(v.sort) ? { sort: (v.sort as { field: string; desc?: boolean }[]).filter(s => s && typeof s.field === 'string').map(s => ({ field: s.field, ...(s.desc ? { desc: true } : {}) })) } : {}), ...(id(v.group) ? { group: id(v.group)! } : {}), ...(id(v.date) ? { date: id(v.date)! } : {}), ...(Array.isArray(v.hidden) ? { hidden: (v.hidden as unknown[]).filter(s => typeof s === 'string') as string[] } : {}) }]; });
+    const views = (Array.isArray(t.views) ? t.views as unknown[] : []).flatMap((vv): View[] => { const v = vv as Record<string, unknown>, vid = id(v?.id); const kind = (['grid', 'kanban', 'calendar', 'gallery', 'form'] as ViewKind[]).find(k => k === v?.kind); if (!vid || !kind) return []; return [{ id: vid, name: String(v.name ?? '').slice(0, 80) || kind, kind, ...(Array.isArray(v.filters) ? { filters: (v.filters as Filter[]).filter(fl => fl && typeof fl.field === 'string' && OPS.includes(fl.op)).map(fl => ({ field: fl.field, op: fl.op, ...(typeof fl.value === 'string' ? { value: fl.value } : {}) })) } : {}), ...(v.match === 'any' ? { match: 'any' as const } : {}), ...(Array.isArray(v.sort) ? { sort: (v.sort as { field: string; desc?: boolean }[]).filter(s => s && typeof s.field === 'string').map(s => ({ field: s.field, ...(s.desc ? { desc: true } : {}) })) } : {}), ...(id(v.group) ? { group: id(v.group)! } : {}), ...(id(v.date) ? { date: id(v.date)! } : {}), ...(Array.isArray(v.hidden) ? { hidden: (v.hidden as unknown[]).filter(s => typeof s === 'string') as string[] } : {}) }]; });
     return [{ id: tid, name: String(t.name ?? '') || 'Table', fields, rows, views: views.length ? views : [{ id: uid('v'), name: 'Grid', kind: 'grid' }] }];
   });
   if (!tables.length) return null;

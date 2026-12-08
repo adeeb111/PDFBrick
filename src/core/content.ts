@@ -14,7 +14,7 @@ const apply = (m: M, x: number, y: number) => ({ x: x * m[0] + y * m[2] + m[4], 
 export interface PlacedImage { name: string; ref: PDFRef | null; x: number; y: number; w: number; h: number; filter: string; pxW: number; pxH: number;
   /** how it is placed: from the picture's unit square (its bottom left corner at 0,0) to the displayed page, so a turned or mirrored picture is known as one */ m: M;
   /** the reused drawings (form XObjects) it is inside, outermost first, by the name each is drawn with */ within: string[] }
-export interface PageScan { images: PlacedImage[]; textOps: number; invisibleText: number; whiteText: number; offPage: number; ops: number; forms: number; thinStrokes: number }
+export interface PageScan { images: PlacedImage[]; textOps: number; invisibleText: number; whiteText: number; offPage: number; ops: number; forms: number; strokes: number; thinStrokes: number }
 
 export type Tok = ({ t: 'num'; v: number } | { t: 'name'; v: string } | { t: 'op'; v: string } | { t: 'other' }) & { at?: number; end?: number };
 
@@ -64,7 +64,7 @@ const INLINE_FILTERS: Record<string, string> = { AHx: 'ASCIIHexDecode', A85: 'AS
 /** Reads one page. Image boxes come back in displayed page space (top-left origin, y down, points). Inline pictures
  *  are listed too, with no ref. */
 export function scanPage(doc: PDFDocument, page: PDFPage): PageScan {
-  const out: PageScan = { images: [], textOps: 0, invisibleText: 0, whiteText: 0, offPage: 0, ops: 0, forms: 0, thinStrokes: 0 };
+  const out: PageScan = { images: [], textOps: 0, invisibleText: 0, whiteText: 0, offPage: 0, ops: 0, forms: 0, strokes: 0, thinStrokes: 0 };
   const toDisplay = inv(displayMatrix(page));
   const { width: W, height: H } = page.getSize(), rot = page.getRotation().angle % 180 !== 0;
   const DW = rot ? H : W, DH = rot ? W : H;
@@ -96,7 +96,7 @@ export function scanPage(doc: PDFDocument, page: PDFPage): PageScan {
       else if (op === 'Q') { const s = stack.pop(); if (s) ({ ctm, tr, white, lw } = s); }
       else if (op === 'w' && a.length) lw = a[a.length - 1];
       // a stroke thinner than a quarter point on the page (0 is the thinnest the printer can make) may vanish or break
-      else if (op === 'S' || op === 's' || op === 'B' || op === 'B*' || op === 'b' || op === 'b*') { if (lw * Math.sqrt(Math.abs(ctm[0] * ctm[3] - ctm[1] * ctm[2])) < 0.25) out.thinStrokes++; }
+      else if (op === 'S' || op === 's' || op === 'B' || op === 'B*' || op === 'b' || op === 'b*') { out.strokes++; if (lw * Math.sqrt(Math.abs(ctm[0] * ctm[3] - ctm[1] * ctm[2])) < 0.25) out.thinStrokes++; }
       else if (op === 'cm' && a.length >= 6) ctm = mul(a.slice(-6) as M, ctm);
       else if (op === 'Tr' && a.length) tr = a[a.length - 1];
       else if (op === 'g' || op === 'rg' || op === 'k') white = op === 'k' ? a.every(v => v === 0) : a.length > 0 && a.every(v => v >= 0.97);

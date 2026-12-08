@@ -13,7 +13,7 @@ export interface NSection { id: string; name: string; pages: NPage[] }
 export interface Notebook { id: string; name: string; at: number; sections: NSection[] }
 
 export const MARK = 'PDFBrickNotebook';
-export const LIMITS = { sections: 500, pages: 5000, files: 2000, fileBytes: 256 * 1024 * 1024, html: 100_000_000, ink: 5000, name: 200 };
+export const LIMITS = { sections: 500, pages: 5000, files: 2000, fileBytes: 256 * 1024 * 1024, html: 100_000_000, ink: 5000, inkChars: 20_000_000, name: 200 };
 /** What one .bricknote file may hold when read back: as much as a notebook can (its files, and the notebook itself). */
 const UNPACK = { maxFiles: LIMITS.files + 2, maxEntry: LIMITS.fileBytes, maxTotal: 1024 * 1024 * 1024 };
 

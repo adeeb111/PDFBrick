@@ -41,10 +41,13 @@ export async function appHtml(a: App): Promise<string> {
   const data = JSON.stringify({ ...a, words: words(), lang: locale() }).replace(/</g, '\\u003c');
   return `<!DOCTYPE html><html lang="${esc(locale())}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="generator" content="PDFBrick App Builder"><title>${esc(a.title || a.name)}</title><style>body{margin:0;background:#fff}${CSS}</style></head><body><div id="app"></div><script type="application/json" id="pbapp">${data}</script><script type="module">${src}\nmount(document.getElementById('app'), JSON.parse(document.getElementById('pbapp').textContent));</script></body></html>`;
 }
+/** A name is written in small letters: shown so as it is typed, the caret where it was. */
+const small = (el: { value: string; selectionStart?: number | null; setSelectionRange?: (a: number, b: number) => void }) => { const v = el.value.toLowerCase(); if (v === el.value) return; const at = el.selectionStart ?? v.length; el.value = v; el.setSelectionRange?.(at, at); };
 /** The app inside an HTML file exported here (null: not one). */
 export function appFromHtml(html: string): App | null {
   const m = /<script type="application\/json" id="pbapp">([\s\S]*?)<\/script>/.exec(html); if (!m) return null;
-  try { const a = JSON.parse(m[1]) as App; if (!Array.isArray(a.blocks)) return null; return { ...a, id: `A${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, blocks: a.blocks.filter(b => b && typeof b.kind === 'string' && KINDS.some(k => k[0] === b.kind)) }; } catch { return null; }
+  try { const a = JSON.parse(m[1]) as App; if (!Array.isArray(a.blocks)) return null; const words = (v: unknown, d = '') => (typeof v === 'string' ? v : d).slice(0, 120);
+    return { ...a, name: words(a.name, 'App'), title: words(a.title), currency: words(a.currency, '$'), accent: typeof a.accent === 'string' && /^#[0-9a-f]{6}$/i.test(a.accent) ? a.accent : undefined, logo: typeof a.logo === 'string' && /^data:image\/[a-z+]{3,8};base64,[A-Za-z0-9+/=]+$/.test(a.logo) ? a.logo : undefined, id: `A${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, blocks: a.blocks.filter(b => b && typeof b.kind === 'string' && KINDS.some(k => k[0] === b.kind)) }; } catch { return null; }
 }
 
 /** Website: a page (Web Studio) or a web app (App Builder)? null when closed. */
@@ -216,10 +219,10 @@ export function openAppBuilder(o: OpenOpts = {}): Promise<void> {
       const b = blockOf(); if (!b) return;
       const k = el.dataset.b;
       if (k) {
-        if (k === 'name') { const n = el.value.trim().toLowerCase(); if (/^[a-z_][a-z0-9_]*$/.test(n) && !a.blocks.some(x => x !== b && x.name === n) && !FUNCTIONS.includes(n.toUpperCase())) { b.name = n; el.removeAttribute('aria-invalid'); } else el.setAttribute('aria-invalid', 'true'); }
+        if (k === 'name') { small(el); const n = el.value.trim(); if (/^[a-z_][a-z0-9_]*$/.test(n) && !a.blocks.some(x => x !== b && x.name === n) && !FUNCTIONS.includes(n.toUpperCase())) { b.name = n; el.removeAttribute('aria-invalid'); } else el.setAttribute('aria-invalid', 'true'); }
         else if (k === 'show' || k === 'big') (b as unknown as Record<string, boolean>)[k] = el.checked;
         else if (k === 'value' && b.kind === 'tick') b.value = el.checked ? 1 : 0;
-        else if (k === 'options') b.options = el.value.split('\n').map(l => l.trim()).filter(Boolean).slice(0, 60).map(l => { const [x, y] = l.split(/\s*=\s*/); return { label: x, value: y ?? x }; });
+        else if (k === 'options') b.options = el.value.split('\n').map(l => l.trim()).filter(Boolean).slice(0, 60).map(l => { const at = l.indexOf('='); return at < 0 ? { label: l, value: l } : { label: l.slice(0, at).trim(), value: l.slice(at + 1).trim() }; });
         else if (k === 'parts') b.parts = el.value.split('\n').map(l => l.trim()).filter(Boolean).slice(0, 20).map(l => { const at = l.indexOf('='); return at < 0 ? { label: l, formula: `=${l}` } : { label: l.slice(0, at).trim(), formula: l.slice(at).trim() }; });
         else if (k === 'min' || k === 'max' || k === 'step') { const n = Number(el.value); if (Number.isFinite(n)) b[k] = n; }
         else (b as unknown as Record<string, string>)[k] = el.value;
@@ -228,7 +231,7 @@ export function openAppBuilder(o: OpenOpts = {}): Promise<void> {
       }
       if (el.dataset.col !== undefined && b.cols) {
         const c = b.cols[Number(el.dataset.col)], kk = el.dataset.k as 'label' | 'name' | 'kind' | 'formula' | 'fmt';
-        if (kk === 'name') { const n = el.value.trim().toLowerCase(); if (/^[a-z_][a-z0-9_]*$/.test(n)) c.name = n; }
+        if (kk === 'name') { small(el); const n = el.value.trim(); if (/^[a-z_][a-z0-9_]*$/.test(n)) c.name = n; }
         else if (kk === 'kind') { c.kind = el.value as 'text' | 'number' | 'formula'; if (c.kind === 'formula' && !c.formula) c.formula = '=0'; }
         else (c as unknown as Record<string, string>)[kk] = el.value;
         changed(kk === 'kind'); return;

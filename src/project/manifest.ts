@@ -232,7 +232,7 @@ export async function projectPdf(name: string, brick: Uint8Array, docs: Uint8Arr
   return out.save({ useObjectStreams: false });
 }
 
-type Mark = { title: string; page: number; kids: Mark[] };
+type Mark = { title: string; page: number; /** a web page it opens instead */ uri?: string; kids: Mark[] };
 type PL = typeof import('pdf-lib');
 let pl: PL | null = null;
 async function lib() { return pl ??= await import('pdf-lib'); }
@@ -273,12 +273,13 @@ function readOutline(src: import('pdf-lib').PDFDocument, pageAt: Map<string, num
   const { PDFDict, PDFName, PDFString, PDFHexString } = pl!;
   const seen = new Set<unknown>(), dest = destReader(src, pageAt);
   const pageOf = (it: import('pdf-lib').PDFDict) => dest(it).page;
+  const webOf = (it: import('pdf-lib').PDFDict) => { const a = it.lookup(PDFName.of('A')), u = a instanceof PDFDict && a.lookup(PDFName.of('S'))?.toString() === '/URI' ? a.lookup(PDFName.of('URI')) : null; return u instanceof PDFString || u instanceof PDFHexString ? { uri: u.decodeText() } : {}; };
   const list = (first: unknown, depth: number): Mark[] => {
     const out: Mark[] = [];
     for (let it = first, n = 0; it instanceof PDFDict && !seen.has(it) && n < 5000 && depth < 30; it = it.lookup(PDFName.of('Next')), n++) {
       seen.add(it);
       const t = it.lookup(PDFName.of('Title'));
-      out.push({ title: t instanceof PDFString || t instanceof PDFHexString ? t.decodeText() : '', page: pageOf(it), kids: list(it.lookup(PDFName.of('First')), depth + 1) });
+      out.push({ title: t instanceof PDFString || t instanceof PDFHexString ? t.decodeText() : '', page: pageOf(it), ...webOf(it), kids: list(it.lookup(PDFName.of('First')), depth + 1) });
     }
     return out;
   };
@@ -310,9 +311,10 @@ function readAttachments(src: import('pdf-lib').PDFDocument): { name: string; by
   return out;
 }
 
+const decodeURISafe = (u: string) => { try { return decodeURI(u); } catch { return u; } };
 /** Writes bookmarks into a PDF made here (it has none of its own). */
 function writeOutline(doc: import('pdf-lib').PDFDocument, marks: Mark[]) {
-  const { PDFName, PDFHexString, PDFNumber } = pl!;
+  const { PDFName, PDFHexString, PDFNumber, PDFString } = pl!;
   const ctx = doc.context, pages = doc.getPages();
   const root = ctx.obj({ Type: 'Outlines' }), rootRef = ctx.register(root);
   const build = (list: Mark[], parent: import('pdf-lib').PDFRef): { first?: import('pdf-lib').PDFRef; last?: import('pdf-lib').PDFRef; count: number } => {
@@ -325,6 +327,7 @@ function writeOutline(doc: import('pdf-lib').PDFDocument, marks: Mark[]) {
       if (i) d.set(PDFName.of('Prev'), refs[i - 1]);
       if (i < refs.length - 1) d.set(PDFName.of('Next'), refs[i + 1]);
       if (m.page >= 0 && pages[m.page]) d.set(PDFName.of('Dest'), ctx.obj([pages[m.page].ref, PDFName.of('Fit')]));
+      else if (m.uri) d.set(PDFName.of('A'), ctx.obj({ S: 'URI', URI: PDFString.of(encodeURI(decodeURISafe(m.uri)).replace(/[()\\]/g, c => `%${c.charCodeAt(0).toString(16)}`)) }));
       const k = build(m.kids, refs[i]);
       if (k.first) { d.set(PDFName.of('First'), k.first); d.set(PDFName.of('Last'), k.last!); d.set(PDFName.of('Count'), PDFNumber.of(-k.count)); }
       ctx.assign(refs[i], d);
@@ -375,7 +378,7 @@ export async function projectInPdf(bytes: Uint8Array): Promise<{ name: string; b
       const spec = specRaw instanceof PDFDict ? specRaw : undefined;
       const name = n instanceof PDFString || n instanceof PDFHexString ? n.decodeText() : '';
       if (!/\.brick$/i.test(name) || !spec) continue;
-      const stream = spec.lookupMaybe(PDFName.of('EF'), PDFDict)?.lookup(PDFName.of('F'));
+      const ef = spec.lookupMaybe(PDFName.of('EF'), PDFDict), stream = ef?.lookup(PDFName.of('F')) ?? ef?.lookup(PDFName.of('UF'));
       if (!(stream instanceof PDFRawStream)) continue;
       const brick = decodePDFRawStream(stream).decode();
       // a project only if it is one: a sound archive with a contents list this version reads (else the PDF opens

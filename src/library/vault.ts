@@ -38,7 +38,7 @@ export function parseQuery(input: string): Query {
     else if (key === 'from') q.from = v.replace(/_/g, ' ');
     else if (key === 'amount' || key === 'total' || key === 'any') { const n = money(v); if (n !== undefined) { if (key === 'any') q.anyMin = n; else if (op === '<' || op === '<=') q.max = n; else q.min = n; } }
     else if (key === 'after') q.after = readDate(v) ?? (/^\d{4}(-\d{2})?$/.test(v) ? `${v}${v.length === 4 ? '-01-01' : '-01'}` : undefined);
-    else if (key === 'before') q.before = readDate(v) ?? (/^\d{4}(-\d{2})?$/.test(v) ? `${v}${v.length === 4 ? '-12-31' : '-31'}` : undefined);
+    else if (key === 'before') q.before = readDate(v) ?? dayBefore(v);
     else if (key === 'year' && /^\d{4}$/.test(v)) { q.after = `${v}-01-01`; q.before = `${v}-12-31`; }
     else if (key === 'due') q.due = /past|over|ended/.test(v) ? 'past' : /soon|next/.test(v) ? 'soon' : 'any';
     return ' ';
@@ -59,8 +59,11 @@ export function parseQuery(input: string): Query {
     if (/^(over|above|>|more|greater|plus|más|mas)$/.test(w)) { let j = i + 1; if (/^(than|de|que)$/i.test(t[j] ?? '')) j++; const n = money(t[j] ?? ''); if (n !== undefined) { q.min = n; i = j; continue; } }
     if (/^(under|below|<|less|moins|menos)$/.test(w)) { let j = i + 1; if (/^(than|de|que)$/i.test(t[j] ?? '')) j++; const n = money(t[j] ?? ''); if (n !== undefined) { q.max = n; i = j; continue; } }
     if ((w === 'in' || w === 'en' || w === 'during') && /^\d{4}$/.test(next ?? '')) { q.after = `${next}-01-01`; q.before = `${next}-12-31`; i++; continue; }
-    if ((w === 'after' || w === 'since') && next) { const d = readDate(t.slice(i + 1, i + 4).join(' ')) ?? (/^\d{4}$/.test(next) ? `${next}-01-01` : undefined); if (d) { q.after = d; i += /^\d{4}$/.test(next) ? 1 : 3; continue; } }
-    if (w === 'before' && next) { const d = readDate(t.slice(i + 1, i + 4).join(' ')) ?? (/^\d{4}$/.test(next) ? `${next}-01-01` : undefined); if (d) { q.before = d; i += /^\d{4}$/.test(next) ? 1 : 3; continue; } }
+    if (w === 'after' || w === 'since' || w === 'before') {
+      /* the date is the fewest words that make one, so the word after it is still searched for */
+      const n = [1, 2, 3].find(k => readDate(t.slice(i + 1, i + 1 + k).join(' '))), d = n ? readDate(t.slice(i + 1, i + 1 + n).join(' ')) : /^\d{4}$/.test(next ?? '') ? (w === 'before' ? dayBefore(next) : `${next}-01-01`) : undefined;
+      if (d) { q[w === 'before' ? 'before' : 'after'] = d; i += n ?? 1; continue; }
+    }
     if ((w === 'due' || w === 'expiring' || w === 'ending') && (!next || /^(soon|next)$/i.test(next))) { q.due = 'soon'; if (next) i++; continue; }
     if (w === 'expired' || w === 'overdue') { q.due = 'past'; continue; }
     if (FILLER.has(w) || w.length < 2) continue;
@@ -68,6 +71,12 @@ export function parseQuery(input: string): Query {
   }
   q.cats = [...new Set(q.cats)];
   return q;
+}
+
+/** The last day before a year (2026) or a month (2026-03). */
+function dayBefore(v: string): string | undefined {
+  const m = /^(\d{4})(?:-(0[1-9]|1[0-2]))?$/.exec(v);
+  return m ? new Date(Date.UTC(Number(m[1]), Number(m[2] ?? 1) - 1, 0)).toISOString().slice(0, 10) : undefined;
 }
 
 /** Every amount written with a currency in some text. */
@@ -78,6 +87,8 @@ export function amountsIn(text: string): number[] {
 }
 
 const day = () => new Date().toISOString().slice(0, 10);
+/** The days ahead that "soon" and Coming up look at. */
+export const SOON = 30;
 const plusDays = (n: number) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
 /** Whether a file answers a search; where its words were found (for showing the place). */
 export function matches(d: Doc, q: Query): boolean {
@@ -90,7 +101,7 @@ export function matches(d: Doc, q: Query): boolean {
   if (q.after && !(when && when >= q.after)) return false;
   if (q.before && !(when && when <= q.before)) return false;
   if (q.due === 'any' && !d.due) return false;
-  if (q.due === 'soon' && !(d.due && d.due >= day() && d.due <= plusDays(60))) return false;
+  if (q.due === 'soon' && !(d.due && d.due >= day() && d.due <= plusDays(SOON))) return false;
   if (q.due === 'past' && !(d.due && d.due < day())) return false;
   if (q.words.length || q.phrases.length) {
     const hay = `${d.name} ${d.party ?? ''} ${d.text}`.toLowerCase();
@@ -101,7 +112,7 @@ export function matches(d: Doc, q: Query): boolean {
 export const isEmpty = (q: Query) => !q.words.length && !q.phrases.length && !q.cats.length && q.from === undefined && q.min === undefined && q.max === undefined && q.anyMin === undefined && !q.after && !q.before && !q.due;
 
 /** Dates coming up: due, ending or expiring within `days` (and those passed in the last week), soonest first. */
-export function comingUp<T extends { due?: string }>(docs: T[], days = 30): T[] {
+export function comingUp<T extends { due?: string }>(docs: T[], days = SOON): T[] {
   const from = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10), to = plusDays(days);
   return docs.filter(d => d.due && d.due >= from && d.due <= to).sort((a, b) => a.due!.localeCompare(b.due!));
 }
@@ -110,7 +121,7 @@ export function comingUp<T extends { due?: string }>(docs: T[], days = 30): T[] 
 export function idsOf(d: { name: string; text: string }): string[] {
   const out = new Set<string>();
   for (const m of d.text.slice(0, 6000).matchAll(/\b(?:invoice|order|po|purchase order|account|policy|contract|reference|ref|facture|commande)\s*(?:no\.?|number|#|n°|num)?\s*[:#]?\s*([A-Z0-9][A-Z0-9-]{3,19})\b/gi)) if (/\d/.test(m[1])) out.add(m[1].toUpperCase());
-  for (const m of d.name.matchAll(/\b([A-Z]{0,6}-?\d{4,12})\b/gi)) out.add(m[1].toUpperCase());
+  for (const m of d.name.matchAll(/\b([A-Z]{0,6}-?\d{4,12})\b/gi)) if (!/^-?(19|20)\d\d(\d{2}|\d{4})?$/.test(m[1])) out.add(m[1].toUpperCase()); /* (a year or a date is not its number) */
   return [...out].slice(0, 6);
 }
 /** Files related to one: the same sender in the same category, and files that mention one of its numbers. */

@@ -7,7 +7,7 @@
 import type { DSource, DNoteText, DSect, HFSet } from '../draw/model';
 import { LAYOUTS, type Book, type Chapter } from './book';
 import { readCiteField, citeField } from '../research/cite-field';
-import { cleanRef, refTag, type Ref } from '../research/ref';
+import { cleanRef, flipName, people, refTag, type Ref } from '../research/ref';
 import { styleCtx, STYLES } from '../research/styles';
 import { bibParagraphs, refreshCitations } from '../research/write-cite';
 
@@ -18,7 +18,8 @@ const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;
 const FONT = { serif: "'Noto Serif', Georgia, serif", sans: "'Noto Sans', Arial, sans-serif" };
 
 /** Same work (by DOI, else title, names and year), so two chapters citing it share one entry. */
-const sameWork = (a: Ref, b: Ref) => (a.doi && b.doi ? a.doi.toLowerCase() === b.doi.toLowerCase() : a.title.toLowerCase() === b.title.toLowerCase() && a.author === b.author && a.year === b.year);
+const families = (r: Ref) => people((r.author ?? '').split(';').map(flipName).join(';')).map(p => p.family.toLowerCase()).join('|');
+const sameWork = (a: Ref, b: Ref) => (a.doi && b.doi ? a.doi.toLowerCase() === b.doi.toLowerCase() : a.title.toLowerCase() === b.title.toLowerCase() && families(a) === families(b) && a.year === b.year);
 
 /** Every chapter's sources as one list: a work cited in two chapters is one entry; two different works that happen to
  *  share a tag get a new one, and that chapter's citations are rewritten to it. */
@@ -59,7 +60,13 @@ export function prepareChapter(c: Chapter, label: string, rename: Map<string, st
   box.querySelectorAll<HTMLElement>('[data-caption]').forEach(p => {
     const m = /^(\S+)\s+\d+([.:]?)(.*)$/s.exec(p.textContent ?? ''); if (!m) return;
     const n = (count.get(m[1]) ?? 0) + 1; count.set(m[1], n);
-    p.textContent = `${m[1]} ${label}.${n}${m[2]}${m[3]}`;
+    /* only the number changes: links, italics and bold in the caption stay */
+    let from = /^\S+\s+/.exec(p.textContent ?? '')![0].length, cut = /^\d+/.exec((p.textContent ?? '').slice(from))![0].length, put = `${label}.${n}`;
+    const walk = doc.createTreeWalker(p, 4);
+    for (let q = walk.nextNode() as Text | null; q && cut > 0; q = walk.nextNode() as Text | null) {
+      const len = q.data.length; if (from >= len) { from -= len; continue; }
+      const take = Math.min(cut, len - from); q.data = q.data.slice(0, from) + put + q.data.slice(from + take); put = ''; cut -= take; from = 0;
+    }
   });
   /* numbered equations: (2.1), (2.2) */
   let eq = 0;

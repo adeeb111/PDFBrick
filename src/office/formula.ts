@@ -2233,3 +2233,7 @@ export const fromFileFormula = (f: string) => f
   .replace(/("(?:[^"]|"")*")|_xlfn\.ANCHORARRAY\(((?:'(?:[^']|'')+'!|[^()'",!]+!)?\$?[A-Za-z]{1,3}\$?\d+)\)/gi, (_m: string, s?: string, r?: string) => s ?? `${r}#`)
   .replace(/("(?:[^"]|"")*")|('(?:[^']|'')*')|_xlfn\.SINGLE\(/gi, (_m: string, s?: string, q?: string) => s ?? q ?? '@(')
   .replace(/("(?:[^"]|"")*")|('(?:[^']|'')*')|_xl(?:fn|ws|pm)\./gi, (_m: string, s?: string, q?: string) => s ?? q ?? '');
+
+/** A cell as a chart takes it: the number itself, however the cell shows it; dates and words as shown. */
+export const chartText = (v: Val, f?: NumFmt) => (typeof v === 'number' && f !== 'date' && f !== 'time' ? String(v) : show(v, f));
+export const chartNum = (v: string) => (v.trim() !== '' && !isNaN(Number(v.replace(/[,$€£%\s]/g, ''))) ? Number(v.replace(/[,$€£%\s]/g, '')) / (/%\s*$/.test(v) ? 100 : 1) : null);

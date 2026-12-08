@@ -8,18 +8,20 @@ const goesOn = (a: Table, b: Table) => a.cols.length === b.cols.length && Math.a
  *  changed). A page left with nothing of its own has no blocks. */
 export function joinTables(pages: RPage[]): RPage[] {
   const out: RPage[] = [];
-  let open: Table | null = null, size: RPage | null = null;
+  let open: Table | null = null, size: RPage | null = null, low = false;
+  /* a table goes on only from the lower part of its page: one that ends higher up is whole */
+  const reaches = (t: Table, p: RPage) => t.y + t.h > p.h * 0.6;
   for (const p of pages) {
     const blocks = [...p.blocks], first = blocks[0];
-    if (open && size && first?.kind === 'table' && Math.abs(p.w - size.w) < 1 && Math.abs(p.h - size.h) < 1 && goesOn(open, first)) {
+    if (open && low && size && first?.kind === 'table' && Math.abs(p.w - size.w) < 1 && Math.abs(p.h - size.h) < 1 && goesOn(open, first)) {
       /* (a heading row written again at the top of the page is the same one) */
       const again = open.rows[0]?.join('\t') === first.rows[0]?.join('\t');
       open.rows.push(...(again ? first.rows.slice(1) : first.rows)); open.h += first.h;
       blocks.shift();
-      if (!blocks.length) { out.push({ ...p, blocks }); continue; }
+      if (!blocks.length) { low = reaches(first, p); out.push({ ...p, blocks }); continue; }
     }
     const last = blocks[blocks.length - 1];
-    open = last?.kind === 'table' ? { ...last, rows: [...last.rows] } : null; size = p;
+    open = last?.kind === 'table' ? { ...last, rows: [...last.rows] } : null; size = p; low = last?.kind === 'table' && reaches(last, p);
     if (open) blocks[blocks.length - 1] = open;
     out.push({ ...p, blocks });
   }

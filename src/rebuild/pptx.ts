@@ -14,14 +14,16 @@ export function buildPptx(d: RDoc, mode: Mode, title: string, original?: Uint8Ar
   const W0 = d.pages[0]?.w ?? 960, H0 = d.pages[0]?.h ?? 540, fit = Math.min(1, 4032 / Math.max(W0, H0));
   const W = W0 * fit, H = H0 * fit;
   const files: Record<string, string | Uint8Array> = {};
+  /* (a logo on every slide is one picture in the file) */
+  const had = new Map<Uint8Array, string>();
   let img = 0;
   const slides: string[] = [];
   d.pages.forEach((p, i) => {
     const rels: string[] = ['<Relationship Id="rIdL" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>'];
     let id = 2, shapes = '';
     const pic = (b: Uint8Array, px: number, py: number, pw: number, ph: number, name: string) => {
-      const ext = b[0] === 0x89 ? 'png' : 'jpeg', file = `image${++img}.${ext}`, rid = `rIdI${img}`;
-      files[`ppt/media/${file}`] = b;
+      const ext = b[0] === 0x89 ? 'png' : 'jpeg', rid = `rIdI${++img}`, file = had.get(b) ?? `image${img}.${ext}`;
+      had.set(b, file); files[`ppt/media/${file}`] = b;
       rels.push(`<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/${file}"/>`);
       const sid = id++;
       return `<p:pic><p:nvPicPr><p:cNvPr id="${sid}" name="${name} ${sid}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="${EMU(px)}" y="${EMU(py)}"/><a:ext cx="${EMU(pw)}" cy="${EMU(ph)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`;
@@ -36,7 +38,7 @@ export function buildPptx(d: RDoc, mode: Mode, title: string, original?: Uint8Ar
     };
     const tbl = (t: Table) => {
       const sid = id++, rh = t.h / Math.max(1, t.rows.length);
-      return `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="${sid}" name="Table ${sid}"/><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="${EMU(t.x)}" y="${EMU(t.y)}"/><a:ext cx="${EMU(t.w)}" cy="${EMU(t.h)}"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblPr firstRow="${mode === 'flow' ? 1 : 0}"/><a:tblGrid>${t.cols.map(c => `<a:gridCol w="${EMU(c)}"/>`).join('')}</a:tblGrid>${t.rows.map(r => `<a:tr h="${EMU(rh)}">${r.map(c => `<a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="${Math.min(400000, Math.max(100, Math.round(t.size * 100)))}" dirty="0"/><a:t>${x(c)}</a:t></a:r></a:p></a:txBody><a:tcPr marL="36000" marR="36000" marT="0" marB="0">${mode === 'flow' ? '<a:lnL w="6350"><a:solidFill><a:srgbClr val="A6A6A6"/></a:solidFill></a:lnL><a:lnR w="6350"><a:solidFill><a:srgbClr val="A6A6A6"/></a:solidFill></a:lnR><a:lnT w="6350"><a:solidFill><a:srgbClr val="A6A6A6"/></a:solidFill></a:lnT><a:lnB w="6350"><a:solidFill><a:srgbClr val="A6A6A6"/></a:solidFill></a:lnB>' : ''}<a:noFill/></a:tcPr></a:tc>`).join('')}</a:tr>`).join('')}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>`;
+      return `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="${sid}" name="Table ${sid}"/><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="${EMU(t.x)}" y="${EMU(t.y)}"/><a:ext cx="${EMU(t.w)}" cy="${EMU(t.h)}"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblPr firstRow="${mode === 'flow' ? 1 : 0}"/><a:tblGrid>${t.cols.map(c => `<a:gridCol w="${EMU(c)}"/>`).join('')}</a:tblGrid>${t.rows.map((r, ri) => `<a:tr h="${EMU(rh)}">${r.map(c => `<a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="${Math.min(400000, Math.max(100, Math.round(t.size * 100)))}"${mode === 'flow' && ri === 0 ? ' b="1"' : ''} dirty="0"/><a:t>${x(c)}</a:t></a:r></a:p></a:txBody><a:tcPr marL="36000" marR="36000" marT="0" marB="0">${mode === 'flow' ? '<a:lnL w="6350"><a:solidFill><a:srgbClr val="A6A6A6"/></a:solidFill></a:lnL><a:lnR w="6350"><a:solidFill><a:srgbClr val="A6A6A6"/></a:solidFill></a:lnR><a:lnT w="6350"><a:solidFill><a:srgbClr val="A6A6A6"/></a:solidFill></a:lnT><a:lnB w="6350"><a:solidFill><a:srgbClr val="A6A6A6"/></a:solidFill></a:lnB>' : ''}<a:noFill/></a:tcPr></a:tc>`).join('')}</a:tr>`).join('')}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>`;
     };
     const bg = backgrounds?.[i] ?? p.image;
     if (bg) shapes += pic(bg, 0, 0, p.w, p.h, 'Page');

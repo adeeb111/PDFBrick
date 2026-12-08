@@ -11,7 +11,9 @@ export type Mode = 'flow' | 'layout' | 'exact';
 
 export function buildDocx(d: RDoc, mode: Mode, title: string, original?: Uint8Array, backgrounds?: Uint8Array[]): Uint8Array {
   const media: { name: string; bytes: Uint8Array; rid: string }[] = [];
-  const addImg = (b: Uint8Array) => { const ext = b[0] === 0x89 ? 'png' : 'jpeg'; const m = { name: `image${media.length + 1}.${ext}`, bytes: b, rid: `rIdImg${media.length + 1}` }; media.push(m); return m; };
+  /* (a logo on every page is one picture in the file) */
+  const had = new Map<Uint8Array, (typeof media)[number]>();
+  const addImg = (b: Uint8Array) => { const one = had.get(b); if (one) return one; const ext = b[0] === 0x89 ? 'png' : 'jpeg'; const m = { name: `image${media.length + 1}.${ext}`, bytes: b, rid: `rIdImg${media.length + 1}` }; media.push(m); had.set(b, m); return m; };
   let shapeId = 1;
 
   // a link on the page stays a link (its web or mail address)
