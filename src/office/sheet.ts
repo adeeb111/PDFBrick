@@ -1966,7 +1966,8 @@ const panes = (s: Sheet) => (s.freeze ? { rows: s.split ? s.split.rows : 1, cols
  *  is the decimal mark, so its 1,25 and 1.234,56 are numbers 1.25 and 1234.56). */
 function tableSheet(t: Table, name: string): Sheet {
   const s = newSheet(name);
-  t.rows.forEach((r, ri) => r.forEach((v, ci) => v !== '' && s.cells.set(key(ri, ci), v)));
+  /* an apostrophe in front is the text's own ('tis), unless it guards a sign, as PDFBrick's own CSV writes '=… */
+  t.rows.forEach((r, ri) => r.forEach((v, ci) => v !== '' && s.cells.set(key(ri, ci), /^'(?![=+\-@\t\r])/.test(v) ? `'${v}` : v)));
   for (const [r, c] of t.text) s.styles.set(key(r, c), { fmt: 'text' });
   return s;
 }

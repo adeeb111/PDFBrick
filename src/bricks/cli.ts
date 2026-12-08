@@ -101,6 +101,7 @@ export async function runBricksCli(job: BricksJob, readWith: (i: number) => Prom
     const list = await itemsAt(d, single);
     if (dry) return dryReport('files', list);
     const out = job.out ?? single[0].replace(/[\\/][^\\/]*$/, '');
+    if (!job.out && !json && new Set(single.map(p => p.replace(/[\/][^\/]*$/, '').toLowerCase())).size > 1) say(`the files are from several folders: all results go to ${out} (-o FOLDER picks another)`);
     const before = await recover(d, out);
     recovered(before);
     const r = await runFlow(flow, list, ctx, mods), failed = r.review.length > 0 || !!r.stopped || !r.outputs.length;

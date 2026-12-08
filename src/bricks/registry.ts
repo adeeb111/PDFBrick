@@ -27,8 +27,8 @@ export interface Brick {
   label: string;
   /** The kinds it works on; everything else passes through untouched. */
   takes: Kind[];
-  /** Per file, once on the whole basket, or either (a switch on the brick). */
-  mode: 'each' | 'all' | 'both';
+  /** On each file, or once on the whole basket. */
+  mode: 'each' | 'all';
   defaults: Params;
   fields(p: Params): Field[];
   /** Runs on the items it took and returns what replaces them. */

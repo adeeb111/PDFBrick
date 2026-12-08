@@ -143,8 +143,9 @@ describe('release gates', { timeout: 60_000 }, () => {
     const r = await runFolder(nodeDisk(), { inDir: IN, outDir: OUT, flow: flow([{ brick: 'combine', params: { into: 'sheet', name: 'Both' } }]), ctx: ctx() });
     const py = `import openpyxl,sys,json\nwb=openpyxl.load_workbook(sys.argv[1])\nprint(json.dumps({ws.title:sum(1 for row in ws.iter_rows() for c in row if isinstance(c.value,str) and c.value.startswith('=')) for ws in wb.worksheets}))`;
     let counts: Record<string, number>;
-    try { counts = JSON.parse(execFileSync('python3', ['-c', py, join(OUT, r.wrote[0])]).toString()); }
-    catch { console.warn('python3 with openpyxl is not here: gate 8 checked with PDFBrick only'); return; }
+    try { counts = JSON.parse(execFileSync(process.platform === 'win32' ? 'python' : 'python3', ['-c', py, join(OUT, r.wrote[0])]).toString()); }
+    /* (GitHub's build installs it: there the check is never skipped) */
+    catch (e) { if (process.env.CI) throw e; console.warn('python3 with openpyxl is not here: gate 8 checked with PDFBrick only'); return; }
     const vals = Object.values(counts);
     expect(vals.length).toBeGreaterThanOrEqual(2);
     expect(vals[0]).toBeGreaterThan(0);

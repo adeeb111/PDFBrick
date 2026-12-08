@@ -3,7 +3,7 @@
 import { controller, renderer, state, refresh } from '../app/state';
 import { toast, download, readFiles } from '../app/dom';
 import { askForm } from '../app/form';
-import { sessionPasswords, plainWhy, type Workflow } from './steps';
+import { sessionPasswords, type Workflow } from './steps';
 import { runFlow } from '../bricks/run';
 import { checkFile, dryRun, type DryRun } from '../bricks/dryrun';
 import { appProbe } from '../bricks/probe';
@@ -146,5 +146,3 @@ export async function dryOn(f: Workflow, what: 'files' | 'folder'): Promise<Chec
   const [{ filesIn }, { appDisk }] = await Promise.all([import('../bricks/folder'), import('../bricks/app-disk')]);
   return { dry: await dryRun(flow, await filesIn(appDisk(), inDir), appProbe, moduleSource), inDir };
 }
-
-export const whyNot = (e: unknown) => t('Stopped: {why}', { why: plainWhy(e) });

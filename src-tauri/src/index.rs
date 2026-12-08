@@ -168,6 +168,8 @@ fn walk(dir: &Path, depth: usize, out: &mut Vec<Found>) {
         let Ok(ft) = e.file_type() else { continue };
         let p = e.path();
         if ft.is_dir() {
+            // a file in Workflow Studio's Processingun-… is on its way to Done or Review: found there, not twice
+            if name.to_string_lossy().starts_with("run-") && dir.file_name().is_some_and(|d| d == "Processing") { continue; }
             walk(&p, depth + 1, out);
         } else if ft.is_file() && ext_ok(&p) {
             if let Ok(m) = e.metadata() {
@@ -223,6 +225,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("sub/deeper")).unwrap();
         std::fs::create_dir_all(root.join(".hidden")).unwrap();
+        std::fs::create_dir_all(root.join("Processing/run-1-a")).unwrap();
+        std::fs::write(root.join("Processing/run-1-a/now.pdf"), b"x").unwrap();
         for f in ["a.pdf", "notes.txt", "sub/b.DOCX", "sub/deeper/c.cfg", "photo.jpg", "app.exe", ".hidden/d.pdf"] {
             std::fs::write(root.join(f), b"x").unwrap();
         }

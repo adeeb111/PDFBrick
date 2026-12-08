@@ -121,6 +121,7 @@ describe('Watched folders', () => {
     expect(W.watchState('F1')!.problem).toMatch(/cannot be read now: the network is down/);
     gone = false; files.set('C:/In/a.jpg', { bytes: new Uint8Array(3), modified: 1 });
     await vi.advanceTimersByTimeAsync(60_000);
+    await soon(() => W.watchState('F1')!.last?.done === 1);
     expect(W.watchState('F1')!.problem).toBe(''); expect(plainNames('C:/In/Done')).toEqual(['a.jpg']);
     expect(W.watchState('F1')!.last).toMatchObject({ done: 1, bad: 0 });
     vi.useRealTimers();
@@ -131,6 +132,7 @@ describe('Watched folders', () => {
     const W = await watching();
     files.set('C:/In/Review', { bytes: new Uint8Array(1), modified: 1 }); files.set('C:/In/a.jpg', { bytes: new Uint8Array(3), modified: 1 });
     await vi.advanceTimersByTimeAsync(10 * 60_000);
+    await soon(() => !!W.watchState('F1')!.problem);
     expect(W.watchState('F1')!.problem).toMatch(/Review is not a folder/);
     expect(runLog().length).toBe(1); expect(plainNames('C:/In')).toEqual(['Review', 'a.jpg']);
     vi.useRealTimers();
@@ -143,6 +145,7 @@ describe('Watched folders', () => {
     await vi.advanceTimersByTimeAsync(40_000);
     expect(plainNames('C:/In')).toEqual(['a.jpg']); expect(W.watchState('F1')!.note).toMatch(/a\.jpg: open in PDFBrick/);
     open = []; await vi.advanceTimersByTimeAsync(40_000);
+    await soon(() => plainNames('C:/In/Done').length === 1);
     expect(plainNames('C:/In/Done')).toEqual(['a.jpg']);
     vi.useRealTimers();
   });

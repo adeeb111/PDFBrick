@@ -75,7 +75,7 @@ export async function sheetRows(name: string, bytes: Uint8Array, losses: string[
       const row: string[] = [];
       for (let c = 0; c < Math.min(u.cols, SHOWN.cols); c++) {
         const raw = s.cells.get(`${r},${c}`) ?? '';
-        row.push(raw.startsWith('=') || calc.spilled(s.name, r, c) ? show(calc.value(s.name, r, c), calc.fmtAt(s.name, r, c)) : raw);
+        row.push(raw.startsWith('=') || calc.spilled(s.name, r, c) ? show(calc.value(s.name, r, c), calc.fmtAt(s.name, r, c)) : raw.replace(/^'/, ''));
       }
       rows.push(row);
     }
@@ -255,7 +255,7 @@ async function combineSheet(items: Item[], c: BrickCtx, title: string): Promise<
   };
   const fromRows = (name: string, rows: string[][]) => {
     const s = io.newSheet(unique(name));
-    rows.forEach((r, i) => r.forEach((v, j) => { if (v !== '') s.cells.set(`${i},${j}`, v.startsWith('=') ? `'${v}` : v); }));
+    rows.forEach((r, i) => r.forEach((v, j) => { if (v !== '') s.cells.set(`${i},${j}`, /^(=|'(?![=+\-@\t\r]))/.test(v) ? `'${v}` : v); }));
     book.push(s);
   };
   const read = await eachOrReject(items, c, async it => {

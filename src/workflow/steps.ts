@@ -125,7 +125,7 @@ export const STEPS: StepDef[] = [
  *  with `module` and the exact `version` it was built with. */
 export interface WorkStep {
   step: string; params: Params;
-  only?: import('../bricks/types').Kind[]; first?: number; mode?: 'each' | 'all'; required?: boolean; mustPass?: boolean;
+  only?: import('../bricks/types').Kind[]; first?: number; required?: boolean; mustPass?: boolean;
   module?: string; version?: string;
 }
 /** "1-3, 5, last" as page indexes (0-based, in order, each once) within a file of n pages. */
@@ -137,7 +137,7 @@ export function pageList(spec: string, n: number): number[] {
     const [a, b, more] = part.split(/[-\u2013]/), from = num(a), to = b === undefined ? from : num(b);
     if (!a.trim() || b?.trim() === '' || more !== undefined || !Number.isInteger(from) || !Number.isInteger(to) || from < 1 || to < 1) throw new Error(t('“{part}” is not a page or a range of pages: write them as 1-3, 5, last', { part: part.trim() }));
     /* a range written backwards (5-2) gives its pages backwards */
-    for (let k = from, step = from <= to ? 1 : -1; step > 0 ? k <= Math.min(n, to) : k >= to; k += step) if (k <= n && !seen.has(k)) { seen.add(k); out.push(k - 1); }
+    for (let step = from <= to ? 1 : -1, k = step > 0 ? from : Math.min(n, from); step > 0 ? k <= Math.min(n, to) : k >= to; k += step) if (k <= n && !seen.has(k)) { seen.add(k); out.push(k - 1); }
   }
   return out;
 }
