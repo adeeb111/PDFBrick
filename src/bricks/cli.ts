@@ -18,6 +18,8 @@ import type { BrickCtx } from './registry';
 export interface BricksJob { flags: string[]; paths: string[]; withs: string[]; out?: string | null }
 type Say = (s: string) => void;
 const MARK = { full: '✓', partial: '◐', none: '✕' } as const;
+/** The folder a file is in, as typed. */
+export const parent = (p: string) => p.replace(/[\\/][^\\/]*$/, '');
 const files = (n: number) => `${n} file${n === 1 ? '' : 's'}`;
 
 /** A bar of ten for a share: ▰▰▰▱▱▱▱▱▱▱ */
@@ -100,8 +102,8 @@ export async function runBricksCli(job: BricksJob, readWith: (i: number) => Prom
   if (single.length) await part('files', async () => {
     const list = await itemsAt(d, single);
     if (dry) return dryReport('files', list);
-    const out = job.out ?? single[0].replace(/[\\/][^\\/]*$/, '');
-    if (!job.out && !json && new Set(single.map(p => p.replace(/[\/][^\/]*$/, '').toLowerCase())).size > 1) say(`the files are from several folders: all results go to ${out} (-o FOLDER picks another)`);
+    const out = job.out ?? parent(single[0]);
+    if (!job.out && !json && new Set(single.map(p => parent(p).toLowerCase())).size > 1) say(`the files are from several folders: all results go to ${out} (-o FOLDER picks another)`);
     const before = await recover(d, out);
     recovered(before);
     const r = await runFlow(flow, list, ctx, mods), failed = r.review.length > 0 || !!r.stopped || !r.outputs.length;

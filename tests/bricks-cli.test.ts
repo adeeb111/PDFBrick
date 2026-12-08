@@ -25,6 +25,24 @@ afterEach(async () => { await fs.rm(root, { recursive: true, force: true }); });
 const FLOW = JSON.stringify({ pdfbrick: 'brickflow', schema: 1, name: 'Pack', steps: [{ brick: 'combine', params: { into: 'web', name: 'Pack' } }] });
 
 describe('pdfbrick run FLOW.brickflow', () => {
+  it('a folded brick given with --with, two folders, results in -o; bricks can read pages', async () => {
+    const [{ runBricksCli }, { register }, { flowToText, versionOf }] = await Promise.all([import('../src/bricks/cli'), import('../src/bricks/registry'), import('../src/bricks/flowfile')]);
+    const seen: unknown[] = [], renderer = { mine: true } as never;
+    register({ id: 'cli-see', label: 'See', takes: ['text'], mode: 'each', defaults: {}, fields: () => [], run: async (items, _p, c) => { seen.push(c.renderer); return items.map(it => ({ ...it, id: c.id(), name: `${it.name}.out` })); } });
+    const mod = flowToText({ kind: 'brickmodule', schema: 1, name: 'Seen', steps: [{ brick: 'cli-see', params: {} }] });
+    const main = JSON.stringify({ pdfbrick: 'brickflow', schema: 1, name: 'Two', steps: [{ module: 'Seen', version: await versionOf(mod) }] });
+    const A = join(root, 'A'), B = join(root, 'B'), OUT = join(root, 'Out'), out: string[] = [], err: string[] = [];
+    for (const d of [A, B, OUT]) await fs.mkdir(d);
+    await fs.writeFile(join(A, 'x.txt'), 'a'); await fs.writeFile(join(B, 'x.txt'), 'b');
+    const go = (withs: string[]) => runBricksCli({ flags: ['--json'], paths: [A, B], withs, out: OUT }, async i => new TextEncoder().encode([main, mod][i]), s => out.push(s), s => err.push(s), { renderer });
+    expect(await go(['Two.brickflow'])).toBe(2);
+    expect(await fs.readdir(A)).toEqual(['x.txt']);
+    out.length = 0;
+    expect(await go(['Two.brickflow', 'Seen.brickmodule'])).toBe(0);
+    expect((await fs.readdir(OUT)).sort()).toEqual(['x.txt (2).out', 'x.txt.out']);
+    expect(seen).toEqual([renderer, renderer]);
+    expect(JSON.parse(out[0])[B]).toMatchObject({ taken: ['x.txt'], made: { 'x.txt': ['x.txt (2).out'] }, review: [] });
+  });
   it('a folder: results in Results, originals in Done, exit 0', async () => {
     const IN = join(root, 'Scans');
     await fs.mkdir(IN);

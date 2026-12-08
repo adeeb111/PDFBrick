@@ -9726,5 +9726,6 @@
   "{where}: {setting} is true or false": "{where}: {setting} es true o false",
   "{why}: it will go to Review": "{why}: irá a Review",
   "“{part}” is not a page or a range of pages: write them as 1-3, 5, last": "«{part}» no es una página ni un intervalo: escríbelo como 1-3, 5, last",
-  "▸ {name} is in the Add list, under My bricks.": "▸ {name} está en la lista de añadir, en Mis bloques."
+  "▸ {name} is in the Add list, under My bricks.": "▸ {name} está en la lista de añadir, en Mis bloques.",
+  "formulas that get something from the web or another program (their last values are used)": "fórmulas que toman algo de la web o de otro programa (se usan sus últimos valores)"
 }

@@ -2,11 +2,11 @@
 import type { Sheet } from '../office/sheet-io';
 
 /** Formulas that fetch something, or reach another program. */
-const FETCHES = /\b(WEBSERVICE|IMPORTDATA|IMPORTXML|IMPORTHTML|IMPORTFEED|IMPORTRANGE|RTD|DDE|STOCKHISTORY|IMAGE|CUBE[A-Z]+)\s*\(/i;
+export const FETCHES = /\b(WEBSERVICE|IMPORTDATA|IMPORTXML|IMPORTHTML|IMPORTFEED|IMPORTRANGE|RTD|DDE|STOCKHISTORY|IMAGE|CUBE[A-Z]+)\s*\(/i;
 /** The formula without its texts in quotes. */
 const bare = (f: string) => f.replace(/"(?:[^"]|"")*"/g, '""');
 /** Another workbook ([Book.xlsx]Sheet!A1, '[1]Other sheet'!A1, \\server\…), or a program's data (Excel|Sheet!A1). */
-const ELSEWHERE = /\[[^\]]+\][^!'"+*/(),;]*'?!|\\\\|[A-Za-z0-9_.]+\|'?[^'!]*'?!/;
+export const ELSEWHERE = /\[[^\]]+\][^!'"+*/(),;]*'?!|\\\\|[A-Za-z0-9_.]+\|'?[^'!]*'?!/;
 const quoted = (n: string) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** The sheets that show, with every formula that needs a hidden sheet, another workbook or the web written as its

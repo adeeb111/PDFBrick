@@ -190,6 +190,18 @@ describe('Watched folders', () => {
     expect(loopProblem({ flowId: 'A', inDir: 'C:/In', outDir: 'C:/Out' }, [b])).toBe('');
   });
 
+  it('the run log keeps its newest lines, also when there is little room', async () => {
+    const { runLog, logRun, clearRunLog, MAX } = await import('../src/workflow/runlog'); clearRunLog();
+    const line = (i: number) => ({ at: i, flow: 'F', file: `${i}.pdf`, ok: true, result: '', outputs: [], ms: 1, source: 'watch' as const });
+    logRun(...Array.from({ length: MAX + 5 }, (_, i) => line(i)));
+    expect([runLog().length, runLog()[0].file]).toEqual([MAX, `${MAX + 4}.pdf`]);
+    const real = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k: string, v: string) { if (v.length > 20_000) throw new Error('full'); real.call(this, k, v); };
+    try { dispatchEvent(new Event('pagehide')); } finally { Storage.prototype.setItem = real; }
+    const kept = JSON.parse(localStorage.getItem('pdfbrick.runlog')!);
+    expect(kept[0].file).toBe(`${MAX + 4}.pdf`); expect(kept.length).toBeGreaterThan(50);
+    clearRunLog();
+  });
   it('the run log saves as CSV', async () => {
     const { logRun, runLogCsv } = await import('../src/workflow/runlog');
     logRun({ at: Date.UTC(2026, 10, 29, 12), flow: 'Share "safely"', file: 'a.pdf', ok: true, result: 'Done', outputs: ['a.pdf'], ms: 1500, source: 'manual' });

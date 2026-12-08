@@ -11427,5 +11427,6 @@
   "{where}: {setting} is true or false": "{where}: قيمة {setting} هي true أو false",
   "{why}: it will go to Review": "{why}: سيذهب إلى Review",
   "“{part}” is not a page or a range of pages: write them as 1-3, 5, last": "«{part}» ليست صفحة ولا نطاق صفحات: اكتبها هكذا 1-3, 5, last",
-  "▸ {name} is in the Add list, under My bricks.": "▸ {name} في قائمة الإضافة تحت «لبناتي»."
+  "▸ {name} is in the Add list, under My bricks.": "▸ {name} في قائمة الإضافة تحت «لبناتي».",
+  "formulas that get something from the web or another program (their last values are used)": "صيغ تجلب شيئًا من الويب أو من برنامج آخر (تُستخدم آخر قيمها)"
 }

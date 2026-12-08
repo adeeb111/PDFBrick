@@ -1,4 +1,5 @@
 import type { ToolContext } from '../types';
+import { FETCHES } from '../../bricks/workbook';
 import { t } from '../../i18n/i18n';
 
 const isTauri = () => '__TAURI_INTERNALS__' in window;
@@ -57,6 +58,12 @@ export async function offlineOoxml(bytes: Uint8Array): Promise<Uint8Array> {
   try { files = safeUnzip(bytes); } catch (e) { if (e instanceof TooBig) throw e; return bytes; }
   let changed = false;
   for (const [path, data] of Object.entries(files)) {
+    if (/^xl\/.*\.xml$/i.test(path)) {
+      if (data.subarray(0, 64).includes(0)) throw new Error(t('it has a part this cannot check for outside links, so it was not converted'));
+      const was = strFromU8(data, true), now = offlineBook(was);
+      if (now !== was) { files[path] = strToU8(now, true); changed = true; }
+      continue;
+    }
     if (!/\.rels$/i.test(path)) continue;
     if ((data[0] === 0xfe && data[1] === 0xff) || (data[0] === 0xff && data[1] === 0xfe) || data.subarray(0, 64).includes(0)) throw new Error(t('it has a part this cannot check for outside links, so it was not converted'));
     const xml = strFromU8(data);
@@ -74,6 +81,23 @@ export async function offlineOoxml(bytes: Uint8Array): Promise<Uint8Array> {
     if (out !== xml) { files[path] = strToU8(out); changed = true; }
   }
   return changed ? zipSync(files) : bytes;
+}
+
+/** A part of an Excel workbook that fetches nothing when opened: data connections and pivot tables do not refresh by
+ *  themselves, and a cell whose formula gets something from the web or another program keeps its last value only. */
+export function offlineBook(xml: string): string {
+  const plain = (s: string) => s.replace(/&#(x[0-9a-f]+|\d+);/gi, (_, n: string) => String.fromCharCode(n[0].toLowerCase() === 'x' ? parseInt(n.slice(1), 16) : parseInt(n, 10)));
+  let out = xml.replace(/(\s(?:refreshOnLoad|refreshOnOpen)\s*=\s*)("[^"]*"|'[^']*')/gi, '$1"0"');
+  /* (cells that share a removed formula lose it too: without the first one Excel calls the file damaged) */
+  const shared = new Set<string>(), si = (tag: string) => /\ssi\s*=\s*["'](\d+)/.exec(tag)?.[1];
+  out = out.replace(/<((?:\w+:)?f)\b([^<>]*[^<>/])?>([^<]*)<\/\1>/g, (whole, _n, attrs: string | undefined, f: string) => {
+    if (!FETCHES.test(plain(f))) return whole;
+    const id = si(attrs ?? '');
+    if (id) shared.add(id);
+    return '';
+  });
+  if (shared.size) out = out.replace(/<((?:\w+:)?f)\b([^<>]*)(?:\/>|>[^<]*<\/\1>)/g, (whole, _n, attrs: string) => (shared.has(si(attrs) ?? '') ? '' : whole));
+  return out;
 }
 
 /**
