@@ -13,6 +13,8 @@ import { expand, flowFromText, flowToText, versionOf, MAX_DEPTH } from '../src/b
 import { runFlow } from '../src/bricks/run';
 import { runFolder } from '../src/bricks/folder';
 import { dryRun } from '../src/bricks/dryrun';
+import { appProbe } from '../src/bricks/probe';
+import { parent } from '../src/bricks/cli';
 import { commit, freeName, recover, LIMITS, RUNS } from '../src/bricks/safe';
 import { newSheet, readXlsx, writeXlsx } from '../src/office/sheet-io';
 import { nodeDisk } from './helpers/node-disk';
@@ -118,6 +120,13 @@ describe('the dry run counts as the run does', () => {
     expect(r.bricks.map(b => b.takes)).toEqual([1, 1]);
     expect(r.files[2]).toMatchObject({ name: 'c.txt', mark: 'none' });
   });
+  it('a workbook whose names or formulas reach elsewhere says so before it runs', async () => {
+    const s = newSheet('A');
+    s.cells.set('0,0', '=WEBSERVICE("https://example.com")'); s.names = { Far: '[Other.xlsx]Sheet1!$A$1' };
+    const r = await dryRun(flow([{ brick: 'combine', params: { into: 'sheet' } }]), [file('a.xlsx', writeXlsx([s], 'a')), file('b.xlsx', writeXlsx([newSheet('B')], 'b'))], appProbe);
+    expect(r.files[0].why.join(' ')).toMatch(/links to other workbooks.*from the web or another program/);
+    expect(r.files[1].mark).toBe('full');
+  });
   it('a brick this PDFBrick does not have is in the list, and stops the run', async () => {
     const f: Flow = { kind: 'brickflow', schema: 1, name: 'x', steps: [{ brick: 'from-the-future', params: {} }] };
     const r = await dryRun(f, [file('a.txt', enc('a'))]);
@@ -127,6 +136,9 @@ describe('the dry run counts as the run does', () => {
 });
 
 describe('flow files', () => {
+  it('the folder a file is in, as Windows and as others write it', () => {
+    expect([parent('C:\\A\\a.pdf'), parent('C:\\A\\b.pdf'), parent('/x/y/a.pdf')]).toEqual(['C:\\A', 'C:\\A', '/x/y']);
+  });
   it('settings of the wrong shape, hidden signs and an empty "only" are refused', () => {
     const step = (x: object) => () => flow([{ brick: 'combine', params: {}, ...x }]);
     for (const bad of [{ params: 'high' }, { params: [] }, { params: null }, { params: { name: 'a\nb' } }, { params: { name: 'a\u202efdp' } }, { only: [] }, { mode: 'all' }, { first: 0 }, { first: 1.5 }]) expect(step(bad), JSON.stringify(bad)).toThrow();

@@ -168,7 +168,7 @@ fn walk(dir: &Path, depth: usize, out: &mut Vec<Found>) {
         let Ok(ft) = e.file_type() else { continue };
         let p = e.path();
         if ft.is_dir() {
-            // a file in Workflow Studio's Processingun-… is on its way to Done or Review: found there, not twice
+            // a file in Workflow Studio's Processing\run-… is on its way to Done or Review: found there, not twice
             if name.to_string_lossy().starts_with("run-") && dir.file_name().is_some_and(|d| d == "Processing") { continue; }
             walk(&p, depth + 1, out);
         } else if ft.is_file() && ext_ok(&p) {

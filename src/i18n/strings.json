@@ -6269,6 +6269,7 @@
   "footer",
   "form answers",
   "formulas (their last values are used)",
+  "formulas that get something from the web or another program (their last values are used)",
   "found by AI",
   "from {time}",
   "full page",

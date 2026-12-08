@@ -17,10 +17,14 @@ export const appProbe: Probe = {
     const out = (await import('../office/losses')).officeLosses(it.name, bytes);
     // links to other workbooks cannot be worked out here: their last saved values are used
     if (ext.startsWith('xls')) {
-      const { unzipSync } = await import('fflate');
-      let linked = false;
-      try { unzipSync(bytes, { filter: f => { linked ||= /^xl\/externalLinks\//.test(f.name); return false; } }); } catch { /* officeLosses says it could not check */ }
+      const [{ unzipSync, strFromU8 }, { ELSEWHERE, FETCHES }] = await Promise.all([import('fflate'), import('./workbook')]);
+      let linked = false, fetches = false;
+      try {
+        const parts = unzipSync(bytes, { filter: f => { linked ||= /^xl\/externalLinks\//.test(f.name); return /^xl\/(workbook|worksheets\/[^/]+)\.xml$/.test(f.name); } });
+        for (const [path, b] of Object.entries(parts)) for (const m of strFromU8(b).matchAll(/<(?:\w+:)?(?:f|definedName)\b[^<>]*>([^<]+)</g)) { fetches ||= FETCHES.test(m[1]); linked ||= path === 'xl/workbook.xml' && ELSEWHERE.test(m[1]); }
+      } catch { /* officeLosses says it could not check */ }
       if (linked) out.push(t('links to other workbooks (their last saved values are used)'));
+      if (fetches) out.push(t('formulas that get something from the web or another program (their last values are used)'));
     }
     return out;
   },
