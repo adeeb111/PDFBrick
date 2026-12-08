@@ -133,6 +133,12 @@ export function askOf(text: string, docs: Doc[], now = new Date()): Ask | null {
   const sum = /\b(how much|total|sum|spent|spend|paid|pay|owe|owed|add up)\b/i.test(text);
   if (!kind && !party) return null;
   if (!kind && !sum && !over && !under) return null;
+  /* a kind alone ("the contracts") is a list; with other words of its own ("the server migration report") it is a
+     search, done by words, unless a name, an amount or a sum says it is a list */
+  if (kind && !party && !over && !under && !sum) {
+    const rest = s.replace(KIND_WORDS.find(([k]) => k === kind)![1], ' ').replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(w => w.length > 2 && !/^(show|find|list|all|the|my|our|me|any|every|open|get|give|which|what|are|there|have|with|from|for|this|that|these|those|year|month|week|last|next|since|in|of|we|i|you)$/.test(w) && !/^(january|february|march|april|may|june|july|august|september|october|november|december|\d{4})$/.test(w));
+    if (rest.length) return null;
+  }
   return { kind, party, over: over ? num(over[1]) * (over[2] ? 1000 : 1) : undefined, under: under ? num(under[1]) * (under[2] ? 1000 : 1) : undefined, span: whenSaid(text, now), sum };
 }
 
@@ -142,6 +148,8 @@ export function filterBy(a: Ask, docs: Doc[]): { d: Doc; f: Facts }[] {
   for (const d of docs) {
     const f = factsOf(d);
     if (a.kind && f.kind !== a.kind) continue;
+    /* a sum with no kind named is of the files that have a total (invoices, receipts), not every file that names them */
+    if (a.sum && !a.kind && !f.total) continue;
     if (a.party && !f.parties.some(p => sameName(p) === sameName(a.party!) || sameName(p).startsWith(sameName(a.party!).split(' ')[0] + ' ') || sameName(p) === sameName(a.party!).split(' ')[0])) continue;
     if (a.over !== undefined && !(f.total && f.total.value > a.over)) continue;
     if (a.under !== undefined && !(f.total && f.total.value < a.under)) continue;

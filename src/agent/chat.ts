@@ -33,7 +33,7 @@ export type Reply =
   | { kind: 'hits'; query: string; hits: { k: number; page: number; before: string; match: string; after: string }[]; total: number; file: string }
   | { kind: 'tools'; tools: { id: string; label: string; about: string }[] }
   | { kind: 'say'; text: string };
-export interface Msg { id: string; who: 'me' | 'pb'; at: number; text?: string; reply?: Reply; files?: string[] }
+export interface Msg { id: string; who: 'me' | 'pb'; at: number; text?: string; reply?: Reply; files?: string[]; /** how the reply was worked out, step by step, and how long it took */ why?: string[]; ms?: number }
 
 export interface Sources {
   /** The indexed files (Your files ▸ Folders). */
@@ -54,6 +54,10 @@ export interface Sources {
   read?: (path: string) => Promise<Uint8Array>;
   /** The file open now, and the page being read (from 0): for "go to chapter 2", "summarize this chapter". */
   here?: Here & { current: number };
+  /** Where the steps of working out the reply are written, to show as "how I got this". */
+  why?: string[];
+  /** How long to wait for the model (ms); 45 s unless said. */
+  wait?: number;
   /** Find in the open file (the reading bar's search): its hits, marked on the pages. */
   findHere?: (q: string) => Promise<{ k: number; page: number; before: string; match: string; after: string }[]>;
   /** The tools whose names fit (the search box's tool list). */
@@ -72,30 +76,45 @@ export const NOT_FOUND = 'I couldn\'t find that in your files.';
 const cite = (p: { path: string; name: string; where: string; page?: number }): Cite => ({ path: p.path, name: p.name, where: p.where, page: p.page });
 
 export async function respond(text: string, src: Sources): Promise<Reply> {
+  /* a message is read to its first 2,000 characters: enough for any request, and quick */
+  text = text.slice(0, 2000).replace(/\S{41,}/g, ' ');
+  const note = (x: string) => { src.why?.push(x); };
+  if (!/[\p{L}\p{N}]/u.test(text)) return { kind: 'say', text: HELLO };
   /* "how do you work?", "are you online?": said plainly, with what is on now */
-  if (aboutMe(text)) return { kind: 'about', model: src.model, meaning: !!src.meaning };
+  if (aboutMe(text)) { note('A question about me: answered from what I am, not searched.'); return { kind: 'about', model: src.model, meaning: !!src.meaning }; }
+  /* the time and date: this computer's clock */
+  if (/^(what('s| is) the |whats the )?(time|date|day)( is it| today| now| is today)?\s*\??$|^what time is it\??$|^what day is (it|today)\??$/i.test(text.trim())) {
+    const now = src.now ?? new Date();
+    return { kind: 'say', text: `It is ${now.toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' })} on ${now.toLocaleDateString('en-CA', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}, by this computer's clock.` };
+  }
   /* a sum is worked out, never searched for */
   const f = formulaOf(text);
-  if (f) { const v = calculate(f); if (v !== null) return { kind: 'calc', formula: f, result: v }; }
+  if (f) { note(`Read as a sum: ${f.replace(/^=/, '')}`); note('Worked out by the Sheets formula engine.'); const v = calculate(f); return v !== null ? { kind: 'calc', formula: f, result: v } : { kind: 'none', text: 'I couldn\'t work that sum out. Check the numbers and signs, or the units (they must measure the same thing).' }; }
+  /* a model that does not answer in time is not waited for: the file's own lines are shown instead */
+  if (src.ask) { const ask = src.ask, wait = src.wait ?? MODEL_WAIT; src = { ...src, ask: (a, b, c) => Promise.race([ask(a, b, c), new Promise<null>(res => setTimeout(() => res(null), wait))]) }; }
   /* "PO means purchase order": your words, kept in the glossary and used when searching */
   const g = teaching(text);
-  if (g) return { kind: 'taught', ...g, ok: teach(g.term, g.means) };
-  text = spelledOut(text);
+  if (g) { note(`You taught a word: "${g.term}" means "${g.means}". Kept in Memory.`); return { kind: 'taught', ...g, ok: teach(g.term, g.means) }; }
+  { const was = text; text = spelledOut(text); if (text !== was) note(`Your words from Memory: also searched "${text.slice(was.length).trim()}".`); }
   /* what the search box does: tools by name, and words in the open file (then in your folders) */
   if (src.tools && /\btools?\b/i.test(text) && /^(find|show|open|where|which|search|look|get|use|i need|is there)/i.test(text.trim())) {
     const q = text.replace(/\b(find|show|me|open|where|which|search|for|look|get|use|i need|is there|a|an|the|tools?|is|to|that|can|in|pdfbrick)\b/gi, ' ').replace(/[?!.]/g, ' ').trim();
     const list = q ? src.tools(q).slice(0, 6) : [];
+    note(`Looked for tools named like "${q}": ${list.length} found.`);
     if (list.length) return { kind: 'tools', tools: list };
   }
   const look = /^(?:find|search(?: for)?|look for|locate|where (?:is|are|does it (?:say|mention)|do(?:es)? it talk about)|show me where(?: it says)?)\s+["“']?(.+?)["”']?(?:\s+(?:in|on) (?:this|the) (?:file|book|document|pdf|page|text))?\s*\??$/i.exec(text.trim());
   if (look && src.here && src.findHere) {
     const hits = await src.findHere(look[1].trim()).catch(() => []);
+    note(`Looked for "${look[1].trim()}" in ${src.here.name}: ${hits.length} found${hits.length ? '' : ', so I looked in your folders next'}.`);
     if (hits.length) return { kind: 'hits', query: look[1].trim(), hits: hits.slice(0, 12), total: hits.length, file: src.here.name };
   }
   /* the open file: go to a part of it, or sum up a part or all of it */
   const d = src.here ? docAsk(text) : null;
   if (d && src.here) {
     const h = src.here, part = await partOf(text, h, h.current);
+    note(`About the open file (${h.name}): ${d.kind === 'go' ? 'go to' : 'sum up'} ${part === 'whole' ? 'all of it' : part ? `${part.title} (pages ${part.from + 1}–${part.to + 1})` : 'a part I could not find'}.`);
+    if (part !== null) note(part === 'whole' || (part && /chapter|part|section/i.test(part.title)) ? 'Chapters from the file\'s contents list, or its "Chapter N" headings.' : 'Pages as numbered in the file.');
     const named = /\b(chapter|part|section|page|pages)\b/i.test(text);
     if (d.kind === 'go') {
       if (!part || part === 'whole') return { kind: 'none', text: 'I couldn\'t find that part of this file.' };
@@ -105,8 +124,10 @@ export async function respond(text: string, src: Sources): Promise<Reply> {
     const span = part ?? (named ? null : 'whole');
     if (!span) return { kind: 'none', text: 'I couldn\'t find that part of this file.' };
     const lines = await summarize(h, span);
+    note(`Picked the ${lines.length} sentences that carry most of what the part is about (its words' weight across it), in their order.`);
     if (!lines.length) return { kind: 'none', text: 'There is no text to sum up there. If the pages are scans, make them searchable (OCR) first.' };
     const own = src.model && src.ask ? await inOwnWords(lines, src.ask) : null;
+    note(own ? 'The model on this PC put them in its own words; every number and quote was checked against those sentences.' : src.model ? 'The model\'s version did not check out against the sentences, so they are shown as written.' : 'No model on this PC: the sentences are shown as the file has them.');
     return { kind: 'summary', title: span === 'whole' ? h.name : span.title, lines: (own ?? lines).map(l => ({ text: l.text, page: l.page + 1 })), from: own ? 'model' : 'files', file: h.name };
   }
   const own = await understand(text, { kinds: src.kinds, last: src.last });
@@ -114,10 +135,13 @@ export async function respond(text: string, src: Sources): Promise<Reply> {
   let what = intent(text, hasSteps);
   /* the nearest example in meaning decides when it is clearly near; doing still needs bricks to do */
   if (src.meaning) { const n = nearestIntent(src.meaning, text); if (n.score >= 0.7 && (n.intent !== 'act' || hasSteps)) what = n.intent; }
+  note(what === 'act' ? `Read as something to do: ${own.steps.map(x => labelOf(x.step)).join(' → ') || 'no bricks found'}.` : what === 'find' ? 'Read as: find files.' : what === 'ask' ? 'Read as a question.' : `Read as: ${what}.`);
+  if (own.fixed.length) note(`Spelling: ${own.fixed.map(x => `${x.said} → ${x.word}`).join(', ')}.`);
   if (what === 'hello') return { kind: 'say', text: HELLO };
   if (what === 'help') return { kind: 'say', text: HELP };
   /* "last month", "in March", "since Monday": only files from then */
   const span = whenSaid(text, src.now);
+  if (span) note(`Time: "${span.said}" is ${new Date(span.from).toDateString()} to ${new Date(span.to).toDateString()}.`);
   /* a relative time ("last month") is not in the files' words, so it is left out of the search; a month's name is */
   const named = !!span && /january|february|march|april|may|june|july|august|september|october|november|december|\b(jan|feb|apr|jun|jul|aug|sep|sept|oct|nov|dec)\b/.test(span.said);
   const unsaid = span && !named ? text.slice(0, text.toLowerCase().indexOf(span.said)) + text.slice(text.toLowerCase().indexOf(span.said) + span.said.length) : text;
@@ -134,6 +158,7 @@ export async function respond(text: string, src: Sources): Promise<Reply> {
       const a = askOf(text, all, src.now);
       const docs = a ? filterBy({ ...a, sum: false }, all).map(x => x.d) : subject ? narrow(filesAbout(all, subject)) : span ? narrow(all) : [];
       files = docs.slice(0, 500).map(d => ({ path: d.path, name: d.name, where: 'File name' }));
+      note(a ? `Files by kind, name and amount: ${files.length}.` : subject ? `Files named or about "${subject}": ${files.length}.` : 'No files named: you can attach them.');
       if (!files.length) questions = [subject || span ? 'No file in your indexed folders fits that. Attach the files with +.' : 'Which files? Attach them with +, or name them (for example "the March invoices").', ...questions];
     }
     return { kind: 'plan', name: p.name, asked: text, steps: p.steps, labels: p.steps.map(s => labelOf(s.step)), files, attached: !!src.attached.length, questions, notes: p.notes, fixed: p.fixed.map(f => [f.said, f.word]) };
@@ -148,7 +173,9 @@ export async function respond(text: string, src: Sources): Promise<Reply> {
   if (span) { const then = narrow(docs); if (then.length) docs = then; }
   /* the open file is searched too, page by page (its pages cite as "page n" of it) */
   if (src.here && what === 'ask') docs = [...docs, await openDoc(src.here)];
-  const packs = what === 'ask' && src.packs ? await src.packs() : [];
+  /* the Linux pack answers questions about commands, not every question (it has thousands of entries) */
+  const packs = what === 'ask' && src.packs ? (await src.packs()).filter(x => !x.path.startsWith('pack:linux:') || linuxy(text)) : [];
+  note(`Searched ${docs.length.toLocaleString('en-US')} file${docs.length === 1 ? '' : 's'}${packs.length ? ` and ${packs.length.toLocaleString('en-US')} entries of my built-in guides${packs.some(x => x.path.startsWith('pack:linux:')) ? ' (Linux commands included)' : ''}` : ''}${src.meaning ? ', by words and by meaning' : ', by words'}.`);
   if (!docs.length && !packs.length) return { kind: 'none', text: NO_INDEX, addFolders: true };
 
   /* kinds, names and amounts: the files that fit, or the sum of their totals, worked out by code */
@@ -156,6 +183,8 @@ export async function respond(text: string, src: Sources): Promise<Reply> {
   const facts = askOf(text, mine, src.now);
   if (facts) {
     const rows = filterBy(facts, mine);
+    note(`Read the facts of each file (kind, names, totals, dates): ${[facts.kind && `kind ${facts.kind}`, facts.party && `from or for ${facts.party}`, facts.over !== undefined && `over ${facts.over}`, facts.under !== undefined && `under ${facts.under}`].filter(Boolean).join(', ') || 'all'} → ${rows.length} file${rows.length === 1 ? '' : 's'}.`);
+    if (facts.sum) note('Added up each file\'s own total in code; files without a total are named, not guessed.');
     if (!rows.length) return { kind: 'none', text: 'No file in your indexed folders fits that.', addFolders: true };
     if (facts.sum) {
       const t = totals(rows);
@@ -165,26 +194,36 @@ export async function respond(text: string, src: Sources): Promise<Reply> {
   }
 
   if (what === 'find') {
-    const ps = retrieve(docs, unsaid.replace(/^(find|show me|open|where is|where are|look for|search for|locate|which files?)\s+/i, ''), 12, src.meaning);
+    const query = unsaid.replace(/^(find|show me|open|where is|where are|look for|search for|locate|which files?)\s+/i, '');
+    const ps = retrieve(docs, query, 30, src.meaning);
     const seen = new Set<string>(), files: Cite[] = [];
-    for (const p of ps) if ((p.covered >= 0.5 || (p.near ?? 0) >= 0.6) && !seen.has(p.path)) { seen.add(p.path); files.push(cite(p)); }
+    /* files whose names hold most of the words come first; then those whose words fit */
+    const qT = new Set(terms(query));
+    const byName = qT.size ? docs.map(d => { const n = new Set(terms(d.name.replace(/\.[a-z0-9]+$/i, '').replace(/[_-]+/g, ' '))); return { d, n: [...qT].filter(w => n.has(w)).length / qT.size }; }).filter(x => x.n >= 0.66).sort((a, b) => b.n - a.n) : [];
+    for (const { d } of byName.slice(0, 8)) { seen.add(d.path); files.push({ path: d.path, name: d.name, where: 'File name' }); }
+    for (const p of ps) if (p.where !== 'File name' && (p.covered >= 0.5 || (p.near ?? 0) >= 0.6) && !seen.has(p.path)) { seen.add(p.path); files.push(cite(p)); }
     return files.length ? { kind: 'files', text: files.length === 1 ? 'Found 1 file.' : `Found ${files.length} files.`, files: files.slice(0, 8) } : { kind: 'none', text: 'No file in your indexed folders fits that.', addFolders: true };
   }
 
   /* files you opened before for questions like this one come first (learning, memory.ts) */
   const prefer = usedFor(unsaid);
   if (prefer.size) docs = docs.map(x => (prefer.has(x.path) ? { ...x, boost: (x.boost ?? 1) * prefer.get(x.path)! } : x));
+  if (prefer.size) note(`Learning: ${prefer.size} file${prefer.size === 1 ? '' : 's'} you opened for questions like this come first.`);
   const ps = retrieve([...docs, ...packs], unsaid, 6, src.meaning);
+  { const qs = terms(unsaid); note(`Words looked for: ${qs.join(', ') || 'none'}${ps.fixed.length ? ` (read ${ps.fixed.map(x => `${x[0]} as ${x[1]}`).join(', ')})` : ''}.`); }
+  if (ps[0]) note(`Best match: ${ps[0].name}${ps[0].page ? `, page ${ps[0].page}` : ''}. It holds ${Math.round((ps[0].sure ?? 0) * 100)}% of what the question weighs${ps[0].near !== undefined ? ` and is ${Math.round(ps[0].near * 100)}% alike in meaning` : ''}.`);
   /* text a reader cannot see, or words aimed at AI tools, never reach a model; the answer says where it was */
   const flags = src.model ? await hiddenIn(ps, src.read) : new Map<Passage, Cite['hidden']>();
   const safe = ps.filter(p => { const h = flags.get(p); return !h || h === 'white'; });
   let a = await answer(unsaid, Object.assign(safe, { fixed: ps.fixed }), src.model ? src.ask : undefined, src.meaning, aboutCode(text) ? DEV_SYSTEM : undefined);
   if (!a.found && safe.length < ps.length) a = quoteAnswer(unsaid, ps, src.meaning);
-  if (!a.found) return docs.length ? { kind: 'none', text: NOT_FOUND, addFolders: true } : { kind: 'none', text: NO_INDEX, addFolders: true };
+  if (flags.size) note(`Kept from the model: ${flags.size} passage${flags.size === 1 ? '' : 's'} with hidden text or words aimed at AI tools.`);
+  if (!a.found) { note(ps.length ? 'Not enough: an answer needs most of the question\'s weight in one place, so I say I could not find it rather than guess.' : 'Nothing matched.'); return docs.length ? { kind: 'none', text: NOT_FOUND, addFolders: true } : { kind: 'none', text: NO_INDEX, addFolders: true }; }
+  note(a.from === 'model' ? 'The model on this PC wrote it from those passages; its numbers and quotes were checked against them.' : src.model ? 'Shown as the files have it (the model\'s version did not check out, or it did not answer).' : 'No model on this PC: the lines are shown as the files have them.');
   const lines = a.text.split('\n');
   const cites = a.cites.map((p, i) => ({ ...cite(p), quote: a.from === 'files' ? lines[i] : lineOf(p.text, a.text), hidden: flags.get(p) }));
-  const note = a.note ?? (safe.length < ps.length ? 'Some of the matching text is hidden on its page or written for AI tools, so it was kept from the model.' : undefined);
-  return { kind: 'answer', text: a.text, cites, from: a.from === 'model' ? 'model' : 'files', fixed: a.fixed, note };
+  const caveat = a.note ?? (safe.length < ps.length ? 'Some of the matching text is hidden on its page or written for AI tools, so it was kept from the model.' : undefined);
+  return { kind: 'answer', text: a.text, cites, from: a.from === 'model' ? 'model' : 'files', fixed: a.fixed, note: caveat };
 }
 
 /** The sentence of a passage that an answer rests on most (to mark it when the file opens). */
@@ -221,6 +260,11 @@ async function openDoc(h: Here): Promise<Doc> {
   for (let p = 0; p < Math.min(h.pages, 600); p++) { const text = headingsApart(await h.text(p).catch(() => '')); if (text) units.push({ where: `Page ${p + 1}`, page: p + 1, text }); }
   return { path: `open:${h.name}`, name: h.name, units };
 }
+
+const MODEL_WAIT = 45_000;
+/** A question about commands: it says so, or names an everyday command. */
+const linuxy = (q: string) => /\b(linux|unix|ubuntu|debian|fedora|centos|terminal|shell|bash|zsh|command|commands|cli|console|sudo|cmd|script|ssh|cron|process|processes|directory|folder permissions|chmod|grep|tar|disk space|port|ports)\b/i.test(q) || EVERYDAY_WORDS.some(c => new RegExp(`(^|\\s|\`)${c}(\\s|\`|$)`).test(q));
+const EVERYDAY_WORDS = ['ls', 'cd', 'cp', 'mv', 'rm', 'mkdir', 'chmod', 'chown', 'grep', 'find', 'tar', 'gzip', 'curl', 'wget', 'ssh', 'scp', 'rsync', 'ping', 'traceroute', 'netstat', 'df', 'du', 'ps', 'top', 'kill', 'pkill', 'systemctl', 'journalctl', 'awk', 'sed', 'xargs', 'crontab', 'iptables', 'tcpdump', 'nmap', 'dig', 'nslookup', 'apt', 'yum', 'dnf', 'git', 'vim', 'nano', 'lsof', 'ip', 'ifconfig'];
 
 /** A question about Ask PDFBrick itself: how it works, whether it is online or an AI. */
 export const aboutMe = (q: string) => /\b(how (do|does|did|can|could) (you|it|this|ask pdfbrick) (work|talk|speak|understand|know|answer|think|learn|chat|reply)|are you (online|offline|an? ai|ai|a bot|a robot|chatgpt|gpt|claude|connected|on the internet|using the internet|real|human)|is (this|it) (an? )?(ai|online|chatgpt|connected)|who (made|built|are|is) (you|this)|what are you|do you (use|need|send|go to) (the )?(internet|cloud|web)|where do (your|the) answers come from|how are you (made|built|designed))\b/i.test(q);

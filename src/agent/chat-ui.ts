@@ -183,6 +183,14 @@ async function startersNow(here?: Here & { current: number }): Promise<{ say?: s
   return out;
 }
 
+/** The replies that state facts end with the offline caveat. */
+const CAVEAT = new Set(['answer', 'summary', 'sum', 'files', 'hits']);
+/** How the reply was worked out: folded, opened with a click (never on hover). */
+function why(m: Msg): string {
+  if (!m.why?.length) return '';
+  return `<details class="chatwhy"><summary>${esc(en('Worked out in {ms}', { ms: (m.ms ?? 0) < 1000 ? `${Math.max(1, m.ms ?? 0)} ms` : `${((m.ms ?? 0) / 1000).toFixed(1)} s` }))}</summary><ol>${m.why.map(x => `<li>${esc(x)}</li>`).join('')}</ol></details>`;
+}
+
 let panel: HTMLElement | null = null;
 /** The Ask button and Ctrl+.: open the panel, or close it when it is open. */
 export function toggleChat(o: { keyboard?: boolean } = {}) {
@@ -219,7 +227,7 @@ export function openChat(o: { keyboard?: boolean } = {}) {
   let msgs = thread(), files: { name: string; bytes: Uint8Array }[] = [], kinds: Partial<Record<Kind, number>> = {};
   let starters: { say?: string; label: string; run?: (a: HTMLElement) => unknown }[] = [];
 
-  const bubble = async (m: Msg) => `<div class="msg ${m.who === 'me' ? 'mine' : 'them'}" data-id="${m.id}">${await body(m)}</div>`;
+  const bubble = async (m: Msg) => `<div class="msg ${m.who === 'me' ? 'mine' : 'them'}" data-id="${m.id}">${m.who === 'pb' ? why(m) : ''}${await body(m)}${m.who === 'pb' && CAVEAT.has(m.reply?.kind ?? '') ? `<small class="chatcaveat">${esc(en('Fully offline, so answers can be inaccurate. Check the source.'))}</small>` : ''}</div>`;
   const draw = async () => {
     const hello = msgs.length ? '' : `<div class="msg them">${esc(say('Hi. Ask me about your files, or tell me what to do with them.'))}</div>`;
     const sug = starters.length ? `<div class="msg them sugg"><small class="chatmeta">${esc(en('For what you are doing'))}</small><div class="sugglist">${starters.map((x, i) => `<button class="sugg-item press" data-sugg="${i}">${esc(x.label)}</button>`).join('')}</div></div>` : '';
@@ -233,6 +241,12 @@ export function openChat(o: { keyboard?: boolean } = {}) {
     void draw();
   };
   void draw(); void where();
+  /* the packs (thousands of entries) are read while the panel sits open, so the first question is quick */
+  const idle = (f: () => void) => ('requestIdleCallback' in window ? (window as unknown as { requestIdleCallback(f: () => void): void }).requestIdleCallback(f) : setTimeout(f, 300));
+  idle(() => void Promise.all([import('./packs'), import('./find'), import('./meaning')]).then(async ([P, F, M]) => {
+    const packs = await P.packDocs(); F.retrieve(packs, 'warm');
+    const m = await M.meaning(); if (m) await F.warmMeaning([...await indexDocs(), ...packs], m);
+  }));
 
   const ghost = () => { const h = hint(input.value); typed.textContent = input.value; rest.textContent = h; el.classList.toggle('hinted', !!h); };
   input.addEventListener('input', ghost);
@@ -267,8 +281,9 @@ export function openChat(o: { keyboard?: boolean } = {}) {
       const { complete } = await import('../ai/client');
       const { meaning } = await import('./meaning');
       const last = [...msgs].reverse().find(m => m.reply?.kind === 'plan')?.reply as Extract<Reply, { kind: 'plan' }> | undefined;
-      const reply = preset ? await preset() : await respond(text, { docs: indexDocs, attached: mine, kinds: mine.length ? myKinds : undefined, model, ask: (s, u, schema) => complete(s, u, undefined, undefined, schema), last: last?.steps, meaning: await meaning(), packs: async () => (await import('./packs')).packDocs(), read: async p => (await import('../search/folders')).readIndexed(p), here: await hereNow().catch(() => undefined), findHere, tools: toolsFor });
-      const pb: Msg = { id: crypto.randomUUID(), who: 'pb', at: Date.now(), reply };
+      const steps: string[] = [], t0 = performance.now();
+      const reply = preset ? await preset() : await respond(text, { why: steps, docs: indexDocs, attached: mine, kinds: mine.length ? myKinds : undefined, model, ask: (s, u, schema) => complete(s, u, undefined, undefined, schema), last: last?.steps, meaning: await meaning(), packs: async () => (await import('./packs')).packDocs(), read: async p => (await import('../search/folders')).readIndexed(p), here: await hereNow().catch(() => undefined), findHere, tools: toolsFor });
+      const pb: Msg = { id: crypto.randomUUID(), who: 'pb', at: Date.now(), reply, why: steps.length ? steps : undefined, ms: Math.round(performance.now() - t0) };
       if (reply.kind === 'plan' && mine.length) given.set(pb.id, mine);
       msgs.push(pb); keep(msgs);
     } catch (err) { toast((err as Error).message, 'bad'); }

@@ -54,16 +54,16 @@ async function build(): Promise<Doc[]> {
       if (h.fail.length) units.push({ where: 'If it fails', text: h.fail.map(([p, f]) => `${p}: ${f}`).join(' ') });
       if (h.code.length) units.push({ where: 'For developers', text: `The code for ${tool.label} is in ${h.code.join(', ')}.` });
     }
-    out.push({ path: `pack:tool:${tool.id}`, name: `PDFBrick · ${tool.label}`, units });
+    out.push({ path: `pack:tool:${tool.id}`, name: `PDFBrick · ${tool.label}`, strict: true, units });
   }
   try {
     const [{ bricks }] = await Promise.all([import('../bricks/registry'), import('../bricks/builders')]);
     for (const b of bricks().filter(b => !/^(test|gate)-/.test(b.id) && !b.sessionOnly)) {
-      out.push({ path: `pack:brick:${b.id}`, name: `Brick · ${b.label}`, units: [{ where: 'Brick', text: `${b.label}: a brick for Workflow Studio and Ask PDFBrick. It works on ${b.takes.join(', ')} files; files of other kinds pass through it unchanged. Stack it with other bricks to combine steps.` }] });
+      out.push({ path: `pack:brick:${b.id}`, name: `Brick · ${b.label}`, strict: true, units: [{ where: 'Brick', text: `${b.label}: a brick for Workflow Studio and Ask PDFBrick. It works on ${b.takes.join(', ')} files; files of other kinds pass through it unchanged. Stack it with other bricks to combine steps.` }] });
     }
   } catch { /* no bricks in this build */ }
-  out.push({ path: 'pack:dev', name: 'PDFBrick · For developers', units: DEV_NOTES.map(([where, text]) => ({ where, text })) });
-  GUIDE.forEach(([title, text], i) => out.push({ path: `pack:guide:${i}`, name: `Guide · ${title}`, units: [{ where: title, text }] }));
+  out.push({ path: 'pack:dev', name: 'PDFBrick · For developers', strict: true, units: DEV_NOTES.map(([where, text]) => ({ where, text })) });
+  GUIDE.forEach(([title, text], i) => out.push({ path: `pack:guide:${i}`, name: `Guide · ${title}`, strict: true, boost: 1.3, units: [{ where: title, text: `${title}. ${text}` }] }));
   out.push(...await linux());
   return out;
 }
