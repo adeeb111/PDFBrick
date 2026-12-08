@@ -98,7 +98,7 @@ fn wild(p: &str, s: &str) -> bool {
 }
 
 /// cmd.exe hands *.pdf over as it is (PowerShell expands it itself), so a * or ? in the name of an input names the
-/// files there that match, in name order; hidden ones (starting with .) are left out, as shells do.
+/// files there that match, in name order; hidden ones (starting with .) are left out unless the pattern starts with . too, as shells do.
 fn expand(a: &str) -> Result<Vec<PathBuf>, String> {
     let p = typed_path(a);
     let Some(pat) = p.file_name().map(|n| n.to_string_lossy().to_string()).filter(|n| n.contains(['*', '?'])) else { return Ok(vec![p]) };
@@ -107,7 +107,7 @@ fn expand(a: &str) -> Result<Vec<PathBuf>, String> {
     let mut found: Vec<PathBuf> = std::fs::read_dir(&dir).map(|l| l.flatten()
         /* (a link to a file counts as the file) */
         .filter(|e| std::fs::metadata(e.path()).is_ok_and(|m| m.is_file()))
-        .filter(|e| { let n = e.file_name().to_string_lossy().to_string(); !n.starts_with('.') && wild(&pat, &n) })
+        .filter(|e| { let n = e.file_name().to_string_lossy().to_string(); (pat.starts_with('.') || !n.starts_with('.')) && wild(&pat, &n) })
         .map(|e| if parent.is_some() { e.path() } else { PathBuf::from(e.file_name()) })
         .collect()).unwrap_or_default();
     if found.is_empty() { return Err(format!("no file matches {a}")); }
@@ -146,7 +146,9 @@ pub fn parse(args: &[String]) -> Parsed {
         "check" if args.iter().skip(2).any(|a| a == "--help") => Parsed::Usage(CHECK_USAGE.into(), 0),
         // pdfbrick flow FILE.flow.json IN.pdf … [-o OUT]: the flow file goes to the page as the first --with file
         "flow" => {
-            let Some(f) = args.get(2).map(|f| typed_path(f)).filter(|f| f.is_file()) else { return Parsed::Usage("pdfbrick flow FILE.flow.json FILE.pdf [FILE.pdf …] [-o OUT] (Workflow Studio's Export as script makes the flow file)".into(), 2) };
+            const FLOW_USAGE: &str = "pdfbrick flow FILE.flow.json FILE.pdf [FILE.pdf …] [-o OUT] (Workflow Studio's Export as script makes the flow file)";
+            if args.iter().skip(2).any(|a| a == "--help") { return Parsed::Usage(FLOW_USAGE.into(), 0); }
+            let Some(f) = args.get(2).map(|f| typed_path(f)).filter(|f| f.is_file()) else { return Parsed::Usage(FLOW_USAGE.into(), 2) };
             let mut rest = vec![args[0].clone(), "run".into(), "flow".into()];
             rest.extend(args[3..].iter().cloned());
             match parse(&rest) {
@@ -430,9 +432,7 @@ pub fn cli_input(app: AppHandle, kind: String, index: usize) -> Result<Response,
     let list = if kind == "with" { &s.job.withs } else { &s.job.inputs };
     let p = list.get(index).ok_or("No such file on the command line.")?;
     // the size again: the file may have been swapped for a larger one since the command line was read
-    let len = std::fs::metadata(p).map_err(|e| format!("{}: {e}", p.display()))?.len();
-    if len > MAX_BYTES { return Err(format!("{} is larger than 512 MB", p.display())); }
-    std::fs::read(p).map(Response::new).map_err(|e| format!("{}: {e}", p.display()))
+    crate::files::read_at_most(p, MAX_BYTES).map_err(|e| format!("{}: {e}", p.display()))?.map(Response::new).ok_or_else(|| format!("{} is larger than 512 MB", p.display()))
 }
 
 /// A result: written where -o says (a file, or a folder), else beside the first input. A name that is there gets
@@ -557,6 +557,19 @@ pub fn cli_done(app: AppHandle, code: i32, out: String, err: String) {
 mod tests {
     use super::*;
     fn args(s: &[&str]) -> Vec<String> { s.iter().map(|x| x.to_string()).collect() }
+
+    #[test]
+    fn help_for_a_flow_never_runs_it_and_hidden_files_can_be_named() {
+        let dir = std::env::temp_dir().join(format!("pdfbrick-cli-help-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for f in ["a.flow.json", "in.pdf", ".hidden.pdf"] { std::fs::write(dir.join(f), "%PDF-").unwrap(); }
+        let s = |p: &str| dir.join(p).to_string_lossy().to_string();
+        assert!(matches!(parse(&args(&["pdfbrick", "flow", &s("a.flow.json"), &s("in.pdf"), "--help"])), Parsed::Usage(_, 0)));
+        assert!(matches!(parse(&args(&["pdfbrick", "flow", &s("a.flow.json"), &s("in.pdf")])), Parsed::Run(_)));
+        assert_eq!(expand(&s("*.pdf")).unwrap(), vec![dir.join("in.pdf")]);
+        assert_eq!(expand(&s(".*.pdf")).unwrap(), vec![dir.join(".hidden.pdf")]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn a_brickflow_runs_on_folders_and_files() {

@@ -40,7 +40,9 @@ export function intelligenceHtml(): string {
     <p class="hint ailock"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>${esc(t('Nothing leaves this computer until you see it and press Send. Keys stay in the system keychain.'))}</p>
     <h1 class="packs-h">${esc(t('AI apps on this PC (MCP)'))}</h1>
     <p class="hint packs-hint">${esc(t('Claude Desktop, VS Code and other AI apps can use PDFBrick’s tools on your files, offline. Add this to the app’s MCP settings:'))}</p>
-    <pre class="aimcp" dir="ltr" data-mcp>…</pre><div class="row"><button class="secondary press" data-mcpcopy>${esc(t('Copy'))}</button></div>`;
+    <pre class="aimcp" dir="ltr" data-mcp>…</pre><div class="row"><button class="secondary press" data-mcpcopy>${esc(t('Copy'))}</button></div>
+    <p class="hint packs-hint">${esc(t('The AI app can then use PDFBrick on any file you can open. To keep it to one folder, change the last line to this, with your folder:'))}</p>
+    <pre class="aimcp" dir="ltr">${esc('"args": ["mcp", "--folder", "C:\\\\Work"]')}</pre>`;
 }
 
 export function wireIntelligence(root: HTMLElement, redraw: () => void) {

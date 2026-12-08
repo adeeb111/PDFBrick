@@ -61,13 +61,19 @@ function capture(): typeof spot {
 
 function close() { if (waiting) void dontSend(); panel?.remove(); panel = null; spot = null; busy++; waiting = false; }
 
+const chipOf = (tg: NonNullable<ReturnType<typeof target>>) => `<i class="${tg.leaves ? 'on' : 'local'}"></i>${esc(tg.model ? `${tg.name} · ${tg.model}` : tg.name)}`;
+
 /** Opens the panel; with an action, starts it on the text where the cursor is. */
 export async function open(action?: Action, after?: () => void) {
   if (action) { const s = capture(); if (s) spot = s; }
   if (panel && !panel.isConnected) panel = null;
   /* (open already, for the same mode: kept as it is, with its language and request) */
   const mode = `${state.prefs.aiMode}|${desktopApp()}`;
-  if (panel?.dataset.mode === mode && panel.querySelector('.aibody')) { uses(); if (action) await run(action, after); return; }
+  if (panel?.dataset.mode === mode && panel.querySelector('.aibody')) {
+    /* (the model may have been changed in Settings since) */
+    const now = target(), chip = panel.querySelector('.aichip');
+    if (now && chip) chip.innerHTML = chipOf(now);
+    uses(); if (action) await run(action, after); return; }
   if (!panel) {
     panel = document.createElement('aside');
     panel.className = 'aipanel'; panel.setAttribute('aria-label', t('Writing Assistant')); panel.tabIndex = -1;
@@ -78,7 +84,7 @@ export async function open(action?: Action, after?: () => void) {
   }
   panel.dataset.mode = mode;
   const tg = target();
-  const head = `<header><h2>${esc(t('Writing Assistant'))}</h2>${tg ? `<span class="aichip"><i class="${tg.leaves ? 'on' : 'local'}"></i>${esc(tg.model ? `${tg.name} · ${tg.model}` : tg.name)}</span>` : `<span class="aichip"><i></i>${esc(t('Offline'))}</span>`}<button class="iconbtn" data-close aria-label="${esc(t('Close'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>`;
+  const head = `<header><h2>${esc(t('Writing Assistant'))}</h2>${tg ? `<span class="aichip">${chipOf(tg)}</span>` : `<span class="aichip"><i></i>${esc(t('Offline'))}</span>`}<button class="iconbtn" data-close aria-label="${esc(t('Close'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>`;
   if (!tg || !desktopApp()) {
     panel.innerHTML = `${head}<div class="aioff"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M3 3l18 18"/></svg>
       <h3>${esc(desktopApp() ? t('Intelligence is off') : t('In the desktop app'))}</h3><p>${esc(desktopApp() ? t('Connect a local model or your own key to write, fix and translate with AI.') : t('The Writing Assistant is in the PDFBrick app for Windows, where your key stays in the system keychain.'))}</p>

@@ -10,6 +10,8 @@ import { pageTextRead } from '../text/page-text';
 
 interface Entry { path: string; name: string; folder: string; modified: number; size: number; units: Unit[]; /** the file as it was before each change the index saw (the Vault's version history), oldest first */ seen?: { modified: number; size: number }[]; /** its words were read from the page's picture (OCR) */ ocr?: boolean }
 interface Found { path: string; size: number; modified: number }
+/** The most files listed in one folder (MAX_FILES, src-tauri/src/index.rs). */
+const MOST = 20_000;
 
 const DB = 'pdfbrick-index', STORE = 'files', META = 'pdfbrick.index.updated';
 // One connection, opened when first needed and kept: reading a folder of many changed files wrote each through a newly
@@ -148,11 +150,12 @@ async function update(status: (s: string) => void, stop: () => boolean, full = f
   const folders = await invoke<string[]>('search_folders');
   const have = new Map((await all()).map(e => [e.path, e]));
   let read = 0, shown = performance.now(), wait = 2500;
-  const away: string[] = [];
+  const away: string[] = [], cut: string[] = [];
   for (const folder of folders) {
     /* a folder that cannot be reached now (a drive not plugged in, a network away) keeps what is known of it */
     const files = await invoke<Found[]>('list_search_files', { folder }).catch(() => null);
     if (!files) { away.push(baseName(folder)); continue; }
+    if (files.length >= MOST) cut.push(baseName(folder));
     const seen = new Set(files.map(f => f.path));
     for (const e of have.values()) if (e.folder === folder && !seen.has(e.path)) await drop(e.path);
     // times are to the millisecond; Read all again also catches an edit that kept the size and the time
@@ -187,6 +190,7 @@ async function update(status: (s: string) => void, stop: () => boolean, full = f
   for (const e of have.values()) if (!folders.includes(e.folder)) await drop(e.path);
   try { localStorage.setItem(META, String(Date.now())); } catch { /* not fatal */ }
   if (away.length) { status(t('Not reached now: {names}. What was read from there before is kept.', { names: away.join(', ') })); return; }
+  if (cut.length) { status(t('Only the first {n} files are read in: {names}. Add the folders inside it one by one to read the rest.', { n: MOST.toLocaleString(locale()), names: cut.join(', ') })); return; }
   status(read ? tn(read, '{n} new or changed file read. Index up to date.', '{n} new or changed files read. Index up to date.') : t('Index up to date.'));
 }
 

@@ -121,8 +121,7 @@ pub fn forget_watch_folder(app: AppHandle, path: String) -> Result<(), String> {
 pub async fn read_watch_file(app: AppHandle, path: String, name: String, sub: Option<String>) -> Result<Response, String> {
     crate::files::off_thread(move || {
         let file = file_in(&folder(&app, &path)?, sub.as_deref(), &name)?;
-        if std::fs::metadata(&file).map_err(|e| e.to_string())?.len() > MAX_BYTES { return Err("The file is larger than 512 MB.".into()); }
-        std::fs::read(&file).map(Response::new).map_err(|e| e.to_string())
+        crate::files::read_at_most(&file, MAX_BYTES).map_err(|e| e.to_string())?.map(Response::new).ok_or_else(|| "The file is larger than 512 MB.".into())
     }).await
 }
 

@@ -99,8 +99,14 @@ export class Folders implements Vfs {
   async rename(from: string, to: string) {
     this.lastError = '';
     const e = this.home.get(from), old = this.home.get(to);
-    if (!e || !('text' in e) || !to.startsWith('/home/') || !this.parentOk(to)) return false;
+    if (!e || from === '/home' || to === from || to.startsWith(`${from}/`) || !to.startsWith('/home/') || !this.parentOk(to)) return false;
     if (old && 'dir' in old) { this.lastError = 'it is a folder'; return false; }
+    if ('dir' in e) {
+      if (old) { this.lastError = 'a file has that name'; return false; }
+      /* a folder goes with all that is in it */
+      const all = [...this.home].filter(([k]) => k === from || k.startsWith(`${from}/`));
+      return this.commit(() => { for (const [k] of all) this.home.delete(k); for (const [k, v] of all) this.home.set(to + k.slice(from.length), v); });
+    }
     return this.commit(() => { this.home.delete(from); this.home.set(to, { text: e.text, time: Date.now() }); });
   }
   async remove(p: string, recursive = false) {

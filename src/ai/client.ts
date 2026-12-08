@@ -73,13 +73,15 @@ export async function complete(system: string, user: string, p: Prefs = state.pr
   if (!tg.model) throw new Error(t('Choose a model in Settings ▸ Intelligence first.'));
   const text = await ask<string | null>('ai_ask', { provider: tg.provider, address: tg.address, model: tg.model, system, text: user });
   if (text === null) return null;
-  let r: { stop_reason?: string; content?: { type: string; text?: string }[]; candidates?: { finishReason?: string; content?: { parts?: { text?: string }[] } }[]; choices?: { finish_reason?: string; message?: { content?: string } }[] };
+  let r: { stop_reason?: string; content?: { type: string; text?: string }[]; candidates?: { finishReason?: string; content?: { parts?: { text?: string }[] } }[]; choices?: { finish_reason?: string; message?: { content?: string | { text?: string }[] | null } }[] };
   try { r = JSON.parse(text); } catch { throw new Error(t('The model sent back something PDFBrick could not read.')); }
   if (r.stop_reason === 'max_tokens' || r.candidates?.[0]?.finishReason === 'MAX_TOKENS' || r.choices?.[0]?.finish_reason === 'length') cut?.();
   if (tg.provider === 'anthropic') return (r.content ?? []).filter(c => c.type === 'text').map(c => c.text ?? '').join('').trim();
   if (tg.provider === 'gemini') return (r.candidates?.[0]?.content?.parts ?? []).map(x => x.text ?? '').join('').trim();
   /* OpenAI, a local model (Ollama, LM Studio) and others with the same API */
-  return (r.choices?.[0]?.message?.content ?? '').trimStart().replace(/^<think>[\s\S]*?<\/think>\s*/, '').trim();
+  const said = r.choices?.[0]?.message?.content;
+  /* (some give the answer in parts) */
+  return (Array.isArray(said) ? said.map(x => x?.text ?? '').join('') : said ?? '').trimStart().replace(/^<think>[\s\S]*?<\/think>\s*/, '').trim();
 }
 
 /** The addresses the person allowed text to be sent to, and taking one back (then it asks again). */

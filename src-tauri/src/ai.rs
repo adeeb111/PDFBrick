@@ -115,15 +115,17 @@ static ASKING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 /// Whether the person allowed this address. A Local or Custom address can be anything the page names, so the first
 /// request to each one asks in a window of the system's own, which the page cannot answer: without it, a script in the
 /// page could send the Custom key anywhere, or read pages on the local network. The text is agreed to apart (`agreed`).
-fn approved(app: &tauri::AppHandle, u: &url::Url) -> bool {
+fn approved(app: &tauri::AppHandle, provider: &str, u: &url::Url) -> bool {
     let address = u.as_str().trim_end_matches('/').to_string();
     let _g = ASKING.lock().unwrap_or_else(|e| e.into_inner());
     let store = approved_store(app);
     let mut list: Vec<String> = store.as_ref().and_then(|s| std::fs::read_to_string(s).ok()).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
     if list.contains(&address) { return true; }
     use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+    let key = keyring::Entry::new(SERVICE, provider).and_then(|e| e.get_password()).is_ok_and(|k| !k.is_empty());
+    let key = if key { " The key you saved for it goes there too." } else { "" };
     let yes = app.dialog()
-        .message(format!("Let PDFBrick send text to {address}?\n\nSay yes only if this is the AI model you set up in Settings ▸ Intelligence."))
+        .message(format!("Let PDFBrick send text to {address}?{key}\n\nSay yes only if this is the AI model you set up in Settings ▸ Intelligence."))
         .title("PDFBrick")
         .kind(MessageDialogKind::Warning)
         .buttons(MessageDialogButtons::OkCancelCustom("Allow".into(), "Don't allow".into()))
@@ -258,7 +260,7 @@ pub async fn ai_ask(app: tauri::AppHandle, provider: String, address: String, mo
     if model.is_empty() || model.len() > 200 || model.chars().any(char::is_control) { return Err("That is not a model's name.".into()); }
     let (target, body) = question(&provider, &base, &model, &system, &text).ok_or_else(|| no_address(&provider))?;
     tauri::async_runtime::spawn_blocking(move || {
-        if typed(&provider) && !approved(&app, &base) { return Err(NOT_ALLOWED.to_string()); }
+        if typed(&provider) && !approved(&app, &provider, &base) { return Err(NOT_ALLOWED.to_string()); }
         /* a model on this PC: the text stays on it. Everything else is seen first, each time */
         let stays = provider == "local" && this_pc(&base);
         let shown = json!({ "provider": provider, "address": if typed(&provider) { base.as_str() } else { "" }, "model": model, "system": system, "text": text });
@@ -272,7 +274,7 @@ pub async fn ai_ask(app: tauri::AppHandle, provider: String, address: String, mo
 pub async fn ai_models(app: tauri::AppHandle, provider: String, address: String) -> Result<Vec<String>, String> {
     let Some(base) = base(&provider, &address) else { return Err(no_address(&provider)) };
     tauri::async_runtime::spawn_blocking(move || {
-        if typed(&provider) && !approved(&app, &base) { return Err(NOT_ALLOWED.to_string()); }
+        if typed(&provider) && !approved(&app, &provider, &base) { return Err(NOT_ALLOWED.to_string()); }
         let (mut out, mut next) = (vec![], None::<String>);
         for _ in 0..10 {
             let mut u = under(&base, &["models"]).ok_or_else(|| no_address(&provider))?;

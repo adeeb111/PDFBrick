@@ -170,7 +170,9 @@ export function parse(src: string): Node {
         i++; const v = t[i++]; if (v?.t !== 'w' || !/^[A-Za-z_]\w*$/.test(v.v)) throw new ShError('for needs a name: for x in a b c; do …; done');
         let items: string[] | null = null;
         skipNlOnly();
-        if (isW('in')) { i++; items = []; while (peek()?.t === 'w' && !isW('do')) items.push(t[i++].v); }
+        if (isW('in')) { i++; items = []; /* (a do with a ; or a new line and another do after it is one of the words: for x in do; do …) */
+          const word = () => { let k = i + 1; while (t[k]?.t === 'op' && /^[;\n]$/.test(t[k].v)) k++; return k > i + 1 && t[k]?.t === 'w' && t[k].v === 'do'; };
+          while (peek()?.t === 'w' && (!isW('do') || word())) items.push(t[i++].v); }
         skipNl(); expectW('do'); const body = list(['done']); expectW('done');
         return { k: 'for', v: v.v, items, body, redirs: redirs() };
       }
@@ -257,7 +259,10 @@ export class Shell {
     try { this.last = await this.exec(parse(src), guarded); }
     catch (e) {
       if (e instanceof Exit) { this.last = e.code; if (top) this.exited = true; return e.code; }
-      if (e instanceof Flow) { this.last = e.code; return e.code; }
+      if (e instanceof Flow) {
+        if (!top) { this.last = e.code; return e.code; }
+        guarded.err(`${e.kind}: ${e.kind === 'return' ? 'only in a function or a script' : 'only in a loop (for, while, until)'}\n`); return this.last = 1;
+      }
       if (!top && e instanceof ShError && /^stopped|^\^C/.test(e.message)) throw e;   /* a stop ends the whole line */
       guarded.err(`${(e as Error).message}\n`); this.last = e instanceof ShError ? 2 : 1;
     } finally { this.depth--; }
