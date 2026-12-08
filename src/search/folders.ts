@@ -67,7 +67,7 @@ async function ocrUnits(bytes: Uint8Array, stop: () => boolean, status: (s: stri
   status(t('Reading the scanned pages of {name}…', { name }));
   try {
     const { recognise } = await import('../tools/optimize/ocr');
-    const lang = ({ fr: 'eng+fra', es: 'eng+spa', ar: 'eng+ara', bn: 'eng+ben', zh: 'eng+chi_sim' } as Record<string, string>)[locale().slice(0, 2)] ?? 'eng';
+    const lang = (await import('../tools/optimize/ocr-langs')).ownLangs();
     /* (a one-page scan has no second page to read) */
     const words = await recognise(renderer, bytes, lang, [0, 1], false).catch(() => recognise(renderer, bytes, lang, [0], false));
     return [...words].filter(([i]) => i < 2).sort((a, b) => a[0] - b[0]).map(([i, ws]) => ({ where: `Page ${i + 1}`, page: i + 1, text: ws.map(w => w.s).join(' ').slice(0, 20_000) })).filter(u => u.text.trim());

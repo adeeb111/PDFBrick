@@ -25,7 +25,7 @@ export function distribute(items: Rect[], across: boolean): boolean {
   /* the first and last stay where they are (by their far edge), the ones between are spaced evenly */
   const far = [...s].sort((a, b) => pos(a) + size(a) - (pos(b) + size(b))).pop()!;
   /* (an item that reaches from before the first to past the last leaves no room: the others are spaced among themselves) */
-  if (far === s[0]) { distribute(s.slice(1), across); return true; }
+  if (far === s[0]) return distribute(s.slice(1), across);
   const last = far, mid = s.filter(r => r !== s[0] && r !== last);
   const room = pos(last) - (pos(s[0]) + size(s[0])), gap = (room - mid.reduce((a, r) => a + size(r), 0)) / (mid.length + 1);
   let at = pos(s[0]) + size(s[0]) + gap;

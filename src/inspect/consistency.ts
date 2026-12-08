@@ -127,6 +127,9 @@ const kindOf = (w: string) => (w === 'Fig.' ? 'Figure' : `${w[0].toUpperCase()}$
  *  Agreement"): not this document's. */
 const elsewhere = (after: string) => /^[\s,]{0,3}(?:\S+\s+){0,4}?of\s+(?:the\s+)?(?!this\b)\p{Lu}/u.test(after.slice(0, 60));
 
+/* a sentence about a table ("Table 3 shows the totals") is not its caption */
+const SAYS = /^\s+(?:(?:also|below|above|clearly)\s+)?(?:shows?|lists?|gives?|is|are|was|has|summari[sz]es?|presents?|contains?|describes?|compares?|illustrates?|provides?|sets\s+out|explains?|includes?|depicts?|indicates?|reports?)\s/;
+const saysOf = (p: { text: string; heading: boolean }, at: number) => !p.heading && SAYS.test(p.text.slice(at));
 export function consistency(pages: CheckPage[]): Consistency {
   const findings: Finding[] = [];
   let totals = 0, refs = 0;
@@ -163,7 +166,7 @@ export function consistency(pages: CheckPage[]): Consistency {
   for (const p of pages) for (const para of p.paras) {
     /* (a heading in capitals, "ANNEX B — Terms", names one too) */
     const m = /^\s*(Table|Figure|Fig\.|Annex|Appendix|Schedule|Exhibit|Section|Clause)\s+((?:[A-Z]|\d{1,3})(?:\.\d{1,3})*)\b/i.exec(para.text);
-    if (m) { const k = kindOf(m[1]); (defined.get(k) ?? defined.set(k, new Set()).get(k)!).add(m[2].toUpperCase()); }
+    if (m && !saysOf(para, m[0].length)) { const k = kindOf(m[1]); (defined.get(k) ?? defined.set(k, new Set()).get(k)!).add(m[2].toUpperCase()); }
     /* a numbered heading ("4.2 Payment") is that section */
     const h = para.heading && /^\s*(\d{1,3}(?:\.\d{1,3})*)\.?\s+\S/.exec(para.text);
     if (h) for (const k of ['Section', 'Clause']) (defined.get(k) ?? defined.set(k, new Set()).get(k)!).add(h[1]);
@@ -181,7 +184,7 @@ export function consistency(pages: CheckPage[]): Consistency {
       for (let m = LABEL_REF.exec(para.text); m; m = LABEL_REF.exec(para.text)) {
         const k = kindOf(m[1]), names = defined.get(k);
         /* a caption or heading is the thing itself, not a reference to it */
-        if (m.index === para.text.search(/\S/)) continue;
+        if (m.index === para.text.search(/\S/) && !saysOf(para, m.index + m[0].length)) continue;
         if (!names?.size || elsewhere(para.text.slice(m.index + m[0].length))) continue;
         const label = `${k} ${m[2]}`;
         if (names.has(m[2].toUpperCase()) || (k === 'Section' || k === 'Clause') && [...names].some(n => n.startsWith(`${m[2]}.`))) { refs++; continue; }

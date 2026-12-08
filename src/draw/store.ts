@@ -172,7 +172,7 @@ export class DrawStore {
     for (const p of next.values()) for (const b of p.boxes) if (typeof b.go === 'number' && b.go >= 1) { const g = moved(b.go - 1); if (g < 0) delete b.go; else b.go = g + 1; }
     /* a link in a text box to another page (#page=3, read from a PowerPoint slide jump) follows it too; one to a page
        taken out stays as its words */
-    for (const p of next.values()) for (const f of p.frames) if (f.html.includes('#page=')) f.html = f.html.replace(/<a href="#page=(\d+)">([\s\S]*?)<\/a>/g, (_w, n, inner) => { const g = moved(Number(n) - 1); return g < 0 ? inner : `<a href="#page=${g + 1}">${inner}</a>`; });
+    for (const p of next.values()) for (const f of p.frames) if (f.html.includes('#page=')) f.html = f.html.replace(/<a\b([^>]*?)\shref="#page=(\d+)"([^>]*)>([\s\S]*?)<\/a>/g, (_w, a, n, z, inner) => { const g = moved(Number(n) - 1); return g < 0 ? inner : `<a${a} href="#page=${g + 1}"${z}>${inner}</a>`; });
     /* the slide number in a footer (or read from PowerPoint as one) is the slide's new number */
     for (const [i, p] of next) numberSlide(p, i);
     /* a section whose first slide was taken out starts at the next slide left, as in PowerPoint */

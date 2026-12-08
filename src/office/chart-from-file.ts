@@ -10,7 +10,7 @@ import { t } from '../i18n/i18n';
 
 // numbers as people write them: 1,234.5, 1.234,5 and 1,5 (decimal comma), with a currency sign or a % (charted in
 // percent points: 12% is 12)
-const numOf = (v: string) => { const t = v.trim().replace(/\s*%$/, ''); if (!t) return null; const n = readNumber(t); return n ? n.v : null; };
+export const numOf = (v: string) => { const t = v.trim().replace(/\s*%$/, ''); if (!t) return null; /* (very large and very small numbers are shown as 1.23E-10) */ if (/^[-+]?\d+(?:\.\d+)?e[-+]?\d+$/i.test(t)) return Number(t); const n = readNumber(t); return n ? n.v : null; };
 
 export function pickBook(): Promise<{ name: string; book: Sheet[] } | null> {
   return new Promise(resolve => {

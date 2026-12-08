@@ -141,6 +141,7 @@ export function chartSvg(type: ChartType, d: ChartData, title: string, W: number
     const raw = d.series[0].values, vals = raw.map(v => (v !== null && v > 0 ? v : 0)), total = vals.reduce((a, b) => a + b, 0) || 1;
     const neg = d.labels.filter((_, i) => (raw[i] ?? 0) < 0), notes: string[] = [];
     if (d.series.length > 1) notes.push(tn(d.series.length - 1, 'Only {name} is shown; a pie draws one series ({n} more not drawn).', 'Only {name} is shown; a pie draws one series ({n} more not drawn).', { name: d.series[0].name }));
+    if (!vals.some(v => v > 0)) notes.push(t('No value above zero, so there are no slices to draw.'));
     if (neg.length) notes.push(t('Negative values cannot be slices and are left out: {names}.', { names: neg.slice(0, 3).join(', ') + (neg.length > 3 ? '…' : '') }));
     const noteH = notes.length * 13, legendH = where === 'bottom' ? keyH : 0, PW = W - keyW;
     const cx = PW / 2, cy = top + noteH + (H - top - noteH - legendH) / 2, r = Math.max(10, Math.min(PW, H - top - noteH - legendH) / 2 - 8);

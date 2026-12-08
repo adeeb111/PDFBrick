@@ -84,6 +84,9 @@ function tableKind(rows: string[][], sheet = false): 'list' | 'pairs' | 'grid' |
        otherwise a label beside each value ("Vendor | Acme", "Total | 1,240") */
     const below = body.slice(1).map(r => r[1] ?? '').filter(c => c.trim());
     if (headed && body.length >= 2 && AMOUNT_HEAD.test(head[1] ?? '') && below.length && below.filter(c => !isText(c)).length / below.length >= 0.8) return 'list';
+    /* (years or numbers down the side, named in the first row: "Year | Country") */
+    const side = body.slice(1).map(r => r[0] ?? '').filter(c => c.trim());
+    if (headed && side.length >= 2 && side.filter(c => !isText(c)).length / side.length >= 0.8) return 'list';
     return body.every(r => label(r[0])) ? 'pairs' : null;
   }
   /* four or six columns of label, value, label, value (an invoice's heading box) */
@@ -172,15 +175,15 @@ export function columns(all: Harvest[]): Column[] {
 export interface Doubt { others?: string[]; currency?: { own: string; most: string } }
 export interface Row { file: string; name: string; values: Map<string, string>; where: Map<string, string>; doubts: Map<string, Doubt> }
 /** The table: one row a file; a file with a list in the chosen columns gives a row for each line of it (with the
- *  file's own values beside each). */
+ *  file's own values beside each; of every such list, when it has several). */
 export function table(all: Harvest[], chosen: string[]): Row[] {
   const out: Row[] = [];
   for (const h of all) {
     const own = new Map<string, string>(), where = new Map<string, string>(), doubts = new Map<string, Doubt>();
     for (const p of h.pairs) if (chosen.includes(p.key)) { own.set(p.key, p.value); where.set(p.key, p.where); if (p.others?.length) doubts.set(p.key, { others: p.others }); }
-    const list = h.lists.find(l => l.keys.some(k => chosen.includes(k) && !own.has(k)));
-    if (!list) { out.push({ file: h.id, name: h.name, values: own, where, doubts }); continue; }
-    for (const r of list.rows) {
+    const lists = h.lists.filter(l => l.keys.some(k => chosen.includes(k) && !own.has(k)));
+    if (!lists.length) { out.push({ file: h.id, name: h.name, values: own, where, doubts }); continue; }
+    for (const list of lists) for (const r of list.rows) {
       const values = new Map(own), w = new Map(where);
       list.keys.forEach((k, i) => { if (chosen.includes(k) && !values.has(k) && r[i]) { values.set(k, r[i]); w.set(k, list.where); } });
       out.push({ file: h.id, name: h.name, values, where: w, doubts: new Map([...doubts].map(([k, d]) => [k, { ...d }])) });

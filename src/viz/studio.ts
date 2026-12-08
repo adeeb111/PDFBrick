@@ -170,10 +170,12 @@ async function fromFile(): Promise<Source | null> {
   const { pickFiles } = await import('../app/actions');
   const [f] = await pickFiles('.csv,.tsv,.txt,.xlsx,.xlsm', false); if (!f) return null;
   const io = await import('../office/sheet-io');
+  const none = () => { toast(t('{name} has no table to draw: it needs a row of names and a row under it.', { name: f.name }), 'bad'); return null; };
   try {
-    if (/\.xlsx|\.xlsm$/i.test(f.name)) { const { gridsOf } = await import('../workspaces/collect'); const g = (await gridsOf(io.readXlsx(f.bytes))).find(x => x.rows.length > 1); return g ? { id: `f:${f.name}`, name: f.name, ...firstRows(g.rows) } : null; }
+    if (/\.xls[xm]$/i.test(f.name)) { const { gridsOf } = await import('../workspaces/collect'); const g = (await gridsOf(io.readXlsx(f.bytes))).find(x => x.rows.length > 1); return g ? { id: `f:${f.name}`, name: f.name, ...firstRows(g.rows) } : none(); }
     const text = (await import('../formats/registry')).decodeText(f.bytes);
-    return { id: `f:${f.name}`, name: f.name, ...firstRows(io.parseDelimited(text, io.guessSeparator(text, f.name))) };
+    const rows = io.parseDelimited(text, io.guessSeparator(text, f.name));
+    return rows.length > 1 ? { id: `f:${f.name}`, name: f.name, ...firstRows(rows) } : none();
   } catch (e) { toast(t('{name} could not be read: {reason}', { name: f.name, reason: (e as Error).message }), 'bad'); return null; }
 }
 

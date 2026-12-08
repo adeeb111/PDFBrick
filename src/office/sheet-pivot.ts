@@ -86,16 +86,19 @@ export function pivotGrid(p: Pivot, src: Val[][], labels: { total: string; blank
     }
   };
   const kOf = (k: Val[]) => JSON.stringify(k.map(one));
-  const pick = (rk: Val[] | null, ck: Val[] | null) => data.filter(r => (!rk || keyOf(r, rf) === kOf(rk)) && (!ck || keyOf(r, cf) === kOf(ck)));
+  /* the rows of each item, sorted out once: a large source is gone through a few times, not once for every cell */
+  const split = (rows: Val[][], idx: number[]) => { const m = new Map<string, Val[][]>(); for (const r of rows) { const k = keyOf(r, idx); (m.get(k) ?? m.set(k, []).get(k)!).push(r); } return m; };
+  const across = (rows: Val[][]) => { const m = cf.length ? split(rows, cf) : null; return colKeys.flatMap(ck => { const own = m ? m.get(kOf(ck)) ?? [] : rows; return vf.map(v => agg(own, v.i, v.fn)); }); };
+  const byRow = split(data, rf);
   const out: Val[][] = [];
   // the heading rows: with a column field, its items over the values
   const valueHead = (ck: Val[] | null) => vf.map(v => (ck && cf.length ? (vf.length > 1 ? `${text(ck[0])} - ${v.name}` : ck[0]) : v.name));
   out.push([...(rf.length ? [labels.rowLabels ?? p.rows[0], ...p.rows.slice(1, rf.length)] : []), ...colKeys.flatMap(ck => valueHead(cf.length ? ck : null)), ...(cf.length ? vf.map(v => (vf.length > 1 ? `${labels.total} ${v.name}` : labels.total)) : [])]);
   for (const rk of rowKeys) {
-    const rows = rf.length ? pick(rk, null) : data;
-    out.push([...rk, ...colKeys.flatMap(ck => vf.map(v => agg(cf.length ? rows.filter(r => keyOf(r, cf) === kOf(ck)) : rows, v.i, v.fn))), ...(cf.length ? vf.map(v => agg(rows, v.i, v.fn)) : [])]);
+    const rows = rf.length ? byRow.get(kOf(rk)) ?? [] : data;
+    out.push([...rk, ...across(rows), ...(cf.length ? vf.map(v => agg(rows, v.i, v.fn)) : [])]);
   }
-  if (rf.length) out.push([labels.total, ...Array(Math.max(0, rf.length - 1)).fill(null), ...colKeys.flatMap(ck => vf.map(v => agg(cf.length ? pick(null, ck) : data, v.i, v.fn))), ...(cf.length ? vf.map(v => agg(data, v.i, v.fn)) : [])]);
+  if (rf.length) out.push([labels.total, ...Array(Math.max(0, rf.length - 1)).fill(null), ...across(data), ...(cf.length ? vf.map(v => agg(data, v.i, v.fn)) : [])]);
   return out;
 }
 
@@ -140,7 +143,7 @@ export const fitsExcel = (p: Pick<Pivot, 'rows' | 'cols' | 'values' | 'filters' 
  *  the cache keeps no records. `src`: the source cells, the first row naming the fields. */
 export function pivotXml(p: Pivot, src: Val[][], cacheId: number): { table: string; cache: string } | null {
   const heads = (src[0] ?? []).map(v => text(v).trim()), at = (n: string) => heads.findIndex(h => h.toLowerCase() === n.trim().toLowerCase());
-  const rf = p.rows.slice(0, 1).map(at), cf = p.cols.slice(0, 1).map(at), vf = p.values.slice(0, 10).map(v => ({ ...v, i: at(v.field) }));
+  const rf = p.rows.slice(0, 1).map(at), cf = p.cols.slice(0, 1).map(at), vf = p.values.map(v => ({ ...v, i: at(v.field) }));
   if (!p.source?.ref || !rf.length || rf.some(i => i < 0) || cf.some(i => i < 0) || !vf.length || vf.some(v => v.i < 0) || heads.some(h => !h)) return null;
   // what Excel's file is written with here: one field down the side, at most one across with one value, or several
   // values with none across; no report filters or grouped dates (a pivot laid out otherwise keeps its cells only)

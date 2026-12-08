@@ -8927,5 +8927,9 @@
   "Red": "লাল",
   "Pink": "গোলাপি",
   "The first {n} of {all} pages are shown. Build makes them all.": "{all}টির মধ্যে প্রথম {n}টি পৃষ্ঠা দেখানো হচ্ছে। তৈরি করলে সবগুলো হবে।",
-  "A test from a newer PDFBrick ({name})": "নতুন সংস্করণের PDFBrick-এর একটি পরীক্ষা ({name})"
+  "A test from a newer PDFBrick ({name})": "নতুন সংস্করণের PDFBrick-এর একটি পরীক্ষা ({name})",
+  "The first {m} of {n} groups shown.": "{n}টির মধ্যে প্রথম {m}টি দল দেখানো হয়েছে।",
+  "The first {m} of {n} values shown.": "{n}টির মধ্যে প্রথম {m}টি মান দেখানো হয়েছে।",
+  "No value above zero, so there are no slices to draw.": "শূন্যের বেশি কোনো মান নেই, তাই আঁকার মতো কোনো অংশ নেই।",
+  "{name} has no table to draw: it needs a row of names and a row under it.": "{name}-এ আঁকার মতো কোনো টেবিল নেই: নামের একটি সারি ও তার নিচে একটি সারি দরকার।"
 }

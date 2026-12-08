@@ -79,6 +79,6 @@ export function setBoxWords(html: string, lines: string[]): string {
     if (el !== b) for (const c of [...b.childNodes]) if (!c.contains(el)) c.remove();
     if (lines[i]) el.textContent = lines[i]; else el.innerHTML = '<br>';
   });
-  if (k < 1) for (const e of d.body.querySelectorAll<HTMLElement>('[style*="font-size"]')) { const n = parseFloat(e.style.fontSize); if (n > 0) e.style.fontSize = `${Math.max(1, Math.round(n * k))}px`; }
+  if (k < 1) for (const e of d.body.querySelectorAll<HTMLElement>('[style*="font-size"]')) { const m = /^([\d.]+)([a-z%]+)$/.exec(e.style.fontSize); if (m && Number(m[1]) > 0 && /^p[xt]$/.test(m[2])) e.style.fontSize = `${Math.max(1, Math.round(Number(m[1]) * k))}${m[2]}`; }
   return d.body.innerHTML;
 }

@@ -20,6 +20,8 @@ export interface Piece {
   lines?: number;
   /** a table's cells */
   rows?: string[][];
+  /** a table whose first row is not a heading */
+  plain?: boolean;
   /** where a button, link or picture goes */
   href?: string;
   /** a picture's own image (a picture on the page) */
@@ -109,7 +111,7 @@ export function recognise(p: DPage, fixes: Map<string, Fix> = new Map()): Piece[
   }
   for (const tb of live(p.tables)) {
     const w = tb.cols.reduce((s, c) => s + c, 0), h = tb.rows.length * ((tb.fs ?? 10) * 2);
-    add({ id: tb.id, kind: 'table', x: tb.x, y: tb.y, w, h, rows: tb.rows.map(r => [...r]), from: [tb.id] });
+    add({ id: tb.id, kind: 'table', x: tb.x, y: tb.y, w, h, rows: tb.rows.map(r => [...r]), ...(tb.header ? {} : { plain: true }), from: [tb.id] });
   }
   for (const pc of live(p.pics)) add({ id: pc.id, kind: 'picture', x: pc.x, y: pc.y, w: pc.w, h: pc.h, src: pc.src, from: [pc.id] });
 

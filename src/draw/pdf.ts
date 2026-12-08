@@ -265,8 +265,8 @@ async function drawOnPages(doc: PDFDocument, pages: Map<number, DPage>, layout: 
     for (const p of prims) if (p.t === 'image' && !images.has(p.src)) {
       const m = /^data:image\/(png|jpeg);base64,(.*)$/.exec(p.src);
       if (!m) continue;
-      const raw = Uint8Array.from(atob(m[2]), ch => ch.charCodeAt(0));
       try {
+        const raw = Uint8Array.from(atob(m[2]), ch => ch.charCodeAt(0));
         const img = m[1] === 'png' ? await doc.embedPng(raw) : await doc.embedJpg(raw);
         images.set(p.src, page.node.newXObject(`OrkImg${k++}`, img.ref));
       } catch { /* a damaged picture is left out rather than failing the whole save */ }
@@ -275,7 +275,8 @@ async function drawOnPages(doc: PDFDocument, pages: Map<number, DPage>, layout: 
     const ctx: Ctx = { std: { reg, bold, mono, names }, gs, images, font: ctxFont, layout };
     for (const p of prims) ops.push(...primOps(p, ctx));
     ops.push(popGraphicsState());
-    page.pushOperators(...ops);
+    /* (a few thousand at a time: a call cannot take the hundreds of thousands a full page has) */
+    for (let i = 0; i < ops.length; i += 5000) page.pushOperators(...ops.slice(i, i + 5000));
     for (const r of contentRefs(page)) if (!before.has(r.toString())) pairs.push(page.ref, r);
   }
   for (const ef of embedded.values()) await ef.finalize();
