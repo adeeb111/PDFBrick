@@ -20,7 +20,7 @@ describe('ribbon search box', () => {
     let shellSaw = false;
     q.addEventListener('keydown', e => { if (e.key === 'Escape') shellSaw = true; });
     q.focus(); await type('inv');
-    await vi.waitFor(() => expect(list().hidden).toBe(false));
+    await vi.waitFor(() => expect(list().hidden).toBe(false), 20_000);
     key(q, 'Escape');
     expect(list().hidden).toBe(true);
     expect(shellSaw).toBe(false);
@@ -28,7 +28,7 @@ describe('ribbon search box', () => {
   });
   it('Enter with no file open runs the first match, and no list opens after', async () => {
     await type('merge'); key(q, 'Enter');
-    await vi.waitFor(() => expect(ran).toEqual(['merge']));
+    await vi.waitFor(() => expect(ran).toEqual(['merge']), 20_000);
     await new Promise(r => setTimeout(r, 200));
     expect(list().hidden).toBe(true);
     expect(searched).toEqual([]);

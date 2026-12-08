@@ -23,7 +23,11 @@ export async function unlockForOpen(f: { name: string; bytes: Uint8Array }): Pro
     const out = await open();
     toast(t('{name} is locked against some changes by its author. PDFBrick opened a working copy; saving makes a new file and leaves the original as it is.', { name: f.name }));
     return out;
-  } catch { /* it needs a password to open */ }
+  } catch (e) {
+    /* (3: not a file it can read. No password would open that; what is wrong is said by the opening itself) */
+    if ((e as { reason?: { code?: number } })?.reason?.code === 3) return undefined;
+    /* it needs a password to open */
+  }
   for (let tries = 0; tries < 3; tries++) {
     const v = await askForm(t('{name} needs a password', { name: f.name }), [{ k: 'text', id: 'pw', label: tries ? 'That password did not open it. Try again' : 'Password to open it', value: '', password: true, required: true }], 'Open');
     if (!v) return null;

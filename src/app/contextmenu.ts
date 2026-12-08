@@ -130,8 +130,8 @@ function open(e: MouseEvent) {
   // keyboard opening (Shift+F10, the menu key) has no pointer: open at the focused element
   const at = e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : (() => { const r = target.getBoundingClientRect(); return { x: r.left + 12, y: r.top + 12 }; })();
   const r = menu.getBoundingClientRect();
-  menu.style.left = `${Math.min(at.x, innerWidth - r.width - 8)}px`;
-  menu.style.top = `${Math.min(at.y, innerHeight - r.height - 8)}px`;
+  menu.style.left = `${Math.max(8, Math.min(at.x, innerWidth - r.width - 8))}px`;
+  menu.style.top = `${Math.max(8, Math.min(at.y, innerHeight - r.height - 8))}px`;
   menu.querySelector<HTMLElement>('button:not([disabled])')?.focus({ preventScroll: true });
   // the selection is kept: focus moving to the menu must not lose what is being copied
   menu.addEventListener('mousedown', ev => ev.preventDefault());

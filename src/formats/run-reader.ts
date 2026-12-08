@@ -19,9 +19,11 @@ export async function runReader<K extends ReaderId>(id: K, bytes: Uint8Array, na
   try { w = new Worker(new URL('./reader.worker.ts', import.meta.url), { type: 'module' }); }
   catch { const { READERS } = await import('./readers'); return (await (READERS[id] as (b: Uint8Array, n: string) => unknown)(bytes, name)) as ReaderOut<K>; }
   const signal = current;
+  const { Cancelled } = await import('../app/progress');
+  if (signal?.aborted) { w.terminate(); throw new Cancelled(); }
   return new Promise((resolve, reject) => {
     const stop = setTimeout(() => { w.terminate(); reject(new Error(t('reading it took longer than {n} seconds, so it was stopped (the file may be damaged)', { n: Math.round(limitMs / 1000) }))); }, limitMs);
-    const onAbort = () => { clearTimeout(stop); w.terminate(); void import('../app/progress').then(m => reject(new m.Cancelled())); };
+    const onAbort = () => { clearTimeout(stop); w.terminate(); reject(new Cancelled()); };
     signal?.addEventListener('abort', onAbort, { once: true });
     w.onmessage = (e: MessageEvent<{ ok: boolean; out?: unknown; message?: string; plain?: boolean }>) => {
       clearTimeout(stop); w.terminate(); signal?.removeEventListener('abort', onAbort);
@@ -29,7 +31,7 @@ export async function runReader<K extends ReaderId>(id: K, bytes: Uint8Array, na
       else reject(e.data.plain ? new RangeError(e.data.message) : new Error(e.data.message));
     };
     // the worker itself failing (it did not load, or it ran out of memory) is not the file's fault, and is said so
-    w.onerror = ev => { clearTimeout(stop); w.terminate(); ev.preventDefault(); reject(new Error(ev.message ? t("PDFBrick's file reader stopped before it could read the file ({why}). Try again; if it keeps happening, restart PDFBrick", { why: ev.message }) : t("PDFBrick's file reader stopped before it could read the file. Try again; if it keeps happening, restart PDFBrick"))); };
+    w.onerror = ev => { signal?.removeEventListener('abort', onAbort); clearTimeout(stop); w.terminate(); ev.preventDefault(); reject(new Error(ev.message ? t("PDFBrick's file reader stopped before it could read the file ({why}). Try again; if it keeps happening, restart PDFBrick", { why: ev.message }) : t("PDFBrick's file reader stopped before it could read the file. Try again; if it keeps happening, restart PDFBrick"))); };
     // a copy goes to the worker: the page keeps its own bytes (for the passport and the picture previews)
     // (the copy is handed over, not cloned again)
     const copy = bytes.slice();

@@ -73,18 +73,18 @@ export async function openFromLink() {
     if (tool.id === 'merge') {
       const list = files ?? await (await import('./dom')).pickPdfs(true);
       if (!list.length) return;
-      const before = state.activeDoc;
-      await A.openFiles([list[0]]);
-      if (!state.activeDoc || state.activeDoc === before) return;
+      const shown: string[] = [];
+      await A.openFiles([list[0]], false, shown);
+      if (!state.activeDoc || !shown.length) return;
       close();
       if (list.length > 1) { const { merge } = await import('../core/ops'); const { controller } = await import('./state'); try { await controller.apply(state.activeDoc, merge(list.slice(1))); } catch (e) { (await import('./dom')).toast((e as Error).message, 'bad'); } }
       else await A.runTool('merge');
       return;
     }
     if (pdf) {
-      const before = state.activeDoc;
-      await A.openFiles(files);
-      if (!state.activeDoc || state.activeDoc === before) return;   /* nothing opened: the card stays */
+      const shown: string[] = [];
+      await A.openFiles(files, false, shown);
+      if (!state.activeDoc || !shown.length) return;   /* nothing opened: the card stays */
     }
     close();
     await A.runTool(tool.id);

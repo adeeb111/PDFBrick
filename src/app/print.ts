@@ -10,7 +10,7 @@ import { state, controller, renderer } from './state';
 import { drawings } from '../draw/store';
 import { toast, esc, download } from './dom';
 import { isTauri } from './native';
-import { chosenPages, layoutSheets, paperUse, duplexFor, marginOn, ONE_SIDED, areaFromDrag, fitToPrinter, PAPERS, PHOTOS, LABELS, MARGIN, type PrintOpts, type Sheet, type Handling, type Paper, type PaintKind, type Cell } from './print-layout';
+import { chosenPages, perLabelSheet, layoutSheets, paperUse, duplexFor, marginOn, ONE_SIDED, areaFromDrag, fitToPrinter, PAPERS, PHOTOS, LABELS, MARGIN, type PrintOpts, type Sheet, type Handling, type Paper, type PaintKind, type Cell } from './print-layout';
 import type { PDFDocument } from 'pdf-lib';
 import type { NativePrinter } from '../print/native';
 import type { Finding } from '../print/doctor';
@@ -45,7 +45,8 @@ export async function snapshot(id: string): Promise<Uint8Array> {
 export async function printActive() {
   const id = state.activeDoc;
   if (!id) { toast(t('Open a file to print it.')); return; }
-  if (busy || document.querySelector('.printdlg')) return;
+  if (document.querySelector('.printdlg')) return;
+  if (busy) { toast(t('Print Studio is opening…')); return; }
   /* the file's own tests first: a failing one stops it unless the person says to print anyway */
   if (!(await (await import('./doc-tests')).mayPublish(id, 'print'))) return;
   busy = true;
@@ -273,7 +274,9 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
     o.overlap = num('overlap', 6.35, 0, 30) * MM; o.assembly = on('assembly'); o.tileLabels = on('tileLabels');
     o.noteLines = on('noteLines'); o.slideNumbers = on('slideNumbers');
     o.photo = val('photo') as PrintOpts['photo']; o.photoFill = on('photoFill');
-    o.label = val('label') as PrintOpts['label']; o.labelRun = val('labelRun') as PrintOpts['labelRun']; o.labelSkip = num('labelSkip', 0, 0, 79);
+    o.label = val('label') as PrintOpts['label']; o.labelRun = val('labelRun') as PrintOpts['labelRun']; o.labelSkip = num('labelSkip', 0, 0, perLabelSheet(o.label) - 1);
+    /* (more than a sheet has is the last label of it: the box says so) */
+    if (Number(val('labelSkip')) > o.labelSkip) field('labelSkip')!.value = String(o.labelSkip);
     o.scaleFrom = num('scaleFrom', 1, 1, 100000); o.scaleTo = num('scaleTo', 1, 1, 100000); o.ruler = on('ruler');
     o.paper = val('paper') as Paper; o.orient = val('orient') as PrintOpts['orient'];
     o.paperW = num('paperW', 215.9, 20, 2000) * MM; o.paperH = num('paperH', 279.4, 20, 5000) * MM; o.margin = num('margin', 6.35, 0, 50) * MM;
@@ -844,7 +847,7 @@ async function rasterPrint(pdf: Uint8Array, sheets: Sheet[], o: PrintOpts) {
   window.addEventListener('afterprint', done);
   window.print();
   // some webviews never send afterprint; clean up once the dialog has had time to take the pages
-  setTimeout(() => { if (root.isConnected) done(); }, 60_000);
+  setTimeout(done, 60_000);
 }
 
 /** The printer's queue: each job, how far it got, and Cancel for the person's own. */

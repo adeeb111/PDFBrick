@@ -34,7 +34,7 @@ export const canGoForward = () => !topLayer() && fwd.length > 0;
 
 export function goBack() {
   const layer = topLayer();
-  if (layer) { layer.querySelector<HTMLElement>(CLOSE)?.click(); paint(); return; }
+  if (layer) { [...layer.querySelectorAll<HTMLElement>(CLOSE)].find(b => !(b as HTMLButtonElement).disabled)?.click(); paint(); return; }
   const to = back.pop(); if (!to) return;
   if (last) fwd.push(last);
   moving = true; void go(to);

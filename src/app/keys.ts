@@ -20,7 +20,8 @@ function focusArea(step: 1 | -1) {
   const areas = AREAS.map(q => document.querySelector<HTMLElement>(q)).filter((a): a is HTMLElement => !!a && visible(a));
   if (!areas.length) return;
   const now = areas.findIndex(a => a.contains(document.activeElement));
-  const next = areas[(now + step + areas.length) % areas.length];
+  /* (from outside them all: the first, or backwards the last) */
+  const next = now < 0 ? areas[step > 0 ? 0 : areas.length - 1] : areas[(now + step + areas.length) % areas.length];
   const target = next.querySelector<HTMLElement>('[aria-selected="true"], input:not([type="hidden"]), [tabindex="0"], button:not(:disabled), a[href]');
   // an area with nothing to focus (the status bar) takes the focus itself, so the stop is seen and read out
   if (!target && next.tabIndex < 0 && !next.hasAttribute('tabindex')) next.tabIndex = -1;

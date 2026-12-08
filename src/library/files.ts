@@ -104,9 +104,13 @@ export async function sortedFiles(): Promise<Filed[]> {
     const d = c.s.facts.date ? localDay(c.s.facts.date) : NaN;
     out.push({ e, s: c.s, when: Number.isFinite(d) ? d : e.modified, doc: docOf(e, c.s) });
   }
+  /* files no longer listed are forgotten */
+  if (fullText.size > out.length) { const here = new Set(out.map(f => f.e.path)); for (const m of [fullText, cache]) for (const p of [...m.keys()]) if (!here.has(p)) m.delete(p); }
   /* duplicates: the same size and the same words (or the same name, for a file whose words are not read) */
-  const groups = new Map<string, Filed[]>();
-  for (const f of out) { const k = `${f.e.size}|${f.e.units.length ? textOf(f.e).slice(0, 400) : f.e.name.toLowerCase()}`; groups.set(k, [...(groups.get(k) ?? []), f]); }
+  const bySize = new Map<number, Filed[]>(), groups = new Map<string, Filed[]>();
+  for (const f of out) { const l = bySize.get(f.e.size); if (l) l.push(f); else bySize.set(f.e.size, [f]); }
+  /* (all the words: two bills from one template can have the same size and the same beginning) */
+  for (const [size, l] of bySize) if (l.length > 1) for (const f of l) { const k = `${size}|${f.e.units.length ? f.doc.text : f.e.name.toLowerCase()}`, g = groups.get(k); if (g) g.push(f); else groups.set(k, [f]); }
   let g = 0;
   for (const list of groups.values()) if (list.length > 1) { g++; for (const f of list) f.dup = g; }
   return out.sort((a, b) => b.when - a.when);

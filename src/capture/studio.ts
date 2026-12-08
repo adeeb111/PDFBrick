@@ -151,9 +151,10 @@ export async function openScreenshotStudio() {
     if (el.closest('[data-x]')) { close(); return; }
     if (el.closest('[data-take]')) {
       wrap.hidden = true;
-      const frame = await grab(delay);
-      const part = frame && await pickRegion(frame);
-      wrap.hidden = false;
+      let frame: ImageBitmap | null = null, part: ImageBitmap | null = null;
+      try { frame = await grab(delay); part = frame && await pickRegion(frame); }
+      catch (err) { toast(t('The screenshot could not be taken: {reason}', { reason: (err as Error).message }), 'bad'); }
+      finally { wrap.hidden = false; }
       if (part) add(part); if (frame && part !== frame) frame.close();
       return;
     }

@@ -57,7 +57,8 @@ let queued: Set<Part> | null = null;
 export function refresh(...parts: Part[]) {
   if (!queued) {
     queued = new Set();
-    requestAnimationFrame(() => { const q = queued!; queued = null; listeners.forEach(fn => fn(q)); });
+    requestAnimationFrame(() => { const q = queued!; queued = null; /* (one part of the window failing to redraw does not leave the others as they were) */
+      listeners.forEach(fn => { try { fn(q); } catch (e) { console.error(e); } }); });
   }
   parts.forEach(p => queued!.add(p));
 }

@@ -6,6 +6,7 @@ let cover: HTMLElement | null = null, timer = 0;
 
 export function showOpening(names: string[]) {
   document.documentElement.setAttribute('data-opening', '');
+  cover?.remove();
   cover = document.createElement('div');
   cover.className = 'openingcover';
   cover.setAttribute('role', 'status');
