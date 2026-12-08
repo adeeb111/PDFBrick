@@ -756,7 +756,7 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
       if (!got) return;
       const name = got === 'download' ? file : got.split(/[\\/]/).pop() || file;
       const sel = editor.getSelected(), target = sel && sel.get('type') !== 'image' && sel.get('droppable') !== false ? sel : editor.getWrapper()!;
-      target.append(`<iframe src="${name.replace(/[^\w.\-]/g, '')}" title="${a.title.replace(/[<>"&]/g, '')}" data-pbapp="${a.id}" loading="lazy" style="display:block;width:100%;max-width:760px;height:760px;margin:24px auto;border:1px solid #e3e5e9;border-radius:12px"></iframe>`);
+      target.append(`<iframe src="${encodeURIComponent(name)}" title="${esc(a.title || a.name)}" data-pbapp="${a.id}" loading="lazy" style="display:block;width:100%;max-width:760px;height:760px;margin:24px auto;border:1px solid #e3e5e9;border-radius:12px"></iframe>`);
       toast(t('{file} is the app. Keep it in the same folder as this page: the page shows it from there.', { file: name }), 'ok');
     } } }));
     if (w === 'values') void import('./live-values').then(m => m.valuesMenu(editor, el.querySelector<HTMLElement>('[data-w="values"]')!));
