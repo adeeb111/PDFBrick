@@ -80,7 +80,8 @@ function say(s: string): string {
 const STATE: Record<string, [string, string]> = {
   verified: [en('Verified'), '<path d="M20 7 10 17l-5-5"/>'],
   inferred: [en('Inferred'), '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>'],
-  contradictory: [en('Your files disagree'), '<path d="M8 4v16M16 4v16M4 8h4M16 16h4"/>'],
+  closest: [en('Closest lines'), '<circle cx="12" cy="12" r="8"/><path d="M12 8v5M12 16h.01"/>'],
+  contradictory: [en('Your files differ'), '<path d="M8 4v16M16 4v16M4 8h4M16 16h4"/>'],
   none: [en('Not in your files'), '<circle cx="12" cy="12" r="8"/><path d="M8 12h8"/>'],
 };
 const badge = (k: string) => { const [label, icon] = STATE[k]; return `<span class="evstate ev-${k}"><svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg>${esc(label)}</span>`; };
@@ -143,7 +144,7 @@ async function body(m: Msg): Promise<string> {
   if (r.kind === 'hits') return `${esc(enN(r.total, 'Found “{q}” once in this file.', 'Found “{q}” {n} times in this file.', { q: r.query }))}<ul class="chathits">${r.hits.map(h => `<li><button class="chathit press" data-hit="${h.k}"><span class="chatpage">${esc(en('p. {n}', { n: h.page + 1 }))}</span><span>${esc(h.before)}<mark>${esc(h.match)}</mark>${esc(h.after)}</span></button></li>`).join('')}</ul>${r.total > r.hits.length ? `<small class="chatmeta">${esc(en('The rest are in the reading bar\'s Find.'))}</small>` : ''}`;
   if (r.kind === 'tools') return `${esc(en('These tools fit:'))}<div class="chatrows">${r.tools.map(x => `<button class="sugg-item press" data-tool="${esc(x.id)}"><b>${esc(x.label)}</b><br><small>${esc(x.about)}</small></button>`).join('')}</div>`;
   if (r.kind === 'went') return `${esc(en('Opened {part}, page {page}.', { part: r.title, page: r.page }))}`;
-  if (r.kind === 'summary') return `<b class="chattitle">${esc(r.title)}</b><ul class="chatsum">${r.lines.map(l => `<li><span>${esc(l.text)}</span><button class="chatpage press" data-gopage="${l.page}" aria-label="${esc(en('Go to page {n}', { n: l.page }))}">${esc(en('p. {n}', { n: l.page }))}</button></li>`).join('')}</ul><small class="chatmeta">${esc(r.from === 'model' ? en('Written by {name}, checked against the file', { name: m.via?.name ?? en('the model') }) : en('The file\'s own sentences'))}</small>`;
+  if (r.kind === 'summary') return `<b class="chattitle">${esc(r.title)}</b><ul class="chatsum">${r.lines.map((l, i) => `<li><span>${esc(l.text)}</span>${r.path ? `<button class="chatpage press" data-open="${esc(r.path)}" data-page="${l.page}" data-quote="${esc(l.text)}" data-ver="">${esc(r.at?.[i] ?? '')}</button></li>` : `<button class="chatpage press" data-gopage="${l.page}" aria-label="${esc(en('Go to page {n}', { n: l.page }))}">${esc(en('p. {n}', { n: l.page }))}</button></li>`}`).join('')}</ul><small class="chatmeta">${esc(r.from === 'model' ? en('Written by {name}, checked against the file', { name: m.via?.name ?? en('the model') }) : en('The file\'s own sentences'))}</small>`;
   if (r.kind === 'taught') return esc(r.ok ? en('Got it: {term} means {means}.', { term: r.term, means: r.means }) : en('The glossary is full. Remove a word in Memory first.'));
   if (r.kind === 'sum') {
     return `<div class="chattext"><b>${esc(r.totals.map(([c, v]) => `${c}${v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`).join(' + '))}</b> ${esc(enN(r.rows.length, 'from {n} file', 'from {n} files'))}</div>

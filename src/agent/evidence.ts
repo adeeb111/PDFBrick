@@ -1,12 +1,13 @@
 // How far an answer can be trusted, worked out by checks, never by what a model says of itself:
 //  verified: the lines are the files' own words, or a model's words whose every sentence is in its sources;
 //  inferred: a model's own wording, whose numbers and quotes were all found in its sources;
+//  closest: the files' own words, but a word of the question is in none of them, so the line may not answer it;
 //  contradictory: two files give different values (dates, amounts, numbers) for what was asked;
 //  (and, as a reply of its own, "not in your files").
 // The checks themselves are listed under the answer, each passed or not.
 import { datesIn } from './when';
 
-export type State = 'verified' | 'inferred' | 'contradictory';
+export type State = 'verified' | 'inferred' | 'closest' | 'contradictory';
 export interface Check { label: string; ok: boolean }
 
 const flat = (s: string) => s.toLowerCase().replace(/[“”"'‘’]/g, '').replace(/\s+/g, ' ').trim();
@@ -35,7 +36,7 @@ export function disagree(q: string, lines: { text: string; path: string }[]): bo
 }
 
 /** The state of an answer, and the checks behind it. */
-export function judge(o: { from: 'model' | 'files'; text: string; sources: string[]; numbersChecked: boolean; quotesChecked: boolean; contradictory: boolean; hidden: number }): { state: State; checks: Check[] } {
+export function judge(o: { from: 'model' | 'files'; text: string; sources: string[]; numbersChecked: boolean; quotesChecked: boolean; contradictory: boolean; hidden: number; /** words asked about that no file has */ absent?: string[] }): { state: State; checks: Check[] } {
   const said = o.text.split(/(?<=[.!?])\s+|\n/).map(flat).filter(Boolean), hay = flat(o.sources.join(' '));
   const allTheirs = said.every(s => hay.includes(s.replace(/[.!?]$/, '')));
   const checks: Check[] = [{ label: 'Sources found in your files', ok: o.sources.length > 0 }];
@@ -45,8 +46,9 @@ export function judge(o: { from: 'model' | 'files'; text: string; sources: strin
     checks.push({ label: allTheirs ? 'Every sentence is in the sources' : 'Worded by the model', ok: allTheirs });
   } else checks.push({ label: 'The files\' own words', ok: true });
   if (o.hidden) checks.push({ label: `${o.hidden} hidden passage${o.hidden === 1 ? '' : 's'} kept from the model`, ok: true });
-  if (o.contradictory) checks.push({ label: 'Your files disagree: compare the sources', ok: false });
-  return { state: o.contradictory ? 'contradictory' : o.from === 'files' || allTheirs ? 'verified' : 'inferred', checks };
+  if (o.contradictory) checks.push({ label: 'The values differ, or are about different things: compare the sources', ok: false });
+  if (o.absent?.length) checks.push({ label: `In none of your files: ${o.absent.join(', ')}`, ok: false });
+  return { state: o.contradictory ? 'contradictory' : o.from === 'files' && o.absent?.length ? 'closest' : o.from === 'files' || allTheirs ? 'verified' : 'inferred', checks };
 }
 
 /** Parts of a question that asks more than one thing ("what is the rent and when does the lease end?"). */
