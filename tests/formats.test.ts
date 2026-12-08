@@ -22,11 +22,11 @@ describe('files from other kinds of work', () => {
     expect(o.rows.slice(1)).toEqual([['2026-11-01', 'Payroll', '1500.00', 'credit', '', ''], ['2026-11-02', 'Grocery & Co', '-42.50', 'debit', '', '']]);
     expect(P.qifRows('!Type:Bank\nD11/02\'26\nT-1,042.50\nPRent\nLHousing\n^\n')[1]).toEqual(['11/02/26', 'Rent', '-1042.50', 'Housing', '', '', '']);
   });
-  it('references: BibTeX and RIS in APA style', () => {
+  it('references: BibTeX and RIS', () => {
     const [b] = P.bibtex('@article{k1, author = {Khan, Adeeb and Smith, J. R.}, title = {{EVPN} over {MPLS} in practice}, journal = "Network Journal", year = 2025, volume = {12}, pages = {1--9}, doi = {10.1000/xyz}}');
-    expect(P.refLine(b)).toBe('Khan, A., & Smith, J. R. (2025). EVPN over MPLS in practice. Network Journal, 12, 1–9. https://doi.org/10.1000/xyz');
+    expect(b).toMatchObject({ authors: ['Khan, Adeeb', 'Smith, J. R.'], title: 'EVPN over MPLS in practice', venue: 'Network Journal', volume: '12', year: '2025' });
     const [r] = P.ris('TY  - BOOK\nAU  - Doe, Jane\nTI  - Timing in packet networks\nPY  - 2020\nPB  - Example Press\nER  - \n');
-    expect(P.refLine(r)).toBe('Doe, J. (2020). Timing in packet networks. Example Press.');
+    expect(r).toMatchObject({ authors: ['Doe, Jane'], title: 'Timing in packet networks', venue: 'Example Press', year: '2020' });
   });
   it('sequences: length and GC for DNA, none for protein', () => {
     const r = P.fastaRows('>seq1 test gene\nACGT\nGGCC\n>p1 protein\nMKV LLA\n');

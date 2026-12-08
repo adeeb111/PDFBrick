@@ -293,12 +293,6 @@ describe('equations', () => {
 
 describe('citations and sources', () => {
   const src = { tag: 'Smi20', author: 'Smith, Ann; Lee, Bo', title: 'Networks & Things', year: '2020', publisher: 'Acme' };
-  it('words and bibliography lines as APA writes them', async () => {
-    const S = await import('../src/office/sources');
-    expect(S.citeText(src)).toBe('(Smith & Lee, 2020)');
-    expect(S.bibHtml(src)).toBe('Smith, A., &amp; Lee, B. (2020). <i>Networks &amp; Things</i>. Acme.');
-    expect(S.newTag({ author: 'Smith, A', title: '', year: '2020' }, ['Smi20'])).toBe('Smi20a');
-  });
   it('go to Word as citation fields and sources, and come back', () => {
     const bytes = htmlToDocx('<p>As said <span data-cite="CITATION Smi20 \\l 1033">(Smith &amp; Lee, 2020)</span>.</p>', { ...page, sources: [src] }, 'T');
     const files = unzipSync(bytes), xml = strFromU8(files['word/document.xml']);
@@ -322,13 +316,9 @@ describe('Part 16b tester J fixes', () => {
     expect(h.dataset.sid).toBe('s1'); expect(h.dataset.sect).toBe('a4'); expect(h.dataset.break).toBe('1');
     expect(sections(box.innerHTML, [595, 842]).length).toBe(2);
   });
-  it('an unclosed brace keeps its last character; citation tags stay plain', async () => {
+  it('an unclosed brace keeps its last character', async () => {
     const { linearHtml } = await import('../src/office/omml');
     expect(linearHtml('x^{abc')).toBe('x<sup>abc</sup>');
-    const S = await import('../src/office/sources');
-    const taken = ['Smi20', ...'abcdefghijklmnopqrstuvwxyz'.split('').map(c => `Smi20${c}`)];
-    expect(S.newTag({ author: 'Smith, A', title: '', year: '2020' }, taken)).toBe('Smi20_27');
-    expect(S.bibHtml({ tag: 'x', author: 'Smith,', title: 'T', year: '2020' })).toBe('Smith (2020). <i>T</i>.');
   });
   it('a date that does not exist is not written as one', async () => {
     const { realDate } = await import('../src/office/docx-io');

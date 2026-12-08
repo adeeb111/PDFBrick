@@ -29,7 +29,8 @@ export default defineConfig({
   build: { target: 'es2022', sourcemap: true, chunkSizeWarningLimit: 6000 },
   optimizeDeps: { exclude: ['@embedpdf/pdfium'] },
   // the benchmarks (bench/) run on their own with npm run bench, not with every test run
-  test: { environment: 'node', exclude: ['node_modules/**', 'dist/**', 'bench/**', 'src-tauri/**', '.claude/**'] },
+  // a test that hangs stops after 20 s (a busy PC needs more than the usual 5 for the largest Word files)
+  test: { environment: 'node', testTimeout: 20_000, exclude: ['node_modules/**', 'dist/**', 'bench/**', 'src-tauri/**', '.claude/**'] },
 } as never);
 
 function build(): string {

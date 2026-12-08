@@ -131,23 +131,6 @@ export function fileName(s: Site, typed: string) {
   return f;
 }
 
-/* what points to a page */
-const LINKS: Record<string, string> = { a: 'href', area: 'href', link: 'href', form: 'action', iframe: 'src' };
-/** The links in every page of the site (those in folders too) that point at `from` made to point at `to`. */
-export function relink(s: Site, from: string, to: string) {
-  for (const p of s.files.keys()) {
-    if (!/\.html?$/i.test(p)) continue;
-    const html = textOf(s, p)!, edits: Edit[] = [];
-    for (const e of elements(html)) {
-      const k = LINKS[e.tagName], u = k && attr(e, k); if (!u || !local(u)) continue;
-      const m = /^([^?#]*)([\s\S]*)$/.exec(u.trim())!, top = m[1].startsWith('/'); if (!m[1]) continue;
-      if (join(top ? '' : p.toLowerCase(), m[1]) !== from.toLowerCase()) continue;
-      edits.push(...setAttr(e, k, `${top ? '/' : '../'.repeat(p.split('/').length - 1)}${hrefOf(to)}${m[2]}`));
-    }
-    if (edits.length) put(s, p, splice(html, edits));
-  }
-}
-
 /** The site's files as the editing view can use them (pictures, fonts, the style sheet). */
 export function assetsOf(s: Site): Assets {
   const a = new Assets(true);

@@ -414,7 +414,7 @@ export async function addFiles(files: { name: string; bytes: Uint8Array }[]) {
   if (!files.length) return;
   const A = await import('../research/add'), { decodeText } = await import('../formats/registry');
   let added = 0, same = 0, toCheck = 0, last = '';
-  for (const f of files.slice(0, 200)) {
+  for (const f of files) {
     if (/\.pdf$/i.test(f.name) || (f.bytes[0] === 0x25 && f.bytes[1] === 0x50)) {
       const r = await A.addPdf(f, topic || undefined).catch(() => null);
       if (!r) continue;

@@ -21,11 +21,6 @@ let onlyChanges = false, find = '';
 // drawings: compare where boxes sit and how big they are too
 let positions = false;
 
-/** The text of a file as lines, for any file PDFBrick opens (Universal Compare): PDF pages (and the drawing on
- *  them, box by box), Word paragraphs and slides, every sheet cell, and for other formats their readable content
- *  (canonical.ts). Plain text compares as it is. */
-export async function fileLines(name: string, bytes: Uint8Array): Promise<string[]> { return (await fileCanon(name, bytes)).lines; }
-
 /** fileLines, with what was cut short and whether the file has a drawing (so the positions option makes sense). */
 export async function fileCanon(name: string, bytes: Uint8Array, withPositions = positions): Promise<{ lines: string[]; cut: string[]; drawing: boolean }> {
   const { MAX } = await import('../inspect/canonical');

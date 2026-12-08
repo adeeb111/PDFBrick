@@ -588,8 +588,11 @@ export async function importFile(f: { name: string; bytes: Uint8Array }) {
       return;
     }
     const io = await import('../office/sheet-io'), grids: { name: string; rows: string[][] }[] = [];
-    if (/\.(xlsx|xlsm)$/i.test(f.name)) { const { gridsOf } = await import('./collect'); for (const g of await gridsOf(io.readXlsx(f.bytes))) grids.push({ name: g.name, rows: g.rows }); }
-    else { const text = (await import('../formats/registry')).decodeText(f.bytes); grids.push({ name: f.name.replace(/\.[^.]+$/, ''), rows: io.parseDelimited(text, io.guessSeparator(text, f.name)) }); }
+    if (/\.(xlsx|xlsm)$/i.test(f.name)) {
+      /* (one row past the most a table holds, so a longer sheet is refused below, never cut) */
+      const { gridsOf } = await import('../office/book-calc'), { MAX_ROWS } = await import('../database/sqlite');
+      for (const g of gridsOf(io.readXlsx(f.bytes), { rows: MAX_ROWS + 2, cols: 16_384 })) grids.push({ name: g.name, rows: g.rows });
+    } else { const text = (await import('../formats/registry')).decodeText(f.bytes); grids.push({ name: f.name.replace(/\.[^.]+$/, ''), rows: io.parseDelimited(text, io.guessSeparator(text, f.name)) }); }
     const { MAX_ROWS, tooMany } = await import('../database/sqlite'); for (const g of grids) if (g.rows.length - 1 > MAX_ROWS) { toast(tooMany(g.name, g.rows.length - 1).message, 'bad'); return; }
     const order = await askOrder(grids.flatMap(g => M.doubtfulDates(g.rows))); if (order === null) return;
     const made = grids.filter(g => g.rows.length).map(g => M.tableFrom(g.name, g.rows, order));

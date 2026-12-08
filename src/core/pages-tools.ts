@@ -117,7 +117,7 @@ async function drawWithBundledFont(doc: PDFDocument, f: PDFTextField): Promise<b
   const face = await faceFor(text, 'Noto Sans', false, false);
   if (!face || ![...text].every(ch => { const c = ch.codePointAt(0)!; return c <= 32 || face.fk.hasGlyphForCodePoint(c); })) return false;
   let fonts = fontsInForm.get(doc);
-  if (!fonts) { fonts = new Map(); fontsInForm.set(doc, fonts); doc.registerFontkit((await import('@pdf-lib/fontkit')).default); }
+  if (!fonts) { fonts = new Map(); fontsInForm.set(doc, fonts); doc.registerFontkit((await import('../text/fontkit')).default); }
   // cut down by HarfBuzz to the letters of this answer first (pdf-lib's own subsetting garbles these fonts)
   const { subsetFont } = await import('../text/embed');
   const key = `${face.key}|${text}`;

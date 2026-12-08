@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readBib, writeBib, untex, bibNames } from '../src/research/bibtex';
-import { readRis, writeRis, readCsl, toCsl, findDois, validIsbn, findIsbns, findArxiv, readRefs, sniffRefs } from '../src/research/formats';
+import { readRis, readCsl, findDois, validIsbn, findIsbns, findArxiv, readRefs, sniffRefs } from '../src/research/formats';
 import { flipName, initials, normDoi, refTag, cleanRef, type Ref } from '../src/research/ref';
 import { styleCtx, cite, bibliography, entry } from '../src/research/styles';
 
@@ -80,12 +80,6 @@ describe('RIS and CSL-JSON', () => {
     const [a, b] = readRis(RIS);
     expect(a).toMatchObject({ kind: 'article', author: 'Shannon, Claude E.', pages: '379–423', doi: '10.1002/j.1538-7305.1948.tb01338.x', year: '1948' });
     expect(b).toMatchObject({ kind: 'web', url: 'https://www.rfc-editor.org/rfc/rfc9293' });
-  });
-  it('round-trips RIS and CSL-JSON', () => {
-    const rs = readRis(RIS);
-    expect(readRis(writeRis(rs)).map(r => r.title)).toEqual(rs.map(r => r.title));
-    const csl = JSON.stringify(rs.map(toCsl));
-    expect(readCsl(csl).map(r => [r.author, r.pages, r.doi, r.year])).toEqual(rs.map(r => [r.author, r.pages, r.doi, r.year]));
   });
   it('reads a Crossref answer', () => {
     const cr = { message: { type: 'journal-article', title: ['Deep learning'], author: [{ given: 'Yann', family: 'LeCun' }, { given: 'Yoshua', family: 'Bengio' }], 'container-title': ['Nature'], volume: '521', issue: '7553', page: '436-444', DOI: '10.1038/nature14539', issued: { 'date-parts': [[2015, 5, 27]] } } };

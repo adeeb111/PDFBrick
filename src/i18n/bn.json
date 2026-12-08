@@ -9171,5 +9171,6 @@
   "{name} could not be deleted.": "{name} মোছা যায়নি।",
   "Delete saved settings…": "সংরক্ষিত সেটিংস মুছুন…",
   "Delete saved settings": "সংরক্ষিত সেটিংস মুছুন",
-  "You have not saved any settings yet.": "আপনি এখনও কোনো সেটিংস সংরক্ষণ করেননি।"
+  "You have not saved any settings yet.": "আপনি এখনও কোনো সেটিংস সংরক্ষণ করেননি।",
+  "Only the first {rows} rows and {cols} columns of a sheet are read. Larger: {names}": "একটি শিটের শুধু প্রথম {rows}টি সারি ও {cols}টি কলাম পড়া হয়। এর চেয়ে বড়: {names}"
 }

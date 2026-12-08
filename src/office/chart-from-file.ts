@@ -2,8 +2,9 @@
 // drawing or a document. A workbook kept in a project can chart live instead (Sheets ▸ Chart ▸ Brick).
 import { esc, toast, readFiles } from '../app/dom';
 import { chartSvg, chartData, chartPng, chartName, CHART_TYPES, type ChartType, type ChartData } from './chart';
-import { Calc, show, addr, parseRef } from './formula';
-import { newSheet, key, used, formulaCells, parseDelimited, guessSeparator, readXlsx, type Sheet } from './sheet-io';
+import { show, addr, parseRef } from './formula';
+import { bookCalc } from './book-calc';
+import { newSheet, key, used, parseDelimited, guessSeparator, readXlsx, type Sheet } from './sheet-io';
 import { decodeText } from '../formats/registry';
 import { readNumber } from '../paper/table';
 import { t } from '../i18n/i18n';
@@ -39,8 +40,7 @@ export async function chartFromFile(): Promise<{ src: string; w: number; h: numb
   if (!got) return null;
   const sheets = got.book.filter(s => used(s).rows);
   if (!sheets.length) { toast(t('{name} has no cells with values.', { name: got.name }), 'bad'); return null; }
-  const st = (sn: string, r: number, c: number) => got.book.find(b => b.name === sn)?.styles.get(key(r, c));
-  const calc = new Calc({ formulas: (sn: string) => formulaCells(got.book.find(b => b.name === sn)), names: (sn: string) => got.book.find(b => b.name === sn)?.names, raw: (s, r, c) => got.book.find(b => b.name === s)?.cells.get(key(r, c)) ?? '', sheets: () => got.book.map(b => b.name), text: (s, r, c) => st(s, r, c)?.fmt === 'text', fmt: (s, r, c) => st(s, r, c)?.fmt });
+  const calc = bookCalc(() => got.book);
   const whole = (s: Sheet) => { const u = used(s); return `A1:${addr(u.rows - 1, u.cols - 1)}`; };
   let sheet = sheets[0], type: ChartType = 'bar', range = whole(sheet), title = got.name.replace(/\.[^.]+$/, '');
   const W = 560, H = 320, MAX_R = 500, MAX_C = 60;
@@ -64,7 +64,7 @@ export async function chartFromFile(): Promise<{ src: string; w: number; h: numb
     const out: string[][] = [];
     for (let r = Math.min(a.r, b.r); r <= Math.max(a.r, b.r) && out.length < MAX_R; r++) {
       const row: string[] = [];
-      for (let c = Math.min(a.c, b.c); c <= Math.max(a.c, b.c) && row.length < MAX_C; c++) row.push(sheet.cells.has(key(r, c)) ? show(calc.value(sheet.name, r, c), calc.fmtAt(sheet.name, r, c)) : '');
+      for (let c = Math.min(a.c, b.c); c <= Math.max(a.c, b.c) && row.length < MAX_C; c++) row.push(sheet.cells.has(key(r, c)) || calc.spilled(sheet.name, r, c) ? show(calc.value(sheet.name, r, c), calc.fmtAt(sheet.name, r, c)) : '');
       out.push(row);
     }
     return out;

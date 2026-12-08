@@ -524,7 +524,6 @@
 .ork-frame [data-break]::before { content: "Page break"; display: block; font: 10px/1 "Noto Sans", sans-serif; color: #8A93A0; margin-bottom: 4px; }
 .ork-frame.laying [data-break] { border-top: 0; padding-top: 0; }
 .ork-frame.laying [data-break]::before { content: none; }
-.startrow { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
 .newmenu { z-index: 80; }
 
 /* Spreadsheet */
@@ -772,7 +771,7 @@ body { touch-action: pan-x pan-y; }
 :root[data-touch="true"] .viewchip, :root[data-touch="true"] .rb.combo, :root[data-touch="true"] .wribbon select { min-height: 40px; }
 /* touch (a tablet): the small links and buttons of the start screen and top bar are 40 px targets; the ? buttons keep
    their size and get a larger invisible target round them */
-:root[data-touch="true"] :is(.brand.sitehome, .foldtools, .welcome-foot .lnk, .start-links .lnk) { min-height: 40px; }
+:root[data-touch="true"] :is(.brand.sitehome, .foldtools, .welcome-foot .lnk) { min-height: 40px; }
 :root[data-touch="true"] .search input { align-self: stretch; }
 :root[data-touch="true"] .hint-q::after { content: ""; position: absolute; inset: -8px; }
 /* a finger for a pointer (an iPad) gets the same 40 px target round the ? buttons, Touch mode or not; the ones not
@@ -834,7 +833,6 @@ body { touch-action: pan-x pan-y; }
   .brand .logo { width: 22px; height: 22px; }
   .filetabs { overflow-x: auto; scrollbar-width: none; }
   .filetab { max-width: 150px; }
-  .start-links { flex-wrap: wrap; justify-content: center; }
   .ribbon { overflow-x: auto; scrollbar-width: none; padding: 0 8px; }
   /* search stays: a narrower box, and its results under the pages */
   .ribbon { flex-wrap: wrap; row-gap: 6px; height: auto; min-height: 44px; padding-top: 4px; padding-bottom: 6px; overflow-x: visible; }
@@ -1113,8 +1111,7 @@ body { touch-action: pan-x pan-y; }
 .src-act { white-space: nowrap; text-align: end; } .src-act button { height: 30px; padding: 0 10px; } .src-act button + button { margin-inline-start: 6px; }
 
 /* first-run welcome and Learn PDFBrick */
-.start-links { display: flex; justify-content: center; gap: 20px; margin-top: -18px; }
-.start-links .tpl-link, .welcome-foot .lnk { margin: 0; width: auto; display: inline-flex; align-items: center; height: auto; padding: 4px 8px; border-radius: 6px; color: var(--accent-text); }
+.welcome-foot .lnk { margin: 0; width: auto; display: inline-flex; align-items: center; height: auto; padding: 4px 8px; border-radius: 6px; color: var(--accent-text); }
 @media (hover: hover) and (pointer: fine) { .welcome-foot .lnk:hover { background: var(--hover); } }
 .welcome { display: flex; flex-direction: column; gap: 10px; padding: 18px 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .welcome h2 { margin: 0; font-size: calc(16px * var(--ui-scale)); font-weight: 600; }
@@ -1133,11 +1130,6 @@ body { touch-action: pan-x pan-y; }
 
 /* next steps after opening a file */
 .nextbar { display: flex; align-items: center; gap: 6px; padding-block: 6px 6px; padding-inline: 16px 12px; border-bottom: 1px solid var(--line); background: var(--surface); font-size: 12.5px; }
-.nb-lead { color: var(--muted); margin-inline-end: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 320px; }
-.nb-lead b { color: var(--text); font-weight: 600; }
-.nb-step { height: 28px; padding: 0 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); color: var(--text); font: inherit; cursor: pointer; white-space: nowrap; }
-@media (hover: hover) and (pointer: fine) { .nb-step:hover { border-color: var(--line-strong); background: var(--hover); } }
-.nb-off { width: auto; height: 28px; color: var(--muted); white-space: nowrap; flex-shrink: 0; }
 
 /* Compare files: find and only changes */
 .cmpfind { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--muted); }
@@ -1216,7 +1208,6 @@ body { touch-action: pan-x pan-y; }
 /* donate (AdeeboMeter's heart) */
 .heart { width: 16px; height: 16px; fill: #D1245B; flex: none; }
 :root[data-theme="dark"] .heart { fill: #F06292; }
-.start-links .donate-link { display: inline-flex; align-items: center; gap: 6px; }
 .donatedlg { width: 460px; max-width: calc(100vw - 32px); gap: 10px; }
 .donatedlg .dn-top { display: flex; align-items: center; gap: 8px; }
 .donatedlg .dn-top .heart { width: 22px; height: 22px; }
@@ -1299,7 +1290,6 @@ html:fullscreen[data-reading] .titlebar, html:fullscreen[data-reading] .status {
 .readbar .rsearch .rall { display: inline-grid; place-items: center; flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
 .readbar .rsearch .rall[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft, var(--hover)); }
 .readbar .rsearch .rall:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.readbar .rtint button { padding: 4px 10px; font-size: 12.5px; }
 .readbar .redit { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; margin-inline-start: 4px; white-space: nowrap; }
 .readbar .redit .ico { width: 16px; height: 16px; }
 @media (max-width: 900px) { .readbar .rbtn span { display: none; } .readbar .rsearch { min-width: 120px; } }
@@ -1369,7 +1359,6 @@ html[data-reading] .viewer { gap: 28px; padding: 24px 0 72px; }
 .printdlg { width: min(940px, calc(100vw - 32px)); max-width: none; max-height: calc(100vh - 32px); overflow: auto; }
 .printdlg h2 .pname { font-weight: 400; color: var(--muted); margin-inline-start: 6px; }
 .printdlg .pcols { display: grid; grid-template-columns: minmax(300px, 1fr) minmax(300px, 1fr); gap: 20px; }
-.printdlg .ptop { display: flex; flex-wrap: wrap; gap: 6px 18px; padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid var(--line); }
 .printdlg fieldset { border: 0; margin: 0 0 14px; padding: 0; display: grid; gap: 7px; min-width: 0; }
 .printdlg legend { font-size: 12.5px; font-weight: 600; color: var(--text-2); margin-bottom: 6px; padding: 0; }
 /* folding sections: the name, then a line of what it is set to; opens and closes at once (no motion) */
@@ -1410,18 +1399,7 @@ html[data-reading] .viewer { gap: 28px; padding: 24px 0 72px; }
 .printdlg .prange input { flex: 1; min-width: 0; }
 .printdlg .prange input.off { opacity: .55; }
 .printdlg .pline { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 10px; font-size: 13px; color: var(--text-2); }
-.printdlg .pscale { display: inline-flex; align-items: center; gap: 6px; width: 110px; }
-.printdlg .pscale input { width: 72px; }
-.printdlg .pscale input:disabled { opacity: .55; }
 .printdlg .ptwo { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.printdlg .pseg { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--line-strong); border-radius: 8px; overflow: hidden; margin-bottom: 4px; }
-.printdlg .pseg label { position: relative; display: flex; }
-.printdlg .pseg input { position: absolute; opacity: 0; pointer-events: none; }
-.printdlg .pseg span { flex: 1; display: flex; align-items: center; justify-content: center; text-align: center; min-height: 40px; padding: 4px 6px; font-size: 12.5px; line-height: 1.25; color: var(--text-2); cursor: pointer; border-inline-start: 1px solid var(--line); }
-.printdlg .pseg label:first-child span { border-inline-start: 0; }
-@media (hover: hover) { .printdlg .pseg span:hover { background: var(--hover); } }
-.printdlg .pseg input:checked + span { background: var(--accent-tint, var(--hover)); color: var(--accent-text, var(--text)); font-weight: 600; }
-.printdlg .pseg input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: -2px; }
 .printdlg .ph[hidden] { display: none; }
 .printdlg .ph { display: grid; gap: 7px; }
 .printdlg .ph .hint { margin: 0; }
@@ -1912,7 +1890,6 @@ body.solo .resultcard { display: none; }
 .lt-list { margin: 0; padding-inline-start: 18px; font-size: 13px; line-height: 1.5; }
 .lt-list li { margin: 3px 0; }
 .lt-p { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text); }
-.lt-where { display: flex; gap: 10px; align-items: center; margin: 0; font-size: 13px; }
 .lt-code { display: flex; flex-direction: column; gap: 4px; margin: 8px 0 0; }
 .lt-code a { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--accent-text); text-decoration: none; }
 @media (hover: hover) { .lt-code a:hover span { text-decoration: underline; } }
@@ -2510,7 +2487,6 @@ img.devico, img.myic { object-fit: contain; }
 .sendto .ico { flex: none; margin-top: 2px; }
 .sendbtn .ico { width: 16px; height: 16px; }
 .ckview .ck-acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; margin-inline-start: auto; }
-.nbmore { z-index: 60; min-width: 240px; max-width: min(340px, calc(100vw - 16px)); }
 
 /* a phone-wide window showing the PC layout (Tools, Inspect): one row for files, one for the workspaces, then search.
    Language, View and Light/Dark live in Settings; Back and Forward in the phone's own gestures. */

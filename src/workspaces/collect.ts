@@ -9,7 +9,7 @@ import { esc, toast } from '../app/dom';
 import { drawings } from '../draw/store';
 import { flowFrame } from '../office/flow';
 import { currentProject } from '../project/project';
-import { t, tn, dateTime } from '../i18n/i18n';
+import { t, tn, dateTime, locale } from '../i18n/i18n';
 import { harvest, columns, table, keyOf, sideBySide, currencyOf, type CollectSource, type Harvest, type Row, type Doubt } from '../inspect/collect';
 import { readNumber } from '../inspect/amount';
 
@@ -37,6 +37,8 @@ const remembered = (): string[] => { try { const v = JSON.parse(localStorage.get
 export function forgetColumns() { chosen = null; typed.clear(); }
 /** The text a file gives the AI, and a short fingerprint of it. */
 const textOf = (s: CollectSource) => [...(s.fields ?? []).map(f => `${f.name}: ${f.value}`), ...s.paras.map(p => p.text), ...s.tables.map(tb => tb.rows.map(r => r.join(' | ')).join('\n'))].join('\n').slice(0, 12000);
+/** A file told from an edited copy of it with the same name and length. */
+const hash = (b: Uint8Array) => { let h = 5381; for (let i = 0; i < b.length; i++) h = (h * 33 + b[i]) | 0; return `${b.length}:${h}`; };
 const sigOf = (text: string) => { let h = 5381; for (let i = 0; i < text.length; i++) h = (h * 33 + text.charCodeAt(i)) | 0; return `${text.length}:${h}`; };
 const remember = (keys: string[]) => { try { localStorage.setItem(KEPT, JSON.stringify(keys.slice(0, 40))); } catch { /* storage off: remembered until closing */ } };
 
@@ -69,10 +71,10 @@ async function fromDocument(id: string): Promise<CollectSource> {
       /* a form's answers */
       const fields: { name: string; value: string }[] = [];
       try {
-        const { PDFDocument, PDFTextField, PDFDropdown, PDFRadioGroup, PDFCheckBox } = await import('pdf-lib');
+        const { PDFDocument, PDFTextField, PDFDropdown, PDFOptionList, PDFRadioGroup, PDFCheckBox } = await import('pdf-lib');
         const pdf = await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true });
         for (const f of pdf.getForm().getFields()) {
-          const v = f instanceof PDFTextField ? f.getText() ?? '' : f instanceof PDFDropdown ? f.getSelected().join(', ') : f instanceof PDFRadioGroup ? f.getSelected() ?? '' : f instanceof PDFCheckBox ? (f.isChecked() ? '✓' : '') : '';
+          const v = f instanceof PDFTextField ? f.getText() ?? '' : f instanceof PDFDropdown || f instanceof PDFOptionList ? f.getSelected().join(', ') : f instanceof PDFRadioGroup ? f.getSelected() ?? '' : f instanceof PDFCheckBox ? (f.isChecked() ? '✓' : '') : '';
           if (v) fields.push({ name: f.getName(), value: v });
         }
       } catch { /* no form, or one that cannot be read: the text is still read */ }
@@ -87,44 +89,26 @@ async function fromDocument(id: string): Promise<CollectSource> {
   return src;
 }
 
-/** A workbook's sheets, each a table of what its cells show: a formula worked out, a date or a percentage as it is
- *  shown, anything typed as it was typed (an invoice number 0042 stays 0042). */
-export async function gridsOf(book: import('../office/sheet-io').Sheet[]): Promise<{ rows: string[][]; name: string }[]> {
-  const io = await import('../office/sheet-io');
-  const { Calc, show, cellFmt } = await import('../office/formula');
-  const calc = new Calc({ formulas: (sn: string) => io.formulaCells(book.find(b => b.name === sn)), names: (sn: string) => book.find(b => b.name === sn)?.names, raw: (sn, r, c) => book.find(b => b.name === sn)?.cells.get(io.key(r, c)) ?? '', extent: (sn: string) => { const sh = book.find(b => b.name === sn); return sh ? io.used(sh) : { rows: 0, cols: 0 }; }, sheets: () => book.map(b => b.name) });
-  return book.map(sh => {
-    const { rows, cols } = io.used(sh), grid: string[][] = [];
-    const cell = (r: number, c: number) => {
-      const k = io.key(r, c), raw = sh.cells.get(k);
-      if (raw === undefined) return '';
-      const fmt = sh.styles.get(k)?.fmt;
-      if (!raw.startsWith('=') && (!fmt || fmt === 'general' || fmt === 'text' || fmt === 'number')) return raw.replace(/^'/, '');
-      return show(calc.value(sh.name, r, c), cellFmt(raw, fmt));
-    };
-    for (let r = 0; r < Math.min(rows, 5000); r++) grid.push(Array.from({ length: Math.min(cols, 60) }, (_, c) => cell(r, c)));
-    return { rows: grid, name: sh.name };
-  });
-}
 async function fromBook(id: string, name: string, book: import('../office/sheet-io').Sheet[]): Promise<CollectSource> {
   let job = books.get(book);
   if (!job) {
-    job = gridsOf(book).then(g => ({ id, name, paras: [], tables: g.map(x => ({ rows: x.rows, page: 0, where: x.name, list: true })) }));
+    job = import('../office/book-calc').then(({ gridsOf }) => { const g = gridsOf(book); return { id, name, paras: [], tables: g.map(x => ({ rows: x.rows, page: 0, where: x.name, list: true })), ...(g.some(x => x.all) ? { cut: true } : {}) }; });
     books.set(book, job); job.catch(() => books.delete(book));
   }
   return job;
 }
 
+const foundIn = (s: CollectSource) => { let h = found.get(s); if (!h) { h = harvest(s); found.set(s, h); } return h; };
 /** Each file read and what Collect finds in it (Across files reads the same). */
 export async function harvests(): Promise<{ got: Harvest[]; failed: string[] }> {
   const { all, failed } = await sources();
-  return { got: all.map(s => { let h = found.get(s); if (!h) { h = harvest(s); found.set(s, h); } return h; }), failed };
+  return { got: all.map(foundIn), failed };
 }
 
 /** Collect's table as it stands (the files and columns chosen here, else the usual ones), for Document Fusion. */
 export async function collected(): Promise<{ rows: import('../inspect/collect').Row[]; cols: { key: string; label: string }[]; failed: string[] }> {
   const { all, failed } = await sources();
-  const got = all.map(s => { let h = found.get(s); if (!h) { h = harvest(s); found.set(s, h); } return h; });
+  const got = all.map(foundIn);
   const used = got.filter(h => !left.has(h.id)), cols = columns(used);
   for (const [k, label] of typed) if (!cols.some(c => c.key === k)) cols.push({ key: k, label, files: 0, list: false });
   let pick = (chosen ?? []).filter(k => cols.some(c => c.key === k));
@@ -152,7 +136,8 @@ export async function mountCollect(body: HTMLElement, outer: () => boolean) {
   const { all, failed } = await sources();
   if (!still()) return;
   if (failed.length) toast(t('Could not be read, so left out: {names}', { names: failed.slice(0, 4).join(', ') }), 'bad');
-  const got = all.map(s => { let h = found.get(s); if (!h) { h = harvest(s); found.set(s, h); } return h; });
+  const cut = all.filter(s => s.cut).map(s => s.name);
+  const got = all.map(foundIn);
   const focus = document.activeElement?.closest<HTMLElement>('[data-col],[data-file],#cl-new');
   const refocus = focus ? (focus.dataset.col ? `[data-col="${CSS.escape(focus.dataset.col)}"]` : focus.dataset.file ? `[data-file="${CSS.escape(focus.dataset.file)}"]` : '#cl-new') : null;
   const used = got.filter(h => !left.has(h.id));
@@ -176,6 +161,7 @@ export async function mountCollect(body: HTMLElement, outer: () => boolean) {
     <header class="verdict ${rows.length ? 'ok' : 'note'}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 12h16M4 19h10"/></svg><div><h1>${esc(t('Collect'))}</h1><p>${esc(tn(used.length, '{n} file', '{n} files'))} · ${esc(tn(rows.length, '{n} row', '{n} rows'))}${gaps ? ` · ${esc(tn(gaps, '{n} empty cell', '{n} empty cells'))}` : ''}</p></div>
       <button class="secondary press" data-a="add">${esc(t('Add files'))}</button></header>
     <section class="dsec"><h2>${esc(t('Files'))}</h2>${got.length ? `<div class="cl-files">${got.map(h => `<span class="cl-file"><label><input type="checkbox" data-file="${esc(h.id)}"${left.has(h.id) ? '' : ' checked'}><bdi>${esc(h.name)}</bdi></label>${(() => { const n = h.pairs.length + h.lists.reduce((x, l) => x + l.rows.length * l.keys.filter(Boolean).length, 0); const src = all.find(x => x.id === h.id); return n ? `<span class="pill">${esc(tn(n, '{n} value', '{n} values'))}</span>` : (src && !textOf(src).trim() ? `<span class="pill">${esc(t('No text: a scan?'))}</span>${controller.list().some(d => d.id === h.id) && !flowFrame(drawings.page(h.id, 0)) ? `<button class="secondary press cl-ocr" data-ocr="${esc(h.id)}">${esc(t('Make searchable (OCR)'))}</button>` : ''}` : `<span class="pill">${esc(t('No values found'))}</span>`); })()}${h.id.startsWith('added:') ? `<button class="cl-x" data-drop="${esc(h.id)}" aria-label="${esc(t('Remove {name}', { name: h.name }))}" title="${esc(t('Remove {name}', { name: h.name }))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>` : ''}</span>`).join('')}</div>` : `<p class="hint">${esc(t('Open documents, keep workbooks in a project, or add files: invoices, forms, quotes, lists.'))}</p>`}</section>
+    ${cut.length ? `<p class="hint">${esc(t('Only the first {rows} rows and {cols} columns of a sheet are read. Larger: {names}', { rows: (20000).toLocaleString(locale()), cols: 200, names: cut.join(', ') }))}</p>` : ''}
     ${cols.length ? `<section class="dsec"><h2>${esc(t('Columns'))}</h2><div class="cl-cols" role="group" aria-label="${esc(t('Columns'))}">${(showAll ? cols : cols.filter((c, i) => i < 40 || pick.includes(c.key))).map(c => `<button class="cl-col" aria-pressed="${pick.includes(c.key)}" data-col="${esc(c.key)}" title="${esc(tn(c.files, 'In {n} file', 'In {n} files'))}"><bdi>${esc(c.label)}</bdi><span class="sr-hide">${esc(tn(c.files, 'In {n} file', 'In {n} files'))}</span><span class="cl-bar" aria-hidden="true"><i style="width:${(c.files / most) * 100}%"></i></span></button>`).join('')}${!showAll && cols.length > 40 ? `<button class="cl-col cl-more" data-a="more">${esc(t('Show all ({n})', { n: cols.length }))}</button>` : ''}</div>
       <form class="cl-new"><input id="cl-new" maxlength="40" aria-label="${esc(t('Add a column'))}" placeholder="${esc(t('Add a column'))}"><button class="secondary press">${esc(t('Add'))}</button></form></section>` : ''}
     ${!pick.length && cols.length ? `<p class="hint">${esc(t('Choose the columns you want above.'))}</p>` : ''}
@@ -237,11 +223,12 @@ export async function mountCollect(body: HTMLElement, outer: () => boolean) {
 
 /** The AI's values put into the empty cells of the file-level rows (a list's lines are left as the file wrote them). */
 function withAi(rows: Row[], got: Harvest[], all: CollectSource[]): Row[] {
+  if (!byAi.size) return rows;
+  /* (given for a version of the file that is no longer there: not shown) */
+  for (const s of all) if (byAi.has(s.id) && byAi.get(s.id)!.sig !== sigOf(textOf(s))) byAi.delete(s.id);
+  const lists = new Map(got.filter(h => byAi.has(h.id)).map(h => [h.id, new Set(h.lists.flatMap(l => l.keys))]));
   for (const r of rows) {
-    const a = byAi.get(r.file), src = all.find(x => x.id === r.file); if (!a || !src) continue;
-    /* (given for a version of the file that is no longer there: not shown) */
-    if (a.sig !== sigOf(textOf(src))) { byAi.delete(r.file); continue; }
-    const listed = new Set(got.find(h => h.id === r.file)?.lists.flatMap(l => l.keys) ?? []);
+    const a = byAi.get(r.file), listed = lists.get(r.file); if (!a || !listed) continue;
     for (const [k, v] of a.values) if (!r.values.has(k) && !listed.has(k)) { r.values.set(k, v); r.where.set(k, 'AI'); }
   }
   return rows;
@@ -252,15 +239,15 @@ async function addFiles() {
   const files = await pickFiles('.pdf,.docx,.doc,.odt,.rtf,.txt,.md,.html,.htm,.xlsx,.xlsm,.csv,.tsv,.jpg,.jpeg,.png', true);
   const sheets = files.filter(f => /\.(xlsx|xlsm|csv|tsv)$/i.test(f.name)), docs = files.filter(f => !sheets.includes(f));
   for (const f of sheets) {
-    const id = `added:${f.name}:${f.bytes.length}`;
+    const id = `added:${f.name}:${hash(f.bytes)}`;
     if (added.some(x => x.id === id)) continue;
     try {
       /* read as written: a CSV's cells as they are in the file; a workbook's as gridsOf shows them */
       const io = await import('../office/sheet-io');
-      let tables: CollectSource['tables'];
-      if (/\.(xlsx|xlsm)$/i.test(f.name)) tables = (await gridsOf(io.readXlsx(f.bytes))).map(g => ({ rows: g.rows, page: 0, where: `${f.name} › ${g.name}`, list: true }));
-      else { const text = (await import('../formats/registry')).decodeText(f.bytes); tables = [{ rows: io.parseDelimited(text, io.guessSeparator(text, f.name)).slice(0, 20000), page: 0, where: f.name, list: true }]; }
-      added.push({ id, name: f.name, paras: [], tables });
+      let tables: CollectSource['tables'], cut = false;
+      if (/\.(xlsx|xlsm)$/i.test(f.name)) { const g = (await import('../office/book-calc')).gridsOf(io.readXlsx(f.bytes)); cut = g.some(x => x.all); tables = g.map(x => ({ rows: x.rows, page: 0, where: `${f.name} › ${x.name}`, list: true })); }
+      else { const text = (await import('../formats/registry')).decodeText(f.bytes); const all = io.parseDelimited(text, io.guessSeparator(text, f.name)); cut = all.length > 20000; tables = [{ rows: all.slice(0, 20000), page: 0, where: f.name, list: true }]; }
+      added.push({ id, name: f.name, paras: [], tables, ...(cut ? { cut } : {}) });
     } catch (e) { toast(t('{name} could not be read: {reason}', { name: f.name, reason: (e as Error).message }), 'bad'); }
   }
   /* a document opens as a tab (the place to see it), and is read from there */
@@ -268,7 +255,7 @@ async function addFiles() {
 }
 
 /** A cell as a spreadsheet takes it: a plain amount as a number, so it adds up; anything else as written. */
-const CODES = /number|\bno\b|\bid\b|code|phone|tel|fax|postal|zip|account|iban|sku|ref|reference|nº|رقم|নং|编号|号码|电话/iu;
+const CODES = /number|\bno\b|\bid\b|code|phone|\btel\b|\bfax\b|postal|zip|account|iban|sku|\bref\b|reference|nº|رقم|নং|编号|号码|电话/iu;
 /** Why a value needs checking, in words. */
 function doubtText(d: Doubt | undefined): string {
   if (!d) return '';
@@ -328,8 +315,8 @@ async function toWord(all: Row[], pick: string[], label: (k: string) => string, 
     <table style="border-collapse:collapse"><tr>${[t('File'), ...pick.map(label)].map(h => `<th style="border:1px solid #d1d1d6;padding:3px 6px;text-align:left">${e(h)}</th>`).join('')}</tr>${rows.map(r => `<tr>${cell(r.name)}${pick.map(k => { const v = r.values.get(k) ?? ''; return cell(`${v}${r.where.get(k) === 'AI' ? ' *' : ''}`, !!v && readNumber(v) !== null); }).join('')}</tr>`).join('')}</table>
     ${all.length > rows.length ? `<p>${e(t('The first {n} rows are here; Open as spreadsheet takes all of them.', { n: rows.length }))}</p>` : ''}
     ${rows.some(r => [...r.where.values()].includes('AI')) ? `<p>${e(t('* Found by AI: check it against the file.'))}</p>` : ''}
-    ${rows.some(r => pick.some(k => r.doubts.has(k) && r.values.has(k))) ? `<h2>${e(t('To check'))}</h2>${rows.flatMap(r => pick.filter(k => r.doubts.has(k) && r.values.has(k)).map(k => `<p><b>${e(r.name)}</b> › ${e(label(k))} (${e(r.values.get(k)!)}): ${e(doubtText(r.doubts.get(k)))}</p>`)).slice(0, 200).join('')}` : ''}
-    <h2>${e(t('Where each value came from'))}</h2>${[...where].slice(0, 200).map(([n, l]) => `<p><b>${e(n)}</b>: ${e(l.join(', '))}</p>`).join('')}`;
+    ${rows.some(r => pick.some(k => r.doubts.has(k) && r.values.has(k))) ? `<h2>${e(t('To check'))}</h2>${rows.flatMap(r => pick.filter(k => r.doubts.has(k) && r.values.has(k)).map(k => `<p><b>${e(r.name)}</b> › ${e(label(k))} (${e(r.values.get(k)!)}): ${e(doubtText(r.doubts.get(k)))}</p>`)).join('')}` : ''}
+    <h2>${e(t('Where each value came from'))}</h2>${[...where].map(([n, l]) => `<p><b>${e(n)}</b>: ${e(l.join(', '))}</p>`).join('')}`;
   const { newDocument } = await import('../office/newfile');
   const id = await newDocument(undefined, html, `${t('Collected values')}.pdf`);
   if (id) made.add(id);

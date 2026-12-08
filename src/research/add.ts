@@ -53,7 +53,7 @@ export async function addText(text: string, topic?: string): Promise<{ added: So
     const used = new Set(taken);
     refs = findDois(text).map(doi => { const r: Ref = { tag: '', author: '', title: `DOI ${doi}`, year: '', doi, kind: 'article' }; r.tag = refTag({ author: '', title: 'Doi', year: '' }, used); used.add(r.tag); return r; });
   }
-  const key = (r: Ref) => (r.doi ? `doi:${r.doi.toLowerCase()}` : `t:${r.title.toLowerCase().replace(/\W+/g, '')}|${r.year}`);
+  const key = (r: Ref) => (r.doi ? `doi:${r.doi.toLowerCase()}` : `t:${r.title.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '')}|${r.year}`);
   const have = new Set(list.map(key)), added: Source[] = [];
   let same = 0;
   for (const r of refs) {

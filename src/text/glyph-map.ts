@@ -7,7 +7,7 @@
 // font, used only when its glyph widths agree with the file's for every glyph drawn.
 import { Font as StdFont, Encodings } from '@pdf-lib/standard-fonts';
 import { PDFDocument, PDFDict, PDFName, PDFArray, PDFNumber, PDFRef, PDFRawStream, PDFStream, decodePDFRawStream } from 'pdf-lib';
-import fontkit from '@pdf-lib/fontkit';
+import fontkit from './fontkit';
 
 /** A glyph drawn on a page: its origin in the page's space (points, from the shown box's bottom left), its font, and
  *  its code in that font. */
@@ -410,17 +410,14 @@ export function lettersOfCodes(f: FontInfo, own: Fetch = ownFonts): Promise<Map<
   })();
 }
 
-/* the whole font on this computer that a file's font was made from, by its name (the Windows app only; the tests give
-   theirs) */
-type Installed = (name: string) => Promise<Uint8Array | null>;
-let installed: Installed = async name => {
+/* the whole font on this computer that a file's font was made from, by its name (the Windows app only) */
+const installed = async (name: string): Promise<Uint8Array | null> => {
   if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) return null;
   const F = await import('./fonts'), plain = (s: string) => s.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
   const bold = /bold/i.test(name), italic = /italic|oblique/i.test(name), want = plain(name.replace(/[,-](Bold|Italic|Regular|Oblique|MT|PS)+.*$/i, ''));
   const fam = (await F.listFamilies()).find(x => x.source === 'system' && plain(x.family) === want);
   return fam ? (await F.loadFace(fam.family, bold, italic))?.bytes ?? null : null;
 };
-export const useInstalledFonts = (f: Installed) => { installed = f; };
 
 /** The whole font a file's font is a part of (its glyphs under the same numbers, with the tables that join letters):
  *  PDFBrick's own copy or the one installed, when every glyph drawn has the file's width in it. Null: not here. */

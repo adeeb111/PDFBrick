@@ -85,7 +85,6 @@ export function mxfileOf(bytes: Uint8Array): string | null {
   }
   return /<mxfile\b|<mxGraphModel\b/.test(text) ? text : null;
 }
-export const isDrawio = (name: string, bytes: Uint8Array) => /\.(drawio|dio)$/i.test(name) || /\.drawio\.(png|svg)$/i.test(name) || (/\.xml$/i.test(name) && /<mxfile\b|<mxGraphModel\b/.test(strFromU8(bytes.subarray(0, 4000))));
 
 const styleOf = (s: string) => { const o: Record<string, string> = {}; for (const part of s.split(';')) { const i = part.indexOf('='); if (i > 0) o[part.slice(0, i)] = part.slice(i + 1); else if (part) o[part] = '1'; } return o; };
 

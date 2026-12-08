@@ -146,7 +146,9 @@ export const writeNotes: string[] = [];
 
 export function used(s: Sheet) {
   let rows = 0, cols = 0;
-  for (const k of new Set([...s.cells.keys(), ...s.styles.keys()])) { const [r, c] = unkey(k); if (s.cells.get(k) || s.styles.has(k)) { rows = Math.max(rows, r + 1); cols = Math.max(cols, c + 1); } }
+  const reach = (k: string) => { const [r, c] = unkey(k); if (r >= rows) rows = r + 1; if (c >= cols) cols = c + 1; };
+  for (const [k, v] of s.cells) if (v) reach(k);
+  for (const k of s.styles.keys()) reach(k);
   return { rows, cols };
 }
 

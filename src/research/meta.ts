@@ -21,7 +21,7 @@ const clean = (s: string) => s.replace(/\s+/g, ' ').replace(/^[\s*†‡§¶#,;:
 
 /** Names in an author line ("Ann Smith¹, Bo Lee*² and Ji Kim³", "A. Smith, B. Lee"), in the field's form. */
 export function namesFrom(line: string): string {
-  const s = line.replace(/\b(and|&)\b/g, ',').replace(/[\d\p{No}*†‡§¶✉]+/gu, ' ').replace(/\([^)]*\)/g, ' ').replace(/\S+@\S+/g, ' ');
+  const s = line.replace(/\band\b|&/g, ',').replace(/[\d\p{No}*†‡§¶✉]+/gu, ' ').replace(/\([^)]*\)/g, ' ').replace(/\S+@\S+/g, ' ');
   const parts = s.split(/[,;·•]|\s{3,}/).map(clean).filter(Boolean);
   const names = parts.filter(p => /^(\p{Lu}[\p{L}'’.-]*\.?\s+){1,3}\p{Lu}[\p{L}'’-]+$/u.test(p) && p.split(/\s+/).length <= 5);
   return names.map(flipName).join('; ');

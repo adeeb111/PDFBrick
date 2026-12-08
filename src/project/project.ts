@@ -8,7 +8,7 @@ import { controller, state, refresh, unsavedElsewhere } from '../app/state';
 import { toast, download, esc } from '../app/dom';
 import { drawings } from '../draw/store';
 import type { DPage, LiveRef } from '../draw/model';
-import { bookToJson, bookFromJson, key, used, formulaCells, type Sheet } from '../office/sheet-io';
+import { bookToJson, bookFromJson, key, type Sheet } from '../office/sheet-io';
 import { t, tn } from '../i18n/i18n';
 
 export interface Workbook { id: string; name: string; book: Sheet[] }
@@ -143,10 +143,10 @@ async function readCells(ref: LiveRef, most = MAX_LIVE_CELLS): Promise<string[][
   // filled from another sheet
   const sheet = findSheet(wb, ref);
   if (!sheet) { broken.add(`${wb.name} › ${ref.sheet}`); return null; }
-  const [{ Calc, show, cellFmt, chartText }, { isViz }] = await Promise.all([import('../office/formula'), import('../viz/data')]);
+  const [{ show, cellFmt, chartText }, { bookCalc }, { isViz }] = await Promise.all([import('../office/formula'), import('../office/book-calc'), import('../viz/data')]);
   /* a chart made in Sheets is drawn from the numbers, as Sheets draws it; Visualization Studio reads the cells as shown */
   const text = ref.chart && !ref.chart.fields && !isViz(ref.chart.type) ? chartText : show;
-  const calc = new Calc({ formulas: (sn: string) => formulaCells(wb.book.find(b => b.name === sn)), names: (sn: string) => wb.book.find(b => b.name === sn)?.names, raw: (sn, r, c) => wb.book.find(b => b.name === sn)?.cells.get(key(r, c)) ?? '', extent: (sn: string) => { const sh = wb.book.find(b => b.name === sn); return sh ? used(sh) : { rows: 0, cols: 0 }; }, sheets: () => wb.book.map(b => b.name), text: (sn, r, c) => wb.book.find(b => b.name === sn)?.styles.get(key(r, c))?.fmt === 'text' });
+  const calc = bookCalc(() => wb.book);
   const has = (r: number, c: number) => sheet.cells.has(key(r, c)) || calc.spilled(sheet.name, r, c);
   if (!ref.chart && ref.range.r === ref.range.r2 && ref.range.c === ref.range.c2) { const { r, c } = ref.range; return [[has(r, c) ? show(calc.value(sheet.name, r, c), cellFmt(sheet.cells.get(key(r, c)), sheet.styles.get(key(r, c))?.fmt), sheet.styles.get(key(r, c))?.cur) : '']]; }
   const R = ref.range, size = (R.r2 - R.r + 1) * (R.c2 - R.c + 1);
@@ -189,9 +189,6 @@ export function fingerprint(s: string): string {
   for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
   return (h >>> 0).toString(16).padStart(8, '0');
 }
-/** One key for the place a live item reads (workbook, sheet, range, and chart or value), so two items reading the same
- *  cells are known as one input. */
-export const liveKey = (ref: LiveRef) => `${ref.book}|${ref.sheetId ?? ref.sheet}|${ref.range.r},${ref.range.c},${ref.range.r2},${ref.range.c2}`;
 
 /** The sheet a live item shows. An item made since sheets have lasting ids is found by its id only: a sheet deleted
  *  and another made with the same name is a different sheet, so the item reports a broken link rather than showing it.

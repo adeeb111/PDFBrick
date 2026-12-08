@@ -28,8 +28,8 @@ export function placeholders(pages: Map<number, DPage>): string[] {
 /** The rows of a spreadsheet as text: the first row names the columns. */
 export async function readRows(file: { name: string; bytes: Uint8Array }): Promise<{ head: string[]; rows: string[][] }> {
   const io = await import('../../office/sheet-io');
-  const { Calc, show, cellFmt } = await import('../../office/formula');
-  let book;
+  const { bookCalc, filled, shownText } = await import('../../office/book-calc');
+  let book: import('../../office/sheet-io').Sheet[];
   if (/\.(xlsx|xlsm)$/i.test(file.name)) book = io.readXlsx(file.bytes);
   else {
     const text = (await import('../../formats/registry')).decodeText(file.bytes), s = io.newSheet('Sheet1');
@@ -38,9 +38,9 @@ export async function readRows(file: { name: string; bytes: Uint8Array }): Promi
   }
   const sheet = book[0];
   if (!sheet) return { head: [], rows: [] };
-  const calc = new Calc({ names: (sn: string) => book.find(b => b.name === sn)?.names, raw: (sn, r, c) => book.find(b => b.name === sn)?.cells.get(io.key(r, c)) ?? '', sheets: () => book.map(b => b.name) });
-  const { rows, cols } = io.used(sheet);
-  const cell = (r: number, c: number) => (sheet.cells.has(io.key(r, c)) ? show(calc.value(sheet.name, r, c), cellFmt(sheet.cells.get(io.key(r, c)), sheet.styles.get(io.key(r, c))?.fmt)) : '');
+  const calc = bookCalc(() => book);
+  const { rows, cols } = filled(calc, sheet);
+  const cell = (r: number, c: number) => shownText(calc, sheet, r, c);
   const head = Array.from({ length: cols }, (_, c) => cell(0, c).trim());
   const out: string[][] = [];
   for (let r = 1; r < rows; r++) { const row = head.map((_, c) => cell(r, c)); if (row.some(v => v.trim())) out.push(row); }

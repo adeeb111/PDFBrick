@@ -5,18 +5,6 @@ import { strFromU8 } from 'fflate';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 export const TEXT_EXTS = ['txt', 'text', 'log', 'cfg', 'conf', 'config', 'ini', 'toml', 'yaml', 'yml', 'env', 'properties', 'sh', 'bash', 'zsh', 'ps1', 'bat', 'cmd', 'py', 'js', 'mjs', 'ts', 'tsx', 'jsx', 'css', 'scss', 'sql', 'go', 'rs', 'java', 'c', 'h', 'cpp', 'hpp', 'cs', 'rb', 'php', 'pl', 'lua', 'r', 'swift', 'kt', 'tf', 'dockerfile', 'gitignore', 'diff', 'patch', 'tex', 'rst', 'adoc'];
-const MAX_LINES = 60_000;
-
-/** A text or code file as a document: its name as the heading (code files), every line kept as written. */
-export function textToHtml(text: string, name: string): string {
-  const lines = text.replace(/\r\n?/g, '\n').split('\n');
-  const cut = lines.length > MAX_LINES;
-  const body = (cut ? lines.slice(0, MAX_LINES) : lines).join('\n');
-  const prose = /\.(txt|text)$/i.test(name) && !/^\s{2,}\S/m.test(body) && body.split('\n').some(l => l.length > 90);
-  /* ordinary prose becomes paragraphs; anything else keeps its lines and spaces */
-  const main = prose ? body.split(/\n{2,}/).map(p => `<p>${esc(p.replace(/\n/g, ' '))}</p>`).join('') : `<pre data-code="1" style="font-family:ui-monospace,Consolas,Menlo,monospace;font-size:10pt;white-space:pre-wrap;margin:0">${esc(body)}</pre>`;
-  return `${prose ? '' : `<p style="color:#5B6270;font-size:9pt;margin:0 0 6pt">${esc(name)}</p>`}${main}${cut ? `<p style="color:#5B6270">…</p>` : ''}`;
-}
 
 // ---------------------------------------------------------------- RTF
 /** What a file had that did not come in, for its import note. */

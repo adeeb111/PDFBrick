@@ -2,6 +2,7 @@
    (a .tex per chapter, the main file, the references as .bib and the pictures), all from the same assembled text.
    Reflowing outputs leave out what only paper needs (running heads, page numbers, crop marks): an eBook's pages are the
    reader's. Pictures kept in the text as data are written out as files. */
+import { colName } from '../office/formula';
 import { zipSync, strToU8 } from 'fflate';
 import type { Book, Chapter } from './book';
 import { mergeSources, prepareChapter, type Words } from './assemble';
@@ -22,7 +23,7 @@ export function bookParts(b: Book, chapters: Chapter[], w: Words): Parts {
   const { sources, rename } = mergeSources(chapters);
   let n = 0, app = 0;
   const parts = chapters.filter(c => c.kind !== 'blank').map(c => {
-    const label = c.kind === 'appendix' ? String.fromCharCode(65 + app++) : String(++n);
+    const label = c.kind === 'appendix' ? colName(app++) : String(++n);
     const p = prepareChapter(c, label, rename.get(c.id), doc);
     return { id: `ch${label}`, title: p.title, label: c.kind === 'appendix' ? `${w.appendix} ${label}` : label, html: p.html, notes: p.notes };
   });

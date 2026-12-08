@@ -6,12 +6,12 @@
 import { esc, toast } from '../app/dom';
 import { t, locale } from '../i18n/i18n';
 import type { LiveRef } from '../draw/model';
-import { chartName, CHART_TYPES } from '../office/chart';
-import { ROLES, VIZ_KINDS, MAP_KINDS, columns, recommend, guessFields, complete, isViz, isMap, type Kind, type Fields, type Col, type MapKind } from './data';
+import { chartName } from '../office/chart';
+import { ROLES, MAP_KINDS, columns, recommend, guessFields, complete, isViz, isMap, type Kind, type Fields, type Col, type MapKind } from './data';
 
 export interface Source { id: string; name: string; grid: string[][]; /** the rows there are, when more than the grid holds: charts and totals say so */ all?: number; /** where it is in the project, when it can stay up to date */ live?: Omit<LiveRef, 'chart'> }
-export interface Made { svg: string; src: string; w: number; h: number; title: string; kind: Kind; fields: Fields; /** the chart as a live item (data from a project workbook) */ ref?: LiveRef }
-export interface Open { /** the cells the window opens with (Sheets' selection) */ source?: Source; /** what Insert does; none: only Export and Add to dashboard */ insert?: { label: string; run: (m: Made) => void | Promise<void> }; kind?: Kind; fields?: Fields; title?: string }
+export interface Made { svg: string; src: string; w: number; h: number; title: string; kind: Kind; fields: Fields; log?: boolean; labels?: boolean; /** the chart as a live item (data from a project workbook) */ ref?: LiveRef }
+export interface Open { /** the cells the window opens with (Sheets' selection) */ source?: Source; /** what Insert does; none: only Export and Add to dashboard */ insert?: { label: string; run: (m: Made) => void | Promise<void> }; kind?: Kind; fields?: Fields; title?: string; log?: boolean; labels?: boolean }
 
 const I = (d: string) => `<svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const regionName = (k: MapKind) => ({ worldmap: t('The world'), canadamap: t('Canada (provinces)'), usmap: t('United States (states)'), indiamap: t('India (states)'), bdmap: t('Bangladesh (divisions)'), chinamap: t('China (provinces)'), latammap: t('Latin America'), euromap: t('Europe'), mideast: t('Middle East'), africamap: t('Africa'), asiamap: t('Asia'), samap: t('South America') })[k];
@@ -67,7 +67,7 @@ export async function openViz(o: Open = {}): Promise<Made | null> {
   const [world, canada, us, india, bd, cn] = await Promise.all([geo.atlas('world'), geo.atlas('canada'), geo.atlas('us'), geo.atlas('india'), geo.atlas('bangladesh'), geo.atlas('china')]);
   const place = (names: string[]) => geo.mapKindOf(names, world, canada, us, india, bd, cn);
   let src: Source | undefined = list[0], cols: Col[] = [], recs: { kind: Kind; fields: Fields }[] = [];
-  let kind: Kind = o.kind ?? 'bar', fields: Fields = o.fields ?? {}, title = o.title ?? '', size = 'm', log = false, labels = false, made: Made | null = null, notes: string[] = [];
+  let kind: Kind = o.kind ?? 'bar', fields: Fields = o.fields ?? {}, title = o.title ?? '', size = 'm', log = !!o.log, labels = !!o.labels, made: Made | null = null, notes: string[] = [];
   const setSource = (s: Source | undefined, keep = false) => {
     src = s; cols = s ? columns(s.grid) : []; recs = s ? recommend(s.grid, place) : [];
     if (!keep || !complete(kind, fields)) { const r = recs[0]; if (r && !(keep && o.kind)) { kind = r.kind; fields = r.fields; } else fields = guessFields(kind, cols); }
@@ -117,7 +117,7 @@ export async function openViz(o: Open = {}): Promise<Made | null> {
     notes = [...partNote(src), ...d.notes];
     prev.innerHTML = d.svg; $('.viznotes').textContent = notes.join(' ');
     const ref: LiveRef | undefined = src.live ? { ...src.live, chart: { type: kind, title, w, h, fields, ...(log || labels ? { vopts: { ...(log ? { log } : {}), ...(labels ? { labels } : {}) } } : {}), ...(labels ? { opts: { labels } } : {}) } } as LiveRef : undefined;
-    made = { svg: d.svg, src: '', w, h, title, kind, fields, ...(ref ? { ref } : {}) };
+    made = { svg: d.svg, src: '', w, h, title, kind, fields, log, labels, ...(ref ? { ref } : {}) };
   };
   const redraw = () => { drawKinds(); drawSide(); void draw(); };
   drawSources(); redraw();
@@ -172,12 +172,9 @@ async function fromFile(): Promise<Source | null> {
   const io = await import('../office/sheet-io');
   const none = () => { toast(t('{name} has no table to draw: it needs a row of names and a row under it.', { name: f.name }), 'bad'); return null; };
   try {
-    if (/\.xls[xm]$/i.test(f.name)) { const { gridsOf } = await import('../workspaces/collect'); const g = (await gridsOf(io.readXlsx(f.bytes))).find(x => x.rows.length > 1); return g ? { id: `f:${f.name}`, name: f.name, ...firstRows(g.rows) } : none(); }
+    if (/\.xls[xm]$/i.test(f.name)) { const g = (await import('../office/book-calc')).gridsOf(io.readXlsx(f.bytes)).find(x => x.rows.length > 1); return g ? { id: `f:${f.name}`, name: f.name, ...firstRows(g.rows), ...(g.all ? { all: g.all.rows - 1 } : {}) } : none(); }
     const text = (await import('../formats/registry')).decodeText(f.bytes);
     const rows = io.parseDelimited(text, io.guessSeparator(text, f.name));
     return rows.length > 1 ? { id: `f:${f.name}`, name: f.name, ...firstRows(rows) } : none();
   } catch (e) { toast(t('{name} could not be read: {reason}', { name: f.name, reason: (e as Error).message }), 'bad'); return null; }
 }
-
-/** Every kind in the window (Sheets' own first), for tests and menus. */
-export const ALL_KINDS: Kind[] = [...CHART_TYPES, ...VIZ_KINDS];

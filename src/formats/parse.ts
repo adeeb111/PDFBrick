@@ -339,19 +339,6 @@ export function ris(text: string): Ref[] {
   return out;
 }
 
-/** "Surname, Given and Other" → "Surname, G., & Other, …" in the APA way, as written in the file. */
-const apaName = (a: string, corporate?: string[]) => {
-  if (corporate?.includes(a)) return a;
-  const [last, first = ''] = a.includes(',') ? a.split(/,\s*/) : [a.split(' ').slice(-1)[0], a.split(' ').slice(0, -1).join(' ')];
-  const ini = first.split(/[\s-]+/).filter(Boolean).map(x => `${x[0]}.`).join(' ');
-  return ini ? `${last}, ${ini}` : last;
-};
-export function refLine(r: Ref): string {
-  const names = r.authors.map(a => apaName(a, r.corporate)), au = names.length > 1 ? `${names.slice(0, -1).join(', ')}, & ${names[names.length - 1]}` : names[0] ?? '';
-  // the author part ends with a full stop (Müller, J. already does; World Health Organization gets one)
-  return [au && (au.endsWith('.') ? au : `${au}.`), r.year ? `(${r.year}).` : '(n.d.).', r.title && `${r.title.replace(/\.$/, '')}.`, r.venue && `${r.venue}${r.volume ? `, ${r.volume}` : ''}${r.pages ? `, ${r.pages}` : ''}.`, r.doi ? `https://doi.org/${r.doi.replace(/^https?:\/\/(dx\.)?doi\.org\//, '')}` : r.url].filter(Boolean).join(' ');
-}
-
 // ---------------------------------------------------------------- sequences: FASTA
 export function fastaRows(text: string): Rows {
   const out: Rows = [];

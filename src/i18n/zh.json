@@ -8604,5 +8604,6 @@
   "{name} could not be deleted.": "无法删除 {name}。",
   "Delete saved settings…": "删除已保存的设置…",
   "Delete saved settings": "删除已保存的设置",
-  "You have not saved any settings yet.": "您还没有保存任何设置。"
+  "You have not saved any settings yet.": "您还没有保存任何设置。",
+  "Only the first {rows} rows and {cols} columns of a sheet are read. Larger: {names}": "每个工作表只读取前 {rows} 行和前 {cols} 列。超出的有：{names}"
 }

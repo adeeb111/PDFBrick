@@ -56,7 +56,6 @@ export function dayOf(s: string): number | null {
   const x = s.trim(), d = isoDate(x) ?? (/^\d{4}-\d{2}$/.test(x) ? `${x}-01` : null); if (!d) return null;
   const [y, m, dd] = d.split('-').map(Number); return Math.round(Date.UTC(y, m - 1, dd) / 86400000);
 }
-export const isoOf = (day: number) => new Date(day * 86400000).toISOString().slice(0, 10);
 export { num };
 
 /** The fields filled in for a kind from the columns there are: each field takes the first unused column of the kind it

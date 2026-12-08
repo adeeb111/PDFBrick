@@ -12,6 +12,7 @@ export interface CollectSource {
   /** list: a sheet's or CSV's table, read as rows under column names when its first row names them */
   tables: { rows: string[][]; page: number; where?: string; list?: boolean }[];
   fields?: { name: string; value: string }[];
+  /** a sheet had more rows or columns than are read */ cut?: boolean;
 }
 /** A value found: under which label, and where (page, table, field). */
 /** A value found: `others` are different values the same file gives for the same label later on (two totals, two

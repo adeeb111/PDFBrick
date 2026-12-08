@@ -9738,5 +9738,6 @@
   "{name} could not be deleted.": "{name} n’a pas pu être supprimé.",
   "Delete saved settings…": "Supprimer des réglages enregistrés…",
   "Delete saved settings": "Supprimer des réglages enregistrés",
-  "You have not saved any settings yet.": "Vous n’avez encore enregistré aucun réglage."
+  "You have not saved any settings yet.": "Vous n’avez encore enregistré aucun réglage.",
+  "Only the first {rows} rows and {cols} columns of a sheet are read. Larger: {names}": "Seules les {rows} premières lignes et {cols} premières colonnes d’une feuille sont lues. Plus grands : {names}"
 }

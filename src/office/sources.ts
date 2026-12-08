@@ -1,5 +1,5 @@
-// Citations and sources for Write: the works a document cites (Word's Source Manager), a citation's words, the
-// bibliography's lines, and the sources part Word keeps them in (customXml, the bibliography schema).
+// Citations and sources for Write: the works a document cites (Word's Source Manager), and the sources part
+// Word keeps them in (customXml, the bibliography schema).
 import type { DSource } from '../draw/model';
 
 const B = 'http://schemas.openxmlformats.org/officeDocument/2006/bibliography';
@@ -9,25 +9,6 @@ const x = (s: string) => s.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFF
 /** The authors' names as written (Smith, Ann; Lee, Bo): each one's last name, or the whole name of an organisation. */
 const names = (a: string) => a.split(';').map(n => n.trim()).filter(Boolean);
 const last = (n: string) => (n.includes(',') ? n.split(',')[0].trim() : n);
-
-/** A citation's words, as APA writes them: (Smith, 2020), (Smith & Lee, 2020), (Smith et al., 2020). */
-export function citeText(s: DSource): string {
-  const ns = names(s.author).map(last), who = ns.length > 2 ? `${ns[0]} et al.` : ns.join(' & ') || s.title;
-  return `(${who}${s.year ? `, ${s.year}` : ''})`;
-}
-/** A bibliography line (APA): Smith, A. (2020). Title. Publisher. As HTML, the title in italics. */
-export function bibHtml(s: DSource): string {
-  /* (Smith, Ann → Smith, A.; a name with an empty part keeps the part it has) */
-  const ns = names(s.author).map(n => { if (!n.includes(',')) return n; const l = last(n), f = n.split(',')[1].trim(); const ini = f.split(/\s+/).filter(Boolean).map(w => `${w[0]}.`).join(' '); return l && ini ? `${l}, ${ini}` : l || ini; }).filter(Boolean);
-  const who = ns.length > 1 ? `${ns.slice(0, -1).join(', ')}, & ${ns[ns.length - 1]}` : ns[0] ?? '';
-  return `${x(who)}${who ? ' ' : ''}(${x(s.year || 'n.d.')}). <i>${x(s.title)}</i>.${s.publisher ? ` ${x(s.publisher)}.` : ''}`;
-}
-/** A new source's tag, as Word makes them (the first author's name and the year: Smi20), not one already used. */
-export function newTag(s: Pick<DSource, 'author' | 'title' | 'year'>, taken: string[]): string {
-  const base = `${(last(names(s.author)[0] ?? s.title).replace(/[^\p{L}\p{N}]/gu, '').slice(0, 3) || 'Src')}${(s.year ?? '').slice(-2)}`.replace(/[^\w-]/g, '') || 'Src';
-  let tag = base, k = 1; while (taken.includes(tag)) { tag = k <= 26 ? `${base}${String.fromCharCode(96 + k)}` : `${base}_${k}`; k++; }
-  return tag;
-}
 
 /* Word's source types for each kind of work, and back */
 const WTYPE: Record<string, string> = { article: 'JournalArticle', book: 'Book', chapter: 'BookSection', conference: 'ConferenceProceedings', report: 'Report', thesis: 'Report', web: 'InternetSite', dataset: 'ElectronicSource', standard: 'Report', other: 'Misc' };
