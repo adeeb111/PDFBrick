@@ -8,7 +8,7 @@ import { Capped, RAM_BUDGET } from './memory';
 import { datesIn } from './when';
 
 export interface Doc { path: string; name: string; modified?: number; /** how much more this entry counts (an everyday command over a rare one) */ boost?: number; /** which version of an open file this is (it has no date of its own) */ rev?: string; /** answers only when it has every word of the question (the built-in packs: general text that would fit too much) */ strict?: boolean; units: { where: string; page?: number; text: string }[] }
-export interface Passage { path: string; name: string; /** the file's version (when it last changed), so an answer can tell when its source has changed since */ modified?: number; where: string; page?: number; text: string; score: number; covered: number; /** the share of the question's weight it holds: its rare words count most (0 to 1) */ sure?: number; /** every word of the question is in it, or its source answers only then */ all?: boolean; strict?: boolean; /** the rarest word it shares with the question, 0 to 1 */ rare?: number; hits?: number; /** words matched as written, not by a spelling guess */ exact?: number; /** the question names it: a word of its title is in the question */ named?: boolean; /** how near in meaning (0 to 1), with the meaning model */ near?: number }
+export interface Passage { path: string; name: string; /** the file's version (when it last changed), so an answer can tell when its source has changed since */ modified?: number; where: string; page?: number; text: string; score: number; covered: number; /** the share of the question's weight it holds: its rare words count most (0 to 1) */ sure?: number; /** every word of the question is in it, or its source answers only then */ all?: boolean; strict?: boolean; /** the rarest word it shares with the question, 0 to 1 */ rare?: number; hits?: number; /** words matched as written, not by a spelling guess */ exact?: number; /** the question names it: a word of its title is in the question */ named?: boolean; /** how near in meaning (0 to 1), with the meaning model */ near?: number; /** how near its nearest sentence is */ line?: number }
 
 /** Words that ask, point or join: they say nothing about what to look for. */
 const QUIET = new Set(('a an and are as at be been but by can could did do does for from had has have how i if in into is it its me my ' +
@@ -75,6 +75,7 @@ function match(q: string, vocab: Map<string, number>): string[] {
   for (const w of vocab.keys()) {
     if (Math.abs(w.length - q.length) > most || plain(w)[0] !== plain(q)[0]) continue;
     const d = distance(w, q);
+    if (d > most) continue;
     if (d < bestD) { bestD = d; best = [w]; } else if (d === bestD) best.push(w);
   }
   return best.slice(0, 3);
@@ -82,7 +83,7 @@ function match(q: string, vocab: Map<string, number>): string[] {
 
 /** The passages that best fit the question, best first. `covered` is the share of the question's words the passage
  *  has (1 = all of them). Fixed words are reported, so the answer can say "read as". */
-export function retrieve(docs: Doc[], question: string, k = 6, m?: Meaning | null): Passage[] & { fixed: [string, string][] } {
+export function retrieve(docs: Doc[], question: string, k = 6, m?: Meaning | null): Passage[] & { fixed: [string, string][]; absent: string[] } {
   const all = docs.flatMap(chunks);
   const df = new Map<string, number>();
   for (const c of all) for (const w of c.tf.keys()) df.set(w, (df.get(w) ?? 0) + 1);
@@ -126,14 +127,17 @@ export function retrieve(docs: Doc[], question: string, k = 6, m?: Meaning | nul
   /* at most two passages from one file, so one long file does not crowd out the rest */
   const per = new Map<string, number>(), out: Passage[] = [];
   for (const { c: _c, ...p } of scored) { const n = per.get(p.path) ?? 0; if (n >= 2) continue; per.set(p.path, n + 1); out.push(p); if (out.length >= k) break; }
-  return Object.assign(out, { fixed });
+  /* a piece holds several sentences, and the others blur its meaning: the best ones are read sentence by sentence */
+  if (qv && m) for (const p of out) if (!p.strict && p.where !== 'File name' && (p.near ?? 0) >= 0.25) p.line = Math.max(...sentencesOf(p.text).map(s => alike(qv, m.embed(s))));
+  /* words of the question that no file has, in any spelling or other word for it */
+  return Object.assign(out, { fixed, absent: qs.filter((_, i) => !each[i].length) });
 }
 
 const names = new Map<Doc, string[]>();
 function nameOf(d: Doc): string[] { let n = names.get(d); if (!n) { n = terms(d.name.replace(/\.[a-z0-9]+$/i, '').replace(/[_·-]+/g, ' ')).filter(w => w !== 'linux' && w !== 'pdfbrick' && w !== 'guide' && w !== 'brick'); if (names.size > 50_000) names.clear(); names.set(d, n); } return n; }
 
 /** Passages this near in meaning are worth showing; this near, they are taken as the answer. */
-export const NEAR_LOW = 0.45, NEAR_SURE = 0.6;
+export const NEAR_LOW = 0.45, NEAR_SURE = 0.6, NEAR_LINE = 0.52;
 /** Past this many pieces, meaning is not worked out on every question (words only). */
 const MEANING_MOST = 150_000;
 /* meaning numbers kept as whole numbers from -127 to 127: a quarter of the memory, and as good for comparing */
@@ -164,6 +168,8 @@ export async function warmMeaning(docs: Doc[], m: Meaning) {
 export function answers(p: Passage): boolean {
   if (p.where === 'File name') return false;
   if ((p.near ?? 0) >= NEAR_SURE) return true;
+  /* one sentence near in meaning that also has a word of the question ("time off for employees": "Employees receive 20 days of paid vacation") */
+  if ((p.line ?? 0) >= NEAR_LINE && (p.exact ?? 0) >= 1) return true;
   const enoughWords = p.covered >= 0.5 && (p.sure ?? 1) >= SURE;
   const notOneCommonWord = (p.hits ?? 2) >= 2 || (p.rare ?? 1) >= 0.6;
   /* a built-in guide answers with every word of the question, and with more than one unless its title has it */
@@ -225,15 +231,19 @@ export function quoteAnswer(question: string, ps: Passage[], m?: Meaning | null)
   const fixed = (ps as Passage[] & { fixed?: [string, string][] }).fixed ?? [];
   if (!enough(ps)) return { found: false, text: '', cites: [], from: 'none', fixed };
   const qs = new Set(terms(question).map(q => fixed.find(f => f[0] === q)?.[1] ?? q));
-  const ok = ps.filter(answers), top = ok[0];
+  /* when one file has every word asked ("the office lease"), a file without one of them ("the car lease") is about
+     something else */
+  const fit = ps.filter(answers), whole = fit.filter(p => p.all && !p.strict), ok = whole.length ? whole : fit, top = ok[0];
   const good = ok.filter(p => (p.sure ?? 1) >= (top.sure ?? 1) - 0.25 || (p.near ?? 0) >= NEAR_SURE).slice(0, 3);
-  const asksWhen = /\b(when|date|deadline|until|expire|end)\b/i.test(question), asksMuch = /\b(how much|how many|total|amount|cost|price)\b/i.test(question);
+  const asksWhen = /\b(when|date|deadline|until|expire|end)\b/i.test(question), asksLong = /\bhow (long|much time|many (days|weeks|months|years|hours|minutes))\b/i.test(question), asksMuch = !asksLong && /\b(how much|how many|total|amount|cost|price)\b/i.test(question);
   const lines = good.map(p => {
     const qv = m?.embed(question);
-    const best = sentencesOf(p.text).map(s => ({ s, n: terms(s).filter(w => qs.has(w) || [...qs].some(q => SAME[q]?.some(x => w.startsWith(x)))).length + (qv && m ? 3 * alike(qv, m.embed(s)) : 0) + (asksWhen && datesIn(s).length ? 3 : 0) + (asksMuch ? (!/how many/i.test(question) && /[$€£৳₹]\s?\d|\d[.,]\d{2}\b/.test(s) ? 4 : /\d/.test(s) ? 1 : 0) : 0) })).sort((a, b) => b.n - a.n)[0];
+    const best = sentencesOf(p.text).map(s => ({ s, near: qv && m ? alike(qv, m.embed(s)) : 0 })).map(({ s, near }) => ({ s, n: terms(s).filter(w => qs.has(w) || [...qs].some(q => SAME[q]?.some(x => w.startsWith(x)))).length + 3 * near + (near >= NEAR_LINE ? 4 : 0) + (asksLong && /\d\s*(minutes?|hours?|days?|weeks?|months?|years?)\b/i.test(s) ? 5 : 0) + (asksWhen && datesIn(s).length ? 3 : 0) + (asksMuch ? (!/how many/i.test(question) && /[$€£৳₹]\s?\d|\d[.,]\d{2}\b/.test(s) ? 4 : /\d/.test(s) ? 1 : 0) : 0) })).sort((a, b) => b.n - a.n)[0];
     return (best?.s ?? p.text).slice(0, 320);
   });
-  return { found: true, text: lines.join('\n'), cites: good, from: 'files', fixed };
+  /* a line that only repeats words of the one before it (a heading) adds nothing */
+  const kept = lines.map((l, i) => i === 0 || !lines.slice(0, i).some((o, j) => good[j].path === good[i].path && terms(l).every(w => terms(o).includes(w))));
+  return { found: true, text: lines.filter((_, i) => kept[i]).join('\n'), cites: good.filter((_, i) => kept[i]), from: 'files', fixed };
 }
 
 /** Every quoted line in an answer ("…", “…”) must be in a passage it cites, word for word (spacing and case aside). */

@@ -5,7 +5,7 @@
 import { understand, labelOf } from './understand';
 import { propose } from './agent';
 import { BRICK_PHRASES, TARGET_WORDS, KIND_WORDS, STAMPS, tokens } from './words';
-import { retrieve, answer, quoteAnswer, headingsApart, intent, filesAbout, subjectOf, terms, type Doc, type Passage } from './find';
+import { NEAR_LINE, NEAR_SURE, retrieve, answer, quoteAnswer, headingsApart, intent, filesAbout, subjectOf, terms, type Doc, type Passage } from './find';
 import { aimedAtAI, hiddenPages } from './hidden';
 import { aboutApp, askApp, type Knows } from './app-knows';
 import type { AskBook, BookReply } from './book-ask';
@@ -15,6 +15,7 @@ import { nearestIntent, type Meaning } from './meaning';
 import { whenSaid, fromThen } from './when';
 import { formulaOf, calculate } from './calc';
 import { aboutCode, DEV_SYSTEM } from './packs';
+import { commandsFor } from './commands';
 import { KEYS, store, clearPart, teaching, teach, spelledOut, usedFor, pins } from './memory';
 import { askOf, filterBy, totals, KIND_LABEL, showMoney, type Facts } from './ontology';
 import { isPack } from './packs';
@@ -35,7 +36,7 @@ export type Reply =
   | { kind: 'sum'; totals: [string, number][]; rows: (Cite & { amount: string })[]; without: Cite[] }
   | { kind: 'taught'; term: string; means: string; ok: boolean }
   | { kind: 'went'; title: string; page: number }
-  | { kind: 'summary'; title: string; lines: { text: string; page: number }[]; from: 'model' | 'files'; file: string }
+  | { kind: 'summary'; title: string; lines: { text: string; page: number }[]; from: 'model' | 'files'; file: string; /** a file of your folders (not the open one), and where each line is in it */ path?: string; at?: string[] }
   | { kind: 'about'; model: boolean; meaning: boolean; /** the model chosen, and whether text sent to it leaves this PC */ name?: string; leaves?: boolean }
   | { kind: 'written'; action: string; label: string; text: string; short: boolean; replace: boolean }
   | { kind: 'hits'; query: string; hits: { k: number; page: number; before: string; match: string; after: string }[]; total: number; file: string }
@@ -133,6 +134,17 @@ export async function respond(text: string, src: Sources): Promise<Reply> {
   const g = teaching(text);
   if (g) { note(`You taught a word: "${g.term}" means "${g.means}". Kept in Memory.`); return { kind: 'taught', ...g, ok: teach(g.term, g.means) }; }
   { const was = text; text = spelledOut(text); if (text !== was) note(`Your words from Memory: also searched "${text.slice(was.length).trim()}".`); }
+  /* "how do I compress a PDF?": the tools that do it, ready to open. First when it speaks of a PDF, pages or a scan;
+     otherwise ("how do I add a signature?") once your files do not have it */
+  const toolsFor = (): Reply | null => {
+    const m = /^\W*(?:(?:please|hey|hi)\s+)?(?:(?:show me |tell me )?how (?:do|can|could|would|should) (?:i|you|we|one)|(?:show me |tell me )?how to|can (?:i|you|we|it|pdfbrick)|is (?:there a way|it possible) to|what(?:'s| is) the (?:best )?way to)\s+(.+)$/i.exec(text);
+    if (!m || !src.tools || saysLinux(text) || aboutCode(text)) return null;
+    const q = m[1].replace(/\b(in|with|using|by|from within) (pdfbrick|this app|the app)\b/gi, ' ').replace(/\b(a|an|the|my|this|that|these|those|some|it|them|of|on|onto|into one|together|please|so|is|be|all|several|two|many|multiple)\b/gi, ' ').replace(/[?!.,]/g, ' ').replace(/\s+/g, ' ').trim();
+    const list = q ? src.tools(q).slice(0, 3) : [];
+    if (list.length) note(`Read as how to do something in PDFBrick: the tools that fit "${q}".`);
+    return list.length ? { kind: 'tools', tools: list } : null;
+  };
+  if (/\b(pdfs?|pages?|scans?|scanned|pdfbrick)\b/i.test(text) && !src.attached.length) { const how = toolsFor(); if (how) return how; }
   /* about PDFBrick itself: its parts, features and code */
   if (src.app && aboutApp(text) && asksApp(text)) {
     const k = await src.app().catch(() => null), said = k && await askApp(text, k, (await src.packs?.() ?? []).filter(d => !d.path.startsWith('pack:linux:')), src.meaning);
@@ -243,12 +255,33 @@ export async function respond(text: string, src: Sources): Promise<Reply> {
   if (span) { const then = narrow(docs); if (then.length) docs = then; }
   /* the open file is searched too, page by page (its pages cite as "page n" of it) */
   if (src.here && what === 'ask') docs = [...docs, await openDoc(src.here)];
-  /* the Linux pack answers questions about commands, not every question (it has thousands of entries) */
-  const packs = what === 'ask' && src.packs ? (await src.packs()).filter(x => !x.path.startsWith('pack:linux:') || linuxy(text)) : [];
-  note(`Searched ${docs.length.toLocaleString('en-US')} file${docs.length === 1 ? '' : 's'}${packs.length ? ` and ${packs.length.toLocaleString('en-US')} entries of my built-in guides${packs.some(x => x.path.startsWith('pack:linux:')) ? ' (Linux commands included)' : ''}` : ''}${src.meaning ? ', by words and by meaning' : ', by words'}.`);
-  if (!docs.length && !packs.length) return { kind: 'none', text: NO_INDEX, addFolders: true };
+  /* Linux commands have a search of their own (commands.ts): first when the question says Linux or the terminal, and
+     after your files when it only has a word that could be a command ("port", "process") */
+  const every = await src.packs?.() ?? [], linux = every.filter(x => x.path.startsWith('pack:linux:'));
+  const command = (): Reply | null => {
+    const cs = linuxy(text) && (saysLinux(text) || !/^\W*(which|who|whose|when|where|why|how (much|many|long)|is|are|was|were|does|did|do we|has|have)\b/i.test(text) || /\bcommands?\b/i.test(text)) ? commandsFor(text, linux, src.meaning) : [];
+    if (!cs.length) return null;
+    note(`Read as a question about Linux commands: compared with the examples of ${linux.length.toLocaleString('en-US')} commands.`);
+    return { kind: 'answer', text: cs.map(p => p.text).join('\n'), cites: cs.map(p => ({ ...cite(p), quote: p.text })), from: 'files', fixed: [], state: 'verified', checks: [{ label: 'From the Linux command guide in the app', ok: true }] };
+  };
+  if (saysLinux(text)) { const c = command(); if (c) return c; }
+  const packs = what === 'ask' ? every.filter(x => !x.path.startsWith('pack:linux:')) : [];
+  note(`Searched ${docs.length.toLocaleString('en-US')} file${docs.length === 1 ? '' : 's'}${packs.length ? ` and ${packs.length.toLocaleString('en-US')} entries of my built-in guides` : ''}${src.meaning ? ', by words and by meaning' : ', by words'}.`);
+  if (!docs.length && !packs.length) return command() ?? { kind: 'none', text: NO_INDEX, addFolders: true };
 
   const mine = docs.filter(d => !isPack(d.path));
+  /* "summarize the staff handbook": a file of your folders named in full */
+  if (docAsk(text)?.kind === 'summary') {
+    const about = terms(text).filter(w => !SUMMING.has(w)), fits = about.length ? mine.filter(d => { const n = terms(d.name.replace(/\.[a-z0-9]+$/i, '').replace(/[_-]+/g, ' ')); return about.every(w => n.includes(w)); }) : [];
+    if (fits.length === 1) {
+      const d = fits[0], us = d.units.filter(u => u.where !== 'File name');
+      const lines = await summarize({ name: d.name, pages: us.length, outline: async () => [], text: async i => us[i]?.text ?? '', go: () => {} }, 'whole');
+      if (lines.length) {
+        note(`Summed up ${d.name}: the ${lines.length} sentences that carry most of what it is about, as the file has them (from the pages the index holds).`);
+        return { kind: 'summary', title: d.name, lines: lines.map(l => ({ text: l.text, page: us[l.page].page ?? 1 })), from: 'files', file: d.name, path: d.path, at: lines.map(l => us[l.page].where) };
+      }
+    }
+  }
   /* kinds, names and amounts: the files that fit, or the sum of their totals, worked out by code */
   const facts = askOf(text, mine, src.now);
   if (facts) {
@@ -295,6 +328,13 @@ export async function respond(text: string, src: Sources): Promise<Reply> {
   if (!a.found && safe.length < ps.length) a = quoteAnswer(unsaid, ps, src.meaning);
   const kept = ps.length - safe.length;
   if (kept) note(`Kept from the model: ${kept} passage${kept === 1 ? '' : 's'} with hidden text or words aimed at AI tools.`);
+  if (!a.found || a.cites.every(p => isPack(p.path))) {
+    const c = command(); if (c) return c;
+    const how = toolsFor(); if (how) return how;
+  }
+  /* a name that no file has ("how much did we pay Initech?"): other people's lines are not an answer */
+  const nobody = ps.absent.filter(w => [...unsaid.matchAll(/(?<=\S\s+)\p{Lu}[\p{L}\p{N}'’.-]*/gu)].some(m => terms(m[0])[0] === w)).map(w => [...unsaid.matchAll(/\p{Lu}[\p{L}\p{N}]*/gu)].find(m => terms(m[0])[0] === w)?.[0] ?? w);
+  if (a.found && nobody.length && !a.cites.some(p => (p.near ?? 0) >= NEAR_SURE)) { note(`No file has the name ${nobody.join(', ')}, so nothing else is offered as the answer.`); return { kind: 'none', text: NOT_FOUND, addFolders: docs.length > 0 }; }
   if (!a.found) { note(ps.length ? 'Not enough: an answer needs most of the question\'s weight in one place, so I say I could not find it rather than guess.' : 'Nothing matched.'); return docs.length ? { kind: 'none', text: NOT_FOUND, addFolders: true } : { kind: 'none', text: NO_INDEX, addFolders: true }; }
   note(a.from === 'model' ? 'The model wrote it from those passages; its numbers and quotes were checked against them.' : src.model ? 'Shown as the files have it (the model\'s version did not check out, or it did not answer).' : 'No model chosen: the lines are shown as the files have them.');
   const lines = a.text.split('\n');
@@ -302,8 +342,11 @@ export async function respond(text: string, src: Sources): Promise<Reply> {
   const caveat = a.note ?? (safe.length < ps.length ? 'Some of the matching text is hidden on its page or written for AI tools, so it was kept from the model.' : undefined);
   /* how far it can be trusted: by checks (evidence.ts), never by what a model says of itself */
   const split = a.from === 'files' && disagree(unsaid, a.cites.map((p, i) => ({ text: lines[i] ?? p.text, path: p.path })));
-  const verdict = judge({ from: a.from === 'model' ? 'model' : 'files', text: a.text, sources: a.cites.map(p => p.text), numbersChecked: /\d/.test(a.text), quotesChecked: /["“]/.test(a.text), contradictory: split, hidden: ps.length - safe.length });
-  note(verdict.state === 'contradictory' ? 'Your files give different values for this: both are shown, with their sources.' : verdict.state === 'verified' ? 'Verified: every line is in the sources.' : 'Inferred: worded by the model; its numbers and quotes were found in the sources.');
+  /* "is theft covered" may find only "Flood is not covered": a word no file has is said, unless the line means the same */
+  const asWritten = (w: string) => unsaid.toLowerCase().split(/[^\p{L}\p{N}'’.-]+/u).find(x => terms(x)[0] === w)?.replace(/[.'’-]+$/, '') ?? w;
+  const absent = a.from === 'files' && !a.cites.some(p => (p.near ?? 0) >= NEAR_SURE || (p.line ?? 0) >= NEAR_LINE || isPack(p.path)) ? ps.absent.map(asWritten) : [];
+  const verdict = judge({ from: a.from === 'model' ? 'model' : 'files', text: a.text, sources: a.cites.map(p => p.text), numbersChecked: /\d/.test(a.text), quotesChecked: /["“]/.test(a.text), contradictory: split, hidden: ps.length - safe.length, absent });
+  note(verdict.state === 'contradictory' ? 'Your files give different values for this: both are shown, with their sources.' : verdict.state === 'closest' ? `No file has the word${absent.length === 1 ? '' : 's'} ${absent.join(', ')}: these are the closest lines, and may not be the answer.` : verdict.state === 'verified' ? 'Verified: every line is in the sources.' : 'Inferred: worded by the model; its numbers and quotes were found in the sources.');
   return { kind: 'answer', text: a.text, cites, from: a.from === 'model' ? 'model' : 'files', fixed: a.fixed, note: caveat, state: verdict.state, checks: verdict.checks };
 }
 
@@ -348,6 +391,8 @@ const waited = (src: Sources): Sources['ask'] => { const ask = src.ask, wait = s
 const isBookName = (n: string) => /\.(xlsx|xlsm|csv|tsv)$/i.test(n);
 /** Asked of PDFBrick, not something to do with it, and not about a file that names it. */
 const asksApp = (q: string) => (/^(hey |ok |please )*(how|what|whats|which|where|who|why|when|does|do|is|are|can|could|explain|describe|tell|list)\b/i.test(q.trim()) || /\?\s*$/.test(q) || q.trim().split(/\s+/).length <= 4) && !/\b(this|the open|the attached|these|those) (file|files|document|documents|pdf|page|book|contract|report)\b|\bmention/i.test(q);
+/** Says Linux or the terminal, and not of a file or a thing of the person's own ("our Linux invoice"). */
+const saysLinux = (q: string) => /\b(linux|unix|ubuntu|debian|fedora|centos|terminal|bash|zsh|shell|command line|cli|sudo)\b/i.test(q) && !/\b(our|invoices?|contracts?|licen[cs]es?|paid|pay|cost|in (my|the) (files?|documents?|notes?))\b/i.test(q);
 /** A question about commands: it says so, or names an everyday command. */
 const linuxy = (q: string) => /\b(linux|unix|ubuntu|debian|fedora|centos|terminal|shell|bash|zsh|command|commands|cli|console|sudo|cmd|script|ssh|cron|process|processes|directory|folder permissions|chmod|grep|tar|disk space|port|ports)\b/i.test(q) || EVERYDAY_WORDS.some(c => new RegExp(`(^|\\s|\`)${c}(\\s|\`|$)`).test(q));
 const EVERYDAY_WORDS = ['ls', 'cd', 'cp', 'mv', 'rm', 'mkdir', 'chmod', 'chown', 'grep', 'find', 'tar', 'gzip', 'curl', 'wget', 'ssh', 'scp', 'rsync', 'ping', 'traceroute', 'netstat', 'df', 'du', 'ps', 'top', 'kill', 'pkill', 'systemctl', 'journalctl', 'awk', 'sed', 'xargs', 'crontab', 'iptables', 'tcpdump', 'nmap', 'dig', 'nslookup', 'apt', 'yum', 'dnf', 'git', 'vim', 'nano', 'lsof', 'ip', 'ifconfig'];

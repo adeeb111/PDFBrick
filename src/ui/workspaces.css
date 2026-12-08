@@ -3366,7 +3366,7 @@ body.asking .readbar .rsearch { min-width: 0; flex: 0 1 200px; }
    needs attention (the files disagree) is set apart by its outline, not by colour alone. */
 .evstate { display: inline-flex; align-items: center; gap: 5px; margin-bottom: 6px; padding: 1px 8px 1px 6px; border-radius: 999px; background: var(--hover); font-size: 11px; font-weight: 600; letter-spacing: .01em; color: var(--text); }
 .evstate svg, .evchecks svg { width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.evstate.ev-inferred, .evstate.ev-none { background: none; border: 1px solid var(--line-strong); color: var(--muted); }
+.evstate.ev-inferred, .evstate.ev-closest, .evstate.ev-none { background: none; border: 1px solid var(--line-strong); color: var(--muted); }
 .evstate.ev-contradictory { background: none; border: 1.5px solid var(--text); }
 .evchecks { list-style: none; margin: 8px 0 0; padding: 8px 0 0; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
 .evchecks li { display: flex; align-items: center; gap: 6px; } .evchecks li.warn { color: var(--text); font-weight: 500; }
