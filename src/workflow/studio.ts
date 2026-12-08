@@ -4,12 +4,21 @@ import { PDFDocument } from 'pdf-lib';
 import { controller, renderer, state, refresh } from '../app/state';
 import { esc, toast, download, readFiles } from '../app/dom';
 import { askForm, ask } from '../app/form';
-import { STEPS, sessionPasswords, stepWhy, said, mergeName, type Workflow } from './steps';
+import { STEPS, sessionPasswords, stepWhy, said, mergeName, type Workflow, type WorkStep } from './steps';
 import { t, tn, currentLang } from '../i18n/i18n';
 
 import { load, save } from './store';
 import type { DryRun } from '../bricks/dryrun';
 export { loadFlows } from './store';
+
+/** A flow made in the chat (Ask PDFBrick), opened here with its files: shown with its dry run, and run at once when
+ *  Run was pressed there. One way to run a flow, so results, the run log and what the agent learns are the same. */
+let handed: { name: string; steps: WorkStep[]; asked: string; files: { name: string; bytes: Uint8Array }[]; run: boolean } | null = null;
+export function openStudioWith(o: NonNullable<typeof handed>) {
+  handed = o;
+  document.querySelector('.studio')?.remove();
+  openStudio();
+}
 
 export function openStudio() {
   let flows = load(), cur = flows[0]?.id ?? '';
@@ -21,6 +30,7 @@ export function openStudio() {
   const draw = () => {
     const f = get();
     if (!U) { el.innerHTML = `<header>${backCrumb(t('Workflow Studio'))}</header>`; return; }
+    queueMicrotask(() => { if (askEl) el.querySelector('main')?.prepend(askEl); });
     el.innerHTML = `<header>${backCrumb(t('Workflow Studio'))}<span class="hint" title="${esc(t('Stack bricks once, run them on any files. Each brick does its part on the files it understands and passes the rest on. Everything runs on this computer.'))}">${esc(t('Stack bricks once, run them on any files. Each brick does its part on the files it understands and passes the rest on. Everything runs on this computer.'))}</span><div class="spacer"></div><button class="secondary press" data-runlog>${esc(t('Run log'))}</button><button class="secondary press" data-close>${esc(t('Close'))}</button></header>
       <div class="sbody">
         <nav class="flows" aria-label="${esc(t('Workflows'))}">${flows.map(w => `<button data-flow="${w.id}" aria-current="${w.id === cur}">${esc(w.name)}<small>${esc(tn(w.steps.length, '{n} step', '{n} steps'))}</small></button>`).join('')}
@@ -33,7 +43,8 @@ export function openStudio() {
           <div class="addstep"><select data-add aria-label="${esc(t('Add a brick'))}">${U.addOptions(B.latestModules())}</select></div>
           <div class="runbar"><span>${esc(t('Run on'))}</span>
             <button class="secondary press" data-run="open" ${controller.list().length ? '' : 'disabled'}>${esc(tn(controller.list().length, 'The {n} open file', 'The {n} open files'))}</button>
-            <button class="primary press" data-run="pick">${esc(t('Choose files…'))}</button>
+            ${askFiles.length && f.asked ? `<button class="primary press" data-run="asked">${esc(tn(askFiles.length, 'The file you gave', 'The {n} files you gave'))}</button>` : ''}
+            <button class="${askFiles.length && f.asked ? 'secondary' : 'primary'} press" data-run="pick">${esc(t('Choose files…'))}</button>
             <button class="secondary press" data-run="folder" ${'__TAURI_INTERNALS__' in window ? '' : 'disabled'} title="${esc(t('Take every file in a folder; originals move to Done or Review'))}">${esc(t('A folder…'))}</button>
             <button class="secondary press" data-dry title="${esc(t('See what each brick would do, without moving or writing anything'))}">${esc(t('Dry run…'))}</button>
             <button class="secondary press" data-stop hidden>${esc(t('Stop'))}</button>
@@ -48,7 +59,37 @@ export function openStudio() {
   let lastRun: { files: { name: string; bytes: Uint8Array }[] } | { inDir: string; outDir: string } | null = null;
   const stop = { now: false };
   const panel = (html: string) => { const h = el.querySelector('.bpanelhost'); if (h) h.innerHTML = html; };
-  void Promise.all([import('./bricks-ui'), import('../bricks/studio-flow')]).then(([u, b]) => { U = u; B = { ...b, latestFor: (n: string) => b.latestModules().find(m => m.name === n) }; draw(); });
+  // the ask bar: kept as one element across redraws, so what is being typed is never lost
+  let askEl: HTMLElement | null = null, askFiles: { name: string; bytes: Uint8Array }[] = [];
+  const dryOn = async (f: Workflow, inputs: { name: string; bytes: Uint8Array }[]) => {
+    const [{ dryRun }, { appProbe }, { itemFromFile }] = await Promise.all([import('../bricks/dryrun'), import('../bricks/probe'), import('../bricks/builders')]);
+    try { lastDry = await dryRun(B.studioFlow(f), inputs.map((x, i) => itemFromFile(x.name, x.bytes.length, async () => x.bytes, `d${i}`, x.bytes.subarray(0, 8))), appProbe, B.moduleSource); panel(U.dryPanel(lastDry)); }
+    catch (e) { toast((e as Error).message, 'bad'); }
+  };
+  void Promise.all([import('./bricks-ui'), import('../bricks/studio-flow'), import('../agent/ask-ui')]).then(([u, b, a]) => {
+    U = u; B = { ...b, latestFor: (n: string) => b.latestModules().find(m => m.name === n) };
+    askEl = a.askBar({
+      pick,
+      last: () => { const f = get(); return f?.asked ? f.steps : undefined; },
+      adopt: o => {
+        const f = get();
+        if (o.followUp && f?.asked) { f.steps = o.steps; f.asked = `${f.asked}; ${o.asked}`; f.proposed = structuredClone(o.steps); }
+        else { const w: Workflow = { id: crypto.randomUUID(), name: o.name, steps: o.steps, asked: o.asked, proposed: structuredClone(o.steps) }; flows.push(w); cur = w.id; }
+        if (o.files.length) askFiles = o.files;
+        save(flows); lastDry = null; draw();
+        const now = get();
+        if (now && askFiles.length) void dryOn(now, askFiles);
+      },
+    });
+    draw();
+    if (handed) {
+      const h = handed; handed = null;
+      const w: Workflow = { id: crypto.randomUUID(), name: h.name, steps: h.steps, asked: h.asked, proposed: structuredClone(h.steps) };
+      flows.push(w); cur = w.id; askFiles = h.files; save(flows); lastDry = null; draw();
+      if (h.run) queueMicrotask(() => el.querySelector<HTMLButtonElement>('[data-run="asked"]')?.click());
+      else if (askFiles.length) void dryOn(w, askFiles);
+    }
+  });
   /* drag a brick to a new place (the arrows do the same from the keyboard) */
   let dragFrom = -1;
   el.addEventListener('dragstart', e => { const li = (e.target as HTMLElement).closest<HTMLElement>('li[data-i]'); if (li) { dragFrom = Number(li.dataset.i); e.dataTransfer?.setData('text/plain', String(dragFrom)); li.classList.add('dragging'); } });
@@ -133,9 +174,7 @@ export function openStudio() {
       if (!f.steps.length) { toast(t('Add a brick first.')); return; }
       const inputs = await pick();
       if (!inputs.length) return;
-      const [{ dryRun }, { appProbe }, { itemFromFile }] = await Promise.all([import('../bricks/dryrun'), import('../bricks/probe'), import('../bricks/builders')]);
-      try { lastDry = await dryRun(B.studioFlow(f), inputs.map((x, i) => itemFromFile(x.name, x.bytes.length, async () => x.bytes, `d${i}`, x.bytes.subarray(0, 8))), appProbe, B.moduleSource); panel(U.dryPanel(lastDry)); }
-      catch (e) { toast((e as Error).message, 'bad'); }
+      await dryOn(f, inputs);
       return;
     }
     if (ds.tray !== undefined) { const W = await import('./watch'); await W.setTray(!W.trayOn()); toast(W.trayOn() ? t('Watched folders keep running when the window is closed (PDFBrick icon in the tray).') : t('Watching stops when the window closes.')); draw(); return; }
@@ -178,11 +217,13 @@ export function openStudio() {
       const busy = (on: boolean) => { el.querySelectorAll<HTMLButtonElement>('[data-run],[data-dry]').forEach(x => (x.disabled = on || (x.dataset.run === 'open' && !controller.list().length) || (x.dataset.run === 'folder' && !('__TAURI_INTERNALS__' in window)))); const sb = el.querySelector<HTMLButtonElement>('[data-stop]'); if (sb) { sb.hidden = !on; sb.disabled = false; } };
       stop.now = false;
       if (ds.run === 'folder') { busy(true); try { lastRun = await runOnFolder(f, log, panel, stop, lastDry?.hashes); } finally { busy(false); } return; }
-      const inputs = ds.run === 'open' ? controller.list().map(d => ({ name: d.name, bytes: controller.current(d.id).bytes })) : await pick();
+      const inputs = ds.run === 'open' ? controller.list().map(d => ({ name: d.name, bytes: controller.current(d.id).bytes })) : ds.run === 'asked' ? askFiles : await pick();
       if (!inputs.length) return;
       const openRes = (el.querySelector('[data-openres]') as HTMLInputElement).checked;
       busy(true);
       try { lastRun = { files: await runFlow(f, inputs, log, openRes, panel, stop, lastDry?.hashes) }; } finally { busy(false); }
+      // what the person changed in the agent's flow before running it teaches the agent (kept on this computer)
+      if (f.asked && f.proposed) void import('../agent/agent').then(a => a.learn(f.asked!.split('; ').at(-1)!, f.proposed!, f.steps));
     }
   });
 }

@@ -9802,7 +9802,6 @@
   },
   "A first draft from the findings, cited, with the reference list": "مسودة أولى من النتائج، موثّقة، مع قائمة المراجع",
   "Add the reference list": "أضف قائمة المراجع",
-  "Beside Read: what fits what you are doing (OCR for a scan, citing in a draft, a test that fails). It opens only when you click it or press Ctrl+.; a dot says something is waiting.": "بجانب القراءة: ما يناسب ما تفعله (OCR لمستند ممسوح، استشهاد في مسودة، اختبار يفشل). لا يُفتح إلا عند النقر عليه أو الضغط على Ctrl+.‏؛ وتدل نقطة على أن شيئًا ينتظرك.",
   "Changes with what you're doing": "تتغيّر مع ما تفعله",
   "Check the details of {n} source|Check the details of {n} sources": {
     "zero": "لا مصادر للتحقّق ({n})",
@@ -9820,9 +9819,6 @@
   "Nothing to suggest here yet. Open a file or select something.": "لا شيء لاقتراحه هنا بعد. افتح ملفًا أو حدّد شيئًا.",
   "Read from the page, so worth a look": "قُرئت من الصفحة، فتستحق نظرة",
   "Suggestions": "اقتراحات",
-  "Suggestions button": "زر الاقتراحات",
-  "Suggestions for what you are doing ({key})": "اقتراحات لما تفعله ({key})",
-  "Suggestions: something is waiting for you": "اقتراحات: شيء ما ينتظرك",
   "The checks this file keeps, before it is sent": "الفحوص التي يحتفظ بها هذا الملف، قبل إرساله",
   "The works cited, at the end, in the citation style": "الأعمال المُستشهد بها، في النهاية، بنمط الاستشهاد",
   "Waiting for you": "ينتظرك",
@@ -11151,5 +11147,29 @@
   "The first {m} of {n} groups shown.": "تُعرض أول {m} من {n} مجموعة.",
   "The first {m} of {n} values shown.": "تُعرض أول {m} من {n} قيمة.",
   "No value above zero, so there are no slices to draw.": "لا توجد قيمة أكبر من صفر، فلا شرائح لرسمها.",
-  "{name} has no table to draw: it needs a row of names and a row under it.": "لا يحتوي {name} على جدول لرسمه: يلزم صف للأسماء وصف تحته."
+  "{name} has no table to draw: it needs a row of names and a row under it.": "لا يحتوي {name} على جدول لرسمه: يلزم صف للأسماء وصف تحته.",
+  "Ask PDFBrick": "اسأل PDFBrick",
+  "Files…": "ملفات…",
+  "Like a flow you ran before": "مثل سير عمل شغّلته من قبل",
+  "Make the flow": "اصنع السير",
+  "Read as: {words}": "قُرئ هكذا: {words}",
+  "Read by PDFBrick on this computer": "قرأه PDFBrick على هذا الكمبيوتر",
+  "Say what should happen to your files…": "قل ماذا يحدث لملفاتك…",
+  "Tab takes the grey hint": "Tab يقبل التلميح الرمادي",
+  "The file you gave|The {n} files you gave": {
+    "zero": "الملفات الـ {n} التي أعطيتها",
+    "one": "الملف الذي أعطيته",
+    "two": "الملفات الـ {n} التي أعطيتها",
+    "few": "الملفات الـ {n} التي أعطيتها",
+    "many": "الملفات الـ {n} التي أعطيتها",
+    "other": "الملفات الـ {n} التي أعطيتها"
+  },
+  "What should happen to your files": "ماذا يحدث لملفاتك",
+  "Written by the model on this PC, checked brick by brick": "كتبه النموذج على هذا الجهاز، وفُحص لبنةً لبنة",
+  "Ask about your files, or say what to do": "اسأل عن ملفاتك أو قل ما يجب فعله",
+  "Ask about your files, or say what to do with them. Answers say which file and page they came from.": "اسأل عن ملفاتك أو قل ماذا تفعل بها. كل إجابة تذكر الملف والصفحة.",
+  "Ask PDFBrick, on every screen: questions about your files, summaries of the open file, and suggestions for what you are doing. It opens only when you click it or press Ctrl+.; a dot says something is waiting.": "Ask PDFBrick, on every screen: questions about your files, summaries of the open file, and suggestions for what you are doing. It opens only when you click it or press Ctrl+.; a dot says something is waiting.",
+  "Ask PDFBrick: questions, summaries and suggestions for what you are doing ({key})": "Ask PDFBrick: questions, summaries and suggestions for what you are doing ({key})",
+  "Ask PDFBrick: something is waiting for you": "Ask PDFBrick: something is waiting for you",
+  "Ask button": "Ask button"
 }

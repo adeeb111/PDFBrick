@@ -101,6 +101,8 @@ jobs:
           python -m pip install --disable-pip-version-check --quiet pillow==12.3.0
           $v = node -p "require('./src-tauri/tauri.conf.json').version"
           python src-tauri/windows/make_card.py src-tauri/windows/card $v
+      # Ask PDFBrick's meaning model and Linux pack, inside the installer as in the release
+      - run: npm run bundle:fetch
       # the installer around the signed app, without building it again: WebView2's offline installer inside, so
       # setup never downloads anything (a Microsoft Store rule)
       - name: Bundle with WebView2 inside

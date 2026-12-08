@@ -20,7 +20,7 @@ describe('AI client', () => {
   it('Anthropic: the usual model, the text as it is, its answer back', async () => {
     reply = JSON.stringify({ content: [{ type: 'text', text: 'Hi' }] });
     expect(await C.complete('sys', 'hello', { ...base, aiMode: 'connected' } as never)).toBe('Hi');
-    expect(calls).toEqual([{ cmd: 'ai_ask', provider: 'anthropic', address: '', model: 'claude-sonnet-5-5', system: 'sys', text: 'hello' }]);
+    expect(calls).toEqual([{ cmd: 'ai_ask', provider: 'anthropic', address: '', model: 'claude-sonnet-5-5', system: 'sys', text: 'hello', schema: null }]);
   });
   it('says when the model stopped at its length limit', async () => {
     let cut = 0;

@@ -8320,7 +8320,6 @@
   },
   "A first draft from the findings, cited, with the reference list": "Un premier brouillon à partir des constats, cité, avec la liste des références",
   "Add the reference list": "Ajouter la liste des références",
-  "Beside Read: what fits what you are doing (OCR for a scan, citing in a draft, a test that fails). It opens only when you click it or press Ctrl+.; a dot says something is waiting.": "À côté de Lire : ce qui convient à ce que tu fais (OCR pour un scan, citer dans un brouillon, un test qui échoue). Il ne s'ouvre que si tu cliques dessus ou appuies sur Ctrl+. ; un point signale que quelque chose t'attend.",
   "Changes with what you're doing": "Change selon ce que tu fais",
   "Check the details of {n} source|Check the details of {n} sources": {
     "one": "Vérifier les détails de {n} source",
@@ -8335,9 +8334,6 @@
   "Nothing to suggest here yet. Open a file or select something.": "Rien à suggérer ici pour l'instant. Ouvre un fichier ou sélectionne quelque chose.",
   "Read from the page, so worth a look": "Lus sur la page, donc à vérifier",
   "Suggestions": "Suggestions",
-  "Suggestions button": "Bouton Suggestions",
-  "Suggestions for what you are doing ({key})": "Suggestions pour ce que tu fais ({key})",
-  "Suggestions: something is waiting for you": "Suggestions : quelque chose t'attend",
   "The checks this file keeps, before it is sent": "Les contrôles que garde ce fichier, avant de l'envoyer",
   "The works cited, at the end, in the citation style": "Les œuvres citées, à la fin, dans le style de citation",
   "Waiting for you": "T'attend",
@@ -9486,5 +9482,26 @@
   "The first {m} of {n} groups shown.": "Les {m} premiers groupes sur {n} sont affichés.",
   "The first {m} of {n} values shown.": "Les {m} premières valeurs sur {n} sont affichées.",
   "No value above zero, so there are no slices to draw.": "Aucune valeur au-dessus de zéro, donc aucune part à dessiner.",
-  "{name} has no table to draw: it needs a row of names and a row under it.": "{name} n’a pas de tableau à dessiner : il faut une ligne de noms et une ligne en dessous."
+  "{name} has no table to draw: it needs a row of names and a row under it.": "{name} n’a pas de tableau à dessiner : il faut une ligne de noms et une ligne en dessous.",
+  "Ask PDFBrick": "Demander à PDFBrick",
+  "Files…": "Fichiers…",
+  "Like a flow you ran before": "Comme un flux déjà lancé",
+  "Make the flow": "Créer le flux",
+  "Read as: {words}": "Lu comme : {words}",
+  "Read by PDFBrick on this computer": "Lu par PDFBrick sur cet ordinateur",
+  "Say what should happen to your files…": "Dites ce qu'il faut faire de vos fichiers…",
+  "Tab takes the grey hint": "Tab accepte l'indice gris",
+  "The file you gave|The {n} files you gave": {
+    "one": "Le fichier donné",
+    "many": "Les {n} fichiers donnés",
+    "other": "Les {n} fichiers donnés"
+  },
+  "What should happen to your files": "Ce qu'il faut faire de vos fichiers",
+  "Written by the model on this PC, checked brick by brick": "Écrit par le modèle sur ce PC, vérifié brique par brique",
+  "Ask about your files, or say what to do": "Questions sur vos fichiers, ou dites quoi faire",
+  "Ask about your files, or say what to do with them. Answers say which file and page they came from.": "Posez des questions sur vos fichiers ou dites quoi en faire. Chaque réponse indique son fichier et sa page.",
+  "Ask PDFBrick, on every screen: questions about your files, summaries of the open file, and suggestions for what you are doing. It opens only when you click it or press Ctrl+.; a dot says something is waiting.": "Ask PDFBrick, on every screen: questions about your files, summaries of the open file, and suggestions for what you are doing. It opens only when you click it or press Ctrl+.; a dot says something is waiting.",
+  "Ask PDFBrick: questions, summaries and suggestions for what you are doing ({key})": "Ask PDFBrick: questions, summaries and suggestions for what you are doing ({key})",
+  "Ask PDFBrick: something is waiting for you": "Ask PDFBrick: something is waiting for you",
+  "Ask button": "Ask button"
 }

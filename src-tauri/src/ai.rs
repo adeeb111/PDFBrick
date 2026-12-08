@@ -79,6 +79,18 @@ fn question(name: &str, base: &url::Url, model: &str, system: &str, text: &str) 
     })
 }
 
+/// The answer held to a shape (a JSON schema), for a model with the OpenAI API (Ollama, llama-server, LM Studio and
+/// OpenAI itself turn it into a grammar the model cannot step outside): the agent's flows can then only name real
+/// bricks and settings. The others answer freely and the page checks the answer as before.
+fn shaped(provider: &str, body: &mut Value, schema: Option<Value>) -> Result<(), String> {
+    let Some(schema) = schema else { return Ok(()) };
+    if schema.to_string().len() > 200_000 { return Err("The answer's shape is too large.".into()); }
+    if !matches!(provider, "anthropic" | "gemini") {
+        body["response_format"] = json!({ "type": "json_schema", "json_schema": { "name": "answer", "strict": false, "schema": schema } });
+    }
+    Ok(())
+}
+
 /// Whether this system has a keychain PDFBrick keeps keys in (Windows Credential Manager, macOS Keychain).
 const KEYCHAIN: bool = cfg!(any(windows, target_os = "macos"));
 
@@ -254,11 +266,12 @@ fn typed(provider: &str) -> bool { matches!(provider, "local" | "custom") }
 
 /// One instruction and one text to the chosen model; its whole reply, or None when the person chose not to send it.
 #[tauri::command]
-pub async fn ai_ask(app: tauri::AppHandle, provider: String, address: String, model: String, system: String, text: String) -> Result<Option<String>, String> {
+pub async fn ai_ask(app: tauri::AppHandle, provider: String, address: String, model: String, system: String, text: String, schema: Option<Value>) -> Result<Option<String>, String> {
     let Some(base) = base(&provider, &address) else { return Err(no_address(&provider)) };
     if system.len() + text.len() > MAX_BODY { return Err("The text is too long to send.".into()); }
     if model.is_empty() || model.len() > 200 || model.chars().any(char::is_control) { return Err("That is not a model's name.".into()); }
-    let (target, body) = question(&provider, &base, &model, &system, &text).ok_or_else(|| no_address(&provider))?;
+    let (target, mut body) = question(&provider, &base, &model, &system, &text).ok_or_else(|| no_address(&provider))?;
+    shaped(&provider, &mut body, schema)?;
     tauri::async_runtime::spawn_blocking(move || {
         if typed(&provider) && !approved(&app, &provider, &base) { return Err(NOT_ALLOWED.to_string()); }
         /* a model on this PC: the text stays on it. Everything else is seen first, each time */
@@ -337,6 +350,12 @@ mod tests {
         let (u, b) = ask("local", "http://localhost:11434/v1/", "llama3.1:8b");
         assert_eq!(u, "http://localhost:11434/v1/chat/completions");
         assert_eq!(b["messages"][1]["content"], "hello");
+        let mut shaped_body = b.clone();
+        shaped("local", &mut shaped_body, Some(json!({ "type": "object" }))).unwrap();
+        assert_eq!(shaped_body["response_format"]["json_schema"]["schema"], json!({ "type": "object" }));
+        let mut free = json!({});
+        shaped("anthropic", &mut free, Some(json!({ "type": "object" }))).unwrap();
+        assert!(free.get("response_format").is_none());
     }
     #[test]
     fn what_stays_on_this_pc() {

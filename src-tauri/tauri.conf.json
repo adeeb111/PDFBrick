@@ -41,7 +41,9 @@
       "icons/files/csv.ico": "filetypes/csv.ico",
       "icons/files/md.ico": "filetypes/md.ico",
       "icons/files/db.ico": "filetypes/db.ico",
-      "icons/files/brick.ico": "filetypes/brick.ico"
+      "icons/files/brick.ico": "filetypes/brick.ico",
+      "resources/meaning/": "meaning/",
+      "resources/packs/": "packs/"
     },
     "icon": [
       "icons/32x32.png",

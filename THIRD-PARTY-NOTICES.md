@@ -118,6 +118,30 @@ PDFBrick ships the packages below (production dependencies, exact versions, from
 | Natural Earth map shapes (countries; provinces and states of Canada, the United States, India, China; divisions of Bangladesh), simplified by `scripts/geo.py` | `src/viz/geo-*.json` | Public domain (naturalearthdata.com) |
 | Tesseract OCR engine (tesseract.js-core) and the trained data for the 21 OCR languages (tessdata best_int) | `public/ocr/` | Apache-2.0 |
 
+## Ideas and code adapted from other projects
+
+| What | Where | From | Licence |
+| --- | --- | --- | --- |
+| Holding a local model's answer to a shape so it can only name real tools (here: bricks and their settings); resolving a loosely written tool name only when it can be no other; lessons that gain and lose votes | `src/agent/agent.ts`, `src-tauri/src/ai.rs` (`shaped`) | atomic-agent, Copyright (c) 2026 Atomic Bot, https://github.com/AtomicBot-ai/atomic-agent | MIT |
+| Meaning search: a sentence's meaning as the average of its word pieces' numbers, read from a safetensors table; WordPiece cutting as the model's tokenizer describes | `src/agent/meaning.ts` | Model2Vec, Copyright (c) 2024 Thomas van Dongen and Stéphan Tulkens (MinishLab), https://github.com/MinishLab/model2vec | MIT |
+| Telling what a message is by its nearest example sentence | `src/agent/meaning.ts` (`nearestIntent`) | semantic-router, Copyright (c) Aurelio AI, https://github.com/aurelio-labs/semantic-router | MIT |
+| Times said in plain words ("last month", "in March") | `src/agent/when.ts` | dateparser, Copyright (c) Scrapinghub, https://github.com/scrapinghub/dateparser (idea only, no code) | BSD-3-Clause |
+
+MIT licence (atomic-agent, Model2Vec, semantic-router; each with its own copyright line above): Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+## Meaning model shipped in the installer
+
+`meaning/tokenizer.json` and `meaning/model.safetensors`: Model2Vec potion-base-8M, Copyright (c) MinishLab,
+https://huggingface.co/minishlab/potion-base-8M, MIT licence (text above). Distilled from BAAI's bge-base-en-v1.5
+(MIT). Used unchanged.
+
+## Linux commands pack shipped in the installer
+
+`packs/linux.json`: the English pages for common and Linux commands from tldr-pages, https://github.com/tldr-pages/tldr,
+by the tldr-pages contributors, licensed under Creative Commons Attribution 4.0 International (CC BY 4.0,
+https://creativecommons.org/licenses/by/4.0/). Changed: each page is turned into JSON (name, description, examples),
+and the {{placeholders}} and [b]racketed letters are written plainly.
+
 ## Rust crates in the desktop shell
 
 tauri (Apache-2.0 OR MIT), serde (MIT OR Apache-2.0), ttf-parser (MIT OR Apache-2.0), and their dependencies. `cargo tree` lists them.

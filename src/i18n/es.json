@@ -8320,7 +8320,6 @@
   },
   "A first draft from the findings, cited, with the reference list": "Un primer borrador a partir de los hallazgos, citado, con la lista de referencias",
   "Add the reference list": "Añadir la lista de referencias",
-  "Beside Read: what fits what you are doing (OCR for a scan, citing in a draft, a test that fails). It opens only when you click it or press Ctrl+.; a dot says something is waiting.": "Junto a Leer: lo que encaja con lo que haces (OCR para un escaneo, citar en un borrador, una prueba que falla). Solo se abre al hacer clic o pulsar Ctrl+.; un punto indica que algo te espera.",
   "Changes with what you're doing": "Cambia según lo que hagas",
   "Check the details of {n} source|Check the details of {n} sources": {
     "one": "Comprobar los datos de {n} fuente",
@@ -8335,9 +8334,6 @@
   "Nothing to suggest here yet. Open a file or select something.": "Aún no hay nada que sugerir aquí. Abre un archivo o selecciona algo.",
   "Read from the page, so worth a look": "Leídos de la página, así que conviene revisarlos",
   "Suggestions": "Sugerencias",
-  "Suggestions button": "Botón Sugerencias",
-  "Suggestions for what you are doing ({key})": "Sugerencias para lo que haces ({key})",
-  "Suggestions: something is waiting for you": "Sugerencias: algo te espera",
   "The checks this file keeps, before it is sent": "Las comprobaciones que guarda este archivo, antes de enviarlo",
   "The works cited, at the end, in the citation style": "Las obras citadas, al final, en el estilo de cita",
   "Waiting for you": "Te espera",
@@ -9486,5 +9482,26 @@
   "The first {m} of {n} groups shown.": "Se muestran los primeros {m} de {n} grupos.",
   "The first {m} of {n} values shown.": "Se muestran los primeros {m} de {n} valores.",
   "No value above zero, so there are no slices to draw.": "Ningún valor es mayor que cero, así que no hay porciones que dibujar.",
-  "{name} has no table to draw: it needs a row of names and a row under it.": "{name} no tiene ninguna tabla que dibujar: hace falta una fila de nombres y otra debajo."
+  "{name} has no table to draw: it needs a row of names and a row under it.": "{name} no tiene ninguna tabla que dibujar: hace falta una fila de nombres y otra debajo.",
+  "Ask PDFBrick": "Pedir a PDFBrick",
+  "Files…": "Archivos…",
+  "Like a flow you ran before": "Como un flujo que ya ejecutaste",
+  "Make the flow": "Crear el flujo",
+  "Read as: {words}": "Leído como: {words}",
+  "Read by PDFBrick on this computer": "Leído por PDFBrick en este equipo",
+  "Say what should happen to your files…": "Di qué hacer con tus archivos…",
+  "Tab takes the grey hint": "Tab acepta la pista gris",
+  "The file you gave|The {n} files you gave": {
+    "one": "El archivo que diste",
+    "many": "Los {n} archivos que diste",
+    "other": "Los {n} archivos que diste"
+  },
+  "What should happen to your files": "Qué hacer con tus archivos",
+  "Written by the model on this PC, checked brick by brick": "Escrito por el modelo de este equipo, comprobado bloque a bloque",
+  "Ask about your files, or say what to do": "Pregunta por tus archivos o di qué hacer",
+  "Ask about your files, or say what to do with them. Answers say which file and page they came from.": "Pregunta por tus archivos o di qué hacer con ellos. Cada respuesta dice de qué archivo y página viene.",
+  "Ask PDFBrick, on every screen: questions about your files, summaries of the open file, and suggestions for what you are doing. It opens only when you click it or press Ctrl+.; a dot says something is waiting.": "Ask PDFBrick, on every screen: questions about your files, summaries of the open file, and suggestions for what you are doing. It opens only when you click it or press Ctrl+.; a dot says something is waiting.",
+  "Ask PDFBrick: questions, summaries and suggestions for what you are doing ({key})": "Ask PDFBrick: questions, summaries and suggestions for what you are doing ({key})",
+  "Ask PDFBrick: something is waiting for you": "Ask PDFBrick: something is waiting for you",
+  "Ask button": "Ask button"
 }

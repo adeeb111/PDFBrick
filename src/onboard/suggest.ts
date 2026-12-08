@@ -74,18 +74,19 @@ export async function openSuggestions(anchor: HTMLElement, given?: Suggestion[],
  *  quick); nothing is drawn while the list is off. */
 let checking = 0;
 export async function updateDot(btn: HTMLElement) {
-  const off = state.prefs.suggestions === 'off', show = !off && (!!state.activeDoc || state.workspace === 'research');
+  /* the Ask button (Ask PDFBrick) is on every screen; the dot still says something is waiting */
+  const show = state.prefs.suggestions !== 'off';
   btn.hidden = !show;
   if (!show) return;
   const n = ++checking, waiting = (await collect({ ...moment(), selection: null, dot: true })).filter(s => s.group === 'waiting').length;
   if (n !== checking) return;
   btn.classList.toggle('has', waiting > 0);
-  btn.setAttribute('aria-label', waiting ? t('Suggestions: something is waiting for you') : t('Suggestions'));
+  btn.setAttribute('aria-label', waiting ? t('Ask PDFBrick: something is waiting for you') : t('Ask PDFBrick'));
 }
 
-/* Ctrl+. (Cmd+. on a Mac) opens the list from anywhere */
+/* Ctrl+. (Cmd+. on a Mac) opens Ask PDFBrick from anywhere, with these suggestions in it */
 if (typeof document !== 'undefined') document.addEventListener('keydown', e => {
   if (e.key !== '.' || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
-  const b = document.querySelector<HTMLElement>('.suggestbtn:not([hidden])'); if (!b) return;
-  e.preventDefault(); void openSuggestions(b, undefined, true);
+  if (state.prefs.suggestions === 'off') return;
+  e.preventDefault(); void import('../agent/chat-ui').then(m => m.toggleChat({ keyboard: true }));
 });

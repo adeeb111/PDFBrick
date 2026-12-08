@@ -28,6 +28,7 @@ export const TILES: { id: string; label: string; hint: string; icon: string }[] 
   { id: 'vnotes', label: 'Visual notes', hint: 'Cheat sheets and explainers that look hand-written on notebook paper: pictures for posts, a PDF or slides', icon: svg('<path d="M6 3h11a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6z"/><path d="M6 3v18M3 7h3M3 12h3M3 17h3"/><path d="m10 13 1.5 1.5L15 11"/>') },
   { id: 'data', label: 'Data', hint: 'Tables of records you can link, sort, filter and total without SQL, with their charts and dashboards; gather values from many files into one table. Opens SQLite files.', icon: svg('<ellipse cx="12" cy="5.5" rx="7.5" ry="2.8"/><path d="M4.5 5.5v13c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8v-13M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8"/>') },
   { id: 'inspect', label: 'Inspect', hint: 'See what a PDF hides: scripts, hidden text, signatures', icon: svg('<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5M9 11h4"/>') },
+  { id: 'ask', label: 'Ask', hint: 'Ask about your files, or say what to do with them. Answers say which file and page they came from.', icon: svg('<path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-4 3v-3H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/><path d="M8 10h8M8 13h5"/>') },
 ];
 
 export async function runTile(id: string) {
@@ -45,6 +46,7 @@ export async function runTile(id: string) {
   if (id === 'draw') return (await import('../workspaces/draw')).newBlankDrawing();
   if (id === 'story') return (await import('../story/editor')).openStory();
   if (id === 'scan') return (await import('../phone/scan')).openScanStudio();
+  if (id === 'ask') return (await import('../agent/chat-ui')).openChat();
   if (id === 'flow') return (await import('../workflow/studio')).openStudio();
   if (id === 'web') { const B = await import('../apps/builder'), k = await B.pickWebKind(); if (k === 'app') return void B.openAppBuilder(); if (k === 'page') return (await import('../web/studio')).openStudio(); return; }
   if (id === 'collect') return (await import('../workspaces/inspect')).showCollect();

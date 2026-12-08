@@ -1,0 +1,65 @@
+// The Memory window of Ask PDFBrick: everything it keeps, each part with a bar against its budget, every entry
+// shown in full and removable, each part clearable. Nothing here leaves this computer.
+import { esc } from '../app/dom';
+import { en, enN } from './en';
+import { usage, clearPart, glossary, unteach, teach, pins, unpin, RAM_BUDGET, learningOn, setLearning, used, unuse, type Part } from './memory';
+import { memory, lessons, forget, unlearn } from './agent';
+import { labelOf } from './understand';
+
+const NAME: Record<Part, () => string> = { used: () => en('Answers you opened'), glossary: () => en('Your words'), pins: () => en('Pinned answers'), flows: () => en('Flows it learned'), lessons: () => en('Words it learned'), thread: () => en('Chat') };
+const kb = (n: number) => n < 1024 * 1024 ? `${n ? Math.max(1, Math.round(n / 1024)) : 0} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`;
+const bar = (used: number, budget: number) => { const p = Math.min(100, Math.round((used / budget) * 100)); return `<span class="membar" role="img" aria-label="${esc(en('{p}% of its budget', { p }))}"><i style="width:${p}%"></i></span><small>${esc(kb(used))} / ${esc(kb(budget))}</small>`; };
+
+export function openMemory(changed: () => void) {
+  document.querySelector('.memdlg')?.closest('.dialog-wrap')?.remove();
+  const wrap = document.createElement('div');
+  wrap.className = 'dialog-wrap';
+  document.body.append(wrap);
+  const draw = async () => {
+    const u = usage(), by = (p: Part) => u.find(x => x.part === p)!;
+    const { ramUsed } = await import('./find'), ram = ramUsed();
+    const head = (p: Part) => `<div class="memhead"><b>${esc(NAME[p]())}</b>${bar(by(p).used, by(p).budget)}<button class="secondary press" data-clearpart="${p}" ${by(p).count ? '' : 'disabled'}>${esc(en('Clear'))}</button></div>`;
+    wrap.innerHTML = `<div class="dialog memdlg" role="dialog" aria-modal="true" aria-label="${esc(en('Memory'))}"><h2>${esc(en('Memory'))}</h2>
+      <p class="hint">${esc(en('Kept on this computer only. Each part has a budget; the oldest entries go first when one is full. Your words and pinned answers are only removed by you.'))}</p>
+      <label class="memlearn"><input type="checkbox" role="switch" data-learning ${learningOn() ? 'checked' : ''}><span><b>${esc(en('Learn from what you do'))}</b><small>${esc(en('Remembers the flows you run, the words you use, and which files answered your questions, so it matches better next time.'))}</small></span></label>
+      <section>${head('used')}
+        <ul class="memlist">${used().slice().reverse().map(u => `<li><span><b>${esc(u.q)}</b><br><small>${esc(u.name)}${u.page ? ` · ${esc(en('page {n}', { n: u.page }))}` : ''} · ${esc(enN(u.times, 'opened {n} time', 'opened {n} times'))}</small></span><button class="iconbtn press" data-unuse="${u.at}" aria-label="${esc(en('Forget'))}">✕</button></li>`).join('') || `<li class="hint">${esc(en('When you open the file an answer came from, it is remembered here.'))}</li>`}</ul></section>
+      <section>${head('glossary')}
+        <ul class="memlist">${glossary().map(g => `<li><span><b>${esc(g.term)}</b> → ${esc(g.means)}</span><button class="iconbtn press" data-unteach="${esc(g.term)}" aria-label="${esc(en('Remove'))}">✕</button></li>`).join('') || `<li class="hint">${esc(en('Say "PO means purchase order" in the chat, or add one here.'))}</li>`}</ul>
+        <form class="memadd"><input data-term placeholder="${esc(en('Word'))}" aria-label="${esc(en('Word'))}"><input data-means placeholder="${esc(en('Means'))}" aria-label="${esc(en('Means'))}"><button class="secondary press">${esc(en('Add'))}</button></form></section>
+      <section>${head('pins')}
+        <ul class="memlist">${pins().map(p => `<li><span><b>${esc(p.q)}</b><br>${esc(p.text.slice(0, 200))}<br><small>${esc(p.cites.map(c => c.name).join(', '))}</small></span><button class="iconbtn press" data-unpin="${p.at}" aria-label="${esc(en('Unpin'))}">✕</button></li>`).join('') || `<li class="hint">${esc(en('Pin an answer with its pin button to keep it here.'))}</li>`}</ul></section>
+      <section>${head('flows')}
+        <ul class="memlist">${memory().map(m => `<li><span><b>${esc(m.asked)}</b><br><small>${esc(m.steps.map(s => en(labelOf(s.step))).join(' → '))} · ${esc(enN(m.times, 'used {n} time', 'used {n} times'))}</small></span><button class="iconbtn press" data-forget="${esc(m.asked)}" aria-label="${esc(en('Forget'))}">✕</button></li>`).join('') || `<li class="hint">${esc(en('Flows you run are remembered here.'))}</li>`}</ul></section>
+      <section>${head('lessons')}
+        <ul class="memlist">${lessons().map(l => `<li><span><b>${esc(l.word)}</b> → ${esc(en(labelOf(l.brick)))} <small>${esc(enN(l.votes, '{n} vote', '{n} votes'))}</small></span><button class="iconbtn press" data-unlearn="${esc(l.word)}" data-brick="${esc(l.brick)}" aria-label="${esc(en('Forget'))}">✕</button></li>`).join('') || `<li class="hint">${esc(en('When you add a brick to a flow it proposed, it learns the word you used.'))}</li>`}</ul></section>
+      <section>${head('thread')}<p class="hint">${esc(enN(by('thread').count, '{n} message', '{n} messages'))}</p></section>
+      <section><div class="memhead"><b>${esc(en('Working memory'))}</b>${bar(ram.pieces + ram.meaning, RAM_BUDGET.pieces + RAM_BUDGET.meaning)}<button class="secondary press" data-freeram>${esc(en('Free now'))}</button></div><p class="hint">${esc(en('Pieces of your files read for search, while PDFBrick is open.'))}</p></section>
+      <div class="row"><span class="grow"></span><button class="secondary press" data-x>${esc(en('Close'))}</button></div></div>`;
+  };
+  void draw();
+  const close = () => { wrap.remove(); removeEventListener('keydown', keys, true); };
+  const keys = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
+  addEventListener('keydown', keys, true);
+  wrap.addEventListener('change', e => { const c = e.target as HTMLInputElement; if (c.matches('[data-learning]')) { setLearning(c.checked); void draw(); } });
+  wrap.addEventListener('submit', e => {
+    e.preventDefault();
+    const term = wrap.querySelector<HTMLInputElement>('[data-term]')!.value, means = wrap.querySelector<HTMLInputElement>('[data-means]')!.value;
+    if (term.trim() && means.trim()) { teach(term, means); void draw(); }
+  });
+  wrap.addEventListener('click', async e => {
+    const el = e.target as HTMLElement;
+    if (el === wrap || el.closest('[data-x]')) { close(); return; }
+    const b = el.closest<HTMLElement>('button'); if (!b) return;
+    const ds = b.dataset;
+    if (ds.clearpart) { clearPart(ds.clearpart as Part); if (ds.clearpart === 'thread') changed(); }
+    else if (ds.unteach) unteach(ds.unteach);
+    else if (ds.unpin) unpin(Number(ds.unpin));
+    else if (ds.unuse) unuse(Number(ds.unuse));
+    else if (ds.forget) forget(ds.forget);
+    else if (ds.unlearn && ds.brick) unlearn(ds.unlearn, ds.brick);
+    else if (ds.freeram !== undefined) (await import('./find')).freeRam();
+    else return;
+    void draw();
+  });
+}
