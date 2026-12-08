@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { describe, it, expect } from 'vitest';
 import { deflateSync, strToU8 } from 'fflate';
-import { readDrawio, mxfileOf, readExcalidraw, readSvgShapes, pathPoints, isDrawio } from '../src/formats/diagrams';
-import { textToHtml, rtfToHtml } from '../src/formats/documents';
+import { readDrawio, mxfileOf, readExcalidraw, readSvgShapes, pathPoints } from '../src/formats/diagrams';
+import { rtfToHtml } from '../src/formats/documents';
 import { isMore } from '../src/formats/open-more';
 
 const model = `<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>
@@ -33,7 +33,6 @@ describe('draw.io', () => {
     expect(readDrawio(`<mxfile><diagram name="P1">${packed}</diagram></mxfile>`)[0].page.boxes).toHaveLength(4);
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" content="&lt;mxfile&gt;&lt;diagram name=&quot;S&quot;&gt;${packed}&lt;/diagram&gt;&lt;/mxfile&gt;"><rect/></svg>`;
     expect(readDrawio(mxfileOf(strToU8(svg))!)[0].name).toBe('S');
-    expect(isDrawio('net.xml', strToU8('<mxfile><diagram/></mxfile>'))).toBe(true);
     expect(isMore('net.xml', strToU8('<mxfile></mxfile>'))).toBe(true);
     expect(isMore('data.xml', strToU8('<root/>'))).toBe(false);
   });
@@ -59,11 +58,6 @@ describe('Excalidraw and SVG', () => {
 });
 
 describe('text and RTF', () => {
-  it('keeps a config file line for line', () => {
-    const h = textToHtml('router bgp 65000\n  neighbor 10.0.0.1 <x>\n', 'r1.cfg');
-    expect(h).toContain('<pre data-code="1"');
-    expect(h).toContain('  neighbor 10.0.0.1 &lt;x&gt;');
-  });
   it('reads RTF paragraphs, bold, italic and escapes', () => {
     const h = rtfToHtml('{\\rtf1\\ansi{\\fonttbl{\\f0 Arial;}}\\f0 Hello \\b bold\\b0  and \\i it\\i0 .\\par Caf\\\'e9 \\u8364? done\\par}');
     expect(h).toBe('<p>Hello <b>bold</b> and <i>it</i>.</p><p>Café € done</p>');

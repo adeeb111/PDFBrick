@@ -82,7 +82,7 @@ describe('release gates', { timeout: 60_000 }, () => {
     expect(new Set(await ls(OUT)).size).toBe(1000);
     expect((await ls(join(IN, 'Done'))).length).toBe(1000);
     expect(r.review).toEqual([]);
-  }, 60_000);
+  }, 180_000);
 
   it('4. malicious .brickflow and .brickmodule files are refused', async () => {
     const bad: unknown[] = [

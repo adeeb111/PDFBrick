@@ -28,8 +28,6 @@ export function people(field: string | undefined): Name[] {
     return { family: f.trim(), given: g.join(',').trim(), org: false };
   });
 }
-/** Back to the field: Smith, Ann; Lee, Bo. */
-export const nameField = (ns: Name[]) => ns.map(n => (n.org ? n.family : `${n.family}, ${n.given}`.replace(/,\s*$/, ''))).join('; ');
 
 /** A name as people write it in running text ("Ann Smith", "van der Berg, Jan" → "Jan van der Berg"), into the
  *  field's own way (Family, Given). Used by the importers that see names the other way round. */
@@ -56,7 +54,7 @@ export function initials(given: string, dots = true): string {
 
 /** A tag for a new reference, as Word makes them (first author's name and the year: Smi20), not one already taken. */
 export function refTag(r: Pick<Ref, 'author' | 'title' | 'year'>, taken: Iterable<string>): string {
-  const used = new Set(taken);
+  const used = taken instanceof Set ? taken as Set<string> : new Set(taken);
   const first = people(r.author)[0]?.family ?? r.title ?? '';
   const base = `${first.normalize('NFKD').replace(/[^\p{L}\p{N}]/gu, '').replace(/[^\w]/g, '').slice(0, 3) || 'Src'}${(r.year ?? '').replace(/\D/g, '').slice(-2)}`;
   let tag = base, k = 1; while (used.has(tag)) { tag = k <= 26 ? `${base}${String.fromCharCode(96 + k)}` : `${base}_${k}`; k++; }
@@ -93,5 +91,9 @@ export function cleanRef(o: unknown): Ref | null {
 /** A DOI in its plain form (10.xxxx/...), from a DOI, a doi: name or a doi.org link; '' if it is not one. */
 export function normDoi(s: string): string {
   const m = s.trim().replace(/^(https?:\/\/)?(dx\.)?doi\.org\//i, '').replace(/^doi:\s*/i, '').match(/^(10\.\d{4,9}\/\S+)$/);
-  return m ? m[1].replace(/[.,;)\]]+$/, '') : '';
+  if (!m) return '';
+  /* (the punctuation of the sentence around it goes; a bracket the DOI opened stays) */
+  let d = m[1];
+  while (/[.,;\]]$/.test(d) || (d.endsWith(')') && d.split(')').length > d.split('(').length)) d = d.slice(0, -1);
+  return d;
 }

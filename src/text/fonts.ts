@@ -1,8 +1,6 @@
 // Font registry: fonts bundled with PDFBrick (Noto, OFL) plus the fonts installed on the PC.
 // The browser shows text with the same font files that get embedded in the PDF, so what you
 // see is what is saved. Only the characters used are embedded (subsets).
-import 'regenerator-runtime/runtime.js'; /* fontkit's Indic shaper needs it */
-import fontkit from '@pdf-lib/fontkit';
 import { t } from '../i18n/i18n';
 
 /** scripts: for an installed font, the scripts PDFBrick has no font for that it can write (fonts.ts SCRIPT_RANGES) */
@@ -137,7 +135,7 @@ export function loadFace(family: string, bold: boolean, italic: boolean): Promis
         bytes = new Uint8Array(await invoke<ArrayBuffer>('read_font', { path: face.path }));
         if (isCollection(bytes)) bytes = extractFromCollection(bytes, face.index ?? 0);
       }
-      const fk = fontkit.create(bytes) as unknown as FkFont;
+      const fk = (await import('./fontkit')).default.create(bytes) as unknown as FkFont;
       return { key: `${face.family}|${face.bold}|${face.italic}`, bytes, fk, fakeBold: bold && !face.bold, fakeItalic: italic && !face.italic };
     } catch { return null; }
   })());

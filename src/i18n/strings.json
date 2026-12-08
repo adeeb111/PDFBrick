@@ -3278,6 +3278,7 @@
   "Only the first {n} formulas were checked.",
   "Only the first {n} matches are listed. Search for something more exact to see the rest.",
   "Only the first {n} rows are used.",
+  "Only the first {rows} rows and {cols} columns of a sheet are read. Larger: {names}",
   "Only the first {rows} rows and {cols} columns of these cells are charted.",
   "Only the letters used",
   "Only this part prints. Save as PDF keeps only this part too, as a picture of it.",

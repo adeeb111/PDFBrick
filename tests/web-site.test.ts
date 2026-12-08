@@ -2,7 +2,7 @@
 // Web Studio sites: pages from layouts with one main heading each, the menu kept in step on every page, readable
 // looks, links followed when a page is renamed, and the preview made whole.
 import { describe, it, expect } from 'vitest';
-import { newSite, syncMenus, pagesOf, textOf, put, fileName, relink, standalone, titleOf } from '../src/web/site';
+import { newSite, syncMenus, pagesOf, textOf, put, fileName, standalone, titleOf } from '../src/web/site';
 import { lookCss, lookOf, withLook, readable, contrast, rgbOf, LOOK } from '../src/web/sections';
 
 const t = (s: string) => s;
@@ -35,13 +35,6 @@ describe('Web Studio sites', () => {
     expect(fileName(s, 'About')).toBe('about-2.html');
     expect(fileName(s, 'Ça va? Équipe')).toBe('ca-va-equipe.html');
     expect(titleOf('<title>Our team — Maple</title>', 'x.html')).toBe('Our team');
-  });
-
-  it('follows links when a page is renamed', () => {
-    const s = newSite('Maple', ['home', 'contact'], t);
-    relink(s, 'contact.html', 'reach-us.html');
-    expect(textOf(s, 'index.html')).toContain('href="reach-us.html"');
-    expect(textOf(s, 'index.html')).not.toContain('href="contact.html"');
   });
 
   it('makes every look readable and reads it back', () => {

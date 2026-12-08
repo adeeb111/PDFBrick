@@ -2,7 +2,6 @@
 // shaper browsers use, so Bengali conjuncts, Arabic joining and kerning match the screen), and
 // HarfBuzz's subsetter keeps only the glyphs used, with their original glyph ids.
 import { PDFHexString, PDFName, PDFNumber, PDFArray, PDFOperator, PDFOperatorNames, type PDFDocument, type PDFRef, type PDFDict } from 'pdf-lib';
-import fontkit from '@pdf-lib/fontkit';
 import { noteMissing } from './missing';
 
 type HB = typeof import('harfbuzzjs');
@@ -129,7 +128,7 @@ export class EmbeddedFont {
     const H = await hb();
     const face = new H.Face(new H.Blob(bytes), 0);
     const font = new H.Font(face);
-    const fk = fontkit.create(bytes) as unknown as FkMeta;
+    const fk = (await import('./fontkit')).default.create(bytes) as unknown as FkMeta;
     return new EmbeddedFont(doc, bytes, font, H, fk, fakeBold, fakeItalic);
   }
 

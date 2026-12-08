@@ -55,28 +55,18 @@ export async function sheetRows(name: string, bytes: Uint8Array, losses: string[
   if (/\.(csv|tsv|txt)$/i.test(name)) return [trim({ name: base(name), rows: (await import('../office/delimited')).readTable(bytes, name).rows })];
   if (/\.ods$/i.test(name)) return (await (await import('../formats/documents')).odsToRows(bytes)).map(trim);
   if (OLE(bytes) || /\.xls$/i.test(name)) throw old(name);
-  const [{ readXlsx, used, formulaCells }, { Calc, show }, { structured }] = await Promise.all([import('../office/sheet-io'), import('../office/formula'), import('../office/sheet-table')]);
-  const book = readXlsx(bytes), at = (n: string) => book.find(b => b.name === n);
-  // the same workbook model Sheets uses: Excel tables (Orders[Qty]), defined names, spills and number formats
-  const calc = new Calc({
-    raw: (sn, r, c) => at(sn)?.cells.get(`${r},${c}`) ?? '', sheets: () => book.map(b => b.name),
-    formulas: sn => formulaCells(at(sn)), names: sn => at(sn)?.names,
-    extent: sn => { const sh = at(sn); return sh ? used(sh) : { rows: 0, cols: 0 }; },
-    plain: (f, sn, r, c) => structured(f, book.flatMap(b => (b.tables ?? []).map(t => ({ sheet: b.name, t }))), { sheet: sn, r, c }, (s2, r2, c2) => at(s2)?.cells.get(`${r2},${c2}`) ?? ''),
-    text: (sn, r, c) => at(sn)?.styles.get(`${r},${c}`)?.fmt === 'text', fmt: (sn, r, c) => at(sn)?.styles.get(`${r},${c}`)?.fmt,
-  });
+  const [{ readXlsx }, { bookCalc, filled, shownText }] = await Promise.all([import('../office/sheet-io'), import('../office/book-calc')]);
+  const book = readXlsx(bytes);
+  const calc = bookCalc(() => book);
   const hidden = book.filter(s => s.hidden).length;
   if (hidden) losses.push(tn(hidden, '{name}: {n} hidden sheet is left out', '{name}: {n} hidden sheets are left out', { name }));
   return book.filter(s => !s.hidden).map(s => {
-    const u = used(s) as { rows: number; cols: number };
+    const u = filled(calc, s);
     cut(s.name, u.rows, u.cols);
     const rows: string[][] = [];
     for (let r = 0; r < Math.min(u.rows, SHOWN.rows); r++) {
       const row: string[] = [];
-      for (let c = 0; c < Math.min(u.cols, SHOWN.cols); c++) {
-        const raw = s.cells.get(`${r},${c}`) ?? '';
-        row.push(raw.startsWith('=') || calc.spilled(s.name, r, c) ? show(calc.value(s.name, r, c), calc.fmtAt(s.name, r, c)) : raw.replace(/^'/, ''));
-      }
+      for (let c = 0; c < Math.min(u.cols, SHOWN.cols); c++) row.push(shownText(calc, s, r, c));
       rows.push(row);
     }
     return { name: s.name, rows };

@@ -1,16 +1,15 @@
 /* The other ways references travel: RIS (EndNote, Mendeley, Web of Science, most publishers' "Export citation"),
    CSL-JSON (Zotero, Mendeley, citation.js, and what Crossref and OpenAlex answer with), and identifiers found in
    ordinary text (DOIs, ISBNs, arXiv ids), so pasting a reference list or a page of a paper finds what it cites. */
-import { type Ref, type RefKind, flipName, people, pageRange, normDoi, refTag, yearOf, cleanRef } from './ref';
+import { type Ref, type RefKind, flipName, pageRange, normDoi, refTag, yearOf, cleanRef } from './ref';
 import { readBib } from './bibtex';
 
 const RIS_KIND: Record<string, RefKind> = { JOUR: 'article', JFULL: 'article', MGZN: 'article', NEWS: 'article', EJOUR: 'article', BOOK: 'book', EBOOK: 'book', EDBOOK: 'book', CHAP: 'chapter', ECHAP: 'chapter', CONF: 'conference', CPAPER: 'conference', RPRT: 'report', GOVDOC: 'report', THES: 'thesis', ELEC: 'web', WEB: 'web', BLOG: 'web', DATA: 'dataset', STAND: 'standard' };
-const RIS_TYPE: Record<RefKind, string> = { article: 'JOUR', book: 'BOOK', chapter: 'CHAP', conference: 'CONF', report: 'RPRT', thesis: 'THES', web: 'ELEC', dataset: 'DATA', standard: 'STAND', other: 'GEN' };
 
 /** References from an RIS file. */
 export function readRis(src: string, taken: Iterable<string> = []): Ref[] {
   const used = new Set(taken), out: Ref[] = [];
-  let cur: Record<string, string[]> | null = null;
+  let cur: Record<string, string[]> | null = null, last = 'TY';
   const finish = () => {
     if (!cur) return;
     const g = (...k: string[]) => k.map(x => cur![x]?.[0]).find(Boolean)?.trim() ?? '';
@@ -34,8 +33,8 @@ export function readRis(src: string, taken: Iterable<string> = []): Ref[] {
   };
   for (const raw of src.split(/\r?\n/)) {
     const m = raw.match(/^([A-Z][A-Z0-9])  -\s?(.*)$/);
-    if (!m) { if (cur && raw.trim()) { const last = Object.keys(cur).pop(); if (last) cur[last][cur[last].length - 1] += ` ${raw.trim()}`; } continue; }
-    const [, k, v] = m;
+    if (!m) { if (cur && raw.trim()) cur[last][cur[last].length - 1] += ` ${raw.trim()}`; continue; }
+    const [, k, v] = m; last = k;
     if (k === 'TY') { finish(); cur = { TY: [v] }; continue; }
     if (k === 'ER') { finish(); continue; }
     if (cur) (cur[k] ??= []).push(v);
@@ -45,28 +44,8 @@ export function readRis(src: string, taken: Iterable<string> = []): Ref[] {
   return out;
 }
 
-/** References as an RIS file. */
-export function writeRis(refs: Ref[]): string {
-  return refs.map(r => {
-    const L: string[] = [`TY  - ${RIS_TYPE[r.kind ?? 'other']}`];
-    const add = (k: string, v?: string) => { if (v) L.push(`${k}  - ${v.replace(/\s+/g, ' ')}`); };
-    for (const n of people(r.author)) add('AU', n.org ? n.family : `${n.family}, ${n.given}`);
-    for (const n of people(r.editor)) add('A2', n.org ? n.family : `${n.family}, ${n.given}`);
-    add('TI', r.title); add('T2', r.container); add('PY', r.year); add('DA', r.date?.replace(/-/g, '/'));
-    add('VL', r.volume); add('IS', r.issue);
-    const [sp, ep] = (r.pages ?? '').split('–'); add('SP', sp); add('EP', ep);
-    add('PB', r.publisher); add('CY', r.place); add('ET', r.edition); add('M1', r.number);
-    add('DO', r.doi); add('UR', r.url); add('SN', r.isbn || r.issn); add('LA', r.lang);
-    for (const k of r.keywords ?? []) add('KW', k);
-    add('AB', r.abstract); add('N1', r.note); add('ID', r.tag);
-    L.push('ER  - ');
-    return L.join('\r\n');
-  }).join('\r\n\r\n') + '\r\n';
-}
-
 /* ---- CSL-JSON */
 const CSL_KIND: Record<string, RefKind> = { 'article-journal': 'article', article: 'article', 'article-magazine': 'article', 'article-newspaper': 'article', 'journal-article': 'article', book: 'book', monograph: 'book', 'edited-book': 'book', chapter: 'chapter', 'book-chapter': 'chapter', 'paper-conference': 'conference', 'proceedings-article': 'conference', report: 'report', thesis: 'thesis', dissertation: 'thesis', webpage: 'web', 'post-weblog': 'web', post: 'web', dataset: 'dataset', standard: 'standard' };
-const CSL_TYPE: Record<RefKind, string> = { article: 'article-journal', book: 'book', chapter: 'chapter', conference: 'paper-conference', report: 'report', thesis: 'thesis', web: 'webpage', dataset: 'dataset', standard: 'standard', other: 'document' };
 interface CslName { family?: string; given?: string; literal?: string; name?: string }
 type CslDate = { 'date-parts'?: (number | string)[][]; raw?: string; literal?: string };
 const cslNames = (v: unknown) => (Array.isArray(v) ? (v as CslName[]).filter(n => n && typeof n === 'object').map(n => (n.family ? `${n.family}${n.given ? `, ${n.given}` : ''}` : n.literal ?? n.name ?? '')).filter(Boolean).join('; ') : '');
@@ -92,22 +71,8 @@ export function fromCsl(o: Record<string, unknown>, taken: Iterable<string>): Re
   set('accessed', cslDate(o.accessed)); set('abstract', str(o.abstract).replace(/<[^>]+>/g, '').trim()); set('lang', str(o.language)); set('note', str(o.note));
   if (/^\d{4}-\d\d/.test(date)) r.date = date.slice(0, 10);
   if (typeof o.keyword === 'string') r.keywords = o.keyword.split(/[,;]/).map(s => s.trim()).filter(Boolean).slice(0, 50);
-  r.tag = typeof o.id === 'string' && /^[^\s"\\]{1,40}$/.test(o.id) && !new Set(taken).has(o.id) ? o.id : refTag(r, taken);
+  r.tag = typeof o.id === 'string' && /^[^\s"\\]{1,40}$/.test(o.id) && !(taken instanceof Set ? taken : new Set(taken)).has(o.id) ? o.id : refTag(r, taken);
   return cleanRef(r);
-}
-/** A reference as CSL-JSON. */
-export function toCsl(r: Ref): Record<string, unknown> {
-  const names = (v?: string) => people(v).map(n => (n.org ? { literal: n.family } : { family: n.family, given: n.given }));
-  const parts = (r.date || r.year).split('-').map(Number).filter(Boolean);
-  const o: Record<string, unknown> = { id: r.tag, type: CSL_TYPE[r.kind ?? 'other'], title: r.title };
-  if (r.author) o.author = names(r.author);
-  if (r.editor) o.editor = names(r.editor);
-  if (parts.length) o.issued = { 'date-parts': [parts] };
-  const map: [keyof Ref, string][] = [['container', 'container-title'], ['volume', 'volume'], ['issue', 'issue'], ['pages', 'page'], ['publisher', 'publisher'], ['place', 'publisher-place'], ['edition', 'edition'], ['number', 'number'], ['doi', 'DOI'], ['url', 'URL'], ['isbn', 'ISBN'], ['issn', 'ISSN'], ['abstract', 'abstract'], ['lang', 'language'], ['note', 'note']];
-  for (const [k, c] of map) if (r[k]) o[c] = r[k];
-  if (r.accessed) o.accessed = { 'date-parts': [r.accessed.split('-').map(Number)] };
-  if (r.keywords?.length) o.keyword = r.keywords.join(', ');
-  return o;
 }
 export function readCsl(src: string, taken: Iterable<string> = []): Ref[] {
   let j: unknown; try { j = JSON.parse(src); } catch { return []; }
@@ -131,8 +96,8 @@ export function validIsbn(s: string): boolean {
   if (/^97[89]\d{10}$/.test(d)) return [...d].reduce((a, c, i) => a + Number(c) * (i % 2 ? 3 : 1), 0) % 10 === 0;
   return false;
 }
-/** ISBNs in text with a correct check digit. */
-export const findIsbns = (text: string) => [...new Set([...text.matchAll(/\bISBN(?:-1[03])?:?\s*([\d][\d\s-]{8,16}[\dXx])\b/g)].map(m => m[1].replace(/[\s-]/g, '')).filter(validIsbn))];
+/** ISBNs in text with a correct check digit (a year or a price after one is not part of it). */
+export const findIsbns = (text: string) => [...new Set([...text.matchAll(/\bISBN(?:-1[03])?:?\s*(\d[\d\s-]{8,24}[\dXx]?)/g)].flatMap(m => { const d = m[1].replace(/[\s-]/g, ''); return [d.slice(0, 13), d.slice(0, 10)].find(validIsbn) ?? []; }))];
 /** arXiv ids (2101.01234, 2101.01234v2, hep-th/9901001). */
 export const findArxiv = (text: string) => [...new Set([...text.matchAll(/\barXiv:\s*(\d{4}\.\d{4,5}(?:v\d+)?|[a-z-]+(?:\.[A-Z]{2})?\/\d{7})/gi)].map(m => m[1]))];
 

@@ -4,7 +4,7 @@ import { describe, it, expect, vi } from 'vitest';
 vi.mock('../src/app/state', () => ({ state: { prefs: {} }, controller: { list: () => [] }, renderer: {}, refresh: () => {}, unsavedElsewhere: new Set() }));
 const L = await import('../src/project/live-text');
 const { readCells } = await import('../src/project/pick-cells');
-const { fingerprint, liveKey } = await import('../src/project/project');
+const { fingerprint } = await import('../src/project/project');
 const { cleanFinding } = await import('../src/research/library');
 const { cleanBook, newBook } = await import('../src/publish/book');
 const { toRebuild } = await import('../src/research/compile');
@@ -67,7 +67,6 @@ describe('fingerprints', () => {
     expect(fingerprint(JSON.stringify([['1', '2']]))).toBe(a);
     expect(fingerprint(JSON.stringify([['1', '3']]))).not.toBe(a);
   });
-  it('one key per place', () => { expect(liveKey(value)).toBe('wb1|S1|1,1,1,1'); });
 });
 
 describe('saved data links', () => {

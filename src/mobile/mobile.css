@@ -34,9 +34,6 @@ body.mobile:has(> .mob:not([hidden])) #app { display: none; }
 .mb-doc span, .mb-row span:last-child { min-width: 0; }
 .mb-doc b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mb-doc small, .mb-row small { display: block; font-size: 13px; line-height: 18px; color: var(--muted); }
-.mb-make { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
-.mb-mk { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 0 12px; border: 0; border-radius: 14px; background: var(--surface); color: var(--text); font-size: 12px; line-height: 16px; font-weight: 500; }
-.mb-mk .ico { width: 24px; height: 24px; }
 .mb-tool { position: relative; display: flex; align-items: center; gap: 14px; min-height: 52px; padding-block: 8px; padding-inline: 14px 12px; color: var(--text); text-decoration: none; }
 .mb-ti { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: var(--track); color: var(--text); }
 .mb-ti .ico { width: 18px; height: 18px; }
@@ -123,7 +120,6 @@ body.mobile .toasts { left: 12px; right: 12px; bottom: calc(84px + env(safe-area
 body.mobile .toast { min-width: 0; max-width: none; }
 
 /* a part that is starting: its tile shows it was heard */
-.mb-mk.mb-busy { background: var(--accent-tint); color: var(--accent-text); border-color: var(--accent); }
 /* unsaved work from last time, offered on the home screen */
 .mb-rec { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; padding: 14px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); }
 .mb-rec p { margin: 0; }

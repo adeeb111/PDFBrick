@@ -6,7 +6,7 @@
    Rebuild updates the live items and text (one Undo everywhere), then makes the out-of-date books' files again. */
 import type { LiveRef } from '../draw/model';
 import { drawings } from '../draw/store';
-import { t } from '../i18n/i18n';
+import { t, locale } from '../i18n/i18n';
 
 export type UseKind = 'item' | 'value' | 'chart' | 'claim' | 'book' | 'file';
 export type UseState = 'fresh' | 'changed' | 'broken';
@@ -67,7 +67,7 @@ export async function compile(): Promise<Compiled> {
       const now = await P.liveFingerprint(ref);
       if (!now) state = state === 'fresh' ? 'broken' : state; else if (now !== fp) state = 'changed';
     }
-    const at = new Date(b.built.at).toLocaleDateString();
+    const at = new Date(b.built.at).toLocaleDateString(locale());
     uses.push({ id: `book:${b.id}`, kind: 'book', label: b.title, where: t('Built {date}', { date: at }), state, sets: [...sets], book: b.id });
     for (const [o, path] of Object.entries(b.built.files)) uses.push({ id: `file:${b.id}:${o}`, kind: 'file', label: path.split(/[\\/]/).pop() ?? path, where: b.title, state, sets: [...sets], book: b.id, file: path });
   }

@@ -39,7 +39,10 @@ fn run_with_timeout(mut cmd: Command, secs: u64) -> Result<(), String> {
         std::thread::spawn(move || {
             use std::io::Read;
             let (mut kept, mut buf) = (Vec::new(), [0u8; 8192]);
-            while let Ok(n) = s.read(&mut buf) { if n == 0 { break; } if kept.len() < 65_536 { kept.extend_from_slice(&buf[..n]); } }
+            while let Ok(n) = s.read(&mut buf) {
+                if n == 0 { break; }
+                if kept.len() < 65_536 { kept.extend_from_slice(&buf[..n]); }
+            }
             let _ = tx.send(String::from_utf8_lossy(&kept).into_owned());
         });
     }

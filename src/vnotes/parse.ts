@@ -11,7 +11,6 @@
    In the words: **bold** (in the accent colour), ==highlight==, `code`. Anything else is a paragraph. */
 
 export type Callout = 'remember' | 'tip' | 'takeaway' | 'warning' | 'definition';
-export const CALLOUTS: Callout[] = ['remember', 'tip', 'takeaway', 'warning', 'definition'];
 export type Block =
   | { k: 'p'; text: string }
   | { k: 'list'; ordered: boolean; items: { text: string; depth: number }[]; /** how many steps came before (a list that goes on from the page before) */ from?: number }

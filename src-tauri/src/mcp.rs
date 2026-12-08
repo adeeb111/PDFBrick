@@ -133,7 +133,7 @@ fn pdfbrick(args: &[String], limit: Duration) -> (String, bool) {
 /// (a thread that failed while it held the list does not take the server down with it)
 fn running() -> std::sync::MutexGuard<'static, Option<HashMap<u32, Child>>> { RUNNING.lock().unwrap_or_else(|e| e.into_inner()) }
 /// Stops every run still going (the AI app closed the connection).
-fn stop_all() { if let Some(m) = running().as_mut() { for (_, c) in m.iter_mut() { let _ = c.kill(); } } }
+fn stop_all() { if let Some(m) = running().as_mut() { for c in m.values_mut() { let _ = c.kill(); } } }
 
 fn strings(v: Option<&Value>) -> Vec<String> {
     v.and_then(|x| x.as_array()).map(|a| a.iter().filter_map(|s| s.as_str().map(String::from)).collect()).unwrap_or_default()
@@ -250,7 +250,7 @@ pub fn answer(msg: &Value, free: bool) -> Option<Value> {
     let id = obj.get("id").cloned();
     /* (a response to something this server asked, or a notification: nothing to say) */
     if method.is_none() && id.is_some() && (obj.contains_key("result") || obj.contains_key("error")) { return None; }
-    let Some(id) = id else { return None };
+    let id = id?;
     if !(id.is_string() || id.is_i64() || id.is_u64()) || obj.get("jsonrpc").and_then(|v| v.as_str()) != Some("2.0") { return Some(error(Value::Null, -32600, "not a valid request")); }
     let Some(method) = method else { return Some(error(id, -32600, "no method")) };
     let result = match method {

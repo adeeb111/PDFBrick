@@ -1,26 +1,5 @@
 // Plain parsing for the Terminal, kept apart from the app so it can be tested on its own.
 
-/** Splits a command line like a shell: spaces separate words, quotes keep spaces. */
-export function tokenize(line: string): string[] {
-  const out: string[] = [];
-  let cur = '', quote = '', any = false;
-  for (const ch of line.trim()) {
-    if (quote) { if (ch === quote) quote = ''; else cur += ch; continue; }
-    if (ch === '"' || ch === "'") { quote = ch; any = true; continue; }
-    if (/\s/.test(ch)) { if (cur || any) out.push(cur); cur = ''; any = false; continue; }
-    cur += ch; any = true;
-  }
-  if (quote) throw new Error('A quote is not closed.');
-  if (cur || any) out.push(cur);
-  return out;
-}
-
-/** True when a name matches a pattern with * and ? (case ignored, like Windows). */
-export function globMatch(pattern: string, name: string): boolean {
-  const re = new RegExp('^' + pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.') + '$', 'i');
-  return re.test(name);
-}
-
 /** Reads s/find/replace/ with an optional g (all) and i (ignore case). Any delimiter works. */
 export function parseSed(expr: string): { find: RegExp; replace: string } {
   if (expr.length < 4 || expr[0] !== 's') throw new Error('Write it as s/old/new/ (add g for every match on a line).');

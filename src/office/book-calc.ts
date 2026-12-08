@@ -1,0 +1,70 @@
+// A workbook worked out outside its grid, for everything that reads one (PDF and Word output, mail merge, charts,
+// dashboards, live values, Collect, Database): one calculator with all that Sheets knows (Excel's tables and names,
+// answers that spill, merged cells, formats), and a cell's text as Sheets shows it.
+import { Calc, cellFmt, formatText, show, type Val } from './formula';
+import { formulaCells, key, unkey, used, type Sheet, type Style } from './sheet-io';
+import { structured } from './sheet-table';
+
+/** Whether a cell is part of merged cells (a spilled answer cannot fill it). */
+const inMerge = (s: Sheet | undefined, r: number, c: number) => !!s?.merges?.some(m => {
+  const x = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(m); if (!x) return false;
+  const cn = (q: string) => [...q].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
+  return r >= Number(x[2]) - 1 && r <= Number(x[4]) - 1 && c >= cn(x[1]) && c <= cn(x[3]);
+});
+
+/** The calculator of a workbook. `book` is asked each time, so Sheets can change or replace its sheets. */
+export function bookCalc(book: () => Sheet[]): Calc {
+  const at = (n: string) => book().find(b => b.name === n), raw = (n: string, r: number, c: number) => at(n)?.cells.get(key(r, c)) ?? '';
+  return new Calc({
+    raw, sheets: () => book().map(b => b.name), formulas: n => formulaCells(at(n)), names: n => at(n)?.names,
+    taken: (n, r, c) => inMerge(at(n), r, c),
+    extent: n => { const s = at(n); return s ? used(s) : { rows: 0, cols: 0 }; },
+    plain: (f, n, r, c) => structured(f, book().flatMap(b => (b.tables ?? []).map(t => ({ sheet: b.name, t }))), { sheet: n, r, c }, raw),
+    text: (n, r, c) => at(n)?.styles.get(key(r, c))?.fmt === 'text', fmt: (n, r, c) => at(n)?.styles.get(key(r, c))?.fmt,
+  });
+}
+
+/* Excel's own number format, kept from the file while the cell's format was not changed here: a number shown as
+   Excel shows it (#,##0 with no decimals, 0.0, 0% whole, accounting brackets). Dates and times keep the app's way. */
+const BUILTIN: Record<number, string> = { 1: '0', 2: '0.00', 3: '#,##0', 4: '#,##0.00', 9: '0%', 10: '0.00%', 11: '0.00E+00', 37: '#,##0 ;(#,##0)', 38: '#,##0 ;(#,##0)', 39: '#,##0.00;(#,##0.00)', 40: '#,##0.00;(#,##0.00)', 48: '##0.0E+0' };
+export function xlShow(v: Val, st: Style | undefined, fill = false): string | undefined {
+  if (typeof v !== 'number' || !st?.xl || st.xl.fmt !== st.fmt || st.fmt === 'date' || st.fmt === 'time') return undefined;
+  const b = /^builtin:(\d+)$/.exec(st.xl.code), code = b ? BUILTIN[Number(b[1])] : st.xl.code;
+  if (!code || /\[\$/.test(code) || /[dmyhs]/i.test(code.replace(/"[^"]*"|\[[^\]]*\]/g, '')) || /\?\/\?|#\/#/.test(code)) return undefined;
+  try { return formatText(v, code, fill); } catch { return undefined; }
+}
+
+/** A cell's text as Sheets shows it. */
+export function shownText(calc: Calc, s: Sheet, r: number, c: number): string {
+  if (!s.cells.get(key(r, c)) && !calc.spilled(s.name, r, c)) return '';
+  const st = s.styles.get(key(r, c)), v = calc.value(s.name, r, c);
+  return xlShow(v, st) ?? show(v, calc.fmtAt(s.name, r, c, st?.fmt), st?.cur);
+}
+
+/** How far a sheet's values reach, with the cells its answers spill into (empty cells that only have a format are not
+ *  counted: a whole column of them is a million rows). */
+export function filled(calc: Calc, s: Sheet): { rows: number; cols: number } {
+  let rows = 0, cols = 0;
+  const reach = (r: number, c: number) => { if (r >= rows) rows = r + 1; if (c >= cols) cols = c + 1; };
+  for (const [k, v] of s.cells) if (v) reach(...unkey(k));
+  for (const [r, c] of calc.spillCells(s.name)) reach(r, c);
+  return { rows, cols };
+}
+
+/** A workbook's sheets, each a table of values to work with: a formula worked out, a date or a percentage as it is
+ *  shown, anything typed as it was typed (an invoice number 0042 stays 0042). `all`: a sheet's rows and columns, when
+ *  it has more than `max`. */
+export function gridsOf(book: Sheet[], max = { rows: 20_000, cols: 200 }): { rows: string[][]; name: string; all?: { rows: number; cols: number } }[] {
+  const calc = bookCalc(() => book);
+  return book.map(sh => {
+    const u = filled(calc, sh), rows = Math.min(u.rows, max.rows), cols = Math.min(u.cols, max.cols), spills = new Set(calc.spillCells(sh.name).map(([r, c]) => key(r, c)));
+    const cell = (r: number, c: number) => {
+      const k = key(r, c), raw = sh.cells.get(k);
+      if (raw === undefined) return spills.has(k) ? show(calc.value(sh.name, r, c), calc.fmtAt(sh.name, r, c, sh.styles.get(k)?.fmt)) : '';
+      const fmt = sh.styles.get(k)?.fmt;
+      if (!raw.startsWith('=') && (!fmt || fmt === 'general' || fmt === 'text' || fmt === 'number')) return raw.replace(/^'/, '');
+      return show(calc.value(sh.name, r, c), cellFmt(raw, fmt));
+    };
+    return { name: sh.name, rows: Array.from({ length: rows }, (_, r) => Array.from({ length: cols }, (_x, c) => cell(r, c))), ...(u.rows > rows || u.cols > cols ? { all: u } : {}) };
+  });
+}

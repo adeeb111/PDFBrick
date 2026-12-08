@@ -5,8 +5,8 @@ import { chartSvg, chartData, chartPng, chartFromXml, chartName, CHART_TYPES, ty
 import { PDFDocument, rgb, pushGraphicsState, popGraphicsState, rectangle, clip, endPath, type PDFImage } from 'pdf-lib';
 import { esc, toast } from '../app/dom';
 import { unsavedElsewhere, studioUnsaved } from '../app/state';
-import { Calc, show, formatText, FILL, typedCommas, typedHere, chartText, chartNum, addr, colName, colIndex, sheetRef, formulaSteps, Err, literal, parseRef, type Val } from './formula';
-import { newSheet, sheetName, key, unkey, formulaCells, type FilterCond, used, parseDelimited, shiftRefs, shiftFormula, moveRefs, renameSheet, sheetNameProblem, toDelimited, readXlsx, writeNotes, writeXlsx, bookToJson, bookFromJson, readNotes, MAX_SHEETS, type Sheet, type Style, type Edge } from './sheet-io';
+import { Calc, show, FILL, typedCommas, typedHere, chartText, chartNum, addr, colName, colIndex, sheetRef, formulaSteps, Err, literal, parseRef, type Val } from './formula';
+import { newSheet, sheetName, key, unkey, type FilterCond, used, parseDelimited, shiftRefs, shiftFormula, moveRefs, renameSheet, sheetNameProblem, toDelimited, readXlsx, writeNotes, writeXlsx, bookToJson, bookFromJson, readNotes, MAX_SHEETS, type Sheet, type Style, type Edge } from './sheet-io';
 import { currentProject, keepWorkbook, noteShift, forgetShifts, type Workbook } from '../project/project';
 import { Stamper } from '../tools/_text';
 import { missingSentence } from '../text/line';
@@ -19,6 +19,7 @@ import type { Origin } from './origin';
 import { mergeXlsx, moveRef } from './package';
 import { validAt, allowed, choices, type Valid } from './sheet-valid';
 import { pivotGrid, placeFor, fitsExcel, type Pivot, type PivotFn } from './sheet-pivot';
+import { bookCalc, shownText as shownIn, xlShow } from './book-calc';
 import { structured, renameColumn, boxOf as tBox, columns as tCols, type Table as XTable } from './sheet-table';
 import { cfLooks, moveRules, boxesOf, refOf, type CfRule, type CfShown } from './sheet-cf';
 import { removeDuplicates, followRow, changeText, splitPlan, splitColumn, joinColumns, combineTables, goalSeek, readsOf, plainRefs, readersOf, sameSheet, type TextChange } from './sheet-clean';
@@ -150,7 +151,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   const UNDO_CHARS = 48_000_000;
   const sizeOf = (st: string[][]) => { let n = 0; const seen = new Set<string>(); for (const step of st) for (const t of step) if (!seen.has(t)) { seen.add(t); n += t.length; } return n; };
   const sheet = () => book[cur];
-  const calc = new Calc({ formulas: (sn: string) => formulaCells(book.find(b => b.name === sn)), taken: (sn: string, r: number, c: number) => inMerge(book.find(b => b.name === sn), r, c), plain: (f: string, sn: string, r: number, c: number) => structured(f, book.flatMap(b => (b.tables ?? []).map(t => ({ sheet: b.name, t }))), { sheet: sn, r, c }, (s2, r2, c2) => book.find(b => b.name === s2)?.cells.get(key(r2, c2)) ?? ''), names: (sn: string) => book.find(b => b.name === sn)?.names, raw: (s, r, c) => book.find(b => b.name === s)?.cells.get(key(r, c)) ?? '', extent: (sn: string) => { const sh = book.find(b => b.name === sn); return sh ? used(sh) : { rows: 0, cols: 0 }; }, sheets: () => book.map(b => b.name), text: (s, r, c) => book.find(b => b.name === s)?.styles.get(key(r, c))?.fmt === 'text', fmt: (s, r, c) => book.find(b => b.name === s)?.styles.get(key(r, c))?.fmt });
+  const calc = bookCalc(() => book);
   const snap = (): string[] => {
     const prev = undo.at(-1) ?? [];
     return book.map((s, i) => { const t = JSON.stringify({ ...s, cells: [...s.cells], styles: [...s.styles], colW: [...s.colW] }); return prev[i] === t ? prev[i] : prev.find(x => x === t) ?? t; });
@@ -791,7 +792,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   const stableJson = (v: unknown) => JSON.stringify(v);
   // ---- sorting and filtering (office/sheet-data.ts does the work)
   const cellValue = (r: number, c: number): unknown => { const s = sheet(); return s.cells.get(key(r, c)) || calc.spilled(s.name, r, c) ? calc.value(s.name, r, c) : null; };
-  const shownText = (r: number, c: number) => { const s = sheet(), raw = s.cells.get(key(r, c)); if (!raw && !calc.spilled(s.name, r, c)) return ''; const st = s.styles.get(key(r, c)), v = calc.value(s.name, r, c); return xlShow(v, st) ?? show(v, calc.fmtAt(s.name, r, c, st?.fmt), st?.cur); };
+  const shownText = (r: number, c: number) => shownIn(calc, sheet(), r, c);
   const lang = () => document.documentElement.lang || undefined;
   /** The block a Data command works on: the filter's when the cursor is in it, the selection, or the filled block around the cursor. */
   const block = (): { b: Box; header: boolean } => {
@@ -1952,12 +1953,6 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
 /** Whether the first row shows frozen: a freeze of columns only (from Excel) freezes no row. */
 /** How far a sheet's sparklines reach (rows, columns), so a sparkline past the typed cells is shown and printed. */
 const sparkEnd = (s: Sheet) => { let rows = 0, cols = 0; for (const sp of s.sparks ?? []) { const p = parseRef(sp.ref); if (p) { rows = Math.max(rows, p.r + 1); cols = Math.max(cols, p.c + 1); } } return { rows, cols }; };
-/** Whether a cell is part of merged cells (a spilled answer cannot fill it). */
-const inMerge = (s: Sheet | undefined, r: number, c: number) => !!s?.merges?.some(m => {
-  const x = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(m); if (!x) return false;
-  const cn = (q: string) => [...q].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
-  return r >= Number(x[2]) - 1 && r <= Number(x[4]) - 1 && c >= cn(x[1]) && c <= cn(x[3]);
-});
 const frozenRow = (s: Sheet) => s.freeze && (!s.split || s.split.rows > 0);
 /** The rows and columns frozen at the top and start of a sheet (the top row when only that is frozen). */
 const panes = (s: Sheet) => (s.freeze ? { rows: s.split ? s.split.rows : 1, cols: s.split ? s.split.cols : 0 } : { rows: 0, cols: 0 });
@@ -1975,15 +1970,6 @@ function tableSheet(t: Table, name: string): Sheet {
 /** A chart's number from a shown value: 1,234 or $1.50, and a shown 12.5% is the value 0.125. */
 /** A cell as a chart reads it: a number as the number itself (never its shown text, whose separators differ by
  *  language: 1 200,50 $ is 1200.5, not 120050), a date or a time as shown (they name the categories). */
-/* Excel's own number format, kept from the file while the cell's format was not changed here: a number shown as
-   Excel shows it (#,##0 with no decimals, 0.0, 0% whole, accounting brackets). Dates and times keep the app's way. */
-const BUILTIN: Record<number, string> = { 1: '0', 2: '0.00', 3: '#,##0', 4: '#,##0.00', 9: '0%', 10: '0.00%', 11: '0.00E+00', 37: '#,##0 ;(#,##0)', 38: '#,##0 ;(#,##0)', 39: '#,##0.00;(#,##0.00)', 40: '#,##0.00;(#,##0.00)', 48: '##0.0E+0' };
-function xlShow(v: Val, st: { fmt?: string; xl?: { code: string; fmt?: string } } | undefined, fill = false): string | undefined {
-  if (typeof v !== 'number' || !st?.xl || st.xl.fmt !== st.fmt || st.fmt === 'date' || st.fmt === 'time') return undefined;
-  const b = /^builtin:(\d+)$/.exec(st.xl.code), code = b ? BUILTIN[Number(b[1])] : st.xl.code;
-  if (!code || /\[\$/.test(code) || /[dmyhs]/i.test(code.replace(/"[^"]*"|\[[^\]]*\]/g, '')) || /\?\/\?|#\/#/.test(code)) return undefined;
-  try { return formatText(v, code, fill); } catch { return undefined; }
-}
 
 /** Prints the used part of every sheet: rows split over pages, wide sheets turned landscape and scaled to fit. */
 /** A spreadsheet file (.xlsx, .csv, .tsv) as a PDF, for "Convert to PDF". */
@@ -1996,7 +1982,7 @@ export async function spreadsheetToPdf(file: { name: string; bytes: Uint8Array }
     const s = book[0], { rows, cols } = used(s), first = Array.from({ length: cols }, (_, c) => s.cells.get(key(0, c)) ?? '');
     if (rows > 1 && first.some(v => v.trim()) && first.every(v => !v.trim() || typeof literal(v) === 'string')) s.freeze = true;
   }
-  const calc = new Calc({ formulas: (sn: string) => formulaCells(book.find(b => b.name === sn)), taken: (sn: string, r: number, c: number) => inMerge(book.find(b => b.name === sn), r, c), plain: (f: string, sn: string, r: number, c: number) => structured(f, book.flatMap(b => (b.tables ?? []).map(t => ({ sheet: b.name, t }))), { sheet: sn, r, c }, (s2, r2, c2) => book.find(b => b.name === s2)?.cells.get(key(r2, c2)) ?? ''), names: (sn: string) => book.find(b => b.name === sn)?.names, raw: (sn, r, c) => book.find(b => b.name === sn)?.cells.get(key(r, c)) ?? '', extent: (sn: string) => { const sh = book.find(b => b.name === sn); return sh ? used(sh) : { rows: 0, cols: 0 }; }, sheets: () => book.map(b => b.name), text: (sn, r, c) => book.find(b => b.name === sn)?.styles.get(key(r, c))?.fmt === 'text', fmt: (sn, r, c) => book.find(b => b.name === sn)?.styles.get(key(r, c))?.fmt });
+  const calc = bookCalc(() => book);
   return sheetsToPdf(book, calc);
 }
 

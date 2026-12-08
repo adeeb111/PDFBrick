@@ -105,7 +105,7 @@ export async function openDashboard() {
     if (tile && act === 'wide') { tile.wide = !tile.wide; save(d); await draw(); return; }
     if (tile && act === 'edit' && tile.kind !== 'number') {
       const src: Source = { id: tile.src, name: tile.srcName, grid: tile.grid, ...(tile.all ? { all: tile.all } : {}) };
-      await S.openViz({ source: src, kind: tile.kind, fields: tile.fields, title: tile.title, insert: { label: t('Save'), run: m => { tile.kind = m.kind; tile.fields = m.fields; tile.title = m.title; save(d); } } });
+      await S.openViz({ source: src, kind: tile.kind, fields: tile.fields, title: tile.title, log: tile.log, labels: tile.labels, insert: { label: t('Save'), run: m => { tile.kind = m.kind; tile.fields = m.fields; tile.title = m.title; tile.log = m.log || undefined; tile.labels = m.labels || undefined; save(d); } } });
       await draw(); return;
     }
     const dact = el.closest<HTMLElement>('[data-dact]')?.dataset.dact;

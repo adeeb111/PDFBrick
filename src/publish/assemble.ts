@@ -4,6 +4,7 @@
    every chapter's citations as one set of works with one reference list, and the index.
    Type is set here: the layout's font, size, leading and letter spacing on the text, headings on the same baseline
    grid (their heights whole multiples of the leading), justified text with hyphens. */
+import { colName } from '../office/formula';
 import type { DSource, DNoteText, DSect, HFSet } from '../draw/model';
 import { LAYOUTS, type Book, type Chapter } from './book';
 import { readCiteField, citeField } from '../research/cite-field';
@@ -114,7 +115,7 @@ export function assemble(b: Book, chapters: Chapter[], w: Words, indexHtml = '')
   let n = 0, app = 0;
   chapters.forEach((c, k) => {
     if (c.kind === 'blank') { parts.push(sect(`ch${k}`, { hf: {} })); parts.push('<p><br></p>'); return; }
-    const label = c.kind === 'appendix' ? String.fromCharCode(65 + app++) : String(++n);
+    const label = c.kind === 'appendix' ? colName(app++) : String(++n);
     const p = prepareChapter(c, label, rename.get(c.id), doc);
     const name = c.kind === 'appendix' ? `${w.appendix} ${label} · ${p.title}` : `${label} · ${p.title}`;
     titles.push(p.title);

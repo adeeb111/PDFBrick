@@ -51,14 +51,6 @@ export function myers(a: string[], b: string[]): Part[] {
   return out.reverse();
 }
 
-/** How alike two texts are, 0..1 (for matching pages when pages were added or removed). */
-export function similarity(a: string[], b: string[]): number {
-  if (!a.length && !b.length) return 1;
-  const sa = new Map<string, number>(); a.forEach(w => sa.set(w, (sa.get(w) ?? 0) + 1));
-  let common = 0; for (const w of b) { const c = sa.get(w); if (c) { common++; sa.set(w, c - 1); } }
-  return (2 * common) / (a.length + b.length);
-}
-
 /** Words counted once per page, so pairing pages does not count a page's words again for every page it is tried with. */
 const counts = (a: string[]) => { const m = new Map<string, number>(); for (const w of a) m.set(w, (m.get(w) ?? 0) + 1); return m; };
 function similarityOf(a: Map<string, number>, la: number, b: Map<string, number>, lb: number): number {

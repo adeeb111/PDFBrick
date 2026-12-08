@@ -6,10 +6,6 @@
  *  text flowing beside it. */
 export type Wrap = 'inline' | 'left' | 'right';
 
-export function wrapOf(img: HTMLImageElement): Wrap {
-  return img.dataset.wrap === 'left' || img.dataset.wrap === 'right' ? img.dataset.wrap : 'inline';
-}
-
 export function setWrap(img: HTMLImageElement, w: Wrap) {
   /* (a floating picture read from a Word file: its wrapping is now the one chosen here) */
   delete img.dataset.fl;

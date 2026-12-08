@@ -11439,5 +11439,6 @@
   "{name} could not be deleted.": "تعذّر حذف {name}.",
   "Delete saved settings…": "حذف إعدادات محفوظة…",
   "Delete saved settings": "حذف إعدادات محفوظة",
-  "You have not saved any settings yet.": "لم تحفظ أي إعدادات بعد."
+  "You have not saved any settings yet.": "لم تحفظ أي إعدادات بعد.",
+  "Only the first {rows} rows and {cols} columns of a sheet are read. Larger: {names}": "تُقرأ أول {rows} صف و{cols} عمود فقط من كل ورقة. الأكبر من ذلك: {names}"
 }

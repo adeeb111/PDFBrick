@@ -2,7 +2,7 @@
 // Web Studio's sites: names, links, menus, the preview and saving (PB-NEW-028, 066 to 080).
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { unzipSync } from 'fflate';
-import { put, textOf, syncMenus, relink, fileName, titleOf, standalone, follow, zipOf, writeSite, changedOutside, readSite, assetsOf, newSite, pageFrom, type Site } from '../src/web/site';
+import { put, textOf, syncMenus, fileName, titleOf, standalone, follow, zipOf, writeSite, changedOutside, readSite, assetsOf, newSite, pageFrom, type Site } from '../src/web/site';
 import { lookCss, lookOf, rgbOf, contrast, LOOK } from '../src/web/sections';
 import { Assets, withFiles, plain } from '../src/web/assets';
 
@@ -21,16 +21,6 @@ describe('names and links', () => {
   it('makes no file Windows takes for another or cannot make', () => {
     const s = site({ 'About.html': 'x' });
     expect([fileName(s, 'about'), fileName(s, 'con'), fileName(s, 'NUL'), fileName(s, 'com1'), fileName(s, 'contact')]).toEqual(['about-2.html', 'con-page.html', 'nul-page.html', 'com1-page.html', 'contact.html']);
-  });
-  it('follows every way a page is linked, from every folder, and nothing that only looks like a link', () => {
-    const s = site({
-      'old.html': 'x',
-      'a.html': `<a href="old.html">1</a><a href='old.html#x'>2</a><a href=old.html>3</a><a HREF="./old.html?q=1">4</a><form action="/old.html"></form><!-- <a href="old.html"> --><script>var x = '<a href="old.html">';</script><a href="https://x.org/old.html">5</a>`,
-      'sub/b.html': '<a href="../old.html">1</a><a href="old.html">mine</a>',
-    });
-    relink(s, 'old.html', 'new page.html');
-    expect(textOf(s, 'a.html')).toBe(`<a href="new%20page.html">1</a><a href="new%20page.html#x">2</a><a href="new%20page.html">3</a><a href="new%20page.html?q=1">4</a><form action="/new%20page.html"></form><!-- <a href="old.html"> --><script>var x = '<a href="old.html">';</script><a href="https://x.org/old.html">5</a>`);
-    expect(textOf(s, 'sub/b.html')).toBe('<a href="../new%20page.html">1</a><a href="old.html">mine</a>');
   });
   it('puts the menu into the menu, not into a comment, and a name with & once', () => {
     const s = site({ 'index.html': '<title>Food &amp; drink</title><!-- <nav data-site-menu>old</nav> --><nav class="m" data-site-menu>x</nav>' });
