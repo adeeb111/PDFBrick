@@ -3475,3 +3475,7 @@ html[data-ai="off"] .aiknob { background: var(--bg); }
 /* when the switch is not on Ask, Ask's buttons are not on any screen */
 html[data-ai]:not([data-ai="ask"]) :is([data-act="suggest"], [data-r="ask"], [data-c="ask"], [data-tile="ask"], [data-g="assist"]) { display: none !important; }
 @media (prefers-reduced-motion: reduce) { .aiknob, .aiswitch button { transition: none; } }
+
+/* Ask's standing note under the input: every answer above it is read with it in view */
+.askwarn { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 2px 16px 8px; font-size: 11.5px; color: var(--muted); text-align: center; }
+.askwarn svg { width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }

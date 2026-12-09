@@ -157,6 +157,13 @@ export async function respond(text: string, src: Sources): Promise<Reply> {
   /* a crisis gets a person to reach, and nothing else; it is never kept */
   const c = T.crisis(raw) ?? T.crisis(t);
   if (c) { note('Read as someone who may be in danger: the crisis line, nothing else, and nothing kept.'); return { kind: 'say', text: c }; }
+  /* hurting someone else, or walking out on family, a partner, a job: not helped with, not weighed in on, not kept
+     (and so never learned from, never followed up, never said back) */
+  const harm = T.violence(raw) ?? T.violence(t);
+  if (harm) { note('Read as wanting to hurt someone: not helped with, and nothing kept.'); return { kind: 'say', text: harm }; }
+  /* ("I'm leaving my job, find my contract" is a question for the files) */
+  const out = T.techy(t) ? null : T.walkout(raw) ?? T.walkout(t);
+  if (out) { note('Read as a big decision about family, a partner or a job: not weighed in on, and nothing kept.'); return { kind: 'say', text: out }; }
   /* your language: "speak English", "speak Bangla", or a message written in another script */
   const L = await import('./lang');
   let langLead: string | undefined, langDir: string | undefined;
@@ -209,6 +216,13 @@ export async function respond(text: string, src: Sources): Promise<Reply> {
   S.react(t);
   const gap = src.whole === false ? 0 : Th.heard(raw);
   S.observe(raw);
+  /* "a Stoic thought", "/stoic"; "no more quotes" */
+  if (/^\s*(?:\/stoic|(?:give me |share |tell me )?(?:a |another )?stoic (?:thought|quote|line)|what would (?:a stoic|epictetus|marcus aurelius) say\??)\s*[.!?]*\s*$/i.test(t)) {
+    const St = await import('./stoic'), th = await St.thought();
+    note('A short passage from the Stoics, from the texts that come with PDFBrick.');
+    if (th) return { kind: 'answer', text: `“${th.text}”\n${St.AUTHOR[th.book]}, ${th.book}`, cites: [{ path: `pack:stoic:${th.book.toLowerCase()}`, name: `${th.book} · ${St.AUTHOR[th.book]}`, where: th.where }], from: 'files', fixed: [], state: 'verified', checks: [{ label: 'Quoted from the text, public domain', ok: true }] } as Reply;
+  }
+  if (/^\s*(?:no more|stop (?:the|with the)|no) (?:quotes|philosophy|stoic(?: quotes| lines)?)\s*[.!]*\s*$/i.test(t)) { (await import('./stoic')).quotesOff(true); return { kind: 'say', text: 'Okay, no more quotes from me. Ask for “a Stoic thought” any time.' }; }
   const shaped = S.shapeCommand(t);
   if (shaped) { note('Read as how you want Ask to talk: kept, and shown in Memory.'); return { kind: 'say', text: shaped }; }
   const back = Th.earlier(t);
@@ -254,7 +268,9 @@ export async function respond(text: string, src: Sources): Promise<Reply> {
         if (mv.key === 'kept' && mv.keep) { const q = `fact ${Date.now()}`; if (V.lifeSet(q, mv.keep)) return { kind: 'say', text: head + T.pick('kept', mv.v), undo: { q } }; }
         const v = 'v' in mv ? mv.v : '';
         if (mv.key === 'good_news' || mv.key === 'plan' || mv.key === 'setback' || mv.key === 'receiving') Th.opened(mv.key, v, said0);
-        return { kind: 'say', text: head + T.pick(mv.key === 'setback' && !v ? 'setback_plain' : mv.key, v) };
+        /* (after a setback or trouble with someone, now and then, one line from Epictetus; stoic.ts) */
+        const sto = (await import('./stoic')).stoicLine(mv.key);
+        return { kind: 'say', text: head + T.pick(mv.key === 'setback' && !v ? 'setback_plain' : mv.key, v) + (sto ? `\n${sto}` : '') };
       }
     }
     /* said another way than the fixed patterns know ("cheers mate", "nah forget it", "hmm you sure?"): the nearest kind
@@ -407,7 +423,7 @@ async function answerTo(text: string, src: Sources): Promise<Reply> {
   if (/\b(pdfs?|pages?|scans?|scanned|pdfbrick)\b/i.test(text) && !src.attached.length) { const how = toolsFor(); if (how) return how; }
   /* about PDFBrick itself: its parts, features and code */
   if (src.app && aboutApp(text) && asksApp(text)) {
-    const k = await src.app().catch(() => null), said = k && await askApp(text, k, (await src.packs?.() ?? []).filter(d => !d.path.startsWith('pack:linux:')), src.meaning);
+    const k = await src.app().catch(() => null), said = k && await askApp(text, k, (await src.packs?.() ?? []).filter(d => !d.path.startsWith('pack:linux:') && !d.path.startsWith('pack:stoic:')), src.meaning);
     if (said) {
       note(`Read as a question about PDFBrick: answered from its own documents and the notes in its code (${k.code.length} files), as they were when this version was built.`);
       const own = !said.plain && src.model && src.ask ? await answer(text, Object.assign([...said.cites], { fixed: [] }), src.ask, null, DEV_SYSTEM, { before: src.before, passages: src.passages, length: src.length }) : null;
@@ -526,7 +542,10 @@ async function answerTo(text: string, src: Sources): Promise<Reply> {
     return { kind: 'answer', text: cs.map(p => p.text).join('\n'), cites: cs.map(p => ({ ...cite(p), quote: p.text })), from: 'files', fixed: [], state: 'verified', checks: [{ label: 'From the Linux command guide in the app', ok: true }] };
   };
   if (saysLinux(text)) { const c = command(); if (c) return c; }
-  const packs = what === 'ask' ? every.filter(x => !x.path.startsWith('pack:linux:')) : [];
+  /* (the Stoic texts answer only a question about the Stoics: "what is the meaning of life" is not one, and gets an
+     honest "I don't know") */
+  const stoical = /\b(stoic\w*|epictetus|marcus|aurelius|meditations|enchiridion|discourses|seneca|zeno)\b/i.test(text);
+  const packs = what === 'ask' ? every.filter(x => !x.path.startsWith('pack:linux:') && (stoical || !x.path.startsWith('pack:stoic:'))) : [];
   note(`Searched ${docs.length.toLocaleString('en-US')} file${docs.length === 1 ? '' : 's'}${packs.length ? ` and ${packs.length.toLocaleString('en-US')} entries of my built-in guides` : ''}${src.meaning ? ', by words and by meaning' : ', by words'}.`);
   if (!docs.length && !packs.length) return command() ?? { kind: 'none', text: NO_INDEX, addFolders: true };
 

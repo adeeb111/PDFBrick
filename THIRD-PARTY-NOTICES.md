@@ -154,6 +154,14 @@ and the {{placeholders}} and [b]racketed letters are written plainly.
   news and setbacks said back, "just let me vent", hand-offs, people named in chat); its word lists are adapted from
   them and its replies are new. Apache License 2.0.
 
+## The Stoics (Ask's built-in pack)
+
+`src/agent/stoic.json`: public-domain texts from Project Gutenberg (through the GITenberg mirror), the words only,
+without Project Gutenberg's header, footer or licence, which do not apply once they are removed:
+- Marcus Aurelius, *Meditations*, translated by Meric Casaubon (Project Gutenberg #2680);
+- Epictetus, *The Enchiridion*, translated by Thomas Wentworth Higginson, 1865 (Project Gutenberg #45109);
+- *A Selection from the Discourses of Epictetus*, translated by George Long (Project Gutenberg #10661).
+
 ## Rust crates in the desktop shell
 
 tauri (Apache-2.0 OR MIT), serde (MIT OR Apache-2.0), ttf-parser (MIT OR Apache-2.0), and their dependencies. `cargo tree` lists them.

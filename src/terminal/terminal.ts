@@ -368,8 +368,10 @@ function wirePanel(p: HTMLElement) {
     const d = k[e.key]; if (!d) return;
     e.preventDefault(); if (layout.dock === 'right') layout.w += d; else layout.h += d; size(); saveLayout();
   });
-  addEventListener('resize', () => size());
+  /* (once: the panel is built again on every open, and a listener a build added would keep that closed panel alive) */
+  if (!resizing) { resizing = true; addEventListener('resize', () => { if (panel) size(); }); }
 }
+let resizing = false;
 
 function addPane() {
   const el = document.createElement('div'); el.className = 'term-pane';
