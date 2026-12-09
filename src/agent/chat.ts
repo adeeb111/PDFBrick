@@ -46,7 +46,7 @@ export type Reply = ({
   | { kind: 'ranked'; op: import('./ontology').Op; basis?: 'paid' | 'billed'; /** files that do not say whether they were paid: left out of what was paid */ unknown?: Cite[]; least?: boolean; /** the plan, step by step, as it was carried out */ steps: string[]; rows: { label: string; value: number; currency: string; files: Cite[] }[] }
   | { kind: 'shell'; line: string; code: number; out: string; err: string }
   | { kind: 'learned'; seen: number; names: { name: string; files: Cite[] }[]; repeated: { line: string; files: number }[] }
-) & { /** a short line before the reply: a greeting back, or a kind word when the question sounds frustrated */ lead?: string };
+) & { /** a short line before the reply: a greeting back, or a kind word when the question sounds frustrated */ lead?: string; /** the folder where Ask's words wait to be translated (shown with a button to open it) */ langDir?: string };
 export interface Msg { id: string; who: 'me' | 'pb'; at: number; text?: string; reply?: Reply; files?: string[]; /** how the reply was worked out, step by step, and how long it took */ why?: string[]; ms?: number; /** the model that was chosen when it was answered, and whether text sent to it leaves this PC */ via?: { name: string; leaves: boolean }; /** a word this question may teach (asked again in other words): offered, kept only on Yes */ learned?: { term: string; means: string; kept?: boolean; declined?: boolean } }
 
 export interface Sources {
@@ -59,6 +59,8 @@ export interface Sources {
   model: boolean;
   /** The last few messages of this chat, so a model follows the conversation ("and the one before that?"). */
   before?: string;
+  /** Ask's languages folder: writes the English words to translate there, and reads the translations back. */
+  languages?: (template: string) => Promise<{ dir: string; files: [string, string][] }>;
   /** Stops reading your folders and forgets what was read ("forget my files"); how many folders were let go. */
   forgetFiles?: () => Promise<number>;
   /** Looks for new or changed files in your folders now ("check my files"). */
@@ -141,6 +143,25 @@ export async function respond(text: string, src: Sources): Promise<Reply> {
   /* a crisis gets a person to reach, and nothing else; it is never kept */
   const c = T.crisis(t);
   if (c) { note('Read as someone who may be in danger: the crisis line, nothing else, and nothing kept.'); return { kind: 'say', text: c }; }
+  /* your language: "speak English", "speak Bangla", or a message written in another script */
+  const L = await import('./lang');
+  let langLead: string | undefined, langDir: string | undefined;
+  /* the translations are read once a session, so a language chosen before is spoken from the first reply */
+  if (src.languages && !L.packsRead()) await L.loadPacks(src.languages).catch(() => undefined);
+  const speak = /^\s*(?:please\s+)?(?:speak|talk|reply|answer)\s+(?:to me\s+)?(?:in\s+)?(.+?)(?:\s+(?:please|from now on))?\s*[.!]?$/i.exec(t);
+  if (speak && /^(english|en)$/i.test(speak[1].trim())) { L.setLanguage(''); return { kind: 'say', text: 'OK, English from now on.' }; }
+  const said = speak ? { code: ({ bangla: 'bn', bengali: 'bn', 'বাংলা': 'bn', arabic: 'ar', hindi: 'hi', chinese: 'zh', japanese: 'ja', korean: 'ko', russian: 'ru', french: 'fr', spanish: 'es', german: 'de', urdu: 'ur', tamil: 'ta', thai: 'th', greek: 'el', hebrew: 'he' } as Record<string, string>)[speak[1].trim().toLowerCase()] ?? '', name: speak[1].trim() } : null;
+  const wrote = said?.code ? said : L.scriptOf(t);
+  if (wrote && src.languages && L.language() !== wrote.code) {
+    const { dir } = await L.loadPacks(src.languages);
+    if (L.has(wrote.code)) { L.setLanguage(wrote.code); note(`Written in ${L.nameOf(wrote.code)}: Ask speaks it from now on (its translation is in ${dir}).`); if (said) return { kind: 'say', text: `OK, ${L.nameOf(wrote.code)} from now on.` }; }
+    else {
+      note(`Written in ${wrote.name}, which Ask does not speak yet: it says where its words are, to translate.`);
+      langLead = `I can read ${wrote.name}, but I don't speak it yet. Translate "English (translate me).json" in the folder below with any AI tool and save it there, and I'll speak ${wrote.name} from then on.`;
+      langDir = dir;
+      if (said) return { kind: 'say', text: langLead, langDir };
+    }
+  }
   /* "forget my files", "stop reading my files": the folders let go, and what was read from them forgotten */
   if (src.forgetFiles && /^\s*(?:please\s+)?(?:forget|stop reading|don'?t read|stop indexing)\s+(?:all\s+)?(?:my|the)\s+(?:files|folders|documents|index)\s*[.!]?$/i.test(t)) {
     const n = await src.forgetFiles();
@@ -196,6 +217,7 @@ export async function respond(text: string, src: Sources): Promise<Reply> {
   /* what you told Ask to keep answers when your files don't ("what's my blood pressure pill?") */
   const kept = V.factsAbout(rest);
   if (kept.length && (r.kind === 'none' || (r.kind === 'answer' && r.state === 'closest'))) { note('Answered from what you told Ask to remember.'); r = { kind: 'say', text: `You told me: ${kept.slice(0, 3).join(' · ')}` }; }
+  if (langLead) { lead = lead ? `${langLead} ${lead}` : langLead; r = { ...r, langDir }; }
   return lead && r.kind !== 'multi' ? { ...r, lead } : r;
 }
 
@@ -242,6 +264,8 @@ function toldAsk(ins: import('./voice').Instruction, T: typeof import('./talk'),
 }
 
 async function answerTo(text: string, src: Sources): Promise<Reply> {
+  /* (the question as typed: what you open or correct afterwards is learned against it) */
+  const typed = text.trim();
   /* a message is read to its first 2,000 characters: enough for any request, and quick */
   /* (a hash, a long file name or a web address stays whole; only a run longer than any of them is dropped) */
   const cutAt = text.length > 2000;
@@ -284,6 +308,8 @@ async function answerTo(text: string, src: Sources): Promise<Reply> {
   const g = teaching(text);
   if (g) { note(`You taught a word: "${g.term}" means "${g.means}". Kept in Memory.`); return { kind: 'taught', ...g, ok: teach(g.term, g.means) }; }
   { const was = text; text = spelledOut(text); if (text !== was) note(`Your words from Memory: also searched "${text.slice(was.length).trim()}".`); }
+  /* (and the acronyms your files spell out: "PO" as "purchase order", learned from them) */
+  { const was = text; text = (await import('./vocab')).spelledFromFiles(text); if (text !== was) note(`As your files spell it out: also searched "${text.slice(was.length).trim()}".`); }
   /* "how do I compress a PDF?": the tools that do it, ready to open. First when it speaks of a PDF, pages or a scan;
      otherwise ("how do I add a signature?") once your files do not have it */
   const toolsFor = (): Reply | null => {
@@ -506,6 +532,13 @@ async function answerTo(text: string, src: Sources): Promise<Reply> {
       if (older.size) note(`${files.length} versions of one file: answered from the newest, ${newest.name}; ${files.filter(f => older.has(f.path)).map(f => f.name).join(', ')} ${older.size === 1 ? 'is older' : 'are older'}.`);
     }
     if (older.size && ps.some(p => !older.has(p.path))) ps = Object.assign(ps.filter(p => !older.has(p.path)), { fixed: ps.fixed, absent: ps.absent });
+  }
+  /* the order learned from what you opened and corrected (ranker.ts), once it has learned enough; and what was shown,
+     so your next open or correction teaches it */
+  {
+    const R = await import('./ranker'), top = ps[0]?.score ?? 0, f = (p: Passage) => R.features(p, top);
+    if (R.ready()) { const again = R.rerank(ps, f); if (again[0] !== ps[0]) note(`Ordered by what you opened before (learned from ${R.learnedCount()} of your choices).`); ps = Object.assign(again, { fixed: ps.fixed, absent: ps.absent }); }
+    R.rememberShown(typed, ps.map(p => ({ path: p.path, page: p.page, f: f(p) })));
   }
   /* lines that are in nearly every file (a footer, a disclaimer) come after the others; never hidden */
   {

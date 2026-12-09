@@ -8,6 +8,7 @@
 // are answered with care and never stored.
 
 import { lifeGet, lifeSet, lineFor, talkOn, MOMENT_LINES } from './voice';
+import { tr } from './lang';
 
 export interface Talk { text: string; key: string }
 
@@ -162,7 +163,8 @@ export function pick(key: string, v = '', rnd = Math.random): string {
   const left = opts.filter(o => o !== last), list = left.length ? left : opts;
   const choice = list[Math.floor(rnd() * list.length)];
   save({ ...s, last: { ...s.last, [key]: choice }, lastKey: key });
-  return fill(choice, v);
+  /* (in Ask's language now, when it has the line translated) */
+  return fill(tr(choice), v);
 }
 /** The moment Ask last spoke a line for ("say it like … instead" rewrites that one). */
 export const lastKey = () => state().lastKey;

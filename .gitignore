@@ -17,3 +17,4 @@ src-tauri/resources/meaning/*.safetensors
 src-tauri/resources/meaning/*.part
 src-tauri/resources/packs/*.json
 src-tauri/resources/packs/*.part
+brag-output/
