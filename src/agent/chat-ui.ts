@@ -106,7 +106,16 @@ async function body(m: Msg): Promise<string> {
       <small class="chatmeta">${esc(en('Learns only while open · counts, never causes'))}</small>`;
   }
   if (m.who === 'me') return `${esc(m.text ?? '')}${(m.text?.length ?? 0) > 2000 ? `<small class="chatatt">${esc(en('Only the first 2,000 characters were read'))}</small>` : ''}${m.files?.length ? `<small class="chatatt">${esc(enN(m.files.length, '{n} file attached', '{n} files attached'))}</small>` : ''}`;
-  const r = m.reply as Exclude<Reply, { kind: 'learned' }>;
+  if (r0?.kind === 'ranked') {
+    /* the plan as it was carried out, then each row: its number with a small bar, and the files it comes from */
+    const head: Record<string, string> = { rank: r0.least ? en('Smallest totals') : en('Largest totals'), count: en('How many'), avg: en('Average'), max: en('The largest'), min: en('The smallest'), unpaid: en('Still owed'), due: en('Due then') };
+    const num = (x: { value: number; currency: string }) => x.currency === 'date' ? new Date(x.value).toLocaleDateString('en-CA', { day: 'numeric', month: 'short', year: 'numeric' }) : x.currency ? money(x.currency, x.value) : String(x.value);
+    const max = Math.max(1, ...r0.rows.filter(x => x.currency !== 'date').map(x => x.value)), bars = r0.op === 'rank' || r0.op === 'unpaid';
+    const rows = await Promise.all(r0.rows.map(async x => `<li><span>${esc(x.label)}</span>${bars ? `<span class="membar" role="img" aria-label="${esc(num(x))}"><i style="width:${Math.max(2, Math.round((x.value / max) * 100))}%"></i></span>` : ''}<b>${esc(num(x))}</b></li>${r0.op === 'count' || r0.op === 'avg' ? '' : `<li class="askrankfiles">${(await Promise.all(x.files.slice(0, 4).map(c => chip(c)))).join('')}${x.files.length > 4 ? `<small>${esc(enN(x.files.length - 4, 'and {n} more', 'and {n} more'))}</small>` : ''}</li>`}`));
+    return `${badge('verified')}<p class="asklbl">${esc(head[r0.op] ?? '')}</p><ol class="asksteps">${r0.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol><ul class="asklearnt askrank">${rows.join('')}</ul>
+      <small class="chatmeta">${esc(en('Worked out by PDFBrick in code from each file\'s own numbers; one total per currency'))}</small>`;
+  }
+  const r = m.reply as Exclude<Reply, { kind: 'learned' | 'ranked' }>;
   if (r.kind === 'say') return `${esc(say(r.text)).replace(/\n/g, '<br>')}${r.undo ? ` <button class="linkbtn press" data-unsay="${m.id}">${esc(en('Undo'))}</button>` : ''}`;
   if (r.kind === 'multi') return (await Promise.all(r.parts.map(async (x, k) => `<div class="chatpart"><b class="chattitle">${esc(x.q)}</b>${await body({ id: `${m.id}#${k}`, who: 'pb', at: m.at, reply: x.reply, via: m.via })}</div>`))).join('');
   if (r.kind === 'compare') {
@@ -162,7 +171,9 @@ async function body(m: Msg): Promise<string> {
       <div class="chatrows">${(await Promise.all(r.rows.map(x => row(x, x.amount)))).join('')}</div>
       ${r.without.length ? `<small class="chatmeta">${esc(en('No total found in: {files}', { files: r.without.map(w => w.name).join(', ') }))}</small>` : ''}
       ${r.twice?.length ? `<small class="chatmeta">${esc(en('Counted once (the same invoice again): {files}', { files: r.twice.map(w => w.name).join(', ') }))}</small>` : ''}
-      <small class="chatmeta">${esc(en('Added up by PDFBrick from each file\'s total: what the files bill, not what was paid'))}</small>`;
+      <small class="chatmeta">${esc(r.owed ? en('Added up by PDFBrick from each file\'s balance due: what is still owed (a paid invoice counts as 0)') : en('Added up by PDFBrick from each file\'s total: what the files bill, not what was paid'))}</small>
+      ${r.mismatch?.length ? `<small class="chatmeta askwarn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20zM12 10v4M12 17h.01"/></svg><span>${esc(en('Lines that don\'t add up:'))} ${r.mismatch.map(m => esc(`${m.name}: ${m.why}`)).join('; ')}</span></small>` : ''}
+      ${r.noBalance?.length ? `<small class="chatmeta">${esc(enN(r.noBalance.length, '{n} file has no balance line, so its total is counted: {names}', '{n} files have no balance line, so their totals are counted: {names}', { names: r.noBalance.map(c => c.name).join(', ') }))}</small>` : ''}`;
   }
   if (r.kind === 'answer') {
     return `${r.state ? badge(r.state === 'verified' && r.from === 'files' ? 'quoted' : r.state) : ''}<div class="chattext">${esc(r.text).replace(/\n/g, '<br>')}</div>

@@ -155,10 +155,12 @@ const CODE_TOKEN = new RegExp(`^(?:${CODES})$`, 'i');
  *  and the same number of values ("Description Current YTD Gross pay $3,200 $64,000 Income tax $650 $13,000…"). Each
  *  cell becomes a fact: field = row label + column heading ("income tax ytd"). Rows need the same count of values (2 or
  *  more), at least two rows, and labels of 1 to 5 words. */
+const HEAD_WORDS = /\b(unit (?:price|cost|rate)|line total|list price|ext(?:ended)?\.? (?:price|amount)|year to date|this period|hourly rate|tax amount|net amount|total amount)\b/gi;
 export function tableFacts(text: string): Fact[] {
   const toks: { s: string; val: boolean }[] = [];
   /* a date is one word and never a cell ("March 15, 2026." is not two values) */
-  const raw = text.replace(DATE, d => d.replace(/\s+/g, '\u2060')).split(/\s+/).filter(Boolean);
+  /* (column headings of more than one word, "Unit price", "Year to date", are one heading) */
+  const raw = text.replace(DATE, d => d.replace(/\s+/g, '\u2060')).replace(HEAD_WORDS, h => h.replace(/\s+/g, '\u2060')).split(/\s+/).filter(Boolean);
   for (let i = 0; i < raw.length; i++) {
     const w = raw[i];
     /* "CAD 750.00" is one value */
@@ -320,6 +322,9 @@ export function factCheck(question: string, answer: string, cited: string[], /**
   /* a condition the files put on what the answer says, and the answer leaves out, makes it say something else */
   const dropped = droppedCondition(answer, cited);
   if (dropped) return { ok: false, why: `the file says "${dropped}", and the answer leaves it out` };
+  /* each statement is in the cited lines (most of its words), and says yes where they say yes, no where they say no */
+  const claim = claimsHold(answer, cited);
+  if (!claim.ok) return { ok: false, why: claim.why };
   const said = valuesIn(answer);
   if (!said.length) return { ok: true };
   const theirs = cited.flatMap(t => valuesIn(t).map(x => x.v));
@@ -357,4 +362,64 @@ export function conflict(question: string, lines: { text: string; path: string }
   const groups: { v: Value; raw: string; path: string }[] = [];
   for (const x of same) if (!groups.some(g => sameValue(g.v, x.f.value))) groups.push({ v: x.f.value, raw: x.f.raw, path: x.path });
   return groups.length >= 2 ? { field: same[0].f.field, values: groups.map(g => ({ raw: g.raw, path: g.path })) } : null;
+}
+
+// ---- claims without numbers
+
+/* words that turn a statement around */
+const NEG = /\b(not|no|never|none|cannot|can't|won't|isn't|aren't|doesn't|don't|didn't|wasn't|weren't|without|prohibited|forbidden|may not|must not|shall not|neither|nor)\b|n't\b/i;
+const CLAIM_STOP = new Set(('the a an of to and or in on at by for with is are was were be been may can shall will must you your i my we our it its this that these those has have had do does yes also there their they he she his her as from which who what when where how all any each per into than then so such only just very more most less ' +
+  /* (words about the sources themselves: "both files say so") */
+  'file files document documents source sources passage passages line lines page pages say says said both according states stated shows shown mention mentions').split(' '));
+const stem = (w: string) => w.toLowerCase().replace(/(?:ing|ed|es|s)$/, '').slice(0, 6);
+const claimWords = (s: string) => s.toLowerCase().split(/[^\p{L}\p{N}']+/u).filter(w => w.length > 2 && !CLAIM_STOP.has(w) && !NEG.test(w) && !/^\d/.test(w)).map(stem);
+/** Each statement of an answer (one with three or more words that say something) is backed by a sentence of the cited
+ *  lines: half its words or more are in one of them, and that sentence agrees on yes or no ("pets are allowed" against
+ *  "pets are not allowed" fails). A statement the lines do not back is a claim the files do not make. */
+export function claimsHold(answer: string, cited: string[]): { ok: boolean; why?: string } {
+  const sents = cited.flatMap(t => t.split(/(?<=[.!?;])\s+|\n+/)).map(s => ({ s, w: new Set(claimWords(s)), neg: NEG.test(s) }));
+  if (!sents.length) return { ok: true };
+  const all = new Set(sents.flatMap(x => [...x.w]));
+  for (const c of answer.replace(/["“][^"”]*["”]/g, ' ').split(/(?<=[.!?;])\s+|\n+/)) {
+    const w = [...new Set(claimWords(c))];
+    if (w.length < 3) continue;
+    const near = sents.map(x => ({ x, n: w.filter(y => x.w.has(y)).length })).sort((a, b) => b.n - a.n)[0];
+    const anywhere = w.filter(y => all.has(y)).length;
+    if (anywhere / w.length < 0.5) return { ok: false, why: `"${c.trim().slice(0, 80)}" is not in the cited lines` };
+    if (near && near.n >= 3 && near.n / w.length >= 0.5 && NEG.test(c) !== near.x.neg) return { ok: false, why: `"${c.trim().slice(0, 80)}" says the opposite of the file` };
+  }
+  return { ok: true };
+}
+
+// ---- invoice lines
+
+export interface LineItem { item: string; qty: number; price: number; amount: number; /** quantity × price is the amount */ ok: boolean }
+/** An invoice's lines (a table with a quantity, a price and an amount column), each checked: quantity × price = amount. */
+export function lineItems(text: string): LineItem[] {
+  const rows = new Map<string, Record<string, Fact>>();
+  for (const f of tableFacts(text)) { const r = rows.get(f.table!.row) ?? {}; r[f.table!.col.toLowerCase()] = f; rows.set(f.table!.row, r); }
+  const out: LineItem[] = [];
+  for (const [item, cols] of rows) {
+    const pick = (rx: RegExp) => Object.entries(cols).find(([c]) => rx.test(c))?.[1]?.value;
+    const q = pick(/^(qty|quantity|units?|hours?|hrs|pcs|count)$/), p = pick(/price|rate|cost/), a = pick(/^(amount|line total|total|ext|extended|line amount|net amount)/);
+    if (!q || !p || !a || q.kind === 'date' || p.kind === 'date' || a.kind === 'date') continue;
+    out.push({ item, qty: q.n, price: p.n, amount: a.n, ok: Math.abs(Math.round(q.n * p.n * 100) - Math.round(a.n * 100)) <= 1 });
+  }
+  return out;
+}
+/** Whether an invoice's lines add up: each line's quantity × price, and the lines' sum against its subtotal (or its
+ *  total when it shows no tax). Null when it has no lines to check. */
+export function linesAddUp(text: string): { lines: LineItem[]; sum: number; stated?: number; ok: boolean; why?: string } | null {
+  const lines = lineItems(text);
+  if (lines.length < 2) return null;
+  const sum = Math.round(lines.reduce((n, l) => n + l.amount, 0) * 100) / 100;
+  const bad = lines.find(l => !l.ok);
+  if (bad) return { lines, sum, ok: false, why: `${bad.item}: ${bad.qty} × ${bad.price.toFixed(2)} is ${(Math.round(bad.qty * bad.price * 100) / 100).toFixed(2)}, not ${bad.amount.toFixed(2)}` };
+  const sub = /\bsub[\s-]?total\b\s*[:\-]?\s*(?:[A-Z]{3}\s?|[A-Z]{1,2}\$|[$€£৳₹])?\s*([\d.,' ]+\d)/i.exec(text);
+  const tax = /\b(tax|hst|gst|pst|vat|qst|shipping|discount|freight)\b/i.test(text);
+  const tot = !tax ? /\b(?:grand total|invoice total|total amount|total)\b\s*[:\-]?\s*(?:[A-Z]{3}\s?|[A-Z]{1,2}\$|[$€£৳₹])?\s*([\d.,' ]+\d)/i.exec(text.replace(/\bsub[\s-]?total\b/gi, '')) : null;
+  const stated = sub ? readNumber(sub[1].trim()) : tot ? readNumber(tot[1].trim()) : null;
+  if (stated === null) return { lines, sum, ok: true };
+  const ok = Math.abs(stated - sum) < 0.01;
+  return { lines, sum, stated, ok, why: ok ? undefined : `the lines add up to ${sum.toFixed(2)}, the ${sub ? 'subtotal' : 'total'} says ${stated.toFixed(2)}` };
 }

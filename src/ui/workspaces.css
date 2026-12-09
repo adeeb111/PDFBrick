@@ -3445,3 +3445,8 @@ body.asking .readbar .rsearch { min-width: 0; flex: 0 1 200px; }
 .fusual svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .asklearnt-ok { display: flex; align-items: center; gap: 6px; }
 .asklearnt-ok svg { width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* a question in steps: the plan, small and numbered, then the rows */
+.asksteps { margin: 2px 0 8px; padding-inline-start: 18px; color: var(--muted); font-size: 12px; }
+.askrank li > b { font-weight: 500; font-variant-numeric: tabular-nums; }
+.askrank li.askrankfiles { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; }
+.askrank li.askrankfiles small { color: var(--muted); }

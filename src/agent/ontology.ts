@@ -9,7 +9,7 @@ import { Capped } from './memory';
 
 export type Kind = 'invoice' | 'receipt' | 'quote' | 'contract' | 'cv' | 'statement' | 'report' | 'form' | 'letter' | 'slides' | 'spreadsheet' | 'other';
 export interface Amount { value: number; currency: string; where: string; page?: number }
-export interface Facts { kind: Kind; dates: number[]; total?: Amount; parties: string[]; ids: string[]; due?: number }
+export interface Facts { kind: Kind; dates: number[]; /** what the document bills (its total; the amount due when it gives no total) */ total?: Amount; /** what is still owed on it ("Balance due: CAD 0.00" is a fact: nothing is owed), when it says */ owed?: Amount; parties: string[]; ids: string[]; due?: number }
 
 const SIGNS: [Kind, RegExp[]][] = [
   ['invoice', [/\binvoice\b/g, /\bbill to\b/g, /\bamount due\b/g, /\bbalance due\b/g, /\binv[-#]?\s?\d/g, /\bpayment terms\b/g]],
@@ -38,22 +38,29 @@ export function money(s: string): number {
 }
 /** The amount a document comes to: the most telling label wins ("amount due" over "subtotal"). */
 const TOTAL_LABELS = ['amount due', 'balance due', 'total due', 'grand total', 'total amount', 'invoice total', 'amount payable', 'total'];
-function totalOf(d: Doc): Amount | undefined {
-  let best: { rank: number; a: Amount } | undefined;
+/* what is still owed, and what the document bills: two facts, never one */
+const OWED = new Set(['amount due', 'balance due', 'total due', 'amount payable']);
+/** A document's total (what it bills) and what is still owed on it, each with its own label. */
+function totalOf(d: Doc): { total?: Amount; owed?: Amount } {
+  let billed: { rank: number; a: Amount } | undefined, owed: { rank: number; a: Amount } | undefined;
   for (const u of d.units.slice(0, 4)) {
     const text = u.text.slice(0, 12_000);
     for (const m of text.matchAll(/(?<!\bsub[\s-]?)\b(amount due|balance due|total due|grand total|total amount|invoice total|amount payable|total)\b\s*(?:\([^)]{0,12}\))?\s*[:\-–]?\s*((?:[A-Z]{3}|US\$|C\$|[$€£৳₹]|Tk\.?|Rs\.?)?\s*)(\d[\d.,]*(?: \d{3})*(?:[.,]\d{1,2})?)\s*((?:[A-Z]{3}\b)?)/gi)) {
       const rank = TOTAL_LABELS.indexOf(m[1].toLowerCase()), figure = m[3].replace(/[.,]+$/, ''), value = money(figure);
-      if (!value || Number.isNaN(value)) continue;
+      /* (an explicit zero is kept: "Balance due: 0.00" says nothing is owed) */
+      if (Number.isNaN(value) || !/\d/.test(figure)) continue;
       const curText = `${m[2]}${m[4]}`;
       /* a bare "Total 2" is a column's heading and the row after it, not an amount */
       if (!curText.trim() && !/[.,]\d{2}$/.test(figure) && !/[:\-–]\s*\d/.test(m[0])) continue;
       const currency = CUR.find(([r]) => r.test(curText))?.[1] ?? (/\$/.test(text) ? '$' : '');
       /* of two with the same label the last is the whole (page totals come before it) */
-      if (!best || rank <= best.rank) best = { rank, a: { value, currency, where: u.where, page: u.page } };
+      const a = { value, currency, where: u.where, page: u.page };
+      if (OWED.has(m[1].toLowerCase())) { if (!owed || rank <= owed.rank) owed = { rank, a }; }
+      else if (value && (!billed || rank <= billed.rank)) billed = { rank, a };
     }
   }
-  return best?.a;
+  /* an invoice that only says what is due bills that much; a zero due with no total bills nothing we know of */
+  return { total: billed?.a ?? (owed && owed.a.value ? owed.a : undefined), owed: owed?.a };
 }
 
 const SUFFIX = /\b(Ltd|Limited|Inc|Incorporated|Corp|Corporation|LLC|LLP|GmbH|plc|PLC|Co|Company|Group|Pvt)\b\.?/;
@@ -62,7 +69,7 @@ function partiesOf(d: Doc): string[] {
   const out = new Set<string>();
   const text = d.units.slice(0, 3).map(u => u.text.slice(0, 8000)).join('\n');
   for (const m of text.matchAll(/\b((?:[A-Z][A-Za-z0-9&'’.-]*\s+){0,4}[A-Z][A-Za-z0-9&'’.-]*)\s+(Ltd|Limited|Inc|Incorporated|Corp|Corporation|LLC|LLP|GmbH|plc|PLC|Co|Company|Group|Pvt)\b\.?/g)) out.add(`${m[1]} ${m[2]}`.trim());
-  for (const m of text.matchAll(/\b(?:bill(?:ed)? to|sold to|ship to|from|vendor|supplier|client|customer|payee|landlord|tenant|employer|employee)\s*[:\-]\s*([A-Z][^\n,.;:]{1,60})/gi)) out.add(m[1].trim());
+  for (const m of text.matchAll(/\b(?:bill(?:ed)? to|sold to|ship to|from|vendor|supplier|client|customer|payee|landlord|tenant|employer|employee|attn|attention|contact|prepared (?:by|for)|signed by|submitted by|approved by|project|account holder|patient|doctor|physician)\s*[:\-]\s*([A-Z][^\n,.;:]{1,60})/gi)) out.add(m[1].trim());
   for (const m of text.matchAll(/\bbetween\s+([A-Z][^,;()\n]{1,60}?)\s+(?:\([^)]*\)\s*)?and\s+([A-Z][^,;()\n.]{1,60})/g)) { out.add(m[1].trim()); out.add(m[2].trim()); }
   return [...out].filter(p => p.length >= 3 && !/^(the|this|our|your|page|date|total|invoice)\b/i.test(p)).slice(0, 12);
 }
@@ -97,7 +104,7 @@ export function factsOf(d: Doc): Facts {
   const key = `${d.path}\u0000${d.modified ?? ''}\u0000${d.units.length}`;
   const had = d.path ? known.get(key) : undefined;
   if (had) return had;
-  const f: Facts = { kind: kindOf(d), dates: d.units.slice(0, 3).flatMap(u => datesIn(u.text.slice(0, 6000))).slice(0, 20), total: totalOf(d), parties: partiesOf(d), ids: idsOf(d), due: dueOf(d) };
+  const f: Facts = { kind: kindOf(d), dates: d.units.slice(0, 3).flatMap(u => datesIn(u.text.slice(0, 6000))).slice(0, 20), ...totalOf(d), parties: partiesOf(d), ids: idsOf(d), due: dueOf(d) };
   if (d.path) known.set(key, f);
   return f;
 }
@@ -123,7 +130,7 @@ export function linked(docs: Doc[]): Map<string, { name: string; files: Doc[] }>
 
 // ---- questions about kinds and facts
 
-export interface Ask { kind?: Kind; party?: string; over?: number; under?: number; span?: Span | null; sum: boolean }
+export interface Ask { kind?: Kind; party?: string; over?: number; under?: number; span?: Span | null; sum: boolean; /** asks what is still owed, not what was billed */ owed?: boolean }
 /** "all invoices from Acme over $500", "how much did we pay Acme in March", "contracts that end this year": what to
  *  filter by, or null when the question is not about kinds, names or amounts. */
 export function askOf(text: string, docs: Doc[], now = new Date(), /** words that say what to do, not which files */ doing: (w: string) => boolean = () => false): Ask | null {
@@ -142,21 +149,24 @@ export function askOf(text: string, docs: Doc[], now = new Date(), /** words tha
   const over = /\b(?:over|above|more than|greater than|at least|exceeding|>\s?=?)\s*[$€£৳₹]?\s*([\d,]+(?:\.\d+)?)\s*(k)?\b/i.exec(text);
   const under = /\b(?:under|below|less than|at most|<\s?=?)\s*[$€£৳₹]?\s*([\d,]+(?:\.\d+)?)\s*(k)?\b/i.exec(text);
   const sum = /\b(how much|total|sum|spent|spend|paid|pay|owe|owed|add up)\b/i.test(text);
+  /* "everything about Sam Lee", "files mentioning Project Falcon": every file that names them */
+  const about = /\b(everything|anything|all|files?|documents?|papers?)\b.{0,30}\b(about|on|for|from|with|mentioning|related to|naming)\b|\bwhat do (?:i|we) have (?:on|about|for)\b/i.test(text);
+  const owed = /\b(owe|owed|owing|outstanding|unpaid|balance|still due|left to pay|due)\b/i.test(text);
   if (!kind && !party) return null;
   /* words that say more than a kind, a name, a time or an amount ("INV-204", "deposit", a name no file has): what is
      asked is in a file's words, and a list or a sum of every file that fits the rest would be a wrong answer */
   if (restOf(text, party, span).some(w => !doing(w))) return null;
-  if (!kind && !sum && !over && !under) return null;
+  if (!kind && !sum && !over && !under && !(about && party)) return null;
   /* a kind alone ("the contracts") is a list; with other words of its own ("the server migration report") it is a
      search, done by words, unless a name, an amount or a sum says it is a list */
   if (kind && !party && !over && !under && !sum) {
     const rest = s.replace(KIND_WORDS.find(([k]) => k === kind)![1], ' ').replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(w => w.length > 2 && !/^(show|find|list|all|the|my|our|me|any|every|open|get|give|which|what|are|there|have|with|from|for|this|that|these|those|year|month|week|last|next|since|in|of|we|i|you)$/.test(w) && !/^(january|february|march|april|may|june|july|august|september|october|november|december|\d{4})$/.test(w));
     if (rest.length) return null;
   }
-  return { kind, party, over: over ? num(over[1]) * (over[2] ? 1000 : 1) - (/^at least|=/i.test(over[0]) ? 0.005 : 0) : undefined, under: under ? num(under[1]) * (under[2] ? 1000 : 1) + (/^at most|=/i.test(under[0]) ? 0.005 : 0) : undefined, span, sum };
+  return { kind, party, over: over ? num(over[1]) * (over[2] ? 1000 : 1) - (/^at least|=/i.test(over[0]) ? 0.005 : 0) : undefined, under: under ? num(under[1]) * (under[2] ? 1000 : 1) + (/^at most|=/i.test(under[0]) ? 0.005 : 0) : undefined, span, sum, owed: sum && owed };
 }
 
-const ASKING = new Set(('show find list all the my our me any every open get give which what whats is are was were there have has had with from for by to at on and or of in we us i you he they it its this that these those ' +
+const ASKING = new Set(('show find list all the my our me any every everything anything about mentioning naming related papers open get give which what whats is are was were there have has had with from for by to at on and or of in we us i you he they it its this that these those ' +
   'how much many did do does total totals sum add added up spent spend spending paid pay pays payment payments owe owed cost costs amount amounts expense expenses purchase purchases money altogether overall together come comes ' +
   'over above more than greater least exceeding under below less most between since during last past next previous year years month months week weeks day days today yesterday please can could tell know file files document documents pdf pdfs ' +
   'charge charged charges bill billed company companies value worth so far each number count look see say').split(' '));
@@ -176,7 +186,7 @@ export function filterBy(a: Ask, docs: Doc[]): { d: Doc; f: Facts }[] {
     const f = factsOf(d);
     if (a.kind && f.kind !== a.kind) continue;
     /* a sum with no kind named is of the files that have a total (invoices, receipts), not every file that names them */
-    if (a.sum && !a.kind && !f.total) continue;
+    if (a.sum && !a.kind && !f.total && !f.owed) continue;
     if (a.party && !f.parties.some(p => sameName(p) === sameName(a.party!) || sameName(p).startsWith(sameName(a.party!).split(' ')[0] + ' ') || sameName(p) === sameName(a.party!).split(' ')[0])) continue;
     if (a.over !== undefined && !(f.total && f.total.value > a.over)) continue;
     if (a.under !== undefined && !(f.total && f.total.value < a.under)) continue;
@@ -190,13 +200,17 @@ export function filterBy(a: Ask, docs: Doc[]): { d: Doc; f: Facts }[] {
 }
 
 /** The sum of the files' totals, by currency, worked out by code; files without a total are named, not guessed. */
-export function totals(rows: { d: Doc; f: Facts }[]): { byCurrency: [string, number][]; counted: { d: Doc; a: Amount }[]; without: Doc[]; twice: Doc[] } {
+export function totals(rows: { d: Doc; f: Facts }[], owed = false): { byCurrency: [string, number][]; counted: { d: Doc; a: Amount }[]; without: Doc[]; twice: Doc[]; /** asked what is owed: files with no balance line, so their total is counted */ noBalance: Doc[] } {
   /* (in cents, so the sum of 0.10 + 0.20 is 0.30; one total per currency, never added across currencies) */
-  const cents = new Map<string, number>(), counted: { d: Doc; a: Amount }[] = [], without: Doc[] = [], twice: Doc[] = [];
+  const cents = new Map<string, number>(), counted: { d: Doc; a: Amount }[] = [], without: Doc[] = [], twice: Doc[] = [], noBalance: Doc[] = [];
   /* the same invoice kept in two folders (or sent twice) is counted once: the same number and amount, or the same text */
   const seen = new Set<string>();
-  for (const { d, f } of rows) {
-    if (!f.total) { without.push(d); continue; }
+  for (const { d, f: f0 } of rows) {
+    /* what is owed is the balance line when there is one (a paid invoice owes 0), else its total, said so */
+    const amt = owed ? f0.owed ?? f0.total : f0.total ?? f0.owed;
+    if (!amt) { without.push(d); continue; }
+    if (owed && !f0.owed) noBalance.push(d);
+    const f = { ...f0, total: amt };
     let h = 0x811c9dc5; const text = d.units.map(u => u.text).join('\n');
     for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
     const keys = [`text:${h >>> 0}:${text.length}`, ...f.ids.map(id => `id:${id}:${f.total!.currency}:${f.total!.value}`)];
@@ -205,8 +219,84 @@ export function totals(rows: { d: Doc; f: Facts }[]): { byCurrency: [string, num
     cents.set(f.total.currency, (cents.get(f.total.currency) ?? 0) + Math.round(f.total.value * 100));
     counted.push({ d, a: f.total });
   }
-  return { byCurrency: [...cents].map(([c, n]) => [c, n / 100]), counted, without, twice };
+  return { byCurrency: [...cents].map(([c, n]) => [c, n / 100]), counted, without, twice, noBalance };
 }
 
 export const KIND_LABEL: Record<Kind, string> = { invoice: 'Invoice', receipt: 'Receipt', quote: 'Quote', contract: 'Contract', cv: 'CV', statement: 'Statement', report: 'Report', form: 'Form', letter: 'Letter', slides: 'Slides', spreadsheet: 'Spreadsheet', other: 'Document' };
 export const showMoney = (a: { value: number; currency: string }) => `${a.currency}${a.value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/** What a file is, apart from which version of it: "Lease v2 FINAL (1).pdf" and "lease-2026-03-01.pdf" are both "lease". */
+export function versionKey(name: string): string {
+  return name.toLowerCase().replace(/\.[a-z0-9]{2,5}$/, '')
+    .replace(/\b(?:19|20)\d{2}[-_.]?\d{2}[-_.]?\d{2}\b|\b\d{1,2}[-_.]\d{1,2}[-_.](?:19|20)?\d{2}\b/g, ' ')
+    .replace(/\(\d+\)|\b(?:v|ver|version|rev|revision)[\s._-]?\d+(?:\.\d+)*\b|\b(?:final|draft|copy|old|new|latest|updated|signed|clean|redline|edited)\b/g, ' ')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+
+// ---- questions in more than one step: which, how many, the average, the biggest, unpaid, due
+
+export type Op = 'rank' | 'count' | 'avg' | 'max' | 'min' | 'unpaid' | 'due';
+export interface Plan { op: Op; /** most or least, for a ranking */ least?: boolean; kind?: Kind; party?: string; span: Span | null; steps: string[] }
+/** A question about the files' facts that takes more than one step, worked out as steps (filter, group, add up, rank),
+ *  or null. "Which company did we pay the most this year?", "how many invoices from Acme?", "the average invoice",
+ *  "the biggest receipt", "which invoices are unpaid?", "what is due this month?". */
+export function planOf(text: string, docs: Doc[], now = new Date()): Plan | null {
+  const s = text.toLowerCase();
+  const op: Op | null = /\b(which|what|who)\b.{0,30}\b(company|companies|vendor|vendors|supplier|suppliers|client|clients|customer|customers|payee|who)\b.{0,40}\b(most|least|highest|lowest|biggest|smallest|top)\b|\btop \d*\s*(?:vendors|suppliers|companies|clients|customers)\b|\b(?:who|which (?:company|vendor|supplier|client)) (?:did we|do we|have we) (?:pay|paid|spend|spent) (?:the )?most\b/.test(s) ? 'rank'
+    : /\bhow many\b/.test(s) && KIND_WORDS.some(([, r]) => r.test(s)) ? 'count'
+    : /\b(average|mean|typical)\b/.test(s) ? 'avg'
+    : /\b(biggest|largest|highest|most expensive)\b/.test(s) && KIND_WORDS.some(([, r]) => r.test(s)) ? 'max'
+    : /\b(smallest|lowest|cheapest)\b/.test(s) && KIND_WORDS.some(([, r]) => r.test(s)) ? 'min'
+    /* (a list of files, so the question names a kind of them: "which invoices are unpaid", not "what premium is due") */
+    : /\b(unpaid|outstanding|not (?:yet )?paid|still (?:owe|due))\b/.test(s) && /\b(which|what|list|show|any)\b/.test(s) && !/\bhow much\b/.test(s) && KIND_WORDS.some(([, r]) => r.test(s)) ? 'unpaid'
+    : /\b(due|expir\w*|ends?|renew\w*)\b/.test(s) && /\b(which|list|show|any)\b/.test(s) && KIND_WORDS.some(([, r]) => r.test(s)) && !!whenSaid(text, now) ? 'due'
+    : null;
+  if (!op) return null;
+  const kind = KIND_WORDS.find(([, r]) => r.test(s))?.[0];
+  const span = whenSaid(text, now);
+  let party: string | undefined;
+  if (op !== 'rank') {
+    const plainQ = ` ${sameName(text)} `;
+    for (const d of docs) for (const p of factsOf(d).parties) { const k = sameName(p), first = k.split(' ')[0]; if (k.length >= 3 && (plainQ.includes(` ${k} `) || (first.length >= 4 && plainQ.includes(` ${first} `))) && (!party || k.length > sameName(party).length)) party = p; }
+  }
+  const least = /\b(least|lowest|smallest)\b/.test(s);
+  const what = kind ? KIND_LABEL[kind].toLowerCase() + 's' : 'files with a total';
+  const steps = [
+    `Take the ${what}${party ? ` naming ${party}` : ''}${span && op !== 'due' ? ` dated ${span.said}` : ''}`,
+    ...({ rank: ['Group them by the company they are from', 'Add up each group in code, one total per currency', `Order the groups, ${least ? 'smallest' : 'largest'} first`],
+      count: ['Count them'], avg: ['Add up their totals in code, one per currency', 'Divide by how many there are'],
+      max: ['Order them by total', 'Take the largest'], min: ['Order them by total', 'Take the smallest'],
+      unpaid: ['Keep those whose balance due is more than 0'], due: [`Keep those whose due or end date falls ${span?.said ?? 'then'}`] } as Record<Op, string[]>)[op],
+  ];
+  return { op, least, kind, party, span, steps };
+}
+
+export interface Ranked { label: string; value: number; currency: string; files: { d: Doc; a?: Amount }[] }
+/** A plan carried out on the files: the rows to show (a group or a file each, with its number), worked out in code. */
+export function runPlan(p: Plan, docs: Doc[]): Ranked[] {
+  const rows = filterBy({ kind: p.kind, party: p.party, span: p.op === 'due' ? null : p.span, sum: p.op !== 'count' && p.op !== 'due' }, docs);
+  const amt = (f: Facts) => f.total ?? f.owed;
+  if (p.op === 'count') return [{ label: p.kind ? `${KIND_LABEL[p.kind]}s` : 'Files', value: rows.length, currency: '', files: rows.map(r => ({ d: r.d })) }];
+  if (p.op === 'unpaid') return rows.filter(r => r.f.owed && r.f.owed.value > 0).sort((a, b) => b.f.owed!.value - a.f.owed!.value).map(r => ({ label: r.d.name, value: r.f.owed!.value, currency: r.f.owed!.currency, files: [{ d: r.d, a: r.f.owed }] }));
+  if (p.op === 'due') return rows.filter(r => r.f.due !== undefined && p.span && r.f.due >= p.span.from && r.f.due <= p.span.to).sort((a, b) => a.f.due! - b.f.due!).map(r => ({ label: r.d.name, value: r.f.due!, currency: 'date', files: [{ d: r.d, a: amt(r.f) }] }));
+  /* a copy of the same invoice is counted once */
+  const t = totals(rows);
+  const counted = t.counted;
+  if (p.op === 'max' || p.op === 'min') {
+    const order = [...counted].sort((a, b) => (p.op === 'max' ? b.a.value - a.a.value : a.a.value - b.a.value));
+    return order.slice(0, 1).map(c => ({ label: c.d.name, value: c.a.value, currency: c.a.currency, files: [c] }));
+  }
+  if (p.op === 'avg') {
+    const by = new Map<string, { d: Doc; a: Amount }[]>();
+    for (const c of counted) by.set(c.a.currency, [...by.get(c.a.currency) ?? [], c]);
+    return [...by].map(([cur, list]) => ({ label: `Average of ${list.length}`, value: Math.round(list.reduce((n, c) => n + Math.round(c.a.value * 100), 0) / list.length) / 100, currency: cur, files: list }));
+  }
+  /* rank: one group a company and currency, added up in cents */
+  const groups = new Map<string, Ranked>();
+  for (const c of counted) {
+    const who = factsOf(c.d).parties[0] ?? 'No name found', k = `${sameName(who)}\u0000${c.a.currency}`;
+    const g = groups.get(k) ?? { label: who, value: 0, currency: c.a.currency, files: [] };
+    g.value = Math.round(g.value * 100 + c.a.value * 100) / 100; g.files.push(c); groups.set(k, g);
+  }
+  return [...groups.values()].sort((a, b) => (p.least ? a.value - b.value : b.value - a.value)).slice(0, 10);
+}
