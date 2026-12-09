@@ -125,7 +125,7 @@ function statusOf(d: Doc, f: Facts): Status {
 }
 
 /** A name as it is compared: "Acme Supplies Ltd." and "ACME SUPPLIES" are one company. */
-export const sameName = (s: string) => s.toLowerCase().replace(SUFFIX, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+export const sameName = (s: string) => s.replace(new RegExp(SUFFIX.source, 'gi'), '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 /** The names that appear in more than one file, each with its files: what links documents together. */
 export function linked(docs: Doc[]): Map<string, { name: string; files: Doc[] }> {

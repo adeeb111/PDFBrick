@@ -3458,3 +3458,9 @@ body.asking .readbar .rsearch { min-width: 0; flex: 0 1 200px; }
 .asktermcode svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .asktermcode.bad { color: var(--bad, var(--muted)); font-variant-numeric: tabular-nums; }
 .asktermout { margin: 0; padding: 8px; max-height: 260px; overflow: auto; font-family: var(--mono, ui-monospace, monospace); font-size: 12px; line-height: 1.45; white-space: pre-wrap; }
+
+/* Ask's tips: where to change things, one row each with an icon and the button that goes there */
+.asktips { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 10px; }
+.asktips li { display: grid; grid-template-columns: 20px 1fr auto; gap: 10px; align-items: start; }
+.asktips small { color: var(--muted); }
+.asktipicon svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; opacity: .75; margin-top: 2px; }

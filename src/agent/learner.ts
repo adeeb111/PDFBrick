@@ -66,6 +66,15 @@ export async function checkFiles(force = false, quiet = !force): Promise<void> {
   /* (gentle unless you asked: "check my files") */
   await F.refreshIndex(undefined, undefined, quiet);
   await learnIfChanged();
+  await noticeIfDue();
+}
+/** What Ask noticed (at most one note every 4 hours, or none): it goes into Ask's conversation, never a pop-up. */
+async function noticeIfDue() {
+  const [N, C] = await Promise.all([import('./notice'), import('./chat')]);
+  N.noticeNow(await indexDocs(), n => {
+    C.keep([...C.thread(), { id: crypto.randomUUID(), who: 'pb', at: n.at, reply: { kind: 'noticed', id: n.id, rule: n.rule, text: n.text, cites: n.files.map(f => ({ ...f, where: 'File name' })) } }]);
+    dispatchEvent(new Event('pdfbrick:ask-thread'));
+  });
 }
 /** Learns again only when the index is not what was learned from (files added, changed or gone). */
 async function learnIfChanged() {

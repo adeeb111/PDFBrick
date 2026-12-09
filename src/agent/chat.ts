@@ -45,6 +45,8 @@ export type Reply = ({
   | { kind: 'say'; text: string; /** what you told Ask, to take back with Undo: the card, and what it was before */ undo?: { q: string; prev?: { a: string; year?: number } } }
   | { kind: 'ranked'; op: import('./ontology').Op; basis?: 'paid' | 'billed'; /** files that do not say whether they were paid: left out of what was paid */ unknown?: Cite[]; least?: boolean; /** the plan, step by step, as it was carried out */ steps: string[]; rows: { label: string; value: number; currency: string; files: Cite[] }[] }
   | { kind: 'shell'; line: string; code: number; out: string; err: string }
+  | { kind: 'noticed'; id: string; rule: import('./notice').Rule; text: string; cites: Cite[]; /** what you said of it: useful, not useful, or its kind muted */ done?: 'useful' | 'dull' | 'muted' }
+  | { kind: 'tips' }
   | { kind: 'learned'; seen: number; names: { name: string; files: Cite[] }[]; repeated: { line: string; files: number }[] }
 ) & { /** a short line before the reply: a greeting back, or a kind word when the question sounds frustrated */ lead?: string; /** the folder where Ask's words wait to be translated (shown with a button to open it) */ langDir?: string };
 export interface Msg { id: string; who: 'me' | 'pb'; at: number; text?: string; reply?: Reply; files?: string[]; /** how the reply was worked out, step by step, and how long it took */ why?: string[]; ms?: number; /** the model that was chosen when it was answered, and whether text sent to it leaves this PC */ via?: { name: string; leaves: boolean }; /** a word this question may teach (asked again in other words): offered, kept only on Yes */ learned?: { term: string; means: string; kept?: boolean; declined?: boolean } }

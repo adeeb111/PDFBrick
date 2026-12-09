@@ -109,6 +109,25 @@ async function body(m: Msg): Promise<string> {
       ${r0.repeated.length ? `<p class="asklbl">${esc(en('In nearly every file (listed last in answers)'))}</p><ul class="asklearnt">${r0.repeated.map(x => `<li><span>${esc(x.line.slice(0, 120))}</span><small>${esc(enN(x.files, '{n} file', '{n} files'))}</small></li>`).join('')}</ul>` : ''}
       <small class="chatmeta">${esc(en('Learns only while open · counts, never causes'))}</small>`;
   }
+  if (r0?.kind === 'noticed') {
+    /* something Ask noticed by itself, with the files it comes from; one tap says whether it was useful */
+    const kind = (await import('./notice')).RULE_LABEL[r0.rule];
+    return `<p class="asklbl">${esc(en('Noticed'))}</p><p>${esc(r0.text)}</p><div class="chatcites">${(await Promise.all(r0.cites.map(chip))).join('')}</div>
+      ${r0.done ? `<div class="chatbtns"><small class="chatmeta">${esc(r0.done === 'muted' ? en('Muted: {kind}.', { kind: en(kind) }) : r0.done === 'useful' ? en('Got it. More like this.') : en('Got it. Fewer like this.'))}</small><button class="secondary press" data-undofb="${esc(m.id)}">${esc(en('Undo'))}</button></div>`
+        : `<div class="chatbtns"><button class="secondary press" data-good="${esc(m.id)}">${esc(en('Useful'))}</button><button class="secondary press" data-dull="${esc(m.id)}">${esc(en('Not useful'))}</button><button class="secondary press" data-mute="${esc(m.id)}">${esc(en('Mute this kind'))}</button></div>`}`;
+  }
+  if (r0?.kind === 'tips') {
+    /* where to change what Ask does: one row each, with the button that goes there */
+    const row = (icon: string, what: string, where: string, btn = '') => `<li><span class="asktipicon" aria-hidden="true">${icon}</span><span><b>${esc(en(what))}</b><br><small>${esc(en(where))}</small></span>${btn}</li>`;
+    const go = (attr: string, label: string) => `<button class="secondary press" ${attr}>${esc(en(label))}</button>`;
+    return `<p class="asklbl">${esc(en('Where to change things'))}</p><ul class="asktips">
+      ${row('<svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c2.5 2.6 3.7 5.6 3.7 9s-1.2 6.4-3.7 9c-2.5-2.6-3.7-5.6-3.7-9S9.5 5.6 12 3z"/></svg>', 'Ask\'s language', 'Type "speak English" or "speak Bangla". Translations live in Documents ▸ PDFBrick ▸ Ask languages.', go('data-openlang', 'Open folder'))}
+      ${row('<svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/></svg>', 'Notes Ask noticed', 'Memory ▸ Noticed: remove a note, reset a kind you rated by mistake, turn a muted kind back on. Undo is on the note too.', go('data-memory', 'Open Memory'))}
+      ${row('<svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>', 'Folders Ask reads', 'Your files ▸ Folders. Type "check my files" to look now, or "forget my files" to stop.')}
+      ${row('<svg viewBox="0 0 24 24"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5zM13 4h5.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H13z"/></svg>', 'What Ask learns', 'Memory: learning on or off, your words, pinned answers, answers you opened.', go('data-memory', 'Open Memory'))}
+      ${row('<svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4"/></svg>', 'Answers and AI model', 'The settings button at the top of this panel.')}
+    </ul>`;
+  }
   if (m.who === 'me') return `${esc(m.text ?? '')}${(m.text?.length ?? 0) > 2000 ? `<small class="chatatt">${esc(en('Only the first 2,000 characters were read'))}</small>` : ''}${m.files?.length ? `<small class="chatatt">${esc(enN(m.files.length, '{n} file attached', '{n} files attached'))}</small>` : ''}`;
   if (r0?.kind === 'ranked') {
     /* the plan as it was carried out, then each row: its number with a small bar, and the files it comes from */
@@ -195,6 +214,7 @@ async function body(m: Msg): Promise<string> {
       <div class="chatfoot"><small class="chatmeta">${esc(r.from === 'model' ? en(r.cites.every(c => c.path.startsWith('pack:')) ? 'Written by {name}, checked against PDFBrick\'s own documents' : 'Written by {name}, checked against your files', { name: m.via?.name ?? en('the model') }) : r.cites.every(c => c.path.startsWith('pin:')) ? en('Your pinned answer') : r.cites.every(c => c.path.startsWith('pack:')) ? en('From PDFBrick\'s built-in knowledge') : en('Lines from your files'))}</small><button class="iconbtn press chatpin" data-wrong="${m.id}" aria-label="${esc(en('Not right'))}" title="${esc(en('Not right'))}" ${fixing.has(m.id) ? 'aria-pressed="true"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 14V4M7 14l4 6c1.5 0 2.5-1 2.2-2.5L12.6 14H18a2 2 0 0 0 2-2.3l-1-6A2 2 0 0 0 17 4H7"/></svg></button><button class="iconbtn press chatpin" data-pin="${m.id}" aria-label="${esc(en('Pin this answer'))}" title="${esc(en('Pin this answer'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l-1 6 3 3H7l3-3z"/><path d="M12 13v7"/></svg></button></div>
       ${fixing.has(m.id) ? `<form class="askfix" data-fix="${m.id}"><small>${esc(`${learningOn() && r.cites.some(misses) ? en('Got it: that source won\'t answer this again.') : en('Thanks.')} ${en('What is the right answer? (optional)')}`)}</small><div><input data-right autocomplete="off" aria-label="${esc(en('The right answer'))}" placeholder="${esc(en('The right answer'))}"><button class="secondary press">${esc(en('Save'))}</button></div></form>` : ''}`;
   }
+  if (r.kind === 'noticed' || r.kind === 'tips') return ''; /* (drawn above) */
   /* a flow card */
   const U = await import('../workflow/bricks-ui');
   const n = r.attached ? (given.get(m.id)?.length ?? 0) : r.files.length, lost = r.attached && !given.has(m.id);
@@ -374,6 +394,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
   el.setAttribute('aria-label', en('Ask PDFBrick'));
   el.innerHTML = `<header><div class="asktitle"><h2>${esc(en('Ask PDFBrick'))}</h2><button class="askmodel press" data-model aria-haspopup="menu" aria-expanded="false"><i></i><span data-sub>${esc(en('Fully offline chatbot'))}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button></div><span class="askwhere" data-where></span>
       <button class="iconbtn press" data-howwork aria-label="${esc(en('How Ask PDFBrick works'))}" title="${esc(en('How Ask PDFBrick works'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.7M12 17h.01"/></svg></button>
+      <button class="iconbtn press" data-tips aria-label="${esc(en('Tips: where to change things'))}" title="${esc(en('Tips: where to change things'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/></svg></button>
       <button class="iconbtn press" data-settings aria-expanded="false" aria-label="${esc(en('Ask settings'))}" title="${esc(en('Ask settings'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
       <button class="iconbtn press" data-clear aria-label="${esc(en('Clear the chat'))}" title="${esc(en('Clear the chat'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
       <button class="iconbtn press" data-close aria-label="${esc(en('Close'))}" title="${esc(en('Close'))} (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
@@ -394,6 +415,9 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
   const log = el.querySelector<HTMLElement>('.chatlog')!, input = el.querySelector<HTMLInputElement>('[data-say]')!;
   const typed = el.querySelector<HTMLElement>('.typed')!, rest = el.querySelector<HTMLElement>('.rest')!, what = el.querySelector<HTMLElement>('[data-what]')!;
   let msgs = thread(), files: { name: string; bytes: Uint8Array }[] = [], kinds: Partial<Record<Kind, number>> = {};
+  /* a note Ask noticed while the panel is open shows at once (the listener goes when the panel does) */
+  const fresh = () => { if (!el.isConnected) { removeEventListener('pdfbrick:ask-thread', fresh); return; } msgs = thread(); void draw(); };
+  addEventListener('pdfbrick:ask-thread', fresh);
   let starters: Starter[] = [];
   /* the text in Edit that writing works on: the selection or paragraph last used there (the input takes the focus) */
   let spot: Spot | null = o.write?.spot ?? o.spot ?? null, after = o.write?.after;
@@ -665,6 +689,18 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       return;
     }
     if (ds.copyformula) { const r = replyAt(msgs, ds.copyformula)?.reply; if (r?.kind === 'book' && r.formula) void navigator.clipboard.writeText(r.formula).then(() => toast(en('Copied.'))); return; }
+    if (ds.good || ds.dull || ds.mute || ds.undofb) {
+      const at = msgs.findIndex(x => x.id === (ds.good ?? ds.dull ?? ds.mute ?? ds.undofb)), r = msgs[at]?.reply;
+      if (r?.kind !== 'noticed') return;
+      const N = await import('./notice');
+      let done: 'useful' | 'dull' | 'muted' | undefined;
+      if (ds.undofb) { if (r.done === 'muted') N.mute(r.rule, false); else if (r.done) N.rate(r.id, r.rule, r.done, true); }
+      else if (ds.good) { N.rate(r.id, r.rule, 'useful'); done = 'useful'; }
+      else if (ds.dull) { N.rate(r.id, r.rule, 'dull'); done = 'dull'; }
+      else { N.mute(r.rule); done = 'muted'; }
+      msgs[at] = { ...msgs[at], reply: { ...r, done } }; keep(msgs); await draw(); return;
+    }
+    if (ds.tips !== undefined) { void send(en('Tips'), async () => ({ kind: 'tips' })); return; }
     if (ds.openlang !== undefined) { void import('@tauri-apps/api/core').then(c => c.invoke('ask_languages_open')).catch(() => undefined); return; }
     if (ds.openterm !== undefined) { (await import('../terminal/terminal')).toggleTerminal(true); return; }
     if (ds.unsay) {
