@@ -74,6 +74,15 @@ This file was written by a cloud session on 9 December. The PC session takes ove
 - **The AI switch** (`src/ai/switch.ts`, `src-tauri/src/aiswitch.rs`) has three positions: Off, Ask, and AI apps (MCP). The setting lives in a file that the `pdfbrick mcp` process also reads.
 - **Pushing.** The cloud session could push only some of the time. From the PC, push normally.
 
-### Open questions for Adeeb
-- The Office sanitizer: a structural rewrite (a real XML parser, refusing what can't be read) rather than patching each of the 19 Highs. Agree the approach before starting.
-- Signing the installer in CI needs the certificate as a GitHub secret. Adeeb decides how it is stored.
+### Decided with Adeeb (9 December)
+- **The Office sanitizer gets a structural rewrite, agreed.** Read every part with a real XML parser and refuse what it can't read, instead of patching each of the 19 Highs. Turn calculation off in both converters. Sanitize CSV, HTML, altChunk and zips with bytes before `PK`, or refuse them.
+- **The signing certificate stays private.** It never goes in the repo or in any file the repo holds. In CI it lives only as an encrypted GitHub secret (the certificate in base64, plus its password), read by the signing step. Confirm the details with Adeeb before setting it up.
+
+### After the backlog: a full pass over every feature
+When the backlog is closed, go through PDFBrick feature by feature: every tool in the registry, every studio, Ask, the phone layout, the website. For each one, look for:
+- **Optimization:** work done again that could be kept, work done at startup that could wait, timers and listeners that run when nothing is shown.
+- **Memory peaks:** whole files held more than once, caches without a limit, listeners or closures that keep closed windows alive. Open and close each feature 20 times and look for growth.
+- **Bugs and logic errors:** edge inputs (empty, huge, damaged, another language, right-to-left), order of operations, off-by-one, wrong units or currency, and what happens when something fails in the middle.
+- **Gaps:** a feature that says something it doesn't do, a button with no keyboard path, text that isn't translated, a failure with no clear message.
+
+Write each finding with file and line, fix it with a test, and keep a list in this file of what was checked, so the pass can stop and resume.
