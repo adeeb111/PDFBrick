@@ -339,6 +339,14 @@ pub fn serve(args: &[String]) -> ! {
     let mut input = std::io::stdin().lock();
     let mut swept = std::time::Instant::now();
     while let Some(line) = next_line(&mut input) {
+        /* the AI switch (aiswitch.rs): unless it is set to AI apps, every request is refused and this server stops, here
+           and the moment it is switched while an AI app is connected */
+        if crate::aiswitch::mode() != "mcp" {
+            let id = line.as_deref().and_then(|l| serde_json::from_str::<Value>(l).ok()).and_then(|m| m.get("id").cloned());
+            if let Some(id) = id { say(&out, error(id, -32000, "PDFBrick's AI apps (MCP) are switched off. Turn them on in PDFBrick: Settings, Intelligence.")); }
+            eprintln!("PDFBrick: AI apps (MCP) are switched off in Settings, Intelligence. Stopping.");
+            std::process::exit(0);
+        }
         // an AI app keeps this running for days
         if swept.elapsed() > Duration::from_secs(3600) { swept = std::time::Instant::now(); sweep_left_behind(); }
         let Some(line) = line else { say(&out, error(Value::Null, -32600, "message too large")); continue };

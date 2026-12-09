@@ -28,10 +28,16 @@ const KINDS: [Kind, RegExp][] = [
 const QUIET = new Set('a an and are as at be by can could did do does for from had has have how i in is it me my of on or our please show tell the their them this those to was we were what when where which who why will with would you your all any much many'.split(' '));
 
 /** The names your files hold (each company or person, once), longest first: what a question can name. */
+const NAMES = new WeakMap<Doc[], string[]>();
 export function namesIn(docs: Doc[]): string[] {
+  /* (worked out once per index, not once per question) */
+  const had = NAMES.get(docs);
+  if (had) return had;
   const m = new Map<string, string>();
   for (const d of docs) for (const p of factsOf(d).parties) { const k = sameName(p); if (k.length >= 3 && !m.has(k)) m.set(k, p); }
-  return [...m.values()].sort((a, b) => b.length - a.length);
+  const out = [...m.values()].sort((a, b) => b.length - a.length);
+  NAMES.set(docs, out);
+  return out;
 }
 
 /** The question as a frame. */

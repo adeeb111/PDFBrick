@@ -1,0 +1,50 @@
+// The AI switch (Settings ▸ Intelligence): Off, Ask (PDFBrick's own offline helper and Writing Assistant), or AI apps
+// (MCP: Claude Desktop, VS Code and others using PDFBrick's tools). One at a time: Off stops all of it; AI apps stops
+// Ask; Ask stops the AI apps. Kept in a small file in PDFBrick's settings folder, so the separate `pdfbrick mcp`
+// process an AI app starts reads it too, and stops at once when it is not "mcp".
+
+use std::path::PathBuf;
+
+/// Where the switch is kept: the same folder the app keeps its settings in (Tauri's app config folder).
+pub fn file() -> Option<PathBuf> {
+    let base = if cfg!(windows) { std::env::var_os("APPDATA").map(PathBuf::from) }
+        else if cfg!(target_os = "macos") { std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Library").join("Application Support")) }
+        else { std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config"))) };
+    base.map(|b| b.join("io.github.adeeb111.pdfbrick").join("ai-switch"))
+}
+
+/// "off", "ask" or "mcp"; "ask" when it was never set (how PDFBrick has always started).
+pub fn mode() -> String {
+    let m = file().and_then(|f| std::fs::read_to_string(f).ok()).map(|s| s.trim().to_string()).unwrap_or_default();
+    if matches!(m.as_str(), "off" | "ask" | "mcp") { m } else { "ask".into() }
+}
+
+#[tauri::command]
+pub fn ai_switch_get() -> String { mode() }
+
+#[tauri::command]
+pub fn ai_switch_set(mode: String) -> Result<(), String> {
+    if !matches!(mode.as_str(), "off" | "ask" | "mcp") { return Err("not a switch position".into()); }
+    let f = file().ok_or("no settings folder")?;
+    if let Some(d) = f.parent() { std::fs::create_dir_all(d).map_err(|e| e.to_string())?; }
+    std::fs::write(f, mode).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn kept_in_a_file_the_mcp_server_reads() {
+        let dir = std::env::temp_dir().join(format!("pdfbrick-aiswitch-{}", std::process::id()));
+        for v in ["APPDATA", "HOME", "XDG_CONFIG_HOME"] { std::env::set_var(v, &dir); }
+        assert_eq!(mode(), "ask");
+        ai_switch_set("off".into()).unwrap();
+        assert_eq!(mode(), "off");
+        ai_switch_set("mcp".into()).unwrap();
+        assert_eq!(ai_switch_get(), "mcp");
+        assert!(ai_switch_set("everything".into()).is_err());
+        std::fs::write(file().unwrap(), "nonsense").unwrap();
+        assert_eq!(mode(), "ask");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}

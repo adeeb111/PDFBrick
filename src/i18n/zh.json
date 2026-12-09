@@ -8623,5 +8623,9 @@
   "Your usual": "你的常用选择",
   "Ask is reading your Documents, Downloads and Desktop, a little at a time, so answers are ready. Nothing leaves this PC.": "Ask 正在逐步读取你的文档、下载和桌面，以便随时作答。任何内容都不会离开这台电脑。",
   "Forget": "忘记",
-  "Read your other drives too ({names})?": "也读取你的其他磁盘（{names}）吗？"
+  "Read your other drives too ({names})?": "也读取你的其他磁盘（{names}）吗？",
+  "AI apps (MCP)": "AI 应用 (MCP)",
+  "AI apps you connect (MCP) can use PDFBrick. Ask and its learning are off.": "你连接的 AI 应用 (MCP) 可以使用 PDFBrick。Ask 及其学习已关闭。",
+  "All AI is off: Ask, learning from your files, the Writing Assistant and AI apps (MCP).": "所有 AI 均已关闭：Ask、从你的文件中学习、写作助手和 AI 应用 (MCP)。",
+  "Ask works offline on this PC. AI apps (MCP) are off.": "Ask 在这台电脑上离线运行。AI 应用 (MCP) 已关闭。"
 }

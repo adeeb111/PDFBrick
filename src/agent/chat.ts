@@ -148,7 +148,9 @@ export async function respond(text: string, src: Sources): Promise<Reply> {
      and the words of your files stay as typed */
   const P = await import('./plain');
   await P.loadPlain().catch(() => undefined);
-  const Vo = (await import('./vocab')).vocab();
+  const VoM = await import('./vocab');
+  await VoM.loadVocab();
+  const Vo = VoM.vocab();
   if (Vo) P.keepWords([...Object.keys(Vo.acronyms), ...Object.keys(Vo.near)]);
   const raw = text.slice(0, 2000), pl = P.plain(raw), t = pl.text;
   if (pl.changes.length) note(`Read as typed in plain words: ${pl.changes.map(([a, b]) => `${a} → ${b}`).join(', ')}.`);
@@ -201,6 +203,16 @@ export async function respond(text: string, src: Sources): Promise<Reply> {
       if (hit) { const line = `tool ${hit.id}`; note(`Read as a tool to open: ${line}`); return { kind: 'shell', line, ...(await src.shell(line)) }; }
     }
   }
+  /* the thread and your shape: how you react to Ask's last line, how you write, what you talked about (style.ts,
+     thread.ts) */
+  const S = await import('./style'), Th = await import('./thread');
+  S.react(t);
+  const gap = src.whole === false ? 0 : Th.heard(raw);
+  S.observe(raw);
+  const shaped = S.shapeCommand(t);
+  if (shaped) { note('Read as how you want Ask to talk: kept, and shown in Memory.'); return { kind: 'say', text: shaped }; }
+  const back = Th.earlier(t);
+  if (back) { note('Answered from what you said to Ask before.'); return { kind: 'say', text: back }; }
   const ins = src.whole === false ? null : V.instruction(t, T.lastKey(), T.mdOf);
   if (ins) { note('Read as something you told Ask about how it talks, or a date to remember.'); return toldAsk(ins, T, V); }
   if (H.ASKS_LEARNED.test(t)) {
@@ -215,7 +227,12 @@ export async function respond(text: string, src: Sources): Promise<Reply> {
     const own = V.lineFor(`said:${V.norm(t)}`);
     if (own) return { kind: 'say', text: T.fill(own) };
     const g = T.greeting(t);
-    if (g && !g.rest.replace(/[\s,.!?]+/g, '')) { note('Read as a greeting.'); return { kind: 'say', text: T.pick(/salam|alaikum/i.test(t) ? 'salam' : 'greet_alone') }; }
+    if (g && !g.rest.replace(/[\s,.!?]+/g, '')) {
+      /* back after a while: once, how something you told Ask went (thread.ts) */
+      const cb = Th.callback(gap);
+      note(cb ? 'Read as a greeting, after a while away: asked once how something you mentioned went.' : 'Read as a greeting.');
+      return { kind: 'say', text: cb ? `${T.pick(/salam|alaikum/i.test(t) ? 'salam' : 'greet_back')} ${cb}` : T.pick(/salam|alaikum/i.test(t) ? 'salam' : 'greet_alone') };
+    }
     if (g && T.techy(g.rest)) { lead = g.line; rest = g.rest; }
     /* "thanks! now what's the total?": a word back, and the question answered */
     const I = await import('./intent'), tf = !g ? I.thanksFirst(t) : null;
@@ -225,6 +242,9 @@ export async function respond(text: string, src: Sources): Promise<Reply> {
        called Meg" (moves.ts) */
     if (!talk && !(tf && T.techy(tf.rest))) {
       const M = await import('./moves'), said0 = g ? g.rest : t;
+      /* a short line about the last thing you told Ask: "it's still not fixed" */
+      const on = !T.techy(said0) ? Th.followOn(said0) : null;
+      if (on) { note('Read as more about what you told Ask before.'); return { kind: 'say', text: (g ? `${g.line} ` : '') + S.shape(on) }; }
       const chat = I.intentOf(said0);
       if (chat && ['thanks', 'bye', 'cancel'].includes(chat.act)) M.stopListening();
       const mv = M.moveOf(said0, g ? raw.slice(raw.length - g.rest.length) : raw, { techy: T.techy(said0), lastKind: src.lastKind, prev: src.prev, chat: !!chat });
@@ -233,6 +253,7 @@ export async function respond(text: string, src: Sources): Promise<Reply> {
         const head = g ? `${g.line} ` : '';
         if (mv.key === 'kept' && mv.keep) { const q = `fact ${Date.now()}`; if (V.lifeSet(q, mv.keep)) return { kind: 'say', text: head + T.pick('kept', mv.v), undo: { q } }; }
         const v = 'v' in mv ? mv.v : '';
+        if (mv.key === 'good_news' || mv.key === 'plan' || mv.key === 'setback' || mv.key === 'receiving') Th.opened(mv.key, v, said0);
         return { kind: 'say', text: head + T.pick(mv.key === 'setback' && !v ? 'setback_plain' : mv.key, v) };
       }
     }
@@ -256,6 +277,15 @@ export async function respond(text: string, src: Sources): Promise<Reply> {
     if (talk) { note('Read as small talk: a fixed line, chosen by what was said.'); return { kind: 'say', text: g && !T.techy(g.rest) ? `${g.line} ${talk.text}` : talk.text }; }
     const f = T.frustrated(t);
     if (f) { note('It sounded frustrating: one kind line first (at most once in 30 minutes).'); lead = lead ? `${lead} ${f}` : f; }
+  }
+  /* what Ask learned from your files as a whole: who is whose, what a word means, a row of a sheet, what your books say
+     about something (knowledge.ts) */
+  const Kn = await import('./knowledge');
+  await Kn.loadKnow();
+  const known = Kn.askKnow(rest);
+  if (known && known.cites.length) {
+    note('Answered from what Ask learned across your files: each line is where it says.');
+    return { kind: 'answer', text: known.text, cites: known.cites.map(c => ({ path: c.path, name: c.name, where: c.where })), from: 'files', fixed: [], state: 'verified', checks: [{ label: 'Learned from your files', ok: true }], ...(lead ? { lead } : {}) } as Reply;
   }
   let r = await answerTo(rest, src);
   /* still reading your folders: said plainly, with how far it is, rather than "not found" */
@@ -567,7 +597,9 @@ async function answerTo(text: string, src: Sources): Promise<Reply> {
     if (n) note(`Learning: ${n} line${n === 1 ? '' : 's'} you said were not right for a question like this ${n === 1 ? 'is' : 'are'} left out.`);
   }
   /* answers you pinned, or corrected, are a source of their own */
-  const G = await import('./graph'), stale = pins().filter(p => G.staleWhy(p, docs));
+  const G = await import('./graph');
+  await G.loadGraph();
+  const stale = pins().filter(p => G.staleWhy(p, docs));
   if (stale.length) note(`${stale.length} pinned answer${stale.length === 1 ? '' : 's'} left out: a file ${stale.length === 1 ? 'it' : 'they'} came from changed since.`);
   const pinned: Doc[] = pins().filter(p => prefer.get(`pin:${p.at}`) !== 0 && !stale.includes(p)).map(p => ({ path: `pin:${p.at}`, name: 'Your pinned answer', modified: p.at, units: [{ where: 'Pinned', text: `${p.q}. ${p.text}` }] }));
   /* your notes rank below your files: they are searched only when the files do not hold the answer (a note made against

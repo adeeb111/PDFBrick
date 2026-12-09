@@ -4,6 +4,7 @@
 //     words' window): "invoice" near "bill", "lease" near "tenancy", your project's name near its code.
 // A question is searched with them too, a related word counting for less than the word you used. Learned again only
 // when the index changes; small (a few thousand words, a handful of neighbours each), within its budget.
+import { kvGet, kvSet } from './askdb';
 import { terms } from './find';
 
 export interface Vocab { acronyms: Record<string, string>; near: Record<string, [string, number][]>; files: number; at: number }
@@ -14,8 +15,11 @@ export const vocab = () => learned;
 export const useVocab = (v: Vocab) => { learned = v; };
 
 const KEY = 'pdfbrick.ask.vocab';
-try { const v = JSON.parse(localStorage.getItem(KEY) || 'null'); if (v?.near) learned = v; } catch { /* learned again */ }
-const keep = () => { try { const s = JSON.stringify(learned); if (s.length < 1_500_000) localStorage.setItem(KEY, s); } catch { /* learned again next time */ } };
+/* (kept in IndexedDB, askdb.ts; an older copy in localStorage is read once and moved there) */
+let read: Promise<void> | null = null;
+/** Reads what was learned into memory (once a session; the warm-up after indexing and Ask call it). */
+export const loadVocab = () => read ??= kvGet<Vocab>(KEY).then(v => { if (v?.near && !learned.at) learned = v; }).catch(() => undefined);
+const keep = () => { void kvSet(KEY, learned, 300_000); };
 
 /* "Purchase Order (PO)" and "PO (Purchase Order)": the capitals of the words are the letters of the acronym */
 const LONG_SHORT = /\b((?:[A-Z][a-z]+[\s-]+(?:(?:of|and|for|the|&)[\s-]+)?){1,5}[A-Z][a-z]+)\s*\(\s*([A-Z][A-Z0-9&]{1,7})\s*\)/g;

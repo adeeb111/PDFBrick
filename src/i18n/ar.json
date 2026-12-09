@@ -11483,5 +11483,9 @@
   "Your usual": "اختيارك المعتاد",
   "Ask is reading your Documents, Downloads and Desktop, a little at a time, so answers are ready. Nothing leaves this PC.": "يقرأ Ask المستندات والتنزيلات وسطح المكتب شيئًا فشيئًا لتكون الإجابات جاهزة. لا يغادر شيء هذا الحاسوب.",
   "Forget": "انسَ",
-  "Read your other drives too ({names})?": "هل تقرأ أقراصك الأخرى أيضًا ({names})؟"
+  "Read your other drives too ({names})?": "هل تقرأ أقراصك الأخرى أيضًا ({names})؟",
+  "AI apps (MCP)": "تطبيقات الذكاء الاصطناعي (MCP)",
+  "AI apps you connect (MCP) can use PDFBrick. Ask and its learning are off.": "يمكن لتطبيقات الذكاء الاصطناعي التي توصلها (MCP) استخدام PDFBrick. ‏Ask وتعلّمه متوقفان.",
+  "All AI is off: Ask, learning from your files, the Writing Assistant and AI apps (MCP).": "كل الذكاء الاصطناعي متوقف: Ask، والتعلّم من ملفاتك، ومساعد الكتابة، وتطبيقات الذكاء الاصطناعي (MCP).",
+  "Ask works offline on this PC. AI apps (MCP) are off.": "يعمل Ask دون اتصال على هذا الحاسوب. تطبيقات الذكاء الاصطناعي (MCP) متوقفة."
 }

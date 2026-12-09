@@ -9195,5 +9195,9 @@
   "Your usual": "আপনার সাধারণ পছন্দ",
   "Ask is reading your Documents, Downloads and Desktop, a little at a time, so answers are ready. Nothing leaves this PC.": "Ask আপনার Documents, Downloads ও Desktop একটু একটু করে পড়ছে, যাতে উত্তর তৈরি থাকে। কিছুই এই পিসি ছেড়ে যায় না।",
   "Forget": "ভুলে যান",
-  "Read your other drives too ({names})?": "আপনার অন্য ড্রাইভগুলোও ({names}) পড়বে?"
+  "Read your other drives too ({names})?": "আপনার অন্য ড্রাইভগুলোও ({names}) পড়বে?",
+  "AI apps (MCP)": "এআই অ্যাপ (MCP)",
+  "AI apps you connect (MCP) can use PDFBrick. Ask and its learning are off.": "আপনার যুক্ত করা এআই অ্যাপ (MCP) PDFBrick ব্যবহার করতে পারবে। Ask ও এর শেখা বন্ধ।",
+  "All AI is off: Ask, learning from your files, the Writing Assistant and AI apps (MCP).": "সব এআই বন্ধ: Ask, আপনার ফাইল থেকে শেখা, লেখার সহকারী এবং এআই অ্যাপ (MCP)।",
+  "Ask works offline on this PC. AI apps (MCP) are off.": "Ask এই পিসিতে অফলাইনে কাজ করে। এআই অ্যাপ (MCP) বন্ধ।"
 }

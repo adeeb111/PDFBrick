@@ -7,6 +7,7 @@
 // Kept small on purpose: what it learns is counts and short facts, worked out from the index that is already in memory,
 // and caches that drop their oldest entries past their budget (facts.ts, find.ts).
 
+import { askOn } from '../ai/switch';
 import { indexDocs } from './ask-docs';
 
 export interface Learning { files: number; names: number; repeated: number; at: number; ms: number }
@@ -30,6 +31,9 @@ export async function learnOnce(): Promise<Learning> {
   await quiet();
   /* the search index of the files, built now so the first question does not wait for it */
   retrieve(docs, 'warm');
+  /* (and the rest a first question needs: the company names, the typing tables, what was learned before) */
+  (await import('./frame')).namesIn(docs);
+  await Promise.all([import('./plain').then(P => P.loadPlain()), import('./graph').then(G => G.loadGraph()), import('./vocab').then(V => V.loadVocab()), import('./knowledge').then(K => K.loadKnow())]).catch(() => undefined);
   /* the facts in every piece of them (a label and its value), read in steps of 200 pieces between your keys and clicks */
   await warmFacts(docs, quiet);
   await quiet();
@@ -40,6 +44,10 @@ export async function learnOnce(): Promise<Learning> {
   /* how the files connect: companies, which receipt pays which bill, a bill's story, newer versions (graph.ts) */
   const G = await import('./graph');
   G.saveGraph(G.buildGraph(docs));
+  await quiet();
+  /* what the files teach: table rows as facts, word meanings, who is whose, names that go together, lines from books */
+  const K = await import('./knowledge');
+  K.saveKnow(await K.learnKnowledge(docs, quiet));
   status = { files: l.files, names: l.names.length, repeated: l.repeated.length, at: Date.now(), ms: Math.round(performance.now() - t0) };
   return status;
 }
@@ -108,7 +116,7 @@ async function firstRun() {
 export async function forgetFiles(only?: string[]): Promise<number> {
   const F = await import('../search/folders'), list = only ?? (await F.indexFolders()).folders;
   for (const f of list) await F.removeFolder(f);
-  if (!only) { await F.forgetIndex(); (await import('./graph')).forgetGraph(); }
+  if (!only) { await F.forgetIndex(); (await import('./graph')).forgetGraph(); (await import('./knowledge')).forgetKnow(); }
   learnedAt = '';
   return list.length;
 }
@@ -116,15 +124,19 @@ export async function forgetFiles(only?: string[]): Promise<number> {
 /** Starts learning and reminders when the app opens (once). */
 export function startLearner() {
   if (started) return;
+  /* (each round asks the AI switch first: off, or on AI apps, nothing is read, learned or noticed; ../ai/switch.ts) */
   started = true;
   for (const ev of ['keydown', 'pointerdown', 'wheel']) addEventListener(ev, () => { lastInput = Date.now(); }, { capture: true, passive: true });
   const say = (text: string) => void import('../app/dom').then(m => m.toast(text));
   /* (a few seconds after opening, so starting the app is never slower) */
   window.setTimeout(() => {
-    void learnIfChanged().then(() => checkFiles()).then(() => firstRun()).catch(() => undefined);
+    const on = () => askOn();
+    if (on()) void learnIfChanged().then(() => checkFiles()).then(() => firstRun()).catch(() => undefined);
     /* (every half hour it only asks whether four hours have passed: nothing is read until they have) */
-    window.setInterval(() => void checkFiles().catch(() => undefined), 30 * 60_000);
-    void remindNow(new Date(), say);
-    window.setInterval(() => void remindNow(new Date(), say), 60_000);
+    window.setInterval(() => { if (on()) void checkFiles().catch(() => undefined); }, 30 * 60_000);
+    if (on()) void remindNow(new Date(), say);
+    window.setInterval(() => { if (on()) void remindNow(new Date(), say); }, 60_000);
+    /* (switched back on: catch up at once) */
+    addEventListener('pdfbrick:ai-switch', () => { if (on()) void learnIfChanged().then(() => checkFiles()).catch(() => undefined); });
   }, 8000);
 }

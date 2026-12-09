@@ -9767,5 +9767,9 @@
   "Your usual": "Votre habitude",
   "Ask is reading your Documents, Downloads and Desktop, a little at a time, so answers are ready. Nothing leaves this PC.": "Ask lit vos Documents, Téléchargements et Bureau, petit à petit, pour que les réponses soient prêtes. Rien ne quitte ce PC.",
   "Forget": "Oublier",
-  "Read your other drives too ({names})?": "Lire aussi vos autres disques ({names}) ?"
+  "Read your other drives too ({names})?": "Lire aussi vos autres disques ({names}) ?",
+  "AI apps (MCP)": "Apps d’IA (MCP)",
+  "AI apps you connect (MCP) can use PDFBrick. Ask and its learning are off.": "Les apps d’IA que vous connectez (MCP) peuvent utiliser PDFBrick. Ask et son apprentissage sont désactivés.",
+  "All AI is off: Ask, learning from your files, the Writing Assistant and AI apps (MCP).": "Toute l’IA est désactivée : Ask, l’apprentissage à partir de vos fichiers, l’Assistant d’écriture et les apps d’IA (MCP).",
+  "Ask works offline on this PC. AI apps (MCP) are off.": "Ask fonctionne hors ligne sur ce PC. Les apps d’IA (MCP) sont désactivées."
 }

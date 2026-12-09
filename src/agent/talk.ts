@@ -9,6 +9,7 @@
 
 import { lifeGet, lifeSet, lineFor, talkOn, MOMENT_LINES } from './voice';
 import { tr } from './lang';
+import { choose, said, shape } from './style';
 
 export interface Talk { text: string; key: string }
 
@@ -124,6 +125,7 @@ export const SAY: Record<string, string[]> = {
   weekend: ['Any plans for the weekend?', 'Weekend\'s close. Hope you get a real break.'],
   bored: ['Want to tidy up? Ask me which invoices are still unpaid and we\'ll see.', 'Bored is good. It means nothing\'s on fire.'],
   sorry: ['No worries at all.', 'All good.'],
+  greet_back: ['Hey, welcome back.', 'Good to see you again.', 'Hi again.'],
   react_awe: ['Glad that helped. Want me to open the page it came from?', 'It is all in there. Want me to go over any part?'],
   handoff: ['Sure, go on.', 'Go ahead, I\'m listening.', 'Of course. What is it?'],
   nudge: ['Still here. What\'s next?', 'I\'m here. Go on.'],
@@ -186,10 +188,12 @@ export function pick(key: string, v = '', rnd = Math.random): string {
   if (own) return fill(own, v);
   const opts = SAY[key] ?? MOMENT_LINES[key] ?? [''], s = state(), last = s.last?.[key];
   const left = opts.filter(o => o !== last), list = left.length ? left : opts;
-  const choice = list[Math.floor(rnd() * list.length)];
+  /* (chosen in your shape: never a line you dropped, more often one you liked, short when you write short; style.ts) */
+  const choice = choose(list, rnd);
   save({ ...s, last: { ...s.last, [key]: choice }, lastKey: key });
-  /* (in Ask's language now, when it has the line translated) */
-  return fill(tr(choice), v);
+  said(choice);
+  /* (in Ask's language now, when it has the line translated, and in your words) */
+  return shape(fill(tr(choice), v));
 }
 /** The moment Ask last spoke a line for ("say it like … instead" rewrites that one). */
 export const lastKey = () => state().lastKey;
