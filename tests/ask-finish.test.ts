@@ -61,14 +61,18 @@ describe('questions in steps', () => {
   const inv = (n: string, who: string, amt: string, extra = '') => d(n, `INVOICE ${n.replace('.pdf', '')}. From: ${who}. Invoice date: March 3, 2026. Total: ${amt}. ${extra}`);
   const docs = [inv('A1.pdf', 'Acme Ltd', 'CAD 500.00'), inv('A2.pdf', 'Acme Ltd', 'CAD 300.00', 'Balance due: CAD 300.00'), inv('G1.pdf', 'Globex Inc', 'CAD 650.00', 'Balance due: CAD 0.00'), inv('U1.pdf', 'Umbrella Corp', 'USD 900.00')];
   it('plans which company we paid the most, one total per currency', async () => {
-    expect(planOf('which company did we pay the most in March 2026?', docs, new Date(2026, 5, 1))?.steps.length).toBe(4);
-    const r = await respond('which vendor did we pay the most?', src(docs));
-    expect(r.kind === 'ranked' && r.rows.map(x => [x.label, x.value, x.currency])).toEqual([['Umbrella Corp', 900, 'US$'], ['Acme Ltd', 800, 'CA$'], ['Globex Inc', 650, 'CA$']]);
+    expect(planOf('which company did we pay the most in March 2026?', docs, new Date(2026, 5, 1))?.steps.length).toBe(5);
+    /* billed: each currency ranked on its own, the one with most files first */
+    const r = await respond('which vendor billed us the most?', src(docs));
+    expect(r.kind === 'ranked' && r.rows.map(x => [x.label, x.value, x.currency])).toEqual([['Acme Ltd', 800, 'CA$'], ['Globex Inc', 650, 'CA$'], ['Umbrella Corp', 900, 'US$']]);
+    /* paid: only what the files show as paid (Globex's zero balance); the files that do not say are named */
+    const p = await respond('which vendor did we pay the most?', src(docs));
+    expect(p.kind === 'ranked' && [p.rows.map(x => x.label), p.unknown?.map(c => c.name)]).toEqual([['Globex Inc'], ['A1.pdf', 'U1.pdf']]);
   });
   it('how many, the average, the biggest, and which are unpaid', async () => {
     expect(runPlan(planOf('how many invoices from Acme?', docs)!, docs)[0].value).toBe(2);
     expect(runPlan(planOf('what is the average invoice?', docs)!, docs).map(x => [x.currency, x.value])).toEqual([['CA$', 483.33], ['US$', 900]]);
-    expect(runPlan(planOf('what is the biggest invoice?', docs)!, docs)[0].label).toBe('U1.pdf');
+    expect(runPlan(planOf('what is the biggest invoice?', docs)!, docs).map(x => x.label)).toEqual(['G1.pdf', 'U1.pdf']);
     const u = await respond('which invoices are unpaid?', src(docs));
     expect(u.kind === 'ranked' && u.rows.map(x => x.label)).toEqual(['A2.pdf']);
   });

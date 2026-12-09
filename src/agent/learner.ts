@@ -1,7 +1,8 @@
-// Ask learning by itself while PDFBrick is open, so it is ready when you ask: it reads your indexed files in small steps
-// when you are not typing or clicking (the facts in them, the names that come back, the lines in every file), keeps
-// what it found in this session's memory, and looks again every 10 minutes for files that changed. It never runs with
-// the app closed and never wakes the computer. It also says your repeating reminders at their time.
+// Ask learning by itself while PDFBrick is open, so it is ready when you ask. Your folders are read once and kept on this
+// PC (the index); after that they are only looked at for new or changed files every four hours while the app is open, when it opens if
+// the last look is older than that, or when you ask ("check my files"). Unchanged files are not read again. What Ask
+// learns from the index (its facts, the names that come back) is worked out in quiet moments, again only when the
+// index changed. It never runs with the app closed and never wakes the computer. It also says your reminders.
 //
 // Kept small on purpose: what it learns is counts and short facts, worked out from the index that is already in memory,
 // and caches that drop their oldest entries past their budget (facts.ts, find.ts).
@@ -53,6 +54,50 @@ export async function remindNow(now = new Date(), say?: (text: string) => void) 
   return out;
 }
 
+const EVERY = 4 * 60 * 60_000, OFFERED = 'pdfbrick.index.offered';
+let learnedAt = '';
+/** Looks for new or changed files in your folders (quietly, giving way to you), then learns from what changed. */
+export async function checkFiles(force = false, quiet = !force): Promise<void> {
+  const F = await import('../search/folders');
+  if (!force && Date.now() - F.lastChecked() < EVERY) return;
+  if (!(await F.indexFolders()).folders.length) return;
+  /* (gentle unless you asked: "check my files") */
+  await F.refreshIndex(undefined, undefined, quiet);
+  await learnIfChanged();
+}
+/** Learns again only when the index is not what was learned from (files added, changed or gone). */
+async function learnIfChanged() {
+  const docs = await indexDocs(), sig = `${docs.length}:${docs.reduce((n, d) => n + (d.modified ?? 0), 0)}`;
+  if (sig === learnedAt) return;
+  learnedAt = sig;
+  await learnOnce().catch(() => undefined);
+}
+/** The first time the app opens: Ask starts reading Documents, Downloads and Desktop by itself (gently, giving way to
+ *  you), says so once with a Forget button, and then offers the PC's other drives (they can be large or removable, so
+ *  they are one tap, not silent). Program and system folders are never read; nothing leaves this PC. */
+async function firstRun() {
+  try { if (localStorage.getItem(OFFERED)) return; localStorage.setItem(OFFERED, '1'); } catch { return; }
+  const F = await import('../search/folders'), known = (await F.knownFolders()).filter(k => !k.added);
+  const own = known.filter(k => !k.key.startsWith('drive:')), drives = known.filter(k => k.key.startsWith('drive:'));
+  const { toast } = await import('../app/dom'), { t } = await import('../i18n/i18n');
+  if (own.length) {
+    const added = await F.addFolders(own.map(k => k.key));
+    toast(t('Ask is reading your Documents, Downloads and Desktop, a little at a time, so answers are ready. Nothing leaves this PC.'), 'ok', { label: t('Forget'), run: () => void forgetFiles(added) });
+    void checkFiles(true, true);
+  }
+  if (drives.length) setTimeout(() => toast(t('Read your other drives too ({names})?', { names: drives.map(d => d.key.slice(6) + ':').join(', ') }), 'ok', {
+    label: t('Add'), run: () => void F.addFolders(drives.map(d => d.key)).then(() => checkFiles(true, true)),
+  }), 20_000);
+}
+/** Stops reading folders and forgets what was read from them (all of them, or the ones given). */
+export async function forgetFiles(only?: string[]): Promise<number> {
+  const F = await import('../search/folders'), list = only ?? (await F.indexFolders()).folders;
+  for (const f of list) await F.removeFolder(f);
+  if (!only) await F.forgetIndex();
+  learnedAt = '';
+  return list.length;
+}
+
 /** Starts learning and reminders when the app opens (once). */
 export function startLearner() {
   if (started) return;
@@ -61,8 +106,9 @@ export function startLearner() {
   const say = (text: string) => void import('../app/dom').then(m => m.toast(text));
   /* (a few seconds after opening, so starting the app is never slower) */
   window.setTimeout(() => {
-    void learnOnce().catch(() => undefined);
-    window.setInterval(() => void learnOnce().catch(() => undefined), 10 * 60_000);
+    void learnIfChanged().then(() => checkFiles()).then(() => firstRun()).catch(() => undefined);
+    /* (every half hour it only asks whether four hours have passed: nothing is read until they have) */
+    window.setInterval(() => void checkFiles().catch(() => undefined), 30 * 60_000);
     void remindNow(new Date(), say);
     window.setInterval(() => void remindNow(new Date(), say), 60_000);
   }, 8000);

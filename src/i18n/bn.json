@@ -9192,5 +9192,8 @@
   "Review claims": "দাবিগুলো যাচাই",
   "The text could not be put in here. Copy it instead.": "লেখাটি এখানে বসানো গেল না। বরং কপি করুন।",
   "Use the default": "ডিফল্ট ব্যবহার করুন",
-  "Your usual": "আপনার সাধারণ পছন্দ"
+  "Your usual": "আপনার সাধারণ পছন্দ",
+  "Ask is reading your Documents, Downloads and Desktop, a little at a time, so answers are ready. Nothing leaves this PC.": "Ask আপনার Documents, Downloads ও Desktop একটু একটু করে পড়ছে, যাতে উত্তর তৈরি থাকে। কিছুই এই পিসি ছেড়ে যায় না।",
+  "Forget": "ভুলে যান",
+  "Read your other drives too ({names})?": "আপনার অন্য ড্রাইভগুলোও ({names}) পড়বে?"
 }

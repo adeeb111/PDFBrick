@@ -61,7 +61,8 @@ describe('answerability and totals', () => {
   });
   it('keeps currencies apart and counts a repeated invoice once', () => {
     const d = (t: string) => ({ path: t, name: t, units: [{ where: 'Page 1', text: t }] });
-    const f = (id: string, currency: string, value: number) => ({ ids: [id], total: { currency, value } });
+    /* (the same issuer and day: a repeated number from another company would be another invoice) */
+    const f = (id: string, currency: string, value: number) => ({ ids: [id], total: { currency, value }, parties: ['Acme Ltd'], dates: [1] });
     const t = totals([
       { d: d('INV-1 a'), f: f('INV-1', 'USD', 100.1) }, { d: d('INV-1 copy'), f: f('INV-1', 'USD', 100.1) }, { d: d('INV-2'), f: f('INV-2', 'USD', 0.2) }, { d: d('INV-3'), f: f('INV-3', 'CAD', 50) },
     ] as never);

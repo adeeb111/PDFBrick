@@ -3450,3 +3450,11 @@ body.asking .readbar .rsearch { min-width: 0; flex: 0 1 200px; }
 .askrank li > b { font-weight: 500; font-variant-numeric: tabular-nums; }
 .askrank li.askrankfiles { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; }
 .askrank li.askrankfiles small { color: var(--muted); }
+/* a Terminal command run from Ask: the line, a small result mark, the output in the Terminal's own type */
+.askterm { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.asktermhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.asktermhead code { font-family: var(--mono, ui-monospace, monospace); font-size: 12px; overflow-wrap: anywhere; }
+.asktermcode { flex: none; font-size: 11px; color: var(--muted); }
+.asktermcode svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.asktermcode.bad { color: var(--bad, var(--muted)); font-variant-numeric: tabular-nums; }
+.asktermout { margin: 0; padding: 8px; max-height: 260px; overflow: auto; font-family: var(--mono, ui-monospace, monospace); font-size: 12px; line-height: 1.45; white-space: pre-wrap; }

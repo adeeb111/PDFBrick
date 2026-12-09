@@ -8620,5 +8620,8 @@
   "Review claims": "审查说法",
   "The text could not be put in here. Copy it instead.": "无法在此处插入文本。请改为复制。",
   "Use the default": "使用默认值",
-  "Your usual": "你的常用选择"
+  "Your usual": "你的常用选择",
+  "Ask is reading your Documents, Downloads and Desktop, a little at a time, so answers are ready. Nothing leaves this PC.": "Ask 正在逐步读取你的文档、下载和桌面，以便随时作答。任何内容都不会离开这台电脑。",
+  "Forget": "忘记",
+  "Read your other drives too ({names})?": "也读取你的其他磁盘（{names}）吗？"
 }
