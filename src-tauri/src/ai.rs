@@ -309,6 +309,8 @@ fn typed(provider: &str) -> bool { matches!(provider, "local" | "custom") }
 /// One instruction and one text to the chosen model; its whole reply, or None when the person chose not to send it.
 #[tauri::command]
 pub async fn ai_ask(app: tauri::AppHandle, provider: String, address: String, model: String, system: String, text: String, schema: Option<Value>) -> Result<Option<String>, String> {
+    /* (the AI switch, aiswitch.rs: nothing is sent to any model unless it is on Ask) */
+    if crate::aiswitch::mode() != "ask" { return Err("AI is switched off in Settings, Intelligence.".into()); }
     let Some(base) = base(&provider, &address) else { return Err(no_address(&provider)) };
     if system.len() + text.len() > MAX_BODY { return Err("The text is too long to send.".into()); }
     if model.is_empty() || model.len() > 200 || model.chars().any(char::is_control) { return Err("That is not a model's name.".into()); }

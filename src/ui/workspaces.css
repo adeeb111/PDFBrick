@@ -3464,3 +3464,14 @@ body.asking .readbar .rsearch { min-width: 0; flex: 0 1 200px; }
 .asktips li { display: grid; grid-template-columns: 20px 1fr auto; gap: 10px; align-items: start; }
 .asktips small { color: var(--muted); }
 .asktipicon svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; opacity: .75; margin-top: 2px; }
+
+/* The AI switch (Settings ▸ Intelligence): Off · Ask · AI apps, a knob that slides to the one on */
+.aiswitch { position: relative; display: inline-grid; grid-template-columns: repeat(var(--n), minmax(96px, auto)); border: 1px solid var(--line); border-radius: 999px; padding: 3px; margin: 4px 0 6px; background: var(--bg); }
+.aiswitch button { all: unset; position: relative; z-index: 1; text-align: center; padding: 7px 14px; border-radius: 999px; cursor: pointer; font-size: 13px; color: var(--muted); transition: color 160ms cubic-bezier(0.23, 1, 0.32, 1); }
+.aiswitch button[aria-checked="true"] { color: var(--text); font-weight: 600; }
+.aiswitch button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.aiknob { position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / var(--n)); border-radius: 999px; background: var(--surface); box-shadow: 0 1px 2px rgba(0,0,0,.12), 0 0 0 1px var(--line); transform: translateX(calc(100% * var(--at))); transition: transform 200ms cubic-bezier(0.23, 1, 0.32, 1); }
+html[data-ai="off"] .aiknob { background: var(--bg); }
+/* when the switch is not on Ask, Ask's buttons are not on any screen */
+html[data-ai]:not([data-ai="ask"]) :is([data-act="suggest"], [data-r="ask"], [data-c="ask"], [data-tile="ask"], [data-g="assist"]) { display: none !important; }
+@media (prefers-reduced-motion: reduce) { .aiknob, .aiswitch button { transition: none; } }

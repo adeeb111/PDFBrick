@@ -36,8 +36,11 @@ export function findNotes(docs: Doc[], now = Date.now()): Note[] {
 
   /* the same amount paid to the same company twice within 3 days, in two different documents (a second copy of one
      receipt, with its name or reference number, is not a second payment) */
-  for (let i = 0; i < paid.length; i++) for (let j = i + 1; j < paid.length; j++) {
-    const a = paid[i], b = paid[j];
+  /* (compared only within one company, currency and amount: not every receipt with every other) */
+  const sameAmount = new Map<string, typeof paid>();
+  for (const r of paid) { const k = `${party(r.f)}|${r.f.total!.currency}|${r.f.total!.value}`; (sameAmount.get(k) ?? sameAmount.set(k, []).get(k)!).push(r); }
+  for (const group of sameAmount.values()) for (let i = 0; i < group.length; i++) for (let j = i + 1; j < group.length; j++) {
+    const a = group[i], b = group[j];
     if (!fresh(a.d) && !fresh(b.d)) continue;
     if (party(a.f) !== party(b.f) || a.f.total!.currency !== b.f.total!.currency || a.f.total!.value !== b.f.total!.value || copies(a, b)) continue;
     /* (two payments of two different bills are not one bill paid twice) */

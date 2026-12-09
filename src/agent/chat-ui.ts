@@ -1,6 +1,7 @@
 // Ask PDFBrick, the window: a thread of messages like a phone's, your messages on the right and PDFBrick's on the left.
 // Answers carry the file and page they came from (press one to open it there); a request to do something comes back
 // as a flow card with Run and Change it; what is not in your files is said plainly.
+import { askOn, aiSwitch } from '../ai/switch';
 import { esc, toast } from '../app/dom';
 import { state, refresh, onRefresh } from '../app/state';
 import { en, enN } from './en';
@@ -374,13 +375,23 @@ function why(m: Msg): string {
 
 let panel: HTMLElement | null = null;
 /** The Ask button and Ctrl+.: open the panel, or close it when it is open. */
+/** Closes Ask's panel (the AI switch turned off). */
+export function closeChat() { if (panel?.isConnected && panel.classList.contains('open')) panel.querySelector<HTMLButtonElement>('[data-close]')?.click(); }
+/** When the AI switch is not on Ask, Ask does not open: a short line says where to turn it on. */
+function switchedOff(): boolean {
+  if (askOn()) return false;
+  void import('../app/dom').then(m => m.toast(aiSwitch() === 'mcp' ? 'Ask is off while AI apps (MCP) are on. Change it in Settings, Intelligence.' : 'AI is off. Turn it on in Settings, Intelligence.'));
+  return true;
+}
 export function toggleChat(o: { keyboard?: boolean } = {}) {
+  if (switchedOff()) return;
   if (panel?.isConnected && panel.classList.contains('open')) { panel.querySelector<HTMLButtonElement>('[data-close]')?.click(); return; }
   openChat(o);
 }
 /** Ask PDFBrick, a panel at the side of every screen: what you are reading stays in view. From the keyboard (Ctrl+.)
  *  it opens at once; from a click it slides in. */
 export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in Edit to work on, taken before the panel took the focus */ spot?: Spot | null } = {}) {
+  if (switchedOff()) return;
   if (panel?.isConnected && panel.classList.contains('open')) {
     if (o.write || o.spot) startWrite?.({ ...o.write, spot: o.write?.spot ?? o.spot ?? null });
     if (!o.write?.action) panel.querySelector<HTMLInputElement>('[data-say]')?.focus();

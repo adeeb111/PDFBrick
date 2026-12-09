@@ -5,6 +5,7 @@
 import type { Doc } from './find';
 import { factsOf, sameName, versionKey, type Facts } from './ontology';
 import type { Pin } from './memory';
+import { kvGet, kvSet, kvDel } from './askdb';
 
 export type Stage = 'quoted' | 'billed' | 'reminded' | 'partly' | 'paid' | 'cancelled' | 'refunded';
 export interface Step { stage: Stage; path: string; name: string; at?: number }
@@ -41,6 +42,10 @@ export function buildGraph(docs: Doc[], now = Date.now()): Graph {
   const bills = rows.filter(r => r.f.kind === 'invoice' && r.f.total && !isReminder(r.d)).sort((a, b) => when(a.f) - when(b.f));
   const paidDocs = rows.filter(r => r.f.total && (r.f.kind === 'receipt' || ((r.f.status === 'paid' || r.f.status === 'partly') && r.f.kind !== 'invoice')));
   const used = new Set<string>(), pays: [string, string][] = [], life: Graph['life'] = {};
+  /* each company's documents, once, so a bill is compared only with its own company's (not every file) */
+  const byCo = new Map<string, typeof rows>(), paidByCo = new Map<string, typeof rows>();
+  for (const r of rows) { const k = key(r.f); (byCo.get(k) ?? byCo.set(k, []).get(k)!).push(r); }
+  for (const r of paidDocs) { const k = key(r.f); (paidByCo.get(k) ?? paidByCo.set(k, []).get(k)!).push(r); }
   const step = (stage: Stage, r: { d: Doc; f: Facts }): Step => ({ stage, path: r.d.path, name: r.d.name, at: r.f.dates[0] });
   const shareId = (a: Facts, b: Facts) => a.ids.some(i => b.ids.includes(i));
 
@@ -48,19 +53,20 @@ export function buildGraph(docs: Doc[], now = Date.now()): Graph {
     const k = key(b.f), t = b.f.total!, owe = b.f.owed && b.f.owed.value > 0 ? b.f.owed : t, from = when(b.f) - DAY;
     const steps: Step[] = [];
     /* the quote it came from: same company and amount, dated before */
-    const q = rows.find(r => r.f.kind === 'quote' && key(r.f) === k && r.f.total?.currency === t.currency && r.f.total.value === t.value && when(r.f) <= when(b.f));
+    const mine = byCo.get(k) ?? [], minePaid = paidByCo.get(k) ?? [];
+    const q = mine.find(r => r.f.kind === 'quote' && r.f.total?.currency === t.currency && r.f.total.value === t.value && when(r.f) <= when(b.f));
     if (q) steps.push(step('quoted', q));
     steps.push(step('billed', b));
     /* reminders: same company, after it, naming its reference number or its amount */
-    for (const r of rows) {
-      if (r === b || key(r.f) !== k || when(r.f) < from || r.f.kind === 'receipt') continue;
+    for (const r of mine) {
+      if (r === b || when(r.f) < from || r.f.kind === 'receipt') continue;
       const text = r.d.units.slice(0, 2).map(u => u.text.slice(0, 4000)).join(' ');
       if (REMIND.test(text) && (shareId(r.f, b.f) || (r.f.total?.value === owe.value || r.f.total?.value === t.value))) steps.push(step('reminded', r));
     }
     /* its payment: the receipt that shares its reference number, or else the first unused one of the same company and
        amount dated after it */
-    const p = paidDocs.find(r => !used.has(r.d.path) && key(r.f) === k && shareId(r.f, b.f))
-      ?? paidDocs.find(r => !used.has(r.d.path) && key(r.f) === k && r.f.total!.currency === t.currency && (r.f.total!.value === owe.value || r.f.total!.value === t.value) && when(r.f) >= from);
+    const p = minePaid.find(r => !used.has(r.d.path) && shareId(r.f, b.f))
+      ?? minePaid.find(r => !used.has(r.d.path) && r.f.total!.currency === t.currency && (r.f.total!.value === owe.value || r.f.total!.value === t.value) && when(r.f) >= from);
     if (p) { used.add(p.d.path); pays.push([p.d.path, b.d.path]); steps.push(step('paid', p)); }
     else if (b.f.status === 'paid' || b.f.status === 'partly' || b.f.status === 'cancelled' || b.f.status === 'refunded') steps.push({ ...step(b.f.status, b) });
     steps.sort((x, y) => (x.at ?? 0) - (y.at ?? 0) || order(x.stage) - order(y.stage));
@@ -83,16 +89,12 @@ const order = (s: Stage) => ORDER.indexOf(s);
 
 const KEY = 'pdfbrick.ask.graph';
 let kept: Graph | null | undefined;
-export function saveGraph(g: Graph) {
-  kept = g;
-  try { const s = JSON.stringify(g); if (s.length < 2_000_000) localStorage.setItem(KEY, s); } catch { /* kept for this session */ }
-}
-export function graph(): Graph | null {
-  if (kept !== undefined) return kept;
-  try { kept = JSON.parse(localStorage.getItem(KEY) || 'null') as Graph | null; } catch { kept = null; }
-  return kept;
-}
-export function forgetGraph() { kept = null; try { localStorage.removeItem(KEY); } catch { /* gone with the session */ } }
+/* (kept in IndexedDB, askdb.ts; in memory once read) */
+export function saveGraph(g: Graph) { kept = g; void kvSet(KEY, g, 500_000); }
+/** Reads the kept connections into memory (once a session; Ask calls it before answering). */
+export async function loadGraph(): Promise<Graph | null> { if (kept === undefined) kept = await kvGet<Graph>(KEY); return kept; }
+export function graph(): Graph | null { return kept ?? null; }
+export function forgetGraph() { kept = null; void kvDel(KEY); }
 
 /** A bill's stage and story, when the graph knows it. */
 export const lifeOf = (path: string) => graph()?.life[path];
