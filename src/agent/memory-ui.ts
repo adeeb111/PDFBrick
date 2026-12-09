@@ -8,6 +8,7 @@ import { labelOf } from './understand';
 import { told, forget as unsay } from './voice';
 import { sayDate } from './talk';
 import { usualList, forgetUsual } from './usual';
+import { noticed, forgetNote, mutedRules, mute, ratings, resetRule, RULE_LABEL, type Rule } from './notice';
 
 const NAME: Record<Part, () => string> = { used: () => en('Answers you opened'), glossary: () => en('Your words'), pins: () => en('Pinned answers'), flows: () => en('Flows it learned'), lessons: () => en('Words it learned'), thread: () => en('Chat'), life: () => en('What you told me') };
 const kb = (n: number) => n < 1024 * 1024 ? `${n ? Math.max(1, Math.round(n / 1024)) : 0} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`;
@@ -27,6 +28,10 @@ export function openMemory(changed: () => void) {
       <label class="memlearn"><input type="checkbox" role="switch" data-learning ${learningOn() ? 'checked' : ''}><span><b>${esc(en('Learn from what you do'))}</b><small>${esc(en('Remembers the flows you run, the words you use, and which files answered your questions, so it matches better next time.'))}</small></span></label>
       <section>${head('used')}
         <ul class="memlist">${used().slice().reverse().map(u => `<li><span><b>${esc(u.q)}</b><br><small>${esc(u.name)}${u.page ? ` · ${esc(en('page {n}', { n: u.page }))}` : ''} · ${esc(u.wrong ? en('marked not right: left out') : enN(u.times, 'opened {n} time', 'opened {n} times'))}</small></span><button class="iconbtn press" data-unuse="${u.at}" aria-label="${esc(en('Forget'))}">✕</button></li>`).join('') || `<li class="hint">${esc(en('When you open the file an answer came from, it is remembered here.'))}</li>`}</ul></section>
+      <section><div class="memhead"><b>${esc(en('Noticed'))}</b></div>
+        <ul class="memlist">${noticed().slice().reverse().map(n => `<li><span>${esc(n.text)}<br><small>${esc(n.files.map(f => f.name).join(', '))}</small></span><button class="iconbtn press" data-unnote="${esc(n.id)}" aria-label="${esc(en('Forget'))}">✕</button></li>`).join('') || `<li class="hint">${esc(en('What Ask notices in your files by itself shows here: at most one note every 4 hours.'))}</li>`}
+        ${ratings().map(x => `<li><span>${esc(en(RULE_LABEL[x.rule]))}: ${esc(enN(x.good, '{n} useful', '{n} useful'))} · ${esc(enN(x.dull, '{n} not useful', '{n} not useful'))}</span><button class="secondary press" data-resetrule="${x.rule}">${esc(en('Reset'))}</button></li>`).join('')}
+        ${mutedRules().map(r => `<li><span>${esc(en('Muted: {kind}', { kind: en(RULE_LABEL[r]) }))}</span><button class="secondary press" data-unmute="${r}">${esc(en('Turn on'))}</button></li>`).join('')}</ul></section>
       <section>${head('glossary')}
         <ul class="memlist">${glossary().map(g => `<li><span><b>${esc(g.term)}</b> → ${esc(g.means)}</span><button class="iconbtn press" data-unteach="${esc(g.term)}" aria-label="${esc(en('Remove'))}">✕</button></li>`).join('') || `<li class="hint">${esc(en('Say "PO means purchase order" in the chat, or add one here.'))}</li>`}</ul>
         <form class="memadd"><input data-term placeholder="${esc(en('Word'))}" aria-label="${esc(en('Word'))}"><input data-means placeholder="${esc(en('Means'))}" aria-label="${esc(en('Means'))}"><button class="secondary press">${esc(en('Add'))}</button></form></section>
@@ -62,6 +67,9 @@ export function openMemory(changed: () => void) {
     if (ds.clearpart) { clearPart(ds.clearpart as Part); if (ds.clearpart === 'thread') changed(); }
     else if (ds.unteach) unteach(ds.unteach);
     else if (ds.unpin) unpin(Number(ds.unpin));
+    else if (ds.unnote) forgetNote(ds.unnote);
+    else if (ds.unmute) mute(ds.unmute as Rule, false);
+    else if (ds.resetrule) resetRule(ds.resetrule as Rule);
     else if (ds.unsay) unsay(ds.unsay);
     else if (ds.forgetusual !== undefined) forgetUsual();
     else if (ds.unuse) unuse(Number(ds.unuse));
