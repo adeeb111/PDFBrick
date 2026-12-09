@@ -29,6 +29,8 @@ export interface Cite { path: string; name: string; where: string; page?: number
 export type Reply = ({
   kind: 'answer'; text: string; cites: Cite[]; from: 'model' | 'files'; fixed: [string, string][]; note?: string; state?: State; checks?: Check[] }
   | { kind: 'compare'; cmp: Comparison }
+  /** an explanation, one step at a time (steps.ts): `shown` steps are on screen, Next shows one more */
+  | { kind: 'steps'; text: string; steps: string[]; shown: number; cites: Cite[] }
   | { kind: 'multi'; parts: { q: string; reply: Reply }[] }
   | { kind: 'none'; text: string; addFolders?: boolean; /** offer to choose a model */ pickModel?: boolean }
   | { kind: 'files'; text: string; files: Cite[]; /** how many fit, when more than are listed */ total?: number }
@@ -303,7 +305,9 @@ export async function respond(text: string, src: Sources): Promise<Reply> {
     note('Answered from what Ask learned across your files: each line is where it says.');
     return { kind: 'answer', text: known.text, cites: known.cites.map(c => ({ path: c.path, name: c.name, where: c.where })), from: 'files', fixed: [], state: 'verified', checks: [{ label: 'Learned from your files', ok: true }], ...(lead ? { lead } : {}) } as Reply;
   }
-  let r = await answerTo(rest, src);
+  /* ("explain how to merge PDFs" looks for "how to merge PDFs": steps.ts) */
+  const Sx = await import('./steps');
+  let r = await answerTo(Sx.wantsSteps(rest) ? Sx.withoutLead(rest) : rest, src);
   /* still reading your folders: said plainly, with how far it is, rather than "not found" */
   const busy = src.preparing?.();
   if (busy && r.kind === 'none') r = { kind: 'none', text: busy.total ? `I'm still reading your files (${busy.done.toLocaleString('en-US')} of ${busy.total.toLocaleString('en-US')}), so I may not have this one yet. Ask again in a little while.` : "I'm still getting your files ready, so I may not have this one yet. Ask again in a little while." };
@@ -311,6 +315,25 @@ export async function respond(text: string, src: Sources): Promise<Reply> {
   const kept = V.factsAbout(rest);
   if (kept.length && (r.kind === 'none' || (r.kind === 'answer' && r.state === 'closest'))) { note('Answered from what you told Ask to remember.'); r = { kind: 'say', text: `You told me: ${kept.slice(0, 3).join(' · ')}` }; }
   if (langLead) { lead = lead ? `${langLead} ${lead}` : langLead; r = { ...r, langDir }; }
+  /* "explain…", "how does … work": the answer one step at a time, from the same source (steps.ts) */
+  if (r.kind === 'answer') {
+    const St = await import('./steps');
+    let ss: string[] | null = null;
+    /* (the answer is its best lines, perhaps from several places; an explanation is the source's own steps, or the
+       passage the best line is in and what follows it in the file, and only failing both the answer's lines) */
+    if (St.wantsSteps(text) && r.cites[0]) {
+      const c = r.cites[0], all = [...await src.docs().catch(() => [] as Doc[]), ...await src.packs?.().catch(() => [] as Doc[]) ?? []];
+      const d = all.find(x => x.path === c.path), i = d ? d.units.findIndex(u => u.where === c.where) : -1;
+      /* a "Steps" section (the app's own guides) is the steps; else the cited passage and the running text after it
+         (lines, paragraphs, pages), never into another section */
+      const own = d?.units.find(u => /^steps$/i.test(u.where));
+      let whole = own?.text ?? '';
+      if (!own && d && i >= 0) for (const u of d.units.slice(i, i + 8)) { if (whole.length > 1500 || (whole && !/^(Line|Paragraph|Page|Slide) \d+/.test(u.where))) break; whole += `${whole ? '\n' : ''}${u.text}`; }
+      if (whole) ss = St.stepsOf(whole);
+    }
+    if (St.wantsSteps(text) && !ss) ss = St.stepsOf(r.text);
+    if (ss) { note(`Asked to explain: the answer in ${ss.length} steps, one at a time, each from the source.`); r = { kind: 'steps', text: r.text, steps: ss, shown: 1, cites: r.cites }; }
+  }
   return lead && r.kind !== 'multi' ? { ...r, lead } : r;
 }
 
