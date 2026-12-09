@@ -18,7 +18,7 @@ import { formulaOf, calculate } from './calc';
 import { aboutCode, DEV_SYSTEM } from './packs';
 import { commandsFor } from './commands';
 import { KEYS, store, clearPart, teaching, teach, spelledOut, usedFor, wrongFor, pins } from './memory';
-import { askOf, filterBy, totals, KIND_LABEL, showMoney, type Facts } from './ontology';
+import { askOf, filterBy, totals, KIND_LABEL, showMoney, planOf, runPlan, type Facts } from './ontology';
 import { isPack } from './packs';
 import { docAsk, partOf, summarize, inOwnWords, type Here } from './here';
 import type { WorkStep } from '../workflow/steps';
@@ -34,7 +34,7 @@ export type Reply = ({
   | { kind: 'plan'; name: string; asked: string; steps: WorkStep[]; labels: string[]; files: Cite[]; attached: boolean; questions: string[]; notes: string[]; fixed: [string, string][] }
   | { kind: 'calc'; formula: string; result: string }
   | BookReply
-  | { kind: 'sum'; totals: [string, number][]; rows: (Cite & { amount: string })[]; without: Cite[]; /** the same invoice found again (another copy, or sent twice): counted once */ twice?: Cite[] }
+  | { kind: 'sum'; totals: [string, number][]; rows: (Cite & { amount: string })[]; without: Cite[]; /** the same invoice found again (another copy, or sent twice): counted once */ twice?: Cite[]; /** added up what is still owed (balance lines), not what was billed */ owed?: boolean; /** asked what is owed: files with no balance line, their total counted */ noBalance?: Cite[]; /** invoices whose lines do not add up (quantity × price, or the lines against the subtotal) */ mismatch?: (Cite & { why: string })[] }
   | { kind: 'taught'; term: string; means: string; ok: boolean }
   | { kind: 'went'; title: string; page: number }
   | { kind: 'summary'; title: string; lines: { text: string; page: number }[]; from: 'model' | 'files'; file: string; /** a file of your folders (not the open one), and where each line is in it */ path?: string; at?: string[] }
@@ -43,6 +43,7 @@ export type Reply = ({
   | { kind: 'hits'; query: string; hits: { k: number; page: number; before: string; match: string; after: string }[]; total: number; file: string }
   | { kind: 'tools'; tools: { id: string; label: string; about: string }[] }
   | { kind: 'say'; text: string; /** what you told Ask, to take back with Undo: the card, and what it was before */ undo?: { q: string; prev?: { a: string; year?: number } } }
+  | { kind: 'ranked'; op: import('./ontology').Op; least?: boolean; /** the plan, step by step, as it was carried out */ steps: string[]; rows: { label: string; value: number; currency: string; files: Cite[] }[] }
   | { kind: 'learned'; seen: number; names: { name: string; files: Cite[] }[]; repeated: { line: string; files: number }[] }
 ) & { /** a short line before the reply: a greeting back, or a kind word when the question sounds frustrated */ lead?: string };
 export interface Msg { id: string; who: 'me' | 'pb'; at: number; text?: string; reply?: Reply; files?: string[]; /** how the reply was worked out, step by step, and how long it took */ why?: string[]; ms?: number; /** the model that was chosen when it was answered, and whether text sent to it leaves this PC */ via?: { name: string; leaves: boolean }; /** a word this question may teach (asked again in other words): offered, kept only on Yes */ learned?: { term: string; means: string; kept?: boolean; declined?: boolean } }
@@ -393,6 +394,16 @@ async function answerTo(text: string, src: Sources): Promise<Reply> {
       }
     }
   }
+  /* a question in more than one step ("which company did we pay the most this year?"): planned, then each step done in
+     code on the files' own facts, and the plan shown with the answer */
+  const plan = planOf(text, mine, src.now);
+  if (plan) {
+    note(`Planned in ${plan.steps.length} steps: ${plan.steps.map((x, i) => `${i + 1}. ${x}`).join(' ')}.`);
+    const rows = runPlan(plan, mine);
+    if (!rows.length) return { kind: 'none', text: plan.op === 'unpaid' ? 'No invoice in your files has a balance due.' : plan.op === 'due' ? 'Nothing in your files is due then.' : 'No file in your indexed folders fits that.', addFolders: plan.op !== 'unpaid' && plan.op !== 'due' };
+    const cite = (f: { d: Doc; a?: { where: string; page?: number } }): Cite => ({ path: f.d.path, name: f.d.name, where: f.a?.where ?? 'File name', page: f.a?.page });
+    return { kind: 'ranked', op: plan.op, least: plan.least, steps: plan.steps, rows: rows.map(r => ({ label: r.label, value: r.value, currency: r.currency, files: r.files.slice(0, 12).map(cite) })) };
+  }
   /* kinds, names and amounts: the files that fit, or the sum of their totals, worked out by code */
   const facts = askOf(text, mine, src.now);
   if (facts) {
@@ -401,8 +412,9 @@ async function answerTo(text: string, src: Sources): Promise<Reply> {
     if (facts.sum) note('Added up each file\'s own total in code; files without a total are named, not guessed.');
     if (!rows.length) return { kind: 'none', text: 'No file in your indexed folders fits that.', addFolders: true };
     if (facts.sum) {
-      const t = totals(rows);
-      if (t.counted.length) return { kind: 'sum', totals: t.byCurrency, rows: t.counted.map(({ d, a: am }) => ({ path: d.path, name: d.name, where: am.where, page: am.page, amount: showMoney(am), facts: factLine({ ...factsFor(rows, d), total: undefined }) })), without: t.without.map(d => ({ path: d.path, name: d.name, where: 'File name' })), twice: t.twice.map(d => ({ path: d.path, name: d.name, where: 'File name' })) };
+      const t = totals(rows, facts.owed);
+      if (facts.owed) note(`Asked what is still owed: each file's balance due line (a paid invoice is 0)${t.noBalance.length ? `; ${t.noBalance.length} file${t.noBalance.length === 1 ? ' has' : 's have'} no balance line, so its total is counted` : ''}.`);
+      if (t.counted.length) return { kind: 'sum', totals: t.byCurrency, rows: t.counted.map(({ d, a: am }) => ({ path: d.path, name: d.name, where: am.where, page: am.page, amount: showMoney(am), facts: factLine({ ...factsFor(rows, d), total: undefined }) })), without: t.without.map(d => ({ path: d.path, name: d.name, where: 'File name' })), twice: t.twice.map(d => ({ path: d.path, name: d.name, where: 'File name' })), owed: facts.owed || undefined, noBalance: t.noBalance.length ? t.noBalance.map(d => ({ path: d.path, name: d.name, where: 'File name' })) : undefined, mismatch: (await linesOff(t.counted.map(c => c.d))) };
     }
     return { kind: 'files', text: '', total: rows.length, files: rows.slice(0, 20).map(({ d, f }) => ({ path: d.path, name: d.name, where: f.total?.where ?? 'File name', page: f.total?.page, facts: factLine(f) })) };
   }
@@ -441,6 +453,21 @@ async function answerTo(text: string, src: Sources): Promise<Reply> {
      an older lease must not answer for the new one) */
   const look2 = (ds: Doc[]) => { const r = retrieve([...ds, ...packs], unsaid, Math.max(6, src.passages ?? 6), src.meaning); return pinned.length && !quoteAnswer(unsaid, r, src.meaning).found ? retrieve([...ds, ...packs, ...pinned], unsaid, Math.max(6, src.passages ?? 6), src.meaning) : r; };
   let ps = look2(docs);
+  /* several versions of one file ("Lease v1", "Lease v2 FINAL"): answered from the newest; the older ones are named */
+  {
+    const { versionKey } = await import('./ontology');
+    const byKey = new Map<string, Passage[]>();
+    for (const p of ps) if (!p.path.startsWith('pack:') && !p.path.startsWith('pin:')) { const k = versionKey(p.name); if (k) byKey.set(k, [...byKey.get(k) ?? [], p]); }
+    const older = new Set<string>();
+    for (const list of byKey.values()) {
+      const files = [...new Map(list.map(p => [p.path, p])).values()].filter(p => p.modified !== undefined);
+      if (files.length < 2) continue;
+      const newest = files.reduce((a, b) => (b.modified! > a.modified! ? b : a));
+      for (const f of files) if (f.path !== newest.path && f.modified! < newest.modified!) older.add(f.path);
+      if (older.size) note(`${files.length} versions of one file: answered from the newest, ${newest.name}; ${files.filter(f => older.has(f.path)).map(f => f.name).join(', ')} ${older.size === 1 ? 'is older' : 'are older'}.`);
+    }
+    if (older.size && ps.some(p => !older.has(p.path))) ps = Object.assign(ps.filter(p => !older.has(p.path)), { fixed: ps.fixed, absent: ps.absent });
+  }
   /* lines that are in nearly every file (a footer, a disclaimer) come after the others; never hidden */
   {
     const { learnedFrom, boilerplate } = await import('./habits'), l = learnedFrom(always);
@@ -591,3 +618,16 @@ export function thread(): Msg[] { try { const l = JSON.parse(localStorage.getIte
 /** Kept under its budget (memory.ts): the oldest messages go first. */
 export function keep(l: Msg[]) { store('thread', l.slice(-100)); }
 export function clearThread() { clearPart('thread'); }
+
+/** The invoices whose lines do not add up: a line whose quantity × price is not its amount, or lines whose sum is not the
+ *  subtotal. Checked in code, from the file's own numbers. */
+async function linesOff(docs: Doc[]): Promise<(Cite & { why: string })[] | undefined> {
+  const { linesAddUp } = await import('./facts');
+  const out: (Cite & { why: string })[] = [];
+  for (const d of docs) {
+    const u = d.units.find(x => linesAddUp(x.text));
+    const r = u ? linesAddUp(u.text) : null;
+    if (r && !r.ok && r.why) out.push({ path: d.path, name: d.name, where: u!.where, page: u!.page, why: r.why });
+  }
+  return out.length ? out : undefined;
+}

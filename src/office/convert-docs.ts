@@ -75,7 +75,13 @@ export function slidesFrom(given: Part[], name: string, id: () => string, size =
       ...(pts.length ? [{ id: id(), ph: 'body:1', x: 60, y: 120, w: size.w - 120, h: size.h - 170, html: `<ul style="font-size:22px;line-height:1.35;margin:0;color:#3F4652">${pts.map(x => `<li>${esc(cut(x, 140))}</li>`).join('')}</ul>` }] : []),
     ] }));
     let n = chunks.length;
-    for (const tb of p.tables ?? []) { const s = tableSlides(p.title, tb, uid, n, size); n += s.length; out.push(...s); }
+    /* a heading with only tables under it: its first table slide carries the whole heading in its notes when the slide
+       has to shorten it, as a slide of points would */
+    for (const [k, tb] of (p.tables ?? []).entries()) {
+      const s = tableSlides(p.title, tb, uid, n, size);
+      if (!chunks.length && k === 0 && s[0] && p.title.length > 80) s[0] = { ...s[0], notes: note([p.title]) };
+      n += s.length; out.push(...s);
+    }
   }
   return out;
 }
