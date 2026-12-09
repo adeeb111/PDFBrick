@@ -45,8 +45,9 @@ describe('where a question goes', () => {
   });
   it('an answer about PDFBrick says where it is from', async () => {
     const r = await ask('how does undo work in PDFBrick?');
-    expect(r).toMatchObject({ kind: 'answer', state: 'verified' });
-    expect(r.kind === 'answer' && r.cites.every(c => c.path.startsWith('pack:'))).toBe(true);
+    /* ("how does … work" is answered step by step, from the same pack: steps.ts) */
+    expect(['answer', 'steps']).toContain(r.kind);
+    expect((r.kind === 'answer' || r.kind === 'steps') && r.cites.length > 0 && r.cites.every(c => c.path.startsWith('pack:'))).toBe(true);
   });
   it('your own files answer what they hold, and something to do is still done', async () => {
     const r = await ask('when does the office lease terminate?', { docs: async () => [{ path: 'C:/l.pdf', name: 'l.pdf', units: [{ where: 'Page 1', page: 1, text: 'The office lease terminates on June 30, 2028.' }] }] });

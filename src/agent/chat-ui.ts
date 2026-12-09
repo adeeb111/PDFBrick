@@ -117,6 +117,14 @@ async function body(m: Msg): Promise<string> {
       ${r0.done ? `<div class="chatbtns"><small class="chatmeta">${esc(r0.done === 'muted' ? en('Muted: {kind}.', { kind: en(kind) }) : r0.done === 'useful' ? en('Got it. More like this.') : en('Got it. Fewer like this.'))}</small><button class="secondary press" data-undofb="${esc(m.id)}">${esc(en('Undo'))}</button></div>`
         : `<div class="chatbtns"><button class="secondary press" data-good="${esc(m.id)}">${esc(en('Useful'))}</button><button class="secondary press" data-dull="${esc(m.id)}">${esc(en('Not useful'))}</button><button class="secondary press" data-mute="${esc(m.id)}">${esc(en('Mute this kind'))}</button></div>`}`;
   }
+  if (r0?.kind === 'steps') {
+    /* an explanation one step at a time: the steps so far, how far along, and Next */
+    const n = r0.steps.length, k = Math.min(r0.shown, n);
+    return `<p class="asklbl">${esc(k < n ? en('Step {k} of {n}', { k: String(k), n: String(n) }) : en('{n} steps', { n: String(n) }))}</p>
+      <ol class="asksteps">${r0.steps.slice(0, k).map(s => `<li>${esc(s)}</li>`).join('')}</ol>
+      ${k < n ? `<div class="chatbtns"><button class="primary press" data-nextstep="${esc(m.id)}">${esc(en('Next'))}</button><button class="secondary press" data-allsteps="${esc(m.id)}">${esc(en('All steps'))}</button></div>` : ''}
+      ${k === n ? `<div class="chatcites">${(await Promise.all(r0.cites.map(chip))).join('')}</div>` : ''}`;
+  }
   if (r0?.kind === 'tips') {
     /* where to change what Ask does: one row each, with the button that goes there */
     const row = (icon: string, what: string, where: string, btn = '') => `<li><span class="asktipicon" aria-hidden="true">${icon}</span><span><b>${esc(en(what))}</b><br><small>${esc(en(where))}</small></span>${btn}</li>`;
@@ -215,7 +223,7 @@ async function body(m: Msg): Promise<string> {
       <div class="chatfoot"><small class="chatmeta">${esc(r.from === 'model' ? en(r.cites.every(c => c.path.startsWith('pack:')) ? 'Written by {name}, checked against PDFBrick\'s own documents' : 'Written by {name}, checked against your files', { name: m.via?.name ?? en('the model') }) : r.cites.every(c => c.path.startsWith('pin:')) ? en('Your pinned answer') : r.cites.every(c => c.path.startsWith('pack:')) ? en('From PDFBrick\'s built-in knowledge') : en('Lines from your files'))}</small><button class="iconbtn press chatpin" data-wrong="${m.id}" aria-label="${esc(en('Not right'))}" title="${esc(en('Not right'))}" ${fixing.has(m.id) ? 'aria-pressed="true"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 14V4M7 14l4 6c1.5 0 2.5-1 2.2-2.5L12.6 14H18a2 2 0 0 0 2-2.3l-1-6A2 2 0 0 0 17 4H7"/></svg></button><button class="iconbtn press chatpin" data-pin="${m.id}" aria-label="${esc(en('Pin this answer'))}" title="${esc(en('Pin this answer'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l-1 6 3 3H7l3-3z"/><path d="M12 13v7"/></svg></button></div>
       ${fixing.has(m.id) ? `<form class="askfix" data-fix="${m.id}"><small>${esc(`${learningOn() && r.cites.some(misses) ? en('Got it: that source won\'t answer this again.') : en('Thanks.')} ${en('What is the right answer? (optional)')}`)}</small><div><input data-right autocomplete="off" aria-label="${esc(en('The right answer'))}" placeholder="${esc(en('The right answer'))}"><button class="secondary press">${esc(en('Save'))}</button></div></form>` : ''}`;
   }
-  if (r.kind === 'noticed' || r.kind === 'tips') return ''; /* (drawn above) */
+  if (r.kind === 'noticed' || r.kind === 'tips' || r.kind === 'steps') return ''; /* (drawn above) */
   /* a flow card */
   const U = await import('../workflow/bricks-ui');
   const n = r.attached ? (given.get(m.id)?.length ?? 0) : r.files.length, lost = r.attached && !given.has(m.id);
@@ -615,6 +623,11 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
 
   const send = async (text: string, preset?: () => Promise<Reply>) => {
     if (el.querySelector<HTMLButtonElement>('[data-send]')!.disabled) return;
+    /* "next", "go on": the next step of the explanation on screen, when one is still to come */
+    if (!preset && (await import('./steps')).asksNext(text)) {
+      const at = msgs.map(m => m.reply?.kind).lastIndexOf('steps'), r = msgs[at]?.reply;
+      if (r?.kind === 'steps' && r.shown < r.steps.length && at === msgs.length - 1) { input.value = ''; ghost(); msgs[at] = { ...msgs[at], reply: { ...r, shown: r.shown + 1 } }; keep(msgs); await draw(); return; }
+    }
     /* in Edit, "improve this", "translate into French" or "write a cover letter…" is writing */
     const w = !preset && !files.length && state.workspace === 'edit' ? (writing ?? await import('../ai/assistant')).writingOf(text) : null;
     if (w) { await writeIt(w.action, { lang: w.lang, ask: w.ask }, text); return; }
@@ -702,6 +715,11 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       return;
     }
     if (ds.copyformula) { const r = replyAt(msgs, ds.copyformula)?.reply; if (r?.kind === 'book' && r.formula) void navigator.clipboard.writeText(r.formula).then(() => toast(en('Copied.'))); return; }
+    if (ds.nextstep || ds.allsteps) {
+      const at = msgs.findIndex(x => x.id === (ds.nextstep ?? ds.allsteps)), r = msgs[at]?.reply;
+      if (r?.kind !== 'steps') return;
+      msgs[at] = { ...msgs[at], reply: { ...r, shown: ds.allsteps ? r.steps.length : r.shown + 1 } }; keep(msgs); await draw(); return;
+    }
     if (ds.good || ds.dull || ds.mute || ds.undofb) {
       const at = msgs.findIndex(x => x.id === (ds.good ?? ds.dull ?? ds.mute ?? ds.undofb)), r = msgs[at]?.reply;
       if (r?.kind !== 'noticed') return;

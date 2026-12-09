@@ -17,7 +17,7 @@ beforeAll(async () => {
   packs = async () => [...base, ...linux];
 });
 const ask = (q: string, more: Partial<Sources> = {}) => respond(q, { docs: async () => docs, attached: [], model: false, packs, now, ...more });
-const cited = (r: Reply) => (r.kind === 'answer' ? r.cites.map(c => c.name) : []);
+const cited = (r: Reply) => (r.kind === 'answer' || r.kind === 'steps' ? r.cites.map(c => c.name) : []);
 
 describe('answers what the files hold, in many wordings', () => {
   it.each([
@@ -41,7 +41,8 @@ describe('answers what the files hold, in many wordings', () => {
   it('answers from its guides when the files have nothing', async () => {
     for (const [q, from] of [['how do I compress a pdf?', /Compress/], ['what is PDF/A?', /PDF\/A/], ['how do I extract a tar file', /tar/]] as const) {
       const r = await ask(q);
-      expect(r.kind, q).toBe('answer');
+      /* ("how do I…" is answered step by step: steps.ts) */
+      expect(['answer', 'steps'], q).toContain(r.kind);
       expect(cited(r)[0], q).toMatch(from);
     }
   });
@@ -73,7 +74,7 @@ describe('kinds, names, amounts and sums', () => {
 });
 
 describe('questions are not taken for tasks, and tasks are not taken for questions', () => {
-  it.each([['where do staff park?', 'answer'], ['wifi password', 'answer'], ['how do I compress a pdf?', 'answer'], ['can you compress the March invoices', 'plan'], ['please add page numbers to the contracts', 'plan'], ['make them searchable', 'plan'], ['add a password', 'plan']])('%s → %s', async (q, kind) => {
+  it.each([['where do staff park?', 'answer'], ['wifi password', 'answer'], ['how do I compress a pdf?', 'steps'], ['can you compress the March invoices', 'plan'], ['please add page numbers to the contracts', 'plan'], ['make them searchable', 'plan'], ['add a password', 'plan']])('%s → %s', async (q, kind) => {
     expect((await ask(q)).kind).toBe(kind);
   });
 });

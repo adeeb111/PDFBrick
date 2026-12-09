@@ -3479,3 +3479,8 @@ html[data-ai]:not([data-ai="ask"]) :is([data-act="suggest"], [data-r="ask"], [da
 /* Ask's standing note under the input: every answer above it is read with it in view */
 .askwarn { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 2px 16px 8px; font-size: 11.5px; color: var(--muted); text-align: center; }
 .askwarn svg { width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+
+/* Ask explaining, one step at a time: numbered, the newest last */
+.asksteps { margin: 4px 0 6px; padding-inline-start: 22px; display: grid; gap: 8px; }
+.asksteps li { padding-inline-start: 2px; }
+.asksteps li::marker { color: var(--muted); font-variant-numeric: tabular-nums; }
