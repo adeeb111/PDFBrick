@@ -98,7 +98,8 @@ function replyAt(msgs: Msg[], id: string): { reply: Reply; q: string } | null {
 async function body(m: Msg): Promise<string> {
   const r0 = m.reply as Reply | undefined;
   /* a greeting back, or a kind word before an answer that sounded frustrated */
-  if (r0?.lead) return `<p class="asklead">${esc(r0.lead)}</p>${await body({ ...m, reply: { ...r0, lead: undefined } as Reply })}`;
+  if (r0?.lead) return `<p class="asklead">${esc(r0.lead)}</p>${r0.langDir ? `<div class="chatbtns"><button class="secondary press" data-openlang>${esc(en('Open folder'))}</button></div>` : ''}${await body({ ...m, reply: { ...r0, lead: undefined, langDir: undefined } as Reply })}`;
+  if (r0?.kind === 'say' && r0.langDir) return `<p>${esc(r0.text)}</p><div class="chatbtns"><button class="secondary press" data-openlang>${esc(en('Open folder'))}</button></div>`;
   if (r0?.kind === 'learned') {
     /* counts, never conclusions: each name with how many files it is in, and the lines in nearly every file */
     const max = Math.max(1, ...r0.names.map(n => n.files.length));
@@ -598,7 +599,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       /* the question just before, if it was asked in the last 10 minutes: "and the deposit?" builds on it */
       const earlier = msgs.slice(0, -1).reverse().find(m => m.who === 'me'), prev = earlier && Date.now() - earlier.at < 600_000 ? earlier.text : undefined;
       const steps: string[] = [], t0 = performance.now();
-      const reply = preset ? await preset() : await respond(text, { why: steps, docs: indexDocs, attached: mine, kinds: mine.length ? myKinds : undefined, model, ask: async (s, u, schema) => { waiting = true; try { return await complete(s, u, undefined, undefined, schema); } finally { waiting = false; } }, before: A.history ? await before() : undefined, shell: async l => (await import('../terminal/terminal')).runLine(l), check: () => void import('./learner').then(m => m.checkFiles(true)), forgetFiles: async () => (await import('./learner')).forgetFiles(), preparing: () => foldersNow?.indexProgress() ?? null, passages: A.passages, length: A.length, prev, wait: chosen?.leaves ? 600_000 : undefined, last: last?.steps, meaning: await meaning(), packs: async () => (await import('./packs')).packDocs(), app: async () => (await import('./app-knows')).appKnows(), books: booksFor, read: readFor, pdfText, here: await hereNow().catch(() => undefined), findHere, tools: toolsFor });
+      const reply = preset ? await preset() : await respond(text, { why: steps, docs: indexDocs, attached: mine, kinds: mine.length ? myKinds : undefined, model, ask: async (s, u, schema) => { waiting = true; try { return await complete(s, u, undefined, undefined, schema); } finally { waiting = false; } }, before: A.history ? await before() : undefined, shell: async l => (await import('../terminal/terminal')).runLine(l), check: () => void import('./learner').then(m => m.checkFiles(true)), forgetFiles: async () => (await import('./learner')).forgetFiles(), languages: async template => (await import('@tauri-apps/api/core')).invoke('ask_languages', { template }), preparing: () => foldersNow?.indexProgress() ?? null, passages: A.passages, length: A.length, prev, wait: chosen?.leaves ? 600_000 : undefined, last: last?.steps, meaning: await meaning(), packs: async () => (await import('./packs')).packDocs(), app: async () => (await import('./app-knows')).appKnows(), books: booksFor, read: readFor, pdfText, here: await hereNow().catch(() => undefined), findHere, tools: toolsFor });
       /* (the person's time in the Send window is not the reply's) */
       const pb: Msg = { id: crypto.randomUUID(), who: 'pb', at: Date.now(), reply, why: steps.length ? steps : undefined, ms: Math.round(performance.now() - t0), via: model && (reply.kind === 'multi' ? reply.parts.map(x => x.reply) : [reply]).some(x => 'from' in x && x.from === 'model') ? via : undefined };
       if (mine.length) { if (reply.kind === 'plan') given.set(pb.id, mine); if (reply.kind === 'multi') reply.parts.forEach((x, k) => { if (x.reply.kind === 'plan') given.set(`${pb.id}#${k}`, mine); }); }
@@ -642,7 +643,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       if (r?.kind !== 'answer') return;
       if (!fixing.has(ds.wrong)) {
         const { recordMiss } = await import('./memory');
-        for (const c of r.cites) if (misses(c)) recordMiss(q, c.path, c.name, c.page, c.quote, c.ver);
+        for (const c of r.cites) if (misses(c)) { recordMiss(q, c.path, c.name, c.page, c.quote, c.ver); void import('./ranker').then(R => R.learnFrom(q, c.path, false)); }
         fixing.add(ds.wrong); await draw(); el.querySelector<HTMLInputElement>(`[data-fix="${ds.wrong}"] [data-right]`)?.focus();
       }
       return;
@@ -664,6 +665,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       return;
     }
     if (ds.copyformula) { const r = replyAt(msgs, ds.copyformula)?.reply; if (r?.kind === 'book' && r.formula) void navigator.clipboard.writeText(r.formula).then(() => toast(en('Copied.'))); return; }
+    if (ds.openlang !== undefined) { void import('@tauri-apps/api/core').then(c => c.invoke('ask_languages_open')).catch(() => undefined); return; }
     if (ds.openterm !== undefined) { (await import('../terminal/terminal')).toggleTerminal(true); return; }
     if (ds.unsay) {
       /* takes back what you told Ask: the card as it was before, or none */
@@ -706,6 +708,8 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
     }
     /* opening the source of an answer teaches which file answers this kind of question */
     const question = () => { const id = b.closest<HTMLElement>('.msg')?.dataset.id; const k = msgs.findIndex(x => x.id === id); return k > 0 ? msgs[k - 1].text ?? '' : ''; };
+    /* (opening a source teaches the ranker it was the right one) */
+    if (ds.open && b.closest('.chatcites, .chatrows')) void import('./ranker').then(R => R.learnFrom(question(), ds.open!, true));
     if ((ds.open || ds.learn) && b.closest('.chatcites, .chatrows')) void import('./memory').then(m => m.recordUse(question(), ds.open ?? `pack:tool:${ds.learn}`, b.textContent?.split(' · ')[0]?.trim() ?? '', ds.page ? Number(ds.page) : undefined));
     if (ds.open !== undefined && ds.open) { await openAt(ds.open, ds.page ? Number(ds.page) : undefined, ds.quote, ds.ver ? Number(ds.ver) : undefined); return; }
     if (ds.memory !== undefined) { (await import('./memory-ui')).openMemory(() => { msgs = thread(); void draw(); }); return; }

@@ -34,6 +34,8 @@ export async function learnOnce(): Promise<Learning> {
   await warmFacts(docs, quiet);
   await quiet();
   const l = learnedFrom(docs);
+  /* the words your files use: acronyms as they spell them out, and the words that come together (vocab.ts) */
+  await (await import('./vocab')).learnVocab(docs, quiet);
   status = { files: l.files, names: l.names.length, repeated: l.repeated.length, at: Date.now(), ms: Math.round(performance.now() - t0) };
   return status;
 }

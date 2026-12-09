@@ -3,6 +3,7 @@
 // built from those passages, and each piece of it says which file and page it came from. When nothing in the files
 // fits, the answer says so instead of guessing.
 import { factCheck, factsOfText } from './facts';
+import { related } from './vocab';
 import { distance, plain } from './words';
 import { alike, type Meaning } from './meaning';
 import { Capped, RAM_BUDGET } from './memory';
@@ -90,16 +91,19 @@ export function retrieve(docs: Doc[], question: string, k = 6, m?: Meaning | nul
   for (const c of all) for (const w of c.tf.keys()) df.set(w, (df.get(w) ?? 0) + 1);
   const qs = [...new Set(terms(question))], fixed: [string, string][] = [];
   /* a synonym is a word's beginning ("terminat" is terminate, terminates, termination): the words the files have */
-  const vocab = [...df.keys()];
+  const vocab = [...df.keys()], lw = new Map<string, number>();
   const each = qs.map(q => { const g = match(q, df); if (g.length && g[0] !== q) fixed.push([q, g[0]]); const syn = SAME[q] ?? SAME[g[0] ?? ''] ?? SAME[Object.keys(SAME).find(k => k.length >= 5 && q.length >= 5 && q.slice(0, 5) === k.slice(0, 5)) ?? ''] ?? [];
-    return [...g, ...syn.flatMap(x => vocab.filter(w => w.startsWith(x)).slice(0, 6))]; });
+    /* (and the words your own files use with it: learned, counting for less than the word you asked with) */
+    const own = related(g[0] ?? q).filter(([w]) => df.has(w) && !g.includes(w));
+    for (const [w, s] of own) lw.set(w, Math.min(lw.get(w) ?? 1, s));
+    return [...g, ...syn.flatMap(x => vocab.filter(w => w.startsWith(x)).slice(0, 6)), ...own.map(([w]) => w)]; });
   const groups = each.filter(g => g.length);
   const N = all.length || 1, avg = all.reduce((n, c) => n + c.len, 0) / N;
   const idf = (w: string) => Math.log(1 + (N - (df.get(w) ?? 0) + 0.5) / ((df.get(w) ?? 0) + 0.5));
   /* each word of the question weighs what it is worth: a rare word much, a common one little; a word no file has at
      all weighs half (it may be a way of asking, not what is asked about) */
   const maxIdf = Math.log(1 + (N + 0.5) / 0.5);
-  const total = each.reduce((n, g) => n + (g.length ? Math.max(...g.map(idf)) : maxIdf * 0.5), 0) || 1;
+  const total = each.reduce((n, g) => { const mine = g.filter(w => !lw.has(w)); return n + (mine.length ? Math.max(...mine.map(idf)) : g.length ? Math.max(...g.map(idf)) : maxIdf * 0.5); }, 0) || 1;
   const scored: (Passage & { c: Chunk })[] = [];
   /* meaning: every piece is compared with the question (pieces are remembered while the app is open) */
   const qv = m ? m.embed(question) : null;
@@ -107,9 +111,9 @@ export function retrieve(docs: Doc[], question: string, k = 6, m?: Meaning | nul
     let score = 0, hit = 0, held = 0, rare = 0, exact = 0;
     for (const g of groups) {
       let best = 0, bestW = '';
-      for (const w of g) { const f = c.tf.get(w) ?? 0; if (!f) continue; const v = idf(w) * (f * 2.2) / (f + 1.2 * (0.25 + 0.75 * c.len / avg)); if (v > best) { best = v; bestW = w; } }
+      for (const w of g) { const f = c.tf.get(w) ?? 0; if (!f) continue; const v = idf(w) * (lw.get(w) ?? 1) * (f * 2.2) / (f + 1.2 * (0.25 + 0.75 * c.len / avg)); if (v > best) { best = v; bestW = w; } }
       /* a word matched only by a spelling guess counts half towards how sure the answer is */
-      if (best) { score += best; hit++; const guessed = !qs.includes(bestW) && fixed.some(f => f[1] === bestW); held += Math.max(...g.map(idf)) * (guessed ? 0.9 : 1); if (!guessed) exact++; rare = Math.max(rare, idf(bestW) / maxIdf); }
+      if (best) { score += best; hit++; const guessed = !qs.includes(bestW) && fixed.some(f => f[1] === bestW), kin = lw.get(bestW); held += Math.max(...g.filter(w => !lw.has(w)).map(idf), 0) * (kin ?? (guessed ? 0.9 : 1)); if (!guessed && !kin) exact++; rare = Math.max(rare, idf(bestW) / maxIdf); }
     }
     const near = qv && m && c.where !== 'File name' && !c.d.path.startsWith('pack:linux:') && all.length <= MEANING_MOST ? alikeQ(qv, vecOf(m, c)) : undefined;
     if (!hit && !(near !== undefined && near >= NEAR_LOW)) continue;
