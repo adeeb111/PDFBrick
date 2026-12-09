@@ -26,6 +26,9 @@ let startWrite: ((w: Write) => void) | null = null, modelChanged: (() => void) |
 onRefresh(parts => { if (parts.has('chrome') || parts.has('workspace')) modelChanged?.(); });
 
 import { indexDocs } from './ask-docs';
+/* (the folder index's progress, read when Ask answers: loaded with the panel, never in tests without it) */
+let foldersNow: typeof import('../search/folders') | null = null;
+if ('__TAURI_INTERNALS__' in window) void import('../search/folders').then(m => { foldersNow = m; });
 
 const whereSay = async (c: Cite) => { const { whereLabel } = await import('../search/extract'); return c.where === 'File name' ? '' : whereLabel(c.where); };
 
@@ -113,9 +116,16 @@ async function body(m: Msg): Promise<string> {
     const max = Math.max(1, ...r0.rows.filter(x => x.currency !== 'date').map(x => x.value)), bars = r0.op === 'rank' || r0.op === 'unpaid';
     const rows = await Promise.all(r0.rows.map(async x => `<li><span>${esc(x.label)}</span>${bars ? `<span class="membar" role="img" aria-label="${esc(num(x))}"><i style="width:${Math.max(2, Math.round((x.value / max) * 100))}%"></i></span>` : ''}<b>${esc(num(x))}</b></li>${r0.op === 'count' || r0.op === 'avg' ? '' : `<li class="askrankfiles">${(await Promise.all(x.files.slice(0, 4).map(c => chip(c)))).join('')}${x.files.length > 4 ? `<small>${esc(enN(x.files.length - 4, 'and {n} more', 'and {n} more'))}</small>` : ''}</li>`}`));
     return `${badge('verified')}<p class="asklbl">${esc(head[r0.op] ?? '')}</p><ol class="asksteps">${r0.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol><ul class="asklearnt askrank">${rows.join('')}</ul>
-      <small class="chatmeta">${esc(en('Worked out by PDFBrick in code from each file\'s own numbers; one total per currency'))}</small>`;
+      ${r0.unknown?.length ? `<small class="chatmeta askwarn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20zM12 10v4M12 17h.01"/></svg><span>${esc(enN(r0.unknown.length, '{n} file does not say whether it was paid, so it is left out: {names}', '{n} files do not say whether they were paid, so they are left out: {names}', { names: r0.unknown.slice(0, 6).map(c => c.name).join(', ') }))}</span></small>` : ''}
+      <small class="chatmeta">${esc(r0.basis === 'paid' ? en('What the files show as paid, worked out in code; each currency on its own') : en('What the files bill, worked out in code; each currency on its own'))}</small>`;
   }
-  const r = m.reply as Exclude<Reply, { kind: 'learned' | 'ranked' }>;
+  if (r0?.kind === 'shell') {
+    /* a Terminal command run from Ask: the line, what it printed (errors after), and its result; the Terminal has it too */
+    const ok = r0.code === 0, body = `${r0.out}${r0.err ? `${r0.out && !r0.out.endsWith('\n') ? '\n' : ''}${r0.err}` : ''}`.trimEnd();
+    return `<div class="askterm"><div class="asktermhead"><code>$ ${esc(r0.line)}</code><span class="asktermcode ${ok ? '' : 'bad'}" aria-label="${esc(ok ? en('Done') : en('Exit code {n}', { n: r0.code }))}">${ok ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7 10 17l-5-5"/></svg>' : esc(String(r0.code))}</span></div>${body ? `<pre class="asktermout">${esc(body.slice(0, 8000))}${body.length > 8000 ? '\n…' : ''}</pre>` : ''}</div>
+      <div class="chatbtns"><button class="secondary press" data-openterm>${esc(en('Open in Terminal'))}</button></div>`;
+  }
+  const r = m.reply as Exclude<Reply, { kind: 'learned' | 'ranked' | 'shell' }>;
   if (r.kind === 'say') return `${esc(say(r.text)).replace(/\n/g, '<br>')}${r.undo ? ` <button class="linkbtn press" data-unsay="${m.id}">${esc(en('Undo'))}</button>` : ''}`;
   if (r.kind === 'multi') return (await Promise.all(r.parts.map(async (x, k) => `<div class="chatpart"><b class="chattitle">${esc(x.q)}</b>${await body({ id: `${m.id}#${k}`, who: 'pb', at: m.at, reply: x.reply, via: m.via })}</div>`))).join('');
   if (r.kind === 'compare') {
@@ -588,7 +598,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       /* the question just before, if it was asked in the last 10 minutes: "and the deposit?" builds on it */
       const earlier = msgs.slice(0, -1).reverse().find(m => m.who === 'me'), prev = earlier && Date.now() - earlier.at < 600_000 ? earlier.text : undefined;
       const steps: string[] = [], t0 = performance.now();
-      const reply = preset ? await preset() : await respond(text, { why: steps, docs: indexDocs, attached: mine, kinds: mine.length ? myKinds : undefined, model, ask: async (s, u, schema) => { waiting = true; try { return await complete(s, u, undefined, undefined, schema); } finally { waiting = false; } }, before: A.history ? await before() : undefined, passages: A.passages, length: A.length, prev, wait: chosen?.leaves ? 600_000 : undefined, last: last?.steps, meaning: await meaning(), packs: async () => (await import('./packs')).packDocs(), app: async () => (await import('./app-knows')).appKnows(), books: booksFor, read: readFor, pdfText, here: await hereNow().catch(() => undefined), findHere, tools: toolsFor });
+      const reply = preset ? await preset() : await respond(text, { why: steps, docs: indexDocs, attached: mine, kinds: mine.length ? myKinds : undefined, model, ask: async (s, u, schema) => { waiting = true; try { return await complete(s, u, undefined, undefined, schema); } finally { waiting = false; } }, before: A.history ? await before() : undefined, shell: async l => (await import('../terminal/terminal')).runLine(l), check: () => void import('./learner').then(m => m.checkFiles(true)), forgetFiles: async () => (await import('./learner')).forgetFiles(), preparing: () => foldersNow?.indexProgress() ?? null, passages: A.passages, length: A.length, prev, wait: chosen?.leaves ? 600_000 : undefined, last: last?.steps, meaning: await meaning(), packs: async () => (await import('./packs')).packDocs(), app: async () => (await import('./app-knows')).appKnows(), books: booksFor, read: readFor, pdfText, here: await hereNow().catch(() => undefined), findHere, tools: toolsFor });
       /* (the person's time in the Send window is not the reply's) */
       const pb: Msg = { id: crypto.randomUUID(), who: 'pb', at: Date.now(), reply, why: steps.length ? steps : undefined, ms: Math.round(performance.now() - t0), via: model && (reply.kind === 'multi' ? reply.parts.map(x => x.reply) : [reply]).some(x => 'from' in x && x.from === 'model') ? via : undefined };
       if (mine.length) { if (reply.kind === 'plan') given.set(pb.id, mine); if (reply.kind === 'multi') reply.parts.forEach((x, k) => { if (x.reply.kind === 'plan') given.set(`${pb.id}#${k}`, mine); }); }
@@ -654,6 +664,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       return;
     }
     if (ds.copyformula) { const r = replyAt(msgs, ds.copyformula)?.reply; if (r?.kind === 'book' && r.formula) void navigator.clipboard.writeText(r.formula).then(() => toast(en('Copied.'))); return; }
+    if (ds.openterm !== undefined) { (await import('../terminal/terminal')).toggleTerminal(true); return; }
     if (ds.unsay) {
       /* takes back what you told Ask: the card as it was before, or none */
       const m = msgs.find(x => x.id === ds.unsay), r = m?.reply;

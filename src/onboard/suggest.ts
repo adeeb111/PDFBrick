@@ -74,10 +74,10 @@ export async function openSuggestions(anchor: HTMLElement, given?: Suggestion[],
  *  quick); nothing is drawn while the list is off. */
 let checking = 0;
 export async function updateDot(btn: HTMLElement) {
-  /* the Ask button (Ask PDFBrick) is on every screen; the dot still says something is waiting */
-  const show = state.prefs.suggestions !== 'off';
-  btn.hidden = !show;
-  if (!show) return;
+  /* the Ask button (Ask PDFBrick) is on every screen, whatever the suggestions setting; that setting only turns off the
+     dot that says something is waiting */
+  btn.hidden = false;
+  if (state.prefs.suggestions === 'off') { btn.classList.remove('has'); btn.setAttribute('aria-label', t('Ask PDFBrick')); return; }
   const n = ++checking, waiting = (await collect({ ...moment(), selection: null, dot: true })).filter(s => s.group === 'waiting').length;
   if (n !== checking) return;
   btn.classList.toggle('has', waiting > 0);

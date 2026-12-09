@@ -136,7 +136,7 @@ export function mountShell(app: HTMLElement) {
       <label class="search">${icons.search.replace('class="ico"', 'class="ico sm"')}
         <input id="q" autocomplete="off" spellcheck="false">
         <span class="count">Ctrl+F</span></label>
-      <button class="iconbtn press desktop-only" data-act="folders" style="align-self:center"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v3"/><path d="M3 7v10a2 2 0 0 0 2 2h6"/><circle cx="17" cy="17" r="3"/><path d="m21 21-1.8-1.8"/></svg></button>
+      <!-- (searching a folder is Ask's now: "find the March invoices"; Ctrl+Shift+F still opens it) -->
       <button class="iconbtn press" data-act="terminal" aria-pressed="false" style="align-self:center">${icons.terminal}</button>
     </div>
     <div class="wsrow"><div class="ws"></div></div>

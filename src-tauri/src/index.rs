@@ -83,16 +83,40 @@ pub async fn add_search_folder(app: AppHandle) -> Result<Option<String>, String>
 /// The usual folders (Documents, Downloads, Desktop) where they are on this PC, for Your files' first-run offer:
 /// each with its key, its path, and whether it is already added. Folders that do not exist are left out.
 #[derive(serde::Serialize)]
-pub struct Known { key: &'static str, path: String, added: bool }
+pub struct Known { key: String, path: String, added: bool }
 fn known_path(app: &AppHandle, key: &str) -> Option<PathBuf> {
-    let p = match key { "documents" => app.path().document_dir().ok()?, "downloads" => app.path().download_dir().ok()?, "desktop" => app.path().desktop_dir().ok()?, _ => return None };
+    let p = match key {
+        "documents" => app.path().document_dir().ok()?,
+        "downloads" => app.path().download_dir().ok()?,
+        "desktop" => app.path().desktop_dir().ok()?,
+        /* another drive of this PC ("drive:D"): its whole tree, program and system folders skipped as everywhere */
+        k if k.starts_with("drive:") && other_drives().iter().any(|d| d == &k[6..]) => PathBuf::from(format!("{}:\\", &k[6..])),
+        _ => return None,
+    };
     p.is_dir().then_some(p)
 }
 #[tauri::command]
 pub fn known_folders(app: AppHandle) -> Vec<Known> {
     let list = roots(&app);
-    ["documents", "downloads", "desktop"].into_iter().filter_map(|k| known_path(&app, k).map(|p| Known { key: k, added: listed(&list, &p).is_some(), path: p.to_string_lossy().to_string() })).collect()
+    let keys = ["documents", "downloads", "desktop"].into_iter().map(String::from).chain(other_drives().into_iter().map(|d| format!("drive:{d}")));
+    keys.filter_map(|k| known_path(&app, &k).map(|p| Known { added: listed(&list, &p).is_some(), path: p.to_string_lossy().to_string(), key: k })).collect()
 }
+/// The PC's other drives (D, E…): not the one Windows is on, whose own folders (Program Files, Windows) are not the
+/// person's files; theirs on it are Documents, Downloads and Desktop. None elsewhere than Windows.
+fn other_drives() -> Vec<String> {
+    #[cfg(windows)]
+    {
+        let sys = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into()).trim_end_matches(':').to_uppercase();
+        ('A'..='Z').map(|c| c.to_string()).filter(|c| *c != sys && *c != "A" && *c != "B" && Path::new(&format!("{c}:\\")).is_dir()).collect()
+    }
+    #[cfg(not(windows))]
+    { Vec::new() }
+}
+
+/// Folders never read: programs and the system's own, caches and copies of code, wherever they are.
+const SKIP_DIRS: &[&str] = &["program files", "program files (x86)", "programdata", "windows", "appdata", "$recycle.bin", "system volume information", "recovery", "perflogs", "$windows.~bt", "$windows.~ws", "msocache", "node_modules", "__pycache__", "intel", "amd", "nvidia"];
+fn skipped_dir(name: &str) -> bool { SKIP_DIRS.contains(&name.to_lowercase().as_str()) }
+
 /// Adds one of the usual folders by its key (the page never names a path), after the person ticked it.
 #[tauri::command]
 pub fn add_known_folder(app: AppHandle, key: String) -> Result<Option<String>, String> {
@@ -168,6 +192,7 @@ fn walk(dir: &Path, depth: usize, out: &mut Vec<Found>) {
         let Ok(ft) = e.file_type() else { continue };
         let p = e.path();
         if ft.is_dir() {
+            if skipped_dir(&name.to_string_lossy()) { continue; }
             // a file in Workflow Studio's Processing\run-… is on its way to Done or Review: found there, not twice
             if name.to_string_lossy().starts_with("run-") && dir.file_name().is_some_and(|d| d == "Processing") { continue; }
             walk(&p, depth + 1, out);
@@ -217,6 +242,17 @@ mod tests {
         assert!(has_bin(&std::env::temp_dir().canonicalize().unwrap()));
         assert!(!has_bin(Path::new(r"\\?\UNC\server\share\a.txt")));
         assert!(!has_bin(Path::new(r"\\server\share\a.txt")));
+    }
+
+    #[test]
+    fn program_and_system_folders_are_never_read() {
+        let root = std::env::temp_dir().join(format!("pb-skip-{}", std::process::id()));
+        for d in ["Program Files", "Windows", "AppData", "node_modules", "Invoices"] { std::fs::create_dir_all(root.join(d)).unwrap(); std::fs::write(root.join(d).join("a.pdf"), b"%PDF-1.7").unwrap(); }
+        let mut out = Vec::new();
+        walk(&root, 0, &mut out);
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(out.len(), 1, "{:?}", out.iter().map(|f| &f.path).collect::<Vec<_>>());
+        assert!(out[0].path.contains("Invoices"));
     }
 
     #[test]

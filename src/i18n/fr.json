@@ -9764,5 +9764,8 @@
   "Review claims": "Examiner les affirmations",
   "The text could not be put in here. Copy it instead.": "Le texte ne peut pas être inséré ici. Copiez-le plutôt.",
   "Use the default": "Utiliser le choix par défaut",
-  "Your usual": "Votre habitude"
+  "Your usual": "Votre habitude",
+  "Ask is reading your Documents, Downloads and Desktop, a little at a time, so answers are ready. Nothing leaves this PC.": "Ask lit vos Documents, Téléchargements et Bureau, petit à petit, pour que les réponses soient prêtes. Rien ne quitte ce PC.",
+  "Forget": "Oublier",
+  "Read your other drives too ({names})?": "Lire aussi vos autres disques ({names}) ?"
 }

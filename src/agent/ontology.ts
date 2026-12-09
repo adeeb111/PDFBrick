@@ -9,7 +9,9 @@ import { Capped } from './memory';
 
 export type Kind = 'invoice' | 'receipt' | 'quote' | 'contract' | 'cv' | 'statement' | 'report' | 'form' | 'letter' | 'slides' | 'spreadsheet' | 'other';
 export interface Amount { value: number; currency: string; where: string; page?: number }
-export interface Facts { kind: Kind; dates: number[]; /** what the document bills (its total; the amount due when it gives no total) */ total?: Amount; /** what is still owed on it ("Balance due: CAD 0.00" is a fact: nothing is owed), when it says */ owed?: Amount; parties: string[]; ids: string[]; due?: number }
+/** What is known of a document's payment: never assumed from a total. */
+export type Status = 'quote' | 'paid' | 'partly' | 'unpaid' | 'cancelled' | 'refunded' | 'unknown';
+export interface Facts { /** paid, partly paid, unpaid, cancelled, refunded, a quote, or unknown when the file does not say */ status?: Status; kind: Kind; dates: number[]; /** what the document bills (its total; the amount due when it gives no total) */ total?: Amount; /** what is still owed on it ("Balance due: CAD 0.00" is a fact: nothing is owed), when it says */ owed?: Amount; parties: string[]; ids: string[]; due?: number }
 
 const SIGNS: [Kind, RegExp[]][] = [
   ['invoice', [/\binvoice\b/g, /\bbill to\b/g, /\bamount due\b/g, /\bbalance due\b/g, /\binv[-#]?\s?\d/g, /\bpayment terms\b/g]],
@@ -105,8 +107,21 @@ export function factsOf(d: Doc): Facts {
   const had = d.path ? known.get(key) : undefined;
   if (had) return had;
   const f: Facts = { kind: kindOf(d), dates: d.units.slice(0, 3).flatMap(u => datesIn(u.text.slice(0, 6000))).slice(0, 20), ...totalOf(d), parties: partiesOf(d), ids: idsOf(d), due: dueOf(d) };
+  f.status = statusOf(d, f);
   if (d.path) known.set(key, f);
   return f;
+}
+
+/** What the file says of its payment. A receipt, "paid in full", a zero balance: paid. A balance under the total: partly.
+ *  A balance due: unpaid. Void or cancelled, refunded, a quote: so. Nothing said: unknown, never taken as paid. */
+function statusOf(d: Doc, f: Facts): Status {
+  const text = d.units.slice(0, 3).map(u => u.text.slice(0, 8000)).join(' ');
+  if (f.kind === 'quote') return 'quote';
+  if (/\b(void(?:ed)?|cancell?ed)\b/i.test(text)) return 'cancelled';
+  if (/\brefund(?:ed)?\b/i.test(text)) return 'refunded';
+  if (f.kind === 'receipt' || /\b(paid in full|payment received|thank you for your payment|amount paid|status\s*[:\-]?\s*paid|marked paid)\b|^\s*receipt\b/i.test(text)) return 'paid';
+  if (f.owed) return f.owed.value === 0 ? 'paid' : f.total && f.owed.value < f.total.value ? 'partly' : 'unpaid';
+  return 'unknown';
 }
 
 /** A name as it is compared: "Acme Supplies Ltd." and "ACME SUPPLIES" are one company. */
@@ -213,7 +228,10 @@ export function totals(rows: { d: Doc; f: Facts }[], owed = false): { byCurrency
     const f = { ...f0, total: amt };
     let h = 0x811c9dc5; const text = d.units.map(u => u.text).join('\n');
     for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
-    const keys = [`text:${h >>> 0}:${text.length}`, ...f.ids.map(id => `id:${id}:${f.total!.currency}:${f.total!.value}`)];
+    /* the same invoice is the same text, or the same number from the same issuer for the same amount on the same day:
+       two companies' INV-100 for CAD 500 are two invoices */
+    const who = f0.parties[0] ? sameName(f0.parties[0]) : '';
+    const keys = [`text:${h >>> 0}:${text.length}`, ...(who ? f.ids.map(id => `id:${who}:${id}:${f.total!.currency}:${f.total!.value}:${f0.dates[0] ?? ''}`) : [])];
     if (keys.some(k => seen.has(k))) { twice.push(d); continue; }
     keys.forEach(k => seen.add(k));
     cents.set(f.total.currency, (cents.get(f.total.currency) ?? 0) + Math.round(f.total.value * 100));
@@ -236,7 +254,7 @@ export function versionKey(name: string): string {
 // ---- questions in more than one step: which, how many, the average, the biggest, unpaid, due
 
 export type Op = 'rank' | 'count' | 'avg' | 'max' | 'min' | 'unpaid' | 'due';
-export interface Plan { op: Op; /** most or least, for a ranking */ least?: boolean; kind?: Kind; party?: string; span: Span | null; steps: string[] }
+export interface Plan { op: Op; /** what is added up: what was paid (receipts, paid and partly paid invoices) or what was billed */ basis: 'paid' | 'billed'; /** most or least, for a ranking */ least?: boolean; kind?: Kind; party?: string; span: Span | null; steps: string[] }
 /** A question about the files' facts that takes more than one step, worked out as steps (filter, group, add up, rank),
  *  or null. "Which company did we pay the most this year?", "how many invoices from Acme?", "the average invoice",
  *  "the biggest receipt", "which invoices are unpaid?", "what is due this month?". */
@@ -260,36 +278,48 @@ export function planOf(text: string, docs: Doc[], now = new Date()): Plan | null
     for (const d of docs) for (const p of factsOf(d).parties) { const k = sameName(p), first = k.split(' ')[0]; if (k.length >= 3 && (plainQ.includes(` ${k} `) || (first.length >= 4 && plainQ.includes(` ${first} `))) && (!party || k.length > sameName(party).length)) party = p; }
   }
   const least = /\b(least|lowest|smallest)\b/.test(s);
+  /* "paid" is what the files show as paid, never a total that was only billed */
+  const basis: Plan['basis'] = /\b(pay|paid|pays|spent|spend|spending)\b/.test(s) ? 'paid' : 'billed';
   const what = kind ? KIND_LABEL[kind].toLowerCase() + 's' : 'files with a total';
   const steps = [
     `Take the ${what}${party ? ` naming ${party}` : ''}${span && op !== 'due' ? ` dated ${span.said}` : ''}`,
-    ...({ rank: ['Group them by the company they are from', 'Add up each group in code, one total per currency', `Order the groups, ${least ? 'smallest' : 'largest'} first`],
+    ...(basis === 'paid' && (op === 'rank' || op === 'avg' || op === 'max' || op === 'min') ? ['Keep what each file shows as paid (a receipt, a zero or smaller balance); a file that does not say is left out and named'] : []),
+    ...({ rank: ['Group them by the company they are from', 'Add up each group in code, one total per currency', `Order the groups within each currency, ${least ? 'smallest' : 'largest'} first`],
       count: ['Count them'], avg: ['Add up their totals in code, one per currency', 'Divide by how many there are'],
-      max: ['Order them by total', 'Take the largest'], min: ['Order them by total', 'Take the smallest'],
+      max: ['Order them by total within each currency', 'Take the largest of each'], min: ['Order them by total within each currency', 'Take the smallest of each'],
       unpaid: ['Keep those whose balance due is more than 0'], due: [`Keep those whose due or end date falls ${span?.said ?? 'then'}`] } as Record<Op, string[]>)[op],
   ];
-  return { op, least, kind, party, span, steps };
+  return { op, basis, least, kind, party, span, steps };
 }
 
 export interface Ranked { label: string; value: number; currency: string; files: { d: Doc; a?: Amount }[] }
 /** A plan carried out on the files: the rows to show (a group or a file each, with its number), worked out in code. */
-export function runPlan(p: Plan, docs: Doc[]): Ranked[] {
+export function runPlan(p: Plan, docs: Doc[]): Ranked[] & { unknown?: Doc[] } {
   const rows = filterBy({ kind: p.kind, party: p.party, span: p.op === 'due' ? null : p.span, sum: p.op !== 'count' && p.op !== 'due' }, docs);
   const amt = (f: Facts) => f.total ?? f.owed;
   if (p.op === 'count') return [{ label: p.kind ? `${KIND_LABEL[p.kind]}s` : 'Files', value: rows.length, currency: '', files: rows.map(r => ({ d: r.d })) }];
   if (p.op === 'unpaid') return rows.filter(r => r.f.owed && r.f.owed.value > 0).sort((a, b) => b.f.owed!.value - a.f.owed!.value).map(r => ({ label: r.d.name, value: r.f.owed!.value, currency: r.f.owed!.currency, files: [{ d: r.d, a: r.f.owed }] }));
   if (p.op === 'due') return rows.filter(r => r.f.due !== undefined && p.span && r.f.due >= p.span.from && r.f.due <= p.span.to).sort((a, b) => a.f.due! - b.f.due!).map(r => ({ label: r.d.name, value: r.f.due!, currency: 'date', files: [{ d: r.d, a: amt(r.f) }] }));
-  /* a copy of the same invoice is counted once */
-  const t = totals(rows);
-  const counted = t.counted;
+  /* a copy of the same invoice is counted once; what was paid is what the file shows as paid, the rest named */
+  const t = totals(rows), unknown: Doc[] = [];
+  const paid = (c: { d: Doc; a: Amount }): Amount | null => {
+    const f = factsOf(c.d);
+    if (f.status === 'paid') return c.a;
+    if (f.status === 'partly' && f.total && f.owed) return { ...f.total, value: Math.round((f.total.value - f.owed.value) * 100) / 100 };
+    if (f.status === 'unknown') unknown.push(c.d);
+    return null;
+  };
+  const counted = p.basis === 'paid' ? t.counted.flatMap(c => { const a = paid(c); return a ? [{ d: c.d, a }] : []; }) : t.counted;
+  /* (several currencies are never one order: each currency is ranked on its own, the one with most files first) */
+  const curs = [...new Set(counted.map(c => c.a.currency))].sort((a, b) => counted.filter(c => c.a.currency === b).length - counted.filter(c => c.a.currency === a).length);
+  const done = (r: Ranked[]) => Object.assign(r, { unknown });
   if (p.op === 'max' || p.op === 'min') {
-    const order = [...counted].sort((a, b) => (p.op === 'max' ? b.a.value - a.a.value : a.a.value - b.a.value));
-    return order.slice(0, 1).map(c => ({ label: c.d.name, value: c.a.value, currency: c.a.currency, files: [c] }));
+    return done(curs.map(cur => counted.filter(c => c.a.currency === cur).sort((a, b) => (p.op === 'max' ? b.a.value - a.a.value : a.a.value - b.a.value))[0]).map(c => ({ label: c.d.name, value: c.a.value, currency: c.a.currency, files: [c] })));
   }
   if (p.op === 'avg') {
     const by = new Map<string, { d: Doc; a: Amount }[]>();
     for (const c of counted) by.set(c.a.currency, [...by.get(c.a.currency) ?? [], c]);
-    return [...by].map(([cur, list]) => ({ label: `Average of ${list.length}`, value: Math.round(list.reduce((n, c) => n + Math.round(c.a.value * 100), 0) / list.length) / 100, currency: cur, files: list }));
+    return done([...by].map(([cur, list]) => ({ label: `Average of ${list.length}`, value: Math.round(list.reduce((n, c) => n + Math.round(c.a.value * 100), 0) / list.length) / 100, currency: cur, files: list })));
   }
   /* rank: one group a company and currency, added up in cents */
   const groups = new Map<string, Ranked>();
@@ -298,5 +328,5 @@ export function runPlan(p: Plan, docs: Doc[]): Ranked[] {
     const g = groups.get(k) ?? { label: who, value: 0, currency: c.a.currency, files: [] };
     g.value = Math.round(g.value * 100 + c.a.value * 100) / 100; g.files.push(c); groups.set(k, g);
   }
-  return [...groups.values()].sort((a, b) => (p.least ? a.value - b.value : b.value - a.value)).slice(0, 10);
+  return done(curs.flatMap(cur => [...groups.values()].filter(g => g.currency === cur).sort((a, b) => (p.least ? a.value - b.value : b.value - a.value)).slice(0, 10)));
 }

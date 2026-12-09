@@ -11480,5 +11480,8 @@
   "Review claims": "مراجعة الادعاءات",
   "The text could not be put in here. Copy it instead.": "تعذّر إدراج النص هنا. انسخه بدلاً من ذلك.",
   "Use the default": "استخدام الافتراضي",
-  "Your usual": "اختيارك المعتاد"
+  "Your usual": "اختيارك المعتاد",
+  "Ask is reading your Documents, Downloads and Desktop, a little at a time, so answers are ready. Nothing leaves this PC.": "يقرأ Ask المستندات والتنزيلات وسطح المكتب شيئًا فشيئًا لتكون الإجابات جاهزة. لا يغادر شيء هذا الحاسوب.",
+  "Forget": "انسَ",
+  "Read your other drives too ({names})?": "هل تقرأ أقراصك الأخرى أيضًا ({names})؟"
 }

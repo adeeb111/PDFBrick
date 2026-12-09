@@ -43,7 +43,8 @@ export type Reply = ({
   | { kind: 'hits'; query: string; hits: { k: number; page: number; before: string; match: string; after: string }[]; total: number; file: string }
   | { kind: 'tools'; tools: { id: string; label: string; about: string }[] }
   | { kind: 'say'; text: string; /** what you told Ask, to take back with Undo: the card, and what it was before */ undo?: { q: string; prev?: { a: string; year?: number } } }
-  | { kind: 'ranked'; op: import('./ontology').Op; least?: boolean; /** the plan, step by step, as it was carried out */ steps: string[]; rows: { label: string; value: number; currency: string; files: Cite[] }[] }
+  | { kind: 'ranked'; op: import('./ontology').Op; basis?: 'paid' | 'billed'; /** files that do not say whether they were paid: left out of what was paid */ unknown?: Cite[]; least?: boolean; /** the plan, step by step, as it was carried out */ steps: string[]; rows: { label: string; value: number; currency: string; files: Cite[] }[] }
+  | { kind: 'shell'; line: string; code: number; out: string; err: string }
   | { kind: 'learned'; seen: number; names: { name: string; files: Cite[] }[]; repeated: { line: string; files: number }[] }
 ) & { /** a short line before the reply: a greeting back, or a kind word when the question sounds frustrated */ lead?: string };
 export interface Msg { id: string; who: 'me' | 'pb'; at: number; text?: string; reply?: Reply; files?: string[]; /** how the reply was worked out, step by step, and how long it took */ why?: string[]; ms?: number; /** the model that was chosen when it was answered, and whether text sent to it leaves this PC */ via?: { name: string; leaves: boolean }; /** a word this question may teach (asked again in other words): offered, kept only on Yes */ learned?: { term: string; means: string; kept?: boolean; declined?: boolean } }
@@ -58,6 +59,14 @@ export interface Sources {
   model: boolean;
   /** The last few messages of this chat, so a model follows the conversation ("and the one before that?"). */
   before?: string;
+  /** Stops reading your folders and forgets what was read ("forget my files"); how many folders were let go. */
+  forgetFiles?: () => Promise<number>;
+  /** Looks for new or changed files in your folders now ("check my files"). */
+  check?: () => void;
+  /** How far the reading of your folders is, while it runs (null when the index is ready). */
+  preparing?: () => { done: number; total: number } | null;
+  /** Runs a line in the Terminal (its commands, files and limits): "$ grep -i total *" typed in Ask. */
+  shell?: (line: string) => Promise<{ code: number; out: string; err: string }>;
   /** The question asked just before, for a follow-up ("and the deposit?", "what about last year?"). */
   prev?: string;
   /** Passages a model is given for one answer (6 unless said), and how long its answers are. */
@@ -132,6 +141,33 @@ export async function respond(text: string, src: Sources): Promise<Reply> {
   /* a crisis gets a person to reach, and nothing else; it is never kept */
   const c = T.crisis(t);
   if (c) { note('Read as someone who may be in danger: the crisis line, nothing else, and nothing kept.'); return { kind: 'say', text: c }; }
+  /* "forget my files", "stop reading my files": the folders let go, and what was read from them forgotten */
+  if (src.forgetFiles && /^\s*(?:please\s+)?(?:forget|stop reading|don'?t read|stop indexing)\s+(?:all\s+)?(?:my|the)\s+(?:files|folders|documents|index)\s*[.!]?$/i.test(t)) {
+    const n = await src.forgetFiles();
+    return { kind: 'say', text: n ? `Done. I've stopped reading your folders and forgotten what I read from them. Say "check my files" after adding a folder in Your files to start again.` : 'I was not reading any folders, so there is nothing to forget.' };
+  }
+  /* "check my files", "update the index": the folders looked at now for new or changed files */
+  if (src.check && /^\s*(?:please\s+)?(?:check|update|refresh|re-?index|re-?scan|scan|read)\s+(?:my\s+|the\s+)?(?:files|folders|index|documents)(?:\s+again|\s+now)?\s*[.!?]?$/i.test(t)) {
+    src.check();
+    return { kind: 'say', text: 'Checking your folders for new or changed files. Unchanged ones are skipped, so it is quick. Ask away in the meantime.' };
+  }
+  /* "$ grep -i total *", "> rotate 90 /files/a.pdf": a Terminal command, typed as it is, run as it is */
+  const cmd = /^\s*(?:[$>]\s*|run\s+`)(.+?)`?\s*$/s.exec(t);
+  if (cmd && src.shell) {
+    note('Read as a Terminal command: run as typed, with the Terminal\'s files and limits.');
+    const r = await src.shell(cmd[1].trim());
+    return { kind: 'shell', line: cmd[1].trim(), ...r };
+  }
+  /* "run the Invoices workflow", "open the redact tool": the Terminal command that does it, run, and shown */
+  if (src.shell) {
+    const fl = /^\s*(?:please\s+)?(?:run|start)\s+(?:my\s+|the\s+)?["“]?(.+?)["”]?\s+(?:workflow|flow)\b(?:\s+on\s+(?:this|these|the open)\s+files?)?\s*[.!]?$/i.exec(t);
+    if (fl) { const line = `flow ${JSON.stringify(fl[1])} /files/*`; note(`Read as a workflow to run: ${line}`); return { kind: 'shell', line, ...(await src.shell(line)) }; }
+    const tl = /^\s*(?:please\s+)?(?:open|use|start|show)\s+(?:the\s+)?(.+?)\s+tool\s*[.!]?$/i.exec(t);
+    if (tl) {
+      const hit = (await import('../tools/registry')).findTools(tl[1])[0];
+      if (hit) { const line = `tool ${hit.id}`; note(`Read as a tool to open: ${line}`); return { kind: 'shell', line, ...(await src.shell(line)) }; }
+    }
+  }
   const ins = src.whole === false ? null : V.instruction(t, T.lastKey(), T.mdOf);
   if (ins) { note('Read as something you told Ask about how it talks, or a date to remember.'); return toldAsk(ins, T, V); }
   if (H.ASKS_LEARNED.test(t)) {
@@ -154,6 +190,9 @@ export async function respond(text: string, src: Sources): Promise<Reply> {
     if (f) { note('It sounded frustrating: one kind line first (at most once in 30 minutes).'); lead = lead ? `${lead} ${f}` : f; }
   }
   let r = await answerTo(rest, src);
+  /* still reading your folders: said plainly, with how far it is, rather than "not found" */
+  const busy = src.preparing?.();
+  if (busy && r.kind === 'none') r = { kind: 'none', text: busy.total ? `I'm still reading your files (${busy.done.toLocaleString('en-US')} of ${busy.total.toLocaleString('en-US')}), so I may not have this one yet. Ask again in a little while.` : "I'm still getting your files ready, so I may not have this one yet. Ask again in a little while." };
   /* what you told Ask to keep answers when your files don't ("what's my blood pressure pill?") */
   const kept = V.factsAbout(rest);
   if (kept.length && (r.kind === 'none' || (r.kind === 'answer' && r.state === 'closest'))) { note('Answered from what you told Ask to remember.'); r = { kind: 'say', text: `You told me: ${kept.slice(0, 3).join(' · ')}` }; }
@@ -402,7 +441,7 @@ async function answerTo(text: string, src: Sources): Promise<Reply> {
     const rows = runPlan(plan, mine);
     if (!rows.length) return { kind: 'none', text: plan.op === 'unpaid' ? 'No invoice in your files has a balance due.' : plan.op === 'due' ? 'Nothing in your files is due then.' : 'No file in your indexed folders fits that.', addFolders: plan.op !== 'unpaid' && plan.op !== 'due' };
     const cite = (f: { d: Doc; a?: { where: string; page?: number } }): Cite => ({ path: f.d.path, name: f.d.name, where: f.a?.where ?? 'File name', page: f.a?.page });
-    return { kind: 'ranked', op: plan.op, least: plan.least, steps: plan.steps, rows: rows.map(r => ({ label: r.label, value: r.value, currency: r.currency, files: r.files.slice(0, 12).map(cite) })) };
+    return { kind: 'ranked', op: plan.op, basis: plan.basis, unknown: rows.unknown?.length ? rows.unknown.map(d => ({ path: d.path, name: d.name, where: 'File name' })) : undefined, least: plan.least, steps: plan.steps, rows: rows.map(r => ({ label: r.label, value: r.value, currency: r.currency, files: r.files.slice(0, 12).map(cite) })) };
   }
   /* kinds, names and amounts: the files that fit, or the sum of their totals, worked out by code */
   const facts = askOf(text, mine, src.now);

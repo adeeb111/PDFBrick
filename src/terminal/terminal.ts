@@ -520,3 +520,18 @@ function editor(sh: Shell, path: string, text: string, viewOnly: boolean): Promi
     setTimeout(() => { ta.readOnly = viewOnly; ta.value = text; dirty = false; state_.textContent = viewOnly || writable ? '' : state_.textContent; ta.focus(); ta.setSelectionRange(0, 0); ta.scrollTop = 0; }, 60);
   });
 }
+
+/** Runs one line as the Terminal would, without its panel (Ask runs commands this way): what it printed, its errors and
+ *  its exit code. The same commands, files and limits as a pane; output past 20,000 characters is cut. */
+export async function runLine(line: string): Promise<{ code: number; out: string; err: string }> {
+  const sh = new Shell(fs, app);
+  sh.cwd = '/files'; sh.vars.set('PWD', '/files');
+  let out = '', err = '';
+  const cap = (s: string, add: string) => (s.length > 20_000 ? s : s + add);
+  let code: number;
+  try { code = await sh.run(line, { stdin: null, out: s => { out = cap(out, s); }, err: s => { err = cap(err, s); } }); }
+  catch (e) { code = 1; err += (e as Error).message; }
+  /* (a line run from Ask is kept in the Terminal's history too, so it can be run again there) */
+  history.push(line); try { localStorage.setItem(HKEY, JSON.stringify(history.slice(-500))); } catch { /* not kept */ }
+  return { code, out: out.replace(/\x1bc/g, '').replace(/\f/g, '\n'), err };
+}

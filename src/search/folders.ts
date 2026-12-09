@@ -8,7 +8,7 @@ import { t, tn, locale } from '../i18n/i18n';
 import { joinSplitWords } from './split-words';
 import { pageTextRead } from '../text/page-text';
 
-interface Entry { path: string; name: string; folder: string; modified: number; size: number; units: Unit[]; /** the file as it was before each change the index saw (the Vault's version history), oldest first */ seen?: { modified: number; size: number }[]; /** its words were read from the page's picture (OCR) */ ocr?: boolean }
+interface Entry { path: string; name: string; folder: string; modified: number; size: number; units: Unit[]; /** the file as it was before each change the index saw (the Vault's version history), oldest first */ seen?: { modified: number; size: number }[]; /** its words were read from the page's picture (OCR) */ ocr?: boolean; /** it took too long to read: listed by name only, until it changes */ slow?: boolean }
 interface Found { path: string; size: number; modified: number }
 /** The most files listed in one folder (MAX_FILES, src-tauri/src/index.rs). */
 const MOST = 20_000;
@@ -56,6 +56,9 @@ async function invoke<T>(cmd: string, args?: Record<string, unknown>) { const { 
 const baseName = (p: string) => p.split(/[\\/]/).pop() || p;
 
 class Stopped extends Error {}
+/** A file that takes longer than this to read is listed by its name and left: tried again only once it changes. */
+export const FILE_LIMIT = 20_000;
+class TooLong extends Error {}
 const OCR_KEY = 'pdfbrick.files.ocr';
 /** Read scanned pages (Your files ▸ Folders): slower, so off until chosen. */
 export const ocrOn = () => { try { return localStorage.getItem(OCR_KEY) === '1'; } catch { return false; } };
@@ -101,9 +104,26 @@ export async function addFolders(keys: string[]): Promise<string[]> {
 }
 export async function removeFolder(path: string) { await invoke('remove_search_folder', { path }); await dropFolder(path); indexChanged(); }
 let updating: Promise<void> | null = null;
+/* how far a reading of the folders is, for Ask's "still reading" (null when none runs) */
+let progress: { done: number; total: number } | null = null;
+/** How far the reading of your folders is now, or null when the index is ready. */
+export const indexProgress = () => (updating ? progress ?? { done: 0, total: 0 } : null);
+/** When the folders were last checked for new or changed files (0: never). */
+export const lastChecked = () => Number(localStorage.getItem(META) || 0);
+/* the reading gives way to you: it pauses while you type, click or scroll, and lets the window draw between files */
+let lastInput = 0, wired = false, slice = 0, gentle = false;
+async function calm() {
+  if (!wired && typeof addEventListener === 'function') { wired = true; for (const ev of ['keydown', 'pointerdown', 'wheel']) addEventListener(ev, () => { lastInput = Date.now(); }, { capture: true, passive: true }); }
+  /* (a check the app starts by itself is gentle: it waits 5 s after your last key or click, and a moment between files) */
+  const after = gentle ? 5000 : 1500;
+  for (let waited = 0; Date.now() - lastInput < after && waited < 60_000; waited += 500) await new Promise(r => setTimeout(r, 500));
+  if (gentle) await new Promise(r => setTimeout(r, 150));
+  else if (performance.now() - slice > 12) { await new Promise(r => setTimeout(r, 0)); slice = performance.now(); }
+}
 /** Brings the index up to date (one update at a time; asked again while one runs, the same one is returned). */
-export function refreshIndex(status: (s: string) => void = () => {}, stop: () => boolean = () => false): Promise<void> {
-  updating ??= update(s => { status(s); }, stop).finally(() => { updating = null; indexChanged(); });
+export function refreshIndex(status: (s: string) => void = () => {}, stop: () => boolean = () => false, /** in the background, by the app itself: slower, giving way more */ quiet = false): Promise<void> {
+  if (!updating) gentle = quiet;
+  updating ??= update(s => { status(s); }, stop).finally(() => { updating = null; progress = null; indexChanged(); });
   return updating;
 }
 /** A file in the index read from disk (for Your files' thumbnails and previews). */
@@ -117,11 +137,16 @@ export async function pdfUnits(path: string, bytes: Uint8Array, stop: () => bool
   const id = `index:${path}`;
   try {
     const l = await renderer.sync(id, 1, bytes), out: Unit[] = [], n = Math.min(l.doc.pages.length, 1000);
+    let total = 0;
     for (let i = 0; i < n; i++) {
       if (stop()) throw new Stopped();
       if (n > 50 && i % 25 === 0) status(t('Reading {name}… page {page} of {n}', { name: baseName(path), page: i + 1, n }));
       const text = joinSplitWords(await pageTextRead(id, i));
-      if (text.trim()) out.push({ where: `Page ${i + 1}`, page: i + 1, text: text.replace(/\s+/g, ' ').slice(0, 20_000) });
+      if (!text.trim()) continue;
+      const kept = text.replace(/\s+/g, ' ').slice(0, 20_000);
+      out.push({ where: `Page ${i + 1}`, page: i + 1, text: kept });
+      /* (at most 2 million letters a file are kept, as for Word and Excel: memory stays small with many big files) */
+      if ((total += kept.length) > 2_000_000) { out.push({ where: 'Note', text: `Only the first ${i + 1} pages are in the index.` }); return out; }
     }
     // a longer PDF is indexed to page 1000, and that is said where it is found
     if (l.doc.pages.length > 1000) out.push({ where: 'Note', text: `Only the first 1,000 of ${l.doc.pages.length} pages are in the index.` });
@@ -161,17 +186,25 @@ async function update(status: (s: string) => void, stop: () => boolean, full = f
     // times are to the millisecond; Read all again also catches an edit that kept the size and the time
     const same = (f: Found) => { const o = have.get(f.path); return !full && !!o && o.modified === f.modified && o.size === f.size; };
     /* pictures and eBooks are listed by name (Your files sorts them); their contents are not read for words */
-    const isNamed = (f: Found) => NAMED_ONLY.test(f.path);
-    const todo = files.filter(f => !same(f)), bytesOf = readAhead(todo, async f => (isNamed(f) ? new Uint8Array() : new Uint8Array(await invoke<ArrayBuffer>('read_search_file', { path: f.path }))));
+    const isNamed = (f: Found) => NAMED_ONLY.test(f.path) || (!/\.pdf$/i.test(f.path) && f.size > 25 * 1024 * 1024);
+    /* the newest files first (the ones most likely asked about); Word, Excel and text files over 25 MB by their name
+       only, so one huge file never holds the window */
+    const todo = files.filter(f => !same(f)).sort((a, b) => b.modified - a.modified), bytesOf = readAhead(todo, async f => (isNamed(f) ? new Uint8Array() : new Uint8Array(await invoke<ArrayBuffer>('read_search_file', { path: f.path }))));
     let done = files.length - todo.length;
     for (const [i, f] of todo.entries()) {
       if (stop()) return;
+      progress = { done: i, total: todo.length };
+      await calm();
       if (removedFolders.has(folder)) break;
       done++;
       const old = have.get(f.path);
+      /* each file has 20 seconds: one that takes longer is listed by its name, and the reading moves on */
+      const until = Date.now() + FILE_LIMIT, late = () => Date.now() > until;
+      const inTime = <T>(p: Promise<T>) => Promise.race([p, new Promise<never>((_, no) => setTimeout(() => no(new TooLong()), Math.max(0, until - Date.now())))]);
       try {
-        const named = isNamed(f), buf = await bytesOf(f, i);
-        const units = named ? [] : /\.pdf$/i.test(f.path) ? await pdfUnits(f.path, buf, stop, status) : textUnits(f.path, buf);
+        const named = isNamed(f), buf = await inTime(bytesOf(f, i));
+        const units = named ? [] : /\.pdf$/i.test(f.path) ? await inTime(pdfUnits(f.path, buf, () => stop() || late(), status)) : textUnits(f.path, buf);
+        if (late() && !stop()) throw new TooLong();
         if (removedFolders.has(folder)) break;
         /* a scanned PDF (no words on its first pages) is read from its pictures when Read scanned pages is on */
         let ocr = false;
@@ -181,7 +214,13 @@ async function update(status: (s: string) => void, stop: () => boolean, full = f
         const seen = old ? [...(old.seen ?? []), { modified: old.modified, size: old.size }].slice(-12) : undefined;
         await put({ path: f.path, name: baseName(f.path), folder, modified: f.modified, size: f.size, units, ...(seen ? { seen } : {}), ...(ocr ? { ocr } : {}) });
         read++;
-      } catch (e) { if (e instanceof Stopped) return; /* damaged or locked file: skipped, tried again next time */ }
+      } catch (e) {
+        if (stop()) return;
+        /* (too long: kept by its name, its size and time, so it is not read again until it changes) */
+        if (e instanceof TooLong || (e instanceof Stopped && late())) { await put({ path: f.path, name: baseName(f.path), folder, modified: f.modified, size: f.size, units: [], slow: true }); read++; }
+        else if (e instanceof Stopped) return;
+        /* damaged or locked file: skipped, tried again next time */
+      }
       if (done % 5 === 0) status(t('Reading files… {done} of {n} in {folder}', { done, n: files.length, folder: baseName(folder) }));
       /* what is read so far is shown now and then, less often as it grows */
       if (performance.now() - shown > wait) { indexChanged(true); shown = performance.now(); wait = Math.min(20_000, wait * 2); }

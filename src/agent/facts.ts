@@ -6,6 +6,7 @@
 
 /** A value as a document states it. `cur` is the currency as written: a code (CAD, USD, EUR…) or a sign ($, €, £, ৳,
  *  ₹); a bare "$" says only "some dollar", so it matches CAD or USD but CAD never matches USD. */
+import { Capped } from './memory';
 export type Value =
   | { kind: 'money'; n: number; cur: string }
   | { kind: 'number'; n: number; unit?: string }
@@ -20,7 +21,7 @@ export interface Fact {
   /** the line or sentence the fact is in, for showing and quoting */
   line: string;
   /** a cell of a table: its row's label and its column's heading ("Income tax", "YTD") */
-  table?: { row: string; col: string };
+  table?: { row: string; col: string; /** the row's place in its table: two rows with the same label stay two */ r?: number };
   /** what the sentence makes it depend on ("subject to the landlord's written approval") */
   conditions?: string[];
 }
@@ -191,12 +192,12 @@ export function tableFacts(text: string): Fact[] {
     const cols = head.slice(-k).map(c => c.replace(/[:|]+$/, ''));
     const rows = [{ label: label0, vals: groups[g].vals }, ...groups.slice(g + 1, end + 1).map(x => ({ label: x.words, vals: x.vals }))];
     const line = [...head.slice(-k - 1), ...rows.flatMap(r => [...r.label, ...r.vals])].join(' ').slice(0, 400);
-    for (const r of rows) {
+    for (const [ri, r] of rows.entries()) {
       const row = r.label.join(' ').replace(/[:|]+$/, '');
       r.vals.forEach((v, j) => {
         const m = moneyIn(v)[0], n = m ? null : readNumber(v.replace(/%$/, ''));
         const value: Value | null = m ? { kind: 'money', n: m.n, cur: m.cur } : n !== null ? { kind: 'number', n, unit: v.endsWith('%') ? '%' : undefined } : null;
-        if (value) out.push({ field: [...fieldWords(row), ...fieldWords(cols[j])].join(' '), value, raw: v, line, table: { row, col: cols[j] } });
+        if (value) out.push({ field: [...fieldWords(row), ...fieldWords(cols[j])].join(' '), value, raw: v, line, table: { row, col: cols[j], r: g * 1000 + ri } });
       });
     }
     g = end;
@@ -221,7 +222,10 @@ function datesWithPlace(s: string, _now: number): { t: number; raw: string; at: 
     } else if (m[7]) { mo = MONTH_NO(m[7]); d = +m[8]; y = +m[9]; }
     else { d = +m[10]; mo = MONTH_NO(m[11]); y = +m[12]; }
     if (mo < 0 || mo > 11 || d < 1 || d > 31) continue;
-    out.push({ t: Date.UTC(y, mo, d), raw: m[0], at: m.index! });
+    /* (a day the month does not have, February 31, is not a date: it would roll into March) */
+    const t = Date.UTC(y, mo, d), back = new Date(t);
+    if (back.getUTCMonth() !== mo || back.getUTCDate() !== d) continue;
+    out.push({ t, raw: m[0], at: m.index! });
   }
   return out;
 }
@@ -238,7 +242,8 @@ export function numbersChanged(before: string, after: string): { gone: string[];
 
 // ---- per file, per version
 
-const cache = new Map<string, Fact[]>();
+/* (within a byte budget, the least recently read going first, not a count of entries) */
+const cache = new Capped<Fact[]>(8 * 1024 * 1024, f => 200 + f.reduce((n, x) => n + 120 + (x.field.length + x.raw.length + x.line.length) * 2, 0));
 /** The facts of one passage of a file, read once per version of it (path, date changed, size of the text). */
 export function factsOfText(key: string, text: string): Fact[] {
   /* (by the text itself, not its length: an edit that keeps the length still reads anew) */
@@ -248,7 +253,6 @@ export function factsOfText(key: string, text: string): Fact[] {
   const had = cache.get(k);
   if (had) return had;
   const f = factsIn(text);
-  if (cache.size > 20_000) cache.clear();
   cache.set(k, f);
   return f;
 }
@@ -269,10 +273,19 @@ export function fieldFit(question: string, f: Fact): number {
  *  USD), equal numbers with the same unit, the same day. */
 export function sameValue(a: Value, b: Value): boolean {
   if (a.kind === 'date' || b.kind === 'date') return a.kind === 'date' && b.kind === 'date' && a.t === b.t;
-  const an = a.n, bn = b.n;
-  if (Math.abs(an - bn) > 0.005) return false;
+  if (Math.abs(a.n - b.n) > 0.005) return false;
   if (a.kind === 'money' && b.kind === 'money') return curFits(a.cur, b.cur);
-  return true;
+  /* a count with a unit is that unit: 30 days is not 30 months, 500 kg is not $500 */
+  if (a.kind === 'number' && b.kind === 'number') return !a.unit || !b.unit || unitOf(a.unit) === unitOf(b.unit);
+  return false;
+}
+const unitOf = (u: string) => u.toLowerCase().replace(/^(percent)$/, '%').replace(/s$/, '');
+/** What an answer says against what a file says: the same value, stated no more surely than the file states it. An
+ *  answer's "USD 500" for the file's bare "$500" adds a currency the file does not give, so it is not confirmed. */
+export function confirms(said: Value, file: Value): boolean {
+  if (said.kind === 'money' && file.kind === 'money' && file.cur === '$' && said.cur !== '$') return false;
+  if (said.kind === 'number' && file.kind === 'number' && said.unit && !file.unit) return false;
+  return sameValue(said, file);
 }
 const DOLLARS = new Set(['$', 'USD', 'CAD', 'AUD', 'NZD', 'HKD', 'SGD']);
 export const curFits = (a: string, b: string) => a === b || (a === '$' && DOLLARS.has(b)) || (b === '$' && DOLLARS.has(a)) || ((a === '¥') !== (b === '¥') && /^(JPY|CNY|¥)$/.test(a) && /^(JPY|CNY|¥)$/.test(b));
@@ -282,7 +295,7 @@ export function valuesIn(text: string): { v: Value; raw: string }[] {
   const money = moneyIn(text).map(m => ({ v: { kind: 'money' as const, n: m.n, cur: m.cur }, raw: m.raw, at: m.at, end: m.end }));
   const dates = datesWithPlace(text, Date.now()).map(d => ({ v: { kind: 'date' as const, t: d.t }, raw: d.raw, at: d.at, end: d.at + d.raw.length }));
   const taken = (at: number) => [...money, ...dates].some(x => at >= x.at && at < x.end);
-  const nums = numbersIn(text).filter(n => !taken(n.at)).map(n => ({ v: { kind: 'number' as const, n: n.n }, raw: n.raw }));
+  const nums = numbersIn(text).filter(n => !taken(n.at)).map(n => ({ v: { kind: 'number' as const, n: n.n, unit: unitAfter(text, n.at + n.raw.length) }, raw: n.raw }));
   return [...money, ...dates, ...nums];
 }
 
@@ -338,10 +351,12 @@ export function factCheck(question: string, answer: string, cited: string[], /**
     /* "2 invoices": the model's own count of its sources */
     if (v.kind === 'number' && Number.isInteger(v.n) && v.n >= 0 && v.n <= sources && new RegExp(`\\b${v.n}\\s+(files?|documents?|invoices?|contracts?|receipts?|sources?|passages?|of them)\\b`, 'i').test(answer)) continue;
     /* (a plain number in an answer may be written as money in the file: "1,500" for "$1,500") */
-    const inFiles = theirs.some(t => sameValue(v, t) || (v.kind === 'number' && t.kind === 'money' && Math.abs(t.n - v.n) < 0.005));
-    if (!inFiles && !(v.kind === 'number' && v.n >= 0 && digits.has(String(v.n)))) return { ok: false, why: `${raw} is not in the cited lines` };
+    /* (a plain number in an answer may be written as money in the file, "1,500" for "$1,500"; a number with a unit may not) */
+    const asMoney = (t: Value) => v.kind === 'number' && !v.unit && t.kind === 'money' && Math.abs(t.n - v.n) < 0.005;
+    const inFiles = theirs.some(t => confirms(v, t) || asMoney(t));
+    if (!inFiles && !(v.kind === 'number' && !v.unit && v.n >= 0 && digits.has(String(v.n)))) return { ok: false, why: `${raw} is not in the cited lines` };
     const ofKind = forIt.filter(f => f.value.kind === v.kind || (v.kind === 'number' && f.value.kind === 'money'));
-    if (ofKind.length && !ofKind.some(f => sameValue(v, f.value) || (v.kind === 'number' && f.value.kind === 'money' && Math.abs(f.value.n - v.n) < 0.005))) {
+    if (ofKind.length && !ofKind.some(f => confirms(v, f.value) || asMoney(f.value))) {
       const owner = facts.find(f => sameValue(v, f.value) || (v.kind === 'number' && f.value.kind === 'money' && Math.abs(f.value.n - v.n) < 0.005));
       return { ok: false, why: owner ? `${raw} is the ${owner.field}, not the ${ofKind[0].field}` : `${raw} is not the ${ofKind[0].field}` };
     }
@@ -367,7 +382,7 @@ export function conflict(question: string, lines: { text: string; path: string }
 // ---- claims without numbers
 
 /* words that turn a statement around */
-const NEG = /\b(not|no|never|none|cannot|can't|won't|isn't|aren't|doesn't|don't|didn't|wasn't|weren't|without|prohibited|forbidden|may not|must not|shall not|neither|nor)\b|n't\b/i;
+const NEG = /\b(not|no|never|none|cannot|can't|won't|isn't|aren't|doesn't|don't|didn't|wasn't|weren't|without|prohibited|forbidden|banned|disallowed|refused|denied|excluded|may not|must not|shall not|neither|nor)\b|n't\b/i;
 const CLAIM_STOP = new Set(('the a an of to and or in on at by for with is are was were be been may can shall will must you your i my we our it its this that these those has have had do does yes also there their they he she his her as from which who what when where how all any each per into than then so such only just very more most less ' +
   /* (words about the sources themselves: "both files say so") */
   'file files document documents source sources passage passages line lines page pages say says said both according states stated shows shown mention mentions').split(' '));
@@ -382,11 +397,14 @@ export function claimsHold(answer: string, cited: string[]): { ok: boolean; why?
   const all = new Set(sents.flatMap(x => [...x.w]));
   for (const c of answer.replace(/["“][^"”]*["”]/g, ' ').split(/(?<=[.!?;])\s+|\n+/)) {
     const w = [...new Set(claimWords(c))];
-    if (w.length < 3) continue;
+    if (!w.length) continue;
     const near = sents.map(x => ({ x, n: w.filter(y => x.w.has(y)).length })).sort((a, b) => b.n - a.n)[0];
-    const anywhere = w.filter(y => all.has(y)).length;
-    if (anywhere / w.length < 0.5) return { ok: false, why: `"${c.trim().slice(0, 80)}" is not in the cited lines` };
-    if (near && near.n >= 3 && near.n / w.length >= 0.5 && NEG.test(c) !== near.x.neg) return { ok: false, why: `"${c.trim().slice(0, 80)}" says the opposite of the file` };
+    /* yes or no, however short the statement: "Pets are allowed" against "Pets are not allowed", "Smoking is
+       permitted" against "Smoking is prohibited" (the sentence it is about shares a word with it) */
+    if (near && near.n >= 1 && near.n / w.length >= 0.5 && NEG.test(c) !== near.x.neg) return { ok: false, why: `"${c.trim().slice(0, 80)}" says the opposite of the file` };
+    /* (most of a longer statement's words in the lines; a first check that it is about what they say, not proof that it
+       follows from them) */
+    if (w.length >= 3 && w.filter(y => all.has(y)).length / w.length < 0.5) return { ok: false, why: `"${c.trim().slice(0, 80)}" is not in the cited lines` };
   }
   return { ok: true };
 }
@@ -396,10 +414,11 @@ export function claimsHold(answer: string, cited: string[]): { ok: boolean; why?
 export interface LineItem { item: string; qty: number; price: number; amount: number; /** quantity × price is the amount */ ok: boolean }
 /** An invoice's lines (a table with a quantity, a price and an amount column), each checked: quantity × price = amount. */
 export function lineItems(text: string): LineItem[] {
-  const rows = new Map<string, Record<string, Fact>>();
-  for (const f of tableFacts(text)) { const r = rows.get(f.table!.row) ?? {}; r[f.table!.col.toLowerCase()] = f; rows.set(f.table!.row, r); }
+  /* (by the row's place, not its label: "Widget 2 × 10" twice is two lines) */
+  const rows = new Map<number, { item: string; cols: Record<string, Fact> }>();
+  for (const f of tableFacts(text)) { const k = f.table!.r ?? 0, r = rows.get(k) ?? { item: f.table!.row, cols: {} }; r.cols[f.table!.col.toLowerCase()] = f; rows.set(k, r); }
   const out: LineItem[] = [];
-  for (const [item, cols] of rows) {
+  for (const { item, cols } of rows.values()) {
     const pick = (rx: RegExp) => Object.entries(cols).find(([c]) => rx.test(c))?.[1]?.value;
     const q = pick(/^(qty|quantity|units?|hours?|hrs|pcs|count)$/), p = pick(/price|rate|cost/), a = pick(/^(amount|line total|total|ext|extended|line amount|net amount)/);
     if (!q || !p || !a || q.kind === 'date' || p.kind === 'date' || a.kind === 'date') continue;
@@ -409,17 +428,17 @@ export function lineItems(text: string): LineItem[] {
 }
 /** Whether an invoice's lines add up: each line's quantity × price, and the lines' sum against its subtotal (or its
  *  total when it shows no tax). Null when it has no lines to check. */
-export function linesAddUp(text: string): { lines: LineItem[]; sum: number; stated?: number; ok: boolean; why?: string } | null {
+export function linesAddUp(text: string): { lines: LineItem[]; sum: number; stated?: number; ok: boolean; /** full: the lines were checked against a stated subtotal or total; partial: each line checked, but nothing stated to check their sum against */ verified: 'full' | 'partial' | 'failed'; why?: string } | null {
   const lines = lineItems(text);
   if (lines.length < 2) return null;
   const sum = Math.round(lines.reduce((n, l) => n + l.amount, 0) * 100) / 100;
   const bad = lines.find(l => !l.ok);
-  if (bad) return { lines, sum, ok: false, why: `${bad.item}: ${bad.qty} × ${bad.price.toFixed(2)} is ${(Math.round(bad.qty * bad.price * 100) / 100).toFixed(2)}, not ${bad.amount.toFixed(2)}` };
+  if (bad) return { lines, sum, ok: false, verified: 'failed', why: `${bad.item}: ${bad.qty} × ${bad.price.toFixed(2)} is ${(Math.round(bad.qty * bad.price * 100) / 100).toFixed(2)}, not ${bad.amount.toFixed(2)}` };
   const sub = /\bsub[\s-]?total\b\s*[:\-]?\s*(?:[A-Z]{3}\s?|[A-Z]{1,2}\$|[$€£৳₹])?\s*([\d.,' ]+\d)/i.exec(text);
   const tax = /\b(tax|hst|gst|pst|vat|qst|shipping|discount|freight)\b/i.test(text);
   const tot = !tax ? /\b(?:grand total|invoice total|total amount|total)\b\s*[:\-]?\s*(?:[A-Z]{3}\s?|[A-Z]{1,2}\$|[$€£৳₹])?\s*([\d.,' ]+\d)/i.exec(text.replace(/\bsub[\s-]?total\b/gi, '')) : null;
   const stated = sub ? readNumber(sub[1].trim()) : tot ? readNumber(tot[1].trim()) : null;
-  if (stated === null) return { lines, sum, ok: true };
+  if (stated === null) return { lines, sum, ok: true, verified: 'partial', why: 'each line checks, but the invoice states no subtotal or total to check their sum against' };
   const ok = Math.abs(stated - sum) < 0.01;
-  return { lines, sum, stated, ok, why: ok ? undefined : `the lines add up to ${sum.toFixed(2)}, the ${sub ? 'subtotal' : 'total'} says ${stated.toFixed(2)}` };
+  return { lines, sum, stated, ok, verified: ok ? 'full' : 'failed', why: ok ? undefined : `the lines add up to ${sum.toFixed(2)}, the ${sub ? 'subtotal' : 'total'} says ${stated.toFixed(2)}` };
 }
