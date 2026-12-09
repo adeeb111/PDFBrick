@@ -14,6 +14,7 @@ import { t, tn, locale } from '../i18n/i18n';
 import { idbBackend, newNotebook, newPage, newSection, packNotebook, unpackNotebook, searchNotebook, filesOf, uid, LIMITS, type Backend, type Notebook, type NSection, type NPage, type NInk } from './store';
 
 let el: HTMLElement | null = null;
+let inkOnResize = false;
 let be: Backend | null = null;
 let books: Notebook[] = [];
 let nb: Notebook, sec: NSection, page: NPage;
@@ -558,5 +559,6 @@ function wire() {
   });
   root.addEventListener('keydown', e => { if (e.key === 'Escape' && pen !== 'off') { e.stopPropagation(); setPen(pen); } else if (e.key === 'Escape' && !document.querySelector('dialog[open], .finishmenu, .dialog-wrap') && !(e.target as HTMLElement).closest?.('.nb-ed, .nb-title, input, textarea, select')) close(); });
   wireInk();
-  window.addEventListener('resize', () => { if (el) drawInk(); });
+  /* (once: Notes is built again on every open, and each open's listener would stay behind) */
+  if (!inkOnResize) { inkOnResize = true; window.addEventListener('resize', () => { if (el) drawInk(); }); }
 }

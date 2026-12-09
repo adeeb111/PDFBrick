@@ -114,6 +114,8 @@ function shown(d: Doc, want: Set<string>): string {
 /** The answer to a question about PDFBrick, with the parts it rests on; null when its documents and code do not hold
  *  one. The passages also go to a model, when one is chosen, to put in words. */
 export async function askApp(q: string, k: Knows, extra: Doc[] = [], m?: Meaning | null): Promise<Said | null> {
+  /* (questions about PDFBrick are answered from PDFBrick's own packs, never from the Stoic texts) */
+  extra = extra.filter(d => !d.path.startsWith('pack:stoic:'));
   const sure = named(q, k) ?? await counted(q, k);
   if (sure) return sure;
   const words = [...new Set(terms(q))], about = words.filter(w => !META.has(w)), subject = (about.length ? about : words).join(' ');

@@ -115,15 +115,17 @@ const isBook = (d: Doc) => { const text = d.units.slice(0, 400).map(u => u.text)
 export async function learnKnowledge(docs: Doc[], pause: () => Promise<unknown> = async () => undefined, now = Date.now()): Promise<Know> {
   const facts: Fact3[] = [], defs: Def[] = [], quotes: Quote[] = [], books: string[] = [];
   const count = new Map<string, { name: string; n: number; files: Set<string> }>(), pairs = new Map<string, number>();
-  let i = 0;
+  /* (it gives the app back its turn by the amount read, not by the file: one book can be thousands of passages) */
+  let work = 0;
   for (const d of docs) {
     if (!d.path || /^(pack|pin|open):/.test(d.path)) continue;
-    if (++i % 25 === 0) await pause();
+    if (++work >= 1500) { work = 0; await pause(); }
     facts.push(...sheetFacts(d), ...csvFacts(d));
     const book = isBook(d);
     if (book) books.push(d.path);
     let kept = 0;
     for (const u of d.units.slice(0, book ? 4000 : 600)) {
+      if (++work >= 1500) { work = 0; await pause(); }
       const text = u.text.slice(0, 1200);
       if (!/\p{L}{3}/u.test(text) || /^(.+) · [A-Z]{1,3}\d+$/.test(u.where)) continue;
       proseFacts(d, text, u.where, defs, facts);
@@ -153,7 +155,9 @@ export async function learnKnowledge(docs: Doc[], pause: () => Promise<unknown> 
   for (const [a, b, s] of scored.sort((x, y) => y[2] - x[2])) { if (s <= 0) continue; (near[a] ??= []).length < 8 && near[a].push(b); (near[b] ??= []).length < 8 && near[b].push(a); }
   const defMap: Know['defs'] = {};
   for (const d of defs) { const k = key(d.term); if (!defMap[k]) defMap[k] = d; }
-  return { at: now, facts: facts.slice(0, 40_000), defs: defMap, names, near, quotes: quotes.slice(0, 4000), books };
+  /* (a PC with little memory keeps less of it: navigator.deviceMemory is in GB, where the browser gives it) */
+  const small = (typeof navigator !== 'undefined' ? (navigator as { deviceMemory?: number }).deviceMemory ?? 8 : 8) <= 4;
+  return { at: now, facts: facts.slice(0, small ? 15_000 : 40_000), defs: defMap, names, near, quotes: quotes.slice(0, small ? 1500 : 4000), books };
 }
 
 // ---- kept between sessions

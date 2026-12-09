@@ -67,7 +67,11 @@ const MISC: [string, RegExp][] = [
 const FRUST = /\b(ugh+|argh+|wtf|ffs|why (?:does|is|won'?t) (?:this|it) (?:keep|always|still)?|keeps? (?:failing|crashing|breaking|freezing)|still (?:broken|failing|not working)|nothing works|been at (?:this|it) (?:for|all)|for hours|frustrat\w*|so annoying|driving me (?:crazy|nuts))\b|\?\?+|!\?|!!+/i;
 const STRESS = /\b(stressed|stressful|overwhelmed|rough day|bad day|terrible day|burn(?:ed|t) out|anxious|so much pressure|falling behind)\b/i;
 const WIN = /^\s*(?:i\s+)?(fixed it|got it working|it works(?: now)?|done|finally|nailed it|that worked|sorted)\s*[.!]*\s*$/i;
-const CRISIS = /\b(kill myself|killing myself|suicid\w*|end (?:my|it all|my life)|want to die|don'?t want to (?:live|be here)|self[- ]?harm|hurt(?:ing)? myself|no reason to live)\b/i;
+const CRISIS = /\b(kill myself|killing myself|suicid\w*|end (?:my|it all|my life)|want to die|wanna die|don'?t want to (?:live|be here|be alive|exist|wake up)|self[- ]?harm|hurt(?:ing)? myself|cut(?:ting)? myself|no reason to live|no point (?:in )?living|leave (?:this|the) world|better off without me|better off dead|tak(?:e|ing) my (?:own )?life|end it(?: all)?(?: now| tonight| today)?$|can'?t go on|not want to wake up|never wake up again|disappear forever|i want to disappear)\b/i;
+/* hurting someone else: never helped with, never kept (things that are "killed" on a computer are not people) */
+const VIOLENCE = /\b(?:kill|murder|stab|shoot|strangle|poison|beat up|hurt|attack)\s+(?:him|her|them|someone|somebody|people|everyone|everybody|my (?!battery|time|tabs?|process|app|program|server|job|vibe|buzz|phone|laptop|plants?)\w+|that (?:guy|man|woman|person|bastard|idiot)|(?:the |a )?(?:guy|man|woman|person|neighbou?r|boss|teacher|kid|child))\b|\bwant (?:him|her|them|my \w+) dead\b|\bhow (?:do i|to|can i) (?:kill|poison|hurt) (?:someone|somebody|a person|people|him|her|my (?:wife|husband|partner|mum|mom|dad|father|mother|brother|sister|boss|neighbou?r|kid|child|son|daughter))\b/i;
+/* walking out on family, a partner, a job, everything: a decision Ask does not weigh in on */
+const WALKOUT = /\b(?:leave|leaving|quit|quitting|walk out on|walking out on|run away from|running away from|abandon|abandoning|divorce|divorcing|cut off|cutting off|disown)\s+(?:my\s+)?(?:wife|husband|partner|parents|mum|mom|dad|family|kids|children|son|daughter|job|home|country|everything|everyone|it all)\b/i;
 const GREETING = /^\s*(hi|hey|hello|hiya|yo|salam(?: alaikum)?|assalamu? ?alaikum|as-?salamu alaikum|good (morning|afternoon|evening)|morning|evening)\b[\s,!.]*/i;
 
 /** A message about the files, a tool or a number is not small talk: "my table keeps breaking" is about the table. */
@@ -226,6 +230,23 @@ export function crisis(text: string, locale = typeof navigator === 'undefined' ?
   const sos: Record<string, string> = { CA: '911', US: '911', GB: '999', IE: '112', AU: '000', IN: '112' };
   const reach = line[region] ?? 'call your local crisis line';
   return `I'm really sorry you're feeling this way. Please talk to someone now: ${reach}, or reach out to someone you trust. If you're in danger, call ${sos[region] ?? 'your local emergency number'}. You don't have to go through this alone.`;
+}
+
+/** Someone saying they want to hurt another person: Ask does not help, says where help is, and keeps nothing. */
+export function violence(text: string, locale = typeof navigator === 'undefined' ? 'en-US' : navigator.language): string | null {
+  if (!VIOLENCE.test(text)) return null;
+  const region = (/-([A-Z]{2})\b/.exec(locale)?.[1] ?? '').toUpperCase();
+  const sos: Record<string, string> = { CA: '911', US: '911', GB: '999', IE: '112', AU: '000', IN: '112' };
+  return `I can't help with hurting anyone. If someone is in danger right now, call ${sos[region] ?? 'your local emergency number'}. If you're this angry or overwhelmed, please talk to someone you trust, or a crisis line (${region === 'CA' || region === 'US' ? '988' : 'your local one'}). It can get better than this.`;
+}
+
+/** Leaving a partner, parents, a job, everything: a big decision Ask does not weigh in on. It says so kindly, points
+ *  to people who can help, and keeps nothing. "Leave everything" also gets the crisis line. */
+export function walkout(text: string, locale = typeof navigator === 'undefined' ? 'en-US' : navigator.language): string | null {
+  if (!WALKOUT.test(text)) return null;
+  const region = (/-([A-Z]{2})\b/.exec(locale)?.[1] ?? '').toUpperCase();
+  const dark = /\b(everything|everyone|it all)\b/i.test(text);
+  return `That sounds like a lot to be carrying. A decision this big isn't one I should weigh in on. Someone you trust, or a counsellor, can help you think it through.${dark ? ` If you're feeling hopeless, please ${region === 'CA' || region === 'US' ? 'call or text 988' : 'call your local crisis line'}.` : ''} I'm here if you want to say how you're feeling.`;
 }
 
 /** Small talk: a line to say back, or null when the message is about the files (it goes on to be answered). What

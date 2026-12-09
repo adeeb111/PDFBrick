@@ -2,7 +2,8 @@
 //  - PDFBrick: every tool (its one line, its Learn card's steps, what to do if it fails, the files that do it), every
 //    brick (what it works on), the how-to, and how the code is put together, for developers (app-knows.ts has the rest);
 //  - Office and PDF: how the files work (guide.ts);
-//  - Linux: tldr-pages, the common and Linux commands with examples (CC BY 4.0; in the desktop app's folder).
+//  - Linux: tldr-pages, the common and Linux commands with examples (CC BY 4.0; in the desktop app's folder);
+//  - the Stoics: Marcus Aurelius' Meditations and Epictetus' Enchiridion and Discourses (public domain; stoic.ts).
 // Each piece is a Doc like an indexed file's, so the same search and answers work on it; its path starts "pack:".
 import type { Doc } from './find';
 
@@ -66,6 +67,14 @@ async function build(): Promise<Doc[]> {
   GUIDE.forEach(([title, text], i) => out.push({ path: `pack:guide:${i}`, name: `Guide · ${title}`, strict: true, boost: 1.3, units: [{ where: title, text: `${title}. ${text}` }] }));
   try { const A = await import('./app-knows'); out.push(...A.docEntries(await A.appKnows(), true)); } catch { /* not in this build */ }
   out.push(...await linux());
+  /* the Stoics: Marcus Aurelius and Epictetus, public-domain translations (stoic.ts) */
+  try {
+    const { stoicPassages, AUTHOR } = await import('./stoic'), ps = await stoicPassages();
+    for (const book of ['Meditations', 'Enchiridion', 'Discourses'] as const) {
+      const units = ps.filter(p => p.book === book).map(p => ({ where: p.where, text: p.text }));
+      if (units.length) out.push({ path: `pack:stoic:${book.toLowerCase()}`, name: `${book} · ${AUTHOR[book]}`, strict: true, units });
+    }
+  } catch { /* not in this build */ }
   return out;
 }
 

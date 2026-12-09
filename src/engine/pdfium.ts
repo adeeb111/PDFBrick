@@ -13,10 +13,13 @@ export type Engine = ReturnType<typeof createPdfiumEngine>;
 
 export interface Loaded { revId: number; doc: PdfDocumentObject }
 
+/* a PC with little memory keeps fewer pictures ready (navigator.deviceMemory is in GB, and only some browsers give it;
+   the same reading as the undo history's in core/controller.ts) */
+const MEM_GB = typeof navigator !== 'undefined' ? (navigator as { deviceMemory?: number }).deviceMemory ?? 8 : 8;
 /** Page pictures kept ready (about the pages near the view at two or three zoom levels). */
-const MAX_PICTURES = 240;
+const MAX_PICTURES = MEM_GB <= 2 ? 60 : MEM_GB <= 4 ? 120 : 240;
 /** And at most this many bytes of them: at high zoom one picture is many megabytes, so a count alone is no limit. */
-const MAX_PICTURE_BYTES = 192 * 1024 * 1024;
+const MAX_PICTURE_BYTES = (MEM_GB <= 2 ? 48 : MEM_GB <= 4 ? 96 : 192) * 1024 * 1024;
 /** How long closing a document waits for engine calls still running on it before closing it anyway. */
 const RETIRE_WAIT_MS = 15_000;
 /** How long a picture's address stays valid after it is let go: an image that was just handed it may still be
