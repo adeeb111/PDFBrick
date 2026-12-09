@@ -2,6 +2,7 @@
 // index, each answer with the file and page it came from; when the files do not hold the answer, it says so. A
 // request to do something becomes a flow card (the agent's bricks), on the files you attached or the files the request
 // names. Nothing runs until Run is pressed, and nothing leaves this computer.
+import { lifeLine } from './graph';
 import { understand, labelOf } from './understand';
 import { propose } from './agent';
 import { BRICK_PHRASES, TARGET_WORDS, KIND_WORDS, STAMPS, tokens } from './words';
@@ -73,6 +74,8 @@ export interface Sources {
   shell?: (line: string) => Promise<{ code: number; out: string; err: string }>;
   /** The question asked just before, for a follow-up ("and the deposit?", "what about last year?"). */
   prev?: string;
+  /** the kind of Ask's reply before this message ("wow" after an answer is about the answer) */
+  lastKind?: string;
   /** Passages a model is given for one answer (6 unless said), and how long its answers are. */
   passages?: number;
   length?: 'short' | 'normal' | 'long';
@@ -141,9 +144,16 @@ export function followUp(prev: string, text: string): string | null {
 export async function respond(text: string, src: Sources): Promise<Reply> {
   const [T, V, H] = await Promise.all([import('./talk'), import('./voice'), import('./habits')]);
   const note = (x: string) => { src.why?.push(x); };
-  const t = text.slice(0, 2000);
+  /* how people type, read as what they mean: "thnaks", "chek", "pls", "B-G-P" (plain.ts); numbers, names, file names
+     and the words of your files stay as typed */
+  const P = await import('./plain');
+  await P.loadPlain().catch(() => undefined);
+  const Vo = (await import('./vocab')).vocab();
+  if (Vo) P.keepWords([...Object.keys(Vo.acronyms), ...Object.keys(Vo.near)]);
+  const raw = text.slice(0, 2000), pl = P.plain(raw), t = pl.text;
+  if (pl.changes.length) note(`Read as typed in plain words: ${pl.changes.map(([a, b]) => `${a} → ${b}`).join(', ')}.`);
   /* a crisis gets a person to reach, and nothing else; it is never kept */
-  const c = T.crisis(t);
+  const c = T.crisis(raw) ?? T.crisis(t);
   if (c) { note('Read as someone who may be in danger: the crisis line, nothing else, and nothing kept.'); return { kind: 'say', text: c }; }
   /* your language: "speak English", "speak Bangla", or a message written in another script */
   const L = await import('./lang');
@@ -199,7 +209,7 @@ export async function respond(text: string, src: Sources): Promise<Reply> {
     const cite = (f: { path: string; name: string }): Cite => ({ path: f.path, name: f.name, where: '' });
     return { kind: 'learned', seen: l.files, names: l.names.slice(0, 12).map(n => ({ name: n.name, files: n.files.map(cite) })), repeated: l.repeated.slice(0, 8) };
   }
-  let lead: string | undefined, rest = text;
+  let lead: string | undefined, rest = t;
   if (V.talkOn()) {
     /* your own reply to your own words ("when I say thanks, say anytime boss") */
     const own = V.lineFor(`said:${V.norm(t)}`);
@@ -207,7 +217,42 @@ export async function respond(text: string, src: Sources): Promise<Reply> {
     const g = T.greeting(t);
     if (g && !g.rest.replace(/[\s,.!?]+/g, '')) { note('Read as a greeting.'); return { kind: 'say', text: T.pick(/salam|alaikum/i.test(t) ? 'salam' : 'greet_alone') }; }
     if (g && T.techy(g.rest)) { lead = g.line; rest = g.rest; }
-    const talk = T.reply(g && !T.techy(g.rest) ? g.rest : t);
+    /* "thanks! now what's the total?": a word back, and the question answered */
+    const I = await import('./intent'), tf = !g ? I.thanksFirst(t) : null;
+    if (tf && T.techy(tf.rest)) { lead = T.pick('thanks_lead'); rest = tf.rest; note('Read as thanks, then a question.'); }
+    let talk = tf && T.techy(tf.rest) ? null : T.reply(g && !T.techy(g.rest) ? g.rest : t);
+    /* the moves of a conversation: news, a bad day, plans, "let me vent", "one more thing", "hello?", "my sister is
+       called Meg" (moves.ts) */
+    if (!talk && !(tf && T.techy(tf.rest))) {
+      const M = await import('./moves'), said0 = g ? g.rest : t;
+      const chat = I.intentOf(said0);
+      if (chat && ['thanks', 'bye', 'cancel'].includes(chat.act)) M.stopListening();
+      const mv = M.moveOf(said0, g ? raw.slice(raw.length - g.rest.length) : raw, { techy: T.techy(said0), lastKind: src.lastKind, prev: src.prev, chat: !!chat });
+      if (mv) {
+        note(`Read as conversation (${mv.key.replace(/_/g, ' ')}): a line that answers what was said.`);
+        const head = g ? `${g.line} ` : '';
+        if (mv.key === 'kept' && mv.keep) { const q = `fact ${Date.now()}`; if (V.lifeSet(q, mv.keep)) return { kind: 'say', text: head + T.pick('kept', mv.v), undo: { q } }; }
+        const v = 'v' in mv ? mv.v : '';
+        return { kind: 'say', text: head + T.pick(mv.key === 'setback' && !v ? 'setback_plain' : mv.key, v) };
+      }
+    }
+    /* said another way than the fixed patterns know ("cheers mate", "nah forget it", "hmm you sure?"): the nearest kind
+       of message, when it is near enough (intent.ts) */
+    const said = !talk && !(tf && T.techy(tf.rest)) && !T.techy(g ? g.rest : t) ? I.intentOf(g ? g.rest : t) : null;
+    if (said) {
+      note(`Read as ${said.act} (${Math.round(said.score * 100)}% like the examples).`);
+      const canon = I.CANON[said.act];
+      if (canon) talk = T.reply(canon);
+      else if (said.act === 'cancel') return { kind: 'say', text: T.pick('cancel') };
+      else if (said.act === 'correct') return { kind: 'say', text: T.pick('correct') };
+      else if (said.act === 'yes' || said.act === 'no') return { kind: 'say', text: T.pick(`${said.act}_alone`) };
+      else if (said.act === 'doubt' || said.act === 'clarify') {
+        /* "are you sure?": the last question answered again from the files, checked again, with its sources */
+        if (!src.prev) return { kind: 'say', text: T.pick(`${said.act}_none`) };
+        const again = await answerTo(src.prev, src);
+        return { ...again, lead: T.pick(said.act) } as Reply;
+      }
+    }
     if (talk) { note('Read as small talk: a fixed line, chosen by what was said.'); return { kind: 'say', text: g && !T.techy(g.rest) ? `${g.line} ${talk.text}` : talk.text }; }
     const f = T.frustrated(t);
     if (f) { note('It sounded frustrating: one kind line first (at most once in 30 minutes).'); lead = lead ? `${lead} ${f}` : f; }
@@ -277,6 +322,13 @@ async function answerTo(text: string, src: Sources): Promise<Reply> {
   /* a follow-up is read with the question before it: "and the deposit?" after "what is the monthly rent?" */
   let followed: [string, string] | undefined;
   if (src.prev) { const f = followUp(src.prev, text); if (f) { note(`Read as a follow-up to "${src.prev}": ${f}`); followed = [text.trim(), f]; text = f; } }
+  /* what the question asks, as one frame (frame.ts); a short message that only changes its time, name or kind ("last
+     month?", "Rogers?") is the question before with that part changed */
+  {
+    const Fr = await import('./frame'), docsNow = await src.docs().catch(() => [] as Doc[]), names = Fr.namesIn(docsNow);
+    if (src.prev && !followed) { const c = Fr.changedPart(src.prev, text, names); if (c) { note(`Read as the question before with one part changed: ${c}`); followed = [text.trim(), c]; text = c; } }
+    note(`The question as a frame: ${Fr.frameSaid(Fr.frameOf(text, names))}.`);
+  }
   if (!/[\p{L}\p{N}]/u.test(text)) return { kind: 'say', text: HELLO };
   /* a question that asks more than one thing: each part answered on its own */
   const bits = src.whole === false ? [text] : parts(text);
@@ -481,9 +533,9 @@ async function answerTo(text: string, src: Sources): Promise<Reply> {
     if (facts.sum) {
       const t = totals(rows, facts.owed);
       if (facts.owed) note(`Asked what is still owed: each file's balance due line (a paid invoice is 0)${t.noBalance.length ? `; ${t.noBalance.length} file${t.noBalance.length === 1 ? ' has' : 's have'} no balance line, so its total is counted` : ''}.`);
-      if (t.counted.length) return { kind: 'sum', totals: t.byCurrency, rows: t.counted.map(({ d, a: am }) => ({ path: d.path, name: d.name, where: am.where, page: am.page, amount: showMoney(am), facts: factLine({ ...factsFor(rows, d), total: undefined }) })), without: t.without.map(d => ({ path: d.path, name: d.name, where: 'File name' })), twice: t.twice.map(d => ({ path: d.path, name: d.name, where: 'File name' })), owed: facts.owed || undefined, noBalance: t.noBalance.length ? t.noBalance.map(d => ({ path: d.path, name: d.name, where: 'File name' })) : undefined, mismatch: (await linesOff(t.counted.map(c => c.d))) };
+      if (t.counted.length) return { kind: 'sum', totals: t.byCurrency, rows: t.counted.map(({ d, a: am }) => ({ path: d.path, name: d.name, where: am.where, page: am.page, amount: showMoney(am), facts: factLine({ ...factsFor(rows, d), total: undefined }, d.path) })), without: t.without.map(d => ({ path: d.path, name: d.name, where: 'File name' })), twice: t.twice.map(d => ({ path: d.path, name: d.name, where: 'File name' })), owed: facts.owed || undefined, noBalance: t.noBalance.length ? t.noBalance.map(d => ({ path: d.path, name: d.name, where: 'File name' })) : undefined, mismatch: (await linesOff(t.counted.map(c => c.d))) };
     }
-    return { kind: 'files', text: '', total: rows.length, files: rows.slice(0, 20).map(({ d, f }) => ({ path: d.path, name: d.name, where: f.total?.where ?? 'File name', page: f.total?.page, facts: factLine(f) })) };
+    return { kind: 'files', text: '', total: rows.length, files: rows.slice(0, 20).map(({ d, f }) => ({ path: d.path, name: d.name, where: f.total?.where ?? 'File name', page: f.total?.page, facts: factLine(f, d.path) })) };
   }
 
   if (what === 'find') {
@@ -515,7 +567,9 @@ async function answerTo(text: string, src: Sources): Promise<Reply> {
     if (n) note(`Learning: ${n} line${n === 1 ? '' : 's'} you said were not right for a question like this ${n === 1 ? 'is' : 'are'} left out.`);
   }
   /* answers you pinned, or corrected, are a source of their own */
-  const pinned: Doc[] = pins().filter(p => prefer.get(`pin:${p.at}`) !== 0).map(p => ({ path: `pin:${p.at}`, name: 'Your pinned answer', modified: p.at, units: [{ where: 'Pinned', text: `${p.q}. ${p.text}` }] }));
+  const G = await import('./graph'), stale = pins().filter(p => G.staleWhy(p, docs));
+  if (stale.length) note(`${stale.length} pinned answer${stale.length === 1 ? '' : 's'} left out: a file ${stale.length === 1 ? 'it' : 'they'} came from changed since.`);
+  const pinned: Doc[] = pins().filter(p => prefer.get(`pin:${p.at}`) !== 0 && !stale.includes(p)).map(p => ({ path: `pin:${p.at}`, name: 'Your pinned answer', modified: p.at, units: [{ where: 'Pinned', text: `${p.q}. ${p.text}` }] }));
   /* your notes rank below your files: they are searched only when the files do not hold the answer (a note made against
      an older lease must not answer for the new one) */
   const look2 = (ds: Doc[]) => { const r = retrieve([...ds, ...packs], unsaid, Math.max(6, src.passages ?? 6), src.meaning); return pinned.length && !quoteAnswer(unsaid, r, src.meaning).found ? retrieve([...ds, ...packs, ...pinned], unsaid, Math.max(6, src.passages ?? 6), src.meaning) : r; };
@@ -660,9 +714,9 @@ async function hiddenIn(ps: Passage[], read?: (path: string) => Promise<Uint8Arr
 
 const factsFor = (rows: { d: Doc; f: Facts }[], d: Doc) => rows.find(r => r.d === d)!.f;
 /** "Invoice · Acme Supplies Ltd · $3,100.00 · 4 Mar 2026" */
-export function factLine(f: Facts): string {
+export function factLine(f: Facts, /** the file, to add its bill's stage when the connections show one ("Paid · receipt-12.pdf") */ path?: string): string {
   const date = f.dates[0] !== undefined ? new Date(f.dates[0]).toLocaleDateString('en-CA', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-  return [KIND_LABEL[f.kind], f.parties[0] ?? '', f.total ? showMoney(f.total) : '', date].filter(Boolean).join(' · ');
+  return [KIND_LABEL[f.kind], f.parties[0] ?? '', f.total ? showMoney(f.total) : '', date, path && f.kind === 'invoice' ? lifeLine(path) : ''].filter(Boolean).join(' · ');
 }
 
 /** The open file as a document to search: its pages, to the first 600. */

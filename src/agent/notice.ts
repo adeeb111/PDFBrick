@@ -5,14 +5,16 @@
 import type { Doc } from './find';
 import { factsOf, sameName, versionKey, showMoney, type Facts } from './ontology';
 import { linesAddUp } from './facts';
+import { buildGraph, staleWhy } from './graph';
+import { pins } from './memory';
 
-export type Rule = 'twice' | 'sum' | 'due' | 'ending' | 'rise' | 'newer';
+export type Rule = 'twice' | 'sum' | 'due' | 'stale' | 'ending' | 'rise' | 'newer';
 export interface Note { id: string; rule: Rule; text: string; files: { path: string; name: string }[]; at: number }
 
 const DAY = 86_400_000, RECENT = 48 * 3_600_000, EVERY = 4 * 3_600_000;
 /** How much each kind of note matters: money paid twice first, a new version of a file last. */
-const RANK: Record<Rule, number> = { twice: 6, sum: 5, due: 4, ending: 3, rise: 2, newer: 1 };
-export const RULE_LABEL: Record<Rule, string> = { twice: 'Paid twice', sum: 'Totals that do not add up', due: 'Bills due', ending: 'Contracts ending', rise: 'Price rises', newer: 'New versions' };
+const RANK: Record<Rule, number> = { twice: 6, sum: 5, due: 4, stale: 3.5, ending: 3, rise: 2, newer: 1 };
+export const RULE_LABEL: Record<Rule, string> = { twice: 'Paid twice', sum: 'Totals that do not add up', due: 'Bills due', stale: 'Pinned answers out of date', ending: 'Contracts ending', rise: 'Price rises', newer: 'New versions' };
 
 const day = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 const inDays = (n: number) => (n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`);
@@ -24,6 +26,8 @@ export function findNotes(docs: Doc[], now = Date.now()): Note[] {
   const fresh = (d: Doc) => (d.modified ?? 0) >= now - RECENT;
   const rows = own.map(d => ({ d, f: factsOf(d) }));
   const out: Note[] = [];
+  /* how the files connect: which receipt pays which bill, each bill's story (graph.ts) */
+  const g = buildGraph(own, now), paysBill = new Map(g.pays);
   const party = (f: Facts) => (f.parties[0] ? sameName(f.parties[0]) : '');
   const when = (f: Facts) => f.dates[0];
   const money = rows.filter(r => (r.f.kind === 'invoice' || r.f.kind === 'receipt') && r.f.total && party(r.f));
@@ -36,6 +40,9 @@ export function findNotes(docs: Doc[], now = Date.now()): Note[] {
     const a = paid[i], b = paid[j];
     if (!fresh(a.d) && !fresh(b.d)) continue;
     if (party(a.f) !== party(b.f) || a.f.total!.currency !== b.f.total!.currency || a.f.total!.value !== b.f.total!.value || copies(a, b)) continue;
+    /* (two payments of two different bills are not one bill paid twice) */
+    const pa = paysBill.get(a.d.path), pb = paysBill.get(b.d.path);
+    if (pa && pb && pa !== pb) continue;
     const ta = when(a.f), tb = when(b.f);
     if (ta === undefined || tb === undefined || Math.abs(ta - tb) > 3 * DAY) continue;
     const gap = Math.round(Math.abs(ta - tb) / DAY);
@@ -59,12 +66,23 @@ export function findNotes(docs: Doc[], now = Date.now()): Note[] {
     const left = Math.round((r.f.due - now) / DAY);
     if (left > 14 || left < -30) continue;
     const owe = r.f.owed && r.f.owed.value > 0 ? r.f.owed : r.f.total!;
-    const after = (when(r.f) ?? 0) - DAY;
-    const receipt = paid.find(p => p.d.path !== r.d.path && party(p.f) === party(r.f) && p.f.total!.currency === owe.currency && (p.f.total!.value === owe.value || p.f.total!.value === r.f.total!.value) && (when(p.f) ?? 0) >= after);
-    if (receipt) continue;
-    out.push({ id: `due:${r.d.path}:${r.f.due}`, rule: 'due', at: now, files: [file(r.d)],
-      text: left >= 0 ? `${showMoney(owe)} to ${r.f.parties[0]} is due ${inDays(left)} (${day(r.f.due)}), and I found no receipt for it.`
-        : `${showMoney(owe)} to ${r.f.parties[0]} was due ${-left} day${left === -1 ? '' : 's'} ago (${day(r.f.due)}), and I found no receipt for it.` });
+    const life = g.life[r.d.path];
+    if (!life) continue; /* (a reminder: told with its bill) */
+    if (['paid', 'cancelled', 'refunded'].includes(life.stage)) continue;
+    const reminder = life?.steps.filter(x => x.stage === 'reminded').pop();
+    const also = reminder ? ` A reminder came too (${reminder.name}).` : '';
+    out.push({ id: `due:${r.d.path}:${r.f.due}`, rule: 'due', at: now, files: [file(r.d), ...(reminder ? [{ path: reminder.path, name: reminder.name }] : [])],
+      text: (left >= 0 ? `${showMoney(owe)} to ${r.f.parties[0]} is due ${inDays(left)} (${day(r.f.due)}), and I found no receipt for it.`
+        : `${showMoney(owe)} to ${r.f.parties[0]} was due ${-left} day${left === -1 ? '' : 's'} ago (${day(r.f.due)}), and I found no receipt for it.`) + also });
+  }
+
+  /* a pinned answer whose file changed, was replaced or is gone since you pinned it */
+  for (const p of pins()) {
+    const w = staleWhy(p, own, g);
+    if (!w) continue;
+    const said = { changed: `${w.name} changed`, replaced: `${w.name} has a newer version`, gone: `${w.name} is no longer in your folders` }[w.why];
+    out.push({ id: `stale:${p.at}:${w.why}`, rule: 'stale', at: now, files: p.cites.filter(c => !c.path.startsWith('pack:')).map(c => ({ path: c.path, name: c.name })),
+      text: `Your pinned answer to "${p.q}" may be out of date: ${said} since. I won't use it until you pin it again.` });
   }
 
   /* a contract or policy that ends, expires or renews in the next 30 days */
