@@ -9199,5 +9199,19 @@
   "AI apps (MCP)": "এআই অ্যাপ (MCP)",
   "AI apps you connect (MCP) can use PDFBrick. Ask and its learning are off.": "আপনার যুক্ত করা এআই অ্যাপ (MCP) PDFBrick ব্যবহার করতে পারবে। Ask ও এর শেখা বন্ধ।",
   "All AI is off: Ask, learning from your files, the Writing Assistant and AI apps (MCP).": "সব এআই বন্ধ: Ask, আপনার ফাইল থেকে শেখা, লেখার সহকারী এবং এআই অ্যাপ (MCP)।",
-  "Ask works offline on this PC. AI apps (MCP) are off.": "Ask এই পিসিতে অফলাইনে কাজ করে। এআই অ্যাপ (MCP) বন্ধ।"
+  "Ask works offline on this PC. AI apps (MCP) are off.": "Ask এই পিসিতে অফলাইনে কাজ করে। এআই অ্যাপ (MCP) বন্ধ।",
+  "A diagram from this document: its steps, dates, links or headings, in Draw": "এই নথি থেকে একটি ডায়াগ্রাম: এর ধাপ, তারিখ, সম্পর্ক বা শিরোনাম, Draw-এ",
+  "Boxes and links": "বাক্স ও সংযোগ",
+  "Diagram from text": "লেখা থেকে ডায়াগ্রাম",
+  "Diagram from this document": "এই নথি থেকে ডায়াগ্রাম",
+  "Draw it as": "যেভাবে আঁকবে",
+  "Each box holds words from the document, so you can find it there.": "প্রতিটি বাক্সে নথির নিজের শব্দ, তাই নথিতে খুঁজে পাবেন।",
+  "Flowchart of the steps": "ধাপগুলোর ফ্লোচার্ট",
+  "Flowchart with decisions": "সিদ্ধান্তসহ ফ্লোচার্ট",
+  "From document text…": "নথির লেখা থেকে…",
+  "Nothing to draw: add headings, numbered steps, dates, or lines like \"A sends to B\".": "আঁকার কিছু নেই: শিরোনাম, নম্বর দেওয়া ধাপ, তারিখ, বা \"A, B-কে পাঠায়\" ধরনের লাইন যোগ করুন।",
+  "Outline of the headings": "শিরোনামের রূপরেখা",
+  "Paste text with numbered steps, dates, lines like \"A sends to B\", or # headings. Each box holds words from it.": "নম্বর দেওয়া ধাপ, তারিখ, \"A, B-কে পাঠায়\" ধরনের লাইন বা # শিরোনামসহ লেখা পেস্ট করুন। প্রতিটি বাক্সে এর শব্দ থাকে।",
+  "Steps, dates, links or headings become a diagram": "ধাপ, তারিখ, সম্পর্ক বা শিরোনাম ডায়াগ্রাম হয়ে যায়",
+  "{n} boxes": "{n}টি বাক্স"
 }

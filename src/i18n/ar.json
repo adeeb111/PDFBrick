@@ -11487,5 +11487,19 @@
   "AI apps (MCP)": "تطبيقات الذكاء الاصطناعي (MCP)",
   "AI apps you connect (MCP) can use PDFBrick. Ask and its learning are off.": "يمكن لتطبيقات الذكاء الاصطناعي التي توصلها (MCP) استخدام PDFBrick. ‏Ask وتعلّمه متوقفان.",
   "All AI is off: Ask, learning from your files, the Writing Assistant and AI apps (MCP).": "كل الذكاء الاصطناعي متوقف: Ask، والتعلّم من ملفاتك، ومساعد الكتابة، وتطبيقات الذكاء الاصطناعي (MCP).",
-  "Ask works offline on this PC. AI apps (MCP) are off.": "يعمل Ask دون اتصال على هذا الحاسوب. تطبيقات الذكاء الاصطناعي (MCP) متوقفة."
+  "Ask works offline on this PC. AI apps (MCP) are off.": "يعمل Ask دون اتصال على هذا الحاسوب. تطبيقات الذكاء الاصطناعي (MCP) متوقفة.",
+  "A diagram from this document: its steps, dates, links or headings, in Draw": "مخطط من هذا المستند: خطواته وتواريخه وروابطه أو عناوينه، في Draw",
+  "Boxes and links": "مربعات وروابط",
+  "Diagram from text": "مخطط من نص",
+  "Diagram from this document": "مخطط من هذا المستند",
+  "Draw it as": "ارسمه كـ",
+  "Each box holds words from the document, so you can find it there.": "كل مربع يحمل كلمات من المستند، لتجدها فيه.",
+  "Flowchart of the steps": "مخطط انسيابي للخطوات",
+  "Flowchart with decisions": "مخطط انسيابي بقرارات",
+  "From document text…": "من نص مستند…",
+  "Nothing to draw: add headings, numbered steps, dates, or lines like \"A sends to B\".": "لا شيء لرسمه: أضف عناوين أو خطوات مرقمة أو تواريخ أو أسطرًا مثل «A يرسل إلى B».",
+  "Outline of the headings": "مخطط العناوين",
+  "Paste text with numbered steps, dates, lines like \"A sends to B\", or # headings. Each box holds words from it.": "الصق نصًا فيه خطوات مرقمة أو تواريخ أو أسطر مثل «A يرسل إلى B» أو عناوين #. كل مربع يحمل كلمات منه.",
+  "Steps, dates, links or headings become a diagram": "الخطوات والتواريخ والروابط أو العناوين تصبح مخططًا",
+  "{n} boxes": "{n} مربعات"
 }

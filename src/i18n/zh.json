@@ -8627,5 +8627,19 @@
   "AI apps (MCP)": "AI 应用 (MCP)",
   "AI apps you connect (MCP) can use PDFBrick. Ask and its learning are off.": "你连接的 AI 应用 (MCP) 可以使用 PDFBrick。Ask 及其学习已关闭。",
   "All AI is off: Ask, learning from your files, the Writing Assistant and AI apps (MCP).": "所有 AI 均已关闭：Ask、从你的文件中学习、写作助手和 AI 应用 (MCP)。",
-  "Ask works offline on this PC. AI apps (MCP) are off.": "Ask 在这台电脑上离线运行。AI 应用 (MCP) 已关闭。"
+  "Ask works offline on this PC. AI apps (MCP) are off.": "Ask 在这台电脑上离线运行。AI 应用 (MCP) 已关闭。",
+  "A diagram from this document: its steps, dates, links or headings, in Draw": "用此文档生成图表：其中的步骤、日期、关系或标题，在 Draw 中打开",
+  "Boxes and links": "方框和连线",
+  "Diagram from text": "从文本生成图表",
+  "Diagram from this document": "从此文档生成图表",
+  "Draw it as": "绘制为",
+  "Each box holds words from the document, so you can find it there.": "每个方框里都是文档中的原文，可以在文档中找到。",
+  "Flowchart of the steps": "步骤流程图",
+  "Flowchart with decisions": "含判断的流程图",
+  "From document text…": "从文本生成…",
+  "Nothing to draw: add headings, numbered steps, dates, or lines like \"A sends to B\".": "没有可画的内容：请添加标题、编号步骤、日期，或“A 发送到 B”这样的句子。",
+  "Outline of the headings": "标题大纲",
+  "Paste text with numbered steps, dates, lines like \"A sends to B\", or # headings. Each box holds words from it.": "粘贴含编号步骤、日期、“A 发送到 B”这样的句子或 # 标题的文本。每个方框里都是其中的原文。",
+  "Steps, dates, links or headings become a diagram": "步骤、日期、关系或标题变成图表",
+  "{n} boxes": "{n} 个方框"
 }
