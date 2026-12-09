@@ -34,6 +34,20 @@ A finding is closed when its test passes, not when the code looks right.
 3. **The 20 Mediums** (section 5 of the report).
 4. **Medium-Low and Low**, family by family, as section 6 of the report groups them (PDF/A, `secureClean` direct dicts, MediaBox vs CropBox, number parsing, recursion, surrogates, format readers, Ask word lists).
 
+## GPT's review of 628b266 (9 December): PB-D01 to PB-D05
+
+These were found in the fixes made on 9 December, so they apply at the current tip; no re-check against an old commit is needed.
+
+| ID | Severity | Issue | Where | Status |
+|---|---|---|---|---|
+| PB-D01 | P1 | CSV is read line by line, so a quoted cell that runs over several lines splits its record. | `src/agent/knowledge.ts` `csvFacts`, `csvCells` | open |
+| PB-D02 | P1 | A PDFium restart clears shared state while calls made on the old engine may still be running. Give each engine a generation, and drop results that arrive from an older one. | `src/engine/pdfium.ts` `restart()` | open |
+| PB-D03 | P1 | Masking in the conversation thread uses patterns, so an API key, token or password in an unusual shape can still be kept. Consider masking any long run of letters and digits mixed, and things that look like keys (`sk-`, `ghp_`, `AKIA`, JWTs). | `src/agent/thread.ts` `masked()` | open |
+| PB-D04 | P2 | A document that fails to reload after a PDFium restart fails silently. Say which documents did not come back. | `src/engine/pdfium.ts` line 93 (`.catch(() => undefined)`) | confirmed |
+| PB-D05 | P2 | The qualification reports write `rounds: 3` although the tests now run 10 rounds. It is in all three files, not only Excel and PowerPoint: write `ROUNDS`. | `tests/qualification/office-cycles.test.ts`, `office-cycles-word.test.ts`, `office-cycles-word-2.test.ts` | confirmed |
+
+GPT also pointed out that the sealed Academy score (126/200) is the honest measure, and the open score (200/200) is not. Raising the sealed score without studying the sealed questions is part of the Ask work after the backlog.
+
 ## Also open (from GPT's hardening review, not done on 9 December)
 
 - Performance against targets on the real Windows app: idle CPU under 0.5%, memory under 150 MB, cold start under 2 s, no growth over repeated open and close.
