@@ -621,8 +621,13 @@ export async function runTool(id: string, op?: Operation) {
     const ctx = context(id);
     await mod.run(ctx);
     await ctx.finish();
+    /* your own words for "a file is done", if you gave Ask some */
+    const own = (await import('../agent/talk')).moment('done.file', def.label);
+    if (own) toast(own);
   } catch (e) {
-    toast((e as Error).message, 'bad');
+    /* the error is said as it is; your words for "something fails" only go before it */
+    const own = await import('../agent/talk').then(T => T.moment('error.soft'), () => null);
+    toast(own ? `${own} ${(e as Error).message}` : (e as Error).message, 'bad');
   } finally { setFormTool(''); }
 }
 

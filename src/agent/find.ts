@@ -162,6 +162,15 @@ function vecOf(m: Meaning, c: Chunk): Int8Array {
 const alikeQ = (q: Float32Array, v: Int8Array) => { let s = 0; for (let k = 0; k < q.length; k++) s += q[k] * v[k]; return s / 127; };
 /** Works out the meaning of every piece ahead of the first question, a few hundred at a time so the window stays
  *  responsive (the Linux pack is searched by words only). */
+/** Reads the facts of every piece of the files once, in small steps (the learner, while the app is open), so a question
+ *  later finds them read. */
+export async function warmFacts(docs: Doc[], pause: () => Promise<unknown>) {
+  let n = 0;
+  for (const d of docs) {
+    if (d.path.startsWith('pack:')) continue;
+    for (const c of chunks(d)) { if (c.where !== 'File name') factsOfText(d.path, c.text); if (++n % 200 === 0) await pause(); }
+  }
+}
 export async function warmMeaning(docs: Doc[], m: Meaning) {
   let n = 0;
   for (const d of docs) {

@@ -111,6 +111,7 @@ export function mountStart(el: HTMLElement) {
     <section class="stnew" aria-labelledby="st-h">
       <div class="sthead"><h1 id="st-h">${esc(t('Start something'))}</h1>
         <button class="lnk sthelp" data-hints aria-expanded="false">${svg('<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6M12 17h.01"/>')}<span>${esc(t('What each one does'))}</span></button></div>
+      <p class="stwords" hidden></p>
       <div class="tiles" role="group" aria-label="${esc(t('Start something'))}">
         <div class="strow">${first.map(tileHtml).join('')}<button class="stile press" data-more aria-expanded="false"><span class="tic">${MORE}</span><span>${esc(t('More'))}</span></button></div>
         <div class="strow strest" hidden>${rest.map(tileHtml).join('')}<button class="stile press" data-studios><span class="tic">${icons.open}</span><span>${esc(t('Studios'))}</span></button><button class="stile press" data-library><span class="tic">${svg('<path d="M4 19V5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-2zM8 7h6"/>')}</span><span>${esc(t('Library'))}</span></button></div>
@@ -133,6 +134,11 @@ export function mountStart(el: HTMLElement) {
     <footer class="stfoot dropzone"><span>${esc(t('Drop files anywhere to open them. Nothing leaves this computer.'))}</span>
       <button class="lnk tpl-link" data-learn>${esc(t('Learn PDFBrick'))}</button><button class="lnk tpl-link" data-privacy>${esc(t('Privacy'))}</button><button class="lnk tpl-link donate-link" data-donate>${HEART}${esc(t('Donate'))}</button></footer>
   </div></div>`;
+  /* Ask's words for today (a date you gave it, your birthday, the time of day): the same line as in Ask, all day */
+  void Promise.all([import('../agent/talk'), import('../agent/voice')]).then(([T, V]) => {
+    const w = V.talkOn() ? T.opener() : null, p = el.querySelector<HTMLElement>('.stwords');
+    if (w && p) { p.textContent = w; p.hidden = false; }
+  });
 
   const moreBtn = el.querySelector<HTMLElement>('[data-more]'), restRow = el.querySelector<HTMLElement>('.strest');
   moreBtn?.addEventListener('click', () => { const open = restRow!.hidden; restRow!.hidden = !open; moreBtn.setAttribute('aria-expanded', String(open)); if (open) restRow!.querySelector<HTMLElement>('.stile')?.focus(); });

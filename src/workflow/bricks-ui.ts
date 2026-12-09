@@ -1,5 +1,6 @@
 // Workflow Studio as a stack of bricks: what each brick shows, its "works on" settings, the dry run and the run view.
 // Any brick can sit on any brick; each does its part on the files it understands and passes the rest through.
+import { moment } from '../agent/talk';
 import { esc } from '../app/dom';
 import type { Field } from '../app/form';
 import { t, tn } from '../i18n/i18n';
@@ -93,9 +94,10 @@ export function dryPanel(d: DryRun): string {
 
 /** How a run ended, in one line: Done only when every file was. */
 export function verdict(r: Pick<RunResult, 'review' | 'stopped'>, notDone: number): string {
-  if (r.stopped) return t('Stopped: {why}', { why: r.stopped });
+  /* your own words for these moments, if you gave Ask some ("when a file is done say Sorted, boss"); the reason stays */
+  if (r.stopped) { const own = moment('busy.stopped', r.stopped); return own ? `${own.replace(/[^.!?]$/, '$&.')} ${t('Stopped: {why}', { why: r.stopped })}` : t('Stopped: {why}', { why: r.stopped }); }
   const bad = new Set(r.review.flatMap(x => x.files)).size + notDone;
-  return bad ? tn(bad, 'Finished, but {n} file was not done', 'Finished, but {n} files were not done') : t('Done');
+  return bad ? tn(bad, 'Finished, but {n} file was not done', 'Finished, but {n} files were not done') : moment('done.file') ?? t('Done');
 }
 
 /** `idle`: files nothing was done to. `retry`: what to say beside Run them again ('' for no button). */

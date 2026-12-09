@@ -2,6 +2,7 @@
 import { t } from '../i18n/i18n';
 import { esc, $ } from './dom';
 import { onToolPage, forToolPage, forPhone } from './tool-page-words';
+import * as Usual from '../agent/usual';
 
 export type Field =
   | { k: 'text'; id: string; label: string; value?: string; placeholder?: string; required?: boolean; password?: boolean; raw?: boolean }
@@ -29,6 +30,17 @@ export function setFormTool(id: string) { formTool = id; }
 export function askForm(title: string, fields: Field[], ok = 'Apply', intro = '', opts: { cancelFirst?: boolean; also?: string } = {}): Promise<FormValues | null> {
   if (onToolPage()) intro = forToolPage(intro);
   return new Promise(resolve => {
+    /* your usual choice in this tool (a compression level, a page size, a format): started on, shown, one click back */
+    const U = formTool ? Usual : null, tool = formTool;
+    const usualOf = new Map<string, string>();
+    if (U) fields = fields.map(f => {
+      if (f.k !== 'select' && f.k !== 'range') return f;
+      const u = U.usual(tool, f.id, String(f.value));
+      if (u === null || (f.k === 'select' && !f.options.some(o => o[0] === u))) return f;
+      if (f.k === 'range' && (Number(u) < f.min || Number(u) > f.max)) return f;
+      usualOf.set(f.id, String(f.value));
+      return f.k === 'range' ? { ...f, value: Number(u) } : { ...f, value: u };
+    });
     const wrap = document.createElement('div');
     wrap.className = 'dialog-wrap';
     const row = (f: Field) => {
@@ -47,7 +59,9 @@ export function askForm(title: string, fields: Field[], ok = 'Apply', intro = ''
         : f.k === 'pages' ? `<input id="${id}" name="${f.id}" value="${esc(f.value)}" placeholder="${esc(t('All pages, or e.g. 1-3, 5, 8-'))}" data-total="${f.total}">`
         : `<input id="${id}" name="${f.id}"${raw ? ' dir="auto"' : ''} type="${f.password ? 'password' : 'text'}" value="${esc(f.value ?? '')}" placeholder="${esc(t(f.placeholder ?? ''))}" ${f.required ? 'required' : ''} autocomplete="off">`;
       /* (the label stays in the page's direction; words from a file in it keep their own) */
-      return `<label class="lbl" for="${id}">${raw ? `<bdi>${esc(tr(f.label))}</bdi>` : esc(tr(f.label))}</label>${input}`;
+      const was = usualOf.get(f.id);
+      const mark = was === undefined ? '' : `<small class="fusual" data-usualfor="${f.id}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>${esc(t('Your usual'))} · <button type="button" class="linkbtn" data-default="${f.id}" data-v="${esc(was)}">${esc(t('Use the default'))}</button></small>`;
+      return `<label class="lbl" for="${id}">${raw ? `<bdi>${esc(tr(f.label))}</bdi>` : esc(tr(f.label))}</label>${input}${mark}`;
     };
     wrap.innerHTML = `<form class="dialog wide" role="dialog" aria-modal="true" aria-label="${esc(t(title))}"><h2>${esc(t(title))}</h2>${intro ? `<p class="hint" style="white-space:pre-line">${esc(t(intro))}</p>` : ''}
       ${fields.map(row).join('')}
@@ -59,6 +73,8 @@ export function askForm(title: string, fields: Field[], ok = 'Apply', intro = ''
       n.textContent = forPhone(n.textContent);
     }
     const form = $<HTMLFormElement>('form', wrap)!;
+    /* (a usual choice is set on the control too, not only marked selected) */
+    for (const id of usualOf.keys()) { const f = fields.find(x => 'id' in x && x.id === id) as { value: string | number } | undefined, c = form.elements.namedItem(id) as HTMLSelectElement | null; if (f && c && 'value' in c) c.value = String(f.value); }
     form.querySelectorAll<HTMLInputElement>('input[type="range"]').forEach(r => r.addEventListener('input', () => { const f = fields.find(x => 'id' in x && x.id === r.name) as { unit?: string }; r.nextElementSibling!.textContent = r.value + (f?.unit ?? ''); }));
     // the focus goes into the form (its first field, or the main button of a question), and back to where it was after
     const opener = document.activeElement as HTMLElement | null;
@@ -79,7 +95,16 @@ export function askForm(title: string, fields: Field[], ok = 'Apply', intro = ''
           out[f.id] = el.value;
         } else out[f.id] = el.value;
       }
+      if (U) for (const f of fields) if ((f.k === 'select' || f.k === 'range') && !('raw' in f && f.raw)) U.chose(tool, f.id, String(out[f.id]));
       done(out);
+    });
+    /* "Use the default": the tool's own choice back, in one click */
+    wrap.addEventListener('click', e => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-default]');
+      if (!b) return;
+      const el = form.elements.namedItem(b.dataset.default!) as HTMLInputElement | RadioNodeList | null;
+      if (el) { el.value = b.dataset.v!; (el as HTMLInputElement).dispatchEvent?.(new Event('input', { bubbles: true })); }
+      b.closest('.fusual')?.remove();
     });
     form.addEventListener('input', e => (e.target as HTMLInputElement).setCustomValidity?.(''));
     $('[data-x]', wrap)!.addEventListener('click', () => done(null));

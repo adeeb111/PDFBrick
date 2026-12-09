@@ -10,7 +10,7 @@ import { aimedAtAI, hiddenPages } from './hidden';
 import { aboutApp, askApp, type Knows } from './app-knows';
 import type { AskBook, BookReply } from './book-ask';
 import { judge, disagree, parts, asksFor, type State, type Check } from './evidence';
-import { factsIn, fieldFit, valuesIn, conflict } from './facts';
+import { factsIn, factsOfText, fieldFit, valuesIn, conflict } from './facts';
 import { compare, sidesOf, type Comparison } from './compare';
 import { nearestIntent, type Meaning } from './meaning';
 import { whenSaid, fromThen } from './when';
@@ -25,8 +25,8 @@ import type { WorkStep } from '../workflow/steps';
 import type { Kind } from '../bricks/types';
 
 export interface Cite { path: string; name: string; where: string; page?: number; /** the file's version when it was cited */ ver?: number; /** what the file is and holds ("Invoice · Acme Ltd · $3,100.00 · 4 Mar 2026") */ facts?: string; /** the line the answer came from, to mark when the file opens */ quote?: string; /** text a reader may not see on that page */ hidden?: 'invisible' | 'white' | 'aimed' }
-export type Reply =
-  | { kind: 'answer'; text: string; cites: Cite[]; from: 'model' | 'files'; fixed: [string, string][]; note?: string; state?: State; checks?: Check[] }
+export type Reply = ({
+  kind: 'answer'; text: string; cites: Cite[]; from: 'model' | 'files'; fixed: [string, string][]; note?: string; state?: State; checks?: Check[] }
   | { kind: 'compare'; cmp: Comparison }
   | { kind: 'multi'; parts: { q: string; reply: Reply }[] }
   | { kind: 'none'; text: string; addFolders?: boolean; /** offer to choose a model */ pickModel?: boolean }
@@ -42,7 +42,9 @@ export type Reply =
   | { kind: 'written'; action: string; label: string; text: string; short: boolean; replace: boolean; /** numbers that differ from the text it came from ("1,500 → 1,600") */ changed?: string }
   | { kind: 'hits'; query: string; hits: { k: number; page: number; before: string; match: string; after: string }[]; total: number; file: string }
   | { kind: 'tools'; tools: { id: string; label: string; about: string }[] }
-  | { kind: 'say'; text: string };
+  | { kind: 'say'; text: string; /** what you told Ask, to take back with Undo: the card, and what it was before */ undo?: { q: string; prev?: { a: string; year?: number } } }
+  | { kind: 'learned'; seen: number; names: { name: string; files: Cite[] }[]; repeated: { line: string; files: number }[] }
+) & { /** a short line before the reply: a greeting back, or a kind word when the question sounds frustrated */ lead?: string };
 export interface Msg { id: string; who: 'me' | 'pb'; at: number; text?: string; reply?: Reply; files?: string[]; /** how the reply was worked out, step by step, and how long it took */ why?: string[]; ms?: number; /** the model that was chosen when it was answered, and whether text sent to it leaves this PC */ via?: { name: string; leaves: boolean }; /** a word this question may teach (asked again in other words): offered, kept only on Yes */ learned?: { term: string; means: string; kept?: boolean; declined?: boolean } }
 
 export interface Sources {
@@ -119,7 +121,87 @@ export function followUp(prev: string, text: string): string | null {
   return null;
 }
 
+/** Ask's reply to a message. First what is about you, not your files, in Ask's one voice (talk.ts, voice.ts): a crisis,
+ *  what you tell it ("call me Adeeb", "on Oct 22 wish me…", "when a file is done say…"), small talk and feelings, what
+ *  it learned from your files. Then the answer, with a greeting back or a kind word before it when the message had one. */
 export async function respond(text: string, src: Sources): Promise<Reply> {
+  const [T, V, H] = await Promise.all([import('./talk'), import('./voice'), import('./habits')]);
+  const note = (x: string) => { src.why?.push(x); };
+  const t = text.slice(0, 2000);
+  /* a crisis gets a person to reach, and nothing else; it is never kept */
+  const c = T.crisis(t);
+  if (c) { note('Read as someone who may be in danger: the crisis line, nothing else, and nothing kept.'); return { kind: 'say', text: c }; }
+  const ins = src.whole === false ? null : V.instruction(t, T.lastKey(), T.mdOf);
+  if (ins) { note('Read as something you told Ask about how it talks, or a date to remember.'); return toldAsk(ins, T, V); }
+  if (H.ASKS_LEARNED.test(t)) {
+    const l = H.learnedFrom(await src.docs().catch(() => []));
+    note(`Worked out from the ${l.files} files indexed now; nothing is kept once the app is closed.`);
+    const cite = (f: { path: string; name: string }): Cite => ({ path: f.path, name: f.name, where: '' });
+    return { kind: 'learned', seen: l.files, names: l.names.slice(0, 12).map(n => ({ name: n.name, files: n.files.map(cite) })), repeated: l.repeated.slice(0, 8) };
+  }
+  let lead: string | undefined, rest = text;
+  if (V.talkOn()) {
+    /* your own reply to your own words ("when I say thanks, say anytime boss") */
+    const own = V.lineFor(`said:${V.norm(t)}`);
+    if (own) return { kind: 'say', text: T.fill(own) };
+    const g = T.greeting(t);
+    if (g && !g.rest.replace(/[\s,.!?]+/g, '')) { note('Read as a greeting.'); return { kind: 'say', text: T.pick(/salam|alaikum/i.test(t) ? 'salam' : 'greet_alone') }; }
+    if (g && T.techy(g.rest)) { lead = g.line; rest = g.rest; }
+    const talk = T.reply(g && !T.techy(g.rest) ? g.rest : t);
+    if (talk) { note('Read as small talk: a fixed line, chosen by what was said.'); return { kind: 'say', text: g && !T.techy(g.rest) ? `${g.line} ${talk.text}` : talk.text }; }
+    const f = T.frustrated(t);
+    if (f) { note('It sounded frustrating: one kind line first (at most once in 30 minutes).'); lead = lead ? `${lead} ${f}` : f; }
+  }
+  let r = await answerTo(rest, src);
+  /* what you told Ask to keep answers when your files don't ("what's my blood pressure pill?") */
+  const kept = V.factsAbout(rest);
+  if (kept.length && (r.kind === 'none' || (r.kind === 'answer' && r.state === 'closest'))) { note('Answered from what you told Ask to remember.'); r = { kind: 'say', text: `You told me: ${kept.slice(0, 3).join(' · ')}` }; }
+  return lead && r.kind !== 'multi' ? { ...r, lead } : r;
+}
+
+/** What you told Ask, kept, and said back in a line you can undo. */
+function toldAsk(ins: import('./voice').Instruction, T: typeof import('./talk'), V: typeof import('./voice')): Reply {
+  const was = (q: string) => { const c = V.lifeGet(q); return c ? { a: c.a, year: c.year } : undefined; };
+  if (ins.kind === 'told') {
+    const all = V.told(T.sayDate);
+    return { kind: 'say', text: all.length ? `You told me:\n${all.map(x => `· ${x.label}`).join('\n')}\nRemove any of them in Memory.` : 'Nothing yet. Tell me your name, something to remember, a date, or the words to use when a file is done.' };
+  }
+  if (ins.kind === 'name') { const prev = was('name'); V.lifeSet('name', ins.name); return { kind: 'say', text: `Got it, I'll call you ${ins.name}.`, undo: { q: 'name', prev } }; }
+  if (ins.kind === 'talk') {
+    const prev = was('talk'); V.lifeSet('talk', ins.on ? null : 'off');
+    return { kind: 'say', text: ins.on ? 'Good to be back. Small talk is on again.' : 'Got it. Facts only from now on. Say "you can talk again" to change it.', undo: { q: 'talk', prev } };
+  }
+  if (ins.kind === 'forget') {
+    const prev = was(ins.q); V.forget(ins.q);
+    return { kind: 'say', text: prev ? 'Done, I\'ve forgotten that.' : 'I didn\'t have that, so there\'s nothing to forget.', undo: prev ? { q: ins.q, prev } : undefined };
+  }
+  if (ins.kind === 'line') {
+    const q = `line ${ins.key}`, prev = was(q); V.lifeSet(q, ins.words);
+    const when = ins.key.startsWith('said:') ? `you say “${ins.key.slice(5)}”` : V.MOMENT_NAME[ins.key] ?? 'that comes up again';
+    return { kind: 'say', text: `Got it. When ${when}, I'll say “${ins.words}”.`, undo: { q, prev } };
+  }
+  if (ins.kind === 'fact') {
+    const q = `fact ${Date.now()}`;
+    if (!V.lifeSet(q, ins.text)) return { kind: 'say', text: 'My notes about you are full. Remove some in Memory first.' };
+    return { kind: 'say', text: `Got it. I'll remember: ${ins.text.replace(/[.!]+$/, '')}.`, undo: { q } };
+  }
+  if (ins.kind === 'every') {
+    const q = `every ${Date.now()}`;
+    V.lifeSet(q, JSON.stringify(ins.every));
+    return { kind: 'say', text: `Got it. I'll remind you ${V.ruleSay(ins.every.rule)} at ${ins.every.at}: ${ins.every.what.replace(/[.!]+$/, '')}. Only while PDFBrick is open; if it's closed then, I'll tell you when you open it that day.`, undo: { q } };
+  }
+  /* a date: every year, or (a reminder, or "just this year") once, on its next coming */
+  const now = new Date(), q = `wish ${ins.md}`, prev = was(q);
+  const thisYear = `${now.getFullYear()}-${ins.md}` >= `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  V.lifeSet(q, `${ins.how}|${ins.what}`, ins.once ? { year: thisYear ? now.getFullYear() : now.getFullYear() + 1 } : {});
+  const day = T.sayDate(ins.md), when = ins.once ? `on ${day}` : `every year on ${day}`;
+  return {
+    kind: 'say', undo: { q, prev },
+    text: ins.how === 'remind' ? `Got it. I'll remind you ${when}${ins.what ? `: ${ins.what.replace(/\.$/, '')}` : ''}.` : ins.how === 'say' ? `Got it. I'll say “${ins.what}” ${when}.` : `Got it. I'll wish you${ins.what ? ` ${ins.what.replace(/^happy/i, 'a happy')}` : ''} ${when}.`,
+  };
+}
+
+async function answerTo(text: string, src: Sources): Promise<Reply> {
   /* a message is read to its first 2,000 characters: enough for any request, and quick */
   /* (a hash, a long file name or a web address stays whole; only a run longer than any of them is dropped) */
   const cutAt = text.length > 2000;
@@ -359,6 +441,12 @@ export async function respond(text: string, src: Sources): Promise<Reply> {
      an older lease must not answer for the new one) */
   const look2 = (ds: Doc[]) => { const r = retrieve([...ds, ...packs], unsaid, Math.max(6, src.passages ?? 6), src.meaning); return pinned.length && !quoteAnswer(unsaid, r, src.meaning).found ? retrieve([...ds, ...packs, ...pinned], unsaid, Math.max(6, src.passages ?? 6), src.meaning) : r; };
   let ps = look2(docs);
+  /* lines that are in nearly every file (a footer, a disclaimer) come after the others; never hidden */
+  {
+    const { learnedFrom, boilerplate } = await import('./habits'), l = learnedFrom(always);
+    const tail = ps.filter(p => boilerplate(p.text, l));
+    if (tail.length && tail.length < ps.length) { note(`${tail.length} passage${tail.length === 1 ? ' is' : 's are'} only lines found in nearly every file: listed last.`); ps = Object.assign([...ps.filter(p => !tail.includes(p)), ...tail], { fixed: ps.fixed, absent: ps.absent }); }
+  }
   /* the files of that time do not hold it ("what is due in January" is in December's plan): all of them are searched */
   if (span && always.length > docs.length && !quoteAnswer(unsaid, ps, src.meaning).found) { note('Not in the files of that time, so I searched all of them.'); ps = look2(always.filter(x => prefer.get(x.path) !== 0)); }
   { const qs = terms(unsaid); note(`Words looked for: ${qs.join(', ') || 'none'}${ps.fixed.length ? ` (read ${ps.fixed.map(x => `${x[0]} as ${x[1]}`).join(', ')})` : ''}.`); }
@@ -407,7 +495,7 @@ export async function respond(text: string, src: Sources): Promise<Reply> {
   /* a table's cell answers exactly: "income tax this year" is the row Income tax, column YTD, not the whole table */
   let cell: { row: string; col: string; raw: string } | undefined;
   if (a.from === 'files') {
-    const found = ps.slice(0, 4).flatMap(p => factsIn(p.text).filter(f => f.table).map(f => ({ f, p, fit: fieldFit(text, f) })));
+    const found = ps.slice(0, 4).flatMap(p => factsOfText(p.path, p.text).filter(f => f.table).map(f => ({ f, p, fit: fieldFit(text, f) })));
     const best = found.length ? Math.max(...found.map(x => x.fit)) : 0, top = found.filter(x => x.fit === best);
     if (best >= 0.67 && top.every(x => x.f.raw === top[0].f.raw)) {
       const { f, p } = top[0];

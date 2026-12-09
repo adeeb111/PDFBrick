@@ -5,8 +5,11 @@ import { en, enN } from './en';
 import { usage, clearPart, glossary, unteach, teach, pins, unpin, RAM_BUDGET, learningOn, setLearning, used, unuse, type Part } from './memory';
 import { memory, lessons, forget, unlearn } from './agent';
 import { labelOf } from './understand';
+import { told, forget as unsay } from './voice';
+import { sayDate } from './talk';
+import { usualList, forgetUsual } from './usual';
 
-const NAME: Record<Part, () => string> = { used: () => en('Answers you opened'), glossary: () => en('Your words'), pins: () => en('Pinned answers'), flows: () => en('Flows it learned'), lessons: () => en('Words it learned'), thread: () => en('Chat') };
+const NAME: Record<Part, () => string> = { used: () => en('Answers you opened'), glossary: () => en('Your words'), pins: () => en('Pinned answers'), flows: () => en('Flows it learned'), lessons: () => en('Words it learned'), thread: () => en('Chat'), life: () => en('What you told me') };
 const kb = (n: number) => n < 1024 * 1024 ? `${n ? Math.max(1, Math.round(n / 1024)) : 0} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`;
 const bar = (used: number, budget: number) => { const p = Math.min(100, Math.round((used / budget) * 100)); return `<span class="membar" role="img" aria-label="${esc(en('{p}% of its budget', { p }))}"><i style="width:${p}%"></i></span><small>${esc(kb(used))} / ${esc(kb(budget))}</small>`; };
 
@@ -27,6 +30,10 @@ export function openMemory(changed: () => void) {
       <section>${head('glossary')}
         <ul class="memlist">${glossary().map(g => `<li><span><b>${esc(g.term)}</b> → ${esc(g.means)}</span><button class="iconbtn press" data-unteach="${esc(g.term)}" aria-label="${esc(en('Remove'))}">✕</button></li>`).join('') || `<li class="hint">${esc(en('Say "PO means purchase order" in the chat, or add one here.'))}</li>`}</ul>
         <form class="memadd"><input data-term placeholder="${esc(en('Word'))}" aria-label="${esc(en('Word'))}"><input data-means placeholder="${esc(en('Means'))}" aria-label="${esc(en('Means'))}"><button class="secondary press">${esc(en('Add'))}</button></form></section>
+      <section>${head('life')}
+        <ul class="memlist">${told(sayDate).map(x => `<li><span>${esc(x.label)}</span><button class="iconbtn press" data-unsay="${esc(x.q)}" aria-label="${esc(en('Remove'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></li>`).join('') || `<li class="hint">${esc(en('Nothing yet. Tell Ask your name, a date to remember, or the words to use.'))}</li>`}</ul></section>
+      <section><div class="memhead"><b>${esc(en('Your usual choices'))}</b><span class="grow"></span><button class="secondary press" data-forgetusual ${usualList().length ? '' : 'disabled'}>${esc(en('Clear'))}</button></div>
+        <ul class="memlist">${usualList().map(u => `<li><span>${esc(u.tool)} · ${esc(u.field)}: <b>${esc(u.value)}</b></span></li>`).join('') || `<li class="hint">${esc(en('Nothing yet. A choice you make 3 times in a tool\'s options becomes its starting choice, marked "Your usual".'))}</li>`}</ul></section>
       <section>${head('pins')}
         <ul class="memlist">${pins().map(p => `<li><span><b>${esc(p.q)}</b><br>${esc(p.text.slice(0, 200))}<br><small>${esc(p.cites.map(c => c.name).join(', '))}</small></span><button class="iconbtn press" data-unpin="${p.at}" aria-label="${esc(en('Unpin'))}">✕</button></li>`).join('') || `<li class="hint">${esc(en('Pin an answer with its pin button to keep it here.'))}</li>`}</ul></section>
       <section>${head('flows')}
@@ -55,6 +62,8 @@ export function openMemory(changed: () => void) {
     if (ds.clearpart) { clearPart(ds.clearpart as Part); if (ds.clearpart === 'thread') changed(); }
     else if (ds.unteach) unteach(ds.unteach);
     else if (ds.unpin) unpin(Number(ds.unpin));
+    else if (ds.unsay) unsay(ds.unsay);
+    else if (ds.forgetusual !== undefined) forgetUsual();
     else if (ds.unuse) unuse(Number(ds.unuse));
     else if (ds.forget) forget(ds.forget);
     else if (ds.unlearn && ds.brick) unlearn(ds.unlearn, ds.brick);

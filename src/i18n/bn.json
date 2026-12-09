@@ -9190,5 +9190,7 @@
   },
   "An attached file still has the words, so the file was not changed. Make a copy without attached files with Secure Export, then redact that copy.": "একটি সংযুক্ত ফাইলে এখনও শব্দগুলো আছে, তাই ফাইলটি বদলানো হয়নি। নিরাপদ এক্সপোর্ট দিয়ে সংযুক্ত ফাইল ছাড়া একটি কপি বানান, তারপর সেই কপিটি রিড্যাক্ট করুন।",
   "Review claims": "দাবিগুলো যাচাই",
-  "The text could not be put in here. Copy it instead.": "লেখাটি এখানে বসানো গেল না। বরং কপি করুন।"
+  "The text could not be put in here. Copy it instead.": "লেখাটি এখানে বসানো গেল না। বরং কপি করুন।",
+  "Use the default": "ডিফল্ট ব্যবহার করুন",
+  "Your usual": "আপনার সাধারণ পছন্দ"
 }
