@@ -125,7 +125,7 @@ export function mountDraw(el: HTMLElement) {
       <button class="tool press" data-act="picture" title="${esc(t('Insert a picture or icon (or paste one)'))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/></svg>${esc(t('Picture'))}</button>
       <button class="tool press" data-act="chart" title="${esc(t('Chart from Excel: pick a spreadsheet, the cells and the kind of chart'))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M3 20h18"/></svg>${esc(t('Chart'))}</button>
       <div class="menuwrap"><button class="tool press" data-act="menu-templates" aria-haspopup="menu" aria-expanded="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="2.2"/><circle cx="5" cy="18" r="2.2"/><circle cx="19" cy="18" r="2.2"/><path d="M11 7 6 16M13 7l5 9M7.2 18h9.6"/></svg>${esc(t('Templates'))}</button>
-        <div class="menu" role="menu" data-menu="templates" hidden>${TEMPLATES.map(x => `<button role="menuitem" data-template="${x.id}"${TEMPLATE_PACK[x.id] ? ` data-pack="${TEMPLATE_PACK[x.id]}"` : ''}>${row(x.icon, x.label, x.hint)}</button>`).join('')}<button role="menuitem" data-pack="dev" data-mermaid>${row('code', t('From Mermaid text…'), t('A flowchart becomes boxes and links'))}</button>${kitMenu()}</div></div>
+        <div class="menu" role="menu" data-menu="templates" hidden>${TEMPLATES.map(x => `<button role="menuitem" data-template="${x.id}"${TEMPLATE_PACK[x.id] ? ` data-pack="${TEMPLATE_PACK[x.id]}"` : ''}>${row(x.icon, x.label, x.hint)}</button>`).join('')}<button role="menuitem" data-fromtext>${row('flow', t('From document text…'), t('Steps, dates, links or headings become a diagram'))}</button><button role="menuitem" data-pack="dev" data-mermaid>${row('code', t('From Mermaid text…'), t('A flowchart becomes boxes and links'))}</button>${kitMenu()}</div></div>
       <div class="menuwrap"><button class="tool press" data-act="menu-bricks" aria-haspopup="menu" aria-expanded="false" title="${esc(t('Your saved bricks: draw once, use on any page'))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="8" height="6" rx="1"/><rect x="13" y="5" width="8" height="6" rx="1"/><rect x="7" y="13" width="10" height="6" rx="1"/></svg>${esc(t('Bricks'))}</button>
         <div class="menu bricks" role="menu" data-menu="bricks" hidden></div></div>
       <div class="sep"></div>
@@ -200,6 +200,7 @@ export function mountDraw(el: HTMLElement) {
     if (b.dataset.template) { closeMenus(); insertTemplate(b.dataset.template as TemplateId); return; }
     if (b.dataset.kit) { closeMenus(); insertKit(b.dataset.kit); return; }
     if (b.hasAttribute('data-mermaid')) { closeMenus(); void askMermaid(); return; }
+    if (b.hasAttribute('data-fromtext')) { closeMenus(); void askFromText(); return; }
     if (b.dataset.export) { closeMenus(); void exportAs(b.dataset.export as 'svg' | 'png' | 'drawio'); return; }
     if (b.dataset.look !== undefined) { closeMenus(); void import('../draw/look-dialog').then(m => m.openLooks(page(), pageW, pageH, (controller.list().find(d => d.id === docId())?.name ?? 'drawing').replace(/\.pdf$/i, ''))); return; }
     if (b.dataset.brick) { closeMenus(); void insertBrick(b.dataset.brick); return; }
@@ -982,6 +983,12 @@ function insertKit(id: string) {
   toast(legend ? t('{name} added, with a legend of its link types. Double-click a name or a line to change it; one Undo takes it all back.', { name: piece.name }) : t('{name} added. Double-click a name or a line to change it; one Undo takes it all back.', { name: piece.name }));
 }
 
+async function askFromText() {
+  const { askForm } = await import('../app/form');
+  const v = await askForm(t('Diagram from text'), [{ k: 'area', id: 'src', label: t('Text'), rows: 12, placeholder: '1. Unplug the router\n2. If the light is red, wait\n3. Plug it back in' }], t('Next'),
+    t('Paste text with numbered steps, dates, lines like "A sends to B", or # headings. Each box holds words from it.'));
+  if (v) await (await import('../draw/fromdoc-ui')).openDocDiagram(String(v.src), t('Diagram'));
+}
 async function askMermaid() {
   const { askForm } = await import('../app/form');
   const v = await askForm(t('Flowchart from Mermaid'), [{ k: 'area', id: 'src', label: t('Mermaid text'), rows: 10, mono: true, value: ui.lastMermaid, placeholder: 'graph TD\n  A[Start] --> B{Check}\n  B -->|yes| C[Done]' }], t('Add to page'),

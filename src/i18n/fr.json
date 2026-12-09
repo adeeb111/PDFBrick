@@ -9771,5 +9771,19 @@
   "AI apps (MCP)": "Apps d’IA (MCP)",
   "AI apps you connect (MCP) can use PDFBrick. Ask and its learning are off.": "Les apps d’IA que vous connectez (MCP) peuvent utiliser PDFBrick. Ask et son apprentissage sont désactivés.",
   "All AI is off: Ask, learning from your files, the Writing Assistant and AI apps (MCP).": "Toute l’IA est désactivée : Ask, l’apprentissage à partir de vos fichiers, l’Assistant d’écriture et les apps d’IA (MCP).",
-  "Ask works offline on this PC. AI apps (MCP) are off.": "Ask fonctionne hors ligne sur ce PC. Les apps d’IA (MCP) sont désactivées."
+  "Ask works offline on this PC. AI apps (MCP) are off.": "Ask fonctionne hors ligne sur ce PC. Les apps d’IA (MCP) sont désactivées.",
+  "A diagram from this document: its steps, dates, links or headings, in Draw": "Un diagramme à partir de ce document : ses étapes, dates, liens ou titres, dans Draw",
+  "Boxes and links": "Boîtes et liens",
+  "Diagram from text": "Diagramme à partir d'un texte",
+  "Diagram from this document": "Diagramme à partir de ce document",
+  "Draw it as": "Le dessiner comme",
+  "Each box holds words from the document, so you can find it there.": "Chaque boîte contient des mots du document, pour que vous puissiez l'y retrouver.",
+  "Flowchart of the steps": "Organigramme des étapes",
+  "Flowchart with decisions": "Organigramme avec décisions",
+  "From document text…": "À partir d'un texte…",
+  "Nothing to draw: add headings, numbered steps, dates, or lines like \"A sends to B\".": "Rien à dessiner : ajoutez des titres, des étapes numérotées, des dates ou des lignes comme « A envoie à B ».",
+  "Outline of the headings": "Plan des titres",
+  "Paste text with numbered steps, dates, lines like \"A sends to B\", or # headings. Each box holds words from it.": "Collez un texte avec des étapes numérotées, des dates, des lignes comme « A envoie à B » ou des titres #. Chaque boîte contient des mots de ce texte.",
+  "Steps, dates, links or headings become a diagram": "Étapes, dates, liens ou titres deviennent un diagramme",
+  "{n} boxes": "{n} boîtes"
 }

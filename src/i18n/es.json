@@ -9771,5 +9771,19 @@
   "AI apps (MCP)": "Apps de IA (MCP)",
   "AI apps you connect (MCP) can use PDFBrick. Ask and its learning are off.": "Las apps de IA que conectes (MCP) pueden usar PDFBrick. Ask y su aprendizaje están desactivados.",
   "All AI is off: Ask, learning from your files, the Writing Assistant and AI apps (MCP).": "Toda la IA está desactivada: Ask, el aprendizaje de tus archivos, el Asistente de escritura y las apps de IA (MCP).",
-  "Ask works offline on this PC. AI apps (MCP) are off.": "Ask funciona sin conexión en este PC. Las apps de IA (MCP) están desactivadas."
+  "Ask works offline on this PC. AI apps (MCP) are off.": "Ask funciona sin conexión en este PC. Las apps de IA (MCP) están desactivadas.",
+  "A diagram from this document: its steps, dates, links or headings, in Draw": "Un diagrama a partir de este documento: sus pasos, fechas, vínculos o títulos, en Draw",
+  "Boxes and links": "Cajas y vínculos",
+  "Diagram from text": "Diagrama a partir de texto",
+  "Diagram from this document": "Diagrama a partir de este documento",
+  "Draw it as": "Dibujarlo como",
+  "Each box holds words from the document, so you can find it there.": "Cada caja contiene palabras del documento, para que puedas encontrarlas allí.",
+  "Flowchart of the steps": "Diagrama de flujo de los pasos",
+  "Flowchart with decisions": "Diagrama de flujo con decisiones",
+  "From document text…": "A partir de texto…",
+  "Nothing to draw: add headings, numbered steps, dates, or lines like \"A sends to B\".": "Nada que dibujar: añade títulos, pasos numerados, fechas o líneas como «A envía a B».",
+  "Outline of the headings": "Esquema de los títulos",
+  "Paste text with numbered steps, dates, lines like \"A sends to B\", or # headings. Each box holds words from it.": "Pega texto con pasos numerados, fechas, líneas como «A envía a B» o títulos con #. Cada caja contiene palabras del texto.",
+  "Steps, dates, links or headings become a diagram": "Pasos, fechas, vínculos o títulos se convierten en un diagrama",
+  "{n} boxes": "{n} cajas"
 }
