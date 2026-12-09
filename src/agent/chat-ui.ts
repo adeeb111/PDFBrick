@@ -6,7 +6,6 @@ import { state, refresh, onRefresh } from '../app/state';
 import { en, enN } from './en';
 import { hint, chosenModel } from './agent';
 import { respond, thread, keep, clearThread, type Msg, type Reply, type Cite } from './chat';
-import type { Doc } from './find';
 import type { Kind } from '../bricks/types';
 import type { Here } from './here';
 import type { Action, Spot } from '../ai/assistant';
@@ -26,13 +25,7 @@ type Write = { action?: Action; spot: Spot | null; after?: () => void };
 let startWrite: ((w: Write) => void) | null = null, modelChanged: (() => void) | null = null;
 onRefresh(parts => { if (parts.has('chrome') || parts.has('workspace')) modelChanged?.(); });
 
-async function indexDocs(): Promise<Doc[]> {
-  if (!('__TAURI_INTERNALS__' in window)) return [];
-  const [{ indexed }, { askSettings }] = await Promise.all([import('../search/folders'), import('./ask-settings')]);
-  /* (folders switched off in Ask's settings are not read here; the search box still has them) */
-  const skip = new Set(askSettings().skip);
-  return (await indexed()).filter(e => !skip.has(e.folder)).map(e => ({ path: e.path, name: e.name, modified: e.modified, units: e.units }));
-}
+import { indexDocs } from './ask-docs';
 
 const whereSay = async (c: Cite) => { const { whereLabel } = await import('../search/extract'); return c.where === 'File name' ? '' : whereLabel(c.where); };
 
@@ -100,9 +93,21 @@ function replyAt(msgs: Msg[], id: string): { reply: Reply; q: string } | null {
 }
 
 async function body(m: Msg): Promise<string> {
+  const r0 = m.reply as Reply | undefined;
+  /* a greeting back, or a kind word before an answer that sounded frustrated */
+  if (r0?.lead) return `<p class="asklead">${esc(r0.lead)}</p>${await body({ ...m, reply: { ...r0, lead: undefined } as Reply })}`;
+  if (r0?.kind === 'learned') {
+    /* counts, never conclusions: each name with how many files it is in, and the lines in nearly every file */
+    const max = Math.max(1, ...r0.names.map(n => n.files.length));
+    const rowN = async (n: { name: string; files: Cite[] }) => `<li><span>${esc(n.name)}</span><span class="membar" role="img" aria-label="${esc(enN(n.files.length, 'seen in {n} file', 'seen in {n} files'))}"><i style="width:${Math.round((n.files.length / max) * 100)}%"></i></span><small>${esc(enN(n.files.length, 'seen in {n} file', 'seen in {n} files'))}</small></li>`;
+    return `<p>${esc(enN(r0.seen, 'From the {n} file indexed now:', 'From the {n} files indexed now:'))}</p>
+      ${r0.names.length ? `<p class="asklbl">${esc(en('Names that come back'))}</p><ul class="asklearnt">${(await Promise.all(r0.names.map(rowN))).join('')}</ul>` : `<p class="chatmeta">${esc(en('Nothing yet. It fills in as your files are read.'))}</p>`}
+      ${r0.repeated.length ? `<p class="asklbl">${esc(en('In nearly every file (listed last in answers)'))}</p><ul class="asklearnt">${r0.repeated.map(x => `<li><span>${esc(x.line.slice(0, 120))}</span><small>${esc(enN(x.files, '{n} file', '{n} files'))}</small></li>`).join('')}</ul>` : ''}
+      <small class="chatmeta">${esc(en('Learns only while open · counts, never causes'))}</small>`;
+  }
   if (m.who === 'me') return `${esc(m.text ?? '')}${(m.text?.length ?? 0) > 2000 ? `<small class="chatatt">${esc(en('Only the first 2,000 characters were read'))}</small>` : ''}${m.files?.length ? `<small class="chatatt">${esc(enN(m.files.length, '{n} file attached', '{n} files attached'))}</small>` : ''}`;
-  const r = m.reply as Reply;
-  if (r.kind === 'say') return esc(say(r.text));
+  const r = m.reply as Exclude<Reply, { kind: 'learned' }>;
+  if (r.kind === 'say') return `${esc(say(r.text)).replace(/\n/g, '<br>')}${r.undo ? ` <button class="linkbtn press" data-unsay="${m.id}">${esc(en('Undo'))}</button>` : ''}`;
   if (r.kind === 'multi') return (await Promise.all(r.parts.map(async (x, k) => `<div class="chatpart"><b class="chattitle">${esc(x.q)}</b>${await body({ id: `${m.id}#${k}`, who: 'pb', at: m.at, reply: x.reply, via: m.via })}</div>`))).join('');
   if (r.kind === 'compare') {
     const { left: L, right: R, changes, currency } = r.cmp, max = Math.max(L.total, R.total) || 1, diff = Math.round((L.total - R.total) * 100) / 100;
@@ -114,7 +119,9 @@ async function body(m: Msg): Promise<string> {
       <details class="chatwhy"><summary>${esc(en('Evidence: {n} files', { n: L.files.length + R.files.length }))}</summary><div class="chatrows">${(await Promise.all([...L.files, ...R.files].slice(0, 30).map(f => row(f, f.amount)))).join('')}</div></details>
       ${checks([{ label: 'Totals added up by PDFBrick, not a model', ok: true }, { label: 'Every amount opens at its page', ok: true }, ...(L.without + R.without ? [{ label: `${L.without + R.without} file(s) without a readable total left out`, ok: false }] : [])])}`;
   }
-  if (r.kind === 'none') return `${r.text.startsWith('I couldn') && !r.text.includes('sum') ? badge('none') : ''}${esc(say(r.text))}${r.addFolders && '__TAURI_INTERNALS__' in window ? `<div class="chatbtns"><button class="secondary press" data-folders>${esc(en('Add folders…'))}</button></div>` : ''}${r.pickModel ? `<div class="chatbtns"><button class="secondary press" data-pickmodel>${esc(en('Choose a model'))}</button></div>` : ''}`;
+  /* your own words for "nothing is found", if you gave Ask some */
+  const mine = r.kind === 'none' && r.text.startsWith('I couldn') ? (await import('./talk')).moment('empty.search') : null;
+  if (r.kind === 'none') return `${r.text.startsWith('I couldn') && !r.text.includes('sum') ? badge('none') : ''}${esc(mine ?? say(r.text))}${r.addFolders && '__TAURI_INTERNALS__' in window ? `<div class="chatbtns"><button class="secondary press" data-folders>${esc(en('Add folders…'))}</button></div>` : ''}${r.pickModel ? `<div class="chatbtns"><button class="secondary press" data-pickmodel>${esc(en('Choose a model'))}</button></div>` : ''}`;
   if (r.kind === 'written') {
     const live = spots.get(m.id)?.host.isConnected;
     return `<b class="chattitle">${esc(r.label)}</b><div class="chattext askwritten" dir="auto">${esc(r.text).replace(/\n/g, '<br>')}</div>
@@ -399,7 +406,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
   /* Ask settings: the model and how much it is given, what Ask may read, send and do, and what it has learned */
   const sheet = el.querySelector<HTMLElement>('[data-sheet]')!, gear = el.querySelector<HTMLElement>('[data-settings]')!;
   const drawSheet = async () => {
-    const [S, M, F] = await Promise.all([import('./ask-settings'), import('./memory'), import('../search/folders')]);
+    const [S, M, F, L] = await Promise.all([import('./ask-settings'), import('./memory'), import('../search/folders'), import('./learner')]);
     const a = S.askSettings(), desk = '__TAURI_INTERNALS__' in window;
     await showModel();
     const seg = (key: string, list: [string | number, string][], now: string | number) => `<div class="seg asksegs" role="group">${list.map(([v, l]) => `<button class="press" data-askset="${key}" data-v="${v}" aria-pressed="${v === now}">${esc(l)}</button>`).join('')}</div>`;
@@ -426,6 +433,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
         <p class="asklbl">${esc(en('AI apps (MCP)'))}</p><p class="askline">${esc(en('Claude Desktop and other AI apps on this PC can use PDFBrick\'s tools, if you add PDFBrick in their settings.'))}</p><button class="secondary press" data-aisettings>${esc(en('Set up'))}</button></section>
       <section><h4>${esc(en('Learning'))}</h4>
         <label class="asklearn"><input type="checkbox" role="switch" data-learnsw ${M.learningOn() ? 'checked' : ''}><span>${esc(en('Learn from what you do'))}</span></label>
+        ${(() => { const l = L.learning(); return l ? `<p class="askline asklearnt-ok"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7 10 17l-5-5"/></svg>${esc(en('Ready: read {f} files, {n} names that come back', { f: l.files, n: l.names }))}</p>` : `<p class="askline">${esc(en('Reading your files in quiet moments…'))}</p>`; })()}
         <ul class="askcounts">
           <li><b>${count('glossary') + count('lessons')}</b>${esc(en('words'))}</li><li><b>${count('used')}</b>${esc(en('sources'))}</li><li><b>${count('flows')}</b>${esc(en('flows'))}</li><li><b>${count('pins')}</b>${esc(en('pinned'))}</li></ul>
         <div class="askbudget"><span class="membar" role="img" aria-label="${esc(en('{p}% of its budget', { p: pct }))}"><i style="width:${pct}%"></i></span><small>${esc(en('{p}% of its budget', { p: pct }))}</small></div>
@@ -457,7 +465,10 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
 
   const bubble = async (m: Msg) => `<div class="msg ${m.who === 'me' ? 'mine' : 'them'}" data-id="${m.id}">${m.who === 'pb' ? why(m) : ''}${await body(m)}${m.learned && !m.learned.declined ? `<small class="chatmeta asklearned"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a4 4 0 0 0-4 4v1a4 4 0 0 0-2 7.4V17a4 4 0 0 0 6 3.5A4 4 0 0 0 18 17v-1.6A4 4 0 0 0 16 8V7a4 4 0 0 0-4-4z"/></svg>${m.learned.kept ? esc(en('Learned: “{term}” can mean “{means}”. Remove it in Memory if not.', { term: m.learned.term, means: m.learned.means })) : `${esc(en('Learn that “{term}” can mean “{means}”?', { term: m.learned.term, means: m.learned.means }))} <button class="linkbtn press" data-learnyes="${m.id}">${esc(en('Yes'))}</button> <button class="linkbtn press" data-learnno="${m.id}">${esc(en('No'))}</button>`}</small>` : ''}${m.who === 'pb' ? caveat(m) : ''}</div>`;
   const draw = async () => {
-    const hello = msgs.length ? '' : `<div class="msg them">${esc(say('Hi. Ask me about your files, or tell me what to do with them.'))}</div>`;
+    /* the day's first words (a date you gave, your birthday, the time of day), once a day and the same all day */
+    const T = await import('./talk'), V = await import('./voice');
+    const first = V.talkOn() ? T.opener() : null;
+    const hello = msgs.length ? (first && msgs[msgs.length - 1].at < new Date().setHours(0, 0, 0, 0) ? `<div class="msg them">${esc(first)}</div>` : '') : `<div class="msg them">${first ? `${esc(first)} ` : ''}${esc(say('Hi. Ask me about your files, or tell me what to do with them.'))}</div>`;
     const writing = starters.some(x => x.icon);
     const sug = starters.length ? `<div class="msg them sugg"><small class="chatmeta">${esc(writing ? en('For the text where the cursor is') : en('For what you are doing'))}</small><div class="sugglist${writing ? ' suggwrite' : ''}">${starters.map((x, i) => `<button class="sugg-item press" data-sugg="${i}">${x.icon ? `<svg viewBox="0 0 24 24" aria-hidden="true">${x.icon}</svg>` : ''}${esc(x.label)}</button>`).join('')}</div></div>` : '';
     log.innerHTML = (msgs.length ? (await Promise.all(msgs.map(bubble))).join('') : '') + hello + sug;
@@ -632,6 +643,15 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       return;
     }
     if (ds.copyformula) { const r = replyAt(msgs, ds.copyformula)?.reply; if (r?.kind === 'book' && r.formula) void navigator.clipboard.writeText(r.formula).then(() => toast(en('Copied.'))); return; }
+    if (ds.unsay) {
+      /* takes back what you told Ask: the card as it was before, or none */
+      const m = msgs.find(x => x.id === ds.unsay), r = m?.reply;
+      if (r?.kind !== 'say' || !r.undo) return;
+      const V = await import('./voice');
+      V.lifeSet(r.undo.q, r.undo.prev?.a ?? null, r.undo.prev?.year ? { year: r.undo.prev.year } : {});
+      m!.reply = { kind: 'say', text: en('Undone.') };
+      keep(msgs); await draw(); return;
+    }
     if (ds.learnyes || ds.learnno) {
       const m = msgs.find(x => x.id === (ds.learnyes ?? ds.learnno));
       if (!m?.learned) return;
@@ -659,6 +679,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       kinds = {};
       for (const f of files) { const k = kindOf(f.name, f.bytes.subarray(0, 8)); kinds[k] = (kinds[k] ?? 0) + 1; }
       what.textContent = enN(files.length, '{n} file attached', '{n} files attached');
+      void import('./talk').then(T => { const w = T.moment('drop.received', enN(files.length, '{n} file', '{n} files')); if (w) toast(w); });
       input.focus(); return;
     }
     /* opening the source of an answer teaches which file answers this kind of question */

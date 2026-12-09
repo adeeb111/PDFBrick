@@ -70,6 +70,8 @@ async function startApp() {
   wireKeys();
   wireContextMenu();
   wireHints();
+  /* Ask learns from your indexed files while the app is open, in quiet moments, and says your reminders at their time */
+  void import('./agent/learner').then(m => m.startLearner());
   // Tab stays inside an open dialog, so keyboard focus never wanders onto the page behind it
   document.addEventListener('keydown', e => {
     if (e.key !== 'Tab') return;

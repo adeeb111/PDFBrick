@@ -633,6 +633,8 @@
 .stnew { display: flex; flex-direction: column; gap: 14px; }
 .sthead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .sthead h1 { margin: 0; font-size: calc(20px * var(--ui-scale)); font-weight: 600; letter-spacing: -.01em; }
+/* Ask's words for today: company, not a headline */
+.stwords { margin: 4px 0 0; color: var(--muted); font-size: calc(13px * var(--ui-scale)); }
 .sthelp { width: auto; flex: none; margin: 0; display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; color: var(--text-2); padding: 4px 8px; border-radius: 6px; }
 .sthelp .ico { width: 16px; height: 16px; }
 .startin .tiles { display: flex; flex-direction: column; gap: 10px; }
@@ -1167,6 +1169,8 @@ body { touch-action: pan-x pan-y; }
 .pgpanel { position: fixed; inset-inline-start: 16px; bottom: 40px; z-index: 55; width: 300px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: 0 8px 24px rgb(0 0 0 / .14); display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; transition: opacity 200ms var(--ease-out); }
 @starting-style { .pgpanel { opacity: 0; } }
 .pg-row { display: flex; align-items: center; gap: 8px; }
+/* Ask's line at the foot of a long job: grey, regular, under a hairline; never blue */
+.pg-ask { margin: 0; padding-top: 6px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
 .pg-text { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pg-cancel { width: auto; height: auto; padding: 2px 6px; color: var(--accent-text); }
 .pg-bar { height: 4px; border-radius: 2px; background: var(--track); overflow: hidden; }
@@ -3427,3 +3431,17 @@ body.asking .readbar .rsearch { min-width: 0; flex: 0 1 200px; }
 .askwarn svg { width: 13px; height: 13px; flex: none; margin-top: 2px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 /* Yes / No on a word Ask offers to learn */
 .asklearned .linkbtn { border: 0; background: none; padding: 0 2px; font: inherit; font-size: 12px; font-weight: 600; color: var(--text); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+
+/* Ask's lead line (a greeting back, a kind word): company, not the headline; never blue */
+.asklead { margin: 0 0 6px; color: var(--muted); font-weight: 400; }
+/* what Ask learned from your files: a name, a small bar, the count */
+.asklearnt { list-style: none; margin: 4px 0 8px; padding: 0; display: grid; gap: 4px; }
+.asklearnt li { display: grid; grid-template-columns: minmax(0, 1fr) 64px auto; align-items: center; gap: 8px; }
+.asklearnt li > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.asklearnt li:not(:has(.membar)) { grid-template-columns: minmax(0, 1fr) auto; }
+.asklearnt small { color: var(--muted); font-variant-numeric: tabular-nums; }
+/* "Your usual" under a tool option Ask learned: small, always visible, one click back to the default */
+.fusual { display: flex; align-items: center; gap: 4px; margin: 2px 0 6px; color: var(--muted); font-size: 12px; }
+.fusual svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.asklearnt-ok { display: flex; align-items: center; gap: 6px; }
+.asklearnt-ok svg { width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }

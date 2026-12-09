@@ -9762,5 +9762,7 @@
   },
   "An attached file still has the words, so the file was not changed. Make a copy without attached files with Secure Export, then redact that copy.": "Un archivo adjunto todavía contiene las palabras, así que el archivo no se cambió. Haz una copia sin archivos adjuntos con la Exportación segura y censura esa copia.",
   "Review claims": "Revisar afirmaciones",
-  "The text could not be put in here. Copy it instead.": "El texto no se puede insertar aquí. Cópielo en su lugar."
+  "The text could not be put in here. Copy it instead.": "El texto no se puede insertar aquí. Cópielo en su lugar.",
+  "Use the default": "Usar el predeterminado",
+  "Your usual": "Lo de siempre"
 }
