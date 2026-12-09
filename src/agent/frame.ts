@@ -25,7 +25,7 @@ const KINDS: [Kind, RegExp][] = [
   ['contract', /\bcontracts?\b|\bagreements?\b|\bleases?\b|\bpolic(?:y|ies)\b/i], ['statement', /\bstatements?\b/i], ['cv', /\bcvs?\b|\bresumes?\b/i],
   ['report', /\breports?\b/i], ['form', /\bforms?\b/i], ['letter', /\bletters?\b/i],
 ];
-const QUIET = new Set('a an and are as at be by can could did do does for from had has have how i in is it me my of on or our please show tell the their them this those to was we were what when where which who why will with would you your all any much many'.split(' '));
+const QUIET = new Set('a an and are as at be by can could did do does for from had has have how i in is it me my of on or our please show tell the their them this those to was we were what when where which who why will with would you your all any much many one ones'.split(' '));
 
 /** The names your files hold (each company or person, once), longest first: what a question can name. */
 const NAMES = new WeakMap<Doc[], string[]>();
@@ -56,6 +56,23 @@ export function frameOf(text: string, names: string[], now = new Date()): Frame 
   if (party) for (const w of sameName(party).split(' ')) left = left.replace(new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i'), ' ');
   const rest = left.replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(w => w && !QUIET.has(w) && !WANTS.some(([, r]) => r.test(w)) && !KINDS.some(([, r]) => r.test(w)));
   return { wants, kind, party, span, not, rest };
+}
+
+/** "the other invoice", "the other one", after a question about one company's: the one other company's (the question
+ *  rewritten to name it), or, when there are several, which of them. Null when the message has no "the other". */
+export function otherOne(prev: string, text: string, docs: Doc[], names = namesIn(docs)): { q: string } | { ask: string } | null {
+  const m = /\bthe other (invoice|bill|receipt|quote|contract|statement|lease|policy|letter|one|file)\b/i.exec(text);
+  if (!m) return null;
+  const was = frameOf(prev, names);
+  if (!was.party) return null;
+  const kind: Kind | undefined = /^(one|file)$/i.test(m[1]) ? was.kind : KINDS.find(([, r]) => r.test(m[1]))?.[0];
+  const others = new Set<string>();
+  for (const d of docs) { const f = factsOf(d); if ((!kind || f.kind === kind) && f.parties[0] && sameName(f.parties[0]) !== sameName(was.party)) others.add(f.parties[0]); }
+  const list = [...others];
+  if (!list.length) return null;
+  const word = /^(one|file)$/i.test(m[1]) ? (kind ?? 'file') : m[1];
+  if (list.length === 1) return { q: text.replace(m[0], `the ${list[0]} ${word}`) };
+  return list.length <= 4 ? { ask: `Which one: ${list.slice(0, -1).join(', ')} or ${list[list.length - 1]}?` } : null;
 }
 
 /** A frame in a few words, for the steps shown under an answer. */

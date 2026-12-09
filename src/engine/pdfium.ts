@@ -70,13 +70,31 @@ export class Renderer {
   private bytes = 0;
   private drawing = new Map<string, Promise<string>>(); /* renders in flight, by cache key */
 
-  constructor() {
+  constructor() { this.engine = Renderer.make(); }
+  private static make(): Engine {
     // the engine's worker is made from a blob, where a relative address means nothing: in dev mode the wasm's address
     // is /node_modules/..., and without a full address the engine never starts and no page is drawn
     const engine = createPdfiumEngine(new URL(wasmUrl, location.href).href, { fontFallback: null });
     // the engine itself is left as it is; this one answers extractText safely and passes everything else on
-    this.engine = Object.assign(Object.create(engine) as Engine, { extractText: safeExtractText(engine) });
+    return Object.assign(Object.create(engine) as Engine, { extractText: safeExtractText(engine) });
   }
+
+  /** The engine's worker has failed (out of memory on a huge page, a crash in PDFium): a new engine, every open
+   *  document loaded into it again from the bytes kept for it, and the pictures drawn by the old one let go. The
+   *  documents themselves are never touched: they are in the controller. */
+  private restarting: Promise<void> | null = null;
+  restart(): Promise<void> {
+    return this.restarting ??= (async () => {
+      const old = this.engine, open = [...this.files.entries()];
+      try { (old as unknown as { destroy?: () => unknown }).destroy?.(); } catch { /* already gone */ }
+      this.engine = Renderer.make();
+      for (const id of [...this.loaded.keys()]) this.dropUrls(id);
+      this.loaded.clear(); this.pending.clear(); this.inUse.clear(); this.drawing.clear();
+      for (const [id, f] of open) await this.sync(id, f.revId, f.bytes).catch(() => undefined);
+    })().finally(() => { this.restarting = null; });
+  }
+  /** A failure that means the engine itself is gone, not that one page or file is bad. */
+  private static crashed = (e: unknown) => /RuntimeError|unreachable|memory access out of bounds|out of memory|Aborted\(|worker (?:terminated|crashed|error)|OOM/i.test(String((e as Error)?.message ?? e));
 
   /** The revision each document last asked for: a slower, older load must not replace it. */
   private wanted = new Map<string, number>();
@@ -186,8 +204,17 @@ export class Renderer {
     return img as unknown as { data: Uint8ClampedArray; width: number; height: number };
   }
 
-  /** Renders one page to an object URL, cached per revision, page and scale. */
+  /** Renders one page to an object URL, cached per revision, page and scale. When the engine itself has failed, it is
+   *  started again once and the page drawn again. */
   async page(docId: string, index: number, scale: number): Promise<string> {
+    try { return await this.drawPage(docId, index, scale); }
+    catch (e) {
+      if (!Renderer.crashed(e)) throw e;
+      await this.restart();
+      return this.drawPage(docId, index, scale);
+    }
+  }
+  private async drawPage(docId: string, index: number, scale: number): Promise<string> {
     const l = this.loaded.get(docId);
     if (!l) throw new Error('Document is not loaded');
     const pg = this.pageAt(l.doc, index);

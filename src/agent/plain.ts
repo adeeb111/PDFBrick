@@ -122,6 +122,8 @@ export function plain(text: string): Plain {
     changes.push([tok, cased]);
     return cased;
   });
+  /* punctuation as meant: "??" is "?", "!!!" is "!", "..." a pause, a dash between words a comma */
+  s = s.replace(/([?!])[?!]+/g, '$1').replace(/\.{3,}|…/g, '.').replace(/(\p{L})\s+[–—-]{1,2}\s+(?=\p{L})/gu, '$1, ').replace(/\s+([,.!?])/g, '$1');
   s = s.replace(/\u0000(\d+)\u0000/g, (_, i: string) => held[+i]);
   return { text: s, changes };
 }

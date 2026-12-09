@@ -47,7 +47,12 @@ export function react(text: string, now = Date.now()) {
 export function choose(list: string[], rnd = Math.random): string {
   const s = load(), h = habits(s);
   let ok = list.filter(l => (s.weights[l] ?? 0) > -2 && !s.banned.some(b => l.toLowerCase().includes(b)));
-  if (!ok.length) ok = list;
+  /* (every line dropped: the least disliked, with any banned words taken out, never one said as it was banned) */
+  if (!ok.length) {
+    const least = [...list].sort((a, b) => (s.weights[b] ?? 0) - (s.weights[a] ?? 0))[0] ?? '';
+    const cleaned = s.banned.reduce((x, b) => x.replace(new RegExp(b.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), ''), least).replace(/\s+([,.!?])/g, '$1').replace(/^[\s,.!?]+/, '').replace(/\s{2,}/g, ' ').trim();
+    return /\p{L}{2}/u.test(cleaned) ? cleaned : 'Okay.';
+  }
   if (s.short || (s.short === undefined && h?.terse)) { const min = Math.min(...ok.map(l => l.length)); ok = ok.filter(l => l.length <= min * 1.4); }
   const w = ok.map(l => Math.max(0.2, 1 + (s.weights[l] ?? 0) * 0.6)), sum = w.reduce((a, b) => a + b, 0);
   let r = rnd() * sum;

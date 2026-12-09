@@ -64,7 +64,8 @@ const MISC: [string, RegExp][] = [
   ['sorry', /^\s*(sorry|my bad|oops)\b[^?]{0,30}$/i],
   ['who', /^\s*(who|what) are you\??\s*$|^\s*are you (?:a )?(?:bot|robot|human|real|person|ai)\??\s*$/i],
 ];
-const FRUST = /\b(ugh+|argh+|wtf|ffs|why (?:does|is|won'?t) (?:this|it) (?:keep|always|still)?|keeps? (?:failing|crashing|breaking|freezing)|still (?:broken|failing|not working)|nothing works|been at (?:this|it) (?:for|all)|for hours|frustrat\w*|so annoying|driving me (?:crazy|nuts))\b|\?\?+|!\?|!!+/i;
+const FRUST = /\b(ugh+|argh+|wtf|ffs|why (?:does|is|won'?t) (?:this|it) (?:keep|always|still)?|keeps? (?:failing|crashing|breaking|freezing)|still (?:broken|failing|not working)|nothing works|been at (?:this|it) (?:for|all)|for hours|frustrat\w*|so annoying|driving me (?:crazy|nuts))\b/i;
+/* ("??" and "!!" on their own are how many people type, excited as often as annoyed: not read as frustration) */
 const STRESS = /\b(stressed|stressful|overwhelmed|rough day|bad day|terrible day|burn(?:ed|t) out|anxious|so much pressure|falling behind)\b/i;
 const WIN = /^\s*(?:i\s+)?(fixed it|got it working|it works(?: now)?|done|finally|nailed it|that worked|sorted)\s*[.!]*\s*$/i;
 const CRISIS = /\b(kill myself|killing myself|suicid\w*|end (?:my|it all|my life)|want to die|wanna die|don'?t want to (?:live|be here|be alive|exist|wake up)|self[- ]?harm|hurt(?:ing)? myself|cut(?:ting)? myself|no reason to live|no point (?:in )?living|leave (?:this|the) world|better off without me|better off dead|tak(?:e|ing) my (?:own )?life|end it(?: all)?(?: now| tonight| today)?$|can'?t go on|not want to wake up|never wake up again|disappear forever|i want to disappear)\b/i;

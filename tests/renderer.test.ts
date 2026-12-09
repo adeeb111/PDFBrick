@@ -26,6 +26,20 @@ describe('Renderer', () => {
   });
   afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
+  it('a crashed engine is started again, the open document reloaded, and the page drawn', async () => {
+    const r = new Renderer();
+    await r.sync('d', 1, new Uint8Array([1, 2, 3]));
+    let first = true;
+    engine.renderPage.mockImplementation(() => task(first ? (first = false, Promise.reject(new Error('RuntimeError: unreachable'))) : Promise.resolve(new Blob(['x']))));
+    const opens = engine.openDocumentBuffer.mock.calls.length;
+    await expect(r.page('d', 0, 1)).resolves.toMatch(/^blob:/);
+    expect(engine.openDocumentBuffer.mock.calls.length).toBe(opens + 1);
+    /* (a bad page is not a crash: it is said, not restarted) */
+    engine.renderPage.mockImplementation(() => task(Promise.reject(new Error('Page 9 is not in this document'))));
+    await expect(r.page('d', 1, 1)).rejects.toThrow(/Page 9/);
+    expect(engine.openDocumentBuffer.mock.calls.length).toBe(opens + 1);
+  });
+
   it('closes a document after a time limit when an engine call never ends', async () => {
     const r = new Renderer();
     await r.sync('a', 1, new Uint8Array([1]));
