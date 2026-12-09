@@ -36,6 +36,10 @@ export async function learnOnce(): Promise<Learning> {
   const l = learnedFrom(docs);
   /* the words your files use: acronyms as they spell them out, and the words that come together (vocab.ts) */
   await (await import('./vocab')).learnVocab(docs, quiet);
+  await quiet();
+  /* how the files connect: companies, which receipt pays which bill, a bill's story, newer versions (graph.ts) */
+  const G = await import('./graph');
+  G.saveGraph(G.buildGraph(docs));
   status = { files: l.files, names: l.names.length, repeated: l.repeated.length, at: Date.now(), ms: Math.round(performance.now() - t0) };
   return status;
 }
@@ -104,7 +108,7 @@ async function firstRun() {
 export async function forgetFiles(only?: string[]): Promise<number> {
   const F = await import('../search/folders'), list = only ?? (await F.indexFolders()).folders;
   for (const f of list) await F.removeFolder(f);
-  if (!only) await F.forgetIndex();
+  if (!only) { await F.forgetIndex(); (await import('./graph')).forgetGraph(); }
   learnedAt = '';
   return list.length;
 }

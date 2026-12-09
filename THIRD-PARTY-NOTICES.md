@@ -142,6 +142,18 @@ by the tldr-pages contributors, licensed under Creative Commons Attribution 4.0 
 https://creativecommons.org/licenses/by/4.0/). Changed: each page is turned into JSON (name, description, examples),
 and the {{placeholders}} and [b]racketed letters are written plainly.
 
+## Word tables for reading how people type
+
+`src/agent/plain-words.json`:
+- Word tables (chat words, contractions, common misspellings, common words and names) from PyBot,
+  https://github.com/huggingface/pybot, `bot/understanding/lexicon.py`, Copyright Hugging Face, Apache License 2.0
+  (https://www.apache.org/licenses/LICENSE-2.0). Changed: read out of the Python source into JSON; no code was copied.
+- The order of the 30,000 most frequent English words from SymSpell's `frequency_dictionary_en_82_765.txt`,
+  https://github.com/wolfgarbe/SymSpell, Copyright (c) 2018 Wolf Garbe, MIT licence. Changed: words only, counts removed.
+- `src/agent/moves.ts` follows ideas from PyBot's `bot/compose` and `bot/memory` modules (reactions to an answer,
+  news and setbacks said back, "just let me vent", hand-offs, people named in chat); its word lists are adapted from
+  them and its replies are new. Apache License 2.0.
+
 ## Rust crates in the desktop shell
 
 tauri (Apache-2.0 OR MIT), serde (MIT OR Apache-2.0), ttf-parser (MIT OR Apache-2.0), and their dependencies. `cargo tree` lists them.

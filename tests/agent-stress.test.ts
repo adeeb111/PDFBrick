@@ -122,7 +122,7 @@ describe('how it got there', () => {
     await ask('how many vacaton days do we get', { why });
     expect(why.join(' ')).toMatch(/Read as a question/);
     expect(why.join(' ')).toMatch(/Searched 2,00\d files/);
-    expect(why.join(' ')).toMatch(/vacaton as vacation/);
+    expect(why.join(' ')).toMatch(/vacaton (as|→) vacation/);
     expect(why.join(' ')).toMatch(/Best match: Employee handbook.pdf/);
     const not: string[] = [];
     await ask('what is the capital of France?', { why: not });

@@ -22,6 +22,7 @@ export function openMemory(changed: () => void) {
   const draw = async () => {
     const u = usage(), by = (p: Part) => u.find(x => x.part === p)!;
     const { ramUsed } = await import('./find'), ram = ramUsed();
+    const docs = await (await import('./ask-docs')).indexDocs().catch(() => []), { staleWhy } = await import('./graph');
     const head = (p: Part) => `<div class="memhead"><b>${esc(NAME[p]())}</b>${bar(by(p).used, by(p).budget)}<button class="secondary press" data-clearpart="${p}" ${by(p).count ? '' : 'disabled'}>${esc(en('Clear'))}</button></div>`;
     wrap.innerHTML = `<div class="dialog memdlg" role="dialog" aria-modal="true" aria-label="${esc(en('Memory'))}"><h2>${esc(en('Memory'))}</h2>
       <p class="hint">${esc(en('Kept on this computer only. Each part has a budget; the oldest entries go first when one is full. Your words and pinned answers are only removed by you.'))}</p>
@@ -40,7 +41,7 @@ export function openMemory(changed: () => void) {
       <section><div class="memhead"><b>${esc(en('Your usual choices'))}</b><span class="grow"></span><button class="secondary press" data-forgetusual ${usualList().length ? '' : 'disabled'}>${esc(en('Clear'))}</button></div>
         <ul class="memlist">${usualList().map(u => `<li><span>${esc(u.tool)} · ${esc(u.field)}: <b>${esc(u.value)}</b></span></li>`).join('') || `<li class="hint">${esc(en('Nothing yet. A choice you make 3 times in a tool\'s options becomes its starting choice, marked "Your usual".'))}</li>`}</ul></section>
       <section>${head('pins')}
-        <ul class="memlist">${pins().map(p => `<li><span><b>${esc(p.q)}</b><br>${esc(p.text.slice(0, 200))}<br><small>${esc(p.cites.map(c => c.name).join(', '))}</small></span><button class="iconbtn press" data-unpin="${p.at}" aria-label="${esc(en('Unpin'))}">✕</button></li>`).join('') || `<li class="hint">${esc(en('Pin an answer with its pin button to keep it here.'))}</li>`}</ul></section>
+        <ul class="memlist">${pins().map(p => `<li><span><b>${esc(p.q)}</b><br>${esc(p.text.slice(0, 200))}<br><small>${esc(p.cites.map(c => c.name).join(', '))}</small>${(() => { const w = staleWhy(p, docs); return w ? `<br><small class="chatwarn">${esc(en(w.why === 'changed' ? 'Out of date: {name} changed. Not used until pinned again.' : w.why === 'replaced' ? 'Out of date: {name} has a newer version. Not used until pinned again.' : 'Out of date: {name} is gone. Not used until pinned again.', { name: w.name }))}</small>` : ''; })()}</span><button class="iconbtn press" data-unpin="${p.at}" aria-label="${esc(en('Unpin'))}">✕</button></li>`).join('') || `<li class="hint">${esc(en('Pin an answer with its pin button to keep it here.'))}</li>`}</ul></section>
       <section>${head('flows')}
         <ul class="memlist">${memory().map(m => `<li><span><b>${esc(m.asked)}</b><br><small>${esc(m.steps.map(s => en(labelOf(s.step))).join(' → '))} · ${esc(enN(m.times, 'used {n} time', 'used {n} times'))}</small></span><button class="iconbtn press" data-forget="${esc(m.asked)}" aria-label="${esc(en('Forget'))}">✕</button></li>`).join('') || `<li class="hint">${esc(en('Flows you run are remembered here.'))}</li>`}</ul></section>
       <section>${head('lessons')}
