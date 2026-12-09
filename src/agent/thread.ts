@@ -6,12 +6,17 @@
 export type Kind = 'good_news' | 'plan' | 'setback' | 'receiving';
 interface Turn { at: number; text: string }
 interface Open { id: string; kind: Kind; said: string; topic: string; at: number; asked?: boolean; done?: boolean }
-interface Thread { turns: Turn[]; open: Open[]; lastSeen?: number }
+interface Thread { turns: Turn[]; open: Open[]; lastSeen?: number; /** "it's fixed" when two things fit: which, asked */ pending?: { good: boolean; ids: string[]; at: number }; /** you said not to keep what we talk about */ off?: boolean }
 
 const KEY = 'pdfbrick.ask.thread', DAY = 86_400_000, KEEP = 30 * DAY;
 function load(now = Date.now()): Thread {
-  try { const t = JSON.parse(localStorage.getItem(KEY) || '{}') as Partial<Thread>; return { turns: (t.turns ?? []).filter(x => now - x.at < KEEP), open: (t.open ?? []).filter(x => now - x.at < KEEP), lastSeen: t.lastSeen }; }
-  catch { return { turns: [], open: [] }; }
+  try {
+    const t = JSON.parse(localStorage.getItem(KEY) || '{}') as Partial<Thread>;
+    const out: Thread = { turns: (t.turns ?? []).filter(x => now - x.at < KEEP), open: (t.open ?? []).filter(x => now - x.at < KEEP), lastSeen: t.lastSeen, pending: t.pending, off: t.off };
+    /* (what is past 30 days is deleted from the computer now, not at the next save) */
+    if (out.turns.length !== (t.turns ?? []).length || out.open.length !== (t.open ?? []).length) save(out);
+    return out;
+  } catch { return { turns: [], open: [] }; }
 }
 function save(t: Thread) { try { localStorage.setItem(KEY, JSON.stringify({ ...t, turns: t.turns.slice(-300), open: t.open.slice(-40) })); } catch { /* this session only */ } }
 export const forgetThread = () => { try { localStorage.removeItem(KEY); } catch { /* nothing kept */ } };
@@ -19,8 +24,29 @@ export const forgetThread = () => { try { localStorage.removeItem(KEY); } catch 
 /** One of your messages, kept in the thread. Returns how long it was since the one before (for "welcome back"). */
 export function heard(text: string, now = Date.now()): number {
   const t = load(now), gap = t.lastSeen ? now - t.lastSeen : Infinity;
-  save({ ...t, turns: [...t.turns, { at: now, text: text.slice(0, 300) }], lastSeen: now });
+  save({ ...t, turns: t.off ? [] : [...t.turns, { at: now, text: masked(text).slice(0, 300) }], lastSeen: now });
   return gap;
+}
+
+/** What is never kept as typed: card, account and ID numbers, long numbers, email addresses, and what follows
+ *  "password", "PIN" or "code is". */
+export function masked(text: string): string {
+  return text
+    .replace(/\b(?:password|passcode|pin|pass|code|otp)\b(\s*(?:is|=|:)?\s*)\S+/gi, (m, sep: string) => `${m.slice(0, m.length - m.trimEnd().split(/\s+/).pop()!.length).trimEnd()}${sep ? ' ' : ''}[hidden]`)
+    .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, '[email]')
+    .replace(/\b\d(?:[ -]?\d){8,18}\b/g, '[number]');
+}
+/** "Don't keep what we talk about" (Memory): nothing is kept from then on, and what was kept is deleted. */
+export function keepThread(on: boolean) { const t = load(); save(on ? { ...t, off: false } : { turns: [], open: [], off: true }); }
+export const threadKept = () => !load().off;
+
+/** "back to the invoices", "anyway, back to my rent question": the last question you asked that names it. */
+export function backTo(text: string, now = Date.now()): string | null {
+  const m = /^\s*(?:anyway[,.]?\s*)?(?:(?:let'?s\s+)?(?:go(?:ing)?\s+)?back to|returning to|about)\s+(?:the\s+|my\s+)?(.{2,40}?)(?:\s+(?:question|thing|one))?\s*[.!?]*\s*$/i.exec(text);
+  if (!m || /^about\b/i.test(text.trim())) return null;
+  const want = m[1].toLowerCase().split(/\s+/).filter(w => w.length > 2).map(w => w.replace(/s$/, ''));
+  const hit = [...load(now).turns].reverse().find(x => /\?\s*$|^\s*(what|how|when|where|who|which|is|are|did|do|does|can|show|find)\b/i.test(x.text) && want.every(w => x.text.toLowerCase().includes(w)) && !/\bback to\b/i.test(x.text));
+  return hit?.text ?? null;
 }
 
 /** What a thing of yours is called, said back: "my car broke down" → "your car"; "moving to Dhaka" → "the move to Dhaka". */
@@ -47,12 +73,39 @@ export function followOn(text: string, now = Date.now()): string | null {
   if (!/^(?:it|that|they|he|she|the \w+|still|finally|well|so|update)\b|^(?:it'?s|that'?s|they'?re|he'?s|she'?s)\b/i.test(s)) return null;
   /* "it" is a thing (the car, the move), "he"/"she" a person (the boss); "they" is either, unless "it" is in the line */
   const lead = /^\s*(?:he|she|he'?s|she'?s)\b/i.test(s), thing = !lead && /\b(it|it'?s|that'?s|that)\b/i.test(s), person = lead || (!thing && /\b(they|him|her|them|they'?re)\b/i.test(s));
-  const t = load(now), o = [...t.open].reverse().find(x => !x.done && now - x.at < 2 * DAY && x.topic !== 'that' && (thing ? x.kind !== 'receiving' : person ? x.kind === 'receiving' || /^your (?:boss|manager|landlord|ex|\w+mate)/.test(x.topic) : true));
-  if (!o) return null;
+  const t = load(now);
+  const fits = (x: Open) => !x.done && now - x.at < 2 * DAY && x.topic !== 'that' && (thing ? x.kind !== 'receiving' : person ? x.kind === 'receiving' || /^your (?:boss|manager|landlord|ex|\w+mate)/.test(x.topic) : true);
+  const cands = [...t.open].reverse().filter(fits);
+  /* (a line that names one of them, "the laptop is fixed", is about that one) */
+  const named = cands.find(x => new RegExp(`\\b${word(x.topic)}\\b`, 'i').test(s));
+  const o = named ?? (cands.length === 1 ? cands[0] : undefined);
+  if (!o && cands.length < 2) return null;
   const good = /\b(fixed|sorted|better|worked|went (?:well|great|fine|ok)|got it|done|over|solved|back|approved|accepted|passed|fine now|ok now|all good)\b/i.test(s) && !/\b(not|n'?t|never|still)\b/i.test(s);
   const bad = /\b(still|again|worse|not|n'?t|never|broke|failed|rejected|cancell?ed|no luck|nothing)\b/i.test(s);
   if (!good && !bad) return null;
-  if (good) { save({ ...t, open: t.open.map(x => x === o ? { ...x, done: true } : x) }); return `Good to hear ${o.topic} got sorted.`; }
+  /* two things fit and the line names neither: ask which, rather than guess the latest */
+  if (!o) {
+    const two = cands.slice(0, 3);
+    save({ ...t, pending: { good: good && !bad, ids: two.map(x => x.id), at: now } });
+    return `${good && !bad ? 'Good news! ' : ''}Do you mean ${two.slice(0, -1).map(x => x.topic).join(', ')} or ${two[two.length - 1].topic}?`;
+  }
+  return settle(t, o, good && !bad);
+}
+/** The word a thing goes by ("your car" → car, "the move to Dhaka" → Dhaka). */
+const word = (topic: string) => topic.split(/\s+/).pop()!.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** "the laptop", "my car": the answer to "do you mean your car or your laptop?" (asked in the last 10 minutes). */
+export function whichOne(text: string, now = Date.now()): string | null {
+  const t = load(now), p = t.pending;
+  if (!p || now - p.at > 10 * 60_000 || text.trim().split(/\s+/).length > 6) return null;
+  const o = t.open.find(x => p.ids.includes(x.id) && new RegExp(`\\b${word(x.topic)}\\b`, 'i').test(text));
+  if (!o) return null;
+  return settle({ ...t, pending: undefined }, o, p.good);
+}
+function settle(t: Thread, o: Open, good: boolean): string {
+  if (good) {
+    save({ ...t, pending: undefined, open: t.open.map(x => x.id === o.id ? { ...x, done: true } : x) }); return `Good to hear ${o.topic} got sorted.`;
+  }
+  save({ ...t, pending: undefined });
   return o.kind === 'plan' ? `Ah, ${o.topic} isn't going smoothly then. What's happening?` : o.kind === 'receiving' ? `Again? That sounds exhausting with ${o.topic}.` : `Still? That's dragging on. Sorry about ${o.topic}.`;
 }
 

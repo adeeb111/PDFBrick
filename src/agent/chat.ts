@@ -229,6 +229,12 @@ export async function respond(text: string, src: Sources): Promise<Reply> {
   if (shaped) { note('Read as how you want Ask to talk: kept, and shown in Memory.'); return { kind: 'say', text: shaped }; }
   const back = Th.earlier(t);
   if (back) { note('Answered from what you said to Ask before.'); return { kind: 'say', text: back }; }
+  /* remembering someone you named: asked first unless you said always or never (moves.ts) */
+  const M0 = await import('./moves'), pk = M0.pendingKeep();
+  if (pk && /^\s*(?:yes|yeah|yep|sure|ok(?:ay)?|please do|go ahead|remember (?:it|that)|y)\s*[.!]*\s*$/i.test(t)) { M0.clearKeep(); const q = `fact ${Date.now()}`; if (V.lifeSet(q, pk)) return { kind: 'say', text: 'Saved. You can remove it in Memory.', undo: { q } }; }
+  if (pk && /^\s*(?:no|nope|nah|don'?t|no thanks|n)\s*[.!]*\s*$/i.test(t)) { M0.clearKeep(); return { kind: 'say', text: "Okay, I won't keep it." }; }
+  const perm = /^\s*(?:always remember (?:the )?people(?: i mention)?|remember people automatically)\s*[.!]*\s*$/i.test(t) ? 'always' : /^\s*(?:never remember (?:the )?people(?: i mention)?|don'?t remember people)\s*[.!]*\s*$/i.test(t) ? 'never' : /^\s*ask (?:me )?before (?:you )?remember(?:ing)? people\s*[.!]*\s*$/i.test(t) ? 'ask' : null;
+  if (perm) { M0.setKeepPeople(perm); return { kind: 'say', text: perm === 'always' ? "Okay, I'll remember people you mention, and you can remove them in Memory." : perm === 'never' ? "Okay, I won't remember people you mention." : "Okay, I'll ask first." }; }
   const ins = src.whole === false ? null : V.instruction(t, T.lastKey(), T.mdOf);
   if (ins) { note('Read as something you told Ask about how it talks, or a date to remember.'); return toldAsk(ins, T, V); }
   if (H.ASKS_LEARNED.test(t)) {
@@ -238,6 +244,9 @@ export async function respond(text: string, src: Sources): Promise<Reply> {
     return { kind: 'learned', seen: l.files, names: l.names.slice(0, 12).map(n => ({ name: n.name, files: n.files.map(cite) })), repeated: l.repeated.slice(0, 8) };
   }
   let lead: string | undefined, rest = t;
+  /* "anyway, back to the invoices": the last question you asked about it, asked again (thread.ts) */
+  const resume = Th.backTo(t);
+  if (resume) { note(`Back to what you asked before: "${resume}".`); rest = resume; }
   if (V.talkOn()) {
     /* your own reply to your own words ("when I say thanks, say anytime boss") */
     const own = V.lineFor(`said:${V.norm(t)}`);
@@ -251,15 +260,16 @@ export async function respond(text: string, src: Sources): Promise<Reply> {
     }
     if (g && T.techy(g.rest)) { lead = g.line; rest = g.rest; }
     /* "thanks! now what's the total?": a word back, and the question answered */
-    const I = await import('./intent'), tf = !g ? I.thanksFirst(t) : null;
-    if (tf && T.techy(tf.rest)) { lead = T.pick('thanks_lead'); rest = tf.rest; note('Read as thanks, then a question.'); }
+    /* (after a greeting too: "heyy, thanks for that, can you check…" is a hello, a thanks and a question) */
+    const I = await import('./intent'), tf = I.thanksFirst(g ? g.rest : t);
+    if (tf && T.techy(tf.rest)) { lead = g ? `${g.line} ${T.pick('thanks_lead')}` : T.pick('thanks_lead'); rest = tf.rest; note('Read as thanks, then a question.'); }
     let talk = tf && T.techy(tf.rest) ? null : T.reply(g && !T.techy(g.rest) ? g.rest : t);
     /* the moves of a conversation: news, a bad day, plans, "let me vent", "one more thing", "hello?", "my sister is
        called Meg" (moves.ts) */
     if (!talk && !(tf && T.techy(tf.rest))) {
       const M = await import('./moves'), said0 = g ? g.rest : t;
       /* a short line about the last thing you told Ask: "it's still not fixed" */
-      const on = !T.techy(said0) ? Th.followOn(said0) : null;
+      const on = !T.techy(said0) ? Th.whichOne(said0) ?? Th.followOn(said0) : null;
       if (on) { note('Read as more about what you told Ask before.'); return { kind: 'say', text: (g ? `${g.line} ` : '') + S.shape(on) }; }
       const chat = I.intentOf(said0);
       if (chat && ['thanks', 'bye', 'cancel'].includes(chat.act)) M.stopListening();
@@ -267,7 +277,12 @@ export async function respond(text: string, src: Sources): Promise<Reply> {
       if (mv) {
         note(`Read as conversation (${mv.key.replace(/_/g, ' ')}): a line that answers what was said.`);
         const head = g ? `${g.line} ` : '';
-        if (mv.key === 'kept' && mv.keep) { const q = `fact ${Date.now()}`; if (V.lifeSet(q, mv.keep)) return { kind: 'say', text: head + T.pick('kept', mv.v), undo: { q } }; }
+        if (mv.key === 'kept' && mv.keep) {
+          const how = M.keepPeople();
+          if (how === 'always') { const q = `fact ${Date.now()}`; if (V.lifeSet(q, mv.keep)) return { kind: 'say', text: head + T.pick('kept', mv.v), undo: { q } }; }
+          if (how === 'ask') { M.askToKeep(mv.keep); return { kind: 'say', text: `${head}${mv.v}, nice. Want me to remember that? (yes or no)` }; }
+          return { kind: 'say', text: `${head}${mv.v}, nice.` };
+        }
         const v = 'v' in mv ? mv.v : '';
         if (mv.key === 'good_news' || mv.key === 'plan' || mv.key === 'setback' || mv.key === 'receiving') Th.opened(mv.key, v, said0);
         /* (after a setback or trouble with someone, now and then, one line from Epictetus; stoic.ts) */
@@ -283,7 +298,8 @@ export async function respond(text: string, src: Sources): Promise<Reply> {
       const canon = I.CANON[said.act];
       if (canon) talk = T.reply(canon);
       else if (said.act === 'cancel') return { kind: 'say', text: T.pick('cancel') };
-      else if (said.act === 'correct') return { kind: 'say', text: T.pick('correct') };
+      /* ("no, I meant the Rogers one" says what was meant: it is the question again, changed, not an apology) */
+      else if (said.act === 'correct' && !(src.prev && /\b(?:meant|mean)\s+\S|^\s*(?:no|nope|nah)[,.!]*\s+the\s+\S/i.test(g ? g.rest : t))) return { kind: 'say', text: T.pick('correct') };
       else if (said.act === 'yes' || said.act === 'no') return { kind: 'say', text: T.pick(`${said.act}_alone`) };
       else if (said.act === 'doubt' || said.act === 'clarify') {
         /* "are you sure?": the last question answered again from the files, checked again, with its sources */
@@ -316,7 +332,8 @@ export async function respond(text: string, src: Sources): Promise<Reply> {
   if (kept.length && (r.kind === 'none' || (r.kind === 'answer' && r.state === 'closest'))) { note('Answered from what you told Ask to remember.'); r = { kind: 'say', text: `You told me: ${kept.slice(0, 3).join(' · ')}` }; }
   if (langLead) { lead = lead ? `${langLead} ${lead}` : langLead; r = { ...r, langDir }; }
   /* "explain…", "how does … work": the answer one step at a time, from the same source (steps.ts) */
-  if (r.kind === 'answer') {
+  /* (only an answer from the files: a model's words are not quotes, and the steps say they are) */
+  if (r.kind === 'answer' && r.from === 'files') {
     const St = await import('./steps');
     let ss: string[] | null = null;
     /* (the answer is its best lines, perhaps from several places; an explanation is the source's own steps, or the
@@ -328,7 +345,8 @@ export async function respond(text: string, src: Sources): Promise<Reply> {
          (lines, paragraphs, pages), never into another section */
       const own = d?.units.find(u => /^steps$/i.test(u.where));
       let whole = own?.text ?? '';
-      if (!own && d && i >= 0) for (const u of d.units.slice(i, i + 8)) { if (whole.length > 1500 || (whole && !/^(Line|Paragraph|Page|Slide) \d+/.test(u.where))) break; whole += `${whole ? '\n' : ''}${u.text}`; }
+      /* (and stops at a heading: a short line with no full stop starts another section, which the answer did not check) */
+      if (!own && d && i >= 0) for (const u of d.units.slice(i, i + 8)) { if (whole.length > 1500 || (whole && (!/^(Line|Paragraph|Page|Slide) \d+/.test(u.where) || (/^[^.!?:]{2,60}$/.test(u.text.trim()) && u.text.trim().split(/\s+/).length <= 7)))) break; whole += `${whole ? '\n' : ''}${u.text}`; }
       if (whole) ss = St.stepsOf(whole);
     }
     if (St.wantsSteps(text) && !ss) ss = St.stepsOf(r.text);
@@ -395,7 +413,12 @@ async function answerTo(text: string, src: Sources): Promise<Reply> {
      month?", "Rogers?") is the question before with that part changed */
   {
     const Fr = await import('./frame'), docsNow = await src.docs().catch(() => [] as Doc[]), names = Fr.namesIn(docsNow);
-    if (src.prev && !followed) { const c = Fr.changedPart(src.prev, text, names); if (c) { note(`Read as the question before with one part changed: ${c}`); followed = [text.trim(), c]; text = c; } }
+    /* "no, I meant the Rogers one": a correction is the question before with that part changed */
+    const cor = /^\s*(?:(?:no|nope|nah|not that(?: one)?|wrong(?: one)?)[,.!]*\s+(?:i\s+(?:meant|mean|said)\s+)?|i\s+(?:meant|mean)\s+)/i;
+    const corrected = src.prev && cor.test(text) ? text.replace(cor, '') : null;
+    if (src.prev && !followed) { const c = Fr.changedPart(src.prev, corrected ?? text, names); if (c) { note(`Read as ${corrected ? 'a correction' : 'the question before'} with one part changed: ${c}`); followed = [text.trim(), c]; text = c; } }
+    /* "the other invoice": the one company's that the question before was not about, or which of them */
+    if (src.prev) { const o = Fr.otherOne(src.prev, text, docsNow, names); if (o && 'ask' in o) { note('"The other one" could be several: asked which.'); return { kind: 'say', text: o.ask }; } if (o) { note(`Read "the other" as: ${o.q}`); text = o.q; } }
     note(`The question as a frame: ${Fr.frameSaid(Fr.frameOf(text, names))}.`);
   }
   if (!/[\p{L}\p{N}]/u.test(text)) return { kind: 'say', text: HELLO };

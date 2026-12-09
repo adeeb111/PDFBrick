@@ -1187,6 +1187,20 @@ mod save_tests {
     }
 
     #[test]
+    fn a_save_that_fails_at_the_swap_leaves_the_original_and_no_temp() {
+        // the swap itself fails (here: a folder is where the file would go, as a locked file or a full disk fails it):
+        // what was there is untouched and nothing is left beside it
+        let dir = std::env::temp_dir().join(format!("pdfbrick-swapfail-{}", std::process::id()));
+        let target = dir.join("a.pdf");
+        std::fs::create_dir_all(target.join("inside")).unwrap();
+        std::fs::write(target.join("inside").join("keep.txt"), b"keep").unwrap();
+        assert!(write_atomic(&target, b"%PDF-1.7 new %%EOF").is_err());
+        assert_eq!(std::fs::read(target.join("inside").join("keep.txt")).unwrap(), b"keep");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "no temporary file left");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn a_tab_cannot_save_over_a_newer_save_of_its_file() {
         /* R1 stale save: two readers of one path (two tabs, or a second Open of a file already open after another
            program changed it) each refreshed the path's stamp, so the older tab's Save went through */

@@ -16,6 +16,9 @@ import { safeUnzip } from '../../src/formats/zip';
 import { mergeXlsx, mergePptx } from '../../src/office/package';
 import { readXlsx, writeXlsx, key } from '../../src/office/sheet-io';
 import { pptxToSlides, slidesToPptx } from '../../src/office/pptx-io';
+/** Open, edit, save and reopen this many times in a row (the review asked for 10): a fault that grows with each save
+ *  shows up by the tenth. */
+const ROUNDS = 10;
 
 type Row = { file: string; problems: string[] };
 const rows: Row[] = [];
@@ -26,7 +29,7 @@ const rows: Row[] = [];
     const orig = new Uint8Array(readFileSync(join(DIR, f))), problems: string[] = [], first = readXlsx(orig);
     let cur: Uint8Array = orig;
     const spots: string[] = [];
-    for (let round = 1; round <= 3; round++) {
+    for (let round = 1; round <= ROUNDS; round++) {
       try {
         const book = readXlsx(cur), s = book[0], rows0 = Math.max(0, ...[...s.cells.keys()].map(k => Number(k.split(',')[0]) || 0));
         const k = key(rows0 + 5 + round, 0); s.cells.set(k, `Round${round}edit`); spots.push(k);
@@ -45,14 +48,14 @@ const rows: Row[] = [];
     problems.push(...lostParts(orig, cur, XL_EDITED).map(n => `part changed: ${n}`), ...whole(cur));
     rows.push({ file: f, problems });
     expect(problems).toEqual([]);
-  }, 60_000);
+  }, 240_000);
 
   /* ---- PowerPoint: the first slide's words changed each round; every other slide not written again */
   for (const f of files(/\.pptx$/)) it(f, () => {
     const orig = new Uint8Array(readFileSync(join(DIR, f))), problems: string[] = [];
     const firstNotes = pptxToSlides(orig).slides.map(p => p.notes.map(n => n.text).join(' '));
     let cur: Uint8Array = orig;
-    for (let round = 1; round <= 3; round++) {
+    for (let round = 1; round <= ROUNDS; round++) {
       try {
         const { size, slides } = pptxToSlides(cur), p0 = slides[0], fr = p0?.frames.find(x => /<p\b/.test(x.html));
         if (!p0 || !fr) { problems.push('no words on the first slide to edit'); break; }
@@ -72,12 +75,12 @@ const rows: Row[] = [];
     problems.push(...whole(cur));
     rows.push({ file: f, problems });
     expect(problems).toEqual([]);
-  }, 60_000);
+  }, 240_000);
 
 
 afterAll(() => {
   const bad = rows.filter(r => r.problems.length);
-  process.stderr.write(`\nQualification, Office files (Excel, PowerPoint): ${rows.length} files × 3 rounds; ${rows.length - bad.length} kept everything${bad.length ? `\n${bad.map(r => `  × ${r.file}: ${r.problems.slice(0, 3).join('; ')}`).join('\n')}` : ''}\n`);
+  process.stderr.write(`\nQualification, Office files (Excel, PowerPoint): ${rows.length} files × ${ROUNDS} rounds; ${rows.length - bad.length} kept everything${bad.length ? `\n${bad.map(r => `  × ${r.file}: ${r.problems.slice(0, 3).join('; ')}`).join('\n')}` : ''}\n`);
   if (process.env.QUAL_REPORT) writeFileSync('tests/qualification/report-office.json', `${JSON.stringify({ at: new Date().toISOString(), files: rows.length, rounds: 3, failed: bad }, null, 2)}\n`);
 });
 

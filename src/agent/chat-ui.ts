@@ -123,7 +123,8 @@ async function body(m: Msg): Promise<string> {
     return `<p class="asklbl">${esc(k < n ? en('Step {k} of {n}', { k: String(k), n: String(n) }) : en('{n} steps', { n: String(n) }))}</p>
       <ol class="asksteps">${r0.steps.slice(0, k).map(s => `<li>${esc(s)}</li>`).join('')}</ol>
       ${k < n ? `<div class="chatbtns"><button class="primary press" data-nextstep="${esc(m.id)}">${esc(en('Next'))}</button><button class="secondary press" data-allsteps="${esc(m.id)}">${esc(en('All steps'))}</button></div>` : ''}
-      ${k === n ? `<div class="chatcites">${(await Promise.all(r0.cites.map(chip))).join('')}</div>` : ''}`;
+      <small class="chatmeta">${esc(en('Each step is quoted word for word from the source below.'))}</small>
+      <div class="chatcites">${(await Promise.all(r0.cites.map(chip))).join('')}</div>`;
   }
   if (r0?.kind === 'tips') {
     /* where to change what Ask does: one row each, with the button that goes there */

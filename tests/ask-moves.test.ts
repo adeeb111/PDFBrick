@@ -43,11 +43,23 @@ it('hand-offs, nudges, laughs, "wow" after an answer, and what we were on', asyn
   expect(await say('where were we')).toMatch(/Nothing yet/);
 });
 
-it('a person named is kept, said back, and can be removed', async () => {
-  const r = await respond('my sister is called Meg', { docs: async () => [], attached: [], model: false } as never) as { text: string; undo?: { q: string } };
-  expect(r.text).toMatch(/^Meg, /);
-  expect(r.undo?.q).toMatch(/^fact /);
-  expect(localStorage.getItem('pdfbrick.ask.life') ?? JSON.stringify(localStorage)).toMatch(/My sister is Meg/);
+it('a person named: asked before it is kept (the default); "yes" keeps it, with Undo; "always" and "never" are yours to set', async () => {
+  const src = { docs: async () => [], attached: [], model: false } as never;
+  expect((await respond('my sister is called Meg', src) as { text: string }).text).toBe('Meg, nice. Want me to remember that? (yes or no)');
+  expect(JSON.stringify(localStorage)).not.toMatch(/My sister is Meg/);
+  const yes = await respond('yes', src) as { text: string; undo?: { q: string } };
+  expect(yes.text).toMatch(/Saved/);
+  expect(yes.undo?.q).toMatch(/^fact /);
+  expect(JSON.stringify(localStorage)).toMatch(/My sister is Meg/);
+  await respond('my brother is called Sam', src);
+  expect((await respond('no', src) as { text: string }).text).toMatch(/won't keep it/);
+  expect(JSON.stringify(localStorage)).not.toMatch(/My brother is Sam/);
+  await respond('always remember people', src);
+  expect((await respond('my friend is called Priya', src) as { text: string }).text).toMatch(/^Priya, /);
+  expect(JSON.stringify(localStorage)).toMatch(/My friend is Priya/);
+  await respond('never remember people', src);
+  expect((await respond('my boss is called Tom', src) as { text: string }).text).toBe('Tom, nice.');
+  expect(JSON.stringify(localStorage)).not.toMatch(/My boss is Tom/);
 });
 
 it('never about files, numbers or tools', () => {

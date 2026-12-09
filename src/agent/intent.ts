@@ -51,6 +51,6 @@ export function intentOf(text: string, near = 0.72): { act: Act; score: number }
 
 /** "thanks! now what's the total?": the thanks, and the question after it to answer. */
 export function thanksFirst(text: string): { rest: string } | null {
-  const m = /^\s*(?:thanks?(?: you)?(?: so much| a lot)?|thx|ty|cheers|appreciate it|great|perfect|nice|awesome|cool)\s*[,.!;:-]+\s*(?:now|and|also|next|then|ok|so)?\s*[,]?\s*(.{4,})$/i.exec(text);
+  const m = /^\s*(?:thanks?(?: you)?(?: so much| a lot)?|thx|ty|cheers|appreciate it|great|perfect|nice|awesome|cool)(?:\s+for\s+(?:that|this|it|the help|everything|your help))?\s*[,.!;:–—-]+\s*(?:now|and|also|next|then|ok|so)?\s*[,]?\s*(.{4,})$/i.exec(text);
   return m ? { rest: m[1] } : null;
 }

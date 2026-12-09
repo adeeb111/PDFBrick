@@ -10,7 +10,8 @@ import { sayDate } from './talk';
 import { usualList, forgetUsual } from './usual';
 import { describe, resetStyle } from './style';
 import { know, forgetKnow } from './knowledge';
-import { forgetThread } from './thread';
+import { forgetThread, keepThread, threadKept } from './thread';
+import { keepPeople, setKeepPeople } from './moves';
 import { noticed, forgetNote, mutedRules, mute, ratings, resetRule, RULE_LABEL, type Rule } from './notice';
 
 const NAME: Record<Part, () => string> = { used: () => en('Answers you opened'), glossary: () => en('Your words'), pins: () => en('Pinned answers'), flows: () => en('Flows it learned'), lessons: () => en('Words it learned'), thread: () => en('Chat'), life: () => en('What you told me') };
@@ -37,7 +38,8 @@ export function openMemory(changed: () => void) {
         <ul class="memlist">${(() => { const k = know(); return k ? `<li><span>${esc(en('{f} facts from sheets and text · {d} word meanings · {n} names · {q} lines from {b} books', { f: k.facts.length.toLocaleString('en-US'), d: Object.keys(k.defs).length.toLocaleString('en-US'), n: Object.keys(k.names).length.toLocaleString('en-US'), q: k.quotes.length.toLocaleString('en-US'), b: String(k.books.length) }))}<br><small>${esc(en('Ask "who is…", "what does … mean", "tell me about…", "what do my books say about…".'))}</small></span><button class="secondary press" data-forgetknow>${esc(en('Forget'))}</button></li>` : `<li class="hint">${esc(en('Learned while the app is open, every 4 hours, gently.'))}</li>`; })()}</ul></section>
       <section><div class="memhead"><b>${esc(en('How we talk'))}</b></div>
         <ul class="memlist"><li><span>${esc(describe() ?? en('Not shaped yet. Say "keep it short", "be more casual", "say bills, not invoices" or "don\'t say that again".'))}</span>${describe() ? `<button class="secondary press" data-resetstyle>${esc(en('Reset'))}</button>` : ''}</li>
-        <li><span>${esc(en('What we talked about: kept 30 days, so Ask can follow up once ("Did your car get sorted?").'))}</span><button class="secondary press" data-forgetthread>${esc(en('Forget'))}</button></li></ul></section>
+        <li><span>${esc(threadKept() ? en('What we talked about: kept 30 days, numbers and emails masked, so Ask can follow up once.') : en('What we talked about: not kept.'))}</span>${threadKept() ? `<button class="secondary press" data-forgetthread>${esc(en('Forget'))}</button><button class="secondary press" data-keepthread="off">${esc(en('Stop keeping'))}</button>` : `<button class="secondary press" data-keepthread="on">${esc(en('Keep'))}</button>`}</li>
+        <li><span>${esc(en('People you mention: {how}', { how: keepPeople() === 'always' ? en('remembered') : keepPeople() === 'never' ? en('never remembered') : en('asked first') }))}</span><button class="secondary press" data-keeppeople>${esc(en('Change'))}</button></li></ul></section>
       <section><div class="memhead"><b>${esc(en('Noticed'))}</b></div>
         <ul class="memlist">${noticed().slice().reverse().map(n => `<li><span>${esc(n.text)}<br><small>${esc(n.files.map(f => f.name).join(', '))}</small></span><button class="iconbtn press" data-unnote="${esc(n.id)}" aria-label="${esc(en('Forget'))}">✕</button></li>`).join('') || `<li class="hint">${esc(en('What Ask notices in your files by itself shows here: at most one note every 4 hours.'))}</li>`}
         ${ratings().map(x => `<li><span>${esc(en(RULE_LABEL[x.rule]))}: ${esc(enN(x.good, '{n} useful', '{n} useful'))} · ${esc(enN(x.dull, '{n} not useful', '{n} not useful'))}</span><button class="secondary press" data-resetrule="${x.rule}">${esc(en('Reset'))}</button></li>`).join('')}
@@ -81,6 +83,8 @@ export function openMemory(changed: () => void) {
     else if (ds.resetstyle !== undefined) resetStyle();
     else if (ds.forgetknow !== undefined) forgetKnow();
     else if (ds.forgetthread !== undefined) forgetThread();
+    else if (ds.keepthread) keepThread(ds.keepthread === 'on');
+    else if (ds.keeppeople !== undefined) setKeepPeople(({ ask: 'always', always: 'never', never: 'ask' } as const)[keepPeople()]);
     else if (ds.unmute) mute(ds.unmute as Rule, false);
     else if (ds.resetrule) resetRule(ds.resetrule as Rule);
     else if (ds.unsay) unsay(ds.unsay);

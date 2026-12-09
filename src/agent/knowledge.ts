@@ -37,15 +37,34 @@ function sheetFacts(d: Doc): Fact3[] {
     (g.get(row) ?? g.set(row, new Map()).get(row)!).set(col, u.text.trim());
   }
   const out: Fact3[] = [];
-  for (const [sheet, g] of grids) out.push(...gridFacts(d, sheet, [...g.entries()].sort((a, b) => a[0] - b[0]).map(([r, cells]) => ({ r, cells }))));
+  for (const [sheet, g] of grids) {
+    /* (a blank row starts another table, with a heading row of its own) */
+    const rows = [...g.entries()].sort((a, b) => a[0] - b[0]).map(([r, cells]) => ({ r, cells }));
+    let start = 0;
+    for (let i = 1; i <= rows.length; i++) if (i === rows.length || rows[i].r - rows[i - 1].r > 1) { out.push(...gridFacts(d, sheet, rows.slice(start, i))); start = i; }
+  }
   return out;
 }
 function csvFacts(d: Doc): Fact3[] {
   if (!/\.(csv|tsv)$/i.test(d.name)) return [];
   const lines = d.units.map(u => ({ where: u.where, text: u.text })).slice(0, 5001);
   const sep = [',', ';', '\t', '|'].map(c => ({ c, n: lines.slice(0, 5).filter(l => l.text.split(c).length >= 2).length })).sort((a, b) => b.n - a.n)[0].c;
-  const rows = lines.map((l, i) => ({ r: i + 1, cells: new Map(l.text.split(sep).map((x, j) => [j + 1, x.trim().replace(/^"|"$/g, '')] as [number, string])) }));
+  const rows = lines.map((l, i) => ({ r: i + 1, cells: new Map(csvCells(l.text, sep).map((x, j) => [j + 1, x.trim()] as [number, string])) }));
   return gridFacts(d, 'Rows', rows, (r: number) => lines[r - 1]?.where ?? `Line ${r}`);
+}
+/** One CSV line's cells: a quoted cell keeps its separators and line's quotes ("Acme, Inc." is one cell; "" is "). */
+export function csvCells(line: string, sep: string): string[] {
+  const out: string[] = [];
+  let cell = '', quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (quoted) { if (c === '"' && line[i + 1] === '"') { cell += '"'; i++; } else if (c === '"') quoted = false; else cell += c; }
+    else if (c === '"' && !cell.trim()) quoted = true;
+    else if (c === sep) { out.push(cell); cell = ''; }
+    else cell += c;
+  }
+  out.push(cell);
+  return out;
 }
 function gridFacts(d: Doc, sheet: string, rows: { r: number; cells: Map<number, string> }[], whereOf?: (r: number) => string): Fact3[] {
   const isText = (v: string) => /\p{L}/u.test(v) && !/^[\d\s.,$€£%:/-]+$/.test(v);

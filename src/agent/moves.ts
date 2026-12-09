@@ -35,11 +35,20 @@ const INSULT = /\b(?:you'?re|you are|ur)\s+(?:so\s+)?(?:useless|stupid|dumb|no h
 const VENT = /\b(?:(?:do ?n'?t|do not) (?:want|need) (?:any )?(?:advice|solutions|you to fix (?:it|anything))|just (?:want|need) to (?:vent|rant|talk)|let me (?:vent|rant)|just listen|need to get (?:this|it) off my chest)\b/i;
 const LOSS = /\b(passed away|died|has died|lost my (?:mum|mom|mother|dad|father|wife|husband|partner|son|daughter|brother|sister|grand\w+|friend|best friend|dog|cat|baby)|funeral|put (?:him|her|my \w+) down)\b/i;
 const GOOD = /^\s*(?:guess what|good news|great news|finally)?[\s,!.]*(?:i|we)\s+(?:just\s+|finally\s+|actually\s+)?(?:got (?:the job|the offer|promoted|engaged|married|accepted|in|a raise|my (?:licen[cs]e|visa|results|degree|citizenship))|passed|won|landed|graduated|bought (?:a|our|my) (?:house|home|car|flat|place)|finished|got a new job|had (?:a|the) baby|are having a baby|got approved|closed the deal)\b/i;
-const SETBACK = /^\s*(?:ugh|well|so)?[\s,]*(?:i|we)\s+(?:just\s+)?(?:lost (?:my|our) (?:job|wallet|phone|keys|bag)|got (?:fired|laid off|sacked|rejected|turned down|dumped|robbed|scammed)|was (?:laid off|fired|rejected|robbed|scammed)|failed (?:my|the)|didn'?t get (?:the|it|in)|crashed (?:my|the|our) car|missed (?:my|the|our) (?:flight|train|bus))|\b(?:my|our)\s+(?:car|phone|laptop|flight|wallet|bike|bag)\s+(?:broke(?: down)?|got stolen|was stolen|died|got cancell?ed|was cancell?ed|crashed)\b/i;
+const SETBACK = /^\s*(?:ugh|well|so)?[\s,]*(?:i|we)\s+(?:just\s+)?(?:lost (?:my|our) (?:job|wallet|phone|keys|bag)|got (?:fired|laid off|sacked|rejected|turned down|dumped|robbed|scammed)|was (?:laid off|fired|rejected|robbed|scammed)|failed (?:my|the)|didn'?t get (?:the|it|in)|crashed (?:my|the|our) car|missed (?:my|the|our) (?:flight|train|bus))|\b(?:my|our)\s+(?:car|phone|laptop|computer|pc|flight|wallet|bike|bag|fridge|washer|heater|furnace|internet|wifi|tv|printer)\s+(?:also\s+|just\s+|finally\s+)?(?:broke(?: down)?|got stolen|was stolen|died|got cancell?ed|was cancell?ed|crashed|stopped working|won'?t (?:start|turn on|work)|isn'?t working|is broken|is dead|quit on me)\b/i;
 const PLAN = /^\s*(?:so\s+)?(?:i'?m|i am|we'?re|we are|i'?ll be|we'?ll be)\s+(?:going|flying|moving|heading|travelling|traveling|driving|off)\s+(?:to|back to|home|abroad)\b.{0,60}$|^\s*(?:i'?m|i am|we'?re|we are)\s+starting\s+(?:a new|my new|at)\b.{0,50}$/i;
 const RECEIVING = /\bmy\s+(boss|manager|landlord|neighbou?r|teacher|client|customer|colleague|co-?worker|ex|roommate|flatmate)\s+(?:keeps?|always|never|won'?t|wouldn'?t|refuses?|ignored|ignores|yelled|shouted|blamed)\b/i;
 const PEOPLE = /\bmy\s+(sister|brother|wife|husband|son|daughter|mum|mom|mother|dad|father|partner|boss|manager|friend|best friend|dog|cat|grandma|grandpa|uncle|aunt|cousin)(?:'s name is| is called| is named|'s called| named| called)\s+([A-Z][\p{L}'-]+(?:\s+[A-Z][\p{L}'-]+)?)/u;
 const RECALL = /^\s*(?:what (?:were|are|was) we (?:talking about|on|doing)|where were we|what did (?:i|we) (?:just )?ask)\s*\??\s*$/i;
+
+/* remembering a person you named ("my sister is called Meg"): "ask" first (the default), "always" or "never" */
+const PEOPLE_KEY = 'pdfbrick.ask.keeppeople', PENDING = 'pdfbrick.ask.keeppending';
+export const keepPeople = (): 'ask' | 'always' | 'never' => { try { const v = localStorage.getItem(PEOPLE_KEY); return v === 'always' || v === 'never' ? v : 'ask'; } catch { return 'ask'; } };
+export const setKeepPeople = (v: 'ask' | 'always' | 'never') => { try { localStorage.setItem(PEOPLE_KEY, v); } catch { /* this session only */ } };
+export const askToKeep = (text: string) => { try { sessionStorage.setItem(PENDING, JSON.stringify({ text, at: Date.now() })); } catch { /* not asked */ } };
+/** What Ask asked to remember in the last 5 minutes, waiting for yes or no. */
+export const pendingKeep = (): string | null => { try { const p = JSON.parse(sessionStorage.getItem(PENDING) || 'null') as { text: string; at: number } | null; return p && Date.now() - p.at < 5 * 60_000 ? p.text : null; } catch { return null; } };
+export const clearKeep = () => { try { sessionStorage.removeItem(PENDING); } catch { /* nothing waiting */ } };
 
 const KEY = 'pdfbrick.ask.listen';
 /** "Just let me vent": the next few messages are listened to, not fixed (4 messages, or 20 minutes). */
