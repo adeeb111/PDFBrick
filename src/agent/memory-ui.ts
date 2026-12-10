@@ -2,6 +2,7 @@
 // shown in full and removable, each part clearable. Nothing here leaves this computer.
 import { esc } from '../app/dom';
 import { en, enN } from './en';
+import { taughtAnswers, forgetAnswer } from './taught';
 import { usage, clearPart, glossary, unteach, teach, pins, unpin, RAM_BUDGET, learningOn, setLearning, used, unuse, type Part } from './memory';
 import { memory, lessons, forget, unlearn } from './agent';
 import { labelOf } from './understand';
@@ -14,7 +15,7 @@ import { forgetThread, keepThread, threadKept } from './thread';
 import { keepPeople, setKeepPeople } from './moves';
 import { noticed, forgetNote, mutedRules, mute, ratings, resetRule, RULE_LABEL, type Rule } from './notice';
 
-const NAME: Record<Part, () => string> = { used: () => en('Answers you opened'), glossary: () => en('Your words'), pins: () => en('Pinned answers'), flows: () => en('Flows it learned'), lessons: () => en('Words it learned'), thread: () => en('Chat'), life: () => en('What you told me') };
+const NAME: Record<Part, () => string> = { used: () => en('Answers you opened'), glossary: () => en('Your words'), pins: () => en('Pinned answers'), flows: () => en('Flows it learned'), lessons: () => en('Words it learned'), thread: () => en('Chat'), life: () => en('What you told me'), answers: () => en('Answers you taught') };
 const kb = (n: number) => n < 1024 * 1024 ? `${n ? Math.max(1, Math.round(n / 1024)) : 0} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`;
 const bar = (used: number, budget: number) => { const p = Math.min(100, Math.round((used / budget) * 100)); return `<span class="membar" role="img" aria-label="${esc(en('{p}% of its budget', { p }))}"><i style="width:${p}%"></i></span><small>${esc(kb(used))} / ${esc(kb(budget))}</small>`; };
 
@@ -47,6 +48,8 @@ export function openMemory(changed: () => void) {
       <section>${head('glossary')}
         <ul class="memlist">${glossary().map(g => `<li><span><b>${esc(g.term)}</b> → ${esc(g.means)}</span><button class="iconbtn press" data-unteach="${esc(g.term)}" aria-label="${esc(en('Remove'))}">✕</button></li>`).join('') || `<li class="hint">${esc(en('Say "PO means purchase order" in the chat, or add one here.'))}</li>`}</ul>
         <form class="memadd"><input data-term placeholder="${esc(en('Word'))}" aria-label="${esc(en('Word'))}"><input data-means placeholder="${esc(en('Means'))}" aria-label="${esc(en('Means'))}"><button class="secondary press">${esc(en('Add'))}</button></form></section>
+      <section>${head('answers')}
+        <ul class="memlist">${taughtAnswers().map(x => `<li><span><b>${esc(x.q)}</b> → ${esc(x.a)}</span><button class="iconbtn press" data-unanswer="${esc(x.q)}" aria-label="${esc(en('Remove'))}">✕</button></li>`).join('') || `<li class="hint">${esc(en('Say "when I ask that, say …" in the chat. Ask uses it only for that question, and only after its own answers about PDFBrick.'))}</li>`}</ul></section>
       <section>${head('life')}
         <ul class="memlist">${told(sayDate).map(x => `<li><span>${esc(x.label)}</span><button class="iconbtn press" data-unsay="${esc(x.q)}" aria-label="${esc(en('Remove'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></li>`).join('') || `<li class="hint">${esc(en('Nothing yet. Tell Ask your name, a date to remember, or the words to use.'))}</li>`}</ul></section>
       <section><div class="memhead"><b>${esc(en('Your usual choices'))}</b><span class="grow"></span><button class="secondary press" data-forgetusual ${usualList().length ? '' : 'disabled'}>${esc(en('Clear'))}</button></div>
@@ -78,6 +81,7 @@ export function openMemory(changed: () => void) {
     const ds = b.dataset;
     if (ds.clearpart) { clearPart(ds.clearpart as Part); if (ds.clearpart === 'thread') changed(); }
     else if (ds.unteach) unteach(ds.unteach);
+    else if (ds.unanswer) forgetAnswer(ds.unanswer);
     else if (ds.unpin) unpin(Number(ds.unpin));
     else if (ds.unnote) forgetNote(ds.unnote);
     else if (ds.resetstyle !== undefined) resetStyle();

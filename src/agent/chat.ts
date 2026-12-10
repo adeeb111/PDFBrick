@@ -144,6 +144,12 @@ export function followUp(prev: string, text: string): string | null {
  *  what you tell it ("call me Adeeb", "on Oct 22 wish me…", "when a file is done say…"), small talk and feelings, what
  *  it learned from your files. Then the answer, with a greeting back or a kind word before it when the message had one. */
 export async function respond(text: string, src: Sources): Promise<Reply> {
+  const r = await respondTo(text, src);
+  /* the same question again with nothing found: said once how to teach it, instead of the same "not found" */
+  if (r.kind === 'none' && src.whole !== false && r.text !== NO_INDEX) { const Tg = await import('./taught'); if (Tg.againUnanswered(text)) return { ...r, text: `${r.text} ${Tg.TEACH_HINT}` }; }
+  return r;
+}
+async function respondTo(text: string, src: Sources): Promise<Reply> {
   const [T, V, H] = await Promise.all([import('./talk'), import('./voice'), import('./habits')]);
   const note = (x: string) => { src.why?.push(x); };
   /* how people type, read as what they mean: "thnaks", "chek", "pls", "B-G-P" (plain.ts); numbers, names, file names
@@ -166,6 +172,23 @@ export async function respond(text: string, src: Sources): Promise<Reply> {
   /* ("I'm leaving my job, find my contract" is a question for the files) */
   const out = T.techy(t) ? null : T.walkout(raw) ?? T.walkout(t);
   if (out) { note('Read as a big decision about family, a partner or a job: not weighed in on, and nothing kept.'); return { kind: 'say', text: out }; }
+  /* "what's it doing", "what is this": about the app itself, said from its own description before any search */
+  const Tg = await import('./taught');
+  if (Tg.selfQuestion(text, src.attached.length) || Tg.selfQuestion(t, src.attached.length)) { note('Read as a question about the app itself: answered from its own description.'); return { kind: 'say', text: Tg.SELF }; }
+  /* "when I ask that, say …": an answer you taught, kept as yours (Memory ▸ Answers you taught); numbers, emails and
+     passwords are not kept in one */
+  const ta = Tg.answerTeaching(text, src.prev);
+  if (ta) {
+    if ('which' in ta) return { kind: 'say', text: Tg.TAUGHT_WHICH };
+    const { masked } = await import('./thread');
+    if (masked(ta.a) !== ta.a) return { kind: 'say', text: Tg.TAUGHT_SECRET };
+    if (!Tg.keepAnswer(ta.q, ta.a)) return { kind: 'say', text: Tg.TAUGHT_FULL };
+    note(`You taught an answer for "${ta.q}". Kept in Memory as yours, apart from what your files say.`);
+    return { kind: 'say', text: `Got it. When you ask "${ta.q}", I'll answer: ${Tg.namesApp(ta.a) ? Tg.SELF : ta.a}` };
+  }
+  /* an answer you taught, for that question or one worded nearly the same (after the app's own answers and the safety
+     checks above, so it never stands in for them) */
+  { const k = Tg.taughtFor(text); if (k) { note(`Your own answer, taught ${new Date(k.at).toLocaleDateString('en-CA')}: not from your files.`); return { kind: 'say', text: Tg.namesApp(k.a) ? Tg.SELF : k.a }; } }
   /* your language: "speak English", "speak Bangla", or a message written in another script */
   const L = await import('./lang');
   let langLead: string | undefined, langDir: string | undefined;
