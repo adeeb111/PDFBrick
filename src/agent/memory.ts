@@ -7,14 +7,14 @@
 export interface Glossed { term: string; means: string }
 export interface Pin { q: string; text: string; cites: { path: string; name: string; where: string; page?: number }[]; at: number }
 
-export const KEYS = { used: 'pdfbrick.agent.used', thread: 'pdfbrick.agent.chat', flows: 'pdfbrick.agent.memory', lessons: 'pdfbrick.agent.lessons', glossary: 'pdfbrick.agent.glossary', pins: 'pdfbrick.agent.pins', life: 'pdfbrick.agent.life' } as const;
+export const KEYS = { used: 'pdfbrick.agent.used', thread: 'pdfbrick.agent.chat', flows: 'pdfbrick.agent.memory', lessons: 'pdfbrick.agent.lessons', glossary: 'pdfbrick.agent.glossary', pins: 'pdfbrick.agent.pins', life: 'pdfbrick.agent.life', answers: 'pdfbrick.agent.answers' } as const;
 export type Part = keyof typeof KEYS;
 /** Bytes each part may use (as stored: UTF-16 text, two bytes a character). */
-export const BUDGET: Record<Part, number> = { used: 64 * 1024, thread: 256 * 1024, flows: 128 * 1024, lessons: 32 * 1024, glossary: 64 * 1024, pins: 128 * 1024, life: 16 * 1024 };
+export const BUDGET: Record<Part, number> = { used: 64 * 1024, thread: 256 * 1024, flows: 128 * 1024, lessons: 32 * 1024, glossary: 64 * 1024, pins: 128 * 1024, life: 16 * 1024, answers: 32 * 1024 };
 /** Working memory while the app is open (the pieces of text searched, and their meaning numbers). */
 export const RAM_BUDGET = { pieces: 64 * 1024 * 1024, meaning: 48 * 1024 * 1024 };
 
-const read = <T>(p: Part): T[] => { try { const v = JSON.parse(localStorage.getItem(KEYS[p]) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
+export const read = <T>(p: Part): T[] => { try { const v = JSON.parse(localStorage.getItem(KEYS[p]) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
 const size = (s: string) => s.length * 2;
 
 /** How a part is brought back under its budget: which entries go first. */
