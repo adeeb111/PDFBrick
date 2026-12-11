@@ -3,6 +3,7 @@
 import { PDFDocument, PDFName, PDFArray, PDFDict, PDFHexString, PDFPage, degrees } from 'pdf-lib';
 import { OperationError } from './controller';
 import { collectGarbage } from './gc';
+import { dropPageScripts } from './page-scripts';
 import { extractFrom, copyInfo, copyOpening, type SplitStep } from './ops';
 import { readyToPlace, embedShown, drawShown, placeLinks, placeFields, type Shown } from './place';
 import { readOutline, moveOutline, writeOutline, readLabels, writeLabels, fixLinks, carryAlong, carryFiles, carryLayers, carryForm } from './carry';
@@ -265,8 +266,10 @@ export async function collate(fronts: Uint8Array, backs: Uint8Array, reverseBack
   const [f, b] = await Promise.all([PDFDocument.load(fronts, { updateMetadata: false }), PDFDocument.load(backs, { updateMetadata: false })]);
   // each scan's layers are listed as its pages come, so each keeps its own hidden ones
   const fp = await out.copyPages(f, f.getPageIndices());
+  dropPageScripts(fp);
   carryLayers(f, out);
   const bp = await out.copyPages(b, b.getPageIndices());
+  dropPageScripts(bp);
   carryLayers(b, out);
   // a link to another page of the same scan opens that page here, not a stray copy of it
   fixLinks(f, out, f.getPageIndices(), fp, s => fp[s]?.ref);
@@ -291,6 +294,7 @@ export async function divide(bytes: Uint8Array, cols: number, rows: number): Pro
   const src = await PDFDocument.load(bytes, { updateMetadata: false }), out = await PDFDocument.create();
   // all pages are copied in one go, so fonts and pictures they share are copied once, not once per page
   const all = await out.copyPages(src, src.getPageIndices());
+  dropPageScripts(all);
   // a link to another page opens that page's first piece, not a stray copy of the page
   fixLinks(src, out, src.getPageIndices(), all, s => all[s]?.ref);
   const from: number[] = [];
