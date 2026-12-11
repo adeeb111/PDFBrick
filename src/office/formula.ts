@@ -276,6 +276,8 @@ export function literal(raw: string): Val {
   if (/^(true|false)$/i.test(t)) return /^true$/i.test(t);
   // an error value as Excel writes it (a cell kept from an .xlsx: #DIV/0!) is that error, so formulas pass it on
   const err = Object.values(ERR).find(e => e.code === t.toUpperCase()); if (err) return err;
+  // an accounting negative with its minus after it (1,234.50- or $5-), as Excel takes it typed
+  { const tm = /^([$€£¥]?)\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)\s*-$/.exec(t); if (tm) return -Number(tm[2].replace(/,/g, '')); }
   // money and accounting negatives: $1,234.50, -$5, €3.20, (100)
   { const par = /^\((.+)\)$/.exec(t), inner = par ? par[1].trim() : t, m = MONEY.exec(inner);
     const body = m ? `${m[1] || m[3]}${m[4].trim()}` : inner;
@@ -1564,9 +1566,9 @@ export function typedHere(raw: string, loc = locale()): string {
   if (clock && Number(clock[1]) < 24 && Number(clock[2]) < 60) return `${clock[1]}:${clock[2]}`;
   if (decimalOf(loc) !== ',') return raw;
   /* (one point and three digits, 1.234, may be either: it is left as it is) */
-  const m = /^(-?\s?[$€£¥]?\s?)(\d{1,3}(?:[ \u00A0\u202F]\d{3})+|\d{1,3}(?:\.\d{3})+|\d+)(,\d+)?(\s?[%€$£¥]?)$/.exec(v);
+  const m = /^(-?\s?[$€£¥]?\s?)(\d{1,3}(?:[ \u00A0\u202F]\d{3})+|\d{1,3}(?:\.\d{3})+|\d+)(,\d+)?(\s?[%€$£¥]?)(-?)$/.exec(v);
   if (!m || (!m[3] && !/[ \u00A0\u202F]|\..*\./.test(m[2]))) return raw;
-  return `${m[1]}${m[2].replace(/\D/g, '')}${(m[3] ?? '').replace(',', '.')}${m[4].trim() === '%' ? '%' : m[4]}`;
+  return `${m[1]}${m[2].replace(/\D/g, '')}${(m[3] ?? '').replace(',', '.')}${m[4].trim() === '%' ? '%' : m[4]}${m[5]}`;
 }
 
 /** A formula's parts in the order they are worked out, innermost first, ending with the whole formula: each
@@ -2238,4 +2240,45 @@ export const fromFileFormula = (f: string) => f
 
 /** A cell as a chart takes it: the number itself, however the cell shows it; dates and words as shown. */
 export const chartText = (v: Val, f?: NumFmt) => (typeof v === 'number' && f !== 'date' && f !== 'time' ? String(v) : show(v, f));
-export const chartNum = (v: string) => (v.trim() !== '' && !isNaN(Number(v.replace(/[,$€£%\s]/g, ''))) ? Number(v.replace(/[,$€£%\s]/g, '')) / (/%\s*$/.test(v) ? 100 : 1) : null);
+/* currency codes a value may carry before or after it ("CAD 5", "1 200 EUR"): add any that is missing here */
+export const CURRENCY_CODES = ['USD', 'CAD', 'AUD', 'NZD', 'EUR', 'GBP', 'CHF', 'JPY', 'CNY', 'RMB', 'HKD', 'SGD', 'INR', 'BDT', 'PKR', 'LKR', 'NPR', 'SEK', 'NOK', 'DKK', 'PLN', 'CZK', 'HUF', 'RON', 'TRY', 'RUB', 'UAH', 'ZAR', 'NGN', 'KES', 'EGP', 'MAD', 'AED', 'SAR', 'QAR', 'ILS', 'KRW', 'TWD', 'THB', 'MYR', 'IDR', 'PHP', 'VND', 'MXN', 'BRL', 'ARS', 'CLP', 'COP', 'PEN'];
+const CUR_HEAD = new RegExp(`^(?:(?:${CURRENCY_CODES.join('|')})\\s*|[A-Z]{0,2}\\p{Sc}\\s*)`, 'u');
+const CUR_TAIL = new RegExp(`(?:\\s*\\p{Sc}|\\s+(?:${CURRENCY_CODES.join('|')}))$`, 'u');
+/** A number however a cell or a shown value writes it: "1,234.5", "1.234,5", "1 234,5 €", "1'234", "(5)", "5-" (an
+ *  accounting negative), "12%"; null when it is not one. A lone comma before three digits groups thousands ("1,234"),
+ *  before any other count it is a decimal comma ("1,5"); `comma`: the values are written with a decimal comma, so a
+ *  lone comma is always the decimal one and dots group thousands ("1.234" is a thousand and more). */
+export function numberIn(v: string, comma = false): number | null {
+  let s = v.trim();
+  if (!s || s.length > 64) return null;
+  if (/^[-+]?(\d+\.?\d*|\.\d+)e[-+]?\d+$/i.test(s)) { const n = Number(s); return Number.isFinite(n) ? n : null; }
+  let neg = false, signs = 0;
+  const par = /^\((.*)\)$/.exec(s); if (par) s = par[1].trim();
+  const pct = /%$/.test(s); if (pct) s = s.slice(0, -1).trim();
+  const sign = () => { const m = /^[-\u2212+]\s*/.exec(s); if (m) { signs++; if (m[0][0] !== '+') neg = !neg; s = s.slice(m[0].length); } };
+  sign();
+  s = s.replace(CUR_HEAD, '').replace(CUR_TAIL, '');
+  sign();
+  if (/[-\u2212]$/.test(s)) { signs++; neg = !neg; s = s.slice(0, -1).trim(); }
+  if (signs > 1) return null;
+  if (par) neg = true;
+  s = s.replace(/(\d)[\s\u00a0\u202f'\u2019](?=\d)/g, '$1');
+  if (!/^(\d[\d.,]*\d|\d|[.,]\d+)$/.test(s) || /[.,]{2}/.test(s)) return null;
+  const dots = (s.match(/\./g) ?? []).length, commas = (s.match(/,/g) ?? []).length;
+  /* thousands in threes (1,234,567), or the South Asian way (12,34,567) */
+  const grouped = (int: string, sep: string) => !int.includes(sep) || new RegExp(`^\\d{1,3}(\\${sep}\\d{3})+$`).test(int) || (sep === ',' && /^\d{1,2}(,\d{2})+,\d{3}$/.test(int));
+  let body = s;
+  if (dots && commas) {
+    const dec = s.lastIndexOf('.') > s.lastIndexOf(',') ? '.' : ',', group = dec === '.' ? ',' : '.';
+    const [int, frac, more] = s.split(dec);
+    if (more !== undefined || !grouped(int, group)) return null;
+    body = `${int.split(group).join('')}.${frac}`;
+  } else if (commas === 1) body = comma || !/,\d{3}$/.test(s) || /^0,/.test(s) ? s.replace(',', '.') : s.replace(',', '');
+  else if (commas > 1) { if (!grouped(s, ',')) return null; body = s.replace(/,/g, ''); }
+  else if (dots > 1 || (comma && /^\d{1,3}(\.\d{3})+$/.test(s))) { if (!grouped(s, '.')) return null; body = s.replace(/\./g, ''); }
+  if (!/^(\d+\.?\d*|\.\d+)$/.test(body)) return null;
+  const n = Number(body) / (pct ? 100 : 1);
+  return Number.isFinite(n) ? (neg ? -n : n) : null;
+}
+/** A cell's text as a chart's number (see numberIn), with the comma read as the usual grouping one. */
+export const chartNum = (v: string) => numberIn(v);
