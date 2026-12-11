@@ -72,6 +72,17 @@ export async function listModels(p: Prefs = state.prefs): Promise<string[]> {
   return [...new Set(ids)].filter(i => i && !/dall-e|whisper|tts|embedding|moderation|audio|realtime|transcribe|image|davinci|babbage/i.test(i)).sort();
 }
 
+/* a provider's own words for a question longer than the model can hold (OpenAI, Anthropic, Gemini, Ollama, LM Studio,
+   llama.cpp): models do not say how much they hold, so this is read from the error, not checked before (H1-32) */
+const TOO_LONG = /context[_ ]length|context (?:window|size)|maximum context|prompt is too long|too many tokens|exceeds? the (?:maximum|available) (?:number of tokens|context)|input token count/i;
+/** A provider's error, said plainly when the question was too long for the model; any other error as it was. */
+export function tooSmall(e: unknown): unknown {
+  const said = e instanceof Error ? e.message : String(e);
+  if (!TOO_LONG.test(said)) return e;
+  const plain = t('This model is too small for this question. Choose a larger model, or ask about less text.');
+  return e instanceof Error ? new Error(plain) : plain;
+}
+
 /** One instruction and one text in, the model's answer out; null when the person chose not to send it. `cut` is called
  *  when the model stopped at its length limit, so the answer is not whole. */
 /** `schema`: the shape the answer must have (JSON schema); a local or OpenAI-compatible model is held to it. */
@@ -79,7 +90,7 @@ export async function complete(system: string, user: string, p: Prefs = state.pr
   const tg = target(p);
   if (!tg) throw new AiOff(t('Intelligence is off.'));
   if (!tg.model) throw new Error(t('Choose a model in Settings ▸ Intelligence first.'));
-  const text = await ask<string | null>('ai_ask', { provider: tg.provider, address: tg.address, model: tg.model, system, text: user, schema: schema ?? null });
+  const text = await ask<string | null>('ai_ask', { provider: tg.provider, address: tg.address, model: tg.model, system, text: user, schema: schema ?? null }).catch(e => { throw tooSmall(e); });
   if (text === null) return null;
   let r: { stop_reason?: string; content?: { type: string; text?: string }[]; candidates?: { finishReason?: string; content?: { parts?: { text?: string }[] } }[]; promptFeedback?: { blockReason?: string }; choices?: { finish_reason?: string; message?: { content?: unknown } }[] };
   try { r = JSON.parse(text); } catch { throw new Error(t('The model sent back something PDFBrick could not read.')); }
