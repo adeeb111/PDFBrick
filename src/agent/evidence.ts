@@ -191,7 +191,16 @@ export function judge(o: { from: 'model' | 'files'; text: string; sources: strin
 const ASKS = /^(?:what|which|who|whom|whose|why|how|is|are|was|were|does|do|did|can|could|will|would|should|has|have|had|tell me|show me|give me|list|find)\b|^(?:when|where)\s+(?:is|are|was|were|does|do|did|will|would|can|could|should|has|have|had)\b/i;
 /** The most parts a question is split into; past that it is answered as one (each part is a search, and with a model a
  *  call of its own). */
-export const MOST_PARTS = 4;
+export const MOST_PARTS = 8;
+/* "what is the rent and the due date": the second thing asked takes the first one's lead ("what is the due date?"),
+   unless the question puts the two together ("the difference between the rent and the deposit": T64-10) */
+const LEAD = /^((?:what|when|where|who|which|how much|how many)\s+(?:is|are|was|were|will be)\s+)(.+?)\s+and\s+((?:the|my|our|its|your)\s+[^,;]+?)([?.!]?)$/i;
+const TOGETHER = /\b(between|both|difference|differ|compare[ds]?|comparison|versus|vs|together|combined|altogether|total|sum|ratio|same|more|less|than|each)\b/i;
+function leadCarried(part: string): string[] {
+  const m = LEAD.exec(part.trim());
+  if (!m || TOGETHER.test(part) || /\band\b/i.test(m[2]) || /\band\b/i.test(m[3])) return [part];
+  return [m[1] + m[2], m[1] + m[3] + m[4]];
+}
 /** Parts of a question that asks more than one thing ("what is the rent and when does the lease end?", "…; when…",
  *  "…, when…", "…! When…", "… and tell me…"). */
 export function parts(q: string): string[] {
@@ -206,6 +215,6 @@ export function parts(q: string): string[] {
     from = m.index! + m[0].length;
   }
   bits.push(s.slice(from).trim());
-  const kept = bits.map(x => x.trim().replace(/^(and|also|plus)\s+/i, '')).filter(x => x.length > 3);
+  const kept = bits.map(x => x.trim().replace(/^(and|also|plus)\s+/i, '')).flatMap(leadCarried).filter(x => x.length > 3);
   return kept.length >= 2 && kept.length <= MOST_PARTS ? kept.map(b => (/[?.!]$/.test(b) ? b : `${b}?`)) : [s];
 }

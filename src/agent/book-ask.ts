@@ -36,19 +36,20 @@ export function booksInOrder(open: AskBook | null, named: { book: AskBook; whole
 
 type Kind = 'number' | 'date' | 'text';
 interface Col { c: number; head: string; words: string[]; kind: Kind; /** a number that names rather than measures (an invoice number, a year) */ id: boolean }
-interface Grid { s: Sheet; calc: Calc; /** first and last row of the records */ r1: number; r2: number; cols: Col[]; /** a column whose cells say "Subtotal" among the records */ subs?: number }
+interface Grid { s: Sheet; calc: Calc; /** first and last row of the records */ r1: number; r2: number; cols: Col[]; /** a column whose cells say "Subtotal" among the records */ subs?: number; /** what a limit left out of reading it, said with the answer (H1-17) */ cut: string[] }
 
 const ERRORS: Record<string, string> = {
   '#DIV/0!': 'a division by zero or by an empty cell', '#REF!': 'a cell or sheet that is gone', '#NAME?': 'a name or function that is not known', '#VALUE!': 'the wrong kind of value, such as words where a number is needed',
   '#N/A': 'a value that was looked for and not found', '#NUM!': 'a number that cannot be worked out', '#NULL!': 'two ranges that do not meet', '#CIRC!': 'a formula that leads back to itself', '#SPILL!': 'no room for the answer to fill the cells below or beside it',
 };
-const MOST_ROWS = 100_000;
+const MOST_ROWS = 100_000, MOST_COLS = 200, HEAD_ROWS = 30, SAMPLE = 300, MOST_SHEETS = 20, MODEL_SHEETS = 8, MODEL_COLS = 30;
 const isTotal = (s: string) => /^\s*(grand |sub-?\s?)?totals?\b|^\s*sum\s*$/i.test(s);
 const headWords = (s: string) => terms(s.replace(/\([^)]*\)/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_/#]+/g, ' '));
 
-/** The records of a sheet: its heading row and the rows under it, to the first empty row or the total. */
-export function gridOf(s: Sheet, calc: Calc): Grid | null {
-  const u = filled(calc, s), width = Math.min(u.cols, 200);
+/** The records of a sheet: its heading row and the rows under it, to the first empty row or the total. `why`: told
+ *  when a limit means no records are read at all. */
+export function gridOf(s: Sheet, calc: Calc, why?: (note: string) => void): Grid | null {
+  const u = filled(calc, s), width = Math.min(u.cols, MOST_COLS), cut: string[] = [];
   const text = (r: number, c: number) => shownText(calc, s, r, c).trim();
   const row = (r: number, c1 = 0, c2 = width - 1) => { const out: number[] = []; for (let c = c1; c <= c2; c++) if (text(r, c)) out.push(c); return out; };
   let head = -1, c1 = 0, c2 = width - 1, end = u.rows - 1;
@@ -56,7 +57,7 @@ export function gridOf(s: Sheet, calc: Calc): Grid | null {
   const t = s.tables?.find(x => !x.noHeader), box = t && boxOf(t.ref);
   if (box) { head = box.r1; c1 = box.c1; c2 = box.c2; end = t.totals ? box.r2 - 1 : box.r2; }
   else {
-    for (let r = 0; r < Math.min(u.rows, 30); r++) {
+    for (let r = 0; r < Math.min(u.rows, HEAD_ROWS); r++) {
       const at = row(r);
       /* headings: two or more cells of words in a row, with a filled row under them */
       /* (a year as a heading, "Region | 2024 | 2025", is a word there; a sheet of one column has a heading of one cell) */
@@ -64,7 +65,7 @@ export function gridOf(s: Sheet, calc: Calc): Grid | null {
       const words = at.filter(c => typeof calc.value(s.name, r, c) === 'string');
       if ((at.length >= 2 || (at.length === 1 && u.cols === 1)) && words.length && at.every(c => words.includes(c) || year(c)) && row(r + 1).length >= Math.min(2, at.length)) { head = r; c1 = at[0]; c2 = at[at.length - 1]; break; }
     }
-    if (head < 0) return null;
+    if (head < 0) { if (u.rows > HEAD_ROWS) why?.(`No heading row in the first ${HEAD_ROWS} rows of ${s.name}, so its records were not read.`); return null; }
     for (let r = head + 1; r < u.rows; r++) if (!row(r, c1, c2).length) { end = r - 1; break; }
   }
   /* the total under the records is not one of them */
@@ -81,14 +82,17 @@ export function gridOf(s: Sheet, calc: Calc): Grid | null {
     return false;
   };
   while (end > head + 1 && ((isTotal(label(end)) && sumsUp(end, head + 1)) || isSum(end))) end--;
-  if (end <= head || end - head > MOST_ROWS) return null;
+  if (end - head > MOST_ROWS) { why?.(`${s.name} has more than ${MOST_ROWS.toLocaleString('en-US')} records, too many to read.`); return null; }
+  if (end <= head) return null;
+  if (!box && u.cols > MOST_COLS) cut.push(`Only the first ${MOST_COLS} columns of ${s.name} were read.`);
   const cols: Col[] = [];
-  let subs: number | undefined;
+  let subs: number | undefined, sampled = false;
   for (let c = c1; c <= c2; c++) {
     const h = text(head, c); if (!h) continue;
     let n = 0, d = 0, w = 0;
-    for (let r = head + 1, seen = 0; r <= end && seen < 300; r++) {
+    for (let r = head + 1, seen = 0; r <= end; r++) {
       const v = calc.value(s.name, r, c); if (v === null || v === '') continue;
+      if (seen === SAMPLE) { sampled = true; break; }
       seen++;
       const f = calc.fmtAt(s.name, r, c, s.styles.get(key(r, c))?.fmt);
       if (typeof v === 'number') { if (f === 'date') d++; else n++; } else if (!(v instanceof Err)) w++;
@@ -97,7 +101,8 @@ export function gridOf(s: Sheet, calc: Calc): Grid | null {
     cols.push({ c, head: h, words: headWords(h), kind, id: kind === 'number' && /\b(id|no\.?|number|code|year|month|day|phone|zip|postal|week|rank|ref)\b|#/i.test(h) && !/\b(number|no\.?) of\b/i.test(h) });
   }
   for (const c of cols) if (subs === undefined && c.kind === 'text') { let from = head + 1; for (let r = head + 1; r <= end; r++) if (isTotal(text(r, c.c))) { if (sumsUp(r, from)) { subs = c.c; break; } from = r + 1; } }
-  return cols.length ? { s, calc, r1: head + 1, r2: end, cols, subs } : null;
+  if (sampled) cut.push(`Whether a column of ${s.name} holds numbers, dates or words was judged from its first ${SAMPLE} filled rows.`);
+  return cols.length ? { s, calc, r1: head + 1, r2: end, cols, subs, cut } : null;
 }
 
 type Every = 'day' | 'week' | 'month' | 'quarter' | 'year';
@@ -387,10 +392,12 @@ const FORMULA = { type: 'object', additionalProperties: false, required: ['found
 type AskModel = (system: string, user: string, schema: object) => Promise<string | null>;
 /** A formula written by the model for a question the rules cannot read. Only its formula is used: it has to read the
  *  workbook's own cells, and Sheets works it out. */
-async function fromModel(q: string, b: AskBook, calc: Calc, ask: AskModel): Promise<Omit<BookReply, 'kind' | 'book' | 'path' | 'ver'> | null> {
-  const grids = b.sheets.filter(s => !s.hidden).slice(0, 8).map(s => gridOf(s, calc)).filter((g): g is Grid => !!g);
+async function fromModel(q: string, b: AskBook, calc: Calc, ask: AskModel, cut: string[] = []): Promise<Omit<BookReply, 'kind' | 'book' | 'path' | 'ver'> | null> {
+  const shown = b.sheets.filter(s => !s.hidden), grids = shown.slice(0, MODEL_SHEETS).map(s => gridOf(s, calc)).filter((g): g is Grid => !!g);
   if (!grids.length) return null;
-  const about = grids.map(g => `Sheet ${sheetRef(g.s.name)}, rows ${g.r1 + 1} to ${g.r2 + 1}:\n${g.cols.slice(0, 30).map(c => {
+  /* (what the model was not shown is said, as the reply's notes and in the steps when it finds nothing: T62-20, T66-11) */
+  cut.push(...(shown.length > MODEL_SHEETS ? [`The model was shown only the first ${MODEL_SHEETS} sheets.`] : []), ...(grids.some(g => g.cols.length > MODEL_COLS) ? [`The model was shown only the first ${MODEL_COLS} columns of each sheet.`] : []));
+  const about = grids.map(g => `Sheet ${sheetRef(g.s.name)}, rows ${g.r1 + 1} to ${g.r2 + 1}:\n${g.cols.slice(0, MODEL_COLS).map(c => {
     const some = new Set<string>(); for (let r = g.r1; r <= g.r2 && some.size < 3; r++) { const v = shownText(calc, g.s, r, c.c).slice(0, 40); if (v && !aimedAtAI(v)) some.add(v); }
     return `  ${colName(c.c)} "${aimedAtAI(c.head) ? colName(c.c) : c.head.slice(0, 60)}" (${c.kind}), such as ${[...some].join(' | ')}`;
   }).join('\n')}`).join('\n');
@@ -406,7 +413,7 @@ async function fromModel(q: string, b: AskBook, calc: Calc, ask: AskModel): Prom
     if (!own || other || /\[|\||https?:|WEBSERVICE|HYPERLINK|INDIRECT/i.test(f)) return null;
     const g = grids[0], v = calc.evaluate(g.s.name, f, g.r2 + 5, 0);
     if (v === null || v instanceof Err) return null;
-    return { title: typeof o.title === 'string' && o.title.trim() ? o.title.trim().slice(0, 120) : 'Answer', value: shownAs(v), formula: f, notes: ['The model wrote the formula and Sheets worked it out. Check that the formula asks what you meant.'], from: 'model' };
+    return { title: typeof o.title === 'string' && o.title.trim() ? o.title.trim().slice(0, 120) : 'Answer', value: shownAs(v), formula: f, notes: ['The model wrote the formula and Sheets worked it out. Check that the formula asks what you meant.', ...cut], from: 'model' };
   } catch { return null; }
 }
 
@@ -434,20 +441,25 @@ export async function askBooks(q: string, books: AskBook[], o: { now?: Date; ask
     const order = b.sheets.map((s, i) => ({ s, i, said: low.includes(plainText(s.name)) })).filter(x => !x.s.hidden || x.said).sort((x, y) => Number(y.said) - Number(x.said) || Number(y.i === b.at) - Number(x.i === b.at) || x.i - y.i);
     let unsure: ReturnType<typeof askGrid> = null;
     const found: NonNullable<ReturnType<typeof askGrid>>[] = [];
-    for (const { s, said, i } of order.slice(0, 20)) {
-      const g = gridOf(s, calc); if (!g) continue;
+    /* (only the first 20 sheets are tried; a sheet named in the question always comes first: T62-20) */
+    const why: string[] = [], left = order.length > MOST_SHEETS ? [`Only the first ${MOST_SHEETS} of ${order.length} sheets were looked at. Name the sheet to ask about another.`] : [];
+    for (const { s, said, i } of order.slice(0, MOST_SHEETS)) {
+      const g = gridOf(s, calc, w => why.push(w)); if (!g) continue;
       const file = b.name.replace(/\.[a-z0-9]+$/i, ''), quiet = new Set([...plainText(file.replace(/[_-]+/g, ' ')).trim().split(' '), ...terms(file.replace(/[_-]+/g, ' ')), ...(b.name.toLowerCase().split('.').slice(-1)), ...(said ? [...plainText(s.name).trim().split(' '), ...terms(s.name)] : [])]);
       /* (the file's name said whole is not a value or a column: "total in north-sales.xlsx") */
       const asked = q.replace(new RegExp(b.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'), ' ');
-      const r = askGrid(said ? asked.replace(new RegExp(`\\b(in|on|from) (the )?${s.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( sheet)?\\b`, 'i'), ' ') : asked, g, quiet, now);
-      if (!r) continue;
+      const r0 = askGrid(said ? asked.replace(new RegExp(`\\b(in|on|from) (the )?${s.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( sheet)?\\b`, 'i'), ' ') : asked, g, quiet, now);
+      if (!r0) continue;
+      const r = g.cut.length ? { ...r0, notes: [...r0.notes, ...g.cut] } : r0;
       if (r.title === 'Which column?') { unsure ??= r; continue; }
       found.push(r);
-      if (said || i === b.at) break;
+      if (said || i === b.at) { left.length = 0; break; }
     }
-    if (found.length) return done({ ...found[0], notes: [...found[0].notes, ...(found.length > 1 ? [`Other sheets fit the question too: ${found.slice(1, 5).map(r => r.sheet).join(', ')}. Name one to ask about it.`] : [])] });
-    if (unsure) return done(unsure);
-    if (o.ask && OPS.some(([, r]) => r.test(low))) { o.note?.(`No rule reads this question about ${b.name}, so the model was asked for a formula.`); const m = await fromModel(q, b, calc, o.ask); if (m) return done(m); }
+    if (!found.length && !unsure) why.forEach(w => o.note?.(w));
+    if (found.length) return done({ ...found[0], notes: [...found[0].notes, ...(found.length > 1 ? [`Other sheets fit the question too: ${found.slice(1, 5).map(r => r.sheet).join(', ')}. Name one to ask about it.`] : []), ...left] });
+    if (unsure) return done({ ...unsure, notes: [...unsure.notes, ...left] });
+    left.forEach(w => o.note?.(w));
+    if (o.ask && OPS.some(([, r]) => r.test(low))) { o.note?.(`No rule reads this question about ${b.name}, so the model was asked for a formula.`); const cut: string[] = [], m = await fromModel(q, b, calc, o.ask, cut); if (m) return done(m); cut.forEach(c => o.note?.(c)); }
   }
   return null;
 }

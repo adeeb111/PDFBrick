@@ -257,6 +257,8 @@ async function openAt(path: string, page?: number, quote?: string, ver?: number)
 
 /** A cited source that can be left out for a question like this one (the built-in guides and the open file cannot). */
 const misses = (c: Cite) => !!c.path && !c.path.startsWith('pack:') && !c.path.startsWith('open:');
+/** "Not right" is held against the answer's top source only: the others it quoted may have been right (H1-10). */
+export const missedCite = (cites: Cite[]): Cite | undefined => cites.find(misses);
 /** A source's bytes, to look for text a reader cannot see: an indexed file, or the one open now. */
 async function readFor(path: string): Promise<Uint8Array> {
   if (!path.startsWith('open:')) return (await import('../search/folders')).readIndexed(path);
@@ -719,7 +721,8 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       if (r?.kind !== 'answer') return;
       if (!fixing.has(ds.wrong)) {
         const { recordMiss } = await import('./memory');
-        for (const c of r.cites) if (misses(c)) { recordMiss(q, c.path, c.name, c.page, c.quote, c.ver); void import('./ranker').then(R => R.learnFrom(q, c.path, false)); }
+        const c = missedCite(r.cites);
+        if (c) { recordMiss(q, c.path, c.name, c.page, c.quote, c.ver); void import('./ranker').then(R => R.learnFrom(q, c.path, false)); }
         fixing.add(ds.wrong); await draw(); el.querySelector<HTMLInputElement>(`[data-fix="${ds.wrong}"] [data-right]`)?.focus();
       }
       return;
