@@ -122,7 +122,7 @@ export function wireIntelligence(root: HTMLElement, redraw: () => void) {
     const why = notReady(); if (why) { status(why, true); return; }
     status(t('Testing…'));
     /* (even a test is shown before it goes to a provider; not sent: nothing to say) */
-    try { const a = await complete('Reply with the single word OK.', 'Test'); if (a === null) { status(''); return; } status(a ? t('It works: the model answered.') : t('The model gave no answer.'), !a); void allowed(); }
+    try { const a = await complete('Reply with the single word OK.', 'Test', undefined, undefined, undefined, { lane: 'test' }); if (a === null) { status(''); return; } status(a ? t('It works: the model answered.') : t('The model gave no answer.'), !a); void allowed(); }
     catch (e) { status(String((e as Error).message ?? e), true); }
   });
   void (async () => {
