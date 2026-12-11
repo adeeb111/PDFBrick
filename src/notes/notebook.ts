@@ -418,6 +418,8 @@ export async function importNotebook(name: string, bytes: Uint8Array, open = tru
     for (const [id, b] of got.files) await be.putFile(id, b);
     await be.putBook(got.notebook);
   } catch { toast(t('The note could not be kept: this computer\'s storage for PDFBrick is full.'), 'bad'); return false; }
+  if (got.cut.sections) toast(t('A notebook holds up to {n} sections; the rest were left out.', { n: LIMITS.sections }), 'bad');
+  if (got.cut.pages) toast(t('A notebook holds up to {n} pages; the rest were left out.', { n: LIMITS.pages }), 'bad');
   if (got.missing) toast(tn(got.missing, '{n} file kept in that notebook was missing or too big, and was left out.', '{n} files kept in that notebook were missing or too big, and were left out.'), 'bad');
   if (!el && open) await openNotes(got.notebook.id);
   else if (el) {
