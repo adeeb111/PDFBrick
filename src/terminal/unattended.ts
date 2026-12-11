@@ -207,8 +207,12 @@ function context(docId: string | null, o: Options, r: Result, onForm?: (f: Field
       const out: FormValues = {};
       for (const f of fields) {
         if (f.k === 'note') continue;
-        const key = keysOf(f).find(k => o.flags.has(k));
-        if (key) used.add(key);
+        // a setting may be given by either of its names (--quality, --picture-quality); both count as used, and two
+        // different values for the one setting are a mistake, said rather than one picked
+        const given = keysOf(f).filter(k => o.flags.has(k));
+        for (const k of given) used.add(k);
+        if (new Set(given.map(k => o.flags.get(k))).size > 1) throw new UnknownSetting(`${given.map(k => `--${k}`).join(' and ')}: the same setting, given two different values`);
+        const key = given[0];
         out[f.id] = value(f, key ? o.flags.get(key) : undefined);
       }
       // a flag no field takes is a typing mistake: said, not ignored

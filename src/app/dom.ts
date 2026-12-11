@@ -8,6 +8,14 @@ export const esc = (s: unknown) =>
 
 export const $ = <T extends Element = HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector<T>(sel);
 
+/** Draws a strip of tabs again without losing its scroll, and brings its selected tab into view (the strip has no scroll bar). */
+export function redrawStrip(strip: HTMLElement, html: string) {
+  const x = strip.scrollLeft;
+  strip.innerHTML = html;
+  strip.scrollLeft = x;
+  strip.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+}
+
 /** The last few problems PDFBrick showed, for Report a problem (only if the person ticks to include them). */
 export const recentProblems: string[] = [];
 

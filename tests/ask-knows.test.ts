@@ -17,6 +17,10 @@ describe('what it knows', () => {
     const k = await appKnows();
     expect(k.code.length).toBeGreaterThan(500);
     expect(k.docs.map(d => d.file)).toContain('docs/ARCHITECTURE.md');
+    /* every document scripts/knows.mjs lists: one renamed or gone would leave Ask without it, with no other sign */
+    const listed = [...readFileSync('scripts/knows.mjs', 'utf8').matchAll(/\['([\w./-]+\.md)', '/g)].map(m => m[1]);
+    expect(listed.length).toBeGreaterThan(5);
+    expect(listed.filter(f => !k.docs.some(d => d.file === f))).toEqual([]);
     expect(k.code.filter(c => !c.about).map(c => c.path).length).toBeLessThan(25);
     expect(JSON.stringify(k).length).toBeLessThan(900_000);
   });

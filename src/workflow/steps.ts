@@ -20,6 +20,17 @@ export interface StepCtx { renderer: Renderer; name: string; log(s: string): voi
  * its files where they are until it has been given.
  */
 export const sessionPasswords = new Map<string, string>();
+/** The Add password brick's box is always empty (the password is never shown): these say when one is already typed
+ *  for this workflow, and let it be forgotten. */
+export const pwFields = (flowId: string): Field[] => sessionPasswords.get(flowId)
+  ? [{ k: 'note', text: 'A password is typed for this workflow until PDFBrick closes: leave the box empty to keep it.' }, { k: 'check', id: '_forget', label: 'Forget that password', value: false }]
+  : [];
+/** A new password replaces the one typed before; Forget, with the box empty, drops it. */
+export function takePw(flowId: string, v: Record<string, unknown>) {
+  if (typeof v.pw === 'string' && v.pw) sessionPasswords.set(flowId, v.pw);
+  else if (v._forget) sessionPasswords.delete(flowId);
+}
+
 export interface StepDef {
   id: string; label: string; summary: (p: Params) => string;
   fields: (p: Params) => Field[]; defaults: Params;
@@ -56,7 +67,7 @@ export const STEPS: StepDef[] = [
     run: async (b, p, c) => addTextLayer(b, await recognise(c.renderer, b, langOf(p), null, true, (_i, k, n) => { c.check?.(); c.log(t('{name}: reading page {page} of {count}', { name: c.name, page: k + 1, count: n })); })) },
   { id: 'rotate', label: 'Rotate pages', defaults: { by: 90, which: 'all' }, summary: p => (p.which === 'landscape' ? t('Turn landscape pages {deg}°', { deg: String(p.by) }) : p.which === 'portrait' ? t('Turn portrait pages {deg}°', { deg: String(p.by) }) : t('Turn all pages {deg}°', { deg: String(p.by) })),
     fields: p => [{ k: 'select', id: 'by', label: 'Turn by', value: String(p.by), options: [['90', '90° right'], ['180', '180°'], ['270', '90° left']] }, { k: 'select', id: 'which', label: 'Pages', value: String(p.which), options: [['all', 'All pages'], ['landscape', 'Only landscape pages'], ['portrait', 'Only portrait pages']] }],
-    run: async (b, p) => { const d = await PDFDocument.load(b, { updateMetadata: false }); for (const pg of d.getPages()) { const { width, height } = pg.getSize(), land = (pg.getRotation().angle % 180 ? height > width : width > height); if (p.which === 'all' || (p.which === 'landscape') === land) pg.setRotation(degrees((pg.getRotation().angle + Number(p.by)) % 360)); } return d.save(); } },
+    run: async (b, p) => { const d = await PDFDocument.load(b, { updateMetadata: false }); for (const pg of d.getPages()) { const { width, height } = pg.getCropBox(), land = (pg.getRotation().angle % 180 ? height > width : width > height); if (p.which === 'all' || (p.which === 'landscape') === land) pg.setRotation(degrees((pg.getRotation().angle + Number(p.by)) % 360)); } return d.save(); } },
   { id: 'watermark', label: 'Watermark', defaults: { text: 'CONFIDENTIAL', size: 60, color: '#E5484D', opacity: 25, layout: 'diagonal', kind: 'text' }, summary: p => t('Watermark “{text}”', { text: String(p.text) }),
     fields: p => [{ k: 'text', id: 'text', label: 'Text', value: String(p.text) }, { k: 'number', id: 'size', label: 'Size', value: Number(p.size), min: 6, max: 300, unit: 'pt' }, { k: 'color', id: 'color', label: 'Colour', value: String(p.color) }, { k: 'range', id: 'opacity', label: 'Opacity', value: Number(p.opacity), min: 5, max: 100, unit: '%' }, { k: 'select', id: 'layout', label: 'Placement', value: String(p.layout), options: [['diagonal', 'Diagonal'], ['center', 'Centre'], ['tile', 'Tiled'], ['top', 'Top'], ['bottom', 'Bottom']] }],
     run: (b, p) => applyWatermark(b, { ...p, kind: 'text' }, null) },

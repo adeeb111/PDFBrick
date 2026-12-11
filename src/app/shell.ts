@@ -1,6 +1,6 @@
 import { namesTests } from './names-tests';
 import { state, controller, refresh, onRefresh, unsavedElsewhere, studioUnsaved, shownName, decks, writes, type Workspace } from './state';
-import { esc, $, readFiles, toast } from './dom';
+import { esc, $, readFiles, toast, redrawStrip } from './dom';
 import { icons } from '../ui/icons';
 import { saveShortcut } from './save-keys';
 import { openFiles, switchDoc, closeDoc, saveActive, restoreRecovered, discardRecovered, dropCopies } from './actions';
@@ -479,10 +479,10 @@ function renderChrome(app: HTMLElement) {
   const strip = $('.filetabs', app)!, had = strip.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
   const again = had ? (had.dataset.closeDoc ? `[data-close-doc="${had.dataset.closeDoc}"]` : had.dataset.doc ? `[data-doc="${had.dataset.doc}"]` : '[data-start]') : '';
   // a tab list: the selected tab takes the focus with Tab, the arrows move between tabs (filetabKeys)
-  strip.innerHTML = `<div class="filetab hometab" role="tab" data-start tabindex="${atStart ? 0 : -1}" aria-selected="${atStart}" title="${start}" aria-label="${start}">${HOME_ICON}</div>` + docs.map(d =>
+  redrawStrip(strip, `<div class="filetab hometab" role="tab" data-start tabindex="${atStart ? 0 : -1}" aria-selected="${atStart}" title="${start}" aria-label="${start}">${HOME_ICON}</div>` + docs.map(d =>
     `<div class="filetab" role="tab" data-doc="${d.id}" tabindex="${!atStart && d.id === state.activeDoc ? 0 : -1}" aria-selected="${!atStart && d.id === state.activeDoc}" title="${esc(pinned(d.id) ? t('{name} (pinned: opens each time PDFBrick starts; right-click to unpin)', { name: shownName(d) }) : t('{name} (right-click to pin)', { name: shownName(d) }))}">
       ${pinned(d.id) ? PIN_ICON() : ''}${controller.isDirty(d.id) || drawings.isDirty(d.id) ? `<span class="dot" aria-label="${esc(t('Unsaved changes'))}"></span>` : ''}<span>${esc(shownName(d))}</span>
-      <button class="iconbtn" data-close-doc="${d.id}" tabindex="-1" aria-label="${esc(t('Close {name}', { name: shownName(d) }))}">${icons.close.replace('class="ico"', 'class="ico sm"')}</button></div>`).join('');
+      <button class="iconbtn" data-close-doc="${d.id}" tabindex="-1" aria-label="${esc(t('Close {name}', { name: shownName(d) }))}">${icons.close.replace('class="ico"', 'class="ico sm"')}</button></div>`).join(''));
   if (again) strip.querySelector<HTMLElement>(again)?.focus();
   windowTitle();
   app.querySelectorAll<HTMLElement>('[data-ws]').forEach(t => t.setAttribute('aria-selected', String(t.dataset.ws === state.workspace)));

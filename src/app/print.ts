@@ -743,7 +743,7 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
   const rid = () => { urls.forEach(u => URL.revokeObjectURL(u)); urls.clear(); };
   // the settings are kept however the window closes (Cancel, Escape, Save as PDF), not only when it prints
   const done = () => { remember(o); clearTimeout(checkTimer); clearTimeout(estTimer); clearTimeout(drawTimer); checkRun++; coverRun++; drawn++; held?.doc.close(); held = null; wrap.remove(); removeEventListener('keydown', keys, true); rid(); };
-  const keys = (e: KeyboardEvent) => { if (e.key === 'Escape' && !(e.target as HTMLElement).closest?.('.pqueue')) { e.preventDefault(); done(); } };
+  const keys = (e: KeyboardEvent) => { if (studioEscape(e)) { e.preventDefault(); done(); } };
   addEventListener('keydown', keys, true);
   $('[data-x]').addEventListener('click', done);
   wrap.addEventListener('mousedown', e => { if (e.target === wrap) done(); });
@@ -856,6 +856,9 @@ async function rasterPrint(pdf: Uint8Array, sheets: Sheet[], o: PrintOpts) {
   // some webviews never send afterprint; clean up once the dialog has had time to take the pages
   setTimeout(done, 60_000);
 }
+
+/** Escape closes Print Studio only when its print queue is not open on top: that Escape is the queue's, wherever focus is. */
+export const studioEscape = (e: KeyboardEvent) => e.key === 'Escape' && !document.querySelector('.pqueue');
 
 /** The printer's queue: each job, how far it got, and Cancel for the person's own. */
 async function showQueue(printer: string) {

@@ -45,6 +45,29 @@ export function asText(b: Uint8Array, named: boolean): string | null {
   return ctl > t.length / 1000 + 2 ? null : t;
 }
 
+/** Columns a character takes in a monospaced line: two for the East Asian wide and full-width ones (Chinese, Japanese,
+ *  Korean, full-width forms, wide emoji), drawn about 1 em where the others are 0.6 em; one for the rest. */
+export function colsOf(ch: string): number {
+  const c = ch.codePointAt(0) ?? 0;
+  return (c >= 0x1100 && c <= 0x115f) || (c >= 0x2e80 && c <= 0x303e) || (c >= 0x3041 && c <= 0x33ff) || (c >= 0x3400 && c <= 0x4dbf) || (c >= 0x4e00 && c <= 0x9fff)
+    || (c >= 0xa000 && c <= 0xa4cf) || (c >= 0xac00 && c <= 0xd7a3) || (c >= 0xf900 && c <= 0xfaff) || (c >= 0xfe30 && c <= 0xfe4f) || (c >= 0xff00 && c <= 0xff60)
+    || (c >= 0xffe0 && c <= 0xffe6) || (c >= 0x1f300 && c <= 0x1f64f) || (c >= 0x1f900 && c <= 0x1f9ff) || (c >= 0x20000 && c <= 0x3fffd) ? 2 : 1;
+}
+
+/** One line of text as the lines it takes on the page: a tab goes to the next stop, every 8 columns as editors and
+ *  terminals have them, and the line is wrapped at `cols` columns, a wide character counting two (colsOf), so a line
+ *  of Chinese stays inside the page and the columns after a tab stay lined up. */
+export function wrapCols(l: string, cols: number): string[] {
+  let s = '', at = 0;
+  for (const ch of l) { if (ch === '\t') { const n = 8 - (at % 8); s += ' '.repeat(n); at += n; } else { s += ch; at += colsOf(ch); } }
+  if (!s) return [''];
+  const out: string[] = [];
+  let cur = '', w = 0;
+  for (const ch of s) { const k = colsOf(ch); if (w + k > cols && cur) { out.push(cur); cur = ''; w = 0; } cur += ch; w += k; }
+  out.push(cur);
+  return out;
+}
+
 /** Plain text as A4 pages in a monospaced font, the file name on top, lines wrapped, page numbers at the foot. Text in
  *  any language keeps its characters: when it has more than the standard fonts carry, the app's own fonts (Noto,
  *  with Bengali, Arabic and Devanagari) are embedded and the text is shaped, as Write does. */
@@ -54,9 +77,7 @@ export async function textToPdf(name: string, text: string): Promise<Uint8Array>
   // the paper of the person's region (Letter in the Americas, A4 elsewhere)
   const { paperSize } = await import('../office/paper');
   const [W, H] = paperSize(), M = 48, size = 9, lh = size * 1.35, cols = Math.floor((W - 2 * M) / (size * 0.6));
-  // a tab goes to the next tab stop, every 8 columns as editors and terminals have them, so columns stay lined up
-  const tabs = (l: string) => { if (!l.includes('\t')) return l; let out = '', at = 0; for (const ch of l) { const n = ch === '\t' ? 8 - (at % 8) : 1; out += ch === '\t' ? ' '.repeat(n) : ch; at += n; } return out; };
-  const wrap = (l: string) => { const s = [...tabs(l)]; if (!s.length) return ['']; const out: string[] = []; for (let i = 0; i < s.length; i += cols) out.push(s.slice(i, i + cols).join('')); return out; };
+  const wrap = (l: string) => wrapCols(l, cols);
   // a log of millions of lines would fill the memory before the first page: refused, with the number of pages
   const per = Math.floor((H - 2 * M - 24) / lh), most = 5000, tooLong = (n: number) => new Error(t('{n} pages of text, more than the limit of {max}', { n: Math.ceil(n), max: most }));
   if (text.length / cols / per > 2 * most) throw tooLong(text.length / cols / per);

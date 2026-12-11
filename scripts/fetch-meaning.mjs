@@ -1,8 +1,9 @@
 // Fetches the meaning model for Ask PDFBrick (Model2Vec potion-base-8M, MinishLab, MIT) into
 // src-tauri/resources/meaning, to be shipped in the installer. Run by the Windows and Store builds before bundling;
 // each file must be exactly the one that was tested (its SHA-256 is below).
-import { mkdir, writeFile, rename, stat } from 'node:fs/promises';
+import { mkdir, writeFile, rename, readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
+import { pathToFileURL } from 'node:url';
 
 const DIR = new URL('../src-tauri/resources/meaning/', import.meta.url);
 const BASE = 'https://huggingface.co/minishlab/potion-base-8M/resolve/main/';
@@ -14,26 +15,51 @@ const SUMS = {
 const FILES = Object.keys(SUMS);
 const MOST = 80 * 1024 * 1024;
 
-function check(name, b) {
+export function check(name, b) {
   if (name === 'tokenizer.json') { const j = JSON.parse(b.toString('utf8')); if (j?.model?.type !== 'WordPiece') throw new Error('tokenizer.json is not a WordPiece tokenizer'); return; }
   const n = Number(b.readBigUInt64LE(0)), head = JSON.parse(b.subarray(8, 8 + n).toString('utf8'));
   const e = head.embeddings;
   if (!e || e.shape?.length !== 2) throw new Error('model.safetensors has no embeddings table');
+  /* the app reads only these two (src/agent/meaning.ts): any other would ship and fail on first use */
+  if (e.dtype !== 'F32' && e.dtype !== 'F16') throw new Error(`model.safetensors stores its numbers as ${e.dtype}, which PDFBrick cannot read`);
   console.log(`  embeddings ${e.dtype} ${e.shape.join(' x ')}`);
 }
 
-await mkdir(DIR, { recursive: true });
-for (const name of FILES) {
-  const have = await stat(new URL(name, DIR)).catch(() => null);
-  if (have?.size && process.argv[2] !== '--again') { console.log(`${name}: already here`); continue; }
-  const r = await fetch(BASE + name, { redirect: 'follow' });
-  if (!r.ok) throw new Error(`${name}: ${r.status} ${r.statusText}`);
-  const b = Buffer.from(await r.arrayBuffer());
+/** The file is the one that was tested, and has the shape the app reads; its SHA-256 back. */
+export function verify(name, b, sums = SUMS) {
   if (b.length > MOST) throw new Error(`${name}: larger than expected (${b.length} bytes)`);
   const sum = createHash('sha256').update(b).digest('hex');
-  if (sum !== SUMS[name]) throw new Error(`${name} is not the file that was tested: sha256 ${sum}`);
+  if (sum !== sums[name]) throw new Error(`${name} is not the file that was tested: sha256 ${sum}`);
   check(name, b);
-  await writeFile(new URL(name + '.part', DIR), b);
-  await rename(new URL(name + '.part', DIR), new URL(name, DIR));
-  console.log(`${name}: ${b.length} bytes, sha256 ${sum}`);
+  return sum;
 }
+
+/** One more try after 15 s when the network or the server fails: a hiccup should not stop a release build. */
+async function get(url) {
+  const once = () => fetch(url, { redirect: 'follow' });
+  const r = await once().catch(() => null);
+  if (r?.ok || (r && r.status < 500)) return r;
+  await new Promise(go => setTimeout(go, 15_000));
+  return once();
+}
+
+async function main() {
+  await mkdir(DIR, { recursive: true });
+  for (const name of FILES) {
+    /* a file already here is checked as a fetched one is: a stale, cut or replaced copy is fetched again */
+    const have = process.argv[2] === '--again' ? null : await readFile(new URL(name, DIR)).catch(() => null);
+    if (have?.length) {
+      try { verify(name, have); console.log(`${name}: already here, and the one that was tested`); continue; }
+      catch (e) { console.log(`${name}: ${e.message}; fetching it again`); }
+    }
+    const r = await get(BASE + name);
+    if (!r.ok) throw new Error(`${name}: ${r.status} ${r.statusText}`);
+    const b = Buffer.from(await r.arrayBuffer());
+    const sum = verify(name, b);
+    await writeFile(new URL(name + '.part', DIR), b);
+    await rename(new URL(name + '.part', DIR), new URL(name, DIR));
+    console.log(`${name}: ${b.length} bytes, sha256 ${sum}`);
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();

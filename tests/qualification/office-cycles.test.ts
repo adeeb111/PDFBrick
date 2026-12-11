@@ -81,6 +81,6 @@ const rows: Row[] = [];
 afterAll(() => {
   const bad = rows.filter(r => r.problems.length);
   process.stderr.write(`\nQualification, Office files (Excel, PowerPoint): ${rows.length} files × ${ROUNDS} rounds; ${rows.length - bad.length} kept everything${bad.length ? `\n${bad.map(r => `  × ${r.file}: ${r.problems.slice(0, 3).join('; ')}`).join('\n')}` : ''}\n`);
-  if (process.env.QUAL_REPORT) writeFileSync('tests/qualification/report-office.json', `${JSON.stringify({ at: new Date().toISOString(), files: rows.length, rounds: 3, failed: bad }, null, 2)}\n`);
+  if (process.env.QUAL_REPORT) writeFileSync('tests/qualification/report-office.json', `${JSON.stringify({ at: new Date().toISOString(), files: rows.length, rounds: ROUNDS, failed: bad }, null, 2)}\n`);
 });
 

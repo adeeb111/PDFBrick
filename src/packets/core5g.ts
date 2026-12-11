@@ -43,7 +43,8 @@ export function pfcpLine(b: Uint8Array, cut = false): string {
   if (s && i + 8 <= end) { bits.push(`SEID 0x${hex(b.subarray(i, i + 8))}`); i += 8; }
   if (i + 4 <= end) { bits.push(`seq ${(b[i] << 16) | (b[i + 1] << 8) | b[i + 2]}`); i += 4; }
   const rules = new Map<string, number>();
-  for (let k = 0; k < 200 && i + 4 <= end; k++) {
+  let k = 0;
+  for (; k < 200 && i + 4 <= end; k++) {
     const t = u16(b, i), ln = u16(b, i + 2), v = b.subarray(i + 4, Math.min(end, i + 4 + ln));
     i += 4 + ln;
     if (i > end) {
@@ -59,6 +60,8 @@ export function pfcpLine(b: Uint8Array, cut = false): string {
     else if (PFCP_RULES[t]) rules.set(PFCP_RULES[t], (rules.get(PFCP_RULES[t]) ?? 0) + 1);
   }
   for (const [r, n] of rules) bits.push(n > 1 ? `${r} ×${n}` : r);
+  // past 200 IEs the rest are not read: said, so the message is not taken as all there is
+  if (k === 200 && i + 4 <= end) bits.push('more IEs not read');
   if (short) bits.push(`cut short (${b.length} of ${4 + u16(b, 2)} bytes captured)`);
   return bits.join(' · ');
 }
@@ -97,6 +100,8 @@ class Hpack {
     const out: [string, string][] = [];
     let i = 0;
     const int = (prefix: number) => {
+      // a block that ends where an integer should start is cut, not a 0 (a phantom empty header)
+      if (i >= b.length) throw new RangeError('cut');
       const m = (1 << prefix) - 1; let v = b[i++] & m;
       if (v < m) return v;
       for (let s = 0; s < 28; s += 7) { const x = b[i++]; if (x === undefined) throw new RangeError('cut'); v += (x & 127) << s; if (!(x & 128)) return v; }
@@ -222,11 +227,14 @@ export class SbiConn {
       const h = this.hp.decode(p), get = (n: string) => h.find(x => x[0] === n)?.[1];
       const m = get(':method'), path = get(':path'), st = get(':status');
       if (m && path) {
+        // kept until the reply names it; past 4,096 waiting, the oldest goes (a long connection must not grow forever)
         this.paths.set(sid, path);
+        if (this.paths.size > 4096) this.paths.delete(this.paths.keys().next().value!);
         const svc = path.split('/')[1] ?? '';
         out.push(`SBI ${m} ${path.split('?')[0].slice(0, 120)}${SERVICES[svc] ? ` (${SERVICES[svc]})` : ''} · stream ${sid}`);
       } else if (st) {
         const asked = this.peer?.paths.get(sid);
+        if (Number(st) >= 200) this.peer?.paths.delete(sid);
         out.push(`SBI ${st}${asked ? ` to ${asked.split('?')[0].slice(0, 80)}` : ''} · stream ${sid}${get('content-type')?.includes('problem') ? ' · problem details' : ''}`);
       }
     } catch { out.push(`HTTP/2 HEADERS stream ${sid} (headers not readable: ${this.synced ? 'part of the connection was not captured' : 'the connection began before the capture'})`); }

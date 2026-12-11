@@ -144,7 +144,7 @@ function open(e: MouseEvent) {
   });
   menu.addEventListener('keydown', ev => {
     const bs = [...menu!.querySelectorAll<HTMLButtonElement>('button:not([disabled])')], k = bs.indexOf(document.activeElement as HTMLButtonElement);
-    if (ev.key === 'Escape') { close(); target.focus?.(); }
+    if (ev.key === 'Escape') { ev.preventDefault(); close(); target.focus?.(); }
     else if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); bs[(k + (ev.key === 'ArrowDown' ? 1 : bs.length - 1)) % bs.length]?.focus(); }
   });
 }
