@@ -38,6 +38,28 @@ fn local(u: &url::Url) -> bool {
         _ => false,
     }
 }
+/// A name on the network (ollama.local, mynas): taken for a Local or Custom model, looked up when the request is made
+/// and used only if every address it has is on this PC or the network (`lan_addresses`). It leaves this PC, so what
+/// goes there is shown first and a key never goes over http (round 3, H1-19).
+fn lan_name(u: &url::Url) -> bool {
+    matches!(u.scheme(), "http" | "https") && matches!(u.host(), Some(url::Host::Domain(d)) if !d.eq_ignore_ascii_case("localhost"))
+}
+/// Whether a request's name must lead only to this PC or the network: a Local model's, or a Custom one's over http.
+fn lan_only(provider: &str, target: &url::Url) -> bool { typed(provider) && lan_name(target) && (provider == "local" || target.scheme() == "http") }
+/// An address on this PC or the network: loopback, private (10.x, 172.16–31.x, 192.168.x, fc00::/7) or link-local.
+fn private_ip(ip: std::net::IpAddr) -> bool {
+    use std::net::IpAddr;
+    match ip {
+        IpAddr::V4(a) => a.is_private() || a.is_loopback() || a.is_link_local(),
+        IpAddr::V6(a) => a.to_ipv4_mapped().map_or(false, |m| private_ip(IpAddr::V4(m))) || a.is_loopback() || (a.segments()[0] & 0xfe00) == 0xfc00 || (a.segments()[0] & 0xffc0) == 0xfe80,
+    }
+}
+const OUTSIDE: &str = "that name leads outside this PC and your network";
+/// A name's addresses, kept only when every one is on this PC or the network: one public address and none is used.
+fn lan_addresses(found: Vec<std::net::SocketAddr>) -> std::io::Result<Vec<std::net::SocketAddr>> {
+    if !found.is_empty() && found.iter().all(|a| private_ip(a.ip())) { return Ok(found); }
+    Err(std::io::Error::other(OUTSIDE))
+}
 /// This PC itself, not another on its network: what goes there does not leave the computer.
 fn this_pc(u: &url::Url) -> bool {
     use url::Host;
@@ -62,7 +84,7 @@ fn base(name: &str, typed: &str) -> Option<url::Url> {
     if s.len() > 300 || s.chars().any(|c| c.is_control() || c == ' ' || c == '\\') { return None; }
     let u = url::Url::parse(s).ok()?;
     if u.query().is_some() || u.fragment().is_some() || !u.username().is_empty() || u.password().is_some() { return None; }
-    (local(&u) || (name != "local" && u.scheme() == "https" && u.host().is_some())).then_some(u)
+    (local(&u) || (typed(name) && lan_name(&u)) || (name != "local" && u.scheme() == "https" && u.host().is_some())).then_some(u)
 }
 /// A place under `base`, each part written so that it stays one part ("a/b" is not two).
 fn under(base: &url::Url, parts: &[&str]) -> Option<url::Url> {
@@ -287,7 +309,9 @@ fn send(provider: &str, target: &url::Url, body: Option<&Value>) -> Result<Strin
     if saved.is_none() && !matches!(provider, "local" | "custom") { return Err("No key is saved for this provider. Add it in Settings ▸ Intelligence.".to_string()); }
     let left_out = saved.is_some() && !key_may_go(target);
     let key = key_for(provider, target, saved)?;
-    let agent = ureq::AgentBuilder::new().resolver(find).timeout_connect(std::time::Duration::from_secs(10)).timeout(std::time::Duration::from_secs(180)).redirects(0).build();
+    let only_lan = lan_only(provider, target);
+    let resolve = move |h: &str| { let found = find(h)?; if only_lan { lan_addresses(found) } else { Ok(found) } };
+    let agent = ureq::AgentBuilder::new().resolver(resolve).timeout_connect(std::time::Duration::from_secs(10)).timeout(std::time::Duration::from_secs(180)).redirects(0).build();
     /* (the address as checked, parsed once: the host checked is the host reached) */
     let mut req = agent.request_url(if body.is_some() { "POST" } else { "GET" }, target);
     if let Some(k) = key.as_deref() { req = sign(provider, req, k); }
@@ -307,6 +331,7 @@ fn send(provider: &str, target: &url::Url, body: Option<&Value>) -> Result<Strin
             let short: String = text.chars().take(400).collect();
             Err(match code { 401 | 403 if left_out => "The model wants its key, and a key is never sent over an unencrypted (http) connection. Use an https:// address.".to_string(), 401 | 403 => "The key was refused. Check it in Settings ▸ Intelligence.".to_string(), 429 => "The provider says too many requests, or the account is out of credit. Try again later.".to_string(), _ => format!("The model answered {code}: {short}") })
         }
+        Err(e) if e.to_string().contains(OUTSIDE) => Err(format!("Not sent: {OUTSIDE}. Use a model on this PC or your network.")),
         Err(e) => Err(if provider == "local" { format!("The local model did not answer ({e}). Is it running?") } else { format!("Could not reach the provider: {e}") }),
     }
 }
@@ -392,15 +417,24 @@ mod tests {
         assert!(ok("local", "http://localhost:11434/v1"));
         assert!(ok("local", "http://192.168.1.20:1234/v1/"));
         assert!(ok("local", "http://[::1]:8080/v1"));
-        assert!(!ok("local", "http://example.com/v1"));
-        assert!(!ok("local", "https://example.com/v1"));
-        assert!(!ok("local", "http://localhost.evil.test/v1"));
+        /* a name on the network is taken, and looked up when sent: only private addresses are used (H1-19) */
+        for u in ["http://ollama.local:11434/v1", "http://mynas:11434/v1", "http://localhost.evil.test/v1"] { assert!(ok("local", u) && lan_only("local", &base("local", u).unwrap()), "{u}"); }
+        assert!(!this_pc(&base("local", "http://mynas:11434/v1").unwrap()));
         for u in ["http://127.0.0.1:80@evil.example/v1", "http://localhost:x@evil.example/", "http://192.168.1.1:@evil.example/", "http://[::1]@evil.example/", "http://[::1]:pw@evil.example/"] { assert!(!ok("local", u) && !ok("custom", u), "{u}"); }
         assert!(ok("custom", "https://my.server.test/v1"));
-        assert!(!ok("custom", "http://my.server.test/v1"));
+        assert!(ok("custom", "http://my.server.test/v1") && lan_only("custom", &base("custom", "http://my.server.test/v1").unwrap()));
+        assert!(!lan_only("custom", &base("custom", "https://my.server.test/v1").unwrap()));
         assert!(!ok("custom", "https://user@my.server.test/v1"));
         assert!(!ok("custom", "https://my.server.test/v1?x=1") && !ok("custom", "https://my.server.test/v1#x"));
         assert!(!ok("nope", "https://api.openai.com/"));
+    }
+    #[test]
+    fn a_name_is_used_only_where_every_address_is_private() {
+        let at = |l: &[&str]| lan_addresses(l.iter().map(|a| a.parse().unwrap()).collect());
+        assert!(at(&["192.168.1.20:11434", "[fe80::1]:11434", "[fd00::5]:11434"]).is_ok());
+        assert!(at(&["10.0.0.2:80", "127.0.0.1:80", "169.254.3.4:80", "[::ffff:192.168.1.2]:80"]).is_ok());
+        assert!(at(&["192.168.1.20:11434", "93.184.216.34:11434"]).is_err());
+        assert!(at(&["[2606:4700::1111]:443"]).is_err() && at(&["[::ffff:8.8.8.8]:80"]).is_err() && at(&[]).is_err());
     }
     #[test]
     fn each_provider_gets_its_own_request() {
