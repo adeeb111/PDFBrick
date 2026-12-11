@@ -430,7 +430,7 @@ const GREETINGS = 'hi|hello|hey|hiya|howdy|yo|salam|salaam|assalamu ?alaikum|tha
   'bonjour|bonsoir|salut|merci|hola|buenos d[ií]as|buenas tardes|buenas noches|gracias|ciao|buongiorno|buonasera|salve|grazie|' +
   'namaste|namaskar|guten (?:morgen|tag|abend)|hallo|danke|ol[aá]|bom dia|boa tarde|obrigad[oa]|nomoshkar|dhonnobad|shukriya';
 const HELLO = new RegExp(`^(?:${GREETINGS})(?:\\s+(?:there|all|everyone|again|friend|mate))?\\b[!.,? ]*$`, 'u');
-const DOING_VERBS = /\b(combine|merge|join|put|make|turn|convert|add|compress|shrink|reduce|rotate|remove|delete|strip|clean|stamp|watermark|number|protect|lock|encrypt|password-protect|ocr|split|keep|reverse|flatten|sign|fit|resize|archive|bundle|stitch|compile|collect|change|export|save|create|build|mark|darken|fix)\b/;
+export const DOING_VERBS = /\b(combine|merge|join|put|make|turn|convert|add|compress|shrink|reduce|rotate|remove|delete|strip|clean|stamp|watermark|number|protect|lock|encrypt|password-protect|ocr|split|keep|reverse|flatten|sign|fit|resize|archive|bundle|stitch|compile|collect|change|export|save|create|build|mark|darken|fix)\b/;
 
 /** The part of a request that names which files ("put all March invoices in one sheet" → "march invoices"): what is
  *  left once the doing words are taken out. */
