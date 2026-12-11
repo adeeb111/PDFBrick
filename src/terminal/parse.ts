@@ -7,6 +7,8 @@ export function parseSed(expr: string): { find: RegExp; replace: string } {
   let cur = '';
   for (let i = 2; i < expr.length; i++) {
     const ch = expr[i];
+    // \\ is one backslash: kept escaped in the pattern, a plain one in the replacement (s/\\/x/ replaces a backslash)
+    if (ch === '\\' && expr[i + 1] === '\\') { cur += parts.length === 0 ? '\\\\' : '\\'; i++; continue; }
     if (ch === '\\' && expr[i + 1] === d) { cur += d; i++; continue; }
     if (ch === d) { parts.push(cur); cur = ''; continue; }
     cur += ch;

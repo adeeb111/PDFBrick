@@ -64,7 +64,7 @@ export function lex(src: string): Tok[] {
     if (c === '"') { const e = closeDq(src, i); w += src.slice(i, e + 1); inWord = true; i = e + 1; continue; }
     if (c === '\\') { w += src.slice(i, i + 2); inWord = true; i += 2; continue; }
     if (c === '$' && src[i + 1] === '(') { const e = closeParen(src, i + 1); w += src.slice(i, e + 1); inWord = true; i = e + 1; continue; }
-    if (c === '$' && src[i + 1] === '{') { const e = src.indexOf('}', i); if (e < 0) throw new ShError('a ${ is not closed'); w += src.slice(i, e + 1); inWord = true; i = e + 1; continue; }
+    if (c === '$' && src[i + 1] === '{') { const e = closeBrace(src, i + 1); w += src.slice(i, e + 1); inWord = true; i = e + 1; continue; }
     if (c === '`') { const e = src.indexOf('`', i + 1); if (e < 0) throw new ShError('a ` is not closed'); w += src.slice(i, e + 1); inWord = true; i = e + 1; continue; }
     if (c === '#' && !inWord) { while (i < src.length && src[i] !== '\n') i++; continue; }
     if (c === ' ' || c === '\t' || c === '\r') { push(); i++; continue; }
@@ -80,9 +80,26 @@ function closeDq(s: string, i: number): number {
   for (let k = i + 1; k < s.length; k++) {
     if (s[k] === '\\') { k++; continue; }
     if (s[k] === '$' && s[k + 1] === '(') { k = closeParen(s, k + 1); continue; }
+    // a quoted default inside ${…} ("${x:-"d"}") does not end the outer quotes
+    if (s[k] === '$' && s[k + 1] === '{') { k = closeBrace(s, k + 1); continue; }
     if (s[k] === '"') return k;
   }
   throw new ShError('a quote (") is not closed');
+}
+/** The } that closes the ${ at open, past any double quotes inside it (an ' there is a plain letter: "${x:-it's}"). */
+function closeBrace(s: string, open: number): number {
+  for (let k = open + 1; k < s.length; k++) {
+    if (s[k] === '\\') { k++; continue; }
+    if (s[k] === '"') { k = closeDq(s, k); continue; }
+    if (s[k] === '}') return k;
+  }
+  throw new ShError('a ${ is not closed');
+}
+/** Double quotes taken off a ${…} default ("d" in ${x:-"d"}); escaped ones stay for dq to read. */
+function unDq(s: string): string {
+  let r = '';
+  for (let k = 0; k < s.length; k++) { if (s[k] === '\\') { r += s.slice(k, k + 2); k++; continue; } if (s[k] !== '"') r += s[k]; }
+  return r;
 }
 function closeParen(s: string, open: number): number {
   let d = 0;
@@ -108,7 +125,8 @@ type Node =
   | { k: 'while'; cond: Node; body: Node; until: boolean; redirs: Redir[] }
   | { k: 'case'; word: string; arms: { pats: string[]; body: Node }[]; redirs: Redir[] }
   | { k: 'group'; body: Node; sub: boolean; redirs: Redir[] }
-  | { k: 'func'; name: string; body: Node };
+  | { k: 'func'; name: string; body: Node }
+  | { k: 'time'; body: Node; posix: boolean };
 
 const RESERVED = new Set(['then', 'elif', 'else', 'fi', 'do', 'done', 'esac', '}', 'in']);
 
@@ -136,6 +154,12 @@ export function parse(src: string): Node {
   };
   const skipNlOnly = () => { while (isOp('\n')) i++; };
   const pipeline = (): Node => {
+    // time is a word of the language, as in bash: it times the whole pipeline after it (time a | b), not only a
+    if (isW('time') && t[i + 1]?.t === 'w') {
+      i++; const posix = isW('-p'); if (posix) i++;
+      if (peek()?.t === 'w') return { k: 'time', body: pipeline(), posix };
+      i -= posix ? 2 : 1;
+    }
     let not = false; if (isW('!')) { not = true; i++; }
     const parts = [command()];
     while (isOp('|')) { i++; skipNlOnly(); parts.push(command()); }
@@ -306,9 +330,9 @@ export class Shell {
       case 'func': this.funcs.set(n.name, n.body); return 0;
       case 'group': return this.withRedirs(n.redirs, io, async io2 => {
         if (!n.sub) return this.exec(n.body, io2);
-        const saved = { cwd: this.cwd, vars: new Map(this.vars) };
+        const saved = this.keep();
         // a subshell: exit ends only the subshell, its code is the group's
-        try { return await this.exec(n.body, io2); } catch (e) { if (e instanceof Exit) return e.code; throw e; } finally { this.cwd = saved.cwd; this.vars = saved.vars; }
+        try { return await this.exec(n.body, io2); } catch (e) { if (e instanceof Exit) return e.code; throw e; } finally { this.restore(saved); }
       });
       case 'if': return this.withRedirs(n.redirs, io, async io2 => {
         for (const arm of n.arms) if ((await this.exec(arm.cond, io2)) === 0) return this.exec(arm.body, io2);
@@ -344,6 +368,7 @@ export class Shell {
         return 0;
       });
       case 'cmd': return this.simple(n, io);
+      case 'time': { const t0 = performance.now(); try { return await this.exec(n.body, io); } finally { io.err(timeTaken(performance.now() - t0, n.posix)); } }
     }
   }
 
@@ -373,7 +398,8 @@ export class Shell {
     for (const a of n.assigns) if (!n.words.length) await this.assign(a);
     if (!n.words.length) return this.withRedirs(n.redirs, io, async () => 0);
     let words = await this.words(n.words);
-    if (!words.length) return 0;
+    // words that all came out empty ("$unset" > f): the assignments and redirections still happen
+    if (!words.length) { for (const a of n.assigns) await this.assign(a); return this.withRedirs(n.redirs, io, async () => 0); }
     // an alias is replaced by what it stands for, once (an alias that names itself, ls='ls -l', runs the command)
     const al = this.expanding.has(words[0]) ? undefined : this.aliases.get(words[0]);
     let line: string | null = null;
@@ -439,7 +465,7 @@ export class Shell {
         if (p.q) { cur.push(p.s); has = true; continue; }
         if (!p.exp) { cur.push(p.s); has = true; if (/[*?[]/.test(p.s)) glob = true; continue; }
         const bits = p.s.split(/[ \t\n]+/);
-        bits.forEach((b, k) => { if (k > 0) { if (has) words.push({ w: cur.join(''), glob }); cur = []; has = false; glob = false; } if (b) { cur.push(b); has = true; } });
+        bits.forEach((b, k) => { if (k > 0) { if (has) words.push({ w: cur.join(''), glob }); cur = []; has = false; glob = false; } if (b) { cur.push(b); has = true; if (/[*?[]/.test(b)) glob = true; } });
       }
       if (has || parts.every(p => p.q)) words.push({ w: cur.join(''), glob });
       for (const x of words) {
@@ -505,7 +531,7 @@ export class Shell {
     const n = s[i + 1];
     if (n === '(' && s[i + 2] === '(') { const e = closeParen(s, i + 1); return { s: String(await this.arith(s.slice(i + 3, e - 1))), end: e + 1 }; }
     if (n === '(') { const e = closeParen(s, i + 1); return { s: await this.capture(s.slice(i + 2, e)), end: e + 1 }; }
-    if (n === '{') { const e = s.indexOf('}', i); return { s: await this.brace(s.slice(i + 2, e)), end: e + 1 }; }
+    if (n === '{') { const e = closeBrace(s, i + 1); return { s: await this.brace(s.slice(i + 2, e)), end: e + 1 }; }
     if (n !== undefined && /[?#$@*0-9!]/.test(n)) return { s: this.special(n), end: i + 2 };
     const m = /^[A-Za-z_]\w*/.exec(s.slice(i + 1));
     if (m) return { s: this.vars.get(m[0]) ?? '', end: i + 1 + m[0].length };
@@ -521,27 +547,35 @@ export class Shell {
     return this.args[Number(n) - 1] ?? '';
   }
   private async brace(e: string): Promise<string> {
+    // ${#@} and ${#*} count the arguments, as $# does
+    if (e === '#@' || e === '#*') return String(this.args.length);
     if (e.startsWith('#')) return String((this.get(e.slice(1))).length);
-    const m = /^([A-Za-z_]\w*|[0-9@*#?])(?::?([-=+?])(.*)|(#{1,2}|%{1,2})(.*)|\/(\/?)([^/]*)\/?(.*)|:(-?\d+)(?::(\d+))?)?$/s.exec(e);
+    const m = /^([A-Za-z_]\w*|[0-9@*#?])(?::?([-=+?])(.*)|(#{1,2}|%{1,2})(.*)|\/(\/?)((?:\\.|[^/\\])*)\/?(.*)|:(-?\d+)(?::(-?\d+))?)?$/s.exec(e);
     if (!m) throw new ShError(`\${${e}}: not a form this shell knows`);
     const name = m[1], v = this.get(name), set = this.vars.has(name) || /^[0-9@*#?]$/.test(name);
     if (m[2]) {
-      const empty = e.includes(`${name}:`) ? v === '' : !set, w = await this.dq(m[3]);
+      const empty = e.includes(`${name}:`) ? v === '' : !set, w = await this.dq(unDq(m[3]));
       if (m[2] === '-') return empty ? w : v;
       if (m[2] === '=') { if (empty) { this.vars.set(name, w); return w; } return v; }
       if (m[2] === '+') return empty ? '' : w;
       if (m[2] === '?') { if (empty) throw new ShError(`${name}: ${w || 'not set'}`); return v; }
     }
     if (m[4]) {
-      const re = globRe(await this.dq(m[5]), false), src = re.source.slice(1, -1);
+      const src = globRe(await this.dq(m[5]), false).source;
       if (m[4] === '#') return v.replace(new RegExp(`^${src.replace(/\.\*/g, '.*?')}`), '');
       if (m[4] === '##') return v.replace(new RegExp(`^${src}`), '');
       if (m[4] === '%') { for (let k = v.length; k >= 0; k--) if (new RegExp(`^${src}$`).test(v.slice(k))) return v.slice(0, k); return v; }
       for (let k = 0; k <= v.length; k++) if (new RegExp(`^${src}$`).test(v.slice(k))) return v.slice(0, k);
       return v;
     }
-    if (m[7] !== undefined && e.includes('/')) { const find = globRe(await this.dq(m[7]), false).source.slice(1, -1), rep = await this.dq(m[8] ?? ''); return v.replace(new RegExp(find, m[6] ? 'g' : ''), () => rep); }
-    if (m[9] !== undefined) { const off = Number(m[9]), len = m[10] !== undefined ? Number(m[10]) : undefined, st = off < 0 ? Math.max(0, v.length + off) : off; return len === undefined ? v.slice(st) : v.slice(st, st + len); }
+    if (m[7] !== undefined && e.includes('/')) { const find = globRe(await this.dq(m[7]), false).source, rep = await this.dq(m[8] ?? ''); return v.replace(new RegExp(find, m[6] ? 'g' : ''), () => rep); }
+    if (m[9] !== undefined) {
+      const off = Number(m[9]), len = m[10] !== undefined ? Number(m[10]) : undefined, st = off < 0 ? Math.max(0, v.length + off) : off;
+      if (len === undefined) return v.slice(st);
+      // a negative length counts back from the end: ${x:1:-1} is all but the first and last
+      if (len < 0) { const end = v.length + len; if (end < st) throw new ShError(`\${${e}}: the length ends before the start`); return v.slice(st, end); }
+      return v.slice(st, st + len);
+    }
     return v;
   }
   get(name: string): string { return /^[0-9@*#?]$/.test(name) ? this.special(name) : this.vars.get(name) ?? ''; }
@@ -549,13 +583,16 @@ export class Shell {
   /** $(…): its output, trailing newlines taken off. Variables changed inside stay inside. */
   async capture(src: string): Promise<string> {
     let buf = '';
-    const saved = { vars: new Map(this.vars), cwd: this.cwd };
+    const saved = this.keep();
     // $( ) runs as a subshell: an exit inside it ends only it; its errors still reach the screen
     try { this.last = await this.exec(parse(src), { stdin: null, out: s => { buf += s; if (buf.length > LIMITS.output) throw new ShError(TOO_BIG); }, err: s => this.errOut(s) }); }
     catch (e) { if (e instanceof Exit) this.last = e.code; else throw e; }
-    finally { this.vars = saved.vars; this.cwd = saved.cwd; }
+    finally { this.restore(saved); }
     return buf.replace(/\n+$/, '');
   }
+  /** What a subshell may change and must give back: variables, functions, aliases, exports and folders. */
+  private keep() { return { vars: new Map(this.vars), funcs: new Map(this.funcs), aliases: new Map(this.aliases), exported: new Set(this.exported), cwd: this.cwd, oldpwd: this.oldpwd }; }
+  private restore(k: ReturnType<Shell['keep']>) { this.vars = k.vars; this.funcs = k.funcs; this.aliases = k.aliases; this.exported = k.exported; this.cwd = k.cwd; this.oldpwd = k.oldpwd; }
 
   // ---------------------------------------------------------------- arithmetic
   async arith(src: string): Promise<number> {
@@ -566,7 +603,7 @@ export class Shell {
 
 /** Integer arithmetic as in $(( )): + - * / % **, comparisons, && || !, ?:, = += -= *= /=, ++ --, ( ). */
 export function arith(src: string, get: (n: string) => number, set: (n: string, v: number) => void): number {
-  const t = src.match(/\d+|[A-Za-z_]\w*|\*\*|<<|>>|<=|>=|==|!=|&&|\|\||\+\+|--|[+\-*/%]=|[-+*/%()<>!?:=&|^~,]/g) ?? [];
+  const t = src.match(/0[xX][0-9a-fA-F]+|\d+|[A-Za-z_]\w*|\*\*|<<|>>|<=|>=|==|!=|&&|\|\||\+\+|--|[+\-*/%]=|[-+*/%()<>!?:=&|^~,]/g) ?? [];
   let i = 0;
   const peek = () => t[i], eat = (v: string) => { if (t[i] === v) { i++; return true; } return false; };
   const P: Record<string, number> = { '||': 1, '&&': 2, '|': 3, '^': 4, '&': 5, '==': 6, '!=': 6, '<': 7, '>': 7, '<=': 7, '>=': 7, '<<': 8, '>>': 8, '+': 9, '-': 9, '*': 10, '/': 10, '%': 10, '**': 11 };
@@ -592,6 +629,9 @@ export function arith(src: string, get: (n: string) => number, set: (n: string, 
     if (eat('(')) { const v = expr(); if (!eat(')')) throw new ShError('a ( is not closed'); return v; }
     const x = t[i++];
     if (x === undefined) throw new ShError('a number is missing');
+    // 0x10 is hex and 010 octal, as in bash
+    if (/^0[xX]/.test(x)) return parseInt(x.slice(2), 16);
+    if (/^0\d+$/.test(x)) { if (/[89]/.test(x)) throw new ShError(`${x}: not an octal number`); return parseInt(x, 8); }
     if (/^\d+$/.test(x)) return Number(x);
     if (/^[A-Za-z_]/.test(x)) {
       if (peek() === '++' || peek() === '--') { const op = t[i++], v = get(x); put(x, v + (op === '++' ? 1 : -1)); return v; }
@@ -644,8 +684,11 @@ export function globRe(p: string, anchor = true): RegExp {
     else if (c === '\\' && i + 1 < p.length) { r += p[++i].replace(/[.*+?^${}()|[\]\\/]/g, '\\$&'); }
     else r += c.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
   }
-  return new RegExp(anchor ? `^${r}$` : `^${r}$`, 's');
+  return new RegExp(anchor ? `^${r}$` : r, 's');
 }
+
+/** How long a timed command took: time's own line, or POSIX's (time -p). */
+export const timeTaken = (ms: number, posix: boolean) => (posix ? `real ${(ms / 1000).toFixed(2)}\nuser 0.00\nsys 0.00\n` : `\nreal ${(ms / 1000).toFixed(3)}s\n`);
 
 // builtins are filled in by builtins.ts (kept apart: the shell above is the language, they are the commands)
 export const BUILTINS: Record<string, Builtin> = {};
