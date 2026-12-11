@@ -1,4 +1,4 @@
-// Round-3 backlog, phase 2: the publish pipeline checks what the pages link to (H6-4, H6-5, H6-8).
+// Round-3 backlog, phase 2: the publish pipeline checks what the pages link to (H6-4, H6-5, H6-8, H8-1).
 import { describe, it, expect } from 'vitest';
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 
@@ -58,5 +58,18 @@ describe('the tool-count gate reads the blog posts and the theory doc too (H6-8)
   });
   it('seo.ts uses that list', () => {
     expect(readFileSync('scripts/seo.ts', 'utf8')).toMatch(/for \(const p of countedFiles\(/);
+  });
+});
+
+describe('the PR job runs the Windows build\'s checks, the benchmarks included (H8-1)', () => {
+  it('every npm check that windows.yml runs before building is in discovery.yml\'s application-tests', () => {
+    const pr = readFileSync('.github/workflows/discovery.yml', 'utf8').split(/\n  application-tests:\n/)[1] ?? '';
+    const runs = (y: string) => [...y.matchAll(/^\s+- run: (npm (?:run [\w:]+|test))\s*$/gm)].map(m => m[1]);
+    expect(runs(pr)).toContain('npm run bench');
+    const win = runs(readFileSync('.github/workflows/windows.yml', 'utf8'));
+    for (const r of ['npm run typecheck', 'npm run check:comments', 'npm test', 'npm run bench']) {
+      expect(win, r).toContain(r);
+      expect(runs(pr), r).toContain(r);
+    }
   });
 });
