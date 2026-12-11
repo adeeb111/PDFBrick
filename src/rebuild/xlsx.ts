@@ -4,26 +4,30 @@ import { x, XML, zip, coreProps } from './ooxml';
 export interface Sheet { name: string; rows: string[][] }
 
 const col = (n: number) => { let s = ''; n++; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
-// currency symbols a number may carry, and the cell style that shows each (styles.xml below)
-const CUR: Record<string, number> = { $: 3, '€': 4, '£': 5, '¥': 6 };
+/* currency symbols a number may carry and the number format that shows each: a symbol added here gets its own cell
+   style in styles.xml below (the first is style 3, the next 4, and so on) */
+const CURRENCIES: [string, string][] = [['$', '#,##0.00'], ['€', '#,##0.00'], ['£', '#,##0.00'], ['¥', '#,##0'], ['₹', '#,##0.00']];
+const CUR: Record<string, number> = Object.fromEntries(CURRENCIES.map(([c], i) => [c, 3 + i]));
+const CUR_AT = new RegExp(`^[${CURRENCIES.map(([c]) => c).join('')}]|[${CURRENCIES.map(([c]) => c).join('')}]$`);
 
 /**
- * What a table cell reads as: a number and the style that shows it, or null for text. Reads 1,234.56, 12%, $1,234.50,
- * (250.00) and 250.00- for negatives, and 1 234,56 or 1.234,56 with a decimal comma. A code with leading zeros (00123)
+ * What a table cell reads as: a number and the style that shows it, or null for text. Reads 1,234.56, 12% and 12 %,
+ * $1,234.50 and ₹1,23,456.78 (Indian grouping), (250.00) and 250.00- for negatives, 1'234.56 (grouped with '), and
+ * 1 234,56 or 1.234,56 with a decimal comma. A code with leading zeros (00123)
  * and a digit string longer than a spreadsheet keeps exactly (over 15 digits: account and card numbers) stay text.
  */
 export function numberOf(text: string): { n: number; s?: number } | null {
   let t = text.trim(), neg = false;
   if (/^\(.*\)$/.test(t)) { neg = true; t = t.slice(1, -1).trim(); }
   if (/^[-−]/.test(t)) { neg = !neg; t = t.slice(1).trim(); } else if (/-$/.test(t)) { neg = !neg; t = t.slice(0, -1).trim(); }
-  const cur = /^[$€£¥]/.exec(t)?.[0] ?? /[$€£¥]$/.exec(t)?.[0];
-  if (cur) t = (t.startsWith(cur) ? t.slice(1) : t.slice(0, -1)).trim();
+  const cur = CUR_AT.exec(t)?.[0];
+  if (cur) t = (t.startsWith(cur) ? t.slice(cur.length) : t.slice(0, -cur.length)).trim();
   if (cur && /^[-−]/.test(t)) { neg = !neg; t = t.slice(1).trim(); }
-  const pct = !cur && t.endsWith('%'); if (pct) t = t.slice(0, -1);
+  const pct = !cur && t.endsWith('%'); if (pct) t = t.slice(0, -1).trim();
   let v: string;
-  if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(t) || /^\d+(\.\d+)?$/.test(t)) v = t.replace(/,/g, '');
-  else if (/^\d{1,3}([ \u00a0\u202f.]\d{3})+(,\d+)?$/.test(t) || /^\d+,\d{1,2}$/.test(t)) v = t.replace(/[ \u00a0\u202f.]/g, '').replace(',', '.');
-  else if (/^\d{1,3}([ \u00a0\u202f]\d{3})+(\.\d+)?$/.test(t)) v = t.replace(/[ \u00a0\u202f]/g, '');
+  if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(t) || /^\d{1,2}(,\d{2})+,\d{3}(\.\d+)?$/.test(t) || /^\d+(\.\d+)?$/.test(t)) v = t.replace(/,/g, '');
+  else if (/^\d{1,3}([ \u00a0\u202f.'’]\d{3})+(,\d+)?$/.test(t) || /^\d+,\d{1,2}$/.test(t)) v = t.replace(/[ \u00a0\u202f.'’]/g, '').replace(',', '.');
+  else if (/^\d{1,3}([ \u00a0\u202f'’]\d{3})+(\.\d+)?$/.test(t)) v = t.replace(/[ \u00a0\u202f'’]/g, '');
   else return null;
   if (/^0\d/.test(v) || v.replace(/\D/g, '').replace(/^0+/, '').length > 15) return null;
   const n = (Number(v) / (pct ? 100 : 1)) * (neg ? -1 : 1);
@@ -48,7 +52,7 @@ export function buildXlsx(sheets: Sheet[], title: string): Uint8Array {
   });
   files['xl/workbook.xml'] = `${XML}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${titled.map((s, i) => `<sheet name="${x(s.name)}" sheetId="${i + 1}" r:id="rIdS${i + 1}"/>`).join('')}</sheets></workbook>`;
   files['xl/_rels/workbook.xml.rels'] = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${titled.map((_, i) => `<Relationship Id="rIdS${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rIdSt" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`;
-  files['xl/styles.xml'] = `${XML}<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="4"><numFmt numFmtId="164" formatCode="&quot;$&quot;#,##0.00"/><numFmt numFmtId="165" formatCode="&quot;€&quot;#,##0.00"/><numFmt numFmtId="166" formatCode="&quot;£&quot;#,##0.00"/><numFmt numFmtId="167" formatCode="&quot;¥&quot;#,##0"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="7"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="10" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>${[164, 165, 166, 167].map(f => `<xf numFmtId="${f}" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>`).join('')}</cellXfs></styleSheet>`;
+  files['xl/styles.xml'] = `${XML}<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="${CURRENCIES.length}">${CURRENCIES.map(([c, f], i) => `<numFmt numFmtId="${164 + i}" formatCode="&quot;${c}&quot;${f}"/>`).join('')}</numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${3 + CURRENCIES.length}"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="10" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>${CURRENCIES.map((_, i) => 164 + i).map(f => `<xf numFmtId="${f}" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>`).join('')}</cellXfs></styleSheet>`;
   files['docProps/core.xml'] = coreProps(title);
   files['_rels/.rels'] = `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`;
   files['[Content_Types].xml'] = `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>${titled.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`;

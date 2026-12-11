@@ -170,7 +170,10 @@ function cells(l: Line): { x: number; x2: number; text: string }[] {
 /* the column lines drawn across a line's middle, left to right */
 const ruleXs = (l: Line) => { const mid = l.y + l.h / 2; return [...new Set(rules.filter(r => r.top <= mid && r.bottom >= mid).map(r => Math.round(r.x)))].sort((a, b) => a - b); };
 
-export function findTables(lines: Line[]): { tables: Table[]; used: Set<Line> } {
+/** The tables among a page's lines. pageRules: the page's upright rules, when given here (else those set while the
+ *  page is read). */
+export function findTables(lines: Line[], pageRules?: typeof rules): { tables: Table[]; used: Set<Line> } {
+  if (pageRules) rules = pageRules;
   const used = new Set<Line>(), tables: Table[] = [];
   cuts = [];
   let i = 0;
@@ -241,9 +244,12 @@ export function findTables(lines: Line[]): { tables: Table[]; used: Set<Line> } 
         const glossary = full.length >= 3 && heads.length >= rows.length * 0.9 && heads.reduce((n, c) => n + c.split(/\s+/).length, 0) / heads.length <= 4 && full.every(l => { const c = cells(l); return c.length === cols.length && c.every((q, k) => Math.abs(q.x - cols[k]) < 2); });
         if (!byRules && (rows.filter(r => r.filter(Boolean).length >= 2).length < Math.max(2, rows.length * 0.5) || (words > 8 && rows.length >= 3 && !glossary))) { cuts = []; i++; continue; }
         /* (the table's outer rules, when drawn, are its edges) */
-        const gt = group[0].y, gb = group[group.length - 1].y + group[group.length - 1].h, edges = rules.filter(r => r.top <= gt + 2 && r.bottom >= gb - 2).map(r => r.x);
+        const gt = group[0].y, gb = group[group.length - 1].y + group[group.length - 1].h, outer = rules.filter(r => r.top <= gt + 2 && r.bottom >= gb - 2), edges = outer.map(r => r.x);
         const tx = Math.min(...group.map(l => l.x)), tx2 = Math.max(...group.map(l => l.x2));
-        const x = Math.min(tx, ...edges.filter(e => e <= tx && e > tx - 60)), x2 = Math.max(tx2, ...edges.filter(e => e >= tx2 && e < tx2 + 400));
+        /* (a rule far to the right is the table's own edge only when it ends with the table: a page border or a
+           divider down the whole page is not, and would make the last column as wide as the gap) */
+        const own = (r: { top: number; bottom: number }) => r.top >= gt - 40 && r.bottom <= gb + 40;
+        const x = Math.min(tx, ...edges.filter(e => e <= tx && e > tx - 60)), x2 = Math.max(tx2, ...outer.filter(r => r.x >= tx2 && (r.x < tx2 + 60 || (own(r) && r.x < tx2 + 400))).map(r => r.x));
         const widths = cols.map((c, k) => (cols[k + 1] ?? x2) - c);
         tables.push({ kind: 'table', rank: group[0].rank, x, y: group[0].y, w: x2 - x, h: group[group.length - 1].y + group[group.length - 1].h - group[0].y, cols: widths, rows, size: group[0].size });
         group.forEach(l => used.add(l));
