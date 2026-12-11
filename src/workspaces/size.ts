@@ -22,6 +22,13 @@ const ICON: Record<Kind, string> = {
 /* a picture's packing in plain words */
 const FILTER = (f: string) => /DCT/.test(f) ? 'JPEG' : /JPX/.test(f) ? 'JPEG 2000' : /JBIG2/.test(f) ? 'JBIG2' : /CCITT/.test(f) ? t('fax (black and white)') : /Flate|LZW|RunLength/.test(f) ? t('compressed, no loss') : t('not compressed');
 
+/** Whether the file holds a signature's byte range: the whole file is read when it is under 64 MB, else its first and
+ *  last 8 MB (a signature added in an earlier save may sit well before the end). */
+export function looksSigned(b: Uint8Array): boolean {
+  const has = (x: Uint8Array) => /\/ByteRange\s*\[/.test(new TextDecoder('latin1').decode(x)), w = 8 << 20;
+  return b.length < 64 << 20 ? has(b) : has(b.subarray(0, w)) || has(b.subarray(b.length - w));
+}
+
 export async function mountSize(body: HTMLElement, still: () => boolean) {
   if (!state.activeDoc) { body.innerHTML = `<div class="empty"><div class="drop"><h1>${esc(t('Size'))}</h1><p>${esc(t('Open a PDF to see what makes it big.'))}</p></div></div>`; return; }
   const d = controller.get(state.activeDoc), rev = controller.current(d.id);
@@ -44,7 +51,7 @@ export async function mountSize(body: HTMLElement, still: () => boolean) {
   fixes.sort((a, b) => b.save - a.save);
   /* (a file locked with a password can be measured, not changed) */
   if (r.locked) fixes.length = 0;
-  const signed = /\/ByteRange\s*\[/.test(new TextDecoder('latin1').decode(rev.bytes.subarray(Math.max(0, rev.bytes.length - (8 << 20)))));
+  const signed = looksSigned(rev.bytes);
   const list = <T,>(items: T[], row: (x: T) => string) => items.slice(0, 8).map(row).join('');
   body.innerHTML = `<div class="dreport szview">
     <header class="verdict ok"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM15 3v4h4"/></svg><div><h1>${esc(size(r.total))}</h1><p>${esc(t('{name}: {pages}', { name: d.name, pages: tn(rev.pageCount, '{n} page', '{n} pages') }))}</p></div></header>
