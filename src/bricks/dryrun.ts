@@ -24,6 +24,7 @@ export interface Probe {
   pdf?(bytes: Uint8Array): Promise<{ encrypted: boolean; hasText: boolean }>;
 }
 
+const STYLES = /<style\b|<link\b[^<>]*\brel\s*=\s*["']?stylesheet/i;
 const SCRIPTS = /<script\b|<[a-z][^<>]*\son[a-z]+\s*=|javascript:/i, REMOTE = /<(img|source|video|audio|iframe)\b[^<>]*\s(src|srcset|poster)\s*=\s*["']?\s*(https?:)?\/\//i;
 /** Formats only Office or LibreOffice on the PC can turn into a PDF. */
 const OLD = /\.(doc|xls|ppt|odp)$/i;
@@ -59,6 +60,8 @@ export async function checkFile(it: Item, probe: Probe, first?: BrickStep): Prom
     const s = (await import('../formats/registry')).decodeText(bytes);
     if (SCRIPTS.test(s)) why.push(t('scripts and active content are removed, never run'));
     if (REMOTE.test(s)) why.push(t('pictures from the web are left out: nothing is fetched'));
+    /* a page is laid out as a document (Write), so its own style sheets do not carry over */
+    if (STYLES.test(s)) why.push(t("the page's own styles are not kept: it is laid out as a document"));
   }
   if (probe.losses) {
     try { why.push(...(await probe.losses(it, bytes)).map(x => t('{what} will not carry over', { what: x }))); }
