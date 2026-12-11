@@ -180,6 +180,9 @@ function primOps(p: Prim, ctx: Ctx): PDFOperator[] {
   const fonts = ctx.std, gsAlpha = ctx.gs, images = ctx.images;
   const ops: PDFOperator[] = [pushGraphicsState()];
   if (p.t === 'frame') { ops.push(popGraphicsState()); return ops; } /* expanded into runs before drawing */
+  /* a see-through shape: its fill and outline drawn at its opacity (an ExtGState with ca and CA), kept inside q … Q */
+  const alpha = (p.t === 'poly' && p.alpha ? p.alpha : 1) * (p.op !== undefined && p.op < 1 ? Math.max(0, p.op) : 1);
+  if (alpha < 1) ops.push(setGraphicsState(gsAlpha(alpha)));
   if (p.t === 'run') {
     const f = ctx.font(p.font);
     if (f) ops.push(...runOps(p.s, p.x, p.y, p.size, p.color, f, p.spacing, p.fit));
@@ -213,7 +216,6 @@ function primOps(p: Prim, ctx: Ctx): PDFOperator[] {
     if (p.t === 'rect' && p.double) ops.push(setLineWidth(0.6), ...roundRectOps(p.x + 3, p.y + 3, Math.max(0, p.w - 6), Math.max(0, p.h - 6), Math.max(0, p.r - 3)), stroke());
   } else if (p.t === 'poly') {
     if (p.pts.length < 2) { ops.push(popGraphicsState()); return ops; }
-    if (p.alpha) ops.push(setGraphicsState(gsAlpha(p.alpha)));
     ops.push(setLineWidth(p.sw), setStrokingRgbColor(...col(hex(p.stroke))), setLineCap(LineCapStyle.Round), setLineJoin(LineJoinStyle.Round));
     if (p.dash === 'dash') ops.push(setDashPattern([6, 4], 0)); else if (p.dash === 'dot') ops.push(setDashPattern([1.5, 3], 0));
     // a filled outline (a diamond, a slanted box) is closed and filled under its stroke

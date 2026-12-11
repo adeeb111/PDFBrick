@@ -24,6 +24,12 @@ export function named(all: string, name: string): string {
 }
 const plain = (html: string) => html.replace(/<br\s*\/?>/gi, '\n').replace(/<\/(div|p|li)>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#(x[0-9a-f]+|\d+);/gi, letter)
   .replace(/&(?!amp;)([a-z][a-z0-9]{1,31});/gi, named).replace(/&amp;/g, '&').replace(/\n{2,}/g, '\n').trim();
+/** An opacity given as 0 to 100 (draw.io's opacity, fillOpacity and strokeOpacity, Excalidraw's opacity) as the
+ *  Draw model keeps it: left out when solid or unreadable. */
+export const opOf = (...pcts: (string | number | undefined)[]): { op?: number } => {
+  const v = pcts.reduce<number>((t, x) => { const n = Number(x); return x === undefined || x === '' || !Number.isFinite(n) ? t : t * Math.min(1, Math.max(0, n / 100)); }, 1);
+  return v < 1 ? { op: Math.round(v * 100) / 100 } : {};
+};
 export const colour = (c: string | undefined) => (c && /^#[0-9a-f]{3,8}$/i.test(c) ? c.slice(0, 7).toUpperCase() : undefined);
 
 /** The longest side a PDF page can have (14,400 pt, 5 m). */
@@ -165,7 +171,7 @@ export function readDrawio(xml: string): DiagramPage[] {
       if (st.shape && !['ellipse', 'doubleEllipse', 'rhombus', 'cloud', 'parallelogram', 'rectangle', 'label', 'swimlane', 'process'].includes(st.shape)) skipped++;
       const id = nid('DB:');
       ids.set(c.getAttribute('id') ?? '', id);
-      p.boxes.push({ id, text: label, shape, x: x + w / 2, y: y + h / 2, w, h, ...(colour(st.strokeColor) ? { color: colour(st.strokeColor) } : {}), ...(colour(st.fillColor) ? { fill: colour(st.fillColor) } : {}), ...(Number(st.fontSize) ? { fs: Number(st.fontSize) } : {}), ...((Number(st.fontStyle) & 1) === 1 ? { b: true } : {}) } as DBox);
+      p.boxes.push({ id, text: label, shape, x: x + w / 2, y: y + h / 2, w, h, ...(colour(st.strokeColor) ? { color: colour(st.strokeColor) } : {}), ...(colour(st.fillColor) ? { fill: colour(st.fillColor) } : {}), ...(Number(st.fontSize) ? { fs: Number(st.fontSize) } : {}), ...((Number(st.fontStyle) & 1) === 1 ? { b: true } : {}), ...opOf(st.opacity, colour(st.fillColor) ? st.fillOpacity : st.strokeOpacity) } as DBox);
     }
     for (const c of cells) {
       if (c.getAttribute('edge') !== '1') continue;
@@ -185,7 +191,7 @@ export function readDrawio(xml: string): DiagramPage[] {
       const centre = (id?: string) => { const bx = p.boxes.find(x => x.id === id); return bx ? [bx.x, bx.y] as [number, number] : null; };
       const s = centre(a) ?? spots.get(c.getAttribute('source') ?? '') ?? pt('sourcePoint'), e = centre(b) ?? spots.get(c.getAttribute('target') ?? '') ?? pt('targetPoint');
       if (!s || !e) { skipped++; continue; }
-      p.ink.push({ id: nid('K:'), col: colour(st.strokeColor) ?? '#16181D', kind: end ? 'arrow' : 'pen', straight: true, ...(dash ? { dash } : {}), pts: [s, ...mids, e].map(([x, y]) => [x, y, 1.5]) } as DInk);
+      p.ink.push({ id: nid('K:'), col: colour(st.strokeColor) ?? '#16181D', kind: end ? 'arrow' : 'pen', straight: true, ...(dash ? { dash } : {}), ...opOf(st.opacity, st.strokeOpacity), pts: [s, ...mids, e].map(([x, y]) => [x, y, 1.5]) } as DInk);
       if (labels.length) p.texts.push({ id: nid('DT:'), text: labels.join(' '), x: (s[0] + e[0]) / 2 + 4, y: (s[1] + e[1]) / 2 - 4, size: 11 } as DText);
     }
     out.push(fit(p, m.name, skipped));
@@ -196,7 +202,7 @@ export function readDrawio(xml: string): DiagramPage[] {
 }
 
 // ---------------------------------------------------------------- Excalidraw
-interface XEl { id: string; type: string; x: number; y: number; width: number; height: number; strokeColor?: string; backgroundColor?: string; text?: string; fontSize?: number; points?: [number, number][]; startBinding?: { elementId: string } | null; endBinding?: { elementId: string } | null; endArrowhead?: string | null; startArrowhead?: string | null; strokeStyle?: string; containerId?: string | null; isDeleted?: boolean; boundElements?: { id: string; type: string }[] | null }
+interface XEl { id: string; type: string; opacity?: number; x: number; y: number; width: number; height: number; strokeColor?: string; backgroundColor?: string; text?: string; fontSize?: number; points?: [number, number][]; startBinding?: { elementId: string } | null; endBinding?: { elementId: string } | null; endArrowhead?: string | null; startArrowhead?: string | null; strokeStyle?: string; containerId?: string | null; isDeleted?: boolean; boundElements?: { id: string; type: string }[] | null }
 /** An Excalidraw scene (.excalidraw, or the JSON it copies): rectangles, ellipses, diamonds, arrows and lines, text,
  *  free-hand strokes. */
 export function readExcalidraw(json: string): DiagramPage[] {
@@ -217,9 +223,9 @@ export function readExcalidraw(json: string): DiagramPage[] {
   for (const e of els) {
     if (e.type === 'rectangle' || e.type === 'ellipse' || e.type === 'diamond') {
       const id = nid('DB:'); ids.set(e.id, id);
-      p.boxes.push({ id, text: inside.get(e.id) ?? '', shape: e.type === 'ellipse' ? 'circle' : e.type === 'diamond' ? 'diamond' : 'box', x: e.x + e.width / 2, y: e.y + e.height / 2, w: Math.abs(e.width), h: Math.abs(e.height), ...(col(e.strokeColor) ? { color: col(e.strokeColor) } : {}), ...(col(e.backgroundColor) ? { fill: col(e.backgroundColor) } : {}) } as DBox);
+      p.boxes.push({ id, text: inside.get(e.id) ?? '', shape: e.type === 'ellipse' ? 'circle' : e.type === 'diamond' ? 'diamond' : 'box', x: e.x + e.width / 2, y: e.y + e.height / 2, w: Math.abs(e.width), h: Math.abs(e.height), ...(col(e.strokeColor) ? { color: col(e.strokeColor) } : {}), ...(col(e.backgroundColor) ? { fill: col(e.backgroundColor) } : {}), ...opOf(e.opacity) } as DBox);
     } else if (e.type === 'text' && !held(e)) p.texts.push({ id: nid('DT:'), text: e.text ?? '', x: e.x, y: e.y + (e.fontSize ?? 20), size: Math.round((e.fontSize ?? 20) * 0.75), ...(col(e.strokeColor) ? { color: col(e.strokeColor) } : {}) } as DText);
-    else if (e.type === 'freedraw' && e.points?.length) p.ink.push({ id: nid('K:'), col: col(e.strokeColor) ?? '#16181D', kind: 'pen', pts: e.points.map(([x, y]) => [e.x + x, e.y + y, 2]) } as DInk);
+    else if (e.type === 'freedraw' && e.points?.length) p.ink.push({ id: nid('K:'), col: col(e.strokeColor) ?? '#16181D', kind: 'pen', ...opOf(e.opacity), pts: e.points.map(([x, y]) => [e.x + x, e.y + y, 2]) } as DInk);
     else if (e.type !== 'arrow' && e.type !== 'line' && e.type !== 'text') skipped++;
   }
   for (const e of els) {
@@ -229,7 +235,7 @@ export function readExcalidraw(json: string): DiagramPage[] {
     const label = inside.get(e.id);
     if (a && b) { p.links.push({ id: nid('DL:'), a, b, ...(label ? { label } : {}), dash: e.strokeStyle === 'dashed' || e.strokeStyle === 'dotted' ? 'dash' : '', arrow: end && start ? 'both' : end ? 'to' : start ? 'from' : '' } as DLink); continue; }
     /* a stroke has its head at its end only: one with a head at its start alone is drawn the other way round */
-    if (e.points?.length) { const pts = e.points.map(([x, y]) => [e.x + x, e.y + y, 1.5]); p.ink.push({ id: nid('K:'), col: col(e.strokeColor) ?? '#16181D', kind: end || start ? 'arrow' : 'pen', straight: true, pts: start && !end ? pts.reverse() : pts } as DInk); }
+    if (e.points?.length) { const pts = e.points.map(([x, y]) => [e.x + x, e.y + y, 1.5]); p.ink.push({ id: nid('K:'), col: col(e.strokeColor) ?? '#16181D', kind: end || start ? 'arrow' : 'pen', straight: true, ...opOf(e.opacity), pts: start && !end ? pts.reverse() : pts } as DInk); }
     /* (a line not joined to two shapes keeps its words, at its middle) */
     if (label && e.points?.length) { const q = e.points[Math.floor(e.points.length / 2)], z = e.points[Math.ceil(e.points.length / 2) - 1]; p.texts.push({ id: nid('DT:'), text: label, x: e.x + (q[0] + z[0]) / 2 + 4, y: e.y + (q[1] + z[1]) / 2 - 4, size: 11 } as DText); }
   }

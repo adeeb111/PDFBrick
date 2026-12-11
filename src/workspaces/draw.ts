@@ -17,7 +17,7 @@ import { drawings } from '../draw/store';
 import { NET_KIT, kitPiece, kitClip } from '../draw/netkit';
 import { LINK_TYPES, LINK_GROUPS, linkType, usedTypes, PROTOCOLS, protoName, type LinkType } from '../draw/linktypes';
 import { toPrims, toSvg, linkRoute, cellRect, ROW_H, type Prim } from '../draw/display';
-import { uid, bbOf, type DPage, type DBox, type Shape, type DLink, type DTable } from '../draw/model';
+import { uid, bbOf, opFromPercent, type DPage, type DBox, type Shape, type DLink, type DTable } from '../draw/model';
 import {
   copyItems, pasteClip, classifyText, makeTable, tableIntoBox, eraseStroke, lassoPick, scaleItems, formatOf, applyFormat,
   TEMPLATES, template, exportSvg, exportDrawio, drawnBounds, anchorOf, tableSize, type Clip, type Fmt, type TemplateId,
@@ -1387,6 +1387,7 @@ function panel() {
       <label class="frow">${esc(t('Shape'))} <select data-f="shape">${(['box', 'circle', 'router', 'server', 'switch', 'cloud'] as Shape[]).filter(s => !NETWORK_SHAPES.includes(s) || state.prefs.packNetwork === 'on' || box.shape === s).map(s => `<option value="${s}" ${box.shape === s ? 'selected' : ''}>${SHAPE_NAME[s]}</option>`).join('')}</select></label>
       <div class="frow">${esc(t('Colour'))} ${sw(box.color)}</div>
       <label class="frow" title="${esc(t('Clicking this box goes to that page: when presenting, and in the saved PDF'))}">${esc(t('Goes to page'))} <input data-f="go" type="number" min="1" max="${controller.current(docId()).pageCount}" step="1" value="${box.go ?? ''}" placeholder="${esc(t('none'))}" style="width:72px"></label>
+      <label class="frow">${esc(t('Opacity'))} <span><input data-f="op" type="number" min="0" max="100" step="5" value="${Math.round((box.op ?? 1) * 100)}" style="width:72px"> %</span></label>
       <h3>${esc(t('Fields'))}</h3><p class="hint">${esc((state.prefs.packNetwork === 'on' ? t('Facts that belong to this object: interfaces, addresses, part numbers. They stay with it when it moves.') : t('Facts that belong to this object, such as a name, a price or a date. They stay with it when it moves.')))}</p>
       <div class="fields">${rows.map(([k, v], i) => `<div class="field"><input data-pk="${i}" value="${esc(k)}" aria-label="${esc(t('Field name'))}"><input data-pv="${i}" value="${esc(v)}" aria-label="${esc(t('Field value'))}"><button class="iconbtn" data-pdel="${i}" aria-label="${esc(t('Remove field'))}">${icons.close}</button></div>`).join('')}</div>
       <button class="secondary press" data-padd>${esc(t('Add field'))}</button>${lockRow(box.lock)}</section>`;
@@ -1525,6 +1526,7 @@ function wirePanel() {
     if (t.dataset.theader !== undefined && one) { change(q => { const x = q.tables.find(y => y.id === one); if (x) x.header = t.checked; }); return; }
     if (t.dataset.f === 'shape' && one) change(q => { const b = q.boxes.find(x => x.id === one); if (b) b.shape = t.value as Shape; });
     if (t.dataset.f === 'go' && one) { const n = Math.round(Number(t.value)); change(q => { const b = q.boxes.find(x => x.id === one); if (b) { if (n >= 1) b.go = Math.min(n, controller.current(docId()).pageCount); else delete b.go; } }); }
+    if (t.dataset.f === 'op' && one) { const op = opFromPercent(t.value); change(q => { const b = q.boxes.find(x => x.id === one); if (b) { if (op === undefined) delete b.op; else b.op = op; } }); }
     if ((t.dataset.pk || t.dataset.pv) && one) {
       const rows = [...el.querySelectorAll<HTMLElement>('.field')].map(r => [(r.querySelector('[data-pk]') as HTMLInputElement).value.trim(), (r.querySelector('[data-pv]') as HTMLInputElement).value] as const);
       keepPanel = true;
