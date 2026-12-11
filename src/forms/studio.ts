@@ -5,6 +5,7 @@
 // so Undo takes it all back.
 import { controller, renderer, state } from '../app/state';
 import { toast, esc, download } from '../app/dom';
+import { askUnsaved } from '../app/form';
 import { renameRef } from './expr';
 import { fieldsOf, readRules, load, applyEdits, formulaProblem, simpleTotal, type FieldGeo, type Kind, type Rules, type Rule } from './model';
 import type { Answers } from './data';
@@ -92,7 +93,7 @@ export async function openFormStudio() {
   const drawList = () => {
     // fields by page, with a small bar of how many each page holds (the busiest page sets the scale)
     const per = sizes.map((_, i) => fields.filter(f => f.page === i).length), most = Math.max(1, ...per);
-    $('.flist').innerHTML = `<h3>${esc(t('All fields'))}</h3>${fields.length ? `<div class="fpages">${per.map((c, i) => c ? `<button class="fpg${i === page ? ' on' : ''}" data-pg="${i}" title="${esc(tn(c, 'Page {page}: {n} field', 'Page {page}: {n} fields', { page: i + 1 }))}"><span>p${i + 1}</span><i style="width:${(c / most) * 100}%"></i><em>${c}</em></button>` : '').join('')}</div>
+    $('.flist').innerHTML = `<h3>${esc(t('Fields on this page'))}</h3>${fields.length ? `<div class="fpages">${per.map((c, i) => c ? `<button class="fpg${i === page ? ' on' : ''}" data-pg="${i}" title="${esc(tn(c, 'Page {page}: {n} field', 'Page {page}: {n} fields', { page: i + 1 }))}"><span>p${i + 1}</span><i style="width:${(c / most) * 100}%"></i><em>${c}</em></button>` : '').join('')}</div>
       <ul>${fields.filter(f => f.page === page).map(f => `<li><button class="${f === sel ? 'on' : ''}" data-pick="${esc(f.name)}"><span>${esc(f.name)}</span><small>${esc([kindWord(f.kind), rules[f.name]?.calc ? t('worked out') : '', rules[f.name]?.required ? t('needed') : ''].filter(Boolean).join(' · '))}</small></button></li>`).join('')}</ul>` : `<p class="hint">${esc(t('No fields yet. Choose a kind above and drag on the page, or press Suggest fields.'))}</p>`}`;
   };
   const drawProps = () => {
@@ -138,11 +139,27 @@ export async function openFormStudio() {
     drawFields();
     wrap.querySelector<HTMLElement>(`.fprops [data-k="${key}"]`)?.focus();
   });
+  /* the last field removed, with its rule, so one Undo (or Ctrl+Z) puts it back */
+  let lastRemoved: { f: Working; rule?: Rule } | null = null;
   const removeSel = () => {
     if (!sel) return;
-    if (!sel.isNew && sel.orig) removed.add(sel.orig);
-    delete rules[sel.name];
-    fields = fields.filter(f => f !== sel); sel = null; drawFields();
+    const f = sel;
+    if (!f.isNew && f.orig) removed.add(f.orig);
+    lastRemoved = { f, rule: rules[f.name] };
+    delete rules[f.name];
+    fields = fields.filter(x => x !== f); sel = null; drawFields();
+    toast(t('{name} deleted.', { name: f.name }), 'ok', { label: t('Undo'), run: putBack });
+  };
+  const putBack = () => {
+    const was = lastRemoved; if (!was || !wrap.isConnected) return;
+    lastRemoved = null;
+    const f = was.f;
+    /* (a field made since with its name: the one put back takes the next free name) */
+    if (names().includes(f.name)) { f.name = unique(f.name); f.dirty = true; }
+    if (f.orig && !f.isNew) removed.delete(f.orig);
+    if (was.rule) rules[f.name] = was.rule;
+    fields.push(f); sel = f;
+    if (f.page !== page) { page = f.page; void drawPage(); } else drawFields();
   };
   $('.fprops').addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-del]')) removeSel(); });
   $('.flist').addEventListener('click', e => {
@@ -245,15 +262,30 @@ export async function openFormStudio() {
 
   // ---------------------------------------------------------------- close and save
   const close = () => { wrap.remove(); removeEventListener('keydown', keys, true); removeEventListener('resize', resize); };
+  /* what would be lost on closing: fields added, removed, moved or renamed, rules changed, answers brought in */
+  const ruleText = () => JSON.stringify(Object.entries(rules).map(([n, r]) => [n, Object.entries(r ?? {}).filter(([, v]) => v !== undefined && v !== '' && v !== false && v !== 'any').sort(([a], [b]) => (a < b ? -1 : 1))] as const)
+    .filter(([, r]) => r.length).sort(([a], [b]) => (a < b ? -1 : 1)));
+  const rulesWas = ruleText();
+  const changed = () => removed.size > 0 || imported !== null || fields.some(f => f.isNew || f.dirty) || ruleText() !== rulesWas || $<HTMLInputElement>('[data-totals]').checked !== readerTotalsWas;
+  /* Cancel or Escape: with changes, Save, Don't save or Cancel (which keeps the studio open) */
+  let asking = false;
+  const leave = async () => {
+    if (!changed()) { close(); return; }
+    asking = true;
+    const how = await askUnsaved(t('Save the changes to this form?')).finally(() => { asking = false; });
+    if (how === 'save') await save(); else if (how === 'discard') close();
+  };
   const keys = (e: KeyboardEvent) => {
+    if (asking) return;
     if ((e.target as HTMLElement).closest('input, textarea, select')) { if (e.key === 'Escape') (e.target as HTMLElement).blur(); return; }
-    if (e.key === 'Escape') { e.preventDefault(); if (sel) { sel = null; drawFields(); } else close(); }
+    if (e.key === 'Escape') { e.preventDefault(); if (sel) { sel = null; drawFields(); } else void leave(); }
     if ((e.key === 'Delete' || e.key === 'Backspace') && sel) { e.preventDefault(); removeSel(); }
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && lastRemoved) { e.preventDefault(); putBack(); }
   };
   const resize = () => void drawPage();
   addEventListener('keydown', keys, true); addEventListener('resize', resize);
-  $('[data-x]').addEventListener('click', close);
-  $('[data-save]').addEventListener('click', async () => {
+  $('[data-x]').addEventListener('click', () => void leave());
+  const save = async () => {
     const bad = fields.map(f => [f.name, formulaProblem(rules[f.name] ?? {}, names())] as const).find(([, p]) => p);
     if (bad) { sel = fields.find(f => f.name === bad[0]) ?? null; if (sel) page = sel.page; await drawPage(); toast(`${bad[0]}: ${bad[1]}`, 'bad'); return; }
     const totals = $<HTMLInputElement>('[data-totals]').checked;
@@ -273,6 +305,7 @@ export async function openFormStudio() {
       close();
       toast(t('Form saved into the PDF. Fill in the form uses its rules; Undo takes the changes back.'));
     } catch (e) { toast(t('The form could not be saved: {why}', { why: (e as Error).message }), 'bad'); }
-  });
+  };
+  $('[data-save]').addEventListener('click', () => void save());
   await drawPage();
 }
