@@ -2,13 +2,15 @@
 // flattener writes the same primitives as vector PDF, so what you see is what gets saved.
 import { StandardFontEmbedder, StandardFonts } from 'pdf-lib';
 import { styled, bow, usedTypes } from './linktypes';
-import { bbOf, type BB, type DPage, type DBox, type DLink, type DTable } from './model';
+import { bbOf, type BB, type DPage, type DBox, type DInk, type DLink, type DTable } from './model';
 import { elbowRoute, straightRoute, type Pt, type Route } from './geometry';
 import { locale } from '../i18n/i18n';
 import { GLYPH, GFILL, GHOLE, GTOP } from './glyphs';
 import './device-sets'; /* the Developer pack's icons join GLYPH */
 
-export type Prim =
+/** op: how solid a shape's outline and fill are (0 to 1; none: solid), as SVG's fill- and stroke-opacity and the
+ *  PDF's ca and CA draw it. */
+export type Prim = ({ op?: number }) & (
   | { t: 'rect'; id: string; x: number; y: number; w: number; h: number; r: number; stroke: string; fill: string | null; sw: number; double?: boolean }
   | { t: 'ellipse'; id: string; cx: number; cy: number; rx: number; ry: number; stroke: string; fill: string | null; sw: number }
   | { t: 'poly'; id: string; pts: Pt[]; stroke: string; sw: number; dash?: 'dash' | 'dot'; arrowEnd?: boolean; arrowStart?: boolean; alpha?: number; smooth?: boolean; fill?: string }
@@ -21,7 +23,7 @@ export type Prim =
   /** a rich text box; the browser lays it out (foreignObject on screen, runs in the PDF) */
   | { t: 'frame'; id: string; x: number; y: number; w: number; h: number; html: string; border?: string; fill?: string }
   /** a device icon: SVG path data on a 24 x 24 grid, drawn into the square (x, y, size) */
-  | { t: 'glyph'; id: string; x: number; y: number; size: number; d: string; hole?: string; top?: string; filled: boolean; color: string };
+  | { t: 'glyph'; id: string; x: number; y: number; size: number; d: string; hole?: string; top?: string; filled: boolean; color: string });
 
 export const INK = '#16181D';
 /** The colour words and lines have on this page when they were given none: light on a slide with a dark background. */
@@ -131,26 +133,28 @@ export function textWidth(t: string, size: number, bold = true): number {
 function boxPrims(b: DBox, ink: string): Prim[] {
   // fill 'none': a see-through shape (an outline only, as PowerPoint shapes can be)
   const stroke = b.color || '#1F5FD6', fill = b.fill === 'none' ? null : b.fill ?? '#FFFFFF', sw = 1.5;
+  /* the shape fades, its words stay solid */
+  const op = b.op !== undefined && b.op < 1 ? { op: Math.max(0, b.op) } : {};
   const out: Prim[] = [];
   if (b.icon && GLYPH[b.icon]) {
     // a device: the icon fills the box, its name sits under it (a clear area behind keeps it readable over lines)
     const size = Math.min(b.w, b.h), fs = b.fs || 10;
-    out.push({ t: 'rect', id: b.id, x: b.x - b.w / 2, y: b.y - b.h / 2, w: b.w, h: b.h, r: 4, stroke: 'none', fill: b.fill ?? null, sw: 0 });
-    out.push({ t: 'glyph', id: b.id, x: b.x - size / 2, y: b.y - size / 2, size, d: GLYPH[b.icon], hole: GHOLE[b.icon], top: GTOP[b.icon], filled: GFILL.has(b.icon), color: stroke });
+    out.push({ t: 'rect', id: b.id, x: b.x - b.w / 2, y: b.y - b.h / 2, w: b.w, h: b.h, r: 4, stroke: 'none', fill: b.fill ?? null, sw: 0, ...op });
+    out.push({ t: 'glyph', id: b.id, x: b.x - size / 2, y: b.y - size / 2, size, d: GLYPH[b.icon], hole: GHOLE[b.icon], top: GTOP[b.icon], filled: GFILL.has(b.icon), color: stroke, ...op });
     // up to three lines under the icon; a longer name ends its third line with …
     const nl = (b.text || '').split('\n').filter(Boolean), shown = nl.length > 3 ? [...nl.slice(0, 2), `${nl[2]}…`] : nl;
     shown.forEach((s, i) => out.push({ t: 'text', id: b.id, x: b.x, y: b.y + b.h / 2 + fs * 1.15 + i * fs * 1.25, s, size: fs, color: ink, bold: b.b ?? true, anchor: 'middle' }));
     return out;
   }
-  if (b.shape === 'circle') out.push({ t: 'ellipse', id: b.id, cx: b.x, cy: b.y, rx: b.w / 2, ry: b.h / 2, stroke, fill, sw });
-  else if (b.shape === 'stamp') out.push({ t: 'ellipse', id: b.id, cx: b.x, cy: b.y, rx: b.w / 2, ry: b.h / 2, stroke, fill, sw: 2 });
+  if (b.shape === 'circle') out.push({ t: 'ellipse', id: b.id, cx: b.x, cy: b.y, rx: b.w / 2, ry: b.h / 2, stroke, fill, sw, ...op });
+  else if (b.shape === 'stamp') out.push({ t: 'ellipse', id: b.id, cx: b.x, cy: b.y, rx: b.w / 2, ry: b.h / 2, stroke, fill, sw: 2, ...op });
   else if (b.shape === 'diamond' || b.shape === 'slant') {
     const l = b.x - b.w / 2, r = b.x + b.w / 2, t = b.y - b.h / 2, d = b.y + b.h / 2, k = Math.min(b.w * 0.18, b.h * 0.6);
     const pts = b.shape === 'diamond' ? [{ x: b.x, y: t }, { x: r, y: b.y }, { x: b.x, y: d }, { x: l, y: b.y }, { x: b.x, y: t }] : [{ x: l + k, y: t }, { x: r, y: t }, { x: r - k, y: d }, { x: l, y: d }, { x: l + k, y: t }];
-    out.push({ t: 'poly', id: b.id, pts, stroke, sw, fill: fill ?? undefined });
+    out.push({ t: 'poly', id: b.id, pts, stroke, sw, fill: fill ?? undefined, ...op });
   }
   // a thin bar (a waterfall, a legend key) keeps square ends: the corner never rounds more than a quarter of a side
-  else out.push({ t: 'rect', id: b.id, x: b.x - b.w / 2, y: b.y - b.h / 2, w: b.w, h: b.h, r: b.shape === 'router' ? b.h / 2.5 : Math.min(6, b.w / 4, b.h / 4), stroke, fill, sw, double: b.shape === 'router' || b.shape === 'server' || b.shape === 'switch' });
+  else out.push({ t: 'rect', id: b.id, x: b.x - b.w / 2, y: b.y - b.h / 2, w: b.w, h: b.h, r: b.shape === 'router' ? b.h / 2.5 : Math.min(6, b.w / 4, b.h / 4), stroke, fill, sw, double: b.shape === 'router' || b.shape === 'server' || b.shape === 'switch', ...op });
   const size = b.fs || 11, bold = b.b ?? true;
   // the text wraps to the box's width, and lines that do not fit its height end in … (never spilling over the
   // outline onto its neighbours). Lines are measured in the font the PDF draws them in; a word longer than the box is
@@ -235,6 +239,7 @@ export function withoutHidden(p: DPage): DPage {
 }
 const hasHidden = (p: DPage) => [p.boxes, p.texts, p.notes, p.links, p.ink, p.tables ?? [], p.pics ?? [], p.frames ?? []].some(l => (l as { hide?: boolean }[]).some(x => x.hide));
 
+const inkOp = (k: DInk) => (k.op !== undefined && k.op < 1 ? Math.max(0, k.op) : 1);
 export function toPrims(p: DPage, opts: { notes?: boolean; drawing?: boolean } = {}): Prim[] {
   p = withoutHidden(p);
   const showNotes = opts.notes !== false, showDrawing = opts.drawing !== false, ink = pageInk(p), soft = ink === INK ? '#3F4652' : ink;
@@ -244,7 +249,7 @@ export function toPrims(p: DPage, opts: { notes?: boolean; drawing?: boolean } =
   for (const c of p.covers || []) out.push({ t: 'rect', id: c.id, x: c.x, y: c.y, w: c.w, h: c.h, r: 0, stroke: c.fill, fill: c.fill, sw: 0 });
   for (const pic of p.pics || []) if (on(pic.layer)) out.push({ t: 'image', id: pic.id, x: pic.x, y: pic.y, w: pic.w, h: pic.h, src: pic.src });
   // highlighter strokes sit under everything else
-  for (const k of p.ink) if (k.kind === 'hl' && on(k.layer)) out.push({ t: 'poly', id: k.id, pts: k.pts.map(q => ({ x: q[0], y: q[1] })), stroke: k.col, sw: k.pts[0]?.[2] ?? 12, alpha: 0.35, smooth: true });
+  for (const k of p.ink) if (k.kind === 'hl' && on(k.layer)) out.push({ t: 'poly', id: k.id, pts: k.pts.map(q => ({ x: q[0], y: q[1] })), stroke: k.col, sw: k.pts[0]?.[2] ?? 12, alpha: 0.35 * inkOp(k), smooth: true });
   const rc = routeCtx(p);
   // where line labels went, so a later one does not land on an earlier one
   const placed: { x1: number; y1: number; x2: number; y2: number }[] = [];
@@ -303,8 +308,9 @@ export function toPrims(p: DPage, opts: { notes?: boolean; drawing?: boolean } =
   for (const k of p.ink) if (k.kind !== 'hl' && on(k.layer)) {
     /* a pen stroke whose width follows the pen's pressure is drawn as its own outline, so it looks as it was drawn */
     const shape = k.kind === 'pen' && !k.straight && !k.dash && !k.fill ? outline(k.pts) : null;
-    if (shape) { out.push({ t: 'poly', id: k.id, pts: shape, stroke: k.col, sw: 0.4, fill: k.col }); continue; }
-    out.push({ t: 'poly', id: k.id, pts: k.pts.map(q => ({ x: q[0], y: q[1] })), stroke: k.col, sw: avgW(k.pts) * (k.kind === 'marker' ? 2 : 1), smooth: !k.straight, arrowEnd: k.kind === 'arrow', ...(k.dash ? { dash: k.dash } : {}), ...(k.fill ? { fill: k.fill } : {}) });
+    const op = inkOp(k) < 1 ? { op: inkOp(k) } : {};
+    if (shape) { out.push({ t: 'poly', id: k.id, pts: shape, stroke: k.col, sw: 0.4, fill: k.col, ...op }); continue; }
+    out.push({ t: 'poly', id: k.id, pts: k.pts.map(q => ({ x: q[0], y: q[1] })), stroke: k.col, sw: avgW(k.pts) * (k.kind === 'marker' ? 2 : 1), smooth: !k.straight, arrowEnd: k.kind === 'arrow', ...(k.dash ? { dash: k.dash } : {}), ...(k.fill ? { fill: k.fill } : {}), ...op });
   }
   if (showNotes) for (const n of p.notes) {
     const lines = wrap(n.text || ' ', 26);
@@ -398,27 +404,29 @@ export function toSvg(prims: Prim[], selected: Set<string> = new Set()): string 
   return prims.map(p => {
     const sel = selected.has(p.id);
     const data = `data-id="${esc(p.id)}"`;
+    const fo = p.op !== undefined && p.op < 1 ? ` fill-opacity="${p.op}" stroke-opacity="${p.op}"` : '';
     if (p.t === 'rect') {
-      const inner = p.double ? `<rect x="${p.x + 3}" y="${p.y + 3}" width="${Math.max(0, p.w - 6)}" height="${Math.max(0, p.h - 6)}" rx="${Math.max(0, p.r - 3)}" fill="none" stroke="${p.stroke}" stroke-width="0.6" pointer-events="none"/>` : '';
-      return `<rect ${data} x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" rx="${p.r}" fill="${p.fill ?? 'none'}" stroke="${p.stroke}" stroke-width="${p.sw}"${sel ? ' class="sel"' : ''}/>${inner}`;
+      const inner = p.double ? `<rect x="${p.x + 3}" y="${p.y + 3}" width="${Math.max(0, p.w - 6)}" height="${Math.max(0, p.h - 6)}" rx="${Math.max(0, p.r - 3)}" fill="none" stroke="${p.stroke}" stroke-width="0.6"${fo} pointer-events="none"/>` : '';
+      return `<rect ${data} x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" rx="${p.r}" fill="${p.fill ?? 'none'}" stroke="${p.stroke}" stroke-width="${p.sw}"${fo}${sel ? ' class="sel"' : ''}/>${inner}`;
     }
     if (p.t === 'glyph') {
       const k = p.size / 24, tr = `transform="translate(${p.x} ${p.y}) scale(${k})"`;
       const body = p.filled ? `<path d="${p.d} ${p.hole ?? ''}" fill="${p.color}" fill-rule="evenodd" stroke="none"/>${p.top ? `<path d="${p.top}" fill="${p.color}" fill-rule="evenodd"/>` : ''}`
         : `<path d="${p.d}" fill="none" stroke="${p.color}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" vector-effect="none"/>`;
-      return `<g ${data} ${tr}><rect width="24" height="24" fill="transparent"/>${body}</g>${sel ? `<rect x="${p.x - 3}" y="${p.y - 3}" width="${p.size + 6}" height="${p.size + 6}" rx="4" fill="none" class="sel" pointer-events="none"/>` : ''}`;
+      return `<g ${data} ${tr}${p.op !== undefined && p.op < 1 ? ` opacity="${p.op}"` : ''}><rect width="24" height="24" fill="transparent"/>${body}</g>${sel ? `<rect x="${p.x - 3}" y="${p.y - 3}" width="${p.size + 6}" height="${p.size + 6}" rx="4" fill="none" class="sel" pointer-events="none"/>` : ''}`;
     }
-    if (p.t === 'ellipse') return `<ellipse ${data} cx="${p.cx}" cy="${p.cy}" rx="${p.rx}" ry="${p.ry}" fill="${p.fill ?? 'none'}" stroke="${p.stroke}" stroke-width="${p.sw}"${sel ? ' class="sel"' : ''}/>`;
+    if (p.t === 'ellipse') return `<ellipse ${data} cx="${p.cx}" cy="${p.cy}" rx="${p.rx}" ry="${p.ry}" fill="${p.fill ?? 'none'}" stroke="${p.stroke}" stroke-width="${p.sw}"${fo}${sel ? ' class="sel"' : ''}/>`;
     if (p.t === 'image') return `<image ${data} x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" href="${esc(p.src)}" preserveAspectRatio="none"/>${sel ? `<rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" fill="none" class="sel" pointer-events="none"/>` : ''}`;
     if (p.t === 'frame') return `<foreignObject ${data} x="${p.x}" y="${p.y}" width="${p.w}" height="${Math.max(p.h, 10)}"><div xmlns="http://www.w3.org/1999/xhtml" class="ork-frame" style="width:${p.w}px;${p.fill ? `background:${p.fill};` : ''}${p.border ? `outline:0.75px solid ${p.border};` : ''}">${p.html}</div></foreignObject>${sel ? `<rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" fill="none" class="sel" pointer-events="none"/>` : ''}`;
     if (p.t === 'run') return `<text ${data} x="${p.x}" y="${p.y}" font-size="${p.size}" fill="${p.color}" font-family="${esc(p.font.split('|')[0])}">${esc(p.s)}</text>`;
     if (p.t === 'text') return `<text ${data} x="${p.x.toFixed(1)}" y="${p.y.toFixed(1)}" font-size="${p.size}" fill="${p.color}" text-anchor="${p.anchor}"${p.bold ? ' font-weight="600"' : ''}${p.mono ? ' font-family="Consolas, monospace"' : ''}${p.mono || /\s\s|^\s/.test(p.s) ? ' xml:space="preserve" style="white-space:pre"' : ''}>${esc(p.s)}</text>`;   /* spaces kept as typed, as the PDF keeps them */
     const dash = p.dash === 'dash' ? ' stroke-dasharray="6 4"' : p.dash === 'dot' ? ' stroke-dasharray="1.5 3"' : '';
+    const so = (p.alpha || 1) * (p.op ?? 1), ao = so < 1 ? ` stroke-opacity="${+so.toFixed(3)}"` : '';
     const heads = [p.arrowEnd && p.pts.length > 1 ? arrowHead(p.pts[p.pts.length - 2], p.pts[p.pts.length - 1], 7 + p.sw) : null, p.arrowStart && p.pts.length > 1 ? arrowHead(p.pts[1], p.pts[0], 7 + p.sw) : null]
-      .filter(Boolean).map(h => `<path d="${polyPath(h!)}" fill="none" stroke="${p.stroke}" stroke-width="${p.sw}" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>`).join('');
+      .filter(Boolean).map(h => `<path d="${polyPath(h!)}" fill="none" stroke="${p.stroke}" stroke-width="${p.sw}" stroke-linecap="round" stroke-linejoin="round"${ao} pointer-events="none"/>`).join('');
     // a wide transparent twin makes thin lines easy to click
     // a filled shape (a diamond) is clicked anywhere inside it, and its fill hides what is behind
     return `<path ${data} d="${polyPath(p.pts, p.smooth)}" fill="${p.fill ? 'transparent' : 'none'}" stroke="transparent" stroke-width="${Math.max(10, p.sw + 8)}" stroke-linecap="round"/>` +
-      `<path d="${polyPath(p.pts, p.smooth)}" fill="${p.fill ?? 'none'}" stroke="${p.stroke}" stroke-width="${p.sw}" stroke-linecap="round" stroke-linejoin="round"${p.alpha ? ` stroke-opacity="${p.alpha}"` : ''}${dash}${sel ? ' class="sel"' : ''} pointer-events="none"/>` + heads;
+      `<path d="${polyPath(p.pts, p.smooth)}" fill="${p.fill ?? 'none'}" stroke="${p.stroke}" stroke-width="${p.sw}" stroke-linecap="round" stroke-linejoin="round"${ao}${p.fill && p.op !== undefined && p.op < 1 ? ` fill-opacity="${p.op}"` : ''}${dash}${sel ? ' class="sel"' : ''} pointer-events="none"/>` + heads;
   }).join('');
 }

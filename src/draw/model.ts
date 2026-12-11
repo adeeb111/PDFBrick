@@ -19,6 +19,8 @@ export interface DBox {
   go?: number;
   /** A device icon (glyphs.ts) drawn in place of the box, its name under it. */
   icon?: string;
+  /** How solid the shape is, 0 (clear) to 1; none means fully solid. Its outline and fill fade, its words stay solid. */
+  op?: number;
   origin?: Origin;
 }
 /** Where a piece came from when it was copied in (a chart from a spreadsheet, packets from a capture, a table read from
@@ -45,6 +47,8 @@ export interface DInk {
   fill?: string;                                           /* a closed outline filled (a triangle from Visio) */
   pts: [number, number, number][];                         /* x, y, width */
   lock?: boolean; hide?: boolean; layer?: 'drawing' | 'notes';
+  /** How solid the stroke and its fill are, 0 (clear) to 1; none means fully solid. */
+  op?: number;
 }
 /** A table (TopoDraw "Add > Table" or a paste from Excel). Top-left placed; widths per column. */
 export interface DTable { id: string; x: number; y: number; cols: number[]; rows: string[][]; header: boolean; fs?: number; lock?: boolean; hide?: boolean; layer?: 'drawing' | 'notes'; origin?: Origin }
@@ -125,6 +129,11 @@ const HEX = /^#[0-9a-f]{6}$/i;
 /** A colour from a file: only #rrggbb gets through (anything else could break out of an SVG attribute). */
 const colour = <T>(x: T, ...keys: string[]): T => { const o = { ...x } as Record<string, unknown>; for (const k of keys) if (o[k] !== undefined && !(typeof o[k] === 'string' && HEX.test(o[k] as string))) delete o[k]; return o as T; };
 const clamp = (v: unknown, lo: number, hi: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : undefined);
+/** An opacity kept from 0 to 1 (two decimals); fully solid or not a number is left out, so older files read the same. */
+export const cleanOp = (v: unknown): number | undefined => { const c = clamp(v, 0, 1); return c === undefined ? undefined : Math.round(c * 100) / 100 >= 1 ? undefined : Math.round(c * 100) / 100; };
+/** The Opacity field's percent (0 to 100) as an opacity; empty or unreadable is solid. */
+export const opFromPercent = (s: string): number | undefined => (s.trim() === '' || !Number.isFinite(Number(s)) ? undefined : cleanOp(Number(s) / 100));
+const withOp = <T extends { op?: number }>(x: T): T => { const { op, ...rest } = x; const c = cleanOp(op); return (c === undefined ? rest : { ...rest, op: c }) as T; };
 /** The most of each kind of item one page may hold: a file asking for more is cut, not drawn until the app freezes. */
 export const PAGE_MAX_ITEMS = 20000, INK_MAX_POINTS = 20000;
 /** Rich text from a file goes through the same cleaner as pasted text; without a DOM (tests) the dangerous parts are cut. */
@@ -242,7 +251,7 @@ export function sanitizePage(raw: unknown): DPage {
     ...(r.legend && typeof r.legend === 'object' && num((r.legend as { x: unknown }).x) && num((r.legend as { y: unknown }).y) ? { legend: { x: (r.legend as { x: number }).x, y: (r.legend as { y: number }).y } } : {}),
     // a page jump is a whole page number (1.5 would point at no page and break putting the drawing into the PDF)
     // fill 'none' (a see-through shape) is kept as well as a colour
-    boxes: boxes.map(b => cleanOrigin(size({ ...colour({ ...b, text: String(b.text ?? ''), shape: (b.shape || 'box') as Shape, go: Number.isInteger(b.go) && b.go! >= 1 ? b.go : undefined }, 'color', 'fill'), ...(b.fill === 'none' ? { fill: 'none' } : {}) }))),
+    boxes: boxes.map(b => withOp(cleanOrigin(size({ ...colour({ ...b, text: String(b.text ?? ''), shape: (b.shape || 'box') as Shape, go: Number.isInteger(b.go) && b.go! >= 1 ? b.go : undefined }, 'color', 'fill'), ...(b.fill === 'none' ? { fill: 'none' } : {}) })))),
     texts: arr<DText>('texts', x => str(x.id) && num(x.x) && num(x.y)).map(t => cleanOrigin(size(colour({ ...t, text: String(t.text ?? '') }, 'color')))),
     notes: arr<DNote>('notes', x => str(x.id) && num(x.x) && num(x.y)).map(n => ({ ...n, text: String(n.text ?? '') })),
     links: arr<DLink>('links', x => str(x.id) && ids.has(x.a as string) && ids.has(x.b as string)).map(l => (l.proto !== undefined || l.pend !== undefined || l.pdown !== undefined ? { ...l, proto: typeof l.proto === 'string' && /^[a-z-]{2,10}$/.test(l.proto) ? l.proto : undefined, pend: l.pend === 'a' || l.pend === 'b' ? l.pend : undefined, pdown: l.pdown === true ? true : undefined } : l)).map(l => colour({ ...l, lt: l.lt === undefined || (typeof l.lt === 'string' && /^[a-z0-9]{1,8}$/.test(l.lt)) ? l.lt : undefined, ja: port(l.ja), jb: port(l.jb), ...(l.width !== undefined ? { width: clamp(l.width, 0.25, 40) } : {}), ...(l.em !== undefined ? { em: clamp(l.em, -LINK_MAX_SHIFT, LINK_MAX_SHIFT) } : {}) }, 'color')),
@@ -254,7 +263,7 @@ export function sanitizePage(raw: unknown): DPage {
     pics: arr<DPic>('pics', x => str(x.id) && num(x.x) && num(x.y) && pos(x.w) && pos(x.h) && typeof x.src === 'string' && /^data:image\/(png|jpeg);base64,/.test(x.src as string)).map(cleanOrigin).map(q => { if (q.media === undefined || (typeof q.media === 'string' && /^ppt\/media\/[\w.-]{1,80}$/.test(q.media))) return q; const { media: _m, ...rest } = q; void _m; return rest; }),
     frames: arr<DFrame>('frames', x => str(x.id) && num(x.x) && num(x.y) && pos(x.w) && typeof x.html === 'string').map(f => colour({ ...f, html: cleanFrameHtml(f.html), h: Number.isFinite(f.h) && f.h > 0 ? f.h : 20, flow: cleanFlow(f.flow), ph: typeof f.ph === 'string' && /^[a-zA-Z]{1,20}(:\d{1,10})?$/.test(f.ph) ? f.ph : undefined, src: typeof f.src === 'string' && (/^ppt\/slide(Masters|Layouts)\/[\w.-]{1,60}\.xml#\d{1,10}$/.test(f.src) || /^ppt\/charts\/[\w.-]{1,60}\.xml$/.test(f.src)) ? f.src : undefined, mEdit: f.mEdit === true ? true : undefined }, 'fill', 'border')),
     covers: arr<DCover>('covers', x => str(x.id) && num(x.x) && num(x.y) && pos(x.w) && pos(x.h)).map(c => ({ ...c, fill: HEX.test(c.fill) ? c.fill : '#FFFFFF' })),
-    ink: arr<DInk>('ink', x => str(x.id) && Array.isArray(x.pts)).map(k => colour({ ...k, dash: k.dash === 'dash' || k.dash === 'dot' ? k.dash : undefined, col: typeof k.col === 'string' && HEX.test(k.col) ? k.col : '#16181D', pts: k.pts.slice(0, INK_MAX_POINTS).filter(p => Array.isArray(p) && p.length >= 2 && p.every(Number.isFinite)).map(p => [p[0], p[1], clamp(p[2] ?? 2, 0.1, 200)!] as [number, number, number]) }, 'fill')),
+    ink: arr<DInk>('ink', x => str(x.id) && Array.isArray(x.pts)).map(k => withOp(colour({ ...k, dash: k.dash === 'dash' || k.dash === 'dot' ? k.dash : undefined, col: typeof k.col === 'string' && HEX.test(k.col) ? k.col : '#16181D', pts: k.pts.slice(0, INK_MAX_POINTS).filter(p => Array.isArray(p) && p.length >= 2 && p.every(Number.isFinite)).map(p => [p[0], p[1], clamp(p[2] ?? 2, 0.1, 200)!] as [number, number, number]) }, 'fill'))),
   };
 }
 

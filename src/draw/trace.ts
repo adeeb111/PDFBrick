@@ -16,10 +16,10 @@ export function traceToInk(td: TraceData, at: { x: number; y: number; w: number;
   const all: { area: number; ink: DInk }[] = [];
   td.layers.forEach((layer, ci) => {
     const c = td.palette[ci];
-    /* a see-through patch is kept, drawn as it looks on white (shapes have no opacity of their own); a fully clear one
-       is the background */
+    /* a see-through patch keeps its colour and its opacity, so what lies under it still shows; a fully clear one is the
+       background */
     if (!c || c.a < 8) return;
-    const a = Math.min(1, c.a / 255), seen = { r: c.r * a + 255 * (1 - a), g: c.g * a + 255 * (1 - a), b: c.b * a + 255 * (1 - a) };
+    const a = Math.round(Math.min(1, c.a / 255) * 100) / 100, op = a < 1 ? { op: a } : {};
     for (const p of layer) {
       if (p.isholepath || !p.segments.length) continue;
       const [x1, y1, x2, y2] = p.boundingbox, area = (x2 - x1) * (y2 - y1);
@@ -31,8 +31,8 @@ export function traceToInk(td: TraceData, at: { x: number; y: number; w: number;
         if (s.type === 'Q' && s.x3 != null && s.y3 != null) for (let i = 1; i <= 4; i++) { const u = i / 4, v = 1 - u; put(v * v * s.x1 + 2 * v * u * s.x2 + u * u * s.x3, v * v * s.y1 + 2 * v * u * s.y2 + u * u * s.y3); }
         else put(s.x2, s.y2);
       }
-      const col = hex(seen);
-      all.push({ area, ink: { id: id(), kind: 'pen', col, fill: col, straight: true, pts } });
+      const col = hex(c);
+      all.push({ area, ink: { id: id(), kind: 'pen', col, fill: col, straight: true, ...op, pts } });
     }
   });
   return all.sort((a, b) => b.area - a.area).slice(0, max).map(x => x.ink);
