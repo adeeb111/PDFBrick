@@ -16,10 +16,17 @@ type S =
   | { k: 'expr'; e: N } | { k: 'print'; args: N[]; printf: boolean; to?: { op: string; e: N } } | { k: 'block'; body: S[] }
   | { k: 'if'; c: N; a: S; b?: S } | { k: 'while'; c: N; body: S } | { k: 'do'; c: N; body: S }
   | { k: 'for'; init?: S; c?: N; step?: S; body: S } | { k: 'forin'; v: string; arr: string; body: S }
-  | { k: 'next' } | { k: 'exit'; e?: N } | { k: 'break' } | { k: 'continue' } | { k: 'delete'; n: string; i?: N[] } | { k: 'getline' };
+  | { k: 'next' } | { k: 'nextfile' } | { k: 'exit'; e?: N } | { k: 'break' } | { k: 'continue' } | { k: 'delete'; n: string; i?: N[] } | { k: 'getline' };
 type Rule = { pat?: N; pat2?: N; begin?: boolean; end?: boolean; body?: S[] };
 
-const KW = new Set(['BEGIN', 'END', 'if', 'else', 'while', 'for', 'do', 'in', 'next', 'exit', 'break', 'continue', 'delete', 'print', 'printf', 'getline', 'function', 'return']);
+const KW = new Set(['BEGIN', 'END', 'if', 'else', 'while', 'for', 'do', 'in', 'next', 'nextfile', 'exit', 'break', 'continue', 'delete', 'print', 'printf', 'getline', 'function', 'return']);
+// awk's own functions are calls with or without a space before the ( (length ("abc") is 3); a function of the
+// program's own needs the ( right after its name, as awk says
+const BUILT_IN = new Set(['length', 'substr', 'index', 'split', 'sub', 'gsub', 'match', 'sprintf', 'tolower', 'toupper', 'int', 'sqrt', 'exp', 'log', 'sin', 'cos', 'atan2', 'rand', 'srand', 'systime']);
+// escapes in a string: \ddd is octal; an unknown escape is the letter itself (\q is q), except where the string is
+// likely a regular expression (\. \( \d \s …), where the backslash stays for the expression to read
+const ESC: Record<string, string> = { n: '\n', t: '\t', r: '\r', '\\': '\\', '"': '"', '/': '/', a: '\x07', b: '\b', f: '\f', v: '\v' };
+const KEEP_ESC = /[.[\]()*+?{}|^$dDsSwW-]/;
 type T = { t: 'num' | 'str' | 're' | 'name' | 'func' | 'op' | 'nl' | 'kw'; v: string };
 
 function lex(src: string): T[] {
@@ -32,10 +39,10 @@ function lex(src: string): T[] {
     if (c === '#') { while (i < src.length && src[i] !== '\n') i++; continue; }
     if (c === '\n' || c === ';') { out.push({ t: 'nl', v: c }); i++; continue; }
     if (/[0-9]/.test(c) || (c === '.' && /[0-9]/.test(src[i + 1] ?? ''))) { const m = /^(0x[0-9a-f]+|(\d+(?:\.\d*)?|\.\d+)(e[+-]?\d+)?)/i.exec(src.slice(i))!; out.push({ t: 'num', v: m[0] }); i += m[0].length; continue; }
-    if (c === '"') { let s = '', k = i + 1; for (; k < src.length && src[k] !== '"'; k++) { if (src[k] === '\\') { const e = src[++k]; s += e === 'n' ? '\n' : e === 't' ? '\t' : e === 'r' ? '\r' : e === '\\' ? '\\' : e === '"' ? '"' : e === '/' ? '/' : `\\${e}`; } else s += src[k]; } if (k >= src.length) throw new AwkError('a string is not closed'); out.push({ t: 'str', v: s }); i = k + 1; continue; }
+    if (c === '"') { let s = '', k = i + 1; for (; k < src.length && src[k] !== '"'; k++) { if (src[k] === '\\') { const e = src[++k] ?? ''; if (/[0-7]/.test(e)) { let o = e; while (o.length < 3 && /[0-7]/.test(src[k + 1] ?? '')) o += src[++k]; s += String.fromCharCode(parseInt(o, 8)); } else s += ESC[e] ?? (KEEP_ESC.test(e) ? `\\${e}` : e); } else s += src[k]; } if (k >= src.length) throw new AwkError('a string is not closed'); out.push({ t: 'str', v: s }); i = k + 1; continue; }
     if (c === '/' && regexOk()) { let s = '', k = i + 1; for (; k < src.length && src[k] !== '/'; k++) { if (src[k] === '\\' && src[k + 1] === '/') { s += '/'; k++; } else s += src[k]; } if (k >= src.length) throw new AwkError('a /regex/ is not closed'); out.push({ t: 're', v: s }); i = k + 1; continue; }
     const m = /^[A-Za-z_]\w*/.exec(src.slice(i));
-    if (m) { i += m[0].length; out.push(KW.has(m[0]) ? { t: 'kw', v: m[0] } : src[i] === '(' ? { t: 'func', v: m[0] } : { t: 'name', v: m[0] }); continue; }
+    if (m) { i += m[0].length; out.push(KW.has(m[0]) ? { t: 'kw', v: m[0] } : src[i] === '(' || (BUILT_IN.has(m[0]) && /^[ \t]*\(/.test(src.slice(i))) ? { t: 'func', v: m[0] } : { t: 'name', v: m[0] }); continue; }
     const op = ['+=', '-=', '*=', '/=', '%=', '^=', '**', '++', '--', '==', '!=', '<=', '>=', '&&', '||', '!~', '>>'].find(o => src.startsWith(o, i)) ?? c;
     if (!'+-*/%^!<>=~?:,(){}[]$|&'.includes(op[0])) throw new AwkError(`"${c}" was not expected`);
     out.push({ t: 'op', v: op === '**' ? '^' : op }); i += op.length;
@@ -120,6 +127,7 @@ export function parseAwk(src: string): { rules: Rule[]; funcs: Map<string, { par
       return { k: 'print', args, printf: pf, to };
     }
     if (eat('next')) { if (where === 'begin' || where === 'end') throw new AwkError('next cannot be used in BEGIN or END'); return { k: 'next' }; }
+    if (eat('nextfile')) { if (where === 'begin' || where === 'end') throw new AwkError('nextfile cannot be used in BEGIN or END'); return { k: 'nextfile' }; }
     if (eat('exit')) return { k: 'exit', e: peek() && peek()!.t !== 'nl' && !is('}') ? expr() : undefined };
     if (eat('break')) { if (!loops) throw new AwkError('break is only for inside a loop'); return { k: 'break' }; }
     if (eat('continue')) { if (!loops) throw new AwkError('continue is only for inside a loop'); return { k: 'continue' }; }
@@ -164,6 +172,7 @@ export function parseAwk(src: string): { rules: Rule[]; funcs: Map<string, { par
 }
 
 class Next {}
+class NextFile {}
 class ExitAwk { constructor(public code: number, public given = true) {} }
 class Ret { constructor(public v: V) {} }
 class Brk {}
@@ -182,24 +191,47 @@ export function sprintf(fmt: string, args: V[], shell = false): string {
   return fmt.replace(/%([-+ 0#]*)(\*|\d+)?(?:\.(\*|\d+))?([cdiouxXeEfgGsbq%])/g, (m: string, flags: string, w: string, p: string, c: string) => {
     if (c === '%') return '%';
     if ((c === 'b' || c === 'q') && !shell) return m;
-    const width = w === '*' ? num(args[k++] ?? 0) : w ? Number(w) : 0, prec = p === '*' ? num(args[k++] ?? 0) : p !== undefined ? Number(p) : undefined;
+    const w0 = w === '*' ? Math.trunc(num(args[k++] ?? 0)) : w ? Number(w) : 0, p0 = p === '*' ? Math.trunc(num(args[k++] ?? 0)) : p !== undefined ? Number(p) : undefined;
+    // a negative width from * is left-justified; a negative precision from * is as if none was given (as C does)
+    const fl = w0 < 0 ? flags + '-' : flags, width = Math.abs(w0), prec = p0 === undefined || p0 < 0 ? undefined : p0;
     const a = args[k++] ?? '';
+    // toFixed and toExponential stop at 100 digits: past that the digits are zeros
+    const fixed = (n: number, d: number) => (d <= 100 ? n.toFixed(d) : n.toFixed(100) + '0'.repeat(d - 100));
+    const expo = (n: number, d: number) => (d <= 100 ? n.toExponential(d) : n.toExponential(100).replace('e', '0'.repeat(d - 100) + 'e'));
     let s: string;
     switch (c) {
-      case 'd': case 'i': { const n = Math.trunc(num(a)); s = String(Math.abs(n)); if (prec !== undefined) s = s.padStart(prec, '0'); s = (n < 0 ? '-' : flags.includes('+') ? '+' : flags.includes(' ') ? ' ' : '') + s; break; }
-      case 'o': s = Math.trunc(num(a)).toString(8); break;
-      // unsigned, as C's 64-bit unsigned long: -1 is 18446744073709551615
-      case 'u': { const n = Math.trunc(num(a)); s = n < 0 && Number.isFinite(n) ? String(BigInt.asUintN(64, BigInt(n))) : String(n); break; }
+      case 'd': case 'i': { const n = Math.trunc(num(a)); s = String(Math.abs(n)); if (prec !== undefined) s = s.padStart(prec, '0'); s = (n < 0 ? '-' : fl.includes('+') ? '+' : fl.includes(' ') ? ' ' : '') + s; break; }
+      // unsigned, as C's 64-bit unsigned long: -1 is 18446744073709551615 (%u), ffffffffffffffff (%x)
+      case 'o': case 'u': case 'x': case 'X': {
+        const n = Math.trunc(num(a)), base = c === 'o' ? 8 : c === 'u' ? 10 : 16;
+        s = n < 0 && Number.isFinite(n) ? BigInt.asUintN(64, BigInt(n)).toString(base) : n.toString(base);
+        if (prec !== undefined) s = s.padStart(prec, '0');
+        if (fl.includes('#')) { if (c === 'o' && s[0] !== '0') s = '0' + s; else if (base === 16 && n !== 0) s = '0x' + s; }
+        if (c === 'X') s = s.toUpperCase();
+        break;
+      }
       case 'b': s = escapes(str(a)); if (prec !== undefined) s = s.slice(0, prec); break;
       case 'q': { const t = str(a); s = /^[\w./:@%+=,-]+$/.test(t) ? t : `'${t.replace(/'/g, `'\\''`)}'`; break; }
-      case 'x': case 'X': s = Math.trunc(num(a)).toString(16); if (c === 'X') s = s.toUpperCase(); break;
-      case 'c': s = typeof a === 'number' ? String.fromCodePoint(a) : a.slice(0, 1); break;
-      case 'e': case 'E': s = num(a).toExponential(prec ?? 6).replace(/e([+-])(\d)$/, 'e$10$2'); if (c === 'E') s = s.toUpperCase(); break;
-      case 'f': s = num(a).toFixed(prec ?? 6); break;
-      case 'g': case 'G': { const n = num(a), P = prec === 0 ? 1 : prec ?? 6; const e = n === 0 ? 0 : Math.floor(Math.log10(Math.abs(n))); s = e < -4 || e >= P ? n.toExponential(P - 1).replace(/\.?0+e/, 'e').replace(/e([+-])(\d)$/, 'e$10$2') : String(Number(n.toPrecision(P))); if (c === 'G') s = s.toUpperCase(); break; }
+      // a number (or a field that reads as one, $1 of 65) is a character code; any other text gives its first letter.
+      // A code past Unicode's end wraps to its low byte, as C's char does
+      case 'c': {
+        if (typeof a === 'number' || (a as unknown as { numeric?: boolean }).numeric) { let n = Math.trunc(num(typeof a === 'number' ? a : String(a))); if (!(n >= 0 && n <= 0x10ffff)) n = ((n % 256) + 256) % 256 || 0; s = String.fromCodePoint(n); }
+        else s = String(a).slice(0, 1);
+        break;
+      }
+      case 'e': case 'E': s = expo(num(a), prec ?? 6).replace(/e([+-])(\d)$/, 'e$10$2'); if (c === 'E') s = s.toUpperCase(); break;
+      case 'f': s = fixed(num(a), prec ?? 6); break;
+      // %#g keeps its trailing zeros
+      case 'g': case 'G': { const n = num(a), P = Math.min(100, prec === 0 ? 1 : prec ?? 6), keep = fl.includes('#'); const e = n === 0 ? 0 : Math.floor(Math.log10(Math.abs(n))); s = e < -4 || e >= P ? (keep ? n.toExponential(P - 1) : n.toExponential(P - 1).replace(/\.?0+e/, 'e')).replace(/e([+-])(\d)$/, 'e$10$2') : keep ? n.toPrecision(P) : String(Number(n.toPrecision(P))); if (c === 'G') s = s.toUpperCase(); break; }
       default: s = str(a); if (prec !== undefined) s = s.slice(0, prec);
     }
-    if (width && s.length < width) s = flags.includes('-') ? s.padEnd(width) : flags.includes('0') && /[dioxXeEfgG]/.test(c) ? (s[0] === '-' ? '-' + s.slice(1).padStart(width - 1, '0') : s.padStart(width, '0')) : s.padStart(width);
+    // zeros go after the sign (and 0x): +0005, not 000+5; with a precision a whole number is not zero-padded (C's rule)
+    const zeros = fl.includes('0') && /[diouxXeEfgG]/.test(c) && !(prec !== undefined && /[diouxX]/.test(c));
+    if (width && s.length < width) {
+      if (fl.includes('-')) s = s.padEnd(width);
+      else if (zeros && /^[-+ ]?(0[xX])?[0-9a-fA-F.]/.test(s)) { const head = /^[-+ ]?(0[xX](?=.))?/.exec(s)![0]; s = head + s.slice(head.length).padStart(width - head.length, '0'); }
+      else s = s.padStart(width);
+    }
     return s;
   });
 }
@@ -220,7 +252,8 @@ export function runAwk(src: string, input: { name: string; text: string }[], opt
   const split = (s: string, fs: string): string[] => {
     if (fs === ' ') return s.trim() ? s.trim().split(/[ \t\n]+/) : [];
     if (s === '') return [];
-    if (fs.length === 1 && fs !== '\\') return s.split(fs === '|' ? '|' : fs);
+    // one character (a backslash too) is that character, not an expression
+    if (fs.length === 1) return s.split(fs);
     return s.split(new RegExp(fs));
   };
   const setRec = (s: string) => { rec = s; fields = split(s, str(G.get('FS')!)); G.set('NF', fields.length); };
@@ -306,10 +339,10 @@ export function runAwk(src: string, input: { name: string; text: string }[], opt
       case 'length': return a.length ? (a[0].k === 'var' && (A.has(a[0].n) || locals[locals.length - 1]?.get(a[0].n) instanceof Map) ? arr(a[0].n).size : [...s(0)].length) : [...rec].length;
       case 'substr': { const t = s(0), m = Math.round(num(ev(a[1]))), l = a[2] ? Math.round(num(ev(a[2]))) : Infinity; const st = Math.max(1, m), en = Math.min(t.length + 1, m + l); return en > st ? t.slice(st - 1, en - 1) : ''; }
       case 'index': return s(0).indexOf(s(1)) + 1;
-      case 'split': { const parts = split(s(0), a[2] ? (a[2].k === 're' ? a[2].v : s(2)) : str(G.get('FS')!)); const ar = arr((a[1] as { n: string }).n); ar.clear(); parts.forEach((p, k) => ar.set(String(k + 1), fieldVal(p))); return parts.length; }
+      case 'split': { if (a[1]?.k !== 'var') throw new AwkError('split: the second argument must be the name of an array'); const parts = split(s(0), a[2] ? (a[2].k === 're' ? a[2].v : s(2)) : str(G.get('FS')!)); const ar = arr((a[1] as { n: string }).n); ar.clear(); parts.forEach((p, k) => ar.set(String(k + 1), fieldVal(p))); return parts.length; }
       case 'sub': case 'gsub': {
         const r = new RegExp(a[0].k === 're' ? a[0].v : s(0), n === 'gsub' ? 'g' : ''), target = a[2] ?? { k: 'field', e: { k: 'num', v: 0 } } as N, rep = s(1);
-        let c = 0; const v = str(lv(target)).replace(r, m => { c++; return rep.replace(/\\&/g, '\u0000').replace(/&/g, m).replace(/\u0000/g, '&'); });
+        let c = 0; const v = str(lv(target)).replace(r, m => { c++; return rep.replace(/\\\\|\\&|&/g, t => (t === '\\\\' ? '\\' : t === '\\&' ? '&' : m)); });
         if (c) lv(target, v); return c;
       }
       case 'match': { const m = new RegExp(a[1].k === 're' ? a[1].v : s(1)).exec(s(0)); G.set('RSTART', m ? m.index + 1 : 0); G.set('RLENGTH', m ? m[0].length : -1); return m ? m.index + 1 : 0; }
@@ -359,6 +392,7 @@ export function runAwk(src: string, input: { name: string; text: string }[], opt
       case 'for': if (s.init) exec(s.init); while (!s.c || truthy(ev(s.c))) { tick(); try { exec(s.body); } catch (e) { if (e instanceof Brk) break; if (!(e instanceof Cont)) throw e; } if (s.step) exec(s.step); } return;
       case 'forin': for (const k of [...arr(s.arr).keys()]) { tick(); lv({ k: 'var', n: s.v }, k); try { exec(s.body); } catch (e) { if (e instanceof Brk) break; if (e instanceof Cont) continue; throw e; } } return;
       case 'next': throw new Next();
+      case 'nextfile': throw new NextFile();
       case 'exit': if ((s as { ret?: boolean }).ret) throw new Ret(s.e ? ev(s.e) : ''); throw new ExitAwk(s.e ? Math.trunc(num(ev(s.e))) : 0, !!s.e);
       case 'break': throw new Brk();
       case 'continue': throw new Cont();
@@ -369,7 +403,7 @@ export function runAwk(src: string, input: { name: string; text: string }[], opt
 
   let code = 0, inEnd = false;
   // next reached from a function called in BEGIN or END: an error, as in gawk (not a quiet end that skips END)
-  const special = (body: S[]) => { try { run(body); } catch (e) { if (e instanceof Next) throw new AwkError('next cannot be used in BEGIN or END'); throw e; } };
+  const special = (body: S[]) => { try { run(body); } catch (e) { if (e instanceof Next || e instanceof NextFile) throw new AwkError('next cannot be used in BEGIN or END'); throw e; } };
   try {
     for (const r of rules.filter(r => r.begin)) special(r.body!);
     const main = rules.filter(r => !r.begin && !r.end);
@@ -378,7 +412,8 @@ export function runAwk(src: string, input: { name: string; text: string }[], opt
         G.set('FILENAME', f.name); G.set('FNR', 0);
         const rs = str(G.get('RS')!);
         // RS of one character is that character; a longer one is a regular expression, as in gawk
-        const recs = rs === '' ? f.text.split(/\n\s*\n/) : f.text.split(rs === '\n' ? /\r?\n/ : rs.length > 1 ? new RegExp(rs) : rs);
+        // RS="" is paragraph mode: blank lines before the first paragraph and after the last are not records
+        const recs = rs === '' ? f.text.replace(/^\n+/, '').replace(/\n+$/, '').split(/\n\s*\n/) : f.text.split(rs === '\n' ? /\r?\n/ : rs.length > 1 ? new RegExp(rs) : rs);
         if (recs.length && recs[recs.length - 1] === '') recs.pop();
         for (const line of recs) {
           tick();
@@ -391,7 +426,7 @@ export function runAwk(src: string, input: { name: string; text: string }[], opt
               if (!hit) continue;
               if (r.body) run(r.body); else out += rec + str(G.get('ORS')!);
             }
-          } catch (e) { if (!(e instanceof Next)) throw e; }
+          } catch (e) { if (e instanceof NextFile) break; if (!(e instanceof Next)) throw e; }
         }
       }
     }
@@ -404,7 +439,7 @@ export function runAwk(src: string, input: { name: string; text: string }[], opt
       if (e.given || !inEnd) code = e.code;
       if (!inEnd) { inEnd = true; try { for (const r of rules.filter(r => r.end)) special(r.body!); } catch (e2) { if (!(e2 instanceof ExitAwk)) throw e2; if (e2.given) code = e2.code; } }
     }
-    else if (e instanceof Brk || e instanceof Cont || e instanceof Next) { /* outside a loop: nothing */ }
+    else if (e instanceof Brk || e instanceof Cont || e instanceof Next || e instanceof NextFile) { /* outside a loop: nothing */ }
     else throw e;
   }
   return { out, err, files, code };
