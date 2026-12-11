@@ -10,6 +10,7 @@ import type { CheckPage, Consistency } from './consistency';
 import { pairsIn, keyOf } from './collect';
 import { readNumber, sameUnit } from './amount';
 import { isoDate } from '../database/model';
+import { looksSigned } from './looks-signed';
 
 /** One test: its kind, and the value it needs (a page count, a text, a heading, a condition). */
 export interface Test { k: string; v?: string }
@@ -171,5 +172,5 @@ export async function isSigned(bytes: Uint8Array): Promise<boolean> {
   try {
     const pdf = await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true });
     return pdf.getForm().getFields().some(f => f.acroField.dict.get(PDFName.of('FT')) === PDFName.of('Sig') && !!f.acroField.dict.get(PDFName.of('V')));
-  } catch { return has(bytes, '/ByteRange'); }
+  } catch { return looksSigned(bytes); }
 }
