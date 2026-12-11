@@ -21,21 +21,38 @@ export function rowsToTable(rows: string[][], cellStyle = ''): string {
   return `<table data-style="grid" style="border-collapse:collapse;width:100%"><tbody>${rows.map(r => `<tr>${Array.from({ length: n }, (_, i) => td(r[i] ?? '')).join('')}</tr>`).join('')}</tbody></table>`;
 }
 
-/** A number as people write it in a table: currency and per cent signs, thousands commas, a typographic minus, a decimal
- *  comma (1,5 and 1.200,50). */
 /** Whether these cells write a dot between thousands (1.200.000, or 1.200 beside 3,5), as in much of Europe. */
-export const dotsGroup = (cells: string[]) => { const z = cells.map(c => c.replace(/[\s$€£¥%−-]/g, '')); return z.some(c => /^\d{1,3}(\.\d{3}){2,}$/.test(c) || /^(\d+|\d{1,3}(\.\d{3})+),\d{1,2}$/.test(c)) && !z.some(c => /^\d+\.(\d{1,2}|\d{4,})$/.test(c)); };
+const dotsClean = (cells: string[]) => cells.map(c => c.replace(/[\s$€£¥%−()-]/g, ''));
+const dotsProof = (c: string) => /^\d{1,3}(\.\d{3}){2,}$/.test(c) || /^(\d+|\d{1,3}(\.\d{3})+),\d{1,2}$/.test(c);
+const dotsVeto = (c: string) => /^\d+\.(\d{1,2}|\d{4,})$/.test(c);
+export const dotsGroup = (cells: string[]) => { const z = dotsClean(cells); return z.some(dotsProof) && !z.some(dotsVeto); };
+/** The same for each column of a table: a column's own cells decide when they can, else the whole table does, unless the
+ *  column holds a plain decimal such as 3.5. */
+export function columnDots(cols: string[][]): boolean[] {
+  const all = dotsGroup(cols.flat());
+  return cols.map(col => dotsGroup(col) || (all && !dotsClean(col).some(dotsVeto)));
+}
+/** A number as people write it in a table: currency and per cent signs, thousands commas, apostrophes or Indian
+ *  grouping, a typographic minus, accounting negatives, a decimal comma (1,5 and 1.200,50). */
 export function cellNumber(c: string, dots = false): number | null {
-  const z0 = c.replace(/[\s$€£¥%]/g, '').replace(/−/g, '-'), z = dots && /^-?\d{1,3}(\.\d{3})+$/.test(z0) ? z0.replace(/\./g, '') : z0, v = Number(/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(z) ? z.replace(/,/g, '') : /^-?(\d+|\d{1,3}(\.\d{3})+),\d+$/.test(z) ? z.replace(/\./g, '').replace(',', '.') : z);
-  return z !== '' && Number.isFinite(v) ? v : null;
+  let z0 = c.replace(/[\s$€£¥%]/g, '').replace(/−/g, '-'), neg = false;
+  /* accounting negatives: (1,234) and 1,234- */
+  const par = /^\((.+)\)$/.exec(z0);
+  if (par) { neg = true; z0 = par[1]; } else if (/^\d.*-$/.test(z0)) { neg = true; z0 = z0.slice(0, -1); }
+  if (neg && z0.startsWith('-')) return null;
+  /* apostrophe thousands (1'234.56, as in Switzerland) and Indian grouping (1,23,456.78) */
+  if (/^-?\d{1,3}(['’]\d{3})+([.,]\d+)?$/.test(z0)) z0 = z0.replace(/['’]/g, '').replace(',', '.');
+  else if (/^-?\d{1,2}(,\d{2})+,\d{3}(\.\d+)?$/.test(z0)) z0 = z0.replace(/,/g, '');
+  const z = dots && /^-?\d{1,3}(\.\d{3})+$/.test(z0) ? z0.replace(/\./g, '') : z0, v = Number(/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(z) ? z.replace(/,/g, '') : /^-?(\d+|\d{1,3}(\.\d{3})+),\d+$/.test(z) ? z.replace(/\./g, '').replace(',', '.') : z);
+  return z !== '' && Number.isFinite(v) ? (neg ? -v : v) : null;
 }
 
 /** A table's cells as a chart: the first row names the series, the first column the categories. Null when there are no
  *  numbers in it. */
 export async function rowsToChart(rows: string[][]): Promise<ChartSpec | null> {
   if (rows.length < 2 || rows[0].length < 2) return null;
-  const dots = dotsGroup(rows.slice(1).flatMap(r => r.slice(1)));
-  const series = rows[0].slice(1).map((name, j) => ({ name: name || t('Series {n}', { n: j + 1 }), values: rows.slice(1).map(r => cellNumber(r[j + 1] ?? '', dots)) }));
+  const dots = columnDots(rows[0].slice(1).map((_, j) => rows.slice(1).map(r => r[j + 1] ?? '')));
+  const series = rows[0].slice(1).map((name, j) => ({ name: name || t('Series {n}', { n: j + 1 }), values: rows.slice(1).map(r => cellNumber(r[j + 1] ?? '', dots[j])) }));
   if (!series.some(q => q.values.some(v => v !== null))) return null;
   const { readSpec } = await import('../office/chart-part');
   return readSpec(JSON.stringify({ type: 'bar', title: '', data: { labels: rows.slice(1).map(r => r[0]), series } }));

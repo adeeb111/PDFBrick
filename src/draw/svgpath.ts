@@ -3,14 +3,14 @@
 import { moveTo, lineTo, appendBezierCurve, closePath, type PDFOperator } from 'pdf-lib';
 
 export function pathOps(d: string): PDFOperator[] {
-  const toks = d.match(/[a-zA-Z]|-?(?:\d+(?:\.\d*)?|\.\d+)(?:e-?\d+)?/g) ?? [];
+  const toks = d.match(/[a-zA-Z]|[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?/g) ?? [];
   const ops: PDFOperator[] = [];
   let i = 0, cmd = '', x = 0, y = 0, sx = 0, sy = 0, cx = 0, cy = 0, qx = 0, qy = 0, prev = '';
   const num = () => Number(toks[i++]);
-  const more = () => i < toks.length && !/[a-zA-Z]/.test(toks[i]);
+  const more = () => i < toks.length && !/^[a-zA-Z]$/.test(toks[i]);
   const cubic = (x1: number, y1: number, x2: number, y2: number, ex: number, ey: number) => { ops.push(appendBezierCurve(x1, y1, x2, y2, ex, ey)); cx = x2; cy = y2; x = ex; y = ey; };
   while (i < toks.length) {
-    if (/[a-zA-Z]/.test(toks[i])) cmd = toks[i++];
+    if (/^[a-zA-Z]$/.test(toks[i])) cmd = toks[i++];
     else if (!cmd) { i++; continue; }
     const rel = cmd === cmd.toLowerCase(), C = cmd.toUpperCase(), ox = rel ? x : 0, oy = rel ? y : 0;
     if (C === 'Z') { ops.push(closePath()); x = sx; y = sy; prev = 'Z'; continue; }

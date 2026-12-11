@@ -159,6 +159,8 @@ export function zipKind(b: Uint8Array): string | undefined {
   if (has('visio/document.xml')) return 'vsdx';
   if (has('META-INF/container.xml') || has('mimetype') && names.some(n => /\.opf$/i.test(n))) return 'epub';
   if (has('manifest.json')) return 'brick';
+  /* an OpenDocument file (text, sheet, slides) is not a comic book however many pictures it holds */
+  if (has('content.xml') && has('META-INF/manifest.xml')) return undefined;
   const files = names.filter(n => !n.endsWith('/'));
   if (files.length && files.filter(n => /\.(jpe?g|png|gif|webp|bmp)$/i.test(n)).length >= files.length * 0.8) return 'cbz';
   return undefined;

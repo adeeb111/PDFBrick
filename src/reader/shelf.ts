@@ -30,7 +30,8 @@ export async function openBook(b: Book) {
 
 /** The start screen's row: the books being read, most recent first (not the finished ones). */
 export async function continueRow(host: HTMLElement) {
-  const list = (await books()).filter(b => progress(b) > 0 && progress(b) < 0.98).sort((a, b) => b.updated - a.updated).slice(0, 3);
+  /* the books the Library calls being read (one opened and left at its first page is not) */
+  const list = (await books()).filter(isReading).sort((a, b) => b.updated - a.updated).slice(0, 3);
   if (!list.length) { host.hidden = true; return; }
   host.hidden = false;
   host.innerHTML = `<div class="rhead"><span>${esc(t('Continue reading'))}</span><button class="lnk" data-lib>${esc(t('Library'))}</button></div>

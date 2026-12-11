@@ -8,7 +8,7 @@ export const TEXT_EXTS = ['txt', 'text', 'log', 'cfg', 'conf', 'config', 'ini', 
 
 // ---------------------------------------------------------------- RTF
 /** What a file had that did not come in, for its import note. */
-export interface LeftOut { pictures?: number; tables?: number; notes?: number }
+export interface LeftOut { pictures?: number; tables?: number; notes?: number; comments?: number; cut?: boolean }
 /** RTF as HTML: paragraphs, bold, italic, underline, line breaks, tabs and the usual escapes and Unicode characters.
  *  Pictures, tables and fonts are not read; a table's text comes in, a row a line (`left` counts them). */
 export function rtfToHtml(rtf: string, left: LeftOut = {}): string {
@@ -67,6 +67,7 @@ export function rtfToHtml(rtf: string, left: LeftOut = {}): string {
     else if (word === 'lquote') put('‘'); else if (word === 'rquote') put('’'); else if (word === 'ldblquote') put('“'); else if (word === 'rdblquote') put('”');
   }
   if (para) end();
+  if (out.length >= 200_000 && /[^{}\s]/.test(rtf.slice(i))) left.cut = true;
   return out.join('');
 }
 
@@ -114,7 +115,11 @@ export async function odtToHtml(bytes: Uint8Array, left: LeftOut = {}): Promise<
     for (let k = 0; name && k < 20; k++) { const s = styles.get(name); b ??= s?.b; i ??= s?.i; name = s?.from; }
     return { b: b ?? round.b, i: i ?? round.i };
   };
-  const inline = (n: Node, look: Bi): string => {
+  /* spans or lists nested past this come in as their plain text, so a deep file still opens */
+  const DEEP = 200;
+  const flat = (n: Node) => { let s = ''; const st: Node[] = [n]; while (st.length) { const x = st.pop()!; if (x.nodeType === 3) s += x.nodeValue ?? ''; else st.push(...[...x.childNodes].reverse()); } return esc(s); };
+  const inline = (n: Node, look: Bi, d = 0): string => {
+    if (d > DEEP) return flat(n);
     if (n.nodeType === 3) { const s = esc(n.nodeValue ?? ''); return s && `${look.b ? '<b>' : ''}${look.i ? '<i>' : ''}${s}${look.i ? '</i>' : ''}${look.b ? '</b>' : ''}`; }
     if (n.nodeType !== 1) return '';
     const e = n as Element, ln = e.localName;
@@ -122,19 +127,20 @@ export async function odtToHtml(bytes: Uint8Array, left: LeftOut = {}): Promise<
     if (ln === 'tab') return '&emsp;';
     if (ln === 'line-break') return '<br>';
     if (ln === 'note') { left.notes = (left.notes ?? 0) + 1; return ''; }
-    if (ln === 'annotation') return '';
+    if (ln === 'annotation') { left.comments = (left.comments ?? 0) + 1; return ''; }
     if (ln === 'image') left.pictures = (left.pictures ?? 0) + 1;
-    const own = ln === 'span' ? lookOf(e, look) : look, inner = [...e.childNodes].map(x => inline(x, own)).join('');
+    const own = ln === 'span' ? lookOf(e, look) : look, inner = [...e.childNodes].map(x => inline(x, own, d + 1)).join('');
     if (ln === 'a') return `<a href="${esc(e.getAttributeNS('http://www.w3.org/1999/xlink', 'href') ?? '')}">${inner}</a>`;
     return inner;
   };
-  const block = (e: Element): string => {
+  const block = (e: Element, d = 0): string => {
+    if (d > DEEP) return `<p>${flat(e)}</p>`;
     const ln = e.localName, all = (round: Bi) => [...e.childNodes].map(x => inline(x, lookOf(e, round))).join('');
-    if (ln === 'h') { const lv = Math.min(6, Math.max(1, Number(e.getAttributeNS(ODF_TEXT, 'outline-level') ?? 1))); return `<h${lv}>${[...e.childNodes].map(x => inline(x, { i: lookOf(e, {}).i })).join('')}</h${lv}>`; }
+    if (ln === 'h') { const lv = Math.min(6, Math.max(1, Number(e.getAttributeNS(ODF_TEXT, 'outline-level') ?? 1) || 1)); return `<h${lv}>${[...e.childNodes].map(x => inline(x, { i: lookOf(e, {}).i })).join('')}</h${lv}>`; }
     if (ln === 'p') return `<p>${all({}) || '<br>'}</p>`;
-    if (ln === 'list') return `<ul>${[...e.children].filter(x => x.localName === 'list-item').map(li => `<li>${[...li.children].map(block).join('').replace(/^<p>|<\/p>$/g, '')}</li>`).join('')}</ul>`;
-    if (ln === 'table') return `<table border="1" style="border-collapse:collapse">${rowsOf(e).map(r => `<tr>${[...r.children].filter(x => x.localName === 'table-cell').map(c => `<td>${[...c.children].map(block).join('')}</td>`).join('')}</tr>`).join('')}</table>`;
-    if (ln === 'section' || ln === 'text') return [...e.children].map(block).join('');
+    if (ln === 'list') return `<ul>${[...e.children].filter(x => x.localName === 'list-item').map(li => `<li>${[...li.children].map(x => block(x, d + 1)).join('').replace(/^<p>|<\/p>$/g, '')}</li>`).join('')}</ul>`;
+    if (ln === 'table') return `<table border="1" style="border-collapse:collapse">${rowsOf(e).map(r => `<tr>${[...r.children].filter(x => x.localName === 'table-cell').map(c => `<td>${[...c.children].map(x => block(x, d + 1)).join('')}</td>`).join('')}</tr>`).join('')}</table>`;
+    if (ln === 'section' || ln === 'text') return [...e.children].map(x => block(x, d + 1)).join('');
     return '';
   };
   const body = doc.getElementsByTagNameNS(ODF_TEXT, 'text')[0] ?? doc.getElementsByTagName('office:text')[0];
@@ -142,23 +148,29 @@ export async function odtToHtml(bytes: Uint8Array, left: LeftOut = {}): Promise<
   return [...body.children].map(block).join('') || '<p><br></p>';
 }
 /** OpenDocument spreadsheet: each sheet's cells as rows (repeated rows and columns spread out, up to a limit). */
-export async function odsToRows(bytes: Uint8Array): Promise<{ name: string; rows: string[][] }[]> {
+export async function odsToRows(bytes: Uint8Array, left: LeftOut = {}): Promise<{ name: string; rows: string[][] }[]> {
   const { doc } = await parts(bytes);
   const into = (e: Element | Document | undefined, name: string) => [...e?.children ?? []].filter(x => x.localName === name), sheets = into(into(into(doc, 'document-content')[0], 'body')[0], 'spreadsheet')[0];
   /* a cell or row can say it repeats a million times: what one file may grow to is limited */
   let room = 5_000_000;
-  return into(sheets, 'table').slice(0, 200).map(tb => {
+  const tables = into(sheets, 'table');
+  if (tables.length > 200) left.cut = true;
+  /* a repeat count that is not a number counts once */
+  const times = (e: Element, attr: string) => Math.max(0, Math.floor(Number(e.getAttributeNS(ODF_TABLE, attr) ?? 1))) || 1;
+  return tables.slice(0, 200).map(tb => {
     const rows: string[][] = [];
     for (const r of rowsOf(tb)) {
       const row: string[] = [];
       for (const c of [...r.children].filter(x => x.localName === 'table-cell' || x.localName === 'covered-table-cell')) {
-        const rep = Math.min(Number(c.getAttributeNS(ODF_TABLE, 'number-columns-repeated') ?? 1), 1000);
+        const rep = Math.min(times(c, 'number-columns-repeated'), 1000);
         const v = c.getAttributeNS('urn:oasis:names:tc:opendocument:xmlns:office:1.0', 'value') ?? [...c.children].map(p => p.textContent ?? '').join('\n');
-        for (let k = 0; k < rep && row.length < 1000; k++) row.push(v);
+        if (v && times(c, 'number-columns-repeated') > 1000) left.cut = true;
+        for (let k = 0; k < rep; k++) { if (row.length >= 1000) { if (v) left.cut = true; break; } row.push(v); }
       }
       while (row.length && !row[row.length - 1]) row.pop();
-      const rep = Math.min(Number(r.getAttributeNS(ODF_TABLE, 'number-rows-repeated') ?? 1), 1000);
-      for (let k = 0; k < rep && rows.length < 100_000 && room >= 0; k++) { rows.push([...row]); room -= row.length + 1; }
+      const rep = Math.min(times(r, 'number-rows-repeated'), 1000);
+      if (row.length && times(r, 'number-rows-repeated') > 1000) left.cut = true;
+      for (let k = 0; k < rep; k++) { if (rows.length >= 100_000 || room < 0) { if (row.length) left.cut = true; break; } rows.push([...row]); room -= row.length + 1; }
     }
     while (rows.length && !rows[rows.length - 1].length) rows.pop();
     return { name: tb.getAttributeNS(ODF_TABLE, 'name') ?? 'Sheet', rows };

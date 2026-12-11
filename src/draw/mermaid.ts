@@ -9,27 +9,49 @@ export interface MNode { id: string; label: string; shape: Shape }
 export interface MEdge { a: string; b: string; label?: string; dash?: '' | 'dot'; arrow: '' | 'to' | 'both'; thick?: boolean; hidden?: boolean }
 export interface MGraph { dir: 'TD' | 'LR' | 'BT' | 'RL'; nodes: MNode[]; edges: MEdge[] }
 
-export const looksLikeMermaid = (t: string) => /^\s*(?:%%[^\n]*\n\s*)*(graph|flowchart)\s+(TD|TB|LR|RL|BT)\b/i.test(t);
+/** The text without a leading front-matter block (---, title: …, ---), which Mermaid's editor and docs sites add. */
+const FRONT = /^\s*---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/;
+export const looksLikeMermaid = (t: string) => /^\s*(?:%%[^\n]*\n\s*)*(graph|flowchart)\s+(TD|TB|LR|RL|BT)\b/i.test(t.replace(FRONT, ''));
 
 // ids may hold - and . (web-1, db.main), as long as the - does not start a link (-->, -.->); a node may end in a
 // :::class (its look, not kept) and may be written A@{ shape: diamond, label: "Check" }
 const NODE = /\s*([\p{L}\p{N}_](?:[\p{L}\p{N}_.]|-(?![-.>=~]))*)\s*(@\{.*?\}|\(\(.*?\)\)|\[\(.*?\)\]|\(\[.*?\]\)|\[\[.*?\]\]|\{\{.*?\}\}|\[.*?\]|\(.*?\)|\{.*?\}|>.*?\])?(?::::[\p{L}\p{N}_-]+)?/uy;
 // longer links (--->, ====>, -..->) are the same links drawn longer; ~~~ is an unseen link
-const EDGE = /\s*(<?)(-{2,}>|-{3,}|={2,}>|={3,}|-\.+->|-\.+-|--+[xo]|~{3,})\s*(?:\|([^|]*)\|)?\s*/y;
+// (x--x and o--o, a mark at both ends, come in as links with both ends marked)
+const EDGE = /\s*(<?)(-{2,}>|-{3,}|={2,}>|={3,}|-\.+->|-\.+-|--+[xo]|[xo]--+[xo]|~{3,})\s*(?:\|([^|]*)\|)?\s*/y;
 const AMP = /\s*&\s*/y;
 
-const unquote = (s: string) => s.trim().replace(/^"(.*)"$/s, '$1').replace(/<br\s*\/?>/gi, '\n').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+/** A letter written as its name or number: Mermaid's own #quot; #35; #9829; and HTML's &lt; &#60; &#x3C; &copy;. A name
+ *  is read as the browser reads it; a number that is no letter (or half of a pair) stays as written. */
+function entity(all: string, name: string): string {
+  const num = /^#x([0-9a-f]+)$/i.exec(name)?.[1], dec = /^#?(\d+)$/.exec(name)?.[1];
+  if (num || dec) { const v = num ? parseInt(num, 16) : Number(dec); return v > 0 && v <= 0x10ffff && !(v >= 0xd800 && v <= 0xdfff) ? String.fromCodePoint(v) : all; }
+  const known: Record<string, string> = { quot: '"', amp: '&', lt: '<', gt: '>', apos: "'", nbsp: '\u00a0' };
+  if (known[name.toLowerCase()]) return known[name.toLowerCase()];
+  if (typeof DOMParser === 'undefined') return all;
+  const v = new DOMParser().parseFromString(`<p>&${name};</p>`, 'text/html').body.textContent ?? '';
+  return v && v !== `&${name};` ? v : all;
+}
+const unquote = (s: string) => s.trim().replace(/^"(.*)"$/s, '$1').replace(/<br\s*\/?>/gi, '\n').replace(/\\(["\\])/g, '$1')
+  .replace(/&(#x[0-9a-f]+|#\d+|[a-z][a-z0-9]{1,31});/gi, entity).replace(/#(\d+|[a-z][a-z0-9]{1,31});/gi, entity);
 
 /** Reads a Mermaid flowchart. Throws a plain message for anything it does not understand. */
 export function parseMermaid(src: string): MGraph {
   // statements end at a line break, or a ; outside quotes and brackets ("A; B" in a label stays one label)
   const lines: string[] = [];
-  // a %% comment runs to the end of the line, but not inside quotes ("100%% sure" is a label)
-  for (const row of src.split(/\r?\n/)) {
+  // a %% comment runs to the end of the line, but not inside quotes ("100%% sure" is a label); a %%{init: …}%% block
+  // may run over several lines, and an accDescr { … } block too: neither is drawn
+  let block: RegExp | null = null;
+  for (const row of src.replace(FRONT, '').split(/\r?\n/)) {
+    if (block) { if (block.test(row)) block = null; continue; }
+    if (/^\s*%%\{/.test(row) && !/\}%%/.test(row)) { block = /\}%%/; continue; }
+    if (/^\s*accDescr\s*\{/.test(row) && !/\}/.test(row.replace(/^\s*accDescr\s*\{/, ''))) { block = /\}/; continue; }
     let cur = '', q = false, depth = 0;
     for (let i = 0; i < row.length; i++) {
       const ch = row[i];
       if (!q && ch === '%' && row[i + 1] === '%') break;
+      /* (\" inside a quoted label is a quote in the words, not the label's end) */
+      if (q && ch === '\\' && i + 1 < row.length) { cur += ch + row[i + 1]; i++; continue; }
       if (ch === '"') q = !q;
       else if (!q && '([{'.includes(ch)) depth++;
       else if (!q && ')]}'.includes(ch)) depth = Math.max(0, depth - 1);
@@ -68,7 +90,7 @@ export function parseMermaid(src: string): MGraph {
     // words written inside a link (A -- words --> B, A -- words --- B) become its label
     const line = raw
       .replace(/--\s+([^-|>][^|>]*?)\s+(-{2,}>|-{3,})/g, '$2|$1|').replace(/-\.\s+(.+?)\s+\.(->|-)/g, '-.$2|$1|').replace(/==\s+(.+?)\s+(={2,}>|={3,})/g, '$2|$1|');
-    if (/^(subgraph|end$|direction\s|classDef\s|class\s|style\s|linkStyle\s|click\s)/i.test(line)) continue;
+    if (/^(subgraph|end$|direction\s|classDef\s|class\s|style\s|linkStyle\s|click\s|accTitle\s*:|accDescr\s*[:{])/i.test(line)) continue;
     let pos = 0;
     const group = (): MNode[] | null => {
       const out: MNode[] = [];
@@ -88,7 +110,7 @@ export function parseMermaid(src: string): MGraph {
       pos = EDGE.lastIndex;
       const right = group();
       if (!right) throw new Error(t('A link has nothing at its end: {line}', { line: raw }));
-      const op = e[2], both = e[1] === '<';
+      const op = e[2], both = e[1] === '<' || /^[xo]/.test(op);
       for (const a of left) for (const b of right) g.edges.push({ a: a.id, b: b.id, label: e[3] ? unquote(e[3]) : undefined, dash: op.startsWith('-.') ? 'dot' : '', arrow: />$|-[xo]$/.test(op) ? (both ? 'both' : 'to') : '', thick: op.startsWith('=='), ...(op.startsWith('~') ? { hidden: true } : {}) });
       left = right;
     }
@@ -99,15 +121,24 @@ export function parseMermaid(src: string): MGraph {
 }
 
 /** Layers: each box one step below the boxes that point to it (links that loop back are skipped). */
-function layers(g: MGraph): Map<string, number> {
+export function layers(g: MGraph): Map<string, number> {
   const out = new Map<string, string[]>();
   g.nodes.forEach(n => out.set(n.id, []));
   g.edges.forEach(e => { if (e.a !== e.b) out.get(e.a)!.push(e.b); });
   const state = new Map<string, number>(), forward: [string, string][] = [];
-  const visit = (id: string) => {
-    state.set(id, 1);
-    for (const t of out.get(id)!) { if (state.get(t) === 1) continue; forward.push([id, t]); if (!state.get(t)) visit(t); }
-    state.set(id, 2);
+  // depth first with a list of its own, not the call stack: a chain of ten thousand boxes is still laid out
+  const visit = (start: string) => {
+    const stack: [string, number][] = [[start, 0]];
+    state.set(start, 1);
+    while (stack.length) {
+      const top = stack[stack.length - 1], [id, k] = top, next = out.get(id)!;
+      if (k >= next.length) { state.set(id, 2); stack.pop(); continue; }
+      top[1]++;
+      const t = next[k];
+      if (state.get(t) === 1) continue;
+      forward.push([id, t]);
+      if (!state.get(t)) { state.set(t, 1); stack.push([t, 0]); }
+    }
   };
   g.nodes.forEach(n => { if (!state.get(n.id)) visit(n.id); });
   const L = new Map(g.nodes.map(n => [n.id, 0]));
@@ -132,10 +163,15 @@ export function mermaidClip(g: MGraph, cx: number, cy: number, color = '#1F5FD6'
       rows[r].sort((a, b) => key(a) - key(b)); index();
     }
   }
+  // a wide letter (Chinese, Japanese, Korean) takes a whole em of the 11 pt box font, a narrow one about 6.6 pt; a label
+  // wider than the widest box wraps, and the box grows a line for each wrapped line, so no words are cut
+  const wide = /[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFF00-\uFF60]/;
+  const across1 = (l: string) => [...l].reduce((w, ch) => w + (wide.test(ch) ? 11 : 6.6), 0);
   const size = (n: MNode) => {
-    const ls = n.label.split('\n'), longest = Math.max(...ls.map(l => l.length));
-    if (n.shape === 'circle') { const d = Math.max(56, longest * 6.6 + 22); return { w: d, h: d }; }
-    return { w: Math.max(84, Math.min(220, longest * 6.6 + 26)), h: Math.max(36, ls.length * 15 + 18) };
+    const ls = n.label.split('\n'), longest = Math.max(...ls.map(across1));
+    if (n.shape === 'circle') { const d = Math.max(56, longest + 22); return { w: d, h: d }; }
+    const w = Math.max(84, Math.min(220, longest + 26)), lines = ls.reduce((c, l) => c + Math.max(1, Math.ceil(across1(l) / (w - 26))), 0);
+    return { w, h: Math.max(36, lines * 15 + 18) };
   };
   const across = g.dir === 'TD' || g.dir === 'BT';
   const p: DPage = { boxes: [], texts: [], notes: [], links: [], ink: [], tables: [], pics: [], frames: [], covers: [] };

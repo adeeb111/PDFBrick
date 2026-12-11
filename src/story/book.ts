@@ -17,7 +17,7 @@ export function bookCuts(s: Scene, paper: keyof typeof PAPER, first: boolean): s
 }
 
 let measurer: CanvasRenderingContext2D | null = null;
-function lines(text: string, size: number, width: number, bold = false, max = 8): string[] {
+export function lines(text: string, size: number, width: number, bold = false, max = 8): string[] {
   measurer ??= document.createElement('canvas').getContext('2d')!;
   measurer.font = `${bold ? 600 : 400} ${size}px "Noto Sans", "Segoe UI", sans-serif`;
   const out: string[] = [];
@@ -27,7 +27,8 @@ function lines(text: string, size: number, width: number, bold = false, max = 8)
       const t = line ? `${line} ${w}` : w;
       if (measurer.measureText(t).width <= width || !line) line = t; else { out.push(line); line = w; }
     }
-    if (line) out.push(line);
+    /* a blank line between paragraphs stays a blank line */
+    if (line || !para.trim()) out.push(line);
   }
   // the last line shortened until it fits with its …
   if (out.length > max) { out.length = max; let l = out[max - 1]; while (l && measurer.measureText(`${l}…`).width > width) l = l.slice(0, -1); out[max - 1] = `${l.trimEnd()}…`; }

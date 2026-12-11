@@ -152,7 +152,7 @@ async function fromMarkdown(md: string, picture: (ref: string) => string | null,
   md = md.replace(/!\[([^\]]*)\]\(<?([^)\s>]+)>?(?:\s+"[^"]*")?\)/g, (_m, alt: string, ref: string) => keep(ref, alt))
     .replace(/!\[\[([^\]|]+)(?:\|[^\]]*)?\]\]/g, (_m, ref: string) => keep(ref, ''))
     /* front matter (Joplin, Obsidian, Bear): not text */
-    .replace(/^---\n[\s\S]*?\n---\n/, '').replace(/^(?:[ \t]*\n)+---\n(?=[\w -]+:)[\s\S]*?\n---(?:\n|$)/, '')
+    .replace(/^---\n(?=[\w -]+:)[\s\S]*?\n---\n/, '').replace(/^(?:[ \t]*\n)+---\n(?=[\w -]+:)[\s\S]*?\n---(?:\n|$)/, '')
     /* task lists: kept as checklists */
     .replace(/^(\s*[-*+]\s+)\[( |x|X)\]\s+/gm, (_m, lead: string, on: string) => `${lead}${on === ' ' ? '☐' : '☑'} `);
   const { markdownToHtml } = await import('../office/markdown');
@@ -294,7 +294,8 @@ export function toMarkdown(html: string, picture: (dataUrl: string) => string): 
       case 'B': case 'STRONG': return `**${inner()}**`;
       case 'I': case 'EM': return `*${inner()}*`;
       case 'S': case 'DEL': case 'STRIKE': return `~~${inner()}~~`;
-      case 'CODE': return `\`${e.textContent ?? ''}\``;
+      /* (a code span holding backticks is fenced with one more than its longest run of them) */
+      case 'CODE': { const c = e.textContent ?? '', f = '`'.repeat(Math.max(0, ...(c.match(/`+/g) ?? []).map(m => m.length)) + 1), pad = /^`|`$/.test(c) ? ' ' : ''; return `${f}${pad}${c}${pad}${f}`; }
       case 'BR': return '  \n';
       case 'A': return `[${inner()}](${e.getAttribute('href') ?? ''})`;
       case 'IMG': { const src = e.getAttribute('src') ?? ''; return src.startsWith('data:') ? `![${e.getAttribute('alt') ?? ''}](${picture(src)})` : ''; }

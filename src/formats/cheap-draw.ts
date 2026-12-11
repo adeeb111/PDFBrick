@@ -28,8 +28,10 @@ export function harWaterfall(title: string, h: Har): Clip {
     p.texts.push({ id: uid('DT:'), text: name, x: x0 + i * 70 + 11, y: top - 10, size: 7, color: MUTED });
   });
   // a time scale every round step
-  const step = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 30000, 60000].find(s => end / s <= 8) ?? 120000;
-  for (let t = 0; t <= end; t += step) {
+  let step = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 30000, 60000].find(s => end / s <= 8) ?? 120000;
+  /* past two minutes the step keeps growing, so a huge time still gets about eight lines */
+  while (Number.isFinite(end) && end / step > 8) step *= 2;
+  for (let t = 0, k = 0; t <= end && k <= 20; t += step, k++) {
     p.ink.push({ id: uid('K:'), col: '#E3E6EB', kind: 'pen', straight: true, pts: [[x0 + sx(t), top - 4, 0.5], [x0 + sx(t), top + list.length * ROW, 0.5]] });
     p.texts.push({ id: uid('DT:'), text: t >= 1000 ? `${t / 1000} s` : `${t} ms`, x: x0 + sx(t) + 2, y: top + list.length * ROW + 3, size: 6, color: MUTED });
   }

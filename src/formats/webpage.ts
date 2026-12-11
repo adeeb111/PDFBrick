@@ -117,13 +117,23 @@ export function readWebPage(b: Uint8Array): WebPage {
   const urls = new Map<Part, string>(), placed = new Set<Part>();
   if (byAddr.size) {
     /* one pass over the page: each src="…" looked up, so a gallery of a thousand pictures takes no longer than one */
-    html = html.replace(/(\ssrc\s*=\s*)(["'])([^"']*)\2/gi, (m, pre: string, q: string, raw: string) => {
+    const inline = (raw: string) => {
       const v = unescape(raw.trim());
       const part = byAddr.get(v) ?? byAddr.get(absolute(v, page.location)) ?? byName.get(lastName(v)) ?? undefined;
-      if (!part) return m;
+      if (!part) return null;
       let url = urls.get(part); if (!url) { url = dataUrl(part); urls.set(part, url); }
       placed.add(part);
-      return `${pre}${q}${url}${q}`;
+      return url;
+    };
+    html = html.replace(/(\ssrc\s*=\s*)(["'])([^"']*)\2/gi, (m, pre: string, q: string, raw: string) => {
+      const url = inline(raw);
+      return url ? `${pre}${q}${url}${q}` : m;
+    });
+    /* a picture named only in srcset ("a.png 1x, b.png 2x") is carried in too, each address of the set */
+    html = html.replace(/(\ssrcset\s*=\s*)(["'])([^"']*)\2/gi, (m, pre: string, q: string, raw: string) => {
+      let hit = false;
+      const set = raw.split(',').map(c => { const [u, ...d] = c.trim().split(/\s+/); const url = u ? inline(u) : null; if (url) hit = true; return [url ?? u, ...d].join(' '); });
+      return hit ? `${pre}${q}${set.join(', ')}${q}` : m;
     });
   }
   return { html, single: true, inside: placed.size };

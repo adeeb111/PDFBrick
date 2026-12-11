@@ -34,7 +34,8 @@ export function wrap(g: CanvasRenderingContext2D | OffscreenCanvasRenderingConte
     }
     out.push(line);
   }
-  if (out.length > maxLines) { out.length = maxLines; out[maxLines - 1] += '…'; }
+  /* the last line shortened until it fits with its … */
+  if (out.length > maxLines) { out.length = maxLines; let l = out[maxLines - 1]; while (l && g.measureText(`${l}…`).width > width) l = l.slice(0, -1); out[maxLines - 1] = `${l.trimEnd()}…`; }
   return out;
 }
 
