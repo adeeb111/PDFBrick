@@ -434,7 +434,10 @@ export function kml(text: string): Shape[] {
       out.push({ name, kind: 'line', pts: keepGood(pts) });
     }
   }
-  return out.filter(s => s.pts.length);
+  /* a placemark with no usable coordinates is counted, as GeoJSON counts a shape it leaves out */
+  const kept = out.filter(s => s.pts.length);
+  badShapes += out.length - kept.length;
+  return kept;
 }
 
 export function geojson(text: string): Shape[] {
