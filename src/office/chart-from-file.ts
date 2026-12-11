@@ -4,7 +4,7 @@ import { esc, toast, readFiles } from '../app/dom';
 import { chartSvg, chartData, chartPng, chartName, CHART_TYPES, type ChartType, type ChartData } from './chart';
 import { show, addr, parseRef } from './formula';
 import { bookCalc } from './book-calc';
-import { newSheet, key, used, parseDelimited, guessSeparator, readXlsx, type Sheet } from './sheet-io';
+import { key, used, parseDelimited, guessSeparator, readXlsx, tableSheet, type Sheet } from './sheet-io';
 import { decodeText } from '../formats/registry';
 import { readNumber } from '../paper/table';
 import { t } from '../i18n/i18n';
@@ -23,9 +23,9 @@ export function pickBook(): Promise<{ name: string; book: Sheet[] } | null> {
       try {
         if (/\.(xlsx|xlsm)$/i.test(f.name)) resolve({ name: f.name, book: readXlsx(f.bytes) });
         else {
-          const text = decodeText(f.bytes), s = newSheet('Sheet1');
-          parseDelimited(text, guessSeparator(text, f.name)).forEach((r, ri) => r.forEach((v, ci) => v !== '' && s.cells.set(key(ri, ci), v)));
-          resolve({ name: f.name, book: [s] });
+          /* (as Sheets opens one: text that starts with = stays text, never a live formula) */
+          const text = decodeText(f.bytes);
+          resolve({ name: f.name, book: [tableSheet({ rows: parseDelimited(text, guessSeparator(text, f.name)), text: [] }, 'Sheet1')] });
         }
       } catch (e) { toast(t('{name} could not be read: {why}', { name: f.name, why: (e as Error).message }), 'bad'); resolve(null); }
     };

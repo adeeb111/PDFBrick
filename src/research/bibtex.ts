@@ -5,26 +5,28 @@ import { type Ref, type RefKind, flipName, people, pageRange, normDoi, refTag, y
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const ACCENT: Record<string, Record<string, string>> = {
-  "'": { a: 'á', e: 'é', i: 'í', o: 'ó', u: 'ú', y: 'ý', c: 'ć', n: 'ń', s: 'ś', z: 'ź', A: 'Á', E: 'É', I: 'Í', O: 'Ó', U: 'Ú', Y: 'Ý', C: 'Ć', N: 'Ń', S: 'Ś', Z: 'Ź' },
+  "'": { a: 'á', e: 'é', i: 'í', o: 'ó', u: 'ú', y: 'ý', c: 'ć', n: 'ń', s: 'ś', z: 'ź', l: 'ĺ', r: 'ŕ', g: 'ǵ', L: 'Ĺ', R: 'Ŕ', A: 'Á', E: 'É', I: 'Í', O: 'Ó', U: 'Ú', Y: 'Ý', C: 'Ć', N: 'Ń', S: 'Ś', Z: 'Ź' },
   '`': { a: 'à', e: 'è', i: 'ì', o: 'ò', u: 'ù', A: 'À', E: 'È', I: 'Ì', O: 'Ò', U: 'Ù' },
-  '^': { a: 'â', e: 'ê', i: 'î', o: 'ô', u: 'û', A: 'Â', E: 'Ê', I: 'Î', O: 'Ô', U: 'Û' },
+  '^': { a: 'â', e: 'ê', i: 'î', o: 'ô', u: 'û', c: 'ĉ', g: 'ĝ', h: 'ĥ', j: 'ĵ', s: 'ŝ', w: 'ŵ', y: 'ŷ', A: 'Â', E: 'Ê', I: 'Î', O: 'Ô', U: 'Û', C: 'Ĉ', G: 'Ĝ', H: 'Ĥ', J: 'Ĵ', S: 'Ŝ', W: 'Ŵ', Y: 'Ŷ' },
   '"': { a: 'ä', e: 'ë', i: 'ï', o: 'ö', u: 'ü', y: 'ÿ', A: 'Ä', E: 'Ë', I: 'Ï', O: 'Ö', U: 'Ü' },
-  '~': { a: 'ã', n: 'ñ', o: 'õ', A: 'Ã', N: 'Ñ', O: 'Õ' },
-  c: { c: 'ç', C: 'Ç', s: 'ş', S: 'Ş' },
-  v: { c: 'č', s: 'š', z: 'ž', r: 'ř', e: 'ě', n: 'ň', C: 'Č', S: 'Š', Z: 'Ž', R: 'Ř', E: 'Ě', N: 'Ň' },
-  '=': { a: 'ā', e: 'ē', i: 'ī', o: 'ō', u: 'ū' },
-  u: { a: 'ă', g: 'ğ', A: 'Ă', G: 'Ğ' },
+  '~': { a: 'ã', n: 'ñ', o: 'õ', i: 'ĩ', u: 'ũ', y: 'ỹ', A: 'Ã', N: 'Ñ', O: 'Õ', I: 'Ĩ', U: 'Ũ' },
+  c: { c: 'ç', C: 'Ç', s: 'ş', S: 'Ş', t: 'ţ', T: 'Ţ' },
+  v: { c: 'č', s: 'š', z: 'ž', r: 'ř', e: 'ě', n: 'ň', d: 'ď', l: 'ľ', t: 'ť', C: 'Č', S: 'Š', Z: 'Ž', R: 'Ř', E: 'Ě', N: 'Ň', D: 'Ď', L: 'Ľ', T: 'Ť' },
+  '=': { a: 'ā', e: 'ē', i: 'ī', o: 'ō', u: 'ū', y: 'ȳ', A: 'Ā', E: 'Ē', I: 'Ī', O: 'Ō', U: 'Ū' },
+  u: { a: 'ă', g: 'ğ', e: 'ĕ', i: 'ĭ', o: 'ŏ', u: 'ŭ', A: 'Ă', G: 'Ğ' },
   H: { o: 'ő', u: 'ű', O: 'Ő', U: 'Ű' },
-  k: { a: 'ą', e: 'ę', A: 'Ą', E: 'Ę' },
-  '.': { z: 'ż', Z: 'Ż', I: 'İ' },
+  k: { a: 'ą', e: 'ę', i: 'į', o: 'ǫ', u: 'ų', A: 'Ą', E: 'Ę' },
+  r: { a: 'å', u: 'ů', A: 'Å', U: 'Ů' },
+  '.': { z: 'ż', Z: 'Ż', I: 'İ', c: 'ċ', e: 'ė', g: 'ġ', C: 'Ċ', E: 'Ė', G: 'Ġ' },
 };
 const SYMBOL: Record<string, string> = { ss: 'ß', o: 'ø', O: 'Ø', ae: 'æ', AE: 'Æ', oe: 'œ', OE: 'Œ', aa: 'å', AA: 'Å', l: 'ł', L: 'Ł', i: 'ı', j: 'ȷ', '&': '&', '%': '%', $: '$', '#': '#', _: '_', textendash: '–', textemdash: '—', ldots: '…', dots: '…' };
 
 /** LaTeX text into plain text: accents (\'e, {\"o}, \c{c}), symbols (\ss, \&), dashes (-- → –), braces gone. */
 export function untex(s: string): string {
-  let t = s.replace(/\\([`'^"~=.])\s*\{?\s*\\?([a-zA-Z])\s*\}?/g, (_m, a: string, c: string) => ACCENT[a]?.[c] ?? c)
-    .replace(/\\([cvuHk])\s*\{\s*\\?([a-zA-Z])\s*\}/g, (_m, a: string, c: string) => ACCENT[a]?.[c] ?? c)
-    .replace(/\\([cvuHk])\s+([a-zA-Z])/g, (_m, a: string, c: string) => ACCENT[a]?.[c] ?? c)
+  /* (a space after an unbraced accent's letter is the next word's: \^c \~u is ĉ ũ) */
+  let t = s.replace(/\\([`'^"~=.])\s*(?:\{\s*\\?([a-zA-Z])\s*\}|\\?([a-zA-Z]))/g, (_m, a: string, b: string | undefined, c: string | undefined) => ACCENT[a]?.[b ?? c ?? ''] ?? b ?? c ?? '')
+    .replace(/\\([cvuHkr])\s*\{\s*\\?([a-zA-Z])\s*\}/g, (_m, a: string, c: string) => ACCENT[a]?.[c] ?? c)
+    .replace(/\\([cvuHkr])\s+([a-zA-Z])/g, (_m, a: string, c: string) => ACCENT[a]?.[c] ?? c)
     .replace(/\\(ss|ae|AE|oe|OE|aa|AA|textendash|textemdash|ldots|dots|[oOlLij])(?![a-zA-Z])\s?/g, (m, k: string) => SYMBOL[k] ?? m)
     .replace(/\\([&%$#_])/g, '$1')
     .replace(/\\(?:emph|textit|textbf|textsc|texttt|mathrm|textrm|url)\s*\{([^{}]*)\}/g, '$1')
@@ -106,8 +108,12 @@ const KIND: Record<string, RefKind> = {
 };
 /** BibTeX's "and"-separated names (either order, braces keep organisations whole) into Smith, Ann; Lee, Bo. */
 export function bibNames(v: string): string {
-  return v.split(/\s+and\s+/i).map(n => n.trim()).filter(Boolean).filter(n => n.toLowerCase() !== 'others').map(n => {
-    if (/^\{[^{}]*\}$/.test(n)) return untex(n);
+  /* " and " inside braces is part of one name ({Smith and Co}) */
+  const names: string[] = []; let d = 0, from = 0;
+  for (let i = 0; i < v.length; i++) { if (v[i] === '{') d++; else if (v[i] === '}') d = Math.max(0, d - 1); else if (!d) { const m = /^\s+and\s+/i.exec(v.slice(i, i + 12)); if (m && /\s/.test(v[i])) { names.push(v.slice(from, i)); i += m[0].length - 1; from = i + 1; } } }
+  names.push(v.slice(from));
+  return names.map(n => n.trim()).filter(Boolean).filter(n => n.toLowerCase() !== 'others').map(n => {
+    if (/^\{[^{}]*\}$/.test(n) || /^\{\{[^{}]*\}\}$/.test(n)) return untex(n);
     const plain = untex(n);
     return n.includes(',') ? plain.split(',').map(p => p.trim()).filter(Boolean).slice(0, 2).join(', ') : flipName(plain);
   }).join('; ');
@@ -157,13 +163,13 @@ export function writeBib(refs: Ref[]): string {
     const kind = r.kind ?? 'other', type = r.number === "Master's thesis" ? 'mastersthesis' : TYPE[kind];
     const names = (v?: string) => people(v).map(n => (n.org ? `{${tex(n.family)}}` : `${tex(n.family)}, ${tex(n.given)}`.replace(/, $/, ''))).join(' and ');
     const f: [string, string][] = [];
-    const add = (k: string, v: string | undefined, braced = false) => { if (v) f.push([k, braced ? `{${v}}` : v]); };
+    const add = (k: string, v: string | undefined, braced = false) => { if (v) f.push([k, braced ? `{{${v}}}` : `{${v}}`]); };
     add('author', names(r.author)); add('editor', names(r.editor));
     add('title', tex(r.title), true);
     if (kind === 'article') add('journal', r.container && tex(r.container));
     else if (kind === 'chapter' || kind === 'conference') add('booktitle', r.container && tex(r.container));
     add('year', r.year);
-    if (r.date && /^\d{4}-(\d\d)/.test(r.date)) add('month', MONTHS[Number(r.date.slice(5, 7)) - 1]);
+    if (r.date && /^\d{4}-(\d\d)/.test(r.date)) { const m = MONTHS[Number(r.date.slice(5, 7)) - 1]; /* the month macro, bare: {mar} would be the text "mar" */ if (m) f.push(['month', m]); }
     add('volume', r.volume && tex(r.volume)); add('number', tex(r.issue || (kind !== 'thesis' ? r.number ?? '' : '')));
     add('pages', r.pages && r.pages.replace(/–/g, '--'));
     add(kind === 'report' || kind === 'standard' ? 'institution' : kind === 'thesis' ? 'school' : 'publisher', r.publisher && tex(r.publisher));
@@ -171,6 +177,6 @@ export function writeBib(refs: Ref[]): string {
     add('doi', r.doi); add('url', r.url); add('urldate', r.accessed); add('isbn', r.isbn); add('issn', r.issn);
     if (r.keywords?.length) add('keywords', tex(r.keywords.join(', ')));
     add('abstract', r.abstract && tex(r.abstract)); add('note', r.note && tex(r.note));
-    return `@${type}{${r.tag},\n${f.map(([k, v]) => `  ${k} = {${v}}`).join(',\n')}\n}`;
+    return `@${type}{${r.tag},\n${f.map(([k, v]) => `  ${k} = ${v}`).join(',\n')}\n}`;
   }).join('\n\n') + '\n';
 }

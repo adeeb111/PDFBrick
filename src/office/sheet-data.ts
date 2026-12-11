@@ -63,7 +63,7 @@ export function sortRows(s: Sheet, b: Box, col: number | { c: number; desc: bool
     const to = rows[i];
     for (const x of row.cells) {
       const k = key(to, x.c);
-      if (x.raw === undefined) s.cells.delete(k); else s.cells.set(k, x.raw.startsWith('=') && to !== row.from ? shiftFormula(x.raw, to - row.from, 0) : x.raw);
+      if (x.raw === undefined) s.cells.delete(k); else s.cells.set(k, x.raw.startsWith('=') && x.st?.fmt !== 'text' && to !== row.from ? shiftFormula(x.raw, to - row.from, 0) : x.raw);
       if (x.st === undefined) s.styles.delete(k); else s.styles.set(k, x.st);
     }
   });

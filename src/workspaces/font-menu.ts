@@ -10,7 +10,8 @@ let built: { key: string; html: string } | null = null;
 
 /** The list's HTML: recently used, PDFBrick's own fonts, then those on this PC. Kept for the next opening. */
 export function fontListHtml(fam: FontFamily[], recentNames: string[]): string {
-  const key = `${currentLang()}|${fam.length}|${fam[0]?.family ?? ''}|${fam[fam.length - 1]?.family ?? ''}|${recentNames.join('|')}`;
+  /* every font in the key: a font that comes or goes mid-list changes it (joining names is far cheaper than the HTML) */
+  const key = `${currentLang()}|${fam.map(f => `${f.family}\u0001${f.source}\u0001${f.note ?? ''}`).join('\u0002')}|${recentNames.join('|')}`;
   if (built?.key === key) return built.html;
   /* the font is named in data-font and applied once the item is seen (showFontsWhenSeen) */
   const item = (f: FontFamily) => `<button class="pitem font" data-v="${esc(f.family)}"><span data-font="${esc(cssStack(f.family))}">${esc(f.family)}</span>${f.note ? `<small>${esc(f.note)}</small>` : ''}</button>`;

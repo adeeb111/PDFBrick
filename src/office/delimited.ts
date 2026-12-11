@@ -65,17 +65,20 @@ export function toDelimited(rows: string[][], sep = ','): string {
   return rows.map(r => r.map(q).join(sep)).join('\r\n');
 }
 
-/** Numbers written with a decimal comma (1,25 and 1.234,56), as Excel writes CSV files where the comma is the decimal
- *  mark (those files use ; between fields), made into the form the app reads: 1.25 and 1234.56. */
+/** Numbers written with a decimal comma (1,25, 1.234,56 and 1 234,56), as Excel writes CSV files where the comma is
+ *  the decimal mark (those files use ; between fields), made into the form the app reads: 1.25 and 1234.56; and an
+ *  amount grouped the South Asian way (1,23,456.78), which no decimal comma can be, as 123456.78. */
 export function decimalCommas(rows: string[][]): string[][] {
-  return rows.map(r => r.map(v => (/^\s*-?(\d{1,3}(\.\d{3})+|\d+),\d+\s*$/.test(v) ? v.trim().replace(/\./g, '').replace(',', '.') : v)));
+  return rows.map(r => r.map(v => (/^\s*-?(\d{1,3}(\.\d{3})+|\d{1,3}([ \u00a0\u202f]\d{3})+|\d+),\d+\s*$/.test(v) ? v.trim().replace(/[. \u00a0\u202f]/g, '').replace(',', '.')
+    : /^\s*-?\d{1,2}(,\d{2})+,\d{3}(\.\d+)?\s*$/.test(v) ? v.trim().replace(/,/g, '') : v)));
 }
 
 /** A value for a CSV file: text that a spreadsheet would run as a formula (=, +, -, @ at the start) gets a leading '
  *  so opening the CSV never runs anything. A plain phone number or amount (+1 555 0100, -5) cannot run anything and
  *  is written as it is. */
 export function csvSafe(t: string): string {
-  return /^[=+\-@\t\r]/.test(t) && !/^[+-][\d\s().\/-]*$/.test(t) ? `'${t}` : t;
+  /* a plain number (-5, -1.5) or a phone number (+1 555 0100) stays as it is; a sum such as -5-3 would be worked out */
+  return /^[ ]*[=+\-@]|^[\t\r]/.test(t) && !/^(-[\d.]*|\+[\d\s().]*)$/.test(t) ? `'${t}` : t;
 }
 
 export interface Table { rows: string[][]; notes: string[]; text: [number, number][] }
@@ -95,6 +98,6 @@ export function readTable(bytes: Uint8Array, name: string): Table {
   for (const r of rows) if (r.length > MAX_COLS) { wide = Math.max(wide, r.length); r.length = MAX_COLS; }
   if (wide) notes.push(t('The file has rows of {cols} columns; a sheet holds {max}, so the columns after that were left out.', { cols: wide.toLocaleString(currentLang()), max: MAX_COLS.toLocaleString(currentLang()) }));
   const text: [number, number][] = [];
-  rows.forEach((r, ri) => r.forEach((v, ci) => { if (/^'[=+\-@]/.test(v)) { r[ci] = v.slice(1); text.push([ri, ci]); } }));
+  rows.forEach((r, ri) => r.forEach((v, ci) => { if (/^'([ ]*[=+\-@]|[\t\r])/.test(v)) { r[ci] = v.slice(1); text.push([ri, ci]); } }));
   return { rows, notes, text };
 }

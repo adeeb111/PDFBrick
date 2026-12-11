@@ -35,7 +35,7 @@ export function chartData(cells: string[][], num: (s: string) => number | null):
   const series = [];
   // as many series as the widest row has columns (a ragged range keeps its longer rows)
   const width = cells.reduce((m, r) => Math.max(m, r.length), 0);
-  for (let c = c0; c < width; c++) series.push({ name: headRow ? cells[0][c] ?? t('Series {n}', { n: c - c0 + 1 }) : t('Series {n}', { n: c - c0 + 1 }), values: body.map(r => num(r[c] ?? '')) });
+  for (let c = c0; c < width; c++) series.push({ name: headRow ? cells[0][c] || t('Series {n}', { n: c - c0 + 1 }) : t('Series {n}', { n: c - c0 + 1 }), values: body.map(r => num(r[c] ?? '')) });
   return { labels, series };
 }
 

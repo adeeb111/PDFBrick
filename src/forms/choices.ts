@@ -6,8 +6,13 @@ import { PDFName, type PDFOptionList, type PDFRadioGroup, type PDFDropdown } fro
 
 /** The radio buttons' answers, one per button in order, made unique where buttons share one. */
 export function radioOptions(f: PDFRadioGroup): string[] {
-  const seen = new Map<string, number>();
-  return f.getOptions().map(o => { const n = (seen.get(o) ?? 0) + 1; seen.set(o, n); return n === 1 ? o : `${o} (${n})`; });
+  const opts = f.getOptions(), seen = new Map<string, number>(), taken = new Set(opts);
+  /* (a made-up name never takes one a real button already has: Yes, Yes, Yes (2) are Yes, Yes (3), Yes (2)) */
+  return opts.map(o => {
+    let n = (seen.get(o) ?? 0) + 1; seen.set(o, n); if (n === 1) return o;
+    while (taken.has(`${o} (${n})`)) n++;
+    seen.set(o, n); taken.add(`${o} (${n})`); return `${o} (${n})`;
+  });
 }
 
 /** Which button is chosen, as one of radioOptions; empty when none is. */

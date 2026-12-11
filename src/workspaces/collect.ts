@@ -266,7 +266,9 @@ function doubtText(d: Doubt | undefined): string {
 }
 
 const SIGN: Record<string, string> = { '€': 'EUR', '£': 'GBP', '¥': 'JPY', '৳': 'BDT', '₹': 'INR', '₨': 'PKR' };
-function cellOf(v: string, key: string): { cell: string; fmt?: 'number' | 'currency'; cur?: string } {
+export function cellOf(v: string, key: string): { cell: string; fmt?: 'number' | 'currency' | 'text'; cur?: string } {
+  /* a value that starts with = is text found in a file, never a live formula */
+  if (v.startsWith('=')) return { cell: v, fmt: 'text' };
   /* an identifier stays as written: an invoice or phone number, a code with a leading zero, a long run of digits */
   if (CODES.test(key) || /^0\d/.test(v.trim()) || /^\d{7,}$/.test(v.trim()) || v.replace(/\D/g, '').length > 15) return { cell: v };
   if (/[\p{L}%]/u.test(v.replace(/\b(k|m|bn)\b/i, '').replace(/[A-Z]{3}/, ''))) return { cell: v };
