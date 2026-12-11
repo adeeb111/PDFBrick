@@ -5,7 +5,7 @@ import { PDFDocument, PDFName, PDFDict, PDFArray, PDFRef, PDFNumber, PDFString, 
 import { collectGarbage } from './gc';
 
 /** One bookmark, read from a file: its title, the page it opens (by index in that file) and how. */
-export interface Mark { title: string; page?: number; view: PDFObject[]; uri?: string; color?: PDFObject; flags?: number; open: boolean; kids: Mark[] }
+export interface Mark { title: string; page?: number; view: PDFObject[]; uri?: string; color?: PDFObject; flags?: number; open: boolean; kids: Mark[]; /** another kind of action (another file, a menu command), with the file it was read from */ action?: { dict: PDFDict; doc: PDFDocument } }
 
 const text = (o: unknown) => (o instanceof PDFString || o instanceof PDFHexString ? o.decodeText() : '');
 
@@ -48,6 +48,7 @@ export function readOutline(doc: PDFDocument): Mark[] {
         const s = act.get(PDFName.of('S'))?.toString();
         if (s === '/GoTo') dest = act.lookup(PDFName.of('D'));
         else if (s === '/URI') m.uri = text(act.lookup(PDFName.of('URI')));
+        else if (s) m.action = { dict: act, doc };
       }
       dest = named(doc, dest);
       if (dest instanceof PDFArray && dest.size()) {
@@ -75,7 +76,7 @@ export function moveOutline(marks: Mark[], to: (page: number) => number | undefi
   for (const m of marks) {
     const kids = moveOutline(m.kids, to, keepView);
     const page = m.page === undefined ? undefined : to(m.page);
-    if (page !== undefined || m.uri) out.push({ ...m, page, view: keepView ? m.view : [], kids });
+    if (page !== undefined || m.uri || m.action) out.push({ ...m, page, view: keepView ? m.view : [], kids });
     else out.push(...kids);
   }
   return out;
@@ -87,6 +88,8 @@ export function writeOutline(doc: PDFDocument, marks: Mark[], pages: PDFPage[] =
   const ctx = doc.context;
   if (!marks.length) { doc.catalog.delete(PDFName.of('Outlines')); return; }
   const shown = (l: Mark[]): number => l.reduce((n, m) => n + 1 + (m.open ? shown(m.kids) : 0), 0);
+  /* a closed bookmark counts all below it, at every level */
+  const all = (l: Mark[]): number => l.reduce((n, m) => n + 1 + all(m.kids), 0);
   const rootRef = ctx.nextRef();
   const put = (list: Mark[], parent: PDFRef) => {
     const refs = list.map(() => ctx.nextRef());
@@ -96,12 +99,13 @@ export function writeOutline(doc: PDFDocument, marks: Mark[], pages: PDFPage[] =
       if (k < list.length - 1) d.Next = refs[k + 1];
       if (m.page !== undefined && pages[m.page]) d.Dest = ctx.obj([pages[m.page].ref, ...(m.view.length ? m.view : [PDFName.of('Fit')])]);
       else if (m.uri) d.A = ctx.obj({ S: 'URI', URI: PDFString.of(m.uri) });
+      else if (m.action) d.A = m.action.doc.context === ctx ? m.action.dict : PDFObjectCopier.for(m.action.doc.context, ctx).copy(m.action.dict);
       if (m.color) d.C = m.color;
       if (m.flags) d.F = PDFNumber.of(m.flags);
       if (m.kids.length) {
         const kids = put(m.kids, refs[k]);
         d.First = kids[0]; d.Last = kids[kids.length - 1];
-        d.Count = PDFNumber.of(m.open ? shown(m.kids) : -m.kids.length);
+        d.Count = PDFNumber.of(m.open ? shown(m.kids) : -all(m.kids));
       }
       ctx.assign(refs[k], ctx.obj(d));
     });
@@ -270,9 +274,18 @@ function carryForm(src: PDFDocument, out: PDFDocument, pages: PDFPage[]) {
   let fields = (acro as PDFDict).lookup(PDFName.of('Fields'));
   if (!(fields instanceof PDFArray)) { fields = ctx.obj([]); (acro as PDFDict).set(PDFName.of('Fields'), fields as PDFArray); }
   const list = fields as PDFArray, names = new Set(list.asArray().map(r => text((ctx.lookup(r) as PDFDict | undefined)?.lookup(PDFName.of('T')))));
+  // a signature signed the old file's bytes and would be shown as broken in the new one: its look stays, the
+  // signature itself does not (as in placeFields)
+  const unsign = (d: PDFDict, depth: number, above = false) => {
+    const ft = d.get(PDFName.of('FT')), sig = ft ? ft.toString() === '/Sig' : above;
+    if (sig) d.delete(PDFName.of('V'));
+    const kids = d.lookup(PDFName.of('Kids'));
+    if (kids instanceof PDFArray && depth < 50) for (let k = 0; k < kids.size(); k++) { const kd = kids.lookup(k); if (kd instanceof PDFDict) unsign(kd, depth + 1, sig); }
+  };
   for (const ref of roots) {
     const d = ctx.lookup(ref) as PDFDict;
     if (!prune(d, 0)) continue;
+    unsign(d, 0);
     const t = text(d.lookup(PDFName.of('T')));
     if (t && names.has(t)) {
       let k = 2; while (names.has(`${t} (${k})`)) k++;
@@ -281,6 +294,36 @@ function carryForm(src: PDFDocument, out: PDFDocument, pages: PDFPage[]) {
     } else names.add(t);
     list.push(ref);
   }
+}
+
+/** The files attached to `src` (its /Names /EmbeddedFiles) are attached to `out` too; a name `out` already uses gets
+ *  a number after it. pdf-lib's copyPages brings only files that a comment on a copied page points at. */
+function carryFiles(src: PDFDocument, out: PDFDocument) {
+  const pairs = (doc: PDFDocument) => {
+    const list: [string, PDFObject][] = [], names = doc.catalog.lookup(PDFName.of('Names'));
+    const walk = (node: unknown, depth: number) => {
+      if (!(node instanceof PDFDict) || depth > 30) return;
+      const n = node.lookup(PDFName.of('Names'));
+      if (n instanceof PDFArray) for (let k = 0; k + 1 < n.size(); k += 2) list.push([text(n.lookup(k)), n.get(k + 1)]);
+      const kids = node.lookup(PDFName.of('Kids'));
+      if (kids instanceof PDFArray) for (let k = 0; k < kids.size(); k++) walk(kids.lookup(k), depth + 1);
+    };
+    if (names instanceof PDFDict) walk(names.lookup(PDFName.of('EmbeddedFiles')), 0);
+    return list;
+  };
+  const add = pairs(src);
+  if (!add.length) return;
+  const ctx = out.context, copier = PDFObjectCopier.for(src.context, ctx), have = pairs(out), used = new Set(have.map(([n]) => n));
+  for (const [name, v] of add) {
+    let n = name, k = 2;
+    while (used.has(n)) n = `${name} (${k++})`;
+    used.add(n);
+    have.push([n, copier.copy(v)]);
+  }
+  have.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  let names = out.catalog.lookup(PDFName.of('Names'));
+  if (!(names instanceof PDFDict)) { names = ctx.obj({}); out.catalog.set(PDFName.of('Names'), names as PDFDict); }
+  (names as PDFDict).set(PDFName.of('EmbeddedFiles'), ctx.register(ctx.obj({ Names: have.flatMap(([n, v]) => [PDFHexString.fromText(n), v]) })));
 }
 
 /** After pages of `src` were copied into `out` (as `pages`, from the source pages `from`): their bookmarks, form
@@ -293,6 +336,7 @@ export function carryAlong(src: PDFDocument, out: PDFDocument, from: number[], p
   from.forEach((s, k) => { if (!first.has(s)) first.set(s, pages[k].ref); });
   fixLinks(src, out, from, pages, s => first.get(s));
   carryForm(src, out, pages);
+  carryFiles(src, out);
   const moved = moveOutline(readOutline(src), p => where.get(p));
   if (moved.length) writeOutline(out, [...readOutline(out), ...moved]);
   const sl = readLabels(src), ol = readLabels(out);
