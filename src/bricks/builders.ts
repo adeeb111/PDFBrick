@@ -227,9 +227,10 @@ async function combinePdf(items: Item[], p: Params, c: BrickCtx): Promise<Combin
     if (p.marks && read.length > 1) writeOutline(out, [...own, { title: base(it.name), page: at, view: [], open: false, kids: readOutline(out).slice(own.length) }]);
     losses.push(...it.losses);
   }
-  // files from anywhere: what runs by itself (scripts, programs to start, old thumbnails) is not passed on
+  // files from anywhere: what runs by itself (scripts, programs to start, old thumbnails) is not passed on, and
+  // neither are files attached inside them (a program or another PDF with its own scripts, carried by a comment)
   const none = Object.fromEntries(Object.keys(CLEAN_DEFAULTS).map(k => [k, false])) as unknown as typeof CLEAN_DEFAULTS;
-  return { bytes: (await secureClean(await out.save(), { ...none, scripts: true })).out, losses, used: read.map(x => x.it) };
+  return { bytes: (await secureClean(await out.save(), { ...none, scripts: true, attachments: true })).out, losses, used: read.map(x => x.it) };
 }
 
 /** All tables into one workbook: a workbook's own sheets keep their formulas (references follow renamed sheets). */
