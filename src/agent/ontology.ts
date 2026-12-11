@@ -127,14 +127,97 @@ function totalOf(d: Doc): { total?: Amount; owed?: Amount } {
 }
 
 const SUFFIX = /\b(Ltd|Limited|Inc|Incorporated|Corp|Corporation|LLC|LLP|GmbH|plc|PLC|Co|Company|Group|Pvt)\b\.?/;
+/* the endings that make a name a company's, as they are written; one in capitals (LTD, INC) is the same ending. Add an
+   ending here and names with it are read. (LEGAL: the legal forms "Acme" is the same company with or without) */
+const LEGAL = ['Ltd', 'Limited', 'Inc', 'Incorporated', 'Corp', 'Corporation', 'LLC', 'LLP', 'PLLC', 'LP', 'GmbH', 'plc', 'PLC', 'Co', 'Company', 'Group', 'Pvt', 'Pty', 'Pte', 'AG', 'AB', 'AS', 'ASA', 'BV', 'NV', 'Oy', 'Oyj',
+  'SA', 'SAS', 'SARL', 'SRL', 'SpA', 'Ltda', 'KK', 'GK', 'PC', 'Sdn Bhd', 'Pty Ltd', 'Pvt Ltd', 'Pte Ltd', 'Co Ltd', 'S.A.', 'S.A.S.', 'S.A.R.L.', 'S.R.L.', 'S.p.A.', 'B.V.', 'N.V.', 'A.G.', 'K.K.', 'G.K.',
+  'Pte. Ltd.', 'Pty. Ltd.', 'Pvt. Ltd.', 'Sdn. Bhd.', 'Co. Ltd.'];
+const ORG = ['Trust', 'Foundation', 'University', 'Council', 'Charity'];
+/* (two-letter endings in capitals, "AS", "SA", "PC", only after a name in mixed case: "PAID AS AGREED" is no company) */
+const SHORT_ENDING = /^(AG|AB|AS|BV|NV|SA|LP|PC|KK|GK|Oy)$/;
+const ENDINGS = [...new Set([...LEGAL, ...ORG].flatMap(e => (/\p{Ll}{2}/u.test(e) && e.replace(/\W/g, '').length >= 3 ? [e, e.toUpperCase()] : [e])))].sort((a, b) => b.length - a.length);
+const NAME_WORD = `(?:(?:St|Mt|Ft)\\.|\\p{Lu}\\.|\\p{Lu}[\\p{L}\\p{N}'’-]*|\\d[\\p{L}\\p{N}-]*\\p{L}[\\p{L}\\p{N}'’-]*)`;
+const JOIN = `(?:[^\\S\\n]+(?:&|and|of|de|du|la|del|van|von|der|et|y)[^\\S\\n]+|[^\\S\\n]+)`;
+const COMPANY_RE = new RegExp(`(?<![\\p{L}\\p{N}&'’-])(${NAME_WORD}(?:${JOIN}${NAME_WORD}){0,4})(?:[^\\S\\n]+|[^\\S\\n]+&[^\\S\\n]+)(${ENDINGS.map(esc).join('|')})(?![\\p{L}\\p{N}])\\.?`, 'gu');
+/* the labels a name follows ("Bill to:", "Issued by:", "Attn:"); add a label here and names after it are read */
+const PARTY_LABELS = ['bill to', 'billed to', 'bill from', 'billed from', 'invoice to', 'sold to', 'sold by', 'ship to', 'shipped to', 'deliver to', 'delivered to', 'delivered by', 'send to', 'sent to', 'sent by',
+  'mailed to', 'addressed to', 'issued to', 'issued by', 'pay to', 'payable to', 'remit to', 'paid by', 'paid to', 'from', 'to', 'for', 'by', 'vendor', 'supplier', 'seller', 'buyer', 'client', 'customer',
+  'payee', 'payer', 'beneficiary', 'remitter', 'shipper', 'consignee', 'recipient', 'addressee', 'sender', 'landlord', 'tenant', 'lessor', 'lessee', 'employer', 'employee', 'attn', 'attention', 'fao',
+  'c/o', 'care of', 'contact', 'prepared by', 'prepared for', 'signed by', 'submitted by', 'approved by', 'authorised by', 'authorized by', 'written by', 'presented by', 'author', 'project',
+  'account holder', 'policyholder', 'insured', 'claimant', 'applicant', 'borrower', 'lender', 'member', 'patient', 'student', 'guest', 'owner', 'manager', 'director', 'doctor', 'physician',
+  'de la part de', 'emisor'];
+/* labels a name may follow with no colon ("Invoice from Acme Supplies", "Dear Sam Lee,"), the name then in capitals */
+const BARE_LABELS = ['from', 'sold by', 'issued by', 'prepared by', 'prepared for', 'signed by', 'bill to', 'billed to', 'ship to', 'pay to', 'remit to', 'vendor', 'supplier', 'c/o', 'fao', 'attn', 'dear'];
+const byLength = (l: string[]) => [...l].sort((a, b) => b.length - a.length).map(esc).join('|');
+const LABEL_RE = new RegExp(`(?<![\\p{L}\\p{N}])(?:${byLength(PARTY_LABELS)})\\s*[:\\-]\\s*([^\\n,;:]{1,80})`, 'giu');
+const BARE_RE = new RegExp(`(?<![\\p{L}\\p{N}])(?:${byLength(BARE_LABELS)})\\s+(\\p{Lu}[^\\n,;:]{1,80})`, 'giu');
+const TITLES = new Set('mr mrs ms miss mx dr prof sir dame messrs st mt ft jr sr'.split(' '));
+const ENDING_PART = new Set([...LEGAL, ...ORG].flatMap(e => e.toLowerCase().replace(/\.$/, '').split(/\.\s+|\s+/)));
+const NOT_NAMES = /^(this|that|page|date|total|invoice|a|an|sir|madam|sir or madam|whom it may concern|customer|valued customer|january|february|march|april|may|june|july|august|september|october|november|december|monday|tuesday|wednesday|thursday|friday|saturday|sunday)(?=[\s,]|$)/i;
+/** A name as a label gives it, without what follows it: a note in brackets ("John Smith (CEO)"), "c/o Jane", the rest
+ *  of the sentence ("Acme Ltd. Total…"), a title in front ("Dr. John Smith" is John Smith). */
+function cleanName(raw: string): string {
+  const words = raw.replace(/\s*\(.*$/, '').replace(/\s+(?:c\/o|care of)\b.*$/i, '').trim().split(/\s+/), out: string[] = [];
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i];
+    if (!w.endsWith('.')) { out.push(w); continue; }
+    const base = w.slice(0, -1), low = base.toLowerCase();
+    /* an initial or a title goes on; a company ending goes on only into another ending ("Pte. Ltd."); else the sentence ends */
+    if (/^\p{Lu}$/u.test(base) || TITLES.has(low)) { out.push(w); continue; }
+    if (ENDING_PART.has(low)) { out.push(w); if (ENDING_PART.has((words[i + 1] ?? '').toLowerCase().replace(/\.$/, ''))) continue; break; }
+    out.push(base); break;
+  }
+  while (out.length > 1 && TITLES.has(out[0].toLowerCase().replace(/\.$/, ''))) out.shift();
+  while (out.length > 1 && /^(our|your|m\/s)$/i.test(out[0])) out.shift();
+  const name = out.join(' ');
+  return /\.\S*\.$/.test(out.at(-1) ?? '') ? name : name.replace(/[.\s]+$/, '');
+}
+/* words a company name found by its ending may start with that are not part of it ("Invoice Acme Ltd", "Our Acme Ltd") */
+const LEAD = /^(?:(?:invoice|receipt|statement|quote|quotation|estimate|contract|agreement|our|your|this|page|date|total|from|to|for|dear|messrs|attn|attention|bill|billed|sold|ship|re|tax|by|between|and|with|payee|vendor|supplier|client|customer|signed|prepared|issued|mr|mrs|ms|dr)\.?\s+)+/i;
+const BEFORE_LAST = new RegExp(`^.*(?<![\\p{L}\\p{N}])(?:${LEGAL.filter(e => !/^(Co|Company|Group)$/.test(e)).map(esc).join('|')})\\.?\\s+(?:and|&)\\s+`, 'iu');
 /** Names of companies and people a document is from, to or between. */
 function partiesOf(d: Doc): string[] {
-  const out = new Set<string>();
-  const text = d.units.slice(0, 3).map(u => u.text.slice(0, 8000)).join('\n');
-  for (const m of text.matchAll(/\b((?:[A-Z][A-Za-z0-9&'’.-]*\s+){0,4}[A-Z][A-Za-z0-9&'’.-]*)\s+(Ltd|Limited|Inc|Incorporated|Corp|Corporation|LLC|LLP|GmbH|plc|PLC|Co|Company|Group|Pvt)\b\.?/g)) out.add(`${m[1]} ${m[2]}`.trim());
-  for (const m of text.matchAll(/\b(?:bill(?:ed)? to|sold to|ship to|from|vendor|supplier|client|customer|payee|landlord|tenant|employer|employee|attn|attention|contact|prepared (?:by|for)|signed by|submitted by|approved by|project|account holder|patient|doctor|physician)\s*[:\-]\s*([A-Z][^\n,.;:]{1,60})/gi)) out.add(m[1].trim());
-  for (const m of text.matchAll(/\bbetween\s+([A-Z][^,;()\n]{1,60}?)\s+(?:\([^)]*\)\s*)?and\s+([A-Z][^,;()\n.]{1,60})/g)) { out.add(m[1].trim()); out.add(m[2].trim()); }
-  return [...out].filter(p => p.length >= 3 && !/^(the|this|our|your|page|date|total|invoice)\b/i.test(p)).slice(0, 12);
+  const out = new Map<string, string>();
+  const add = (p: string) => {
+    p = p.trim().replace(/\s+/g, ' ').slice(0, 60);
+    /* "the" only before a name ("The Coca-Cola Company"), never before words ("the date of signing") */
+    if (p.length < 3 || NOT_NAMES.test(p) || /^[Tt]he\s+\p{Ll}/u.test(p)) return;
+    const k = sameName(p);
+    if (k.length >= 2 && !out.has(k)) out.set(k, p);
+  };
+  /* (the first pages, and the last, where a long document is signed) */
+  const units = d.units.length > 3 ? [...d.units.slice(0, 3), d.units.at(-1)!] : d.units;
+  const text = units.map(u => u.text.slice(0, 8000)).join('\n');
+  for (const m of text.matchAll(COMPANY_RE)) {
+    /* ("Acme Ltd and Beta Corp and Gamma Inc" is three companies: the last is the one this ending closes) */
+    const name = m[1].replace(LEAD, '').replace(BEFORE_LAST, '');
+    if (!name || (SHORT_ENDING.test(m[2]) && !/\p{Ll}/u.test(name))) continue;
+    add(`${name}${/^\s+&/.test(m[0].slice(m[1].length)) ? ' &' : ''} ${m[2]}`);
+  }
+  for (const re of [LABEL_RE, BARE_RE]) for (let m: RegExpExecArray | null = (re.lastIndex = 0, re.exec(text)); m; m = re.exec(text)) {
+    const name = cleanName(m[1]);
+    /* (read on from the end of the name: "Employee: Sam Lee. Project: Falcon" has a second label after the first name) */
+    re.lastIndex = m.index + m[0].length - m[1].length + Math.max(1, name.length);
+    /* (a name, not a figure or a date: "From: 12 March" is not anyone) */
+    if (/\p{L}/u.test(name) && (re === LABEL_RE ? /^[\p{L}\d]/u : /^[\p{Lu}\d]/u).test(name) && !/^\d+\s/.test(name)) add(name);
+  }
+  /* "between Acme Ltd (the Supplier), Beta Corp and Gamma Inc": each party of the clause */
+  for (const m of text.matchAll(/\bbetween\s+([A-Z][^;:\n]{1,200})/g)) {
+    const pieces = m[1].replace(/\([^)]*\)/g, ' ').split(/\s*,\s*(?:and\s+)?|\s+and\s+/);
+    for (let i = 0; i < pieces.length; i++) {
+      const raw = pieces[i].trim(), name = cleanName(raw);
+      if (!/^[A-Z]/.test(name)) break;
+      /* ("Acme, Inc." splits at its comma: the ending goes back on its name) */
+      if (ENDING_PART.has(name.toLowerCase().replace(/\.$/, '')) && i) continue;
+      const next = cleanName(pieces[i + 1] ?? '');
+      add(ENDING_PART.has(next.toLowerCase().replace(/\.$/, '')) ? `${name} ${next}` : name);
+      /* (the clause ends with its sentence) */
+      if (name !== raw.replace(/[.\s]+$/, '') && !/\.$/.test(name)) break;
+    }
+  }
+  const ps = [...out.values()];
+  /* a name that is only the end of another ("Sons Ltd" of "Acme & Sons Ltd") is that one's tail, not a party */
+  return ps.filter(p => !ps.some(q => q !== p && q.endsWith(` ${p}`) && /&|\band\b/i.test(q))).slice(0, 12);
 }
 function idsOf(d: Doc): string[] {
   const text = `${d.name} ${d.units.slice(0, 2).map(u => u.text.slice(0, 6000)).join(' ')}`, out = new Set<string>();
@@ -189,7 +272,8 @@ function statusOf(d: Doc, f: Facts): Status {
 }
 
 /** A name as it is compared: "Acme Supplies Ltd." and "ACME SUPPLIES" are one company. */
-export const sameName = (s: string) => s.replace(new RegExp(SUFFIX.source, 'gi'), '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const LEGAL_END = new RegExp(`(?:\\s+(?:${LEGAL.map(esc).join('|')})\\.?)+\\s*$`, 'i');
+export const sameName = (s: string) => s.replace(LEGAL_END, '').replace(new RegExp(SUFFIX.source, 'gi'), '').replace(/^\s*the\s+/i, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 /** The names that appear in more than one file, each with its files: what links documents together. */
 export function linked(docs: Doc[]): Map<string, { name: string; files: Doc[] }> {
