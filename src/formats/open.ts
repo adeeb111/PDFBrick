@@ -432,7 +432,7 @@ async function openStats(f: { name: string; bytes: Uint8Array }, base: string) {
   d.rows[0].forEach((_, ci) => data.styles.set(io.key(0, ci), { b: true }));
   data.freeze = true;
   const vrows = [[t('Variable'), t('Label'), t('Type'), t('Value labels')], ...d.vars.map(v => [v.name, v.label, v.type, v.values])];
-  vrows.forEach((r, ri) => r.forEach((v, ci) => { if (v) vars.cells.set(io.key(ri, ci), v); }));
+  vrows.forEach((r, ri) => r.forEach((v, ci) => { if (v) vars.cells.set(io.key(ri, ci), v); if (v.startsWith('=')) vars.styles.set(io.key(ri, ci), { fmt: 'text' }); }));
   [0, 1, 2, 3].forEach(c => vars.styles.set(io.key(0, c), { b: true }));
   vars.colW.set(0, 140); vars.colW.set(1, 260); vars.colW.set(3, 360); vars.freeze = true;
   (await import('../office/sheet')).openSheet(undefined, { id: `W${Date.now().toString(36)}`, name: base, book: [data, vars] });
@@ -440,6 +440,7 @@ async function openStats(f: { name: string; bytes: Uint8Array }, base: string) {
   into(t('Sheets (a Data sheet and a Variables sheet)')); came(tn(shown, '{n} case', '{n} cases', { n: num(shown) }), tn(d.vars.length, '{n} variable with its label', '{n} variables with their labels')); fact(t('File label'), d.label);
   // a file cut short has fewer cases than its header claims: that is not the same as the 20,000 limit
   if (d.cut) { left(t('the file ends after {shown} of the {total} cases its header lists; the rest are not in the file', { shown: num(shown), total: num(d.total) })); toast(t('{name} is cut short: only {shown} of {total} cases are in it.', { name: f.name, shown: num(shown), total: num(d.total) }), 'bad'); }
+  else if (d.partial) left(t('the last case: the file ends part-way through it'));
   else if (shown < d.total) left(tn(d.total - shown, '{n} case after the first {first}', '{n} cases after the first {first}', { n: num(d.total - shown), first: num(shown) }));
   toast(shown < d.total ? tn(d.vars.length, '{kind} data: the first {shown} of {total} cases and {n} variable opened in Sheets. Their labels are on the Variables sheet.', '{kind} data: the first {shown} of {total} cases and {n} variables opened in Sheets. Their labels are on the Variables sheet.', { kind: d.kind, shown: num(shown), total: num(d.total) })
     : tn(d.vars.length, '{kind} data: {cases} and {n} variable opened in Sheets. Their labels are on the Variables sheet.', '{kind} data: {cases} and {n} variables opened in Sheets. Their labels are on the Variables sheet.', { kind: d.kind, cases: tn(shown, '{n} case', '{n} cases', { n: num(shown) }) }));
