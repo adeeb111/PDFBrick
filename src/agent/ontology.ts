@@ -11,7 +11,7 @@ export type Kind = 'invoice' | 'receipt' | 'quote' | 'contract' | 'cv' | 'statem
 export interface Amount { value: number; currency: string; where: string; page?: number }
 /** What is known of a document's payment: never assumed from a total. */
 export type Status = 'quote' | 'paid' | 'partly' | 'unpaid' | 'cancelled' | 'refunded' | 'unknown';
-export interface Facts { /** paid, partly paid, unpaid, cancelled, refunded, a quote, or unknown when the file does not say */ status?: Status; kind: Kind; dates: number[]; /** what the document bills (its total; the amount due when it gives no total) */ total?: Amount; /** what is still owed on it ("Balance due: CAD 0.00" is a fact: nothing is owed), when it says */ owed?: Amount; parties: string[]; ids: string[]; due?: number }
+export interface Facts { /** paid, partly paid, unpaid, cancelled, refunded, a quote, or unknown when the file does not say */ status?: Status; kind: Kind; dates: number[]; /** what the document bills (its total; the amount due when it gives no total) */ total?: Amount; /** what is still owed on it ("Balance due: CAD 0.00" is a fact: nothing is owed), when it says */ owed?: Amount; parties: string[]; ids: string[]; /** numbers it shares with the documents it is about (a customer or project number), which link files but do not make them copies */ refs?: string[]; due?: number }
 
 const SIGNS: [Kind, RegExp[]][] = [
   ['invoice', [/\binvoice\b/g, /\bbill to\b/g, /\bamount due\b/g, /\bbalance due\b/g, /\binv[-#]?\s?\d/g, /\bpayment terms\b/g]],
@@ -219,16 +219,81 @@ function partiesOf(d: Doc): string[] {
   /* a name that is only the end of another ("Sons Ltd" of "Acme & Sons Ltd") is that one's tail, not a party */
   return ps.filter(p => !ps.some(q => q !== p && q.endsWith(` ${p}`) && /&|\band\b/i.test(q))).slice(0, 12);
 }
-function idsOf(d: Doc): string[] {
-  const text = `${d.name} ${d.units.slice(0, 2).map(u => u.text.slice(0, 6000)).join(' ')}`, out = new Set<string>();
-  for (const m of text.matchAll(/\b(INV[-#]?\s?[A-Z0-9-]*\d[A-Z0-9-]*)\b/gi)) out.add(m[1].toUpperCase().replace(/\s/g, ''));
-  for (const m of text.matchAll(/\b(?:invoice|order|po|contract|policy|account|reference|ref)\s*(?:#|no\.?|number)\s*[:\-]?\s*([A-Z0-9][A-Z0-9-]{2,20})\b/gi)) out.add(m[1].toUpperCase());
-  return [...out].slice(0, 8);
+/* the labels of a document's own number ("Receipt No. R-123"): files that share one are copies of one document or steps
+   of one deal. Add a label here and its numbers are read. */
+const DOC_ID_LABELS = ['invoice', 'facture', 'order', 'commande', 'purchase order', 'sales order', 'work order', 'po', 'contract', 'policy', 'account', 'reference', 'ref', 'receipt', 'quote',
+  'quotation', 'estimate', 'proposal', 'claim', 'credit note', 'debit note', 'delivery note', 'dispatch note', 'goods received note', 'packing list', 'delivery', 'shipment', 'consignment',
+  'waybill', 'air waybill', 'bill of lading', 'tracking', 'ticket', 'booking', 'reservation', 'confirmation', 'voucher', 'remittance', 'remittance advice', 'payment', 'transaction',
+  'transfer', 'deposit', 'withdrawal', 'cheque', 'check', 'payslip', 'statement', 'memo', 'docket', 'manifest', 'notice', 'circular', 'letter', 'form', 'report', 'certificate', 'warranty',
+  'guarantee', 'permit', 'licence', 'license', 'application', 'request', 'requisition', 'authorisation', 'authorization', 'approval', 'declaration', 'coupon', 'agreement', 'lease', 'loan',
+  'mortgage', 'deed', 'title', 'patent', 'trademark', 'warrant', 'bond', 'debenture', 'promissory note', 'bill of exchange', 'letter of credit', 'power of attorney', 'will', 'probate',
+  'judgment', 'judgement', 'summons', 'subpoena', 'injunction', 'decree', 'appeal', 'petition', 'motion', 'affidavit', 'deposition', 'exhibit', 'schedule', 'amendment', 'revision',
+  'diploma', 'serial', 'job', 'service', 'repair', 'folio', 'entry'];
+/* the labels of a number a document shares with others it is about ("Customer No. C-77", "Project No. P-9"): these link
+   files (linked) but do not make two files copies of one */
+const REF_LABELS = ['case', 'file', 'project', 'task', 'grant', 'customer', 'client', 'supplier', 'vendor', 'employee', 'student', 'member', 'membership', 'subscription', 'enrollment',
+  'enrolment', 'registration', 'batch', 'lot', 'part', 'product', 'stock', 'asset', 'donor', 'sponsor', 'volunteer', 'candidate', 'applicant', 'tenant', 'landlord', 'vehicle', 'flight',
+  'container', 'pallet', 'parcel', 'package', 'boarding pass', 'trust', 'estate', 'company', 'charity', 'pension', 'freight', 'customs', 'credit', 'debit', 'shipping', 'item', 'issue',
+  'volume', 'work', 'advice'];
+/* (the same abbreviations in capitals: "SO No. 123" is a sales order, "so no 123" is a sentence) */
+const ID_CODES = ['AWB', 'RMA', 'GRN', 'SO', 'WO', 'CN', 'DN', 'BL'];
+/* labels whose number is read with no "No." or "#" ("PO 12345", "Order 12345") */
+const BARE_ID_LABELS = ['invoice', 'order', 'purchase order', 'po', 'contract', 'receipt', 'quote', 'quotation', 'claim', 'ticket', 'booking', 'waybill', 'tracking', 'policy', 'AWB', 'RMA', 'GRN'];
+/* numbers never kept, whatever label follows: identity, tax, bank and card numbers and secrets are the person's own,
+   not a document's ("Driving licence No.", "Bank account No.", "PIN", "Passport No." are deliberately not read) */
+const NOT_ID = `(?<!(?:driving|driver'?s?|tax|vat|passport|visa|national insurance|social security|card|bank|sort|pin|routing|voter|citizen|resident|security)[\\s-])`;
+/* ("No.", "NO", "no.", "#", "Number": written either way, also after a label in capitals) */
+const ID_MARK = `(?:#|[Nn][Oo][Ss]?\\.?|[Nn](?:umber|UMBER)|[Nn]°|[Nn](?:um|UM)\\.?)`;
+const ID_VALUE = `([A-Z0-9][A-Z0-9/-]{2,20})(?![\\p{L}\\p{N}])`;
+const idRe = (labels: string[], flags: string, mark: string) => new RegExp(`(?<![\\p{L}\\p{N}])${NOT_ID}(?:${byLength(labels)})\\s*${mark}\\s*[:\\-]?\\s*${ID_VALUE}`, flags);
+const DOC_ID_RE = idRe(DOC_ID_LABELS, 'giu', ID_MARK), CODE_ID_RE = idRe(ID_CODES, 'gu', ID_MARK), REF_ID_RE = idRe(REF_LABELS, 'giu', ID_MARK);
+/* (with no "No.", only a label written as one, "PO 12345" or "Order 12345": "please order 250 boxes" is no number) */
+const BARE_ID_RE = idRe(BARE_ID_LABELS.flatMap(l => [l[0].toUpperCase() + l.slice(1), l.toUpperCase()]), 'gu', `(?:${ID_MARK}|(?=\\d))`);
+/* an id has a digit, and a bare number after a label is not a year ("Invoice 2026 summary") */
+const isId = (v: string, bare: boolean) => /\d/.test(v) && !(bare && /^(19|20)\d\d$/.test(v));
+function numbersOf(text: string, res: RegExp[], bareRes: RegExp[]): string[] {
+  const out = new Set<string>();
+  for (const re of res) for (const m of text.matchAll(re)) if (isId(m[1], false)) out.add(m[1].toUpperCase().replace(/[/-]+$/, ''));
+  for (const re of bareRes) for (const m of text.matchAll(re)) if (isId(m[1], true)) out.add(m[1].toUpperCase().replace(/[/-]+$/, ''));
+  return [...out];
 }
-function dueOf(d: Doc): number | undefined {
+const idText = (d: Doc) => `${d.name} ${d.units.slice(0, 2).map(u => u.text.slice(0, 6000)).join(' ')}`;
+function idsOf(d: Doc): string[] {
+  const text = idText(d), out = new Set<string>();
+  for (const m of text.matchAll(/\b(INV[-#]?\s?[A-Z0-9-]*\d[A-Z0-9-]*)\b/gi)) out.add(m[1].toUpperCase().replace(/\s/g, ''));
+  for (const id of numbersOf(text, [DOC_ID_RE, CODE_ID_RE], [BARE_ID_RE])) out.add(id);
+  return [...out].slice(0, 12);
+}
+/** The numbers a document shares with others it is about: a customer, project or member number. */
+function refsOf(d: Doc, ids: string[]): string[] {
+  return numbersOf(idText(d), [REF_ID_RE], []).filter(r => !ids.includes(r)).slice(0, 8);
+}
+/* the labels a due, expiry or renewal date follows; add a label here and dates after it are read */
+const DUE_LABELS = ['due date', 'date due', 'payment due', 'due by', 'due on', 'due before', 'expires', 'expire', 'expires on', 'expiry date', 'expiration date', 'valid until', 'terminates on',
+  'terminate on', 'end date', 'deadline', 'payment deadline', 'pay by', 'payment date', 'payable by', 'payable before', 'payable on', 'payable date', 'must be paid by', 'maturity date',
+  'settlement date', 'renewal date', 'closing date'];
+const DUE_RE = new RegExp(`(?<![\\p{L}\\p{N}])(?:${byLength(DUE_LABELS)})\\s*[:\\-]?\\s*(.{4,40})`, 'giu');
+const MONTH_NAMES = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+const MONTH = `(${MONTH_NAMES.join('|')}|${MONTH_NAMES.map(m => m.slice(0, 3)).join('|')}|sept)\\.?`;
+const monthIn = (w: string) => MONTH_NAMES.findIndex(m => m.startsWith(w.toLowerCase().slice(0, 3)));
+/** A date written with no year ("March 4", "15 May"), in the year the document is from: the year of its first full
+ *  date (or of when it last changed), moved on a year when that would put it before the document's own date. */
+function dayOf(said: string, from: number | undefined): number | undefined {
+  const r = new RegExp(`^\\W*(?:${MONTH}\\s+(\\d{1,2})(?:st|nd|rd|th)?|(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH})(?![\\p{L}\\p{N}]|\\s*,?\\s*\\d)`, 'iu').exec(said);
+  if (!r || from === undefined) return undefined;
+  const month = monthIn(r[1] ?? r[4]), day = Number(r[2] ?? r[3]);
+  if (month < 0 || day < 1 || day > 31) return undefined;
+  const base = new Date(from), year = base.getFullYear();
+  const at = new Date(year, month, day).getTime();
+  return at < new Date(base.getFullYear(), base.getMonth(), base.getDate()).getTime() ? new Date(year + 1, month, day).getTime() : at;
+}
+function dueOf(d: Doc, dates: number[]): number | undefined {
   const text = d.units.slice(0, 3).map(u => u.text.slice(0, 8000)).join(' ');
-  const m = /\b(due date|payment due|due by|due on|expires?(?: on)?|expiry date|valid until|terminates? on|end date)\s*[:\-]?\s*(.{6,30})/i.exec(text);
-  return m ? datesIn(m[2])[0] : undefined;
+  for (const m of text.matchAll(DUE_RE)) {
+    const at = datesIn(m[1])[0] ?? dayOf(m[1], dates[0] ?? d.modified);
+    if (at !== undefined) return at;
+  }
+  return undefined;
 }
 
 const HEAD_KIND: Record<string, Kind> = { invoice: 'invoice', 'tax invoice': 'invoice', receipt: 'receipt', quotation: 'quote', quote: 'quote', estimate: 'quote', contract: 'contract', agreement: 'contract', 'curriculum vitae': 'cv', 'résumé': 'cv', resume: 'cv', statement: 'statement' };
@@ -253,7 +318,9 @@ export function factsOf(d: Doc): Facts {
   const key = `${d.path}\u0000${d.modified ?? ''}\u0000${d.units.length}`;
   const had = d.path ? known.get(key) : undefined;
   if (had) return had;
-  const f: Facts = { kind: kindOf(d), dates: d.units.slice(0, 3).flatMap(u => datesIn(u.text.slice(0, 6000))).slice(0, 20), ...totalOf(d), parties: partiesOf(d), ids: idsOf(d), due: dueOf(d) };
+  const f: Facts = { kind: kindOf(d), dates: d.units.slice(0, 3).flatMap(u => datesIn(u.text.slice(0, 6000))).slice(0, 20), ...totalOf(d), parties: partiesOf(d), ids: idsOf(d) };
+  f.due = dueOf(d, f.dates);
+  f.refs = refsOf(d, f.ids);
   f.status = statusOf(d, f);
   if (d.path) known.set(key, f);
   return f;
@@ -280,7 +347,7 @@ export function linked(docs: Doc[]): Map<string, { name: string; files: Doc[] }>
   const out = new Map<string, { name: string; files: Doc[] }>();
   for (const d of docs) {
     const f = factsOf(d);
-    for (const p of [...f.parties, ...f.ids]) {
+    for (const p of [...f.parties, ...f.ids, ...(f.refs ?? [])]) {
       const k = sameName(p); if (k.length < 3) continue;
       const e = out.get(k) ?? { name: p, files: [] };
       if (!e.files.includes(d)) e.files.push(d);
