@@ -40,4 +40,9 @@ mod tests {
         assert!(super::FILES.contains(&"model.safetensors"));
         assert!(!super::FILES.contains(&"../secrets.json"));
     }
+    #[test]
+    fn only_the_linux_pack() {
+        assert_eq!(super::PACKS, ["linux.json"]);
+        assert!(!super::PACKS.contains(&"../linux.json"));
+    }
 }

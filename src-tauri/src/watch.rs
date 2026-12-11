@@ -132,6 +132,7 @@ pub async fn write_watch_file(app: AppHandle, request: Request<'_>) -> Result<St
     let want = crate::files::safe_name(plain(&name)?);
     plain(&want)?;
     let bytes = crate::files::body_bytes(&request)?;
+    crate::bricks::fits(bytes.len())?;
     crate::files::off_thread(move || {
         let at = crate::cli::write_new(&folder(&app, &dir)?.join(&want), &bytes)?;
         Ok(at.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or(want))

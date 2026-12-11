@@ -827,6 +827,18 @@ pub(crate) fn percent_decode(s: &str) -> Result<String, String> {
     String::from_utf8(out).map_err(|_| "Bad file name.".to_string())
 }
 
+/// Whether the file holds exactly these bytes, read back a megabyte at a time.
+fn reads_back(p: &Path, bytes: &[u8]) -> std::io::Result<bool> {
+    use std::io::Read;
+    let (mut f, mut buf, mut at) = (std::fs::File::open(p)?, vec![0u8; 1 << 20], 0usize);
+    loop {
+        let n = f.read(&mut buf)?;
+        if n == 0 { return Ok(at == bytes.len()); }
+        if at + n > bytes.len() || buf[..n] != bytes[at..at + n] { return Ok(false); }
+        at += n;
+    }
+}
+
 /// Writes beside the target, reads it back and compares, then swaps it in. On any failure the target is untouched
 /// and the temporary file is removed.
 pub(crate) fn write_atomic(target: &Path, bytes: &[u8]) -> Result<(), String> {
@@ -852,8 +864,8 @@ pub(crate) fn write_atomic(target: &Path, bytes: &[u8]) -> Result<(), String> {
         f.write_all(bytes).map_err(|e| format!("Writing failed (is the disk full?): {e}"))?;
         f.sync_all().map_err(|e| format!("Writing failed: {e}"))?;
         drop(f);
-        let back = std::fs::read(&temp).map_err(|e| format!("The saved copy could not be read back: {e}"))?;
-        if back != bytes {
+        /* compared a piece at a time: a 2 GB result is not held a second time to check it */
+        if !reads_back(&temp, bytes).map_err(|e| format!("The saved copy could not be read back: {e}"))? {
             return Err("The saved copy did not read back the same, so the file was not replaced.".into());
         }
         // replaces the original in one step (on Windows, MoveFileEx with replace)
@@ -1112,6 +1124,22 @@ fn zip_body(request: &Request<'_>) -> Result<Vec<u8>, String> {
 #[cfg(test)]
 mod save_tests {
     use super::*;
+
+    #[test]
+    fn a_save_is_checked_a_piece_at_a_time() {
+        let p = std::env::temp_dir().join(format!("pdfbrick-reads-back-{}", std::process::id()));
+        let big: Vec<u8> = (0..(3usize << 20) + 5).map(|i| (i % 251) as u8).collect();
+        std::fs::write(&p, &big).unwrap();
+        assert!(reads_back(&p, &big).unwrap());
+        let mut other = big.clone();
+        other[(2 << 20) + 1] ^= 1;
+        assert!(!reads_back(&p, &other).unwrap());
+        assert!(!reads_back(&p, &big[..big.len() - 1]).unwrap());
+        assert!(!reads_back(&p, &[big.as_slice(), b"x"].concat()).unwrap());
+        let _ = std::fs::remove_file(&p);
+        /* (write_atomic never reads the whole saved copy back into memory) */
+        assert!(!include_str!("files.rs").contains(concat!("std::fs::", "read(&temp)")));
+    }
 
     #[test]
     fn a_web_page_is_written_back_only_as_text() {
