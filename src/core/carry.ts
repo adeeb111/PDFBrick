@@ -159,45 +159,60 @@ export function writeLabels(doc: PDFDocument, own: { style: string; prefix: stri
   doc.catalog.set(PDFName.of('PageLabels'), doc.context.obj({ Nums: out as never }));
 }
 
-/** Annotations on a copied page point at pages: their own (/P) and, for a link, the page it opens. pdf-lib copies
- *  each page pointed at as a second, unused copy of the whole page (with all it draws, even a page that was left
- *  out). Each pointer is set to the real page in the new file; a link to a page that was left out is removed, as it
- *  would open nothing. The unused copies then go with the garbage. */
-function fixPageRefs(out: PDFDocument, pages: PDFPage[]) {
-  const ctx = out.context, real = new Map<string, PDFRef>(), same = new Map<string, PDFPage[]>();
-  for (const p of out.getPages()) {
-    real.set(p.ref.toString(), p.ref);
-    // a stray copy shares its content with the page it copies (one copy of each content stream is made per call)
-    const c = p.node.get(PDFName.of('Contents'));
-    if (c) { const k = c.toString(); same.set(k, [...(same.get(k) ?? []), p]); }
-  }
-  const pageFor = (r: unknown): PDFRef | undefined => {
-    if (!(r instanceof PDFRef)) return undefined;
-    if (real.has(r.toString())) return r;
-    const d = ctx.lookup(r), c = d instanceof PDFDict ? d.get(PDFName.of('Contents')) : undefined;
-    const like = (c && same.get(c.toString())) || [];
-    if (like.length < 2) return like[0]?.ref;
-    /* several pages drawn from one content: the one with the same fonts and pictures too (alike in both, they look the same) */
-    const res = (d as PDFDict).get(PDFName.of('Resources'))?.toString();
-    return like.find(p => p.node.get(PDFName.of('Resources'))?.toString() === res)?.ref;
+/** Where a destination of `doc` goes, written in any of its forms (a page, a page number, a name, a dictionary):
+ *  the page's index in `doc` and the view after it. null: it names no page of the file, so it opens nothing.
+ *  undefined: it cannot be read here (a name the file does not list), so it is left as it is. */
+function destOf(doc: PDFDocument, d: unknown, pageOf: Map<string, number>): { page: number; view: PDFObject[] } | null | undefined {
+  if (d === undefined) return undefined;
+  let v = named(doc, d);
+  if (v instanceof PDFDict) v = v.lookup(PDFName.of('D'));
+  if (!(v instanceof PDFArray) || !v.size()) return undefined;
+  const first = v.get(0), n = doc.getPageCount();
+  const page = first instanceof PDFRef ? pageOf.get(first.toString()) : first instanceof PDFNumber && Number.isInteger(first.asNumber()) ? first.asNumber() : undefined;
+  if (page === undefined) return first instanceof PDFRef ? null : undefined;
+  if (page < 0 || page >= n) return null;
+  return { page, view: v.asArray().slice(1).filter(x => x instanceof PDFName || x instanceof PDFNumber || x === PDFNull) };
+}
+
+/** Annotations on copied pages point at pages: their own (/P) and, for a link, the page it opens (in /Dest, in a
+ *  GoTo /A, or in a GoTo of its /AA). pdf-lib copies each page pointed at as a second, unused copy of the whole page,
+ *  so each destination is read from the source annotation (page reference, page number, name or dictionary) and
+ *  written again as the page it went to in `out` (`to`, by the source page's index). A link to a page that was not
+ *  carried is removed, as it would open nothing; an extra action of that kind is dropped from the annotation. Pages
+ *  `pages` were copied from `src` pages `from`, one to one. The unused copies then go with the garbage. */
+export function fixLinks(src: PDFDocument, out: PDFDocument, from: number[], pages: PDFPage[], to: (srcIndex: number) => PDFRef | undefined) {
+  const ctx = out.context, pageOf = new Map(src.getPages().map((p, i) => [p.ref.toString(), i]));
+  const goTo = (act: unknown) => act instanceof PDFDict && act.get(PDFName.of('S'))?.toString() === '/GoTo';
+  /* the new destination: true to leave it, false when it opens nothing here */
+  const remap = (srcDest: unknown, set: (d: PDFArray) => void): boolean => {
+    const where = destOf(src, srcDest, pageOf);
+    if (where === undefined) return true;
+    const ref = where ? to(where.page) : undefined;
+    if (!ref || !where) return false;
+    set(ctx.obj([ref, ...where.view]) as PDFArray);
+    return true;
   };
-  for (const p of pages) {
-    const annots = p.node.lookup(PDFName.of('Annots'));
-    if (!(annots instanceof PDFArray)) continue;
-    const keep = annots.asArray().filter(r => {
-      const a = ctx.lookup(r);
+  pages.forEach((p, k) => {
+    const annots = p.node.lookup(PDFName.of('Annots')), sAnnots = src.getPage(from[k]).node.lookup(PDFName.of('Annots'));
+    if (!(annots instanceof PDFArray)) return;
+    const paired = sAnnots instanceof PDFArray && sAnnots.size() === annots.size();
+    const keep = annots.asArray().filter((r, j) => {
+      const a = ctx.lookup(r), s = paired ? (sAnnots as PDFArray).lookup(j) : undefined;
       if (!(a instanceof PDFDict)) return false;
       if (a.has(PDFName.of('P'))) a.set(PDFName.of('P'), p.ref);
-      const act = a.lookup(PDFName.of('A'));
-      const dest = a.lookup(PDFName.of('Dest')) ?? (act instanceof PDFDict && act.get(PDFName.of('S'))?.toString() === '/GoTo' ? act.lookup(PDFName.of('D')) : undefined);
-      if (!(dest instanceof PDFArray) || !(dest.get(0) instanceof PDFRef)) return true;
-      const to = pageFor(dest.get(0));
-      if (!to) return false;
-      dest.set(0, to);
+      if (!(s instanceof PDFDict)) return true;
+      const sAct = s.lookup(PDFName.of('A')), act = a.lookup(PDFName.of('A'));
+      if (s.has(PDFName.of('Dest')) && !remap(s.lookup(PDFName.of('Dest')), d => a.set(PDFName.of('Dest'), d))) return false;
+      if (goTo(sAct) && act instanceof PDFDict && !remap(sAct instanceof PDFDict ? sAct.lookup(PDFName.of('D')) : undefined, d => act.set(PDFName.of('D'), d))) return false;
+      const sAA = s.lookup(PDFName.of('AA')), aa = a.lookup(PDFName.of('AA'));
+      if (sAA instanceof PDFDict && aa instanceof PDFDict) for (const [key, v] of sAA.entries()) {
+        const sv = sAA.lookup(key), av = aa.lookup(key);
+        if (v && goTo(sv) && av instanceof PDFDict && !remap((sv as PDFDict).lookup(PDFName.of('D')), d => av.set(PDFName.of('D'), d))) aa.delete(key);
+      }
       return true;
     });
     if (keep.length !== annots.size()) { if (keep.length) p.node.set(PDFName.of('Annots'), ctx.obj(keep)); else p.node.delete(PDFName.of('Annots')); }
-  }
+  });
 }
 
 /** The form fields whose boxes are on the copied pages join the new file's form, with only those boxes. Fields with
@@ -272,10 +287,12 @@ function carryForm(src: PDFDocument, out: PDFDocument, pages: PDFPage[]) {
  *  fields and page labels go with them, and nothing that only the left-out pages used stays in the file. `at` is
  *  where the copied pages start in `out` (after its own pages when merging). */
 export function carryAlong(src: PDFDocument, out: PDFDocument, from: number[], pages: PDFPage[], at = 0) {
-  fixPageRefs(out, pages);
-  carryForm(src, out, pages);
   const where = new Map<number, number>();
   from.forEach((s, k) => { if (!where.has(s)) where.set(s, at + k); });
+  const first = new Map<number, PDFRef>();
+  from.forEach((s, k) => { if (!first.has(s)) first.set(s, pages[k].ref); });
+  fixLinks(src, out, from, pages, s => first.get(s));
+  carryForm(src, out, pages);
   const moved = moveOutline(readOutline(src), p => where.get(p));
   if (moved.length) writeOutline(out, [...readOutline(out), ...moved]);
   const sl = readLabels(src), ol = readLabels(out);
