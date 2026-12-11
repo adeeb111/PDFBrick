@@ -5,11 +5,10 @@
 import { colName } from '../office/formula';
 import { zipSync, strToU8 } from 'fflate';
 import type { Book, Chapter } from './book';
-import { mergeSources, prepareChapter, type Words } from './assemble';
+import { mergeSources, prepareChapter, citeOrder, refreshWithNotes, type Words } from './assemble';
 import { readCiteField } from '../research/cite-field';
 import { styleCtx, bibliography, STYLES } from '../research/styles';
 import { writeBib } from '../research/bibtex';
-import { refreshCitations } from '../research/write-cite';
 import type { Ref } from '../research/ref';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
@@ -30,10 +29,11 @@ export function bookParts(b: Book, chapters: Chapter[], w: Words): Parts {
   /* the citations in the book's style, numbered in the order the book cites them */
   const box = doc.createElement('div');
   box.innerHTML = parts.map(p => `<section data-part="${p.id}">${p.html}</section>`).join('');
-  refreshCitations(box, sources, b.style);
+  /* (a work cited only in a footnote or endnote is cited too: it is numbered and listed where the note's mark is) */
+  const notes = parts.flatMap(p => p.notes);
+  refreshWithNotes(box, notes, sources, b.style);
   box.querySelectorAll<HTMLElement>('section[data-part]').forEach(s => { const p = parts.find(x => x.id === s.dataset.part); if (p) p.html = s.innerHTML; });
-  const order: string[] = [];
-  for (const m of box.innerHTML.matchAll(/data-cite="([^"]*)"/g)) for (const it of readCiteField(m[1])) if (!order.includes(it.tag)) order.push(it.tag);
+  const order = citeOrder(box.innerHTML, notes);
   const refs = b.back.refs && sources.length ? bibliography(styleCtx(b.style, sources, order), order.length ? order : undefined) : [];
   /* the index without pages (an eBook has none): each term with the chapters it is in, as links */
   const plain = parts.map(p => ({ p, text: new DOMParser().parseFromString(`<body>${p.html}</body>`, 'text/html').body.textContent ?? '' }));
