@@ -164,7 +164,8 @@ export async function examine(inp: DoctorInput, progress?: (done: number, of: nu
   const all = doc.getPages();
   // each page's largest printed scale (a page can sit on several sheets: labels, tiles)
   const printed = new Map<number, number>();
-  for (const sh of sheets) for (const c of sh.cells) printed.set(c.i, Math.max(printed.get(c.i) ?? 0, c.w / sizes[c.i].w));
+  /* (a sheet built before pages were taken out can name a page that is gone: it is passed over, not a failed check) */
+  for (const sh of sheets) for (const c of sh.cells) if (sizes[c.i]) printed.set(c.i, Math.max(printed.get(c.i) ?? 0, c.w / sizes[c.i].w));
   const want = [...new Set(pages)];
 
   // ---- paper: pages bigger than the paper, or turned the other way
@@ -177,7 +178,7 @@ export async function examine(inp: DoctorInput, progress?: (done: number, of: nu
     if (small.length && o.sizing !== 'custom') out.push({ id: 'small', level: 'note', title: tn(small.length, '{n} page printed below 70%', '{n} pages printed below 70%'), detail: tn(small.length, 'Page {pages} shrinks to fit: small text may be hard to read. Larger paper keeps it full size.', 'Pages {pages} shrink to fit: small text may be hard to read. Larger paper keeps them full size.', { pages: list(small) }), pages: small });
   }
   if (o.orient !== 'auto') {
-    const wrong = sheets.flatMap(sh => sh.cells.filter(c => (sizes[c.i].w > sizes[c.i].h) !== (sh.w > sh.h) && o.handling === 'scale').map(c => c.i));
+    const wrong = sheets.flatMap(sh => sh.cells.filter(c => sizes[c.i] && (sizes[c.i].w > sizes[c.i].h) !== (sh.w > sh.h) && o.handling === 'scale').map(c => c.i));
     if (wrong.length) out.push({ id: 'orient', level: 'note', title: tn(new Set(wrong).size, '{n} page turned against the paper', '{n} pages turned against the paper'), detail: tn(new Set(wrong).size, 'Page {pages} prints smaller than it could.', 'Pages {pages} print smaller than they could.', { pages: list([...new Set(wrong)]) }), fix: { label: t('Turn the paper to suit each page'), apply: x => ({ ...x, orient: 'auto' }) } });
   }
 
@@ -264,6 +265,8 @@ export async function examine(inp: DoctorInput, progress?: (done: number, of: nu
     }
   }
   if (blank.length && blank.length < want.length) out.push({ id: 'blank', level: 'note', title: tn(blank.length, '{n} blank page', '{n} blank pages'), detail: o.handling === 'booklet' ? tn(blank.length, 'Page {pages} looks empty. Leaving it out saves paper, but changes how the booklet folds.', 'Pages {pages} look empty. Leaving them out saves paper, but changes how the booklet folds.', { pages: list(blank) }) : tn(blank.length, 'Page {pages} looks empty. Leaving it out saves paper.', 'Pages {pages} look empty. Leaving them out saves paper.', { pages: list(blank) }), pages: blank, fix: { label: blank.length === 1 ? t('Leave it out') : t('Leave them out'), apply: x => ({ ...x, skip: [...new Set([...(x.skip ?? []), ...blank])] }) } });
+  /* every page blank (an empty file, a failed export): that is the one to warn about, with nothing to leave out */
+  else if (blank.length) out.push({ id: 'blank', level: 'warn', title: tn(blank.length, '{n} blank page', '{n} blank pages'), detail: tn(blank.length, 'Page {pages} looks empty. Leaving it out saves paper.', 'Pages {pages} look empty. Leaving them out saves paper.', { pages: list(blank) }), pages: blank });
   else out.push({ id: 'blank', level: 'ok', title: t('No blank pages'), detail: '' });
   if (darkPages.length) out.push({ id: 'dark', level: 'note', title: tn(darkPages.length, '{n} page mostly dark', '{n} pages mostly dark'), detail: tn(darkPages.length, 'Page {pages} covers most of the paper in ink: slow to print, costly, and the paper may curl.', 'Pages {pages} cover most of the paper in ink: slow to print, costly, and the paper may curl.', { pages: list(darkPages) }), pages: darkPages, fix: { label: t('Use draft quality and grayscale'), apply: x => ({ ...x, quality: 'draft', gray: true }) } });
   if (edge.length) out.push({ id: 'edge', level: 'warn', title: tn(edge.length, '{n} page may be cut at the edge', '{n} pages may be cut at the edge'), detail: tn(edge.length, "Page {pages} has content within 4 mm of the paper's edge, where most printers cannot print.", "Pages {pages} have content within 4 mm of the paper's edge, where most printers cannot print.", { pages: list(edge) }), pages: edge, fix: { label: t('Shrink into the printable area'), apply: x => ({ ...x, sizing: 'fit', margin: Math.max(x.margin ?? 18, 18) }) } });
@@ -271,7 +274,9 @@ export async function examine(inp: DoctorInput, progress?: (done: number, of: nu
   if (qrFound) out.push(qrSmall.length
     ? { id: 'qr', level: 'warn', title: tn(qrSmall.length, 'QR code too small on {n} page', 'QR code too small on {n} pages'), detail: tn(qrSmall.length, 'Page {pages}: the smallest squares print under 0.5 mm, which phones often cannot read. Print at a larger size.', 'Pages {pages}: the smallest squares print under 0.5 mm, which phones often cannot read. Print at a larger size.', { pages: list(qrSmall) }), pages: qrSmall }
     : { id: 'qr', level: 'ok', title: tn(qrFound, '{n} QR code large enough to scan', '{n} QR codes large enough to scan'), detail: '' });
-  if (want.length > QR_PAGES && qrFound === 0) out.push({ id: 'qr', level: 'note', title: t('QR codes checked on the first 20 pages'), detail: t('None found there.') });
+  /* (the pages checked are the first 20 of those printed, which are the file's first 20 only when printing from page 1) */
+  const fromFirst = [...qrWant].every((p, k) => p === k);
+  if (want.length > QR_PAGES && qrFound === 0) out.push({ id: 'qr', level: 'note', title: fromFirst ? t('QR codes checked on the first 20 pages') : t('QR codes checked on pages {pages}', { pages: list([...qrWant]) }), detail: t('None found there.') });
 
   if (o.handling === 'booklet') {
     // every signature holds a multiple of four pages, so only the last one (or the only one) gets blank pages
