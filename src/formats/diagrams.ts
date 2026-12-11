@@ -9,11 +9,21 @@ import type { DPage, DBox, DLink, DText, DInk, Shape } from '../draw/model';
 export interface DiagramPage { name: string; w: number; h: number; page: DPage; skipped: number; lost?: number }
 export const blank = (): DPage => ({ boxes: [], texts: [], notes: [], links: [], ink: [], tables: [], pics: [], frames: [], covers: [] });
 const MARGIN = 40;
+/** The refusal for a file that declares XML entities of its own (they can grow to gigabytes inside the parser). */
+export const ENTITIES = 'it declares its own XML entities, which PDFBrick does not read';
 let seq = 0;
 export const nid = (p: string) => `${p}${Date.now().toString(36)}${(seq++).toString(36)}`;
 /* a letter written as its number: &#233; or &#xE9; */
-const letter = (all: string, n: string) => { const v = /^x/i.test(n) ? parseInt(n.slice(1), 16) : Number(n); return v > 0 && v <= 0x10ffff ? String.fromCodePoint(v) : all; };
-const plain = (html: string) => html.replace(/<br\s*\/?>/gi, '\n').replace(/<\/(div|p|li)>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#(x[0-9a-f]+|\d+);/gi, letter).replace(/&amp;/g, '&').replace(/\n{2,}/g, '\n').trim();
+/* (a number that is no letter, or half of a pair, stays as written) */
+const letter = (all: string, n: string) => { const v = /^x/i.test(n) ? parseInt(n.slice(1), 16) : Number(n); return v > 0 && v <= 0x10ffff && !(v >= 0xd800 && v <= 0xdfff) ? String.fromCodePoint(v) : all; };
+/** A named HTML entity (&copy; &mdash; &apos; …) as its letter, as the browser reads it; unknown names stay as written. */
+export function named(all: string, name: string): string {
+  if (typeof DOMParser === 'undefined') return all;
+  const v = new DOMParser().parseFromString(`<p>&${name};</p>`, 'text/html').body.textContent ?? all;
+  return v && v !== `&${name};` ? v : all;
+}
+const plain = (html: string) => html.replace(/<br\s*\/?>/gi, '\n').replace(/<\/(div|p|li)>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#(x[0-9a-f]+|\d+);/gi, letter)
+  .replace(/&(?!amp;)([a-z][a-z0-9]{1,31});/gi, named).replace(/&amp;/g, '&').replace(/\n{2,}/g, '\n').trim();
 export const colour = (c: string | undefined) => (c && /^#[0-9a-f]{3,8}$/i.test(c) ? c.slice(0, 7).toUpperCase() : undefined);
 
 /** The longest side a PDF page can have (14,400 pt, 5 m). */
@@ -68,8 +78,11 @@ export function mxfileOf(bytes: Uint8Array): string | null {
       if (type === 'tEXt' || type === 'zTXt') {
         const data = bytes.subarray(i + 8, i + 8 + len), z = data.indexOf(0), key = strFromU8(data.subarray(0, z));
         if (key === 'mxfile') {
-          const raw = type === 'zTXt' ? strFromU8(unpack(data.subarray(z + 2))) : strFromU8(data.subarray(z + 1), true);
-          return decodeURIComponent(raw);
+          // (a damaged diagram inside the picture is said in words, not in the unpacker's)
+          try {
+            const raw = type === 'zTXt' ? strFromU8(unpack(data.subarray(z + 2))) : strFromU8(data.subarray(z + 1), true);
+            return decodeURIComponent(raw);
+          } catch (e) { if (/100 MB/.test((e as Error).message)) throw e; throw new Error('the diagram in it is damaged'); }
         }
       }
       i += 12 + len;
@@ -90,6 +103,7 @@ const styleOf = (s: string) => { const o: Record<string, string> = {}; for (cons
 
 /** Every page of a draw.io file. */
 export function readDrawio(xml: string): DiagramPage[] {
+  if (/<!ENTITY/i.test(xml)) throw new Error(ENTITIES);
   const doc = new DOMParser().parseFromString(xml, 'application/xml');
   if (doc.getElementsByTagName('parsererror').length) throw new Error('this is not a draw.io diagram');
   const diagrams = [...doc.getElementsByTagName('diagram')];
@@ -98,11 +112,13 @@ export function readDrawio(xml: string): DiagramPage[] {
   let lost = 0;
   for (const m of models) {
     if (!m.xml) { if (m.packed) lost++; continue; }
+    if (/<!ENTITY/i.test(m.xml)) throw new Error(ENTITIES);
     const g = new DOMParser().parseFromString(m.xml, 'application/xml');
     const cells = [...g.getElementsByTagName('mxCell')];
     const byId = new Map(cells.map(c => [c.getAttribute('id') ?? '', c]));
     const p = blank(); let skipped = 0;
     const ids = new Map<string, string>();
+    const spots = new Map<string, [number, number]>();
     /* a cell inside a group or container is placed relative to it */
     const origin = (c: Element | undefined): [number, number] => {
       let x = 0, y = 0;
@@ -124,7 +140,14 @@ export function readDrawio(xml: string): DiagramPage[] {
       /* a label on a line belongs to the line */
       if (parent?.getAttribute('edge') === '1') continue;
       const [ox, oy] = origin(c);
-      const x = Number(geo.getAttribute('x') ?? 0) + ox, y = Number(geo.getAttribute('y') ?? 0) + oy, w = Number(geo.getAttribute('width') ?? 80), h = Number(geo.getAttribute('height') ?? 40);
+      /* relative geometry: x and y are shares of the parent's size (0.5 is halfway across), then an offset in points */
+      const pg = geo.getAttribute('relative') === '1' && parent?.getAttribute('vertex') === '1' ? parent.getElementsByTagName('mxGeometry')[0] : undefined;
+      const off = pg ? [...geo.getElementsByTagName('mxPoint')].find(q => q.getAttribute('as') === 'offset') : undefined;
+      const gx = Number(geo.getAttribute('x') ?? 0), gy = Number(geo.getAttribute('y') ?? 0);
+      const x = (pg ? gx * Number(pg.getAttribute('width') ?? 0) + Number(off?.getAttribute('x') ?? 0) : gx) + ox, y = (pg ? gy * Number(pg.getAttribute('height') ?? 0) + Number(off?.getAttribute('y') ?? 0) : gy) + oy;
+      const w = Number(geo.getAttribute('width') ?? 80), h = Number(geo.getAttribute('height') ?? 40);
+      /* a line may join a text or a picture too: their middles, for drawing it */
+      spots.set(c.getAttribute('id') ?? '', [x + w / 2, y + h / 2]);
       const label = plain(c.getAttribute('value') ?? '');
       if (st.text === '1' || (st.strokeColor === 'none' && st.fillColor === 'none')) {
         if (label) p.texts.push({ id: nid('DT:'), text: label, x, y: y + Math.min(h, (Number(st.fontSize) || 12) * 1.2), size: Number(st.fontSize) || 12, ...(colour(st.fontColor) ? { color: colour(st.fontColor) } : {}), b: (Number(st.fontStyle) & 1) === 1 } as DText);
@@ -160,7 +183,7 @@ export function readDrawio(xml: string): DiagramPage[] {
       const pt = (as: string) => { const e = [...(geo?.getElementsByTagName('mxPoint') ?? [])].find(x => x.getAttribute('as') === as); return e ? [Number(e.getAttribute('x') ?? 0) + ox, Number(e.getAttribute('y') ?? 0) + oy] as [number, number] : null; };
       const mids = [...(geo?.getElementsByTagName('Array')[0]?.getElementsByTagName('mxPoint') ?? [])].map(e => [Number(e.getAttribute('x') ?? 0) + ox, Number(e.getAttribute('y') ?? 0) + oy] as [number, number]);
       const centre = (id?: string) => { const bx = p.boxes.find(x => x.id === id); return bx ? [bx.x, bx.y] as [number, number] : null; };
-      const s = centre(a) ?? pt('sourcePoint'), e = centre(b) ?? pt('targetPoint');
+      const s = centre(a) ?? spots.get(c.getAttribute('source') ?? '') ?? pt('sourcePoint'), e = centre(b) ?? spots.get(c.getAttribute('target') ?? '') ?? pt('targetPoint');
       if (!s || !e) { skipped++; continue; }
       p.ink.push({ id: nid('K:'), col: colour(st.strokeColor) ?? '#16181D', kind: end ? 'arrow' : 'pen', straight: true, ...(dash ? { dash } : {}), pts: [s, ...mids, e].map(([x, y]) => [x, y, 1.5]) } as DInk);
       if (labels.length) p.texts.push({ id: nid('DT:'), text: labels.join(' '), x: (s[0] + e[0]) / 2 + 4, y: (s[1] + e[1]) / 2 - 4, size: 11 } as DText);
@@ -177,9 +200,13 @@ interface XEl { id: string; type: string; x: number; y: number; width: number; h
 /** An Excalidraw scene (.excalidraw, or the JSON it copies): rectangles, ellipses, diamonds, arrows and lines, text,
  *  free-hand strokes. */
 export function readExcalidraw(json: string): DiagramPage[] {
-  const scene = JSON.parse(json) as { type?: string; elements?: XEl[] };
-  if (!Array.isArray(scene.elements)) throw new Error('this is not an Excalidraw scene');
-  const els = scene.elements.filter(e => !e.isDeleted).slice(0, 20000), p = blank(); let skipped = 0;
+  let scene: { type?: string; elements?: XEl[] } | null;
+  try { scene = JSON.parse(json) as typeof scene; } catch { throw new Error('this is not an Excalidraw scene'); }
+  if (!scene || !Array.isArray(scene.elements)) throw new Error('this is not an Excalidraw scene');
+  /* (an element or a point that is not there, null in the file, is passed over) */
+  const els = scene.elements.filter(e => e && typeof e === 'object' && !e.isDeleted).slice(0, 20000), p = blank(); let skipped = 0;
+  const xy = (q: unknown): q is [number, number] => Array.isArray(q) && q.length >= 2;
+  for (const e of els) if (Array.isArray(e.points)) e.points = e.points.filter(xy); else if (e.points != null) e.points = undefined;
   const ids = new Map<string, string>();
   const col = (c?: string) => (c && c !== 'transparent' ? colour(c) : undefined);
   const inside = new Map<string, string>();

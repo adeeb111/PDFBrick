@@ -23,7 +23,9 @@ export function isMore(name: string, bytes: Uint8Array): boolean {
 export async function openMore(f: F): Promise<boolean> {
   const e = ext(f.name);
   const P = await import('./passport');
-  const fail = (err: unknown) => { toast(t('{name} could not be opened: {reason}.', { name: f.name, reason: (err as Error)?.message ?? String(err) }), 'bad'); return false; };
+  // a reader's own words are kept; a slip inside a damaged or deeply nested file is said plainly, as every other
+  // opener says it (never the engine's own message)
+  const fail = async (err: unknown) => { const { friendly } = await import('./open'); toast(t('{name} could not be opened: {reason}.', { name: f.name, reason: friendly(err) }), 'bad'); return false; };
   try {
     /* diagrams: as many pages as the file has, each an editable drawing */
     const D = await import('./diagrams');
