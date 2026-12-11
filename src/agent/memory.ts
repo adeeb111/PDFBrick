@@ -67,11 +67,14 @@ export function spelledOut(text: string): string {
   const extra = glossary().filter(g => new RegExp(`(^|[^\\p{L}\\p{N}])${g.term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}\\p{N}])`, 'iu').test(text)).map(g => g.means);
   return extra.length ? `${text} ${extra.join(' ')}` : text;
 }
-/** "PO means purchase order", "remember that PO means purchase order", "by PO I mean purchase order". */
+/** "PO means purchase order", "remember that PO means purchase order", "by PO I mean purchase order", "PO = purchase
+ *  order". (Not "PO is purchase order": "is" says too many other things, "the rent is due" teaches nothing.) */
 export function teaching(text: string): Glossed | null {
   const s = text.trim().replace(/[.!]+$/, '');
   const r = /^(?:remember(?: that)?\s+|note(?: that)?\s+)?["“]?([^"”]{1,60}?)["”]?\s+(?:means|stands for|is short for)\s+["“]?(.{1,200}?)["”]?$/i.exec(s)
-    ?? /^by\s+["“]?([^"”]{1,60}?)["”]?\s+i mean\s+["“]?(.{1,200}?)["”]?$/i.exec(s);
+    ?? /^by\s+["“]?([^"”]{1,60}?)["”]?\s+i mean\s+["“]?(.{1,200}?)["”]?$/i.exec(s)
+    /* "PO = purchase order": words on both sides ("x = 5" is a sum, not a word taught) */
+    ?? [/^(?:remember(?: that)?\s+)?["“]?([^"”=]{1,60}?)["”]?\s*=\s*["“]?([^=]{1,200}?)["”]?$/i.exec(s)].find(x => x && /\p{L}{2}/u.test(x[1]) && /\p{L}{2}/u.test(x[2]));
   if (!r || /^(what|who|which|how|why|when|where|it|this|that)$/i.test(r[1].trim())) return null;
   return { term: r[1].trim(), means: r[2].trim() };
 }
