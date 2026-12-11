@@ -9281,5 +9281,9 @@
   "{n} more item did not fit. Select part of the document and draw again to see it.|{n} more items did not fit. Select part of the document and draw again to see them.": {
     "one": "আরও {n}টি জিনিস জায়গা পায়নি। দেখতে নথির একটি অংশ বেছে নিয়ে আবার আঁকুন।",
     "other": "আরও {n}টি জিনিস জায়গা পায়নি। দেখতে নথির একটি অংশ বেছে নিয়ে আবার আঁকুন।"
-  }
+  },
+  "it has a picture or object linked from another computer or a website, which would be fetched, so it was not converted": "এতে অন্য কম্পিউটার বা ওয়েবসাইট থেকে লিঙ্ক করা ছবি বা অবজেক্ট আছে, যা আনা হতো, তাই রূপান্তর করা হয়নি",
+  "Spot colours with the same name are set up differently, which PDF/A does not allow.": "একই নামের স্পট রং ভিন্নভাবে সাজানো আছে, যা PDF/A অনুমতি দেয় না।",
+  "Some fonts are written in a way PDF/A does not allow ({fonts}): an entry is missing or of the wrong kind.": "কিছু ফন্ট এমনভাবে লেখা যা PDF/A অনুমতি দেয় না ({fonts}): একটি এন্ট্রি নেই বা ভুল ধরনের।",
+  "A font's character map (CMap) is not a standard one and not embedded, or builds on one that is not standard. PDF/A does not allow this.": "একটি ফন্টের অক্ষর-মানচিত্র (CMap) মানক নয় এবং এম্বেড করা নেই, অথবা অমানক কোনোটির উপর তৈরি। PDF/A এটি অনুমতি দেয় না।"
 }
