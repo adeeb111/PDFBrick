@@ -39,7 +39,8 @@ export function newScene(kind: SceneKind, over: Partial<Scene> = {}): Scene {
 export function newStory(): Story {
   return {
     title: t('My story'), output: 'video', theme: 'light', video: '1080p',
-    paper: typeof navigator !== 'undefined' && navigator.language === 'en-US' ? 'letter' : 'a4',
+    /* the countries that use Letter paper (the US, Canada, Mexico, the Philippines and much of Latin America) */
+    paper: typeof navigator !== 'undefined' && /-(US|CA|MX|PH|PR|CL|CO|VE|CR|GT|PA|DO|SV|NI|BZ)\b/i.test(navigator.language) ? 'letter' : 'a4',
     scenes: [newScene('text', { caption: t('My story'), text: '' })],
   };
 }
@@ -82,13 +83,29 @@ export function isBlankStory(s: Story | null): boolean {
 
 export const totalSeconds = (s: Story) => s.scenes.reduce((a, x) => a + x.seconds, 0);
 
+/* the seconds typed for a scene, or null when it is outside 1 to 30 and so not kept */
+export function readSeconds(v: string): number | null {
+  const n = Math.round(Number(v));
+  return n >= 1 && n <= 30 ? n : null;
+}
+
+/* where the drop mark goes while scene `from` is dragged to `to` in a list of n: before an item, after the last one, or none */
+export function dropMark(from: number, to: number, n: number): { i: number; after: boolean } | null {
+  const i = to >= from ? to + 1 : to;
+  if (i >= n) return from === n - 1 ? null : { i: n - 1, after: true };
+  return i === from ? null : { i, after: false };
+}
+
 // ---------------------------------------------------------------- kept on this PC between sessions
 const DB = 'pdfbrick-story', STORE = 'stories';
+/* one connection for the session, closed when another version of the database needs it, opened again after a failure */
+let conn: Promise<IDBDatabase> | null = null;
 function db(): Promise<IDBDatabase> {
-  return new Promise((res, rej) => {
+  return conn ??= new Promise<IDBDatabase>((res, rej) => {
     const r = indexedDB.open(DB, 1);
     r.onupgradeneeded = () => r.result.createObjectStore(STORE);
-    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+    r.onsuccess = () => { const d = r.result; d.onversionchange = () => { d.close(); conn = null; }; d.onclose = () => { conn = null; }; res(d); };
+    r.onerror = () => { conn = null; rej(r.error); };
   });
 }
 export async function loadStory(): Promise<Story | null> {
