@@ -65,10 +65,12 @@ export function toDelimited(rows: string[][], sep = ','): string {
   return rows.map(r => r.map(q).join(sep)).join('\r\n');
 }
 
-/** Numbers written with a decimal comma (1,25 and 1.234,56), as Excel writes CSV files where the comma is the decimal
- *  mark (those files use ; between fields), made into the form the app reads: 1.25 and 1234.56. */
+/** Numbers written with a decimal comma (1,25, 1.234,56 and 1 234,56), as Excel writes CSV files where the comma is
+ *  the decimal mark (those files use ; between fields), made into the form the app reads: 1.25 and 1234.56; and an
+ *  amount grouped the South Asian way (1,23,456.78), which no decimal comma can be, as 123456.78. */
 export function decimalCommas(rows: string[][]): string[][] {
-  return rows.map(r => r.map(v => (/^\s*-?(\d{1,3}(\.\d{3})+|\d+),\d+\s*$/.test(v) ? v.trim().replace(/\./g, '').replace(',', '.') : v)));
+  return rows.map(r => r.map(v => (/^\s*-?(\d{1,3}(\.\d{3})+|\d{1,3}([ \u00a0\u202f]\d{3})+|\d+),\d+\s*$/.test(v) ? v.trim().replace(/[. \u00a0\u202f]/g, '').replace(',', '.')
+    : /^\s*-?\d{1,2}(,\d{2})+,\d{3}(\.\d+)?\s*$/.test(v) ? v.trim().replace(/,/g, '') : v)));
 }
 
 /** A value for a CSV file: text that a spreadsheet would run as a formula (=, +, -, @ at the start) gets a leading '

@@ -42,9 +42,12 @@ export type Order = 'dmy' | 'mdy';
 let local: Order | undefined;
 /** This PC's own order. */
 export function localOrder(): Order {
-  if (!local) { const p = new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'numeric', day: 'numeric' }).formatToParts(new Date(2026, 10, 30)).map(x => x.type); local = p.indexOf('month') < p.indexOf('day') && p.indexOf('year') > p.indexOf('day') ? 'mdy' : 'dmy'; }
+  if (!local) local = orderOf(new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'numeric', day: 'numeric' }).formatToParts(new Date(2026, 10, 30)).map(x => x.type));
   return local;
 }
+/** The order a PC that writes a date's parts in this order (year, month, day...) gives the day and month of 03/04/2026:
+ *  the month first wherever it comes before the day (11/30/2026, and 2026/11/30 in Chinese, Japanese, Korean...). */
+export const orderOf = (parts: string[]): Order => (parts.indexOf('month') < parts.indexOf('day') ? 'mdy' : 'dmy');
 /** A value as typed into a cell, made the field's kind (a number from "1,240.00", a date from "Nov 30, 2026"). What does
  *  not fit (an amount in another currency, a date that does not exist) stays as it was written. */
 export function fromText(f: Field, s: string, order?: Order | null): Value {
@@ -66,7 +69,9 @@ export function typed(t: Table, f: Field, s: string): { v: Value; unit?: string 
   return { v: fromText(f, s) };
 }
 const code = (c: string) => `(?<![A-Za-z])${c}(?![A-Za-z])`;
-const UNITS = ([['US\\$', 'USD'], ['CA?\\$', 'CAD'], ['€', 'EUR'], ['£', 'GBP'], ['¥', '¥'], ['₹', 'INR'], ['৳', 'BDT'], ['\\$', '$'], ['%', '%']] as [string, string][]).map(([sign, u]): [RegExp, string] => [new RegExp(/^[A-Z]{3}$/.test(u) ? `${sign}|${code(u)}` : sign), u]);
+/* the currencies an amount may be written in, a sign or a three-letter code (add any that is missing; the bare $ last) */
+const UNITS = ([['US\\$', 'USD'], ['CA?\\$', 'CAD'], ['(?<![A-Za-z])AU?\\$', 'AUD'], ['NZ\\$', 'NZD'], ['HK\\$', 'HKD'], ['(?<![A-Za-z])SG?\\$', 'SGD'], ['MX\\$', 'MXN'], ['(?<![A-Za-z])R\\$', 'BRL'], ['€', 'EUR'], ['£', 'GBP'], ['¥', '¥'], ['₹', 'INR'], ['৳', 'BDT'], ['₩', 'KRW'], ['₽', 'RUB'],
+  ['CHF', 'CHF'], ['JPY', 'JPY'], ['CNY', 'CNY'], ['KRW', 'KRW'], ['RUB', 'RUB'], ['SEK', 'SEK'], ['NOK', 'NOK'], ['DKK', 'DKK'], ['PLN', 'PLN'], ['ZAR', 'ZAR'], ['\\$', '$'], ['%', '%']] as [string, string][]).map(([sign, u]): [RegExp, string] => [new RegExp(/^[A-Z]{3}$/.test(u) ? `${sign}|${code(u)}` : sign), u]);
 /** A written number with its currency or percent sign: 1,240.00, 1.240,00, $96.10, 5 %, (12) for −12. */
 export function amount(s: string): { v: number; unit: string } | null {
   let t = s.trim(), unit = '';
@@ -74,8 +79,11 @@ export function amount(s: string): { v: number; unit: string } | null {
   for (const [re, u] of UNITS) if (re.test(t)) { t = t.replace(re, ' ').trim(); unit = u; break; }
   const neg = /^\(.*\)$/.test(t); if (neg) t = t.slice(1, -1).trim();
   t = t.replace(/^-\s+/, '-');
+  /* an accounting negative with its minus after it (1,234.56-), and apostrophes that group thousands (1'234.56) */
+  if (/^\d.*\d\s*-$/.test(t)) t = `-${t.slice(0, -1).trim()}`;
+  t = t.replace(/(\d)['\u2019](?=\d{3})/g, '$1');
   if (/^-?\d{1,3}(\s\d{3})+([.,]\d+)?$/.test(t)) t = t.replace(/\s/g, '').replace(',', '.');
-  else if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(t) || /^-?(\d+(\.\d+)?|\.\d+)$/.test(t)) t = t.replace(/,/g, '');
+  else if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(t) || /^-?\d{1,2}(,\d{2})+,\d{3}(\.\d+)?$/.test(t) || /^-?(\d+(\.\d+)?|\.\d+)$/.test(t)) t = t.replace(/,/g, '');
   else if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(t) || /^-?\d+,\d+$/.test(t)) t = t.replace(/\./g, '').replace(',', '.');
   else if (!/^-?\d+(\.\d+)?e[+-]?\d{1,3}$/i.test(t)) return null;
   const v = Number(t); return Number.isFinite(v) ? { v: neg ? -v : v, unit } : null;
@@ -198,14 +206,17 @@ export function visible(t: Table, v: Pick<View, 'filters' | 'match' | 'sort'>, b
     const f = t.fields.find(x => x.id === s.field); if (!f) continue;
     /* empty ones, numbers by size, then words */
     const ks = new Map(rows.map(r => { const x = r.v[f.id]; return [r, typeof x === 'number' ? x : toText(f, x, base)] as const; })), rank = (k: string | number) => (k === '' ? 0 : typeof k === 'number' ? 1 : 2);
-    rows.sort((a, b) => { const x = ks.get(a)!, y = ks.get(b)!, c = rank(x) - rank(y) || (typeof x === 'number' ? x - (y as number) : words.compare(x, y as string)); return s.desc ? -c : c; });
+    /* (newest first keeps that order of kinds and turns round only the order within each: numbers stay before words) */
+    rows.sort((a, b) => { const x = ks.get(a)!, y = ks.get(b)!, k = rank(x) - rank(y); if (k) return k; const c = typeof x === 'number' ? x - (y as number) : words.compare(x, y as string); return s.desc ? -c : c; });
   }
   return rows;
 }
 
 export type Agg = 'count' | 'sum' | 'avg' | 'min' | 'max';
 export interface Query { table: string; filters: Filter[]; match: 'all' | 'any'; group?: string; aggs: { field?: string; fn: Agg }[]; sort?: { field: string; desc?: boolean }[] }
-export interface Result { columns: string[]; rows: (string | number)[][]; /** filled values that are not numbers (or are in another currency), left out of its totals */ skipped?: number }
+export interface Result { columns: string[]; rows: (string | number)[][]; /** filled values that are not numbers (or are in another currency), left out of its totals */ skipped?: number; /** its last row is the totals, not a record */ total?: boolean }
+/** How many records a result holds (its totals row is not one). */
+export const recordCount = (r: Result) => r.rows.length - (r.total ? 1 : 0);
 /** What a result's columns are called. */
 export interface Words { count: string; of: (fn: Agg, field: string) => string; empty: string }
 const WORDS: Words = { count: 'Count', of: (fn, field) => `${fn[0].toUpperCase()}${fn.slice(1)} of ${field}`, empty: '(empty)' };
@@ -221,7 +232,9 @@ export function runQuery(base: Base, q: Query & { largest?: boolean }, words = W
   if (!g) {
     const cols = t.fields;
     const out: Result = { columns: cols.map(f => f.name), rows: rows.map(r => cols.map(f => (typeof r.v[f.id] === 'number' ? r.v[f.id] as number : toText(f, r.v[f.id], base)))), ...more };
-    if (q.aggs.length) out.rows.push(cols.map((f, i) => { const a = q.aggs.find(x => x.field === f.id && x.fn !== 'count'); return a ? aggregate(rows.map(r => r.v[f.id]), a.fn) ?? '' : i === 0 ? `${rows.length}` : ''; }));
+    /* the count goes in the first column with no total of its own, so a sum in the first column never hides it */
+    const own = (f: Field) => q.aggs.find(x => x.field === f.id && x.fn !== 'count'), countAt = cols.findIndex(f => !own(f));
+    if (q.aggs.length) { out.rows.push(cols.map((f, i) => { const a = own(f); return a ? aggregate(rows.map(r => r.v[f.id]), a.fn) ?? '' : i === countAt ? `${rows.length}` : ''; })); out.total = true; }
     return out;
   }
   const groups = new Map<string, { name: string; rows: Row[] }>();
