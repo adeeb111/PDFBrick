@@ -1,6 +1,6 @@
-// Round-3 backlog, phase 2: the publish pipeline checks what the pages link to (H6-4, H6-5).
+// Round-3 backlog, phase 2: the publish pipeline checks what the pages link to (H6-4, H6-5, H6-8).
 import { describe, it, expect } from 'vitest';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
 
 const facts = { released_version: '1.0.0', release_status: 'stable release' };
 const exe = { name: 'PDFBrick-Setup.exe', state: 'uploaded', browser_download_url: 'https://github.com/adeeb111/PDFBrick/releases/download/v1.0.0/PDFBrick-Setup.exe' };
@@ -38,5 +38,25 @@ describe('seo:check follows the links on the hand-made pages too (H6-5)', () => 
     const seo = readFileSync('scripts/seo.ts', 'utf8');
     expect(seo).toMatch(/HAND_MADE = \['site\/get\.html', 'site\/privacy\.html'\]/);
     expect(seo).toMatch(/for \(const path of HAND_MADE\) problems\.push\(\.\.\.linkProblems\(/);
+  });
+});
+
+describe('the tool-count gate reads the blog posts and the theory doc too (H6-8)', () => {
+  type Counts = { countedFiles(blog: string[]): string[]; countProblems(path: string, text: string, n: number): string[] };
+  it('lists every post and the theory doc beside the three files it read before', async () => {
+    const { countedFiles } = await import('../scripts/seo-counts.mjs' as string) as Counts;
+    const blog = readdirSync('content/blog');
+    const list = countedFiles(blog);
+    for (const p of ['geo/products/pdfbrick.json', 'HOW-TO-USE.md', 'site/index.html', 'docs/THEORY-OF-EVERYTHING.md']) expect(list).toContain(p);
+    for (const f of blog.filter(f => f.endsWith('.md'))) expect(list).toContain(`content/blog/${f}`);
+  });
+  it('a post with a stale count is a problem; the right count and the made data are not', async () => {
+    const { countProblems } = await import('../scripts/seo-counts.mjs' as string) as Counts;
+    expect(countProblems('content/blog/x.md', 'PDFBrick has 80 tools.', 82)).toEqual(['content/blog/x.md: says "80 tools", there are 82']);
+    expect(countProblems('content/blog/x.md', 'All 82 PDF tools.', 82)).toEqual([]);
+    expect(countProblems('site/index.html', '<!-- seo:jsonld:start -->80 tools<!-- seo:jsonld:end -->', 82)).toEqual([]);
+  });
+  it('seo.ts uses that list', () => {
+    expect(readFileSync('scripts/seo.ts', 'utf8')).toMatch(/for \(const p of countedFiles\(/);
   });
 });

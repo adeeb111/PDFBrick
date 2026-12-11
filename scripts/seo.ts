@@ -15,6 +15,7 @@ import { HOW } from '../src/tools/how.ts';
 import { toolIcons } from '../src/ui/tool-icons.ts';
 import { contentDate } from './seo-dates.mjs';
 import { linkProblems } from './seo-links.mjs';
+import { countedFiles, countProblems } from './seo-counts.mjs';
 
 const SITE = 'https://pdfbrick.com/';
 const CHECK = process.argv.includes('--check');
@@ -388,7 +389,7 @@ ${all.map(u => `  <url><loc>${u.loc}</loc><lastmod>${u.lastmod}</lastmod></url>`
 const problems: string[] = [];
 if (!homeQa.length) problems.push('site/index.html: its questions were not found (the "Questions" heading), so search engines get none');
 /* how many tools there are, wherever it is written by hand */
-for (const p of ['geo/products/pdfbrick.json', 'HOW-TO-USE.md', 'site/index.html']) for (const m of readText(p).replace(/<!-- seo:jsonld:start[\s\S]*?seo:jsonld:end -->/, '').matchAll(/\b(\d{2,3}) (?:PDF )?tools\b/g)) if (Number(m[1]) !== TOOLS.length) problems.push(`${p}: says "${m[0]}", there are ${TOOLS.length}`);
+for (const p of countedFiles(existsSync('content/blog') ? readdirSync('content/blog') : [])) if (existsSync(p)) problems.push(...countProblems(p, readText(p), TOOLS.length));
 const toolIds = new Set(TOOLS.map(t => t.id)), opens = new Set([...readText('src/app/deeplink.ts').match(/OPENS = new Set\(\[([^\]]*)\]/)![1].matchAll(/'([^']+)'/g)].map(m => m[1]));
 const locs = all.map(u => u.loc);
 const linkTarget = (target: string) => files.has(target) || existsSync(target);
