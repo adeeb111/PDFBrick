@@ -201,6 +201,10 @@ export function check(rule: Rule | undefined, value: string): string | null {
   return null;
 }
 
+/** Whether an answer was let through without its pattern being checked: the pattern cannot be read (\1, (?=…)) or
+ *  is too big to check against an answer this long. The answer is kept; filling says so. */
+export const unchecked = (rule: Rule | undefined, value: string) => rule?.accept === 'pattern' && !!value.trim() && matchWhole(rule.pattern ?? '.*', value.trim()) === null;
+
 /** Checks a rule's formulas and pattern can be read; the message for the first that cannot. */
 export function formulaProblem(r: Rule, names: string[]): string | null {
   /* (a pattern that cannot be read would let any answer through, without a word) */

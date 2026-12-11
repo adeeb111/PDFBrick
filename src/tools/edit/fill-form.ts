@@ -76,7 +76,10 @@ export async function run(ctx: ToolContext) {
     /* answers no font here can draw in full (Korean with Arabic in one field): saved, but some readers show the box empty */
     const blank = n && undrawn.length ? ` ${t('Some PDF readers may show these empty: {names}.', { names: undrawn.slice(0, 5).join(', ') })}` : '';
     const xfa = plain ? ` ${t('Its XFA part was taken out, so every reader shows these answers.')}` : '';
-    ctx.toast((n ? tn(n, 'Filled in {n} field. Undo takes the answers back out.', 'Filled in {n} fields. Undo takes the answers back out.') : t('Nothing changed: the answers were already there.')) + xfa + left + blank, skipped.length || blank ? 'bad' : undefined);
+    /* (a pattern from the file that cannot be read, or too big to check: the answer is kept, not refused) */
+    const loose = fields.filter(f => M.unchecked(rules[f.name], answers[f.name] ?? '')).map(f => f.name);
+    const notChecked = loose.length ? ` ${t('Not checked against their pattern: {names}.', { names: loose.slice(0, 5).join(', ') })}` : '';
+    ctx.toast((n ? tn(n, 'Filled in {n} field. Undo takes the answers back out.', 'Filled in {n} fields. Undo takes the answers back out.') : t('Nothing changed: the answers were already there.')) + xfa + left + blank + notChecked, skipped.length || blank || notChecked ? 'bad' : undefined);
     return;
   }
   // after six tries: say why, in the words that fit (answers still missing, or fields that keep changing)
