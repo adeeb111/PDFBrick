@@ -35,7 +35,7 @@ const f2 = (v: number) => (Number.isFinite(v) ? +v.toFixed(2) : 0);
 
 /** A plain look for a comment written without one (readers draw their own; a copy of the page needs it written).
  *  Boxes, circles, lines, ink, text markup, typed comments and note icons; anything else stays as it is. */
-function appearance(doc: PDFDocument, a: PDFDict) {
+export function appearance(doc: PDFDocument, a: PDFDict) {
   const sub = a.get(PDFName.of('Subtype'))?.toString() ?? '', r = nums(a.lookup(PDFName.of('Rect')));
   if (r.length < 4 || r.some(Number.isNaN)) return;
   const x0 = Math.min(r[0], r[2]), y0 = Math.min(r[1], r[3]), w = Math.abs(r[2] - r[0]), h = Math.abs(r[3] - r[1]);
