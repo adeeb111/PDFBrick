@@ -2,7 +2,7 @@
 // a question, ranked by BM25 with misspelled words matched to words the files really contain. An answer is only ever
 // built from those passages, and each piece of it says which file and page it came from. When nothing in the files
 // fits, the answer says so instead of guessing.
-import { factCheck, factsOfText } from './facts';
+import { factCheck, factsOfText, readNumber } from './facts';
 import { related } from './vocab';
 import { distance, plain } from './words';
 import { alike, type Meaning } from './meaning';
@@ -339,14 +339,25 @@ export function quotesHold(answer: string, cited: Passage[]): boolean {
   /* (any quote, however short: "No fee" made up is as wrong as a made-up sentence; apostrophes stay, "can't" is not "can") */
   const flat = (x: string) => x.toLowerCase().replace(/[‘’]/g, "'").replace(/[“”"]/g, '').replace(/\s+/g, ' ').trim();
   const hay = flat(cited.map(p => p.text).join(' \u0000 '));
-  return [...answer.matchAll(/["“]([^"”]{2,})["”]/g)].every(m => hay.includes(flat(m[1])));
+  /* (a stop or comma closing the quote, "Acme Ltd.," is the answer's punctuation, not the file's) */
+  return [...answer.matchAll(/["“]([^"”]{2,})["”]/g)].every(m => { const q = flat(m[1]); return hay.includes(q) || hay.includes(q.replace(/[.,;:!?]+$/, '').trim()); });
 }
 
 /** Every value in an answer must be in a passage it cites, with its sign and currency; and when a cited line labels a
  *  value for what was asked ("Monthly rent: $1,500"), the answer's value must be that one, not another field's (facts.ts).
  *  Amounts and dates are where a model goes wrong. */
 export function grounded(answer: string, cited: Passage[], question = ''): boolean {
-  return factCheck(question, answer, cited.map(p => p.text), cited.length).ok;
+  return factCheck(question, inFull(answer), cited.map(p => inFull(p.text)), cited.length).ok;
+}
+/* "$1.5k", "$2bn", "$2 trillion", "₹5 lakh", "2 dozen" are written out as the figures they stand for, on both sides, so
+   "$1.5k" is checked as "$1500" (an "m", "b" or "t" stands for millions only after a currency: "5m" may be metres) */
+const TIMES: Record<string, number> = { k: 1e3, thousand: 1e3, m: 1e6, mn: 1e6, million: 1e6, b: 1e9, bn: 1e9, billion: 1e9, t: 1e12, tn: 1e12, trillion: 1e12, lakh: 1e5, lakhs: 1e5, lac: 1e5, lacs: 1e5, crore: 1e7, crores: 1e7, dozen: 12 };
+const SHORT = /(?<![\p{L}\d.,])(\d[\d,.]*\d|\d)(?:([kK]|[mMbBtT][nN])|(?<=(?:[$€£৳₹¥₩₽]|\b[A-Z]{3}|\bRs\.?|\bTk\.?)\s?(?:\d[\d,.]*\d|\d))([mbtMBT]))(?![\p{L}\d])|(?<![\p{L}\d.,])(\d[\d,.]*\d|\d)\s([Tt]housand|[Mm]illion|[Bb]illion|[Tt]rillion|[Ll]akhs?|[Ll]acs?|[Cc]rores?|[Dd]ozen)\b/gu;
+export function inFull(text: string): string {
+  return text.replace(SHORT, (all, a?: string, k1?: string, k2?: string, b?: string, w?: string) => {
+    const n = readNumber(a ?? b ?? ''), f = TIMES[(k1 ?? k2 ?? w ?? '').toLowerCase()];
+    return n === null || !f ? all : String(Math.round(n * f * 100) / 100);
+  });
 }
 
 export const ANSWER_SCHEMA = { type: 'object', additionalProperties: false, required: ['found', 'answer', 'cites'], properties: { found: { type: 'boolean' }, answer: { type: 'string', maxLength: 800 }, cites: { type: 'array', maxItems: 6, items: { type: 'integer', minimum: 1, maximum: 6 } } } };
