@@ -94,7 +94,8 @@ export async function drawnOf(doc: PDFDocument, pageLimit = Infinity): Promise<D
     if (!(d instanceof PDFDict) || depth >= 4) return;
     const sh = dict(d.get(PDFName.of('Shading'))) ?? (d.get(PDFName.of('ShadingType')) ? d : undefined);
     if (sh) { add(csKind(sh.get(PDFName.of('ColorSpace')), res), page); return; }
-    const key = `${o instanceof PDFRef ? o.toString() : ''}|${page}|pattern`;
+    /* (an uncoloured pattern takes the colour it is painted in, so each colour is looked at) */
+    const key = `${o instanceof PDFRef ? o.toString() : ''}|${page}|pattern|${g.fill}|${g.line}`;
     if (!(p instanceof PDFRawStream) || (o instanceof PDFRef && followed.has(key))) return;
     followed.add(key);
     /* (its colours only: the size it is drawn at is the pattern's own) */
@@ -172,7 +173,7 @@ export async function drawnOf(doc: PDFDocument, pageLimit = Infinity): Promise<D
           } else if (sub === '/Form' && (depth >= 4 || (x instanceof PDFRawStream && x.contents.length >= MOST))) out.cut = true;
           else if (sub === '/Form' && x instanceof PDFRawStream && x.contents.length < MOST) {
             const fm = x.dict.get(PDFName.of('Matrix')), mm = fm instanceof PDFArray && fm.size() === 6 ? fm.asArray().map(v => num(v)) as M : ID;
-            const at = mul(mm, m), seenKey = `${key}|${page}|${at.slice(0, 4).map(v => v.toFixed(2)).join(',')}|${g.lw}|${g.tr}|${g.font}`;
+            const at = mul(mm, m), seenKey = `${key}|${page}|${at.slice(0, 4).map(v => v.toFixed(2)).join(',')}|${g.lw}|${g.tr}|${g.font}|${g.fill}|${g.line}`;
             if (key && followed.has(seenKey)) break;
             followed.add(seenKey);
             const fres = dict(x.dict.get(PDFName.of('Resources'))) ?? res;
