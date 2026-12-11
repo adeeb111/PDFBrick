@@ -1,7 +1,7 @@
 // Page operations built on pdf-lib. Each returns an Operation for the controller,
 // so nothing here touches document state directly.
 
-import { PDFDocument, PDFName, PDFDict, PDFArray, PDFNumber, PDFRef, degrees, type PDFPage } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFDict, PDFArray, PDFNumber, PDFRef, PDFNull, degrees, type PDFPage } from 'pdf-lib';
 import type { Operation } from './controller';
 import { OperationError, stopIfAborted } from './controller';
 import { carryAlong, readOutline, moveOutline, writeOutline, readLabels, writeLabels, labelRanges, fixLinks, named, destPage } from './carry';
@@ -62,6 +62,7 @@ export function deletePages(indexes: number[]): Operation {
       const keptIdx = doc.getPageIndices().filter(i => !gone.has(i));
       fixLinks(doc, doc, keptIdx, kept, s => (gone.has(s) ? undefined : doc.getPage(s).ref));
       dropPlacesOn(doc, gone);
+      dropThreadsAndTagsOn(doc, gone);
       for (const i of [...gone].sort((a, b) => b - a)) doc.removePage(i);
       if (marks.length) writeOutline(doc, moveOutline(marks, p => (gone.has(p) ? undefined : p - [...gone].filter(g => g < p).length)), kept);
       if (labels) writeLabels(doc, labels.filter((_, i) => !gone.has(i)));
@@ -112,6 +113,97 @@ function dropPlacesOn(doc: PDFDocument, gone: Set<number>) {
     }
     if (now.length) prefs.set(PDFName.of('PrintPageRange'), doc.context.obj(now)); else prefs.delete(PDFName.of('PrintPageRange'));
   }
+}
+
+/** Before pages are deleted: article threads lose the parts (beads) on them, and a tagged file's structure loses the
+ *  parts that only name them, so neither points at a page that is no longer in the file (nor keeps it there). */
+function dropThreadsAndTagsOn(doc: PDFDocument, gone: Set<number>) {
+  const ctx = doc.context, cat = doc.catalog, P = (k: string) => PDFName.of(k);
+  const goneRefs = new Set(doc.getPages().filter((_, i) => gone.has(i)).map(p => p.ref.toString()));
+  const isGone = (v: unknown) => v instanceof PDFRef && goneRefs.has(v.toString());
+  // article threads: the beads are a ring (/N next, /V back); those on deleted pages leave it
+  const threads = cat.lookup(P('Threads'));
+  if (threads instanceof PDFArray) for (let k = threads.size() - 1; k >= 0; k--) {
+    const th = threads.lookup(k);
+    if (!(th instanceof PDFDict)) continue;
+    const ring: PDFRef[] = [], seen = new Set<string>();
+    let r = th.get(P('F'));
+    while (r instanceof PDFRef && !seen.has(r.toString()) && ring.length < 100_000) { seen.add(r.toString()); ring.push(r); const b = ctx.lookup(r); r = b instanceof PDFDict ? b.get(P('N')) : undefined; }
+    const left = ring.filter(b => !isGone((ctx.lookup(b) as PDFDict | undefined)?.get(P('P'))));
+    if (left.length === ring.length) continue;
+    if (!left.length) { threads.remove(k); continue; }
+    left.forEach((b, i) => {
+      const d = ctx.lookup(b) as PDFDict;
+      d.set(P('N'), left[(i + 1) % left.length]); d.set(P('V'), left[(i - 1 + left.length) % left.length]);
+      if (i === 0) d.set(P('T'), threads.get(k)); else d.delete(P('T'));
+    });
+    th.set(P('F'), left[0]);
+  }
+  // the structure tree: marked content and objects on deleted pages leave it, and so do the parts left with nothing
+  const root = cat.lookup(P('StructTreeRoot'));
+  if (!(root instanceof PDFDict)) return;
+  const dropped = new Set<string>(), visited = new Set<PDFDict>();
+  /* returns false when the part is left with nothing and should go */
+  const prune = (el: PDFDict, page: unknown, depth: number): boolean => {
+    if (visited.has(el) || depth > 200) return true;
+    visited.add(el);
+    const own = el.get(P('Pg')), pg = own ?? page;
+    const keep = (kid: unknown): boolean => {
+      if (kid instanceof PDFNumber) return !isGone(pg);
+      const d = kid instanceof PDFRef ? ctx.lookup(kid) : kid;
+      if (!(d instanceof PDFDict)) return true;
+      const type = d.get(P('Type'))?.toString();
+      if (type === '/MCR' || type === '/OBJR') return !isGone(d.get(P('Pg')) ?? pg);
+      const ok = prune(d, pg, depth + 1);
+      if (!ok && kid instanceof PDFRef) dropped.add(kid.toString());
+      return ok;
+    };
+    const k = el.get(P('K')), kids = k instanceof PDFRef ? ctx.lookup(k) : k;
+    let had = false, left = 0;
+    if (kids instanceof PDFArray) {
+      had = kids.size() > 0;
+      for (let i = kids.size() - 1; i >= 0; i--) if (!keep(kids.get(i))) kids.remove(i);
+      left = kids.size();
+    } else if (k !== undefined) {
+      had = true;
+      if (keep(k)) left = 1; else el.delete(P('K'));
+    }
+    if (isGone(own)) el.delete(P('Pg'));
+    if (el === root) return true;
+    return had ? left > 0 : !isGone(own);
+  };
+  prune(root, undefined, 0);
+  // the lookup from each page's and box's numbers to its parts: the deleted pages' entries go, and parts that went
+  // are no longer named in what is left
+  const keys = new Set<number>();
+  for (const i of gone) {
+    const pg = doc.getPage(i).node, n = pg.get(P('StructParents'));
+    if (n instanceof PDFNumber) keys.add(n.asNumber());
+    const annots = pg.lookup(P('Annots'));
+    if (annots instanceof PDFArray) for (let a = 0; a < annots.size(); a++) { const ad = annots.lookup(a), sp = ad instanceof PDFDict ? ad.get(P('StructParent')) : undefined; if (sp instanceof PDFNumber) keys.add(sp.asNumber()); }
+  }
+  const isDropped = (v: unknown) => v instanceof PDFRef && dropped.has(v.toString());
+  const walk = (node: unknown, depth: number) => {
+    if (!(node instanceof PDFDict) || depth > 30) return;
+    const nums = node.lookup(P('Nums'));
+    if (nums instanceof PDFArray) for (let i = nums.size() - 2; i >= 0; i -= 2) {
+      const key = nums.get(i), v = nums.get(i + 1), list = v instanceof PDFRef ? ctx.lookup(v) : v;
+      if ((key instanceof PDFNumber && keys.has(key.asNumber())) || isDropped(v)) { nums.remove(i + 1); nums.remove(i); continue; }
+      if (list instanceof PDFArray) for (let j = 0; j < list.size(); j++) if (isDropped(list.get(j))) list.set(j, PDFNull);
+    }
+    const kids = node.lookup(P('Kids'));
+    if (kids instanceof PDFArray) for (let i = 0; i < kids.size(); i++) walk(kids.lookup(i), depth + 1);
+  };
+  walk(root.lookup(P('ParentTree')), 0);
+  /* parts named by their id */
+  const ids = (node: unknown, depth: number) => {
+    if (!(node instanceof PDFDict) || depth > 30) return;
+    const names = node.lookup(P('Names'));
+    if (names instanceof PDFArray) for (let i = names.size() - 2; i >= 0; i -= 2) if (isDropped(names.get(i + 1))) { names.remove(i + 1); names.remove(i); }
+    const kids = node.lookup(P('Kids'));
+    if (kids instanceof PDFArray) for (let i = 0; i < kids.size(); i++) ids(kids.lookup(i), depth + 1);
+  };
+  ids(root.lookup(P('IDTree')), 0);
 }
 
 /** Form fields whose every box sits on the pages being deleted go with them, so no field is left pointing at a page
