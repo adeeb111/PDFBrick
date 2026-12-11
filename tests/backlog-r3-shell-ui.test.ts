@@ -157,3 +157,14 @@ describe('phone editors', () => {
     expect(gripReach(595, 374) * 374 / 595).toBeCloseTo(22, 6);
   });
 });
+
+describe('right to left', () => {
+  it('H7-6: the chat bubbles\' tails and the Ask header\'s padding follow the reading direction', async () => {
+    const css = (await import('node:fs')).readFileSync('src/ui/workspaces.css', 'utf8');
+    const rule = (sel: string) => new RegExp(`^${sel.replace(/\./g, '\\.')} \\{([^}]*)\\}`, 'm').exec(css)?.[1] ?? '';
+    expect(rule('.msg.mine')).toContain('border-end-end-radius: 4px');
+    expect(rule('.msg.them')).toContain('border-end-start-radius: 4px');
+    expect(rule('.msg.mine') + rule('.msg.them')).not.toMatch(/border-radius: \d+px \d+px/);
+    expect(rule('.askpanel header')).toContain('padding-inline: 16px 10px');
+  });
+});
