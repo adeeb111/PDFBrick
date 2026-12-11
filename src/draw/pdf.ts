@@ -14,6 +14,7 @@ import { EmbeddedFont, gidHex, withSpans } from '../text/embed';
 import { stopIfAborted, type Operation } from '../core/controller';
 import { t, tn } from '../i18n/i18n';
 import { collectGarbage } from '../core/gc';
+import { userUnit } from '../core/page-size';
 import { sanitizePage, isEmpty, type DPage, type DBox, type DCover } from './model';
 import type { DrawState } from './store';
 import { toPrims, arrowHead, type Prim } from './display';
@@ -81,6 +82,13 @@ export function displayMatrix(page: PDFPage): [number, number, number, number, n
   if (r === 180) return [-1, 0, 0, 1, x0 + W0, y0];
   if (r === 270) return [0, -1, -1, 0, x0 + W0, y0 + H0];
   return [1, 0, 0, -1, x0, y0 + H0];
+}
+
+/** Matrix from shown page space in points (top-left origin, y down, the page's /UserUnit applied) to its PDF user
+ *  space: displayMatrix for a page whose units are points. */
+export function shownMatrix(page: PDFPage): [number, number, number, number, number, number] {
+  const [a, b, c, d, e, f] = displayMatrix(page), u = userUnit(page);
+  return [a / u, b / u, c / u, d / u, e, f];
 }
 
 function ellipseOps(cx: number, cy: number, rx: number, ry: number): PDFOperator[] {

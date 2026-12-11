@@ -1,4 +1,4 @@
-import { PDFDocument, PDFName, PDFDict, PDFArray, PDFHexString, PDFString, PDFStream, PDFNumber, PDFBool } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFDict, PDFArray, PDFHexString, PDFString, PDFStream, PDFNumber, PDFBool, PDFRef, PDFRawStream, decodePDFRawStream } from 'pdf-lib';
 import { collectGarbage } from '../../core/gc';
 import type { ToolContext } from '../types';
 import { requireDoc, baseName } from '../organize/_shared';
@@ -45,6 +45,10 @@ const BARRED_KEYS: [string, (d: PDFDict) => boolean][] = [
 ];
 const BLENDS = new Set(['/Normal', '/Compatible', '/Multiply', '/Screen', '/Overlay', '/Darken', '/Lighten', '/ColorDodge', '/ColorBurn', '/HardLight', '/SoftLight', '/Difference', '/Exclusion', '/Hue', '/Saturation', '/Color', '/Luminosity']);
 const INTENTS = new Set(['/RelativeColorimetric', '/AbsoluteColorimetric', '/Perceptual', '/Saturation']);
+/** colourants a DeviceN colour may name without a Colorants entry (6.2.4.4) */
+const PROCESS = new Set(['Cyan', 'Magenta', 'Yellow', 'Black', 'None', 'All']);
+/** ICC profile classes and colour spaces PDF/A allows for a colour space's profile (6.2.4.2) */
+const ICC_CLASSES = new Set(['prtr', 'mntr', 'scnr', 'spac']), ICC_SPACES = new Set(['RGB ', 'CMYK', 'GRAY', 'Lab ']);
 
 /** An action PDF/A does not allow (actions written inside another dictionary are not objects of their own, so links' and
  *  fields' actions are looked at where they are) */
@@ -61,7 +65,11 @@ export function pdfaProblems(doc: PDFDocument): string[] {
   const fonts = new Set<string>(), filters = new Set<string>(), keys = new Set<string>();
   let attached = false, actions = false, signed = false;
   const names = (v: unknown) => (v instanceof PDFName ? [v] : v instanceof PDFArray ? v.asArray() : []).map(n => n.toString().slice(1));
+  /* colour spaces (arrays, often written inside a page's resources) and halftones, looked at after the walk */
+  const spaces = new Set<PDFArray>(), halftones = new Set<PDFDict>();
+  const space = (v: unknown) => { if (v instanceof PDFArray) spaces.add(v); else if (v instanceof PDFDict) for (const k of v.keys()) { const s = v.lookup(k); if (s instanceof PDFArray) spaces.add(s); } };
   for (const [, obj] of ctx.enumerateIndirectObjects()) {
+    if (obj instanceof PDFArray) spaces.add(obj);
     if (obj instanceof PDFStream) {
       for (const f of names(obj.dict.lookup(PDFName.of('Filter')))) if (!FILTERS.has(f)) filters.add(f);
       if (obj.dict.get(PDFName.of('F'))) keys.add('F');
@@ -69,6 +77,12 @@ export function pdfaProblems(doc: PDFDocument): string[] {
     }
     const o = obj instanceof PDFStream ? obj.dict : obj;
     if (!(o instanceof PDFDict)) continue;
+    space(o.lookup(PDFName.of('ColorSpace')));
+    const res = o.lookup(PDFName.of('Resources'));
+    if (res instanceof PDFDict) space(res.lookup(PDFName.of('ColorSpace')));
+    const ht = o.lookup(PDFName.of('HT'));
+    if (ht instanceof PDFDict) halftones.add(ht);
+    if (o.get(PDFName.of('HalftoneType'))) halftones.add(o);
     for (const [k, where] of BARRED_KEYS) if (o.get(PDFName.of(k)) && where(o)) keys.add(k);
     if (o.lookup(PDFName.of('Interpolate')) === PDFBool.True) keys.add('Interpolate');
     const bm = o.get(PDFName.of('BM')), ri = o.get(PDFName.of('RI')) ?? (o.get(PDFName.of('Subtype'))?.toString() === '/Image' ? o.get(PDFName.of('Intent')) : undefined);
@@ -138,7 +152,66 @@ export function pdfaProblems(doc: PDFDocument): string[] {
   if (attached) out.push(t('The file has attachments: PDF/A-2 allows only attached files that are PDF/A themselves.'));
   if (small.length) out.push(t('Pages {pages} are smaller than 3 or larger than 14,400 units, which PDF/A does not allow.', { pages: small.join(', ') }));
   if (signed) out.push(t('The file is signed: the copy is saved anew, so its signatures no longer match it.'));
+  out.push(...colourProblems(spaces), ...halftoneProblems(halftones), ...layerProblems(doc));
   return [...new Set(out)];
+}
+
+/** DeviceN colours with too many colourants or spot colours not described (6.1.13-9, 6.2.4.4-1), and colour profiles
+ *  of a class, colour space or version PDF/A does not allow (6.2.4.2-1: read from the profile's header) */
+function colourProblems(spaces: Set<PDFArray>): string[] {
+  const out: string[] = [];
+  for (const a of spaces) {
+    const kind = a.get(0)?.toString();
+    if (kind === '/DeviceN') {
+      const inks = a.lookup(1), attrs = a.size() > 4 ? a.lookup(4) : undefined, cols = attrs instanceof PDFDict ? attrs.lookup(PDFName.of('Colorants')) : undefined;
+      if (!(inks instanceof PDFArray)) continue;
+      if (inks.size() > 32) out.push(t('A DeviceN colour has more than 32 colourants, which PDF/A does not allow.'));
+      const spots = inks.asArray().map(n => n.toString().slice(1)).filter(n => !PROCESS.has(n));
+      if (spots.some(n => !(cols instanceof PDFDict && cols.get(PDFName.of(n))))) out.push(t('A spot colour has no Colorants entry, which PDF/A asks for.'));
+    } else if (kind === '/ICCBased') {
+      const s = a.lookup(1);
+      if (!(s instanceof PDFRawStream)) continue;
+      let b: Uint8Array;
+      try { b = decodePDFRawStream(s).decode(); } catch { continue; }
+      if (b.length < 20) continue;
+      const tag = (at: number) => String.fromCharCode(...b.subarray(at, at + 4));
+      if (!ICC_CLASSES.has(tag(12)) || !ICC_SPACES.has(tag(16)) || b[8] >= 5) out.push(t('A colour profile in the file is of a kind or version PDF/A does not allow.'));
+    }
+  }
+  return out;
+}
+
+/** A halftone's transfer function where PDF/A bars it (for the process colours, or a halftone not for one colourant),
+ *  or missing where it is needed (for a spot colour) (6.2.5-6) */
+function halftoneProblems(halftones: Set<PDFDict>): string[] {
+  const of = new Map<PDFDict, string>();
+  for (const h of halftones) if (h.lookup(PDFName.of('HalftoneType'))?.toString() === '5') for (const k of h.keys()) { const l = h.lookup(k), v = l instanceof PDFStream ? l.dict : l; if (v instanceof PDFDict) of.set(v, k.toString().slice(1)); }
+  const wrong = (h: PDFDict, colourant: string | undefined) => {
+    if (colourant === 'Default' || h.lookup(PDFName.of('HalftoneType'))?.toString() === '5') return false;
+    const tf = !!h.get(PDFName.of('TransferFunction'));
+    return colourant === undefined || ['Cyan', 'Magenta', 'Yellow', 'Black'].includes(colourant) ? tf : !tf;
+  };
+  return [...halftones, ...of.keys()].some(h => wrong(h, of.get(h))) ? [t('A halftone has a transfer function where PDF/A does not allow one, or lacks one it needs.')] : [];
+}
+
+/** Layer settings PDF/A asks for: each a name of its own, an order that lists every layer, no automatic states (6.9) */
+function layerProblems(doc: PDFDocument): string[] {
+  const ocp = doc.catalog.lookup(PDFName.of('OCProperties'));
+  if (!(ocp instanceof PDFDict)) return [];
+  const more = ocp.lookup(PDFName.of('Configs')), configs = [ocp.lookup(PDFName.of('D')), ...(more instanceof PDFArray ? more.asArray().map((_, i) => more.lookup(i)) : [])].filter((c): c is PDFDict => c instanceof PDFDict);
+  const ocgs = ocp.lookup(PDFName.of('OCGs')), all = ocgs instanceof PDFArray ? ocgs.asArray().filter((r): r is PDFRef => r instanceof PDFRef).map(String) : [];
+  const listed = (v: unknown, into: Set<string>, depth = 0): Set<string> => {
+    if (v instanceof PDFArray && depth < 30) for (const x of v.asArray()) { if (x instanceof PDFRef) into.add(String(x)); listed(doc.context.lookup(x), into, depth + 1); }
+    return into;
+  };
+  const seen = new Set<string>();
+  const bad = configs.some(c => {
+    const n = c.lookup(PDFName.of('Name')), name = n instanceof PDFString || n instanceof PDFHexString ? n.decodeText() : '';
+    const order = c.lookup(PDFName.of('Order')), inOrder = order ? listed(order, new Set()) : null;
+    const dup = seen.has(name); seen.add(name);
+    return !name || dup || !!c.get(PDFName.of('AS')) || (inOrder !== null && all.some(r => !inOrder.has(r)));
+  });
+  return bad ? [t('The layer settings break PDF/A\'s rules: each needs its own name, its order must list every layer, and none may switch layers by itself.')] : [];
 }
 
 export async function run(ctx: ToolContext) {
