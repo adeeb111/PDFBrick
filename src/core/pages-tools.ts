@@ -102,6 +102,8 @@ export async function fillForm(bytes: Uint8Array, values: Record<string, string>
   /* a static XFA form keeps a second copy of the answers that Acrobat shows instead: with answers changed, that part
      goes, so every reader shows the ones filled in here */
   const plain = changed > 0 && wasXfa === 'static';
+  // an old drawing taken off must not stay in the file unseen, with the old answer in it
+  if (undrawn.length) collectGarbage(doc);
   return { bytes: await doc.save({ updateFieldAppearances: false }), changed, skipped, unknown, undrawn, plain };
 }
 

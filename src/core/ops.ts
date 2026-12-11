@@ -245,20 +245,25 @@ export function copyInfo(src: PDFDocument, out: PDFDocument) {
   if (c) out.setCreator(c); if (d) out.setCreationDate(d);
 }
 
+/** How the file opens, on a new file made from its pages: its layout, its panel (bookmarks only when it has them),
+ *  and the page it opens on when that page came along (`to`, by the source page's index). */
+export function copyOpening(src: PDFDocument, out: PDFDocument, to: (srcIndex: number) => PDFRef | undefined, keepView = true) {
+  const layout = src.catalog.get(PDFName.of('PageLayout')), mode = src.catalog.get(PDFName.of('PageMode'));
+  if (layout instanceof PDFName) out.catalog.set(PDFName.of('PageLayout'), layout);
+  if (mode instanceof PDFName && (mode.toString() !== '/UseOutlines' || out.catalog.has(PDFName.of('Outlines')))) out.catalog.set(PDFName.of('PageMode'), mode);
+  const open = src.catalog.lookup(PDFName.of('OpenAction'));
+  const at = destPage(src, open instanceof PDFDict ? (open.get(PDFName.of('S'))?.toString() === '/GoTo' ? open.lookup(PDFName.of('D')) : undefined) : open);
+  const ref = at ? to(at.page) : undefined;
+  if (at && ref) out.catalog.set(PDFName.of('OpenAction'), out.context.obj([ref, ...(keepView && at.view.length ? at.view : [PDFName.of('Fit')])]));
+}
+
 export async function extractFrom(src: PDFDocument, indexes: number[]): Promise<Uint8Array> {
   const out = await PDFDocument.create();
   const copied = await out.copyPages(src, indexes);
   copied.forEach(p => out.addPage(p));
   carryAlong(src, out, indexes, copied);
   copyInfo(src, out);
-  // how the file opens: its layout, its panel, and the page it opens on when that page came along
-  const layout = src.catalog.get(PDFName.of('PageLayout')), mode = src.catalog.get(PDFName.of('PageMode'));
-  if (layout instanceof PDFName) out.catalog.set(PDFName.of('PageLayout'), layout);
-  if (mode instanceof PDFName && (mode.toString() !== '/UseOutlines' || out.catalog.has(PDFName.of('Outlines')))) out.catalog.set(PDFName.of('PageMode'), mode);
-  const open = src.catalog.lookup(PDFName.of('OpenAction'));
-  const at = destPage(src, open instanceof PDFDict ? (open.get(PDFName.of('S'))?.toString() === '/GoTo' ? open.lookup(PDFName.of('D')) : undefined) : open);
-  const k = at ? indexes.indexOf(at.page) : -1;
-  if (at && k >= 0) out.catalog.set(PDFName.of('OpenAction'), out.context.obj([copied[k].ref, ...at.view]));
+  copyOpening(src, out, s => { const k = indexes.indexOf(s); return k >= 0 ? copied[k].ref : undefined; });
   return out.save();
 }
 

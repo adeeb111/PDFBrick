@@ -265,7 +265,8 @@ async function combineSheet(items: Item[], c: BrickCtx, title: string): Promise<
       for (const s of own) { const n = unique(own.length > 1 ? s.name : base(it.name)); map.set(s.name.toLowerCase(), n); s.name = n; s.from = undefined; book.push(s); }
       const to = (f: string) => renameRefs(f, n => map.get(n.toLowerCase()));
       for (const s of own) {
-        for (const [k, v] of s.cells) if (v.startsWith('=')) s.cells.set(k, to(v));
+        /* a cell marked as text only looks like a formula: its words stay as they are */
+        for (const [k, v] of s.cells) if (v.startsWith('=') && s.styles.get(k)?.fmt !== 'text') s.cells.set(k, to(v));
         if (s.names) for (const [n, v] of Object.entries(s.names)) s.names[n] = to(v);
         for (const pv of s.pivots ?? []) if (pv.source?.sheet) pv.source.sheet = map.get(pv.source.sheet.toLowerCase()) ?? pv.source.sheet;
       }
