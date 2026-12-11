@@ -3,9 +3,9 @@
 import { PDFDocument, PDFName, PDFArray, PDFDict, PDFHexString, PDFPage, degrees } from 'pdf-lib';
 import { OperationError } from './controller';
 import { collectGarbage } from './gc';
-import { extractFrom, copyInfo, type SplitStep } from './ops';
+import { extractFrom, copyInfo, copyOpening, type SplitStep } from './ops';
 import { readyToPlace, embedShown, drawShown, placeLinks, placeFields, type Shown } from './place';
-import { readOutline, moveOutline, writeOutline, readLabels, writeLabels, fixLinks, carryAlong, carryFiles } from './carry';
+import { readOutline, moveOutline, writeOutline, readLabels, writeLabels, fixLinks, carryAlong, carryFiles, carryLayers } from './carry';
 import { displayMatrix } from '../draw/pdf';
 import { t } from '../i18n/i18n';
 
@@ -60,6 +60,9 @@ export async function booklet(bytes: Uint8Array, paper = 'a4'): Promise<Uint8Arr
   });
   placed.forEach(f => f());
   writeOutline(out, moveOutline(readOutline(src), k => sideOf.get(k), false));
+  // the layers hidden in the file stay hidden, and it opens as it did
+  carryLayers(src, out);
+  copyOpening(src, out, j => (sideOf.has(j) ? out.getPage(sideOf.get(j)!).ref : undefined), false);
   copyInfo(src, out);
   carryFiles(src, out);
   return out.save();
@@ -89,6 +92,9 @@ export async function scaleTo(bytes: Uint8Array, paper: string, margin = 0): Pro
   writeOutline(out, moveOutline(readOutline(src), k => k, false));
   const labels = readLabels(src);
   if (labels) writeLabels(out, labels);
+  // the layers hidden in the file stay hidden, and it opens as it did
+  carryLayers(src, out);
+  copyOpening(src, out, k => out.getPage(k)?.ref, false);
   copyInfo(src, out);
   carryFiles(src, out);
   return out.save();
@@ -105,6 +111,8 @@ export async function overlay(bytes: Uint8Array, over: Uint8Array, opt: { behind
   if (!o.getPageCount()) throw new OperationError(t('The overlay PDF has no pages, so there is nothing to put on the pages.'));
   // each overlay page as it shows (turned, cropped), so a turned page is not drawn sideways
   const emb = await embedShown(doc, o.getPages());
+  // a layer hidden in the overlay file stays hidden
+  carryLayers(o, doc);
   if (opt.matchPages) opt.skipped?.(Math.max(0, doc.getPageCount() - emb.length));
   doc.getPages().forEach((p, i) => {
     const ep = opt.matchPages ? emb[i] : emb[0];
@@ -114,6 +122,8 @@ export async function overlay(bytes: Uint8Array, over: Uint8Array, opt: { behind
     const x = box.x + (width - ep.w * sc) / 2, y = box.y + (height - ep.h * sc) / 2, W = ep.w * sc, H = ep.h * sc, r = ep.turn;
     const [ox, oy] = r === 90 ? [x, y + H] : r === 180 ? [x + W, y + H] : r === 270 ? [x + W, y] : [x, y];
     const draw = { x: ox, y: oy, xScale: sc, yScale: sc, rotate: degrees(-r), opacity: opacityOf(opt.opacity) };
+    // the overlay's web links come with it (a link to one of its own pages has nowhere to go here)
+    placeLinks(doc, p, ep, x, y, sc, () => undefined, o.getPages());
     if (!opt.behind) { p.drawPage(ep.e, draw); return; }
     // behind: the overlay goes first in the page's content, so the page draws over it. pdf-lib appends the overlay
     // as the last stream of the page's content list (a single stream becomes a list first); that list may also be
@@ -332,6 +342,9 @@ export async function combineToOne(bytes: Uint8Array, gap = 12, shrunk?: (scale:
   const page = out.addPage([W, H]);
   let y = H;
   for (const p of pages) { y -= p.h * k; const x = (W - p.w * k) / 2; drawShown(page, p, x, y, k); placeLinks(out, page, p, x, y, k, () => page.ref, src.getPages()); y -= gap * k; }
+  // the layers hidden in the file stay hidden, and it opens as it did
+  carryLayers(src, out);
+  copyOpening(src, out, () => page.ref, false);
   copyInfo(src, out);
   carryFiles(src, out);
   return out.save();
@@ -352,6 +365,9 @@ export async function poster(bytes: Uint8Array, index: number, paper: string, ac
     const sheet = out.addPage([pw, ph]);
     drawShown(sheet, ep, -c * (pw - overlap), ph - total + r * (ph - overlap), sc);
   }
+  // the layers hidden in the file stay hidden, and it opens as it did
+  carryLayers(src, out);
+  copyOpening(src, out, k => (k === index ? out.getPage(0).ref : undefined), false);
   copyInfo(src, out);
   carryFiles(src, out);
   return out.save();

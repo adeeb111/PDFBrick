@@ -190,7 +190,8 @@ export async function projectPdf(name: string, brick: Uint8Array, docs: Uint8Arr
           if (!a || a.lookup(PDFName.of('Subtype'))?.toString() !== '/Link') continue;
           const to = dest(a);
           if (!to.goTo) continue;
-          a.delete(PDFName.of('Dest')); a.delete(PDFName.of('A'));
+          if (to.aaKey) { const aa = a.lookup(PDFName.of('AA')); if (aa instanceof PDFDict) aa.delete(PDFName.of(to.aaKey)); }
+          else { a.delete(PDFName.of('Dest')); a.delete(PDFName.of('A')); }
           if (to.page >= 0) links.push({ page: first + i, k, to: to.page, view: to.view });
         }
       });
@@ -257,16 +258,22 @@ function destReader(src: import('pdf-lib').PDFDocument, pageAt: Map<string, numb
     };
     return walk(tree, 0);
   };
-  return (it: import('pdf-lib').PDFDict): { page: number; view: import('pdf-lib').PDFObject[]; goTo: boolean } => {
-    let d: unknown = it.lookup(PDFName.of('Dest')), goTo = !!d;
+  return (it: import('pdf-lib').PDFDict): { page: number; view: import('pdf-lib').PDFObject[]; goTo: boolean; aaKey?: string } => {
+    let d: unknown = it.lookup(PDFName.of('Dest')), goTo = !!d, aaKey: string | undefined;
     if (!d) { const a = it.lookup(PDFName.of('A')); if (a instanceof PDFDict && a.lookup(PDFName.of('S'))?.toString() === '/GoTo') { d = a.lookup(PDFName.of('D')); goTo = true; } }
-    if (d && !(d instanceof PDFArray)) d = named(d);
+    /* a link whose GoTo is one of its extra actions (on release, on press) */
+    if (!d) {
+      const aa = it.lookup(PDFName.of('AA'));
+      if (aa instanceof PDFDict) for (const k of ['U', 'D']) { const a = aa.lookup(PDFName.of(k)); if (a instanceof PDFDict && a.lookup(PDFName.of('S'))?.toString() === '/GoTo') { d = a.lookup(PDFName.of('D')); goTo = true; aaKey = k; break; } }
+    }
+    /* a name is looked up; a destination written as a dictionary holds its own /D */
+    if (d && !(d instanceof PDFArray) && !(d instanceof PDFDict)) d = named(d);
     if (d instanceof PDFDict) d = d.lookup(PDFName.of('D'));
     const p = d instanceof PDFArray ? d.get(0) : null;
     const view = d instanceof PDFArray ? d.asArray().slice(1).filter(x => !(x instanceof PDFRef)) : [];
     /* a page reference, or the page's number in its file */
     const n = p instanceof PDFNumber ? p.asNumber() : NaN, byNumber = Number.isInteger(n) && n >= 0 && n < src.getPageCount() ? src.getPage(n).ref : null;
-    return { page: p instanceof PDFRef ? pageAt.get(p.toString()) ?? -1 : byNumber ? pageAt.get(byNumber.toString()) ?? -1 : -1, view, goTo };
+    return { page: p instanceof PDFRef ? pageAt.get(p.toString()) ?? -1 : byNumber ? pageAt.get(byNumber.toString()) ?? -1 : -1, view, goTo, aaKey };
   };
 }
 
@@ -281,7 +288,10 @@ function readOutline(src: import('pdf-lib').PDFDocument, pageAt: Map<string, num
     for (let it = first, n = 0; it instanceof PDFDict && !seen.has(it) && n < 5000 && depth < 30; it = it.lookup(PDFName.of('Next')), n++) {
       seen.add(it);
       const t = it.lookup(PDFName.of('Title'));
-      out.push({ title: t instanceof PDFString || t instanceof PDFHexString ? t.decodeText() : '', page: pageOf(it), ...webOf(it), kids: list(it.lookup(PDFName.of('First')), depth + 1) });
+      const m: Mark = { title: t instanceof PDFString || t instanceof PDFHexString ? t.decodeText() : '', page: pageOf(it), ...webOf(it), kids: list(it.lookup(PDFName.of('First')), depth + 1) };
+      /* one that went somewhere that cannot be kept (another file, a menu command) and holds no others would open nothing */
+      if (m.page < 0 && !m.uri && !m.kids.length && (it.has(PDFName.of('A')) || it.has(PDFName.of('Dest')))) continue;
+      out.push(m);
     }
     return out;
   };
@@ -331,15 +341,17 @@ function writeOutline(doc: import('pdf-lib').PDFDocument, marks: Mark[]) {
       if (m.page >= 0 && pages[m.page]) d.set(PDFName.of('Dest'), ctx.obj([pages[m.page].ref, PDFName.of('Fit')]));
       else if (m.uri) d.set(PDFName.of('A'), ctx.obj({ S: 'URI', URI: PDFString.of(encodeURI(decodeURISafe(m.uri)).replace(/[()\\]/g, c => `%${c.charCodeAt(0).toString(16)}`)) }));
       const k = build(m.kids, refs[i]);
+      /* closed: minus all the bookmarks below it, at every level */
       if (k.first) { d.set(PDFName.of('First'), k.first); d.set(PDFName.of('Last'), k.last!); d.set(PDFName.of('Count'), PDFNumber.of(-k.count)); }
       ctx.assign(refs[i], d);
-      count += 1;
+      count += 1 + k.count;
     });
     return { first: refs[0], last: refs[refs.length - 1], count };
   };
   const top = build(marks, rootRef);
   if (!top.first) return;
-  root.set(PDFName.of('First'), top.first); root.set(PDFName.of('Last'), top.last!); root.set(PDFName.of('Count'), PDFNumber.of(top.count));
+  /* every bookmark is closed, so the file shows its top level */
+  root.set(PDFName.of('First'), top.first); root.set(PDFName.of('Last'), top.last!); root.set(PDFName.of('Count'), PDFNumber.of(marks.length));
   doc.catalog.set(PDFName.of('Outlines'), rootRef);
 }
 

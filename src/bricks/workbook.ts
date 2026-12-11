@@ -53,7 +53,8 @@ export function renameTables(own: Sheet[], book: Sheet[]): void {
       const re = new RegExp(`("(?:[^"]|"")*")|(^|[^\\w.\\\\])${quoted(was)}(?=\\[)`, 'gi');
       const to = (f: string) => f.replace(re, (whole: string, text: string | undefined, before: string) => (text ? whole : `${before}${x.name}`));
       for (const s of own) {
-        for (const [at, f] of s.cells) if (f.startsWith('=')) s.cells.set(at, to(f));
+        /* a cell marked as text only looks like a formula: its words stay as they are */
+        for (const [at, f] of s.cells) if (f.startsWith('=') && s.styles.get(at)?.fmt !== 'text') s.cells.set(at, to(f));
         if (s.names) for (const [n, v] of Object.entries(s.names)) s.names[n] = to(v);
         for (const pv of s.pivots ?? []) if (pv.source?.name?.toLowerCase() === was.toLowerCase()) pv.source.name = x.name;
       }

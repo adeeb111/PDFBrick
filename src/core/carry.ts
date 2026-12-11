@@ -341,7 +341,7 @@ export function carryFiles(src: PDFDocument, out: PDFDocument) {
 /** The layers (optional content) of the copied pages keep the source's hidden ones hidden: pdf-lib copies the
  *  layers with the pages but not the file's list of them, and a reader shows every layer of a file with no list. Each
  *  copied layer not yet listed in `out` is listed, hidden when a source layer of that name is hidden. */
-function carryLayers(src: PDFDocument, out: PDFDocument) {
+export function carryLayers(src: PDFDocument, out: PDFDocument) {
   const so = src.catalog.lookup(PDFName.of('OCProperties'));
   if (!(so instanceof PDFDict)) return;
   const sd = so.lookup(PDFName.of('D')), all = so.lookup(PDFName.of('OCGs'));
