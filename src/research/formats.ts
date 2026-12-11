@@ -76,7 +76,9 @@ export function fromCsl(o: Record<string, unknown>, taken: Iterable<string>): Re
 }
 export function readCsl(src: string, taken: Iterable<string> = []): Ref[] {
   let j: unknown; try { j = JSON.parse(src); } catch { return []; }
-  const items = Array.isArray(j) ? j : j && typeof j === 'object' ? [((j as { message?: unknown }).message ?? j)] : [];
+  /* one work ({message}), a search answer ({message: {items}} from Crossref, {results} from OpenAlex) or a list */
+  const one = j && typeof j === 'object' ? ((j as { message?: unknown }).message ?? j) as { items?: unknown; results?: unknown } : null;
+  const items = Array.isArray(j) ? j : one ? (Array.isArray(one.items) ? one.items : Array.isArray(one.results) ? one.results : [one]) : [];
   const used = new Set(taken), out: Ref[] = [];
   for (const it of items.slice(0, 20000)) { if (!it || typeof it !== 'object') continue; const r = fromCsl(it as Record<string, unknown>, used); if (r) { used.add(r.tag); out.push(r); } }
   return out;

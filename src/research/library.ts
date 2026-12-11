@@ -4,6 +4,7 @@
    become evidence for the source they came from, by the book's id) but never changes.
    Every record read back is checked before it is used, so a damaged entry is skipped rather than breaking the screen. */
 import { cleanRef, type Ref } from './ref';
+import { t } from '../i18n/i18n';
 
 const DB = 'pdfbrick-research', VERSION = 1;
 
@@ -139,7 +140,7 @@ export function stateOf(f: Finding): FindingState {
 /** Short words for a source in chips and lists: Smith 2022 · 3GPP 2023 · "Untitled" when nothing else is known. */
 export function shortName(s: Pick<Ref, 'author' | 'title' | 'year'>): string {
   const first = s.author.split(';')[0]?.split(',')[0]?.trim();
-  return `${first || s.title.split(/\s+/).slice(0, 4).join(' ')}${s.year ? ` ${s.year}` : ''}`;
+  return `${first || s.title.split(/\s+/).slice(0, 4).join(' ') || t('Untitled')}${s.year ? ` ${s.year}` : ''}`;
 }
 /** The names under a source's title: "Smith, Lee, Kim" (three at most, then "et al."). */
 export function namesLine(author: string): string {
