@@ -75,13 +75,21 @@ export async function applyEdits(bytes: Uint8Array, e: Edits): Promise<Uint8Arra
   const byName = (n: string) => form.getFields().find(f => f.getName() === n);
   for (const n of e.remove) { const f = byName(n); if (f) form.removeField(f); }
   const rules: Rules = { ...e.rules };
+  const renames: { f: NonNullable<ReturnType<typeof byName>>; from: string; to: string }[] = [];
   for (const c of e.change) {
     const f = byName(c.name); if (!f) continue;
     if (c.rect) { const w = f.acroField.getWidgets()[0], pg = doc.getPages().find(p => w?.P() && p.ref === w.P()) ?? doc.getPage(0); w?.setRectangle(box(pg, c.rect)); }
     if (c.options && (f instanceof PDFDropdown || f instanceof PDFOptionList)) f.setOptions(c.options.filter(Boolean));
     if (c.readOnly !== undefined) { if (c.readOnly) f.enableReadOnly(); else f.disableReadOnly(); }
-    if (c.rename && c.rename !== c.name && !byName(c.rename)) { f.acroField.setPartialName(c.rename); if (rules[c.name]) { rules[c.rename] = rules[c.name]; delete rules[c.name]; } }
+    if (c.rename && c.rename !== c.name) renames.push({ f, from: c.name, to: c.rename });
   }
+  /* renames all at once, so two names swapped (A to B, B to A) or a chain (A to B, B to C) go through; a name kept by
+     a field that is not renamed away, or wanted by two, is not taken */
+  const leaving = new Set(renames.map(r => r.from));
+  const ok = renames.filter(r => (!byName(r.to) || leaving.has(r.to)) && renames.filter(x => x.to === r.to).length === 1);
+  const kept = ok.map(r => rules[r.from]);
+  ok.forEach((r, i) => { r.f.acroField.setPartialName(`\u0001rename${i}`); delete rules[r.from]; });
+  ok.forEach((r, i) => { r.f.acroField.setPartialName(r.to); if (kept[i]) rules[r.to] = kept[i]; });
   for (const a of e.add) {
     if (a.page < 0 || a.page >= doc.getPageCount() || a.w < 4 || a.h < 4 || byName(a.name)) continue;
     const page = doc.getPage(a.page), r = box(page, a), border = { borderColor: rgb(0.36, 0.38, 0.44), borderWidth: 1 };

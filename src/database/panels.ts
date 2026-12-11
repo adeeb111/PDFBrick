@@ -55,9 +55,9 @@ export async function queryPanel(base: Base, tableId: string, then: { saveView: 
       <label>${esc(t('Group by'))}<select data-q="group">${opts(q.group, t('No grouping'), f => f.type !== 'long' && f.type !== 'check')}</select></label>
       <label>${esc(t('Show'))}<select data-q="agg">${(['count', 'sum', 'avg', 'min', 'max'] as Agg[]).map(a => `<option value="${a}"${a === q.aggs[0].fn ? ' selected' : ''}>${esc(aggName(a))}</option>`).join('')}</select></label>
       ${q.aggs[0].fn === 'count' ? '' : `<label>${esc(t('Of'))}<select data-q="aggf">${opts(q.aggs[0].field, undefined, nums) || `<option value="">${esc(t('Add a Number or Amount field first'))}</option>`}</select></label>`}</div>
-      <div class="dbqres"><p class="dbcount">${esc(tn(res.rows.length, '{n} row', '{n} rows'))}${res.rows.length > 300 ? ` · ${esc(t('the first {n} shown; all are in Sheets', { n: 300 }))}` : ''}</p>${leftOut(res)}
+      <div class="dbqres"><p class="dbcount">${esc(tn(M.recordCount(res), '{n} row', '{n} rows'))}${M.recordCount(res) > 300 ? ` · ${esc(t('the first {n} shown; all are in Sheets', { n: 300 }))}` : ''}</p>${leftOut(res)}
         ${q.group && numeric ? bars(res.rows.slice(0, 40).map(r => String(r[0])), res.rows.slice(0, 40).map(r => Number(r[r.length - 1]) || 0)) : ''}
-        <div class="dbscroll"><table class="dbt"><thead><tr>${res.columns.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${res.rows.slice(0, 300).map(r => `<tr>${r.map(v => `<td class="${typeof v === 'number' ? 'number' : ''}">${esc(fmt(v))}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>
+        <div class="dbscroll"><table class="dbt"><thead><tr>${res.columns.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${[...res.rows.slice(0, Math.min(300, M.recordCount(res))), ...res.rows.slice(M.recordCount(res))].map(r => `<tr>${r.map(v => `<td class="${typeof v === 'number' ? 'number' : ''}">${esc(fmt(v))}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>
       <div class="row">${q.filters.length && !q.group && q.table === tableId ? `<button class="secondary press" data-qview>${esc(t('Keep as a view'))}</button>` : ''}<span class="grow"></span><button class="primary press" data-qopen>${esc(t('Open in Sheets'))}</button></div>`;
   }, (e, close, redraw) => {
     const el = e.target as HTMLElement, d = el.dataset;

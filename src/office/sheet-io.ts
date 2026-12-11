@@ -2,7 +2,7 @@
 import { strFromU8 } from 'fflate';
 import { safeUnzip } from '../formats/zip';
 import { x, XML, zip, coreProps } from '../rebuild/ooxml';
-import { colName, parseRef, literal, mapRefs, renameRefs, toFileFormula, fromFileFormula, typedFmt, mayArray, type NumFmt, type RefEnd, type Val, Err, type RefText } from './formula';
+import { colName, parseRef, literal, mapRefs, renameRefs, toFileFormula, fromFileFormula, typedFmt, mayArray, chartNum, type NumFmt, type RefEnd, type Val, Err, type RefText } from './formula';
 import { parseXml, all, kids, type El } from '../formats/xmlite';
 import { MAX_ROWS, MAX_COLS } from './delimited';
 import { t, tn, currentLang } from '../i18n/i18n';
@@ -133,6 +133,9 @@ export const sheetId = () => `S${Date.now().toString(36)}${Math.random().toStrin
 /** A new sheet's name in the chosen language (Sheet1, Feuille1…), with no space, so formulas name it without quotes.
  *  Only new sheets get it: a sheet keeps its name once made, and live items and formulas find it by that name. */
 export const sheetName = (n: number) => t('Sheet{n}', { n });
+/** Whether a cell holds a live formula: text that starts with = in a cell formatted as Text is text, never worked out
+ *  and never rewritten when cells move. */
+export const isLive = (s: Sheet, k: string, raw = s.cells.get(k)): boolean => !!raw && raw.startsWith('=') && s.styles.get(k)?.fmt !== 'text';
 export const newSheet = (name: string): Sheet =>({ id: sheetId(), name, cells: new Map(), styles: new Map(), colW: new Map(), freeze: false });
 /** The rows of a CSV or TSV file as a sheet (see readTable: a file with ; between fields is one saved where the comma
  *  is the decimal mark, so its 1,25 and 1.234,56 are numbers 1.25 and 1234.56). */
@@ -143,6 +146,8 @@ export function tableSheet(t: Pick<Delimited, 'rows' | 'text'>, name: string): S
   /* an amount in euros, pounds or yen keeps its sign on screen, as one typed into a cell does */
   t.rows.forEach((r, ri) => r.forEach((v, ci) => { const m = /^[-(]? ?([€£¥])/.exec(v); if (m && typeof literal(v) === 'number') s.styles.set(key(ri, ci), { fmt: 'currency', cur: CUR_SYMBOL[m[1]] }); }));
   for (const [r, c] of t.text) s.styles.set(key(r, c), { fmt: 'text' });
+  /* text from a file that starts with = is text, never a live formula (any program's, not only PDFBrick's '=) */
+  t.rows.forEach((r, ri) => r.forEach((v, ci) => { if (v.startsWith('=')) s.styles.set(key(ri, ci), { fmt: 'text' }); }));
   return s;
 }
 /** Excel's own limits: a workbook may hold more sheets, but nobody needs more than this many tabs */
@@ -251,7 +256,7 @@ export function renameSheet(book: Sheet[], i: number, to: string): void {
   // a formula finds its sheet by the exact name first, then whatever the case, as when it is worked out
   const target = (n: string) => (n === from || (!book.some(b => b.name === n) && n.toLowerCase() === from.toLowerCase()) ? to : undefined);
   for (const s of book) {
-    for (const [k, v] of s.cells) if (v.startsWith('=')) { const nv = renameRefs(v, target); if (nv !== v) s.cells.set(k, nv); }
+    for (const [k, v] of s.cells) if (isLive(s, k, v)) { const nv = renameRefs(v, target); if (nv !== v) s.cells.set(k, nv); }
     if (s.names) for (const [n, v] of Object.entries(s.names)) s.names[n] = renameRefs(v, target);
     if (s.sparks) for (const sp of s.sparks) sp.src = renameRefs(`=${sp.src}`, target).slice(1);
     // conditional formatting and validation formulas, and a pivot table's source, follow the sheet's new name
@@ -764,10 +769,12 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
     }
     const hidCols = new Set(s.hiddenCols ?? []), hidRows = new Set(s.hiddenRows ?? []);
     for (const r of hidRows) if (!byRow.has(r)) byRow.set(r, []);
+    /* rows of their own height keep it (Excel's ht, in points) */
+    const rowHt = new Map(s.rowH ?? []); for (const r of rowHt.keys()) if (!byRow.has(r)) byRow.set(r, []);
     /* (columns whose empty cells are unlocked on a protected sheet) */
     const openCols = new Set((s.protect?.cols ?? []).flatMap(([a, b]) => Array.from({ length: Math.max(0, b - a + 1) }, (_, k) => a + k)));
     const colsXml = [...new Set([...s.colW.keys(), ...hidCols, ...openCols])].sort((a, b) => a - b).map(c => `<col min="${c + 1}" max="${c + 1}" width="${Math.max(2, ((s.colW.get(c) ?? 69) - 5) / 7).toFixed(2)}" customWidth="1"${openCols.has(c) ? ` style="${styleId({ open: true })}"` : ''}${hidCols.has(c) ? ' hidden="1"' : ''}/>`).join('');
-    files[`xl/worksheets/sheet${i + 1}.xml`] = `${XML}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${s.print?.fitW !== undefined || s.print?.fitH !== undefined ? '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' : ''}<sheetViews><sheetView workbookViewId="0"${i === 0 ? ' tabSelected="1"' : ''}>${s.freeze ? paneXml(s.split) : ''}</sheetView></sheetViews>${colsXml ? `<cols>${colsXml}</cols>` : ''}<sheetData>${[...byRow].sort((a, b) => a[0] - b[0]).map(([r, cs]) => `<row r="${r + 1}"${hidRows.has(r) ? ' hidden="1"' : ''}>${cs.sort((a, b) => a[0] - b[0]).map(q => q[1]).join('')}</row>`).join('')}</sheetData>${protectXml(s.protect)}${s.filter && !overlapsTable(s, s.filter.ref) ? filterXml(s.filter) : ''}${s.merges?.length ? `<mergeCells count="${s.merges.length}">${s.merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}${s.cf?.length ? rulesXml(s.cf, dxfs, f => fileFormula(f)) : ''}${s.valid?.length ? validXml(s.valid, f => fileFormula(f)) : ''}${s.print ? printXml(s.print) : ''}${s.charts?.length ? '<drawing xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rIdDr"/>' : ''}${s.tables?.length ? `<tableParts count="${s.tables.length}">${s.tables.map((_, k) => `<tablePart xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rIdTb${k + 1}"/>`).join('')}</tableParts>` : ''}${s.sparks?.length ? `<extLst>${sparksExt(s.sparks, names[i])}</extLst>` : ''}</worksheet>`;
+    files[`xl/worksheets/sheet${i + 1}.xml`] = `${XML}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${s.print?.fitW !== undefined || s.print?.fitH !== undefined ? '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' : ''}<sheetViews><sheetView workbookViewId="0"${i === 0 ? ' tabSelected="1"' : ''}>${s.freeze ? paneXml(s.split) : ''}</sheetView></sheetViews>${colsXml ? `<cols>${colsXml}</cols>` : ''}<sheetData>${[...byRow].sort((a, b) => a[0] - b[0]).map(([r, cs]) => `<row r="${r + 1}"${rowHt.has(r) ? ` ht="${rowHt.get(r)}" customHeight="1"` : ''}${hidRows.has(r) ? ' hidden="1"' : ''}>${cs.sort((a, b) => a[0] - b[0]).map(q => q[1]).join('')}</row>`).join('')}</sheetData>${protectXml(s.protect)}${s.filter && !overlapsTable(s, s.filter.ref) ? filterXml(s.filter) : ''}${s.merges?.length ? `<mergeCells count="${s.merges.length}">${s.merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}${s.cf?.length ? rulesXml(s.cf, dxfs, f => fileFormula(f)) : ''}${s.valid?.length ? validXml(s.valid, f => fileFormula(f)) : ''}${s.print ? printXml(s.print) : ''}${s.charts?.length ? '<drawing xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rIdDr"/>' : ''}${s.tables?.length ? `<tableParts count="${s.tables.length}">${s.tables.map((_, k) => `<tablePart xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rIdTb${k + 1}"/>`).join('')}</tableParts>` : ''}${s.sparks?.length ? `<extLst>${sparksExt(s.sparks, names[i])}</extLst>` : ''}</worksheet>`;
     // the sheet's charts: a drawing holding them, each its own chart part; its tables, each its own part
     const sheetRels: string[] = [];
     if (s.charts?.length) {
@@ -942,7 +949,7 @@ const sheetRef = (n: string) => (/^[A-Za-z_][\w.]*$/.test(n) && !/^[A-Za-z]{1,3}
  *  the series, when the first column is words it labels the points, each other column is a series. Excel and
  *  LibreOffice read the values from the cells when they open the file. */
 export function chartXml(s: Sheet, ch: Chart, sheetName = s.name, value?: (r: number, c: number) => unknown): string {
-  const g = ch.range, o = ch.opts ?? {}, isNum = (v: string | undefined) => !v || /^=/.test(v) || (v.trim() !== '' && !isNaN(Number(v.replace(/[,$€£%\s]/g, ''))));
+  const g = ch.range, o = ch.opts ?? {}, isNum = (v: string | undefined) => !v || /^=/.test(v) || chartNum(v) !== null;
   const head = Array.from({ length: g.c2 - g.c + 1 }, (_, k) => s.cells.get(key(g.r, g.c + k))).some((v, k) => (k > 0 || g.c2 === g.c) && v && !isNum(v));
   const labels = Array.from({ length: g.r2 - g.r + 1 }, (_, k) => s.cells.get(key(g.r + k, g.c))).some((v, k) => (k > 0 || !head) && v && !isNum(v));
   const r0 = g.r + (head ? 1 : 0), name = sheetRef(sheetName), A = (r: number, c: number) => `$${colName(c)}$${r + 1}`;
@@ -952,7 +959,7 @@ export function chartXml(s: Sheet, ch: Chart, sheetName = s.name, value?: (r: nu
   // the values as they stand when saved go with the chart, so a program that shows it before working the cells out
   // (or never does, as a preview) still draws it
   const shown = (r: number, c: number) => { const raw = s.cells.get(key(r, c)) ?? ''; if (raw.startsWith('=') || raw === '') { const v = value?.(r, c); return v == null ? '' : String(v); } return raw.startsWith("'") ? raw.slice(1) : raw; };
-  const num = (r: number, c: number) => { const v = shown(r, c).replace(/[,$€£\s]/g, ''), n = v.endsWith('%') ? Number(v.slice(0, -1)) / 100 : Number(v); return v !== '' && isFinite(n) ? n : null; };
+  const num = (r: number, c: number) => chartNum(shown(r, c));
   const rows = Array.from({ length: Math.max(0, g.r2 - r0 + 1) }, (_, k) => r0 + k);
   const strCache = (list: string[]) => `<c:strCache><c:ptCount val="${list.length}"/>${list.map((v, k) => `<c:pt idx="${k}"><c:v>${x(v)}</c:v></c:pt>`).join('')}</c:strCache>`;
   const numCache = (c: number) => `<c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="${rows.length}"/>${rows.map((r, k) => { const n = num(r, c); return n == null ? '' : `<c:pt idx="${k}"><c:v>${n}</c:v></c:pt>`; }).join('')}</c:numCache>`;

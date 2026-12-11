@@ -216,7 +216,8 @@ function harvard(c: StyleCtx, r: Ref): string {
   else if (k === 'chapter' || k === 'conference') body = `‘${esc(r.title)}’, in ${edIn}${I(r.container ?? '')}.${pubAt ? ` ${pubAt}` : ''}${r.pages ? `, ${pp(r.pages)}` : ''}.`;
   else if (k === 'thesis') body = `${I(r.title)}. ${esc(r.number || 'PhD thesis')}. ${esc(r.publisher ?? '')}.`;
   else body = `${I(r.title)}.${r.edition ? ` ${esc(ed(r.edition, 'edn'))}.` : ''}${r.number ? ` ${esc(r.number)}.` : ''}${pubAt ? ` ${pubAt}.` : ''}`;
-  return `${head} ${who ? body : body.replace(I(r.title), '').replace(/^\.\s*/, '')}${link}`.replace(/\s+/g, ' ').trim();
+  /* with no author the title leads, so it is not said again */
+  return `${head} ${who ? body : body.replace(I(r.title), '').replace(`‘${esc(r.title)}’, `, '').replace(/^\.\s*/, '')}${link}`.replace(/\s+/g, ' ').trim();
 }
 
 /** One entry in the list, as HTML. */

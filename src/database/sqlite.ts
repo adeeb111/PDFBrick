@@ -207,7 +207,7 @@ export async function fromSqlite(bytes: Uint8Array, name: string, locate?: (file
       names = list.map(r => String(r[0])); virtual = list.filter(r => /^\s*CREATE\s+VIRTUAL/i.test(String(r[1]))).map(r => String(r[0]));
     } catch { throw new Error(t('it is not a SQLite database')); }
     /* a search index's own working tables hold nothing to read */
-    names = names.filter(n => !virtual.some(v => n.startsWith(`${v}_`) && /_(data|idx|docsize|config|segments|segdir|stat|node|parent|rowid)$/.test(n)));
+    names = names.filter(n => !virtual.some(v => n.startsWith(`${v}_`) && /_(content|data|idx|docsize|config|segments|segdir|stat|node|parent|rowid)$/.test(n)));
     const budget = { left: MAX_BLOBS };
     if (names.includes('_pdfbrick')) {
       let saved: Base | null = null;

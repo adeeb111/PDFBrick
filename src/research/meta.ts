@@ -23,7 +23,8 @@ const clean = (s: string) => s.replace(/\s+/g, ' ').replace(/^[\s*†‡§¶#,;:
 export function namesFrom(line: string): string {
   const s = line.replace(/\band\b|&/g, ',').replace(/[\d\p{No}*†‡§¶✉]+/gu, ' ').replace(/\([^)]*\)/g, ' ').replace(/\S+@\S+/g, ' ');
   const parts = s.split(/[,;·•]|\s{3,}/).map(clean).filter(Boolean);
-  const names = parts.filter(p => /^(\p{Lu}[\p{L}'’.-]*\.?\s+){1,3}\p{Lu}[\p{L}'’-]+$/u.test(p) && p.split(/\s+/).length <= 5);
+  /* (lowercase particles before the family name: Jan van der Berg, Mary de la Cruz) */
+  const names = parts.filter(p => /^(\p{Lu}[\p{L}'’.-]*\.?\s+){1,3}((van|von|der|den|de|da|di|del|du|la|le|ter|ten)\s+){0,3}\p{Lu}[\p{L}'’-]+$/u.test(p) && p.split(/\s+/).length <= 6);
   return names.map(flipName).join('; ');
 }
 

@@ -39,8 +39,10 @@ const REF_OK = /^(?:PAGEREF|REF) [\p{L}_][\p{L}\p{M}\p{N}_.-]{0,39}(?: \\[a-zA-Z
 const TOC_OK = /^TOC(?: \\[a-zA-Z](?: (?:"[^"<>]{0,200}"|[\w-]{1,40}))?){0,14}$/;
 const CITE_OK = /^CITATION [^\s"\\]{1,40}(?: \\[a-zA-Z]+(?: (?:"[^"<>]{0,200}"|[\w.-]{1,20}))?){0,30}$/;
 const hex = (c: string) => {
-  const m = /rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)(?:[,\s/]+([\d.]+))?/.exec(c);
-  if (m) return m[4] !== undefined && Number(m[4]) === 0 ? '' : [m[1], m[2], m[3]].map(v => Math.min(255, Number(v)).toString(16).padStart(2, '0')).join('').toUpperCase();
+  const m = /rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)(?:[,\s/]+([\d.]+)(%?))?/.exec(c);
+  /* a see-through colour is written as it looks on white paper (Word has no see-through text colour) */
+  const a = m?.[4] === undefined ? 1 : Math.min(1, Number(m[4]) / (m[5] ? 100 : 1));
+  if (m) return a === 0 ? '' : [m[1], m[2], m[3]].map(v => Math.round(255 - (255 - Math.min(255, Number(v))) * a).toString(16).padStart(2, '0')).join('').toUpperCase();
   const h = /^#([0-9a-f]{6})$/i.exec(c.trim()); return h ? h[1].toUpperCase() : '';
 };
 // the first real font of a CSS font list: Word has no font named "monospace" or "serif", so a list of only those
@@ -840,7 +842,7 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     /* Word gives Arabic, Hebrew, Bengali and the like their own bold, slant, size and font (bCs, iCs, szCs, cs), and
        Chinese, Japanese and Korean their own font; words mixed with Latin letters take the usual ones */
     const said = r.textContent ?? '', latin = /\p{Script=Latin}/u.test(said);
-    const complex = !latin && (!!kid(own, 'rtl') || !!kid(own, 'cs') || /[\u0590-\u08FF\u0900-\u0DFF\u0E00-\u0FFF\u1000-\u109F\u1780-\u18AF]/.test(said)), east = !latin && !complex && /[\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]/.test(said);
+    const complex = !latin && (!!kid(own, 'rtl') || !!kid(own, 'cs') || /[\u0590-\u08FF\u0900-\u0DFF\u0E00-\u0FFF\u1000-\u109F\u1200-\u139F\u1780-\u18AF]/.test(said)), east = !latin && !complex && /[\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]/.test(said);
     const cs = (n: string) => (complex && get(`${n}Cs`) ? `${n}Cs` : n);
     /* (a run with no font of its own takes the document's, when that is not Write's own default, Calibri) */
     const fonts = get('rFonts'), font = (complex ? attr(fonts, 'cs') : east ? attr(fonts, 'eastAsia') : null) || fontOf(fonts) || (docFont && docFont !== 'Calibri' ? docFont : null);

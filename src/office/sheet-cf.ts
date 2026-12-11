@@ -167,7 +167,7 @@ export function cfLooks(rules: CfRule[], cells: Iterable<string>, value: (r: num
       const want = (rule.text ?? '').toLowerCase();
       test = v => { const s = text(v).toLowerCase(); return rule.type === 'containsText' ? s.includes(want) : rule.type === 'notContainsText' ? !s.includes(want) : rule.type === 'beginsWith' ? s.startsWith(want) : s.endsWith(want); };
     } else if (rule.type === 'containsBlanks' || rule.type === 'notContainsBlanks') {
-      test = v => (text(v).trim() === '') === (rule.type === 'containsBlanks');
+      test = v => !(v instanceof Err) && (text(v).trim() === '') === (rule.type === 'containsBlanks');
     } else if (rule.type === 'duplicateValues' || rule.type === 'uniqueValues') {
       const count = new Map<string, number>(); for (const v of vals) { const k = text(v).toLowerCase(); if (k) count.set(k, (count.get(k) ?? 0) + 1); }
       test = v => { const k = text(v).toLowerCase(); return !!k && ((count.get(k) ?? 0) > 1) === (rule.type === 'duplicateValues'); };
