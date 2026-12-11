@@ -36,7 +36,9 @@ export async function pickCells(title: string, charts: boolean): Promise<(Picked
   const kind = charts && v.as !== 'value' ? KINDS.find(k => k === v.as) : undefined;
   const one = range.r === range.r2 && range.c === range.c2;
   if (kind && one) { toast(t('A chart needs more than one cell: type a range like A1:C6.'), 'bad'); return null; }
-  const ref: LiveRef = { book: x.b.id, sheet: x.s.name, sheetId: x.s.id, range: kind || !charts ? range : { r: range.r, c: range.c, r2: range.r, c2: range.c },
+  // the value is one cell: a typed range is not cut down to its first cell without a word
+  if (charts && !kind && !one) { toast(t('Type cells like B4, or A1:C6 for a chart.'), 'bad'); return null; }
+  const ref: LiveRef = { book: x.b.id, sheet: x.s.name, sheetId: x.s.id, range,
     ...(kind ? { chart: { type: kind, title: '', w: 480, h: 280 } } : {}) };
   const attr = liveAttr(ref);
   if (!attr) { toast(t('That sheet cannot be linked to yet. Keep the workbook in the project again, then try.'), 'bad'); return null; }

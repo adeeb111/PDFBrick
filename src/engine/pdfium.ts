@@ -83,6 +83,8 @@ export class Renderer {
    *  document loaded into it again from the bytes kept for it, and the pictures drawn by the old one let go. The
    *  documents themselves are never touched: they are in the controller. */
   private restarting: Promise<void> | null = null;
+  /** Told which documents (by id) could not be loaded again after a restart, so the person can be told. */
+  onLost?: (docIds: string[]) => void;
   restart(): Promise<void> {
     return this.restarting ??= (async () => {
       const old = this.engine, open = [...this.files.entries()];
@@ -90,9 +92,14 @@ export class Renderer {
       this.engine = Renderer.make();
       for (const id of [...this.loaded.keys()]) this.dropUrls(id);
       this.loaded.clear(); this.pending.clear(); this.inUse.clear(); this.drawing.clear();
-      for (const [id, f] of open) await this.sync(id, f.revId, f.bytes).catch(() => undefined);
+      const lost: string[] = [];
+      for (const [id, f] of open) await this.sync(id, f.revId, f.bytes).catch(() => { if (this.files.has(id)) lost.push(id); });
+      if (lost.length) { try { this.onLost?.(lost); } catch { /* a listener's fault is not the engine's */ } }
     })().finally(() => { this.restarting = null; });
   }
+  /** The engine each PDFium document was opened in: one from an engine since replaced is gone with it, and must never
+   *  be closed in the new one (a document there may have the same id). */
+  private owner = new WeakMap<PdfDocumentObject, Engine>();
   /** A failure that means the engine itself is gone, not that one page or file is bad. */
   private static crashed = (e: unknown) => /RuntimeError|unreachable|memory access out of bounds|out of memory|Aborted\(|worker (?:terminated|crashed|error)|OOM/i.test(String((e as Error)?.message ?? e));
 
@@ -121,7 +128,9 @@ export class Renderer {
       }
     } finally { clearTimeout(timer); }
     this.inUse.delete(doc);
-    await this.engine.closeDocument(doc).toPromise().catch(() => {});
+    const e = this.owner.get(doc) ?? this.engine;
+    if (e !== this.engine) return;
+    await e.closeDocument(doc).toPromise().catch(() => {});
   }
 
   /** The page object for an index, or a clear error for a page that is not there (deleted meanwhile). */
@@ -140,16 +149,22 @@ export class Renderer {
     const key = `${docId}@${revId}`;
     const inflight = this.pending.get(key);
     if (inflight) return inflight;
-    const p = (async () => {
-      const buf = bytes.slice().buffer as ArrayBuffer;
+    const p = (async (): Promise<Loaded> => {
+      const buf = bytes.slice().buffer as ArrayBuffer, engine = this.engine;
       let doc: PdfDocumentObject;
       try {
-        doc = await this.engine.openDocumentBuffer({ id: key, content: buf }).toPromise();
+        doc = await engine.openDocumentBuffer({ id: key, content: buf }).toPromise();
       } catch (e) {
+        /* (the engine was replaced while it opened: the new one is asked) */
+        if (engine !== this.engine) return this.loaded.get(docId) ?? this.sync(docId, revId, bytes);
         // the old revision must not keep answering as if it were the current one
         if (this.wanted.get(docId) === revId) { const old = this.loaded.get(docId); this.loaded.delete(docId); this.dropUrls(docId); if (old) void this.retire(old.doc); }
         throw e;
       }
+      /* a document opened by an engine that has since been replaced is gone with it: what the new engine has, or
+         is opening, answers instead */
+      if (engine !== this.engine) return this.loaded.get(docId) ?? this.sync(docId, revId, bytes);
+      this.owner.set(doc, engine);
       const me = { revId, doc };
       if (this.wanted.get(docId) !== revId) {
         // closed meanwhile, or a newer revision was asked for: this one is not shown
@@ -165,7 +180,7 @@ export class Renderer {
       return me;
     })();
     this.pending.set(key, p);
-    try { return await p; } finally { this.pending.delete(key); }
+    try { return await p; } finally { if (this.pending.get(key) === p) this.pending.delete(key); }
   }
 
   /** The file of the revision loaded for a document (its text is read letter by letter from it: text-chars.ts). */
@@ -192,10 +207,10 @@ export class Renderer {
    * work pdf-lib can't do: encryption, true redaction, bookmarks, attachments, rendering pixels.
    */
   async withDoc<T>(bytes: Uint8Array, fn: (e: Engine, doc: PdfDocumentObject) => Promise<T>, password?: string): Promise<T> {
-    const id = `tmp-${Math.random().toString(36).slice(2)}`;
-    const doc = await this.engine.openDocumentBuffer({ id, content: bytes.slice().buffer as ArrayBuffer }, password ? { password } : undefined).toPromise();
-    try { return await fn(this.engine, doc); }
-    finally { await this.engine.closeDocument(doc).toPromise().catch(() => {}); }
+    const id = `tmp-${Math.random().toString(36).slice(2)}`, engine = this.engine;
+    const doc = await engine.openDocumentBuffer({ id, content: bytes.slice().buffer as ArrayBuffer }, password ? { password } : undefined).toPromise();
+    try { return await fn(engine, doc); }
+    finally { if (engine === this.engine) await engine.closeDocument(doc).toPromise().catch(() => {}); }
   }
 
   /** RGBA pixels of a page (for blank-page checks, OCR, scan clean-up, compression previews). */

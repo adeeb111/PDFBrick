@@ -227,9 +227,10 @@ async function combinePdf(items: Item[], p: Params, c: BrickCtx): Promise<Combin
     if (p.marks && read.length > 1) writeOutline(out, [...own, { title: base(it.name), page: at, view: [], open: false, kids: readOutline(out).slice(own.length) }]);
     losses.push(...it.losses);
   }
-  // files from anywhere: what runs by itself (scripts, programs to start, old thumbnails) is not passed on
+  // files from anywhere: what runs by itself (scripts, programs to start, old thumbnails) is not passed on, and
+  // neither are files attached inside them (a program or another PDF with its own scripts, carried by a comment)
   const none = Object.fromEntries(Object.keys(CLEAN_DEFAULTS).map(k => [k, false])) as unknown as typeof CLEAN_DEFAULTS;
-  return { bytes: (await secureClean(await out.save(), { ...none, scripts: true })).out, losses, used: read.map(x => x.it) };
+  return { bytes: (await secureClean(await out.save(), { ...none, scripts: true, attachments: true })).out, losses, used: read.map(x => x.it) };
 }
 
 /** All tables into one workbook: a workbook's own sheets keep their formulas (references follow renamed sheets). */
@@ -264,7 +265,8 @@ async function combineSheet(items: Item[], c: BrickCtx, title: string): Promise<
       for (const s of own) { const n = unique(own.length > 1 ? s.name : base(it.name)); map.set(s.name.toLowerCase(), n); s.name = n; s.from = undefined; book.push(s); }
       const to = (f: string) => renameRefs(f, n => map.get(n.toLowerCase()));
       for (const s of own) {
-        for (const [k, v] of s.cells) if (v.startsWith('=')) s.cells.set(k, to(v));
+        /* a cell marked as text only looks like a formula: its words stay as they are */
+        for (const [k, v] of s.cells) if (v.startsWith('=') && s.styles.get(k)?.fmt !== 'text') s.cells.set(k, to(v));
         if (s.names) for (const [n, v] of Object.entries(s.names)) s.names[n] = to(v);
         for (const pv of s.pivots ?? []) if (pv.source?.sheet) pv.source.sheet = map.get(pv.source.sheet.toLowerCase()) ?? pv.source.sheet;
       }

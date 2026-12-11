@@ -3,6 +3,7 @@
 import { PDFDocument, PDFName, PDFArray, PDFDict, PDFRef, PDFHexString, PDFString, PDFNumber, type PDFObject } from 'pdf-lib';
 import { checkCms, signCms, certSize, type Identity, type CmsCheck } from './certs';
 import { shownMatrix } from './redact';
+import { contentString } from './find-elsewhere';
 import { t } from '../i18n/i18n';
 
 const enc = new TextEncoder();
@@ -336,10 +337,5 @@ export function enclosingDict(t: string, at: number): string {
   return out;
 }
 
-function pdfText(s: string) {
-  if (s.startsWith('<')) {
-    const h = s.slice(1, -1).replace(/\s/g, ''), u = Uint8Array.from(h.match(/../g) ?? [], x => parseInt(x, 16));
-    return u[0] === 0xfe && u[1] === 0xff ? new TextDecoder('utf-16be').decode(u.subarray(2)) : latin1(u);
-  }
-  return s.slice(1, -1).replace(/\\([\\()])/g, '$1');
-}
+/** A string as written in the file, (literal) with all its escapes (\\n, \\040) or <hex>, UTF-16 when it says so. */
+const pdfText = contentString;

@@ -107,7 +107,8 @@ describe('cleaning up after a tool (PT-327, PT-350)', () => {
   it('divide copies shared fonts once', async () => {
     const b = await rich(6), out = await load(await divide(b, 2, 1));
     const fonts = out.context.enumerateIndirectObjects().filter(([, o]) => o instanceof PDFDict && o.get(PDFName.of('Type'))?.toString() === '/Font');
-    expect(fonts).toHaveLength(1);
+    /* the pages' font once, and the form's own font (the form comes along since T14-2) */
+    expect(fonts).toHaveLength(2);
   });
 });
 

@@ -5,7 +5,7 @@ import { PDFDocument, PDFName, PDFDict, PDFArray, PDFRef, PDFNumber, PDFString, 
 import { collectGarbage } from './gc';
 
 /** One bookmark, read from a file: its title, the page it opens (by index in that file) and how. */
-export interface Mark { title: string; page?: number; view: PDFObject[]; uri?: string; color?: PDFObject; flags?: number; open: boolean; kids: Mark[] }
+export interface Mark { title: string; page?: number; view: PDFObject[]; uri?: string; color?: PDFObject; flags?: number; open: boolean; kids: Mark[]; /** another kind of action (another file, a menu command), with the file it was read from */ action?: { dict: PDFDict; doc: PDFDocument } }
 
 const text = (o: unknown) => (o instanceof PDFString || o instanceof PDFHexString ? o.decodeText() : '');
 
@@ -48,8 +48,10 @@ export function readOutline(doc: PDFDocument): Mark[] {
         const s = act.get(PDFName.of('S'))?.toString();
         if (s === '/GoTo') dest = act.lookup(PDFName.of('D'));
         else if (s === '/URI') m.uri = text(act.lookup(PDFName.of('URI')));
+        else if (s) m.action = { dict: act, doc };
       }
       dest = named(doc, dest);
+      if (dest instanceof PDFDict) dest = dest.lookup(PDFName.of('D'));
       if (dest instanceof PDFArray && dest.size()) {
         const target = dest.get(0);
         const page = target instanceof PDFRef ? pageOf.get(target.toString()) : target instanceof PDFNumber ? target.asNumber() : undefined;
@@ -75,7 +77,7 @@ export function moveOutline(marks: Mark[], to: (page: number) => number | undefi
   for (const m of marks) {
     const kids = moveOutline(m.kids, to, keepView);
     const page = m.page === undefined ? undefined : to(m.page);
-    if (page !== undefined || m.uri) out.push({ ...m, page, view: keepView ? m.view : [], kids });
+    if (page !== undefined || m.uri || m.action) out.push({ ...m, page, view: keepView ? m.view : [], kids });
     else out.push(...kids);
   }
   return out;
@@ -87,6 +89,8 @@ export function writeOutline(doc: PDFDocument, marks: Mark[], pages: PDFPage[] =
   const ctx = doc.context;
   if (!marks.length) { doc.catalog.delete(PDFName.of('Outlines')); return; }
   const shown = (l: Mark[]): number => l.reduce((n, m) => n + 1 + (m.open ? shown(m.kids) : 0), 0);
+  /* a closed bookmark counts all below it, at every level */
+  const all = (l: Mark[]): number => l.reduce((n, m) => n + 1 + all(m.kids), 0);
   const rootRef = ctx.nextRef();
   const put = (list: Mark[], parent: PDFRef) => {
     const refs = list.map(() => ctx.nextRef());
@@ -96,12 +100,13 @@ export function writeOutline(doc: PDFDocument, marks: Mark[], pages: PDFPage[] =
       if (k < list.length - 1) d.Next = refs[k + 1];
       if (m.page !== undefined && pages[m.page]) d.Dest = ctx.obj([pages[m.page].ref, ...(m.view.length ? m.view : [PDFName.of('Fit')])]);
       else if (m.uri) d.A = ctx.obj({ S: 'URI', URI: PDFString.of(m.uri) });
+      else if (m.action) d.A = m.action.doc.context === ctx ? m.action.dict : PDFObjectCopier.for(m.action.doc.context, ctx).copy(m.action.dict);
       if (m.color) d.C = m.color;
       if (m.flags) d.F = PDFNumber.of(m.flags);
       if (m.kids.length) {
         const kids = put(m.kids, refs[k]);
         d.First = kids[0]; d.Last = kids[kids.length - 1];
-        d.Count = PDFNumber.of(m.open ? shown(m.kids) : -m.kids.length);
+        d.Count = PDFNumber.of(m.open ? shown(m.kids) : -all(m.kids));
       }
       ctx.assign(refs[k], ctx.obj(d));
     });
@@ -159,50 +164,71 @@ export function writeLabels(doc: PDFDocument, own: { style: string; prefix: stri
   doc.catalog.set(PDFName.of('PageLabels'), doc.context.obj({ Nums: out as never }));
 }
 
-/** Annotations on a copied page point at pages: their own (/P) and, for a link, the page it opens. pdf-lib copies
- *  each page pointed at as a second, unused copy of the whole page (with all it draws, even a page that was left
- *  out). Each pointer is set to the real page in the new file; a link to a page that was left out is removed, as it
- *  would open nothing. The unused copies then go with the garbage. */
-function fixPageRefs(out: PDFDocument, pages: PDFPage[]) {
-  const ctx = out.context, real = new Map<string, PDFRef>(), same = new Map<string, PDFPage[]>();
-  for (const p of out.getPages()) {
-    real.set(p.ref.toString(), p.ref);
-    // a stray copy shares its content with the page it copies (one copy of each content stream is made per call)
-    const c = p.node.get(PDFName.of('Contents'));
-    if (c) { const k = c.toString(); same.set(k, [...(same.get(k) ?? []), p]); }
-  }
-  const pageFor = (r: unknown): PDFRef | undefined => {
-    if (!(r instanceof PDFRef)) return undefined;
-    if (real.has(r.toString())) return r;
-    const d = ctx.lookup(r), c = d instanceof PDFDict ? d.get(PDFName.of('Contents')) : undefined;
-    const like = (c && same.get(c.toString())) || [];
-    if (like.length < 2) return like[0]?.ref;
-    /* several pages drawn from one content: the one with the same fonts and pictures too (alike in both, they look the same) */
-    const res = (d as PDFDict).get(PDFName.of('Resources'))?.toString();
-    return like.find(p => p.node.get(PDFName.of('Resources'))?.toString() === res)?.ref;
+/** Where a destination of `doc` goes, written in any of its forms (a page, a page number, a name, a dictionary):
+ *  the page's index in `doc` and the view after it. null: it names no page of the file, so it opens nothing.
+ *  undefined: it cannot be read here (a name the file does not list), so it is left as it is. */
+function destOf(doc: PDFDocument, d: unknown, pageOf: Map<string, number>): { page: number; view: PDFObject[] } | null | undefined {
+  if (d === undefined) return undefined;
+  let v = named(doc, d);
+  if (v instanceof PDFDict) v = v.lookup(PDFName.of('D'));
+  if (!(v instanceof PDFArray) || !v.size()) return undefined;
+  const first = v.get(0), n = doc.getPageCount();
+  const page = first instanceof PDFRef ? pageOf.get(first.toString()) : first instanceof PDFNumber && Number.isInteger(first.asNumber()) ? first.asNumber() : undefined;
+  if (page === undefined) return first instanceof PDFRef ? null : undefined;
+  if (page < 0 || page >= n) return null;
+  return { page, view: v.asArray().slice(1).filter(x => x instanceof PDFName || x instanceof PDFNumber || x === PDFNull) };
+}
+
+/** The page (by index in `doc`) and view a destination opens, in any of its forms; undefined when it opens none. */
+export function destPage(doc: PDFDocument, d: unknown): { page: number; view: PDFObject[] } | undefined {
+  return destOf(doc, d, new Map(doc.getPages().map((p, i) => [p.ref.toString(), i]))) ?? undefined;
+}
+
+/** Annotations on copied pages point at pages: their own (/P) and, for a link, the page it opens (in /Dest, in a
+ *  GoTo /A, or in a GoTo of its /AA). pdf-lib copies each page pointed at as a second, unused copy of the whole page,
+ *  so each destination is read from the source annotation (page reference, page number, name or dictionary) and
+ *  written again as the page it went to in `out` (`to`, by the source page's index). A link to a page that was not
+ *  carried is removed, as it would open nothing; an extra action of that kind is dropped from the annotation. Pages
+ *  `pages` were copied from `src` pages `from`, one to one. The unused copies then go with the garbage. */
+export function fixLinks(src: PDFDocument, out: PDFDocument, from: number[], pages: PDFPage[], to: (srcIndex: number) => PDFRef | undefined) {
+  const ctx = out.context, pageOf = new Map(src.getPages().map((p, i) => [p.ref.toString(), i]));
+  const goTo = (act: unknown) => act instanceof PDFDict && act.get(PDFName.of('S'))?.toString() === '/GoTo';
+  /* the new destination: true to leave it, false when it opens nothing here */
+  const remap = (srcDest: unknown, set: (d: PDFArray) => void): boolean => {
+    const where = destOf(src, srcDest, pageOf);
+    if (where === undefined) return true;
+    const ref = where ? to(where.page) : undefined;
+    if (!ref || !where) return false;
+    set(ctx.obj([ref, ...where.view]) as PDFArray);
+    return true;
   };
-  for (const p of pages) {
-    const annots = p.node.lookup(PDFName.of('Annots'));
-    if (!(annots instanceof PDFArray)) continue;
-    const keep = annots.asArray().filter(r => {
-      const a = ctx.lookup(r);
+  pages.forEach((p, k) => {
+    const annots = p.node.lookup(PDFName.of('Annots')), sAnnots = src.getPage(from[k]).node.lookup(PDFName.of('Annots'));
+    if (!(annots instanceof PDFArray)) return;
+    const paired = sAnnots instanceof PDFArray && sAnnots.size() === annots.size();
+    const keep = annots.asArray().filter((r, j) => {
+      const a = ctx.lookup(r), s = paired ? (sAnnots as PDFArray).lookup(j) : undefined;
       if (!(a instanceof PDFDict)) return false;
       if (a.has(PDFName.of('P'))) a.set(PDFName.of('P'), p.ref);
-      const act = a.lookup(PDFName.of('A'));
-      const dest = a.lookup(PDFName.of('Dest')) ?? (act instanceof PDFDict && act.get(PDFName.of('S'))?.toString() === '/GoTo' ? act.lookup(PDFName.of('D')) : undefined);
-      if (!(dest instanceof PDFArray) || !(dest.get(0) instanceof PDFRef)) return true;
-      const to = pageFor(dest.get(0));
-      if (!to) return false;
-      dest.set(0, to);
+      if (!(s instanceof PDFDict)) return true;
+      const sAct = s.lookup(PDFName.of('A')), act = a.lookup(PDFName.of('A'));
+      if (s.has(PDFName.of('Dest')) && !remap(s.lookup(PDFName.of('Dest')), d => a.set(PDFName.of('Dest'), d))) return false;
+      if (goTo(sAct) && act instanceof PDFDict && !remap(sAct instanceof PDFDict ? sAct.lookup(PDFName.of('D')) : undefined, d => act.set(PDFName.of('D'), d))) return false;
+      const sAA = s.lookup(PDFName.of('AA')), aa = a.lookup(PDFName.of('AA'));
+      if (sAA instanceof PDFDict && aa instanceof PDFDict) for (const [key, v] of sAA.entries()) {
+        const sv = sAA.lookup(key), av = aa.lookup(key);
+        if (v && goTo(sv) && av instanceof PDFDict && !remap((sv as PDFDict).lookup(PDFName.of('D')), d => av.set(PDFName.of('D'), d))) aa.delete(key);
+      }
       return true;
     });
     if (keep.length !== annots.size()) { if (keep.length) p.node.set(PDFName.of('Annots'), ctx.obj(keep)); else p.node.delete(PDFName.of('Annots')); }
-  }
+  });
 }
 
 /** The form fields whose boxes are on the copied pages join the new file's form, with only those boxes. Fields with
- *  the same name as one already in the file get a number after the name, so two forms merged keep their own answers. */
-function carryForm(src: PDFDocument, out: PDFDocument, pages: PDFPage[]) {
+ *  the same name as one already in the file get a number after the name, so two forms merged keep their own answers.
+ *  `from`: the source page each copied page came from, so the form's calculation order (/CO) can come along. */
+export function carryForm(src: PDFDocument, out: PDFDocument, pages: PDFPage[], from?: number[]) {
   const sAcro = src.catalog.lookup(PDFName.of('AcroForm'));
   if (!(sAcro instanceof PDFDict)) return;
   const ctx = out.context, kept = new Set<string>(), roots: PDFRef[] = [];
@@ -241,6 +267,12 @@ function carryForm(src: PDFDocument, out: PDFDocument, pages: PDFPage[]) {
     for (const key of ['DA', 'DR', 'Q', 'NeedAppearances']) { const v = sAcro.get(PDFName.of(key)); if (v) (acro as PDFDict).set(PDFName.of(key), copier.copy(v)); }
     out.catalog.set(PDFName.of('AcroForm'), ctx.register(acro as PDFDict));
   } else {
+    // the form's default look (font, size, alignment) goes onto each added field that has none of its own, as the
+    // file's own form keeps its defaults
+    for (const key of ['DA', 'Q']) {
+      const v = sAcro.get(PDFName.of(key));
+      if (v) for (const ref of roots) { const d = ctx.lookup(ref); if (d instanceof PDFDict && !d.has(PDFName.of(key))) d.set(PDFName.of(key), copier.copy(v)); }
+    }
     // fonts the added fields name must be in the form's resources
     const sFonts = (sAcro.lookup(PDFName.of('DR')) as PDFDict | undefined)?.lookup(PDFName.of('Font'));
     if (sFonts instanceof PDFDict) {
@@ -255,9 +287,18 @@ function carryForm(src: PDFDocument, out: PDFDocument, pages: PDFPage[]) {
   let fields = (acro as PDFDict).lookup(PDFName.of('Fields'));
   if (!(fields instanceof PDFArray)) { fields = ctx.obj([]); (acro as PDFDict).set(PDFName.of('Fields'), fields as PDFArray); }
   const list = fields as PDFArray, names = new Set(list.asArray().map(r => text((ctx.lookup(r) as PDFDict | undefined)?.lookup(PDFName.of('T')))));
+  // a signature signed the old file's bytes and would be shown as broken in the new one: its look stays, the
+  // signature itself does not (as in placeFields)
+  const unsign = (d: PDFDict, depth: number, above = false) => {
+    const ft = d.get(PDFName.of('FT')), sig = ft ? ft.toString() === '/Sig' : above;
+    if (sig) d.delete(PDFName.of('V'));
+    const kids = d.lookup(PDFName.of('Kids'));
+    if (kids instanceof PDFArray && depth < 50) for (let k = 0; k < kids.size(); k++) { const kd = kids.lookup(k); if (kd instanceof PDFDict) unsign(kd, depth + 1, sig); }
+  };
   for (const ref of roots) {
     const d = ctx.lookup(ref) as PDFDict;
     if (!prune(d, 0)) continue;
+    unsign(d, 0);
     const t = text(d.lookup(PDFName.of('T')));
     if (t && names.has(t)) {
       let k = 2; while (names.has(`${t} (${k})`)) k++;
@@ -266,16 +307,131 @@ function carryForm(src: PDFDocument, out: PDFDocument, pages: PDFPage[]) {
     } else names.add(t);
     list.push(ref);
   }
+  if (from) carryOrder(src, out, sAcro, acro as PDFDict, pages, from);
+}
+
+/** The order calculated fields are worked out in (/CO) comes with the fields that came along, after any order the
+ *  file already has. A copied box and its field are matched to the source's by walking both up from the same box. */
+function carryOrder(src: PDFDocument, out: PDFDocument, sAcro: PDFDict, acro: PDFDict, pages: PDFPage[], from: number[]) {
+  const sco = sAcro.lookup(PDFName.of('CO'));
+  if (!(sco instanceof PDFArray) || !sco.size()) return;
+  const ctx = out.context, srcPages = src.getPages(), map = new Map<string, PDFRef>();
+  pages.forEach((p, k) => {
+    const sp = srcPages[from[k]], sa = sp?.node.lookup(PDFName.of('Annots')), oa = p.node.lookup(PDFName.of('Annots'));
+    if (!(sa instanceof PDFArray) || !(oa instanceof PDFArray)) return;
+    for (let i = 0; i < Math.min(sa.size(), oa.size()); i++) {
+      let s: PDFObject | undefined = sa.get(i), o: PDFObject | undefined = oa.get(i), guard = 0;
+      while (s instanceof PDFRef && o instanceof PDFRef && guard++ < 50) {
+        if (map.has(s.toString())) break;
+        map.set(s.toString(), o);
+        const sd: PDFObject | undefined = src.context.lookup(s), od: PDFObject | undefined = ctx.lookup(o);
+        if (!(sd instanceof PDFDict) || !(od instanceof PDFDict)) break;
+        s = sd.get(PDFName.of('Parent')); o = od.get(PDFName.of('Parent'));
+      }
+    }
+  });
+  /* only fields that are in the new file's form now (a field whose boxes were all left behind is not) */
+  const inForm = new Set<string>(), walk = (r: unknown, depth: number) => {
+    if (!(r instanceof PDFRef) || inForm.has(r.toString()) || depth > 50) return;
+    inForm.add(r.toString());
+    const d = ctx.lookup(r), kids = d instanceof PDFDict ? d.lookup(PDFName.of('Kids')) : undefined;
+    if (kids instanceof PDFArray) for (const k of kids.asArray()) walk(k, depth + 1);
+  };
+  const fields = acro.lookup(PDFName.of('Fields'));
+  if (fields instanceof PDFArray) for (const r of fields.asArray()) walk(r, 0);
+  const add = sco.asArray().map(r => (r instanceof PDFRef ? map.get(r.toString()) : undefined)).filter((r): r is PDFRef => !!r && inForm.has(r.toString()));
+  if (!add.length) return;
+  const co = acro.lookup(PDFName.of('CO')), have = co instanceof PDFArray ? co.asArray().map(String) : [];
+  const list = co instanceof PDFArray ? co : ctx.obj([]);
+  for (const r of add) if (!have.includes(r.toString())) list.push(r);
+  acro.set(PDFName.of('CO'), list);
+}
+
+/** The files attached to `src` (its /Names /EmbeddedFiles) are attached to `out` too; a name `out` already uses gets
+ *  a number after it. pdf-lib's copyPages brings only files that a comment on a copied page points at. */
+export function carryFiles(src: PDFDocument, out: PDFDocument) {
+  const pairs = (doc: PDFDocument) => {
+    const list: [string, PDFObject][] = [], names = doc.catalog.lookup(PDFName.of('Names'));
+    const walk = (node: unknown, depth: number) => {
+      if (!(node instanceof PDFDict) || depth > 30) return;
+      const n = node.lookup(PDFName.of('Names'));
+      if (n instanceof PDFArray) for (let k = 0; k + 1 < n.size(); k += 2) list.push([text(n.lookup(k)), n.get(k + 1)]);
+      const kids = node.lookup(PDFName.of('Kids'));
+      if (kids instanceof PDFArray) for (let k = 0; k < kids.size(); k++) walk(kids.lookup(k), depth + 1);
+    };
+    if (names instanceof PDFDict) walk(names.lookup(PDFName.of('EmbeddedFiles')), 0);
+    return list;
+  };
+  const add = pairs(src);
+  if (!add.length) return;
+  const ctx = out.context, copier = PDFObjectCopier.for(src.context, ctx), have = pairs(out), used = new Set(have.map(([n]) => n));
+  for (const [name, v] of add) {
+    let n = name, k = 2;
+    while (used.has(n)) n = `${name} (${k++})`;
+    used.add(n);
+    have.push([n, copier.copy(v)]);
+  }
+  have.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  let names = out.catalog.lookup(PDFName.of('Names'));
+  if (!(names instanceof PDFDict)) { names = ctx.obj({}); out.catalog.set(PDFName.of('Names'), names as PDFDict); }
+  (names as PDFDict).set(PDFName.of('EmbeddedFiles'), ctx.register(ctx.obj({ Names: have.flatMap(([n, v]) => [PDFHexString.fromText(n), v]) })));
+}
+
+/** The layers (optional content) of the copied pages keep the source's hidden ones hidden: pdf-lib copies the
+ *  layers with the pages but not the file's list of them, and a reader shows every layer of a file with no list. Each
+ *  copied layer not yet listed in `out` is listed, hidden when a source layer of that name is hidden. */
+export function carryLayers(src: PDFDocument, out: PDFDocument) {
+  const so = src.catalog.lookup(PDFName.of('OCProperties'));
+  if (!(so instanceof PDFDict)) return;
+  const sd = so.lookup(PDFName.of('D')), all = so.lookup(PDFName.of('OCGs'));
+  const nameOf = (d: unknown) => (d instanceof PDFDict ? text(d.lookup(PDFName.of('Name'))) : '');
+  const listed = (a: unknown) => (a instanceof PDFArray ? a.asArray().map(r => src.context.lookup(r)) : []);
+  const baseOff = sd instanceof PDFDict && sd.get(PDFName.of('BaseState'))?.toString() === '/OFF';
+  const on = new Set(listed(sd instanceof PDFDict ? sd.lookup(PDFName.of('ON')) : undefined));
+  const off = new Set(baseOff ? listed(all).filter(g => !on.has(g)) : listed(sd instanceof PDFDict ? sd.lookup(PDFName.of('OFF')) : undefined));
+  const hidden = new Set([...off].map(nameOf));
+  const ctx = out.context;
+  let oc = out.catalog.lookup(PDFName.of('OCProperties'));
+  const have = new Set<string>();
+  if (oc instanceof PDFDict) { const l = oc.lookup(PDFName.of('OCGs')); if (l instanceof PDFArray) for (const r of l.asArray()) have.add(r.toString()); }
+  const add: PDFRef[] = [], hide: PDFRef[] = [];
+  for (const [ref, obj] of ctx.enumerateIndirectObjects()) {
+    if (!(obj instanceof PDFDict) || obj.get(PDFName.of('Type'))?.toString() !== '/OCG' || have.has(ref.toString())) continue;
+    add.push(ref);
+    if (hidden.has(nameOf(obj))) hide.push(ref);
+  }
+  if (!add.length) return;
+  if (!(oc instanceof PDFDict)) { oc = ctx.obj({ OCGs: [], D: { Order: [], OFF: [] } }); out.catalog.set(PDFName.of('OCProperties'), oc as PDFDict); }
+  const o = oc as PDFDict;
+  let list = o.lookup(PDFName.of('OCGs'));
+  if (!(list instanceof PDFArray)) { list = ctx.obj([]); o.set(PDFName.of('OCGs'), list as PDFArray); }
+  let d = o.lookup(PDFName.of('D'));
+  if (!(d instanceof PDFDict)) { d = ctx.obj({}); o.set(PDFName.of('D'), d as PDFDict); }
+  for (const key of ['Order', 'OFF']) if (!((d as PDFDict).lookup(PDFName.of(key)) instanceof PDFArray)) (d as PDFDict).set(PDFName.of(key), ctx.obj([]));
+  const order = (d as PDFDict).lookup(PDFName.of('Order')) as PDFArray, offList = (d as PDFDict).lookup(PDFName.of('OFF')) as PDFArray;
+  /* a file whose layers start hidden lists the ones that show instead */
+  const startsOff = (d as PDFDict).get(PDFName.of('BaseState'))?.toString() === '/OFF';
+  let onList = (d as PDFDict).lookup(PDFName.of('ON'));
+  if (startsOff && !(onList instanceof PDFArray)) { onList = ctx.obj([]); (d as PDFDict).set(PDFName.of('ON'), onList as PDFArray); }
+  for (const r of add) {
+    (list as PDFArray).push(r); order.push(r);
+    const isHidden = hide.includes(r);
+    if (startsOff) { if (!isHidden) (onList as PDFArray).push(r); } else if (isHidden) offList.push(r);
+  }
 }
 
 /** After pages of `src` were copied into `out` (as `pages`, from the source pages `from`): their bookmarks, form
  *  fields and page labels go with them, and nothing that only the left-out pages used stays in the file. `at` is
  *  where the copied pages start in `out` (after its own pages when merging). */
 export function carryAlong(src: PDFDocument, out: PDFDocument, from: number[], pages: PDFPage[], at = 0) {
-  fixPageRefs(out, pages);
-  carryForm(src, out, pages);
   const where = new Map<number, number>();
   from.forEach((s, k) => { if (!where.has(s)) where.set(s, at + k); });
+  const first = new Map<number, PDFRef>();
+  from.forEach((s, k) => { if (!first.has(s)) first.set(s, pages[k].ref); });
+  fixLinks(src, out, from, pages, s => first.get(s));
+  carryForm(src, out, pages, from);
+  carryFiles(src, out);
+  carryLayers(src, out);
   const moved = moveOutline(readOutline(src), p => where.get(p));
   if (moved.length) writeOutline(out, [...readOutline(out), ...moved]);
   const sl = readLabels(src), ol = readLabels(out);
