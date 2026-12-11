@@ -48,7 +48,8 @@ export async function run(ctx: ToolContext) {
     async run(bytes) {
       const doc = await PDFDocument.load(bytes, { updateMetadata: false });
       for (const i of pages) {
-        const p = doc.getPage(i), mb = p.getMediaBox(), rot = ((p.getRotation().angle % 360) + 360) % 360;
+        // margins are for the page as shown, which is its crop box: measured from there, a cropped page is never un-cropped
+        const p = doc.getPage(i), mb = p.getCropBox(), rot = ((p.getRotation().angle % 360) + 360) % 360;
         let l: number, b: number, r: number, t: number;
         if (v.mode === 'auto') {
           const bx = boxes.get(i); if (!bx) continue;

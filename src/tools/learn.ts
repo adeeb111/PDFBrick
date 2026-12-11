@@ -240,7 +240,7 @@ export const LEARN: Record<string, Learn> = {
     steps: [
       ['open', 'Open the form', 'Its fields and what is filled in them are read on your device.'],
       ['save', 'Answers out', 'Saved as JSON, CSV, XFDF or FDF, each answer under its field’s name.'],
-      ['fillForm', 'Or answers in', 'Pick such a file: each answer goes into the field with the same name.'],
+      ['form', 'Or answers in', 'Pick such a file: each answer goes into the field with the same name.'],
       ['check', 'See the count', 'You are told how many fields were filled, and which could not take their answer.'],
     ],
     method: [
