@@ -22,11 +22,11 @@ describe('Word, PowerPoint and Excel files are converted without fetching anythi
   it('an Excel workbook refreshes nothing, and formulas that fetch keep their last value only', async () => {
     const book = zipSync({
       'xl/connections.xml': strToU8('<connections><connection id="1" type="4" refreshOnLoad="1"><webPr url="http://example.com/"/></connection></connections>'),
-      'xl/worksheets/sheet1.xml': strToU8('<c r="A1"><f>WEBSERVICE("http://example.com/é")</f><v>é</v></c><c r="A2"><f t="shared" ref="A2:A3" si="4">_xlfn.WEB&#83;ERVICE(B2)</f><v>2</v></c><c r="A3"><f t="shared" si="4"/><v>3</v></c><c r="A4"><f t="shared" si="5"/><v>4</v></c><c r="A5"><f>SUM(A2:A3)</f><v>5</v></c>'),
+      'xl/worksheets/sheet1.xml': strToU8('<sheetData><c r="A1"><f>WEBSERVICE("http://example.com/é")</f><v>é</v></c><c r="A2"><f t="shared" ref="A2:A3" si="4">_xlfn.WEB&#83;ERVICE(B2)</f><v>2</v></c><c r="A3"><f t="shared" si="4"/><v>3</v></c><c r="A4"><f t="shared" si="5"/><v>4</v></c><c r="A5"><f>SUM(A2:A3)</f><v>5</v></c></sheetData>'),
     });
     const out = unzipSync(await offlineOoxml(book));
     expect(strFromU8(out['xl/connections.xml'])).toContain('refreshOnLoad="0"');
-    expect(strFromU8(out['xl/worksheets/sheet1.xml'])).toBe('<c r="A1"><v>é</v></c><c r="A2"><v>2</v></c><c r="A3"><v>3</v></c><c r="A4"><f t="shared" si="5"/><v>4</v></c><c r="A5"><f>SUM(A2:A3)</f><v>5</v></c>');
+    expect(strFromU8(out['xl/worksheets/sheet1.xml'])).toBe('<sheetData><c r="A1"><v>é</v></c><c r="A2"><v>2</v></c><c r="A3"><v>3</v></c><c r="A4"><f t="shared" si="5"/><v>4</v></c><c r="A5"><f>SUM(A2:A3)</f><v>5</v></c></sheetData>');
     await expect(offlineOoxml(zipSync({ 'xl/connections.xml': new Uint8Array([0xff, 0xfe, 60, 0, 99, 0]) }))).rejects.toThrow('cannot check');
   });
 
