@@ -31,7 +31,17 @@ const NAMED: Record<string, string> = Object.fromEntries(('aliceblue F0F8FF anti
 function paint(v: string | undefined): string | undefined {
   const s = (v ?? '').trim().toLowerCase(), rgb = /^rgba?\(\s*([\d.]+)(%?)[\s,]+([\d.]+)%?[\s,]+([\d.]+)%?/.exec(s);
   if (rgb) return `#${[rgb[1], rgb[3], rgb[4]].map(x => Math.min(255, Math.round(Number(x) * (rgb[2] ? 2.55 : 1))).toString(16).padStart(2, '0')).join('')}`.toUpperCase();
-  return NAMED[s] ?? colour(/^#[0-9a-f]{3}$/.test(s) ? s.replace(/[0-9a-f]/g, '$&$&') : s);
+  return NAMED[s] ?? colour(/^#[0-9a-f]{3,4}$/.test(s) ? s.slice(0, 4).replace(/[0-9a-f]/g, '$&$&') : s);
+}
+/** A number or a share ("0.5", "50%") from 0 to 1; none or unreadable is 1. */
+const share = (v: string | undefined): number => { const s = (v ?? '').trim(), n = parseFloat(s); return Number.isFinite(n) ? Math.min(1, Math.max(0, /%$/.test(s) ? n / 100 : n)) : 1; };
+/** How solid a colour is: the alpha of rgba(), #RGBA and #RRGGBBAA; 1 for any other. */
+function alphaOf(v: string | undefined): number {
+  const s = (v ?? '').trim().toLowerCase(), a = /^rgba?\([^)]*?[\s,/]\s*([\d.]+%?)\s*\)$/.exec(s);
+  if (a && (s.match(/[\d.]+%?/g) ?? []).length >= 4) return share(a[1]);
+  if (/^#[0-9a-f]{4}$/.test(s)) return parseInt(s[4] + s[4], 16) / 255;
+  if (/^#[0-9a-f]{8}$/.test(s)) return parseInt(s.slice(7), 16) / 255;
+  return 1;
 }
 
 const rules = (s: string): Look => { const o: Look = {}; for (const p of s.split(';')) { const i = p.indexOf(':'); if (i > 0) o[p.slice(0, i).trim().toLowerCase()] = p.slice(i + 1).replace(/!important/i, '').trim(); } return o; };
@@ -41,7 +51,9 @@ function sheetOf(svg: Element): Map<string, Look> {
   for (const [, names, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) for (const n of names.split(',')) { const k = n.trim(); if (/^[.#]?[\w-]+$/.test(k)) out.set(k, { ...out.get(k), ...rules(body) }); }
   return out;
 }
-const KEPT = ['fill', 'stroke', 'stroke-width', 'font-size', 'visibility', 'font-weight'];
+const KEPT = ['fill', 'stroke', 'stroke-width', 'font-size', 'visibility', 'font-weight', 'fill-opacity', 'stroke-opacity'];
+/** (a part's opacity times every group's around it: it is not passed down as the others are, it multiplies) */
+const OP = '-op';
 const NOT_DRAWN = new Set(['defs', 'style', 'title', 'desc', 'metadata', 'clippath', 'mask', 'lineargradient', 'radialgradient', 'symbol', 'marker', 'pattern', 'filter', 'script']);
 /** More parts than this (a small file whose parts use each other many times over) are counted, not drawn. */
 const MAX_PARTS = 50_000;
@@ -64,11 +76,13 @@ export function readSvgShapes(text: string): DiagramPage[] {
     const o: Look = {};
     for (const k of KEPT) if (from[k] !== undefined) o[k] = from[k];
     const set = (s?: Look) => { if (s) for (const [k, v] of Object.entries(s)) if (v !== 'inherit') o[k] = v; };
-    for (const k of [...KEPT, 'display']) { const v = e.getAttribute(k); if (v !== null && v !== 'inherit') o[k] = v.trim(); }
+    for (const k of [...KEPT, 'display', 'opacity']) { const v = e.getAttribute(k); if (v !== null && v !== 'inherit') o[k] = v.trim(); }
     set(css.get(e.nodeName.toLowerCase()));
     for (const c of (e.getAttribute('class') ?? '').split(/\s+/)) if (c) set(css.get(`.${c}`));
     if (e.id) set(css.get(`#${e.id}`));
     set(rules(e.getAttribute('style') ?? ''));
+    o[OP] = String(share(from[OP]) * share(o.opacity));
+    delete o.opacity;
     return o;
   };
 
@@ -92,18 +106,22 @@ export function readSvgShapes(text: string): DiagramPage[] {
       return;
     }
     if (look.visibility === 'hidden' || look.visibility === 'collapse') return;
-    const none = (v?: string) => v === 'none' || v === 'transparent', fill = paint(look.fill), stroke = paint(look.stroke);
+    /* see-through: rgba() and #RRGGBBAA alpha, fill-opacity, stroke-opacity and opacity; a fully clear fill or outline is none */
+    const fa = alphaOf(look.fill) * share(look['fill-opacity']), sa = alphaOf(look.stroke) * share(look['stroke-opacity']), go = share(look[OP]);
+    const none = (v?: string) => v === 'none' || v === 'transparent', fill = fa > 0 ? paint(look.fill) : undefined, stroke = sa > 0 ? paint(look.stroke) : undefined;
     const size = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) || 1, wide = (parseFloat(look['stroke-width'] ?? '') || 1.5) * size;
-    const unseen = none(look.fill) && (!look.stroke || none(look.stroke));
+    const unseen = go <= 0 || ((none(look.fill) || fa <= 0) && (!look.stroke || none(look.stroke) || sa <= 0));
+    /* one opacity per shape: its fill's when it is filled, else its outline's */
+    const opOf = (filled: boolean) => { const v = Math.round(go * (filled ? fa : sa) * 100) / 100; return v < 1 ? { op: Math.max(0, v) } : {}; };
     /* upright: not turned, or by a quarter turn; only then is a box still a box */
     const flat = (Math.abs(m[1]) < 1e-6 && Math.abs(m[2]) < 1e-6) || (Math.abs(m[0]) < 1e-6 && Math.abs(m[3]) < 1e-6);
     const area = (x: number, y: number, w: number, h: number) => { const c = [put(m, x, y), put(m, x + w, y), put(m, x, y + h), put(m, x + w, y + h)], xs = c.map(q => q[0]), ys = c.map(q => q[1]), l = Math.min(...xs), t = Math.min(...ys); return { x: l, y: t, w: Math.max(...xs) - l, h: Math.max(...ys) - t }; };
-    const line = (pts: [number, number][], closed: boolean) => { if (pts.length >= 2) p.ink.push({ id: nid('K:'), col: stroke ?? fill ?? '#16181D', kind: 'pen', straight: true, ...(fill && closed ? { fill } : {}), pts: pts.map(([x, y]) => [...put(m, x, y), wide]) } as DInk); };
+    const line = (pts: [number, number][], closed: boolean) => { if (pts.length >= 2) p.ink.push({ id: nid('K:'), col: stroke ?? fill ?? '#16181D', kind: 'pen', straight: true, ...(fill && closed ? { fill } : {}), ...opOf(!!fill && (closed || !stroke)), pts: pts.map(([x, y]) => [...put(m, x, y), wide]) } as DInk); };
     const box = (shape: 'box' | 'circle', x: number, y: number, w: number, h: number, outline: () => [number, number][]) => {
       if (!(w > 0 && h > 0) || unseen) return;
       if (!flat) { line(outline(), true); return; }
       const b = area(x, y, w, h);
-      p.boxes.push({ id: nid('DB:'), text: '', shape, x: b.x + b.w / 2, y: b.y + b.h / 2, w: b.w, h: b.h, ...(stroke ? { color: stroke } : {}), ...(fill ? { fill } : {}) } as DBox);
+      p.boxes.push({ id: nid('DB:'), text: '', shape, x: b.x + b.w / 2, y: b.y + b.h / 2, w: b.w, h: b.h, ...(stroke ? { color: stroke } : {}), ...(fill ? { fill } : {}), ...opOf(!!fill) } as DBox);
     };
     if (tag === 'rect') { const x = num(e, 'x'), y = num(e, 'y'), w = num(e, 'width'), h = num(e, 'height'); box('box', x, y, w, h, () => [[x, y], [x + w, y], [x + w, y + h], [x, y + h], [x, y]]); return; }
     if (tag === 'circle' || tag === 'ellipse') {
