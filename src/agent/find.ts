@@ -386,8 +386,8 @@ export type Intent = 'ask' | 'act' | 'find' | 'hello' | 'help';
  *  bricks ("combine…", "make … searchable"); a question shape wins otherwise. */
 export function intent(text: string, hasSteps: boolean): Intent {
   const s = text.trim().toLowerCase();
-  if (/^(hi|hello|hey|salam|thanks|thank you|thx|ok|okay|good (morning|evening|afternoon))\b[!. ]*$/.test(s)) return 'hello';
-  if (/^(help|what can you do|how do (i|you) use|how does this work)\b/.test(s)) return 'help';
+  if (HELLO.test(s)) return 'hello';
+  if (/^(help|what can you do|how (do|can|should) (i|you|we) use|how does (this|it) work|how do (i|you|we) start)\b/.test(s)) return 'help';
   if (/^(find|show me|open|where is|where are|look for|search for|locate|which files?)\b/.test(s) && !hasSteps) return 'find';
   const question = /\?\s*$/.test(s) || /^(what|when|where|who|whom|whose|which|why|how|is|are|was|were|did|do|does|has|have|had|should|will|would|tell me|summari[sz]e|explain)\b/.test(s);
   /* asking for it to be done ("can you combine…", "please make…") is doing; asking about it is a question */
@@ -397,6 +397,12 @@ export function intent(text: string, hasSteps: boolean): Intent {
   if (hasSteps && verb && (!question || request)) return 'act';
   return question ? 'ask' : 'ask';
 }
+/* a greeting, alone or with "there" or a name-like word after it ("hi there", "good night"), in the languages people
+   write to it in (add a word to the list to know it) */
+const GREETINGS = 'hi|hello|hey|hiya|howdy|yo|salam|salaam|assalamu ?alaikum|thanks|thank you|thx|ok|okay|good (?:morning|evening|afternoon|night|day)|' +
+  'bonjour|bonsoir|salut|merci|hola|buenos d[ií]as|buenas tardes|buenas noches|gracias|ciao|buongiorno|buonasera|salve|grazie|' +
+  'namaste|namaskar|guten (?:morgen|tag|abend)|hallo|danke|ol[aá]|bom dia|boa tarde|obrigad[oa]|nomoshkar|dhonnobad|shukriya';
+const HELLO = new RegExp(`^(?:${GREETINGS})(?:\\s+(?:there|all|everyone|again|friend|mate))?\\b[!.,? ]*$`, 'u');
 const DOING_VERBS = /\b(combine|merge|join|put|make|turn|convert|add|compress|shrink|reduce|rotate|remove|delete|strip|clean|stamp|watermark|number|protect|lock|encrypt|password-protect|ocr|split|keep|reverse|flatten|sign|fit|resize|archive|bundle|stitch|compile|collect|change|export|save|create|build|mark|darken|fix)\b/;
 
 /** The part of a request that names which files ("put all March invoices in one sheet" → "march invoices"): what is
