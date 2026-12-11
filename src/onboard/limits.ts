@@ -15,7 +15,7 @@ export const LIMITS: Limit[] = [
   { get title() { return t('Edit PDF text'); }, get text() { return t('Changed text covers the old line with an editable copy. The old text stays in the file until you use Redact.'); } },
   { get title() { return t('Page tools and drawings'); }, get text() { return t('Rotating, removing or reordering pages first flattens editable drawings and text boxes into the pages (PDFBrick asks). Undo brings them back until you close the file.'); } },
   { get title() { return t('5G core captures (SBI)'); }, get text() { return t('Only unencrypted HTTP/2 can be read; SBI over TLS shows as TCP. A connection whose start is not in the capture shows "headers not readable" until new headers arrive.'); } },
-  { get title() { return t('MOBI ebooks'); }, kinds: /^MOBI/, get text() { return t('DRM-locked books cannot be opened.'); } },
+  { get title() { return t('MOBI ebooks'); }, kinds: /^MOBI/, get text() { return t('DRM-locked books, and Kindle books packed with HUFF/CDIC, cannot be opened.'); } },
   { get title() { return t('Mail'); }, kinds: /^Mail/, get text() { return t('Messages open without scripts, links or remote pictures.'); } },
   { get title() { return t('Medical images'); }, kinds: /DICOM/, get text() { return t('For looking at, not for diagnosis.'); } },
 ];

@@ -42,11 +42,11 @@ A view decides which tiles and tools come first. Change it at any time from the 
 - **Tabs** along the top: one per open file. Ctrl+Tab moves between them.
 - **Workspaces** for the file shown: Read, Edit, Draw, Tools, Inspect.
 - **Search** box: type what you want ("compress", "sign", a word in your files).
-- **Undo** steps back one change at a time; nothing is lost until you close the file.
+- **Undo** steps back one change at a time, through your last 30 changes (fewer for very large files).
 
 ## Read
 
-Zoom, turn pages, search, and read with aids (a ruler, focus). Books (EPUB and Kindle) open here too, and the
+Zoom, turn pages, search, and read with aids (a ruler, focus). Books (EPUB and most Kindle books) open here too, and the
 **Library** remembers where you stopped. Mark passages to collect them or make study cards.
 
 ## Edit
@@ -154,8 +154,9 @@ to copy into that app. Add `--folder` and a folder after `mcp` to keep it to tha
 
 ## Terminal
 
-Ctrl+` opens a small shell. Every tool is a command, with its settings as flags; pipes and grep work. In Windows,
-`pdfbrick.exe run TOOL in.pdf` runs a tool with no window.
+Ctrl+` opens a small shell. Most tools are commands, with their settings as flags (the ones you work in a window,
+such as Redact, Sign and Crop, say so); pipes and grep work. In Windows, `pdfbrick.exe run TOOL in.pdf` runs a tool
+with no window.
 
 ## On a phone
 
@@ -189,8 +190,8 @@ The full list is in **Settings → Keyboard shortcuts**.
 
 - Your files never leave your device. Text you send with the Assistant does, after you see it and press Send.
 - No account, no ads, no cookies, no analytics.
-- The Windows app makes no network calls of its own. **Check for updates** asks GitHub for the newest version only
-  when you press it. PDFBrick Web fetches OCR data once per language the first time you read text from a scan.
+- The Windows app goes online only when you ask it to: **Check for updates**, Research (Find papers), and an AI
+  connection you set up. PDFBrick Web fetches OCR data once per language the first time you read text from a scan.
 
 ## Quick answers
 
