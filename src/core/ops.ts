@@ -4,7 +4,7 @@
 import { PDFDocument, PDFName, PDFDict, PDFArray, PDFNumber, PDFRef, degrees, type PDFPage } from 'pdf-lib';
 import type { Operation } from './controller';
 import { OperationError, stopIfAborted } from './controller';
-import { carryAlong, readOutline, moveOutline, writeOutline, readLabels, writeLabels, labelRanges, fixLinks, named } from './carry';
+import { carryAlong, readOutline, moveOutline, writeOutline, readLabels, writeLabels, labelRanges, fixLinks, named, destPage } from './carry';
 import { collectGarbage } from './gc';
 import { t, tn } from '../i18n/i18n';
 
@@ -251,6 +251,14 @@ export async function extractFrom(src: PDFDocument, indexes: number[]): Promise<
   copied.forEach(p => out.addPage(p));
   carryAlong(src, out, indexes, copied);
   copyInfo(src, out);
+  // how the file opens: its layout, its panel, and the page it opens on when that page came along
+  const layout = src.catalog.get(PDFName.of('PageLayout')), mode = src.catalog.get(PDFName.of('PageMode'));
+  if (layout instanceof PDFName) out.catalog.set(PDFName.of('PageLayout'), layout);
+  if (mode instanceof PDFName && (mode.toString() !== '/UseOutlines' || out.catalog.has(PDFName.of('Outlines')))) out.catalog.set(PDFName.of('PageMode'), mode);
+  const open = src.catalog.lookup(PDFName.of('OpenAction'));
+  const at = destPage(src, open instanceof PDFDict ? (open.get(PDFName.of('S'))?.toString() === '/GoTo' ? open.lookup(PDFName.of('D')) : undefined) : open);
+  const k = at ? indexes.indexOf(at.page) : -1;
+  if (at && k >= 0) out.catalog.set(PDFName.of('OpenAction'), out.context.obj([copied[k].ref, ...at.view]));
   return out.save();
 }
 

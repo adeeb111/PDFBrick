@@ -139,7 +139,10 @@ export function placeLinks(out: PDFDocument, sheet: PDFPage, p: Shown, x: number
     const uri = act instanceof PDFDict && act.get(PDFName.of('S'))?.toString() === '/URI' ? act.lookup(PDFName.of('URI')) : undefined;
     if (uri instanceof PDFString || uri instanceof PDFHexString) target = { A: { S: 'URI', URI: PDFString.of(uri.decodeText()) } };
     else {
-      let dest = named(p.src.doc, a.lookup(PDFName.of('Dest')) ?? (act instanceof PDFDict && act.get(PDFName.of('S'))?.toString() === '/GoTo' ? act.lookup(PDFName.of('D')) : undefined));
+      const goTo = (x: unknown) => (x instanceof PDFDict && x.get(PDFName.of('S'))?.toString() === '/GoTo' ? x.lookup(PDFName.of('D')) : undefined);
+      /* the page it opens: its /Dest, its action, or a GoTo among its extra actions (on release, on press) */
+      const aa = a.lookup(PDFName.of('AA')), extra = aa instanceof PDFDict ? ['U', 'D'].map(k => goTo(aa.lookup(PDFName.of(k)))).find(x => x !== undefined) : undefined;
+      let dest = named(p.src.doc, a.lookup(PDFName.of('Dest')) ?? goTo(act) ?? extra);
       if (dest instanceof PDFDict) dest = dest.lookup(PDFName.of('D'));
       /* a page reference, or the page's number in the file */
       const to = dest instanceof PDFArray ? dest.get(0) : undefined;
