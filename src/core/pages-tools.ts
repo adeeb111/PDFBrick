@@ -6,6 +6,7 @@ import { Stamper } from '../tools/_text';
 import { OperationError } from './controller';
 import { displayMatrix } from '../draw/pdf';
 import { opacityOf } from './pages-more';
+import { contentParts } from './page-color';
 import { radioOptions, radioValue, setRadio, choiceValue, choiceItems } from '../forms/choices';
 import { t } from '../i18n/i18n';
 
@@ -253,9 +254,7 @@ export async function darkCopy(bytes: Uint8Array): Promise<Uint8Array> {
     // the paper is painted white first, under everything: a page's own background is see-through, and "difference"
     // over nothing would leave it white instead of turning it black
     const paper = doc.context.register(doc.context.stream(`q 1 1 1 rg ${mb.x} ${mb.y} ${mb.width} ${mb.height} re f Q\n`));
-    const now = page.node.get(PDFName.of('Contents'));
-    const list = now instanceof PDFArray ? now.asArray() : now ? [now] : [];
-    page.node.set(PDFName.of('Contents'), doc.context.obj([paper, ...list]));
+    page.node.set(PDFName.of('Contents'), doc.context.obj([paper, ...contentParts(doc, page)]));
     // a little under white, so the paper turns a soft near-black (#17171A) and black text a light grey, easier than pure white on black
     page.drawRectangle({ x: mb.x, y: mb.y, width: mb.width, height: mb.height, color: rgb(0.91, 0.91, 0.92), blendMode: BlendMode.Difference });
   }
@@ -292,7 +291,7 @@ function bakeAnnotations(doc: PDFDocument, page: PDFPage) {
     ops.push(`q ${f(sx)} 0 0 ${f(sy)} ${f(rx0 - bx0 * sx)} ${f(ry0 - by0 * sy)} cm ${name.toString()} Do Q`);
   }
   if (!ops.length) return;
-  const now = page.node.get(PDFName.of('Contents')), list = now instanceof PDFArray ? now.asArray() : now ? [now] : [];
+  const list = contentParts(doc, page);
   // the page's own drawing is closed off first (q … Q), so a state it leaves behind does not move the comments
   const st = (t: string) => doc.context.register(doc.context.stream(t));
   page.node.set(PDFName.of('Contents'), doc.context.obj([st('q\n'), ...list, st('\nQ\n'), st(`${ops.join('\n')}\n`)]));
