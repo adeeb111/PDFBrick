@@ -58,6 +58,8 @@ const EARLY = new Date(1900, 0, 1).getTime();
 const LATE = new Date(2200, 0, 1).getTime() - 1;
 /** Words after a month that make it a company's name ("March & Co", "August Systems"), not a time. */
 const FIRM = '\\s*(?:&|\\+|and\\s+co\\b|co\\b|company\\b|inc\\b|ltd\\b|llc\\b|llp\\b|corp\\b|corporation\\b|gmbh\\b|plc\\b|group\\b|systems?\\b|partners\\b|holdings\\b|associates\\b|labs?\\b|studios?\\b|media\\b|consulting\\b|solutions\\b|technologies\\b|tech\\b|enterprises\\b|industries\\b)';
+/** The month each season starts in, from 0 (December for winter). */
+const SEASONS: Record<string, number> = { spring: 2, summer: 5, autumn: 8, fall: 8, winter: 11 };
 const OPENS = ['since', 'after', 'before', 'until', 'till', 'by', 'up to', 'through'];
 
 interface Base { from: number; to: number; at: number; text: string; /** a named time ("March", "2025"): "in", "from" and the like go with it */ named: boolean }
@@ -139,6 +141,15 @@ function baseOf(s: string, now: Date): Base | null {
   if ((r = /\b(?:((?:19|20)\d{2})\s*)?h([12])\b(?:\s*(?:of\s+)?((?:19|20)\d{2})\b)?|\b(?:the\s+)?(first|second|1st|2nd)\s+half\b(?:\s+(?:of\s+)?((?:19|20)\d{2})\b)?/.exec(s))) {
     const h = r[2] ? Number(r[2]) - 1 : QN[r[4]], yy = yearOfPart(h, r[1] ?? r[3] ?? r[5], 6);
     return hit(r, { from: new Date(yy, 6 * h, 1).getTime(), to: endOf(new Date(yy, 6 * h + 6, 1)) }, true);
+  }
+  // a season, by the weather's months in the north (spring is March to May): "spring 2025", "in the summer", "last
+  // winter". Winter 2025 is December 2024 to February 2025. Without a year, the last one that has begun; "last" is the
+  // last one that has ended. Alone, a season needs "in", "during" or the like before it ("prices fall" is not autumn): T78-5
+  if ((r = /\b(?:(last|this)\s+)?(spring|summer|autumn|fall|winter)\b(?:\s+(?:of\s+)?((?:19|20)\d{2})\b)?/.exec(s)) && (r[1] || r[3] || /\b(in|during|from|since|over|through)\s+(?:the\s+)?$/.test(s.slice(0, r.index)))) {
+    const m0 = SEASONS[r[2]];
+    let yy = r[3] ? Number(r[3]) - (m0 === 11 ? 1 : 0) : m0 <= mo ? y : y - 1;
+    if (!r[3] && r[1] === 'last' && nowT < new Date(yy, m0 + 3, 1).getTime()) yy--;
+    return hit(r, { from: new Date(yy, m0, 1).getTime(), to: endOf(new Date(yy, m0 + 3, 1)) }, true);
   }
   // "this week", "last month", "next year", "this quarter", "last weekend", "the past fortnight"
   if ((r = /\b(this|last|past|previous|next|coming) (week|weekend|fortnight|month|quarter|year)\b/.exec(s))) {
