@@ -48,7 +48,10 @@ export function gridOf(s: Sheet, calc: Calc): Grid | null {
     for (let r = 0; r < Math.min(u.rows, 30); r++) {
       const at = row(r);
       /* headings: two or more cells of words in a row, with a filled row under them */
-      if (at.length >= 2 && at.every(c => typeof calc.value(s.name, r, c) === 'string') && row(r + 1).length >= Math.min(2, at.length)) { head = r; c1 = at[0]; c2 = at[at.length - 1]; break; }
+      /* (a year as a heading, "Region | 2024 | 2025", is a word there; a sheet of one column has a heading of one cell) */
+      const year = (c: number) => { const v = calc.value(s.name, r, c); return typeof v === 'number' && Number.isInteger(v) && v >= 1900 && v <= 2100; };
+      const words = at.filter(c => typeof calc.value(s.name, r, c) === 'string');
+      if ((at.length >= 2 || (at.length === 1 && u.cols === 1)) && words.length && at.every(c => words.includes(c) || year(c)) && row(r + 1).length >= Math.min(2, at.length)) { head = r; c1 = at[0]; c2 = at[at.length - 1]; break; }
     }
     if (head < 0) return null;
     for (let r = head + 1; r < u.rows; r++) if (!row(r, c1, c2).length) { end = r - 1; break; }
@@ -56,7 +59,17 @@ export function gridOf(s: Sheet, calc: Calc): Grid | null {
   /* the total under the records is not one of them */
   const isSum = (r: number) => { for (let c = c1; c <= c2; c++) { const raw = s.cells.get(key(r, c)) ?? ''; if (new RegExp(`^=\\s*(SUM|SUBTOTAL|AGGREGATE)\\s*\\([^)]*\\b${colName(c)}\\$?${head + 2}\\b`, 'i').test(raw.replace(/\$/g, ''))) return true; } return false; };
   const label = (r: number) => { for (let c = c1; c <= c2; c++) { const x = text(r, c); if (x) return x; } return ''; };
-  while (end > head + 1 && (isTotal(label(end)) || isSum(end))) end--;
+  /* a row called "Total…" is a total when one of its numbers is the sum of the rows above it (from `from`): a category
+     called "Total Sales" is a record */
+  const sumsUp = (r: number, from: number) => {
+    for (let c = c1; c <= c2; c++) {
+      const v = calc.value(s.name, r, c); if (typeof v !== 'number') continue;
+      let n = 0, any = false; for (let x = from; x < r; x++) { const w = calc.value(s.name, x, c); if (typeof w === 'number') { n += w; any = true; } }
+      if (any && Math.abs(n - v) < 0.005 * Math.max(1, Math.abs(v))) return true;
+    }
+    return false;
+  };
+  while (end > head + 1 && ((isTotal(label(end)) && sumsUp(end, head + 1)) || isSum(end))) end--;
   if (end <= head || end - head > MOST_ROWS) return null;
   const cols: Col[] = [];
   let subs: number | undefined;
@@ -72,14 +85,15 @@ export function gridOf(s: Sheet, calc: Calc): Grid | null {
     const kind: Kind = d > n && d > w ? 'date' : n > w ? 'number' : 'text';
     cols.push({ c, head: h, words: headWords(h), kind, id: kind === 'number' && /\b(id|no\.?|number|code|year|month|day|phone|zip|postal|week|rank|ref)\b|#/i.test(h) && !/\b(number|no\.?) of\b/i.test(h) });
   }
-  for (const c of cols) if (subs === undefined && c.kind === 'text') for (let r = head + 1; r <= end; r++) if (isTotal(text(r, c.c))) { subs = c.c; break; }
+  for (const c of cols) if (subs === undefined && c.kind === 'text') { let from = head + 1; for (let r = head + 1; r <= end; r++) if (isTotal(text(r, c.c))) { if (sumsUp(r, from)) { subs = c.c; break; } from = r + 1; } }
   return cols.length ? { s, calc, r1: head + 1, r2: end, cols, subs } : null;
 }
 
+type Every = 'day' | 'week' | 'month' | 'quarter' | 'year';
 type Op = 'sum' | 'average' | 'max' | 'min' | 'count' | 'median' | 'unique';
 const OPS: [Op, RegExp][] = [
   ['unique', /\b(how many|number of|count( the)?) (different|unique|distinct)\b/], ['median', /\bmedian\b/], ['average', /\b(average|mean|avg)\b/],
-  ['max', /\b(highest|largest|biggest|greatest|maximum|max|latest|newest|most recent|most|best|top)\b/], ['min', /\b(lowest|smallest|minimum|min|earliest|oldest|least|fewest|worst|bottom)\b/],
+  ['max', /\b(highest|largest|biggest|greatest|maximum|max|latest|newest|most recent|most|best|top|priciest|dearest)\b/], ['min', /\b(lowest|smallest|minimum|min|earliest|oldest|least|fewest|worst|bottom|cheapest)\b/],
   ['count', /\b(how many|count|number of)\b/], ['sum', /\b(totals?|sum|add(ed)? up|how much|altogether|overall|combined)\b/],
 ];
 const OP_SAY: Record<Op, string> = { sum: 'Total', average: 'Average', max: 'Highest', min: 'Lowest', count: 'Number', median: 'Median', unique: 'Different values' };
@@ -87,7 +101,8 @@ const OP_SAY: Record<Op, string> = { sum: 'Total', average: 'Average', max: 'Hig
 const ASKING = new Set(('a an and the is are was were be do does did of in on at to for from with by per each every what whats which who how much many there have has had i we us our my me you it its this that these those all any please ' +
   'show give tell find get list calculate compute work out sum total totals add added up average mean avg median highest largest biggest greatest maximum max latest newest recent most best top lowest smallest minimum min earliest oldest least fewest worst bottom ' +
   'count number different unique distinct altogether overall combined together where when only just also value values amount record records row rows entry entries line lines column columns cell cells sheet sheets table workbook spreadsheet excel csv file data ' +
-  'over above more than greater exceeding under below less between equal equals least sold sell sells sales made got group grouped split broken down breakdown can could would want need know say has than').split(' '));
+  'over above more than greater exceeding under below less between equal equals least sold sell sells sales made got group grouped split broken down breakdown can could would want need know say has than ' +
+  'cheapest priciest dearest expensive across').split(' '));
 /* words that mean a total of money only when no column has them */
 const plainText = (s: string) => ` ${s.toLowerCase().replace(/[^\p{L}\p{N}.%$€£৳₹<>=/-]+/gu, ' ').trim()} `;
 const quote = (v: string) => `"${v.replace(/"/g, '""')}"`;
@@ -122,24 +137,33 @@ function askGrid(q: string, g: Grid, quiet: Set<string>, now: Date): Omit<BookRe
     left = left.replace(span.said, ' '); timed = true;
   }
   /* by region, per month */
-  let group: Col | undefined, every: 'month' | 'year' | undefined;
-  const by = /\b(?:by|per|for each|in each|for every|each) ([\p{L}\p{N} ]+?)(?= (?:for|in|where|over|under|above|below|with|from|when|and) |\s*$)/u.exec(left.trimEnd());
+  let group: Col | undefined, every: Every | undefined;
+  const JOIN = String.raw`(?:by|per|across|for each|in each|for every|each)`;
+  const by = new RegExp(String.raw`\b${JOIN} ([\p{L}\p{N} ]+?)(?= (?:for|in|where|over|under|above|below|with|from|when|and|per|by|across) |\s*$)`, 'u').exec(left.trimEnd());
   if (by) {
-    const w = headWords(by[1]);
+    const w = headWords(by[1]), period = /\b(day|week|month|quarter|year)s?\b/.exec(by[1])?.[1] as Every | undefined;
     group = named(g.cols, w)[0];
-    if (!group && dates.length && /^(month|year)$/.test(by[1].trim())) { group = dates[0]; every = by[1].trim() as 'month' | 'year'; }
-    else if (group?.kind === 'date' && /\b(month|year)\b/.test(by[1])) every = /month/.test(by[1]) ? 'month' : 'year';
+    if (!group && dates.length && /^(day|week|month|quarter|year)s?$/.test(by[1].trim())) { group = dates[0]; every = period; }
+    else if (group?.kind === 'date') every = period ?? 'day';
     if (!group) return null;
+    /* a second grouping ("by region and month", "by region per month") is not done by the rules: no answer, rather than
+       one grouping silently dropped */
+    const rest2 = left.replace(by[0], ' ');
+    const second = new RegExp(String.raw`(?:\band|${JOIN}) ([\p{L}\p{N}]+)`, 'gu');
+    for (const m of rest2.matchAll(second)) if (named(g.cols, headWords(m[1])).some(c => c !== group) || (dates.length && /^(day|week|month|quarter|year)s?$/.test(m[1]))) return null;
     /* "top 5 customers by amount": by what they are ranked, not grouped */
     if (group.kind === 'number' && !group.id && (op === 'max' || op === 'min')) { group = undefined; left = left.replace(by[0], ` ${by[1]} `); }
     else left = left.replace(by[0], ' ');
   }
   /* an amount: over 500, between 10 and 20 */
-  const num = String.raw`[$€£৳₹]?\s?(-?[\d][\d,]*(?:\.\d+)?)\s?(k\b|%)?`, val = (x: string, u?: string) => Number(x.replace(/,/g, '')) * (u === 'k' ? 1000 : u === '%' ? 0.01 : 1);
+  /* "$500", "A$500", "-$500", "500 dollars", "$5M", "1.2 million" */
+  const num = String.raw`(-?)(?:au|a|ca|c|us|nz|hk|s)?[$€£৳₹]?\s?(-?[\d][\d,]*(?:\.\d+)?)\s?(k|m|mn|million|bn|b|billion|thousand|%)?(?:\s?(?:dollars?|euros?|pounds?|rupees?|taka|usd|eur|gbp|cad|aud|inr|bdt))?\.?`;
+  const SCALE: Record<string, number> = { k: 1e3, thousand: 1e3, m: 1e6, mn: 1e6, million: 1e6, b: 1e9, bn: 1e9, billion: 1e9, '%': 0.01 };
+  const val = (minus: string, x: string, u?: string) => (minus ? -1 : 1) * Number(x.replace(/,/g, '')) * (u ? SCALE[u] : 1);
   const limits: { test: string; said: string }[] = [];
-  left = left.replace(new RegExp(String.raw`\bbetween ${num} and ${num}`), (_m, a, ua, b, ub) => { limits.push({ test: `">="&${val(a, ua)}`, said: '' }, { test: `"<="&${val(b, ub)}`, said: `between ${a} and ${b}` }); return ' '; });
+  left = left.replace(new RegExp(String.raw`\bbetween ${num} and ${num}(?=\s)`), (_m, ma, a, ua, mb, b, ub) => { limits.push({ test: `">="&${val(ma, a, ua)}`, said: '' }, { test: `"<="&${val(mb, b, ub)}`, said: `between ${ma}${a}${ua ?? ''} and ${mb}${b}${ub ?? ''}` }); return ' '; });
   for (const [r, sign, word] of [[String.raw`(?:at least|>=)`, '>=', 'at least'], [String.raw`(?:at most|<=|up to)`, '<=', 'at most'], [String.raw`(?:over|above|more than|greater than|exceeding|>)`, '>', 'over'], [String.raw`(?:under|below|less than|<)`, '<', 'under']] as const)
-    left = left.replace(new RegExp(String.raw`(?<=\s)${r} ?${num}(?=\s)`, 'g'), (_m, a, u) => { limits.push({ test: `"${sign}"&${val(a, u)}`, said: `${word} ${a}${u ?? ''}` }); return ' '; });
+    left = left.replace(new RegExp(String.raw`(?<=\s)${r} ?${num}(?=\s)`, 'g'), (_m, m, a, u) => { limits.push({ test: `"${sign}"&${val(m, a, u)}`, said: `${word} ${m}${a}${u ?? ''}` }); return ' '; });
 
   /* values the records have ("North", "Paid"), the longest first, so "New York" is not "York" */
   const cell = (r: number, c: number) => shownText(calc, s, r, c).trim();
@@ -147,7 +171,10 @@ function askGrid(q: string, g: Grid, quiet: Set<string>, now: Date): Omit<BookRe
   for (const col of g.cols) {
     if (col.kind === 'date' || (col.kind === 'number' && !col.id)) continue;
     const seen = new Set<string>();
-    for (let r = g.r1; r <= g.r2 && seen.size < 5000; r++) { const v = cell(r, col.c); if (v.length < 2 || v.length > 80 || seen.has(v)) continue; seen.add(v); const p = plainText(v); if (p.trim() && left.includes(p) && !heads.has(p) && !p.trim().split(' ').every(w => ASKING.has(w))) values.push({ col, v, p }); }
+    /* a value of one letter or digit ("grade A", "invoice no 5") counts only right after its column's name, or no, number */
+    const before = new Set([...plainText(col.head).trim().split(' '), ...plainText(col.head).trim().split(' ').map(w => w.replace(/s$/, '')), 'no', 'number', 'num', 'nr']);
+    const short = (p: string) => [...left.matchAll(new RegExp(String.raw`(\S+)(?=${p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'g'))].some(m => before.has(m[1]));
+    for (let r = g.r1; r <= g.r2 && seen.size < 50_000; r++) { const v = cell(r, col.c); if (!v || v.length > 80 || seen.has(v)) continue; seen.add(v); const p = plainText(v); if (p.trim() && left.includes(p) && !heads.has(p) && (v.length >= 2 ? !p.trim().split(' ').every(w => ASKING.has(w)) : short(p))) values.push({ col, v, p }); }
   }
   const picked = new Map<Col, string[]>();
   for (const x of values.sort((a, b) => b.p.length - a.p.length)) {
@@ -159,7 +186,7 @@ function askGrid(q: string, g: Grid, quiet: Set<string>, now: Date): Omit<BookRe
     picked.set(x.col, [...(picked.get(x.col) ?? []), x.v]);
   }
   /* "not paid", "except North": the rules do not read these */
-  if (/\b(not|no|except|without|excluding|never|isn't|aren't|other than|unpaid)\b/.test(left)) return null;
+  if (/\b(not|no(?!\.? ?(?:\d|,))|except|without|excluding|never|isn't|aren't|other than|unpaid)\b/.test(left)) return null;
 
   /* the columns named */
   left = left.replace(/(top|bottom|best|worst) [0-9]+ /, '$1 ');
@@ -176,11 +203,15 @@ function askGrid(q: string, g: Grid, quiet: Set<string>, now: Date): Omit<BookRe
     if (cols.some(c => c.kind === 'text') && !(which && (op === 'max' || op === 'min')) && !limits.length) return null;
     if (measure.length !== 1) {
       /* one money column among the numbers is what "how much" means */
-      const cash = measure.filter(c => /\b(amount|total|price|cost|sales|revenue|value|paid|spend|spent|expense)\b/i.test(c.head));
+      /* "cheapest", "priciest" are of the price */
+      const pricey = /\b(cheapest|priciest|dearest|expensive)\b/.test(plainText(q)) ? measure.filter(c => /\b(price|cost|rate|fee)\b/i.test(c.head)) : [];
+      const cash = pricey.length === 1 ? pricey : measure.filter(c => /\b(amount|total|price|cost|sales|revenue|value|paid|spend|spent|expense)\b/i.test(c.head));
       if (cash.length !== 1) return measure.length ? { sheet: s.name, title: 'Which column?', rows: measure.map(c => [c.head, colName(c.c)] as [string, string]), notes: ['Say the column\'s name in the question.'] } : null;
       value = cash[0];
     } else value = measure[0];
   }
+  /* a column of words named with none of its values ("total sales for grade"): which rows is not known */
+  if (value && needs && !(which && (op === 'max' || op === 'min')) && cols.some(c => c.kind === 'text' && c !== group && !picked.has(c))) return null;
   for (const l of limits) wheres.push({ col: value!, test: l.test, said: l.said && `${value!.head} ${l.said}` });
 
   /* two currencies are never added up */
@@ -198,8 +229,8 @@ function askGrid(q: string, g: Grid, quiet: Set<string>, now: Date): Omit<BookRe
   /* one choice of each column's values at a time; totals and counts of several are added */
   let sets: Where[][] = [wheres];
   for (const [col, vs] of picked) sets = sets.flatMap(w => vs.map(v => [...w, { col, test: exactly(v), said: v }]));
-  if (sets.length > 1 && op !== 'sum' && op !== 'count') return null;
-  if (sets.length > 12) return null;
+  if (sets.length > 1 && (op === 'median' || op === 'unique')) return null;
+  if (sets.length > 50) return null;
   const crit = (ws: Where[]) => ws.map(w => `,${range(w.col)},${w.test}`).join('');
   const one = (o: Op, ws: Where[]): string | null => {
     const r = value && range(value), k = crit(ws);
@@ -208,7 +239,13 @@ function askGrid(q: string, g: Grid, quiet: Set<string>, now: Date): Omit<BookRe
     const f = { sum: 'SUM', average: 'AVERAGE', max: 'MAX', min: 'MIN' }[o];
     return ws.length ? `${f}IFS(${r}${k})` : `${f}(${r})`;
   };
-  const full = (o: Op, more: Where[] = []): string | null => { const fs = sets.map(w => one(o, [...w, ...more])); return fs.some(f => f === null) ? null : `=${fs.join('+')}`; };
+  /* several values: totals and counts added; an average of all their rows; the highest of their highest */
+  const full = (o: Op, more: Where[] = []): string | null => {
+    const fs = (x: Op) => sets.map(w => one(x, [...w, ...more]));
+    if (sets.length > 1 && o === 'average') { const a = fs('sum'), b = fs('count'); return a.some(f => f === null) || b.some(f => f === null) ? null : `=(${a.join('+')})/(${b.join('+')})`; }
+    if (sets.length > 1 && (o === 'max' || o === 'min')) { const a = fs(o); return a.some(f => f === null) ? null : `=${o.toUpperCase()}(${a.join(',')})`; }
+    const a = fs(o); return a.some(f => f === null) ? null : `=${a.join('+')}`;
+  };
   const work = (f: string): Val => calc.evaluate(s.name, f, g.r2 + 5, 0);
   const like = value && op !== 'count' ? value : undefined;
   const say = (v: Val) => shownAs(v, like && sample(g, like), op === 'average' || op === 'median');
@@ -230,10 +267,13 @@ function askGrid(q: string, g: Grid, quiet: Set<string>, now: Date): Omit<BookRe
       const v = calc.value(s.name, r, groupBy.c); if (v === null || v === '' || v instanceof Err) continue;
       if (every) {
         if (typeof v !== 'number') continue;
-        const d = new Date(Date.UTC(1899, 11, 30) + Math.floor(v) * 86_400_000), y = d.getUTCFullYear(), m = d.getUTCMonth(), k = every === 'year' ? `${y}` : `${y}-${String(m + 1).padStart(2, '0')}`;
-        if (!keys.has(k)) { const from = every === 'year' ? `DATE(${y},1,1)` : `DATE(${y},${m + 1},1)`, to = every === 'year' ? `DATE(${y + 1},1,1)` : `DATE(${y},${m + 2},1)`; keys.set(k, { label: k, more: [{ col: groupBy, test: `">="&${from}`, said: '' }, { col: groupBy, test: `"<"&${to}`, said: '' }] }); }
+        const day = Math.floor(v), d = new Date(Date.UTC(1899, 11, 30) + day * 86_400_000), y = d.getUTCFullYear(), m = d.getUTCMonth(), q = Math.floor(m / 3);
+        const iso = (n: number) => new Date(Date.UTC(1899, 11, 30) + n * 86_400_000).toISOString().slice(0, 10), monday = day - ((d.getUTCDay() + 6) % 7);
+        const [k, from, to] = every === 'year' ? [`${y}`, `DATE(${y},1,1)`, `DATE(${y + 1},1,1)`] : every === 'quarter' ? [`${y} Q${q + 1}`, `DATE(${y},${q * 3 + 1},1)`, `DATE(${y},${q * 3 + 4},1)`]
+          : every === 'month' ? [`${y}-${String(m + 1).padStart(2, '0')}`, `DATE(${y},${m + 1},1)`, `DATE(${y},${m + 2},1)`] : every === 'week' ? [`Week of ${iso(monday)}`, `${monday}`, `${monday + 7}`] : [iso(day), `${day}`, `${day + 1}`];
+        if (!keys.has(k)) keys.set(k, { label: k, more: [{ col: groupBy, test: `">="&${from}`, said: '' }, { col: groupBy, test: `"<"&${to}`, said: '' }] });
       } else { const t = cell(r, groupBy.c), k = t.toLowerCase(); if (!keys.has(k)) keys.set(k, { label: t, more: [{ col: groupBy, test: typeof v === 'number' ? String(v) : exactly(t), said: '' }] }); }
-      if (keys.size > 2000) return null;
+      if (keys.size > 2000) return { sheet: s.name, title: `Too many groups in ${groupBy.head}`, notes: [`${groupBy.head} has more than 2,000 different values, too many to list. Ask about some of them by name, or group by another column.`] };
     }
     const records = g.r2 - g.r1 + 1, o: Op = label ? (/\b(average|mean|avg)\b/.test(plainText(q)) ? 'average' : value?.kind === 'date' || keys.size === records ? op : 'sum') : op;
     if (records * keys.size > 20_000_000) return null;
@@ -284,7 +324,8 @@ function shownAs(v: Val, like: Like = {}, mean = false): string {
 
 /** "what is in B12", "what is the formula in Sales!D5", "why is D5 #REF!" */
 function askCell(q: string, b: AskBook, calc: Calc): Omit<BookReply, 'kind' | 'book' | 'path' | 'ver' | 'from'> | null {
-  const m = /(?:('(?:[^']|'')+'|[\p{L}_][\p{L}\p{N}_.]*)!)?\$?\b([A-Z]{1,3})\$?([1-9]\d{0,6})\b/u.exec(q) ?? /\bcell ()([a-z]{1,3})([1-9]\d{0,6})\b/i.exec(q);
+  /* (a cell in lower case only after "in", "cell", "at" or "of": "what is in b12", not "what is mp3") */
+  const m = /(?:('(?:[^']|'')+'|[\p{L}_][\p{L}\p{N}_.]*)!)?\$?\b([A-Z]{1,3})\$?([1-9]\d{0,6})\b/u.exec(q) ?? /\b(?:cell|in|at|of) ()([a-z]{1,3})([1-9]\d{0,6})\b/i.exec(q);
   if (!m || !/\b(what|whats|what's|why|how|show|explain|value|formula|cell|in)\b/i.test(q.replace(m[0], ' '))) return null;
   /* "what does the Q3 report say", "A4 paper": a word that looks like a cell is one only when little else is said */
   if (terms(q.replace(m[0], ' ')).some(w => !/^(cell|valu|value|formula|explain|calculat|comput|work|worked|sheet|workbook|spreadsheet|contain|error|wrong|com|come|made|hold)$/.test(w) && !/^(ref|div|name|n|a|num|value|null|0)$/.test(w))) return null;
