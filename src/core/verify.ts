@@ -9,8 +9,9 @@ async function wordsOf(e: unknown, doc: unknown, i: number): Promise<string | nu
   if (!f) return null;
   try { return (await f.call(e, doc, [i]).toPromise()).replace(/\s+/g, ''); } catch { return null; }
 }
-/* a page can look the same and have lost the words behind it (what is searched, copied and read aloud) */
-const lost = (was: (string | null)[], now: (string | null)[]) => was.findIndex((w, i) => w !== null && now[i] !== null && w !== now[i]);
+/* a page can look the same and have lost the words behind it (what is searched, copied and read aloud); a page whose
+   words could be read before and cannot now has lost them too */
+const lost = (was: (string | null)[], now: (string | null)[]) => was.findIndex((w, i) => w !== null && w !== now[i] && (now[i] !== null || w !== ''));
 
 type Drawer = { withDoc<T>(bytes: Uint8Array, fn: (e: never, doc: { pages: unknown[] }) => Promise<T>): Promise<T>; pixels(e: never, doc: never, index: number, scale: number): Promise<Px> };
 
