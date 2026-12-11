@@ -39,7 +39,7 @@ function read(docs: Doc[]) {
   for (const d of docs) {
     const name = d.path.replace('pack:linux:', '');
     for (const u of d.units) {
-      if (/^(Display help|View documentation|Display version)/.test(u.text)) continue;
+      if (/^(Display help|View documentation|Display version)\b/.test(u.text)) continue;
       const at = u.text.lastIndexOf(`: ${name}`), what = at > 0 ? u.text.slice(0, at) : u.text;
       const keys = new Set(words(what).map(key)); for (const k of keys) df.set(k, (df.get(k) ?? 0) + 1);
       lines.push({ d, name, what, text: u.text, keys, top: (d.boost ?? 1) > 1 });
