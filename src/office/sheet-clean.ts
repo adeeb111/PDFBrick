@@ -87,7 +87,7 @@ export function changeText(s: Sheet, b: Box, how: TextChange, lang?: string): nu
     if (!whole || isFormula(whole)) continue;
     /* (a ' at the start marks text and is not part of it) */
     const mark = whole.startsWith("'") ? "'" : '', raw = whole.slice(mark.length);
-    /* (Excel's TRIM: spaces only; the lines of a cell with several stay) */
+    /* (unlike Excel's TRIM, which folds only the plain space, tabs and non-breaking spaces fold too, as pasted web text has them; the lines of a cell with several stay) */
     const out = how === 'trim' ? raw.split('\n').map(l => l.replace(/[ \t\u00a0]+/g, ' ').trim()).join('\n').trim()
       /* (ß stays ß in capitals, as Excel's UPPER keeps it: SS could not be made small again) */
       : how === 'upper' ? raw.replace(/ß/g, '\uE000').toLocaleUpperCase(lang).replace(/\uE000/g, 'ß')
