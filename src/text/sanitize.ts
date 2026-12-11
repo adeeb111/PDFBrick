@@ -39,29 +39,33 @@ export function kids(el: Node): DocumentFragment {
   while (el.firstChild) f.appendChild(el.firstChild);
   return f;
 }
-function clean(el: Element) {
+/* markup nested past this comes in as its plain text, so a deep file still opens */
+const DEEP = 300;
+function flatText(el: Element): string { let s = ''; const st: Node[] = [el]; while (st.length) { const x = st.pop()!; if (x.nodeType === 3) s += x.nodeValue ?? ''; else st.push(...[...x.childNodes].reverse()); } return s; }
+function clean(el: Element, depth = 0) {
+  if (depth > DEEP) { const s = flatText(el); while (el.firstChild) el.firstChild.remove(); el.append(s); return; }
   for (const child of [...el.children]) {
     const tag = child.tagName.toUpperCase();
     if (DROP_WITH_CONTENT.has(tag) || tag.includes(':')) { child.remove(); continue; }
-    if (!TAGS.has(tag)) { clean(child); child.replaceWith(kids(child)); continue; }
+    if (!TAGS.has(tag)) { clean(child, depth + 1); child.replaceWith(kids(child)); continue; }
     if (tag === 'FONT') { /* old Word/execCommand markup → span with styles */
       const span = el.ownerDocument.createElement('span');
       const f = child.getAttribute('face'), c = child.getAttribute('color');
       if (f) span.style.fontFamily = f;
       if (c) span.style.color = c;
-      span.append(kids(child)); child.replaceWith(span); clean(span); keepStyles(span); continue;
+      span.append(kids(child)); child.replaceWith(span); clean(span, depth + 1); keepStyles(span); continue;
     }
     if (tag === 'A') {
       const href = child.getAttribute('href') ?? '';
-      if (!links || !/^(?:(https?:\/\/|mailto:)[^\s"<>]+|#page=[1-9]\d{0,4}|#[\p{L}_][\p{L}\p{M}\p{N}_.-]{0,39})$/iu.test(href)) { clean(child); child.replaceWith(kids(child)); continue; }
+      if (!links || !/^(?:(https?:\/\/|mailto:)[^\s"<>]+|#page=[1-9]\d{0,4}|#[\p{L}_][\p{L}\p{M}\p{N}_.-]{0,39})$/iu.test(href)) { clean(child, depth + 1); child.replaceWith(kids(child)); continue; }
       for (const a of [...child.attributes]) if (a.name.toLowerCase() !== 'href') child.removeAttribute(a.name);
-      clean(child); continue;
+      clean(child, depth + 1); continue;
     }
     if (tag === 'IMG' && !/^data:image\/(png|jpeg);base64,/.test(child.getAttribute('src') || '')) { child.remove(); continue; }
     // src and alt belong to pictures only
     for (const a of [...child.attributes]) { const n = a.name.toLowerCase(); if (!ATTRS.has(n) || ((n === 'src' || n === 'alt') && tag !== 'IMG')) child.removeAttribute(a.name); }
     keepStyles(child as HTMLElement);
-    clean(child);
+    clean(child, depth + 1);
   }
   // comments and processing instructions
   for (const n of [...el.childNodes]) if (n.nodeType === Node.COMMENT_NODE || n.nodeType === Node.PROCESSING_INSTRUCTION_NODE) n.remove();
