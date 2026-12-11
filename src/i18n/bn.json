@@ -9188,7 +9188,6 @@
   "AI apps you connect (MCP) can use PDFBrick. Ask and its learning are off.": "আপনার যুক্ত করা এআই অ্যাপ (MCP) PDFBrick ব্যবহার করতে পারবে। Ask ও এর শেখা বন্ধ।",
   "All AI is off: Ask, learning from your files, the Writing Assistant and AI apps (MCP).": "সব এআই বন্ধ: Ask, আপনার ফাইল থেকে শেখা, লেখার সহকারী এবং এআই অ্যাপ (MCP)।",
   "Ask works offline on this PC. AI apps (MCP) are off.": "Ask এই পিসিতে অফলাইনে কাজ করে। এআই অ্যাপ (MCP) বন্ধ।",
-  "A diagram from this document: its steps, dates, links or headings, in Draw": "এই নথি থেকে একটি ডায়াগ্রাম: এর ধাপ, তারিখ, সম্পর্ক বা শিরোনাম, Draw-এ",
   "Boxes and links": "বাক্স ও সংযোগ",
   "Diagram from text": "লেখা থেকে ডায়াগ্রাম",
   "Diagram from this document": "এই নথি থেকে ডায়াগ্রাম",
@@ -9199,7 +9198,6 @@
   "From document text…": "নথির লেখা থেকে…",
   "Nothing to draw: add headings, numbered steps, dates, or lines like \"A sends to B\".": "আঁকার কিছু নেই: শিরোনাম, নম্বর দেওয়া ধাপ, তারিখ, বা \"A, B-কে পাঠায়\" ধরনের লাইন যোগ করুন।",
   "Outline of the headings": "শিরোনামের রূপরেখা",
-  "Paste text with numbered steps, dates, lines like \"A sends to B\", or # headings. Each box holds words from it.": "নম্বর দেওয়া ধাপ, তারিখ, \"A, B-কে পাঠায়\" ধরনের লাইন বা # শিরোনামসহ লেখা পেস্ট করুন। প্রতিটি বাক্সে এর শব্দ থাকে।",
   "Steps, dates, links or headings become a diagram": "ধাপ, তারিখ, সম্পর্ক বা শিরোনাম ডায়াগ্রাম হয়ে যায়",
   "{n} boxes": "{n}টি বাক্স",
   "A password is typed for this workflow until PDFBrick closes: leave the box empty to keep it.": "PDFBrick বন্ধ না হওয়া পর্যন্ত এই ওয়ার্কফ্লোর জন্য একটি পাসওয়ার্ড লেখা আছে: সেটি রাখতে বাক্সটি খালি রাখুন।",
@@ -9276,5 +9274,12 @@
   "Written by {name}, checked brick by brick": "{name}-এর লেখা, ইট ধরে ধরে যাচাই করা",
   "You can also connect an AI app on your PC to PDFBrick's tools (pdfbrick mcp). That app then sees the results it asks for, and may send them to its own service.": "আপনি আপনার পিসির কোনো AI অ্যাপকেও PDFBrick-এর টুলের সাথে যুক্ত করতে পারেন (pdfbrick mcp)। তখন সেই অ্যাপ যে ফলাফল চায় তা দেখে, এবং তার নিজের সেবায় পাঠাতে পারে।",
   "it uses a template on another computer or a website, which Word would fetch, so it was not converted": "এটি অন্য কম্পিউটার বা ওয়েবসাইটের একটি টেমপ্লেট ব্যবহার করে, যা Word আনতে যেত, তাই রূপান্তর করা হয়নি",
-  "the page's own styles are not kept: it is laid out as a document": "পাতার নিজস্ব স্টাইল রাখা হয় না: এটি একটি নথির মতো সাজানো হয়"
+  "the page's own styles are not kept: it is laid out as a document": "পাতার নিজস্ব স্টাইল রাখা হয় না: এটি একটি নথির মতো সাজানো হয়",
+  "A diagram from this document, or from the selected part: its steps, dates, links or headings, in Draw": "এই নথি, বা বেছে নেওয়া অংশ থেকে একটি ডায়াগ্রাম: এর ধাপ, তারিখ, সম্পর্ক বা শিরোনাম, Draw-এ",
+  "Paste text with numbered steps, dates, lines like \"A sends to B\", # headings, or a Mermaid flowchart. Each box holds words from it.": "নম্বর দেওয়া ধাপ, তারিখ, \"A, B-কে পাঠায়\" ধরনের লাইন, # শিরোনাম বা একটি Mermaid ফ্লোচার্টসহ লেখা পেস্ট করুন। প্রতিটি বাক্সে এর শব্দ থাকে।",
+  "{n} left out": "{n}টি বাদ পড়েছে",
+  "{n} more item did not fit. Select part of the document and draw again to see it.|{n} more items did not fit. Select part of the document and draw again to see them.": {
+    "one": "আরও {n}টি জিনিস জায়গা পায়নি। দেখতে নথির একটি অংশ বেছে নিয়ে আবার আঁকুন।",
+    "other": "আরও {n}টি জিনিস জায়গা পায়নি। দেখতে নথির একটি অংশ বেছে নিয়ে আবার আঁকুন।"
+  }
 }

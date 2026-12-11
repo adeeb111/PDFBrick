@@ -9760,7 +9760,6 @@
   "AI apps you connect (MCP) can use PDFBrick. Ask and its learning are off.": "Las apps de IA que conectes (MCP) pueden usar PDFBrick. Ask y su aprendizaje están desactivados.",
   "All AI is off: Ask, learning from your files, the Writing Assistant and AI apps (MCP).": "Toda la IA está desactivada: Ask, el aprendizaje de tus archivos, el Asistente de escritura y las apps de IA (MCP).",
   "Ask works offline on this PC. AI apps (MCP) are off.": "Ask funciona sin conexión en este PC. Las apps de IA (MCP) están desactivadas.",
-  "A diagram from this document: its steps, dates, links or headings, in Draw": "Un diagrama a partir de este documento: sus pasos, fechas, vínculos o títulos, en Draw",
   "Boxes and links": "Cajas y vínculos",
   "Diagram from text": "Diagrama a partir de texto",
   "Diagram from this document": "Diagrama a partir de este documento",
@@ -9771,7 +9770,6 @@
   "From document text…": "A partir de texto…",
   "Nothing to draw: add headings, numbered steps, dates, or lines like \"A sends to B\".": "Nada que dibujar: añade títulos, pasos numerados, fechas o líneas como «A envía a B».",
   "Outline of the headings": "Esquema de los títulos",
-  "Paste text with numbered steps, dates, lines like \"A sends to B\", or # headings. Each box holds words from it.": "Pega texto con pasos numerados, fechas, líneas como «A envía a B» o títulos con #. Cada caja contiene palabras del texto.",
   "Steps, dates, links or headings become a diagram": "Pasos, fechas, vínculos o títulos se convierten en un diagrama",
   "{n} boxes": "{n} cajas",
   "A password is typed for this workflow until PDFBrick closes: leave the box empty to keep it.": "Hay una contraseña escrita para este flujo hasta que se cierre PDFBrick: deje la casilla vacía para conservarla.",
@@ -9849,5 +9847,13 @@
   "Written by {name}, checked brick by brick": "Escrito por {name}, comprobado bloque a bloque",
   "You can also connect an AI app on your PC to PDFBrick's tools (pdfbrick mcp). That app then sees the results it asks for, and may send them to its own service.": "También puede conectar una aplicación de IA de su PC a las herramientas de PDFBrick (pdfbrick mcp). Esa aplicación ve entonces los resultados que pide y puede enviarlos a su propio servicio.",
   "it uses a template on another computer or a website, which Word would fetch, so it was not converted": "usa una plantilla en otro equipo o en un sitio web, que Word iría a buscar, así que no se convirtió",
-  "the page's own styles are not kept: it is laid out as a document": "no se conservan los estilos propios de la página: se compone como un documento"
+  "the page's own styles are not kept: it is laid out as a document": "no se conservan los estilos propios de la página: se compone como un documento",
+  "A diagram from this document, or from the selected part: its steps, dates, links or headings, in Draw": "Un diagrama a partir de este documento, o de la parte seleccionada: sus pasos, fechas, vínculos o títulos, en Draw",
+  "Paste text with numbered steps, dates, lines like \"A sends to B\", # headings, or a Mermaid flowchart. Each box holds words from it.": "Pega texto con pasos numerados, fechas, líneas como «A envía a B», títulos con # o un diagrama de flujo Mermaid. Cada caja contiene palabras del texto.",
+  "{n} left out": "{n} sin dibujar",
+  "{n} more item did not fit. Select part of the document and draw again to see it.|{n} more items did not fit. Select part of the document and draw again to see them.": {
+    "one": "{n} elemento más no cupo. Selecciona parte del documento y vuelve a dibujar para verlo.",
+    "many": "{n} elementos más no cupieron. Selecciona parte del documento y vuelve a dibujar para verlos.",
+    "other": "{n} elementos más no cupieron. Selecciona parte del documento y vuelve a dibujar para verlos."
+  }
 }

@@ -9760,7 +9760,6 @@
   "AI apps you connect (MCP) can use PDFBrick. Ask and its learning are off.": "Les apps d’IA que vous connectez (MCP) peuvent utiliser PDFBrick. Ask et son apprentissage sont désactivés.",
   "All AI is off: Ask, learning from your files, the Writing Assistant and AI apps (MCP).": "Toute l’IA est désactivée : Ask, l’apprentissage à partir de vos fichiers, l’Assistant d’écriture et les apps d’IA (MCP).",
   "Ask works offline on this PC. AI apps (MCP) are off.": "Ask fonctionne hors ligne sur ce PC. Les apps d’IA (MCP) sont désactivées.",
-  "A diagram from this document: its steps, dates, links or headings, in Draw": "Un diagramme à partir de ce document : ses étapes, dates, liens ou titres, dans Draw",
   "Boxes and links": "Boîtes et liens",
   "Diagram from text": "Diagramme à partir d'un texte",
   "Diagram from this document": "Diagramme à partir de ce document",
@@ -9771,7 +9770,6 @@
   "From document text…": "À partir d'un texte…",
   "Nothing to draw: add headings, numbered steps, dates, or lines like \"A sends to B\".": "Rien à dessiner : ajoutez des titres, des étapes numérotées, des dates ou des lignes comme « A envoie à B ».",
   "Outline of the headings": "Plan des titres",
-  "Paste text with numbered steps, dates, lines like \"A sends to B\", or # headings. Each box holds words from it.": "Collez un texte avec des étapes numérotées, des dates, des lignes comme « A envoie à B » ou des titres #. Chaque boîte contient des mots de ce texte.",
   "Steps, dates, links or headings become a diagram": "Étapes, dates, liens ou titres deviennent un diagramme",
   "{n} boxes": "{n} boîtes",
   "A password is typed for this workflow until PDFBrick closes: leave the box empty to keep it.": "Un mot de passe est saisi pour ce flux jusqu'à la fermeture de PDFBrick : laissez la case vide pour le garder.",
@@ -9849,5 +9847,13 @@
   "Written by {name}, checked brick by brick": "Écrit par {name}, vérifié brique par brique",
   "You can also connect an AI app on your PC to PDFBrick's tools (pdfbrick mcp). That app then sees the results it asks for, and may send them to its own service.": "Vous pouvez aussi connecter une application d'IA de votre PC aux outils de PDFBrick (pdfbrick mcp). Cette application voit alors les résultats qu'elle demande et peut les envoyer à son propre service.",
   "it uses a template on another computer or a website, which Word would fetch, so it was not converted": "il utilise un modèle sur un autre ordinateur ou un site web, que Word irait chercher, il n'a donc pas été converti",
-  "the page's own styles are not kept: it is laid out as a document": "les styles propres à la page ne sont pas conservés : elle est mise en page comme un document"
+  "the page's own styles are not kept: it is laid out as a document": "les styles propres à la page ne sont pas conservés : elle est mise en page comme un document",
+  "A diagram from this document, or from the selected part: its steps, dates, links or headings, in Draw": "Un diagramme à partir de ce document, ou de la partie sélectionnée : ses étapes, dates, liens ou titres, dans Draw",
+  "Paste text with numbered steps, dates, lines like \"A sends to B\", # headings, or a Mermaid flowchart. Each box holds words from it.": "Collez un texte avec des étapes numérotées, des dates, des lignes comme « A envoie à B », des titres # ou un organigramme Mermaid. Chaque boîte contient des mots de ce texte.",
+  "{n} left out": "{n} non dessinés",
+  "{n} more item did not fit. Select part of the document and draw again to see it.|{n} more items did not fit. Select part of the document and draw again to see them.": {
+    "one": "{n} élément de plus n'a pas tenu. Sélectionnez une partie du document et redessinez pour le voir.",
+    "many": "{n} éléments de plus n'ont pas tenu. Sélectionnez une partie du document et redessinez pour les voir.",
+    "other": "{n} éléments de plus n'ont pas tenu. Sélectionnez une partie du document et redessinez pour les voir."
+  }
 }
