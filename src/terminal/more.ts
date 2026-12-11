@@ -387,7 +387,9 @@ function jqOne(f: string, v: J): J[] {
     // as jq: a number's length is its size, null's is 0, a boolean has none
     case 'length': if (typeof v === 'boolean') throw new JqError('boolean has no length'); return [d ? d.size : l ? l.length : typeof v === 'string' ? v.length : typeof v === 'number' ? Math.abs(v) : 0];
     case 'type': return [jqType(v)];
-    case 'values': case '.[]': { const x = inside(v); if (!x) throw new JqError(`can't iterate over a ${jqType(v)}`); return x; }
+    case '.[]': { const x = inside(v); if (!x) throw new JqError(`can't iterate over a ${jqType(v)}`); return x; }
+    // values is jq's select(. != null): the input itself unless it is null (.[] | values drops the nulls inside)
+    case 'values': return v === null ? [] : [v];
     // .. is the value and everything inside it, at every depth
     case '..': { const all: J[] = []; const walk = (x: J) => { all.push(x); for (const y of inside(x) ?? []) walk(y); }; walk(v); return all; }
     case 'not': return [!jqTrue(v)];
