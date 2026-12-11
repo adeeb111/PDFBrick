@@ -21,7 +21,8 @@ function itemsOf(p: DPage): Item[] {
     /* the sizes of words there are (an empty paragraph's size is not read) */
     const d = new DOMParser().parseFromString(`<body>${f.html}</body>`, 'text/html');
     const sizes = text ? [...d.body.querySelectorAll<HTMLElement>('[style*="font-size"]')].filter(e => (e.textContent ?? '').trim()).map(e => parseFloat(e.style.fontSize)).filter(n => n > 0) : [];
-    const colors = text ? [...f.html.matchAll(/(?:^|[;"\s])color:\s*(#[0-9a-fA-F]{6})/g)].map(m => m[1]) : [];
+    /* (colour set here is written rgb(r, g, b) by the browser; a file's is #rrggbb) */
+    const colors = text ? [...f.html.matchAll(/(?:^|[;"\s])color:\s*(#[0-9a-fA-F]{6}|rgba?\(\s*\d+[,\s]+\d+[,\s]+\d+)/g)].map(m => (m[1].startsWith('#') ? m[1] : `#${m[1].replace(/^rgba?\(\s*/, '').split(/[,\s]+/).map(v => Math.min(255, Number(v)).toString(16).padStart(2, '0')).join('')}`)) : [];
     out.push({ id: f.id, kind: 'frame', l: f.x, t: f.y, w: f.w, h: f.h, sizes: text && !sizes.length ? [14] : sizes, colors: text && !colors.length ? ['#16181D'] : colors, fill: f.fill, fixed: !!f.lock || f.id.startsWith('KP') });
   }
   for (const q of p.pics) if (own(q.layer, q.id)) out.push({ id: q.id, kind: 'pic', l: q.x, t: q.y, w: q.w, h: q.h, sizes: [], colors: [], fixed: !!q.lock || q.id.startsWith('KP') });
@@ -65,7 +66,9 @@ export function checkSlides(pages: DPage[], size: (i: number) => { w: number; h:
         const A = items[a], B = items[b], tall = [A, B].every(q => q.kind === 'box' || q.kind === 'pic'), at = (q: Item, f: number) => pos(q) + f * len(q);
         const ways = apart(A, B) ? (down && !tall ? [0] : [0, 0.5, 1]) : down ? [] : [0], gap = (f: number) => Math.abs(at(A, f) - at(B, f));
         if (!ways.length || ways.some(f => gap(f) <= 0.1)) continue;
-        const f = ways.reduce((m, q) => (gap(q) < gap(m) ? q : m)); if (gap(f) > NEAR) continue;
+        /* (near as they stand, too: 100, 103, 106 all go to 100, though 106 is 6 from where 103 goes) */
+        const was = (f: number) => Math.abs((down ? A.t : A.l) + f * len(A) - (down ? B.t : B.l) - f * len(B));
+        const f = ways.reduce((m, q) => (gap(q) < gap(m) ? q : m)); if (gap(f) > NEAR && was(f) > NEAR) continue;
         /* the one moved is never one kept as PowerPoint wrote it or locked (it can be the one lined up with) */
         let [keep, move] = B.fixed || (stays.has(B.id) && !stays.has(A.id)) ? [B, A] : [A, B];
         if (to.has(keep.id) && !to.has(move.id) && !move.fixed) { /* the first already moves: this one goes to the same edge */ }

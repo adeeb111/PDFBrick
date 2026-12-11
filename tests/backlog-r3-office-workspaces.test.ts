@@ -28,3 +28,11 @@ it('dropping a thumbnail on itself keeps the order', async () => {
   expect(dropOrder(7, 1, 4)).toEqual([0, 2, 3, 1, 4, 5, 6]);
   expect(dropOrder(7, 4, 1)).toEqual([0, 4, 1, 2, 3, 5, 6]);
 });
+
+/* T7-4: a font changed mid-list shows */
+it('the font list sees a change in the middle', async () => {
+  const { fontListHtml } = await import('../src/workspaces/font-menu');
+  const f = (family: string) => ({ family, source: 'system' as const });
+  fontListHtml([f('A'), f('B'), f('C')] as never, []);
+  expect(fontListHtml([f('A'), f('X'), f('C')] as never, [])).toContain('data-v="X"');
+});
