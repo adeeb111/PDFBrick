@@ -94,7 +94,8 @@ export async function drawnOf(doc: PDFDocument, pageLimit = Infinity): Promise<D
     if (!(d instanceof PDFDict) || depth >= 4) return;
     const sh = dict(d.get(PDFName.of('Shading'))) ?? (d.get(PDFName.of('ShadingType')) ? d : undefined);
     if (sh) { add(csKind(sh.get(PDFName.of('ColorSpace')), res), page); return; }
-    const key = `${o instanceof PDFRef ? o.toString() : ''}|${page}|pattern`;
+    /* (an uncoloured pattern takes the colour it is painted in, so each colour is looked at) */
+    const key = `${o instanceof PDFRef ? o.toString() : ''}|${page}|pattern|${g.fill}|${g.line}`;
     if (!(p instanceof PDFRawStream) || (o instanceof PDFRef && followed.has(key))) return;
     followed.add(key);
     /* (its colours only: the size it is drawn at is the pattern's own) */
@@ -172,7 +173,7 @@ export async function drawnOf(doc: PDFDocument, pageLimit = Infinity): Promise<D
           } else if (sub === '/Form' && (depth >= 4 || (x instanceof PDFRawStream && x.contents.length >= MOST))) out.cut = true;
           else if (sub === '/Form' && x instanceof PDFRawStream && x.contents.length < MOST) {
             const fm = x.dict.get(PDFName.of('Matrix')), mm = fm instanceof PDFArray && fm.size() === 6 ? fm.asArray().map(v => num(v)) as M : ID;
-            const at = mul(mm, m), seenKey = `${key}|${page}|${at.slice(0, 4).map(v => v.toFixed(2)).join(',')}|${g.lw}|${g.tr}|${g.font}`;
+            const at = mul(mm, m), seenKey = `${key}|${page}|${at.slice(0, 4).map(v => v.toFixed(2)).join(',')}|${g.lw}|${g.tr}|${g.font}|${g.fill}|${g.line}`;
             if (key && followed.has(seenKey)) break;
             followed.add(seenKey);
             const fres = dict(x.dict.get(PDFName.of('Resources'))) ?? res;
@@ -267,7 +268,8 @@ export async function preflight(bytes: Uint8Array, profile: Profile): Promise<{ 
     const noBleed = pages.map((p, i) => (p.node.get(PDFName.of('TrimBox')) && !p.node.get(PDFName.of('BleedBox')) ? i + 1 : 0)).filter(Boolean);
     if (noBleed.length) add('bleed', 'info', noBleed.length === n ? [] : noBleed);
     /* sizes: a landscape page of the same paper is the same size; the pages unlike most are named */
-    const size = (i: number) => { const z = pages[i].getSize(); return [Math.round(z.width), Math.round(z.height)].sort((a, b) => a - b).join('x'); };
+    /* (the size a page shows and prints at is its crop box) */
+    const size = (i: number) => { const z = pages[i].getCropBox(); return [Math.round(z.width), Math.round(z.height)].sort((a, b) => a - b).join('x'); };
     const count = new Map<string, number>(); pages.forEach((_, i) => count.set(size(i), (count.get(size(i)) ?? 0) + 1));
     if (count.size > 1) { const main = [...count].sort((a, b) => b[1] - a[1])[0][0]; add('sizes', 'warn', pages.map((_, i) => (size(i) === main ? 0 : i + 1)).filter(Boolean), { n: count.size }); }
   }

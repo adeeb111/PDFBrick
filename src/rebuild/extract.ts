@@ -170,7 +170,10 @@ function cells(l: Line): { x: number; x2: number; text: string }[] {
 /* the column lines drawn across a line's middle, left to right */
 const ruleXs = (l: Line) => { const mid = l.y + l.h / 2; return [...new Set(rules.filter(r => r.top <= mid && r.bottom >= mid).map(r => Math.round(r.x)))].sort((a, b) => a - b); };
 
-export function findTables(lines: Line[]): { tables: Table[]; used: Set<Line> } {
+/** The tables among a page's lines. pageRules: the page's upright rules, when given here (else those set while the
+ *  page is read). */
+export function findTables(lines: Line[], pageRules?: typeof rules): { tables: Table[]; used: Set<Line> } {
+  if (pageRules) rules = pageRules;
   const used = new Set<Line>(), tables: Table[] = [];
   cuts = [];
   let i = 0;
@@ -241,9 +244,12 @@ export function findTables(lines: Line[]): { tables: Table[]; used: Set<Line> } 
         const glossary = full.length >= 3 && heads.length >= rows.length * 0.9 && heads.reduce((n, c) => n + c.split(/\s+/).length, 0) / heads.length <= 4 && full.every(l => { const c = cells(l); return c.length === cols.length && c.every((q, k) => Math.abs(q.x - cols[k]) < 2); });
         if (!byRules && (rows.filter(r => r.filter(Boolean).length >= 2).length < Math.max(2, rows.length * 0.5) || (words > 8 && rows.length >= 3 && !glossary))) { cuts = []; i++; continue; }
         /* (the table's outer rules, when drawn, are its edges) */
-        const gt = group[0].y, gb = group[group.length - 1].y + group[group.length - 1].h, edges = rules.filter(r => r.top <= gt + 2 && r.bottom >= gb - 2).map(r => r.x);
+        const gt = group[0].y, gb = group[group.length - 1].y + group[group.length - 1].h, outer = rules.filter(r => r.top <= gt + 2 && r.bottom >= gb - 2), edges = outer.map(r => r.x);
         const tx = Math.min(...group.map(l => l.x)), tx2 = Math.max(...group.map(l => l.x2));
-        const x = Math.min(tx, ...edges.filter(e => e <= tx && e > tx - 60)), x2 = Math.max(tx2, ...edges.filter(e => e >= tx2 && e < tx2 + 400));
+        /* (a rule far to the right is the table's own edge only when it ends with the table: a page border or a
+           divider down the whole page is not, and would make the last column as wide as the gap) */
+        const own = (r: { top: number; bottom: number }) => r.top >= gt - 40 && r.bottom <= gb + 40;
+        const x = Math.min(tx, ...edges.filter(e => e <= tx && e > tx - 60)), x2 = Math.max(tx2, ...outer.filter(r => r.x >= tx2 && (r.x < tx2 + 60 || (own(r) && r.x < tx2 + 400))).map(r => r.x));
         const widths = cols.map((c, k) => (cols[k + 1] ?? x2) - c);
         tables.push({ kind: 'table', rank: group[0].rank, x, y: group[0].y, w: x2 - x, h: group[group.length - 1].y + group[group.length - 1].h - group[0].y, cols: widths, rows, size: group[0].size });
         group.forEach(l => used.add(l));
@@ -388,7 +394,7 @@ export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: 
           // a JPEG with a transparency mask would come out with a black box: use the rendered look instead
           // and so is one the page turns, mirrors or slants: the file's own bytes lie the other way
           const upright = im.m[0] > 0 && im.m[3] < 0 && Math.abs(im.m[1]) + Math.abs(im.m[2]) < 0.02 * (im.m[0] - im.m[3]);
-          if (upright && im.filter === 'DCTDecode' && obj instanceof PDFRawStream && !obj.dict.get(PDFName.of('SMask'))) jpg = obj.contents;
+          if (upright && im.filter === 'DCTDecode' && obj instanceof PDFRawStream && jpegAsIs(obj)) jpg = obj.contents;
           else png = await crop(await page(), im.x * scale, im.y * scale, im.w * scale, im.h * scale);
           // in a two-column page a picture belongs to the column of the text nearest to it
           const mid = im.x + im.w / 2, near = lines.filter(l => l.rank !== undefined && mid >= l.x && mid <= l.x2).sort((a, b) => Math.abs(a.y - im.y) - Math.abs(b.y - im.y))[0];
@@ -482,6 +488,9 @@ const keys = new WeakMap<Uint8Array, number>();
 let nextKey = 0;
 const keyOf = (b: Uint8Array) => { let k = keys.get(b); if (k === undefined) { k = ++nextKey; keys.set(b, k); } return k; };
 
+/** Whether a JPEG's own bytes show it as the page does: not with a soft or colour-key mask (it would come out with a
+ *  box round it) and not stored inverted (/Decode), which Word and PowerPoint do not know. */
+export const jpegAsIs = (o: PDFRawStream) => !['SMask', 'Mask', 'Decode'].some(k => o.dict.get(PDFName.of(k)));
 type LinkedRun = PdfTextRun & { link?: string };
 /** The page's web and mail links: where each is (top-left origin, points) and where it goes. */
 function uriLinks(pdf: PDFDocument, i: number, pageH: number): { x0: number; y0: number; x1: number; y1: number; url: string }[] {

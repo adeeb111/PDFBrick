@@ -33,7 +33,8 @@ export async function readRows(file: { name: string; bytes: Uint8Array }): Promi
   if (/\.(xlsx|xlsm)$/i.test(file.name)) book = io.readXlsx(file.bytes);
   else {
     const text = (await import('../../formats/registry')).decodeText(file.bytes), s = io.newSheet('Sheet1');
-    io.parseDelimited(text, io.guessSeparator(text, file.name)).forEach((r, ri) => r.forEach((v, ci) => v !== '' && s.cells.set(io.key(ri, ci), v)));
+    // a cell that starts with = is text, as when a workbook is read: a CSV holds values, and its rows go into documents as typed
+    io.parseDelimited(text, io.guessSeparator(text, file.name)).forEach((r, ri) => r.forEach((v, ci) => { if (v === '') return; s.cells.set(io.key(ri, ci), v); if (v.startsWith('=')) s.styles.set(io.key(ri, ci), { fmt: 'text' }); }));
     book = [s];
   }
   const sheet = book[0];

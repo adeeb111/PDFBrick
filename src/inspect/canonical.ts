@@ -41,6 +41,15 @@ export function drawingLines(p: DPage, label = '', positions = false): string[] 
 
 /** The lines Compare uses for a file whose own text is not lines (a binary or structured format), or null when the
  *  file is plain text or a PDF/Office file the caller already handles. */
+/** A 3D model's lines: its triangles and how far it reaches on each axis (none for a model with no points). */
+export function meshLines(m: { pos: ArrayLike<number>; tri: ArrayLike<number> }): string[] {
+  if (!m.pos.length) return [`triangles ${m.tri.length / 3}`, 'no vertices'];
+  const xs = (k: number) => { let lo = Infinity, hi = -Infinity; for (let i = k; i < m.pos.length; i += 3) { lo = Math.min(lo, m.pos[i]); hi = Math.max(hi, m.pos[i]); } return `${lo.toFixed(3)} to ${hi.toFixed(3)}`; };
+  return [`triangles ${m.tri.length / 3}`, `x ${xs(0)}`, `y ${xs(1)}`, `z ${xs(2)}`];
+}
+/** One web request of a HAR file (its size left out when the file never recorded it). */
+export const harLine = (e: { method: string; host: string; path: string; status: number; type: string; size: number }) => `${e.method} ${e.host}${e.path} → ${e.status || 'failed'} ${e.type}${e.size >= 0 ? ` ${(e.size / 1024).toFixed(1)} KB` : ''}`;
+
 export async function canonicalLines(name: string, bytes: Uint8Array, positions = false): Promise<string[] | null> {
   return (await canonical(name, bytes, positions))?.lines ?? null;
 }
@@ -99,11 +108,9 @@ async function linesFor(ext: string, name: string, b: Uint8Array, short: (s: str
     return out;
   }
   if (['stl', 'obj', 'glb'].includes(ext)) {
-    const m = await runReader('mesh', b, name);
-    const xs = (k: number) => { let lo = Infinity, hi = -Infinity; for (let i = k; i < m.pos.length; i += 3) { lo = Math.min(lo, m.pos[i]); hi = Math.max(hi, m.pos[i]); } return `${lo.toFixed(3)} to ${hi.toFixed(3)}`; };
-    return [`triangles ${m.tri.length / 3}`, `x ${xs(0)}`, `y ${xs(1)}`, `z ${xs(2)}`];
+    return meshLines(await runReader('mesh', b, name));
   }
-  if (ext === 'har') return (await runReader('har', b, name)).entries.map(e => `${e.method} ${e.host}${e.path} → ${e.status || 'failed'} ${e.type} ${(e.size / 1024).toFixed(1)} KB`);
+  if (ext === 'har') return (await runReader('har', b, name)).entries.map(harLine);
   if (['graphml', 'gexf'].includes(ext)) {
     const g = await runReader('graph', b, name), label = new Map(g.nodes.map(n => [n.id, n.label]));
     return [...g.nodes.map(n => `node ${JSON.stringify(n.label)}${n.group ? ` (${n.group})` : ''}`), ...g.edges.map(e => `edge ${JSON.stringify(label.get(e.a) ?? e.a)} – ${JSON.stringify(label.get(e.b) ?? e.b)}${e.label ? ` "${e.label}"` : ''}`)].sort();

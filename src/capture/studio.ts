@@ -4,6 +4,7 @@
 // pictures, or a drawing. Nothing leaves this computer.
 import { toast, esc, download } from '../app/dom';
 import { t, tn, locale } from '../i18n/i18n';
+import { ask } from '../app/form';
 
 type Mark = { k: 'box' | 'arrow' | 'black'; x: number; y: number; x2: number; y2: number } | { k: 'num'; x: number; y: number; n: number };
 interface Shot { id: string; img: ImageBitmap; caption: string; marks: Mark[] }
@@ -30,6 +31,8 @@ function pickRegion(img: ImageBitmap): Promise<ImageBitmap | null> {
   return new Promise(resolve => {
     const el = document.createElement('div');
     el.className = 'capregion'; el.tabIndex = -1;
+    /* (a dialog of its own: read out as one, and no key reaches the app behind it while it is open) */
+    el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', t('Drag over the part to keep. Enter keeps all of it; Esc cancels.'));
     const c = document.createElement('canvas'); el.append(c);
     el.insertAdjacentHTML('beforeend', `<p class="caphint">${esc(t('Drag over the part to keep. Enter keeps all of it; Esc cancels.'))}</p><div class="capsel" hidden></div>`);
     document.body.append(el); el.focus();
@@ -39,7 +42,7 @@ function pickRegion(img: ImageBitmap): Promise<ImageBitmap | null> {
     const sel = el.querySelector<HTMLElement>('.capsel')!;
     let from: { x: number; y: number } | null = null;
     const done = (v: ImageBitmap | null) => { el.remove(); resolve(v); };
-    el.addEventListener('keydown', e => { if (e.key === 'Escape') done(null); if (e.key === 'Enter') done(img); });
+    el.addEventListener('keydown', e => { e.preventDefault(); e.stopPropagation(); if (e.key === 'Escape') done(null); if (e.key === 'Enter') done(img); });
     el.addEventListener('pointerdown', e => { from = { x: e.clientX, y: e.clientY }; el.setPointerCapture(e.pointerId); sel.hidden = false; Object.assign(sel.style, { left: `${e.clientX}px`, top: `${e.clientY}px`, width: '0', height: '0' }); });
     el.addEventListener('pointermove', e => { if (!from) return; Object.assign(sel.style, { left: `${Math.min(e.clientX, from.x)}px`, top: `${Math.min(e.clientY, from.y)}px`, width: `${Math.abs(e.clientX - from.x)}px`, height: `${Math.abs(e.clientY - from.y)}px` }); });
     el.addEventListener('pointerup', async e => {
@@ -147,14 +150,28 @@ export async function openScreenshotStudio() {
     e.preventDefault(); add(await createImageBitmap(f));
   };
   addEventListener('paste', paste);
-  const close = () => { shots.forEach(s => s.img.close()); wrap.remove(); removeEventListener('paste', paste); removeEventListener('keydown', keys, true); removeEventListener('resize', draw); };
-  const keys = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('.capregion')) { e.preventDefault(); close(); } };
+  /* removed screenshots are kept until the studio closes, so Undo can bring one back */
+  const gone: Shot[] = [];
+  let asking = false;
+  const close = () => { shots.forEach(s => s.img.close()); gone.forEach(s => s.img.close()); wrap.remove(); removeEventListener('paste', paste); removeEventListener('keydown', keys, true); removeEventListener('resize', draw); };
+  // closing throws the screenshots away, so it asks first when there are any
+  const leave = async () => {
+    if (shots.length) { asking = true; try { if (!(await ask(t('Close without saving the changes?'), t('Close without saving')))) return; } finally { asking = false; } }
+    close();
+  };
+  /* (not while a screenshot is being taken, nor while asking; Esc in the caption only leaves the caption) */
+  const keys = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape' || wrap.hidden || asking || document.querySelector('.capregion')) return;
+    e.preventDefault();
+    if ((e.target as HTMLElement).closest?.('.capdlg input')) { (e.target as HTMLElement).blur(); return; }
+    void leave();
+  };
   addEventListener('keydown', keys, true); addEventListener('resize', draw);
 
   wrap.addEventListener('click', async e => {
     const el = e.target as HTMLElement;
-    const i = el.closest<HTMLElement>('.captray [data-i]')?.dataset.i; if (i) { cur = Number(i); draw(); return; }
-    if (el.closest('[data-x]')) { close(); return; }
+    const i = el.closest<HTMLElement>('.captray [data-i]')?.dataset.i; if (i) { cur = Number(i); draw(); wrap.querySelector<HTMLElement>(`.captray [data-i="${cur}"]`)?.focus(); return; }
+    if (el.closest('[data-x]')) { void leave(); return; }
     if (el.closest('[data-take]')) {
       wrap.hidden = true;
       let frame: ImageBitmap | null = null, part: ImageBitmap | null = null;
@@ -166,7 +183,16 @@ export async function openScreenshotStudio() {
     }
     const s = shots[cur];
     if (el.closest('[data-undo]') && s) { s.marks.pop(); draw(); return; }
-    if (el.closest('[data-del]') && s) { shots.splice(cur, 1)[0].img.close(); cur = Math.min(cur, shots.length - 1); draw(); return; }
+    if (el.closest('[data-del]') && s) {
+      const at = cur, shot = shots.splice(at, 1)[0];
+      gone.push(shot); cur = Math.min(cur, shots.length - 1); draw();
+      toast(t('Removed'), 'ok', { label: t('Undo'), run: () => { if (!wrap.isConnected || !gone.includes(shot)) return; gone.splice(gone.indexOf(shot), 1); shots.splice(Math.min(at, shots.length), 0, shot); cur = shots.indexOf(shot); draw(); } });
+      return;
+    }
+    try { await act(el, s); } catch (err) { toast(t('That did not work: {reason}', { reason: (err as Error).message }), 'bad'); }
+  });
+  // the steps that read or write the screenshots: a failure says why instead of stopping silently
+  const act = async (el: HTMLElement, s: Shot | undefined) => {
     if (el.closest('[data-ocr]') && s) {
       toast(t('Reading the text…'));
       const text = await ocrText(s);
@@ -183,7 +209,7 @@ export async function openScreenshotStudio() {
     }
     if (el.closest('[data-draw]')) { const d = await toDrawing(shots); close(); await d(); return; }
     if (el.closest('[data-doc]')) { const bytes = await howTo(shots); const { openFiles } = await import('../app/actions'); close(); await openFiles([{ name: 'How-to.pdf', bytes }]); toast(t('How-to document made: each screenshot is a numbered step with its caption.')); }
-  });
+  };
   draw();
 }
 

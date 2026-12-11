@@ -10,9 +10,19 @@ const LIST_LINE = /^(- |\d+\. )/;
 const inline = (spans: Span[]) => spans.map(s => {
   const t = esc(s.text);
   if (!t.trim()) return t;
-  const lead = t.match(/^\s*/)![0], tail = t.match(/\s*$/)![0], core = t.trim();
+  const lead = t.match(/^\s*/)![0], tail = t.match(/\s*$/)![0], trimmed = t.trim();
+  /* a web or mail link stays a link ((, ) and spaces in its address are written so they do not end it) */
+  const core = s.link ? `[${trimmed}](${s.link.replace(/[()\s<>]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'))})` : trimmed;
   return lead + (s.bold && s.italic ? `***${core}***` : s.bold ? `**${core}**` : s.italic ? `*${core}*` : core) + tail;
-}).join('').replace(/\*\*\s*\*\*/g, '').replace(/\s+/g, ' ').trim();
+}).join('').replace(/\*\*\*\*/g, '').replace(/\s+/g, ' ').trim();
+/** A list item's own marker (1. or a bullet) found even where bold or italic markers wrap the item: the marker found and
+ *  the text after it, the markers kept round what is left. */
+const listMark = (text: string, re: RegExp) => {
+  const stars = /^\*{1,3}/.exec(text)?.[0] ?? '', m = re.exec(text.slice(stars.length));
+  if (!m) return null;
+  const rest = text.slice(stars.length + m[0].length);
+  return { m, rest: stars && rest.startsWith(stars) ? rest.slice(stars.length).trimStart() : stars + rest };
+};
 
 export function toMarkdown(d: RDoc, title = ''): string {
   const out: string[] = title ? [`# ${esc(title)}`, ''] : [];
@@ -32,7 +42,7 @@ export function toMarkdown(d: RDoc, title = ''): string {
         // whole heading are taken off (*nix and 2 * 3 stay as written)
         if (b.heading) out.push(`${'#'.repeat(Math.min(6, b.heading))} ${text.replace(/^\*\*(.+)\*\*$/, '$1')}`, '');
         // a numbered item keeps its own number (1. 2.); a bullet becomes "- "
-        else if (b.list) { const n = /^(\d+)[.)]\s*/.exec(text); out.push(n ? `${n[1]}. ${lineStart(text.slice(n[0].length))}` : `- ${lineStart(text.replace(/^([•·▪◦‣\-–])\s*/, ''))}`); }
+        else if (b.list) { const n = listMark(text, /^(\d+)[.)]\s*/), dot = n ? null : listMark(text, /^[•·▪◦‣\-–]\s*/); out.push(n ? `${n.m[1]}. ${lineStart(n.rest)}` : `- ${lineStart(dot ? dot.rest : text)}`); }
         else out.push(lineStart(text), '');
       } else if (b.kind === 'table' && b.rows.length) {
         const w = Math.max(...b.rows.map(r => r.length)), cell = (c = '') => esc(c).replace(/\n/g, ' ').trim() || ' ';

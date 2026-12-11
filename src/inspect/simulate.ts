@@ -158,9 +158,11 @@ export function mentions(pages: { paras: { text: string }[] }[], changed: Change
   for (const ch of changed.filter(x => x.why === 'total' && x.was.trim().length >= 2)) {
     const was = ch.was.trim();
     pages.forEach((p, i) => p.paras.forEach(q => {
-      const at = q.text.indexOf(was); if (at < 0) return;
-      /* the whole number, not a part of a longer one */
-      if (/[\d.,]/.test(q.text[at - 1] ?? '') || /\d/.test(q.text[at + was.length] ?? '')) return;
+      /* the whole number, not a part of a longer one (1,234 is not said in 1,234.00 or 11,234) */
+      const whole = (at: number) => !/[\d.,]/.test(q.text[at - 1] ?? '') && !/\d/.test(q.text[at + was.length] ?? '') && !/^[.,]\d/.test(q.text.slice(at + was.length, at + was.length + 2));
+      let at = q.text.indexOf(was);
+      while (at >= 0 && !whole(at)) at = q.text.indexOf(was, at + 1);
+      if (at < 0) return;
       const k = `${i}|${q.text}|${was}`; if (seen.has(k)) return; seen.add(k);
       out.push({ page: i + 1, was, now: ch.now.trim(), text: q.text.length > 120 ? `${q.text.slice(0, 117)}…` : q.text });
     }));

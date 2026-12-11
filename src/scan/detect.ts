@@ -5,12 +5,13 @@
 export type Pt = { x: number; y: number };
 const SIZE = 360;
 
-/** A small copy of the picture and its scale (picture pixels per small pixel). */
-function small(img: ImageBitmap | HTMLCanvasElement | OffscreenCanvas) {
+/** A small copy of the picture and its scale each way (picture pixels per small pixel): a very wide or tall picture
+ *  keeps at least 8 pixels on its short side, so the two scales then differ. */
+export function small(img: ImageBitmap | HTMLCanvasElement | OffscreenCanvas) {
   const k = Math.max(img.width, img.height) / SIZE, w = Math.max(8, Math.round(img.width / k)), h = Math.max(8, Math.round(img.height / k));
   const c = new OffscreenCanvas(w, h), g = c.getContext('2d', { willReadFrequently: true })!;
   g.drawImage(img as CanvasImageSource, 0, 0, w, h);
-  return { d: g.getImageData(0, 0, w, h).data, w, h, k: img.width / w };
+  return { d: g.getImageData(0, 0, w, h).data, w, h, kx: img.width / w, ky: img.height / h };
 }
 
 /** Which small pixels differ from the background (the colour round the picture's edge), by Otsu's threshold on how far
@@ -74,8 +75,8 @@ function regions(m: Uint8Array, w: number, h: number) {
 /** The page's four corners (top-left, top-right, bottom-right, bottom-left) in picture pixels, or null when no page
  *  stands out from the background (a page filling the whole picture, or a busy background). */
 export function findPage(img: ImageBitmap): Pt[] | null {
-  const { d, w, h, k } = small(img), q = pageCorners(d, w, h);
-  return q && q.map(p => ({ x: p.x * k, y: p.y * k }));
+  const { d, w, h, kx, ky } = small(img), q = pageCorners(d, w, h);
+  return q && q.map(p => ({ x: p.x * kx, y: p.y * ky }));
 }
 
 /** findPage on the small picture's pixels (RGBA, w x h): the corners in its own pixels. */
@@ -129,14 +130,25 @@ function quad(lo: Int32Array, hi: Int32Array): Pt[] | null {
 /** Separate items on one picture (receipts, photos, cards on a scanner glass), each as its own rectangle, in reading
  *  order. Fewer than two found: an empty list. */
 export function findItems(img: ImageBitmap): Pt[][] {
-  const { d, w, h, k } = small(img), m = foreground(d, w, h);
+  const { d, w, h, kx, ky } = small(img), m = foreground(d, w, h);
   const items = regions(m, w, h).filter(r => r.n > w * h * 0.012 && (r.x1 - r.x0) > 8 && (r.y1 - r.y0) > 8);
   if (items.length < 2) return [];
   const pad = -1; /* just inside each item's edge, for the same reason */
-  return items.sort((a, b) => (Math.abs(a.y0 - b.y0) < h * 0.08 ? a.x0 - b.x0 : a.y0 - b.y0)).map(r => {
-    const x0 = Math.max(0, r.x0 - pad) * k, y0 = Math.max(0, r.y0 - pad) * k, x1 = Math.min(w, r.x1 + 1 + pad) * k, y1 = Math.min(h, r.y1 + 1 + pad) * k;
+  return readingOrder(items, h * 0.08).map(r => {
+    const x0 = Math.max(0, r.x0 - pad) * kx, y0 = Math.max(0, r.y0 - pad) * ky, x1 = Math.min(w, r.x1 + 1 + pad) * kx, y1 = Math.min(h, r.y1 + 1 + pad) * ky;
     return [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
   });
+}
+
+/** Items in reading order: in rows (an item starting within `near` of the top of a row's first item joins that row),
+ *  rows top to bottom and each row left to right. The same whatever order the items come in. */
+export function readingOrder<T extends { x0: number; y0: number }>(items: T[], near: number): T[] {
+  const rows: T[][] = [];
+  for (const it of [...items].sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0)) {
+    const row = rows[rows.length - 1];
+    if (row && it.y0 - row[0].y0 < near) row.push(it); else rows.push([it]);
+  }
+  return rows.flatMap(r => r.sort((a, b) => a.x0 - b.x0));
 }
 
 /** A fingerprint of how a page looks: a difference hash (256 bits) of its overall look, and a map of where its ink is.

@@ -73,6 +73,8 @@ export function countActions(doc: PDFDocument): { js: number; launch: number; ur
   return n;
 }
 const fmtDate = (d?: Date) => (d ? d.toLocaleString(currentLang()) : t('not recorded'));
+/** A page's width as shown (its crop box, turned): the space scanPage measures pictures in. */
+export const shownWidth = (p: import('pdf-lib').PDFPage) => { const b = p.getCropBox(); return p.getRotation().angle % 180 ? b.height : b.width; };
 const kb = (n: number) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
 export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Section[]> {
@@ -175,7 +177,7 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
     scanned.add(p.node);
     if (scanned.size % 50 === 0) await new Promise(res => setTimeout(res, 0));
     const s = scanPage(doc, p);
-    if (s.invisibleText) { invisible += s.invisibleText; if (s.images.some(im => im.w > p.getWidth() * 0.8)) ocrPages++; else plainHidden += s.invisibleText; }
+    if (s.invisibleText) { invisible += s.invisibleText; if (s.images.some(im => im.w > shownWidth(p) * 0.8)) ocrPages++; else plainHidden += s.invisibleText; }
     white += s.whiteText; offPage += s.offPage;
     for (const im of s.images) imgRows.push([String(i + 1), `${im.pxW} × ${im.pxH} px`, im.filter || 'raw', `${Math.round(im.w)} × ${Math.round(im.h)} pt`, im.pxW && im.w ? `${Math.round((im.pxW / im.w) * 72)} dpi` : '']);
   }
