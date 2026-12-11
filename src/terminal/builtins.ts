@@ -3,7 +3,7 @@
 // join tee xargs seq shuf), checks (test [ ] true false), the shell's own (export set unset env alias type which
 // history source read exit return break continue sleep date time) and hashes (sha256sum sha1sum md5sum base64).
 // Each reads its files, or what is piped in, and writes to its output; nothing touches a page or the app.
-import { builtin, HELP, BUILTINS, Exit, Flow, ShError, arith, globRe, type Io, type Shell } from './sh';
+import { builtin, HELP, BUILTINS, Exit, Flow, ShError, arith, globRe, timeTaken, type Io, type Shell } from './sh';
 import { runAwk, sprintf } from './awk';
 import { fileBytes } from './more';
 
@@ -36,7 +36,8 @@ function opts(args: string[], withValue = '', long: Record<string, string> = {})
     if (a.startsWith('-') && a.length > 1 && !/^-\d/.test(a)) {
       for (let k = 1; k < a.length; k++) {
         const c = a[k];
-        if (withValue.includes(c)) { f.set(c, a.slice(k + 1) || args[++i] || ''); break; }
+        // a flag that takes a value and is given none (grep -e at the end) is an error, not an empty value
+        if (withValue.includes(c)) { if (k + 1 >= a.length && i + 1 >= args.length) throw new ShError(`-${c} needs a value`); f.set(c, a.slice(k + 1) || args[++i] || ''); break; }
         f.set(c, '1');
       }
       continue;
@@ -67,6 +68,8 @@ async function inputs(sh: Shell, files: string[], io: Io): Promise<{ name: strin
 }
 /** A write that was not made, said with its reason (read-only, ~ full, the computer would not keep it). */
 const notWritten = (sh: Shell, shown: string, p: string) => `${shown}: not written: ${sh.fs.whyNot?.(p) ?? 'read-only here (your own folder is ~)'}\n`;
+/** A file's time in the local time zone, as ls -l and stat show it (date shows local time too). */
+const localTime = (t: number, secs = false) => { const d = new Date(t), p = (n: number) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}${secs ? `:${p(d.getSeconds())}` : ''}`; };
 const need = (x: unknown, what: string) => { if (!x) throw new ShError(what); };
 /** A whole number given with an option; anything else is a mistake, said. */
 const whole = (v: string, opt: string) => { if (!/^[+-]?\d+$/.test(v)) throw new ShError(`-${opt} takes a whole number, not "${v}"`); return Number(v); };
@@ -79,7 +82,7 @@ builtin('echo', 'echo [-n] [-e] words', 'Writes the words.', (a, io) => {
   if (e) s = unescape(s);
   io.out(s + (n ? '' : '\n')); return 0;
 });
-const unescape = (s: string) => s.replace(/\\(n|t|r|\\|e|a|0[0-7]{0,3}|x[0-9a-fA-F]{1,2})/g, (_m, c: string) => c === 'n' ? '\n' : c === 't' ? '\t' : c === 'r' ? '\r' : c === '\\' ? '\\' : c === 'e' ? '\x1b' : c === 'a' ? '\x07' : c[0] === 'x' ? String.fromCharCode(parseInt(c.slice(1), 16)) : String.fromCharCode(parseInt(c, 8)));
+const unescape = (s: string) => s.replace(/\\(n|t|r|\\|e|a|b|f|v|0[0-7]{0,3}|x[0-9a-fA-F]{1,2})/g, (_m, c: string) => c === 'n' ? '\n' : c === 't' ? '\t' : c === 'r' ? '\r' : c === '\\' ? '\\' : c === 'e' ? '\x1b' : c === 'a' ? '\x07' : c === 'b' ? '\b' : c === 'f' ? '\f' : c === 'v' ? '\v' : c[0] === 'x' ? String.fromCharCode(parseInt(c.slice(1), 16)) : String.fromCharCode(parseInt(c, 8)));
 builtin('printf', 'printf format [args]', 'Writes formatted text: %s %d %5.2f %x, \\n for a new line.', (a, io) => {
   need(a.length, 'give a format, for example printf "%s=%d\\n" a 1');
   const fmt = unescape(a[0]), rest = a.slice(1);
@@ -95,11 +98,15 @@ builtin('exit', 'exit [n]', 'Ends the script (or this line) with a code.', a => 
 builtin('return', 'return [n]', 'Leaves a function.', (a, _io, sh) => { throw new Flow('return', 1, Number(a[0] ?? sh.last)); });
 builtin('break', 'break [n]', 'Leaves a loop.', a => { throw new Flow('break', Number(a[0] ?? 1)); });
 builtin('continue', 'continue [n]', 'Goes on to the loop\'s next turn.', a => { throw new Flow('continue', Number(a[0] ?? 1)); });
-builtin(['export', 'set'], 'export NAME=value', 'Sets a variable (export) or lists them (set).', async (a, io, sh) => {
+const setVars = (exp: boolean) => async (a: string[], io: Io, sh: Shell) => {
+  // bare export (and export -p) lists only what is exported; bare set lists every variable
+  if (exp && a.every(x => x === '-p')) { io.out([...sh.vars].filter(([k]) => sh.exported.has(k)).sort().map(([k, v]) => `export ${k}=${quote(v)}`).join('\n') + '\n'); return 0; }
   if (!a.length) { io.out([...sh.vars].sort().map(([k, v]) => `${k}=${quote(v)}`).join('\n') + '\n'); return 0; }
   for (const x of a) { if (x.startsWith('-')) continue; const m = /^([A-Za-z_]\w*)(=(.*))?$/s.exec(x); if (!m) { io.err(`${x}: not a name\n`); return 1; } if (m[2]) sh.vars.set(m[1], m[3]); sh.exported.add(m[1]); }
   return 0;
-});
+};
+builtin('export', 'export NAME=value', 'Sets a variable and passes it on; with nothing, lists what is passed on.', setVars(true));
+builtin('set', 'set NAME=value', 'Sets a variable; with nothing, lists them all.', setVars(false));
 builtin('unset', 'unset NAME', 'Forgets a variable or function.', (a, _io, sh) => { for (const x of a.filter(z => !z.startsWith('-'))) { sh.vars.delete(x); sh.funcs.delete(x); } return 0; });
 builtin(['env', 'printenv'], 'env', 'Lists the variables.', (a, io, sh) => { if (a[0]) { const v = sh.vars.get(a[0]); if (v === undefined) return 1; io.out(v + '\n'); return 0; } io.out([...sh.vars].filter(([k]) => sh.exported.has(k)).sort().map(([k, v]) => `${k}=${v}`).join('\n') + '\n'); return 0; });
 builtin('alias', 'alias name=\'command\'', 'Makes a short name for a command.', (a, io, sh) => {
@@ -171,7 +178,7 @@ builtin('date', 'date [+format] [-u]', 'Today\'s date and time; +%Y-%m-%d %H:%M:
   io.out(fmt.replace(/%([YmdHMSaAbBjsFTyeZ%])/g, (_m, c: string) => ({ Y: String(g('FullYear')), y: p(g('FullYear') % 100), m: p(g('Month') + 1), d: p(g('Date')), e: String(g('Date')).padStart(2), H: p(g('Hours')), M: p(g('Minutes')), S: p(g('Seconds')), a: days[g('Day')], A: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][g('Day')], b: months[g('Month')], B: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][g('Month')], j: p(Math.floor((Date.UTC(g('FullYear'), g('Month'), g('Date')) - Date.UTC(g('FullYear'), 0, 0)) / 864e5), 3), s: String(Math.floor(d.getTime() / 1000)), F: `${g('FullYear')}-${p(g('Month') + 1)}-${p(g('Date'))}`, T: `${p(g('Hours'))}:${p(g('Minutes'))}:${p(g('Seconds'))}`, Z: utc ? 'UTC' : Intl.DateTimeFormat().resolvedOptions().timeZone, '%': '%' } as Record<string, string>)[c]) + '\n');
   return 0;
 });
-builtin('time', 'time command', 'Runs a command and says how long it took.', async (a, io, sh) => { need(a[0], 'say which command to time, for example: time grep -r total'); const t = performance.now(); const r = await sh.call(a[0], a.slice(1), io); io.err(`\nreal ${((performance.now() - t) / 1000).toFixed(3)}s\n`); return r; });
+builtin('time', 'time [-p] command', 'Runs a command (or a pipeline) and says how long it took.', async (a, io, sh) => { const posix = a[0] === '-p'; if (posix) a = a.slice(1); need(a[0], 'say which command to time, for example: time grep -r total'); const t = performance.now(); const r = await sh.call(a[0], a.slice(1), io); io.err(timeTaken(performance.now() - t, posix)); return r; });
 builtin(['whoami', 'id'], 'whoami', 'You.', (_a, io, sh) => { io.out((sh.vars.get('USER') ?? 'you') + '\n'); return 0; });
 builtin('hostname', 'hostname', 'This computer, as PDFBrick calls it.', (_a, io) => { io.out('pdfbrick\n'); return 0; });
 builtin('uname', 'uname [-a]', 'What this is.', (a, io) => { io.out(a.includes('-a') ? `PDFBrick ${typeof navigator !== 'undefined' ? navigator.platform : ''} shell\n` : 'PDFBrick\n'); return 0; });
@@ -215,7 +222,10 @@ async function testExpr(a: string[], sh: Shell, ext = false): Promise<number> {
   const and = async (): Promise<boolean> => { let v = await prim(); while (a[i] === '-a' || (ext && a[i] === '&&')) { i++; const w = await prim(); v = v && w; } return v; };
   const or = async (): Promise<boolean> => { let v = await and(); while (a[i] === '-o' || (ext && a[i] === '||')) { i++; const w = await and(); v = v || w; } return v; };
   if (!a.length) return 1;
-  return (await or()) ? 0 : 1;
+  const v = await or();
+  // a word left over (test a = b extra) is a mistake, not a pass
+  if (i < a.length) throw new ShError(`too many arguments ("${a[i]}" is left over)`);
+  return v ? 0 : 1;
 }
 builtin('let', 'let "x = x + 1"', 'Works out arithmetic and sets variables.', async (a, _io, sh) => { let v = 0; for (const e of a) v = await sh.arith(e); return v ? 0 : 1; });
 builtin('expr', 'expr 1 + 2', 'Works out a sum (spaces between the parts).', (a, io, sh) => {
@@ -242,7 +252,7 @@ builtin(['ls', 'dir'], 'ls [-l] [-a] [-1] [folder…]', 'Lists a folder. /files 
     if (targets.length > 1) io.out(`${t}:\n`);
     const shown = names.filter(n => f.has('a') || !n.startsWith('.')).sort((x, y) => x.localeCompare(y, undefined, { numeric: true }));
     if (f.has('l')) {
-      for (const n of shown) { const full = `${p === '/' ? '' : p}/${n.replace(/\/$/, '')}`, inf = await sh.fs.info(full); const d = n.endsWith('/'); io.out(`${d ? 'd' : '-'}${full.startsWith('/home') ? 'rw-' : 'r--'}  ${String(inf?.size ?? 0).padStart(9)}  ${inf?.time ? new Date(inf.time).toISOString().slice(0, 16).replace('T', ' ') : '                '}  ${n}\n`); }
+      for (const n of shown) { const full = `${p === '/' ? '' : p}/${n.replace(/\/$/, '')}`, inf = await sh.fs.info(full); const d = n.endsWith('/'); io.out(`${d ? 'd' : '-'}${full.startsWith('/home') ? 'rw-' : 'r--'}  ${String(inf?.size ?? 0).padStart(9)}  ${inf?.time ? localTime(inf.time) : '                '}  ${n}\n`); }
     } else io.out(shown.join(f.has('1') ? '\n' : '  ') + (shown.length ? '\n' : ''));
   }
   return r;
@@ -346,7 +356,7 @@ builtin('tree', 'tree [folder]', 'Shows the folders and files below as a tree.',
   if (!(await there(sh, sh.path(a[0] ?? '.')))) { io.err(`tree: ${a[0]}: no such folder\n`); return 1; }
   io.out((a[0] ?? '.') + '\n'); await walk(sh.path(a[0] ?? '.'), ''); io.out(`\n${dirs} folder${dirs === 1 ? '' : 's'}, ${files} file${files === 1 ? '' : 's'}\n`); return 0;
 });
-builtin('stat', 'stat file', 'Size and when it changed.', async (a, io, sh) => { let r = 0; for (const x of a) { const i = await sh.fs.info(sh.path(x)); if (!i) { io.err(`${x}: no such file\n`); r = 1; continue; } io.out(`  File: ${x}\n  Size: ${i.size}\nChange: ${i.time ? new Date(i.time).toISOString() : '-'}\n`); } return r; });
+builtin('stat', 'stat file', 'Size and when it changed.', async (a, io, sh) => { let r = 0; for (const x of a) { const i = await sh.fs.info(sh.path(x)); if (!i) { io.err(`${x}: no such file\n`); r = 1; continue; } io.out(`  File: ${x}\n  Size: ${i.size}\nChange: ${i.time ? localTime(i.time, true) : '-'}\n`); } return r; });
 builtin('du', 'du [-h] [folder]', 'How much space ~ uses.', async (a, io, sh) => {
   const { f, rest } = opts(a); let total = 0;
   const walk = async (p: string) => { const n = await sh.fs.list(p); if (!n) { total += (await sh.fs.info(p))?.size ?? 0; return; } for (const x of n) await walk(`${p === '/' ? '' : p}/${x.replace(/\/$/, '')}`); };
@@ -355,8 +365,8 @@ builtin('du', 'du [-h] [folder]', 'How much space ~ uses.', async (a, io, sh) =>
   await walk(sh.path(t));
   io.out(`${f.has('h') ? (total > 1048576 ? `${(total / 1048576).toFixed(1)}M` : total > 1024 ? `${(total / 1024).toFixed(1)}K` : `${total}`) : Math.ceil(total / 1024)}\t${t}\n`); return 0;
 });
-builtin(['basename'], 'basename path [suffix]', 'The last part of a path.', (a, io) => { need(a[0], 'give a path'); let b = a[0].replace(/\/+$/, '').split('/').pop() ?? ''; if (a[1] && b.endsWith(a[1])) b = b.slice(0, -a[1].length); io.out(b + '\n'); return 0; });
-builtin(['dirname'], 'dirname path', 'All but the last part of a path.', (a, io) => { need(a[0], 'give a path'); const p = a[0].replace(/\/+$/, ''); const i = p.lastIndexOf('/'); io.out((i < 0 ? '.' : i === 0 ? '/' : p.slice(0, i)) + '\n'); return 0; });
+builtin(['basename'], 'basename path [suffix]', 'The last part of a path.', (a, io) => { need(a[0], 'give a path'); let b = a[0].replace(/\/+$/, '').split('/').pop() ?? ''; if (!b && a[0].startsWith('/')) b = '/'; if (a[1] && b.endsWith(a[1])) b = b.slice(0, -a[1].length); io.out(b + '\n'); return 0; });
+builtin(['dirname'], 'dirname path', 'All but the last part of a path.', (a, io) => { need(a[0], 'give a path'); const p = a[0].replace(/\/+$/, ''); const i = p.lastIndexOf('/'); io.out((!p && a[0].startsWith('/') ? '/' : i < 0 ? '.' : i === 0 ? '/' : p.slice(0, i).replace(/\/+$/, '') || '/') + '\n'); return 0; });
 builtin(['realpath', 'readlink'], 'realpath path', 'The full path.', (a, io, sh) => { io.out(a.filter(x => !x.startsWith('-')).map(x => sh.path(x)).join('\n') + '\n'); return 0; });
 
 // ---------------------------------------------------------------- reading text
@@ -395,7 +405,8 @@ builtin(['wc'], 'wc [-l] [-w] [-c] file…', 'Counts lines, words and characters
   const pick = (c: number[]) => [...(all || f.has('l') ? [c[0]] : []), ...(all || f.has('w') ? [c[1]] : []), ...(f.has('m') ? [c[3]] : []), ...(all || f.has('c') ? [c[2]] : [])];
   let T = [0, 0, 0, 0];
   for (const x of ins) {
-    const c = [lines(x.text).length, (x.text.match(/\S+/g) ?? []).length, new TextEncoder().encode(x.text).length, [...x.text].length]; T = T.map((v, i) => v + c[i]);
+    // -l counts line ends, as wc does: a last line with no \n after it is not counted
+    const c = [(x.text.match(/\n/g) ?? []).length, (x.text.match(/\S+/g) ?? []).length, new TextEncoder().encode(x.text).length, [...x.text].length]; T = T.map((v, i) => v + c[i]);
     io.out(pick(c).map(v => String(v).padStart(7)).join(' ') + (rest.length ? ` ${x.name}` : '') + '\n');
   }
   if (ins.length > 1) io.out(pick(T).map(v => String(v).padStart(7)).join(' ') + ' total\n');
@@ -472,7 +483,7 @@ type SedCmd = { a1?: string | number | '$'; a2?: string | number | '$'; not: boo
 function parseSedScript(src: string, ext: boolean): SedCmd[] {
   const out: SedCmd[] = []; let i = 0;
   const rx = (s: string) => new RegExp(ext ? s : bre(s));
-  const delim = (d: string) => { let s = ''; for (; i < src.length; i++) { if (src[i] === '\\' && src[i + 1] === d) { s += d; i++; continue; } if (src[i] === '\\' && src[i + 1] === 'n') { s += '\n'; i++; continue; } if (src[i] === d) { i++; return s; } s += src[i]; } throw new ShError('a sed command is not closed'); };
+  const delim = (d: string) => { let s = ''; for (; i < src.length; i++) { if (src[i] === '\\' && src[i + 1] === '\\') { s += '\\\\'; i++; continue; } if (src[i] === '\\' && src[i + 1] === d) { s += d; i++; continue; } if (src[i] === '\\' && src[i + 1] === 'n') { s += '\n'; i++; continue; } if (src[i] === d) { i++; return s; } s += src[i]; } throw new ShError('a sed command is not closed'); };
   const addr = (): string | number | '$' | undefined => { if (src[i] === '$') { i++; return '$'; } const m = /^\d+/.exec(src.slice(i)); if (m) { i += m[0].length; return Number(m[0]); } if (src[i] === '/') { i++; return delim('/'); } return undefined; };
   while (i < src.length) {
     while (/[\s;]/.test(src[i] ?? '')) i++; if (i >= src.length) break;
@@ -504,14 +515,15 @@ function sedRun(prog: SedCmd[], ls: string[], quiet: boolean, tick: () => void):
       else { const on = active.get(c); if (on) { hit = true; if (typeof c.a2 === 'number' ? n >= c.a2 : m(c, c.a2, line, n, last, 2)) active.set(c, false); } else { hit = m(c, c.a1, line, n, last, 1); if (hit) active.set(c, !(typeof c.a2 === 'number' ? n >= c.a2 : false)); } }
       if (hit === c.not) continue;
       switch (c.c) {
-        case 's': { let k = 0, did = false; const nre = new RegExp(c.re!.source, c.re!.flags + 'g'); line = line.replace(nre, (...g) => { k++; if ((c.nth && (c.g ? k < c.nth : k !== c.nth)) || (!c.g && !c.nth && k > 1)) return g[0]; /* 3g: the third and after */ did = true; return c.rep!.replace(/\\(\d)|&|\\&|\\n/g, (t, d) => (t === '&' ? g[0] : t === '\\&' ? '&' : t === '\\n' ? '\n' : g[Number(d)] ?? '')); }); if (did && c.p) out += line + '\n'; break; }
+        case 's': { let k = 0, did = false; const nre = new RegExp(c.re!.source, c.re!.flags + 'g'); line = line.replace(nre, (...g) => { k++; if ((c.nth && (c.g ? k < c.nth : k !== c.nth)) || (!c.g && !c.nth && k > 1)) return g[0]; /* 3g: the third and after */ did = true; return c.rep!.replace(/\\\\|\\(\d)|&|\\&|\\n/g, (t, d) => (t === '\\\\' ? '\\' : t === '&' ? g[0] : t === '\\&' ? '&' : t === '\\n' ? '\n' : g[Number(d)] ?? '')); }); if (did && c.p) out += line + '\n'; break; }
         case 'y': line = [...line].map(ch => { const i = [...c.y![0]].indexOf(ch); return i < 0 ? ch : [...c.y![1]][i]; }).join(''); break;
         case 'd': del = true; break;
         case 'p': out += line + '\n'; break;
         case '=': out += `${n}\n`; break;
         case 'a': after += c.text + '\n'; break;
         case 'i': out += c.text + '\n'; break;
-        case 'c': out += c.text + '\n'; del = true; break;
+        // over a range the text replaces the whole range: written once, when the range ends
+        case 'c': if (c.a2 === undefined || c.not || !active.get(c)) out += c.text + '\n'; del = true; break;
         case 'h': hold = line; break; case 'H': hold += '\n' + line; break; case 'g': line = hold; break; case 'G': line += '\n' + hold; break; case 'x': [line, hold] = [hold, line]; break;
         case 'q': if (!quiet) out += line + '\n'; out += after; break outer;
         // n: the line goes out (unless -n) and the next one comes in; with no next line sed ends there
@@ -625,15 +637,22 @@ builtin('rev', 'rev file', 'Writes each line backwards.', async (a, io, sh) => {
 builtin('nl', 'nl file', 'Numbers the lines that have text.', async (a, io, sh) => { const ins = await inputs(sh, opts(a).rest, io); if (!ins) throw new ShError(noInput); let k = 0; for (const x of ins) io.out(join(lines(x.text).map(l => (l.trim() ? `${String(++k).padStart(6)}\t${l}` : l)))); return 0; });
 builtin('tee', 'tee [-a] file', 'Writes what comes in to a file and passes it on.', async (a, io, sh) => { const { f, rest } = opts(a); const t = io.stdin ?? ''; let r = 0; for (const x of rest) if (!(await sh.fs.write(sh.path(x), t, f.has('a')))) { io.err(notWritten(sh, x, sh.path(x))); r = 1; } io.out(t); return r; });
 builtin('xargs', 'xargs [-n N] [-I {}] command', 'Runs a command with the words piped in as its arguments.', async (a, io, sh) => {
+  // -0 is a flag of xargs (before the command), not the number -0 that opts reads as -n 0
+  let nul = false; a = [...a];
+  for (let k = 0; k < a.length; k++) { if (a[k] === '-0') { nul = true; a.splice(k--, 1); continue; } if (/^-[nId]$/.test(a[k])) { k++; continue; } if (!a[k].startsWith('-')) break; }
   const { f, rest } = opts(a, 'nId');
+  if (nul) f.set('0', '1');
   // -0 and -d split on that character only; otherwise words, where 'my file.txt', "my file.txt" and my\ file.txt
   // stay one
   const words = (t: string) => { const out: string[] = []; let cur = '', q = '', has = false; for (let i = 0; i < t.length; i++) { const ch = t[i]; if (q) { if (ch === q) q = ''; else cur += ch; continue; } if (ch === '"' || ch === "'") { q = ch; has = true; continue; } if (ch === '\\' && i + 1 < t.length) { cur += t[++i]; has = true; continue; } if (/\s/.test(ch)) { if (cur || has) out.push(cur); cur = ''; has = false; continue; } cur += ch; } if (cur || has) out.push(cur); return out; };
   const t = io.stdin ?? '';
-  const items = f.has('0') ? t.split('\0').filter(Boolean) : f.has('d') ? t.split(unescape(f.get('d')!)).filter(Boolean) : f.has('I') ? t.split(/\r?\n/).filter(Boolean) : words(t);
+  // -0 and -d keep empty items between separators (as GNU xargs does); only the one after the last separator goes
+  const parts = (sep: string) => { const x = t.split(sep); if (x[x.length - 1] === '') x.pop(); return x; };
+  const items = f.has('0') ? parts('\0') : f.has('d') ? parts(unescape(f.get('d')!)) : f.has('I') ? t.split(/\r?\n/).filter(Boolean) : words(t);
   const cmd = rest.length ? rest : ['echo'];
   let r = 0;
   if (f.has('I')) { const ph = f.get('I')!; for (const it of items) { sh.tick(); r = await sh.call(cmd[0], cmd.slice(1).map(w => w.split(ph).join(it)), { stdin: null, out: io.out, err: io.err }) || r; } return r; }
+  if (f.has('n')) need(whole(f.get('n')!, 'n') >= 1, '-n takes a number of 1 or more');
   const n = Number(f.get('n') ?? items.length) || items.length || 1;
   for (let i = 0; i < Math.max(1, items.length); i += n) { sh.tick(); r = await sh.call(cmd[0], [...cmd.slice(1), ...items.slice(i, i + n)], { stdin: null, out: io.out, err: io.err }) || r; }
   return r;
@@ -652,15 +671,17 @@ builtin('seq', 'seq [first [step]] last', 'Counts: seq 5, seq 2 10, seq 0 5 100.
 builtin('shuf', 'shuf [-n N] file', 'Puts lines in a random order.', async (a, io, sh) => { const { f, rest } = opts(a, 'n'); const ins = await inputs(sh, rest, io); if (!ins) throw new ShError(noInput); const ls = ins.flatMap(x => lines(x.text)); for (let i = ls.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ls[i], ls[j]] = [ls[j], ls[i]]; } io.out(join(ls.slice(0, f.has('n') ? Math.max(0, whole(f.get('n')!, 'n')) : ls.length))); return 0; });
 builtin('paste', 'paste [-d sep] [-s] files', 'Puts lines of files side by side.', async (a, io, sh) => {
   const { f, rest } = opts(a, 'd'); const ins = await inputs(sh, rest, io); if (!ins) throw new ShError(noInput);
-  const d = unescape(f.get('d') ?? '\t'), cols = ins.map(x => lines(x.text));
-  if (f.has('s')) { io.out(cols.map(c => c.join(d)).join('\n') + '\n'); return 0; }
-  const n = Math.max(...cols.map(c => c.length)); for (let i = 0; i < n; i++) io.out(cols.map(c => c[i] ?? '').join(d) + '\n'); return 0;
+  // -d is a list of separators used in turn (-d ',;': a,b;c), not one separator
+  const ds = [...unescape(f.get('d') ?? '\t')], cols = ins.map(x => lines(x.text));
+  const glue = (cells: string[]) => cells.reduce((acc, c, k) => (k ? acc + (ds.length ? ds[(k - 1) % ds.length] : '') + c : c), '');
+  if (f.has('s')) { io.out(cols.map(glue).join('\n') + '\n'); return 0; }
+  const n = Math.max(...cols.map(c => c.length)); for (let i = 0; i < n; i++) io.out(glue(cols.map(c => c[i] ?? '')) + '\n'); return 0;
 });
 builtin('column', 'column -t [-s sep] file', 'Lines the columns up.', async (a, io, sh) => {
   const { f, rest } = opts(a, 's'); const ins = await inputs(sh, rest, io); if (!ins) throw new ShError(noInput);
   const rows = ins.flatMap(x => lines(x.text)).map(l => (f.has('s') ? l.split(new RegExp(`[${f.get('s')!.replace(/[\]\\^-]/g, '\\$&')}]`)) : l.trim().split(/\s+/)));
   const w: number[] = []; rows.forEach(r => r.forEach((c, i) => { w[i] = Math.max(w[i] ?? 0, [...c].length); }));
-  io.out(rows.map(r => r.map((c, i) => (i === r.length - 1 ? c : c + ' '.repeat(w[i] + 2 - [...c].length))).join('').trimEnd()).join('\n') + '\n'); return 0;
+  io.out(join(rows.map(r => r.map((c, i) => (i === r.length - 1 ? c : c + ' '.repeat(w[i] + 2 - [...c].length))).join('').trimEnd()))); return 0;
 });
 builtin('fold', 'fold [-w N] [-s] file', 'Wraps long lines.', async (a, io, sh) => {
   const { f, rest } = opts(a, 'w'); const W = whole(f.get('w') ?? '80', 'w'); need(W > 0, 'the width is 1 or more'); const ins = await inputs(sh, rest, io); if (!ins) throw new ShError(noInput);
@@ -674,10 +695,28 @@ builtin('diff', 'diff [-u] a b', 'Shows what changed between two files.', async 
   if (x === null || y === null) throw new ShError(`${x === null ? rest[0] : rest[1]}: no such file`);
   const { myers } = await import('../inspect/diff');
   const parts = myers(lines(x), lines(y)); if (parts.every(p => p.k === 'same')) return 0;
-  if (f.has('u')) io.out(`--- ${rest[0]}\n+++ ${rest[1]}\n`);
-  for (const p of parts) if (p.k !== 'same' || f.has('u')) io.out(`${p.k === 'add' ? (f.has('u') ? '+' : '> ') : p.k === 'del' ? (f.has('u') ? '-' : '< ') : ' '}${p.s}\n`);
+  if (f.has('u')) { io.out(`--- ${rest[0]}\n+++ ${rest[1]}\n${unified(parts)}`); return 1; }
+  for (const p of parts) if (p.k !== 'same') io.out(`${p.k === 'add' ? '> ' : '< '}${p.s}\n`);
   return 1;
 });
+/** The hunks of a unified diff (@@ -a,b +c,d @@ and three lines round each change), as patch and git apply read them. */
+export function unified(parts: { k: 'same' | 'add' | 'del'; s: string }[], ctx = 3): string {
+  const at: { o: number; n: number }[] = []; let o = 0, n = 0;
+  for (const p of parts) { at.push({ o, n }); if (p.k !== 'add') o++; if (p.k !== 'del') n++; }
+  const changed = parts.map((p, k) => (p.k === 'same' ? -1 : k)).filter(k => k >= 0);
+  let out = '';
+  for (let g = 0; g < changed.length;) {
+    let last = g;
+    // changes closer than twice the context share one hunk
+    while (last + 1 < changed.length && changed[last + 1] - changed[last] <= 2 * ctx) last++;
+    const from = Math.max(0, changed[g] - ctx), to = Math.min(parts.length, changed[last] + ctx + 1), slice = parts.slice(from, to);
+    const oc = slice.filter(p => p.k !== 'add').length, nc = slice.filter(p => p.k !== 'del').length;
+    const range = (start: number, count: number) => (count === 1 ? `${start + 1}` : `${count ? start + 1 : start},${count}`);
+    out += `@@ -${range(at[from].o, oc)} +${range(at[from].n, nc)} @@\n` + slice.map(p => `${p.k === 'add' ? '+' : p.k === 'del' ? '-' : ' '}${p.s}\n`).join('');
+    g = last + 1;
+  }
+  return out;
+}
 builtin('comm', 'comm [-1] [-2] [-3] a b', 'Lines only in a, only in b, and in both (sorted files).', async (a, io, sh) => {
   const { f, rest } = opts(a); need(rest.length === 2, 'give two sorted files');
   const [x, y] = await Promise.all(rest.map(async r => { const s = await sh.fs.read(sh.path(r)); if (s === null) throw new ShError(`${r}: no such file`); return lines(s); }));
@@ -707,7 +746,7 @@ builtin('base64', 'base64 [-d] [file]', 'Base64 of a file or piped text; -d turn
   const { f, rest } = opts(a, '', { decode: 'd' });
   const ins = await inputs(sh, rest, io); if (!ins) throw new ShError(noInput);
   const { b64enc, b64dec } = await import('./parse');
-  for (const x of ins) io.out(f.has('d') ? b64dec(x.text) : (b64enc(x.text).match(/.{1,76}/g) ?? ['']).join('\n') + '\n');
+  for (const x of ins) io.out(f.has('d') ? b64dec(x.text) : join(b64enc(x.text).match(/.{1,76}/g) ?? []));
   return 0;
 });
 

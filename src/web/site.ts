@@ -226,15 +226,23 @@ export async function zipOf(s: Site): Promise<Uint8Array> {
   return out;
 }
 
+/** The frame that shows an App Builder app in a page. Sandboxed without allow-same-origin: on the published site the app
+ *  file sits beside the page, and its script must not reach the page (its forms, its other content). It can still run,
+ *  print, open links and copy. */
+export const appFrame = (file: string, title: string, id: string) =>
+  `<iframe src="${encodeURIComponent(file)}" title="${escHtml(title)}" data-pbapp="${escHtml(id)}" sandbox="allow-scripts allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads allow-forms" allow="clipboard-write" loading="lazy" style="display:block;width:100%;max-width:760px;height:760px;margin:24px auto;border:1px solid #e3e5e9;border-radius:12px"></iframe>`;
+
 // ---------------------------------------------------------------- the browser version's preview
 /** A page made whole for the preview: its style sheets and pictures put in from the site's files. Its scripts are left
- *  out (they cannot run there). */
+ *  out (they cannot run there), and so is a refresh that would leave the page by itself. */
 export function standalone(s: Site, rel: string, a: Assets = assetsOf(s)): string {
   const html = textOf(s, rel) ?? '', edits: Edit[] = [];
   const url = (u: string) => (local(u) ? a.url(join(u.trim().startsWith('/') ? '' : rel, u)) : null);
   for (const e of elements(html)) {
     const l = e.sourceCodeLocation!;
     if (e.tagName === 'script') { edits.push([l.startOffset, l.endOffset, '']); continue; }
+    /* a refresh would take the preview to another page or site by itself, with no click: left out like a script */
+    if (e.tagName === 'meta' && (attr(e, 'http-equiv') ?? '').trim().toLowerCase() === 'refresh') { edits.push([l.startOffset, l.endOffset, '']); continue; }
     if (e.tagName === 'link') {
       const kind = (attr(e, 'rel') ?? '').toLowerCase().split(/\s+/), href = attr(e, 'href');
       if (!kind.includes('stylesheet') || kind.includes('alternate') || attr(e, 'disabled') !== undefined || !href || !local(href)) continue;

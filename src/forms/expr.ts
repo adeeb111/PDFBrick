@@ -191,7 +191,12 @@ export function evaluate(n: Node, get: (name: string) => string): number | strin
         case 'ROUND': {
           // halves away from zero, on the decimal value people see: 1.005 is 1.01 (not the 1.00499... the computer
           // holds), -2.5 is -3; negative places round to tens, hundreds..., as in spreadsheets
-          const [x, d = 0] = vs(), k = 10 ** Math.max(-10, Math.min(10, Math.round(d)));
+          // past 15 places a number has no more digits to round (a double holds about 15), so it stays as it is
+          const [x, d = 0] = vs(), places = Math.round(d);
+          if (places > 15) return x;
+          // negative places divide (by 10, 100…) so the size of the step stays exact: ROUND(x, -15) is whole quadrillions
+          if (places < 0) { const k = 10 ** Math.min(308, -places); return Math.sign(x) * Math.round(Number((Math.abs(x) / k).toPrecision(15))) * k; }
+          const k = 10 ** places;
           return Math.sign(x) * Math.round(Number((Math.abs(x) * k).toPrecision(15))) / k;
         }
         case 'ABS': return Math.abs(vs()[0] ?? 0);

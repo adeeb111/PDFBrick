@@ -15,7 +15,8 @@ export function showResult(title: string, bars: Bar[], note = '') {
     ${note ? `<p>${esc(note)}</p>` : ''}`;
   document.body.append(el);
   const close = () => { el.remove(); removeEventListener('keydown', key); clearTimeout(timer); };
-  const key = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+  /* an Escape that a dialog or menu already took is not this card's */
+  const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) close(); };
   el.querySelector('button')!.addEventListener('click', close);
   addEventListener('keydown', key);
   // longer when the pointer is over it, so it can be read

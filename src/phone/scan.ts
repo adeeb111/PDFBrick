@@ -10,6 +10,9 @@ import { t, tn } from '../i18n/i18n';
 type Pt = { x: number; y: number };
 interface Shot { img: ImageBitmap; quad: Pt[]; look: 'colour' | 'grey' | 'bw'; turn: number }
 
+/** Cancel and Escape ask first once there are pages: their corners, splits and turns would go with them. */
+export const mayLeaveScan = async (pages: number) => !pages || await (await import('../app/form')).ask(t('Close Scan Studio? The pages scanned so far are not kept.'), 'Discard', { cancelFirst: true });
+
 /** The 3×3 mapping that takes the unit square's corners to four points (for straightening). */
 export function squareToQuad(q: Pt[]): number[] {
   const [p0, p1, p2, p3] = q;
@@ -17,6 +20,8 @@ export function squareToQuad(q: Pt[]): number[] {
   const sx = p0.x - p1.x + p2.x - p3.x, sy = p0.y - p1.y + p2.y - p3.y;
   const den = dx1 * dy2 - dx2 * dy1;
   const g = (sx * dy2 - dx2 * sy) / den, h = (dx1 * sy - sx * dy1) / den;
+  /* three corners on one line (or on one point) map to nothing: said, instead of a page drawn solid black */
+  if (!Number.isFinite(g) || !Number.isFinite(h)) throw new Error(t('Three corners of a page are on one line: drag them back around the page.'));
   return [p1.x - p0.x + g * p1.x, p3.x - p0.x + h * p3.x, p0.x, p1.y - p0.y + g * p1.y, p3.y - p0.y + h * p3.y, p0.y, g, h, 1];
 }
 
@@ -182,7 +187,7 @@ export async function openScanner(given?: Blob[]) {
     const page = el2.closest<HTMLElement>('[data-page]')?.dataset.page;
     if (look) { shots[cur].look = look; draw(); }
     if (page) { cur = Number(page); draw(); }
-    if (a === 'close') close();
+    if (a === 'close' && await mayLeaveScan(shots.length)) close();
     if (a === 'turn') { shots[cur].turn = (shots[cur].turn + 1) % 4; draw(); toast(t('The page will be turned {deg}°.', { deg: shots[cur].turn * 90 })); }
     if (a === 'del') { shots.splice(cur, 1)[0].img.close(); if (!shots.length) return close(); cur = Math.min(cur, shots.length - 1); draw(); }
     if (a === 'more') {
@@ -282,6 +287,6 @@ export async function openScanner(given?: Blob[]) {
     }
   });
   addEventListener('resize', draw);
-  el.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); close(); } });
+  el.addEventListener('keydown', async e => { if (e.key === 'Escape') { e.preventDefault(); if (await mayLeaveScan(shots.length)) close(); } });
   requestAnimationFrame(draw);
 }

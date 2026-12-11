@@ -48,7 +48,13 @@ async function settled(id: string) {
   const { commitDrawings } = await import('../draw/commit'); await commitDrawings(id, 'editable', true);
 }
 const textCache = new Map<string, { rev: number; pages: string[] }>();
+/** Drops what is kept for files that are no longer open, so closed files' text does not stay in memory. */
+export function forgetClosed<T>(cache: Map<string, T>, open: Iterable<string>) {
+  const keep = new Set(open);
+  for (const id of [...cache.keys()]) if (!keep.has(id)) cache.delete(id);
+}
 async function pageTexts(id: string) {
+  forgetClosed(textCache, controller.list().map(d => d.id));
   await settled(id);
   const rev = controller.current(id), hit = textCache.get(id);
   if (hit && hit.rev === rev.id) return hit.pages;

@@ -36,7 +36,7 @@ register({ id: 'gate-text', label: 'Only text', takes: ['text'], mode: 'each', d
 let root = '', IN = '', OUT = '';
 beforeEach(async () => { root = mkdtempSync(join(tmpdir(), 'bricks-deep-')); IN = join(root, 'In'); OUT = join(root, 'Out'); await fs.mkdir(IN); await fs.mkdir(OUT); });
 afterEach(async () => { await fs.rm(root, { recursive: true, force: true }); });
-const ls = async (d: string) => (await fs.readdir(d).catch(() => [] as string[])).filter(n => n !== RUNS).sort();
+const ls = async (d: string) => (await fs.readdir(d).catch(() => [] as string[])).sort();
 /** Every file under a folder, by its name. */
 const tree = async (d: string): Promise<string[]> => (await fs.readdir(d, { withFileTypes: true, recursive: true })).filter(e => e.isFile()).map(e => e.name);
 const put = async (...n: string[]) => { for (const x of n) await fs.writeFile(join(IN, x), `file ${x}`); };

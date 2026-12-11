@@ -4,6 +4,7 @@
 // shown: user-plane payload, keys and authentication vectors ("present", never a value).
 import * as T from './mobile-tables';
 import { pfcpLine, SbiConn } from './core5g';
+import { ip6 } from './capread';
 
 export class MobileError extends Error {}
 
@@ -67,7 +68,7 @@ export function ranOk(b: Uint8Array, cut = false): boolean {
   return cut && o + ln > b.length && (b.length <= o || b[o] === 0);
 }
 
-export interface RanMsg { pdu: string; proc: number; name: string; ue?: [string, number][]; nas: Uint8Array[]; cause?: string; items: { id: number; what: string; kind: string; cause?: string }[]; stmsi?: string; cutIes?: number[] }
+export interface RanMsg { pdu: string; proc: number; name: string; ue?: [string, number][]; nas: Uint8Array[]; cause?: string; items: { id: number; what: string; kind: string; cause?: string }[]; stmsi?: string; cutIes?: number[]; unread?: number }
 
 function ranHeader(b: Uint8Array, tbl: Record<number, string>) {
   const pdu = b[0] >> 5, r = new Bits(b, 1), pc = r.octets(1)[0];
@@ -79,6 +80,8 @@ function ranHeader(b: Uint8Array, tbl: Record<number, string>) {
 function eachIe(body: Uint8Array, fn: (id: number, v: Uint8Array) => void, d: RanMsg) {
   if (body.length < 3) return;
   const n = (body[1] << 8) | body[2], q = new Bits(body, 3);
+  // past 64 IEs the rest are not read: counted, so the message is not shown as if that were all of it
+  if (n > 64) d.unread = n - 64;
   for (let k = 0; k < Math.min(n, 64); k++) {
     const id = be(q.octets(2));
     q.octets(1);
@@ -345,12 +348,16 @@ function emm(b: Uint8Array, depth: number): Nas {
     if (mt === 0x41 && b.length >= 4) {
       f['attach type'] = T.G4_ATTACH_TYPE[b[2] & 7] ?? `value ${b[2] & 7}`;
       const ln = b[3], id = identityEps(b.subarray(4, 4 + ln)); if (id) f.identity = id;
-      let i = 4 + ln; i += 1 + b[i];
+      // an identity or capability that runs past the end is a message cut short, not an empty inner message
+      let i = 4 + ln; if (i >= b.length) throw new MobileError('cut'); i += 1 + b[i];
+      if (i + 2 > b.length) throw new MobileError('cut');
       const ln2 = u16(b, i);
       if (depth < 2) d.inner!.push(nasEps(b.subarray(i + 2, i + 2 + ln2), depth + 1));
     } else if (mt === 0x42 && b.length >= 5) {
       f['attach result'] = ({ 1: 'EPS only', 2: 'Combined EPS/IMSI attach' } as Record<number, string>)[b[2] & 7] ?? `value ${b[2] & 7}`;
-      const i = 4 + b[4] + 1, ln2 = u16(b, i);
+      const i = 4 + b[4] + 1;
+      if (i + 2 > b.length) throw new MobileError('cut');
+      const ln2 = u16(b, i);
       if (depth < 2) d.inner!.push(nasEps(b.subarray(i + 2, i + 2 + ln2), depth + 1));
       const j = i + 2 + ln2;
       if (j + 2 <= b.length && b[j] === 0x50 && (b[j + 2] & 7) === 6) f.GUTI = 'assigned';
@@ -433,7 +440,10 @@ function gtpIes(b: Uint8Array, d: Gtp, depth: number) {
     else if (t === 73 && v.length) d.ebi.push(v[0] & 0x0f);
     else if (t === 87 && v.length >= 5 && depth === 0) {
       let s = `${T.G4_GTP_FTEID_IF[v[0] & 0x3f] ?? `interface type ${v[0] & 0x3f}`} TEID 0x${be(v.subarray(1, 5)).toString(16).padStart(8, '0')}`;
-      if (v[0] & 0x80 && v.length >= 9) s += ` ${v[5]}.${v[6]}.${v[7]}.${v[8]}`;
+      // the IPv4 address (flag 0x80) comes first, then the IPv6 one (flag 0x40); either may be there alone (TS 29.274)
+      let at = 5;
+      if (v[0] & 0x80 && v.length >= at + 4) { s += ` ${v[at]}.${v[at + 1]}.${v[at + 2]}.${v[at + 3]}`; at += 4; }
+      if (v[0] & 0x40 && v.length >= at + 16) s += ` ${ip6(v, at)}`;
       d.fteids.push(s);
     } else if (t === 93 && depth === 0) gtpIes(v, d, 1);
   }
@@ -487,7 +497,7 @@ export function signalLines(kind: 's1ap' | 'ngap' | 'gtpc' | 'diameter' | 'pfcp'
     if (kind === 's1ap' || kind === 'ngap') {
       const d = kind === 's1ap' ? s1apDecode(b) : ngapDecode(b);
       const bits = [`${kind === 's1ap' ? 'S1AP' : 'NGAP'} ${d.name} (${d.pdu})`, ...(d.ue ?? []).map(([k, v]) => `${k} ${v}`), d.cause ?? '', d.stmsi ? `S-TMSI ${d.stmsi}` : '',
-        ...d.items.map(it => `${it.what} ${it.id} ${it.kind}${it.cause ? ` (${it.cause})` : ''}`), d.cutIes?.length ? `IEs ${d.cutIes.join(', ')} cut short` : ''].filter(Boolean);
+        ...d.items.map(it => `${it.what} ${it.id} ${it.kind}${it.cause ? ` (${it.cause})` : ''}`), d.cutIes?.length ? `IEs ${d.cutIes.join(', ')} cut short` : '', d.unread ? `${d.unread} more IEs not read` : ''].filter(Boolean);
       return [bits.join(' · '), ...d.nas.map(n => nasLine(kind === 's1ap' ? nasEps(n) : nas5gs(n)))];
     }
     if (kind === 'gtpc') return gtpv2(b).map(gtpLine);

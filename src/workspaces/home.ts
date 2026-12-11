@@ -740,7 +740,7 @@ function popMenu(anchor: HTMLElement, html: string, onClick: (el: HTMLElement, c
   anchor.setAttribute('aria-expanded', 'true');
   const close = () => { m.remove(); anchor.setAttribute('aria-expanded', 'false'); removeEventListener('pointerdown', out, true); removeEventListener('keydown', esc_, true); };
   const out = (e: Event) => { if (!m.contains(e.target as Node) && !anchor.contains(e.target as Node)) close(); };
-  const esc_ = (e: KeyboardEvent) => { if (e.key === 'Escape') { close(); anchor.focus(); } };
+  const esc_ = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); close(); anchor.focus(); } };
   addEventListener('pointerdown', out, true); addEventListener('keydown', esc_, true);
   m.addEventListener('click', e => { const el = (e.target as HTMLElement).closest<HTMLElement>('button'); if (el) onClick(el, close); });
   m.querySelector<HTMLElement>('button[aria-checked="true"], button')?.focus({ preventScroll: true });

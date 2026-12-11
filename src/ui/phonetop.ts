@@ -54,8 +54,18 @@ export function goBackOut() {
 /* the phone layout (the same media query as the phone screens in mobile/shell.ts, kept here so this file stays light) */
 const PHONE = '(max-width: 720px), (max-height: 500px) and (pointer: coarse)';
 let outsideWired = false;
-/** The Save list shown or put away, and its button saying which. */
-export function showSave(list: HTMLElement, on: boolean) { list.hidden = !on; (list.parentElement ?? document).querySelector('[data-ph="save"]')?.setAttribute('aria-expanded', String(on)); }
+/** The Save list shown or put away, and its button saying which. Shown, the keyboard moves into it, as in a menu. */
+export function showSave(list: HTMLElement, on: boolean) {
+  list.hidden = !on; (list.parentElement ?? document).querySelector('[data-ph="save"]')?.setAttribute('aria-expanded', String(on));
+  if (on) list.querySelector<HTMLElement>('button:not(:disabled)')?.focus({ preventScroll: true });
+}
+/** The arrows, Home and End move between the Save list's choices. */
+export function saveListKeys(e: KeyboardEvent) {
+  const list = (e.target as Element | null)?.closest?.<HTMLElement>('.phsave'); if (!list) return;
+  const bs = [...list.querySelectorAll<HTMLElement>('button:not(:disabled)')], k = bs.indexOf(document.activeElement as HTMLElement);
+  const to = e.key === 'ArrowDown' ? (k + 1) % bs.length : e.key === 'ArrowUp' ? (k + bs.length - 1) % bs.length : e.key === 'Home' ? 0 : e.key === 'End' ? bs.length - 1 : -1;
+  if (to >= 0 && bs.length) { e.preventDefault(); bs[to].focus(); }
+}
 
 /** The Save list under the top bar and Draw's Style panel close as the other phone sheets do: a tap outside them, or
  *  Escape (which then closes only that, not a toast or the selection as well). Wired once, for every editor. */
@@ -69,6 +79,7 @@ export function closePopupsOnOutside() {
     document.querySelectorAll<HTMLElement>('.phsave:not([hidden])').forEach(s => { if (!at?.closest?.('.phsave, [data-ph="save"]')) showSave(s, false); });
     if (formatOpen() && !at?.closest?.('.drawpanel, [data-ph="format"], .mb-sheetwrap, .dialog-wrap, .menu')) closeFormat();
   }, true);
+  document.addEventListener('keydown', saveListKeys);
   document.addEventListener('keydown', e => {
     /* a sheet or dialog on top takes its own Escape first */
     /* also when the focus is not inside it (this listener runs first, while the key travels down to the sheet) */
