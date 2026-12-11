@@ -1,4 +1,5 @@
-import { PDFDocument, PDFName, PDFDict, PDFArray, PDFHexString, PDFString } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFDict, PDFArray, PDFHexString, PDFString, PDFStream, PDFNumber, PDFBool } from 'pdf-lib';
+import { collectGarbage } from '../../core/gc';
 import type { ToolContext } from '../types';
 import { requireDoc, baseName } from '../organize/_shared';
 import { OperationError } from '../../core/controller';
@@ -27,13 +28,55 @@ export function srgbIcc(): Uint8Array {
   return out;
 }
 
+/* PDF/A-2b (ISO 19005-2) bars checked here besides fonts and JavaScript; the lists are written out so more can be added */
+/** filters of ISO 32000 Table 6 that PDF/A allows (LZW is in the table but barred, 6.1.7.2) */
+const FILTERS = new Set(['ASCIIHexDecode', 'ASCII85Decode', 'FlateDecode', 'RunLengthDecode', 'CCITTFaxDecode', 'JBIG2Decode', 'DCTDecode', 'JPXDecode', 'Crypt', 'AHx', 'A85', 'Fl', 'RL', 'CCF', 'DCT']);
+/** annotation kinds PDF/A-2 bars (6.3.1) */
+const BARRED_ANNOTS = new Set(['/3D', '/Sound', '/Screen', '/Movie', '/RichMedia']);
+/** actions PDF/A-2 bars (6.5.1); Named actions are allowed only for turning pages */
+const BARRED_ACTIONS = new Set(['/Launch', '/Sound', '/Movie', '/ResetForm', '/ImportData', '/Hide', '/SetOCGState', '/Rendition', '/Trans', '/GoTo3DView', '/JavaScript', '/RichMediaExecute']);
+const PAGE_TURNS = new Set(['/NextPage', '/PrevPage', '/FirstPage', '/LastPage']);
+/** entries PDF/A-2 bars wherever they are, and where (6.1.10, 6.1.13, 6.2.5, 6.2.8, 6.2.9, 6.10, 6.11) */
+const BARRED_KEYS: [string, (d: PDFDict) => boolean][] = [
+  ['Requirements', d => d.get(PDFName.of('Type'))?.toString() === '/Catalog'], ['NeedsRendering', d => d.get(PDFName.of('Type'))?.toString() === '/Catalog'],
+  ['AlternatePresentations', () => true], ['PresSteps', d => d.get(PDFName.of('Type'))?.toString() === '/Page'],
+  ['Alternates', () => true], ['OPI', () => true], ['PS', d => d.get(PDFName.of('Subtype'))?.toString() === '/Form'], ['Ref', d => d.get(PDFName.of('Subtype'))?.toString() === '/Form'],
+  ['TR', d => d.get(PDFName.of('Type'))?.toString() === '/ExtGState'], ['HTP', d => d.get(PDFName.of('Type'))?.toString() === '/ExtGState'],
+];
+const BLENDS = new Set(['/Normal', '/Compatible', '/Multiply', '/Screen', '/Overlay', '/Darken', '/Lighten', '/ColorDodge', '/ColorBurn', '/HardLight', '/SoftLight', '/Difference', '/Exclusion', '/Hue', '/Saturation', '/Color', '/Luminosity']);
+const INTENTS = new Set(['/RelativeColorimetric', '/AbsoluteColorimetric', '/Perceptual', '/Saturation']);
+
+/** An action PDF/A does not allow (actions written inside another dictionary are not objects of their own, so links' and
+ *  fields' actions are looked at where they are) */
+const barred = (o: unknown) => {
+  if (!(o instanceof PDFDict)) return false;
+  const s = o.get(PDFName.of('S'))?.toString();
+  return !!s && (BARRED_ACTIONS.has(s) || (s === '/Named' && !PAGE_TURNS.has(o.get(PDFName.of('N'))?.toString() ?? '')));
+};
+
 /** Things that stop a file from being valid PDF/A. Returned as plain sentences. */
 export function pdfaProblems(doc: PDFDocument): string[] {
   const out: string[] = [], ctx = doc.context;
   if (ctx.trailerInfo.Encrypt) out.push(t('The file is encrypted. Remove the password first.'));
-  const fonts = new Set<string>();
-  for (const [, o] of ctx.enumerateIndirectObjects()) {
+  const fonts = new Set<string>(), filters = new Set<string>(), keys = new Set<string>();
+  let attached = false, actions = false, signed = false;
+  const names = (v: unknown) => (v instanceof PDFName ? [v] : v instanceof PDFArray ? v.asArray() : []).map(n => n.toString().slice(1));
+  for (const [, obj] of ctx.enumerateIndirectObjects()) {
+    if (obj instanceof PDFStream) {
+      for (const f of names(obj.dict.lookup(PDFName.of('Filter')))) if (!FILTERS.has(f)) filters.add(f);
+      if (obj.dict.get(PDFName.of('F'))) keys.add('F');
+      if (obj.dict.get(PDFName.of('Type'))?.toString() === '/EmbeddedFile') attached = true;
+    }
+    const o = obj instanceof PDFStream ? obj.dict : obj;
     if (!(o instanceof PDFDict)) continue;
+    for (const [k, where] of BARRED_KEYS) if (o.get(PDFName.of(k)) && where(o)) keys.add(k);
+    if (o.lookup(PDFName.of('Interpolate')) === PDFBool.True) keys.add('Interpolate');
+    const bm = o.get(PDFName.of('BM')), ri = o.get(PDFName.of('RI')) ?? (o.get(PDFName.of('Subtype'))?.toString() === '/Image' ? o.get(PDFName.of('Intent')) : undefined);
+    if (bm instanceof PDFName && !BLENDS.has(bm.toString())) keys.add(`BM ${bm.toString()}`);
+    if (ri instanceof PDFName && !INTENTS.has(ri.toString())) keys.add(`RI ${ri.toString()}`);
+    if (barred(o)) actions = true;
+    /* (a signature's value: its byte range covers the file as it was signed) */
+    if (o.get(PDFName.of('ByteRange')) && o.get(PDFName.of('Contents'))) signed = true;
     const type = o.get(PDFName.of('Type'))?.toString();
     if (type === '/Font' && o.get(PDFName.of('Subtype'))?.toString() !== '/Type0' && o.get(PDFName.of('Subtype'))?.toString() !== '/Type3') {
       const fd = o.lookup(PDFName.of('FontDescriptor'));
@@ -53,6 +96,48 @@ export function pdfaProblems(doc: PDFDocument): string[] {
     if (o.get(PDFName.of('S'))?.toString() === '/JavaScript' || o.get(PDFName.of('JS'))) out.push(t('The file contains JavaScript. Secure Export can remove it.'));
   }
   if (fonts.size) out.push(t('Fonts not embedded: {fonts}. Flatten drawings made with older versions, or print to PDF from the original app with fonts embedded.', { fonts: [...fonts].join(', ') }));
+  const form = doc.catalog.lookup(PDFName.of('AcroForm'));
+  if (form instanceof PDFDict && form.get(PDFName.of('XFA'))) out.push(t('The form has an XFA part, which PDF/A does not allow.'));
+  if (form instanceof PDFDict && form.lookup(PDFName.of('NeedAppearances')) === PDFBool.True) out.push(t('The form asks readers to draw its fields (NeedAppearances), which PDF/A does not allow.'));
+  if (doc.catalog.get(PDFName.of('AA')) || barred(doc.catalog.lookup(PDFName.of('OpenAction')))) actions = true;
+  // comments and fields: kinds that are barred, ones that do not print or are hidden, and ones with no fixed look of their own
+  let media = false, hidden = false, look = false;
+  const small: number[] = [];
+  const fieldType = (d: PDFDict) => { for (let n: unknown = d, k = 0; n instanceof PDFDict && k < 30; n = n.lookup(PDFName.of('Parent')), k++) { const ft = n.get(PDFName.of('FT')); if (ft) return ft.toString(); } return ''; };
+  doc.getPages().forEach((p, i) => {
+    const mb = p.getMediaBox();
+    if (Math.min(mb.width, mb.height) < 3 || Math.max(mb.width, mb.height) > 14400) small.push(i + 1);
+    if (p.node.get(PDFName.of('AA'))) actions = true;
+    const annots = p.node.lookup(PDFName.of('Annots'));
+    if (!(annots instanceof PDFArray)) return;
+    for (let k = 0; k < annots.size(); k++) {
+      const a = annots.lookup(k);
+      if (!(a instanceof PDFDict)) continue;
+      const sub = a.get(PDFName.of('Subtype'))?.toString() ?? '';
+      if (BARRED_ANNOTS.has(sub)) media = true;
+      if (sub === '/FileAttachment') attached = true;
+      if (sub === '/Widget' && (a.get(PDFName.of('A')) || a.get(PDFName.of('AA')))) actions = true;
+      if (barred(a.lookup(PDFName.of('A')))) actions = true;
+      if (sub === '/Popup') continue;
+      const f = (a.lookup(PDFName.of('F')) as PDFNumber | undefined)?.asNumber?.() ?? 0;
+      if (!(f & 4) || f & (1 | 2 | 32 | 256)) hidden = true;
+      if (sub === '/Link') continue;
+      const r = a.lookup(PDFName.of('Rect')), rn = r instanceof PDFArray ? r.asArray().map(v => (v instanceof PDFNumber ? v.asNumber() : 0)) : [0, 0, 0, 0];
+      if (rn.length < 4 || rn[0] === rn[2] || rn[1] === rn[3]) continue;
+      const ap = a.lookup(PDFName.of('AP')), n = ap instanceof PDFDict ? ap.lookup(PDFName.of('N')) : undefined;
+      const button = sub === '/Widget' && fieldType(a) === '/Btn';
+      if (!(ap instanceof PDFDict) || !n || ap.get(PDFName.of('R')) || ap.get(PDFName.of('D')) || (button ? n instanceof PDFStream : !(n instanceof PDFStream))) look = true;
+    }
+  });
+  if (media) out.push(t('The file has sound, video, 3D or other media, which PDF/A does not allow.'));
+  if (hidden) out.push(t('Some comments or fields are hidden or not set to print, which PDF/A does not allow.'));
+  if (look) out.push(t('Some comments or fields have no fixed appearance, or one PDF/A does not allow.'));
+  if (actions) out.push(t('The file has actions PDF/A does not allow (opening programs, playing media, resetting forms and the like).'));
+  if (filters.size) out.push(t('Some content is compressed in a way PDF/A does not allow ({filters}).', { filters: [...filters].join(', ') }));
+  if (keys.size) out.push(t('The file has entries PDF/A does not allow ({keys}).', { keys: [...keys].join(', ') }));
+  if (attached) out.push(t('The file has attachments: PDF/A-2 allows only attached files that are PDF/A themselves.'));
+  if (small.length) out.push(t('Pages {pages} are smaller than 3 or larger than 14,400 units, which PDF/A does not allow.', { pages: small.join(', ') }));
+  if (signed) out.push(t('The file is signed: the copy is saved anew, so its signatures no longer match it.'));
   return [...new Set(out)];
 }
 
@@ -88,5 +173,12 @@ export async function makePdfa(bytes: Uint8Array, fallbackTitle: string): Promis
   doc.setTitle(title); doc.setProducer('PDFBrick'); doc.setCreator('PDFBrick'); doc.setCreationDate(made); doc.setModificationDate(nowD);
   if (!ctxp.trailerInfo.ID) { const r = crypto.getRandomValues(new Uint8Array(16)); const h = PDFHexString.of([...r].map(b => b.toString(16).padStart(2, '0')).join('')); ctxp.trailerInfo.ID = ctxp.obj([h, h]); }
   const problems = pdfaProblems(doc);
+  // colour in CMYK needs a CMYK profile; the copy has only sRGB
+  try {
+    const { drawnOf } = await import('../../inspect/preflight'), cmyk = [...(await drawnOf(doc)).cmyk];
+    if (cmyk.length) problems.push(t('Pages {pages} use CMYK colour, but the copy has only an sRGB colour profile.', { pages: cmyk.slice(0, 8).join(', ') }));
+  } catch { /* content that cannot be read: the other checks stand */ }
+  // deleted pages and objects left over from earlier saves are not carried into the archive copy
+  collectGarbage(doc);
   return { out: await doc.save({ useObjectStreams: false }), problems };
 }
