@@ -107,8 +107,8 @@ const ipPlan = () => sheetFrom('IP plan', [
   [['IP address plan', { b: true }]], ['Site or network name'], [],
   (['Subnet', 'Prefix', 'VLAN', 'Gateway', 'Purpose', 'Addresses', 'Used', 'Free'] as string[]).map((h): Cell => [h, HEAD]),
   ...[['10.0.10.0', '24', '10', '10.0.10.1', 'Users', '', '40'], ['10.0.20.0', '24', '20', '10.0.20.1', 'Voice', '', '12'], ['10.0.30.0', '26', '30', '10.0.30.1', 'Management', '', '8'], ['10.0.99.0', '30', '', '10.0.99.1', 'Uplink', '', '2']]
-    .map((r, i): Cell[] => { const row = 5 + i; return [...r.slice(0, 5), `=IF(B${row}="","",2^(32-B${row})-2)`, r[6], `=IF(F${row}="","",F${row}-G${row})`]; }),
-  ...Array.from({ length: 6 }, (_, i): Cell[] => { const row = 9 + i; return ['', '', '', '', '', `=IF(B${row}="","",2^(32-B${row})-2)`, '', `=IF(F${row}="","",F${row}-G${row})`]; }),
+    .map((r, i): Cell[] => { const row = 5 + i; return [...r.slice(0, 5), `=IF(B${row}="","",IF(B${row}>=31,2^(32-B${row}),2^(32-B${row})-2))`, r[6], `=IF(F${row}="","",F${row}-G${row})`]; }),
+  ...Array.from({ length: 6 }, (_, i): Cell[] => { const row = 9 + i; return ['', '', '', '', '', `=IF(B${row}="","",IF(B${row}>=31,2^(32-B${row}),2^(32-B${row})-2))`, '', `=IF(F${row}="","",F${row}-G${row})`]; }),
   [], ['', '', '', '', ['Total', B], '=SUM(F5:F14)', '=SUM(G5:G14)', '=SUM(H5:H14)'],
 ], [110, 60, 60, 110, 150, 90, 70, 70]);
 
