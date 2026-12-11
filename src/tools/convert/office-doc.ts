@@ -2,17 +2,26 @@
 // it opens it: a template on a network share makes Windows send the person's sign-in (round 3, T27-3). So the
 // template's path is read from the file (the compound file's WordDocument and table streams, the FIB, then the
 // SttbfAssoc list) and a file whose template is on another computer or a website is refused. A file whose structure
-// cannot be read is refused too; other compound files (.xls, .ppt) are passed on as they were.
+// cannot be read is refused too.
+// A binary PowerPoint file (.ppt, .pps) cannot be cleaned either, and LibreOffice draws a picture linked from another
+// computer or a website, fetching it, where Microsoft Office is not installed (round 3, T27-2). So its records are read
+// (the PowerPoint Document stream, every record, with what its edits and persist directories point to checked to be one
+// of them) and a file with a picture, sound, video or object linked from elsewhere is refused; hyperlinks, which
+// nothing fetches when converting, are not. Other compound files (.xls) are passed on as they were.
 
 /** Why a compound file was refused: its template is elsewhere, or it could not be read. */
 export class DocRefused extends Error {
-  constructor(readonly why: 'remote' | 'unreadable') { super(why); }
+  constructor(readonly why: 'remote' | 'linked' | 'unreadable') { super(why); }
 }
 
 const FREE = 0xffffffff, END = 0xfffffffe;
 const bad = () => new DocRefused('unreadable');
 
-/** The streams of a compound file stored directly in its root, by name. */
+/** Streams a binary Office file is read from: Word's, and PowerPoint's (T27-2). */
+const WANTED = ['WordDocument', '0Table', '1Table', 'PowerPoint Document', 'Current User'];
+
+/** The streams of a compound file stored directly in its root, by name (as WANTED spells it: names in a compound
+ *  file are compared without case, so Word opens a stream called WORDDOCUMENT as its WordDocument). */
 function rootStreams(b: Uint8Array): Map<string, Uint8Array> {
   if (b.length < 512) throw bad();
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
@@ -82,17 +91,21 @@ function rootStreams(b: Uint8Array): Map<string, Uint8Array> {
     seen.add(i);
     const e = entry(i);
     todo.push(e.left, e.right);
-    if (e.type !== 2 || !['WordDocument', '0Table', '1Table'].includes(e.name)) continue;
-    out.set(e.name, e.size < cutoff ? chain(e.start, e.size, 64, miniNext, miniSector) : big(e.start, e.size));
+    const name = WANTED.find(w => w.toUpperCase() === e.name.toUpperCase());
+    if (e.type !== 2 || !name) continue;
+    /* (two streams of one name, told apart only by case: which one Office opens is not known) */
+    if (out.has(name)) throw bad();
+    out.set(name, e.size < cutoff ? chain(e.start, e.size, 64, miniNext, miniSector) : big(e.start, e.size));
   }
   return out;
 }
 
-/** Whether a template path is on another computer or a website: a network share (\\server\share, //server) or any
- *  address with a scheme (https:, file:, …); a drive letter (C:) is this PC. */
+/** Whether a template path is on another computer or a website: a network share (\\server\share, //server, an
+ *  NT path \??\UNC\…) or any address with a scheme (https:, file:, …); a drive letter (C:) is this PC. Spaces,
+ *  control characters and quotes before it are passed over. */
 export function elsewhere(path: string): boolean {
-  const p = path.replace(/^[\s\0]+/, '');
-  return /^[\\/]{2}/.test(p) || /^[a-z][a-z0-9+.-]+:/i.test(p);
+  const p = path.replace(/^[\s\0-\x1f"'\u201c\u201d]+/, '');
+  return /^[\\/]{2}/.test(p) || /^\\\?\?\\/.test(p) || /^[a-z][a-z0-9+.-]+:/i.test(p);
 }
 
 /** The template a binary Word file names (empty when none), or undefined when the file is not a Word file. Throws
@@ -144,9 +157,131 @@ function readTemplate(b: Uint8Array): string | undefined {
   return '';
 }
 
-/** Throws DocRefused when a compound file is a Word file whose template is elsewhere, or cannot be read. */
+/* ---------- PowerPoint 97 to 2003 (MS-PPT, with its drawings in MS-ODRAW) ---------- */
+
+const EX_OBJ_LIST = 0x0409, EX_HYPERLINK = 0x0fd7, EX_OLE_LINK = 0x0fce, CSTRING = 0x0fba;
+const USER_EDIT = 0x0ff5, PERSIST_DIR = 0x1772, BSE = 0xf007, FOPT = [0xf00b, 0xf121, 0xf122];
+const ENCRYPTED = 0xf3d1c4df;
+
+/** A record's or a complex drawing property's text (UTF-16, up to its end or a 0), control characters before it
+ *  passed over, when the rest is printable: a picture's file name, for one. */
+function propText(b: Uint8Array): string | undefined {
+  let text = '';
+  for (let k = 0; k + 1 < b.length; k += 2) {
+    const c = b[k] | (b[k + 1] << 8);
+    if (!c) break;
+    if (c < 0x20 && !text) continue;
+    if (c < 0x20 || c >= 0xfff0) return undefined;
+    text += String.fromCharCode(c);
+  }
+  return text;
+}
+
+/** Whether a complex drawing property is an array (points, colours, …): a count, room for that many, the size of one
+ *  element (2, 4, 8, or 0xFFF0 for 4) and that many elements; its data is numbers, not a name. */
+function isArray(b: Uint8Array): boolean {
+  if (b.length < 6) return false;
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  const n = v.getUint16(0, true), cb = v.getUint16(4, true), each = cb === 0xfff0 ? 4 : cb;
+  return [2, 4, 8].includes(each) && n <= v.getUint16(2, true) && (6 + n * each === b.length || n * each === b.length);
+}
+
+/** The complex parts of a property table (OfficeArtFOPT): each property with its data, in order. */
+function complexParts(d: Uint8Array, count: number): Uint8Array[] {
+  const v = new DataView(d.buffer, d.byteOffset, d.byteLength);
+  if (6 * count > d.length) throw bad();
+  const out: Uint8Array[] = [];
+  let o = 6 * count;
+  for (let k = 0; k < count; k++) {
+    const id = v.getUint16(6 * k, true), op = v.getUint32(6 * k + 2, true);
+    if (!(id & 0x8000) || id & 0x4000) continue;
+    let n = op;
+    /* an array's length may leave out its 6-byte header (written so by some programs, read so by Office) */
+    if (o + 6 <= d.length) {
+      const nElems = v.getUint16(o, true), nAlloc = v.getUint16(o + 2, true), cb = v.getUint16(o + 4, true);
+      const each = cb === 0xfff0 ? 4 : cb;
+      if ([2, 4, 8].includes(each) && nElems <= nAlloc && nElems * each === op && o + op + 6 <= d.length) n = op + 6;
+    }
+    if (o + n > d.length) throw bad();
+    out.push(d.subarray(o, o + n)); o += n;
+  }
+  /* (lengths that do not add up: the complex part is cut at every 0, so no name in it is missed) */
+  if (o !== d.length) {
+    const cut: Uint8Array[] = [];
+    let a = 6 * count;
+    for (let k = a; k + 1 < d.length; k += 2) if (!d[k] && !d[k + 1]) { if (k > a) cut.push(d.subarray(a, k)); a = k + 2; }
+    if (a < d.length) cut.push(d.subarray(a));
+    return cut;
+  }
+  return out;
+}
+
+/** Whether a PowerPoint Document stream links a picture, sound, video or object from elsewhere. Throws
+ *  DocRefused('unreadable') when its records cannot all be read. */
+function pptLinked(s: Uint8Array, current: Uint8Array | undefined): boolean {
+  const v = new DataView(s.buffer, s.byteOffset, s.byteLength);
+  /* an encrypted file (also one with PowerPoint's built-in password, which opens without asking) cannot be read here */
+  if (current && current.length >= 20 && new DataView(current.buffer, current.byteOffset).getUint32(12, true) === ENCRYPTED) throw bad();
+  const tops = new Map<number, number>();
+  let linked = false, records = 0;
+  const walk = (from: number, to: number, depth: number, inObjects: boolean, inHyperlink: boolean, top: boolean) => {
+    if (depth > 64) throw bad();
+    let o = from;
+    while (o < to) {
+      /* zeros to the end of the stream (padding) end it */
+      if (top && s.subarray(o, to).every(x => x === 0)) return;
+      if (o + 8 > to || ++records > 2_000_000) throw bad();
+      const verInst = v.getUint16(o, true), type = v.getUint16(o + 2, true), len = v.getUint32(o + 4, true);
+      if (len > to - o - 8) throw bad();
+      const body = s.subarray(o + 8, o + 8 + len);
+      if (top) tops.set(o, type);
+      if (type === EX_OLE_LINK) linked = true;
+      if ((verInst & 0xf) === 0xf) walk(o + 8, o + 8 + len, depth + 1, inObjects || type === EX_OBJ_LIST, inHyperlink || type === EX_HYPERLINK, false);
+      else if (type === CSTRING && inObjects && !inHyperlink) { const t = propText(body); if (t && elsewhere(t)) linked = true; }
+      else if (FOPT.includes(type)) { for (const part of complexParts(body, verInst >> 4)) { const t = isArray(part) ? undefined : propText(part); if (t && elsewhere(t)) linked = true; } }
+      else if (type === BSE && len >= 36) { const n = body[33]; if (36 + n > len) throw bad(); const t = propText(body.subarray(36, 36 + n)); if (t && elsewhere(t)) linked = true; }
+      o += 8 + len;
+    }
+  };
+  walk(0, s.length, 0, false, false, true);
+  /* everything PowerPoint and LibreOffice find through the edits' persist directories must be a record read above,
+     never something inside another record's data */
+  const at = (o: number, type: number) => { if (tops.get(o) !== type) throw bad(); return o; };
+  for (const [o, type] of tops) {
+    if (type !== PERSIST_DIR) continue;
+    const len = v.getUint32(o + 4, true);
+    for (let k = o + 8; k < o + 8 + len;) {
+      if (k + 4 > o + 8 + len) throw bad();
+      const n = v.getUint32(k, true) >>> 20; k += 4;
+      if (k + 4 * n > o + 8 + len) throw bad();
+      for (let j = 0; j < n; j++, k += 4) if (!tops.has(v.getUint32(k, true))) throw bad();
+    }
+  }
+  if (current && current.length >= 20) {
+    const seen = new Set<number>();
+    for (let e = new DataView(current.buffer, current.byteOffset).getUint32(16, true); ; ) {
+      if (seen.has(e) || seen.size > 10000) throw bad();
+      seen.add(at(e, USER_EDIT));
+      if (v.getUint32(e + 4, true) < 0x1c) throw bad();
+      at(v.getUint32(e + 20, true), PERSIST_DIR);
+      const last = v.getUint32(e + 16, true);
+      if (!last) break;
+      e = last;
+    }
+  }
+  return linked;
+}
+
+/** Throws DocRefused when a compound file is a Word file whose template is elsewhere, a PowerPoint file with a
+ *  picture, sound, video or object linked from elsewhere, or either of these and cannot be read. */
 export function checkBinaryDoc(b: Uint8Array): Uint8Array {
   const tpl = docTemplate(b);
   if (tpl && elsewhere(tpl)) throw new DocRefused('remote');
+  let linked: boolean;
+  try {
+    const streams = rootStreams(b), ppt = streams.get('PowerPoint Document');
+    linked = !!ppt && pptLinked(ppt, streams.get('Current User'));
+  } catch (e) { throw e instanceof DocRefused ? e : bad(); }
+  if (linked) throw new DocRefused('linked');
   return b;
 }
