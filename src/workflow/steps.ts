@@ -20,6 +20,17 @@ export interface StepCtx { renderer: Renderer; name: string; log(s: string): voi
  * its files where they are until it has been given.
  */
 export const sessionPasswords = new Map<string, string>();
+/** The Add password brick's box is always empty (the password is never shown): these say when one is already typed
+ *  for this workflow, and let it be forgotten. */
+export const pwFields = (flowId: string): Field[] => sessionPasswords.get(flowId)
+  ? [{ k: 'note', text: 'A password is typed for this workflow until PDFBrick closes: leave the box empty to keep it.' }, { k: 'check', id: '_forget', label: 'Forget that password', value: false }]
+  : [];
+/** A new password replaces the one typed before; Forget, with the box empty, drops it. */
+export function takePw(flowId: string, v: Record<string, unknown>) {
+  if (typeof v.pw === 'string' && v.pw) sessionPasswords.set(flowId, v.pw);
+  else if (v._forget) sessionPasswords.delete(flowId);
+}
+
 export interface StepDef {
   id: string; label: string; summary: (p: Params) => string;
   fields: (p: Params) => Field[]; defaults: Params;

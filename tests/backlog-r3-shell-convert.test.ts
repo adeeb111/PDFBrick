@@ -70,3 +70,10 @@ describe('Web Studio', () => {
     expect(at('title')).toBe('Order &lt;form&gt;');
   });
 });
+
+describe('known limits', () => {
+  it('T6-5: do not say pivot tables cannot be built (Sheets builds them)', async () => {
+    const { LIMITS } = await import('../src/onboard/limits');
+    expect(LIMITS.map(l => l.text).join(' ')).not.toMatch(/not built here/);
+  });
+});

@@ -2,8 +2,8 @@
 import { backCrumb } from '../app/nav';
 import { controller } from '../app/state';
 import { esc, toast, download } from '../app/dom';
-import { askForm, ask, type Field } from '../app/form';
-import { STEPS, sessionPasswords, plainWhy, type Workflow, type WorkStep } from './steps';
+import { askForm, ask } from '../app/form';
+import { STEPS, plainWhy, pwFields, takePw, type Workflow, type WorkStep } from './steps';
 import { loadFlows, save } from './store';
 import type { Again, Checked, Input, Screen } from './studio-run';
 import { t, tn, currentLang } from '../i18n/i18n';
@@ -285,17 +285,6 @@ export function openStudio() {
 type Parts = { U: typeof import('./bricks-ui'); B: typeof import('../bricks/studio-flow'); brick: typeof import('../bricks/registry')['brick'] };
 
 /** A brick's settings. True when they changed. */
-/** The Add password brick's box is always empty (the password is never shown): these say when one is already typed
- *  for this workflow, and let it be forgotten. */
-export const pwFields = (flowId: string): Field[] => sessionPasswords.get(flowId)
-  ? [{ k: 'note', text: 'A password is typed for this workflow until PDFBrick closes: leave the box empty to keep it.' }, { k: 'check', id: '_forget', label: 'Forget that password', value: false }]
-  : [];
-/** A new password replaces the one typed before; Forget, with the box empty, drops it. */
-export function takePw(flowId: string, v: Record<string, unknown>) {
-  if (typeof v.pw === 'string' && v.pw) sessionPasswords.set(flowId, v.pw);
-  else if (v._forget) sessionPasswords.delete(flowId);
-}
-
 /** The run log follows new lines only while it is scrolled to its end: someone reading higher up keeps their place. */
 export function fillLog(l: Element, text: string, follow = l.scrollHeight - l.scrollTop - l.clientHeight < 24, top = l.scrollTop) {
   l.textContent = text;
