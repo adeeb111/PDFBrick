@@ -155,8 +155,8 @@ fn approved(app: &tauri::AppHandle, provider: &str, u: &url::Url) -> bool {
     let entry = grant(provider, &address, saved.as_deref());
     if list.contains(&entry) || SESSION.lock().map(|s| s.contains(&entry)).unwrap_or(false) { return true; }
     use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
-    let key = if saved.is_some() { " The key you saved for it goes there too." } else { "" };
     let plain = if u.scheme() == "http" && !this_pc(u) { "\n\nThis address is not encrypted (http): others on the network could read what is sent. A key is never sent to it." } else { "" };
+    let key = if saved.is_some() && plain.is_empty() { " The key you saved for it goes there too." } else { "" };
     let yes = app.dialog()
         .message(format!("Let PDFBrick send text to {address} ({provider})?{key}{plain}\n\nSay yes only if this is the AI model you set up in Settings ▸ Intelligence."))
         .title("PDFBrick")
@@ -273,11 +273,20 @@ impl Drop for Lookup { fn drop(&mut self) { LOOKUPS.fetch_sub(1, std::sync::atom
 /// A key goes only over an encrypted connection, or to this PC itself.
 fn key_may_go(target: &url::Url) -> bool { target.scheme() == "https" || this_pc(target) }
 
+/// The key that goes with a request. A model the person typed in (local, custom) at an unencrypted address on the
+/// network gets the text without the key, as the approval said; a provider's own address is always https.
+fn key_for(provider: &str, target: &url::Url, key: Option<String>) -> Result<Option<String>, String> {
+    if key.is_none() || key_may_go(target) { return Ok(key); }
+    if typed(provider) { return Ok(None); }
+    Err("Not sent: a key is never sent over an unencrypted (http) connection. Use an https:// address, or remove the key.".to_string())
+}
+
 /// One request, with the key from the keychain; the reply's text. Without a body it is a GET.
 fn send(provider: &str, target: &url::Url, body: Option<&Value>) -> Result<String, String> {
-    let key = keyring::Entry::new(SERVICE, provider).and_then(|e| e.get_password()).ok();
-    if key.is_none() && !matches!(provider, "local" | "custom") { return Err("No key is saved for this provider. Add it in Settings ▸ Intelligence.".to_string()); }
-    if key.is_some() && !key_may_go(target) { return Err("Not sent: a key is never sent over an unencrypted (http) connection. Use an https:// address, or remove the key.".to_string()); }
+    let saved = keyring::Entry::new(SERVICE, provider).and_then(|e| e.get_password()).ok();
+    if saved.is_none() && !matches!(provider, "local" | "custom") { return Err("No key is saved for this provider. Add it in Settings ▸ Intelligence.".to_string()); }
+    let left_out = saved.is_some() && !key_may_go(target);
+    let key = key_for(provider, target, saved)?;
     let agent = ureq::AgentBuilder::new().resolver(find).timeout_connect(std::time::Duration::from_secs(10)).timeout(std::time::Duration::from_secs(180)).redirects(0).build();
     /* (the address as checked, parsed once: the host checked is the host reached) */
     let mut req = agent.request_url(if body.is_some() { "POST" } else { "GET" }, target);
@@ -296,7 +305,7 @@ fn send(provider: &str, target: &url::Url, body: Option<&Value>) -> Result<Strin
             let _ = std::io::Read::read_to_end(&mut std::io::Read::take(r.into_reader(), 4096), &mut b);
             let text = String::from_utf8_lossy(&b).into_owned();
             let short: String = text.chars().take(400).collect();
-            Err(match code { 401 | 403 => "The key was refused. Check it in Settings ▸ Intelligence.".to_string(), 429 => "The provider says too many requests, or the account is out of credit. Try again later.".to_string(), _ => format!("The model answered {code}: {short}") })
+            Err(match code { 401 | 403 if left_out => "The model wants its key, and a key is never sent over an unencrypted (http) connection. Use an https:// address.".to_string(), 401 | 403 => "The key was refused. Check it in Settings ▸ Intelligence.".to_string(), 429 => "The provider says too many requests, or the account is out of credit. Try again later.".to_string(), _ => format!("The model answered {code}: {short}") })
         }
         Err(e) => Err(if provider == "local" { format!("The local model did not answer ({e}). Is it running?") } else { format!("Could not reach the provider: {e}") }),
     }
@@ -361,6 +370,20 @@ pub fn ai_exe_path() -> String { std::env::current_exe().map(|p| p.to_string_los
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_saved_key_is_left_out_over_http_not_the_text() {
+        let lan = url::Url::parse("http://192.168.1.5:11434/v1/chat/completions").unwrap();
+        let k = || Some("sk-1".to_string());
+        /* a model typed in on the network: the text goes, the key does not (as the approval says) */
+        assert_eq!(key_for("local", &lan, k()), Ok(None));
+        assert_eq!(key_for("custom", &lan, k()), Ok(None));
+        /* over https, or to this PC, the key goes */
+        assert_eq!(key_for("custom", &url::Url::parse("https://192.168.1.5/v1").unwrap(), k()), Ok(k()));
+        assert_eq!(key_for("local", &url::Url::parse("http://127.0.0.1:11434/v1").unwrap(), k()), Ok(k()));
+        assert_eq!(key_for("local", &lan, None), Ok(None));
+        /* a provider's own key is never sent over http */
+        assert!(key_for("openai", &url::Url::parse("http://api.openai.com/v1").unwrap(), k()).is_err());
+    }
     #[test]
     fn only_where_allowed() {
         let ok = |p: &str, u: &str| base(p, u).is_some();
