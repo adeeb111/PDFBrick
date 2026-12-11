@@ -25,3 +25,21 @@ it('Check workbook copes with 200,000 hidden rows', () => {
   const out = inspectBook([s], (() => null) as never);
   expect(out.find(f => f.kind === 'hidden')?.at?.r).toBe(5);
 });
+
+/* H3-12: Save As keeps rows of their own height */
+import { writeXlsx, readXlsx } from '../src/office/sheet-io';
+it('a fresh workbook keeps custom row heights', () => {
+  const s = newSheet('S'); s.cells.set('0,0', 'a'); s.rowH = [[0, 30], [4, 12.5]];
+  const back = readXlsx(writeXlsx([s], 'x'))[0];
+  expect(back.rowH).toEqual([[0, 30], [4, 12.5]]);
+});
+
+/* H3-11: a protection taken off is saved back */
+import { mergeXlsx } from '../src/office/package';
+it('saving back keeps a protection taken off', () => {
+  const s = newSheet('S'); s.cells.set('0,0', 'a'); s.protect = { a: { sheet: '1' } } as never;
+  const original = writeXlsx([s], 'x');
+  const book = readXlsx(original); book[0].protect = { ...book[0].protect!, off: true };
+  const out = mergeXlsx(original, writeXlsx(book, 'x'), book);
+  expect(readXlsx(out)[0].protect?.off ?? !readXlsx(out)[0].protect).toBeTruthy();
+});

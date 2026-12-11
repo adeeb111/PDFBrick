@@ -54,3 +54,11 @@ it('the IP plan counts /31 and /32 as RFC 3021 does', () => {
     expect(c.value('S', 0, 5)).toBe(want);
   }
 });
+
+/* T88-5: a footnote mark inside inline code stays code */
+import { footnotes } from '../src/office/markdown';
+it('footnote marks in inline code are left alone', () => {
+  const out = footnotes('Run `x[^1]` to see it.[^1]\n\n[^1]: the note');
+  expect(out).toContain('`x[^1]`');
+  expect(out).toContain('it.<sup>1</sup>');
+});

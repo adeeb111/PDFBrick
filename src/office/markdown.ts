@@ -36,7 +36,8 @@ export function footnotes(md: string): string {
   fence = false;
   const body = keep.map(line => {
     if (/^\s{0,3}(```|~~~)/.test(line)) fence = !fence;
-    return fence ? line : line.replace(/\[\^([^\]\s]+)\]/g, (all, id: string) => { if (!defs.has(id)) return all; if (!order.includes(id)) order.push(id); return `<sup>${order.indexOf(id) + 1}</sup>`; });
+    /* (a mark inside `code` is code, shown as written) */
+    return fence ? line : line.replace(/(`+)[\s\S]*?\1|\[\^([^\]\s]+)\]/g, (all, tick: string | undefined, id: string) => { if (tick || !defs.has(id)) return all; if (!order.includes(id)) order.push(id); return `<sup>${order.indexOf(id) + 1}</sup>`; });
   }).join('\n');
   if (!order.length) return md;
   return `${body}\n\n---\n\n**Notes**\n\n${order.map((id, i) => `${i + 1}. ${defs.get(id)}`).join('\n')}\n`;
