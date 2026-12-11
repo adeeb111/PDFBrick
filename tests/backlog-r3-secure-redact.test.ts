@@ -60,3 +60,25 @@ describe('Redact: a picture stored with a PNG-style predictor is not blacked out
     } finally { g.OffscreenCanvas = was; }
   });
 });
+
+describe('Redact: the check counts a wide letter standing past the mark (H2-14)', () => {
+  it('a letter whose middle is outside the mark but half of it is under fails the check', async () => {
+    const { redact } = await import('../src/secure/redact');
+    const doc = await PDFDocument.create();
+    doc.addPage([300, 300]);
+    const bytes = await doc.save();
+    /* PDFium stands aside, but reads one wide glyph at x 108..138 beside a mark at x 100..120: its middle (123) is
+       outside the mark, 12 of its 30 (40%) under it */
+    const glyph = { origin: { x: 108, y: 100 }, size: { width: 30, height: 20 } };
+    const r = {
+      withDoc: async (b: Uint8Array, fn: (e: unknown, d: unknown) => Promise<unknown>) => fn({
+        getPageTextRuns: () => ({ toPromise: async () => ({ runs: [{ text: 'W', charIndex: 0, charCount: 1, rect: { origin: { x: 108, y: 100 }, size: { width: 30, height: 20 } } }] }) }),
+        getPageGlyphs: () => ({ toPromise: async () => [glyph] }),
+        redactTextInRects: () => ({ toPromise: async () => true }),
+        saveAsCopy: () => ({ toPromise: async () => b.slice().buffer }),
+      }, { pages: [{}] }),
+    } as unknown as Parameters<typeof redact>[0];
+    const res = await redact(r, bytes, new Map([[0, [{ x: 100, y: 95, w: 20, h: 30 }]]]), false);
+    expect(res.passed).toBe(false);
+  });
+});

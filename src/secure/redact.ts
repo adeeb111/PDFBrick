@@ -128,7 +128,10 @@ async function leftUnder(e: Engine, d: PdfDocumentObject, marks: Marks, only?: S
       const g = glyphs[k] as { origin: { x: number; y: number }; size: { width: number; height: number }; tightOrigin?: { x: number; y: number }; tightSize?: { width: number; height: number } } | undefined;
       if (!g) return false;
       const o = g.tightOrigin ?? g.origin, z = g.tightSize ?? g.size, cx = o.x + z.width / 2, cy = o.y + z.height / 2;
-      return boxes.some(b => cx >= b.x && cx <= b.x + b.w && cy >= b.y && cy <= b.y + b.h);
+      /* (its middle under a mark, or as much of it as the removal takes out: a wide letter, a long dash, standing
+         past the mark's edge) */
+      return boxes.some(b => (cx >= b.x && cx <= b.x + b.w && cy >= b.y && cy <= b.y + b.h)
+        || (z.width > 0.01 && Math.min(o.x + z.width, b.x + b.w) - Math.max(o.x, b.x) >= z.width * 0.4 && Math.min(o.y + z.height, b.y + b.h) - Math.max(o.y, b.y) >= Math.min(z.height * 0.25, b.h * 0.5)));
     };
     left.set(i, near.filter(run => { for (let k = run.charIndex; k < run.charIndex + run.charCount; k++) if (under(k)) return true; return false; }).map(run => run.text.trim()).filter(Boolean));
   }
