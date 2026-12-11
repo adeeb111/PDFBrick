@@ -22,7 +22,16 @@ function predicted(o: PDFRawStream): boolean {
  *  instead of filling the memory. (A chain of filters is unpacked as it is.) */
 export function decodeWhole(o: PDFRawStream, cap = 512 << 20): Uint8Array {
   const f = filtersOf(o);
-  if (f.length !== 1 || f[0] !== '/FlateDecode') return decodePDFRawStream(o).decode();
+  if (f.length !== 1 || f[0] !== '/FlateDecode') {
+    /* other filters and chains (LZW can grow four thousand times) are read a slice at a time and stopped past the cap;
+       then what was read is handed out whole */
+    const s = decodePDFRawStream(o);
+    let n = 0;
+    for (let b = s.getBytes(1 << 20); b.length; b = s.getBytes(1 << 20)) { n += b.length; if (n > cap) throw new Error(t('too large to unpack here')); }
+    if (!n) return new Uint8Array(0);
+    s.reset();
+    return s.getBytes(n) as Uint8Array;
+  }
   /* (Flate grows at most 1,032 times: a small stream needs no counting first) */
   if (o.contents.length * 1032 > cap && decodeCapped(o, cap, true).cut) throw new Error(t('too large to unpack here'));
   return decodePDFRawStream(o).decode();
@@ -41,7 +50,12 @@ export function decodeCapped(o: PDFRawStream, cap: number, asPacked = false): { 
     const parts: Uint8Array[] = []; let n = 0, cut = false;
     /* PDF's Flate has the zlib wrapper; a few makers leave it out */
     const Kind = raw.length > 1 && (raw[0] & 0x0F) === 8 && ((raw[0] << 8) | raw[1]) % 31 === 0 ? Unzlib : Inflate;
-    const inf = new Kind((chunk: Uint8Array) => { if (cut) return; const room = cap - n; parts.push(chunk.length > room ? chunk.subarray(0, room) : chunk); n += Math.min(chunk.length, room); if (n >= cap) cut = true; });
+    /* (cut only when something was left out: a stream that fills the cap exactly was read whole) */
+    const inf = new Kind((chunk: Uint8Array) => {
+      if (cut || !chunk.length) return;
+      const room = cap - n;
+      if (chunk.length > room) { cut = true; if (room > 0) parts.push(chunk.subarray(0, room)); n = cap; } else { parts.push(chunk); n += chunk.length; }
+    });
     /* fed in slices so a bomb stops early */
     for (let i = 0; i < raw.length && !cut; i += 16384) inf.push(raw.subarray(i, i + 16384), i + 16384 >= raw.length);
     const out = new Uint8Array(n); let at = 0; for (const p of parts) { out.set(p, at); at += p.length; }
