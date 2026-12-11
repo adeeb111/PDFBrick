@@ -267,7 +267,8 @@ export async function preflight(bytes: Uint8Array, profile: Profile): Promise<{ 
     const noBleed = pages.map((p, i) => (p.node.get(PDFName.of('TrimBox')) && !p.node.get(PDFName.of('BleedBox')) ? i + 1 : 0)).filter(Boolean);
     if (noBleed.length) add('bleed', 'info', noBleed.length === n ? [] : noBleed);
     /* sizes: a landscape page of the same paper is the same size; the pages unlike most are named */
-    const size = (i: number) => { const z = pages[i].getSize(); return [Math.round(z.width), Math.round(z.height)].sort((a, b) => a - b).join('x'); };
+    /* (the size a page shows and prints at is its crop box) */
+    const size = (i: number) => { const z = pages[i].getCropBox(); return [Math.round(z.width), Math.round(z.height)].sort((a, b) => a - b).join('x'); };
     const count = new Map<string, number>(); pages.forEach((_, i) => count.set(size(i), (count.get(size(i)) ?? 0) + 1));
     if (count.size > 1) { const main = [...count].sort((a, b) => b[1] - a[1])[0][0]; add('sizes', 'warn', pages.map((_, i) => (size(i) === main ? 0 : i + 1)).filter(Boolean), { n: count.size }); }
   }

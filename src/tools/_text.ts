@@ -19,8 +19,8 @@ export class Stamper {
   private fonts = new Map<string, EmbeddedFont>();
   constructor(private doc: PDFDocument) {}
 
-  /** Size of a page as displayed (rotation applied), in points. */
-  static size(page: PDFPage) { const { width, height } = page.getSize(); const r = page.getRotation().angle % 180 !== 0; return r ? { w: height, h: width } : { w: width, h: height }; }
+  /** Size of a page as displayed (its crop box, rotation applied), in points: the space draw() places stamps in. */
+  static size(page: PDFPage) { const { width, height } = page.getCropBox(); const r = page.getRotation().angle % 180 !== 0; return r ? { w: height, h: width } : { w: width, h: height }; }
 
   /** Characters drawn as empty boxes so far (no font here has them), for telling the person. */
   readonly missing = new Set<string>();

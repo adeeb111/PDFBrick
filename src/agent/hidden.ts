@@ -30,7 +30,9 @@ export async function hiddenPages(bytes: Uint8Array, pages: number[]): Promise<M
   for (const n of new Set(pages)) {
     const p = all[n - 1]; if (!p) continue;
     const s = scanPage(doc, p);
-    const ocr = s.images.some(im => im.w > p.getWidth() * 0.8);
+    /* (pictures are measured on the page as shown: its crop box, turned) */
+    const b = p.getCropBox(), shown = p.getRotation().angle % 180 ? b.height : b.width;
+    const ocr = s.images.some(im => im.w > shown * 0.8);
     if (s.invisibleText && !ocr) out.set(n, 'invisible');
     else if (s.whiteText) out.set(n, 'white');
   }
