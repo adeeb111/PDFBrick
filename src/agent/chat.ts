@@ -537,7 +537,7 @@ async function answerTo(text: string, src: Sources): Promise<Reply> {
     }
     const span = part ?? (named ? null : 'whole');
     if (!span) return { kind: 'none', text: 'I couldn\'t find that part of this file.' };
-    const lines = await summarize(h, span);
+    const lines = await summarize(h, span, 7, note);
     note(`Picked the ${lines.length} sentences that carry most of what the part is about (its words' weight across it), in their order.`);
     if (!lines.length) return { kind: 'none', text: 'There is no text to sum up there. If the pages are scans, make them searchable (OCR) first.' };
     const plain = lines.filter(l => !aimedAtAI(l.text));
