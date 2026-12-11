@@ -107,12 +107,38 @@ export function counts(s: string): { n: number; of: string }[] {
   return out;
 }
 
+/* what a question asks for, by its words (add a word to a list; plurals are read too). A question asking for an amount or
+   a date gets "not found" when the lines give none (chat.ts), so a word that also names a thing to do or read about
+   ("how do I claim an expense", "the refund policy") counts only when the question asks for its amount: "what is the
+   balance?", "what did Acme bill us?", "how much is the deposit for March?". A word with another everyday sense is not
+   here at all ("interest", "benefit", "margin", "what time") */
+const DATE_WORDS = ['when', 'what date', 'which date', 'deadline', 'until when', 'expire', 'expires', 'expired', 'expiry', 'anniversary', 'birthday', 'what year', 'which year', 'date of birth'];
+const MONEY_WORDS = ['how much', 'cost', 'price', 'amount', 'total', 'rent', 'fee', 'pay', 'paid', 'salary', 'charge'];
+/* (what was billed, spent or owed is an amount whatever follows: "what do we owe Acme") */
+const MONEY_DONE = ['bill', 'billed', 'spend', 'spent', 'owe', 'owed', 'owing', 'charged'];
+const MONEY_ASKED = ['balance', 'revenue', 'income', 'earnings', 'profit', 'expense', 'deposit', 'refund', 'tax', 'debt',
+  'loan', 'payment', 'repayment', 'wage', 'commission', 'bonus', 'pension', 'dividend', 'discount', 'surcharge', 'gratuity', 'fare', 'tuition', 'dues', 'penalty', 'fines', 'payout',
+  'reimbursement', 'stipend', 'allowance', 'deductible', 'copay', 'toll', 'levy', 'donation', 'savings', 'payable', 'receivable', 'arrears', 'tariff', 'royalty', 'installment', 'instalment',
+  'budget', 'valuation', 'chargeback', 'rebate', 'remittance', 'disbursement', 'expenditure', 'proceeds', 'turnover', 'honorarium', 'retainer', 'cashback', 'overpayment', 'underpayment',
+  'shortfall', 'deficit', 'surplus', 'payroll', 'subsidy', 'bursary', 'scholarship', 'annuity', 'severance', 'alimony', 'postage', 'excise', 'tithe', 'child support', 'down payment',
+  'compensation', 'winnings', 'takings', 'overcharge', 'undercharge', 'ransom', 'settlement'];
+const COUNT_WORDS = ['how many', 'number of', 'how long'];
+/* a word and its plural: "fee", "fees"; "penalty", "penalties"; "salary", "salaries" */
+const alts = (ws: string[]) => ws.map(w => (/[^aeiou]y$/.test(w) ? `${w.slice(0, -1)}(?:y|ies)` : `${w}(?:s|es)?`)).join('|');
+const wordsRe = (ws: string[]) => new RegExp(`\\b(?:${alts(ws)})\\b`, 'i');
+const ASKS_DATE = wordsRe(DATE_WORDS), ASKS_MONEY = wordsRe(MONEY_WORDS), ASKS_COUNT = wordsRe(COUNT_WORDS);
+/* "what is the balance (on the account)?", "what did Acme bill us", "which deposit…", with the amount word at the end or
+   before what it is of */
+const ASKS_AMOUNT = new RegExp(`^\\W*(?:what|what's|whats|which|how much)\\b.*\\b(?:${alts(MONEY_ASKED)})\\b(?=\\s*(?:[?.!]|$|\\b(?:us|me|them|him|her|you|for|of|on|in|to|from|at|by|with|due|owed|paid|this|last|next|per|each|so far|now|today|then)\\b))`, 'i');
+const ASKS_DONE = new RegExp(`^\\W*(?:what|what's|whats|how much)\\b.*\\b(?:${MONEY_DONE.join('|')})\\b`, 'i');
+/* "the due date", "the delivery date", "the date of the hearing" (not "up to date" or "year to date") */
+const A_DATE = /(?<!\b(?:to|of)\s)\bdates?\b/i;
 
 /** What a question asks for: a date, an amount, a count, or something else. */
 export function asksFor(q: string): 'date' | 'money' | 'count' | null {
-  if (/\b(when|what date|which date|deadline|until when|expire|expiry|end date|start date)\b/i.test(q)) return 'date';
-  if (/\b(how much|cost|price|amount|total|rent|fee|pay|paid|salary|charge)\b/i.test(q)) return 'money';
-  if (/\b(how many|number of|how long)\b/i.test(q)) return 'count';
+  if (ASKS_DATE.test(q) || A_DATE.test(q)) return 'date';
+  if (ASKS_MONEY.test(q) || ASKS_AMOUNT.test(q) || ASKS_DONE.test(q)) return 'money';
+  if (ASKS_COUNT.test(q)) return 'count';
   return null;
 }
 
