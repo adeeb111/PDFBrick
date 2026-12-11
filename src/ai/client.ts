@@ -36,7 +36,12 @@ export function onNetwork(address: string): boolean {
   try { u = new URL(address); } catch { return false; }
   /* (what ai.rs takes: no name, password, question mark or anchor) */
   if (!/^https?:$/.test(u.protocol) || u.username || u.password || /[?#\s\\]/.test(address)) return false;
-  return /^(localhost|127\..+|\[::1\]|\[f[cd][0-9a-f]{2}:.*\]|10\..+|192\.168\..+|172\.(1[6-9]|2\d|3[01])\..+)$/i.test(u.hostname) && (/^(localhost|\[)/i.test(u.hostname) || /^\d+(\.\d+){3}$/.test(u.hostname));
+  const h = u.hostname;
+  if (h.startsWith('[')) return /^\[(::1|f[cd][0-9a-f]{2}:.*)\]$/i.test(h);
+  if (/^\d+(\.\d+){3}$/.test(h)) return /^(127|10|192\.168|172\.(1[6-9]|2\d|3[01]))\./.test(h);
+  /* a name (localhost, ollama.local, mynas): the desktop app looks it up when it sends, and uses it only if every
+     address it has is on this PC or the network. Any name but localhost leaves this PC, so it is shown first (H1-19) */
+  return h.length > 0;
 }
 export function addressProblem(provider: Provider, url: string): string | null {
   if (provider === 'local' && url && !onNetwork(url)) return t('Use an address on this PC or your network, such as {example}.', { example: LOCAL_URL });
