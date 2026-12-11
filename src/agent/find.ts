@@ -24,8 +24,13 @@ export function terms(text: string): string[] {
   /* PDF/A, PDF/X and PDF/UA are names of their own, not "pdf" and a letter */
   for (const m of text.toLowerCase().replace(/\bpdf\s?\/\s?(a|x|ua|e|vt)\b/g, 'pdf$1').matchAll(/[\p{L}\p{N}][\p{L}\p{N}'’.-]*/gu)) {
     let w = m[0].replace(/['’.-]+$/, '').replace(/['’]s$/, '');
-    /* "Wi-Fi" is "wifi", "e-mail" is "email" (a number such as 2026-03-04 keeps its dashes) */
-    if (/^\p{L}[\p{L}-]*-\p{L}+$/u.test(w) && w.length <= 12) w = w.replace(/-/g, '');
+    /* "Wi-Fi" is "wifi", "e-mail" is "email"; "well-known" is "well known", so it meets the spaced form either way
+       (a number such as 2026-03-04 keeps its dashes) */
+    if (/^\p{L}[\p{L}-]*-\p{L}+$/u.test(w)) {
+      const bits = w.split('-').filter(Boolean);
+      if (bits.every(b => b.length >= 3)) { for (const b of bits) if (!QUIET.has(b) && b.length <= 40) out.push(stem(b)); continue; }
+      if (w.length <= 12) w = w.replace(/-/g, '');
+    }
     if (!w || QUIET.has(w) || w.length > 40) continue;
     out.push(/^\d/.test(w) ? w.replace(/[,]/g, '') : stem(w));
   }
@@ -34,9 +39,12 @@ export function terms(text: string): string[] {
 /** A word without its ending, so "invoices", "invoiced" and "invoicing" are found as one. */
 export function stem(w: string): string {
   if (w.length <= 4 || /\d/.test(w)) return w;
-  /* expire, expires, expired → expir: a final e goes too, so every form is one word */
-  const r = w.replace(/(?:ies)$/, 'y').replace(/(?:sses)$/, 'ss').replace(/(?:ing|ed)$/, '').replace(/([^s])s$/, '$1');
-  return r.length > 5 ? r.replace(/e$/, '') : r;
+  /* expire, expires, expired → expir: a final e goes too, so every form is one word (agree, agreed → agre; close,
+     closed → clos: the s left once "ed" goes is the word's own, not a plural) */
+  const r0 = w.replace(/(?:ies)$/, 'y').replace(/(?:sses)$/, 'ss');
+  const r1 = r0.replace(/(?:ing|ed)$/, '');
+  const r = r1 !== r0 ? r1 : r0.replace(/([^s])s$/, '$1');
+  return r.length >= 5 ? r.replace(/e$/, '') : r;
 }
 
 interface Chunk { d: Doc; where: string; page?: number; text: string; tf: Map<string, number>; len: number }
@@ -92,11 +100,11 @@ export function retrieve(docs: Doc[], question: string, k = 6, m?: Meaning | nul
   const qs = [...new Set(terms(question))], fixed: [string, string][] = [];
   /* a synonym is a word's beginning ("terminat" is terminate, terminates, termination): the words the files have */
   const vocab = [...df.keys()], lw = new Map<string, number>();
-  const each = qs.map(q => { const g = match(q, df); if (g.length && g[0] !== q) fixed.push([q, g[0]]); const syn = SAME[q] ?? SAME[g[0] ?? ''] ?? SAME[Object.keys(SAME).find(k => k.length >= 5 && q.length >= 5 && q.slice(0, 5) === k.slice(0, 5)) ?? ''] ?? [];
+  const each = qs.map(q => { const g = match(q, df); if (g.length && g[0] !== q) fixed.push([q, g[0]]); const syn = SAME[q] ?? SAME[g[0] ?? ''] ?? SAME[[...SAME_BEGINS].find(k => k.length >= 5 && q.length >= 5 && (q.startsWith(k) || k.startsWith(q))) ?? ''] ?? [];
     /* (and the words your own files use with it: learned, counting for less than the word you asked with) */
     const own = related(g[0] ?? q).filter(([w]) => df.has(w) && !g.includes(w));
     for (const [w, s] of own) lw.set(w, Math.min(lw.get(w) ?? 1, s));
-    return [...g, ...syn.flatMap(x => vocab.filter(w => w.startsWith(x)).slice(0, 6)), ...own.map(([w]) => w)]; });
+    return [...g, ...syn.flatMap(x => vocab.filter(w => fits(w, x)).slice(0, 6)), ...own.map(([w]) => w)]; });
   const groups = each.filter(g => g.length);
   const N = all.length || 1, avg = all.reduce((n, c) => n + c.len, 0) / N;
   const idf = (w: string) => Math.log(1 + (N - (df.get(w) ?? 0) + 0.5) / ((df.get(w) ?? 0) + 0.5));
@@ -201,12 +209,46 @@ export const enough = (ps: Passage[]) => ps.some(answers);
 /** How much of the question's weight the best passage must hold to be an answer: less, and it is "not found". */
 export const SURE = 0.55;
 
-/** Words that ask the same thing in other words ("when does it end" finds "terminates"). Stems, as terms() makes them. */
-const SAME: Record<string, string[]> = {
-  end: ['terminat', 'expir', 'until'], expire: ['terminat', 'end', 'until', 'expiry'], terminate: ['expir', 'end'], finish: ['end', 'complet'], over: ['end', 'terminat'], start: ['commenc', 'begin', 'effective'], pay: ['paid', 'payment', 'amount', 'total'], paid: ['pay', 'payment', 'amount', 'total'],
+/** Words that ask the same thing in other words ("when does it end" finds "terminates"). Each is made a stem, as terms()
+ *  makes them, and each word of a group finds the others; a word with more than one sense is left out ("over the budget"
+ *  is not "ended", and "rent" is not "lease"). Add a group to add a word. */
+const SAME_ONE_WAY: Record<string, string[]> = {
+  end: ['terminat', 'expir', 'until'], expire: ['terminat', 'end', 'until', 'expiry'], terminate: ['expir', 'end'], finish: ['end', 'complet'], start: ['commenc', 'begin', 'effective'], pay: ['paid', 'payment', 'amount', 'total'], paid: ['pay', 'payment', 'amount', 'total'],
   cost: ['price', 'amount', 'total', 'fee'], price: ['cost', 'amount', 'fee'], due: ['payable', 'deadline'], cancel: ['terminat'], salary: ['pay', 'wage', 'compensation'],
   vacation: ['leave', 'holiday', 'pto'], leave: ['vacation', 'holiday'], boss: ['manager', 'supervisor'], address: ['street', 'location'], phone: ['telephone', 'mobile', 'tel'],
 };
+/* each word finds the others, as whole words (stems): "bought" finds "purchased", not every word that begins "pur" (a
+   doubled letter before "ed" is a stem of its own: "deferred" is listed beside "defer") */
+const SAME_GROUPS: string[][] = [
+  ['buy', 'bought', 'purchase', 'acquire'], ['sell', 'sold', 'dispose'], ['borrow', 'loan'], ['lend', 'lent', 'loan'], ['sign', 'execute'], ['hire', 'hired', 'employ', 'recruit'],
+  ['send', 'sent', 'mail', 'dispatch', 'shipped'], ['deliver', 'arrive'], ['agree', 'consent', 'accept'], ['renew', 'extend', 'prolong'], ['dismiss', 'fired', 'sacked'],
+  ['resign', 'quit', 'retire'], ['move', 'moved', 'relocate'], ['live', 'lived', 'reside'], ['reach', 'arrive'], ['begin', 'began', 'begun', 'start', 'commence'], ['marry', 'married', 'wed', 'wedding'],
+  ['join', 'enrol', 'enroll', 'register'], ['complete', 'finish'], ['approve', 'accept', 'authorize', 'authorise'], ['reject', 'decline', 'refuse'], ['postpone', 'delay', 'defer', 'deferred', 'reschedule'],
+  ['amend', 'change', 'modify', 'revise'], ['update', 'revise'], ['founded', 'establish'], ['build', 'built', 'construct'], ['elect', 'appoint', 'nominate', 'select', 'chose', 'chosen'],
+  ['refund', 'repay', 'reimburse'], ['confirm', 'verify', 'verified'], ['announce', 'declare'], ['assess', 'evaluate', 'appraise'], ['measure', 'weigh'], ['calculate', 'compute'],
+  ['estimate', 'quote'], ['design', 'plan'], ['create', 'establish'], ['develop', 'built'], ['invent', 'discover'], ['invest', 'fund'], ['apply', 'applied', 'register'],
+  ['purchase', 'order'], ['promote', 'advance'], ['attend', 'participate'], ['visit', 'tour'], ['inspect', 'examine', 'test'], ['located', 'found'], ['lose', 'lost', 'misplace'],
+  ['win', 'won', 'earn', 'secured'], ['spend', 'spent'], ['rename', 'rebrand'], ['merge', 'combine'], ['donate', 'gift'], ['lodge', 'filed', 'submit', 'submitted'], ['shorten', 'curtail'],
+  ['increase', 'raise', 'raised'], ['decrease', 'lower', 'reduce'], ['settle', 'paid'], ['insure', 'cover'], ['license', 'permit', 'permitted'], ['certify', 'certified', 'accredit'],
+  ['graduate', 'complete'], ['born', 'birth'], ['split', 'divide'], ['valued', 'priced'], ['abandon', 'cancel', 'cancelled', 'canceled'], ['demote', 'downgrade'], ['survey', 'poll'], ['cancel', 'cancelled', 'canceled', 'terminate'],
+];
+/* a word with another everyday sense only finds, never is found ("file" is not "submitted", but "lodged" is "filed") */
+const SAME_TO: Record<string, string[]> = {
+  reserve: ['book', 'booked'], depart: ['left'], launch: ['open', 'opened'], publish: ['issue', 'issued'], award: ['grant', 'given', 'gave'], receive: ['got'], transfer: ['shift'], transferred: ['shift'],
+  bill: ['charge', 'invoice'], invoice: ['bill', 'charge'], close: ['shut'], closed: ['shut'], interviewed: ['questioned'], pass: ['cleared'], settled: ['cleared'], examine: ['test'],
+};
+const SAME: Record<string, string[]> = {};
+/* the keys of the first list are word beginnings too ("termination" asks what "terminate" does) */
+const SAME_BEGINS = new Set<string>();
+{
+  /* (a whole-word synonym ends in "$"; the others are word beginnings) */
+  const add = (k: string, v: string[], whole: boolean) => { const key = stem(k); SAME[key] = [...new Set([...(SAME[key] ?? []), ...v.map(x => stem(x)).filter(x => x !== key).map(x => whole ? `${x}$` : x)])]; return key; };
+  for (const [k, v] of Object.entries(SAME_ONE_WAY)) SAME_BEGINS.add(add(k, v, false));
+  for (const g of SAME_GROUPS) for (const w of g) add(w, g.filter(x => x !== w), true);
+  for (const [k, v] of Object.entries(SAME_TO)) add(k, v, true);
+}
+/** A word the files have is one a synonym asks for: the whole word, or one that begins with it. */
+const fits = (w: string, x: string) => (x.endsWith('$') ? w === x.slice(0, -1) : w.startsWith(x));
 
 /** The files a request is about ("all March invoices", "the Acme contracts"), by their names and words. */
 export function filesAbout(docs: Doc[], subject: string): Doc[] {
@@ -280,7 +322,7 @@ export function quoteAnswer(question: string, ps: Passage[], m?: Meaning | null)
   const asksWhen = /\b(when|date|deadline|until|expire|end)\b/i.test(question), asksLong = /\bhow (long|much time|many (days|weeks|months|years|hours|minutes))\b/i.test(question), asksMuch = !asksLong && /\b(how much|how many|total|amount|cost|price|rent|fees?|payments?|deposit|salary|wages?|pay|tax|balance|due|rate)\b/i.test(question);
   const lines = good.map(p => {
     const qv = m?.embed(question);
-    const best = sentencesOf(p.text).map(s => ({ s, near: qv && m ? alike(qv, m.embed(s)) : 0 })).map(({ s, near }) => ({ s, n: terms(s).filter(w => qs.has(w) || [...qs].some(q => SAME[q]?.some(x => w.startsWith(x)))).length + 3 * near + (near >= NEAR_LINE ? 4 : 0) + (asksLong && /\d\s*(minutes?|hours?|days?|weeks?|months?|years?)\b/i.test(s) ? 5 : 0) + (asksWhen && datesIn(s).length ? 3 : 0) + (asksMuch ? (!/how many/i.test(question) && /[$€£৳₹]\s?\d|\d[.,]\d{2}\b/.test(s) ? 4 : /\d/.test(s) ? 1 : 0) : 0) })).sort((a, b) => b.n - a.n)[0];
+    const best = sentencesOf(p.text).map(s => ({ s, near: qv && m ? alike(qv, m.embed(s)) : 0 })).map(({ s, near }) => ({ s, n: terms(s).filter(w => qs.has(w) || [...qs].some(q => SAME[q]?.some(x => fits(w, x)))).length + 3 * near + (near >= NEAR_LINE ? 4 : 0) + (asksLong && /\d\s*(minutes?|hours?|days?|weeks?|months?|years?)\b/i.test(s) ? 5 : 0) + (asksWhen && datesIn(s).length ? 3 : 0) + (asksMuch ? (!/how many/i.test(question) && /[$€£৳₹]\s?\d|\d[.,]\d{2}\b/.test(s) ? 4 : /\d/.test(s) ? 1 : 0) : 0) })).sort((a, b) => b.n - a.n)[0];
     /* a whole sentence, so a condition at its end is kept; only a very long one is cut, at a clause, and marked */
     const line = best?.s ?? p.text;
     if (line.length <= 600) return line;

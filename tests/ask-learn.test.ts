@@ -5,7 +5,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { learnVocab, useVocab, related, spelledFromFiles, vocab } from '../src/agent/vocab';
 import { features, rememberShown, learnFrom, rerank, ready, forgetRanker, learnedCount } from '../src/agent/ranker';
-import { retrieve } from '../src/agent/find';
+import { retrieve, terms } from '../src/agent/find';
 
 beforeEach(() => { localStorage.clear(); useVocab({ acronyms: {}, near: {}, files: 0, at: 0 }); forgetRanker(); });
 const doc = (n: string, text: string, modified?: number) => ({ path: n, name: n, modified, units: [{ where: 'Page 1', page: 1, text }] });
@@ -23,7 +23,7 @@ describe('word meanings learned from the files', () => {
   it('learns acronyms as the files spell them out, and words that come together', async () => {
     const v = await learnVocab(corpus);
     expect(v.acronyms.po).toBe('purchase order');
-    expect(related('tenancy').map(([w]) => w)).toContain('lease');
+    expect(related('tenancy').map(([w]) => w)).toContain(terms('lease')[0]);
     expect(related('tenancy')[0][1]).toBeLessThanOrEqual(0.5);
     expect(spelledFromFiles('what is the PO limit?')).toBe('what is the PO limit? purchase order');
     expect(vocab().files).toBe(corpus.length);
