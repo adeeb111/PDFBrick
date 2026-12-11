@@ -5,7 +5,7 @@ import { OperationError } from './controller';
 import { collectGarbage } from './gc';
 import { extractFrom, copyInfo, copyOpening, type SplitStep } from './ops';
 import { readyToPlace, embedShown, drawShown, placeLinks, placeFields, type Shown } from './place';
-import { readOutline, moveOutline, writeOutline, readLabels, writeLabels, fixLinks, carryAlong, carryFiles, carryLayers } from './carry';
+import { readOutline, moveOutline, writeOutline, readLabels, writeLabels, fixLinks, carryAlong, carryFiles, carryLayers, carryForm } from './carry';
 import { displayMatrix } from '../draw/pdf';
 import { t } from '../i18n/i18n';
 
@@ -263,12 +263,23 @@ export async function addBlank(bytes: Uint8Array, where: 'start' | 'end' | 'each
 export async function collate(fronts: Uint8Array, backs: Uint8Array, reverseBacks: boolean): Promise<Uint8Array> {
   const out = await PDFDocument.create();
   const [f, b] = await Promise.all([PDFDocument.load(fronts, { updateMetadata: false }), PDFDocument.load(backs, { updateMetadata: false })]);
-  const fp = await out.copyPages(f, f.getPageIndices()), bp = await out.copyPages(b, b.getPageIndices());
+  // each scan's layers are listed as its pages come, so each keeps its own hidden ones
+  const fp = await out.copyPages(f, f.getPageIndices());
+  carryLayers(f, out);
+  const bp = await out.copyPages(b, b.getPageIndices());
+  carryLayers(b, out);
   // a link to another page of the same scan opens that page here, not a stray copy of it
   fixLinks(f, out, f.getPageIndices(), fp, s => fp[s]?.ref);
   fixLinks(b, out, b.getPageIndices(), bp, s => bp[s]?.ref);
+  const bOrder = [...bp];
   if (reverseBacks) bp.reverse();
   for (let i = 0; i < Math.max(fp.length, bp.length); i++) { if (fp[i]) out.addPage(fp[i]); if (bp[i]) out.addPage(bp[i]); }
+  // both scans' form fields, attached files and bookmarks come along (bookmarks to where their pages went);
+  // page labels do not, as the two scans' numbering cannot both hold in the mixed file
+  const at = new Map(out.getPages().map((p, i) => [p.ref.toString(), i]));
+  const marks = [...moveOutline(readOutline(f), s => at.get(fp[s]?.ref.toString() ?? '')), ...moveOutline(readOutline(b), s => at.get(bOrder[s]?.ref.toString() ?? ''))];
+  for (const [src, copied] of [[f, fp], [b, bOrder]] as const) { carryForm(src, out, copied, src.getPageIndices()); carryFiles(src, out); }
+  if (marks.length) writeOutline(out, marks);
   collectGarbage(out);
   copyInfo(f, out);
   return out.save();
