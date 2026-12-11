@@ -37,8 +37,8 @@ export function flipName(n: string): string {
   if (/^\{.*\}$/.test(n)) return n.slice(1, -1);
   const w = n.split(' ');
   if (w.length === 1 || isOrg(n)) return n;
-  /* lowercase particles (van, de, von, da) stay with the family name */
-  let i = w.length - 1; while (i > 1 && /^(van|von|der|den|de|da|di|del|du|la|le|bin|al|el|ter|ten)$/i.test(w[i - 1]) && /^[a-z]/.test(w[i - 1])) i--;
+  /* particles (van, de, von, da; Van in Martin Van Buren) stay with the family name */
+  let i = w.length - 1; while (i > 1 && /^(van|von|der|den|de|da|di|del|du|la|le|bin|al|el|ter|ten)$/i.test(w[i - 1])) i--;
   return `${w.slice(i).join(' ')}, ${w.slice(0, i).join(' ')}`;
 }
 
