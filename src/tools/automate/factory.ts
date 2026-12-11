@@ -1,6 +1,7 @@
 // Document Factory: one document with {{placeholders}} plus a spreadsheet makes one PDF per row
 // (letters, invoices, certificates, labels). The placeholders are the spreadsheet's column names.
 import { PDFDocument } from 'pdf-lib';
+import { dropPageScripts } from '../../core/page-scripts';
 import type { ToolContext } from '../types';
 import { drawings } from '../../draw/store';
 import { saveDrawingsOp } from '../../draw/pdf';
@@ -129,7 +130,7 @@ export async function run(ctx: ToolContext) {
   if (!files.length) { ctx.toast(t('Every row was left out, so nothing was made.'), 'bad'); return; }
   if (v.out === 'one' || v.out === 'print') {
     const doc = await PDFDocument.create();
-    for (const f of files) { const src = await PDFDocument.load(f.bytes); (await doc.copyPages(src, src.getPageIndices())).forEach(p => doc.addPage(p)); }
+    for (const f of files) { const src = await PDFDocument.load(f.bytes), copied = await doc.copyPages(src, src.getPageIndices()); dropPageScripts(copied); copied.forEach(p => doc.addPage(p)); }
     if (v.out === 'print') {
       // opened as a tab first, so closing Print Studio without printing does not lose what was made
       const all = await doc.save(), stem = ctx.controller.get(id).name.replace(/\.pdf$/i, '');
