@@ -133,10 +133,11 @@ export async function fileOf(fid: string): Promise<StoredFile | null> {
 
 /* ---- what the screen shows, worked out from the records (no database here, so it can be tested) */
 export type FindingState = 'backed' | 'disagree' | 'needs';
-/** A finding is backed by a source, has sources that disagree (one says otherwise, until settled), or needs a source. */
+/** A finding is backed by a source, has sources that disagree (one says otherwise, until settled, even when none backs
+ *  it), or needs a source. */
 export function stateOf(f: Finding): FindingState {
   if (!f.ev.length) return 'needs';
-  if (!f.settled && f.ev.some(e => e.against) && f.ev.some(e => !e.against)) return 'disagree';
+  if (!f.settled && f.ev.some(e => e.against)) return 'disagree';
   return f.ev.some(e => !e.against) ? 'backed' : 'needs';
 }
 /** Short words for a source in chips and lists: Smith 2022 · 3GPP 2023 · "Untitled" when nothing else is known. */
