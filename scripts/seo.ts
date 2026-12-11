@@ -14,6 +14,8 @@ import { LEARN, SOURCE } from '../src/tools/learn.ts';
 import { HOW } from '../src/tools/how.ts';
 import { toolIcons } from '../src/ui/tool-icons.ts';
 import { contentDate } from './seo-dates.mjs';
+import { linkProblems } from './seo-links.mjs';
+import { countedFiles, countProblems } from './seo-counts.mjs';
 
 const SITE = 'https://pdfbrick.com/';
 const CHECK = process.argv.includes('--check');
@@ -387,9 +389,12 @@ ${all.map(u => `  <url><loc>${u.loc}</loc><lastmod>${u.lastmod}</lastmod></url>`
 const problems: string[] = [];
 if (!homeQa.length) problems.push('site/index.html: its questions were not found (the "Questions" heading), so search engines get none');
 /* how many tools there are, wherever it is written by hand */
-for (const p of ['geo/products/pdfbrick.json', 'HOW-TO-USE.md', 'site/index.html']) for (const m of readText(p).replace(/<!-- seo:jsonld:start[\s\S]*?seo:jsonld:end -->/, '').matchAll(/\b(\d{2,3}) (?:PDF )?tools\b/g)) if (Number(m[1]) !== TOOLS.length) problems.push(`${p}: says "${m[0]}", there are ${TOOLS.length}`);
+for (const p of countedFiles(existsSync('content/blog') ? readdirSync('content/blog') : [])) if (existsSync(p)) problems.push(...countProblems(p, readText(p), TOOLS.length));
 const toolIds = new Set(TOOLS.map(t => t.id)), opens = new Set([...readText('src/app/deeplink.ts').match(/OPENS = new Set\(\[([^\]]*)\]/)![1].matchAll(/'([^']+)'/g)].map(m => m[1]));
 const locs = all.map(u => u.loc);
+const linkTarget = (target: string) => files.has(target) || existsSync(target);
+/** Pages in site/ written by hand, not made here, whose links are checked all the same. */
+const HAND_MADE = ['site/get.html', 'site/privacy.html'];
 if (new Set(locs).size !== locs.length) problems.push('the sitemap lists a page twice (two tools with the same address?)');
 for (const [path, text] of files) {
   if (path.endsWith('.html')) {
@@ -397,20 +402,11 @@ for (const [path, text] of files) {
     if (!/<link rel="canonical" href="https:\/\/pdfbrick\.com\//.test(text)) problems.push(`${path}: no canonical address`);
     if (/noindex/i.test(text)) problems.push(`${path}: says noindex`);
     // every link inside the site goes to a page or file that exists (made now, or already in site/)
-    for (const m of text.replace(/<script\b(?![^>]*\bsrc=)[^>]*>[\s\S]*?<\/script>/gi, '').matchAll(/\s(?:href|src|poster)=(?:"([^"]*)"|'([^']*)')/g)) {
-      const u = (m[1] ?? m[2]).trim(); if (!u || u.startsWith('#') || u.startsWith('//') || /^[a-z][a-z0-9+.-]*:/i.test(u)) continue;
-      const at = new URL(u, SITE + path.slice('site/'.length)), to = at.pathname;
-      if (to === '/app/') {
-        /* into the app: a tool or a part it has */
-        const [, kind, id] = /^#(tool|open)=(.*)$/.exec(at.hash) ?? [];
-        if (kind && !(kind === 'tool' ? toolIds : opens).has(id)) problems.push(`${path}: ${u} is not in the app`);
-        continue;
-      }
-      const target = 'site' + to + (to.endsWith('/') ? 'index.html' : '');
-      if (!files.has(target) && !existsSync(target) && !existsSync(target + '.html')) problems.push(`${path}: link to ${u} goes nowhere`);
-    }
+    problems.push(...linkProblems(path, text, linkTarget, toolIds, opens, SITE));
   }
 }
+/* the hand-made pages are published too, so their links are checked the same way */
+for (const path of HAND_MADE) problems.push(...linkProblems(path, readText(path), linkTarget, toolIds, opens, SITE));
 if (!existsSync('site/robots.txt')) problems.push('site/robots.txt is missing');
 else if (!/User-agent:\s*\*\s+Allow:\s*\//i.test(readText('site/robots.txt'))) problems.push('robots.txt no longer lets every crawler in: the owner decides that');
 // a page the generator used to make but no longer does (a renamed tool) is removed, so no stale page stays findable

@@ -43,14 +43,15 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
         run: |
-          # The newest published release (not a pre-release: those are for testers) that has PDFBrick-Setup.exe: one whose build
-          # is still running has none yet, and pointing at it showed a 404. Only tags shaped v<version> (the links are
+          # The newest published release (not a pre-release: those are for testers) that has PDFBrick-Setup.exe and its
+          # .sha256 (get.html and index.html link both): one whose build is still running has none yet, and pointing at it
+          # showed a 404. Only tags shaped v<version> (the links are
           # built that way), and none newer than main's own version: a pre-release published from a dev branch before
           # its merge would otherwise be offered beside an older /app/ and changelog. Every page of releases is read.
           main_v=$(node -p "require('./package.json').version")
           tags=""
           for try in 1 2 3; do
-            if tags=$(gh api --paginate "repos/$REPO/releases?per_page=100" --jq '.[] | select(.draft or .prerelease | not) | select(any(.assets[]; .name == "PDFBrick-Setup.exe")) | .tag_name'); then break; fi
+            if tags=$(gh api --paginate "repos/$REPO/releases?per_page=100" --jq '.[] | select(.draft or .prerelease | not) | select(any(.assets[]; .name == "PDFBrick-Setup.exe") and any(.assets[]; .name == "PDFBrick-Setup.exe.sha256")) | .tag_name'); then break; fi
             tags=""; echo "Reading the releases failed (try $try)"; sleep 10
           done
           v=""

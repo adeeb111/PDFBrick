@@ -1,15 +1,44 @@
 // The privacy policy inside the app, so it can be read offline and from PDFBrick Web. The same words as
 // site/privacy.html: change both together.
-import { row } from '../ui/rows';
+import { lead } from '../ui/rows';
+import { esc } from '../app/dom';
 import { t } from '../i18n/i18n';
 
-const ROWS = (): [icon: string, title: string, text: string][] => [
-  ['shield', t('Your files never leave your device'), t('The Windows app and PDFBrick Web do all their work on your computer or phone. Nothing you open, edit or convert is uploaded, by any tool.')],
-  ['noperson', t('No account, no tracking'), t('No sign-in, no cookies, no analytics, no telemetry and no automatic update checks, in the app or on the website.')],
-  ['save', t('What PDFBrick keeps on your device'), t('Settings, recent files, your reading library, study cards and collected passages, the words of folders you choose to search, and a recovery copy of unsaved work (removed when you save or close). Each can be cleared in Settings › Privacy and data.')],
-  ['export', t('What leaves, only when you choose'), t('Report a problem opens a public GitHub issue that you read and submit yourself; error details are added only if you tick them. Donate opens PayPal. Source code opens GitHub. Those sites have their own privacy policies.')],
-  ['web', t('The website'), t('pdfbrick.com is plain files on GitHub Pages. GitHub, as the host, sees the address your browser connects from, as every web host does. PDFBrick itself receives nothing.')],
+/** Each row: its icon, its title and its paragraphs (the site's list of what is kept is one paragraph a line). */
+const ROWS = (): [icon: string, title: string, text: string[]][] => [
+  ['shield', t('Your files never leave your device'), [t('The Windows app and PDFBrick Web do all their work on your computer or phone. Nothing you open, edit or convert is uploaded, by any tool. Only text you choose to send with the Assistant leaves, as described below.')]],
+  ['noperson', t('No account, no tracking'), [
+    t('No sign-in, no cookies, no analytics, no telemetry.'),
+    t('The Windows app checks for updates only when you press Check for updates: it asks GitHub once for the newest version number, and sends nothing about you or your files. PDFBrick Web loads its newest files when you are online, like any web page.'),
+  ]],
+  ['save', t('What PDFBrick keeps on your device'), [
+    t('Settings and recent files'),
+    t('Reading library, study cards, collected passages'),
+    t('Research sources, findings and the PDFs you add to them'),
+    t('Words of folders you choose to search'),
+    t('A recovery copy of unsaved work, removed when you save or close'),
+    t('Settings › Privacy and data lists each one with a Clear button.'),
+  ]],
+  ['export', t('What leaves, only when you choose'), [
+    t('Report a problem opens a public GitHub issue that you read and submit yourself. Error details are added only if you tick them.'),
+    t('Donate opens PayPal. Source code opens GitHub. Those sites have their own privacy policies.'),
+    t('Find papers (Research) asks Crossref and OpenAlex, the open indexes of published research, only when you press Search or Fill in from DOI. It sends the words you typed or the DOI, nothing else: no file, no account, no name.'),
+    t('The Assistant (Windows app) works only with an AI service you set up yourself. It sends the text you ask about, after a window shows you exactly that text and you press Send. With a model on your own PC nothing leaves it, so you are not asked. Your key for the service is kept in Windows Credential Manager. What the service does with the text is covered by its own privacy policy.'),
+    t("You can also connect an AI app on your PC to PDFBrick's tools (pdfbrick mcp). That app then sees the results it asks for, and may send them to its own service."),
+    t('Word, PowerPoint and web page to PDF (Windows app) use the Microsoft Office or LibreOffice on your PC, when there is one. PDFBrick removes links to outside files before handing the file over and asks Office not to update links, but what those programs do is outside its control.'),
+  ]],
+  ['web', t('This website'), [
+    t('It is plain files hosted on GitHub Pages. GitHub, as the host, sees the address your browser connects from, as every web host does. PDFBrick itself receives nothing.'),
+    t('The Microsoft Store installer is served through Cloudflare, which keeps a short record of each download.'),
+  ]],
+  ['chat', t('Changes and questions'), [t('If this ever changes, this page changes first, with the date below. Ask anything through Report a problem on the home page, or remove a report you filed by asking there too.')]],
 ];
+
+/** The date the policy was last changed: the same as site/privacy.html's. */
+const updated = () => t('Updated 6 December 2026.');
+
+const rowOf = ([icon, title, text]: [string, string, string[]]) =>
+  `${lead(icon)}<span class="rt"><b>${esc(title)}</b>${text.map(p => `<span>${esc(p)}</span>`).join('')}</span>`;
 
 export function showPrivacy() {
   if (document.querySelector('.privacydlg')) return;
@@ -17,8 +46,8 @@ export function showPrivacy() {
   wrap.className = 'dialog-wrap';
   wrap.innerHTML = `<div class="dialog privacydlg" role="dialog" aria-modal="true" aria-label="${t('Privacy')}"><h2>${t('Privacy')}</h2>
     <p class="hint">${t('Your files stay on your device. PDFBrick has no account, no servers that receive your work, and no tracking.')}</p>
-    <ul class="prlist">${ROWS().map(([i, h, x]) => `<li>${row(i, h, x)}</li>`).join('')}</ul>
-    <p class="hint prdate">${t('Updated 1 December 2026. If this ever changes, this page changes first.')}</p>
+    <ul class="prlist">${ROWS().map(r => `<li>${rowOf(r)}</li>`).join('')}</ul>
+    <p class="hint prdate">${esc(updated())}</p>
     <div class="row"><span class="grow"></span><button class="primary press" data-x>${t('Close')}</button></div></div>`;
   document.body.append(wrap);
   const close = () => { wrap.remove(); removeEventListener('keydown', keys, true); };
