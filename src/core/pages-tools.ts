@@ -48,7 +48,7 @@ export async function signatureFields(bytes: Uint8Array): Promise<number> {
 /** locked: read-only fields that are written anyway (worked-out totals, which nobody types into). `unknown` lists the
  *  answers whose name is no field in this form (a misspelt name), so a caller can tell them from filled ones. */
 /** undrawn: fields whose answer could not be drawn here, saved for the viewer to draw from the value. */
-export async function fillForm(bytes: Uint8Array, values: Record<string, string>, locked: string[] = []): Promise<{ bytes: Uint8Array; changed: number; skipped: string[]; unknown: string[]; undrawn: string[]; plain: boolean }> {
+export async function fillForm(bytes: Uint8Array, values: Record<string, string>, locked: string[] = []): Promise<{ bytes: Uint8Array; changed: number; skipped: string[]; unknown: string[]; undrawn: string[]; plain: boolean; scripted: boolean }> {
   /* (pdf-lib takes an XFA part out as soon as the form is read: what kind it was is noted first) */
   const doc = await load(bytes), X = await import('../forms/xfa'), wasXfa = X.xfaKind(doc), form = doc.getForm();
   let changed = 0;
@@ -104,7 +104,9 @@ export async function fillForm(bytes: Uint8Array, values: Record<string, string>
   const plain = changed > 0 && wasXfa === 'static';
   // an old drawing taken off must not stay in the file unseen, with the old answer in it
   if (undrawn.length) collectGarbage(doc);
-  return { bytes: await doc.save({ updateFieldAppearances: false }), changed, skipped, unknown, undrawn, plain };
+  /* a field the form works out with its own script (/AA /C): not run here, so its total is not updated */
+  const scripted = form.getFields().some(f => [f.acroField.dict, ...f.acroField.getWidgets().map(w => w.dict)].some(d => { try { return !!d.lookupMaybe(PDFName.of('AA'), PDFDict)?.get(PDFName.of('C')); } catch { return false; } }));
+  return { bytes: await doc.save({ updateFieldAppearances: false }), changed, skipped, unknown, undrawn, plain, scripted };
 }
 
 /** Scripts whose letters change shape with their neighbours: pdf-lib draws letters one by one, so these are not
