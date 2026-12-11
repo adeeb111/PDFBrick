@@ -10,7 +10,7 @@ const unent = (s: string) => s.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);
   const l = e.toLowerCase();
   if (l === 'amp') return '&'; if (l === 'lt') return '<'; if (l === 'gt') return '>'; if (l === 'quot') return '"'; if (l === 'apos') return "'";
   const n = l.startsWith('#x') ? parseInt(l.slice(2), 16) : parseInt(l.slice(1), 10);
-  return n > 0 && n < 0x110000 ? String.fromCodePoint(n) : '';
+  return n > 0 && n < 0x110000 && (n < 0xd800 || n > 0xdfff) ? String.fromCodePoint(n) : '';
 });
 const local = (n: string) => n.slice(n.indexOf(':') + 1);
 /** The > that closes a tag, skipping any inside quoted attribute values (text="a > b" is valid XML). */
