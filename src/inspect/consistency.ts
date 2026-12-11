@@ -39,6 +39,8 @@ function tableTotals(rows: string[][], page: number, out: Finding[]): number {
   let since = list(), totals = list();
   const every = list();
   const digits: number[] = Array(cols).fill(0), scale: number[] = Array(cols).fill(1);
+  /* (and the same since the last total: a section is judged by its own rows' rounding, not an earlier section's) */
+  let secDigits: number[] = Array(cols).fill(0), secScale: number[] = Array(cols).fill(1);
   const skip = new Set<number>();
   let start = 0;
   /* a header row: years (2024, 2025) are column names, not amounts; a column headed Balance or Rate is not added up */
@@ -73,25 +75,25 @@ function tableTotals(rows: string[][], page: number, out: Finding[]): number {
       const n = cell ? readNumber(cell) : null;
       if (!n || /%/.test(cell)) continue;
       const v = n.value;
-      if (!isTotal) { since[c].push(v); every[c].push(v); digits[c] = Math.max(digits[c], n.decimals); scale[c] = Math.max(scale[c], n.scale); continue; }
+      if (!isTotal) { since[c].push(v); every[c].push(v); digits[c] = Math.max(digits[c], n.decimals); scale[c] = Math.max(scale[c], n.scale); secDigits[c] = Math.max(secDigits[c], n.decimals); secScale[c] = Math.max(secScale[c], n.scale); continue; }
       const choices = (isSub ? [since[c]] : isGrand ? [every[c], totals[c]] : [since[c], every[c], totals[c]]).filter(x => x.length >= 2);
       /* a total of one row says nothing */
       if (!choices.length) { totals[c].push(v); continue; }
       /* within the total's own rounding (half its last digit, in the unit it is written in: 2.5M is 2.45M to 2.55M):
          the same number. Off by no more than the rows' rounding could add: maybe rounding, maybe a mistake. More: wrong. */
-      const d = Math.max(digits[c], n.decimals), own = 0.5 * 10 ** -n.decimals * n.scale, half = 0.5 * 10 ** -digits[c] * scale[c];
       const offs = choices.map(x => ({ x, off: Math.abs(x.reduce((a, b) => a + b, 0) - v) }));
-      const best = offs.reduce((a, b) => (b.off < a.off ? b : a));
+      const best = offs.reduce((a, b) => (b.off < a.off ? b : a)), sec = best.x === since[c], dg = sec ? secDigits[c] : digits[c], sc = sec ? secScale[c] : scale[c];
+      const d = Math.max(dg, n.decimals), own = 0.5 * 10 ** -n.decimals * n.scale, half = 0.5 * 10 ** -dg * sc;
       if (best.off < own + 1e-9 * own) ok++;
       else {
         const sum = best.x.reduce((a, b) => a + b, 0) / n.scale;
         /* whole numbers have nothing to round: any difference is wrong; otherwise the rows' rounding, for a few rows */
-        const whole = digits[c] === 0 && n.decimals === 0 && scale[c] === 1 && n.scale === 1;
+        const whole = dg === 0 && n.decimals === 0 && sc === 1 && n.scale === 1;
         out.push({ id: 'total', level: !whole && best.off <= own + half * Math.min(best.x.length, 6) + 1e-9 ? 'look' : 'bad', page: rowPages.get(rows)?.[r] ?? page, label: label.slice(0, 40), sum: written(sum, d, n.comma) + (n.scale > 1 ? unitName(cell) : ''), said: cell.slice(0, 30) });
       }
       totals[c].push(v);
     }
-    if (isTotal) { since = list(); if (isGrand) totals = list(); }
+    if (isTotal) { since = list(); secDigits = Array(cols).fill(0); secScale = Array(cols).fill(1); if (isGrand) totals = list(); }
   }
   return ok;
 }

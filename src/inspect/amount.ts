@@ -4,7 +4,7 @@
 /* the whole value a number: a sign, a currency sign or code before it ("$", "US$", "CAD "), a unit after it (%, k, M,
    bn, a currency sign or code), nothing else. Each separator must be followed by digits, so the pattern never
    backtracks over long runs of spaces; and a value longer than a cell's worth of text is not read at all. */
-const NUMBER = /^([-−+])?(?:(?:([A-Z]{0,2}\p{Sc})|([A-Z]{3}))\s?)?([-−+])?(\d+(?:[.,\u00a0\u202f '\u2019]\d+)*)\s?(%|k|K|m|M|mn|bn|Bn|BN|b|B|\p{Sc}|[A-Z]{3})?$/u;
+const NUMBER = /^([-−+])?(?:(?:([A-Z]{0,2}\p{Sc})|([A-Z]{3}))\s?)?([-−+])?(\d+(?:[.,\u00a0\u202f '\u2019]\d+)*)\s?(%|k|K|m|M|mn|bn|Bn|BN|b|B|\p{Sc}|[A-Z]{3})?([-−])?$/u;
 
 /** A number read: its value, the digits after its decimal separator, the unit it was scaled by (k, M, bn: 1 when
  *  none), whether it writes decimals with a comma (1.234,5), and its currency or % as written ('' when none). */
@@ -41,8 +41,9 @@ export function readNumber(raw: string): Read | null {
   let neg = false;
   const paren = /^\((.*)\)$/.exec(s); if (paren) { neg = true; s = paren[1].trim(); if (/^[-−]/.test(s)) s = s.slice(1); }
   const m = NUMBER.exec(s); if (!m) return null;
-  if (m[1] && m[4]) return null;
-  if (m[1] === '-' || m[1] === '−' || m[4] === '-' || m[4] === '−') neg = !neg;
+  /* ("1,234-": accounts write a negative with the minus after it too; one sign only) */
+  if ((m[1] && m[4]) || (m[7] && (m[1] || m[4] || paren))) return null;
+  if (m[1] === '-' || m[1] === '−' || m[4] === '-' || m[4] === '−' || m[7]) neg = !neg;
   /* a currency before and another after ("$5 €") is not one amount */
   if ((m[2] || m[3]) && m[6] && /^(\p{Sc}|[A-Z]{3})$/u.test(m[6])) return null;
   const body = m[5].replace(/[\u00a0\u202f '\u2019]/g, '');
@@ -64,12 +65,13 @@ export function readNumber(raw: string): Read | null {
   } else if (dots + commas === 1) {
     const sep = dots ? '.' : ',';
     [int, frac] = body.split(sep);
-    comma = sep === ',' && frac.length !== 3;
-    if (frac.length === 3 && int !== '0') {
+    /* (grouped with spaces, "1 234,567": the comma or dot is the decimal one) */
+    if (frac.length === 3 && int !== '0' && !/[\u00a0\u202f '\u2019]/.test(m[5])) {
       /* "1,234" is a thousand and more (the usual way); "1.234" could be either, so it is not read */
       if (sep === '.' || int.length > 3) return null;
       int += frac; frac = '';
     }
+    comma = sep === ',' && frac !== '';
   } else int = body;
   /* spaces and apostrophes group thousands too ("1 234 567", "CHF 1'234.50") */
   if (/[\u00a0\u202f '\u2019]/.test(m[5]) && !grouped(m[5].split(/[.,]/)[0].replace(/[\u00a0\u202f'\u2019]/g, ' '), ' ')) return null;
