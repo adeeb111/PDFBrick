@@ -1,6 +1,8 @@
 // Round-3 backlog: Your files' facts (sort.ts) and the amounts they share with the Vault (money.ts).
 import { describe, it, expect } from 'vitest';
 import { factsOf, readDate, readAmount, classify } from '../src/library/sort';
+/* ("1.234" is read by this PC's decimal mark, T57-5: set to a comma here) */
+import { setDecimalMark } from '../src/library/number-style';
 
 const f = (name: string, text = '') => ({ path: `C:/d/${name}`, name, text });
 
@@ -30,7 +32,7 @@ describe('amounts written many ways (T46-2, T51-3, T56-1)', () => {
     expect(factsOf('Total: $999.99').amount).toBe(999.99);
   });
   it('Indian grouping', () => { expect(readAmount('1,23,456.78')).toBe(123456.78); expect(factsOf('Total: ₹1,23,456.78').amount).toBe(123456.78); });
-  it('still refuses what is not a number', () => { expect(readAmount('1,2,3')).toBeUndefined(); expect(readAmount('1.234')).toBe(1234); });
+  it('still refuses what is not a number', () => { expect(readAmount('1,2,3')).toBeUndefined(); setDecimalMark(','); expect(readAmount('1.234')).toBe(1234); setDecimalMark(); });
 });
 
 describe('the total and its currency (T59-9, T60-3, T60-10, T65-11, T75-1)', () => {
