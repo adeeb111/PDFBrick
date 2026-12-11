@@ -9855,5 +9855,9 @@
     "one": "{n} elemento más no cupo. Selecciona parte del documento y vuelve a dibujar para verlo.",
     "many": "{n} elementos más no cupieron. Selecciona parte del documento y vuelve a dibujar para verlos.",
     "other": "{n} elementos más no cupieron. Selecciona parte del documento y vuelve a dibujar para verlos."
-  }
+  },
+  "it has a picture or object linked from another computer or a website, which would be fetched, so it was not converted": "tiene una imagen u objeto vinculado desde otro equipo o un sitio web, que se descargaría, así que no se convirtió",
+  "Spot colours with the same name are set up differently, which PDF/A does not allow.": "Hay colores planos con el mismo nombre definidos de forma distinta, algo que PDF/A no permite.",
+  "Some fonts are written in a way PDF/A does not allow ({fonts}): an entry is missing or of the wrong kind.": "Algunas fuentes están escritas de una forma que PDF/A no permite ({fonts}): falta una entrada o no es del tipo correcto.",
+  "A font's character map (CMap) is not a standard one and not embedded, or builds on one that is not standard. PDF/A does not allow this.": "Un mapa de caracteres de fuente (CMap) no es estándar y no está incrustado, o se basa en uno que no es estándar. PDF/A no lo permite."
 }

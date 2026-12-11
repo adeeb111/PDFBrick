@@ -11577,5 +11577,9 @@
     "few": "لم تتسع {n} عناصر. حدد جزءًا من المستند وارسم مرة أخرى لرؤيتها.",
     "many": "لم يتسع {n} عنصرًا. حدد جزءًا من المستند وارسم مرة أخرى لرؤيتها.",
     "other": "لم يتسع {n} عنصر. حدد جزءًا من المستند وارسم مرة أخرى لرؤيتها."
-  }
+  },
+  "it has a picture or object linked from another computer or a website, which would be fetched, so it was not converted": "يحتوي على صورة أو عنصر مرتبط من جهاز آخر أو موقع ويب، وسيتم جلبه، لذا لم يُحوَّل",
+  "Spot colours with the same name are set up differently, which PDF/A does not allow.": "توجد ألوان موضعية بالاسم نفسه معرّفة بشكل مختلف، وهذا لا يسمح به PDF/A.",
+  "Some fonts are written in a way PDF/A does not allow ({fonts}): an entry is missing or of the wrong kind.": "بعض الخطوط مكتوبة بطريقة لا يسمح بها PDF/A ‏({fonts}): هناك إدخال مفقود أو من نوع خاطئ.",
+  "A font's character map (CMap) is not a standard one and not embedded, or builds on one that is not standard. PDF/A does not allow this.": "خريطة أحرف الخط (CMap) ليست قياسية وغير مضمّنة، أو مبنية على خريطة غير قياسية. لا يسمح PDF/A بذلك."
 }

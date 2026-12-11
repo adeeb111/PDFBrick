@@ -9855,5 +9855,9 @@
     "one": "{n} élément de plus n'a pas tenu. Sélectionnez une partie du document et redessinez pour le voir.",
     "many": "{n} éléments de plus n'ont pas tenu. Sélectionnez une partie du document et redessinez pour les voir.",
     "other": "{n} éléments de plus n'ont pas tenu. Sélectionnez une partie du document et redessinez pour les voir."
-  }
+  },
+  "it has a picture or object linked from another computer or a website, which would be fetched, so it was not converted": "il contient une image ou un objet lié depuis un autre ordinateur ou un site web, qui serait téléchargé : il n'a donc pas été converti",
+  "Spot colours with the same name are set up differently, which PDF/A does not allow.": "Des couleurs d'accompagnement de même nom sont définies différemment, ce que PDF/A n'autorise pas.",
+  "Some fonts are written in a way PDF/A does not allow ({fonts}): an entry is missing or of the wrong kind.": "Certaines polices sont écrites d'une manière que PDF/A n'autorise pas ({fonts}) : une entrée manque ou n'est pas du bon type.",
+  "A font's character map (CMap) is not a standard one and not embedded, or builds on one that is not standard. PDF/A does not allow this.": "Une table de caractères de police (CMap) n'est pas standard et n'est pas incorporée, ou s'appuie sur une table non standard. PDF/A ne l'autorise pas."
 }
