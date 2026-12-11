@@ -261,6 +261,23 @@ export function ownWithin(doc: PDFDocument, page: PDFPage, within: string[], own
   return xo;
 }
 
+/** Makes page `i` a picture of itself (`jpg`, the page as shown). The page keeps its own object, emptied and filled
+ *  again, so what points at it (bookmarks, links, named destinations, a tagged file's structure) opens the picture,
+ *  and none of it keeps the page as it was in the file. */
+export async function pageToPicture(doc: PDFDocument, i: number, jpg: Uint8Array) {
+  const old = doc.getPage(i), { width, height } = old.getCropBox(), rot = old.getRotation().angle % 180 !== 0;
+  const [W, H] = rot ? [height, width] : [width, height];
+  const img = await doc.embedJpg(jpg), p = doc.insertPage(i, [W, H]);
+  p.drawImage(img, { x: 0, y: 0, width: W, height: H });
+  doc.removePage(i);
+  const keep = (k: PDFName) => k === PDFName.of('Type') || k === PDFName.of('Parent');
+  for (const k of old.node.keys()) if (!keep(k)) old.node.delete(k);
+  for (const [k, v] of p.node.entries()) if (!keep(k)) old.node.set(k, v);
+  /* (nothing turned or cropped is taken from the page tree above it: the picture is the page as shown) */
+  old.node.set(PDFName.of('Rotate'), PDFNumber.of(0));
+  old.node.set(PDFName.of('CropBox'), doc.context.obj([0, 0, W, H]));
+}
+
 function drawBoxes(page: PDFPage, boxes: Box[]) {
   // boxes are in shown space (the crop box, as PDFium shows the page); map each corner into PDF space
   const m = shownMatrix(page);
@@ -385,14 +402,8 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
       return m;
     });
     const d2 = await PDFDocument.load(out, { updateMetadata: false });
-    for (const [i, jpg] of imgs) {
-      const old = d2.getPage(i), { width, height } = old.getCropBox(), rot = old.getRotation().angle % 180 !== 0;
-      const [W, H] = rot ? [height, width] : [width, height];
-      const img = await d2.embedJpg(jpg), p = d2.insertPage(i, [W, H]);
-      p.drawImage(img, { x: 0, y: 0, width: W, height: H });
-      d2.removePage(i + 1);
-    }
-    /* the replaced pages, with their text and comments, go from the file */
+    for (const [i, jpg] of imgs) await pageToPicture(d2, i, jpg);
+    /* the replaced pages' text and comments go from the file */
     collectGarbage(d2);
     out = await d2.save();
     notes.push([t('Pages turned into pictures'), strongest ? t('{pages} (strongest mode)', { pages: [...raster].map(i => i + 1).join(', ') }) : t('{pages} (pictures there could not be edited directly)', { pages: [...raster].map(i => i + 1).join(', ') }), t('Done')]);
