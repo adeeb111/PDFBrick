@@ -15,7 +15,9 @@ export function whereLabel(where: string): string {
     const n = m[2];
     return m[1] === 'Page' ? t('Page {n}', { n }) : m[1] === 'Slide' ? t('Slide {n}', { n }) : m[1] === 'Paragraph' ? t('Paragraph {n}', { n }) : t('Line {n}', { n });
   }
-  return where === 'Note' ? t('Note') : where === 'File name' ? t('File name') : where;
+  /* (a Word file's headers, footers, footnotes and comments: round 3, T1-2) */
+  const other: Record<string, () => string> = { 'Note': () => t('Note'), 'File name': () => t('File name'), 'Header': () => t('Header'), 'Footer': () => t('Footer'), 'Footnotes': () => t('Footnotes'), 'Comments': () => t('Comments') };
+  return other[where]?.() ?? where;
 }
 const MAX_TEXT = 2_000_000;
 // a file in a searched folder may be anyone's: the parts read are unpacked only when their declared size is sane, so a
@@ -33,6 +35,17 @@ const xmlText = (xml: string) => entities(xml.replace(/<\/w:p>|<\/a:p>/g, '\n').
 const attr = (tag: string, name: string) => new RegExp(`\\s${name.replace(':', '\\:')}="([^"]*)"`).exec(tag)?.[1];
 const str = (z: Record<string, Uint8Array>, k: string) => strFromU8(z[k] ?? new Uint8Array());
 
+/** A part's path in the package from a relationship's target, relative to `base` ("../" steps up a folder). */
+const partPath = (base: string, target: string) => {
+  const out: string[] = [];
+  for (const seg of (target.startsWith('/') ? target.slice(1) : base + target).split('/')) { if (seg === '..') out.pop(); else if (seg !== '.') out.push(seg); }
+  return out.join('/');
+};
+/** The parts that a part points to by relationship type (its last word: "notesSlide", "comments"). */
+const linked = (z: Record<string, Uint8Array>, part: string, type: string) => {
+  const dir = part.slice(0, part.lastIndexOf('/') + 1), relsPart = `${dir}_rels/${part.slice(dir.length)}.rels`;
+  return [...str(z, relsPart).matchAll(/<Relationship\b[^>]*>/g)].filter(m => (attr(m[0], 'Type') ?? '').endsWith(`/${type}`)).map(m => partPath(dir, attr(m[0], 'Target') ?? '')).filter(k => z[k]);
+};
 /** The parts a package's main part points to, by relationship id, as paths in the package. */
 function rels(z: Record<string, Uint8Array>, relsPart: string, base: string): Map<string, string> {
   const out = new Map<string, string>();
@@ -48,24 +61,32 @@ export function textUnits(name: string, bytes: Uint8Array): Unit[] {
   let total = 0;
   const keep = (u: Unit) => { if (total > MAX_TEXT || !u.text.trim()) return false; total += u.text.length; return true; };
   if (ext === 'docx') {
-    const z = unzipParts(bytes, n => n === 'word/document.xml');
+    const z = unzipParts(bytes, n => /^word\/(?:document|header\d*|footer\d*|footnotes|endnotes|comments)\.xml$/.test(n));
     const paras = xmlText(str(z, 'word/document.xml')).split('\n');
-    return paras.map((t, i) => ({ where: `Paragraph ${i + 1}`, text: t })).filter(keep);
+    const out = paras.map((t, i) => ({ where: `Paragraph ${i + 1}`, text: t })).filter(keep);
+    /* words only in a header, footer, footnote or comment are found too, each set as one piece (round 3, T1-2) */
+    const of = (re: RegExp) => [...new Set(Object.keys(z).filter(k => re.test(k)).sort().map(k => xmlText(str(z, k)).replace(/\s+/g, ' ').trim()))].join(' ');
+    for (const [where, re] of [['Header', /^word\/header/], ['Footer', /^word\/footer/], ['Footnotes', /^word\/(?:foot|end)notes/], ['Comments', /^word\/comments/]] as const) {
+      const u = { where, text: of(re) }; if (keep(u)) out.push(u);
+    }
+    return out;
   }
   if (ext === 'pptx') {
-    const z = unzipParts(bytes, n => /^ppt\/slides\/slide\d+\.xml$/.test(n) || n === 'ppt/presentation.xml' || n === 'ppt/_rels/presentation.xml.rels');
+    const z = unzipParts(bytes, n => /^ppt\/(?:slides\/(?:_rels\/)?slide\d+\.xml(?:\.rels)?|notesSlides\/notesSlide\d+\.xml)$/.test(n) || n === 'ppt/presentation.xml' || n === 'ppt/_rels/presentation.xml.rels');
     // slides are numbered as the deck shows them (its slide list), not by their part names, which a program that
     // reorders slides keeps
     const byId = rels(z, 'ppt/_rels/presentation.xml.rels', 'ppt/');
     const listed = [...str(z, 'ppt/presentation.xml').matchAll(/<p:sldId\b[^>]*>/g)].map(m => byId.get(attr(m[0], 'r:id') ?? '')).filter((k): k is string => !!k && !!z[k]);
-    const parts = Object.keys(z).filter(k => k.startsWith('ppt/slides/'));
+    const parts = Object.keys(z).filter(k => /^ppt\/slides\/slide\d+\.xml$/.test(k));
     const partNo = (k: string) => Number(k.match(/slide(\d+)/)![1]);
     // with no slide list to go by, the part names are all there is
     const order: [string, number][] = listed.length ? [...new Set(listed)].map((k, i) => [k, i + 1]) : parts.sort((a, b) => partNo(a) - partNo(b)).map(k => [k, partNo(k)]);
-    return order.map(([k, n]) => ({ where: `Slide ${n}`, page: n, text: xmlText(str(z, k)).replace(/\n+/g, ' ') })).filter(keep);
+    /* a slide's speaker notes are part of its words (its slide-number field left out; round 3, T1-2) */
+    const notes = (k: string) => linked(z, k, 'notesSlide').map(n => xmlText(str(z, n).replace(/<a:fld\b[^>]*type="slidenum"[\s\S]*?<\/a:fld>/g, ''))).join(' ');
+    return order.map(([k, n]) => ({ where: `Slide ${n}`, page: n, text: `${xmlText(str(z, k))} ${notes(k)}`.replace(/\s*\n+\s*/g, ' ').trim() })).filter(keep);
   }
   if (ext === 'xlsx' || ext === 'xlsm') {
-    const z = unzipParts(bytes, n => n === 'xl/sharedStrings.xml' || n === 'xl/workbook.xml' || n === 'xl/_rels/workbook.xml.rels' || /^xl\/worksheets\/sheet\d+\.xml$/.test(n));
+    const z = unzipParts(bytes, n => n === 'xl/sharedStrings.xml' || n === 'xl/workbook.xml' || n === 'xl/_rels/workbook.xml.rels' || /^xl\/(?:worksheets\/(?:_rels\/)?sheet\d+\.xml(?:\.rels)?|comments\d*\.xml)$/.test(n));
     const shared = [...str(z, 'xl/sharedStrings.xml').matchAll(/<si>([\s\S]*?)<\/si>/g)].map(m => xmlText(m[1]));
     // each sheet's name from the workbook, found through the relationship that points to its part
     const byId = rels(z, 'xl/_rels/workbook.xml.rels', 'xl/');
@@ -76,7 +97,7 @@ export function textUnits(name: string, bytes: Uint8Array): Unit[] {
       if (part) names.set(part, entities(attr(m[0], 'name') ?? ''));
     });
     const sheets = [...names.keys()].filter(k => z[k]);
-    for (const k of Object.keys(z).filter(k => k.startsWith('xl/worksheets/')).sort()) if (!sheets.includes(k)) sheets.push(k);
+    for (const k of Object.keys(z).filter(k => /^xl\/worksheets\/sheet\d+\.xml$/.test(k)).sort()) if (!sheets.includes(k)) sheets.push(k);
     const out: Unit[] = [];
     for (const k of sheets) {
       const sheet = names.get(k) ?? 'Sheet';
@@ -86,6 +107,11 @@ export function textUnits(name: string, bytes: Uint8Array): Unit[] {
         const text = attr(c[1], 't') === 's' ? shared[Number(v)] ?? '' : xmlText(v);
         const u = { where: `${sheet} · ${ref}`, text };
         if (keep(u)) out.push(u);
+      }
+      /* a cell's comment is found at its cell (round 3, T1-2) */
+      for (const part of linked(z, k, 'comments')) for (const c of str(z, part).matchAll(/<comment\b([^>]*)>([\s\S]*?)<\/comment>/g)) {
+        const ref = attr(c[1], 'ref'), u = { where: `${sheet} · ${ref ?? ''}`, text: xmlText(c[2]).replace(/\s+/g, ' ').trim() };
+        if (ref && keep(u)) out.push(u);
       }
     }
     return out;
@@ -99,6 +125,8 @@ export function textUnits(name: string, bytes: Uint8Array): Unit[] {
 /** The words of an HTML or XML file without its tags, comments, scripts and styles, entities decoded, one piece per
  *  block (paragraph, heading, list item, cell). */
 function markupText(src: string, html: boolean): string[] {
+  /* (the words in an XML file's CDATA sections are its text: kept, as escaped text, before the tags go; round 3, T93-1) */
+  if (!html) src = src.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (_, c: string) => c.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'));
   const blocks = src.replace(/<!--[\s\S]*?-->/g, ' ').replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, ' ')
     .replace(/<\/?(?:p|div|br|li|tr|td|th|h[1-6]|table|section|article|header|footer|blockquote|pre|dt|dd|title)\b[^>]*>/gi, '\n');
   let text: string;

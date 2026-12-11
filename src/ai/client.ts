@@ -64,7 +64,7 @@ export async function listModels(p: Prefs = state.prefs): Promise<string[]> {
   if (!tg) throw new AiOff(t('Intelligence is off.'));
   const ids = await ask<string[]>('ai_models', { provider: tg.provider, address: tg.address });
   /* (models that write text: not pictures, speech or embeddings) */
-  return [...new Set(ids)].filter(i => i && !/dall-e|whisper|tts|embedding|moderation|audio|realtime|transcribe|image|search|davinci|babbage/i.test(i)).sort();
+  return [...new Set(ids)].filter(i => i && !/dall-e|whisper|tts|embedding|moderation|audio|realtime|transcribe|image|davinci|babbage/i.test(i)).sort();
 }
 
 /** One instruction and one text in, the model's answer out; null when the person chose not to send it. `cut` is called
@@ -76,7 +76,7 @@ export async function complete(system: string, user: string, p: Prefs = state.pr
   if (!tg.model) throw new Error(t('Choose a model in Settings ▸ Intelligence first.'));
   const text = await ask<string | null>('ai_ask', { provider: tg.provider, address: tg.address, model: tg.model, system, text: user, schema: schema ?? null });
   if (text === null) return null;
-  let r: { stop_reason?: string; content?: { type: string; text?: string }[]; candidates?: { finishReason?: string; content?: { parts?: { text?: string }[] } }[]; choices?: { finish_reason?: string; message?: { content?: string | { text?: string }[] | null } }[] };
+  let r: { stop_reason?: string; content?: { type: string; text?: string }[]; candidates?: { finishReason?: string; content?: { parts?: { text?: string }[] } }[]; promptFeedback?: { blockReason?: string }; choices?: { finish_reason?: string; message?: { content?: unknown } }[] };
   try { r = JSON.parse(text); } catch { throw new Error(t('The model sent back something PDFBrick could not read.')); }
   const truncated = r.stop_reason === 'max_tokens' || r.candidates?.[0]?.finishReason === 'MAX_TOKENS' || r.choices?.[0]?.finish_reason === 'length';
   if (truncated) cut?.();
@@ -84,12 +84,24 @@ export async function complete(system: string, user: string, p: Prefs = state.pr
      one could still parse, and be wrong */
   if (truncated && schema) return null;
   if (tg.provider === 'anthropic') return (r.content ?? []).filter(c => c.type === 'text').map(c => c.text ?? '').join('').trim();
-  if (tg.provider === 'gemini') return (r.candidates?.[0]?.content?.parts ?? []).map(x => x.text ?? '').join('').trim();
+  if (tg.provider === 'gemini') {
+    /* a reply Gemini held back for safety has no words: said as such, not as no answer (round 3, H1-29) */
+    const blocked = r.promptFeedback?.blockReason || (['SAFETY', 'PROHIBITED_CONTENT', 'BLOCKLIST', 'SPII', 'RECITATION'].includes(r.candidates?.[0]?.finishReason ?? '') ? r.candidates?.[0]?.finishReason : '');
+    const out = (r.candidates?.[0]?.content?.parts ?? []).map(x => x.text ?? '').join('').trim();
+    if (!out && blocked) throw new Error(t('Gemini would not answer this: it held the reply back under its safety rules.'));
+    return out;
+  }
   /* OpenAI, a local model (Ollama, LM Studio) and others with the same API */
   const said = r.choices?.[0]?.message?.content;
-  /* (some give the answer in parts) */
-  return (Array.isArray(said) ? said.map(x => x?.text ?? '').join('') : said ?? '').trimStart().replace(/^<think>[\s\S]*?<\/think>\s*/, '').trim();
+  /* (some give the answer in parts; anything else is not an answer: round 3, H4-6) */
+  const words = Array.isArray(said) ? said.map(x => (typeof x?.text === 'string' ? x.text : '')).join('') : said ?? '';
+  if (typeof words !== 'string') throw new Error(t('The model sent back something PDFBrick could not read.'));
+  return withoutThinking(words);
 }
+
+/** A reply without the model's reasoning: a <think> or <thinking> block wherever it is, a block left open at the start,
+ *  and reasoning whose opening tag the server left out (round 3, H1-29). */
+export const withoutThinking = (s: string) => s.replace(/<(think|thinking)>[\s\S]*?<\/\1>\s*/gi, '').replace(/^\s*<(think|thinking)>[\s\S]*$/i, '').replace(/^[\s\S]*?<\/(think|thinking)>/i, '').trim();
 
 /** The addresses the person allowed text to be sent to, and taking one back (then it asks again). */
 export const allowedAddresses = () => desktopApp() ? invoke<string[]>('ai_addresses', {}).catch(() => []) : Promise.resolve([] as string[]);
