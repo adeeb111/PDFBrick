@@ -4,6 +4,8 @@ import { it, expect, vi, describe } from 'vitest';
 vi.mock('../src/app/state', () => ({ renderer: {}, state: { activeDoc: null, workspace: 'home', prefs: {}, search: {} }, controller: { list: () => [], current: () => ({ bytes: new Uint8Array() }), get: () => ({}) }, refresh: () => {}, onRefresh: () => {} }));
 vi.mock('../src/app/dom', async orig => ({ ...(await orig<typeof import('../src/app/dom')>()), toast: vi.fn() }));
 const S = await import('../src/ai/switch');
+/* these test Ask itself, so Ask is brought back from muted */
+S.muteAsk(false);
 const C = await import('../src/agent/chat-ui');
 const { booksInOrder, readBook } = await import('../src/agent/book-ask');
 
