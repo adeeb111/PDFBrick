@@ -5,7 +5,7 @@ import { controller, renderer } from '../app/state';
 import { all, put, change, remove, keysFor, findBook, placeFrom, fitPages, type Book } from './store';
 
 /** `known`: the library had this book before this session, so its saved place (even page 1) is the real one. */
-interface Session { book: Book | null; ready: Promise<Book | null>; timer: number; lastMove: number; known: boolean }
+interface Session { book: Book | null; ready: Promise<Book | null>; timer: number; lastMove: number; known: boolean; /** reading time not saved yet, in ms */ pending: number }
 const sessions = new Map<string, Session>();
 const ACTIVE = 5 * 60_000; /* page turns closer together than this count as reading time */
 
@@ -15,7 +15,7 @@ export const openAs = (fid: string) => [...sessions].find(([, s]) => s.book?.fid
 export function session(docId: string): Promise<Book | null> {
   const had = sessions.get(docId);
   if (had) return had.ready;
-  const s: Session = { book: null, ready: Promise.resolve(null), timer: 0, lastMove: Date.now(), known: false };
+  const s: Session = { book: null, ready: Promise.resolve(null), timer: 0, lastMove: Date.now(), known: false, pending: 0 };
   s.ready = (async () => {
     const d = controller.list().find(x => x.id === docId); if (!d) return null;
     // the bytes as opened, so highlighting and saving while reading do not make it a different book
@@ -59,8 +59,11 @@ export function remember(docId: string, page: number, sentence?: number) {
   clearTimeout(s.timer);
   const now = Date.now();
   const gap = now - s.lastMove; s.lastMove = now;
+  /* the time is kept until a save takes it: a page turned before the last one's save still counts its time */
+  if (gap < ACTIVE) s.pending += gap;
   s.timer = window.setTimeout(async () => {
     const b = s.book ?? await s.ready; if (!b) return;
+    const read = s.pending; s.pending = 0;
     // changed in one transaction against the stored record, so a collection or favourite set in the library
     // meanwhile is kept
     const saved = await change<Book>('books', b.fid, cur => {
@@ -70,7 +73,7 @@ export function remember(docId: string, page: number, sentence?: number) {
       x.page = page;
       if (sentence !== undefined) x.sentence = sentence; else if (moved) delete x.sentence;
       x.furthest = Math.max(x.furthest, page);
-      if (gap < ACTIVE) x.minutes += gap / 60_000;
+      x.minutes += read / 60_000;
       x.updated = now;
       return x;
     });

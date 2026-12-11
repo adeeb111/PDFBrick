@@ -36,8 +36,9 @@ function db(): Promise<IDBDatabase | null> {
       if (!d.objectStoreNames.contains('clips')) d.createObjectStore('clips', { keyPath: 'id' });
     };
     r.onsuccess = () => res(r.result);
-    r.onerror = () => res(null);
-    r.onblocked = () => res(null);
+    /* a failed open is tried again next time, not kept for the rest of the session */
+    r.onerror = () => { opening = null; res(null); };
+    r.onblocked = () => { opening = null; res(null); };
   });
   return opening;
 }
