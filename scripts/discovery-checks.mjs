@@ -22,11 +22,12 @@ test('review labels, release labels and Windows newlines are not content changes
   assert.equal(normalizeContent(before), normalizeContent(after));
 });
 const facts = { released_version: '1.0.0', release_status: 'stable release' };
-const release = { tag_name: 'v1.0.0', draft: false, prerelease: false, published_at: '2026-12-02T23:59:09Z', assets: [{ name: 'PDFBrick-Setup.exe', state: 'uploaded', browser_download_url: 'https://github.com/adeeb111/PDFBrick/releases/download/v1.0.0/PDFBrick-Setup.exe' }] };
+const release = { tag_name: 'v1.0.0', draft: false, prerelease: false, published_at: '2026-12-02T23:59:09Z', assets: [{ name: 'PDFBrick-Setup.exe', state: 'uploaded', browser_download_url: 'https://github.com/adeeb111/PDFBrick/releases/download/v1.0.0/PDFBrick-Setup.exe' }, { name: 'PDFBrick-Setup.exe.sha256', state: 'uploaded' }] };
 test('stable release facts require a published uploaded installer', () => {
   assert.deepEqual(releaseProblems(facts, release), []);
   assert.ok(releaseProblems(facts, { ...release, draft: true }).length);
   assert.ok(releaseProblems(facts, { ...release, assets: [] }).length);
+  assert.ok(releaseProblems(facts, { ...release, assets: release.assets.slice(0, 1) }).length);
   assert.ok(releaseProblems(facts, { ...release, prerelease: true }).length);
   assert.ok(releaseProblems(facts, { ...release, tag_name: 'v1.1.0' }).length);
 });

@@ -11,6 +11,9 @@ export function releaseProblems(facts, release) {
   const installer = release.assets?.find(asset => asset.name === 'PDFBrick-Setup.exe');
   if (!installer || installer.state !== 'uploaded') errors.push('reviewed release has no uploaded public Windows installer');
   if (installer && installer.browser_download_url !== `https://github.com/adeeb111/PDFBrick/releases/download/v${facts.released_version}/PDFBrick-Setup.exe`) errors.push('installer URL differs from expected reviewed release');
+  /* get.html and index.html link the installer's checksum, so it must be there too */
+  const sum = release.assets?.find(asset => asset.name === 'PDFBrick-Setup.exe.sha256');
+  if (!sum || sum.state !== 'uploaded') errors.push('reviewed release has no uploaded PDFBrick-Setup.exe.sha256');
   return errors;
 }
 
