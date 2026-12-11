@@ -9,7 +9,7 @@ import { hintBtn } from '../ui/hint';
 import { whereLabel } from '../search/extract';
 import { CAT_IDS, classify, learn, forgetCat, emptyLearned, type Cat, type CatId, type Learned, type Sorted } from './sort';
 import type { IndexEntry } from '../search/folders';
-import { parseQuery, matches, isEmpty, comingUp, related, type Doc, type Query } from './vault';
+import { parseQuery, matches, isEmpty, comingUp, related, today, type Doc, type Query } from './vault';
 
 const svg = (d: string, cls = 'ico') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 export const CAT_ICON: Record<Cat, string> = {
@@ -110,10 +110,20 @@ export async function sortedFiles(): Promise<Filed[]> {
   const bySize = new Map<number, Filed[]>(), groups = new Map<string, Filed[]>();
   for (const f of out) { const l = bySize.get(f.e.size); if (l) l.push(f); else bySize.set(f.e.size, [f]); }
   /* (all the words: two bills from one template can have the same size and the same beginning) */
-  for (const [size, l] of bySize) if (l.length > 1) for (const f of l) { const k = `${size}|${f.e.units.length ? f.doc.text : f.e.name.toLowerCase()}`, g = groups.get(k); if (g) g.push(f); else groups.set(k, [f]); }
+  for (const [size, l] of bySize) if (l.length > 1) for (const f of l) { const k = `${size}|${dupKey(f.e)}`, g = groups.get(k); if (g) g.push(f); else groups.set(k, [f]); }
   let g = 0;
   for (const list of groups.values()) if (list.length > 1) { g++; for (const f of list) f.dup = g; }
   return out.sort((a, b) => b.when - a.when);
+}
+
+/** What two copies of a file share: every word the index read, not only the Vault's first 200,000 letters (two bills from
+ *  one template can begin alike); a file whose words are not read, by its name and where it is. */
+export function dupKey(e: Pick<IndexEntry, 'units' | 'name'>): string {
+  if (!e.units.length) return `name|${e.name.toLowerCase()}`;
+  /* (a short fingerprint of the words in place of the words, so a long file's key stays small) */
+  let h1 = 0x811c9dc5, h2 = 0, n = 0;
+  for (const u of e.units) for (let i = 0; i < u.text.length; i++) { const c = u.text.charCodeAt(i); h1 = Math.imul(h1 ^ c, 0x01000193); h2 = (Math.imul(h2, 31) + c) | 0; n++; }
+  return `words|${n}|${(h1 >>> 0).toString(36)}|${(h2 >>> 0).toString(36)}`;
 }
 
 /** Moves a file to another category by hand (remembered, and learned from for files like it). */
@@ -287,6 +297,10 @@ async function drawList(page: HTMLElement) {
 
 /* ---------------------------------------------------------------- thumbnails and preview */
 const thumbs = new Map<string, string>();
+/** At most 400 thumbnails are kept; one let go frees its picture too. */
+export function keepThumbs(list: Map<string, string> = thumbs, most = 400) {
+  while (list.size > most) { const [k, url] = list.entries().next().value!; list.delete(k); if (url.startsWith('blob:')) URL.revokeObjectURL(url); }
+}
 let thumbing = 0;
 const thumbQueue: (() => Promise<void>)[] = [];
 const runThumbs = () => { while (thumbing < 2 && thumbQueue.length) { thumbing++; void thumbQueue.shift()!().finally(() => { thumbing--; runThumbs(); }); } };
@@ -304,7 +318,7 @@ function thumbnails(page: HTMLElement) {
       thumbQueue.push(async () => {
         try {
           const url = await thumbOf(f);
-          if (url) { thumbs.set(key, url); if (thumbs.size > 400) thumbs.delete(thumbs.keys().next().value!); if (el.isConnected) { el.innerHTML = `<img src="${url}" alt="">`; el.classList.add('pic'); } }
+          if (url) { thumbs.set(key, url); keepThumbs(); if (el.isConnected) { el.innerHTML = `<img src="${url}" alt="">`; el.classList.add('pic'); } }
         } catch { /* the icon stays */ }
       });
       runThumbs();
@@ -358,6 +372,8 @@ async function preview(page: HTMLElement, i: number) {
   try { body.innerHTML = await previewHtml(f); }
   catch { body.innerHTML = `<p class="hint">${esc(t('This file could not be shown. Open it instead.'))}</p>`; }
 }
+/** A web page as the preview shows it: no scripts, and no refresh that would load another page by itself. */
+export const webPreview = (html: string) => html.replace(/<script\b[\s\S]*?<\/script\s*>/gi, '').replace(/<meta\b[^>]*http-equiv\s*=\s*["']?\s*refresh[^>]*>/gi, '');
 async function previewHtml(f: Filed): Promise<string> {
   const name = f.e.name;
   if (/\.(png|jpe?g|webp)$/i.test(name)) { const url = await thumbOf(f); return url ? `<img class="yfprevpic" src="${url}" alt="">` : ''; }
@@ -372,7 +388,7 @@ async function previewHtml(f: Filed): Promise<string> {
   }
   if (/\.(html?|xhtml)$/i.test(name)) {
     /* its scripts are taken out first (the frame would refuse to run them anyway) */
-    const text = new TextDecoder().decode(await readIndexed(f.e.path)).replace(/<script\b[\s\S]*?<\/script\s*>/gi, '');
+    const text = webPreview(new TextDecoder().decode(await readIndexed(f.e.path)));
     /* shown as the page looks, with nothing of it run (no scripts, no forms) */
     return `<iframe class="yfprevweb" sandbox="" referrerpolicy="no-referrer" title="${esc(name)}" srcdoc="${esc(text.slice(0, 2_000_000)).replace(/"/g, '&quot;')}"></iframe>`;
   }
@@ -442,7 +458,7 @@ function drawSoon(page: HTMLElement, all: Filed[], asked: boolean) {
   const list = asked ? [] : comingUp(all.map(f => Object.assign(f, { due: f.s.facts.due }))).slice(0, 5);
   box.hidden = !list.length;
   const day = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString(locale(), { month: 'short', day: 'numeric' }); };
-  box.innerHTML = list.length ? `<h3>${svg('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', 'ico sm')}${esc(t('Coming up'))}</h3>${list.map(f => `<button class="yfsoonrow press" data-yfpath="${esc(f.e.path)}"><span>${esc(f.e.name)}</span><span class="yfdue${f.s.facts.due! < new Date().toISOString().slice(0, 10) ? ' past' : ''}">${esc(day(f.s.facts.due!))}</span></button>`).join('')}` : '';
+  box.innerHTML = list.length ? `<h3>${svg('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', 'ico sm')}${esc(t('Coming up'))}</h3>${list.map(f => `<button class="yfsoonrow press" data-yfpath="${esc(f.e.path)}"><span>${esc(f.e.name)}</span><span class="yfdue${f.s.facts.due! < today() ? ' past' : ''}">${esc(day(f.s.facts.due!))}</span></button>`).join('')}` : '';
 }
 
 /** A file's details: its facts, files related to it, and the versions the index has seen. */
@@ -539,15 +555,24 @@ async function move(page: HTMLElement, f?: Filed) {
   await drawList(page);
 }
 
+/** A time as that day here (YYYY-MM-DD). */
+const localDate = (ms: number) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+/** The files with an amount, each copy counted once, at most `most`; `cut` when some were left out. */
+export function totalsRows<F extends { s: Sorted; dup?: number }>(list: F[], most = 5000): { rows: F[]; cut: boolean } {
+  const seen = new Set<number>();
+  const all = list.filter(f => f.s.facts.amount !== undefined && (!f.dup || (!seen.has(f.dup) && seen.add(f.dup))));
+  return { rows: all.slice(0, most), cut: all.length > most };
+}
 /** Who, when and how much for the files shown, with the total, opened in Sheets. */
 async function totalsTable(list: Filed[], c: typeof cat) {
-  /* a file with a copy is counted once */
-  const seen = new Set<number>();
-  const rows = list.filter(f => f.s.facts.amount !== undefined && (!f.dup || (!seen.has(f.dup) && seen.add(f.dup)))).slice(0, 5000);
+  /* (a file with a copy is counted once) */
+  const { rows, cut } = totalsRows(list);
   if (!rows.length) { toast(t('No amounts found in these files.')); return; }
+  /* (the total is of the rows in the table: said when some are left out) */
+  if (cut) toast(t('Only the first {n} files with an amount are in the table.', { n: rows.length.toLocaleString(locale()) }));
   const cell = (s: string) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
   const lines = [[t('File'), t('From'), t('Date'), t('Amount'), t('Currency'), t('Due')].map(cell).join(',')];
-  for (const f of rows) lines.push([f.e.name, f.s.facts.party ?? '', f.s.facts.date ?? new Date(f.e.modified).toISOString().slice(0, 10), String(f.s.facts.amount), f.s.facts.currency ?? '', f.s.facts.due ?? ''].map(cell).join(','));
+  for (const f of rows) lines.push([f.e.name, f.s.facts.party ?? '', f.s.facts.date ?? localDate(f.e.modified), String(f.s.facts.amount), f.s.facts.currency ?? '', f.s.facts.due ?? ''].map(cell).join(','));
   lines.push([t('Total'), '', '', `=SUM(D2:D${rows.length + 1})`, '', ''].map(cell).join(','));
   const name = `${c === 'all' || c === 'dups' ? t('Your files') : selName(c)}.csv`;
   const { newSpreadsheet } = await import('../office/newfile');
