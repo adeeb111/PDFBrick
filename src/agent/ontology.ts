@@ -6,6 +6,7 @@
 import type { Doc } from './find';
 import { datesIn, whenSaid, type Span } from './when';
 import { Capped } from './memory';
+import { oneGroup } from '../library/number-style';
 
 export type Kind = 'invoice' | 'receipt' | 'quote' | 'contract' | 'cv' | 'statement' | 'report' | 'form' | 'letter' | 'slides' | 'spreadsheet' | 'other';
 export interface Amount { value: number; currency: string; where: string; page?: number }
@@ -56,6 +57,9 @@ export function currencyOf(said: string): string | null {
 /** What an amount is worth, however it is grouped: 1,234.50, 1,23,456.00, 1 234,50, 1.234,56, 1'234.56. */
 export function money(s: string): number {
   const x = s.replace(/[\s'’\u00a0]/g, '');
+  /* "1.234" and "1,234" are read as Your files reads them: by this PC's decimal mark (T57-5) */
+  const one = oneGroup(x.replace(/^[-−]/, ''));
+  if (one !== undefined) return /^[-−]/.test(x) ? -one : one;
   if (/^[-−]?\d{1,3}(\.\d{3})+,\d{1,2}$|^[-−]?\d{1,3}(\.\d{3}){2,}$/.test(x)) return Number(x.replace(/−/, '-').replace(/\./g, '').replace(',', '.'));
   if (/^[-−]?\d+,\d{1,2}$/.test(x)) return Number(x.replace(/−/, '-').replace(',', '.'));
   return Number(x.replace(/−/, '-').replace(/,/g, ''));
