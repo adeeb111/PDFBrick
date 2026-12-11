@@ -1,4 +1,4 @@
-import { PDFDocument } from 'pdf-lib';
+import { PDFDocument, PDFName } from 'pdf-lib';
 import type { ToolContext } from '../types';
 import { requireDoc } from '../organize/_shared';
 import { parsePages } from '../../app/form';
@@ -7,6 +7,20 @@ import { stopIfAborted } from '../../core/controller';
 import { t, tn } from '../../i18n/i18n';
 
 const kb = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.round(n / 1024)} KB`);
+
+/** Page i becomes the picture (PNG or JPEG bytes). The page itself stays, with its drawing replaced, so links and
+ *  bookmarks that open it still do, and its old text and pictures are left unused for the clean-up to take away. */
+export async function swapForPicture(doc: PDFDocument, i: number, data: Uint8Array) {
+  // the picture is of the page as shown (its crop box), so the page takes that size, not the media box's
+  const old = doc.getPage(i), { width, height } = old.getCropBox(), rot = old.getRotation().angle % 180 !== 0;
+  const [W, H] = rot ? [height, width] : [width, height];
+  const img = data[0] === 0x89 ? await doc.embedPng(data) : await doc.embedJpg(data);
+  const page = doc.insertPage(i, [W, H]);
+  page.drawImage(img, { x: 0, y: 0, width: W, height: H });
+  for (const k of ['CropBox', 'BleedBox', 'TrimBox', 'ArtBox', 'Rotate', 'Annots', 'UserUnit', 'Group']) old.node.delete(PDFName.of(k));
+  for (const k of ['MediaBox', 'Contents', 'Resources']) old.node.set(PDFName.of(k), page.node.get(PDFName.of(k))!);
+  doc.removePage(i);
+}
 
 /** Straightens slightly crooked scans, whitens the paper and deepens the ink. Pages become clean pictures. */
 export async function run(ctx: ToolContext) {
@@ -65,13 +79,7 @@ export async function run(ctx: ToolContext) {
       const doc = await PDFDocument.load(bytes, { updateMetadata: false });
       for (const [i, data] of out) {
         stopIfAborted(signal);
-        // the picture is of the page as shown (its crop box), so the new page takes that size, not the media box's
-        const old = doc.getPage(i), { width, height } = old.getCropBox(), rot = old.getRotation().angle % 180 !== 0;
-        const [W, H] = rot ? [height, width] : [width, height];
-        const img = data[0] === 0x89 ? await doc.embedPng(data) : await doc.embedJpg(data);
-        const page = doc.insertPage(i, [W, H]);
-        page.drawImage(img, { x: 0, y: 0, width: W, height: H });
-        doc.removePage(i + 1);
+        await swapForPicture(doc, i, data);
       }
       // the replaced pages' pictures and text must not stay in the file unseen (they doubled its size)
       collectGarbage(doc);
