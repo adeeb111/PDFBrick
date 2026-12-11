@@ -3,13 +3,12 @@
    (B2:B6) becomes the list of its cells' names, so SUM(B2:B6) still adds them up. A formula the app's calculator does
    not know is kept and said, so it can be changed in App Builder. */
 import type { App, Block } from './runtime.js';
-import { FUNCTIONS, parse, readNumber } from './runtime.js';
+import { FUNCTIONS, parse } from './runtime.js';
 
 export interface SheetCells { raw: (r: number, c: number) => string; range: { r1: number; c1: number; r2: number; c2: number }; title: string }
 const col = (c: number) => { let s = ''; c++; while (c) { s = String.fromCharCode(65 + ((c - 1) % 26)) + s; c = Math.floor((c - 1) / 26); } return s; };
 const colNum = (s: string) => [...s.toUpperCase()].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
-/* a number as the app reads one typed: 1,234.5, 1,5 (a decimal comma), (5) and 5- for minus five, 12% */
-const isNum = (s: string) => /^[-+(]?\s?[$€£]?\s?[\d.,]/.test(s.trim()) && /\d/.test(s) && Number.isFinite(readNumber(s.trim(), false));
+const isNum = (s: string) => /^-?[$€£]?\s?\d[\d,]*(\.\d+)?%?$/.test(s.trim());
 const slug = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 24);
 
 /** The app, and the formulas it could not take over as they are (with the function names it does not know). */
@@ -61,7 +60,7 @@ export function appFromCells(s: SheetCells, newId: () => string): { app: App; un
   const readByOthers = new Set<string>();
   for (const [k, f] of formulas) for (const [k2, n] of names) if (k2 !== k && new RegExp(`(^|[^\\w.])${n}([^\\w]|$)`).test(f.slice(1))) readByOthers.add(k2);
   const blocks: Block[] = [];
-  const typed = (raw: string) => { const n = readNumber(raw, false); return !Number.isFinite(n) ? raw.replace(/[$€£,\s]/g, '') : raw.trim().endsWith('%') ? n : String(n); };
+  const typed = (raw: string) => (raw.endsWith('%') ? Number((Number(raw.replace(/[$€£%,\s]/g, '')) / 100).toPrecision(15)) : raw.replace(/[$€£,\s]/g, ''));
   for (const [k, { r, c }] of outside) { const b = { id: newId(), name: names.get(k), label: labelOf.get(k) }; blocks.push(formulas.has(k) ? { ...b, kind: 'formula', formula: formulas.get(k) } : { ...b, kind: 'number', value: typed(s.raw(r, c).trim()) }); }
   const results: Block[] = [];
   for (const x of cells) {
