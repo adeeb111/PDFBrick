@@ -723,7 +723,8 @@ async function buildFromPicture(id: string, btn: HTMLButtonElement) {
   if (!pic) return;
   btn.disabled = true; btn.textContent = t('Reading the picture…');
   const { computePicture } = await import('../draw/compute');
-  const r = await computePicture(pic);
+  const q = page(), pageText = [...q.boxes.map(x => x.text), ...q.texts.map(x => x.text), ...q.notes.map(x => x.text)].filter(Boolean).join('\n');
+  const r = await computePicture(pic, pageText);
   if ('error' in r) { toast(r.error, 'bad'); panel(); return; }
   let ids: string[] = [];
   change(q => { ids = pasteClip(q, r.clip, 0, 0); });
