@@ -45,6 +45,8 @@ export function readNumber(raw: string): { v: number; fixed: boolean; money: boo
   // spaces inside: only thousands grouping (1 234,56) is one number; two numbers side by side (3 12.50) or digits
   // in groups (a card number 4111 1111 1111 1111) are not one number
   if (/\s/.test(s)) { if (/^[(\-−–+]?\d{1,3}(\s\d{3})+([.,]\d+)?[)\-]?$/.test(s)) s = s.replace(/\s+/g, ''); else return null; }
+  // 1'234.56: thousands grouped with an apostrophe (Swiss), the same as with spaces
+  if (/^[(\-−–+]?\d{1,3}(['’]\d{3})+([.,]\d+)?[)\-]?$/.test(s)) s = s.replace(/['’]/g, '');
   let neg = false;
   // an amount with one of its two brackets lost ("12.50)") is read as in brackets, and flagged; "1)" is a list's number
   const bracket = /^(\(\s*[\d.,]*[.,]\d{2}|[\d.,]*[.,]\d{2}\s*\))$/.test(s);
