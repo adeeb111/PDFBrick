@@ -6,7 +6,7 @@ import { lifeLine } from './graph';
 import { understand, labelOf } from './understand';
 import { propose } from './agent';
 import { BRICK_PHRASES, TARGET_WORDS, KIND_WORDS, STAMPS, tokens } from './words';
-import { NEAR_LINE, NEAR_SURE, retrieve, answer, quoteAnswer, headingsApart, intent, filesAbout, subjectOf, terms, type Doc, type Passage } from './find';
+import { NEAR_LINE, NEAR_SURE, retrieve, answer, quoteAnswer, headingsApart, intent, filesAbout, subjectOf, terms, DOING_VERBS, type Doc, type Passage } from './find';
 import { aimedAtAI, hiddenPages } from './hidden';
 import { aboutApp, askApp, type Knows } from './app-knows';
 import type { AskBook, BookReply } from './book-ask';
@@ -122,6 +122,14 @@ export const NO_INDEX = 'No folders are indexed yet. Add the folders with your f
 export const NOT_FOUND = 'I couldn\'t find that in your files.';
 
 const cite = (p: { path: string; name: string; where: string; page?: number; modified?: number }): Cite => ({ path: p.path, name: p.name, where: p.where, page: p.page, ver: p.modified });
+
+/** A question with something to do after it ("what is the total for Acme invoices, make them smaller"): the question
+ *  and the doing part, or null. */
+export function mixedAsk(text: string): { q: string; act: string } | null {
+  const m = new RegExp(`^\\s*((?:what|when|where|who|which|how|is|are|was|were|did|do|does)\\b.*?\\S)\\s*(?:[,;]|\\?|\\.|\\s(?:and then|then|and))\\s+(?:then\\s+)?((?:please\\s+)?${DOING_VERBS.source.replace(/^\\b/, '')}.*)$`, 'i').exec(text);
+  if (!m || DOING_VERBS.test(m[1].toLowerCase())) return null;
+  return { q: `${m[1].replace(/[?.!,;]+$/, '')}?`, act: m[2].trim() };
+}
 
 /** A short message that only makes sense with the question before it, made whole: "and the deposit?" after "what is
  *  the monthly rent?" is "what is the deposit?"; "what about last year?" after "how much did we pay Acme this year?"
@@ -557,6 +565,16 @@ async function answerTo(text: string, src: Sources): Promise<Reply> {
   if (own.fixed.length) note(`Spelling: ${own.fixed.map(x => `${x.said} → ${x.word}`).join(', ')}.`);
   if (what === 'hello') return { kind: 'say', text: HELLO };
   if (what === 'help') return { kind: 'say', text: HELP };
+  /* "what is the total for Acme invoices, make them smaller": the question answered, and the flow for the rest offered
+     beside it (nothing runs until you run it: T77-23) */
+  const mixed = hasSteps && src.whole !== false ? mixedAsk(text) : null;
+  let answered: { q: string; reply: Reply } | undefined;
+  if (mixed) {
+    const why: string[] = [];
+    answered = { q: mixed.q, reply: await respond(mixed.q, { ...src, whole: false, why }) };
+    note(`Asks something and says what to do: “${mixed.q}” answered (${why.join(' ')}), and a flow offered for “${mixed.act}”.`);
+    what = 'act';
+  }
   /* "last month", "in March", "since Monday": only files from then */
   const span = whenSaid(text, src.now);
   if (span) note(`Time: "${span.said}" is ${new Date(span.from).toDateString()} to ${new Date(span.to).toDateString()}.`);
@@ -581,7 +599,8 @@ async function answerTo(text: string, src: Sources): Promise<Reply> {
       note(a ? `Files by kind, name and amount: ${files.length}.` : subject ? `Files named or about "${subject}": ${files.length}.` : 'No files named: you can attach them.');
       if (!files.length) questions = [subject || span ? 'No file in your indexed folders fits that. Attach the files with +.' : 'Which files? Attach them with +, or name them (for example "the March invoices").', ...questions];
     }
-    return { kind: 'plan', name: p.name, asked: text, steps: p.steps, labels: p.steps.map(s => labelOf(s.step)), files, attached: !!src.attached.length, questions, notes: p.notes, fixed: p.fixed.map(f => [f.said, f.word]) };
+    const plan: Reply = { kind: 'plan', name: p.name, asked: text, steps: p.steps, labels: p.steps.map(s => labelOf(s.step)), files, attached: !!src.attached.length, questions, notes: p.notes, fixed: p.fixed.map(f => [f.said, f.word]) };
+    return answered && mixed ? { kind: 'multi', parts: [answered, { q: mixed.act, reply: plan }] } : plan;
   }
 
   let docs = await src.docs();
