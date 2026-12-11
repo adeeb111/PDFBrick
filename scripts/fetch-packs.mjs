@@ -6,13 +6,23 @@ import { pathToFileURL } from 'node:url';
 import { unzipSync, strFromU8 } from 'fflate';
 
 const DIR = new URL('../src-tauri/resources/packs/', import.meta.url);
-const ZIP = 'https://github.com/tldr-pages/tldr/releases/latest/download/tldr.zip';
+/** The tldr release the pack is made from, fixed so every build ships the pages that were checked: change both together. */
+export const TAG = 'v2.3';
+export const SHA256 = '0b354128a9354d6d24c6c597dd31156e2944861b3f88b013ee8146f5de494d29';
+const ZIP = `https://github.com/tldr-pages/tldr/releases/download/${TAG}/tldr.zip`;
 /** The most tldr.zip may weigh, as fetch-meaning caps its files: a larger one stops the build before it is unzipped. */
 export const MOST = 80 * 1024 * 1024;
 
 /** Stops when the zip is larger than MOST, as the server says it is or as counted once it is here. */
 export function capped(size) {
   if (Number.isFinite(size) && size > MOST) throw new Error(`tldr.zip: larger than expected (${size} bytes)`);
+}
+
+/** The zip is the one that was checked, or the build stops before it is unzipped. */
+export function pinned(zip) {
+  const sum = createHash('sha256').update(zip).digest('hex');
+  if (sum !== SHA256) throw new Error(`tldr.zip ${TAG}: not the file that was checked (sha256 ${sum})`);
+  return sum;
 }
 
 /** A page: "# tar", "> what it does", then "- what an example does:" and "`the command`" pairs. */
@@ -40,7 +50,7 @@ async function main() {
   capped(Number(r.headers.get('content-length') ?? NaN));
   const zip = new Uint8Array(await r.arrayBuffer());
   capped(zip.length);
-  console.log(`tldr.zip: ${zip.length} bytes, sha256 ${createHash('sha256').update(zip).digest('hex')}`);
+  console.log(`tldr.zip ${TAG}: ${zip.length} bytes, sha256 ${pinned(zip)}`);
   const files = unzipSync(zip, { filter: f => /^pages\/(common|linux)\/[^/]+\.md$/.test(f.name) });
   const seen = new Map();
   for (const [path, bytes] of Object.entries(files)) {
