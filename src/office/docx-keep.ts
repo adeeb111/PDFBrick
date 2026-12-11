@@ -122,7 +122,9 @@ const onlyGrid = (tcPr: string) => { const b = kid(tcPr, 'w:tcBorders'); return 
 const fill = (pr: string | undefined) => { const e = kid(pr, 'w:shd'), f = e && /\bw:fill="([0-9A-Fa-f]{6})"/.exec(open(e))?.[1]; return f ? f.toUpperCase() : ''; };
 const shape = (tr: string) => kidsOf(tr).filter(k => nameOf(k) === 'w:tc').map(tc => { const pr = kid(tc, 'w:tcPr'); return `${/w:val="(\d+)"/.exec(kid(pr, 'w:gridSpan') ?? '')?.[1] ?? 1}${kid(pr, 'w:vMerge') ? (/restart/.test(kid(pr, 'w:vMerge')!) ? 'r' : 'c') : ''}`; }).join(' ');
 /* a row's text, the same however it was escaped */
-const textOf = (el: string) => [...el.matchAll(/<w:t\b[^>]*>([^<]*)<\/w:t>/g)].map(m => m[1]).join('').replace(/&(lt|gt|amp|quot|apos|#(\d+)|#x([0-9a-f]+));/gi, (_m, n: string, d?: string, h?: string) => (d ? String.fromCodePoint(+d) : h ? String.fromCodePoint(parseInt(h, 16)) : ({ lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" } as Record<string, string>)[n.toLowerCase()])).replace(/\s+/g, ' ').trim();
+/* a character reference that names no character (past U+10FFFF, half a surrogate pair) stays as written */
+export const refChar = (n: number, as: string) => (Number.isInteger(n) && n > 0 && n <= 0x10ffff && (n < 0xd800 || n > 0xdfff) ? String.fromCodePoint(n) : as);
+const textOf = (el: string) => [...el.matchAll(/<w:t\b[^>]*>([^<]*)<\/w:t>/g)].map(m => m[1]).join('').replace(/&(lt|gt|amp|quot|apos|#(\d+)|#x([0-9a-f]+));/gi, (_m, n: string, d?: string, h?: string) => (d ? refChar(+d, _m) : h ? refChar(parseInt(h, 16), _m) : ({ lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" } as Record<string, string>)[n.toLowerCase()])).replace(/\s+/g, ' ').trim();
 /* the original's rows in order, those inside a content control or custom XML too (as the reader shows them) */
 const rowsOf = (el: string): string[] => kidsOf(el).flatMap(k => (nameOf(k) === 'w:tr' ? [k] : nameOf(k) === 'w:sdt' ? rowsOf(kid(k, 'w:sdtContent') ?? '<w:x/>') : nameOf(k) === 'w:customXml' ? rowsOf(k) : []));
 
@@ -154,8 +156,9 @@ function pairRows(fresh: string[], orig: string[]): (number | undefined)[] {
  *  alignment; each row's settings and each cell's borders, fill, margins and alignment where the row is still the
  *  same row and the editor shows the same. What was changed here (width, fitting, style, heading rows, heights, a
  *  cell's borders or fill) stays as written; the editor's light grid on cells is left to the table's own borders. */
-export function restoreTable(fresh: string, orig: string | undefined, same: Pics = NO_PICS): string {
-  if (!orig || nameOf(orig) !== 'w:tbl' || nameOf(fresh) !== 'w:tbl') return fresh;
+export function restoreTable(fresh: string, orig: string | undefined, same: Pics = NO_PICS, depth = 0): string {
+  /* (tables nested past 100 deep are written as made: going on would run out of stack) */
+  if (!orig || nameOf(orig) !== 'w:tbl' || nameOf(fresh) !== 'w:tbl' || depth > 100) return fresh;
   const fk = kidsOf(fresh), ok = kidsOf(orig);
   const oPr = ok.find(k => nameOf(k) === 'w:tblPr'), oRows = rowsOf(orig), fRows = fk.filter(k => nameOf(k) === 'w:tr');
   const pair = pairRows(fRows, oRows);
@@ -198,7 +201,7 @@ export function restoreTable(fresh: string, orig: string | undefined, same: Pics
       const pr = fPr ? withKids(fPr, oPr2 ?? '<w:tcPr/>', take, TCPR) : '';
       /* (a table in the cell gets its own look back too) */
       const inner = kidsOf(oc).find(y => nameOf(y) === 'w:tbl'), t = kidsOf(x).find(y => nameOf(y) === 'w:tbl');
-      let body = kidsOf(x).filter(y => y !== fPr).map(y => (y === t ? restoreTable(y, inner, same) : y)).join('');
+      let body = kidsOf(x).filter(y => y !== fPr).map(y => (y === t ? restoreTable(y, inner, same, depth + 1) : y)).join('');
       /* (a paragraph in the cell holding floating boxes or pictures: they stay floating, as in the body) */
       const oParas = kidsOf(oc).filter(y => nameOf(y) === 'w:p');
       if (oParas.some(y => /<w:txbxContent\b|<w:drawing\b|<w:pict\b|<w:object\b|<mc:AlternateContent\b|<w14:contentPart\b/.test(y))) body = floatBack(body, joinParas(oParas), same);
@@ -345,7 +348,7 @@ const boxText = (x: string) => textOf(x.replace(/<mc:Fallback\b[\s\S]*?<\/mc:Fal
 const plain = (x: string) => { let o = x; for (const n of ['mc:AlternateContent', 'w:drawing', 'w:pict', 'w:object']) { const sp = spans(o, n); o = replaceSpans(o, sp, sp.map(() => '')); } return o; };
 
 /* the text of some XML as read (its pieces of text, escapes undone), not counting text in boxes */
-const plainText = (x: string) => { const sp = spans(x, 'w:txbxContent'); return [...replaceSpans(x, sp, sp.map(() => '')).matchAll(/<w:t\b[^>]*>([^<]*)<\/w:t>/g)].map(m => m[1]).join('').replace(/&(lt|gt|amp|quot|apos|#(\d+)|#x([0-9a-f]+));/gi, (_m, n: string, d?: string, h?: string) => (d ? String.fromCodePoint(+d) : h ? String.fromCodePoint(parseInt(h, 16)) : ({ lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" } as Record<string, string>)[n.toLowerCase()])); };
+const plainText = (x: string) => { const sp = spans(x, 'w:txbxContent'); return [...replaceSpans(x, sp, sp.map(() => '')).matchAll(/<w:t\b[^>]*>([^<]*)<\/w:t>/g)].map(m => m[1]).join('').replace(/&(lt|gt|amp|quot|apos|#(\d+)|#x([0-9a-f]+));/gi, (_m, n: string, d?: string, h?: string) => (d ? refChar(+d, _m) : h ? refChar(parseInt(h, 16), _m) : ({ lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" } as Record<string, string>)[n.toLowerCase()])); };
 /* letters (as people count them: a letter with its marks is one) */
 const SEG = typeof Intl !== 'undefined' && 'Segmenter' in Intl ? new Intl.Segmenter() : null;
 const graphemes = (t: string) => (SEG ? [...SEG.segment(t)].map(g => g.segment) : [...t]);
