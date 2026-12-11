@@ -59,7 +59,8 @@ export function fieldsOf(p: PacketLike): Fields {
     if (word) protoNames(word).forEach(n => protos.add(n));
     if ((m = /^Eth ([0-9a-f:]{17}) → ([0-9a-f:]{17})/.exec(part))) { add(f, 'eth.src', m[1]); add(f, 'eth.dst', m[2]); add(f, 'eth.addr', m[1]); add(f, 'eth.addr', m[2]); }
     else if ((m = /^(S-)?VLAN (\d+)(?: p(\d))?/.exec(part))) { protos.add('vlan'); add(f, 'vlan.id', Number(m[2])); add(f, 'vlan.priority', Number(m[3] ?? 0)); }
-    else if ((m = /^MPLS (.+)/.exec(part))) { protos.add('mpls'); for (const l of m[1].match(/\b\d+\b/g) ?? []) add(f, 'mpls.label', Number(l)); }
+    // MPLS 100 tc0 ttl64 / 200 (name) tc0 ttl63: the labels are the numbers that start each entry, not tc or ttl
+    else if ((m = /^MPLS (.+)/.exec(part))) { protos.add('mpls'); for (const e of m[1].split(' / ')) { const l = /^\s*(\d+)/.exec(e); if (l) add(f, 'mpls.label', Number(l[1])); } }
     else if ((m = /^IPv4 (\S+) → (\S+) ttl (\d+)(?: dscp (\d+))?(?: len (\d+))?/.exec(part))) {
       protos.add('ip');
       add(f, 'ip.src', m[1]); add(f, 'ip.dst', m[2]); add(f, 'ip.addr', m[1]); add(f, 'ip.addr', m[2]); add(f, 'ip.ttl', Number(m[3]));
@@ -121,7 +122,7 @@ const v6 = (s: string) => {
 
 /** An IPv6 address as a number, or null. */
 const v6n = (s: string): bigint | null => {
-  if (!s.includes(':') || !/^[0-9a-f:]+$/i.test(s)) return null;
+  if (!s.includes(':') || !/^[0-9a-f:]+$/i.test(s) || s.split('::').length > 2) return null;
   const g = v6(s).split(':');
   if (g.length !== 8 || g.some(x => !/^[0-9a-f]{1,4}$/i.test(x))) return null;
   return g.reduce((a, x) => (a << 16n) + BigInt(parseInt(x, 16)), 0n);
@@ -152,6 +153,8 @@ function matcher(field: string, op: string, raw: string, isString: boolean): (v:
     return v => (typeof v === 'number' ? cmp(v) : num(String(v)) !== null && cmp(num(String(v))!));
   }
   if (!['==', '!='].includes(o)) throw new Error(t('{op} needs a number', { op }));
+  // 1::2::3 is not an address (:: may stand once): said, not read as 1::2
+  if (field.startsWith('ipv6') && raw.split('::').length > 2) throw new Error(t('{raw} is not an IPv6 address', { raw }));
   const want = field.startsWith('ipv6') ? v6(raw) : raw.toLowerCase();
   return v => (field.startsWith('ipv6') ? v6(String(v)) : String(v).toLowerCase()) === want;
 }
@@ -188,6 +191,9 @@ export function compileFilter(src: string): Test | { error: string } {
     const field = x.v.toLowerCase();
     if (!/^[a-z][\w.-]*$/.test(field)) throw new Error(t('{v} is not a field or protocol', { v: x.v }));
     if (!known(field)) throw new Error(field.includes('.') ? t('{v} is not a field PDFBrick reads', { v: x.v }) : t('{v} is not a protocol PDFBrick reads', { v: x.v }));
+    // a protocol has no value of its own to compare (tcp == 80 matched nothing): said, so a field is used instead
+    const protocolOnly = !FIELDS.has(field);
+    if (protocolOnly && (isOp('in') || isOp('==', '!=', '>', '<', '>=', '<=', 'eq', 'ne', 'gt', 'lt', 'ge', 'le'))) throw new Error(t('{v} is a protocol: compare one of its fields, or use contains', { v: x.v }));
     if (isOp('in')) {
       i++; if (toks[i]?.k !== '{') throw new Error(t('in needs a list in { }')); i++;
       const tests: Test[] = [];
@@ -232,10 +238,19 @@ export function compileFilter(src: string): Test | { error: string } {
  *  and a dotted word that starts with a protocol (ip.src, tcp.analysis.flags) are a filter, even a wrong one, so what is
  *  wrong can be said. Words joined by and / or / not are a filter only when they read as one: "not read" and a host
  *  name shown in the list (smf.example.net) are words to look for. */
+/** Endings of host names (dns.google, tcp.example.com): a dotted word that ends in one of these, and is not a field,
+ *  is a name to look for even when its first part is a protocol. Add endings here. */
+const HOST_ENDS = new Set(['com', 'net', 'org', 'edu', 'gov', 'mil', 'int', 'info', 'biz', 'io', 'app', 'dev', 'cloud', 'google', 'arpa', 'local', 'lan', 'home', 'internal', 'corp', 'example', 'test', 'invalid', 'localhost', '3gppnetwork']);
+const hostName = (w: string) => {
+  const parts = w.toLowerCase().replace(/\.$/, '').split('.'), end = parts[parts.length - 1];
+  if (FIELDS.has(parts.join('.')) || parts.length < 2) return false;
+  // a country ending (.ca, .de) counts once the name has three parts, so fields such as ip.id stay fields
+  return HOST_ENDS.has(end) || (parts.length >= 3 && /^[a-z]{2}$/.test(end));
+};
 export function looksLikeFilter(q: string): boolean {
   if (/^\s*\d{1,3}(\.\d{1,3}){3}\s*$/.test(q)) return false;
   if (/==|!=|>=|<=|&&|\|\||^\s*!/.test(q)) return true;
-  for (const m of q.matchAll(/(?:^|[\s(])([a-z][\w-]*)\.[a-z_]/gi)) if (PROTOS.has(m[1].toLowerCase())) return true;
+  for (const m of q.matchAll(/(?:^|[\s(])([a-z][\w-]*)\.([\w.-]*)/gi)) if (PROTOS.has(m[1].toLowerCase()) && /^[a-z_]/i.test(m[2]) && !hostName(`${m[1]}.${m[2]}`)) return true;
   if (/\b(eq|ne|gt|lt|ge|le|contains|matches|and|or|not|in)\b/i.test(q)) return !('error' in compileFilter(q));
   return false;
 }
@@ -248,7 +263,8 @@ export function readColourRules(text: string): { rules: ColourRule[]; skipped: s
   const hex = (r: string, g: string, b: string) => `#${[r, g, b].map(x => Math.round(Number(x) / 257).toString(16).padStart(2, '0')).join('')}`;
   for (const line of text.split(/\r?\n/)) {
     const m = /^(!?)@([^@]*)@(.*)@\[(\d+),(\d+),(\d+)\]\[(\d+),(\d+),(\d+)\]\s*$/.exec(line.trim());
-    if (!m) continue;
+    // a line that is not a rule (a missing bracket, a stray @) is listed with the skipped ones; blank lines and # notes are not rules
+    if (!m) { const s = line.trim(); if (s && !s.startsWith('#')) skipped.push(s.length > 40 ? `${s.slice(0, 40)}…` : s); continue; }
     // a rule switched off in Wireshark stays off, and is listed with the skipped ones
     if (m[1]) { skipped.push(`${m[2]} (off)`); continue; }
     m.splice(1, 1);
