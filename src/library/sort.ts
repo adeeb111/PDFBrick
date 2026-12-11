@@ -110,7 +110,9 @@ const MONTH_WORDS: [number, string][] = [
 const MONTHS = new Map<string, number>(MONTH_WORDS.flatMap(([m, l]) => l.split(' ').map(w => [w, m] as [string, number])));
 /* the short forms that are also words in English ("set", "out", "lip"): a month only next to a day */
 const SHORT_ONLY = new Set(['sty', 'lut', 'maa', 'kwi', 'mag', 'giu', 'cze', 'lug', 'lip', 'sie', 'set', 'sett', 'wrz', 'ott', 'out', 'paz', 'lis', 'gru', 'gen', 'ene', 'abr', 'ago', 'dic', 'dez', 'fev', 'mär']);
-const monthOf = (w: string, alone = false) => { const k = w.toLowerCase().replace(/\.$/, ''); return alone && SHORT_ONLY.has(k) ? undefined : MONTHS.get(k); };
+/** A month's number (1-12) from its name or short form in one of the languages above; `alone`: a word that is a month
+ *  only next to a day ("set", "out") is not one. */
+export const monthOf = (w: string, alone = false) => { const k = w.toLowerCase().replace(/\.$/, ''); return alone && SHORT_ONLY.has(k) ? undefined : MONTHS.get(k); };
 const iso = (y: number, m: number, d: number) => (y > 1900 && y < 2200 && m >= 1 && m <= 12 && d >= 1 && d <= new Date(y, m, 0).getDate() ? `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}` : undefined);
 /* a two-digit year: this century up to 20 years ahead, else the last */
 const fullYear = (y: string) => { const n = Number(y.replace(/^['’]/, '')); if (y.replace(/^['’]/, '').length === 4) return n; const now = new Date().getFullYear() % 100; return n <= now + 20 ? 2000 + n : 1900 + n; };
