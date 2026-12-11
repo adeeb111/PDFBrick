@@ -1287,3 +1287,108 @@ Every finding from musse-round3 (plus PB-D01 to D05, W-4 and W-5), sorted on dev
 | T98-3 |  | tools | [L] — A file saved once with trailing junk after %%EOF is reported as saved twice, and Time Machine lists a phantom earlier version identica | a startxref/%%EOF end is a version only when a later startxref/%%EOF follows it | f8db840 |
 | T98-4 |  | tools | [L] — The Size report's "earlier saves" bytes count text inside streams as extra copies of replaced objects (src/inspect/size.ts:97-108) — v | Size's earlier-saves loop skips stream contents like scanFile | f8db840 |
 | T99-1 |  | tools | [L] — A sub-one amount written with a comma decimal and exactly three fractional digits is read with the wrong decimal style, so a recompute | comma flag set after the thousands-vs-decimal decision | cfcfe37 |
+
+## Decisions carried out, 11 December 2026
+
+Adeeb approved the recommendations for the 87 items above. What became of each:
+
+| Result | Count |
+|---|---|
+| Done | 56 |
+| Kept as is | 17 |
+| Later release | 10 |
+| Held for later | 2 |
+| Needs a Windows test | 1 |
+| Waits on Adeeb | 1 |
+
+| ID | Result | Note | Commit |
+|---|---|---|---|
+| H1-10 | Done | Not right now records the miss against the answer's top own source only (missedCite), not every cited file | 9f4deca |
+| H1-11 | Done | model wait raised from 45 s to 180 s (Rust's timeout) and a late model is noted as 'took too long'; real cancellation still needs a Rust change | 796106d |
+| H1-17 | Done | caps kept; a note now says when the 300-row kind sample, the 200-column width, the 30-row heading scan or the 100,000-record limit cut | 7439004 |
+| H1-19 | Done | client.ts onNetwork takes LAN names (shown first, leaves PC); ai.rs base takes them for Local/Custom, resolver keeps them only if every address is loopback/private/link-local (Rust parse-checked with rustfmt only, not compiled) | f09e1f6 |
+| H1-25 | Done | usedFor no longer boosts an opened file not opened again for a similar question in 180 days (BOOST_DAYS); misses still kept | 9f4deca |
+| H1-27 | Done | Studio ask bar now uses chosenModel() like the chat (local or connected, connected via its Send window) and names a connected model; agent.ts comments updated | bc98885 |
+| H1-31 | Done | How-to Privacy and product facts now say the Windows app goes online only when asked (Check for updates, Research, an AI connection); packs.ts DEV_NOTES/DEV_SYSTEM left to the agent group | 9f2a164 |
+| H1-32 | Done | client.ts complete() maps OpenAI/Anthropic/Gemini/llama.cpp/LM Studio context-length errors to one plain message (tooSmall); no pre-check | 45c287e |
+| H1-33 | Done | assistant.ts write(): when the document text has a line aimed at AI tools (aimedAtAI), a Send/Cancel question comes first (Cancel first); the text is never filtered | 2da731e |
+| H2-12 | Done | Build from picture picks its OCR model from the drawing's own script (ocrLangOf) or the app language, with English beside it; falls back to English if a model cannot load | fdaeb4a |
+| H3-23 | Done | M.unchecked(); fill keeps the answer and the result toast adds 'Not checked against their pattern: {names}.' (marked bad) | a81aba7 |
+| H3-6 | Done | merged cells dropped; CF only for unread rule types or x14 rules; validation only for x14; pivots only when one fails readPivot/fitsExcel (odd, non-range source, not one row field); tables only when a formula names one (read as saved value); cell links and external links kept | 467ee26 |
+| H3-7 | Done | broken() refuses merge/CF/validation/table/sparkline changes only when formatCells is forbidden; filter add/remove still refused as in Excel | 9d94600 |
+| H5-19 | Done | one-step undo: Remove field toasts '{name} deleted.' with Undo, Ctrl+Z also puts the last removed field and its rule back (plus the H5-3 ask) | a885761 |
+| H5-23 | Done | list heading renamed All fields -> Fields on this page | a885761 |
+| H5-3 | Done | Cancel/Escape run leave(): when fields are new, moved, renamed, removed, rules or totals changed or answers brought in, askUnsaved Save / Don't save / Cancel | a885761 |
+| H6-1 | Done | How-to: Undo goes back through the last 30 changes (fewer for very large files); site page regenerated | 9f2a164 |
+| H6-2 | Done | How-to Terminal: most tools are commands; window tools such as Redact, Sign and Crop say so | 9f2a164 |
+| H6-4 | Done | pages.yml release pick requires PDFBrick-Setup.exe.sha256 too; discovery-audit releaseProblems flags a release without it (discovery-checks fixture updated) | efd4b1a |
+| H6-5 | Done | Link check moved to scripts/seo-links.mjs and also run over site/get.html and site/privacy.html; app/ allowed explicitly | cc5f364 |
+| H6-6 | Done | How-to: EPUB and most Kindle books; Known limits (in-app and TESTING.md) MOBI line names HUFF/CDIC | 9f2a164 |
+| H6-8 | Done | Count gate (now scripts/seo-counts.mjs) reads content/blog/*.md and docs/THEORY-OF-EVERYTHING.md beside the three files; none states a wrong count today | 2157775 |
+| H7-2 | Done | Ask button, its hint, tooltip, waiting label and Local AI on your network translated in fr, es, ar, bn, zh | 4c75663 |
+| H8-1 | Done | discovery.yml application-tests now runs npm run bench after npm test, so its comment (the Windows build checks) holds | 5cdda50 |
+| H8-6 | Done | tests/versions.test.ts: ships minus an explicit allowlist (10 build-time/compiler packages, each with a reason) must be in sbom.cdx.json; a stale allowlist entry fails too | 72651fe |
+| H9-15 | Done | bookState(): changed wins regardless of order so the book is rebuilt; missing datasets listed in gone, shown as not found and noted on the book row | b6006a2 |
+| H9-30 | Done | stateOf: any against and not settled is disagree, even with no supporting source; research-refs test updated | 6cdf855 |
+| T17-2 | Done | pageToPicture keeps link annotations not under marks, moved to where they are shown on the picture page; the result note adds that comments and form fields there are now part of the picture (one new string). Residual: a flattened field stays listed in the form (AcroForm /Fields) with no box | 4168324 |
+| T20-11 | Done | fillForm reports fields with /AA /C scripts; Fill in a form adds a short note that totals worked out by the form's own scripts are not updated | 84228bc |
+| T25-3 | Done | asPdf routes .html/.htm/.xhtml through sanitizeHtml(body) + Write's layout (blankDocument + layOut), so flows no longer print the markup; dryrun.ts (outside area) adds a reason when the page has its own style sheets. Layout itself needs a worker, so the test checks what Write is given | 37e894e |
+| T27-3 | Done | option (a): new src/tools/convert/office-doc.ts reads the compound file (root streams, mini stream too), the Word 97+ FIB and SttbfAssoc entry 1; cleanForOffice refuses a .doc whose template is a UNC path or any scheme: address, and a Word compound file it cannot read (incl. pre-97 layouts) as cannot-check; encrypted .doc and .xls/.ppt pass as before. Tested with an in-test CFB builder plus LibreOffice-made .doc/.xls fixtures; Adeeb should confirm with Word on Windows | 8730130 |
+| T27-4 | Done | new dropPageScripts (src/core/page-scripts.ts) takes off a copied page's /AA /O and any Link /A that is or chains to JavaScript; called in merge, extractFrom (extract, every split, split by bookmarks), collate, divide, the factory combine and fill-many's one-file output; page /AA /C, URI links, attachments and the rest kept | dc662ef |
+| T28-1 | Done | projectPdf runs the same dropPageScripts on the copied pages (same root as T27-4); re-attached files kept by design | dc662ef |
+| T3-13 | Done | jq values is now select(. != null) on the input (so .[] / values drops nulls); .[] unchanged | 24aa585 |
+| T31-4 | Done | pdfaProblems now checks the optional-content configs (6.9-1 to 6.9-4): a name each, no duplicate names, Order lists every OCG, no /AS | 5cf7bf9 |
+| T32-4 | Done | partly: DeviceN with more than 32 colourants (6.1.13-9) and spot colours with no Colorants entry (6.2.4.4-1) are checked, colour spaces read inside page resources too; same-name Separation agreement (6.2.4.4-2) left for the later list work | 5cf7bf9 |
+| T32-9 | Done | halftone TransferFunction rule 6.2.5-6 checked: barred for process colours and unnamed halftones, needed for spot colours (Default skipped) | 5cf7bf9 |
+| T33-2 | Done | ICCBased profile header checked (6.2.4.2-1): class prtr/mntr/scnr/spac, colour space RGB/CMYK/GRAY/Lab, version below 5 | 5cf7bf9 |
+| T39-4 | Done | looksSigned(): whole file scanned under 64 MB, else first and last 8 MB; compressed signature dicts (separate item) still unseen | 8921aeb |
+| T44-1 | Done | registry gets an odp entry (route more, not in the Explorer menu); openMore makes it a PDF with own-pdf toPdf (Office or LibreOffice, desktop only) and opens that; zipKind first checks a stored mimetype part naming OpenDocument, so an ODF zip is never cbz; site format table regenerated with npm run formats. Note: .ppt itself is not opened from Open at this tip, so odp goes through the converter directly | e72a209 |
+| T48-4 | Done | rowsToChart breaks the tie for a column of only dot-grouped 1.234/2.500 values by the app language: decimal-comma languages (es, fr) read thousands, others keep decimals; kept local to src/text/make.ts | 5fb4f77 |
+| T50-7 | Done | new src/core/page-size.ts (userUnit, shownSize) and shownMatrix in draw/pdf.ts; Stamper.size/draw, QR, picture watermark, Stamp frame and preflight sizes use it; Detective 0.8 test left as is (both sides in page units, the factor cancels) | 80c84c5 |
+| T57-5 | Done | new src/library/number-style.ts (oneGroup, by this PC's decimal mark) used by money.ts readAmount (Your files, Vault) and agent/ontology.ts money (Ask): 1.234 is 1234 on a decimal-comma PC, 1.234 on a decimal-dot PC, same on both surfaces | 80a1746 |
+| T6-4 | Done | src/onboard/privacy.ts now has site/privacy.html's words and date (6 December 2026), paragraph for paragraph; test compares the dialog with the site page. Adeeb should read it before it ships | 47d64c7 |
+| T62-20 | Done | caps kept; notes say when only the first 20 sheets were tried by the rules and when the model saw only the first 8 | 7439004 |
+| T64-10 | Done | parts() splits 'what is X and the Y' into 'what is X?' and 'what is the Y?', not when the question compares or adds (between, both, difference, total...) | 3087614 |
+| T66-11 | Done | cap kept; a note says when the model was shown only the first 30 columns of a sheet | 7439004 |
+| T66-13 | Done | cap of 20 top-level parts kept but spread evenly over all parts; a step note says how many were in the summary | efb0f0c |
+| T68-17 | Done | MOST_PARTS raised from 4 to 8 | 9d0f88d |
+| T77-16 | Done | talk.ts product(): fixed lines for cost (free, offline; connected models bill you) and languages (English, reads any), answered even with small talk off | f92c576 |
+| T77-20 | Done | MOST_PARTS raised from 4 to 8 (same fix as T68-17) | 9d0f88d |
+| T77-23 | Done | mixedAsk splits 'question, do X'; the question is answered and the flow for the same files is offered beside it (multi reply), nothing runs until Run | fd324bb |
+| T78-5 | Done | whenSaid reads spring/summer/autumn/fall/winter (northern meteorological; winter 2025 = Dec 2024-Feb 2025), with a year, or after in/during/last/this | 5b0791c |
+| T81-20 | Done | identity shapes already reach the about card; family/friends/married/like-me get talk.ts lines (me_life, me_like); who pays goes to the cost line | f92c576 |
+| T82-20 | Done | talk.ts lines for life (family, single, favourite colour, sleep, music), feelings, love/friend, trust and skills (sing, dance); purpose/what do you do/look like added to the about card | f92c576 |
+| T83-20 | Done | talk.ts lines for birthday, country, work, feel pain/hungry, mistakes/wrong, sing/story, can drive/cook; get paid/expensive to the cost line | f92c576 |
+| H1-12 | Kept as is | no per-answer cost accounting: product decision, not a bug; no change |  |
+| H7-1 | Kept as is | Ask keeps en-US/en-CA number and date formatting while it speaks English only; no change |  |
+| H7-7 | Kept as is | Pages is the French word too, and last is the word typed in the field in every language (es, ar, bn, zh keep it as well) |  |
+| H9-9 | Kept as is | no behaviour change; a comment in findBook now says the /ID match finds a book again after an edit, so template copies sharing one /ID share a place | 31ba230 |
+| T43-1 | Kept as is | pasted tab text with = cells still runs as formulas, as Excel/Google Sheets do; no change |  |
+| T62-7 | Kept as is | From stays the sender: sort.ts FROM_LABELS has no to-side labels (Client, Sold to...); no code change |  |
+| T65-24 | Kept as is | file dates without a year stay unread (guessing the year misfiles); no change |  |
+| T7-5 | Kept as is | header-only CSV still refused (would blank every named field); PDFBrick own empty export still accepted; no change |  |
+| T72-11 | Kept as is | bare 'where is stem defined' stays unrecognised (collides with contract questions); 'stem()' form already works; no change |  |
+| T74-25 | Kept as is | Same as T62-7: Bill to is not read as From; no code change |  |
+| T78-4 | Kept as is | fiscal year left unsupported (start month varies by company), the first option approved; no change |  |
+| T78-6 | Kept as is | same as T65-24: datesIn leaves month-day dates without a year unread; no change |  |
+| T81-23 | Kept as is | Adjectives stay search words; FILLER holds only commands and determiners (7f4e36a), its comment already says so; no change |  |
+| T82-23 | Kept as is | Same as T81-23: adjectives stay search words; no change |  |
+| T83-22 | Kept as is | Same as T81-23: adjectives stay search words; no change |  |
+| T85-4 | Kept as is | Same as T81-23: adjectives stay search words; no change |  |
+| T90-3 | Kept as is | Trim behaviour kept (folds tabs and NBSP); the code comment now says so instead of claiming Excel TRIM | f04d1b7 |
+| H1-22 | Later release | Not right on workbook/summary replies approved as a later-release feature; no code |  |
+| H1-26 | Later release | chat history for summaries and workbook follow-ups approved as a later-release feature; no code |  |
+| T1-20 | Later release | deferred as approved: per-subgraph direction waits until Mermaid subgraphs are drawn as frames; no change |  |
+| T32-5 | Later release | as approved: font-dictionary shape rules stay for the later pdfaProblems list work; the copy keeps its note to confirm with veraPDF |  |
+| T33-1 | Later release | as approved: /UseCMap needs the Table 118 CMap allowlist (about 70 names), not a few lines; left for the later list work, copy keeps its veraPDF note |  |
+| T65-8 | Later release | new document kinds (credit/debit/delivery notes, purchase orders) approved for a later release; no code |  |
+| T68-21 | Later release | new document kinds (credit/debit/delivery notes, purchase orders) approved for a later release; no code |  |
+| T77-17 | Later release | new document kinds (credit/debit/delivery notes, purchase orders) approved for a later release; no code |  |
+| T80-21 | Later release | new document kinds (credit/debit/delivery notes, purchase orders) approved for a later release; no code |  |
+| T81-16 | Later release | new document kinds (credit/debit/delivery notes, purchase orders) approved for a later release; no code |  |
+| H8-2 | Held for later | Done: 80 MB cap and a guarded main so page() and the cap are tested. Not done: the tag + SHA-256 pin, because this box's proxy refused github.com and api.github.com for tldr-pages/tldr (403), so the hash could not be computed. Remaining: set ZIP to releases/download/<tag>/tldr.zip and compare its SHA-256 as fetch-meaning does | 7a287e7 |
+| T106-3 | Held for later | first option (an opacity field on Draw shapes) touches the model, sanitizer, screen, PDF and export renderers: over 20 min. Fix: add op?: number to DBox/DInk, carry rgba/#RRGGBBAA/opacity/fill-opacity in svg-shapes paint() and draw.io opacity/fillOpacity, draw it via ExtGState ca/CA in draw/pdf.ts and globalAlpha/opacity on screen. Stopgap (fade fills toward white on import) is a few lines if Adeeb prefers it |  |
+| T27-2 | Needs a Windows test | no code change: whether LibreOffice Impress fetches a binary .ppt/.pps linked picture (http and UNC) during headless PDF export can only be checked on a Windows PC with LibreOffice and no Microsoft Office; if it fetches, refuse binary .ppt/.pps on the LibreOffice path |  |
+| H8-9 | Waits on Adeeb | Needs the 1.1.0 What's new notes (release work); then pin the onboard test to package.json's version. No change made |  |
+
+Ask is muted until MindBot joins it (src/ai/switch.ts, muteAsk). The Ask items above are in the code but not reachable in the app while it is muted.
