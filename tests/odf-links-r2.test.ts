@@ -28,9 +28,9 @@ describe('ODF links (round 2)', () => {
     const x = `<?xml version="1.0"?><office:document-content ${NS}><!-- <draw:image xlink:href="http://c.example/"/> --><draw:image xlink:href="Pictures/in.png" draw:name='a>b'/><text:a xlink:href="https://keep.example/">w</text:a><x/></office:document-content>`;
     expect(await clean(x)).toBe(x);
   });
-  it('a long crafted part is cleaned at once', async () => {
+  it('a long crafted part is refused at once (round 3: a part that is not well-formed is not converted)', async () => {
     const s = `<office:document-content ${NS}>` + '<a b'.repeat(80000);
-    const t0 = Date.now(); await clean(s); expect(Date.now() - t0).toBeLessThan(2000);
+    const t0 = Date.now(); await expect(clean(s)).rejects.toThrow('cannot check'); expect(Date.now() - t0).toBeLessThan(2000);
   });
 });
 
@@ -81,6 +81,6 @@ describe('final review (P1-1/2/3)', () => {
     const z = zipSync({ 'aaaa-long-first-entry-name-to-push-mimetype-later.txt': new Uint8Array(400), 'content.xml': strToU8(`<office:document-content ${NS}><draw:image xlink:href="http://evil.example/z.png"/></office:document-content>`) });
     expect(strFromU8(unzipSync(await offlineOdf(z))['content.xml'])).not.toContain('evil.example');
     const src = (await import('node:fs')).readFileSync('src/tools/convert/office-to-pdf.ts', 'utf8');
-    expect(src).toContain('if (zip) bytes = await offlineOdf(bytes);');
+    expect(src).toContain('bytes = await cleanForOffice(name, bytes);');
   });
 });
