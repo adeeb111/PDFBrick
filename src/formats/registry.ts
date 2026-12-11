@@ -45,6 +45,7 @@ export const FORMATS: Format[] = [
   { id: 'rtf', name: 'Rich text (RTF)', exts: ['rtf'], into: 'Write', route: 'more', what: 'Paragraphs, bold, italic and underline', starts: ['{\\rtf'] },
   { id: 'odt', name: 'OpenDocument text', exts: ['odt'], into: 'Write', route: 'more', what: 'Headings, paragraphs, lists and tables', magic: zip },
   { id: 'ods', name: 'OpenDocument spreadsheets', exts: ['ods'], into: 'Sheets', route: 'more', what: 'Every sheet with its cells', magic: zip },
+  { id: 'odp', name: 'OpenDocument presentations', exts: ['odp'], into: 'PDF', route: 'more', menu: false, what: 'Made into a PDF by Microsoft Office or LibreOffice on the PC', magic: zip },
   { id: 'pcap', name: 'Packet captures', exts: ['pcap', 'pcapng', 'cap'], into: 'Inspect', route: 'capture', pack: 'packNetwork', what: 'Headers per layer, 4G/5G signalling, boxes and call flows', magic: ['d4c3b2a1', 'a1b2c3d4', '4d3cb2a1', 'a1b23c4d', '0a0d0d0a'] },
   { id: 'brick', name: 'PDFBrick projects', exts: ['brick'], into: 'Project', route: 'project', what: 'Files, workbooks and the story together', magic: zip },
   { id: 'ics', name: 'Calendar', exts: ['ics'], into: 'Sheets', route: 'special', pack: 'packOffice', what: 'Events as rows', starts: ['begin:vcalendar'] },
@@ -148,11 +149,22 @@ export function zipNames(b: Uint8Array): string[] | null {
   return out;
 }
 
+/** Whether a ZIP starts as an OpenDocument file does: a first part named mimetype, stored as it is, that names an
+ *  OpenDocument type. */
+function odfMimetype(b: Uint8Array): boolean {
+  if (b.length < 30 || b[0] !== 0x50 || b[1] !== 0x4b || b[2] !== 3 || b[3] !== 4) return false;
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength), n = dv.getUint16(26, true), x = dv.getUint16(28, true);
+  if (dv.getUint16(8, true) !== 0 || n !== 8 || String.fromCharCode(...b.subarray(30, 38)) !== 'mimetype') return false;
+  return String.fromCharCode(...b.subarray(38 + x, 38 + x + 35)).startsWith('application/vnd.oasis.opendocument.');
+}
+
 /** Which ZIP-based format a ZIP holds, by the parts inside it; undefined when it says nothing either way. */
 export function zipKind(b: Uint8Array): string | undefined {
   const names = zipNames(b);
   if (!names) return undefined;
   const has = (n: string) => names.includes(n);
+  /* an OpenDocument file says so first, in its stored mimetype part: never a comic book however many pictures it holds */
+  if (odfMimetype(b)) return undefined;
   if (has('word/document.xml')) return 'docx';
   if (has('ppt/presentation.xml')) return 'pptx';
   if (has('xl/workbook.xml')) return 'xlsx';

@@ -15,7 +15,7 @@ const base = (n: string) => n.replace(/\.drawio\.(png|svg)$/i, '').replace(/\.[^
 /** True when this file is one of these kinds (so the opener hands it here). */
 export function isMore(name: string, bytes: Uint8Array): boolean {
   const e = ext(name);
-  return /\.(drawio|dio)$/i.test(name) || /\.drawio\.(png|svg)$/i.test(name) || ['excalidraw', 'svg', 'mmd', 'mermaid', 'html', 'htm', 'xhtml', 'rtf', 'odt', 'ods'].includes(e)
+  return /\.(drawio|dio)$/i.test(name) || /\.drawio\.(png|svg)$/i.test(name) || ['excalidraw', 'svg', 'mmd', 'mermaid', 'html', 'htm', 'xhtml', 'rtf', 'odt', 'ods', 'odp'].includes(e)
     || TEXT_EXTS.includes(e) || MORE_PICTURES.test(name) || (e === 'xml' && /<mxfile\b|<mxGraphModel\b/.test(new TextDecoder().decode(bytes.subarray(0, 4000))));
 }
 
@@ -27,6 +27,14 @@ export async function openMore(f: F): Promise<boolean> {
   // opener says it (never the engine's own message)
   const fail = async (err: unknown) => { const { friendly } = await import('./open'); toast(t('{name} could not be opened: {reason}.', { name: f.name, reason: friendly(err) }), 'bad'); return false; };
   try {
+    /* OpenDocument slides: made into a PDF by Office or LibreOffice on the PC, as Word or PowerPoint to PDF does */
+    if (e === 'odp') {
+      const out = await (await import('../office/own-pdf')).toPdf(f.name, f.bytes);
+      const { openFiles } = await import('../app/actions');
+      const made = (await openFiles([{ name: `${base(f.name)}.pdf`, bytes: out.bytes }])).length > 0;
+      if (made && out.note) toast(out.note, out.warn ? 'bad' : undefined);
+      return made;
+    }
     /* diagrams: as many pages as the file has, each an editable drawing */
     const D = await import('./diagrams');
     const asDrawing = async (pages: import('./diagrams').DiagramPage[], kind: string) => {
