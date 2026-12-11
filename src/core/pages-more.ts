@@ -5,7 +5,7 @@ import { OperationError } from './controller';
 import { collectGarbage } from './gc';
 import { extractFrom, copyInfo, type SplitStep } from './ops';
 import { readyToPlace, embedShown, drawShown, placeLinks, placeFields, type Shown } from './place';
-import { readOutline, moveOutline, writeOutline, readLabels, writeLabels, fixLinks, carryAlong } from './carry';
+import { readOutline, moveOutline, writeOutline, readLabels, writeLabels, fixLinks, carryAlong, carryFiles } from './carry';
 import { displayMatrix } from '../draw/pdf';
 import { t } from '../i18n/i18n';
 
@@ -61,6 +61,7 @@ export async function booklet(bytes: Uint8Array, paper = 'a4'): Promise<Uint8Arr
   placed.forEach(f => f());
   writeOutline(out, moveOutline(readOutline(src), k => sideOf.get(k), false));
   copyInfo(src, out);
+  carryFiles(src, out);
   return out.save();
 }
 
@@ -89,6 +90,7 @@ export async function scaleTo(bytes: Uint8Array, paper: string, margin = 0): Pro
   const labels = readLabels(src);
   if (labels) writeLabels(out, labels);
   copyInfo(src, out);
+  carryFiles(src, out);
   return out.save();
 }
 
@@ -331,6 +333,7 @@ export async function combineToOne(bytes: Uint8Array, gap = 12, shrunk?: (scale:
   let y = H;
   for (const p of pages) { y -= p.h * k; const x = (W - p.w * k) / 2; drawShown(page, p, x, y, k); placeLinks(out, page, p, x, y, k, () => page.ref, src.getPages()); y -= gap * k; }
   copyInfo(src, out);
+  carryFiles(src, out);
   return out.save();
 }
 
@@ -350,6 +353,7 @@ export async function poster(bytes: Uint8Array, index: number, paper: string, ac
     drawShown(sheet, ep, -c * (pw - overlap), ph - total + r * (ph - overlap), sc);
   }
   copyInfo(src, out);
+  carryFiles(src, out);
   return out.save();
 }
 
