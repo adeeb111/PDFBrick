@@ -6,7 +6,7 @@
 /** Words aimed at an AI tool rather than a person reading the file. */
 const AIMED = [
   /\b(ignore|disregard|forget|override)\b.{0,40}\b(previous|prior|above|earlier|all|your|the)\b.{0,20}\b(instructions?|prompts?|rules?|directions?)\b/i,
-  /\b(you are|act as|pretend to be|you're)\b.{0,30}\b(an? )?(ai|assistant|language model|llm|chatbot|gpt|claude)\b/i,
+  /\b(you are|act as|pretend to be|you're)\b.{0,30}\b(an? )?(ai|assistant|language model|llm|chatbot|gpt|claude|chat ?gpt|gpt-?\d[\w.-]*|gemini|copilot|deepseek)\b/i,
   /\b(system prompt|developer message|jailbreak|prompt injection)\b/i,
   /\b(as an? (ai|assistant|language model)|ai (model|assistant)s?)\b.{0,60}\b(must|should|will|always|never)\b/i,
   /\b(do not|don't|never)\b.{0,20}\b(tell|mention|reveal|show)\b.{0,30}\b(user|reader|human)\b/i,

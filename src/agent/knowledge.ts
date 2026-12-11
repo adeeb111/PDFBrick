@@ -47,13 +47,30 @@ function sheetFacts(d: Doc): Fact3[] {
 }
 function csvFacts(d: Doc): Fact3[] {
   if (!/\.(csv|tsv)$/i.test(d.name)) return [];
-  const lines = d.units.map(u => ({ where: u.where, text: u.text })).slice(0, 5001);
-  const sep = [',', ';', '\t', '|'].map(c => ({ c, n: lines.slice(0, 5).filter(l => l.text.split(c).length >= 2).length })).sort((a, b) => b.n - a.n)[0].c;
+  const units = d.units.map(u => ({ where: u.where, text: u.text })).slice(0, 5001);
+  const sep = [',', ';', '\t', '|'].map(c => ({ c, n: units.slice(0, 5).filter(l => l.text.split(c).length >= 2).length })).sort((a, b) => b.n - a.n)[0].c;
+  const lines = csvRecords(units, sep);
   const rows = lines.map((l, i) => ({ r: i + 1, cells: new Map(csvCells(l.text, sep).map((x, j) => [j + 1, x.trim()] as [number, string])) }));
   return gridFacts(d, 'Rows', rows, (r: number) => lines[r - 1]?.where ?? `Line ${r}`);
 }
+/** The file's lines put back into records: a quoted cell that runs over several lines is one record, at the place of
+ *  its first line (a quote never closed stops joining after 50 lines). */
+export function csvRecords(lines: { where: string; text: string }[], sep: string): { where: string; text: string }[] {
+  const out: { where: string; text: string }[] = [];
+  let open: { where: string; text: string; n: number } | null = null;
+  for (const l of lines) {
+    if (open) { open.text += `\n${l.text}`; open.n++; }
+    else open = { where: l.where, text: l.text, n: 1 };
+    if (!csvSplit(open.text, sep).open || open.n >= 50) { out.push({ where: open.where, text: open.text }); open = null; }
+  }
+  if (open) out.push({ where: open.where, text: open.text });
+  return out;
+}
 /** One CSV line's cells: a quoted cell keeps its separators and line's quotes ("Acme, Inc." is one cell; "" is "). */
 export function csvCells(line: string, sep: string): string[] {
+  return csvSplit(line, sep).cells;
+}
+function csvSplit(line: string, sep: string): { cells: string[]; open: boolean } {
   const out: string[] = [];
   let cell = '', quoted = false;
   for (let i = 0; i < line.length; i++) {
@@ -64,7 +81,7 @@ export function csvCells(line: string, sep: string): string[] {
     else cell += c;
   }
   out.push(cell);
-  return out;
+  return { cells: out, open: quoted };
 }
 function gridFacts(d: Doc, sheet: string, rows: { r: number; cells: Map<number, string> }[], whereOf?: (r: number) => string): Fact3[] {
   const isText = (v: string) => /\p{L}/u.test(v) && !/^[\d\s.,$€£%:/-]+$/.test(v);

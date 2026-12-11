@@ -88,7 +88,10 @@ const EVERYDAY = new Set(('ls cd cp mv rm mkdir rmdir touch cat less more head t
 interface Tldr { pages: { name: string; about: string; examples: [string, string][] }[] }
 /** The Linux pack: one entry a command, each example a line ("Extract an archive → tar xf file.tar"). */
 export function linuxDocs(p: Tldr): Doc[] {
-  return p.pages.map(c => ({ path: `pack:linux:${c.name}`, name: `Linux · ${c.name}`, boost: EVERYDAY.has(c.name) ? 2.5 : 1, units: [{ where: c.name, text: `${c.name}: ${c.about}` }, ...c.examples.map(([what, code]) => ({ where: c.name, text: `${what}: ${code}` }))] }));
+  /* (a page that is not the shape fetch-packs writes is left out, not the whole pack) */
+  const pages = (Array.isArray(p?.pages) ? p.pages : []).filter(c => c && typeof c.name === 'string' && c.name && typeof c.about === 'string')
+    .map(c => ({ ...c, examples: (Array.isArray(c.examples) ? c.examples : []).filter(e => Array.isArray(e) && typeof e[0] === 'string' && typeof e[1] === 'string') }));
+  return pages.map(c => ({ path: `pack:linux:${c.name}`, name: `Linux · ${c.name}`, boost: EVERYDAY.has(c.name) ? 2.5 : 1, units: [{ where: c.name, text: `${c.name}: ${c.about}` }, ...c.examples.map(([what, code]) => ({ where: c.name, text: `${what}: ${code}` }))] }));
 }
 async function linux(): Promise<Doc[]> {
   if (!('__TAURI_INTERNALS__' in window)) return [];
