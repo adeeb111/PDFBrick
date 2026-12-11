@@ -294,8 +294,10 @@ export function drawNotes(pages: Page[], st: Style, words: Words, m: Measure): D
         continue;
       }
       const x = wide ? left : left + col * (cw + gutter);
-      pg.svg.push(drawSection(s, x, y, w, c, `${p.title}|${s.title}|${s.line}`).svg);
-      const nb = y + d.h + base * 1.1;
+      /* a block that cannot be cut (a flow diagram) and is taller than a page is drawn smaller, so none of it is lost */
+      const k = y + d.h > limit && empty ? Math.max(0.05, (limit - y) / d.h) : 1, drawn = drawSection(s, x, y, w, c, `${p.title}|${s.title}|${s.line}`).svg;
+      pg.svg.push(k < 1 ? `<g transform="translate(${f1(x)} ${f1(y)}) scale(${k.toFixed(4)}) translate(${f1(-x)} ${f1(-y)})">${drawn}</g>` : drawn);
+      const nb = y + d.h * k + base * 1.1;
       if (wide) bottoms = bottoms.map(() => nb); else bottoms[col] = nb;
     }
     out.push(pg);
