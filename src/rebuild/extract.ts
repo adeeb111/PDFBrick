@@ -394,7 +394,7 @@ export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: 
           // a JPEG with a transparency mask would come out with a black box: use the rendered look instead
           // and so is one the page turns, mirrors or slants: the file's own bytes lie the other way
           const upright = im.m[0] > 0 && im.m[3] < 0 && Math.abs(im.m[1]) + Math.abs(im.m[2]) < 0.02 * (im.m[0] - im.m[3]);
-          if (upright && im.filter === 'DCTDecode' && obj instanceof PDFRawStream && !obj.dict.get(PDFName.of('SMask'))) jpg = obj.contents;
+          if (upright && im.filter === 'DCTDecode' && obj instanceof PDFRawStream && jpegAsIs(obj)) jpg = obj.contents;
           else png = await crop(await page(), im.x * scale, im.y * scale, im.w * scale, im.h * scale);
           // in a two-column page a picture belongs to the column of the text nearest to it
           const mid = im.x + im.w / 2, near = lines.filter(l => l.rank !== undefined && mid >= l.x && mid <= l.x2).sort((a, b) => Math.abs(a.y - im.y) - Math.abs(b.y - im.y))[0];
@@ -488,6 +488,9 @@ const keys = new WeakMap<Uint8Array, number>();
 let nextKey = 0;
 const keyOf = (b: Uint8Array) => { let k = keys.get(b); if (k === undefined) { k = ++nextKey; keys.set(b, k); } return k; };
 
+/** Whether a JPEG's own bytes show it as the page does: not with a soft or colour-key mask (it would come out with a
+ *  box round it) and not stored inverted (/Decode), which Word and PowerPoint do not know. */
+export const jpegAsIs = (o: PDFRawStream) => !['SMask', 'Mask', 'Decode'].some(k => o.dict.get(PDFName.of(k)));
 type LinkedRun = PdfTextRun & { link?: string };
 /** The page's web and mail links: where each is (top-left origin, points) and where it goes. */
 function uriLinks(pdf: PDFDocument, i: number, pageH: number): { x0: number; y0: number; x1: number; y1: number; url: string }[] {

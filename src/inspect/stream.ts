@@ -54,3 +54,44 @@ export function decodeCapped(o: PDFRawStream, cap: number, asPacked = false): { 
   const all = decodePDFRawStream(o).decode();
   return { bytes: all.length > cap ? all.subarray(0, cap) : all, cut: all.length > cap };
 }
+
+/** A stream's predictor and the shape it works on, from its DecodeParms (the defaults the PDF standard gives where a
+ *  key is missing): predictor 1 is none. */
+export function predictorOf(o: PDFRawStream): { predictor: number; colors: number; bpc: number; columns: number } {
+  let p = o.dict.lookup(PDFName.of('DecodeParms'));
+  if (p instanceof PDFArray) p = p.lookup(p.size() - 1);
+  const num = (k: string, d: number) => { const v = p instanceof PDFDict ? p.lookup(PDFName.of(k)) : undefined; return v instanceof PDFNumber ? v.asNumber() : d; };
+  return { predictor: num('Predictor', 1), colors: num('Colors', 1), bpc: num('BitsPerComponent', 8), columns: num('Columns', 1) };
+}
+
+/** Unpacked bytes with a predictor undone: PNG row filters (predictors 10 to 15), and TIFF's (2) for 8-bit samples.
+ *  Bytes with no predictor come back as they are; null for one not read here. */
+export function unpredict(d: Uint8Array, predictor: number, colors: number, bpc: number, columns: number): Uint8Array | null {
+  if (predictor <= 1) return d;
+  const bpp = Math.max(1, Math.ceil((colors * bpc) / 8)), row = Math.ceil((colors * bpc * columns) / 8);
+  if (!(row > 0)) return null;
+  if (predictor === 2) {
+    if (bpc !== 8) return null;
+    const out = new Uint8Array(d);
+    for (let r = 0; r + row <= out.length; r += row) for (let i = colors; i < row; i++) out[r + i] = (out[r + i] + out[r + i - colors]) & 255;
+    return out;
+  }
+  if (predictor < 10) return null;
+  const rows = Math.floor(d.length / (row + 1)), out = new Uint8Array(rows * row);
+  for (let r = 0; r < rows; r++) {
+    const f = d[r * (row + 1)], at = r * row;
+    for (let c = 0; c < row; c++) {
+      const x = d[r * (row + 1) + 1 + c], a = c >= bpp ? out[at + c - bpp] : 0, b = r ? out[at - row + c] : 0, ab = c >= bpp && r ? out[at - row + c - bpp] : 0;
+      const pa = Math.abs(b - ab), pb = Math.abs(a - ab), pc = Math.abs(a + b - 2 * ab);
+      out[at + c] = (x + (f === 1 ? a : f === 2 ? b : f === 3 ? (a + b) >> 1 : f === 4 ? (pa <= pb && pa <= pc ? a : pb <= pc ? b : ab) : 0)) & 255;
+    }
+  }
+  return out;
+}
+
+/** A picture's samples: its stream unpacked and any predictor undone (pdf-lib unpacks but leaves the predictor in).
+ *  null when its predictor is one not read here. */
+export function pictureSamples(o: PDFRawStream): Uint8Array | null {
+  const raw = decodePDFRawStream(o).decode(), p = predictorOf(o);
+  return unpredict(raw, p.predictor, p.colors, p.bpc, p.columns);
+}
