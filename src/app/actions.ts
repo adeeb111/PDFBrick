@@ -185,7 +185,7 @@ async function openEach(files: Opening | undefined, inProject: boolean, shown: s
 /** A file opens as what its contents are. A general extension (.xml) is opened only when the contents name a format
  *  PDFBrick reads; a file whose name says one format and whose contents say another is offered as the real one (the
  *  person decides; no means the usual "its contents are not…" refusal). Returns the file to open, or null to skip. */
-async function trueName(f: { name: string; bytes: Uint8Array; path?: string }) {
+export async function trueName(f: { name: string; bytes: Uint8Array; path?: string }) {
   const R = await import('../formats/registry');
   const dot = f.name.lastIndexOf('.'), base = dot > 0 ? f.name.slice(0, dot) : f.name, ext = dot > 0 ? f.name.slice(dot + 1).toLowerCase() : '';
   /* each way of telling has its own whole sentence: by its contents, or its real format */
@@ -198,6 +198,8 @@ async function trueName(f: { name: string; bytes: Uint8Array; path?: string }) {
   if (R.BY_CONTENT.includes(ext)) {
     const real = R.byContent(f.bytes);
     if (real) return as(real, 'contents');
+    /* a draw.io diagram saved as .xml: the other openers read it (open-more.ts) */
+    if ((await import('../formats/open-more')).isMore(f.name, f.bytes)) return f;
     toast(t('{name} was not opened: PDFBrick opens .{ext} files that are bank statements (CAMT.053), graphs, outlines or maps, and this one is none of those.', { name: f.name, ext }), 'bad');
     return null;
   }

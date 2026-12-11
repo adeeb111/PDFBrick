@@ -6,6 +6,12 @@ import { drawings } from '../draw/store';
 import { t } from '../i18n/i18n';
 import { registerSuggestions, openSuggestions, type Suggestion } from './suggest';
 
+/** A page's size as it is shown, which is the space a drawing is in (draw/pdf.ts): the crop box, turned with the page. */
+export function shownSize(pg: { getCropBox(): { width: number; height: number }; getRotation(): { angle: number } }) {
+  const { width, height } = pg.getCropBox(), turned = ((pg.getRotation().angle % 360) + 360) % 180 === 90;
+  return turned ? { width: height, height: width } : { width, height };
+}
+
 type Kind = 'scan' | 'pdf' | 'drawing' | 'write';
 /** `keep`: the strip stays after the step, for finishing touches done one after another. */
 interface Step { label: string; hint: string; run: (anchor: HTMLElement) => Promise<unknown> | unknown; keep?: boolean; /** the workspace it goes to, left out when already there */ to?: 'edit' | 'draw' | 'inspect' }
@@ -39,7 +45,7 @@ const STEPS = (): Record<Kind, Step[]> => ({
   drawing: [
     { label: t('Save as a picture'), hint: t('PNG or SVG, or in a hand-drawn look'), run: async () => {
       const id = state.activeDoc!, { PDFDocument } = await import('pdf-lib');
-      const size = (await PDFDocument.load(controller.current(id).bytes, { updateMetadata: false })).getPage(Math.min(state.currentPage, controller.current(id).pageCount - 1)).getSize();
+      const size = shownSize((await PDFDocument.load(controller.current(id).bytes, { updateMetadata: false })).getPage(Math.min(state.currentPage, controller.current(id).pageCount - 1)));
       const { openLooks } = await import('../draw/look-dialog');
       openLooks(drawings.page(id, state.currentPage), size.width, size.height, (controller.list().find(d => d.id === id)?.name ?? 'drawing').replace(/\.pdf$/i, ''));
     } },
