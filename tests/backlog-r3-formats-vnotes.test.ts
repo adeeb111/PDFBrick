@@ -14,10 +14,10 @@ describe('Visual notes, round 3', () => {
     expect(parseNotes('# A\n## x\nhi\n---\n---\n## y\nthere').length).toBe(2);
   });
   it('a flow diagram taller than the page is drawn smaller, inside the page (T6-6)', () => {
-    const chain = Array.from({ length: 40 }, (_, i) => `N${i} --> N${i + 1}`).join('\n');
+    const chain = Array.from({ length: 40 }, (_, i) => `A --> N${i + 1}`).join('\n');
     const d = drawNotes(parseNotes(`# Flow\n## Steps\n\`\`\`flow\n${chain}\n\`\`\``), DEFAULT_STYLE, words, m);
     const svg = d.map(x => x.svg).join('');
     expect(svg).toContain('N40');
-    expect(svg).toMatch(/scale\(0\.\d+\)/);
+    expect(svg).toMatch(/scale\(0\.\d{4}\) translate\(/);
   });
 });
