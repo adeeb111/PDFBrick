@@ -9,6 +9,7 @@ import { opacityOf } from './pages-more';
 import { contentParts } from './page-color';
 import { readLabels, writeLabels } from './carry';
 import { collectGarbage } from './gc';
+import { userUnit } from './page-size';
 import { radioOptions, radioValue, setRadio, choiceValue, choiceItems } from '../forms/choices';
 import { t } from '../i18n/i18n';
 
@@ -236,7 +237,9 @@ export async function stamp(bytes: Uint8Array, opt: { word: string; color: strin
     const x = opt.spot === 'c' ? (w - bw) / 2 : opt.spot.endsWith('l') ? m : w - bw - m;
     const y = opt.spot === 'c' ? (h - bh) / 2 : opt.spot.startsWith('t') ? m : h - bh - m;
     // the frame, turned back into PDF space: on a turned page it is the same box with its sides swapped
-    page.drawRectangle({ ...toPdf(page, x, y, bw, bh), borderColor: hex(opt.color), borderWidth: 2.2, opacity: 0, borderOpacity: opt.opacity });
+    /* (in the page's own units, which are not points when it sets /UserUnit) */
+    const u = userUnit(page);
+    page.drawRectangle({ ...toPdf(page, x / u, y / u, bw / u, bh / u), borderColor: hex(opt.color), borderWidth: 2.2 / u, opacity: 0, borderOpacity: opt.opacity });
     await st.draw(page, [
       { s: opt.word.toUpperCase(), x: x + bw / 2, y: y + size * 0.95, size, color: opt.color, anchor: 'middle', bold: true, opacity: opt.opacity ?? 0.9 },
       ...(opt.sub ? [{ s: opt.sub, x: x + bw / 2, y: y + size * 1.85, size: size * 0.42, color: opt.color, anchor: 'middle' as const, opacity: opt.opacity ?? 0.9 }] : []),
