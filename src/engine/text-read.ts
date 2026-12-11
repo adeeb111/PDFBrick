@@ -54,8 +54,8 @@ export async function readPage(req: Req): Promise<{ page: PageChars; fonts: Font
   try {
     const n = M.FPDFText_CountChars(tp);
     for (let i = 0; i < n; i++) {
-      /* (a broken table can give a number past Unicode's last) */
-      const u0 = M.FPDFText_GetUnicode(tp, i), u = u0 > 0x10FFFF || u0 < 0 ? 0xFFFD : u0;
+      /* (a broken table can give a number past Unicode's last, or half of a pair of UTF-16 surrogates) */
+      const u0 = M.FPDFText_GetUnicode(tp, i), u = u0 > 0x10FFFF || u0 < 0 || (u0 >= 0xD800 && u0 <= 0xDFFF) ? 0xFFFD : u0;
       const box = M.FPDFText_GetCharBox(tp, i, r, r + 8, r + 16, r + 24);
       const l = box ? P.getValue(r, 'double') - x0 : 0, rr = box ? P.getValue(r + 8, 'double') - x0 : 0, b = box ? P.getValue(r + 16, 'double') - y0 : 0, t = box ? P.getValue(r + 24, 'double') - y0 : 0;
       /* (no origin: the box's bottom left) */
