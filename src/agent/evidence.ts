@@ -191,7 +191,7 @@ export function judge(o: { from: 'model' | 'files'; text: string; sources: strin
 const ASKS = /^(?:what|which|who|whom|whose|why|how|is|are|was|were|does|do|did|can|could|will|would|should|has|have|had|tell me|show me|give me|list|find)\b|^(?:when|where)\s+(?:is|are|was|were|does|do|did|will|would|can|could|should|has|have|had)\b/i;
 /** The most parts a question is split into; past that it is answered as one (each part is a search, and with a model a
  *  call of its own). */
-export const MOST_PARTS = 4;
+export const MOST_PARTS = 8;
 /* "what is the rent and the due date": the second thing asked takes the first one's lead ("what is the due date?"),
    unless the question puts the two together ("the difference between the rent and the deposit": T64-10) */
 const LEAD = /^((?:what|when|where|who|which|how much|how many)\s+(?:is|are|was|were|will be)\s+)(.+?)\s+and\s+((?:the|my|our|its|your)\s+[^,;]+?)([?.!]?)$/i;
