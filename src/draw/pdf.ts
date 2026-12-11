@@ -324,7 +324,8 @@ function stripArt(doc: PDFDocument) {
       const pageRef = items[k], streamRef = items[k + 1];
       if (!(pageRef instanceof PDFRef) || !(streamRef instanceof PDFRef)) continue;
       const page = doc.getPages().find(p => p.ref.toString() === pageRef.toString());
-      const contents = page?.node.get(PDFName.of('Contents'));
+      /* (the page's list may itself be stored by reference) */
+      const contents = page?.node.lookup(PDFName.of('Contents'));
       if (contents instanceof PDFArray) {
         for (let j = contents.size() - 1; j >= 0; j--) { const x = contents.get(j); if (x instanceof PDFRef && x.toString() === streamRef.toString()) contents.remove(j); }
       }

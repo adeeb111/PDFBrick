@@ -201,7 +201,7 @@ export function readPaper(words: OcrWord[]): PaperTable {
 // tax and tip lines are not items; discounts and fees before the subtotal are, since the subtotal includes them.
 // A total line says only that it is the total ("Total", "TOTAL DUE:", "Total (incl. tax) EUR"): an item called
 // "Total cereal" is an item.
-const TOTAL = /^(grand\s*total|total(\s*(due|amount|to\s*pay))?|amount\s*due|balance\s*due|to\s*pay)\b[\s:.-]*(\(.*\)|incl\.?\b.*|including\b.*|[A-Z]{3}|[$€£¥৳₹])?[\s:]*$/i;
+const TOTAL = /^(grand\s*total|total(\s*(due|amount|to\s*pay))?|amount\s*due|balance\s*due|to\s*pay)\b[\s:.-]*(\([^)]*\)\s*)?(incl\.?\b.*|including\b.*|[A-Z]{3}|[$€£¥৳₹])?\s*(\([^)]*\))?[\s:]*$/i;
 // How a receipt was paid, printed between the subtotal and the total. A line that starts "Gift" there is not: a gift card
 // bought after the subtotal is a purchase the total includes (a gift card paid with is printed after the total, where
 // nothing is added up).
@@ -250,6 +250,8 @@ const round = (n: number) => Math.round(n * 100) / 100;
 // ---------------------------------------------------------------- into a workbook
 
 const AMBER = '#FDF0C7';
+/* what a sheet would run as a formula if it were typed in */
+const FORMULA_LIKE = /^\s*[=+\-@]/;
 
 /** One sheet per page read, and a "Check these" sheet listing every flagged cell and why. Receipts get formulas that
  *  add the items up next to the printed total, so a misread digit shows as a difference. */
@@ -269,12 +271,15 @@ export function paperBook(pages: { page: number; t: PaperTable }[]): Sheet[] {
       // a whole number shows as printed (a year 2019, a postcode 90210, a count 3), decimals only where the paper has
       // them; a code with leading zeros (0199) is text, so its zeros stay
       if (n !== null) s.styles.set(key(r, c), { align: 'right', ...(isMoney ? { fmt: 'currency' as const } : /[.,]\d{1,2}\s*[)\-]?$|\.\d+/.test(v) ? { fmt: 'number' as const } : {}), ...(isMoney && cc ? { cur: cc } : {}) });
-      else if (/^0\d+$/.test(v.trim())) s.styles.set(key(r, c), { fmt: 'text' });
+      // a code with leading zeros, and text that would read as a formula (=SUM(A1:A3) printed on the paper), is text
+      else if (/^0\d+$/.test(v.trim()) || FORMULA_LIKE.test(v)) s.styles.set(key(r, c), { fmt: 'text' });
     }));
     for (const f of tb.flags) {
       s.styles.set(key(f.r, f.c), { ...s.styles.get(key(f.r, f.c)), fill: AMBER });
       check.cells.set(key(cr, 0), s.name); check.cells.set(key(cr, 1), addr(f.r, f.c));
-      check.cells.set(key(cr, 2), s.cells.get(key(f.r, f.c)) ?? ''); check.cells.set(key(cr, 3), f.why); cr++;
+      check.cells.set(key(cr, 2), s.cells.get(key(f.r, f.c)) ?? ''); check.cells.set(key(cr, 3), f.why);
+      if (s.styles.get(key(f.r, f.c))?.fmt === 'text') check.styles.set(key(cr, 2), { fmt: 'text' });
+      cr++;
     }
     if (tb.receipt && tb.receipt.items.length) {
       const { amountCol: c, items, extras = [], against: printedRow } = tb.receipt, r0 = tb.rows.length + 1;
@@ -302,6 +307,11 @@ export function settle(t: PaperTable, r: number, c: number, value: string) {
   if (t.curs?.[r]) t.curs[r][c] = n?.cur;
   // a value corrected to money makes its column money (and the paper, if it was not)
   if (n?.money) { t.money = true; t.cur ??= n.cur; if (t.moneyCols) t.moneyCols[c] = true; }
+  // a value corrected away from money: its column is judged again as when the page was first read
+  else if (t.moneyCols) {
+    const marks = t.moneyCols.map((_, k) => t.rows.some(row => { const v = row[k] ?? ''; return !!(readNumber(v) ?? readNumber(v.replace(/\s+/g, '')))?.money; }));
+    t.moneyCols[c] = marks.some(Boolean) ? marks[c] : t.money && t.nums.some(row => row[c] !== null && !Number.isInteger(row[c]!));
+  }
   t.flags = t.flags.filter(f => !(f.r === r && f.c === c) && !f.sum);
   receipt(t);
 }

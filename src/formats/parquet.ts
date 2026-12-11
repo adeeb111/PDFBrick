@@ -32,7 +32,8 @@ export async function readParquet(bytes: Uint8Array): Promise<ParquetRows> {
   const badList = () => new Error(t('the file looks damaged: its column list does not match its schema'));
   /* a schema whose columns are not each a named element with a list of children is the same damage */
   if (!Array.isArray(kids) || !kids.every(c => c && typeof c.element?.name === 'string' && Array.isArray(c.children))) throw badList();
-  const total = Number(metadata.num_rows), names = kids.map(c => c.element.name);
+  /* a footer that leaves out its row count: the row groups' own counts add up to it */
+  const said = Number(metadata.num_rows), total = Number.isFinite(said) ? said : (metadata.row_groups ?? []).reduce((a, g) => a + (Number(g?.num_rows) || 0), 0), names = kids.map(c => c.element.name);
   // hyparquet starts reading every column chunk the row groups list, but waits only for the first chunk under each
   // top-level column: in a damaged file a chunk naming no column, or a second chunk for the same leaf, fails later
   // with nobody listening. Such a file is refused here, before any read starts.

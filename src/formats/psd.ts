@@ -53,6 +53,8 @@ export function readPsd(b: Uint8Array): Psd {
   const comp = d.getUint16(at); at += 2;
   const bpc = depth / 8, plane = w * h, chans: Uint8Array[] = [];
   const use = Math.min(ch, mode === 3 ? 3 : mode === 4 ? 4 : 1);
+  // fewer channels than the colour mode needs (RGB with two): the picture cannot be put together
+  if (use < (mode === 3 ? 3 : mode === 4 ? 4 : 1)) throw new Error(t('the picture data is damaged'));
   if (comp === 0) {
     // a file cut short inside the picture is damage, not black rows
     if (at + use * plane * bpc > b.length) throw new Error(t('the file is cut short inside its picture'));
@@ -68,8 +70,12 @@ export function readPsd(b: Uint8Array): Psd {
         if (end > b.length) throw new Error(t('the file is cut short inside its picture'));
         while (at < end) { const n = (b[at] << 24) >> 24; at++;
           if (o + (n >= 0 ? n + 1 : 1 - n) > (y + 1) * w * bpc) throw new Error(t('the picture data is damaged'));
+          // a run must take its bytes from its own line's packed length, never from the next line's
+          if (n !== -128 && at + (n >= 0 ? n + 1 : 1) > end) throw new Error(t('the picture data is damaged'));
           if (n >= 0) { p.set(b.subarray(at, at + n + 1), o); o += n + 1; at += n + 1; }
           else if (n !== -128) { p.fill(b[at], o, o + 1 - n); o += 1 - n; at++; } }
+        // a line that unpacks short is damage too, not black pixels
+        if (o !== (y + 1) * w * bpc) throw new Error(t('the picture data is damaged'));
       }
       chans.push(bpc === 1 ? p : p.filter((_, i) => i % 2 === 0));
     }

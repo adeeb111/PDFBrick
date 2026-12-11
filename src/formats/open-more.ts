@@ -23,7 +23,9 @@ export function isMore(name: string, bytes: Uint8Array): boolean {
 export async function openMore(f: F): Promise<boolean> {
   const e = ext(f.name);
   const P = await import('./passport');
-  const fail = (err: unknown) => { toast(t('{name} could not be opened: {reason}.', { name: f.name, reason: (err as Error)?.message ?? String(err) }), 'bad'); return false; };
+  // a reader's own words are kept; a slip inside a damaged or deeply nested file is said plainly, as every other
+  // opener says it (never the engine's own message)
+  const fail = async (err: unknown) => { const { friendly } = await import('./open'); toast(t('{name} could not be opened: {reason}.', { name: f.name, reason: friendly(err) }), 'bad'); return false; };
   try {
     /* diagrams: as many pages as the file has, each an editable drawing */
     const D = await import('./diagrams');
@@ -48,16 +50,16 @@ export async function openMore(f: F): Promise<boolean> {
     if (e === 'html' || e === 'htm' || e === 'xhtml') { await (await import('../web/studio')).editFile(f); return true; }
     const NF = await import('../office/newfile'), Doc = await import('./documents');
     const left: import('./documents').LeftOut = {};
-    const lost = () => [...(left.pictures ? [t('Pictures')] : []), ...(left.tables ? [t('Tables (their text came in)')] : []), ...(left.notes ? [t('Footnotes and endnotes')] : []), t('Fonts, sizes and colours')];
+    const lost = () => [...(left.pictures ? [t('Pictures')] : []), ...(left.tables ? [t('Tables (their text came in)')] : []), ...(left.notes ? [t('Footnotes and endnotes')] : []), ...(left.comments ? [t('Comments')] : []), ...(left.cut ? [t('the rest of the document (it is very long)')] : []), t('Fonts, sizes and colours')];
     if (e === 'rtf') { await NF.newDocument(undefined, Doc.rtfToHtml(new TextDecoder('windows-1252').decode(f.bytes), left), `${base(f.name)}.pdf`); note(P, f, t('RTF document'), t('A Write document'), lost()); return true; }
     if (e === 'odt') { await NF.newDocument(undefined, await Doc.odtToHtml(f.bytes, left), `${base(f.name)}.pdf`); note(P, f, t('OpenDocument text'), t('A Write document'), lost()); return true; }
     if (e === 'ods') {
-      const sheets = (await Doc.odsToRows(f.bytes)).filter(s => s.rows.length);
+      const sheets = (await Doc.odsToRows(f.bytes, left)).filter(s => s.rows.length);
       if (!sheets.length) throw new Error(t('it has no cells'));
       const { newSheet, key } = await import('../office/sheet-io');
-      const book = sheets.map(s => { const sh = newSheet(s.name.slice(0, 31)); s.rows.forEach((r, i) => r.forEach((v, j) => { if (v) sh.cells.set(key(i, j), v); })); return sh; });
+      const book = sheets.map(s => { const sh = newSheet(s.name.slice(0, 31)); s.rows.forEach((r, i) => r.forEach((v, j) => { if (v) sh.cells.set(key(i, j), v); if (v.startsWith('=')) sh.styles.set(key(i, j), { fmt: 'text' }); })); return sh; });
       (await import('../office/sheet')).openSheet(undefined, { id: `W${Date.now().toString(36)}`, name: base(f.name), book });
-      note(P, f, t('OpenDocument spreadsheet'), t('Sheets'), [t('Formulas (their results came in), formatting and charts')]);
+      note(P, f, t('OpenDocument spreadsheet'), t('Sheets'), [t('Formulas (their results came in), formatting and charts'), ...(left.cut ? [t('rows, columns or sheets past the import limit')] : [])]);
       return true;
     }
     if (MORE_PICTURES.test(f.name)) {
@@ -84,6 +86,16 @@ export function sizeOf(b: Uint8Array): { w: number; h: number } | null {
     if (is(12, 'VP8X')) return { w: 1 + u24(24), h: 1 + u24(27) };
     if (is(12, 'VP8L')) { const n = v.getUint32(21, true); return { w: 1 + (n & 0x3fff), h: 1 + ((n >>> 14) & 0x3fff) }; }
     return is(12, 'VP8 ') ? { w: v.getUint16(26, true) & 0x3fff, h: v.getUint16(28, true) & 0x3fff } : null;
+  }
+  /* ICO: the largest of its pictures (a PNG inside says its own size; 0 in the directory means 256) */
+  if (b[0] === 0 && b[1] === 0 && b[2] === 1 && b[3] === 0) {
+    let big: { w: number; h: number } | null = null;
+    for (let k = 0, n = v.getUint16(4, true); k < n && 6 + 16 * k + 16 <= b.length; k++) {
+      const e = 6 + 16 * k, at = v.getUint32(e + 12, true);
+      const s = at + 24 <= b.length && b[at] === 0x89 && is(at + 1, 'PNG') ? { w: v.getUint32(at + 16), h: v.getUint32(at + 20) } : { w: b[e] || 256, h: b[e + 1] || 256 };
+      if (!big || s.w * s.h > big.w * big.h) big = s;
+    }
+    return big;
   }
   /* AVIF: the largest size any of its parts gives */
   let best: { w: number; h: number } | null = null;

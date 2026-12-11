@@ -11,10 +11,11 @@ import { t, tn } from '../i18n/i18n';
 const uid = () => `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 
 export async function collect(text: string, source: Clip['source'], boxes?: Clip['boxes']) {
-  const clean = text.replace(/\s+/g, ' ').trim().slice(0, 2000);
+  const whole = text.replace(/\s+/g, ' ').trim(), clean = whole.slice(0, 2000);
   if (!clean) return;
   const ok = await put<Clip>('clips', { id: uid(), text: clean, source, boxes, created: Date.now() });
-  toast(ok ? t('Collected for the Research Board.') : t('The passage could not be kept on this computer.'), ok ? 'ok' : 'bad', ok ? { label: t('See all'), run: () => void showClips() } : undefined);
+  /* a passage longer than a clip holds says so */
+  toast(ok ? (whole.length > clean.length ? t('Collected for the Research Board (its first 2,000 characters).') : t('Collected for the Research Board.')) : t('The passage could not be kept on this computer.'), ok ? 'ok' : 'bad', ok ? { label: t('See all'), run: () => void showClips() } : undefined);
 }
 
 /** Goes back to where a passage came from: the page, if the book is open; otherwise the book is opened there. */
@@ -88,15 +89,17 @@ export async function toBoard(list: Clip[]) {
   const { emptyPage } = await import('../draw/model');
   const page = emptyPage();
   const books = [...new Set(list.map(c => c.source.name))];
-  const colW = 250, gap = 30, x0 = 60;
+  /* laid out round the middle of the new drawing (A4 across), where the board is put down */
+  const colW = 250, gap = 30, x0 = -(books.length * (colW + gap) - gap) / 2, top = -595 / 2;
   books.forEach((name, col) => {
-    let y = 70;
+    let y = top + 70;
     const x = x0 + col * (colW + gap) + colW / 2;
-    page.texts.push({ id: `T:rb${col}${Date.now().toString(36)}`, text: name.replace(/\.pdf$/i, ''), x: x - colW / 2, y: 40, size: 12, b: true });
+    page.texts.push({ id: `T:rb${col}${Date.now().toString(36)}`, text: name.replace(/\.pdf$/i, ''), x: x - colW / 2, y: top + 40, size: 12, b: true });
     for (const c of list.filter(q => q.source.name === name)) {
-      const lines = wrapLines(c.text, 42, 7), h = 24 + lines.length * 13 + (c.note ? 14 : 0);
+      /* the source line with its note is broken into lines as the passage is, and the card is as tall as both */
+      const lines = wrapLines(c.text, 42, 7), foot = wrapLines(`— p. ${c.source.page + 1}${c.note ? ` · ${c.note}` : ''}`, 42, 4), h = 24 + (lines.length + foot.length - 1) * 13 + (c.note ? 14 : 0);
       page.boxes.push({
-        id: `DB:rb${c.id}`, text: [...lines, `— p. ${c.source.page + 1}${c.note ? ` · ${c.note}` : ''}`].join('\n'), shape: 'box', x, y: y + h / 2, w: colW, h, fs: 9,
+        id: `DB:rb${c.id}`, text: [...lines, ...foot].join('\n'), shape: 'box', x, y: y + h / 2, w: colW, h, fs: 9,
         props: { Source: c.source.name, Page: String(c.source.page + 1) }, origin: { file: c.source.name, where: `page ${c.source.page + 1}`, at: c.created },
       });
       y += h + 16;

@@ -76,7 +76,7 @@ const PATH = /^(?:[ML]\s?-?\d{1,6}(?:\.\d{1,2})?[ ,]-?\d{1,6}(?:\.\d{1,2})?\s?){
 
 /** A notebook as it should be: known fields only, text cleaned, sizes capped, ids that are only letters and digits.
  *  Null when it is not a notebook at all. */
-export function cleanNotebook(raw: unknown): Notebook | null {
+export function cleanNotebook(raw: unknown, cut?: { sections: boolean; pages: boolean }): Notebook | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
   if (!Array.isArray(r.sections)) return null;
@@ -84,18 +84,25 @@ export function cleanNotebook(raw: unknown): Notebook | null {
   const seen = new Set<string>();
   const idOf = (v: unknown, p: string) => { const s = typeof v === 'string' && ID.test(v) && !seen.has(v) ? v : uid(p); seen.add(s); return s; };
   const sections: NSection[] = [];
+  /* sections and pages past the caps are noted, so the import can say they were left out */
+  if (cut && r.sections.length > LIMITS.sections) cut.sections = true;
   for (const sx of r.sections.slice(0, LIMITS.sections)) {
     if (!sx || typeof sx !== 'object') continue;
     const s = sx as Record<string, unknown>;
     const ps: NPage[] = [];
     for (const px of Array.isArray(s.pages) ? s.pages : []) {
-      if (!px || typeof px !== 'object' || pages >= LIMITS.pages) continue;
+      if (!px || typeof px !== 'object') continue;
+      if (pages >= LIMITS.pages) { if (cut) cut.pages = true; continue; }
       const p = px as Record<string, unknown>;
       /* (a page is never emptied for its size: a long one is kept whole) */
       const html = typeof p.html === 'string' ? sanitizeHtml(p.html, true) : '';
+      // as much ink as the editor lets a page hold: a stroke is taken while the page holds no more than inkChars
+      let inkChars = 0;
       const ink = (Array.isArray(p.ink) ? p.ink : []).slice(0, LIMITS.ink).flatMap(k => {
         const o = k as Record<string, unknown>;
-        return o && typeof o.d === 'string' && PATH.test(o.d) && typeof o.c === 'string' && COLOR.test(o.c) && typeof o.w === 'number' && o.w > 0 && o.w <= 40 ? [{ d: o.d, c: o.c, w: o.w }] : [];
+        if (inkChars > LIMITS.inkChars || !(o && typeof o.d === 'string' && PATH.test(o.d) && typeof o.c === 'string' && COLOR.test(o.c) && typeof o.w === 'number' && o.w > 0 && o.w <= 40)) return [];
+        inkChars += o.d.length;
+        return [{ d: o.d, c: o.c, w: o.w }];
       });
       const fl = (Array.isArray(p.files) ? p.files : []).flatMap(f => {
         const o = f as Record<string, unknown>;
@@ -126,7 +133,7 @@ export async function packNotebook(nb: Notebook, file: (id: string) => Promise<U
 
 /** A .bricknote file read back: the notebook (with new ids, so it never replaces one already here) and its files.
  *  A string says why it could not be read. */
-export function unpackNotebook(bytes: Uint8Array): { notebook: Notebook; files: Map<string, Uint8Array>; missing: number } | string {
+export function unpackNotebook(bytes: Uint8Array): { notebook: Notebook; files: Map<string, Uint8Array>; missing: number; cut: { sections: boolean; pages: boolean } } | string {
   /* the notebook first, then only the files its pages name (nothing else in the zip is unpacked) */
   let meta: Uint8Array | undefined;
   try { meta = safeUnzip(bytes, { ...UNPACK, maxEntry: LIMITS.html, want: n => n === 'bricknote.json' })['bricknote.json']; }
@@ -136,7 +143,8 @@ export function unpackNotebook(bytes: Uint8Array): { notebook: Notebook; files: 
   try { raw = JSON.parse(strFromU8(meta)); } catch { return 'damaged'; }
   const r = raw as Record<string, unknown> | null;
   if (!r || r.mark !== MARK) return 'not a notebook';
-  const nb = cleanNotebook(r.notebook); if (!nb) return 'damaged';
+  const cut = { sections: false, pages: false };
+  const nb = cleanNotebook(r.notebook, cut); if (!nb) return 'damaged';
   const named = new Set(filesOf(nb).map(f => `files/${f.id}`));
   let parts: Record<string, Uint8Array>;
   try { parts = named.size ? safeUnzip(bytes, { ...UNPACK, want: n => named.has(n) }) : {}; }
@@ -154,7 +162,7 @@ export function unpackNotebook(bytes: Uint8Array): { notebook: Notebook; files: 
     });
     if (!p.files.length) delete p.files;
   }
-  return { notebook: nb, files, missing };
+  return { notebook: nb, files, missing, cut };
 }
 
 // ---------------------------------------------------------------- search

@@ -54,8 +54,10 @@ export async function sources(first?: Source): Promise<Source[]> {
   const [S, M] = await Promise.all([import('../database/store'), import('../database/model')]);
   for (const base of await S.bases()) for (const tb of base.tables) {
     if (!tb.rows.length) continue;
-    const id = S.liveBookId(base), live = !!base.live && !!p?.books.some(b => b.id === id), grid = live ? M.liveGrid(tb, base) : M.gridOf(tb, base);
-    out.push({ id: `d:${base.id}:${tb.id}`, name: `${base.name} › ${tb.name}`, grid, ...(live && grid.length * grid[0].length <= P.MAX_LIVE_CELLS ? { live: { book: id, sheet: tb.name.slice(0, 31) || 'Table', sheetId: tb.id, range: { r: 0, c: 0, r2: grid.length - 1, c2: grid[0].length - 1 } } } : {}) });
+    const id = S.liveBookId(base), live = !!base.live && !!p?.books.some(b => b.id === id);
+    /* a table is charted from its first rows, as a workbook sheet is (a cut one is not kept up to date) */
+    const { grid, all } = firstRows(live ? M.liveGrid(tb, base) : M.gridOf(tb, base));
+    out.push({ id: `d:${base.id}:${tb.id}`, name: `${base.name} › ${tb.name}`, grid, ...(all ? { all } : {}), ...(live && !all && grid.length * grid[0].length <= P.MAX_LIVE_CELLS ? { live: { book: id, sheet: tb.name.slice(0, 31) || 'Table', sheetId: tb.id, range: { r: 0, c: 0, r2: grid.length - 1, c2: grid[0].length - 1 } } } : {}) });
   }
   return out;
 }

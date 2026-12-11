@@ -26,8 +26,8 @@ export interface DBox {
 export interface Origin { file: string; where?: string; at: number }
 /** A Live Brick: this item shows a project workbook's cell or chart and updates with it. */
 export interface LiveRef { book: string; sheet: string; /** the sheet's lasting id (a rename keeps it); older items have only the name */ sheetId?: string; range: { r: number; c: number; r2: number; c2: number }; chart?: { type: import('../viz/data').Kind; title: string; w: number; h: number; /** the columns each field reads (Visualization Studio); none: Sheets' own reading of the block */ fields?: import('../viz/data').Fields; vopts?: { log?: boolean; labels?: boolean }; opts?: { xTitle?: string; yTitle?: string; legend?: 'bottom' | 'top' | 'right' | 'none'; labels?: boolean; trend?: boolean; fmt?: 'general' | 'number' | 'percent' | 'currency' } } }
-export interface DText { id: string; hide?: boolean; text: string; x: number; y: number; size?: number; color?: string; b?: boolean; mono?: boolean; layer?: 'drawing' | 'notes'; live?: LiveRef; origin?: Origin }
-export interface DNote { id: string; text: string; x: number; y: number; hide?: boolean }
+export interface DText { id: string; hide?: boolean; lock?: boolean; text: string; x: number; y: number; size?: number; color?: string; b?: boolean; mono?: boolean; layer?: 'drawing' | 'notes'; live?: LiveRef; origin?: Origin }
+export interface DNote { id: string; text: string; x: number; y: number; hide?: boolean; lock?: boolean }
 export interface DLink {
   id: string; a: string; b: string; label?: string; color?: string; width?: number; hide?: boolean;
   /** a protocol run between the two (TopoDraw's key O): its key, the end that alone runs it, and whether it is down */

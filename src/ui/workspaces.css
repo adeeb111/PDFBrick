@@ -702,6 +702,7 @@
 @media (hover: hover) and (pointer: fine) { .st-item:hover:not([aria-selected="true"]) { background: var(--hover); } }
 .st-item.dragging { opacity: .5; }
 .st-item.drop-before { box-shadow: 0 -2px 0 var(--accent); }
+.st-item.drop-after { box-shadow: 0 2px 0 var(--accent); }
 .st-item .grip { color: var(--muted); cursor: grab; touch-action: none; display: grid; place-items: center; width: 20px; }
 .st-item .grip .ico { width: 16px; height: 16px; }
 .st-thumb { width: 96px; height: 54px; border-radius: 5px; box-shadow: 0 0 0 1px var(--line); flex: none; }

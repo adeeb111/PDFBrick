@@ -19,8 +19,11 @@ const ext = (n: string) => /\.([^.]+)$/.exec(n.toLowerCase())?.[1] ?? '';
 /** Files bigger than this are shown without colours (typing stays quick). */
 const PLAIN_OVER = 600_000;
 
+/* an open editor's own way out, which asks before unsaved changes are lost */
+const leaving = new WeakMap<Element, () => Promise<boolean>>();
 export async function openCode(f: CodeFile) {
-  document.querySelector('.codeview')?.remove();
+  const open = document.querySelector('.codeview');
+  if (open) { if (!await (leaving.get(open)?.() ?? Promise.resolve(true))) return; open.remove(); }
   const { readText } = await import('../formats/registry');
   const read = readText(f.bytes);
   const bom = f.bytes[0] === 0xef && f.bytes[1] === 0xbb && f.bytes[2] === 0xbf;
@@ -129,9 +132,10 @@ export async function openCode(f: CodeFile) {
     } catch (e) { toast(t('Not saved: {reason}', { reason: native.fromDesktop(e) }), 'bad'); }
   };
   const close = async () => {
-    if (ta.value !== saved) { const { ask } = await import('../app/form'); if (!await ask(t('Close {name} without saving your changes?', { name }))) return; }
-    el.remove();
+    if (ta.value !== saved) { const { ask } = await import('../app/form'); if (!await ask(t('Close {name} without saving your changes?', { name }))) return false; }
+    el.remove(); return true;
   };
+  leaving.set(el, close);
   el.addEventListener('click', async e => {
     const a = (e.target as HTMLElement).closest<HTMLElement>('[data-cv]')?.dataset.cv;
     if (a === 'close') await close();

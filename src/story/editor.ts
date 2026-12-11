@@ -5,7 +5,7 @@ import { backCrumb } from '../app/nav';
 import { esc, toast, download, pickPdfs } from '../app/dom';
 import { askForm, parsePages, ask } from '../app/form';
 import { state, controller, renderer } from '../app/state';
-import { type Story, type Scene, type Output, newStory, newScene, loadStory, keepStory, totalSeconds, onFlush, onReplace, MAX_SCENES } from './model';
+import { type Story, type Scene, type Output, newStory, newScene, loadStory, keepStory, totalSeconds, onFlush, onReplace, MAX_SCENES, dropMark, readSeconds } from './model';
 import { drawScene, bitmap, forgetBitmaps, videoCuts } from './render';
 import { bookCuts } from './book';
 import { t, tn, currentLang } from '../i18n/i18n';
@@ -335,8 +335,13 @@ function wire() {
     const s = cur(); if (!s) return;
     if (f === 'caption') update(() => { s.caption = t.value; });
     if (f === 'text') update(() => { s.text = t.value; });
-    if (f === 'seconds') { const n = Math.round(Number(t.value)); if (n >= 1 && n <= 30) update(() => { s.seconds = n; }); }
+    if (f === 'seconds') { const n = readSeconds(t.value); if (n !== null) update(() => { s.seconds = n; }); }
     if (f === 'zoom') update(() => { s.zoom = t.checked; });
+  });
+  // a seconds value outside 1 to 30 is not kept, so the field goes back to what the scene holds
+  root.addEventListener('change', e => {
+    const t = e.target as HTMLInputElement;
+    if (t.dataset.f === 'seconds') { const s = cur(); if (s) t.value = String(s.seconds); }
   });
   // Keyboard: the scene list works like a list box.
   $('.st-list').addEventListener('keydown', e => {
@@ -368,7 +373,8 @@ function wire() {
       const items = [...list.querySelectorAll<HTMLElement>('.st-item')];
       to = items.findIndex(it => { const r = it.getBoundingClientRect(); return ev.clientY < r.top + r.height / 2; });
       if (to < 0) to = items.length - 1; else if (to > from) to--;
-      items.forEach((it, i) => it.classList.toggle('drop-before', i === (to >= from ? to + 1 : to) && i !== from));
+      const m = dropMark(from, to, items.length);
+      items.forEach((it, i) => { it.classList.toggle('drop-before', !!m && !m.after && i === m.i); it.classList.toggle('drop-after', !!m && m.after && i === m.i); });
     };
     const onUp = () => {
       list.removeEventListener('pointermove', onMove); list.removeEventListener('pointerup', onUp); list.removeEventListener('pointercancel', onUp);
