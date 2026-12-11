@@ -2,7 +2,7 @@
 // slanted), lines and paths as strokes, text as text, pictures kept inside it as pictures. Parts used again (<use>,
 // symbols) are drawn where they are used, moved, turned and scaled as the file says; what the file hides stays out.
 import type { DBox, DInk, DText } from '../draw/model';
-import { blank, colour, fit, nid, type DiagramPage } from './diagrams';
+import { blank, colour, fit, nid, ENTITIES, type DiagramPage } from './diagrams';
 
 /** a b c d e f, as in SVG's matrix(): x' = ax + cy + e, y' = bx + dy + f */
 type M = [number, number, number, number, number, number];
@@ -15,7 +15,7 @@ const put = (m: M, x: number, y: number): [number, number] => [m[0] * x + m[2] *
 export function transformOf(s: string): M {
   let m = ONE;
   for (const [, name, args] of s.matchAll(/(matrix|translate|scale|rotate|skewX|skewY)\s*\(([^)]*)\)/g)) {
-    const n = (args.match(/[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi) ?? []).map(Number), a = n[0] ?? 0, r = (a * Math.PI) / 180;
+    const n = (args.match(/[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g) ?? []).map(Number), a = n[0] ?? 0, r = (a * Math.PI) / 180;
     if (name === 'matrix') { if (n.length === 6) m = times(m, n as M); }
     else if (name === 'translate') m = times(m, [1, 0, 0, 1, a, n[1] ?? 0]);
     else if (name === 'scale') m = times(m, [n[0] ?? 1, 0, 0, n[1] ?? n[0] ?? 1, 0, 0]);
@@ -26,7 +26,8 @@ export function transformOf(s: string): M {
   return m;
 }
 
-const NAMED: Record<string, string> = { black: '#000000', white: '#FFFFFF', red: '#FF0000', green: '#008000', blue: '#0000FF', yellow: '#FFFF00', orange: '#FFA500', purple: '#800080', gray: '#808080', grey: '#808080', silver: '#C0C0C0', lightgray: '#D3D3D3', lightgrey: '#D3D3D3', darkgray: '#A9A9A9', darkgrey: '#A9A9A9', navy: '#000080', teal: '#008080', maroon: '#800000', olive: '#808000', lime: '#00FF00', aqua: '#00FFFF', cyan: '#00FFFF', fuchsia: '#FF00FF', magenta: '#FF00FF', pink: '#FFC0CB', brown: '#A52A2A', gold: '#FFD700', lightblue: '#ADD8E6', steelblue: '#4682B4' };
+// every CSS named colour, as name and hex in one list (a new one is added as two more words)
+const NAMED: Record<string, string> = Object.fromEntries(('aliceblue F0F8FF antiquewhite FAEBD7 aqua 00FFFF aquamarine 7FFFD4 azure F0FFFF beige F5F5DC bisque FFE4C4 black 000000 blanchedalmond FFEBCD blue 0000FF blueviolet 8A2BE2 brown A52A2A burlywood DEB887 cadetblue 5F9EA0 chartreuse 7FFF00 chocolate D2691E coral FF7F50 cornflowerblue 6495ED cornsilk FFF8DC crimson DC143C cyan 00FFFF darkblue 00008B darkcyan 008B8B darkgoldenrod B8860B darkgray A9A9A9 darkgreen 006400 darkgrey A9A9A9 darkkhaki BDB76B darkmagenta 8B008B darkolivegreen 556B2F darkorange FF8C00 darkorchid 9932CC darkred 8B0000 darksalmon E9967A darkseagreen 8FBC8F darkslateblue 483D8B darkslategray 2F4F4F darkslategrey 2F4F4F darkturquoise 00CED1 darkviolet 9400D3 deeppink FF1493 deepskyblue 00BFFF dimgray 696969 dimgrey 696969 dodgerblue 1E90FF firebrick B22222 floralwhite FFFAF0 forestgreen 228B22 fuchsia FF00FF gainsboro DCDCDC ghostwhite F8F8FF gold FFD700 goldenrod DAA520 gray 808080 green 008000 greenyellow ADFF2F grey 808080 honeydew F0FFF0 hotpink FF69B4 indianred CD5C5C indigo 4B0082 ivory FFFFF0 khaki F0E68C lavender E6E6FA lavenderblush FFF0F5 lawngreen 7CFC00 lemonchiffon FFFACD lightblue ADD8E6 lightcoral F08080 lightcyan E0FFFF lightgoldenrodyellow FAFAD2 lightgray D3D3D3 lightgreen 90EE90 lightgrey D3D3D3 lightpink FFB6C1 lightsalmon FFA07A lightseagreen 20B2AA lightskyblue 87CEFA lightslategray 778899 lightslategrey 778899 lightsteelblue B0C4DE lightyellow FFFFE0 lime 00FF00 limegreen 32CD32 linen FAF0E6 magenta FF00FF maroon 800000 mediumaquamarine 66CDAA mediumblue 0000CD mediumorchid BA55D3 mediumpurple 9370DB mediumseagreen 3CB371 mediumslateblue 7B68EE mediumspringgreen 00FA9A mediumturquoise 48D1CC mediumvioletred C71585 midnightblue 191970 mintcream F5FFFA mistyrose FFE4E1 moccasin FFE4B5 navajowhite FFDEAD navy 000080 oldlace FDF5E6 olive 808000 olivedrab 6B8E23 orange FFA500 orangered FF4500 orchid DA70D6 palegoldenrod EEE8AA palegreen 98FB98 paleturquoise AFEEEE palevioletred DB7093 papayawhip FFEFD5 peachpuff FFDAB9 peru CD853F pink FFC0CB plum DDA0DD powderblue B0E0E6 purple 800080 rebeccapurple 663399 red FF0000 rosybrown BC8F8F royalblue 4169E1 saddlebrown 8B4513 salmon FA8072 sandybrown F4A460 seagreen 2E8B57 seashell FFF5EE sienna A0522D silver C0C0C0 skyblue 87CEEB slateblue 6A5ACD slategray 708090 slategrey 708090 snow FFFAFA springgreen 00FF7F steelblue 4682B4 tan D2B48C teal 008080 thistle D8BFD8 tomato FF6347 turquoise 40E0D0 violet EE82EE wheat F5DEB3 white FFFFFF whitesmoke F5F5F5 yellow FFFF00 yellowgreen 9ACD32').split(' ').reduce<[string, string][]>((o, w, i, a) => (i % 2 ? o : [...o, [w, `#${a[i + 1]}`]]), []));
 function paint(v: string | undefined): string | undefined {
   const s = (v ?? '').trim().toLowerCase(), rgb = /^rgba?\(\s*([\d.]+)(%?)[\s,]+([\d.]+)%?[\s,]+([\d.]+)%?/.exec(s);
   if (rgb) return `#${[rgb[1], rgb[3], rgb[4]].map(x => Math.min(255, Math.round(Number(x) * (rgb[2] ? 2.55 : 1))).toString(16).padStart(2, '0')).join('')}`.toUpperCase();
@@ -44,8 +45,12 @@ const KEPT = ['fill', 'stroke', 'stroke-width', 'font-size', 'visibility', 'font
 const NOT_DRAWN = new Set(['defs', 'style', 'title', 'desc', 'metadata', 'clippath', 'mask', 'lineargradient', 'radialgradient', 'symbol', 'marker', 'pattern', 'filter', 'script']);
 /** More parts than this (a small file whose parts use each other many times over) are counted, not drawn. */
 const MAX_PARTS = 50_000;
+/** Parts nested deeper than this are not followed (real pictures nest a few dozen deep at most). */
+const MAX_DEPTH = 200;
 
 export function readSvgShapes(text: string): DiagramPage[] {
+  // entities of its own would grow inside the browser's parser before any limit here sees them
+  if (/<!ENTITY/i.test(text)) throw new Error(ENTITIES);
   const doc = new DOMParser().parseFromString(text, 'image/svg+xml'), svg = doc.documentElement;
   if (svg.nodeName.toLowerCase().replace(/^svg:/, '') !== 'svg') throw new Error('this is not an SVG picture');
   const p = blank(), css = sheetOf(svg), ids = new Map([...svg.querySelectorAll('[id]')].map(e => [e.getAttribute('id')!, e] as const));
@@ -67,13 +72,15 @@ export function readSvgShapes(text: string): DiagramPage[] {
     return o;
   };
 
-  const draw = (e: Element, m0: M, from: Look, using: string[]): void => {
+  const draw = (e: Element, m0: M, from: Look, using: string[], depth = 0): void => {
     const tag = e.nodeName.toLowerCase().replace(/^svg:/, '');
     if (NOT_DRAWN.has(tag) && !(tag === 'symbol' && using.length)) return;
     if (++parts > MAX_PARTS) { skipped++; return; }
+    /* groups inside groups past this (a crafted or machine-made file) are counted, not followed: the stack would end first */
+    if (depth > MAX_DEPTH) { skipped++; return; }
     const look = lookOf(e, from), m = times(m0, transformOf(e.getAttribute('transform') ?? ''));
     if (look.display === 'none') return;
-    const inside = (at: M) => { for (const c of [...e.children]) draw(c, at, look, using); };
+    const inside = (at: M) => { for (const c of [...e.children]) draw(c, at, look, using, depth + 1); };
     if (tag === 'g' || tag === 'a' || tag === 'switch' || tag === 'symbol') { inside(m); return; }
     if (tag === 'svg') { inside(times(times(m, [1, 0, 0, 1, num(e, 'x'), num(e, 'y')]), into(e, e))); return; }
     if (tag === 'use') {
@@ -81,7 +88,7 @@ export function readSvgShapes(text: string): DiagramPage[] {
       /* (a part that uses itself is drawn no further) */
       if (!to || using.includes(id) || using.length > 20) { skipped++; return; }
       const at = times(m, [1, 0, 0, 1, num(e, 'x'), num(e, 'y')]);
-      draw(to, /^(svg:)?symbol$/i.test(to.nodeName) ? times(at, into(to, e)) : at, look, [...using, id]);
+      draw(to, /^(svg:)?symbol$/i.test(to.nodeName) ? times(at, into(to, e)) : at, look, [...using, id], depth + 1);
       return;
     }
     if (look.visibility === 'hidden' || look.visibility === 'collapse') return;
@@ -122,8 +129,9 @@ export function readSvgShapes(text: string): DiagramPage[] {
     if (tag === 'path') {
       if (unseen) return;
       /* each piece of the path is its own stroke: no line is drawn from the end of one to the start of the next */
-      const d = e.getAttribute('d') ?? '', starts: number[] = [], pts = pathPoints(d, starts), closed = /z\s*$/i.test(d);
-      starts.forEach((s, i) => line(pts.slice(s, starts[i + 1] ?? pts.length), closed));
+      /* (a fill fills every piece, closed or not, as SVG does: each is taken as closed for its fill) */
+      const d = e.getAttribute('d') ?? '', starts: number[] = [], pts = pathPoints(d, starts);
+      starts.forEach((s, i) => line(pts.slice(s, starts[i + 1] ?? pts.length), true));
       return;
     }
     skipped++;
@@ -146,7 +154,8 @@ export function readSvgShapes(text: string): DiagramPage[] {
       p.texts.push({ id: nid('DT:'), text: s, x: X, y: Y, size: Math.max(1, Math.round(px(at) * scale)), ...(c ? { color: c } : {}), ...(/^(bold|[6-9]00)$/.test(at['font-weight'] ?? '') ? { b: true } : {}) } as DText);
       if (turned) skipped++;
     };
-    const walk = (n: Element, l: Look) => {
+    const walk = (n: Element, l: Look, depth = 0) => {
+      if (depth > MAX_DEPTH) { skipped++; return; }
       for (const c of [...n.childNodes]) {
         if (c.nodeType === 3 || c.nodeType === 4) { if (!said.trim()) at = l; said += c.nodeValue ?? ''; continue; }
         if (c.nodeType !== 1 || NOT_DRAWN.has(c.nodeName.toLowerCase())) continue;
@@ -159,7 +168,7 @@ export function readSvgShapes(text: string): DiagramPage[] {
           if (t.hasAttribute('y')) y = num(t, 'y');
           y += em('dy');
         }
-        walk(t, own);
+        walk(t, own, depth + 1);
       }
     };
     walk(e, look); end();
@@ -173,9 +182,11 @@ export function readSvgShapes(text: string): DiagramPage[] {
 /** A path's points (lines and curves sampled), absolute and relative, for M L H V C S Q T Z. Arcs go straight. `starts`
  *  is given the place in the list where each piece of the path begins. */
 export function pathPoints(d: string, starts: number[] = []): [number, number][] {
-  const tok = d.match(/[a-zA-Z]|[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/g) ?? [];
-  const out: [number, number][] = []; let i = 0, cmd = '', x = 0, y = 0, sx = 0, sy = 0, cx = 0, cy = 0, ended = false;
+  const tok = d.match(/[a-zA-Z]|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g) ?? [];
+  const out: [number, number][] = []; let i = 0, cmd = '', x = 0, y = 0, sx = 0, sy = 0, cx = 0, cy = 0, qx = 0, qy = 0, ended = false;
   const n = () => Number(tok[i++]);
+  /* an arc's two flags are one digit each and may run into what follows ("01162.55" is 0, 1 and 162.55) */
+  const flag = () => { const s = tok[i]; if (s && s.length > 1 && /^[01]/.test(s)) { tok[i] = s.slice(1); return +s[0]; } return n(); };
   const curve = (pts: [number, number][], q: boolean) => {
     const [p0, p1, p2, p3] = pts;
     for (let k = 1; k <= 8; k++) {
@@ -184,23 +195,24 @@ export function pathPoints(d: string, starts: number[] = []): [number, number][]
     }
   };
   for (let guard = 0; i < tok.length && out.length < 20000 && guard < 200000; guard++) {
-    if (/[a-zA-Z]/.test(tok[i])) cmd = tok[i++];
+    if (/^[a-zA-Z]$/.test(tok[i])) cmd = tok[i++];
     const rel = cmd === cmd.toLowerCase(), C = cmd.toUpperCase(), bx = rel ? x : 0, by = rel ? y : 0;
     /* (after a closed piece, one that goes on without a move starts where that one did) */
     if (ended && C !== 'M' && C !== 'Z') { starts.push(out.length); out.push([x, y]); }
     ended = false;
     if (C === 'M') { x = bx + n(); y = by + n(); sx = x; sy = y; starts.push(out.length); out.push([x, y]); cmd = rel ? 'l' : 'L'; }
-    else if (C === 'L' || C === 'T') { x = bx + n(); y = by + n(); out.push([x, y]); }
+    else if (C === 'L') { x = bx + n(); y = by + n(); out.push([x, y]); }
     else if (C === 'H') { x = bx + n(); out.push([x, y]); }
     else if (C === 'V') { y = by + n(); out.push([x, y]); }
-    else if (C === 'C') { const a: [number, number] = [bx + n(), by + n()], b: [number, number] = [bx + n(), by + n()], e: [number, number] = [bx + n(), by + n()]; curve([[x, y], a, b, e], false); cx = b[0]; cy = b[1]; x = e[0]; y = e[1]; continue; }
-    else if (C === 'S') { const a: [number, number] = [2 * x - cx, 2 * y - cy], b: [number, number] = [bx + n(), by + n()], e: [number, number] = [bx + n(), by + n()]; curve([[x, y], a, b, e], false); cx = b[0]; cy = b[1]; x = e[0]; y = e[1]; continue; }
-    else if (C === 'Q') { const a: [number, number] = [bx + n(), by + n()], e: [number, number] = [bx + n(), by + n()]; curve([[x, y], a, e], true); x = e[0]; y = e[1]; }
-    else if (C === 'A') { n(); n(); n(); n(); n(); x = bx + n(); y = by + n(); out.push([x, y]); }
+    else if (C === 'C') { const a: [number, number] = [bx + n(), by + n()], b: [number, number] = [bx + n(), by + n()], e: [number, number] = [bx + n(), by + n()]; curve([[x, y], a, b, e], false); cx = b[0]; cy = b[1]; x = e[0]; y = e[1]; qx = x; qy = y; continue; }
+    else if (C === 'S') { const a: [number, number] = [2 * x - cx, 2 * y - cy], b: [number, number] = [bx + n(), by + n()], e: [number, number] = [bx + n(), by + n()]; curve([[x, y], a, b, e], false); cx = b[0]; cy = b[1]; x = e[0]; y = e[1]; qx = x; qy = y; continue; }
+    /* a smooth quadratic (T) takes its control point mirrored from the one before, when that was a Q or T */
+    else if (C === 'Q' || C === 'T') { const a: [number, number] = C === 'Q' ? [bx + n(), by + n()] : [2 * x - qx, 2 * y - qy], e: [number, number] = [bx + n(), by + n()]; curve([[x, y], a, e], true); x = e[0]; y = e[1]; cx = x; cy = y; qx = a[0]; qy = a[1]; continue; }
+    else if (C === 'A') { n(); n(); n(); flag(); flag(); x = bx + n(); y = by + n(); out.push([x, y]); }
     else if (C === 'Z') { x = sx; y = sy; out.push([x, y]); ended = true; }
     else i++;
     /* (a smooth curve after anything but a curve starts from its own place) */
-    cx = x; cy = y;
+    cx = x; cy = y; qx = x; qy = y;
   }
   return out.slice(0, 20000);
 }
