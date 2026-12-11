@@ -7,6 +7,7 @@ import type { PdfDocumentObject } from '@embedpdf/models';
 import { scanPage, IN_APPEARANCE } from '../core/content';
 import { displayMatrix } from '../draw/pdf';
 import { collectGarbage } from '../core/gc';
+import { dropWidgets } from '../core/form-prune';
 import { decodeWhole } from '../inspect/stream';
 import { blankElsewhere, inAttached, leftElsewhere, type Wanted } from './find-elsewhere';
 import { t, tn } from '../i18n/i18n';
@@ -276,12 +277,13 @@ export async function pageToPicture(doc: PDFDocument, i: number, jpg: Uint8Array
   const old = doc.getPage(i), { width, height } = old.getCropBox(), rot = old.getRotation().angle % 180 !== 0;
   const [W, H] = rot ? [height, width] : [width, height];
   // links stay on the picture page, moved to where they are shown; comments and form fields are only in the picture
-  const toPicture = mul(inv(shownMatrix(old)), [1, 0, 0, -1, 0, H]), links: PDFObject[] = [];
+  const toPicture = mul(inv(shownMatrix(old)), [1, 0, 0, -1, 0, H]), links: PDFObject[] = [], boxes: PDFObject[] = [];
   let flattened = 0;
   const annots = old.node.lookup(PDFName.of('Annots'));
   if (annots instanceof PDFArray) for (let k = 0; k < annots.size(); k++) {
     const a = annots.lookup(k), rect = a instanceof PDFDict ? a.lookup(PDFName.of('Rect')) : undefined;
     if (!(a instanceof PDFDict)) continue;
+    if (a.get(PDFName.of('Subtype'))?.toString() === '/Widget') boxes.push(a);
     if (a.get(PDFName.of('Subtype'))?.toString() !== '/Link' || !(rect instanceof PDFArray)) { flattened++; continue; }
     const [x1, y1, x2, y2] = rect.asArray().map(n => (n instanceof PDFNumber ? n.asNumber() : 0));
     const b = mapBox(toPicture, { x: Math.min(x1, x2), y: Math.min(y1, y2), w: Math.abs(x2 - x1), h: Math.abs(y2 - y1) });
@@ -299,6 +301,8 @@ export async function pageToPicture(doc: PDFDocument, i: number, jpg: Uint8Array
   old.node.set(PDFName.of('Rotate'), PDFNumber.of(0));
   old.node.set(PDFName.of('CropBox'), doc.context.obj([0, 0, W, H]));
   if (links.length) old.node.set(PDFName.of('Annots'), doc.context.obj(links));
+  // the fields whose boxes were on the page leave the form too (a field with a box on another page stays)
+  dropWidgets(doc, boxes);
   return { flattened };
 }
 
