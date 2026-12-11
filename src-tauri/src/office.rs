@@ -70,20 +70,46 @@ fn ps_quote(p: &Path) -> String {
     out
 }
 
+/// The Office program that converts a kind of file, as Windows names its process (without ".exe").
+fn office_program(ext: &str) -> &'static str {
+    match ext {
+        "ppt" | "pptx" | "pps" | "ppsx" | "odp" => "POWERPNT",
+        "xls" | "xlsx" | "xlsm" | "ods" | "csv" => "EXCEL",
+        _ => "WINWORD",
+    }
+}
+
 /// Stops the Office program a conversion that took too long started, so it does not keep running with the copy in
-/// the temporary folder open. Only one started for automation (-Embedding) since the conversion began: an Office
-/// program the person opened is never touched.
+/// the temporary folder open. The conversion writes the process it started to `pids` (input.pid in its folder), so
+/// only that one is stopped, never another conversion's (round 3, T33-3). Without that note (Office did not even
+/// start), only one started for automation (-Embedding) since the conversion began: an Office program the person
+/// opened is never touched.
 #[cfg(windows)]
-fn stop_office(ext: &str, since_secs: u64) {
-    let exe = match ext {
-        "ppt" | "pptx" | "pps" | "ppsx" | "odp" => "POWERPNT.EXE",
-        "xls" | "xlsx" | "xlsm" | "ods" | "csv" => "EXCEL.EXE",
-        _ => "WINWORD.EXE",
-    };
+fn stop_office(ext: &str, since_secs: u64, pids: &Path) {
+    let ours: Vec<u32> = std::fs::read_to_string(pids).unwrap_or_default().split(|c: char| c == ',' || c.is_whitespace()).filter_map(|s| s.parse().ok()).collect();
+    if !ours.is_empty() {
+        for pid in ours {
+            let mut k = Command::new("taskkill");
+            k.args(["/T", "/F", "/PID", &pid.to_string()]).creation_flags(0x0800_0000).stdout(Stdio::null()).stderr(Stdio::null());
+            let _ = k.status();
+        }
+        return;
+    }
+    let exe = format!("{}.EXE", office_program(ext));
     let script = format!("$t=(Get-Date).AddSeconds(-{since_secs}); Get-CimInstance Win32_Process -Filter \"Name='{exe}'\" | Where-Object {{ $_.CommandLine -match 'Embedding' -and $_.CreationDate -ge $t }} | ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }}");
     let mut cmd = Command::new("powershell");
     cmd.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", &script]).creation_flags(0x0800_0000).stdout(Stdio::null()).stderr(Stdio::null());
     let _ = cmd.status();
+}
+
+/// PowerShell run before and after Office is started: notes in `pids` the process it started (the ones of that
+/// program that were not there before), so a conversion that takes too long stops only its own.
+fn note_started(ext: &str, pids: &Path) -> (String, String) {
+    let (prog, file) = (office_program(ext), ps_quote(pids));
+    (
+        format!("$pre=@(Get-Process -Name {prog} -ErrorAction SilentlyContinue | ForEach-Object {{ $_.Id }}); "),
+        format!("(@(Get-Process -Name {prog} -ErrorAction SilentlyContinue | Where-Object {{ $pre -notcontains $_.Id }} | ForEach-Object {{ $_.Id }}) -join ',') | Set-Content -LiteralPath {file} -Encoding ascii -ErrorAction SilentlyContinue; "),
+    )
 }
 
 /// PowerShell run on the open presentation `$p`: deletes every linked picture (type 11) and linked object (type 10),
@@ -92,24 +118,28 @@ const PPT_UNLINK: &str = "$L={param($ss) for($k=$ss.Count;$k -ge 1;$k--){$h=$ss.
 
 fn ms_office(input: &Path, output: &Path, ext: &str) -> Result<(), String> {
     let (i, o) = (ps_quote(input), ps_quote(output));
+    let pids = output.with_file_name("input.pid");
+    let (before, after) = note_started(ext, &pids);
     // AutomationSecurity 3 = msoAutomationSecurityForceDisable: macros in the file never run while it is converted.
     // Links to other files are not updated (Word when opening and printing, Excel's UpdateLinks 0), so nothing is
-    // fetched from another computer while converting. PowerPoint has no such switch, and reads a linked picture again
+    // fetched from another computer while converting. Excel calculates nothing (Calculation -4135, manual, set while a
+    // blank workbook is open, which the converted one then takes): a formula that fetches is never run, whatever the
+    // clean-up before missed (round 3, T34-1). PowerPoint has no such switch, and reads a linked picture again
     // when it draws the slide (a .ppt cannot be cleaned before, as the newer files are): linked pictures and objects,
     // on their own, in a group, in a placeholder, or on a master, layout or notes page, are taken out before saving
     let script = match ext {
-        "ppt" | "pptx" | "pps" | "ppsx" | "odp" => format!("$a=New-Object -ComObject PowerPoint.Application; $a.AutomationSecurity=3; try {{ $p=$a.Presentations.Open({i}, -1, 0, 0); {PPT_UNLINK} $p.SaveAs({o}, 32); $p.Close() }} finally {{ $a.Quit() }}"),
-        "xls" | "xlsx" | "xlsm" | "ods" | "csv" => format!("$a=New-Object -ComObject Excel.Application; $a.DisplayAlerts=$false; $a.AskToUpdateLinks=$false; $a.AutomationSecurity=3; $a.EnableEvents=$false; try {{ $w=$a.Workbooks.Open({i}, 0, $true); $w.ExportAsFixedFormat(0, {o}); $w.Close($false) }} finally {{ $a.Quit() }}"),
-        _ => format!("$a=New-Object -ComObject Word.Application; $a.Visible=$false; $a.DisplayAlerts=0; $a.AutomationSecurity=3; $a.Options.UpdateLinksAtOpen=$false; $a.Options.UpdateLinksAtPrint=$false; $a.Options.UpdateFieldsAtPrint=$false; try {{ $d=$a.Documents.Open({i}, $false, $true, $false); $d.ExportAsFixedFormat({o}, 17); $d.Close(0) }} finally {{ $a.Quit() }}"),
+        "ppt" | "pptx" | "pps" | "ppsx" | "odp" => format!("{before}$a=New-Object -ComObject PowerPoint.Application; {after}$a.AutomationSecurity=3; try {{ $p=$a.Presentations.Open({i}, -1, 0, 0); {PPT_UNLINK} $p.SaveAs({o}, 32); $p.Close() }} finally {{ $a.Quit() }}"),
+        "xls" | "xlsx" | "xlsm" | "ods" | "csv" => format!("{before}$a=New-Object -ComObject Excel.Application; {after}$a.DisplayAlerts=$false; $a.AskToUpdateLinks=$false; $a.AutomationSecurity=3; $a.EnableEvents=$false; try {{ $b=$a.Workbooks.Add(); $a.Calculation=-4135; $a.CalculateBeforeSave=$false; $w=$a.Workbooks.Open({i}, 0, $true); $w.ExportAsFixedFormat(0, {o}); $w.Close($false); $b.Close($false) }} finally {{ $a.Quit() }}"),
+        _ => format!("{before}$a=New-Object -ComObject Word.Application; {after}$a.Visible=$false; $a.DisplayAlerts=0; $a.AutomationSecurity=3; $a.Options.UpdateLinksAtOpen=$false; $a.Options.UpdateLinksAtPrint=$false; $a.Options.UpdateFieldsAtPrint=$false; try {{ $d=$a.Documents.Open({i}, $false, $true, $false); $d.ExportAsFixedFormat({o}, 17); $d.Close(0) }} finally {{ $a.Quit() }}"),
     };
     let mut cmd = Command::new("powershell");
     cmd.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", &script]);
     let start = Instant::now();
     let res = run_with_timeout(cmd, LIMIT);
     #[cfg(windows)]
-    if res.is_err() && start.elapsed() >= Duration::from_secs(LIMIT) { stop_office(ext, start.elapsed().as_secs() + 5); }
+    if res.is_err() && start.elapsed() >= Duration::from_secs(LIMIT) { stop_office(ext, start.elapsed().as_secs() + 5, &pids); }
     #[cfg(not(windows))]
-    let _ = start;
+    let _ = (start, &pids);
     res
 }
 
@@ -128,8 +158,9 @@ fn soffice() -> Option<PathBuf> {
 
 /// The settings a conversion's own LibreOffice profile starts with. Best effort: a setting a LibreOffice version does
 /// not know is ignored, and whether it took cannot be checked from here. Macros never run; links to other files are
-/// never updated while loading (Writer's Link 2 and Calc's Link 1 both mean "never"), nor are fields; embedded active
-/// content (OLE, DDE) is off where the version has that switch; links from an untrusted document are not followed.
+/// never updated while loading (Writer's Link 2 and Calc's Link 1 both mean "never"), nor are fields; Calc never
+/// recalculates a workbook when it opens it (OOXMLRecalcMode and ODFRecalcMode 1, "never", round 3 T34-1); embedded
+/// active content (OLE, DDE) is off where the version has that switch; links from an untrusted document are not followed.
 const PROFILE_SETTINGS: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <oor:items xmlns:oor="http://openoffice.org/2001/registry" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
 <item oor:path="/org.openoffice.Office.Common/Security/Scripting"><prop oor:name="DisableMacrosExecution" oor:op="fuse"><value>true</value></prop></item>
@@ -139,8 +170,15 @@ const PROFILE_SETTINGS: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <item oor:path="/org.openoffice.Office.Writer/Content/Update"><prop oor:name="Link" oor:op="fuse"><value>2</value></prop></item>
 <item oor:path="/org.openoffice.Office.Writer/Content/Update"><prop oor:name="Field" oor:op="fuse"><value>false</value></prop></item>
 <item oor:path="/org.openoffice.Office.Calc/Content/Update"><prop oor:name="Link" oor:op="fuse"><value>1</value></prop></item>
+<item oor:path="/org.openoffice.Office.Calc/Formula/Load"><prop oor:name="OOXMLRecalcMode" oor:op="fuse"><value>1</value></prop></item>
+<item oor:path="/org.openoffice.Office.Calc/Formula/Load"><prop oor:name="ODFRecalcMode" oor:op="fuse"><value>1</value></prop></item>
 </oor:items>
 "#;
+
+/// How LibreOffice reads a CSV: commas, double quotes, the system's characters, from the first line, numbers and dates
+/// recognised as before, and a cell starting with "=" read as text, not calculated (token 13 "evaluate formulas"
+/// false; left out, it is true, round 3 T35-1).
+const CSV_FILTER: &str = "--infilter=Text - txt - csv (StarCalc):44,34,SYSTEM,1,,,false,true,,,false,,false";
 
 /// The throwaway LibreOffice profile's folder inside a conversion's folder.
 const PROFILE: &str = "profile";
@@ -167,7 +205,9 @@ fn libreoffice(input: &Path, dir: &Path) -> Result<(), String> {
     std::fs::write(user.join("registrymodifications.xcu"), PROFILE_SETTINGS).map_err(|e| e.to_string())?;
     let mut cmd = Command::new(exe);
     cmd.arg(format!("-env:UserInstallation={}", file_url(&profile)));
-    cmd.arg("--headless").arg("--norestore").arg("--convert-to").arg("pdf").arg("--outdir").arg(dir).arg(input);
+    cmd.arg("--headless").arg("--norestore");
+    if input.extension().is_some_and(|e| e.eq_ignore_ascii_case("csv")) { cmd.arg(CSV_FILTER); }
+    cmd.arg("--convert-to").arg("pdf").arg("--outdir").arg(dir).arg(input);
     run_with_timeout(cmd, LIMIT)
 }
 
@@ -323,5 +363,20 @@ mod tests {
         assert_eq!(file_url(Path::new("/tmp/x")), "file:///tmp/x");
         assert!(PROFILE_SETTINGS.contains(r#"Office.Writer/Content/Update"><prop oor:name="Link" oor:op="fuse"><value>2<"#));
         assert!(PROFILE_SETTINGS.contains(r#"Office.Calc/Content/Update"><prop oor:name="Link" oor:op="fuse"><value>1<"#));
+        // round 3 (T34-1, T35-1): no recalculation on load, and a CSV's formulas read as text
+        assert!(PROFILE_SETTINGS.contains(r#"Office.Calc/Formula/Load"><prop oor:name="OOXMLRecalcMode" oor:op="fuse"><value>1<"#));
+        assert!(PROFILE_SETTINGS.contains(r#"Office.Calc/Formula/Load"><prop oor:name="ODFRecalcMode" oor:op="fuse"><value>1<"#));
+        assert_eq!(CSV_FILTER.rsplit(',').next(), Some("false"));
+        assert_eq!(CSV_FILTER.split(':').nth(1).map(|t| t.split(',').count()), Some(13));
+    }
+
+    #[test]
+    fn a_stopped_conversion_names_only_its_own_office_process() {
+        let (before, after) = note_started("xlsx", Path::new("C:\\T\\pdfbrick-1-2\\input.pid"));
+        assert!(before.contains("Get-Process -Name EXCEL"));
+        assert!(after.contains("$pre -notcontains $_.Id") && after.contains("'C:\\T\\pdfbrick-1-2\\input.pid'"));
+        assert_eq!(office_program("pps"), "POWERPNT");
+        assert_eq!(office_program("rtf"), "WINWORD");
+        assert!(ours_inside("input.pid", false), "the note is swept with the conversion's folder");
     }
 }
