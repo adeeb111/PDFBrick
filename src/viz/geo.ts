@@ -22,10 +22,11 @@ const ALIAS: Record<string, string> = {
   russia: 'RU', 'south korea': 'KR', korea: 'KR', 'north korea': 'KP', 'czech republic': 'CZ', czechia: 'CZ', 'ivory coast': 'CI', "côte d'ivoire": 'CI',
   holland: 'NL', burma: 'MM', 'democratic republic of the congo': 'CD', 'dr congo': 'CD', drc: 'CD', 'republic of the congo': 'CG', uae: 'AE', 'viet nam': 'VN',
   turkey: 'TR', türkiye: 'TR', palestine: 'PS', 'saudi': 'SA', ksa: 'SA', persia: 'IR', syria: 'SY', 'bosnia': 'BA', macedonia: 'MK', moldova: 'MD', laos: 'LA', 'east timor': 'TL',
-  quebec: 'QC', 'québec': 'QC', pei: 'PE', 'p.e.i.': 'PE', newfoundland: 'NL', labrador: 'NL', nwt: 'NT', 'n.w.t.': 'NT',
-  chattogram: 'CG', barishal: 'BA', jessore: 'KH', 'new delhi': 'DL', orissa: 'OR', pondicherry: 'PY', bombay: 'MH', 'ঢাকা': 'DA', 'চট্টগ্রাম': 'CG', 'সিলেট': 'SY', 'রংপুর': 'RP', 'রাজশাহী': 'RJ', 'খুলনা': 'KH', 'বরিশাল': 'BA',
-  'inner mongolia': 'NM', tibet: 'XZ', xizang: 'XZ', peking: 'BJ', canton: 'GD', 'hong kong': 'HK', macau: 'MO',
-  'washington dc': 'DC', 'washington d.c.': 'DC', 'd.c.': 'DC',
+  /* a province's, state's or division's name: "CA:PE" is PE only in Canada's file, never Peru on the world map */
+  quebec: 'CA:QC', 'québec': 'CA:QC', pei: 'CA:PE', 'p.e.i.': 'CA:PE', newfoundland: 'CA:NL', labrador: 'CA:NL', nwt: 'CA:NT', 'n.w.t.': 'CA:NT',
+  chattogram: 'BD:CG', barishal: 'BD:BA', jessore: 'BD:KH', 'new delhi': 'IN:DL', orissa: 'IN:OR', pondicherry: 'IN:PY', bombay: 'IN:MH', 'ঢাকা': 'BD:DA', 'চট্টগ্রাম': 'BD:CG', 'সিলেট': 'BD:SY', 'রংপুর': 'BD:RP', 'রাজশাহী': 'BD:RJ', 'খুলনা': 'BD:KH', 'বরিশাল': 'BD:BA',
+  'inner mongolia': 'CN:NM', tibet: 'CN:XZ', xizang: 'CN:XZ', peking: 'CN:BJ', canton: 'CN:GD', 'hong kong': 'HK', macau: 'MO',
+  'washington dc': 'US:DC', 'washington d.c.': 'US:DC', 'd.c.': 'US:DC',
 };
 const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ').replace(/^the /, '').replace(/ (division|district|state|province|territory|বিভাগ|জেলা)$/, '').replace(/(维吾尔自治区|壮族自治区|回族自治区|自治区|省|市)$/, '');
 
@@ -37,7 +38,11 @@ export function atlas(file: File): Promise<Atlas> {
     const data = ((m as { default?: unknown }).default ?? m) as { shapes: Shape[] };
     const by = new Map<string, Shape>();
     for (const s of data.shapes) { for (const n of s.n) if (n) by.set(norm(n), s); by.set(s.k.toLowerCase(), s); by.set(s.a3.toLowerCase(), s); }
-    const find = (x: string) => { const k = norm(x); if (!k) return null; const a = ALIAS[k]; return by.get(k) ?? (a ? by.get(a.toLowerCase()) ?? null : null); };
+    const find = (x: string) => {
+      const k = norm(x); if (!k) return null;
+      const [cc, code] = (ALIAS[k] ?? '').includes(':') ? ALIAS[k].split(':') : ['', ALIAS[k]], s = code ? by.get(code.toLowerCase()) : undefined;
+      return by.get(k) ?? (s && (!cc || s.a3.startsWith(`${cc}-`)) ? s : null);
+    };
     return { shapes: data.shapes, scale: file === 'world' || file === 'detail' ? 10 : 100, find };
   });
 }

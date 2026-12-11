@@ -281,9 +281,10 @@ function calendar(c: Ctx): string {
     const oy = top + 4 + yi * blockH, jan1 = Date.UTC(y, 0, 1) / 86400000, lead = (new Date(jan1 * 86400000).getUTCDay() + 6) % 7, n = (Date.UTC(y + 1, 0, 1) / 86400000) - jan1;
     out += text(6, oy + 12, String(y), { bold: true, size: 11 });
     for (let m = 0; m < 12; m++) { const d = Date.UTC(y, m, 1) / 86400000 - jan1; out += text(40 + Math.floor((d + lead) / 7) * cell, oy + 12, new Date(Date.UTC(y, m, 1)).toLocaleDateString(L, { month: 'short', timeZone: 'UTC' }), { size: 9.5, fill: SOFT }); }
+    // a day below zero is grey like an empty one (the scale runs from 0 up), its amount still in its tip
     for (let d = 0; d < n; d++) {
       const pos = d + lead, v = per.get(jan1 + d);
-      out += `<rect x="${r1(40 + Math.floor(pos / 7) * cell)}" y="${r1(oy + 18 + (pos % 7) * cell)}" width="${r1(cell - 1.5)}" height="${r1(cell - 1.5)}" rx="1.5" fill="${v ? shade(0.15 + 0.85 * (v / max)) : NONE}">${v ? `<title>${esc(`${new Date((jan1 + d) * 86400000).toISOString().slice(0, 10)}: ${short(v)}`)}</title>` : ''}</rect>`;
+      out += `<rect x="${r1(40 + Math.floor(pos / 7) * cell)}" y="${r1(oy + 18 + (pos % 7) * cell)}" width="${r1(cell - 1.5)}" height="${r1(cell - 1.5)}" rx="1.5" fill="${v && v > 0 ? shade(0.15 + 0.85 * (v / max)) : NONE}">${v ? `<title>${esc(`${new Date((jan1 + d) * 86400000).toISOString().slice(0, 10)}: ${short(v)}`)}</title>` : ''}</rect>`;
     }
   });
   return out + scaleKey(W - 140, H - 28, 0, max);
