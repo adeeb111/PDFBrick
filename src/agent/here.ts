@@ -230,10 +230,11 @@ export function docAsk(text: string): DocAsk | null {
 }
 
 export interface SummaryLine { text: string; page: number }
+const MOST_TOP = 20;
 /** The most telling sentences of pages from–to, in the order they come: each sentence is weighed by how much of
  *  what the part is about it carries (its words' weight across the part, rare words weighing more), with a little
  *  extra for a part's opening and closing sentences. */
-export async function summarize(h: Here, span: Span | 'whole', most = 7): Promise<SummaryLine[]> {
+export async function summarize(h: Here, span: Span | 'whole', most = 7, note?: (s: string) => void): Promise<SummaryLine[]> {
   const [from, to] = span === 'whole' ? [0, h.pages - 1] : [span.from, span.to];
   const sents: { s: string; page: number; ts: string[] }[] = [], short: typeof sents = [];
   let chars = 0;
@@ -254,9 +255,12 @@ export async function summarize(h: Here, span: Span | 'whole', most = 7): Promis
   /* a whole book: the best sentence of each part, so every chapter is in it */
   const list = span === 'whole' ? await chapters(h) : [];
   if (list.length >= 3) {
-    const top = list.filter(m => m.level === Math.min(...list.map(x => x.level))).slice(0, 20);
-    return top.map((m, k) => {
-      const end = k + 1 < top.length ? top[k + 1].page : h.pages;
+    /* (at most 20 parts, spread over the whole book when it has more, and said: T66-13) */
+    const all = list.filter(m => m.level === Math.min(...list.map(x => x.level)));
+    const at = all.length > MOST_TOP ? [...new Set(Array.from({ length: MOST_TOP }, (_, i) => Math.floor(i * all.length / MOST_TOP)))] : all.map((_, k) => k);
+    if (at.length < all.length) note?.(`The book has ${all.length} parts: ${at.length} of them, spread through it, are in the summary.`);
+    return at.map(k => {
+      const m = all[k], end = k + 1 < all.length ? all[k + 1].page : h.pages;
       return scored.filter(x => x.page >= m.page && x.page < end).sort((a, b) => b.score - a.score)[0];
     }).filter(Boolean).map(x => ({ text: x.s, page: x.page }));
   }
