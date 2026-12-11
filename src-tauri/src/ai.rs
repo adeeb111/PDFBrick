@@ -7,6 +7,8 @@
 // below, or a model on this PC or this network, can be reached.
 
 use serde_json::{json, Value};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 
 const SERVICE: &str = "PDFBrick AI";
 const MAX_BODY: usize = 4 * 1024 * 1024;
@@ -214,12 +216,71 @@ pub async fn ai_forget_address(app: tauri::AppHandle, address: String) -> Result
 #[tauri::command]
 pub fn ai_dont_send() { if let Some(w) = waiting().take() { let _ = w.answer.send(false); } }
 
+/// The requests to a model still running, each by the number the page gave it, and the numbers the page stopped before
+/// their request began (the two commands run side by side, so a stop can arrive first). Stop, a newer question in its
+/// place or the page's wait running out sets a request's flag: it then stops reading and closes its connection, so a
+/// model on this PC stops writing instead of running on to the end (round 3, H1-11b).
+struct Running { now: Vec<(u64, Arc<AtomicBool>)>, early: Vec<u64> }
+struct Requests(std::sync::Mutex<Running>);
+/// The most numbers kept that were stopped before their request began (a stop after its request ended is kept too).
+const MOST_EARLY: usize = 32;
+impl Requests {
+    const fn new() -> Self { Requests(std::sync::Mutex::new(Running { now: Vec::new(), early: Vec::new() })) }
+    fn list(&self) -> std::sync::MutexGuard<'_, Running> { self.0.lock().unwrap_or_else(|e| e.into_inner()) }
+    /// A request begins: its flag, already set when the page stopped it first. The ticket takes it off when it ends.
+    fn start(&self, id: u64) -> Ticket<'_> {
+        let mut l = self.list();
+        let before = l.early.len();
+        l.early.retain(|e| *e != id);
+        let flag = Arc::new(AtomicBool::new(l.early.len() != before));
+        l.now.retain(|(i, _)| *i != id);
+        l.now.push((id, flag.clone()));
+        drop(l);
+        Ticket { on: self, id, flag }
+    }
+    /// Stops one request. One not begun yet is stopped as it begins; a number nothing has is harmless.
+    fn cancel(&self, id: u64) {
+        let mut l = self.list();
+        if let Some((_, f)) = l.now.iter().find(|(i, _)| *i == id) {
+            f.store(true, Ordering::SeqCst);
+            return;
+        }
+        if !l.early.contains(&id) {
+            l.early.push(id);
+            if l.early.len() > MOST_EARLY { l.early.remove(0); }
+        }
+    }
+    #[cfg(test)]
+    fn running(&self) -> usize { self.list().now.len() }
+}
+/// One running request's place on the list, given back when the request ends however it ends.
+struct Ticket<'a> { on: &'a Requests, id: u64, flag: Arc<AtomicBool> }
+impl Drop for Ticket<'_> {
+    fn drop(&mut self) {
+        let (id, flag) = (self.id, &self.flag);
+        self.on.list().now.retain(|(i, f)| !(*i == id && Arc::ptr_eq(f, flag)));
+    }
+}
+static RUNNING: Requests = Requests::new();
+
+/// Stops a request to a model: the page's wait ran out, the person pressed Stop or closed Ask, or a newer request took
+/// its place. A Send window still open for it closes and nothing goes; one already sent stops reading the answer and
+/// closes its connection.
+#[tauri::command]
+pub fn ai_cancel(id: u64) {
+    RUNNING.cancel(id);
+    let mut w = waiting();
+    if w.as_ref().is_some_and(|x| x.id == Some(id)) {
+        if let Some(x) = w.take() { let _ = x.answer.send(false); }
+    }
+}
+
 /// The window that shows what is about to be sent.
 pub const WINDOW: &str = "ai-send";
 /// The commands that window has, and no other window.
 pub const WINDOW_COMMANDS: [&str; 2] = ["ai_shown", "ai_answer"];
-/// What the window shows, and where its answer goes.
-struct Waiting { shown: Value, answer: std::sync::mpsc::Sender<bool> }
+/// What the window shows, where its answer goes, and the page's number for the request it is for.
+struct Waiting { shown: Value, answer: std::sync::mpsc::Sender<bool>, id: Option<u64> }
 static WAITING: std::sync::Mutex<Option<Waiting>> = std::sync::Mutex::new(None);
 fn waiting() -> std::sync::MutexGuard<'static, Option<Waiting>> { WAITING.lock().unwrap_or_else(|e| e.into_inner()) }
 
@@ -239,12 +300,12 @@ pub fn closed(app: &tauri::AppHandle, main: bool) {
 }
 
 /// Shows exactly what will be sent, in a window of its own, and waits for the person. True only when they press Send.
-fn agreed(app: &tauri::AppHandle, shown: Value) -> Result<bool, String> {
+fn agreed(app: &tauri::AppHandle, shown: Value, id: Option<u64>) -> Result<bool, String> {
     use tauri::Manager;
     static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _g = match ONE.try_lock() { Ok(g) => g, Err(std::sync::TryLockError::Poisoned(e)) => e.into_inner(), Err(_) => return Err("Another text is waiting for you to press Send.".into()) };
     let (tx, rx) = std::sync::mpsc::channel();
-    *waiting() = Some(Waiting { shown, answer: tx });
+    *waiting() = Some(Waiting { shown, answer: tx, id });
     let made = (|| {
         let mut b = tauri::WebviewWindowBuilder::new(app, WINDOW, tauri::WebviewUrl::App("index.html?aisend=1".into()))
             .title("PDFBrick").inner_size(640.0, 600.0).min_inner_size(420.0, 360.0).center();
@@ -303,8 +364,9 @@ fn key_for(provider: &str, target: &url::Url, key: Option<String>) -> Result<Opt
     Err("Not sent: a key is never sent over an unencrypted (http) connection. Use an https:// address, or remove the key.".to_string())
 }
 
-/// One request, with the key from the keychain; the reply's text. Without a body it is a GET.
-fn send(provider: &str, target: &url::Url, body: Option<&Value>) -> Result<String, String> {
+/// One request, with the key from the keychain; the reply's text. Without a body it is a GET. `stop` is looked at while
+/// the answer is read: once it is set, reading stops and the connection is closed (the reader is dropped unfinished).
+fn send(provider: &str, target: &url::Url, body: Option<&Value>, stop: &AtomicBool) -> Result<String, String> {
     let saved = keyring::Entry::new(SERVICE, provider).and_then(|e| e.get_password()).ok();
     if saved.is_none() && !matches!(provider, "local" | "custom") { return Err("No key is saved for this provider. Add it in Settings ▸ Intelligence.".to_string()); }
     let left_out = saved.is_some() && !key_may_go(target);
@@ -318,9 +380,10 @@ fn send(provider: &str, target: &url::Url, body: Option<&Value>) -> Result<Strin
     let got = match body { Some(b) => req.set("Content-Type", "application/json").send_string(&b.to_string()), None => req.call() };
     match got {
         Ok(r) => {
-            let mut b = Vec::new();
-            std::io::Read::read_to_end(&mut std::io::Read::take(r.into_reader(), MAX_REPLY + 1), &mut b).map_err(|e| e.to_string())?;
-            if b.len() as u64 > MAX_REPLY { return Err("The model's answer was too large.".to_string()); }
+            let streamed = r.content_type().eq_ignore_ascii_case("text/event-stream");
+            let reader = r.into_reader();
+            if streamed { return read_stream(reader, stop); }
+            let b = read_all(reader, stop)?;
             String::from_utf8(b).map_err(|_| "The model's answer was not text.".to_string())
         }
         Err(ureq::Error::Status(code, r)) => {
@@ -336,13 +399,62 @@ fn send(provider: &str, target: &url::Url, body: Option<&Value>) -> Result<Strin
     }
 }
 
+const STOPPED: &str = "Stopped.";
+const TOO_LARGE: &str = "The model's answer was too large.";
+/// A whole answer, read a piece at a time so that `stop` is looked at between pieces.
+fn read_all<R: std::io::Read>(mut r: R, stop: &AtomicBool) -> Result<Vec<u8>, String> {
+    let (mut out, mut buf) = (Vec::new(), vec![0u8; 16 * 1024]);
+    loop {
+        if stop.load(Ordering::SeqCst) { return Err(STOPPED.to_string()); }
+        let n = match r.read(&mut buf) {
+            Ok(n) => n,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e.to_string()),
+        };
+        if n == 0 { return Ok(out); }
+        if (out.len() + n) as u64 > MAX_REPLY { return Err(TOO_LARGE.to_string()); }
+        out.extend_from_slice(&buf[..n]);
+    }
+}
+/// A streamed answer (the OpenAI API with "stream": true, which local models speak too), read event by event and put
+/// back together as the one answer the page reads: {choices: [{finish_reason, message: {content}}]}. `stop` is looked
+/// at before each event, so a stopped request reads no further and its connection closes while the model is writing.
+fn read_stream<R: std::io::Read>(r: R, stop: &AtomicBool) -> Result<String, String> {
+    use std::io::BufRead;
+    let mut lines = std::io::BufReader::new(std::io::Read::take(r, MAX_REPLY + 1));
+    let (mut text, mut finish, mut line, mut total, mut done) = (String::new(), Value::Null, String::new(), 0u64, false);
+    loop {
+        if stop.load(Ordering::SeqCst) { return Err(STOPPED.to_string()); }
+        line.clear();
+        let n = lines.read_line(&mut line).map_err(|_| "The model's answer was not text.".to_string())?;
+        if n == 0 { break; }
+        total += n as u64;
+        if total > MAX_REPLY { return Err(TOO_LARGE.to_string()); }
+        let Some(data) = line.trim_end().strip_prefix("data:") else { continue };
+        let data = data.trim_start();
+        if data == "[DONE]" { done = true; break; }
+        let Ok(v) = serde_json::from_str::<Value>(data) else { continue };
+        if let Some(e) = v.get("error").filter(|e| !e.is_null()) {
+            let said: String = e["message"].as_str().or(e.as_str()).unwrap_or("an error").chars().take(400).collect();
+            return Err(format!("The model answered: {said}"));
+        }
+        let c = &v["choices"][0];
+        if let Some(s) = c["delta"]["content"].as_str() { text.push_str(s); }
+        if !c["finish_reason"].is_null() { finish = c["finish_reason"].clone(); }
+    }
+    /* (a stream cut off before its end is not taken for a whole answer) */
+    if !done && finish.is_null() { return Err("The model's answer stopped part way.".to_string()); }
+    Ok(json!({ "choices": [{ "finish_reason": finish, "message": { "role": "assistant", "content": text } }] }).to_string())
+}
+
 fn no_address(provider: &str) -> String { if provider == "local" { "Only a model on this PC or this network can be used in Local AI mode.".into() } else { "PDFBrick only sends to the provider you chose.".into() } }
 const NOT_ALLOWED: &str = "Not sent: that address was not allowed.";
 fn typed(provider: &str) -> bool { matches!(provider, "local" | "custom") }
 
 /// One instruction and one text to the chosen model; its whole reply, or None when the person chose not to send it.
 #[tauri::command]
-pub async fn ai_ask(app: tauri::AppHandle, provider: String, address: String, model: String, system: String, text: String, schema: Option<Value>) -> Result<Option<String>, String> {
+/// `id`: the page's number for this request, which `ai_cancel` stops it by.
+pub async fn ai_ask(app: tauri::AppHandle, provider: String, address: String, model: String, system: String, text: String, schema: Option<Value>, id: Option<u64>) -> Result<Option<String>, String> {
     /* (the AI switch, aiswitch.rs: nothing is sent to any model unless it is on Ask) */
     if crate::aiswitch::mode() != "ask" { return Err("AI is switched off in Settings, Intelligence.".into()); }
     let Some(base) = base(&provider, &address) else { return Err(no_address(&provider)) };
@@ -350,13 +462,23 @@ pub async fn ai_ask(app: tauri::AppHandle, provider: String, address: String, mo
     if model.is_empty() || model.len() > 200 || model.chars().any(char::is_control) { return Err("That is not a model's name.".into()); }
     let (target, mut body) = question(&provider, &base, &model, &system, &text).ok_or_else(|| no_address(&provider))?;
     shaped(&provider, &mut body, schema)?;
+    /* a local or custom model (OpenAI's API) answers as it writes, so a stopped request closes its connection while the
+       model is still writing and the model stops; one that answers whole is read as before */
+    if typed(&provider) { body["stream"] = json!(true); }
+    let ticket = id.map(|i| RUNNING.start(i));
     tauri::async_runtime::spawn_blocking(move || {
+        let stop = ticket.as_ref().map(|t| t.flag.clone()).unwrap_or_default();
         if typed(&provider) && !approved(&app, &provider, &base) { return Err(NOT_ALLOWED.to_string()); }
         /* a model on this PC: the text stays on it. Everything else is seen first, each time */
         let stays = provider == "local" && this_pc(&base);
         let shown = json!({ "provider": provider, "address": if typed(&provider) { base.as_str() } else { "" }, "model": model, "system": system, "text": text });
-        if !stays && !agreed(&app, shown)? { return Ok(None); }
-        send(&provider, &target, Some(&body)).map(Some)
+        if !stays && !agreed(&app, shown, id)? { return Ok(None); }
+        /* stopped before it went (while the Send window was open, or before): nothing goes */
+        if stop.load(Ordering::SeqCst) { return Ok(None); }
+        match send(&provider, &target, Some(&body), &stop) {
+            Err(_) if stop.load(Ordering::SeqCst) => Ok(None),
+            r => r.map(Some),
+        }
     }).await.map_err(|e| e.to_string())?
 }
 
@@ -372,7 +494,7 @@ pub async fn ai_models(app: tauri::AppHandle, provider: String, address: String)
             if let Some(n) = &next { u.query_pairs_mut().append_pair("pageToken", n); }
             // Anthropic lists 20 at a time unless asked for more
             if provider == "anthropic" { u.query_pairs_mut().append_pair("limit", "1000"); }
-            let r: Value = serde_json::from_str(&send(&provider, &u, None)?).map_err(|_| "The model sent back something PDFBrick could not read.".to_string())?;
+            let r: Value = serde_json::from_str(&send(&provider, &u, None, &AtomicBool::new(false))?).map_err(|_| "The model sent back something PDFBrick could not read.".to_string())?;
             out.extend(names(&r));
             next = r["nextPageToken"].as_str().filter(|n| !n.is_empty()).map(String::from);
             if next.is_none() { break; }
@@ -497,6 +619,88 @@ mod tests {
         assert_eq!(question("openai", &b, "m", "s", "t").unwrap().1["max_completion_tokens"], json!(MAX_OUT));
         assert_eq!(question("local", &url::Url::parse("http://localhost:11434/v1").unwrap(), "m", "s", "t").unwrap().1["max_tokens"], json!(MAX_OUT));
         assert_eq!(question("gemini", &url::Url::parse("https://generativelanguage.googleapis.com/v1beta").unwrap(), "m", "s", "t").unwrap().1["generationConfig"]["maxOutputTokens"], json!(MAX_OUT));
+    }
+    #[test]
+    fn a_request_is_on_the_list_until_it_ends() {
+        let reqs = Requests::new();
+        let t = reqs.start(7);
+        assert_eq!(reqs.running(), 1);
+        assert!(!t.flag.load(Ordering::SeqCst));
+        drop(t);
+        assert_eq!(reqs.running(), 0);
+    }
+    #[test]
+    fn cancel_stops_that_request_only() {
+        let reqs = Requests::new();
+        let (a, b) = (reqs.start(1), reqs.start(2));
+        reqs.cancel(2);
+        assert!(!a.flag.load(Ordering::SeqCst));
+        assert!(b.flag.load(Ordering::SeqCst));
+        drop(b);
+        assert_eq!(reqs.running(), 1);
+        drop(a);
+        assert_eq!(reqs.running(), 0);
+    }
+    #[test]
+    fn a_number_nothing_has_is_harmless() {
+        let reqs = Requests::new();
+        reqs.cancel(99);
+        assert_eq!(reqs.running(), 0);
+        let t = reqs.start(5);
+        assert!(!t.flag.load(Ordering::SeqCst));
+        /* many stray numbers: only the last few are kept */
+        for i in 1000..1100 { reqs.cancel(i); }
+        assert!(reqs.list().early.len() <= MOST_EARLY);
+        drop(t);
+        reqs.cancel(5);
+        assert_eq!(reqs.running(), 0);
+    }
+    #[test]
+    fn a_stop_that_arrives_first_stops_the_request_as_it_begins() {
+        let reqs = Requests::new();
+        reqs.cancel(3);
+        let t = reqs.start(3);
+        assert!(t.flag.load(Ordering::SeqCst));
+        drop(t);
+        /* (used once: the same number again begins unstopped) */
+        assert!(!reqs.start(3).flag.load(Ordering::SeqCst));
+    }
+    #[test]
+    fn an_older_request_ending_does_not_take_a_newer_one_off() {
+        let reqs = Requests::new();
+        let old = reqs.start(4);
+        let new = reqs.start(4);
+        drop(old);
+        assert_eq!(reqs.running(), 1);
+        reqs.cancel(4);
+        assert!(new.flag.load(Ordering::SeqCst));
+    }
+    #[test]
+    fn a_streamed_answer_is_put_back_together() {
+        let s = "data: {\"choices\":[{\"delta\":{\"role\":\"assistant\"}}]}\n\n: keep-alive\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"Hel\"}}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"lo\"},\"finish_reason\":\"length\"}]}\n\ndata: [DONE]\n\n";
+        let v: Value = serde_json::from_str(&read_stream(s.as_bytes(), &AtomicBool::new(false)).unwrap()).unwrap();
+        assert_eq!(v["choices"][0]["message"]["content"], json!("Hello"));
+        assert_eq!(v["choices"][0]["finish_reason"], json!("length"));
+        /* an error in the stream, and a stream cut off part way */
+        assert!(read_stream("data: {\"error\":{\"message\":\"context length exceeded\"}}\n\n".as_bytes(), &AtomicBool::new(false)).unwrap_err().contains("context length"));
+        assert!(read_stream("data: {\"choices\":[{\"delta\":{\"content\":\"Hel\"}}]}\n\n".as_bytes(), &AtomicBool::new(false)).is_err());
+    }
+    #[test]
+    fn a_stopped_request_reads_no_further() {
+        /* a reader that counts how much was asked of it */
+        struct Counted<'a>(&'a [u8], &'a std::cell::Cell<usize>);
+        impl std::io::Read for Counted<'_> {
+            fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+                self.1.set(self.1.get() + 1);
+                std::io::Read::read(&mut self.0, buf)
+            }
+        }
+        let reads = std::cell::Cell::new(0);
+        let stop = AtomicBool::new(true);
+        assert_eq!(read_stream(Counted(b"data: [DONE]\n", &reads), &stop), Err(STOPPED.to_string()));
+        assert_eq!(read_all(Counted(b"{}", &reads), &stop), Err(STOPPED.to_string()));
+        assert_eq!(reads.get(), 0);
+        assert_eq!(read_all(&b"{\"a\":1}"[..], &AtomicBool::new(false)), Ok(b"{\"a\":1}".to_vec()));
     }
     #[test]
     fn only_a_few_lookups_at_once() {
