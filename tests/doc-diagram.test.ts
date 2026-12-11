@@ -59,9 +59,9 @@ describe('a document drawn as a diagram, with no AI', () => {
     expect(diagramsOf('')).toEqual([]);
   });
 
-  it('it is safe on awkward text: quotes, brackets and bars stay inside their box', () => {
+  it('it is safe on awkward text: quotes, brackets and bars stay inside their box, word for word', () => {
     const d = diagramsOf('1. Click "Save [all]" {now}\n2. Pick A | B\n3. Done; really')[0];
-    expect(labels(d.mermaid)).toEqual(['Click "Save (all)" (now)', 'Pick A / B', 'Done; really']);
+    expect(labels(d.mermaid)).toEqual(['Click "Save [all]" {now}', 'Pick A | B', 'Done; really']);
   });
 
   it('a long document is capped, and a long line is cut, not dropped', () => {

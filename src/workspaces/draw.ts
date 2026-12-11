@@ -987,7 +987,7 @@ function insertKit(id: string) {
 async function askFromText() {
   const { askForm } = await import('../app/form');
   const v = await askForm(t('Diagram from text'), [{ k: 'area', id: 'src', label: t('Text'), rows: 12, placeholder: '1. Unplug the router\n2. If the light is red, wait\n3. Plug it back in' }], t('Next'),
-    t('Paste text with numbered steps, dates, lines like "A sends to B", or # headings. Each box holds words from it.'));
+    t('Paste text with numbered steps, dates, lines like "A sends to B", # headings, or a Mermaid flowchart. Each box holds words from it.'));
   if (v) await (await import('../draw/fromdoc-ui')).openDocDiagram(String(v.src), t('Diagram'));
 }
 async function askMermaid() {

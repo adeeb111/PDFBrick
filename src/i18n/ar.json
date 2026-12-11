@@ -11476,7 +11476,6 @@
   "AI apps you connect (MCP) can use PDFBrick. Ask and its learning are off.": "يمكن لتطبيقات الذكاء الاصطناعي التي توصلها (MCP) استخدام PDFBrick. ‏Ask وتعلّمه متوقفان.",
   "All AI is off: Ask, learning from your files, the Writing Assistant and AI apps (MCP).": "كل الذكاء الاصطناعي متوقف: Ask، والتعلّم من ملفاتك، ومساعد الكتابة، وتطبيقات الذكاء الاصطناعي (MCP).",
   "Ask works offline on this PC. AI apps (MCP) are off.": "يعمل Ask دون اتصال على هذا الحاسوب. تطبيقات الذكاء الاصطناعي (MCP) متوقفة.",
-  "A diagram from this document: its steps, dates, links or headings, in Draw": "مخطط من هذا المستند: خطواته وتواريخه وروابطه أو عناوينه، في Draw",
   "Boxes and links": "مربعات وروابط",
   "Diagram from text": "مخطط من نص",
   "Diagram from this document": "مخطط من هذا المستند",
@@ -11487,7 +11486,6 @@
   "From document text…": "من نص مستند…",
   "Nothing to draw: add headings, numbered steps, dates, or lines like \"A sends to B\".": "لا شيء لرسمه: أضف عناوين أو خطوات مرقمة أو تواريخ أو أسطرًا مثل «A يرسل إلى B».",
   "Outline of the headings": "مخطط العناوين",
-  "Paste text with numbered steps, dates, lines like \"A sends to B\", or # headings. Each box holds words from it.": "الصق نصًا فيه خطوات مرقمة أو تواريخ أو أسطر مثل «A يرسل إلى B» أو عناوين #. كل مربع يحمل كلمات منه.",
   "Steps, dates, links or headings become a diagram": "الخطوات والتواريخ والروابط أو العناوين تصبح مخططًا",
   "{n} boxes": "{n} مربعات",
   "A password is typed for this workflow until PDFBrick closes: leave the box empty to keep it.": "كُتبت كلمة مرور لسير العمل هذا حتى يُغلق PDFBrick: اترك المربع فارغًا للإبقاء عليها.",
@@ -11568,5 +11566,16 @@
   "Written by {name}, checked brick by brick": "كتبه {name}، وفُحص لبنةً لبنة",
   "You can also connect an AI app on your PC to PDFBrick's tools (pdfbrick mcp). That app then sees the results it asks for, and may send them to its own service.": "يمكنك أيضًا ربط تطبيق ذكاء اصطناعي على حاسوبك بأدوات PDFBrick (pdfbrick mcp). يرى ذلك التطبيق عندئذ النتائج التي يطلبها، وقد يرسلها إلى خدمته.",
   "it uses a template on another computer or a website, which Word would fetch, so it was not converted": "يستخدم قالبًا على حاسوب آخر أو موقع ويب سيجلبه Word، لذلك لم يُحوَّل",
-  "the page's own styles are not kept: it is laid out as a document": "لا تُحفظ أنماط الصفحة الخاصة: تُنسَّق كمستند"
+  "the page's own styles are not kept: it is laid out as a document": "لا تُحفظ أنماط الصفحة الخاصة: تُنسَّق كمستند",
+  "A diagram from this document, or from the selected part: its steps, dates, links or headings, in Draw": "مخطط من هذا المستند، أو من الجزء المحدد: خطواته وتواريخه وروابطه أو عناوينه، في Draw",
+  "Paste text with numbered steps, dates, lines like \"A sends to B\", # headings, or a Mermaid flowchart. Each box holds words from it.": "الصق نصًا فيه خطوات مرقمة أو تواريخ أو أسطر مثل «A يرسل إلى B» أو عناوين # أو مخطط Mermaid. كل مربع يحمل كلمات منه.",
+  "{n} left out": "{n} لم تُرسم",
+  "{n} more item did not fit. Select part of the document and draw again to see it.|{n} more items did not fit. Select part of the document and draw again to see them.": {
+    "zero": "لم يتسع {n} عنصر. حدد جزءًا من المستند وارسم مرة أخرى لرؤيتها.",
+    "one": "لم يتسع عنصر واحد. حدد جزءًا من المستند وارسم مرة أخرى لرؤيته.",
+    "two": "لم يتسع عنصران. حدد جزءًا من المستند وارسم مرة أخرى لرؤيتهما.",
+    "few": "لم تتسع {n} عناصر. حدد جزءًا من المستند وارسم مرة أخرى لرؤيتها.",
+    "many": "لم يتسع {n} عنصرًا. حدد جزءًا من المستند وارسم مرة أخرى لرؤيتها.",
+    "other": "لم يتسع {n} عنصر. حدد جزءًا من المستند وارسم مرة أخرى لرؤيتها."
+  }
 }

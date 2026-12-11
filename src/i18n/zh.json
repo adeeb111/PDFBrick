@@ -8616,7 +8616,6 @@
   "AI apps you connect (MCP) can use PDFBrick. Ask and its learning are off.": "你连接的 AI 应用 (MCP) 可以使用 PDFBrick。Ask 及其学习已关闭。",
   "All AI is off: Ask, learning from your files, the Writing Assistant and AI apps (MCP).": "所有 AI 均已关闭：Ask、从你的文件中学习、写作助手和 AI 应用 (MCP)。",
   "Ask works offline on this PC. AI apps (MCP) are off.": "Ask 在这台电脑上离线运行。AI 应用 (MCP) 已关闭。",
-  "A diagram from this document: its steps, dates, links or headings, in Draw": "用此文档生成图表：其中的步骤、日期、关系或标题，在 Draw 中打开",
   "Boxes and links": "方框和连线",
   "Diagram from text": "从文本生成图表",
   "Diagram from this document": "从此文档生成图表",
@@ -8627,7 +8626,6 @@
   "From document text…": "从文本生成…",
   "Nothing to draw: add headings, numbered steps, dates, or lines like \"A sends to B\".": "没有可画的内容：请添加标题、编号步骤、日期，或“A 发送到 B”这样的句子。",
   "Outline of the headings": "标题大纲",
-  "Paste text with numbered steps, dates, lines like \"A sends to B\", or # headings. Each box holds words from it.": "粘贴含编号步骤、日期、“A 发送到 B”这样的句子或 # 标题的文本。每个方框里都是其中的原文。",
   "Steps, dates, links or headings become a diagram": "步骤、日期、关系或标题变成图表",
   "{n} boxes": "{n} 个方框",
   "A password is typed for this workflow until PDFBrick closes: leave the box empty to keep it.": "在 PDFBrick 关闭前，此工作流已输入密码：将此框留空即可保留。",
@@ -8703,5 +8701,11 @@
   "Written by {name}, checked brick by brick": "由 {name} 编写，逐块检查",
   "You can also connect an AI app on your PC to PDFBrick's tools (pdfbrick mcp). That app then sees the results it asks for, and may send them to its own service.": "你也可以把电脑上的 AI 应用连接到 PDFBrick 的工具（pdfbrick mcp）。该应用随后会看到它请求的结果，并可能把结果发送到它自己的服务。",
   "it uses a template on another computer or a website, which Word would fetch, so it was not converted": "它使用了另一台电脑或网站上的模板，Word 会去获取它，因此未转换",
-  "the page's own styles are not kept: it is laid out as a document": "网页自身的样式不保留：按文档排版"
+  "the page's own styles are not kept: it is laid out as a document": "网页自身的样式不保留：按文档排版",
+  "A diagram from this document, or from the selected part: its steps, dates, links or headings, in Draw": "用此文档或所选部分生成图表：其中的步骤、日期、关系或标题，在 Draw 中打开",
+  "Paste text with numbered steps, dates, lines like \"A sends to B\", # headings, or a Mermaid flowchart. Each box holds words from it.": "粘贴含编号步骤、日期、“A 发送到 B”这样的句子、# 标题或 Mermaid 流程图的文本。每个方框里都是其中的原文。",
+  "{n} left out": "{n} 个未画出",
+  "{n} more item did not fit. Select part of the document and draw again to see it.|{n} more items did not fit. Select part of the document and draw again to see them.": {
+    "other": "还有 {n} 项放不下。选中文档的一部分再画一次即可看到。"
+  }
 }
