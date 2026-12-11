@@ -76,6 +76,9 @@ async function ocrUnits(bytes: Uint8Array, stop: () => boolean, status: (s: stri
     return [...words].filter(([i]) => i < 2).sort((a, b) => a[0] - b[0]).map(([i, ws]) => ({ where: `Page ${i + 1}`, page: i + 1, text: ws.map(w => w.s).join(' ').slice(0, 20_000) })).filter(u => u.text.trim());
   } catch { return []; }
 }
+/** A PDF's words with its first two pages as read from their pictures: the words of its later pages are kept
+ *  (a near-empty cover page is no reason to lose the rest of the file; round 3, H9-4). */
+export const withOcr = (units: Unit[], got: Unit[]): Unit[] => [...got, ...units.filter(u => !(u.page && u.page <= 2))];
 const NAMED_ONLY = /\.(png|jpe?g|webp|epub)$/i;
 let changeListeners: ((reading: boolean) => void)[] = [];
 /** Called after the index changes (an update, a folder added or removed) and, with `reading`, now and then while a long
@@ -121,9 +124,9 @@ async function calm() {
   else if (performance.now() - slice > 12) { await new Promise(r => setTimeout(r, 0)); slice = performance.now(); }
 }
 /** Brings the index up to date (one update at a time; asked again while one runs, the same one is returned). */
-export function refreshIndex(status: (s: string) => void = () => {}, stop: () => boolean = () => false, /** in the background, by the app itself: slower, giving way more */ quiet = false): Promise<void> {
+export function refreshIndex(status: (s: string) => void = () => {}, stop: () => boolean = () => false, /** in the background, by the app itself: slower, giving way more */ quiet = false, /** every file read again (Read all again) */ full = false): Promise<void> {
   if (!updating) gentle = quiet;
-  updating ??= update(s => { status(s); }, stop).finally(() => { updating = null; progress = null; indexChanged(); });
+  updating ??= update(s => { status(s); }, stop, full).finally(() => { updating = null; progress = null; indexChanged(); });
   return updating;
 }
 /** A file in the index read from disk (for Your files' thumbnails and previews). */
@@ -209,7 +212,7 @@ async function update(status: (s: string) => void, stop: () => boolean, full = f
         /* a scanned PDF (no words on its first pages) is read from its pictures when Read scanned pages is on */
         let ocr = false;
         if (!named && /\.pdf$/i.test(f.path) && ocrOn() && units.slice(0, 2).reduce((n, u) => n + u.text.trim().length, 0) < 80) {
-          const got = await ocrUnits(buf, stop, status, baseName(f.path)); if (got.length) { units.splice(0, units.length, ...got); ocr = true; }
+          const got = await ocrUnits(buf, stop, status, baseName(f.path)); if (got.length) { units.splice(0, units.length, ...withOcr(units, got)); ocr = true; }
         }
         const seen = old ? [...(old.seen ?? []), { modified: old.modified, size: old.size }].slice(-12) : undefined;
         await put({ path: f.path, name: baseName(f.path), folder, modified: f.modified, size: f.size, units, ...(seen ? { seen } : {}), ...(ocr ? { ocr } : {}) });
@@ -259,12 +262,15 @@ export function findIn<E extends Pick<Entry, 'name' | 'units'>>(entries: E[], q:
     const hits: { u: Unit; at: number; len: number }[] = [];
     // up to 5 places per file are shown; the rest are counted (several on one page count as more)
     for (const u of e.units) {
+      /* (the index's own note on a long PDF is for reading, not for finding: round 3, T1-6) */
+      if (u.where === 'Note') continue;
       const first = next(u.text, 0);
       if (!first) continue;
       if (hits.length < 5) hits.push({ u, at: first.index, len: first[0].length }); else more++;
       while (more <= MORE_CAP && next(u.text, re.lastIndex)) more++;
     }
-    if (next(e.name, 0)) hits.length || hits.push({ u: { where: 'File name', text: e.name }, at: 0, len: 0 });
+    const inName = next(e.name, 0);
+    if (inName) hits.length || hits.push({ u: { where: 'File name', text: e.name }, at: inName.index, len: inName[0].length });
     if (hits.length) { out.push({ e, hits }); total += hits.length; if (total > 400) { stopped = true; break; } }
   }
   return Object.assign(out, { more: Math.min(more, MORE_CAP + 1), stopped });
@@ -315,7 +321,8 @@ export async function openFolderSearch() {
     else if (!busy) status(when ? t('Indexed {when}.', { when: new Date(when).toLocaleString(locale()) }) : t('Not indexed yet.'));
     return list;
   };
-  const reindex = async (all = false) => { if (busy) return; busy = true; try { await update(status, () => stop, all); } finally { busy = false; } };
+  /* (through the one update at a time, so this and Your files never write the index at once: round 3, H9-5) */
+  const reindex = async (all = false) => { if (busy) return; busy = true; try { if (all) await updating?.catch(() => {}); await refreshIndex(status, () => stop, false, all); } finally { busy = false; } };
   p.querySelector('.fs-folders')!.addEventListener('click', async e => {
     const el = e.target as HTMLElement;
     if (el.closest('[data-add]')) { const added = await invoke<string | null>('add_search_folder'); if (added) { removedFolders.delete(added); await folders(); await reindex(); } }
