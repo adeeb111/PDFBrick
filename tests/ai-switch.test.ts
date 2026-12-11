@@ -5,6 +5,8 @@ vi.mock('../src/app/state', () => ({ renderer: {}, state: { activeDoc: null, wor
 const toast = vi.fn();
 vi.mock('../src/app/dom', () => ({ toast }));
 const S = await import('../src/ai/switch');
+/* these test the switch with Ask in it, so Ask is brought back from muted (tests/ask-muted.test.ts tests the muted state) */
+S.muteAsk(false);
 const C = await import('../src/agent/chat-ui');
 
 beforeEach(async () => { toast.mockReset(); await S.setAiSwitch('ask'); document.querySelectorAll('aside').forEach(a => a.remove()); });

@@ -1,7 +1,7 @@
 /* Settings ▸ Intelligence: how much PDFBrick may use AI. Strict offline (the default), a model on this PC or network,
    or the person's own provider account. What each choice allows is listed beside it, and the parts that never change
    (no automatic uploads, no telemetry, editing offline) say so. Also: PDFBrick's tools for AI apps on this PC (MCP). */
-import { aiSwitch, setAiSwitch, type AiSwitch } from './switch';
+import { aiSwitch, askMuted, setAiSwitch, type AiSwitch } from './switch';
 import { state, refresh } from '../app/state';
 import { esc, toast } from '../app/dom';
 import { t } from '../i18n/i18n';
@@ -15,7 +15,7 @@ const MODES: { id: Prefs['aiMode']; name: () => string; tag: () => string; line:
 ];
 
 const aiSwitchHtml = (): string => {
-  const m = aiSwitch(), pos = (['off', 'ask', 'mcp'] as AiSwitch[]).filter(x => desktopApp() || x !== 'mcp');
+  const m = aiSwitch(), pos = (['off', 'ask', 'mcp'] as AiSwitch[]).filter(x => (desktopApp() || x !== 'mcp') && !(askMuted() && x === 'ask'));
   const name: Record<AiSwitch, string> = { off: t('Off'), ask: t('Ask'), mcp: t('AI apps (MCP)') };
   return `<div class="aiswitch" role="radiogroup" aria-label="${esc(t('AI'))}" style="--n:${pos.length};--at:${pos.indexOf(m)}"><span class="aiknob" aria-hidden="true"></span>${pos.map(x => `<button role="radio" class="press" data-aiswitch="${x}" aria-checked="${x === m}">${esc(name[x])}</button>`).join('')}</div>
     <p class="hint packs-hint" data-aiswitchsaid>${esc(m === 'off' ? t('All AI is off: Ask, learning from your files, the Writing Assistant and AI apps (MCP).') : m === 'mcp' ? t('AI apps you connect (MCP) can use PDFBrick. Ask and its learning are off.') : t('Ask works offline on this PC. AI apps (MCP) are off.'))}</p>`;

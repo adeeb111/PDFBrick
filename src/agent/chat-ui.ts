@@ -1,7 +1,7 @@
 // Ask PDFBrick, the window: a thread of messages like a phone's, your messages on the right and PDFBrick's on the left.
 // Answers carry the file and page they came from (press one to open it there); a request to do something comes back
 // as a flow card with Run and Change it; what is not in your files is said plainly.
-import { askOn, aiSwitch } from '../ai/switch';
+import { askOn, askMuted, aiSwitch } from '../ai/switch';
 import { esc, toast } from '../app/dom';
 import { state, refresh, onRefresh } from '../app/state';
 import { en, enN } from './en';
@@ -398,6 +398,8 @@ export function closeChat() { if (panel?.isConnected && panel.classList.contains
 /** When the AI switch is not on Ask, Ask does not open: a short line says where to turn it on. */
 function switchedOff(): boolean {
   if (askOn()) return false;
+  /* Ask is muted for now: nothing to turn on, so no line */
+  if (askMuted()) return true;
   void import('../app/dom').then(m => m.toast(aiSwitch() === 'mcp' ? 'Ask is off while AI apps (MCP) are on. Change it in Settings, Intelligence.' : 'AI is off. Turn it on in Settings, Intelligence.'));
   return true;
 }

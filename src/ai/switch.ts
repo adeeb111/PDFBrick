@@ -5,10 +5,18 @@
 export type AiSwitch = 'off' | 'ask' | 'mcp';
 const KEY = 'pdfbrick.ai.switch';
 const valid = (m: unknown): m is AiSwitch => m === 'off' || m === 'ask' || m === 'mcp';
-let cur: AiSwitch = (() => { try { const m = localStorage.getItem(KEY); return valid(m) ? m : 'ask'; } catch { return 'ask'; } })();
+/** Ask is muted for now: it is hidden and does no background work until MindBot joins it. muteAsk(false) brings it back. */
+let muted = true;
+export const askMuted = () => muted;
+/** While Ask is muted, a switch kept on Ask reads as Off. */
+const allowed = (m: AiSwitch): AiSwitch => (muted && m === 'ask' ? 'off' : m);
+let cur: AiSwitch = allowed(stored());
 const desktop = () => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
 export const aiSwitch = () => cur;
+/** Mutes or brings back Ask; the switch keeps its place and Ask's own choice comes back with it. */
+export function muteAsk(on: boolean) { muted = on; cur = allowed(stored()); mark(); }
+function stored(): AiSwitch { try { const m = localStorage.getItem(KEY); return valid(m) ? m : 'ask'; } catch { return 'ask'; } }
 /** Ask (and everything it does in the background) may run. */
 export const askOn = () => cur === 'ask';
 
@@ -17,14 +25,18 @@ mark();
 
 /** Reads the switch the desktop app keeps (the same one the MCP server reads), once at start. */
 export async function loadAiSwitch(): Promise<AiSwitch> {
-  if (desktop()) { try { const m = await (await import('@tauri-apps/api/core')).invoke<string>('ai_switch_get'); if (valid(m)) cur = m; } catch { /* the last one kept here */ } }
-  try { localStorage.setItem(KEY, cur); } catch { /* this session only */ }
+  let kept: AiSwitch = stored();
+  if (desktop()) { try { const m = await (await import('@tauri-apps/api/core')).invoke<string>('ai_switch_get'); if (valid(m)) kept = m; } catch { /* the last one kept here */ } }
+  cur = allowed(kept);
+  /* a switch kept on Ask stays on Ask underneath, so Ask comes back as it was when it is no longer muted */
+  try { localStorage.setItem(KEY, kept); } catch { /* this session only */ }
   mark();
   return cur;
 }
 
 /** Moves the switch: Ask's panel closes and its background work stops at once when it is not on Ask. */
 export async function setAiSwitch(m: AiSwitch): Promise<void> {
+  m = allowed(m);
   cur = m;
   try { localStorage.setItem(KEY, m); } catch { /* this session only */ }
   mark();
