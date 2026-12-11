@@ -214,7 +214,9 @@ describe('citations in Write and findings', () => {
     expect(stateOf(f([{ ref: 'a' }]))).toBe('backed');
     expect(stateOf(f([{ ref: 'a' }, { ref: 'b', against: true }]))).toBe('disagree');
     expect(stateOf(f([{ ref: 'a' }, { ref: 'b', against: true }], true))).toBe('backed');
-    expect(stateOf(f([{ ref: 'b', against: true }]))).toBe('needs');
+    /* (H9-30: every source says otherwise: shown as disagreeing, not as needing a source; settled, it needs one) */
+    expect(stateOf(f([{ ref: 'b', against: true }]))).toBe('disagree');
+    expect(stateOf(f([{ ref: 'b', against: true }], true))).toBe('needs');
   });
   it('short names and checked records', () => {
     expect(shortName({ author: 'Smith, Ann; Lee, Bo', title: 'T', year: '2022' })).toBe('Smith 2022');

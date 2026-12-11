@@ -14,12 +14,20 @@ export interface Use {
   /** kind:place, unique in a list */ id: string; kind: UseKind; label: string; where: string; state: UseState;
   /** the dataset(s) it reads (workbook id|sheet id) */ sets: string[];
   was?: string; now?: string; docId?: string; page?: number; finding?: string; book?: string; file?: string;
+  /** a book's datasets that were not found (the book is still made again from the rest when one changed) */ gone?: string[];
 }
 export interface DataSet { key: string; name: string; state: UseState; uses: Use[] }
 export interface Compiled { project: string | null; sets: DataSet[]; uses: Use[] }
 
 const setOf = (ref: LiveRef) => `${ref.book}|${ref.sheetId ?? ref.sheet}`;
 const clip = (s: string, n = 48) => { const x = s.replace(/\s+/g, ' ').trim(); return x.length > n ? `${x.slice(0, n - 1)}…` : x; };
+
+/** A book's state from what each of its datasets was when built and is now (null: not found), whatever their order.
+ *  Changed wins, so the book is made again from the data still there; the datasets not found are named in `gone`. */
+export function bookState(read: { set: string; was: string; now: string | null }[]): { state: UseState; gone: string[] } {
+  const gone = [...new Set(read.filter(x => !x.now).map(x => x.set))];
+  return { state: read.some(x => x.now && x.now !== x.was) ? 'changed' : gone.length ? 'broken' : 'fresh', gone };
+}
 
 /** Everything made from the project's data, with its state now. */
 export async function compile(): Promise<Compiled> {
@@ -59,17 +67,15 @@ export async function compile(): Promise<Compiled> {
   const { books } = await import('../publish/book');
   for (const b of await books()) {
     if (!b.built || !Object.keys(b.built.data).length) continue;
-    const sets = new Set<string>();
-    let state: UseState = 'fresh';
+    const read: { set: string; was: string; now: string | null }[] = [];
     for (const [attr, fp] of Object.entries(b.built.data)) {
       const ref = L.readLiveAttr(attr); if (!ref) continue;
-      sets.add(setOf(ref));
-      const now = await P.liveFingerprint(ref);
-      if (!now) state = state === 'fresh' ? 'broken' : state; else if (now !== fp) state = 'changed';
+      read.push({ set: setOf(ref), was: fp, now: await P.liveFingerprint(ref) });
     }
-    const at = new Date(b.built.at).toLocaleDateString(locale());
-    uses.push({ id: `book:${b.id}`, kind: 'book', label: b.title, where: t('Built {date}', { date: at }), state, sets: [...sets], book: b.id });
-    for (const [o, path] of Object.entries(b.built.files)) uses.push({ id: `file:${b.id}:${o}`, kind: 'file', label: path.split(/[\\/]/).pop() ?? path, where: b.title, state, sets: [...sets], book: b.id, file: path });
+    const sets = [...new Set(read.map(x => x.set))], { state, gone } = bookState(read), lost = gone.length ? { gone } : {};
+    const at = new Date(b.built.at).toLocaleDateString(locale()), missing = gone.length && state === 'changed' ? ` · ${t('Some data not found')}` : '';
+    uses.push({ id: `book:${b.id}`, kind: 'book', label: b.title, where: t('Built {date}', { date: at }) + missing, state, sets, book: b.id, ...lost });
+    for (const [o, path] of Object.entries(b.built.files)) uses.push({ id: `file:${b.id}:${o}`, kind: 'file', label: path.split(/[\\/]/).pop() ?? path, where: b.title + missing, state, sets, book: b.id, file: path, ...lost });
   }
 
   /* one dataset a sheet of each workbook something reads */
@@ -77,7 +83,9 @@ export async function compile(): Promise<Compiled> {
   for (const wb of p.books) for (const sh of wb.book) {
     const key = `${wb.id}|${sh.id ?? sh.name}`, mine = uses.filter(u => u.sets.includes(key) || u.sets.includes(`${wb.id}|${sh.name}`));
     if (!mine.length) continue;
-    sets.push({ key, name: `${wb.name} › ${sh.name}`, state: mine.some(u => u.state === 'changed') ? 'changed' : mine.some(u => u.state === 'broken') ? 'broken' : 'fresh', uses: mine });
+    /* (a dataset a book could not find is shown as not found, though the book itself is made again from the rest) */
+    const gone = (u: Use) => !!u.gone?.includes(key) || !!u.gone?.includes(`${wb.id}|${sh.name}`);
+    sets.push({ key, name: `${wb.name} › ${sh.name}`, state: mine.some(u => u.state === 'changed' && !gone(u)) ? 'changed' : mine.some(u => u.state === 'broken' || gone(u)) ? 'broken' : 'fresh', uses: mine });
   }
   sets.sort((a, b) => (a.state === 'changed' ? 0 : 1) - (b.state === 'changed' ? 0 : 1) || a.name.localeCompare(b.name));
   return { project: p.name, sets, uses };

@@ -3,6 +3,8 @@ import { ask } from '../app/form';
 // opens and again before it is saved back, so nothing is lost silently.
 import { unzipSync, strFromU8 } from 'fflate';
 import { t, currentLang } from '../i18n/i18n';
+import { parseXml, all } from '../formats/xmlite';
+import { readPivot, fitsExcel } from './sheet-pivot';
 
 // Keyed by the open document's id (two files of the same name keep their own warnings)
 const byDoc = new Map<string, string[]>();
@@ -12,7 +14,7 @@ export const UNCHECKED = 'parts PDFBrick could not check';
 const PEEK_PART = 16 * 1024 * 1024, PEEK_ALL = 96 * 1024 * 1024, MAX_PARTS = 5000;
 
 export function officeLosses(name: string, bytes: Uint8Array): string[] {
-  const names: string[] = [], peek = /^(word\/document\.xml|word\/(header|footer)\d*\.xml|word\/(footnotes|endnotes)\.xml|ppt\/slides\/slide\d+\.xml|xl\/worksheets\/sheet\d+\.xml)$/;
+  const names: string[] = [], peek = /^(word\/document\.xml|word\/(header|footer)\d*\.xml|word\/(footnotes|endnotes)\.xml|ppt\/slides\/slide\d+\.xml|xl\/worksheets\/sheet\d+\.xml|xl\/pivotTables\/(_rels\/)?[^/]+\.xml(\.rels)?|xl\/pivotCache\/pivotCacheDefinition[^/]*\.xml)$/;
   let files: Record<string, Uint8Array>, budget = PEEK_ALL, over = false;
   try {
     files = unzipSync(bytes, { filter: f => {
@@ -53,17 +55,35 @@ export function officeLosses(name: string, bytes: Uint8Array): string[] {
     if (has(/^ppt\/media\/.*\.(mp4|mov|wmv|avi|m4v|mp3|wav|m4a)$/i)) out.push(t('video and sound'));
   }
   if (/\.xlsx|\.xlsm$/i.test(name)) {
-    if (has(/^xl\/pivotTables\//)) out.push(t('pivot tables'));
-    if (inside(/^xl\/worksheets\//, /<conditionalFormatting\b/)) out.push(t('conditional formatting'));
-    if (inside(/^xl\/worksheets\//, /<dataValidations\b/)) out.push(t('data validation'));
-    if (inside(/^xl\/worksheets\//, /<mergeCells\b/)) out.push(t('merged cells'));
+    /* Sheets writes merged cells, tables, data validation, the usual highlight rules and simple pivot tables itself
+       (sheet-io.ts writeXlsx): only what it cannot write is listed */
+    if (has(/^xl\/pivotTables\//) && !pivotsWritten(files)) out.push(t('pivot tables'));
+    if (inside(/^xl\/worksheets\//, CF_UNREAD)) out.push(t('conditional formatting'));
+    if (inside(/^xl\/worksheets\//, /<x14:dataValidations?\b/)) out.push(t('data validation'));
     if (inside(/^xl\/worksheets\//, /<hyperlinks\b/)) out.push(t('cell links'));
-    // formulas that name a table (Table1[Value]) or another workbook ([1]Sheet!A1) refer to nothing once these go
-    if (has(/^xl\/tables\//)) out.push(t('tables'));
+    // formulas that name a table (Table1[Value]) or another workbook ([1]Sheet!A1) keep only their saved value
+    if (has(/^xl\/tables\//) && inside(/^xl\/worksheets\//, /<f\b[^>]*>[^<]*[A-Za-z_\\][\w.]*\[/)) out.push(t('tables'));
     if (has(/^xl\/externalLinks\//)) out.push(t('links to other workbooks'));
   }
   if (over) out.push(UNCHECKED);
   return out;
+}
+
+/* highlight rules Sheets does not read (icon sets, dates, errors), or Excel's newer ones kept in the extension list */
+const CF_UNREAD = /<cfRule\b[^>]*\btype="(?!(cellIs|containsText|notContainsText|beginsWith|endsWith|duplicateValues|uniqueValues|top10|aboveAverage|expression|colorScale|dataBar|containsBlanks|notContainsBlanks)")|<x14:conditionalFormatting\b/;
+/** Whether every pivot table in the workbook is one Sheets writes back as a pivot table: one field down the side, its
+ *  source a range, no report filters, grouping or calculations (sheet-pivot.ts fitsExcel). */
+function pivotsWritten(files: Record<string, Uint8Array>): boolean {
+  const defs = Object.keys(files).filter(n => /^xl\/pivotTables\/[^/]+\.xml$/.test(n));
+  if (!defs.length) return false;
+  try {
+    return defs.every(n => {
+      const rel = files[n.replace(/([^/]+)$/, '_rels/$1.rels')], target = rel ? all(parseXml(strFromU8(rel)), 'Relationship').find(r => /\/pivotCacheDefinition$/.test(r.attrs.Type ?? ''))?.attrs.Target : undefined;
+      const cp = target ? `xl/pivotCache/${target.split('/').pop()}` : '', cache = cp && files[cp] ? parseXml(strFromU8(files[cp])) : undefined;
+      const pv = cache && readPivot(parseXml(strFromU8(files[n])), cache, n, cp);
+      return !!pv && !pv.odd && !!pv.source?.ref && pv.values.length > 0 && fitsExcel(pv);
+    });
+  } catch { return false; }
 }
 
 /** Of what officeLosses found, what saving into the same kind of file keeps (the original's parts are laid back
