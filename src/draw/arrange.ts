@@ -27,7 +27,7 @@ export function shift(p: DPage, id: string, dx: number, dy: number) {
   if (!dx && !dy) return;
   for (const b of p.boxes) if (b.id === id && !b.lock) { b.x += dx; b.y += dy; }
   for (const x of [...p.pics, ...p.tables, ...(p.frames ?? [])]) if (x.id === id && !x.lock) { x.x += dx; x.y += dy; }
-  for (const x of [...p.texts, ...p.notes]) if (x.id === id) { x.x += dx; x.y += dy; }
+  for (const x of [...p.texts, ...p.notes]) if (x.id === id && !x.lock) { x.x += dx; x.y += dy; }
   for (const k of p.ink) if (k.id === id && !k.lock) k.pts = k.pts.map(q => [q[0] + dx, q[1] + dy, q[2]]);
 }
 
@@ -60,7 +60,8 @@ export function spaceEvenly(p: DPage, ids: string[], axis: 'x' | 'y') {
 export function restack(p: DPage, ids: Set<string>, to: 'front' | 'back') {
   for (const k of KINDS) {
     const l = list(p, k); if (!l.length) continue;
-    const picked = l.filter(x => ids.has(x.id)), rest = l.filter(x => !ids.has(x.id));
+    /* a locked item keeps its place in the stack too */
+    const go = (x: { id: string; lock?: boolean }) => ids.has(x.id) && !x.lock, picked = l.filter(go), rest = l.filter(x => !go(x));
     if (!picked.length) continue;
     l.splice(0, l.length, ...(to === 'front' ? [...rest, ...picked] : [...picked, ...rest]));
   }

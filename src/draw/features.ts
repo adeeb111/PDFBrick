@@ -159,8 +159,8 @@ export function scaleWords(html: string, f: number): string {
 export function scaleItems(p: DPage, sel: Set<string>, c: Pt, f: number) {
   const sx = (x: number) => c.x + (x - c.x) * f, sy = (y: number) => c.y + (y - c.y) * f;
   for (const b of p.boxes) if (sel.has(b.id) && !b.lock) { b.x = sx(b.x); b.y = sy(b.y); b.w *= f; b.h *= f; b.fs = (b.fs || (b.icon ? 10 : 11)) * f; }   /* the default size scales too, as the box does */
-  for (const t of [...p.texts, ...p.notes]) if (sel.has(t.id)) { t.x = sx(t.x); t.y = sy(t.y); }
-  for (const t of p.texts) if (sel.has(t.id)) t.size = (t.size || 12) * f;
+  for (const t of [...p.texts, ...p.notes]) if (sel.has(t.id) && !t.lock) { t.x = sx(t.x); t.y = sy(t.y); }
+  for (const t of p.texts) if (sel.has(t.id) && !t.lock) t.size = (t.size || 12) * f;
   for (const k of p.ink) if (sel.has(k.id) && !k.lock) k.pts = k.pts.map(q => [sx(q[0]), sy(q[1]), q[2] * f]);
   for (const t of p.tables) if (sel.has(t.id) && !t.lock) { t.x = sx(t.x); t.y = sy(t.y); t.cols = t.cols.map(w => w * f); t.fs = (t.fs || 10) * f; }
   for (const i of p.pics) if (sel.has(i.id) && !i.lock) { i.x = sx(i.x); i.y = sy(i.y); i.w *= f; i.h *= f; }
