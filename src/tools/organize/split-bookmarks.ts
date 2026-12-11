@@ -2,6 +2,7 @@ import { PDFDocument } from 'pdf-lib';
 import type { ToolContext } from '../types';
 import { requireDoc, baseName } from './_shared';
 import { readMarks, writeMarks } from '../_bookmarks';
+import { extractFrom } from '../../core/ops';
 import { t, tn } from '../../i18n/i18n';
 
 export async function run(ctx: ToolContext) {
@@ -19,12 +20,11 @@ export async function run(ctx: ToolContext) {
   const files = [];
   for (const [i, c] of cuts.entries()) {
     const end = cuts[i + 1]?.page ?? rev.pageCount;
-    const out = await PDFDocument.create();
-    (await out.copyPages(src, Array.from({ length: end - c.page }, (_, k) => c.page + k))).forEach(p => out.addPage(p));
+    // the part keeps its live form, page labels, details and working links, as every other split does
+    let bytes = await extractFrom(src, Array.from({ length: end - c.page }, (_, k) => c.page + k));
     // each part keeps the bookmarks that fall inside it, pointing at its own pages
     const inside = marks.filter(m => m.page >= c.page && m.page < end).map(m => ({ ...m, page: m.page - c.page }));
     const lift = inside.length ? Math.min(...inside.map(m => m.level)) : 0;
-    let bytes = await out.save();
     if (inside.length) bytes = await writeMarks(ctx.renderer, bytes, inside.map(m => ({ ...m, level: m.level - lift })));
     const safe = c.title.replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 60) || `part ${i + 1}`;
     files.push({ name: `${String(i + 1).padStart(2, '0')} ${safe}.pdf`, bytes });
