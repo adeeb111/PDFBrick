@@ -177,6 +177,8 @@ async function respondTo(text: string, src: Sources): Promise<Reply> {
   /* "what's it doing", "what is this": about the app itself, said from its own description before any search */
   const Tg = await import('./taught');
   if (Tg.selfQuestion(text, src.attached.length) || Tg.selfQuestion(t, src.attached.length)) { note('Read as a question about the app itself: answered from its own description.'); return { kind: 'say', text: Tg.SELF }; }
+  /* "how much do you cost?", "what languages do you speak?": the product's own facts, small talk on or off (T77-16) */
+  { const pr = T.product(t); if (pr) { note('A question about what Ask costs or speaks: answered with a fixed line.'); return { kind: 'say', text: pr.text }; } }
   /* "when I ask that, say …": an answer you taught, kept as yours (Memory ▸ Answers you taught); numbers, emails and
      passwords are not kept in one */
   const ta = Tg.answerTeaching(text, src.prev);
@@ -892,6 +894,7 @@ const ME = new RegExp(`^\\s*(?:(?:hey|hi|so|and|ok|okay|but|please)[,\\s]+)*(?:$
   String.raw`(?:how|when|where|why) (?:were|was) (?:you|this|it) (?:made|built|created|designed|programmed|written|trained|developed|invented|born)`,
   String.raw`who (?:made|makes|built|created|designed|programmed|wrote|trained|developed|invented|owns|runs) (?:you|this|it|ask pdfbrick)|who is your (?:creator|maker|developer|owner)|what company (?:made|makes|built|owns) (?:you|this)`,
   String.raw`(?:what|which) model (?:are you|is this)|what model do you use`,
+  String.raw`what(?:'s| is) your (?:purpose|job)|what are you for|what do you do|what do you look like`,
   String.raw`where are you (?:from|based|located|running)|where do you (?:live|run|work)`,
   String.raw`do you remember (?:me|this|what i said|our (?:last )?(?:chat|conversation))|are you (?:there|listening|watching|recording)|can you (?:hear|see) me`,
   String.raw`do you have (?:feelings|emotions|a body|a mind|a brain)|can you (?:think|feel|learn)|do you (?:think|dream|learn)`,
