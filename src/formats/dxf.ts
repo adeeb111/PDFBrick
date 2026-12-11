@@ -11,9 +11,9 @@ const [BS, LB, RB] = [1, 2, 3].map(c => String.fromCharCode(c));
 export function textOf(raw: string): string {
   return raw.replace(/\\\\/g, BS).replace(/\\\{/g, LB).replace(/\\\}/g, RB)
     .replace(/\\U\+([0-9A-Fa-f]{4})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16)))
-    .replace(/\\P/g, '\n').replace(/\\~/g, ' ').replace(/\\S([^;]*);/g, (_, f: string) => f.replace(/[\^#]/, '/'))
+    .replace(/\\P/g, '\n').replace(/\\~/g, ' ').replace(/\\S([^;]*);/g, (_, f: string) => f.replace(/[\^#]/g, '/'))
     .replace(/\\[ACFfHQTWpab][^;]*;/g, '').replace(/\\[LlOoKkNX]/g, '').replace(/[{}]/g, '')
-    .replace(/%%[cC]/g, 'Ø').replace(/%%[dD]/g, '°').replace(/%%[pP]/g, '±').replace(/%%%/g, '%')
+    .replace(/%%[uUoOkK]/g, '').replace(/%%[cC]/g, 'Ø').replace(/%%[dD]/g, '°').replace(/%%[pP]/g, '±').replace(/%%%/g, '%')
     .split(BS).join('\\').split(LB).join('{').split(RB).join('}').trim();
 }
 interface Ent { type: string; g: Pair[] }
@@ -26,7 +26,11 @@ const UNITS: Record<number, string> = { 1: 'inches', 2: 'feet', 3: 'miles', 4: '
 
 function pairs(src: string): Pair[] {
   const L = src.replace(/^﻿/, '').split(/\r?\n/), out: Pair[] = [];
-  for (let i = 0; i + 1 < L.length; i += 2) { const c = parseInt(L[i].trim(), 10); if (Number.isNaN(c)) throw new Error(t('this is not an ASCII DXF file (binary DXF and DWG are not read)')); out.push([c, L[i + 1]]); }
+  for (let i = 0; i + 1 < L.length; i += 2) {
+    // a blank line where a group code belongs (a stray one, or the file's last line) is passed over; a blank value
+    // after a code is a real (empty) value and is kept
+    if (!L[i].trim()) { i--; continue; }
+    const c = parseInt(L[i].trim(), 10); if (Number.isNaN(c)) throw new Error(t('this is not an ASCII DXF file (binary DXF and DWG are not read)')); out.push([c, L[i + 1]]); }
   return out;
 }
 
@@ -89,7 +93,9 @@ export function readDxf(text: string, pageW = 842, pageH = 595): DxfInfo {
     for (let i = 1; i <= n; i++) { const t = a0 + (th * i) / n; o.push([cx + r * Math.cos(t), cy + r * Math.sin(t)]); }
     return o;
   };
-  const arcPts = (cx: number, cy: number, r: number, a0: number, a1: number) => { if (a1 <= a0) a1 += 360; const n = Math.max(8, Math.ceil((a1 - a0) / 6)), o: [number, number][] = [];
+  // angles are taken round to one turn first: a sweep is never more than a whole circle, however big the numbers
+  const turn = (a: number) => ((a % 360) + 360) % 360;
+  const arcPts = (cx: number, cy: number, r: number, a0: number, a1: number) => { a0 = turn(a0); a1 = turn(a1); if (a1 <= a0) a1 += 360; const n = Math.max(8, Math.ceil((a1 - a0) / 6)), o: [number, number][] = [];
     for (let k = 0; k <= n; k++) { const a = ((a0 + ((a1 - a0) * k) / n) * Math.PI) / 180; o.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); } return o; };
   const emit = (list: Ent[], T: (x: number, y: number) => [number, number], s: number, depth: number, inherit?: string) => {
     for (const e of list) {
@@ -113,11 +119,15 @@ export function readDxf(text: string, pageW = 842, pageH = 595): DxfInfo {
         case 'CIRCLE': t(arcPts(num(e, 10), num(e, 20), num(e, 40), 0, 360)); break;
         case 'ARC': t(arcPts(num(e, 10), num(e, 20), num(e, 40), num(e, 50), num(e, 51))); break;
         case 'ELLIPSE': { const cx = num(e, 10), cy = num(e, 20), mx = num(e, 11), my = num(e, 21), ratio = num(e, 40, 1), a0 = num(e, 41, 0), a1 = num(e, 42, Math.PI * 2);
+          // an arc that crosses 0 is written with its end before its start, as ARC's are: it goes on round, not back
+          const T2 = Math.PI * 2, b0 = ((a0 % T2) + T2) % T2; let b1 = b0 + (((a1 - a0) % T2) + T2) % T2; if (b1 <= b0 + 1e-12) b1 += T2;
           const R = Math.hypot(mx, my), rot = Math.atan2(my, mx), n = 72, o: [number, number][] = [];
-          for (let k = 0; k <= n; k++) { const a = a0 + ((a1 - a0) * k) / n, x = R * Math.cos(a), y = R * ratio * Math.sin(a); o.push([cx + x * Math.cos(rot) - y * Math.sin(rot), cy + x * Math.sin(rot) + y * Math.cos(rot)]); }
+          for (let k = 0; k <= n; k++) { const a = b0 + ((b1 - b0) * k) / n, x = R * Math.cos(a), y = R * ratio * Math.sin(a); o.push([cx + x * Math.cos(rot) - y * Math.sin(rot), cy + x * Math.sin(rot) + y * Math.cos(rot)]); }
           t(o); break; }
         case 'SPLINE': { const xs = all(e, 11).length ? all(e, 11) : all(e, 10), ys = all(e, 21).length ? all(e, 21) : all(e, 20); if (xs.length > 1) t(xs.map((x, k) => [x, ys[k]])); break; }
-        case 'SOLID': case '3DFACE': case 'TRACE': { const q: [number, number][] = [[num(e, 10), num(e, 20)], [num(e, 11), num(e, 21)], [num(e, 13), num(e, 23)], [num(e, 12), num(e, 22)]]; t([...q, q[0]], true); break; }
+        // a 3DFACE keeps its corners in order round the edge; SOLID and TRACE keep the 3rd and 4th the other way
+        case '3DFACE': { const q: [number, number][] = [[num(e, 10), num(e, 20)], [num(e, 11), num(e, 21)], [num(e, 12), num(e, 22)], [num(e, 13), num(e, 23)]]; t([...q, q[0]], true); break; }
+        case 'SOLID': case 'TRACE': { const q: [number, number][] = [[num(e, 10), num(e, 20)], [num(e, 11), num(e, 21)], [num(e, 13), num(e, 23)], [num(e, 12), num(e, 22)]]; t([...q, q[0]], true); break; }
         // MTEXT's long text comes in 250-character pieces (group 3) before the last piece (group 1)
         case 'TEXT': case 'MTEXT': case 'ATTRIB': { const raw = e.g.filter(p => p[0] === 3).map(p => p[1]).join('') + str(e, 1);
           // turned text (rotation 50, or an MTEXT direction with a y part) is drawn level: counted so it is said
