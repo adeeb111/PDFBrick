@@ -5,6 +5,8 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 
 vi.mock('../src/app/state', () => ({ renderer: {}, state: { activeDoc: null, workspace: 'home', prefs: {}, search: {} }, controller: { list: () => [], current: () => ({ bytes: new Uint8Array() }), get: () => ({ name: 'a.pdf' }) }, refresh: () => {}, onRefresh: () => {} }));
 vi.mock('../src/app/actions', () => ({ pathOf: () => undefined, closeDoc: () => undefined }));
+const chat = vi.hoisted(() => ({ opened: 0 }));
+vi.mock('../src/agent/chat-ui', () => ({ toggleChat: () => { chat.opened++; } }));
 const asked: string[] = [];
 let answer = false;
 vi.mock('../src/app/form', async orig => ({ ...(await orig<typeof import('../src/app/form')>()), ask: async (q: string) => { asked.push(q); return answer; } }));
@@ -166,5 +168,18 @@ describe('right to left', () => {
     expect(rule('.msg.them')).toContain('border-end-start-radius: 4px');
     expect(rule('.msg.mine') + rule('.msg.them')).not.toMatch(/border-radius: \d+px \d+px/);
     expect(rule('.askpanel header')).toContain('padding-inline: 16px 10px');
+  });
+});
+
+describe('Ask', () => {
+  it('H6-3: Ctrl+. opens Ask with the suggestions setting off, as the how-to says', async () => {
+    const { state } = await import('../src/app/state');
+    await import('../src/onboard/suggest');
+    (state.prefs as unknown as Record<string, unknown>).suggestions = 'off';
+    const e = new KeyboardEvent('keydown', { key: '.', ctrlKey: true, bubbles: true, cancelable: true });
+    document.dispatchEvent(e);
+    await new Promise(r => setTimeout(r, 20));
+    expect(e.defaultPrevented).toBe(true);
+    expect(chat.opened).toBe(1);
   });
 });

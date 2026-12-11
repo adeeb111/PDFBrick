@@ -84,9 +84,9 @@ export async function updateDot(btn: HTMLElement) {
   btn.setAttribute('aria-label', waiting ? t('Ask PDFBrick: something is waiting for you') : t('Ask PDFBrick'));
 }
 
-/* Ctrl+. (Cmd+. on a Mac) opens Ask PDFBrick from anywhere, with these suggestions in it */
+/* Ctrl+. (Cmd+. on a Mac) opens Ask PDFBrick from anywhere, with these suggestions in it: whatever the suggestions
+   setting, as the Ask button is (that setting only turns off the dot) */
 if (typeof document !== 'undefined') document.addEventListener('keydown', e => {
   if (e.key !== '.' || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
-  if (state.prefs.suggestions === 'off') return;
   e.preventDefault(); void import('../agent/chat-ui').then(m => m.toggleChat({ keyboard: true }));
 });
