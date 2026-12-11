@@ -1,6 +1,6 @@
-// Round-3 backlog, phase 2: the publish pipeline checks what the pages link to (H6-4).
+// Round-3 backlog, phase 2: the publish pipeline checks what the pages link to (H6-4, H6-5).
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 
 const facts = { released_version: '1.0.0', release_status: 'stable release' };
 const exe = { name: 'PDFBrick-Setup.exe', state: 'uploaded', browser_download_url: 'https://github.com/adeeb111/PDFBrick/releases/download/v1.0.0/PDFBrick-Setup.exe' };
@@ -19,5 +19,24 @@ describe('Download moves only to a release that has the installer and its checks
     expect(pages).toContain('any(.assets[]; .name == "PDFBrick-Setup.exe") and any(.assets[]; .name == "PDFBrick-Setup.exe.sha256")');
     /* the pages do link it, which is why it is required */
     expect(readFileSync('site/get.html', 'utf8')).toContain('PDFBrick-Setup.exe.sha256');
+  });
+});
+
+describe('seo:check follows the links on the hand-made pages too (H6-5)', () => {
+  type Links = { linkProblems(path: string, text: string, exists: (t: string) => boolean, tools: Set<string>, opens: Set<string>): string[] };
+  it('finds a broken link in get.html and privacy.html, and lets app/ through (the Pages workflow builds it)', async () => {
+    const { linkProblems } = await import('../scripts/seo-links.mjs' as string) as Links;
+    for (const path of ['site/get.html', 'site/privacy.html']) {
+      const text = readFileSync(path, 'utf8');
+      expect(linkProblems(path, text, existsSync, new Set(), new Set()), path).toEqual([]);
+      expect(linkProblems(path, text.replace('assets/icon.svg', 'assets/gone.svg'), existsSync, new Set(), new Set()).join(' ')).toContain('assets/gone.svg goes nowhere');
+    }
+    expect(readFileSync('site/get.html', 'utf8')).toContain('href="app/"');
+    expect(linkProblems('site/get.html', '<a href="app/#tool=nope">x</a>', existsSync, new Set(['merge']), new Set())).toHaveLength(1);
+  });
+  it('seo.ts runs the check over both hand-made pages', () => {
+    const seo = readFileSync('scripts/seo.ts', 'utf8');
+    expect(seo).toMatch(/HAND_MADE = \['site\/get\.html', 'site\/privacy\.html'\]/);
+    expect(seo).toMatch(/for \(const path of HAND_MADE\) problems\.push\(\.\.\.linkProblems\(/);
   });
 });
