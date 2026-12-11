@@ -12,7 +12,8 @@
 // - a web page, by what it is and not by its name: everything that would reach out goes
 // - a text file Excel or LibreOffice Calc reads as a table: a cell whose formula fetches is kept as text
 // The old binary formats (.doc, .ppt, .xls) cannot be changed here: Office and LibreOffice are told not to update
-// links, not to recalculate, and not to run macros (src-tauri/src/office.rs).
+// links, not to recalculate, and not to run macros (src-tauri/src/office.rs); a .doc with a template elsewhere and a
+// .ppt with a picture or object linked from elsewhere are refused (office-doc.ts).
 import { strFromU8, strToU8 } from 'fflate';
 import { FETCHES, ELSEWHERE } from '../../bricks/workbook';
 import { t } from '../../i18n/i18n';
@@ -243,10 +244,15 @@ export async function cleanForOffice(name: string, bytes: Uint8Array): Promise<U
     case 'zip': return offlinePackage(bytes);
     case 'zip-shifted': case 'mhtml': throw cannotCheck();
     /* a binary Word file whose template is on another computer or a website is refused, Word would fetch it on
-       opening (T27-3); .xls and .ppt are passed on as they are */
+       opening (T27-3); so is a binary PowerPoint file with a picture, sound, video or object linked from elsewhere,
+       LibreOffice would fetch it (T27-2), whether Office or LibreOffice converts it; .xls is passed on as it is */
     case 'ole':
       try { return checkBinaryDoc(bytes); }
-      catch (e) { if (e instanceof DocRefused && e.why === 'remote') throw new Error(t('it uses a template on another computer or a website, which Word would fetch, so it was not converted')); throw cannotCheck(); }
+      catch (e) {
+        if (e instanceof DocRefused && e.why === 'remote') throw new Error(t('it uses a template on another computer or a website, which Word would fetch, so it was not converted'));
+        if (e instanceof DocRefused && e.why === 'linked') throw new Error(t('it has a picture or object linked from another computer or a website, which would be fetched, so it was not converted'));
+        throw cannotCheck();
+      }
     case 'media': return bytes;
     case 'rtf': return offlineRtf(bytes);
     case 'html': return offlineHtml(bytes);
