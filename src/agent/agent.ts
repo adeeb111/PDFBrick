@@ -1,7 +1,7 @@
 // The document agent: a request in plain words becomes a brick flow you can see, change and dry-run before anything
 // runs. It reads requests itself (understand.ts), remembers the flows you ran so it offers them again, shows a grey
-// hint of how a request might go on, and, when a model runs on this PC (Settings ▸ Intelligence, local), lets the
-// model write the flow, checked brick by brick so it can only use bricks that exist.
+// hint of how a request might go on, and, when a model is chosen (Settings ▸ Intelligence, on this PC or connected),
+// lets the model write the flow, checked brick by brick so it can only use bricks that exist.
 import { understand, labelOf, type Context, type Understood } from './understand';
 import { tokens, VOCAB, isGlue } from './words';
 import type { WorkStep } from '../workflow/steps';
@@ -184,8 +184,8 @@ export async function fromModel(text: string, ctx: Context, ask: (system: string
   return null;
 }
 
-/** A request to a flow: what you ran before for the same request, else the model on this PC if there is one (and it
- *  gave a valid flow), else the agent's own reading. */
+/** A request to a flow: what you ran before for the same request, else the chosen model if there is one (and it gave
+ *  a valid flow), else the agent's own reading. */
 export async function propose(text: string, ctx: Context = {}, o: { model?: boolean; ask?: (system: string, user: string, schema: object) => Promise<string | null> } = {}): Promise<Understood & { from: 'memory' | 'model' | 'rules' }> {
   ctx = { ...ctx, lessons: [...(ctx.lessons ?? []), ...lessons()] };
   const own = await understand(text, ctx);

@@ -145,6 +145,8 @@ export function wrongFor(q: string): { path: string; line: string; ver?: number 
   if (!w.size) return [];
   return used().filter(u => u.wrong && u.line && (() => { const both = u.words.filter(x => w.has(x)).length, all = new Set([...u.words, ...w]).size; return all > 0 && both / all >= 0.5; })()).map(u => ({ path: u.path, line: u.line!, ver: u.ver }));
 }
+/** An opened file stops coming first after this long without being opened again for a question like it (H1-25). */
+export const BOOST_DAYS = 180;
 export function usedFor(q: string): Map<string, number> {
   const out = new Map<string, number>();
   if (!learningOn()) return out;
@@ -156,6 +158,7 @@ export function usedFor(q: string): Map<string, number> {
     /* (0: left out; a "not right" wins over having been opened. One with its line leaves out only that line: wrongFor) */
     if (u.wrong && u.line) continue;
     if (u.wrong) out.set(u.path, 0);
+    else if (Date.now() - u.at > BOOST_DAYS * 86_400_000) continue;
     else if (out.get(u.path) !== 0) out.set(u.path, Math.max(out.get(u.path) ?? 1, 1.5 + Math.min(1, u.times * 0.25)));
   }
   return out;
