@@ -1,7 +1,7 @@
 // Page operations built on pdf-lib. Each returns an Operation for the controller,
 // so nothing here touches document state directly.
 
-import { PDFDocument, PDFName, PDFDict, PDFArray, PDFNumber, PDFRef, PDFNull, degrees, type PDFPage } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFDict, PDFArray, PDFNumber, PDFRef, PDFNull, PDFBool, degrees, type PDFPage } from 'pdf-lib';
 import type { Operation } from './controller';
 import { OperationError, stopIfAborted } from './controller';
 import { carryAlong, readOutline, moveOutline, writeOutline, readLabels, writeLabels, labelRanges, fixLinks, named, destPage } from './carry';
@@ -328,13 +328,25 @@ export function merge(others: { name: string; bytes: Uint8Array }[]): Operation 
   };
 }
 
-/** The source's title, author, subject and keywords on a new PDF made from it. */
+/** The source's title, author, subject and keywords on a new PDF made from it, with its language. */
 export function copyInfo(src: PDFDocument, out: PDFDocument) {
   const t = src.getTitle(), a = src.getAuthor(), s = src.getSubject(), k = src.getKeywords();
   if (t) out.setTitle(t); if (a) out.setAuthor(a); if (s) out.setSubject(s); if (k) out.setKeywords([k]);
   /* the program that made the original and when; the new file's own change date stays today */
   const c = src.getCreator(), d = src.getCreationDate();
   if (c) out.setCreator(c); if (d) out.setCreationDate(d);
+  /* the language a screen reader reads it in, and whether the window shows the title and which way pages run (the
+     tagged structure itself is not copied yet) */
+  const lang = src.catalog.lookup(PDFName.of('Lang'));
+  if (lang && !out.catalog.has(PDFName.of('Lang'))) out.catalog.set(PDFName.of('Lang'), lang);
+  const sp = src.catalog.lookup(PDFName.of('ViewerPreferences'));
+  if (sp instanceof PDFDict) for (const key of ['DisplayDocTitle', 'Direction']) {
+    const v = sp.get(PDFName.of(key));
+    if (!(v instanceof PDFName) && !(v instanceof PDFBool)) continue;
+    let op = out.catalog.lookup(PDFName.of('ViewerPreferences'));
+    if (!(op instanceof PDFDict)) { op = out.context.obj({}); out.catalog.set(PDFName.of('ViewerPreferences'), op as PDFDict); }
+    if (!(op as PDFDict).has(PDFName.of(key))) (op as PDFDict).set(PDFName.of(key), v);
+  }
 }
 
 /** How the file opens, on a new file made from its pages: its layout, its panel (bookmarks only when it has them),
