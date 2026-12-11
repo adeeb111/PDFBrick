@@ -63,6 +63,18 @@ const MISC: [string, RegExp][] = [
   ['bored', /^\s*(?:i'?m |i am )?(so )?bored\b/i],
   ['sorry', /^\s*(sorry|my bad|oops)\b[^?]{0,30}$/i],
   ['who', /^\s*(who|what) are you\??\s*$|^\s*are you (?:a )?(?:bot|robot|human|real|person|ai)\??\s*$/i],
+  /* questions about Ask's own life, feelings and skills, as the whole message: a plain line, not a search (T81-20,
+     T82-20, T83-20; what Ask is goes to the about card: chat.ts ME) */
+  ['me_life', /^\s*(?:do you have (?:a |any )?(?:family|friends?|boyfriend|girlfriend|partner|wife|husband|kids|children|parents|home|birthday|pets?)|are you (?:married|single|dating|seeing anyone|from here)|(?:when|what) is your birthday|what(?:'s| is) your favou?rite \w+|what country are you from|do you (?:eat|sleep|drink|smoke|drive|work|need sleep|have a (?:soul|heart|face|home))|what do you eat|do you like (?:music|movies|films|books|sports|food|coffee|tea))\s*[?.!]*\s*$/i],
+  ['me_feel', /^\s*(?:are you (?:tired|bored|lonely|sad|happy|angry|afraid|scared|hungry|thirsty|in pain)|do you (?:get|feel) (?:tired|bored|lonely|sad|happy|angry|afraid|scared|hungry|thirsty|pain))\s*[?.!]*\s*$/i],
+  ['me_like', /^\s*(?:do you (?:love|hate|like) me|are you my friend|(?:can|will|would) you be my friend)\s*[?.!]*\s*$/i],
+  ['me_trust', /^\s*(?:can i trust you|do you (?:ever )?(?:lie|make mistakes|get things wrong)|can you be wrong|are you (?:always right|honest|ever wrong))\s*[?.!]*\s*$/i],
+  ['me_can', /^\s*(?:can you (?:sing|dance|laugh|cry|cook|swim|fly|drive|play (?:games|music|a game))|do you play (?:games|video games)|sing (?:me )?a song|tell me a story)\s*[?.!]*\s*$/i],
+];
+/* what Ask costs and the languages it speaks: plain facts about the product, said even with small talk off (T77-16) */
+const PRODUCT: [string, RegExp][] = [
+  ['me_cost', /^\s*(?:how much (?:do|does) (?:you|it|this|ask(?: pdfbrick)?) cost|what do you cost|are you (?:free|expensive)|is (?:this|it|ask(?: pdfbrick)?) free|do you cost (?:money|anything)|do i (?:have|need) to pay(?: for you)?|who pays for you|do you get paid)\s*[?.!]*\s*$/i],
+  ['me_languages', /^\s*(?:(?:what|which) languages? (?:do|can) you (?:speak|understand|talk)|how many languages (?:do|can) you (?:speak|understand)|(?:do|can) you speak (?:english|french|spanish|german|arabic|bangla|bengali|hindi|urdu|chinese|japanese|korean|russian|portuguese|italian|other languages|any other languages?))\s*[?.!]*\s*$/i],
 ];
 const FRUST = /\b(ugh+|argh+|wtf|ffs|why (?:does|is|won'?t) (?:this|it) (?:keep|always|still)?|keeps? (?:failing|crashing|breaking|freezing)|still (?:broken|failing|not working)|nothing works|been at (?:this|it) (?:for|all)|for hours|frustrat\w*|so annoying|driving me (?:crazy|nuts))\b/i;
 /* ("??" and "!!" on their own are how many people type, excited as often as annoyed: not read as frustration) */
@@ -156,6 +168,13 @@ export const SAY: Record<string, string[]> = {
   yes_alone: ['OK. What would you like me to look at?', 'Sure. What next?'],
   no_alone: ['OK.', 'Alright, no problem.'],
   thanks_lead: ['Any time.', 'Sure.', 'Happy to help.'],
+  me_life: ['I\'m a helper inside PDFBrick: no family, no favourites, no birthday. Your files keep me busy.', 'Not really, I\'m a program on this PC. I know your files well, though.'],
+  me_feel: ['I don\'t get tired or sad, I\'m a program. I\'m glad to help, though, {addr}.', 'No feelings here, I\'m a helper in the app. I\'m here when you need me.'],
+  me_like: ['That\'s kind. I\'m a helper, not a person, but I\'m always glad to help you, {addr}.', 'I\'m a program, so not the way a person would. Happy to help, though.'],
+  me_trust: ['I can be wrong. Each answer shows the page it came from, so you can check.', 'Sometimes, yes. Check the page I quote, and press Not right when I miss.'],
+  me_can: ['Not that, I\'m afraid. I read files, find answers and run PDFBrick\'s tools.', 'That\'s beyond me. Files, totals, dates and tools are what I\'m good at.'],
+  me_cost: ['I\'m free, part of PDFBrick, offline on this PC. Connected models bill you themselves.'],
+  me_languages: ['I speak English and read files in any language. Say "speak French" to add one.'],
   who: ['I\'m Ask, PDFBrick\'s helper. I read your files here and answer with the page.', 'Ask, PDFBrick\'s helper. Not a person, but I remember what you teach me.'],
   frust: ['That sounds frustrating. Let\'s take a look.', 'I know, that\'s annoying. Let\'s sort it out.', 'Let\'s get to the bottom of it.'],
   stress: ['Long day, I know. Let\'s make it smaller. Start with one thing, and I\'ll find it.', 'That sounds like a lot. One step at a time: what\'s the first thing you need?'],
@@ -299,6 +318,12 @@ export function reply(text: string, now = new Date()): Talk | null {
   if (WIN.test(t)) return say('win');
   /* stressed about the day, not about a file: a kind line and one small step */
   if (STRESS.test(t) && !tech) return say('stress');
+  return null;
+}
+
+/** What Ask costs and which languages it speaks: a fixed line, or null (T77-16). */
+export function product(text: string): Talk | null {
+  for (const [k, rx] of PRODUCT) if (rx.test(text)) return { text: pick(k), key: k };
   return null;
 }
 
