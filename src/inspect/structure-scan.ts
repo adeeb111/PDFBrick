@@ -1,4 +1,5 @@
 import { Unzlib } from 'fflate';
+import { unpredict } from './stream';
 
 /* What a PDF's own bytes say that a parsed document no longer does: its version line, how many times it was saved
    (the chain of cross-reference sections, each save adding one), objects a later save deleted or changed, the
@@ -34,7 +35,7 @@ function xrefStream(bytes: Uint8Array, text: string, off: number): Map<number, {
     let data = bytes.subarray(from, to);
     if (/\/Filter\s*(?:\[\s*)?\/FlateDecode/.test(dict)) data = unpack(data);
     const row = W[0] + W[1] + W[2], pred = +(/\/Predictor\s+(\d+)/.exec(dict)?.[1] ?? 1);
-    if (pred >= 10) data = unPng(data, +(/\/Columns\s+(\d+)/.exec(dict)?.[1] ?? row));
+    if (pred > 1) data = unpredict(data, pred, 1, 8, +(/\/Columns\s+(\d+)/.exec(dict)?.[1] ?? row)) ?? new Uint8Array(0);
     const num = (p: number, w: number) => { let v = 0; for (let i = 0; i < w; i++) v = v * 256 + data[p + i]; return v; };
     let p = 0;
     for (let k = 0; k + 1 < index.length; k += 2) for (let n = index[k], e = 0; e < index[k + 1] && p + row <= data.length; e++, n++, p += row) {
@@ -51,20 +52,6 @@ function unpack(d: Uint8Array): Uint8Array {
   const z = new Unzlib(c => { if (n < 8 << 20) { parts.push(c); n += c.length; } });
   for (let i = 0; i < d.length && n < 8 << 20; i += 16384) z.push(d.subarray(i, i + 16384), i + 16384 >= d.length);
   const out = new Uint8Array(n); let at = 0; for (const p of parts) { out.set(p, at); at += p.length; }
-  return out;
-}
-
-/* PNG row filters undone, one byte to a pixel (as cross-reference streams use them) */
-function unPng(d: Uint8Array, cols: number): Uint8Array {
-  const rows = Math.floor(d.length / (cols + 1)), out = new Uint8Array(rows * cols);
-  for (let r = 0; r < rows; r++) {
-    const f = d[r * (cols + 1)];
-    for (let c = 0; c < cols; c++) {
-      const x = d[r * (cols + 1) + 1 + c], a = c ? out[r * cols + c - 1] : 0, b = r ? out[(r - 1) * cols + c] : 0, ab = c && r ? out[(r - 1) * cols + c - 1] : 0;
-      const pa = Math.abs(b - ab), pb = Math.abs(a - ab), pc = Math.abs(a + b - 2 * ab);
-      out[r * cols + c] = (x + (f === 1 ? a : f === 2 ? b : f === 3 ? (a + b) >> 1 : f === 4 ? (pa <= pb && pa <= pc ? a : pb <= pc ? b : ab) : 0)) & 255;
-    }
-  }
   return out;
 }
 
@@ -132,7 +119,8 @@ export function scanFile(bytes: Uint8Array): Scan {
     if (offs.length > 1) { replaced.add(key); earlier += offs.length - 1; }
   }
   /* (one packed in an object stream has no start of its own in the file: its number and the generation before) */
-  for (const [n, l] of last) if (l.f && n !== 0 && ![...heads.keys()].some(k => k.startsWith(`${n} `))) freed.add(`${n} ${Math.max(0, l.g - 1)}`);
+  const headed = new Set([...heads.keys()].map(k => +k.split(' ')[0]));
+  for (const [n, l] of last) if (l.f && n !== 0 && !headed.has(n)) freed.add(`${n} ${Math.max(0, l.g - 1)}`);
   const hints = new Set<string>();
   const h = /\/H\s*\[\s*(\d+)/.exec(head)?.[1];
   if (linear && h) { const k = at.get(+h); if (k) hints.add(k); }
@@ -142,10 +130,13 @@ export function scanFile(bytes: Uint8Array): Scan {
   let first = linear && sections.length >= 2;
   /* (a repaired file's chain can be broken: a save whose own section is where it says is one too) */
   const real = (o: number, before: number) => o > 0 && o < before && (text.startsWith('xref', o) || /^\d+\s+\d+\s+obj\b/.test(text.slice(o, o + 40)));
+  const later = /startxref\s+\d+\s+%%EOF/g;
   for (const m of text.matchAll(/startxref\s+(\d+)\s+%%EOF(?:[ \t]*(?:\r\n|\r|\n))?/g)) {
     const end = m.index! + m[0].length;
     if (first) { first = false; continue; }
-    if (+m[1] > 0 && (chain.has(+m[1]) || real(+m[1], m.index!)) && /[^\s\0]/.test(text.slice(end))) versions.push(end);
+    /* (only a save that another save follows: junk written after the last %%EOF is no later version) */
+    later.lastIndex = end;
+    if (+m[1] > 0 && (chain.has(+m[1]) || real(+m[1], m.index!)) && later.test(text)) versions.push(end);
   }
   return { version, saves, packed, freed, replaced, earlier, hints, versions };
 }
