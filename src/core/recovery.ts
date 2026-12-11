@@ -54,9 +54,11 @@ export const recovery = {
     try {
       const meta = await tx<RecoveryMeta[]>([META], 'readonly', t => t.objectStore(META).getAll());
       const keys = await tx<IDBValidKey[]>([STORE], 'readonly', t => t.objectStore(STORE).getAllKeys());
-      if (keys.length === meta.length) return meta;
+      /* (the same keys, not only as many: another window may have removed one copy and kept another in between) */
+      const kept = new Set(keys.map(String)), have = new Set(meta.map(m => m.key));
+      if (keys.length === meta.length && meta.every(m => kept.has(m.key))) return meta;
       /* (a listing without its copy is dropped) */
-      const kept = new Set(keys.map(String)), have = new Set(meta.map(m => m.key)), out = meta.filter(m => kept.has(m.key));
+      const out = meta.filter(m => kept.has(m.key));
       for (const k of keys) {
         if (have.has(String(k))) continue;
         const e = await this.get(String(k));
