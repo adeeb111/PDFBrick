@@ -491,7 +491,8 @@ function v4(b: Uint8Array, i: number, end: number, h: H): void {
   if (tot < ihl) throw new Bad(`total length ${tot} is below its header length ${ihl}`);
   if (i + ihl > end) throw new Cut();
   end = Math.min(end, i + tot);
-  if (i + ihl >= end && end < b.length) { h.add(`no payload within its total length (${tot})`); h.proto = 'IPv4'; return; }
+  // a packet that is only its header (total length = header length) has no payload, whether or not bytes follow it
+  if (tot <= ihl) { h.add(`no payload within its total length (${tot})`); h.proto = 'IPv4'; return; }
   if (off) { h.add(`later fragment - ${IPP[p] ?? `IP proto ${p}`}`); h.proto = 'IPv4 fragment'; return; }
   l4(p, b, i + ihl, end, h);
 }
