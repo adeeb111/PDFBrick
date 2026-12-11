@@ -28,12 +28,22 @@ export function heard(text: string, now = Date.now()): number {
   return gap;
 }
 
-/** What is never kept as typed: card, account and ID numbers, long numbers, email addresses, and what follows
- *  "password", "PIN" or "code is". */
+/** What is never kept as typed: card, account and ID numbers, long numbers, email addresses, what follows
+ *  "password", "PIN", "code is", "token is" or "API key:", and anything shaped like a key (sk-…, ghp_…, AKIA…, a JWT,
+ *  a long run of letters and digits mixed). */
 export function masked(text: string): string {
+  const hide = (m: string, sep: string) => `${m.slice(0, m.length - m.trimEnd().split(/\s+/).pop()!.length).trimEnd()}${sep ? ' ' : ''}[hidden]`;
   return text
-    .replace(/\b(?:password|passcode|pin|pass|code|otp)\b(\s*(?:is|=|:)?\s*)\S+/gi, (m, sep: string) => `${m.slice(0, m.length - m.trimEnd().split(/\s+/).pop()!.length).trimEnd()}${sep ? ' ' : ''}[hidden]`)
+    .replace(/\b(?:password|passcode|passphrase|pin|pass|code|otp)\b(\s*(?:is|=|:)?\s*)\S+/gi, hide)
+    /* (these words are common in speech, so only with "is", "=" or ":" after them) */
+    .replace(/\b(?:token|secret|api[ _-]?key|access[ _-]?key|private[ _-]?key)\b(\s*(?:is|=|:)\s*)\S+/gi, hide)
     .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, '[email]')
+    /* a JSON web token: three dotted parts, the first two starting "eyJ" */
+    .replace(/\beyJ[\w-]{6,}\.eyJ[\w-]{6,}\.[\w-]+/g, '[hidden]')
+    /* keys by their shape: sk-…, GitHub ghp_/gho_/github_pat_…, AWS AKIA…, Slack xox…, Google AIza… */
+    .replace(/\b(?:sk-[\w-]{10,}|gh[pousr]_[A-Za-z0-9]{16,}|github_pat_\w{20,}|(?:AKIA|ASIA)[A-Z0-9]{16}|xox[abposr]-[\w-]{10,}|AIza[\w-]{30,})/g, '[hidden]')
+    /* any other long run of letters and digits mixed: a token or password in an unusual shape */
+    .replace(/[A-Za-z0-9_+/=-]{20,}/g, w => (/\d/.test(w) && /[A-Za-z]/.test(w) ? '[hidden]' : w))
     .replace(/\b\d(?:[ -]?\d){8,18}\b/g, '[number]');
 }
 /** "Don't keep what we talk about" (Memory): nothing is kept from then on, and what was kept is deleted. */
