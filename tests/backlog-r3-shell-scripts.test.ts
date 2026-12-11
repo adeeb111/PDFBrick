@@ -25,3 +25,14 @@ describe('fetch-meaning', () => {
     } finally { say.mockRestore(); }
   });
 });
+
+describe('qualification reports', () => {
+  it('PB-D05: each report writes the number of rounds the test runs, not a fixed 3', async () => {
+    const { readFileSync } = await import('node:fs');
+    for (const f of ['office-cycles', 'office-cycles-word', 'office-cycles-word-2']) {
+      const src = readFileSync(`tests/qualification/${f}.test.ts`, 'utf8');
+      expect(src, f).toMatch(/rounds: ROUNDS\b/);
+      expect(src, f).not.toMatch(/rounds: \d/);
+    }
+  });
+});
