@@ -29,36 +29,95 @@ const KIND_WORDS: [Kind, RegExp][] = [
   ['cv', /\bcvs?\b|\bresumes?\b|\brésumés?\b/], ['statement', /\bstatements?\b/], ['report', /\breports?\b/], ['form', /\bforms?\b/], ['letter', /\bletters?\b/],
 ];
 
-/* (a currency named by its code stays that currency: CAD 1,000 and USD 500 are never one total; a bare "$" is kept as "$") */
-const CUR: [RegExp, string][] = [[/\bcad\b|c\$|ca\$/i, 'CA$'], [/\busd\b|us\$/i, 'US$'], [/\baud\b|a\$/i, 'AU$'], [/\$/, '$'], [/€|eur/i, '€'], [/£|gbp/i, '£'], [/৳|bdt|tk\.?/i, '৳'], [/₹|inr|rs\.?/i, '₹']];
-/** What an amount is worth, however it is grouped: 1,234.50, 1,23,456.00, 1 234,50, 1.234,56. */
-export function money(s: string): number {
-  const x = s.replace(/[\s']/g, '');
-  if (/^\d{1,3}(\.\d{3})+,\d{1,2}$|^\d{1,3}(\.\d{3}){2,}$/.test(x)) return Number(x.replace(/\./g, '').replace(',', '.'));
-  if (/^\d+,\d{1,2}$/.test(x)) return Number(x.replace(',', '.'));
-  return Number(x.replace(/,/g, ''));
+/* (a currency named by its code stays that currency: CAD 1,000 and USD 500 are never one total; a bare "$" is kept as "$".
+   A code not listed here is kept as its code: CHF 500 is CHF, never "$") */
+const CUR: [RegExp, string][] = [
+  [/^(?:cad|c\$|ca\$)$/i, 'CA$'], [/^(?:usd|us\$)$/i, 'US$'], [/^(?:aud|a\$|au\$)$/i, 'AU$'], [/^(?:nzd|nz\$)$/i, 'NZ$'], [/^(?:hkd|hk\$)$/i, 'HK$'], [/^(?:sgd|s\$)$/i, 'S$'], [/^(?:brl|r\$)$/i, 'R$'],
+  [/^\$$/, '$'], [/^(?:€|eur|euros?)$/i, '€'], [/^(?:£|gbp)$/i, '£'], [/^(?:৳|bdt|tk\.?|taka)$/i, '৳'], [/^(?:₹|inr|rs\.?)$/i, '₹'], [/^(?:¥|jpy|円|yen)$/i, '¥'],
+  [/^(?:chf|fr\.?|sfr\.?)$/i, 'CHF'], [/^(?:zł|pln)$/i, 'zł'], [/^(?:kč|czk)$/i, 'Kč'], [/^(?:ft|huf)$/i, 'Ft'], [/^(?:kn|hrk)$/i, 'kn'], [/^(?:lei|ron)$/i, 'lei'], [/^kr\.?$/i, 'kr'],
+];
+/** The currency symbols that stand for themselves (₩500 is in won, whatever else the file says). */
+const SYMBOLS = '$€£৳₹¥₩₽₺₴₱₫₪₸₾₼₡₲₵₦₨៛₮₭฿₿₤₣₧ƒ';
+/** ISO 4217 codes, as the runtime lists them (with the common ones in case it does not). */
+const ISO = new Set<string>([...((Intl as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf?.('currency') ?? []), ...'USD EUR GBP CAD AUD NZD JPY CNY INR BDT CHF HKD SGD SEK NOK DKK PLN CZK HUF RON ZAR BRL MXN KRW AED SAR TRY RUB'.split(' ')]);
+/** The currency a written currency stands for ("CAD", "C$", "€", "Tk", "CHF"), or null when it is not one. */
+export function currencyOf(said: string): string | null {
+  const t = said.trim();
+  if (!t) return null;
+  const hit = CUR.find(([r]) => r.test(t));
+  if (hit) return hit[1];
+  if (t.length === 1 && SYMBOLS.includes(t)) return t;
+  /* (a code in capitals: "for" or "Rev" is a word, not a currency) */
+  if (/^[A-Z]{3}$/.test(t) && ISO.has(t)) return t;
+  return null;
 }
-/** The amount a document comes to: the most telling label wins ("amount due" over "subtotal"). */
-const TOTAL_LABELS = ['amount due', 'balance due', 'total due', 'grand total', 'total amount', 'invoice total', 'amount payable', 'total'];
+/** What an amount is worth, however it is grouped: 1,234.50, 1,23,456.00, 1 234,50, 1.234,56, 1'234.56. */
+export function money(s: string): number {
+  const x = s.replace(/[\s'’\u00a0]/g, '');
+  if (/^[-−]?\d{1,3}(\.\d{3})+,\d{1,2}$|^[-−]?\d{1,3}(\.\d{3}){2,}$/.test(x)) return Number(x.replace(/−/, '-').replace(/\./g, '').replace(',', '.'));
+  if (/^[-−]?\d+,\d{1,2}$/.test(x)) return Number(x.replace(/−/, '-').replace(',', '.'));
+  return Number(x.replace(/−/, '-').replace(/,/g, ''));
+}
+/** The labels an amount goes by, the most telling first, each marked when it is what is still owed (a balance) rather
+ *  than what the document bills. Add a label here and every file is read with it. */
+const LABELS: [string, boolean][] = [
+  ['amount due', true], ['balance due', true], ['total due', true], ['payment due', true], ['amount payable', true], ['total payable amount', true], ['total payable', true], ['balance payable', true],
+  ['payable amount', true], ['due amount', true], ['sum due', true], ['sum payable', true], ['amount owing', true], ['balance owing', true], ['total owing', true], ['amount owed', true],
+  ['total owed', true], ['balance owed', true], ['sum owed', true], ['amount outstanding', true], ['outstanding amount', true], ['outstanding balance', true], ['balance outstanding', true],
+  ['total outstanding', true], ['sum outstanding', true], ['amount remaining', true], ['remaining balance', true], ['balance remaining', true], ['total remaining', true], ['total balance', true],
+  ['net balance', true], ['amount to be paid', true], ['total to be paid', true], ['sum to be paid', true], ['amount to pay', true], ['total to pay', true], ['balance to pay', true], ['sum to pay', true],
+  ['total à payer', true], ['to pay', true], ['outstanding', true], ['owed', true], ['balance', true],
+  ['grand total', false], ['final amount', false], ['total amount', false], ['invoice total', false], ['invoice amount', false], ['total invoiced', false], ['amount invoiced', false],
+  ['total billed', false], ['amount billed', false], ['total charged', false], ['amount charged', false], ['total charges', false], ['total charge', false], ['total cost', false], ['total price', false],
+  ['total fees', false], ['total value', false], ['total sum', false], ['total bill', false], ['gesamtbetrag', false], ['gross amount', false], ['total', false], ['net amount', false],
+];
+const TOTAL_LABELS = LABELS.map(([l]) => l);
 /* what is still owed, and what the document bills: two facts, never one */
-const OWED = new Set(['amount due', 'balance due', 'total due', 'amount payable']);
+const OWED = new Set(LABELS.filter(([, o]) => o).map(([l]) => l));
+const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/* a currency as written before or after a figure: a symbol, a code, "C$", "Tk", "Rs.", "kr", "zł" */
+const CUR_TEXT = `(?:[A-Za-z]{1,3}\\$|[${SYMBOLS}]|[A-Za-z]{2,3}\\.?|zł|Kč|円)`;
+const TOTAL_RE = new RegExp(`(?<!\\bsub[\\s-]?)\\b(${[...TOTAL_LABELS].sort((a, b) => b.length - a.length).map(esc).join('|')})(?![\\p{L}\\p{N}])`
+  /* "incl. VAT", "after discount", "now" (the total), or "excl. VAT", "before tax", "net" (less than the total) */
+  + `((?:\\s+(?:(?:incl(?:uding|\\.)?|inc\\.?|with|after|plus)\\s+(?:vat|tax(?:es)?|gst|hst|discount|shipping|delivery|fees?)\\.?|now|gross)|\\s+(?:(?:excl(?:uding|\\.)?|ex\\.?|without|before|less)\\s+(?:vat|tax(?:es)?|gst|hst|discount|shipping|delivery)\\.?|net))?)`
+  /* a note in brackets, "(incl. VAT)", "(EUR)", but never the amount itself in brackets */
+  + `\\s*(\\((?!\\s*[-−]?[^)\\p{L}]{0,4}\\d[\\d.,'’\\s]*\\))[^)\\n]{0,40}\\))?`
+  + `\\s*(?:[:–]|-(?!\\d))?\\s*(\\(\\s*)?([-−]\\s?)?(${CUR_TEXT}\\s*)?([-−])?(\\d{1,3}(?:[ \\u00a0'’]\\d{3})+(?:[.,]\\d{1,2})?|\\d[\\d.,'’]*)(\\s*\\))?(-(?!\\d))?[ \\t]*(${CUR_TEXT}(?![\\p{L}\\p{N}]))?`, 'giu');
 /** A document's total (what it bills) and what is still owed on it, each with its own label. */
 function totalOf(d: Doc): { total?: Amount; owed?: Amount } {
   let billed: { rank: number; a: Amount } | undefined, owed: { rank: number; a: Amount } | undefined;
-  for (const u of d.units.slice(0, 4)) {
+  /* (the first pages and the last ones: a long invoice gives its total at the end) */
+  const units = d.units.length > 7 ? [...d.units.slice(0, 4), ...d.units.slice(-3)] : d.units;
+  for (const u of units) {
     const text = u.text.slice(0, 12_000);
-    for (const m of text.matchAll(/(?<!\bsub[\s-]?)\b(amount due|balance due|total due|grand total|total amount|invoice total|amount payable|total)\b\s*(?:\([^)]{0,12}\))?\s*[:\-–]?\s*((?:[A-Z]{3}|US\$|C\$|[$€£৳₹]|Tk\.?|Rs\.?)?\s*)(\d[\d.,]*(?: \d{3})*(?:[.,]\d{1,2})?)\s*((?:[A-Z]{3}\b)?)/gi)) {
-      const rank = TOTAL_LABELS.indexOf(m[1].toLowerCase()), figure = m[3].replace(/[.,]+$/, ''), value = money(figure);
-      /* (an explicit zero is kept: "Balance due: 0.00" says nothing is owed) */
+    for (const m of text.matchAll(TOTAL_RE)) {
+      const [whole, label0, qual, note, open, sign1, cur1 = '', sign2, figure0, close, sign3, cur2 = ''] = m, label = label0.toLowerCase();
+      /* a balance that is not what is owed on the document: an account's opening, previous or available balance */
+      if (/^balance/.test(label) && /\b(?:opening|previous|prior|available|starting|beginning|account|credit)[\s-]+$/i.test(text.slice(Math.max(0, (m.index ?? 0) - 14), m.index))) continue;
+      const figure = figure0.replace(/[.,'’]+$/, '');
+      let value = money(figure);
       if (Number.isNaN(value) || !/\d/.test(figure)) continue;
-      const curText = `${m[2]}${m[4]}`;
-      /* a bare "Total 2" is a column's heading and the row after it, not an amount */
-      if (!curText.trim() && !/[.,]\d{2}$/.test(figure) && !/[:\-–]\s*\d/.test(m[0])) continue;
-      const currency = CUR.find(([r]) => r.test(curText))?.[1] ?? (/\$/.test(text) ? '$' : '');
-      /* of two with the same label the last is the whole (page totals come before it) */
+      /* a word where a currency would be ("Total amount for 2026") is not an amount */
+      const before = cur1.trim() ? currencyOf(cur1) : '', after = cur2.trim() ? currencyOf(cur2) : '';
+      if (before === null) continue;
+      const inNote = note ? currencyOf(note.slice(1, -1)) : null;
+      const curText = `${cur1}${after ? cur2 : ''}`;
+      /* a bare "Total 2" is a column's heading and the row after it, not an amount; "Total 1,234" on one line is */
+      if (!curText.trim() && !inNote && !/[.,]\d{2}$/.test(figure) && !/[:\-–]\s*[-−(]?\s*\d/.test(whole)) {
+        const gap = whole.slice(label0.length, whole.indexOf(figure0)), rest = text.slice((m.index ?? 0) + whole.length);
+        if (/\n/.test(gap) || !(/\d[,.'’ \u00a0]\d{3}/.test(figure) || figure.replace(/\D/g, '').length >= 3) || /^\s*\p{Ll}/u.test(rest)) continue;
+      }
+      /* a minus before or after the figure, or the figure in brackets: a credit (a credit note's total is negative) */
+      if (sign1 || sign2 || sign3 || (open && close)) value = -Math.abs(value);
+      const line = text.slice(text.lastIndexOf('\n', m.index ?? 0) + 1, (text.indexOf('\n', m.index ?? 0) + 1 || text.length + 1) - 1);
+      const currency = before || after || inNote || (/\$/.test(line) ? '$' : '');
+      /* of two with the same label the last is the whole (page totals come before it); a total before tax or a net
+         one counts only when nothing better is given */
+      const rank = TOTAL_LABELS.indexOf(label) + (/\b(excl|ex|without|before|less|net)\b/i.test(qual) ? TOTAL_LABELS.length : 0);
       const a = { value, currency, where: u.where, page: u.page };
-      if (OWED.has(m[1].toLowerCase())) { if (!owed || rank <= owed.rank) owed = { rank, a }; }
-      else if (value && (!billed || rank <= billed.rank)) billed = { rank, a };
+      if (OWED.has(label)) { if (!owed || rank <= owed.rank) owed = { rank, a }; }
+      /* (a zero total counts when it is written as money, "Total: $0.00"; a bare "Total 0" does not) */
+      else if ((value || curText.trim() || /[.,]\d{2}$/.test(figure)) && (!billed || rank <= billed.rank)) billed = { rank, a };
     }
   }
   /* an invoice that only says what is due bills that much; a zero due with no total bills nothing we know of */
