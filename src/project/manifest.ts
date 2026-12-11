@@ -161,7 +161,7 @@ export function fitLines(text: string, font: { encodeText(t: string): unknown; w
 
 /** One PDF: every document's pages one after another (any PDF reader shows them), with the .brick attached. */
 export async function projectPdf(name: string, brick: Uint8Array, docs: Uint8Array[], extra: string, cover?: CoverTitle, names: string[] = []): Promise<Uint8Array> {
-  const { PDFDocument, PDFName, PDFString, PDFDict } = await lib();
+  const { PDFDocument, PDFName, PDFString, PDFDict, PDFArray } = await lib();
   const out = await PDFDocument.create();
   // each file's own bookmarks under one for the file, and its attached files, so nothing is lost in the one PDF
   const marks: Mark[] = [], files: { name: string; bytes: Uint8Array; from: string }[] = [];
@@ -176,7 +176,17 @@ export async function projectPdf(name: string, brick: Uint8Array, docs: Uint8Arr
     // the attached project, unchanged.
     try {
       const form = src.getForm();
-      if (form.getFields().length) { try { form.updateFieldAppearances(); } catch { /* keeps the appearances it has */ } form.flatten(); }
+      if (form.getFields().length) {
+        try { form.updateFieldAppearances(); } catch { /* keeps the appearances it has */ }
+        form.flatten();
+        /* pdf-lib leaves the pages listing the fields it took away: those entries would be copied pointing at nothing */
+        for (const pg of src.getPages()) {
+          const an = pg.node.lookup(PDFName.of('Annots'));
+          if (!(an instanceof PDFArray)) continue;
+          const keep = an.asArray().filter(r => src.context.lookup(r) instanceof PDFDict);
+          if (keep.length) pg.node.set(PDFName.of('Annots'), src.context.obj(keep)); else pg.node.delete(PDFName.of('Annots'));
+        }
+      }
     } catch { /* a form pdf-lib cannot read: the pages are copied as they are */ }
     // a link to a page of the same file is noted and taken off before copying (copying it would bring a second copy of
     // the page it points to, outside the joined PDF's pages), then pointed at that page's copy

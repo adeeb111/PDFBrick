@@ -13,14 +13,18 @@ export function joinTables(pages: RPage[]): RPage[] {
   const reaches = (t: Table, p: RPage) => t.y + t.h > p.h * 0.6;
   for (const p of pages) {
     const blocks = [...p.blocks], first = blocks[0];
+    let goneOn: Table | null = null;
     if (open && low && size && first?.kind === 'table' && Math.abs(p.w - size.w) < 1 && Math.abs(p.h - size.h) < 1 && goesOn(open, first)) {
       /* (a heading row written again at the top of the page is the same one) */
       const again = open.rows[0]?.join('\t') === first.rows[0]?.join('\t');
       open.rows.push(...(again ? first.rows.slice(1) : first.rows)); open.h += first.h;
       blocks.shift();
       if (!blocks.length) { low = reaches(first, p); out.push({ ...p, blocks }); continue; }
+      goneOn = reaches(first, p) ? open : null;
     }
     const last = blocks[blocks.length - 1];
+    /* a table that went on down this page while other text stands beside it (a page in columns) may go on again */
+    if (goneOn && last?.kind !== 'table') { size = p; low = true; out.push({ ...p, blocks }); continue; }
     open = last?.kind === 'table' ? { ...last, rows: [...last.rows] } : null; size = p; low = last?.kind === 'table' && reaches(last, p);
     if (open) blocks[blocks.length - 1] = open;
     out.push({ ...p, blocks });

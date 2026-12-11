@@ -31,9 +31,13 @@ export async function run(ctx: ToolContext) {
     try { return E.truthy(E.evaluate(E.parse(s), n => vals[n] ?? '')); } catch { return true; }
   };
   let unanswered: string[] = [];
+  // a form shows at most 150 fields at once: answers to correct come first, then fields not yet asked, so every field is reached
+  const asked = new Set<string>(), at = new Map(fields.map((f, k) => [f, k]));
+  let wrong = new Set<string>();
+  const rank = (name: string) => (wrong.has(name) ? 0 : asked.has(name) ? 2 : 1);
   for (let round = 0; round < 6; round++) {
     const worked = E.calculate(formulas, answers).values;
-    const shown = fields.filter(f => !formulas[f.name] && shows(f.name, worked)).slice(0, 150);
+    const shown = fields.filter(f => !formulas[f.name] && shows(f.name, worked)).sort((a, b) => rank(a.name) - rank(b.name) || at.get(a)! - at.get(b)!).slice(0, 150).sort((a, b) => at.get(a)! - at.get(b)!);
     const calcd = fields.filter(f => formulas[f.name] && shows(f.name, worked));
     const ui: Field[] = shown.map((f, i): Field => {
       const r = rules[f.name], label = `${f.name}${r?.required ? ' *' : ''}`;
@@ -47,13 +51,14 @@ export async function run(ctx: ToolContext) {
     if (calcd.length) ui.push({ k: 'note', text: t('Worked out for you: {values}. Press Fill in to see them with your answers.', { values: calcd.map(f => `${f.name} = ${worked[f.name] || '0'}`).join(' · ') }) });
     const v = await ctx.form('Fill in the form', ui, 'Fill in', 'Answers go into the form itself, so it stays fillable. Fields marked * need an answer.');
     if (!v) return;
-    shown.forEach((f, i) => { const a = v[`f${i}`]; answers[f.name] = f.kind === 'check' ? (a ? 'yes' : '') : String(a ?? ''); });
+    shown.forEach((f, i) => { const a = v[`f${i}`]; answers[f.name] = f.kind === 'check' ? (a ? 'yes' : '') : String(a ?? ''); asked.add(f.name); });
     // a change can make other fields apply: ask again until nothing new shows
     const after = E.calculate(formulas, answers);
     const nowShown = fields.filter(f => !formulas[f.name] && shows(f.name, after.values));
     const problems = nowShown.map(f => [f.name, M.check(rules[f.name], answers[f.name] ?? '')] as const).filter(([, p]) => p);
-    const newly = nowShown.filter(f => !shown.includes(f));
+    const newly = nowShown.filter(f => !asked.has(f.name));
     unanswered = problems.map(([n]) => n);
+    wrong = new Set(unanswered);
     if (problems.length || newly.length) {
       ctx.toast(problems.length ? t('Check these answers: {list}', { list: problems.slice(0, 4).map(([n, p]) => `${n}: ${p}`).join(' · ') }) : tn(newly.length, '{n} more field now apply.', '{n} more fields now apply.'), problems.length ? 'bad' : 'ok');
       continue;

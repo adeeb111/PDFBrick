@@ -1,4 +1,5 @@
-import { PDFDocument, PDFName, PDFRawStream, PDFRef, decodePDFRawStream } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFRawStream, PDFRef, PDFArray } from 'pdf-lib';
+import { pictureSamples } from '../../inspect/stream';
 import type { ToolContext } from '../types';
 import { requireDoc } from '../organize/_shared';
 import { collectGarbage } from '../../core/gc';
@@ -38,8 +39,9 @@ export async function compress(bytes: Uint8Array, level: string, onImage?: (n: n
     try {
       if (jpeg) bitmap = await createImageBitmap(new Blob([obj.contents as Uint8Array<ArrayBuffer>], { type: 'image/jpeg' }), size);
       else {
-        const raw = decodePDFRawStream(obj).decode();
-        if (raw.length < W * H * cs) continue;
+        /* (a predictor, which pdf-lib leaves in, is undone first: else every pixel is shifted and the colours garbled) */
+        const raw = pictureSamples(obj);
+        if (!raw || raw.length < W * H * cs) continue;
         const rgba = new Uint8ClampedArray(W * H * 4);
         for (let i = 0; i < W * H; i++) { const s = i * cs; rgba[i * 4] = raw[s]; rgba[i * 4 + 1] = raw[cs === 3 ? s + 1 : s]; rgba[i * 4 + 2] = raw[cs === 3 ? s + 2 : s]; rgba[i * 4 + 3] = 255; }
         bitmap = await createImageBitmap(new ImageData(rgba, W, H), size);
@@ -50,10 +52,15 @@ export async function compress(bytes: Uint8Array, level: string, onImage?: (n: n
     const jpg = new Uint8Array(await (await c.convertToBlob({ type: 'image/jpeg', quality: L.q })).arrayBuffer());
     if (jpg.length > obj.contents.length * 0.9) continue; /* not worth it */
     const nd = ctx.obj({ Type: 'XObject', Subtype: 'Image', Width: w, Height: h, BitsPerComponent: 8, ColorSpace: 'DeviceRGB', Filter: 'DCTDecode', Length: jpg.length });
+    /* a colour picture keeps its own colour profile (Adobe RGB and the like): its samples are not converted, so read as
+       plain RGB they would shift */
+    const own = ctx.lookup(d.get(PDFName.of('ColorSpace')));
+    if (cs === 3 && own instanceof PDFArray && ['/ICCBased', '/CalRGB'].includes(own.get(0)?.toString() ?? '')) nd.set(PDFName.of('ColorSpace'), d.get(PDFName.of('ColorSpace'))!);
     const smask = d.get(PDFName.of('SMask'));
     if (smask) nd.set(PDFName.of('SMask'), smask);
     /* (the layer it is on, its place among the tags and how it is drawn stay) */
-    for (const k of ['OC', 'StructParent', 'Intent', 'Interpolate', 'Metadata']) { const v = d.get(PDFName.of(k)); if (v) nd.set(PDFName.of(k), v); }
+    /* (and its alternate text, which reads it out to someone who cannot see it) */
+    for (const k of ['OC', 'StructParent', 'Intent', 'Interpolate', 'Metadata', 'Alt']) { const v = d.get(PDFName.of(k)); if (v) nd.set(PDFName.of(k), v); }
     ctx.assign(ref as PDFRef, PDFRawStream.of(nd, jpg));
     images++; onImage?.(images);
   }

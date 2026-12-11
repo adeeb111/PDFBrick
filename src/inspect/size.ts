@@ -97,11 +97,15 @@ export async function sizeOfFile(bytes: Uint8Array): Promise<SizeReport> {
   /* earlier saves: the objects a later save replaced or deleted, still written in the file */
   try {
     const s = scan!, text = new TextDecoder('latin1').decode(bytes), newest = new Map<string, number>();
-    for (const m of text.matchAll(/(?:^|[\s>\]])(\d{1,10})\s+(\d{1,5})\s+obj\b/g)) {
-      const k = `${+m[1]} ${+m[2]}`;
+    const re = /(?:^|[\s>\]])(\d{1,10})\s+(\d{1,5})\s+obj\b/g;
+    for (let m = re.exec(text); m; m = re.exec(text)) {
+      const k = `${+m[1]} ${+m[2]}`, from = m.index + m[0].length, st = text.indexOf('stream', from);
+      let end = text.indexOf('endobj', from);
+      /* (a stream's own bytes are passed over, as the scan does: text in them that reads "5 0 obj" is no copy) */
+      if (st > 0 && (end < 0 || st < end)) { const es = text.indexOf('endstream', st + 6); end = es < 0 ? -1 : text.indexOf('endobj', es); }
+      if (end > 0) re.lastIndex = end + 6;
       /* (a deleted object is counted above, from the document; only earlier copies of changed ones here) */
       if (!s.replaced.has(k)) continue;
-      const end = text.indexOf('endobj', m.index!);
       /* every copy but the last one written, which is the one in use and counted above */
       if (end > 0) { parts.earlier += newest.get(k) ?? 0; newest.set(k, end - m.index!); }
     }

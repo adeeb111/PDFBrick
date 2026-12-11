@@ -35,7 +35,7 @@ export async function accessibility(bytes: Uint8Array, pageText: number[]): Prom
   // text: scanned pages have none until OCR
   const empty = pageText.map((n, i) => (n < 3 ? i + 1 : 0)).filter(Boolean);
   out.push(!empty.length ? { check: t('Real text'), level: 'ok', found: t('Every page has text that can be read aloud.'), fix: '' }
-    : { check: t('Real text'), level: 'manual', found: empty.length === pageText.length ? t('No page has no text, or only a character or two (a page number). That is fine for a blank page or a picture, but text shown as a picture cannot be read aloud.')
+    : { check: t('Real text'), level: 'manual', found: empty.length === pageText.length ? t('No page has text, or only a character or two (a page number). That is fine for a blank page or a picture, but text shown as a picture cannot be read aloud.')
       : tn(empty.length, 'Page {pages} has no text, or only a character or two (a page number). That is fine for a blank page or a picture, but text shown as a picture cannot be read aloud.', 'Pages {pages} have no text, or only a character or two (a page number). That is fine for a blank page or a picture, but text shown as a picture cannot be read aloud.', { pages: short(empty) }), fix: t('If a page shows text, run Make searchable (OCR). Give pictures alternate text where the file was made.') });
 
   // pictures: alternate text on Figure tags

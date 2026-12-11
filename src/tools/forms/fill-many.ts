@@ -9,6 +9,7 @@ import { t, tn } from '../../i18n/i18n';
 export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx);
   const { formFields, fillForm } = await import('../../core/pages-tools');
+  const { flattenForms } = await import('../../core/pages-more'), { carryAlong } = await import('../../core/carry');
   const M = await import('../../forms/model'), E = await import('../../forms/expr');
   const base = ctx.controller.current(id).bytes;
   const fields = await formFields(base);
@@ -55,7 +56,8 @@ export async function run(ctx: ToolContext) {
     const filled = await fillForm(base, p.v, Object.keys(formulas));
     let out = filled.bytes;
     notFilled += filled.skipped.length;
-    if (v.lock) { const d = await PDFDocument.load(out); try { d.getForm().flatten(); } catch { unlocked++; } out = await d.save(); }
+    /* (flattened as Flatten forms does: no page left listing a field that is gone, no empty form, no unused looks) */
+    if (v.lock) { try { out = (await flattenForms(out)).bytes; } catch { unlocked++; } }
     let name = (nameAt >= 0 ? use[i][nameAt] : '').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 100) || t('Row {n}', { n: i + 1 });
     const n = (used.get(name) ?? 0) + 1; used.set(name, n); if (n > 1) name = `${name} (${n})`;
     files.push({ name: `${name}.pdf`, bytes: out });
@@ -64,7 +66,13 @@ export async function run(ctx: ToolContext) {
   const stem = ctx.controller.get(id).name.replace(/\.pdf$/i, '');
   if (v.out === 'one') {
     const doc = await PDFDocument.create();
-    for (const f of files) { const src = await PDFDocument.load(f.bytes); (await doc.copyPages(src, src.getPageIndices())).forEach(pg => doc.addPage(pg)); }
+    // each row's form, links and labels come along (fields of the same name in two rows are told apart), as when merging
+    for (const f of files) {
+      const src = await PDFDocument.load(f.bytes), idx = src.getPageIndices(), at = doc.getPageCount();
+      const copied = await doc.copyPages(src, idx);
+      copied.forEach(pg => doc.addPage(pg));
+      carryAlong(src, doc, idx, copied, at);
+    }
     await ctx.openAsNew(`${stem} (${files.length} filled).pdf`, await doc.save());
   } else await ctx.saveFiles(files, `${stem} (filled).zip`);
   const notes = [

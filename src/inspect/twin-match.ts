@@ -10,7 +10,14 @@ export type TwinPair = [number, number];
 /* digits of every script read as 0-9 (a Bengali or Arabic translation keeps the numbers, written its own way) */
 const ZEROS = [0x30, 0x660, 0x6f0, 0x966, 0x9e6, 0xa66, 0xae6, 0xbe6, 0xc66, 0xce6, 0xd66, 0xe50, 0xf20, 0x1040, 0x17e0, 0xff10];
 const ascii = (s: string) => s.replace(/\p{Nd}/gu, ch => { const c = ch.codePointAt(0)!; const z = ZEROS.find(z => c >= z && c <= z + 9); return z === undefined ? ch : String(c - z); });
-const numbers = (s: string) => new Set((ascii(s).match(/\d+(?:[.,\u066b\u066c]\d+)*/g) ?? []).map(n => n.replace(/[.,\u066b\u066c]/g, '')));
+/* a number written the same in either language: thousands marks dropped (groups of three after a mark), a decimal mark
+   written as a dot, so 1,000 and 1.000 are both 1000, 1.5 and 1,5 are both 1.5, and 1.5 is never 15 */
+const oneWay = (n: string) => {
+  const g = n.split(/[.,\u066b\u066c]/);
+  if (g.length === 1 || g.slice(1).every(x => x.length === 3)) return g.join('');
+  return `${g.slice(0, -1).join('')}.${g[g.length - 1]}`;
+};
+const numbers = (s: string) => new Set((ascii(s).match(/\d+(?:[.,\u066b\u066c]\d+)*/g) ?? []).map(oneWay));
 /* how long a paragraph is, in letters (spaces and marks left out, so scripts compare fairly) */
 const size = (s: string) => Math.max(1, s.replace(/[\s\p{M}\p{P}]/gu, '').length);
 

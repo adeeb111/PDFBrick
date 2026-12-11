@@ -113,15 +113,16 @@ export async function printMarks(bytes: Uint8Array, bleed: number, marks: boolea
   const doc = await PDFDocument.load(bytes, { updateMetadata: false });
   const slug = marks ? 18 : 0, out = bleed + slug;
   for (const pg of doc.getPages()) {
-    const { width: w, height: h } = pg.getSize();
-    pg.setMediaBox(-out, -out, w + 2 * out, h + 2 * out);
-    pg.setCropBox(-out, -out, w + 2 * out, h + 2 * out);
-    pg.setBleedBox(-bleed, -bleed, w + 2 * bleed, h + 2 * bleed);
-    pg.setTrimBox(0, 0, w, h);
+    // the page as designed is the page as shown (its crop box, not always at 0,0): a page cropped before is not un-cropped
+    const { x: x0, y: y0, width: w, height: h } = pg.getCropBox();
+    pg.setMediaBox(x0 - out, y0 - out, w + 2 * out, h + 2 * out);
+    pg.setCropBox(x0 - out, y0 - out, w + 2 * out, h + 2 * out);
+    pg.setBleedBox(x0 - bleed, y0 - bleed, w + 2 * bleed, h + 2 * bleed);
+    pg.setTrimBox(x0, y0, w, h);
     if (!marks) continue;
     /* a short line out from each corner, along both edges, starting past the bleed (registration black, hairline) */
     const line = (x1: number, y1: number, x2: number, y2: number) => pg.drawLine({ start: { x: x1, y: y1 }, end: { x: x2, y: y2 }, thickness: 0.25, color: rgb(0, 0, 0) });
-    for (const [x, y, dx, dy] of [[0, 0, -1, -1], [w, 0, 1, -1], [0, h, -1, 1], [w, h, 1, 1]] as const) {
+    for (const [x, y, dx, dy] of [[x0, y0, -1, -1], [x0 + w, y0, 1, -1], [x0, y0 + h, -1, 1], [x0 + w, y0 + h, 1, 1]] as const) {
       line(x + dx * (bleed + 2), y, x + dx * out, y);
       line(x, y + dy * (bleed + 2), x, y + dy * out);
     }

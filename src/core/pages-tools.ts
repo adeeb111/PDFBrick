@@ -270,11 +270,14 @@ function bakeAnnotations(doc: PDFDocument, page: PDFPage) {
   const annots = page.node.lookup(PDFName.of('Annots'));
   if (!(annots instanceof PDFArray)) return;
   const keep: unknown[] = [], ops: string[] = [];
+  let gone = false;
   for (const ref of annots.asArray()) {
     const a = doc.context.lookup(ref);
     const sub = a instanceof PDFDict ? a.get(PDFName.of('Subtype'))?.toString() : '';
     // links stay links; a form field that could not be flattened stays a field (its form still points at it)
-    if (!(a instanceof PDFDict) || sub === '/Link' || sub === '/Popup' || sub === '/Widget') { keep.push(ref); continue; }
+    /* an entry for a field the flatten above took away points at nothing: it is dropped, not kept */
+    if (!(a instanceof PDFDict)) { gone = true; continue; }
+    if (sub === '/Link' || sub === '/Popup' || sub === '/Widget') { keep.push(ref); continue; }
     const flags = (a.lookup(PDFName.of('F')) as PDFNumber | undefined)?.asNumber?.() ?? 0;
     /* hidden: not shown, so not drawn, but kept as it was (a reading copy must not lose it) */
     if (flags & 2) { keep.push(ref); continue; }
@@ -294,7 +297,7 @@ function bakeAnnotations(doc: PDFDocument, page: PDFPage) {
     const name = page.node.newXObject('Annot', nRef);
     ops.push(`q ${f(sx)} 0 0 ${f(sy)} ${f(rx0 - bx0 * sx)} ${f(ry0 - by0 * sy)} cm ${name.toString()} Do Q`);
   }
-  if (!ops.length) return;
+  if (!ops.length) { if (gone) { if (keep.length) page.node.set(PDFName.of('Annots'), doc.context.obj(keep as never[])); else page.node.delete(PDFName.of('Annots')); } return; }
   const list = contentParts(doc, page);
   // the page's own drawing is closed off first (q … Q), so a state it leaves behind does not move the comments
   const st = (t: string) => doc.context.register(doc.context.stream(t));

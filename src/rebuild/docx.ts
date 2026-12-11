@@ -19,7 +19,9 @@ export function buildDocx(d: RDoc, mode: Mode, title: string, original?: Uint8Ar
   // a link on the page stays a link (its web or mail address)
   const links: string[] = [];
   const run = (s: Span, forceSize?: number) => s.link ? `<w:hyperlink r:id="rIdLink${links.push(s.link)}">${runOf({ ...s, color: s.color && s.color !== '000000' ? s.color : '0563C1' }, forceSize, true)}</w:hyperlink>` : runOf(s, forceSize);
-  const runOf = (s: Span, forceSize?: number, u = false) => `<w:r><w:rPr><w:rFonts w:ascii="${x(s.font)}" w:hAnsi="${x(s.font)}" w:cs="${x(s.font)}" w:eastAsia="${x(s.font)}"/>${s.bold ? '<w:b/><w:bCs/>' : ''}${s.italic ? '<w:i/><w:iCs/>' : ''}${s.color && s.color !== '000000' ? `<w:color w:val="${s.color}"/>` : ''}<w:sz w:val="${Math.round((forceSize ?? s.size) * 2)}"/><w:szCs w:val="${Math.round((forceSize ?? s.size) * 2)}"/>${u ? '<w:u w:val="single"/>' : ''}</w:rPr><w:t xml:space="preserve">${x(s.text)}</w:t></w:r>`;
+  /* a size in half points, never 0 (PDF fine print can be smaller than a quarter point; Word's least is one half point) */
+  const halfPts = (pt: number) => Math.max(1, Math.round(pt * 2));
+  const runOf = (s: Span, forceSize?: number, u = false) => `<w:r><w:rPr><w:rFonts w:ascii="${x(s.font)}" w:hAnsi="${x(s.font)}" w:cs="${x(s.font)}" w:eastAsia="${x(s.font)}"/>${s.bold ? '<w:b/><w:bCs/>' : ''}${s.italic ? '<w:i/><w:iCs/>' : ''}${s.color && s.color !== '000000' ? `<w:color w:val="${s.color}"/>` : ''}<w:sz w:val="${halfPts(forceSize ?? s.size)}"/><w:szCs w:val="${halfPts(forceSize ?? s.size)}"/>${u ? '<w:u w:val="single"/>' : ''}</w:rPr><w:t xml:space="preserve">${x(s.text)}</w:t></w:r>`;
   // (alignment comes after spacing and indents, in the order Word's file format sets)
   const jc = (p: Para) => (p.align === 'left' ? '' : `<w:jc w:val="${p.align === 'center' ? 'center' : 'right'}"/>`);
   const style = (p: Para) => (p.heading ? `<w:pStyle w:val="Heading${p.heading}"/>` : p.list ? '<w:pStyle w:val="ListParagraph"/>' : '');

@@ -38,6 +38,15 @@ export async function run(ctx: ToolContext) {
     }
   }
   placed.forEach(f => f());
+  // bookmarks open the sheet their page is on, and the file keeps its title, author, subject and keywords
+  const { readOutline, moveOutline, writeOutline } = await import('../../core/carry');
+  const marks = moveOutline(readOutline(src), i => Math.floor(i / n), false);
+  if (marks.length) writeOutline(out, marks);
+  const ti = src.getTitle(), au = src.getAuthor(), su = src.getSubject(), kw = src.getKeywords();
+  if (ti) out.setTitle(ti);
+  if (au) out.setAuthor(au);
+  if (su) out.setSubject(su);
+  if (kw) out.setKeywords([kw]);
   await ctx.openAsNew(`${baseName(ctx.docName())}-${n}up.pdf`, await out.save());
   ctx.toast(t('Made a {n}-up file. It opened as a new tab.', { n }));
 }

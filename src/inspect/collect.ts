@@ -55,8 +55,14 @@ export function pairsIn(text: string): { label: string; value: string }[] {
   /* (a long run of text is split where it has gaps or separators first; what is still long is a passage, not pairs) */
   for (const line of text.split(/\n|\s{3,}|\t|\s\|\s|;\s/)) {
     if (line.length > 400) continue;
-    PAIR.lastIndex = 0;
-    for (let m = PAIR.exec(line); m; m = PAIR.exec(line)) {
+    /* (text that is no pair, "page 2 of 9, Total: 1,240", is passed over a word at a time; a label found after it
+       starts with a capital, as a label in the middle of a line does, so words in a sentence are not taken for one) */
+    let at = 0, passed = false;
+    while (at < line.length) {
+      PAIR.lastIndex = at;
+      const m = PAIR.exec(line);
+      if (!m || (passed && !/^\s*\p{Lu}/u.test(m[0]))) { const sp = line.slice(at + 1).search(/\s/); if (sp < 0) break; at += 1 + sp; passed = true; continue; }
+      at = Math.max(at + 1, PAIR.lastIndex); passed = false;
       const label = m[1].trim(), value = m[2].trim().replace(/[;,]$/, '');
       /* a time (at 10:30), an address (https://), a drive (C:\), a sentence: none of them pairs */
       if (/(?:^|\s)\d{1,2}$/.test(label) && /^\d{2}\b/.test(value)) continue;
@@ -100,7 +106,8 @@ function tableKind(rows: string[][], sheet = false): 'list' | 'pairs' | 'grid' |
 /** Two writings of one value: the same amount ("1,240.00" and "1240"), else the same text. */
 function same(a: string, b: string) {
   const x = readNumber(a), y = readNumber(b);
-  if (x && y) return x.value === y.value && currencyOf(a) === currencyOf(b);
+  /* (100 and 100% are not the same value) */
+  if (x && y) return x.value === y.value && currencyOf(a) === currencyOf(b) && (x.unit === '%') === (y.unit === '%');
   return a.trim().replace(/\s+/g, ' ').toLowerCase() === b.trim().replace(/\s+/g, ' ').toLowerCase();
 }
 

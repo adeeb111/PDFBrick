@@ -48,8 +48,13 @@ export function prepareChapter(c: Chapter, label: string, rename: Map<string, st
   /* a chapter's own reference list goes: the book has one, for every chapter */
   box.querySelectorAll('[data-bib]').forEach(el => el.remove());
   if (rename?.size) box.querySelectorAll<HTMLElement>('[data-cite]').forEach(el => { const items = readCiteField(el.dataset.cite ?? '').map(i => ({ ...i, tag: rename.get(i.tag) ?? i.tag })); if (items.length) el.dataset.cite = citeField(items); });
-  /* note ids unique across the book */
-  const notes = (c.notes ?? []).map(n => ({ ...n, id: `${c.id}-${n.id}`.slice(0, 40) }));
+  /* note ids unique across the book; a note's citations take the book's tags too */
+  const notes = (c.notes ?? []).map(n => {
+    if (!rename?.size || !n.html.includes('data-cite')) return { ...n, id: `${c.id}-${n.id}`.slice(0, 40) };
+    const nb = doc.createElement('div'); nb.innerHTML = n.html;
+    nb.querySelectorAll<HTMLElement>('[data-cite]').forEach(el => { const items = readCiteField(el.dataset.cite ?? '').map(i => ({ ...i, tag: rename.get(i.tag) ?? i.tag })); if (items.length) el.dataset.cite = citeField(items); });
+    return { ...n, html: nb.innerHTML, id: `${c.id}-${n.id}`.slice(0, 40) };
+  });
   box.querySelectorAll<HTMLElement>('[data-fn]').forEach(el => { el.dataset.fn = `${c.id}-${el.dataset.fn}`.slice(0, 40); });
   /* the chapter's own title: its first main heading, else the book's name for it */
   const first = box.querySelector('h1');
@@ -95,6 +100,34 @@ function setType(html: string, b: Book, doc: Document): string {
   return box.innerHTML;
 }
 
+/** The works cited, in the order a reader meets them: a footnote's or endnote's citations where its mark is. */
+export function citeOrder(html: string, notes: DNoteText[]): string[] {
+  const byId = new Map(notes.map(n => [n.id, n])), order: string[] = [], seen = new Set<string>();
+  const scan = (h: string, depth: number) => {
+    for (const m of h.matchAll(/data-cite="([^"]*)"|data-fn="([^"]*)"/g)) {
+      if (m[1] !== undefined) { for (const it of readCiteField(m[1])) if (!order.includes(it.tag)) order.push(it.tag); continue; }
+      const n = byId.get(m[2]);
+      if (n && depth < 2 && !seen.has(n.id)) { seen.add(n.id); scan(n.html, depth + 1); }
+    }
+  };
+  scan(html, 0);
+  for (const n of notes) if (!seen.has(n.id)) scan(n.html, 1);
+  return order;
+}
+
+/** Every citation in the text and its notes written in the book's style, numbered as a reader meets them (each note is
+ *  set beside its mark while this is done); the notes keep their refreshed text. */
+export function refreshWithNotes(box: HTMLElement, notes: DNoteText[], sources: DSource[], style: Book['style']) {
+  const doc = box.ownerDocument, byId = new Map(notes.map(n => [n.id, n])), placed: [DNoteText, HTMLElement][] = [];
+  box.querySelectorAll<HTMLElement>('[data-fn]').forEach(m => {
+    const n = byId.get(m.dataset.fn ?? ''); if (!n || placed.some(([x]) => x === n)) return;
+    const a = doc.createElement('div'); a.innerHTML = n.html; m.after(a); placed.push([n, a]);
+  });
+  for (const n of notes) if (!placed.some(([x]) => x === n)) { const a = doc.createElement('div'); a.innerHTML = n.html; box.append(a); placed.push([n, a]); }
+  refreshCitations(box, sources, style);
+  for (const [n, a] of placed) { n.html = a.innerHTML; a.remove(); }
+}
+
 /** The whole book as one document's text, with its sources, notes, sections and running heads. */
 export function assemble(b: Book, chapters: Chapter[], w: Words, indexHtml = ''): Assembled {
   const doc = document.implementation.createHTMLDocument('book');
@@ -125,8 +158,7 @@ export function assemble(b: Book, chapters: Chapter[], w: Words, indexHtml = '')
   });
   /* the back: one reference list for the whole book, in the citations' order for a numbered style, and the index */
   const body = parts.join('');
-  const order: string[] = [];
-  for (const m of body.matchAll(/data-cite="([^"]*)"/g)) for (const it of readCiteField(m[1])) if (!order.includes(it.tag)) order.push(it.tag);
+  const order = citeOrder(body, notes);
   if (b.back.refs && sources.length) {
     const ctx = styleCtx(b.style, sources, order);
     const heading = STYLES.find(s => s.id === b.style)?.heading ?? w.references;
@@ -135,6 +167,6 @@ export function assemble(b: Book, chapters: Chapter[], w: Words, indexHtml = '')
   if (b.back.index && indexHtml) parts.push(sect('index', { hf: hfFor(w.index) }), `<h1 data-style="h1">${esc(w.index)}</h1>`, indexHtml);
   /* every citation written in the book's style, numbered in the order the book cites (IEEE) */
   const all = doc.createElement('div'); all.innerHTML = parts.join('');
-  refreshCitations(all, sources, b.style);
+  refreshWithNotes(all, notes, sources, b.style);
   return { html: setType(all.innerHTML, b, doc), sources, notes, sects, margins: LAYOUTS[b.layout].margins, titles };
 }
