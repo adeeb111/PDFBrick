@@ -41,14 +41,22 @@ export function codeText(block: HTMLElement): string {
 }
 
 function indentMarkup(src: string): string {
-  const tokens = src.replace(/>\s+</g, '><').trim().split(/(?=<)|(?<=>)/).filter(t => t.trim());
-  let depth = 0;
-  return tokens.map(t => {
+  /* a <pre> or <textarea> keeps every space it has: it is set aside whole, and put back as it was */
+  const kept: string[] = [];
+  const held = src.replace(/<(pre|textarea)\b[\s\S]*?<\/\1\s*>/gi, m => { kept.push(m); return `<!--PDFBRICK-KEEP-${kept.length - 1}-->`; });
+  /* only space that holds a line break is layout; a lone space between tags is a space in the text: it stays, with
+     the tags on either side of it kept on its line */
+  const tokens = held.replace(/>\s*\n\s*</g, '><').trim().split(/(?=<)|(?<=>)/).filter(t => t.trim() || !t.includes('\n'));
+  const lines: string[] = [];
+  let depth = 0, glue = false;
+  for (const t of tokens) {
+    if (!t.trim()) { if (lines.length) { lines[lines.length - 1] += t; glue = true; } continue; }
     if (/^<\//.test(t)) depth = Math.max(0, depth - 1);
-    const line = '  '.repeat(depth) + t.trim();
+    if (glue) lines[lines.length - 1] += t.trim(); else lines.push('  '.repeat(depth) + t.trim());
+    glue = false;
     if (/^<[^/!?][^>]*>$/.test(t) && !/\/>$/.test(t) && !/^<(br|hr|img|input|meta|link)\b/i.test(t)) depth++;
-    return line;
-  }).join('\n');
+  }
+  return lines.join('\n').replace(/<!--PDFBRICK-KEEP-(\d+)-->/g, (_, i: string) => kept[+i]);
 }
 
 /** Tidies code: JSON, XML and HTML here; JavaScript, TypeScript, CSS and more through Prettier. */
