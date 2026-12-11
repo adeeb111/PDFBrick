@@ -9,6 +9,7 @@ import { opacityOf } from './pages-more';
 import { contentParts } from './page-color';
 import { readLabels, writeLabels } from './carry';
 import { collectGarbage } from './gc';
+import { dropWidgets } from './form-prune';
 import { userUnit } from './page-size';
 import { radioOptions, radioValue, setRadio, choiceValue, choiceItems } from '../forms/choices';
 import { t } from '../i18n/i18n';
@@ -257,6 +258,8 @@ export async function darkCopy(bytes: Uint8Array): Promise<Uint8Array> {
   // form fields and comments sit on top of the page and would stay light: they are drawn into the page first, so
   // they turn dark with it (links stay links). This is a reading copy; the original keeps them as they are.
   try { const form = doc.getForm(); if (form.getFields().length) form.flatten({ updateFieldAppearances: true }); } catch { /* a form pdf-lib cannot read: all its fields stay on top (read again: flattening can stop half way) */ doc = await load(bytes); }
+  /* (the flatten leaves an empty form behind, with its calculation order pointing at fields it took away) */
+  dropWidgets(doc, []);
   for (const page of doc.getPages()) bakeAnnotations(doc, page);
   for (const page of doc.getPages()) {
     const mb = page.getMediaBox();
