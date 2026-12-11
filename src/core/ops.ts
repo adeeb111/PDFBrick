@@ -6,6 +6,7 @@ import type { Operation } from './controller';
 import { OperationError, stopIfAborted } from './controller';
 import { carryAlong, readOutline, moveOutline, writeOutline, readLabels, writeLabels, labelRanges, fixLinks, named, destPage } from './carry';
 import { collectGarbage } from './gc';
+import { dropPageScripts } from './page-scripts';
 import { t, tn } from '../i18n/i18n';
 
 /** A page listed twice is still one page in the label, as it is in the change. */
@@ -318,6 +319,7 @@ export function merge(others: { name: string; bytes: Uint8Array }[]): Operation 
         const src = await readToMerge(o);
         stopIfAborted(signal);
         const at = out.getPageCount(), copied = await out.copyPages(src, src.getPageIndices());
+        dropPageScripts(copied);
         copied.forEach(p => out.addPage(p));
         // the added file's bookmarks, form fields and page labels come too
         carryAlong(src, out, src.getPageIndices(), copied, at);
@@ -364,6 +366,7 @@ export function copyOpening(src: PDFDocument, out: PDFDocument, to: (srcIndex: n
 export async function extractFrom(src: PDFDocument, indexes: number[]): Promise<Uint8Array> {
   const out = await PDFDocument.create();
   const copied = await out.copyPages(src, indexes);
+  dropPageScripts(copied);
   copied.forEach(p => out.addPage(p));
   carryAlong(src, out, indexes, copied);
   copyInfo(src, out);

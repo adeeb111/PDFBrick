@@ -17,6 +17,7 @@ import { strFromU8, strToU8 } from 'fflate';
 import { FETCHES, ELSEWHERE } from '../../bricks/workbook';
 import { t } from '../../i18n/i18n';
 import { scanXml, Unreadable, applyEdits, type Edit } from './xml-strict';
+import { checkBinaryDoc, DocRefused } from './office-doc';
 
 export const cannotCheck = () => new Error(t('it has a part this cannot check for outside links, so it was not converted'));
 
@@ -241,7 +242,12 @@ export async function cleanForOffice(name: string, bytes: Uint8Array): Promise<U
   switch (sniff(bytes)) {
     case 'zip': return offlinePackage(bytes);
     case 'zip-shifted': case 'mhtml': throw cannotCheck();
-    case 'ole': case 'media': return bytes;
+    /* a binary Word file whose template is on another computer or a website is refused, Word would fetch it on
+       opening (T27-3); .xls and .ppt are passed on as they are */
+    case 'ole':
+      try { return checkBinaryDoc(bytes); }
+      catch (e) { if (e instanceof DocRefused && e.why === 'remote') throw new Error(t('it uses a template on another computer or a website, which Word would fetch, so it was not converted')); throw cannotCheck(); }
+    case 'media': return bytes;
     case 'rtf': return offlineRtf(bytes);
     case 'html': return offlineHtml(bytes);
     /* Word and Excel open their own XML formats whatever the name (Word 2003 XML, Excel 2003 XML, flat OPC) */
