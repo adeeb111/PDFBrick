@@ -50,16 +50,16 @@ export async function openMore(f: F): Promise<boolean> {
     if (e === 'html' || e === 'htm' || e === 'xhtml') { await (await import('../web/studio')).editFile(f); return true; }
     const NF = await import('../office/newfile'), Doc = await import('./documents');
     const left: import('./documents').LeftOut = {};
-    const lost = () => [...(left.pictures ? [t('Pictures')] : []), ...(left.tables ? [t('Tables (their text came in)')] : []), ...(left.notes ? [t('Footnotes and endnotes')] : []), t('Fonts, sizes and colours')];
+    const lost = () => [...(left.pictures ? [t('Pictures')] : []), ...(left.tables ? [t('Tables (their text came in)')] : []), ...(left.notes ? [t('Footnotes and endnotes')] : []), ...(left.comments ? [t('Comments')] : []), ...(left.cut ? [t('the rest of the document (it is very long)')] : []), t('Fonts, sizes and colours')];
     if (e === 'rtf') { await NF.newDocument(undefined, Doc.rtfToHtml(new TextDecoder('windows-1252').decode(f.bytes), left), `${base(f.name)}.pdf`); note(P, f, t('RTF document'), t('A Write document'), lost()); return true; }
     if (e === 'odt') { await NF.newDocument(undefined, await Doc.odtToHtml(f.bytes, left), `${base(f.name)}.pdf`); note(P, f, t('OpenDocument text'), t('A Write document'), lost()); return true; }
     if (e === 'ods') {
-      const sheets = (await Doc.odsToRows(f.bytes)).filter(s => s.rows.length);
+      const sheets = (await Doc.odsToRows(f.bytes, left)).filter(s => s.rows.length);
       if (!sheets.length) throw new Error(t('it has no cells'));
       const { newSheet, key } = await import('../office/sheet-io');
-      const book = sheets.map(s => { const sh = newSheet(s.name.slice(0, 31)); s.rows.forEach((r, i) => r.forEach((v, j) => { if (v) sh.cells.set(key(i, j), v); })); return sh; });
+      const book = sheets.map(s => { const sh = newSheet(s.name.slice(0, 31)); s.rows.forEach((r, i) => r.forEach((v, j) => { if (v) sh.cells.set(key(i, j), v); if (v.startsWith('=')) sh.styles.set(key(i, j), { fmt: 'text' }); })); return sh; });
       (await import('../office/sheet')).openSheet(undefined, { id: `W${Date.now().toString(36)}`, name: base(f.name), book });
-      note(P, f, t('OpenDocument spreadsheet'), t('Sheets'), [t('Formulas (their results came in), formatting and charts')]);
+      note(P, f, t('OpenDocument spreadsheet'), t('Sheets'), [t('Formulas (their results came in), formatting and charts'), ...(left.cut ? [t('rows, columns or sheets past the import limit')] : [])]);
       return true;
     }
     if (MORE_PICTURES.test(f.name)) {
