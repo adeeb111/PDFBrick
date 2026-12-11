@@ -6,7 +6,7 @@ import { PDFDocument, rgb, pushGraphicsState, popGraphicsState, rectangle, clip,
 import { esc, toast } from '../app/dom';
 import { state, unsavedElsewhere, studioUnsaved } from '../app/state';
 import { Calc, show, FILL, typedCommas, typedHere, chartText, chartNum, addr, colName, colIndex, sheetRef, formulaSteps, Err, literal, parseRef, type Val } from './formula';
-import { newSheet, tableSheet, sheetName, key, unkey, type FilterCond, used, parseDelimited, shiftRefs, shiftFormula, moveRefs, renameSheet, sheetNameProblem, toDelimited, readXlsx, writeNotes, writeXlsx, bookToJson, bookFromJson, readNotes, MAX_SHEETS, type Sheet, type Style, type Edge } from './sheet-io';
+import { newSheet, tableSheet, sheetName, key, unkey, isLive, type FilterCond, used, parseDelimited, shiftRefs, shiftFormula, moveRefs, renameSheet, sheetNameProblem, toDelimited, readXlsx, writeNotes, writeXlsx, bookToJson, bookFromJson, readNotes, MAX_SHEETS, type Sheet, type Style, type Edge } from './sheet-io';
 import { currentProject, keepWorkbook, noteShift, forgetShifts, type Workbook } from '../project/project';
 import { Stamper } from '../tools/_text';
 import { missingSentence } from '../text/line';
@@ -35,7 +35,7 @@ const ROW_H = 24, HEAD_W = 46, DEF_W = 96;
 // the grid is at least 1000 rows by 52 columns, and grows past the data so every cell can be seen and edited
 let ROWS = 1000, COLS = 52;
 /** The last copy made inside Sheets: its cells as typed, for pasting formulas as formulas. */
-let sheetClip: { text: string; raw: string[][]; r: number; c: number; /** where cut cells came from: pasting them moves them */ cut?: { sheet: string; r1: number; c1: number; r2: number; c2: number } } | null = null;
+let sheetClip: { text: string; raw: string[][]; r: number; c: number; /** copied cells formatted as Text whose text starts with = (they stay text) */ asText?: boolean[][]; /** where cut cells came from: pasting them moves them */ cut?: { sheet: string; r1: number; c1: number; r2: number; c2: number } } | null = null;
 /** The open sheet windows, each with whether it has changes not saved or kept: closing PDFBrick asks about them. */
 const openWindows = new Set<{ el: HTMLElement; name: () => string; dirty: () => boolean; book: () => { sheets: Sheet[]; at: number } }>();
 /* the window title's unsaved dot asks by window, not by name (two sheets can share a name) */
@@ -263,6 +263,8 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   const workRange = () => { const g = range(); if ((g.r2 - g.r1 + 1) * (g.c2 - g.c1 + 1) <= 200_000) return g; const u = used(sheet()), e = calc.spillEnd(sheet().name); return { ...g, r2: Math.max(g.r1, Math.min(g.r2, Math.max(u.rows, e.rows) - 1)), c2: Math.max(g.c1, Math.min(g.c2, Math.max(u.cols, e.cols) - 1)) }; };
   const forRange = (fn: (r: number, c: number) => void) => { const g = workRange(); for (let r = g.r1; r <= g.r2; r++) for (let c = g.c1; c <= g.c2; c++) fn(r, c); };
   const setStyle = (patch: Partial<Style> | null) => { commit(); forRange((r, c) => { const k = key(r, c), s = { ...(sheet().styles.get(k) ?? {}), ...patch }; for (const p of Object.keys(s) as (keyof Style)[]) if (s[p] === undefined || s[p] === false) delete s[p]; if (patch === null || !Object.keys(s).length) sheet().styles.delete(k); else sheet().styles.set(k, s); }); draw(); };
+  /* a pasted cell that was text keeps the Text format, so its = never makes it a formula */
+  const keepText = (r: number, c: number) => { sheet().styles.set(key(r, c), { ...sheet().styles.get(key(r, c)), fmt: 'text' }); };
   const setCell = (r: number, c: number, v: string) => {
     if (v === '') { sheet().cells.delete(key(r, c)); return; }
     sheet().cells.set(key(r, c), v);
@@ -507,7 +509,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     setCell(r, c, v);
     if (tb && oldName) {
       const now = tCols(tb, (rr, cc) => s.cells.get(key(rr, cc)) ?? '')[c - tBox(tb.ref)!.c1];
-      if (now && now !== oldName) { const all = book.flatMap(b => (b.tables ?? []).map(t2 => ({ sheet: b.name, t: t2 }))), me = all.find(w => w.t === tb)!; for (const o of book) for (const [k, f] of o.cells) if (f.startsWith('=') && f.includes('[')) { const [rr, cc] = unkey(k); const g = renameColumn(f, me, oldName, now, all, { sheet: o.name, r: rr, c: cc }); if (g !== f) o.cells.set(k, g); } }
+      if (now && now !== oldName) { const all = book.flatMap(b => (b.tables ?? []).map(t2 => ({ sheet: b.name, t: t2 }))), me = all.find(w => w.t === tb)!; for (const o of book) for (const [k, f] of o.cells) if (isLive(o, k, f) && f.includes('[')) { const [rr, cc] = unkey(k); const g = renameColumn(f, me, oldName, now, all, { sheet: o.name, r: rr, c: cc }); if (g !== f) o.cells.set(k, g); } }
     }
     if (v === '') return;
     for (const t2 of s.tables ?? []) {
@@ -680,7 +682,8 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     const text = toDelimited(rows, '\t'); e.clipboardData?.setData('text/plain', text);
     // inside PDFBrick the cells themselves are kept too, so a pasted formula stays a formula and its references move
     const raw: string[][] = []; for (let r = g.r1; r <= g.r2; r++) { const row: string[] = []; for (let c = g.c1; c <= g.c2; c++) row.push(sheet().cells.get(key(r, c)) ?? (calc.spilled(sheet().name, r, c) ? spilledCopy(r, c, g) ?? rows[r - g.r1][c - g.c1] : '')); raw.push(row); }
-    sheetClip = { text, raw, r: g.r1, c: g.c1 }; });
+    const asText = raw.map((row, i) => row.map((v, j) => v.startsWith('=') && !isLive(sheet(), key(g.r1 + i, g.c1 + j), v)));
+    sheetClip = { text, raw, r: g.r1, c: g.c1, asText }; });
   grid.addEventListener('cut', e => {
     if (editing) return; grid.dispatchEvent(new ClipboardEvent('copy', { clipboardData: e.clipboardData })); e.preventDefault();
     const g = workRange(); if (sheetClip) sheetClip.cut = { sheet: sheet().name, ...g };
@@ -700,14 +703,14 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       k.cut = undefined;
       if (book.some(o => o.name === from.sheet)) {
         for (const o of book) {
-          for (const [ck, v] of o.cells) if (v.startsWith('=')) { const nv = moveRefs(v, o.name, mv); if (nv !== v) o.cells.set(ck, nv); }
+          for (const [ck, v] of o.cells) if (isLive(o, ck, v)) { const nv = moveRefs(v, o.name, mv); if (nv !== v) o.cells.set(ck, nv); }
           if (o.names) for (const [n, v] of Object.entries(o.names)) o.names[n] = moveRefs(`=${v}`, o.name, mv).slice(1);
         }
       }
-      k.raw.forEach((row, i) => row.forEach((v, j) => setCell(sel.r + i, sel.c + j, v.startsWith('=') && book.some(o => o.name === from.sheet) ? moveRefs(v, from.sheet, { ...mv, self: true }) : v)));
+      k.raw.forEach((row, i) => row.forEach((v, j) => { const txt = k.asText?.[i]?.[j]; setCell(sel.r + i, sel.c + j, v.startsWith('=') && !txt && book.some(o => o.name === from.sheet) ? moveRefs(v, from.sheet, { ...mv, self: true }) : v); if (txt) keepText(sel.r + i, sel.c + j); }));
       draw(); return;
     }
-    if (sheetClip && sheetClip.text === text) { const k = sheetClip; k.raw.forEach((row, i) => row.forEach((v, j) => setCell(sel.r + i, sel.c + j, v.startsWith('=') ? shiftFormula(v, sel.r - k.r, sel.c - k.c) : v))); draw(); return; }
+    if (sheetClip && sheetClip.text === text) { const k = sheetClip; k.raw.forEach((row, i) => row.forEach((v, j) => { const txt = k.asText?.[i]?.[j]; setCell(sel.r + i, sel.c + j, v.startsWith('=') && !txt ? shiftFormula(v, sel.r - k.r, sel.c - k.c) : v); if (txt) keepText(sel.r + i, sel.c + j); })); draw(); return; }
     parseDelimited(text.replace(/\n$/, ''), '\t').forEach((row, i) => row.forEach((v, j) => setCell(sel.r + i, sel.c + j, v.startsWith('=') ? typedHere(v) : v))); draw();
   });
   finput.addEventListener('input', () => { finput.dir = entryDir(finput.value); });
@@ -1058,7 +1061,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     const s = sheet();
     commit();
     // formulas naming it keep working: each becomes the cells it stood for
-    for (const o of book) for (const [k, v] of o.cells) if (v.startsWith('=') && v.toLowerCase().includes(`${tb.name.toLowerCase()}[`)) {
+    for (const o of book) for (const [k, v] of o.cells) if (isLive(o, k, v) && v.toLowerCase().includes(`${tb.name.toLowerCase()}[`)) {
       const [r, c] = unkey(k);
       o.cells.set(k, structured(v, [{ sheet: s.name, t: tb }], { sheet: o.name, r, c }, (s2, r2, c2) => book.find(b => b.name === s2)?.cells.get(key(r2, c2)) ?? ''));
     }
@@ -1767,11 +1770,11 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     const fix = (f: string, home: string) => shiftRefs(f, { target: s.name, home, row: isRow, at, d: d as 1 | -1, sheets: book.map(b => b.name) });
     for (const map of [s.cells, s.styles] as Map<string, unknown>[]) {
       const next = new Map<string, unknown>();
-      for (const [k, v] of map) { const nk = moveKey(k); if (nk) next.set(nk, typeof v === 'string' && v.startsWith('=') ? fix(v, s.name) : v); }
+      for (const [k, v] of map) { const nk = moveKey(k); if (nk) next.set(nk, typeof v === 'string' && isLive(s, k, v) ? fix(v, s.name) : v); }
       map.clear(); for (const [k, v] of next) map.set(k, v);
     }
     // formulas on the other sheets that point at this one move too
-    for (const o of book) if (o !== s) for (const [k, v] of o.cells) if (typeof v === 'string' && v.startsWith('=')) o.cells.set(k, fix(v, o.name));
+    for (const o of book) if (o !== s) for (const [k, v] of o.cells) if (typeof v === 'string' && isLive(o, k, v)) o.cells.set(k, fix(v, o.name));
     // defined names that point at this sheet move too (they are written as Sheet!$A$1 and read from any sheet)
     for (const o of book) if (o.names) for (const [n, v] of Object.entries(o.names)) o.names[n] = fix(`=${v}`, o.name).slice(1);
     // a chart below (or after) the change moves with its cells

@@ -2,7 +2,7 @@
 // changing case, splitting and joining columns, putting several files' rows on one sheet, Goal Seek, and the cells
 // a formula reads (or that read a cell) for the formula arrows. The work on the cells is here, apart from the grid,
 // so it can be tested on its own; office/sheet.ts draws the menus and asks.
-import { key, unkey, type Sheet } from './sheet-io';
+import { key, unkey, isLive, type Sheet } from './sheet-io';
 import { mapRefs, colIndex, type Val } from './formula';
 import type { Box } from './sheet-data';
 import { structured } from './sheet-table';
@@ -57,8 +57,8 @@ export function removeDuplicates(s: Sheet, b: Box, header: boolean, value: (r: n
     if (n1 === null || n2 === null || n1 > n2) return '#REF!';
     return { ...x, a: { ...a, r: a.r <= z.r ? n1 : n2 }, b: { ...z, r: a.r <= z.r ? n2 : n1 } };
   });
-  for (const [k, raw] of s.cells) if (isFormula(raw)) { const f = fix(raw, true); if (f !== raw) s.cells.set(k, f); }
-  for (const o of others) if (o !== s) for (const [k, raw] of o.cells) if (isFormula(raw)) { const f = fix(raw, false); if (f !== raw) o.cells.set(k, f); }
+  for (const [k, raw] of s.cells) if (isLive(s, k, raw)) { const f = fix(raw, true); if (f !== raw) s.cells.set(k, f); }
+  for (const o of others) if (o !== s) for (const [k, raw] of o.cells) if (isLive(o, k, raw)) { const f = fix(raw, false); if (f !== raw) o.cells.set(k, f); }
   return gone;
 }
 
@@ -66,7 +66,7 @@ export function removeDuplicates(s: Sheet, b: Box, header: boolean, value: (r: n
  *  row: a row moved as a whole (a table's total row after Remove duplicates). */
 export function followRow(book: Sheet[], s: Sheet, from: number, to: number, c1: number, c2: number) {
   for (const o of book) for (const [k, raw] of o.cells) {
-    if (!isFormula(raw)) continue;
+    if (!isLive(o, k, raw)) continue;
     const f = mapRefs(raw, x => {
       if (x.kind !== 'cell' || x.sheet2 !== undefined) return undefined;
       if (x.sheet !== undefined ? x.sheet.toLowerCase() !== s.name.toLowerCase() : o !== s) return undefined;
@@ -119,9 +119,9 @@ export function splitText(text: string, sep: string): string[] {
 /** How many columns splitting column `c` of rows r1..r2 needs, and whether cells to its right would be written over. */
 export function splitPlan(s: Sheet, c: number, r1: number, r2: number, sep: string): { width: number; covers: number } {
   let width = 1, covers = 0;
-  for (let r = r1; r <= r2; r++) { const raw = s.cells.get(key(r, c)); if (raw && !isFormula(raw)) width = Math.max(width, splitText(raw, sep).length); }
+  for (let r = r1; r <= r2; r++) { const raw = s.cells.get(key(r, c)); if (raw && !isLive(s, key(r, c), raw)) width = Math.max(width, splitText(raw, sep).length); }
   /* only the rows that split write to the right, and each only as far as its own pieces go */
-  for (let r = r1; r <= r2; r++) { const raw = s.cells.get(key(r, c)); if (!raw || isFormula(raw)) continue; const n = Math.min(width, splitText(raw, sep).length); if (n < 2) continue; for (let k = 1; k < n; k++) if ((s.cells.get(key(r, c + k)) ?? '') !== '') covers++; }
+  for (let r = r1; r <= r2; r++) { const raw = s.cells.get(key(r, c)); if (!raw || isLive(s, key(r, c), raw)) continue; const n = Math.min(width, splitText(raw, sep).length); if (n < 2) continue; for (let k = 1; k < n; k++) if ((s.cells.get(key(r, c + k)) ?? '') !== '') covers++; }
   return { width: Math.min(width, 1000), covers };
 }
 
@@ -131,10 +131,11 @@ export function splitColumn(s: Sheet, c: number, r1: number, r2: number, sep: st
   let n = 0;
   const { width } = splitPlan(s, c, r1, r2, sep);
   for (let r = r1; r <= r2; r++) {
-    const raw = s.cells.get(key(r, c)); if (!raw || isFormula(raw)) continue;
+    const raw = s.cells.get(key(r, c)); if (!raw || isLive(s, key(r, c), raw)) continue;
     const parts = splitText(raw, sep).slice(0, width);
     if (parts.length < 2) continue;
-    parts.forEach((p, k) => { if (p === '') s.cells.delete(key(r, c + k)); else s.cells.set(key(r, c + k), p); });
+    /* a piece that starts with = is text from the cell, so it stays text: never a live formula */
+    parts.forEach((p, k) => { if (p === '') s.cells.delete(key(r, c + k)); else { s.cells.set(key(r, c + k), p); if (p.startsWith('=')) s.styles.set(key(r, c + k), { ...s.styles.get(key(r, c + k)), fmt: 'text' }); } });
     n++;
   }
   return n;
@@ -149,7 +150,10 @@ export function joinColumns(s: Sheet, b: Box, sep: string, text: (r: number, c: 
     for (let c = b.c1; c <= b.c2; c++) { const v = text(r, c); if (v !== '') parts.push(v); }
     for (let c = b.c1 + 1; c <= b.c2; c++) s.cells.delete(key(r, c));
     if (!parts.length) { s.cells.delete(key(r, b.c1)); continue; }
-    s.cells.set(key(r, b.c1), parts.join(sep)); n++;
+    const joined = parts.join(sep);
+    s.cells.set(key(r, b.c1), joined); n++;
+    /* (kept as text, as said: a joined value that starts with = is never run) */
+    if (joined.startsWith('=')) s.styles.set(key(r, b.c1), { ...s.styles.get(key(r, b.c1)), fmt: 'text' });
   }
   return n;
 }
