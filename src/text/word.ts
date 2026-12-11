@@ -271,19 +271,34 @@ function caretInto(cell: HTMLElement) { const r = document.createRange(); r.sele
 
 export function insertRow(where: 'above' | 'below') {
   const c = currentCell(); if (!c) return;
-  const tr = c.parentElement as HTMLTableRowElement, n = [...tr.cells].reduce((a, x) => a + x.colSpan, 0);
-  const row = document.createElement('tr'); for (let i = 0; i < n; i++) row.append(blankCell());
+  /* by the table's grid: a cell that spans down across the new row grows over it, and takes no blank cell there */
+  const tr = c.parentElement as HTMLTableRowElement, g = gridOf(tableOf(c)), at = g.get(c)!.r + (where === 'above' ? 0 : 1);
+  let n = 0, over = 0;
+  for (const [x, q] of g) { n = Math.max(n, q.c + x.colSpan); if (q.r < at && q.r + x.rowSpan > at) { x.rowSpan++; over += x.colSpan; } }
+  const row = document.createElement('tr'); for (let i = 0; i < n - over; i++) row.append(blankCell());
   if (where === 'above') tr.before(row); else tr.after(row);
   styleTable(tableOf(c)); caretInto(row.cells[0]);
 }
 export function insertCol(where: 'left' | 'right') {
   const c = currentCell(); if (!c) return;
-  const idx = c.cellIndex + (where === 'right' ? 1 : 0);
-  for (const tr of tableOf(c).rows) { const ref = tr.cells[idx]; const td = blankCell(); if (ref) ref.before(td); else tr.append(td); }
-  styleTable(tableOf(c));
+  /* by the table's grid, not each row's own cell count: a merged cell the new column falls inside grows instead */
+  const t = tableOf(c), g = gridOf(t), col = g.get(c)!.c + (where === 'right' ? c.colSpan : 0), grown = new Set<HTMLTableCellElement>();
+  [...t.rows].forEach((tr, r) => {
+    const across = [...g].find(([x, q]) => q.r <= r && q.r + x.rowSpan > r && q.c < col && q.c + x.colSpan > col)?.[0];
+    if (across) { if (!grown.has(across)) { across.colSpan++; grown.add(across); } return; }
+    const ref = [...tr.cells].find(x => g.get(x)!.c >= col), td = blankCell();
+    if (ref) ref.before(td); else tr.append(td);
+  });
+  styleTable(t);
 }
 export function deleteRow() { const c = currentCell(); if (!c) return; const t = tableOf(c); c.parentElement!.remove(); if (!t.rows.length) t.remove(); else styleTable(t); }
-export function deleteCol() { const c = currentCell(); if (!c) return; const t = tableOf(c), idx = c.cellIndex; for (const tr of [...t.rows]) tr.cells[idx]?.remove(); if (!t.rows[0]?.cells.length) t.remove(); else styleTable(t); }
+export function deleteCol() {
+  const c = currentCell(); if (!c) return;
+  /* the grid column the caret is in: a merged cell across it gets narrower, one cell wide goes */
+  const t = tableOf(c), g = gridOf(t), col = g.get(c)!.c;
+  for (const [x, q] of g) if (q.c <= col && q.c + x.colSpan > col) { if (x.colSpan > 1) x.colSpan--; else x.remove(); }
+  if (![...t.rows].some(tr => tr.cells.length)) t.remove(); else styleTable(t);
+}
 export function deleteTable() { currentCell()?.closest('table')?.remove(); }
 
 /** Merges the selected cells into the first one (content is kept, like Word): the block from the cell where the

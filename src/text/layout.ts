@@ -92,7 +92,7 @@ export async function layoutFrame(f: DFrame, addFont: (f: LoadedFace) => string)
       if (!face) continue;
       const w = (face.fk as unknown as { layout(s: string): { advanceWidth: number } }).layout(marker).advanceWidth / face.fk.unitsPerEm * size;
       const base = baseline(first.rect, face, first.size);
-      prims.push({ t: 'run', id: f.id, x: X(first.lineLeft) - w - size * 0.45, y: Y(base), s: marker, size, color: toHex(cs.color) || '#16181D', font: addFont(face) });
+      prims.push({ t: 'run', id: f.id, x: markerX(cs.direction, X(first.lineLeft), X(first.lineRight), w, size), y: Y(base), s: marker, size, color: toHex(cs.color) || '#16181D', font: addFont(face) });
     }
     // 3. the words
     const seg = new Intl.Segmenter(undefined, { granularity: 'word' });
@@ -188,7 +188,7 @@ function splitByLine(n: Text, start: number, word: string): { s: string; r: DOMR
   return out;
 }
 
-function firstTextRect(li: Element): { rect: DOMRect; size: number; lineLeft: number } | null {
+function firstTextRect(li: Element): { rect: DOMRect; size: number; lineLeft: number; lineRight: number } | null {
   const w = document.createTreeWalker(li, NodeFilter.SHOW_TEXT);
   for (let n = w.nextNode() as Text | null; n; n = w.nextNode() as Text | null) {
     if (!n.data.trim()) continue;
@@ -196,7 +196,7 @@ function firstTextRect(li: Element): { rect: DOMRect; size: number; lineLeft: nu
     if (n.parentElement?.closest('li') !== li) continue;
     const range = document.createRange(); range.selectNodeContents(n);
     const r = range.getClientRects()[0];
-    if (r) return { rect: r, size: parseFloat(getComputedStyle(n.parentElement!).fontSize), lineLeft: li.getBoundingClientRect().left };
+    if (r) return { rect: r, size: parseFloat(getComputedStyle(n.parentElement!).fontSize), lineLeft: li.getBoundingClientRect().left, lineRight: li.getBoundingClientRect().right };
   }
   return null;
 }
@@ -219,9 +219,13 @@ function markerFor(li: HTMLLIElement): string {
 
 const firstFamily = (stack: string) => stack.split(',')[0].trim().replace(/^["']|["']$/g, '');
 
+/** Where a list marker starts: left of the item, or right of it in a right-to-left list. */
+export const markerX = (dir: string, left: number, right: number, w: number, size: number) => (dir === 'rtl' ? right + size * 0.45 : left - w - size * 0.45);
 export function toHex(c: string): string | null {
   const m = /rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s/]+([\d.]+%?))?\s*\)/.exec(c);
   if (!m) return null;
   if (m[4] !== undefined && parseFloat(m[4]) === 0) return null;
-  return '#' + [m[1], m[2], m[3]].map(v => Math.round(Number(v)).toString(16).padStart(2, '0')).join('');
+  /* a see-through colour is drawn as it looks on the white page: mixed with white by its alpha */
+  const a = m[4] === undefined ? 1 : Math.min(1, m[4].endsWith('%') ? parseFloat(m[4]) / 100 : parseFloat(m[4]));
+  return '#' + [m[1], m[2], m[3]].map(v => Math.round(Math.min(255, Number(v)) * a + 255 * (1 - a)).toString(16).padStart(2, '0')).join('');
 }

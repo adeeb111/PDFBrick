@@ -124,6 +124,8 @@ function* tokens(s: string): Generator<Tok> {
         const ch = s[i];
         if (ch === '\\') {
           const e = s[i + 1]; i += 2;
+          /* a string cut short just after its backslash ends there */
+          if (e === undefined) break;
           if (e >= '0' && e <= '7') { let o = e; while (o.length < 3 && s[i] >= '0' && s[i] <= '7') o += s[i++]; out.push(parseInt(o, 8) & 255); }
           else if (e === '\r') { if (s[i] === '\n') i++; }
           else if (e !== '\n') out.push(({ n: 10, r: 13, t: 9, b: 8, f: 12 } as Record<string, number>)[e] ?? e.charCodeAt(0));
