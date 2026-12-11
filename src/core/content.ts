@@ -182,7 +182,7 @@ export function withoutTextBlocks(src: string): string {
   return out + src.slice(from, bt >= 0 ? bt : undefined);
 }
 
-/** A copy of the PDF where pages (and their form XObjects) draw no text. Used for look-alike backgrounds. */
+/** A copy of the PDF where pages (and their form XObjects and tiling patterns) draw no text. Used for look-alike backgrounds. */
 export async function stripText(bytes: Uint8Array): Promise<Uint8Array> {
   const doc = await PDFDocument.load(bytes, { updateMetadata: false });
   const enc = (s: string) => Uint8Array.from(s, c => c.charCodeAt(0) & 255);
@@ -200,7 +200,9 @@ export async function stripText(bytes: Uint8Array): Promise<Uint8Array> {
     page.node.set(PDFName.of('Contents'), doc.context.obj([...list.filter(r => fills.has(String(r))), doc.context.register(doc.context.flateStream(enc(withoutTextBlocks(src))))]));
   }
   for (const [ref, obj] of doc.context.enumerateIndirectObjects()) {
-    if (obj instanceof PDFRawStream && obj.dict.get(PDFName.of('Subtype'))?.toString() === '/Form') {
+    /* form XObjects, and tiling patterns, whose cells are drawn by their own content stream */
+    const tiling = obj instanceof PDFRawStream && obj.dict.get(PDFName.of('PatternType')) instanceof PDFNumber && (obj.dict.get(PDFName.of('PatternType')) as PDFNumber).asNumber() === 1;
+    if (obj instanceof PDFRawStream && (obj.dict.get(PDFName.of('Subtype'))?.toString() === '/Form' || tiling)) {
       const text = readStream(doc, obj);
       if (text === null) continue;
       const nd = obj.dict.clone(doc.context);
