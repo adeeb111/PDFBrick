@@ -47,3 +47,19 @@ describe('scanPage', () => {
     expect(s.thinStrokes).toBe(1);
   });
 });
+
+describe('stripText', () => {
+  it('takes the text out of a tiling pattern too (H2-11)', async () => {
+    const { stripText } = await import('../src/core/content');
+    const { decodePDFRawStream, PDFRawStream } = await import('pdf-lib');
+    const doc = await PDFDocument.create(), ctx = doc.context, p = doc.addPage([300, 300]);
+    const pat = ctx.register(ctx.stream('BT /F1 9 Tf (PATTERNWORD) Tj ET', { Type: 'Pattern', PatternType: 1, PaintType: 1, TilingType: 1, BBox: [0, 0, 50, 50], XStep: 50, YStep: 50, Resources: {} }));
+    p.node.set(PDFName.of('Resources'), ctx.obj({ Pattern: { P0: pat } }));
+    p.node.set(PDFName.of('Contents'), ctx.register(ctx.stream('/Pattern cs /P0 scn 0 0 300 300 re f')));
+    const out = await PDFDocument.load(await stripText(await doc.save()));
+    const all: string[] = [];
+    for (const [, o] of out.context.enumerateIndirectObjects()) if (o instanceof PDFRawStream) all.push(new TextDecoder('latin1').decode(decodePDFRawStream(o).decode()));
+    expect(all.some(s => s.includes('PATTERNWORD'))).toBe(false);
+    expect(all.some(s => s.includes('re f'))).toBe(true);
+  });
+});
