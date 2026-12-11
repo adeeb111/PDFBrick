@@ -83,14 +83,36 @@ export function tooSmall(e: unknown): unknown {
   return e instanceof Error ? new Error(plain) : plain;
 }
 
-/** One instruction and one text in, the model's answer out; null when the person chose not to send it. `cut` is called
- *  when the model stopped at its length limit, so the answer is not whole. */
+/** Stopping a request: `stop` (Stop pressed, Ask closed, a wait that ran out), or a newer request with the same `lane`
+ *  (the same kind of request asked again) taking its place. */
+export interface Stoppable { stop?: AbortSignal; lane?: string }
+/* each request's number, which the desktop app stops it by (a page that reloads starts from a new number) */
+let lastId = Date.now();
+const lanes = new Map<string, () => void>();
+/** A request to the model that can be stopped: the desktop app is told (ai_cancel), so it stops reading the answer and
+ *  closes the connection, and a model on this PC stops writing instead of running on (round 3, H1-11b). A stopped
+ *  request answers null, as one not sent. */
+function stoppable(args: Record<string, unknown>, o: Stoppable): Promise<string | null> {
+  if (o.stop?.aborted) return Promise.resolve(null);
+  const id = ++lastId;
+  return new Promise<string | null>((resolve, reject) => {
+    let over = false;
+    const end = () => { over = true; o.stop?.removeEventListener('abort', halt); if (o.lane && lanes.get(o.lane) === halt) lanes.delete(o.lane); };
+    const halt = () => { if (over) return; end(); void invoke<void>('ai_cancel', { id }).catch(() => {}); resolve(null); };
+    if (o.lane) { lanes.get(o.lane)?.(); lanes.set(o.lane, halt); }
+    o.stop?.addEventListener('abort', halt, { once: true });
+    ask<string | null>('ai_ask', { ...args, id }).then(r => { if (!over) { end(); resolve(r); } }, e => { if (!over) { end(); reject(e); } });
+  });
+}
+
+/** One instruction and one text in, the model's answer out; null when the person chose not to send it, or it was
+ *  stopped (`o`). `cut` is called when the model stopped at its length limit, so the answer is not whole. */
 /** `schema`: the shape the answer must have (JSON schema); a local or OpenAI-compatible model is held to it. */
-export async function complete(system: string, user: string, p: Prefs = state.prefs, cut?: () => void, schema?: object): Promise<string | null> {
+export async function complete(system: string, user: string, p: Prefs = state.prefs, cut?: () => void, schema?: object, o: Stoppable = {}): Promise<string | null> {
   const tg = target(p);
   if (!tg) throw new AiOff(t('Intelligence is off.'));
   if (!tg.model) throw new Error(t('Choose a model in Settings ▸ Intelligence first.'));
-  const text = await ask<string | null>('ai_ask', { provider: tg.provider, address: tg.address, model: tg.model, system, text: user, schema: schema ?? null }).catch(e => { throw tooSmall(e); });
+  const text = await stoppable({ provider: tg.provider, address: tg.address, model: tg.model, system, text: user, schema: schema ?? null }, o).catch(e => { throw tooSmall(e); });
   if (text === null) return null;
   let r: { stop_reason?: string; content?: { type: string; text?: string }[]; candidates?: { finishReason?: string; content?: { parts?: { text?: string }[] } }[]; promptFeedback?: { blockReason?: string }; choices?: { finish_reason?: string; message?: { content?: unknown } }[] };
   try { r = JSON.parse(text); } catch { throw new Error(t('The model sent back something PDFBrick could not read.')); }

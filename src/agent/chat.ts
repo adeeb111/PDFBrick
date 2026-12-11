@@ -83,7 +83,8 @@ export interface Sources {
   /** Passages a model is given for one answer (6 unless said), and how long its answers are. */
   passages?: number;
   length?: 'short' | 'normal' | 'long';
-  ask?: (system: string, user: string, schema: object) => Promise<string | null>;
+  /** `stop`: aborted when the answer is no longer wanted (the wait ran out): the request is stopped, not left running. */
+  ask?: (system: string, user: string, schema: object, stop?: AbortSignal) => Promise<string | null>;
   /** The steps of the last plan in this chat, for "also add page numbers". */
   last?: WorkStep[];
   /** The meaning model shipped with the app (null in the browser, or a build without it). */
@@ -882,7 +883,17 @@ async function openDoc(h: Here): Promise<Doc> {
 const SUMMING = new Set(terms('summarize summarise summary summaries sum up tldr tl dr key points main ideas gist overview recap short brief book report paper thing whole entire full everything quick quickly make write few sentences lines words bullet bullets'));
 /* (the same 180 s the app gives a model on this PC before it stops waiting, src-tauri/src/ai.rs: H1-11) */
 export const MODEL_WAIT = 180_000;
-export const waited = (src: Sources, late?: () => void): Sources['ask'] => { const ask = src.ask, wait = src.wait ?? MODEL_WAIT; return ask && ((a, b, c) => Promise.race([ask(a, b, c), new Promise<null>(res => setTimeout(() => { late?.(); res(null); }, wait))])); };
+/* a model given up on is told to stop as well, so it does not run on to the end holding the connection (H1-11b) */
+export const waited = (src: Sources, late?: () => void): Sources['ask'] => {
+  const ask = src.ask, wait = src.wait ?? MODEL_WAIT;
+  return ask && ((a, b, c, d) => {
+    const stop = new AbortController();
+    if (d?.aborted) stop.abort(); else d?.addEventListener('abort', () => stop.abort(), { once: true });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const tooLong = new Promise<null>(res => { timer = setTimeout(() => { late?.(); stop.abort(); res(null); }, wait); });
+    return Promise.race([ask(a, b, c, stop.signal).finally(() => clearTimeout(timer)), tooLong]);
+  });
+};
 const isBookName = (n: string) => /\.(xlsx|xlsm|csv|tsv)$/i.test(n);
 /** Asked of PDFBrick, not something to do with it, and not about a file that names it. */
 const asksApp = (q: string) => (/^(hey |ok |please )*(how|what|whats|which|where|who|why|when|does|do|is|are|can|could|explain|describe|tell|list)\b/i.test(q.trim()) || /\?\s*$/.test(q) || q.trim().split(/\s+/).length <= 4) && !/\b(this|the open|the attached|these|those) (file|files|document|documents|pdf|page|book|contract|report)\b|\bmention/i.test(q);

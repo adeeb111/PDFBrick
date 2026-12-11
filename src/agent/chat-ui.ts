@@ -597,8 +597,9 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
     startWrite = null; modelChanged = null;
     /* what was attached and the workbook last read are let go with the panel */
     given.clear(); spots.clear(); lastBook = null;
-    /* a Send window still open for a question here is closed: nothing is sent */
+    /* a Send window still open for a question here is closed: nothing is sent; a request already sent is stopped */
     if (waiting) void import('../ai/client').then(m => m.dontSend());
+    live.forEach(c => c.abort()); live.clear();
     const gone = () => { if (!el.classList.contains('open')) el.remove(); };
     if (el.classList.contains('instant') || matchMedia('(prefers-reduced-motion: reduce)').matches) gone(); else setTimeout(gone, 220);
     ([...document.querySelectorAll<HTMLElement>('body > .sheetapp [data-c="ask"]')].at(-1) ?? document.querySelector<HTMLElement>('[data-r="ask"]:not([hidden]), [data-act="suggest"]:not([hidden])'))?.focus();
@@ -609,6 +610,13 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
     if (!menu.hidden) { void toggleMenu(false); switcher.focus(); } else if (!sheet.hidden) void toggleSheet(false); else close();
   };
   let waiting = false;
+  /* the requests to a model still running for this panel: closing it stops them (H1-11b) */
+  const live = new Set<AbortController>();
+  const held = (outer?: AbortSignal) => {
+    const c = new AbortController(); live.add(c);
+    if (outer?.aborted) c.abort(); else outer?.addEventListener('abort', () => c.abort(), { once: true });
+    return c;
+  };
   document.addEventListener('keydown', onKey, true);
 
   /* the chat so far, short, for a model to follow the conversation */
@@ -626,8 +634,9 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
     await showModel();
     const pb: Msg = { id: crypto.randomUUID(), who: 'pb', at: Date.now() };
     waiting = true;
+    const c = held();
     try {
-      const r = await A.write(action, at, opts);
+      const r = await A.write(action, at, opts, c.signal);
       if (r === null) pb.reply = { kind: 'say', text: en('Not sent.') };
       else if ('problem' in r) pb.reply = { kind: 'none', text: en(r.problem), pickModel: r.problem.startsWith('Writing needs a model') };
       else {
@@ -639,7 +648,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
         if (at) spots.set(pb.id, at);
       }
     } catch (err) { pb.reply = { kind: 'none', text: (err as Error).message ?? String(err) }; }
-    finally { waiting = false; }
+    finally { waiting = false; live.delete(c); }
     msgs.push(pb); keep(msgs); go.disabled = false; await draw(); readOut(pb); input.focus();
   };
   startWrite = w => { if (w.spot) spot = w.spot; if (w.after) after = w.after; if (w.action) begin(w.action); else usesLine(); };
@@ -679,7 +688,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       const steps: string[] = [], t0 = performance.now();
       /* (passages went to the model when it answered at all, also when its answer did not check out) */
       let asked = false;
-      const reply = preset ? await preset() : await respond(text, { why: steps, docs: indexDocs, attached: mine, kinds: mine.length ? myKinds : undefined, model, via, ask: async (s, u, schema) => { waiting = true; try { const r = await complete(s, u, undefined, undefined, schema); if (r !== null) asked = true; return r; } finally { waiting = false; } }, before: A.history ? await before() : undefined, shell: async l => (await import('../terminal/terminal')).runLine(l), check: () => void import('./learner').then(m => m.checkFiles(true)), forgetFiles: async () => (await import('./learner')).forgetFiles(), languages: async template => (await import('@tauri-apps/api/core')).invoke('ask_languages', { template }), preparing: () => foldersNow?.indexProgress() ?? null, passages: A.passages, length: A.length, prev, lastKind, wait: chosen?.leaves ? 600_000 : undefined, last: last?.steps, meaning: await meaning(), packs: async () => (await import('./packs')).packDocs(), app: async () => (await import('./app-knows')).appKnows(), books: booksFor, read: readFor, pdfText, here: await hereNow().catch(() => undefined), findHere, tools: toolsFor });
+      const reply = preset ? await preset() : await respond(text, { why: steps, docs: indexDocs, attached: mine, kinds: mine.length ? myKinds : undefined, model, via, ask: async (s, u, schema, stop) => { waiting = true; const c = held(stop); try { const r = await complete(s, u, undefined, undefined, schema, { stop: c.signal }); if (r !== null) asked = true; return r; } finally { waiting = false; live.delete(c); } }, before: A.history ? await before() : undefined, shell: async l => (await import('../terminal/terminal')).runLine(l), check: () => void import('./learner').then(m => m.checkFiles(true)), forgetFiles: async () => (await import('./learner')).forgetFiles(), languages: async template => (await import('@tauri-apps/api/core')).invoke('ask_languages', { template }), preparing: () => foldersNow?.indexProgress() ?? null, passages: A.passages, length: A.length, prev, lastKind, wait: chosen?.leaves ? 600_000 : undefined, last: last?.steps, meaning: await meaning(), packs: async () => (await import('./packs')).packDocs(), app: async () => (await import('./app-knows')).appKnows(), books: booksFor, read: readFor, pdfText, here: await hereNow().catch(() => undefined), findHere, tools: toolsFor });
       /* (the person's time in the Send window is not the reply's) */
       const pb: Msg = { id: crypto.randomUUID(), who: 'pb', at: Date.now(), reply, why: steps.length ? steps : undefined, ms: Math.round(performance.now() - t0), via: model && (asked || (reply.kind === 'multi' ? reply.parts.map(x => x.reply) : [reply]).some(x => 'from' in x && x.from === 'model')) ? via : undefined };
       if (mine.length) { if (reply.kind === 'plan') given.set(pb.id, mine); if (reply.kind === 'multi') reply.parts.forEach((x, k) => { if (x.reply.kind === 'plan') given.set(`${pb.id}#${k}`, mine); }); }

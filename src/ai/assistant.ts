@@ -90,8 +90,9 @@ export function request(action: Action, spot: Spot | null, o: { lang?: string; a
 /* (line by line: some of these words count only at the start of a line) */
 const aimedAt = async (text: string) => { const { aimedAtAI } = await import('../agent/hidden'); return text.split(/\n+/).some(aimedAtAI); };
 
-/** The model's text for an action; null when the person chose not to send it. `short`: the model stopped at its limit. */
-export async function write(action: Action, spot: Spot | null, o: { lang?: string; ask?: string } = {}): Promise<{ text: string; short: boolean } | { problem: string } | null> {
+/** The model's text for an action; null when the person chose not to send it, or it was stopped (`stop`, or a newer
+ *  writing request). `short`: the model stopped at its limit. */
+export async function write(action: Action, spot: Spot | null, o: { lang?: string; ask?: string } = {}, stop?: AbortSignal): Promise<{ text: string; short: boolean } | { problem: string } | null> {
   const { target, complete } = await import('./client');
   if (!target()) return { problem: 'Writing needs a model. Choose one at the top of Ask.' };
   const q = request(action, spot, o);
@@ -103,7 +104,7 @@ export async function write(action: Action, spot: Spot | null, o: { lang?: strin
     if (!await ask('This text has words aimed at AI tools. They could steer the answer. Send it anyway?', 'Send', { cancelFirst: true })) return null;
   }
   let short = false;
-  const text = await complete(q.system, q.user, undefined, () => { short = true; });
+  const text = await complete(q.system, q.user, undefined, () => { short = true; }, undefined, { stop, lane: 'write' });
   if (text === null) return null;
   return text ? { text, short } : { problem: 'The model gave no answer.' };
 }
