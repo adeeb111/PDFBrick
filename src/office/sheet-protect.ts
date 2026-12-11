@@ -67,7 +67,9 @@ export function broken(was: Sheet, now: Sheet): boolean {
   if (!same(was.filter, now.filter)) return forbids(was, 'autoFilter') || !was.filter !== !now.filter;
   if (forbids(was, 'formatRows') && !same(was.hiddenRows, now.hiddenRows)) return true;
   if (forbids(was, 'objects') && !same(was.charts, now.charts)) return true;
-  return !same(was.merges, now.merges) || !same(was.cf, now.cf) || !same(was.valid, now.valid) || !same(was.tables, now.tables) || !same(was.sparks, now.sparks) || (forbids(was, 'pivotTables') && !same(was.pivots, now.pivots));
+  /* merged cells, highlight rules, allowed values, tables and sparklines change how cells look: Format cells allows them */
+  if (forbids(was, 'formatCells') && (!same(was.merges, now.merges) || !same(was.cf, now.cf) || !same(was.valid, now.valid) || !same(was.tables, now.tables) || !same(was.sparks, now.sparks))) return true;
+  return forbids(was, 'pivotTables') && !same(was.pivots, now.pivots);
 }
 
 export const hasPassword = (p: Protect) => !!(p.a.hashValue || p.a.password);
