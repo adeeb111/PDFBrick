@@ -133,7 +133,9 @@ export async function keysFor(bytes: Uint8Array, name: string, pages: number): P
 export async function findBook(keys: string[]): Promise<Book | null> {
   const books = await all<Book>('books');
   const strong = (k: string) => !k.startsWith('nm:'), whole = keys.filter(k => k.startsWith('fx:'));
-  /* (a book whose whole file is known, and is another, is not found by its first and last parts) */
+  /* (a book whose whole file is known, and is another, is not found by its first and last parts. The ID is not held to
+     this on purpose: it finds a book again after it was edited and saved; two files made from one template share an
+     ID, and so a place) */
   const other = (x: Book) => whole.length > 0 && x.keys.some(k => k.startsWith('fx:')) && !whole.some(k => x.keys.includes(k));
   for (const k of keys) {
     const b = books.find(x => x.keys.includes(k) && !(k.startsWith('fp:') && other(x)) && (strong(k) || !x.keys.some(strong)));
