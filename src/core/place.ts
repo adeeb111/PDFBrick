@@ -146,6 +146,8 @@ export function placeLinks(out: PDFDocument, sheet: PDFPage, p: Shown, x: number
       const i = to instanceof PDFRef ? index.get(to.toString()) : to instanceof PDFNumber && Number.isInteger(to.asNumber()) && to.asNumber() >= 0 && to.asNumber() < srcPages.length ? to.asNumber() : undefined;
       const ref = i === undefined ? undefined : sheetOf(i);
       if (ref) target = { Dest: [ref, PDFName.of('Fit')] };
+      /* a link that opens another file or runs a reader command (next page, print) keeps its action */
+      else if (act instanceof PDFDict && ['/GoToR', '/GoToE', '/Launch', '/Named'].includes(act.get(PDFName.of('S'))?.toString() ?? '')) target = { A: PDFObjectCopier.for(p.src.doc.context, out.context).copy(act) };
     }
     if (!target) continue;
     const pts = [at(x0, y0), at(x1, y1)];

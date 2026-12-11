@@ -7,6 +7,8 @@ import { OperationError } from './controller';
 import { displayMatrix } from '../draw/pdf';
 import { opacityOf } from './pages-more';
 import { contentParts } from './page-color';
+import { readLabels, writeLabels } from './carry';
+import { collectGarbage } from './gc';
 import { radioOptions, radioValue, setRadio, choiceValue, choiceItems } from '../forms/choices';
 import { t } from '../i18n/i18n';
 
@@ -373,12 +375,15 @@ export async function addToc(bytes: Uint8Array, entries: TocEntry[], title = 'Co
   entries = entries.filter(e => !old.includes(e.page)).map(e => ({ ...e, page: e.page - old.filter(o => o < e.page).length }));
   // pdf-lib's page list is not updated by removePage, so the pages left are taken before
   const targets = doc.getPages().filter((_, i) => !old.includes(i));
+  // page labels (i, ii, 1, 2 …) stay with their pages; the contents pages get an empty label of their own
+  const labels = readLabels(doc)?.filter((_, i) => !old.includes(i)) ?? null;
   for (const i of [...old].reverse()) doc.removePage(i);
   const first = targets[0], { w, h } = Stamper.size(first);
   // a line must lead somewhere, and a contents page with no lines is not added
   entries = entries.filter(e => Number.isInteger(e.page) && e.page >= 0 && e.page < targets.length && e.title.trim());
   if (!entries.length) throw new OperationError(t('There are no headings to list, so no contents page was added.'));
-  const W = first.getRotation().angle % 180 ? h : w, H = first.getRotation().angle % 180 ? w : h;
+  /* the contents page is not turned, so it takes the first page's shape as shown */
+  const W = w, H = h;
   const M = 56, line = 18, per = Math.max(1, Math.floor((H - M * 2 - 48) / line)), n = Math.max(1, Math.ceil(entries.length / per));
   const st = new Stamper(doc);
   for (let p = 0; p < n; p++) {
@@ -387,7 +392,7 @@ export async function addToc(bytes: Uint8Array, entries: TocEntry[], title = 'Co
     const stamps: Parameters<Stamper['draw']>[1] = p === 0 ? [{ s: title, x: M, y: M + 10, size: 20, color: '#16181D', bold: true }] : [];
     const annots = doc.context.obj([]) as PDFArray;
     entries.slice(p * per, (p + 1) * per).forEach((e, i) => {
-      const y = M + 48 + i * line, indent = e.level * 16, num = String(e.page + 1 + n);
+      const y = M + 48 + i * line, indent = e.level * 16, num = labels?.[e.page] ? labelText(labels[e.page]) : String(e.page + 1 + n);
       stamps.push({ s: e.title, x: M + indent, y, size: e.level ? 10 : 11, color: e.level ? '#3F4652' : '#16181D', bold: e.level === 0 });
       stamps.push({ s: num, x: W - M, y, size: 10, color: '#5B6270', anchor: 'end' });
       const target = targets[e.page];
@@ -397,7 +402,18 @@ export async function addToc(bytes: Uint8Array, entries: TocEntry[], title = 'Co
     if (annots.size()) page.node.set(PDFName.of('Annots'), annots);
   }
   await st.finish();
+  if (labels) writeLabels(doc, [...Array.from({ length: n }, () => ({ style: '', prefix: '', n: 1 })), ...labels]);
+  // the contents pages replaced must not stay behind in the file as unused objects
+  if (old.length) collectGarbage(doc);
   return doc.save();
+}
+
+/** A page label as a reader shows it: its prefix and its number in its style (1, i, I, a, A). */
+function labelText(l: { style: string; prefix: string; n: number }): string {
+  const roman = (k: number) => [[1000, 'm'], [900, 'cm'], [500, 'd'], [400, 'cd'], [100, 'c'], [90, 'xc'], [50, 'l'], [40, 'xl'], [10, 'x'], [9, 'ix'], [5, 'v'], [4, 'iv'], [1, 'i']].reduce((s, [v, r]) => { while (k >= (v as number)) { s += r; k -= v as number; } return s; }, '');
+  const letters = (k: number) => String.fromCharCode(97 + ((k - 1) % 26)).repeat(Math.ceil(k / 26));
+  const n = l.style === 'D' ? String(l.n) : l.style === 'r' ? roman(l.n) : l.style === 'R' ? roman(l.n).toUpperCase() : l.style === 'a' ? letters(l.n) : l.style === 'A' ? letters(l.n).toUpperCase() : '';
+  return l.prefix + n;
 }
 
 // ---------------------------------------------------------------- repeated pages
