@@ -80,8 +80,11 @@ function tiff(t: Uint8Array, gpsRoot = false): Exif {
   if (Array.isArray(gps[7]) && gps[7].length >= 3 && typeof gps[29] === 'string' && /^\d{4}:\d{2}:\d{2}$/.test(gps[29])) out['GPS time'] = `${gps[29].replace(/:/g, '-')} ${gps[7].map(n => String(Math.floor(n)).padStart(2, '0')).join(':')} UTC`;
   if (out.Taken) out.Taken = out.Taken.replace(/^(\d{4}):(\d{2}):(\d{2})/, '$1-$2-$3');
   // a camera whose clock was never set writes zeros or spaces: no date, so the GPS time is used where there is one
-  const d = /^(\d{4})-(\d{2})-(\d{2})/.exec(out.Taken ?? '');
-  if (out.Taken !== undefined && (!d || +d[1] < 1900 || +d[2] < 1 || +d[2] > 12 || +d[3] < 1)) delete out.Taken;
+  // (and a garbage clock: day 32, February 30, 25:61:61)
+  const d = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}):(\d{2}))?/.exec(out.Taken ?? '');
+  const days = d ? new Date(Date.UTC(+d[1], +d[2], 0)).getUTCDate() : 0;
+  if (out.Taken !== undefined && (!d || +d[1] < 1900 || +d[2] < 1 || +d[2] > 12 || +d[3] < 1 || +d[3] > days
+    || (d[4] !== undefined && (+d[4] > 23 || +d[5] > 59 || +d[6] > 59)))) delete out.Taken;
   if (out['Time offset'] !== undefined && !/^[+-]\d{2}:\d{2}$/.test(out['Time offset'])) delete out['Time offset'];
   return out;
 }

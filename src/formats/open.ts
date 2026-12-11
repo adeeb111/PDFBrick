@@ -449,7 +449,7 @@ async function openStats(f: { name: string; bytes: Uint8Array }, base: string) {
 async function openMobi(f: { name: string; bytes: Uint8Array }, base: string) {
   const { styleHtml } = await import('../office/markdown');
   const m = await runReader('mobi', f.bytes, f.name);
-  fact(t('Title'), m.title); left(t('pictures')); if (m.cut) left(t('the rest of the book (it is very long)'));
+  fact(t('Title'), m.title); left(t('pictures')); if (m.cut) left(t('the rest of the book (it is very long)')); if (m.short) left(t('the end of the book (the file is cut short)'));
   await doc(base, await styleHtml(`<h1>${esc(m.title)}</h1>${m.html}`), m.cut ? t('{title} opened as a document (the first part; the book is very long). Pictures are left out.', { title: m.title }) : t('{title} opened as a document. Pictures are left out.', { title: m.title }));
 }
 
