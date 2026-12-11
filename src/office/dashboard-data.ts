@@ -3,7 +3,6 @@
 // headline numbers, the amount by month, the amount by category and the five biggest rows. Excel makes people build
 // this by hand with pivot tables and charts; here it is one click, and the person changes what they like after.
 import { t, locale } from '../i18n/i18n';
-import { numberIn } from './formula';
 
 export interface Series { name: string; labels: string[]; values: number[] }
 export interface Dash {
@@ -18,6 +17,12 @@ export interface Dash {
   topBy: string;                                    /* the column the top rows are named by */
 }
 
+const NUM = /^[-+(]?\s*[$€£¥₹]?\s*[\d,]*\.?\d+\s*%?\)?$/;
+const toNum = (v: string): number | null => {
+  const t = v.trim(); if (!t || !NUM.test(t)) return null;
+  const n = Number(t.replace(/[$€£¥₹,%\s()+]/g, ''));
+  return Number.isFinite(n) ? (/^\(.*\)$/.test(t) || t.startsWith('-') ? -Math.abs(n) : n) : null;
+};
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /** A date as year and month, from 2026-03-14, 2026/03, 14/03/2026, 3/14/2026, Mar 2026 or an Excel day number.
@@ -42,10 +47,7 @@ function dayFirstIn(vals: string[]): boolean {
   return day > mon;
 }
 
-/** `comma`: the values are written with a decimal comma (they are shown as the person's language writes numbers). */
-export function analyse(grid: string[][], comma = (1.5).toLocaleString(locale()).includes(',')): Dash | { error: string } {
-  /* (a percentage is added up as the figure shown: 12% counts 12) */
-  const toNum = (v: string) => numberIn(v.replace(/%\s*$/, ''), comma);
+export function analyse(grid: string[][]): Dash | { error: string } {
   const rows = grid.map(r => r.map(c => (c ?? '').toString())).filter(r => r.some(c => c.trim()));
   if (rows.length < 3) return { error: t('There need to be a heading row and at least two rows of data.') };
   const head = rows[0].map((h, i) => h.trim() || t('Column {n}', { n: i + 1 })), data = rows.slice(1);

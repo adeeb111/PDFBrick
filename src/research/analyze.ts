@@ -4,26 +4,15 @@
 import type { Finding, Source } from './library';
 
 export interface Quantity { value: number; unit: string; text: string }
-const UNIT = new Set(['ms', 'µs', 'ns', 's', 'min', 'h', 'days', '%', 'dB', 'dBm', 'Hz', 'kHz', 'MHz', 'GHz', 'bps', 'kbps', 'Mbps', 'Gbps', 'Tbps', 'B', 'KB', 'MB', 'GB', 'TB', 'm', 'km', 'cm', 'mm', 'kg', 'g', 'W', 'kW', 'MW', 'V', '°C', 'K', 'USD', 'EUR', 'CAD', 'GBP']);
-const UNITS: Record<string, string> = { sec: 's', second: 's', seconds: 's', minute: 'min', minutes: 'min', hour: 'h', hours: 'h', day: 'days', days: 'days', percent: '%', us: 'µs', $: 'USD', '€': 'EUR', '£': 'GBP' };
-/* a number as sources write it: thousands grouped by commas (1,234), the South Asian way (1,23,456), by spaces or
-   apostrophes (1 234, 1'234), by points before a decimal comma (1.234,5), or a decimal point or comma (1.5, 1,5) */
-const NUMBER = String.raw`\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d{1,2}(?:,\d{2})+,\d{3}(?:\.\d+)?|\d{1,3}(?:[ \u00a0\u202f'\u2019]\d{3})+(?:[.,]\d+)?|\d{1,3}(?:\.\d{3})+,\d+|\d+(?:[.,]\d+)?`;
-const QUANTITY = new RegExp(String.raw`(?<![\w.,'\u2019])([-\u2212](?=[\d$€£]))?(\$|€|£|(?:USD|EUR|CAD|GBP)\s?)?(${NUMBER})\s?(ms|µs|us|ns|sec|seconds?|minutes?|min|hours?|days?|percent|%|dBm|dB|kHz|MHz|GHz|Hz|Tbps|Gbps|Mbps|kbps|bps|TB|GB|MB|KB|km|cm|mm|kg|kW|MW|°C|USD|EUR|CAD|GBP|€|£|\$|s|h|m|g|W|V|K|B)?(?![\w])`, 'g');
-/** A number's value from how it is written (see NUMBER). */
-const valueOf = (n: string) => {
-  const t = n.replace(/[ \u00a0\u202f'\u2019]/g, ''), dot = t.lastIndexOf('.'), comma = t.lastIndexOf(',');
-  if (dot >= 0 && comma >= 0) return Number(comma > dot ? t.replace(/\./g, '').replace(',', '.') : t.replace(/,/g, ''));
-  if (comma >= 0) return Number(/^\d{1,3}(,\d{3})+$|^\d{1,2}(,\d{2})+,\d{3}$/.test(t) ? t.replace(/,/g, '') : t.replace(',', '.'));
-  return Number(t);
-};
-/** The quantities in a sentence: a number with a unit ("1 ms", "99.999 %", "10 Gbps", "$1,200", "1 200 EUR", "-10 °C"). */
+const UNIT = new Set(['ms', 'µs', 'ns', 's', 'min', 'h', 'days', '%', 'dB', 'dBm', 'Hz', 'kHz', 'MHz', 'GHz', 'bps', 'kbps', 'Mbps', 'Gbps', 'Tbps', 'B', 'KB', 'MB', 'GB', 'TB', 'm', 'km', 'cm', 'mm', 'kg', 'g', 'W', 'kW', 'MW', 'V', '°C', 'K', 'USD', 'EUR', 'CAD']);
+const UNITS: Record<string, string> = { sec: 's', second: 's', seconds: 's', minute: 'min', minutes: 'min', hour: 'h', hours: 'h', day: 'days', days: 'days', percent: '%', us: 'µs' };
+/** The quantities in a sentence: a number with a unit ("1 ms", "99.999 %", "10 Gbps", "$1,200"). */
 export function quantities(text: string): Quantity[] {
   const out: Quantity[] = [];
-  for (const m of text.matchAll(QUANTITY)) {
-    const cur = m[2]?.trim(), raw = m[4], v = valueOf(m[3]), value = m[1] ? -v : v;
+  for (const m of text.matchAll(/(\$|USD\s?|EUR\s?|CAD\s?)?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s?(ms|µs|us|ns|sec|seconds?|minutes?|min|hours?|days?|percent|%|dBm|dB|kHz|MHz|GHz|Hz|Tbps|Gbps|Mbps|kbps|bps|TB|GB|MB|KB|km|cm|mm|kg|kW|MW|°C|s|h|m|g|W|V|K|B)?(?![\w])/g)) {
+    const cur = m[1]?.trim(), raw = m[3], value = Number(m[2].replace(/,/g, ''));
     if (!Number.isFinite(value)) continue;
-    const unit = cur ? (UNITS[cur] ?? cur) : raw ? (UNITS[raw] ?? UNITS[raw.toLowerCase()] ?? raw) : '';
+    const unit = cur ? (cur === '$' ? 'USD' : cur) : raw ? (UNITS[raw.toLowerCase()] ?? raw) : '';
     if (!unit || !UNIT.has(unit)) continue;
     out.push({ value, unit, text: m[0].trim() });
   }

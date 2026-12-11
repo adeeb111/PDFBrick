@@ -2,7 +2,7 @@
 import { strFromU8 } from 'fflate';
 import { safeUnzip } from '../formats/zip';
 import { x, XML, zip, coreProps } from '../rebuild/ooxml';
-import { colName, parseRef, literal, mapRefs, renameRefs, toFileFormula, fromFileFormula, typedFmt, mayArray, chartNum, type NumFmt, type RefEnd, type Val, Err, type RefText } from './formula';
+import { colName, parseRef, literal, mapRefs, renameRefs, toFileFormula, fromFileFormula, typedFmt, mayArray, type NumFmt, type RefEnd, type Val, Err, type RefText } from './formula';
 import { parseXml, all, kids, type El } from '../formats/xmlite';
 import { MAX_ROWS, MAX_COLS } from './delimited';
 import { t, tn, currentLang } from '../i18n/i18n';
@@ -942,7 +942,7 @@ const sheetRef = (n: string) => (/^[A-Za-z_][\w.]*$/.test(n) && !/^[A-Za-z]{1,3}
  *  the series, when the first column is words it labels the points, each other column is a series. Excel and
  *  LibreOffice read the values from the cells when they open the file. */
 export function chartXml(s: Sheet, ch: Chart, sheetName = s.name, value?: (r: number, c: number) => unknown): string {
-  const g = ch.range, o = ch.opts ?? {}, isNum = (v: string | undefined) => !v || /^=/.test(v) || chartNum(v) !== null;
+  const g = ch.range, o = ch.opts ?? {}, isNum = (v: string | undefined) => !v || /^=/.test(v) || (v.trim() !== '' && !isNaN(Number(v.replace(/[,$€£%\s]/g, ''))));
   const head = Array.from({ length: g.c2 - g.c + 1 }, (_, k) => s.cells.get(key(g.r, g.c + k))).some((v, k) => (k > 0 || g.c2 === g.c) && v && !isNum(v));
   const labels = Array.from({ length: g.r2 - g.r + 1 }, (_, k) => s.cells.get(key(g.r + k, g.c))).some((v, k) => (k > 0 || !head) && v && !isNum(v));
   const r0 = g.r + (head ? 1 : 0), name = sheetRef(sheetName), A = (r: number, c: number) => `$${colName(c)}$${r + 1}`;
@@ -952,7 +952,7 @@ export function chartXml(s: Sheet, ch: Chart, sheetName = s.name, value?: (r: nu
   // the values as they stand when saved go with the chart, so a program that shows it before working the cells out
   // (or never does, as a preview) still draws it
   const shown = (r: number, c: number) => { const raw = s.cells.get(key(r, c)) ?? ''; if (raw.startsWith('=') || raw === '') { const v = value?.(r, c); return v == null ? '' : String(v); } return raw.startsWith("'") ? raw.slice(1) : raw; };
-  const num = (r: number, c: number) => chartNum(shown(r, c));
+  const num = (r: number, c: number) => { const v = shown(r, c).replace(/[,$€£\s]/g, ''), n = v.endsWith('%') ? Number(v.slice(0, -1)) / 100 : Number(v); return v !== '' && isFinite(n) ? n : null; };
   const rows = Array.from({ length: Math.max(0, g.r2 - r0 + 1) }, (_, k) => r0 + k);
   const strCache = (list: string[]) => `<c:strCache><c:ptCount val="${list.length}"/>${list.map((v, k) => `<c:pt idx="${k}"><c:v>${x(v)}</c:v></c:pt>`).join('')}</c:strCache>`;
   const numCache = (c: number) => `<c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="${rows.length}"/>${rows.map((r, k) => { const n = num(r, c); return n == null ? '' : `<c:pt idx="${k}"><c:v>${n}</c:v></c:pt>`; }).join('')}</c:numCache>`;
