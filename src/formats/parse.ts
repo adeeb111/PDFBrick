@@ -41,7 +41,7 @@ const splitEsc = (v: string, sep: string) => { const out: string[] = []; let cur
 /** XML and HTML character references: &amp; &lt; &#38; &#x26; … */
 export const decodeEntities = (v: string) => v.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos|nbsp);/gi, (all, e: string) => {
   const l = e.toLowerCase();
-  if (l[0] === '#') { const n = l[1] === 'x' ? parseInt(l.slice(2), 16) : Number(l.slice(1)); return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : all; }
+  if (l[0] === '#') { const n = l[1] === 'x' ? parseInt(l.slice(2), 16) : Number(l.slice(1)); return n > 0 && n <= 0x10ffff && (n < 0xd800 || n > 0xdfff) ? String.fromCodePoint(n) : all; }
   return ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0' } as Record<string, string>)[l] ?? all;
 });
 
@@ -193,7 +193,7 @@ export function ofxRows(text: string): { rows: Rows; currency: string } {
 /** 12,50 is twelve and a half (a comma before exactly two digits); 1.234,50 and 1,234.50 are grouped thousands. */
 export function qifAmount(v: string): string {
   // a leading + only says money in: +250.00 is 250.00
-  const t = v.trim().replace(/\s/g, '').replace(/^\+/, '');
+  const t = v.trim().replace(/\s/g, '').replace(/^\+/, '').replace(/^(\d[\d.,]*)-$/, '-$1');
   if (/^[-+]?\d+,\d{1,2}$/.test(t)) return t.replace(',', '.');
   if (/^[-+]?\d{1,3}(\.\d{3})+,\d{1,2}$/.test(t)) return t.replace(/\./g, '').replace(',', '.');
   return t.replace(/,/g, '');
@@ -201,13 +201,15 @@ export function qifAmount(v: string): string {
 export function qifRows(text: string): Rows {
   const out: Rows = [];
   let cur: Record<string, string> = {}, header = '', splits: { cat: string; amt: string; memo: string }[] = [];
+  const keep = () => { out.push([(cur.D ?? '').replace("'", '/'), cur.P ?? '', qifAmount(cur.T ?? cur.U ?? ''), cur.L ?? '', cur.M ?? '', cur.N ?? '', splits.map(x => `${x.cat || '(no category)'} ${qifAmount(x.amt)}${x.memo ? ` (${x.memo})` : ''}`).join('; ')]); };
+  let meta = false;
   for (const raw of text.replace(/\r/g, '').split('\n')) {
     const l = raw.trimEnd();
     if (!l) continue;
     // !Account (and !Option, !Clear) blocks describe the account, not a transaction; !Type: starts the transactions
     if (l.startsWith('!')) { header = l.toLowerCase(); cur = {}; continue; }
-    const meta = header.startsWith('!account') || header.startsWith('!option') || header.startsWith('!clear') || /^!type:(cat|class|memorized|security|prices)/.test(header);
-    if (l === '^') { if (!meta && Object.keys(cur).length) out.push([(cur.D ?? '').replace("'", '/'), cur.P ?? '', qifAmount(cur.T ?? cur.U ?? ''), cur.L ?? '', cur.M ?? '', cur.N ?? '', splits.map(x => `${x.cat || '(no category)'} ${qifAmount(x.amt)}${x.memo ? ` (${x.memo})` : ''}`).join('; ')]); cur = {}; splits = []; continue; }
+    meta = header.startsWith('!account') || header.startsWith('!option') || header.startsWith('!clear') || /^!type:(cat|class|memorized|security|prices)/.test(header);
+    if (l === '^') { if (!meta && Object.keys(cur).length) keep(); cur = {}; splits = []; continue; }
     const k = l[0], v = l.slice(1).trim();
     // a split transaction repeats S (category), $ (amount) and E (memo) once per part: every part is kept
     if (k === 'S') { splits.push({ cat: v, amt: '', memo: '' }); continue; }
@@ -215,6 +217,8 @@ export function qifRows(text: string): Rows {
     if (k === 'E' && splits.length) { splits[splits.length - 1].memo = v; continue; }
     if (!(k in cur)) cur[k] = v;
   }
+  /* a file whose last transaction has no closing ^ still keeps it */
+  if (!meta && Object.keys(cur).length) keep();
   return [['Date', 'Payee', 'Amount', 'Category', 'Memo', 'Number', 'Split into'], ...out];
 }
 
@@ -280,7 +284,8 @@ export function bibtex(text: string): Ref[] {
     const kind = m[1].toLowerCase(), whole = text.slice(re.lastIndex, i - 1);
     re.lastIndex = i;
     if (kind === 'comment' || kind === 'preamble') continue;
-    const head = kind === 'string' ? null : /^\s*([^,\s]*)\s*,/.exec(whole);
+    /* an entry may be its key alone (@misc{onlykey}) */
+    const head = kind === 'string' ? null : /^\s*([^,\s]*)\s*,/.exec(whole) ?? /^\s*([^,\s]+)\s*$/.exec(whole);
     if (kind !== 'string' && !head) continue;
     const body = head ? whole.slice(head[0].length) : whole, f: Record<string, string> = {};
     // a value is pieces joined with #: {braced}, "quoted", a number or a @string name
@@ -321,9 +326,11 @@ export function ris(text: string): Ref[] {
     else if (line.trim() && lines.length && last !== 'ER') lines[lines.length - 1][1] += ` ${line.trim()}`;
   }
   for (const [k, v] of lines) {
+    /* a new TY before the open entry's ER: that entry ends here, it is not thrown away */
+    if (k === 'TY' && r) out.push({ ...r, pages: r.pages.replace(/^–/, '') });
     if (k === 'TY') { r = { type: v.trim().toLowerCase(), key: '', authors: [], year: '', title: '', venue: '', volume: '', pages: '', doi: '', url: '' }; continue; }
     if (!r) continue;
-    if (k === 'ER') { out.push(r); r = null; continue; }
+    if (k === 'ER') { out.push({ ...r, pages: r.pages.replace(/^–/, '') }); r = null; continue; }
     if (k === 'AU' || k === 'A1') r.authors.push(v.trim());
     else if ((k === 'PY' || k === 'Y1' || k === 'DA') && !r.year) r.year = v.trim().slice(0, 4);
     else if ((k === 'TI' || k === 'T1') && !r.title) r.title = v.trim();
@@ -380,7 +387,7 @@ export function subtitles(text: string): Cue[] {
     const m = /([\d:.,]+)\s*-->\s*([\d:.,]+)/.exec(lines[i]);
     if (!m) continue;
     // 00:01.100 → 00:00:01.100; whole seconds stay short (00:00:01,000 → 00:00:01)
-    const tidy = (s: string) => s.replace(',', '.').replace(/^(\d{1,2}:\d{2}(?:\.\d+)?)$/, '00:$1').replace(/^(\d):/, '0$1:').replace(/\.0+$/, '');
+    const tidy = (s: string) => s.replace(',', '.').replace(/^(\d):(\d{2}(?:\.\d+)?)$/, '0$1:$2').replace(/^(\d{1,2}:\d{2}(?:\.\d+)?)$/, '00:$1').replace(/^(\d):/, '0$1:').replace(/\.0+$/, '');
     out.push({ start: tidy(m[1]), end: tidy(m[2]), text: decodeEntities(lines.slice(i + 1).join('\n').replace(SUB_TAGS, '')).trim() });
   }
   return out;
