@@ -30,10 +30,17 @@ const codeDoc = (c: CodeFile): Doc => ({ path: `pack:code:${c.path}`, name: c.pa
 /** Words that only say the question is about PDFBrick or its code. */
 const META = new Set(terms('pdfbrick app application program software code codebase source file files module modules new function functions class implemented implement implementation handle handles handled written works work working located defined inside under hood explain describe developer built build made does do detail detailed about part parts responsible use used feature features support supports'));
 const CODE = /\b(codebase|source code|source files?|in (the |your |its )?code|the code|which (source )?(file|module|function|class)\b(?=.*\b(handles?|implements?|reads?|writes?|draws?|responsible)\b)|implemented|implementation|architecture|tech stack|src\/|src-tauri|typescript|tauri|webview2|pdfium|pdf-lib|run\(ctx\))\b/i;
-const NAMED = /(?<![\w/.-])((?:src|src-tauri|scripts|tests)\/[\w./-]+|[\w-]+\.(?:ts|rs)|[a-z]+[A-Z]\w*|[a-z]+(?:_[a-z0-9]+)+)(?![\w/])/g;
+/* paths (src/agent/calc.ts, agent/calc.ts), file.ts, camelCase, snake_case, SCREAMING_SNAKE, a Capitalised name called a
+   class ("the Calc class") and a name with brackets ("stem()"); a bare word is as likely a term of one of your files
+   ("where is overtime defined", "the main function of the contract") */
+const NAMED = /(?<![\w/.-])((?:src|src-tauri|scripts|tests)\/[\w./-]+|(?:[\w-]+\/)*[\w-]+\.(?:ts|rs)|[a-z]+[A-Z]\w*|[a-z]+(?:_[a-z0-9]+)+|[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+|(?:class|interface|enum) [A-Z]\w*|[A-Z]\w* (?:class|interface|enum)|[A-Za-z_]\w*\(\))(?![\w/])/g;
+/** The name in a NAMED match: "the Calc class" names Calc, "stem()" names stem. */
+const nameOf = (raw: string) => raw.replace(/^(?:class|interface|enum) | (?:class|interface|enum)$|\(\)$/g, '');
+/** "what is the version?" alone: PDFBrick's own version. */
+const VERSION = /\b(what|which) version\b|\bversion (number|is this|am i)\b|^\W*what(?:'s| is) (?:the |your |its )?(?:current )?version(?: (?:of|for) (?:pdf\s?brick|this app|the app|this|it))?\W*$/i;
 /** A question about PDFBrick itself: it says so, speaks of the code, or names a file or function of it. A question
  *  about a file of yours ("my PDFBrick invoice") is not one. */
-export const aboutApp = (q: string) => !/\b(my|our) (\w+ )?pdf\s?brick\b/i.test(q) && (/\bpdf\s?brick\b/i.test(q) || CODE.test(q) || (q.match(NAMED) ?? []).length > 0);
+export const aboutApp = (q: string) => !/\b(my|our) (\w+ )?pdf\s?brick\b/i.test(q) && (/\bpdf\s?brick\b/i.test(q) || CODE.test(q) || VERSION.test(q) || (q.match(NAMED) ?? []).length > 0);
 
 export interface Said { text: string; cites: Passage[]; /** a list or a fact of the app's own: not for a model to word again */ plain?: boolean }
 const cite = (path: string, name: string, where: string, text: string): Passage => ({ path, name, where, text, score: 1, covered: 1 });
@@ -44,7 +51,7 @@ const list = (xs: string[]) => xs.map(x => `• ${x}`).join('\n');
 /** A file, a function or a folder of the code, named in the question. */
 function named(q: string, k: Knows): Said | null {
   for (const raw of q.match(NAMED) ?? []) {
-    const w = raw.replace(/[./]+$/, '');
+    const w = nameOf(raw).replace(/[./]+$/, '');
     const files = k.code.filter(c => c.path === w || c.path.endsWith(`/${w}`));
     if (files.length) {
       const asksUse = /\b(uses|use|using|imports?|depends?|calls?|needs?)\b/i.test(q);
@@ -66,16 +73,17 @@ function named(q: string, k: Knows): Said | null {
 /** Counts and lists, read from the app's own. */
 async function counted(q: string, k: Knows): Promise<Said | null> {
   const own = (text: string, where: string): Said => ({ text, cites: [cite('pack:app', 'PDFBrick', where, text)], plain: true });
-  if (/\b(what|which) version\b|\bversion (number|is this|am i)\b/i.test(q)) return own(`This is PDFBrick ${__APP_VERSION__} (build ${__APP_BUILD__}).`, 'Version');
+  if (VERSION.test(q)) return own(`This is PDFBrick ${__APP_VERSION__} (build ${__APP_BUILD__}).`, 'Version');
   if (/\bhow (big|large) is the (code|codebase)|how many (source )?(files|modules|functions)\b.*\b(code|codebase|source|pdfbrick)\b/i.test(q) && !/\bsheets\b/i.test(q)) return own(`PDFBrick's code has ${k.code.length} source files: ${k.code.filter(c => !c.path.endsWith('.rs')).length} in TypeScript (src) and ${k.code.filter(c => c.path.endsWith('.rs')).length} in Rust (src-tauri). They export ${k.code.reduce((n, c) => n + c.has.length, 0).toLocaleString('en-US')} functions, classes and types.`, 'Source');
-  const fn = /\b([A-Z][A-Z0-9.]{2,})\b/g, sheets = /\b(sheets|formulas?|functions?|spreadsheet|excel)\b/i.test(q);
+  const fn = /\b([A-Z][A-Z0-9.]{1,})\b/g, sheets = /\b(sheets|formulas?|functions?|spreadsheet|excel)\b/i.test(q);
   if (sheets) {
     const { FN_ARGS } = await import('../office/fn-catalog'), names = Object.keys(FN_ARGS);
-    const asked = [...q.matchAll(fn)].map(m => m[1]).filter(w => !/^(PDF|CSV|XLSX|PDFBRICK)$/.test(w));
+    /* (a two-letter name, IF, OR, PI, counts only when Sheets has it: "IT" or "OK" is a word) */
+    const asked = [...q.matchAll(fn)].map(m => m[1]).filter(w => !/^(PDF|CSV|XLSX|PDFBRICK)$/.test(w) && (w.length > 2 || FN_ARGS[w] !== undefined));
     if (asked.length) return own(asked.map(w => (FN_ARGS[w] !== undefined ? `Yes, Sheets has ${w}: =${w}(${FN_ARGS[w]})` : `${w} is not among the ${names.length} functions Sheets lists.`)).join('\n'), 'Sheets functions');
     if (/\b(how many|which|what|list|all)\b.*\b(functions?|formulas?)\b/i.test(q) && !terms(q).some(w => !META.has(w) && !/^(sheet|formula|excel|spreadsheet|have|know|list|there)$/.test(w))) return own(`Sheets lists ${names.length} functions while you type a formula. Some of them: ${['SUM', 'IF', 'SUMIFS', 'XLOOKUP', 'VLOOKUP', 'INDEX', 'MATCH', 'FILTER', 'SORT', 'UNIQUE', 'LET', 'LAMBDA', 'TEXT', 'EDATE', 'PMT'].filter(n => FN_ARGS[n] !== undefined).join(', ')}. Ask for one by its name in capitals to see its arguments.`, 'Sheets functions');
   }
-  if (/\b(how many|which|what|list|all)\b.*\btools\b/i.test(q) && !terms(q).some(w => !META.has(w) && !/^(tool|have|there|available|list|includ|offer|come|group|kind|total)$/.test(w))) {
+  if (/\b(how many|which|what|list|all)\b.*\btools\b/i.test(q) && !terms(q).some(w => !META.has(w) && !/^(tool|have|there|available|availabl|list|includ|offer|come|group|kind|total)$/.test(w))) {
     const [{ TOOLS, visible }, { GROUPS }] = await Promise.all([import('../tools/registry'), import('../tools/types')]), ts = TOOLS.filter(visible);
     return own(`PDFBrick has ${ts.length} tools:\n${list(GROUPS.map(g => [g, ts.filter(t => t.group === g.id)] as const).filter(([, l]) => l.length).map(([g, l]) => `${g.label} (${l.length}): ${l.map(t => t.label).join(', ')}`))}`, 'Tools');
   }

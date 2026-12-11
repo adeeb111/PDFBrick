@@ -12,7 +12,7 @@ import { aboutApp, askApp, type Knows } from './app-knows';
 import type { AskBook, BookReply } from './book-ask';
 import { judge, disagree, parts, asksFor, type State, type Check } from './evidence';
 import { factsIn, factsOfText, fieldFit, valuesIn, conflict } from './facts';
-import { compare, sidesOf, type Comparison } from './compare';
+import { compare, onlyCompares, sidesOf, type Comparison } from './compare';
 import { nearestIntent, type Meaning } from './meaning';
 import { whenSaid, fromThen } from './when';
 import { formulaOf, calculate } from './calc';
@@ -62,6 +62,8 @@ export interface Sources {
   kinds?: Partial<Record<Kind, number>>;
   /** A model may write answers and flows (both are checked): the one chosen in Settings ▸ Intelligence. */
   model: boolean;
+  /** The model chosen, and whether text sent to it leaves this PC: said when asked "are you online?". */
+  via?: { name: string; leaves: boolean };
   /** The last few messages of this chat, so a model follows the conversation ("and the one before that?"). */
   before?: string;
   /** Ask's languages folder: writes the English words to translate there, and reads the translations back. */
@@ -447,18 +449,20 @@ async function answerTo(text: string, src: Sources): Promise<Reply> {
   if (!/[\p{L}\p{N}]/u.test(text)) return { kind: 'say', text: HELLO };
   /* a question that asks more than one thing: each part answered on its own */
   const bits = src.whole === false ? [text] : parts(text);
-  if (bits.length > 1 && !sidesOf(text)) {
+  if (bits.length > 1 && !onlyCompares(text)) {
     note(`Asks ${bits.length} things: each is answered on its own.`);
     const out: { q: string; reply: Reply }[] = [];
     for (const [k, q] of bits.entries()) { const why: string[] = []; out.push({ q, reply: await respond(q, { ...src, whole: false, why }) }); note(`Part ${k + 1}, “${q}”: ${why.join(' ')}`); }
     return { kind: 'multi', parts: out };
   }
   /* "how do you work?", "are you online?": said plainly, with what is on now */
-  if (aboutMe(text)) { note('A question about me: answered from what I am, not searched.'); return { kind: 'about', model: src.model, meaning: !!src.meaning }; }
+  if (aboutMe(text)) { note('A question about me: answered from what I am, not searched.'); return { kind: 'about', model: src.model, meaning: !!src.meaning, ...(src.via ? { name: src.via.name, leaves: src.via.leaves } : {}) }; }
   /* the time and date: this computer's clock */
-  if (/^(what('s| is) the |whats the )?(time|date|day)( is it| today| now| is today)?\s*\??$|^what time is it\??$|^what day is (it|today)\??$/i.test(text.trim())) {
-    const now = src.now ?? new Date();
-    return { kind: 'say', text: `It is ${now.toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' })} on ${now.toLocaleDateString('en-CA', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}, by this computer's clock.` };
+  const asked = clockAsked(text);
+  if (asked !== null) {
+    const now = src.now ?? new Date(), day = (d: Date) => d.toLocaleDateString('en-CA', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+    if (asked) { const d = new Date(now); d.setDate(d.getDate() + asked); return { kind: 'say', text: `${asked > 0 ? 'Tomorrow is' : 'Yesterday was'} ${day(d)}, by this computer's clock.` }; }
+    return { kind: 'say', text: `It is ${now.toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' })} on ${day(now)}, by this computer's clock.` };
   }
   /* a question about a workbook (attached, open in Sheets, or named): a formula, worked out by Sheets' own engine */
   if (src.books || src.attached.some(f => isBookName(f.name))) {
@@ -586,21 +590,23 @@ async function answerTo(text: string, src: Sources): Promise<Reply> {
       const units = !pdf ? textUnits(f.name, f.bytes) : ((await src.pdfText?.(f.bytes).catch(() => [])) ?? []).map((x, i) => ({ where: `Page ${i + 1}`, page: i + 1, text: headingsApart(x) })).filter(u => u.text);
       if (units.length) given.push({ path: '', name: f.name, units }); else note(`${f.name} has no text I can read${pdf ? ' (a scan needs OCR first)' : ''}.`);
     }
-    /* a question with files is about those files */
-    if (given.length) docs = given;
+    /* a question with files is about those files: said, so a question that also means your folders can be asked again */
+    if (given.length) { docs = given; note(`Searched only the attached file${given.length === 1 ? '' : 's'}, not your indexed folders. Ask again without attaching to search your folders.`); }
   }
   /* a comparison has a time (or name) on each side: it is worked out before the question narrows the files */
   /* "compare December invoices with November": both sides added up by code, and what changed most */
   const cmp = sidesOf(text) ? compare(text, docs.filter(d => !isPack(d.path)), src.now) : null;
   if (cmp) {
     note(`Compared "${cmp.left.label}" (${cmp.left.files.length} files) with "${cmp.right.label}" (${cmp.right.files.length} files), each file's own total added up by code.`);
-    if (cmp.left.without + cmp.right.without) note(`${cmp.left.without + cmp.right.without} file(s) without a readable total were left out and named.`);
+    const other = (cmp.left.other ?? 0) + (cmp.right.other ?? 0);
+    if (cmp.left.without + cmp.right.without - other) note(`${cmp.left.without + cmp.right.without - other} file(s) without a readable total were left out.`);
+    if ((cmp.left.other ?? 0) + (cmp.right.other ?? 0)) note(`${(cmp.left.other ?? 0) + (cmp.right.other ?? 0)} file(s) with a total in another currency than ${cmp.currency} were left out.`);
     return { kind: 'compare', cmp };
   }
   const always = docs;
   if (span) { const then = narrow(docs); if (then.length) docs = then; }
   /* the open file is searched too, page by page (its pages cite as "page n" of it) */
-  if (src.here && what === 'ask') docs = [...docs, await openDoc(src.here)];
+  if (src.here && what === 'ask') { docs = [...docs, await openDoc(src.here)]; if (src.here.pages > 600) note(`Only the first 600 of the open file's ${src.here.pages} pages are searched for a question.`); }
   /* Linux commands have a search of their own (commands.ts): first when the question says Linux or the terminal, and
      after your files when it only has a word that could be a command ("port", "process") */
   const every = await src.packs?.() ?? [], linux = every.filter(x => x.path.startsWith('pack:linux:'));
@@ -742,7 +748,7 @@ async function answerTo(text: string, src: Sources): Promise<Reply> {
     if (aimed.length) { note(`Left out ${aimed.length === 1 ? 'a line' : 'lines'} in ${[...new Set(aimed)].join(', ')} written to an AI tool, not to a reader.`); ps = Object.assign(clean, { fixed: ps.fixed, absent: ps.absent }); }
   }
   /* text a reader cannot see never reaches a model; the answer says where it was */
-  const flags = src.model ? await hiddenIn(ps, src.read) : new Map<Passage, Cite['hidden']>();
+  const flags = src.model ? await hiddenIn(ps, src.read, src.attached) : new Map<Passage, Cite['hidden']>();
   const safe = ps.filter(p => { const h = flags.get(p); return !h || h === 'white'; });
   let a = await answer(unsaid, Object.assign(safe, { fixed: ps.fixed }), src.model ? src.ask : undefined, src.meaning, aboutCode(text) ? DEV_SYSTEM : undefined, { before: src.before, passages: src.passages, length: src.length });
   if (!a.found && safe.length < ps.length) a = quoteAnswer(unsaid, ps, src.meaning);
@@ -753,7 +759,9 @@ async function answerTo(text: string, src: Sources): Promise<Reply> {
     const how = toolsFor(); if (how) return how;
   }
   /* a name that no file has ("how much did we pay Initech?"): other people's lines are not an answer */
-  const nobody = ps.absent.filter(w => [...unsaid.matchAll(/(?<=\S\s+)\p{Lu}[\p{L}\p{N}'’.-]*/gu)].some(m => terms(m[0])[0] === w)).map(w => [...unsaid.matchAll(/\p{Lu}[\p{L}\p{N}]*/gu)].find(m => terms(m[0])[0] === w)?.[0] ?? w);
+  /* (a capitalised first word counts too, "Acme invoices", unless it is one a question starts with) */
+  const firstName = /^\W*(?!(?:what|how|show|list|find|give|tell|compare|summari[sz]e|total|sum|count|open|get|where|when|which|who|why|whose|is|are|was|were|do|does|did|can|could|would|should|will|please|any|all|my|our|the|a|an|i|we|you|and|or|but|so|then|also|has|have|had|from|in|on|for|to|of|at|by|with|search|look|check|read|explain|describe|calculate|add)\b)(\p{Lu}[\p{L}\p{N}'’.-]*)/iu.exec(unsaid)?.[1];
+  const nobody = ps.absent.filter(w => [...unsaid.matchAll(/(?<=\S\s+)\p{Lu}[\p{L}\p{N}'’.-]*/gu)].some(m => terms(m[0])[0] === w) || (firstName !== undefined && /^\p{Lu}/u.test(firstName) && terms(firstName)[0] === w)).map(w => [...unsaid.matchAll(/\p{Lu}[\p{L}\p{N}]*/gu)].find(m => terms(m[0])[0] === w)?.[0] ?? w);
   if (a.found && nobody.length && !a.cites.some(p => (p.near ?? 0) >= NEAR_SURE)) { note(`No file has the name ${nobody.join(', ')}, so nothing else is offered as the answer.`); return { kind: 'none', text: NOT_FOUND, addFolders: docs.length > 0 }; }
   if (!a.found) { note(ps.length ? 'Not enough: an answer needs most of the question\'s weight in one place, so I say I could not find it rather than guess.' : 'Nothing matched.'); return docs.length ? { kind: 'none', text: NOT_FOUND, addFolders: true } : { kind: 'none', text: NO_INDEX, addFolders: true }; }
   /* relevant is not answered: a question for an amount, a date or a count needs one in the lines found ("penalties are
@@ -817,15 +825,18 @@ function lineOf(passage: string, answerText: string): string {
   return passage.split(/(?<=[.!?])\s+/).map(x => ({ x, n: terms(x).filter(w => want.has(w)).length })).sort((p, q) => q.n - p.n)[0]?.x ?? passage;
 }
 /** Which passages come from text a reader may not see, or hold words aimed at AI tools. */
-async function hiddenIn(ps: Passage[], read?: (path: string) => Promise<Uint8Array>): Promise<Map<Passage, Cite['hidden']>> {
-  const out = new Map<Passage, Cite['hidden']>();
+async function hiddenIn(ps: Passage[], read?: (path: string) => Promise<Uint8Array>, /** files given with the question, which have no path */ attached: { name: string; bytes: Uint8Array }[] = []): Promise<Map<Passage, Cite['hidden']>> {
+  const out = new Map<Passage, Cite['hidden']>(), given = new Map(attached.map(f => [f.name, f.bytes]));
   for (const p of ps) if (aimedAtAI(p.text)) out.set(p, 'aimed');
-  if (!read) return out;
   const byFile = new Map<string, Passage[]>();
-  for (const p of ps) if (!out.has(p) && p.page && /\.pdf$/i.test(p.path) && !isPack(p.path)) byFile.set(p.path, [...(byFile.get(p.path) ?? []), p]);
+  /* (an attached PDF is read from its own bytes, keyed by its name) */
+  for (const p of ps) {
+    const key = p.path ? (read && /\.pdf$/i.test(p.path) && !isPack(p.path) ? p.path : '') : /\.pdf$/i.test(p.name) && given.has(p.name) ? `\u0000${p.name}` : '';
+    if (!out.has(p) && p.page && key) byFile.set(key, [...(byFile.get(key) ?? []), p]);
+  }
   for (const [path, list] of byFile) {
     try {
-      const hid = await hiddenPages(await read(path), list.map(p => p.page!));
+      const hid = await hiddenPages(path.startsWith('\u0000') ? given.get(path.slice(1))! : await read!(path), list.map(p => p.page!));
       for (const p of list) { const h = hid.get(p.page!); if (h) out.set(p, h); }
     } catch { /* a file that cannot be read again is not checked */ }
   }
@@ -859,7 +870,31 @@ const linuxy = (q: string) => /\b(linux|unix|ubuntu|debian|fedora|centos|termina
 const EVERYDAY_WORDS = ['ls', 'cd', 'cp', 'mv', 'rm', 'mkdir', 'chmod', 'chown', 'grep', 'find', 'tar', 'gzip', 'curl', 'wget', 'ssh', 'scp', 'rsync', 'ping', 'traceroute', 'netstat', 'df', 'du', 'ps', 'top', 'kill', 'pkill', 'systemctl', 'journalctl', 'awk', 'sed', 'xargs', 'crontab', 'iptables', 'tcpdump', 'nmap', 'dig', 'nslookup', 'apt', 'yum', 'dnf', 'git', 'vim', 'nano', 'lsof', 'ip', 'ifconfig'];
 
 /** A question about Ask PDFBrick itself: how it works, whether it is online or an AI. */
-export const aboutMe = (q: string) => /\b(how (do|does|did|can|could) (you|it|this|ask pdfbrick) (work|talk|speak|understand|know|answer|think|learn|chat|reply)|are you (online|offline|an? ai|ai|a bot|a robot|chatgpt|gpt|claude|connected|on the internet|using the internet|real|human)|is (this|it) (an? )?(ai|online|chatgpt|connected)|who (made|built|are|is) (you|this)|what are you|do you (use|need|send|go to) (the )?(internet|cloud|web)|where do (your|the) answers come from|how are you (made|built|designed))\b/i.test(q);
+/** The clock asked for, as the whole message: 0 for now, 1 for tomorrow, -1 for yesterday; null when it is not. */
+export function clockAsked(text: string): number | null {
+  const q = text.toLowerCase().replace(/[’']/g, "'").trim().replace(/[?.!]+$/, '').replace(/^(?:(?:hey|hi|so|ok|okay|please)[,\s]+)+/, '').replace(/[,\s]+please$/, '')
+    .replace(/\bwhat'?s\b/g, 'what is').replace(/\s+/g, ' ').trim();
+  const NOW = [/^(?:can you |could you )?(?:tell|show|give) me (?:the )?(?:current )?(?:time|date|day)(?: now| right now| today)?$/, /^(?:what is )?(?:the )?(?:current |today'?s? )?(?:time|date|day)(?: is it| is today| today| now| right now)*$/,
+    /^what (?:time|date|day)(?: of the week)? is (?:it|today)(?: now| right now| today)?$/, /^what is today(?:'?s? date)?$/, /^which day(?: of the week)? is (?:it|today)$/, /^(?:what is )?(?:the )?day of the week(?: is it| today)?$/,
+    /^(?:time|date) is it(?: now| right now)?$/];
+  const TOMORROW = [/^(?:what is |what will be )?(?:the )?(?:date|day)(?: of the week)? tomorrow$/, /^what is tomorrow(?:'?s? date)?$/, /^what (?:day|date) (?:is|will it be|will be) tomorrow$/, /^tomorrow'?s? date$/];
+  const YESTERDAY = [/^(?:what was )?(?:the )?(?:date|day)(?: of the week)? yesterday$/, /^what (?:day|date) was (?:it )?yesterday$/, /^what (?:was|is) yesterday(?:'?s? date)?$/, /^yesterday'?s? date$/];
+  return NOW.some(r => r.test(q)) ? 0 : TOMORROW.some(r => r.test(q)) ? 1 : YESTERDAY.some(r => r.test(q)) ? -1 : null;
+}
+/* Questions about what Ask is, as the whole message ("what is your name?", "are you Gemini?", "who made you?"): anchored,
+   so a question about a file ("is this a person's CV?") is never one. One shape a line; add a line for a new one. */
+const ME = new RegExp(`^\\s*(?:(?:hey|hi|so|and|ok|okay|but|please)[,\\s]+)*(?:${[
+  String.raw`what(?:'s| is) your name|what (?:should|do|can) i call you|do you have a name`,
+  String.raw`are you (?:a |an )?(?:person|human|machine|computer|program|software|chat ?bot|bot|robot|ai|artificial intelligence|(?:large )?language model|llm|(?:virtual |digital )?assistant|alive|sentient|conscious|self[- ]aware|real|gemini|copilot|siri|alexa|google|bard|meta ai|chatgpt|gpt|claude|openai)`,
+  String.raw`is (?:this|it) (?:a |an )?(?:person|human|bot|chat ?bot|robot|ai|language model|gemini|copilot|siri|alexa|chatgpt|gpt|claude)`,
+  String.raw`(?:how|when|where|why) (?:were|was) (?:you|this|it) (?:made|built|created|designed|programmed|written|trained|developed|invented|born)`,
+  String.raw`who (?:made|makes|built|created|designed|programmed|wrote|trained|developed|invented|owns|runs) (?:you|this|it|ask pdfbrick)|who is your (?:creator|maker|developer|owner)|what company (?:made|makes|built|owns) (?:you|this)`,
+  String.raw`(?:what|which) model (?:are you|is this)|what model do you use`,
+  String.raw`where are you (?:from|based|located|running)|where do you (?:live|run|work)`,
+  String.raw`do you remember (?:me|this|what i said|our (?:last )?(?:chat|conversation))|are you (?:there|listening|watching|recording)|can you (?:hear|see) me`,
+  String.raw`do you have (?:feelings|emotions|a body|a mind|a brain)|can you (?:think|feel|learn)|do you (?:think|dream|learn)`,
+].join('|')})\\s*[?.!]*\\s*$`, 'i');
+export const aboutMe = (q: string) => ME.test(q) || /\b(how (do|does|did|can|could) (you|it|this|ask pdfbrick) (work|talk|speak|understand|know|answer|think|learn|chat|reply)|are you (online|offline|an? ai|ai|a bot|a robot|chatgpt|gpt|claude|connected|on the internet|using the internet|real|human)|is (this|it) (an? )?(ai|online|chatgpt|connected)|who (made|built|are|is) (you|this)|what are you|do you (use|need|send|go to) (the )?(internet|cloud|web)|where do (your|the) answers come from|how are you (made|built|designed))\b/i.test(q);
 
 // ---- the thread, kept on this computer (what files were attached is kept by name only)
 export function thread(): Msg[] { try { const l = JSON.parse(localStorage.getItem(KEYS.thread) ?? '[]'); return Array.isArray(l) ? l : []; } catch { return []; } }
