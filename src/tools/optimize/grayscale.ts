@@ -36,13 +36,23 @@ export async function run(ctx: ToolContext) {
       out.addPage([w, h]).drawImage(jpg, { x: 0, y: 0, width: w, height: h });
     }
   });
-  // one picture per page, in the same order: the bookmarks and page labels still fit
-  const { readOutline, writeOutline, readLabels, writeLabels } = await import('../../core/carry');
-  try {
-    const src = await PDFDocument.load(rev.bytes, { updateMetadata: false, ignoreEncryption: true }), labels = readLabels(src);
-    writeOutline(out, readOutline(src));
-    if (labels) writeLabels(out, labels);
-  } catch { /* a file pdf-lib cannot read: the copy has no bookmarks, as before */ }
+  await carryOver(rev.bytes, out);
   await ctx.openAsNew(`${baseName(ctx.docName())}-pictures.pdf`, await out.save());
   ctx.toast(t('Made a picture copy. It opened as a new tab.'));
+}
+
+/** One picture per page, in the same order: the bookmarks and page labels still fit, and the copy keeps the file's
+ *  title, author, subject and keywords. */
+export async function carryOver(bytes: Uint8Array, out: PDFDocument) {
+  const { readOutline, writeOutline, readLabels, writeLabels } = await import('../../core/carry');
+  try {
+    const src = await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true }), labels = readLabels(src);
+    writeOutline(out, readOutline(src));
+    if (labels) writeLabels(out, labels);
+    const ti = src.getTitle(), au = src.getAuthor(), su = src.getSubject(), kw = src.getKeywords();
+    if (ti) out.setTitle(ti);
+    if (au) out.setAuthor(au);
+    if (su) out.setSubject(su);
+    if (kw) out.setKeywords([kw]);
+  } catch { /* a file pdf-lib cannot read: the copy has no bookmarks, as before */ }
 }
