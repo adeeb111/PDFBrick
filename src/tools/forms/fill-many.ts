@@ -9,7 +9,7 @@ import { t, tn } from '../../i18n/i18n';
 export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx);
   const { formFields, fillForm } = await import('../../core/pages-tools');
-  const { flattenForms } = await import('../../core/pages-more'), { carryAlong } = await import('../../core/carry');
+  const { flattenForms } = await import('../../core/pages-more'), { carryAlong } = await import('../../core/carry'), { dropPageScripts } = await import('../../core/page-scripts');
   const M = await import('../../forms/model'), E = await import('../../forms/expr');
   const base = ctx.controller.current(id).bytes;
   const fields = await formFields(base);
@@ -70,6 +70,7 @@ export async function run(ctx: ToolContext) {
     for (const f of files) {
       const src = await PDFDocument.load(f.bytes), idx = src.getPageIndices(), at = doc.getPageCount();
       const copied = await doc.copyPages(src, idx);
+      dropPageScripts(copied);
       copied.forEach(pg => doc.addPage(pg));
       carryAlong(src, doc, idx, copied, at);
     }

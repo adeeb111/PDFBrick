@@ -1,7 +1,7 @@
 // Verified redaction. Marked text is removed from the page content (redact-text.ts, else PDFium), pictures under
 // the marks are blacked out in their pixels, a black box is drawn, and then the result is read
 // back to prove nothing under the marks can still be found or copied.
-import { PDFDocument, PDFName, PDFRawStream, PDFNumber, PDFArray, PDFDict, PDFRef, rgb, type PDFPage } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFRawStream, PDFNumber, PDFArray, PDFDict, PDFRef, rgb, type PDFPage, type PDFObject } from 'pdf-lib';
 import type { Renderer, Engine } from '../engine/pdfium';
 import type { PdfDocumentObject } from '@embedpdf/models';
 import { scanPage, IN_APPEARANCE } from '../core/content';
@@ -272,9 +272,23 @@ export function ownWithin(doc: PDFDocument, page: PDFPage, within: string[], own
 /** Makes page `i` a picture of itself (`jpg`, the page as shown). The page keeps its own object, emptied and filled
  *  again, so what points at it (bookmarks, links, named destinations, a tagged file's structure) opens the picture,
  *  and none of it keeps the page as it was in the file. */
-export async function pageToPicture(doc: PDFDocument, i: number, jpg: Uint8Array) {
+export async function pageToPicture(doc: PDFDocument, i: number, jpg: Uint8Array): Promise<{ flattened: number }> {
   const old = doc.getPage(i), { width, height } = old.getCropBox(), rot = old.getRotation().angle % 180 !== 0;
   const [W, H] = rot ? [height, width] : [width, height];
+  // links stay on the picture page, moved to where they are shown; comments and form fields are only in the picture
+  const toPicture = mul(inv(shownMatrix(old)), [1, 0, 0, -1, 0, H]), links: PDFObject[] = [];
+  let flattened = 0;
+  const annots = old.node.lookup(PDFName.of('Annots'));
+  if (annots instanceof PDFArray) for (let k = 0; k < annots.size(); k++) {
+    const a = annots.lookup(k), rect = a instanceof PDFDict ? a.lookup(PDFName.of('Rect')) : undefined;
+    if (!(a instanceof PDFDict)) continue;
+    if (a.get(PDFName.of('Subtype'))?.toString() !== '/Link' || !(rect instanceof PDFArray)) { flattened++; continue; }
+    const [x1, y1, x2, y2] = rect.asArray().map(n => (n instanceof PDFNumber ? n.asNumber() : 0));
+    const b = mapBox(toPicture, { x: Math.min(x1, x2), y: Math.min(y1, y2), w: Math.abs(x2 - x1), h: Math.abs(y2 - y1) });
+    a.set(PDFName.of('Rect'), doc.context.obj([b.x, b.y, b.x + b.w, b.y + b.h]));
+    a.delete(PDFName.of('QuadPoints'));
+    links.push(annots.get(k));
+  }
   const img = await doc.embedJpg(jpg), p = doc.insertPage(i, [W, H]);
   p.drawImage(img, { x: 0, y: 0, width: W, height: H });
   doc.removePage(i);
@@ -284,6 +298,8 @@ export async function pageToPicture(doc: PDFDocument, i: number, jpg: Uint8Array
   /* (nothing turned or cropped is taken from the page tree above it: the picture is the page as shown) */
   old.node.set(PDFName.of('Rotate'), PDFNumber.of(0));
   old.node.set(PDFName.of('CropBox'), doc.context.obj([0, 0, W, H]));
+  if (links.length) old.node.set(PDFName.of('Annots'), doc.context.obj(links));
+  return { flattened };
 }
 
 function drawBoxes(page: PDFPage, boxes: Box[]) {
@@ -414,11 +430,13 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
       return m;
     });
     const d2 = await PDFDocument.load(out, { updateMetadata: false });
-    for (const [i, jpg] of imgs) await pageToPicture(d2, i, jpg);
+    let flattened = 0;
+    for (const [i, jpg] of imgs) flattened += (await pageToPicture(d2, i, jpg)).flattened;
     /* the replaced pages' text and comments go from the file */
     collectGarbage(d2);
     out = await d2.save();
-    notes.push([t('Pages turned into pictures'), strongest ? t('{pages} (strongest mode)', { pages: [...raster].map(i => i + 1).join(', ') }) : t('{pages} (pictures there could not be edited directly)', { pages: [...raster].map(i => i + 1).join(', ') }), t('Done')]);
+    const pages = strongest ? t('{pages} (strongest mode)', { pages: [...raster].map(i => i + 1).join(', ') }) : t('{pages} (pictures there could not be edited directly)', { pages: [...raster].map(i => i + 1).join(', ') });
+    notes.push([t('Pages turned into pictures'), flattened ? `${pages}. ${t('Comments and form fields on these pages are now part of the picture.')}` : pages, t('Done')]);
   }
   // 5. verification: read the result back like an attacker would
   const after = await r.withDoc(out, async (e, d) => leftUnder(e, d, marks));

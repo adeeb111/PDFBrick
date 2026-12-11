@@ -206,7 +206,9 @@ export async function projectPdf(name: string, brick: Uint8Array, docs: Uint8Arr
         }
       });
     } catch { /* links that cannot be read are left as they are */ }
-    (await out.copyPages(src, src.getPageIndices())).forEach(pp => out.addPage(pp));
+    const copied = await out.copyPages(src, src.getPageIndices());
+    (await import('../core/page-scripts')).dropPageScripts(copied);
+    copied.forEach(pp => out.addPage(pp));
     for (const l of links) {
       const a = out.getPage(l.page).node.Annots()?.lookupMaybe(l.k, PDFDict);
       a?.set(PDFName.of('Dest'), out.context.obj([out.getPage(l.to).ref, ...(l.view.length ? l.view : [PDFName.of('Fit')])]));
