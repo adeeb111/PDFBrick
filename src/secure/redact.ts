@@ -4,7 +4,7 @@
 import { PDFDocument, PDFName, PDFRawStream, PDFNumber, PDFArray, PDFDict, PDFRef, rgb, type PDFPage } from 'pdf-lib';
 import type { Renderer, Engine } from '../engine/pdfium';
 import type { PdfDocumentObject } from '@embedpdf/models';
-import { scanPage } from '../core/content';
+import { scanPage, IN_APPEARANCE } from '../core/content';
 import { displayMatrix } from '../draw/pdf';
 import { collectGarbage } from '../core/gc';
 import { decodeWhole } from '../inspect/stream';
@@ -361,12 +361,16 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
     else {
       // scanPage measures pictures from the media box; the marks are on the crop box
       const fromScan = mul(displayMatrix(page) as M, toShown);
-      for (const placed of scanPage(doc, page).images) {
+      const scan = scanPage(doc, page);
+      /* (drawings nested too deep to be looked inside may hold pictures under the marks) */
+      if (scan.cut) raster.add(i);
+      for (const placed of scan.images) {
         const im = mapBox(fromScan, placed);
         const hit = boxes.filter(b => overlap(b, im) > 0);
         if (!hit.length) continue;
-        // an inline picture has no object of its own to black out: the page is made a picture instead
-        if (!placed.ref) { raster.add(i); continue; }
+        // an inline picture has no object of its own to black out, nor has one a comment's look draws: the page is
+        // made a picture instead
+        if (!placed.ref || placed.within[0] === IN_APPEARANCE) { raster.add(i); continue; }
         // the picture as the page names it now: an earlier mark may have given the page its own copy
         const xo = ownWithin(doc, page, placed.within, owned, copies), ref = xo?.get(PDFName.of(placed.name));
         const black = xo && ref instanceof PDFRef ? await blackOutImage(doc, ref, mul(placed.m, fromScan), hit).catch(() => null) : null;

@@ -14,7 +14,14 @@ const apply = (m: M, x: number, y: number) => ({ x: x * m[0] + y * m[2] + m[4], 
 export interface PlacedImage { name: string; ref: PDFRef | null; x: number; y: number; w: number; h: number; filter: string; pxW: number; pxH: number;
   /** how it is placed: from the picture's unit square (its bottom left corner at 0,0) to the displayed page, so a turned or mirrored picture is known as one */ m: M;
   /** the reused drawings (form XObjects) it is inside, outermost first, by the name each is drawn with */ within: string[] }
-export interface PageScan { images: PlacedImage[]; textOps: number; invisibleText: number; whiteText: number; offPage: number; ops: number; forms: number; strokes: number; thinStrokes: number }
+export interface PageScan { images: PlacedImage[]; textOps: number; invisibleText: number; whiteText: number; offPage: number; ops: number; forms: number; strokes: number; thinStrokes: number;
+  /** reused drawings not looked inside (nested past FORM_DEPTH): what they draw is not counted */ cut: number }
+
+/** How deep reused drawings inside one another are followed. */
+const FORM_DEPTH = 24;
+/** Listed as the drawing a picture is inside when it is drawn by a comment's or field's look (its appearance), not by
+ *  the page: no name in the page's own list. */
+export const IN_APPEARANCE = '\u0000AP';
 
 export type Tok = ({ t: 'num'; v: number } | { t: 'name'; v: string } | { t: 'op'; v: string } | { t: 'other' }) & { at?: number; end?: number };
 
@@ -64,9 +71,10 @@ const INLINE_FILTERS: Record<string, string> = { AHx: 'ASCIIHexDecode', A85: 'AS
 /** Reads one page. Image boxes come back in displayed page space (top-left origin, y down, points). Inline pictures
  *  are listed too, with no ref. */
 export function scanPage(doc: PDFDocument, page: PDFPage): PageScan {
-  const out: PageScan = { images: [], textOps: 0, invisibleText: 0, whiteText: 0, offPage: 0, ops: 0, forms: 0, strokes: 0, thinStrokes: 0 };
+  const out: PageScan = { images: [], textOps: 0, invisibleText: 0, whiteText: 0, offPage: 0, ops: 0, forms: 0, strokes: 0, thinStrokes: 0, cut: 0 };
   const toDisplay = inv(displayMatrix(page));
-  const { width: W, height: H } = page.getSize(), rot = page.getRotation().angle % 180 !== 0;
+  /* (displayed space is the crop box, as readers show it: a picture past the crop box is off the page) */
+  const { width: W, height: H } = page.getCropBox(), rot = page.getRotation().angle % 180 !== 0;
   const DW = rot ? H : W, DH = rot ? W : H;
   const resources = page.node.Resources();
   /** A picture drawn into the unit square under the matrix: its box on the displayed page, or off the page. */
@@ -78,7 +86,7 @@ export function scanPage(doc: PDFDocument, page: PDFPage): PageScan {
   };
   /* (a size may be kept as an object of its own, or be missing in a damaged file) */
   const size = (d: PDFDict, k: string) => { const v = d.lookup(PDFName.of(k)); return v instanceof PDFNumber ? v.asNumber() : 0; };
-  const run = (src: string, res: PDFDict | undefined, ctm0: M, within: string[]) => {
+  const run = (src: string, res: PDFDict | undefined, ctm0: M, within: string[], chain: unknown[] = []) => {
     let ctm = ctm0;
     const stack: { ctm: M; tr: number; white: boolean; lw: number }[] = [];
     let tr = 0, white = false, lw = 1;
@@ -123,16 +131,42 @@ export function scanPage(doc: PDFDocument, page: PDFPage): PageScan {
         if (sub === '/Image') {
           const f = dict!.get(PDFName.of('Filter'));
           placed({ name: lastName, ref: ref instanceof PDFRef ? ref : null, filter: (f instanceof PDFArray ? f.get(f.size() - 1) : f)?.toString().slice(1) ?? '', pxW: size(dict!, 'Width'), pxH: size(dict!, 'Height'), within }, ctm);
-        } else if (sub === '/Form' && within.length < 4 && stream) {
+        } else if (sub === '/Form' && stream && chain.includes(stream)) {
+          /* (a drawing that draws itself: followed once) */
+        } else if (sub === '/Form' && stream && within.length >= FORM_DEPTH) out.cut++;
+        else if (sub === '/Form' && stream) {
           out.forms++;
           const mx = dict!.lookup(PDFName.of('Matrix')), ns = mx instanceof PDFArray ? mx.asArray().map((_, k) => { const v = mx.lookup(k); return v instanceof PDFNumber ? v.asNumber() : NaN; }) : [];
           const mtx = ns.length === 6 && ns.every(Number.isFinite) ? ns as M : undefined;
-          run(streamText(doc, stream), lookupDict(doc, dict!.get(PDFName.of('Resources'))) ?? res, mtx ? mul(mtx, ctm) : ctm, [...within, lastName]);
+          run(streamText(doc, stream), lookupDict(doc, dict!.get(PDFName.of('Resources'))) ?? res, mtx ? mul(mtx, ctm) : ctm, [...within, lastName], [...chain, stream]);
         }
       }
     }
   };
   run(streamText(doc, page.node.get(PDFName.of('Contents'))), resources, [1, 0, 0, 1, 0, 0], []);
+  // what comments, stamps and field boxes draw (their normal look), placed in their boxes as a reader places them
+  const nums = (o: unknown) => (o instanceof PDFArray ? o.asArray().map((_, k) => { const v = o.lookup(k); return v instanceof PDFNumber ? v.asNumber() : NaN; }) : []);
+  const annots = page.node.lookup(PDFName.of('Annots'));
+  if (annots instanceof PDFArray) for (let k = 0; k < annots.size(); k++) {
+    const a = annots.lookup(k);
+    if (!(a instanceof PDFDict)) continue;
+    /* (hidden, or never shown on screen) */
+    const f = a.lookup(PDFName.of('F'));
+    if (f instanceof PDFNumber && (f.asNumber() & 34)) continue;
+    const ap = a.lookup(PDFName.of('AP'));
+    let look: unknown = ap instanceof PDFDict ? ap.lookup(PDFName.of('N')) : undefined;
+    if (look instanceof PDFDict) { const st = a.get(PDFName.of('AS')); look = st instanceof PDFName ? look.lookup(st) : undefined; }
+    if (!(look instanceof PDFStream)) continue;
+    const r = nums(a.lookup(PDFName.of('Rect'))), bb = nums(look.dict.lookup(PDFName.of('BBox'))), mx = nums(look.dict.lookup(PDFName.of('Matrix')));
+    if (r.length !== 4 || bb.length !== 4 || ![...r, ...bb].every(Number.isFinite)) continue;
+    const m: M = mx.length === 6 && mx.every(Number.isFinite) ? mx as M : [1, 0, 0, 1, 0, 0];
+    const c = [apply(m, bb[0], bb[1]), apply(m, bb[2], bb[1]), apply(m, bb[0], bb[3]), apply(m, bb[2], bb[3])];
+    const bx = Math.min(...c.map(p => p.x)), by = Math.min(...c.map(p => p.y)), bw = Math.max(...c.map(p => p.x)) - bx, bh = Math.max(...c.map(p => p.y)) - by;
+    const rx = Math.min(r[0], r[2]), ry = Math.min(r[1], r[3]), rw = Math.abs(r[2] - r[0]), rh = Math.abs(r[3] - r[1]);
+    if (!(bw > 0 && bh > 0)) continue;
+    const fit: M = [rw / bw, 0, 0, rh / bh, rx - bx * rw / bw, ry - by * rh / bh];
+    run(streamText(doc, look), lookupDict(doc, look.dict.get(PDFName.of('Resources'))), mul(m, fit), [IN_APPEARANCE], [look]);
+  }
   return out;
 }
 
