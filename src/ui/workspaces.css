@@ -59,7 +59,7 @@
 .present .stage { direction: ltr; }
 .stage [data-media] { z-index: 2; object-fit: contain; cursor: pointer; } .stage video[data-media] { background: #000; } .stage [data-media].waiting { opacity: 0; } .stage audio[data-media] { display: block; opacity: 0; }
 .ink text { user-select: none; font-family: "Inter Variable", Inter, Helvetica, Arial, sans-serif; }
-.ink .sel { stroke: var(--accent) !important; stroke-width: 2.5; }
+.ink .sel { stroke: var(--accent) !important; stroke-width: 2.5; stroke-opacity: 1; }
 .ink path.sel { stroke-dasharray: none; }
 .ink .handle { fill: #FFF; stroke: var(--accent); stroke-width: 1; cursor: nwse-resize; }
 .ink .marquee { fill: color-mix(in srgb, var(--accent) 10%, transparent); stroke: var(--accent); stroke-width: .75; stroke-dasharray: 4 3; }
