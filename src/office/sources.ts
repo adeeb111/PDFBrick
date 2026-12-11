@@ -37,6 +37,8 @@ export function readSources(parts: Record<string, Uint8Array>, text: (b: Uint8Ar
   for (const [name, bytes] of Object.entries(parts)) {
     if (!/^customXml\/item(?!Props)[^/]*\.xml$/i.test(name)) continue;
     const src = text(bytes); if (!src.includes(B)) continue;
+    /* a part that declares its own entities can grow without bound inside the parser: never read */
+    if (/<!ENTITY/i.test(src)) continue;
     const doc = new DOMParser().parseFromString(src, 'application/xml');
     if (doc.getElementsByTagName('parsererror').length) continue;
     const byName = (from: Element | Document, n: string) => [...from.getElementsByTagName('*')].filter(e => e.localName === n);
