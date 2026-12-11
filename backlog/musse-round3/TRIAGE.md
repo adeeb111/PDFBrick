@@ -1392,3 +1392,18 @@ Adeeb approved the recommendations for the 87 items above. What became of each:
 | H8-9 | Waits on Adeeb | Needs the 1.1.0 What's new notes (release work); then pin the onboard test to package.json's version. No change made |  |
 
 Ask is muted until MindBot joins it (src/ai/switch.ts, muteAsk). The Ask items above are in the code but not reachable in the app while it is muted.
+
+## Remaining issues fixed, 11 December 2026 (late)
+
+Adeeb listed eight remaining issues. What became of each:
+
+| Issue | State | What changed |
+|---|---|---|
+| Legacy PowerPoint (.ppt/.pps) linked pictures through LibreOffice (T27-2) | Coded, needs a Windows test | The PowerPoint Document stream is read; a picture, fill, outline, picture-store name, video or sound linked from a UNC path or any scheme: address, or any linked OLE object, is refused on both the Office and LibreOffice paths. Encrypted .ppt is refused as cannot-check. Hyperlinks pass (nothing fetches them). Test on a LibreOffice-only PC: a PowerPoint-made .ppt with a linked http and \\server picture is refused; ordinary .ppt/.pps still convert. |
+| tldr pack pin (H8-2) | Done | scripts/fetch-packs.mjs fetches tldr release v2.3 only and stops unless its SHA-256 matches, before unzipping. |
+| Compressed signature dictionaries (T39-4b) | Done | src/inspect/looks-signed.ts: after the raw /ByteRange scan, object streams are unpacked (64 MB total cap) and searched; Size and the doc-tests fallback use it. |
+| Legacy Word remote template (T27-3) | Coded, needs a Windows test | Stream names now match without case (Word does), and template paths behind quotes or written as \??\UNC\ count as remote. Test with Word: a .doc with a \\server template is refused; normal .doc files convert. |
+| PDF/A rules (T31-4, T31-7, T32-1, T32-4, T32-5, T32-9, T33-1, T33-2) | Done | Picture bit depths, halftone types (1 or 5) and names, TR2, FFilter, same-name spot colours, font dictionary shapes, CMaps and UseCMap are now checked. Checks that need the font program itself stay with veraPDF. |
+| Flattened fields left in the form (T17-2b) | Done | src/core/form-prune.ts: Redact's picture pages, print flattening and dark copy take the fields of removed widgets out of /Fields, parents' /Kids and /CO, and drop an empty form. |
+| External model cancellation (H1-11b) | Coded, needs a Windows test | Each request has a number; new ai_cancel command stops the read and closes the connection; Local and Custom models are now streamed so a stop reaches the model. The 180 s wait, closing Ask and a newer request in the same feature cancel it. Test with Ollama: closing Ask stops the model at once; Local and Custom answers still come through. |
+| Draw shape opacity (T106-3) | Done | Boxes and pen strokes have an opacity, kept in files, read from SVG, draw.io and Excalidraw, drawn on screen, in PDF (ExtGState), SVG and PowerPoint, with an Opacity field in the panel. Connectors and text have none yet. |
