@@ -63,10 +63,12 @@ describe('the tool-count gate reads the blog posts and the theory doc too (H6-8)
 
 describe('the PR job runs the Windows build\'s checks, the benchmarks included (H8-1)', () => {
   it('every npm check that windows.yml runs before building is in discovery.yml\'s application-tests', () => {
-    const pr = readFileSync('.github/workflows/discovery.yml', 'utf8').split(/\n  application-tests:\n/)[1] ?? '';
+    /* a Windows checkout has CRLF line ends */
+    const read = (f: string) => readFileSync(f, 'utf8').replace(/\r\n/g, '\n');
+    const pr = read('.github/workflows/discovery.yml').split(/\n  application-tests:\n/)[1] ?? '';
     const runs = (y: string) => [...y.matchAll(/^\s+- run: (npm (?:run [\w:]+|test))\s*$/gm)].map(m => m[1]);
     expect(runs(pr)).toContain('npm run bench');
-    const win = runs(readFileSync('.github/workflows/windows.yml', 'utf8'));
+    const win = runs(read('.github/workflows/windows.yml'));
     for (const r of ['npm run typecheck', 'npm run check:comments', 'npm test', 'npm run bench']) {
       expect(win, r).toContain(r);
       expect(runs(pr), r).toContain(r);
