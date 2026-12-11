@@ -3,7 +3,7 @@
 // labels, misspellings and their corrections too, with any question it has; nothing runs until Run is pressed.
 import { esc } from '../app/dom';
 import { t, tn } from '../i18n/i18n';
-import { hint, propose, localModel } from './agent';
+import { hint, propose, chosenModel } from './agent';
 import type { WorkStep } from '../workflow/steps';
 import type { Kind } from '../bricks/types';
 
@@ -57,9 +57,11 @@ export function askBar(host: AskHost): HTMLElement {
     const go = el.querySelector<HTMLButtonElement>('[data-askgo]')!;
     go.disabled = true;
     try {
-      const model = await localModel().catch(() => false);
-      const p = await propose(text, { kinds: files.length ? kinds : undefined, last: host.last() }, { model });
-      const from = p.from === 'memory' ? t('Like a flow you ran before') : p.from === 'model' ? t('Written by the model on this PC, checked brick by brick') : t('Read by PDFBrick on this computer');
+      /* (the same models as the chat's Ask: the one chosen in Settings, on this PC or connected, which shows what it
+         sends in its Send window first: H1-27) */
+      const chosen = await chosenModel().catch(() => null);
+      const p = await propose(text, { kinds: files.length ? kinds : undefined, last: host.last() }, { model: !!chosen });
+      const from = p.from === 'memory' ? t('Like a flow you ran before') : p.from === 'model' ? (chosen?.leaves ? t('Written by {name}, checked brick by brick', { name: chosen.name }) : t('Written by the model on this PC, checked brick by brick')) : t('Read by PDFBrick on this computer');
       out.innerHTML = `<p class="askfrom">${esc(from)}</p>
         ${p.heard.length ? `<div class="askheard">${p.heard.map(h => `<span><i>${esc(h.said)}</i> → ${esc(t(h.brick))}</span>`).join('')}</div>` : ''}
         ${p.fixed.length ? `<p class="askfixed">${esc(t('Read as: {words}', { words: p.fixed.map(f => `${f.said} → ${f.word}`).join(', ') }))}</p>` : ''}
