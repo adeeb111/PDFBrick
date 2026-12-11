@@ -164,6 +164,20 @@ function mediaAction(a: unknown, ctx: PDFContext, seen = new Set<unknown>()): bo
   return MEDIA_ACTIONS.has(a.get(PDFName.of('S'))?.toString() ?? '') || mediaAction(a.get(PDFName.of('Next')), ctx, seen);
 }
 
+/** Every dictionary in the file: each object's own, and those written inline inside it (an annotation, a bookmark,
+ *  a form field or an action may be written straight into the array or dictionary that holds it, with no object of
+ *  its own). Listed first, so the caller may change them as it goes. */
+export function everyDict(ctx: PDFContext): PDFDict[] {
+  const out: PDFDict[] = [], seen = new Set<unknown>();
+  const walk = (o: unknown, depth: number) => {
+    if (depth > 60 || seen.has(o)) return;
+    if (o instanceof PDFDict) { seen.add(o); out.push(o); for (const [, v] of o.entries()) walk(v, depth + 1); }
+    else if (o instanceof PDFArray) { seen.add(o); for (const v of o.asArray()) walk(v, depth + 1); }
+  };
+  for (const [, obj] of ctx.enumerateIndirectObjects()) walk(obj instanceof PDFStream ? obj.dict : obj, 0);
+  return out;
+}
+
 const textOf = (o: unknown) => (o instanceof PDFString || o instanceof PDFHexString ? o.decodeText() : '');
 
 /** True when an action, or any action after it in its /Next chain, runs code, opens other files, plays media or
@@ -285,8 +299,8 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
     drop(cat, 'OpenAction', t('Action that runs on opening')); drop(cat, 'AA', t('Document event actions'));
     const names = cat.lookup(PDFName.of('Names'));
     if (names instanceof PDFDict && names.get(PDFName.of('JavaScript'))) { names.delete(PDFName.of('JavaScript')); n++; }
-    for (const [, obj] of ctx.enumerateIndirectObjects()) {
-      if (!(obj instanceof PDFDict)) continue;
+    // (inline dictionaries too: a comment, bookmark or field written straight into its list carries actions as well)
+    for (const obj of everyDict(ctx)) {
       // actions that run code, open other files (embedded or on disk), play media or send data, anywhere in the
       // chain of actions that follow one another (/Next)
       const a = obj.get(PDFName.of('A'));
@@ -310,15 +324,11 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
     drop(cat, 'AF', t('Associated files'));
     // files can also be associated with a page, a comment, a picture or a part of the document's structure
     let af = 0;
-    for (const [, obj] of ctx.enumerateIndirectObjects()) {
-      const d = obj instanceof PDFDict ? obj : obj instanceof PDFRawStream ? obj.dict : undefined;
-      if (d?.get(PDFName.of('AF'))) { d.delete(PDFName.of('AF')); af++; }
-    }
+    for (const d of everyDict(ctx)) if (d !== cat && d.get(PDFName.of('AF'))) { d.delete(PDFName.of('AF')); af++; }
     if (af) removed.push(tn(af, '{n} file associated with pages or parts of them', '{n} files associated with pages or parts of them'));
     // sounds, movies and other media are files carried in the PDF too: the actions that play them go, so nothing
     // keeps the media in the file once their comments are removed below
-    for (const [, obj] of ctx.enumerateIndirectObjects()) {
-      if (!(obj instanceof PDFDict)) continue;
+    for (const obj of everyDict(ctx)) {
       for (const k of ['A', 'OpenAction']) if (obj.get(PDFName.of(k)) && mediaAction(obj.get(PDFName.of(k)), ctx)) obj.delete(PDFName.of(k));
       const aa = obj.lookup(PDFName.of('AA'));
       if (aa instanceof PDFDict) for (const [k, v] of aa.entries()) if (mediaAction(v, ctx)) aa.delete(k);
