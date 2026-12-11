@@ -2,7 +2,7 @@
 import { backCrumb } from '../app/nav';
 import { controller } from '../app/state';
 import { esc, toast, download } from '../app/dom';
-import { askForm, ask } from '../app/form';
+import { askForm, ask, type Field } from '../app/form';
 import { STEPS, sessionPasswords, plainWhy, type Workflow, type WorkStep } from './steps';
 import { loadFlows, save } from './store';
 import type { Again, Checked, Input, Screen } from './studio-run';
@@ -37,16 +37,17 @@ export function openStudio() {
 
   const get = () => flows.find(f => f.id === cur);
   const panel = (html: string) => { panelHtml = html; const h = el.querySelector('.bpanelhost'); if (h) h.innerHTML = html; };
-  const log = (s: string) => { logText = `${logText}${s}\n`.slice(-200_000); const l = el.querySelector('.log'); if (l) { l.textContent = logText; l.scrollTop = l.scrollHeight; } };
+  const log = (s: string) => { logText = `${logText}${s}\n`.slice(-200_000); const l = el.querySelector('.log'); if (l) fillLog(l, logText); };
 
   const head = () => `<header>${backCrumb(t('Workflow Studio'))}<span class="hint">${esc(t('Stack bricks once, run them on any files. Each brick does its part on the files it understands and passes the rest on. Everything runs on this computer.'))}</span><div class="spacer"></div><button class="secondary press" data-runlog>${esc(t('Run log'))}</button><button class="secondary press" data-close>${esc(t('Close'))}</button></header>`;
   /** Redraws, with the keyboard where it was (or on `focus`). */
   const draw = (focus?: string) => {
     const at = document.activeElement as HTMLElement | null, key = at && el.contains(at) ? [...at.attributes].find(a => a.name.startsWith('data-')) : undefined;
     const want = focus ?? (key ? `[${key.name}="${CSS.escape(key.value)}"]` : '');
+    const was = el.querySelector('.log'), follow = !was || was.scrollHeight - was.scrollTop - was.clientHeight < 24, top = was?.scrollTop ?? 0;
     el.innerHTML = head() + (L ? body(L) : `<p class="hint wfwait" role="status">${esc(broken || t('Loading…'))}</p>`);
     if (askEl) { el.querySelector('main')?.prepend(askEl); if (!job) askEl.querySelectorAll<HTMLButtonElement | HTMLInputElement>('button, input').forEach(x => { x.disabled = false; }); }
-    const l = el.querySelector('.log'); if (l) { l.textContent = logText; l.scrollTop = l.scrollHeight; }
+    const l = el.querySelector('.log'); if (l) fillLog(l, logText, follow, top);
     if (job) lock();
     if (want) (el.querySelector<HTMLElement>(want) ?? el.querySelector<HTMLElement>('[data-add]') ?? el).focus();
   };
@@ -137,7 +138,7 @@ export function openStudio() {
   const finished = () => { void (job?.done ?? Promise.resolve()).then(close); };
   /* Escape closes the studio, as it does Story; a dialog opened from it (step settings, Run log) closes first */
   const onKey = (e: KeyboardEvent) => {
-    if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('.dialog-wrap')) return;
+    if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('.dialog-wrap') || escapeClears(e, askEl)) return;
     e.stopPropagation(); e.preventDefault();
     void close();
   };
@@ -284,6 +285,32 @@ export function openStudio() {
 type Parts = { U: typeof import('./bricks-ui'); B: typeof import('../bricks/studio-flow'); brick: typeof import('../bricks/registry')['brick'] };
 
 /** A brick's settings. True when they changed. */
+/** The Add password brick's box is always empty (the password is never shown): these say when one is already typed
+ *  for this workflow, and let it be forgotten. */
+export const pwFields = (flowId: string): Field[] => sessionPasswords.get(flowId)
+  ? [{ k: 'note', text: 'A password is typed for this workflow until PDFBrick closes: leave the box empty to keep it.' }, { k: 'check', id: '_forget', label: 'Forget that password', value: false }]
+  : [];
+/** A new password replaces the one typed before; Forget, with the box empty, drops it. */
+export function takePw(flowId: string, v: Record<string, unknown>) {
+  if (typeof v.pw === 'string' && v.pw) sessionPasswords.set(flowId, v.pw);
+  else if (v._forget) sessionPasswords.delete(flowId);
+}
+
+/** The run log follows new lines only while it is scrolled to its end: someone reading higher up keeps their place. */
+export function fillLog(l: Element, text: string, follow = l.scrollHeight - l.scrollTop - l.clientHeight < 24, top = l.scrollTop) {
+  l.textContent = text;
+  l.scrollTop = follow ? l.scrollHeight : top;
+}
+
+/** Escape in the Ask bar's box with text in it empties the box; only Escape in an empty one closes the studio. */
+export function escapeClears(e: KeyboardEvent, bar: Element | null): boolean {
+  const a = e.target;
+  if (e.key !== 'Escape' || !bar || !(a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement) || !bar.contains(a) || a.type === 'checkbox' || !a.value) return false;
+  a.value = ''; a.dispatchEvent(new Event('input', { bubbles: true }));
+  e.preventDefault(); e.stopPropagation();
+  return true;
+}
+
 async function settings(f: Workflow, s: WorkStep, { U, B, brick }: Parts): Promise<boolean> {
   if (s.module) {
     const all = B.keptModules().filter(m => m.name === s.module).sort((a, b) => b.at - a.at), here = all.find(m => m.version === s.version);
@@ -298,9 +325,9 @@ async function settings(f: Workflow, s: WorkStep, { U, B, brick }: Parts): Promi
   }
   const own = s.step === 'merge' ? STEPS.find(x => x.id === 'merge')!.fields(s.params) : brick(s.step)?.fields(s.params);
   if (!own) { toast(t('This PDFBrick does not have that brick: the workflow cannot run until it is removed'), 'bad'); return false; }
-  const v = await askForm(U.stepLabel(s), [...own, ...(s.step === 'merge' ? [] : U.extraFields(s))], t('Save')) as Record<string, unknown> | null;
+  const v = await askForm(U.stepLabel(s), [...own, ...(s.step === 'protect' ? pwFields(f.id) : []), ...(s.step === 'merge' ? [] : U.extraFields(s))], t('Save')) as Record<string, unknown> | null;
   if (!v) return false;
-  if (typeof v.pw === 'string' && v.pw) sessionPasswords.set(f.id, v.pw);
+  takePw(f.id, v);
   U.applyFields(s, v);
   return true;
 }

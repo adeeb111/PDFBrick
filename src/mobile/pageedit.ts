@@ -61,6 +61,12 @@ async function write(bytes: Uint8Array, marks: Map<number, Mark[]>): Promise<Uin
   return pdf.save();
 }
 
+/** The signature's resize grip answers a finger 22 px around it on screen (a 44 px target), in the page's own units. */
+export const gripReach = (pageW: number, shownW: number) => 22 * pageW / (shownW > 0 ? shownW : pageW);
+
+/** Escape cancels the page editor, as its Cancel button does, when no sheet or dialog over it took the key. */
+export const edEscape = (e: KeyboardEvent) => e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('.mb-sheetwrap, .dialog-wrap');
+
 /** Opens a page of the PDF in view for marking, or for placing the given signature. */
 export function openPageEdit(mode: 'mark' | 'sign', sig?: { src: string; w: number; h: number }) {
   const id = state.activeDoc; if (!id) return;
@@ -94,7 +100,7 @@ export function openPageEdit(mode: 'mark' | 'sign', sig?: { src: string; w: numb
       ? `<polyline points="${m.pts.map(p => p.join(',')).join(' ')}" fill="none" stroke="${m.color}" stroke-width="${m.width}" stroke-linecap="round" stroke-linejoin="round" ${m.hl ? 'opacity=".4" style="mix-blend-mode:multiply"' : ''}/>`
       : m.kind === 'text'
         ? `<text x="${m.u}" y="${m.v + m.size * 0.8}" font-family="Helvetica, Arial, sans-serif" font-size="${m.size}" fill="${m.color}">${m.text.split('\n').map((l, j) => `<tspan x="${m.u}" dy="${j ? m.size * 1.25 : 0}">${esc(l)}</tspan>`).join('')}</text>`
-        : `<g data-sig="${k}"><image href="${m.src}" x="${m.u}" y="${m.v}" width="${m.w}" height="${m.h}"/><rect x="${m.u}" y="${m.v}" width="${m.w}" height="${m.h}" fill="transparent" stroke="var(--accent)" stroke-dasharray="4 3" stroke-width="1"/><circle data-grip cx="${m.u + m.w}" cy="${m.v + m.h}" r="${Math.max(9, dispW / 40)}" fill="var(--accent)"/></g>`).join('');
+        : `<g data-sig="${k}"><image href="${m.src}" x="${m.u}" y="${m.v}" width="${m.w}" height="${m.h}"/><rect x="${m.u}" y="${m.v}" width="${m.w}" height="${m.h}" fill="transparent" stroke="var(--accent)" stroke-dasharray="4 3" stroke-width="1"/><circle data-grip cx="${m.u + m.w}" cy="${m.v + m.h}" r="${Math.max(9, dispW / 40)}" fill="var(--accent)"/><circle data-grip cx="${m.u + m.w}" cy="${m.v + m.h}" r="${gripReach(dispW, box.getBoundingClientRect().width)}" fill="transparent"/></g>`).join('');
   };
 
   /* each call counts: a page asked for later (quick taps on next, a turn of the phone) wins over one still drawing */
@@ -191,7 +197,9 @@ export function openPageEdit(mode: 'mark' | 'sign', sig?: { src: string; w: numb
   let fit = 0;
   const onResize = () => { clearTimeout(fit); fit = window.setTimeout(() => { if (!drag && !ink) void show(); }, 150); };
   addEventListener('resize', onResize);
-  const end = () => { clearTimeout(fit); removeEventListener('resize', onResize); wrap.remove(); };
+  const onKey = (e: KeyboardEvent) => { if (edEscape(e)) { e.preventDefault(); wrap.querySelector<HTMLElement>('[data-e="cancel"]')?.click(); } };
+  addEventListener('keydown', onKey);
+  const end = () => { clearTimeout(fit); removeEventListener('resize', onResize); removeEventListener('keydown', onKey); wrap.remove(); };
   swatches();
   void show();
 }
