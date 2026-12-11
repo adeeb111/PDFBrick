@@ -187,9 +187,25 @@ export function judge(o: { from: 'model' | 'files'; text: string; sources: strin
   return { state: o.contradictory ? 'contradictory' : o.from === 'files' && (o.absent?.length || o.otherField || o.note) ? 'closest' : o.from === 'files' || allTheirs ? 'verified' : 'inferred', checks };
 }
 
-/** Parts of a question that asks more than one thing ("what is the rent and when does the lease end?"). */
+/* a part that asks: a question word, or "when"/"where" with its verb ("when the rent is late, …" is not one) */
+const ASKS = /^(?:what|which|who|whom|whose|why|how|is|are|was|were|does|do|did|can|could|will|would|should|has|have|had|tell me|show me|give me|list|find)\b|^(?:when|where)\s+(?:is|are|was|were|does|do|did|will|would|can|could|should|has|have|had)\b/i;
+/** The most parts a question is split into; past that it is answered as one (each part is a search, and with a model a
+ *  call of its own). */
+export const MOST_PARTS = 4;
+/** Parts of a question that asks more than one thing ("what is the rent and when does the lease end?", "…; when…",
+ *  "…, when…", "…! When…", "… and tell me…"). */
 export function parts(q: string): string[] {
   const s = q.trim();
-  const bits = s.split(/\?\s+(?=\S)|\s+(?:and|also|plus)\s+(?=(?:what|when|where|who|which|how|is|are|does|do|did|can)\b)/i).map(x => x.trim().replace(/^(and|also|plus)\s+/i, '')).filter(x => x.length > 3);
-  return bits.length >= 2 && bits.length <= 4 ? bits.map(b => (/[?.!]$/.test(b) ? b : `${b}?`)) : [s];
+  /* "?" ends a part; "!", ";" and "," end one when another question starts after it, and the part before asks too */
+  const bits: string[] = [];
+  let from = 0;
+  for (const m of s.matchAll(/\?\s+(?=\S)|[!;,]\s+(?=\S)|\s+(?:and|also|plus)\s+(?=(?:what|when|where|who|whom|whose|which|why|how|is|are|was|were|does|do|did|can|could|will|would|should|has|have|had|tell me|show me|give me|list)\b)/gi)) {
+    const before = s.slice(from, m.index!).trim(), after = s.slice(m.index! + m[0].length);
+    if (!m[0].startsWith('?') && !/^\s+(?:and|also|plus)\s+$/i.test(m[0]) && !(ASKS.test(before) && ASKS.test(after))) continue;
+    bits.push(before + (m[0].startsWith('?') ? '?' : m[0].trim() === '!' ? '!' : ''));
+    from = m.index! + m[0].length;
+  }
+  bits.push(s.slice(from).trim());
+  const kept = bits.map(x => x.trim().replace(/^(and|also|plus)\s+/i, '')).filter(x => x.length > 3);
+  return kept.length >= 2 && kept.length <= MOST_PARTS ? kept.map(b => (/[?.!]$/.test(b) ? b : `${b}?`)) : [s];
 }
