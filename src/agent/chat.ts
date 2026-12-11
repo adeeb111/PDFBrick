@@ -12,7 +12,7 @@ import { aboutApp, askApp, type Knows } from './app-knows';
 import type { AskBook, BookReply } from './book-ask';
 import { judge, disagree, parts, asksFor, type State, type Check } from './evidence';
 import { factsIn, factsOfText, fieldFit, valuesIn, conflict } from './facts';
-import { compare, sidesOf, type Comparison } from './compare';
+import { compare, onlyCompares, sidesOf, type Comparison } from './compare';
 import { nearestIntent, type Meaning } from './meaning';
 import { whenSaid, fromThen } from './when';
 import { formulaOf, calculate } from './calc';
@@ -447,7 +447,7 @@ async function answerTo(text: string, src: Sources): Promise<Reply> {
   if (!/[\p{L}\p{N}]/u.test(text)) return { kind: 'say', text: HELLO };
   /* a question that asks more than one thing: each part answered on its own */
   const bits = src.whole === false ? [text] : parts(text);
-  if (bits.length > 1 && !sidesOf(text)) {
+  if (bits.length > 1 && !onlyCompares(text)) {
     note(`Asks ${bits.length} things: each is answered on its own.`);
     const out: { q: string; reply: Reply }[] = [];
     for (const [k, q] of bits.entries()) { const why: string[] = []; out.push({ q, reply: await respond(q, { ...src, whole: false, why }) }); note(`Part ${k + 1}, “${q}”: ${why.join(' ')}`); }
@@ -594,7 +594,9 @@ async function answerTo(text: string, src: Sources): Promise<Reply> {
   const cmp = sidesOf(text) ? compare(text, docs.filter(d => !isPack(d.path)), src.now) : null;
   if (cmp) {
     note(`Compared "${cmp.left.label}" (${cmp.left.files.length} files) with "${cmp.right.label}" (${cmp.right.files.length} files), each file's own total added up by code.`);
-    if (cmp.left.without + cmp.right.without) note(`${cmp.left.without + cmp.right.without} file(s) without a readable total were left out and named.`);
+    const other = (cmp.left.other ?? 0) + (cmp.right.other ?? 0);
+    if (cmp.left.without + cmp.right.without - other) note(`${cmp.left.without + cmp.right.without - other} file(s) without a readable total were left out.`);
+    if ((cmp.left.other ?? 0) + (cmp.right.other ?? 0)) note(`${(cmp.left.other ?? 0) + (cmp.right.other ?? 0)} file(s) with a total in another currency than ${cmp.currency} were left out.`);
     return { kind: 'compare', cmp };
   }
   const always = docs;
