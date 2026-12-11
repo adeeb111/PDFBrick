@@ -186,12 +186,14 @@ export function compute(app, vals, rows) {
 const INPUTS = ['number', 'slider', 'choice', 'textin', 'date', 'tick'];
 function def(b) { if (b.kind === 'tick') return b.value ? 1 : 0; if (b.kind === 'number' || b.kind === 'slider') return num(b.value ?? 0); if (b.kind === 'choice') return b.value ?? (b.options && b.options[0] ? b.options[0].value : ''); return b.value ?? ''; }
 
+function langOf(lang) { if (!lang) return undefined; try { new Intl.NumberFormat(lang); return lang; } catch { return undefined; } }
 /** A value as the block's format shows it. */
 export function show(v, fmt, app) {
   if (v === ERR || (typeof v === 'number' && !isFinite(v))) return ERR;
   if (typeof v === 'boolean') return v ? '✓' : '—';
   if (typeof v !== 'number') { const n = Number(v); if (v === '' || isNaN(n) || fmt === 'text' || !fmt) return text(v); v = n; }
-  const L = app.lang || undefined;
+  /* a language tag that is not one (from a hand-made app file) shows numbers as this PC writes them, never a crash */
+  const L = langOf(app.lang);
   if (fmt === 'money') { const r = round(Math.abs(v), 2, Math.round); return `${v < 0 && r ? '-' : ''}${app.currency ?? '$'}${r.toLocaleString(L, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`; }
   if (fmt === 'percent') return `${tidy(v * 100).toLocaleString(L, { maximumFractionDigits: 2 })}%`;
   if (fmt === 'int') return Math.round(v).toLocaleString(L);
@@ -256,20 +258,25 @@ export function mount(el, app, opts = {}) {
     if (b.items) { const done = r.items[b.items] || []; labels = done.map(x => text(x[b.labelCol])); values = done.map(x => num(x[b.valueCol])); }
     else { const parts = (b.parts || []); labels = parts.map(p => p.label); values = parts.map(p => { const t = tree(p.formula); return t ? num(evaluate(t, r.values)) : 0; }); }
     const n = values.length; if (!n) return '';
-    const Wd = 640, Ht = b.type === 'pie' ? 260 : Math.max(50, 30 * n + 14), max = Math.max(1e-9, ...values.map(Math.abs)), acc = app.accent || '#A6321F';
+    /* a part that could not be worked out (#ERR) is left out of the scale and the whole, and shows as such */
+    const ok = values.map(v => (typeof v === 'number' && isFinite(v) ? v : 0));
+    const Wd = 640, Ht = b.type === 'pie' ? 260 : Math.max(50, 30 * n + 14), acc = app.accent || '#A6321F';
     if (b.type === 'pie') {
-      const tot = values.reduce((s, v) => s + Math.max(0, v), 0) || 1; let a0 = -Math.PI / 2, out = '';
-      values.forEach((v, i) => { const a1 = a0 + (Math.max(0, v) / tot) * Math.PI * 2, big = a1 - a0 > Math.PI ? 1 : 0, cx = 130, cy = 130, R = 110; out += `<path d="M${cx},${cy}L${(cx + R * Math.cos(a0)).toFixed(1)},${(cy + R * Math.sin(a0)).toFixed(1)}A${R},${R} 0 ${big} 1 ${(cx + R * Math.cos(a1)).toFixed(1)},${(cy + R * Math.sin(a1)).toFixed(1)}Z" fill="${acc}" fill-opacity="${(1 - (i / n) * 0.75).toFixed(2)}" stroke="#fff"/>`; out += `<rect x="280" y="${30 + i * 24}" width="12" height="12" rx="2" fill="${acc}" fill-opacity="${(1 - (i / n) * 0.75).toFixed(2)}"/><text x="300" y="${41 + i * 24}" font-size="13">${H(labels[i])} · ${H(show(v, b.fmt, app))}</text>`; a0 = a1; });
+      /* a pie's slices are each part's size, a negative one as large as it is (as Excel draws them) */
+      const tot = ok.reduce((s, v) => s + Math.abs(v), 0) || 1; let a0 = -Math.PI / 2, out = '';
+      values.forEach((v, i) => { const a1 = a0 + (Math.abs(ok[i]) / tot) * Math.PI * 2, big = a1 - a0 > Math.PI ? 1 : 0, cx = 130, cy = 130, R = 110; out += `<path d="M${cx},${cy}L${(cx + R * Math.cos(a0)).toFixed(1)},${(cy + R * Math.sin(a0)).toFixed(1)}A${R},${R} 0 ${big} 1 ${(cx + R * Math.cos(a1)).toFixed(1)},${(cy + R * Math.sin(a1)).toFixed(1)}Z" fill="${acc}" fill-opacity="${(1 - (i / n) * 0.75).toFixed(2)}" stroke="#fff"/>`; out += `<rect x="280" y="${30 + i * 24}" width="12" height="12" rx="2" fill="${acc}" fill-opacity="${(1 - (i / n) * 0.75).toFixed(2)}"/><text x="300" y="${41 + i * 24}" font-size="13">${H(labels[i])} · ${H(show(v, b.fmt, app))}</text>`; a0 = a1; });
       return `<svg viewBox="0 0 ${Wd} ${Ht}" role="img" aria-label="${H(b.label || '')}">${out}</svg>`;
     }
-    const lw = 150;
-    return `<svg viewBox="0 0 ${Wd} ${Ht}" role="img" aria-label="${H(b.label || '')}">${values.map((v, i) => `<text x="${lw - 8}" y="${i * 30 + 25}" font-size="13" text-anchor="end">${H(labels[i]).slice(0, 22)}</text><rect x="${lw}" y="${i * 30 + 10}" width="${((Math.abs(v) / max) * (Wd - lw - 110)).toFixed(1)}" height="20" rx="4" fill="${acc}"/><text x="${lw + (Math.abs(v) / max) * (Wd - lw - 110) + 8}" y="${i * 30 + 25}" font-size="13">${H(show(v, b.fmt, app))}</text>`).join('')}</svg>`;
+    /* bars grow right from zero, a negative one left of it, so a loss never reads as a gain */
+    const lw = 150, P = Wd - lw - 110, hi = Math.max(0, ...ok), lo = Math.max(0, ...ok.map(v => -v)), span = Math.max(1e-9, hi + lo), x0 = lw + (lo / span) * P;
+    return `<svg viewBox="0 0 ${Wd} ${Ht}" role="img" aria-label="${H(b.label || '')}">${values.map((v, i) => { const w = (Math.abs(ok[i]) / span) * P, x = ok[i] < 0 ? x0 - w : x0; return `<text x="${lw - 8}" y="${i * 30 + 25}" font-size="13" text-anchor="end">${H(String(labels[i] ?? '').slice(0, 22))}</text><rect x="${x.toFixed(1)}" y="${i * 30 + 10}" width="${w.toFixed(1)}" height="20" rx="4" fill="${acc}"/><text x="${(ok[i] < 0 ? x0 : x0 + w) + 8}" y="${i * 30 + 25}" font-size="13">${H(show(v, b.fmt, app))}</text>`; }).join('')}</svg>`;
   };
   const toast = msg => { const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = msg; el.querySelector('.pbapp').append(t); setTimeout(() => t.remove(), 1800); };
   const summary = () => {
     const r = compute(app, vals, rows), lines = [app.title || ''];
     for (const b of app.blocks) {
-      if (INPUTS.includes(b.kind) && b.kind !== 'tick') lines.push(`${b.label || b.name}: ${b.kind === 'choice' ? ((b.options || []).find(o => String(o.value) === String(r.values[b.name])) || {}).label ?? r.values[b.name] : show(r.values[b.name], b.fmt, app)}`);
+      if (b.kind === 'tick') lines.push(`${b.label || b.name}: ${show(!!num(r.values[b.name]), '', app)}`);
+      else if (INPUTS.includes(b.kind)) lines.push(`${b.label || b.name}: ${b.kind === 'choice' ? ((b.options || []).find(o => String(o.value) === String(r.values[b.name])) || {}).label ?? r.values[b.name] : show(r.values[b.name], b.fmt, app)}`);
       if (b.kind === 'items') for (const [i, row] of (r.items[b.name] || []).entries()) lines.push(`  ${i + 1}. ${b.cols.map(c => show(row[c.name], c.fmt || (c.kind === 'text' ? 'text' : ''), app)).join(' · ')}`);
       if (b.kind === 'result' || (b.kind === 'formula' && b.show)) lines.push(`${b.label || b.name}: ${show(r.shown[b.id], b.fmt, app)}`);
     }
