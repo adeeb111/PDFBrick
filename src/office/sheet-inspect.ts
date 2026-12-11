@@ -35,7 +35,7 @@ export function inspectBook(book: Sheet[], calc: Calc, fileParts: string[] = [])
     if (errs.length > LIST) out.push({ kind: 'error', text: tn(errs.length - LIST, '{sheet}: {n} more formula shows an error', '{sheet}: {n} more formulas show an error', { sheet: s.name }), at: { sheet: s.name, r: errs[LIST].r, c: errs[LIST].c } });
     if (s.hidden) out.push({ kind: 'hidden', text: t('The sheet {sheet} is hidden', { sheet: s.name }), sheet: s.name });
     const hr = new Set(s.hiddenRows ?? []).size, hc = new Set(s.hiddenCols ?? []).size;
-    if (hr) out.push({ kind: 'hidden', text: tn(hr, '{sheet}: {n} row is hidden', '{sheet}: {n} rows are hidden', { sheet: s.name }), at: { sheet: s.name, r: Math.min(...(s.hiddenRows ?? [0])), c: 0 } });
+    if (hr) out.push({ kind: 'hidden', text: tn(hr, '{sheet}: {n} row is hidden', '{sheet}: {n} rows are hidden', { sheet: s.name }), at: { sheet: s.name, r: (s.hiddenRows ?? [0]).reduce((a, b) => (b < a ? b : a), Infinity), c: 0 } });
     if (hc) out.push({ kind: 'hidden', text: tn(hc, '{sheet}: {n} column is hidden', '{sheet}: {n} columns are hidden', { sheet: s.name }), at: { sheet: s.name, r: 0, c: Math.min(...(s.hiddenCols ?? [0])) } });
   }
   // defined names that point nowhere (#REF!), once each

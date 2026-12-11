@@ -840,7 +840,7 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     /* Word gives Arabic, Hebrew, Bengali and the like their own bold, slant, size and font (bCs, iCs, szCs, cs), and
        Chinese, Japanese and Korean their own font; words mixed with Latin letters take the usual ones */
     const said = r.textContent ?? '', latin = /\p{Script=Latin}/u.test(said);
-    const complex = !latin && (!!kid(own, 'rtl') || !!kid(own, 'cs') || /[\u0590-\u08FF\u0900-\u0DFF\u0E00-\u0FFF\u1000-\u109F\u1780-\u18AF]/.test(said)), east = !latin && !complex && /[\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]/.test(said);
+    const complex = !latin && (!!kid(own, 'rtl') || !!kid(own, 'cs') || /[\u0590-\u08FF\u0900-\u0DFF\u0E00-\u0FFF\u1000-\u109F\u1200-\u139F\u1780-\u18AF]/.test(said)), east = !latin && !complex && /[\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]/.test(said);
     const cs = (n: string) => (complex && get(`${n}Cs`) ? `${n}Cs` : n);
     /* (a run with no font of its own takes the document's, when that is not Write's own default, Calibri) */
     const fonts = get('rFonts'), font = (complex ? attr(fonts, 'cs') : east ? attr(fonts, 'eastAsia') : null) || fontOf(fonts) || (docFont && docFont !== 'Calibri' ? docFont : null);

@@ -81,7 +81,7 @@ export function pivotGrid(p: Pivot, src: Val[][], labels: { total: string; blank
       case 'average': return nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : new Err('#DIV/0!');
       case 'max': return nums.length ? nums.reduce((a, b) => (b > a ? b : a)) : 0;
       case 'min': return nums.length ? nums.reduce((a, b) => (b < a ? b : a)) : 0;
-      case 'product': return nums.reduce((a, b) => a * b, 1);
+      case 'product': return nums.length ? nums.reduce((a, b) => a * b, 1) : 0;
       default: return nums.reduce((a, b) => a + b, 0);
     }
   };
@@ -160,7 +160,7 @@ export function pivotXml(p: Pivot, src: Val[][], cacheId: number): { table: stri
     const list = axis.get(i);
     if (list) return `<sharedItems count="${list.length}">${list.map(item).join('')}</sharedItems>`;
     const vals = data.map(r => r[i]), nums = vals.filter((v): v is number => typeof v === 'number'), words = vals.some(v => typeof v === 'string' && v !== '');
-    return nums.length && !words ? `<sharedItems containsSemiMixedTypes="0" containsString="0" containsNumber="1" minValue="${Math.min(...nums)}" maxValue="${Math.max(...nums)}"/>` : '<sharedItems/>';
+    return nums.length && !words ? `<sharedItems containsSemiMixedTypes="0" containsString="0" containsNumber="1" minValue="${nums.reduce((a, b) => (b < a ? b : a))}" maxValue="${nums.reduce((a, b) => (b > a ? b : a))}"/>` : '<sharedItems/>';
   };
   const m = /^([A-Z]{1,3})(\d+)(?::([A-Z]{1,3})(\d+))?$/.exec(p.source.ref)!, sheet = p.source.sheet ?? '';
   const cache = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<pivotCacheDefinition xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" refreshOnLoad="1" saveData="0" createdVersion="3" refreshedVersion="3" minRefreshableVersion="3" recordCount="0"><cacheSource type="worksheet"><worksheetSource ref="${m[1]}${m[2]}:${m[3] ?? m[1]}${m[4] ?? m[2]}"${sheet ? ` sheet="${xe(sheet)}"` : ''}/></cacheSource><cacheFields count="${heads.length}">${heads.map((h, i) => `<cacheField name="${xe(h)}" numFmtId="0">${shared(i)}</cacheField>`).join('')}</cacheFields></pivotCacheDefinition>`;

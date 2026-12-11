@@ -77,7 +77,8 @@ export function decimalCommas(rows: string[][]): string[][] {
  *  so opening the CSV never runs anything. A plain phone number or amount (+1 555 0100, -5) cannot run anything and
  *  is written as it is. */
 export function csvSafe(t: string): string {
-  return /^[=+\-@\t\r]/.test(t) && !/^[+-][\d\s().\/-]*$/.test(t) ? `'${t}` : t;
+  /* a plain number (-5, -1.5) or a phone number (+1 555 0100) stays as it is; a sum such as -5-3 would be worked out */
+  return /^[ ]*[=+\-@]|^[\t\r]/.test(t) && !/^(-[\d.]*|\+[\d\s().]*)$/.test(t) ? `'${t}` : t;
 }
 
 export interface Table { rows: string[][]; notes: string[]; text: [number, number][] }
@@ -97,6 +98,6 @@ export function readTable(bytes: Uint8Array, name: string): Table {
   for (const r of rows) if (r.length > MAX_COLS) { wide = Math.max(wide, r.length); r.length = MAX_COLS; }
   if (wide) notes.push(t('The file has rows of {cols} columns; a sheet holds {max}, so the columns after that were left out.', { cols: wide.toLocaleString(currentLang()), max: MAX_COLS.toLocaleString(currentLang()) }));
   const text: [number, number][] = [];
-  rows.forEach((r, ri) => r.forEach((v, ci) => { if (/^'[=+\-@]/.test(v)) { r[ci] = v.slice(1); text.push([ri, ci]); } }));
+  rows.forEach((r, ri) => r.forEach((v, ci) => { if (/^'([ ]*[=+\-@]|[\t\r])/.test(v)) { r[ci] = v.slice(1); text.push([ri, ci]); } }));
   return { rows, notes, text };
 }
