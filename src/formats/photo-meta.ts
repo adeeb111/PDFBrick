@@ -132,15 +132,17 @@ export function cleanPicture(b: Uint8Array): Uint8Array {
   }
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength), word = (i: number) => String.fromCharCode(b[i], b[i + 1], b[i + 2], b[i + 3]);
   if (b[0] === 0x89 && b[1] === 0x50) {
-    const keep = [b.subarray(0, 8)];
-    for (let i = 8; i + 12 <= b.length;) {
+    const keep = [b.subarray(0, 8)], said = (type: string) => ['tEXt', 'zTXt', 'iTXt', 'eXIf', 'tIME'].includes(type);
+    let i = 8;
+    for (; i + 12 <= b.length;) {
       const end = i + 12 + v.getUint32(i), type = word(i + 4);
-      if (end > b.length) return b;
-      if (!['tEXt', 'zTXt', 'iTXt', 'eXIf', 'tIME'].includes(type)) keep.push(b.subarray(i, end));
+      // a damaged file is still cleaned: a cut-short part with words in it goes, a cut-short picture part stays as it is
+      if (end > b.length) { if (!said(type)) keep.push(b.subarray(i)); return joined(keep); }
+      if (!said(type)) keep.push(b.subarray(i, end));
       i = end;
       if (type === 'IEND') return joined(keep);
     }
-    return b;
+    return joined([...keep, b.subarray(i)]);
   }
   if (b.length > 30 && word(0) === 'RIFF' && word(8) === 'WEBP') {
     const keep: Uint8Array[] = [];
