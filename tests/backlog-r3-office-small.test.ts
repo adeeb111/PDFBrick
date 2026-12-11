@@ -62,3 +62,11 @@ it('footnote marks in inline code are left alone', () => {
   expect(out).toContain('`x[^1]`');
   expect(out).toContain('it.<sup>1</sup>');
 });
+
+/* H3-20: a picture whose part is missing is counted */
+import { unzipSync, zipSync } from 'fflate';
+it('a picture whose file part is missing is counted as not shown', () => {
+  const z = unzipSync(deck([`<p:pic><p:nvPicPr><p:cNvPr id="3" name="Pic"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rIdImg"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>${xfrm(100, 100, 100, 200)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`]));
+  for (const k of Object.keys(z)) if (k.startsWith('ppt/media/')) delete z[k];
+  expect(pptxToSlides(zipSync(z)).unreadable).toBe(1);
+});
