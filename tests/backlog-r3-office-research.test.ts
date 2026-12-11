@@ -54,3 +54,15 @@ it('Harvard does not repeat the title of an authorless article', () => {
   const h = entry(styleCtx('harvard', [r]), r);
   expect(h.split('Climate Policy').length).toBe(2);
 });
+
+/* T7-1: a failed open is tried again */
+import { vi } from 'vitest';
+it('Research storage opens again after a failed open', async () => {
+  vi.resetModules();
+  let opens = 0;
+  vi.stubGlobal('indexedDB', { open: () => { opens++; const r: Record<string, unknown> = {}; setTimeout(() => (r.onerror as () => void)?.(), 0); return r; } });
+  const lib = await import('../src/research/library');
+  await lib.sources(); await new Promise(r => setTimeout(r, 0)); await lib.sources();
+  expect(opens).toBe(2);
+  vi.unstubAllGlobals();
+});

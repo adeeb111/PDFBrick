@@ -42,6 +42,8 @@ function db(): Promise<IDBDatabase | null> {
     };
     r.onsuccess = () => { const d = r.result; d.onversionchange = () => { d.close(); opening = null; }; res(d); }; r.onerror = () => res(null); r.onblocked = () => res(null);
   });
+  /* a failed or blocked open is tried again next time, not kept */
+  const p = opening; void p.then(d => { if (!d && opening === p) opening = null; });
   return opening;
 }
 

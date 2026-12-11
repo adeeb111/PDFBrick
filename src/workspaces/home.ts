@@ -136,8 +136,7 @@ export function mountHome(el: HTMLElement) {
     if (!th || dragFrom < 0 || !state.activeDoc) return;
     const to = Number(th.dataset.i);
     const n = controller.current(state.activeDoc).pageCount;
-    const order = range(0, n - 1).filter(x => x !== dragFrom);
-    order.splice(order.indexOf(to), 0, dragFrom);
+    const order = dropOrder(n, dragFrom, to);
     const moved = dragFrom; dragFrom = -1;
     if (order.every((v, k) => v === k)) return;
     void runTool('', reorder(order, t('Moved page {n}', { n: moved + 1 })));
@@ -920,4 +919,11 @@ async function addNote(boxes: Map<number, { x: number; y: number; w: number; h: 
 async function keepInPdf(id: string, said: string) {
   const { commitDrawings } = await import('../draw/commit');
   if (await commitDrawings(id, 'editable', true)) toast(said);
+}
+
+/** The pages' new order when page `from` is dropped before page `to` (dropped on itself: no change). */
+export function dropOrder(n: number, from: number, to: number): number[] {
+  const order = range(0, n - 1).filter(x => x !== from);
+  order.splice(to > from ? to - 1 : to, 0, from);
+  return order;
 }
