@@ -43,3 +43,20 @@ describe('Redact: a page made a picture leaves nothing of the old page in the fi
     expect(xo instanceof PDFDict && xo.keys().length).toBe(1);
   });
 });
+
+describe('Redact: a picture stored with a PNG-style predictor is not blacked out in its pixels (T101-1)', () => {
+  it('it is left to the whole page being made a picture', async () => {
+    const { blackOutImage } = await import('../src/secure/redact');
+    const doc = await PDFDocument.create(), ctx = doc.context;
+    /* 4 x 2 RGB, each row starting with its PNG filter byte */
+    const rows = new Uint8Array([2, 255, 0, 0, 255, 0, 0, 255, 0, 0, 255, 0, 0, 2, 0, 0, 255, 0, 0, 255, 0, 0, 255, 0, 0, 255]);
+    const img = ctx.flateStream(rows, { Type: 'XObject', Subtype: 'Image', Width: 4, Height: 2, BitsPerComponent: 8, ColorSpace: 'DeviceRGB', DecodeParms: { Predictor: 12, Colors: 3, Columns: 4 } });
+    const ref = ctx.register(img);
+    const g = globalThis as { OffscreenCanvas?: unknown };
+    const was = g.OffscreenCanvas;
+    g.OffscreenCanvas = class { constructor() { throw new Error('the pixels were read as plain'); } };
+    try {
+      await expect(blackOutImage(doc, ref, [100, 0, 0, 100, 0, 0], [{ x: 0, y: 0, w: 10, h: 10 }])).resolves.toBeNull();
+    } finally { g.OffscreenCanvas = was; }
+  });
+});

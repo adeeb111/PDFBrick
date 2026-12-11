@@ -186,7 +186,7 @@ const MAX_PIXELS = 100_000_000, BAND = 512;
 /** Blacks out the marked part of a picture in its own pixels, however the picture is turned on the page (`m`: its unit
  *  square to the page as shown). Returns the new picture, or null when it cannot be edited or is not fully understood
  *  (a kind not read here, a damaged description): the page is then made a picture instead. */
-async function blackOutImage(doc: PDFDocument, ref: PDFRef, m: M, marks: Box[]): Promise<PDFRawStream | null> {
+export async function blackOutImage(doc: PDFDocument, ref: PDFRef, m: M, marks: Box[]): Promise<PDFRawStream | null> {
   const obj = doc.context.lookup(ref);
   if (!(obj instanceof PDFRawStream)) return null;
   const d = obj.dict, n = (k: string) => { const v = d.lookup(PDFName.of(k)); return v instanceof PDFNumber ? v.asNumber() : 0; };
@@ -194,6 +194,11 @@ async function blackOutImage(doc: PDFDocument, ref: PDFRef, m: M, marks: Box[]):
   if (!(W > 0 && H > 0 && Number.isInteger(W) && Number.isInteger(H) && W * H <= MAX_PIXELS)) return null;
   /* (colours turned round by a decode list, and pictures that are only a stencil, are left to the page's own drawing) */
   if (d.lookup(PDFName.of('Decode')) || d.lookup(PDFName.of('ImageMask'))?.toString() === 'true') return null;
+  /* (nor pictures whose rows are stored as differences from the row before, a PNG-style predictor, which is not
+     undone here: read as plain pixels they would be blacked out in the wrong place) */
+  const parms = d.lookup(PDFName.of('DecodeParms')), pr = (parms instanceof PDFArray ? parms.lookup(0) : parms) as PDFDict | undefined;
+  const predictor = pr instanceof PDFDict ? pr.lookup(PDFName.of('Predictor')) : undefined;
+  if (predictor instanceof PDFNumber && predictor.asNumber() > 1) return null;
   const at = marks.map(b => markInPicture(m, b, W, H));
   if (at.some(x => !x)) return null;
   const g = new OffscreenCanvas(W, H).getContext('2d');
