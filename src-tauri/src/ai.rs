@@ -73,12 +73,12 @@ fn this_pc(u: &url::Url) -> bool {
 
 /// Where a provider's requests go: its own address, or for a local or custom model the one the person typed, checked.
 /// It holds no name, password, question mark or anchor: a request's place is this and a name `question` adds.
-fn base(name: &str, typed: &str) -> Option<url::Url> {
+fn base(name: &str, address: &str) -> Option<url::Url> {
     let s = match name {
         "openai" => "https://api.openai.com/v1",
         "anthropic" => "https://api.anthropic.com/v1",
         "gemini" => "https://generativelanguage.googleapis.com/v1beta",
-        "local" | "custom" => typed.trim_end_matches('/'),
+        "local" | "custom" => address.trim_end_matches('/'),
         _ => return None,
     };
     if s.len() > 300 || s.chars().any(|c| c.is_control() || c == ' ' || c == '\\') { return None; }
