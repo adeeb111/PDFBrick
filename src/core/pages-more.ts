@@ -107,8 +107,9 @@ export async function overlay(bytes: Uint8Array, over: Uint8Array, opt: { behind
   doc.getPages().forEach((p, i) => {
     const ep = opt.matchPages ? emb[i] : emb[0];
     if (!ep) return;
-    const { width, height } = p.getSize(), sc = Math.min(width / ep.w, height / ep.h);
-    const x = (width - ep.w * sc) / 2, y = (height - ep.h * sc) / 2, W = ep.w * sc, H = ep.h * sc, r = ep.turn;
+    /* fitted to the part of the page that shows (its crop box) */
+    const box = p.getCropBox(), { width, height } = box, sc = Math.min(width / ep.w, height / ep.h);
+    const x = box.x + (width - ep.w * sc) / 2, y = box.y + (height - ep.h * sc) / 2, W = ep.w * sc, H = ep.h * sc, r = ep.turn;
     const [ox, oy] = r === 90 ? [x, y + H] : r === 180 ? [x + W, y + H] : r === 270 ? [x + W, y] : [x, y];
     const draw = { x: ox, y: oy, xScale: sc, yScale: sc, rotate: degrees(-r), opacity: opacityOf(opt.opacity) };
     if (!opt.behind) { p.drawPage(ep.e, draw); return; }
@@ -157,7 +158,11 @@ export async function removeAnnotations(bytes: Uint8Array, keepLinks: boolean): 
       const sub = a instanceof PDFDict ? a.get(PDFName.of('Subtype'))?.toString() : '';
       // form fields (widgets) are not comments; links stay when asked
       const stay = sub === '/Widget' || (keepLinks && sub === '/Link');
-      if (!stay) removed++;
+      if (!stay) {
+        removed++;
+        // a tagged file's structure may still point at it, which would keep it (with its text or address) in the file
+        if (a instanceof PDFDict) for (const k of a.keys()) if (!['/Type', '/Subtype', '/Rect'].includes(k.asString())) a.delete(k);
+      }
       return stay;
     });
     if (keep.length) p.node.set(PDFName.of('Annots'), doc.context.obj(keep)); else p.node.delete(PDFName.of('Annots'));
@@ -179,7 +184,7 @@ export async function addPicture(bytes: Uint8Array, img: Uint8Array, kind: 'png'
   const pic = kind === 'png' ? await doc.embedPng(img) : await doc.embedJpg(img);
   for (const i of pages) {
     // placed on the page as it is shown (turned pages included), never taller than the page
-    const p = doc.getPage(i), angle = ((p.getRotation().angle % 360) + 360) % 360, { width: W0, height: H0 } = p.getSize();
+    const p = doc.getPage(i), angle = ((p.getRotation().angle % 360) + 360) % 360, { width: W0, height: H0 } = p.getCropBox();
     const [width, height] = angle % 180 ? [H0, W0] : [W0, H0], m = opt.margin;
     let w = width * opt.widthShare, h = w * pic.height / pic.width;
     if (h > height - 2 * m) { h = Math.max(1, height - 2 * m); w = h * pic.width / pic.height; }
@@ -231,7 +236,7 @@ const range = (a: number, b: number) => Array.from({ length: b - a }, (_, i) => 
 export async function addBlank(bytes: Uint8Array, where: 'start' | 'end' | 'each'): Promise<Uint8Array> {
   const d = await PDFDocument.load(bytes, { updateMetadata: false });
   // the size as shown, so a blank beside a turned page has the same shape
-  const sz = (i: number) => { const p = d.getPage(i); const { width, height } = p.getSize(), t = p.getRotation().angle % 180 !== 0; return (t ? [height, width] : [width, height]) as [number, number]; };
+  const sz = (i: number) => { const p = d.getPage(i); const { width, height } = p.getCropBox(), t = p.getRotation().angle % 180 !== 0; return (t ? [height, width] : [width, height]) as [number, number]; };
   // page labels (i, ii, 1, 2 …) stay with their pages; a blank page has an empty label of its own
   const labels = readLabels(d), blank = { style: '', prefix: '', n: 1 };
   if (where === 'start') { d.insertPage(0, sz(0)); labels?.unshift(blank); }

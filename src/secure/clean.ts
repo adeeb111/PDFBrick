@@ -1,7 +1,7 @@
 // Secure Export: a copy without the things that leak — metadata, scripts, attachments, comments,
 // hidden layers, hidden text, PDFBrick's editable data, earlier versions — then checked again.
 import { DATA_KEYS, ART_KEYS } from '../draw/pdf';
-import { PDFDocument, PDFName, PDFDict, PDFArray, PDFRef, PDFRawStream, PDFStream, PDFHexString, PDFString, decodePDFRawStream, type PDFContext } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFDict, PDFArray, PDFRef, PDFRawStream, PDFStream, PDFHexString, PDFString, decodePDFRawStream, PDFNull, PDFNumber, type PDFContext } from 'pdf-lib';
 import { collectGarbage } from '../core/gc';
 import { tokens } from '../core/content';
 import { inlineImageEnd } from '../core/inline-image';
@@ -284,7 +284,24 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
     for (const [ref, obj] of ctx.enumerateIndirectObjects()) {
       if (!(obj instanceof PDFRawStream)) continue;
       const f = obj.dict.get(PDFName.of('Filter')), only = f instanceof PDFArray && f.size() === 1 ? f.get(0) : f;
-      if (only !== PDFName.of('DCTDecode')) continue;
+      if (only !== PDFName.of('DCTDecode')) {
+        // a JPEG wrapped in other filters (ASCII85, Flate …): unwrapped, cleaned and kept as a plain JPEG
+        if (!(f instanceof PDFArray) || f.get(f.size() - 1) !== PDFName.of('DCTDecode')) continue;
+        const parms = obj.dict.lookup(PDFName.of('DecodeParms')), outer = obj.dict.clone(ctx);
+        outer.set(PDFName.of('Filter'), ctx.obj(f.asArray().slice(0, -1)));
+        if (parms instanceof PDFArray) outer.set(PDFName.of('DecodeParms'), ctx.obj(parms.asArray().slice(0, -1)));
+        let jpeg: Uint8Array;
+        try { jpeg = decodePDFRawStream(PDFRawStream.of(outer, obj.contents)).decode(); } catch { continue; }
+        const clean = stripJpegMeta(jpeg);
+        if (clean === jpeg) continue;
+        const dict = obj.dict.clone(ctx);
+        dict.set(PDFName.of('Filter'), PDFName.of('DCTDecode'));
+        if (parms instanceof PDFArray) { const last = parms.get(parms.size() - 1); if (last && last !== PDFNull) dict.set(PDFName.of('DecodeParms'), last); else dict.delete(PDFName.of('DecodeParms')); }
+        else dict.delete(PDFName.of('DecodeParms'));
+        dict.set(PDFName.of('Length'), PDFNumber.of(clean.length));
+        ctx.assign(ref, PDFRawStream.of(dict, clean)); photos++;
+        continue;
+      }
       const clean = stripJpegMeta(obj.contents);
       if (clean !== obj.contents) { ctx.assign(ref, PDFRawStream.of(obj.dict, clean)); photos++; }
     }

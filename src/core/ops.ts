@@ -240,6 +240,9 @@ export function merge(others: { name: string; bytes: Uint8Array }[]): Operation 
 export function copyInfo(src: PDFDocument, out: PDFDocument) {
   const t = src.getTitle(), a = src.getAuthor(), s = src.getSubject(), k = src.getKeywords();
   if (t) out.setTitle(t); if (a) out.setAuthor(a); if (s) out.setSubject(s); if (k) out.setKeywords([k]);
+  /* the program that made the original and when; the new file's own change date stays today */
+  const c = src.getCreator(), d = src.getCreationDate();
+  if (c) out.setCreator(c); if (d) out.setCreationDate(d);
 }
 
 export async function extractFrom(src: PDFDocument, indexes: number[]): Promise<Uint8Array> {
