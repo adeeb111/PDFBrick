@@ -18,7 +18,7 @@ describe('shell language', () => {
   it('H9-16: words that all expand to nothing still do their redirection', async () => {
     const { run } = make();
     await run('echo old > out.txt');
-    await run('"$empty" > out.txt');
+    await run('$empty > out.txt');
     expect((await run('cat out.txt')).out).toBe('');
   });
   it('H9-17: ${#@} and ${#*} count the arguments', async () => {

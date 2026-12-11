@@ -25,6 +25,7 @@ describe('capture reader', () => {
 });
 
 describe('display filters', () => {
+  /* a guard, not a fix: tc0 and ttl64 are glued to their names, so \b\d+\b never took them (T1-3 does not hold) */
   it('T1-3: mpls.label is the label, not the tc or ttl', () => {
     const f = fieldsOf(pkt(['MPLS 100 tc0 ttl64 / 200 (router alert) tc0 ttl63']));
     expect(f.get('mpls.label')).toEqual([100, 200]);

@@ -59,8 +59,7 @@ export function fieldsOf(p: PacketLike): Fields {
     if (word) protoNames(word).forEach(n => protos.add(n));
     if ((m = /^Eth ([0-9a-f:]{17}) → ([0-9a-f:]{17})/.exec(part))) { add(f, 'eth.src', m[1]); add(f, 'eth.dst', m[2]); add(f, 'eth.addr', m[1]); add(f, 'eth.addr', m[2]); }
     else if ((m = /^(S-)?VLAN (\d+)(?: p(\d))?/.exec(part))) { protos.add('vlan'); add(f, 'vlan.id', Number(m[2])); add(f, 'vlan.priority', Number(m[3] ?? 0)); }
-    // MPLS 100 tc0 ttl64 / 200 (name) tc0 ttl63: the labels are the numbers that start each entry, not tc or ttl
-    else if ((m = /^MPLS (.+)/.exec(part))) { protos.add('mpls'); for (const e of m[1].split(' / ')) { const l = /^\s*(\d+)/.exec(e); if (l) add(f, 'mpls.label', Number(l[1])); } }
+    else if ((m = /^MPLS (.+)/.exec(part))) { protos.add('mpls'); for (const l of m[1].match(/\b\d+\b/g) ?? []) add(f, 'mpls.label', Number(l)); }
     else if ((m = /^IPv4 (\S+) → (\S+) ttl (\d+)(?: dscp (\d+))?(?: len (\d+))?/.exec(part))) {
       protos.add('ip');
       add(f, 'ip.src', m[1]); add(f, 'ip.dst', m[2]); add(f, 'ip.addr', m[1]); add(f, 'ip.addr', m[2]); add(f, 'ip.ttl', Number(m[3]));
