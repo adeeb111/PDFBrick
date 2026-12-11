@@ -2,15 +2,15 @@
 // (lower case, no accents, a plural or -ing taken off), then matched to the closest word it knows when it is off by a
 // letter or two ("recipts" is "receipts", "comprss" is "compress"). Short words are left alone: "an" is never "on".
 
-/** Words for kinds of file, as people say them. */
+/** Words for kinds of file, as people say them (the kinds a flow can read: bricks/kinds.ts). */
 export const KIND_WORDS: Record<string, 'pdf' | 'image' | 'word' | 'sheet' | 'slides' | 'text' | 'html'> = {
   pdf: 'pdf', pdfs: 'pdf',
-  image: 'image', picture: 'image', photo: 'image', photograph: 'image', jpg: 'image', jpeg: 'image', png: 'image', screenshot: 'image', scan: 'image', receipt: 'image', pic: 'image',
-  word: 'word', docx: 'word', document: 'word', letter: 'word',
-  sheet: 'sheet', spreadsheet: 'sheet', excel: 'sheet', xlsx: 'sheet', workbook: 'sheet', csv: 'sheet', table: 'sheet',
-  slide: 'slides', powerpoint: 'slides', pptx: 'slides', presentation: 'slides', deck: 'slides',
-  text: 'text', txt: 'text', note: 'text', markdown: 'text', md: 'text', log: 'text', config: 'text',
-  html: 'html', webpage: 'html', website: 'html',
+  image: 'image', picture: 'image', photo: 'image', photograph: 'image', jpg: 'image', jpeg: 'image', png: 'image', screenshot: 'image', scan: 'image', receipt: 'image', pic: 'image', gif: 'image', bmp: 'image', webp: 'image',
+  word: 'word', docx: 'word', document: 'word', letter: 'word', doc: 'word', odt: 'word', rtf: 'word',
+  sheet: 'sheet', spreadsheet: 'sheet', excel: 'sheet', xlsx: 'sheet', workbook: 'sheet', csv: 'sheet', table: 'sheet', xls: 'sheet', xlsm: 'sheet', ods: 'sheet', tsv: 'sheet',
+  slide: 'slides', powerpoint: 'slides', pptx: 'slides', presentation: 'slides', deck: 'slides', ppt: 'slides', ppsx: 'slides', odp: 'slides',
+  text: 'text', txt: 'text', note: 'text', markdown: 'text', md: 'text', log: 'text', config: 'text', json: 'text', xml: 'text', yaml: 'text', yml: 'text', cfg: 'text', conf: 'text', ini: 'text',
+  html: 'html', webpage: 'html', website: 'html', htm: 'html',
 };
 
 /** Each brick and the phrases that ask for it (all in plain form). A phrase of several words matches when its words
@@ -22,20 +22,20 @@ export const BRICK_PHRASES: [string, string[]][] = [
   ['watermark', ['watermark', 'water mark']],
   ['stamp', ['stamp', 'mark as', 'mark them', 'mark it']],
   ['numbers', ['page number', 'number page', 'number the page', 'numbering', 'paginate', 'add number', 'number them']],
-  ['metadata', ['properties', 'property', 'metadata', 'title', 'author']],
+  ['metadata', ['properties', 'property', 'metadata', 'title', 'author', 'subject']],
   ['secure', ['clean', 'clean up', 'cleanup', 'hidden data', 'remove hidden', 'personal data', 'sanitize', 'sanitise', 'safe to share', 'share safely', 'strip metadata', 'remove metadata', 'privacy', 'anonymize', 'anonymise']],
   ['pdfa', ['pdfa', 'pdf/a', 'archive format', 'long term', 'archival', 'archiving']],
   ['protect', ['password', 'protect', 'lock', 'encrypt', 'secure with']],
   ['flatten', ['flatten', 'flat form']],
   ['nocomments', ['remove comment', 'delete comment', 'no comment', 'strip comment', 'without comment']],
-  ['paper', ['fit to', 'paper size', 'a4', 'letter size', 'legal size', 'a3', 'a5', 'us letter']],
-  ['blank', ['blank page', 'empty page']],
+  ['paper', ['fit to', 'paper size', 'a4', 'letter size', 'legal size', 'a3', 'a5', 'us letter', 'resize', 'paper to', 'to letter', 'to legal', 'on letter', 'on legal', 'letter paper', 'legal paper']],
+  ['blank', ['blank page', 'empty page', 'append page']],
   ['booklet', ['booklet', 'imposition', 'fold']],
   ['reverse', ['reverse', 'backward', 'reverse order', 'flip order', 'last to first']],
   ['dark', ['dark', 'night', 'dark mode', 'dark reading', 'easy on the eye']],
   ['pages', ['first page', 'last page', 'only page', 'keep page', 'pages', 'page']],
   ['topdf', ['to pdf', 'into pdf', 'as pdf', 'make pdf', 'convert', 'each into pdf', 'pdf each', 'make them pdf', 'save as pdf']],
-  ['combine', ['combine', 'merge', 'join', 'put together', 'one file', 'single file', 'into one', 'all together', 'together', 'bundle', 'gallery', 'one report', 'collect', 'compile', 'stitch']],
+  ['combine', ['combine', 'merge', 'join', 'put together', 'one file', 'single file', 'into one', 'all together', 'together', 'bundle', 'gallery', 'one report', 'collect', 'compile', 'stitch', 'append']],
 ];
 
 /** What Combine into makes, by the words for it. */
@@ -46,7 +46,14 @@ export const TARGET_WORDS: [string, string[]][] = [
   ['pdf', ['pdf', 'one pdf', 'single pdf']],
 ];
 
+/** Stamp words known by name, so a misspelling of one is read as it ("aproved"). Any other word said after "stamp" or
+ *  "mark as" is stamped as said (understand.ts), so this list stays short: each word here is one more that others are
+ *  corrected to. */
 export const STAMPS = ['approved', 'paid', 'received', 'draft', 'copy', 'confidential', 'rejected', 'void'];
+
+/** Words that are never "corrected", though a known word is a letter or two away ("switch" is not "stitch", "clear"
+ *  is not "clean", "selected" is not "rejected"). Add a word here when the corrector gets one wrong. */
+export const NEVER_FIX = new Set(['switch', 'switched', 'research', 'clear', 'cleared', 'select', 'selected', 'elect', 'elected']);
 
 /** Words never corrected and never read as a brick (they glue a request together). */
 const GLUE = new Set(['a', 'an', 'the', 'to', 'of', 'in', 'on', 'it', 'is', 'as', 'by', 'and', 'or', 'all', 'my', 'me', 'them', 'these', 'those', 'this', 'that', 'then', 'also', 'into', 'with', 'for', 'from', 'each', 'every', 'one', 'make', 'turn', 'put', 'please', 'can', 'you', 'i', 'want', 'need', 'some', 'only', 'first', 'last', 'just', 'now', 'again', 'but', 'instead', 'not', 'no', 'dont', 'without', 'remove', 'add', 'file', 'files', 'called', 'named', 'name', 'title', 'titled', 'so', 'they', 'are', 'be', 'too', 'very', 'up', 'out', 'do', 'get', 'give', 'let', 'after', 'before', 'both', 'plus', 'per']);
@@ -88,11 +95,11 @@ export interface Token { said: string; word: string; fixed: boolean }
 /** A request as words, each corrected to the closest known word when it is not one (and close enough). */
 export function tokens(text: string): Token[] {
   const out: Token[] = [];
-  for (const raw of text.replace(/[“”"]/g, ' " ').split(/[^\p{L}\p{N}/"'-]+/u).filter(Boolean)) {
+  for (const raw of text.replace(/[‘’]/g, "'").replace(/[“”"]/g, ' " ').split(/[^\p{L}\p{N}/"'-]+/u).filter(Boolean)) {
     const said = raw.replace(/^'+|'+$/g, '');
     if (!said) continue;
     const p = plain(said.replace(/'/g, ''));
-    if (VOCAB.has(p) || GLUE.has(p) || /^\d/.test(p) || p.length <= 4) { out.push({ said, word: p, fixed: false }); continue; }
+    if (VOCAB.has(p) || GLUE.has(p) || /^\d/.test(p) || p.length <= 4 || NEVER_FIX.has(said.toLowerCase())) { out.push({ said, word: p, fixed: false }); continue; }
     // the closest known word, if near enough: one letter off for words of 5 or 6 letters, two for longer ones (a word of
     // 4 letters or fewer is never changed: "tidy" is not "tiny")
     const limit = p.length <= 6 ? 1 : 2;
