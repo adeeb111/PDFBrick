@@ -458,6 +458,7 @@ pub fn cli_output(app: AppHandle, request: Request<'_>) -> Result<String, String
     let name = crate::files::safe_name(&name);
     if name.is_empty() || name.starts_with('.') || name.contains(['/', '\\', ':', '\0']) { return Err("Not a plain file name.".into()); }
     let bytes = crate::files::body_bytes(&request)?;
+    crate::bricks::fits(bytes.len())?;
     let mut written = s.written.lock().map_err(|_| "Busy.".to_string())?;
     let (target, exact) = match s.job.out.as_deref() {
         Some(o) if is_dir_like(o) => (o.join(&name), false),

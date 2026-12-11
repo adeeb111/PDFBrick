@@ -61,16 +61,19 @@ fn target(dir: &Path, rel: &str, make: bool) -> Result<PathBuf, String> {
     Ok(parent.join(file.file_name().ok_or("Not a path inside the site.")?))
 }
 
+static LIST: std::sync::Mutex<()> = std::sync::Mutex::new(());
 /// Opens the folder picker and remembers the folder. Returns its path, or None when cancelled.
 #[tauri::command]
 pub async fn pick_site_folder(app: AppHandle) -> Result<Option<String>, String> {
     let Some(picked) = app.dialog().file().blocking_pick_folder() else { return Ok(None) };
     let path = picked.into_path().map_err(|e| e.to_string())?.canonicalize().map_err(|e| e.to_string())?;
+    /* one at a time, and the list swapped in whole (a kill mid-write keeps the old list) */
+    let _one = LIST.lock().unwrap_or_else(|e| e.into_inner());
     let mut list = roots(&app);
     if !list.contains(&path) { list.push(path.clone()); }
     /* (one that cannot be reached now, on a drive not plugged in, is kept) */
     let json = serde_json::to_string(&list.iter().map(|p| p.to_string_lossy().to_string()).collect::<Vec<_>>()).map_err(|e| e.to_string())?;
-    std::fs::write(store(&app)?, json).map_err(|e| e.to_string())?;
+    crate::files::write_atomic(&store(&app)?, json.as_bytes())?;
     Ok(Some(path.to_string_lossy().to_string()))
 }
 
