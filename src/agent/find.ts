@@ -231,8 +231,28 @@ export function headingsApart(text: string): string {
   return lines.map((l, i) => { const x = l.trim(); return x && x.length <= 40 && x.split(/\s+/).length <= 6 && /^[\p{Lu}\p{N}]/u.test(x) && !/[.!?:;,]$/.test(x) && lines.slice(i + 1).some(n => n.trim()) ? `${x}.` : x; }).join(' ').replace(/\s+/g, ' ').trim();
 }
 
-/** Sentences, not cut after "Inc.", "Ltd.", "Mr.", "No." or before a small letter. */
-const ABBR = /\b(inc|ltd|co|corp|llc|mr|mrs|ms|dr|st|no|nos|vs|etc|e\.g|i\.e|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\.$/i;
+/** Sentences, not cut after "Inc.", "Ltd.", "Mr.", "No.", an initial ("J. Smith", "U.S. Army") or before a small letter. */
+/* short forms that are never a word of their own, in any case (add to the list: one per space) */
+const ABBR_ANY = new Set(('inc ltd co corp llc plc llp lp pty pte sdn bhd mr mrs ms mx dr drs st no nos vs etc e.g i.e al viz cf ibid ' +
+  'jan feb mar apr jun jul aug sep sept oct nov dec fig figs vol vols pp p para chap ch chs sect sec sched ref reg ' +
+  'supra infra seq approx incl excl ff ed eds edn trans cl n nn v ser pts bk bks tel min mins hr hrs yr yrs mo mos wk wks ' +
+  'sec secs ext ph dept depts univ govt assoc assn inst acad natl intl est ave blvd rd ln sq pl ct apt ste fl bldg rm dist ' +
+  'div mt ft pt tsp tbsp oz lb lbs gal qt cm mm km cc yd mi kg mg ml doz pk qty amt bal acct attn ca hwy pkwy fwy cir ' +
+  'cres plz trl ter rte jct regt bn prof sr jr snr jnr esq atty supt messrs mme mlle msgr mons rt').split(' '));
+/* short forms that are also words ("Art.", "Gen.", "Sun."): only as written with a capital */
+const ABBR_CAP = new Set(('Art Gen Col Rev Hon Lt Sgt Capt Maj Cpl Pvt Adm Cmdr Gov Sen Rep Pres Fr Br Bros Bro Sis Ven Bp Abp ' +
+  'Tab Ex Card Dcn Brig Ens Mid WO Asst Mgr Dir Treas Eq Id Mon Tue Tues Wed Thu Thur Thurs Fri Sat Sun').split(' '));
+/* after an initial, these begin a new sentence ("see Schedule A. The tenant pays"); a name goes on ("J. Smith") */
+const STARTS = new Set(('the a an it its this that these those he she they we i you in on at if when then there our your their ' +
+  'all each no not but and or so as for to from by with after before during while since until please see note').split(' '));
+function noStop(before: string, after: string): boolean {
+  const last = /(?:^|[\s(“"'])((?:\p{L}+\.)*\p{L}+)\.$/u.exec(before)?.[1];
+  if (!last) return false;
+  if (ABBR_CAP.has(last) || ABBR_ANY.has(last.toLowerCase())) return true;
+  /* an initial or a dotted short form ("J.", "U.S.", "Ph.D.", "B.Sc."), unless a sentence plainly starts after it */
+  if (/^\p{Lu}$/u.test(last) || /\./.test(last)) return !STARTS.has((/^[\p{L}']+/u.exec(after)?.[0] ?? '').toLowerCase());
+  return false;
+}
 export function sentencesOf(t: string): string[] {
   const out: string[] = [];
   let start = 0;
@@ -240,7 +260,7 @@ export function sentencesOf(t: string): string[] {
      short form such as "Inc." */
   for (const m of t.matchAll(/[.!?]\s+(?=[\p{Lu}\p{N}"“(])/gu)) {
     const end = m.index! + 1;
-    if (ABBR.test(t.slice(start, end))) continue;
+    if (t[m.index!] === '.' && noStop(t.slice(start, end), t.slice(m.index! + m[0].length))) continue;
     out.push(t.slice(start, end).trim()); start = m.index! + m[0].length;
   }
   out.push(t.slice(start).trim());
