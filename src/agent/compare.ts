@@ -4,15 +4,35 @@ import type { Doc } from './find';
 import { askOf, filterBy, restOf, showMoney, type Ask, type Facts } from './ontology';
 import { whenSaid } from './when';
 
-export interface Side { label: string; total: number; currency: string; files: { path: string; name: string; where: string; page?: number; amount: string }[]; without: number }
+export interface Side { label: string; total: number; currency: string; files: { path: string; name: string; where: string; page?: number; amount: string }[]; /** files left out: no total read, or (`other` of them) a total in another currency */ without: number; other?: number }
 export interface Comparison { left: Side; right: Side; changes: { name: string; delta: number }[]; currency: string }
 
-const KIND = /\b(invoices?|bills?|receipts?|quotes?|quotations?|statements?|expenses?|spending|costs?|purchases?|payments?)\b/i;
+/* the kinds of file a side may name, so the other side takes it too: the money words, and the kinds Ask tells files
+   apart by (ontology.ts) */
+const KIND = /\b(invoices?|bills?|receipts?|quotes?|quotations?|estimates?|statements?|expenses?|spending|costs?|purchases?|payments?|contracts?|agreements?|reports?|forms?|letters?|cvs?|resumes?|résumés?)\b/i;
+/* a full stop after these does not end the sentence ("Dec. invoices", "Acme Inc. vs Globex") */
+const MONTH = /\b(jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\.$/i;
+const ABBR_IN = /\b(jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\.(?=\s)/gi;
+const ABBR = /\b(jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec|vs|inc|ltd|co|corp|no|mr|mrs|ms|dr|st|e\.g|i\.e|approx)\.$/i;
+/** The first sentence, and what follows it. A month's or a company's full stop does not end it ("Dec. invoices", "Acme
+ *  Inc. vs Globex"); a company's does when a new sentence starts with a capital after it. */
+function firstOf(text: string): [string, string] {
+  const bits = text.trim().split(/(?<=[.?!])\s+/);
+  let n = 1;
+  while (n < bits.length && ABBR.test(bits[n - 1]) && (/^[\p{Ll}\d]/u.test(bits[n]) || MONTH.test(bits[n - 1]))) n++;
+  return [bits.slice(0, n).join(' '), bits.slice(n).join(' ')];
+}
+/** The message is one comparison and nothing more: a second question after it is answered on its own. */
+export const onlyCompares = (text: string) => !!sidesOf(text) && !/[\p{L}\p{N}]/u.test(firstOf(text)[1]);
+
 /** The two sides of a comparison, each completed with what they share ("December invoices" and "November" → the
  *  November invoices). null: the text compares nothing. */
 export function sidesOf(text: string): [string, string] | null {
-  const s = text.trim().split(/(?<=[.?!])\s+/)[0].replace(/[.?!]+$/, '');
-  const m = /^(?:please\s+)?(?:compare|what(?:'s| is) the difference between|difference between)\s+(.+?)\s+(?:with|to|and|vs\.?|versus|against)\s+(.+)$/i.exec(s) ?? /^(.+?)\s+(?:vs\.?|versus)\s+(.+)$/i.exec(s);
+  const s = firstOf(text)[0].replace(/[.?!]+$/, '').replace(ABBR_IN, '$1');
+  /* "with", "vs", "to" part the sides before "and" does: "sales and marketing with engineering" */
+  const lead = String.raw`^(?:please\s+)?(?:compare|what(?:'s| is) the difference between|difference between)\s+(.+?)\s+`;
+  const m = new RegExp(`${lead}(?:with|to|vs\\.?|versus|against)\\s+(.+)$`, 'i').exec(s) ?? new RegExp(`${lead}and\\s+(.+)$`, 'i').exec(s)
+    ?? /^how (?:do|does|did)\s+(.+?)\s+compare\s+(?:with|to|against)\s+(.+)$/i.exec(s) ?? /^(.+?)\s+(?:vs\.?|versus)\s+(.+)$/i.exec(s);
   if (!m) return null;
   let [l, r] = [m[1].trim(), m[2].trim()];
   const kind = KIND.exec(l)?.[0] ?? KIND.exec(r)?.[0];
@@ -30,7 +50,8 @@ function side(label: string, rows: { d: Doc; f: Facts }[], currency: string): { 
   const counted = rows.filter(r => r.f.total);
   const mine = counted.filter(r => r.f.total!.currency === currency);
   const total = Math.round(mine.reduce((n, r) => n + r.f.total!.value, 0) * 100) / 100;
-  return { s: { label, total, currency, files: mine.map(r => ({ path: r.d.path, name: r.d.name, where: r.f.total!.where, page: r.f.total!.page, amount: showMoney(r.f.total!) })), without: rows.length - mine.length }, rows: mine };
+  const other = counted.length - mine.length;
+  return { s: { label, total, currency, files: mine.map(r => ({ path: r.d.path, name: r.d.name, where: r.f.total!.where, page: r.f.total!.page, amount: showMoney(r.f.total!) })), without: rows.length - mine.length, ...(other ? { other } : {}) }, rows: mine };
 }
 const mainCurrency = (l: string[]) => { const n = new Map<string, number>(); for (const c of l) n.set(c, (n.get(c) ?? 0) + 1); return [...n].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '$'; };
 
