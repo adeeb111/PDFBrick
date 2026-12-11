@@ -1,7 +1,7 @@
 // Make: what Write, Slides and Notes build from what is already there, in one click: lines into a table, a table into
 // a chart, a document's headings into a deck. Shared by the Edit ribbon and the notebook.
 import { esc } from '../app/dom';
-import { t } from '../i18n/i18n';
+import { t, locale } from '../i18n/i18n';
 import { sanitizeHtml } from './sanitize';
 import type { DPage } from '../draw/model';
 import type { ChartSpec } from '../office/chart-part';
@@ -27,11 +27,15 @@ const dotsProof = (c: string) => /^\d{1,3}(\.\d{3}){2,}$/.test(c) || /^(\d+|\d{1
 const dotsVeto = (c: string) => /^\d+\.(\d{1,2}|\d{4,})$/.test(c);
 export const dotsGroup = (cells: string[]) => { const z = dotsClean(cells); return z.some(dotsProof) && !z.some(dotsVeto); };
 /** The same for each column of a table: a column's own cells decide when they can, else the whole table does, unless the
- *  column holds a plain decimal such as 3.5. */
-export function columnDots(cols: string[][]): boolean[] {
+ *  column holds a plain decimal such as 3.5. tie: a column of only 1.234 and 2.500, which can be read either way, is
+ *  read as thousands (the app's language writes a decimal comma). */
+export function columnDots(cols: string[][], tie = false): boolean[] {
   const all = dotsGroup(cols.flat());
-  return cols.map(col => dotsGroup(col) || (all && !dotsClean(col).some(dotsVeto)));
+  const either = (col: string[]) => { const z = dotsClean(col).filter(c => c !== ''); return z.length > 0 && z.every(c => /^\d{1,3}(\.\d{3})+$/.test(c)); };
+  return cols.map(col => dotsGroup(col) || (all && !dotsClean(col).some(dotsVeto)) || (tie && either(col)));
 }
+/** Whether the app's language writes a decimal comma (1,5), so a lone 1.234 is more likely a thousand. */
+const decimalComma = () => { try { return new Intl.NumberFormat(locale()).formatToParts(1.5).find(p => p.type === 'decimal')?.value !== '.'; } catch { return false; } };
 /** A number as people write it in a table: currency and per cent signs, thousands commas, apostrophes or Indian
  *  grouping, a typographic minus, accounting negatives, a decimal comma (1,5 and 1.200,50). */
 export function cellNumber(c: string, dots = false): number | null {
@@ -51,7 +55,7 @@ export function cellNumber(c: string, dots = false): number | null {
  *  numbers in it. */
 export async function rowsToChart(rows: string[][]): Promise<ChartSpec | null> {
   if (rows.length < 2 || rows[0].length < 2) return null;
-  const dots = columnDots(rows[0].slice(1).map((_, j) => rows.slice(1).map(r => r[j + 1] ?? '')));
+  const dots = columnDots(rows[0].slice(1).map((_, j) => rows.slice(1).map(r => r[j + 1] ?? '')), decimalComma());
   const series = rows[0].slice(1).map((name, j) => ({ name: name || t('Series {n}', { n: j + 1 }), values: rows.slice(1).map(r => cellNumber(r[j + 1] ?? '', dots[j])) }));
   if (!series.some(q => q.values.some(v => v !== null))) return null;
   const { readSpec } = await import('../office/chart-part');
