@@ -226,8 +226,9 @@ export function fixLinks(src: PDFDocument, out: PDFDocument, from: number[], pag
 }
 
 /** The form fields whose boxes are on the copied pages join the new file's form, with only those boxes. Fields with
- *  the same name as one already in the file get a number after the name, so two forms merged keep their own answers. */
-function carryForm(src: PDFDocument, out: PDFDocument, pages: PDFPage[]) {
+ *  the same name as one already in the file get a number after the name, so two forms merged keep their own answers.
+ *  `from`: the source page each copied page came from, so the form's calculation order (/CO) can come along. */
+export function carryForm(src: PDFDocument, out: PDFDocument, pages: PDFPage[], from?: number[]) {
   const sAcro = src.catalog.lookup(PDFName.of('AcroForm'));
   if (!(sAcro instanceof PDFDict)) return;
   const ctx = out.context, kept = new Set<string>(), roots: PDFRef[] = [];
@@ -306,6 +307,44 @@ function carryForm(src: PDFDocument, out: PDFDocument, pages: PDFPage[]) {
     } else names.add(t);
     list.push(ref);
   }
+  if (from) carryOrder(src, out, sAcro, acro as PDFDict, pages, from);
+}
+
+/** The order calculated fields are worked out in (/CO) comes with the fields that came along, after any order the
+ *  file already has. A copied box and its field are matched to the source's by walking both up from the same box. */
+function carryOrder(src: PDFDocument, out: PDFDocument, sAcro: PDFDict, acro: PDFDict, pages: PDFPage[], from: number[]) {
+  const sco = sAcro.lookup(PDFName.of('CO'));
+  if (!(sco instanceof PDFArray) || !sco.size()) return;
+  const ctx = out.context, srcPages = src.getPages(), map = new Map<string, PDFRef>();
+  pages.forEach((p, k) => {
+    const sp = srcPages[from[k]], sa = sp?.node.lookup(PDFName.of('Annots')), oa = p.node.lookup(PDFName.of('Annots'));
+    if (!(sa instanceof PDFArray) || !(oa instanceof PDFArray)) return;
+    for (let i = 0; i < Math.min(sa.size(), oa.size()); i++) {
+      let s: PDFObject | undefined = sa.get(i), o: PDFObject | undefined = oa.get(i), guard = 0;
+      while (s instanceof PDFRef && o instanceof PDFRef && guard++ < 50) {
+        if (map.has(s.toString())) break;
+        map.set(s.toString(), o);
+        const sd: PDFObject | undefined = src.context.lookup(s), od: PDFObject | undefined = ctx.lookup(o);
+        if (!(sd instanceof PDFDict) || !(od instanceof PDFDict)) break;
+        s = sd.get(PDFName.of('Parent')); o = od.get(PDFName.of('Parent'));
+      }
+    }
+  });
+  /* only fields that are in the new file's form now (a field whose boxes were all left behind is not) */
+  const inForm = new Set<string>(), walk = (r: unknown, depth: number) => {
+    if (!(r instanceof PDFRef) || inForm.has(r.toString()) || depth > 50) return;
+    inForm.add(r.toString());
+    const d = ctx.lookup(r), kids = d instanceof PDFDict ? d.lookup(PDFName.of('Kids')) : undefined;
+    if (kids instanceof PDFArray) for (const k of kids.asArray()) walk(k, depth + 1);
+  };
+  const fields = acro.lookup(PDFName.of('Fields'));
+  if (fields instanceof PDFArray) for (const r of fields.asArray()) walk(r, 0);
+  const add = sco.asArray().map(r => (r instanceof PDFRef ? map.get(r.toString()) : undefined)).filter((r): r is PDFRef => !!r && inForm.has(r.toString()));
+  if (!add.length) return;
+  const co = acro.lookup(PDFName.of('CO')), have = co instanceof PDFArray ? co.asArray().map(String) : [];
+  const list = co instanceof PDFArray ? co : ctx.obj([]);
+  for (const r of add) if (!have.includes(r.toString())) list.push(r);
+  acro.set(PDFName.of('CO'), list);
 }
 
 /** The files attached to `src` (its /Names /EmbeddedFiles) are attached to `out` too; a name `out` already uses gets
@@ -390,7 +429,7 @@ export function carryAlong(src: PDFDocument, out: PDFDocument, from: number[], p
   const first = new Map<number, PDFRef>();
   from.forEach((s, k) => { if (!first.has(s)) first.set(s, pages[k].ref); });
   fixLinks(src, out, from, pages, s => first.get(s));
-  carryForm(src, out, pages);
+  carryForm(src, out, pages, from);
   carryFiles(src, out);
   carryLayers(src, out);
   const moved = moveOutline(readOutline(src), p => where.get(p));
