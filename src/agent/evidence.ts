@@ -6,14 +6,107 @@
 //  (and, as a reply of its own, "not in your files").
 // The checks themselves are listed under the answer, each passed or not.
 import { datesIn } from './when';
-import { conflict, factsIn, fieldFit } from './facts';
+import { conflict, curFits, factsIn, fieldFit, moneyIn, readNumber } from './facts';
 
 export type State = 'verified' | 'inferred' | 'closest' | 'contradictory';
 export interface Check { label: string; ok: boolean }
 
 const flat = (s: string) => s.toLowerCase().replace(/[“”"'‘’]/g, '').replace(/\s+/g, ' ').trim();
-const money = (s: string) => [...s.matchAll(/(?:[$€£৳₹]|\b(?:USD|CAD|EUR|GBP|BDT)\s?)\s?(\d{1,3}(?:,\d{3})*(?:\.\d{2})?|\d+(?:\.\d{2})?)/g)].map(m => Number(m[1].replace(/,/g, '')));
-const counts = (s: string) => [...s.replace(/(?:[$€£৳₹]\s?)\d[\d,.]*/g, ' ').matchAll(/\b(\d+(?:\.\d+)?)\s+(days?|weeks?|months?|years?|hours?|people|employees|pages|items|percent|%)/gi)].map(m => `${Number(m[1])} ${m[2].toLowerCase().replace(/s$/, '')}`);
+
+// ---- the values the contradiction check compares, when the lines do not label them (facts.ts reads those)
+
+/* "$1.5k", "$2bn", "₹5 lakh", "2 dozen": what a figure is multiplied by */
+const MAGS: Record<string, number> = { k: 1e3, thousand: 1e3, m: 1e6, mn: 1e6, million: 1e6, b: 1e9, bn: 1e9, billion: 1e9, t: 1e12, tn: 1e12, trillion: 1e12, lakh: 1e5, lakhs: 1e5, lac: 1e5, lacs: 1e5, crore: 1e7, crores: 1e7, dozen: 12 };
+const MAG_INNER = String.raw`(?:k|mn|bn|tn|m|b|t)(?![\p{L}\d])|\s(?:thousand|million|billion|trillion|lakhs?|lacs?|crores?)\b`;
+const MAG_MONEY = new RegExp(`^(?:${MAG_INNER})`, 'iu');
+const times = (g: string | undefined) => MAGS[(g ?? '').trim().toLowerCase()] ?? 1;
+/* the currencies facts.ts does not read yet, so the check still sees them (add one: a code, a sign or a word) */
+const MORE_CODES = ('KRW CZK HUF PLN ILS THB MYR IDR PHP TRY RUB UAH RON QAR KWD EGP NGN KES VND NPR KZT GEL AZN ISK HRK BAM RSD MKD ' +
+  'ALL MDL BYN AMD UZS KGS TJS TMT MNT LAK BND TWD MOP LKR MMK BTN MVR KHR AFN IQD SYP LBP JOD OMR YER MAD TND DZD LYD SDG ETB UGX ' +
+  'TZS ZMW BWP MZN AOA CDF RWF SOS ERN DJF BIF GHS XOF XAF FJD PGK SBD TOP WST VUV XPF XCD BBD BMD BZD GYD JMD TTD AWG ANG SRD ARS ' +
+  'BGN BHD BOB BSD CLP COP CRC CUP CVE DOP GIP GMD GNF GTQ HNL HTG IRR KMF KPW LRD LSL MGA MRU MUR MWK NAD NIO PAB PEN PYG SCR SHP ' +
+  'SLE SLL SSP STN SZL UYU VED VES ZWL ZWG ZIG CHE CHW FKP JEP GGP IMP KYD SVC BOV COU MXV UYI USN USS CLF XDR').split(' ');
+const MORE_SIGNS: Record<string, string> = { '₩': 'KRW', '₽': 'RUB', '₺': 'TRY', '₴': 'UAH', '₱': 'PHP', '₫': 'VND', '₪': 'ILS', '₸': 'KZT', '₾': 'GEL', '₼': 'AZN', '₡': 'CRC', '₲': 'PYG', '₵': 'GHS', '₦': 'NGN', '₨': '₨', '៛': 'KHR', '₮': 'MNT', '₭': 'LAK', '฿': 'THB', '₿': 'BTC', '₤': '₤', '₣': '₣', '₧': 'ESP', 'ƒ': 'ƒ', kr: 'kr', 'zł': 'PLN', 'kč': 'CZK', lei: 'RON', Ft: 'HUF', 'Fr.': 'CHF' };
+/* written after the figure ("500 dollars", "1 crore rupees") */
+const CUR_WORDS: Record<string, string> = { dollar: '$', buck: '$', euro: 'EUR', sterling: 'GBP', 'pounds sterling': 'GBP', rupee: 'INR', taka: 'BDT', yen: 'JPY', yuan: 'CNY', renminbi: 'CNY', peso: 'peso', franc: 'franc', rand: 'ZAR', reais: 'BRL', ruble: 'RUB', rouble: 'RUB', lira: 'lira', lire: 'lira', dirham: 'dirham', riyal: 'riyal', rial: 'rial', dinar: 'dinar', shilling: 'shilling', naira: 'NGN', cedi: 'GHS', kwacha: 'kwacha', baht: 'THB', ringgit: 'MYR', rupiah: 'IDR', dong: 'VND', zloty: 'PLN', 'złoty': 'PLN', forint: 'HUF', krona: 'SEK', kronor: 'SEK', krone: 'krone', kroner: 'krone', hryvnia: 'UAH', tenge: 'KZT', lev: 'BGN', leva: 'BGN', kuna: 'HRK' };
+const NUM = String.raw`(?:\d{1,3}(?:[   ']\d{3})+(?:[.,]\d+)?|\d[\d,.]*\d|\d)`;
+/* (a sign that is a word, "kr" or "lei", only as a word of its own) */
+const SIGNS = Object.keys(MORE_SIGNS).map(k => `${/^[a-z]/i.test(k) ? '\\b' : ''}${k.replace(/[.$]/g, '\\$&')}${/[a-z]$/i.test(k) ? '\\b' : ''}`).join('|');
+const WORDS = Object.keys(CUR_WORDS).map(w => (w.endsWith('s') || /^(taka|yen|yuan|renminbi|rand|reais|naira|baht|ringgit|rupiah|dong|tenge|kwacha|leva|lire|kronor|kroner)$/.test(w) ? w : `${w}s?`)).join('|');
+const CODE_RE = `\\b(?:${MORE_CODES.join('|')})\\b`;
+const MORE_MONEY = new RegExp(String.raw`(?<lead>\(?[-−]?\s?)(?:(?<code1>${CODE_RE})|(?<sign1>${SIGNS}))\s?(?<num1>${NUM})(?<mag1>${MAG_INNER})?(?<close>\)?)|(?<num2>${NUM})(?<mag2>${MAG_INNER})?\s?(?:(?<code2>${CODE_RE})|(?<sign2>${SIGNS})|\b(?<word>${WORDS})\b)`, 'giu');
+const curWord = (w: string) => { const k = w.toLowerCase(); return CUR_WORDS[k] ?? CUR_WORDS[k.replace(/s$/, '')] ?? k; };
+/** Amounts of money in a line, each with its currency and sign ("-$500" is not "$500", "€500" is not "$500"). */
+export function money(s: string): { n: number; cur: string }[] {
+  const out: { n: number; cur: string; at: number; end: number }[] = [];
+  for (const m of moneyIn(s)) {
+    /* "$1.5k", "$2 bn" */
+    const g = MAG_MONEY.exec(s.slice(m.end))?.[0];
+    out.push({ n: m.n * times(g), cur: m.cur, at: m.at, end: m.end + (g?.length ?? 0) });
+  }
+  for (const m of s.matchAll(MORE_MONEY)) {
+    const at = m.index!, end = at + m[0].length, x = m.groups!;
+    if (out.some(o => at < o.end && end > o.at)) continue;
+    const code = x.code1 ?? x.code2, sign = x.sign1 ?? x.sign2;
+    /* codes that are words too ("ALL", "TOP") only in capitals; "Ft" (forint) and "Fr." (franc) only as written, "ft" is feet */
+    if (code && code !== code.toUpperCase()) continue;
+    if (sign && /^(ft|fr\.)$/i.test(sign) && sign !== 'Ft' && sign !== 'Fr.') continue;
+    const fig = x.num1 ?? x.num2, v = readNumber(/^\d{1,3}\.\d{3}$/.test(fig) ? fig.replace('.', '') : fig);
+    if (v === null) continue;
+    const neg = /[-−]/.test(x.lead ?? '') || (/\(/.test(x.lead ?? '') && x.close === ')');
+    const cur = code ? code.toUpperCase() : sign ? MORE_SIGNS[sign] ?? MORE_SIGNS[sign.toLowerCase()] ?? sign : curWord(x.word!);
+    out.push({ n: (neg ? -1 : 1) * v * times(x.mag1 ?? x.mag2), cur, at, end });
+  }
+  return out.map(({ n, cur }) => ({ n: Math.round(n * 100) / 100, cur }));
+}
+
+/* the things a count counts (add one to the list: one per space, as written in the singular) */
+const COUNT_NOUNS = new Set(('day week month year hour minute second time people person employee page item percent % ' +
+  'invoice copy unit file document order ticket box contract receipt letter word line row entry record customer student child member photo email ' +
+  'book chapter section paragraph sentence table figure question answer room seat car house bag bottle appointment call visit meeting event task job project ' +
+  'user client patient guest voter follower subscriber flight train error issue problem shop store school bank office team group family dog cat tree flower ' +
+  'folder link image video song teacher worker delivery lesson class course exam chart message note comment review rating star point goal report form application ' +
+  'shipment vehicle device track album playlist mile kilometre kilometer km metre meter kilogram kg gram litre liter mile man woman boy girl adult baby signature ' +
+  'stamp label tag cell field warning fault defect bug incident case claim policy account card key code password directory edition volume dollar euro pound ' +
+  'share vote night step kilo tonne ton lb').split(' '));
+/* the words that stand for one of them: plurals and short forms */
+const NOUN_OF: Record<string, string> = { people: 'person', persons: 'person', men: 'man', women: 'woman', children: 'child', percent: '%', 'per cent': '%', pct: '%',
+  mins: 'minute', min: 'minute', secs: 'second', sec: 'second', hrs: 'hour', hr: 'hour', yrs: 'year', yr: 'year', kilograms: 'kg', kilogram: 'kg', kilos: 'kg', kilo: 'kg', kgs: 'kg',
+  kilometres: 'km', kilometre: 'km', kilometers: 'km', kilometer: 'km', kms: 'km', metres: 'metre', meters: 'metre', meter: 'metre', litres: 'litre', liters: 'litre', liter: 'litre',
+  lbs: 'lb', tons: 'tonne', ton: 'tonne', tonnes: 'tonne', times: 'time', grams: 'gram' };
+const one = (w: string) => { const x = w.toLowerCase(); if (NOUN_OF[x]) return NOUN_OF[x]; for (const c of [x, x.replace(/ies$/, 'y'), x.replace(/(?<=(?:x|ch|sh|ss|s))es$/, ''), x.replace(/s$/, '')]) if (COUNT_NOUNS.has(c)) return c; return null; };
+/* numbers written as words ("three pages", "twenty-five people", "a dozen copies") */
+const SMALL = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+function wordNumber(w: string): number | null {
+  const x = w.toLowerCase();
+  if (x === 'a dozen' || x === 'dozen') return 12;
+  if (SMALL.includes(x)) return SMALL.indexOf(x);
+  const [t, u] = x.split(/[-\s]/);
+  if (!TENS.includes(t) || !t) return null;
+  return TENS.indexOf(t) * 10 + (u ? (SMALL.indexOf(u) > 0 && SMALL.indexOf(u) < 10 ? SMALL.indexOf(u) : NaN) : 0);
+}
+/* (longest first, so "fourteen" is not read as "four") */
+const SPELLED = `(?:(?:${TENS.filter(Boolean).join('|')})(?:[-\\s](?:${SMALL.slice(1, 10).join('|')}))?|${[...SMALL].sort((a, b) => b.length - a.length).join('|')}|a dozen)`;
+const COUNT = new RegExp(String.raw`(?<![\p{L}\d.,])(${NUM}(?:\.\d+)?|${SPELLED})(?:(k|bn|mn)(?![\p{L}\d])|\s(thousand|million|billion|trillion|dozen|lakhs?|crores?)\b)?\s*(%|per cent|[\p{L}]+)`, 'giu');
+/** Counts in a line ("12 invoices", "50%", "30 minutes", "10kg", "three pages", "1.5k pages"), each a number and what it counts. */
+export function counts(s: string): { n: number; of: string }[] {
+  const out: { n: number; of: string }[] = [];
+  /* (money is not a count: its figures are taken out first) */
+  let t = s;
+  for (const m of [...moneyIn(s)].reverse()) t = `${t.slice(0, m.at)}${' '.repeat(m.end - m.at)}${t.slice(m.end)}`;
+  for (const m of t.matchAll(COUNT)) {
+    const of = one(m[4]);
+    if (!of) continue;
+    /* a space between the figure and the unit is needed for a word, not for "50%" or "10kg" */
+    const n0 = /^\d/.test(m[1]) ? readNumber(m[1].replace(/[   ']/g, '')) : wordNumber(m[1]);
+    if (n0 === null || Number.isNaN(n0)) continue;
+    const times = MAGS[(m[2] ?? m[3] ?? '').toLowerCase()] ?? 1;
+    out.push({ n: Math.round(n0 * times * 1000) / 1000, of });
+  }
+  return out;
+}
+
 
 /** What a question asks for: a date, an amount, a count, or something else. */
 export function asksFor(q: string): 'date' | 'money' | 'count' | null {
@@ -31,14 +124,22 @@ export function disagree(q: string, lines: { text: string; path: string }[]): bo
   if (lines.some(l => factsIn(l.text).some(f => fieldFit(q, f) >= 0.5))) return false;
   const kind = asksFor(q);
   if (!kind || new Set(lines.map(l => l.path)).size < 2) return false;
-  const vals = lines.map(l => kind === 'date' ? datesIn(l.text).map(String) : kind === 'money' ? money(l.text).map(String) : counts(l.text));
-  const byFile = new Map<string, Set<string>>();
-  lines.forEach((l, i) => { if (vals[i].length) byFile.set(l.path, new Set([...(byFile.get(l.path) ?? []), ...vals[i]])); });
+  /* each value as a key and a test of sameness: amounts by currency too ($ is any dollar), counts by what they count */
+  type V = { key: string; same: (o: V) => boolean };
+  /* a count of what the question names ("how many invoices") is compared, not the line's other counts */
+  const named = new Set([...q.matchAll(/\b(?:how many|number of|count of)\s+(?:the\s+|of\s+)?([\p{L}%]+)/giu)].map(m => one(m[1])).filter(Boolean));
+  const valuesOf = (t: string): V[] => {
+    if (kind === 'date') return datesIn(t).map(d => ({ key: String(d), same: o => o.key === String(d) }));
+    if (kind === 'money') return money(t).map(m => ({ key: `${m.cur} ${m.n}`, n: m.n, cur: m.cur, same(o: V & { n?: number; cur?: string }) { return o.n === m.n && curFits(o.cur ?? '', m.cur); } }));
+    const cs = counts(t), mine = cs.filter(c => named.has(c.of));
+    return (mine.length ? mine : named.size ? [] : cs).map(c => ({ key: `${c.n} ${c.of}`, same: o => o.key === `${c.n} ${c.of}` }));
+  };
+  const byFile = new Map<string, V[]>();
+  for (const l of lines) { const vs = valuesOf(l.text); if (vs.length) byFile.set(l.path, [...(byFile.get(l.path) ?? []), ...vs]); }
   if (byFile.size < 2) return false;
-  const sets = [...byFile.values()];
   /* they disagree when the files do not give the same values (one shared value among others is not agreement) */
-  const key = (s: Set<string>) => [...s].sort().join('|');
-  return new Set(sets.map(key)).size > 1;
+  const sets = [...byFile.values()], alike = (a: V[], b: V[]) => a.every(x => b.some(y => x.same(y))) && b.every(y => a.some(x => y.same(x)));
+  return sets.some(a => sets.some(b => !alike(a, b)));
 }
 
 /** The state of an answer, and the checks behind it. */
