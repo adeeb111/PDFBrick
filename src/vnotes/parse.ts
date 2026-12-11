@@ -75,7 +75,8 @@ export function parseNotes(src: string): Page[] {
     if (b?.k === 'p' && lines[i - 1]?.trim()) b.text += ` ${l}`; else cur(i).blocks.push({ k: 'p', text: l });
   }
   pages.push(page);
-  return pages.filter((p, i) => i === 0 || p.sections.length || p.title !== pages[i - 1]?.title);
+  /* an empty page left by a --- is dropped; one with its own line under the title is kept */
+  return pages.filter((p, i) => i === 0 || p.sections.length || p.sub || p.title !== pages[i - 1]?.title);
 }
 
 /** Words with their marks: **bold**, ==highlight==, `code`. */
