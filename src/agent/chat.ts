@@ -104,7 +104,7 @@ export interface Sources {
   why?: string[];
   /** false: answer the text as one question (a part of a longer one). */
   whole?: boolean;
-  /** How long to wait for the model (ms); 45 s unless said. */
+  /** How long to wait for the model (ms); 180 s unless said, as long as the app waits for a model on this PC. */
   wait?: number;
   /** Find in the open file (the reading bar's search): its hits, marked on the pages. */
   findHere?: (q: string) => Promise<{ k: number; page: number; before: string; match: string; after: string }[]>;
@@ -476,7 +476,8 @@ async function answerTo(text: string, src: Sources): Promise<Reply> {
   const f = formulaOf(text);
   if (f) { note(`Read as a sum: ${f.replace(/^=/, '')}`); note('Worked out by the Sheets formula engine.'); const v = calculate(f); return v !== null ? { kind: 'calc', formula: f, result: v } : { kind: 'none', text: 'I couldn\'t work that sum out. Check the numbers and signs, or the units (they must measure the same thing).' }; }
   /* a model that does not answer in time is not waited for: the file's own lines are shown instead */
-  if (src.ask) src = { ...src, ask: waited(src) };
+  let late = false;
+  if (src.ask) src = { ...src, ask: waited(src, () => { late = true; }) };
   /* "PO means purchase order": your words, kept in the glossary and used when searching */
   const g = teaching(text);
   if (g) { note(`You taught a word: "${g.term}" means "${g.means}". Kept in Memory.`); return { kind: 'taught', ...g, ok: teach(g.term, g.means) }; }
@@ -787,7 +788,7 @@ async function answerTo(text: string, src: Sources): Promise<Reply> {
       note(`Read from a table in ${p.name}: row "${f.table!.row}", column "${f.table!.col}".`);
     }
   }
-  note(a.from === 'model' ? 'The model wrote it from those passages; its numbers and quotes were checked against them.' : src.model ? 'Shown as the files have it (the model\'s version did not check out, or it did not answer).' : 'No model chosen: the lines are shown as the files have them.');
+  note(a.from === 'model' ? 'The model wrote it from those passages; its numbers and quotes were checked against them.' : src.model ? late ? 'The model took too long to answer: shown as the files have it.' : 'Shown as the files have it (the model\'s version did not check out, or it did not answer).' : 'No model chosen: the lines are shown as the files have them.');
   const lines = a.text.split('\n');
   const cites = a.cites.map((p, i) => ({ ...cite(p), quote: cell ? cell.raw : a.from === 'files' ? lines[i] : lineOf(p.text, a.text), hidden: flags.get(p) ?? (cleaned.has(`${p.path}\u0000${p.where}`) ? 'aimed' as const : undefined) }));
   const caveat = a.note ?? (safe.length < ps.length ? 'Some of the matching text is hidden on its page or written for AI tools, so it was kept from the model.' : undefined);
@@ -858,8 +859,9 @@ async function openDoc(h: Here): Promise<Doc> {
 }
 
 const SUMMING = new Set(terms('summarize summarise summary summaries sum up tldr tl dr key points main ideas gist overview recap short brief book report paper thing whole entire full everything quick quickly make write few sentences lines words bullet bullets'));
-const MODEL_WAIT = 45_000;
-const waited = (src: Sources): Sources['ask'] => { const ask = src.ask, wait = src.wait ?? MODEL_WAIT; return ask && ((a, b, c) => Promise.race([ask(a, b, c), new Promise<null>(res => setTimeout(() => res(null), wait))])); };
+/* (the same 180 s the app gives a model on this PC before it stops waiting, src-tauri/src/ai.rs: H1-11) */
+export const MODEL_WAIT = 180_000;
+export const waited = (src: Sources, late?: () => void): Sources['ask'] => { const ask = src.ask, wait = src.wait ?? MODEL_WAIT; return ask && ((a, b, c) => Promise.race([ask(a, b, c), new Promise<null>(res => setTimeout(() => { late?.(); res(null); }, wait))])); };
 const isBookName = (n: string) => /\.(xlsx|xlsm|csv|tsv)$/i.test(n);
 /** Asked of PDFBrick, not something to do with it, and not about a file that names it. */
 const asksApp = (q: string) => (/^(hey |ok |please )*(how|what|whats|which|where|who|why|when|does|do|is|are|can|could|explain|describe|tell|list)\b/i.test(q.trim()) || /\?\s*$/.test(q) || q.trim().split(/\s+/).length <= 4) && !/\b(this|the open|the attached|these|those) (file|files|document|documents|pdf|page|book|contract|report)\b|\bmention/i.test(q);
