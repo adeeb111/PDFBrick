@@ -17,8 +17,8 @@ import { hintBtn, wireHints } from '../src/ui/hint';
 import { showSave, closePopupsOnOutside } from '../src/ui/phonetop';
 import { mayLeaveScan, squareToQuad } from '../src/phone/scan';
 import { gripReach, edEscape } from '../src/mobile/pageedit';
-import { fillLog, escapeClears, pwFields, takePw } from '../src/workflow/studio';
-import { sessionPasswords } from '../src/workflow/steps';
+import { fillLog, escapeClears } from '../src/workflow/studio';
+import { sessionPasswords, pwFields, takePw } from '../src/workflow/steps';
 
 afterEach(() => { document.body.innerHTML = ''; asked.length = 0; answer = false; });
 const esc = (on: EventTarget = document.body) => { const e = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }); on.dispatchEvent(e); return e; };
