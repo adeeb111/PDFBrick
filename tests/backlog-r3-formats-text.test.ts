@@ -75,3 +75,14 @@ describe('code editor (T1-4)', () => {
     expect((document.querySelector('.codeview textarea') as HTMLTextAreaElement).value).toBe('one changed');
   });
 });
+
+describe('Format on markup (T100-4)', () => {
+  it('a <pre> keeps its spaces and a space-only span keeps its space, again on a second run', async () => {
+    const { formatCode } = await import('../src/text/code');
+    const once = await formatCode('<div><pre>    four\n      six</pre><span> </span><b>a</b> <i>b</i></div>', 'html');
+    expect(once).toContain('<pre>    four\n      six</pre>');
+    expect(once).toContain('<span> </span>');
+    expect(once).toContain('</b> <i>');
+    expect(await formatCode(once, 'html')).toBe(once);
+  });
+});
