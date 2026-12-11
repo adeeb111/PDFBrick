@@ -330,6 +330,7 @@ async function openNotebook(f: { name: string; bytes: Uint8Array }, base: string
   const nb = await notebookToHtml(txt(f), base);
   fact(t('Language'), nb.lang); note(t('Nothing in the notebook was run.'));
   if (nb.shown < nb.cells) left(tn(nb.cells - nb.shown, '{n} cell after the first {first}', '{n} cells after the first {first}', { first: nb.shown }));
+  if (nb.otherLeft) left(tn(nb.otherLeft, '{n} output in a kind not shown here (a widget, LaTeX or the like)', '{n} outputs in kinds not shown here (widgets, LaTeX or the like)'));
   if (nb.svgLeft) left(tn(nb.svgLeft, '{n} SVG figure that could not be drawn here (the text written under it is shown)', '{n} SVG figures that could not be drawn here (the text written under them is shown)'));
   // cleaned once more as a whole, as EPUB is: nothing from the file reaches the page unchecked
   const { sanitizeHtml } = await import('../text/sanitize');
