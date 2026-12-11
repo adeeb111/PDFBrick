@@ -2,6 +2,7 @@
    (1,234.56, 1.234,56, 1 234,56, 1'234.56, 1,23,456.78, 1234.56), its sign (-12, 12-, (12)), and the currency
    written before or after it ($, US$, €, ₹, Rs., USD, EUR 500, 500 EUR, 500€, 500 dollars). The lists are plain words
    so a missing currency is one more word. */
+import { oneGroup } from './number-style';
 
 /* ISO 4217 codes, and a few that are used like them (GGP, IMP, JEP, RMB). Read in capitals only: "ALL", "TOP" or "CUP"
    in lower case are words. */
@@ -47,8 +48,10 @@ export function readAmount(s: string): number | undefined {
   else if (/^[-−]/.test(t)) { sign = -1; t = t.slice(1); }
   else if (/-$/.test(t)) { sign = -1; t = t.slice(0, -1); }
   let n: number;
+  const one = oneGroup(t);
+  if (one !== undefined) n = one;
   /* (an apostrophe groups thousands, as in Switzerland) */
-  if (/^\d{1,3}(['’]\d{3})+([.,]\d{1,2})?$/.test(t)) n = Number(t.replace(/['’]/g, '').replace(',', '.'));
+  else if (/^\d{1,3}(['’]\d{3})+([.,]\d{1,2})?$/.test(t)) n = Number(t.replace(/['’]/g, '').replace(',', '.'));
   else if (/^\d{1,3}(,\d{3})+(\.\d{1,3})?$/.test(t) || /^\d{1,2}(,\d{2})+,\d{3}(\.\d{1,2})?$/.test(t) || /^\d+(\.\d{1,2})?$/.test(t) || /^(\d{4,}|0)\.\d{3}$/.test(t)) n = Number(t.replace(/,/g, ''));
   else if (/^\d{1,3}(\.\d{3})+(,\d{1,3})?$/.test(t) || /^\d+,\d{1,2}$/.test(t) || /^(\d{4,}|0),\d{3}$/.test(t)) n = Number(t.replace(/\./g, '').replace(',', '.'));
   else return undefined;

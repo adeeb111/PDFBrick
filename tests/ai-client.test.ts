@@ -92,8 +92,13 @@ describe('the window that shows what will go', () => {
 describe('the Assistant\'s addresses', () => {
   it('are judged as the desktop app judges them', () => {
     for (const ok of ['http://localhost:11434/v1', 'http://127.0.0.1:1234', 'http://192.168.1.20:1234/v1/', 'http://[::1]:8080/v1', 'http://[fd00::1]/v1', 'http://172.20.0.4/v1']) expect(C.onNetwork(ok), ok).toBe(true);
-    for (const no of ['http://10.999.1.1/v1', 'http://localhost:11434?x=1', 'http://127.0.0.1@evil.test/', 'http://10.evil.test/v1', 'http://172.32.0.1/', 'ftp://localhost/', 'localhost:11434']) expect(C.onNetwork(no), no).toBe(false);
+    for (const no of ['http://10.999.1.1/v1', 'http://localhost:11434?x=1', 'http://127.0.0.1@evil.test/', 'http://172.32.0.1/', 'http://8.8.8.8/v1', 'http://[2001:db8::1]/v1', 'ftp://localhost/', 'localhost:11434']) expect(C.onNetwork(no), no).toBe(false);
     expect(C.addressProblem('custom', 'https://models.example.test/v1')).toBeNull();
+    /* a name on the network: taken here, looked up by the desktop app (private addresses only), and shown first (H1-19) */
+    for (const name of ['http://ollama.local:11434/v1', 'http://mynas:11434/v1', 'http://10.evil.test/v1']) {
+      expect(C.addressProblem('local', name), name).toBeNull();
+      expect(C.target({ ...base, aiMode: 'local', aiLocalUrl: name } as never)?.leaves, name).toBe(true);
+    }
     expect(C.addressProblem('custom', 'https://models.example.test/v1?key=1')).not.toBeNull();
     expect(C.addressProblem('custom', '')).not.toBeNull();
   });
