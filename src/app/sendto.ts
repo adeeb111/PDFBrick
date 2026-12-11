@@ -28,7 +28,10 @@ const I = {
 };
 const escH = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 const tableHtml = (rows: string[][]) => `<table border="1" style="border-collapse:collapse;width:100%">${rows.map((r, i) => `<tr>${r.map(c => (i ? `<td>${escH(c)}</td>` : `<th>${escH(c)}</th>`)).join('')}</tr>`).join('')}</table>`;
-const csv = (rows: string[][]) => rows.map(r => r.map(c => (/[",\n\r]/.test(c) || /^[=+\-@]/.test(c) ? `"${(/^[=+\-@]/.test(c) ? `'${c}` : c).replace(/"/g, '""')}"` : c)).join(',')).join('\r\n') + '\r\n';
+/** A cell a spreadsheet would run (=, +, -, @, the | and % command starts, a tab or return first, or any of them after
+ *  spaces) is kept as text: a ' goes before it. */
+const formulaLike = (c: string) => /^[\t\r]|^\s*[=+\-@|%]/.test(c);
+export const csv = (rows: string[][]) => rows.map(r => r.map(c => (/[",\n\r]/.test(c) || formulaLike(c) ? `"${(formulaLike(c) ? `'${c}` : c).replace(/"/g, '""')}"` : c)).join(',')).join('\r\n') + '\r\n';
 
 /** Where a thing can go. */
 export function destinations(x: Thing): Dest[] {
