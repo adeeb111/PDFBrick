@@ -74,6 +74,6 @@ export function wireHints() {
     e.preventDefault(); e.stopPropagation();
     if (owner === b) hide(); else show(b);
   }, true);
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && owner) hide(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && owner) { e.preventDefault(); hide(); } });
   document.addEventListener('scroll', hide, true);
 }

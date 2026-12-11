@@ -66,7 +66,13 @@ export async function tabMenu(id: string, x: number, y: number) {
   document.body.append(m);
   const close = () => { m.remove(); removeEventListener('pointerdown', out, true); removeEventListener('keydown', key, true); };
   const out = (e: Event) => { if (!m.contains(e.target as Node)) close(); };
-  const key = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+  // Escape is taken (the newest toast stays); the arrows, Home and End move between the items that can be pressed
+  const key = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') { e.preventDefault(); close(); return; }
+    const bs = [...m.querySelectorAll<HTMLButtonElement>('button:not([disabled])')], k = bs.indexOf(document.activeElement as HTMLButtonElement);
+    const to = e.key === 'ArrowDown' ? (k + 1) % bs.length : e.key === 'ArrowUp' ? (k + bs.length - 1) % bs.length : e.key === 'Home' ? 0 : e.key === 'End' ? bs.length - 1 : -1;
+    if (to >= 0 && bs.length) { e.preventDefault(); bs[to].focus(); }
+  };
   addEventListener('pointerdown', out, true); addEventListener('keydown', key, true);
   m.addEventListener('click', e => {
     const k = (e.target as HTMLElement).closest<HTMLElement>('[data-k]')?.dataset.k; if (!k) return;
