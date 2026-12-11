@@ -25,9 +25,10 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 function month(v: string, excelHeader: boolean, dayFirst = false): [number, number] | null {
   const t = v.trim();
   let m = /^(\d{4})[-/.](\d{1,2})(?:[-/.]\d{1,2})?(?:[ T].*)?$/.exec(t);
-  if (m) return [+m[1], +m[2]];
+  /* (a month past 12, or 0, is not a date) */
+  if (m) return +m[2] >= 1 && +m[2] <= 12 ? [+m[1], +m[2]] : null;
   m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/.exec(t);
-  if (m) { const a = +m[1], b = +m[2]; return [+m[3], a > 12 || (dayFirst && b <= 12) ? b : a]; }
+  if (m) { const a = +m[1], b = +m[2], mo = a > 12 || (dayFirst && b <= 12) ? b : a; return mo >= 1 && mo <= 12 ? [+m[3], mo] : null; }
   m = /^([A-Za-z]{3})[a-z]*\.?\s+(\d{4})$/.exec(t);
   if (m) { const k = MONTHS.findIndex(x => x.toLowerCase() === m![1].toLowerCase()); return k >= 0 ? [+m[2], k + 1] : null; }
   if (excelHeader && /^\d{5}(\.\d+)?$/.test(t)) { const d = new Date(Date.UTC(1899, 11, 30) + Math.floor(+t) * 86400000); return [d.getUTCFullYear(), d.getUTCMonth() + 1]; }

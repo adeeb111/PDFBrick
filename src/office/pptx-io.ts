@@ -588,7 +588,7 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
           const rot = Number(xf?.getAttribute('rot') ?? 0) / 60000;
           // a cropped picture shows only the part kept (cut when it is made into PNG)
           const cut = blip?.parentElement ? [...blip.parentElement.children].find(c => c.localName === 'srcRect') : undefined;
-          const crop = cut ? (['l', 't', 'r', 'b'] as const).map(a => Math.min(0.99, Math.max(0, Number(cut.getAttribute(a) ?? 0) / 100000))) : null;
+          const crop = cut ? (['l', 't', 'r', 'b'] as const).map(a => Math.min(0.99, Math.max(0, Number(cut.getAttribute(a) ?? 0) / 100000 || 0))) : null;
           // a video or sound shows its poster picture; PowerPoint's own is kept when saved back
           const isMedia = /<(?:\w+:)?(videoFile|audioFile|wavAudioFile|quickTimeFile)\b|<p14:media\b/.test(new XMLSerializer().serializeToString(el));
           /* (the file itself, when it is inside this one: Present plays it) */

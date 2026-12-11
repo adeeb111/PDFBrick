@@ -39,8 +39,10 @@ const REF_OK = /^(?:PAGEREF|REF) [\p{L}_][\p{L}\p{M}\p{N}_.-]{0,39}(?: \\[a-zA-Z
 const TOC_OK = /^TOC(?: \\[a-zA-Z](?: (?:"[^"<>]{0,200}"|[\w-]{1,40}))?){0,14}$/;
 const CITE_OK = /^CITATION [^\s"\\]{1,40}(?: \\[a-zA-Z]+(?: (?:"[^"<>]{0,200}"|[\w.-]{1,20}))?){0,30}$/;
 const hex = (c: string) => {
-  const m = /rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)(?:[,\s/]+([\d.]+))?/.exec(c);
-  if (m) return m[4] !== undefined && Number(m[4]) === 0 ? '' : [m[1], m[2], m[3]].map(v => Math.min(255, Number(v)).toString(16).padStart(2, '0')).join('').toUpperCase();
+  const m = /rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)(?:[,\s/]+([\d.]+)(%?))?/.exec(c);
+  /* a see-through colour is written as it looks on white paper (Word has no see-through text colour) */
+  const a = m?.[4] === undefined ? 1 : Math.min(1, Number(m[4]) / (m[5] ? 100 : 1));
+  if (m) return a === 0 ? '' : [m[1], m[2], m[3]].map(v => Math.round(255 - (255 - Math.min(255, Number(v))) * a).toString(16).padStart(2, '0')).join('').toUpperCase();
   const h = /^#([0-9a-f]{6})$/i.exec(c.trim()); return h ? h[1].toUpperCase() : '';
 };
 // the first real font of a CSS font list: Word has no font named "monospace" or "serif", so a list of only those
