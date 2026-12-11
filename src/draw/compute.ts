@@ -3,18 +3,33 @@
 import { cpPlan, type CpWord } from './compute-plan.js';
 import { uid, type DPage, type DPic } from './model';
 import type { Clip } from './features';
-import { t } from '../i18n/i18n';
+import { t, currentLang } from '../i18n/i18n';
+import { ocrLangOf } from '../text/indic-ocr';
 
 type W = { text: string; confidence: number; bbox: { x0: number; y0: number; x1: number; y1: number } };
 type Rect = { x: number; y: number; w: number; h: number };
 interface Ocr { read(r?: Rect): Promise<CpWord[]>; done(): Promise<void> }
 
+/* the OCR model for each app language other than English */
+const APP_OCR: Record<string, string> = { fr: 'fra', es: 'spa', ar: 'ara', bn: 'ben', zh: 'chi_sim' };
+
+/** The OCR languages for a picture in a drawing: the script of the drawing's own text first (Bangla names read with
+ *  the Bangla model), else the app's language, always with English beside it (diagram names are often English). */
+export function pictureLang(pageText: string, appLang: string): string {
+  const own = ocrLangOf(pageText) ?? APP_OCR[appLang];
+  if (!own) return 'eng';
+  const parts = own.split('+');
+  return (parts.includes('eng') ? parts : [...parts, 'eng']).join('+');
+}
+
 /** PDFBrick's offline OCR kept open for the whole build: the picture first, then any box it found no name in. */
-async function ocrOpen(canvas: HTMLCanvasElement): Promise<Ocr | null> {
+async function ocrOpen(canvas: HTMLCanvasElement, lang: string): Promise<Ocr | null> {
   try {
     const base = new URL('./ocr/', location.href).href;
     const { createWorker } = await import('tesseract.js');
-    const worker = await createWorker(['eng'], 1, { workerPath: `${base}worker.min.js`, corePath: base, langPath: base, gzip: true, workerBlobURL: false, cacheMethod: 'none' } as never);
+    const opts = { workerPath: `${base}worker.min.js`, corePath: base, langPath: base, gzip: true, workerBlobURL: false, cacheMethod: 'none' } as never;
+    /* (a model that cannot load falls back to English alone) */
+    const worker = await createWorker(lang.split('+'), 1, opts).catch(e => (lang === 'eng' ? Promise.reject(e) : createWorker(['eng'], 1, opts)));
     return {
       async read(r) {
         // a close-up read sends only that part of the picture to the OCR worker, not the whole picture each time
@@ -38,8 +53,9 @@ async function ocrOpen(canvas: HTMLCanvasElement): Promise<Ocr | null> {
 
 const hex = (c: string | undefined, dflt: string) => (c && /^#[0-9a-f]{6}$/i.test(c) ? c.toUpperCase() : dflt);
 
-/** The picture read into drawing items placed exactly over it, and a sentence saying what was found. */
-export async function computePicture(pic: DPic): Promise<{ clip: Clip; note: string } | { error: string }> {
+/** The picture read into drawing items placed exactly over it, and a sentence saying what was found. pageText is the
+ *  drawing's own text, which says the language the picture's names are likely in. */
+export async function computePicture(pic: DPic, pageText = ''): Promise<{ clip: Clip; note: string } | { error: string }> {
   const im = new Image(); im.src = pic.src;
   try { await im.decode(); } catch { return { error: t('This picture cannot be read here.') }; }
   // read at 1000 to 1600 px: a small picture is made bigger first so thin lines survive
@@ -48,7 +64,7 @@ export async function computePicture(pic: DPic): Promise<{ clip: Clip; note: str
   cv.width = Math.max(1, Math.round(im.naturalWidth * k)); cv.height = Math.max(1, Math.round(im.naturalHeight * k));
   const g = cv.getContext('2d', { willReadFrequently: true })!;
   g.imageSmoothingQuality = 'high'; g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(im, 0, 0, cv.width, cv.height);
-  const ocr = await ocrOpen(cv), px = g.getImageData(0, 0, cv.width, cv.height).data;
+  const ocr = await ocrOpen(cv, pictureLang(pageText, currentLang())), px = g.getImageData(0, 0, cv.width, cv.height).data;
   let plan, words: CpWord[] | null = null;
   try {
     words = ocr ? await ocr.read().catch(() => null) : null;

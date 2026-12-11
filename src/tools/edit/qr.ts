@@ -1,6 +1,6 @@
 import { pushGraphicsState, popGraphicsState, concatTransformationMatrix, PDFDocument, rgb } from 'pdf-lib';
 import { qrFor, drawQrModules, QUIET, MIN_MODULE } from './qr-code';
-import { displayMatrix } from '../../draw/pdf';
+import { shownMatrix } from '../../draw/pdf';
 import type { ToolContext } from '../types';
 import { requireDoc } from '../organize/_shared';
 import { parsePages } from '../../app/form';
@@ -34,7 +34,7 @@ export async function run(ctx: ToolContext) {
         const x = pos === 'c' ? (w - S) / 2 : pos.endsWith('l') ? 24 : w - S - 24;
         const yTop = pos === 'c' ? (h - S) / 2 : pos.startsWith('t') ? 24 : h - S - 24 - (v.caption ? 12 : 0);
         // drawn in the page's displayed space (top-left origin, y down), so turned pages get it in the right corner
-        page.pushOperators(pushGraphicsState(), concatTransformationMatrix(...displayMatrix(page)));
+        page.pushOperators(pushGraphicsState(), concatTransformationMatrix(...shownMatrix(page)));
         page.drawRectangle({ x, y: yTop, width: S, height: S, color: rgb(1, 1, 1) });
         drawQrModules(page, qr, x + QUIET * m, yTop + QUIET * m, m);
         page.pushOperators(popGraphicsState());
