@@ -40,8 +40,10 @@ pub(crate) fn inside(roots: &[Root], path: &str) -> Result<PathBuf, String> {
     let want = parts(p);
     let mut why = "That is outside the folders chosen for this flow.".to_string();
     for r in roots {
-        let root = parts(&r.path);
-        if !want.starts_with(&root) { continue; }
+        /* the folder as it was chosen, or as it resolves (a short name, a link the person picked): the parts after it
+           are looked at from the resolved folder either way, so check and use name the same place */
+        let root = [Some(parts(&r.path)), r.path.canonicalize().ok().map(|c| parts(&c))].into_iter().flatten().find(|root| want.starts_with(root));
+        let Some(root) = root else { continue };
         match below(r, p, want.len() - root.len()) { Ok(full) => return Ok(full), Err(e) => why = e }
     }
     Err(why)
@@ -76,7 +78,7 @@ fn new_path(roots: &[Root], path: &str) -> Result<PathBuf, String> {
 /// A path to change: anything inside a chosen folder, never a chosen folder itself.
 fn changeable(roots: &[Root], path: &str) -> Result<PathBuf, String> {
     let p = inside(roots, path)?;
-    if roots.iter().any(|r| parts(&r.path) == parts(Path::new(path))) { return Err("A chosen folder itself is never moved, removed or written over.".into()); }
+    if roots.iter().any(|r| parts(&r.path) == parts(Path::new(path)) || r.path.canonicalize().is_ok_and(|c| c == p)) { return Err("A chosen folder itself is never moved, removed or written over.".into()); }
     Ok(p)
 }
 
@@ -178,13 +180,26 @@ pub async fn brick_write(app: AppHandle, request: Request<'_>) -> Result<(), Str
 /// Whole or not at all: a crash never leaves half a file under its name.
 fn write(roots: &[Root], path: &str, bytes: &[u8]) -> Result<(), String> {
     let p = new_path(roots, path)?;
-    if bytes.len() as u64 > MAX_BYTES { return Err("The result is larger than 2 GB.".into()); }
+    fits(bytes.len())?;
     crate::files::write_atomic(&p, bytes)
+}
+/// Every result a tool writes (here, a command-line run's, a watched folder's) is at most 2 GB.
+pub(crate) fn fits(len: usize) -> Result<(), String> {
+    if len as u64 > MAX_BYTES { Err("The result is larger than 2 GB.".into()) } else { Ok(()) }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn every_written_result_is_at_most_2_gb() {
+        assert!(fits(MAX_BYTES as usize).is_ok());
+        assert!(fits(MAX_BYTES as usize + 1).is_err());
+        /* the command line's and the watched folders' writes are held to it too */
+        let held = concat!("crate::bricks::", "fits(bytes.len())?;");
+        assert!(include_str!("cli.rs").contains(held));
+        assert!(include_str!("watch.rs").contains(held));
+    }
     #[test]
     fn only_inside_chosen_folders_and_never_through_links() {
         let base = std::env::temp_dir().join(format!("pdfbrick-bricks-{}", std::process::id()));
@@ -227,6 +242,27 @@ mod tests {
         // a chosen folder that is not there now is said to be that, not "outside"
         let gone = vec![Root { path: base.join("Gone"), only_here: false }];
         assert!(inside(&gone, &s(base.join("Gone/a.pdf"))).unwrap_err().contains("cannot be reached"));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_chosen_folder_is_the_same_however_it_is_spelled() {
+        let base = std::env::temp_dir().join(format!("pdfbrick-bricks-spell-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join("In")).unwrap();
+        let base = base.canonicalize().unwrap();
+        std::os::unix::fs::symlink(base.join("In"), base.join("Picked")).unwrap();
+        std::fs::write(base.join("In/a.pdf"), b"1").unwrap();
+        let roots = vec![Root { path: base.join("Picked"), only_here: false }];
+        let s = |p: PathBuf| p.to_string_lossy().to_string();
+        /* the folder chosen through a link, asked for by where it leads: the same folder */
+        assert_eq!(inside(&roots, &s(base.join("In/a.pdf"))).unwrap(), base.join("In/a.pdf"));
+        assert_eq!(inside(&roots, &s(base.join("Picked/a.pdf"))).unwrap(), base.join("In/a.pdf"));
+        /* and still never removed or written over itself, in either spelling */
+        assert!(op(&roots, "remove", &s(base.join("In")), None).unwrap_err().contains("never moved"));
+        assert!(op(&roots, "remove", &s(base.join("Picked")), None).unwrap_err().contains("never moved"));
+        assert!(base.join("In/a.pdf").is_file());
         let _ = std::fs::remove_dir_all(&base);
     }
 

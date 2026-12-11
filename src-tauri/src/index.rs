@@ -37,9 +37,15 @@ fn roots(app: &AppHandle) -> Vec<PathBuf> {
         .collect()
 }
 
-fn save_roots(app: &AppHandle, list: &[PathBuf]) -> Result<(), String> {
+/// The list is read, changed and written by one at a time, and written whole or not at all (a kill mid-write keeps the old list).
+static LIST: std::sync::Mutex<()> = std::sync::Mutex::new(());
+fn change<T>(app: &AppHandle, with: impl FnOnce(&mut Vec<PathBuf>) -> T) -> Result<T, String> {
+    let _one = LIST.lock().unwrap_or_else(|e| e.into_inner());
+    let (file, mut list) = (store(app)?, roots(app));
+    let out = with(&mut list);
     let json = serde_json::to_string(&list.iter().map(|p| p.to_string_lossy().to_string()).collect::<Vec<_>>()).map_err(|e| e.to_string())?;
-    std::fs::write(store(app)?, json).map_err(|e| e.to_string())
+    crate::files::write_atomic(&file, json.as_bytes())?;
+    Ok(out)
 }
 
 /// True when `path` is inside one of the added folders (after resolving links and "..").
@@ -52,6 +58,19 @@ fn allowed(app: &AppHandle, path: &Path) -> Option<PathBuf> {
 fn listed<'a>(list: &'a [PathBuf], p: &Path) -> Option<&'a PathBuf> {
     let real = p.canonicalize().ok();
     list.iter().find(|q| q.as_path() == p || (real.is_some() && q.canonicalize().ok() == real))
+}
+
+/// Adds the folder unless it is listed already; the path as listed.
+fn add(list: &mut Vec<PathBuf>, path: PathBuf) -> String {
+    if let Some(there) = listed(list, &path) { return there.to_string_lossy().to_string(); }
+    let shown = path.to_string_lossy().to_string();
+    list.push(path);
+    shown
+}
+/// Takes the folder out, however it is written.
+fn take_out(list: &mut Vec<PathBuf>, path: &Path) {
+    let Some(gone) = listed(list, path).cloned() else { return };
+    list.retain(|p| *p != gone);
 }
 
 /// For `read_file`: a search result is opened from inside a folder the person added.
@@ -73,11 +92,7 @@ pub fn search_folders(app: AppHandle) -> Vec<String> {
 pub async fn add_search_folder(app: AppHandle) -> Result<Option<String>, String> {
     let Some(picked) = app.dialog().file().blocking_pick_folder() else { return Ok(None) };
     let path = picked.into_path().map_err(|e| e.to_string())?;
-    let mut list = roots(&app);
-    if let Some(there) = listed(&list, &path) { return Ok(Some(there.to_string_lossy().to_string())); }
-    list.push(path.clone());
-    save_roots(&app, &list)?;
-    Ok(Some(path.to_string_lossy().to_string()))
+    change(&app, |list| add(list, path)).map(Some)
 }
 
 /// The usual folders (Documents, Downloads, Desktop) where they are on this PC, for Your files' first-run offer:
@@ -121,11 +136,7 @@ fn skipped_dir(name: &str) -> bool { SKIP_DIRS.contains(&name.to_lowercase().as_
 #[tauri::command]
 pub fn add_known_folder(app: AppHandle, key: String) -> Result<Option<String>, String> {
     let Some(path) = known_path(&app, &key) else { return Ok(None) };
-    let mut list = roots(&app);
-    if let Some(there) = listed(&list, &path) { return Ok(Some(there.to_string_lossy().to_string())); }
-    list.push(path.clone());
-    save_roots(&app, &list)?;
-    Ok(Some(path.to_string_lossy().to_string()))
+    change(&app, |list| add(list, path)).map(Some)
 }
 
 /// Your files' Delete: a file inside a folder the person added, moved to the Recycle Bin (never deleted for good, so it
@@ -165,8 +176,7 @@ fn has_bin(_real: &Path) -> bool { true }
 
 #[tauri::command]
 pub fn remove_search_folder(app: AppHandle, path: String) -> Result<(), String> {
-    let list: Vec<PathBuf> = roots(&app).into_iter().filter(|p| p.to_string_lossy() != path).collect();
-    save_roots(&app, &list)
+    change(&app, |list| take_out(list, Path::new(&path)))
 }
 
 #[derive(serde::Serialize)]
@@ -275,4 +285,30 @@ mod tests {
         assert!(ext_ok(Path::new("x/app.py")) && ext_ok(Path::new("site/index.html")) && !ext_ok(Path::new("setup.exe")) && !ext_ok(Path::new("x.dll")));
         let _ = std::fs::remove_dir_all(&root);
     }
+
+    #[test]
+    fn a_folder_comes_out_however_it_is_written() {
+        let root = std::env::temp_dir().join(format!("pdfbrick-index-remove-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("Docs")).unwrap();
+        let other = root.join("Keep");
+        std::fs::create_dir_all(&other).unwrap();
+        let mut list = vec![root.join("Docs"), other.clone()];
+        /* another spelling of the same folder: a trailing separator, a step out and back in */
+        let spelled = PathBuf::from(format!("{}{}", root.join("Keep").join("..").join("Docs").display(), std::path::MAIN_SEPARATOR));
+        take_out(&mut list, &spelled);
+        assert_eq!(list, vec![other.clone()]);
+        assert_eq!(add(&mut list, root.join("Docs").join("..").join("Keep")), other.to_string_lossy());
+        assert_eq!(list.len(), 1);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn folder_lists_are_written_whole() {
+        /* (the two lists are swapped in whole by write_atomic, never written over in place) */
+        let plain = concat!("std::fs::", "write(store");
+        assert!(!include_str!("index.rs").contains(plain));
+        assert!(!include_str!("site.rs").contains(plain));
+        assert!(include_str!("site.rs").contains("write_atomic"));
+    }
+
 }
