@@ -42,14 +42,18 @@ export function readDicom(b: Uint8Array): Dicom {
     const vr2 = String.fromCharCode(b[at + 4], b[at + 5]);
     if (explicit && /^[A-Z]{2}$/.test(vr2)) {
       vr = vr2;
-      if (LONG.has(vr)) { len = dv.getUint32(at + 8, le); off = at + 12; } else { len = dv.getUint16(at + 6, le); off = at + 8; }
+      if (LONG.has(vr)) {
+        if (at + 12 > b.length) { cut = t('the file ends part-way through field ({field}); it and any fields after it are missing', { field: `${key.slice(0, 4)},${key.slice(4)}` }); break; }
+        len = dv.getUint32(at + 8, le); off = at + 12;
+      } else { len = dv.getUint16(at + 6, le); off = at + 8; }
     } else { vr = IMPLICIT[key] ?? 'UN'; len = dv.getUint32(at + 4, le); off = at + 8; }
     if (len === 0xFFFFFFFF) {
       // undefined length: a sequence (skipped to its end) or encapsulated (compressed) pixel data
       if (key === '7FE00010') { raw.set(key, { vr, off, len: b.length - off, le }); break; }
-      let k = off; while (k + 8 <= b.length && !(dv.getUint16(k, le) === 0xFFFE && dv.getUint16(k + 2, le) === 0xE0DD)) k += 2;
-      if (k + 8 > b.length) { cut = t('the file ends inside a sequence of fields; the fields after it are missing'); break; }
-      at = k + 8; continue;
+      // (walked item by item, so a sequence inside it ends at its own end marker, not this one's)
+      const k = skipSequence(off, 0);
+      if (k < 0) { cut = t('the file ends inside a sequence of fields; the fields after it are missing'); break; }
+      at = k; continue;
     }
     if (off + len > b.length) { cut = t('the file ends part-way through field ({field}); it and any fields after it are missing', { field: `${key.slice(0, 4)},${key.slice(4)}` }); break; }
     raw.set(key, { vr, off, len, le });
@@ -57,6 +61,27 @@ export function readDicom(b: Uint8Array): Dicom {
     if (tags.length >= 100_000) throw new Error(t('it holds more than 100,000 fields: damaged or not a real scan'));
     if (key !== '7FE00010' && vr !== 'SQ' && !(g & 1)) tags.push({ tag: `(${key.slice(0, 4)},${key.slice(4)})`, name: NAMES[key] ?? '', vr, value: show(vr, off, len, le), patient: g === 0x0010 || PERSONAL.has(key) });
     at = off + len;
+  }
+  /** Where an undefined-length sequence starting at `k` ends (after its end marker), or -1 when the file ends first. */
+  function skipSequence(k: number, depth: number): number {
+    if (depth > 40) return -1;
+    while (k + 8 <= b.length) {
+      const g = dv.getUint16(k, le), e = dv.getUint16(k + 2, le);
+      if (g === 0xFFFE) {
+        if (e === 0xE0DD) return k + 8;
+        const L = dv.getUint32(k + 4, le);
+        /* an item of known length is passed whole; one of undefined length is walked, up to its own end marker */
+        k += 8 + (e === 0xE000 && L !== 0xFFFFFFFF ? L : 0);
+        continue;
+      }
+      const v2 = String.fromCharCode(b[k + 4], b[k + 5]);
+      let L: number, o: number;
+      if (explicit && /^[A-Z]{2}$/.test(v2)) {
+        if (LONG.has(v2)) { if (k + 12 > b.length) return -1; L = dv.getUint32(k + 8, le); o = k + 12; } else { L = dv.getUint16(k + 6, le); o = k + 8; }
+      } else { L = dv.getUint32(k + 4, le); o = k + 8; }
+      if (L === 0xFFFFFFFF) { k = skipSequence(o, depth + 1); if (k < 0) return -1; } else k = o + L;
+    }
+    return -1;
   }
   function show(vr: string, o: number, n: number, l: boolean): string {
     const d = new DataView(b.buffer, b.byteOffset + o, n);
@@ -86,7 +111,13 @@ export function readDicom(b: Uint8Array): Dicom {
       let data: Uint8Array | Int16Array | Uint16Array = slice;
       if (bits === 16) {
         const c = slice.length >> 1, d2 = new DataView(slice.buffer); const arr = signed ? new Int16Array(c) : new Uint16Array(c);
-        for (let i = 0; i < c; i++) arr[i] = signed ? d2.getInt16(i * 2, px.le) : d2.getUint16(i * 2, px.le);
+        // a value can use fewer bits than the 16 it is kept in (12 for CT, up to High Bit): only those bits are read,
+        // and a signed value takes its sign from the top one of them
+        const stored = n('00280101', 16), shift = Math.max(0, n('00280102', stored - 1) + 1 - stored);
+        if (stored > 0 && stored < 16) {
+          const mask = (1 << stored) - 1, top = 1 << (stored - 1);
+          for (let i = 0; i < c; i++) { const v = (d2.getUint16(i * 2, px.le) >> shift) & mask; arr[i] = signed && v & top ? v - (1 << stored) : v; }
+        } else for (let i = 0; i < c; i++) arr[i] = signed ? d2.getInt16(i * 2, px.le) : d2.getUint16(i * 2, px.le);
         data = arr;
       }
       let center = n('00281050', NaN), width = n('00281051', NaN);
