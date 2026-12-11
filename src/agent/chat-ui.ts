@@ -275,19 +275,26 @@ const pdfText = async (bytes: Uint8Array): Promise<string[]> => {
 const sheetNow = async () => (document.querySelector('body > .sheetapp') ? (await import('../office/sheet')).sheetInFront() : null);
 /* the last workbook read for a question, so the next question about it is quick */
 let lastBook: AskBook | null = null;
+/** The chat so far, short, for a model to follow it: the last six messages before the question being asked (which is
+ *  sent as the question, not twice), each line cut to 300 characters, and none with words aimed at AI tools. */
+export function historyOf(msgs: Msg[], aimed: (s: string) => boolean): string {
+  return (msgs.at(-1)?.who === 'me' ? msgs.slice(0, -1) : msgs).slice(-6).map(m => m.who === 'me' ? `Person: ${m.text ?? ''}` : `PDFBrick: ${m.reply?.kind === 'answer' || m.reply?.kind === 'say' || m.reply?.kind === 'none' ? m.reply.text : m.reply?.kind ?? ''}`).map(x => x.slice(0, 300)).filter(x => !aimed(x)).join('\n');
+}
+/* read by a screen reader, not shown (no class for it in the styles) */
+const HIDDEN = 'position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap';
 /** The workbooks a question may be about: the one open in Sheets, else those in the indexed folders whose name it says. */
 async function booksFor(text: string): Promise<AskBook[]> {
   const open = await sheetNow();
-  const [{ isBook, readBook }, { terms }] = await Promise.all([import('./book-ask'), import('./find')]);
+  const [{ isBook, readBook, booksInOrder }, { terms }] = await Promise.all([import('./book-ask'), import('./find')]);
   const said = new Set(terms(text.replace(/[_-]+/g, ' '))), low = text.toLowerCase(), words = (n: string) => terms(n.replace(/\.[a-z0-9]+$/i, '').replace(/[_-]+/g, ' '));
   const named = (await indexDocs()).filter(d => isBook(d.name)).map(d => ({ d, w: words(d.name), whole: low.includes(d.name.toLowerCase()) })).filter(x => x.whole || (x.w.length > 0 && x.w.every(w => said.has(w)))).sort((a, b) => Number(b.whole) - Number(a.whole) || b.w.length - a.w.length || (b.d.modified ?? 0) - (a.d.modified ?? 0)).slice(0, 3);
-  const out: AskBook[] = [];
-  for (const { d } of named) {
+  const out: { book: AskBook; whole: boolean; words: string[] }[] = [];
+  for (const { d, w, whole } of named) {
     if (lastBook?.path !== d.path || lastBook.modified !== d.modified) try { lastBook = { name: d.name, path: d.path, modified: d.modified, sheets: readBook(d.name, await readFor(d.path)) }; } catch { continue; }
-    out.push(lastBook);
+    out.push({ book: lastBook, whole, words: w });
   }
-  /* a file named in full comes before the one open */
-  return open ? (named[0]?.whole ? [...out, open] : [open, ...out]) : out;
+  /* a file named comes before the one open, unless its name is only a heading of the open one */
+  return booksInOrder(open, out);
 }
 
 const pageCache: { key: string; texts: Map<number, string> } = { key: '', texts: new Map() };
@@ -420,7 +427,8 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       <button class="iconbtn press" data-close aria-label="${esc(en('Close'))}" title="${esc(en('Close'))} (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
     <div class="askmenu" role="menu" data-menu hidden></div>
     <section class="asksheet" data-sheet aria-label="${esc(en('Ask settings'))}" hidden></section>
-    <div class="chatlog" aria-live="polite"></div>
+    <div class="chatlog"></div>
+    <div data-said role="status" aria-live="polite" style="${HIDDEN}"></div>
     <form class="chatbar"><button type="button" class="iconbtn press" data-attach aria-label="${esc(en('Attach files'))}" title="${esc(en('Attach files'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
       <div class="askbox"><div class="ghost" aria-hidden="true"><span class="typed"></span><span class="rest"></span></div>
       <input data-say autocomplete="off" spellcheck="false" placeholder="${esc(en('Ask, search or say what to do…'))}" aria-label="${esc(en('Message'))}"></div>
@@ -470,6 +478,14 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
     menu.hidden = !show; switcher.setAttribute('aria-expanded', String(show));
     if (show) menu.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
   };
+  /* a menu is moved through with the arrow keys, Home and End; Tab leaves it */
+  menu.addEventListener('keydown', e => {
+    const items = [...menu.querySelectorAll<HTMLElement>('[role^="menuitem"]')], at = items.indexOf(document.activeElement as HTMLElement);
+    if (e.key === 'Tab') { void toggleMenu(false); return; }
+    const to = e.key === 'ArrowDown' ? (at + 1) % items.length : e.key === 'ArrowUp' ? (at - 1 + items.length) % items.length : e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : -1;
+    if (to < 0 || !items.length) return;
+    e.preventDefault(); items[to].focus();
+  });
   /* Ask settings: the model and how much it is given, what Ask may read, send and do, and what it has learned */
   const sheet = el.querySelector<HTMLElement>('[data-sheet]')!, gear = el.querySelector<HTMLElement>('[data-settings]')!;
   const drawSheet = async () => {
@@ -531,6 +547,11 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
   usesLine();
 
   const bubble = async (m: Msg) => `<div class="msg ${m.who === 'me' ? 'mine' : 'them'}" data-id="${m.id}">${m.who === 'pb' ? why(m) : ''}${await body(m)}${m.learned && !m.learned.declined ? `<small class="chatmeta asklearned"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a4 4 0 0 0-4 4v1a4 4 0 0 0-2 7.4V17a4 4 0 0 0 6 3.5A4 4 0 0 0 18 17v-1.6A4 4 0 0 0 16 8V7a4 4 0 0 0-4-4z"/></svg>${m.learned.kept ? esc(en('Learned: “{term}” can mean “{means}”. Remove it in Memory if not.', { term: m.learned.term, means: m.learned.means })) : `${esc(en('Learn that “{term}” can mean “{means}”?', { term: m.learned.term, means: m.learned.means }))} <button class="linkbtn press" data-learnyes="${m.id}">${esc(en('Yes'))}</button> <button class="linkbtn press" data-learnno="${m.id}">${esc(en('No'))}</button>`}</small>` : ''}${m.who === 'pb' ? caveat(m) : ''}</div>`;
+  /* the log is drawn anew each time, so it is not a live region: the newest reply alone is read out, once */
+  const readOut = (m?: Msg) => {
+    const box = el.querySelector<HTMLElement>('[data-said]'), at = m?.who === 'pb' ? log.querySelector<HTMLElement>(`[data-id="${m.id}"]`) : null;
+    if (box && at) box.textContent = (at.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 600);
+  };
   const draw = async () => {
     /* the day's first words (a date you gave, your birthday, the time of day), once a day and the same all day */
     const T = await import('./talk'), V = await import('./voice');
@@ -570,6 +591,8 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
     document.removeEventListener('keydown', onKey, true);
     document.removeEventListener('selectionchange', onSel);
     startWrite = null; modelChanged = null;
+    /* what was attached and the workbook last read are let go with the panel */
+    given.clear(); spots.clear(); lastBook = null;
     /* a Send window still open for a question here is closed: nothing is sent */
     if (waiting) void import('../ai/client').then(m => m.dontSend());
     const gone = () => { if (!el.classList.contains('open')) el.remove(); };
@@ -586,14 +609,14 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
 
   /* the chat so far, short, for a model to follow the conversation */
   /* (an earlier answer quoted from a file can carry words aimed at AI tools: such a line is left out, as in passages) */
-  const before = async () => { const { aimedAtAI } = await import('./hidden'); return msgs.slice(-6).map(m => m.who === 'me' ? `Person: ${m.text ?? ''}` : `PDFBrick: ${m.reply?.kind === 'answer' || m.reply?.kind === 'say' || m.reply?.kind === 'none' ? m.reply.text : m.reply?.kind ?? ''}`).map(x => x.slice(0, 300)).filter(x => !aimedAtAI(x)).join('\n'); };
+  const before = async () => historyOf(msgs, (await import('./hidden')).aimedAtAI);
   /** A writing action on the text where the cursor is (Edit), answered as a message with Replace and Insert below. */
   const writeIt = async (action: Action, opts: { lang?: string; ask?: string }, said: string) => {
     if (el.querySelector<HTMLButtonElement>('[data-send]')!.disabled) return;
     const A = writing ?? await import('../ai/assistant');
     const at = A.capture() ?? spot; if (at) spot = at;
     msgs.push({ id: crypto.randomUUID(), who: 'me', at: Date.now(), text: said }); keep(msgs); starters = []; input.value = ''; ghost(); await draw();
-    log.insertAdjacentHTML('beforeend', `<div class="msg them typing" aria-label="${esc(en('PDFBrick is writing'))}"><span></span><span></span><span></span></div>`);
+    log.insertAdjacentHTML('beforeend', `<div class="msg them typing" role="status"><span></span><span></span><span></span><b style="${HIDDEN}">${esc(en('PDFBrick is writing'))}</b></div>`);
     log.scrollTop = log.scrollHeight;
     const go = el.querySelector<HTMLButtonElement>('[data-send]')!; go.disabled = true;
     await showModel();
@@ -613,7 +636,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       }
     } catch (err) { pb.reply = { kind: 'none', text: (err as Error).message ?? String(err) }; }
     finally { waiting = false; }
-    msgs.push(pb); keep(msgs); go.disabled = false; await draw(); input.focus();
+    msgs.push(pb); keep(msgs); go.disabled = false; await draw(); readOut(pb); input.focus();
   };
   startWrite = w => { if (w.spot) spot = w.spot; if (w.after) after = w.after; if (w.action) begin(w.action); else usesLine(); };
   /* a ribbon button or a chip: started at once, or (translate, write) the words to finish typed for you */
@@ -636,7 +659,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
     const mine = files, myKinds = kinds;
     files = []; kinds = {}; what.textContent = ''; input.value = ''; ghost(); starters = [];
     msgs.push(me); keep(msgs); await draw();
-    log.insertAdjacentHTML('beforeend', `<div class="msg them typing" aria-label="${esc(en('PDFBrick is writing'))}"><span></span><span></span><span></span></div>`);
+    log.insertAdjacentHTML('beforeend', `<div class="msg them typing" role="status"><span></span><span></span><span></span><b style="${HIDDEN}">${esc(en('PDFBrick is writing'))}</b></div>`);
     log.scrollTop = log.scrollHeight;
     const go = el.querySelector<HTMLButtonElement>('[data-send]')!; go.disabled = true;
     try {
@@ -650,9 +673,11 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       const earlier = msgs.slice(0, -1).reverse().find(m => m.who === 'me'), prev = earlier && Date.now() - earlier.at < 600_000 ? earlier.text : undefined;
       const lastPb = msgs.slice(0, -1).reverse().find(m => m.who === 'pb'), lastKind = lastPb && Date.now() - lastPb.at < 600_000 ? lastPb.reply?.kind : undefined;
       const steps: string[] = [], t0 = performance.now();
-      const reply = preset ? await preset() : await respond(text, { why: steps, docs: indexDocs, attached: mine, kinds: mine.length ? myKinds : undefined, model, via: chosen ? { name: chosen.name, leaves: !!chosen.leaves } : undefined, ask: async (s, u, schema) => { waiting = true; try { return await complete(s, u, undefined, undefined, schema); } finally { waiting = false; } }, before: A.history ? await before() : undefined, shell: async l => (await import('../terminal/terminal')).runLine(l), check: () => void import('./learner').then(m => m.checkFiles(true)), forgetFiles: async () => (await import('./learner')).forgetFiles(), languages: async template => (await import('@tauri-apps/api/core')).invoke('ask_languages', { template }), preparing: () => foldersNow?.indexProgress() ?? null, passages: A.passages, length: A.length, prev, lastKind, wait: chosen?.leaves ? 600_000 : undefined, last: last?.steps, meaning: await meaning(), packs: async () => (await import('./packs')).packDocs(), app: async () => (await import('./app-knows')).appKnows(), books: booksFor, read: readFor, pdfText, here: await hereNow().catch(() => undefined), findHere, tools: toolsFor });
+      /* (passages went to the model when it answered at all, also when its answer did not check out) */
+      let asked = false;
+      const reply = preset ? await preset() : await respond(text, { why: steps, docs: indexDocs, attached: mine, kinds: mine.length ? myKinds : undefined, model, via, ask: async (s, u, schema) => { waiting = true; try { const r = await complete(s, u, undefined, undefined, schema); if (r !== null) asked = true; return r; } finally { waiting = false; } }, before: A.history ? await before() : undefined, shell: async l => (await import('../terminal/terminal')).runLine(l), check: () => void import('./learner').then(m => m.checkFiles(true)), forgetFiles: async () => (await import('./learner')).forgetFiles(), languages: async template => (await import('@tauri-apps/api/core')).invoke('ask_languages', { template }), preparing: () => foldersNow?.indexProgress() ?? null, passages: A.passages, length: A.length, prev, lastKind, wait: chosen?.leaves ? 600_000 : undefined, last: last?.steps, meaning: await meaning(), packs: async () => (await import('./packs')).packDocs(), app: async () => (await import('./app-knows')).appKnows(), books: booksFor, read: readFor, pdfText, here: await hereNow().catch(() => undefined), findHere, tools: toolsFor });
       /* (the person's time in the Send window is not the reply's) */
-      const pb: Msg = { id: crypto.randomUUID(), who: 'pb', at: Date.now(), reply, why: steps.length ? steps : undefined, ms: Math.round(performance.now() - t0), via: model && (reply.kind === 'multi' ? reply.parts.map(x => x.reply) : [reply]).some(x => 'from' in x && x.from === 'model') ? via : undefined };
+      const pb: Msg = { id: crypto.randomUUID(), who: 'pb', at: Date.now(), reply, why: steps.length ? steps : undefined, ms: Math.round(performance.now() - t0), via: model && (asked || (reply.kind === 'multi' ? reply.parts.map(x => x.reply) : [reply]).some(x => 'from' in x && x.from === 'model')) ? via : undefined };
       if (mine.length) { if (reply.kind === 'plan') given.set(pb.id, mine); if (reply.kind === 'multi') reply.parts.forEach((x, k) => { if (x.reply.kind === 'plan') given.set(`${pb.id}#${k}`, mine); }); }
       /* asked again in other words after "I couldn't find that", and found: the changed word is learned */
       const [was, missed] = msgs.slice(-3, -1);
@@ -662,7 +687,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       }
       msgs.push(pb); keep(msgs);
     } catch (err) { toast((err as Error).message, 'bad'); }
-    finally { go.disabled = false; await draw(); void where(); input.focus(); usesLine(); }
+    finally { go.disabled = false; await draw(); readOut(msgs.at(-1)); void where(); input.focus(); usesLine(); }
   };
   const saveMode = async () => { const S = await import('../ui/settings'); S.savePrefs(state.prefs); S.applyPrefs(state.prefs); refresh('chrome'); await showModel(); };
   if (o.write?.action) startWrite(o.write);

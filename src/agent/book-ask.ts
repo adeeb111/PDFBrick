@@ -23,6 +23,17 @@ export interface BookReply {
 export const isBook = (name: string) => /\.(xlsx|xlsm|csv|tsv)$/i.test(name);
 export const readBook = (name: string, bytes: Uint8Array): Sheet[] => (/\.xls[xm]$/i.test(name) ? readXlsx(bytes) : [tableSheet(readTable(bytes, name), name.replace(/\.[^.]+$/, '').slice(0, 28) || 'Sheet1')]);
 
+/** The workbooks to ask, in order. The one open in Sheets comes first, unless the question names another: by its whole
+ *  file name, or by a word of its name that is not a heading of the open one ("total sales" with sales.csv in a folder
+ *  still asks the open workbook, which has a Sales column; "total in the budget workbook" asks budget.xlsx). */
+export function booksInOrder(open: AskBook | null, named: { book: AskBook; whole: boolean; words: string[] }[]): AskBook[] {
+  const others = named.filter(x => !open || !x.book.path || x.book.path !== open.path);
+  if (!open) return others.map(x => x.book);
+  const heads = new Set(open.sheets.flatMap(sh => { const top = Math.min(...[...sh.cells.keys()].map(k => Number(k.split(',')[0])), 30); return [...sh.cells].filter(([k, v]) => Number(k.split(',')[0]) === top && !v.startsWith('=')).flatMap(([, v]) => headWords(v)); }));
+  const first = others.filter(x => x.whole || x.words.some(w => !heads.has(w)));
+  return [...first.map(x => x.book), open, ...others.filter(x => !first.includes(x)).map(x => x.book)];
+}
+
 type Kind = 'number' | 'date' | 'text';
 interface Col { c: number; head: string; words: string[]; kind: Kind; /** a number that names rather than measures (an invoice number, a year) */ id: boolean }
 interface Grid { s: Sheet; calc: Calc; /** first and last row of the records */ r1: number; r2: number; cols: Col[]; /** a column whose cells say "Subtotal" among the records */ subs?: number }
