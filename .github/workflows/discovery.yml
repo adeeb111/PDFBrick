@@ -55,4 +55,6 @@ jobs:
       - run: npm run check:comments
       - run: python -m pip install --disable-pip-version-check --quiet openpyxl==3.1.5
       - run: npm test
+      # the performance and memory budgets, so a reader that gets slower or hungrier is caught before the merge
+      - run: npm run bench
       - run: cargo test --manifest-path src-tauri/Cargo.toml

@@ -59,7 +59,7 @@ fonts, Office to PDF and the phone link are not available.
   trusted timestamp, and no list of trusted authorities (a check names the issuer).
 - **Watched folders:** run only while PDFBrick is open, in the desktop app.
 - **Accessibility:** the check finds problems; it cannot add tags.
-- **MOBI ebooks:** DRM-locked books cannot be opened.
+- **MOBI ebooks:** DRM-locked books, and Kindle books packed with HUFF/CDIC, cannot be opened.
 - **Mail:** messages open without scripts, links or remote pictures.
 - **Medical images (DICOM):** for looking at, not for diagnosis.
 - **Edit PDF text:** covers the old line with an editable copy. The old text stays in the file until you use Redact.

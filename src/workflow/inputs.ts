@@ -1,12 +1,14 @@
 // Workflow Studio takes any file in: each one becomes a PDF first, then the steps run on it. Pictures become pages,
 // workbooks and CSV become printed sheets, Word and PowerPoint go through Office or LibreOffice on the PC (desktop
-// app) or, without them, through PDFBrick's own Write and Slides, and plain text (configs, logs, notes) becomes monospaced pages. Anything else is named in the log and skipped.
+// app) or, without them, through PDFBrick's own Write and Slides, web pages are laid out by Write as the page they show,
+// and plain text (configs, logs, notes) becomes monospaced pages. Anything else is named in the log and skipped.
 import { PDFDocument, StandardFonts, rgb, type PDFPage, type PDFName, type PDFOperator } from 'pdf-lib';
 import type { EmbeddedFont as EF } from '../text/embed';
 import { t } from '../i18n/i18n';
 
 const PICTURE = /\.(png|jpe?g|webp|gif|bmp)$/i, SHEET = /\.(xlsx|xlsm|csv|tsv)$/i, OFFICE = /\.(docx?|pptx?|ppsx?|odt|odp|ods|rtf|xls)$/i;
 const TEXT = /\.(txt|log|cfg|conf|ini|md|markdown|json|xml|yaml|yml|csv|cli|text)$/i;
+const HTML = /\.(html?|xhtml)$/i;
 
 export async function asPdf(f: { name: string; bytes: Uint8Array }): Promise<{ name: string; bytes: Uint8Array } | string> {
   const pdfName = f.name.replace(/\.[^.]+$/, '') + '.pdf';
@@ -23,12 +25,24 @@ export async function asPdf(f: { name: string; bytes: Uint8Array }): Promise<{ n
     if (SHEET.test(f.name)) return { name: pdfName, bytes: await (await import('../office/sheet')).spreadsheetToPdf(f) };
     /* Office or LibreOffice on the PC; PDFBrick itself for .docx and .pptx when neither is there */
     if (OFFICE.test(f.name)) return { name: pdfName, bytes: (await (await import('../office/own-pdf')).toPdf(f.name, f.bytes)).bytes };
+    /* a web page as the page it shows, not its markup: its body, with scripts, styles and web pictures taken out, laid
+       out by Write as a document is */
+    if (HTML.test(f.name)) return { name: pdfName, bytes: await htmlToPdf(f.bytes) };
     // text by its name first, then by what it is: UTF-16 (with its byte-order mark) or the whole file valid UTF-8 with
     // no control bytes; anything else is not turned into a page of garbled characters
     const text = asText(f.bytes, TEXT.test(f.name));
     if (text !== null) return { name: pdfName, bytes: await textToPdf(f.name, text) };
   } catch (e) { return t('{name} could not be made into a PDF: {why}', { name: f.name, why: (e as Error).message }); }
   return t('{name} is not a kind of file a workflow can turn into a PDF. Open it in PDFBrick first, then run the workflow on the open files.', { name: f.name });
+}
+
+/** A web page's body as Write lays it out, on the paper of the person's region. Nothing is fetched and nothing runs. */
+export async function htmlToPdf(bytes: Uint8Array): Promise<Uint8Array> {
+  const [{ readText }, { sanitizeHtml }, { blankDocument }, { layOut }, { regionPaper }] = await Promise.all([
+    import('../formats/registry'), import('../text/sanitize'), import('../office/flow'), import('../office/newfile'), import('../office/paper')]);
+  const text = readText(bytes).text, body = /<body[^>]*>([\s\S]*)<\/body>/i.exec(text)?.[1] ?? text;
+  const b = blankDocument(regionPaper(), sanitizeHtml(body, true) || '<p></p>');
+  return layOut(new Map([[0, b.page]]), await b.pdf, 'flatten');
 }
 
 /** The bytes as text, or null when they are not text. `named`: the file's name says text, so any bytes are decoded. */

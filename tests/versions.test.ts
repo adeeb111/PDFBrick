@@ -22,6 +22,22 @@ it('the list of what ships (sbom.cdx.json, THIRD-PARTY-NOTICES.md) is the packag
   expect(list.filter(x => !x.licensed).map(x => x.id), 'no licence').toEqual([]);
   const names = new Set(list.map(x => x.name)), own = Object.keys(JSON.parse(text('package.json')).dependencies);
   expect(own.filter(n => !names.has(n)), 'shipped, but not listed').toEqual([]);
+  /* every other package of the lock is listed too, but for these, which npm sbom leaves out: each with why */
+  const absent: Record<string, string> = {
+    postcss: 'CSS tool of the Vue SFC compiler (@vue/compiler-sfc), not in the app bundle',
+    nanoid: 'used by postcss only',
+    picocolors: 'used by postcss only',
+    'source-map-js': 'source maps for the Vue compilers and postcss, not in the app bundle',
+    '@jridgewell/resolve-uri': 'source-map tool of the compilers (magic-string), not in the app bundle',
+    '@jridgewell/sourcemap-codec': 'source-map tool of the compilers (magic-string), not in the app bundle',
+    '@jridgewell/trace-mapping': 'source-map tool of the compilers (magic-string), not in the app bundle',
+    '@types/estree': 'type declarations only',
+    entities: 'version 7, used by the Vue template compiler (@vue/compiler-core), not in the app bundle',
+    typescript: 'an optional peer of vue: the compiler of the build',
+  };
+  const ids = new Set(list.map(x => x.id)), pkg = (id: string) => id.slice(0, id.lastIndexOf('@'));
+  expect([...ships].filter(id => !ids.has(id) && !absent[pkg(id)]), 'in the lock, but not listed').toEqual([]);
+  expect(Object.keys(absent).filter(n => ![...ships].some(id => pkg(id) === n)), 'left out, but no longer in the lock').toEqual([]);
   const notices = text('THIRD-PARTY-NOTICES.md');
   expect(list.filter(x => !notices.includes(`| ${x.name} | ${x.version} |`)).map(x => x.id), 'not in the notices').toEqual([]);
   /* and each row says its licence: the readable record cannot go blank by hand */
