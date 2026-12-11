@@ -100,3 +100,7 @@ When the backlog is closed, go through PDFBrick feature by feature: every tool i
 - **Gaps:** a feature that says something it doesn't do, a button with no keyboard path, text that isn't translated, a failure with no clear message.
 
 Write each finding with file and line, fix it with a test, and keep a list in this file of what was checked, so the pass can stop and resume.
+
+## Round-3 triage, 11 December 2026
+
+All 1,246 round-3 items were re-checked on dev-1.1 and sorted: 1,033 fixed, 87 waiting on Adeeb's decision, 46 held for later, 42 not an issue, 29 that no longer hold, 9 already fixed. The full list, with a note and commit for each item, is in musse-round3/TRIAGE.md.
