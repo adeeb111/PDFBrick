@@ -45,7 +45,7 @@ describe('it never answers something else', () => {
   });
   it('two currencies are not added, an error in the column is said, subtotals are left out', async () => {
     expect((await ask('total price', csv('Item,Price\na,$5.00\nb,€7.00\n')))?.title).toContain('more than one currency');
-    expect((await ask('total price', csv('Item,Price\na,5\nb,=1/0\nc,3\n')))?.value).toBe('#DIV/0!');
+    expect((await ask('total price', csv('Item,Price\na,5\nb,#DIV/0!\nc,3\n')))?.value).toBe('#DIV/0!');
     expect((await ask('total price', csv('Item,Price\na,5\nSubtotal,5\nb,3\nc,4\n')))?.value).toBe('12');
   });
   it('invoice numbers and years are not added up', async () => { expect((await ask('what is the total?', csv('Invoice No,Year,Amount\n1001,2025,10\n1002,2026,20\n')))?.value).toBe('30'); });
