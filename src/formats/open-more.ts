@@ -87,6 +87,16 @@ export function sizeOf(b: Uint8Array): { w: number; h: number } | null {
     if (is(12, 'VP8L')) { const n = v.getUint32(21, true); return { w: 1 + (n & 0x3fff), h: 1 + ((n >>> 14) & 0x3fff) }; }
     return is(12, 'VP8 ') ? { w: v.getUint16(26, true) & 0x3fff, h: v.getUint16(28, true) & 0x3fff } : null;
   }
+  /* ICO: the largest of its pictures (a PNG inside says its own size; 0 in the directory means 256) */
+  if (b[0] === 0 && b[1] === 0 && b[2] === 1 && b[3] === 0) {
+    let big: { w: number; h: number } | null = null;
+    for (let k = 0, n = v.getUint16(4, true); k < n && 6 + 16 * k + 16 <= b.length; k++) {
+      const e = 6 + 16 * k, at = v.getUint32(e + 12, true);
+      const s = at + 24 <= b.length && b[at] === 0x89 && is(at + 1, 'PNG') ? { w: v.getUint32(at + 16), h: v.getUint32(at + 20) } : { w: b[e] || 256, h: b[e + 1] || 256 };
+      if (!big || s.w * s.h > big.w * big.h) big = s;
+    }
+    return big;
+  }
   /* AVIF: the largest size any of its parts gives */
   let best: { w: number; h: number } | null = null;
   if (is(4, 'ftyp')) for (let i = 8; i + 16 <= Math.min(b.length, 65536); i++) if (is(i, 'ispe')) { const w = v.getUint32(i + 8), h = v.getUint32(i + 12); if (!best || w * h > best.w * best.h) best = { w, h }; }
