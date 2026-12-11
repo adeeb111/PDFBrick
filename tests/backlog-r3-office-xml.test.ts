@@ -20,3 +20,27 @@ describe('H2-4: a bibliography part that declares entities', () => {
     expect(readSources({ 'customXml/item1.xml': enc(ok) }, dec).map(s => s.title)).toEqual(['A Title']);
   });
 });
+
+/* T109-1 T109-2 T109-3: character references that name no character are kept as written */
+import { refChar } from '../src/office/docx-keep';
+import { cp } from '../src/office/package';
+import { smartWords } from '../src/office/smartart';
+it('character references past U+10FFFF, surrogates and NUL stay as written', () => {
+  expect(refChar(0x110000, '&#x110000;')).toBe('&#x110000;');
+  expect(refChar(0xd800, '&#xD800;')).toBe('&#xD800;');
+  expect(refChar(0x1f600, '')).toBe('😀');
+  expect(cp(0xd800, '&#xD800;')).toBe('&#xD800;');
+  expect(cp(0, '&#0;')).toBe('&#0;');
+  expect(cp(9, '')).toBe('\t');
+  const x = (tag: string) => `<${tag} modelId="1"><a:p><a:r><a:t>&#xD800;a&#x110000;</a:t></a:r></a:p></${tag}>`;
+  expect(smartWords(x('dgm:pt'), x('dsp:sp'), '1')).toEqual(['&#xD800;a&#x110000;']);
+});
+
+/* T111-1: deeply nested tables keep the outer tables' look */
+import { restoreTable } from '../src/office/docx-keep';
+it('restores a table with 1,500 tables nested in it', () => {
+  const nest = (n: number, tc: string) => { let x = '<w:p><w:r><w:t>a</w:t></w:r></w:p>'; for (let i = 0; i < n; i++) x = `<w:tbl><w:tblPr><w:tblW w:w="0"/></w:tblPr><w:tblGrid><w:gridCol w:w="100"/></w:tblGrid><w:tr><w:tc><w:tcPr>${tc}</w:tcPr>${x}<w:p/></w:tc></w:tr></w:tbl>`; return x; };
+  expect(restoreTable(nest(1, ''), nest(1, '<w:vAlign w:val="center"/>'))).toContain('w:vAlign');
+  const out = restoreTable(nest(1500, ''), nest(1500, '<w:vAlign w:val="center"/>'));
+  expect(out.slice(0, 200)).toContain('w:vAlign');
+});
