@@ -1,4 +1,5 @@
 import { PDFDocument, PDFName, PDFDict, PDFArray, PDFHexString, PDFString, PDFStream, PDFNumber, PDFBool, PDFRef, PDFRawStream, decodePDFRawStream } from 'pdf-lib';
+import type { PDFContext } from 'pdf-lib';
 import { collectGarbage } from '../../core/gc';
 import type { ToolContext } from '../types';
 import { requireDoc, baseName } from '../organize/_shared';
@@ -42,7 +43,27 @@ const BARRED_KEYS: [string, (d: PDFDict) => boolean][] = [
   ['AlternatePresentations', () => true], ['PresSteps', d => d.get(PDFName.of('Type'))?.toString() === '/Page'],
   ['Alternates', () => true], ['OPI', () => true], ['PS', d => d.get(PDFName.of('Subtype'))?.toString() === '/Form'], ['Ref', d => d.get(PDFName.of('Subtype'))?.toString() === '/Form'],
   ['TR', d => d.get(PDFName.of('Type'))?.toString() === '/ExtGState'], ['HTP', d => d.get(PDFName.of('Type'))?.toString() === '/ExtGState'],
+  ['TR2', d => d.get(PDFName.of('Type'))?.toString() === '/ExtGState' && d.get(PDFName.of('TR2'))?.toString() !== '/Default'],
+  ['HalftoneName', d => !!d.get(PDFName.of('HalftoneType'))],
 ];
+/** stream entries that point at data outside the file (6.1.7.1-3) */
+const EXTERNAL_STREAM = ['F', 'FFilter', 'FDecodeParms'];
+/** picture depths PDF/A allows (6.2.8-4; an image mask may only be 1, 6.2.8-5) and halftone types (6.2.5-4) */
+const DEPTHS = new Set([1, 2, 4, 8, 16]), HALFTONE_TYPES = new Set(['1', '5']);
+/** font kinds (6.2.11.2-2), the standard 14 that need no widths (6.2.11.2-4 to 6), font-file kinds (6.2.11.2-7) */
+const FONT_KINDS = new Set(['/Type1', '/MMType1', '/TrueType', '/Type3', '/Type0', '/CIDFontType0', '/CIDFontType2']);
+const SIMPLE_FONTS = new Set(['/Type1', '/MMType1', '/TrueType', '/Type3']);
+const STANDARD14 = new Set(['Times-Roman', 'Times-Bold', 'Times-Italic', 'Times-BoldItalic', 'Helvetica', 'Helvetica-Bold', 'Helvetica-Oblique', 'Helvetica-BoldOblique', 'Courier', 'Courier-Bold', 'Courier-Oblique', 'Courier-BoldOblique', 'Symbol', 'ZapfDingbats']);
+const FONT_FILE3 = new Set(['/Type1C', '/CIDFontType0C', '/OpenType']);
+/** the predefined CMaps of ISO 32000-1 Table 118: any other CMap must be embedded (6.2.11.3.3-1), and an embedded one
+ *  may build only on these (6.2.11.3.3-3) */
+const CMAPS = new Set(('GB-EUC-H GB-EUC-V GBpc-EUC-H GBpc-EUC-V GBK-EUC-H GBK-EUC-V GBKp-EUC-H GBKp-EUC-V GBK2K-H GBK2K-V '
+  + 'UniGB-UCS2-H UniGB-UCS2-V UniGB-UTF16-H UniGB-UTF16-V B5pc-H B5pc-V HKscs-B5-H HKscs-B5-V ETen-B5-H ETen-B5-V '
+  + 'ETenms-B5-H ETenms-B5-V CNS-EUC-H CNS-EUC-V UniCNS-UCS2-H UniCNS-UCS2-V UniCNS-UTF16-H UniCNS-UTF16-V 83pv-RKSJ-H '
+  + '90ms-RKSJ-H 90ms-RKSJ-V 90msp-RKSJ-H 90msp-RKSJ-V 90pv-RKSJ-H Add-RKSJ-H Add-RKSJ-V EUC-H EUC-V Ext-RKSJ-H Ext-RKSJ-V '
+  + 'H V UniJIS-UCS2-H UniJIS-UCS2-V UniJIS-UCS2-HW-H UniJIS-UCS2-HW-V UniJIS-UTF16-H UniJIS-UTF16-V KSC-EUC-H KSC-EUC-V '
+  + 'KSCms-UHC-H KSCms-UHC-V KSCms-UHC-HW-H KSCms-UHC-HW-V KSCpc-EUC-H UniKS-UCS2-H UniKS-UCS2-V UniKS-UTF16-H UniKS-UTF16-V '
+  + 'Identity-H Identity-V').split(' '));
 const BLENDS = new Set(['/Normal', '/Compatible', '/Multiply', '/Screen', '/Overlay', '/Darken', '/Lighten', '/ColorDodge', '/ColorBurn', '/HardLight', '/SoftLight', '/Difference', '/Exclusion', '/Hue', '/Saturation', '/Color', '/Luminosity']);
 const INTENTS = new Set(['/RelativeColorimetric', '/AbsoluteColorimetric', '/Perceptual', '/Saturation']);
 /** colourants a DeviceN colour may name without a Colorants entry (6.2.4.4) */
@@ -67,19 +88,29 @@ export function pdfaProblems(doc: PDFDocument): string[] {
   const names = (v: unknown) => (v instanceof PDFName ? [v] : v instanceof PDFArray ? v.asArray() : []).map(n => n.toString().slice(1));
   /* colour spaces (arrays, often written inside a page's resources) and halftones, looked at after the walk */
   const spaces = new Set<PDFArray>(), halftones = new Set<PDFDict>();
+  /* font dictionaries (with the ones only named in resources, to check their Type) and CMaps that build on another */
+  const fontDicts = new Set<PDFDict>(), cmaps = new Set<PDFDict>();
   const space = (v: unknown) => { if (v instanceof PDFArray) spaces.add(v); else if (v instanceof PDFDict) for (const k of v.keys()) { const s = v.lookup(k); if (s instanceof PDFArray) spaces.add(s); } };
   for (const [, obj] of ctx.enumerateIndirectObjects()) {
     if (obj instanceof PDFArray) spaces.add(obj);
     if (obj instanceof PDFStream) {
       for (const f of names(obj.dict.lookup(PDFName.of('Filter')))) if (!FILTERS.has(f)) filters.add(f);
-      if (obj.dict.get(PDFName.of('F'))) keys.add('F');
+      for (const k of EXTERNAL_STREAM) if (obj.dict.get(PDFName.of(k))) keys.add(k);
       if (obj.dict.get(PDFName.of('Type'))?.toString() === '/EmbeddedFile') attached = true;
+      if (obj.dict.get(PDFName.of('UseCMap'))) cmaps.add(obj.dict);
     }
     const o = obj instanceof PDFStream ? obj.dict : obj;
     if (!(o instanceof PDFDict)) continue;
     space(o.lookup(PDFName.of('ColorSpace')));
     const res = o.lookup(PDFName.of('Resources'));
     if (res instanceof PDFDict) space(res.lookup(PDFName.of('ColorSpace')));
+    const rf = res instanceof PDFDict ? res.lookup(PDFName.of('Font')) : undefined;
+    if (rf instanceof PDFDict) for (const k of rf.keys()) { const f = rf.lookup(k); if (f instanceof PDFDict) fontDicts.add(f); }
+    if (o.get(PDFName.of('Type'))?.toString() === '/Font') fontDicts.add(o);
+    if (o.get(PDFName.of('Subtype'))?.toString() === '/Image') {
+      const bpc = o.lookup(PDFName.of('BitsPerComponent')), mask = o.lookup(PDFName.of('ImageMask')) === PDFBool.True;
+      if (bpc instanceof PDFNumber && (mask ? bpc.asNumber() !== 1 : !DEPTHS.has(bpc.asNumber()))) keys.add(`BitsPerComponent ${bpc.asNumber()}`);
+    }
     const ht = o.lookup(PDFName.of('HT'));
     if (ht instanceof PDFDict) halftones.add(ht);
     if (o.get(PDFName.of('HalftoneType'))) halftones.add(o);
@@ -148,22 +179,34 @@ export function pdfaProblems(doc: PDFDocument): string[] {
   if (look) out.push(t('Some comments or fields have no fixed appearance, or one PDF/A does not allow.'));
   if (actions) out.push(t('The file has actions PDF/A does not allow (opening programs, playing media, resetting forms and the like).'));
   if (filters.size) out.push(t('Some content is compressed in a way PDF/A does not allow ({filters}).', { filters: [...filters].join(', ') }));
-  if (keys.size) out.push(t('The file has entries PDF/A does not allow ({keys}).', { keys: [...keys].join(', ') }));
   if (attached) out.push(t('The file has attachments: PDF/A-2 allows only attached files that are PDF/A themselves.'));
   if (small.length) out.push(t('Pages {pages} are smaller than 3 or larger than 14,400 units, which PDF/A does not allow.', { pages: small.join(', ') }));
   if (signed) out.push(t('The file is signed: the copy is saved anew, so its signatures no longer match it.'));
-  out.push(...colourProblems(spaces), ...halftoneProblems(halftones), ...layerProblems(doc));
+  const shapes = fontProblems(fontDicts, cmaps);
+  out.push(...shapes, ...colourProblems(spaces, ctx), ...halftoneProblems(halftones, keys), ...layerProblems(doc));
+  if (keys.size) out.push(t('The file has entries PDF/A does not allow ({keys}).', { keys: [...keys].join(', ') }));
   return [...new Set(out)];
 }
 
 /** DeviceN colours with too many colourants or spot colours not described (6.1.13-9, 6.2.4.4-1), and colour profiles
  *  of a class, colour space or version PDF/A does not allow (6.2.4.2-1: read from the profile's header) */
-function colourProblems(spaces: Set<PDFArray>): string[] {
+function colourProblems(spaces: Set<PDFArray>, ctx: PDFContext): string[] {
   const out: string[] = [];
+  /* Separations with one name must share their alternate space and tint transform (6.2.4.4-2), those inside DeviceN
+     Colorants entries too */
+  const seps = new Map<string, PDFArray>();
+  const separation = (a: PDFArray) => {
+    if (a.get(0)?.toString() !== '/Separation' || a.size() < 4) return;
+    const name = a.get(1)?.toString() ?? '', first = seps.get(name);
+    if (!first) { seps.set(name, a); return; }
+    if (!same(first.get(2), a.get(2), ctx) || !same(first.get(3), a.get(3), ctx)) out.push(t('Spot colours with the same name are set up differently, which PDF/A does not allow.'));
+  };
   for (const a of spaces) {
     const kind = a.get(0)?.toString();
+    separation(a);
     if (kind === '/DeviceN') {
       const inks = a.lookup(1), attrs = a.size() > 4 ? a.lookup(4) : undefined, cols = attrs instanceof PDFDict ? attrs.lookup(PDFName.of('Colorants')) : undefined;
+      if (cols instanceof PDFDict) for (const k of cols.keys()) { const c = cols.lookup(k); if (c instanceof PDFArray) separation(c); }
       if (!(inks instanceof PDFArray)) continue;
       if (inks.size() > 32) out.push(t('A DeviceN colour has more than 32 colourants, which PDF/A does not allow.'));
       const spots = inks.asArray().map(n => n.toString().slice(1)).filter(n => !PROCESS.has(n));
@@ -182,16 +225,82 @@ function colourProblems(spaces: Set<PDFArray>): string[] {
 }
 
 /** A halftone's transfer function where PDF/A bars it (for the process colours, or a halftone not for one colourant),
- *  or missing where it is needed (for a spot colour) (6.2.5-6) */
-function halftoneProblems(halftones: Set<PDFDict>): string[] {
+ *  or missing where it is needed (for a spot colour) (6.2.5-6). Halftone types other than 1 and 5 (6.2.5-4) and
+ *  halftone names (6.2.5-5), also in the parts of a type 5 halftone, are added to the barred entries. */
+function halftoneProblems(halftones: Set<PDFDict>, keys: Set<string>): string[] {
   const of = new Map<PDFDict, string>();
   for (const h of halftones) if (h.lookup(PDFName.of('HalftoneType'))?.toString() === '5') for (const k of h.keys()) { const l = h.lookup(k), v = l instanceof PDFStream ? l.dict : l; if (v instanceof PDFDict) of.set(v, k.toString().slice(1)); }
+  for (const h of [...halftones, ...of.keys()]) {
+    const type = h.lookup(PDFName.of('HalftoneType'))?.toString();
+    if (type && !HALFTONE_TYPES.has(type)) keys.add(`HalftoneType ${type}`);
+    if (h.get(PDFName.of('HalftoneName'))) keys.add('HalftoneName');
+  }
   const wrong = (h: PDFDict, colourant: string | undefined) => {
     if (colourant === 'Default' || h.lookup(PDFName.of('HalftoneType'))?.toString() === '5') return false;
     const tf = !!h.get(PDFName.of('TransferFunction'));
     return colourant === undefined || ['Cyan', 'Magenta', 'Yellow', 'Black'].includes(colourant) ? tf : !tf;
   };
   return [...halftones, ...of.keys()].some(h => wrong(h, of.get(h))) ? [t('A halftone has a transfer function where PDF/A does not allow one, or lacks one it needs.')] : [];
+}
+
+/** Two entries of colour spaces are the same: one object, or written the same (a stream with the same bytes) */
+function same(a: unknown, b: unknown, ctx: PDFContext, depth = 0): boolean {
+  if (a === b || (a instanceof PDFRef && b instanceof PDFRef && String(a) === String(b))) return true;
+  const x = a instanceof PDFRef ? ctx.lookup(a) : a, y = b instanceof PDFRef ? ctx.lookup(b) : b;
+  if (x instanceof PDFRawStream && y instanceof PDFRawStream) {
+    const cx = x.getContents(), cy = y.getContents();
+    return x.dict.toString() === y.dict.toString() && cx.length === cy.length && cx.every((v, i) => v === cy[i]);
+  }
+  if (x instanceof PDFArray && y instanceof PDFArray) return depth < 10 && x.size() === y.size() && x.asArray().every((v, i) => same(v, y.get(i), ctx, depth + 1));
+  return !!x && !!y && !(x instanceof PDFStream) && !(y instanceof PDFStream) && String(x) === String(y);
+}
+
+/** Font dictionaries PDF/A asks to be complete (6.2.11.2-1 to 7, 6.2.11.3.1-1, 6.2.11.3.2-1, 6.2.11.6-2 and 3), and
+ *  CMaps that are neither standard nor embedded, or that build on a CMap that is not standard (6.2.11.3.3-1 and 3) */
+function fontProblems(fontDicts: Set<PDFDict>, cmaps: Set<PDFDict>): string[] {
+  const out: string[] = [], bad = new Set<string>();
+  let cmapBad = false;
+  const nm = (v: unknown) => (v instanceof PDFName ? v.toString().slice(1) : '');
+  const num = (v: unknown) => (v instanceof PDFNumber ? v.asNumber() : undefined);
+  const text = (v: unknown) => (v instanceof PDFString || v instanceof PDFHexString ? v.decodeText() : undefined);
+  const usesOk = (c: PDFDict) => {
+    const u = c.lookup(PDFName.of('UseCMap'));
+    if (!u) return true;
+    return CMAPS.has(nm(u instanceof PDFStream ? u.dict.lookup(PDFName.of('CMapName')) : u));
+  };
+  for (const c of cmaps) if (!usesOk(c)) cmapBad = true;
+  for (const f of fontDicts) {
+    const sub = f.get(PDFName.of('Subtype'))?.toString() ?? '', base = nm(f.lookup(PDFName.of('BaseFont')));
+    const fd = f.lookup(PDFName.of('FontDescriptor'));
+    const file = fd instanceof PDFDict ? (['FontFile', 'FontFile2', 'FontFile3'].map(k => fd.lookup(PDFName.of(k))).find(v => v instanceof PDFStream) as PDFStream | undefined) : undefined;
+    let wrong = f.get(PDFName.of('Type'))?.toString() !== '/Font' || !FONT_KINDS.has(sub) || (sub !== '/Type3' && !base);
+    if (SIMPLE_FONTS.has(sub) && !(sub === '/Type1' && STANDARD14.has(base) && !file)) {
+      const first = num(f.lookup(PDFName.of('FirstChar'))), last = num(f.lookup(PDFName.of('LastChar'))), w = f.lookup(PDFName.of('Widths'));
+      if (first === undefined || last === undefined || !(w instanceof PDFArray) || w.size() !== last - first + 1) wrong = true;
+    }
+    const ff3 = fd instanceof PDFDict ? fd.lookup(PDFName.of('FontFile3')) : undefined, ff3sub = ff3 instanceof PDFStream ? ff3.dict.get(PDFName.of('Subtype')) : undefined;
+    if (ff3sub && !FONT_FILE3.has(ff3sub.toString())) wrong = true;
+    if (sub === '/TrueType' && fd instanceof PDFDict) {
+      const symbolic = ((num(fd.lookup(PDFName.of('Flags'))) ?? 0) & 4) !== 0, enc = f.lookup(PDFName.of('Encoding'));
+      const encName = enc instanceof PDFDict ? nm(enc.lookup(PDFName.of('BaseEncoding'))) : nm(enc);
+      if (symbolic ? !!enc : !['MacRomanEncoding', 'WinAnsiEncoding'].includes(encName)) wrong = true;
+    }
+    if (sub === '/CIDFontType2' && file && !f.get(PDFName.of('CIDToGIDMap'))) wrong = true;
+    if (sub === '/Type0') {
+      const enc = f.lookup(PDFName.of('Encoding')), desc = f.lookup(PDFName.of('DescendantFonts')), cid = desc instanceof PDFArray ? desc.lookup(0) : undefined;
+      if (enc instanceof PDFName ? !CMAPS.has(nm(enc)) : !(enc instanceof PDFStream)) cmapBad = true;
+      if (enc instanceof PDFStream && !usesOk(enc.dict)) cmapBad = true;
+      const ci = enc instanceof PDFStream ? enc.dict.lookup(PDFName.of('CIDSystemInfo')) : undefined, fi = cid instanceof PDFDict ? cid.lookup(PDFName.of('CIDSystemInfo')) : undefined;
+      if (ci instanceof PDFDict && fi instanceof PDFDict) {
+        const k = (d: PDFDict, key: string) => text(d.lookup(PDFName.of(key)));
+        if (k(ci, 'Registry') !== k(fi, 'Registry') || k(ci, 'Ordering') !== k(fi, 'Ordering') || (num(fi.lookup(PDFName.of('Supplement'))) ?? 0) > (num(ci.lookup(PDFName.of('Supplement'))) ?? 0)) wrong = true;
+      }
+    }
+    if (wrong) bad.add(base || 'unknown');
+  }
+  if (bad.size) out.push(t('Some fonts are written in a way PDF/A does not allow ({fonts}): an entry is missing or of the wrong kind.', { fonts: [...bad].join(', ') }));
+  if (cmapBad) out.push(t('A font\'s character map (CMap) is not a standard one and not embedded, or builds on one that is not standard. PDF/A does not allow this.'));
+  return out;
 }
 
 /** Layer settings PDF/A asks for: each a name of its own, an order that lists every layer, no automatic states (6.9) */

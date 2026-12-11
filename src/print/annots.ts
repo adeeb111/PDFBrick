@@ -5,6 +5,7 @@
 import { PDFDocument, PDFName, PDFDict, PDFArray, PDFNumber, PDFStream, PDFRef, type PDFObject, type PDFPage, pushGraphicsState, popGraphicsState, concatTransformationMatrix, drawObject } from 'pdf-lib';
 
 import { appearance } from '../core/place';
+import { dropWidgets } from '../core/form-prune';
 
 const PRINT = 4, HIDDEN = 2;
 const SKIP = new Set(['/Link', '/Popup']);
@@ -14,8 +15,10 @@ const SKIP = new Set(['/Link', '/Popup']);
 export function flattenForPrint(doc: PDFDocument, pages: number[], markups: boolean, keepFields = false) {
   // form fields belong to the document, not the comments: they always print
   if (!keepFields) try { const form = doc.getForm(); if (form.getFields().length) form.flatten({ updateFieldAppearances: true }); } catch { /* a form pdf-lib cannot read: its fields stay as widgets */ }
-  const all = doc.getPages();
-  for (const i of new Set(pages)) { const p = all[i]; if (p) flattenPage(doc, p, markups, keepFields); }
+  const all = doc.getPages(), boxes: PDFObject[] = [];
+  for (const i of new Set(pages)) { const p = all[i]; if (p) flattenPage(doc, p, markups, keepFields, boxes); }
+  // fields the form could not flatten whose boxes were drawn in (or left out) here leave the form too
+  if (!keepFields) dropWidgets(doc, boxes);
 }
 
 function nums(a: unknown): number[] | null {
@@ -24,7 +27,7 @@ function nums(a: unknown): number[] | null {
   return out.some(Number.isNaN) ? null : out;
 }
 
-function flattenPage(doc: PDFDocument, page: PDFPage, markups: boolean, keepFields = false) {
+function flattenPage(doc: PDFDocument, page: PDFPage, markups: boolean, keepFields: boolean, boxes: PDFObject[]) {
   const annots = page.node.Annots();
   if (!annots || !annots.size()) return;
   const ctx = doc.context, keep: PDFObject[] = [];
@@ -36,6 +39,7 @@ function flattenPage(doc: PDFDocument, page: PDFPage, markups: boolean, keepFiel
     // links stay links on screen copies; widgets left here are fields the form could not flatten
     /* (an entry written in the list itself, not as an object of its own, is kept as well) */
     if (SKIP.has(sub) || (sub === '/Widget' && (!markups || keepFields))) { keep.push(raw); continue; }
+    if (sub === '/Widget') boxes.push(a);
     if (!markups && sub !== '/Widget') continue;
     const flags = (a.lookup(PDFName.of('F')) as PDFNumber | undefined)?.asNumber() ?? 0;
     if (!(flags & PRINT) || flags & HIDDEN) continue;
