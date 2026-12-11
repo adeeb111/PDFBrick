@@ -79,7 +79,7 @@ export async function mailHtml(list: Mail[]): Promise<string> {
     parts.push(`<p style="${META}">${esc(t('From: {from}', { from: m.from }))}<br>${esc(t('To: {to}', { to: m.to }))}${m.cc ? `<br>${esc(t('Cc: {cc}', { cc: m.cc }))}` : ''}<br>${esc(t('Date: {date}', { date: m.date }))}</p>`);
     // the HTML version keeps tables and emphasis; the cleaner drops scripts, styles, links and remote pictures
     const body = m.html ? sanitizeHtml(m.html.replace(/<(style|head)[\s\S]*?<\/\1>/gi, '')) : '';
-    parts.push(body.replace(/<[^>]+>/g, '').trim() ? body : m.text.split(/\n{2,}/).map(p => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join(''));
+    parts.push(body.replace(/<[^>]+>/g, '').trim() || /<img\b/i.test(body) ? body : m.text.split(/\n{2,}/).map(p => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join(''));
     if (m.attachments.length) parts.push(`<p style="${META}">${esc(t('Attached: {names}', { names: m.attachments.map(a => `${a.name} (${kb(a.size)})`).join(', ') }))}</p>`);
   }
   return parts.join('');

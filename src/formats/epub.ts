@@ -12,7 +12,7 @@ export function epubToHtml(bytes: Uint8Array): { title: string; html: string; ch
   const z = safeUnzip(bytes);
   const text = (p: string) => (z[p] ? strFromU8(z[p]) : '');
   const xml = (s: string) => parseSafeXml(s);
-  const opfPath = /full-path="([^"]+)"/.exec(text('META-INF/container.xml'))?.[1];
+  const opfPath = /full-path\s*=\s*(["'])([^"']+)\1/.exec(text('META-INF/container.xml'))?.[2];
   if (!opfPath || !z[opfPath]) throw new Error(t('This EPUB has no package file, so its chapters cannot be found.'));
   const opf = xml(text(opfPath)), base = opfPath.includes('/') ? opfPath.slice(0, opfPath.lastIndexOf('/') + 1) : '';
   if (opf.querySelector('encryption') || z['META-INF/encryption.xml'] && /EncryptedData/.test(text('META-INF/encryption.xml'))) throw new Error(t('This book is protected (DRM), so it cannot be opened.'));
@@ -26,6 +26,8 @@ export function epubToHtml(bytes: Uint8Array): { title: string; html: string; ch
     let path = base + href.split('#')[0];
     try { path = decodeURIComponent(path); } catch { /* used as written */ }
     for (let before = ''; before !== path;) { before = path; path = path.replace(/[^/]+\/\.\.\//, ''); }
+    /* an href from the root (/Text/ch1.xhtml) is looked for at the root of the book, then beside the package file */
+    if (href.startsWith('/')) { const bare = path.slice(base.length).replace(/^\/+/, ''); path = z[bare] ? bare : base + bare; }
     const src = text(path);
     if (!src) { missing++; continue; }
     // chapters are XHTML, where <title/> and <script src="x.js"/> are closed; the HTML parser would read them as

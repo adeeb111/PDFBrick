@@ -204,7 +204,8 @@ export function readExcalidraw(json: string): DiagramPage[] {
   try { scene = JSON.parse(json) as typeof scene; } catch { throw new Error('this is not an Excalidraw scene'); }
   if (!scene || !Array.isArray(scene.elements)) throw new Error('this is not an Excalidraw scene');
   /* (an element or a point that is not there, null in the file, is passed over) */
-  const els = scene.elements.filter(e => e && typeof e === 'object' && !e.isDeleted).slice(0, 20000), p = blank(); let skipped = 0;
+  /* past 20,000 elements the rest are left out, and counted */
+  const live = scene.elements.filter(e => e && typeof e === 'object' && !e.isDeleted), els = live.slice(0, 20000), p = blank(); let skipped = live.length - els.length;
   const xy = (q: unknown): q is [number, number] => Array.isArray(q) && q.length >= 2;
   for (const e of els) if (Array.isArray(e.points)) e.points = e.points.filter(xy); else if (e.points != null) e.points = undefined;
   const ids = new Map<string, string>();
@@ -224,10 +225,11 @@ export function readExcalidraw(json: string): DiagramPage[] {
   for (const e of els) {
     if (e.type !== 'arrow' && e.type !== 'line') continue;
     const a = ids.get(e.startBinding?.elementId ?? ''), b = ids.get(e.endBinding?.elementId ?? '');
-    const end = e.type === 'arrow' && e.endArrowhead !== null, start = !!e.startArrowhead;
+    const end = e.type === 'arrow' ? e.endArrowhead !== null : !!e.endArrowhead, start = !!e.startArrowhead;
     const label = inside.get(e.id);
     if (a && b) { p.links.push({ id: nid('DL:'), a, b, ...(label ? { label } : {}), dash: e.strokeStyle === 'dashed' || e.strokeStyle === 'dotted' ? 'dash' : '', arrow: end && start ? 'both' : end ? 'to' : start ? 'from' : '' } as DLink); continue; }
-    if (e.points?.length) p.ink.push({ id: nid('K:'), col: col(e.strokeColor) ?? '#16181D', kind: end ? 'arrow' : 'pen', straight: true, pts: e.points.map(([x, y]) => [e.x + x, e.y + y, 1.5]) } as DInk);
+    /* a stroke has its head at its end only: one with a head at its start alone is drawn the other way round */
+    if (e.points?.length) { const pts = e.points.map(([x, y]) => [e.x + x, e.y + y, 1.5]); p.ink.push({ id: nid('K:'), col: col(e.strokeColor) ?? '#16181D', kind: end || start ? 'arrow' : 'pen', straight: true, pts: start && !end ? pts.reverse() : pts } as DInk); }
     /* (a line not joined to two shapes keeps its words, at its middle) */
     if (label && e.points?.length) { const q = e.points[Math.floor(e.points.length / 2)], z = e.points[Math.ceil(e.points.length / 2) - 1]; p.texts.push({ id: nid('DT:'), text: label, x: e.x + (q[0] + z[0]) / 2 + 4, y: e.y + (q[1] + z[1]) / 2 - 4, size: 11 } as DText); }
   }

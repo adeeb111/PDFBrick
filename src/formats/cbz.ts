@@ -15,7 +15,7 @@ export function readCbz(bytes: Uint8Array): { pages: { name: string; bytes: Uint
   try { files = unzipSync(bytes, {
     filter: f => {
       const junk = /(^|\/)(__MACOSX|\.)/.test(f.name), page = PAGE.test(f.name) && !junk;
-      if (!page && !/(^|\/)comicinfo\.xml$/i.test(f.name)) { if (!f.name.endsWith('/') && !junk) skipped.add(f.name.split('.').pop()!.toLowerCase()); return false; }
+      if (!page && !/(^|\/)comicinfo\.xml$/i.test(f.name)) { if (!f.name.endsWith('/') && !junk) skipped.add(f.name.split('/').pop()!); return false; }
       if (f.originalSize > MAX_ONE) throw new Error(t('{name} would unpack to more than {mb} MB', { name: f.name, mb: 150 }));
       total += f.originalSize; count++;
       if (total > MAX_TOTAL) throw new Error(t('it would unpack to more than 1 GB'));
