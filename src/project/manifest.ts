@@ -241,7 +241,7 @@ async function lib() { return pl ??= await import('pdf-lib'); }
 /** Reads where a bookmark or link goes: the page in the joined PDF (-1 when it goes nowhere in it), and the rest of its
  *  destination (how it is shown: /XYZ left top zoom, /Fit…). */
 function destReader(src: import('pdf-lib').PDFDocument, pageAt: Map<string, number>) {
-  const { PDFDict, PDFName, PDFArray, PDFRef, PDFString, PDFHexString } = pl!;
+  const { PDFDict, PDFName, PDFArray, PDFRef, PDFNumber, PDFString, PDFHexString } = pl!;
   const named = (n: unknown): unknown => {
     // a named destination: looked up in /Dests (old style) or the /Names /Dests tree
     const key = n instanceof PDFString || n instanceof PDFHexString ? n.decodeText() : String(n).replace(/^\//, '');
@@ -264,7 +264,9 @@ function destReader(src: import('pdf-lib').PDFDocument, pageAt: Map<string, numb
     if (d instanceof PDFDict) d = d.lookup(PDFName.of('D'));
     const p = d instanceof PDFArray ? d.get(0) : null;
     const view = d instanceof PDFArray ? d.asArray().slice(1).filter(x => !(x instanceof PDFRef)) : [];
-    return { page: p instanceof PDFRef ? pageAt.get(p.toString()) ?? -1 : -1, view, goTo };
+    /* a page reference, or the page's number in its file */
+    const n = p instanceof PDFNumber ? p.asNumber() : NaN, byNumber = Number.isInteger(n) && n >= 0 && n < src.getPageCount() ? src.getPage(n).ref : null;
+    return { page: p instanceof PDFRef ? pageAt.get(p.toString()) ?? -1 : byNumber ? pageAt.get(byNumber.toString()) ?? -1 : -1, view, goTo };
   };
 }
 

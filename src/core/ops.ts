@@ -237,7 +237,7 @@ export function merge(others: { name: string; bytes: Uint8Array }[]): Operation 
 }
 
 /** The source's title, author, subject and keywords on a new PDF made from it. */
-function copyInfo(src: PDFDocument, out: PDFDocument) {
+export function copyInfo(src: PDFDocument, out: PDFDocument) {
   const t = src.getTitle(), a = src.getAuthor(), s = src.getSubject(), k = src.getKeywords();
   if (t) out.setTitle(t); if (a) out.setAuthor(a); if (s) out.setSubject(s); if (k) out.setKeywords([k]);
 }
