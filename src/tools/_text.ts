@@ -7,7 +7,8 @@ import {
 import { EmbeddedFont, gidHex, withSpans } from '../text/embed';
 import { faceFor, type LoadedFace } from '../text/fonts';
 import { shapeLine } from '../text/line';
-import { displayMatrix } from '../draw/pdf';
+import { displayMatrix, shownMatrix } from '../draw/pdf';
+import { shownSize } from '../core/page-size';
 
 export interface Stamp { s: string; x: number; y: number; size: number; color: string; anchor?: 'start' | 'middle' | 'end'; rotate?: number; opacity?: number; bold?: boolean }
 
@@ -19,8 +20,9 @@ export class Stamper {
   private fonts = new Map<string, EmbeddedFont>();
   constructor(private doc: PDFDocument) {}
 
-  /** Size of a page as displayed (its crop box, rotation applied), in points: the space draw() places stamps in. */
-  static size(page: PDFPage) { const { width, height } = page.getCropBox(); const r = page.getRotation().angle % 180 !== 0; return r ? { w: height, h: width } : { w: width, h: height }; }
+  /** Size of a page as displayed (its crop box, rotation and /UserUnit applied), in points: the space draw() places
+   *  stamps in. */
+  static size(page: PDFPage) { return shownSize(page); }
 
   /** Characters drawn as empty boxes so far (no font here has them), for telling the person. */
   readonly missing = new Set<string>();
@@ -36,7 +38,7 @@ export class Stamper {
   }
 
   async draw(page: PDFPage, stamps: Stamp[]) {
-    const ops: PDFOperator[] = [pushGraphicsState(), concatTransformationMatrix(...displayMatrix(page))];
+    const ops: PDFOperator[] = [pushGraphicsState(), concatTransformationMatrix(...shownMatrix(page))];
     for (const st of stamps) {
       // each part in a font that has its letters, and right-to-left words in reading order with the numbers among them
       const line = await shapeLine(st.s, 'Noto Sans', !!st.bold, false, this.embed);
