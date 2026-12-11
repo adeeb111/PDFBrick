@@ -5,7 +5,7 @@ import { OperationError } from './controller';
 import { collectGarbage } from './gc';
 import { extractFrom, type SplitStep } from './ops';
 import { readyToPlace, embedShown, drawShown, placeLinks, placeFields, type Shown } from './place';
-import { readOutline, moveOutline, writeOutline, readLabels, writeLabels } from './carry';
+import { readOutline, moveOutline, writeOutline, readLabels, writeLabels, fixLinks } from './carry';
 import { displayMatrix } from '../draw/pdf';
 import { t } from '../i18n/i18n';
 
@@ -242,8 +242,12 @@ export async function collate(fronts: Uint8Array, backs: Uint8Array, reverseBack
   const out = await PDFDocument.create();
   const [f, b] = await Promise.all([PDFDocument.load(fronts, { updateMetadata: false }), PDFDocument.load(backs, { updateMetadata: false })]);
   const fp = await out.copyPages(f, f.getPageIndices()), bp = await out.copyPages(b, b.getPageIndices());
+  // a link to another page of the same scan opens that page here, not a stray copy of it
+  fixLinks(f, out, f.getPageIndices(), fp, s => fp[s]?.ref);
+  fixLinks(b, out, b.getPageIndices(), bp, s => bp[s]?.ref);
   if (reverseBacks) bp.reverse();
   for (let i = 0; i < Math.max(fp.length, bp.length); i++) { if (fp[i]) out.addPage(fp[i]); if (bp[i]) out.addPage(bp[i]); }
+  collectGarbage(out);
   return out.save();
 }
 
@@ -253,6 +257,8 @@ export async function divide(bytes: Uint8Array, cols: number, rows: number): Pro
   const src = await PDFDocument.load(bytes, { updateMetadata: false }), out = await PDFDocument.create();
   // all pages are copied in one go, so fonts and pictures they share are copied once, not once per page
   const all = await out.copyPages(src, src.getPageIndices());
+  // a link to another page opens that page's first piece, not a stray copy of the page
+  fixLinks(src, out, src.getPageIndices(), all, s => all[s]?.ref);
   for (const i of src.getPageIndices()) {
     // the page is copied once; the other pieces are new page entries pointing at the same content and resources,
     // so the file does not grow by the number of pieces

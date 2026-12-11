@@ -1,10 +1,11 @@
 // Page operations built on pdf-lib. Each returns an Operation for the controller,
 // so nothing here touches document state directly.
 
-import { PDFDocument, PDFName, PDFDict, PDFNumber, degrees, type PDFPage } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFDict, PDFArray, PDFNumber, PDFRef, degrees, type PDFPage } from 'pdf-lib';
 import type { Operation } from './controller';
 import { OperationError, stopIfAborted } from './controller';
-import { carryAlong, readOutline, moveOutline, writeOutline, readLabels, writeLabels, labelRanges } from './carry';
+import { carryAlong, readOutline, moveOutline, writeOutline, readLabels, writeLabels, labelRanges, fixLinks, named } from './carry';
+import { collectGarbage } from './gc';
 import { t, tn } from '../i18n/i18n';
 
 /** A page listed twice is still one page in the label, as it is in the change. */
@@ -57,12 +58,60 @@ export function deletePages(indexes: number[]): Operation {
       const gone = new Set(indexes), marks = readOutline(doc), kept = doc.getPages().filter((_, i) => !gone.has(i));
       // page labels (i, ii, 1, 2 …) stay with their pages, as they do when pages are reordered
       const labels = readLabels(doc);
+      // links and named places that opened a deleted page would open nothing (and keep the page in the file)
+      const keptIdx = doc.getPageIndices().filter(i => !gone.has(i));
+      fixLinks(doc, doc, keptIdx, kept, s => (gone.has(s) ? undefined : doc.getPage(s).ref));
+      dropPlacesOn(doc, gone);
       for (const i of [...gone].sort((a, b) => b - a)) doc.removePage(i);
       if (marks.length) writeOutline(doc, moveOutline(marks, p => (gone.has(p) ? undefined : p - [...gone].filter(g => g < p).length)), kept);
       if (labels) writeLabels(doc, labels.filter((_, i) => !gone.has(i)));
+      if (doc.catalog.get(PDFName.of('PageMode'))?.toString() === '/UseOutlines' && !doc.catalog.has(PDFName.of('Outlines'))) doc.catalog.delete(PDFName.of('PageMode'));
+      collectGarbage(doc);
       return doc.save();
     },
   };
+}
+
+/** Before pages are deleted: the file's opening view, its named places and its print range stop naming them. */
+function dropPlacesOn(doc: PDFDocument, gone: Set<number>) {
+  const pages = doc.getPages(), pageOf = new Map(pages.map((p, i) => [p.ref.toString(), i]));
+  const target = (d: unknown): number | undefined => {
+    let v = named(doc, d);
+    if (v instanceof PDFDict) v = v.lookup(PDFName.of('D'));
+    const first = v instanceof PDFArray && v.size() ? v.get(0) : undefined;
+    return first instanceof PDFRef ? pageOf.get(first.toString()) : first instanceof PDFNumber ? first.asNumber() : undefined;
+  };
+  const isGone = (d: unknown) => { const i = target(d); return i !== undefined && gone.has(i); };
+  const cat = doc.catalog, open = cat.lookup(PDFName.of('OpenAction'));
+  const openDest = open instanceof PDFDict ? (open.get(PDFName.of('S'))?.toString() === '/GoTo' ? open.lookup(PDFName.of('D')) : undefined) : open;
+  if (isGone(openDest)) cat.delete(PDFName.of('OpenAction'));
+  const dests = cat.lookup(PDFName.of('Dests'));
+  if (dests instanceof PDFDict) for (const [k] of dests.entries()) if (isGone(dests.lookup(k))) dests.delete(k);
+  const prune = (node: unknown, depth: number) => {
+    if (!(node instanceof PDFDict) || depth > 30) return;
+    const list = node.lookup(PDFName.of('Names'));
+    if (list instanceof PDFArray) for (let k = list.size() - 2; k >= 0; k -= 2) if (isGone(list.lookup(k + 1))) { list.remove(k + 1); list.remove(k); }
+    const kids = node.lookup(PDFName.of('Kids'));
+    if (kids instanceof PDFArray) for (let k = 0; k < kids.size(); k++) prune(kids.lookup(k), depth + 1);
+  };
+  const names = cat.lookup(PDFName.of('Names'));
+  if (names instanceof PDFDict) prune(names.lookup(PDFName.of('Dests')), 0);
+  /* print ranges count pages from 1; each moves with its pages, and pages deleted from it leave the range */
+  const prefs = cat.lookup(PDFName.of('ViewerPreferences')), range = prefs instanceof PDFDict ? prefs.lookup(PDFName.of('PrintPageRange')) : undefined;
+  if (prefs instanceof PDFDict && range instanceof PDFArray) {
+    const nums = range.asArray().map(x => (x instanceof PDFNumber ? x.asNumber() : NaN)), left: number[] = [], now: number[] = [];
+    const newIndex = (i: number) => i - [...gone].filter(g => g < i).length;
+    for (let k = 0; k + 1 < nums.length; k += 2) {
+      for (let p = Math.max(1, Math.ceil(nums[k])); p <= Math.min(nums[k + 1], pages.length); p++) if (!gone.has(p - 1)) left.push(newIndex(p - 1) + 1);
+      left.push(0);
+    }
+    for (let k = 0; k < left.length; k++) {
+      if (!left[k]) continue;
+      let e = k; while (left[e + 1] === left[e] + 1) e++;
+      now.push(left[k], left[e]); k = e;
+    }
+    if (now.length) prefs.set(PDFName.of('PrintPageRange'), doc.context.obj(now)); else prefs.delete(PDFName.of('PrintPageRange'));
+  }
 }
 
 /** Form fields whose every box sits on the pages being deleted go with them, so no field is left pointing at a page
