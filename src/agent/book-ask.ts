@@ -225,7 +225,12 @@ function askGrid(q: string, g: Grid, quiet: Set<string>, now: Date): Omit<BookRe
   if (value && needs && !(which && (op === 'max' || op === 'min')) && cols.some(c => c.kind === 'text' && c !== group && !picked.has(c))) return null;
   for (const l of limits) wheres.push({ col: value!, test: l.test, said: l.said && `${value!.head} ${l.said}` });
 
-  /* two currencies are never added up */
+  /* two currencies are never added up: in the amounts' own text, or in a column of their own ("USD", "EUR") */
+  const curCol = g.cols.find(c => c.kind === 'text' && /\b(currency|curr|ccy)\b/i.test(c.head) && !picked.has(c) && c !== group);
+  if (value && needs && curCol) {
+    const kinds = new Set<string>(); for (let r = g.r1; r <= g.r2; r++) { const t = cell(r, curCol.c).toUpperCase(); if (t) kinds.add(t); }
+    if (kinds.size > 1) return { sheet: s.name, title: `${value.head} is in more than one currency`, value: [...kinds].slice(0, 6).join(' '), notes: [`${curCol.head} has ${[...kinds].slice(0, 6).join(', ')}: amounts in different currencies are not added up or compared. Ask for one of them, such as "for ${[...kinds][0]}".`] };
+  }
   if (value && needs) {
     const curs = new Set<string>();
     let odd = 0;
@@ -396,8 +401,9 @@ async function fromModel(q: string, b: AskBook, calc: Calc, ask: AskModel): Prom
     const o = JSON.parse(/\{[\s\S]*\}/.exec(raw)?.[0] ?? ''), f = typeof o.formula === 'string' ? o.formula.trim() : '';
     if (o.found === false || !f.startsWith('=')) return null;
     let own = 0, other = false;
-    mapRefs(f, x => { if (x.sheet && b.sheets.some(s => s.name.toLowerCase() === x.sheet!.toLowerCase())) own++; else other = true; return undefined; });
-    if (!own || other || /\[|\||https?:|WEBSERVICE|HYPERLINK/i.test(f)) return null;
+    /* only the sheets it was shown (not a hidden one), and no reference built from text, which no check can see (INDIRECT) */
+    mapRefs(f, x => { if (x.sheet && grids.some(g => g.s.name.toLowerCase() === x.sheet!.toLowerCase())) own++; else other = true; return undefined; });
+    if (!own || other || /\[|\||https?:|WEBSERVICE|HYPERLINK|INDIRECT/i.test(f)) return null;
     const g = grids[0], v = calc.evaluate(g.s.name, f, g.r2 + 5, 0);
     if (v === null || v instanceof Err) return null;
     return { title: typeof o.title === 'string' && o.title.trim() ? o.title.trim().slice(0, 120) : 'Answer', value: shownAs(v), formula: f, notes: ['The model wrote the formula and Sheets worked it out. Check that the formula asks what you meant.'], from: 'model' };

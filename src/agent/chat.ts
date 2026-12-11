@@ -606,7 +606,7 @@ async function answerTo(text: string, src: Sources): Promise<Reply> {
   const always = docs;
   if (span) { const then = narrow(docs); if (then.length) docs = then; }
   /* the open file is searched too, page by page (its pages cite as "page n" of it) */
-  if (src.here && what === 'ask') docs = [...docs, await openDoc(src.here)];
+  if (src.here && what === 'ask') { docs = [...docs, await openDoc(src.here)]; if (src.here.pages > 600) note(`Only the first 600 of the open file's ${src.here.pages} pages are searched for a question.`); }
   /* Linux commands have a search of their own (commands.ts): first when the question says Linux or the terminal, and
      after your files when it only has a word that could be a command ("port", "process") */
   const every = await src.packs?.() ?? [], linux = every.filter(x => x.path.startsWith('pack:linux:'));
