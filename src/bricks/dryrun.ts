@@ -27,6 +27,9 @@ export interface Probe {
 const SCRIPTS = /<script\b|<[a-z][^<>]*\son[a-z]+\s*=|javascript:/i, REMOTE = /<(img|source|video|audio|iframe)\b[^<>]*\s(src|srcset|poster)\s*=\s*["']?\s*(https?:)?\/\//i;
 /** Formats only Office or LibreOffice on the PC can turn into a PDF. */
 const OLD = /\.(doc|xls|ppt|odp)$/i;
+/** Office files PDFBrick lays out into a PDF by itself (as own-pdf does); the others need Office or LibreOffice. */
+const OWN = /\.(docx|pptx|ppsx|xlsx|xlsm|csv|tsv)$/i;
+const SAVE_AS: Partial<Record<Kind, string>> = { word: '.docx', sheet: '.xlsx', slides: '.pptx' };
 const intoPdf = (s?: BrickStep) => !!s && (s.brick === 'topdf' || (s.brick === 'combine' && s.params.into === 'pdf'));
 
 /** One file: how well it is read by `first`, the first brick that takes it. */
@@ -37,8 +40,13 @@ export async function checkFile(it: Item, probe: Probe, first?: BrickStep): Prom
   try { over = await limitProblem(it, it.size < 0 ? await it.read() : undefined); if (over) return as('none', t('{why}: it will go to Review', { why: over.replace(`${it.name}: `, '') })); bytes = await it.read(); }
   catch (e) { return as('none', t('could not be read: {why}', { why: plainWhy(e) })); }
   const ole = bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0;
+  const desktop = '__TAURI_INTERNALS__' in globalThis, office = ['word', 'sheet', 'slides'].includes(it.kind);
   if (OLD.test(it.name)) {
-    if (!intoPdf(first) || !('__TAURI_INTERNALS__' in globalThis)) return as('none', t('an old Office format PDFBrick cannot read here: save it as .docx, .xlsx or .pptx first'));
+    if (!intoPdf(first) || !desktop) return as('none', SAVE_AS[it.kind] ? t('a format PDFBrick cannot read here: save it as {ext} first', { ext: SAVE_AS[it.kind]! }) : t('an old Office format PDFBrick cannot read here: save it as .docx, .xlsx or .pptx first'));
+    why.push(t('needs Office or LibreOffice on this PC'));
+  } else if (office && intoPdf(first) && !OWN.test(it.name)) {
+    /* an OpenDocument or RTF file is read here, but made into a PDF only by Office or LibreOffice on the PC */
+    if (!desktop) return as('none', t('This kind of file needs the PDFBrick desktop app with Microsoft Office or LibreOffice on the PC: PDFBrick lays out .docx, .pptx, .xlsx and .csv itself, but not this kind.'));
     why.push(t('needs Office or LibreOffice on this PC'));
   } else if (ole && ['word', 'sheet', 'slides'].includes(it.kind)) return as('none', t('needs a password: remove it in Office first'));
   if (it.kind === 'pdf' && probe.pdf) {

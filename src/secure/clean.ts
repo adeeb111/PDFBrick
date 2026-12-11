@@ -1,7 +1,7 @@
 // Secure Export: a copy without the things that leak — metadata, scripts, attachments, comments,
 // hidden layers, hidden text, PDFBrick's editable data, earlier versions — then checked again.
 import { DATA_KEYS, ART_KEYS } from '../draw/pdf';
-import { PDFDocument, PDFName, PDFDict, PDFArray, PDFRef, PDFRawStream, PDFStream, PDFHexString, PDFString, decodePDFRawStream, type PDFContext } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFDict, PDFArray, PDFRef, PDFRawStream, PDFStream, PDFHexString, PDFString, decodePDFRawStream, PDFNull, PDFNumber, type PDFContext } from 'pdf-lib';
 import { collectGarbage } from '../core/gc';
 import { tokens } from '../core/content';
 import { inlineImageEnd } from '../core/inline-image';
@@ -164,6 +164,20 @@ function mediaAction(a: unknown, ctx: PDFContext, seen = new Set<unknown>()): bo
   return MEDIA_ACTIONS.has(a.get(PDFName.of('S'))?.toString() ?? '') || mediaAction(a.get(PDFName.of('Next')), ctx, seen);
 }
 
+/** Every dictionary in the file: each object's own, and those written inline inside it (an annotation, a bookmark,
+ *  a form field or an action may be written straight into the array or dictionary that holds it, with no object of
+ *  its own). Listed first, so the caller may change them as it goes. */
+export function everyDict(ctx: PDFContext): PDFDict[] {
+  const out: PDFDict[] = [], seen = new Set<unknown>();
+  const walk = (o: unknown, depth: number) => {
+    if (depth > 60 || seen.has(o)) return;
+    if (o instanceof PDFDict) { seen.add(o); out.push(o); for (const [, v] of o.entries()) walk(v, depth + 1); }
+    else if (o instanceof PDFArray) { seen.add(o); for (const v of o.asArray()) walk(v, depth + 1); }
+  };
+  for (const [, obj] of ctx.enumerateIndirectObjects()) walk(obj instanceof PDFStream ? obj.dict : obj, 0);
+  return out;
+}
+
 const textOf = (o: unknown) => (o instanceof PDFString || o instanceof PDFHexString ? o.decodeText() : '');
 
 /** True when an action, or any action after it in its /Next chain, runs code, opens other files, plays media or
@@ -270,7 +284,24 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
     for (const [ref, obj] of ctx.enumerateIndirectObjects()) {
       if (!(obj instanceof PDFRawStream)) continue;
       const f = obj.dict.get(PDFName.of('Filter')), only = f instanceof PDFArray && f.size() === 1 ? f.get(0) : f;
-      if (only !== PDFName.of('DCTDecode')) continue;
+      if (only !== PDFName.of('DCTDecode')) {
+        // a JPEG wrapped in other filters (ASCII85, Flate …): unwrapped, cleaned and kept as a plain JPEG
+        if (!(f instanceof PDFArray) || f.get(f.size() - 1) !== PDFName.of('DCTDecode')) continue;
+        const parms = obj.dict.lookup(PDFName.of('DecodeParms')), outer = obj.dict.clone(ctx);
+        outer.set(PDFName.of('Filter'), ctx.obj(f.asArray().slice(0, -1)));
+        if (parms instanceof PDFArray) outer.set(PDFName.of('DecodeParms'), ctx.obj(parms.asArray().slice(0, -1)));
+        let jpeg: Uint8Array;
+        try { jpeg = decodePDFRawStream(PDFRawStream.of(outer, obj.contents)).decode(); } catch { continue; }
+        const clean = stripJpegMeta(jpeg);
+        if (clean === jpeg) continue;
+        const dict = obj.dict.clone(ctx);
+        dict.set(PDFName.of('Filter'), PDFName.of('DCTDecode'));
+        if (parms instanceof PDFArray) { const last = parms.get(parms.size() - 1); if (last && last !== PDFNull) dict.set(PDFName.of('DecodeParms'), last); else dict.delete(PDFName.of('DecodeParms')); }
+        else dict.delete(PDFName.of('DecodeParms'));
+        dict.set(PDFName.of('Length'), PDFNumber.of(clean.length));
+        ctx.assign(ref, PDFRawStream.of(dict, clean)); photos++;
+        continue;
+      }
       const clean = stripJpegMeta(obj.contents);
       if (clean !== obj.contents) { ctx.assign(ref, PDFRawStream.of(obj.dict, clean)); photos++; }
     }
@@ -285,8 +316,8 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
     drop(cat, 'OpenAction', t('Action that runs on opening')); drop(cat, 'AA', t('Document event actions'));
     const names = cat.lookup(PDFName.of('Names'));
     if (names instanceof PDFDict && names.get(PDFName.of('JavaScript'))) { names.delete(PDFName.of('JavaScript')); n++; }
-    for (const [, obj] of ctx.enumerateIndirectObjects()) {
-      if (!(obj instanceof PDFDict)) continue;
+    // (inline dictionaries too: a comment, bookmark or field written straight into its list carries actions as well)
+    for (const obj of everyDict(ctx)) {
       // actions that run code, open other files (embedded or on disk), play media or send data, anywhere in the
       // chain of actions that follow one another (/Next)
       const a = obj.get(PDFName.of('A'));
@@ -310,15 +341,11 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
     drop(cat, 'AF', t('Associated files'));
     // files can also be associated with a page, a comment, a picture or a part of the document's structure
     let af = 0;
-    for (const [, obj] of ctx.enumerateIndirectObjects()) {
-      const d = obj instanceof PDFDict ? obj : obj instanceof PDFRawStream ? obj.dict : undefined;
-      if (d?.get(PDFName.of('AF'))) { d.delete(PDFName.of('AF')); af++; }
-    }
+    for (const d of everyDict(ctx)) if (d !== cat && d.get(PDFName.of('AF'))) { d.delete(PDFName.of('AF')); af++; }
     if (af) removed.push(tn(af, '{n} file associated with pages or parts of them', '{n} files associated with pages or parts of them'));
     // sounds, movies and other media are files carried in the PDF too: the actions that play them go, so nothing
     // keeps the media in the file once their comments are removed below
-    for (const [, obj] of ctx.enumerateIndirectObjects()) {
-      if (!(obj instanceof PDFDict)) continue;
+    for (const obj of everyDict(ctx)) {
       for (const k of ['A', 'OpenAction']) if (obj.get(PDFName.of(k)) && mediaAction(obj.get(PDFName.of(k)), ctx)) obj.delete(PDFName.of(k));
       const aa = obj.lookup(PDFName.of('AA'));
       if (aa instanceof PDFDict) for (const [k, v] of aa.entries()) if (mediaAction(v, ctx)) aa.delete(k);

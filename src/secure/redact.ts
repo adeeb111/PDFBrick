@@ -4,7 +4,7 @@
 import { PDFDocument, PDFName, PDFRawStream, PDFNumber, PDFArray, PDFDict, PDFRef, rgb, type PDFPage } from 'pdf-lib';
 import type { Renderer, Engine } from '../engine/pdfium';
 import type { PdfDocumentObject } from '@embedpdf/models';
-import { scanPage } from '../core/content';
+import { scanPage, IN_APPEARANCE } from '../core/content';
 import { displayMatrix } from '../draw/pdf';
 import { collectGarbage } from '../core/gc';
 import { decodeWhole } from '../inspect/stream';
@@ -128,7 +128,10 @@ async function leftUnder(e: Engine, d: PdfDocumentObject, marks: Marks, only?: S
       const g = glyphs[k] as { origin: { x: number; y: number }; size: { width: number; height: number }; tightOrigin?: { x: number; y: number }; tightSize?: { width: number; height: number } } | undefined;
       if (!g) return false;
       const o = g.tightOrigin ?? g.origin, z = g.tightSize ?? g.size, cx = o.x + z.width / 2, cy = o.y + z.height / 2;
-      return boxes.some(b => cx >= b.x && cx <= b.x + b.w && cy >= b.y && cy <= b.y + b.h);
+      /* (its middle under a mark, or as much of it as the removal takes out: a wide letter, a long dash, standing
+         past the mark's edge) */
+      return boxes.some(b => (cx >= b.x && cx <= b.x + b.w && cy >= b.y && cy <= b.y + b.h)
+        || (z.width > 0.01 && Math.min(o.x + z.width, b.x + b.w) - Math.max(o.x, b.x) >= z.width * 0.4 && Math.min(o.y + z.height, b.y + b.h) - Math.max(o.y, b.y) >= Math.min(z.height * 0.25, b.h * 0.5)));
     };
     left.set(i, near.filter(run => { for (let k = run.charIndex; k < run.charIndex + run.charCount; k++) if (under(k)) return true; return false; }).map(run => run.text.trim()).filter(Boolean));
   }
@@ -186,7 +189,7 @@ const MAX_PIXELS = 100_000_000, BAND = 512;
 /** Blacks out the marked part of a picture in its own pixels, however the picture is turned on the page (`m`: its unit
  *  square to the page as shown). Returns the new picture, or null when it cannot be edited or is not fully understood
  *  (a kind not read here, a damaged description): the page is then made a picture instead. */
-async function blackOutImage(doc: PDFDocument, ref: PDFRef, m: M, marks: Box[]): Promise<PDFRawStream | null> {
+export async function blackOutImage(doc: PDFDocument, ref: PDFRef, m: M, marks: Box[]): Promise<PDFRawStream | null> {
   const obj = doc.context.lookup(ref);
   if (!(obj instanceof PDFRawStream)) return null;
   const d = obj.dict, n = (k: string) => { const v = d.lookup(PDFName.of(k)); return v instanceof PDFNumber ? v.asNumber() : 0; };
@@ -194,6 +197,11 @@ async function blackOutImage(doc: PDFDocument, ref: PDFRef, m: M, marks: Box[]):
   if (!(W > 0 && H > 0 && Number.isInteger(W) && Number.isInteger(H) && W * H <= MAX_PIXELS)) return null;
   /* (colours turned round by a decode list, and pictures that are only a stencil, are left to the page's own drawing) */
   if (d.lookup(PDFName.of('Decode')) || d.lookup(PDFName.of('ImageMask'))?.toString() === 'true') return null;
+  /* (nor pictures whose rows are stored as differences from the row before, a PNG-style predictor, which is not
+     undone here: read as plain pixels they would be blacked out in the wrong place) */
+  const parms = d.lookup(PDFName.of('DecodeParms')), pr = (parms instanceof PDFArray ? parms.lookup(0) : parms) as PDFDict | undefined;
+  const predictor = pr instanceof PDFDict ? pr.lookup(PDFName.of('Predictor')) : undefined;
+  if (predictor instanceof PDFNumber && predictor.asNumber() > 1) return null;
   const at = marks.map(b => markInPicture(m, b, W, H));
   if (at.some(x => !x)) return null;
   const g = new OffscreenCanvas(W, H).getContext('2d');
@@ -259,6 +267,23 @@ export function ownWithin(doc: PDFDocument, page: PDFPage, within: string[], own
     copies.add(copy); xo.set(PDFName.of(name), copy); xo = nx;
   }
   return xo;
+}
+
+/** Makes page `i` a picture of itself (`jpg`, the page as shown). The page keeps its own object, emptied and filled
+ *  again, so what points at it (bookmarks, links, named destinations, a tagged file's structure) opens the picture,
+ *  and none of it keeps the page as it was in the file. */
+export async function pageToPicture(doc: PDFDocument, i: number, jpg: Uint8Array) {
+  const old = doc.getPage(i), { width, height } = old.getCropBox(), rot = old.getRotation().angle % 180 !== 0;
+  const [W, H] = rot ? [height, width] : [width, height];
+  const img = await doc.embedJpg(jpg), p = doc.insertPage(i, [W, H]);
+  p.drawImage(img, { x: 0, y: 0, width: W, height: H });
+  doc.removePage(i);
+  const keep = (k: PDFName) => k === PDFName.of('Type') || k === PDFName.of('Parent');
+  for (const k of old.node.keys()) if (!keep(k)) old.node.delete(k);
+  for (const [k, v] of p.node.entries()) if (!keep(k)) old.node.set(k, v);
+  /* (nothing turned or cropped is taken from the page tree above it: the picture is the page as shown) */
+  old.node.set(PDFName.of('Rotate'), PDFNumber.of(0));
+  old.node.set(PDFName.of('CropBox'), doc.context.obj([0, 0, W, H]));
 }
 
 function drawBoxes(page: PDFPage, boxes: Box[]) {
@@ -339,12 +364,16 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
     else {
       // scanPage measures pictures from the media box; the marks are on the crop box
       const fromScan = mul(displayMatrix(page) as M, toShown);
-      for (const placed of scanPage(doc, page).images) {
+      const scan = scanPage(doc, page);
+      /* (drawings nested too deep to be looked inside may hold pictures under the marks) */
+      if (scan.cut) raster.add(i);
+      for (const placed of scan.images) {
         const im = mapBox(fromScan, placed);
         const hit = boxes.filter(b => overlap(b, im) > 0);
         if (!hit.length) continue;
-        // an inline picture has no object of its own to black out: the page is made a picture instead
-        if (!placed.ref) { raster.add(i); continue; }
+        // an inline picture has no object of its own to black out, nor has one a comment's look draws: the page is
+        // made a picture instead
+        if (!placed.ref || placed.within[0] === IN_APPEARANCE) { raster.add(i); continue; }
         // the picture as the page names it now: an earlier mark may have given the page its own copy
         const xo = ownWithin(doc, page, placed.within, owned, copies), ref = xo?.get(PDFName.of(placed.name));
         const black = xo && ref instanceof PDFRef ? await blackOutImage(doc, ref, mul(placed.m, fromScan), hit).catch(() => null) : null;
@@ -385,14 +414,8 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
       return m;
     });
     const d2 = await PDFDocument.load(out, { updateMetadata: false });
-    for (const [i, jpg] of imgs) {
-      const old = d2.getPage(i), { width, height } = old.getCropBox(), rot = old.getRotation().angle % 180 !== 0;
-      const [W, H] = rot ? [height, width] : [width, height];
-      const img = await d2.embedJpg(jpg), p = d2.insertPage(i, [W, H]);
-      p.drawImage(img, { x: 0, y: 0, width: W, height: H });
-      d2.removePage(i + 1);
-    }
-    /* the replaced pages, with their text and comments, go from the file */
+    for (const [i, jpg] of imgs) await pageToPicture(d2, i, jpg);
+    /* the replaced pages' text and comments go from the file */
     collectGarbage(d2);
     out = await d2.save();
     notes.push([t('Pages turned into pictures'), strongest ? t('{pages} (strongest mode)', { pages: [...raster].map(i => i + 1).join(', ') }) : t('{pages} (pictures there could not be edited directly)', { pages: [...raster].map(i => i + 1).join(', ') }), t('Done')]);

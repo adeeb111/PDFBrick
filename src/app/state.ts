@@ -1,6 +1,7 @@
 import { DocumentController } from '../core/controller';
 import { Renderer } from '../engine/pdfium';
 import { loadPrefs, type Prefs } from '../ui/settings';
+import { t } from '../i18n/i18n';
 
 export type Workspace = 'home' | 'edit' | 'research' | 'publish' | 'database' | 'draw' | 'tools' | 'inspect' | 'settings';
 
@@ -26,6 +27,11 @@ export interface AppState {
 
 export const controller = new DocumentController();
 export const renderer = new Renderer();
+/* a document the PDF engine could not open again after it was started again is named, not left blank */
+renderer.onLost = ids => {
+  const names = ids.map(id => { try { return controller.get(id).name; } catch { return ''; } }).filter(Boolean);
+  if (names.length) void import('./dom').then(({ toast }) => toast(t('The PDF engine was started again but could not open {names} again: close it and open it again.', { names: names.join(', ') }), 'bad'));
+};
 
 const KEY = 'pdfbrick.ui.v1';
 function loadUi(): Pick<AppState, 'favourites' | 'recentTools' | 'toolView'> {

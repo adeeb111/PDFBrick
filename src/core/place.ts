@@ -139,10 +139,18 @@ export function placeLinks(out: PDFDocument, sheet: PDFPage, p: Shown, x: number
     const uri = act instanceof PDFDict && act.get(PDFName.of('S'))?.toString() === '/URI' ? act.lookup(PDFName.of('URI')) : undefined;
     if (uri instanceof PDFString || uri instanceof PDFHexString) target = { A: { S: 'URI', URI: PDFString.of(uri.decodeText()) } };
     else {
-      const dest = named(p.src.doc, a.lookup(PDFName.of('Dest')) ?? (act instanceof PDFDict && act.get(PDFName.of('S'))?.toString() === '/GoTo' ? act.lookup(PDFName.of('D')) : undefined));
-      const to = dest instanceof PDFArray ? dest.get(0) : undefined, i = to instanceof PDFRef ? index.get(to.toString()) : undefined;
+      const goTo = (x: unknown) => (x instanceof PDFDict && x.get(PDFName.of('S'))?.toString() === '/GoTo' ? x.lookup(PDFName.of('D')) : undefined);
+      /* the page it opens: its /Dest, its action, or a GoTo among its extra actions (on release, on press) */
+      const aa = a.lookup(PDFName.of('AA')), extra = aa instanceof PDFDict ? ['U', 'D'].map(k => goTo(aa.lookup(PDFName.of(k)))).find(x => x !== undefined) : undefined;
+      let dest = named(p.src.doc, a.lookup(PDFName.of('Dest')) ?? goTo(act) ?? extra);
+      if (dest instanceof PDFDict) dest = dest.lookup(PDFName.of('D'));
+      /* a page reference, or the page's number in the file */
+      const to = dest instanceof PDFArray ? dest.get(0) : undefined;
+      const i = to instanceof PDFRef ? index.get(to.toString()) : to instanceof PDFNumber && Number.isInteger(to.asNumber()) && to.asNumber() >= 0 && to.asNumber() < srcPages.length ? to.asNumber() : undefined;
       const ref = i === undefined ? undefined : sheetOf(i);
       if (ref) target = { Dest: [ref, PDFName.of('Fit')] };
+      /* a link that opens another file or runs a reader command (next page, print) keeps its action */
+      else if (act instanceof PDFDict && ['/GoToR', '/GoToE', '/Launch', '/Named'].includes(act.get(PDFName.of('S'))?.toString() ?? '')) target = { A: PDFObjectCopier.for(p.src.doc.context, out.context).copy(act) };
     }
     if (!target) continue;
     const pts = [at(x0, y0), at(x1, y1)];

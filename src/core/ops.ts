@@ -1,10 +1,11 @@
 // Page operations built on pdf-lib. Each returns an Operation for the controller,
 // so nothing here touches document state directly.
 
-import { PDFDocument, PDFName, PDFDict, PDFNumber, degrees, type PDFPage } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFDict, PDFArray, PDFNumber, PDFRef, PDFNull, PDFBool, degrees, type PDFPage } from 'pdf-lib';
 import type { Operation } from './controller';
 import { OperationError, stopIfAborted } from './controller';
-import { carryAlong, readOutline, moveOutline, writeOutline, readLabels, writeLabels, labelRanges } from './carry';
+import { carryAlong, readOutline, moveOutline, writeOutline, readLabels, writeLabels, labelRanges, fixLinks, named, destPage } from './carry';
+import { collectGarbage } from './gc';
 import { t, tn } from '../i18n/i18n';
 
 /** A page listed twice is still one page in the label, as it is in the change. */
@@ -57,12 +58,152 @@ export function deletePages(indexes: number[]): Operation {
       const gone = new Set(indexes), marks = readOutline(doc), kept = doc.getPages().filter((_, i) => !gone.has(i));
       // page labels (i, ii, 1, 2 …) stay with their pages, as they do when pages are reordered
       const labels = readLabels(doc);
+      // links and named places that opened a deleted page would open nothing (and keep the page in the file)
+      const keptIdx = doc.getPageIndices().filter(i => !gone.has(i));
+      fixLinks(doc, doc, keptIdx, kept, s => (gone.has(s) ? undefined : doc.getPage(s).ref));
+      dropPlacesOn(doc, gone);
+      dropThreadsAndTagsOn(doc, gone);
       for (const i of [...gone].sort((a, b) => b - a)) doc.removePage(i);
       if (marks.length) writeOutline(doc, moveOutline(marks, p => (gone.has(p) ? undefined : p - [...gone].filter(g => g < p).length)), kept);
       if (labels) writeLabels(doc, labels.filter((_, i) => !gone.has(i)));
+      if (doc.catalog.get(PDFName.of('PageMode'))?.toString() === '/UseOutlines' && !doc.catalog.has(PDFName.of('Outlines'))) doc.catalog.delete(PDFName.of('PageMode'));
+      collectGarbage(doc);
       return doc.save();
     },
   };
+}
+
+/** Before pages are deleted: the file's opening view, its named places and its print range stop naming them. */
+function dropPlacesOn(doc: PDFDocument, gone: Set<number>) {
+  const pages = doc.getPages(), pageOf = new Map(pages.map((p, i) => [p.ref.toString(), i]));
+  const target = (d: unknown): number | undefined => {
+    let v = named(doc, d);
+    if (v instanceof PDFDict) v = v.lookup(PDFName.of('D'));
+    const first = v instanceof PDFArray && v.size() ? v.get(0) : undefined;
+    return first instanceof PDFRef ? pageOf.get(first.toString()) : first instanceof PDFNumber ? first.asNumber() : undefined;
+  };
+  const isGone = (d: unknown) => { const i = target(d); return i !== undefined && gone.has(i); };
+  const cat = doc.catalog, open = cat.lookup(PDFName.of('OpenAction'));
+  const openDest = open instanceof PDFDict ? (open.get(PDFName.of('S'))?.toString() === '/GoTo' ? open.lookup(PDFName.of('D')) : undefined) : open;
+  if (isGone(openDest)) cat.delete(PDFName.of('OpenAction'));
+  const dests = cat.lookup(PDFName.of('Dests'));
+  if (dests instanceof PDFDict) for (const [k] of dests.entries()) if (isGone(dests.lookup(k))) dests.delete(k);
+  const prune = (node: unknown, depth: number) => {
+    if (!(node instanceof PDFDict) || depth > 30) return;
+    const list = node.lookup(PDFName.of('Names'));
+    if (list instanceof PDFArray) for (let k = list.size() - 2; k >= 0; k -= 2) if (isGone(list.lookup(k + 1))) { list.remove(k + 1); list.remove(k); }
+    const kids = node.lookup(PDFName.of('Kids'));
+    if (kids instanceof PDFArray) for (let k = 0; k < kids.size(); k++) prune(kids.lookup(k), depth + 1);
+  };
+  const names = cat.lookup(PDFName.of('Names'));
+  if (names instanceof PDFDict) prune(names.lookup(PDFName.of('Dests')), 0);
+  /* print ranges count pages from 1; each moves with its pages, and pages deleted from it leave the range */
+  const prefs = cat.lookup(PDFName.of('ViewerPreferences')), range = prefs instanceof PDFDict ? prefs.lookup(PDFName.of('PrintPageRange')) : undefined;
+  if (prefs instanceof PDFDict && range instanceof PDFArray) {
+    const nums = range.asArray().map(x => (x instanceof PDFNumber ? x.asNumber() : NaN)), left: number[] = [], now: number[] = [];
+    const newIndex = (i: number) => i - [...gone].filter(g => g < i).length;
+    for (let k = 0; k + 1 < nums.length; k += 2) {
+      for (let p = Math.max(1, Math.ceil(nums[k])); p <= Math.min(nums[k + 1], pages.length); p++) if (!gone.has(p - 1)) left.push(newIndex(p - 1) + 1);
+      left.push(0);
+    }
+    for (let k = 0; k < left.length; k++) {
+      if (!left[k]) continue;
+      let e = k; while (left[e + 1] === left[e] + 1) e++;
+      now.push(left[k], left[e]); k = e;
+    }
+    if (now.length) prefs.set(PDFName.of('PrintPageRange'), doc.context.obj(now)); else prefs.delete(PDFName.of('PrintPageRange'));
+  }
+}
+
+/** Before pages are deleted: article threads lose the parts (beads) on them, and a tagged file's structure loses the
+ *  parts that only name them, so neither points at a page that is no longer in the file (nor keeps it there). */
+function dropThreadsAndTagsOn(doc: PDFDocument, gone: Set<number>) {
+  const ctx = doc.context, cat = doc.catalog, P = (k: string) => PDFName.of(k);
+  const goneRefs = new Set(doc.getPages().filter((_, i) => gone.has(i)).map(p => p.ref.toString()));
+  const isGone = (v: unknown) => v instanceof PDFRef && goneRefs.has(v.toString());
+  // article threads: the beads are a ring (/N next, /V back); those on deleted pages leave it
+  const threads = cat.lookup(P('Threads'));
+  if (threads instanceof PDFArray) for (let k = threads.size() - 1; k >= 0; k--) {
+    const th = threads.lookup(k);
+    if (!(th instanceof PDFDict)) continue;
+    const ring: PDFRef[] = [], seen = new Set<string>();
+    let r = th.get(P('F'));
+    while (r instanceof PDFRef && !seen.has(r.toString()) && ring.length < 100_000) { seen.add(r.toString()); ring.push(r); const b = ctx.lookup(r); r = b instanceof PDFDict ? b.get(P('N')) : undefined; }
+    const left = ring.filter(b => !isGone((ctx.lookup(b) as PDFDict | undefined)?.get(P('P'))));
+    if (left.length === ring.length) continue;
+    if (!left.length) { threads.remove(k); continue; }
+    left.forEach((b, i) => {
+      const d = ctx.lookup(b) as PDFDict;
+      d.set(P('N'), left[(i + 1) % left.length]); d.set(P('V'), left[(i - 1 + left.length) % left.length]);
+      if (i === 0) d.set(P('T'), threads.get(k)); else d.delete(P('T'));
+    });
+    th.set(P('F'), left[0]);
+  }
+  // the structure tree: marked content and objects on deleted pages leave it, and so do the parts left with nothing
+  const root = cat.lookup(P('StructTreeRoot'));
+  if (!(root instanceof PDFDict)) return;
+  const dropped = new Set<string>(), visited = new Set<PDFDict>();
+  /* returns false when the part is left with nothing and should go */
+  const prune = (el: PDFDict, page: unknown, depth: number): boolean => {
+    if (visited.has(el) || depth > 200) return true;
+    visited.add(el);
+    const own = el.get(P('Pg')), pg = own ?? page;
+    const keep = (kid: unknown): boolean => {
+      if (kid instanceof PDFNumber) return !isGone(pg);
+      const d = kid instanceof PDFRef ? ctx.lookup(kid) : kid;
+      if (!(d instanceof PDFDict)) return true;
+      const type = d.get(P('Type'))?.toString();
+      if (type === '/MCR' || type === '/OBJR') return !isGone(d.get(P('Pg')) ?? pg);
+      const ok = prune(d, pg, depth + 1);
+      if (!ok && kid instanceof PDFRef) dropped.add(kid.toString());
+      return ok;
+    };
+    const k = el.get(P('K')), kids = k instanceof PDFRef ? ctx.lookup(k) : k;
+    let had = false, left = 0;
+    if (kids instanceof PDFArray) {
+      had = kids.size() > 0;
+      for (let i = kids.size() - 1; i >= 0; i--) if (!keep(kids.get(i))) kids.remove(i);
+      left = kids.size();
+    } else if (k !== undefined) {
+      had = true;
+      if (keep(k)) left = 1; else el.delete(P('K'));
+    }
+    if (isGone(own)) el.delete(P('Pg'));
+    if (el === root) return true;
+    return had ? left > 0 : !isGone(own);
+  };
+  prune(root, undefined, 0);
+  // the lookup from each page's and box's numbers to its parts: the deleted pages' entries go, and parts that went
+  // are no longer named in what is left
+  const keys = new Set<number>();
+  for (const i of gone) {
+    const pg = doc.getPage(i).node, n = pg.get(P('StructParents'));
+    if (n instanceof PDFNumber) keys.add(n.asNumber());
+    const annots = pg.lookup(P('Annots'));
+    if (annots instanceof PDFArray) for (let a = 0; a < annots.size(); a++) { const ad = annots.lookup(a), sp = ad instanceof PDFDict ? ad.get(P('StructParent')) : undefined; if (sp instanceof PDFNumber) keys.add(sp.asNumber()); }
+  }
+  const isDropped = (v: unknown) => v instanceof PDFRef && dropped.has(v.toString());
+  const walk = (node: unknown, depth: number) => {
+    if (!(node instanceof PDFDict) || depth > 30) return;
+    const nums = node.lookup(P('Nums'));
+    if (nums instanceof PDFArray) for (let i = nums.size() - 2; i >= 0; i -= 2) {
+      const key = nums.get(i), v = nums.get(i + 1), list = v instanceof PDFRef ? ctx.lookup(v) : v;
+      if ((key instanceof PDFNumber && keys.has(key.asNumber())) || isDropped(v)) { nums.remove(i + 1); nums.remove(i); continue; }
+      if (list instanceof PDFArray) for (let j = 0; j < list.size(); j++) if (isDropped(list.get(j))) list.set(j, PDFNull);
+    }
+    const kids = node.lookup(P('Kids'));
+    if (kids instanceof PDFArray) for (let i = 0; i < kids.size(); i++) walk(kids.lookup(i), depth + 1);
+  };
+  walk(root.lookup(P('ParentTree')), 0);
+  /* parts named by their id */
+  const ids = (node: unknown, depth: number) => {
+    if (!(node instanceof PDFDict) || depth > 30) return;
+    const names = node.lookup(P('Names'));
+    if (names instanceof PDFArray) for (let i = names.size() - 2; i >= 0; i -= 2) if (isDropped(names.get(i + 1))) { names.remove(i + 1); names.remove(i); }
+    const kids = node.lookup(P('Kids'));
+    if (kids instanceof PDFArray) for (let i = 0; i < kids.size(); i++) ids(kids.lookup(i), depth + 1);
+  };
+  ids(root.lookup(P('IDTree')), 0);
 }
 
 /** Form fields whose every box sits on the pages being deleted go with them, so no field is left pointing at a page
@@ -187,10 +328,37 @@ export function merge(others: { name: string; bytes: Uint8Array }[]): Operation 
   };
 }
 
-/** The source's title, author, subject and keywords on a new PDF made from it. */
-function copyInfo(src: PDFDocument, out: PDFDocument) {
+/** The source's title, author, subject and keywords on a new PDF made from it, with its language. */
+export function copyInfo(src: PDFDocument, out: PDFDocument) {
   const t = src.getTitle(), a = src.getAuthor(), s = src.getSubject(), k = src.getKeywords();
   if (t) out.setTitle(t); if (a) out.setAuthor(a); if (s) out.setSubject(s); if (k) out.setKeywords([k]);
+  /* the program that made the original and when; the new file's own change date stays today */
+  const c = src.getCreator(), d = src.getCreationDate();
+  if (c) out.setCreator(c); if (d) out.setCreationDate(d);
+  /* the language a screen reader reads it in, and whether the window shows the title and which way pages run (the
+     tagged structure itself is not copied yet) */
+  const lang = src.catalog.lookup(PDFName.of('Lang'));
+  if (lang && !out.catalog.has(PDFName.of('Lang'))) out.catalog.set(PDFName.of('Lang'), lang);
+  const sp = src.catalog.lookup(PDFName.of('ViewerPreferences'));
+  if (sp instanceof PDFDict) for (const key of ['DisplayDocTitle', 'Direction']) {
+    const v = sp.get(PDFName.of(key));
+    if (!(v instanceof PDFName) && !(v instanceof PDFBool)) continue;
+    let op = out.catalog.lookup(PDFName.of('ViewerPreferences'));
+    if (!(op instanceof PDFDict)) { op = out.context.obj({}); out.catalog.set(PDFName.of('ViewerPreferences'), op as PDFDict); }
+    if (!(op as PDFDict).has(PDFName.of(key))) (op as PDFDict).set(PDFName.of(key), v);
+  }
+}
+
+/** How the file opens, on a new file made from its pages: its layout, its panel (bookmarks only when it has them),
+ *  and the page it opens on when that page came along (`to`, by the source page's index). */
+export function copyOpening(src: PDFDocument, out: PDFDocument, to: (srcIndex: number) => PDFRef | undefined, keepView = true) {
+  const layout = src.catalog.get(PDFName.of('PageLayout')), mode = src.catalog.get(PDFName.of('PageMode'));
+  if (layout instanceof PDFName) out.catalog.set(PDFName.of('PageLayout'), layout);
+  if (mode instanceof PDFName && (mode.toString() !== '/UseOutlines' || out.catalog.has(PDFName.of('Outlines')))) out.catalog.set(PDFName.of('PageMode'), mode);
+  const open = src.catalog.lookup(PDFName.of('OpenAction'));
+  const at = destPage(src, open instanceof PDFDict ? (open.get(PDFName.of('S'))?.toString() === '/GoTo' ? open.lookup(PDFName.of('D')) : undefined) : open);
+  const ref = at ? to(at.page) : undefined;
+  if (at && ref) out.catalog.set(PDFName.of('OpenAction'), out.context.obj([ref, ...(keepView && at.view.length ? at.view : [PDFName.of('Fit')])]));
 }
 
 export async function extractFrom(src: PDFDocument, indexes: number[]): Promise<Uint8Array> {
@@ -199,6 +367,7 @@ export async function extractFrom(src: PDFDocument, indexes: number[]): Promise<
   copied.forEach(p => out.addPage(p));
   carryAlong(src, out, indexes, copied);
   copyInfo(src, out);
+  copyOpening(src, out, s => { const k = indexes.indexOf(s); return k >= 0 ? copied[k].ref : undefined; });
   return out.save();
 }
 
