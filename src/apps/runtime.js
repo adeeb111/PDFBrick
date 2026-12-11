@@ -51,6 +51,8 @@ export function readNumber(v, comma) {
   if (!s) return 0;
   let k = 1;
   if (/^\(.*\)$/.test(s)) { k = -1; s = s.slice(1, -1); }
+  /* an accounting negative with its minus after it (1,234.56-) */
+  else if (/^[^-+].*-$/.test(s)) { k = -1; s = s.slice(0, -1); }
   if (s.endsWith('%')) { k /= 100; s = s.slice(0, -1); }
   const c = s.lastIndexOf(','), d = s.lastIndexOf('.');
   if (c >= 0 && d >= 0) s = c > d ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
