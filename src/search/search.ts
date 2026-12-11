@@ -5,7 +5,7 @@ import { switchDoc } from '../app/actions';
 import { scrollToPage, revealActiveHit } from '../workspaces/home';
 import { drawings } from '../draw/store';
 import { drawingTexts } from '../draw/features';
-import { SPLIT, joinedWithMap } from './split-words';
+import { SPLIT, HYPHEN_BREAK, joinedWithMap, crossesSplit } from './split-words';
 import { t as tr } from '../i18n/i18n';
 import { CAREFUL, carefulLines, linesPlaced } from '../text/page-text';
 
@@ -63,7 +63,7 @@ export async function runSearch(only?: string) {
         let from = j.at[i];
         for (let k = i; k < i + len; k++) {
           const end = k + 1 < i + len ? j.at[k + 1] : j.at[k] + 1;
-          if (k + 1 < i + len && !raw.slice(j.at[k] + 1, end).includes(SPLIT)) continue;
+          if (k + 1 < i + len && !/[\uFFFE-]/.test(raw.slice(j.at[k] + 1, end))) continue;
           rects.push(...await rectsAt(raw, from, j.at[k] + 1, p));
           from = end;
         }
@@ -93,11 +93,12 @@ export async function runSearch(only?: string) {
         const plainRe = new RegExp(s.wholeWord ? `(?<![\\p{L}\\p{N}_])${esc(s.query)}(?![\\p{L}\\p{N}_])` : esc(s.query), s.matchCase ? 'gu' : 'giu');
         for (let p = 0; p < rev.pageCount && hits.length + mine.length < MAX_HITS; p++) {
           const raw = await renderer.pageText(d.id, p).catch(() => '');
-          if (!raw.includes(SPLIT)) continue;
-          const j = joinedWithMap(raw);
+          /* a split is the engine's marker or a plain "-" at a line end inside a word (round 3, H9-25) */
+          if (!raw.includes(SPLIT) && !HYPHEN_BREAK.test(raw)) continue;
+          const j = joinedWithMap(raw, true);
           for (const m of j.text.matchAll(plainRe)) {
             const i = m.index ?? 0;
-            if (!raw.slice(j.at[i], j.at[i + m[0].length - 1]).includes(SPLIT)) continue;
+            if (!crossesSplit(raw.slice(j.at[i], j.at[i + m[0].length - 1] + 1))) continue;
             mine.push(await hitAt(raw, j, i, m[0].length, p));
           }
         }
