@@ -133,6 +133,9 @@ export const sheetId = () => `S${Date.now().toString(36)}${Math.random().toStrin
 /** A new sheet's name in the chosen language (Sheet1, Feuille1…), with no space, so formulas name it without quotes.
  *  Only new sheets get it: a sheet keeps its name once made, and live items and formulas find it by that name. */
 export const sheetName = (n: number) => t('Sheet{n}', { n });
+/** Whether a cell holds a live formula: text that starts with = in a cell formatted as Text is text, never worked out
+ *  and never rewritten when cells move. */
+export const isLive = (s: Sheet, k: string, raw = s.cells.get(k)): boolean => !!raw && raw.startsWith('=') && s.styles.get(k)?.fmt !== 'text';
 export const newSheet = (name: string): Sheet =>({ id: sheetId(), name, cells: new Map(), styles: new Map(), colW: new Map(), freeze: false });
 /** The rows of a CSV or TSV file as a sheet (see readTable: a file with ; between fields is one saved where the comma
  *  is the decimal mark, so its 1,25 and 1.234,56 are numbers 1.25 and 1234.56). */
@@ -143,6 +146,8 @@ export function tableSheet(t: Pick<Delimited, 'rows' | 'text'>, name: string): S
   /* an amount in euros, pounds or yen keeps its sign on screen, as one typed into a cell does */
   t.rows.forEach((r, ri) => r.forEach((v, ci) => { const m = /^[-(]? ?([€£¥])/.exec(v); if (m && typeof literal(v) === 'number') s.styles.set(key(ri, ci), { fmt: 'currency', cur: CUR_SYMBOL[m[1]] }); }));
   for (const [r, c] of t.text) s.styles.set(key(r, c), { fmt: 'text' });
+  /* text from a file that starts with = is text, never a live formula (any program's, not only PDFBrick's '=) */
+  t.rows.forEach((r, ri) => r.forEach((v, ci) => { if (v.startsWith('=')) s.styles.set(key(ri, ci), { fmt: 'text' }); }));
   return s;
 }
 /** Excel's own limits: a workbook may hold more sheets, but nobody needs more than this many tabs */
@@ -251,7 +256,7 @@ export function renameSheet(book: Sheet[], i: number, to: string): void {
   // a formula finds its sheet by the exact name first, then whatever the case, as when it is worked out
   const target = (n: string) => (n === from || (!book.some(b => b.name === n) && n.toLowerCase() === from.toLowerCase()) ? to : undefined);
   for (const s of book) {
-    for (const [k, v] of s.cells) if (v.startsWith('=')) { const nv = renameRefs(v, target); if (nv !== v) s.cells.set(k, nv); }
+    for (const [k, v] of s.cells) if (isLive(s, k, v)) { const nv = renameRefs(v, target); if (nv !== v) s.cells.set(k, nv); }
     if (s.names) for (const [n, v] of Object.entries(s.names)) s.names[n] = renameRefs(v, target);
     if (s.sparks) for (const sp of s.sparks) sp.src = renameRefs(`=${sp.src}`, target).slice(1);
     // conditional formatting and validation formulas, and a pivot table's source, follow the sheet's new name
