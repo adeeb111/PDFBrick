@@ -24,6 +24,9 @@ it('the list of what ships (sbom.cdx.json, THIRD-PARTY-NOTICES.md) is the packag
   expect(own.filter(n => !names.has(n)), 'shipped, but not listed').toEqual([]);
   const notices = text('THIRD-PARTY-NOTICES.md');
   expect(list.filter(x => !notices.includes(`| ${x.name} | ${x.version} |`)).map(x => x.id), 'not in the notices').toEqual([]);
+  /* and each row says its licence: the readable record cannot go blank by hand */
+  const row = (x: { name: string; version: string }) => notices.split('\n').find(l => l.startsWith(`| ${x.name} | ${x.version} |`)) ?? '';
+  expect(list.filter(x => !/^\| [^|]+ \| [^|]+ \| *[^|\s][^|]* \|/.test(row(x))).map(x => x.id), 'no licence in the notices').toEqual([]);
 });
 
 it('the public facts, the website and the README agree with the version (what the website publish checks)', async () => {

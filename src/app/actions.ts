@@ -482,10 +482,20 @@ async function saveFiles(files: { name: string; bytes: Uint8Array; type?: string
   const safe = (raw: string) => (raw.split(/[\\/]/).pop() ?? '').replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/[\u0000-\u001f<>:"|?*]/g, '_').replace(/^\.+/, '').trim().slice(0, 180) || 'file';
   if (files.length === 1) { const nm = safe(files[0].name); put(nm, files[0].bytes, files[0].type ?? mimeOf(nm)); return; }
   const { zipSync } = await import('fflate');
-  const seen = new Map<string, number>();
   const entries: Record<string, Uint8Array> = {};
-  for (const f of files) { const nm = safe(f.name), n = seen.get(nm.toLowerCase()) ?? 0; seen.set(nm.toLowerCase(), n + 1); entries[n ? nm.replace(/(\.[^.]+)?$/, `-${n + 1}$1`) : nm] = f.bytes; }
+  zipNames(files.map(f => safe(f.name))).forEach((nm, k) => { entries[nm] = files[k].bytes; });
   put(zipName, zipSync(entries, { level: 0 }), 'application/zip');
+}
+/** One name each inside a zip, compared without case as Windows does: a name taken gets -2, -3… until it is free, so
+ *  a.pdf, a-2.pdf, a.pdf keep all three (a.pdf, a-2.pdf, a-3.pdf) and none is written over. */
+export function zipNames(names: string[]): string[] {
+  const used = new Set<string>();
+  return names.map(nm => {
+    let key = nm;
+    for (let n = 2; used.has(key.toLowerCase()); n++) key = nm.replace(/(\.[^.]+)?$/, `-${n}$1`);
+    used.add(key.toLowerCase());
+    return key;
+  });
 }
 const mimeOf = (n: string) => ({ pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', csv: 'text/csv', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', txt: 'text/plain', json: 'application/json' } as Record<string, string>)[n.split('.').pop()!.toLowerCase()] ?? 'application/octet-stream';
 
@@ -525,7 +535,7 @@ function report(title: string, columns: string[], rows: string[][], note = ''): 
 /** Files a tool saves that PDFBrick can open again: its "saved" message offers Open for them. */
 const REOPENS = /\.(pdf|docx|pptx|xlsx|xlsm|csv|tsv|md|markdown|json|png|jpe?g)$/i;
 
-function context(toolId?: string): ToolContext & { finish(): Promise<void> } {
+export function context(toolId?: string): ToolContext & { finish(): Promise<void> } {
   /* the one file this run saved, until its message has offered to open it (a zip or several files: none) */
   let made: { name: string; bytes: Uint8Array; path?: string } | null = null, saved = 0;
   /* desktop: where the person chose to save the last file (null: they cancelled), until a message has said so */
@@ -546,8 +556,9 @@ function context(toolId?: string): ToolContext & { finish(): Promise<void> } {
     const at = wait ? await wait : undefined;
     /* (a save that failed has said why) */
     if (at === null) { if (!whySaid) toast(t('Not saved.')); made = null; return; }
+    /* said once: a failure says where the file went, without Open, and nothing is said again after the tool */
     const f = kind === 'bad' ? null : made;
-    if (f) made = null;
+    made = null;
     const where = at ? t('Saved to {path}.', { path: at }) : !message && saved ? t('Saved to your downloads.') : '';
     const text = [where, message].filter(Boolean).join(' ');
     /* opened from where it was saved, so Ctrl+S saves back into that file */
@@ -562,9 +573,9 @@ function context(toolId?: string): ToolContext & { finish(): Promise<void> } {
       await saveFiles(files, zipName, put);
       if (pending) await pending;
     },
-    /* the tool's message after a file was saved gets where it went and an Open button; an empty message says only where */
+    /* the tool's message after a file was saved gets where it went and an Open button (a failure: where it went, no Open); an empty message says only where */
     toast(message, kind) {
-      if (kind === 'bad' || (!pending && !made)) { if (message) toast(message, kind); return; }
+      if (!pending && !made) { if (message) toast(message, kind); return; }
       void said(message, kind);
     },
     /** After the tool: a file it saved without saying so (a report shown instead) is still said, with where it went. */

@@ -7,7 +7,10 @@ import { unzipSync, strFromU8 } from 'fflate';
 const DIR = new URL('../src-tauri/resources/packs/', import.meta.url);
 const ZIP = 'https://github.com/tldr-pages/tldr/releases/latest/download/tldr.zip';
 
-const r = await fetch(ZIP, { redirect: 'follow' });
+/* one more try after 15 s when the network or the server fails: a hiccup should not stop a release build */
+const once = () => fetch(ZIP, { redirect: 'follow' });
+let r = await once().catch(() => null);
+if (!r || r.status >= 500) { await new Promise(go => setTimeout(go, 15_000)); r = await once(); }
 if (!r.ok) throw new Error(`tldr.zip: ${r.status} ${r.statusText}`);
 const zip = new Uint8Array(await r.arrayBuffer());
 console.log(`tldr.zip: ${zip.length} bytes, sha256 ${createHash('sha256').update(zip).digest('hex')}`);

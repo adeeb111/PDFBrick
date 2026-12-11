@@ -1,0 +1,36 @@
+// @vitest-environment happy-dom
+// Round-3 backlog, shell group: a multi-file save keeps every file in its zip (H9-1), and a tool that saves and then
+// reports a failure gets no "Saved" message with Open after it (H9-2).
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+vi.hoisted(() => { (globalThis as Record<string, unknown>).Worker ??= class { postMessage() {} addEventListener() {} removeEventListener() {} terminate() {} onmessage = null; }; });
+const H = vi.hoisted(() => ({ toasts: [] as string[], opens: 0 }));
+vi.mock('../src/app/dom', async orig => ({ ...(await orig<typeof import('../src/app/dom')>()), toast: (m: string, k?: string, a?: unknown) => { H.toasts.push(`${k === 'bad' ? 'BAD ' : ''}${m}${a ? ' [Open]' : ''}`); }, download: () => undefined }));
+vi.mock('../src/app/native', async orig => ({ ...(await orig<typeof import('../src/app/native')>()), isTauri: () => false }));
+
+import { zipNames, context } from '../src/app/actions';
+
+beforeEach(() => { H.toasts.length = 0; });
+
+describe('saving from a tool', () => {
+  it('H9-1: a name already taken by a suffixed one is not written over', () => {
+    expect(zipNames(['a.pdf', 'a-2.pdf', 'a.pdf'])).toEqual(['a.pdf', 'a-2.pdf', 'a-3.pdf']);
+    expect(zipNames(['A.pdf', 'a.pdf', 'notes', 'notes'])).toEqual(['A.pdf', 'a-2.pdf', 'notes', 'notes-2']);
+    expect(new Set(zipNames(['x.pdf', 'x-2.pdf', 'x.pdf', 'x-2.pdf', 'x.pdf'])).size).toBe(5);
+  });
+  it('H9-2: a failure after a save is said once, with no "Saved" and no Open after it', async () => {
+    const ctx = context('t');
+    ctx.download('out.pdf', new Uint8Array([1, 2, 3]));
+    ctx.toast('3 pages could not be read.', 'bad');
+    await ctx.finish();
+    await new Promise(r => setTimeout(r, 0));
+    expect(H.toasts).toEqual(['BAD 3 pages could not be read.']);
+  });
+  it('a save said with the tool\'s own words still offers Open', async () => {
+    const ctx = context('t');
+    ctx.download('out.pdf', new Uint8Array([1, 2, 3]));
+    ctx.toast('Done.');
+    await ctx.finish();
+    await new Promise(r => setTimeout(r, 0));
+    expect(H.toasts).toEqual(['Done. [Open]']);
+  });
+});
