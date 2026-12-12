@@ -114,10 +114,21 @@ function renderList() {
   list.innerHTML = story.scenes.map((s, i) => `<div class="st-item" role="option" id="sc-${s.id}" data-i="${i}" aria-selected="${i === sel}">
       <span class="grip" data-grip="${i}" aria-hidden="true">${I.grip}</span>
       <canvas class="st-thumb" width="128" height="72" data-thumb="${i}" aria-hidden="true"></canvas>
-      <span class="st-cap"><b>${esc(s.caption || (s.kind === 'text' ? t('Untitled text') : t('No caption')))}</b><small>${esc(meta(s))}</small></span>
+      <span class="st-cap">${capText(s)}</span>
     </div>`).join('') || `<p class="hint st-emptyhint">${esc(t('Add pictures, text or pages from a PDF below.'))}</p>`;
   list.querySelectorAll<HTMLCanvasElement>('[data-thumb]').forEach(c => void paintThumb(c, story.scenes[Number(c.dataset.thumb)]));
   list.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+}
+
+const capText = (s: Scene) => `<b>${esc(s.caption || (s.kind === 'text' ? t('Untitled text') : t('No caption')))}</b><small>${esc(meta(s))}</small>`;
+/** One scene's line in the list drawn again: typing in a scene changes only its own line (drawing them all again
+ *  repainted every thumbnail, up to 300, on each key). */
+function renderItem(i: number) {
+  const item = $('.st-list').querySelector<HTMLElement>(`[data-i="${i}"]`), s = story.scenes[i];
+  if (!item || !s) { renderList(); return; }
+  item.querySelector('.st-cap')!.innerHTML = capText(s);
+  void paintThumb(item.querySelector<HTMLCanvasElement>('[data-thumb]')!, s);
+  item.scrollIntoView({ block: 'nearest' });
 }
 
 async function paintThumb(c: HTMLCanvasElement, s: Scene) {
@@ -151,9 +162,10 @@ function renderOpts() {
 }
 
 // ---------------------------------------------------------------- changing the story
-function update(f: () => void, opts: { list?: boolean; all?: boolean } = {}) {
+/** `one`: only the chosen scene changed, so only its line in the list is drawn again. */
+function update(f: () => void, opts: { list?: boolean; all?: boolean; one?: boolean } = {}) {
   f(); keep();
-  if (opts.all) render(); else { if (opts.list !== false) renderList(); void paintStage(); $('.st-len').textContent = lengthText(); }
+  if (opts.all) render(); else { if (opts.one) renderItem(sel); else if (opts.list !== false) renderList(); void paintStage(); $('.st-len').textContent = lengthText(); }
 }
 function move(by: number) {
   const j = sel + by; if (!cur() || j < 0 || j >= story.scenes.length) return;
@@ -333,10 +345,10 @@ function wire() {
     const t = e.target as HTMLInputElement, f = t.dataset.f; if (!f) return;
     if (f === 'title') { story.title = t.value; keep(); return; }
     const s = cur(); if (!s) return;
-    if (f === 'caption') update(() => { s.caption = t.value; });
-    if (f === 'text') update(() => { s.text = t.value; });
-    if (f === 'seconds') { const n = readSeconds(t.value); if (n !== null) update(() => { s.seconds = n; }); }
-    if (f === 'zoom') update(() => { s.zoom = t.checked; });
+    if (f === 'caption') update(() => { s.caption = t.value; }, { one: true });
+    if (f === 'text') update(() => { s.text = t.value; }, { one: true });
+    if (f === 'seconds') { const n = readSeconds(t.value); if (n !== null) update(() => { s.seconds = n; }, { one: true }); }
+    if (f === 'zoom') update(() => { s.zoom = t.checked; }, { one: true });
   });
   // a seconds value outside 1 to 30 is not kept, so the field goes back to what the scene holds
   root.addEventListener('change', e => {
