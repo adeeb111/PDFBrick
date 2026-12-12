@@ -1100,6 +1100,21 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     body!.insertBefore(head, p); (first ? splitFirst : splitRest).add(head); splitRest.add(p);
     }
   }
+  /* a drop cap is a paragraph of its own in Word (a frame holding the letter) before the paragraph it starts: its letter
+     is read as the start of that paragraph, in the paragraph's size (the opening note names drop caps as left out).
+     Both are written new */
+  const dropGone = new Set<Element>();
+  for (const p of body ? kids(body, 'p') : []) {
+    if (!/^(drop|margin)$/.test(attr(kid(kid(p, 'pPr'), 'framePr'), 'dropCap') ?? '')) continue;
+    const next = p.nextElementSibling;
+    if (next?.localName !== 'p' || kid(kid(p, 'pPr'), 'sectPr')) continue;
+    const runs = [...p.children].filter(c => c.localName !== 'pPr'), at = kid(next, 'pPr')?.nextSibling ?? next.firstChild;
+    for (const r of runs) {
+      for (const rp of byLocal(r, 'rPr')) for (const x of [...rp.children]) if (/^(sz|szCs|position)$/.test(x.localName)) x.remove();
+      next.insertBefore(r, at);
+    }
+    dropGone.add(p); splitFirst.add(next);
+  }
   const sects = body ? byLocal(body, 'sectPr') : [];
   const breaksAfter = new Set<Element>(sects.filter((s, i) => s.parentElement?.localName === 'pPr' && attr(kid(sects[i + 1], 'type'), 'val') !== 'continuous').map(s => s.parentElement!.parentElement!));
   // a section on another paper or the other way up starts with a mark the layout reads (data-sect="letter-land"):
@@ -1162,6 +1177,7 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     let index = -1;
     for (const c of parent.children) {
       if (!splitRest.has(c)) index++;
+      if (dropGone.has(c)) continue;
       /* (anything but a paragraph between a list's items: the list is written new, so nothing of it is lost; a table, a
          content control or the last section ends the list, so it is not between them) */
       if (list && !/^(p|tbl|sdt|customXml|sectPr)$/.test(c.localName)) list.ok = false;
