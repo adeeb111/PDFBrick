@@ -1,0 +1,51 @@
+// @vitest-environment happy-dom
+/* A Word file with what Word itself writes (a floating text box next to a chart, links, bookmarks, fields, right-to-left
+   text) opened and saved back the way the app does it (saveas.ts wordBytes: keep, bases, kept headers and notes),
+   closed and reopened every time, ten times in a row: nothing may be copied, grow or move with each save. */
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { strFromU8 } from 'fflate';
+import { safeUnzip } from '../src/formats/zip';
+import { mergeDocx } from '../src/office/package';
+import { docxToHtml, htmlToDocx, picturesForWord, HF_FILE, hfFileOf, wordLang } from '../src/office/docx-io';
+import { HF_KEYS } from '../src/draw/model';
+import { notesInOrder } from '../src/office/hf-edit';
+
+const FILE = join(__dirname, 'fixtures/office-r5/r5-features.docx');
+const load = () => new Uint8Array(readFileSync(FILE));
+const doc = (b: Uint8Array) => strFromU8(safeUnzip(b)['word/document.xml']);
+
+/** One save as the app does it (saveas.ts wordBytes), from the file as it opens. */
+async function save(cur: Uint8Array, edit: (html: string) => string = h => h): Promise<Uint8Array> {
+  const d = docxToHtml(cur), p = d.page, html = edit(d.html);
+  const fresh = htmlToDocx(await picturesForWord(html), { w: p.w, h: p.h, margin: p.margin, sides: p.sides, numbers: p.numbers, hf: p.hf, notes: p.notes, track: p.track, comments: p.comments, pageStart: p.pageStart, pageFmt: p.pageFmt, sects: p.sects, styles: p.styles, sources: p.sources, lang: p.lang }, 'x', { keep: true, bases: d.bases });
+  const keep: Record<string, string> = {}, from: Record<string, string> = {};
+  const note = (file: string, q?: { part?: string; from?: string }) => { if (q?.part) keep[`word/${file}`] = q.part; else if (q?.from) from[`word/${file}`] = q.from; };
+  if (p.hf) for (const k of HF_KEYS) note(HF_FILE[k], p.hf[k]);
+  for (const [sid, sc] of Object.entries(p.sects ?? {})) if (sc.hf) for (const k of HF_KEYS) note(hfFileOf(sid, k), sc.hf[k]);
+  const keepNotes = { footnote: new Map<string, string>(), endnote: new Map<string, string>() };
+  for (const { note: n, n: i } of notesInOrder(html, p.notes ?? [])) if (n.orig) keepNotes[n.end ? 'endnote' : 'footnote'].set(String(i), n.orig);
+  return mergeDocx(cur, fresh, keep, keepNotes, { from, ...(p.lang ? { lang: wordLang(p.lang) } : {}) });
+}
+async function cycles(n: number, edit: (html: string, r: number) => string): Promise<Uint8Array[]> {
+  const all: Uint8Array[] = [load()];
+  for (let r = 1; r <= n; r++) all.push(await save(all[r - 1], h => edit(h, r)));
+  return all;
+}
+const docPrIds = (x: string) => [...x.matchAll(/<wp:docPr\b[^>]*\bid="(\d+)"/g)].map(m => m[1]);
+
+describe('Word: a paragraph holding a floating text box, with a chart in the paragraph after it', () => {
+  for (const [what, re] of [['the box\'s words', /Sidebar box text Zorvex/], ['the paragraph\'s words', /Paragraph holding a floating text box\./]] as const)
+    it(`edited (${what}) and saved ten times keeps one chart, with drawing ids unique`, async () => {
+      const all = await cycles(10, (h, r) => h.replace(re, m => `${m} e${r}`));
+      for (const b of all) {
+        const x = doc(b);
+        expect(x.match(/<c:chart\b/g) ?? []).toHaveLength(1);
+        expect(x.match(/<w:txbxContent\b/g)!.length).toBe(doc(all[0]).match(/<w:txbxContent\b/g)!.length);
+        const ids = docPrIds(x);
+        expect(new Set(ids).size).toBe(ids.length);
+      }
+      expect(doc(all[10])).toContain('e10');
+    }, 60_000);
+});
