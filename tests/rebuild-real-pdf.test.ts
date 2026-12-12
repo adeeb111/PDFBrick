@@ -73,6 +73,18 @@ describe('Rebuild on real PDFs', () => {
   });
 });
 
+describe('a very long document', () => {
+  it('makes a workbook of 130,000 rows and a Word file of 130,000 paragraphs', async () => {
+    const { buildXlsx } = await import('../src/rebuild/xlsx');
+    const rows = Array.from({ length: 130_000 }, (_, i) => [String(i + 1), `line ${i}`]);
+    const sheet = strFromU8(unzipSync(buildXlsx([{ name: 'Text', rows }], 't'))['xl/worksheets/sheet1.xml']);
+    expect(sheet).toContain('<col min="2" max="2" width="13" customWidth="1"/>');
+    const para = (i: number) => ({ kind: 'para', x: 72, y: i, w: 100, h: 10, size: 10, align: 'left', heading: 0, list: false, spans: [{ text: `p${i}`, size: 10, bold: false, italic: false, color: '000000', font: 'Arial' }] });
+    const d = { bodySize: 10, pages: Array.from({ length: 2600 }, (_, k) => ({ w: 612, h: 792, blocks: Array.from({ length: 50 }, (_, i) => para(k * 50 + i)) })) };
+    expect(buildDocx(d as never, 'flow', 't').length).toBeGreaterThan(1000);
+  }, 60_000);
+});
+
 describe('a table over a page break', () => {
   const table = (y: number, h: number, rows: string[][]) => ({ kind: 'table' as const, x: 50, y, w: 200, h, size: 10, cols: [100, 100, 100], rows });
   const page = (...blocks: unknown[]) => ({ w: 600, h: 800, blocks }) as never;
