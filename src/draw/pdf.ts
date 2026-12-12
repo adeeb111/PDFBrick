@@ -142,8 +142,10 @@ export interface TextLayout {
 }
 export const emptyLayout = (): TextLayout => ({ frames: new Map(), fonts: new Map(), textFont: new Map() });
 
+type StdKind = 'reg' | 'bold' | 'mono';
 interface Ctx {
-  std: { reg: PDFFont; bold: PDFFont; mono: PDFFont; names: { reg: PDFName; bold: PDFName; mono: PDFName } };
+  /* only the standard fonts the page's text uses are in it (stdKinds) */
+  std: Record<StdKind, PDFFont> & { names: Record<StdKind, PDFName> };
   /** a transparency state for the given opacity (one per distinct value) */
   gs: (alpha: number) => PDFName; images: Map<string, PDFName>;
   font(key: string): { name: PDFName; ef: EmbeddedFont } | null;
@@ -230,6 +232,8 @@ function primOps(p: Prim, ctx: Ctx): PDFOperator[] {
     const heads = [p.arrowEnd ? arrowHead(p.pts[p.pts.length - 2], p.pts[p.pts.length - 1], 7 + p.sw) : null, p.arrowStart ? arrowHead(p.pts[1], p.pts[0], 7 + p.sw) : null];
     for (const h of heads) if (h) ops.push(moveTo(h[0].x, h[0].y), lineTo(h[1].x, h[1].y), lineTo(h[2].x, h[2].y), stroke());
   } else {
+    /* (no words, nothing to write, and no font put in the file for it) */
+    if (!p.s) { ops.push(popGraphicsState()); return ops; }
     const key = ctx.layout.textFont.get(p.s), emb = key ? ctx.font(key) : null;
     if (emb) {
       const w = p.anchor === 'middle' ? (emb.ef.shape(p.s).width * p.size) / emb.ef.upem : 0;
@@ -248,12 +252,27 @@ function primOps(p: Prim, ctx: Ctx): PDFOperator[] {
   return ops;
 }
 
+/* the standard fonts (Helvetica, Helvetica-Bold, Courier) a page's text needs: a page with no such text gets none, so
+   a box or a line adds no font the file does not embed (PDF/A does not allow those) */
+function stdKinds(prims: Prim[], layout: TextLayout, embedded: Map<string, EmbeddedFont>): Set<StdKind> {
+  const out = new Set<StdKind>();
+  for (const p of prims) {
+    if (p.t !== 'text' || !p.s) continue;
+    const key = layout.textFont.get(p.s);
+    if (key && embedded.has(key)) continue;
+    out.add(p.mono ? 'mono' : p.bold ? 'bold' : 'reg');
+  }
+  return out;
+}
+
 async function drawOnPages(doc: PDFDocument, pages: Map<number, DPage>, layout: TextLayout): Promise<PDFRef[]> {
   const embedded = new Map<string, EmbeddedFont>();
   for (const [key, f] of layout.fonts) {
     try { embedded.set(key, await EmbeddedFont.create(doc, f.bytes, f.fakeBold, f.fakeItalic)); } catch { /* a font that cannot be read: its text is left out rather than failing the save */ }
   }
-  const reg = await doc.embedFont(StandardFonts.Helvetica), bold = await doc.embedFont(StandardFonts.HelveticaBold), mono = await doc.embedFont(StandardFonts.Courier);
+  const STD: Record<StdKind, StandardFonts> = { reg: StandardFonts.Helvetica, bold: StandardFonts.HelveticaBold, mono: StandardFonts.Courier };
+  const stdFonts = new Map<StdKind, PDFFont>();
+  const stdFont = async (k: StdKind) => { let f = stdFonts.get(k); if (!f) { f = await doc.embedFont(STD[k]); stdFonts.set(k, f); } return f; };
   const n = doc.getPageCount();
   const pairs: PDFRef[] = [];
   const all = new Map(pages);
@@ -262,7 +281,6 @@ async function drawOnPages(doc: PDFDocument, pages: Map<number, DPage>, layout: 
     if (i < 0 || i >= n || (isEmpty(dp) && !layout.pageArt?.get(i)?.length)) continue;
     const page = doc.getPage(i);
     const before = new Set(contentRefs(page).map(r => r.toString()));
-    const names = { reg: page.node.newFontDictionary('OrkF', reg.ref), bold: page.node.newFontDictionary('OrkFB', bold.ref), mono: page.node.newFontDictionary('OrkFM', mono.ref) };
     // each stroke keeps its own opacity (highlighter 0.35, fading radio arcs, …)
     const states = new Map<number, PDFName>();
     const gs = (alpha: number) => { const a = Math.round(Math.max(0, Math.min(1, alpha)) * 100) / 100; let n = states.get(a); if (!n) { n = page.node.newExtGState(`OrkGS${states.size}`, doc.context.register(doc.context.obj({ Type: 'ExtGState', CA: a, ca: a }))); states.set(a, n); } return n; };
@@ -287,7 +305,12 @@ async function drawOnPages(doc: PDFDocument, pages: Map<number, DPage>, layout: 
       } catch { /* a damaged picture is left out rather than failing the whole save */ }
     }
     const ops: PDFOperator[] = [pushGraphicsState(), concatTransformationMatrix(...displayMatrix(page))];
-    const ctx: Ctx = { std: { reg, bold, mono, names }, gs, images, font: ctxFont, layout };
+    const std = { names: {} } as Ctx['std'];
+    for (const kind of stdKinds(prims, layout, embedded)) {
+      std[kind] = await stdFont(kind);
+      std.names[kind] = page.node.newFontDictionary(({ reg: 'OrkF', bold: 'OrkFB', mono: 'OrkFM' } as const)[kind], std[kind].ref);
+    }
+    const ctx: Ctx = { std, gs, images, font: ctxFont, layout };
     for (const p of prims) ops.push(...primOps(p, ctx));
     ops.push(popGraphicsState());
     /* (a few thousand at a time: a call cannot take the hundreds of thousands a full page has) */
@@ -408,7 +431,8 @@ function addPageLinks(doc: PDFDocument, pages: Map<number, DPage>) {
     const [ma, mb, mc, md, me, mf] = displayMatrix(page);
     const rect = (b: DBox) => { const xs: number[] = [], ys: number[] = []; for (const [u, v] of [[b.x - b.w / 2, b.y - b.h / 2], [b.x + b.w / 2, b.y + b.h / 2]]) { xs.push(u * ma + v * mc + me); ys.push(u * mb + v * md + mf); } return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; };
     const made = links.map(b => doc.context.register(doc.context.obj({
-      Type: 'Annot', Subtype: 'Link', Border: [0, 0, 0], PDFBrickLink: true,
+      /* (F 4: printed with the page, as PDF/A asks of every link) */
+      Type: 'Annot', Subtype: 'Link', F: 4, Border: [0, 0, 0], PDFBrickLink: true,
       Rect: rect(b),
       Dest: [all[b.go! - 1].ref, PDFName.of('Fit')],
     })));
