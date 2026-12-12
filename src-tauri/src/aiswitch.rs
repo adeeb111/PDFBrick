@@ -27,7 +27,8 @@ pub fn ai_switch_set(mode: String) -> Result<(), String> {
     if !matches!(mode.as_str(), "off" | "ask" | "mcp") { return Err("not a switch position".into()); }
     let f = file().ok_or("no settings folder")?;
     if let Some(d) = f.parent() { std::fs::create_dir_all(d).map_err(|e| e.to_string())?; }
-    std::fs::write(f, mode).map_err(|e| e.to_string())
+    /* whole or not at all: a crash mid-write must not turn "off" back into the default */
+    crate::files::write_atomic(&f, mode.as_bytes())
 }
 
 #[cfg(test)]
