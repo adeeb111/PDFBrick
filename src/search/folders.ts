@@ -28,6 +28,8 @@ function db(): Promise<IDBDatabase> {
   });
   return conn;
 }
+/** Counts the times the index was forgotten: an update started before the last one stops writing. */
+let forgotten = 0;
 // the index is read from storage once and kept while the window is open; adding or dropping a file updates both, so a
 // search does not read the whole index again on every key pressed
 let cache: Promise<Entry[]> | null = null;
@@ -37,13 +39,15 @@ async function all(): Promise<Entry[]> {
 }
 /** Forgets the whole index (Settings ▸ Privacy): the words read from the files go; the folders chosen stay. */
 export async function forgetIndex() {
+  /* an update reading the folders now stops, and writes nothing more (it would put back the words just forgotten) */
+  forgotten++;
   cache = null;
   try { localStorage.removeItem(META); } catch { /* not kept */ }
   const open = conn; conn = null;
   if (open) try { (await open).close(); } catch { /* it never opened */ }
   await new Promise<void>(res => { const r = indexedDB.deleteDatabase(DB); r.onsuccess = r.onerror = r.onblocked = () => res(); });
 }
-async function put(e: Entry) { const d = await db(); d.transaction(STORE, 'readwrite').objectStore(STORE).put(e); if (cache) { const l = await cache; const i = l.findIndex(x => x.path === e.path); if (i >= 0) l[i] = e; else l.push(e); } }
+async function keep(e: Entry, still: () => boolean = () => true) { const d = await db(); if (!still()) return; d.transaction(STORE, 'readwrite').objectStore(STORE).put(e); if (cache) { const l = await cache; const i = l.findIndex(x => x.path === e.path); if (i >= 0) l[i] = e; else l.push(e); } }
 /** Folders removed while the app runs: their words are dropped at once, and an update already reading one stops
  *  adding to it (it checks before each file), so a removed folder's words never stay searchable. */
 const removedFolders = new Set<string>();
@@ -175,7 +179,9 @@ export function readAhead<F extends { path: string; size: number }>(files: F[], 
 }
 
 /** Brings the index up to date. Unchanged files are skipped, so later updates are quick. */
-async function update(status: (s: string) => void, stop: () => boolean, full = false) {
+async function update(status: (s: string) => void, asked: () => boolean, full = false) {
+  /* (the index forgotten while this runs: it stops, and nothing it read is written) */
+  const mine = forgotten, stop = () => asked() || forgotten !== mine, put = (e: Entry) => keep(e, () => forgotten === mine);
   const folders = await invoke<string[]>('search_folders');
   const have = new Map((await all()).map(e => [e.path, e]));
   let read = 0, shown = performance.now(), wait = 2500;
@@ -230,6 +236,7 @@ async function update(status: (s: string) => void, stop: () => boolean, full = f
       if (performance.now() - shown > wait) { indexChanged(true); shown = performance.now(); wait = Math.min(20_000, wait * 2); }
     }
   }
+  if (stop()) return;
   for (const e of have.values()) if (!folders.includes(e.folder)) await drop(e.path);
   try { localStorage.setItem(META, String(Date.now())); } catch { /* not fatal */ }
   if (away.length) { status(t('Not reached now: {names}. What was read from there before is kept.', { names: away.join(', ') })); return; }
