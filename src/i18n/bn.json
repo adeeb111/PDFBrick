@@ -8854,6 +8854,7 @@
   "Formulas (their results came in), formatting and charts": "সূত্র (ফলাফল এসেছে), ফরম্যাটিং ও চার্ট",
   "the picture is too large ({w} × {h} pixels)": "ছবিটি খুব বড় ({w} × {h} পিক্সেল)",
   "read \"{text}\" as {value}: one of its brackets is missing": "\"{text}\" কে {value} হিসেবে পড়া হয়েছে: একটি বন্ধনী নেই",
+  "read \"{text}\" as {value}: the other amounts have a decimal point": "\"{text}\" কে {value} হিসেবে পড়া হয়েছে: অন্য পরিমাণগুলিতে দশমিক বিন্দু আছে",
   "{n} link goes nowhere yet: give it an address (Settings ▸ Link to)|{n} links go nowhere yet: give each an address (Settings ▸ Link to)": {
     "one": "{n}টি লিংক এখনও কোথাও যায় না: ঠিকানা দিন (সেটিংস ▸ লিংক করুন)",
     "other": "{n}টি লিংক এখনও কোথাও যায় না: ঠিকানা দিন (সেটিংস ▸ লিংক করুন)"
