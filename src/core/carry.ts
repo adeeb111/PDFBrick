@@ -3,6 +3,7 @@
 // draws, nothing that hangs off the document, so split, extract, merge and the new layouts used to drop all three.
 import { PDFDocument, PDFName, PDFDict, PDFArray, PDFRef, PDFNumber, PDFString, PDFHexString, PDFNull, PDFObjectCopier, type PDFObject, type PDFPage } from 'pdf-lib';
 import { collectGarbage } from './gc';
+import { tagsCarrier } from './tags-carry';
 
 /** One bookmark, read from a file: its title, the page it opens (by index in that file) and how. */
 export interface Mark { title: string; page?: number; view: PDFObject[]; uri?: string; color?: PDFObject; flags?: number; open: boolean; kids: Mark[]; /** another kind of action (another file, a menu command), with the file it was read from */ action?: { dict: PDFDict; doc: PDFDocument } }
@@ -421,13 +422,15 @@ export function carryLayers(src: PDFDocument, out: PDFDocument) {
 }
 
 /** After pages of `src` were copied into `out` (as `pages`, from the source pages `from`): their bookmarks, form
- *  fields and page labels go with them, and nothing that only the left-out pages used stays in the file. `at` is
+ *  fields, page labels and tagged structure go with them, and nothing that only the left-out pages used stays in the file. `at` is
  *  where the copied pages start in `out` (after its own pages when merging). */
 export function carryAlong(src: PDFDocument, out: PDFDocument, from: number[], pages: PDFPage[], at = 0) {
   const where = new Map<number, number>();
   from.forEach((s, k) => { if (!where.has(s)) where.set(s, at + k); });
   const first = new Map<number, PDFRef>();
   from.forEach((s, k) => { if (!first.has(s)) first.set(s, pages[k].ref); });
+  /* (the tagged structure: paired with the pages as copied, carried once the links are settled) */
+  const tags = tagsCarrier(src, out, from, pages);
   fixLinks(src, out, from, pages, s => first.get(s));
   carryForm(src, out, pages, from);
   carryFiles(src, out);
@@ -440,5 +443,6 @@ export function carryAlong(src: PDFDocument, out: PDFDocument, from: number[], p
     const added = from.map((s, k) => (sl ? sl[s] : { style: 'D', prefix: '', n: at + k + 1 }));
     writeLabels(out, [...own.slice(0, at), ...added].slice(0, n));
   }
+  tags();
   collectGarbage(out);
 }
