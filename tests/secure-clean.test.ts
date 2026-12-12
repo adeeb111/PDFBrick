@@ -104,3 +104,19 @@ describe('Secure Export removes what the person asked, everywhere it can be', ()
     expect(removed.some(r => r.startsWith('The form and its answers'))).toBe(true);
   });
 });
+
+describe('Secure Export: properties outside the document properties', () => {
+  it('an article thread\'s title and author, and a page\'s last-changed date, go with the metadata', async () => {
+    const doc = await PDFDocument.create(), ctx = doc.context, p = doc.addPage([300, 300]);
+    p.node.set(PDFName.of('LastModified'), PDFString.of('D:20240102030405Z'));
+    const bead = ctx.register(ctx.obj({ Type: 'Bead', P: p.ref, R: [0, 0, 100, 100] }));
+    const thread = ctx.register(ctx.obj({ Type: 'Thread', F: bead, I: { Title: PDFString.of('Merger with Alice Example'), Author: PDFHexString.fromText('Alice Example') } }));
+    doc.catalog.set(PDFName.of('Threads'), ctx.obj([thread]));
+    const { out } = await secureClean(await doc.save(), { ...CLEAN_DEFAULTS });
+    expect(await contains(out, 'Alice Example')).toEqual([]);
+    const back = await PDFDocument.load(out);
+    expect(back.getPage(0).node.get(PDFName.of('LastModified'))).toBeUndefined();
+    /* the thread itself stays: only what it says about itself goes */
+    expect((back.catalog.lookup(PDFName.of('Threads')) as PDFArray).size()).toBe(1);
+  });
+});

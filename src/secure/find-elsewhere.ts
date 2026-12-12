@@ -77,6 +77,10 @@ function eachPlace(doc: PDFDocument, visit: (s: Slot) => void) {
       on('form', 'T', 'TU', 'TM', 'V', 'DV');
       list('form', o.lookup(PDFName.of('V')), o); list('form', o.lookup(PDFName.of('DV')), o); list('form', o.lookup(PDFName.of('Opt')), o);
     }
+    /* a field box's captions (a button's words, as it rests, is rolled over and is pressed): a reader draws the box again
+       from them once its drawing goes */
+    const mk = st === '/Widget' || field ? o.lookup(PDFName.of('MK')) : undefined;
+    if (mk instanceof PDFDict) for (const k of ['CA', 'RC', 'AC']) if (mk.get(PDFName.of(k))) visit({ kind: 'form', holder: mk, key: k, owner: o });
     if (type === '/Filespec' || o.get(PDFName.of('EF'))) on('fileNames', 'F', 'UF', 'Desc');
     /* scripts written as text, web addresses of links, layer names and page label prefixes (a string /P is only ever
        a label's prefix: elsewhere /P points at a page or a parent) */
@@ -228,6 +232,9 @@ function inlineTexts(src: string): string[] {
   return out;
 }
 
+/** A place's text as it is looked in: a comment's rich text (/RC, XHTML) also without its tags and entities, so words
+ *  styled in pieces (Jane <b>Roe</b>) are found. */
+const seen = (slot: Slot, text: string) => (slot.key === 'RC' && text.includes('<') ? `${text}\n${unescape(text.replace(/<[^>]*>/g, ''))}` : text);
 const hit = (s: string, w: Wanted) => (typeof w === 'string' ? !!skeleton(w) && skeleton(s).includes(skeleton(w)) : new RegExp(w.source, w.flags.replace('g', '')).test(s));
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -290,7 +297,7 @@ export async function foundElsewhere(bytes: Uint8Array, words: string): Promise<
   const doc = await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true, throwOnInvalidObject: false });
   if (!skeleton(words)) return [];
   const found = new Set<string>();
-  eachPlace(doc, s => { const v = read(s); if (isText(v) && hit(v.decodeText(), words)) found.add(kindName(s.kind)); });
+  eachPlace(doc, s => { const v = read(s); if (isText(v) && hit(seen(s, v.decodeText()), words)) found.add(kindName(s.kind)); });
   eachXmp(doc, x => { if (hit(x, words)) found.add(t('document properties')); });
   eachContent(doc, src => { if (inlineTexts(src).some(x => hit(x, words))) found.add(t('alternate text of pictures or parts')); });
   eachScript(doc, x => { if (hit(x, words)) found.add(kindName('other')); });
@@ -337,7 +344,7 @@ export function blankElsewhere(doc: PDFDocument, wanted: Wanted[]): number {
     for (const w of words) {
       const re = typeof w === 'string' ? new RegExp(w.trim().split(/\s+/).map(escape).join('\\s+'), 'giu') : new RegExp(w.source, w.flags.includes('g') ? w.flags : `${w.flags}g`);
       s = s.replace(re, MASK);
-      if (hit(s, w)) s = MASK;
+      if (hit(seen(slot, s), w)) s = MASK;
     }
     if (s === was) return;
     if (slot.kind === 'other' && slot.holder instanceof PDFArray && typeof slot.key === 'number' && slot.key % 2 === 0) {
@@ -394,7 +401,7 @@ export function leftElsewhere(doc: PDFDocument, wanted: Wanted[]): boolean {
   let left = false;
   const words = wanted.filter(w => typeof w !== 'string' || w.trim());
   const any = (s: string) => words.some(w => hit(s, w));
-  eachPlace(doc, s => { const v = read(s); if ((isText(v) || (v instanceof PDFName && s.kind === 'form')) && any(v.decodeText())) left = true; });
+  eachPlace(doc, s => { const v = read(s); if ((isText(v) || (v instanceof PDFName && s.kind === 'form')) && any(seen(s, v.decodeText()))) left = true; });
   eachXmp(doc, x => { if (any(x)) left = true; });
   eachContent(doc, src => { if (inlineTexts(src).some(any)) left = true; });
   eachScript(doc, x => { if (any(x)) left = true; });

@@ -5,7 +5,7 @@ import { PDFDocument, PDFName, PDFRawStream, PDFNumber, PDFArray, PDFDict, PDFRe
 import type { Renderer, Engine } from '../engine/pdfium';
 import type { PdfDocumentObject } from '@embedpdf/models';
 import { scanPage, IN_APPEARANCE } from '../core/content';
-import { displayMatrix } from '../draw/pdf';
+import { displayMatrix, DATA_KEYS, ART_KEYS } from '../draw/pdf';
 import { collectGarbage } from '../core/gc';
 import { dropWidgets } from '../core/form-prune';
 import { decodeWhole } from '../inspect/stream';
@@ -414,6 +414,9 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
   const blanked = wanted.length ? blankElsewhere(doc, wanted) : 0;
   // page thumbnails are pictures of the pages as they were before this redaction
   for (const p of doc.getPages()) p.node.delete(PDFName.of('Thumb'));
+  // PDFBrick's editable drawings keep their words outside the page (and the list of what they drew, which a later save
+  // would draw again from them): what they drew stays on the pages, redacted like the rest
+  for (const k of [...DATA_KEYS, ...ART_KEYS]) doc.catalog.delete(PDFName.of(k));
   // what was removed (pictures replaced, fields, comments) must not stay in the file as unused objects
   collectGarbage(doc);
   let out = await doc.save();

@@ -5,6 +5,8 @@ import { backCrumb } from '../app/nav';
 import { controller, renderer, state, refresh } from '../app/state';
 import { esc, toast } from '../app/dom';
 import { redact, type Marks, type Box } from '../secure/redact';
+import { drawings } from '../draw/store';
+import { isEmpty } from '../draw/model';
 import { t, tn } from '../i18n/i18n';
 
 export const PATTERNS: [string, string, string][] = [
@@ -118,7 +120,15 @@ export async function openRedact() {
       if (!await ask(t('Redact for good? The marked content is removed from the file, not just covered. Undo works until you close the file.'))) return;
       b.textContent = t('Redacting…'); (b as HTMLButtonElement).disabled = true;
       try {
-        const res = await redact(renderer, rev.bytes, new Map([...marks].filter(([, v]) => v.length)), strong, wanted);
+        /* drawings and text boxes kept editable hold their words outside the page too, and are drawn again from there:
+           they are flattened into the pages first, so what is under the marks goes with the rest (Undo brings them back) */
+        let bytes = rev.bytes;
+        if ([...drawings.allPages(id).values()].some(p => !isEmpty(p))) {
+          const { commitDrawings } = await import('../draw/commit');
+          if (!(await commitDrawings(id, 'flatten', true, true))) { b.textContent = t('Redact'); (b as HTMLButtonElement).disabled = false; return; }
+          bytes = controller.current(id).bytes;
+        }
+        const res = await redact(renderer, bytes, new Map([...marks].filter(([, v]) => v.length)), strong, wanted);
         if (!res.passed) {
           /* (the strongest mode does not reach into attached files) */
           toast(res.attached === 'holding' ? IN_ATTACHED() : t('The check found text that was not removed, so the file was not changed. Try the strongest mode.'), 'bad');
