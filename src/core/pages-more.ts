@@ -81,7 +81,7 @@ export async function scaleTo(bytes: Uint8Array, paper: string, margin = 0): Pro
   for (const ep of pages) {
     // the page is drawn as stored and the sheet turned as the page was, so the form's boxes keep their look
     const land = ep.w > ep.h, W = land ? b : a, H = land ? a : b, [SW, SH] = ep.turn % 180 ? [H, W] : [W, H];
-    const flat: Shown = { ...ep, turn: 0, w: ep.e.width, h: ep.e.height };
+    const flat: Shown = { ...ep, turn: 0, w: ep.e.width * ep.u, h: ep.e.height * ep.u };
     const sc = Math.min((SW - 2 * margin) / flat.w, (SH - 2 * margin) / flat.h);
     const p = out.addPage([SW, SH]), x = (SW - flat.w * sc) / 2, y = (SH - flat.h * sc) / 2;
     if (ep.turn) p.setRotation(degrees(ep.turn));
@@ -122,7 +122,7 @@ export async function overlay(bytes: Uint8Array, over: Uint8Array, opt: { behind
     const box = p.getCropBox(), { width, height } = box, sc = Math.min(width / ep.w, height / ep.h);
     const x = box.x + (width - ep.w * sc) / 2, y = box.y + (height - ep.h * sc) / 2, W = ep.w * sc, H = ep.h * sc, r = ep.turn;
     const [ox, oy] = r === 90 ? [x, y + H] : r === 180 ? [x + W, y + H] : r === 270 ? [x + W, y] : [x, y];
-    const draw = { x: ox, y: oy, xScale: sc, yScale: sc, rotate: degrees(-r), opacity: opacityOf(opt.opacity) };
+    const draw = { x: ox, y: oy, xScale: sc * ep.u, yScale: sc * ep.u, rotate: degrees(-r), opacity: opacityOf(opt.opacity) };
     // the overlay's web links come with it (a link to one of its own pages has nowhere to go here)
     placeLinks(doc, p, ep, x, y, sc, () => undefined, o.getPages());
     if (!opt.behind) { p.drawPage(ep.e, draw); return; }
