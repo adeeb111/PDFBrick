@@ -130,6 +130,6 @@ export function wireIntelligence(root: HTMLElement, redraw: () => void) {
     const { invoke } = await import('@tauri-apps/api/core');
     const exe = await invoke<string>('ai_exe_path').catch(() => 'PDFBrick.exe');
     pre.textContent = JSON.stringify({ mcpServers: { pdfbrick: { command: exe, args: ['mcp'] } } }, null, 2);
-    root.querySelector('[data-mcpcopy]')?.addEventListener('click', () => { void navigator.clipboard.writeText(pre.textContent ?? '').then(() => toast(t('Copied.'))); });
+    root.querySelector('[data-mcpcopy]')?.addEventListener('click', () => { void navigator.clipboard.writeText(pre.textContent ?? '').then(() => toast(t('Copied.')), () => toast(t('The clipboard is not available here.'), 'bad')); });
   })();
 }

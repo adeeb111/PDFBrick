@@ -4515,7 +4515,10 @@
   "{name}: only the first {max} of {total} lines are compared": "{name}: {total}টি লাইনের মধ্যে শুধু প্রথম {max}টি তুলনা করা হয়",
   "{name}: password": "{name}: পাসওয়ার্ড",
   "{name}: reading page {page} of {count}": "{name}: {count}টির মধ্যে পৃষ্ঠা {page} পড়া হচ্ছে",
-  "{name}: repaired copy opened as a new tab ({n} pages).": "{name}: মেরামত করা কপি নতুন ট্যাবে খোলা হয়েছে ({n}টি পৃষ্ঠা)।",
+  "{name}: repaired copy opened as a new tab ({n} page).|{name}: repaired copy opened as a new tab ({n} pages).": {
+    "one": "{name}: মেরামত করা কপি নতুন ট্যাবে খোলা হয়েছে ({n}টি পৃষ্ঠা)।",
+    "other": "{name}: মেরামত করা কপি নতুন ট্যাবে খোলা হয়েছে ({n}টি পৃষ্ঠা)।"
+  },
   "{name}: request waterfall": "{name}: অনুরোধের ওয়াটারফল",
   "{name}: that password did not open the file.": "{name}: ওই পাসওয়ার্ড দিয়ে ফাইলটি খোলেনি।",
   "{name}: the file is cut short, so part of the model may be missing.": "{name}: ফাইলটি মাঝপথে কাটা, তাই মডেলের কিছু অংশ না থাকতে পারে।",
