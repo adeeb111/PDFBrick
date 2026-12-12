@@ -195,16 +195,36 @@ export function redactPageText(doc: PDFDocument, page: PDFPage, marks: Box[]): {
     if (keep.length) out.push(hex(keep));
     return any;
   };
-  const write = (out: (string | number)[]) => `[${out.map(x => (typeof x === 'number' ? fmt(x) : x)).join(' ')}] TJ`;
+  /* (neighbouring numbers written as one: a gap keeps only its whole width, never the width of each letter that went,
+     which with the font would narrow down what was there) */
+  const write = (out: (string | number)[]) => {
+    const merged: (string | number)[] = [];
+    for (const x of out) { const last = merged[merged.length - 1]; if (typeof x === 'number' && typeof last === 'number') merged[merged.length - 1] = last + x; else merged.push(x); }
+    return merged.some(x => typeof x === 'string') ? `[${merged.map(x => (typeof x === 'number' ? fmt(x) : x)).join(' ')}] TJ` : '';
+  };
+  /* the gap at the end of a text operator, not yet written, in text space along the line: one removed run of letters
+     can span several operators, and is written once, before the next letters kept on the same line (a move to another
+     line, Td, T* or Tm, starts from the line and not from where the text got to, so there it is not needed at all) */
+  let pending = 0;
   const textOp = (from: number, to: number, pre: string, strs: (number[] | number)[]) => {
     /* (text before any font is chosen, or in one that cannot be followed: the page is not followed) */
     if (!font) { failed = true; return; }
     const out: (string | number)[] = []; let any = false;
+    if (pending) {
+      if (!(size * th)) { failed = true; return; }
+      out.push(-(pending / (size * th)) * 1000); pending = 0;
+    }
+    const carried = out.length > 0;
     for (const p of strs) {
       if (typeof p === 'number') { tm = mul([1, 0, 0, 1, (-p / 1000) * size * th, 0], tm); out.push(p); }
       else any = showOne(p, out) || any;
     }
-    if (any) edits.push([from, to, pre + write(out)]);
+    if (!any && !carried) return;
+    if (any) {
+      /* (the gap after the last letters kept waits for the next ones) */
+      while (typeof out[out.length - 1] === 'number') pending += (-(out.pop() as number) / 1000) * size * th;
+    }
+    edits.push([from, to, pre + write(out)]);
   };
   for (const tk of tokens(src)) {
     if (tk.t === '[') { arr = []; arrStart = tk.a; continue; }
@@ -217,23 +237,23 @@ export function redactPageText(doc: PDFDocument, page: PDFPage, marks: Box[]): {
       case 'q': stack.push({ ctm, font, unknownFont, size, tc, tw, th, tl, rise }); break;
       case 'Q': { const s = stack.pop(); if (s) ({ ctm, font, unknownFont, size, tc, tw, th, tl, rise } = s); break; }
       case 'cm': ctm = mul([n(6), n(5), n(4), n(3), n(2), n(1)], ctm); break;
-      case 'BT': tm = [1, 0, 0, 1, 0, 0]; tlm = tm; break;
+      case 'BT': case 'ET': tm = [1, 0, 0, 1, 0, 0]; tlm = tm; pending = 0; break;
       case 'Tf': { const nm = a[a.length - 2]; font = nm?.t === 'name' ? fontOf(nm.v) : null; unknownFont = !font; size = n(1); break; }
       case 'Tc': tc = n(1); break;
       case 'Tw': tw = n(1); break;
       case 'Tz': th = n(1) / 100; break;
       case 'TL': tl = n(1); break;
       case 'Ts': rise = n(1); break;
-      case 'Td': tlm = mul([1, 0, 0, 1, n(2), n(1)], tlm); tm = tlm; break;
-      case 'TD': tl = -n(1); tlm = mul([1, 0, 0, 1, n(2), n(1)], tlm); tm = tlm; break;
-      case 'Tm': tlm = [n(6), n(5), n(4), n(3), n(2), n(1)]; tm = tlm; break;
-      case 'T*': tlm = mul([1, 0, 0, 1, 0, -tl], tlm); tm = tlm; break;
+      case 'Td': tlm = mul([1, 0, 0, 1, n(2), n(1)], tlm); tm = tlm; pending = 0; break;
+      case 'TD': tl = -n(1); tlm = mul([1, 0, 0, 1, n(2), n(1)], tlm); tm = tlm; pending = 0; break;
+      case 'Tm': tlm = [n(6), n(5), n(4), n(3), n(2), n(1)]; tm = tlm; pending = 0; break;
+      case 'T*': tlm = mul([1, 0, 0, 1, 0, -tl], tlm); tm = tlm; pending = 0; break;
       case 'Tj': { const s = a[a.length - 1]; if (s?.t === 'str') textOp(from, tk.b, '', [s.v]); break; }
       case "'": case '"': {
         let pre = 'T* ';
         /* (the spacing as the page wrote it, not rounded: it goes on for the text after) */
         if (op === '"') { tw = n(3); tc = n(2); const w = a[a.length - 3], c = a[a.length - 2]; pre = `${w ? src.slice(w.a, w.b) : '0'} Tw ${c ? src.slice(c.a, c.b) : '0'} Tc T* `; }
-        tlm = mul([1, 0, 0, 1, 0, -tl], tlm); tm = tlm;
+        tlm = mul([1, 0, 0, 1, 0, -tl], tlm); tm = tlm; pending = 0;
         const s = a[a.length - 1]; if (s?.t === 'str') textOp(from, tk.b, pre, [s.v]);
         break;
       }
