@@ -15,12 +15,12 @@ export interface Consistency { findings: Finding[]; passed: { totals: number; da
 /* a word ends where no letter or digit follows (\b knows only English letters) */
 const END = '(?![\\p{L}\\p{N}])';
 /** A total row's label, in the languages PDFBrick speaks ("Sum" only as the whole label: "Sum insured" is not one). */
-export const TOTAL = new RegExp(`^\\s*(?:(?:grand\\s+total|sub-?\\s?total|totals?|subtotal|sous-total|total\\s+général|importe\\s+total|المجموع(?:\\s+الفرعي)?|الإجمالي|মোট|সর্বমোট|উপমোট|合计|总计|小计)${END}|(?:sum|suma|somme)\\s*:?\\s*$)`, 'iu');
+export const TOTAL = new RegExp(`^\\s*(?:(?:grand\\s+total|sub-?\\s?total|totals?|subtotal|sous-total|total\\s+général|(?:total|montant)\\s+(?:ttc|ht)|importe\\s+total|المجموع(?:\\s+الفرعي)?|الإجمالي|মোট|সর্বমোট|উপমোট|合计|总计|小计)${END}|(?:sum|suma|somme)\\s*:?\\s*$)`, 'iu');
 const SUB = new RegExp(`^\\s*(?:sub-?\\s?total|subtotal|sous-total|المجموع\\s+الفرعي|উপমোট|小计)${END}`, 'iu');
 /* what may follow "Total" and leave it the table's total: a colon, a period (Q1, 2025, FY25), due, incl. or excl. tax,
    a currency. Anything else ("Total tax", "Total pages", "Total North") may be a total or an ordinary row: it is
    counted when it adds up, and never called wrong. */
-const PLAIN = new RegExp(`^\\s*(?:grand\\s+total|sub-?\\s?total|totals?|subtotal|sous-total|total\\s+général|importe\\s+total|المجموع(?:\\s+الفرعي)?|الإجمالي|মোট|সর্বমোট|উপমোট|合计|总计|小计|sum|suma|somme)(?:\\s*[:.]|\\s+(?:Q[1-4]|H[12]|FY\\s?\\d{2,4}|\\d{4}|due|payable|amount|(?:incl|excl)\\S*(?:\\s+\\S+)?|\\p{Sc}|usd|eur|gbp|cad|aud|chf|bdt|inr|cny|rmb|jpy|sar|aed|egp))*\\s*$`, 'iu');
+const PLAIN = new RegExp(`^\\s*(?:grand\\s+total|sub-?\\s?total|totals?|subtotal|sous-total|total\\s+général|(?:total|montant)\\s+(?:ttc|ht)|importe\\s+total|المجموع(?:\\s+الفرعي)?|الإجمالي|মোট|সর্বমোট|উপমোট|合计|总计|小计|sum|suma|somme)(?:\\s*[:.]|\\s+(?:Q[1-4]|H[12]|FY\\s?\\d{2,4}|\\d{4}|due|payable|amount|(?:incl|excl)\\S*(?:\\s+\\S+)?|\\p{Sc}|usd|eur|gbp|cad|aud|chf|bdt|inr|cny|rmb|jpy|sar|aed|egp))*\\s*$`, 'iu');
 /* a row that is not one of the amounts being added: an average, a running balance, a figure brought forward */
 const ASIDE = /^\s*(?:average|mean|avg|median|balance|opening balance|closing balance|brought forward|carried forward|b\/f|c\/f|moyenne|promedio|solde|saldo|المتوسط|الرصيد|গড়|平均|余额)(?![\p{L}])/iu;
 const GRAND = new RegExp(`^\\s*(?:grand\\s+total|total\\s+général|الإجمالي|সর্বমোট|总计)${END}`, 'iu');
