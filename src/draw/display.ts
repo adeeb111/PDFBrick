@@ -175,7 +175,8 @@ function boxPrims(b: DBox, ink: string): Prim[] {
 
 /** A wireless link as TopoDraw draws it (topogram 40_radio_links): a wave between the two boxes that swells in and out,
  *  and three broadcast arcs off each end like a radio symbol. Plain polylines, so the PDF draws the same thing. */
-export function radioPrims(id: string, a: Pt, b: Pt, color: string): Prim[] {
+export function radioPrims(id: string, a: Pt, b: Pt, color: string, op?: number): Prim[] {
+  const o = op !== undefined && op < 1 ? { op: Math.max(0, op) } : {};
   const dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy), out: Prim[] = [];
   if (L < 8) return out;
   const ux = dx / L, uy = dy / L, nx = -uy, ny = ux, gap = Math.min(22, L / 4), start = gap, end = L - gap;
@@ -184,13 +185,13 @@ export function radioPrims(id: string, a: Pt, b: Pt, color: string): Prim[] {
     const amp = 4 * Math.min(1, (t - start) / 14, (end - t) / 14), off = amp * Math.sin((t - start) / 4.5);
     wave.push({ x: a.x + ux * t + nx * off, y: a.y + uy * t + ny * off });
   }
-  if (wave.length > 1) out.push({ t: 'poly', id, pts: wave, stroke: color, sw: 1.6 });
+  if (wave.length > 1) out.push({ t: 'poly', id, pts: wave, stroke: color, sw: 1.6, ...o });
   for (const [p, dir] of [[a, 1], [b, -1]] as const) {
     const ang = Math.atan2(dy * dir, dx * dir), cx = p.x + Math.cos(ang) * 2, cy = p.y + Math.sin(ang) * 2;
     for (let k = 0; k < 3; k++) {
       const R = 5 + k * 5, arc: Pt[] = [];
       for (let i = 0; i <= 8; i++) { const t = ang - 0.7 + (1.4 * i) / 8; arc.push({ x: cx + Math.cos(t) * R, y: cy + Math.sin(t) * R }); }
-      out.push({ t: 'poly', id, pts: arc, stroke: color, sw: 1.3, alpha: 0.95 - k * 0.28 });
+      out.push({ t: 'poly', id, pts: arc, stroke: color, sw: 1.3, alpha: 0.95 - k * 0.28, ...o });
     }
   }
   return out;
@@ -258,8 +259,10 @@ export function toPrims(p: DPage, opts: { notes?: boolean; drawing?: boolean } =
   if (showDrawing) for (const l of p.links) {
     const r = linkRoute(p, l, rc);
     if (!r) continue;
+    /* a see-through line: the line and its arrow heads fade, its words stay solid */
+    const lop = l.op !== undefined && l.op < 1 ? { op: Math.max(0, l.op) } : {};
     if (l.radio) {
-      out.push(...radioPrims(l.id, r.pts[0], r.pts[r.pts.length - 1], l.color || '#1F5FD6'));
+      out.push(...radioPrims(l.id, r.pts[0], r.pts[r.pts.length - 1], l.color || '#1F5FD6', l.op));
       if (l.label) {
         // the words sit clear of the wave, on its outer side (away from the middle of the drawing, where the other
         // lines run), or above it when there is nothing to go by
@@ -288,9 +291,9 @@ export function toPrims(p: DPage, opts: { notes?: boolean; drawing?: boolean } =
     const arrows = { arrowEnd: l.arrow === 'to' || l.arrow === 'both', arrowStart: l.arrow === 'from' || l.arrow === 'both' };
     if (st.double) {
       // a double line: a band in the type's colour with a white line down its middle
-      out.push({ t: 'poly', id: l.id, pts, stroke: st.color || ink, sw: 7, ...arrows });
-      out.push({ t: 'poly', id: l.id, pts, stroke: '#FFFFFF', sw: 2 });
-    } else out.push({ t: 'poly', id: l.id, pts, stroke: st.color || ink, sw: st.width || 1.5, dash: st.dash || undefined, ...arrows });
+      out.push({ t: 'poly', id: l.id, pts, stroke: st.color || ink, sw: 7, ...arrows, ...lop });
+      out.push({ t: 'poly', id: l.id, pts, stroke: '#FFFFFF', sw: 2, ...lop });
+    } else out.push({ t: 'poly', id: l.id, pts, stroke: st.color || ink, sw: st.width || 1.5, dash: st.dash || undefined, ...arrows, ...lop });
     const mid = pts !== r.pts ? pts[8] : r.mid;   /* a curved line's words sit on its curve */
     // a slanted straight line: its words beside it, on its upper side, not across it
     const slant = pts.length === 2 && Math.abs(pts[1].x - pts[0].x) > 8 && Math.abs(pts[1].y - pts[0].y) > 8;
@@ -303,7 +306,7 @@ export function toPrims(p: DPage, opts: { notes?: boolean; drawing?: boolean } =
   for (const b of p.boxes) if (on(b.layer)) out.push(...boxPrims(b, ink));
   for (const tb of p.tables || []) if (on(tb.layer)) out.push(...tablePrims(tb));
   for (const f of p.frames || []) if (on(f.layer)) out.push({ t: 'frame', id: f.id, x: f.x, y: f.y, w: f.w, h: f.h, html: f.id.startsWith('FT:d') ? today(f.html) : f.html, border: f.border, fill: f.fill });
-  for (const t of p.texts) if (on(t.layer)) t.text.split('\n').forEach((s, i) => out.push({ t: 'text', id: t.id, x: t.x, y: t.y + i * (t.size || 12) * 1.3, s, size: t.size || 12, color: t.color || ink, bold: t.b, anchor: 'start', mono: t.mono }));
+  for (const t of p.texts) if (on(t.layer)) t.text.split('\n').forEach((s, i) => out.push({ t: 'text', id: t.id, x: t.x, y: t.y + i * (t.size || 12) * 1.3, s, size: t.size || 12, color: t.color || ink, bold: t.b, anchor: 'start', mono: t.mono, ...(t.op !== undefined && t.op < 1 ? { op: Math.max(0, t.op) } : {}) }));
   if (showDrawing && p.legend) out.push(...legendPrims(p, p.legend));
   for (const k of p.ink) if (k.kind !== 'hl' && on(k.layer)) {
     /* a pen stroke whose width follows the pen's pressure is drawn as its own outline, so it looks as it was drawn */
@@ -419,7 +422,7 @@ export function toSvg(prims: Prim[], selected: Set<string> = new Set()): string 
     if (p.t === 'image') return `<image ${data} x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" href="${esc(p.src)}" preserveAspectRatio="none"/>${sel ? `<rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" fill="none" class="sel" pointer-events="none"/>` : ''}`;
     if (p.t === 'frame') return `<foreignObject ${data} x="${p.x}" y="${p.y}" width="${p.w}" height="${Math.max(p.h, 10)}"><div xmlns="http://www.w3.org/1999/xhtml" class="ork-frame" style="width:${p.w}px;${p.fill ? `background:${p.fill};` : ''}${p.border ? `outline:0.75px solid ${p.border};` : ''}">${p.html}</div></foreignObject>${sel ? `<rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" fill="none" class="sel" pointer-events="none"/>` : ''}`;
     if (p.t === 'run') return `<text ${data} x="${p.x}" y="${p.y}" font-size="${p.size}" fill="${p.color}" font-family="${esc(p.font.split('|')[0])}">${esc(p.s)}</text>`;
-    if (p.t === 'text') return `<text ${data} x="${p.x.toFixed(1)}" y="${p.y.toFixed(1)}" font-size="${p.size}" fill="${p.color}" text-anchor="${p.anchor}"${p.bold ? ' font-weight="600"' : ''}${p.mono ? ' font-family="Consolas, monospace"' : ''}${p.mono || /\s\s|^\s/.test(p.s) ? ' xml:space="preserve" style="white-space:pre"' : ''}>${esc(p.s)}</text>`;   /* spaces kept as typed, as the PDF keeps them */
+    if (p.t === 'text') return `<text ${data} x="${p.x.toFixed(1)}" y="${p.y.toFixed(1)}" font-size="${p.size}" fill="${p.color}" text-anchor="${p.anchor}"${p.op !== undefined && p.op < 1 ? ` fill-opacity="${p.op}"` : ''}${p.bold ? ' font-weight="600"' : ''}${p.mono ? ' font-family="Consolas, monospace"' : ''}${p.mono || /\s\s|^\s/.test(p.s) ? ' xml:space="preserve" style="white-space:pre"' : ''}>${esc(p.s)}</text>`;   /* spaces kept as typed, as the PDF keeps them */
     const dash = p.dash === 'dash' ? ' stroke-dasharray="6 4"' : p.dash === 'dot' ? ' stroke-dasharray="1.5 3"' : '';
     const so = (p.alpha || 1) * (p.op ?? 1), ao = so < 1 ? ` stroke-opacity="${+so.toFixed(3)}"` : '';
     const heads = [p.arrowEnd && p.pts.length > 1 ? arrowHead(p.pts[p.pts.length - 2], p.pts[p.pts.length - 1], 7 + p.sw) : null, p.arrowStart && p.pts.length > 1 ? arrowHead(p.pts[1], p.pts[0], 7 + p.sw) : null]
