@@ -56,7 +56,8 @@ export function buildDocx(d: RDoc, mode: Mode, title: string, original?: Uint8Ar
   let body = '';
   if (mode === 'flow') {
     const first = d.pages[0] ?? { w: 595, h: 842, blocks: [] };
-    const left = Math.max(36, Math.min(90, Math.min(...d.pages.flatMap(p => p.blocks.map(b => b.x)), 72)));
+    /* (block by block: a long document's blocks are too many to spread into Math.min at once) */
+    const left = Math.max(36, Math.min(90, d.pages.reduce((m, p) => p.blocks.reduce((n, b) => Math.min(n, b.x), m), 72)));
     const textW = first.w - 2 * left;
     // a page of another size or orientation starts a section of its own (a landscape page stays landscape)
     let cur = first;
