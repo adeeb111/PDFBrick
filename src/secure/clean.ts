@@ -388,8 +388,11 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
     }
     if (alt) removed.push(tn(alt, 'Alternate text of {n} picture or part', 'Alternate text of {n} pictures or parts'));
   }
-  // annotations: comments go when asked; file attachments always go with attachments
-  let annRemoved = 0, mediaRemoved = 0;
+  // annotations: comments go when asked; file attachments always go with attachments; a comment flagged hidden (or
+  // not to be shown) goes with the hidden content, as a reader does not show it but its words are in the file; the
+  // comments kept lose who wrote them and when, with the metadata
+  let annRemoved = 0, mediaRemoved = 0, hiddenComments = 0, signed = 0;
+  const HIDDEN = 2, NO_VIEW = 32;
   for (const p of doc.getPages()) {
     const annots = p.node.lookup(PDFName.of('Annots'));
     if (!(annots instanceof PDFArray)) continue;
@@ -397,11 +400,25 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
       const a = annots.lookup(i);
       const st = a instanceof PDFDict ? a.get(PDFName.of('Subtype'))?.toString() ?? '' : '';
       const isComment = st && !['/Link', '/Widget'].includes(st);
+      const flags = a instanceof PDFDict ? a.lookup(PDFName.of('F')) : undefined;
+      const unseen = isComment && st !== '/Popup' && flags instanceof PDFNumber && (flags.asNumber() & (HIDDEN | NO_VIEW)) !== 0;
       if (o.attachments && MEDIA_ANNOTS.has(st)) { annots.remove(i); mediaRemoved++; }
       else if ((o.comments && isComment) || (o.attachments && st === '/FileAttachment')) { annots.remove(i); annRemoved++; }
+      else if (o.hiddenText && unseen) {
+        /* (its pop-up note goes with it) */
+        const pop = (a as PDFDict).get(PDFName.of('Popup'));
+        annots.remove(i); hiddenComments++;
+        if (pop) for (let j = annots.size() - 1; j >= 0; j--) if (annots.get(j) === pop) { annots.remove(j); if (j < i) i--; }
+      } else if (o.metadata && isComment && a instanceof PDFDict) {
+        let hit = false;
+        for (const k of ['T', 'M', 'CreationDate']) if (a.get(PDFName.of(k))) { a.delete(PDFName.of(k)); hit = true; }
+        if (hit && st !== '/Popup') signed++;
+      }
     }
   }
   if (annRemoved) removed.push(tn(annRemoved, '{n} comment or attachment icon', '{n} comments or attachment icons'));
+  if (hiddenComments) removed.push(tn(hiddenComments, '{n} hidden comment', '{n} hidden comments'));
+  if (signed) removed.push(tn(signed, 'Author and date of {n} comment', 'Author and date of {n} comments'));
   if (mediaRemoved) removed.push(tn(mediaRemoved, '{n} sound, movie or other media', '{n} sounds, movies or other media'));
   // hidden layers and hidden text inside the page content
   let offRefs = new Set<string>();

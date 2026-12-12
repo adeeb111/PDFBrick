@@ -8724,5 +8724,11 @@
   "Some TrueType fonts lack the character map (cmap) PDF/A asks for ({fonts}).": "部分 TrueType 字体缺少 PDF/A 要求的字符映射表（cmap）（{fonts}）。",
   "Some TrueType fonts use glyph names that are not standard and not in the font ({fonts}). PDF/A does not allow this.": "部分 TrueType 字体使用了非标准且字体中不存在的字形名称（{fonts}）。PDF/A 不允许这样。",
   "Some fonts' lists of their glyphs (CharSet or CIDSet) do not match the glyphs they contain ({fonts}).": "部分字体的字形列表（CharSet 或 CIDSet）与其包含的字形不符（{fonts}）。",
-  "The font check stopped early because the file is large: not every font or page was read.": "文件较大，字体检查提前停止：并非所有字体或页面都已读取。"
+  "The font check stopped early because the file is large: not every font or page was read.": "文件较大，字体检查提前停止：并非所有字体或页面都已读取。",
+  "Author and date of {n} comment|Author and date of {n} comments": {
+    "other": "{n} 个批注的作者和日期"
+  },
+  "{n} hidden comment|{n} hidden comments": {
+    "other": "{n} 个隐藏批注"
+  }
 }
