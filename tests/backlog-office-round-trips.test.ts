@@ -1,0 +1,31 @@
+// Office round trips held for later in the 1.1 hunt, each with the case that showed it.
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { strFromU8, strToU8, zipSync } from 'fflate';
+import { safeUnzip } from '../src/formats/zip';
+import { mergeXlsx } from '../src/office/package';
+import { readXlsx, writeXlsx } from '../src/office/sheet-io';
+
+const load = (f: string) => new Uint8Array(readFileSync(join(__dirname, 'fixtures/office-corpus', f)));
+/** A package with some of its parts changed. */
+const edit = (b: Uint8Array, ch: Record<string, (s: string) => string>) => { const z = { ...safeUnzip(b) }; for (const [k, f] of Object.entries(ch)) z[k] = strToU8(f(z[k] ? strFromU8(z[k]) : '')); return zipSync(z); };
+
+describe('H3-24 table banding turned off', () => {
+  it('is saved when the original table part has no showRowStripes', () => {
+    const o = edit(load('orders-table.xlsx'), { 'xl/tables/table1.xml': x => x.replace(/\sshowRowStripes="1"/, '') });
+    const book = readXlsx(o); book.forEach((b, i) => { b.from = i; });
+    expect(book[0].tables![0].stripes).not.toBe(false);
+    book[0].tables![0].stripes = false;
+    const saved = mergeXlsx(o, writeXlsx(book, 'x'), book);
+    expect(strFromU8(safeUnzip(saved)['xl/tables/table1.xml'])).toMatch(/<tableStyleInfo [^>]*showRowStripes="0"/);
+    expect(readXlsx(saved)[0].tables![0].stripes).toBe(false);
+  });
+  it('is saved when the table part has no style info at all', () => {
+    const o = edit(load('orders-table.xlsx'), { 'xl/tables/table1.xml': x => x.replace(/<tableStyleInfo\b[^>]*\/>/, '') });
+    const book = readXlsx(o); book.forEach((b, i) => { b.from = i; });
+    book[0].tables![0].stripes = false;
+    const t = strFromU8(safeUnzip(mergeXlsx(o, writeXlsx(book, 'x'), book))['xl/tables/table1.xml']);
+    expect(t).toMatch(/<tableStyleInfo showRowStripes="0"\/><\/table>$/);
+  });
+});
