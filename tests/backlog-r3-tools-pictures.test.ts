@@ -124,6 +124,18 @@ describe('Compress', () => {
     expect(cs?.toString()).toContain('/ICCBased');
     expect(cs instanceof PDFDict || cs instanceof PDFRef).toBe(false);
   });
+  it('leaves a soft mask as it is: a mask must stay grey (tester round)', async () => {
+    let mask: PDFRef | undefined;
+    const { bytes } = await big(ctx => { mask = ctx.register(ctx.flateStream(new Uint8Array(200 * 200).fill(128), { Type: 'XObject', Subtype: 'Image', Width: 200, Height: 200, ColorSpace: 'DeviceGray', BitsPerComponent: 8 })); return { SMask: mask }; }, false);
+    const r = await compress(bytes, 'medium');
+    /* (the mask used to be re-encoded as an RGB JPEG, which a soft mask may not be) */
+    expect(r.images).toBe(1);
+    const d = await PDFDocument.load(r.out);
+    const o = [...d.context.enumerateIndirectObjects()].map(([, x]) => x).find(x => x instanceof PDFRawStream && x.dict.get(PDFName.of('SMask'))) as PDFRawStream;
+    const m = d.context.lookup(o.dict.get(PDFName.of('SMask'))) as PDFRawStream;
+    expect(m.dict.get(PDFName.of('ColorSpace'))?.toString()).toBe('/DeviceGray');
+    expect(m.dict.get(PDFName.of('Filter'))?.toString()).toBe('/FlateDecode');
+  });
 });
 
 describe('Extract pictures saves pictures, not their parts (tester round)', () => {
