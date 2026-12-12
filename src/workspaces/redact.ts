@@ -105,7 +105,8 @@ export async function openRedact() {
       const { looseCount, foundElsewhere, cleanedByRedact } = await import('../secure/find-elsewhere');
       const missed: number[] = [];
       if (q) for (let i = 0; i < rev.pageCount; i++) if (looseCount(await renderer.pageText(key, i), q) > (hitsOn.get(i) ?? 0)) missed.push(i + 1);
-      const found = q ? await foundElsewhere(rev.bytes, q).catch(() => []) : [], ours = cleanedByRedact();
+      /* (the pattern chosen too: Redact takes its matches out of those places as well) */
+      const found = await foundElsewhere(rev.bytes, [...(re ? [re] : []), ...(q ? [q] : [])]).catch(() => []), ours = cleanedByRedact();
       const cleaned = found.filter(p => ours.includes(p)), elsewhere = found.filter(p => !ours.includes(p));
       const more = [
         missed.length ? tn(missed.length, 'On page {pages} the words also appear split over two lines or with joined letters, which could not be marked: mark those by hand.', 'On pages {pages} the words also appear split over two lines or with joined letters, which could not be marked: mark those by hand.', { pages: missed.slice(0, 8).join(', ') }) : '',
