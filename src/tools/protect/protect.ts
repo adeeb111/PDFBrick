@@ -1,3 +1,4 @@
+import { lockForm } from '../../secure/password';
 import { PdfPermissionFlag as P } from '@embedpdf/models';
 import type { ToolContext } from '../types';
 import { requireDoc, baseName } from '../organize/_shared';
@@ -47,7 +48,8 @@ export async function run(ctx: ToolContext) {
   const random = () => [...crypto.getRandomValues(new Uint8Array(24))].map(b => b.toString(16).padStart(2, '0')).join('');
   const owner = String(v.owner) || (limited ? random() : String(v.user));
   const out = await ctx.renderer.withDoc(ctx.controller.current(id).bytes, async (e, doc) => {
-    const ok = await e.setDocumentEncryption(doc, String(v.user), owner, flags).toPromise();
+    /* normalised (NFKC) as PDF 2.0 asks, so the file opens however the same letters are typed elsewhere */
+    const ok = await e.setDocumentEncryption(doc, lockForm(String(v.user)), lockForm(owner), flags).toPromise();
     if (!ok) throw new Error(t('Encryption failed.'));
     return new Uint8Array(await e.saveAsCopy(doc).toPromise());
   });

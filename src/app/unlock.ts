@@ -1,6 +1,7 @@
 // Locked PDFs on open. Tax forms and many official files are encrypted with an owner password only: anyone may open
 // them, but changing or printing is limited. Readers open them anyway; PDFBrick opens an unlocked working copy (its
 // editing tools need the plain file), and a file that needs a password to open asks for it.
+import { tryForms } from '../secure/password';
 import { renderer } from './state';
 import { askForm } from './form';
 import { toast } from './dom';
@@ -31,7 +32,7 @@ export async function unlockForOpen(f: { name: string; bytes: Uint8Array }): Pro
   for (let tries = 0; tries < 3; tries++) {
     const v = await askForm(t('{name} needs a password', { name: f.name }), [{ k: 'text', id: 'pw', label: tries ? 'That password did not open it. Try again' : 'Password to open it', value: '', password: true, required: true }], 'Open');
     if (!v) return null;
-    try { const out = await open(String(v.pw)); passwordOpened.add(out); toast(t('{name} opened. Saving makes a new file without the password; the original keeps it.', { name: f.name })); return out; } catch { /* wrong password */ }
+    try { const out = await tryForms(String(v.pw), open); passwordOpened.add(out); toast(t('{name} opened. Saving makes a new file without the password; the original keeps it.', { name: f.name })); return out; } catch { /* wrong password */ }
   }
   toast(t('{name} was not opened: the password did not open it.', { name: f.name }), 'bad');
   return null;
