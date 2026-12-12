@@ -220,10 +220,12 @@ export class Renderer {
     finally { if (engine === this.engine) await engine.closeDocument(doc).toPromise().catch(() => {}); }
   }
 
-  /** RGBA pixels of a page (for blank-page checks, OCR, scan clean-up, compression previews). */
+  /** RGBA pixels of a page (for blank-page checks, OCR, scan clean-up, compression previews). The engine gives them
+   *  as a Uint8ClampedArray of their own, exactly width x height x 4 long, so `new ImageData(px.data, …)` takes them
+   *  without a copy. */
   async pixels(e: Engine, doc: PdfDocumentObject, index: number, scale: number) {
     const img = await e.renderPageRaw(doc, this.pageAt(doc, index), { scaleFactor: scale, withAnnotations: true, withForms: true }).toPromise();
-    return img as unknown as { data: Uint8ClampedArray; width: number; height: number };
+    return img as unknown as { data: Uint8ClampedArray<ArrayBuffer>; width: number; height: number };
   }
 
   /** Renders one page to an object URL, cached per revision, page and scale. When the engine itself has failed, it is
