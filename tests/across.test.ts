@@ -22,6 +22,18 @@ describe('Across files', () => {
     expect(r.missing).toEqual([]);
   });
 
+  it('the same number in another currency, or as a %, disagrees; one that leaves its currency out does not (tester round)', () => {
+    /* "€120,000" and "$120,000" used to count as the same value */
+    const cur = across([doc('contract', ['Contract value: €120,000']), doc('proposal', ['Contract value: €120,000.00']), doc('slides', ['Contract value: $120,000'])].map(harvest));
+    expect(cur.disagree.map(d => [d.key, d.level, d.odd])).toEqual([['contract value', 'bad', ['slides']]]);
+    const pct = across([doc('a', ['Discount: 15%']), doc('b', ['Discount: 15'])].map(harvest));
+    expect(pct.disagree.map(d => d.key)).toEqual(['discount']);
+    const loose = across([doc('a', ['Fee: 900.00']), doc('b', ['Fee: €900']), doc('c', ['Fee: EUR 900'])].map(harvest));
+    expect(loose.disagree).toEqual([]);
+    const dollars = across([doc('a', ['Fee: 900.00']), doc('b', ['Fee: $900']), doc('c', ['Fee: US$ 900'])].map(harvest));
+    expect(dollars.disagree).toEqual([]);
+  });
+
   it('a label given two values in one file is said too', () => {
     const r = across([doc('a', ['Fee: 900.00', 'Fee: 950.00'])].map(harvest));
     expect(r.within).toMatchObject([{ file: 'a', key: 'fee', values: ['900.00', '950.00'] }]);

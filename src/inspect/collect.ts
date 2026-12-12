@@ -125,7 +125,7 @@ export function currencyOf(v: string): string | null {
 const DOLLARS: Record<string, string> = { US: 'USD', CA: 'CAD', C: 'CAD', AU: 'AUD', A: 'AUD', NZ: 'NZD', HK: 'HKD', S: 'SGD', SG: 'SGD', MX: 'MXN', R: 'BRL' };
 const DOLLAR_CODES = new Set(['USD', 'CAD', 'AUD', 'NZD', 'HKD', 'SGD', 'MXN', 'BRL']);
 /** Whether two currencies can be the same: a bare "$" fits any dollar (and BRL's R$), whose ever it is. */
-const fits = (a: string | null, b: string | null) => a === b || (a === '$' && !!b && DOLLAR_CODES.has(b)) || (b === '$' && !!a && DOLLAR_CODES.has(a));
+export const fits = (a: string | null, b: string | null) => a === b || (a === '$' && !!b && DOLLAR_CODES.has(b)) || (b === '$' && !!a && DOLLAR_CODES.has(a));
 
 /** Everything a file holds that can go into the table. */
 export function harvest(src: CollectSource): Harvest {
