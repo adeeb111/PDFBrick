@@ -179,3 +179,26 @@ describe('H3-19 a run with Latin letters and another script', () => {
     expect(h).toMatch(/font-weight:700">Hello مرحبا<\/span>/);
   });
 });
+
+describe('H3-5 the words in a PowerPoint shape', () => {
+  const ellipse = '<a:prstGeom prst="ellipse"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="FFE699"/></a:solidFill>';
+  const read = async (body: string) => {
+    const { deck, shape, xfrm } = await import('./office-make');
+    const { pptxToSlides } = await import('../src/office/pptx-io');
+    return pptxToSlides(deck([shape(4, xfrm(100, 100, 200, 120), `<a:bodyPr/><a:lstStyle/>${body}`, undefined, ellipse)])).slides[0];
+  };
+  it('that differ from one another keep their looks, over the shape', async () => {
+    const s = await read('<a:p><a:r><a:rPr lang="en-US" sz="1800" b="1"/><a:t>Big </a:t></a:r><a:r><a:rPr lang="en-US" sz="1200" i="1"><a:solidFill><a:srgbClr val="C00000"/></a:solidFill></a:rPr><a:t>small red</a:t></a:r></a:p>');
+    expect(s.boxes).toHaveLength(1);
+    expect(s.boxes[0].text).toBe('');
+    expect(s.boxes[0].shape).toBe('circle');
+    const f = s.frames.find(x => x.html.includes('small red'))!;
+    expect(f.html).toMatch(/font-weight:700[^>]*>Big /);
+    expect(f.html).toMatch(/font-style:italic;color:#C00000[^>]*>small red/);
+  });
+  it('with one look stay the shape\'s own words, in that size and weight', async () => {
+    const s = await read('<a:p><a:r><a:rPr lang="en-US" sz="2000"/><a:t>Start</a:t></a:r></a:p>');
+    expect(s.frames.filter(x => x.html.includes('Start'))).toHaveLength(0);
+    expect(s.boxes[0]).toMatchObject({ text: 'Start', shape: 'circle', fs: 20, b: false });
+  });
+});
