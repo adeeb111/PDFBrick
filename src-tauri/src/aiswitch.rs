@@ -10,7 +10,8 @@ pub fn file() -> Option<PathBuf> {
     let base = if cfg!(windows) { std::env::var_os("APPDATA").map(PathBuf::from) }
         else if cfg!(target_os = "macos") { std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Library").join("Application Support")) }
         else { std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config"))) };
-    base.map(|b| b.join("io.github.adeeb111.pdfbrick").join("ai-switch"))
+    /* the build's own identifier (build.rs): a test build keeps its own switch */
+    base.map(|b| b.join(env!("PDFBRICK_IDENT")).join("ai-switch"))
 }
 
 /// "off", "ask" or "mcp"; "ask" when it was never set (how PDFBrick has always started).
@@ -47,5 +48,12 @@ mod tests {
         std::fs::write(file().unwrap(), "nonsense").unwrap();
         assert_eq!(mode(), "ask");
         let _ = std::fs::remove_dir_all(dir);
+    }
+    #[test]
+    fn kept_under_the_builds_own_identifier() {
+        /* a plain build is the installed app's; a test build (tauri --config with another identifier) keeps its own */
+        if std::env::var("TAURI_CONFIG").is_err() { assert_eq!(env!("PDFBRICK_IDENT"), "io.github.adeeb111.pdfbrick"); }
+        let f = file().unwrap();
+        assert!(f.parent().unwrap().ends_with(env!("PDFBRICK_IDENT")), "{f:?}");
     }
 }
