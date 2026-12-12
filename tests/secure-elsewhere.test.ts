@@ -172,3 +172,32 @@ describe('Redact takes the words out of every place outside the page text', () =
     expect(info.lookup(PDFName.of('CreationDate'))!.toString()).toBe(was);
   });
 });
+
+describe('Redact: a button\'s caption', () => {
+  it('the words on a button go from its captions, not only from its drawing (which the reader makes again from them)', async () => {
+    const doc = await PDFDocument.create(), p = doc.addPage([300, 300]);
+    const b = doc.getForm().createButton('contact');
+    b.addToPage('Call Jane Roe', p, { x: 10, y: 10, width: 120, height: 30 });
+    const mk = b.acroField.getWidgets()[0].dict.lookup(PDFName.of('MK')) as PDFDict;
+    mk.set(PDFName.of('RC'), PDFString.of('Jane Roe, rolled over')); mk.set(PDFName.of('AC'), PDFHexString.fromText('Jane Roe, pressed'));
+    const d = await PDFDocument.load(await doc.save());
+    expect(leftElsewhere(d, ['Jane Roe'])).toBe(true);
+    expect(blankElsewhere(d, ['Jane Roe'])).toBeGreaterThan(0);
+    expect(leftElsewhere(d, ['Jane Roe'])).toBe(false);
+    const left = d.getForm().getButton('contact').acroField.getWidgets()[0].dict.lookup(PDFName.of('MK')) as PDFDict;
+    for (const k of ['CA', 'RC', 'AC']) expect((left.lookup(PDFName.of(k)) as PDFHexString).decodeText()).not.toMatch(/Jane/);
+  });
+});
+
+describe('Redact: a comment\'s rich text', () => {
+  it('words styled in pieces or written with entities are found, blanked and checked', async () => {
+    const doc = await PDFDocument.create(), ctx = doc.context, p = doc.addPage([300, 300]);
+    p.node.set(PDFName.of('Annots'), ctx.obj([ctx.register(ctx.obj({ Type: 'Annot', Subtype: 'FreeText', Rect: [10, 10, 200, 40], Contents: PDFString.of('see the note'),
+      RC: PDFString.of('<?xml version="1.0"?><body xmlns="http://www.w3.org/1999/xhtml"><p>Call <b>Jane</b> R&#111;e today</p></body>') }))]));
+    const d = await PDFDocument.load(await doc.save());
+    expect(leftElsewhere(d, ['Jane Roe'])).toBe(true);
+    expect(blankElsewhere(d, ['Jane Roe'])).toBe(1);
+    expect(leftElsewhere(d, ['Jane Roe'])).toBe(false);
+    expect((await everything(await d.save()))).not.toMatch(/Jane/);
+  });
+});
