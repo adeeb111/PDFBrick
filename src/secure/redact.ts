@@ -349,9 +349,13 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
   /* (the letters under the marks taken out of the page's own content, the rest of it left as it was, redact-text.ts:
      a page drawn in a way that cannot follow is left to PDFium, which writes the whole page again) */
   const mine = await PDFDocument.load(own, { updateMetadata: false }), done = new Set<number>();
-  const { redactPageText } = await import('./redact-text');
+  const { redactPageText, fontWidths } = await import('./redact-text');
+  /* (words painted through a tiling pattern or under a soft mask on a mark: what paints them holds a drawing of its own,
+     which taking the words out leaves in the file, so the page is made a picture; looked at before they go) */
+  const painted = new Set<number>(), mineWidths = fontWidths(mine);
   for (const [i, boxes] of marks) {
     const page = mine.getPage(i), toPdf = shownMatrix(page);
+    if (!strongest) { try { if (vectorUnder(mine, page, boxes, inv(toPdf), mineWidths).text) painted.add(i); } catch { painted.add(i); } }
     let res: ReturnType<typeof redactPageText> = null;
     try { res = redactPageText(mine, page, boxes.map(b => mapBox(toPdf, b))); } catch { res = null; }
     /* (nothing taken out where text was found under the marks: PDFium tries) */
@@ -382,7 +386,7 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
      a second name, in resources the page inherited or shares), and the fonts the page let go */
   const originals: Uint8Array[] = [], letGo = new Set<PDFRef | PDFDict>();
   /* every comment, link, field and field box removed, emptied at the end */
-  const removed = new Set<PDFDict>();
+  const removed = new Set<PDFDict>(), widths = fontWidths(doc);
   for (const [i, boxes] of marks) {
     const page = doc.getPage(i);
     const toShown = inv(shownMatrix(page));
@@ -413,8 +417,8 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
     else {
       // drawings under the marks (shapes, lines, a signature, words turned into outlines): taken out, or the page is
       // made a picture when one runs past a mark's edge
-      const vec = vectorUnder(doc, page, boxes, toShown);
-      if (vec.stuck) { raster.add(i); drawn.add(i); }
+      const vec = vectorUnder(doc, page, boxes, toShown, widths);
+      if (vec.stuck || painted.has(i)) { raster.add(i); drawn.add(i); }
       else if (vec.content) page.node.set(PDFName.of('Contents'), doc.context.register(doc.context.flateStream(vec.content)));
       // scanPage measures pictures from the media box; the marks are on the crop box
       const fromScan = mul(displayMatrix(page) as M, toShown);
@@ -567,10 +571,10 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
   }).catch(() => true) : false;
   if (pictureLeft) { passed = false; checks.push([t('Pictures under the marks'), '', t('FAILED: the original picture is still in the file')]); }
   /* drawings still under a mark (anything the removal would take out, or could not) */
-  const shapes = await PDFDocument.load(out, { updateMetadata: false }).then(d => new Set([...marks].filter(([i, boxes]) => {
-    const v = vectorUnder(d, d.getPage(i), boxes, inv(shownMatrix(d.getPage(i))));
+  const shapes = await PDFDocument.load(out, { updateMetadata: false }).then(d => { const w = fontWidths(d); return new Set([...marks].filter(([i, boxes]) => {
+    const v = vectorUnder(d, d.getPage(i), boxes, inv(shownMatrix(d.getPage(i))), w);
     return v.stuck || v.removed > 0;
-  }).map(([i]) => i))).catch(() => new Set(marks.keys()));
+  }).map(([i]) => i)); }).catch(() => new Set(marks.keys()));
   for (const [i] of marks) {
     const was = before.get(i) ?? [], still = after.get(i) ?? [];
     if (still.length || shapes.has(i)) passed = false;

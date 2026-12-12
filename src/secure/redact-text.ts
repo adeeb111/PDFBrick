@@ -140,6 +140,17 @@ function ownProperties(doc: PDFDocument, page: PDFPage, names: Set<string>) {
   page.node.set(PDFName.of('Resources'), mine);
 }
 
+/** Each font's widths, by its name in a resources list (for redact-vector, which looks at what paints the letters). */
+export function fontWidths(doc: PDFDocument): (res: PDFDict | undefined, name: string) => FontInfo | null {
+  const fonts = new Map<PDFDict, FontInfo | null>();
+  return (res, name) => {
+    const fd = asDict(doc, asDict(doc, res?.get(PDFName.of('Font')))?.get(PDFName.of(name)));
+    if (!fd) return null;
+    if (!fonts.has(fd)) { let f: FontInfo | null = null; try { f = fontInfo(doc, fd, true); } catch { f = null; } fonts.set(fd, f); }
+    return fonts.get(fd)!;
+  };
+}
+
 /** A page's content with the glyphs whose middle is inside a mark taken out (marks in PDF space). Null when the page
  *  draws text this cannot follow; else the new content and how many glyphs went. */
 export function redactPageText(doc: PDFDocument, page: PDFPage, marks: Box[]): { content: Uint8Array; removed: number } | null {
