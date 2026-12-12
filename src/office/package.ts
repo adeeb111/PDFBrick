@@ -719,6 +719,9 @@ export function mergeXlsx(original: Uint8Array, fresh: Uint8Array, book: Sheet[]
   book.forEach((sh, i) => { const oi = fromOf[i]; if (oi >= 0 && oSheets[oi].name !== sh.name) ch.rename.set(oSheets[oi].name.toLowerCase(), sh.name); if (oi >= 0 && sh.moves?.length) ch.moves.set(sh.name, sh.moves); });
   oSheets.forEach((o, j) => { if (!usedO.has(j)) ch.removed.add(o.name.toLowerCase()); });
   ch.any = !!(ch.rename.size || ch.removed.size || ch.moves.size);
+  /* (no cell of the workbook changed, a column width or a style only: no formula's answer can have changed, and the
+     answers Excel saved stay) */
+  const answers = ch.any || book.some((sh, i) => fromOf[i] < 0 || !sameMap(sh.cells, was[fromOf[i]].cells));
 
   // styles: the original's, with what the new cells need added; a workbook without any gets PDFBrick's
   const stRel = oRels.find(r => ofType(r, 'styles')), stPart = stRel ? resolve(wbPart, stRel.target) : '';
@@ -792,7 +795,7 @@ export function mergeXlsx(original: Uint8Array, fresh: Uint8Array, book: Sheet[]
     // conditional formatting changed here: its looks are added to the original's (their numbers moved past its own)
     const cfChanged = stable((sh.moves ?? []).reduce((r, m) => moveRules(r, m.row, m.at, m.d), before.cf ?? [])) !== stable(sh.cf ?? []);
     const fx = cfChanged ? fXml.replace(/(<cfRule\b[^>]*\sdxfId=")(\d+)"/g, (_w, a, n) => `${a}${Number(n) + addDxfs()}"`) : fXml;
-    set(out, oPart, mergeSheet(unprefix(txt(O, oPart)), fx, before, sh, cellsFor(sh), ch, cfChanged));
+    set(out, oPart, mergeSheet(unprefix(txt(O, oPart)), fx, before, sh, cellsFor(sh), ch, cfChanged, answers));
     moveAround(out, oPart, sh.moves ?? [], ch, sh.name);
     fixTables(out, oPart, sh, sh.moves ?? [], before);
     // pivot tables worked out again here: their place as now, and Excel refreshes them when it opens the file
@@ -1107,19 +1110,21 @@ function to1904(c: string, sh: Sheet): string {
  *  formatting, validation, drawings, tables, page setup) stays; changed and new cells come from the new file. */
 /** A formula cell kept as the original had it, with its saved answer (<v>, which programs that do not work formulas
  *  out show) as the new file has it, when that differs: a cell it depends on was changed here. Without an answer in
- *  the new file, or with the same one, the cell as it was. */
+ *  the new file, or with the same one, the cell as it was; and so too when the new answer is an error where the saved
+ *  one was not (a formula PDFBrick cannot work out, such as CELL or an add-in's, would otherwise lose Excel's answer). */
 function newAnswer(o: string, f: string | undefined): string {
   if (!f || !/<f\b/.test(o) || /^<c\b[^>]*\scm="/.test(o)) return o;
   const fv = /<v>([^<]*)<\/v>/.exec(f), head = /^<c\b[^>]*>/.exec(o)?.[0];
   if (!fv || !head || head.endsWith('/>')) return o;
   const ov = /<v>([^<]*)<\/v>/.exec(o), ft = attr(/^<c\b[^>]*>/.exec(f)?.[0] ?? '', 't') ?? 'n', ot = attr(head, 't') ?? 'n';
+  if (ft === 'e' && ot !== 'e') return o;
   const near = ft === 'n' && Number.isFinite(Number(ov?.[1])) && Math.abs(Number(ov?.[1]) - Number(fv[1])) <= 1e-9 * Math.max(1, Math.abs(Number(fv[1])));
   if (ov && ft === ot && (ov[1] === fv[1] || near)) return o;
   const h = ft === ot ? head : /\st="[^"]*"/.test(head) ? head.replace(/\st="[^"]*"/, ft === 'n' ? '' : ` t="${ft}"`) : head.replace(/>$/, ` t="${ft}">`);
   const rest = o.slice(head.length);
   return h + (ov ? rest.replace(ov[0], () => fv[0]) : rest.replace(/(<f\b[^>]*\/>|<\/f>)/, m => `${m}${fv[0]}`));
 }
-function mergeSheet(oXml: string, fXml: string, before: Sheet, now: Sheet, restyle: (c: string) => string, ch: Changes, cfChanged = false): string {
+function mergeSheet(oXml: string, fXml: string, before: Sheet, now: Sheet, restyle: (c: string) => string, ch: Changes, cfChanged = false, answers = true): string {
   const moves = now.moves ?? [], home = now.name;
   const O = cellsOf(oXml), F = cellsOf(fXml);
   const SHARED = /<f\b(?=[^>]*\bt="shared")[^>]*\bsi="(\d+)"/;
@@ -1146,7 +1151,7 @@ function mergeSheet(oXml: string, fXml: string, before: Sheet, now: Sheet, resty
   for (const k of new Set([...was.keys(), ...F.cells.keys(), ...now.cells.keys(), ...before2.keys()])) {
     const same = (before2.get(k) ?? '') === (now.cells.get(k) ?? '') && stable(wasStyle.get(k)) === stable(now.styles.get(k));
     if (same) sameAt.add(k);
-    if (same && was.has(k)) { pick.set(k, newAnswer(was.get(k)!, F.cells.get(k)?.xml)); continue; }
+    if (same && was.has(k)) { pick.set(k, answers ? newAnswer(was.get(k)!, F.cells.get(k)?.xml) : was.get(k)!); continue; }
     if (same && !F.cells.has(k)) continue;
     const si = siOf(k); if (si !== undefined) broken.add(si);
     const f = F.cells.get(k); if (f) pick.set(k, restyle(f.xml)); else pick.delete(k);
