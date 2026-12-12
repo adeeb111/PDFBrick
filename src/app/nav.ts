@@ -5,12 +5,11 @@
 // No imports from the app's state: full-screen views import backCrumb, and must stay light to load.
 import type { Workspace } from './state';
 import { t } from '../i18n/i18n';
+import { topLayer } from './layers';
 
 /** A place in the history: a workspace, or the start screen (the house tab), which is a screen of its own. */
 export type Place = Workspace | 'start';
 
-/** The full-screen views and open dialogs, newest last in the page: Back closes (cancels) these first. */
-const LAYERS = '.sheetapp, .noteapp, .storyapp, .scanapp, .studio, .webstudio, .redact, .dialog-wrap';
 /** Their own close buttons, which Back presses (so unsaved-work questions still come first). */
 const CLOSE = '[data-c="close"], [data-a="close"], [data-close], [data-x]';
 const MAX = 50;
@@ -28,7 +27,8 @@ const q = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 export const backCrumb = (...path: string[]) =>
   `<button class="iconbtn press navback" data-nav="back" aria-label="${q(t('Back'))}" title="${q(t('Back ({key})', { key: 'Alt+Left' }))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5"/><path d="m11 18-6-6 6-6"/></svg></button><span class="crumbs" aria-label="${q(t('Where you are'))}">${['PDFBrick', ...path].map(p => `<span>${q(p)}</span>`).join('<svg class="ico crumb-sep dirarrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>')}</span>`;
 
-const topLayer = () => { const ls = document.querySelectorAll<HTMLElement>(LAYERS); return ls[ls.length - 1] ?? null; };
+/* the full-screen views and open dialogs (layers.ts, the one list the window's keys use too): Back closes (cancels) the
+   top one first. Its own list here once left out Present, so the mouse's back button changed the screen behind a talk */
 export const canGoBack = () => !!topLayer() || back.length > 0;
 export const canGoForward = () => !topLayer() && fwd.length > 0;
 

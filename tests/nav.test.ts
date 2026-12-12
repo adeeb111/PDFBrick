@@ -41,4 +41,14 @@ describe('back and forward', () => {
     expect(document.querySelector('.sheetapp')).toBeNull();
     expect(ws).toBe(before);
   });
+  it('the mouse\'s back button during a presentation does not change the screen behind it', () => {
+    go('home'); go('draw');
+    const el = document.createElement('div'); el.className = 'present'; document.body.append(el);
+    expect(canGoBack()).toBe(true);
+    dispatchEvent(new MouseEvent('mouseup', { button: 3 }));
+    expect(ws).toBe('draw');
+    el.remove();
+    dispatchEvent(new MouseEvent('mouseup', { button: 3 }));
+    expect(ws).toBe('home');
+  });
 });
