@@ -1,10 +1,11 @@
 // A small PDF content-stream reader: finds where pictures are drawn (and counts what else is
 // there) by following the graphics state. Used by Rebuild (pictures in Word/PowerPoint) and
 // PDF Detective (hidden or off-page content).
-import { PDFDocument, PDFName, PDFDict, PDFRef, PDFArray, PDFRawStream, PDFStream, PDFNumber, decodePDFRawStream, type PDFPage } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFDict, PDFRef, PDFArray, PDFRawStream, PDFStream, PDFNumber, type PDFPage } from 'pdf-lib';
 import { displayMatrix } from '../draw/pdf';
 import { collectGarbage } from './gc';
 import { inlineImageEnd } from './inline-image';
+import { decodeWhole } from '../inspect/stream';
 
 export type M = [number, number, number, number, number, number];
 const mul = (a: M, b: M): M => [a[0] * b[0] + a[1] * b[2], a[0] * b[1] + a[1] * b[3], a[2] * b[0] + a[3] * b[2], a[2] * b[1] + a[3] * b[3], a[4] * b[0] + a[5] * b[2] + b[4], a[4] * b[1] + a[5] * b[3] + b[5]];
@@ -59,7 +60,8 @@ function streamText(doc: PDFDocument, obj: unknown): string {
 function readStream(doc: PDFDocument, obj: unknown): string | null {
   const o = obj instanceof PDFRef ? doc.context.lookup(obj) : obj;
   if (o instanceof PDFArray) { const parts = o.asArray().map(x => readStream(doc, x)); return parts.some(p => p === null) ? null : parts.join('\n'); }
-  if (o instanceof PDFRawStream) { try { return new TextDecoder('latin1').decode(decodePDFRawStream(o).decode()); } catch { return null; } }
+  /* (unpacked with a ceiling: a stream that would grow past 256 MB, as an LZW or Flate one made to can, is left as it is) */
+  if (o instanceof PDFRawStream) { try { return new TextDecoder('latin1').decode(decodeWhole(o, 256 << 20)); } catch { return null; } }
   if (o instanceof PDFStream) { try { return new TextDecoder('latin1').decode((o as unknown as { getContents(): Uint8Array }).getContents()); } catch { return null; } }
   return '';
 }

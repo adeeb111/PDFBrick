@@ -26,7 +26,10 @@ const quiet = () => new Promise<{ timeRemaining(): number }>(res => {
 /** One pass over the indexed files, in small steps. */
 export async function learnOnce(): Promise<Learning> {
   const t0 = performance.now();
-  const docs = await indexDocs();
+  const docs = await indexDocs(), { isHeld } = await import('../secure/redact-hold');
+  /* (a file held while this pass runs, after words were taken out of it in an open document, is left out of what is
+     kept: redact-hold.ts) */
+  const live = () => docs.filter(d => !isHeld(d.path));
   const [{ learnedFrom }, { retrieve, warmFacts }] = await Promise.all([import('./habits'), import('./find')]);
   await quiet();
   /* the search index of the files, built now so the first question does not wait for it */
@@ -39,15 +42,15 @@ export async function learnOnce(): Promise<Learning> {
   await quiet();
   const l = learnedFrom(docs);
   /* the words your files use: acronyms as they spell them out, and the words that come together (vocab.ts) */
-  await (await import('./vocab')).learnVocab(docs, quiet);
+  await (await import('./vocab')).learnVocab(live(), quiet);
   await quiet();
   /* how the files connect: companies, which receipt pays which bill, a bill's story, newer versions (graph.ts) */
   const G = await import('./graph');
-  G.saveGraph(G.buildGraph(docs));
+  G.saveGraph(G.buildGraph(live()));
   await quiet();
   /* what the files teach: table rows as facts, word meanings, who is whose, names that go together, lines from books */
   const K = await import('./knowledge');
-  K.saveKnow(await K.learnKnowledge(docs, quiet));
+  K.saveKnow(K.withoutFiles(await K.learnKnowledge(live(), quiet), isHeld));
   status = { files: l.files, names: l.names.length, repeated: l.repeated.length, at: Date.now(), ms: Math.round(performance.now() - t0) };
   return status;
 }

@@ -18,13 +18,13 @@ function load(now = Date.now()): Thread {
     return out;
   } catch { return { turns: [], open: [] }; }
 }
-function save(t: Thread) { try { localStorage.setItem(KEY, JSON.stringify({ ...t, turns: t.turns.slice(-300), open: t.open.slice(-40) })); } catch { /* this session only */ } }
+function save(t: Thread): boolean { try { localStorage.setItem(KEY, JSON.stringify({ ...t, turns: t.turns.slice(-300), open: t.open.slice(-40) })); return true; } catch { return false; } }
 export const forgetThread = () => { try { localStorage.removeItem(KEY); } catch { /* nothing kept */ } };
 /** Forgets what you said that `hit` finds (words since redacted from a file): those lines go, and what was to be asked
- *  about them. */
-export function forgetSaid(hit: (text: string) => boolean) {
+ *  about them. False when they could not be written out of this computer's copy. */
+export function forgetSaid(hit: (text: string) => boolean): boolean {
   const t = load(), turns = t.turns.filter(x => !hit(x.text)), open = t.open.filter(o => !hit(o.said));
-  if (turns.length !== t.turns.length || open.length !== t.open.length) save({ ...t, turns, open });
+  return turns.length === t.turns.length && open.length === t.open.length ? true : save({ ...t, turns, open });
 }
 
 /** One of your messages, kept in the thread. Returns how long it was since the one before (for "welcome back"). */
