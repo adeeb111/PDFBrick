@@ -22,7 +22,7 @@ it('Latin words in a drawing embed Noto Sans and add no standard font', async ()
   const page: DPage = { ...emptyPage(), texts: [{ id: 'DT:1', text: 'Quarterly plan', x: 20, y: 40 }], boxes: [{ id: 'DB:1', text: 'Step one', shape: 'box', x: 50, y: 80, w: 80, h: 30 }] };
   const pages = new Map([[0, page]]);
   const layout = await layoutPages(pages);
-  expect(layout.textFont.size).toBeGreaterThan(0);
+  expect(layout.textRuns.size).toBeGreaterThan(0);
   for (const mode of ['flatten', 'editable'] as const) {
     const d = await PDFDocument.create(); d.addPage([200, 200]);
     const names = await fontNames(await saveDrawingsOp(pages, mode, layout).run(await d.save()));

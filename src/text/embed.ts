@@ -99,16 +99,18 @@ export interface Shaped { gids: number[]; adv: number[]; dx: number[]; dy: numbe
    *  ActualText span (EmbeddedFont.span). Set only when there are some; the text is then not simple. */
   spans?: { from: number; to: number; text: string }[] }
 
-/** Each glyph's operators wrapped in the ActualText spans the shaping asked for. */
-export function withSpans(ef: { span(t: string): [PDFOperator, PDFOperator] }, sh: Shaped, glyph: (i: number) => PDFOperator[]): PDFOperator[] {
+/** Each glyph's operators wrapped in the ActualText spans the shaping asked for. `inner`, when given, writes a span's
+ *  glyphs (from..to) itself, in the order it likes; `glyph` is then not called for them. */
+export function withSpans(ef: { span(t: string): [PDFOperator, PDFOperator] }, sh: Shaped, glyph: (i: number) => PDFOperator[], inner?: (from: number, to: number) => PDFOperator[]): PDFOperator[] {
   const out: PDFOperator[] = [], at = new Map((sh.spans ?? []).map(s => [s.from, s]));
   let end = -1, close: PDFOperator | null = null;
-  sh.gids.forEach((_, i) => {
+  for (let i = 0; i < sh.gids.length; i++) {
     const s = at.get(i);
+    if (s && inner && s.to >= i) { const [b, e] = ef.span(s.text); out.push(b, ...inner(i, Math.min(s.to, sh.gids.length - 1)), e); i = Math.min(s.to, sh.gids.length - 1); continue; }
     if (s) { const [b, e] = ef.span(s.text); out.push(b); end = s.to; close = e; }
     out.push(...glyph(i));
     if (i === end && close) { out.push(close); close = null; }
-  });
+  }
   return out;
 }
 
@@ -133,6 +135,8 @@ export class EmbeddedFont {
   }
 
   get upem() { return this.meta.unitsPerEm; }
+  /** A glyph's width as the font's W array writes it (thousandths of the size): what a reader moves by after it. */
+  pdfWidth(gid: number) { return Math.round((this.hbFont.glyphHAdvance(gid) * 1000) / this.meta.unitsPerEm); }
 
   /** `dir`: the direction the text is laid out in, already put in its place by the bidi rules (shapeLine); a right to
    *  left piece is drawn last part first. Without it each script run keeps its own direction, in logical order. */

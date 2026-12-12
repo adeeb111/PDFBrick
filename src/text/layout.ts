@@ -5,7 +5,8 @@ import type { DPage, DFrame } from '../draw/model';
 import type { Prim } from '../draw/display';
 import { toPrims } from '../draw/display';
 import { facesFor, faceFor, installFontFaces, defaultFamily, cssStack, type LoadedFace } from './fonts';
-import { emptyLayout, textKey, type TextLayout } from '../draw/pdf';
+import { emptyLayout, textKey, type TextLayout, type TextRun } from '../draw/pdf';
+import { bidiRuns } from './embed';
 
 /** Lays out every text box on the given pages, and picks an embedded font for every drawing's text. */
 export async function layoutPages(pages: Map<number, DPage>): Promise<TextLayout> {
@@ -16,9 +17,16 @@ export async function layoutPages(pages: Map<number, DPage>): Promise<TextLayout
     for (const f of dp.frames) out.frames.set(f.id, await layoutFrame(f, addFont));
     // TopoDraw text gets an embedded Noto font, Latin text too: the standard PDF fonts (Helvetica, Courier) are not
     // in the file, which PDF/A does not allow. It is also the font the drawing measured its words with
-    for (const p of toPrims(dp)) if (p.t === 'text' && p.s && !out.textFont.has(textKey(p))) {
-      const face = await faceFor(p.s, p.mono ? 'Noto Sans Mono' : 'Noto Sans', !!p.bold, false);
-      if (face) out.textFont.set(textKey(p), addFont(face));
+    /* the line cut into pieces of one direction (the bidi rules), and each of those into pieces one font has all the
+       letters of: Arabic beside Hebrew, or Chinese in a Latin line, each in its own font rather than the whole line in
+       one font that lacks some of them (R5B-08). NFC first: e and a separate accent become é, which the font has */
+    for (const p of toPrims(dp)) if (p.t === 'text' && p.s && !out.textRuns.has(textKey(p))) {
+      const runs: TextRun[] = [], s = p.s.normalize('NFC');
+      for (const r of bidiRuns(s)) {
+        const parts = await facesFor(r.s, p.mono ? 'Noto Sans Mono' : 'Noto Sans', !!p.bold, false);
+        for (const q of r.rtl ? parts.reverse() : parts) runs.push({ s: q.s, font: addFont(q.face), rtl: r.rtl });
+      }
+      if (runs.length) out.textRuns.set(textKey(p), runs);
     }
   }
   return out;
