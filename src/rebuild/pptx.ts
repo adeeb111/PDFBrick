@@ -3,7 +3,7 @@
 //  flow   – white slides with editable text boxes, tables and pictures where they were
 //  exact  – each page as a picture
 import { x, EMU, XML, zip, ORIGINAL_REL, coreProps, rtlText } from './ooxml';
-import type { RDoc, Para, Table } from './extract';
+import { placeOf, cellPieces, type RDoc, type Para, type Table } from './extract';
 
 export type Mode = 'flow' | 'layout' | 'exact';
 const NS = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"';
@@ -30,8 +30,14 @@ export function buildPptx(d: RDoc, mode: Mode, title: string, original?: Uint8Ar
     };
     // a link on the page stays a link; sizes stay within what PowerPoint allows (1 to 4000 pt: PDF fine print can be
     // smaller than 1 pt)
-    const link = (url: string) => { const rid = `rIdH${rels.length}`; rels.push(`<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${x(url)}" TargetMode="External"/>`); return rid; };
-    const rPr = (s: { size: number; bold: boolean; italic: boolean; color: string; font: string; link?: string }) => `<a:rPr lang="en-US" sz="${Math.min(400000, Math.max(100, Math.round(s.size * 100)))}" b="${s.bold ? 1 : 0}" i="${s.italic ? 1 : 0}" dirty="0"><a:solidFill><a:srgbClr val="${s.color || '000000'}"/></a:solidFill><a:latin typeface="${x(s.font)}"/><a:cs typeface="${x(s.font)}"/>${s.link ? `<a:hlinkClick r:id="${link(s.link)}"/>` : ''}</a:rPr>`;
+    /* (a link to a place in the document goes to the slide of its page) */
+    const link = (url: string) => {
+      const to = placeOf(url), rid = `rIdH${rels.length}`;
+      if (to && !d.pages[to.page]) return '';
+      rels.push(to ? `<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slide${to.page + 1}.xml"/>` : `<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${x(url)}" TargetMode="External"/>`);
+      return `<a:hlinkClick r:id="${rid}"${to ? ' action="ppaction://hlinksldjump"' : ''}/>`;
+    };
+    const rPr = (s: { size: number; bold: boolean; italic: boolean; color: string; font: string; link?: string }) => `<a:rPr lang="en-US" sz="${Math.min(400000, Math.max(100, Math.round(s.size * 100)))}" b="${s.bold ? 1 : 0}" i="${s.italic ? 1 : 0}" dirty="0"><a:solidFill><a:srgbClr val="${s.color || '000000'}"/></a:solidFill><a:latin typeface="${x(s.font)}"/><a:cs typeface="${x(s.font)}"/>${s.link ? link(s.link) : ''}</a:rPr>`;
     const textBox = (b: Para) => {
       /* (a paragraph in Arabic, Hebrew or Urdu reads right to left, from the right) */
       const rtl = rtlText(b.spans.map(s => s.text).join('')), sid = id++, algn = b.align === 'center' ? 'ctr' : b.align === 'right' || rtl ? 'r' : 'l';
@@ -39,7 +45,7 @@ export function buildPptx(d: RDoc, mode: Mode, title: string, original?: Uint8Ar
     };
     const tbl = (t: Table) => {
       const sid = id++, rh = t.h / Math.max(1, t.rows.length);
-      return `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="${sid}" name="Table ${sid}"/><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="${EMU(t.x)}" y="${EMU(t.y)}"/><a:ext cx="${EMU(t.w)}" cy="${EMU(t.h)}"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblPr firstRow="${mode === 'flow' ? 1 : 0}"/><a:tblGrid>${t.cols.map(c => `<a:gridCol w="${EMU(c)}"/>`).join('')}</a:tblGrid>${t.rows.map((r, ri) => `<a:tr h="${EMU(rh)}">${r.map(c => `<a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="${Math.min(400000, Math.max(100, Math.round(t.size * 100)))}"${mode === 'flow' && ri === 0 ? ' b="1"' : ''} dirty="0"/><a:t>${x(c)}</a:t></a:r></a:p></a:txBody><a:tcPr marL="36000" marR="36000" marT="0" marB="0">${mode === 'flow' ? '<a:lnL w="6350"><a:solidFill><a:srgbClr val="A6A6A6"/></a:solidFill></a:lnL><a:lnR w="6350"><a:solidFill><a:srgbClr val="A6A6A6"/></a:solidFill></a:lnR><a:lnT w="6350"><a:solidFill><a:srgbClr val="A6A6A6"/></a:solidFill></a:lnT><a:lnB w="6350"><a:solidFill><a:srgbClr val="A6A6A6"/></a:solidFill></a:lnB>' : ''}<a:noFill/></a:tcPr></a:tc>`).join('')}</a:tr>`).join('')}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>`;
+      return `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="${sid}" name="Table ${sid}"/><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="${EMU(t.x)}" y="${EMU(t.y)}"/><a:ext cx="${EMU(t.w)}" cy="${EMU(t.h)}"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblPr firstRow="${mode === 'flow' ? 1 : 0}"/><a:tblGrid>${t.cols.map(c => `<a:gridCol w="${EMU(c)}"/>`).join('')}</a:tblGrid>${t.rows.map((r, ri) => `<a:tr h="${EMU(rh)}">${r.map((c, ci) => `<a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p>${cellPieces(c, t.links?.[ri]?.[ci]).map(q => { const sz = `lang="en-US" sz="${Math.min(400000, Math.max(100, Math.round(t.size * 100)))}"${mode === 'flow' && ri === 0 ? ' b="1"' : ''} dirty="0"`, h = q.link ? link(q.link) : ''; return `<a:r>${h ? `<a:rPr ${sz}>${h}</a:rPr>` : `<a:rPr ${sz}/>`}<a:t>${x(q.text)}</a:t></a:r>`; }).join('')}</a:p></a:txBody><a:tcPr marL="36000" marR="36000" marT="0" marB="0">${mode === 'flow' ? '<a:lnL w="6350"><a:solidFill><a:srgbClr val="A6A6A6"/></a:solidFill></a:lnL><a:lnR w="6350"><a:solidFill><a:srgbClr val="A6A6A6"/></a:solidFill></a:lnR><a:lnT w="6350"><a:solidFill><a:srgbClr val="A6A6A6"/></a:solidFill></a:lnT><a:lnB w="6350"><a:solidFill><a:srgbClr val="A6A6A6"/></a:solidFill></a:lnB>' : ''}<a:noFill/></a:tcPr></a:tc>`).join('')}</a:tr>`).join('')}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>`;
     };
     const bg = backgrounds?.[i] ?? p.image;
     if (bg) shapes += pic(bg, 0, 0, p.w, p.h, 'Page');

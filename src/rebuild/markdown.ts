@@ -1,5 +1,5 @@
 // A PDF's text as Markdown: headings, paragraphs, lists and tables from the same reading PDF to Word uses.
-import type { RDoc, Span } from './extract';
+import { placeOf, type RDoc, type Span } from './extract';
 import { joinTables } from './join';
 
 // (< as &lt;, so text such as <b>x</b> stays text and is never read back as HTML)
@@ -11,8 +11,9 @@ const inline = (spans: Span[]) => spans.map(s => {
   const t = esc(s.text);
   if (!t.trim()) return t;
   const lead = t.match(/^\s*/)![0], tail = t.match(/\s*$/)![0], trimmed = t.trim();
-  /* a web or mail link stays a link ((, ) and spaces in its address are written so they do not end it) */
-  const core = s.link ? `[${trimmed}](${s.link.replace(/[()\s<>]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'))})` : trimmed;
+  /* a web or mail link stays a link ((, ) and spaces in its address are written so they do not end it); a link to a
+     place in the document has nowhere to go here and is its words */
+  const core = s.link && !placeOf(s.link) ? `[${trimmed}](${s.link.replace(/[()\s<>]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'))})` : trimmed;
   return lead + (s.bold && s.italic ? `***${core}***` : s.bold ? `**${core}**` : s.italic ? `*${core}*` : core) + tail;
 }).join('').replace(/\*\*\*\*/g, '').replace(/\s+/g, ' ').trim();
 /** A list item's own marker (1. or a bullet) found even where bold or italic markers wrap the item: the marker found and
