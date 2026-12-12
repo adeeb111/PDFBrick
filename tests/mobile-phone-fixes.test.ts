@@ -117,6 +117,16 @@ describe('the link to PDFBrick for PC in Arabic', () => {
   });
 });
 
+describe('a scan made on a phone', () => {
+  it('does not send the person to a File tab the phone screens do not have', async () => {
+    const { scannedNote } = await import('../src/phone/scan');
+    document.body.classList.add('mobile');
+    expect(scannedNote('3 pages scanned.', '')).toBe('3 pages scanned.');
+    document.body.classList.remove('mobile');
+    expect(scannedNote('3 pages scanned.', 'Left out as scanned twice: page 2 (the same as page 1).')).toBe('3 pages scanned. Left out as scanned twice: page 2 (the same as page 1). Save or share it from the File tab.');
+  });
+});
+
 describe('the Save list and the Style panel on a phone', () => {
   beforeEach(() => { vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} })); closePopupsOnOutside(); });
 
