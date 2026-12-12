@@ -560,7 +560,7 @@ async function exportForm() {
   const b = base!, tb = table()!, safe = b.name.replace(/[\\/:*?"<>|]/g, '').slice(0, 80) || 'Database';
   const { keepFile } = await import('../app/native');
   if (v.as === 'sheets') { await openInSheets(M.gridOf(tb, b), tb.name); return; }
-  if (v.as === 'csv') { const cell = (s: string) => (/[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s); await keepFile(`${tb.name.replace(/[\\/:*?"<>|]/g, '') || 'Table'}.csv`, new TextEncoder().encode('\ufeff' + M.gridOf(tb, b).map(r => r.map(cell).join(',')).join('\r\n')), 'text/csv'); return; }
+  if (v.as === 'csv') { const { csvOf } = await import('../database/csv'); await keepFile(`${tb.name.replace(/[\\/:*?"<>|]/g, '') || 'Table'}.csv`, new TextEncoder().encode('\ufeff' + csvOf(tb, b)), 'text/csv'); return; }
   if (v.as === 'xlsx') {
     const io = await import('../office/sheet-io');
     const book = b.tables.map(x => { const s = io.newSheet(x.name.slice(0, 31) || 'Table'); M.gridOf(x, b).forEach((row, r) => row.forEach((c, k) => { if (c !== '') s.cells.set(io.key(r, k), M.sheetText(c)); })); return s; });
