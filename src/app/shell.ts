@@ -321,13 +321,15 @@ export function mountShell(app: HTMLElement) {
 
   // Unsaved work. In a browser, the browser's own "Leave site?" warning. In the desktop app that warning cannot show, and a
   // reload (F5) then waited for it forever with the page frozen; closing the window did not ask at all. There, closing
-  // asks in PDFBrick's own window, and a reload goes ahead (crash recovery offers the unsaved files back).
+  // asks in PDFBrick's own window, and so does a reload key while anything is unsaved: crash copies bring open files back,
+  // but Sheets workbooks and Web Studio pages have none (reload.ts, R5C-02).
   // The open files with changes, and work kept elsewhere: a project's workbooks not yet in a project file, and sheet
   // windows with changes (both are lost when the window goes)
   const unsaved = () => controller.list().filter(d => controller.isDirty(d.id) || drawings.isDirty(d.id));
   const elsewhere = () => [...unsavedElsewhere].flatMap(f => f());
   void import('./native').then(n => {
     if (!n.isTauri()) { window.addEventListener('beforeunload', e => { if (unsaved().length || elsewhere().length) e.preventDefault(); }); return; }
+    void import('./reload').then(m => m.guardReload(() => [...unsaved().map(shownName), ...elsewhere()]));
     void Promise.all([import('@tauri-apps/api/window'), import('@tauri-apps/api/core'), import('@tauri-apps/api/event')]).then(([{ getCurrentWindow }, { invoke }, { listen }]) => {
       const w = getCurrentWindow();
       let asking = false;
