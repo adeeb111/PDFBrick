@@ -11,7 +11,7 @@
 import { it, expect, afterAll } from 'vitest';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { DIR, files, same, whole, lostParts } from './office-helpers';
+import { DIR, files, same, whole, lostParts, unusedMedia, grown } from './office-helpers';
 import { safeUnzip } from '../../src/formats/zip';
 import { mergeXlsx, mergePptx } from '../../src/office/package';
 import { readXlsx, writeXlsx, key } from '../../src/office/sheet-io';
@@ -27,9 +27,10 @@ const rows: Row[] = [];
   const XL_EDITED = /^(xl\/worksheets\/sheet\d+\.xml|xl\/worksheets\/_rels\/sheet\d+\.xml\.rels|xl\/sharedStrings\.xml|xl\/styles\.xml|xl\/workbook\.xml|xl\/_rels\/workbook\.xml\.rels|\[Content_Types\]\.xml|docProps\/.*|xl\/calcChain\.xml)$/;
   for (const f of files(/\.xls[xm]$/)) it(f, () => {
     const orig = new Uint8Array(readFileSync(join(DIR, f))), problems: string[] = [], first = readXlsx(orig);
-    let cur: Uint8Array = orig;
+    let cur: Uint8Array = orig, second: Uint8Array | undefined;
     const spots: string[] = [];
     for (let round = 1; round <= ROUNDS; round++) {
+      if (round === 3) second = cur;
       try {
         const book = readXlsx(cur), s = book[0], rows0 = Math.max(0, ...[...s.cells.keys()].map(k => Number(k.split(',')[0]) || 0));
         const k = key(rows0 + 5 + round, 0); s.cells.set(k, `Round${round}edit`); spots.push(k);
@@ -46,6 +47,9 @@ const rows: Row[] = [];
       if (JSON.stringify(s.names ?? {}) !== JSON.stringify(now.names ?? {})) problems.push(`${s.name}: defined names changed`);
     }
     problems.push(...lostParts(orig, cur, XL_EDITED).map(n => `part changed: ${n}`), ...whole(cur));
+    /* no part grows from the second save on but the edited sheet and its words, and no picture nothing points at */
+    if (second) problems.push(...grown(second, cur, /^(xl\/worksheets\/sheet[^/]*\.xml|xl\/sharedStrings\.xml|docProps\/.*)$/).map(n => `part grows with each save: ${n}`));
+    problems.push(...unusedMedia(cur).map(n => `picture nothing points at: ${n}`));
     rows.push({ file: f, problems });
     expect(problems).toEqual([]);
   }, 240_000);
@@ -54,14 +58,20 @@ const rows: Row[] = [];
   for (const f of files(/\.pptx$/)) it(f, () => {
     const orig = new Uint8Array(readFileSync(join(DIR, f))), problems: string[] = [];
     const firstNotes = pptxToSlides(orig).slides.map(p => p.notes.map(n => n.text).join(' '));
-    let cur: Uint8Array = orig;
+    let cur: Uint8Array = orig, second: Uint8Array | undefined;
     for (let round = 1; round <= ROUNDS; round++) {
+      if (round === 3) second = cur;
       try {
-        const { size, slides } = pptxToSlides(cur), p0 = slides[0], fr = p0?.frames.find(x => /<p\b/.test(x.html));
+        const { size, slides } = pptxToSlides(cur), p0 = slides[0], fr = p0?.frames.find(x => /<p\b/.test(x.html) && !/^(LY|KP)/.test(x.id));
         if (!p0 || !fr) { problems.push('no words on the first slide to edit'); break; }
         fr.html = fr.html.replace(/<\/p>/, ` Round${round}edit</p>`);
-        const fresh = slidesToPptx(slides, size, 'x');
-        cur = mergePptx(cur, fresh, slides.map((p, i) => ({ slide: p.slide, changed: i === 0 })), undefined, []);
+        /* as the app writes a deck it opened (office/saveas.ts): the shapes the file keeps as its own (LY, KP) and its
+           charts not changed here are not written again */
+        const own = <T extends { id: string }>(l: T[]) => l.filter(x => !x.id.startsWith('LY') && !x.id.startsWith('KP'));
+        const keptChart = (p: typeof slides[number], f: typeof slides[number]['frames'][number]) => !!p.slide && !!f.src?.startsWith('ppt/charts/') && !f.mEdit && !!p.charts?.includes(f.src) && p.frames.find(x => x.src === f.src && !x.mEdit) === f;
+        const plain = slides.map(p => (p.slide ? { ...p, covers: own(p.covers), pics: own(p.pics), frames: own(p.frames).filter(f => !keptChart(p, f)), boxes: own(p.boxes), ink: own(p.ink) } : p));
+        const fresh = slidesToPptx(plain, size, 'x');
+        cur = mergePptx(cur, fresh, slides.map((p, i) => ({ slide: p.slide, changed: i === 0, charts: (p.charts ?? []).map(part => { const f = p.frames.find(x => x.src === part && keptChart(p, x)); return { part, ...(f ? { box: [f.x, f.y, f.w, f.h] as [number, number, number, number] } : {}) }; }) })), undefined, []);
       } catch (e) { problems.push(`round ${round} failed: ${(e as Error).message.slice(0, 80)}`); break; }
     }
     const back = pptxToSlides(cur);
@@ -73,6 +83,10 @@ const rows: Row[] = [];
     const O = safeUnzip(orig), N = safeUnzip(cur);
     for (const n of Object.keys(O).filter(n => /^ppt\/(slides\/slide(?!1\.xml)\d+\.xml|media\/|charts\/|embeddings\/|slideMasters\/|slideLayouts\/|theme\/|notesSlides\/notesSlide(?!1\.xml)\d+\.xml)/.test(n))) if (!same(O[n], N[n])) problems.push(`part changed: ${n}`);
     problems.push(...whole(cur));
+    /* no part grows from the second save on but the edited slide (a picture on it is not copied again with each save),
+       and no picture or media is left that nothing points at */
+    if (second) problems.push(...grown(second, cur, /^(ppt\/slides\/slide[^/]*\.xml|docProps\/.*)$/).map(n => `part grows with each save: ${n}`));
+    problems.push(...unusedMedia(cur).map(n => `picture nothing points at: ${n}`));
     rows.push({ file: f, problems });
     expect(problems).toEqual([]);
   }, 240_000);

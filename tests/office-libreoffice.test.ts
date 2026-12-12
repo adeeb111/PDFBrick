@@ -13,7 +13,8 @@ import { pptxToSlides, slidesToPptx } from '../src/office/pptx-io';
 import { docxToHtml, htmlToDocx, HF_FILE, hfFileOf } from '../src/office/docx-io';
 import { HF_KEYS } from '../src/draw/model';
 import { officeLosses, keptOnSave } from '../src/office/losses';
-import { unusedMedia } from './qualification/office-helpers';
+import { notesInOrder } from '../src/office/hf-edit';
+import { unusedMedia, grown } from './qualification/office-helpers';
 
 const DIR = join(__dirname, 'fixtures/office-corpus');
 const load = (f: string) => new Uint8Array(readFileSync(join(DIR, f)));
@@ -23,7 +24,9 @@ const parts = (b: Uint8Array) => { const z = safeUnzip(b); return Object.fromEnt
 function wordSave(cur: Uint8Array, edit: (html: string) => string): Uint8Array {
   const d = docxToHtml(cur), p = d.page, keep: Record<string, string> = {};
   for (const k of HF_KEYS) { const q = p.hf?.[k]?.part; if (q) keep[`word/${HF_FILE[k]}`] = q; for (const [sid, sc] of Object.entries(p.sects ?? {})) { const r = sc.hf?.[k]?.part; if (r) keep[`word/${hfFileOf(sid, k)}`] = r; } }
-  return mergeDocx(cur, htmlToDocx(edit(d.html), p, 'x', { keep: true, bases: d.bases }), keep);
+  const html = edit(d.html), keepNotes = { footnote: new Map<string, string>(), endnote: new Map<string, string>() };
+  for (const { note, n } of notesInOrder(html, p.notes ?? [])) if (note.orig) keepNotes[note.end ? 'endnote' : 'footnote'].set(String(n), note.orig);
+  return mergeDocx(cur, htmlToDocx(html, p, 'x', { keep: true, bases: d.bases }), keep, keepNotes);
 }
 
 describe('Word: a picture LibreOffice writes inside mc:AlternateContent', () => {
@@ -85,6 +88,7 @@ describe('Word: saving again and again', () => {
     const sizes: number[] = [];
     for (let r = 1; r <= 4; r++) { cur = wordSave(cur, h => h.replace(/First paragraph[^<]*/, `First paragraph, save ${r}.`)); sizes.push(size(cur, 'word/numbering.xml')); }
     expect(sizes.every(n => n === sizes[0]), sizes.join(' ')).toBe(true);
+    expect(grown(wordSave(load('libreoffice-word.docx'), h => h.replace(/First paragraph[^<]*/, 'First paragraph, save 4.')), cur, /^docProps\//)).toEqual([]);
     expect(sizes[0]).toBeLessThanOrEqual(size(load('libreoffice-word.docx'), 'word/numbering.xml'));
     expect(docxToHtml(cur).html).toMatch(/<ol\b[\s\S]*Step one[\s\S]*Step three/);
   });
