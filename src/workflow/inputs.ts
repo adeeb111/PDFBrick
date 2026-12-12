@@ -11,7 +11,8 @@ const TEXT = /\.(txt|log|cfg|conf|ini|md|markdown|json|xml|yaml|yml|csv|cli|text
 const HTML = /\.(html?|xhtml)$/i;
 
 export async function asPdf(f: { name: string; bytes: Uint8Array }): Promise<{ name: string; bytes: Uint8Array } | string> {
-  const pdfName = f.name.replace(/\.[^.]+$/, '') + '.pdf';
+  /* (a name that is all extension, .bashrc or .env, keeps it: .bashrc.pdf, not .pdf) */
+  const pdfName = f.name.replace(/(?<=[^.])\.[^.]+$/, '') + '.pdf';
   if (/\.pdf$/i.test(f.name) || (f.bytes[0] === 0x25 && f.bytes[1] === 0x50 && f.bytes[2] === 0x44 && f.bytes[3] === 0x46)) return f;
   try {
     if (PICTURE.test(f.name)) {
