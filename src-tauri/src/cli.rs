@@ -67,7 +67,8 @@ Example
   pdfbrick check invoice.pdf --pages 1 --contains \"Invoice\" --fonts-embedded --no-metadata
 ";
 
-pub struct Job { pub mode: &'static str, pub tool: String, pub flags: Vec<String>, pub inputs: Vec<PathBuf>, pub withs: Vec<PathBuf>, pub out: Option<PathBuf>, pub new_only: bool, pub timeout: u64 }
+/// `within`: the folders the input and --with files must be in when they are opened (resolved); none: anywhere.
+pub struct Job { pub mode: &'static str, pub tool: String, pub flags: Vec<String>, pub inputs: Vec<PathBuf>, pub withs: Vec<PathBuf>, pub out: Option<PathBuf>, pub new_only: bool, pub timeout: u64, pub within: Vec<PathBuf> }
 
 /// 90, 90s, 10m, 1h → seconds; None when it is not a length of time.
 fn seconds(s: &str) -> Option<u64> {
@@ -148,7 +149,7 @@ pub fn parse(args: &[String]) -> Parsed {
                 else if a.starts_with('-') { return Parsed::Usage(format!("{a}: pdfbrick tools takes words to look for and --json"), 2); }
                 else { words.push(a.clone()); }
             }
-            Parsed::Run(Job { mode: "tools", tool: words.join(" "), flags, inputs: vec![], withs: vec![], out: None, new_only: false, timeout: LIMIT_SECONDS })
+            Parsed::Run(Job { mode: "tools", tool: words.join(" "), flags, inputs: vec![], withs: vec![], out: None, new_only: false, timeout: LIMIT_SECONDS, within: vec![] })
         }
         "check" if args.iter().skip(2).any(|a| a == "--help") => Parsed::Usage(CHECK_USAGE.into(), 0),
         // pdfbrick flow FILE.flow.json IN.pdf … [-o OUT]: the flow file goes to the page as the first --with file
@@ -194,7 +195,7 @@ pub fn parse(args: &[String]) -> Parsed {
             if let Some(o) = out.as_deref() { if !o.is_dir() { return Parsed::Usage(format!("-o is a folder that is there ({} is not)", o.display()), 2); } }
             // a path given to the engine is a full one without ".."
             let (inputs, out) = (inputs.iter().map(|p| full(p)).collect(), out.map(|o| full(&o)));
-            Parsed::Run(Job { mode: "bricks", tool: String::new(), flags, inputs, withs, out, new_only: false, timeout })
+            Parsed::Run(Job { mode: "bricks", tool: String::new(), flags, inputs, withs, out, new_only: false, timeout, within: vec![] })
         }
         "run" | "check" => {
             let check = verb == "check";
@@ -205,6 +206,8 @@ pub fn parse(args: &[String]) -> Parsed {
                 t.clone()
             };
             let (mut flags, mut inputs, mut withs, mut out, mut help, mut new_only, mut timeout) = (vec![], vec![], vec![], None, false, false, LIMIT_SECONDS);
+            /* --within DIR (pdfbrick mcp --folder hands its folders on): the files are checked again as they are opened */
+            let mut within: Vec<PathBuf> = vec![];
             let mut i = if check { 2 } else { 3 };
             while i < args.len() {
                 let a = &args[i];
@@ -214,6 +217,8 @@ pub fn parse(args: &[String]) -> Parsed {
                     "--with" => { let Some(w) = value(next) else { return Parsed::Usage("--with needs a file".into(), 2) }; withs.push(typed_path(w)); i += 1; }
                     "--help" => help = true,
                     "--new-only" => new_only = true,
+                    "--within" => { let Some(d) = value(next).and_then(|d| std::fs::canonicalize(d).ok()).filter(|d| d.is_dir()) else { return Parsed::Usage("--within needs a folder that is there".into(), 2) }; within.push(d); i += 1; }
+                    _ if a.starts_with("--within=") => { let Some(d) = std::fs::canonicalize(&a[9..]).ok().filter(|d| d.is_dir()) else { return Parsed::Usage("--within needs a folder that is there".into(), 2) }; within.push(d); }
                     "--timeout" => { let Some(t) = next.and_then(|t| seconds(t)) else { return Parsed::Usage(TIMEOUT_HELP.into(), 2) }; timeout = t; i += 1; }
                     // the same written --name=value
                     _ if a.starts_with("--out=") => out = Some(typed_path(&a[6..])),
@@ -258,7 +263,7 @@ pub fn parse(args: &[String]) -> Parsed {
                 /* "a.pdf:x" is a hidden second content of a.pdf on Windows: nothing lists it, and it changes a file that is there */
                 if cfg!(windows) && n.to_string_lossy().contains(':') { return Parsed::Usage(format!("{}: a file name on Windows has no colon; give -o another name", n.to_string_lossy()), 2); }
             }
-            Parsed::Run(Job { mode: if check { "check" } else if help { "help" } else { "run" }, tool, flags, inputs, withs, out, new_only, timeout })
+            Parsed::Run(Job { mode: if check { "check" } else if help { "help" } else { "run" }, tool, flags, inputs, withs, out, new_only, timeout, within })
         }
         _ => Parsed::App,
     }
@@ -443,8 +448,10 @@ pub fn cli_input(app: AppHandle, kind: String, index: usize) -> Result<Response,
     let s = job(&app)?;
     let list = match kind.as_str() { "with" => &s.job.withs, "in" => &s.job.inputs, _ => return Err("No such list of files.".into()) };
     let p = list.get(index).ok_or("No such file on the command line.")?;
-    // the size again: the file may have been swapped for a larger one since the command line was read
-    crate::files::read_at_most(p, MAX_BYTES).map_err(|e| format!("{}: {e}", p.display()))?.map(Response::new).ok_or_else(|| format!("{} is larger than 512 MB", p.display()))
+    // the size again: the file may have been swapped for a larger one since the command line was read; and, kept to
+    // folders (--within), the file that is opened is checked, so a link swapped in since then leads nowhere
+    let read = if s.job.within.is_empty() { crate::files::read_at_most(p, MAX_BYTES) } else { crate::files::read_at_most_within(p, MAX_BYTES, &s.job.within) };
+    read.map_err(|e| format!("{}: {e}", p.display()))?.map(Response::new).ok_or_else(|| format!("{} is larger than 512 MB", p.display()))
 }
 
 /// A result: written where -o says (a file, or a folder), else beside the first input. A name that is there gets
@@ -575,6 +582,40 @@ pub fn cli_done(app: AppHandle, code: i32, out: String, err: String) -> Result<(
 mod tests {
     use super::*;
     fn args(s: &[&str]) -> Vec<String> { s.iter().map(|x| x.to_string()).collect() }
+
+    /// H4-2: a run kept to folders (--within, as pdfbrick mcp --folder starts it) checks the file it opens, so a folder
+    /// swapped for a link to another place after the server's check is not followed.
+    #[test]
+    fn kept_to_folders_the_opened_file_is_checked() {
+        let base = std::env::temp_dir().join(format!("pdfbrick-cli-within-{}", crate::runs::new_name()));
+        let (yes, out) = (base.join("yes"), base.join("out"));
+        std::fs::create_dir_all(&yes).unwrap(); std::fs::create_dir_all(&out).unwrap();
+        std::fs::write(yes.join("a.pdf"), b"%PDF-in").unwrap(); std::fs::write(out.join("secret.pdf"), b"%PDF-out").unwrap();
+        let allowed = vec![std::fs::canonicalize(&yes).unwrap()];
+        assert_eq!(crate::files::read_at_most_within(&yes.join("a.pdf"), 100, &allowed).unwrap().unwrap(), b"%PDF-in");
+        assert!(crate::files::read_at_most_within(&out.join("secret.pdf"), 100, &allowed).is_err());
+        /* a folder inside, swapped for a link to the one outside: by its name the file is inside, but it is not */
+        let link = yes.join("sub");
+        #[cfg(windows)]
+        assert!(std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(&link).arg(&out).output().unwrap().status.success());
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&out, &link).unwrap();
+        assert!(crate::files::read_at_most(&link.join("secret.pdf"), 100).unwrap().is_some());
+        let e = crate::files::read_at_most_within(&link.join("secret.pdf"), 100, &allowed).unwrap_err();
+        assert_eq!(e.kind(), std::io::ErrorKind::PermissionDenied);
+        /* the command line takes --within, resolved, and refuses one that is not a folder */
+        let a = yes.join("a.pdf").to_string_lossy().into_owned();
+        match parse(&args(&["pdfbrick", "run", "compress", &a, &format!("--within={}", yes.display()), "--within", &out.to_string_lossy()])) {
+            Parsed::Run(j) => { assert_eq!(j.within, vec![allowed[0].clone(), std::fs::canonicalize(&out).unwrap()]); assert!(j.flags.is_empty()); assert_eq!(j.inputs.len(), 1); }
+            _ => panic!("not a run"),
+        }
+        assert!(matches!(parse(&args(&["pdfbrick", "check", &a, "--within", &base.join("gone").to_string_lossy()])), Parsed::Usage(_, 2)));
+        #[cfg(windows)]
+        let _ = std::fs::remove_dir(&link);
+        #[cfg(unix)]
+        let _ = std::fs::remove_file(&link);
+        let _ = std::fs::remove_dir_all(&base);
+    }
 
     #[test]
     fn help_for_a_flow_never_runs_it_and_hidden_files_can_be_named() {
