@@ -87,7 +87,10 @@ export function textUnits(name: string, bytes: Uint8Array): Unit[] {
   }
   if (ext === 'xlsx' || ext === 'xlsm') {
     const z = unzipParts(bytes, n => n === 'xl/sharedStrings.xml' || n === 'xl/workbook.xml' || n === 'xl/_rels/workbook.xml.rels' || /^xl\/(?:worksheets\/(?:_rels\/)?sheet\d+\.xml(?:\.rels)?|comments\d*\.xml)$/.test(n));
-    const shared = [...str(z, 'xl/sharedStrings.xml').matchAll(/<si>([\s\S]*?)<\/si>/g)].map(m => xmlText(m[1]));
+    /* a string's words are the <t> of each of its runs; a reading guide (<rPh>, the kana Japanese Excel adds above
+       kanji) is not part of them. An empty item (<si/>) still holds its place in the list. */
+    const strText = (xml: string) => [...xml.replace(/<rPh\b[\s\S]*?<\/rPh>/g, '').matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)].map(m => entities(m[1])).join('');
+    const shared = [...str(z, 'xl/sharedStrings.xml').matchAll(/<si\b[^>]*?(?:\/>|>([\s\S]*?)<\/si>)/g)].map(m => strText(m[1] ?? ''));
     // each sheet's name from the workbook, found through the relationship that points to its part
     const byId = rels(z, 'xl/_rels/workbook.xml.rels', 'xl/');
     const names = new Map<string, string>();
@@ -102,9 +105,12 @@ export function textUnits(name: string, bytes: Uint8Array): Unit[] {
     for (const k of sheets) {
       const sheet = names.get(k) ?? 'Sheet';
       for (const c of str(z, k).matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
-        const ref = attr(c[1], 'r'), v = /<v>([\s\S]*?)<\/v>/.exec(c[2] ?? '')?.[1] ?? /<t[^>]*>([\s\S]*?)<\/t>/.exec(c[2] ?? '')?.[1];
-        if (v == null || !ref) continue;
-        const text = attr(c[1], 't') === 's' ? shared[Number(v)] ?? '' : xmlText(v);
+        const ref = attr(c[1], 'r'), type = attr(c[1], 't');
+        /* an inline string (t="inlineStr") is every run of its <is>, as a shared one is */
+        const is = type === 'inlineStr' ? /<is\b[^>]*>([\s\S]*?)<\/is>/.exec(c[2] ?? '')?.[1] : undefined;
+        const v = is !== undefined ? null : /<v>([\s\S]*?)<\/v>/.exec(c[2] ?? '')?.[1];
+        if ((is === undefined && v == null) || !ref) continue;
+        const text = is !== undefined ? strText(is) : type === 's' ? shared[Number(v)] ?? '' : xmlText(v!);
         const u = { where: `${sheet} · ${ref}`, text };
         if (keep(u)) out.push(u);
       }
