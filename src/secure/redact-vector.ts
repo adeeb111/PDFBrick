@@ -10,7 +10,7 @@
 // redacting: anything it would still take out, or could not, means the redaction failed.
 import { PDFDocument, PDFName, PDFArray, PDFDict, PDFNumber, PDFRef, PDFStream, PDFRawStream, type PDFPage } from 'pdf-lib';
 import { tokens, type M } from '../core/content';
-import { decodeWhole } from '../inspect/stream';
+import { decodeWhole, plainContents } from '../inspect/stream';
 
 type Box = { x: number; y: number; w: number; h: number };
 type P = { x: number; y: number };
@@ -23,7 +23,7 @@ const numbers = (doc: PDFDocument, o: unknown) => { const a = look(doc, o); retu
 function text(doc: PDFDocument, o: unknown): string | null {
   const v = look(doc, o);
   if (v instanceof PDFRawStream) { try { return new TextDecoder('latin1').decode(decodeWhole(v)); } catch { return null; } }
-  if (v instanceof PDFStream) { try { return new TextDecoder('latin1').decode((v as unknown as { getContents(): Uint8Array }).getContents()); } catch { return null; } }
+  if (v instanceof PDFStream) { try { return new TextDecoder('latin1').decode(plainContents(v)); } catch { return null; } }
   return null;
 }
 
