@@ -97,6 +97,11 @@ const RTL_TEXT = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc\u2066-\u2069]/;
 /* decided on the English as written, before values go in: a value's own isolates do not count */
 const fellBack = (english: string, s: string) => RTL.has(lang) && !RTL_TEXT.test(english) ? `\u2066${s}\u2069` : s;
 
+/** Text from t() or tn() without the invisible direction marks put around values for display: for text that is kept
+ *  as data (a file's or a database's name, words put on a drawing), so the marks never reach a file, a store, or a
+ *  name compared later. */
+export const plain = (s: string) => s.replace(/[\u2066-\u2069]/g, '');
+
 /** The chosen language's words for this English text; {name} places are filled from vars. */
 export function t(english: string, vars?: Record<string, string | number>): string {
   const e = table[english];

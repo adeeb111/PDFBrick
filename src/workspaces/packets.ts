@@ -4,7 +4,7 @@ import { esc, toast, readFiles } from '../app/dom';
 import { packetBoxes, boxName, boxKind } from '../packets/boxes';
 import { fieldsOf, compileFilter, looksLikeFilter, readColourRules, type Fields, type ColourRule } from '../packets/dfilter';
 import { row } from '../ui/rows';
-import { t, tn, currentLang } from '../i18n/i18n';
+import { t, tn, currentLang, plain } from '../i18n/i18n';
 
 import { MAX_PACKETS, wallClock, type Row, type Cap } from '../packets/capture';
 
@@ -327,7 +327,7 @@ async function toCallFlow() {
     p.ink.push({ id: uid('K:'), col: '#16181D', kind: 'arrow', pts: [[a, y, 1.2], [b === a ? a + 30 : b, y, 1.2]] });
     p.texts.push({ id: uid('DT:'), text: `${r.n}  ${arrowLabel(r)}`, x: Math.min(a, b) + 6, y: y - 3, size: 7.5, color: '#16181D' });
   });
-  p.texts.push({ id: uid('DT:'), text: t('{name} · packets {first}–{last}', { name: cap.name, first: rows[0].n, last: rows[rows.length - 1].n }), x: -W / 2, y: top - 30, size: 10, color: '#5B6270', b: true });
+  p.texts.push({ id: uid('DT:'), text: plain(t('{name} · packets {first}–{last}', { name: cap.name, first: rows[0].n, last: rows[rows.length - 1].n })), x: -W / 2, y: top - 30, size: 10, color: '#5B6270', b: true });
   const { placeClip } = await import('./draw');
   await placeClip({ kind: 'pdfbrick-drawing', page: p }, picked.size > MAX
     ? t('The first {n} packets are drawn as a call flow (a page holds {n}). Select the rest for a second page.', { n: MAX })
