@@ -558,9 +558,9 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
       const on = drawn.get(ref);
       if (!on) return true;
       return [...on].some(i => {
-        const boxes = marks.get(i), pg = d.getPage(i);
+        const boxes = marks.get(i);
         if (!boxes) return false;
-        const fromScan = mul(displayMatrix(pg) as M, inv(shownMatrix(pg)));
+        const pg = d.getPage(i), fromScan = mul(displayMatrix(pg) as M, inv(shownMatrix(pg)));
         return scanPage(d, pg).images.some(im => im.ref === ref && boxes.some(b => overlap(b, mapBox(fromScan, im)) > 0));
       });
     });

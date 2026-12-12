@@ -10,7 +10,7 @@ import { decodeWhole } from '../inspect/stream';
 const CATS: Record<string, string> = { Do: 'XObject', Tf: 'Font', scn: 'Pattern', SCN: 'Pattern', gs: 'ExtGState', sh: 'Shading' };
 const LISTS = [...new Set(Object.values(CATS))];
 
-/** Each object drawn through a resources list, with the pages that draw it: through their content, reused drawings,
+/** Each object drawn through a resources list, with the pages that draw it (-1: the form's resources): through their content, reused drawings,
  *  patterns, soft masks, Type 3 fonts and every look of their comments and fields. Content that cannot be read counts
  *  as drawing everything its resources list. */
 export function namedBy(doc: PDFDocument): Map<PDFRef, Set<number>> {
@@ -62,6 +62,9 @@ export function namedBy(doc: PDFDocument): Map<PDFRef, Set<number>> {
       for (const s of states) { const st = look(s); if (st instanceof PDFStream) visit(st, dict(st.dict.get(PDFName.of('Resources'))) ?? res, i, 1); }
     }
   });
+  /* (what the form's own resources list, for drawing its fields again, counts as drawn) */
+  const dr = dict(dict(doc.catalog.get(PDFName.of('AcroForm')))?.get(PDFName.of('DR')));
+  for (const c of LISTS) for (const [, v] of dict(dr?.get(PDFName.of(c)))?.entries() ?? []) note(v, -1);
   return out;
 }
 
