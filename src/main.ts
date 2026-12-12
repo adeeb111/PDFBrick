@@ -14,6 +14,9 @@ import { wireContextMenu } from './app/contextmenu';
 import { wireHints } from './ui/hint';
 import { wantsMobile, mountMobile, chosePc } from './mobile/shell';
 import { t } from './i18n/i18n';
+/* marks the page with the AI switch before anything is shown (its CSS hides Ask when off); Settings, which used to
+ * bring it in, now loads later */
+import './ai/switch';
 
 /* a save is checked before it is kept (core/verify.ts): it opens, keeps its pages, and looks as it should */
 useSaveCheck((before, after, pages, same, words) => checkCandidate(renderer as never, before, after, pages, same, words));

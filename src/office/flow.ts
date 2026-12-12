@@ -7,13 +7,14 @@ import type { Prim } from '../draw/display';
 import type { Operation } from '../core/controller';
 import { saveDrawingsOp, type TextLayout } from '../draw/pdf';
 import { layoutPages } from '../text/layout';
-import { uid } from '../draw/model';
+import { uid, flowFrame } from '../draw/model';
 import { STYLES } from '../text/word';
 import { t } from '../i18n/i18n';
 
 export const PAPER = { a4: [595.28, 841.89], letter: [612, 792] } as const;
 
-export const flowFrame = (p: DPage | undefined): DFrame | undefined => p?.frames.find(f => f.flow);
+/* (kept in draw/model, so a check of whether a page is written text does not bring in the layout) */
+export { flowFrame };
 
 /** A flowing document's page size in points, turned when it is landscape. */
 export const flowSize = (f?: { paper?: keyof typeof PAPER; landscape?: boolean }): [number, number] => { const [w, h] = PAPER[f?.paper ?? 'a4']; return f?.landscape ? [h, w] : [w, h]; };
