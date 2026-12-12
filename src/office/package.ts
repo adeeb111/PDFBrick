@@ -1372,7 +1372,13 @@ function fixTables(out: Parts, sheetPart: string, sheet: Sheet, moves: Move[], b
       if (!!mt.totals !== /<table\b[^>]*\stotalsRowCount="[1-9]/.test(t)) t = t.replace(/\stotalsRow(Count|Shown)="[^"]*"/g, '').replace(/<table\b/, mt.totals ? '<table totalsRowCount="1"' : '<table totalsRowShown="0"');
       if (mt.style && attr(/<tableStyleInfo\b[^>]*>/.exec(t)?.[0] ?? '', 'name') !== mt.style) t = t.replace(/(<tableStyleInfo\b[^>]*\sname=")[^"]*"/, `$1${esc(mt.style)}"`);
       const striped = !/<tableStyleInfo\b[^>]*\sshowRowStripes="(0|false)"/.test(t);
-      if (striped !== (mt.stripes !== false)) t = t.replace(/(<tableStyleInfo\b[^>]*\sshowRowStripes=")[^"]*"/, `$1${mt.stripes === false ? 0 : 1}"`);
+      if (striped !== (mt.stripes !== false)) {
+        // set on the style info as it stands, or added there when the file left it out (read as on)
+        const on = mt.stripes === false ? 0 : 1;
+        t = /<tableStyleInfo\b[^>]*\sshowRowStripes="/.test(t) ? t.replace(/(<tableStyleInfo\b[^>]*\sshowRowStripes=")[^"]*"/, `$1${on}"`)
+          : /<tableStyleInfo\b/.test(t) ? t.replace(/<tableStyleInfo\b/, `<tableStyleInfo showRowStripes="${on}"`)
+          : t.replace(/(<extLst\b[\s\S]*)?<\/table>\s*$/, w => `<tableStyleInfo showRowStripes="${on}"/>${w}`);
+      }
     }
     t = t.replace(/(<(?:table|autoFilter|sortState)\b[^>]*?\sref=")([^"]*)"/g, (w, a, x) => { const m = moveRef(x, moves); return m ? `${a}${m}"` : w; });
     if (mt && mt.ref !== moveRef(ref, moves)) {
