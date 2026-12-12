@@ -91,6 +91,42 @@ describe('signing on a phone', () => {
   });
 });
 
+describe('the page editor in a right-to-left language', () => {
+  it('keeps its page counter in reading order (1 / 3, not 3 / 1 in Arabic)', async () => {
+    m.state.currentPage = 0;
+    openPageEdit('mark');
+    await tick();
+    const b = document.querySelector('.mb-edpg b')!;
+    expect(b.textContent).toBe('1 / 3');
+    expect(b.getAttribute('dir')).toBe('ltr');
+    document.querySelector<HTMLElement>('[data-e="cancel"]')!.click();
+  });
+});
+
+describe('the link to PDFBrick for PC in Arabic', () => {
+  it('goes into the mail as it is, without the isolates a right-to-left sentence puts round a value', async () => {
+    const { useTable } = await import('../src/i18n/i18n');
+    const { mailToPc, withLink } = await import('../src/mobile/shell');
+    useTable('ar', { 'Download PDFBrick for Windows: {url}': 'نزّل PDFBrick لـ Windows: {url}', 'Download: {url}': 'نزّل: {url}', 'PDFBrick for my PC': 'PDFBrick لجهازي' });
+    try {
+      const body = decodeURIComponent(new URL(mailToPc()).searchParams.get('body') ?? mailToPc().split('body=')[1]);
+      expect(body).toBe('نزّل PDFBrick لـ Windows: https://pdfbrick.com/get');
+      expect(body).not.toMatch(/[\u2066-\u2069]/);
+      expect(withLink('نزّل: {url}')).toBe('نزّل: https://pdfbrick.com/get');
+    } finally { useTable('en', {}); }
+  });
+});
+
+describe('a scan made on a phone', () => {
+  it('does not send the person to a File tab the phone screens do not have', async () => {
+    const { scannedNote } = await import('../src/phone/scan');
+    document.body.classList.add('mobile');
+    expect(scannedNote('3 pages scanned.', '')).toBe('3 pages scanned.');
+    document.body.classList.remove('mobile');
+    expect(scannedNote('3 pages scanned.', 'Left out as scanned twice: page 2 (the same as page 1).')).toBe('3 pages scanned. Left out as scanned twice: page 2 (the same as page 1). Save or share it from the File tab.');
+  });
+});
+
 describe('the Save list and the Style panel on a phone', () => {
   beforeEach(() => { vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} })); closePopupsOnOutside(); });
 

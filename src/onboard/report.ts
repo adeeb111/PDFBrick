@@ -10,7 +10,11 @@ const ISSUES = 'https://github.com/adeeb111/PDFBrick/issues/new';
 
 export function systemLine(): string {
   const ua = navigator.userAgent, win = /Windows NT (\d+\.\d+)/.exec(ua)?.[1];
-  const os = win ? `Windows ${win === '10.0' ? '10 or 11' : win}` : /Mac OS X/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : 'unknown';
+  /* phones first: an iPhone's browser says "like Mac OS X" and Android's says "Linux", so a report from PDFBrick Web on
+     a phone named the wrong system (an iPad asking for the desktop site says Macintosh, with a touch screen) */
+  const ipad = /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;
+  const os = win ? `Windows ${win === '10.0' ? '10 or 11' : win}` : /iPhone|iPod/.test(ua) ? 'iPhone' : /iPad/.test(ua) || ipad ? 'iPad'
+    : /Android/.test(ua) ? 'Android' : /Mac OS X/.test(ua) ? 'macOS' : /CrOS/.test(ua) ? 'ChromeOS' : /Linux/.test(ua) ? 'Linux' : 'unknown';
   const p = state.prefs as unknown as Record<string, string>;
   const packs = Object.keys(p).filter(k => k.startsWith('pack') && p[k] === 'on').map(k => k.slice(4)).join(', ') || 'none';
   return `PDFBrick ${__APP_VERSION__} (${__APP_BUILD__}) · ${isTauri() ? 'desktop app' : 'browser'} · ${os} · view ${state.prefs.view} · packs ${packs}`;
