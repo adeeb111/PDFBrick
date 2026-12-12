@@ -136,6 +136,8 @@ export async function openRedact() {
           b.textContent = t('Redact'); (b as HTMLButtonElement).disabled = false; showChecks(res.checks, false, res.attached === 'holding'); return;
         }
         await controller.apply(id, { kind: 'redact', label: t('Redacted'), run: async () => res.out });
+        /* (the search index of your folders, Ask's notes from the file and your lines to Ask let go of the removed words) */
+        void Promise.all([import('../app/actions'), import('../secure/redact-forget')]).then(([a, f]) => f.forgetRedacted(a.pathOf(id), res.words)).catch(() => undefined);
         close();
         showChecks(res.checks, true, !!res.attached);
         refresh('workspace');
