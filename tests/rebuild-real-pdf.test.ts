@@ -1,0 +1,135 @@
+/* Rebuild (PDF to Word, PowerPoint, Excel, Markdown) on real PDFs made here, read by the real page engine and letter by
+   letter as the app reads them (text-chars.ts; the app reads in a worker, here in the test itself). */
+import { describe, it, expect, vi } from 'vitest';
+import { readFileSync } from 'fs';
+vi.mock('../src/engine/text-chars', async orig => {
+  const m = await orig<typeof import('../src/engine/text-chars')>();
+  const { readPage, useWasm } = await import('../src/engine/text-read');
+  useWasm(async () => new Uint8Array(readFileSync('node_modules/@embedpdf/pdfium/dist/pdfium.wasm')));
+  return { ...m, charRunsOf: async (key: string, bytes: Uint8Array, page: number) => { const r = await readPage({ id: 1, key, bytes, page } as never); return r.page ? m.runsFrom(r.page, r.fonts, key, bytes, page) : null; } };
+});
+import { PDFDocument, StandardFonts, degrees } from 'pdf-lib';
+import { nodeRenderer } from './helpers/node-pdfium';
+import { extract, type Table, type Para } from '../src/rebuild/extract';
+import { toMarkdown } from '../src/rebuild/markdown';
+import { buildDocx } from '../src/rebuild/docx';
+import { buildPptx } from '../src/rebuild/pptx';
+import { unzipSync, strFromU8 } from 'fflate';
+
+const R = nodeRenderer();
+const read = async (bytes: Uint8Array) => extract(R, bytes, { pictures: false, pageImages: false });
+async function grid(rows: string[][], dx: number) {
+  const pdf = await PDFDocument.create(), f = await pdf.embedFont(StandardFonts.Helvetica), p = pdf.addPage([612, 792]);
+  rows.forEach((r, ri) => r.forEach((c, ci) => p.drawText(c, { x: 72 + ci * dx, y: 700 - ri * 20, size: 10, font: f })));
+  return pdf.save();
+}
+
+describe('Rebuild on real PDFs', () => {
+  it('a table of four columns with longer cells is one table, not two columns of running text', async () => {
+    const rows = [['Name', 'Department', 'City', 'Salary'], ...Array.from({ length: 8 }, (_, i) => [`Person Number ${i}`, `Engineering Dept ${i}`, 'Ottawa Ontario', `${50000 + i * 1000}`])];
+    const d = await read(await grid(rows, 130));
+    expect(d.pages[0].blocks.map(b => b.kind)).toEqual(['table']);
+    expect((d.pages[0].blocks[0] as Table).rows).toEqual(rows);
+  });
+
+  it('two columns whose first lines differ by a fraction of a point read as one paragraph each', async () => {
+    const pdf = await PDFDocument.create(), f = await pdf.embedFont(StandardFonts.Helvetica), b = await pdf.embedFont(StandardFonts.HelveticaBold), p = pdf.addPage([612, 792]);
+    p.drawText('A Title Across The Page', { x: 72, y: 720, size: 20, font: b });
+    for (let i = 0; i < 12; i++) {
+      p.drawText(`Left column line ${i} with some running words here`, { x: 72, y: 680 - i * 14, size: 10, font: f });
+      p.drawText(`Right column line ${i} with other words in it`, { x: 320, y: 680 - i * 14 - 0.3, size: 10, font: f });
+    }
+    const md = toMarkdown(await read(await pdf.save())).trim().split('\n\n');
+    expect(md.length).toBe(3);
+    expect(md[0]).toBe('# A Title Across The Page');
+    expect(md[1]).toBe(Array.from({ length: 12 }, (_, i) => `Left column line ${i} with some running words here`).join(' '));
+    expect(md[2]).toBe(Array.from({ length: 12 }, (_, i) => `Right column line ${i} with other words in it`).join(' '));
+  });
+
+  it('a landscape page made by turning a portrait one reads its lines in order, where they show', async () => {
+    const pdf = await PDFDocument.create(), f = await pdf.embedFont(StandardFonts.Helvetica), p = pdf.addPage([612, 792]);
+    /* (drawn turned a quarter, so that with /Rotate 90 the words stand upright) */
+    p.drawText('First line of a turned page', { x: 100, y: 72, size: 12, font: f, rotate: degrees(90) });
+    p.drawText('Second line of a turned page', { x: 120, y: 72, size: 12, font: f, rotate: degrees(90) });
+    p.drawText('Bottom right', { x: 540, y: 650, size: 12, font: f, rotate: degrees(90) });
+    p.setRotation(degrees(90));
+    const d = await read(await pdf.save()), [a, b] = d.pages[0].blocks as Para[];
+    expect([d.pages[0].w, d.pages[0].h]).toEqual([792, 612]);
+    expect(a.spans.map(s => s.text).join('')).toBe('First line of a turned page Second line of a turned page');
+    expect(a.x).toBeLessThan(100);
+    expect(a.y).toBeLessThan(120);
+    expect(b.spans.map(s => s.text).join('')).toBe('Bottom right');
+    expect(b.x).toBeGreaterThan(600);
+    expect(b.y).toBeGreaterThan(500);
+  });
+
+  it('an upside-down scan turned the right way up (/Rotate 180) reads its lines in order, where they show', async () => {
+    const pdf = await PDFDocument.create(), f = await pdf.embedFont(StandardFonts.Helvetica), p = pdf.addPage([612, 792]);
+    p.drawText('First line here', { x: 540, y: 100, size: 12, font: f, rotate: degrees(180) });
+    p.drawText('Second line here', { x: 540, y: 120, size: 12, font: f, rotate: degrees(180) });
+    p.setRotation(degrees(180));
+    const b = (await read(await pdf.save())).pages[0].blocks as Para[];
+    expect(b.map(q => q.spans.map(s => s.text).join(''))).toEqual(['First line here', 'Second line here']);
+    expect(Math.round(b[0].x)).toBe(73);
+    expect(b[0].y).toBeLessThan(100);
+  });
+
+  it('a page turned in a viewer (its words upright unturned) still reads its lines in order', async () => {
+    const pdf = await PDFDocument.create(), f = await pdf.embedFont(StandardFonts.Helvetica), p = pdf.addPage([612, 792]);
+    p.drawText('First line', { x: 72, y: 700, size: 12, font: f });
+    p.drawText('Second line', { x: 72, y: 685, size: 12, font: f });
+    p.setRotation(degrees(90));
+    const d = await read(await pdf.save());
+    expect((d.pages[0].blocks as Para[]).map(b => b.spans.map(s => s.text).join(''))).toEqual(['First line Second line']);
+  });
+});
+
+describe('a very long document', () => {
+  it('makes a workbook of 130,000 rows and a Word file of 130,000 paragraphs', async () => {
+    const { buildXlsx } = await import('../src/rebuild/xlsx');
+    const rows = Array.from({ length: 130_000 }, (_, i) => [String(i + 1), `line ${i}`]);
+    const sheet = strFromU8(unzipSync(buildXlsx([{ name: 'Text', rows }], 't'))['xl/worksheets/sheet1.xml']);
+    expect(sheet).toContain('<col min="2" max="2" width="13" customWidth="1"/>');
+    const para = (i: number) => ({ kind: 'para', x: 72, y: i, w: 100, h: 10, size: 10, align: 'left', heading: 0, list: false, spans: [{ text: `p${i}`, size: 10, bold: false, italic: false, color: '000000', font: 'Arial' }] });
+    const d = { bodySize: 10, pages: Array.from({ length: 2600 }, (_, k) => ({ w: 612, h: 792, blocks: Array.from({ length: 50 }, (_, i) => para(k * 50 + i)) })) };
+    expect(buildDocx(d as never, 'flow', 't').length).toBeGreaterThan(1000);
+  }, 60_000);
+});
+
+describe('a table over a page break', () => {
+  const table = (y: number, h: number, rows: string[][]) => ({ kind: 'table' as const, x: 50, y, w: 200, h, size: 10, cols: [100, 100, 100], rows });
+  const page = (...blocks: unknown[]) => ({ w: 600, h: 800, blocks }) as never;
+  it('its heading row, written again under a row of group headings that is not, stands once', async () => {
+    const { joinTables } = await import('../src/rebuild/join');
+    const [p] = joinTables([page(table(500, 280, [['', 'Sales', ''], ['Region', 'Q1', 'Q2'], ['North', '1', '2']])), page(table(40, 100, [['Region', 'Q1', 'Q2'], ['South', '3', '4']]))]) as unknown as { blocks: { rows: string[][] }[] }[];
+    expect(p.blocks[0].rows).toEqual([['', 'Sales', ''], ['Region', 'Q1', 'Q2'], ['North', '1', '2'], ['South', '3', '4']]);
+    /* (a row of figures like one near the top is data) */
+    const [q] = joinTables([page(table(500, 280, [['Region', 'Q1', 'Q2'], ['North', '1', '2']])), page(table(40, 100, [['North', '1', '2']]))]) as unknown as { blocks: { rows: string[][] }[] }[];
+    expect(q.blocks[0].rows).toEqual([['Region', 'Q1', 'Q2'], ['North', '1', '2'], ['North', '1', '2']]);
+  });
+});
+
+describe('Bengali and Arabic in a PDF made by Text to PDF', () => {
+  it('reads back without spaces inside the words (its grey page number "1 / 1" is not a font of spaces alone)', async () => {
+    const { setSubsetWasm } = await import('../src/text/embed');
+    const w = readFileSync('node_modules/harfbuzzjs/dist/harfbuzz-subset.wasm');
+    setSubsetWasm(w.buffer.slice(w.byteOffset, w.byteOffset + w.byteLength) as ArrayBuffer);
+    globalThis.fetch = (async (u: string) => new Response(readFileSync(`public/fonts/${String(u).split('/').pop()}`))) as typeof fetch;
+    const { textToPdf } = await import('../src/workflow/inputs');
+    const d = await read(await textToPdf('mixed.txt', 'আমার সোনার বাংলা\n\nمرحبا بالعالم 2024 سنة'));
+    const md = toMarkdown(d);
+    expect(md).toContain('আমার সোনার বাংলা');
+    expect(md).toContain('مرحبا بالعالم 2024 سنة');
+    /* (the Arabic paragraph reads right to left in Word and PowerPoint, from the right; the Bengali one does not) */
+    for (const mode of ['flow', 'layout'] as const) {
+      const doc = strFromU8(unzipSync(buildDocx(d, mode, 't'))['word/document.xml']), paras = doc.split('<w:p>').slice(1);
+      const ar = paras.find(p => p.includes('مرحبا'))!, bn = paras.find(p => p.includes('আমার'))!;
+      expect(ar).toMatch(/<w:bidi\/>/);
+      expect(ar).not.toMatch(/<w:jc /);
+      expect(ar).toMatch(/<w:rtl\/><\/w:rPr><w:t xml:space="preserve">مرحبا/);
+      expect(bn).not.toMatch(/<w:bidi\/>|<w:rtl\/>/);
+    }
+    const slide = strFromU8(unzipSync(buildPptx(d, 'flow', 't'))['ppt/slides/slide1.xml']);
+    expect(slide.split('<p:sp>').find(p => p.includes('مرحبا'))).toMatch(/<a:pPr algn="r" rtl="1">/);
+  });
+});

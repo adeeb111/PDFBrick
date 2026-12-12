@@ -40,7 +40,8 @@ export function buildXlsx(sheets: Sheet[], title: string): Uint8Array {
   const safe = (n: string) => { let s = n.replace(/[\\/?*[\]:]/g, ' ').slice(0, 31).trim() || 'Sheet'; let k = 1, t = s; while (names.has(t.toLowerCase())) { const end = ` ${++k}`; t = s.slice(0, 31 - end.length) + end; } names.add(t.toLowerCase()); return t; };
   const titled = sheets.map(s => ({ ...s, name: safe(s.name) }));
   titled.forEach((s, i) => {
-    const widths = (s.rows[0] ?? []).map((_, c) => Math.min(60, Math.max(8, ...s.rows.map(r => (r[c] ?? '').length + 2))));
+    /* (counted row by row: a sheet of a hundred thousand rows or more is too many to spread into Math.max at once) */
+    const widths = (s.rows[0] ?? []).map((_, c) => Math.min(60, s.rows.reduce((m, r) => Math.max(m, (r[c] ?? '').length + 2), 8)));
     const rows = s.rows.map((r, ri) => `<row r="${ri + 1}">${r.map((v, ci) => {
       const ref = `${col(ci)}${ri + 1}`, st = ri === 0 ? ' s="1"' : '';
       const t = v.trim();
