@@ -259,8 +259,9 @@ function drawEvidence() {
   host.innerHTML = `<h2>${esc(t('Evidence'))}${hintBtn(t('The exact passage a finding rests on, and the source it is from.'), t('Evidence'))}</h2>
     ${quote ? `<figure class="rspage"><figcaption>${esc(focus ? t('p. {n}', { n: focus.source.page + 1 }) : e?.at ? t('p. {n}', { n: e.at }) : '')}</figcaption><blockquote><mark>${esc(quote)}</mark></blockquote></figure>` : ''}
     ${e ? `<label class="rsagainst"><input type="checkbox" data-against${e.against ? ' checked' : ''}> ${esc(t('This source says otherwise'))}</label>` : ''}
-    <dl class="rsmeta">${row('title', t('Title'), s.title)}${row('author', t('Authors'), s.author)}${row('year', t('Year'), s.year)}${row('container', t('In'), [s.container, s.volume && `${s.volume}${s.issue ? `(${s.issue})` : ''}`, s.pages].filter(Boolean).join(', '))}${row('publisher', t('Publisher'), s.publisher)}${row('number', t('Number'), s.number)}${row('doi', 'DOI', s.doi)}${row('url', t('Link'), s.url)}
+    <dl class="rsmeta">${row('title', t('Title'), s.title)}${row('author', t('Authors'), s.author)}${row('year', t('Year'), s.year)}${row('container', t('In'), [s.container, s.volume && `${s.volume}${s.issue ? `(${s.issue})` : ''}`, s.pages].filter(Boolean).join(', '))}${row('series', t('Series'), s.series)}${row('publisher', t('Publisher'), s.publisher)}${row('number', t('Number'), s.number)}${row('doi', 'DOI', s.doi)}${row('url', t('Link'), s.url)}
       <dt>${esc(t('Cite as'))}</dt><dd>${esc(cite(ctx, [{ tag: s.tag, ...(e?.at ? { at: e.at } : {}) }]))}</dd></dl>
+    ${s.notKept ? `<p class="hint rsnotkept">${esc(t('This PDF is over 150 MB, so Research did not keep a copy. Open it from where it is saved.'))}</p>` : ''}
     ${clips.length ? `<h3>${esc(tn(clips.length, '{n} passage', '{n} passages'))}</h3><ul class="rsclips">${clips.slice(0, 50).map(c => `<li><button class="press" data-clip="${esc(c.id)}"><small>${esc(t('p. {n}', { n: c.source.page + 1 }))}</small>${esc(c.text.length > 180 ? `${c.text.slice(0, 180)}…` : c.text)}</button></li>`).join('')}</ul>` : `<p class="hint">${esc(s.fid ? t('Passages you collect while reading this source show here.') : t('Add the PDF to collect passages from it.'))}</p>`}
     <div class="rsact">${s.fid ? `<button class="secondary press" data-act="openpdf">${I(KIND_ICON.book)}${esc(t('Open at page'))}</button>` : ''}${s.doi && (s.check?.length || !s.container) ? `<button class="secondary press" data-act="filldoi" title="${esc(t('Asks Crossref for this DOI only'))}">${I('<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>')}${esc(t('Fill in from DOI'))}</button>` : ''}<button class="secondary press" data-act="editsrc">${I('<path d="m4 20 4-1L19 8a2.1 2.1 0 0 0-3-3L5 16z"/>')}${esc(s.check?.length ? t('Check details') : t('Edit details'))}</button>${e ? `<button class="secondary press" data-act="dropev">${esc(t('Remove from finding'))}</button>` : `<button class="iconbtn press" data-act="delsrc" aria-label="${esc(t('Remove source'))}">${I('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>')}</button>`}</div>`;
 }
@@ -401,7 +402,7 @@ async function addMenu(near: HTMLElement) {
   if (v.how === 'paste') {
     const text = String(v.text ?? ''); if (!text.trim()) { toast(t('Paste a reference list or DOIs first.')); return; }
     const r = await A.addText(text, topic || undefined);
-    toast(r.added.length ? tn(r.added.length, '{n} source added.', '{n} sources added.') + (r.same ? ` ${tn(r.same, '{n} was already here.', '{n} were already here.')}` : '') : r.same ? tn(r.same, '{n} was already here.', '{n} were already here.') : t('No references or DOIs found in that text.'), r.added.length ? 'ok' : undefined);
+    toast((r.added.length ? tn(r.added.length, '{n} source added.', '{n} sources added.') + (r.same ? ` ${tn(r.same, '{n} was already here.', '{n} were already here.')}` : '') : r.same ? tn(r.same, '{n} was already here.', '{n} were already here.') : t('No references or DOIs found in that text.')) + (r.cut ? ` ${cutNote(r.cut)}` : ''), r.added.length && !r.cut ? 'ok' : undefined);
     if (r.added[0]) sel = { tag: r.added[0].tag };
     await load(); return;
   }
@@ -409,22 +410,24 @@ async function addMenu(near: HTMLElement) {
   const files = await pickWith(v.how === 'pdf' ? 'application/pdf,.pdf' : '.bib,.ris,.json,.txt', true);
   await addFiles(files);
 }
+/** The note for references a file was cut short inside: their later fields are missing. */
+const cutNote = (n: number) => tn(n, 'The file ends inside {n} reference, so some of its details are missing: check it.', 'The file ends inside {n} references, so some of their details are missing: check them.');
 /** Files into Research: PDFs become sources with their details read, reference files add their references. */
-export async function addFiles(files: { name: string; bytes: Uint8Array }[]) {
+export async function addFiles(files: { name: string; bytes: Uint8Array; path?: string }[]) {
   if (!files.length) return;
   const A = await import('../research/add'), { decodeText } = await import('../formats/registry');
-  let added = 0, same = 0, toCheck = 0, last = '';
+  let added = 0, same = 0, toCheck = 0, cut = 0, big = 0, last = '';
   for (const f of files) {
     if (/\.pdf$/i.test(f.name) || (f.bytes[0] === 0x25 && f.bytes[1] === 0x50)) {
       const r = await A.addPdf(f, topic || undefined).catch(() => null);
       if (!r) continue;
-      if (r.known) same++; else { added++; last = r.source.tag; if (r.source.check?.length) toCheck++; }
+      if (r.known) same++; else { added++; last = r.source.tag; if (r.source.check?.length) toCheck++; if (r.source.notKept) big++; }
     } else {
       const r = await A.addText(decodeText(f.bytes), topic || undefined);
-      added += r.added.length; same += r.same; if (r.added[0]) last = r.added[0].tag;
+      added += r.added.length; same += r.same; cut += r.cut; if (r.added[0]) last = r.added[0].tag;
     }
   }
-  toast([added ? tn(added, '{n} source added.', '{n} sources added.') : t('Nothing new added.'), same ? tn(same, '{n} was already here.', '{n} were already here.') : '', toCheck ? tn(toCheck, 'Check the details of {n}: they were read from the page.', 'Check the details of {n}: they were read from the page.') : ''].filter(Boolean).join(' '), added ? 'ok' : undefined);
+  toast([added ? tn(added, '{n} source added.', '{n} sources added.') : t('Nothing new added.'), same ? tn(same, '{n} was already here.', '{n} were already here.') : '', toCheck ? tn(toCheck, 'Check the details of {n}: they were read from the page.', 'Check the details of {n}: they were read from the page.') : '', big ? tn(big, '{n} PDF is over 150 MB, so Research keeps its details but not a copy of the file.', '{n} PDFs are over 150 MB, so Research keeps their details but not a copy of the files.') : '', cut ? cutNote(cut) : ''].filter(Boolean).join(' '), added && !big && !cut ? 'ok' : undefined);
   if (last) sel = { tag: last };
   if (root?.isConnected) await load();
 }
@@ -443,6 +446,7 @@ async function editSource() {
     { k: 'text', id: 'volume', label: t('Volume'), value: s.volume ?? '', raw: true },
     { k: 'text', id: 'issue', label: t('Issue'), value: s.issue ?? '', raw: true },
     { k: 'text', id: 'pages', label: t('Pages'), value: s.pages ?? '', raw: true },
+    { k: 'text', id: 'series', label: t('Series'), value: s.series ?? '', raw: true },
     { k: 'text', id: 'publisher', label: t('Publisher'), value: s.publisher ?? '', raw: true },
     { k: 'text', id: 'number', label: t('Number (report, standard, RFC)'), value: s.number ?? '', raw: true },
     { k: 'text', id: 'doi', label: 'DOI', value: s.doi ?? '', raw: true },
@@ -452,10 +456,10 @@ async function editSource() {
   if (!v) return;
   const { cleanRef } = await import('../research/ref');
   const put = (k: string) => String(v[k] ?? '').trim();
-  const next = cleanRef({ ...s, kind: v.kind, title: put('title'), author: put('author'), year: put('year'), container: put('container'), volume: put('volume'), issue: put('issue'), pages: put('pages'), publisher: put('publisher'), number: put('number'), doi: put('doi'), url: put('url') });
+  const next = cleanRef({ ...s, kind: v.kind, title: put('title'), author: put('author'), year: put('year'), container: put('container'), volume: put('volume'), issue: put('issue'), pages: put('pages'), series: put('series'), publisher: put('publisher'), number: put('number'), doi: put('doi'), url: put('url') });
   if (!next) { toast(t('Give the source a title or an author.')); return; }
   const out: Source = { ...s, ...next, topics: put('topics').split(',').map(x => x.trim()).filter(Boolean).slice(0, 20) };
-  for (const k of ['container', 'volume', 'issue', 'pages', 'publisher', 'number', 'doi', 'url'] as const) if (!put(k)) delete out[k];
+  for (const k of ['container', 'volume', 'issue', 'pages', 'series', 'publisher', 'number', 'doi', 'url'] as const) if (!put(k)) delete out[k];
   delete out.check;
   await saveSource(out); await load();
 }
@@ -476,7 +480,7 @@ async function openPdf() {
   const A = await import('../app/actions');
   if (f) await A.openFiles([{ name: f.name, bytes: f.bytes }]);
   else if (s.path) { const { readPaths } = await import('../app/native'); await A.openFiles(await readPaths([s.path]).catch(() => [])); }
-  else { toast(t('The PDF is not kept here. Add it again to open it.')); return; }
+  else { toast(s.notKept ? t('This PDF is over 150 MB, so Research did not keep a copy. Open it from where it is saved.') : t('The PDF is not kept here. Add it again to open it.')); return; }
   if (page !== undefined && state.activeDoc) {
     const { readDoc } = await import('../app/reader'); readDoc(state.activeDoc);
     const { scrollToPage } = await import('./home'); setTimeout(() => scrollToPage(page), 150);

@@ -38,6 +38,11 @@ const join = (xs: string[], two: string, last: string, sep = ', ') => (xs.length
 
 /* ---- names */
 const fam = (n: Name) => n.family;
+/** A suffix after an inverted name (Smith, J., Jr.), or after a name in reading order (J. Smith Jr.). A suffix
+ *  like Jr gets its full stop; a generation (III) is written as it is. */
+const sfx = (n: Name) => (n.suffix ? esc(/^(jr|sr|jnr|snr)$/i.test(n.suffix) ? `${n.suffix}.` : n.suffix) : '');
+const sfxComma = (n: Name) => (n.suffix ? `, ${sfx(n)}` : '');
+const sfxSpace = (n: Name) => (n.suffix ? ` ${sfx(n)}` : '');
 /** Family name only, for citations: one, two, or the first with et al. once there are `many`. */
 function shortNames(r: Ref, and: string, many: number): string {
   const ns = people(r.author);
@@ -111,7 +116,7 @@ export function cite(c: StyleCtx, items: CiteItem[], o: CiteOpts = {}): string {
 /* ---- the list at the end */
 function apa(c: StyleCtx, r: Ref): string {
   const ns = people(r.author), k = r.kind ?? 'other';
-  const nm = (n: Name) => (n.org ? esc(n.family) : `${esc(n.family)}, ${esc(initials(n.given))}`.replace(/, $/, ''));
+  const nm = (n: Name) => (n.org ? esc(n.family) : `${`${esc(n.family)}, ${esc(initials(n.given))}`.replace(/, $/, '')}${sfxComma(n)}`);
   const who = !ns.length ? '' : ns.length === 1 ? nm(ns[0]) : ns.length > 20 ? `${ns.slice(0, 19).map(nm).join(', ')}, … ${nm(ns[ns.length - 1])}` : `${ns.slice(0, -1).map(nm).join(', ')}, & ${nm(ns[ns.length - 1])}`;
   const dp = dateParts(r.date);
   const when = `(${esc(yearL(c, r))}${k === 'web' && dp?.m ? `, ${MON[dp.m - 1]}${dp.d ? ` ${dp.d}` : ''}` : ''}).`;
@@ -135,7 +140,7 @@ function apa(c: StyleCtx, r: Ref): string {
 
 function ieeeNames(v?: string) {
   const ns = people(v);
-  const nm = (n: Name) => (n.org ? esc(n.family) : `${esc(initials(n.given))} ${esc(n.family)}`.trim());
+  const nm = (n: Name) => (n.org ? esc(n.family) : `${`${esc(initials(n.given))} ${esc(n.family)}`.trim()}${sfxSpace(n)}`);
   if (ns.length > 6) return `${nm(ns[0])} <i>et al.</i>`;
   return join(ns.map(nm), ' and ', ', and ');
 }
@@ -149,7 +154,7 @@ function ieee(c: StyleCtx, r: Ref): string {
   if (k === 'article') parts.push(q(r.title), [I(r.container ?? ''), r.volume && `vol. ${esc(r.volume)}`, r.issue && `no. ${esc(r.issue)}`, r.pages && pp(r.pages), when].filter(Boolean).join(', ') + doi);
   else if (k === 'conference') parts.push(q(r.title), `in ${[I(r.container ?? ''), r.place && esc(r.place), when, r.pages && pp(r.pages)].filter(Boolean).join(', ')}${doi}`);
   else if (k === 'chapter') parts.push(q(r.title), `in ${I(r.container ?? '')}${r.editor ? `, ${ieeeNames(r.editor)}, ${people(r.editor).length > 1 ? 'Eds.' : 'Ed.'}` : ''}${r.edition ? ` ${esc(ed(r.edition, 'ed.'))}` : ''} ${[r.place ? `${esc(r.place)}: ${esc(r.publisher ?? '')}` : esc(r.publisher ?? ''), when, r.pages && pp(r.pages)].filter(Boolean).join(', ')}${doi}`);
-  else if (k === 'book') parts.push(stop(`${I(r.title)}${r.edition ? `, ${esc(ed(r.edition, 'ed.'))}` : ''}`), `${[r.place ? `${esc(r.place)}: ${esc(r.publisher ?? '')}` : esc(r.publisher ?? ''), when].filter(Boolean).join(', ')}${doi}`);
+  else if (k === 'book') parts.push(stop(`${I(r.title)}${r.edition ? `, ${esc(ed(r.edition, 'ed.'))}` : ''}${r.series ? ` (${esc(r.series)}${r.volume ? `, vol. ${esc(r.volume)}` : ''})` : ''}`), `${[r.place ? `${esc(r.place)}: ${esc(r.publisher ?? '')}` : esc(r.publisher ?? ''), when].filter(Boolean).join(', ')}${doi}`);
   else if (k === 'thesis') parts.push(q(r.title), `${[esc(/master/i.test(r.number ?? '') ? "M.S. thesis" : 'Ph.D. dissertation'), esc(r.publisher ?? ''), r.place && esc(r.place), when].filter(Boolean).join(', ')}${doi}`);
   else if (k === 'report') parts.push(q(r.title), `${[esc(r.publisher ?? ''), r.place && esc(r.place), r.number && `Rep. ${esc(r.number)}`, when].filter(Boolean).join(', ')}${doi}`);
   else if (k === 'standard') parts.push(`${I(r.title)},`, `${[r.number && esc(r.number), when].filter(Boolean).join(', ')}${doi}`);
@@ -162,8 +167,8 @@ function ieee(c: StyleCtx, r: Ref): string {
 
 function mla(_c: StyleCtx, r: Ref): string {
   const ns = people(r.author), k = r.kind ?? 'other';
-  const first = (n: Name) => (n.org ? esc(n.family) : `${esc(n.family)}, ${esc(n.given)}`.replace(/, $/, ''));
-  const rest = (n: Name) => (n.org ? esc(n.family) : `${esc(n.given)} ${esc(n.family)}`.trim());
+  const first = (n: Name) => (n.org ? esc(n.family) : `${`${esc(n.family)}, ${esc(n.given)}`.replace(/, $/, '')}${sfxComma(n)}`);
+  const rest = (n: Name) => (n.org ? esc(n.family) : `${`${esc(n.given)} ${esc(n.family)}`.trim()}${sfxSpace(n)}`);
   const who = !ns.length ? '' : ns.length === 1 ? first(ns[0]) : ns.length === 2 ? `${first(ns[0])}, and ${rest(ns[1])}` : `${first(ns[0])}, et al`;
   const dp = dateParts(r.date);
   const date = dp?.d ? `${dp.d} ${MON_MLA[dp.m - 1]} ${dp.y}` : dp?.m ? `${MON_MLA[dp.m - 1]} ${dp.y}` : esc(r.year);
@@ -179,13 +184,14 @@ function mla(_c: StyleCtx, r: Ref): string {
     date, r.pages ? pp(r.pages) : '',
     r.doi ? `https://doi.org/${esc(r.doi)}` : r.url ? esc(r.url.replace(/^https?:\/\//, '')) : '',
   ].filter(Boolean).join(', ');
-  return `${who ? `${stop(who)} ` : ''}${title} ${box ? stop(box) : ''}`.replace(/\s+/g, ' ').trim();
+  /* the series, after everything else */
+  return `${who ? `${stop(who)} ` : ''}${title} ${box ? stop(box) : ''}${r.series ? ` ${stop(esc(r.series))}` : ''}`.replace(/\s+/g, ' ').trim();
 }
 
 function chicago(c: StyleCtx, r: Ref): string {
   const ns = people(r.author), k = r.kind ?? 'other';
-  const first = (n: Name) => (n.org ? esc(n.family) : `${esc(n.family)}, ${esc(n.given)}`.replace(/, $/, ''));
-  const rest = (n: Name) => (n.org ? esc(n.family) : `${esc(n.given)} ${esc(n.family)}`.trim());
+  const first = (n: Name) => (n.org ? esc(n.family) : `${`${esc(n.family)}, ${esc(n.given)}`.replace(/, $/, '')}${sfxComma(n)}`);
+  const rest = (n: Name) => (n.org ? esc(n.family) : `${`${esc(n.given)} ${esc(n.family)}`.trim()}${sfxSpace(n)}`);
   const list = ns.length > 10 ? [...ns.slice(0, 7)] : ns;
   let who = !list.length ? '' : list.length === 1 ? first(list[0]) : `${first(list[0])}, ${join(list.slice(1).map(rest), ' and ', ', and ').replace(/^/, list.length === 2 ? 'and ' : '')}`;
   if (list.length > 2) who = `${first(list[0])}, ${list.slice(1, -1).map(rest).join(', ')}, and ${rest(list[list.length - 1])}`;
@@ -199,13 +205,13 @@ function chicago(c: StyleCtx, r: Ref): string {
   else if (k === 'chapter' || k === 'conference') body = `“${stop(esc(r.title))}” In ${I(r.container ?? '')}, ${edBy}${r.pages ? `${esc(r.pages)}. ` : ''}${pubAt ? `${pubAt}.` : ''}`;
   else if (k === 'web') body = `“${stop(esc(r.title))}” ${r.container || r.publisher ? `${esc(r.container || r.publisher || '')}.` : ''}`;
   else if (k === 'thesis') body = `“${stop(esc(r.title))}” ${esc(r.number || 'PhD diss.')}, ${esc(r.publisher ?? '')}.`;
-  else body = `${stop(I(r.title))} ${r.edition ? `${stop(esc(ed(r.edition, 'ed.')))} ` : ''}${r.number ? `${stop(esc(r.number))} ` : ''}${pubAt ? `${pubAt}.` : ''}`;
+  else body = `${stop(I(r.title))} ${r.edition ? `${stop(esc(ed(r.edition, 'ed.')))} ` : ''}${r.series ? `${stop(`${esc(r.series)}${r.volume ? ` ${esc(r.volume)}` : ''}`)} ` : ''}${r.number ? `${stop(esc(r.number))} ` : ''}${pubAt ? `${pubAt}.` : ''}`;
   return `${who ? `${stop(who)} ` : ''}${y}. ${body} ${link}`.replace(/\s+/g, ' ').replace(/,\s*\./g, '.').trim();
 }
 
 function harvard(c: StyleCtx, r: Ref): string {
   const ns = people(r.author), k = r.kind ?? 'other';
-  const nm = (n: Name) => (n.org ? esc(n.family) : `${esc(n.family)}, ${esc(initials(n.given))}`.replace(/, $/, ''));
+  const nm = (n: Name) => (n.org ? esc(n.family) : `${`${esc(n.family)}, ${esc(initials(n.given))}`.replace(/, $/, '')}${sfxComma(n)}`);
   const who = ns.length >= 4 ? `${nm(ns[0])} <i>et al.</i>` : join(ns.map(nm), ' and ', ', and ').replace(/, and /, ' and ');
   const head = `${who || I(r.title)} (${esc(yearL(c, r))})`;
   const link = r.doi ? ` Available at: https://doi.org/${esc(r.doi)}.` : r.url ? ` Available at: ${esc(r.url)}${r.accessed ? ` (Accessed: ${esc(r.accessed)})` : ''}.` : '';
@@ -215,7 +221,7 @@ function harvard(c: StyleCtx, r: Ref): string {
   if (k === 'article') body = `‘${esc(r.title)}’, ${I(r.container ?? '')}${r.volume ? `, ${esc(r.volume)}${r.issue ? `(${esc(r.issue)})` : ''}` : ''}${r.pages ? `, ${pp(r.pages)}` : ''}.`;
   else if (k === 'chapter' || k === 'conference') body = `‘${esc(r.title)}’, in ${edIn}${I(r.container ?? '')}.${pubAt ? ` ${pubAt}` : ''}${r.pages ? `, ${pp(r.pages)}` : ''}.`;
   else if (k === 'thesis') body = `${I(r.title)}. ${esc(r.number || 'PhD thesis')}. ${esc(r.publisher ?? '')}.`;
-  else body = `${I(r.title)}.${r.edition ? ` ${esc(ed(r.edition, 'edn'))}.` : ''}${r.number ? ` ${esc(r.number)}.` : ''}${pubAt ? ` ${pubAt}.` : ''}`;
+  else body = `${I(r.title)}.${r.edition ? ` ${esc(ed(r.edition, 'edn'))}.` : ''}${r.number ? ` ${esc(r.number)}.` : ''}${pubAt || r.series ? ` ${[pubAt, r.series && `(${esc(r.series)}${r.volume ? `, ${esc(r.volume)}` : ''})`].filter(Boolean).join(' ')}.` : ''}`;
   /* with no author the title leads, so it is not said again */
   return `${head} ${who ? body : body.replace(I(r.title), '').replace(`‘${esc(r.title)}’, `, '').replace(/^\.\s*/, '')}${link}`.replace(/\s+/g, ' ').trim();
 }

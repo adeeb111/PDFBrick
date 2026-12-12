@@ -9887,5 +9887,17 @@
     "one": "{n} caractère ({chars}) n’a pas pu être dessiné : aucune police de cet ordinateur ne le contient, il s’affiche donc comme une case vide.",
     "many": "{n} caractères ({chars}) n’ont pas pu être dessinés : aucune police de cet ordinateur ne les contient, ils s’affichent donc comme des cases vides.",
     "other": "{n} caractères ({chars}) n’ont pas pu être dessinés : aucune police de cet ordinateur ne les contient, ils s’affichent donc comme des cases vides."
+  },
+  "Series": "Collection",
+  "This PDF is over 150 MB, so Research did not keep a copy. Open it from where it is saved.": "Ce PDF dépasse 150 Mo : Recherche n'en a pas gardé de copie. Ouvrez-le depuis l'endroit où il est enregistré.",
+  "{n} PDF is over 150 MB, so Research keeps its details but not a copy of the file.|{n} PDFs are over 150 MB, so Research keeps their details but not a copy of the files.": {
+    "one": "{n} PDF dépasse 150 Mo : Recherche garde ses informations, mais pas de copie du fichier.",
+    "many": "{n} PDF dépassent 150 Mo : Recherche garde leurs informations, mais pas de copie des fichiers.",
+    "other": "{n} PDF dépassent 150 Mo : Recherche garde leurs informations, mais pas de copie des fichiers."
+  },
+  "The file ends inside {n} reference, so some of its details are missing: check it.|The file ends inside {n} references, so some of their details are missing: check them.": {
+    "one": "Le fichier s'arrête au milieu de {n} référence : certaines de ses informations manquent, vérifiez-la.",
+    "many": "Le fichier s'arrête au milieu de {n} références : certaines de leurs informations manquent, vérifiez-les.",
+    "other": "Le fichier s'arrête au milieu de {n} références : certaines de leurs informations manquent, vérifiez-les."
   }
 }

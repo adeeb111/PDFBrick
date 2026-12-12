@@ -8733,5 +8733,13 @@
   },
   "{n} character ({chars}) could not be drawn: no font on this computer has it, so it shows as an empty box.|{n} characters ({chars}) could not be drawn: no font on this computer has them, so they show as empty boxes.": {
     "other": "{n} 个字符（{chars}）无法绘制：这台电脑上没有包含它们的字体，因此显示为空白方框。"
+  },
+  "Series": "丛书",
+  "This PDF is over 150 MB, so Research did not keep a copy. Open it from where it is saved.": "此 PDF 超过 150 MB，因此“研究”没有保留副本。请从它的保存位置打开。",
+  "{n} PDF is over 150 MB, so Research keeps its details but not a copy of the file.|{n} PDFs are over 150 MB, so Research keeps their details but not a copy of the files.": {
+    "other": "{n} 个 PDF 超过 150 MB，因此“研究”只保留其信息，不保留文件副本。"
+  },
+  "The file ends inside {n} reference, so some of its details are missing: check it.|The file ends inside {n} references, so some of their details are missing: check them.": {
+    "other": "文件在 {n} 条参考文献中间结束，部分信息缺失：请检查。"
   }
 }
