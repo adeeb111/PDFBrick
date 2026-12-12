@@ -31,13 +31,15 @@ export function readDicom(b: Uint8Array): Dicom {
   const dv = new DataView(b.buffer, b.byteOffset, b.byteLength), tags: DicomTag[] = [], raw = new Map<string, { vr: string; off: number; len: number; le: boolean }>();
   let cut: string | undefined;
   let at = 132, explicit = true, le = true, syntax = '';
-  const txt = (o: number, n: number) => new TextDecoder('latin1').decode(b.subarray(o, o + n)).replace(/[\0 ]+$/, '');
+  // the text's character set: Latin-1 unless the file names UTF-8 (Specific character set ISO_IR 192)
+  let charset = 'latin1';
+  const txt = (o: number, n: number) => new TextDecoder(charset).decode(b.subarray(o, o + n)).replace(/[\0 ]+$/, '');
   while (at + 8 <= b.length) {
     // the file meta (group 0002) is always explicit little endian; after it, the transfer syntax decides
     const g0 = dv.getUint16(at, true);
     if (g0 !== 2 && syntax) { explicit = syntax !== '1.2.840.10008.1.2'; le = syntax !== '1.2.840.10008.1.2.2'; }
     const g = dv.getUint16(at, le), e = dv.getUint16(at + 2, le), key = (g.toString(16).padStart(4, '0') + e.toString(16).padStart(4, '0')).toUpperCase();
-    let vr = '', len = 0, off = 0;
+    let vr = '', len = 0, off = 0, guess = false;
     if (g === 0xFFFE) { at += 8; continue; }                       /* item markers inside sequences */
     const vr2 = String.fromCharCode(b[at + 4], b[at + 5]);
     if (explicit && /^[A-Z]{2}$/.test(vr2)) {
@@ -46,7 +48,12 @@ export function readDicom(b: Uint8Array): Dicom {
         if (at + 12 > b.length) { cut = t('the file ends part-way through field ({field}); it and any fields after it are missing', { field: `${key.slice(0, 4)},${key.slice(4)}` }); break; }
         len = dv.getUint32(at + 8, le); off = at + 12;
       } else { len = dv.getUint16(at + 6, le); off = at + 8; }
-    } else { vr = IMPLICIT[key] ?? 'UN'; len = dv.getUint32(at + 4, le); off = at + 8; }
+    } else {
+      // implicit VR (the default syntax) names no types: a group length is a number, the rest are shown as text when
+      // they read as text (names, dates, modality), as a byte count when not
+      vr = IMPLICIT[key] ?? (e === 0 ? 'UL' : 'UN'); guess = !(key in IMPLICIT) && e !== 0;
+      len = dv.getUint32(at + 4, le); off = at + 8;
+    }
     if (len === 0xFFFFFFFF) {
       // undefined length: a sequence (skipped to its end) or encapsulated (compressed) pixel data
       if (key === '7FE00010') { raw.set(key, { vr, off, len: b.length - off, le }); break; }
@@ -58,8 +65,9 @@ export function readDicom(b: Uint8Array): Dicom {
     if (off + len > b.length) { cut = t('the file ends part-way through field ({field}); it and any fields after it are missing', { field: `${key.slice(0, 4)},${key.slice(4)}` }); break; }
     raw.set(key, { vr, off, len, le });
     if (key === '00020010') syntax = txt(off, len);
+    if (key === '00080005' && /ISO_IR 192/.test(txt(off, len))) charset = 'utf-8';
     if (tags.length >= 100_000) throw new Error(t('it holds more than 100,000 fields: damaged or not a real scan'));
-    if (key !== '7FE00010' && vr !== 'SQ' && !(g & 1)) tags.push({ tag: `(${key.slice(0, 4)},${key.slice(4)})`, name: NAMES[key] ?? '', vr, value: show(vr, off, len, le), patient: g === 0x0010 || PERSONAL.has(key) });
+    if (key !== '7FE00010' && vr !== 'SQ' && !(g & 1)) tags.push({ tag: `(${key.slice(0, 4)},${key.slice(4)})`, name: NAMES[key] ?? '', vr, value: guess ? asText(off, len) : show(vr, off, len, le), patient: g === 0x0010 || PERSONAL.has(key) });
     at = off + len;
   }
   /** Where an undefined-length sequence starting at `k` ends (after its end marker), or -1 when the file ends first. */
@@ -94,6 +102,10 @@ export function readDicom(b: Uint8Array): Dicom {
     if (/^(O[BWFDLV]|UN)$/.test(vr)) return `${n} bytes`;
     const s = txt(o, Math.min(n, 512));
     return /[\x00-\x08\x0E-\x1F]/.test(s) ? `${n} bytes` : s + (n > 512 ? '…' : '');
+  }
+  function asText(o: number, n: number): string {
+    const s = txt(o, Math.min(n, 512));
+    return /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F-\x9F\uFFFD]/.test(s) ? `${n} bytes` : s + (n > 512 ? '…' : '');
   }
   const get = (k: string) => tags.find(t => t.tag === `(${k.slice(0, 4)},${k.slice(4)})`)?.value ?? '';
   const n = (k: string, d = 0) => { const v = parseFloat(get(k).split('\\')[0]); return Number.isFinite(v) ? v : d; };
