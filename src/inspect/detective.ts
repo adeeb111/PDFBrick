@@ -178,8 +178,10 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
     if (scanned.has(p.node)) continue;
     scanned.add(p.node);
     if (scanned.size % 50 === 0) await new Promise(res => setTimeout(res, 0));
-    const s = scanPage(doc, p);
-    if (s.invisibleText) { invisible += s.invisibleText; if (s.images.some(im => im.w > shownWidth(p) * 0.8)) ocrPages++; else plainHidden += s.invisibleText; }
+    /* (a damaged page, one with no readable page box, is passed over: the rest of the file is still looked at) */
+    let s: ReturnType<typeof scanPage>, wide: number;
+    try { s = scanPage(doc, p); wide = shownWidth(p); } catch { continue; }
+    if (s.invisibleText) { invisible += s.invisibleText; if (s.images.some(im => im.w > wide * 0.8)) ocrPages++; else plainHidden += s.invisibleText; }
     white += s.whiteText; offPage += s.offPage;
     for (const im of s.images) imgRows.push([String(i + 1), `${im.pxW} × ${im.pxH} px`, im.filter || 'raw', `${Math.round(im.w)} × ${Math.round(im.h)} pt`, im.pxW && im.w ? `${Math.round((im.pxW / im.w) * 72)} dpi` : '']);
   }
