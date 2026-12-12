@@ -2,10 +2,34 @@
 // Notes going out: one damaged picture does not stop a Markdown or Evernote export.
 import { describe, it, expect } from 'vitest';
 import { unzipSync, strFromU8 } from 'fflate';
-import { exportMarkdown, exportEnex } from '../src/notes/interop';
+import { exportMarkdown, exportEnex, toMarkdown } from '../src/notes/interop';
 import { newNotebook } from '../src/notes/store';
 
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+describe('Markdown out, read back', () => {
+  const back = async (html: string) => (await import('../src/office/markdown')).markdownToHtml(toMarkdown(html, s => s));
+  it('code holding ``` stays one code block', async () => {
+    const md = toMarkdown('<pre>```js\ncode\n```</pre><p>after</p>', s => s);
+    expect(md.startsWith('````\n')).toBe(true);
+    const h = await back('<pre>```js\ncode\n```</pre><p>after</p>');
+    const d = document.createElement('div'); d.innerHTML = h;
+    expect(d.querySelectorAll('[data-code]')).toHaveLength(1);
+    expect(d.querySelector('[data-code]')!.textContent).toBe('```js\ncode\n```');
+    expect(d.querySelector('p')?.textContent).toBe('after');
+  });
+  it('a list inside a numbered item stays inside it', async () => {
+    const h = await back('<ol><li>one<ol><li>sub</li></ol></li><li>two</li></ol>');
+    expect(h.replace(/\s+/g, '')).toContain('<li>one<ol><li>sub</li></ol></li><li>two</li>');
+    const ten = toMarkdown(`<ol>${'<li>x</li>'.repeat(9)}<li>ten<ul><li>in</li></ul></li></ol>`, s => s);
+    expect(ten).toContain('10. ten\n    - in');
+  });
+  it('a link with spaces or brackets stays one link', async () => {
+    const h = await back('<p><a href="http://x.com/a b(c)">link</a> after</p>');
+    expect(h).toContain('href="http://x.com/a%20b(c)"');
+    expect(h).toContain('>link</a> after');
+  });
+});
 
 describe('notebook export with a damaged picture', () => {
   const nb = newNotebook('Book', 'Sec');
