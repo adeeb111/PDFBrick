@@ -44,3 +44,13 @@ describe('Story text without spaces', () => {
     expect(out.at(-1)!.endsWith(' end') || out.at(-1) === 'end').toBe(true);
   });
 });
+
+describe('Visual Notes from a Write document', () => {
+  it('two paragraphs in a row stay two paragraphs, and a callout right under one stays in its section', async () => {
+    const { notesFromHtml, parseNotes } = await import('../src/vnotes/parse');
+    const s = notesFromHtml('<h1>T</h1><p>First para.</p><p>Second para.</p><h2>Sec</h2><p>Under it.</p><blockquote>Note</blockquote><p>লেখা এক</p><p>লেখা দুই</p>');
+    const [page] = parseNotes(s);
+    expect(page.sections[0].blocks).toEqual([{ k: 'p', text: 'First para.' }, { k: 'p', text: 'Second para.' }]);
+    expect(page.sections[1].blocks.map(b => b.k)).toEqual(['p', 'callout', 'p', 'p']);
+  });
+});

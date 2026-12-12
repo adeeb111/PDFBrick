@@ -107,7 +107,8 @@ export function notesFromHtml(html: string, title = ''): string {
       else if (tag === 'pre') out.push('```', c.textContent ?? '', '```');
       else if (tag === 'blockquote') out.push(`!remember ${s}`);
       else if (tag === 'div' || tag === 'section' || tag === 'article') walk(c, depth);
-      else if (s) out.push(s);
+      /* a blank line before it: two paragraphs in a row stay two (lines next to each other are one paragraph) */
+      else if (s) out.push('', s);
     }
   };
   walk(tpl.content as unknown as Element);
