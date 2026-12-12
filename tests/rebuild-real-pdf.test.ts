@@ -69,3 +69,16 @@ describe('Rebuild on real PDFs', () => {
     expect((d.pages[0].blocks as Para[]).map(b => b.spans.map(s => s.text).join(''))).toEqual(['First line Second line']);
   });
 });
+
+describe('Bengali and Arabic in a PDF made by Text to PDF', () => {
+  it('reads back without spaces inside the words (its grey page number "1 / 1" is not a font of spaces alone)', async () => {
+    const { setSubsetWasm } = await import('../src/text/embed');
+    const w = readFileSync('node_modules/harfbuzzjs/dist/harfbuzz-subset.wasm');
+    setSubsetWasm(w.buffer.slice(w.byteOffset, w.byteOffset + w.byteLength) as ArrayBuffer);
+    globalThis.fetch = (async (u: string) => new Response(readFileSync(`public/fonts/${String(u).split('/').pop()}`))) as typeof fetch;
+    const { textToPdf } = await import('../src/workflow/inputs');
+    const md = toMarkdown(await read(await textToPdf('mixed.txt', 'আমার সোনার বাংলা\n\nمرحبا بالعالم 2024 سنة')));
+    expect(md).toContain('আমার সোনার বাংলা');
+    expect(md).toContain('مرحبا بالعالم 2024 سنة');
+  });
+});

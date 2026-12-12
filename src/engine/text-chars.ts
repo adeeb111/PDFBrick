@@ -257,7 +257,8 @@ export function buildRuns(pc: NonNullable<PageChars>, fonts: FontRef[]): CharRun
   const ownCount = cs.filter(c => !c.gen && c.u === 32).length, spaced = ownCount > 0 && ownCount * 50 >= cs.filter(c => c.gen && isSpace(c.u)).length;
   /* (LibreOffice draws a line's spaces apart, in a font of their own that draws no letters, all in one go: PDFium gives
      the first as the file's and makes up the rest, off their gaps. There the gaps say where words part) */
-  const lettered = new Set(cs.filter(c => !c.gen && /\p{L}/u.test(String.fromCodePoint(c.u))).map(c => c.font));
+  /* (a font that draws numbers or signs draws more than spaces: a page number "1 / 2" in a grey of its own is not one) */
+  const lettered = new Set(cs.filter(c => !c.gen && /[\p{L}\p{N}\p{P}\p{S}]/u.test(String.fromCodePoint(c.u))).map(c => c.font));
   const lone = cs.filter(c => !c.gen && isSpace(c.u) && !lettered.has(c.font)).length, rows = cs.filter(c => c.u === 10).length + 1;
   const madeUp = cs.filter(c => c.gen && isSpace(c.u)).length, apart = lone > 0 && lone <= rows * 1.5 && madeUp > lone;
   /* whether the file writes its own spaces between words in a joined script (Chrome, Word, LibreOffice do) */
