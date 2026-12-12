@@ -26,6 +26,25 @@ describe('a reload key with unsaved work (R5C-02)', () => {
     expect(isReloadKey(new KeyboardEvent('keydown', { key: 'F5', altKey: true }))).toBe(false);
   });
 
+  /* R5R-07: Ctrl+R on a layout without Latin letters gives that layout's letter as e.key, and the web view still reloads */
+  it('knows Ctrl+R on an Arabic or Russian layout by the key\'s place, and not Ctrl+P on Dvorak', () => {
+    expect(isReloadKey(new KeyboardEvent('keydown', { key: 'ق', code: 'KeyR', ctrlKey: true }))).toBe(true);
+    expect(isReloadKey(new KeyboardEvent('keydown', { key: 'к', code: 'KeyR', ctrlKey: true }))).toBe(true);
+    expect(isReloadKey(new KeyboardEvent('keydown', { key: 'К', code: 'KeyR', ctrlKey: true, shiftKey: true }))).toBe(true);
+    expect(isReloadKey(new KeyboardEvent('keydown', { key: 'к', code: 'KeyR' }))).toBe(false);
+    expect(isReloadKey(new KeyboardEvent('keydown', { key: 'p', code: 'KeyR', ctrlKey: true }))).toBe(false);
+  });
+
+  it('Ctrl+R on a Russian layout with a workbook unsaved asks', async () => {
+    names = ['Book1.xlsx'];
+    H.answer = false;
+    const e = press({ key: 'к', code: 'KeyR', ctrlKey: true });
+    expect(e.defaultPrevented).toBe(true);
+    await settle();
+    expect(H.asked).toHaveLength(1);
+    expect(reloads).toBe(0);
+  });
+
   it('with nothing unsaved, F5 is left to the web view', async () => {
     const e = press({ key: 'F5' });
     await settle();

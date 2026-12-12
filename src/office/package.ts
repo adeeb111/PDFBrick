@@ -15,6 +15,7 @@ import { readXlsx, key, shiftFormula, shiftRefs, type Sheet } from './sheet-io';
 import { moveRules, type CfRule } from './sheet-cf';
 import { replaceSparks, sparksExt } from './sheet-spark';
 import { mapRefs, renameRefs, parseRef, inexactFormula } from './formula';
+import { bookCalc } from './book-calc';
 
 type Parts = Record<string, Uint8Array>;
 const txt = (p: Parts, n: string) => (p[n] ? strFromU8(p[n]) : '');
@@ -785,7 +786,9 @@ export function mergeXlsx(original: Uint8Array, fresh: Uint8Array, book: Sheet[]
   /* an original in the 1904 date system (old Mac workbooks): readXlsx moved its dates to the 1900 system PDFBrick
      works in, so a date written here is moved back, or it would show 4 years and a day later in Excel */
   const is1904 = /<(?:[\w-]+:)?workbookPr\b[^>]*\sdate1904="(?:1|true)"/.test(wb);
-  const cellsFor = (sh: Sheet) => (c: string) => restyle(is1904 ? to1904(c, sh) : c);
+  /* (a formula in a General cell whose answer is a date, =DATE(2020,1,1) or =A1+1 from a date, is a date too) */
+  const dateCalc = is1904 ? bookCalc(() => book) : null;
+  const cellsFor = (sh: Sheet) => (c: string) => restyle(dateCalc ? to1904(c, sh, (r, cc) => dateCalc.fmtAt(sh.name, r, cc, sh.styles.get(key(r, cc))?.fmt) === 'date') : c);
 
   const order: string[] = [], position = new Map<number, number>();
   /* sheets whose charts made in Sheets go into the file, once the original's charts have been fixed */
@@ -1117,11 +1120,15 @@ function moveAround(out: Parts, sheetPart: string, moves: Move[], ch: Changes, h
 }
 
 /** A cell of the new file (written in the 1900 date system) for a workbook in the 1904 one: a date (a number formatted
- *  as a date, typed or a formula's saved answer, as readXlsx moved the dates it reads) goes back 1462 days. */
-function to1904(c: string, sh: Sheet): string {
+ *  as a date, typed or a formula's saved answer, as readXlsx moved the dates it reads) goes back 1462 days. So does
+ *  the answer of a formula that is a date by what it works out (`dated`: DATE, TODAY, EDATE, a date plus days) in a
+ *  cell left General. */
+function to1904(c: string, sh: Sheet, dated?: (r: number, c: number) => boolean): string {
   if (/^<c\b[^>]*\st="(?!n")/.test(c)) return c;
   const ref = parseRef(attr(c, 'r') ?? '');
-  if (!ref || sh.styles.get(key(ref.r, ref.c))?.fmt !== 'date') return c;
+  if (!ref) return c;
+  const fmt = sh.styles.get(key(ref.r, ref.c))?.fmt;
+  if (fmt !== 'date' && !(/<f\b/.test(c) && (!fmt || fmt === 'general') && dated?.(ref.r, ref.c))) return c;
   return c.replace(/<v>([^<]*)<\/v>/, (w, v) => { const n = Number(v); return v.trim() && Number.isFinite(n) && n >= 1462 ? `<v>${n - 1462}</v>` : w; });
 }
 

@@ -32,7 +32,7 @@ function dropArtOfGonePages(doc: PDFDocument) {
 }
 
 /** The objects reachable from the trailer (the catalog, the document info and the encryption dictionary). */
-function reachable(doc: PDFDocument): Set<string> {
+export function reachable(doc: PDFDocument): Set<string> {
   const ctx = doc.context, seen = new Set<string>(), stack: PDFObject[] = [];
   const t = ctx.trailerInfo;
   for (const r of [t.Root, t.Info, t.Encrypt]) if (r) stack.push(r as PDFObject);
