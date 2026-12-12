@@ -255,6 +255,8 @@ pub fn parse(args: &[String]) -> Parsed {
             // a Windows device name (CON.pdf, nul.pdf) is not a file: what is written to it is lost
             if let Some(n) = out.as_deref().filter(|o| !is_dir_like(o)).and_then(|o| o.file_name()) {
                 if crate::files::device_name(&n.to_string_lossy()) { return Parsed::Usage(format!("{} is a Windows device name, not a file: give -o another name", n.to_string_lossy()), 2); }
+                /* "a.pdf:x" is a hidden second content of a.pdf on Windows: nothing lists it, and it changes a file that is there */
+                if cfg!(windows) && n.to_string_lossy().contains(':') { return Parsed::Usage(format!("{}: a file name on Windows has no colon; give -o another name", n.to_string_lossy()), 2); }
             }
             Parsed::Run(Job { mode: if check { "check" } else if help { "help" } else { "run" }, tool, flags, inputs, withs, out, new_only, timeout })
         }
@@ -627,6 +629,21 @@ mod tests {
         assert!(matches!(parse(&args(&["pdfbrick", "help"])), Parsed::Usage(_, 0)));
         assert!(matches!(parse(&args(&["pdfbrick", "run"])), Parsed::Usage(_, 2)));
         assert!(matches!(parse(&args(&["pdfbrick", "tools"])), Parsed::Run(Job { mode: "tools", .. })));
+    }
+
+    #[test]
+    fn an_out_file_is_never_a_hidden_stream_of_another_file() {
+        /* "C:\Out\a.pdf:x" is a second, hidden content of a.pdf on Windows: nothing lists it, and writing it changes a
+           file that is there (pdfbrick mcp hands an AI app's output on as -o, with no folder limit by default) */
+        let dir = std::env::temp_dir().join(format!("pdfbrick-cli-ads-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let a = dir.join("a.pdf");
+        std::fs::write(&a, b"%PDF-1.4").unwrap();
+        let sa = a.to_string_lossy().to_string();
+        for o in [format!("{sa}:hidden.pdf"), format!("{sa}::$DATA"), dir.join("x:y.pdf").to_string_lossy().to_string()] {
+            assert_eq!(matches!(parse(&args(&["pdfbrick", "run", "grayscale", &sa, "-o", &o])), Parsed::Usage(_, 2)), cfg!(windows), "{o}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
