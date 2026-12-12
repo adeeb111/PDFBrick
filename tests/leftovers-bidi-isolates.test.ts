@@ -7,7 +7,7 @@ afterAll(() => useTable('en', {}));
 const ISO = /[\u2066-\u2069]/;
 
 it('values filled into Arabic text keep their direction marks on screen only, not in data made from it', async () => {
-  useTable('ar', ar as Record<string, string>);
+  useTable('ar', ar as unknown as Parameters<typeof useTable>[1]);
   const shown = t('{name} (changed in this window)', { name: 'Budget 2026' });
   expect(shown).toMatch(ISO);
   expect(plain(shown)).not.toMatch(ISO);
