@@ -6,11 +6,7 @@ import { saveShortcut } from './save-keys';
 import { openFiles, switchDoc, closeDoc, saveActive, restoreRecovered, discardRecovered, dropCopies } from './actions';
 import { mountHome, unmountHome, updateHome } from '../workspaces/home';
 import { mountToolbox, updateToolbox } from '../workspaces/toolbox';
-import { mountSettings } from '../workspaces/settings';
 import { mountPlaceholder } from '../workspaces/placeholder';
-import { mountEdit, unmountEdit } from '../workspaces/edit';
-import { mountInspect } from '../workspaces/inspect';
-import { mountDraw, unmountDraw } from '../workspaces/draw';
 import { drawings } from '../draw/store';
 import { runSearch, stepHit, followFile } from '../search/search';
 import { mountStart } from './start';
@@ -35,6 +31,33 @@ const suggestions = () => Promise.all([import('../onboard/suggest'), import('../
 
 let mounted: Workspace | null = null;
 let homeMounted = false;
+
+/* Edit, Draw, Inspect and Settings (with Present, the AI settings and the PDF detective under them: about 600 KB of
+ * source) are not read at startup, so the start screen shows sooner. They load in the background once the window is
+ * up, and are then mounted at once as before; one opened before that waits for its code, as Research does. */
+const SCREENS = {
+  edit: () => import('../workspaces/edit'),
+  draw: () => import('../workspaces/draw'),
+  inspect: () => import('../workspaces/inspect'),
+  settings: () => import('../workspaces/settings'),
+};
+type Screens = { [K in keyof typeof SCREENS]?: Awaited<ReturnType<(typeof SCREENS)[K]>> };
+const screens: Screens = {};
+function loadScreen<K extends keyof typeof SCREENS>(k: K): Promise<NonNullable<Screens[K]>> {
+  return SCREENS[k]().then(m => (screens[k] = m as Screens[K], m as NonNullable<Screens[K]>));
+}
+/** Mounts a screen now when its code is here, otherwise as soon as it is (unless the screen was left meanwhile). */
+function mountScreen<K extends keyof typeof SCREENS>(k: K, el: HTMLElement, mount: (m: NonNullable<Screens[K]>) => void) {
+  const m = screens[k];
+  if (m) mount(m as NonNullable<Screens[K]>);
+  else void loadScreen(k).then(x => { if (el.isConnected && mounted === k) mount(x); });
+}
+/** Loads the four screens in a quiet moment after startup. */
+function preloadScreens() {
+  const go = () => { for (const k of Object.keys(SCREENS) as (keyof typeof SCREENS)[]) if (!screens[k]) void loadScreen(k).catch(() => {}); };
+  if ('requestIdleCallback' in window) (window as unknown as { requestIdleCallback(f: () => void, o: object): void }).requestIdleCallback(go, { timeout: 2000 });
+  else setTimeout(go, 300);
+}
 
 // ---------------------------------------------------------------- view selection (ui/views.ts)
 function viewChip(app: HTMLElement) {
@@ -367,6 +390,7 @@ export function mountShell(app: HTMLElement) {
     }
   });
   refresh('chrome', 'workspace', 'status');
+  preloadScreens();
   syncDayNight(app);
   document.addEventListener('pdfbrick-project', () => void syncProject(app));
   // A new language (the menu at the top, or Settings ▸ Language): the shell's fixed words are set again in place (open files, the Terminal and the search box
@@ -573,8 +597,8 @@ function mountWorkspace(app: HTMLElement) {
    *  has its page, so the document never flashes blank */
   if (mounted === 'edit' && state.workspace === 'edit' && old.isConnected && old.querySelector('.editpage')) keepOver(old, el);
   else old.replaceWith(el);
-  if (mounted === 'draw') unmountDraw();
-  if (mounted === 'edit') unmountEdit();
+  if (mounted === 'draw') screens.draw?.unmountDraw();
+  if (mounted === 'edit') screens.edit?.unmountEdit();
   const startNow = state.workspace === 'home' && (state.atStart || !controller.list().length);
   if (homeMounted && (state.workspace !== 'home' || startNow)) { unmountHome(); homeMounted = false; }
   // leaving Edit or Draw by any way (Settings, a link, a lesson): what was drawn goes into the PDF, as with the tabs
@@ -586,10 +610,10 @@ function mountWorkspace(app: HTMLElement) {
     mountHome(el); homeMounted = true;
     void updateHome(new Set(['doc', 'search']));
   } else if (state.workspace === 'tools') { mountToolbox(el); updateToolbox(); }
-  else if (state.workspace === 'settings') mountSettings(el);
-  else if (state.workspace === 'draw') mountDraw(el);
-  else if (state.workspace === 'edit') mountEdit(el);
-  else if (state.workspace === 'inspect') mountInspect(el);
+  else if (state.workspace === 'settings') mountScreen('settings', el, m => m.mountSettings(el));
+  else if (state.workspace === 'draw') mountScreen('draw', el, m => m.mountDraw(el));
+  else if (state.workspace === 'edit') mountScreen('edit', el, m => m.mountEdit(el));
+  else if (state.workspace === 'inspect') mountScreen('inspect', el, m => m.mountInspect(el));
   else if (state.workspace === 'research') void import('../workspaces/research').then(m => { if (el.isConnected) m.mountResearch(el); });
   else if (state.workspace === 'publish') void import('../workspaces/publish').then(m => { if (el.isConnected) m.mountPublish(el); });
   else if (state.workspace === 'database') void import('../workspaces/database').then(m => { if (el.isConnected) void m.mountDatabase(el); });
