@@ -4385,7 +4385,9 @@
   "{name}: only the first {max} of {total} lines are compared": "{name}：仅比较 {total} 行中的前 {max} 行",
   "{name}: password": "{name}：密码",
   "{name}: reading page {page} of {count}": "{name}：正在读取第 {page} 页，共 {count} 页",
-  "{name}: repaired copy opened as a new tab ({n} pages).": "{name}：修复后的副本已在新标签页中打开（{n} 页）。",
+  "{name}: repaired copy opened as a new tab ({n} page).|{name}: repaired copy opened as a new tab ({n} pages).": {
+    "other": "{name}：修复后的副本已在新标签页中打开（{n} 页）。"
+  },
   "{name}: request waterfall": "{name}：请求瀑布图",
   "{name}: that password did not open the file.": "{name}：该密码无法打开此文件。",
   "{name}: the file is cut short, so part of the model may be missing.": "{name}：文件被截断，因此模型的一部分可能缺失。",

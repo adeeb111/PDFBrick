@@ -4645,7 +4645,11 @@
   "{name}: only the first {max} of {total} lines are compared": "{name}: solo se comparan las primeras {max} de {total} líneas",
   "{name}: password": "{name}: contraseña",
   "{name}: reading page {page} of {count}": "{name}: leyendo la página {page} de {count}",
-  "{name}: repaired copy opened as a new tab ({n} pages).": "{name}: copia reparada abierta en una pestaña nueva ({n} páginas).",
+  "{name}: repaired copy opened as a new tab ({n} page).|{name}: repaired copy opened as a new tab ({n} pages).": {
+    "one": "{name}: copia reparada abierta en una pestaña nueva ({n} página).",
+    "many": "{name}: copia reparada abierta en una pestaña nueva ({n} páginas).",
+    "other": "{name}: copia reparada abierta en una pestaña nueva ({n} páginas)."
+  },
   "{name}: request waterfall": "{name}: cascada de solicitudes",
   "{name}: that password did not open the file.": "{name}: esa contraseña no abrió el archivo.",
   "{name}: the file is cut short, so part of the model may be missing.": "{name}: el archivo está cortado, así que puede faltar parte del modelo.",
