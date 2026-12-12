@@ -414,6 +414,10 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
       }
     }
     drawBoxes(page, boxes);
+    // a font only the removed words were set in still lists their letters: the page lets it go, and the save drops it
+    // when no other page uses it
+    const { dropUnusedFonts } = await import('./redact-text');
+    dropUnusedFonts(doc, page);
   }
   for (const d of removed) wipe(doc, d);
   if (fieldsGone.length) notes.push([t('Form fields under the marks'), t('{n} removed with their answers', { n: fieldsGone.length }), t('Done')]);

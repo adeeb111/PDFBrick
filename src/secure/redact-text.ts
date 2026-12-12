@@ -301,3 +301,66 @@ export function redactPageText(doc: PDFDocument, page: PDFPage, marks: Box[]): {
   for (let k = 0; k < out.length; k++) content[k] = out.charCodeAt(k) & 255;
   return { content, removed };
 }
+
+/** Takes out of page `page`'s fonts those its content no longer chooses (Tf), in its own content or in a reused part
+ *  that uses the page's fonts: a font only the removed words were set in still holds their letters (its glyphs and the
+ *  list naming them), and is then left for the save to drop. The page gets its own copy of its resources first. A page
+ *  that cannot be read whole keeps every font. */
+export function dropUnusedFonts(doc: PDFDocument, page: PDFPage): number {
+  const res = page.node.Resources(), fonts = asDict(doc, res?.get(PDFName.of('Font')));
+  if (!res || !fonts) return 0;
+  /* (a font named from a graphics state, rare, is not followed: every font stays) */
+  const gs = asDict(doc, res.get(PDFName.of('ExtGState')));
+  if (gs?.entries().some(([, v]) => asDict(doc, v)?.has(PDFName.of('Font')))) return 0;
+  const used = new Set<string>();
+  let whole = true;
+  /* a font counts as used where it draws a letter: a font chosen (Tf) whose words all went draws nothing */
+  const read = (src: string, own: PDFDict | undefined, depth: number, chain: unknown[]) => {
+    let last = '', font = '', shown = false;
+    const stack: string[] = [];
+    for (const tk of tokens(src)) {
+      if (tk.t === 'name') { last = tk.v; continue; }
+      if (tk.t === 'str') { if (tk.v.length) shown = true; continue; }
+      if (tk.t !== 'op') continue;
+      const op = tk.v;
+      if (op === 'q') stack.push(font);
+      else if (op === 'Q') font = stack.pop() ?? font;
+      else if (op === 'Tf' && last) font = last;
+      else if ((op === 'Tj' || op === 'TJ' || op === "'" || op === '"') && shown && font) used.add(font);
+      else if (op === 'Do' && last) {
+        const xs = look(doc, asDict(doc, own?.get(PDFName.of('XObject')))?.get(PDFName.of(last)));
+        /* (a part with resources of its own uses its own fonts) */
+        if (xs instanceof PDFStream && xs.dict.get(PDFName.of('Subtype'))?.toString() === '/Form' && !asDict(doc, xs.dict.get(PDFName.of('Resources'))) && !chain.includes(xs)) {
+          const inner = streamBytes(doc, xs);
+          if (!inner || depth > 8) whole = false; else read(new TextDecoder('latin1').decode(inner), own, depth + 1, [...chain, xs]);
+        }
+      }
+      last = ''; shown = false;
+    }
+  };
+  const parts = look(doc, page.node.get(PDFName.of('Contents')));
+  for (const p of parts instanceof PDFArray ? parts.asArray() : parts ? [parts] : []) {
+    const b = streamBytes(doc, p);
+    if (!b) return 0;
+    read(new TextDecoder('latin1').decode(b), res, 0, []);
+  }
+  /* (a comment's or field's look with no resources of its own may use the page's) */
+  const annots = look(doc, page.node.get(PDFName.of('Annots')));
+  if (annots instanceof PDFArray) for (const a of annots.asArray()) {
+    const ap = asDict(doc, asDict(doc, a)?.get(PDFName.of('AP')));
+    for (const [, v] of ap?.entries() ?? []) {
+      const looks = look(doc, v), list = looks instanceof PDFStream ? [looks] : looks instanceof PDFDict ? looks.entries().map(([, x]) => look(doc, x)) : [];
+      for (const s of list) if (s instanceof PDFStream && !asDict(doc, s.dict.get(PDFName.of('Resources')))) { const b = streamBytes(doc, s); if (!b) whole = false; else read(new TextDecoder('latin1').decode(b), res, 0, [s]); }
+    }
+  }
+  if (!whole) return 0;
+  const gone = fonts.keys().filter(k => !used.has(k.asString().slice(1)));
+  if (!gone.length) return 0;
+  /* (a name still chosen with nothing drawn in it points at a plain standard font, which holds no letters of its own,
+     so no reader finds the font missing) */
+  const mine = res.clone(doc.context), own = fonts.clone(doc.context), plain = doc.context.register(doc.context.obj({ Type: 'Font', Subtype: 'Type1', BaseFont: 'Helvetica' }));
+  for (const k of gone) own.set(k, plain);
+  mine.set(PDFName.of('Font'), own);
+  page.node.set(PDFName.of('Resources'), mine);
+  return gone.length;
+}
