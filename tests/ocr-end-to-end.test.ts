@@ -51,4 +51,24 @@ describe('Make searchable (OCR) end to end', () => {
     expect(Math.abs(at('Total').origin.x - 300)).toBeLessThan(6);
     expect(Math.abs(at('due').origin.y - 375)).toBeLessThan(8);
   }, 120_000);
+
+  it('Paper to Data reads a scanned table into rows, its amounts as numbers', async () => {
+    const R = nodeRenderer() as never as { withDoc: Function; pixels: Function };
+    const src = await PDFDocument.create(), f = await src.embedFont(StandardFonts.Helvetica), p = src.addPage([612, 792]);
+    const rows = [['Item', 'Qty', 'Amount'], ['Coffee beans', '2', '24.50'], ['Milk', '1', '3.25'], ['Bread loaf', '3', '12.00'], ['Total', '', '39.75']];
+    rows.forEach((r, ri) => r.forEach((c, ci) => p.drawText(c, { x: [72, 300, 420][ci], y: 700 - ri * 30, size: 16, font: f })));
+    const px = await R.withDoc(await src.save(), (e: never, d: never) => R.pixels(e, d, 0, 2));
+    const scan = await PDFDocument.create(), img = await scan.embedJpg(new Uint8Array(jpeg.encode({ data: px.data, width: px.width, height: px.height }, 90).data));
+    scan.addPage([612, 792]).drawImage(img, { x: 0, y: 0, width: 612, height: 792 });
+    const { recognise } = await import('../src/tools/optimize/ocr');
+    const { readPaper, paperBook } = await import('../src/paper/table');
+    const found = await recognise(R as never, await scan.save(), 'eng', [0], false, undefined, 10);
+    const t = readPaper(found.get(0)!);
+    expect(t.rows.map(r => r.length)).toEqual([3, 3, 3, 3, 3]);
+    expect([t.rows[1], t.rows[3], t.rows[4]]).toEqual([['Coffee beans', '2', '24.50'], ['Bread loaf', '3', '12.00'], ['Total', '', '39.75']]);
+    /* (a figure misread, "3.25" as "3:25", is caught: the items do not add up to the total) */
+    expect(t.rows[2][2] === '3.25' || t.flags.some(f => f.sum)).toBe(true);
+    const book = paperBook([{ page: 0, t }]);
+    expect(book.map(s => s.name)).toContain('Page 1');
+  }, 120_000);
 });
