@@ -86,13 +86,22 @@ export function slidesFrom(given: Part[], name: string, id: () => string, size =
   return out;
 }
 
-/** A handout of a deck: each slide's title as a heading, its words, and its speaker notes. */
+/** A handout of a deck: each slide's title as a heading, its words (text boxes, shapes' words and tables, top to bottom
+ *  as on the slide), and its speaker notes. */
 export function handout(pages: DPage[], name: string, words: { slide: (n: number) => string; notes: string }): string {
   const text = (html: string) => clean(new DOMParser().parseFromString(html, 'text/html').body.textContent ?? '');
+  const lines = (s: string) => s.split(/\r?\n/).filter(l => l.trim()).map(l => `<p>${esc(l)}</p>`).join('');
   const parts = pages.map((p, i) => {
-    const title = p.frames.find(f => /title/i.test(f.ph ?? '')), rest = p.frames.filter(f => f !== title);
+    const title = p.frames.find(f => /title/i.test(f.ph ?? '')), shown = <T extends { hide?: boolean }>(l: T[] | undefined) => (l ?? []).filter(x => !x.hide);
     const head = (title && text(title.html)) || words.slide(i + 1);
-    const body = rest.map(f => new DOMParser().parseFromString(f.html, 'text/html').body.innerHTML).join('') + p.texts.map(x => `<p>${esc(x.text)}</p>`).join('');
+    /* each piece with where its top-left is, so they read in the slide's order (a shape is placed by its centre) */
+    const items: { y: number; x: number; html: string }[] = [
+      ...shown(p.frames).filter(f => f !== title).map(f => ({ y: f.y, x: f.x, html: new DOMParser().parseFromString(f.html, 'text/html').body.innerHTML })),
+      ...shown(p.texts).map(t => ({ y: t.y, x: t.x, html: `<p>${esc(t.text)}</p>` })),
+      ...shown(p.boxes).filter(b => b.text.trim()).map(b => ({ y: b.y - b.h / 2, x: b.x - b.w / 2, html: lines(b.text) })),
+      ...shown(p.tables).filter(t => t.rows.some(r => r.some(c => c.trim()))).map(t => ({ y: t.y, x: t.x, html: `<table>${t.rows.map((r, k) => `<tr>${r.map(c => (t.header && !k ? `<th>${esc(c)}</th>` : `<td>${esc(c)}</td>`)).join('')}</tr>`).join('')}</table>` })),
+    ];
+    const body = items.map((x, k) => ({ ...x, k })).sort((a, b) => a.y - b.y || a.x - b.x || a.k - b.k).map(x => x.html).join('');
     const notes = p.notes.map(n => n.text).filter(Boolean);
     return `<h2>${esc(head)}</h2>${body}${notes.length ? `<p style="color:#5B6270"><b>${esc(words.notes)}</b> ${esc(notes.join(' '))}</p>` : ''}`;
   });

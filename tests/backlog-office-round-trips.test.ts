@@ -145,3 +145,15 @@ describe('H3-8 sparkline group settings', () => {
     expect(got![0].look).toEqual({ attrs: { markers: '1' }, colors: { colorHigh: { rgb: 'FF00FF00' } } });
   });
 });
+
+describe('H3-10 a handout of a deck', () => {
+  it("has the slide's tables and shapes' words, in the slide's order", async () => {
+    const { handout } = await import('../src/office/convert-docs');
+    const { emptyPage } = await import('../src/draw/model');
+    const p = { ...emptyPage(), frames: [{ id: 'a', ph: 'title', x: 40, y: 20, w: 600, h: 60, html: '<p>Results</p>' }, { id: 'b', x: 40, y: 100, w: 600, h: 40, html: '<p>Intro</p>' }],
+      tables: [{ id: 'T', x: 40, y: 300, cols: [100, 100], rows: [['Region', 'Sales'], ['North', '<12>']], header: true }],
+      boxes: [{ id: 'B', text: 'Grow 10%\nNext year', shape: 'ellipse' as const, x: 200, y: 200, w: 120, h: 60 }, { id: 'H', text: 'hidden', shape: 'rect' as const, x: 0, y: 0, w: 10, h: 10, hide: true }] };
+    const h = handout([p], 'Talk', { slide: n => `Slide ${n}`, notes: 'Notes:' });
+    expect(h).toBe('<h1>Talk</h1><h2>Results</h2><p>Intro</p><p>Grow 10%</p><p>Next year</p><table><tr><th>Region</th><th>Sales</th></tr><tr><td>North</td><td>&lt;12&gt;</td></tr></table>');
+  });
+});
