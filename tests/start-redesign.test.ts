@@ -4,12 +4,12 @@ import { describe, it, expect, vi } from 'vitest';
 vi.hoisted(() => { (globalThis as Record<string, unknown>).Worker ??= class { postMessage() {} addEventListener() {} removeEventListener() {} terminate() {} onmessage = null; }; });
 
 describe('start screen tiles', () => {
-  it('Everyday shows seven tiles and More, Notes included; More opens the rest', async () => {
+  it('Everyday shows seven tiles (Open first) and More, Notes included; More opens the rest', async () => {
     const { mountStart } = await import('../src/app/start');
     const el = document.createElement('div'); document.body.append(el);
     mountStart(el);
     const first = [...el.querySelectorAll<HTMLElement>('.strow:not(.strest) [data-tile]')].map(b => b.dataset.tile);
-    expect(first).toEqual(['ask', 'pdf', 'write', 'sheets', 'slides', 'notes', 'draw']);
+    expect(first).toEqual(['pdf', 'ask', 'write', 'sheets', 'slides', 'notes', 'draw']);
     const rest = el.querySelector<HTMLElement>('.strest')!;
     expect(rest.hidden).toBe(true);
     el.querySelector<HTMLElement>('[data-more]')!.click();
