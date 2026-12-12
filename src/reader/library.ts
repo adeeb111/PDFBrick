@@ -2,7 +2,7 @@
 // collections and a small cover. Files stay where they are; the library only remembers them (and, in the desktop
 // app, where they are, so a book opens again with one click).
 import { controller, renderer } from '../app/state';
-import { all, put, change, remove, keysFor, findBook, placeFrom, fitPages, type Book } from './store';
+import { all, put, change, remove, keysFor, findBook, placeFrom, fitPages, mergeKeys, type Book } from './store';
 
 /** `known`: the library had this book before this session, so its saved place (even page 1) is the real one. */
 interface Session { book: Book | null; ready: Promise<Book | null>; timer: number; lastMove: number; known: boolean; /** reading time not saved yet, in ms */ pending: number }
@@ -26,7 +26,7 @@ export function session(docId: string): Promise<Book | null> {
     const now = Date.now();
     s.known = !!b;
     if (!b) b = { fid: keys[0], keys, name: d.name, pages: first.pageCount, page: 0, furthest: 0, opened: now, updated: now, minutes: 0, collections: [] };
-    else b = fitPages({ ...b, keys: [...new Set([...b.keys, ...keys])], name: d.name, opened: now }, first.pageCount);
+    else b = fitPages({ ...b, keys: mergeKeys(b.keys, keys), name: d.name, opened: now }, first.pageCount);
     b.path = pathOf(docId) ?? b.path;
     s.book = b;
     await put('books', b);
