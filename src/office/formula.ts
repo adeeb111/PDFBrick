@@ -246,6 +246,8 @@ const isMonthFirst = () => {
 };
 /** A day number for a date and time, or null when there is no such day. */
 const dayNumber = (y: number, mo: number, da: number, h = 0, mi = 0, se = 0): number | null => {
+  /* (Excel's day 60: 29 February 1900, which the calendar never had) */
+  if (y === 1900 && mo === 2 && da === 29) return 60 + (h * 3600 + mi * 60 + se) / 86400;
   const ms = Date.UTC(y, mo - 1, da, h, mi, se), back = new Date(ms);
   if (y < 1900 || back.getUTCFullYear() !== y || back.getUTCMonth() !== mo - 1 || back.getUTCDate() !== da) return null;
   const n = (ms - Date.UTC(1899, 11, 30)) / 86400000;
@@ -1798,6 +1800,8 @@ const OWN: Record<string, (a: Val[]) => Val> = {
     if (typeof v !== 'string') return ERR.val;
     const d = literal(v);
     if (typeof d === 'number' && typedFmt(v) === 'date') return Math.floor(d);
+    /* a date written as 1901-02-29, a day that is not: not read on into March by the browser (Excel does not) */
+    if (ISO_DATE.test(v.trim())) return ERR.val;
     // other forms (31 January 2024, Jan 31, 2024) are read by the browser, in local time, then made a whole day
     const t = new Date(v);
     return Number.isNaN(t.getTime()) || /^\s*\d+(\.\d+)?\s*$/.test(v) ? ERR.val : Math.floor(excelDate(t));
@@ -1937,9 +1941,19 @@ Object.assign(OWN, {
   DOLLAR: ([v, d]: Val[]) => { const x = num(v), k = d === undefined || d === null ? 2 : num(d); if (x instanceof Err) return x; if (k instanceof Err) return k; const t = `$${fixedText(x, k, true)}`; return roundTo(x, k, 'near') < 0 ? `(${t})` : t; },
   TIME: ([h, m, s]: Val[]) => { const a = num(h), b = num(m), c = num(s); for (const z of [a, b, c]) if (z instanceof Err) return z; const [H, M, S] = [a, b, c].map(z => Math.trunc(z as number)); if (H > 32767 || M > 32767 || S > 32767) return ERR.num; const t = H * 3600 + M * 60 + S; if (t < 0) return ERR.num; return (t % 86400) / 86400; },
   DATE: ([y, m, d]: Val[]) => { const a = num(y), b = num(m), c = num(d); for (const z of [a, b, c]) if (z instanceof Err) return z; let Y = Math.trunc(a as number); if (Y < 0 || Y >= 10000) return ERR.num; if (Y < 1900) Y += 1900; const n = serialOf(Y, Math.trunc(b as number), Math.trunc(c as number)); return n < 0 || n >= 2_958_466 ? ERR.num : n; },
+  /* counted on Excel's own calendar, as DATE is: February 1900 has a 29th (day 60), as in Excel; formula.js went by the
+     real calendar and gave 59 for the end of February 1900 */
+  EDATE: ([v, k]: Val[]) => { const s = serialArg(v), n = num(k); if (s instanceof Err) return s; if (n instanceof Err) return n; if (s < 0) return ERR.num; const [y, m, d] = ymd(s), to = m + Math.trunc(n), r = serialOf(y, to, Math.min(d, serialOf(y, to + 1, 1) - serialOf(y, to, 1))); return r < 0 || r >= 2_958_466 ? ERR.num : r; },
+  EOMONTH: ([v, k]: Val[]) => { const s = serialArg(v), n = num(k); if (s instanceof Err) return s; if (n instanceof Err) return n; if (s < 0) return ERR.num; const [y, m] = ymd(s), r = serialOf(y, m + Math.trunc(n) + 1, 1) - 1; return r < 1 || r >= 2_958_466 ? ERR.num : r; },
   WEEKDAY: ([v, ty]: Val[]) => { const n = serialArg(v); if (n instanceof Err) return n; if (n < 0) return ERR.num; const t = ty === undefined || ty === null ? 1 : num(ty); if (t instanceof Err) return t; const w = dow(n); const start = ({ 1: 0, 2: 1, 3: 1, 11: 1, 12: 2, 13: 3, 14: 4, 15: 5, 16: 6, 17: 0 } as Record<number, number>)[Math.trunc(t)]; if (start === undefined) return ERR.num; const r = ((w - start + 7) % 7); return Math.trunc(t) === 3 ? r : r + 1; },
   WEEKNUM: ([v, ty]: Val[]) => { const n = serialArg(v); if (n instanceof Err) return n; if (n < 0) return ERR.num; const t = ty === undefined || ty === null ? 1 : Math.trunc(num(ty) as number); if (t === 21) return (F as unknown as { ISOWEEKNUM: (x: number) => number }).ISOWEEKNUM(n); const start = ({ 1: 0, 17: 0, 2: 1, 11: 1, 12: 2, 13: 3, 14: 4, 15: 5, 16: 6 } as Record<number, number>)[t]; if (start === undefined) return ERR.num; const [Y] = ymd(n), jan1 = Y === 1900 ? 1 : serialOf(Y, 1, 1), off = (dow(jan1) - start + 7) % 7; return Math.floor((n - jan1 + off) / 7) + 1; },
-  NETWORKDAYS: ([a, b, hol]: Val[]) => { const s = serialArg(a), e = serialArg(b); if (s instanceof Err) return s; if (e instanceof Err) return e; const nd = (F as unknown as { NETWORKDAYS: (...x: unknown[]) => unknown }).NETWORKDAYS; const r = s <= e ? nd(s, e, hol ?? undefined) : nd(e, s, hol ?? undefined); if (typeof r !== 'number') return ERR.val; return s <= e ? r : -r; },
+  /* working days are counted on Excel's day numbers (formula.js went by the real calendar, which has no day 60, so a
+     span across February 1900 came out a day short) */
+  NETWORKDAYS: ([a, b, hol]: Val[]) => netWorkdays(a, b, null, hol),
+  'NETWORKDAYS.INTL': ([a, b, we, hol]: Val[]) => netWorkdays(a, b, we, hol),
+  WORKDAY: ([a, n, hol]: Val[]) => workday(a, n, null, hol),
+  'WORKDAY.INTL': ([a, n, we, hol]: Val[]) => workday(a, n, we, hol),
+  DAYS: ([b, a]: Val[]) => { const e = serialArg(b), s = serialArg(a); if (e instanceof Err) return e; if (s instanceof Err) return s; return e < 0 || s < 0 ? ERR.num : e - s; },
   DATEDIF: ([a, b, u]: Val[]) => {
     const s = serialArg(a), e = serialArg(b); if (s instanceof Err) return s; if (e instanceof Err) return e; if (s > e) return ERR.num;
     const [y1, m1, d1] = ymd(s), [y2, m2, d2] = ymd(e), unit = textArg(u).toUpperCase();
@@ -1982,6 +1996,56 @@ function spread(args: Val[], less: 0 | 1, root: boolean): Val {
 const ALIAS: Record<string, string> = { STDEV: 'STDEV.S', STDEVP: 'STDEV.P', VAR: 'VAR.S', VARP: 'VAR.P', MODE: 'MODE.SNGL', RANK: 'RANK.EQ', PERCENTILE: 'PERCENTILE.INC', QUARTILE: 'QUARTILE.INC', PERCENTRANK: 'PERCENTRANK.INC', 'CEILING.PRECISE': 'ISO.CEILING', 'FORECAST.LINEAR': 'FORECAST', PEARSON: 'CORREL' };
 
 /** Functions whose answer is a date. */
+/** The weekend of WORKDAY.INTL and NETWORKDAYS.INTL, by day of the week (0 Sunday … 6 Saturday): Excel's codes (1 Saturday
+ *  and Sunday … 7 Friday and Saturday, 11 Sunday only … 17 Saturday only) or seven 0s and 1s from Monday. */
+const weekendOf = (we: Val): boolean[] | Err => {
+  const m = new Array<boolean>(7).fill(false);
+  if (we === undefined || we === null) { m[0] = m[6] = true; return m; }
+  if (we instanceof Err) return we;
+  if (typeof we === 'string') {
+    if (!/^[01]{7}$/.test(we) || we === '1111111') return ERR.val;
+    [...we].forEach((c, i) => { m[(i + 1) % 7] = c === '1'; }); return m;
+  }
+  const k = num(we); if (k instanceof Err) return k;
+  const c = Math.trunc(k);
+  if (c >= 1 && c <= 7) { m[(c + 5) % 7] = m[(c + 6) % 7] = true; return m; }
+  if (c >= 11 && c <= 17) { m[c - 11] = true; return m; }
+  return ERR.num;
+};
+/** The holidays given to WORKDAY and NETWORKDAYS, as whole day numbers. */
+const holidaysOf = (hol: Val): Set<number> | Err => {
+  const out = new Set<number>();
+  if (hol === undefined || hol === null) return out;
+  for (const x of asArr(hol).flat()) {
+    if (x === null || x === '') continue;
+    if (x instanceof Err) return x;
+    if (typeof x === 'boolean') return ERR.val;
+    const d = serialArg(x); if (d instanceof Err) return d; if (d < 0) return ERR.num;
+    out.add(d);
+  }
+  return out;
+};
+const netWorkdays = (a: Val, b: Val, we: Val, hol: Val): Val => {
+  const s = serialArg(a), e = serialArg(b); if (s instanceof Err) return s; if (e instanceof Err) return e;
+  if (s < 0 || e < 0) return ERR.num;
+  const off = weekendOf(we); if (off instanceof Err) return off;
+  const hs = holidaysOf(hol); if (hs instanceof Err) return hs;
+  const lo = Math.min(s, e), hi = Math.max(s, e), weeks = Math.floor((hi - lo + 1) / 7);
+  let n = weeks * off.filter(x => !x).length;
+  for (let d = lo + weeks * 7; d <= hi; d++) if (!off[dow(d)]) n++;
+  for (const h of hs) if (h >= lo && h <= hi && !off[dow(h)]) n--;
+  return s <= e ? n : -n;
+};
+const workday = (a: Val, k: Val, we: Val, hol: Val): Val => {
+  const s = serialArg(a), n = num(k); if (s instanceof Err) return s; if (n instanceof Err) return n;
+  if (s < 0) return ERR.num;
+  const off = weekendOf(we); if (off instanceof Err) return off;
+  const hs = holidaysOf(hol); if (hs instanceof Err) return hs;
+  const step = n < 0 ? -1 : 1;
+  let d = s;
+  for (let left = Math.abs(Math.trunc(n)); left > 0;) { d += step; if (d < 0 || d >= 2_958_466) return ERR.num; if (!off[dow(d)] && !hs.has(d)) left--; }
+  return d;
+};
 const DATE_FNS = new Set(['DATE', 'TODAY', 'NOW', 'EDATE', 'EOMONTH', 'DATEVALUE', 'WORKDAY', 'WORKDAY.INTL']);
 
 /** Dates are numbers of days as in Excel: 1 is 1900-01-01. Excel counts a 29 February 1900 that never was (serial 60),
