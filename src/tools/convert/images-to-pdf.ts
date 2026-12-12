@@ -187,7 +187,8 @@ export function addPicturePage(doc: PDFDocument, pic: Picture, dpi: number, pape
   // less than 96 (phone photos often say 72) are taken at 96, so a page is not metres wide
   // (and no side longer than the 200 inches PDF readers accept)
   const pt = Math.min(72 / (dpi >= 96 && dpi <= 2400 ? dpi : 96), (14_400 - 2 * m) / Math.max(pic.w, pic.h));
-  let W = pic.w * pt + 2 * m, H = pic.h * pt + 2 * m;
+  /* (and no side shorter than the 3 pt PDF readers accept: a strip a pixel or two high, a tiny icon) */
+  let W = Math.max(3, pic.w * pt + 2 * m), H = Math.max(3, pic.h * pt + 2 * m);
   if (paper) {
     [W, H] = paper;
     const land = orient === 'landscape' || (orient === 'auto' && pic.w > pic.h);
