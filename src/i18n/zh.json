@@ -8733,5 +8733,6 @@
   },
   "{n} character ({chars}) could not be drawn: no font on this computer has it, so it shows as an empty box.|{n} characters ({chars}) could not be drawn: no font on this computer has them, so they show as empty boxes.": {
     "other": "{n} 个字符（{chars}）无法绘制：这台电脑上没有包含它们的字体，因此显示为空白方框。"
-  }
+  },
+  "The original is tagged for screen readers; the new file is not, as tags cannot follow pages laid out again.": "原文件为屏幕阅读器添加了标记；新文件没有，因为标记无法随重新排版的页面一起保留。"
 }

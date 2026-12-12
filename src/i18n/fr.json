@@ -9887,5 +9887,6 @@
     "one": "{n} caractère ({chars}) n’a pas pu être dessiné : aucune police de cet ordinateur ne le contient, il s’affiche donc comme une case vide.",
     "many": "{n} caractères ({chars}) n’ont pas pu être dessinés : aucune police de cet ordinateur ne les contient, ils s’affichent donc comme des cases vides.",
     "other": "{n} caractères ({chars}) n’ont pas pu être dessinés : aucune police de cet ordinateur ne les contient, ils s’affichent donc comme des cases vides."
-  }
+  },
+  "The original is tagged for screen readers; the new file is not, as tags cannot follow pages laid out again.": "L’original est balisé pour les lecteurs d’écran ; le nouveau fichier ne l’est pas, car les balises ne peuvent pas suivre des pages remises en page."
 }

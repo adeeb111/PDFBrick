@@ -9887,5 +9887,6 @@
     "one": "{n} carácter ({chars}) no se pudo dibujar: ninguna fuente de este equipo lo tiene, así que aparece como un cuadro vacío.",
     "many": "{n} caracteres ({chars}) no se pudieron dibujar: ninguna fuente de este equipo los tiene, así que aparecen como cuadros vacíos.",
     "other": "{n} caracteres ({chars}) no se pudieron dibujar: ninguna fuente de este equipo los tiene, así que aparecen como cuadros vacíos."
-  }
+  },
+  "The original is tagged for screen readers; the new file is not, as tags cannot follow pages laid out again.": "El original está etiquetado para lectores de pantalla; el archivo nuevo no, porque las etiquetas no pueden seguir a páginas maquetadas de nuevo."
 }
