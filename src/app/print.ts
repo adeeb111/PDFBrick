@@ -397,6 +397,8 @@ async function studio(job: Job, start?: Partial<PrintOpts>) {
             held?.doc.close(); held = { key: bkey, doc: holdDoc(bytes) };
           });
         }
+        /* the window was closed while this sheet was drawn: its pictures were already let go, so this one is too */
+        if (!wrap.isConnected) { URL.revokeObjectURL(url); return; }
         urls.set(key, url);
         while (urls.size > 24) { const [k0, u0] = urls.entries().next().value as [string, string]; urls.delete(k0); URL.revokeObjectURL(u0); }
       } catch (e) { if (me === drawn) $('.pcount').textContent = t('The preview could not be drawn: {error}', { error: (e as Error).message }); return; }

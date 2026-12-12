@@ -21,6 +21,7 @@ import { pageLines, lineCopy, knownFamilies, type Line } from '../text/pdf-lines
 import * as I from '../office/slide-items';
 import { phoneTop, wirePhoneTop } from '../ui/phonetop';
 import { rowEnds, ribbonPlain, syncRow } from '../app/onerow';
+import { topLayer } from '../app/layers';
 import { t, tn, currentLang, locale } from '../i18n/i18n';
 
 const PT = 96 / 72;
@@ -2168,6 +2169,8 @@ function replaceAll() {
 }
 
 function onKey(e: KeyboardEvent) {
+  /* a dialog or full-window view over Edit (Sheets, Story, Redact...) keeps its keys */
+  if (topLayer()) return;
   /* Esc lets a picked box go (not while typing in it, nor with a menu open) */
   if (e.key === 'Escape' && state.workspace === 'edit' && (selBox || selMany.size) && !(document.activeElement as HTMLElement | null)?.isContentEditable && !!root?.querySelector('.pop')?.hasAttribute('hidden') && !document.querySelector('.menu, .dialog-wrap')) { selBox = null; selMany.clear(); layer.querySelectorAll('.picked').forEach(b => b.classList.remove('picked')); updateRibbon(); return; }
   if (state.workspace === 'edit' && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'h') {
@@ -2182,10 +2185,20 @@ function onKey(e: KeyboardEvent) {
     change(q => I.moveItems(q, new Set(I.withGroups(q, picked())), dx, dy));
     return;
   }
-  if (state.workspace !== 'edit' || !W.activeFrame()) return;
+  if (state.workspace !== 'edit') return;
   const mod = e.ctrlKey || e.metaKey;
   if (!mod) return;
   const k = e.key.toLowerCase();
+  if (!W.activeFrame()) {
+    // Ctrl+Z / Y outside a text box does what Edit's Undo and Redo buttons do (the boxes' own history), as in Draw; it
+    // once went on to the window's Undo, which stepped the PDF back and left the box change as it was
+    const typing = (e.target as HTMLElement).matches?.('input, textarea, select, [contenteditable="true"]');
+    if (!typing && !e.altKey && (k === 'z' || k === 'y') && controller.list().some(d => d.id === docId())) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      run(k === 'y' || e.shiftKey ? 'redo' : 'undo');
+    }
+    return;
+  }
   const map: Record<string, string> = { l: 'left', e: 'center', r: 'right', j: 'justify', ']': 'grow', '[': 'shrink' };
   let cmd = map[k];
   if (e.shiftKey && (k === '>' || k === '.')) cmd = 'grow';
