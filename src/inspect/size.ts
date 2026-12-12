@@ -121,3 +121,25 @@ export async function sizeOfFile(bytes: Uint8Array): Promise<SizeReport> {
   const shown = pictures.filter(p => !masks.has(p.ref) && seen.has(p.ref) && !freed(p.ref)).sort((a, b) => b.bytes - a.bytes);
   return { locked: doc.isEncrypted, partly, total: bytes.length, parts, pictures: shown, fonts, attachments };
 }
+
+/** Takes every attached file out of a document, as sizeOfFile counts them: the attached-files list, every file
+ *  spec's embedded file (/EF) wherever it is, every file associated with something (/AF) on the catalog, a page, a
+ *  comment, a picture or a structure element, and the paper-clip comments. Deleting /AF from the catalog and the
+ *  pages only left a file associated with a comment, picture or structure element in the saved file, though the
+ *  saving promised counted it. Unused objects are left for collectGarbage. */
+export function dropAttachedFiles(doc: PDFDocument): void {
+  const ctx = doc.context, EF = PDFName.of('EF'), AF = PDFName.of('AF');
+  const names = doc.catalog.lookup(PDFName.of('Names'));
+  if (names instanceof PDFDict) names.delete(PDFName.of('EmbeddedFiles'));
+  for (const p of doc.getPages()) {
+    const list = p.node.Annots();
+    for (let i = (list?.size() ?? 0) - 1; i >= 0; i--) { const a = list!.lookup(i); if (a instanceof PDFDict && String(a.get(PDFName.of('Subtype'))) === '/FileAttachment') list!.remove(i); }
+  }
+  /* (every dictionary, held directly or by reference, a stream's included) */
+  const clean = (o: PDFObject | undefined): void => {
+    const d = o instanceof PDFStream ? o.dict : o instanceof PDFDict ? o : undefined;
+    if (d) { d.delete(AF); d.delete(EF); for (const [, v] of d.entries()) clean(v); }
+    else if (o instanceof PDFArray) for (const v of o.asArray()) clean(v);
+  };
+  for (const [, o] of ctx.enumerateIndirectObjects()) clean(o);
+}
