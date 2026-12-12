@@ -131,6 +131,12 @@ fn sweep(dir: &std::path::Path) {
     }
 }
 
+/// Whether a printer the page names is one of this PC's (Windows' own list), so no other name is ever opened.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn listed(name: &str, names: &[String]) -> bool { !name.is_empty() && names.iter().any(|n| n.eq_ignore_ascii_case(name)) }
+#[cfg_attr(not(windows), allow(dead_code))]
+const NOT_LISTED: &str = "That is not a printer on this PC.";
+
 #[cfg(test)]
 mod tests {
     use super::{copies, duplex_for, job_id, sweep};
@@ -161,6 +167,20 @@ mod tests {
         assert!(dir.join("job-1-2-0.pdf").exists(), "a job that may still be printing stays");
         assert!(dir.join("notes.txt").exists());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn only_this_pcs_printers_are_opened() {
+        /* the page named any printer: "\\server\x" made Windows connect to that computer (and offer it the person's
+           sign-in) from an app whose page has no network at all */
+        let names = vec!["Office Laser".to_string(), r"\\print01\Floor 2".to_string()];
+        assert!(super::listed("office laser", &names) && super::listed(r"\\PRINT01\floor 2", &names));
+        assert!(!super::listed(r"\\elsewhere.example\x", &names) && !super::listed("", &names));
+        #[cfg(windows)]
+        for bad in [r"\\192.0.2.1\nope", r"\\?\C:\Windows\notepad.exe", "No such printer of PDFBrick's"] {
+            assert!(super::win::jobs(bad).err().unwrap_or_default().contains("not a printer on this PC"), "{bad}");
+            assert!(super::win::cancel(bad, 1).err().unwrap_or_default().contains("not a printer on this PC"), "{bad}");
+        }
     }
 
     #[test]
@@ -247,15 +267,23 @@ mod win {
         }).filter(|p| !p.name.is_empty() && p.w > 0 && p.h > 0).collect()
     }
 
-    pub fn printers() -> Result<Vec<Printer>, String> {
+    /// The names of this PC's printers, as Windows lists them (its own and the ones it is connected to).
+    fn names() -> Result<Vec<String>, String> {
         let flags = PRINTER_ENUM_LOCAL | PRINTER_ENUM_CONNECTIONS;
         let (buf, count) = enumerate(|b, need, count| unsafe { EnumPrintersW(flags, PCWSTR::null(), 4, b, need, count) })?;
         let infos = unsafe { std::slice::from_raw_parts(buf.ptr() as *const PRINTER_INFO_4W, count as usize) };
+        Ok(infos.iter().map(|i| unsafe { read(i.pPrinterName) }).filter(|n| !n.is_empty()).collect())
+    }
+    /// A printer the page names, only when it is one of this PC's: any other name ("\\server\x") is never opened, so
+    /// Windows never connects to another computer for it.
+    pub(super) fn check(name: &str) -> Result<(), String> {
+        if super::listed(name, &names()?) { Ok(()) } else { Err(super::NOT_LISTED.into()) }
+    }
+
+    pub fn printers() -> Result<Vec<Printer>, String> {
         let def = default_name();
         let mut out = vec![];
-        for info in infos {
-            let name = unsafe { read(info.pPrinterName) };
-            if name.is_empty() { continue; }
+        for name in names()? {
             let w = wide(&name);
             out.push(Printer {
                 is_default: name == def,
@@ -264,7 +292,7 @@ mod win {
                 collate: cap(&w, DC_COLLATE) == 1,
                 max_copies: cap(&w, DC_COPIES).max(1),
                 papers: papers(&w),
-                jobs: jobs(&name).map(|j| j.len() as u32).unwrap_or(0),
+                jobs: jobs_of(&name).map(|j| j.len() as u32).unwrap_or(0),
                 name,
             });
         }
@@ -290,6 +318,10 @@ mod win {
     }
 
     pub fn jobs(printer: &str) -> Result<Vec<Job>, String> {
+        check(printer)?;
+        jobs_of(printer)
+    }
+    fn jobs_of(printer: &str) -> Result<Vec<Job>, String> {
         let h = open(printer)?;
         let (buf, count) = enumerate(|b, need, count| unsafe { EnumJobsW(h.0, 0, 10_000, 1, b, need, count) })?;
         let me = std::env::var("USERNAME").unwrap_or_default().to_lowercase();
@@ -306,11 +338,12 @@ mod win {
 
     /// Cancels a job. Windows lets anyone cancel their own jobs; others need the printer's manager, and say so.
     pub fn cancel(printer: &str, id: u32) -> Result<(), String> {
+        check(printer)?;
         let h = open(printer)?;
         let ok = unsafe { SetJobW(h.0, id, 0, None, JOB_CONTROL_DELETE) };
         if ok.as_bool() { return Ok(()); }
         // a job that finished (or was cancelled elsewhere) while the list was open is not an error
-        if jobs(printer).map(|l| !l.iter().any(|j| j.id == id)).unwrap_or(false) { return Ok(()); }
+        if jobs_of(printer).map(|l| !l.iter().any(|j| j.id == id)).unwrap_or(false) { return Ok(()); }
         Err("Windows did not let this job be cancelled. It may belong to someone else; the printer's manager can cancel it.".into())
     }
 
@@ -320,8 +353,10 @@ mod win {
         let dir = std::env::temp_dir().join("PDFBrick-print");
         let id = super::job_id(std::process::id());
         let file = dir.join(format!("{id}.pdf"));
-        let to_write = file.clone();
+        let (to_write, printer) = (file.clone(), s.printer.clone());
         crate::files::off_thread(move || {
+            /* (none named: Windows' default printer) */
+            if !printer.is_empty() { check(&printer)?; }
             std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
             super::sweep(&dir);
             std::fs::write(&to_write, &bytes).map_err(|e| e.to_string())
