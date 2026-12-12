@@ -225,6 +225,17 @@ export function fixLinks(src: PDFDocument, out: PDFDocument, from: number[], pag
   });
 }
 
+/** Copies of pages of `doc` put into `doc` itself at `at` (a page or slide duplicated), in order. pdf-lib copies every
+ *  page a link on them points at as a second, unused copy, so their links would open those stray copies: each link
+ *  opens the file's own page again (fixLinks), and the stray copies go. Returns the new pages. */
+export async function duplicatePages(doc: PDFDocument, indexes: number[], at: number): Promise<PDFPage[]> {
+  const copies = await doc.copyPages(doc, indexes), own = doc.getPages().map(p => p.ref);
+  fixLinks(doc, doc, indexes, copies, s => own[s]);
+  copies.forEach((p, k) => doc.insertPage(at + k, p));
+  collectGarbage(doc);
+  return copies;
+}
+
 /** The form fields whose boxes are on the copied pages join the new file's form, with only those boxes. Fields with
  *  the same name as one already in the file get a number after the name, so two forms merged keep their own answers.
  *  `from`: the source page each copied page came from, so the form's calculation order (/CO) can come along. */
