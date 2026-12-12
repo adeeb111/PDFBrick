@@ -68,7 +68,7 @@ export function indexEntries(terms: string[], texts: string[], labels: string[],
   const found: Record<string, string> = {};
   const norm = (s: string) => s.replace(/­|-\s+/g, '').replace(/\s+/g, ' ');
   for (const term of terms) {
-    const re = new RegExp(`(^|[^\\p{L}\\p{N}])${term.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')}(?=$|[^\\p{L}\\p{N}])`, 'iu');
+    const re = new RegExp(`(^|[^\\p{L}\\p{M}\\p{N}])${term.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')}(?=$|[^\\p{L}\\p{M}\\p{N}])`, 'iu');
     const pages: string[] = [];
     texts.forEach((tx, i) => { if (i < stopAt && /^\d+$/.test(labels[i] ?? '') && re.test(norm(tx)) && !pages.includes(labels[i])) pages.push(labels[i]); });
     found[term] = ranges(pages.map(Number));
