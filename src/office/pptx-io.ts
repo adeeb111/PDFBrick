@@ -916,8 +916,10 @@ function txHtml(tb: Element, defaultSize = 18, styles: Element[] = [], linkOf?: 
     // a bullet of its own (►, –, ✓) is kept as that character
     const ch = bullet?.localName === 'buChar' ? bullet.getAttribute('char') ?? '' : '';
     const kind = !bullet || bullet.localName === 'buNone' ? '' : auto ? `ol:${/^alphaL/.test(auto) ? 'lower-alpha' : /^alphaU/.test(auto) ? 'upper-alpha' : /^romanL/.test(auto) ? 'lower-roman' : /^romanU/.test(auto) ? 'upper-roman' : 'decimal'}` : ch && ch !== '•' && !/["\\\u0000]/.test(ch) ? `ul:${ch}` : 'ul';
-    const style = `margin:0;line-height:${+(1.1 * lineK).toFixed(2)};font-size:${size}px;${algn === 'ctr' ? 'text-align:center;' : algn === 'r' ? 'text-align:right;' : ''}${!kind && marL > 0 ? `margin-left:${+marL.toFixed(1)}px;` : ''}`;
-    items.push({ kind, lvl, html: kind ? `<li style="${style}">${inner || '<br>'}` : `<p style="${style}">${inner || '<br>'}</p>` });
+    const style = `margin:0;line-height:${+(1.1 * lineK).toFixed(2)};font-size:${size}px;${algn === 'ctr' ? 'text-align:center;' : algn === 'r' ? 'text-align:right;' : algn === 'just' || algn === 'dist' ? 'text-align:justify;' : ''}${!kind && marL > 0 ? `margin-left:${+marL.toFixed(1)}px;` : ''}`;
+    /* a right-to-left paragraph (Arabic, Hebrew) stays one, so it is written back with rtl="1" */
+    const dir = /^(1|true)$/.test(pick(e => e.getAttribute('rtl')) ?? '') ? ' dir="rtl"' : '';
+    items.push({ kind, lvl, html: kind ? `<li${dir} style="${style}">${inner || '<br>'}` : `<p${dir} style="${style}">${inner || '<br>'}</p>` });
   }
   // consecutive items of one kind make one list; a deeper level (lvl) is a list inside the item above it
   let html = '';

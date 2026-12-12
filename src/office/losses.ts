@@ -43,6 +43,8 @@ export function officeLosses(name: string, bytes: Uint8Array): string[] {
     // hidden text is not shown (as in Word), so a copy saved here does not have it
     if (inside(TEXTS, /<w:vanish\s*\/>|<w:vanish\s+w:val="(1|true|on)"/)) out.push(t('hidden text'));
     // tracked changes PDFBrick does not show: they are not in a copy saved here (inserted and deleted words are)
+    /* the words under a phonetic guide (furigana, pinyin) are kept, the guide itself is not */
+    if (inside(TEXTS, /<w:ruby\b/)) out.push(t('phonetic guides'));
     if (inside(TEXTS, /<w:(rPrChange|pPrChange|sectPrChange|tblPrChange|trPrChange|tcPrChange|numberingChange)\b/)) out.push(t('tracked formatting changes'));
     if (inside(TEXTS, /<w:trPr\b[^>]*>(?:(?!<\/w:trPr>)[\s\S])*<w:(ins|del)\b|<w:(cellIns|cellDel|cellMerge)\b|<w:pPr\b[^>]*>(?:(?!<\/w:pPr>)[\s\S])*<w:rPr\b[^>]*>(?:(?!<\/w:rPr>)[\s\S])*<w:(ins|del)\b/)) out.push(t('tracked table rows and paragraph breaks'));
     if (inside(/^word\/(footnotes|endnotes)\.xml$/, /<w:commentRangeStart\b|<w:commentReference\b/)) out.push(t('the places of comments on footnotes'));
