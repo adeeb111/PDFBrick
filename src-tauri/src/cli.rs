@@ -255,6 +255,8 @@ pub fn parse(args: &[String]) -> Parsed {
             // a Windows device name (CON.pdf, nul.pdf) is not a file: what is written to it is lost
             if let Some(n) = out.as_deref().filter(|o| !is_dir_like(o)).and_then(|o| o.file_name()) {
                 if crate::files::device_name(&n.to_string_lossy()) { return Parsed::Usage(format!("{} is a Windows device name, not a file: give -o another name", n.to_string_lossy()), 2); }
+                /* "a.pdf:x" is a hidden second content of a.pdf on Windows: nothing lists it, and it changes a file that is there */
+                if cfg!(windows) && n.to_string_lossy().contains(':') { return Parsed::Usage(format!("{}: a file name on Windows has no colon; give -o another name", n.to_string_lossy()), 2); }
             }
             Parsed::Run(Job { mode: if check { "check" } else if help { "help" } else { "run" }, tool, flags, inputs, withs, out, new_only, timeout })
         }
@@ -506,7 +508,9 @@ fn put_new<R>(p: &Path, bytes: &[u8], place: impl FnOnce(&Path) -> Result<R, Str
     let stem = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
     // at most 40 characters of the name, so a name near the 255-character limit still has room for the ending
     let short: String = stem.chars().take(40).collect();
-    let temp = dir.join(format!(".{short}.pdfbrick-{}.part", std::process::id()));
+    // the process and a count: two writes at once in this run (a watched folder's results) never share one
+    static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let temp = dir.join(format!(".{short}.pdfbrick-{}-{}.part", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
     let new_temp = || std::fs::OpenOptions::new().write(true).create_new(true).open(&temp);
     // the temporary name holds this run's process number, so one that is there was left by an earlier run that was
     // stopped (a crash, the time limit) and happened to have the same number: it is removed, not a reason to fail
@@ -630,6 +634,21 @@ mod tests {
     }
 
     #[test]
+    fn an_out_file_is_never_a_hidden_stream_of_another_file() {
+        /* "C:\Out\a.pdf:x" is a second, hidden content of a.pdf on Windows: nothing lists it, and writing it changes a
+           file that is there (pdfbrick mcp hands an AI app's output on as -o, with no folder limit by default) */
+        let dir = std::env::temp_dir().join(format!("pdfbrick-cli-ads-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let a = dir.join("a.pdf");
+        std::fs::write(&a, b"%PDF-1.4").unwrap();
+        let sa = a.to_string_lossy().to_string();
+        for o in [format!("{sa}:hidden.pdf"), format!("{sa}::$DATA"), dir.join("x:y.pdf").to_string_lossy().to_string()] {
+            assert_eq!(matches!(parse(&args(&["pdfbrick", "run", "grayscale", &sa, "-o", &o])), Parsed::Usage(_, 2)), cfg!(windows), "{o}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn flags_inputs_and_out() {
         let dir = std::env::temp_dir().join("pdfbrick-cli-test");
         std::fs::create_dir_all(&dir).unwrap();
@@ -699,6 +718,37 @@ mod writing {
     use super::*;
 
     #[test]
+    fn writes_at_once_whose_names_start_the_same_keep_their_own_bytes() {
+        /* the temporary file was named from the first 40 letters of the name and the process alone, so two writes at once
+           (a watched folder's results, a terminal mount) of "<long name> part 1.pdf" and "… part 2.pdf" shared it: the
+           second removed the first's and the first then gave the second's bytes its own name */
+        let dir = std::env::temp_dir().join(format!("pdfbrick-cli-race-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir); std::fs::create_dir_all(&dir).unwrap();
+        let long = "Quarterly report for the board of directors 2026";
+        let go = std::sync::Arc::new(std::sync::Barrier::new(6));
+        let handles: Vec<_> = (0..6u8).map(|i| {
+            let (dir, go) = (dir.clone(), go.clone());
+            std::thread::spawn(move || {
+                let mut out = vec![];
+                for round in 0..6u8 {
+                    let bytes = vec![i * 16 + round; 3 << 20];
+                    go.wait();
+                    out.push((write_new(&dir.join(format!("{long} part {i}.pdf")), &bytes), bytes));
+                }
+                out
+            })
+        }).collect();
+        for h in handles {
+            for (got, bytes) in h.join().unwrap() {
+                let at = got.expect("each write is written");
+                assert!(std::fs::read(&at).unwrap() == bytes, "{} holds another write's bytes", at.display());
+            }
+        }
+        assert!(std::fs::read_dir(&dir).unwrap().flatten().all(|e| !e.file_name().to_string_lossy().starts_with('.')), "no temporary file is left");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn new_names_never_replace_a_file() {
         let dir = std::env::temp_dir().join(format!("pdfbrick-cli-write-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir); std::fs::create_dir_all(&dir).unwrap();
@@ -724,8 +774,10 @@ mod writing {
         // no temporary file is left behind
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 3);
         // one left by a stopped run with the same process number does not block the name
-        std::fs::write(dir.join(format!(".b.pdfbrick-{}.part", std::process::id())), b"stale").unwrap();
+        let stale = dir.join(format!(".b.pdfbrick-{}-0.part", std::process::id()));
+        std::fs::write(&stale, b"stale").unwrap();
         assert_eq!(write_new(&dir.join("b.pdf"), b"four").unwrap(), dir.join("b.pdf"));
+        let _ = std::fs::remove_file(&stale);
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 4);
         // a name near the 255-character limit: the temporary name must still fit
         let long = dir.join(format!("{}.pdf", "L".repeat(240)));

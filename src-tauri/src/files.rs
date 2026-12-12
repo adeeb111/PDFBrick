@@ -223,8 +223,9 @@ impl Granted {
     fn save(&self) {
         let Some(store) = &self.store else { return };
         let list: Vec<String> = self.list.iter().map(|p| p.to_string_lossy().into_owned()).collect();
+        /* swapped in whole: a crash mid-write never leaves an empty or cut list (which reads as none, a first start) */
         if let Ok(json) = serde_json::to_string(&list) {
-            let _ = std::fs::write(store, json);
+            let _ = write_atomic(store, json.as_bytes());
         }
     }
 }
@@ -341,15 +342,7 @@ fn chosen(app: &tauri::AppHandle, p: &Path) -> bool {
 /// A path made full, with `.` and `..` worked out from its spelling alone (the disk is not asked), in the form
 /// `canonicalize` gives (on Windows with the \\?\ prefix), so it compares with the resolved paths kept in `Granted`.
 fn spelled(p: &Path) -> Option<PathBuf> {
-    use std::path::Component;
-    let mut out = PathBuf::new();
-    for c in std::path::absolute(p).ok()?.components() {
-        match c {
-            Component::ParentDir => { out.pop(); }
-            Component::CurDir => {}
-            other => out.push(other.as_os_str()),
-        }
-    }
+    let mut out = unprefixed(p)?;
     /* the deepest folder that is still there is asked of the disk, so a short name (RUNNER~1), a link or a mapped
        drive in it reads as `canonicalize` gives it; the rest, gone, is kept as spelled */
     let mut base = out.clone();
@@ -362,14 +355,32 @@ fn spelled(p: &Path) -> Option<PathBuf> {
     if let Ok(real) = std::fs::canonicalize(&base) {
         out = rest.into_iter().rev().fold(real, |p, n| p.join(n));
     }
+    Some(prefixed(out))
+}
+/// A path made full, with `.` and `..` worked out from its spelling alone: the disk is not asked at all.
+fn lexical(p: &Path) -> Option<PathBuf> { unprefixed(p).map(prefixed) }
+fn unprefixed(p: &Path) -> Option<PathBuf> {
+    use std::path::Component;
+    let mut out = PathBuf::new();
+    for c in std::path::absolute(p).ok()?.components() {
+        match c {
+            Component::ParentDir => { out.pop(); }
+            Component::CurDir => {}
+            other => out.push(other.as_os_str()),
+        }
+    }
+    Some(out)
+}
+/// On Windows, the \\?\ form `canonicalize` gives.
+fn prefixed(out: PathBuf) -> PathBuf {
     #[cfg(windows)]
     {
         let s = out.to_string_lossy().into_owned();
         if !s.starts_with(r"\\?\") {
-            out = PathBuf::from(match s.strip_prefix(r"\\") { Some(unc) => format!(r"\\?\UNC\{unc}"), None => format!(r"\\?\{s}") });
+            return PathBuf::from(match s.strip_prefix(r"\\") { Some(unc) => format!(r"\\?\UNC\{unc}"), None => format!(r"\\?\{s}") });
         }
     }
-    Some(out)
+    out
 }
 
 /// A path as compared: on Windows the case of its letters does not matter.
@@ -386,8 +397,11 @@ fn loose(p: &Path) -> String {
 pub fn file_key(app: tauri::AppHandle, path: String) -> Option<String> {
     let p = Path::new(&path);
     let real = if chosen(&app, p) { std::fs::canonicalize(p).ok() } else { None };
-    real.or_else(|| spelled(p)).map(|c| c.to_string_lossy().into_owned())
+    real.or_else(|| unchosen_key(p)).map(|c| c.to_string_lossy().into_owned())
 }
+/// The key of a path the page may not read: from its spelling alone. `spelled` asks the disk for the deepest folder
+/// that is there, and the case and long names it gives back would tell the page which folders and files exist.
+fn unchosen_key(p: &Path) -> Option<PathBuf> { lexical(p) }
 
 /// Windows' device names (CON, PRN, AUX, NUL, CONIN$, CONOUT$, CLOCK$, COM0-9, LPT0-9, also with ¹ ² ³): a file by one of these names, with any
 /// ending and in any case ("nul.pdf", "Com1.tar.gz", "AUX .pdf"), is not a file but the device, so what is written to
@@ -664,6 +678,49 @@ mod tests {
         assert!(!g.had(&dir.join("never.pdf")));
         // the spelled-out form is the resolved one for a file that is there
         assert_eq!(loose(&spelled(&dir).unwrap()), loose(&std::fs::canonicalize(&dir).unwrap()));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_list_of_chosen_files_is_written_whole_or_not_at_all() {
+        /* it was written in place: a crash or power cut mid-write left it empty or cut, which reads as no list at all,
+           so every file chosen before was refused ("PDFBrick opens only files you choose") and the next start was taken
+           for a first one (import_recent open again). The other lists (watched, search, site folders) are swapped in */
+        let dir = std::env::temp_dir().join(format!("pdfbrick-grant-whole-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let a = dir.join("a.pdf");
+        std::fs::write(&a, b"x").unwrap();
+        let store = dir.join("granted-files.json");
+        let mut g = Granted::load(Some(store.clone()));
+        g.add([a.clone()]);
+        assert!(Granted::load(Some(store.clone())).has(&a));
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2, "no temporary file is left beside it");
+        let src = include_str!("files.rs");
+        let save = &src[src.find(concat!("fn save(&self)", " {")).unwrap()..];
+        let save = &save[..save.find("let Some(store)").map(|i| i + 500).unwrap_or(save.len()).min(save.len())];
+        assert!(save.contains("write_atomic(") && !save.contains(concat!("std::fs::", "write(")), "{save}");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_key_of_a_path_not_chosen_does_not_tell_what_is_on_the_disk() {
+        /* file_key gave a path the page may not read in the case (and long names) the disk has for its deepest folder
+           that is there: "C:\USERS\X\SECRET\A.PDF" came back as "...\Users\x\Secret\A.PDF" when that folder was there,
+           so a script could find out which folders and files are on the PC */
+        let dir = std::env::temp_dir().join(format!("pdfbrick-key-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("secret")).unwrap();
+        std::fs::write(dir.join("secret").join("a.pdf"), b"x").unwrap();
+        let dir = std::fs::canonicalize(&dir).unwrap();
+        let there = dir.join("SECRET").join("A.PDF");
+        let folder = dir.join("SECRET").join("B.PDF");
+        let gone = dir.join("NOTHERE").join("A.PDF");
+        let plain = |p: &Path| unchosen_key(p).unwrap().to_string_lossy().into_owned();
+        for p in [&there, &folder, &gone] {
+            assert_eq!(plain(p), p.to_string_lossy(), "spelled as given, whatever is on the disk: {p:?}");
+        }
+        assert_eq!(plain(&dir.join("SECRET").join("..").join("SECRET").join("A.PDF")), there.to_string_lossy());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
