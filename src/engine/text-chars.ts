@@ -71,6 +71,18 @@ export async function runsFrom(read: NonNullable<PageChars>, fonts: FontRef[], k
   return Object.assign(runs, { rules: pc.rules ?? [], turn: rot ? { rot, w: rot % 2 ? pc.h : pc.w, h: rot % 2 ? pc.w : pc.h } : undefined });
 }
 
+/** Whether a turned page's words stand upright only as it is shown (a landscape page made by turning a portrait one,
+ *  its text drawn turned; or an upside-down scan turned the right way up), so that they are read where they show: a
+ *  quarter turn's lines stand on end unturned, a half turn's have their baselines at the top of their boxes. Words
+ *  upright unturned (a page turned in a viewer) are read as they are. */
+export function standsShown(runs: PdfTextRun[] & { turn?: { rot: number } }): boolean {
+  const turn = runs.turn;
+  if (!turn) return false;
+  const long = runs.filter(r => r.text.trim().length >= 3);
+  const wrong = (r: PdfTextRun) => turn.rot === 2 ? ((r as { base?: number }).base ?? Infinity) - r.rect.origin.y < r.rect.size.height / 2 : r.rect.size.height > r.rect.size.width;
+  return long.length > 0 && long.filter(wrong).length * 2 > long.length;
+}
+
 /** A box on a turned page (its top-left space, unturned) where it shows on the page turned. */
 export function shownBox(b: { x: number; y: number; w: number; h: number }, turn: { rot: number; w: number; h: number }) {
   const { w: W, h: H } = turn;

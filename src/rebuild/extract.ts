@@ -3,7 +3,7 @@
 import { PDFDocument, PDFRawStream, PDFName, PDFDict, PDFArray, PDFNumber, PDFString, PDFHexString } from 'pdf-lib';
 import type { Renderer, Engine } from '../engine/pdfium';
 import type { PdfDocumentObject, PdfTextRun } from '@embedpdf/models';
-import { readingOrder, marginWays, charRunsOf, closeChars, isBold, shownBox } from '../engine/text-chars';
+import { readingOrder, marginWays, charRunsOf, closeChars, isBold, shownBox, standsShown } from '../engine/text-chars';
 import { scanPage, stripText } from '../core/content';
 
 /** link: the web or mail address a link on the page over this text goes to */
@@ -421,16 +421,11 @@ export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: 
 
 /** A turned page's runs where they show, when its words stand upright only as it is shown (a landscape page made by
  *  turning a portrait one, its text drawn turned: read unturned, each line stood on end and the lines came in the
- *  wrong order; or upside down, the last line first). The page's upright rules are not its columns' lines there. Words that stand upright unturned (a
- *  page turned in a viewer) are read as they are. */
+ *  wrong order; or upside down, the last line first; text-chars.ts standsShown). The page's upright rules are not its
+ *  columns' lines there. Words that stand upright unturned (a page turned in a viewer) are read as they are. */
 function upright<T extends PdfTextRun[] & { rules?: typeof rules; turn?: { rot: number; w: number; h: number } }>(runs: T): T {
   const turn = runs.turn;
-  if (!turn) return runs;
-  const long = runs.filter(r => r.text.trim().length >= 3);
-  /* (a quarter turn: lines standing on end; a half turn (an upside-down scan turned the right way up): lines whose
-     baseline is at the top of their boxes) */
-  const wrong = (r: PdfTextRun) => turn.rot === 2 ? ((r as { base?: number }).base ?? Infinity) - r.rect.origin.y < r.rect.size.height / 2 : r.rect.size.height > r.rect.size.width;
-  if (!long.length || long.filter(wrong).length * 2 <= long.length) return runs;
+  if (!turn || !standsShown(runs)) return runs;
   return Object.assign(runs.map(r => { const b = shownBox({ x: r.rect.origin.x, y: r.rect.origin.y, w: r.rect.size.width, h: r.rect.size.height }, turn); return { ...r, base: undefined, rect: { origin: { x: b.x, y: b.y }, size: { width: b.w, height: b.h } } }; }), { rules: [] }) as unknown as T;
 }
 
@@ -523,7 +518,7 @@ function uriLinks(pdf: PDFDocument, i: number, turn?: { rot: number; w: number; 
   const out: { x0: number; y0: number; x1: number; y1: number; url: string }[] = [];
   try {
     const page = pdf.getPage(i), cb = page.getCropBox(), mb = page.getMediaBox();
-    const left = Math.max(cb.x, mb.x), bottom = Math.max(cb.y, mb.y), top = Math.min(cb.y + cb.height, mb.y + mb.height);
+    const left = Math.max(cb.x, mb.x), top = Math.min(cb.y + cb.height, mb.y + mb.height);
     const annots = page.node.Annots();
     for (let k = 0; k < (annots?.size() ?? 0); k++) {
       const a = annots!.lookupMaybe(k, PDFDict);
