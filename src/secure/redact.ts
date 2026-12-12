@@ -1,7 +1,7 @@
 // Verified redaction. Marked text is removed from the page content (redact-text.ts, else PDFium), pictures under
 // the marks are blacked out in their pixels, a black box is drawn, and then the result is read
 // back to prove nothing under the marks can still be found or copied.
-import { PDFDocument, PDFName, PDFRawStream, PDFNumber, PDFArray, PDFDict, PDFRef, rgb, type PDFPage, type PDFObject } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFRawStream, PDFNumber, PDFArray, PDFDict, PDFRef, PDFString, PDFHexString, rgb, type PDFPage, type PDFObject } from 'pdf-lib';
 import type { Renderer, Engine } from '../engine/pdfium';
 import type { PdfDocumentObject } from '@embedpdf/models';
 import { scanPage, IN_APPEARANCE } from '../core/content';
@@ -11,7 +11,7 @@ import { dropWidgets } from '../core/form-prune';
 import { decodeWhole } from '../inspect/stream';
 import { vectorUnder } from './redact-vector';
 import { dropOrphans, namedBy, picturesLike } from './redact-orphans';
-import { blankElsewhere, inAttached, leftElsewhere, foundElsewhere, inFileData, skeleton, wholeWord, type Wanted } from './find-elsewhere';
+import { blankElsewhere, inAttached, leftElsewhere, foundElsewhere, inFileData, skeleton, wholeWord, xfaAnswers, type Wanted } from './find-elsewhere';
 import { t, tn } from '../i18n/i18n';
 
 export interface Box { x: number; y: number; w: number; h: number }
@@ -50,7 +50,7 @@ function wipe(doc: PDFDocument, d: PDFDict) {
 }
 
 /** Removes a form field from the form (with its value) and every box of it from every page. Returns its name. */
-function removeField(doc: PDFDocument, widget: PDFDict, gone: Set<PDFDict>): string | null {
+function removeField(doc: PDFDocument, widget: PDFDict, gone: Set<PDFDict>, values: string[]): string | null {
   const ctx = doc.context;
   const field = widget.get(PDFName.of('T')) ? widget : widget.lookup(PDFName.of('Parent'));
   if (!(field instanceof PDFDict)) return null;
@@ -61,6 +61,11 @@ function removeField(doc: PDFDocument, widget: PDFDict, gone: Set<PDFDict>): str
   for (const pg of doc.getPages()) {
     const annots = pg.node.lookup(PDFName.of('Annots'));
     if (annots instanceof PDFArray) for (let k = annots.size() - 1; k >= 0; k--) { const a = annots.lookup(k); if (a instanceof PDFDict && boxes.has(a)) annots.remove(k); }
+  }
+  /* (its answer, and the one it starts with, are looked for in the form's XFA data too) */
+  for (const k of ['V', 'DV']) {
+    const v = field.lookup(PDFName.of(k)), list = v instanceof PDFArray ? v.asArray().map(x => ctx.lookup(x)) : [v];
+    for (const x of list) if (x instanceof PDFString || x instanceof PDFHexString) values.push(x.decodeText());
   }
   field.delete(PDFName.of('V'));
   // out of its parent's list (or the form's); a parent left with no fields goes too, so the form stays readable
@@ -370,7 +375,7 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
   const raster = new Set<number>();
   /* (pages made pictures for a drawing under a mark that could not be taken out) */
   const drawn = new Set<number>();
-  const fieldsGone: string[] = [];
+  const fieldsGone: string[] = [], answers: string[] = [];
   // pages given their own picture list, and the blacked-out copies only they draw (changed in place if marked again)
   const owned = new Set<PDFPage>(), copies = new Set<PDFRef>();
   /* the stored bytes of each picture blacked out (its original may stay listed where the page no longer draws it: under
@@ -392,7 +397,7 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
         const [x1, y1, x2, y2] = rect.asArray().map(n => (n instanceof PDFNumber ? n.asNumber() : 0));
         const shown = mapBox(toShown, { x: Math.min(x1, x2), y: Math.min(y1, y2), w: Math.abs(x2 - x1), h: Math.abs(y2 - y1) });
         if (!boxes.some(b => overlap(b, shown) > 0)) continue;
-        const field = a.get(PDFName.of('Subtype'))?.toString() === '/Widget' ? removeField(doc, a, removed) : null;
+        const field = a.get(PDFName.of('Subtype'))?.toString() === '/Widget' ? removeField(doc, a, removed, answers) : null;
         if (field !== null) fieldsGone.push(field); else { annots.remove(k); gone.add(a); }
       }
       // a removed comment's pop-up and replies go with it: they hold its text, or point back to it and so would keep
@@ -452,7 +457,8 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
   /* (words from under hand marks are matched as whole words only, so "var" does not black out part of "Variance";
      scripts are left alone for them, as a whole word cut out of code breaks it: the check below still names one) */
   const lookedWhole = looked.map(wholeWord);
-  const blanked = (wanted.length ? blankElsewhere(doc, wanted, cleaned) : 0) + (looked.length ? blankElsewhere(doc, lookedWhole, cleaned, { scripts: false }) : 0);
+  const blanked = (wanted.length ? blankElsewhere(doc, wanted, cleaned) : 0) + (looked.length ? blankElsewhere(doc, lookedWhole, cleaned, { scripts: false }) : 0)
+    + (xfaAnswers(doc, answers) ? (cleaned.add(t('form answers')), 1) : 0);
   // page thumbnails are pictures of the pages as they were before this redaction
   for (const p of doc.getPages()) p.node.delete(PDFName.of('Thumb'));
   // PDFBrick's editable drawings keep their words outside the page (and the list of what they drew, which a later save
@@ -517,6 +523,10 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
   if (blanked || left || places.length) {
     if (left || places.length) passed = false;
     checks.push([t('Outside the page text (bookmarks, comments, form fields, properties)'), places.length ? places.join(', ') : cleaned.size ? [...cleaned].join(', ') : tn(blanked, 'The words in {n} place', 'The words in {n} places'), left || places.length ? t('FAILED: the words are still there') : t('Gone: replaced by a black bar')]);
+  }
+  /* the answers of removed fields, in the form's XFA data */
+  if (answers.length && await PDFDocument.load(out, { updateMetadata: false }).then(d => xfaAnswers(d, answers, true) > 0).catch(() => true)) {
+    passed = false; checks.push([t('Outside the page text (bookmarks, comments, form fields, properties)'), t('form answers'), t('FAILED: the words are still there')]);
   }
   /* every stream decoded and the raw bytes: words still shown on a page that was not marked there are said (the
      choice of what to mark is the user's); words found anywhere else are hidden in the file, and fail the check */
