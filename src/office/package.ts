@@ -7,6 +7,7 @@
 import { setSmartWords } from './smartart';
 import { addInto, around, bodyBlocks, blocksOf, childrenOf, floatBack, joinParas, listBack } from './docx-keep';
 import { showIn } from './pptx-timing';
+import { keepOwnShapes, ownLooks } from './pptx-keep';
 import { readSources } from './sources';
 import { strFromU8, strToU8 } from 'fflate';
 import { safeUnzip } from '../formats/zip';
@@ -1582,6 +1583,9 @@ export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slid
       overrides.push([name, 'application/vnd.openxmlformats-officedocument.presentationml.notesSlide+xml']);
     }
   };
+  /* each changed slide of the file as it comes out written again unchanged: its shapes not changed here go back as
+     PowerPoint wrote them (pptx-keep.ts) */
+  const looks = ownLooks(original, [...new Set(plan.filter(p => !p.keep && p.from).map(p => p.from!))]);
   plan.forEach((pl, i) => {
     if (pl.keep) {
       /* the slide stays as it is; only its notes may have changed (they are a part of their own) */
@@ -1592,8 +1596,8 @@ export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slid
       const show = pages[i]?.show; if (show?.builds || show?.transition || show?.secs) { const was = txt(O, pl.orig!), now = showIn(was, txt(F, fPart), show).xml; if (now !== was) set(out, pl.part, now); }
       order.push(origSlides.get(pl.orig!)!.xml); return;
     }
-    const fPart = `ppt/slides/slide${i + 1}.xml`, fx = txt(F, fPart), fRels = rels(txt(F, relsOf(fPart)));
-    const base = pl.from ? txt(O, pl.from) : '';
+    const fPart = `ppt/slides/slide${i + 1}.xml`, fRels = rels(txt(F, relsOf(fPart)));
+    const base = pl.from ? txt(O, pl.from) : '', fx = base ? keepOwnShapes(base, txt(F, fPart), looks.get(pl.from!)) : txt(F, fPart);
     const copy = !pl.orig && !!pl.from;
     let oRels = pl.from ? rels(txt(O, relsOf(pl.from))) : [];
     /* parts copied for this slide, by the relationship that names each */
