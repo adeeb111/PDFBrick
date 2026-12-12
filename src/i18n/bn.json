@@ -9359,5 +9359,8 @@
   "Some content uses drawing commands PDF does not define, which PDF/A does not allow.": "কিছু কনটেন্ট এমন আঁকার কমান্ড ব্যবহার করে যা PDF সংজ্ঞায়িত করে না, যা PDF/A অনুমোদন করে না।",
   "Transparency in the file is blended in CMYK, but the copy has only an sRGB colour profile.": "ফাইলের স্বচ্ছতা CMYK-তে মেশানো হয়, কিন্তু কপিতে শুধু একটি sRGB রঙের প্রোফাইল আছে।",
   "Reload PDFBrick? Unsaved changes may be lost: {names}": "PDFBrick আবার লোড করবেন? সংরক্ষণ না করা পরিবর্তন হারিয়ে যেতে পারে: {names}",
-  "Reload": "আবার লোড করুন"
+  "Reload": "আবার লোড করুন",
+  "PDFBrick on this PC": "এই পিসিতে PDFBrick",
+  "Ask notes": "Ask-এর নোট",
+  "NOT CLEARED: the words may still be found there": "মোছা যায়নি: শব্দগুলো এখনও সেখানে পাওয়া যেতে পারে"
 }

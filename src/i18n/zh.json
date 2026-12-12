@@ -8779,5 +8779,8 @@
   "Some content uses drawing commands PDF does not define, which PDF/A does not allow.": "部分内容使用了 PDF 未定义的绘图命令，PDF/A 不允许。",
   "Transparency in the file is blended in CMYK, but the copy has only an sRGB colour profile.": "文件中的透明效果以 CMYK 混合，但副本只有 sRGB 颜色配置文件。",
   "Reload PDFBrick? Unsaved changes may be lost: {names}": "重新加载 PDFBrick？未保存的更改可能会丢失：{names}",
-  "Reload": "重新加载"
+  "Reload": "重新加载",
+  "PDFBrick on this PC": "此电脑上的 PDFBrick",
+  "Ask notes": "Ask 笔记",
+  "NOT CLEARED: the words may still be found there": "未清除：这些词可能仍能在那里找到"
 }

@@ -11679,5 +11679,8 @@
   "Some content uses drawing commands PDF does not define, which PDF/A does not allow.": "بعض المحتوى يستخدم أوامر رسم لا يعرّفها PDF، وهذا لا يسمح به PDF/A.",
   "Transparency in the file is blended in CMYK, but the copy has only an sRGB colour profile.": "الشفافية في الملف تُمزج بنظام CMYK، لكن النسخة لا تحوي إلا ملف ألوان sRGB.",
   "Reload PDFBrick? Unsaved changes may be lost: {names}": "هل تريد إعادة تحميل PDFBrick؟ قد تُفقد تغييرات غير محفوظة: {names}",
-  "Reload": "إعادة تحميل"
+  "Reload": "إعادة تحميل",
+  "PDFBrick on this PC": "PDFBrick على هذا الكمبيوتر",
+  "Ask notes": "ملاحظات Ask",
+  "NOT CLEARED: the words may still be found there": "لم يُمسح: قد تظل الكلمات موجودة هناك"
 }
