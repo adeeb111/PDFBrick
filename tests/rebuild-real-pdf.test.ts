@@ -28,4 +28,18 @@ describe('Rebuild on real PDFs', () => {
     expect(d.pages[0].blocks.map(b => b.kind)).toEqual(['table']);
     expect((d.pages[0].blocks[0] as Table).rows).toEqual(rows);
   });
+
+  it('two columns whose first lines differ by a fraction of a point read as one paragraph each', async () => {
+    const pdf = await PDFDocument.create(), f = await pdf.embedFont(StandardFonts.Helvetica), b = await pdf.embedFont(StandardFonts.HelveticaBold), p = pdf.addPage([612, 792]);
+    p.drawText('A Title Across The Page', { x: 72, y: 720, size: 20, font: b });
+    for (let i = 0; i < 12; i++) {
+      p.drawText(`Left column line ${i} with some running words here`, { x: 72, y: 680 - i * 14, size: 10, font: f });
+      p.drawText(`Right column line ${i} with other words in it`, { x: 320, y: 680 - i * 14 - 0.3, size: 10, font: f });
+    }
+    const md = toMarkdown(await read(await pdf.save())).trim().split('\n\n');
+    expect(md.length).toBe(3);
+    expect(md[0]).toBe('# A Title Across The Page');
+    expect(md[1]).toBe(Array.from({ length: 12 }, (_, i) => `Left column line ${i} with some running words here`).join(' '));
+    expect(md[2]).toBe(Array.from({ length: 12 }, (_, i) => `Right column line ${i} with other words in it`).join(' '));
+  });
 });
