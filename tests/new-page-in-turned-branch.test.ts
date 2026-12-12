@@ -12,6 +12,9 @@ vi.stubGlobal('fetch', async (u: string) => ({
     return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
   },
 }));
+/* the font subsetter's wasm is handed in, as the other font tests do: what address the app would fetch it from depends
+   on where node_modules is (a linked folder outside the project is served under /@fs/) */
+{ const { setSubsetWasm } = await import('../src/text/embed'); const w = readFileSync('node_modules/harfbuzzjs/dist/harfbuzz-subset.wasm'); setSubsetWasm(w.buffer.slice(w.byteOffset, w.byteOffset + w.byteLength) as ArrayBuffer); }
 const { addBlank } = await import('../src/core/pages-more');
 const { addToc } = await import('../src/core/pages-tools');
 const { swapForPicture } = await import('../src/tools/optimize/clean-scans');
