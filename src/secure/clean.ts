@@ -270,6 +270,14 @@ export async function secureClean(bytes: Uint8Array, o: CleanOptions, flattenFor
     // and from every other object: pictures and reused parts carry their own XMP (camera owner, author) and private
     // application data too
     let parts = 0;
+    // (an article thread carries properties of its own, written like the document's: title, author, subject, keywords,
+    // dates; a page, the date it was last changed)
+    const threads = cat.lookup(PDFName.of('Threads'));
+    if (threads instanceof PDFArray) for (let i = 0; i < threads.size(); i++) {
+      const th = threads.lookup(i);
+      if (th instanceof PDFDict && th.get(PDFName.of('I'))) { th.delete(PDFName.of('I')); parts++; }
+    }
+    for (const p of doc.getPages()) p.node.delete(PDFName.of('LastModified'));
     for (const [, obj] of ctx.enumerateIndirectObjects()) {
       const d = obj instanceof PDFDict ? obj : obj instanceof PDFStream ? obj.dict : null;
       if (!d || d === cat) continue;
