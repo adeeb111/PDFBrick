@@ -95,6 +95,39 @@ describe('grep, sed and awk patterns as POSIX writes them', () => {
   });
 });
 
+describe('the shell language', () => {
+  it('"$@" gives each argument as a word of its own', async () => {
+    expect(await out('f() { for a in "$@"; do echo "[$a]"; done; }; f \'a b\' c')).toBe('[a b]\n[c]\n');
+    expect(await out('f() { for a in "$@"; do echo "[$a]"; done; echo n=$#; }; f')).toBe('n=0\n');
+  });
+  it('set -- and shift set the arguments', async () => {
+    expect(await out('set -- a b c; echo $2 $#; shift; echo $1 $#; shift 2; echo $#')).toBe('b 3\nb 2\n0\n');
+    expect(await out("x='a b'; set -- $x; echo $#")).toBe('2\n');
+  });
+  it('local keeps a function\'s variable to itself', async () => {
+    expect(await out('f() { local x=1; echo $x; }; x=2; f; echo $x')).toBe('1\n2\n');
+    expect(await out('f() { local y=1; }; f; echo "[${y-unset}]"')).toBe('[unset]\n');
+  });
+  it('brace expansion: lists, ranges, zeros, steps, letters; quoted braces stay', async () => {
+    expect(await out('echo a{1,2,3}b')).toBe('a1b a2b a3b\n');
+    expect(await out('echo {1..5} {5..1} {01..03} {1..10..3} {a..c}')).toBe('1 2 3 4 5 5 4 3 2 1 01 02 03 1 4 7 10 a b c\n');
+    expect(await out('echo {a,b}{1,2}')).toBe('a1 a2 b1 b2\n');
+    expect(await out('for i in {1..3}; do echo $i; done')).toBe('1\n2\n3\n');
+    expect(await out("echo '{a,b}' \"{1..3}\" {} {x} x\\{a,b\\}")).toBe('{a,b} {1..3} {} {x} x{a,b}\n');
+    expect(await out('x=5; echo ${x}{a,b}')).toBe('5a 5b\n');
+  });
+  it('(( )) and for (( )) work out sums; ( ( ) ) is still a subshell', async () => {
+    expect(await out('x=3; ((x+=4)); echo $x')).toBe('7\n');
+    expect(await out('(( 2 > 1 )) && echo yes; (( 0 )) || echo no')).toBe('yes\nno\n');
+    expect(await out('for ((i=0; i<3; i++)); do echo $i; done')).toBe('0\n1\n2\n');
+    expect(await out('for ((i=0; i<9; i++)); do [ $i = 2 ] && break; echo $i; done')).toBe('0\n1\n');
+    expect(await out('( (echo inner) ); ((echo a); echo b)')).toBe('inner\na\nb\n');
+  });
+  it("$'…' reads its backslash escapes", async () => {
+    expect(await out("echo $'e\\tf' $'a\\x41'")).toBe('e\tf aA\n');
+  });
+});
+
 describe('awk functions', () => {
   it('fill an array passed in as a variable never set, and leave a plain variable plain', async () => {
     expect(await out(`awk 'function f(arr) { arr["k"] = 1 } BEGIN { f(z); print z["k"] }'`)).toBe('1\n');

@@ -111,6 +111,8 @@ builtin('return', 'return [n]', 'Leaves a function.', (a, _io, sh) => { throw ne
 builtin('break', 'break [n]', 'Leaves a loop.', a => { throw new Flow('break', Number(a[0] ?? 1)); });
 builtin('continue', 'continue [n]', 'Goes on to the loop\'s next turn.', a => { throw new Flow('continue', Number(a[0] ?? 1)); });
 const setVars = (exp: boolean) => async (a: string[], io: Io, sh: Shell) => {
+  // set -- a b c: the arguments ($1 $2 … $# "$@") are these words, as in sh (set -- alone clears them)
+  if (!exp && a[0] === '--') { sh.args = a.slice(1); return 0; }
   // bare export (and export -p) lists only what is exported; bare set lists every variable
   if (exp && a.every(x => x === '-p')) { io.out([...sh.vars].filter(([k]) => sh.exported.has(k)).sort().map(([k, v]) => `export ${k}=${quote(v)}`).join('\n') + '\n'); return 0; }
   if (!a.length) { io.out([...sh.vars].sort().map(([k, v]) => `${k}=${quote(v)}`).join('\n') + '\n'); return 0; }
@@ -119,6 +121,22 @@ const setVars = (exp: boolean) => async (a: string[], io: Io, sh: Shell) => {
 };
 builtin('export', 'export NAME=value', 'Sets a variable and passes it on; with nothing, lists what is passed on.', setVars(true));
 builtin('set', 'set NAME=value', 'Sets a variable; with nothing, lists them all.', setVars(false));
+builtin(['local', 'declare', 'typeset'], 'local NAME[=value]', 'In a function: a variable of its own, given back as it was when the function ends.', (a, io, sh) => {
+  const scope = sh.locals[sh.locals.length - 1];
+  for (const x of a) {
+    if (x.startsWith('-')) continue;
+    const m = /^([A-Za-z_]\w*)(=(.*))?$/s.exec(x); if (!m) { io.err(`${x}: not a name\n`); return 1; }
+    if (scope && !scope.has(m[1])) scope.set(m[1], sh.vars.get(m[1]));
+    sh.vars.set(m[1], m[2] ? m[3] : scope ? '' : sh.vars.get(m[1]) ?? '');
+  }
+  return 0;
+});
+builtin('shift', 'shift [n]', 'Drops the first argument ($1), or the first n: $2 becomes $1.', (a, _io, sh) => {
+  const n = a[0] === undefined ? 1 : whole(a[0], 'n');
+  // more than there are: nothing is dropped, and it fails (as sh's shift)
+  if (n < 0 || n > sh.args.length) return 1;
+  sh.args = sh.args.slice(n); return 0;
+});
 builtin('unset', 'unset NAME', 'Forgets a variable or function.', (a, _io, sh) => { for (const x of a.filter(z => !z.startsWith('-'))) { sh.vars.delete(x); sh.funcs.delete(x); } return 0; });
 builtin(['env', 'printenv'], 'env', 'Lists the variables.', (a, io, sh) => { if (a[0]) { const v = sh.vars.get(a[0]); if (v === undefined) return 1; io.out(v + '\n'); return 0; } io.out([...sh.vars].filter(([k]) => sh.exported.has(k)).sort().map(([k, v]) => `${k}=${v}`).join('\n') + '\n'); return 0; });
 builtin('alias', 'alias name=\'command\'', 'Makes a short name for a command.', (a, io, sh) => {

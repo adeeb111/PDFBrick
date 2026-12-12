@@ -45,7 +45,8 @@ class Exit { constructor(public code: number) {} }
 class Flow { constructor(public kind: 'break' | 'continue' | 'return', public n = 1, public code = 0) {} }
 
 // ---------------------------------------------------------------- tokens
-type Tok = { t: 'w'; v: string } | { t: 'op'; v: string };
+/* at: where the token starts in the line, so (( is told from ( ( */
+type Tok = { t: 'w'; v: string; at?: number } | { t: 'op'; v: string; at?: number };
 const OPS = ['&&', '||', ';;', '>>', '2>>', '2>&1', '&>', '2>', '>', '<', '|', ';', '&', '(', ')', '\n'];
 
 /** A file name written for the shell: characters the shell reads specially get a backslash (Tab completion). */
@@ -55,10 +56,11 @@ export const shellUnescape = (word: string) => word.replace(/\\(.)/g, '$1');
 
 export function lex(src: string): Tok[] {
   const out: Tok[] = [];
-  let i = 0, w = '', inWord = false;
-  const push = () => { if (inWord) out.push({ t: 'w', v: w }); w = ''; inWord = false; };
+  let i = 0, w = '', inWord = false, from = 0;
+  const push = () => { if (inWord) out.push({ t: 'w', v: w, at: from }); w = ''; inWord = false; };
   while (i < src.length) {
     const c = src[i];
+    if (!inWord) from = i;
     if (c === '\\' && src[i + 1] === '\n') { i += 2; continue; }
     if (c === "'") { const e = src.indexOf("'", i + 1); if (e < 0) throw new ShError('a quote (\') is not closed'); w += src.slice(i, e + 1); inWord = true; i = e + 1; continue; }
     if (c === '"') { const e = closeDq(src, i); w += src.slice(i, e + 1); inWord = true; i = e + 1; continue; }
@@ -70,7 +72,7 @@ export function lex(src: string): Tok[] {
     if (c === ' ' || c === '\t' || c === '\r') { push(); i++; continue; }
     // 2> and 2>&1 only as their own word
     const op = OPS.find(o => src.startsWith(o, i) && (!/^2/.test(o) || !inWord));
-    if (op) { push(); out.push({ t: 'op', v: op }); i += op.length; continue; }
+    if (op) { push(); out.push({ t: 'op', v: op, at: i }); i += op.length; continue; }
     w += c; inWord = true; i++;
   }
   push();
@@ -126,7 +128,9 @@ type Node =
   | { k: 'case'; word: string; arms: { pats: string[]; body: Node }[]; redirs: Redir[] }
   | { k: 'group'; body: Node; sub: boolean; redirs: Redir[] }
   | { k: 'func'; name: string; body: Node }
-  | { k: 'time'; body: Node; posix: boolean };
+  | { k: 'time'; body: Node; posix: boolean }
+  | { k: 'arith'; expr: string; redirs: Redir[] }
+  | { k: 'cfor'; init: string; cond: string; step: string; body: Node; redirs: Redir[] };
 
 const RESERVED = new Set(['then', 'elif', 'else', 'fi', 'do', 'done', 'esac', '}', 'in']);
 
@@ -175,8 +179,21 @@ export function parse(src: string): Node {
     }
     return r;
   };
+  /* (( … )): the text between, when the two ( are written together; i is left after the )) */
+  const doubleParen = (): string | null => {
+    const a = t[i], b = t[i + 1];
+    if (a?.t !== 'op' || a.v !== '(' || b?.t !== 'op' || b.v !== '(' || a.at === undefined || b.at !== a.at + 1) return null;
+    let depth = 0, k = a.at + 2;
+    for (; k < src.length; k++) { if (src[k] === '(') depth++; else if (src[k] === ')') { if (depth) depth--; else break; } }
+    if (src[k + 1] !== ')') return null;
+    const text = src.slice(a.at + 2, k);
+    while (i < t.length && (t[i].at ?? 0) <= k + 1) i++;
+    return text;
+  };
   const command = (): Node => {
     const w = peek();
+    const ar = doubleParen();
+    if (ar !== null) return { k: 'arith', expr: ar, redirs: redirs() };
     if (w?.t === 'op' && w.v === '(') { i++; const body = list([]); if (!isOp(')')) throw new ShError('a ( is not closed'); i++; return { k: 'group', body, sub: true, redirs: redirs() }; }
     if (w?.t === 'w') {
       if (w.v === '{') { i++; const body = list(['}']); expectW('}'); return { k: 'group', body, sub: false, redirs: redirs() }; }
@@ -191,7 +208,15 @@ export function parse(src: string): Node {
         return { k: 'if', arms, else: els, redirs: redirs() };
       }
       if (w.v === 'for') {
-        i++; const v = t[i++]; if (v?.t !== 'w' || !/^[A-Za-z_]\w*$/.test(v.v)) throw new ShError('for needs a name: for x in a b c; do …; done');
+        i++;
+        // for ((i = 0; i < 3; i++)): three sums, as in bash
+        const c = doubleParen();
+        if (c !== null) {
+          const parts = c.split(';'); if (parts.length !== 3) throw new ShError('for (( )) takes three parts: for ((i = 0; i < 3; i++))');
+          skipNl(); expectW('do'); const body = list(['done']); expectW('done');
+          return { k: 'cfor', init: parts[0], cond: parts[1], step: parts[2], body, redirs: redirs() };
+        }
+        const v = t[i++]; if (v?.t !== 'w' || !/^[A-Za-z_]\w*$/.test(v.v)) throw new ShError('for needs a name: for x in a b c; do …; done');
         let items: string[] | null = null;
         skipNlOnly();
         if (isW('in')) { i++; items = []; /* (a do with a ; or a new line and another do after it is one of the words: for x in do; do …) */
@@ -255,6 +280,8 @@ export class Shell {
   funcs = new Map<string, Node>();
   aliases = new Map<string, string>([['ll', 'ls -l'], ['la', 'ls -a'], ['l', 'ls']]);
   args: string[] = [];
+  /** For each function running, the variables it made local (local x) and what they were before it. */
+  locals: Map<string, string | undefined>[] = [];
   cwd = '/files';
   oldpwd = '/files';
   last = 0;
@@ -368,6 +395,20 @@ export class Shell {
         return 0;
       });
       case 'cmd': return this.simple(n, io);
+      // (( x += 1 )): the sum is worked out; it succeeds when it is not 0
+      case 'arith': return this.withRedirs(n.redirs, io, async () => ((await this.arith(n.expr)) ? 0 : 1));
+      case 'cfor': return this.withRedirs(n.redirs, io, async io2 => {
+        let r = 0;
+        if (n.init.trim()) await this.arith(n.init);
+        for (;;) {
+          this.tick();
+          if (n.cond.trim() && !(await this.arith(n.cond))) break;
+          try { r = await this.exec(n.body, io2); }
+          catch (e) { if (e instanceof Flow && e.kind !== 'return') { if (e.n > 1) { e.n--; throw e; } if (e.kind === 'break') break; } else throw e; }
+          if (n.step.trim()) await this.arith(n.step);
+        }
+        return r;
+      });
       case 'time': { const t0 = performance.now(); try { return await this.exec(n.body, io); } finally { io.err(timeTaken(performance.now() - t0, n.posix)); } }
     }
   }
@@ -426,9 +467,14 @@ export class Shell {
     const fn = this.funcs.get(name);
     if (fn) {
       const saved = this.args; this.args = args;
+      this.locals.push(new Map());
       try { return await this.exec(fn, io); }
       catch (e) { if (e instanceof Flow && e.kind === 'return') return e.code; throw e; }
-      finally { this.args = saved; }
+      finally {
+        this.args = saved;
+        // the function's local variables go back to what they were before it ran
+        for (const [k, v] of this.locals.pop()!) if (v === undefined) this.vars.delete(k); else this.vars.set(k, v);
+      }
     }
     const b = BUILTINS[name];
     if (b) { try { return await b(args, io, this); } catch (e) { if (e instanceof Exit || e instanceof Flow || (e instanceof ShError && /^(\^C|stopped)/.test(e.message))) throw e; io.err(`${name}: ${(e as Error).message}\n`); return 1; } }
@@ -455,7 +501,9 @@ export class Shell {
   /** Words as the command gets them: quotes taken off, $… and $(…) filled in, unquoted results split and globbed. */
   async words(raw: string[], split = true): Promise<string[]> {
     const out: string[] = [];
-    for (const w of raw) {
+    for (const w of split ? raw.flatMap(braces) : raw) {
+      // "$@" is each argument as a word of its own (none when there are none), not all of them joined into one
+      if (split && (w === '"$@"' || w === '"${@}"')) { out.push(...this.args); continue; }
       const parts = await this.expand(w);
       if (!split) { out.push(parts.map(p => p.s).join('')); continue; }
       // split unquoted pieces on whitespace, keep quoted pieces whole
@@ -507,6 +555,8 @@ export class Shell {
       if (c === "'") { flushLit(); const e = w.indexOf("'", i + 1); out.push({ s: w.slice(i + 1, e), q: true, exp: false }); i = e + 1; continue; }
       if (c === '"') { flushLit(); const e = closeDq(w, i); out.push({ s: await this.dq(w.slice(i + 1, e)), q: true, exp: false }); i = e + 1; continue; }
       if (c === '\\') { flushLit(); out.push({ s: w[i + 1] ?? '', q: true, exp: false }); i += 2; continue; }
+      // $'a\tb': quoted, with its backslash escapes read (\n \t \\ \xHH \0NNN)
+      if (c === '$' && w[i + 1] === "'") { flushLit(); const e = w.indexOf("'", i + 2); out.push({ s: cEscapes(w.slice(i + 2, e < 0 ? undefined : e)), q: true, exp: false }); i = e < 0 ? w.length : e + 1; continue; }
       if (c === '$' || c === '`') { const r = await this.dollar(w, i); if (r) { flushLit(); out.push({ s: r.s, q: false, exp: true }); i = r.end; continue; } }
       lit += c; i++;
     }
@@ -671,6 +721,57 @@ export function arith(src: string, get: (n: string) => number, set: (n: string, 
   while (eat(',')) v = expr();
   if (i < t.length) throw new ShError(`"${t[i]}" was not expected`);
   return v;
+}
+
+/** The backslash escapes of $'…', as bash reads them. */
+function cEscapes(s: string): string {
+  const one: Record<string, string> = { n: '\n', t: '\t', r: '\r', a: '\x07', b: '\b', e: '\x1b', f: '\f', v: '\v', '\\': '\\', "'": "'", '"': '"' };
+  return s.replace(/\\(x[0-9a-fA-F]{1,2}|[0-7]{1,3}|.)/g, (m, c: string) => (c[0] === 'x' && c.length > 1 ? String.fromCharCode(parseInt(c.slice(1), 16)) : /^[0-7]+$/.test(c) ? String.fromCharCode(parseInt(c, 8)) : one[c] ?? m));
+}
+
+/** Brace expansion, as bash does it before anything else: a{b,c}d is abd acd, {1..5} is 1 2 3 4 5, {a..e} a to e,
+ *  {01..10} keeps the zeros, {1..10..3} counts by 3; nested and side by side too. A { } in quotes, ${…}, or one
+ *  with neither a comma nor .. ({} {x}) stays as it is. */
+export function braces(w: string): string[] {
+  let q = '';
+  for (let i = 0; i < w.length; i++) {
+    const c = w[i];
+    if (q) { if (c === '\\' && q === '"') i++; else if (c === q) q = ''; continue; }
+    if (c === "'" || c === '"') { q = c; continue; }
+    if (c === '\\') { i++; continue; }
+    if (c !== '{' || w[i - 1] === '$') continue;
+    // the } that closes it, and the commas at its own level
+    let depth = 0, k = i + 1, qq = '';
+    const commas: number[] = [];
+    for (; k < w.length; k++) {
+      const d = w[k];
+      if (qq) { if (d === '\\' && qq === '"') k++; else if (d === qq) qq = ''; continue; }
+      if (d === "'" || d === '"') { qq = d; continue; }
+      if (d === '\\') { k++; continue; }
+      if (d === '{') depth++;
+      else if (d === '}') { if (!depth) break; depth--; }
+      else if (d === ',' && !depth) commas.push(k);
+    }
+    if (k >= w.length) return [w];
+    const pre = w.slice(0, i), inner = w.slice(i + 1, k), post = w.slice(k + 1);
+    let items: string[] | null = null;
+    if (commas.length) { items = []; let from = i + 1; for (const c2 of [...commas, k]) { items.push(w.slice(from, c2)); from = c2 + 1; } }
+    else {
+      const m = /^(-?\d+)\.\.(-?\d+)(?:\.\.(-?\d+))?$/.exec(inner) ?? /^([a-zA-Z])\.\.([a-zA-Z])(?:\.\.(-?\d+))?$/.exec(inner);
+      if (m) {
+        const num = /\d/.test(m[1]), a = num ? Number(m[1]) : m[1].charCodeAt(0), b = num ? Number(m[2]) : m[2].charCodeAt(0);
+        // {01..10}: as wide as the wider end, with zeros in front
+        const step = Math.abs(Number(m[3] ?? 1)) || 1, width = num && (/^-?0\d/.test(m[1]) || /^-?0\d/.test(m[2])) ? Math.max(m[1].length, m[2].length) : 0;
+        if (Math.abs(b - a) / step > 100_000) throw new ShError(`{${inner}}: more than 100,000 words`);
+        items = [];
+        for (let v = a; a <= b ? v <= b : v >= b; v += a <= b ? step : -step) items.push(num ? (width ? `${v < 0 ? '-' : ''}${String(Math.abs(v)).padStart(width - (v < 0 ? 1 : 0), '0')}` : String(v)) : String.fromCharCode(v));
+      }
+    }
+    // not a brace expansion: it stays, and one later in the word may still be
+    if (!items) return braces(w.slice(k + 1)).map(r => w.slice(0, k + 1) + r);
+    return items.flatMap(x => braces(pre + x + post));
+  }
+  return [w];
 }
 
 /** A shell pattern (* ? [abc] [!a-z]) as a regular expression for the whole name. */
