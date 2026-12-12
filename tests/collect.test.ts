@@ -97,3 +97,16 @@ describe('Collect', () => {
     expect(table(['€ 10.00', '€ 20.00'].map((v, i) => harvest(pdf(`n${i}`, [`Total: ${v}`]))), ['total']).every(r => !r.doubts.size)).toBe(true);
   });
 });
+
+describe('Collect: whose dollars', () => {
+  const flags = (vals: string[]) => table(vals.map((v, i) => harvest(pdf(`f${i}`, [`Total: ${v}`]))), ['total']).map(r => r.doubts.get('total')?.currency ?? null);
+  it('US$ and CA$ are two currencies, a bare $ beside USD is not', () => {
+    expect([currencyOf('US$ 100'), currencyOf('CA$100'), currencyOf('C$ 5'), currencyOf('R$ 1.234,56'), currencyOf('$5')]).toEqual(['USD', 'CAD', 'CAD', 'BRL', '$']);
+    /* US$ and CA$ amounts in one column used to read as one currency ("$") and pass unflagged */
+    expect(flags(['US$ 100.00', 'US$ 200.00', 'CA$ 300.00'])).toEqual([null, null, { own: 'CAD', most: 'USD' }]);
+    /* "$100" beside "USD 300" used to be flagged as another currency */
+    expect(flags(['$100.00', '$250.00', 'USD 300.00'])).toEqual([null, null, null]);
+    expect(flags(['$1.00', '$2.00', '$3.00', 'US$ 4.00', 'US$ 5.00', 'CA$ 6.00'])).toEqual([null, null, null, null, null, { own: 'CAD', most: 'USD' }]);
+    expect(flags(['$1.00', '$2.00', '€3.00'])).toEqual([null, null, { own: 'EUR', most: '$' }]);
+  });
+});

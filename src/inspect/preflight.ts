@@ -191,12 +191,41 @@ export async function drawnOf(doc: PDFDocument, pageLimit = Infinity): Promise<D
   };
 
   const pages = doc.getPages();
+  /* (a form field's look without resources of its own uses the form's) */
+  const formRes = dict(dict(doc.catalog.get(PDFName.of('AcroForm')))?.get(PDFName.of('DR')));
   for (let i = 0; i < Math.min(pages.length, pageLimit); i++) {
     const p = pages[i], c = p.node.get(PDFName.of('Contents')), res = dict(p.node.get(PDFName.of('Resources'))) ?? dict(p.node.getInheritableAttribute(PDFName.of('Resources')));
     const parts = c instanceof PDFArray ? c.asArray() : c ? [c] : [];
     let text = '';
     for (const part of parts) { const s = look(part); if (s instanceof PDFRawStream) { try { const d = decodeCapped(s, MOST - text.length); if (d.cut) out.cut = true; text += new TextDecoder('latin1').decode(d.bytes) + '\n'; } catch { out.cut = true; } } }
     walk(tokens(text), res, { m: ID, lw: 1, tr: 0, font: '', fill: 'gray', line: 'gray' }, i + 1, 0);
+    /* what the page's comments and form fields show (their look, printed with the page): its fonts, pictures and
+       colours count as the page's own; one hidden or not printed is not drawn */
+    const an = look(p.node.get(PDFName.of('Annots')));
+    for (const a of an instanceof PDFArray ? an.asArray() : []) {
+      const d = dict(a), ap = dict(d?.get(PDFName.of('AP'))), f = num(d?.get(PDFName.of('F')));
+      if (!d || !ap || f & 2 || f & 32 || d.get(PDFName.of('Subtype'))?.toString() === '/Popup') continue;
+      /* the look shown now: the one stream, or the one the field's state names */
+      let x = look(ap.get(PDFName.of('N')));
+      if (x instanceof PDFDict && !(x instanceof PDFStream)) { const as = d.get(PDFName.of('AS')); x = as instanceof PDFName ? look(x.get(as)) : undefined; }
+      if (!(x instanceof PDFRawStream) || x.contents.length >= MOST) continue;
+      /* (placed as the standard says: its box, through its matrix, fitted to the comment's rectangle) */
+      const arr = (k: string) => { const v = look(x.dict.get(PDFName.of(k))); return v instanceof PDFArray ? v.asArray().map(num) : []; };
+      const fm = arr('Matrix').length === 6 ? arr('Matrix') as M : ID, bb = arr('BBox'), rect = look(d.get(PDFName.of('Rect')));
+      const r = rect instanceof PDFArray ? rect.asArray().map(num) : [];
+      let at: M = fm;
+      if (bb.length === 4 && r.length === 4) {
+        const xs: number[] = [], ys: number[] = [];
+        for (const [px, py] of [[bb[0], bb[1]], [bb[2], bb[1]], [bb[0], bb[3]], [bb[2], bb[3]]]) { xs.push(px * fm[0] + py * fm[2] + fm[4]); ys.push(px * fm[1] + py * fm[3] + fm[5]); }
+        const w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys), rw = Math.abs(r[2] - r[0]), rh = Math.abs(r[3] - r[1]);
+        const sx = w ? rw / w : 1, sy = h ? rh / h : 1;
+        at = mul(fm, [sx, 0, 0, sy, Math.min(r[0], r[2]) - Math.min(...xs) * sx, Math.min(r[1], r[3]) - Math.min(...ys) * sy]);
+      }
+      try {
+        const c = decodeCapped(x, MOST); if (c.cut) out.cut = true;
+        walk(tokens(new TextDecoder('latin1').decode(c.bytes)), dict(x.dict.get(PDFName.of('Resources'))) ?? formRes ?? res, { m: at, lw: 1, tr: 0, font: '', fill: 'gray', line: 'gray' }, i + 1, 1);
+      } catch { out.cut = true; }
+    }
     const grp = dict(p.node.get(PDFName.of('Group'))); if (grp?.get(PDFName.of('S'))?.toString() === '/Transparency') out.transparent.add(i + 1);
   }
   return out;
@@ -270,7 +299,9 @@ export async function preflight(bytes: Uint8Array, profile: Profile): Promise<{ 
     if (noBleed.length) add('bleed', 'info', noBleed.length === n ? [] : noBleed);
     /* sizes: a landscape page of the same paper is the same size; the pages unlike most are named */
     /* (the size a page shows and prints at is its crop box, in its user units) */
-    const size = (i: number) => { const z = pages[i].getCropBox(), u = userUnit(pages[i]); return [Math.round(z.width * u), Math.round(z.height * u)].sort((a, b) => a - b).join('x'); };
+    /* (a damaged page with no readable box has a size of its own, '?', rather than stopping the whole check) */
+    const sizes = pages.map(p => { try { const z = p.getCropBox(), u = userUnit(p); return [Math.round(z.width * u), Math.round(z.height * u)].sort((a, b) => a - b).join('x'); } catch { return '?'; } });
+    const size = (i: number) => sizes[i];
     const count = new Map<string, number>(); pages.forEach((_, i) => count.set(size(i), (count.get(size(i)) ?? 0) + 1));
     if (count.size > 1) { const main = [...count].sort((a, b) => b[1] - a[1])[0][0]; add('sizes', 'warn', pages.map((_, i) => (size(i) === main ? 0 : i + 1)).filter(Boolean), { n: count.size }); }
   }

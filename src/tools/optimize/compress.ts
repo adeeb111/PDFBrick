@@ -23,7 +23,12 @@ export async function compress(bytes: Uint8Array, level: string, onImage?: (n: n
   const ctx = doc.context;
   let images = 0;
   stopIfAborted(signal);
+  /* a picture's soft mask is left as it is: it must stay a grey picture (a JPEG made here is RGB), and it is no
+     picture of its own */
+  const masks = new Set<string>();
+  for (const [, obj] of ctx.enumerateIndirectObjects()) { const m = obj instanceof PDFRawStream ? obj.dict.get(PDFName.of('SMask')) : undefined; if (m instanceof PDFRef) masks.add(m.toString()); }
   for (const [ref, obj] of ctx.enumerateIndirectObjects()) {
+    if (masks.has(ref.toString())) continue;
     /* each picture is awaited, so a change past its time limit stops here, between pictures */
     stopIfAborted(signal);
     if (!(obj instanceof PDFRawStream)) continue;

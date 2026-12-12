@@ -107,7 +107,7 @@ function tableKind(rows: string[][], sheet = false): 'list' | 'pairs' | 'grid' |
 function same(a: string, b: string) {
   const x = readNumber(a), y = readNumber(b);
   /* (100 and 100% are not the same value) */
-  if (x && y) return x.value === y.value && currencyOf(a) === currencyOf(b) && (x.unit === '%') === (y.unit === '%');
+  if (x && y) return x.value === y.value && fits(currencyOf(a), currencyOf(b)) && (x.unit === '%') === (y.unit === '%');
   return a.trim().replace(/\s+/g, ' ').toLowerCase() === b.trim().replace(/\s+/g, ' ').toLowerCase();
 }
 
@@ -117,9 +117,15 @@ const SIGNS: Record<string, string> = { '€': 'EUR', '£': 'GBP', '¥': 'JPY', 
 export function currencyOf(v: string): string | null {
   if (readNumber(v) === null) return null;
   const code = /(?:^|[^A-Z])([A-Z]{3})(?![A-Z])/.exec(v)?.[1]; if (code) return code;
+  /* dollars that say whose: US$, CA$ or C$, A$… */
+  const whose = /(?:^|[^A-Z])([A-Z]{1,2})\$/.exec(v)?.[1]; if (whose && DOLLARS[whose]) return DOLLARS[whose];
   const sign = /\p{Sc}/u.exec(v)?.[0]; if (!sign) return null;
   return SIGNS[sign] ?? sign;
 }
+const DOLLARS: Record<string, string> = { US: 'USD', CA: 'CAD', C: 'CAD', AU: 'AUD', A: 'AUD', NZ: 'NZD', HK: 'HKD', S: 'SGD', SG: 'SGD', MX: 'MXN', R: 'BRL' };
+const DOLLAR_CODES = new Set(['USD', 'CAD', 'AUD', 'NZD', 'HKD', 'SGD', 'MXN', 'BRL']);
+/** Whether two currencies can be the same: a bare "$" fits any dollar (and BRL's R$), whose ever it is. */
+export const fits = (a: string | null, b: string | null) => a === b || (a === '$' && !!b && DOLLAR_CODES.has(b)) || (b === '$' && !!a && DOLLAR_CODES.has(a));
 
 /** Everything a file holds that can go into the table. */
 export function harvest(src: CollectSource): Harvest {
@@ -203,8 +209,14 @@ export function table(all: Harvest[], chosen: string[]): Row[] {
     const cur = out.map(r => { const v = r.values.get(k); return v ? currencyOf(v) : null; });
     const count = new Map<string, number>(); for (const c of cur) if (c) count.set(c, (count.get(c) ?? 0) + 1);
     if (count.size < 2) continue;
-    const most = [...count].sort((a, b) => b[1] - a[1])[0][0];
-    out.forEach((r, i) => { const c = cur[i]; if (c && c !== most) r.doubts.set(k, { ...r.doubts.get(k), currency: { own: c, most } }); });
+    const by = [...count].sort((a, b) => b[1] - a[1]), most = by[0][0];
+    /* (a bare "$" beside US$ or CAD is not another currency; with "$" the most, the dollars that say whose are held to
+       the one most of them name) */
+    const named = by.find(([c]) => c !== '$')?.[0];
+    out.forEach((r, i) => {
+      const c = cur[i], odd = c && (!fits(c, most) || (most === '$' && DOLLAR_CODES.has(c) && named && c !== named));
+      if (c && odd) r.doubts.set(k, { ...r.doubts.get(k), currency: { own: c, most: most === '$' && DOLLAR_CODES.has(c) && named ? named : most } });
+    });
   }
   return out;
 }
