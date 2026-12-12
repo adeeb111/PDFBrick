@@ -20,6 +20,8 @@ export function joinTables(pages: RPage[]): RPage[] {
          headings ("Sales" over "Q1 Q2") that is not written again; a row of figures is data, however alike) */
       const top = first.rows[0]?.join('\t'), k = open.rows.slice(0, 3).findIndex(r => r.join('\t') === top);
       const again = k === 0 || (k > 0 && !first.rows[0].some(c => numberOf(c)));
+      /* (the links in its cells go with them, row by row) */
+      if (open.links || first.links) { const of = (t: Table) => t.links ?? t.rows.map(r => r.map(() => [])); open.links = [...of(open), ...(again ? of(first).slice(1) : of(first))]; }
       open.rows.push(...(again ? first.rows.slice(1) : first.rows)); open.h += first.h;
       blocks.shift();
       if (!blocks.length) { low = reaches(first, p); out.push({ ...p, blocks }); continue; }
@@ -28,7 +30,7 @@ export function joinTables(pages: RPage[]): RPage[] {
     const last = blocks[blocks.length - 1];
     /* a table that went on down this page while other text stands beside it (a page in columns) may go on again */
     if (goneOn && last?.kind !== 'table') { size = p; low = true; out.push({ ...p, blocks }); continue; }
-    open = last?.kind === 'table' ? { ...last, rows: [...last.rows] } : null; size = p; low = last?.kind === 'table' && reaches(last, p);
+    open = last?.kind === 'table' ? { ...last, rows: [...last.rows], ...(last.links ? { links: [...last.links] } : {}) } : null; size = p; low = last?.kind === 'table' && reaches(last, p);
     if (open) blocks[blocks.length - 1] = open;
     out.push({ ...p, blocks });
   }

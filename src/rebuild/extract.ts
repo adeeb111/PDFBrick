@@ -1,15 +1,43 @@
 // Reads a PDF into a simple document model for Rebuild (Word, PowerPoint, Excel): paragraphs
 // with their formatting, tables found from aligned text, and pictures with their positions.
-import { PDFDocument, PDFRawStream, PDFName, PDFDict, PDFArray, PDFNumber, PDFString, PDFHexString } from 'pdf-lib';
+import { PDFDocument, PDFRawStream, PDFName, PDFDict, PDFArray, PDFNumber, PDFString, PDFHexString, PDFRef } from 'pdf-lib';
 import type { Renderer, Engine } from '../engine/pdfium';
 import type { PdfDocumentObject, PdfTextRun } from '@embedpdf/models';
 import { readingOrder, marginWays, charRunsOf, closeChars, isBold, shownBox, standsShown } from '../engine/text-chars';
 import { scanPage, stripText } from '../core/content';
 
-/** link: the web or mail address a link on the page over this text goes to */
+/** link: where a link on the page over this text goes: a web or mail address, or a place in the document itself
+ *  (placeLink: a contents page's entries, "see section 3") */
 export interface Span { text: string; size: number; bold: boolean; italic: boolean; color: string; font: string; link?: string }
 export interface Para { kind: 'para'; rank?: number; x: number; y: number; w: number; h: number; spans: Span[]; size: number; align: 'left' | 'center' | 'right'; heading: number; list: boolean }
-export interface Table { kind: 'table'; rank?: number; x: number; y: number; w: number; h: number; cols: number[]; rows: string[][]; size: number }
+/** A piece of a cell's text under a link: the text as it is in the cell, and where the link goes. */
+export interface CellLink { text: string; link: string }
+/** links: the linked pieces of each cell, row by row as rows (only when some cell has one) */
+export interface Table { kind: 'table'; rank?: number; x: number; y: number; w: number; h: number; cols: number[]; rows: string[][]; size: number; links?: CellLink[][][] }
+
+/** A link to a place in the document: a page (from 0) and, when the link says, how far down it (points from the top
+ *  of the page as it shows). */
+export const placeLink = (page: number, y?: number) => `#p${page}${y !== undefined ? `@${Math.round(y)}` : ''}`;
+/** The page and place a link made by placeLink goes to; undefined for a web or mail link. */
+export function placeOf(link: string | undefined): { page: number; y?: number } | undefined {
+  const m = link ? /^#p(\d+)(?:@(-?\d+))?$/.exec(link) : null;
+  return m ? { page: Number(m[1]), y: m[2] !== undefined ? Number(m[2]) : undefined } : undefined;
+}
+/** A cell's text in pieces, each with the link over it, if any. */
+export function cellPieces(text: string, links: CellLink[] | undefined): { text: string; link?: string }[] {
+  if (!links?.length) return [{ text }];
+  const out: { text: string; link?: string }[] = [];
+  let at = 0;
+  for (const l of links) {
+    const k = l.text ? text.indexOf(l.text, at) : -1;
+    if (k < 0) continue;
+    if (k > at) out.push({ text: text.slice(at, k) });
+    out.push({ text: l.text, link: l.link });
+    at = k + l.text.length;
+  }
+  if (at < text.length) out.push({ text: text.slice(at) });
+  return out;
+}
 export interface Pic { kind: 'pic'; rank?: number; x: number; y: number; w: number; h: number; png?: Uint8Array; jpg?: Uint8Array }
 export type Block = Para | Table | Pic;
 export interface RPage { w: number; h: number; blocks: Block[]; image?: Uint8Array }
@@ -145,7 +173,7 @@ const placed = new WeakMap<PdfTextRun, { gap: number; start: boolean; text: stri
 let rules: { x: number; top: number; bottom: number }[] = [];
 /* the places a table's columns part, found from the space that runs clear down all its rows (a table set tight) */
 let cuts: number[] = [];
-function cells(l: Line): { x: number; x2: number; text: string }[] {
+function cells(l: Line): { x: number; x2: number; text: string; links?: CellLink[] }[] {
   const out: { x: number; x2: number; text: string }[] = [], mid = l.y + l.h / 2;
   /* (a rule drawn between two pieces parts them: a table's column line) */
   const ruled = (a: number, b: number) => rules.some(r => r.x > a - 1 && r.x < b + 1 && r.top <= mid && r.bottom >= mid);
@@ -169,7 +197,20 @@ function cells(l: Line): { x: number; x2: number; text: string }[] {
       return t + (k && !/\s$/.test(t) && !/^\s/.test(s) && !(JOINED.test(t.slice(-1)) && JOINED.test(s.charAt(0))) && gap > p.fontSize * (at?.start ? 0.15 : 0.3) ? ' ' : '') + s;
     }, '');
   }
-  return out.map(c => ({ ...c, text: unsoft(c.text).trim() }));
+  /* (the stretches of a cell's pieces under one link, as the text they make in the cell) */
+  return out.map(c => {
+    const text = unsoft(c.text).trim(), links: (CellLink & { start: number; end: number })[] = [];
+    let at = 0;
+    for (const r of of.get(c)! as LinkedRun[]) {
+      const s = unsoft(placed.get(r)?.text ?? r.text).trim(), k = s ? text.indexOf(s, at) : -1;
+      if (k < 0) continue;
+      const last = links[links.length - 1];
+      if (r.link && last?.link === r.link && last.end === at) { last.text = text.slice(last.start, k + s.length); last.end = k + s.length; }
+      else if (r.link) links.push({ text: s, link: r.link, start: k, end: k + s.length });
+      at = k + s.length;
+    }
+    return { ...c, text, ...(links.length ? { links: links.map(({ text, link }) => ({ text, link })) } : {}) };
+  });
 }
 
 /* the column lines drawn across a line's middle, left to right */
@@ -238,8 +279,12 @@ export function findTables(lines: Line[], pageRules?: typeof rules): { tables: T
         // each cell goes to the column it overlaps most (a right-aligned number sits inside its column, wherever it starts)
         const edge = (q: number) => cols[q + 1] ?? Infinity;
         // a wrapped line's text goes on in its cell of the row above
-        const rows: string[][] = [];
-        for (const l of group) { const r = wraps.has(l) && rows.length ? rows[rows.length - 1] : cols.map(() => ''); for (const c of cells(l)) { let k = 0, best = -Infinity; for (let q = 0; q < cols.length; q++) { const ov = Math.min(c.x2, edge(q) - 1) - Math.max(c.x, cols[q] - 8); if (ov > best) { best = ov; k = q; } } r[k] = r[k] ? `${r[k]} ${c.text}` : c.text; } if (r !== rows[rows.length - 1]) rows.push(r); }
+        const rows: string[][] = [], linked: CellLink[][][] = [];
+        for (const l of group) {
+          const r = wraps.has(l) && rows.length ? rows[rows.length - 1] : cols.map(() => ''), rl = r === rows[rows.length - 1] ? linked[linked.length - 1] : cols.map((): CellLink[] => []);
+          for (const c of cells(l)) { let k = 0, best = -Infinity; for (let q = 0; q < cols.length; q++) { const ov = Math.min(c.x2, edge(q) - 1) - Math.max(c.x, cols[q] - 8); if (ov > best) { best = ov; k = q; } } r[k] = r[k] ? `${r[k]} ${c.text}` : c.text; if (c.links) rl[k].push(...c.links); }
+          if (r !== rows[rows.length - 1]) { rows.push(r); linked.push(rl); }
+        }
         /* (not a table when most of its rows end up with all their text in one cell, or its cells hold sentences:
            lines of running text with gaps, where words were taken out) */
         const filled = rows.flat().filter(Boolean), words = filled.reduce((n, c) => n + c.split(/\s+/).length, 0) / Math.max(1, filled.length);
@@ -256,7 +301,7 @@ export function findTables(lines: Line[], pageRules?: typeof rules): { tables: T
         const own = (r: { top: number; bottom: number }) => r.top >= gt - 40 && r.bottom <= gb + 40;
         const x = Math.min(tx, ...edges.filter(e => e <= tx && e > tx - 60)), x2 = Math.max(tx2, ...outer.filter(r => r.x >= tx2 && (r.x < tx2 + 60 || (own(r) && r.x < tx2 + 400))).map(r => r.x));
         const widths = cols.map((c, k) => (cols[k + 1] ?? x2) - c);
-        tables.push({ kind: 'table', rank: group[0].rank, x, y: group[0].y, w: x2 - x, h: group[group.length - 1].y + group[group.length - 1].h - group[0].y, cols: widths, rows, size: group[0].size });
+        tables.push({ kind: 'table', rank: group[0].rank, x, y: group[0].y, w: x2 - x, h: group[group.length - 1].y + group[group.length - 1].h - group[0].y, cols: widths, rows, size: group[0].size, ...(linked.some(r => r.some(c => c.length)) ? { links: linked } : {}) });
         group.forEach(l => used.add(l));
         cuts = [];
         i = j; continue;
@@ -511,9 +556,47 @@ const keyOf = (b: Uint8Array) => { let k = keys.get(b); if (k === undefined) { k
  *  box round it) and not stored inverted (/Decode), which Word and PowerPoint do not know. */
 export const jpegAsIs = (o: PDFRawStream) => !['SMask', 'Mask', 'Decode'].some(k => o.dict.get(PDFName.of(k)));
 type LinkedRun = PdfTextRun & { link?: string };
-/** The page's web and mail links: where each is (points, from the top left of the shown box: the CropBox within the
- *  MediaBox, as the page's letters are read) and where it goes. On a page whose runs were taken where they show
- *  (turn), the links are turned the same way. */
+/* each document's pages by their references, for the links that go to one of them */
+const pageIndex = new WeakMap<PDFDocument, Map<string, number>>();
+/** A destination's page and place down it (points from the top of the page as it shows; not given on a turned page,
+ *  nor when the destination does not say): an array [page /XYZ left top zoom] (or /FitH top, /FitR ... top), a name
+ *  looked up in the document's destinations, or a dictionary holding one in /D. */
+function destOf(pdf: PDFDocument, d: unknown, depth = 0): { page: number; y?: number } | undefined {
+  const ctx = pdf.context, look = (o: unknown) => (o instanceof PDFRef ? ctx.lookup(o) : o);
+  d = look(d);
+  if (depth > 4 || !d) return undefined;
+  if (d instanceof PDFName || d instanceof PDFString || d instanceof PDFHexString) {
+    const key = d.decodeText();
+    const old = look(pdf.catalog.get(PDFName.of('Dests'))), names = look(pdf.catalog.get(PDFName.of('Names')));
+    const inTree = (n: unknown, level: number): unknown => {
+      n = look(n);
+      if (!(n instanceof PDFDict) || level > 30) return undefined;
+      const list = look(n.get(PDFName.of('Names')));
+      if (list instanceof PDFArray) for (let k = 0; k + 1 < list.size(); k += 2) { const s = look(list.get(k)); if ((s instanceof PDFString || s instanceof PDFHexString) && s.decodeText() === key) return list.get(k + 1); }
+      const kids = look(n.get(PDFName.of('Kids')));
+      if (kids instanceof PDFArray) for (const kid of kids.asArray()) { const v = inTree(kid, level + 1); if (v) return v; }
+      return undefined;
+    };
+    const v = (old instanceof PDFDict ? old.get(PDFName.of(key)) : undefined) ?? (names instanceof PDFDict ? inTree(names.get(PDFName.of('Dests')), 0) : undefined);
+    return destOf(pdf, v, depth + 1);
+  }
+  if (d instanceof PDFDict) return destOf(pdf, d.get(PDFName.of('D')), depth + 1);
+  if (!(d instanceof PDFArray) || d.size() < 2) return undefined;
+  let refs = pageIndex.get(pdf);
+  if (!refs) { refs = new Map(pdf.getPages().map((p, k) => [p.ref.toString(), k])); pageIndex.set(pdf, refs); }
+  const first = d.get(0), page = first instanceof PDFRef ? refs.get(first.toString()) : undefined;
+  if (page === undefined) return undefined;
+  const kind = String(d.get(1)), at = { '/XYZ': 3, '/FitH': 2, '/FitBH': 2, '/FitR': 5 }[kind], top = at !== undefined ? look(d.get(at)) : undefined;
+  const pg = pdf.getPage(page);
+  if (!(top instanceof PDFNumber) || pg.getRotation().angle % 360) return { page };
+  const cb = pg.getCropBox(), mb = pg.getMediaBox();
+  return { page, y: Math.max(0, Math.min(cb.y + cb.height, mb.y + mb.height) - top.asNumber()) };
+}
+
+/** The page's links: where each is (points, from the top left of the shown box: the CropBox within the MediaBox, as
+ *  the page's letters are read) and where it goes: a web or mail address, or a place in the document (placeLink),
+ *  from a GoTo action or the link's own /Dest. On a page whose runs were taken where they show (turn), the links are
+ *  turned the same way. */
 function uriLinks(pdf: PDFDocument, i: number, turn?: { rot: number; w: number; h: number }): { x0: number; y0: number; x1: number; y1: number; url: string }[] {
   const out: { x0: number; y0: number; x1: number; y1: number; url: string }[] = [];
   try {
@@ -524,9 +607,14 @@ function uriLinks(pdf: PDFDocument, i: number, turn?: { rot: number; w: number; 
       const a = annots!.lookupMaybe(k, PDFDict);
       if (!a || a.get(PDFName.of('Subtype'))?.toString() !== '/Link') continue;
       const act = a.lookupMaybe(PDFName.of('A'), PDFDict), uri = act?.lookup(PDFName.of('URI'));
-      const url = uri instanceof PDFString || uri instanceof PDFHexString ? uri.decodeText().trim() : '';
+      let url = uri instanceof PDFString || uri instanceof PDFHexString ? uri.decodeText().trim() : '';
+      if (!/^(https?:|mailto:)/i.test(url)) {
+        /* (a link to a place in the document: its action's destination, or its own) */
+        const to = act ? (String(act.get(PDFName.of('S'))) === '/GoTo' ? destOf(pdf, act.get(PDFName.of('D'))) : undefined) : destOf(pdf, a.get(PDFName.of('Dest')));
+        url = to ? placeLink(to.page, to.y) : '';
+      }
       const rect = a.lookupMaybe(PDFName.of('Rect'), PDFArray)?.asArray().map(n => (n instanceof PDFNumber ? n.asNumber() : NaN));
-      if (!/^(https?:|mailto:)/i.test(url) || !rect || rect.length < 4 || rect.some(n => !Number.isFinite(n))) continue;
+      if (!url || !rect || rect.length < 4 || rect.some(n => !Number.isFinite(n))) continue;
       const x0 = Math.min(rect[0], rect[2]) - left, x1 = Math.max(rect[0], rect[2]) - left, y0 = top - Math.max(rect[1], rect[3]), y1 = top - Math.min(rect[1], rect[3]);
       if (!turn) { out.push({ x0, x1, y0, y1, url }); continue; }
       const b = shownBox({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, turn);
