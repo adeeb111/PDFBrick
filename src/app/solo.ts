@@ -6,6 +6,10 @@ import { esc, readFiles, downloads, download, toast } from './dom';
 import { state, controller } from './state';
 import type { ToolDef } from '../tools/types';
 import { t, tn } from '../i18n/i18n';
+import { icons } from '../ui/icons';
+
+/* the full logo (bricks and the leaf), as the app and the website show it; favicon.svg is its small version, for a tab */
+const MARK = icons.logo.replace('width="18" height="18"', 'width="28" height="28"');
 
 type Result = { id: string; name: string; bytes: Uint8Array };
 const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
@@ -41,7 +45,7 @@ export function openSolo(tool: ToolDef, about: string, icon: string) {
   // on a phone the page belongs to the app: its name leads back to the app's home, and the app itself is offered
   let fromSite = false; try { fromSite = sessionStorage.getItem('pdfbrick.fromsite') === '1'; } catch { /* no storage */ }
   const phone = document.body.classList.contains('mobile'), appHome = phone && !fromSite;
-  const head = `<header class="sp-top">${appHome ? `<button class="sp-mark" data-apphome><img src="./favicon.svg" alt="" width="28" height="28">PDFBrick</button>` : `<a class="sp-mark" href="${site}"><img src="./favicon.svg" alt="" width="28" height="28">PDFBrick</a>`}<span class="sp-tr"><button class="sp-theme" data-theme-flip aria-label="${esc(t('Light or dark'))}">${THEME_ICON}</button><a class="sp-all" href="${site}#tools">${esc(t('All tools'))}</a></span></header>`;
+  const head = `<header class="sp-top">${appHome ? `<button class="sp-mark" data-apphome>${MARK}PDFBrick</button>` : `<a class="sp-mark" href="${site}">${MARK}PDFBrick</a>`}<span class="sp-tr"><button class="sp-theme" data-theme-flip aria-label="${esc(t('Light or dark'))}">${THEME_ICON}</button><a class="sp-all" href="${site}#tools">${esc(t('All tools'))}</a></span></header>`;
   const foot = `<p class="sp-safe"><span>${SHIELD} ${esc(t('Done on your device. Your files are not uploaded.'))} <button class="sp-link" data-how>${esc(t('How?'))}</button></span></p>
     ${phone ? `<p class="sp-pc">${esc(t('Works offline as an app:'))} <button class="sp-link" data-install>${esc(t('Save PDFBrick as an app'))}</button></p>` : `<p class="sp-pc">${esc(t('Use it offline, without a browser:'))} <a href="${site}#pc">${esc(t('PDFBrick for PC'))}</a></p>`}`;
 
