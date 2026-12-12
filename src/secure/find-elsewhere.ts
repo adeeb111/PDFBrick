@@ -111,7 +111,7 @@ function eachPlace(doc: PDFDocument, visit: (s: Slot) => void) {
 }
 
 /** Scripts kept as streams and a form's XFA data (its answers as XML), as text, each with a way to write it again. */
-function eachScript(doc: PDFDocument, visit: (text: string, put: (s: string) => void) => void) {
+function eachScript(doc: PDFDocument, visit: (text: string, put: (s: string) => void) => void, onlyXfa = false) {
   const ctx = doc.context;
   const at = (holder: PDFDict | PDFArray, key: PDFName | number, xml: boolean) => {
     const raw = holder instanceof PDFDict ? holder.get(key as PDFName) : holder.get(key as number), o = raw instanceof PDFRef ? ctx.lookup(raw) : raw;
@@ -126,7 +126,7 @@ function eachScript(doc: PDFDocument, visit: (text: string, put: (s: string) => 
       if (raw instanceof PDFRef) ctx.assign(raw, ns); else if (holder instanceof PDFDict) holder.set(key as PDFName, ctx.register(ns)); else holder.set(key as number, ctx.register(ns));
     });
   };
-  for (const o of [...everyDict(doc)]) if (o.get(PDFName.of('JS'))) at(o, PDFName.of('JS'), false);
+  if (!onlyXfa) for (const o of [...everyDict(doc)]) if (o.get(PDFName.of('JS'))) at(o, PDFName.of('JS'), false);
   const af = doc.catalog.lookup(PDFName.of('AcroForm')), xfa = af instanceof PDFDict ? af.get(PDFName.of('XFA')) : undefined;
   const list = xfa instanceof PDFRef ? ctx.lookup(xfa) : xfa;
   if (list instanceof PDFArray) { for (let i = 1; i < list.size(); i += 2) at(list, i, true); }
@@ -406,6 +406,23 @@ export function blankElsewhere(doc: PDFDocument, wanted: Wanted[], cleaned?: Set
     o.delete(PDFName.of('AP')); n++; cleaned?.add(kindName(o.get(PDFName.of('Subtype'))?.toString() === '/Widget' ? 'form' : 'comments'));
     if (af instanceof PDFDict && o.get(PDFName.of('Subtype'))?.toString() === '/Widget') af.set(PDFName.of('NeedAppearances'), doc.context.obj(true));
   });
+  return n;
+}
+
+/** The answers of form fields Redact removed, in the form's XFA data too (a form made for both kinds of reader keeps
+ *  each answer there as well): each element holding just one of `values` is emptied to ***, as Mark all does. With
+ *  `check`, nothing is changed and the count is of those still there. */
+export function xfaAnswers(doc: PDFDocument, values: string[], check = false): number {
+  const want = new Set(values.map(skeleton).filter(v => v.length >= 3));
+  if (!want.size) return 0;
+  const un = (x: string) => x.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(x?)([0-9a-f]+);/gi, (_, h, d) => String.fromCodePoint(parseInt(d, h ? 16 : 10))).replace(/&amp;/g, '&');
+  let n = 0;
+  eachScript(doc, (src, put) => {
+    let k = 0;
+    const out = src.replace(/>([^<]+)</g, (m, body: string) => (want.has(skeleton(un(body))) ? (k++, '>***<') : m));
+    n += k;
+    if (k && !check) put(out);
+  }, true);
   return n;
 }
 
