@@ -1806,7 +1806,22 @@ const OWN: Record<string, (a: Val[]) => Val> = {
   DAY: ([v]) => datePart(v, 'd'),
   MONTH: ([v]) => datePart(v, 'm'),
   YEAR: ([v]) => datePart(v, 'y'),
+  /* a time typed as text ("12:30", "6:05 PM") is read as Excel reads it; formula.js gives #VALUE! for it */
+  HOUR: ([v]) => timePart(v, 0),
+  MINUTE: ([v]) => timePart(v, 1),
+  SECOND: ([v]) => timePart(v, 2),
 };
+
+function timePart(v: Val, part: 0 | 1 | 2): Val {
+  const x = typeof v === 'string' ? OWN.VALUE([v]) : v === null ? 0 : v;
+  if (x instanceof Err) return x;
+  if (typeof x !== 'number' && typeof x !== 'boolean') return ERR.val;
+  const n = Number(x);
+  if (n < 0 || n >= 2_958_466) return ERR.num;
+  const secs = Math.round((n - Math.floor(n)) * 86400) % 86400;
+  return part === 0 ? Math.floor(secs / 3600) : part === 1 ? Math.floor(secs / 60) % 60 : secs % 60;
+}
+
 function datePart(v: Val, part: 'y' | 'm' | 'd'): Val {
   const x = typeof v === 'string' ? OWN.DATEVALUE([v]) : v === null ? 0 : v;
   if (x instanceof Err) return x;
