@@ -991,7 +991,28 @@ pub(crate) fn write_atomic(target: &Path, bytes: &[u8]) -> Result<(), String> {
     if result.is_err() && created {
         let _ = std::fs::remove_file(&temp);
     }
+    if result.is_ok() {
+        clear_old_temps(dir, &short);
+    }
     result
+}
+
+/// Temporary files of this file's earlier saves that a crash left behind, once they are more than a week old: a younger
+/// one may be another PDFBrick window's save that is still running, so it stays.
+fn clear_old_temps(dir: &Path, short: &str) {
+    let prefix = format!(".{short}.");
+    let week = std::time::Duration::from_secs(7 * 24 * 60 * 60);
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    for e in entries.flatten() {
+        let n = e.file_name().to_string_lossy().to_string();
+        if !n.starts_with(&prefix) || !n.ends_with(".pdfbrick-saving") {
+            continue;
+        }
+        let Ok(m) = e.metadata() else { continue };
+        if m.is_file() && m.modified().ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age > week) {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
 }
 
 /// Save: back to a PDF the person opened in this session, safely. async: off the window's thread (see read_file).
@@ -1314,12 +1335,25 @@ mod save_tests {
         write_atomic(&target, b"%PDF-1.7 new %%EOF").unwrap();
         assert_eq!(std::fs::read(&target).unwrap(), b"%PDF-1.7 new %%EOF");
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "the temporary file is gone");
-        // a file left by an earlier crashed save is never written over or removed
+        // a file left by an earlier crashed save is never written over, and stays for a week (another window's save
+        // may still be running); one more than a week old goes with the next save
         let stale = dir.join(".a.pdf.pdfbrick-saving");
         std::fs::write(&stale, b"keep").unwrap();
         write_atomic(&target, b"%PDF-1.7 again %%EOF").unwrap();
         assert_eq!(std::fs::read(&stale).unwrap(), b"keep");
+        let old = dir.join(".a.pdf.1-2-3.pdfbrick-saving");
+        std::fs::write(&old, b"old").unwrap();
+        let eight_days = std::time::SystemTime::now() - std::time::Duration::from_secs(8 * 24 * 60 * 60);
+        std::fs::File::options().write(true).open(&old).unwrap().set_modified(eight_days).unwrap();
+        let other = dir.join(".b.pdf.1-2-3.pdfbrick-saving");
+        std::fs::write(&other, b"other").unwrap();
+        std::fs::File::options().write(true).open(&other).unwrap().set_modified(eight_days).unwrap();
+        write_atomic(&target, b"%PDF-1.7 third %%EOF").unwrap();
+        assert!(!old.exists(), "a week-old temporary file of this file is removed");
+        assert!(stale.exists(), "a newer one stays");
+        assert!(other.exists(), "another file's is left alone");
         std::fs::remove_file(&stale).unwrap();
+        std::fs::remove_file(&other).unwrap();
         // a folder that cannot be written keeps the original untouched
         assert!(write_atomic(&dir.join("missing").join("b.pdf"), b"%PDF-").is_err());
         std::fs::remove_dir_all(&dir).unwrap();

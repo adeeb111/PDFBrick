@@ -135,11 +135,13 @@ function safeText(font: PDFFont, s: string) {
 export interface TextLayout {
   frames: Map<string, Prim[]>;
   fonts: Map<string, { bytes: Uint8Array; fakeBold: boolean; fakeItalic: boolean }>;
-  /** Draw texts with characters the standard fonts lack → the embedded font key to use */
+  /** Draw text (by textKey: its words and whether bold or monospaced) → the embedded font key to use */
   textFont: Map<string, string>;
   /** Extra art per page that is drawn but not stored (a flowing document's later pages). */
   pageArt?: Map<number, Prim[]>;
 }
+/** The key a drawing's text has in TextLayout.textFont: the same words in bold and regular use different fonts. */
+export const textKey = (p: { s: string; bold?: boolean; mono?: boolean }) => `${p.mono ? 'm' : p.bold ? 'b' : 'r'}:${p.s}`;
 export const emptyLayout = (): TextLayout => ({ frames: new Map(), fonts: new Map(), textFont: new Map() });
 
 type StdKind = 'reg' | 'bold' | 'mono';
@@ -234,7 +236,7 @@ function primOps(p: Prim, ctx: Ctx): PDFOperator[] {
   } else {
     /* (no words, nothing to write, and no font put in the file for it) */
     if (!p.s) { ops.push(popGraphicsState()); return ops; }
-    const key = ctx.layout.textFont.get(p.s), emb = key ? ctx.font(key) : null;
+    const key = ctx.layout.textFont.get(textKey(p)), emb = key ? ctx.font(key) : null;
     if (emb) {
       const w = p.anchor === 'middle' ? (emb.ef.shape(p.s).width * p.size) / emb.ef.upem : 0;
       ops.push(...runOps(p.s, p.x - w / 2, p.y, p.size, p.color, emb), popGraphicsState());
@@ -258,7 +260,7 @@ function stdKinds(prims: Prim[], layout: TextLayout, embedded: Map<string, Embed
   const out = new Set<StdKind>();
   for (const p of prims) {
     if (p.t !== 'text' || !p.s) continue;
-    const key = layout.textFont.get(p.s);
+    const key = layout.textFont.get(textKey(p));
     if (key && embedded.has(key)) continue;
     out.add(p.mono ? 'mono' : p.bold ? 'bold' : 'reg');
   }
