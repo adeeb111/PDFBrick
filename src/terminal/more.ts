@@ -379,6 +379,37 @@ function jqRun(f: string, input: J[]): J[] {
     return cur;
   } finally { jqDepth--; }
 }
+/** A string with \(filter) in it, as jq builds it: each filter's value put in (a string as it is, anything else as
+ *  JSON), once for each value the filters give. Without this the \( \) were written out as they were typed. */
+function jqInterp(body: string, v: J): J[] {
+  let outs = [''], lit = '';
+  const flush = () => {
+    if (!lit) return;
+    let s: string; try { s = JSON.parse(`"${lit}"`) as string; } catch { throw new JqError(`"${lit}" is not a string jq reads`); }
+    outs = outs.map(o => o + s); lit = '';
+  };
+  for (let i = 0; i < body.length; i++) {
+    if (body[i] === '\\' && body[i + 1] === '(') {
+      flush();
+      let depth = 1, k = i + 2, q = false;
+      for (; k < body.length; k++) {
+        const c = body[k];
+        if (c === '\\') { k++; continue; }
+        if (c === '"') q = !q;
+        if (q) continue;
+        if (c === '(') depth++; else if (c === ')' && --depth === 0) break;
+      }
+      if (k >= body.length) throw new JqError('a \\( in a string is not closed');
+      const vals = jqRun(body.slice(i + 2, k), [v]).map(x => (typeof x === 'string' ? x : jqWrite(x, -1)));
+      outs = outs.flatMap(o => vals.map(x => o + x));
+      i = k; continue;
+    }
+    if (body[i] === '\\') { lit += body.slice(i, i + 2); i++; continue; }
+    lit += body[i];
+  }
+  flush();
+  return outs;
+}
 function jqOne(f: string, v: J): J[] {
   if (f === '' || f === '.') return [v];
   const d = v instanceof Map ? v : null, l = Array.isArray(v) ? v : null;
@@ -411,6 +442,7 @@ function jqOne(f: string, v: J): J[] {
     const out: J[] = []; for (const x of items) for (const r of jqRun(arg, [x])) out.push(r);
     return [out];
   }
+  if (f.length >= 2 && f.startsWith('"') && f.endsWith('"') && f.includes('\\(')) return jqInterp(f.slice(1, -1), v);
   if (f.length >= 2 && f.startsWith('"') && f.endsWith('"')) { const s = parseJson(f); return [s && s.v.length === 1 && typeof s.v[0] === 'string' ? s.v[0] : f.slice(1, -1)]; }
   if (/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(f)) return [Number(f)];
   if (!f.startsWith('.')) throw new JqError(`this jq knows paths (.a.b[0] .[]), | , keys, length, type, values, select(), map(), has() - not '${f}'`);
