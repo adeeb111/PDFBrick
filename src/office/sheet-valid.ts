@@ -3,7 +3,7 @@
 // is typed in, made from the Data menu, and written back.
 import type { El } from '../formats/xmlite';
 import { kids } from '../formats/xmlite';
-import { literal, Err, type Val } from './formula';
+import { literal, same15, Err, type Val } from './formula';
 import { x } from '../rebuild/ooxml';
 import { boxesOf } from './sheet-cf';
 
@@ -75,10 +75,14 @@ export function validAt(list: Valid[] | undefined, r: number, c: number): Valid 
 
 /** A list's choices: written in the rule ("Yes,No") or the values of the cells it names. */
 export function choices(v: Valid, range: (f: string) => Val[]): string[] {
+  return listVals(v, range).map(String);
+}
+/** The same, each as its value: a cell's number or date as a number. */
+function listVals(v: Valid, range: (f: string) => Val[]): Val[] {
   const f = v.f?.[0] ?? '';
   const quoted = /^"((?:[^"]|"")*)"$/.exec(f);
   if (quoted) return quoted[1].replace(/""/g, '"').split(',').map(s => s.trim()).filter(Boolean).slice(0, 1000);
-  return range(f).map(x => (x === null || x === undefined || x instanceof Err ? '' : String(x))).filter(Boolean).slice(0, 1000);
+  return range(f).filter(x => !(x === null || x === undefined || x === '' || x instanceof Err)).slice(0, 1000);
 }
 
 /** Whether a typed value is allowed. `value`: a rule's formula worked out at the cell; `range`: a list's cells. */
@@ -86,7 +90,11 @@ export function allowed(v: Valid, raw: string, value: (f: string) => Val, range:
   if (v.type === 'none') return true;
   if (raw === '') return v.blank !== false;
   if (raw.startsWith('=')) return true;
-  if (v.type === 'list') { const c = choices(v, range); return c.some(x => x.toLowerCase() === raw.trim().toLowerCase()); }
+  /* (a number or a date is compared by its value, as in Excel: 1.50 is 1.5, and 2024-03-15 is the date in a cell) */
+  if (v.type === 'list') {
+    const typed = raw.trim(), n = literal(typed);
+    return listVals(v, range).some(x => { const m = typeof x === 'number' ? x : literal(String(x)); return typeof n === 'number' && typeof m === 'number' ? same15(n, m) : String(x).toLowerCase() === typed.toLowerCase(); });
+  }
   if (v.type === 'custom') { const r = value(v.f?.[0] ?? 'TRUE'); return r === true || (typeof r === 'number' && r !== 0); }
   const lit = literal(raw);
   let n: number;
