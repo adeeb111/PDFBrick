@@ -8733,5 +8733,6 @@
   },
   "{n} character ({chars}) could not be drawn: no font on this computer has it, so it shows as an empty box.|{n} characters ({chars}) could not be drawn: no font on this computer has them, so they show as empty boxes.": {
     "other": "{n} 个字符（{chars}）无法绘制：这台电脑上没有包含它们的字体，因此显示为空白方框。"
-  }
+  },
+  "Only the first {n} of {total} lines are shown. Find in lines narrows them down.": "只显示了 {total} 行中的前 {n} 行。用“在行中查找”可缩小范围。"
 }

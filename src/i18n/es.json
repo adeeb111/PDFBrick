@@ -9887,5 +9887,6 @@
     "one": "{n} carácter ({chars}) no se pudo dibujar: ninguna fuente de este equipo lo tiene, así que aparece como un cuadro vacío.",
     "many": "{n} caracteres ({chars}) no se pudieron dibujar: ninguna fuente de este equipo los tiene, así que aparecen como cuadros vacíos.",
     "other": "{n} caracteres ({chars}) no se pudieron dibujar: ninguna fuente de este equipo los tiene, así que aparecen como cuadros vacíos."
-  }
+  },
+  "Only the first {n} of {total} lines are shown. Find in lines narrows them down.": "Solo se muestran las primeras {n} de {total} líneas. Buscar en las líneas las reduce."
 }

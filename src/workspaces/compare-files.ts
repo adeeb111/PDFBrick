@@ -109,7 +109,8 @@ function view(body: HTMLElement) {
   const others = files.map((f, i) => ({ f, i })).filter(x => x.i !== base);
   const results = new Map(others.map(({ f, i }) => [i, rowsFor(files[base].lines, f)]));
   const rows = results.get(pick)!;
-  const changes = changeStarts(rows);
+  /* F7 and the arrows step through the changes on screen: Find and Only changes can leave some out */
+  const shown = lineTable(rows, find, onlyChanges), changes = shown.steps;
   body.innerHTML = `<div class="cmpbar">
       <label>${esc(t('Base'))} <select data-base>${files.map((f, i) => `<option value="${i}" ${i === base ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select></label>
       <label class="chk"><input type="checkbox" data-o="ignoreSpace" ${opts.ignoreSpace ? 'checked' : ''}> ${esc(t('Ignore spacing'))}</label>
@@ -131,7 +132,7 @@ function view(body: HTMLElement) {
       <div class="lhead"><span class="lname">${esc(files[base].name)}</span><span class="lright"><span class="lname">${esc(files[pick].name)}</span><span class="lnav">${changes.length ? `<span class="hint" data-pos>${at >= 0 ? t('Change {n} of {total}', { n: at + 1, total: changes.length }) : tn(changes.length, '{n} change', '{n} changes')}</span>
           <button class="iconbtn press" data-step="-1" aria-label="${esc(t('Previous change'))}" title="${esc(t('Previous change ({key})', { key: 'Shift+F7' }))}"><svg class="ico" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></svg></button>
           <button class="iconbtn press" data-step="1" aria-label="${esc(t('Next change'))}" title="${esc(t('Next change ({key})', { key: 'F7' }))}"><svg class="ico" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>` : `<span class="hint">${esc(t('No differences'))}</span>`}</span></span></div>
-      <div class="ltable" tabindex="0" aria-label="${esc(t('Lines side by side'))}">${table(rows)}</div>
+      <div class="ltable" tabindex="0" aria-label="${esc(t('Lines side by side'))}">${shown.html}</div>
     </div></div>`;
   wire(body);
   body.querySelector('[data-clear]')!.addEventListener('click', () => { files = []; base = 0; pick = 1; find = ''; empty(body); });
@@ -180,14 +181,22 @@ function changeStarts(rows: Row[]) {
   return out;
 }
 
-function table(all: Row[]): string {
+/** The most lines Find or Only changes shows at once. */
+export const SHOWN_MAX = 5000;
+
+/** The lines on screen, and the first row of each run of changes among them (where F7 goes). */
+export function lineTable(all: Row[], find: string, onlyChanges: boolean): { html: string; steps: number[] } {
   // Find: only the lines that contain the word (either side); Only changes: no lines of context, no folded runs
   const q = find.trim().toLowerCase();
   const hit = (r: Row) => !q || [r.k !== 'add' ? r.a.text : '', r.k !== 'del' ? r.b.text : ''].some(s => s.toLowerCase().includes(q));
   if (q || onlyChanges) {
     const keep = all.map((r, i) => ({ r, i })).filter(({ r }) => (!onlyChanges || r.k !== 'same') && hit(r));
-    if (!keep.length) return `<p class="hint lnone">${q ? esc(onlyChanges ? t('No changed lines contain “{word}”.', { word: find }) : t('No lines contain “{word}”.', { word: find })) : esc(t('No differences.'))}</p>`;
-    return keep.slice(0, 5000).map(({ r, i }) => line(r, i)).join('');
+    if (!keep.length) return { html: `<p class="hint lnone">${q ? esc(onlyChanges ? t('No changed lines contain “{word}”.', { word: find }) : t('No lines contain “{word}”.', { word: find })) : esc(t('No differences.'))}</p>`, steps: [] };
+    const on = keep.slice(0, SHOWN_MAX);
+    /* a change starts a new step unless the row just before it is a change on screen too */
+    const steps = on.filter(({ r, i }, k) => r.k !== 'same' && !(k > 0 && on[k - 1].i === i - 1 && on[k - 1].r.k !== 'same')).map(x => x.i);
+    const cut = keep.length > on.length ? `<p class="hint lcut" role="note">${esc(t('Only the first {n} of {total} lines are shown. Find in lines narrows them down.', { n: SHOWN_MAX.toLocaleString(currentLang()), total: keep.length.toLocaleString(currentLang()) }))}</p>` : '';
+    return { html: cut + on.map(({ r, i }) => line(r, i)).join(''), steps };
   }
   const rows = all;
   // long runs of equal lines are folded, keeping a few lines of context around each change
@@ -202,7 +211,7 @@ function table(all: Row[]): string {
     }
     out.push(line(rows[i], i));
   }
-  return out.join('');
+  return { html: out.join(''), steps: changeStarts(rows) };
 }
 
 function line(r: Row, i: number): string {
