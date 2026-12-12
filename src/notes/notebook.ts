@@ -163,9 +163,15 @@ function fillFiles() {
 }
 
 // ---------------------------------------------------------------- ink
-function drawInk() {
-  const paper = Q<HTMLElement>('.nb-paper'), svg = Q<HTMLElement>('.nb-ink') as unknown as SVGSVGElement;
+/** The ink layer made the size of the paper, which grows as the page is written: all typing and a resize need (the
+ *  strokes are drawn again only when they change). */
+function sizeInk() {
+  const paper = Q<HTMLElement>('.nb-paper'), svg = Q<HTMLElement>('.nb-ink');
   svg.setAttribute('width', String(paper.scrollWidth)); svg.setAttribute('height', String(paper.scrollHeight));
+}
+function drawInk() {
+  sizeInk();
+  const paper = Q<HTMLElement>('.nb-paper'), svg = Q<HTMLElement>('.nb-ink') as unknown as SVGSVGElement;
   svg.innerHTML = (page.ink ?? []).map((k, i) => `<path data-k="${i}" d="${esc(k.d)}" stroke="${esc(k.c)}" stroke-width="${k.w}" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`).join('');
   paper.classList.toggle('inking', pen !== 'off');
 }
@@ -532,7 +538,7 @@ function wire() {
   Q<HTMLInputElement>('[data-f="find"]').addEventListener('input', () => fillLists());
   Q<HTMLInputElement>('.nb-title').addEventListener('input', () => { soon(); });
   Q<HTMLInputElement>('.nb-title').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); ed.focus(); } });
-  ed.addEventListener('input', () => { soon(); drawInk(); });
+  ed.addEventListener('input', () => { soon(); sizeInk(); });
   /* (Ctrl+Z a word at a time, as in Write) */
   void import('../text/undo-words').then(U => U.undoByWords(ed, ed.parentElement ?? document.body));
   undoKeys(ed);
@@ -562,5 +568,5 @@ function wire() {
   root.addEventListener('keydown', e => { if (e.key === 'Escape' && pen !== 'off') { e.stopPropagation(); setPen(pen); } else if (e.key === 'Escape' && !document.querySelector('dialog[open], .finishmenu, .dialog-wrap') && !(e.target as HTMLElement).closest?.('.nb-ed, .nb-title, input, textarea, select')) close(); });
   wireInk();
   /* (once: Notes is built again on every open, and each open's listener would stay behind) */
-  if (!inkOnResize) { inkOnResize = true; window.addEventListener('resize', () => { if (el) drawInk(); }); }
+  if (!inkOnResize) { inkOnResize = true; window.addEventListener('resize', () => { if (el) sizeInk(); }); }
 }
