@@ -4,7 +4,11 @@
 // getline and no print | "command" (both are reported, not skipped), and the string and number functions people reach for:
 // length substr index split sub gsub match sprintf tolower toupper int sqrt exp log sin cos atan2 rand srand.
 
+import { posixRe } from './parse';
+
 export class AwkError extends Error {}
+/** A regular expression as awk reads it ([[:alpha:]], \< and \>: parse.ts posixRe). */
+const RX = (s: string, flags = '') => new RegExp(posixRe(s), flags);
 type V = string | number;
 type N =
   | { k: 'num'; v: number } | { k: 'str'; v: string } | { k: 're'; v: string }
@@ -254,7 +258,7 @@ export function runAwk(src: string, input: { name: string; text: string }[], opt
     if (s === '') return [];
     // one character (a backslash too) is that character, not an expression
     if (fs.length === 1) return s.split(fs);
-    return s.split(new RegExp(fs));
+    return s.split(RX(fs));
   };
   const setRec = (s: string) => { rec = s; fields = split(s, str(G.get('FS')!)); G.set('NF', fields.length); };
   const rebuild = () => { rec = fields.join(str(G.get('OFS')!)); };
@@ -287,13 +291,13 @@ export function runAwk(src: string, input: { name: string; text: string }[], opt
   const fieldVal = (s: string): V => (looksNum(s) ? (Object.assign(new String(s), { numeric: true }) as unknown as string) : s);
   const isNumLike = (v: V) => typeof v === 'number' || ((v as unknown) instanceof String && (v as unknown as { numeric?: boolean }).numeric);
   const truthy = (v: V) => (typeof v === 'number' ? v !== 0 : isNumLike(v) ? num(String(v)) !== 0 : String(v) !== '');
-  const re = (e: N): RegExp => new RegExp(e.k === 're' ? e.v : str(ev(e)));
+  const re = (e: N): RegExp => RX(e.k === 're' ? e.v : str(ev(e)));
 
   const ev = (e: N): V => {
     switch (e.k) {
       case 'num': return e.v;
       case 'str': return e.v;
-      case 're': return +new RegExp(e.v).test(rec);
+      case 're': return +RX(e.v).test(rec);
       case 'group': return ev(e.e);
       case 'var': return getVar(e.n);
       case 'field': return fieldVal(getField(Math.trunc(num(ev(e.e)))));
@@ -341,11 +345,11 @@ export function runAwk(src: string, input: { name: string; text: string }[], opt
       case 'index': return s(0).indexOf(s(1)) + 1;
       case 'split': { if (a[1]?.k !== 'var') throw new AwkError('split: the second argument must be the name of an array'); const parts = split(s(0), a[2] ? (a[2].k === 're' ? a[2].v : s(2)) : str(G.get('FS')!)); const ar = arr((a[1] as { n: string }).n); ar.clear(); parts.forEach((p, k) => ar.set(String(k + 1), fieldVal(p))); return parts.length; }
       case 'sub': case 'gsub': {
-        const r = new RegExp(a[0].k === 're' ? a[0].v : s(0), n === 'gsub' ? 'g' : ''), target = a[2] ?? { k: 'field', e: { k: 'num', v: 0 } } as N, rep = s(1);
+        const r = RX(a[0].k === 're' ? a[0].v : s(0), n === 'gsub' ? 'g' : ''), target = a[2] ?? { k: 'field', e: { k: 'num', v: 0 } } as N, rep = s(1);
         let c = 0; const v = str(lv(target)).replace(r, m => { c++; return rep.replace(/\\\\|\\&|&/g, t => (t === '\\\\' ? '\\' : t === '\\&' ? '&' : m)); });
         if (c) lv(target, v); return c;
       }
-      case 'match': { const m = new RegExp(a[1].k === 're' ? a[1].v : s(1)).exec(s(0)); G.set('RSTART', m ? m.index + 1 : 0); G.set('RLENGTH', m ? m[0].length : -1); return m ? m.index + 1 : 0; }
+      case 'match': { const m = RX(a[1].k === 're' ? a[1].v : s(1)).exec(s(0)); G.set('RSTART', m ? m.index + 1 : 0); G.set('RLENGTH', m ? m[0].length : -1); return m ? m.index + 1 : 0; }
       case 'sprintf': return sprintf(s(0), a.slice(1).map(ev));
       case 'tolower': return s(0).toLowerCase();
       case 'toupper': return s(0).toUpperCase();
@@ -363,10 +367,18 @@ export function runAwk(src: string, input: { name: string; text: string }[], opt
     const f = funcs.get(n);
     if (!f) throw new AwkError(`${n}() is not a function awk knows`);
     const frame = new Map<string, V | Map<string, V>>();
-    f.params.forEach((p, k) => { const x = a[k]; if (x && x.k === 'var' && (A.has(x.n) || locals[locals.length - 1]?.get(x.n) instanceof Map)) frame.set(p, arr(x.n)); else frame.set(p, x ? ev(x) : ''); });
+    // a variable never set (f(z), then z["k"] after) goes in as an array the function may fill, as awk passes it; if
+    // the function leaves it empty it is not an array after all, so it can still be text later
+    const fresh: string[] = [];
+    f.params.forEach((p, k) => {
+      const x = a[k], top = locals[locals.length - 1];
+      if (x && x.k === 'var' && (A.has(x.n) || top?.get(x.n) instanceof Map)) frame.set(p, arr(x.n));
+      else if (x && x.k === 'var' && !top?.has(x.n) && !G.has(x.n) && x.n !== 'NF') { fresh.push(x.n); frame.set(p, arr(x.n)); }
+      else frame.set(p, x ? ev(x) : '');
+    });
     if (locals.length > 200) throw new AwkError('functions call each other too deeply');
     locals.push(frame);
-    try { run(f.body); return ''; } catch (e) { if (e instanceof Ret) return e.v; throw e; } finally { locals.pop(); }
+    try { run(f.body); return ''; } catch (e) { if (e instanceof Ret) return e.v; throw e; } finally { locals.pop(); for (const v of fresh) if (!A.get(v)?.size) A.delete(v); }
   };
   const write = (to: { op: string; e: N } | undefined, s: string) => {
     if (!to) { out += s; return; }
@@ -413,7 +425,7 @@ export function runAwk(src: string, input: { name: string; text: string }[], opt
         const rs = str(G.get('RS')!);
         // RS of one character is that character; a longer one is a regular expression, as in gawk
         // RS="" is paragraph mode: blank lines before the first paragraph and after the last are not records
-        const recs = rs === '' ? f.text.replace(/^\n+/, '').replace(/\n+$/, '').split(/\n\s*\n/) : f.text.split(rs === '\n' ? /\r?\n/ : rs.length > 1 ? new RegExp(rs) : rs);
+        const recs = rs === '' ? f.text.replace(/^\n+/, '').replace(/\n+$/, '').split(/\n\s*\n/) : f.text.split(rs === '\n' ? /\r?\n/ : rs.length > 1 ? RX(rs) : rs);
         if (recs.length && recs[recs.length - 1] === '') recs.pop();
         for (const line of recs) {
           tick();
