@@ -239,7 +239,9 @@ export async function documentOp(pages: Map<number, DPage>, mode: 'editable' | '
       while (doc.getPageCount() > cut.length) doc.removePage(doc.getPageCount() - 1);
       while (doc.getPageCount() < cut.length) doc.addPage([paper.w, paper.h]);
       // each page the size of its section's paper
-      doc.getPages().forEach((pg, i) => { const z = sizes[i]; if (z && (Math.abs(pg.getWidth() - z.w) > 0.5 || Math.abs(pg.getHeight() - z.h) > 0.5)) pg.setSize(z.w, z.h); });
+      /* (the size it shows: setSize changed only the media box, so a cropped page kept its old size) */
+      const { showsAt, setShownSize } = await import('../core/page-size');
+      doc.getPages().forEach((pg, i) => { const z = sizes[i]; if (z && !showsAt(pg, z.w, z.h)) setShownSize(pg, z.w, z.h); });
       // the page colour goes on every page, new ones included (white takes it off)
       (await import('../core/page-color')).setPageColor(doc, f.flow!.bg ?? null);
       /* (flattened, every page laid out here is one drawn on: a page past the first that the drawing map does not list
@@ -451,7 +453,8 @@ export async function linksAndBookmarks(bytes: Uint8Array, cut: Prim[][], Hs: nu
   const heads: { page: number; y: number; level: number; title: string }[] = [];
   cut.forEach((prims, i) => {
     const page = all[i]; if (!page) return;
-    const H = Hof(i);
+    /* (from the corner of the page as it shows, its crop box, where the drawings are placed too) */
+    const c = page.getCropBox(), x0 = c.x, H = c.y + Hof(i);
     const links: { href: string; x1: number; x2: number; y1: number; y2: number }[] = [];
     for (const p of prims) {
       if (p.t !== 'run') continue;
@@ -464,7 +467,7 @@ export async function linksAndBookmarks(bytes: Uint8Array, cut: Prim[][], Hs: nu
     }
     const old = page.node.lookup(PDFName.of('Annots'));
     const keep = old instanceof PDFArray ? old.asArray().filter(r => { const a = ctx.lookup(r); return !(a instanceof PDFDict && a.get(PDFName.of('PDFBrickWebLink'))); }) : [];
-    const made = links.map(l => ctx.register(ctx.obj({ Type: 'Annot', Subtype: 'Link', Border: [0, 0, 0], PDFBrickWebLink: true, Rect: [l.x1, H - l.y2, l.x2, H - l.y1], A: { S: 'URI', URI: PDFString.of(l.href) } })));
+    const made = links.map(l => ctx.register(ctx.obj({ Type: 'Annot', Subtype: 'Link', Border: [0, 0, 0], PDFBrickWebLink: true, Rect: [x0 + l.x1, H - l.y2, x0 + l.x2, H - l.y1], A: { S: 'URI', URI: PDFString.of(l.href) } })));
     if (keep.length || made.length) page.node.set(PDFName.of('Annots'), ctx.obj([...keep, ...made]));
     else if (old) page.node.delete(PDFName.of('Annots'));
   });
@@ -480,7 +483,7 @@ export async function linksAndBookmarks(bytes: Uint8Array, cut: Prim[][], Hs: nu
       for (const h of heads) {
         while (stack.length > 1 && stack[stack.length - 1].level >= h.level) stack.pop();
         const parent = stack[stack.length - 1];
-        const dict = ctx.obj({ Title: PDFHexString.fromText(h.title), Parent: parent.ref, Dest: [all[h.page].ref, PDFName.of('XYZ'), 0, Math.round(Hof(h.page) - h.y), null] }) as PDFDictT;
+        const dict = ctx.obj({ Title: PDFHexString.fromText(h.title), Parent: parent.ref, Dest: [all[h.page].ref, PDFName.of('XYZ'), all[h.page].getCropBox().x, Math.round(all[h.page].getCropBox().y + Hof(h.page) - h.y), null] }) as PDFDictT;
         const node: Node = { ref: ctx.register(dict), dict, level: h.level, kids: [] };
         parent.kids.push(node); stack.push(node);
       }

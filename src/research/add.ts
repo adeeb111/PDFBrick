@@ -18,7 +18,8 @@ export async function firstPageLines(bytes: Uint8Array, fid: string, pageH = 792
   closeChars(`research:${fid}`);
   if (!runs) return [];
   const turn = runs.turn;
-  let read: typeof runs = runs, H = turn ? turn.h : pageH;
+  /* (the height of the page as it shows: a cropped page's media box is taller, and its lines read as higher up) */
+  let read: typeof runs = runs, H = runs.size?.h ?? turn?.h ?? pageH;
   if (turn && standsShown(runs)) {
     /* each run turned to where it shows before lines are made of them (unturned, two lines standing on end side by
        side are one band and were joined), its baseline near the foot of its shown box */
@@ -40,7 +41,7 @@ export async function addPdf(f: { name: string; bytes: Uint8Array }, topic?: str
   try {
     const d = await PDFDocument.load(f.bytes, { ignoreEncryption: true, updateMetadata: false });
     info = { Title: d.getTitle(), Author: d.getAuthor(), Keywords: d.getKeywords(), CreationDate: d.getCreationDate()?.toISOString().slice(0, 10).replace(/-/g, '') };
-    pageCount = d.getPageCount(); pageH = d.getPage(0).getHeight() || 792;
+    pageCount = d.getPageCount(); pageH = d.getPage(0).getCropBox().height || 792;
   } catch { /* a damaged or locked file: its first page may still be readable below */ }
   const keys = await keysFor(f.bytes, f.name, pageCount);
   const fid = keys[0];
