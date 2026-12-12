@@ -285,7 +285,11 @@ async function combineSheet(items: Item[], c: BrickCtx, title: string): Promise<
     }
   });
   if (!book.length) throw new Error(t('none of the files has a table to put in a workbook'));
-  return { bytes: io.writeXlsx(book, title), losses, used: read.map(x => x.it) };
+  /* worked out, so a formula whose answer spills (=SORT(A2:A9), =UNIQUE(…)) is written as a dynamic array, as Sheets
+     saves it: without the mark Excel reads it as a formula of one value and shows only the first */
+  const { bookCalc } = await import('../office/book-calc'), calc = bookCalc(() => book);
+  const spill = (s: import('../office/sheet-io').Sheet, r: number, cc: number) => { const sp = calc.spillAt(s.name, r, cc); return sp ? { rows: sp.rows, cols: sp.cols, ...(sp.blocked ? { blocked: true } : {}) } : undefined; };
+  return { bytes: io.writeXlsx(book, title, (s, r, cc) => calc.value(s.name, r, cc), spill), losses, used: read.map(x => x.it) };
 }
 
 register({
