@@ -1,7 +1,7 @@
 // The PDF's own text as lines (runs on one line joined), and an editable copy of a line: a cover over the original
 // and a text frame in the closest font on top. Used by Edit PDF text and by Document Factory on a plain PDF.
 import { renderer } from '../app/state';
-import { readingOrder, marginWays, isBold, type CharRun, type PageRuns } from '../engine/text-chars';
+import { readingOrder, marginWays, isBold, shownBox, type CharRun, type PageRuns } from '../engine/text-chars';
 import { mendPage } from './repair';
 import type { PdfTextRun } from '@embedpdf/models';
 import { esc } from '../app/dom';
@@ -87,13 +87,7 @@ function lookOf(r: PdfTextRun): Line {
   return { text: r.text, x: r.rect.origin.x, y: r.rect.origin.y, w: r.rect.size.width, h: r.rect.size.height, size: r.fontSize, family: fam, bold, italic: r.font.italic || /italic|oblique/i.test(r.font.name), color: `#${[c.red, c.green, c.blue].map(v => v.toString(16).padStart(2, '0')).join('')}` };
 }
 
-/** A box on a turned page (its top-left space, unturned) where it shows on the page turned. */
-export function shownBox(b: { x: number; y: number; w: number; h: number }, turn: { rot: number; w: number; h: number }) {
-  const { w: W, h: H } = turn;
-  const at = (x: number, y: number) => turn.rot === 1 ? [H - y, x] : turn.rot === 2 ? [W - x, H - y] : [y, W - x];
-  const [ax, ay] = at(b.x, b.y), [bx, by] = at(b.x + b.w, b.y + b.h);
-  return { x: Math.min(ax, bx), y: Math.min(ay, by), w: Math.abs(bx - ax), h: Math.abs(by - ay) };
-}
+export { shownBox };
 
 /** Lines from runs read letter by letter: runs on one baseline, near each other, in one size (or a smaller one inside
  *  the line's height: a footnote mark, an exponent), are a line; its text in reading order (text-chars.ts), with the

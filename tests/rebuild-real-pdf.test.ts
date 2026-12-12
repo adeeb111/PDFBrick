@@ -8,9 +8,9 @@ vi.mock('../src/engine/text-chars', async orig => {
   useWasm(async () => new Uint8Array(readFileSync('node_modules/@embedpdf/pdfium/dist/pdfium.wasm')));
   return { ...m, charRunsOf: async (key: string, bytes: Uint8Array, page: number) => { const r = await readPage({ id: 1, key, bytes, page } as never); return r.page ? m.runsFrom(r.page, r.fonts, key, bytes, page) : null; } };
 });
-import { PDFDocument, StandardFonts } from 'pdf-lib';
+import { PDFDocument, StandardFonts, degrees } from 'pdf-lib';
 import { nodeRenderer } from './helpers/node-pdfium';
-import { extract, type Table } from '../src/rebuild/extract';
+import { extract, type Table, type Para } from '../src/rebuild/extract';
 import { toMarkdown } from '../src/rebuild/markdown';
 
 const R = nodeRenderer();
@@ -41,5 +41,31 @@ describe('Rebuild on real PDFs', () => {
     expect(md[0]).toBe('# A Title Across The Page');
     expect(md[1]).toBe(Array.from({ length: 12 }, (_, i) => `Left column line ${i} with some running words here`).join(' '));
     expect(md[2]).toBe(Array.from({ length: 12 }, (_, i) => `Right column line ${i} with other words in it`).join(' '));
+  });
+
+  it('a landscape page made by turning a portrait one reads its lines in order, where they show', async () => {
+    const pdf = await PDFDocument.create(), f = await pdf.embedFont(StandardFonts.Helvetica), p = pdf.addPage([612, 792]);
+    /* (drawn turned a quarter, so that with /Rotate 90 the words stand upright) */
+    p.drawText('First line of a turned page', { x: 100, y: 72, size: 12, font: f, rotate: degrees(90) });
+    p.drawText('Second line of a turned page', { x: 120, y: 72, size: 12, font: f, rotate: degrees(90) });
+    p.drawText('Bottom right', { x: 540, y: 650, size: 12, font: f, rotate: degrees(90) });
+    p.setRotation(degrees(90));
+    const d = await read(await pdf.save()), [a, b] = d.pages[0].blocks as Para[];
+    expect([d.pages[0].w, d.pages[0].h]).toEqual([792, 612]);
+    expect(a.spans.map(s => s.text).join('')).toBe('First line of a turned page Second line of a turned page');
+    expect(a.x).toBeLessThan(100);
+    expect(a.y).toBeLessThan(120);
+    expect(b.spans.map(s => s.text).join('')).toBe('Bottom right');
+    expect(b.x).toBeGreaterThan(600);
+    expect(b.y).toBeGreaterThan(500);
+  });
+
+  it('a page turned in a viewer (its words upright unturned) still reads its lines in order', async () => {
+    const pdf = await PDFDocument.create(), f = await pdf.embedFont(StandardFonts.Helvetica), p = pdf.addPage([612, 792]);
+    p.drawText('First line', { x: 72, y: 700, size: 12, font: f });
+    p.drawText('Second line', { x: 72, y: 685, size: 12, font: f });
+    p.setRotation(degrees(90));
+    const d = await read(await pdf.save());
+    expect((d.pages[0].blocks as Para[]).map(b => b.spans.map(s => s.text).join(''))).toEqual(['First line Second line']);
   });
 });
