@@ -36,6 +36,10 @@ function rels(xml: string): Rel[] {
 const relsXml = (list: Rel[]) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${list.map(r => r.xml).join('')}</Relationships>`;
 const relXml = (id: string, type: string, target: string, mode?: string) => `<Relationship Id="${esc(id)}" Type="${esc(type)}" Target="${esc(target)}"${mode ? ` TargetMode="${esc(mode)}"` : ''}/>`;
 const ofType = (r: Rel, end: string) => r.type.endsWith(`/${end}`);
+/* a link a part already has (same kind, same address) is that one again: saving again and again never adds a copy */
+const sameLink = (list: Rel[], x: Rel) => (x.mode === 'External' ? list.find(o => o.mode === 'External' && o.type === x.type && o.target === x.target) : undefined);
+/* a part's relationships without the links nothing in it points at any more */
+const usedLinks = (list: Rel[], xml: string) => { const u = new Set([...xml.matchAll(/\b(?:r:[\w]+|o:relid)="([^"]+)"/g)].map(m => m[1])); return list.filter(r => !(r.mode === 'External' && ofType(r, 'hyperlink') && !u.has(r.id))); };
 /** A part's name from a relationship target, relative to the folder of the part that holds the relationship. */
 function resolve(from: string, target: string) {
   if (target.startsWith('/')) return target.slice(1);
@@ -236,6 +240,7 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
     const oR = rels(txt(O, relsOf(oPart))), fR = rels(txt(F, relsOf(fPart))), rn = new Map<string, string>(), add: Rel[] = [];
     const taken = new Set(oR.map(x => x.id));
     for (const x of fR) {
+      const had = sameLink(oR, x); if (had) { rn.set(x.id, had.id); continue; }
       let id: string, k = 0; do id = `rIdPBn${++k}`; while (taken.has(id)); taken.add(id); rn.set(x.id, id);
       if (x.mode === 'External') add.push({ ...x, id, xml: relXml(id, x.type, x.target, x.mode) });
       else { const to = copy(resolve(fPart, x.target), resolve(oPart, x.target)); add.push({ ...x, id, xml: relXml(id, x.type, relative(oPart, to)) }); }
@@ -251,7 +256,7 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
     const root = new RegExp(`<w:${kind}s\\b[^>]*>`).exec(have)?.[0] ?? `<w:${kind}s xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">`;
     notesParts.push(oPart);
     set(out, oPart, `${XML_DECL}${rootWith(root, new RegExp(`<w:${kind}s\\b[^>]*>`).exec(fresh)?.[0] ?? '')}${seps.join('')}${items.join('')}</w:${kind}s>`);
-    if (add.length) set(out, relsOf(oPart), relsXml([...oR, ...add]));
+    { const all = usedLinks([...oR, ...add], txt(out, oPart)); if (all.length !== oR.length || add.length) set(out, relsOf(oPart), relsXml(all)); }
   };
   /* a part of the new file put in place of the original's part of the same kind (its root's namespaces kept and
      added to, its pictures and links added to the original part's relationships) */
@@ -260,6 +265,7 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
     if (!root || !froot) { out[oPart] = F[fPart]; return; }
     const oR = rels(txt(O, relsOf(oPart))), fR = rels(txt(F, relsOf(fPart))), rn = new Map<string, string>(), taken = new Set(oR.map(x => x.id)), add: Rel[] = [];
     for (const x of fR) {
+      const had = sameLink(oR, x); if (had) { rn.set(x.id, had.id); continue; }
       let id: string, k = 0; do id = `rIdPBc${++k}`; while (taken.has(id)); taken.add(id); rn.set(x.id, id);
       if (x.mode === 'External') add.push({ ...x, id, xml: relXml(id, x.type, x.target, x.mode) });
       else { const to = copy(resolve(fPart, x.target), resolve(oPart, x.target)); add.push({ ...x, id, xml: relXml(id, x.type, relative(oPart, to)) }); }
@@ -267,7 +273,7 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
     const inner = shiftIds(fresh.slice(fresh.indexOf(froot[1]) + froot[1].length).replace(new RegExp(`</${froot[2]}>\\s*$`), '')).replace(/\b(r:(?:id|embed|link))="([^"]+)"/g, (w, a, x) => (rn.has(x) ? `${a}="${rn.get(x)}"` : w));
     set(out, oPart, `${XML_DECL}${rootWith(root, froot[1])}${inner}</${/^<([\w:.-]+)/.exec(root)![1]}>`);
     notesParts.push(oPart); wholeNew.add(oPart);
-    if (add.length) set(out, relsOf(oPart), relsXml([...oR, ...add]));
+    { const all = usedLinks([...oR, ...add], txt(out, oPart)); if (all.length !== oR.length || add.length) set(out, relsOf(oPart), relsXml(all)); }
   };
   const rename = new Map<string, string>();
   const oByPart = (part: string) => oRels.find(r => r.mode !== 'External' && resolve(main, r.target) === part);
@@ -289,6 +295,7 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
     { const oSrc = r.type.endsWith('/customXml') ? Object.keys(O).find(k => /^customXml\/item(?!Props)[^/]*\.xml$/i.test(k) && strFromU8(O[k]).includes('officeDocument/2006/bibliography')) : undefined;
       /* (its sources, the original's and those added here, written into its own part) */
       if (oSrc) { if (src && F[src] && strFromU8(F[src]).includes('officeDocument/2006/bibliography')) set(out, oSrc, sourcesInto(strFromU8(O[oSrc]), strFromU8(F[src]))); continue; } }
+    const had = sameLink(oRels, r); if (had) { rename.set(r.id, had.id); continue; }
     const id = nextId(); rename.set(r.id, id);
     if (r.mode === 'External') { keepRels.push({ ...r, id, xml: relXml(id, r.type, r.target, r.mode) }); continue; }
     const name = copy(src, resolve(main, r.target));
@@ -424,6 +431,9 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
     newTypes.push([name, 'application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml']);
   }
 
+  /* which of the original's blocks are still in the body (kept, changed or added beside): read before the kept ones are
+     put back and their marks go, so a kept block is never joined into a changed one before it */
+  const marked = new Set([...body.matchAll(/<!--PB[KXA]:(\d+(?:-\d+)?)/g)].flatMap(m => { const [a, b = a] = m[1].split('-').map(Number); return Array.from({ length: b - a + 1 }, (_, k) => a + k); }));
   /* the blocks not changed here: back as Word wrote them (their styles, borders, text boxes, bookmarks and links) */
   /* what was added here next to a kept block: into it, where it is a content control that can hold it */
   body = body.replace(/<!--PBK:(\d+)-->([\s\S]*?)<!--\/PBK--><!--PBA:\1:end-->([\s\S]*?)<!--\/PBA-->|<!--PBA:(\d+):start-->([\s\S]*?)<!--\/PBA--><!--PBK:\4-->([\s\S]*?)<!--\/PBK-->/g,
@@ -455,7 +465,6 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
   const shows = (oId: string) => /\.(png|jpe?g|gif|webp|bmp)$/i.test(oRels.find(r => r.id === oId)?.target ?? '');
   /* a paragraph joined here into the one before it (no longer marked anywhere, its text in the joined one): what it
      held that Write does not show goes into the joined one */
-  const marked = new Set([...body.matchAll(/<!--PB[KXA]:([\d-]+)/g)].flatMap(m => { const [a, b = a] = m[1].split('-').map(Number); return Array.from({ length: b - a + 1 }, (_, k) => a + k); }));
   const textIn = (x: string) => [...x.matchAll(/<w:t\b[^>]*>([^<]*)<\/w:t>/g)].map(m => m[1]).join('');
   body = body.replace(/<!--PBX:([\d-]+)-->([\s\S]*?)<!--\/PBX-->/g, (_m, at: string, made: string) => {
     try {
@@ -493,6 +502,15 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
   // the original's document element keeps its namespace declarations, with those the new body needs added
   const oRoot = /<w:document\b[^>]*>/.exec(oDoc)?.[0], fRoot = /<w:document\b[^>]*>/.exec(body)?.[0];
   if (oRoot && fRoot) body = body.replace(fRoot, rootWith(oRoot, fRoot));
+  /* (no two drawings share an id: Word reads that as damage) */
+  {
+    const ids = [...body.matchAll(/<wp:docPr\b[^>]*\bid="(\d+)"/g)].map(m => Number(m[1]));
+    if (new Set(ids).size < ids.length) {
+      const seen = new Set<number>();
+      let top = Math.max(0, ...ids, ...Object.entries(out).filter(([k]) => /^word\/.*\.xml$/.test(k) && k !== main).flatMap(([, v]) => [...strFromU8(v).matchAll(/<wp:docPr\b[^>]*\bid="(\d+)"/g)].map(m => Number(m[1]))));
+      body = body.replace(/(<wp:docPr\b[^>]*\bid=")(\d+)"/g, (m, a: string, i: string) => { if (!seen.has(Number(i))) { seen.add(Number(i)); return m; } return `${a}${++top}"`; });
+    }
+  }
   set(out, main, body);
   cleanKept();
   /* headers and footers changed here: what floats in them (a logo beside the words, a text box) goes back as Word had it,
@@ -540,7 +558,8 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
       drop(resolve(main, r.target));
     }
   }
-  set(out, relPart, relsXml(keepRels));
+  /* (links the body no longer points at go: one written again for a kept paragraph, or left by an earlier save) */
+  set(out, relPart, relsXml(usedLinks(keepRels, body)));
   set(out, '[Content_Types].xml', addTypes(ct, newTypes, newDefaults));
   return pack(out);
 }
@@ -1595,7 +1614,8 @@ export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slid
       });
     }
     // the original's objects PDFBrick does not read, kept where they were (with what they point at)
-    const kept: string[] = [];
+    /* (with their places in the original's drawing order: `at`, each shape's id → the place of the shape holding it) */
+    const kept: string[] = [], keptAt: number[] = [], at0 = new Map<string, number>();
     const tree = (x: string) => /<((?:[\w-]+:)?)spTree\b[^>]*>([\s\S]*)<\/\1spTree>/.exec(x);
     if (base) {
       const inner = tree(base)?.[2] ?? '';
@@ -1619,7 +1639,8 @@ export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slid
          one changed or deleted here leaves (a changed one is written again from its numbers) */
       const read = new Map((pages[i]?.charts ?? []).map(c => [c.part, c.box] as const));
       const origRels = rels(txt(O, relsOf(pl.from!)));
-      for (const el of kids) {
+      kids.forEach((el, k) => { for (const m of el.matchAll(/<(?:[\w-]+:)?cNvPr\b[^>]*\sid="(\d+)"/g)) if (!at0.has(m[1])) at0.set(m[1], k); });
+      for (const [k, el] of kids.entries()) {
         const n = /^<(?:[\w-]+:)?([\w-]+)/.exec(el)?.[1] ?? '';
         if (n === 'graphicFrame' && read.size) {
           const rid = /<(?:[\w-]+:)?chart\b[^>]*\sr:id="([^"]+)"/.exec(el)?.[1], r = rid ? origRels.find(q => q.id === rid) : undefined;
@@ -1627,19 +1648,19 @@ export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slid
           if (part && read.has(part)) {
             const box = read.get(part); if (!box) continue;
             const [bx, by, bw, bh] = box.map(v => Math.round(v * 12700));
-            kept.push(el.replace(/<((?:[\w-]+:)?)xfrm\b[^>]*>[\s\S]*?<\/\1xfrm>/, (m, pf) => `${m.slice(0, m.indexOf('>') + 1)}<a:off x="${bx}" y="${by}"/><a:ext cx="${bw}" cy="${bh}"/></${pf}xfrm>`));
+            kept.push(el.replace(/<((?:[\w-]+:)?)xfrm\b[^>]*>[\s\S]*?<\/\1xfrm>/, (m, pf) => `${m.slice(0, m.indexOf('>') + 1)}<a:off x="${bx}" y="${by}"/><a:ext cx="${bw}" cy="${bh}"/></${pf}xfrm>`)); keptAt.push(k);
             continue;
           }
         }
         const unread = (n === 'graphicFrame' && !/<(?:[\w-]+:)?tbl\b/.test(el)) || (n === 'pic' && (media(el) || odd(el))) || n === 'AlternateContent' || n === 'contentPart' || (n === 'grpSp' && (media(el) || frames(el) || odd(el)));
-        if (unread) kept.push(el);
+        if (unread) { kept.push(el); keptAt.push(k); }
       }
     }
     // their ids above the new shapes' (each shape's id is the slide's own)
     /* (a kept one keeps its own id, which its animations name, unless a new shape has it) */
     const idsIn = (x: string) => [...x.matchAll(/<(?:[\w-]+:)?cNvPr\b[^>]*\sid="(\d+)"/g)].map(m => Number(m[1])), usedIds = new Set(idsIn(fx));
     let top = Math.max(1, ...usedIds, ...idsIn(base));
-    const keptXml = kept.map(el => el.replace(/(<(?:[\w-]+:)?cNvPr\b[^>]*\sid=")(\d+)"/g, (_w, a, n) => { const v = usedIds.has(Number(n)) ? ++top : Number(n); usedIds.add(v); return `${a}${v}"`; })).join('');
+    const keptEls = kept.map(el => el.replace(/(<(?:[\w-]+:)?cNvPr\b[^>]*\sid=")(\d+)"/g, (_w, a, n) => { const v = usedIds.has(Number(n)) ? ++top : Number(n); usedIds.add(v); return `${a}${v}"`; }));
     const keptIds = new Set(kept.flatMap(el => [...el.matchAll(/\sr:(?:id|embed|link|dm|lo|qs|cs|pict)="([^"]+)"/g)].map(m => m[1])));
     /* SmartArt's drawing is named by its data part (dataModelExt relId), not by the slide's shapes */
     for (const el of kept) for (const m of el.matchAll(/\sr:dm="([^"]+)"/g)) {
@@ -1683,7 +1704,16 @@ export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slid
       const t0 = tree(base)!;
       /* (spliced, never a replacement string: a $ in the slide's text must stay a $) */
       const at = base.indexOf(t0[0]);
-      let sx = `${base.slice(0, at)}<${t0[1]}spTree>${freshTree.replace(/<\/?p:/g, m => m.replace('p:', t0[1]))}${keptXml}</${t0[1]}spTree>${base.slice(at + t0[0].length)}`;
+      /* the shapes written here and those kept, in the original's drawing order: each new shape after the one before it */
+      /* (a shape read from the slide keeps its name there: "Title 1", "Oval 4") */
+      const names = new Map([...t0[2].matchAll(/<(?:[\w-]+:)?cNvPr\b[^>]*>/g)].map(m => [/\sid="(\d+)"/.exec(m[0])?.[1] ?? '', /\sname="([^"]*)"/.exec(m[0])?.[1]] as const).filter((e): e is [string, string] => !!e[0] && e[1] !== undefined));
+      const named = (e: string) => e.replace(/<(?:[\w-]+:)?cNvPr\b[^>]*>/g, tag => { const nm = names.get(/\sid="(\d+)"/.exec(tag)?.[1] ?? ''); return nm === undefined ? tag : tag.replace(/\sname="[^"]*"/, () => ` name="${nm}"`); });
+      const mine = childrenOf(freshTree.replace(/<\/?p:/g, m => m.replace('p:', t0[1]))), lead = mine.filter(e => /^<(?:[\w-]+:)?(nvGrpSpPr|grpSpPr)\b/.test(e)), shapes = mine.filter(e => !lead.includes(e)).map(named);
+      let prev = -1;
+      const zOf = shapes.map(e => { const id = /<(?:[\w-]+:)?cNvPr\b[^>]*\sid="(\d+)"/.exec(e)?.[1], z = id !== undefined ? at0.get(id) : undefined; if (z !== undefined) prev = z; return z ?? prev + 0.5; });
+      const laid: string[] = [...lead];
+      for (let a = 0, b = 0; a < shapes.length || b < keptEls.length;) laid.push(b >= keptEls.length || (a < shapes.length && zOf[a] < keptAt[b]) ? shapes[a++] : keptEls[b++]);
+      let sx = `${base.slice(0, at)}<${t0[1]}spTree>${laid.join('')}</${t0[1]}spTree>${base.slice(at + t0[0].length)}`;
       const shown = showIn(sx, fx, pages[i]?.show ?? {}); sx = shown.xml; if (told) told.lost += shown.lost;
       /* the background chosen here (a colour), replacing the slide's; a colour taken away goes, a picture or the
          theme's background stays */

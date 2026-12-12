@@ -241,7 +241,7 @@ export function around(made: string, orig: string | undefined, same: Pics = NO_P
   const kids = childrenOf(made);
   const firstTbl = (xs: string[]) => xs.findIndex(k => nameOf(k) === 'w:tbl');
   if (nameOf(orig) === 'w:tbl') { const t = firstTbl(kids); return kids.map((k, i) => (i === t ? restoreTable(k, orig, same) : k)).join(''); }
-  if (nameOf(orig) === 'w:p') return paraBack(floatBack(made, orig, same), orig);
+  if (nameOf(orig) === 'w:p') return marksBack(paraBack(floatBack(made, orig, same), orig), orig);
   /* (custom XML round blocks: its element and settings round them again) */
   if (nameOf(orig) === 'w:customXml') { const set = kid(orig, 'w:customXmlPr'); return kids.length ? make(orig, [...(set ? [set] : []), ...kids]) : made; }
   if (nameOf(orig) !== 'w:sdt') return made;
@@ -383,6 +383,47 @@ function pairBoxes(made: string[], orig: string[]): (number | undefined)[] {
   return pair;
 }
 
+/* where something that was after `before` letters of the original text (`oText`, its letters) goes in the text now:
+   after the words that were before it (or before those after it), else at the next gap between words */
+function placeNow(oText: string[], before: number, t: string): number {
+  const near = (ctx: string, from: number, after: boolean) => {
+    if (ctx.trim().length < 3) return -1;
+    let best = -1, gap = Infinity;
+    for (let i = t.indexOf(ctx); i >= 0; i = t.indexOf(ctx, i + 1)) { const at = graphemes(t.slice(0, i)).length + (after ? graphemes(ctx).length : 0), d = Math.abs(at - from); if (d < gap) { gap = d; best = at; } }
+    return best;
+  };
+  const b = near(oText.slice(Math.max(0, before - 12), before).join(''), before, true);
+  if (b >= 0) return b;
+  const a = near(oText.slice(before, before + 12).join(''), before, false);
+  if (a >= 0) return a;
+  /* (the words on both sides changed: at the next gap between words, never inside one) */
+  const g = graphemes(t); let k = Math.min(before, g.length);
+  while (k > 0 && k < g.length && g[k - 1].trim() && g[k].trim()) k++;
+  return k;
+}
+
+/** A paragraph changed here with its bookmarks where Word had them in its words: one that held only some of the
+ *  paragraph (a figure's number, the words a cross-reference shows) holds those words again, not the whole paragraph. */
+export function marksBack(made: string, orig: string): string {
+  const oText = graphemes(plainText(orig)), len = oText.length, esc = (v: string) => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  let out = made;
+  for (const s of orig.matchAll(/<w:bookmarkStart\b[^>]*>/g)) {
+    const name = /\bw:name="([^"]+)"/.exec(s[0])?.[1], id = /\bw:id="([^"]+)"/.exec(s[0])?.[1]; if (!name || id === undefined) continue;
+    const e = new RegExp(`<w:bookmarkEnd\\b[^>]*\\bw:id="${esc(id)}"[^>]*>`).exec(orig.slice(s.index!)); if (!e) continue;
+    const a = graphemes(plainText(orig.slice(0, s.index))).length, b = graphemes(plainText(orig.slice(0, s.index! + e.index))).length;
+    /* (one round the whole paragraph is as written) */
+    if (a === 0 && b >= len) continue;
+    const ms = new RegExp(`<w:bookmarkStart\\b[^>]*\\bw:name="${esc(name)}"[^>]*/>`).exec(out), mid = ms ? /\bw:id="([^"]+)"/.exec(ms[0])?.[1] : undefined; if (!ms || mid === undefined) continue;
+    const me = new RegExp(`<w:bookmarkEnd\\b[^>]*\\bw:id="${esc(mid)}"[^>]*/>`).exec(out); if (!me || me.index < ms.index) continue;
+    const p = spans(out, 'w:p').find(x => x.at <= ms.index && me.index < x.end); if (!p) continue;
+    const para = out.slice(p.at, p.end), bare = para.replace(ms[0], '').replace(me[0], ''), now = plainText(bare), n = graphemes(now).length;
+    const na = a === 0 ? 0 : Math.min(n, placeNow(oText, a, now)), nb = b >= len ? n : Math.max(na, Math.min(n, placeNow(oText, b, now)));
+    /* (the end first: a start put at the same place goes before it) */
+    out = out.slice(0, p.at) + make(bare, insertAt(insertAt(kidsOf(bare), me[0], nb), ms[0], na)) + out.slice(p.end);
+  }
+  return out;
+}
+
 /** A paragraph written new here, with its floating text boxes and pictures put back where Word had them: each box's
  *  anchor, position and wrapping as in the file, holding the text as it is now (a box taken away here goes); each
  *  floating picture still floating as read (not given another wrapping here) as in the file, at its new size when
@@ -395,22 +436,7 @@ export function floatBack(made: string, orig: string, pics: Pics = NO_PICS): str
      letters of the paragraph's text (not the boxes') as were before it */
   const oText = graphemes(plainText(orig));
   const beforeOf = (at: number) => graphemes(plainText(orig.slice(0, at))).length;
-  const whereNow = (before: number, now: string[]) => {
-    const near = (ctx: string, from: number, after: boolean) => {
-      if (ctx.trim().length < 3) return -1;
-      const t = now.join(''); let best = -1, gap = Infinity;
-      for (let i = t.indexOf(ctx); i >= 0; i = t.indexOf(ctx, i + 1)) { const at = graphemes(t.slice(0, i)).length + (after ? graphemes(ctx).length : 0), d = Math.abs(at - from); if (d < gap) { gap = d; best = at; } }
-      return best;
-    };
-    const b = near(oText.slice(Math.max(0, before - 12), before).join(''), before, true);
-    if (b >= 0) return b;
-    const a = near(oText.slice(before, before + 12).join(''), before, false);
-    if (a >= 0) return a;
-    /* (the words on both sides changed: at the next gap between words, never inside one) */
-    const g = graphemes(now.join('')); let k = Math.min(before, g.length);
-    while (k > 0 && k < g.length && g[k - 1].trim() && g[k].trim()) k++;
-    return k;
-  };
+  const whereNow = (before: number, now: string[]) => placeNow(oText, before, now.join(''));
   /* the paragraphs written here that text goes in, in order (not those that are a box written in line) */
   const hostParas = () => out.map((k2, i) => (nameOf(k2) === 'w:p' && !isBoxPara(k2) ? i : -1)).filter(i => i >= 0);
   const place = (items: { run: string; before: number }[]) => {
