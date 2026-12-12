@@ -105,3 +105,34 @@ describe('a book as LaTeX', () => {
     expect(main.match(/\\appendix/g)).toHaveLength(1);
   });
 });
+
+describe('Story video', () => {
+  it('when the encoder fails part way, its pictures and the encoder are let go', async () => {
+    vi.doMock('../src/story/render', () => ({ drawScene: () => {} }));
+    const closed: string[] = [];
+    let onError: ((e: Error) => void) | null = null, frames = 0;
+    class Enc {
+      state = 'configured'; encodeQueueSize = 0;
+      static isConfigSupported = async () => ({ supported: true });
+      constructor(o: { error: (e: Error) => void }) { onError = o.error; }
+      configure() {}
+      encode() { if (++frames === 3) onError!(new Error('encoder broke')); }
+      async flush() {}
+      close() { this.state = 'closed'; closed.push('encoder'); }
+    }
+    vi.stubGlobal('VideoEncoder', Enc);
+    vi.stubGlobal('VideoFrame', class { close() { closed.push('frame'); } });
+    vi.stubGlobal('OffscreenCanvas', class { getContext() { return {}; } });
+    vi.stubGlobal('fetch', async () => ({ blob: async () => new Blob() }));
+    vi.stubGlobal('createImageBitmap', async () => ({ close: () => closed.push('picture') }));
+    const { makeVideo } = await import('../src/story/video');
+    const { newScene } = await import('../src/story/model');
+    const story = { title: 'S', output: 'video' as const, theme: 'light' as const, video: '720p' as const, paper: 'a4' as const,
+      scenes: [newScene('picture', { src: 'data:image/png;base64,AA==', seconds: 1 }), newScene('picture', { src: 'data:image/png;base64,AA==', seconds: 1 })] };
+    await expect(makeVideo(story, () => {}, () => false)).rejects.toThrow('encoder broke');
+    expect(closed.filter(x => x === 'encoder')).toHaveLength(1);
+    expect(closed.filter(x => x === 'picture')).toHaveLength(1);
+    expect(closed.filter(x => x === 'frame')).toHaveLength(frames);
+    vi.unstubAllGlobals(); vi.doUnmock('../src/story/render');
+  });
+});
