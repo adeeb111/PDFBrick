@@ -170,8 +170,9 @@ export function chartSvg(type: ChartType, d: ChartData, title: string, W: number
     if (type === 'scatter') for (const s of d.series) for (const v of s.values) if (v !== null && v < min) min = v;
 
     const step = niceStep(max - min || 1), lo = Math.floor(min / step) * step;
-    // the axis always spans at least one step: a series whose values are all the same still draws
-    let hi = Math.ceil(max / step) * step || step;
+    // the axis always spans at least one step: a series whose values are all the same still draws. A series all below
+    // zero ends at 0, with no empty band above it
+    let hi = Math.ceil(max / step) * step;
     if (!(hi > lo)) hi = lo + step;
     /* the value axis runs up the chart, or across it for horizontal bars */
     const vPos = (v: number) => (flip ? L + ((v - lo) / (hi - lo)) * pw : T + ph - ((v - lo) / (hi - lo)) * ph);
