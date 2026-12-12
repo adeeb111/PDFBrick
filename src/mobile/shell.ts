@@ -11,7 +11,7 @@ import { toolById } from '../tools/registry';
 import { lead } from '../ui/rows';
 import { THEME_ICON } from '../app/solo';
 import { drawings } from '../draw/store';
-import { flowFrame } from '../office/flow';
+import { flowFrame } from '../draw/model';
 import { refresh } from '../app/state';
 import { t, tn, LANGS, currentLang, dateTime } from '../i18n/i18n';
 

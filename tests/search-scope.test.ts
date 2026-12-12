@@ -42,6 +42,15 @@ describe('search scope', () => {
     followFile();
     await vi.waitFor(() => expect(state.search.hits.map(h => h.docId)).toEqual([a, b, c]));
   });
+  it('finds the words of an unsaved drawing (draw/features is loaded for it, not at startup)', async () => {
+    const { drawings } = await import('../src/draw/store');
+    const [a] = controller.list().map(d => d.id);
+    vi.spyOn(renderer, 'search').mockResolvedValue([] as never);
+    drawings.change(a, 0, p => { p.texts.push({ id: 'DT:1', x: 10, y: 20, text: 'a drawn word here' } as never); });
+    Object.assign(state.search, { query: 'drawn', scope: a });
+    await runSearch();
+    expect(state.search.hits.map(h => [h.drawing, h.match, h.page])).toEqual([[true, 'drawn', 0]]);
+  });
 });
 
 describe('Enter with the same words', () => {

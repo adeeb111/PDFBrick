@@ -4,7 +4,6 @@ import { state, controller, renderer, refresh, type SearchHit } from '../app/sta
 import { switchDoc } from '../app/actions';
 import { scrollToPage, revealActiveHit } from '../workspaces/home';
 import { drawings } from '../draw/store';
-import { drawingTexts } from '../draw/features';
 import { SPLIT, HYPHEN_BREAK, joinedWithMap, crossesSplit } from './split-words';
 import { t as tr } from '../i18n/i18n';
 import { CAREFUL, carefulLines, linesPlaced } from '../text/page-text';
@@ -128,7 +127,9 @@ export async function runSearch(only?: string) {
       // words in PDFBrick drawings (box names, fields, line labels, notes, table cells) are searched too
       const plain = re ?? new RegExp(s.wholeWord ? `(?<![\\p{L}\\p{N}_])${esc(s.query)}(?![\\p{L}\\p{N}_])` : esc(s.query), (s.matchCase ? 'g' : 'gi') + (s.wholeWord ? 'u' : ''));
       // (once a drawing is in the PDF its words are PDF text, found above, so only unsaved drawings are added)
-      if (drawings.isDirty(d.id)) for (const [pg, dp] of drawings.allPages(d.id)) for (const t of drawingTexts(dp)) {
+      /* (draw/features is loaded only then: it is not needed at startup) */
+      const drawingTexts = drawings.isDirty(d.id) ? (await import('../draw/features')).drawingTexts : null;
+      if (drawingTexts) for (const [pg, dp] of drawings.allPages(d.id)) for (const t of drawingTexts(dp)) {
         if (hits.length >= MAX_HITS) break;
         // every match in the text, not only the first
         for (const m of t.text.matchAll(new RegExp(plain.source, plain.flags.includes('g') ? plain.flags : plain.flags + 'g'))) {
