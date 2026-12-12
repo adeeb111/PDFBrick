@@ -127,6 +127,14 @@ export async function keysFor(bytes: Uint8Array, name: string, pages: number): P
   return keys;
 }
 
+/** The most keys a book keeps. */
+export const MOST_KEYS = 24;
+/** A book's keys with the ones its file has now: those first, then the ones it had, at most MOST_KEYS. Every saved
+ *  version of a file brings a new fingerprint and a renamed one a new name, so the keys of a book edited often would
+ *  otherwise grow for good (and every book is looked through by them each time a file is opened). Its PDF ID is among
+ *  the file's own keys each time, so it is never the one let go. */
+export const mergeKeys = (had: string[], now: string[]) => [...new Set([...now, ...had])].slice(0, MOST_KEYS);
+
 /** The book a file is, by its keys. The name and page count only find a book that has no ID or fingerprint of its
  *  own (a place kept before those were saved): two different files called Notes.pdf with the same number of pages
  *  are two books, and the second must not open at the first's place and be merged into it. */
