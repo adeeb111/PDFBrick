@@ -4,7 +4,7 @@
 // page draws any more is taken out of every resources list that names it, so the save drops it.
 import { PDFDocument, PDFName, PDFDict, PDFArray, PDFRef, PDFStream, PDFRawStream } from 'pdf-lib';
 import { tokens } from '../core/content';
-import { decodeWhole } from '../inspect/stream';
+import { decodeWhole, plainContents } from '../inspect/stream';
 
 /** The resources list each operator names from. */
 const CATS: Record<string, string> = { Do: 'XObject', Tf: 'Font', scn: 'Pattern', SCN: 'Pattern', gs: 'ExtGState', sh: 'Shading' };
@@ -22,7 +22,7 @@ export function namedBy(doc: PDFDocument): Map<PDFRef, Set<number>> {
     const v = look(o);
     if (v instanceof PDFArray) { const parts = v.asArray().map(text); return parts.some(p => p === null) ? null : parts.join('\n'); }
     if (v instanceof PDFRawStream) { try { return new TextDecoder('latin1').decode(decodeWhole(v)); } catch { return null; } }
-    if (v instanceof PDFStream) { try { return new TextDecoder('latin1').decode((v as unknown as { getContents(): Uint8Array }).getContents()); } catch { return null; } }
+    if (v instanceof PDFStream) { try { return new TextDecoder('latin1').decode(plainContents(v)); } catch { return null; } }
     return '';
   };
   const visit = (src: unknown, res: PDFDict | undefined, i: number, depth: number) => {
