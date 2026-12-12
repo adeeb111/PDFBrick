@@ -345,9 +345,11 @@ export async function exportMarkdown(nb: Notebook, file: (id: string) => Promise
     for (const [i, p] of s.pages.entries()) {
       let pic = 0;
       const picture = (url: string) => {
-        const m = /^data:image\/(png|jpeg);base64,(.*)$/.exec(url); if (!m) return '';
+        const m = /^data:image\/(png|jpeg);base64,(.*)$/s.exec(url); if (!m) return '';
+        /* a damaged picture is left out; the rest of the notebook is still exported */
+        let bytes: Uint8Array;
+        try { bytes = b64(m[2]); } catch { return ''; }
         const name = unique(`${dir}/_resources/${safeName(pageTitle(p, i), 'page')}-${++pic}.${m[1] === 'jpeg' ? 'jpg' : 'png'}`);
-        const bin = atob(m[2]), bytes = new Uint8Array(bin.length); for (let j = 0; j < bin.length; j++) bytes[j] = bin.charCodeAt(j);
         out[name] = bytes; return encodeURI(name.slice(dir.length + 1));
       };
       let md = `# ${pageTitle(p, i)}\n\n${toMarkdown(p.html, picture)}`;
@@ -374,8 +376,11 @@ export async function exportEnex(nb: Notebook, file: (id: string) => Promise<Uin
     const resource = (bytes: Uint8Array, mime: string, name: string) => { const h = md5(bytes); if (hashes.has(h)) return h; hashes.add(h); res.push(`<resource><data encoding="base64">${enc(bytes)}</data><mime>${xmlEsc(mime)}</mime><resource-attributes><file-name>${xmlEsc(name)}</file-name></resource-attributes></resource>`); return h; };
     const d = new DOMParser().parseFromString(`<body>${p.html}</body>`, 'text/html');
     for (const img of [...d.querySelectorAll('img')]) {
-      const m = /^data:(image\/(?:png|jpeg));base64,(.*)$/.exec(img.getAttribute('src') ?? ''); if (!m) { img.replaceWith(noPicture(img.getAttribute('alt') ?? '', '')); continue; }
-      const bin = atob(m[2]), bytes = new Uint8Array(bin.length); for (let j = 0; j < bin.length; j++) bytes[j] = bin.charCodeAt(j);
+      const m = /^data:(image\/(?:png|jpeg));base64,(.*)$/s.exec(img.getAttribute('src') ?? '');
+      /* a damaged picture is said in its place, as one of another kind is; the rest of the notebook is still exported */
+      let bytes: Uint8Array | null = null;
+      if (m) try { bytes = b64(m[2]); } catch { bytes = null; }
+      if (!m || !bytes) { img.replaceWith(noPicture(img.getAttribute('alt') ?? '', '')); continue; }
       const media = d.createElement('en-media'); media.setAttribute('type', m[1]); media.setAttribute('hash', resource(bytes, m[1], img.getAttribute('alt') || 'picture'));
       img.replaceWith(media);
     }
