@@ -1116,7 +1116,10 @@ function run(cmd: string) {
     /* while tracking, the steps tracked here are undone here (the browser's undo does not know them) */
     /* (with nothing left to undo in the text, the slide's own steps: a box moved, a background) */
     if (W.activeFrame() && ((T && T.undoTracked(layer, cmd === 'redo')) || undoStep(W.activeFrame(), cmd === 'redo') || (document.queryCommandEnabled(cmd) && document.execCommand(cmd)))) return;
-    if (cmd === 'undo') drawings.undo(docId()); else drawings.redo(docId());
+    /* the boxes' own steps first; with none left, the document's (a slide added, a page turned), as Ctrl+Z did before */
+    const id = docId();
+    if (cmd === 'undo') { if (drawings.canUndo(id)) drawings.undo(id); else if (controller.canUndo(id)) controller.undo(id); }
+    else if (drawings.canRedo(id)) drawings.redo(id); else if (controller.canRedo(id)) controller.redo(id);
     return;
   }
   if (cmd === 'nav') { void import('../office/write-nav').then(N => { N.setNavWanted(!N.navWanted()); paintNav(); }); return; }
