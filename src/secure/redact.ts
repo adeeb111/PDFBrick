@@ -10,6 +10,7 @@ import { collectGarbage } from '../core/gc';
 import { dropWidgets } from '../core/form-prune';
 import { decodeWhole } from '../inspect/stream';
 import { vectorUnder } from './redact-vector';
+import { dropOrphans, namedBy, picturesLike } from './redact-orphans';
 import { blankElsewhere, inAttached, leftElsewhere, foundElsewhere, inFileData, skeleton, wholeWord, type Wanted } from './find-elsewhere';
 import { t, tn } from '../i18n/i18n';
 
@@ -372,6 +373,9 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
   const fieldsGone: string[] = [];
   // pages given their own picture list, and the blacked-out copies only they draw (changed in place if marked again)
   const owned = new Set<PDFPage>(), copies = new Set<PDFRef>();
+  /* the stored bytes of each picture blacked out (its original may stay listed where the page no longer draws it: under
+     a second name, in resources the page inherited or shares), and the fonts the page let go */
+  const originals: Uint8Array[] = [], letGo = new Set<PDFRef>();
   /* every comment, link, field and field box removed, emptied at the end */
   const removed = new Set<PDFDict>();
   for (const [i, boxes] of marks) {
@@ -424,17 +428,20 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
         const black = xo && ref instanceof PDFRef ? await blackOutImage(doc, ref, mul(placed.m, fromScan), hit).catch(() => null) : null;
         if (!xo || !(ref instanceof PDFRef) || !black) { raster.add(i); continue; }
         if (copies.has(ref)) { doc.context.assign(ref, black); continue; }
-        // the same picture may be drawn on other pages (a logo, a letterhead): only this page gets the blacked-out copy
+        const was = doc.context.lookup(ref);
+        if (was instanceof PDFRawStream) originals.push(was.contents);
+        // the same picture may be drawn on other pages (a logo, a letterhead): only this page gets the blacked-out copy,
+        // under every name this page lists it by
         const copy = doc.context.register(black);
         copies.add(copy);
-        xo.set(PDFName.of(placed.name), copy);
+        for (const [k, v] of xo.entries()) if (v === ref) xo.set(k, copy);
       }
     }
     drawBoxes(page, boxes);
     // a font only the removed words were set in still lists their letters: the page lets it go, and the save drops it
     // when no other page uses it
     const { dropUnusedFonts } = await import('./redact-text');
-    dropUnusedFonts(doc, page);
+    dropUnusedFonts(doc, page, letGo);
   }
   for (const d of removed) wipe(doc, d);
   if (fieldsGone.length) notes.push([t('Form fields under the marks'), t('{n} removed with their answers', { n: fieldsGone.length }), t('Done')]);
@@ -451,6 +458,8 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
   // PDFBrick's editable drawings keep their words outside the page (and the list of what they drew, which a later save
   // would draw again from them): what they drew stays on the pages, redacted like the rest
   for (const k of [...DATA_KEYS, ...ART_KEYS]) doc.catalog.delete(PDFName.of(k));
+  // the originals of the pictures blacked out, and the fonts let go, wherever they are still listed and no page draws them
+  dropOrphans(doc, new Set([...picturesLike(doc, originals), ...letGo]));
   // what was removed (pictures replaced, fields, comments) must not stay in the file as unused objects
   collectGarbage(doc);
   let out = await doc.save();
@@ -471,8 +480,11 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
       return m;
     });
     const d2 = await PDFDocument.load(out, { updateMetadata: false });
+    /* (what those pages drew, which resources they inherit or share may still list when no other page draws it) */
+    const drew = new Set([...namedBy(d2)].filter(([, on]) => [...on].some(i => raster.has(i))).map(([ref]) => ref));
     let flattened = 0;
     for (const [i, jpg] of imgs) flattened += (await pageToPicture(d2, i, jpg)).flattened;
+    dropOrphans(d2, drew);
     /* the replaced pages' text and comments go from the file */
     collectGarbage(d2);
     out = await d2.save();
@@ -528,6 +540,22 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
   const att = read ? await read.then(d => inAttached(d, words)).catch(() => ({ holding: [] as string[], unread: [t('Attached files')] })) : { holding: [], unread: [] };
   if (att.holding.length) { passed = false; checks.push([t('Attached files'), att.holding.join(', '), t('STILL THERE: the words are in it, and Redact does not change attached files')]); }
   if (att.unread.length) checks.push([t('Attached files'), att.unread.join(', '), t('Not checked: open it and look for the words')]);
+  /* the pictures blacked out: no original may stay in the file where no page draws it (listed under another name, in
+     resources the page inherits or shares), nor be drawn under a mark */
+  const pictureLeft = originals.length ? await PDFDocument.load(out, { updateMetadata: false }).then(d => {
+    const drawn = namedBy(d);
+    return picturesLike(d, originals).some(ref => {
+      const on = drawn.get(ref);
+      if (!on) return true;
+      return [...on].some(i => {
+        const boxes = marks.get(i), pg = d.getPage(i);
+        if (!boxes) return false;
+        const fromScan = mul(displayMatrix(pg) as M, inv(shownMatrix(pg)));
+        return scanPage(d, pg).images.some(im => im.ref === ref && boxes.some(b => overlap(b, mapBox(fromScan, im)) > 0));
+      });
+    });
+  }).catch(() => true) : false;
+  if (pictureLeft) { passed = false; checks.push([t('Pictures under the marks'), '', t('FAILED: the original picture is still in the file')]); }
   /* drawings still under a mark (anything the removal would take out, or could not) */
   const shapes = await PDFDocument.load(out, { updateMetadata: false }).then(d => new Set([...marks].filter(([i, boxes]) => {
     const v = vectorUnder(d, d.getPage(i), boxes, inv(shownMatrix(d.getPage(i))));
