@@ -17,7 +17,8 @@
 import { store, KEYS } from './memory';
 
 export interface Card { q: string; a: string; year?: number; asked?: boolean; at: number }
-const cards = (): Card[] => { try { const v = JSON.parse(localStorage.getItem(KEYS.life) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
+/* (only cards with words: a damaged entry, null or a number, is left out, as it made every look-up throw, R5C-12) */
+const cards = (): Card[] => { try { const v: unknown = JSON.parse(localStorage.getItem(KEYS.life) || '[]'); return Array.isArray(v) ? v.filter((c): c is Card => !!c && typeof c === 'object' && typeof (c as Card).q === 'string') : []; } catch { return []; } };
 export const lifeGet = (q: string): Card | undefined => cards().find(c => c.q === q);
 /** Keeps a card (a = null takes it away). */
 export function lifeSet(q: string, a: string | null, more: Partial<Card> = {}): boolean {
