@@ -5,7 +5,8 @@ import { newBook, type Chapter } from '../src/publish/book';
 import type { Words } from '../src/publish/assemble';
 vi.mock('../src/app/state', () => ({ state: { prefs: {} }, controller: {}, renderer: {} }));
 const { indexEntries } = await import('../src/publish/build');
-const { bookParts } = await import('../src/publish/exports');
+const { bookParts, latex } = await import('../src/publish/exports');
+const { unzipSync, strFromU8 } = await import('fflate');
 
 const W: Words = { contents: 'Contents', references: 'References', index: 'Index', appendix: 'Appendix', by: 'by' };
 
@@ -88,5 +89,19 @@ describe('Workflow Set properties step', () => {
       const out = await PDFDocument.load(await step.run!(await d.save(), { title: 'Copy of {name}', author: '', subject: '' }, { renderer: null as never, name, log: () => {} }));
       expect(out.getTitle()).toBe(`Copy of ${name.slice(0, -4)}`);
     }
+  });
+});
+
+describe('a book as LaTeX', () => {
+  it('its appendices are lettered (\\appendix before the first), as in the other outputs', () => {
+    const chs: Chapter[] = [
+      { id: 'a', title: 'a', html: '<h1>One</h1><p>x</p>', sources: [], updated: 1 },
+      { id: 'b', title: 'b', html: '<h1>Data</h1><p>y</p>', sources: [], updated: 1, kind: 'appendix' },
+      { id: 'c', title: 'c', html: '<h1>More data</h1><p>z</p>', sources: [], updated: 1, kind: 'appendix' },
+    ];
+    const b = { ...newBook('B'), chapters: chs };
+    const main = strFromU8(unzipSync(latex(b, bookParts(b, chs, W)))['main.tex']);
+    expect(main).toContain('\\include{ch1}\n\\appendix\n\\include{chA}\n\\include{chB}');
+    expect(main.match(/\\appendix/g)).toHaveLength(1);
   });
 });

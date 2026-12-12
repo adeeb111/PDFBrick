@@ -156,7 +156,7 @@ ${chapterCmd}\\title{${tex(b.title)}${b.subtitle ? `\\\\\\large ${tex(b.subtitle
 \\date{}
 \\begin{document}
 ${b.front.title ? '\\maketitle\n' : ''}${b.front.contents ? '\\tableofcontents\n' : ''}
-${x.parts.map(p => `\\include{${p.id}}`).join('\n')}
+${x.parts.map((p, i) => `${/^ch\d+$/.test(p.id) || x.parts.slice(0, i).some(q => !/^ch\d+$/.test(q.id)) ? '' : '\\appendix\n'}\\include{${p.id}}`).join('\n')}
 ${x.sources.length ? `${natbib.startsWith('\\usepackage') ? natbib.split('\n')[1] : natbib}\n\\bibliography{refs}\n` : ''}\\end{document}
 `);
   return zipSync(files);
