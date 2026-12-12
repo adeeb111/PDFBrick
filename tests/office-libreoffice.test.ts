@@ -6,10 +6,12 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { strFromU8, strToU8, zipSync } from 'fflate';
 import { safeUnzip } from '../src/formats/zip';
-import { mergeDocx } from '../src/office/package';
+import { mergeDocx, mergePptx } from '../src/office/package';
+import { pptxToSlides, slidesToPptx } from '../src/office/pptx-io';
 import { docxToHtml, htmlToDocx, HF_FILE, hfFileOf } from '../src/office/docx-io';
 import { HF_KEYS } from '../src/draw/model';
 import { officeLosses, keptOnSave } from '../src/office/losses';
+import { unusedMedia } from './qualification/office-helpers';
 
 const DIR = join(__dirname, 'fixtures/office-corpus');
 const load = (f: string) => new Uint8Array(readFileSync(join(DIR, f)));
@@ -87,5 +89,26 @@ describe('Word: saving again and again', () => {
     const html = docxToHtml(cur).html;
     expect(html).toContain('Step two, save 4');
     expect(html).toMatch(/<ol\b[\s\S]*Step one[\s\S]*Step three/);
+  });
+});
+
+describe('PowerPoint: saving a slide with a picture again and again', () => {
+  it('keeps one copy of the picture and leaves none unused', () => {
+    const orig = load('libreoffice-deck.pptx');
+    let cur: Uint8Array = orig;
+    const counts: number[] = [];
+    for (let r = 1; r <= 4; r++) {
+      const { size, slides } = pptxToSlides(cur), at = slides.findIndex(p => p.pics.length);
+      expect(at).toBeGreaterThanOrEqual(0);
+      const fr = slides[at].frames.find(f => /<p\b/.test(f.html))!;
+      fr.html = fr.html.replace(/<\/p>/, ` r${r}</p>`);
+      cur = mergePptx(cur, slidesToPptx(slides, size, 'x'), slides.map((p, i) => ({ slide: p.slide, changed: i === at })), undefined, []);
+      counts.push(Object.keys(parts(cur)).filter(n => /^ppt\/media\//.test(n)).length);
+      expect(unusedMedia(cur)).toEqual([]);
+    }
+    expect(counts.every(n => n === counts[0]), counts.join(' ')).toBe(true);
+    expect(counts[0]).toBe(Object.keys(parts(orig)).filter(n => /^ppt\/media\//.test(n)).length);
+    const back = pptxToSlides(cur).slides;
+    expect(back.some(p => p.pics.length && p.frames.some(f => f.html.includes(' r4')))).toBe(true);
   });
 });

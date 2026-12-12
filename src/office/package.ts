@@ -1482,6 +1482,13 @@ export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slid
     return nm;
   };
 
+  /* a picture the package already has, byte for byte (saving twice never adds a copy), and the pictures and media the
+     changed slides no longer use (gone at the end, when nothing else points at them) */
+  const sameMedia = (b: Uint8Array | undefined) => {
+    if (!b) return undefined;
+    return Object.keys(out).find(n => /^ppt\/media\/[^/]+$/i.test(n) && out[n].length === b.length && out[n].every((v, k) => v === b[k]));
+  };
+  const leftMedia = new Set<string>();
   // first: where each page's slide goes (its original part, or a new one), so jumps between slides find them
   const used = new Set<string>();
   /* a slide shown twice (a copy made here) is a new part made from the original: its layout, background and the
@@ -1622,6 +1629,7 @@ export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slid
     // (a relationship the old shapes used goes with them; the rest stay: the layout, notes, comments, tags…)
     const shapeRel = /\/(image|hyperlink|media|video|audio|chart|oleObject|package|slide|diagram\w*|ink|control)$/;
     for (const r of oRels) if (!shapeRel.test(r.type) || keptIds.has(r.id)) { finalRels.push(r); relIds.add(r.id); }
+      else if (pl.orig && r.mode !== 'External') leftMedia.add(resolve(pl.from!, r.target));
     /* (a copy nothing on the slide uses, its chart changed or deleted here, is not left behind) */
     for (const [id, name] of copies) if (!relIds.has(id)) { delete out[name]; delete out[relsOf(name)]; const k = overrides.findIndex(q => q[0] === name); if (k >= 0) overrides.splice(k, 1); }
     const rn = new Map<string, string>();
@@ -1639,9 +1647,9 @@ export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slid
         finalRels.push({ id, type: r.type, target: relative(pl.part, name), xml: relXml(id, r.type, relative(pl.part, name)) });
         continue;
       }
-      // a picture: copied under a name not taken
-      const src = resolve(fPart, r.target), ext = src.split('.').pop() ?? 'png', name = free('ppt/media/image', ext);
-      out[name] = F[src];
+      // a picture: copied under a name not taken (one the file already has, byte for byte, is that part again)
+      const src = resolve(fPart, r.target), ext = src.split('.').pop() ?? 'png', name = sameMedia(F[src]) ?? free('ppt/media/image', ext);
+      if (!out[name]) out[name] = F[src];
       if (IMAGE_TYPES[ext]) ct = addTypes(ct, [], [[ext, IMAGE_TYPES[ext]]]);
       finalRels.push({ id, type: r.type, target: relative(pl.part, name), xml: relXml(id, r.type, relative(pl.part, name)) });
     }
@@ -1799,6 +1807,11 @@ export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slid
   }
   set(out, presPart, pres);
   set(out, pRelsPart, relsXml(keptRels));
+  if (leftMedia.size) {
+    const still = new Set<string>();
+    for (const name of Object.keys(out)) { const m = /^(.*?)_rels\/([^/]+)\.rels$/.exec(name); if (!m) continue; for (const r of rels(txt(out, name))) if (r.mode !== 'External') still.add(resolve(m[1] + m[2], r.target)); }
+    for (const p of leftMedia) if (/^ppt\/media\//i.test(p) && out[p] && !still.has(p)) { delete out[p]; ct = dropType(ct, p); }
+  }
   set(out, '[Content_Types].xml', addTypes(ct, overrides, []));
   return pack(out);
 }
