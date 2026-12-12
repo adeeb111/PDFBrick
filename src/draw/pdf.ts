@@ -354,8 +354,50 @@ async function eraseUnderCovers(doc: PDFDocument, pages: Map<number, DPage>): Pr
   return changed ? out : pages;
 }
 
+/* the names drawOnPages gives what it adds to a page's resources (pdf-lib adds a dash and a number) */
+const ART_RES = /^Ork(?:GS\d+|T\d+|Img\d+|F|FB|FM)-\d+$/;
+const RES_KINDS = ['Font', 'XObject', 'ExtGState'].map(k => PDFName.of(k));
+
+/** The fonts, pictures and opacity states earlier drawn art put in these pages' resources, taken out once that art is
+ *  gone: without this every save kept them and added a new copy (R5C-01). Only names PDFBrick's drawing gives, and only
+ *  those no content left on the page (or on a page sharing the same list) still uses: the page's own resources, and
+ *  flattened art drawn into it for good, stay. */
+function dropArtResources(doc: PDFDocument, pages: PDFPage[]) {
+  const RES = PDFName.of('Resources');
+  const kindDict = (p: PDFPage, kind: PDFName) => { const r = p.node.lookup(RES); const d = r instanceof PDFDict ? r.lookup(kind) : undefined; return d instanceof PDFDict ? d : null; };
+  const used = new Map<PDFPage, string | null>();
+  /* every name the page's content mentions, as text; null when a stream cannot be read (nothing is taken out then) */
+  const contentText = (p: PDFPage) => {
+    if (used.has(p)) return used.get(p)!;
+    let s: string | null = '';
+    try {
+      for (const r of contentRefs(p)) {
+        const st = doc.context.lookup(r);
+        if (st instanceof PDFRawStream) s += new TextDecoder('latin1').decode(decodePDFRawStream(st).decode()) + '\n';
+        else if (st) s += new TextDecoder('latin1').decode((st as unknown as { getContents(): Uint8Array }).getContents()) + '\n';
+      }
+    } catch { s = null; }
+    used.set(p, s);
+    return s;
+  };
+  const all = doc.getPages();
+  for (const page of pages) for (const kind of RES_KINDS) {
+    const dict = kindDict(page, kind);
+    if (!dict) continue;
+    const ours = dict.keys().filter(n => ART_RES.test(n.decodeText()));
+    if (!ours.length) continue;
+    const texts = all.filter(p => p === page || kindDict(p, kind) === dict).map(contentText);
+    if (texts.some(x => x === null)) continue;
+    for (const n of ours) {
+      const re = new RegExp(`/${n.decodeText()}(?![^\\s()<>\\[\\]{}/%])`);
+      if (!texts.some(x => re.test(x!))) dict.delete(n);
+    }
+  }
+}
+
 /** Removes art an earlier PDFBrick save drew, so it is never painted twice or left hidden in the file. */
 function stripArt(doc: PDFDocument) {
+  const touched = new Set<PDFPage>();
   for (const key of [ART, OLD_ART]) {
   const arr = doc.catalog.lookup(key);
   if (arr instanceof PDFArray) {
@@ -364,6 +406,7 @@ function stripArt(doc: PDFDocument) {
       const pageRef = items[k], streamRef = items[k + 1];
       if (!(pageRef instanceof PDFRef) || !(streamRef instanceof PDFRef)) continue;
       const page = doc.getPages().find(p => p.ref.toString() === pageRef.toString());
+      if (page) touched.add(page);
       /* (the page's list may itself be stored by reference) */
       const contents = page?.node.lookup(PDFName.of('Contents'));
       if (contents instanceof PDFArray) {
@@ -374,6 +417,7 @@ function stripArt(doc: PDFDocument) {
   }
   doc.catalog.delete(key);
   }
+  if (touched.size) dropArtResources(doc, [...touched]);
 }
 
 /** A copy of the PDF without PDFBrick's drawn art (what the Draw view shows under the editable drawing). */
