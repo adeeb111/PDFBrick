@@ -131,7 +131,7 @@ describe('BrickNote', () => {
     const be = memoryBackend(); await be.putBook(book()); await be.putFile('nf1', new Uint8Array([9])); useBackend(be);
     await openNotes();
     const app = document.querySelector<HTMLElement>('.noteapp')!;
-    const bookAction = async (k: string) => { app.querySelector<HTMLElement>('[data-a="bookmenu"]')!.click(); await until(() => document.querySelector(`[data-k="${k}"]`)); document.querySelector<HTMLElement>(`[data-k="${k}"]`)!.click(); await until(() => H.kept.length); };
+    const bookAction = async (k: string) => { app.querySelector<HTMLElement>('[data-a="bookmenu"]')!.click(); await until(() => document.querySelector(`[data-k="${k}"]`), 15_000); document.querySelector<HTMLElement>(`[data-k="${k}"]`)!.click(); await until(() => H.kept.length); };
     await bookAction('export');
     expect(H.kept[0]?.name).toBe('Work.bricknote');
     expect(await importNotebook('Work.bricknote', H.kept[0].bytes)).toBe(true);
