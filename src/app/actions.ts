@@ -506,6 +506,11 @@ const mimeOf = (n: string) => ({ pdf: 'application/pdf', png: 'image/png', jpg: 
 const numOf = (c: string) => (/^\s*-?[\d,]+(\.\d+)?\s*(%|KB|MB|GB|kB|B)?\s*$/.test(c) ? Number(c.replace(/[^\d.-]/g, '')) : NaN);
 const barCell = (c: string, max: number) => `<span class="rbarcell"><i style="width:${Math.max(1, (numOf(c) / max) * 100)}%"></i><span>${esc(c)}</span></span>`;
 
+/** A report's CSV file name from its title: letters of any script stay (a Chinese or Arabic title is not reduced to
+ *  dashes), with the vowel signs of Bengali and Hindi, which are marks and not letters ("শব্দ গণনা" was cut into
+ *  "শব-দ-গণন"). */
+export const reportCsvName = (title: string) => `${title.replace(/[^\p{L}\p{M}\p{N}_-]+/gu, '-').replace(/^-+|-+$/g, '').toLocaleLowerCase() || 'report'}.csv`;
+
 function report(title: string, columns: string[], rows: string[][], note = ''): Promise<void> {
   /* the headings arrive translated: page and row columns are known by the chosen language's words too */
   const idWords = [t('Page'), t('Row')].map(w => w.toLocaleLowerCase());
@@ -527,8 +532,7 @@ function report(title: string, columns: string[], rows: string[][], note = ''): 
     wrap.querySelector('[data-csv]')?.addEventListener('click', () => {
       const q = (v: string) => /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
       const csv = [columns, ...rows].map(r => r.map(q).join(',')).join('\r\n');
-      /* letters of any script stay in the file name (a Chinese or Arabic title is not reduced to dashes) */
-      download(`${title.replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-+|-+$/g, '').toLocaleLowerCase() || 'report'}.csv`, new TextEncoder().encode('\uFEFF' + csv), 'text/csv');
+      download(reportCsvName(title), new TextEncoder().encode('\uFEFF' + csv), 'text/csv');
     });
     (wrap.querySelector('[data-x]') as HTMLElement).focus();
   });

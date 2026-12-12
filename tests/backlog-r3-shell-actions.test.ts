@@ -8,10 +8,21 @@ const H = vi.hoisted(() => ({ toasts: [] as string[], opens: 0 }));
 vi.mock('../src/app/dom', async orig => ({ ...(await orig<typeof import('../src/app/dom')>()), toast: (m: string, k?: string, a?: unknown) => { H.toasts.push(`${k === 'bad' ? 'BAD ' : ''}${m}${a ? ' [Open]' : ''}`); }, download: () => undefined }));
 vi.mock('../src/app/native', async orig => ({ ...(await orig<typeof import('../src/app/native')>()), isTauri: () => false }));
 
-import { zipNames, context, trueName } from '../src/app/actions';
+import { zipNames, context, trueName, reportCsvName } from '../src/app/actions';
 import { csv } from '../src/app/sendto';
 
 beforeEach(() => { H.toasts.length = 0; });
+
+describe('a report saved as CSV', () => {
+  it('is named after its title in any script, Bengali and Hindi words whole', () => {
+    expect(reportCsvName('Word count')).toBe('word-count.csv');
+    expect(reportCsvName('শব্দ গণনা')).toBe('শব্দ-গণনা.csv');
+    expect(reportCsvName('शब्द गिनती')).toBe('शब्द-गिनती.csv');
+    expect(reportCsvName('عدد الكلمات')).toBe('عدد-الكلمات.csv');
+    expect(reportCsvName('字数统计')).toBe('字数统计.csv');
+    expect(reportCsvName('***')).toBe('report.csv');
+  });
+});
 
 describe('saving from a tool', () => {
   it('H9-1: a name already taken by a suffixed one is not written over', () => {
