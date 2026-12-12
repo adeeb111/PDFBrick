@@ -13,7 +13,7 @@ describe('Detective: font names', () => {
     const fonts = ['Arial#20Bold', 'ABCDEF+Times#2cItalic', 'Lowercase#2dhex', '#E6#B8#B8#E3#82#B4#E3#82#B7#E3#83#83#E3#82#AF', 'Bad#zzEscape'];
     /* names written raw in the file, as a PDF maker writes them */
     const src = new TextDecoder('latin1').decode(await (async () => {
-      fonts.forEach((f, i) => p.node.set(PDFName.of(`F${i}`), c.register(c.obj({ Type: 'Font', Subtype: 'TrueType', BaseFont: PDFName.of(`PLACEHOLDER${i}`) }))));
+      fonts.forEach((_, i) => p.node.set(PDFName.of(`F${i}`), c.register(c.obj({ Type: 'Font', Subtype: 'TrueType', BaseFont: PDFName.of(`PLACEHOLDER${i}`) }))));
       return d.save({ useObjectStreams: false });
     })());
     const raw = fonts.reduce((s, f, i) => s.replace(`/PLACEHOLDER${i}`, `/${f}`), src);
