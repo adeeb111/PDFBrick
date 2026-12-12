@@ -77,3 +77,16 @@ describe('Code editor saves a file in its own encoding', () => {
     expect(new TextDecoder().decode(r.bytes)).toBe('Café বাংলা');
   });
 });
+
+describe('Workflow Set properties step', () => {
+  it('a $ in the file name goes into the title as it is', async () => {
+    const { PDFDocument } = await import('pdf-lib');
+    const { STEPS } = await import('../src/workflow/steps');
+    const d = await PDFDocument.create(); d.addPage();
+    const step = STEPS.find(s => s.id === 'metadata')!;
+    for (const name of ['Price $$100.pdf', "Q3 $& $' $` report.pdf"]) {
+      const out = await PDFDocument.load(await step.run!(await d.save(), { title: 'Copy of {name}', author: '', subject: '' }, { renderer: null as never, name, log: () => {} }));
+      expect(out.getTitle()).toBe(`Copy of ${name.slice(0, -4)}`);
+    }
+  });
+});
