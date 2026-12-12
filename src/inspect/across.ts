@@ -2,7 +2,7 @@
 // does not fit together. A value given differently in different files, information most of the files give and one
 // leaves out, and a label given two values in one file. Read from what Collect finds in each file (label: value pairs,
 // totals, table rows). Plain code: no page, no DOM.
-import type { Harvest } from './collect';
+import { currencyOf, fits, type Harvest } from './collect';
 import { readNumber } from './amount';
 
 export interface Said { file: string; name: string; value: string; where: string }
@@ -17,8 +17,25 @@ export interface Within { file: string; name: string; key: string; label: string
    and right to be */
 const OWN = /(?:^|\s)(?:number|id|ref|reference|date|issued|dated|page|file|name|to|from|signature|signed by|prepared by|version)$/;
 
-/** One value as compared: an amount as its number, else the words without case or spacing. */
-const norm = (v: string) => { const n = readNumber(v); return n ? `#${n.value}` : v.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').replace(/[.,;:]+$/, '').trim(); };
+/** One value as compared: an amount as its number and its currency or % ("€120,000" is not "$120,000", 50% is not
+ *  50), else the words without case or spacing. */
+const norm = (v: string) => { const n = readNumber(v); return n ? `#${n.value}|${n.unit === '%' ? '%' : currencyOf(v) ?? ''}` : v.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').replace(/[.,;:]+$/, '').trim(); };
+/** Amounts of one value written with less said ("120,000", "$120,000") joined to the one currency they fit, when
+ *  there is just one. */
+function joinLoose(groups: Map<string, Said[]>) {
+  /* (a bare $ first, so a plain number then finds the one currency left) */
+  const loose = [...groups.keys()].filter(k => /^#[^|]*\|\$?$/.test(k)).sort((x, y) => y.length - x.length);
+  for (const k of loose) {
+    const bar = k.indexOf('|'), v = k.slice(0, bar + 1), cur = k.slice(bar + 1);
+    const to = [...groups.keys()].filter(o => {
+      if (o === k || !o.startsWith(v)) return false;
+      const x = o.slice(v.length);
+      return x !== '' && x !== '%' && (cur === '' || (x !== '$' && fits('$', x)));
+    });
+    if (to.length !== 1) continue;
+    groups.get(to[0])!.push(...groups.get(k)!); groups.delete(k);
+  }
+}
 
 export function across(all: Harvest[]): { disagree: Disagree[]; missing: Missing[]; within: Within[] } {
   const by = new Map<string, { labels: Map<string, number>; said: Said[] }>();
@@ -39,6 +56,7 @@ export function across(all: Harvest[]): { disagree: Disagree[]; missing: Missing
     if (files.size < 2) continue;
     const groups = new Map<string, Said[]>();
     for (const s of e.said) { const k = norm(s.value); (groups.get(k) ?? groups.set(k, []).get(k)!).push(s); }
+    joinLoose(groups);
     if (groups.size > 1) {
       const sorted = [...groups.values()].sort((a, b) => b.length - a.length);
       /* every file different (each its own invoice number, its own date): their own by nature, not a contradiction */
