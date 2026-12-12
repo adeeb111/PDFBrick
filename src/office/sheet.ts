@@ -3,7 +3,7 @@ import { ask, askText, askForm } from '../app/form';
 // CSV, and saves as PDF. Only the visible rows are drawn, so big sheets stay fast.
 import { chartSvg, chartData, chartPng, chartFromXml, chartName, CHART_TYPES, type Chart, type ChartType, type ChartOpts } from './chart';
 import { PDFDocument, rgb, pushGraphicsState, popGraphicsState, rectangle, clip, endPath, type PDFImage } from 'pdf-lib';
-import { esc, toast } from '../app/dom';
+import { esc, toast, replaceMenu } from '../app/dom';
 import { state, unsavedElsewhere, studioUnsaved } from '../app/state';
 import { Calc, show, FILL, typedCommas, typedHere, chartText, chartNum, addr, colName, colIndex, sheetRef, formulaSteps, Err, literal, parseRef, type Val } from './formula';
 import { newSheet, tableSheet, sheetName, key, unkey, isLive, type FilterCond, used, parseDelimited, shiftRefs, shiftFormula, moveRefs, renameSheet, sheetNameProblem, toDelimited, readXlsx, writeNotes, writeXlsx, bookToJson, bookFromJson, readNotes, MAX_SHEETS, type Sheet, type Style, type Edge } from './sheet-io';
@@ -67,7 +67,6 @@ if (typeof document !== 'undefined' && typeof MutationObserver !== 'undefined') 
 }).observe(document.body, { childList: true });
 
 function switchMenu(from: HTMLElement) {
-  document.querySelector('.newmenu')?.remove();
   const m = document.createElement('div'); m.className = 'menu newmenu';
   const a = from.getBoundingClientRect();
   Object.assign(m.style, pageRtl() ? { position: 'fixed', right: `${innerWidth - a.right}px`, top: `${a.bottom + 4}px` } : { position: 'fixed', left: `${a.left}px`, top: `${a.bottom + 4}px` });
@@ -79,6 +78,7 @@ function switchMenu(from: HTMLElement) {
   const close = () => { m.remove(); removeEventListener('pointerdown', out, true); removeEventListener('keydown', key, true); };
   const out = (e: Event) => { if (!m.contains(e.target as Node)) close(); };
   const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); close(); from.focus(); } };
+  replaceMenu('.newmenu', m, close);
   addEventListener('pointerdown', out, true); addEventListener('keydown', key, true);
   m.querySelector<HTMLElement>('button')?.focus();
   m.addEventListener('click', e => {
@@ -1608,7 +1608,6 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   function openFilter(col: number, anchor: HTMLElement) {
     freshValues();
     const s = sheet(), f = s.filter && refBox(s.filter.ref); if (!f) return;
-    document.querySelector('.fmenu')?.remove();
     const vals = columnValues(f, col, shownText, cellValue), shownNow = s.filter!.cols?.find(x => x.c === col - f.c1)?.vals;
     const MAX = 500, list = vals.slice(0, MAX);
     const m = document.createElement('div');
@@ -1629,7 +1628,9 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     const boxes = [...m.querySelectorAll<HTMLInputElement>('input[data-i]')], all = m.querySelector<HTMLInputElement>('input[data-all]')!;
     all.addEventListener('change', () => boxes.forEach(x => { x.checked = all.checked; }));
     boxes.forEach(x => x.addEventListener('change', () => { all.checked = boxes.every(y => y.checked); }));
-    const close = () => { m.remove(); removeEventListener('pointerdown', out, true); removeEventListener('keydown', key_, true); grid.focus({ preventScroll: true }); };
+    const quiet = () => { m.remove(); removeEventListener('pointerdown', out, true); removeEventListener('keydown', key_, true); };
+    const close = () => { quiet(); grid.focus({ preventScroll: true }); };
+    replaceMenu('.fmenu', m, quiet);
     const out = (e: Event) => { if (!m.contains(e.target as Node) && e.target !== anchor) close(); };
     const key_ = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
     addEventListener('pointerdown', out, true); addEventListener('keydown', key_, true);
@@ -1870,7 +1871,6 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
 
   // Brick Graph: from the workbook, everything that shows it, and a way to each
   async function usedInMenu() {
-    document.querySelector('.newmenu')?.remove();
     const m = document.createElement('div'); m.className = 'menu newmenu usedin';
     const a = el.querySelector('[data-c="usedin"]')!.getBoundingClientRect();
     /* the menu opens from the button's start edge (its right edge in Arabic) */
@@ -1883,6 +1883,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     document.body.append(m);
     const close = () => { m.remove(); removeEventListener('pointerdown', out, true); };
     const out = (e: Event) => { if (!m.contains(e.target as Node)) close(); };
+    replaceMenu('.newmenu', m, close);
     addEventListener('pointerdown', out, true);
     m.addEventListener('click', async e => {
       const i = (e.target as HTMLElement).closest<HTMLElement>('[data-u]')?.dataset.u; if (i === undefined) return;
@@ -1920,7 +1921,6 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   }
 
   function saveMenu() {
-    document.querySelector('.newmenu')?.remove();
     const m = document.createElement('div'); m.className = 'menu newmenu';
     const a = el.querySelector('[data-c="saveas"]')!.getBoundingClientRect();
     /* the menu opens from the button's end edge (its left edge in Arabic) */
@@ -1929,6 +1929,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     document.body.append(m);
     const close = () => { m.remove(); removeEventListener('pointerdown', out, true); };
     const out = (e: Event) => { if (!m.contains(e.target as Node)) close(); };
+    replaceMenu('.newmenu', m, close);
     addEventListener('pointerdown', out, true);
     m.addEventListener('click', async e => {
       const k = (e.target as HTMLElement).closest<HTMLElement>('[data-k]')?.dataset.k; if (!k) return; close();
