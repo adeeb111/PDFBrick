@@ -5,6 +5,7 @@ import { OperationError } from './controller';
 import { collectGarbage } from './gc';
 import { dropPageScripts } from './page-scripts';
 import { extractFrom, copyInfo, copyOpening, type SplitStep } from './ops';
+import { shownSizeSafe } from './page-size';
 import { readyToPlace, embedShown, drawShown, placeLinks, placeFields, type Shown } from './place';
 import { readOutline, moveOutline, writeOutline, readLabels, writeLabels, fixLinks, carryAlong, carryFiles, carryLayers, carryForm } from './carry';
 import { displayMatrix } from '../draw/pdf';
@@ -434,7 +435,8 @@ const NAMED: [string, number, number][] = [['A3', 297, 420], ['A4', 210, 297], [
 export async function pageSizes(bytes: Uint8Array): Promise<{ page: number; mm: string; inch: string; paper: string; orientation: string }[]> {
   const d = await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true });
   return d.getPages().map((p, i) => {
-    const b = p.getCropBox(), rot = p.getRotation().angle % 180 !== 0, w = (rot ? b.height : b.width) / 72 * 25.4, h = (rot ? b.width : b.height) / 72 * 25.4;
+    /* (as shown: turned, in points with /UserUnit counted; a damaged page box gives way to the other box, or Letter) */
+    const z = shownSizeSafe(p), w = z.w / 72 * 25.4, h = z.h / 72 * 25.4;
     const [a, c] = [Math.min(w, h), Math.max(w, h)], named = NAMED.find(([, x, y]) => Math.abs(a - x) < 2 && Math.abs(c - y) < 2);
     return { page: i + 1, mm: `${w.toFixed(0)} × ${h.toFixed(0)} mm`, inch: `${(w / 25.4).toFixed(2)} × ${(h / 25.4).toFixed(2)} in`, paper: named?.[0] ?? 'Custom', orientation: w > h ? 'Landscape' : 'Portrait' };
   });
