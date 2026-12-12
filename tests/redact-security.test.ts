@@ -1,9 +1,12 @@
-/* Redaction leaves nothing of what was under the marks: the gap where letters went keeps only its whole width (S-02). */
-import { describe, it, expect } from 'vitest';
-import { PDFDocument, PDFName, PDFRawStream, StandardFonts, decodePDFRawStream } from 'pdf-lib';
+/* Redaction leaves nothing of what was under the marks: drawings under a mark are taken out, or the page is made a
+   picture (S-01); the gap where letters went keeps only its whole width (S-02). */
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { PDFDocument, PDFName, PDFRawStream, StandardFonts, decodePDFRawStream, moveTo, lineTo, closePath, fill, pushGraphicsState, popGraphicsState } from 'pdf-lib';
 import { nodeRenderer } from './helpers/node-pdfium';
 import { redact } from '../src/secure/redact';
 import { redactPageText } from '../src/secure/redact-text';
+import { vectorUnder } from '../src/secure/redact-vector';
 
 const dec = (o: unknown) => { try { return new TextDecoder('latin1').decode(decodePDFRawStream(o as PDFRawStream).decode()); } catch { return ''; } };
 async function pageContent(bytes: Uint8Array, i = 0) {
@@ -45,5 +48,97 @@ describe('the gap left by removed letters (S-02)', () => {
     expect(Number(nums[0])).toBeCloseTo(-(500 + 556 + 556 + 556), 2);
     expect(out).toMatch(/\[-2168 <206166746572>\] TJ/);
     expect(out).toContain('0 -20 Td (Next) Tj');
+  });
+});
+
+/* a page with a line of text at the top and the given drawing operators */
+async function pageWithDrawing(src: string, extra?: (d: PDFDocument) => void) {
+  const doc = await PDFDocument.create(), page = doc.addPage([612, 792]), font = await doc.embedFont(StandardFonts.Helvetica);
+  page.drawText('Keepsake text', { x: 40, y: 740, size: 12, font });
+  const d = await PDFDocument.load(await doc.save()), pg = d.getPage(0);
+  extra?.(d);
+  const c = pg.node.Contents()!, old = 'asArray' in c ? (c as unknown as { asArray(): unknown[] }).asArray() : [c];
+  pg.node.set(PDFName.of('Contents'), d.context.obj([...old, d.context.register(d.context.flateStream(src))] as never));
+  return d.save();
+}
+const allStreams = async (bytes: Uint8Array) => { const d = await PDFDocument.load(bytes), out: string[] = []; for (const [, o] of d.context.enumerateIndirectObjects()) if (o instanceof PDFRawStream) out.push(dec(o)); return out.join('\n'); };
+/* the mark over PDF y 590..660, x 90..310 (shown space is y down) */
+const MARK = new Map([[0, [{ x: 90, y: 132, w: 220, h: 70 }]]]);
+
+describe('drawings under a mark (S-01)', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('takes a shape lying under the mark out of the file, and the check passes', async () => {
+    const doc = await PDFDocument.create(), page = doc.addPage([612, 792]), font = await doc.embedFont(StandardFonts.Helvetica);
+    page.drawText('Keepsake text', { x: 40, y: 740, size: 12, font });
+    page.pushOperators(pushGraphicsState(), moveTo(100, 600), lineTo(200, 650), lineTo(300, 600), closePath(), fill(), popGraphicsState());
+    const bytes = await doc.save();
+    expect(await pageContent(bytes)).toMatch(/100 600 m/);
+    const res = await redact(nodeRenderer(), bytes, MARK, false, []);
+    expect(res.passed).toBe(true);
+    const all = await allStreams(res.out);
+    expect(all).not.toMatch(/100 600 m|200 650 l/);
+    expect(all).toMatch(/Keepsake|4b65657073616b65/i);
+    /* (no page was made a picture) */
+    expect(res.checks.flat().join(' ')).not.toMatch(/pictures/);
+  }, 120_000);
+
+  it('takes out only the parts of a shape under the mark: words turned into outlines, one glyph per part', async () => {
+    /* three squares in one fill: one left of the mark, one under it, one right of it */
+    const bytes = await pageWithDrawing('q 0 g 20 620 m 40 620 l 40 640 l 20 640 l h 150 620 m 170 620 l 170 640 l 150 640 l h 400 620 m 420 620 l 420 640 l 400 640 l h f Q');
+    const res = await redact(nodeRenderer(), bytes, MARK, false, []);
+    expect(res.passed).toBe(true);
+    const all = await allStreams(res.out);
+    expect(all).not.toMatch(/150 620 m|170 640 l/);
+    expect(all).toMatch(/20 620 m/);
+    expect(all).toMatch(/400 620 m/);
+  }, 120_000);
+
+  it('takes out a shading painted only inside the mark', async () => {
+    const bytes = await pageWithDrawing('q 120 600 100 40 re W n /Sh0 sh Q', d => {
+      const fn = d.context.obj({ FunctionType: 2, Domain: [0, 1], C0: [0], C1: [1], N: 1 });
+      const sh = d.context.obj({ ShadingType: 2, ColorSpace: 'DeviceGray', Coords: [120, 600, 220, 600], Function: fn });
+      d.getPage(0).node.Resources()!.set(PDFName.of('Shading'), d.context.obj({ Sh0: d.context.register(sh) }));
+    });
+    const res = await redact(nodeRenderer(), bytes, MARK, false, []);
+    expect(res.passed).toBe(true);
+    expect(await pageContent(res.out)).not.toMatch(/\/Sh0 sh/);
+  }, 120_000);
+
+  it('keeps what only runs across the mark (a page background, a table line), with nothing of it inside', async () => {
+    const bytes = await pageWithDrawing('q 1 g 0 0 612 792 re f 0 G 10 625 m 600 625 l S Q');
+    const res = await redact(nodeRenderer(), bytes, MARK, false, []);
+    expect(res.passed).toBe(true);
+    const c = await pageContent(res.out);
+    expect(c).toMatch(/0 0 612 792 re/);
+    expect(c).toMatch(/10 625 m/);
+  }, 120_000);
+
+  it('makes the page a picture when a shape runs past the mark\'s edge, and says so', async () => {
+    const jpg = readFileSync('tests/fixtures/photo.jpg');
+    class FakeImageData { constructor(public data: Uint8ClampedArray, public width: number, public height: number) {} }
+    vi.stubGlobal('ImageData', FakeImageData);
+    vi.stubGlobal('OffscreenCanvas', class { constructor(public width: number, public height: number) {} getContext() { return { putImageData() { /* drawn */ }, fillRect() { /* drawn */ }, fillStyle: '' }; } async convertToBlob() { return new Blob([jpg]); } });
+    /* a signature's stroke: starting left of the mark and ending under it */
+    const bytes = await pageWithDrawing('q 0 G 2 w 50 610 m 120 640 l 200 615 l S Q');
+    const res = await redact(nodeRenderer(), bytes, MARK, false, []);
+    expect(res.passed).toBe(true);
+    expect(await allStreams(res.out)).not.toMatch(/120 640 l|200 615 l/);
+    expect(res.checks.flat().join(' ')).toMatch(/1 \(drawings there could not be removed directly\)/);
+  }, 120_000);
+
+  it('is checked afterwards: a shape left under a mark, or one inside a reused part, fails', async () => {
+    const left = await PDFDocument.load(await pageWithDrawing('q 0 g 150 620 m 170 620 l 170 640 l h f Q'));
+    const toShown = [1, 0, 0, -1, 0, 792] as [number, number, number, number, number, number];
+    expect(vectorUnder(left, left.getPage(0), MARK.get(0)!, toShown).removed).toBe(1);
+    const formed = await PDFDocument.load(await pageWithDrawing('q /Fm0 Do Q', d => {
+      const fm = d.context.flateStream('0 g 150 620 m 170 620 l 170 640 l h f', { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 612, 792] });
+      d.getPage(0).node.Resources()!.set(PDFName.of('XObject'), d.context.obj({ Fm0: d.context.register(fm) }));
+    }));
+    expect(vectorUnder(formed, formed.getPage(0), MARK.get(0)!, toShown).stuck).toBe(true);
+    /* (the black box over a mark is not a drawing under it) */
+    const boxed = await PDFDocument.load(await pageWithDrawing('q 0 g 90 590 220 70 re f Q'));
+    const v = vectorUnder(boxed, boxed.getPage(0), MARK.get(0)!, toShown);
+    expect(v.removed + (v.stuck ? 1 : 0)).toBe(0);
   });
 });
