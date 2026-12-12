@@ -325,21 +325,50 @@ function layerProblems(doc: PDFDocument): string[] {
 
 export async function run(ctx: ToolContext) {
   const id = requireDoc(ctx);
-  const { out, problems } = await makePdfa(ctx.controller.current(id).bytes, baseName(ctx.docName()));
+  const { out, problems, printed } = await makePdfa(ctx.controller.current(id).bytes, baseName(ctx.docName()));
   // a copy that fails its own checks is not named as a PDF/A file
   ctx.download(`${baseName(ctx.docName())}-${problems.length ? 'archive-draft' : 'PDFA'}.pdf`, out);
   await ctx.report(t('PDF/A-2b copy'), [t('Check'), t('Result')], [
     [t('Colour profile (sRGB output intent)'), t('Added')], [t('PDF/A identification metadata'), t('Added')], [t('File ID'), t('Present')],
+    ...(printed ? [[t('Comments and links set to print'), t('Done')]] : []),
     ...problems.map(p => [t('Needs attention'), p]),
   ], problems.length ? t('The copy is saved, but these points stop it passing a strict PDF/A validator.') : t('The copy is saved. For legal archiving, confirm it with a validator such as veraPDF.'));
 }
 
 /** Used by the tool and by Workflow Studio. */
-export async function makePdfa(bytes: Uint8Array, fallbackTitle: string): Promise<{ out: Uint8Array; problems: string[] }> {
+/** Comments, links and fields that are shown but not set to print get the Print flag (PDF/A asks it of every one but
+ *  pop-ups); hidden ones are left as they are and reported. Returns how many were set. */
+export function setToPrint(doc: PDFDocument): number {
+  let n = 0;
+  const F = PDFName.of('F');
+  for (const p of doc.getPages()) {
+    const annots = p.node.lookup(PDFName.of('Annots'));
+    if (!(annots instanceof PDFArray)) continue;
+    for (let k = 0; k < annots.size(); k++) {
+      const a = annots.lookup(k);
+      if (!(a instanceof PDFDict) || a.get(PDFName.of('Subtype'))?.toString() === '/Popup') continue;
+      const v = a.lookup(F), f = v instanceof PDFNumber ? v.asNumber() : 0;
+      /* (Hidden 2 and NoView 32: not shown on screen either, so not made to print) */
+      if (f & 4 || f & (2 | 32)) continue;
+      a.set(F, PDFNumber.of(f | 4));
+      n++;
+    }
+  }
+  return n;
+}
+
+/** Text for the XMP: XML's special characters escaped, and control characters XML does not allow left out. */
+const noControls = (s: string) => s.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '');
+export function xmpText(s: string): string {
+  return noControls(s).replace(/[<&>]/g, c => ({ '<': '&lt;', '&': '&amp;', '>': '&gt;' }[c]!));
+}
+
+export async function makePdfa(bytes: Uint8Array, fallbackTitle: string): Promise<{ out: Uint8Array; problems: string[]; printed: number }> {
   // read even when encrypted, so the answer is the plain one below and not the PDF library's own error
   const doc = await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true });
   if (doc.isEncrypted) throw new OperationError(t('This file is encrypted, so it cannot become PDF/A. Remove the password first (Unlock), then try again.'));
-  const title = doc.getTitle() || fallbackTitle;
+  /* (control characters XML does not allow are left out of the properties too, so they still match the XMP) */
+  const title = noControls(doc.getTitle() || fallbackTitle);
   const ctxp = doc.context;
   const icc = ctxp.flateStream(srgbIcc(), { N: 3 });
   const intent = ctxp.obj({ Type: 'OutputIntent', S: 'GTS_PDFA1', OutputConditionIdentifier: PDFString.of('sRGB'), Info: PDFString.of('sRGB IEC61966-2.1'), DestOutputProfile: ctxp.register(icc) });
@@ -348,12 +377,17 @@ export async function makePdfa(bytes: Uint8Array, fallbackTitle: string): Promis
   // the document keeps when it was first made; only the change date is now (both written the same in the properties
   // and the XMP, as PDF/A requires)
   const nowD = new Date(), made = doc.getCreationDate() ?? nowD, now = iso(nowD), created = iso(made);
-  const esc = (s: string) => s.replace(/[<&>]/g, c => ({ '<': '&lt;', '&': '&amp;', '>': '&gt;' }[c]!));
-  const xmp = `<?xpacket begin="﻿" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:pdf="http://ns.adobe.com/pdf/1.3/"><pdfaid:part>2</pdfaid:part><pdfaid:conformance>B</pdfaid:conformance><dc:title><rdf:Alt><rdf:li xml:lang="x-default">${esc(title)}</rdf:li></rdf:Alt></dc:title><xmp:CreateDate>${created}</xmp:CreateDate><xmp:ModifyDate>${now}</xmp:ModifyDate><xmp:CreatorTool>PDFBrick</xmp:CreatorTool><pdf:Producer>PDFBrick</pdf:Producer></rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end="w"?>`;
+  const esc = xmpText;
+  /* the document's author, subject and keywords, written the same in the XMP (PDF/A asks the two to match) */
+  const clean = (v: string | undefined, set: (x: string) => void) => { if (v === undefined) return v; const c = noControls(v); if (c !== v) set(c); return c; };
+  const author = clean(doc.getAuthor(), x => doc.setAuthor(x)), subject = clean(doc.getSubject(), x => doc.setSubject(x)), keywords = clean(doc.getKeywords(), x => doc.setKeywords([x]));
+  const more = `${author ? `<dc:creator><rdf:Seq><rdf:li>${esc(author)}</rdf:li></rdf:Seq></dc:creator>` : ''}${subject ? `<dc:description><rdf:Alt><rdf:li xml:lang="x-default">${esc(subject)}</rdf:li></rdf:Alt></dc:description>` : ''}${keywords ? `<pdf:Keywords>${esc(keywords)}</pdf:Keywords>` : ''}`;
+  const xmp = `<?xpacket begin="﻿" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:pdf="http://ns.adobe.com/pdf/1.3/"><pdfaid:part>2</pdfaid:part><pdfaid:conformance>B</pdfaid:conformance><dc:title><rdf:Alt><rdf:li xml:lang="x-default">${esc(title)}</rdf:li></rdf:Alt></dc:title><xmp:CreateDate>${created}</xmp:CreateDate><xmp:ModifyDate>${now}</xmp:ModifyDate>${more}<xmp:CreatorTool>PDFBrick</xmp:CreatorTool><pdf:Producer>PDFBrick</pdf:Producer></rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end="w"?>`;
   const meta = ctxp.stream(new TextEncoder().encode(xmp), { Type: 'Metadata', Subtype: 'XML' });
   doc.catalog.set(PDFName.of('Metadata'), ctxp.register(meta));
   doc.setTitle(title); doc.setProducer('PDFBrick'); doc.setCreator('PDFBrick'); doc.setCreationDate(made); doc.setModificationDate(nowD);
   if (!ctxp.trailerInfo.ID) { const r = crypto.getRandomValues(new Uint8Array(16)); const h = PDFHexString.of([...r].map(b => b.toString(16).padStart(2, '0')).join('')); ctxp.trailerInfo.ID = ctxp.obj([h, h]); }
+  const printed = setToPrint(doc);
   const problems = pdfaProblems(doc);
   // the rules that need the embedded font programs themselves (glyphs, widths, cmaps, CharSet and CIDSet)
   problems.push(...await (await import('./pdfa-fonts')).fontProgramProblems(doc));
@@ -364,5 +398,5 @@ export async function makePdfa(bytes: Uint8Array, fallbackTitle: string): Promis
   } catch { /* content that cannot be read: the other checks stand */ }
   // deleted pages and objects left over from earlier saves are not carried into the archive copy
   collectGarbage(doc);
-  return { out: await doc.save({ useObjectStreams: false }), problems };
+  return { out: await doc.save({ useObjectStreams: false }), problems, printed };
 }
