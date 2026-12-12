@@ -33,6 +33,20 @@ export function bookParts(b: Book, chapters: Chapter[], w: Words): Parts {
   const notes = parts.flatMap(p => p.notes);
   refreshWithNotes(box, notes, sources, b.style);
   box.querySelectorAll<HTMLElement>('section[data-part]').forEach(s => { const p = parts.find(x => x.id === s.dataset.part); if (p) p.html = s.innerHTML; });
+  /* each chapter's note marks numbered from 1 in the order a reader meets them (a mark keeps what Write typed, often
+     "*", and the notes are kept in the order they were made), each a link to its note at the chapter's end; the notes
+     listed in that order, as the PDF and Word file number them; a note no mark points to is left out, as there */
+  for (const p of parts) {
+    if (!p.notes.length) continue;
+    const d = doc.createElement('div'), byId = new Map(p.notes.map(m => [m.id, m])), seen: Part['notes'] = [];
+    d.innerHTML = p.html;
+    d.querySelectorAll<HTMLElement>('[data-fn]').forEach(s => {
+      const m = byId.get(s.dataset.fn ?? ''); if (!m) return;
+      if (!seen.includes(m)) seen.push(m);
+      s.innerHTML = `<a href="#${esc(p.id)}-${esc(m.id)}">${seen.indexOf(m) + 1}</a>`;
+    });
+    p.html = d.innerHTML; p.notes = seen;
+  }
   const order = citeOrder(box.innerHTML, notes);
   const refs = b.back.refs && sources.length ? bibliography(styleCtx(b.style, sources, order), order.length ? order : undefined) : [];
   /* the index without pages (an eBook has none): each term with the chapters it is in, as links */

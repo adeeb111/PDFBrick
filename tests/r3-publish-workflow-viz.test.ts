@@ -136,3 +136,16 @@ describe('Story video', () => {
     vi.unstubAllGlobals(); vi.doUnmock('../src/story/render');
   });
 });
+
+describe('notes in the eBook and web page', () => {
+  it('marks are numbered in reading order and link to their note; the notes are listed in that order', () => {
+    const chs: Chapter[] = [{ id: 'a', title: 'a', html: '<h1>One</h1><p>Alpha<sup data-fn="f2">*</sup> beta<sup data-fn="f1">*</sup> gamma<sup data-fn="f2">*</sup></p>',
+      notes: [{ id: 'f1', html: '<p>made first</p>' }, { id: 'f2', html: '<p>made second</p>' }, { id: 'f3', html: '<p>its mark was deleted</p>' }], sources: [], updated: 1 }];
+    const b = { ...newBook('B'), chapters: chs };
+    const x = bookParts(b, chs, W);
+    expect(x.parts[0].html).toContain('Alpha<sup data-fn="a-f2"><a href="#ch1-a-f2">1</a></sup> beta<sup data-fn="a-f1"><a href="#ch1-a-f1">2</a></sup> gamma<sup data-fn="a-f2"><a href="#ch1-a-f2">1</a></sup>');
+    expect(x.parts[0].notes.map(n => n.html)).toEqual(['<p>made second</p>', '<p>made first</p>']);
+    const tex = strFromU8(unzipSync(latex(b, x))['ch1.tex']);
+    expect(tex).toContain('Alpha\\footnote{made second} beta\\footnote{made first}');
+  });
+});
