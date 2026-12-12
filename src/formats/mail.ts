@@ -2,7 +2,7 @@
 // to, the date, the text (the HTML version cleaned of scripts, links and remote pictures, or the plain one) and its
 // attachments by name and size. A mailbox also gets a list of its messages, and can go to Sheets as one row each.
 import PostalMime from 'postal-mime';
-import { t, dateTime } from '../i18n/i18n';
+import { t, dateTime, plain } from '../i18n/i18n';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 export const MAX_MESSAGES = 500;
@@ -41,7 +41,7 @@ export async function readMessage(raw: Uint8Array | string): Promise<Mail> {
     date: when && !Number.isNaN(+when) ? dateTime(when) : m.date ?? '', when: when && !Number.isNaN(+when) ? when : null,
     html, text: m.text ?? '',
     // every attachment is listed; a picture put into the message's text is marked as shown there
-    attachments: (m.attachments ?? []).map(a => ({ name: shown.has(a) ? t('{name} (shown in the message)', { name: a.filename || t('(unnamed)') }) : a.filename || t('(unnamed)'), type: a.mimeType, size: (a.content as ArrayBuffer | undefined)?.byteLength ?? 0 })),
+    attachments: (m.attachments ?? []).map(a => ({ name: shown.has(a) ? plain(t('{name} (shown in the message)', { name: a.filename || t('(unnamed)') })) : a.filename || t('(unnamed)'), type: a.mimeType, size: (a.content as ArrayBuffer | undefined)?.byteLength ?? 0 })),
     ...(cut ? { cut } : {}),
   };
 }
