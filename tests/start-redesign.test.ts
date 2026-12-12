@@ -1,7 +1,14 @@
 // @vitest-environment happy-dom
 // The start screen after the 1.1 redesign: a view's own tiles in one row, the rest under More, Notes among them.
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterAll } from 'vitest';
 vi.hoisted(() => { (globalThis as Record<string, unknown>).Worker ??= class { postMessage() {} addEventListener() {} removeEventListener() {} terminate() {} onmessage = null; }; });
+
+/* the mount starts loading parts of the start screen it does not wait for: they are let finish before the file's
+   test environment goes, or their loading fails after it */
+afterAll(async () => {
+  await Promise.all([import('../src/notes/notebook'), import('../src/reader/shelf'), import('../src/agent/talk'), import('../src/agent/voice'), import('../src/onboard/whatsnew')]);
+  await new Promise(r => setTimeout(r, 50));
+}, 30_000);
 
 describe('start screen tiles', () => {
   it('Everyday shows seven tiles (Open first) and More, Notes included; More opens the rest', async () => {
