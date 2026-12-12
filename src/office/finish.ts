@@ -3,7 +3,7 @@
 // you drew once). The logo is remembered on this computer so the next template takes one click.
 import { state, renderer, controller, refresh } from '../app/state';
 import { drawings } from '../draw/store';
-import { toast, esc } from '../app/dom';
+import { toast, esc, replaceMenu } from '../app/dom';
 import type { DPic } from '../draw/model';
 import { row, leadIn } from '../ui/rows';
 import { MARKS } from '../ui/marks';
@@ -15,7 +15,6 @@ const remembered = () => { try { return localStorage.getItem(LOGO); } catch { re
 export function menu(anchor: HTMLElement, html: string, pick: (k: string) => void) {
   // the strip may have been drawn again while the step loaded: use its button as it is now
   if (!anchor.isConnected) anchor = document.querySelector<HTMLElement>(`.nextbar [data-step="${anchor.dataset.step}"]`) ?? anchor;
-  document.querySelector('.finishmenu')?.remove();
   const m = document.createElement('div');
   m.className = 'menu newmenu finishmenu'; m.setAttribute('role', 'menu');
   const r = anchor.getBoundingClientRect();
@@ -27,7 +26,9 @@ export function menu(anchor: HTMLElement, html: string, pick: (k: string) => voi
   // no room below the button (the ribbon at the foot of a phone's screen): the menu opens above it, inside the screen
   const mh = m.getBoundingClientRect().height;
   if (r.bottom + 4 + mh > innerHeight - 8) Object.assign(m.style, { top: `${Math.max(8, r.top - 4 - mh)}px`, maxHeight: `${innerHeight - 16}px`, overflowY: 'auto' });
-  const close = () => { m.remove(); removeEventListener('pointerdown', out, true); removeEventListener('keydown', esc_, true); anchor.focus({ preventScroll: true }); };
+  const quiet = () => { m.remove(); removeEventListener('pointerdown', out, true); removeEventListener('keydown', esc_, true); };
+  const close = () => { quiet(); anchor.focus({ preventScroll: true }); };
+  replaceMenu('.newmenu', m, quiet);
   const out = (e: Event) => { if (!m.contains(e.target as Node)) close(); };
   const esc_ = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
   addEventListener('pointerdown', out, true); addEventListener('keydown', esc_, true);

@@ -1,6 +1,6 @@
 // Home workspace: toolbar, page thumbnails, page viewer and the search results panel.
 import { state, controller, renderer, refresh } from '../app/state';
-import { esc, $, toast } from '../app/dom';
+import { esc, $, toast, replaceMenu } from '../app/dom';
 import { icons } from '../ui/icons';
 import { openSign, shareActive, canShareFiles } from '../app/sign';
 import { runTool, openFiles, saveActive } from '../app/actions';
@@ -447,7 +447,6 @@ function renderPanel() {
 
 /** Save as: the formats to choose from (also the Write suggestion "Save as Word or PDF", OFFICE-3). */
 export function saveAsMenu(anchor: HTMLElement) {
-  document.querySelector('.newmenu')?.remove();
   const m = document.createElement('div');
   m.className = 'menu newmenu'; m.setAttribute('role', 'menu');
   const r = anchor.getBoundingClientRect();
@@ -456,6 +455,7 @@ export function saveAsMenu(anchor: HTMLElement) {
   document.body.append(m);
   const close = () => { m.remove(); removeEventListener('pointerdown', out, true); };
   const out = (e: Event) => { if (!m.contains(e.target as Node)) close(); };
+  replaceMenu('.newmenu', m, close);
   addEventListener('pointerdown', out, true);
   m.addEventListener('click', e => { const k = (e.target as HTMLElement).closest<HTMLElement>('[data-k]')?.dataset.k; if (!k) return; close(); if (k === 'project') { void import('../project/project').then(x => x.saveProject()); return; } if (k === 'projectpdf') { void import('../project/project').then(x => x.saveProjectPdf()); return; } void import('../office/saveas').then(x => x.saveAs(k as 'pdf')); });
 }

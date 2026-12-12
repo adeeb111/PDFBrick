@@ -4,7 +4,7 @@ import { routeOf } from '../formats/registry';
 import { row } from '../ui/rows';
 import { PDFDocument } from 'pdf-lib';
 import { state, controller, refresh, shownNames } from '../app/state';
-import { toast, esc } from '../app/dom';
+import { toast, esc, replaceMenu } from '../app/dom';
 import { drawings } from '../draw/store';
 import { blankDocument, flowSize } from './flow';
 import { regionPaper } from './paper';
@@ -220,7 +220,6 @@ export async function openOffice(f: { name: string; bytes: Uint8Array; shown?: s
 
 /** The New menu (title bar + and the start screen). */
 export function newMenu(anchor: HTMLElement) {
-  document.querySelector('.newmenu')?.remove();
   const m = document.createElement('div');
   m.className = 'menu newmenu'; m.setAttribute('role', 'menu');
   const r = anchor.getBoundingClientRect();
@@ -235,6 +234,7 @@ export function newMenu(anchor: HTMLElement) {
   (m.querySelector('button') as HTMLElement).focus();
   const close = () => { m.remove(); removeEventListener('pointerdown', out, true); };
   const out = (e: Event) => { if (!m.contains(e.target as Node)) close(); };
+  replaceMenu('.newmenu', m, close);
   addEventListener('pointerdown', out, true);
   m.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
   m.addEventListener('click', async e => {
