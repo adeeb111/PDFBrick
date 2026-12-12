@@ -34,7 +34,8 @@ const plain = (s: string) => [...s].filter(c => c >= ' ').join('');
 /** What a database's tables, columns and join tables are called in its SQLite file. */
 function plan(base: Base) {
   const used = new Set<string>(['_pdfbrick']);
-  const unique = (s: string) => { let n = plain(s).slice(0, 60) || 'table', k = 2; while (used.has(n.toLowerCase())) n = `${plain(s).slice(0, 56)} ${k++}`; used.add(n.toLowerCase()); return n; };
+  /* (SQLite keeps names starting "sqlite_" for itself and refuses a table called so: a CSV named sqlite_export.csv) */
+  const unique = (raw: string) => { const s = /^sqlite_/i.test(plain(raw)) ? `_${raw}` : raw; let n = plain(s).slice(0, 60) || 'table', k = 2; while (used.has(n.toLowerCase())) n = `${plain(s).slice(0, 56)} ${k++}`; used.add(n.toLowerCase()); return n; };
   const names = new Map(base.tables.map(t => [t.id, unique(t.name)]));
   const tables = base.tables.map(t => {
     const taken = new Set<string>(['id']), col = (f: Field) => { let n = plain(f.name).slice(0, 60) || 'field', k = 2; while (taken.has(n.toLowerCase())) n = `${plain(f.name).slice(0, 56)} ${k++}`; taken.add(n.toLowerCase()); return n; };
