@@ -52,6 +52,29 @@ describe('Make searchable (OCR) end to end', () => {
     expect(Math.abs(at('due').origin.y - 375)).toBeLessThan(8);
   }, 120_000);
 
+  it('a second run does not add a second layer to a page it already read, but reads a scan with a little real text', async () => {
+    globalThis.fetch = (async (u: string) => new Response(readFileSync(`public/fonts/${String(u).split('/').pop()}`))) as typeof fetch;
+    const { setSubsetWasm } = await import('../src/text/embed');
+    const w = readFileSync('node_modules/harfbuzzjs/dist/harfbuzz-subset.wasm');
+    setSubsetWasm(w.buffer.slice(w.byteOffset, w.byteOffset + w.byteLength) as ArrayBuffer);
+    const R = nodeRenderer() as never as { withDoc: Function; pixels: Function };
+    /* a scan of a few words (under 80 letters), and a scan with a real page number in text over it */
+    const src = await PDFDocument.create(), f = await src.embedFont(StandardFonts.Helvetica), p = src.addPage([612, 792]);
+    p.drawText('Invoice number 4471', { x: 72, y: 700, size: 24, font: f });
+    const px = await R.withDoc(await src.save(), (e: never, d: never) => R.pixels(e, d, 0, 2));
+    const scan = await PDFDocument.create(), img = await scan.embedJpg(new Uint8Array(jpeg.encode({ data: px.data, width: px.width, height: px.height }, 90).data));
+    scan.addPage([612, 792]).drawImage(img, { x: 0, y: 0, width: 612, height: 792 });
+    const p2 = scan.addPage([612, 792]), hf = await scan.embedFont(StandardFonts.Helvetica);
+    p2.drawImage(img, { x: 0, y: 0, width: 612, height: 792 });
+    p2.drawText('Page 2', { x: 290, y: 30, size: 10, font: hf });
+    const bytes = await scan.save();
+    const { recognise, addTextLayer } = await import('../src/tools/optimize/ocr');
+    const once = await addTextLayer(bytes, await recognise(R as never, bytes, 'eng', [0], true));
+    const again = await recognise(R as never, once, 'eng', null, true);
+    expect(again.has(0)).toBe(false);
+    expect(again.get(1)!.map(x => x.s)).toContain('Invoice');
+  }, 120_000);
+
   it('Paper to Data reads a scanned table into rows, its amounts as numbers', async () => {
     const R = nodeRenderer() as never as { withDoc: Function; pixels: Function };
     const src = await PDFDocument.create(), f = await src.embedFont(StandardFonts.Helvetica), p = src.addPage([612, 792]);

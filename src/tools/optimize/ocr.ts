@@ -1,5 +1,5 @@
 import { tidyOcr } from '../../text/indic-ocr';
-import { PDFDocument } from 'pdf-lib';
+import { PDFDocument, PDFDict, PDFName } from 'pdf-lib';
 import { langFields, langOf } from './ocr-langs';
 import type { ToolContext } from '../types';
 import { requireDoc } from '../organize/_shared';
@@ -48,7 +48,19 @@ export async function addTextLayer(bytes: Uint8Array, found: Words, signal?: Abo
   return doc.save();
 }
 
-type OcrWord = { text: string; confidence: number; bbox: { x0: number; y0: number; x1: number; y1: number } };
+/** Whether a page carries the invisible layer PDFBrick's Make searchable writes: its fonts are named OrkO and OrkU
+ *  (tools/_text.ts) and nothing else uses those names. The file is read once for all its pages. */
+const layered = new WeakMap<Uint8Array, Promise<PDFDocument | null>>();
+async function ocrdBefore(bytes: Uint8Array, i: number) {
+  let d = layered.get(bytes);
+  if (!d) { d = PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true }).catch(() => null); layered.set(bytes, d); }
+  const doc = await d;
+  if (!doc || i >= doc.getPageCount()) return false;
+  const fonts = doc.getPage(i).node.Resources()?.lookupMaybe(PDFName.of('Font'), PDFDict);
+  return !!fonts && fonts.keys().some(k => /^\/?Ork[OU]-/.test(k.asString()));
+}
+
+type OcrWord ={ text: string; confidence: number; bbox: { x0: number; y0: number; x1: number; y1: number } };
 const CJK = /^[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF\u3000-\u303F\u0E00-\u0EFF\u1000-\u109F\u1780-\u17FF]+$/u;
 /** A line's Chinese or Japanese characters (or Thai, Lao, Khmer or Burmese letters close together), which the
  *  reader gives a word each, as one word: the text has no spaces
@@ -86,7 +98,12 @@ export async function recognise(renderer: Renderer, bytes: Uint8Array, lang: str
         if (signal?.aborted) { const { Cancelled } = await import('../../app/progress'); throw new Cancelled(); }
         // a page with real text already is skipped (an OCR layer on top would double it); a scan carrying only a page
         // number or a running head (a few words) is read
-        if (skip && (await e.extractText(doc, [i]).toPromise()).replace(/\s+/g, '').length > 80) continue;
+        if (skip) {
+          const n = (await e.extractText(doc, [i]).toPromise()).replace(/\s+/g, '').length;
+          /* (a page with a few words that PDFBrick read before carries its own invisible layer: read again, a second
+             layer would double them) */
+          if (n > 80 || (n > 0 && await ocrdBefore(bytes, i))) continue;
+        }
         progress?.(i, k, list.length);
         // 300 dpi (Punjabi 150: its model reads nothing from big letters), but a very large page (a poster) is read at most 12 megapixels, not hundreds
         const sz = doc.pages[i].size, scale = Math.min((/\bpan\b/.test(lang) ? 150 : 300) / 72, Math.sqrt(12e6 / Math.max(1, sz.width * sz.height)));

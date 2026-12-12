@@ -8,7 +8,7 @@ vi.mock('../src/engine/text-chars', async orig => {
   useWasm(async () => new Uint8Array(readFileSync('node_modules/@embedpdf/pdfium/dist/pdfium.wasm')));
   return { ...m, charRunsOf: async (key: string, bytes: Uint8Array, page: number) => { const r = await readPage({ id: 1, key, bytes, page } as never); return r.page ? m.runsFrom(r.page, r.fonts, key, bytes, page) : null; } };
 });
-import { PDFDocument, StandardFonts, degrees } from 'pdf-lib';
+import { PDFDocument, StandardFonts, degrees, PDFName, PDFString } from 'pdf-lib';
 import { nodeRenderer } from './helpers/node-pdfium';
 import { extract, type Table, type Para } from '../src/rebuild/extract';
 import { toMarkdown } from '../src/rebuild/markdown';
@@ -72,6 +72,44 @@ describe('Rebuild on real PDFs', () => {
     expect(b.map(q => q.spans.map(s => s.text).join(''))).toEqual(['First line here', 'Second line here']);
     expect(Math.round(b[0].x)).toBe(73);
     expect(b[0].y).toBeLessThan(100);
+  });
+
+  /* a web link over a stretch of a page, in the file's own space (bottom-left origin, unturned, the MediaBox's) */
+  const link = (pdf: PDFDocument, p: ReturnType<PDFDocument['addPage']>, rect: number[], url: string) => {
+    const a = pdf.context.register(pdf.context.obj({ Type: 'Annot', Subtype: 'Link', Rect: rect, Border: [0, 0, 0], A: { S: 'URI', URI: PDFString.of(url) } }));
+    p.node.set(PDFName.of('Annots'), pdf.context.obj([a]));
+  };
+  const linked = (d: Awaited<ReturnType<typeof read>>) => (d.pages[0].blocks as Para[]).flatMap(b => b.spans.filter(s => s.link).map(s => `${s.text.trim()} -> ${s.link}`));
+
+  it('a web link on a turned page is on the words under it', async () => {
+    const pdf = await PDFDocument.create(), f = await pdf.embedFont(StandardFonts.Helvetica), p = pdf.addPage([612, 792]);
+    p.drawText('Visit the website for more', { x: 100, y: 72, size: 12, font: f, rotate: degrees(90) });
+    p.drawText('A plain line with no link', { x: 300, y: 72, size: 12, font: f, rotate: degrees(90) });
+    link(pdf, p, [86, 68, 103, 240], 'https://example.com/a');
+    p.setRotation(degrees(90));
+    expect(linked(await read(await pdf.save()))).toEqual(['Visit the website for more -> https://example.com/a']);
+    /* (turned the other way, /Rotate 270, and upside down, /Rotate 180) */
+    const q = await PDFDocument.create(), g = await q.embedFont(StandardFonts.Helvetica), p3 = q.addPage([612, 792]);
+    p3.drawText('Visit the website for more', { x: 500, y: 720, size: 12, font: g, rotate: degrees(270) });
+    p3.drawText('A plain line with no link', { x: 300, y: 720, size: 12, font: g, rotate: degrees(270) });
+    link(q, p3, [497, 540, 515, 724], 'https://example.com/c');
+    p3.setRotation(degrees(270));
+    expect(linked(await read(await q.save()))).toEqual(['Visit the website for more -> https://example.com/c']);
+    const u = await PDFDocument.create(), h = await u.embedFont(StandardFonts.Helvetica), p2 = u.addPage([612, 792]);
+    p2.drawText('Visit the website for more', { x: 540, y: 100, size: 12, font: h, rotate: degrees(180) });
+    p2.drawText('A plain line with no link', { x: 540, y: 300, size: 12, font: h, rotate: degrees(180) });
+    link(u, p2, [380, 86, 542, 103], 'https://example.com/d');
+    p2.setRotation(degrees(180));
+    expect(linked(await read(await u.save()))).toEqual(['Visit the website for more -> https://example.com/d']);
+  });
+
+  it('a web link on a page whose CropBox does not start at 0,0 is on the words under it', async () => {
+    const pdf = await PDFDocument.create(), f = await pdf.embedFont(StandardFonts.Helvetica), p = pdf.addPage([612, 792]);
+    p.drawText('Linked words here', { x: 100, y: 600, size: 12, font: f });
+    p.drawText('Other words lower down', { x: 100, y: 540, size: 12, font: f });
+    link(pdf, p, [98, 596, 210, 612], 'https://example.com/b');
+    p.setCropBox(50, 50, 512, 692);
+    expect(linked(await read(await pdf.save()))).toEqual(['Linked words here -> https://example.com/b']);
   });
 
   it('a page turned in a viewer (its words upright unturned) still reads its lines in order', async () => {

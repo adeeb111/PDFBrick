@@ -116,6 +116,22 @@ describe('Paper to Data: a gift card bought after the subtotal', () => {
     expect(t.receipt).toMatchObject({ totalRow: 3, sum: 2 });
     expect(t.flags).toEqual([]);
   });
+  it('an amount read with a colon among amounts with decimal points is read as the decimal and flagged', () => {
+    const t = readPaper([
+      ...line(10, [[10, 'Coffee beans'], [150, '2'], [200, '24.50']]),
+      ...line(30, [[10, 'Milk'], [150, '1'], [200, '3:25']]),
+      ...line(50, [[10, 'Bread loaf'], [150, '3'], [200, '12.00']]),
+      ...line(70, [[10, 'Total'], [200, '39.75']]),
+    ]);
+    expect(t.rows[1]).toEqual(['Milk', '1', '3.25']);
+    expect(t.nums[1][2]).toBe(3.25);
+    expect(t.flags.filter(f => f.r === 1 && f.c === 2).map(f => f.why)).toEqual(['read "3:25" as 3.25: the other amounts have a decimal point']);
+    expect(t.flags.some(f => f.sum)).toBe(false);
+    /* (a column of times stays as it is) */
+    const times = readPaper([...line(10, [[10, 'Start'], [200, '9:30']]), ...line(30, [[10, 'Lunch'], [200, '12:15']]), ...line(50, [[10, 'End'], [200, '17:45']])]);
+    expect(times.rows.map(r => r[1])).toEqual(['9:30', '12:15', '17:45']);
+    expect(times.flags).toEqual([]);
+  });
 });
 
 describe('rows and cells from tight or uneven writing', () => {
