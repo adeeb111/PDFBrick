@@ -24,7 +24,9 @@ const SYMBOL: Record<string, string> = { ss: 'ß', o: 'ø', O: 'Ø', ae: 'æ', A
 /** LaTeX text into plain text: accents (\'e, {\"o}, \c{c}), symbols (\ss, \&), dashes (-- → –), braces gone. */
 export function untex(s: string): string {
   /* (a space after an unbraced accent's letter is the next word's: \^c \~u is ĉ ũ) */
-  let t = s.replace(/\\([`'^"~=.])\s*(?:\{\s*\\?([a-zA-Z])\s*\}|\\?([a-zA-Z]))/g, (_m, a: string, b: string | undefined, c: string | undefined) => ACCENT[a]?.[b ?? c ?? ''] ?? b ?? c ?? '')
+  /* \textbackslash, \textasciitilde, \textasciicircum (as writeBib writes them) held aside, so ~ is not made a space */
+  let t = s.replace(/\\text(backslash|asciitilde|asciicircum)(?![a-zA-Z])\s*(?:\{\s*\})?/g, (_m, k: string) => (k === 'backslash' ? '' : k === 'asciitilde' ? '' : ''))
+    .replace(/\\([`'^"~=.])\s*(?:\{\s*\\?([a-zA-Z])\s*\}|\\?([a-zA-Z]))/g, (_m, a: string, b: string | undefined, c: string | undefined) => ACCENT[a]?.[b ?? c ?? ''] ?? b ?? c ?? '')
     .replace(/\\([cvuHkr])\s*\{\s*\\?([a-zA-Z])\s*\}/g, (_m, a: string, c: string) => ACCENT[a]?.[c] ?? c)
     .replace(/\\([cvuHkr])\s+([a-zA-Z])/g, (_m, a: string, c: string) => ACCENT[a]?.[c] ?? c)
     .replace(/\\(ss|ae|AE|oe|OE|aa|AA|textendash|textemdash|ldots|dots|[oOlLij])(?![a-zA-Z])\s?/g, (m, k: string) => SYMBOL[k] ?? m)
@@ -32,7 +34,7 @@ export function untex(s: string): string {
     .replace(/\\(?:emph|textit|textbf|textsc|texttt|mathrm|textrm|url)\s*\{([^{}]*)\}/g, '$1')
     .replace(/---/g, '—').replace(/--/g, '–').replace(/~/g, ' ');
   t = t.replace(/[{}]/g, '');
-  return t.replace(/\s+/g, ' ').trim();
+  return t.replace(/\s+/g, ' ').trim().replace(/[-]/g, c => (c === '' ? '\\' : c === '' ? '~' : '^'));
 }
 
 interface Entry { type: string; key: string; fields: Record<string, string> }
@@ -155,7 +157,7 @@ export function readBib(src: string, taken: Iterable<string> = []): Ref[] {
 
 const TYPE: Record<RefKind, string> = { article: 'article', book: 'book', chapter: 'incollection', conference: 'inproceedings', report: 'techreport', thesis: 'phdthesis', web: 'misc', dataset: 'misc', standard: 'techreport', other: 'misc' };
 /* characters BibTeX treats as special go back to their LaTeX form; accented letters stay (biber and modern bibtex read UTF-8) */
-const tex = (s: string) => s.replace(/[\\&%$#_{}]/g, c => (c === '\\' ? '\\textbackslash{}' : c === '{' || c === '}' ? '' : `\\${c}`)).replace(/–/g, '--').replace(/—/g, '---');
+const tex = (s: string) => s.replace(/[\\&%$#_{}~^]/g, c => (c === '\\' ? '\\textbackslash{}' : c === '~' ? '\\textasciitilde{}' : c === '^' ? '\\textasciicircum{}' : c === '{' || c === '}' ? '' : `\\${c}`)).replace(/–/g, '--').replace(/—/g, '---');
 
 /** References as a .bib file. Organisations are braced so BibTeX keeps them whole; titles are braced to keep their case. */
 export function writeBib(refs: Ref[]): string {
