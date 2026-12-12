@@ -132,3 +132,15 @@ describe('a signed file carried inside another', () => {
     for (const x of sigs) expect(judge(x).verdict).toBe('bad');
   }, 30_000);
 });
+
+describe('signature field names', () => {
+  it('each signature gets a field name of its own, even beside a field already called Signature 1', async () => {
+    const id = readIdentity(F('signer-aes.p12'), 'test-only');
+    const d = await PDFDocument.create(), p = d.addPage();
+    d.getForm().createTextField('Signature 1').addToPage(p, { x: 10, y: 10, width: 100, height: 20 });
+    const once = await signPdf(await d.save(), id), twice = await signPdf(once, id);
+    const names = (await PDFDocument.load(twice)).getForm().getFields().map(f => f.getName());
+    expect(names).toEqual(['Signature 1', 'Signature 2', 'Signature 3']);
+    expect((await checkSignatures(twice)).every(s => s.digestOk && s.signatureOk)).toBe(true);
+  }, 30_000);
+});
