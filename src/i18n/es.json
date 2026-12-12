@@ -9859,5 +9859,12 @@
   "it has a picture or object linked from another computer or a website, which would be fetched, so it was not converted": "tiene una imagen u objeto vinculado desde otro equipo o un sitio web, que se descargaría, así que no se convirtió",
   "Spot colours with the same name are set up differently, which PDF/A does not allow.": "Hay colores planos con el mismo nombre definidos de forma distinta, algo que PDF/A no permite.",
   "Some fonts are written in a way PDF/A does not allow ({fonts}): an entry is missing or of the wrong kind.": "Algunas fuentes están escritas de una forma que PDF/A no permite ({fonts}): falta una entrada o no es del tipo correcto.",
-  "A font's character map (CMap) is not a standard one and not embedded, or builds on one that is not standard. PDF/A does not allow this.": "Un mapa de caracteres de fuente (CMap) no es estándar y no está incrustado, o se basa en uno que no es estándar. PDF/A no lo permite."
+  "A font's character map (CMap) is not a standard one and not embedded, or builds on one that is not standard. PDF/A does not allow this.": "Un mapa de caracteres de fuente (CMap) no es estándar y no está incrustado, o se basa en uno que no es estándar. PDF/A no lo permite.",
+  "Some embedded fonts cannot be read ({fonts}). PDF/A does not allow a damaged font.": "Algunas fuentes incrustadas no se pueden leer ({fonts}). PDF/A no permite una fuente dañada.",
+  "Some text uses characters its font has no glyph for, or the empty .notdef glyph ({fonts}). PDF/A does not allow this.": "Hay texto con caracteres para los que su fuente no tiene glifo, o con el glifo vacío .notdef ({fonts}). PDF/A no lo permite.",
+  "Some fonts give glyph widths that differ from the font itself ({fonts}). PDF/A asks for them to agree.": "Algunas fuentes indican anchos de glifo distintos de los de la propia fuente ({fonts}). PDF/A pide que coincidan.",
+  "Some TrueType fonts lack the character map (cmap) PDF/A asks for ({fonts}).": "Algunas fuentes TrueType no tienen el mapa de caracteres (cmap) que pide PDF/A ({fonts}).",
+  "Some TrueType fonts use glyph names that are not standard and not in the font ({fonts}). PDF/A does not allow this.": "Algunas fuentes TrueType usan nombres de glifo que no son estándar ni están en la fuente ({fonts}). PDF/A no lo permite.",
+  "Some fonts' lists of their glyphs (CharSet or CIDSet) do not match the glyphs they contain ({fonts}).": "Las listas de glifos de algunas fuentes (CharSet o CIDSet) no coinciden con los glifos que contienen ({fonts}).",
+  "The font check stopped early because the file is large: not every font or page was read.": "La comprobación de fuentes se detuvo antes porque el archivo es grande: no se leyeron todas las fuentes o páginas."
 }

@@ -11581,5 +11581,12 @@
   "it has a picture or object linked from another computer or a website, which would be fetched, so it was not converted": "يحتوي على صورة أو عنصر مرتبط من جهاز آخر أو موقع ويب، وسيتم جلبه، لذا لم يُحوَّل",
   "Spot colours with the same name are set up differently, which PDF/A does not allow.": "توجد ألوان موضعية بالاسم نفسه معرّفة بشكل مختلف، وهذا لا يسمح به PDF/A.",
   "Some fonts are written in a way PDF/A does not allow ({fonts}): an entry is missing or of the wrong kind.": "بعض الخطوط مكتوبة بطريقة لا يسمح بها PDF/A ‏({fonts}): هناك إدخال مفقود أو من نوع خاطئ.",
-  "A font's character map (CMap) is not a standard one and not embedded, or builds on one that is not standard. PDF/A does not allow this.": "خريطة أحرف الخط (CMap) ليست قياسية وغير مضمّنة، أو مبنية على خريطة غير قياسية. لا يسمح PDF/A بذلك."
+  "A font's character map (CMap) is not a standard one and not embedded, or builds on one that is not standard. PDF/A does not allow this.": "خريطة أحرف الخط (CMap) ليست قياسية وغير مضمّنة، أو مبنية على خريطة غير قياسية. لا يسمح PDF/A بذلك.",
+  "Some embedded fonts cannot be read ({fonts}). PDF/A does not allow a damaged font.": "تعذّرت قراءة بعض الخطوط المضمّنة ({fonts}). لا يسمح PDF/A بخط تالف.",
+  "Some text uses characters its font has no glyph for, or the empty .notdef glyph ({fonts}). PDF/A does not allow this.": "يستخدم بعض النص أحرفًا لا يوجد لها رسم في خطها، أو الرسم الفارغ ‎.notdef‏ ({fonts}). لا يسمح PDF/A بذلك.",
+  "Some fonts give glyph widths that differ from the font itself ({fonts}). PDF/A asks for them to agree.": "بعض الخطوط تذكر عروض رسوم تختلف عن عروض الخط نفسه ({fonts}). يطلب PDF/A أن تتطابق.",
+  "Some TrueType fonts lack the character map (cmap) PDF/A asks for ({fonts}).": "تفتقر بعض خطوط TrueType إلى خريطة الأحرف (cmap) التي يطلبها PDF/A ‏({fonts}).",
+  "Some TrueType fonts use glyph names that are not standard and not in the font ({fonts}). PDF/A does not allow this.": "تستخدم بعض خطوط TrueType أسماء رسوم غير قياسية وغير موجودة في الخط ({fonts}). لا يسمح PDF/A بذلك.",
+  "Some fonts' lists of their glyphs (CharSet or CIDSet) do not match the glyphs they contain ({fonts}).": "قوائم الرسوم في بعض الخطوط (CharSet أو CIDSet) لا تطابق الرسوم التي تحتويها ({fonts}).",
+  "The font check stopped early because the file is large: not every font or page was read.": "توقف فحص الخطوط مبكرًا لأن الملف كبير: لم تُقرأ كل الخطوط أو الصفحات."
 }
