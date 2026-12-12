@@ -96,7 +96,9 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
   ];
   const xmp = doc.catalog.lookup(PDFName.of('Metadata'));
   if (xmp instanceof PDFRawStream) {
-    const x = latin1(xmp.contents);
+    /* (most makers pack it: it is read unpacked, as Preflight reads it) */
+    let x = '';
+    try { x = new TextDecoder().decode(decodeCapped(xmp, 32 << 20).bytes); } catch { /* not readable */ }
     const xmpProducer = /<pdf:Producer>([^<]*)</.exec(x)?.[1], xmpTool = /<xmp:CreatorTool>([^<]*)</.exec(x)?.[1];
     if (xmpProducer && doc.getProducer() && xmpProducer.trim() !== doc.getProducer()?.trim()) ov.push({ level: 'note', title: t('Two different producers recorded'), detail: t('Document info says "{info}", the XMP metadata says "{xmp}". The file was probably changed by another program after it was made.', { info: doc.getProducer()!, xmp: xmpProducer }) });
     if (xmpTool) ov.push({ level: 'ok', title: t('XMP creator tool'), detail: xmpTool });
