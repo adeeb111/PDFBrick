@@ -9285,5 +9285,12 @@
   "it has a picture or object linked from another computer or a website, which would be fetched, so it was not converted": "এতে অন্য কম্পিউটার বা ওয়েবসাইট থেকে লিঙ্ক করা ছবি বা অবজেক্ট আছে, যা আনা হতো, তাই রূপান্তর করা হয়নি",
   "Spot colours with the same name are set up differently, which PDF/A does not allow.": "একই নামের স্পট রং ভিন্নভাবে সাজানো আছে, যা PDF/A অনুমতি দেয় না।",
   "Some fonts are written in a way PDF/A does not allow ({fonts}): an entry is missing or of the wrong kind.": "কিছু ফন্ট এমনভাবে লেখা যা PDF/A অনুমতি দেয় না ({fonts}): একটি এন্ট্রি নেই বা ভুল ধরনের।",
-  "A font's character map (CMap) is not a standard one and not embedded, or builds on one that is not standard. PDF/A does not allow this.": "একটি ফন্টের অক্ষর-মানচিত্র (CMap) মানক নয় এবং এম্বেড করা নেই, অথবা অমানক কোনোটির উপর তৈরি। PDF/A এটি অনুমতি দেয় না।"
+  "A font's character map (CMap) is not a standard one and not embedded, or builds on one that is not standard. PDF/A does not allow this.": "একটি ফন্টের অক্ষর-মানচিত্র (CMap) মানক নয় এবং এম্বেড করা নেই, অথবা অমানক কোনোটির উপর তৈরি। PDF/A এটি অনুমতি দেয় না।",
+  "Some embedded fonts cannot be read ({fonts}). PDF/A does not allow a damaged font.": "কিছু এম্বেড করা ফন্ট পড়া যাচ্ছে না ({fonts})। PDF/A ক্ষতিগ্রস্ত ফন্ট অনুমতি দেয় না।",
+  "Some text uses characters its font has no glyph for, or the empty .notdef glyph ({fonts}). PDF/A does not allow this.": "কিছু লেখায় এমন অক্ষর আছে যার গ্লিফ তার ফন্টে নেই, অথবা ফাঁকা .notdef গ্লিফ ({fonts})। PDF/A এটি অনুমতি দেয় না।",
+  "Some fonts give glyph widths that differ from the font itself ({fonts}). PDF/A asks for them to agree.": "কিছু ফন্ট গ্লিফের যে প্রস্থ দেয় তা ফন্টের নিজের প্রস্থ থেকে আলাদা ({fonts})। PDF/A চায় এগুলো মিলুক।",
+  "Some TrueType fonts lack the character map (cmap) PDF/A asks for ({fonts}).": "কিছু TrueType ফন্টে PDF/A-এর চাওয়া অক্ষর-মানচিত্র (cmap) নেই ({fonts})।",
+  "Some TrueType fonts use glyph names that are not standard and not in the font ({fonts}). PDF/A does not allow this.": "কিছু TrueType ফন্ট এমন গ্লিফ-নাম ব্যবহার করে যা মানক নয় এবং ফন্টেও নেই ({fonts})। PDF/A এটি অনুমতি দেয় না।",
+  "Some fonts' lists of their glyphs (CharSet or CIDSet) do not match the glyphs they contain ({fonts}).": "কিছু ফন্টের গ্লিফ-তালিকা (CharSet বা CIDSet) তাদের ভেতরের গ্লিফের সাথে মেলে না ({fonts})।",
+  "The font check stopped early because the file is large: not every font or page was read.": "ফাইলটি বড় বলে ফন্ট পরীক্ষা আগেই থেমেছে: সব ফন্ট বা পাতা পড়া হয়নি।"
 }

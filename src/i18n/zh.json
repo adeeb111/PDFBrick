@@ -8711,5 +8711,12 @@
   "it has a picture or object linked from another computer or a website, which would be fetched, so it was not converted": "它含有从其他计算机或网站链接的图片或对象，转换时会被获取，因此未转换",
   "Spot colours with the same name are set up differently, which PDF/A does not allow.": "同名的专色设置不一致，PDF/A 不允许这样。",
   "Some fonts are written in a way PDF/A does not allow ({fonts}): an entry is missing or of the wrong kind.": "部分字体的写法不符合 PDF/A 的要求（{fonts}）：缺少某个条目或类型不对。",
-  "A font's character map (CMap) is not a standard one and not embedded, or builds on one that is not standard. PDF/A does not allow this.": "某个字体的字符映射（CMap）不是标准映射且未嵌入，或基于非标准映射。PDF/A 不允许这样。"
+  "A font's character map (CMap) is not a standard one and not embedded, or builds on one that is not standard. PDF/A does not allow this.": "某个字体的字符映射（CMap）不是标准映射且未嵌入，或基于非标准映射。PDF/A 不允许这样。",
+  "Some embedded fonts cannot be read ({fonts}). PDF/A does not allow a damaged font.": "部分嵌入字体无法读取（{fonts}）。PDF/A 不允许损坏的字体。",
+  "Some text uses characters its font has no glyph for, or the empty .notdef glyph ({fonts}). PDF/A does not allow this.": "部分文字使用了字体中没有字形的字符，或空的 .notdef 字形（{fonts}）。PDF/A 不允许这样。",
+  "Some fonts give glyph widths that differ from the font itself ({fonts}). PDF/A asks for them to agree.": "部分字体给出的字形宽度与字体本身不同（{fonts}）。PDF/A 要求两者一致。",
+  "Some TrueType fonts lack the character map (cmap) PDF/A asks for ({fonts}).": "部分 TrueType 字体缺少 PDF/A 要求的字符映射表（cmap）（{fonts}）。",
+  "Some TrueType fonts use glyph names that are not standard and not in the font ({fonts}). PDF/A does not allow this.": "部分 TrueType 字体使用了非标准且字体中不存在的字形名称（{fonts}）。PDF/A 不允许这样。",
+  "Some fonts' lists of their glyphs (CharSet or CIDSet) do not match the glyphs they contain ({fonts}).": "部分字体的字形列表（CharSet 或 CIDSet）与其包含的字形不符（{fonts}）。",
+  "The font check stopped early because the file is large: not every font or page was read.": "文件较大，字体检查提前停止：并非所有字体或页面都已读取。"
 }
