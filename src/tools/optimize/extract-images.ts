@@ -115,8 +115,16 @@ export async function run(ctx: ToolContext) {
   const doc = await PDFDocument.load(ctx.controller.current(id).bytes, { updateMetadata: false });
   const files: { name: string; bytes: Uint8Array }[] = [];
   let skipped = 0, n = 0, tiny = 0;
+  /* a picture's transparency (its soft mask or stencil mask) is part of that picture, saved in it, and a page's
+     thumbnail is no picture of the document: neither is saved on its own (nor counted as one that could not be) */
+  const parts = new Set<string>();
   for (const [, obj] of doc.context.enumerateIndirectObjects()) {
     if (!(obj instanceof PDFRawStream) || obj.dict.get(PDFName.of('Subtype'))?.toString() !== '/Image') continue;
+    for (const k of ['SMask', 'Mask']) { const m = obj.dict.get(PDFName.of(k)); if (m instanceof PDFRef) parts.add(m.toString()); }
+  }
+  for (const p of doc.getPages()) { const th = p.node.get(PDFName.of('Thumb')); if (th instanceof PDFRef) parts.add(th.toString()); }
+  for (const [ref, obj] of doc.context.enumerateIndirectObjects()) {
+    if (!(obj instanceof PDFRawStream) || obj.dict.get(PDFName.of('Subtype'))?.toString() !== '/Image' || parts.has(ref.toString())) continue;
     const d = obj.dict, W = (d.get(PDFName.of('Width')) as PDFNumber | undefined)?.asNumber?.() ?? 0, H = (d.get(PDFName.of('Height')) as PDFNumber | undefined)?.asNumber?.() ?? 0;
     // a picture without a size is damaged: skipped and counted, never the end of the whole export
     if (!(W > 0 && H > 0 && Number.isInteger(W) && Number.isInteger(H))) { skipped++; continue; }
