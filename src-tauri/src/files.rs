@@ -1608,8 +1608,54 @@ fn owner_name(b: &[u8]) -> Option<String> {
 #[tauri::command]
 pub fn file_owner(path: String) -> Option<String> {
     let (target, _) = may_save(Path::new(&path))?;
-    owner_paths(&target).into_iter().find_map(|p| read_at_most(&p, 4095).ok().flatten().and_then(|b| owner_name(&b)))
+    /* (PDFBrick's own, left by a run that has ended, is nobody's: claim_file takes it away) */
+    owner_paths(&target).into_iter().find_map(|p| read_at_most(&p, 4095).ok().flatten().filter(|b| !left_by_ended_run(b)).and_then(|b| owner_name(&b)))
 }
+/// PDFBrick's mark after the 162 bytes Office reads in an owner file: this PC (as a hash, so the PC's name is not
+/// written into a shared folder) and the process that wrote it, so one that a crash or power cut left behind can be
+/// told from a live one and taken away (R5C-06). None where the PC's name is not known: then no mark, as before.
+fn owner_mark(pid: u32) -> Option<Vec<u8>> {
+    Some(format!("\0PDFBrick-owner {:016x} {pid}", this_pc()?).into_bytes())
+}
+/// This PC's name, hashed (FNV-1a), or None when it is not known.
+fn this_pc() -> Option<u64> {
+    let n = std::env::var("COMPUTERNAME").ok().or_else(|| std::fs::read_to_string("/etc/hostname").ok())?;
+    let n = n.trim();
+    if n.is_empty() { return None; }
+    Some(n.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, c| (h ^ u64::from(c)).wrapping_mul(0x0100_0000_01b3)))
+}
+/// Whether an owner file is one PDFBrick left on this PC in a run that has ended: its mark names this PC and a process
+/// that is gone. Office's own, an older PDFBrick's (no mark) and another PC's are never taken for one.
+fn left_by_ended_run(b: &[u8]) -> bool {
+    let Some(m) = b.get(162..).and_then(|r| std::str::from_utf8(r).ok()).and_then(|r| r.strip_prefix("\0PDFBrick-owner ")) else { return false };
+    let Some((pc, pid)) = m.split_once(' ') else { return false };
+    let (Ok(pc), Ok(pid)) = (u64::from_str_radix(pc, 16), pid.parse::<u32>()) else { return false };
+    this_pc() == Some(pc) && pid != std::process::id() && !process_alive(pid)
+}
+/// Whether a process of that number is running (one that is there but may not be looked at counts as running).
+#[cfg(windows)]
+fn process_alive(pid: u32) -> bool {
+    use windows::Win32::Foundation::{CloseHandle, E_ACCESSDENIED};
+    use windows::Win32::System::Threading::{GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    match unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) } {
+        Ok(h) => {
+            let mut code = 0u32;
+            let read = unsafe { GetExitCodeProcess(h, &mut code) }.is_ok();
+            let _ = unsafe { CloseHandle(h) };
+            /* 259: STILL_ACTIVE */
+            !read || code == 259
+        }
+        Err(e) => e.code() == E_ACCESSDENIED,
+    }
+}
+#[cfg(unix)]
+fn process_alive(pid: u32) -> bool {
+    let Ok(p) = i32::try_from(pid) else { return true };
+    let there = unsafe { libc::kill(p, 0) } == 0;
+    there || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+}
+#[cfg(not(any(windows, unix)))]
+fn process_alive(_pid: u32) -> bool { true }
 /// An owner file as Office writes one, so people opening the file in Word, Excel or PowerPoint see who has it.
 fn owner_bytes(who: &str) -> Vec<u8> {
     // at most 53 UTF-16 units, never half a letter (an emoji is two)
@@ -1623,6 +1669,7 @@ fn owner_bytes(who: &str) -> Vec<u8> {
     let u: Vec<u16> = who.encode_utf16().collect();
     b[54] = u.len() as u8;
     for (i, ch) in u.iter().enumerate() { b[56 + i * 2..58 + i * 2].copy_from_slice(&ch.to_le_bytes()); }
+    if let Some(m) = owner_mark(std::process::id()) { b.extend(m); }
     b
 }
 /// Marks the file as open here (PDFBrick's own owner file, hidden as Office's are), unless someone else's is there.
@@ -1631,6 +1678,11 @@ fn owner_bytes(who: &str) -> Vec<u8> {
 pub fn claim_file(path: String, who: String) -> bool {
     let Some((target, _)) = may_save(Path::new(&path)) else { return false };
     let Some(own) = owner_paths(&target).into_iter().next() else { return false };
+    /* one PDFBrick left here in a run that crashed or lost power goes: it was warned about at every open, and never
+       replaced (R5C-06) */
+    for p in owner_paths(&target) {
+        if read_at_most(&p, 4095).ok().flatten().is_some_and(|b| left_by_ended_run(&b)) { let _ = std::fs::remove_file(&p); }
+    }
     if owner_paths(&target).iter().any(|p| p.exists()) { return false; }
     let mut o = std::fs::OpenOptions::new();
     o.write(true).create_new(true);
@@ -1750,6 +1802,41 @@ mod cloud_tests {
         allow_save(&f);
         std::fs::remove_file(&f).unwrap();
         assert!(was_savable(&f) && !was_savable(&dir.join("Other.pdf")));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    #[test]
+    fn an_owner_file_left_by_a_crashed_run_is_taken_away() {
+        /* R5C-06: after a crash PDFBrick's own ~$ file stayed, and every later open warned "open in Office by <you>" */
+        let ended = { let mut c = std::process::Command::new(if cfg!(windows) { "cmd" } else { "true" }); if cfg!(windows) { c.args(["/C", "exit"]); } let mut c = c.spawn().unwrap(); let id = c.id(); c.wait().unwrap(); id };
+        let mine = owner_bytes("Sam");
+        assert_eq!(owner_name(&mine), Some("Sam".into()));
+        if this_pc().is_none() { return; }
+        assert!(mine.len() > 162 && !left_by_ended_run(&mine), "this run's own is live");
+        let mut left = mine[..162].to_vec();
+        left.extend(owner_mark(ended).unwrap());
+        assert!(left_by_ended_run(&left));
+        assert_eq!(owner_name(&left), Some("Sam".into()), "Office still reads the name");
+        /* another PC's, an older PDFBrick's (no mark) and Office's own are left alone */
+        let mut other_pc = mine[..162].to_vec();
+        other_pc.extend(format!("\0PDFBrick-owner {:016x} {ended}", this_pc().unwrap() ^ 1).into_bytes());
+        assert!(!left_by_ended_run(&other_pc) && !left_by_ended_run(&mine[..162]) && !left_by_ended_run(&[0u8; 165]));
+        /* opening the file again: nobody else has it, and PDFBrick's own owner file takes its place */
+        let dir = std::env::temp_dir().join(format!("pb-stale-owner-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let f = dir.join("Report.xlsx");
+        std::fs::write(&f, b"PK").unwrap();
+        allow_save(&f);
+        let path = std::fs::canonicalize(&f).unwrap().to_string_lossy().to_string();
+        let own = dir.join("~$Report.xlsx");
+        std::fs::write(&own, &left).unwrap();
+        assert_eq!(file_owner(path.clone()), None);
+        assert!(claim_file(path.clone(), "Sam".into()));
+        assert_eq!(std::fs::read(&own).unwrap(), mine);
+        release_file(path.clone(), "Sam".into());
+        /* someone's live Office file still counts */
+        std::fs::write(&own, &mine[..162]).unwrap();
+        assert_eq!(file_owner(path.clone()), Some("Sam".into()));
+        assert!(!claim_file(path, "Sam".into()));
         let _ = std::fs::remove_dir_all(&dir);
     }
     #[test]
