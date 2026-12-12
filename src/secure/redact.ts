@@ -208,6 +208,9 @@ export function markInPicture(m: M, b: Box, W: number, H: number): { x: number; 
   return [[b.x, b.y], [b.x + b.w, b.y], [b.x + b.w, b.y + b.h], [b.x, b.y + b.h]].map(([x, y]) => { const u = apply(back, x, y); return { x: u.x * W, y: (1 - u.y) * H }; });
 }
 
+/** How many pages a word also found elsewhere is said to be on. */
+const SHOWN_PAGES = 8;
+
 /** Pictures past this many pixels are not unpacked (about 400 MB in memory). */
 const MAX_PIXELS = 100_000_000, BAND = 512;
 
@@ -349,9 +352,13 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
   /* (the letters under the marks taken out of the page's own content, the rest of it left as it was, redact-text.ts:
      a page drawn in a way that cannot follow is left to PDFium, which writes the whole page again) */
   const mine = await PDFDocument.load(own, { updateMetadata: false }), done = new Set<number>();
-  const { redactPageText } = await import('./redact-text');
+  const { redactPageText, fontWidths } = await import('./redact-text');
+  /* (words painted through a tiling pattern or under a soft mask on a mark: what paints them holds a drawing of its own,
+     which taking the words out leaves in the file, so the page is made a picture; looked at before they go) */
+  const painted = new Set<number>(), mineWidths = fontWidths(mine);
   for (const [i, boxes] of marks) {
     const page = mine.getPage(i), toPdf = shownMatrix(page);
+    if (!strongest) { try { if (vectorUnder(mine, page, boxes, inv(toPdf), mineWidths).text) painted.add(i); } catch { painted.add(i); } }
     let res: ReturnType<typeof redactPageText> = null;
     try { res = redactPageText(mine, page, boxes.map(b => mapBox(toPdf, b))); } catch { res = null; }
     /* (nothing taken out where text was found under the marks: PDFium tries) */
@@ -380,9 +387,12 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
   const owned = new Set<PDFPage>(), copies = new Set<PDFRef>();
   /* the stored bytes of each picture blacked out (its original may stay listed where the page no longer draws it: under
      a second name, in resources the page inherited or shares), and the fonts the page let go */
-  const originals: Uint8Array[] = [], letGo = new Set<PDFRef>();
+  const originals: Uint8Array[] = [], letGo = new Set<PDFRef | PDFDict>();
+  /* (the pictures a page with a picture blacked out lists, wherever its list comes from: one no page draws, a second
+     copy of the original stored another way among them, goes from the file too) */
+  const listed = new Set<PDFRef>();
   /* every comment, link, field and field box removed, emptied at the end */
-  const removed = new Set<PDFDict>();
+  const removed = new Set<PDFDict>(), widths = fontWidths(doc);
   for (const [i, boxes] of marks) {
     const page = doc.getPage(i);
     const toShown = inv(shownMatrix(page));
@@ -413,12 +423,13 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
     else {
       // drawings under the marks (shapes, lines, a signature, words turned into outlines): taken out, or the page is
       // made a picture when one runs past a mark's edge
-      const vec = vectorUnder(doc, page, boxes, toShown);
-      if (vec.stuck) { raster.add(i); drawn.add(i); }
+      const vec = vectorUnder(doc, page, boxes, toShown, widths);
+      if (vec.stuck || painted.has(i)) { raster.add(i); drawn.add(i); }
       else if (vec.content) page.node.set(PDFName.of('Contents'), doc.context.register(doc.context.flateStream(vec.content)));
       // scanPage measures pictures from the media box; the marks are on the crop box
       const fromScan = mul(displayMatrix(page) as M, toShown);
-      const scan = scanPage(doc, page);
+      const scan = scanPage(doc, page), xl = page.node.Resources()?.lookup(PDFName.of('XObject')), wasListed = xl instanceof PDFDict ? xl.entries().map(([, v]) => v) : [];
+      let blackened = false;
       /* (drawings nested too deep to be looked inside may hold pictures under the marks) */
       if (scan.cut) raster.add(i);
       for (const placed of scan.images) {
@@ -432,6 +443,7 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
         const xo = ownWithin(doc, page, placed.within, owned, copies), ref = xo?.get(PDFName.of(placed.name));
         const black = xo && ref instanceof PDFRef ? await blackOutImage(doc, ref, mul(placed.m, fromScan), hit).catch(() => null) : null;
         if (!xo || !(ref instanceof PDFRef) || !black) { raster.add(i); continue; }
+        blackened = true;
         if (copies.has(ref)) { doc.context.assign(ref, black); continue; }
         const was = doc.context.lookup(ref);
         if (was instanceof PDFRawStream) originals.push(was.contents);
@@ -441,6 +453,7 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
         copies.add(copy);
         for (const [k, v] of xo.entries()) if (v === ref) xo.set(k, copy);
       }
+      if (blackened) for (const v of wasListed) { const o = v instanceof PDFRef ? doc.context.lookup(v) : undefined; if (o instanceof PDFRawStream && o.dict.get(PDFName.of('Subtype'))?.toString() === '/Image') listed.add(v as PDFRef); }
     }
     drawBoxes(page, boxes);
     // a font only the removed words were set in still lists their letters: the page lets it go, and the save drops it
@@ -465,7 +478,7 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
   // would draw again from them): what they drew stays on the pages, redacted like the rest
   for (const k of [...DATA_KEYS, ...ART_KEYS]) doc.catalog.delete(PDFName.of(k));
   // the originals of the pictures blacked out, and the fonts let go, wherever they are still listed and no page draws them
-  dropOrphans(doc, new Set([...picturesLike(doc, originals), ...letGo]));
+  dropOrphans(doc, new Set([...picturesLike(doc, originals), ...letGo, ...listed]));
   // what was removed (pictures replaced, fields, comments) must not stay in the file as unused objects
   collectGarbage(doc);
   let out = await doc.save();
@@ -537,13 +550,15 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
       for (let i = 0; i < d.pages.length; i++) {
         const text = skeleton((await e.getPageTextRuns(d, d.pages[i]).toPromise()).runs.map(run => run.text).join(' '));
         for (const w of inData) if (text.includes(skeleton(w))) at.set(w, [...(at.get(w) ?? []), i + 1]);
+        /* (the first pages each word is on are all that is named: a word on every page of a long file needs no more) */
+        if (inData.every(w => (at.get(w)?.length ?? 0) >= SHOWN_PAGES)) break;
       }
       return at;
     });
     const hidden = inData.filter(w => !onPages.has(w)), shown = inData.filter(w => onPages.has(w));
     /* (a word already failed in a place named above is not named twice) */
     if (hidden.length && !places.length) { passed = false; checks.push([t('Rest of the file'), hidden.slice(0, 3).join(' · '), t('FAILED: still in the file where it cannot be seen')]); }
-    if (shown.length) checks.push([t('Rest of the file'), shown.slice(0, 3).join(' · '), t('Also on page {pages}, not marked', { pages: [...new Set(shown.flatMap(w => onPages.get(w)!))].sort((a, b) => a - b).slice(0, 8).join(', ') })]);
+    if (shown.length) checks.push([t('Rest of the file'), shown.slice(0, 3).join(' · '), t('Also on page {pages}, not marked', { pages: [...new Set(shown.flatMap(w => onPages.get(w)!))].sort((a, b) => a - b).slice(0, SHOWN_PAGES).join(', ') })]);
   }
   /* attached files are not changed: one that still holds the words is named and fails the check; one that could not be
      read is named */
@@ -567,10 +582,10 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
   }).catch(() => true) : false;
   if (pictureLeft) { passed = false; checks.push([t('Pictures under the marks'), '', t('FAILED: the original picture is still in the file')]); }
   /* drawings still under a mark (anything the removal would take out, or could not) */
-  const shapes = await PDFDocument.load(out, { updateMetadata: false }).then(d => new Set([...marks].filter(([i, boxes]) => {
-    const v = vectorUnder(d, d.getPage(i), boxes, inv(shownMatrix(d.getPage(i))));
+  const shapes = await PDFDocument.load(out, { updateMetadata: false }).then(d => { const w = fontWidths(d); return new Set([...marks].filter(([i, boxes]) => {
+    const v = vectorUnder(d, d.getPage(i), boxes, inv(shownMatrix(d.getPage(i))), w);
     return v.stuck || v.removed > 0;
-  }).map(([i]) => i))).catch(() => new Set(marks.keys()));
+  }).map(([i]) => i)); }).catch(() => new Set(marks.keys()));
   for (const [i] of marks) {
     const was = before.get(i) ?? [], still = after.get(i) ?? [];
     if (still.length || shapes.has(i)) passed = false;

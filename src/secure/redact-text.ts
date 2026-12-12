@@ -7,6 +7,7 @@
 import { inlineImageEnd } from '../core/inline-image';
 import { PDFDocument, PDFName, PDFArray, PDFDict, PDFRef, PDFStream, PDFRawStream, PDFString, decodePDFRawStream, type PDFPage } from 'pdf-lib';
 import { fontInfo, type FontInfo } from '../text/glyph-map';
+import { plainContents } from '../inspect/stream';
 
 type M = [number, number, number, number, number, number];
 type Box = { x: number; y: number; w: number; h: number };
@@ -18,7 +19,7 @@ const asDict = (doc: PDFDocument, o: unknown) => { const v = look(doc, o); retur
 function streamBytes(doc: PDFDocument, o: unknown): Uint8Array | null {
   const v = look(doc, o);
   if (v instanceof PDFRawStream) { try { return decodePDFRawStream(v).decode(); } catch { return null; } }
-  if (v instanceof PDFStream) { try { return (v as unknown as { getContents(): Uint8Array }).getContents(); } catch { return null; } }
+  if (v instanceof PDFStream) { try { return plainContents(v); } catch { return null; } }
   return null;
 }
 
@@ -75,6 +76,9 @@ function* tokens(s: string): Generator<Tok> {
     if (c === '{' || c === '}' || c === ')' || c === '>') { i++; continue; }
     if (c === '/') { let j = i + 1; while (j < n && !/[\s/[\]<>(){}%]/.test(s[j])) j++; yield { t: 'name', v: s.slice(i + 1, j), a, b: j }; i = j; continue; }
     let j = i; while (j < n && !/[\s/[\]<>(){}%]/.test(s[j])) j++;
+    /* (a byte read as white space by the pattern but not by the test above, such as 0xA0, is stepped over: else the
+       scan would never move on) */
+    if (j === i) { i++; continue; }
     const w = s.slice(i, j); i = j;
     if (/^[+-]?(\d+\.?\d*|\.\d+)$/.test(w)) { yield { t: 'num', v: parseFloat(w), a, b: j }; continue; }
     if (w === 'BI') { i = inlineImageEnd(s, i); continue; }
@@ -134,6 +138,17 @@ function ownProperties(doc: PDFDocument, page: PDFPage, names: Set<string>) {
   }
   mine.set(PDFName.of('Properties'), copy);
   page.node.set(PDFName.of('Resources'), mine);
+}
+
+/** Each font's widths, by its name in a resources list (for redact-vector, which looks at what paints the letters). */
+export function fontWidths(doc: PDFDocument): (res: PDFDict | undefined, name: string) => FontInfo | null {
+  const fonts = new Map<PDFDict, FontInfo | null>();
+  return (res, name) => {
+    const fd = asDict(doc, asDict(doc, res?.get(PDFName.of('Font')))?.get(PDFName.of(name)));
+    if (!fd) return null;
+    if (!fonts.has(fd)) { let f: FontInfo | null = null; try { f = fontInfo(doc, fd, true); } catch { f = null; } fonts.set(fd, f); }
+    return fonts.get(fd)!;
+  };
 }
 
 /** A page's content with the glyphs whose middle is inside a mark taken out (marks in PDF space). Null when the page
@@ -306,7 +321,7 @@ export function redactPageText(doc: PDFDocument, page: PDFPage, marks: Box[]): {
  *  that uses the page's fonts: a font only the removed words were set in still holds their letters (its glyphs and the
  *  list naming them), and is then left for the save to drop. The page gets its own copy of its resources first. A page
  *  that cannot be read whole keeps every font. The fonts let go are added to `letGo`. */
-export function dropUnusedFonts(doc: PDFDocument, page: PDFPage, letGo?: Set<PDFRef>): number {
+export function dropUnusedFonts(doc: PDFDocument, page: PDFPage, letGo?: Set<PDFRef | PDFDict>): number {
   const res = page.node.Resources(), fonts = asDict(doc, res?.get(PDFName.of('Font')));
   if (!res || !fonts) return 0;
   /* (a font named from a graphics state, rare, is not followed: every font stays) */
@@ -359,7 +374,8 @@ export function dropUnusedFonts(doc: PDFDocument, page: PDFPage, letGo?: Set<PDF
   /* (a name still chosen with nothing drawn in it points at a plain standard font, which holds no letters of its own,
      so no reader finds the font missing) */
   const mine = res.clone(doc.context), own = fonts.clone(doc.context), plain = doc.context.register(doc.context.obj({ Type: 'Font', Subtype: 'Type1', BaseFont: 'Helvetica' }));
-  for (const k of gone) { const was = fonts.get(k); if (was instanceof PDFRef) letGo?.add(was); own.set(k, plain); }
+  /* (a font written in the list itself is let go as that dictionary: a list the page inherits or shares names it so too) */
+  for (const k of gone) { const was = fonts.get(k); if (was instanceof PDFRef || was instanceof PDFDict) letGo?.add(was); own.set(k, plain); }
   mine.set(PDFName.of('Font'), own);
   page.node.set(PDFName.of('Resources'), mine);
   return gone.length;

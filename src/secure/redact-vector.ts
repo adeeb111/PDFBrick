@@ -10,7 +10,7 @@
 // redacting: anything it would still take out, or could not, means the redaction failed.
 import { PDFDocument, PDFName, PDFArray, PDFDict, PDFNumber, PDFRef, PDFStream, PDFRawStream, type PDFPage } from 'pdf-lib';
 import { tokens, type M } from '../core/content';
-import { decodeWhole } from '../inspect/stream';
+import { decodeWhole, plainContents } from '../inspect/stream';
 
 type Box = { x: number; y: number; w: number; h: number };
 type P = { x: number; y: number };
@@ -23,7 +23,7 @@ const numbers = (doc: PDFDocument, o: unknown) => { const a = look(doc, o); retu
 function text(doc: PDFDocument, o: unknown): string | null {
   const v = look(doc, o);
   if (v instanceof PDFRawStream) { try { return new TextDecoder('latin1').decode(decodeWhole(v)); } catch { return null; } }
-  if (v instanceof PDFStream) { try { return new TextDecoder('latin1').decode((v as unknown as { getContents(): Uint8Array }).getContents()); } catch { return null; } }
+  if (v instanceof PDFStream) { try { return new TextDecoder('latin1').decode(plainContents(v)); } catch { return null; } }
   return null;
 }
 
@@ -34,6 +34,33 @@ const BUILD = new Set(['m', 'l', 'c', 'v', 'y', 're', 'h']);
 /** Work past which a page is not read further (a file made to take forever): it is made a picture. */
 const MAX_OPS = 3_000_000, FORM_DEPTH = 12;
 
+/** A font's widths, by its name in a resources list: two-byte codes or one, and each code's width in thousandths of
+ *  the size. Null when it cannot be read (each letter is then taken as a whole size wide). */
+export type FontWidths = (res: PDFDict | undefined, name: string) => { twoByte: boolean; width(code: number): number } | null;
+
+/** A string's bytes, from its place in the content: literal, with its escapes, or hex. */
+function strBytes(raw: string): number[] {
+  const out: number[] = [];
+  if (raw[0] === '<') {
+    const h = raw.slice(1, -1).replace(/[^0-9a-fA-F]/g, '');
+    for (let k = 0; k < h.length; k += 2) out.push(parseInt((h.slice(k, k + 2) + '0').slice(0, 2), 16));
+    return out;
+  }
+  for (let k = 1; k < raw.length - 1; k++) {
+    const c = raw[k];
+    if (c !== '\\') { out.push(c.charCodeAt(0) & 255); continue; }
+    const e = raw[++k] ?? '';
+    if (e >= '0' && e <= '7') { let o = e; while (o.length < 3 && raw[k + 1] >= '0' && raw[k + 1] <= '7') o += raw[++k]; out.push(parseInt(o, 8) & 255); }
+    else if (e === '\r') { if (raw[k + 1] === '\n') k++; }
+    else if (e && e !== '\n') out.push(({ n: 10, r: 13, t: 9, b: 8, f: 12 } as Record<string, number>)[e] ?? e.charCodeAt(0));
+  }
+  return out;
+}
+
+/** The graphics state a reused part starts from: the colour it fills and strokes with (a tiling pattern or not), a soft
+ *  mask, and the text settings. */
+type State = { fillPat: boolean; strokePat: boolean; masked: boolean; font: string; size: number; tc: number; tw: number; th: number; tl: number; rise: number; tr: number };
+
 export interface VectorResult {
   /** the page's new content, when parts were taken out */
   content: Uint8Array | null;
@@ -41,10 +68,13 @@ export interface VectorResult {
   removed: number;
   /** a drawing under a mark that cannot be taken out here: the page must be made a picture */
   stuck: boolean;
+  /** stuck for words painted through a tiling pattern or under a soft mask on a mark (what paints them holds a drawing
+   *  of its own, which taking the words out leaves in the file) */
+  text?: boolean;
 }
 
 /** Reads page `page`'s drawings against the marks (`marks` in shown space, `toShown` from the page's own space to it). */
-export function vectorUnder(doc: PDFDocument, page: PDFPage, marks: Box[], toShown: M): VectorResult {
+export function vectorUnder(doc: PDFDocument, page: PDFPage, marks: Box[], toShown: M, fonts?: FontWidths): VectorResult {
   const none: VectorResult = { content: null, removed: 0, stuck: false };
   if (!marks.length) return none;
   const inside = (p: P) => marks.some(b => p.x > b.x + EPS && p.x < b.x + b.w - EPS && p.y > b.y + EPS && p.y < b.y + b.h - EPS);
@@ -72,16 +102,41 @@ export function vectorUnder(doc: PDFDocument, page: PDFPage, marks: Box[], toSho
   const boxOf = (pts: P[]): Box => { const xs = pts.map(p => p.x), ys = pts.map(p => p.y), x = Math.min(...xs), y = Math.min(...ys); return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y }; };
   const { width: W, height: H } = page.getCropBox(), rot = page.getRotation().angle % 180 !== 0;
   const whole: Box = { x: -1e6, y: -1e6, w: 2e6 + (rot ? H : W), h: 2e6 + (rot ? W : H) };
-  let ops = 0, stuck = false, removedN = 0;
+  let ops = 0, stuck = false, removedN = 0, textHit = false;
 
   /** Reads one content stream. `edit` only for the page's own content; inside a reused part anything under a mark
    *  makes the page stuck. */
-  const run = (src: string, res: PDFDict | undefined, ctm0: M, edits: [number, number, string][] | null, chain: unknown[]) => {
+  const run = (src: string, res: PDFDict | undefined, ctm0: M, edits: [number, number, string][] | null, chain: unknown[], st0?: State) => {
     let ctm = ctm0, clip: Box = whole;
     /* (painting through a tiling pattern, whose cell is a drawing of its own, or under a soft mask, a drawing of its own
-       too: neither can be cut here, so painting through one under a mark makes the page a picture) */
-    let fillPat = false, strokePat = false, masked = false;
-    const stack: { ctm: M; clip: Box; fillPat: boolean; strokePat: boolean; masked: boolean }[] = [];
+       too: neither can be cut here, so painting through one under a mark makes the page a picture; a reused part paints
+       with the state it is drawn in) */
+    let { fillPat, strokePat, masked, font, size, tc, tw, th, tl, rise, tr } = st0 ?? { fillPat: false, strokePat: false, masked: false, font: '', size: 0, tc: 0, tw: 0, th: 1, tl: 0, rise: 0, tr: 0 };
+    let tm: M = [1, 0, 0, 1, 0, 0], tlm: M = tm;
+    const stack: { ctm: M; clip: Box; st: State }[] = [];
+    const state = (): State => ({ fillPat, strokePat, masked, font, size, tc, tw, th, tl, rise, tr });
+    /* (the strings and numbers given to the operator being read, in order) */
+    let seq: (number | string)[] = [];
+    /** Words shown: true when a letter painted through a tiling pattern or under a soft mask lies on a mark. The text
+     *  position moves on either way. */
+    const show = (items: (number | string)[]) => {
+      const mode = tr % 4, paints = (fillPat && (mode === 0 || mode === 2)) || (strokePat && (mode === 1 || mode === 2)) || (masked && mode !== 3);
+      const f = fonts?.(res, font) ?? null, two = f?.twoByte ?? false, um = mul(ctm, toShown);
+      for (const it of items) {
+        if (typeof it === 'number') { tm = mul([1, 0, 0, 1, (-it / 1000) * size * th, 0], tm); continue; }
+        const codes = strBytes(it);
+        for (let k = 0; k < codes.length; k += two ? 2 : 1) {
+          const code = two ? (codes[k] << 8) | (codes[k + 1] ?? 0) : codes[k], w = f ? f.width(code) : 1000;
+          if (paints) {
+            const trm = mul(mul([size * th, 0, 0, size, 0, rise], tm), um), g = boxOf([[0, -0.2], [w / 1000, -0.2], [0, 0.8], [w / 1000, 0.8]].map(([x, y]) => apply(trm, x, y)));
+            const x = Math.max(clip.x, g.x), y = Math.max(clip.y, g.y);
+            if (overlaps({ x, y, w: Math.min(clip.x + clip.w, g.x + g.w) - x, h: Math.min(clip.y + clip.h, g.y + g.h) - y })) return true;
+          }
+          tm = mul([1, 0, 0, 1, ((w / 1000) * size + tc + (!two && code === 32 ? tw : 0)) * th, 0], tm);
+        }
+      }
+      return false;
+    };
     /* (cross: a curve of the part bends under a mark though none of its points is inside one) */
     type Sub = { a: number; b: number; pts: P[]; moved: boolean; cross: boolean };
     let subs: Sub[] = [], pathAt = -1, clipping = false, clipOp = 'W', odd = false, closed = false, prevEnd = 0, lastName = '';
@@ -96,11 +151,12 @@ export function vectorUnder(doc: PDFDocument, page: PDFPage, marks: Box[], toSho
     };
     for (const tk of tokens(src)) {
       if (stuck) return;
-      if (tk.t === 'num') { nums.push(tk.v); continue; }
+      if (tk.t === 'num') { nums.push(tk.v); seq.push(tk.v); continue; }
       if (tk.t === 'name') { lastName = tk.v; continue; }
-      if (tk.t !== 'op') continue;
+      if (tk.t === 'other') { if (tk.at !== undefined && tk.end !== undefined) seq.push(src.slice(tk.at, tk.end)); continue; }
       if (++ops > MAX_OPS) { stuck = true; return; }
-      const op = tk.v, a = nums.splice(0), at = prevEnd, end = tk.end ?? prevEnd, name = lastName;
+      const op = tk.v, a = nums.splice(0), items = seq, at = prevEnd, end = tk.end ?? prevEnd, name = lastName;
+      seq = [];
       prevEnd = end; lastName = '';
       const pt = (k: number) => apply(mul(ctm, toShown), a[k], a[k + 1]);
       /* (where the pen is: the end of the last part, or its start once closed) */
@@ -151,8 +207,8 @@ export function vectorUnder(doc: PDFDocument, page: PDFPage, marks: Box[], toSho
       }
       /* (any other operator in the middle of a path: the path cannot be cut safely) */
       if (pathAt >= 0) odd = true;
-      if (op === 'q') stack.push({ ctm, clip, fillPat, strokePat, masked });
-      else if (op === 'Q') { const s = stack.pop(); if (s) ({ ctm, clip, fillPat, strokePat, masked } = s); }
+      if (op === 'q') stack.push({ ctm, clip, st: state() });
+      else if (op === 'Q') { const s = stack.pop(); if (s) ({ ctm, clip } = s), ({ fillPat, strokePat, masked, font, size, tc, tw, th, tl, rise, tr } = s.st); }
       else if (op === 'scn' || op === 'SCN') {
         const pd = dictOf(doc, dictOf(doc, res?.get(PDFName.of('Pattern')))?.get(PDFName.of(name))), tiling = !!name && pd?.lookup(PDFName.of('PatternType'))?.toString() === '1';
         if (op === 'scn') fillPat = tiling; else strokePat = tiling;
@@ -164,7 +220,20 @@ export function vectorUnder(doc: PDFDocument, page: PDFPage, marks: Box[], toSho
         if (sm !== undefined) masked = !(look(doc, sm) instanceof PDFName);
       }
       else if (op === 'cm' && a.length >= 6) ctm = mul(a.slice(-6) as M, ctm);
-      else if (op === 'BT' || op === 'ET') { /* text is redact-text's */ }
+      /* (the letters themselves are redact-text's: only what paints them is looked at here) */
+      else if (op === 'BT') { tm = [1, 0, 0, 1, 0, 0]; tlm = tm; }
+      else if (op === 'Tf') { font = name; size = a[a.length - 1] ?? 0; }
+      else if (op === 'Tc' || op === 'Tw' || op === 'Tz' || op === 'TL' || op === 'Ts' || op === 'Tr') {
+        const v = a[a.length - 1] ?? 0;
+        if (op === 'Tc') tc = v; else if (op === 'Tw') tw = v; else if (op === 'Tz') th = v / 100; else if (op === 'TL') tl = v; else if (op === 'Ts') rise = v; else tr = v;
+      }
+      else if ((op === 'Td' || op === 'TD') && a.length >= 2) { if (op === 'TD') tl = -a[a.length - 1]; tlm = mul([1, 0, 0, 1, a[a.length - 2], a[a.length - 1]], tlm); tm = tlm; }
+      else if (op === 'Tm' && a.length >= 6) { tlm = a.slice(-6) as M; tm = tlm; }
+      else if (op === 'T*' || op === "'" || op === '"' || op === 'Tj' || op === 'TJ') {
+        if (op === '"' && a.length >= 2) { tw = a[a.length - 2]; tc = a[a.length - 1]; }
+        if (op !== 'Tj' && op !== 'TJ') { tlm = mul([1, 0, 0, 1, 0, -tl], tlm); tm = tlm; }
+        if (op !== 'T*' && show(items.filter(x => typeof x === 'string' || op === 'TJ'))) { stuck = true; textHit = true; return; }
+      }
       else if (op === 'sh' && name) {
         /* a shading paints all that the clip leaves: gone when that lies inside a mark; a plain gradient (axial or
            radial) across a mark's edge shows only what is seen around it; any other kind there (a mesh can hold a
@@ -179,8 +248,9 @@ export function vectorUnder(doc: PDFDocument, page: PDFPage, marks: Box[], toSho
         if (!(type instanceof PDFNumber && (type.asNumber() === 2 || type.asNumber() === 3))) stuck = true;
       } else if (op === 'Do' && name) {
         const ref = dictOf(doc, res?.get(PDFName.of('XObject')))?.get(PDFName.of(name)), xs = look(doc, ref);
-        /* (a picture under a soft mask, the mask's drawing reaching under a mark) */
-        if (masked && xs instanceof PDFStream && xs.dict.get(PDFName.of('Subtype'))?.toString() === '/Image') {
+        /* (a picture under a soft mask, the mask's drawing reaching under a mark; a stencil painted with a tiling
+           pattern too) */
+        if (xs instanceof PDFStream && xs.dict.get(PDFName.of('Subtype'))?.toString() === '/Image' && (masked || (fillPat && xs.dict.get(PDFName.of('ImageMask'))?.toString() === 'true'))) {
           const um = mul(ctm, toShown);
           if (overlaps(boxOf([apply(um, 0, 0), apply(um, 1, 0), apply(um, 0, 1), apply(um, 1, 1)]))) { stuck = true; return; }
           continue;
@@ -193,7 +263,7 @@ export function vectorUnder(doc: PDFDocument, page: PDFPage, marks: Box[], toSho
         if (chain.length >= FORM_DEPTH || masked) { stuck = true; return; }
         const inner = text(doc, xs);
         if (inner === null) { stuck = true; return; }
-        run(inner, dictOf(doc, xs.dict.get(PDFName.of('Resources'))) ?? res, mul(fm, ctm), null, [...chain, xs]);
+        run(inner, dictOf(doc, xs.dict.get(PDFName.of('Resources'))) ?? res, mul(fm, ctm), null, [...chain, xs], state());
       }
     }
   };
@@ -204,7 +274,7 @@ export function vectorUnder(doc: PDFDocument, page: PDFPage, marks: Box[], toSho
   if (srcs.some(s => s === null)) return { ...none, stuck: true };
   const src = srcs.join('\n'), edits: [number, number, string][] = [];
   run(src, page.node.Resources(), [1, 0, 0, 1, 0, 0], edits, []);
-  if (stuck) return { content: null, removed: removedN, stuck: true };
+  if (stuck) return { content: null, removed: removedN, stuck: true, text: textHit };
   if (!edits.length) return none;
   edits.sort((x, y) => x[0] - y[0]);
   let out = '', from = 0;
