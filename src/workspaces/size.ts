@@ -66,7 +66,7 @@ export async function mountSize(body: HTMLElement, still: () => boolean) {
     const op = { kind: `size-${id}`, label: fixes.find(f => f.id === id)!.label, run: async (bytes: Uint8Array, signal?: AbortSignal) => {
       if (id === 'shrink') { const r2 = await (await import('../tools/optimize/compress')).compress(bytes, 'medium', undefined, signal); return r2.out.length < bytes.length ? r2.out : bytes; }
       /* (the document's attached files only: the rest of the file, thumbnails included, stays as it is) */
-      if (id === 'attach') { const { PDFDocument, PDFName, PDFDict } = await import('pdf-lib'); const doc = await PDFDocument.load(bytes, { updateMetadata: false }); const names = doc.catalog.lookup(PDFName.of('Names')); if (names instanceof PDFDict) names.delete(PDFName.of('EmbeddedFiles')); doc.catalog.delete(PDFName.of('AF')); dropFileNotes(doc, PDFName, PDFDict); const { collectGarbage } = await import('../core/gc'); collectGarbage(doc); return doc.save(); }
+      if (id === 'attach') { const { PDFDocument } = await import('pdf-lib'); const doc = await PDFDocument.load(bytes, { updateMetadata: false }); (await import('../inspect/size')).dropAttachedFiles(doc); const { collectGarbage } = await import('../core/gc'); collectGarbage(doc); return doc.save(); }
       if (id === 'thumbs') { const { PDFDocument, PDFName } = await import('pdf-lib'); const doc = await PDFDocument.load(bytes, { updateMetadata: false }); for (const p of doc.getPages()) p.node.delete(PDFName.of('Thumb')); const { collectGarbage } = await import('../core/gc'); collectGarbage(doc); return doc.save(); }
       /* (tidy: written out again, keeping only what is in use: earlier saves and unused parts are left behind) */
       const { PDFDocument } = await import('pdf-lib'); const doc = await PDFDocument.load(bytes, { updateMetadata: false }); const { collectGarbage } = await import('../core/gc'); collectGarbage(doc); return doc.save();
@@ -76,13 +76,4 @@ export async function mountSize(body: HTMLElement, still: () => boolean) {
     toast(after < before ? t('{before} → {after}. Undo takes it back.', { before: size(before), after: size(after) }) : t('The file did not get smaller.'));
     void mountSize(body, still);
   });
-}
-
-/* files attached to a place on a page (a paper clip) go too, with their clips: the size promised counts them */
-function dropFileNotes(doc: import('pdf-lib').PDFDocument, Name: typeof import('pdf-lib').PDFName, Dict: typeof import('pdf-lib').PDFDict) {
-  for (const p of doc.getPages()) {
-    p.node.delete(Name.of('AF'));
-    const list = p.node.Annots();
-    for (let i = (list?.size() ?? 0) - 1; i >= 0; i--) { const a = list!.lookup(i); if (a instanceof Dict && String(a.get(Name.of('Subtype'))) === '/FileAttachment') list!.remove(i); }
-  }
 }

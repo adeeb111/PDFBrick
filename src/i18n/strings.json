@@ -5356,6 +5356,7 @@
   "The one thing to keep in mind.",
   "The one you used last time",
   "The original file is unchanged.",
+  "The original is tagged for screen readers; the new file is not, as tags cannot follow pages laid out again.",
   "The other way round",
   "The overlap must be less than half the paper.",
   "The overlay PDF has no pages, so there is nothing to put on the pages.",

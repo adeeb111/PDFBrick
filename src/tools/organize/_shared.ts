@@ -20,6 +20,17 @@ export function requireDoc(ctx: ToolContext): string {
 
 export const baseName = (name: string) => name.replace(/\.pdf$/i, '');
 
+/** What to add to the message of a layout made again (booklet, pages per sheet, poster, one long page, fit to paper,
+ *  a picture copy) when the file is tagged for screen readers: each page is placed whole as a picture-like object,
+ *  where the marked content its tags point at cannot be reached, so the new file is not tagged. Empty otherwise. */
+export async function untaggedNote(bytes: Uint8Array): Promise<string> {
+  try {
+    const { PDFDocument, PDFName } = await import('pdf-lib');
+    const doc = await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true, throwOnInvalidObject: false });
+    return doc.catalog.has(PDFName.of('StructTreeRoot')) ? ` ${t('The original is tagged for screen readers; the new file is not, as tags cannot follow pages laid out again.')}` : '';
+  } catch { return ''; }
+}
+
 /** Why the page renderer could not open a file, in plain words. Its errors carry a code (PDFium's FPDF_ERR_*): 2 the
  *  file, 3 not a PDF or damaged, 4 a password, 5 an unsupported lock. Anything else is passed on as it came. */
 export function whyNotOpened(e: unknown): { password: boolean; why: string } {

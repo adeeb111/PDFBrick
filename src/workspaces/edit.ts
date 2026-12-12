@@ -348,8 +348,7 @@ async function addSlide(layout: I.SlideLayout) {
     kind: 'insert-blank', label: t('Added a slide'),
     async run(bytes) {
       const doc = await PDFDocument.load(bytes, { updateMetadata: false });
-      const ref = doc.getPage(Math.min(state.currentPage, doc.getPageCount() - 1)).getSize();
-      doc.insertPage(at, [ref.width, ref.height]);
+      (await import('../core/page-size')).insertPageLike(doc, at, doc.getPage(Math.min(state.currentPage, doc.getPageCount() - 1)));
       return doc.save();
     },
   });
@@ -1571,11 +1570,9 @@ async function resizeDeck(to: { w: number; h: number }) {
     kind: 'resize-pages', label: t('Changed the slide size'),
     async run(bytes) {
       const doc = await PDFDocument.load(bytes, { updateMetadata: false });
-      for (const pg of doc.getPages()) {
-        const w = pg.getWidth(), h = pg.getHeight(), k = Math.min(to.w / w, to.h / h);
-        pg.scaleContent(k, k); pg.translateContent((to.w - w * k) / 2, (to.h - h * k) / 2);
-        pg.setSize(to.w, to.h); pg.setMediaBox(0, 0, to.w, to.h); pg.setCropBox(0, 0, to.w, to.h);
-      }
+      /* (each page from the size it shows, as the drawings on it are below) */
+      const { fitShownTo } = await import('../core/page-size');
+      for (const pg of doc.getPages()) fitShownTo(pg, to.w, to.h);
       return doc.save();
     },
   });

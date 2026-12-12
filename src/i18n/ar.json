@@ -11665,5 +11665,6 @@
   "This page has frames instead of a body, so it cannot be edited here.": "تحتوي هذه الصفحة على إطارات بدلًا من متن، لذا لا يمكن تحريرها هنا.",
   "Write it as s/old/new/ (add g for every match on a line).": "اكتبه بالشكل s/old/new/ (أضف g لكل تطابق في السطر).",
   "Write the pattern between slashes, for example /vlan (\\d+)/g": "اكتب النمط بين شرطتين مائلتين، مثل /vlan (\\d+)/g",
-  "Only the first {n} of {total} lines are shown. Find in lines narrows them down.": "تُعرض أول {n} من {total} سطرًا فقط. البحث في الأسطر يضيّق النتائج."
+  "Only the first {n} of {total} lines are shown. Find in lines narrows them down.": "تُعرض أول {n} من {total} سطرًا فقط. البحث في الأسطر يضيّق النتائج.",
+  "The original is tagged for screen readers; the new file is not, as tags cannot follow pages laid out again.": "الملف الأصلي موسوم لقارئات الشاشة، أما الملف الجديد فلا، لأن الوسوم لا يمكن أن تتبع صفحات أُعيد ترتيبها."
 }

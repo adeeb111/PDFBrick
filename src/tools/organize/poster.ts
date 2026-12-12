@@ -1,5 +1,5 @@
 import type { ToolContext } from '../types';
-import { requireDoc, baseName } from './_shared';
+import { requireDoc, baseName, untaggedNote } from './_shared';
 import { t } from '../../i18n/i18n';
 
 /** One page printed large across several sheets, overlapping a little so they can be taped together. */
@@ -13,5 +13,5 @@ export async function run(ctx: ToolContext) {
   if (!v) return;
   const { poster } = await import('../../core/pages-more');
   await ctx.openAsNew(`${baseName(ctx.docName())}-poster.pdf`, await poster(ctx.controller.current(id).bytes, Number(v.page) - 1, String(v.paper), Number(v.across)));
-  ctx.toast(t('Made the poster sheets. Trim one edge of each and tape them together.'));
+  ctx.toast(t('Made the poster sheets. Trim one edge of each and tape them together.') + await untaggedNote(ctx.controller.current(id).bytes));
 }
