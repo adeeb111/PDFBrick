@@ -252,11 +252,15 @@ export function chartSvg(type: ChartType, d: ChartData, title: string, W: number
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" ${FONT}><rect width="${W}" height="${H}" fill="#fff"/>${head}${body}${d.series.length && d.labels.length ? key : ''}</svg>`;
 }
 
-/** The key as a column at the right of the chart. */
+/** The key as a column at the right of the chart: rows packed closer when the names do not fit the height, and when
+ *  they still do not, the last row says how many more there are (so no series goes missing without a word). */
 function legendRight(names: string[], W: number, keyW: number, top: number, H: number): string {
-  const rows = Math.min(names.length, Math.max(1, Math.floor((H - top - 8) / 15)));
-  const y0 = top + Math.max(0, (H - top - rows * 15) / 2);
-  return names.slice(0, rows).map((n, i) => `<rect x="${(W - keyW + 6).toFixed(1)}" y="${(y0 + i * 15).toFixed(1)}" width="9" height="9" rx="2" fill="${PALETTE[i % PALETTE.length]}"/><text x="${(W - keyW + 19).toFixed(1)}" y="${(y0 + i * 15 + 8).toFixed(1)}" font-size="10" fill="#3F4652">${esc(n.length > 18 ? `${n.slice(0, 17)}…` : n)}</text>`).join('');
+  const room = H - top - 8, step = Math.max(11, Math.min(15, Math.floor(room / Math.max(1, names.length))));
+  const fit = Math.max(1, Math.floor(room / step)), all = names.length <= fit;
+  const shown = all ? names : names.slice(0, Math.max(0, fit - 1)), rows = all ? names.length : shown.length + 1;
+  const y0 = top + Math.max(0, (H - top - rows * step) / 2), fs = step < 13 ? 9 : 10, x = W - keyW;
+  const key = shown.map((n, i) => `<rect x="${(x + 6).toFixed(1)}" y="${(y0 + i * step).toFixed(1)}" width="9" height="9" rx="2" fill="${PALETTE[i % PALETTE.length]}"/><text x="${(x + 19).toFixed(1)}" y="${(y0 + i * step + 8).toFixed(1)}" font-size="${fs}" fill="#3F4652">${esc(n.length > 18 ? `${n.slice(0, 17)}…` : n)}</text>`).join('');
+  return all ? key : `${key}<text x="${(x + 6).toFixed(1)}" y="${(y0 + shown.length * step + 8).toFixed(1)}" font-size="${fs}" fill="#5B6270">${esc(t('+{n} more', { n: names.length - shown.length }))}</text>`;
 }
 
 /** Every name gets a key, in as many rows as it takes (colours repeat after six, so the key is what tells them apart). */

@@ -48,3 +48,25 @@ describe('H3-22 footer frames', () => {
     expect(footerFrames('Acme', true, 1, { w: 720, h: 405 }, undefined, { auto: false, text: 'May' }).map(f => [f.x, f.w])).toEqual([[36, 432], [476, 140], [624, 60]]);
   });
 });
+
+describe('T90-4 a chart key at the right', () => {
+  const data = (n: number) => ({ labels: ['a', 'b'], series: Array.from({ length: n }, (_, i) => ({ name: `S${i + 1}`, values: [1, 2] })) });
+  const names = (svg: string) => [...svg.matchAll(/<text [^>]*>(S\d+|\+\d+ more)<\/text>/g)].map(m => m[1]);
+  it('packs the names closer before leaving any out', async () => {
+    const { chartSvg } = await import('../src/office/chart');
+    expect(names(chartSvg('line', data(14), '', 400, 200, { legend: 'right' }))).toHaveLength(14);
+  });
+  it('says how many more there are when they still do not fit', async () => {
+    const { chartSvg } = await import('../src/office/chart');
+    const got = names(chartSvg('line', data(20), '', 400, 200, { legend: 'right' }));
+    const shown = got.filter(n => n.startsWith('S')).length;
+    expect(got.at(-1)).toBe(`+${20 - shown} more`);
+    expect(shown).toBeGreaterThan(10);
+  });
+  it('keeps its usual look when the names fit', async () => {
+    const { chartSvg } = await import('../src/office/chart');
+    const svg = chartSvg('line', data(3), '', 400, 200, { legend: 'right' });
+    expect(names(svg)).toEqual(['S1', 'S2', 'S3']);
+    expect(svg).not.toContain('font-size="9"');
+  });
+});
