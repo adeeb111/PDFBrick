@@ -6,8 +6,9 @@
 // file carries, or, when the file's copy has lost those tables (as XeLaTeX's do), PDFBrick's own copy of the same
 // font, used only when its glyph widths agree with the file's for every glyph drawn.
 import { Font as StdFont, Encodings } from '@pdf-lib/standard-fonts';
-import { PDFDocument, PDFDict, PDFName, PDFArray, PDFNumber, PDFRef, PDFRawStream, PDFStream, decodePDFRawStream } from 'pdf-lib';
+import { PDFDocument, PDFDict, PDFName, PDFArray, PDFNumber, PDFRef, PDFRawStream, PDFStream } from 'pdf-lib';
 import fontkit from './fontkit';
+import { decodeWhole } from '../inspect/stream';
 
 /** A glyph drawn on a page: its origin in the page's space (points, from the shown box's bottom left), its font, and
  *  its code in that font. */
@@ -26,7 +27,8 @@ export const dict = (doc: PDFDocument, o: unknown) => { const v = look(doc, o); 
 export const num = (doc: PDFDocument, o: unknown) => { const v = look(doc, o); return v instanceof PDFNumber ? v.asNumber() : undefined; };
 export const bytesOf = (doc: PDFDocument, o: unknown): Uint8Array | null => {
   const v = look(doc, o);
-  if (v instanceof PDFRawStream) { try { return decodePDFRawStream(v).decode(); } catch { return null; } }
+  /* (unpacked with a ceiling: a stream made to grow past 256 MB, as an LZW or Flate one can be, is not read) */
+  if (v instanceof PDFRawStream) { try { return decodeWhole(v, 256 << 20); } catch { return null; } }
   if (v instanceof PDFStream) { try { return (v as unknown as { getContents(): Uint8Array }).getContents(); } catch { return null; } }
   return null;
 };

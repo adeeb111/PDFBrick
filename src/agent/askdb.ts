@@ -23,13 +23,15 @@ export async function kvGet<T>(key: string): Promise<T | null> {
   /* (what an older version kept in localStorage: read once, and moved here on the next save) */
   try { return JSON.parse(localStorage.getItem(key) || 'null') as T | null; } catch { return null; }
 }
-/** Keeps a value under a name; `cap` is how much of localStorage it may use when IndexedDB cannot be opened. */
-export async function kvSet(key: string, value: unknown, cap = 1_000_000): Promise<void> {
+/** Keeps a value under a name; `cap` is how much of localStorage it may use when IndexedDB cannot be opened. True when
+ *  it was kept (false: this session only). */
+export async function kvSet(key: string, value: unknown, cap = 1_000_000): Promise<boolean> {
   const d = await db().catch(() => null);
-  if (!d) { try { const s = JSON.stringify(value); if (s.length <= cap) localStorage.setItem(key, s); else localStorage.removeItem(key); } catch { /* this session only */ } return; }
-  await new Promise<void>(res => { try { const t = d.transaction(STORE, 'readwrite'); t.objectStore(STORE).put(value, key); t.oncomplete = t.onerror = t.onabort = () => res(); } catch { res(); } });
+  if (!d) { try { const s = JSON.stringify(value); if (s.length <= cap) { localStorage.setItem(key, s); return true; } localStorage.removeItem(key); } catch { /* this session only */ } return false; }
+  const kept = await new Promise<boolean>(res => { try { const t = d.transaction(STORE, 'readwrite'); t.objectStore(STORE).put(value, key); t.oncomplete = () => res(true); t.onerror = t.onabort = () => res(false); } catch { res(false); } });
   /* (a copy left in localStorage by an older version goes, to give that room back) */
   try { localStorage.removeItem(key); } catch { /* nothing there */ }
+  return kept;
 }
 export async function kvDel(key: string): Promise<void> {
   try { localStorage.removeItem(key); } catch { /* nothing there */ }

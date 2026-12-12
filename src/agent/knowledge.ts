@@ -206,13 +206,19 @@ export function saveKnow(k: Know) { kept = k; void kvSet(KEY, k, 500_000); }
 export async function loadKnow(): Promise<Know | null> { if (kept === undefined) kept = await kvGet<Know>(KEY); return kept; }
 export function know(): Know | null { return kept ?? null; }
 export function forgetKnow() { kept = null; void kvDel(KEY); }
-/** Forgets what was learned from one file (after it is redacted): learned again from it as it is next time. */
+/** What was learned, without what came from the files `isIt` picks. */
+export function withoutFiles(k: Know, isIt: (path: string) => boolean): Know {
+  const names: Know['names'] = {};
+  for (const [n, v] of Object.entries(k.names)) { const files = v.files.filter(f => !isIt(f)); if (files.length) names[n] = { ...v, files }; }
+  return { ...k, facts: k.facts.filter(f => !isIt(f.path)), quotes: k.quotes.filter(q => !isIt(q.path)), defs: Object.fromEntries(Object.entries(k.defs).filter(([, d]) => !isIt(d.path))), names, near: Object.fromEntries(Object.entries(k.near).filter(([n]) => names[n]).map(([n, l]) => [n, l.filter(x => names[x])])), books: k.books.filter(b => !isIt(b)) };
+}
+/** Forgets what was learned from one file (after it is redacted): learned again from it as it is next time. Throws when
+ *  the notes on this computer could not be written (forgotten for this session only), so that is said. */
 export async function forgetFileKnow(path: string) {
   const k = await loadKnow(), isIt = (p: string) => p.replace(/\\/g, '/').toLowerCase() === path.replace(/\\/g, '/').toLowerCase();
   if (!k) return;
-  const names: Know['names'] = {};
-  for (const [n, v] of Object.entries(k.names)) { const files = v.files.filter(f => !isIt(f)); if (files.length) names[n] = { ...v, files }; }
-  saveKnow({ ...k, facts: k.facts.filter(f => !isIt(f.path)), quotes: k.quotes.filter(q => !isIt(q.path)), defs: Object.fromEntries(Object.entries(k.defs).filter(([, d]) => !isIt(d.path))), names, near: Object.fromEntries(Object.entries(k.near).filter(([n]) => names[n]).map(([n, l]) => [n, l.filter(x => names[x])])), books: k.books.filter(b => !isIt(b)) });
+  kept = withoutFiles(k, isIt);
+  if (!(await kvSet(KEY, kept, 500_000))) throw new Error('not kept');
 }
 
 // ---- asking it
