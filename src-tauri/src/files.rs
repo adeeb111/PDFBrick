@@ -223,8 +223,9 @@ impl Granted {
     fn save(&self) {
         let Some(store) = &self.store else { return };
         let list: Vec<String> = self.list.iter().map(|p| p.to_string_lossy().into_owned()).collect();
+        /* swapped in whole: a crash mid-write never leaves an empty or cut list (which reads as none, a first start) */
         if let Ok(json) = serde_json::to_string(&list) {
-            let _ = std::fs::write(store, json);
+            let _ = write_atomic(store, json.as_bytes());
         }
     }
 }
@@ -677,6 +678,28 @@ mod tests {
         assert!(!g.had(&dir.join("never.pdf")));
         // the spelled-out form is the resolved one for a file that is there
         assert_eq!(loose(&spelled(&dir).unwrap()), loose(&std::fs::canonicalize(&dir).unwrap()));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_list_of_chosen_files_is_written_whole_or_not_at_all() {
+        /* it was written in place: a crash or power cut mid-write left it empty or cut, which reads as no list at all,
+           so every file chosen before was refused ("PDFBrick opens only files you choose") and the next start was taken
+           for a first one (import_recent open again). The other lists (watched, search, site folders) are swapped in */
+        let dir = std::env::temp_dir().join(format!("pdfbrick-grant-whole-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let a = dir.join("a.pdf");
+        std::fs::write(&a, b"x").unwrap();
+        let store = dir.join("granted-files.json");
+        let mut g = Granted::load(Some(store.clone()));
+        g.add([a.clone()]);
+        assert!(Granted::load(Some(store.clone())).has(&a));
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2, "no temporary file is left beside it");
+        let src = include_str!("files.rs");
+        let save = &src[src.find(concat!("fn save(&self)", " {")).unwrap()..];
+        let save = &save[..save.find("let Some(store)").map(|i| i + 500).unwrap_or(save.len()).min(save.len())];
+        assert!(save.contains("write_atomic(") && !save.contains(concat!("std::fs::", "write(")), "{save}");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
