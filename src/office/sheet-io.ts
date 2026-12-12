@@ -762,9 +762,10 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
       /* TRUE and FALSE in a cell formatted as Text stay text (review PB-03) */
       else if (st?.fmt !== 'text' && /^(TRUE|FALSE)$/i.test(raw.trim())) cell = `<c r="${ref}"${sa} t="b"><v>${/^TRUE$/i.test(raw.trim()) ? 1 : 0}</v></c>`;
       // a cell holds at most 32,767 characters in Excel (the cut is counted, so it can be said); a written _xHHHH_ is
-      // escaped so Excel does not read it as a character code
+      // escaped so Excel does not read it as a character code, and a control character XML cannot hold (or, for a
+      // carriage return, would turn into a plain line break) is written as Excel writes it, _x000D_
       else { const tx = raw.startsWith("'") ? raw.slice(1) : raw; /* '007 is saved as the text 007, as Excel keeps it (WEBSPACES-11) */
-        if (tx.length > 32_767) cut++; cell = raw ? `<c r="${ref}"${sa} t="inlineStr"><is><t xml:space="preserve">${x(tx.slice(0, 32_767).replace(/_x([0-9A-Fa-f]{4})_/g, '_x005F_x$1_'))}</t></is></c>` : `<c r="${ref}"${sa}/>`; }
+        if (tx.length > 32_767) cut++; cell = raw ? `<c r="${ref}"${sa} t="inlineStr"><is><t xml:space="preserve">${x(tx.slice(0, 32_767).replace(/_x([0-9A-Fa-f]{4})_/g, '_x005F_x$1_').replace(/[\u0000-\u0008\u000B\u000C\u000D\u000E-\u001F]/g, ch => `_x${ch.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}_`))}</t></is></c>` : `<c r="${ref}"${sa}/>`; }
       put(r, c, cell);
     }
     const hidCols = new Set(s.hiddenCols ?? []), hidRows = new Set(s.hiddenRows ?? []);
