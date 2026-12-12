@@ -9882,5 +9882,10 @@
     "one": "{n} commentaire masqué",
     "many": "{n} commentaires masqués",
     "other": "{n} commentaires masqués"
+  },
+  "{n} character ({chars}) could not be drawn: no font on this computer has it, so it shows as an empty box.|{n} characters ({chars}) could not be drawn: no font on this computer has them, so they show as empty boxes.": {
+    "one": "{n} caractère ({chars}) n’a pas pu être dessiné : aucune police de cet ordinateur ne le contient, il s’affiche donc comme une case vide.",
+    "many": "{n} caractères ({chars}) n’ont pas pu être dessinés : aucune police de cet ordinateur ne les contient, ils s’affichent donc comme des cases vides.",
+    "other": "{n} caractères ({chars}) n’ont pas pu être dessinés : aucune police de cet ordinateur ne les contient, ils s’affichent donc comme des cases vides."
   }
 }

@@ -122,9 +122,11 @@ export function syncMenus(s: Site) {
 
 /* names Windows keeps for devices: a file called con.html cannot be made there */
 const DEVICE = /^(?:con|prn|aux|nul|conin|conout|clock|com[0-9]|lpt[0-9])$/i;
-/** A page's file name made from what the person typed ("Our team" → our-team.html), not one the site has. */
+/** A page's file name made from what the person typed ("Our team" → our-team.html), not one the site has. Latin
+ *  accents go ("Équipe" → equipe); the vowel signs of Bengali, Hindi and other scripts are part of their words and
+ *  stay ("আমাদের দল" was cut into "আম-দ-র-দল"). */
 export function fileName(s: Site, typed: string) {
-  const base = typed.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\.html?$/, '').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'page';
+  const base = typed.normalize('NFKD').replace(/[̀-ͯ]/g, '').normalize('NFC').toLowerCase().replace(/\.html?$/, '').replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'page';
   /* (Windows and many hosts take About.html and about.html for one file) */
   const have = new Set([...s.files.keys()].map(x => x.toLowerCase())), name = DEVICE.test(base) ? `${base}-page` : base;
   let f = `${name}.html`; for (let n = 2; have.has(f.toLowerCase()); n++) f = `${name}-${n}.html`;

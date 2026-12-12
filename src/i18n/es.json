@@ -9882,5 +9882,10 @@
     "one": "{n} comentario oculto",
     "many": "{n} de comentarios ocultos",
     "other": "{n} comentarios ocultos"
+  },
+  "{n} character ({chars}) could not be drawn: no font on this computer has it, so it shows as an empty box.|{n} characters ({chars}) could not be drawn: no font on this computer has them, so they show as empty boxes.": {
+    "one": "{n} carácter ({chars}) no se pudo dibujar: ninguna fuente de este equipo lo tiene, así que aparece como un cuadro vacío.",
+    "many": "{n} caracteres ({chars}) no se pudieron dibujar: ninguna fuente de este equipo los tiene, así que aparecen como cuadros vacíos.",
+    "other": "{n} caracteres ({chars}) no se pudieron dibujar: ninguna fuente de este equipo los tiene, así que aparecen como cuadros vacíos."
   }
 }
