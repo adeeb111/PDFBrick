@@ -2227,7 +2227,6 @@
   "PDFBrick opens in its own window, and from the Start menu or Dock.": "PDFBrick 会在独立窗口中打开，也可从“开始”菜单或程序坞打开。",
   "PDFBrick project": "PDFBrick 项目",
   "PDFBrick puts that first. Everything else stays one click away, and you can change this in Settings.": "PDFBrick 会将它放在首位。其他所有功能仍然一键可达，你也可以在“设置”中更改。",
-  "PDFBrick read the new file back like anyone receiving it would. Save the file to keep it. For sharing, also run Secure Export to remove metadata and earlier versions.": "PDFBrick 已像任何接收者一样重新读取了新文件。请保存文件以保留它。如需分享，还请运行“安全导出”以删除元数据和旧版本。",
   "PDFBrick was not allowed to read the clipboard here. Press Ctrl+V to paste.": "PDFBrick 在此处无权读取剪贴板。请按 Ctrl+V 粘贴。",
   "PDFBrick {version} ({build}). Free and open source under the Apache 2.0 licence. Mention the build when you report a problem.": "PDFBrick {version}（{build}）。免费开源，采用 Apache 2.0 许可证。报告问题时请注明版本号。",
   "PDFBrick {version}, tester build ({build}), not the published release. Free and open source under the Apache 2.0 licence. Mention the build when you report a problem.": "PDFBrick {version}，测试版（{build}），不是正式发布版。免费开源，采用 Apache 2.0 许可证。报告问题时请注明版本。",
@@ -3345,7 +3344,6 @@
   "The certificate file could not be read ({why})": "无法读取证书文件（{why}）",
   "The change date is before the creation date, which tools normally never write.": "修改日期早于创建日期，正常情况下工具从不会这样写入。",
   "The check could not finish: {error}": "检查无法完成：{error}",
-  "The check found text that was not removed, so the file was not changed. Try the strongest mode.": "检查发现有文字未被删除，因此文件未更改。请尝试最强模式。",
   "The contents list (bookmarks) of this PDF could not be read.": "无法读取此 PDF 的目录（书签）。",
   "The copy is saved, but these points stop it passing a strict PDF/A validator.": "副本已保存，但以下几点使其无法通过严格的 PDF/A 验证器。",
   "The copy is saved. For legal archiving, confirm it with a validator such as veraPDF.": "副本已保存。如用于法律存档，请用 veraPDF 等验证器确认。",
@@ -8760,5 +8758,12 @@
   "Write it as s/old/new/ (add g for every match on a line).": "请写成 s/old/new/（加 g 替换一行中的每处匹配）。",
   "Write the pattern between slashes, for example /vlan (\\d+)/g": "请把模式写在两个斜杠之间，例如 /vlan (\\d+)/g",
   "Only the first {n} of {total} lines are shown. Find in lines narrows them down.": "只显示了 {total} 行中的前 {n} 行。用“在行中查找”可缩小范围。",
-  "The original is tagged for screen readers; the new file is not, as tags cannot follow pages laid out again.": "原文件为屏幕阅读器添加了标记；新文件没有，因为标记无法随重新排版的页面一起保留。"
+  "The original is tagged for screen readers; the new file is not, as tags cannot follow pages laid out again.": "原文件为屏幕阅读器添加了标记；新文件没有，因为标记无法随重新排版的页面一起保留。",
+  "{pages} (drawings there could not be removed directly)": "{pages}（其中的图形无法直接删除）",
+  "FAILED: drawings are still under the marks": "失败：标记下仍有图形",
+  "Rest of the file": "文件其余部分",
+  "FAILED: still in the file where it cannot be seen": "失败：仍在文件中看不见的地方",
+  "Also on page {pages}, not marked": "也在第 {pages} 页，未标记",
+  "The check found something left, so the file was not changed. The check shows where.": "检查发现仍有残留，因此文件未被更改。检查结果会显示位置。",
+  "PDFBrick read the new file back and found nothing left of what was removed. Save the file to keep it. Before sharing, Secure Export can also remove properties and comments.": "PDFBrick 已重新读取新文件，未发现任何已删除内容的残留。请保存文件以保留。分享前，安全导出还可以删除属性和批注。"
 }

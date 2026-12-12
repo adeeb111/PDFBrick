@@ -2345,7 +2345,6 @@
   "PDFBrick opens in its own window, and from the Start menu or Dock.": "PDFBrick se abre en su propia ventana, y desde el menú Inicio o el Dock.",
   "PDFBrick project": "Proyecto de PDFBrick",
   "PDFBrick puts that first. Everything else stays one click away, and you can change this in Settings.": "PDFBrick pone eso primero. Todo lo demás queda a un clic, y puedes cambiarlo en Configuración.",
-  "PDFBrick read the new file back like anyone receiving it would. Save the file to keep it. For sharing, also run Secure Export to remove metadata and earlier versions.": "PDFBrick volvió a leer el archivo nuevo como lo haría cualquiera que lo reciba. Guarda el archivo para conservarlo. Para compartirlo, ejecuta también Exportación segura para quitar los metadatos y las versiones anteriores.",
   "PDFBrick was not allowed to read the clipboard here. Press Ctrl+V to paste.": "Aquí PDFBrick no tiene permiso para leer el portapapeles. Pulsa Ctrl+V para pegar.",
   "PDFBrick {version} ({build}). Free and open source under the Apache 2.0 licence. Mention the build when you report a problem.": "PDFBrick {version} ({build}). Gratuito y de código abierto con la licencia Apache 2.0. Indica la compilación cuando informes de un problema.",
   "PDFBrick {version}, tester build ({build}), not the published release. Free and open source under the Apache 2.0 licence. Mention the build when you report a problem.": "PDFBrick {version}, versión de prueba ({build}), no la versión publicada. Libre y de código abierto con licencia Apache 2.0. Indica la versión cuando informes de un problema.",
@@ -3545,7 +3544,6 @@
   "The certificate file could not be read ({why})": "No se pudo leer el archivo de certificado ({why})",
   "The change date is before the creation date, which tools normally never write.": "La fecha de modificación es anterior a la de creación, algo que las herramientas normalmente nunca escriben.",
   "The check could not finish: {error}": "La comprobación no pudo terminar: {error}",
-  "The check found text that was not removed, so the file was not changed. Try the strongest mode.": "La comprobación encontró texto que no se eliminó, así que el archivo no se cambió. Prueba el modo más fuerte.",
   "The contents list (bookmarks) of this PDF could not be read.": "No se pudo leer la lista de contenido (marcadores) de este PDF.",
   "The copy is saved, but these points stop it passing a strict PDF/A validator.": "La copia se ha guardado, pero estos puntos impiden que pase un validador estricto de PDF/A.",
   "The copy is saved. For legal archiving, confirm it with a validator such as veraPDF.": "La copia se ha guardado. Para el archivo legal, confírmala con un validador como veraPDF.",
@@ -9920,5 +9918,12 @@
   "Write it as s/old/new/ (add g for every match on a line).": "Escríbalo como s/old/new/ (añada g para cada coincidencia de una línea).",
   "Write the pattern between slashes, for example /vlan (\\d+)/g": "Escriba el patrón entre barras, por ejemplo /vlan (\\d+)/g",
   "Only the first {n} of {total} lines are shown. Find in lines narrows them down.": "Solo se muestran las primeras {n} de {total} líneas. Buscar en las líneas las reduce.",
-  "The original is tagged for screen readers; the new file is not, as tags cannot follow pages laid out again.": "El original está etiquetado para lectores de pantalla; el archivo nuevo no, porque las etiquetas no pueden seguir a páginas maquetadas de nuevo."
+  "The original is tagged for screen readers; the new file is not, as tags cannot follow pages laid out again.": "El original está etiquetado para lectores de pantalla; el archivo nuevo no, porque las etiquetas no pueden seguir a páginas maquetadas de nuevo.",
+  "{pages} (drawings there could not be removed directly)": "{pages} (los dibujos de ahí no se pudieron quitar directamente)",
+  "FAILED: drawings are still under the marks": "ERROR: todavía hay dibujos bajo las marcas",
+  "Rest of the file": "Resto del archivo",
+  "FAILED: still in the file where it cannot be seen": "ERROR: sigue en el archivo donde no se ve",
+  "Also on page {pages}, not marked": "También en la página {pages}, sin marcar",
+  "The check found something left, so the file was not changed. The check shows where.": "La comprobación encontró algo que quedó, así que el archivo no se cambió. La comprobación muestra dónde.",
+  "PDFBrick read the new file back and found nothing left of what was removed. Save the file to keep it. Before sharing, Secure Export can also remove properties and comments.": "PDFBrick volvió a leer el archivo nuevo y no encontró nada de lo que se quitó. Guarda el archivo para conservarlo. Antes de compartirlo, Exportación segura también puede quitar las propiedades y los comentarios."
 }

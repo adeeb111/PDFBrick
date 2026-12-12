@@ -2286,7 +2286,6 @@
   "PDFBrick opens in its own window, and from the Start menu or Dock.": "PDFBrick নিজস্ব উইন্ডোতে খোলে, এবং Start মেনু বা Dock থেকেও।",
   "PDFBrick project": "PDFBrick প্রজেক্ট",
   "PDFBrick puts that first. Everything else stays one click away, and you can change this in Settings.": "PDFBrick সেটিকে প্রথমে রাখে। বাকি সবকিছু এক ক্লিক দূরে থাকে, এবং আপনি সেটিংসে এটি বদলাতে পারেন।",
-  "PDFBrick read the new file back like anyone receiving it would. Save the file to keep it. For sharing, also run Secure Export to remove metadata and earlier versions.": "PDFBrick নতুন ফাইলটি এমনভাবে আবার পড়েছে যেমন যে কেউ এটি পেলে পড়বে। রাখতে ফাইলটি সংরক্ষণ করুন। শেয়ার করার জন্য মেটাডেটা ও আগের সংস্করণ সরাতে নিরাপদ এক্সপোর্টও চালান।",
   "PDFBrick was not allowed to read the clipboard here. Press Ctrl+V to paste.": "PDFBrick-কে এখানে ক্লিপবোর্ড পড়ার অনুমতি দেওয়া হয়নি। পেস্ট করতে Ctrl+V চাপুন।",
   "PDFBrick {version} ({build}). Free and open source under the Apache 2.0 licence. Mention the build when you report a problem.": "PDFBrick {version} ({build})। Apache 2.0 লাইসেন্সের অধীনে বিনামূল্যে ও ওপেন সোর্স। সমস্যা জানানোর সময় বিল্ডটি উল্লেখ করুন।",
   "PDFBrick {version}, tester build ({build}), not the published release. Free and open source under the Apache 2.0 licence. Mention the build when you report a problem.": "PDFBrick {version}, পরীক্ষামূলক সংস্করণ ({build}), প্রকাশিত রিলিজ নয়। Apache 2.0 লাইসেন্সে বিনামূল্যে ও ওপেন সোর্স। সমস্যা জানানোর সময় সংস্করণটি উল্লেখ করুন।",
@@ -3445,7 +3444,6 @@
   "The certificate file could not be read ({why})": "সার্টিফিকেট ফাইলটি পড়া যায়নি ({why})",
   "The change date is before the creation date, which tools normally never write.": "পরিবর্তনের তারিখ তৈরির তারিখের আগে, যা টুলগুলো সাধারণত কখনো লেখে না।",
   "The check could not finish: {error}": "যাচাই শেষ করা যায়নি: {error}",
-  "The check found text that was not removed, so the file was not changed. Try the strongest mode.": "যাচাইয়ে এমন টেক্সট পাওয়া গেছে যা সরানো হয়নি, তাই ফাইলটি বদলানো হয়নি। সবচেয়ে জোরালো মোড চেষ্টা করুন।",
   "The contents list (bookmarks) of this PDF could not be read.": "এই PDF-এর সূচিপত্র (বুকমার্ক) পড়া যায়নি।",
   "The copy is saved, but these points stop it passing a strict PDF/A validator.": "কপিটি সংরক্ষিত হয়েছে, তবে এই বিষয়গুলোর কারণে এটি কঠোর PDF/A যাচাইকারীতে পাস করবে না।",
   "The copy is saved. For legal archiving, confirm it with a validator such as veraPDF.": "কপিটি সংরক্ষিত হয়েছে। আইনগত আর্কাইভের জন্য veraPDF-এর মতো যাচাইকারী দিয়ে নিশ্চিত করুন।",
@@ -9340,5 +9338,12 @@
   "Write it as s/old/new/ (add g for every match on a line).": "এভাবে লিখুন s/old/new/ (এক লাইনের প্রতিটি মিলের জন্য g যোগ করুন)।",
   "Write the pattern between slashes, for example /vlan (\\d+)/g": "প্যাটার্নটি স্ল্যাশের মাঝে লিখুন, যেমন /vlan (\\d+)/g",
   "Only the first {n} of {total} lines are shown. Find in lines narrows them down.": "{total}টি লাইনের মধ্যে শুধু প্রথম {n}টি দেখানো হচ্ছে। লাইনে খুঁজুন দিয়ে সংখ্যা কমানো যায়।",
-  "The original is tagged for screen readers; the new file is not, as tags cannot follow pages laid out again.": "মূল ফাইলটি স্ক্রিন রিডারের জন্য ট্যাগ করা; নতুন ফাইলটি নয়, কারণ নতুন করে সাজানো পৃষ্ঠার সঙ্গে ট্যাগ যেতে পারে না।"
+  "The original is tagged for screen readers; the new file is not, as tags cannot follow pages laid out again.": "মূল ফাইলটি স্ক্রিন রিডারের জন্য ট্যাগ করা; নতুন ফাইলটি নয়, কারণ নতুন করে সাজানো পৃষ্ঠার সঙ্গে ট্যাগ যেতে পারে না।",
+  "{pages} (drawings there could not be removed directly)": "{pages} (সেখানকার আঁকা অংশ সরাসরি সরানো যায়নি)",
+  "FAILED: drawings are still under the marks": "ব্যর্থ: চিহ্নের নিচে এখনও আঁকা অংশ রয়েছে",
+  "Rest of the file": "ফাইলের বাকি অংশ",
+  "FAILED: still in the file where it cannot be seen": "ব্যর্থ: ফাইলে এখনও আছে, যেখানে দেখা যায় না",
+  "Also on page {pages}, not marked": "পৃষ্ঠা {pages}-এও আছে, চিহ্নিত নয়",
+  "The check found something left, so the file was not changed. The check shows where.": "যাচাইয়ে কিছু রয়ে গেছে পাওয়া গেছে, তাই ফাইল বদলানো হয়নি। যাচাইয়ে দেখা যাবে কোথায়।",
+  "PDFBrick read the new file back and found nothing left of what was removed. Save the file to keep it. Before sharing, Secure Export can also remove properties and comments.": "PDFBrick নতুন ফাইলটি আবার পড়েছে এবং যা সরানো হয়েছে তার কিছুই পায়নি। রাখতে ফাইলটি সংরক্ষণ করুন। শেয়ার করার আগে নিরাপদ এক্সপোর্ট বৈশিষ্ট্য ও মন্তব্যও সরাতে পারে।"
 }

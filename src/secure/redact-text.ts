@@ -195,16 +195,36 @@ export function redactPageText(doc: PDFDocument, page: PDFPage, marks: Box[]): {
     if (keep.length) out.push(hex(keep));
     return any;
   };
-  const write = (out: (string | number)[]) => `[${out.map(x => (typeof x === 'number' ? fmt(x) : x)).join(' ')}] TJ`;
+  /* (neighbouring numbers written as one: a gap keeps only its whole width, never the width of each letter that went,
+     which with the font would narrow down what was there) */
+  const write = (out: (string | number)[]) => {
+    const merged: (string | number)[] = [];
+    for (const x of out) { const last = merged[merged.length - 1]; if (typeof x === 'number' && typeof last === 'number') merged[merged.length - 1] = last + x; else merged.push(x); }
+    return merged.some(x => typeof x === 'string') ? `[${merged.map(x => (typeof x === 'number' ? fmt(x) : x)).join(' ')}] TJ` : '';
+  };
+  /* the gap at the end of a text operator, not yet written, in text space along the line: one removed run of letters
+     can span several operators, and is written once, before the next letters kept on the same line (a move to another
+     line, Td, T* or Tm, starts from the line and not from where the text got to, so there it is not needed at all) */
+  let pending = 0;
   const textOp = (from: number, to: number, pre: string, strs: (number[] | number)[]) => {
     /* (text before any font is chosen, or in one that cannot be followed: the page is not followed) */
     if (!font) { failed = true; return; }
     const out: (string | number)[] = []; let any = false;
+    if (pending) {
+      if (!(size * th)) { failed = true; return; }
+      out.push(-(pending / (size * th)) * 1000); pending = 0;
+    }
+    const carried = out.length > 0;
     for (const p of strs) {
       if (typeof p === 'number') { tm = mul([1, 0, 0, 1, (-p / 1000) * size * th, 0], tm); out.push(p); }
       else any = showOne(p, out) || any;
     }
-    if (any) edits.push([from, to, pre + write(out)]);
+    if (!any && !carried) return;
+    if (any) {
+      /* (the gap after the last letters kept waits for the next ones) */
+      while (typeof out[out.length - 1] === 'number') pending += (-(out.pop() as number) / 1000) * size * th;
+    }
+    edits.push([from, to, pre + write(out)]);
   };
   for (const tk of tokens(src)) {
     if (tk.t === '[') { arr = []; arrStart = tk.a; continue; }
@@ -217,23 +237,23 @@ export function redactPageText(doc: PDFDocument, page: PDFPage, marks: Box[]): {
       case 'q': stack.push({ ctm, font, unknownFont, size, tc, tw, th, tl, rise }); break;
       case 'Q': { const s = stack.pop(); if (s) ({ ctm, font, unknownFont, size, tc, tw, th, tl, rise } = s); break; }
       case 'cm': ctm = mul([n(6), n(5), n(4), n(3), n(2), n(1)], ctm); break;
-      case 'BT': tm = [1, 0, 0, 1, 0, 0]; tlm = tm; break;
+      case 'BT': case 'ET': tm = [1, 0, 0, 1, 0, 0]; tlm = tm; pending = 0; break;
       case 'Tf': { const nm = a[a.length - 2]; font = nm?.t === 'name' ? fontOf(nm.v) : null; unknownFont = !font; size = n(1); break; }
       case 'Tc': tc = n(1); break;
       case 'Tw': tw = n(1); break;
       case 'Tz': th = n(1) / 100; break;
       case 'TL': tl = n(1); break;
       case 'Ts': rise = n(1); break;
-      case 'Td': tlm = mul([1, 0, 0, 1, n(2), n(1)], tlm); tm = tlm; break;
-      case 'TD': tl = -n(1); tlm = mul([1, 0, 0, 1, n(2), n(1)], tlm); tm = tlm; break;
-      case 'Tm': tlm = [n(6), n(5), n(4), n(3), n(2), n(1)]; tm = tlm; break;
-      case 'T*': tlm = mul([1, 0, 0, 1, 0, -tl], tlm); tm = tlm; break;
+      case 'Td': tlm = mul([1, 0, 0, 1, n(2), n(1)], tlm); tm = tlm; pending = 0; break;
+      case 'TD': tl = -n(1); tlm = mul([1, 0, 0, 1, n(2), n(1)], tlm); tm = tlm; pending = 0; break;
+      case 'Tm': tlm = [n(6), n(5), n(4), n(3), n(2), n(1)]; tm = tlm; pending = 0; break;
+      case 'T*': tlm = mul([1, 0, 0, 1, 0, -tl], tlm); tm = tlm; pending = 0; break;
       case 'Tj': { const s = a[a.length - 1]; if (s?.t === 'str') textOp(from, tk.b, '', [s.v]); break; }
       case "'": case '"': {
         let pre = 'T* ';
         /* (the spacing as the page wrote it, not rounded: it goes on for the text after) */
         if (op === '"') { tw = n(3); tc = n(2); const w = a[a.length - 3], c = a[a.length - 2]; pre = `${w ? src.slice(w.a, w.b) : '0'} Tw ${c ? src.slice(c.a, c.b) : '0'} Tc T* `; }
-        tlm = mul([1, 0, 0, 1, 0, -tl], tlm); tm = tlm;
+        tlm = mul([1, 0, 0, 1, 0, -tl], tlm); tm = tlm; pending = 0;
         const s = a[a.length - 1]; if (s?.t === 'str') textOp(from, tk.b, pre, [s.v]);
         break;
       }
@@ -280,4 +300,67 @@ export function redactPageText(doc: PDFDocument, page: PDFPage, marks: Box[]): {
   const content = new Uint8Array(out.length);
   for (let k = 0; k < out.length; k++) content[k] = out.charCodeAt(k) & 255;
   return { content, removed };
+}
+
+/** Takes out of page `page`'s fonts those its content no longer chooses (Tf), in its own content or in a reused part
+ *  that uses the page's fonts: a font only the removed words were set in still holds their letters (its glyphs and the
+ *  list naming them), and is then left for the save to drop. The page gets its own copy of its resources first. A page
+ *  that cannot be read whole keeps every font. */
+export function dropUnusedFonts(doc: PDFDocument, page: PDFPage): number {
+  const res = page.node.Resources(), fonts = asDict(doc, res?.get(PDFName.of('Font')));
+  if (!res || !fonts) return 0;
+  /* (a font named from a graphics state, rare, is not followed: every font stays) */
+  const gs = asDict(doc, res.get(PDFName.of('ExtGState')));
+  if (gs?.entries().some(([, v]) => asDict(doc, v)?.has(PDFName.of('Font')))) return 0;
+  const used = new Set<string>();
+  let whole = true;
+  /* a font counts as used where it draws a letter: a font chosen (Tf) whose words all went draws nothing */
+  const read = (src: string, own: PDFDict | undefined, depth: number, chain: unknown[]) => {
+    let last = '', font = '', shown = false;
+    const stack: string[] = [];
+    for (const tk of tokens(src)) {
+      if (tk.t === 'name') { last = tk.v; continue; }
+      if (tk.t === 'str') { if (tk.v.length) shown = true; continue; }
+      if (tk.t !== 'op') continue;
+      const op = tk.v;
+      if (op === 'q') stack.push(font);
+      else if (op === 'Q') font = stack.pop() ?? font;
+      else if (op === 'Tf' && last) font = last;
+      else if ((op === 'Tj' || op === 'TJ' || op === "'" || op === '"') && shown && font) used.add(font);
+      else if (op === 'Do' && last) {
+        const xs = look(doc, asDict(doc, own?.get(PDFName.of('XObject')))?.get(PDFName.of(last)));
+        /* (a part with resources of its own uses its own fonts) */
+        if (xs instanceof PDFStream && xs.dict.get(PDFName.of('Subtype'))?.toString() === '/Form' && !asDict(doc, xs.dict.get(PDFName.of('Resources'))) && !chain.includes(xs)) {
+          const inner = streamBytes(doc, xs);
+          if (!inner || depth > 8) whole = false; else read(new TextDecoder('latin1').decode(inner), own, depth + 1, [...chain, xs]);
+        }
+      }
+      last = ''; shown = false;
+    }
+  };
+  const parts = look(doc, page.node.get(PDFName.of('Contents')));
+  for (const p of parts instanceof PDFArray ? parts.asArray() : parts ? [parts] : []) {
+    const b = streamBytes(doc, p);
+    if (!b) return 0;
+    read(new TextDecoder('latin1').decode(b), res, 0, []);
+  }
+  /* (a comment's or field's look with no resources of its own may use the page's) */
+  const annots = look(doc, page.node.get(PDFName.of('Annots')));
+  if (annots instanceof PDFArray) for (const a of annots.asArray()) {
+    const ap = asDict(doc, asDict(doc, a)?.get(PDFName.of('AP')));
+    for (const [, v] of ap?.entries() ?? []) {
+      const looks = look(doc, v), list = looks instanceof PDFStream ? [looks] : looks instanceof PDFDict ? looks.entries().map(([, x]) => look(doc, x)) : [];
+      for (const s of list) if (s instanceof PDFStream && !asDict(doc, s.dict.get(PDFName.of('Resources')))) { const b = streamBytes(doc, s); if (!b) whole = false; else read(new TextDecoder('latin1').decode(b), res, 0, [s]); }
+    }
+  }
+  if (!whole) return 0;
+  const gone = fonts.keys().filter(k => !used.has(k.asString().slice(1)));
+  if (!gone.length) return 0;
+  /* (a name still chosen with nothing drawn in it points at a plain standard font, which holds no letters of its own,
+     so no reader finds the font missing) */
+  const mine = res.clone(doc.context), own = fonts.clone(doc.context), plain = doc.context.register(doc.context.obj({ Type: 'Font', Subtype: 'Type1', BaseFont: 'Helvetica' }));
+  for (const k of gone) own.set(k, plain);
+  mine.set(PDFName.of('Font'), own);
+  page.node.set(PDFName.of('Resources'), mine);
+  return gone.length;
 }
