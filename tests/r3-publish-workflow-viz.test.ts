@@ -25,3 +25,22 @@ describe('a book index in Bengali', () => {
     expect(x.index.map(([t, ps]) => [t, ps.map(p => p.id)])).toEqual([['কর', ['ch2']]]);
   });
 });
+
+describe('Story text without spaces', () => {
+  const measure = { font: '', measureText: (s: string) => ({ width: [...s].length * 6 }) };
+  it('a Chinese caption with no spaces is cut into lines that fit the photo book page', async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(measure as never);
+    const { lines } = await import('../src/story/book');
+    const cap = '我们去公园散步然后一起吃了晚饭'.repeat(10), out = lines(cap, 11, 120, false, 99);
+    expect(out.length).toBeGreaterThan(1);
+    expect(out.every(l => measure.measureText(l).width <= 120)).toBe(true);
+    expect(out.join('')).toBe(cap);
+  });
+  it('the same in the video frame, and words that fit are kept whole', async () => {
+    const { wrap } = await import('../src/story/render');
+    const out = wrap(measure as never, 'see https://example.com/a/very/long/path/that/does/not/fit end', 60, 99);
+    expect(out.every(l => measure.measureText(l).width <= 60)).toBe(true);
+    expect(out[0]).toBe('see');
+    expect(out.at(-1)!.endsWith(' end') || out.at(-1) === 'end').toBe(true);
+  });
+});
