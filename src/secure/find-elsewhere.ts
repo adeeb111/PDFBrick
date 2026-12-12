@@ -293,18 +293,21 @@ export function inAttached(doc: PDFDocument, wanted: Wanted[]): { holding: strin
   return { holding: [...new Set(out.holding)], unread: [...new Set(out.unread)] };
 }
 
-/** Where else in the file the words are, outside the page text: kinds of place, each named once. The content of
- *  attached files is looked at too (as text), though Redact cannot change it. */
-export async function foundElsewhere(bytes: Uint8Array, words: string): Promise<string[]> {
+/** Where else in the file the words are, outside the page text: kinds of place, each named once. The words are what
+ *  Redact takes out (blankElsewhere): words typed, and the patterns chosen (an email address, a phone number), each
+ *  looked for. The content of attached files is looked at too (as text), though Redact cannot change it. */
+export async function foundElsewhere(bytes: Uint8Array, wanted: Wanted | Wanted[]): Promise<string[]> {
+  const words = (Array.isArray(wanted) ? wanted : [wanted]).filter(w => typeof w !== 'string' || skeleton(w));
+  if (!words.length) return [];
   const doc = await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true, throwOnInvalidObject: false });
-  if (!skeleton(words)) return [];
+  const any = (s: string) => words.some(w => hit(s, w));
   const found = new Set<string>();
-  eachPlace(doc, s => { const v = read(s); if (isText(v) && hit(seen(s, v.decodeText()), words)) found.add(kindName(s.kind)); });
-  eachXmp(doc, x => { if (hit(x, words)) found.add(t('document properties')); });
-  eachContent(doc, src => { if (inlineTexts(src).some(x => hit(x, words))) found.add(t('alternate text of pictures or parts')); });
-  eachScript(doc, x => { if (hit(x, words)) found.add(kindName('other')); });
-  eachAppearance(doc, (o, x) => { if (hit(x, words)) found.add(kindName(o.get(PDFName.of('Subtype'))?.toString() === '/Widget' ? 'form' : 'comments')); });
-  if (inAttached(doc, [words]).holding.length) found.add(t('attached files'));
+  eachPlace(doc, s => { const v = read(s); if (isText(v) && any(seen(s, v.decodeText()))) found.add(kindName(s.kind)); });
+  eachXmp(doc, x => { if (any(x)) found.add(t('document properties')); });
+  eachContent(doc, src => { if (inlineTexts(src).some(any)) found.add(t('alternate text of pictures or parts')); });
+  eachScript(doc, x => { if (any(x)) found.add(kindName('other')); });
+  eachAppearance(doc, (o, x) => { if (any(x)) found.add(kindName(o.get(PDFName.of('Subtype'))?.toString() === '/Widget' ? 'form' : 'comments')); });
+  if (inAttached(doc, words).holding.length) found.add(t('attached files'));
   return [...found];
 }
 

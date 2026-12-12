@@ -30,4 +30,15 @@ describe('Mark all says what it cannot mark', () => {
     f.setAuthor('REVSECRET');
     expect((await foundElsewhere(await f.save(), 'revsecret')).sort()).toEqual(['document properties', 'form answers']);
   });
+
+  it('Mark all with a pattern names the other places its matches are in too (T8-4)', async () => {
+    const doc = await PDFDocument.create(), ctx = doc.context, p = doc.addPage();
+    p.node.set(PDFName.of('Annots'), ctx.obj([ctx.register(ctx.obj({ Type: 'Annot', Subtype: 'Text', Rect: [0, 0, 9, 9], Contents: PDFString.of('write to jane.roe@example.org') }))]));
+    doc.getForm().createTextField('phone').setText('nothing to see');
+    const bytes = await doc.save(), email = /[\w.+-]+@[\w-]+\.[\w.-]+/g;
+    expect(await foundElsewhere(bytes, [email])).toEqual(['comments']);
+    /* the pattern and words typed beside it: each looked for */
+    expect((await foundElsewhere(bytes, [email, 'nothing to see'])).sort()).toEqual(['comments', 'form answers']);
+    expect(await foundElsewhere(bytes, [/\d{3}-\d{4}/g])).toEqual([]);
+  });
 });
