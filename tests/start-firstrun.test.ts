@@ -2,10 +2,17 @@
 // The start screen as a first-time user sees it (review S-14, S-15, R-B06): Open comes first in every view with its
 // shortcut shown, every tile says what it does in a few words, headings run in order, and the welcome's note points
 // where the Learn link really is.
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterAll } from 'vitest';
 vi.hoisted(() => { (globalThis as Record<string, unknown>).Worker ??= class { postMessage() {} addEventListener() {} removeEventListener() {} terminate() {} onmessage = null; }; });
 const toast = vi.fn();
 vi.mock('../src/app/dom', async orig => ({ ...(await orig<typeof import('../src/app/dom')>()), toast }));
+
+/* each mount starts loading parts of the start screen it does not wait for (the notes and reading rows, Ask's words,
+   what's new): they are let finish before the file's test environment goes, or their loading fails after it */
+afterAll(async () => {
+  await Promise.all([import('../src/notes/notebook'), import('../src/reader/shelf'), import('../src/agent/talk'), import('../src/agent/voice'), import('../src/onboard/whatsnew'), import('../src/onboard/lessons'), import('../src/ui/settings')]);
+  await new Promise(r => setTimeout(r, 50));
+}, 30_000);
 
 const words = (s: string) => s.trim().split(/\s+/).length;
 async function mount(view?: string) {
@@ -29,6 +36,8 @@ describe('S-14: Open on the start screen', () => {
       expect(tile.textContent, v.id).toContain('Open');
       const key = tile.querySelector<HTMLElement>('kbd')!;
       expect(key.textContent).toBe('Ctrl+O');
+      /* (read as one name with a pause, not "OpenCtrl+O") */
+      expect(tile.getAttribute('aria-label')).toBe('Open, Ctrl+O');
       for (let e: HTMLElement | null = key; e && e !== el; e = e.parentElement) expect(e.hidden).toBe(false);
       expect(tile.querySelector('svg.ico')).not.toBeNull();
     }

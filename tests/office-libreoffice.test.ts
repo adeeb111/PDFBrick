@@ -146,6 +146,26 @@ describe('Excel: a cell changed here', () => {
     /* Excel still works every formula out when it opens the file */
     expect(strFromU8(parts(saved)['xl/workbook.xml'])).toContain('fullCalcOnLoad="1"');
   });
+  it('a formula PDFBrick cannot work out (an add-in, CELL) keeps the answer Excel saved, not an error', () => {
+    const z = parts(load('libreoffice-book.xlsx'));
+    z['xl/worksheets/sheet3.xml'] = strToU8(strFromU8(z['xl/worksheets/sheet3.xml']).replace('<v>17</v></c></row>', '<v>17</v></c><c r="B1"><f>FOOBARFN(1)</f><v>42</v></c><c r="C1" t="str"><f>CELL("filename")</f><v>file:///x.xlsx#$Notes</v></c></row>'));
+    const orig = zipSync(z);
+    for (const edit of [(b: ReturnType<typeof readXlsx>) => b[0].cells.set(key(1, 1), '11'), (b: ReturnType<typeof readXlsx>) => b[2].cells.set(key(1, 0), 'new note')]) {
+      const book = readXlsx(orig); book.forEach((s, i) => { s.from = i; });
+      const calc = bookCalc(() => book);
+      edit(book);
+      const saved = mergeXlsx(orig, writeXlsx(book, 'x', (s, r, c) => calc.value(s.name, r, c)), book);
+      expect(cell(saved, 'xl/worksheets/sheet3.xml', 'B1')).toBe('<c r="B1"><f>FOOBARFN(1)</f><v>42</v></c>');
+      expect(cell(saved, 'xl/worksheets/sheet3.xml', 'C1')).toBe('<c r="C1" t="str"><f>CELL("filename")</f><v>file:///x.xlsx#$Notes</v></c>');
+    }
+    /* no cell changed anywhere (a column width only): every saved answer stays, NOW() included */
+    z['xl/worksheets/sheet3.xml'] = strToU8(strFromU8(z['xl/worksheets/sheet3.xml']).replace('</row>', '<c r="D1"><f>NOW()</f><v>1</v></c></row>'));
+    const withNow = zipSync(z), book = readXlsx(withNow); book.forEach((s, i) => { s.from = i; });
+    const calc = bookCalc(() => book);
+    book[0].colW.set(6, 200);
+    const saved = mergeXlsx(withNow, writeXlsx(book, 'x', (s, r, c) => calc.value(s.name, r, c)), book);
+    expect(cell(saved, 'xl/worksheets/sheet3.xml', 'D1')).toBe('<c r="D1"><f>NOW()</f><v>1</v></c>');
+  });
   it('a sheet not changed keeps its rows as written', () => {
     const orig = load('libreoffice-book.xlsx'), book = readXlsx(orig);
     book[0].cells.set(key(60, 10), 'PB edit');

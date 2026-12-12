@@ -114,7 +114,7 @@ export function mountStart(el: HTMLElement) {
   const recent = isTauri() ? recentFiles().slice(0, 5) : [];
   const { first, rest } = tilesFor(viewOf(state.prefs.view));
   /* Open shows its shortcut on the tile itself (never only in a tooltip) */
-  const tileHtml = (x: typeof TILES[number]) => `<button class="stile press" data-tile="${x.id}"${x.id === 'pdf' ? ' aria-keyshortcuts="Control+O"' : ''}><span class="tic">${x.icon}</span><span>${esc(t(x.label))}</span>${x.id === 'pdf' ? '<kbd>Ctrl+O</kbd>' : ''}</button>`;
+  const tileHtml = (x: typeof TILES[number]) => `<button class="stile press" data-tile="${x.id}"${x.id === 'pdf' ? ` aria-keyshortcuts="Control+O Meta+O" aria-label="${esc(t(x.label))}, Ctrl+O"` : ''}><span class="tic">${x.icon}</span><span>${esc(t(x.label))}</span>${x.id === 'pdf' ? '<kbd>Ctrl+O</kbd>' : ''}</button>`;
   /* the welcome, when shown, is the page's first heading; Start something then sits under it */
   const greet = welcomeHtml(), h = greet ? 'h2' : 'h1';
   el.innerHTML = `<div class="start"><div class="startin">
