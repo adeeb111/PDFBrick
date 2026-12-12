@@ -252,9 +252,12 @@ export async function addBlank(bytes: Uint8Array, where: 'start' | 'end' | 'each
   const sz = (i: number) => { const p = d.getPage(i); const { width, height } = p.getCropBox(), t = p.getRotation().angle % 180 !== 0; return (t ? [height, width] : [width, height]) as [number, number]; };
   // page labels (i, ii, 1, 2 …) stay with their pages; a blank page has an empty label of its own
   const labels = readLabels(d), blank = { style: '', prefix: '', n: 1 };
-  if (where === 'start') { d.insertPage(0, sz(0)); labels?.unshift(blank); }
-  else if (where === 'end') { d.addPage(sz(d.getPageCount() - 1)); labels?.push(blank); }
-  else for (let i = d.getPageCount() - 1; i >= 0; i--) { d.insertPage(i + 1, sz(i)); labels?.splice(i + 1, 0, blank); }
+  // a blank is put into the page-tree branch of the page beside it, and would take that branch's turn on top of the
+  // shown size it was given (a landscape blank beside a portrait page): it is set upright on its own
+  const put = (at: number, size: [number, number]) => { d.insertPage(at, size).setRotation(degrees(0)); };
+  if (where === 'start') { put(0, sz(0)); labels?.unshift(blank); }
+  else if (where === 'end') { put(d.getPageCount(), sz(d.getPageCount() - 1)); labels?.push(blank); }
+  else for (let i = d.getPageCount() - 1; i >= 0; i--) { put(i + 1, sz(i)); labels?.splice(i + 1, 0, blank); }
   if (labels) writeLabels(d, labels);
   return d.save();
 }

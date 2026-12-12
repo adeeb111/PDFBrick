@@ -1,4 +1,4 @@
-import { PDFDocument, PDFName } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFNumber } from 'pdf-lib';
 import type { ToolContext } from '../types';
 import { requireDoc } from '../organize/_shared';
 import { parsePages } from '../../app/form';
@@ -19,6 +19,9 @@ export async function swapForPicture(doc: PDFDocument, i: number, data: Uint8Arr
   page.drawImage(img, { x: 0, y: 0, width: W, height: H });
   for (const k of ['CropBox', 'BleedBox', 'TrimBox', 'ArtBox', 'Rotate', 'Annots', 'UserUnit', 'Group']) old.node.delete(PDFName.of(k));
   for (const k of ['MediaBox', 'Contents', 'Resources']) old.node.set(PDFName.of(k), page.node.get(PDFName.of(k))!);
+  /* nothing turned or cropped is taken from the page tree above it either: the picture is the page as shown */
+  old.node.set(PDFName.of('Rotate'), PDFNumber.of(0));
+  old.node.set(PDFName.of('CropBox'), doc.context.obj([0, 0, W, H]));
   doc.removePage(i);
 }
 
