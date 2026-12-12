@@ -6,7 +6,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { strFromU8, strToU8, zipSync } from 'fflate';
 import { safeUnzip } from '../src/formats/zip';
-import { mergeDocx, mergePptx } from '../src/office/package';
+import { mergeDocx, mergePptx, mergeXlsx } from '../src/office/package';
+import { readXlsx, writeXlsx, key } from '../src/office/sheet-io';
+import { bookCalc } from '../src/office/book-calc';
 import { pptxToSlides, slidesToPptx } from '../src/office/pptx-io';
 import { docxToHtml, htmlToDocx, HF_FILE, hfFileOf } from '../src/office/docx-io';
 import { HF_KEYS } from '../src/draw/model';
@@ -110,5 +112,29 @@ describe('PowerPoint: saving a slide with a picture again and again', () => {
     expect(counts[0]).toBe(Object.keys(parts(orig)).filter(n => /^ppt\/media\//.test(n)).length);
     const back = pptxToSlides(cur).slides;
     expect(back.some(p => p.pics.length && p.frames.some(f => f.html.includes(' r4')))).toBe(true);
+  });
+});
+
+describe('Excel: a cell changed here', () => {
+  const cell = (b: Uint8Array, sheet: string, ref: string) => new RegExp(`<c r="${ref}"[^>]*>[\\s\\S]*?</c>`).exec(strFromU8(parts(b)[sheet]))?.[0] ?? '';
+  it('the formulas that use it, on its sheet and on others, are saved with their answers as worked out now', () => {
+    const orig = load('libreoffice-book.xlsx'), book = readXlsx(orig);
+    book.forEach((s, i) => { s.from = i; });
+    const calc = bookCalc(() => book);
+    book[0].cells.set(key(1, 1), '11');
+    const saved = mergeXlsx(orig, writeXlsx(book, 'x', (s, r, c) => calc.value(s.name, r, c)), book);
+    expect(cell(orig, 'xl/worksheets/sheet1.xml', 'B5')).toContain('<v>52</v>');
+    expect(cell(saved, 'xl/worksheets/sheet1.xml', 'B5')).toMatch(/<f[^>]*>SUM\(B2:B4\)<\/f><v>53<\/v>/);
+    expect(cell(saved, 'xl/worksheets/sheet2.xml', 'B1')).toMatch(/<v>53<\/v>/);
+    expect(cell(saved, 'xl/worksheets/sheet2.xml', 'B2')).toMatch(/<v>106<\/v>/);
+    expect(Number(/<v>([^<]*)<\/v>/.exec(cell(saved, 'xl/worksheets/sheet2.xml', 'B3'))?.[1])).toBeCloseTo(53 / 3, 9);
+    /* Excel still works every formula out when it opens the file */
+    expect(strFromU8(parts(saved)['xl/workbook.xml'])).toContain('fullCalcOnLoad="1"');
+  });
+  it('a sheet not changed keeps its rows as written', () => {
+    const orig = load('libreoffice-book.xlsx'), book = readXlsx(orig);
+    book[0].cells.set(key(60, 10), 'PB edit');
+    const S = parts(mergeXlsx(orig, writeXlsx(book, 'x'), book)), O = parts(orig);
+    expect(strFromU8(S['xl/worksheets/sheet3.xml'])).toBe(strFromU8(O['xl/worksheets/sheet3.xml']));
   });
 });
