@@ -43,6 +43,12 @@ export function fitScale(w: number, h: number, scale: number): number {
 
 const revokeLater =(url: string) => { setTimeout(() => URL.revokeObjectURL(url), REVOKE_DELAY_MS); };
 
+/** The file's bytes as the engine takes them. The engine's worker is sent a copy of what it is given (the message is
+ *  cloned, not handed over), so a file that is its whole buffer is passed as it is: copying it here first only made
+ *  one more copy of the whole file for a moment. A view into a larger buffer is copied, so only the file is sent. */
+const bufferOf = (bytes: Uint8Array): ArrayBuffer =>
+  bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength && bytes.buffer instanceof ArrayBuffer ? bytes.buffer : bytes.slice().buffer as ArrayBuffer;
+
 /** The engine's extractText reads a page's text into a buffer it never ends when the page has no text at all, so a
  *  page with only pictures came back as random characters (different each time). A page whose text runs are empty is
  *  given empty text instead; the others are read as before. */
@@ -151,7 +157,7 @@ export class Renderer {
     const inflight = this.pending.get(key);
     if (inflight) return inflight;
     const p = (async (): Promise<Loaded> => {
-      const buf = bytes.slice().buffer as ArrayBuffer, engine = this.engine;
+      const buf = bufferOf(bytes), engine = this.engine;
       let doc: PdfDocumentObject;
       try {
         doc = await engine.openDocumentBuffer({ id: key, content: buf }).toPromise();
@@ -209,7 +215,7 @@ export class Renderer {
    */
   async withDoc<T>(bytes: Uint8Array, fn: (e: Engine, doc: PdfDocumentObject) => Promise<T>, password?: string): Promise<T> {
     const id = `tmp-${Math.random().toString(36).slice(2)}`, engine = this.engine;
-    const doc = await engine.openDocumentBuffer({ id, content: bytes.slice().buffer as ArrayBuffer }, password ? { password } : undefined).toPromise();
+    const doc = await engine.openDocumentBuffer({ id, content: bufferOf(bytes) }, password ? { password } : undefined).toPromise();
     try { return await fn(engine, doc); }
     finally { if (engine === this.engine) await engine.closeDocument(doc).toPromise().catch(() => {}); }
   }
