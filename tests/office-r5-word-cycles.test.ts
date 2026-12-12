@@ -81,3 +81,20 @@ describe('Word: a bookmark on some words of a paragraph, a cross-reference to it
     expect(doc(all[5])).toContain('e5 figure');
   }, 60_000);
 });
+
+describe('Word: right-to-left paragraphs edited', () => {
+  it('saved five times, their Arabic and Hebrew words stay right-to-left runs in their own language', async () => {
+    const all = await cycles(5, (h, r) => h.replace(/(مرحبا)(?: جديد\d+)?/, `$1 جديد${r}`).replace(/(שלום)(?: חדש\d+)?/, `$1 חדש${r}`));
+    for (const b of all.slice(1)) {
+      const runs = [...doc(b).matchAll(/<w:r>(<w:rPr>[\s\S]*?<\/w:rPr>)?<w:t\b[^>]*>([^<]*)<\/w:t><\/w:r>/g)];
+      for (const [word, lang] of [['مرحبا', 'ar-SA'], ['دولار', 'ar-SA'], ['שלום', 'he-IL'], ['סוף', 'he-IL']]) {
+        const r = runs.find(m => m[2].includes(word));
+        expect(r, word).toBeTruthy();
+        expect(r![1] ?? '', word).toContain('<w:rtl/>');
+        expect(r![1] ?? '', word).toMatch(new RegExp(`<w:lang\\b[^>]*\\bw:bidi="${lang}"`));
+      }
+    }
+    expect(doc(all[5])).toContain('مرحبا جديد5');
+    expect(doc(all[5])).toContain('שלום חדש5');
+  }, 60_000);
+});
