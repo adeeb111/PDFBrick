@@ -11,6 +11,7 @@ import { currentProject, keepWorkbook, noteShift, forgetShifts, type Workbook } 
 import { Stamper } from '../tools/_text';
 import { missingSentence } from '../text/line';
 import { paperSize } from './paper';
+import { fromBase64 } from '../rebuild/ooxml';
 import { backCrumb } from '../app/nav';
 import { readTable, csvSafe, type Table } from './delimited';
 import { friendly } from '../formats/open';
@@ -2029,7 +2030,7 @@ async function sheetsToPdf(book: Sheet[], calc: Calc, file = ''): Promise<Uint8A
       over.push({ x, y, w, h, make: async () => {
         if (a.chart) { const svg = chartFromXml(a.chart, w, h, f => refCells(book, calc, f, s.name)); return svg ? doc.embedPng((await chartPng(svg, 3)).src) : null; }
         if (!a.img) return null;
-        const bin = Uint8Array.from(atob(a.img.split(',')[1]), ch => ch.charCodeAt(0));
+        const bin = fromBase64(a.img.split(',')[1]); if (!bin) return null;
         return a.img.startsWith('data:image/png') ? doc.embedPng(bin) : doc.embedJpg(bin);
       } });
     }

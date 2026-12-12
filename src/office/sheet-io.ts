@@ -1,7 +1,7 @@
 // Spreadsheet files: .xlsx (values, formulas, basic formatting, column widths) and CSV/TSV.
-import { strFromU8 } from 'fflate';
+import { strFromU8, type Unzipped } from 'fflate';
 import { safeUnzip } from '../formats/zip';
-import { x, XML, zip, coreProps } from '../rebuild/ooxml';
+import { x, XML, zip, coreProps, toBase64 } from '../rebuild/ooxml';
 import { colName, parseRef, literal, mapRefs, renameRefs, toFileFormula, fromFileFormula, typedFmt, mayArray, chartNum, type NumFmt, type RefEnd, type Val, Err, type RefText } from './formula';
 import { parseXml, all, kids, type El } from '../formats/xmlite';
 import { MAX_ROWS, MAX_COLS } from './delimited';
@@ -277,9 +277,10 @@ function currencyOf(code: string): string | undefined {
   return undefined;
 }
 
-export function readXlsx(bytes: Uint8Array): Sheet[] {
+/** `parts`: the file already unpacked, by a caller that reads its parts too (it is not unpacked twice). */
+export function readXlsx(bytes: Uint8Array, parts?: Unzipped): Sheet[] {
   readNotes.length = 0;
-  const z = safeUnzip(bytes);
+  const z = parts ?? safeUnzip(bytes);
   /* formulas saved without the dynamic-array mark, checked once names are read */
   const legacy: { s: Sheet; k: string }[] = [];
   if (!z['xl/workbook.xml']) throw new Error(t('it has no workbook part (xl/workbook.xml): it is damaged or not an Excel file'));
@@ -491,7 +492,7 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
           if (ch && dRels.get(ch)) { const cp = at(dRels.get(ch)!); if (z[cp] && z[cp].length < 4_000_000) a.chart = strFromU8(z[cp]); }
           else if (bl && dRels.get(bl)) {
             const ip = at(dRels.get(bl)!), b = z[ip], kind = /\.png$/i.test(ip) ? 'png' : /\.jpe?g$/i.test(ip) ? 'jpeg' : '';
-            if (b && kind && b.length < 20_000_000) { let bin = ''; for (let i = 0; i < b.length; i += 32768) bin += String.fromCharCode(...b.subarray(i, i + 32768)); a.img = `data:image/${kind};base64,${btoa(bin)}`; }
+            if (b && kind && b.length < 20_000_000) a.img = `data:image/${kind};base64,${toBase64(b)}`;
           }
           if (a.chart || a.img) (s.art ??= []).push(a);
         }

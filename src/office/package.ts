@@ -666,7 +666,7 @@ export function mergeXlsx(original: Uint8Array, fresh: Uint8Array, book: Sheet[]
   const wbRel = rels(txt(O, '_rels/.rels')).find(r => ofType(r, 'officeDocument'));
   const wbPart = wbRel ? resolve('', wbRel.target) : 'xl/workbook.xml';
   if (!O[wbPart] || !F['xl/workbook.xml']) return fresh;
-  const was = readXlsx(original);
+  const was = readXlsx(original, O);
   const out: Parts = { ...O };
   let ct = txt(O, '[Content_Types].xml'), wb = unprefix(txt(O, wbPart));
   const wbRelPart = relsOf(wbPart), oRels = rels(txt(O, wbRelPart));
