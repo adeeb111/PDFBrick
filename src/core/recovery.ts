@@ -31,10 +31,14 @@ function db(): Promise<IDBDatabase> {
 async function tx<T>(stores: string[], mode: IDBTransactionMode, fn: (t: IDBTransaction) => IDBRequest<T> | void): Promise<T> {
   const d = await db();
   return new Promise((resolve, reject) => {
-    const t = d.transaction(stores, mode);
-    const req = fn(t);
+    // a full disk aborts the transaction (QuotaExceededError) with no error event: without onabort the copy never
+    // finished, so the caller waited forever and the connection stayed open. A copy that cannot be made at all
+    // (a request that throws) also lets the connection go
+    let t: IDBTransaction, req: IDBRequest<T> | void;
+    try { t = d.transaction(stores, mode); req = fn(t); } catch (e) { d.close(); reject(e); return; }
     t.oncomplete = () => { d.close(); resolve(req ? req.result : (undefined as T)); };
     t.onerror = () => { d.close(); reject(t.error); };
+    t.onabort = () => { d.close(); reject(t.error ?? new Error('aborted')); };
   });
 }
 
