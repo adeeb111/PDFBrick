@@ -1415,3 +1415,42 @@ Adeeb listed eight remaining issues. What became of each:
 | Draw opacity on lines and words (T106-3b) | Done | Lines between boxes and words on the canvas have an opacity too (files, screen, PDF, SVG, PowerPoint; read from draw.io, Excalidraw and SVG). The Opacity field shows for boxes, lines, words and strokes; the format painter carries it. Left: the hand-drawn look still draws solid, and PowerPoint import does not read alpha back. |
 | PDF/A checks inside the font program (T32-5b) | Done | src/tools/convert/pdfa-fonts.ts reads embedded TrueType, OpenType, CFF and Type 1 programs: unreadable fonts, missing or .notdef glyphs, widths against the program, TrueType cmaps and Differences names, CharSet/CIDSet. Stops after 200 fonts or 50 MB and says so. Left: predefined CJK CMaps other than Identity, and Type 3 fonts. |
 | Stop for OpenAI, Anthropic and Gemini (H1-11c) | Coded, needs a Windows test | All providers are streamed, with a plain-JSON fallback and one unstreamed retry when OpenAI refuses to stream a model. The request runs on its own thread, so a stop returns at once even before the first word. Test each provider he has a key for: normal answer, flow answer, cut-off note, stop mid-answer, bad key, Gemini safety block. |
+
+## Held for later and later-release items, closed 12 December 2026
+
+Adeeb asked to finish everything left for later before 1.1. What became of the 55 items still open:
+
+| ID | State | What changed | Commit |
+|---|---|---|---|
+| H3-4 | Done | A Word text box that cannot be paired keeps its fill and outline (DrawingML and theme colours, or the older VML shape) | 07d94ac |
+| H3-5 | Done | Words in a PowerPoint shape that differ in look become the shape plus a text frame; uniform words keep their size and weight | 77f3cc0 |
+| H3-8 | Done | A sparkline group keeps its display settings and colours, also through the saved project | cbf3937 |
+| H3-10 | Done | A handout keeps the slides' tables and the words in their shapes, in top-to-bottom order, hidden items left out | 2b30be7 |
+| H3-14 | Done | Form Studio shows, moves and resizes every box of a field, each on its own page | e3c6e14 |
+| H3-19 | Done | Arabic-type and Chinese-type pieces of a Latin run keep their own complex-script and East Asian formatting | 4e99483 |
+| H3-22 | Done | Footer frames share a narrow slide's width instead of lying over one another | de96442 |
+| H3-24 | Done | Banding off adds showRowStripes (or a tableStyleInfo) when the table part has none | 659842c |
+| H5-8, H5-9, H5-10, H5-11, H5-22 | Done | One shared keyMenu (src/app/menu.ts): arrows, Home/End, Esc back to the button, Tab and outside click; Save as, readbar side and View menus, selected-text pop-up and More, Form Studio's Answers | b0e7a86 |
+| H5-18 | Done | Delete and other plain keys do nothing while a Draw menu is open | 7e5b79a |
+| T47-2 | Done | Draw: locked free text and notes cannot be dragged, nudged, deleted or cut | 7e5b79a |
+| T48-3 | Done | Slides: Lock keeps an item's place in the stack | fe670d6 |
+| T53-1 | Done | Tracing keeps holes: DInk has holes, filled even-odd on screen, SVG and PDF (not in PowerPoint export) | c881383 |
+| T8-1 | Does not hold | The story database closes itself on versionchange (d17623a) | |
+| T10-3 | Done | Compare notes when more than 5,000 lines match; F7 steps through what is shown | a700218 |
+| T89-2 | Done | Holding Backspace while tracking is one undo step (needs one live-browser check: happy-dom has no Selection.modify) | a3cd9ec |
+| T89-5 | Done | A raised or lowered part after a formatted letter gets that letter as its base in Word | 392a3f2 |
+| T90-4 | Done | A right-side chart key packs closer, then says "+N more" | a3df194 |
+| T20-18 | Done | Shared duplicatePages() in src/core/carry.ts: a duplicated slide's links open the file's own pages | 186113d |
+| T49-3, T50-1, T50-3, T50-4, T50-5 | Done | One shown-box helper set (src/core/page-size.ts); a guard test fails if MediaBox-only size calls come back in src | 3478c30 |
+| T37-1 | Done | dropAttachedFiles removes attached files from comments, pictures and structure elements too | cf0d73e |
+| T37-2 | Done | Internal links become Word bookmarks and PowerPoint slide jumps; web links in table cells stay links | 91f5b06, 4eee80b |
+| T8-4 | Done | foundElsewhere takes the pattern too | 0d019b6 |
+| T18-2 | Done | Extract, split and merge carry the tagged structure and XMP (PDF/A claim removed) | a81114d, b98e78a, 6ed6a4e |
+| T19-5 | Done (as a note) | Layout rebuilds cannot keep tags (pages placed whole): the message says so; language and metadata kept, PDF/UA claim dropped | 6a20205 |
+| H9-29, H9-33, H9-35, T44-10, T44-11 | Done | Series and name suffixes in the model and every style, cut-short BibTeX and RIS reported, a PDF too large to keep flagged | 0eaf026 |
+| H4-2 | Done | pdfbrick mcp passes --within; the run checks the file it actually opened (handle path on Windows, inode elsewhere). Not covered: the output folder swapped between check and write | c04014c |
+| H8-10 | Done | Rust tests for fonts, scan, tray and audience commands (set_tray, open_audience, scan_page and set_autostart need the running app or the real registry) | 2b1fc8d |
+| H8-8 | Done | discovery-audit --live retry and --release-json tested with a fake fetch and a temp release | ee5d3af |
+| T1-20 | Later | Needs Mermaid subgraphs read with members and direction, a per-subgraph layout and a frame shape: a redesign | |
+| H8-9 | Waits on Adeeb | Needs the 1.1.0 What's new notes, written when 1.1 is published | |
+| H1-16, H1-22, H1-26, T64-11, T66-9, T68-27, T70-16, T65-8, T68-21, T77-17, T80-21, T81-16 | Moved to MindBot | Ask features and new document kinds: Ask is being replaced by MindBot | |
