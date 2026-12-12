@@ -57,6 +57,23 @@ it('a formula typed into a 1904 workbook saves its date in 1904 serials', () => 
   const saved = editSave(mac(ROWS), b => { b[0].cells.set(key(1, 0), '=A1+1'); b[0].styles.set(key(1, 0), { fmt: 'date' }); b[0].cells.set(key(1, 1), '=A1+1'); });
   expect(cell(saved, 'A2')).toContain('<f>');
   expect(v(saved, 'A2')).toBe('40001');
-  /* not formatted as a date: written as PDFBrick shows it */
-  expect(v(saved, 'B2')).toBe(String(40001 + 1462));
+  /* not formatted as a date, but a date plus days is a date (R5R-09): in 1904 serials too */
+  expect(v(saved, 'B2')).toBe('40001');
+});
+
+/* R5R-09: a formula whose answer is a date by what it works out, in a cell left General, goes back 1462 days too;
+   a time of day, a number of days between two dates and a plain number do not */
+it('1904: a date formula in a General cell keeps its day after an unrelated edit', () => {
+  const rows = '<row r="1"><c r="A1" s="1"><v>40000</v></c><c r="B1"><f>DATE(2020,1,1)</f><v>42369</v></c><c r="C1"><f>A1+1</f><v>40001</v></c><c r="D1"><f>EDATE(A1,1)</f><v>40031</v></c>'
+    + '<c r="E1"><f>TIME(13,30,0)</f><v>0.5625</v></c><c r="F1"><f>B1-A1</f><v>2369</v></c><c r="G1"><v>5</v></c><c r="H1"><f>G1*2000</f><v>10000</v></c><c r="I1"><f>B1</f><v>42369</v></c></row>';
+  const out = editSave(mac(rows), b => b[0].cells.set(key(0, 6), '6'));
+  const sheet = strFromU8(safeUnzip(out)['xl/worksheets/sheet1.xml']);
+  const v = (r: string) => Number(new RegExp(`<c r="${r}"[^>]*>(?:<f>[^<]*</f>)?<v>([^<]*)</v>`).exec(sheet)?.[1]);
+  expect(v('B1')).toBe(42369);
+  expect(v('C1')).toBe(40001);
+  expect(v('D1')).toBe(40031);
+  expect(v('E1')).toBeCloseTo(0.5625, 9);
+  expect(v('F1')).toBe(2369);
+  expect(v('H1')).toBe(12000);
+  expect(v('I1')).toBe(42369);
 });
