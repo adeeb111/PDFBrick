@@ -545,6 +545,8 @@ export function context(toolId?: string): ToolContext & { finish(): Promise<void
   const keep = (name: string, bytes: Uint8Array) => { saved++; made = saved === 1 && REOPENS.test(name) ? { name, bytes } : null; };
   /* the desktop app asks where every file goes and saves it there only; a browser downloads it */
   let whySaid = false;
+  /* the tool's last message, while it waits to say where the file went */
+  let saying: Promise<void> | null = null;
   const put = (name: string, bytes: Uint8Array, type: string) => {
     keep(name, bytes);
     if (!isTauri()) { download(name, bytes, type); return; }
@@ -578,10 +580,12 @@ export function context(toolId?: string): ToolContext & { finish(): Promise<void
     /* the tool's message after a file was saved gets where it went and an Open button (a failure: where it went, no Open); an empty message says only where */
     toast(message, kind) {
       if (!pending && !made) { if (message) toast(message, kind); return; }
-      void said(message, kind);
+      saying = said(message, kind);
     },
     /** After the tool: a file it saved without saying so (a report shown instead) is still said, with where it went. */
-    async finish() { if (pending || made) await said(''); },
+    /* (a message still being said is waited for first: it once ran beside this one, and a cancelled save showed both
+       "Not saved." and "Saved to your downloads.") */
+    async finish() { if (saying) await saying; if (pending || made) await said(''); },
     // with the Terminal open, a window's settings are also shown as the command that does the same (learn by doing)
     async form(title, fields, ok, intro) {
       const v = await askForm(title, fields, ok, intro);
