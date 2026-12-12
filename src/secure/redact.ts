@@ -10,7 +10,7 @@ import { collectGarbage } from '../core/gc';
 import { dropWidgets } from '../core/form-prune';
 import { decodeWhole } from '../inspect/stream';
 import { vectorUnder } from './redact-vector';
-import { blankElsewhere, inAttached, leftElsewhere, foundElsewhere, inFileData, skeleton, type Wanted } from './find-elsewhere';
+import { blankElsewhere, inAttached, leftElsewhere, foundElsewhere, inFileData, skeleton, wholeWord, type Wanted } from './find-elsewhere';
 import { t, tn } from '../i18n/i18n';
 
 export interface Box { x: number; y: number; w: number; h: number }
@@ -442,7 +442,10 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
   // files) go too: those marked with Mark all, and those taken from under marks drawn by hand (short pieces, a letter
   // or two, would be found anywhere)
   const looked = removedWords.filter(w => skeleton(w).length >= 3), cleaned = new Set<string>();
-  const blanked = wanted.length || looked.length ? blankElsewhere(doc, [...wanted, ...looked], cleaned) : 0;
+  /* (words from under hand marks are matched as whole words only, so "var" does not black out part of "Variance";
+     scripts are left alone for them, as a whole word cut out of code breaks it: the check below still names one) */
+  const lookedWhole = looked.map(wholeWord);
+  const blanked = (wanted.length ? blankElsewhere(doc, wanted, cleaned) : 0) + (looked.length ? blankElsewhere(doc, lookedWhole, cleaned, { scripts: false }) : 0);
   // page thumbnails are pictures of the pages as they were before this redaction
   for (const p of doc.getPages()) p.node.delete(PDFName.of('Thumb'));
   // PDFBrick's editable drawings keep their words outside the page (and the list of what they drew, which a later save
@@ -498,7 +501,7 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
   const read = words.length ? PDFDocument.load(out, { updateMetadata: false }) : null;
   const left = wanted.length && read ? await read.then(d => leftElsewhere(d, wanted)).catch(() => true) : false;
   /* (properties, bookmarks, comments, form answers, names of attached files; what attached files hold is below) */
-  const places = looked.length ? (await foundElsewhere(out, looked).catch(() => [t('document properties')])).filter(p => p !== t('attached files')) : [];
+  const places = looked.length ? (await foundElsewhere(out, lookedWhole).catch(() => [t('document properties')])).filter(p => p !== t('attached files')) : [];
   if (blanked || left || places.length) {
     if (left || places.length) passed = false;
     checks.push([t('Outside the page text (bookmarks, comments, form fields, properties)'), places.length ? places.join(', ') : cleaned.size ? [...cleaned].join(', ') : tn(blanked, 'The words in {n} place', 'The words in {n} places'), left || places.length ? t('FAILED: the words are still there') : t('Gone: replaced by a black bar')]);

@@ -242,6 +242,11 @@ const seen = (slot: Slot, text: string) => (slot.key === 'RC' && text.includes('
 const hit = (s: string, w: Wanted) => (typeof w === 'string' ? !!skeleton(w) && skeleton(s).includes(skeleton(w)) : new RegExp(w.source, w.flags.replace('g', '')).test(s));
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+/** A word (or words) as a pattern that matches only whole words: no letter or digit right before or after it. */
+export function wholeWord(w: string): RegExp {
+  return new RegExp(`(?<![\\p{L}\\p{N}])${w.trim().split(/\s+/).map(escape).join('\\s+')}(?![\\p{L}\\p{N}])`, 'iu');
+}
+
 /** An attached file's words, and whether some of it could not be read as text here (a PDF, a picture, a locked file). Office
  *  files and other zips are unpacked, and zips inside them, two deep. */
 function attachedText(b: Uint8Array, deep = 0): { text: string; unread: boolean } {
@@ -329,7 +334,7 @@ function renameState(doc: PDFDocument, field: PDFDict, from: PDFName, to: PDFNam
  *  found only once line breaks or joined letters are set aside is replaced whole. A comment or form field changed
  *  loses its drawn appearance, which shows the old text (the reader draws it again from the new text); metadata
  *  holding the words goes whole. Returns how many places changed. */
-export function blankElsewhere(doc: PDFDocument, wanted: Wanted[], cleaned?: Set<string>): number {
+export function blankElsewhere(doc: PDFDocument, wanted: Wanted[], cleaned?: Set<string>, opts: { scripts?: boolean } = {}): number {
   let n = 0;
   const words = wanted.filter(w => typeof w !== 'string' || w.trim());
   const any = (s: string) => words.some(w => hit(s, w));
@@ -337,6 +342,8 @@ export function blankElsewhere(doc: PDFDocument, wanted: Wanted[], cleaned?: Set
   /* a named destination given a new name: the links and bookmarks that open it by that name follow it */
   const destNames = new Map<string, PDFHexString>();
   eachPlace(doc, slot => {
+    /* (a script written as text is code: left alone when scripts are) */
+    if (opts.scripts === false && slot.kind === 'other' && slot.key === 'JS') return;
     const v = read(slot);
     /* (a tick box's or option's answer is a name, the same one its boxes and their looks use: all renamed) */
     if (v instanceof PDFName && slot.kind === 'form' && any(v.decodeText())) {
@@ -383,7 +390,7 @@ export function blankElsewhere(doc: PDFDocument, wanted: Wanted[], cleaned?: Set
     put(withoutInlineAlt(src, x => any(contentString(x))));
     n++; cleaned?.add(kindName('alt'));
   });
-  eachScript(doc, (src, put) => {
+  if (opts.scripts !== false) eachScript(doc, (src, put) => {
     let s = src;
     for (const w of words) {
       const re = typeof w === 'string' ? new RegExp(w.trim().split(/\s+/).map(escape).join('\\s+'), 'giu') : new RegExp(w.source, w.flags.includes('g') ? w.flags : `${w.flags}g`);
