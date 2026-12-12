@@ -28,6 +28,9 @@ describe('startup', () => {
   it('does not read the Edit, Draw, Inspect or Settings screens', () => {
     for (const m of ['src/workspaces/edit.ts', 'src/workspaces/draw.ts', 'src/workspaces/inspect.ts', 'src/workspaces/settings.ts', 'src/workspaces/present.ts']) expect(mods.has(m), m).toBe(false);
   });
+  it('does not read the Word-like layout (the phone screens only ask whether a page is written text)', () => {
+    for (const m of ['src/office/flow.ts', 'src/text/word.ts']) expect(mods.has(m), m).toBe(false);
+  });
   it('still reads the shell, the start screen and the AI switch (its mark hides Ask before anything shows)', () => {
     for (const m of ['src/app/shell.ts', 'src/app/start.ts', 'src/ai/switch.ts']) expect(mods.has(m), m).toBe(true);
   });
