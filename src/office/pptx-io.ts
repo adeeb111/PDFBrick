@@ -9,6 +9,7 @@ import { pageInk, linkRoute } from '../draw/display';
 import { chartFromXml, chartSpecFromXml, chartSvg } from './chart';
 import { readSpec, chartPart, type ChartSpec } from './chart-part';
 import { timingXml, transitionXml } from './pptx-timing';
+import { setOwnLook } from './pptx-keep';
 import { sanitizeHtml } from '../text/sanitize';
 import { cssStack } from '../text/fonts';
 import { t } from '../i18n/i18n';
@@ -453,7 +454,7 @@ const xfrmOf = (el: Element) => { const pr = [...el.children].find(c => c.localN
 
 /** turns and crops: by picture id, made when the pictures are made into PNG (picturesToPng); hidden: slides hidden in
  *  the show; turned: text boxes that open upright. */
-export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number }; slides: DPage[]; missing: number; unreadable: number; unseen: number; turns: Map<string, number>; crops: Map<string, [number, number, number, number]>; hidden: number; turned: number; /** which slides are hidden (indexes in slides) */ hiddenAt: number[] } {
+export function pptxToSlides(bytes: Uint8Array, /** only these slide parts (the rest are left out) */ only?: Set<string>): { size: { w: number; h: number }; slides: DPage[]; missing: number; unreadable: number; unseen: number; turns: Map<string, number>; crops: Map<string, [number, number, number, number]>; hidden: number; turned: number; /** which slides are hidden (indexes in slides) */ hiddenAt: number[] } {
   const z = safeUnzip(bytes);
   if (!z['ppt/presentation.xml']) throw new Error(t('it has no presentation part (ppt/presentation.xml): it is damaged or not a PowerPoint file'));
   const read = (p: string) => (z[p] ? strFromU8(z[p]) : '');
@@ -498,6 +499,7 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
     // a target written from the package root (/ppt/slides/slide1.xml) is already a full path
     const path = target.startsWith('/') ? target.slice(1) : `ppt/${target.replace(/^\.\//, '')}`;
     if (!z[path]) { missing++; continue; }
+    if (only && !only.has(path)) continue;
     // a slide that is not well-formed XML is left out and counted with the missing ones, never shown blank
     let s: Document;
     try { s = xml(path); } catch { missing++; continue; }
@@ -634,10 +636,16 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
           const line = first(el, 'ln');
           const fh = xf?.getAttribute('flipH') === '1', fv = xf?.getAttribute('flipV') === '1';
           const w = Math.max(0.5, Number(line?.getAttribute('w') ?? 19050) / 12700);
-          const col = line && !first(line, 'noFill') ? color(line) ?? '#16181D' : '#16181D';
+          /* (a line with no colour of its own has its theme style's, as every connector PowerPoint inserts) */
+          const sty = [...el.children].find(c => c.localName === 'style'), lnRef = sty ? [...sty.children].find(c => c.localName === 'lnRef' && Number(c.getAttribute('idx') ?? 0) > 0) : undefined;
+          const ownCol = !!line && [...line.children].some(c => /^(solidFill|gradFill|pattFill)$/.test(c.localName));
+          const col = line && first(line, 'noFill') ? '#16181D' : (ownCol ? color(line!) : lnRef ? color(lnRef) : undefined) ?? '#16181D';
           const head = first(el, 'tailEnd')?.getAttribute('type'), arrow = !!head && head !== 'none';
-          const a: [number, number, number] = [fh ? px + W : px, fv ? py + H : py, w], z: [number, number, number] = [fh ? px : px + W, fv ? py : py + H, w];
-          page.ink.push({ id: uid('K:'), col, kind: arrow ? 'arrow' : 'pen', straight: true, pts: [a, z] });
+          /* an elbow connector keeps its bends (its middle run at adj1, half way unless set) */
+          const prst = first(el, 'prstGeom')?.getAttribute('prst') ?? '', adj = Number(/^val (-?\d+)$/.exec(byLocal(el, 'gd').find(g => g.getAttribute('name') === 'adj1')?.getAttribute('fmla') ?? '')?.[1] ?? 50000) / 100000;
+          const local: [number, number][] = prst === 'bentConnector2' ? [[0, 0], [1, 0], [1, 1]] : prst === 'bentConnector3' ? [[0, 0], [adj, 0], [adj, 1], [1, 1]] : [[0, 0], [1, 1]];
+          const pts = local.map(([u, v]) => [px + (fh ? 1 - u : u) * W, py + (fv ? 1 - v : v) * H, w] as [number, number, number]);
+          page.ink.push({ id: uid('K:'), col, kind: arrow ? 'arrow' : 'pen', straight: true, pts });
         } else if (ln === 'sp') {
           const spPr = [...el.children].find(c => c.localName === 'spPr');
           const fill = spPr ? [...spPr.children].find(c => /^(solidFill|gradFill)$/.test(c.localName)) : null, line = spPr ? [...spPr.children].find(c => c.localName === 'ln') : null;
@@ -1052,3 +1060,15 @@ export async function picturesToPng(slides: DPage[], turns: Map<string, number>,
   }
   return lost;
 }
+
+/* how slides of a file come out written again as they are, page by page as saving writes them (saveas.ts pptBytes:
+   PowerPoint's own charts, SmartArt and the master's shapes left to the file): what a changed slide's shapes are
+   compared with when it is saved back (pptx-keep.ts) */
+setOwnLook((original, parts) => {
+  const { size, slides } = pptxToSlides(original, new Set(parts)), z = safeUnzip(original, { want: n => parts.includes(n) });
+  const own = <T extends { id: string }>(l: T[]) => l.filter(q => !q.id.startsWith('LY') && !q.id.startsWith('KP'));
+  const pages = slides.map(p => ({ ...p, covers: own(p.covers), pics: own(p.pics), frames: own(p.frames).filter(f => !(f.src?.startsWith('ppt/charts/') && p.charts?.includes(f.src) && p.frames.find(q => q.src === f.src) === f)), boxes: own(p.boxes), ink: own(p.ink) }));
+  const above = pages.map(p => { let n = 1; for (const m of (p.slide && z[p.slide] ? strFromU8(z[p.slide]) : '').matchAll(/<(?:[\w-]+:)?cNvPr\b[^>]*\sid="(\d{1,10})"/g)) n = Math.max(n, Number(m[1])); return n; });
+  const out = safeUnzip(slidesToPptx(pages, size, '', [], above));
+  return new Map(pages.flatMap((p, i) => (p.slide && out[`ppt/slides/slide${i + 1}.xml`] ? [[p.slide, strFromU8(out[`ppt/slides/slide${i + 1}.xml`])] as [string, string]] : [])));
+});
