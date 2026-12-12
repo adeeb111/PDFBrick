@@ -11,7 +11,7 @@ async function tagged(word = 'One') {
   const doc = await PDFDocument.create(), ctx = doc.context, f = await doc.embedFont(StandardFonts.Helvetica);
   const pages = [doc.addPage([300, 400]), doc.addPage([300, 400]), doc.addPage([300, 400])];
   const mark = (p: PDFPage, tag: string, text: string) => {
-    p.pushOperators(PDFOperator.of('BDC' as never, [N(tag), ctx.obj({ MCID: 0 })]));
+    p.pushOperators(PDFOperator.of('BDC' as never, [N(tag), ctx.obj({ MCID: 0 })] as never));
     p.drawText(text, { x: 40, y: 300, size: 12, font: f });
     p.pushOperators(PDFOperator.of('EMC' as never));
   };
