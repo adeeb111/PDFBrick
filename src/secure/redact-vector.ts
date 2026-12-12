@@ -53,6 +53,9 @@ export function vectorUnder(doc: PDFDocument, page: PDFPage, marks: Box[], toSho
   const ownBox = (pts: P[]) => marks.some(b => pts.length >= 4 && pts.every(p => [[b.x, b.y], [b.x + b.w, b.y], [b.x, b.y + b.h], [b.x + b.w, b.y + b.h]].some(([x, y]) => Math.abs(p.x - x) <= EPS && Math.abs(p.y - y) <= EPS)));
   /** none: no point inside a mark; all: every point inside one mark; mixed: across a mark's edge */
   const kind = ({ pts, cross }: { pts: P[]; cross: boolean }): 'none' | 'all' | 'mixed' => (!pts.some(inside) || ownBox(pts) ? (cross ? 'mixed' : 'none') : marks.some(b => pts.every(p => within(b, p))) ? 'all' : 'mixed');
+  /* (a straight-edged box with no curves, as a table cell's clip: one across a mark's edge draws nothing and its outline
+     tells nothing but a box, so it stays as it is; what it lets through is read against the marks on its own) */
+  const box4 = ({ pts, cross }: { pts: P[]; cross: boolean }) => !cross && (pts.length === 4 || pts.length === 5) && pts.every((p, i) => { const q = pts[(i + 1) % pts.length]; return Math.abs(p.x - q.x) <= EPS || Math.abs(p.y - q.y) <= EPS; });
   /* (a clip of no area, all its points on one spot: what an emptied clip is written as) */
   const flat = (pts: P[]) => pts.every(p => Math.abs(p.x - pts[0].x) <= EPS && Math.abs(p.y - pts[0].y) <= EPS);
   /** Whether a curve (from p0, bent by c1 and c2, to p3) may pass under a mark: halved until its points' box is clear of
@@ -115,7 +118,7 @@ export function vectorUnder(doc: PDFDocument, page: PDFPage, marks: Box[], toSho
       }
       if (op === 'W' || op === 'W*') { clipping = true; clipOp = op; continue; }
       if (PAINT.has(op)) {
-        const parts = subs.filter(s => s.pts.length), kinds = parts.map(s => (op === 'n' && clipping && flat(s.pts) ? 'none' : kind(s)));
+        const parts = subs.filter(s => s.pts.length), kinds = parts.map(s => (op === 'n' && clipping && flat(s.pts) ? 'none' : op === 'n' && clipping && box4(s) && kind(s) === 'mixed' ? 'none' : kind(s)));
         if (clipping && parts.length) {
           const b = boxOf(parts.flatMap(s => s.pts)), x = Math.max(clip.x, b.x), y = Math.max(clip.y, b.y);
           clip = { x, y, w: Math.max(0, Math.min(clip.x + clip.w, b.x + b.w) - x), h: Math.max(0, Math.min(clip.y + clip.h, b.y + b.h) - y) };
