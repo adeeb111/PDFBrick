@@ -136,7 +136,8 @@ async function pptBytes(id: string): Promise<{ bytes: Uint8Array; notes: string[
     /* (only the first frame of a chart part: any other is written fresh) */
     const keptChart = (p: DPage, f: DFrame) => !!p.slide && !!f.src?.startsWith('ppt/charts/') && !f.mEdit && !!p.charts?.includes(f.src) && p.frames.find(x => x.src === f.src && !x.mEdit) === f;
     const plain = slides.map(p => (p.slide ? { ...p, covers: own(p.covers), pics: own(p.pics), frames: own(p.frames).filter(f => !keptChart(p, f)), boxes: own(p.boxes), ink: own(p.ink) } : p));
-    const { safeUnzip } = await import('../formats/zip'), z = safeUnzip(orig), text = (p?: string) => (p && z[p] ? new TextDecoder().decode(z[p]) : '');
+    /* (only the slides' own parts are unpacked here: the merge unpacks the whole file, its media too) */
+    const parts = new Set(pages.map(p => p.slide)), { safeUnzip } = await import('../formats/zip'), z = safeUnzip(orig, { want: n => parts.has(n) }), text = (p?: string) => (p && z[p] ? new TextDecoder().decode(z[p]) : '');
     /* (new shapes get ids above the original slide's, so its animations never find the wrong one) */
     const above = pages.map(p => { let n = 1; for (const m of text(p.slide).matchAll(/<(?:[\w-]+:)?cNvPr\b[^>]*\sid="(\d{1,10})"/g)) n = Math.max(n, Number(m[1])); return n; });
     const fresh = slidesToPptx(plain, { w: sz.width, h: sz.height }, nameOf(id), out, above);
