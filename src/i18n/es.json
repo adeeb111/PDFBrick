@@ -9920,5 +9920,6 @@
   "Write it as s/old/new/ (add g for every match on a line).": "Escríbalo como s/old/new/ (añada g para cada coincidencia de una línea).",
   "Write the pattern between slashes, for example /vlan (\\d+)/g": "Escriba el patrón entre barras, por ejemplo /vlan (\\d+)/g",
   "Only the first {n} of {total} lines are shown. Find in lines narrows them down.": "Solo se muestran las primeras {n} de {total} líneas. Buscar en las líneas las reduce.",
-  "The original is tagged for screen readers; the new file is not, as tags cannot follow pages laid out again.": "El original está etiquetado para lectores de pantalla; el archivo nuevo no, porque las etiquetas no pueden seguir a páginas maquetadas de nuevo."
+  "The original is tagged for screen readers; the new file is not, as tags cannot follow pages laid out again.": "El original está etiquetado para lectores de pantalla; el archivo nuevo no, porque las etiquetas no pueden seguir a páginas maquetadas de nuevo.",
+  "shapes": "formas"
 }

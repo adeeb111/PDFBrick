@@ -1,0 +1,64 @@
+// @vitest-environment happy-dom
+/* Office files made by LibreOffice (tests/fixtures/office-corpus/libreoffice-*), opened, edited a little and saved
+   back the way the app does, several times in a row: what the review found lost or growing with each save. */
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { strFromU8, strToU8, zipSync } from 'fflate';
+import { safeUnzip } from '../src/formats/zip';
+import { mergeDocx } from '../src/office/package';
+import { docxToHtml, htmlToDocx, HF_FILE, hfFileOf } from '../src/office/docx-io';
+import { HF_KEYS } from '../src/draw/model';
+import { officeLosses, keptOnSave } from '../src/office/losses';
+
+const DIR = join(__dirname, 'fixtures/office-corpus');
+const load = (f: string) => new Uint8Array(readFileSync(join(DIR, f)));
+const parts = (b: Uint8Array) => { const z = safeUnzip(b); return Object.fromEntries(Object.entries(z).filter(([n]) => !n.endsWith('/'))); };
+
+/** One Word save as the app does it (saveas.ts wordBytes): the body written again, headers and footers kept. */
+function wordSave(cur: Uint8Array, edit: (html: string) => string): Uint8Array {
+  const d = docxToHtml(cur), p = d.page, keep: Record<string, string> = {};
+  for (const k of HF_KEYS) { const q = p.hf?.[k]?.part; if (q) keep[`word/${HF_FILE[k]}`] = q; for (const [sid, sc] of Object.entries(p.sects ?? {})) { const r = sc.hf?.[k]?.part; if (r) keep[`word/${hfFileOf(sid, k)}`] = r; } }
+  return mergeDocx(cur, htmlToDocx(edit(d.html), p, 'x', { keep: true, bases: d.bases }), keep);
+}
+
+describe('Word: a picture LibreOffice writes inside mc:AlternateContent', () => {
+  it('is shown when the file opens', () => {
+    expect(docxToHtml(load('libreoffice-word.docx')).html.match(/<img\b/g) ?? []).toHaveLength(1);
+  });
+  it('stays in the file, as written, after saving back an edit', () => {
+    const orig = load('libreoffice-word.docx'), O = parts(orig);
+    const saved = wordSave(orig, h => h.replace('First paragraph about Alpha.', 'First paragraph EDITED.')), S = parts(saved);
+    expect(S['word/media/image1.png']).toEqual(O['word/media/image1.png']);
+    const doc = strFromU8(S['word/document.xml']);
+    expect(doc).toContain('First paragraph EDITED.');
+    expect(doc.match(/<w:drawing\b/g) ?? []).toHaveLength(1);
+    /* (the paragraph ends a section, so it is written new: the picture is the file's own part again) */
+    const rels = strFromU8(S['word/_rels/document.xml.rels']), id = /<a:blip\b[^>]*r:embed="([^"]+)"/.exec(doc)![1];
+    expect(new RegExp(`Id="${id}"[^>]*Target="media/image1\\.png"`).test(rels)).toBe(true);
+    expect(docxToHtml(saved).html.match(/<img\b/g) ?? []).toHaveLength(1);
+  });
+  it('in a paragraph changed here, goes back as LibreOffice wrote it', () => {
+    const z = parts(load('libreoffice-word.docx'));
+    /* (the picture's paragraph without its section break, so it is read as one of the file's own paragraphs) */
+    const doc0 = strFromU8(z['word/document.xml']), at = doc0.indexOf('<mc:AlternateContent'), pp = doc0.lastIndexOf('<w:pPr>', at);
+    const orig = zipSync({ ...z, 'word/document.xml': strToU8(doc0.slice(0, pp) + doc0.slice(pp, at).replace(/<w:sectPr>[\s\S]*?<\/w:sectPr>/, '') + doc0.slice(at)) });
+    const saved = wordSave(orig, h => h.replace('Picture line.', 'Picture line, changed.')), doc = strFromU8(parts(saved)['word/document.xml']);
+    expect(doc).toContain('Picture line, changed.');
+    const alt = /<mc:AlternateContent>[\s\S]*?<\/mc:AlternateContent>/;
+    expect(alt.exec(doc)?.[0]).toBe(alt.exec(doc0)?.[0]);
+    expect(doc.match(/<w:drawing\b/g) ?? []).toHaveLength(1);
+    expect(docxToHtml(saved).html.match(/<img\b/g) ?? []).toHaveLength(1);
+    expect(parts(saved)['word/media/image1.png']).toEqual(z['word/media/image1.png']);
+  });
+  it('a shape PDFBrick cannot show is named when the file opens, and kept on save', () => {
+    const orig = load('libreoffice-word.docx'), z = parts(orig);
+    /* the picture's run turned into a shape with no picture in it (as Word writes a plain drawn shape) */
+    const doc = strFromU8(z['word/document.xml']).replace(/<mc:AlternateContent>[\s\S]*?<\/mc:AlternateContent>/, '<mc:AlternateContent><mc:Choice Requires="wps"><w:drawing><wp:inline><wp:extent cx="719455" cy="431800"/><wp:docPr id="9" name="Shape"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:spPr><a:prstGeom prst="ellipse"><a:avLst/></a:prstGeom></wps:spPr><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:inline></w:drawing></mc:Choice><mc:Fallback><w:pict><v:oval style="width:56pt;height:34pt"/></w:pict></mc:Fallback></mc:AlternateContent>');
+    const shaped = zipSync({ ...z, 'word/document.xml': strToU8(doc) });
+    const found = officeLosses('a.docx', shaped);
+    expect(found).toContain('shapes');
+    expect(keptOnSave('a.docx', found).kept).toContain('shapes');
+    expect(officeLosses('a.docx', orig)).not.toContain('shapes');
+  });
+});
