@@ -35,7 +35,8 @@ const kindOf = (f: PDFField, rule?: Rule): Kind =>
   f instanceof PDFCheckBox ? 'check' : f instanceof PDFRadioGroup ? 'radio' : f instanceof PDFDropdown || f instanceof PDFOptionList ? 'choice' : f instanceof PDFSignature ? 'sign'
     : f instanceof PDFTextField ? (rule?.accept === 'number' ? 'number' : rule?.accept === 'date' ? 'date' : f.isMultiline() ? 'multiline' : 'text') : 'text';
 
-/** Every field's first box, in page points from the page's top left (as the page shows, before any turning). */
+/** Every field's first box, in page points from the top left of the page as it shows (its crop box, before any
+ *  turning). */
 export function fieldsOf(doc: PDFDocument, rules = readRules(doc)): FieldGeo[] {
   const pages = doc.getPages(), refOf = new Map(pages.map((p, i) => [p.ref.toString(), i]));
   const out: FieldGeo[] = [];
@@ -47,14 +48,14 @@ export function fieldsOf(doc: PDFDocument, rules = readRules(doc)): FieldGeo[] {
     // a widget without a page reference: found by looking through the pages' annotation lists
     if (page < 0) page = pages.findIndex(p => p.node.Annots()?.asArray().some(a => a instanceof PDFRef && f.acroField.getWidgets().some(x => doc.context.lookup(a) === x.dict)));
     if (page < 0) continue;
-    const r = w.getRectangle(), H = pages[page].getHeight();
+    const r = w.getRectangle(), c = pages[page].getCropBox();
     const name = f.getName(), rule = rules[name];
     let value = '', options: string[] = [];
     if (f instanceof PDFTextField) value = f.getText() ?? '';
     else if (f instanceof PDFCheckBox) value = f.isChecked() ? 'yes' : '';
     else if (f instanceof PDFDropdown || f instanceof PDFOptionList) { value = choiceValue(f); options = f.getOptions(); }
     else if (f instanceof PDFRadioGroup) { value = radioValue(f); options = radioOptions(f); }
-    out.push({ name, kind: kindOf(f, rule), page, x: r.x, y: H - r.y - r.height, w: r.width, h: r.height, options, value, readOnly: f.isReadOnly(), required: f.isRequired() || !!rule?.required });
+    out.push({ name, kind: kindOf(f, rule), page, x: r.x - c.x, y: c.y + c.height - r.y - r.height, w: r.width, h: r.height, options, value, readOnly: f.isReadOnly(), required: f.isRequired() || !!rule?.required });
   }
   return out;
 }
@@ -68,7 +69,8 @@ export interface Edits {
   readerTotals: boolean;
 }
 
-const box = (page: PDFPage, r: { x: number; y: number; w: number; h: number }) => ({ x: r.x, y: page.getHeight() - r.y - r.h, width: r.w, height: r.h });
+/** A field's box in PDF space from its place on the page as it shows (its crop box, from the top left). */
+const box = (page: PDFPage, r: { x: number; y: number; w: number; h: number }) => { const c = page.getCropBox(); return { x: c.x + r.x, y: c.y + c.height - r.y - r.h, width: r.w, height: r.h }; };
 
 export async function applyEdits(bytes: Uint8Array, e: Edits): Promise<Uint8Array> {
   const doc = await load(bytes), form = doc.getForm();
