@@ -12,8 +12,9 @@ it('a redacted page keeps no editable copy of a drawing\'s words, nor the list a
   const page: DPage = { ...emptyPage(), boxes: [{ id: 'A', text: 'Jane Roe', shape: 'box', x: 100, y: 100, w: 160, h: 40 } as never] };
   const bytes = await saveDrawingsOp(new Map([[0, page]]), 'editable').run(await d.save(), new AbortController().signal);
   expect([...(await readDrawings(bytes)).values()][0].boxes[0].text).toBe('Jane Roe');
-  /* the mark over the box, as the page is shown (y down) */
-  const res = await redact(nodeRenderer(), bytes, new Map([[0, [{ x: 60, y: 80, w: 220, h: 40 }]]]), false, ['Jane Roe']);
+  /* the mark over the whole box, as the page is shown (y down): a box running past the mark's edge would make the page
+     a picture */
+  const res = await redact(nodeRenderer(), bytes, new Map([[0, [{ x: 10, y: 74, w: 280, h: 52 }]]]), false, ['Jane Roe']);
   expect(res.passed).toBe(true);
   expect((await readDrawings(res.out)).size).toBe(0);
   const back = await PDFDocument.load(res.out);

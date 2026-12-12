@@ -9920,5 +9920,7 @@
   "Write it as s/old/new/ (add g for every match on a line).": "Écrivez-le sous la forme s/old/new/ (ajoutez g pour chaque correspondance d'une ligne).",
   "Write the pattern between slashes, for example /vlan (\\d+)/g": "Écrivez le motif entre des barres obliques, par exemple /vlan (\\d+)/g",
   "Only the first {n} of {total} lines are shown. Find in lines narrows them down.": "Seules les {n} premières lignes sur {total} sont affichées. Rechercher dans les lignes permet de les réduire.",
-  "The original is tagged for screen readers; the new file is not, as tags cannot follow pages laid out again.": "L’original est balisé pour les lecteurs d’écran ; le nouveau fichier ne l’est pas, car les balises ne peuvent pas suivre des pages remises en page."
+  "The original is tagged for screen readers; the new file is not, as tags cannot follow pages laid out again.": "L’original est balisé pour les lecteurs d’écran ; le nouveau fichier ne l’est pas, car les balises ne peuvent pas suivre des pages remises en page.",
+  "{pages} (drawings there could not be removed directly)": "{pages} (les dessins n'ont pas pu y être retirés directement)",
+  "FAILED: drawings are still under the marks": "ÉCHEC : des dessins sont encore sous les marques"
 }

@@ -9,6 +9,7 @@ import { displayMatrix, DATA_KEYS, ART_KEYS } from '../draw/pdf';
 import { collectGarbage } from '../core/gc';
 import { dropWidgets } from '../core/form-prune';
 import { decodeWhole } from '../inspect/stream';
+import { vectorUnder } from './redact-vector';
 import { blankElsewhere, inAttached, leftElsewhere, type Wanted } from './find-elsewhere';
 import { t, tn } from '../i18n/i18n';
 
@@ -349,6 +350,8 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
   const doc = await PDFDocument.load(step1, { updateMetadata: false });
   const notes: string[][] = [];
   const raster = new Set<number>();
+  /* (pages made pictures for a drawing under a mark that could not be taken out) */
+  const drawn = new Set<number>();
   const fieldsGone: string[] = [];
   // pages given their own picture list, and the blacked-out copies only they draw (changed in place if marked again)
   const owned = new Set<PDFPage>(), copies = new Set<PDFRef>();
@@ -382,6 +385,11 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
     // 3. pictures under the marks
     if (strongest) raster.add(i);
     else {
+      // drawings under the marks (shapes, lines, a signature, words turned into outlines): taken out, or the page is
+      // made a picture when one runs past a mark's edge
+      const vec = vectorUnder(doc, page, boxes, toShown);
+      if (vec.stuck) { raster.add(i); drawn.add(i); }
+      else if (vec.content) page.node.set(PDFName.of('Contents'), doc.context.register(doc.context.flateStream(vec.content)));
       // scanPage measures pictures from the media box; the marks are on the crop box
       const fromScan = mul(displayMatrix(page) as M, toShown);
       const scan = scanPage(doc, page);
@@ -442,7 +450,11 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
     /* the replaced pages' text and comments go from the file */
     collectGarbage(d2);
     out = await d2.save();
-    const pages = strongest ? t('{pages} (strongest mode)', { pages: [...raster].map(i => i + 1).join(', ') }) : t('{pages} (pictures there could not be edited directly)', { pages: [...raster].map(i => i + 1).join(', ') });
+    const list = (s: number[]) => s.map(i => i + 1).join(', '), forDrawings = [...raster].filter(i => drawn.has(i)), forPictures = [...raster].filter(i => !drawn.has(i));
+    const pages = strongest ? t('{pages} (strongest mode)', { pages: list([...raster]) }) : [
+      forPictures.length ? t('{pages} (pictures there could not be edited directly)', { pages: list(forPictures) }) : '',
+      forDrawings.length ? t('{pages} (drawings there could not be removed directly)', { pages: list(forDrawings) }) : '',
+    ].filter(Boolean).join('; ');
     notes.push([t('Pages turned into pictures'), flattened ? `${pages}. ${t('Comments and form fields on these pages are now part of the picture.')}` : pages, t('Done')]);
   }
   // 5. verification: read the result back like an attacker would
@@ -468,10 +480,15 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
   const att = read ? await read.then(d => inAttached(d, wanted)).catch(() => ({ holding: [] as string[], unread: [t('Attached files')] })) : { holding: [], unread: [] };
   if (att.holding.length) { passed = false; checks.push([t('Attached files'), att.holding.join(', '), t('STILL THERE: the words are in it, and Redact does not change attached files')]); }
   if (att.unread.length) checks.push([t('Attached files'), att.unread.join(', '), t('Not checked: open it and look for the words')]);
+  /* drawings still under a mark (anything the removal would take out, or could not) */
+  const shapes = await PDFDocument.load(out, { updateMetadata: false }).then(d => new Set([...marks].filter(([i, boxes]) => {
+    const v = vectorUnder(d, d.getPage(i), boxes, inv(shownMatrix(d.getPage(i))));
+    return v.stuck || v.removed > 0;
+  }).map(([i]) => i))).catch(() => new Set(marks.keys()));
   for (const [i] of marks) {
     const was = before.get(i) ?? [], still = after.get(i) ?? [];
-    if (still.length) passed = false;
-    checks.push([t('Page {n}', { n: i + 1 }), was.length ? tn(was.length, '{n} piece of text under the marks', '{n} pieces of text under the marks') : t('No text under the marks'), still.length ? t('FAILED: still readable: {text}', { text: still.slice(0, 3).join(' · ') }) : t('Gone: cannot be searched, selected or copied')]);
+    if (still.length || shapes.has(i)) passed = false;
+    checks.push([t('Page {n}', { n: i + 1 }), was.length ? tn(was.length, '{n} piece of text under the marks', '{n} pieces of text under the marks') : t('No text under the marks'), still.length ? t('FAILED: still readable: {text}', { text: still.slice(0, 3).join(' · ') }) : shapes.has(i) ? t('FAILED: drawings are still under the marks') : t('Gone: cannot be searched, selected or copied')]);
   }
   return { out, checks: [...checks, ...notes], passed, attached: att.holding.length ? 'holding' as const : att.unread.length ? 'unread' as const : undefined };
 }
