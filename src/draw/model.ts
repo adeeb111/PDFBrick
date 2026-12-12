@@ -28,7 +28,9 @@ export interface DBox {
 export interface Origin { file: string; where?: string; at: number }
 /** A Live Brick: this item shows a project workbook's cell or chart and updates with it. */
 export interface LiveRef { book: string; sheet: string; /** the sheet's lasting id (a rename keeps it); older items have only the name */ sheetId?: string; range: { r: number; c: number; r2: number; c2: number }; chart?: { type: import('../viz/data').Kind; title: string; w: number; h: number; /** the columns each field reads (Visualization Studio); none: Sheets' own reading of the block */ fields?: import('../viz/data').Fields; vopts?: { log?: boolean; labels?: boolean }; opts?: { xTitle?: string; yTitle?: string; legend?: 'bottom' | 'top' | 'right' | 'none'; labels?: boolean; trend?: boolean; fmt?: 'general' | 'number' | 'percent' | 'currency' } } }
-export interface DText { id: string; hide?: boolean; lock?: boolean; text: string; x: number; y: number; size?: number; color?: string; b?: boolean; mono?: boolean; layer?: 'drawing' | 'notes'; live?: LiveRef; origin?: Origin }
+export interface DText { id: string; hide?: boolean; lock?: boolean; text: string; x: number; y: number; size?: number; color?: string; b?: boolean; mono?: boolean; layer?: 'drawing' | 'notes'; live?: LiveRef; origin?: Origin;
+  /** How solid the words are, 0 (clear) to 1; none means fully solid. */
+  op?: number }
 export interface DNote { id: string; text: string; x: number; y: number; hide?: boolean; lock?: boolean }
 export interface DLink {
   id: string; a: string; b: string; label?: string; color?: string; width?: number; hide?: boolean;
@@ -39,6 +41,8 @@ export interface DLink {
   ja?: Port; jb?: Port;
   radio?: boolean;                                         /* a wireless (radio) link: drawn as waves, not a cable */
   lt?: string;                                             /* a TopoDraw link type (linktypes.ts): its colour, dash, weight */
+  /** How solid the line is, 0 (clear) to 1; none means fully solid. Its words stay solid, as a box's do. */
+  op?: number;
 }
 export interface DInk {
   id: string; col: string; kind: 'pen' | 'marker' | 'hl' | 'arrow';
@@ -134,6 +138,10 @@ export const cleanOp = (v: unknown): number | undefined => { const c = clamp(v, 
 /** The Opacity field's percent (0 to 100) as an opacity; empty or unreadable is solid. */
 export const opFromPercent = (s: string): number | undefined => (s.trim() === '' || !Number.isFinite(Number(s)) ? undefined : cleanOp(Number(s) / 100));
 const withOp = <T extends { op?: number }>(x: T): T => { const { op, ...rest } = x; const c = cleanOp(op); return (c === undefined ? rest : { ...rest, op: c }) as T; };
+/** Sets (or, with none, clears) the opacity of the boxes, lines, words and strokes among ids: the Opacity field. */
+export function setOpacity(p: DPage, ids: Set<string>, op: number | undefined): void {
+  for (const x of [...p.boxes, ...p.links, ...p.texts, ...p.ink] as { id: string; op?: number }[]) if (ids.has(x.id)) { if (op === undefined) delete x.op; else x.op = op; }
+}
 /** The most of each kind of item one page may hold: a file asking for more is cut, not drawn until the app freezes. */
 export const PAGE_MAX_ITEMS = 20000, INK_MAX_POINTS = 20000;
 /** Rich text from a file goes through the same cleaner as pasted text; without a DOM (tests) the dangerous parts are cut. */
@@ -252,9 +260,9 @@ export function sanitizePage(raw: unknown): DPage {
     // a page jump is a whole page number (1.5 would point at no page and break putting the drawing into the PDF)
     // fill 'none' (a see-through shape) is kept as well as a colour
     boxes: boxes.map(b => withOp(cleanOrigin(size({ ...colour({ ...b, text: String(b.text ?? ''), shape: (b.shape || 'box') as Shape, go: Number.isInteger(b.go) && b.go! >= 1 ? b.go : undefined }, 'color', 'fill'), ...(b.fill === 'none' ? { fill: 'none' } : {}) })))),
-    texts: arr<DText>('texts', x => str(x.id) && num(x.x) && num(x.y)).map(t => cleanOrigin(size(colour({ ...t, text: String(t.text ?? '') }, 'color')))),
+    texts: arr<DText>('texts', x => str(x.id) && num(x.x) && num(x.y)).map(t => withOp(cleanOrigin(size(colour({ ...t, text: String(t.text ?? '') }, 'color'))))),
     notes: arr<DNote>('notes', x => str(x.id) && num(x.x) && num(x.y)).map(n => ({ ...n, text: String(n.text ?? '') })),
-    links: arr<DLink>('links', x => str(x.id) && ids.has(x.a as string) && ids.has(x.b as string)).map(l => (l.proto !== undefined || l.pend !== undefined || l.pdown !== undefined ? { ...l, proto: typeof l.proto === 'string' && /^[a-z-]{2,10}$/.test(l.proto) ? l.proto : undefined, pend: l.pend === 'a' || l.pend === 'b' ? l.pend : undefined, pdown: l.pdown === true ? true : undefined } : l)).map(l => colour({ ...l, lt: l.lt === undefined || (typeof l.lt === 'string' && /^[a-z0-9]{1,8}$/.test(l.lt)) ? l.lt : undefined, ja: port(l.ja), jb: port(l.jb), ...(l.width !== undefined ? { width: clamp(l.width, 0.25, 40) } : {}), ...(l.em !== undefined ? { em: clamp(l.em, -LINK_MAX_SHIFT, LINK_MAX_SHIFT) } : {}) }, 'color')),
+    links: arr<DLink>('links', x => str(x.id) && ids.has(x.a as string) && ids.has(x.b as string)).map(l => (l.proto !== undefined || l.pend !== undefined || l.pdown !== undefined ? { ...l, proto: typeof l.proto === 'string' && /^[a-z-]{2,10}$/.test(l.proto) ? l.proto : undefined, pend: l.pend === 'a' || l.pend === 'b' ? l.pend : undefined, pdown: l.pdown === true ? true : undefined } : l)).map(l => colour({ ...l, lt: l.lt === undefined || (typeof l.lt === 'string' && /^[a-z0-9]{1,8}$/.test(l.lt)) ? l.lt : undefined, ja: port(l.ja), jb: port(l.jb), ...(l.width !== undefined ? { width: clamp(l.width, 0.25, 40) } : {}), ...(l.em !== undefined ? { em: clamp(l.em, -LINK_MAX_SHIFT, LINK_MAX_SHIFT) } : {}) }, 'color')).map(withOp),
     // every row as wide as the column list, so no cell is drawn outside the table
     tables: arr<DTable>('tables', x => str(x.id) && num(x.x) && num(x.y) && Array.isArray(x.rows) && Array.isArray(x.cols) && (x.cols as unknown[]).length > 0).map(t => {
       const cols = t.cols.slice(0, TABLE_MAX_COLS).map(w => (Number.isFinite(w) && w > 0 ? Number(w) : 80));

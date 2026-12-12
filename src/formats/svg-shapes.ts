@@ -169,7 +169,9 @@ export function readSvgShapes(text: string): DiagramPage[] {
       const s = said.replace(/\s+/g, ' ').trim(); said = '';
       if (!s) return;
       const [X, Y] = put(m, x, y), c = paint(at.fill);
-      p.texts.push({ id: nid('DT:'), text: s, x: X, y: Y, size: Math.max(1, Math.round(px(at) * scale)), ...(c ? { color: c } : {}), ...(/^(bold|[6-9]00)$/.test(at['font-weight'] ?? '') ? { b: true } : {}) } as DText);
+      /* see-through words: their fill's alpha, fill-opacity and the opacity of every group around them */
+      const op = Math.round(alphaOf(at.fill) * share(at['fill-opacity']) * share(at[OP]) * 100) / 100;
+      p.texts.push({ id: nid('DT:'), text: s, x: X, y: Y, size: Math.max(1, Math.round(px(at) * scale)), ...(c ? { color: c } : {}), ...(/^(bold|[6-9]00)$/.test(at['font-weight'] ?? '') ? { b: true } : {}), ...(op < 1 ? { op: Math.max(0, op) } : {}) } as DText);
       if (turned) skipped++;
     };
     const walk = (n: Element, l: Look, depth = 0) => {

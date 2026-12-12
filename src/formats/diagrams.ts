@@ -156,7 +156,7 @@ export function readDrawio(xml: string): DiagramPage[] {
       spots.set(c.getAttribute('id') ?? '', [x + w / 2, y + h / 2]);
       const label = plain(c.getAttribute('value') ?? '');
       if (st.text === '1' || (st.strokeColor === 'none' && st.fillColor === 'none')) {
-        if (label) p.texts.push({ id: nid('DT:'), text: label, x, y: y + Math.min(h, (Number(st.fontSize) || 12) * 1.2), size: Number(st.fontSize) || 12, ...(colour(st.fontColor) ? { color: colour(st.fontColor) } : {}), b: (Number(st.fontStyle) & 1) === 1 } as DText);
+        if (label) p.texts.push({ id: nid('DT:'), text: label, x, y: y + Math.min(h, (Number(st.fontSize) || 12) * 1.2), size: Number(st.fontSize) || 12, ...(colour(st.fontColor) ? { color: colour(st.fontColor) } : {}), b: (Number(st.fontStyle) & 1) === 1, ...opOf(st.opacity, st.textOpacity) } as DText);
         continue;
       }
       if (st.shape === 'image' || st.image) {
@@ -181,7 +181,7 @@ export function readDrawio(xml: string): DiagramPage[] {
       const dash = st.dashed === '1' ? 'dash' as const : '' as const;
       const end = st.endArrow !== 'none', start = !!st.startArrow && st.startArrow !== 'none';
       if (a && b) {
-        p.links.push({ id: nid('DL:'), a, b, ...(labels.length ? { label: labels.join(' ') } : {}), ...(colour(st.strokeColor) ? { color: colour(st.strokeColor) } : {}), dash, arrow: end && start ? 'both' : end ? 'to' : start ? 'from' : '', curve: /orthogonal|elbow/i.test(st.edgeStyle ?? '') ? 'elbow' : '' } as DLink);
+        p.links.push({ id: nid('DL:'), a, b, ...(labels.length ? { label: labels.join(' ') } : {}), ...(colour(st.strokeColor) ? { color: colour(st.strokeColor) } : {}), dash, arrow: end && start ? 'both' : end ? 'to' : start ? 'from' : '', curve: /orthogonal|elbow/i.test(st.edgeStyle ?? '') ? 'elbow' : '', ...opOf(st.opacity, st.strokeOpacity) } as DLink);
         continue;
       }
       /* a line not joined to two shapes: drawn as it is, from its points */
@@ -224,7 +224,7 @@ export function readExcalidraw(json: string): DiagramPage[] {
     if (e.type === 'rectangle' || e.type === 'ellipse' || e.type === 'diamond') {
       const id = nid('DB:'); ids.set(e.id, id);
       p.boxes.push({ id, text: inside.get(e.id) ?? '', shape: e.type === 'ellipse' ? 'circle' : e.type === 'diamond' ? 'diamond' : 'box', x: e.x + e.width / 2, y: e.y + e.height / 2, w: Math.abs(e.width), h: Math.abs(e.height), ...(col(e.strokeColor) ? { color: col(e.strokeColor) } : {}), ...(col(e.backgroundColor) ? { fill: col(e.backgroundColor) } : {}), ...opOf(e.opacity) } as DBox);
-    } else if (e.type === 'text' && !held(e)) p.texts.push({ id: nid('DT:'), text: e.text ?? '', x: e.x, y: e.y + (e.fontSize ?? 20), size: Math.round((e.fontSize ?? 20) * 0.75), ...(col(e.strokeColor) ? { color: col(e.strokeColor) } : {}) } as DText);
+    } else if (e.type === 'text' && !held(e)) p.texts.push({ id: nid('DT:'), text: e.text ?? '', x: e.x, y: e.y + (e.fontSize ?? 20), size: Math.round((e.fontSize ?? 20) * 0.75), ...(col(e.strokeColor) ? { color: col(e.strokeColor) } : {}), ...opOf(e.opacity) } as DText);
     else if (e.type === 'freedraw' && e.points?.length) p.ink.push({ id: nid('K:'), col: col(e.strokeColor) ?? '#16181D', kind: 'pen', ...opOf(e.opacity), pts: e.points.map(([x, y]) => [e.x + x, e.y + y, 2]) } as DInk);
     else if (e.type !== 'arrow' && e.type !== 'line' && e.type !== 'text') skipped++;
   }
@@ -233,7 +233,7 @@ export function readExcalidraw(json: string): DiagramPage[] {
     const a = ids.get(e.startBinding?.elementId ?? ''), b = ids.get(e.endBinding?.elementId ?? '');
     const end = e.type === 'arrow' ? e.endArrowhead !== null : !!e.endArrowhead, start = !!e.startArrowhead;
     const label = inside.get(e.id);
-    if (a && b) { p.links.push({ id: nid('DL:'), a, b, ...(label ? { label } : {}), dash: e.strokeStyle === 'dashed' || e.strokeStyle === 'dotted' ? 'dash' : '', arrow: end && start ? 'both' : end ? 'to' : start ? 'from' : '' } as DLink); continue; }
+    if (a && b) { p.links.push({ id: nid('DL:'), a, b, ...(label ? { label } : {}), dash: e.strokeStyle === 'dashed' || e.strokeStyle === 'dotted' ? 'dash' : '', arrow: end && start ? 'both' : end ? 'to' : start ? 'from' : '', ...opOf(e.opacity) } as DLink); continue; }
     /* a stroke has its head at its end only: one with a head at its start alone is drawn the other way round */
     if (e.points?.length) { const pts = e.points.map(([x, y]) => [e.x + x, e.y + y, 1.5]); p.ink.push({ id: nid('K:'), col: col(e.strokeColor) ?? '#16181D', kind: end || start ? 'arrow' : 'pen', straight: true, ...opOf(e.opacity), pts: start && !end ? pts.reverse() : pts } as DInk); }
     /* (a line not joined to two shapes keeps its words, at its middle) */
