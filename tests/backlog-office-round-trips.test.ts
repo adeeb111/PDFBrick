@@ -29,3 +29,22 @@ describe('H3-24 table banding turned off', () => {
     expect(t).toMatch(/<tableStyleInfo showRowStripes="0"\/><\/table>$/);
   });
 });
+
+describe('H3-22 footer frames', () => {
+  it('never lie over one another, however narrow the slide', async () => {
+    const { footerFrames } = await import('../src/office/slide-tools');
+    for (let w = 120; w <= 960; w += 10) {
+      for (const [text, date, numbers] of [['Acme', 'May 2026', true], ['Acme', '', true], ['Acme', 'May 2026', false], ['', 'May 2026', true]] as const) {
+        const fs = footerFrames(text, numbers, 3, { w, h: 300 }, undefined, date ? { auto: false, text: date } : undefined);
+        fs.forEach((f, i) => {
+          expect(f.w, `${w} ${f.id}`).toBeGreaterThan(0);
+          expect(f.x + f.w, `${w} ${f.id}`).toBeLessThanOrEqual(i + 1 < fs.length ? fs[i + 1].x : w);
+        });
+      }
+    }
+  });
+  it('keep their usual places on a usual slide', async () => {
+    const { footerFrames } = await import('../src/office/slide-tools');
+    expect(footerFrames('Acme', true, 1, { w: 720, h: 405 }, undefined, { auto: false, text: 'May' }).map(f => [f.x, f.w])).toEqual([[36, 432], [476, 140], [624, 60]]);
+  });
+});
