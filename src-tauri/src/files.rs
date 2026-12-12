@@ -821,8 +821,45 @@ pub fn open_link(url: String) -> Result<(), String> {
 
 /// A file's bytes, or None when it holds more than `max`: counted while it is read, as it can grow after it is measured.
 pub(crate) fn read_at_most(p: &std::path::Path, max: u64) -> std::io::Result<Option<Vec<u8>>> {
-    use std::io::Read;
+    read_open_at_most(std::fs::File::open(p)?, max)
+}
+
+/// The file at `p`, at most `max` bytes, only if the file that was opened is inside one of the `allowed` folders
+/// (resolved, as std::fs::canonicalize gives them). It is the opened file that is checked, not the path before it is
+/// opened: a link swapped in between a check and the open (pdfbrick mcp --folder) cannot lead outside.
+pub(crate) fn read_at_most_within(p: &std::path::Path, max: u64, allowed: &[std::path::PathBuf]) -> std::io::Result<Option<Vec<u8>>> {
     let f = std::fs::File::open(p)?;
+    let real = opened_path(&f, p)?;
+    if !allowed.iter().any(|a| real.starts_with(a)) { return Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "it is not in a folder PDFBrick may use here")); }
+    read_open_at_most(f, max)
+}
+
+/// Where an open file really is. Windows asks the handle itself; elsewhere the path is resolved and must name the very
+/// file that is open (same device and inode), or the open file is taken to be somewhere else.
+#[cfg(windows)]
+pub(crate) fn opened_path(f: &std::fs::File, _p: &std::path::Path) -> std::io::Result<std::path::PathBuf> {
+    use std::os::windows::{ffi::OsStringExt, io::AsRawHandle};
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::Storage::FileSystem::{GetFinalPathNameByHandleW, GETFINALPATHNAMEBYHANDLE_FLAGS};
+    let mut buf = vec![0u16; 1024];
+    loop {
+        let n = unsafe { GetFinalPathNameByHandleW(HANDLE(f.as_raw_handle()), &mut buf, GETFINALPATHNAMEBYHANDLE_FLAGS(0)) } as usize;
+        if n == 0 { return Err(std::io::Error::last_os_error()); }
+        if n < buf.len() { return Ok(std::path::PathBuf::from(std::ffi::OsString::from_wide(&buf[..n]))); }
+        if n > 32_768 { return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "path too long")); }
+        buf.resize(n + 1, 0);
+    }
+}
+#[cfg(unix)]
+pub(crate) fn opened_path(f: &std::fs::File, p: &std::path::Path) -> std::io::Result<std::path::PathBuf> {
+    use std::os::unix::fs::MetadataExt;
+    let (open, real) = (f.metadata()?, std::fs::canonicalize(p)?);
+    let named = std::fs::metadata(&real)?;
+    if open.dev() == named.dev() && open.ino() == named.ino() { Ok(real) } else { Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "the file changed while it was opened")) }
+}
+
+fn read_open_at_most(f: std::fs::File, max: u64) -> std::io::Result<Option<Vec<u8>>> {
+    use std::io::Read;
     let len = f.metadata()?.len();
     if len > max { return Ok(None); }
     let mut b = Vec::with_capacity(len as usize + 1);
