@@ -29,6 +29,8 @@ export interface Book {
   formulas?(sheet: string): Iterable<[number, number, string]>;
   /** a cell a spill cannot fill though it holds nothing (part of merged cells) */
   taken?(sheet: string, r: number, c: number): boolean;
+  /** a row SUBTOTAL leaves out: filtered out (all false), or hidden in any way (all true); none: no row is */
+  hidden?(sheet: string, r: number, all: boolean): boolean;
 }
 
 /** A spilled answer: the block of cells a formula's answer fills, from its own cell (r, c) down and across. */
@@ -921,6 +923,7 @@ export class Calc {
     if (name === 'MATCH' && n.args.length === 3) { const v = this.exactMatch(n, sheet); if (v !== undefined) return v; }
     /* COUNT: numbers in ranges and cells; typed straight in, a number in text or a truth value counts too (Excel) */
     if (name === 'COUNT') { let c = 0; for (const a of n.args) { const v = this.eval(a, sheet); if (isArr(v)) c += (v as Val[][]).flat().filter(x => typeof x === 'number').length; else if (a.k === 'ref' || a.k === 'range') c += typeof v === 'number' ? 1 : 0; else if (v !== null && !(v instanceof Err) && !(num(v) instanceof Err)) c++; } return c; }
+    if ((name === 'SUBTOTAL' || name === 'AGGREGATE') && n.args.length >= 2) return this.subtotal(name === 'AGGREGATE', n, sheet);
     if (name in AGG) return this.aggregate(name, n, sheet);
     /* (an older name, and one formula.js keeps nested: NORM.S.DIST is F.NORM.S.DIST) */
     if (name in ALIAS && !(name in OWN)) return this.call({ ...n, name: ALIAS[name] }, sheet);
@@ -1285,6 +1288,50 @@ export class Calc {
     if (!n.args.length && name !== 'SUM') return ERR.val;
     const out = AGG[name](sum, prod, count, lo, hi);
     return typeof out === 'number' && !Number.isFinite(out) ? ERR.num : out;
+  }
+
+  /** SUBTOTAL and AGGREGATE as Excel works them out: over every range given (not only the first), leaving out the
+   *  cells that are a SUBTOTAL or AGGREGATE themselves (no total counted twice; AGGREGATE's options 0-3), rows
+   *  filtered out (SUBTOTAL), all hidden rows (SUBTOTAL 101-111, AGGREGATE's options 1, 3, 5, 7) and errors
+   *  (AGGREGATE's options 2, 3, 6, 7). */
+  private subtotal(agg: boolean, n: Extract<Node, { k: 'fn' }>, sheet: string): Val {
+    const fv = num(this.first(this.eval(n.args[0], sheet))); if (fv instanceof Err) return fv;
+    const code = Math.trunc(fv);
+    let opt = 0;
+    if (agg) { const o = num(this.first(this.eval(n.args[1], sheet))); if (o instanceof Err) return o; opt = Math.trunc(o); if (opt < 0 || opt > 7) return ERR.val; }
+    const base = !agg && code > 100 ? code - 100 : code;
+    if (base < 1 || base > (agg ? 19 : 11) || (agg && code > 100)) return ERR.val;
+    const fn = ['AVERAGE', 'COUNT', 'COUNTA', 'MAX', 'MIN', 'PRODUCT', 'STDEV.S', 'STDEV.P', 'SUM', 'VAR.S', 'VAR.P', 'MEDIAN', 'MODE.SNGL', 'LARGE', 'SMALL', 'PERCENTILE.INC', 'QUARTILE.INC', 'PERCENTILE.EXC', 'QUARTILE.EXC'][base - 1];
+    const withK = agg && base >= 14;
+    if (withK && n.args.length < 4) return ERR.val;
+    const data = agg ? (withK ? [n.args[2]] : n.args.slice(2)) : n.args.slice(1);
+    if (!data.length) return ERR.val;
+    const skipNested = !agg || opt <= 3, allHidden = agg ? (opt & 1) === 1 : code > 100, skipErr = agg && (opt & 2) === 2;
+    const nested = /\b(?:_xlfn\.)?(?:SUBTOTAL|AGGREGATE)\s*\(/i;
+    const vals: Val[] = [];
+    for (const a of data) {
+      const box = a.k === 'ref' ? { s: this.sheetName(a.sheet, sheet), r1: a.r, r2: a.r, c1: a.c, c2: a.c }
+        : a.k === 'range' && a.sheet2 === undefined ? (() => { const s = this.sheetName(a.sheet, sheet); if (s === null) return { s }; const b = this.span(a, s); return { s, r1: Math.min(b.a.r, b.b.r), r2: Math.max(b.a.r, b.b.r), c1: Math.min(b.a.c, b.b.c), c2: Math.max(b.a.c, b.b.c) }; })() : undefined;
+      if (box) {
+        const { s } = box; if (s === null || box.r1 === undefined) return ERR.ref;
+        if ((box.r2 - box.r1 + 1) * (box.c2! - box.c1! + 1) > MAX_RANGE_CELLS) return ERR.num;
+        for (let r = box.r1; r <= box.r2; r++) {
+          if (!agg || allHidden) { if (this.book.hidden?.(s, r, allHidden)) continue; }
+          for (let c = box.c1!; c <= box.c2!; c++) {
+            if (skipNested) { const raw = this.book.raw(s, r, c); if (raw.startsWith('=') && nested.test(raw)) continue; }
+            const x = this.cell(s, r, c);
+            if (!(skipErr && x instanceof Err)) vals.push(x);
+          }
+        }
+        continue;
+      }
+      const v = this.eval(a, sheet);
+      if (v instanceof Lambda) return ERR.calc;
+      for (const x of asArr(v).flat()) if (!(skipErr && x instanceof Err)) vals.push(x);
+    }
+    const args: Node[] = [{ k: 'arr', v: [vals.length ? vals : [null]] }];
+    if (withK) args.push(n.args[3]);
+    return this.call({ k: 'fn', name: fn, args }, sheet);
   }
 
   /** The first cell of a range given where one value is wanted. */
