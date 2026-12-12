@@ -359,15 +359,39 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
       const part = resolve(main, oNumRel.target); let have = txt(O, part);
       const maxOf = (s: string, re: RegExp) => Math.max(0, ...[...s.matchAll(re)].map(m => Number(m[1])));
       const aOff = maxOf(have, /w:abstractNumId="(\d+)"/g) + 1, nOff = maxOf(have, /<w:num\b[^>]*w:numId="(\d+)"/g);
-      const abs = [...fNum.matchAll(/<w:abstractNum\b[\s\S]*?<\/w:abstractNum>/g)].map(m => m[0].replace(/w:abstractNumId="(\d+)"/, (_, i) => `w:abstractNumId="${Number(i) + aOff}"`)).join('');
-      const nums = [...fNum.matchAll(/<w:num\b[\s\S]*?<\/w:num>/g)].map(m => m[0].replace(/w:numId="(\d+)"/, (_, i) => `w:numId="${Number(i) + nOff}"`).replace(/<w:abstractNumId w:val="(\d+)"/, (_, i) => `<w:abstractNumId w:val="${Number(i) + aOff}"`)).join('');
+      /* only the lists the new text uses go in (not those of blocks put back as Word wrote them), so saving again and
+         again does not add the same lists each time; a list just as one added by an earlier save, which nothing in
+         the file uses any more, is that one again */
+      const refs = (x: string) => [...x.matchAll(/<w:numId w:val="(\d+)"/g)].map(m => m[1]);
+      const keptOut = (x: string) => x.replace(/<!--PBK:([\d-]+)-->[\s\S]*?<!--\/PBK-->/g, '');
+      const usedF = new Set([...refs(keptOut(body)), ...newParts().filter(n => !notesParts.includes(n) || wholeNew.has(n)).flatMap(n => refs(txt(out, n))), ...[...freshNoteXml].flatMap(refs)]);
+      const fNums = [...fNum.matchAll(/<w:num\b[\s\S]*?<\/w:num>/g)].map(m => m[0]).filter(x => usedF.has(/w:numId="(\d+)"/.exec(x)?.[1] ?? ''));
+      const absOf = (x: string) => /<w:abstractNumId w:val="(\d+)"/.exec(x)?.[1] ?? '', usedA = new Set(fNums.map(absOf));
+      const fAbs = new Map([...fNum.matchAll(/<w:abstractNum\b[\s\S]*?<\/w:abstractNum>/g)].map(m => [/w:abstractNumId="(\d+)"/.exec(m[0])?.[1] ?? '', m[0]] as const).filter(([i]) => usedA.has(i)));
+      /* (the file's lists nothing uses now: not the body as it will be, a header, a footer, a note, a comment or a style) */
+      const final = body.replace(/<!--PBK:([\d-]+)-->([\s\S]*?)<!--\/PBK-->/g, (_m, at: string, made: string) => blocksOf(oBlocks, at) ?? made);
+      const inUse = new Set([...refs(final), ...Object.keys(out).filter(n => /^word\/[^/]+\.xml$/.test(n) && n !== part && n !== main).flatMap(n => refs(txt(out, n)))]);
+      const hNums = [...have.matchAll(/<w:num\b[\s\S]*?<\/w:num>/g)].map(m => m[0]), hAbs = new Map([...have.matchAll(/<w:abstractNum\b[\s\S]*?<\/w:abstractNum>/g)].map(m => [/w:abstractNumId="(\d+)"/.exec(m[0])?.[1] ?? '', m[0]] as const));
+      const bare = (x: string) => x.replace(/\sw:(?:abstractNumId|numId)="\d+"/, '').replace(/<w:abstractNumId w:val="\d+"\/>/, '');
+      const reuse = new Map<string, string>(), taken = new Set<string>();
+      for (const fn of fNums) {
+        const fa = fAbs.get(absOf(fn)); if (!fa) continue;
+        const hit = hNums.find(hn => {
+          const id = /w:numId="(\d+)"/.exec(hn)?.[1] ?? '', a = absOf(hn), ha = hAbs.get(a);
+          return !!ha && !inUse.has(id) && !taken.has(id) && hNums.filter(x => absOf(x) === a).length === 1 && bare(hn) === bare(fn) && bare(ha) === bare(fa);
+        });
+        if (hit) { const id = /w:numId="(\d+)"/.exec(hit)![1]; taken.add(id); reuse.set(/w:numId="(\d+)"/.exec(fn)![1], id); }
+      }
+      const addN = fNums.filter(x => !reuse.has(/w:numId="(\d+)"/.exec(x)![1])), addA = new Set(addN.map(absOf));
+      const abs = [...fAbs].filter(([i]) => addA.has(i)).map(([, x]) => x.replace(/w:abstractNumId="(\d+)"/, (_, i) => `w:abstractNumId="${Number(i) + aOff}"`)).join('');
+      const nums = addN.map(x => x.replace(/w:numId="(\d+)"/, (_, i) => `w:numId="${Number(i) + nOff}"`).replace(/<w:abstractNumId w:val="(\d+)"/, (_, i) => `<w:abstractNumId w:val="${Number(i) + aOff}"`)).join('');
       // the schema's order: every abstractNum, then every num, then numIdMacAtCleanup
       const firstNum = have.search(/<w:num\b/);
       if (firstNum >= 0) have = `${have.slice(0, firstNum)}${abs}${have.slice(firstNum)}`;
       else have = have.replace(/(<w:numIdMacAtCleanup\b|<\/w:numbering>)/, m => `${abs}${m}`);
       have = have.replace(/(<w:numIdMacAtCleanup\b|<\/w:numbering>)/, m => `${nums}${m}`);
-      set(out, part, have);
-      const renum = (x: string) => x.replace(/(<w:numId w:val=")(\d+)(")/g, (_, a, i, b) => `${a}${Number(i) + nOff}${b}`);
+      if (abs || nums) set(out, part, have);
+      const renum = (x: string) => x.replace(/(<w:numId w:val=")(\d+)(")/g, (_, a, i, b) => `${a}${reuse.get(i) ?? Number(i) + nOff}${b}`);
       body = renum(body);
       // a kept note keeps the original's numbers: only the new parts and the new notes move
       for (const n of newParts()) if (!notesParts.includes(n)) set(out, n, renum(txt(out, n)));

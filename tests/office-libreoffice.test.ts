@@ -62,3 +62,30 @@ describe('Word: a picture LibreOffice writes inside mc:AlternateContent', () => 
     expect(officeLosses('a.docx', orig)).not.toContain('shapes');
   });
 });
+
+describe('Word: saving again and again', () => {
+  const size = (b: Uint8Array, n: string) => parts(b)[n]?.length ?? 0;
+  it('adds no list definitions the text does not use', () => {
+    let cur: Uint8Array = load('libreoffice-word.docx');
+    const sizes: number[] = [];
+    for (let r = 1; r <= 4; r++) { cur = wordSave(cur, h => h.replace(/First paragraph[^<]*/, `First paragraph, save ${r}.`)); sizes.push(size(cur, 'word/numbering.xml')); }
+    expect(sizes.every(n => n === sizes[0]), sizes.join(' ')).toBe(true);
+    expect(sizes[0]).toBeLessThanOrEqual(size(load('libreoffice-word.docx'), 'word/numbering.xml'));
+    expect(docxToHtml(cur).html).toMatch(/<ol\b[\s\S]*Step one[\s\S]*Step three/);
+  });
+  it('a list changed in every save takes one set of definitions, used again', () => {
+    let cur: Uint8Array = load('libreoffice-word.docx');
+    const sizes: number[] = [];
+    for (let r = 1; r <= 4; r++) {
+      cur = wordSave(cur, h => h.replace(/Step two[^<]*/, `Step two, save ${r}`));
+      const num = strFromU8(parts(cur)['word/numbering.xml']), doc = strFromU8(parts(cur)['word/document.xml']);
+      sizes.push(num.length);
+      /* every list the text uses is defined */
+      for (const m of doc.matchAll(/<w:numId w:val="(\d+)"/g)) expect(num).toContain(`w:numId="${m[1]}"`);
+    }
+    expect(sizes.slice(1).every(n => n === sizes[0]), sizes.join(' ')).toBe(true);
+    const html = docxToHtml(cur).html;
+    expect(html).toContain('Step two, save 4');
+    expect(html).toMatch(/<ol\b[\s\S]*Step one[\s\S]*Step three/);
+  });
+});
