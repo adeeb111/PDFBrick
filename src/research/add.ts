@@ -9,6 +9,29 @@ import { sources, saveSource, keepFile, type Source } from './library';
 
 const MAX_KEEP = 150 * 1024 * 1024;
 
+/** The first page's lines top to bottom, each with its size and how far down the page it is (0 top, 1 bottom). A
+ *  turned page whose words stand upright only as it shows (a landscape page made by turning a portrait one) is read
+ *  where they show: read unturned, its lines stood on end and the title was not at the top. */
+export async function firstPageLines(bytes: Uint8Array, fid: string, pageH = 792): Promise<MetaLine[]> {
+  const { charRunsOf, closeChars, standsShown, shownBox } = await import('../engine/text-chars'), { linesOf } = await import('../text/pdf-lines');
+  const runs = await charRunsOf(`research:${fid}`, bytes, 0);
+  closeChars(`research:${fid}`);
+  if (!runs) return [];
+  const turn = runs.turn;
+  let read: typeof runs = runs, H = turn ? turn.h : pageH;
+  if (turn && standsShown(runs)) {
+    /* each run turned to where it shows before lines are made of them (unturned, two lines standing on end side by
+       side are one band and were joined), its baseline near the foot of its shown box */
+    read = Object.assign(runs.map(r => {
+      const b = shownBox({ x: r.rect.origin.x, y: r.rect.origin.y, w: r.rect.size.width, h: r.rect.size.height }, turn);
+      return { ...r, base: b.y + b.h - r.fontSize * 0.22, rect: { origin: { x: b.x, y: b.y }, size: { width: b.w, height: b.h } } };
+    }), { rules: [] }) as unknown as typeof runs;
+    /* (turn.w and turn.h are the page unturned: a quarter turn shows its width as its height) */
+    H = turn.rot % 2 ? turn.w : turn.h;
+  }
+  return linesOf(read).sort((a, b) => a.y - b.y || a.x - b.x).map(l => ({ text: l.text, size: l.size, y: l.y / H }));
+}
+
 /** A PDF as a source: its details, how sure each one is, and the file kept with it. An already known file (by its
  *  id or fingerprint) is the source it was, not a second one. */
 export async function addPdf(f: { name: string; bytes: Uint8Array }, topic?: string): Promise<{ source: Source; known: boolean }> {
@@ -24,12 +47,8 @@ export async function addPdf(f: { name: string; bytes: Uint8Array }, topic?: str
   const list = await sources(), had = list.find(s => s.fid === fid);
   if (had) { if (topic && !had.topics.includes(topic)) { had.topics.push(topic); await saveSource(had); } return { source: had, known: true }; }
   let lines: MetaLine[] = [];
-  try {
-    const { charRunsOf, closeChars } = await import('../engine/text-chars'), { linesOf } = await import('../text/pdf-lines');
-    const runs = await charRunsOf(`research:${fid}`, f.bytes, 0);
-    closeChars(`research:${fid}`);
-    if (runs) lines = linesOf(runs).sort((a, b) => a.y - b.y || a.x - b.x).map(l => ({ text: l.text, size: l.size, y: l.y / pageH }));
-  } catch { /* no text layer (a scan): the file's properties and the name are all there is */ }
+  try { lines = await firstPageLines(f.bytes, fid, pageH); }
+  catch { /* no text layer (a scan): the file's properties and the name are all there is */ }
   const g = guessMeta(lines, info);
   const title = g.ref.title || f.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ');
   const base: Ref = { ...g.ref, tag: '', author: g.ref.author ?? '', title, year: g.ref.year ?? '' };
