@@ -54,3 +54,26 @@ describe('Visual Notes from a Write document', () => {
     expect(page.sections[1].blocks.map(b => b.k)).toEqual(['p', 'callout', 'p', 'p']);
   });
 });
+
+describe('Code editor saves a file in its own encoding', () => {
+  it('UTF-16 (as Windows PowerShell writes) and Windows text come back byte for byte', async () => {
+    const { encodeText } = await import('../src/code/editor');
+    const { readText } = await import('../src/formats/registry');
+    const ps = Uint8Array.from([0xff, 0xfe, ...[...'Write-Host "Café ½"\r\n'].flatMap(c => [c.charCodeAt(0), 0])]);
+    const r = readText(ps);
+    expect(r.enc).toBe('utf-16le');
+    expect(encodeText(r.text, r.enc, true)).toEqual({ bytes: ps, enc: 'utf-16le' });
+    const be = Uint8Array.from([0xfe, 0xff, 0, 0x41, 0x09, 0x95]);
+    expect(encodeText(readText(be).text, 'utf-16be', true).bytes).toEqual(be);
+    const win = Uint8Array.from([...'name=Caf'].map(c => c.charCodeAt(0)).concat([0xe9, 0x20, 0x80, 0x0a]));
+    const w = readText(win);
+    expect(w.enc).toBe('windows-1252');
+    expect(encodeText(w.text, w.enc, false)).toEqual({ bytes: win, enc: 'windows-1252' });
+  });
+  it('Windows text with a letter it cannot hold is saved as UTF-8, not with the letter lost', async () => {
+    const { encodeText } = await import('../src/code/editor');
+    const r = encodeText('Café বাংলা', 'windows-1252', false);
+    expect(r.enc).toBe('utf-8');
+    expect(new TextDecoder().decode(r.bytes)).toBe('Café বাংলা');
+  });
+});
