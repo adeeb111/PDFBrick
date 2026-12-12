@@ -114,5 +114,6 @@ describe('a PDF over 150 MB', () => {
     const { cleanSource } = await vi.importActual<typeof import('../src/research/library')>('../src/research/library');
     expect(cleanSource({ ...r.source })?.notKept).toBe(true);
     vi.doUnmock('../src/research/library'); vi.doUnmock('../src/reader/store'); vi.doUnmock('../src/engine/text-chars');
-  });
+  /* (loading pdf-lib and the add module afresh takes a while when many test files run at once) */
+  }, 30_000);
 });
