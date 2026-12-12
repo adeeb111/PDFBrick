@@ -130,3 +130,19 @@ describe('reflowing outputs', () => {
     expect(strFromU8(files['main.tex'])).toContain('\\bibliography{refs}');
   });
 });
+
+describe('EPUB pictures in notes', () => {
+  it('a picture in a footnote is written as a file in the EPUB, not left as data', () => {
+    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const c: Chapter = { ...ch('n', `<h1>Notes</h1><p>Body<sup data-fn="f1">1</sup> <img src="data:image/png;base64,${png}"></p>`), notes: [{ id: 'f1', html: `<p>See <img src="data:image/png;base64,${png}"></p>` }] };
+    const b = newBook('Pics');
+    const files = unzipSync(epub(b, bookParts(b, [c], W), W));
+    const chap = files['OEBPS/ch1.xhtml'];
+    expect(strFromU8(chap)).toContain('See <img');
+    expect(strFromU8(chap)).not.toContain('data:image');
+    const pics = Object.keys(files).filter(k => k.startsWith('OEBPS/img/'));
+    expect(pics.length).toBe(2);
+    const opf = strFromU8(files['OEBPS/content.opf']);
+    for (const p of pics) expect(opf).toContain(`href="${p.slice(6)}"`);
+  });
+});

@@ -33,6 +33,12 @@ const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;
 /** The place a live item in text reads (null: not one, or not well formed): one cell (a value), a range (the data a
  *  finding rests on), or a range drawn as a chart, whose title comes from its alt text. */
 export function readLiveAttr(attr: string | null | undefined, title = ''): LiveRef | null {
+  const ref = readAttr(attr, title);
+  /* what it showed was deleted in its workbook (see shiftLiveAttr): a broken link that keeps its last value */
+  if (ref?.sheetId?.startsWith('gone-')) return { ...ref, sheetId: ref.sheetId.slice(5), range: { r: -1, c: -1, r2: -1, c2: -1 } };
+  return ref;
+}
+function readAttr(attr: string | null | undefined, title: string): LiveRef | null {
   if (!attr || attr.length > 300) return null;
   const v = parseLive(attr);
   if (v) return { book: v.book, sheet: '', sheetId: v.sheetId, range: { r: v.r, c: v.c, r2: v.r, c2: v.c } };

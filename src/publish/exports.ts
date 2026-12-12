@@ -66,10 +66,10 @@ export function epub(b: Book, x: Parts, words: Words): Uint8Array {
   const items: { id: string; href: string; title: string }[] = [];
   if (b.front.title) { files['OEBPS/title.xhtml'] = page(b.title, `<section class="title" epub:type="titlepage"><h1>${esc(b.title)}</h1>${b.subtitle ? `<p>${esc(b.subtitle)}</p>` : ''}${b.author ? `<p>${esc(b.author)}</p>` : ''}</section>`); items.push({ id: 'title', href: 'title.xhtml', title: b.title }); }
   for (const p of x.parts) {
-    files[`OEBPS/${p.id}.xhtml`] = page(p.title, `<section epub:type="chapter"><h1>${esc(p.label)} ${esc(p.title)}</h1>${pictures(xhtml(p.html), 'OEBPS/img/', files, made)}${NOTE(p)}</section>`);
+    files[`OEBPS/${p.id}.xhtml`] = page(p.title, `<section epub:type="chapter"><h1>${esc(p.label)} ${esc(p.title)}</h1>${pictures(`${xhtml(p.html)}${NOTE(p)}`, 'OEBPS/img/', files, made)}</section>`);   /* the notes' pictures become files too */
     items.push({ id: p.id, href: `${p.id}.xhtml`, title: `${p.label} ${p.title}` });
   }
-  if (x.refs.length) { files['OEBPS/refs.xhtml'] = page(x.heading, `<section epub:type="bibliography"><h1>${esc(x.heading)}</h1>${x.refs.map(r => `<p class="ref">${xhtml(r.html)}</p>`).join('')}</section>`); items.push({ id: 'refs', href: 'refs.xhtml', title: x.heading }); }
+  if (x.refs.length) { files['OEBPS/refs.xhtml'] = page(x.heading, `<section epub:type="bibliography"><h1>${esc(x.heading)}</h1>${pictures(x.refs.map(r => `<p class="ref">${xhtml(r.html)}</p>`).join(''), 'OEBPS/img/', files, made)}</section>`); items.push({ id: 'refs', href: 'refs.xhtml', title: x.heading }); }
   if (x.index.length) { files['OEBPS/index.xhtml'] = page(words.index, `<section epub:type="index"><h1>${esc(words.index)}</h1>${x.index.map(([t, ps]) => `<p>${esc(t)}${ps.length ? `, ${ps.map(p => `<a href="${p.id}.xhtml">${esc(p.label)}</a>`).join(', ')}` : ''}</p>`).join('')}</section>`); items.push({ id: 'index', href: 'index.xhtml', title: words.index }); }
   files['OEBPS/nav.xhtml'] = page(words.contents, `<nav epub:type="toc" id="toc"><h1>${esc(words.contents)}</h1><ol class="toc">${items.map(i => `<li><a href="${i.href}">${esc(i.title)}</a></li>`).join('')}</ol></nav>`);
   files['OEBPS/style.css'] = strToU8(CSS(b));
