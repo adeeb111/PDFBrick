@@ -572,7 +572,9 @@ function cellsOf(sheet: string) {
   let rn = 0;
   for (const r of (data?.[1] ?? '').matchAll(/<row\b([^>]*?)(\/>|>([\s\S]*?)<\/row>)/g)) {
     rn = Number(attr(r[0], 'r')) || rn + 1;
-    rows.set(rn, `<row${r[1].replace(/\sspans="[^"]*"/, '').replace(/\sr="[^"]*"/, '')} r="${rn}">`);
+    /* (its own attributes in its own order; its number last when it had none) */
+    const own = r[1].replace(/\sspans="[^"]*"/, '');
+    rows.set(rn, /\sr="[^"]*"/.test(own) ? `<row${own.replace(/\sr="[^"]*"/, ` r="${rn}"`)}>` : `<row${own} r="${rn}">`);
     for (const c of (r[3] ?? '').matchAll(/<c\b[^>]*?(?:\/>|>[\s\S]*?<\/c>)/g)) {
       const m = /^([A-Z]+)(\d+)$/.exec(attr(c[0], 'r') ?? ''); if (!m) continue;
       const col = colNum(m[1]);
@@ -1103,6 +1105,20 @@ function to1904(c: string, sh: Sheet): string {
 
 /** One sheet: unchanged cells keep their original XML, everything else in the sheet (merged cells, conditional
  *  formatting, validation, drawings, tables, page setup) stays; changed and new cells come from the new file. */
+/** A formula cell kept as the original had it, with its saved answer (<v>, which programs that do not work formulas
+ *  out show) as the new file has it, when that differs: a cell it depends on was changed here. Without an answer in
+ *  the new file, or with the same one, the cell as it was. */
+function newAnswer(o: string, f: string | undefined): string {
+  if (!f || !/<f\b/.test(o) || /^<c\b[^>]*\scm="/.test(o)) return o;
+  const fv = /<v>([^<]*)<\/v>/.exec(f), head = /^<c\b[^>]*>/.exec(o)?.[0];
+  if (!fv || !head || head.endsWith('/>')) return o;
+  const ov = /<v>([^<]*)<\/v>/.exec(o), ft = attr(/^<c\b[^>]*>/.exec(f)?.[0] ?? '', 't') ?? 'n', ot = attr(head, 't') ?? 'n';
+  const near = ft === 'n' && Number.isFinite(Number(ov?.[1])) && Math.abs(Number(ov?.[1]) - Number(fv[1])) <= 1e-9 * Math.max(1, Math.abs(Number(fv[1])));
+  if (ov && ft === ot && (ov[1] === fv[1] || near)) return o;
+  const h = ft === ot ? head : /\st="[^"]*"/.test(head) ? head.replace(/\st="[^"]*"/, ft === 'n' ? '' : ` t="${ft}"`) : head.replace(/>$/, ` t="${ft}">`);
+  const rest = o.slice(head.length);
+  return h + (ov ? rest.replace(ov[0], () => fv[0]) : rest.replace(/(<f\b[^>]*\/>|<\/f>)/, m => `${m}${fv[0]}`));
+}
 function mergeSheet(oXml: string, fXml: string, before: Sheet, now: Sheet, restyle: (c: string) => string, ch: Changes, cfChanged = false): string {
   const moves = now.moves ?? [], home = now.name;
   const O = cellsOf(oXml), F = cellsOf(fXml);
@@ -1130,7 +1146,7 @@ function mergeSheet(oXml: string, fXml: string, before: Sheet, now: Sheet, resty
   for (const k of new Set([...was.keys(), ...F.cells.keys(), ...now.cells.keys(), ...before2.keys()])) {
     const same = (before2.get(k) ?? '') === (now.cells.get(k) ?? '') && stable(wasStyle.get(k)) === stable(now.styles.get(k));
     if (same) sameAt.add(k);
-    if (same && was.has(k)) { pick.set(k, was.get(k)!); continue; }
+    if (same && was.has(k)) { pick.set(k, newAnswer(was.get(k)!, F.cells.get(k)?.xml)); continue; }
     if (same && !F.cells.has(k)) continue;
     const si = siOf(k); if (si !== undefined) broken.add(si);
     const f = F.cells.get(k); if (f) pick.set(k, restyle(f.xml)); else pick.delete(k);
