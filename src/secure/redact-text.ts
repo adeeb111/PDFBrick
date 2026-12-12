@@ -310,7 +310,7 @@ export function redactPageText(doc: PDFDocument, page: PDFPage, marks: Box[]): {
  *  that uses the page's fonts: a font only the removed words were set in still holds their letters (its glyphs and the
  *  list naming them), and is then left for the save to drop. The page gets its own copy of its resources first. A page
  *  that cannot be read whole keeps every font. The fonts let go are added to `letGo`. */
-export function dropUnusedFonts(doc: PDFDocument, page: PDFPage, letGo?: Set<PDFRef>): number {
+export function dropUnusedFonts(doc: PDFDocument, page: PDFPage, letGo?: Set<PDFRef | PDFDict>): number {
   const res = page.node.Resources(), fonts = asDict(doc, res?.get(PDFName.of('Font')));
   if (!res || !fonts) return 0;
   /* (a font named from a graphics state, rare, is not followed: every font stays) */
@@ -363,7 +363,8 @@ export function dropUnusedFonts(doc: PDFDocument, page: PDFPage, letGo?: Set<PDF
   /* (a name still chosen with nothing drawn in it points at a plain standard font, which holds no letters of its own,
      so no reader finds the font missing) */
   const mine = res.clone(doc.context), own = fonts.clone(doc.context), plain = doc.context.register(doc.context.obj({ Type: 'Font', Subtype: 'Type1', BaseFont: 'Helvetica' }));
-  for (const k of gone) { const was = fonts.get(k); if (was instanceof PDFRef) letGo?.add(was); own.set(k, plain); }
+  /* (a font written in the list itself is let go as that dictionary: a list the page inherits or shares names it so too) */
+  for (const k of gone) { const was = fonts.get(k); if (was instanceof PDFRef || was instanceof PDFDict) letGo?.add(was); own.set(k, plain); }
   mine.set(PDFName.of('Font'), own);
   page.node.set(PDFName.of('Resources'), mine);
   return gone.length;
