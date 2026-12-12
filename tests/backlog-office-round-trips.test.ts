@@ -105,3 +105,18 @@ describe('T89-2 holding Backspace while tracking changes', () => {
     expect(undoTracked(root)).toBe(false);
   });
 });
+
+describe('T89-5 a raised or lowered part after a formatted letter', () => {
+  const omml = async (html: string) => { const { ommlOf } = await import('../src/office/omml'); const d = document.createElement('span'); d.innerHTML = html; return ommlOf(d); };
+  const r = (s: string) => `<m:r><m:t xml:space="preserve">${s}</m:t></m:r>`;
+  it('goes on that letter, not on an empty base', async () => {
+    expect(await omml('<i>x</i><sup>2</sup>')).toBe(`<m:sSup><m:e>${r('x')}</m:e><m:sup>${r('2')}</m:sup></m:sSup>`);
+    expect(await omml('a + <b>xy</b><sub>1</sub>')).toBe(`${r('a + ')}${r('x')}<m:sSub><m:e>${r('y')}</m:e><m:sub>${r('1')}</m:sub></m:sSub>`);
+    expect(await omml('<i>(a+b)</i><sup>2</sup>')).toBe(`<m:sSup><m:e>${r('(a+b)')}</m:e><m:sup>${r('2')}</m:sup></m:sSup>`);
+  });
+  it('is as before when the base is plain text, or there is none', async () => {
+    expect(await omml('x<sup>2</sup>')).toBe(`<m:sSup><m:e>${r('x')}</m:e><m:sup>${r('2')}</m:sup></m:sSup>`);
+    expect(await omml('<sup>2</sup>')).toBe(`<m:sSup><m:e></m:e><m:sup>${r('2')}</m:sup></m:sSup>`);
+    expect(await omml('<i>x</i> <sup>2</sup>')).toBe(`${r('x')}${r(' ')}<m:sSup><m:e></m:e><m:sup>${r('2')}</m:sup></m:sSup>`);
+  });
+});
