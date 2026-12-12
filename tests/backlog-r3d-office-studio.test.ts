@@ -105,3 +105,21 @@ describe('Form Studio: the Answers menu', () => {
     expect(dlg()).toBeNull();
   });
 });
+
+/* H3-14: a field shown on two pages has a box on each, and each is moved on its own */
+describe('Form Studio: a field with a box on two pages', () => {
+  it('lists the field on both pages and shows its box there', async () => {
+    document.querySelector<HTMLElement>('[data-x]')!.click(); await tick();
+    const d = await PDFDocument.create(), form = d.getForm(), p1 = d.addPage([612, 792]), p2 = d.addPage([612, 792]);
+    const f = form.createTextField('Name');
+    f.addToPage(p1, { x: 50, y: 700, width: 120, height: 20 }); f.addToPage(p2, { x: 300, y: 100, width: 150, height: 24 });
+    h.bytes = await d.save();
+    await openFormStudio();
+    expect(listed()).toEqual(['Name']);
+    document.querySelector<HTMLElement>('[data-p="next"]')!.click(); await tick();
+    expect(listed()).toEqual(['Name']);
+    const boxes = [...document.querySelectorAll<HTMLElement>('.ffield[data-n="Name"]')];
+    expect(boxes.map(b => b.dataset.w)).toEqual(['1']);
+    expect(document.querySelector('.fpages')!.textContent).toContain('p2');
+  });
+});
