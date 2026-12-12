@@ -1,8 +1,10 @@
 /* Redaction leaves nothing of what was under the marks: drawings under a mark are taken out, or the page is made a
-   picture (S-01); the gap where letters went keeps only its whole width (S-02). */
+   picture (S-01); the gap where letters went keeps only its whole width (S-02); a font only the removed words used goes
+   (S-04). */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { PDFDocument, PDFName, PDFRawStream, StandardFonts, decodePDFRawStream, moveTo, lineTo, closePath, fill, pushGraphicsState, popGraphicsState } from 'pdf-lib';
+import fontkit from '@pdf-lib/fontkit';
+import { PDFDocument, PDFName, PDFRawStream, PDFDict, StandardFonts, decodePDFRawStream, moveTo, lineTo, closePath, fill, pushGraphicsState, popGraphicsState } from 'pdf-lib';
 import { nodeRenderer } from './helpers/node-pdfium';
 import { redact } from '../src/secure/redact';
 import { redactPageText } from '../src/secure/redact-text';
@@ -141,4 +143,32 @@ describe('drawings under a mark (S-01)', () => {
     const v = vectorUnder(boxed, boxed.getPage(0), MARK.get(0)!, toShown);
     expect(v.removed + (v.stuck ? 1 : 0)).toBe(0);
   });
+});
+
+describe('a font only the removed words were set in (S-04)', () => {
+  it('leaves the file, with its letters and the list naming them; a font still used stays', async () => {
+    const doc = await PDFDocument.create(); doc.registerFontkit(fontkit);
+    const page = doc.addPage([612, 792]), hel = await doc.embedFont(StandardFonts.Helvetica);
+    const secret = await doc.embedFont(readFileSync('public/fonts/NotoSans_400Regular.ttf'), { subset: true });
+    page.drawText('Keep ', { x: 40, y: 700, size: 12, font: hel });
+    const x0 = 40 + hel.widthOfTextAtSize('Keep ', 12);
+    page.drawText('Zeltrax', { x: x0, y: 700, size: 12, font: secret });
+    /* (Helvetica is used on a second page too, which is not marked) */
+    doc.addPage([612, 792]).drawText('Other page', { x: 40, y: 700, size: 12, font: hel });
+    const bytes = await doc.save();
+    const res = await redact(nodeRenderer(), bytes, new Map([[0, [{ x: x0 - 0.5, y: 792 - 700 - 11, w: secret.widthOfTextAtSize('Zeltrax', 12) + 1, h: 16 }]]]), false, []);
+    expect(res.passed).toBe(true);
+    const back = await PDFDocument.load(res.out);
+    let noto = 0, cmap = 0;
+    for (const [, o] of back.context.enumerateIndirectObjects()) {
+      if (o instanceof PDFDict && /NotoSans/.test(o.get(PDFName.of('BaseFont'))?.toString() ?? '')) noto++;
+      if (o instanceof PDFRawStream && /beginbfchar|beginbfrange/.test(dec(o))) cmap++;
+      if (o instanceof PDFRawStream && o.dict.get(PDFName.of('Length1'))) noto++;
+    }
+    expect(noto).toBe(0);
+    expect(cmap).toBe(0);
+    /* the kept words still draw in their font, on both pages */
+    for (const i of [0, 1]) expect((back.getPage(i).node.Resources()!.lookup(PDFName.of('Font')) as PDFDict).values().map(v => (back.context.lookup(v as never) as PDFDict).get(PDFName.of('BaseFont'))?.toString())).toContain('/Helvetica');
+    expect(await allStreams(res.out)).toMatch(/4b656570/i);
+  }, 120_000);
 });
