@@ -2137,6 +2137,7 @@ export function formatText(x: number, code: string, fill = false): string {
   const bare = sec.replace(/"[^"]*"|\\./g, '');
   if (/^\s*general\s*$/i.test(sec)) return sign + show(x);
   if (/[ymdhs]/i.test(bare.replace(/[eE][+-]/g, '')) && !/[0#?]/.test(bare.replace(/\.0+/g, ''))) return sign + formatDate(x, sec, (asked && ASKED[parseInt(asked[1], 16) & 0x3ff]) ?? locale().split('-')[0]);
+  if (bare.includes('/')) { const f = fraction(x, sec); if (f !== undefined) return sign + f; }
   // literal pieces, and the run of digit places between them
   const toks: { lit?: string; ph?: string }[] = [];
   for (let i = 0; i < sec.length; i++) {
@@ -2176,6 +2177,25 @@ export function formatText(x: number, code: string, fill = false): string {
   let out = is + (mant.includes('.') ? `.${ds}` : '');
   if (expo !== undefined) { const es = body.match(/E([+-])/)![1]; out += `E${e < 0 ? '-' : es === '+' ? '+' : ''}${String(Math.abs(e)).padStart(expo.length, '0')}`; }
   return sign + lits(0, firstPh) + out + lits(lastPh + 1 + tail, toks.length);
+}
+
+/** A number (not below 0) as a fraction, as Excel writes one: "# ?/?" (1.25 is 1 1/4), "# ??/??", "?/4" (1.3 is 5/4),
+ *  "# ?/8". Without a whole part the fraction takes it all; a whole number shows the fraction's places as spaces. A ?
+ *  holds a digit's place with a space (before the numerator, after the denominator), a 0 with a 0. */
+function fraction(x: number, sec: string): string | undefined {
+  const m = /^((?:"[^"]*"|\\.|[^#0?"\\])*?)(?:([#0?,]+)((?:\s|"[^"]*"|\\.)+))?([#0?]+)\/([#0?]+|[1-9]\d*)((?:"[^"]*"|\\.|[^#0?/"\\])*)$/.exec(sec);
+  if (!m) return undefined;
+  const [, pre, whole, sep, numP, denP, post] = m, lit = (s = '') => s.replace(/"([^"]*)"|\\(.)|_./g, (_a, q?: string, b?: string) => q ?? b ?? ' ').replace(/\*./g, '');
+  const fixed = /^\d+$/.test(denP) ? Number(denP) : 0, maxQ = 10 ** Math.min(denP.length, 4) - 1;
+  let w = whole ? Math.floor(x) : 0, r = x - w, p = 0, q = 1;
+  if (fixed) { p = Math.round(r * fixed); q = fixed; }
+  else { let best = Infinity; for (let k = 1; k <= maxQ; k++) { const n = Math.round(r * k), e = Math.abs(r - n / k); if (e < best - 1e-12) { best = e; p = n; q = k; } } }
+  if (whole && p === q && !fixed) { w++; p = 0; }
+  const pad = (s: string, ph: string, left: boolean) => { const need = ph.length - s.length; if (need <= 0) return s; const fill = [...ph.slice(left ? 0 : s.length, left ? need : undefined)].map(c => (c === '0' ? '0' : c === '?' ? ' ' : '')).join(''); return left ? fill + s : s + fill; };
+  const wholeText = whole ? (w === 0 && !/0/.test(whole) && p !== 0 ? '' : whole.includes(',') ? String(w).replace(/\B(?=(\d{3})+(?!\d))/g, ',') : String(w)) : '';
+  const frac = whole && p === 0 && !fixed ? ' '.repeat(numP.length + 1 + denP.length) : `${pad(String(p), numP, true)}/${fixed ? denP : pad(String(q), denP, false)}`;
+  const gap = whole ? (wholeText ? lit(sep) : ' '.repeat(lit(sep).length)) : '';
+  return lit(pre) + wholeText + gap + frac + lit(post);
 }
 
 function formatDate(v: number, sec: string, lang: string): string {
