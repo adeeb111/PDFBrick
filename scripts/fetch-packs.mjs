@@ -1,28 +1,43 @@
 // Makes Ask PDFBrick's Linux pack from tldr-pages (CC BY 4.0): the English pages for common and Linux commands, as one
 // JSON file in src-tauri/resources/packs, shipped in the installer. Run by the Windows and Store builds.
-import { mkdir, writeFile, rename } from 'node:fs/promises';
+import { mkdir, writeFile, rename, readdir, readFile, rm, mkdtemp } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { unzipSync, strFromU8 } from 'fflate';
 
 const DIR = new URL('../src-tauri/resources/packs/', import.meta.url);
-/** The tldr release the pack is made from, fixed so every build ships the pages that were checked: change both together. */
-export const TAG = 'v2.3';
-export const SHA256 = '0b354128a9354d6d24c6c597dd31156e2944861b3f88b013ee8146f5de494d29';
-const ZIP = `https://github.com/tldr-pages/tldr/releases/download/${TAG}/tldr.zip`;
-/** The most tldr.zip may weigh, as fetch-meaning caps its files: a larger one stops the build before it is unzipped. */
+const REPO = 'https://github.com/tldr-pages/tldr';
+/** The tldr commit the pack is made from. A commit cannot change under its name, as a release download can (tldr
+ *  replaces its release files as pages change, so a pinned tag's zip did not stay the same). Change both together. */
+export const COMMIT = '6784e8f8d8b1559968caf7ca454b1bc1d08f56a6';
+/** SHA-256 of the linux.json made from that commit: the pack that goes in the installer is the one that was checked. */
+export const SHA256 = '8b3e0541f5770876ccf989c7cc80285a9470f82587355266afb0d78f96648098';
+/** The most the pages read may weigh, as fetch-meaning caps its files: more stops the build. */
 export const MOST = 80 * 1024 * 1024;
 
-/** Stops when the zip is larger than MOST, as the server says it is or as counted once it is here. */
+/** Stops when the pages read come to more than MOST. */
 export function capped(size) {
-  if (Number.isFinite(size) && size > MOST) throw new Error(`tldr.zip: larger than expected (${size} bytes)`);
+  if (Number.isFinite(size) && size > MOST) throw new Error(`tldr pages: larger than expected (${size} bytes)`);
 }
 
-/** The zip is the one that was checked, or the build stops before it is unzipped. */
-export function pinned(zip) {
-  const sum = createHash('sha256').update(zip).digest('hex');
-  if (sum !== SHA256) throw new Error(`tldr.zip ${TAG}: not the file that was checked (sha256 ${sum})`);
+/** The pack is the one that was checked, or the build stops before it is written. */
+export function pinned(json) {
+  const sum = createHash('sha256').update(json).digest('hex');
+  if (sum !== SHA256) throw new Error(`linux.json from tldr ${COMMIT.slice(0, 7)}: not the pack that was checked (sha256 ${sum})`);
   return sum;
+}
+
+/** The pack's JSON from the pages, by path: a Linux page wins over the common page of the same name. */
+export function pack(files) {
+  const seen = new Map();
+  for (const path of Object.keys(files).sort()) {
+    const p = page(files[path].replace(/\r\n/g, '\n'));
+    if (p && (!seen.has(p.name) || path.includes('/linux/'))) seen.set(p.name, p);
+  }
+  const pages = [...seen.values()].sort((a, b) => a.name.localeCompare(b.name, 'en'));
+  return { count: pages.length, json: JSON.stringify({ source: 'tldr-pages, CC BY 4.0, https://github.com/tldr-pages/tldr', pages }) };
 }
 
 /** A page: "# tar", "> what it does", then "- what an example does:" and "`the command`" pairs. */
@@ -41,29 +56,41 @@ export function page(md) {
   return { name, about, examples };
 }
 
+/** git, with no line-end changes, so every machine reads the same bytes; each run gets two tries on a network hiccup. */
+function git(cwd, ...args) {
+  const run = () => execFileSync('git', ['-c', 'core.autocrlf=false', '-c', 'core.eol=lf', '-c', 'advice.detachedHead=false', ...args], { cwd, stdio: ['ignore', 'pipe', 'inherit'], timeout: 300_000 }).toString().trim();
+  try { return run(); } catch { return run(); }
+}
+
 async function main() {
-  /* one more try after 15 s when the network or the server fails: a hiccup should not stop a release build */
-  const once = () => fetch(ZIP, { redirect: 'follow' });
-  let r = await once().catch(() => null);
-  if (!r || r.status >= 500) { await new Promise(go => setTimeout(go, 15_000)); r = await once(); }
-  if (!r.ok) throw new Error(`tldr.zip: ${r.status} ${r.statusText}`);
-  capped(Number(r.headers.get('content-length') ?? NaN));
-  const zip = new Uint8Array(await r.arrayBuffer());
-  capped(zip.length);
-  console.log(`tldr.zip ${TAG}: ${zip.length} bytes, sha256 ${pinned(zip)}`);
-  const files = unzipSync(zip, { filter: f => /^pages\/(common|linux)\/[^/]+\.md$/.test(f.name) });
-  const seen = new Map();
-  for (const [path, bytes] of Object.entries(files)) {
-    const p = page(strFromU8(bytes));
-    /* a Linux page wins over the common page of the same name */
-    if (p && (!seen.has(p.name) || path.includes('/linux/'))) seen.set(p.name, p);
+  const work = await mkdtemp(join(tmpdir(), 'tldr-'));
+  try {
+    git(work, 'init', '-q');
+    git(work, 'remote', 'add', 'origin', REPO);
+    git(work, 'fetch', '-q', '--depth', '1', '--filter=blob:none', 'origin', COMMIT);
+    git(work, 'sparse-checkout', 'set', '--no-cone', 'pages/common/*.md', 'pages/linux/*.md');
+    git(work, 'checkout', '-q', 'FETCH_HEAD');
+    if (git(work, 'rev-parse', 'HEAD') !== COMMIT) throw new Error('tldr: not the pinned commit');
+    const files = {};
+    let size = 0;
+    for (const sub of ['common', 'linux']) {
+      for (const f of await readdir(join(work, 'pages', sub))) {
+        if (!f.endsWith('.md')) continue;
+        const text = await readFile(join(work, 'pages', sub, f), 'utf8');
+        size += text.length;
+        capped(size);
+        files[`pages/${sub}/${f}`] = text;
+      }
+    }
+    const { count, json } = pack(files);
+    if (count < 1000) throw new Error(`only ${count} pages: tldr is not what was expected`);
+    console.log(`linux.json from tldr ${COMMIT.slice(0, 7)}: ${count} commands, sha256 ${pinned(json)}`);
+    await mkdir(DIR, { recursive: true });
+    await writeFile(new URL('linux.json.part', DIR), json);
+    await rename(new URL('linux.json.part', DIR), new URL('linux.json', DIR));
+  } finally {
+    await rm(work, { recursive: true, force: true });
   }
-  const pages = [...seen.values()].sort((a, b) => a.name.localeCompare(b.name));
-  if (pages.length < 1000) throw new Error(`only ${pages.length} pages: tldr.zip is not what was expected`);
-  await mkdir(DIR, { recursive: true });
-  await writeFile(new URL('linux.json.part', DIR), JSON.stringify({ source: 'tldr-pages, CC BY 4.0, https://github.com/tldr-pages/tldr', pages }));
-  await rename(new URL('linux.json.part', DIR), new URL('linux.json', DIR));
-  console.log(`linux.json: ${pages.length} commands`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
