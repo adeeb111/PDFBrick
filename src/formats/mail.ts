@@ -51,7 +51,10 @@ const localStamp = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).p
 
 /** The messages in an mbox: each starts on a line beginning "From " after a blank line (or at the top). */
 export function splitMbox(bytes: Uint8Array): { messages: Uint8Array[]; total: number } {
-  const s = new TextDecoder('latin1').decode(bytes), starts: number[] = [];
+  // one character per byte, and back: TextDecoder's 'latin1' is really windows-1252, which turns bytes 0x80-0x9F into
+  // other characters (0x80 into the euro sign) and so broke every UTF-8 letter that uses them
+  let s = ''; for (let i = 0; i < bytes.length; i += 32768) s += String.fromCharCode(...bytes.subarray(i, i + 32768));
+  const starts: number[] = [];
   // only after a blank line (or at the top): a body line that happens to start "From " is not a new message
   const re = /(^|\n\r?\n)From [^\n]*\n/g;
   for (let m; (m = re.exec(s));) starts.push(m.index + m[1].length);
