@@ -2,7 +2,7 @@
 // tables, pictures). These turn that into a PowerPoint file and back, keeping things editable.
 import { strFromU8 } from 'fflate';
 import { safeUnzip, parseSafeXml } from '../formats/zip';
-import { x, EMU, XML, zip, coreProps, imageSize, fromBase64 } from '../rebuild/ooxml';
+import { x, EMU, XML, zip, coreProps, imageSize, fromBase64, toBase64 } from '../rebuild/ooxml';
 import { bbOf, uid, emptyPage, type DPage, type DFrame, type DBox, type TransitionKind } from '../draw/model';
 import { smartWords, boxWords } from './smartart';
 import { pageInk, linkRoute } from '../draw/display';
@@ -254,7 +254,7 @@ export function slidesToPptx(pages: DPage[], size: { w: number; h: number }, tit
       return `<p:pic><p:nvPicPr><p:cNvPr id="${newId()}" name="Picture"${alt ? ` descr="${x(alt)}"` : ''}/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>${xfrm(X, Y, W, H)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`;
     };
     const bg = backgrounds[i];
-    if (bg) { let b = ''; for (let k = 0; k < bg.length; k += 32768) b += String.fromCharCode(...bg.subarray(k, k + 32768)); add('', () => pic(`data:image/${bg[0] === 0x89 ? 'png' : 'jpeg'};base64,${btoa(b)}`, 0, 0, size.w, size.h)); }
+    if (bg) add('', () => pic(`data:image/${bg[0] === 0x89 ? 'png' : 'jpeg'};base64,${toBase64(bg)}`, 0, 0, size.w, size.h));
     /* the slide's background: PowerPoint's own, not a shape */
     const bgc = p.covers.find(c => c.id.startsWith('CV:bg') && c.x <= 0.5 && c.y <= 0.5 && c.w >= size.w - 1 && c.h >= size.h - 1);
     const bgXml = bgc ? `<p:bg><p:bgPr><a:solidFill><a:srgbClr val="${hex6(bgc.fill)}"/></a:solidFill><a:effectLst/></p:bgPr></p:bg>` : '';

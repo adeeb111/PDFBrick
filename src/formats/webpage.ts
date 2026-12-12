@@ -3,6 +3,7 @@
 // Nothing here runs the page: this only reads bytes into text, in the background reader (no page, no network).
 import { readText } from './registry';
 import { t } from '../i18n/i18n';
+import { binaryOf, toBase64 } from '../rebuild/ooxml';
 
 export interface WebPage {
   /** the page's HTML, still to be cleaned */
@@ -16,12 +17,11 @@ export interface WebPage {
 /** The longest page read: past this a page is not a document anyone edits. */
 export const MAX_PAGE = 40 * 1024 * 1024;
 
-const latin1 = (b: Uint8Array) => { let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768)); return s; };
 const decoderFor = (charset: string | undefined) => { if (!charset) return null; try { return new TextDecoder(charset.trim().toLowerCase()); } catch { return null; } };
 
 /** An .html file's text: the encoding its own <meta> names, else UTF-8 (or Windows-1252 when it is not valid UTF-8). */
 export function htmlText(b: Uint8Array): string {
-  const head = latin1(b.subarray(0, 4096));
+  const head = binaryOf(b.subarray(0, 4096));
   const named = /<meta[^>]+charset\s*=\s*["']?\s*([\w-]+)/i.exec(head)?.[1];
   const dec = b[0] === 0xff || b[0] === 0xfe ? null : decoderFor(named);
   return dec ? dec.decode(b).replace(/^\uFEFF/, '') : readText(b).text;
@@ -32,7 +32,7 @@ export function htmlText(b: Uint8Array): string {
 /* (blank lines and a mailbox's "From someone@…" line before the headers are not part of them) */
 const LEAD = /^(?:\xEF\xBB\xBF)?\s*(?:From [^\r\n]*\r?\n)?/;
 function isSingle(b: Uint8Array): boolean {
-  const head = latin1(b.subarray(0, 8192)).replace(LEAD, ''), top = head.split(/\r?\n\r?\n/)[0];
+  const head = binaryOf(b.subarray(0, 8192)).replace(LEAD, ''), top = head.split(/\r?\n\r?\n/)[0];
   /* (every line a header, or a header's folded go-on: a web page that only mentions MIME in its text is not one) */
   const lines = top.split(/\r?\n/);
   return lines.every(l => /^[A-Za-z][\w-]*\s*:/.test(l) || /^[ \t]/.test(l)) && /^content-type\s*:\s*multipart\//im.test(top) && /\bboundary\s*=/i.test(top);
@@ -66,7 +66,7 @@ function base64(s: string): Uint8Array {
 }
 
 function partsOf(b: Uint8Array): Part[] {
-  const all = latin1(b).replace(LEAD, '');
+  const all = binaryOf(b).replace(LEAD, '');
   const split = /\r?\n\r?\n/.exec(all); if (!split) return [];
   const top = headersOf(all.slice(0, split.index));
   const boundary = param(top['content-type'] ?? '', 'boundary'); if (!boundary) return [];
@@ -90,7 +90,7 @@ function partsIn(all: string, boundary: string, depth: number): Part[] {
 }
 
 const PICTURE = /^image\/(png|jpeg|gif|webp)$/;
-function dataUrl(p: Part): string { let bin = ''; for (let i = 0; i < p.bytes.length; i += 32768) bin += String.fromCharCode(...p.bytes.subarray(i, i + 32768)); return `data:${p.type};base64,${btoa(bin)}`; }
+function dataUrl(p: Part): string { return `data:${p.type};base64,${toBase64(p.bytes)}`; }
 const absolute = (src: string, base: string) => { try { return new URL(src, base || undefined).href; } catch { return ''; } };
 /* (a name with a bare % in it, "50%.png", is taken as written) */
 const lastName = (u: string) => { const n = u.split(/[?#]/)[0].split(/[\\/]/).pop() ?? ''; try { return decodeURIComponent(n).toLowerCase(); } catch { return n.toLowerCase(); } };

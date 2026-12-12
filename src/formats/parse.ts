@@ -2,6 +2,7 @@
 // (HTML) or a drawing. Plain text formats only here (EPUB and photos have their own files); every reader takes what the
 // format defines and leaves the rest out, and never reaches the network.
 import { parseSafeXml } from './zip';
+import { binaryOf } from '../rebuild/ooxml';
 import { t } from '../i18n/i18n';
 
 export type Rows = string[][];
@@ -15,9 +16,7 @@ export function unfoldBytes(b: Uint8Array): Uint8Array {
   // UTF-16 text has a zero byte in every pair: it is unfolded as text
   if (b[0] === 0xff || b[0] === 0xfe || b.subarray(0, 1024).includes(0)) return b;
   // one character per byte, so the text unfolding (with its quoted-printable rule) works on the bytes themselves
-  let s = '';
-  for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192));
-  const t = unfold(s), out = new Uint8Array(t.length);
+  const t = unfold(binaryOf(b)), out = new Uint8Array(t.length);
   for (let i = 0; i < t.length; i++) out[i] = t.charCodeAt(i);
   return out;
 }
