@@ -297,12 +297,14 @@ export function toMarkdown(html: string, picture: (dataUrl: string) => string): 
       /* (a code span holding backticks is fenced with one more than its longest run of them) */
       case 'CODE': { const c = e.textContent ?? '', f = '`'.repeat(Math.max(0, ...(c.match(/`+/g) ?? []).map(m => m.length)) + 1), pad = /^`|`$/.test(c) ? ' ' : ''; return `${f}${pad}${c}${pad}${f}`; }
       case 'BR': return '  \n';
-      case 'A': return `[${inner()}](${e.getAttribute('href') ?? ''})`;
+      /* a link with spaces or brackets in it is written in <…>, so it stays one link */
+      case 'A': { const h = e.getAttribute('href') ?? ''; return `[${inner()}](${/[\s()<>]/.test(h) ? `<${h.replace(/[<>\s]/g, encodeURIComponent)}>` : h})`; }
       case 'IMG': { const src = e.getAttribute('src') ?? ''; return src.startsWith('data:') ? `![${e.getAttribute('alt') ?? ''}](${picture(src)})` : ''; }
       default: return inner();
     }
   };
-  const block = (e: Element, depth = 0): string => {
+  /* (indent: where a nested list starts, under the text of its item: past "1. ", "10. " or "- ") */
+  const block = (e: Element, indent = ''): string => {
     const tag = e.tagName;
     if (/^H[1-6]$/.test(tag)) return `${'#'.repeat(Number(tag[1]))} ${inline(e).trim()}\n\n`;
     if (tag === 'UL' || tag === 'OL') {
@@ -311,8 +313,8 @@ export function toMarkdown(html: string, picture: (dataUrl: string) => string): 
         const subs = [...li.children].filter(c => c.tagName === 'UL' || c.tagName === 'OL');
         const own = [...li.childNodes].filter(c => !subs.includes(c as Element)).map(inline).join('').trim();
         const lead = check ? `- [${li.getAttribute('data-check') === '1' ? 'x' : ' '}] ` : tag === 'OL' ? `${i + 1}. ` : '- ';
-        return `${'  '.repeat(depth)}${lead}${own}\n${subs.map(s => block(s, depth + 1)).join('')}`;
-      }).join('') + (depth ? '' : '\n');
+        return `${indent}${lead}${own}\n${subs.map(s => block(s, indent + ' '.repeat(check ? 2 : lead.length))).join('')}`;
+      }).join('') + (indent ? '' : '\n');
     }
     if (tag === 'TABLE') {
       const rows = [...e.querySelectorAll('tr')].map(r => [...r.children].map(c => inline(c).trim().replace(/\s*\n\s*/g, ' ').replace(/\|/g, '\\|')));
@@ -320,9 +322,10 @@ export function toMarkdown(html: string, picture: (dataUrl: string) => string): 
       const w = Math.max(...rows.map(r => r.length)), pad = (r: string[]) => `| ${[...r, ...Array(w - r.length).fill('')].join(' | ')} |`;
       return `${pad(rows[0])}\n|${' --- |'.repeat(w)}\n${rows.slice(1).map(pad).join('\n')}\n\n`;
     }
-    if (tag === 'PRE') return `\`\`\`\n${e.textContent ?? ''}\n\`\`\`\n\n`;
+    /* (fenced with more backticks than any run in the code, so a ``` in it does not end it) */
+    if (tag === 'PRE') { const c = e.textContent ?? '', f = '`'.repeat(Math.max(3, ...(c.match(/`+/g) ?? []).map(m => m.length + 1))); return `${f}\n${c}\n${f}\n\n`; }
     if (tag === 'BLOCKQUOTE') return `${[...e.children].map(c => block(c)).join('').trim().split('\n').map(l => `> ${l}`).join('\n')}\n\n`;
-    if (tag === 'DIV' && [...e.children].some(c => /^(P|H[1-6]|UL|OL|TABLE|DIV|PRE|BLOCKQUOTE)$/.test(c.tagName))) return [...e.children].map(c => block(c, depth)).join('');
+    if (tag === 'DIV' && [...e.children].some(c => /^(P|H[1-6]|UL|OL|TABLE|DIV|PRE|BLOCKQUOTE)$/.test(c.tagName))) return [...e.children].map(c => block(c, indent)).join('');
     /* a paragraph that starts like a heading, a quote or a list item is said to be text */
     const text = inline(e).trim().replace(/^(#{1,6}\s|>|[-+*]\s)/, '\\$1').replace(/^(\d+)([.)])(\s)/, '$1\\$2$3');
     return text ? `${text}\n\n` : '';
@@ -345,9 +348,11 @@ export async function exportMarkdown(nb: Notebook, file: (id: string) => Promise
     for (const [i, p] of s.pages.entries()) {
       let pic = 0;
       const picture = (url: string) => {
-        const m = /^data:image\/(png|jpeg);base64,(.*)$/.exec(url); if (!m) return '';
+        const m = /^data:image\/(png|jpeg);base64,(.*)$/s.exec(url); if (!m) return '';
+        /* a damaged picture is left out; the rest of the notebook is still exported */
+        let bytes: Uint8Array;
+        try { bytes = b64(m[2]); } catch { return ''; }
         const name = unique(`${dir}/_resources/${safeName(pageTitle(p, i), 'page')}-${++pic}.${m[1] === 'jpeg' ? 'jpg' : 'png'}`);
-        const bin = atob(m[2]), bytes = new Uint8Array(bin.length); for (let j = 0; j < bin.length; j++) bytes[j] = bin.charCodeAt(j);
         out[name] = bytes; return encodeURI(name.slice(dir.length + 1));
       };
       let md = `# ${pageTitle(p, i)}\n\n${toMarkdown(p.html, picture)}`;
@@ -374,8 +379,11 @@ export async function exportEnex(nb: Notebook, file: (id: string) => Promise<Uin
     const resource = (bytes: Uint8Array, mime: string, name: string) => { const h = md5(bytes); if (hashes.has(h)) return h; hashes.add(h); res.push(`<resource><data encoding="base64">${enc(bytes)}</data><mime>${xmlEsc(mime)}</mime><resource-attributes><file-name>${xmlEsc(name)}</file-name></resource-attributes></resource>`); return h; };
     const d = new DOMParser().parseFromString(`<body>${p.html}</body>`, 'text/html');
     for (const img of [...d.querySelectorAll('img')]) {
-      const m = /^data:(image\/(?:png|jpeg));base64,(.*)$/.exec(img.getAttribute('src') ?? ''); if (!m) { img.replaceWith(noPicture(img.getAttribute('alt') ?? '', '')); continue; }
-      const bin = atob(m[2]), bytes = new Uint8Array(bin.length); for (let j = 0; j < bin.length; j++) bytes[j] = bin.charCodeAt(j);
+      const m = /^data:(image\/(?:png|jpeg));base64,(.*)$/s.exec(img.getAttribute('src') ?? '');
+      /* a damaged picture is said in its place, as one of another kind is; the rest of the notebook is still exported */
+      let bytes: Uint8Array | null = null;
+      if (m) try { bytes = b64(m[2]); } catch { bytes = null; }
+      if (!m || !bytes) { img.replaceWith(noPicture(img.getAttribute('alt') ?? '', '')); continue; }
       const media = d.createElement('en-media'); media.setAttribute('type', m[1]); media.setAttribute('hash', resource(bytes, m[1], img.getAttribute('alt') || 'picture'));
       img.replaceWith(media);
     }

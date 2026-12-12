@@ -89,11 +89,45 @@ export function shiftRange(g: LiveRef['range'], s: Shift): LiveRef['range'] | nu
   if (nh < nl) return null;
   return s.row ? { ...g, r: nl, r2: nh } : { ...g, c: nl, c2: nh };
 }
+/** A live value's or chart's link in text (book|sheet id|row|column[|last row|last column|…]) moved by the inserts and
+ *  deletes; null when it is not this workbook's or did not move. What it showed deleted: its sheet id is marked gone-,
+ *  which reads as a broken link (see readLiveAttr), never the cell that moved in. */
+export function shiftLiveAttr(attr: string, bookId: string, list: Shift[]): string | null {
+  const p = attr.split('|');
+  if (p[0] !== bookId || p.length < 4 || p[1].startsWith('gone-')) return null;
+  const nums = p.length >= 6 && /^\d+$/.test(p[4]) ? [p[2], p[3], p[4], p[5]] : [p[2], p[3], p[2], p[3]];
+  if (!nums.every(n => /^\d+$/.test(n))) return null;
+  const [r, c, r2, c2] = nums.map(Number);
+  let g: LiveRef['range'] | null = { r, c, r2, c2 };
+  /* (a link in text names its sheet by id only) */
+  for (const s of list) if (g && s.sheetId && s.sheetId === p[1]) g = shiftRange(g, s);
+  if (!g) { p[1] = `gone-${p[1]}`.slice(0, 60); return p.join('|'); }
+  if (g.r === r && g.c === c && g.r2 === r2 && g.c2 === c2) return null;
+  p[2] = String(g.r); p[3] = String(g.c);
+  if (p.length >= 6) { p[4] = String(g.r2); p[5] = String(g.c2); }
+  return p.join('|');
+}
 function applyShifts(bookId: string) {
   const list = shifts.get(bookId); shifts.delete(bookId);
   if (!list?.length) return;
   const mine = (l?: LiveRef) => l?.book === bookId;
   for (const d of projectDocs()) for (const [i, p] of drawings.allPages(d.id)) {
+    /* live values and charts in text (Write, text boxes) move with their cells too */
+    const inText = p.frames.some(f => f.html.includes(`data-live="${bookId}|`));
+    if (inText) {
+      const moved = new Map<string, string>();
+      for (const f of p.frames) {
+        if (!f.html.includes(`data-live="${bookId}|`)) continue;
+        const tpl = document.createElement('template'); tpl.innerHTML = f.html;
+        let n = 0;
+        tpl.content.querySelectorAll<HTMLElement>('span[data-live], img[data-live]').forEach(el => {
+          const to = shiftLiveAttr(el.getAttribute('data-live') ?? '', bookId, list);
+          if (to) { el.setAttribute('data-live', to); n++; }
+        });
+        if (n) moved.set(f.id, tpl.innerHTML);
+      }
+      if (moved.size) drawings.change(d.id, i, (q: DPage) => { for (const f of q.frames) { const h = moved.get(f.id); if (h !== undefined) f.html = h; } });
+    }
     if (![...p.texts, ...p.pics].some(x => mine(x.live))) continue;
     drawings.change(d.id, i, (q: DPage) => {
       for (const x of [...q.texts, ...q.pics]) {

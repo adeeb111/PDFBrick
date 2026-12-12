@@ -50,6 +50,14 @@ describe('BibTeX', () => {
     expect(back.map(r => [r.tag, r.author, r.title, r.year, r.pages, r.doi])).toEqual(rs.map(r => [r.tag, r.author, r.title, r.year, r.pages, r.doi]));
     expect(writeBib(rs)).toContain('author = {{3GPP}}');
   });
+  it('a backslash, tilde or caret in a title comes back as written', () => {
+    const r = { tag: 'Bs99', author: 'Back\\slash, Al', title: 'C:\\temp ~ approx 2^10', year: '1999', kind: 'other' as const };
+    const bib = writeBib([r]);
+    expect(bib).toContain('\\textasciitilde{}');
+    const [back] = readBib(bib);
+    expect([back.author, back.title]).toEqual([r.author, r.title]);
+    expect(untex('a~b \\~n')).toBe('a b ñ');
+  });
   it('survives junk', () => {
     expect(readBib('@article{x, title = {unclosed')).toHaveLength(1);
     expect(readBib('no entries here @ at all')).toEqual([]);
@@ -203,6 +211,12 @@ describe('citations in Write and findings', () => {
     expect(readCiteField(f)).toEqual([{ tag: 'Smi22', at: '3' }, { tag: '3GP23' }, { tag: 'Ros17', at: '72–79' }]);
     expect(readCiteField('CITATION Lee19 \\l 1033 \\m Kim20')).toEqual([{ tag: 'Lee19' }, { tag: 'Kim20' }]);
     expect(readCiteField('PAGE')).toEqual([]);
+  });
+  it('reads back a place with spaces in it (p. 3, 12, 14), also from serialised HTML', () => {
+    const f = citeField([{ tag: 'Smi22', at: 'p. 3' }, { tag: 'Ros17', at: '12, 14' }]);
+    expect(readCiteField(f)).toEqual([{ tag: 'Smi22', at: 'p. 3' }, { tag: 'Ros17', at: '12, 14' }]);
+    /* as innerHTML writes it in an attribute */
+    expect(readCiteField(f.replace(/ /g, '&nbsp;'))).toEqual([{ tag: 'Smi22', at: 'p. 3' }, { tag: 'Ros17', at: '12, 14' }]);
   });
   it('counts citations in documents', () => {
     const c = citeCounts(['<span data-cite="CITATION Smi22 \\p 3 \\m Ros17 \\l 1033">x</span> <span data-cite="CITATION Smi22 \\l 1033">y</span>']);

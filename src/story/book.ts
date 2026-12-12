@@ -3,6 +3,7 @@
 import { PDFDocument, rgb } from 'pdf-lib';
 import type { Story, Scene } from './model';
 import { Stamper, type Stamp } from '../tools/_text';
+import { t } from '../i18n/i18n';
 
 const PAPER = { a4: [595.28, 841.89], letter: [612, 792] } as const;
 
@@ -35,6 +36,9 @@ export function lines(text: string, size: number, width: number, bold = false, m
   return out;
 }
 
+/** Whether a line reads right to left: its first letter is Hebrew, Arabic or another right-to-left script. */
+const rtl = (s: string) => /^[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFE]/u.test(s.match(/\p{L}/u)?.[0] ?? '');
+
 const dataBytes = (src: string) => Uint8Array.from(atob(src.slice(src.indexOf(',') + 1)), ch => ch.charCodeAt(0));
 
 export async function photoBook(story: Story): Promise<Uint8Array> {
@@ -52,10 +56,17 @@ export async function photoBook(story: Story): Promise<Uint8Array> {
   const picture = async (page: ReturnType<typeof newPage>, s: Scene, top: number, boxH: number, stamps: Stamp[]) => {
     const capLines = s.caption.trim() ? lines(s.caption, 11, W - 2 * m, false, 3) : [];
     const capH = capLines.length ? 10 + capLines.length * 15 : 0;
-    const img = s.src.startsWith('data:image/png') ? await doc.embedPng(dataBytes(s.src)) : await doc.embedJpg(dataBytes(s.src));
-    const availH = boxH - capH, k = Math.min((W - 2 * m) / img.width, availH / img.height), w = img.width * k, h = img.height * k;
+    // one damaged picture does not stop the whole book: it gets an empty frame that says so, the rest print
+    let img: Awaited<ReturnType<typeof doc.embedPng>> | undefined;
+    try { img = s.src.startsWith('data:image/png') ? await doc.embedPng(dataBytes(s.src)) : await doc.embedJpg(dataBytes(s.src)); } catch { img = undefined; }
+    const iw = img?.width || 4, ih = img?.height || 3;
+    const availH = boxH - capH, k = Math.min((W - 2 * m) / iw, availH / ih), w = iw * k, h = ih * k;
     const x = (W - w) / 2, y = top + (availH - h) / 2;
-    page.drawImage(img, { x, y: H - y - h, width: w, height: h });
+    if (img) page.drawImage(img, { x, y: H - y - h, width: w, height: h });
+    else {
+      page.drawRectangle({ x, y: H - y - h, width: w, height: h, borderColor: rgb(0.6, 0.62, 0.66), borderWidth: 1, borderDashArray: [6, 4] });
+      stamps.push({ s: t('That picture could not be read.'), x: W / 2, y: y + h / 2, size: 12, color: muted, anchor: 'middle' });
+    }
     capLines.forEach((l, i) => stamps.push({ s: l, x: W / 2, y: y + h + 18 + i * 15, size: 11, color: muted, anchor: 'middle' }));
   };
 
@@ -66,11 +77,12 @@ export async function photoBook(story: Story): Promise<Uint8Array> {
     if (s.kind === 'text') {
       const cover = i === 0;
       const ts = cover ? 30 : 22, title = lines(s.caption || ' ', ts, W - 2 * m, true, 4), body = s.text.trim() ? lines(s.text, 12, W - 2 * m - 40, false, 30) : [];
+      // a right-to-left line starts at the right margin, as it is read
       const blockH = title.length * ts * 1.2 + (body.length ? 16 + body.length * 18 : 0);
       let y = cover ? (H - blockH) / 2 : m + 40;
-      for (const l of title) { y += ts * 1.05; stamps.push({ s: l, x: cover ? W / 2 : m, y, size: ts, color: ink, anchor: cover ? 'middle' : 'start', bold: true }); y += ts * 0.15; }
+      for (const l of title) { y += ts * 1.05; stamps.push({ s: l, x: cover ? W / 2 : rtl(l) ? W - m : m, y, size: ts, color: ink, anchor: cover ? 'middle' : rtl(l) ? 'end' : 'start', bold: true }); y += ts * 0.15; }
       y += 16;
-      for (const l of body) { y += 18; stamps.push({ s: l, x: cover ? W / 2 : m, y, size: 12, color: muted, anchor: cover ? 'middle' : 'start' }); }
+      for (const l of body) { y += 18; stamps.push({ s: l, x: cover ? W / 2 : rtl(l) ? W - m : m, y, size: 12, color: muted, anchor: cover ? 'middle' : rtl(l) ? 'end' : 'start' }); }
     } else if (s.layout === 'half' && list[i + 1] && list[i + 1].kind !== 'text' && list[i + 1].layout === 'half') {
       const half = (H - 2 * m - 24) / 2;
       await picture(page, s, m, half, stamps);
