@@ -1935,7 +1935,6 @@
   "Night": "Nuit",
   "No JavaScript": "Aucun JavaScript",
   "No Spacing": "Sans interligne",
-  "No account, no tracking": "Pas de compte, pas de suivi",
   "No automatic check failed.": "Aucune vérification automatique n'a échoué.",
   "No background map: that would need the internet.": "Pas de fond de carte : il faudrait Internet.",
   "No blank lines (____) or boxes (☐) found. A scanned form needs Make searchable (OCR) first.": "Aucune ligne vide (____) ni case (☐) trouvée. Un formulaire numérisé nécessite d'abord Rendre interrogeable (OCR).",
@@ -4099,7 +4098,6 @@
   "Your file is in your Downloads.": "Votre fichier est dans vos Téléchargements.",
   "Your files never leave your device": "Vos fichiers ne quittent jamais votre appareil",
   "Your files stay on this phone": "Vos fichiers restent sur ce téléphone",
-  "Your files stay on your device. PDFBrick has no account, no servers that receive your work, and no tracking.": "Vos fichiers restent sur votre appareil. PDFBrick n'a pas de compte, pas de serveurs qui reçoivent votre travail, et pas de pistage.",
   "Your logo": "Votre logo",
   "Your logo in the top corner of page 1; remembered for next time": "Votre logo dans le coin supérieur de la page 1 ; mémorisé pour la prochaine fois",
   "Your note on this passage": "Votre note sur ce passage",
@@ -9829,8 +9827,6 @@
   "Fields on this page": "Champs de cette page",
   "Find papers (Research) asks Crossref and OpenAlex, the open indexes of published research, only when you press Search or Fill in from DOI. It sends the words you typed or the DOI, nothing else: no file, no account, no name.": "Trouver des articles (Recherche) interroge Crossref et OpenAlex, les index ouverts de la recherche publiée, seulement quand vous appuyez sur Rechercher ou Remplir depuis le DOI. Il envoie les mots saisis ou le DOI, rien d'autre : aucun fichier, aucun compte, aucun nom.",
   "If this ever changes, this page changes first, with the date below. Ask anything through Report a problem on the home page, or remove a report you filed by asking there too.": "Si cela change un jour, cette page change d'abord, avec la date ci-dessous. Posez toute question via Signaler un problème sur la page d'accueil, ou demandez-y aussi le retrait d'un signalement que vous avez fait.",
-  "It is plain files hosted on GitHub Pages. GitHub, as the host, sees the address your browser connects from, as every web host does. PDFBrick itself receives nothing.": "Ce sont de simples fichiers hébergés sur GitHub Pages. GitHub, en tant qu'hébergeur, voit l'adresse depuis laquelle votre navigateur se connecte, comme tout hébergeur web. PDFBrick lui-même ne reçoit rien.",
-  "No sign-in, no cookies, no analytics, no telemetry.": "Pas de connexion, pas de cookies, pas de statistiques, pas de télémétrie.",
   "Not checked against their pattern: {names}.": "Non vérifiés selon leur modèle : {names}.",
   "Reading library, study cards, collected passages": "Bibliothèque de lecture, cartes d'étude, passages recueillis",
   "Report a problem opens a public GitHub issue that you read and submit yourself. Error details are added only if you tick them.": "Signaler un problème ouvre un ticket GitHub public que vous lisez et envoyez vous-même. Les détails d'erreur ne sont ajoutés que si vous les cochez.",
@@ -9847,7 +9843,6 @@
   "This model is too small for this question. Choose a larger model, or ask about less text.": "Ce modèle est trop petit pour cette question. Choisissez un modèle plus grand, ou posez la question sur moins de texte.",
   "This website": "Ce site web",
   "Totals worked out by the form's own scripts are not updated here.": "Les totaux calculés par les scripts du formulaire ne sont pas mis à jour ici.",
-  "Updated 6 December 2026.": "Mis à jour le 6 décembre 2026.",
   "Word, PowerPoint and web page to PDF (Windows app) use the Microsoft Office or LibreOffice on your PC, when there is one. PDFBrick removes links to outside files before handing the file over and asks Office not to update links, but what those programs do is outside its control.": "Word, PowerPoint et page web en PDF (application Windows) utilisent Microsoft Office ou LibreOffice sur votre PC, s'il y en a un. PDFBrick retire les liens vers des fichiers extérieurs avant de transmettre le fichier et demande à Office de ne pas mettre à jour les liens, mais ce que font ces programmes échappe à son contrôle.",
   "Words of folders you choose to search": "Mots des dossiers que vous choisissez de rechercher",
   "Written by {name}, checked brick by brick": "Écrit par {name}, vérifié brique par brique",
@@ -9887,5 +9882,11 @@
     "one": "{n} caractère ({chars}) n’a pas pu être dessiné : aucune police de cet ordinateur ne le contient, il s’affiche donc comme une case vide.",
     "many": "{n} caractères ({chars}) n’ont pas pu être dessinés : aucune police de cet ordinateur ne les contient, ils s’affichent donc comme des cases vides.",
     "other": "{n} caractères ({chars}) n’ont pas pu être dessinés : aucune police de cet ordinateur ne les contient, ils s’affichent donc comme des cases vides."
-  }
+  },
+  "Your work stays local": "Votre travail reste sur votre appareil",
+  "No sign-in or document uploads. The Windows app and browser document editor have no analytics beacon.": "Ni connexion ni envoi de documents. L’application Windows et l’éditeur de documents dans le navigateur n’ont aucun outil de statistiques.",
+  "It is plain files hosted on GitHub Pages. GitHub, as the host, sees the address your browser connects from, as every web host does. Public pages also load Cloudflare Web Analytics to count visits and page views and measure page performance. Cloudflare receives browser requests for this service; we use its aggregate reports to improve the website.": "Ce sont de simples fichiers hébergés sur GitHub Pages. GitHub, en tant qu’hébergeur, voit l’adresse depuis laquelle votre navigateur se connecte, comme tout hébergeur web. Les pages publiques chargent aussi Cloudflare Web Analytics pour compter les visites et les pages vues et mesurer la rapidité des pages. Cloudflare reçoit les requêtes du navigateur pour ce service ; nous utilisons ses rapports globaux pour améliorer le site.",
+  "Cloudflare describes Web Analytics as cookie-free and says it does not track individuals across websites. This beacon is not included in PDFBrick Web or the Windows app and does not receive documents you open in the editor.": "Cloudflare présente Web Analytics comme un service sans cookies qui ne suit pas les personnes d’un site à l’autre. Cet outil n’est pas inclus dans PDFBrick Web ni dans l’application Windows, et ne reçoit pas les documents que vous ouvrez dans l’éditeur.",
+  "Your files stay on your device. The public website uses cookie-free Cloudflare Web Analytics. The document editor and Windows app do not load this analytics beacon.": "Vos fichiers restent sur votre appareil. Le site public utilise Cloudflare Web Analytics, sans cookies. L’éditeur de documents et l’application Windows ne chargent pas cet outil de statistiques.",
+  "Updated 12 December 2026.": "Mis à jour le 12 décembre 2026."
 }

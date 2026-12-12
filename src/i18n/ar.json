@@ -2079,7 +2079,6 @@
   "Night": "ليلي",
   "No JavaScript": "بدون JavaScript",
   "No Spacing": "بلا تباعد",
-  "No account, no tracking": "بلا حساب، وبلا تتبع",
   "No automatic check failed.": "لم يفشل أي فحص تلقائي.",
   "No background map: that would need the internet.": "لا توجد خريطة خلفية: فهي تحتاج إلى الإنترنت.",
   "No blank lines (____) or boxes (☐) found. A scanned form needs Make searchable (OCR) first.": "لم يُعثر على أسطر فارغة (____) أو مربعات (☐). يحتاج النموذج الممسوح ضوئيًا إلى «جعل النص قابلاً للبحث (OCR)» أولاً.",
@@ -4438,7 +4437,6 @@
   "Your file is in your Downloads.": "ملفك في مجلد التنزيلات.",
   "Your files never leave your device": "ملفاتك لا تغادر جهازك أبدًا",
   "Your files stay on this phone": "ملفاتك تبقى على هذا الهاتف",
-  "Your files stay on your device. PDFBrick has no account, no servers that receive your work, and no tracking.": "ملفاتك تبقى على جهازك. لا يملك PDFBrick حسابًا، ولا خوادم تستقبل عملك، ولا تتبعًا.",
   "Your logo": "شعارك",
   "Your logo in the top corner of page 1; remembered for next time": "شعارك في الزاوية العلوية من الصفحة 1؛ ويُتذكَّر للمرة القادمة",
   "Your note on this passage": "ملاحظتك على هذا المقطع",
@@ -11548,8 +11546,6 @@
   "Fields on this page": "حقول هذه الصفحة",
   "Find papers (Research) asks Crossref and OpenAlex, the open indexes of published research, only when you press Search or Fill in from DOI. It sends the words you typed or the DOI, nothing else: no file, no account, no name.": "البحث عن أوراق (البحث العلمي) يسأل Crossref وOpenAlex، وهما فهرسان مفتوحان للأبحاث المنشورة، فقط عندما تضغط بحث أو تعبئة من DOI. يرسل الكلمات التي كتبتها أو رقم DOI، لا شيء آخر: لا ملف، ولا حساب، ولا اسم.",
   "If this ever changes, this page changes first, with the date below. Ask anything through Report a problem on the home page, or remove a report you filed by asking there too.": "إذا تغيّر هذا يومًا، تتغيّر هذه الصفحة أولًا مع التاريخ أدناه. اسأل عن أي شيء عبر الإبلاغ عن مشكلة في الصفحة الرئيسية، أو اطلب هناك أيضًا حذف بلاغ قدّمته.",
-  "It is plain files hosted on GitHub Pages. GitHub, as the host, sees the address your browser connects from, as every web host does. PDFBrick itself receives nothing.": "إنه ملفات بسيطة مستضافة على GitHub Pages. يرى GitHub، بصفته المستضيف، العنوان الذي يتصل منه متصفحك، كما يفعل كل مستضيف ويب. أما PDFBrick نفسه فلا يتلقى شيئًا.",
-  "No sign-in, no cookies, no analytics, no telemetry.": "لا تسجيل دخول، ولا ملفات تعريف ارتباط، ولا تحليلات، ولا قياس عن بُعد.",
   "Not checked against their pattern: {names}.": "لم يُتحقق منها وفق نمطها: {names}.",
   "Reading library, study cards, collected passages": "مكتبة القراءة، وبطاقات الدراسة، والمقاطع المجمّعة",
   "Report a problem opens a public GitHub issue that you read and submit yourself. Error details are added only if you tick them.": "الإبلاغ عن مشكلة يفتح بلاغًا عامًا على GitHub تقرؤه وترسله بنفسك. لا تُضاف تفاصيل الخطأ إلا إذا حدّدتها.",
@@ -11566,7 +11562,6 @@
   "This model is too small for this question. Choose a larger model, or ask about less text.": "هذا النموذج أصغر من أن يجيب عن هذا السؤال. اختر نموذجًا أكبر، أو اسأل عن نص أقل.",
   "This website": "هذا الموقع",
   "Totals worked out by the form's own scripts are not updated here.": "المجاميع التي تحسبها نصوص النموذج البرمجية لا تُحدَّث هنا.",
-  "Updated 6 December 2026.": "حُدِّث في 6 ديسمبر 2026.",
   "Word, PowerPoint and web page to PDF (Windows app) use the Microsoft Office or LibreOffice on your PC, when there is one. PDFBrick removes links to outside files before handing the file over and asks Office not to update links, but what those programs do is outside its control.": "تحويل Word وPowerPoint وصفحة الويب إلى PDF (تطبيق Windows) يستخدم Microsoft Office أو LibreOffice على حاسوبك، إن وُجد. يزيل PDFBrick الروابط إلى ملفات خارجية قبل تسليم الملف ويطلب من Office عدم تحديث الروابط، لكن ما تفعله تلك البرامج خارج سيطرته.",
   "Words of folders you choose to search": "كلمات المجلدات التي تختار البحث فيها",
   "Written by {name}, checked brick by brick": "كتبه {name}، وفُحص لبنةً لبنة",
@@ -11618,5 +11613,11 @@
     "few": "تعذّر رسم {n} أحرف ({chars}): لا يحتوي أي خط على هذا الحاسوب عليها، لذا تظهر كمربعات فارغة.",
     "many": "تعذّر رسم {n} حرفًا ({chars}): لا يحتوي أي خط على هذا الحاسوب عليها، لذا تظهر كمربعات فارغة.",
     "other": "تعذّر رسم {n} حرف ({chars}): لا يحتوي أي خط على هذا الحاسوب عليها، لذا تظهر كمربعات فارغة."
-  }
+  },
+  "Your work stays local": "يبقى عملك على جهازك",
+  "No sign-in or document uploads. The Windows app and browser document editor have no analytics beacon.": "لا تسجيل دخول ولا رفع للمستندات. لا يحتوي تطبيق Windows ولا محرر المستندات في المتصفح على أي أداة تحليلات.",
+  "It is plain files hosted on GitHub Pages. GitHub, as the host, sees the address your browser connects from, as every web host does. Public pages also load Cloudflare Web Analytics to count visits and page views and measure page performance. Cloudflare receives browser requests for this service; we use its aggregate reports to improve the website.": "إنه ملفات بسيطة مستضافة على GitHub Pages. يرى GitHub، بصفته المستضيف، العنوان الذي يتصل منه متصفحك، كما يفعل أي مستضيف ويب. تحمّل الصفحات العامة أيضًا Cloudflare Web Analytics لعدّ الزيارات ومشاهدات الصفحات وقياس سرعة الصفحات. يتلقى Cloudflare طلبات المتصفح لهذه الخدمة، ونستخدم تقاريره المجمّعة لتحسين الموقع.",
+  "Cloudflare describes Web Analytics as cookie-free and says it does not track individuals across websites. This beacon is not included in PDFBrick Web or the Windows app and does not receive documents you open in the editor.": "يصف Cloudflare خدمة Web Analytics بأنها لا تستخدم ملفات تعريف الارتباط ولا تتتبع الأشخاص عبر المواقع. هذه الأداة غير موجودة في PDFBrick Web ولا في تطبيق Windows، ولا تتلقى المستندات التي تفتحها في المحرر.",
+  "Your files stay on your device. The public website uses cookie-free Cloudflare Web Analytics. The document editor and Windows app do not load this analytics beacon.": "تبقى ملفاتك على جهازك. يستخدم الموقع العام Cloudflare Web Analytics دون ملفات تعريف الارتباط. لا يحمّل محرر المستندات ولا تطبيق Windows أداة التحليلات هذه.",
+  "Updated 12 December 2026.": "حُدِّث في 12 ديسمبر 2026."
 }

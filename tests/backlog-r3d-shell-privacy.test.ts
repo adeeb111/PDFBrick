@@ -20,7 +20,7 @@ describe('the privacy policy in the app (T6-4)', () => {
     const dlg = document.querySelector('.privacydlg')!;
     const lines = [...dlg.querySelectorAll('.prlist b, .prlist .rt > span, .prdate')].map(e => e.textContent!.replace(/\s+/g, ' ').trim());
     const date = site.find(l => /^Updated /.test(l))!;
-    expect(date).toBe('Updated 6 December 2026.');
+    expect(date).toBe('Updated 12 December 2026.');
     expect(dlg.querySelector('.prdate')!.textContent).toBe(date);
     /* the site's "home page" is a link, and its section headings differ only in markup */
     expect(site.filter(l => !lines.includes(l)), 'on the site, not in the app').toEqual([]);

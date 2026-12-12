@@ -7,8 +7,8 @@ import { t } from '../i18n/i18n';
 /** Each row: its icon, its title and its paragraphs (the site's list of what is kept is one paragraph a line). */
 const ROWS = (): [icon: string, title: string, text: string[]][] => [
   ['shield', t('Your files never leave your device'), [t('The Windows app and PDFBrick Web do all their work on your computer or phone. Nothing you open, edit or convert is uploaded, by any tool. Only text you choose to send with the Assistant leaves, as described below.')]],
-  ['noperson', t('No account, no tracking'), [
-    t('No sign-in, no cookies, no analytics, no telemetry.'),
+  ['noperson', t('Your work stays local'), [
+    t('No sign-in or document uploads. The Windows app and browser document editor have no analytics beacon.'),
     t('The Windows app checks for updates only when you press Check for updates: it asks GitHub once for the newest version number, and sends nothing about you or your files. PDFBrick Web loads its newest files when you are online, like any web page.'),
   ]],
   ['save', t('What PDFBrick keeps on your device'), [
@@ -28,14 +28,15 @@ const ROWS = (): [icon: string, title: string, text: string[]][] => [
     t('Word, PowerPoint and web page to PDF (Windows app) use the Microsoft Office or LibreOffice on your PC, when there is one. PDFBrick removes links to outside files before handing the file over and asks Office not to update links, but what those programs do is outside its control.'),
   ]],
   ['web', t('This website'), [
-    t('It is plain files hosted on GitHub Pages. GitHub, as the host, sees the address your browser connects from, as every web host does. PDFBrick itself receives nothing.'),
+    t('It is plain files hosted on GitHub Pages. GitHub, as the host, sees the address your browser connects from, as every web host does. Public pages also load Cloudflare Web Analytics to count visits and page views and measure page performance. Cloudflare receives browser requests for this service; we use its aggregate reports to improve the website.'),
+    t('Cloudflare describes Web Analytics as cookie-free and says it does not track individuals across websites. This beacon is not included in PDFBrick Web or the Windows app and does not receive documents you open in the editor.'),
     t('The Microsoft Store installer is served through Cloudflare, which keeps a short record of each download.'),
   ]],
   ['chat', t('Changes and questions'), [t('If this ever changes, this page changes first, with the date below. Ask anything through Report a problem on the home page, or remove a report you filed by asking there too.')]],
 ];
 
 /** The date the policy was last changed: the same as site/privacy.html's. */
-const updated = () => t('Updated 6 December 2026.');
+const updated = () => t('Updated 12 December 2026.');
 
 const rowOf = ([icon, title, text]: [string, string, string[]]) =>
   `${lead(icon)}<span class="rt"><b>${esc(title)}</b>${text.map(p => `<span>${esc(p)}</span>`).join('')}</span>`;
@@ -45,7 +46,7 @@ export function showPrivacy() {
   const wrap = document.createElement('div');
   wrap.className = 'dialog-wrap';
   wrap.innerHTML = `<div class="dialog privacydlg" role="dialog" aria-modal="true" aria-label="${t('Privacy')}"><h2>${t('Privacy')}</h2>
-    <p class="hint">${t('Your files stay on your device. PDFBrick has no account, no servers that receive your work, and no tracking.')}</p>
+    <p class="hint">${t('Your files stay on your device. The public website uses cookie-free Cloudflare Web Analytics. The document editor and Windows app do not load this analytics beacon.')}</p>
     <ul class="prlist">${ROWS().map(r => `<li>${rowOf(r)}</li>`).join('')}</ul>
     <p class="hint prdate">${esc(updated())}</p>
     <div class="row"><span class="grow"></span><button class="primary press" data-x>${t('Close')}</button></div></div>`;

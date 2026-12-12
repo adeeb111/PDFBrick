@@ -1887,7 +1887,6 @@
   "Night": "রাত",
   "No JavaScript": "JavaScript নেই",
   "No Spacing": "ব্যবধান নেই",
-  "No account, no tracking": "কোনো অ্যাকাউন্ট নেই, কোনো ট্র্যাকিং নেই",
   "No automatic check failed.": "কোনো স্বয়ংক্রিয় যাচাই ব্যর্থ হয়নি।",
   "No background map: that would need the internet.": "পটভূমিতে ম্যাপ নেই: তার জন্য ইন্টারনেট লাগত।",
   "No blank lines (____) or boxes (☐) found. A scanned form needs Make searchable (OCR) first.": "কোনো ফাঁকা লাইন (____) বা বাক্স (☐) পাওয়া যায়নি। স্ক্যান করা ফর্মে আগে খোঁজার উপযোগী করুন (OCR) চালাতে হবে।",
@@ -3986,7 +3985,6 @@
   "Your file is in your Downloads.": "আপনার ফাইলটি Downloads-এ আছে।",
   "Your files never leave your device": "আপনার ফাইল কখনো আপনার ডিভাইস ছেড়ে যায় না",
   "Your files stay on this phone": "আপনার ফাইল এই ফোনেই থাকে",
-  "Your files stay on your device. PDFBrick has no account, no servers that receive your work, and no tracking.": "আপনার ফাইল আপনার ডিভাইসেই থাকে। PDFBrick-এর কোনো অ্যাকাউন্ট নেই, আপনার কাজ গ্রহণ করে এমন কোনো সার্ভার নেই, কোনো ট্র্যাকিংও নেই।",
   "Your logo": "আপনার লোগো",
   "Your logo in the top corner of page 1; remembered for next time": "পৃষ্ঠা 1-এর ওপরের কোনায় আপনার লোগো; পরের বারের জন্য মনে রাখা হয়",
   "Your note on this passage": "এই অংশে আপনার নোট",
@@ -9256,8 +9254,6 @@
   "Fields on this page": "এই পাতার ঘরগুলো",
   "Find papers (Research) asks Crossref and OpenAlex, the open indexes of published research, only when you press Search or Fill in from DOI. It sends the words you typed or the DOI, nothing else: no file, no account, no name.": "গবেষণাপত্র খুঁজুন (গবেষণা) শুধু আপনি খুঁজুন বা DOI থেকে পূরণ করুন চাপলে প্রকাশিত গবেষণার উন্মুক্ত সূচি Crossref ও OpenAlex-কে জিজ্ঞাসা করে। এটি আপনার টাইপ করা শব্দ বা DOI পাঠায়, আর কিছু না: কোনো ফাইল, অ্যাকাউন্ট বা নাম নয়।",
   "If this ever changes, this page changes first, with the date below. Ask anything through Report a problem on the home page, or remove a report you filed by asking there too.": "এটি কখনো বদলালে, আগে এই পাতা বদলাবে, নিচের তারিখসহ। হোম পেজের সমস্যা জানান দিয়ে যেকোনো প্রশ্ন করুন, অথবা আপনার জমা দেওয়া রিপোর্ট সরাতেও সেখানেই বলুন।",
-  "It is plain files hosted on GitHub Pages. GitHub, as the host, sees the address your browser connects from, as every web host does. PDFBrick itself receives nothing.": "এটি GitHub Pages-এ রাখা সাধারণ ফাইল। হোস্ট হিসেবে GitHub আপনার ব্রাউজার যে ঠিকানা থেকে সংযুক্ত হয় তা দেখে, যেমন সব ওয়েব হোস্ট দেখে। PDFBrick নিজে কিছুই পায় না।",
-  "No sign-in, no cookies, no analytics, no telemetry.": "সাইন-ইন নেই, কুকি নেই, অ্যানালিটিক্স নেই, টেলিমেট্রি নেই।",
   "Not checked against their pattern: {names}.": "তাদের প্যাটার্নের সাথে যাচাই করা হয়নি: {names}।",
   "Reading library, study cards, collected passages": "পড়ার লাইব্রেরি, পড়ার কার্ড, সংগ্রহ করা অংশ",
   "Report a problem opens a public GitHub issue that you read and submit yourself. Error details are added only if you tick them.": "সমস্যা জানান একটি পাবলিক GitHub ইস্যু খোলে, যা আপনি নিজে পড়ে জমা দেন। ত্রুটির বিবরণ শুধু টিক দিলে যোগ হয়।",
@@ -9274,7 +9270,6 @@
   "This model is too small for this question. Choose a larger model, or ask about less text.": "এই প্রশ্নের জন্য এই মডেলটি খুব ছোট। বড় মডেল বেছে নিন, অথবা কম লেখা নিয়ে জিজ্ঞাসা করুন।",
   "This website": "এই ওয়েবসাইট",
   "Totals worked out by the form's own scripts are not updated here.": "ফর্মের নিজস্ব স্ক্রিপ্টে হিসাব করা মোট এখানে হালনাগাদ হয় না।",
-  "Updated 6 December 2026.": "হালনাগাদ: ৬ ডিসেম্বর ২০২৬।",
   "Word, PowerPoint and web page to PDF (Windows app) use the Microsoft Office or LibreOffice on your PC, when there is one. PDFBrick removes links to outside files before handing the file over and asks Office not to update links, but what those programs do is outside its control.": "Word, PowerPoint ও ওয়েব পেজ থেকে PDF (Windows অ্যাপ) আপনার পিসিতে থাকলে Microsoft Office বা LibreOffice ব্যবহার করে। ফাইল দেওয়ার আগে PDFBrick বাইরের ফাইলের লিংক সরিয়ে দেয় এবং Office-কে লিংক হালনাগাদ না করতে বলে, তবে ওই প্রোগ্রামগুলো কী করে তা তার নিয়ন্ত্রণের বাইরে।",
   "Words of folders you choose to search": "আপনার বেছে নেওয়া খোঁজার ফোল্ডারের শব্দ",
   "Written by {name}, checked brick by brick": "{name}-এর লেখা, ইট ধরে ধরে যাচাই করা",
@@ -9310,5 +9305,11 @@
   "{n} character ({chars}) could not be drawn: no font on this computer has it, so it shows as an empty box.|{n} characters ({chars}) could not be drawn: no font on this computer has them, so they show as empty boxes.": {
     "one": "{n}টি অক্ষর ({chars}) আঁকা যায়নি: এই কম্পিউটারের কোনো ফন্টে এটি নেই, তাই এটি খালি বাক্স হিসেবে দেখায়।",
     "other": "{n}টি অক্ষর ({chars}) আঁকা যায়নি: এই কম্পিউটারের কোনো ফন্টে এগুলো নেই, তাই এগুলো খালি বাক্স হিসেবে দেখায়।"
-  }
+  },
+  "Your work stays local": "আপনার কাজ আপনার ডিভাইসেই থাকে",
+  "No sign-in or document uploads. The Windows app and browser document editor have no analytics beacon.": "সাইন-ইন নেই, কোনো ডকুমেন্ট আপলোড হয় না। Windows অ্যাপ ও ব্রাউজারের ডকুমেন্ট এডিটরে কোনো অ্যানালিটিক্স নেই।",
+  "It is plain files hosted on GitHub Pages. GitHub, as the host, sees the address your browser connects from, as every web host does. Public pages also load Cloudflare Web Analytics to count visits and page views and measure page performance. Cloudflare receives browser requests for this service; we use its aggregate reports to improve the website.": "এটি GitHub Pages-এ রাখা সাধারণ ফাইল। হোস্ট হিসেবে GitHub আপনার ব্রাউজার কোন ঠিকানা থেকে যুক্ত হচ্ছে তা দেখে, যেমন সব ওয়েব হোস্ট দেখে। সাধারণ পাতাগুলো ভিজিট ও পাতা দেখার সংখ্যা গুনতে এবং পাতার গতি মাপতে Cloudflare Web Analytics-ও লোড করে। এই সেবার জন্য Cloudflare ব্রাউজারের অনুরোধ পায়; ওয়েবসাইট উন্নত করতে আমরা এর সামগ্রিক রিপোর্ট ব্যবহার করি।",
+  "Cloudflare describes Web Analytics as cookie-free and says it does not track individuals across websites. This beacon is not included in PDFBrick Web or the Windows app and does not receive documents you open in the editor.": "Cloudflare বলে Web Analytics কুকি ব্যবহার করে না এবং বিভিন্ন ওয়েবসাইটে কাউকে অনুসরণ করে না। এটি PDFBrick Web বা Windows অ্যাপে নেই, এবং এডিটরে আপনি যে ডকুমেন্ট খোলেন তা পায় না।",
+  "Your files stay on your device. The public website uses cookie-free Cloudflare Web Analytics. The document editor and Windows app do not load this analytics beacon.": "আপনার ফাইল আপনার ডিভাইসেই থাকে। সাধারণ ওয়েবসাইট কুকি ছাড়া Cloudflare Web Analytics ব্যবহার করে। ডকুমেন্ট এডিটর ও Windows অ্যাপ এটি লোড করে না।",
+  "Updated 12 December 2026.": "হালনাগাদ: ১২ ডিসেম্বর ২০২৬।"
 }

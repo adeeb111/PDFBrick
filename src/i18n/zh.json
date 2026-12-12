@@ -1839,7 +1839,6 @@
   "Night": "夜间",
   "No JavaScript": "无 JavaScript",
   "No Spacing": "无间隔",
-  "No account, no tracking": "无需账户，无跟踪",
   "No automatic check failed.": "没有自动检查失败。",
   "No background map: that would need the internet.": "无背景地图：那需要联网。",
   "No blank lines (____) or boxes (☐) found. A scanned form needs Make searchable (OCR) first.": "未找到空行（____）或方框（☐）。扫描的表单需要先运行“转为可搜索（OCR）”。",
@@ -3873,7 +3872,6 @@
   "Your file is in your Downloads.": "你的文件在“下载”文件夹中。",
   "Your files never leave your device": "你的文件永远不会离开你的设备",
   "Your files stay on this phone": "你的文件保留在这部手机上",
-  "Your files stay on your device. PDFBrick has no account, no servers that receive your work, and no tracking.": "你的文件保留在你的设备上。PDFBrick 没有账户，没有接收你作品的服务器，也没有跟踪。",
   "Your logo": "你的徽标",
   "Your logo in the top corner of page 1; remembered for next time": "你的徽标位于第 1 页顶角；下次会记住",
   "Your note on this passage": "你对这段文字的备注",
@@ -8683,8 +8681,6 @@
   "Fields on this page": "本页的字段",
   "Find papers (Research) asks Crossref and OpenAlex, the open indexes of published research, only when you press Search or Fill in from DOI. It sends the words you typed or the DOI, nothing else: no file, no account, no name.": "查找论文（研究）仅在你按下搜索或从 DOI 填写时，才会查询 Crossref 和 OpenAlex 这两个已发表研究的开放索引。它只发送你输入的词或 DOI，别无其他：没有文件，没有账户，没有姓名。",
   "If this ever changes, this page changes first, with the date below. Ask anything through Report a problem on the home page, or remove a report you filed by asking there too.": "如有任何变更，本页会先更新，并注明下方日期。有任何问题，请通过主页上的报告问题提出；如需删除你提交的报告，也可在那里提出。",
-  "It is plain files hosted on GitHub Pages. GitHub, as the host, sees the address your browser connects from, as every web host does. PDFBrick itself receives nothing.": "它是托管在 GitHub Pages 上的普通文件。GitHub 作为托管方，会像所有网站托管方一样看到你浏览器连接时的地址。PDFBrick 本身什么也不接收。",
-  "No sign-in, no cookies, no analytics, no telemetry.": "无需登录，没有 Cookie，没有统计分析，没有遥测。",
   "Not checked against their pattern: {names}.": "未按其格式检查：{names}。",
   "Reading library, study cards, collected passages": "阅读书库、学习卡片、收集的段落",
   "Report a problem opens a public GitHub issue that you read and submit yourself. Error details are added only if you tick them.": "报告问题会打开一个公开的 GitHub 议题，由你阅读并自行提交。只有勾选时才会附上错误详情。",
@@ -8701,7 +8697,6 @@
   "This model is too small for this question. Choose a larger model, or ask about less text.": "这个模型对此问题来说太小。请选择更大的模型，或针对更少的文本提问。",
   "This website": "本网站",
   "Totals worked out by the form's own scripts are not updated here.": "由表单自身脚本计算的合计不会在此更新。",
-  "Updated 6 December 2026.": "更新于 2026 年 12 月 6 日。",
   "Word, PowerPoint and web page to PDF (Windows app) use the Microsoft Office or LibreOffice on your PC, when there is one. PDFBrick removes links to outside files before handing the file over and asks Office not to update links, but what those programs do is outside its control.": "Word、PowerPoint 和网页转 PDF（Windows 应用）会使用你电脑上的 Microsoft Office 或 LibreOffice（如有）。PDFBrick 在交出文件前会移除指向外部文件的链接，并要求 Office 不更新链接，但这些程序的行为不在它的控制之内。",
   "Words of folders you choose to search": "你选择搜索的文件夹中的词",
   "Written by {name}, checked brick by brick": "由 {name} 编写，逐块检查",
@@ -8733,5 +8728,11 @@
   },
   "{n} character ({chars}) could not be drawn: no font on this computer has it, so it shows as an empty box.|{n} characters ({chars}) could not be drawn: no font on this computer has them, so they show as empty boxes.": {
     "other": "{n} 个字符（{chars}）无法绘制：这台电脑上没有包含它们的字体，因此显示为空白方框。"
-  }
+  },
+  "Your work stays local": "你的工作留在你的设备上",
+  "No sign-in or document uploads. The Windows app and browser document editor have no analytics beacon.": "无需登录，不上传文档。Windows 应用和浏览器中的文档编辑器没有任何统计分析代码。",
+  "It is plain files hosted on GitHub Pages. GitHub, as the host, sees the address your browser connects from, as every web host does. Public pages also load Cloudflare Web Analytics to count visits and page views and measure page performance. Cloudflare receives browser requests for this service; we use its aggregate reports to improve the website.": "它是托管在 GitHub Pages 上的普通文件。GitHub 作为托管方，会看到你的浏览器连接时的地址，所有网站托管方都是如此。公开页面还会加载 Cloudflare Web Analytics，用于统计访问量和页面浏览量，并衡量页面性能。Cloudflare 会收到此服务的浏览器请求；我们使用其汇总报告来改进网站。",
+  "Cloudflare describes Web Analytics as cookie-free and says it does not track individuals across websites. This beacon is not included in PDFBrick Web or the Windows app and does not receive documents you open in the editor.": "Cloudflare 称 Web Analytics 不使用 Cookie，也不会跨网站跟踪个人。PDFBrick Web 和 Windows 应用中不包含此统计代码，它也不会收到你在编辑器中打开的文档。",
+  "Your files stay on your device. The public website uses cookie-free Cloudflare Web Analytics. The document editor and Windows app do not load this analytics beacon.": "你的文件留在你的设备上。公开网站使用不含 Cookie 的 Cloudflare Web Analytics。文档编辑器和 Windows 应用不会加载此统计代码。",
+  "Updated 12 December 2026.": "更新于 2026 年 12 月 12 日。"
 }
