@@ -972,6 +972,8 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
   /* comments open where the text is being read, and those found anywhere */
   let openComments: string[] = [];
   const commented = new Set<string>();
+  /* (a comment on a place, not on words: its mark with no start and end around it, as LibreOffice writes one) */
+  const ranged = new Set(byLocal(doc, 'commentRangeStart').map(e => attr(e, 'id')));
   /* (the comment opened first is the outer one, as it is written back) */
   const wrapComments = (h: string) => { if (!h) return h; for (const id of [...openComments].reverse()) { if (!/^-?\d+$/.test(id)) continue; commented.add(id); h = `<span data-c="c${id}" style="${COMMENT_BG}">${h}</span>`; } return h; };
   /* footnotes and endnotes referred to in the text, in the order of their marks */
@@ -993,6 +995,10 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     let out = '';
     /* a field written over several runs: begin, its instruction, separate, the result Word showed, end */
     let fld: { depth: number; instr: string; result: boolean; ours: string; shown?: string } | null = null;
+    /* a comment on a place in the paragraph: it goes on the words right after it (before it, at the paragraph's end),
+       so it stays in its paragraph when saved back */
+    let point: string[] = [];
+    const onPoint = (h: string) => { if (!h || !point.length) return h; for (const id of [...point].reverse()) h = `<span data-c="c${id}" style="${COMMENT_BG}">${h}</span>`; point = []; return h; };
     for (const c of parent.children) {
       const n = c.localName;
       // comments: the words between a comment's start and end are marked with its id (across paragraphs too)
@@ -1010,8 +1016,8 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
         if (fld && !fld.result) { if (fld.depth === 0) fld.instr += byLocal(c, 'instrText').map(e => e.textContent ?? '').join(''); continue; }
         if (fld?.ours) continue;
         // a comment's own mark (the run Word shows its reference in) is not text
-        if (kid(c, 'commentReference')) { const id = attr(kid(c, 'commentReference'), 'id'); if (id !== null) commented.add(id); continue; }
-        out += wrapComments(runHtml(c, inherited));
+        if (kid(c, 'commentReference')) { const id = attr(kid(c, 'commentReference'), 'id'); if (id !== null) { if (!ranged.has(id) && !commented.has(id) && /^-?\d+$/.test(id)) point.push(id); commented.add(id); } continue; }
+        out += onPoint(wrapComments(runHtml(c, inherited)));
         continue;
       }
       if (n === 'fldSimple' && fieldOf(attr(c, 'instr') ?? '')) { out += fieldSpan(fieldOf(attr(c, 'instr') ?? ''), byLocal(c, 't').map(e => e.textContent ?? '').join('')); continue; }
@@ -1045,6 +1051,7 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
       }
       else if (/^(smartTag|fldSimple|dir|bdo|customXml)$/.test(n)) out += inlineHtml(c, inherited);
     }
+    if (point.length && out) { const ids = point; point = []; for (const id of ids.reverse()) out = `<span data-c="c${id}" style="${COMMENT_BG}">${out}</span>`; }
     return out;
   };
   type Para = { html: string; list?: { id: string; lvl: number; heading?: string; pstyle?: string } };

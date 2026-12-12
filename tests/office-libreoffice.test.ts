@@ -67,6 +67,17 @@ describe('Word: a picture LibreOffice writes inside mc:AlternateContent', () => 
   });
 });
 
+describe('Word: a comment LibreOffice puts at the start of a paragraph', () => {
+  it('stays in that paragraph after saving back', () => {
+    const saved = wordSave(load('libreoffice-word.docx'), h => h.replace('First paragraph about Alpha.', 'First paragraph EDITED.'));
+    const doc = strFromU8(parts(saved)['word/document.xml']);
+    const para = [...doc.matchAll(/<w:p\b[^>]*>(?:(?!<\/w:p>)[\s\S])*<\/w:p>/g)].map(m => m[0]).find(p => p.includes('<w:commentReference'));
+    expect(para).toContain('Budget is 42000 dollars.');
+    expect(doc.match(/<w:commentReference\b/g) ?? []).toHaveLength(1);
+    expect(docxToHtml(saved).page.comments?.map(c => c.author)).toEqual(['Commenter Carl']);
+  });
+});
+
 describe('Word: saving again and again', () => {
   const size = (b: Uint8Array, n: string) => parts(b)[n]?.length ?? 0;
   it('adds no list definitions the text does not use', () => {
