@@ -259,8 +259,14 @@ export function findIn<E extends Pick<Entry, 'name' | 'units'>>(entries: E[], q:
   /* words are compared in one form (an accent written apart, a shaped Arabic letter, a soft hyphen: see fold), and a
      space typed matches any run of spaces, a tab or a no-break space in the file */
   const literal = () => fold(q).trim().split(/\s+/).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+');
-  try { re = new RegExp(regex ? q : literal(), matchCase ? 'g' : 'gi'); }
-  catch { throw new Error(t('That pattern is not valid.')); }
+  /* with the u flag, so \p{L} or \p{Script=Bengali} match letters and a letter outside the BMP is one character; a
+     pattern only valid without it (an escaped - or a lone { in older habits) is still read the old way */
+  const flags = matchCase ? 'g' : 'gi';
+  try { re = new RegExp(regex ? q : literal(), `${flags}u`); }
+  catch {
+    try { re = new RegExp(regex ? q : literal(), flags); }
+    catch { throw new Error(t('That pattern is not valid.')); }
+  }
   /* (text all in ASCII is already in that form: most files are not copied again) */
   const folded = (s: string) => (/[^\x00-\x7F]/.test(s) ? fold(s) : s);
   /** The first non-empty match at or after `from`, or null. */
