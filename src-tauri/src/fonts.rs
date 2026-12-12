@@ -100,3 +100,50 @@ pub async fn read_font(path: String) -> Result<tauri::ipc::Response, String> {
         Ok(tauri::ipc::Response::new(data))
     }).await
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn only_files_in_the_font_folders_are_read() {
+        let read = |p: String| tauri::async_runtime::block_on(read_font(p));
+        let dir = std::env::temp_dir().join(format!("pdfbrick-font-test-{}", crate::runs::new_name()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mine = dir.join("mine.ttf");
+        std::fs::write(&mine, b"not a font").unwrap();
+        /* one answer for a file outside the folders, a missing one, and a way out of a font folder by ".." */
+        for p in [mine.to_string_lossy().into_owned(), dir.join("gone.ttf").to_string_lossy().into_owned(), String::new()] {
+            assert_eq!(read(p).err().as_deref(), Some("Only installed fonts can be read."));
+        }
+        if let Some(fonts) = font_dirs().into_iter().find(|d| d.is_dir()) {
+            let out = fonts.join("..").join("..").join(mine.strip_prefix(mine.ancestors().last().unwrap()).unwrap());
+            assert!(read(out.to_string_lossy().into_owned()).is_err());
+            /* and an installed font is read */
+            if let Some(f) = system_fonts().into_iter().next() { assert!(read(f.path).is_ok()); }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    #[test]
+    fn font_files_are_found_three_folders_down_and_no_further() {
+        let dir = std::env::temp_dir().join(format!("pdfbrick-font-walk-{}", crate::runs::new_name()));
+        let deep = dir.join("a").join("b").join("c");
+        std::fs::create_dir_all(deep.join("d")).unwrap();
+        for (d, f) in [(&dir, "one.TTF"), (&dir, "notes.txt"), (&deep, "three.otf"), (&deep, "set.ttc"), (&deep.join("d"), "four.ttf")] { std::fs::write(d.join(f), b"x").unwrap(); }
+        let mut found = Vec::new();
+        walk(&dir, &mut found, 0);
+        let mut names: Vec<String> = found.iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
+        names.sort();
+        assert_eq!(names, ["one.TTF", "set.ttc", "three.otf"]);
+        walk(&dir.join("missing"), &mut found, 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    #[test]
+    fn installed_fonts_are_listed_by_family_with_their_scripts() {
+        let list = system_fonts();
+        assert!(list.windows(2).all(|w| w[0].family.to_lowercase() <= w[1].family.to_lowercase()));
+        assert!(list.iter().all(|f| !f.family.starts_with('.') && f.scripts < (1 << SCRIPTS.len())));
+        /* a font with Han letters says so in its first bit */
+        if let Some(cjk) = list.iter().find(|f| f.family == "SimSun" || f.family == "Microsoft YaHei") { assert_eq!(cjk.scripts & 1, 1); }
+        if cfg!(windows) && std::env::var("WINDIR").is_ok() { assert!(!list.is_empty()); }
+    }
+}
