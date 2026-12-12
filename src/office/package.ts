@@ -1611,7 +1611,8 @@ export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slid
       });
     }
     // the original's objects PDFBrick does not read, kept where they were (with what they point at)
-    const kept: string[] = [];
+    /* (with their places in the original's drawing order: `at`, each shape's id → the place of the shape holding it) */
+    const kept: string[] = [], keptAt: number[] = [], at0 = new Map<string, number>();
     const tree = (x: string) => /<((?:[\w-]+:)?)spTree\b[^>]*>([\s\S]*)<\/\1spTree>/.exec(x);
     if (base) {
       const inner = tree(base)?.[2] ?? '';
@@ -1635,7 +1636,8 @@ export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slid
          one changed or deleted here leaves (a changed one is written again from its numbers) */
       const read = new Map((pages[i]?.charts ?? []).map(c => [c.part, c.box] as const));
       const origRels = rels(txt(O, relsOf(pl.from!)));
-      for (const el of kids) {
+      kids.forEach((el, k) => { for (const m of el.matchAll(/<(?:[\w-]+:)?cNvPr\b[^>]*\sid="(\d+)"/g)) if (!at0.has(m[1])) at0.set(m[1], k); });
+      for (const [k, el] of kids.entries()) {
         const n = /^<(?:[\w-]+:)?([\w-]+)/.exec(el)?.[1] ?? '';
         if (n === 'graphicFrame' && read.size) {
           const rid = /<(?:[\w-]+:)?chart\b[^>]*\sr:id="([^"]+)"/.exec(el)?.[1], r = rid ? origRels.find(q => q.id === rid) : undefined;
@@ -1643,19 +1645,19 @@ export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slid
           if (part && read.has(part)) {
             const box = read.get(part); if (!box) continue;
             const [bx, by, bw, bh] = box.map(v => Math.round(v * 12700));
-            kept.push(el.replace(/<((?:[\w-]+:)?)xfrm\b[^>]*>[\s\S]*?<\/\1xfrm>/, (m, pf) => `${m.slice(0, m.indexOf('>') + 1)}<a:off x="${bx}" y="${by}"/><a:ext cx="${bw}" cy="${bh}"/></${pf}xfrm>`));
+            kept.push(el.replace(/<((?:[\w-]+:)?)xfrm\b[^>]*>[\s\S]*?<\/\1xfrm>/, (m, pf) => `${m.slice(0, m.indexOf('>') + 1)}<a:off x="${bx}" y="${by}"/><a:ext cx="${bw}" cy="${bh}"/></${pf}xfrm>`)); keptAt.push(k);
             continue;
           }
         }
         const unread = (n === 'graphicFrame' && !/<(?:[\w-]+:)?tbl\b/.test(el)) || (n === 'pic' && (media(el) || odd(el))) || n === 'AlternateContent' || n === 'contentPart' || (n === 'grpSp' && (media(el) || frames(el) || odd(el)));
-        if (unread) kept.push(el);
+        if (unread) { kept.push(el); keptAt.push(k); }
       }
     }
     // their ids above the new shapes' (each shape's id is the slide's own)
     /* (a kept one keeps its own id, which its animations name, unless a new shape has it) */
     const idsIn = (x: string) => [...x.matchAll(/<(?:[\w-]+:)?cNvPr\b[^>]*\sid="(\d+)"/g)].map(m => Number(m[1])), usedIds = new Set(idsIn(fx));
     let top = Math.max(1, ...usedIds, ...idsIn(base));
-    const keptXml = kept.map(el => el.replace(/(<(?:[\w-]+:)?cNvPr\b[^>]*\sid=")(\d+)"/g, (_w, a, n) => { const v = usedIds.has(Number(n)) ? ++top : Number(n); usedIds.add(v); return `${a}${v}"`; })).join('');
+    const keptEls = kept.map(el => el.replace(/(<(?:[\w-]+:)?cNvPr\b[^>]*\sid=")(\d+)"/g, (_w, a, n) => { const v = usedIds.has(Number(n)) ? ++top : Number(n); usedIds.add(v); return `${a}${v}"`; }));
     const keptIds = new Set(kept.flatMap(el => [...el.matchAll(/\sr:(?:id|embed|link|dm|lo|qs|cs|pict)="([^"]+)"/g)].map(m => m[1])));
     /* SmartArt's drawing is named by its data part (dataModelExt relId), not by the slide's shapes */
     for (const el of kept) for (const m of el.matchAll(/\sr:dm="([^"]+)"/g)) {
@@ -1699,7 +1701,16 @@ export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slid
       const t0 = tree(base)!;
       /* (spliced, never a replacement string: a $ in the slide's text must stay a $) */
       const at = base.indexOf(t0[0]);
-      let sx = `${base.slice(0, at)}<${t0[1]}spTree>${freshTree.replace(/<\/?p:/g, m => m.replace('p:', t0[1]))}${keptXml}</${t0[1]}spTree>${base.slice(at + t0[0].length)}`;
+      /* the shapes written here and those kept, in the original's drawing order: each new shape after the one before it */
+      /* (a shape read from the slide keeps its name there: "Title 1", "Oval 4") */
+      const names = new Map([...t0[2].matchAll(/<(?:[\w-]+:)?cNvPr\b[^>]*>/g)].map(m => [/\sid="(\d+)"/.exec(m[0])?.[1] ?? '', /\sname="([^"]*)"/.exec(m[0])?.[1]] as const).filter((e): e is [string, string] => !!e[0] && e[1] !== undefined));
+      const named = (e: string) => e.replace(/<(?:[\w-]+:)?cNvPr\b[^>]*>/g, tag => { const nm = names.get(/\sid="(\d+)"/.exec(tag)?.[1] ?? ''); return nm === undefined ? tag : tag.replace(/\sname="[^"]*"/, () => ` name="${nm}"`); });
+      const mine = childrenOf(freshTree.replace(/<\/?p:/g, m => m.replace('p:', t0[1]))), lead = mine.filter(e => /^<(?:[\w-]+:)?(nvGrpSpPr|grpSpPr)\b/.test(e)), shapes = mine.filter(e => !lead.includes(e)).map(named);
+      let prev = -1;
+      const zOf = shapes.map(e => { const id = /<(?:[\w-]+:)?cNvPr\b[^>]*\sid="(\d+)"/.exec(e)?.[1], z = id !== undefined ? at0.get(id) : undefined; if (z !== undefined) prev = z; return z ?? prev + 0.5; });
+      const laid: string[] = [...lead];
+      for (let a = 0, b = 0; a < shapes.length || b < keptEls.length;) laid.push(b >= keptEls.length || (a < shapes.length && zOf[a] < keptAt[b]) ? shapes[a++] : keptEls[b++]);
+      let sx = `${base.slice(0, at)}<${t0[1]}spTree>${laid.join('')}</${t0[1]}spTree>${base.slice(at + t0[0].length)}`;
       const shown = showIn(sx, fx, pages[i]?.show ?? {}); sx = shown.xml; if (told) told.lost += shown.lost;
       /* the background chosen here (a colour), replacing the slide's; a colour taken away goes, a picture or the
          theme's background stays */

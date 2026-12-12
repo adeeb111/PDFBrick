@@ -130,6 +130,10 @@ function htmlParas(html: string, cut?: { w: number; parts: Part[] }, link?: (url
 const BLOCKS = /^(P|H1|H2|H3|H4|H5|H6|DIV|UL|OL|LI|TABLE|BLOCKQUOTE|PRE|SECTION|ARTICLE|HEADER|FOOTER|MAIN|ASIDE|FIGURE|NAV)$/;
 
 const LINE = 'w="6350"><a:solidFill><a:srgbClr val="9AA3AF"/></a:solidFill>';
+/* the parts of a table its PowerPoint style can mark */
+const TABLE_LOOK = ['firstRow', 'firstCol', 'lastRow', 'lastCol', 'bandRow', 'bandCol'];
+/** A table's PowerPoint style as read (data-tstyle: its id, then the parts it marks), when it has one. */
+const tableStyleOf = (t: HTMLTableElement) => { const v = (t.dataset.tstyle ?? '').split(' '); return /^\{[0-9A-Fa-f-]{36}\}$/.test(v[0]) ? { id: v[0], look: v.slice(1).filter(a => TABLE_LOOK.includes(a)) } : null; };
 /** An HTML table → a real PowerPoint table, keeping each cell's bold, text colour, fill and links. Every row holds one
  *  cell per column: cells covered by a cell above that spans rows (vMerge) or beside one that spans columns (hMerge),
  *  and empty cells at the end of a short row. */
@@ -161,6 +165,8 @@ function htmlTable(t: HTMLTableElement, w: number, link?: (url: string) => strin
   const scale = fixed > w ? w / fixed : 1, rest = free ? Math.max(0, w - fixed * scale) / free : 0;
   const cols = want.map(v => v === null ? rest : v * scale);
   const empty = (a = '') => `<a:tc${a}><a:txBody><a:bodyPr/><a:lstStyle/><a:p/></a:txBody><a:tcPr/></a:tc>`;
+  /* a table with a PowerPoint style keeps it: its cells set only what is their own (a fill), the style draws the rest */
+  const ts = tableStyleOf(t);
   let h = 0;
   const body = laid.map(r => {
     let cells = '';
@@ -174,14 +180,15 @@ function htmlTable(t: HTMLTableElement, w: number, link?: (url: string) => strin
       const al = ({ center: 'ctr', right: 'r' } as Record<string, string>)[c.style.textAlign];
       let paras = htmlParas(inner, undefined, link);
       if (bold) paras = paras.replace(/ b="0"/g, ' b="1"');
+      else if (ts) paras = paras.replace(/(<a:rPr\b[^>]*?) b="0"/g, '$1').replace(/(<a:rPr\b[^>]*?) i="0"/g, '$1');
       if (colr) paras = paras.replace(/<a:rPr([^>]*)>(?!<a:solidFill>)/g, `<a:rPr$1><a:solidFill><a:srgbClr val="${colr}"/></a:solidFill>`);
       if (al) paras = paras.replace(/<a:pPr(?![^>]*algn)/g, `<a:pPr algn="${al}"`);
-      cells += `<a:tc${span > 1 ? ` gridSpan="${span}"` : ''}${c.rowSpan > 1 ? ` rowSpan="${c.rowSpan}"` : ''}><a:txBody><a:bodyPr/><a:lstStyle/>${paras}</a:txBody><a:tcPr><a:lnL ${LINE}</a:lnL><a:lnR ${LINE}</a:lnR><a:lnT ${LINE}</a:lnT><a:lnB ${LINE}</a:lnB>${fill ? `<a:solidFill><a:srgbClr val="${fill}"/></a:solidFill>` : '<a:noFill/>'}</a:tcPr></a:tc>`;
+      cells += `<a:tc${span > 1 ? ` gridSpan="${span}"` : ''}${c.rowSpan > 1 ? ` rowSpan="${c.rowSpan}"` : ''}><a:txBody><a:bodyPr/><a:lstStyle/>${paras}</a:txBody>${ts ? `<a:tcPr>${fill ? `<a:solidFill><a:srgbClr val="${fill}"/></a:solidFill>` : ''}</a:tcPr>` : `<a:tcPr><a:lnL ${LINE}</a:lnL><a:lnR ${LINE}</a:lnR><a:lnT ${LINE}</a:lnT><a:lnB ${LINE}</a:lnB>${fill ? `<a:solidFill><a:srgbClr val="${fill}"/></a:solidFill>` : '<a:noFill/>'}</a:tcPr>`}</a:tc>`;
     }
     for (let k = r.length; k < n; k++) cells += empty();
     return `<a:tr h="${EMU(rh)}">${cells}</a:tr>`;
   }).join('');
-  return { xml: `<a:tbl><a:tblPr/><a:tblGrid>${cols.map(c => `<a:gridCol w="${EMU(c)}"/>`).join('')}</a:tblGrid>${body}</a:tbl>`, h };
+  return { xml: `<a:tbl>${ts ? `<a:tblPr${ts.look.map(a => ` ${a}="1"`).join('')}><a:tableStyleId>${ts.id}</a:tableStyleId></a:tblPr>` : '<a:tblPr/>'}<a:tblGrid>${cols.map(c => `<a:gridCol w="${EMU(c)}"/>`).join('')}</a:tblGrid>${body}</a:tbl>`, h };
 }
 
 /** A text box's words, a line per paragraph. */
@@ -239,11 +246,13 @@ export function slidesToPptx(pages: DPage[], size: { w: number; h: number }, tit
     }
     /* each shape with the item it draws: an item read from PowerPoint keeps its shape's id, so the slide's animations
        still find it; new ones get ids not taken */
-    const parts: { item: string; xml: string }[] = [], ids = new Map<string, number[]>(), given = new Set<number>([1]);
+    const parts: { item: string; xml: string; layer?: number }[] = [], ids = new Map<string, number[]>(), given = new Set<number>([1]);
     let top = Math.max(1, above[i] ?? 1, ...Object.values(all.spids ?? {}), ...(all.groups ?? []).map(g => g.sp ?? 0)), now = '';
     if (top > 2 ** 31 - 100000) top = 1;
     const newId = () => { let n = 0; const was = all.spids?.[now]; if (was && !given.has(was) && !ids.get(now)?.length) n = was; else { do n = ++top; while (given.has(n)); } given.add(n); if (now) ids.set(now, [...(ids.get(now) ?? []), n]); return n; };
-    const add = (item: string, xml: () => string) => { now = item; const s = xml(); now = ''; if (s) parts.push({ item, xml: s }); };
+    /* (each kind of item is drawn in its own layer, in its own order: `layer` says which one a shape is in) */
+    let layer = 0;
+    const add = (item: string, xml: () => string) => { now = item; const s = xml(); now = ''; if (s) parts.push({ item, xml: s, layer }); };
     const xfrm = (X: number, Y: number, W: number, H: number) => `<a:xfrm><a:off x="${EMU(X)}" y="${EMU(Y)}"/><a:ext cx="${EMU(Math.max(1, W))}" cy="${EMU(Math.max(1, H))}"/></a:xfrm>`;
     const pic = (src: string, X: number, Y: number, W: number, H: number, alt = '') => {
       const m = /^data:image\/(png|jpeg);base64,(.*)$/.exec(src); if (!m) return '';
@@ -258,8 +267,11 @@ export function slidesToPptx(pages: DPage[], size: { w: number; h: number }, tit
     /* the slide's background: PowerPoint's own, not a shape */
     const bgc = p.covers.find(c => c.id.startsWith('CV:bg') && c.x <= 0.5 && c.y <= 0.5 && c.w >= size.w - 1 && c.h >= size.h - 1);
     const bgXml = bgc ? `<p:bg><p:bgPr><a:solidFill><a:srgbClr val="${hex6(bgc.fill)}"/></a:solidFill><a:effectLst/></p:bgPr></p:bg>` : '';
+    layer++;
     for (const c of p.covers) if (c !== bgc) add(c.id, () => `<p:sp><p:nvSpPr><p:cNvPr id="${newId()}" name="Cover"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>${xfrm(c.x, c.y, c.w, c.h)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="${hex6(c.fill)}"/></a:solidFill><a:ln><a:noFill/></a:ln></p:spPr></p:sp>`);
+    layer++;
     for (const im of p.pics) add(im.id, () => pic(im.src, im.x, im.y, im.w, im.h));
+    layer++;
     for (const b of p.boxes) {
       const bb = bbOf(b), geom = b.shape === 'circle' || b.shape === 'stamp' ? 'ellipse' : b.shape === 'cloud' ? 'cloud' : b.shape === 'diamond' ? 'diamond' : b.shape === 'slant' ? 'parallelogram' : 'roundRect';
       // a box that jumps to a page jumps to that slide in PowerPoint too
@@ -270,6 +282,7 @@ export function slidesToPptx(pages: DPage[], size: { w: number; h: number }, tit
       const fs = b.fs ?? 11, need = textHeight(lines.join('\n'), fs, b.w - 7.2) + 7.2, fit = need > b.h ? ` fontScale="${Math.max(25, Math.floor((b.h / need) * 100)) * 1000}"` : '';
       add(b.id, () => `<p:sp><p:nvSpPr><p:cNvPr id="${newId()}" name="${x(b.text || 'Shape')}">${go ? `<a:hlinkClick r:id="${go}" action="ppaction://hlinksldjump"/>` : ''}</p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>${xfrm(bb.left, bb.top, b.w, b.h)}<a:prstGeom prst="${geom}"><a:avLst/></a:prstGeom>${b.fill && b.fill !== 'none' ? `<a:solidFill><a:srgbClr val="${hex6(b.fill)}">${alphaXml(b.op)}</a:srgbClr></a:solidFill>` : b.fill || b.icon ? '<a:noFill/>' : `<a:solidFill><a:srgbClr val="FFFFFF">${alphaXml(b.op)}</a:srgbClr></a:solidFill>`}<a:ln w="19050"><a:solidFill><a:srgbClr val="${hex6(b.color ?? '#1F5FD6')}">${alphaXml(b.op)}</a:srgbClr></a:solidFill></a:ln></p:spPr><p:txBody><a:bodyPr wrap="square" lIns="45720" tIns="45720" rIns="45720" bIns="45720" anchor="ctr"><a:normAutofit${fit}/></a:bodyPr><a:lstStyle/>${lines.map((l, li) => `<a:p><a:pPr algn="ctr"/><a:r><a:rPr lang="en-US" sz="${Math.round((b.fs ?? 11) * (li >= (b.text || ' ').split('\n').length ? 85 : 100))}" b="${b.b === false || li >= (b.text || ' ').split('\n').length ? 0 : 1}"><a:solidFill><a:srgbClr val="${b.fill === 'none' || b.icon ? hex6(pageInk(p)) : '16181D'}"/></a:solidFill></a:rPr><a:t>${x(l)}</a:t></a:r></a:p>`).join('')}</p:txBody></p:sp>`);
     }
+    layer++;
     for (const l of p.links) {
       const r = linkRoute(p, l); if (!r || r.pts.length < 2) continue;
       for (let k = 0; k < r.pts.length - 1; k++) {
@@ -287,7 +300,8 @@ export function slidesToPptx(pages: DPage[], size: { w: number; h: number }, tit
     }
     /* a placeholder read from PowerPoint stays one (a title stays the slide's title) */
     const phXml = (f: DFrame) => { const m = f.ph ? /^([a-zA-Z]+)(?::(\d+))?$/.exec(f.ph) : null; return m ? `<p:ph${m[1] === 'obj' ? '' : ` type="${m[1]}"`}${m[2] ? ` idx="${m[2]}"` : ''}/>` : ''; };
-    const textFrame = (f: DFrame, paras: string) => `<p:sp><p:nvSpPr><p:cNvPr id="${newId()}" name="${f.ph ? 'Placeholder' : f.id.startsWith('FT:n') ? FOOT_N : f.id.startsWith('FT:t') ? FOOT_T : f.id.startsWith('FT:d') ? FOOT_D : 'Text'}"/><p:cNvSpPr${f.ph ? '><a:spLocks noGrp="1"/></p:cNvSpPr>' : ' txBox="1"/>'}<p:nvPr>${phXml(f)}</p:nvPr></p:nvSpPr><p:spPr>${xfrm(f.x, f.y, f.w, f.h)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${f.fill ? `<a:solidFill><a:srgbClr val="${hex6(f.fill)}"/></a:solidFill>` : '<a:noFill/>'}${f.border ? `<a:ln w="9525"><a:solidFill><a:srgbClr val="${hex6(f.border)}"/></a:solidFill></a:ln>` : ''}</p:spPr><p:txBody><a:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0"><a:spAutoFit/></a:bodyPr><a:lstStyle/>${paras}</p:txBody></p:sp>`;
+    /* (a frame with a fill or an outline is a shape of that size: it is not made as high as its words) */
+    const textFrame = (f: DFrame, paras: string) => `<p:sp><p:nvSpPr><p:cNvPr id="${newId()}" name="${f.ph ? 'Placeholder' : f.id.startsWith('FT:n') ? FOOT_N : f.id.startsWith('FT:t') ? FOOT_T : f.id.startsWith('FT:d') ? FOOT_D : 'Text'}"/><p:cNvSpPr${f.ph ? '><a:spLocks noGrp="1"/></p:cNvSpPr>' : ' txBox="1"/>'}<p:nvPr>${phXml(f)}</p:nvPr></p:nvSpPr><p:spPr>${xfrm(f.x, f.y, f.w, f.h)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${f.fill ? `<a:solidFill><a:srgbClr val="${hex6(f.fill)}"/></a:solidFill>` : '<a:noFill/>'}${f.border ? `<a:ln w="9525"><a:solidFill><a:srgbClr val="${hex6(f.border)}"/></a:solidFill></a:ln>` : ''}</p:spPr><p:txBody>${f.fill || f.border ? '<a:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0"/>' : '<a:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0"><a:spAutoFit/></a:bodyPr>'}<a:lstStyle/>${paras}</p:txBody></p:sp>`;
     // a table inside a text frame goes out as a real PowerPoint table, below whatever text comes before it
     const link = (url: string) => {
       const rid = `rIdH${rels.length}`, go = /^#page=(\d+)$/.exec(url);
@@ -334,17 +348,30 @@ export function slidesToPptx(pages: DPage[], size: { w: number; h: number }, tit
       }
       return out;
     };
+    layer++;
     for (const f of p.frames) add(f.id, () => frame(f));
+    layer++;
     for (const t of p.texts) add(t.id, () => `<p:sp><p:nvSpPr><p:cNvPr id="${newId()}" name="Text"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr>${xfrm(t.x, t.y - (t.size ?? 12), Math.max(40, t.text.length * (t.size ?? 12) * 0.6), (t.size ?? 12) * 1.4 * t.text.split('\n').length)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr><p:txBody><a:bodyPr wrap="none" lIns="0" tIns="0" rIns="0" bIns="0"/><a:lstStyle/>${t.text.split('\n').map(l => `<a:p><a:r><a:rPr lang="en-US" sz="${Math.round((t.size ?? 12) * 100)}"${t.b ? ' b="1"' : ''}><a:solidFill>${srgb(hex6(t.color ?? pageInk(p)), t.op)}</a:solidFill>${t.mono ? '<a:latin typeface="Consolas"/>' : ''}</a:rPr><a:t>${x(l)}</a:t></a:r></a:p>`).join('')}</p:txBody></p:sp>`);
+    layer++;
     for (const tb of p.tables) {
       const rh = (tb.fs ?? 10) * 2.1, w = tb.cols.reduce((a, b) => a + b, 0);
       add(tb.id, () => `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="${newId()}" name="Table"/><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="${EMU(tb.x)}" y="${EMU(tb.y)}"/><a:ext cx="${EMU(w)}" cy="${EMU(rh * tb.rows.length)}"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblPr firstRow="${tb.header ? 1 : 0}"/><a:tblGrid>${tb.cols.map(c => `<a:gridCol w="${EMU(c)}"/>`).join('')}</a:tblGrid>${tb.rows.map((r, ri) => `<a:tr h="${EMU(rh)}">${r.map(c => `<a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="${Math.round((tb.fs ?? 10) * 100)}"${tb.header && ri === 0 ? ' b="1"' : ''}/><a:t>${x(c)}</a:t></a:r></a:p></a:txBody><a:tcPr><a:lnL w="6350"><a:solidFill><a:srgbClr val="9AA3AF"/></a:solidFill></a:lnL><a:lnR w="6350"><a:solidFill><a:srgbClr val="9AA3AF"/></a:solidFill></a:lnR><a:lnT w="6350"><a:solidFill><a:srgbClr val="9AA3AF"/></a:solidFill></a:lnT><a:lnB w="6350"><a:solidFill><a:srgbClr val="9AA3AF"/></a:solidFill></a:lnB>${tb.header && ri === 0 ? '<a:solidFill><a:srgbClr val="EEF1F5"/></a:solidFill>' : '<a:noFill/>'}</a:tcPr></a:tc>`).join('')}</a:tr>`).join('')}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>`);
     }
+    layer++;
     for (const k of p.ink) {
       if (k.pts.length < 2) continue;
       const xs = k.pts.map(q => q[0]), ys = k.pts.map(q => q[1]), X = Math.min(...xs), Y = Math.min(...ys), W = Math.max(1, Math.max(...xs) - X), H = Math.max(1, Math.max(...ys) - Y);
       const path = k.pts.map((q, j) => `<a:${j ? 'lnTo' : 'moveTo'}><a:pt x="${EMU(q[0] - X)}" y="${EMU(q[1] - Y)}"/></a:${j ? 'lnTo' : 'moveTo'}>`).join('');
       add(k.id, () => `<p:sp><p:nvSpPr><p:cNvPr id="${newId()}" name="Ink"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>${xfrm(X, Y, W, H)}<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l="0" t="0" r="r" b="b"/><a:pathLst><a:path w="${EMU(W)}" h="${EMU(H)}" fill="none">${path}</a:path></a:pathLst></a:custGeom><a:noFill/><a:ln w="${EMU(k.kind === 'hl' ? 12 : (k.pts[0][2] || 2))}" cap="rnd"><a:solidFill><a:srgbClr val="${hex6(k.col)}">${alphaXml((k.kind === 'hl' ? 0.35 : 1) * (k.op ?? 1))}</a:srgbClr></a:solidFill><a:round/>${k.kind === 'arrow' ? '<a:tailEnd type="triangle"/>' : ''}</a:ln></p:spPr></p:sp>`);
+    }
+    /* shapes read from a PowerPoint slide go back in the order the slide drew them, each kind keeping its own order
+       (as set here); new ones go on top of their kind */
+    if (all.zs) {
+      const zOf = (q: { item: string; layer?: number }) => (q.layer ? all.zs![q.item] ?? Infinity : -Infinity);
+      const lanes = new Map<number, typeof parts>(); for (const q of parts) (lanes.get(q.layer ?? 0) ?? lanes.set(q.layer ?? 0, []).get(q.layer ?? 0)!).push(q);
+      const heads = [...lanes.values()], merged: typeof parts = [];
+      while (heads.some(l => l.length)) { let best = -1; heads.forEach((l, k) => { if (l.length && (best < 0 || zOf(l[0]) < zOf(heads[best][0]))) best = k; }); merged.push(heads[best].shift()!); }
+      parts.splice(0, parts.length, ...merged);
     }
     /* items that are one group, and the pieces one animated shape became, go out as a PowerPoint group */
     const animated = new Set((all.builds ?? []).flatMap(b => [...b.ids, ...(b.out ?? [])])), bySp = new Map<number, string[]>(), together = [...(all.groups ?? [])];
@@ -530,12 +557,16 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
     const tree = [...s.getElementsByTagName('*')].find(e => e.localName === 'spTree');
     /* the items each of the slide's shapes became (by the shape's id), for its animations */
     const made = new Map<string, string[]>(), spids: Record<string, number> = {}, groups: { items: string[]; sp?: number }[] = [];
+    /* the place each item's shape has in the slide's drawing order (the items one shape became share it) */
+    const zs: Record<string, number> = {};
+    let zc = 0;
     let groupDepth = 0;
     const lens = () => [page.frames.length, page.pics.length, page.covers.length, page.boxes.length, page.ink.length];
     const note = (el: Element, before: number[]) => {
       if (skipPh) return;
-      const spid = byLocal(el, 'cNvPr')[0]?.getAttribute('id'); if (!spid) return;
       const ids = [page.frames, page.pics, page.covers, page.boxes, page.ink].flatMap((l, i) => (l as { id: string }[]).slice(before[i]).map(x => x.id));
+      { const z = ++zc; for (const id of ids) if (!(id in zs)) zs[id] = z; }
+      const spid = byLocal(el, 'cNvPr')[0]?.getAttribute('id'); if (!spid) return;
       if (ids.length) made.set(spid, [...(made.get(spid) ?? []), ...ids]);
       /* (the innermost shape an item came from: shapes in a group are noted before the group) */
       const n = Number(spid); if (Number.isInteger(n) && n > 0 && n < 2 ** 31) { for (const id of ids) if (!(id in spids)) spids[id] = n; if (el.localName === 'grpSp' && !groupDepth && !keptDepth && ids.length > 1 && !ids.some(q => q.startsWith('KP'))) groups.push({ items: ids, sp: n }); }
@@ -610,7 +641,12 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
         } else if (ln === 'sp') {
           const spPr = [...el.children].find(c => c.localName === 'spPr');
           const fill = spPr ? [...spPr.children].find(c => /^(solidFill|gradFill)$/.test(c.localName)) : null, line = spPr ? [...spPr.children].find(c => c.localName === 'ln') : null;
-          const bgColor = fill ? color(fill) : undefined, lineColor = line && !first(line, 'noFill') ? color(line) : undefined;
+          /* a shape PowerPoint styles from its theme (p:style, as every shape it inserts) and that sets no fill or line of
+             its own has the style's: the theme's fill and line of that number, in the colour the style gives */
+          const sty = [...el.children].find(c => c.localName === 'style'), ref = (n: string) => { const r = sty ? [...sty.children].find(c => c.localName === n) : undefined; return r && Number(r.getAttribute('idx') ?? 0) > 0 ? r : undefined; };
+          const ownFill = !!spPr && [...spPr.children].some(c => /^(noFill|solidFill|gradFill|blipFill|pattFill|grpFill)$/.test(c.localName));
+          const bgColor = fill ? color(fill) : !ownFill && ref('fillRef') ? color(ref('fillRef')!) : undefined;
+          const lineColor = line && first(line, 'noFill') ? undefined : (line ? color(line) : undefined) ?? (ref('lnRef') && !(line && [...line.children].some(c => /^(solidFill|gradFill|pattFill)$/.test(c.localName))) ? color(ref('lnRef')!) : undefined);
           const tb = [...el.children].find(c => c.localName === 'txBody');
           // a title placeholder with no size of its own is a title size, not body text
           const pht = ph?.type ?? '';
@@ -642,7 +678,8 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
           const plain = html.replace(/<br>/g, '\n').replace(/<\/p>/g, '\n').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\n+$/, '').trim();
           const shapeOfGeom = (g: string | null | undefined): DBox['shape'] => g === 'ellipse' ? 'circle' : g === 'diamond' ? 'diamond' : g === 'parallelogram' ? 'slant' : 'box';
           /* (a shape's own words have one size and weight: words that differ from one another within it are richer) */
-          const look = !inSmart && geom && geom !== 'rect' && plain && plain.length <= 120 && !/<(table|ul|ol|img)/.test(html) ? sameLook(html) : null;
+          /* (words in the colour a shape's words are written in, dark on a fill, else the page's ink, are its own) */
+          const look = !inSmart && geom && geom !== 'rect' && plain && plain.length <= 120 && !/<(table|ul|ol|img)/.test(html) ? sameLook(html, bgColor ? '#16181D' : pageInk(page)) : null;
           if (look) {
             page.boxes.push({ id: uid('DB:'), text: plain, shape: shapeOfGeom(geom), x: px + W / 2, y: py + H / 2, w: W, h: H, color: lineColor ?? bgColor ?? '#1F5FD6', fill: bgColor ?? 'none', ...(look.fs ? { fs: look.fs } : {}), ...(look.b ? {} : { b: false }) });
             return;
@@ -651,7 +688,9 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
           if ((geom === 'ellipse' || geom === 'diamond' || geom === 'parallelogram' || (geom && geom !== 'rect' && (inSmart || plain.length <= 120))) && plain) {
             page.boxes.push({ id: uid('DB:'), text: '', shape: shapeOfGeom(geom), x: px + W / 2, y: py + H / 2, w: W, h: H, color: lineColor ?? bgColor ?? '#1F5FD6', fill: bgColor ?? 'none' });
             /* (SmartArt's words are in the middle of their shape: about where, from their size and length) */
-            const high = inSmart ? html.split(/<\/(?:p|li)>/).slice(0, -1).reduce((a, q) => { const fs = Number(/font-size:([\d.]+)px/.exec(q)?.[1] ?? 18); return a + fs * 1.1 * Math.max(1, Math.ceil((q.replace(/<[^>]+>/g, '').length * fs * 0.5) / Math.max(20, W))); }, 0) : H, dy = Math.max(0, (H - high) / 2);
+            /* (and a shape's words set in its middle, as PowerPoint's own shapes have them, the same) */
+            const mid = inSmart || (tb ? first(tb, 'bodyPr')?.getAttribute('anchor') === 'ctr' : false);
+            const high = mid ? html.split(/<\/(?:p|li)>/).slice(0, -1).reduce((a, q) => { const fs = Number(/font-size:([\d.]+)px/.exec(q)?.[1] ?? 18); return a + fs * 1.1 * Math.max(1, Math.ceil((q.replace(/<[^>]+>/g, '').length * fs * 0.5) / Math.max(20, W))); }, 0) : H, dy = Math.max(0, (H - high) / 2);
             page.frames.push({ id: uid('TF:'), x: px, y: py + dy, w: Math.max(W, 20), h: H - dy, html });
             return;
           }
@@ -730,7 +769,11 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
               const cs = Number(tc.getAttribute('gridSpan') ?? 1), rs = Number(tc.getAttribute('rowSpan') ?? 1);
               return `<td${cs > 1 ? ` colspan="${cs}"` : ''}${rs > 1 ? ` rowspan="${rs}"` : ''} style="${cellStyle(tc)}">${tc.textContent?.trim() ? txHtml(tc) : '<br>'}</td>`;
             }).join('')}</tr>`).join('');
-            page.frames.push({ id: uid('TF:'), x: px, y: py, w: W, h: H, html: sanitizeHtml(`<table data-style="grid" style="border-collapse:collapse;width:100%"><tbody>${rows}</tbody></table>`) });
+            /* the table's PowerPoint style and which of its parts it marks (header row, banded rows…), kept for saving back */
+            const tp = [...tbl.children].find(c => c.localName === 'tblPr'), sid = (tp ? first(tp, 'tableStyleId')?.textContent ?? '' : '').trim();
+            const tlook = tp ? TABLE_LOOK.filter(a => /^(1|true)$/.test(tp.getAttribute(a) ?? '')) : [];
+            const ts = /^\{[0-9A-Fa-f-]{36}\}$/.test(sid) ? ` data-tstyle="${[sid, ...tlook].join(' ')}"` : '';
+            page.frames.push({ id: uid('TF:'), x: px, y: py, w: W, h: H, html: sanitizeHtml(`<table data-style="grid"${ts} style="border-collapse:collapse;width:100%"><tbody>${rows}</tbody></table>`) });
           }
         }
       }
@@ -791,6 +834,7 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
       }
     }
     if (Object.keys(spids).length) page.spids = spids;
+    if (Object.keys(zs).length) page.zs = zs;
     const here = new Set([...page.frames, ...page.pics, ...page.covers, ...page.boxes, ...page.ink].map(q => q.id)), kept = groups.filter(g => g.items.every(q => here.has(q)));
     if (kept.length) page.groups = kept;
     page.slide = path;
@@ -880,7 +924,7 @@ function colourOf(el: Element): string | null {
  *  layout and master, the master's text style). */
 /** The look a shape's words share, when they all have one: their size and whether bold (a shape's text is written with
  *  those alone). Null when the words differ in it, or any is slanted, underlined, coloured, in a font of its own or a link. */
-function sameLook(html: string): { fs?: number; b: boolean } | null {
+function sameLook(html: string, ink = ''): { fs?: number; b: boolean } | null {
   const body = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html').body, looks = new Set<string>();
   let fs: number | undefined, b = false;
   const w = body.ownerDocument.createTreeWalker(body, 4);
@@ -888,7 +932,10 @@ function sameLook(html: string): { fs?: number; b: boolean } | null {
     if (!n.nodeValue?.trim()) continue;
     const el = n.parentElement!, span = el.closest('span[style]') as HTMLElement | null, par = el.closest('p, li') as HTMLElement | null;
     const st = span?.getAttribute('style') ?? '';
-    if (el.closest('a') || /font-style|text-decoration|color:|font-family/.test(st)) return null;
+    if (el.closest('a') || /font-style|text-decoration|font-family/.test(st)) return null;
+    /* (a colour of their own, on the words or their paragraph, other than the one they are written in) */
+    const col = /(?:^|[;\s"])color:\s*([^;"]+)/.exec(st)?.[1] ?? /(?:^|[;\s"])color:\s*([^;"]+)/.exec(par?.getAttribute('style') ?? '')?.[1];
+    if (col && col.trim().toLowerCase() !== ink.toLowerCase()) return null;
     const size = Number(/font-size:([\d.]+)px/.exec(st)?.[1] ?? /font-size:([\d.]+)px/.exec(par?.getAttribute('style') ?? '')?.[1]) || undefined;
     fs = size; b = /font-weight:700/.test(st);
     looks.add(`${size}|${b}`);
