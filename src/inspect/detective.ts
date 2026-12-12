@@ -73,6 +73,15 @@ export function countActions(doc: PDFDocument): { js: number; launch: number; ur
   return n;
 }
 const fmtDate = (d?: Date) => (d ? d.toLocaleString(currentLang()) : t('not recorded'));
+
+/** A PDF name as it reads: its #xx escapes decoded ("Arial#20Bold" is "Arial Bold"; pdf-lib decodes only upper-case
+ *  ones) and its bytes read as UTF-8 when they are, as a Japanese font's name is. */
+export function nameText(n: PDFName): string {
+  const s = n.decodeText().replace(/#([0-9a-fA-F]{2})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16)));
+  if (!/[\u0080-\u00ff]/.test(s)) return s;
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(s, ch => ch.charCodeAt(0) & 0xff)); } catch { return s; }
+}
+
 /** A page's width as shown (its crop box, turned): the space scanPage measures pictures in. */
 export const shownWidth = (p: import('pdf-lib').PDFPage) => { const b = p.getCropBox(); return p.getRotation().angle % 180 ? b.height : b.width; };
 const kb = (n: number) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
@@ -209,7 +218,7 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
     const desc = o.lookup(PDFName.of('DescendantFonts'));
     if (!fd && desc instanceof PDFArray) { const c = desc.lookup(0); if (c instanceof PDFDict) fd = c.lookup(PDFName.of('FontDescriptor')); }
     const emb = fd instanceof PDFDict && !!(fd.get(PDFName.of('FontFile')) || fd.get(PDFName.of('FontFile2')) || fd.get(PDFName.of('FontFile3')));
-    const name = o.get(PDFName.of('BaseFont'))?.toString().slice(1) ?? t('(unnamed)');
+    const base = o.lookup(PDFName.of('BaseFont')), name = base instanceof PDFName ? nameText(base) : t('(unnamed)');
     fontRows.push([name.replace(/^[A-Z]{6}\+/, ''), sub, emb ? (/^[A-Z]{6}\+/.test(name) ? t('Embedded (subset)') : t('Embedded')) : sub === 'Type3' ? t('Drawn shapes') : t('Not embedded')]);
   }
   const notEmb = fontRows.filter(f => f[2] === t('Not embedded')).length;
