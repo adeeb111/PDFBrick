@@ -442,8 +442,9 @@ export function saveDrawingsOp(pages: Map<number, DPage>, mode: 'editable' | 'fl
         const pairs = await drawOnPages(doc, drawn, layout);
         stopIfAborted(signal);
         addPageLinks(doc, pages);
-        /* (a replaced line's old words gone from the page: the old content goes from the file too, not kept unused) */
-        if (erased) collectGarbage(doc);
+        /* (a replaced line's old words gone from the page, or art drawn before: the old content goes from the file
+           too, not kept unused) */
+        collectGarbage(doc);
         if (mode === 'editable') {
           /* (with its covers done: the words under them are gone, nothing is erased again at the next save) */
           storeJson(doc, drawn, states);
