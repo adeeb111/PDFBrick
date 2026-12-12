@@ -23,6 +23,7 @@ describe('layouts made again from a tagged file', () => {
   it('say the new file is not tagged, only when the original was', async () => {
     expect(await untaggedNote(await file(true))).toMatch(/tagged for screen readers/);
     expect(await untaggedNote(await file(false))).toBe('');
+    expect(await carryOver(await file(false), await PDFDocument.create())).toBe(false);
   });
 
   it('keep the language and XMP, without claiming PDF/UA', async () => {
@@ -34,7 +35,7 @@ describe('layouts made again from a tagged file', () => {
 
   it('the picture copy keeps them too', async () => {
     const out = await PDFDocument.create(); out.addPage();
-    await carryOver(await file(true), out);
+    expect(await carryOver(await file(true), out)).toBe(true); /* and says the file is tagged, so it is not read again for the note */
     expect((out.catalog.lookup(PDFName.of('Lang')) as PDFString).decodeText()).toBe('en-CA');
     expect(xmpOf(out)).toContain('Guide');
   });

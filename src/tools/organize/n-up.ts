@@ -1,6 +1,6 @@
-import { PDFDocument, rgb } from 'pdf-lib';
+import { PDFDocument, PDFName, rgb } from 'pdf-lib';
 import type { ToolContext } from '../types';
-import { requireDoc, baseName, untaggedNote } from './_shared';
+import { requireDoc, baseName, taggedNote } from './_shared';
 import { t } from '../../i18n/i18n';
 
 const SHEETS: Record<string, [number, number]> = { a4: [595.28, 841.89], letter: [612, 792], a3: [841.89, 1190.55] };
@@ -44,5 +44,5 @@ export async function run(ctx: ToolContext) {
   if (marks.length) writeOutline(out, marks);
   (await import('../../core/ops')).copyInfo(src, out);
   await ctx.openAsNew(`${baseName(ctx.docName())}-${n}up.pdf`, await out.save());
-  ctx.toast(t('Made a {n}-up file. It opened as a new tab.', { n }) + await untaggedNote(ctx.controller.current(id).bytes));
+  ctx.toast(t('Made a {n}-up file. It opened as a new tab.', { n }) + taggedNote(src.catalog.has(PDFName.of('StructTreeRoot'))));
 }
