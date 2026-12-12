@@ -80,3 +80,28 @@ describe('Form Studio', () => {
     expect(h.asked).toEqual([]);
   });
 });
+
+/* H5-11: the Answers menu answers the keys like every other menu, and Esc there does not close the studio */
+describe('Form Studio: the Answers menu', () => {
+  it('goes through its items with the arrows; Esc closes the menu only, back to its button; a click elsewhere closes it', async () => {
+    const btn = document.querySelector<HTMLElement>('[data-data]')!, menu = document.querySelector<HTMLElement>('.fdmenu')!;
+    btn.focus(); btn.click();
+    expect(menu.hidden).toBe(false);
+    expect(btn.getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(menu.querySelector('[data-imp]'));
+    key('ArrowDown'); expect((document.activeElement as HTMLElement).dataset.exp).toBe('json');
+    key('End'); expect((document.activeElement as HTMLElement).dataset.exp).toBe('fdf');
+    key('Home'); expect(document.activeElement).toBe(menu.querySelector('[data-imp]'));
+    key('Escape'); await tick();
+    expect(menu.hidden).toBe(true);
+    expect(dlg()).not.toBeNull();
+    expect(h.asked).toEqual([]);
+    expect(document.activeElement).toBe(btn);
+    /* the next Esc is the studio's again */
+    btn.click(); expect(menu.hidden).toBe(false);
+    document.querySelector('.flist')!.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(menu.hidden).toBe(true);
+    key('Escape'); await tick();
+    expect(dlg()).toBeNull();
+  });
+});
