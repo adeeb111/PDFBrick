@@ -1,7 +1,7 @@
 // TopoDraw editing features that don't need the DOM: clipboard, paste detection, eraser cuts,
 // lasso, format painter, templates, exports and drawing text for search. Ported from TopoDraw
 // 2.9.2 including the DR292 review fixes (locked items are skipped, tables are bounded, etc.).
-import { uid, bbOf, parseTsv, type DPage, type DBox, type DText, type DTable, type DPic, type DInk, type DLink, type Shape } from './model';
+import { uid, bbOf, mapInk, parseTsv, type DPage, type DBox, type DText, type DTable, type DPic, type DInk, type DLink, type Shape } from './model';
 import { toPrims, toSvg, ROW_H, withoutHidden, type Prim } from './display';
 import { type Pt } from './geometry';
 import { styled } from './linktypes';
@@ -49,7 +49,7 @@ export function pasteClip(p: DPage, clip: Clip, dx: number, dy: number, here?: s
   for (const t of c.texts) { re(t, 'DT:'); t.x += dx; t.y += dy; p.texts.push(t); }
   for (const n of c.notes) { re(n, 'DN:'); n.x += dx; n.y += dy; p.notes.push(n); }
   // DR292: highlighter and arrow strokes keep their kind when copied
-  for (const k of c.ink) { re(k, 'K:'); k.pts = k.pts.map(q => [q[0] + dx, q[1] + dy, q[2]]); delete k.lock; p.ink.push(k); }
+  for (const k of c.ink) { re(k, 'K:'); mapInk(k, q => [q[0] + dx, q[1] + dy, q[2]]); delete k.lock; p.ink.push(k); }
   for (const t of c.tables) { re(t, 'TB:'); t.x += dx; t.y += dy; delete t.lock; p.tables.push(t); }
   for (const i of c.pics) { re(i, 'DP:'); i.x += dx; i.y += dy; delete i.lock; p.pics.push(i); }
   /* (a copy is this page's own: no longer the PowerPoint master text or chart it was read from, so it is written fresh) */
@@ -161,7 +161,7 @@ export function scaleItems(p: DPage, sel: Set<string>, c: Pt, f: number) {
   for (const b of p.boxes) if (sel.has(b.id) && !b.lock) { b.x = sx(b.x); b.y = sy(b.y); b.w *= f; b.h *= f; b.fs = (b.fs || (b.icon ? 10 : 11)) * f; }   /* the default size scales too, as the box does */
   for (const t of [...p.texts, ...p.notes]) if (sel.has(t.id) && !t.lock) { t.x = sx(t.x); t.y = sy(t.y); }
   for (const t of p.texts) if (sel.has(t.id) && !t.lock) t.size = (t.size || 12) * f;
-  for (const k of p.ink) if (sel.has(k.id) && !k.lock) k.pts = k.pts.map(q => [sx(q[0]), sy(q[1]), q[2] * f]);
+  for (const k of p.ink) if (sel.has(k.id) && !k.lock) mapInk(k, q => [sx(q[0]), sy(q[1]), q[2] * f]);
   for (const t of p.tables) if (sel.has(t.id) && !t.lock) { t.x = sx(t.x); t.y = sy(t.y); t.cols = t.cols.map(w => w * f); t.fs = (t.fs || 10) * f; }
   for (const i of p.pics) if (sel.has(i.id) && !i.lock) { i.x = sx(i.x); i.y = sy(i.y); i.w *= f; i.h *= f; }
   for (const i of p.frames) if (sel.has(i.id) && !i.lock) { i.x = sx(i.x); i.y = sy(i.y); i.w *= f; i.h *= f; i.html = scaleWords(i.html, f); }

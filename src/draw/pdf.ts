@@ -219,7 +219,12 @@ function primOps(p: Prim, ctx: Ctx): PDFOperator[] {
     ops.push(setLineWidth(p.sw), setStrokingRgbColor(...col(hex(p.stroke))), setLineCap(LineCapStyle.Round), setLineJoin(LineJoinStyle.Round));
     if (p.dash === 'dash') ops.push(setDashPattern([6, 4], 0)); else if (p.dash === 'dot') ops.push(setDashPattern([1.5, 3], 0));
     // a filled outline (a diamond, a slanted box) is closed and filled under its stroke
-    if (p.fill) ops.push(setFillingRgbColor(...col(hex(p.fill))), moveTo(p.pts[0].x, p.pts[0].y), ...p.pts.slice(1).map(q => lineTo(q.x, q.y)), closePath(), fillAndStroke());
+    /* its holes (a ring traced from a picture) are more closed outlines, cut out by the even-odd rule */
+    if (p.fill) {
+      const ring = (q: { x: number; y: number }[]) => [moveTo(q[0].x, q[0].y), ...q.slice(1).map(v => lineTo(v.x, v.y)), closePath()];
+      const holes = (p.holes ?? []).filter(h => h.length > 2);
+      ops.push(setFillingRgbColor(...col(hex(p.fill))), ...ring(p.pts), ...holes.flatMap(ring), holes.length ? PDFOperator.of(PDFOperatorNames.FillEvenOddAndStroke) : fillAndStroke());
+    }
     else ops.push(...(p.smooth ? smoothOps(p.pts) : [moveTo(p.pts[0].x, p.pts[0].y), ...p.pts.slice(1).map(q => lineTo(q.x, q.y))]), stroke());
     if (p.dash) ops.push(setDashPattern([], 0));
     const heads = [p.arrowEnd ? arrowHead(p.pts[p.pts.length - 2], p.pts[p.pts.length - 1], 7 + p.sw) : null, p.arrowStart ? arrowHead(p.pts[1], p.pts[0], 7 + p.sw) : null];
