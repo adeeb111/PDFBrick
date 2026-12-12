@@ -201,7 +201,9 @@ function eachXmp(doc: PDFDocument, visit: (text: string, owner: PDFDict) => void
   for (const [, o] of doc.context.enumerateIndirectObjects()) {
     const d = o instanceof PDFDict ? o : o instanceof PDFStream ? o.dict : null, x = d?.lookup(PDFName.of('Metadata'));
     if (d && x instanceof PDFRawStream) { let s: string; try { s = new TextDecoder().decode(decodeWhole(x)); } catch { s = latin(x.contents); }
-      /* (a letter may be written as its number, &#101;: the words are looked for in both) */
+      /* (a letter may be written as its number, &#101;: the words are looked for in both; the names of its elements
+         and attributes, xmp:MetadataDate, pdf:Producer, are the format's own and not looked in) */
+      s = s.replace(/<[/?!]?[\w:.-]*/g, '<').replace(/[\w:.-]+(\s*=\s*["'])/g, '$1');
       const plain = unescape(s); visit(plain === s ? s : `${s}\n${plain}`, d); }
   }
 }
@@ -327,7 +329,7 @@ function renameState(doc: PDFDocument, field: PDFDict, from: PDFName, to: PDFNam
  *  found only once line breaks or joined letters are set aside is replaced whole. A comment or form field changed
  *  loses its drawn appearance, which shows the old text (the reader draws it again from the new text); metadata
  *  holding the words goes whole. Returns how many places changed. */
-export function blankElsewhere(doc: PDFDocument, wanted: Wanted[]): number {
+export function blankElsewhere(doc: PDFDocument, wanted: Wanted[], cleaned?: Set<string>): number {
   let n = 0;
   const words = wanted.filter(w => typeof w !== 'string' || w.trim());
   const any = (s: string) => words.some(w => hit(s, w));
@@ -338,7 +340,7 @@ export function blankElsewhere(doc: PDFDocument, wanted: Wanted[]): number {
     const v = read(slot);
     /* (a tick box's or option's answer is a name, the same one its boxes and their looks use: all renamed) */
     if (v instanceof PDFName && slot.kind === 'form' && any(v.decodeText())) {
-      n++;
+      n++; cleaned?.add(kindName('form'));
       const to = renamed.get(v) ?? PDFName.of(`Redacted${renamed.size + 1}`); renamed.set(v, to);
       if (slot.holder instanceof PDFDict) renameState(doc, slot.owner, v, to); else slot.holder.set(slot.key as number, to);
       return;
@@ -354,11 +356,11 @@ export function blankElsewhere(doc: PDFDocument, wanted: Wanted[]): number {
     if (s === was) return;
     if (slot.kind === 'other' && slot.holder instanceof PDFArray && typeof slot.key === 'number' && slot.key % 2 === 0) {
       const to = PDFHexString.fromText(`${s} ${destNames.size + 1}`);
-      destNames.set(was, to); write(slot, to); n++;
+      destNames.set(was, to); write(slot, to); n++; cleaned?.add(kindName(slot.kind));
       return;
     }
     write(slot, PDFHexString.fromText(s));
-    n++;
+    n++; cleaned?.add(kindName(slot.kind));
     /* any matched text of a comment or field makes its drawing go: a stamp can draw its author ("APPROVED by …"), so a
        look that might show the words is never kept (round 2, CODE-2) */
     if (slot.kind === 'comments' || slot.kind === 'form') redraw.add(slot.owner);
@@ -375,11 +377,11 @@ export function blankElsewhere(doc: PDFDocument, wanted: Wanted[]): number {
     const v = o.get(PDFName.of(k)), to = isText(v) ? destNames.get(v.decodeText()) : undefined;
     if (to) o.set(PDFName.of(k), to);
   }
-  eachXmp(doc, (x, owner) => { if (any(x)) { owner.delete(PDFName.of('Metadata')); n++; } });
+  eachXmp(doc, (x, owner) => { if (any(x)) { owner.delete(PDFName.of('Metadata')); n++; cleaned?.add(t('document properties')); } });
   eachContent(doc, (src, put) => {
     if (!inlineTexts(src).some(any)) return;
     put(withoutInlineAlt(src, x => any(contentString(x))));
-    n++;
+    n++; cleaned?.add(kindName('alt'));
   });
   eachScript(doc, (src, put) => {
     let s = src;
@@ -389,12 +391,12 @@ export function blankElsewhere(doc: PDFDocument, wanted: Wanted[]): number {
     }
     /* (found only once spacing or joined letters are set aside: the script or data goes whole) */
     if (any(s)) s = '';
-    if (s !== src) { put(s); n++; }
+    if (s !== src) { put(s); n++; cleaned?.add(kindName('other')); }
   });
   // a comment, stamp or field box whose drawing shows the words loses the drawing (the reader draws a field again)
   eachAppearance(doc, (o, x) => {
     if (!any(x)) return;
-    o.delete(PDFName.of('AP')); n++;
+    o.delete(PDFName.of('AP')); n++; cleaned?.add(kindName(o.get(PDFName.of('Subtype'))?.toString() === '/Widget' ? 'form' : 'comments'));
     if (af instanceof PDFDict && o.get(PDFName.of('Subtype'))?.toString() === '/Widget') af.set(PDFName.of('NeedAppearances'), doc.context.obj(true));
   });
   return n;
@@ -418,6 +420,22 @@ export function leftElsewhere(doc: PDFDocument, wanted: Wanted[]): boolean {
  *  files. */
 export const cleanedByRedact = () => [t('bookmarks'), t('alternate text of pictures or parts'), t('comments'), t('form answers'), t('document properties'), t('names of attached files'), t('links, scripts and other names')];
 
+/** The PDF's own words, written bare in the file: the word found as one of these is not left text. */
+const SYNTAX = new Set(['obj', 'endobj', 'stream', 'endstream', 'xref', 'trailer', 'startxref', 'true', 'false', 'null']);
+const DELIM = /[\s()<>[\]{}/%]/;
+/** Whether `w` is written in the raw file other than as the PDF's own syntax: inside a name (/Length, /Filter,
+ *  /Metadata, a dictionary's key or a value such as /FlateDecode) or a keyword (endstream) it is not counted. */
+function inRaw(raw: string, w: string): boolean {
+  for (let i = raw.indexOf(w); w && i >= 0; i = raw.indexOf(w, i + 1)) {
+    let a = i, b = i + w.length;
+    while (a > 0 && !DELIM.test(raw[a - 1])) a--;
+    while (b < raw.length && !DELIM.test(raw[b])) b++;
+    if (raw[a - 1] === '/' || SYNTAX.has(raw.slice(a, b))) continue;
+    return true;
+  }
+  return false;
+}
+
 /** Past this size the file's raw bytes are not read as one text (its streams and strings still are). */
 const RAW_MAX = 64 << 20;
 
@@ -430,7 +448,7 @@ export async function inFileData(bytes: Uint8Array, words: string[]): Promise<st
   const wanted = words.filter(w => skeleton(w));
   if (!wanted.length) return [];
   const doc = await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true, throwOnInvalidObject: false });
-  const found = new Set<string>();
+  const found = new Set<string>(), xmp: string[] = [];
   const look = (text: string) => { const k = skeleton(text); for (const w of wanted) if (k.includes(skeleton(w))) found.add(w); };
   for (const [, o] of doc.context.enumerateIndirectObjects()) {
     if (found.size === wanted.length) break;
@@ -444,15 +462,19 @@ export async function inFileData(bytes: Uint8Array, words: string[]): Promise<st
     }
     if (!(o instanceof PDFRawStream)) continue;
     const d = o.dict, sub = d.get(PDFName.of('Subtype'))?.toString(), type = d.get(PDFName.of('Type'))?.toString();
+    if (type === '/Metadata') xmp.push(latin(o.contents));
     if (sub === '/Image' || type === '/EmbeddedFile' || type === '/Metadata' || ['Length1', 'Length2', 'Length3'].some(k => d.has(PDFName.of(k))) || ['/Type1C', '/CIDFontType0C', '/OpenType'].includes(sub ?? '')) continue;
     let src: string; try { src = latin(decodeWhole(o)); } catch { continue; }
     look(drawnText(src));
   }
   const long = wanted.filter(w => skeleton(w).length >= 6 && /\p{L}/u.test(w) && !found.has(w));
   if (long.length && bytes.length <= RAW_MAX) {
-    const raw = latin(bytes).toLowerCase(), hexRaw = raw.replace(/\s+/g, '');
+    /* (the XMP is looked at, as words, by foundElsewhere: its own element names are not looked for here) */
+    let all = latin(bytes);
+    for (const x of xmp) { const at = x.length > 16 ? all.indexOf(x) : -1; if (at >= 0) all = all.slice(0, at) + ' '.repeat(x.length) + all.slice(at + x.length); }
+    const raw = all.toLowerCase(), hexRaw = raw.replace(/\s+/g, '');
     const utf16 = (w: string) => [...w].map(c => c.charCodeAt(0).toString(16).padStart(4, '0')).join('');
-    for (const w of long) if (raw.includes(w.toLowerCase()) || hexRaw.includes(utf16(w.toLowerCase())) || hexRaw.includes(utf16(w).toLowerCase())) found.add(w);
+    for (const w of long) if (inRaw(raw, w.toLowerCase()) || hexRaw.includes(utf16(w.toLowerCase())) || hexRaw.includes(utf16(w).toLowerCase())) found.add(w);
   }
   return wanted.filter(w => found.has(w));
 }

@@ -231,10 +231,30 @@ describe('the words taken out, looked for in the rest of the file (S-03)', () =>
     return { res, text: res.checks.map(r => r.join(' | ')).join('\n') };
   }
 
-  it('fails when the words are still in the document\'s properties', async () => {
-    const { res, text } = await marked(doc => { doc.setTitle('Jane Roe'); doc.setSubject('About Jane Roe'); });
-    expect(res.passed).toBe(false);
-    expect(text).toMatch(/document properties \| FAILED/);
+  it('takes the words out of the properties, bookmarks and comments too, as Mark all does, says so, and passes', async () => {
+    const { res, text } = await marked(doc => {
+      doc.setTitle('Jane Roe'); doc.setSubject('About Jane Roe'); doc.setAuthor('Jane Roe'); doc.setProducer('Jane Roe Writer');
+      const note = doc.context.register(doc.context.obj({ Type: 'Annot', Subtype: 'Text', Rect: [10, 10, 30, 30], Contents: PDFString.of('ask Jane Roe') }));
+      doc.addPage([612, 792]).node.set(PDFName.of('Annots'), doc.context.obj([note]));
+    });
+    expect(res.passed).toBe(true);
+    expect(text).toMatch(/document properties, comments \| Gone: replaced by a black bar/);
+    const back = await PDFDocument.load(res.out, { updateMetadata: false });
+    for (const v of [back.getTitle(), back.getSubject(), back.getAuthor(), back.getProducer()]) expect(v).not.toMatch(/Jane|Roe/);
+  }, 120_000);
+
+  it('does not fail on a word that is also one of the PDF\'s own names (Length, Filter, Subtype, Metadata)', async () => {
+    for (const word of ['Length', 'Filter', 'Subtype', 'Metadata']) {
+      const doc = await PDFDocument.create(), page = doc.addPage([612, 792]), font = await doc.embedFont(StandardFonts.Helvetica);
+      page.drawText('Keep ', { x: 40, y: 700, size: 12, font });
+      const x0 = 40 + font.widthOfTextAtSize('Keep ', 12);
+      page.drawText(word, { x: x0, y: 700, size: 12, font });
+      const x = '<?xpacket begin=""?><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmp:MetadataDate="2026-12-12"><xmp:Subtype>a</xmp:Subtype></rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end="w"?>';
+      doc.catalog.set(PDFName.of('Metadata'), doc.context.register(doc.context.stream(x, { Type: 'Metadata', Subtype: 'XML' })));
+      const res = await redact(nodeRenderer(), await doc.save(), new Map([[0, [{ x: x0 - 0.5, y: 792 - 700 - 11, w: font.widthOfTextAtSize(word, 12) + 1, h: 16 }]]]), false, []);
+      expect(res.checks.map(r => r.join(' | ')).join('\n')).not.toMatch(/FAILED/);
+      expect(res.passed).toBe(true);
+    }
   }, 120_000);
 
   it('fails when the words are still in the file where no one sees them', async () => {
