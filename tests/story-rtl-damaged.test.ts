@@ -2,6 +2,7 @@
 // Story: an Arabic story reads right to left in the web page and the photo book, and one damaged picture does not stop
 // the photo book.
 import { describe, it, expect, vi } from 'vitest';
+import { PDFDocument } from 'pdf-lib';
 
 const drawn: { s: string; x: number; anchor?: string }[] = [];
 vi.mock('../src/tools/_text', () => ({
@@ -37,5 +38,18 @@ describe('Story in a right-to-left language', () => {
     expect(ar.anchor).toBe('end');
     expect(en.anchor).toBe('start');
     expect(ar.x).toBeGreaterThan(en.x);
+  });
+});
+
+describe('Photo book with a damaged picture', () => {
+  it('makes the book anyway, with that picture marked and the others in place', async () => {
+    const s = newStory();
+    s.scenes = [newScene('picture', { src: PNG, caption: 'good' }), newScene('picture', { src: 'data:image/jpeg;base64,AAAAAAAA', caption: 'broken' }), newScene('picture', { src: 'data:image/png;base64,iVBORw0KGgo=', caption: 'cut short' })];
+    drawn.length = 0;
+    const bytes = await photoBook(s);
+    const pdf = await PDFDocument.load(bytes);
+    expect(pdf.getPageCount()).toBe(3);
+    expect(drawn.filter(d => d.s === 'That picture could not be read.').length).toBe(2);
+    expect(drawn.map(d => d.s)).toEqual(expect.arrayContaining(['good', 'broken', 'cut short']));
   });
 });
