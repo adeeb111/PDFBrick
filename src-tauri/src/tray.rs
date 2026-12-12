@@ -80,6 +80,22 @@ pub fn set_autostart(on: bool) -> Result<(), String> {
 /// What the Run key holds: the program, quoted (a path with spaces), started with --tray.
 fn run_value(exe: &std::path::Path) -> String { format!("\"{}\" --tray", exe.display()) }
 
+/// The mark the installer looks for (windows/hooks.nsh, PDFBRICK_FIND_APP): held while the window runs, shown or hidden
+/// in the tray, so a setup asks the person to close it. The windowless helpers (`pdfbrick mcp`, command-line runs)
+/// make none, and a setup ends those itself instead of waiting for a window that is not there (R5C-04).
+#[cfg_attr(not(windows), allow(dead_code))]
+pub const WINDOW_MARK: &str = "Local\\PDFBrick.Window";
+#[cfg(windows)]
+pub fn hold_window_mark() {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::Win32::System::Threading::CreateMutexW;
+    let name: Vec<u16> = std::ffi::OsStr::new(WINDOW_MARK).encode_wide().chain([0]).collect();
+    /* (never closed: Windows lets it go when PDFBrick ends, however it ends) */
+    let _ = unsafe { CreateMutexW(None, false, windows::core::PCWSTR(name.as_ptr())) };
+}
+#[cfg(not(windows))]
+pub fn hold_window_mark() {}
+
 /// Started as `PDFBrick --tray` (by Start with Windows): the window starts hidden, the tray icon shows.
 pub fn started_in_tray(args: &[String]) -> bool { args.iter().any(|a| a == "--tray") }
 
@@ -90,6 +106,14 @@ pub fn start_hidden(app: &AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_installer_looks_for_the_windows_own_mark() {
+        /* R5C-04: setup counted `pdfbrick mcp` and command-line runs as "PDFBrick is open" */
+        let hooks = include_str!("../windows/hooks.nsh");
+        assert!(hooks.contains(&format!("w \"{WINDOW_MARK}\"")), "hooks.nsh opens the mark by this name");
+        assert!(hooks.contains("WriteRegStr SHCTX \"${UNINSTKEY}\" \"WindowMark\" \"${VERSION}\""));
+        assert!(include_str!("main.rs").contains("if !cli_run { tray::hold_window_mark(); }"));
+    }
     #[test]
     fn closing_hides_only_while_the_tray_is_on_and_quit_was_not_chosen() {
         ON.store(false, Ordering::SeqCst); QUIT.store(false, Ordering::SeqCst);
