@@ -28,6 +28,7 @@ import * as arrangeMod from '../draw/arrange';
 import { myIcons, addIcons, removeIcon } from '../draw/my-icons';
 import { smooth, snapShape, portAt, distToPolyline, type Pt } from '../draw/geometry';
 import { withoutArt } from '../draw/pdf';
+import { topLayer } from '../app/layers';
 import { commitDrawings } from '../draw/commit';
 import { PDFDocument } from 'pdf-lib';
 import { t, tn, dateTime } from '../i18n/i18n';
@@ -1088,7 +1089,9 @@ async function handwritingToText() {
 
 // ---------------------------------------------------------------- keyboard (instant, never animated)
 function onKey(e: KeyboardEvent) {
-  if (state.workspace !== 'draw' || !state.activeDoc) return;
+  // a dialog or full-window view over Draw (Sheets, Story, Redact, Present...) keeps its keys: Ctrl+Z there once undid
+  // the drawing behind it instead, and Delete took away what was selected in the drawing
+  if (state.workspace !== 'draw' || !state.activeDoc || topLayer()) return;
   const typing = (e.target as HTMLElement).matches('input, textarea, select');
   const mod = e.ctrlKey || e.metaKey;
   if (mod && !typing && (e.key.toLowerCase() === 'z' || e.key.toLowerCase() === 'y')) {
