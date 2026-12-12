@@ -70,6 +70,13 @@ export function scanStamp(d: Date): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}.${p(d.getMinutes())}`;
 }
 
+/** What a scan made, what was left out, and where to save it: on a phone the viewer it opens in has Save and Share
+ *  along the bottom and no File tab, so the File tab is not named there. */
+export function scannedNote(done: string, left: string): string {
+  const where = typeof document !== 'undefined' && document.body.classList.contains('mobile') ? '' : t('Save or share it from the File tab.');
+  return [done, left, where].filter(Boolean).join(' ');
+}
+
 /** Phones open the camera; computers show the file picker (safe when the tap was used up loading Scan Studio). */
 function pickPhotos(): Promise<File[]> {
   return chooseFiles('image/*', true, 'environment');
@@ -282,7 +289,7 @@ export async function openScanner(given?: Blob[]) {
         const kept = docs.reduce((s2, g2) => s2 + g2.length, 0);
         const left = [twice.length ? t('Left out as scanned twice: {pages}.', { pages: twice.join(', ') }) : '', seps.length ? tn(seps.length, 'Left out as separator sheet: page {pages}.', 'Left out as separator sheets: pages {pages}.', { pages: seps.join(', ') }) : ''].filter(Boolean).join(' ');
         const done = docs.length > 1 ? tn(kept, '{n} page scanned into {docs} documents.', '{n} pages scanned into {docs} documents.', { docs: docs.length }) : tn(kept, '{n} page scanned.', '{n} pages scanned.');
-        toast(`${done} ${left ? `${left} ` : ''}${t('Save or share it from the File tab.')}`);
+        toast(scannedNote(done, left));
       } catch (err) { btn.disabled = false; btn.textContent = t('Make PDF'); toast(t('The PDF could not be made: {reason}', { reason: (err as Error).message }), 'bad'); }
     }
   });
