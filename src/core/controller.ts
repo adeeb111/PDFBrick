@@ -5,6 +5,7 @@
 
 import { PDFDocument } from 'pdf-lib';
 import { t } from '../i18n/i18n';
+import { withoutUnusedObjects } from './gc';
 
 export interface Operation {
   /** Short machine name, e.g. "rotate". */
@@ -85,6 +86,10 @@ export class OperationError extends Error {}
  *  described as their file (the other wording is for a tool's result), with the parser's own detail kept to the
  *  console. */
 export async function validatePdf(bytes: Uint8Array, opening = false): Promise<number> {
+  return (await loadChecked(bytes, opening)).n;
+}
+
+async function loadChecked(bytes: Uint8Array, opening: boolean): Promise<{ doc: PDFDocument; n: number }> {
   if (bytes.byteLength < 8) throw new OperationError(opening ? (bytes.byteLength ? t('the PDF is damaged or cut short.') : t('the file is empty.')) : t('The result is empty.'));
   let doc: PDFDocument;
   try {
@@ -103,7 +108,17 @@ export async function validatePdf(bytes: Uint8Array, opening = false): Promise<n
     throw new OperationError(t('the PDF is damaged or cut short.'));
   }
   if (n < 1) throw new OperationError(opening ? t('the PDF has no pages (it may be damaged).') : t('The result has no pages.'));
-  return n;
+  return { doc, n };
+}
+
+/** A change's result (or a new document), checked as validatePdf does, with objects nothing points to dropped
+ *  (withoutUnusedObjects): an old form answer or a deleted page's content is not kept unseen in the file. */
+async function checkedAndTidy(bytes: Uint8Array, opening = false): Promise<{ bytes: Uint8Array; pageCount: number }> {
+  const { doc, n } = await loadChecked(bytes, opening);
+  const tidy = await withoutUnusedObjects(doc, bytes);
+  if (!tidy) return { bytes, pageCount: n };
+  /* (written again by pdf-lib: checked again, the way every kept revision is) */
+  return { bytes: tidy, pageCount: await validatePdf(tidy) };
 }
 
 function sameBytes(a: Uint8Array, b: Uint8Array) {
@@ -189,8 +204,10 @@ export class DocumentController {
   async open(name: string, bytes: Uint8Array, fromDisk = true): Promise<string> {
     // one limit wherever a file comes from (picker, recovery, project, terminal): larger ones would not fit in memory
     if (bytes.byteLength > MAX_OPEN_BYTES) throw new OperationError(t('{name} is larger than {mb} MB, more than PDFBrick can open.', { name, mb: Math.round(MAX_OPEN_BYTES / 1048576) }));
-    const copy = bytes.slice();
-    const pageCount = await validatePdf(copy, fromDisk);
+    /* a file from disk is kept as it is; a new one (a tool's copy, a crash copy) is tidied like a change */
+    let copy: Uint8Array = bytes.slice(), pageCount: number;
+    if (fromDisk) pageCount = await validatePdf(copy, true);
+    else ({ bytes: copy, pageCount } = await checkedAndTidy(copy));
     const id = `doc${this.nextDoc++}`;
     const rev: Revision = { id: this.nextRev++, label: t('Opened'), at: Date.now(), bytes: copy, pageCount };
     this.docs.set(id, { id, name, revisions: [rev], cursor: 0, savedRevisionId: fromDisk ? rev.id : null, openedRevisionId: rev.id });
@@ -220,16 +237,19 @@ export class DocumentController {
       // is free again at once (undo, redo and other changes work), and whatever the runaway change ends with later is
       // thrown away, since it works on its own copy of the bytes
       // the abandoned change is also told to stop (its signal is aborted), so it does not compute on unseen
-      const { out, pageCount } = await withTimeout(async signal => {
-        const out = await op.run(base.bytes.slice(), signal);
+      const { out, pageCount, same } = await withTimeout(async signal => {
+        const made = await op.run(base.bytes.slice(), signal);
         stopIfAborted(signal);
-        const pageCount = await validatePdf(out);
-        return { out, pageCount };
+        /* a change that changes nothing stays that (no undo step), so it is neither checked nor written again */
+        if (sameBytes(made, base.bytes)) return { out: made, pageCount: base.pageCount, same: true };
+        const { bytes: out, pageCount } = await checkedAndTidy(made);
+        stopIfAborted(signal);
+        return { out, pageCount, same: out !== made && sameBytes(out, base.bytes) };
       }, this.limits.operationTimeoutMs, op.label, p => this.track(p));
       /* checked before it is kept: a change that should leave the look alone (properties, bookmarks, attachments,
          tidying) or only move or remove pages has each page it keeps drawn and compared with where it came from. The
          check has its own time limit: one too slow to finish says nothing against the change */
-      const pairs = this.changeCheck && !sameBytes(out, base.bytes) ? pairsOf(op, base.pageCount) : null;
+      const pairs = this.changeCheck && !same ? pairsOf(op, base.pageCount) : null;
       if (pairs) {
         let timer: ReturnType<typeof setTimeout> | undefined;
         const why = await Promise.race([this.changeCheck!(base.bytes, out, pairs.count, pairs.pairs), new Promise<null>(r => { timer = setTimeout(() => r(null), Math.min(60_000, this.limits.operationTimeoutMs)); })]).finally(() => clearTimeout(timer));
@@ -242,7 +262,7 @@ export class DocumentController {
       if (d.revisions[d.cursor] !== base) throw new OperationError(t('The document changed while this was running, so it was not applied.'));
       // a change that changes nothing (a page moved up when it is already first, a file already compact, no margins
       // to trim) is no undo step and leaves the file saved
-      if (sameBytes(out, base.bytes)) return base;
+      if (same) return base;
       const rev: Revision = { id: this.nextRev++, label: op.label, at: Date.now(), bytes: out, pageCount };
       d.revisions = d.revisions.slice(0, d.cursor + 1); /* drop the redo branch */
       d.revisions.push(rev);

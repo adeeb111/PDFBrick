@@ -104,8 +104,8 @@ export async function fillForm(bytes: Uint8Array, values: Record<string, string>
   /* a static XFA form keeps a second copy of the answers that Acrobat shows instead: with answers changed, that part
      goes, so every reader shows the ones filled in here */
   const plain = changed > 0 && wasXfa === 'static';
-  // an old drawing taken off must not stay in the file unseen, with the old answer in it
-  if (undrawn.length) collectGarbage(doc);
+  // an old drawing taken off or replaced must not stay in the file unseen, with the old answer in it
+  collectGarbage(doc);
   /* a field the form works out with its own script (/AA /C): not run here, so its total is not updated */
   const scripted = form.getFields().some(f => [f.acroField.dict, ...f.acroField.getWidgets().map(w => w.dict)].some(d => { try { return !!d.lookupMaybe(PDFName.of('AA'), PDFDict)?.get(PDFName.of('C')); } catch { return false; } }));
   return { bytes: await doc.save({ updateFieldAppearances: false }), changed, skipped, unknown, undrawn, plain, scripted };
