@@ -208,6 +208,9 @@ export function markInPicture(m: M, b: Box, W: number, H: number): { x: number; 
   return [[b.x, b.y], [b.x + b.w, b.y], [b.x + b.w, b.y + b.h], [b.x, b.y + b.h]].map(([x, y]) => { const u = apply(back, x, y); return { x: u.x * W, y: (1 - u.y) * H }; });
 }
 
+/** How many pages a word also found elsewhere is said to be on. */
+const SHOWN_PAGES = 8;
+
 /** Pictures past this many pixels are not unpacked (about 400 MB in memory). */
 const MAX_PIXELS = 100_000_000, BAND = 512;
 
@@ -547,13 +550,15 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
       for (let i = 0; i < d.pages.length; i++) {
         const text = skeleton((await e.getPageTextRuns(d, d.pages[i]).toPromise()).runs.map(run => run.text).join(' '));
         for (const w of inData) if (text.includes(skeleton(w))) at.set(w, [...(at.get(w) ?? []), i + 1]);
+        /* (the first pages each word is on are all that is named: a word on every page of a long file needs no more) */
+        if (inData.every(w => (at.get(w)?.length ?? 0) >= SHOWN_PAGES)) break;
       }
       return at;
     });
     const hidden = inData.filter(w => !onPages.has(w)), shown = inData.filter(w => onPages.has(w));
     /* (a word already failed in a place named above is not named twice) */
     if (hidden.length && !places.length) { passed = false; checks.push([t('Rest of the file'), hidden.slice(0, 3).join(' · '), t('FAILED: still in the file where it cannot be seen')]); }
-    if (shown.length) checks.push([t('Rest of the file'), shown.slice(0, 3).join(' · '), t('Also on page {pages}, not marked', { pages: [...new Set(shown.flatMap(w => onPages.get(w)!))].sort((a, b) => a - b).slice(0, 8).join(', ') })]);
+    if (shown.length) checks.push([t('Rest of the file'), shown.slice(0, 3).join(' · '), t('Also on page {pages}, not marked', { pages: [...new Set(shown.flatMap(w => onPages.get(w)!))].sort((a, b) => a - b).slice(0, SHOWN_PAGES).join(', ') })]);
   }
   /* attached files are not changed: one that still holds the words is named and fails the check; one that could not be
      read is named */
