@@ -9931,5 +9931,11 @@
   "Books you read here, with your place": "Les livres lus ici, avec votre page",
   "Print, forms, scans and other bigger tools": "Impression, formulaires, numérisation et autres grands outils",
   "Pictures under the marks": "Images sous les marques",
-  "FAILED: the original picture is still in the file": "ÉCHEC : l'image d'origine est encore dans le fichier"
+  "FAILED: the original picture is still in the file": "ÉCHEC : l'image d'origine est encore dans le fichier",
+  "Some text in the file is longer than PDF/A allows (32,767 bytes).": "Certains textes du fichier dépassent la longueur permise par PDF/A (32 767 octets).",
+  "Some names in the file are longer than PDF/A allows (127 bytes).": "Certains noms du fichier dépassent la longueur permise par PDF/A (127 octets).",
+  "Some numbers in the file are larger than PDF/A allows.": "Certains nombres du fichier dépassent ce que PDF/A autorise.",
+  "Some content nests its graphics states deeper than PDF/A allows (28 levels).": "Certains contenus imbriquent leurs états graphiques plus profondément que PDF/A ne l'autorise (28 niveaux).",
+  "Some content uses drawing commands PDF does not define, which PDF/A does not allow.": "Certains contenus utilisent des commandes de dessin que PDF ne définit pas, ce que PDF/A n'autorise pas.",
+  "Transparency in the file is blended in CMYK, but the copy has only an sRGB colour profile.": "La transparence du fichier est fusionnée en CMJN, mais la copie n'a qu'un profil de couleur sRVB."
 }
