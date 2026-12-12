@@ -120,6 +120,8 @@ export interface Build { ids: string[]; /** the items this click takes away */ o
 export const emptyPage = (): DPage => ({ boxes: [], texts: [], notes: [], links: [], ink: [], tables: [], pics: [], frames: [], covers: [] });
 
 let seq = 0;
+/** The text frame a written page flows its text in (Word-like documents), if it has one. */
+export const flowFrame = (p: DPage | undefined): DFrame | undefined => p?.frames.find(f => f.flow);
 export const uid = (prefix: 'DB:' | 'DT:' | 'DN:' | 'DL:' | 'K:' | 'TB:' | 'DP:' | 'TF:' | 'CV:') => `${prefix}${Date.now().toString(36)}${(seq++).toString(36)}`;
 
 export interface BB { left: number; right: number; top: number; bottom: number }
