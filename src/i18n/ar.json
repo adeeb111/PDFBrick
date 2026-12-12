@@ -11669,5 +11669,7 @@
   "PDFBrick read the new file back and found nothing left of what was removed. Save the file to keep it. Before sharing, Secure Export can also remove properties and comments.": "أعاد PDFBrick قراءة الملف الجديد ولم يجد شيئًا مما أُزيل. احفظ الملف للاحتفاظ به. قبل المشاركة، يمكن للتصدير الآمن أيضًا إزالة الخصائص والتعليقات.",
   "shapes": "الأشكال",
   "Books you read here, with your place": "الكتب التي تقرؤها هنا، مع موضعك فيها",
-  "Print, forms, scans and other bigger tools": "الطباعة والنماذج والمسح وأدوات أكبر أخرى"
+  "Print, forms, scans and other bigger tools": "الطباعة والنماذج والمسح وأدوات أكبر أخرى",
+  "Reload PDFBrick? Unsaved changes may be lost: {names}": "هل تريد إعادة تحميل PDFBrick؟ قد تُفقد تغييرات غير محفوظة: {names}",
+  "Reload": "إعادة تحميل"
 }
