@@ -78,7 +78,9 @@ function twoColumns(all: PdfTextRun[]): PdfTextRun[][] | null {
   if (spans.some(r => cy0(r) > top && cy0(r) < bottom)) return null;
   // running text: the lines fill most of each column's width (a table's cells do not)
   const flat = (cs: Chunk[]) => cs.flatMap(c => c.runs);
-  const fill = (part: Chunk[], w: number) => { const ls = groupLines(flat(part.filter(r => cy0(r) >= top && cy0(r) <= bottom))); const ws = ls.map(l => l.x2 - l.x).sort((a, b) => a - b); return ls.length >= 5 && ws[Math.floor(ws.length / 2)] >= w * 0.6; };
+  /* (and without a cell's gap inside the line: a table's rows with two cells on each side of the middle are as wide) */
+  const gapped = (l: Line) => { const rs = [...l.runs].sort((a, b) => x0(a) - x0(b)); let end = -Infinity; return rs.some(r => { const wide = end > -Infinity && x0(r) - end > l.size * 2; end = Math.max(end, x1(r)); return wide; }); };
+  const fill = (part: Chunk[], w: number) => { const ls = groupLines(flat(part.filter(r => cy0(r) >= top && cy0(r) <= bottom))); const ws = ls.map(l => l.x2 - l.x).sort((a, b) => a - b); return ls.length >= 5 && ws[Math.floor(ws.length / 2)] >= w * 0.6 && ls.filter(gapped).length < ls.length * 0.5; };
   if (!fill(left, best - minX) || !fill(right, maxX - best)) return null;
   const above = (r: Chunk) => cy0(r) < top, below = (r: Chunk) => cy0(r) > bottom;
   /* (each part in the order the page draws it, as read) */
