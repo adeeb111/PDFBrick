@@ -694,7 +694,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     if (editing) return; e.preventDefault();
     const text = e.clipboardData?.getData('text/plain') ?? ''; if (!text) return;
     /* part of a spilled answer is not pasted over, as it is not typed over */
-    { const rows = sheetClip?.text === text ? sheetClip.raw : parseDelimited(text.replace(/\n$/, ''), '\t'), h = rows.length, w = Math.max(1, ...rows.slice(0, 1000).map(q => q.length));
+    { const rows = sheetClip?.text === text ? sheetClip.raw : parseDelimited(text.replace(/\n$/, ''), '\t', undefined, Infinity, true), h = rows.length, w = Math.max(1, ...rows.slice(0, 1000).map(q => q.length));
       for (let i = 0; i < h; i++) for (let j = 0; j < w; j++) { const r = sel.r + i, c = sel.c + j, sp = rows[i][j] && !sheet().cells.get(key(r, c)) && calc.spilled(sheet().name, r, c) ? calc.spillAt(sheet().name, r, c) : undefined; if (sp && !(sp.r >= sel.r && sp.r < sel.r + h && sp.c >= sel.c && sp.c < sel.c + w)) { spillGuard(r, c, rows[i][j]); return; } } }
     commit();
     if (sheetClip && sheetClip.text === text && sheetClip.cut) {
@@ -712,7 +712,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       draw(); return;
     }
     if (sheetClip && sheetClip.text === text) { const k = sheetClip; k.raw.forEach((row, i) => row.forEach((v, j) => { const txt = k.asText?.[i]?.[j]; setCell(sel.r + i, sel.c + j, v.startsWith('=') && !txt ? shiftFormula(v, sel.r - k.r, sel.c - k.c) : v); if (txt) keepText(sel.r + i, sel.c + j); })); draw(); return; }
-    parseDelimited(text.replace(/\n$/, ''), '\t').forEach((row, i) => row.forEach((v, j) => setCell(sel.r + i, sel.c + j, v.startsWith('=') ? typedHere(v) : v))); draw();
+    parseDelimited(text.replace(/\n$/, ''), '\t', undefined, Infinity, true).forEach((row, i) => row.forEach((v, j) => setCell(sel.r + i, sel.c + j, v.startsWith('=') ? typedHere(v) : v))); draw();
   });
   finput.addEventListener('input', () => { finput.dir = entryDir(finput.value); });
   finput.addEventListener('focus', () => { if (!finput.readOnly) aid.attach(finput); });
