@@ -487,13 +487,13 @@ pub fn cli_output(app: AppHandle, request: Request<'_>) -> Result<String, String
 /// Writes the file only if nothing has that name, decided as the name is taken, not before: a file made there meanwhile
 /// (by another program, or another run) is never replaced. Whole or not at all, as write_new.
 fn write_only_new(p: &Path, bytes: &[u8]) -> Result<(), String> {
-    put_new(p, bytes, |temp| match take_name(temp, p, bytes) { Some(r) => r.map(|_| ()), None => Err(format!("{}: a file of that name is already there; nothing was written", p.display())) })
+    put_new(p, bytes, |temp| match take_name(temp, p) { Some(r) => r.map(|_| ()), None => Err(format!("{}: a file of that name is already there; nothing was written", p.display())) })
 }
 
 /// Writes the bytes under the path's name, or the first free "name (n).ext" beside it, never over a file that is
 /// there. The whole file is written to a temporary name first, then linked to its name in one step that fails if the
 /// name is taken, so a crash leaves no half file and two runs at once never pick the same name. Where links are not
-/// possible (some network drives), the name is taken with create-new and filled after.
+/// possible (FAT32 and exFAT drives, some network drives), the whole file is renamed to the name instead, never over one.
 pub(crate) fn write_new(p: &Path, bytes: &[u8]) -> Result<PathBuf, String> {
     let dir = p.parent().filter(|d| !d.as_os_str().is_empty()).map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from("."));
     let stem = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
@@ -504,7 +504,7 @@ pub(crate) fn write_new(p: &Path, bytes: &[u8]) -> Result<PathBuf, String> {
     let cut_path;
     let p = if fitted == stem { p } else { cut_path = dir.join(format!("{fitted}{ext}")); cut_path.as_path() };
     let stem = fitted;
-    put_new(p, bytes, |temp| (1..10000).find_map(|n| take_name(temp, &if n == 1 { p.to_path_buf() } else { dir.join(format!("{stem} ({n}){ext}")) }, bytes))
+    put_new(p, bytes, |temp| (1..10000).find_map(|n| take_name(temp, &if n == 1 { p.to_path_buf() } else { dir.join(format!("{stem} ({n}){ext}")) }))
         .unwrap_or_else(|| Err(format!("{}: 9,999 files of that name are there already; nothing was written", p.display()))))
 }
 
@@ -518,7 +518,15 @@ fn put_new<R>(p: &Path, bytes: &[u8], place: impl FnOnce(&Path) -> Result<R, Str
     // the process and a count: two writes at once in this run (a watched folder's results) never share one
     static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let temp = dir.join(format!(".{short}.pdfbrick-{}-{}.part", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
-    let new_temp = || std::fs::OpenOptions::new().write(true).create_new(true).open(&temp);
+    let new_temp = || {
+        let mut o = std::fs::OpenOptions::new();
+        o.write(true).create_new(true);
+        /* Windows: hidden while it is written, as the leading dot hides it elsewhere, so one a stopped run leaves does
+           not show in the folder (R5C-09); shown again before it takes its name */
+        #[cfg(windows)]
+        { use std::os::windows::fs::OpenOptionsExt; o.attributes(0x2); }
+        o.open(&temp)
+    };
     // the temporary name holds this run's process number, so one that is there was left by an earlier run that was
     // stopped (a crash, the time limit) and happened to have the same number: it is removed, not a reason to fail
     let mut f = match new_temp() {
@@ -527,21 +535,29 @@ fn put_new<R>(p: &Path, bytes: &[u8], place: impl FnOnce(&Path) -> Result<R, Str
     }.map_err(|e| format!("{}: {e}", dir.display()))?;
     if let Err(e) = f.write_all(bytes).and_then(|_| f.sync_all()) { drop(f); let _ = std::fs::remove_file(&temp); return Err(format!("{}: writing failed: {e}", dir.display())); }
     drop(f);
+    #[cfg(windows)]
+    if let Err(e) = crate::files::unhide(&temp) { let _ = std::fs::remove_file(&temp); return Err(format!("{}: {e}", dir.display())); }
     let result = place(&temp);
     let _ = std::fs::remove_file(&temp);
     result
 }
 
 /// Gives the written file the name `c` in one step that fails if the name is taken (None).
-fn take_name(temp: &Path, c: &Path, bytes: &[u8]) -> Option<Result<PathBuf, String>> {
-    use std::io::Write;
-    match std::fs::hard_link(temp, c) {
+fn take_name(temp: &Path, c: &Path) -> Option<Result<PathBuf, String>> {
+    take_name_by(temp, c, |a, b| std::fs::hard_link(a, b))
+}
+
+/// take_name with the link step passed in, so a test can stand in for a drive that has no links.
+fn take_name_by(temp: &Path, c: &Path, link: impl Fn(&Path, &Path) -> std::io::Result<()>) -> Option<Result<PathBuf, String>> {
+    match link(temp, c) {
         Ok(()) => Some(Ok(c.to_path_buf())),
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => None,
-        // no links here: take the name with create-new, then fill it
-        Err(_) => match std::fs::OpenOptions::new().write(true).create_new(true).open(c) {
-            Ok(mut g) => Some(g.write_all(bytes).and_then(|_| g.sync_all()).map(|_| c.to_path_buf()).map_err(|e| { let _ = std::fs::remove_file(c); format!("{}: writing failed: {e}", c.display()) })),
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => None,
+        // no links here (FAT32 and exFAT drives, some network shares): the whole temporary file is renamed to the name,
+        // in one step that never replaces a file, so a crash or an unplugged drive never leaves a half-written file
+        // under the real name (it was once filled in place there, and a later run took the cut file as done: R5C-10)
+        Err(_) => match crate::bricks::rename_new(temp, c) {
+            Ok(()) => Some(Ok(c.to_path_buf())),
+            Err(_) if std::fs::symlink_metadata(c).is_ok() => None,
             Err(e) => Some(Err(format!("{}: {e}", c.display()))),
         },
     }
@@ -790,6 +806,27 @@ mod writing {
     }
 
     #[test]
+    fn a_drive_with_no_links_never_gets_a_half_written_result() {
+        /* R5C-10: with no hard links (FAT32, exFAT, some shares) the result was filled in under its real name, so a
+           crash or an unplugged drive left a cut file that a later run took as done */
+        let dir = std::env::temp_dir().join(format!("pdfbrick-cli-nolink-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir); std::fs::create_dir_all(&dir).unwrap();
+        let no_link = |_: &Path, _: &Path| Err(std::io::Error::from(std::io::ErrorKind::Unsupported));
+        let (temp, c) = (dir.join(".a.part"), dir.join("a.pdf"));
+        std::fs::write(&temp, b"whole result").unwrap();
+        assert_eq!(take_name_by(&temp, &c, no_link).unwrap().unwrap(), c);
+        assert_eq!(std::fs::read(&c).unwrap(), b"whole result");
+        assert!(!temp.exists(), "the whole temporary file became the result");
+        /* a name that is taken stays as it was, and the next name is tried */
+        std::fs::write(&temp, b"second").unwrap();
+        assert!(take_name_by(&temp, &c, no_link).is_none());
+        assert_eq!(std::fs::read(&c).unwrap(), b"whole result");
+        /* the result is never filled in under its real name */
+        assert!(!include_str!("cli.rs").contains(concat!("open(c) {\n", "            Ok(mut g)")));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn new_names_never_replace_a_file() {
         let dir = std::env::temp_dir().join(format!("pdfbrick-cli-write-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir); std::fs::create_dir_all(&dir).unwrap();
@@ -804,7 +841,7 @@ mod writing {
         // of many taking one name at once, exactly one gets it, whole
         let race = dir.join("race.pdf");
         let won: usize = std::thread::scope(|s| {
-            let runs: Vec<_> = (0..8u8).map(|i| { let race = &race; s.spawn(move || { let t = race.with_extension(format!("t{i}")); std::fs::write(&t, [i; 64]).unwrap(); let got = take_name(&t, race, &[i; 64]).is_some(); std::fs::remove_file(&t).unwrap(); got as usize }) }).collect();
+            let runs: Vec<_> = (0..8u8).map(|i| { let race = &race; s.spawn(move || { let t = race.with_extension(format!("t{i}")); std::fs::write(&t, [i; 64]).unwrap(); let got = take_name(&t, race).is_some(); std::fs::remove_file(&t).unwrap(); got as usize }) }).collect();
             runs.into_iter().map(|h| h.join().unwrap()).sum()
         });
         let got = std::fs::read(&race).unwrap();
