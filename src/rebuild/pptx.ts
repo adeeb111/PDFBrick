@@ -2,7 +2,7 @@
 //  layout – the page's art (shapes, colours, pictures) as the slide background, text as editable boxes
 //  flow   – white slides with editable text boxes, tables and pictures where they were
 //  exact  – each page as a picture
-import { x, EMU, XML, zip, ORIGINAL_REL, coreProps } from './ooxml';
+import { x, EMU, XML, zip, ORIGINAL_REL, coreProps, rtlText } from './ooxml';
 import type { RDoc, Para, Table } from './extract';
 
 export type Mode = 'flow' | 'layout' | 'exact';
@@ -33,8 +33,9 @@ export function buildPptx(d: RDoc, mode: Mode, title: string, original?: Uint8Ar
     const link = (url: string) => { const rid = `rIdH${rels.length}`; rels.push(`<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${x(url)}" TargetMode="External"/>`); return rid; };
     const rPr = (s: { size: number; bold: boolean; italic: boolean; color: string; font: string; link?: string }) => `<a:rPr lang="en-US" sz="${Math.min(400000, Math.max(100, Math.round(s.size * 100)))}" b="${s.bold ? 1 : 0}" i="${s.italic ? 1 : 0}" dirty="0"><a:solidFill><a:srgbClr val="${s.color || '000000'}"/></a:solidFill><a:latin typeface="${x(s.font)}"/><a:cs typeface="${x(s.font)}"/>${s.link ? `<a:hlinkClick r:id="${link(s.link)}"/>` : ''}</a:rPr>`;
     const textBox = (b: Para) => {
-      const sid = id++, algn = b.align === 'center' ? 'ctr' : b.align === 'right' ? 'r' : 'l';
-      return `<p:sp><p:nvSpPr><p:cNvPr id="${sid}" name="Text ${sid}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="${EMU(b.x)}" y="${EMU(b.y - b.size * 0.1)}"/><a:ext cx="${EMU(b.w + b.size * 1.2)}" cy="${EMU(b.h + b.size * 0.3)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr><p:txBody><a:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" rtlCol="0"><a:noAutofit/></a:bodyPr><a:lstStyle/><a:p><a:pPr algn="${algn}"><a:lnSpc><a:spcPct val="${b.h > b.size * 1.6 ? 100000 : 90000}"/></a:lnSpc></a:pPr>${b.spans.map(s => `<a:r>${rPr(s)}<a:t>${x(s.text)}</a:t></a:r>`).join('')}</a:p></p:txBody></p:sp>`;
+      /* (a paragraph in Arabic, Hebrew or Urdu reads right to left, from the right) */
+      const rtl = rtlText(b.spans.map(s => s.text).join('')), sid = id++, algn = b.align === 'center' ? 'ctr' : b.align === 'right' || rtl ? 'r' : 'l';
+      return `<p:sp><p:nvSpPr><p:cNvPr id="${sid}" name="Text ${sid}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="${EMU(b.x)}" y="${EMU(b.y - b.size * 0.1)}"/><a:ext cx="${EMU(b.w + b.size * 1.2)}" cy="${EMU(b.h + b.size * 0.3)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr><p:txBody><a:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" rtlCol="0"><a:noAutofit/></a:bodyPr><a:lstStyle/><a:p><a:pPr algn="${algn}"${rtl ? ' rtl="1"' : ''}><a:lnSpc><a:spcPct val="${b.h > b.size * 1.6 ? 100000 : 90000}"/></a:lnSpc></a:pPr>${b.spans.map(s => `<a:r>${rPr(s)}<a:t>${x(s.text)}</a:t></a:r>`).join('')}</a:p></p:txBody></p:sp>`;
     };
     const tbl = (t: Table) => {
       const sid = id++, rh = t.h / Math.max(1, t.rows.length);

@@ -12,6 +12,9 @@ import { PDFDocument, StandardFonts, degrees } from 'pdf-lib';
 import { nodeRenderer } from './helpers/node-pdfium';
 import { extract, type Table, type Para } from '../src/rebuild/extract';
 import { toMarkdown } from '../src/rebuild/markdown';
+import { buildDocx } from '../src/rebuild/docx';
+import { buildPptx } from '../src/rebuild/pptx';
+import { unzipSync, strFromU8 } from 'fflate';
 
 const R = nodeRenderer();
 const read = async (bytes: Uint8Array) => extract(R, bytes, { pictures: false, pageImages: false });
@@ -90,8 +93,20 @@ describe('Bengali and Arabic in a PDF made by Text to PDF', () => {
     setSubsetWasm(w.buffer.slice(w.byteOffset, w.byteOffset + w.byteLength) as ArrayBuffer);
     globalThis.fetch = (async (u: string) => new Response(readFileSync(`public/fonts/${String(u).split('/').pop()}`))) as typeof fetch;
     const { textToPdf } = await import('../src/workflow/inputs');
-    const md = toMarkdown(await read(await textToPdf('mixed.txt', 'আমার সোনার বাংলা\n\nمرحبا بالعالم 2024 سنة')));
+    const d = await read(await textToPdf('mixed.txt', 'আমার সোনার বাংলা\n\nمرحبا بالعالم 2024 سنة'));
+    const md = toMarkdown(d);
     expect(md).toContain('আমার সোনার বাংলা');
     expect(md).toContain('مرحبا بالعالم 2024 سنة');
+    /* (the Arabic paragraph reads right to left in Word and PowerPoint, from the right; the Bengali one does not) */
+    for (const mode of ['flow', 'layout'] as const) {
+      const doc = strFromU8(unzipSync(buildDocx(d, mode, 't'))['word/document.xml']), paras = doc.split('<w:p>').slice(1);
+      const ar = paras.find(p => p.includes('مرحبا'))!, bn = paras.find(p => p.includes('আমার'))!;
+      expect(ar).toMatch(/<w:bidi\/>/);
+      expect(ar).not.toMatch(/<w:jc /);
+      expect(ar).toMatch(/<w:rtl\/><\/w:rPr><w:t xml:space="preserve">مرحبا/);
+      expect(bn).not.toMatch(/<w:bidi\/>|<w:rtl\/>/);
+    }
+    const slide = strFromU8(unzipSync(buildPptx(d, 'flow', 't'))['ppt/slides/slide1.xml']);
+    expect(slide.split('<p:sp>').find(p => p.includes('مرحبا'))).toMatch(/<a:pPr algn="r" rtl="1">/);
   });
 });
