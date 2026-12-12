@@ -47,6 +47,15 @@ describe('items', () => {
     I.orderItems(p, new Set(['DP:1']), 'backward'); expect(p.pics.map(x => x.id)).toEqual(['KPDP:2', 'DP:1', 'DP:3']);
     expect(I.orderItems(p, new Set(['CV:a']), 'back')).toBe(false); expect(p.covers[0].id).toBe('CV:bg1'); expect(I.orderItems(p, new Set(['DB:1']), 'front')).toBe(false);
   });
+  it('a locked item keeps its place in the stack: it is not brought forward or sent back, and the others move around it (T48-3)', () => {
+    const p = slide(); p.pics[0].lock = true;
+    for (const how of ['front', 'back', 'forward', 'backward'] as const) expect(I.orderItems(p, new Set(['DP:1']), how)).toBe(false);
+    expect(p.pics.map(x => x.id)).toEqual(['DP:1', 'KPDP:2', 'DP:3']);
+    expect(I.orderItems(p, new Set(['DP:3', 'DP:1']), 'back')).toBe(true); expect(p.pics.map(x => x.id)).toEqual(['DP:1', 'DP:3', 'KPDP:2']);
+    I.orderItems(p, new Set(['DP:3']), 'backward'); expect(p.pics[0].id).toBe('DP:1');
+    const q = slide(); q.pics[2].lock = true;
+    expect(I.orderItems(q, new Set(['DP:1']), 'front')).toBe(true); expect(q.pics.map(x => x.id)).toEqual(['KPDP:2', 'DP:1', 'DP:3']);
+  });
   it('take an exact place, and locked ones do not', () => {
     const p = slide(); I.placeItem(p, 'DB:1', { x: 10, y: 20, w: 100, h: 60 }); expect(p.boxes[0]).toMatchObject({ x: 60, y: 50, w: 100, h: 60 });
     I.placeItem(p, 'K:1', { x: 0, y: 0 }); expect(p.ink[0].pts[0]).toEqual([0, 0, 2]);
