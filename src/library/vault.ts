@@ -7,6 +7,7 @@
    one mentioning the other's number). */
 import { CAT_IDS, monthOf, readDate, type Cat, type CatId } from './sort';
 import { AMOUNT, amountOf, isCurrencyWord } from './money';
+import { fold } from '../search/fold';
 
 export interface Query {
   words: string[]; phrases: string[]; cats: Cat[]; from?: string;
@@ -98,7 +99,8 @@ const OPS = '<=|>=|<|>|=';
 /** Reads a search into filters and the words left over. */
 export function parseQuery(input: string): Query {
   const q: Query = { words: [], phrases: [], cats: [] };
-  let s = input.trim();
+  /* (in the form the files' words are compared in: an accent written apart, a full-width digit; see fold) */
+  let s = fold(input).trim();
   /* one tag: what its key and value set (false when the value says nothing, so it is searched for as words) */
   const tag = (k: string, op: string | undefined, raw: string): boolean => {
     const key = k.toLowerCase(), v = key === 'from' ? raw.replace(/[,;!?]+$/, '') : raw.replace(/[,;!?.]+$/, '');
@@ -167,7 +169,8 @@ export function parseQuery(input: string): Query {
       if (!next || /^(soon|next)$/i.test(next)) { q.due = 'soon'; if (next) i++; continue; }
     }
     if (w === 'expired' || w === 'overdue') { q.due = 'past'; continue; }
-    if (FILLER.has(w) || w.length < 2) continue;
+    /* (one letter is too little to find, but one Chinese or Japanese character, or a Korean syllable, is a word) */
+    if (FILLER.has(w) || (w.length < 2 && !/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(w))) continue;
     q.words.push(w);
   }
   q.cats = [...new Set(q.cats)];
@@ -204,7 +207,8 @@ export function matches(d: Doc, q: Query): boolean {
   if (q.due === 'past' && !(d.due && d.due < today())) return false;
   if (q.dueAfter && !(d.due && d.due >= q.dueAfter && d.due <= (q.dueBefore ?? q.dueAfter))) return false;
   if (q.words.length || q.phrases.length) {
-    const hay = `${d.name} ${d.party ?? ''} ${d.text}`.toLowerCase();
+    /* (a Doc's text comes folded from Your files; its name and sender are folded here) */
+    const hay = `${fold(d.name)} ${fold(d.party ?? '')} ${d.text}`.toLowerCase();
     if (!q.words.every(w => hay.includes(w)) || !q.phrases.every(p => hay.includes(p))) return false;
   }
   return true;
