@@ -66,6 +66,18 @@ export function csvCell(text: string): string {
   return /[",\r\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c;
 }
 
+/** A document's tables made ready to be read cell by cell for Excel: words deleted with tracking on are left out (as
+ *  in the document once its changes are accepted), and a cell's paragraphs, lines and list items stay on lines of
+ *  their own rather than run together ("Line oneLine two"). */
+export function cellTexts(root: HTMLElement): void {
+  root.querySelectorAll('del[data-rev]').forEach(e => e.remove());
+  root.querySelectorAll('td br, th br').forEach(b => b.replaceWith('\n'));
+  for (const cell of root.querySelectorAll('td, th')) {
+    const blocks = [...cell.querySelectorAll('p, li, h1, h2, h3, h4, h5, h6, div, pre, blockquote')].filter(b => b.closest('td, th') === cell && !b.querySelector('p, li, div'));
+    blocks.slice(1).forEach(b => b.before('\n'));
+  }
+}
+
 /** An HTML table as rows of cell text on its grid: a cell spanning columns or rows keeps the columns it covers (left
  *  empty after it and under it), so the cells after it stay under their own headings. */
 export function tableRows(t: HTMLTableElement): string[][] {

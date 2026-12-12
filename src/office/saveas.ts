@@ -47,7 +47,8 @@ export async function saveAs(kind: 'pdf' | 'word' | 'ppt' | 'excel') {
   }  if (flow) {
     // tables in the document → one sheet each
     const d = new DOMParser().parseFromString(`<body>${flow.html}</body>`, 'text/html');
-    const { buildXlsx, tableRows } = await import('../rebuild/xlsx');
+    const { buildXlsx, tableRows, cellTexts } = await import('../rebuild/xlsx');
+    cellTexts(d.body);
     const sheets = [...d.querySelectorAll('table')].map((tb, i) => ({ name: `Table ${i + 1}`, rows: tableRows(tb) }));
     if (!sheets.length) { toast(t('This document has no tables to put in Excel.')); return; }
     said(await keepFile(`${base()}.xlsx`, buildXlsx(sheets, base()), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'), tn(sheets.length, 'Excel file saved with {n} sheet.', 'Excel file saved with {n} sheets.'));

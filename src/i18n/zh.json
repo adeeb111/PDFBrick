@@ -4091,6 +4091,7 @@
   "page {n} (the same as page {same})": "第 {n} 页（与第 {same} 页相同）",
   "part of it is damaged (not well-formed XML)": "其中一部分已损坏（XML 格式不正确）",
   "parts PDFBrick could not check": "PDFBrick 无法检查的部分",
+  "phonetic guides": "注音标注",
   "photos, and notes past their first 300 characters": "照片，以及备注中超出前 300 个字符的部分",
   "pictures": "图片",
   "pivot tables": "数据透视表",

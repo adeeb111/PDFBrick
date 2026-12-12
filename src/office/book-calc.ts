@@ -3,7 +3,7 @@
 // answers that spill, merged cells, formats), and a cell's text as Sheets shows it.
 import { Calc, cellFmt, formatText, show, type Val } from './formula';
 import { formulaCells, key, unkey, used, type Sheet, type Style } from './sheet-io';
-import { structured } from './sheet-table';
+import { boxOf, structured } from './sheet-table';
 
 /** Whether a cell is part of merged cells (a spilled answer cannot fill it). */
 const inMerge = (s: Sheet | undefined, r: number, c: number) => !!s?.merges?.some(m => {
@@ -12,12 +12,23 @@ const inMerge = (s: Sheet | undefined, r: number, c: number) => !!s?.merges?.som
   return r >= Number(x[2]) - 1 && r <= Number(x[4]) - 1 && c >= cn(x[1]) && c <= cn(x[3]);
 });
 
+/** Whether a row is hidden (all) or filtered out: hidden inside the sheet's filter range or one of its tables. */
+const hiddenSets = new WeakMap<number[], Set<number>>();
+const isHidden = (s: Sheet | undefined, r: number, all: boolean): boolean => {
+  const list = s?.hiddenRows; if (!s || !list?.length) return false;
+  let set = hiddenSets.get(list); if (!set) hiddenSets.set(list, (set = new Set(list)));
+  if (!set.has(r)) return false;
+  if (all) return true;
+  return [s.filter?.ref, ...(s.tables ?? []).map(t => t.ref)].some(ref => { const b = ref ? boxOf(ref) : null; return !!b && r > b.r1 && r <= b.r2; });
+};
+
 /** The calculator of a workbook. `book` is asked each time, so Sheets can change or replace its sheets. */
 export function bookCalc(book: () => Sheet[]): Calc {
   const at = (n: string) => book().find(b => b.name === n), raw = (n: string, r: number, c: number) => at(n)?.cells.get(key(r, c)) ?? '';
   return new Calc({
     raw, sheets: () => book().map(b => b.name), formulas: n => formulaCells(at(n)), names: n => at(n)?.names,
     taken: (n, r, c) => inMerge(at(n), r, c),
+    hidden: (n, r, all) => isHidden(at(n), r, all),
     extent: n => { const s = at(n); return s ? used(s) : { rows: 0, cols: 0 }; },
     plain: (f, n, r, c) => structured(f, book().flatMap(b => (b.tables ?? []).map(t => ({ sheet: b.name, t }))), { sheet: n, r, c }, raw),
     text: (n, r, c) => at(n)?.styles.get(key(r, c))?.fmt === 'text', fmt: (n, r, c) => at(n)?.styles.get(key(r, c))?.fmt,
