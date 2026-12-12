@@ -10,7 +10,7 @@ import { collectGarbage } from '../core/gc';
 import { dropWidgets } from '../core/form-prune';
 import { decodeWhole } from '../inspect/stream';
 import { vectorUnder } from './redact-vector';
-import { blankElsewhere, inAttached, leftElsewhere, type Wanted } from './find-elsewhere';
+import { blankElsewhere, inAttached, leftElsewhere, foundElsewhere, inFileData, skeleton, type Wanted } from './find-elsewhere';
 import { t, tn } from '../i18n/i18n';
 
 export interface Box { x: number; y: number; w: number; h: number }
@@ -115,6 +115,16 @@ async function separateShared(bytes: Uint8Array, marks: Marks): Promise<Uint8Arr
 
 const overlap = (a: Box, b: Box) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
 
+/** Whether the glyph at index `k` stands under one of the marks: its middle under a mark, or as much of it as the
+ *  removal takes out (a wide letter, a long dash, standing past the mark's edge). */
+function glyphUnder(glyphs: unknown[], boxes: Box[], k: number) {
+  const g = glyphs[k] as { origin: { x: number; y: number }; size: { width: number; height: number }; tightOrigin?: { x: number; y: number }; tightSize?: { width: number; height: number } } | undefined;
+  if (!g) return false;
+  const o = g.tightOrigin ?? g.origin, z = g.tightSize ?? g.size, cx = o.x + z.width / 2, cy = o.y + z.height / 2;
+  return boxes.some(b => (cx >= b.x && cx <= b.x + b.w && cy >= b.y && cy <= b.y + b.h)
+    || (z.width > 0.01 && Math.min(o.x + z.width, b.x + b.w) - Math.max(o.x, b.x) >= z.width * 0.4 && Math.min(o.y + z.height, b.y + b.h) - Math.max(o.y, b.y) >= Math.min(z.height * 0.25, b.h * 0.5)));
+}
+
 /** Text still under the marks, read like an attacker would, page by page. */
 async function leftUnder(e: Engine, d: PdfDocumentObject, marks: Marks, only?: Set<number>) {
   const left = new Map<number, string[]>();
@@ -126,29 +136,36 @@ async function leftUnder(e: Engine, d: PdfDocumentObject, marks: Marks, only?: S
     // one box spanning the gap, and is not text under the mark
     const near = runs.filter(run => boxes.some(b => overlap(b, { x: run.rect.origin.x, y: run.rect.origin.y, w: run.rect.size.width, h: run.rect.size.height }) > 0));
     const glyphs = near.length ? await e.getPageGlyphs(d, d.pages[i]).toPromise() : [];
-    const under = (k: number) => {
-      const g = glyphs[k] as { origin: { x: number; y: number }; size: { width: number; height: number }; tightOrigin?: { x: number; y: number }; tightSize?: { width: number; height: number } } | undefined;
-      if (!g) return false;
-      const o = g.tightOrigin ?? g.origin, z = g.tightSize ?? g.size, cx = o.x + z.width / 2, cy = o.y + z.height / 2;
-      /* (its middle under a mark, or as much of it as the removal takes out: a wide letter, a long dash, standing
-         past the mark's edge) */
-      return boxes.some(b => (cx >= b.x && cx <= b.x + b.w && cy >= b.y && cy <= b.y + b.h)
-        || (z.width > 0.01 && Math.min(o.x + z.width, b.x + b.w) - Math.max(o.x, b.x) >= z.width * 0.4 && Math.min(o.y + z.height, b.y + b.h) - Math.max(o.y, b.y) >= Math.min(z.height * 0.25, b.h * 0.5)));
-    };
-    left.set(i, near.filter(run => { for (let k = run.charIndex; k < run.charIndex + run.charCount; k++) if (under(k)) return true; return false; }).map(run => run.text.trim()).filter(Boolean));
+    left.set(i, near.filter(run => { for (let k = run.charIndex; k < run.charIndex + run.charCount; k++) if (glyphUnder(glyphs, boxes, k)) return true; return false; }).map(run => run.text.trim()).filter(Boolean));
   }
   return left;
 }
 
-/** Text found under the marks before redacting (to check it is gone afterwards). */
+/** Text found under the marks before redacting (to check it is gone afterwards): the runs touching each page's marks,
+ *  and the words themselves, the letters under the marks taken together (looked for in the rest of the file after). */
 async function textUnder(r: Renderer, bytes: Uint8Array, marks: Marks) {
   return r.withDoc(bytes, async (e, doc) => {
-    const found = new Map<number, string[]>();
+    const found = new Map<number, string[]>(), words = new Set<string>();
     for (const [i, boxes] of marks) {
       const runs = (await e.getPageTextRuns(doc, doc.pages[i]).toPromise()).runs;
-      found.set(i, runs.filter(run => boxes.some(b => overlap(b, { x: run.rect.origin.x, y: run.rect.origin.y, w: run.rect.size.width, h: run.rect.size.height }) > 0)).map(run => run.text.trim()).filter(Boolean));
+      const near = runs.filter(run => boxes.some(b => overlap(b, { x: run.rect.origin.x, y: run.rect.origin.y, w: run.rect.size.width, h: run.rect.size.height }) > 0));
+      found.set(i, near.map(run => run.text.trim()).filter(Boolean));
+      const glyphs = near.length ? await e.getPageGlyphs(doc, doc.pages[i]).toPromise() : [];
+      /* (from the run's own text where it has one letter for each character, else read from PDFium) */
+      const slices: { pageIndex: number; charIndex: number; charCount: number }[] = [];
+      for (const run of near) {
+        const mine: typeof slices = [];
+        for (let k = run.charIndex; k < run.charIndex + run.charCount; k++) {
+          if (!glyphUnder(glyphs, boxes, k)) continue;
+          const last = mine[mine.length - 1];
+          if (last && last.charIndex + last.charCount === k) last.charCount++; else mine.push({ pageIndex: i, charIndex: k, charCount: 1 });
+        }
+        if (run.text.length === run.charCount) for (const sl of mine) words.add(run.text.slice(sl.charIndex - run.charIndex, sl.charIndex - run.charIndex + sl.charCount));
+        else slices.push(...mine);
+      }
+      if (slices.length) { try { for (const w of await e.getTextSlices(doc, slices).toPromise()) words.add(w); } catch { /* not read: the words are looked for where the runs give them */ } }
     }
-    return found;
+    return { found, words: [...words].map(w => w.trim()).filter(Boolean) };
   });
 }
 
@@ -319,7 +336,7 @@ function drawBoxes(page: PDFPage, boxes: Box[]) {
 /** `wanted`: the words (or patterns) marked with Mark all; they are also taken out of bookmark titles and alternate
  *  text, which are not page text and so are not under any mark. */
 export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, strongest: boolean, wanted: Wanted[] = []): Promise<RedactResult> {
-  const before = await textUnder(r, bytes, marks);
+  const { found: before, words: removedWords } = await textUnder(r, bytes, marks);
   // 1. text removed from the content stream; PDFium changes the pictures and drawings a marked page uses in place,
   // so those also drawn on other pages are first copied for the marked pages
   const own = await separateShared(bytes, marks);
@@ -473,15 +490,37 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
   }
   /* the result read once for the two looks below, which only read it (not for the form's: getForm takes a form's XFA
      out, and the look in attached files tells XFA parts by it) */
-  const read = wanted.length ? PDFDocument.load(out, { updateMetadata: false }) : null;
-  const left = read ? await read.then(d => leftElsewhere(d, wanted)).catch(() => true) : false;
-  if (blanked || left) {
-    if (left) passed = false;
-    checks.push([t('Outside the page text (bookmarks, comments, form fields, properties)'), tn(blanked, 'The words in {n} place', 'The words in {n} places'), left ? t('FAILED: the words are still there') : t('Gone: replaced by a black bar')]);
+  /* the words taken from under the marks, by hand or with Mark all, looked for in the rest of the saved file too (short
+     pieces, a letter or two, would be found anywhere) */
+  const looked = removedWords.filter(w => skeleton(w).length >= 3), words: Wanted[] = [...wanted, ...looked];
+  const read = words.length ? PDFDocument.load(out, { updateMetadata: false }) : null;
+  const left = wanted.length && read ? await read.then(d => leftElsewhere(d, wanted)).catch(() => true) : false;
+  /* (properties, bookmarks, comments, form answers, names of attached files; what attached files hold is below) */
+  const places = looked.length ? (await foundElsewhere(out, looked).catch(() => [t('document properties')])).filter(p => p !== t('attached files')) : [];
+  if (blanked || left || places.length) {
+    if (left || places.length) passed = false;
+    checks.push([t('Outside the page text (bookmarks, comments, form fields, properties)'), places.length ? places.join(', ') : tn(blanked, 'The words in {n} place', 'The words in {n} places'), left || places.length ? t('FAILED: the words are still there') : t('Gone: replaced by a black bar')]);
+  }
+  /* every stream decoded and the raw bytes: words still shown on a page that was not marked there are said (the
+     choice of what to mark is the user's); words found anywhere else are hidden in the file, and fail the check */
+  const inData = looked.length ? await inFileData(out, looked).catch(() => looked) : [];
+  if (inData.length) {
+    const onPages = await r.withDoc(out, async (e, d) => {
+      const at = new Map<string, number[]>();
+      for (let i = 0; i < d.pages.length; i++) {
+        const text = skeleton((await e.getPageTextRuns(d, d.pages[i]).toPromise()).runs.map(run => run.text).join(' '));
+        for (const w of inData) if (text.includes(skeleton(w))) at.set(w, [...(at.get(w) ?? []), i + 1]);
+      }
+      return at;
+    });
+    const hidden = inData.filter(w => !onPages.has(w)), shown = inData.filter(w => onPages.has(w));
+    /* (a word already failed in a place named above is not named twice) */
+    if (hidden.length && !places.length) { passed = false; checks.push([t('Rest of the file'), hidden.slice(0, 3).join(' · '), t('FAILED: still in the file where it cannot be seen')]); }
+    if (shown.length) checks.push([t('Rest of the file'), shown.slice(0, 3).join(' · '), t('Also on page {pages}, not marked', { pages: [...new Set(shown.flatMap(w => onPages.get(w)!))].sort((a, b) => a - b).slice(0, 8).join(', ') })]);
   }
   /* attached files are not changed: one that still holds the words is named and fails the check; one that could not be
      read is named */
-  const att = read ? await read.then(d => inAttached(d, wanted)).catch(() => ({ holding: [] as string[], unread: [t('Attached files')] })) : { holding: [], unread: [] };
+  const att = read ? await read.then(d => inAttached(d, words)).catch(() => ({ holding: [] as string[], unread: [t('Attached files')] })) : { holding: [], unread: [] };
   if (att.holding.length) { passed = false; checks.push([t('Attached files'), att.holding.join(', '), t('STILL THERE: the words are in it, and Redact does not change attached files')]); }
   if (att.unread.length) checks.push([t('Attached files'), att.unread.join(', '), t('Not checked: open it and look for the words')]);
   /* drawings still under a mark (anything the removal would take out, or could not) */

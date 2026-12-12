@@ -9342,5 +9342,8 @@
   "Only the first {n} of {total} lines are shown. Find in lines narrows them down.": "{total}টি লাইনের মধ্যে শুধু প্রথম {n}টি দেখানো হচ্ছে। লাইনে খুঁজুন দিয়ে সংখ্যা কমানো যায়।",
   "The original is tagged for screen readers; the new file is not, as tags cannot follow pages laid out again.": "মূল ফাইলটি স্ক্রিন রিডারের জন্য ট্যাগ করা; নতুন ফাইলটি নয়, কারণ নতুন করে সাজানো পৃষ্ঠার সঙ্গে ট্যাগ যেতে পারে না।",
   "{pages} (drawings there could not be removed directly)": "{pages} (সেখানকার আঁকা অংশ সরাসরি সরানো যায়নি)",
-  "FAILED: drawings are still under the marks": "ব্যর্থ: চিহ্নের নিচে এখনও আঁকা অংশ রয়েছে"
+  "FAILED: drawings are still under the marks": "ব্যর্থ: চিহ্নের নিচে এখনও আঁকা অংশ রয়েছে",
+  "Rest of the file": "ফাইলের বাকি অংশ",
+  "FAILED: still in the file where it cannot be seen": "ব্যর্থ: ফাইলে এখনও আছে, যেখানে দেখা যায় না",
+  "Also on page {pages}, not marked": "পৃষ্ঠা {pages}-এও আছে, চিহ্নিত নয়"
 }

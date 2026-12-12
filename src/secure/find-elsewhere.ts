@@ -417,3 +417,42 @@ export function leftElsewhere(doc: PDFDocument, wanted: Wanted[]): boolean {
 /** The kinds of place (as foundElsewhere names them) that Redact itself cleans: all but the content of attached
  *  files. */
 export const cleanedByRedact = () => [t('bookmarks'), t('alternate text of pictures or parts'), t('comments'), t('form answers'), t('document properties'), t('names of attached files'), t('links, scripts and other names')];
+
+/** Past this size the file's raw bytes are not read as one text (its streams and strings still are). */
+const RAW_MAX = 64 << 20;
+
+/** The words (of those given) still written in the file's data: drawn by any stream (the strings it draws, as written),
+ *  held in any string of any object, or, for words of six letters or more with a letter in them, in the file's raw
+ *  bytes (as text, or as the UTF-16 a PDF string may hold; shorter ones, or numbers, would be found by chance in packed
+ *  data and in the file's own numbers). Pictures, font programs, attached files and XMP are not read here (the last two
+ *  are looked at by inAttached and foundElsewhere). */
+export async function inFileData(bytes: Uint8Array, words: string[]): Promise<string[]> {
+  const wanted = words.filter(w => skeleton(w));
+  if (!wanted.length) return [];
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true, throwOnInvalidObject: false });
+  const found = new Set<string>();
+  const look = (text: string) => { const k = skeleton(text); for (const w of wanted) if (k.includes(skeleton(w))) found.add(w); };
+  for (const [, o] of doc.context.enumerateIndirectObjects()) {
+    if (found.size === wanted.length) break;
+    /* (strings anywhere: in the object, in a stream's dictionary, in lists and dictionaries inside them) */
+    const todo: unknown[] = [o instanceof PDFStream ? o.dict : o];
+    for (let n = 0; todo.length && n < 1e6; n++) {
+      const x = todo.pop();
+      if (isText(x)) look(x.decodeText());
+      else if (x instanceof PDFDict) for (const [, v] of x.entries()) todo.push(v);
+      else if (x instanceof PDFArray) todo.push(...x.asArray());
+    }
+    if (!(o instanceof PDFRawStream)) continue;
+    const d = o.dict, sub = d.get(PDFName.of('Subtype'))?.toString(), type = d.get(PDFName.of('Type'))?.toString();
+    if (sub === '/Image' || type === '/EmbeddedFile' || type === '/Metadata' || ['Length1', 'Length2', 'Length3'].some(k => d.has(PDFName.of(k))) || ['/Type1C', '/CIDFontType0C', '/OpenType'].includes(sub ?? '')) continue;
+    let src: string; try { src = latin(decodeWhole(o)); } catch { continue; }
+    look(drawnText(src));
+  }
+  const long = wanted.filter(w => skeleton(w).length >= 6 && /\p{L}/u.test(w) && !found.has(w));
+  if (long.length && bytes.length <= RAW_MAX) {
+    const raw = latin(bytes).toLowerCase(), hexRaw = raw.replace(/\s+/g, '');
+    const utf16 = (w: string) => [...w].map(c => c.charCodeAt(0).toString(16).padStart(4, '0')).join('');
+    for (const w of long) if (raw.includes(w.toLowerCase()) || hexRaw.includes(utf16(w.toLowerCase())) || hexRaw.includes(utf16(w).toLowerCase())) found.add(w);
+  }
+  return wanted.filter(w => found.has(w));
+}

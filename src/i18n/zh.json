@@ -8762,5 +8762,8 @@
   "Only the first {n} of {total} lines are shown. Find in lines narrows them down.": "只显示了 {total} 行中的前 {n} 行。用“在行中查找”可缩小范围。",
   "The original is tagged for screen readers; the new file is not, as tags cannot follow pages laid out again.": "原文件为屏幕阅读器添加了标记；新文件没有，因为标记无法随重新排版的页面一起保留。",
   "{pages} (drawings there could not be removed directly)": "{pages}（其中的图形无法直接删除）",
-  "FAILED: drawings are still under the marks": "失败：标记下仍有图形"
+  "FAILED: drawings are still under the marks": "失败：标记下仍有图形",
+  "Rest of the file": "文件其余部分",
+  "FAILED: still in the file where it cannot be seen": "失败：仍在文件中看不见的地方",
+  "Also on page {pages}, not marked": "也在第 {pages} 页，未标记"
 }
