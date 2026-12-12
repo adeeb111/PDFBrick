@@ -800,6 +800,9 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
       else if (c.localName === 'noBreakHyphen') s += '\u2011';
       else if (c.localName === 'softHyphen') s += '\u00AD';
       else if (c.localName === 'sym') s += esc(symChar(attr(c, 'font') ?? '', attr(c, 'char') ?? ''));
+      /* words with a phonetic guide over them (furigana, pinyin): the words are kept, the guide is not (the opening
+         note says so) */
+      else if (c.localName === 'ruby') { const base = kid(c, 'rubyBase'); if (base) s += esc(byLocal(base, 't').map(e => e.textContent ?? '').join('')); }
       // a footnote's or endnote's mark: numbered in order (the note's text is read after the body)
       else if ((c.localName === 'footnoteReference' || c.localName === 'endnoteReference') && attr(c, 'id') !== null) {
         const end = c.localName === 'endnoteReference', id = `${end ? 'e' : 'f'}${attr(c, 'id')}`;
