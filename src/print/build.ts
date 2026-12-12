@@ -72,7 +72,9 @@ export async function buildPrintPdf(src: PDFDocument, sheets: Sheet[], o: PrintO
   const rot = new Map(used.map(i => [i, quarterTurns(srcPages[i].getRotation().angle)]));
   const font = await out.embedFont(StandardFonts.Helvetica), bold = await out.embedFont(StandardFonts.HelveticaBold);
   const date = (info.date ?? new Date()).toLocaleDateString();
-  const words = [o.header ?? '', o.footer ?? '', o.watermark ?? '', info.name].join('');
+  // the date is written in this computer's language (Arabic and Bengali digits too), so it counts when a line has it
+  const usesDate = /\{date\}/.test(`${o.header ?? ''}${o.footer ?? ''}`);
+  const words = [o.header ?? '', o.footer ?? '', o.watermark ?? '', info.name, usesDate ? date : ''].join('');
   const uni = latin(words) ? null : await unicodeWriter(out);
   for (const [k, sh] of list.entries()) {
     const n = only ? only[k] : k;

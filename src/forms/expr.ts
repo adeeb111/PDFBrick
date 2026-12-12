@@ -253,7 +253,8 @@ export function calculate(formulas: Record<string, string>, values: Record<strin
     try { v = evaluate(trees.get(f)!, get); } catch (e) { errors[f] = (e as Error).message; out[f] = ''; continue; }
     /* (a number too large to write, or none at all, is not an answer) */
     if (typeof v === 'number' && !Number.isFinite(v)) { errors[f] = t('The result is not a number that can be written.'); out[f] = ''; continue; }
-    out[f] = typeof v === 'number' ? String(Math.round(v * 1e6) / 1e6) : v;
+    /* written in plain digits: 2^70 as 1180591620717411303424, never 1.18e+21, which the next formula reads as text (0) */
+    out[f] = typeof v === 'number' ? (Math.round(v * 1e6) / 1e6 || 0).toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 6 }) : v;
   }
   return { values: out, errors };
 }
