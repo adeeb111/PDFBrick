@@ -1798,6 +1798,8 @@ const OWN: Record<string, (a: Val[]) => Val> = {
     if (typeof v === 'boolean') return v ? 'TRUE' : 'FALSE';
     const f = str(fmt), x = typeof v === 'number' ? v : num(v);
     if (x instanceof Err) return typeof v === 'string' ? (f.includes('@') ? f.replace(/@/g, v) : v) : x;
+    /* a date or time before Excel's first day cannot be shown (Excel gives #VALUE!, not a year before 1900) */
+    if (x < 0 && !f.includes(';')) { const bare = f.replace(/\[(?![hms]+\])[^\]]*\]/gi, '').replace(/"[^"]*"|\\./g, ''); if (/[ymdhs]/i.test(bare.replace(/[eE][+-]/g, '')) && !/[0#?]/.test(bare.replace(/\.0+/g, ''))) return ERR.val; }
     return formatText(x, f);
   },
   DATEVALUE: ([v]) => {

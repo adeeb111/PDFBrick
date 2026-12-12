@@ -1121,7 +1121,8 @@ function newAnswer(o: string, f: string | undefined, rough = false): string {
   const ov = /<v>([^<]*)<\/v>/.exec(o), ft = attr(/^<c\b[^>]*>/.exec(f)?.[0] ?? '', 't') ?? 'n', ot = attr(head, 't') ?? 'n';
   if (ft === 'e' && ot !== 'e') return o;
   const near = ft === 'n' && Number.isFinite(Number(ov?.[1])) && Math.abs(Number(ov?.[1]) - Number(fv[1])) <= (rough ? 1e-6 : 1e-9) * Math.max(1, Math.abs(Number(fv[1])));
-  if (ov && ft === ot && (ov[1] === fv[1] || near)) return o;
+  /* (text compared as it reads: &apos; and ' are the same answer) */
+  if (ov && ft === ot && (ov[1] === fv[1] || unesc(ov[1]) === unesc(fv[1]) || near)) return o;
   const h = ft === ot ? head : /\st="[^"]*"/.test(head) ? head.replace(/\st="[^"]*"/, ft === 'n' ? '' : ` t="${ft}"`) : head.replace(/>$/, ` t="${ft}">`);
   const rest = o.slice(head.length);
   return h + (ov ? rest.replace(ov[0], () => fv[0]) : rest.replace(/(<f\b[^>]*\/>|<\/f>)/, m => `${m}${fv[0]}`));
