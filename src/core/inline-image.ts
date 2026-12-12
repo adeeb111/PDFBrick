@@ -34,7 +34,7 @@ export function inlineImageEnd(s: string, from: number): number {
   return first < 0 ? s.length : first;
 }
 /** Whether text can be page content from its start: numbers, names, strings, then an operator PDF has. */
-const OPS = new Set("b B b* B* BDC BI BMC BT BX c cm CS cs d d0 d1 Do DP EI EMC ET EX f F f* G g gs h i j J K k l M m MP n q Q re RG rg ri s S SC sc SCN scn sh T* Tc Td TD Tf Tj TJ TL Tm Tr Ts Tw Tz v w W W* y ' \"".split(' '));
+export const OPS = new Set("b B b* B* BDC BI BMC BT BX c cm CS cs d d0 d1 Do DP EI EMC ET EX f F f* G g gs h i j J K k l M m MP n q Q re RG rg ri s S SC sc SCN scn sh T* Tc Td TD Tf Tj TJ TL Tm Tr Ts Tw Tz v w W W* y ' \"".split(' '));
 function follows(t: string): boolean {
   const m = /^(?:\s+|%[^\r\n]*|[+-]?(?:\d+\.?\d*|\.\d+)(?=[\s/[\]<>()%]|$)|\/[^\s/[\]<>(){}%]*|\((?:\\[\s\S]|[^\\()])*\)|<<|>>|<[0-9A-Fa-f\s]*>|[[\]])*/.exec(t)!, rest = t.slice(m[0].length);
   if (!rest) return true;

@@ -12,10 +12,11 @@ const PNG = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAA
 
 describe('PDF/A', () => {
   it('names a CJK font that is not embedded (its CIDFont is an indirect object)', async () => {
-    const d = await PDFDocument.create(), ctx = d.context; d.addPage();
+    const d = await PDFDocument.create(), ctx = d.context, page = d.addPage();
     const fd = ctx.register(ctx.obj({ Type: 'FontDescriptor', FontName: PDFName.of('MSMincho') }));
     const cid = ctx.register(ctx.obj({ Type: 'Font', Subtype: 'CIDFontType2', BaseFont: PDFName.of('MSMincho'), FontDescriptor: fd }));
-    ctx.register(ctx.obj({ Type: 'Font', Subtype: 'Type0', BaseFont: PDFName.of('MSMincho'), DescendantFonts: [cid] }));
+    /* (in the page's resources: only fonts some content can draw with are checked, R5B-07) */
+    page.node.setFontDictionary(PDFName.of('F1'), ctx.register(ctx.obj({ Type: 'Font', Subtype: 'Type0', BaseFont: PDFName.of('MSMincho'), DescendantFonts: [cid] })));
     expect(pdfaProblems(d).join(' ')).toMatch(/Fonts not embedded: MSMincho/);
   });
   it('an encrypted file gets the plain message', async () => {

@@ -9349,5 +9349,11 @@
   "PDFBrick read the new file back and found nothing left of what was removed. Save the file to keep it. Before sharing, Secure Export can also remove properties and comments.": "PDFBrick নতুন ফাইলটি আবার পড়েছে এবং যা সরানো হয়েছে তার কিছুই পায়নি। রাখতে ফাইলটি সংরক্ষণ করুন। শেয়ার করার আগে নিরাপদ এক্সপোর্ট বৈশিষ্ট্য ও মন্তব্যও সরাতে পারে।",
   "shapes": "আকৃতি",
   "Books you read here, with your place": "এখানে পড়া বই, যেখানে থেমেছিলেন সেখান থেকে",
-  "Print, forms, scans and other bigger tools": "প্রিন্ট, ফর্ম, স্ক্যান ও অন্যান্য বড় টুল"
+  "Print, forms, scans and other bigger tools": "প্রিন্ট, ফর্ম, স্ক্যান ও অন্যান্য বড় টুল",
+  "Some text in the file is longer than PDF/A allows (32,767 bytes).": "ফাইলের কিছু লেখা PDF/A-এর অনুমোদিত দৈর্ঘ্যের (৩২,৭৬৭ বাইট) চেয়ে বড়।",
+  "Some names in the file are longer than PDF/A allows (127 bytes).": "ফাইলের কিছু নাম PDF/A-এর অনুমোদিত দৈর্ঘ্যের (১২৭ বাইট) চেয়ে বড়।",
+  "Some numbers in the file are larger than PDF/A allows.": "ফাইলের কিছু সংখ্যা PDF/A-এর অনুমোদিত সীমার চেয়ে বড়।",
+  "Some content nests its graphics states deeper than PDF/A allows (28 levels).": "কিছু কনটেন্ট তার গ্রাফিক্স স্টেট PDF/A-এর অনুমোদিত গভীরতার (২৮ স্তর) চেয়ে বেশি গভীরে রাখে।",
+  "Some content uses drawing commands PDF does not define, which PDF/A does not allow.": "কিছু কনটেন্ট এমন আঁকার কমান্ড ব্যবহার করে যা PDF সংজ্ঞায়িত করে না, যা PDF/A অনুমোদন করে না।",
+  "Transparency in the file is blended in CMYK, but the copy has only an sRGB colour profile.": "ফাইলের স্বচ্ছতা CMYK-তে মেশানো হয়, কিন্তু কপিতে শুধু একটি sRGB রঙের প্রোফাইল আছে।"
 }
