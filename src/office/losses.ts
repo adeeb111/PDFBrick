@@ -56,6 +56,9 @@ export function officeLosses(name: string, bytes: Uint8Array): string[] {
     if (inside(TEXTS, /<w:trPr\b[^>]*>(?:(?!<\/w:trPr>)[\s\S])*<w:(ins|del)\b|<w:(cellIns|cellDel|cellMerge)\b|<w:pPr\b[^>]*>(?:(?!<\/w:pPr>)[\s\S])*<w:rPr\b[^>]*>(?:(?!<\/w:rPr>)[\s\S])*<w:(ins|del)\b/)) out.push(t('tracked table rows and paragraph breaks'));
     if (inside(/^word\/(footnotes|endnotes)\.xml$/, /<w:commentRangeStart\b|<w:commentReference\b/)) out.push(t('the places of comments on footnotes'));
     if (inside(/^word\/document\.xml$/, /<wp:anchor\b(?:(?!<\/wp:anchor>)[\s\S])*txbxContent/)) out.push(t('text box positions (shown in line with the text)'));
+    /* a choice of two (mc:AlternateContent) with no picture, text box, chart or SmartArt in it: a drawn shape, not
+       shown here (office/docx-io.ts), put back as written when saved into the Word file */
+    if (Object.entries(files).some(([n, b]) => TEXTS.test(n) && [...strFromU8(b).matchAll(/<mc:AlternateContent\b[\s\S]*?<\/mc:AlternateContent>/g)].some(m => !/<a:blip\b|<v:imagedata\b|<w:txbxContent\b|<c:chart\b|<dgm:/.test(m[0])))) out.push(t('shapes'));
   }
   if (/\.pptx$/i.test(name)) {
     if (inside(/^ppt\/slides\//, /<p:timing\b/)) out.push(t('animations'));
@@ -105,7 +108,7 @@ export function keptOnSave(name: string, l: string[]): { lost: string[]; kept: s
   if (/\.xlsx$/i.test(name)) return { lost: [], kept: l.filter(x => x !== UNCHECKED) };
   /* Word: charts, SmartArt, embedded files and where text boxes float are kept (not shown here; laid back into the text as Word wrote them),
      and so are each section's columns, page borders and line numbers */
-  if (/\.docx$/i.test(name)) { const keep = new Set([t('charts'), 'SmartArt', t('embedded files'), t('text box positions (shown in line with the text)'), t('text columns'), t('page borders'), t('line numbers')]); return { lost: l.filter(x => !keep.has(x)), kept: l.filter(x => keep.has(x)) }; }
+  if (/\.docx$/i.test(name)) { const keep = new Set([t('charts'), 'SmartArt', t('shapes'), t('embedded files'), t('text box positions (shown in line with the text)'), t('text columns'), t('page borders'), t('line numbers')]); return { lost: l.filter(x => !keep.has(x)), kept: l.filter(x => keep.has(x)) }; }
   // PowerPoint: slides not changed here stay the file's own (animations, video, charts, SmartArt and all); what a
   // changed slide loses is said when it is saved
   if (/\.pptx$/i.test(name)) return { lost: l.filter(x => x === UNCHECKED), kept: l.filter(x => x !== UNCHECKED) };

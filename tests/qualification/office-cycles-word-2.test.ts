@@ -16,10 +16,11 @@ import { it, expect, afterAll } from 'vitest';
 import { Window } from 'happy-dom';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { DIR, files, whole, lostParts } from './office-helpers';
+import { DIR, files, whole, lostParts, unusedMedia, grown } from './office-helpers';
 import { mergeDocx } from '../../src/office/package';
 import { docxToHtml, htmlToDocx, hfFileOf, HF_FILE } from '../../src/office/docx-io';
 import { HF_KEYS } from '../../src/draw/model';
+import { notesInOrder } from '../../src/office/hf-edit';
 /** Open, edit, save and reopen this many times in a row (the review asked for 10): a fault that grows with each save
  *  shows up by the tenth. */
 const ROUNDS = 10;
@@ -40,12 +41,16 @@ const rows: Row[] = [];
     globalThis.DOMParser = win.DOMParser as unknown as typeof DOMParser;
     try {
     const orig = new Uint8Array(readFileSync(join(DIR, f))), problems: string[] = [], firstWords = words(docxToHtml(orig).html);
-    let cur: Uint8Array = orig;
+    let cur: Uint8Array = orig, second: Uint8Array | undefined;
     for (let round = 1; round <= ROUNDS; round++) {
+      if (round === 3) second = cur;
       try {
         const { html, page } = docxToHtml(cur), keep: Record<string, string> = {};
         for (const k of HF_KEYS) { const p = page.hf?.[k]?.part; if (p) keep[`word/${HF_FILE[k]}`] = p; for (const [sid, sc] of Object.entries(page.sects ?? {})) { const q = sc.hf?.[k]?.part; if (q) keep[`word/${hfFileOf(sid, k)}`] = q; } }
-        cur = mergeDocx(cur, htmlToDocx(html.replace(/<\/p>/, ` Round${round}edit.</p>`), page, 'x'), keep);
+        /* notes not changed here stay the file's own, as the app saves them (office/saveas.ts) */
+        const edited = html.replace(/<\/p>/, ` Round${round}edit.</p>`), keepNotes = { footnote: new Map<string, string>(), endnote: new Map<string, string>() };
+        for (const { note, n } of notesInOrder(edited, page.notes ?? [])) if (note.orig) keepNotes[note.end ? 'endnote' : 'footnote'].set(String(n), note.orig);
+        cur = mergeDocx(cur, htmlToDocx(edited, page, 'x'), keep, keepNotes);
       } catch (e) { problems.push(`round ${round} failed: ${(e as Error).message.slice(0, 80)}`); break; }
     }
     const after = words(docxToHtml(cur).html);
@@ -53,6 +58,10 @@ const rows: Row[] = [];
     /* every word that was there is still there, in order (the edits taken out) */
     if (after.replace(/ ?Round\d+edit\./g, '').replace(/\s+/g, ' ') !== firstWords.replace(/\s+/g, ' ')) problems.push('words before the edits changed');
     problems.push(...lostParts(orig, cur, WORD_EDITED).map(n => `part changed: ${n}`), ...whole(cur));
+    /* no part grows from the second save on but the body, which takes each round's words (lists, styles, pictures
+       and notes are not added again with each save), and no picture is left that nothing points at */
+    if (second) problems.push(...grown(second, cur, /^(word\/document\.xml|docProps\/.*)$/).map(n => `part grows with each save: ${n}`));
+    problems.push(...unusedMedia(cur).map(n => `picture nothing points at: ${n}`));
     rows.push({ file: f, problems });
     expect(problems).toEqual([]);
     } finally { globalThis.DOMParser = was; await win.happyDOM.close(); }

@@ -9926,5 +9926,6 @@
   "FAILED: still in the file where it cannot be seen": "ÉCHEC : encore dans le fichier, là où on ne le voit pas",
   "Also on page {pages}, not marked": "Aussi à la page {pages}, non marqué",
   "The check found something left, so the file was not changed. The check shows where.": "La vérification a trouvé quelque chose de restant, le fichier n'a donc pas été modifié. La vérification montre où.",
-  "PDFBrick read the new file back and found nothing left of what was removed. Save the file to keep it. Before sharing, Secure Export can also remove properties and comments.": "PDFBrick a relu le nouveau fichier et n'a rien trouvé de ce qui a été retiré. Enregistrez le fichier pour le garder. Avant de le partager, Exportation sécurisée peut aussi retirer les propriétés et les commentaires."
+  "PDFBrick read the new file back and found nothing left of what was removed. Save the file to keep it. Before sharing, Secure Export can also remove properties and comments.": "PDFBrick a relu le nouveau fichier et n'a rien trouvé de ce qui a été retiré. Enregistrez le fichier pour le garder. Avant de le partager, Exportation sécurisée peut aussi retirer les propriétés et les commentaires.",
+  "shapes": "formes"
 }

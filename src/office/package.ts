@@ -359,15 +359,39 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
       const part = resolve(main, oNumRel.target); let have = txt(O, part);
       const maxOf = (s: string, re: RegExp) => Math.max(0, ...[...s.matchAll(re)].map(m => Number(m[1])));
       const aOff = maxOf(have, /w:abstractNumId="(\d+)"/g) + 1, nOff = maxOf(have, /<w:num\b[^>]*w:numId="(\d+)"/g);
-      const abs = [...fNum.matchAll(/<w:abstractNum\b[\s\S]*?<\/w:abstractNum>/g)].map(m => m[0].replace(/w:abstractNumId="(\d+)"/, (_, i) => `w:abstractNumId="${Number(i) + aOff}"`)).join('');
-      const nums = [...fNum.matchAll(/<w:num\b[\s\S]*?<\/w:num>/g)].map(m => m[0].replace(/w:numId="(\d+)"/, (_, i) => `w:numId="${Number(i) + nOff}"`).replace(/<w:abstractNumId w:val="(\d+)"/, (_, i) => `<w:abstractNumId w:val="${Number(i) + aOff}"`)).join('');
+      /* only the lists the new text uses go in (not those of blocks put back as Word wrote them), so saving again and
+         again does not add the same lists each time; a list just as one added by an earlier save, which nothing in
+         the file uses any more, is that one again */
+      const refs = (x: string) => [...x.matchAll(/<w:numId w:val="(\d+)"/g)].map(m => m[1]);
+      const keptOut = (x: string) => x.replace(/<!--PBK:([\d-]+)-->[\s\S]*?<!--\/PBK-->/g, '');
+      const usedF = new Set([...refs(keptOut(body)), ...newParts().filter(n => !notesParts.includes(n) || wholeNew.has(n)).flatMap(n => refs(txt(out, n))), ...[...freshNoteXml].flatMap(refs)]);
+      const fNums = [...fNum.matchAll(/<w:num\b[\s\S]*?<\/w:num>/g)].map(m => m[0]).filter(x => usedF.has(/w:numId="(\d+)"/.exec(x)?.[1] ?? ''));
+      const absOf = (x: string) => /<w:abstractNumId w:val="(\d+)"/.exec(x)?.[1] ?? '', usedA = new Set(fNums.map(absOf));
+      const fAbs = new Map([...fNum.matchAll(/<w:abstractNum\b[\s\S]*?<\/w:abstractNum>/g)].map(m => [/w:abstractNumId="(\d+)"/.exec(m[0])?.[1] ?? '', m[0]] as const).filter(([i]) => usedA.has(i)));
+      /* (the file's lists nothing uses now: not the body as it will be, a header, a footer, a note, a comment or a style) */
+      const final = body.replace(/<!--PBK:([\d-]+)-->([\s\S]*?)<!--\/PBK-->/g, (_m, at: string, made: string) => blocksOf(oBlocks, at) ?? made);
+      const inUse = new Set([...refs(final), ...Object.keys(out).filter(n => /^word\/[^/]+\.xml$/.test(n) && n !== part && n !== main).flatMap(n => refs(txt(out, n)))]);
+      const hNums = [...have.matchAll(/<w:num\b[\s\S]*?<\/w:num>/g)].map(m => m[0]), hAbs = new Map([...have.matchAll(/<w:abstractNum\b[\s\S]*?<\/w:abstractNum>/g)].map(m => [/w:abstractNumId="(\d+)"/.exec(m[0])?.[1] ?? '', m[0]] as const));
+      const bare = (x: string) => x.replace(/\sw:(?:abstractNumId|numId)="\d+"/, '').replace(/<w:abstractNumId w:val="\d+"\/>/, '');
+      const reuse = new Map<string, string>(), taken = new Set<string>();
+      for (const fn of fNums) {
+        const fa = fAbs.get(absOf(fn)); if (!fa) continue;
+        const hit = hNums.find(hn => {
+          const id = /w:numId="(\d+)"/.exec(hn)?.[1] ?? '', a = absOf(hn), ha = hAbs.get(a);
+          return !!ha && !inUse.has(id) && !taken.has(id) && hNums.filter(x => absOf(x) === a).length === 1 && bare(hn) === bare(fn) && bare(ha) === bare(fa);
+        });
+        if (hit) { const id = /w:numId="(\d+)"/.exec(hit)![1]; taken.add(id); reuse.set(/w:numId="(\d+)"/.exec(fn)![1], id); }
+      }
+      const addN = fNums.filter(x => !reuse.has(/w:numId="(\d+)"/.exec(x)![1])), addA = new Set(addN.map(absOf));
+      const abs = [...fAbs].filter(([i]) => addA.has(i)).map(([, x]) => x.replace(/w:abstractNumId="(\d+)"/, (_, i) => `w:abstractNumId="${Number(i) + aOff}"`)).join('');
+      const nums = addN.map(x => x.replace(/w:numId="(\d+)"/, (_, i) => `w:numId="${Number(i) + nOff}"`).replace(/<w:abstractNumId w:val="(\d+)"/, (_, i) => `<w:abstractNumId w:val="${Number(i) + aOff}"`)).join('');
       // the schema's order: every abstractNum, then every num, then numIdMacAtCleanup
       const firstNum = have.search(/<w:num\b/);
       if (firstNum >= 0) have = `${have.slice(0, firstNum)}${abs}${have.slice(firstNum)}`;
       else have = have.replace(/(<w:numIdMacAtCleanup\b|<\/w:numbering>)/, m => `${abs}${m}`);
       have = have.replace(/(<w:numIdMacAtCleanup\b|<\/w:numbering>)/, m => `${nums}${m}`);
-      set(out, part, have);
-      const renum = (x: string) => x.replace(/(<w:numId w:val=")(\d+)(")/g, (_, a, i, b) => `${a}${Number(i) + nOff}${b}`);
+      if (abs || nums) set(out, part, have);
+      const renum = (x: string) => x.replace(/(<w:numId w:val=")(\d+)(")/g, (_, a, i, b) => `${a}${reuse.get(i) ?? Number(i) + nOff}${b}`);
       body = renum(body);
       // a kept note keeps the original's numbers: only the new parts and the new notes move
       for (const n of newParts()) if (!notesParts.includes(n)) set(out, n, renum(txt(out, n)));
@@ -548,7 +572,9 @@ function cellsOf(sheet: string) {
   let rn = 0;
   for (const r of (data?.[1] ?? '').matchAll(/<row\b([^>]*?)(\/>|>([\s\S]*?)<\/row>)/g)) {
     rn = Number(attr(r[0], 'r')) || rn + 1;
-    rows.set(rn, `<row${r[1].replace(/\sspans="[^"]*"/, '').replace(/\sr="[^"]*"/, '')} r="${rn}">`);
+    /* (its own attributes in its own order; its number last when it had none) */
+    const own = r[1].replace(/\sspans="[^"]*"/, '');
+    rows.set(rn, /\sr="[^"]*"/.test(own) ? `<row${own.replace(/\sr="[^"]*"/, ` r="${rn}"`)}>` : `<row${own} r="${rn}">`);
     for (const c of (r[3] ?? '').matchAll(/<c\b[^>]*?(?:\/>|>[\s\S]*?<\/c>)/g)) {
       const m = /^([A-Z]+)(\d+)$/.exec(attr(c[0], 'r') ?? ''); if (!m) continue;
       const col = colNum(m[1]);
@@ -1079,6 +1105,20 @@ function to1904(c: string, sh: Sheet): string {
 
 /** One sheet: unchanged cells keep their original XML, everything else in the sheet (merged cells, conditional
  *  formatting, validation, drawings, tables, page setup) stays; changed and new cells come from the new file. */
+/** A formula cell kept as the original had it, with its saved answer (<v>, which programs that do not work formulas
+ *  out show) as the new file has it, when that differs: a cell it depends on was changed here. Without an answer in
+ *  the new file, or with the same one, the cell as it was. */
+function newAnswer(o: string, f: string | undefined): string {
+  if (!f || !/<f\b/.test(o) || /^<c\b[^>]*\scm="/.test(o)) return o;
+  const fv = /<v>([^<]*)<\/v>/.exec(f), head = /^<c\b[^>]*>/.exec(o)?.[0];
+  if (!fv || !head || head.endsWith('/>')) return o;
+  const ov = /<v>([^<]*)<\/v>/.exec(o), ft = attr(/^<c\b[^>]*>/.exec(f)?.[0] ?? '', 't') ?? 'n', ot = attr(head, 't') ?? 'n';
+  const near = ft === 'n' && Number.isFinite(Number(ov?.[1])) && Math.abs(Number(ov?.[1]) - Number(fv[1])) <= 1e-9 * Math.max(1, Math.abs(Number(fv[1])));
+  if (ov && ft === ot && (ov[1] === fv[1] || near)) return o;
+  const h = ft === ot ? head : /\st="[^"]*"/.test(head) ? head.replace(/\st="[^"]*"/, ft === 'n' ? '' : ` t="${ft}"`) : head.replace(/>$/, ` t="${ft}">`);
+  const rest = o.slice(head.length);
+  return h + (ov ? rest.replace(ov[0], () => fv[0]) : rest.replace(/(<f\b[^>]*\/>|<\/f>)/, m => `${m}${fv[0]}`));
+}
 function mergeSheet(oXml: string, fXml: string, before: Sheet, now: Sheet, restyle: (c: string) => string, ch: Changes, cfChanged = false): string {
   const moves = now.moves ?? [], home = now.name;
   const O = cellsOf(oXml), F = cellsOf(fXml);
@@ -1106,7 +1146,7 @@ function mergeSheet(oXml: string, fXml: string, before: Sheet, now: Sheet, resty
   for (const k of new Set([...was.keys(), ...F.cells.keys(), ...now.cells.keys(), ...before2.keys()])) {
     const same = (before2.get(k) ?? '') === (now.cells.get(k) ?? '') && stable(wasStyle.get(k)) === stable(now.styles.get(k));
     if (same) sameAt.add(k);
-    if (same && was.has(k)) { pick.set(k, was.get(k)!); continue; }
+    if (same && was.has(k)) { pick.set(k, newAnswer(was.get(k)!, F.cells.get(k)?.xml)); continue; }
     if (same && !F.cells.has(k)) continue;
     const si = siOf(k); if (si !== undefined) broken.add(si);
     const f = F.cells.get(k); if (f) pick.set(k, restyle(f.xml)); else pick.delete(k);
@@ -1458,6 +1498,13 @@ export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slid
     return nm;
   };
 
+  /* a picture the package already has, byte for byte (saving twice never adds a copy), and the pictures and media the
+     changed slides no longer use (gone at the end, when nothing else points at them) */
+  const sameMedia = (b: Uint8Array | undefined) => {
+    if (!b) return undefined;
+    return Object.keys(out).find(n => /^ppt\/media\/[^/]+$/i.test(n) && out[n].length === b.length && out[n].every((v, k) => v === b[k]));
+  };
+  const leftMedia = new Set<string>();
   // first: where each page's slide goes (its original part, or a new one), so jumps between slides find them
   const used = new Set<string>();
   /* a slide shown twice (a copy made here) is a new part made from the original: its layout, background and the
@@ -1598,6 +1645,7 @@ export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slid
     // (a relationship the old shapes used goes with them; the rest stay: the layout, notes, comments, tags…)
     const shapeRel = /\/(image|hyperlink|media|video|audio|chart|oleObject|package|slide|diagram\w*|ink|control)$/;
     for (const r of oRels) if (!shapeRel.test(r.type) || keptIds.has(r.id)) { finalRels.push(r); relIds.add(r.id); }
+      else if (pl.orig && r.mode !== 'External') leftMedia.add(resolve(pl.from!, r.target));
     /* (a copy nothing on the slide uses, its chart changed or deleted here, is not left behind) */
     for (const [id, name] of copies) if (!relIds.has(id)) { delete out[name]; delete out[relsOf(name)]; const k = overrides.findIndex(q => q[0] === name); if (k >= 0) overrides.splice(k, 1); }
     const rn = new Map<string, string>();
@@ -1615,9 +1663,9 @@ export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slid
         finalRels.push({ id, type: r.type, target: relative(pl.part, name), xml: relXml(id, r.type, relative(pl.part, name)) });
         continue;
       }
-      // a picture: copied under a name not taken
-      const src = resolve(fPart, r.target), ext = src.split('.').pop() ?? 'png', name = free('ppt/media/image', ext);
-      out[name] = F[src];
+      // a picture: copied under a name not taken (one the file already has, byte for byte, is that part again)
+      const src = resolve(fPart, r.target), ext = src.split('.').pop() ?? 'png', name = sameMedia(F[src]) ?? free('ppt/media/image', ext);
+      if (!out[name]) out[name] = F[src];
       if (IMAGE_TYPES[ext]) ct = addTypes(ct, [], [[ext, IMAGE_TYPES[ext]]]);
       finalRels.push({ id, type: r.type, target: relative(pl.part, name), xml: relXml(id, r.type, relative(pl.part, name)) });
     }
@@ -1775,6 +1823,11 @@ export function mergePptx(original: Uint8Array, fresh: Uint8Array, pages: { slid
   }
   set(out, presPart, pres);
   set(out, pRelsPart, relsXml(keptRels));
+  if (leftMedia.size) {
+    const still = new Set<string>();
+    for (const name of Object.keys(out)) { const m = /^(.*?)_rels\/([^/]+)\.rels$/.exec(name); if (!m) continue; for (const r of rels(txt(out, name))) if (r.mode !== 'External') still.add(resolve(m[1] + m[2], r.target)); }
+    for (const p of leftMedia) if (/^ppt\/media\//i.test(p) && out[p] && !still.has(p)) { delete out[p]; ct = dropType(ct, p); }
+  }
   set(out, '[Content_Types].xml', addTypes(ct, overrides, []));
   return pack(out);
 }

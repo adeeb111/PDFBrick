@@ -831,7 +831,16 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
       return '';
     }
     /* a chart with a picture of it beside it (as Write saves one): the picture is shown, with the chart's numbers */
-    const parts = [...r.children].flatMap(c => { const fb = c.localName === 'AlternateContent' && byLocal(c, 'chart').length ? kid(c, 'Fallback') : null; return fb && byLocal(fb, 'blip').length ? [...fb.children] : [c]; });
+    /* any other choice of two (mc:AlternateContent, as LibreOffice writes every picture and Word a picture with
+       effects): the newer one when it holds a picture, else the older copy (Fallback) when that holds one; else it is
+       not shown (the opening note says so) and saving back puts it back as written */
+    const altPic = (c: Element) => {
+      if (byLocal(c, 'chart').length) { const fb = kid(c, 'Fallback'); return fb && byLocal(fb, 'blip').length ? fb : null; }
+      const ch = kid(c, 'Choice'), fb = kid(c, 'Fallback');
+      if (ch && byLocal(ch, 'pic').some(p => byLocal(p, 'blip').length)) return ch;
+      return fb && (byLocal(fb, 'blip').length || byLocal(fb, 'imagedata').length) ? fb : null;
+    };
+    const parts = [...r.children].flatMap(c => { const alt = c.localName === 'AlternateContent' ? altPic(c) : null; return alt ? [...alt.children] : [c]; });
     for (const c of parts) {
       if (c.localName === 't' || c.localName === 'delText') s += esc(c.textContent ?? '');
       // a tab stays a tab (kept as written, four spaces wide), not a fixed space
@@ -869,7 +878,9 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
           plainPic = /\/picture$/.test(uri) && !byLocal(c, 'srcRect').some(e => ['l', 't', 'r', 'b'].some(k => Number(e.getAttribute(k)))) && !byLocal(c, 'xfrm').some(e => ['rot', 'flipH', 'flipV'].some(k => !/^(|0|false)$/.test(e.getAttribute(k) ?? '')));
         const alt = c.parentElement?.localName === 'Fallback' ? c.parentElement.parentElement! : null, target = alt ? rel.get(rAttr(byLocal(alt, 'chart')[0], 'id') ?? '') : undefined, part = target ? z[`word/${target.replace(/^\.?\//, '')}`] ?? z[target.replace(/^\//, '')] : undefined;
         const spec = part ? chartSpecFromXml(strFromU8(part)) : null;
-        let pic = picture(rAttr(blip, 'embed'), ext ? Number(ext.getAttribute('cx')) / 12700 : 0, wrap, spec ? '' : anc ? wrap || 'float' : plainPic ? '' : 'inline');
+        /* (one of a choice of two, not a chart's: marked too, so saving back puts back both as written) */
+        const inAlt = !spec && /^(Choice|Fallback)$/.test(c.parentElement?.localName ?? '');
+        let pic = picture(rAttr(blip, 'embed'), ext ? Number(ext.getAttribute('cx')) / 12700 : 0, wrap, spec ? '' : anc ? wrap || 'float' : plainPic && !inAlt ? '' : 'inline');
         /* (its picture is a kind that cannot be shown: the chart is drawn from its own numbers) */
         if (spec && !pic) { const w = Math.min(600, Number(ext?.getAttribute('cx')) / 12700 || 440), h = Number(ext?.getAttribute('cy')) / 12700 || w * 0.6; pic = `<img src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(chartSvg(spec.type, spec.data, spec.title, Math.max(80, w), Math.max(60, h), spec.opts))}" style="width:${Math.round(w)}px">`; }
         if (spec) pic = pic.replace('<img ', () => `<img alt="${esc(spec.title).replace(/"/g, '&quot;')}" data-chart="${esc(JSON.stringify(spec)).replace(/"/g, '&quot;')}" `);
@@ -880,7 +891,7 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
         const m = /(?:^|;)\s*width:\s*([\d.]+)(pt|px|in)?/i.exec(shape?.getAttribute('style') ?? '');
         const w = m ? Number(m[1]) * (m[2] === 'in' ? 72 : m[2] === 'px' ? 0.75 : 1) : 0;
         /* (an embedded object's picture: marked, so saving back keeps the object itself) */
-        s += picture(rAttr(im, 'id'), w, '', c.localName === 'object' ? 'ole' : '');
+        s += picture(rAttr(im, 'id'), w, '', c.localName === 'object' ? 'ole' : c.parentElement?.localName === 'Fallback' ? 'inline' : '');
       }
     }
     if (!s || (!prs.length && !(docFont && docFont !== 'Calibri'))) return s;
@@ -961,6 +972,8 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
   /* comments open where the text is being read, and those found anywhere */
   let openComments: string[] = [];
   const commented = new Set<string>();
+  /* (a comment on a place, not on words: its mark with no start and end around it, as LibreOffice writes one) */
+  const ranged = new Set(byLocal(doc, 'commentRangeStart').map(e => attr(e, 'id')));
   /* (the comment opened first is the outer one, as it is written back) */
   const wrapComments = (h: string) => { if (!h) return h; for (const id of [...openComments].reverse()) { if (!/^-?\d+$/.test(id)) continue; commented.add(id); h = `<span data-c="c${id}" style="${COMMENT_BG}">${h}</span>`; } return h; };
   /* footnotes and endnotes referred to in the text, in the order of their marks */
@@ -982,6 +995,10 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     let out = '';
     /* a field written over several runs: begin, its instruction, separate, the result Word showed, end */
     let fld: { depth: number; instr: string; result: boolean; ours: string; shown?: string } | null = null;
+    /* a comment on a place in the paragraph: it goes on the words right after it (before it, at the paragraph's end),
+       so it stays in its paragraph when saved back */
+    let point: string[] = [];
+    const onPoint = (h: string) => { if (!h || !point.length) return h; for (const id of [...point].reverse()) h = `<span data-c="c${id}" style="${COMMENT_BG}">${h}</span>`; point = []; return h; };
     for (const c of parent.children) {
       const n = c.localName;
       // comments: the words between a comment's start and end are marked with its id (across paragraphs too)
@@ -999,8 +1016,8 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
         if (fld && !fld.result) { if (fld.depth === 0) fld.instr += byLocal(c, 'instrText').map(e => e.textContent ?? '').join(''); continue; }
         if (fld?.ours) continue;
         // a comment's own mark (the run Word shows its reference in) is not text
-        if (kid(c, 'commentReference')) { const id = attr(kid(c, 'commentReference'), 'id'); if (id !== null) commented.add(id); continue; }
-        out += wrapComments(runHtml(c, inherited));
+        if (kid(c, 'commentReference')) { const id = attr(kid(c, 'commentReference'), 'id'); if (id !== null) { if (!ranged.has(id) && !commented.has(id) && /^-?\d+$/.test(id)) point.push(id); commented.add(id); } continue; }
+        out += onPoint(wrapComments(runHtml(c, inherited)));
         continue;
       }
       if (n === 'fldSimple' && fieldOf(attr(c, 'instr') ?? '')) { out += fieldSpan(fieldOf(attr(c, 'instr') ?? ''), byLocal(c, 't').map(e => e.textContent ?? '').join('')); continue; }
@@ -1034,6 +1051,7 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
       }
       else if (/^(smartTag|fldSimple|dir|bdo|customXml)$/.test(n)) out += inlineHtml(c, inherited);
     }
+    if (point.length && out) { const ids = point; point = []; for (const id of ids.reverse()) out = `<span data-c="c${id}" style="${COMMENT_BG}">${out}</span>`; }
     return out;
   };
   type Para = { html: string; list?: { id: string; lvl: number; heading?: string; pstyle?: string } };
