@@ -439,8 +439,10 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
   for (const d of removed) wipe(doc, d);
   if (fieldsGone.length) notes.push([t('Form fields under the marks'), t('{n} removed with their answers', { n: fieldsGone.length }), t('Done')]);
   // the words outside the page text (bookmarks, alternate text, comments, form fields, properties, names of attached
-  // files) go too
-  const blanked = wanted.length ? blankElsewhere(doc, wanted) : 0;
+  // files) go too: those marked with Mark all, and those taken from under marks drawn by hand (short pieces, a letter
+  // or two, would be found anywhere)
+  const looked = removedWords.filter(w => skeleton(w).length >= 3), cleaned = new Set<string>();
+  const blanked = wanted.length || looked.length ? blankElsewhere(doc, [...wanted, ...looked], cleaned) : 0;
   // page thumbnails are pictures of the pages as they were before this redaction
   for (const p of doc.getPages()) p.node.delete(PDFName.of('Thumb'));
   // PDFBrick's editable drawings keep their words outside the page (and the list of what they drew, which a later save
@@ -492,14 +494,14 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
      out, and the look in attached files tells XFA parts by it) */
   /* the words taken from under the marks, by hand or with Mark all, looked for in the rest of the saved file too (short
      pieces, a letter or two, would be found anywhere) */
-  const looked = removedWords.filter(w => skeleton(w).length >= 3), words: Wanted[] = [...wanted, ...looked];
+  const words: Wanted[] = [...wanted, ...looked];
   const read = words.length ? PDFDocument.load(out, { updateMetadata: false }) : null;
   const left = wanted.length && read ? await read.then(d => leftElsewhere(d, wanted)).catch(() => true) : false;
   /* (properties, bookmarks, comments, form answers, names of attached files; what attached files hold is below) */
   const places = looked.length ? (await foundElsewhere(out, looked).catch(() => [t('document properties')])).filter(p => p !== t('attached files')) : [];
   if (blanked || left || places.length) {
     if (left || places.length) passed = false;
-    checks.push([t('Outside the page text (bookmarks, comments, form fields, properties)'), places.length ? places.join(', ') : tn(blanked, 'The words in {n} place', 'The words in {n} places'), left || places.length ? t('FAILED: the words are still there') : t('Gone: replaced by a black bar')]);
+    checks.push([t('Outside the page text (bookmarks, comments, form fields, properties)'), places.length ? places.join(', ') : cleaned.size ? [...cleaned].join(', ') : tn(blanked, 'The words in {n} place', 'The words in {n} places'), left || places.length ? t('FAILED: the words are still there') : t('Gone: replaced by a black bar')]);
   }
   /* every stream decoded and the raw bytes: words still shown on a page that was not marked there are said (the
      choice of what to mark is the user's); words found anywhere else are hidden in the file, and fail the check */
