@@ -291,7 +291,8 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   function freshValues() {
     // (a sheet put back by Undo is a new set of cells: its own number changes the signature too)
     const ids = book.map(s => watch(s.cells));
-    const sig = `${changes}|${ids.join(',')}|${book.map(s => s.name).join('\u0000')}`;
+    /* (hiding or filtering rows changes what SUBTOTAL adds up) */
+    const sig = `${changes}|${ids.join(',')}|${book.map(s => s.name).join('\u0000')}|${book.map(s => s.hiddenRows?.join(',') ?? '').join(';')}`;
     if (sig !== workedFor) { workedFor = sig; calc.reset(); }
   }
   /** A merged range's rows and columns (0-based). */
