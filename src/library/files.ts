@@ -590,7 +590,7 @@ async function toResearch(list: Filed[]) {
   const pdfs = list.filter(f => /\.pdf$/i.test(f.e.name)).sort((a, b) => b.when - a.when).slice(0, 25);
   const { readPaths } = await import('../app/native'), { addPdf } = await import('../research/add');
   let added = 0, known = 0;
-  for (const f of await readPaths(pdfs.map(x => x.e.path), true)) { try { const r = await addPdf({ name: f.name, bytes: f.bytes }); if (r.known) known++; else added++; } catch { /* a paper that cannot be read is left out */ } }
+  for (const f of await readPaths(pdfs.map(x => x.e.path), true)) { try { const r = await addPdf({ name: f.name, bytes: f.bytes, path: f.path }); if (r.known) known++; else added++; } catch { /* a paper that cannot be read is left out */ } }
   toast(t('{added}, {known}.', { added: tn(added, '{n} paper added to Research', '{n} papers added to Research'), known: tn(known, '{n} was there already', '{n} were there already') }), 'ok');
   const { openResearch } = await import('../workspaces/research'); openResearch();
 }

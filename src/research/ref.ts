@@ -11,6 +11,7 @@ export const REF_KINDS: RefKind[] = ['article', 'book', 'chapter', 'conference',
 export interface Ref extends DSource {
   kind?: RefKind;
   container?: string; volume?: string; issue?: string; pages?: string;
+  /** the series a book (or a volume of proceedings) is published in: Lecture Notes in Computer Science */ series?: string;
   editor?: string; edition?: string; place?: string;
   doi?: string; url?: string; isbn?: string; issn?: string; accessed?: string;
   /** the report or standard's own number (TS 23.501, RFC 9293), or a thesis's degree */ number?: string;
@@ -18,21 +19,32 @@ export interface Ref extends DSource {
   abstract?: string; keywords?: string[]; lang?: string; note?: string;
 }
 
-export interface Name { family: string; given: string; org: boolean }
+/** A person's name in parts; `suffix` is what follows it (Jr., Sr., III). */
+export interface Name { family: string; given: string; org: boolean; suffix?: string }
 
-/** The names in an author field: "Smith, Ann; Lee, Bo; 3GPP". */
+/** A name suffix: Jr, Sr (with or without the full stop), a generation in Roman numerals (II to XX), or 2nd, 3rd. */
+export const isSuffix = (s: string) => /^(jr|sr|jnr|snr)\.?$|^(x{0,2})(ix|iv|v?i{0,3})$|^\d+(st|nd|rd|th)$/i.test(s.trim()) && s.trim().length > 0 && !/^i$/i.test(s.trim());
+
+/** The names in an author field: "Smith, Ann; Lee, Bo; King, Martin Luther, Jr.; 3GPP". A third part after a second
+ *  comma is the name's suffix when it is one (Jr., III). */
 export function people(field: string | undefined): Name[] {
   return (field ?? '').split(';').map(n => n.trim()).filter(Boolean).map(n => {
     if (!n.includes(',')) return { family: n, given: '', org: true };
-    const [f, ...g] = n.split(',');
-    return { family: f.trim(), given: g.join(',').trim(), org: false };
+    const [f, ...g] = n.split(',').map(p => p.trim());
+    const sfx = g.length > 1 && isSuffix(g[g.length - 1]) ? g.pop()! : '';
+    return { family: f, given: g.join(', '), org: false, ...(sfx ? { suffix: sfx } : {}) };
   });
 }
+/** A name as the field keeps it: "Family, Given" or "Family, Given, Suffix". */
+export const fieldName = (n: Name) => (n.org ? n.family : [n.family, n.given, n.suffix ?? ''].filter(Boolean).join(', '));
 
 /** A name as people write it in running text ("Ann Smith", "van der Berg, Jan" → "Jan van der Berg"), into the
  *  field's own way (Family, Given). Used by the importers that see names the other way round. */
 export function flipName(n: string): string {
   n = n.replace(/\s+/g, ' ').trim();
+  /* a suffix at the end (Martin Luther King Jr., Henry Ford II) goes after the given names: King, Martin Luther, Jr. */
+  const sm = /^([^,]+?\s\S+?),?\s+(\S+)$/.exec(n);
+  if (sm && isSuffix(sm[2]) && !n.startsWith('{') && !isOrg(sm[1])) { const f = flipName(sm[1]); if (f.includes(',')) return `${f}, ${sm[2]}`; }
   if (!n || n.includes(',')) return n;
   if (/^\{.*\}$/.test(n)) return n.slice(1, -1);
   const w = n.split(' ');
@@ -77,8 +89,8 @@ export function cleanRef(o: unknown): Ref | null {
   const title = S(x.title, 600) ?? '', author = S(x.author, 2000) ?? '';
   if (!tag || (!title && !author)) return null;
   const r: Ref = { tag, author, title, year: S(x.year, 20) ?? '' };
-  for (const k of ['publisher', 'container', 'volume', 'issue', 'pages', 'editor', 'edition', 'place', 'isbn', 'issn', 'accessed', 'number', 'date', 'lang', 'note'] as const) {
-    const v = S(x[k], k === 'note' ? 4000 : k === 'editor' || k === 'container' || k === 'publisher' ? 600 : 120); if (v) (r as unknown as Record<string, string>)[k] = v;
+  for (const k of ['publisher', 'container', 'series', 'volume', 'issue', 'pages', 'editor', 'edition', 'place', 'isbn', 'issn', 'accessed', 'number', 'date', 'lang', 'note'] as const) {
+    const v = S(x[k], k === 'note' ? 4000 : k === 'editor' || k === 'container' || k === 'series' || k === 'publisher' ? 600 : 120); if (v) (r as unknown as Record<string, string>)[k] = v;
   }
   const doi = typeof x.doi === 'string' ? normDoi(x.doi) : ''; if (doi) r.doi = doi;
   if (typeof x.url === 'string' && /^https?:\/\/\S{3,2000}$/i.test(x.url.trim())) r.url = x.url.trim();

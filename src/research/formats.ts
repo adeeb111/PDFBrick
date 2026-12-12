@@ -6,8 +6,9 @@ import { readBib } from './bibtex';
 
 const RIS_KIND: Record<string, RefKind> = { JOUR: 'article', JFULL: 'article', MGZN: 'article', NEWS: 'article', EJOUR: 'article', BOOK: 'book', EBOOK: 'book', EDBOOK: 'book', CHAP: 'chapter', ECHAP: 'chapter', CONF: 'conference', CPAPER: 'conference', RPRT: 'report', GOVDOC: 'report', THES: 'thesis', ELEC: 'web', WEB: 'web', BLOG: 'web', DATA: 'dataset', STAND: 'standard' };
 
-/** References from an RIS file. */
-export function readRis(src: string, taken: Iterable<string> = []): Ref[] {
+/** References from an RIS file. `cut` collects the tags of references the file ends inside (a last entry with no
+ *  ER line: the file was cut short, so its later fields are missing). */
+export function readRis(src: string, taken: Iterable<string> = [], cut?: string[]): Ref[] {
   const used = new Set(taken), out: Ref[] = [];
   let cur: Record<string, string[]> | null = null, last = 'TY';
   const finish = () => {
@@ -18,6 +19,8 @@ export function readRis(src: string, taken: Iterable<string> = []): Ref[] {
     const r: Ref = { tag: '', kind, author: all('AU', 'A1').map(flipName).join('; '), title: g('TI', 'T1', 'CT'), year: yearOf(g('PY', 'Y1', 'DA')) };
     const set = (k: keyof Ref, v: string) => { if (v) (r as unknown as Record<string, string>)[k] = v; };
     set('container', kind === 'book' ? '' : g('T2', 'JO', 'JF', 'JA', 'BT'));
+    /* T3 is the series; a book's T2 is its series too (RIS puts it there for books) */
+    set('series', g('T3') || (kind === 'book' ? g('T2') : ''));
     const ed = all('A2', 'ED'); if (ed.length) r.editor = ed.map(flipName).join('; ');
     set('volume', g('VL')); set('issue', g('IS', 'CP'));
     const sp = g('SP'), ep = g('EP'); set('pages', pageRange(sp && ep ? `${sp}–${ep}` : sp));
@@ -40,15 +43,15 @@ export function readRis(src: string, taken: Iterable<string> = []): Ref[] {
     if (cur) (cur[k] ??= []).push(v);
     if (out.length > 20000) break;
   }
-  finish();
+  if (cur) { const before = out.length; finish(); if (out.length > before) cut?.push(out[out.length - 1].tag); }
   return out;
 }
 
 /* ---- CSL-JSON */
 const CSL_KIND: Record<string, RefKind> = { 'article-journal': 'article', article: 'article', 'article-magazine': 'article', 'article-newspaper': 'article', 'journal-article': 'article', book: 'book', monograph: 'book', 'edited-book': 'book', chapter: 'chapter', 'book-chapter': 'chapter', 'paper-conference': 'conference', 'proceedings-article': 'conference', report: 'report', thesis: 'thesis', dissertation: 'thesis', webpage: 'web', 'post-weblog': 'web', post: 'web', dataset: 'dataset', standard: 'standard' };
-interface CslName { family?: string; given?: string; literal?: string; name?: string }
+interface CslName { family?: string; given?: string; suffix?: string; literal?: string; name?: string }
 type CslDate = { 'date-parts'?: (number | string)[][]; raw?: string; literal?: string };
-const cslNames = (v: unknown) => (Array.isArray(v) ? (v as CslName[]).filter(n => n && typeof n === 'object').map(n => (n.family ? `${n.family}${n.given ? `, ${n.given}` : ''}` : n.literal ?? n.name ?? '')).filter(Boolean).join('; ') : '');
+const cslNames = (v: unknown) => (Array.isArray(v) ? (v as CslName[]).filter(n => n && typeof n === 'object').map(n => (n.family ? `${n.family}${n.given ? `, ${n.given}` : ''}${n.given && typeof n.suffix === 'string' && n.suffix.trim() ? `, ${n.suffix.trim()}` : ''}` : n.literal ?? n.name ?? '')).filter(Boolean).join('; ') : '');
 const cslDate = (d: unknown): string => {
   const x = d as CslDate | undefined; const p = x?.['date-parts']?.[0];
   if (p?.length) return p.map((v, i) => (i ? String(v).padStart(2, '0') : String(v))).join('-');
@@ -62,7 +65,7 @@ export function fromCsl(o: Record<string, unknown>, taken: Iterable<string>): Re
   const date = cslDate(o.issued ?? o['published-print'] ?? o['published-online'] ?? o.created);
   const r: Ref = { tag: '', kind: CSL_KIND[str(o.type)] ?? 'other', author: cslNames(o.author), title: str(o.title).replace(/<[^>]+>/g, ''), year: yearOf(date) };
   const set = (k: keyof Ref, v: string) => { if (v) (r as unknown as Record<string, string>)[k] = v; };
-  set('container', str(o['container-title'])); set('editor', cslNames(o.editor));
+  set('container', str(o['container-title'])); set('series', str(o['collection-title'])); set('editor', cslNames(o.editor));
   set('volume', str(o.volume)); set('issue', str(o.issue)); set('pages', pageRange(str(o.page)));
   set('publisher', str(o.publisher)); set('place', str(o['publisher-place'])); set('edition', str(o.edition));
   set('number', str(o.number)); set('isbn', str(o.ISBN)); set('issn', str(o.ISSN));
@@ -111,8 +114,8 @@ export function sniffRefs(src: string): 'bib' | 'ris' | 'csl' | null {
   if (/@[a-zA-Z]+\s*[{(]/.test(src)) return 'bib';
   return null;
 }
-/** References from any supported text. */
-export function readRefs(src: string, taken: Iterable<string> = []): Ref[] {
+/** References from any supported text. `cut` collects the tags of references the text was cut short inside. */
+export function readRefs(src: string, taken: Iterable<string> = [], cut?: string[]): Ref[] {
   const k = sniffRefs(src);
-  return k === 'bib' ? readBib(src, taken) : k === 'ris' ? readRis(src, taken) : k === 'csl' ? readCsl(src, taken) : [];
+  return k === 'bib' ? readBib(src, taken, cut) : k === 'ris' ? readRis(src, taken, cut) : k === 'csl' ? readCsl(src, taken) : [];
 }
