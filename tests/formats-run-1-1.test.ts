@@ -3,6 +3,8 @@
 import { describe, it, expect } from 'vitest';
 import { splitMbox, readMessage } from '../src/formats/mail';
 import { readDicom } from '../src/formats/dicom';
+import { epubToHtml } from '../src/formats/epub';
+import { zipSync, strToU8 } from 'fflate';
 
 const enc = new TextEncoder();
 const le16 = (v: number) => [v & 255, v >> 8], le32 = (v: number) => [v & 255, (v >> 8) & 255, (v >> 16) & 255, v >>> 24];
@@ -42,5 +44,23 @@ describe('DICOM', () => {
     const name = ascii('আমি^中文 ');
     const d = readDicom(dicom('1.2.840.10008.1.2', [[8, 5, ascii('ISO_IR 192')], [0x10, 0x10, name]]));
     expect(d.tags.find(t => t.tag === '(0010,0010)')?.value).toBe('আমি^中文');
+  });
+});
+
+describe('EPUB', () => {
+  const book = (extra: Record<string, Uint8Array>, href = 'a.xhtml') => zipSync({
+    'META-INF/container.xml': strToU8('<container><rootfiles><rootfile full-path="OEBPS/b.opf"/></rootfiles></container>'),
+    'OEBPS/b.opf': strToU8(`<package><metadata><title>B</title></metadata><manifest><item id="a" href="${href}"/></manifest><spine><itemref idref="a"/></spine></package>`),
+    'OEBPS/a.xhtml': strToU8('<html><body><p>Chapter one</p></body></html>'), ...extra });
+  const encryption = (alg: string) => strToU8(`<encryption xmlns="urn:oasis:names:tc:opendocument:xmlns:container" xmlns:enc="http://www.w3.org/2001/04/xmlenc#"><enc:EncryptedData><enc:EncryptionMethod Algorithm="${alg}"/><enc:CipherData><enc:CipherReference URI="OEBPS/font.otf"/></enc:CipherData></enc:EncryptedData></encryption>`);
+  it('a book whose fonts are obfuscated (not DRM) opens', () => {
+    expect(epubToHtml(book({ 'META-INF/encryption.xml': encryption('http://www.idpf.org/2008/embedding') })).html).toContain('Chapter one');
+    expect(epubToHtml(book({ 'META-INF/encryption.xml': encryption('http://ns.adobe.com/pdf/enc#RC') })).html).toContain('Chapter one');
+  });
+  it('a book with encrypted chapters is still refused as DRM', () => {
+    expect(() => epubToHtml(book({ 'META-INF/encryption.xml': encryption('http://www.w3.org/2001/04/xmlenc#aes128-cbc') }))).toThrow(/DRM/);
+  });
+  it('a chapter named with ./ is found', () => {
+    expect(epubToHtml(book({}, './a.xhtml')).chapters).toBe(1);
   });
 });
