@@ -20,10 +20,11 @@ export type FontInfo = { name: string; twoByte: boolean; gidOf: (code: number) =
   /** how many letters the file's own table gives for a code (PDFium gives that many for the glyph; 1 with none) */
   given: (code: number) => number };
 
-const look = (doc: PDFDocument, o: unknown) => (o instanceof PDFRef ? doc.context.lookup(o) : o);
-const dict = (doc: PDFDocument, o: unknown) => { const v = look(doc, o); return v instanceof PDFDict ? v : v instanceof PDFStream ? v.dict : undefined; };
-const num = (doc: PDFDocument, o: unknown) => { const v = look(doc, o); return v instanceof PDFNumber ? v.asNumber() : undefined; };
-const bytesOf = (doc: PDFDocument, o: unknown): Uint8Array | null => {
+/* (the readers of a file's objects below are shared with PDF/A's font checks, tools/convert/pdfa-fonts.ts) */
+export const look = (doc: PDFDocument, o: unknown) => (o instanceof PDFRef ? doc.context.lookup(o) : o);
+export const dict = (doc: PDFDocument, o: unknown) => { const v = look(doc, o); return v instanceof PDFDict ? v : v instanceof PDFStream ? v.dict : undefined; };
+export const num = (doc: PDFDocument, o: unknown) => { const v = look(doc, o); return v instanceof PDFNumber ? v.asNumber() : undefined; };
+export const bytesOf = (doc: PDFDocument, o: unknown): Uint8Array | null => {
   const v = look(doc, o);
   if (v instanceof PDFRawStream) { try { return decodePDFRawStream(v).decode(); } catch { return null; } }
   if (v instanceof PDFStream) { try { return (v as unknown as { getContents(): Uint8Array }).getContents(); } catch { return null; } }
