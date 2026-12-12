@@ -65,3 +65,19 @@ describe('Word: links', () => {
     for (const id of [...doc(all[3]).matchAll(/<w:hyperlink\b[^>]*\br:id="([^"]+)"/g)].map(m => m[1])) expect(relsOf(all[3])).toContain(`Id="${id}"`);
   }, 60_000);
 });
+
+describe('Word: a bookmark on some words of a paragraph, a cross-reference to it and a figure number', () => {
+  it('the paragraph edited and saved five times: the bookmark still holds only its words, the figure number is a field', async () => {
+    const all = await cycles(5, (h, r) => h.replace(/ and (?:e\d+ )?figure /, ` and e${r} figure `));
+    for (const b of all.slice(1)) {
+      const x = doc(b), id = /<w:bookmarkStart\b[^>]*\bw:name="Target1"[^>]*\bw:id="([^"]+)"|<w:bookmarkStart\b[^>]*\bw:id="([^"]+)"[^>]*\bw:name="Target1"/.exec(x);
+      expect(id).toBeTruthy();
+      const end = new RegExp(`<w:bookmarkEnd\\b[^>]*\\bw:id="${id![1] ?? id![2]}"`).exec(x)!;
+      /* the bookmark ends right after its words, before the cross-reference (which would otherwise point at itself) */
+      expect(x.slice(0, end.index)).toMatch(/Target paragraph\.<\/w:t><\/w:r>$/);
+      expect(x.slice(id!.index, end.index)).not.toContain('REF Target1');
+      expect(x).toMatch(/<w:instrText\b[^>]*> ?SEQ Figure \\\* ARABIC ?<\/w:instrText>|w:instr=" ?SEQ Figure \\\* ARABIC ?"/);
+    }
+    expect(doc(all[5])).toContain('e5 figure');
+  }, 60_000);
+});

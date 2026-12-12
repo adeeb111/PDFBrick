@@ -42,6 +42,8 @@ const EAST_PIECE = /[\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF\u3000-\u303F\uFF00-
 const LANG_OK = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$/;
 /* Word's field instructions kept as they are: a reference to a bookmark that is not a heading's, a table of contents */
 const REF_OK = /^(?:PAGEREF|REF) [\p{L}_][\p{L}\p{M}\p{N}_.-]{0,39}(?: \\[a-zA-Z*#](?: (?:"[^"<>]{0,40}"|\w{1,20}))?){0,6}$/u;
+/* a figure's or table's number (SEQ Figure …): Word counts it again when the file is opened */
+const SEQ_OK = /^SEQ [\p{L}_][\p{L}\p{M}\p{N}_.-]{0,39}(?: \\[a-zA-Z*#](?: (?:"[^"<>]{0,40}"|\w{1,20}))?){0,6}$/u;
 const TOC_OK = /^TOC(?: \\[a-zA-Z](?: (?:"[^"<>]{0,200}"|[\w-]{1,40}))?){0,14}$/;
 const CITE_OK = /^CITATION [^\s"\\]{1,40}(?: \\[a-zA-Z]+(?: (?:"[^"<>]{0,200}"|[\w.-]{1,20}))?){0,30}$/;
 const hex = (c: string) => {
@@ -221,6 +223,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
       /* (one whose heading was deleted stays the words it shows: Word would write an error in its place) */
       if (el.dataset.xref && /^_Ref\w{1,36}$/.test(el.dataset.xref) && doc.body.querySelector(`[data-hid="${el.dataset.xref}"]`)) { out += wrap(r, FIELD_RUN(`${el.dataset.show === 'page' ? 'PAGEREF' : 'REF'} ${el.dataset.xref} \\h`, x(el.textContent || '#'), rpr(styleOf(el, r)), isDel(r))); continue; }
       /* a reference to another bookmark (a figure, a numbered paragraph): its field, while the bookmark is in the text */
+      if (el.dataset.ref && SEQ_OK.test(el.dataset.ref)) { out += wrap(r, FIELD_RUN(x(el.dataset.ref), x(el.textContent || '1'), rpr(styleOf(el, r)), isDel(r))); continue; }
       if (el.dataset.ref && REF_OK.test(el.dataset.ref) && inBody) {
         const to = el.dataset.ref.split(' ')[1];
         if (doc.body.querySelector(`[data-bm~="${to}"], [data-hid="${to}"]`)) { out += wrap(r, FIELD_RUN(x(el.dataset.ref), x(el.textContent || '#'), rpr(styleOf(el, r)), isDel(r))); continue; }
@@ -987,6 +990,7 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     if (CITE_OK.test(plain)) return `cite:${plain}`;
     /* a reference to any other bookmark, or one showing a paragraph's number: kept as Word's field */
     if (REF_OK.test(plain) && (!ref || /\\[rnwpfd]\b/i.test(instr))) return `ref:${plain}`;
+    if (SEQ_OK.test(plain)) return `ref:${plain}`;
     return ref && !/\\[rnwpfd]\b/i.test(instr) ? `xref:${ref[2]}:${/^PAGEREF$/i.test(ref[1]) ? 'page' : 'text'}` : /^\s*PAGE\b/i.test(instr) ? 'page' : /^\s*NUMPAGES\b/i.test(instr) ? 'pages' : /^\s*SECTIONPAGES\b/i.test(instr) ? 'secpages' : ''; };
   const fieldSpan = (f: string, shown = '#') => { if (f.startsWith('cite:')) return `<span data-cite="${esc(f.slice(5)).replace(/"/g, '&quot;')}">${esc(shown || '(?)')}</span>`; if (f.startsWith('ref:')) return `<span data-ref="${esc(f.slice(4)).replace(/"/g, '&quot;')}">${esc(shown || '#')}</span>`; const x = /^xref:(_Ref\w{1,36}):(page|text)$/.exec(f); return x ? `<span data-xref="${x[1]}" data-show="${x[2]}">${esc(shown || '#')}</span>` : `<span data-field="${f}">${inText && /^\w{1,12}$/.test(shown.trim()) ? shown.trim() : '#'}</span>`; };
   /* (in the text itself a page number shows the page Word had it on, until the document is laid out here) */
