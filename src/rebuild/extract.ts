@@ -426,7 +426,7 @@ function upright<T extends PdfTextRun[] & { rules?: typeof rules; turn?: { rot: 
   const long = runs.filter(r => r.text.trim().length >= 3);
   /* (a quarter turn: lines standing on end; a half turn (an upside-down scan turned the right way up): lines whose
      baseline is at the top of their boxes) */
-  const wrong = (r: PdfTextRun) => turn.rot === 2 ? (r as { base?: number }).base !== undefined && (r as { base: number }).base - r.rect.origin.y < r.rect.size.height / 2 : r.rect.size.height > r.rect.size.width;
+  const wrong = (r: PdfTextRun) => turn.rot === 2 ? ((r as { base?: number }).base ?? Infinity) - r.rect.origin.y < r.rect.size.height / 2 : r.rect.size.height > r.rect.size.width;
   if (!long.length || long.filter(wrong).length * 2 <= long.length) return runs;
   return Object.assign(runs.map(r => { const b = shownBox({ x: r.rect.origin.x, y: r.rect.origin.y, w: r.rect.size.width, h: r.rect.size.height }, turn); return { ...r, base: undefined, rect: { origin: { x: b.x, y: b.y }, size: { width: b.w, height: b.h } } }; }), { rules: [] }) as unknown as T;
 }
