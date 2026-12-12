@@ -9872,5 +9872,15 @@
   "Some TrueType fonts lack the character map (cmap) PDF/A asks for ({fonts}).": "Algunas fuentes TrueType no tienen el mapa de caracteres (cmap) que pide PDF/A ({fonts}).",
   "Some TrueType fonts use glyph names that are not standard and not in the font ({fonts}). PDF/A does not allow this.": "Algunas fuentes TrueType usan nombres de glifo que no son estándar ni están en la fuente ({fonts}). PDF/A no lo permite.",
   "Some fonts' lists of their glyphs (CharSet or CIDSet) do not match the glyphs they contain ({fonts}).": "Las listas de glifos de algunas fuentes (CharSet o CIDSet) no coinciden con los glifos que contienen ({fonts}).",
-  "The font check stopped early because the file is large: not every font or page was read.": "La comprobación de fuentes se detuvo antes porque el archivo es grande: no se leyeron todas las fuentes o páginas."
+  "The font check stopped early because the file is large: not every font or page was read.": "La comprobación de fuentes se detuvo antes porque el archivo es grande: no se leyeron todas las fuentes o páginas.",
+  "Author and date of {n} comment|Author and date of {n} comments": {
+    "one": "Autor y fecha de {n} comentario",
+    "many": "Autor y fecha de {n} de comentarios",
+    "other": "Autor y fecha de {n} comentarios"
+  },
+  "{n} hidden comment|{n} hidden comments": {
+    "one": "{n} comentario oculto",
+    "many": "{n} de comentarios ocultos",
+    "other": "{n} comentarios ocultos"
+  }
 }

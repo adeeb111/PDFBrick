@@ -54,7 +54,7 @@ function* everyDict(doc: PDFDocument): Generator<PDFDict> {
 
 /** Every place outside the page text where words can be read: the document's properties, bookmark titles, the
  *  alternate text, actual text, expansion and title of pictures and parts of the structure, comments (their text,
- *  author and subject), form fields (name, tooltip, answer, default and choices) and the names and descriptions of
+ *  author, subject and name), form fields (name, tooltip, answer, default and choices) and the names and descriptions of
  *  attached files. */
 function eachPlace(doc: PDFDocument, visit: (s: Slot) => void) {
   const ctx = doc.context, info = ctx.lookup(ctx.trailerInfo.Info);
@@ -72,7 +72,9 @@ function eachPlace(doc: PDFDocument, visit: (s: Slot) => void) {
     on('alt', 'Alt', 'ActualText', 'E');
     if (type === '/StructElem') on('alt', 'T');
     const field = !!o.get(PDFName.of('FT')) || (!!o.get(PDFName.of('T')) && (!!o.get(PDFName.of('Kids')) || !!o.get(PDFName.of('Parent'))) && type !== '/StructElem' && (!st || st === '/Widget'));
-    if (st && st !== '/Widget' && (type === '/Annot' || o.get(PDFName.of('Rect')))) on('comments', 'Contents', 'RC', 'T', 'Subj');
+    if (st && st !== '/Widget' && (type === '/Annot' || o.get(PDFName.of('Rect')))) on('comments', 'Contents', 'RC', 'T', 'Subj', 'NM');
+    /* (a field box's own name, which an app may have made of the words it holds) */
+    if (st === '/Widget') on('form', 'NM');
     if (field) {
       on('form', 'T', 'TU', 'TM', 'V', 'DV');
       list('form', o.lookup(PDFName.of('V')), o); list('form', o.lookup(PDFName.of('DV')), o); list('form', o.lookup(PDFName.of('Opt')), o);

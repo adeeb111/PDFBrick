@@ -9298,5 +9298,13 @@
   "Some TrueType fonts lack the character map (cmap) PDF/A asks for ({fonts}).": "কিছু TrueType ফন্টে PDF/A-এর চাওয়া অক্ষর-মানচিত্র (cmap) নেই ({fonts})।",
   "Some TrueType fonts use glyph names that are not standard and not in the font ({fonts}). PDF/A does not allow this.": "কিছু TrueType ফন্ট এমন গ্লিফ-নাম ব্যবহার করে যা মানক নয় এবং ফন্টেও নেই ({fonts})। PDF/A এটি অনুমতি দেয় না।",
   "Some fonts' lists of their glyphs (CharSet or CIDSet) do not match the glyphs they contain ({fonts}).": "কিছু ফন্টের গ্লিফ-তালিকা (CharSet বা CIDSet) তাদের ভেতরের গ্লিফের সাথে মেলে না ({fonts})।",
-  "The font check stopped early because the file is large: not every font or page was read.": "ফাইলটি বড় বলে ফন্ট পরীক্ষা আগেই থেমেছে: সব ফন্ট বা পাতা পড়া হয়নি।"
+  "The font check stopped early because the file is large: not every font or page was read.": "ফাইলটি বড় বলে ফন্ট পরীক্ষা আগেই থেমেছে: সব ফন্ট বা পাতা পড়া হয়নি।",
+  "Author and date of {n} comment|Author and date of {n} comments": {
+    "one": "{n}টি মন্তব্যের লেখক ও তারিখ",
+    "other": "{n}টি মন্তব্যের লেখক ও তারিখ"
+  },
+  "{n} hidden comment|{n} hidden comments": {
+    "one": "{n}টি লুকানো মন্তব্য",
+    "other": "{n}টি লুকানো মন্তব্য"
+  }
 }

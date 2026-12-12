@@ -11594,5 +11594,21 @@
   "Some TrueType fonts lack the character map (cmap) PDF/A asks for ({fonts}).": "تفتقر بعض خطوط TrueType إلى خريطة الأحرف (cmap) التي يطلبها PDF/A ‏({fonts}).",
   "Some TrueType fonts use glyph names that are not standard and not in the font ({fonts}). PDF/A does not allow this.": "تستخدم بعض خطوط TrueType أسماء رسوم غير قياسية وغير موجودة في الخط ({fonts}). لا يسمح PDF/A بذلك.",
   "Some fonts' lists of their glyphs (CharSet or CIDSet) do not match the glyphs they contain ({fonts}).": "قوائم الرسوم في بعض الخطوط (CharSet أو CIDSet) لا تطابق الرسوم التي تحتويها ({fonts}).",
-  "The font check stopped early because the file is large: not every font or page was read.": "توقف فحص الخطوط مبكرًا لأن الملف كبير: لم تُقرأ كل الخطوط أو الصفحات."
+  "The font check stopped early because the file is large: not every font or page was read.": "توقف فحص الخطوط مبكرًا لأن الملف كبير: لم تُقرأ كل الخطوط أو الصفحات.",
+  "Author and date of {n} comment|Author and date of {n} comments": {
+    "zero": "كاتب وتاريخ {n} تعليق",
+    "one": "كاتب وتاريخ تعليق واحد",
+    "two": "كاتب وتاريخ تعليقين",
+    "few": "كاتب وتاريخ {n} تعليقات",
+    "many": "كاتب وتاريخ {n} تعليقًا",
+    "other": "كاتب وتاريخ {n} تعليق"
+  },
+  "{n} hidden comment|{n} hidden comments": {
+    "zero": "{n} تعليق مخفي",
+    "one": "تعليق مخفي واحد",
+    "two": "تعليقان مخفيان",
+    "few": "{n} تعليقات مخفية",
+    "many": "{n} تعليقًا مخفيًا",
+    "other": "{n} تعليق مخفي"
+  }
 }
