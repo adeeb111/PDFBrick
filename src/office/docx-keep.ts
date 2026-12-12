@@ -491,15 +491,21 @@ function shownPic(r: string, shows: (id: string) => boolean): string {
     if (nameOf(k) === 'w:drawing') { const id = embedOf(k); if (id && !/<w:txbxContent\b/.test(k) && shows(id)) return id; }
     /* (a chart with its picture beside it, as Write saves one) */
     else if (nameOf(k) === 'mc:AlternateContent' && /<c:chart\b/.test(k)) { const id = embedOf(k.slice(Math.max(0, k.indexOf('<mc:Fallback')))); if (id && shows(id)) return id; }
+    /* (another choice of two, as the reader takes it: the newer one's picture, else the older copy's) */
+    else if (nameOf(k) === 'mc:AlternateContent' && !/<w:txbxContent\b/.test(k)) {
+      const at = k.indexOf('<mc:Fallback'), choice = at < 0 ? k : k.slice(0, at), fb = at < 0 ? '' : k.slice(at);
+      const id = /<pic:pic\b[\s\S]*?\br:embed="([^"]+)"/.exec(choice)?.[1] || embedOf(fb) || /<v:imagedata\b[^>]*\br:id="([^"]+)"/.exec(fb)?.[1] || '';
+      if (id && shows(id)) return id;
+    }
     else if (nameOf(k) === 'w:pict' || nameOf(k) === 'w:object') { const id = /<v:imagedata\b[^>]*\br:id="([^"]+)"/.exec(k)?.[1]; if (id && shows(id)) return id; }
   }
   return '';
 }
-const picIdOf = (r: string) => embedOf(r) || /<v:imagedata\b[^>]*\br:id="([^"]+)"/.exec(r)?.[1] || '';
+const picIdOf = (r: string) => shownPic(r, () => true) || embedOf(r) || /<v:imagedata\b[^>]*\br:id="([^"]+)"/.exec(r)?.[1] || '';
 /* a run holding something Write does not show: a drawing, shape, chart, SmartArt, ink or object with no picture it shows */
 const isUnseen = (r: string, shows: (id: string) => boolean) => /<(w:drawing|w:pict|w:object|w14:contentPart|mc:AlternateContent)\b/.test(r) && !/<w:txbxContent\b/.test(r) && !shownPic(r, shows);
 /* a run whose picture Write shows but writes otherwise: floating, cropped or turned in Word, in a shape or a group, or an object's picture */
-const isHeld = (r: string, shows: (id: string) => boolean) => !!shownPic(r, shows) && (/<wp:anchor\b/.test(r) || /<a:srcRect\s+[ltrb]=|<a:xfrm\b[^>]*\s(?:rot|flipH|flipV)=/.test(r) || /<w:object\b/.test(r) || (/<w:drawing\b/.test(r) && !/graphicData uri="http:\/\/schemas\.openxmlformats\.org\/drawingml\/2006\/picture"/.test(r)));
+const isHeld = (r: string, shows: (id: string) => boolean) => !!shownPic(r, shows) && (/<wp:anchor\b/.test(r) || (/<mc:AlternateContent\b/.test(r) && !/<c:chart\b/.test(r)) || /<a:srcRect\s+[ltrb]=|<a:xfrm\b[^>]*\s(?:rot|flipH|flipV)=/.test(r) || /<w:object\b/.test(r) || (/<w:drawing\b/.test(r) && !/graphicData uri="http:\/\/schemas\.openxmlformats\.org\/drawingml\/2006\/picture"/.test(r)));
 
 /** Paragraphs as one, for putting back what was in them (their runs in order, the first one's settings). */
 export function joinParas(ps: string[]): string {
