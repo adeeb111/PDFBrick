@@ -5,6 +5,7 @@ import { backCrumb } from '../app/nav';
 import { controller, renderer, state, refresh } from '../app/state';
 import { esc, toast } from '../app/dom';
 import { redact, type Marks, type Box } from '../secure/redact';
+import type { Store } from '../secure/redact-forget';
 import { drawings } from '../draw/store';
 import { isEmpty } from '../draw/model';
 import { t, tn } from '../i18n/i18n';
@@ -136,10 +137,11 @@ export async function openRedact() {
           b.textContent = t('Redact'); (b as HTMLButtonElement).disabled = false; showChecks(res.checks, false, res.attached === 'holding'); return;
         }
         await controller.apply(id, { kind: 'redact', label: t('Redacted'), run: async () => res.out });
-        /* (the search index of your folders, Ask's notes from the file and your lines to Ask let go of the removed words) */
-        void Promise.all([import('../app/actions'), import('../secure/redact-forget')]).then(([a, f]) => f.forgetRedacted(a.pathOf(id), res.words)).catch(() => undefined);
+        /* the search index of your folders, Ask's notes from the file and your lines to Ask let go of the removed words
+           before the check is shown, and it says which could not (the redaction stands either way) */
+        const left = await Promise.all([import('../app/actions'), import('../secure/redact-forget')]).then(([a, f]) => f.forgetRedacted(a.pathOf(id), res.words)).catch(() => ['index', 'ask'] as Store[]);
         close();
-        showChecks(res.checks, true, !!res.attached);
+        showChecks(res.checks, true, !!res.attached, left);
         refresh('workspace');
       } catch (err) { toast(t('Redaction failed: {reason}', { reason: (err as Error).message }), 'bad'); b.textContent = t('Redact'); (b as HTMLButtonElement).disabled = false; }
     }
@@ -148,7 +150,10 @@ export async function openRedact() {
 }
 
 const IN_ATTACHED = () => t('An attached file still has the words, so the file was not changed. Make a copy without attached files with Secure Export, then redact that copy.');
-function showChecks(rows: string[][], passed: boolean, attached = false) {
+/** The check's row for the app's own stores that still have the words (none when all were cleared). */
+export const notClearedRow = (left: Store[]): string[][] => (left.length ? [[t('PDFBrick on this PC'), left.map(s => (s === 'index' ? t('Folder search index') : t('Ask notes'))).join(', '), t('NOT CLEARED: the words may still be found there')]] : []);
+export function showChecks(rows: string[][], passed: boolean, attached = false, left: Store[] = []) {
+  rows = [...rows, ...notClearedRow(left)];
   const wrap = document.createElement('div');
   wrap.className = 'dialog-wrap';
   wrap.innerHTML = `<div class="dialog report" role="dialog" aria-modal="true" aria-label="${esc(t('Redaction check'))}"><h2>${passed ? esc(attached ? t('Pages redacted. Look at the attached files') : t('Redacted and checked')) : esc(t('Redaction check failed'))}</h2>

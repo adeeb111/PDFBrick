@@ -9939,5 +9939,8 @@
   "Some content uses drawing commands PDF does not define, which PDF/A does not allow.": "Hay contenido que usa órdenes de dibujo que PDF no define, lo que PDF/A no permite.",
   "Transparency in the file is blended in CMYK, but the copy has only an sRGB colour profile.": "La transparencia del archivo se mezcla en CMYK, pero la copia solo tiene un perfil de color sRGB.",
   "Reload PDFBrick? Unsaved changes may be lost: {names}": "¿Recargar PDFBrick? Puedes perder cambios sin guardar: {names}",
-  "Reload": "Recargar"
+  "Reload": "Recargar",
+  "PDFBrick on this PC": "PDFBrick en este PC",
+  "Ask notes": "Notas de Ask",
+  "NOT CLEARED: the words may still be found there": "NO BORRADO: las palabras aún pueden encontrarse ahí"
 }
