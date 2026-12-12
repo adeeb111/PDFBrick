@@ -91,6 +91,18 @@ describe('signing on a phone', () => {
   });
 });
 
+describe('the page editor in a right-to-left language', () => {
+  it('keeps its page counter in reading order (1 / 3, not 3 / 1 in Arabic)', async () => {
+    m.state.currentPage = 0;
+    openPageEdit('mark');
+    await tick();
+    const b = document.querySelector('.mb-edpg b')!;
+    expect(b.textContent).toBe('1 / 3');
+    expect(b.getAttribute('dir')).toBe('ltr');
+    document.querySelector<HTMLElement>('[data-e="cancel"]')!.click();
+  });
+});
+
 describe('the Save list and the Style panel on a phone', () => {
   beforeEach(() => { vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} })); closePopupsOnOutside(); });
 

@@ -76,7 +76,7 @@ export function openPageEdit(mode: 'mark' | 'sign', sig?: { src: string; w: numb
   const wrap = document.createElement('div');
   wrap.className = 'mb-ed';
   wrap.innerHTML = `<header class="mb-edtop"><button class="mb-icon press" data-e="cancel" aria-label="${esc(t('Cancel'))}">${I.close}</button>
-      <span class="mb-edpg"><button class="mb-icon press" data-e="prev" aria-label="${esc(t('Previous page'))}">${I.prev}</button><b></b><button class="mb-icon press" data-e="next" aria-label="${esc(t('Next page'))}">${I.next}</button></span>
+      <span class="mb-edpg"><button class="mb-icon press" data-e="prev" aria-label="${esc(t('Previous page'))}">${I.prev}</button><b dir="ltr"></b><button class="mb-icon press" data-e="next" aria-label="${esc(t('Next page'))}">${I.next}</button></span>
       <button class="mb-done press" data-e="done">${esc(t('Done'))}</button></header>
     <div class="mb-edstage"><div class="mb-edpage"><img alt=""><svg class="mb-edsvg"></svg></div></div>
     ${mode === 'mark'
