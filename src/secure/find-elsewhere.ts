@@ -77,6 +77,10 @@ function eachPlace(doc: PDFDocument, visit: (s: Slot) => void) {
       on('form', 'T', 'TU', 'TM', 'V', 'DV');
       list('form', o.lookup(PDFName.of('V')), o); list('form', o.lookup(PDFName.of('DV')), o); list('form', o.lookup(PDFName.of('Opt')), o);
     }
+    /* a field box's captions (a button's words, as it rests, is rolled over and is pressed): a reader draws the box again
+       from them once its drawing goes */
+    const mk = st === '/Widget' || field ? o.lookup(PDFName.of('MK')) : undefined;
+    if (mk instanceof PDFDict) for (const k of ['CA', 'RC', 'AC']) if (mk.get(PDFName.of(k))) visit({ kind: 'form', holder: mk, key: k, owner: o });
     if (type === '/Filespec' || o.get(PDFName.of('EF'))) on('fileNames', 'F', 'UF', 'Desc');
     /* scripts written as text, web addresses of links, layer names and page label prefixes (a string /P is only ever
        a label's prefix: elsewhere /P points at a page or a parent) */
