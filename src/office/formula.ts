@@ -1562,6 +1562,18 @@ function sameShape(n: Node, rows: number, cols: number): RangeNode | null {
   return null;
 }
 /** Functions of single values: given a block, they work cell by cell and give a block, as in Excel. */
+/** Upper or lower case one letter for one, as Excel does: a letter whose case is more than one letter (ß, the ﬁ
+ *  ligature) stays as it is, İ lowers to i, and a final Σ lowers to σ as any other (JavaScript's own case change
+ *  writes SS for ß and ς at the end of a word). */
+const caseEach = (s: string, up: boolean): string => {
+  let out = '';
+  for (const ch of s) {
+    if (!up && ch === '\u0130') { out += 'i'; continue; }
+    const c = up ? ch.toUpperCase() : ch.toLowerCase();
+    out += [...c].length === 1 ? c : ch;
+  }
+  return out;
+};
 const LIFT = new Set(['PMT', 'IPMT', 'PPMT', 'FV', 'PV', 'NPER', 'ISPMT', 'EFFECT', 'NOMINAL', 'ABS', 'INT', 'ROUND', 'ROUNDUP', 'ROUNDDOWN', 'TRUNC', 'SIGN', 'SQRT', 'EXP', 'LN', 'LOG', 'LOG10', 'MOD', 'POWER', 'CEILING', 'FLOOR', 'CEILING.MATH', 'FLOOR.MATH', 'EVEN', 'ODD', 'FACT', 'SIN', 'COS', 'TAN', 'DEGREES', 'RADIANS', 'LEN', 'UPPER', 'LOWER', 'PROPER', 'TRIM', 'CLEAN', 'LEFT', 'RIGHT', 'MID', 'REPT', 'SUBSTITUTE', 'REPLACE', 'FIND', 'SEARCH', 'EXACT', 'VALUE', 'NUMBERVALUE', 'TEXT', 'FIXED', 'DOLLAR', 'CHAR', 'CODE', 'UNICHAR', 'UNICODE', 'N', 'T', 'NOT', 'ISNUMBER', 'ISTEXT', 'ISNONTEXT', 'ISBLANK', 'ISLOGICAL', 'ISEVEN', 'ISODD', 'DATE', 'TIME', 'YEAR', 'MONTH', 'DAY', 'HOUR', 'MINUTE', 'SECOND', 'WEEKDAY', 'WEEKNUM', 'ISOWEEKNUM', 'EDATE', 'EOMONTH', 'DATEVALUE', 'TIMEVALUE', 'DAYS']);
 /** Functions whose answer may be a block of cells even when given single values. */
 const BLOCK_FNS = new Set(['FILTER', 'SORT', 'SORTBY', 'UNIQUE', 'SEQUENCE', 'RANDARRAY', 'TAKE', 'DROP', 'CHOOSEROWS', 'CHOOSECOLS', 'VSTACK', 'HSTACK', 'TOCOL', 'TOROW', 'EXPAND', 'WRAPROWS', 'WRAPCOLS', 'TRANSPOSE', 'TEXTSPLIT', 'MAP', 'SCAN', 'BYROW', 'BYCOL', 'MAKEARRAY', 'ANCHORARRAY', 'MMULT', 'MINVERSE', 'MUNIT', 'FREQUENCY', 'LINEST', 'LOGEST', 'TREND', 'GROWTH', 'MODE.MULT', 'REDUCE']);
@@ -1922,10 +1934,10 @@ Object.assign(OWN, {
   /* the first character's code point, an emoji's whole (128512, not half of it), and back */
   UNICODE: ([v]: Val[]) => { if (v instanceof Err) return v; const c = textArg(v).codePointAt(0); return c === undefined ? ERR.val : c; },
   UNICHAR: ([v]: Val[]) => { const n = num(v); if (n instanceof Err) return n; const c = Math.trunc(n); return c < 1 || c > 0x10ffff ? ERR.val : c >= 0xd800 && c <= 0xdfff ? ERR.na : String.fromCodePoint(c); },
-  UPPER: ([v]: Val[]) => (v instanceof Err ? v : textArg(v).toUpperCase()),
-  LOWER: ([v]: Val[]) => (v instanceof Err ? v : textArg(v).toLowerCase()),
+  UPPER: ([v]: Val[]) => (v instanceof Err ? v : caseEach(textArg(v), true)),
+  LOWER: ([v]: Val[]) => (v instanceof Err ? v : caseEach(textArg(v), false)),
   TRIM: ([v]: Val[]) => (v instanceof Err ? v : textArg(v).replace(/ +/g, ' ').trim()),
-  PROPER: ([v]: Val[]) => (v instanceof Err ? v : textArg(v).toLowerCase().replace(/(^|[^\p{L}])(\p{L})/gu, (_m, a: string, b: string) => a + b.toUpperCase())),
+  PROPER: ([v]: Val[]) => (v instanceof Err ? v : caseEach(textArg(v), false).replace(/(^|[^\p{L}])(\p{L})/gu, (_m, a: string, b: string) => a + caseEach(b, true))),
   CONCAT: (args: Val[]) => { let s = ''; for (const v of args) for (const x of asArr(v).flat()) { if (x instanceof Err) return x; s += textArg(x); } return s.length > 32767 ? ERR.val : s; },
   CONCATENATE: (args: Val[]) => { let s = ''; for (const v of args) { const x = isArr(v) ? asArr(v)[0][0] : v; if (x instanceof Err) return x; s += textArg(x); } return s; },
   TEXTJOIN: ([sep, skip, ...rest]: Val[]) => { const d = textArg(sep), ig = truth(skip ?? true); if (ig instanceof Err) return ig; const parts: string[] = []; for (const v of rest) for (const x of asArr(v).flat()) { if (x instanceof Err) return x; const t = textArg(x); if (ig && t === '') continue; parts.push(t); } const s = parts.join(d); return s.length > 32767 ? ERR.val : s; },
@@ -2003,7 +2015,7 @@ function spread(args: Val[], less: 0 | 1, root: boolean): Val {
  *  its answer agrees with Excel's to about eight significant digits, not the last few. */
 export const inexactFormula = (f: string): boolean => /(?:^|[^\w.])(?:_xlfn\.)?(?:NORM|LOGNORM|LOGINV|CHI|F\.|FDIST|FINV|FTEST|T\.|TDIST|TINV|TTEST|BETA|GAMMA|EXPON|WEIBULL|POISSON|BINOM|CRITBINOM|NEGBINOM|HYPGEOM|CONFIDENCE|Z\.TEST|ZTEST|GAUSS|PHI|ERF|BESSEL|IRR|XIRR|MIRR|RATE|YIELD|PRICE|DURATION|MDURATION|ODDF|ODDL)[\w.]*\s*\(/i.test(f);
 /** Older names Excel still opens (STDEV, VAR, RANK…) and those formula.js keeps a level deeper. */
-const ALIAS: Record<string, string> = { CHIDIST: 'CHISQ.DIST.RT', CHIINV: 'CHISQ.INV.RT', CHITEST: 'CHISQ.TEST', FDIST: 'F.DIST.RT', FINV: 'F.INV.RT', TINV: 'T.INV.2T', TTEST: 'T.TEST', STDEV: 'STDEV.S', STDEVP: 'STDEV.P', VAR: 'VAR.S', VARP: 'VAR.P', MODE: 'MODE.SNGL', RANK: 'RANK.EQ', PERCENTILE: 'PERCENTILE.INC', QUARTILE: 'QUARTILE.INC', PERCENTRANK: 'PERCENTRANK.INC', 'CEILING.PRECISE': 'ISO.CEILING', 'FORECAST.LINEAR': 'FORECAST', PEARSON: 'CORREL' };
+const ALIAS: Record<string, string> = { CHIDIST: 'CHISQ.DIST.RT', CHIINV: 'CHISQ.INV.RT', CHITEST: 'CHISQ.TEST', FDIST: 'F.DIST.RT', FINV: 'F.INV.RT', FTEST: 'F.TEST', TINV: 'T.INV.2T', TTEST: 'T.TEST', STDEV: 'STDEV.S', STDEVP: 'STDEV.P', VAR: 'VAR.S', VARP: 'VAR.P', MODE: 'MODE.SNGL', RANK: 'RANK.EQ', PERCENTILE: 'PERCENTILE.INC', QUARTILE: 'QUARTILE.INC', PERCENTRANK: 'PERCENTRANK.INC', 'CEILING.PRECISE': 'ISO.CEILING', 'FORECAST.LINEAR': 'FORECAST', PEARSON: 'CORREL' };
 /** Older names that are always cumulative, for the newer function with its cumulative argument TRUE put in at this
  *  place: NORMSDIST(x) is NORM.S.DIST(x,TRUE), BETADIST(x,a,b,[A],[B]) is BETA.DIST(x,a,b,TRUE,[A],[B]). With the
  *  fewest and most arguments Excel takes. */
@@ -2086,6 +2098,19 @@ Object.assign(OWN, {
     /* (Excel's degrees of freedom for unequal variances are not cut to a whole number) */
     const r = K === 3 ? tailT(t, df) : tRight(t, df);
     return typeof r === 'number' ? r * T : r;
+  },
+  /** F.TEST(array1, array2): the two-tailed chance that the two variances are not different, from the F distribution
+   *  of the ratio of the sample variances (n1-1 and n2-1 degrees of freedom); fewer than 2 numbers or a variance of 0
+   *  is #DIV/0! (formula.js gives the ratio itself) */
+  'F.TEST': ([a1, a2]: Val[]) => {
+    const A = numsOf(a1), B = numsOf(a2); if (A instanceof Err) return A; if (B instanceof Err) return B;
+    const n1 = A.length, n2 = B.length; if (n1 < 2 || n2 < 2) return ERR.div;
+    const m1 = A.reduce((s, v) => s + v, 0) / n1, m2 = B.reduce((s, v) => s + v, 0) / n2;
+    const v1 = A.reduce((s, x) => s + (x - m1) ** 2, 0) / (n1 - 1), v2 = B.reduce((s, x) => s + (x - m2) ** 2, 0) / (n2 - 1);
+    if (v1 === 0 || v2 === 0) return ERR.div;
+    const d1 = n1 - 1, d2 = n2 - 1, f = v1 / v2;
+    const left = viaF('BETA.DIST', d1 * f / (d1 * f + d2), d1 / 2, d2 / 2, true);
+    return typeof left === 'number' ? 2 * Math.min(left, 1 - left) : left;
   },
   /** CHISQ.TEST(actual, expected): the chance of the chi-squared statistic, with (rows-1)×(columns-1) degrees of
    *  freedom, or one less than the count for a single row or column */
