@@ -136,10 +136,11 @@ export async function openRedact() {
           toast(res.attached === 'holding' ? IN_ATTACHED() : t('The check found something left, so the file was not changed. The check shows where.'), 'bad');
           b.textContent = t('Redact'); (b as HTMLButtonElement).disabled = false; showChecks(res.checks, false, res.attached === 'holding'); return;
         }
-        await controller.apply(id, { kind: 'redact', label: t('Redacted'), run: async () => res.out });
+        const done = await controller.apply(id, { kind: 'redact', label: t('Redacted'), run: async () => res.out });
         /* the search index of your folders, Ask's notes from the file and your lines to Ask let go of the removed words
-           before the check is shown, and it says which could not (the redaction stands either way) */
-        const left = await Promise.all([import('../app/actions'), import('../secure/redact-forget')]).then(([a, f]) => f.forgetRedacted(a.pathOf(id), res.words)).catch(() => ['index', 'ask'] as Store[]);
+           before the check is shown, and it says which could not (the redaction stands either way). The file on disk
+           still has them until it is saved: it is held out of the index and Ask's learning till then (redact-hold.ts) */
+        const left = await Promise.all([import('../app/actions'), import('../secure/redact-forget'), import('../secure/redact-hold')]).then(([a, f, h]) => { const path = a.pathOf(id); if (path) h.hold(id, path, done); return f.forgetRedacted(path, res.words); }).catch(() => ['index', 'ask'] as Store[]);
         close();
         showChecks(res.checks, true, !!res.attached, left);
         refresh('workspace');

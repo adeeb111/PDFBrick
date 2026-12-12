@@ -359,6 +359,8 @@ export function mountShell(app: HTMLElement) {
         if (rest.length && !await ask(rest.length === 1 ? t('{name} has unsaved changes. Close PDFBrick anyway?', { name: rest[0] }) : tn(rest.length, '{n} file has unsaved changes. Close PDFBrick anyway?', '{n} files have unsaved changes. Close PDFBrick anyway?'), 'Close without saving', { cancelFirst: true })) return false;
         // the files let go are not offered back at the next start (as when a tab is closed without saving)
         await dropCopies(list.map(d => d.id));
+        /* (and the files they held out of the index and Ask go back to them, as when each is closed) */
+        await import('../secure/redact-hold').then(h => h.leaving()).catch(() => undefined);
         return true;
       };
       const leave = async () => {
