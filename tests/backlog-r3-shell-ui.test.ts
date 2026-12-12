@@ -58,6 +58,20 @@ describe('one Escape closes one thing', () => {
     expect(esc().defaultPrevented).toBe(true);
     expect(toasts()).toBe(1);
   });
+  it('a hint closed again before the next frame stays closed (it was left shown for good)', async () => {
+    wireHints();
+    document.body.insertAdjacentHTML('beforeend', `<div>${hintBtn('What this does', 'More')}</div><p class="else">x</p>`);
+    (document.querySelector('[data-hint]') as HTMLElement).click();
+    (document.querySelector('.else') as HTMLElement).click();
+    await new Promise(r => setTimeout(r, 60));
+    expect(document.getElementById('hint-tip')!.classList.contains('on')).toBe(false);
+    /* and a tip opened normally still shows, and closes */
+    (document.querySelector('[data-hint]') as HTMLElement).click();
+    await new Promise(r => setTimeout(r, 60));
+    expect(document.getElementById('hint-tip')!.classList.contains('on')).toBe(true);
+    (document.querySelector('.else') as HTMLElement).click();
+    expect(document.getElementById('hint-tip')!.classList.contains('on')).toBe(false);
+  });
   it('H5-15: the result card stays when a dialog already took the Escape', () => {
     showResult('Smaller', [{ label: 'Before', value: 2, text: '2 MB' }]);
     const box = document.createElement('div');
