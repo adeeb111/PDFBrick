@@ -5,6 +5,7 @@ import { splitMbox, readMessage } from '../src/formats/mail';
 import { readDicom } from '../src/formats/dicom';
 import { epubToHtml } from '../src/formats/epub';
 import { zipSync, strToU8 } from 'fflate';
+import { readSav } from '../src/formats/stats';
 
 const enc = new TextEncoder();
 const le16 = (v: number) => [v & 255, v >> 8], le32 = (v: number) => [v & 255, (v >> 8) & 255, (v >> 16) & 255, v >>> 24];
@@ -44,6 +45,34 @@ describe('DICOM', () => {
     const name = ascii('আমি^中文 ');
     const d = readDicom(dicom('1.2.840.10008.1.2', [[8, 5, ascii('ISO_IR 192')], [0x10, 0x10, name]]));
     expect(d.tags.find(t => t.tag === '(0010,0010)')?.value).toBe('আমি^中文');
+  });
+});
+
+describe('SPSS', () => {
+  /** A one-variable .sav in UTF-8 (subtype 20), its long name (subtype 13) and label not in ASCII, two cases. */
+  function sav(): Uint8Array {
+    const out: number[] = [];
+    const i32 = (v: number) => { const b = new Uint8Array(4); new DataView(b.buffer).setInt32(0, v, true); out.push(...b); };
+    const f64 = (v: number) => { const b = new Uint8Array(8); new DataView(b.buffer).setFloat64(0, v, true); out.push(...b); };
+    const bytes = (b: Uint8Array | number[], pad = 0) => { out.push(...b); for (let k = b.length; k < pad; k++) out.push(32); };
+    bytes(enc.encode('$FL2')); bytes(enc.encode('@(#) test'), 60); i32(2); i32(1); i32(0); i32(0); i32(2); f64(100);
+    bytes(enc.encode('01 Jan 26'), 9); bytes(enc.encode('00:00:00'), 8); bytes(enc.encode('Fichier é'), 64); bytes([0, 0, 0]);
+    const lab = enc.encode('Größe in € ’quoted’ আমি');
+    i32(2); i32(0); i32(1); i32(0); i32(5 << 16 | 8 << 8 | 2); i32(5 << 16 | 8 << 8 | 2); bytes(enc.encode('GROSSE'), 8);
+    i32(lab.length); bytes(lab, (lab.length + 3) & ~3);
+    const ln = enc.encode('GROSSE=Größe€');
+    i32(7); i32(13); i32(1); i32(ln.length); bytes(ln);
+    const e = enc.encode('UTF-8');
+    i32(7); i32(20); i32(1); i32(e.length); bytes(e);
+    i32(999); i32(0); f64(1.5); f64(2);
+    return Uint8Array.from(out);
+  }
+  it('a UTF-8 file keeps its long names, variable labels and file label', () => {
+    const d = readSav(sav());
+    expect(d.vars[0].name).toBe('Größe€');
+    expect(d.vars[0].label).toBe('Größe in € ’quoted’ আমি');
+    expect(d.label).toBe('Fichier é');
+    expect(d.rows).toEqual([['Größe€'], ['1.5'], ['2']]);
   });
 });
 
