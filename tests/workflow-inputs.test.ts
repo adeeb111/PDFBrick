@@ -30,6 +30,14 @@ describe('Workflow Studio takes any file', () => {
     expect(fonts).toMatch(/NotoSansArabic/);
     expect(doc.getPageCount()).toBe(1);
   });
+  it('names the PDF of a file whose name is all extension after it (.bashrc.pdf, never .pdf)', async () => {
+    const dot = await asPdf({ name: '.bashrc', bytes: new TextEncoder().encode('alias ll=ls\n') });
+    if (typeof dot === 'string') throw new Error(dot);
+    expect(dot.name).toBe('.bashrc.pdf');
+    const plain = await asPdf({ name: 'notes.v2.txt', bytes: new TextEncoder().encode('x') });
+    if (typeof plain === 'string') throw new Error(plain);
+    expect(plain.name).toBe('notes.v2.pdf');
+  });
   it('makes a picture a page, keeps a PDF as it is, and names what it cannot take', async () => {
     const jpg = await asPdf({ name: 'photo.jpg', bytes: new Uint8Array(fs.readFileSync('tests/fixtures/photo.jpg')) });
     if (typeof jpg === 'string') throw new Error(jpg);
