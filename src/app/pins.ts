@@ -9,8 +9,11 @@ export interface Pin { name: string; path: string }
 const KEY = 'pdfbrick.pinned.v1';
 
 export function pins(): Pin[] {
-  try { return (JSON.parse(localStorage.getItem(KEY) || '[]') as Pin[]).filter(p => p && p.path && p.name); }
-  catch { return []; }
+  /* (a damaged entry, whose path or name is not text, is skipped: comparing paths would throw on it) */
+  try {
+    const list: unknown = JSON.parse(localStorage.getItem(KEY) || '[]');
+    return Array.isArray(list) ? list.filter((p): p is Pin => !!p && typeof p === 'object' && typeof p.path === 'string' && !!p.path && typeof p.name === 'string' && !!p.name).map(p => ({ name: p.name, path: p.path })) : [];
+  } catch { return []; }
 }
 function store(list: Pin[]) { try { localStorage.setItem(KEY, JSON.stringify(list)); } catch { /* not kept */ } }
 /** Path is compared without case, as Windows does. */

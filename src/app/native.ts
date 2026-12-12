@@ -161,8 +161,11 @@ export interface RecentFile { name: string; path: string; at: number }
 const RKEY = 'pdfbrick.recent.v1';
 
 export function recentFiles(): RecentFile[] {
-  try { return (JSON.parse(localStorage.getItem(RKEY) || '[]') as RecentFile[]).filter(r => r && r.path && r.name); }
-  catch { return []; }
+  /* (a damaged entry, whose path or name is not text, is skipped: comparing paths would throw on it) */
+  try {
+    const list: unknown = JSON.parse(localStorage.getItem(RKEY) || '[]');
+    return Array.isArray(list) ? list.filter((r): r is RecentFile => !!r && typeof r === 'object' && typeof r.path === 'string' && !!r.path && typeof r.name === 'string' && !!r.name).map(r => ({ name: r.name, path: r.path, at: Number.isFinite(r.at) ? r.at : 0 })) : [];
+  } catch { return []; }
 }
 /** Windows paths are one file whatever the case of their letters and the way of their slashes. */
 const samePath = (p: string) => p.replace(/\//g, '\\').toLowerCase();
