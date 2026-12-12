@@ -120,3 +120,28 @@ describe('T89-5 a raised or lowered part after a formatted letter', () => {
     expect(await omml('<i>x</i> <sup>2</sup>')).toBe(`${r('x')}${r(' ')}<m:sSup><m:e></m:e><m:sup>${r('2')}</m:sup></m:sSup>`);
   });
 });
+
+describe('H3-8 sparkline group settings', () => {
+  it('stay as the file had them when the sheet\'s sparklines are saved again', async () => {
+    const { newSheet, key } = await import('../src/office/sheet-io');
+    const { cleanSparks } = await import('../src/office/sheet-spark');
+    const s = newSheet('Data'); ['1', '3', '', '5'].forEach((v, c) => s.cells.set(key(0, c), v)); s.sparks = [{ ref: 'E1', src: 'A1:D1', type: 'line' }];
+    const group = '<x14:sparklineGroup manualMin="-2" lineWeight="2.25" displayEmptyCellsAs="span" markers="1" high="1" low="1" negative="1" minAxisType="custom"><x14:colorSeries rgb="FF376092"/><x14:colorNegative theme="5"/><x14:colorAxis rgb="FF000000"/><x14:colorMarkers rgb="FF00B050"/><x14:colorFirst rgb="FFD00000"/><x14:colorLast rgb="FFD00000"/><x14:colorHigh rgb="FF7030A0"/><x14:colorLow theme="4" tint="-0.25"/>';
+    const o = edit(writeXlsx([s], 'x'), { 'xl/worksheets/sheet1.xml': x => x.replace(/<x14:sparklineGroup\b[\s\S]*?<x14:sparklines>/, `${group}<x14:sparklines>`) });
+    const book = readXlsx(o); book.forEach((b, i) => { b.from = i; });
+    book[0].sparks!.push({ ref: 'E2', src: 'A1:D1', type: 'line' });
+    /* (and through the saved project too) */
+    book[0].sparks = cleanSparks(JSON.parse(JSON.stringify(book[0].sparks)));
+    const xml = strFromU8(safeUnzip(mergeXlsx(o, writeXlsx(book, 'x'), book))['xl/worksheets/sheet1.xml']);
+    const kept = /<x14:sparklineGroup\b[^>]*>(?:(?!<\/x14:sparklineGroup>)[\s\S])*<xm:sqref>E1</.exec(xml)![0];
+    for (const a of ['manualMin="-2"', 'lineWeight="2.25"', 'displayEmptyCellsAs="span"', 'markers="1"', 'high="1"', 'low="1"', 'negative="1"', 'minAxisType="custom"']) expect(kept).toContain(a);
+    for (const c of ['<x14:colorNegative theme="5"/>', '<x14:colorMarkers rgb="FF00B050"/>', '<x14:colorHigh rgb="FF7030A0"/>', '<x14:colorLow theme="4" tint="-0.25"/>']) expect(kept).toContain(c);
+    /* the one made here is a group of its own, with blanks as gaps */
+    expect(xml).toMatch(/<x14:sparklineGroup displayEmptyCellsAs="gap">(?:(?!<\/x14:sparklineGroup>)[\s\S])*<xm:sqref>E2</);
+  });
+  it('take in only known settings with checked values', async () => {
+    const { cleanSparks } = await import('../src/office/sheet-spark');
+    const got = cleanSparks([{ ref: 'A1', src: 'B1:C1', type: 'line', look: { attrs: { markers: '1', onload: 'x', lineWeight: '1" bad="1' }, colors: { colorHigh: { rgb: 'FF00FF00', style: 'x' }, colorSeries: { rgb: 'FF000000' } } } }]);
+    expect(got![0].look).toEqual({ attrs: { markers: '1' }, colors: { colorHigh: { rgb: 'FF00FF00' } } });
+  });
+});
