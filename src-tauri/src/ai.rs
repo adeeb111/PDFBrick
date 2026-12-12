@@ -382,9 +382,12 @@ fn send(provider: &str, target: &url::Url, body: Option<&Value>, stop: &AtomicBo
         Ok(r) => {
             let streamed = r.content_type().eq_ignore_ascii_case("text/event-stream");
             let reader = r.into_reader();
-            if streamed { return read_stream(reader, stop); }
+            if streamed { return read_stream(provider, reader, stop); }
+            /* (a server that answers whole instead, as before streaming: read as it was) */
             let b = read_all(reader, stop)?;
-            String::from_utf8(b).map_err(|_| "The model's answer was not text.".to_string())
+            let text = String::from_utf8(b).map_err(|_| NOT_TEXT.to_string())?;
+            if provider == "gemini" { return gemini_list(text); }
+            Ok(text)
         }
         Err(ureq::Error::Status(code, r)) => {
             /* (an error's text is shown cut short, so only its start is read) */
@@ -392,7 +395,7 @@ fn send(provider: &str, target: &url::Url, body: Option<&Value>, stop: &AtomicBo
             let _ = std::io::Read::read_to_end(&mut std::io::Read::take(r.into_reader(), 4096), &mut b);
             let text = String::from_utf8_lossy(&b).into_owned();
             let short: String = text.chars().take(400).collect();
-            Err(match code { 401 | 403 if left_out => "The model wants its key, and a key is never sent over an unencrypted (http) connection. Use an https:// address.".to_string(), 401 | 403 => "The key was refused. Check it in Settings ▸ Intelligence.".to_string(), 429 => "The provider says too many requests, or the account is out of credit. Try again later.".to_string(), _ => format!("The model answered {code}: {short}") })
+            Err(match code { 401 | 403 if left_out => "The model wants its key, and a key is never sent over an unencrypted (http) connection. Use an https:// address.".to_string(), 401 | 403 => KEY_REFUSED.to_string(), 429 => TOO_MANY.to_string(), _ => format!("The model answered {code}: {short}") })
         }
         Err(e) if e.to_string().contains(OUTSIDE) => Err(format!("Not sent: {OUTSIDE}. Use a model on this PC or your network.")),
         Err(e) => Err(if provider == "local" { format!("The local model did not answer ({e}). Is it running?") } else { format!("Could not reach the provider: {e}") }),
@@ -416,35 +419,212 @@ fn read_all<R: std::io::Read>(mut r: R, stop: &AtomicBool) -> Result<Vec<u8>, St
         out.extend_from_slice(&buf[..n]);
     }
 }
-/// A streamed answer (the OpenAI API with "stream": true, which local models speak too), read event by event and put
-/// back together as the one answer the page reads: {choices: [{finish_reason, message: {content}}]}. `stop` is looked
-/// at before each event, so a stopped request reads no further and its connection closes while the model is writing.
-fn read_stream<R: std::io::Read>(r: R, stop: &AtomicBool) -> Result<String, String> {
+const NOT_TEXT: &str = "The model's answer was not text.";
+const CUT_OFF: &str = "The model's answer stopped part way.";
+const KEY_REFUSED: &str = "The key was refused. Check it in Settings ▸ Intelligence.";
+const TOO_MANY: &str = "The provider says too many requests, or the account is out of credit. Try again later.";
+
+/// Each `data:` line of a streamed answer (server-sent events), given in turn to `each`, until `each` says the answer is
+/// whole (true) or the stream ends; whether it said so. `stop` is looked at before each line, so a stopped request reads
+/// no further and its connection closes (the reader is dropped unfinished) while the model is still writing.
+fn sse<R: std::io::Read>(r: R, stop: &AtomicBool, mut each: impl FnMut(&str) -> Result<bool, String>) -> Result<bool, String> {
     use std::io::BufRead;
     let mut lines = std::io::BufReader::new(std::io::Read::take(r, MAX_REPLY + 1));
-    let (mut text, mut finish, mut line, mut total, mut done) = (String::new(), Value::Null, String::new(), 0u64, false);
+    let (mut line, mut total) = (String::new(), 0u64);
     loop {
         if stop.load(Ordering::SeqCst) { return Err(STOPPED.to_string()); }
         line.clear();
-        let n = lines.read_line(&mut line).map_err(|_| "The model's answer was not text.".to_string())?;
-        if n == 0 { break; }
+        /* (a connection that breaks or times out mid-answer is an answer cut off) */
+        let n = lines.read_line(&mut line).map_err(|e| if e.kind() == std::io::ErrorKind::InvalidData { NOT_TEXT.to_string() } else { CUT_OFF.to_string() })?;
+        if n == 0 { return Ok(false); }
         total += n as u64;
         if total > MAX_REPLY { return Err(TOO_LARGE.to_string()); }
         let Some(data) = line.trim_end().strip_prefix("data:") else { continue };
-        let data = data.trim_start();
-        if data == "[DONE]" { done = true; break; }
-        let Ok(v) = serde_json::from_str::<Value>(data) else { continue };
-        if let Some(e) = v.get("error").filter(|e| !e.is_null()) {
-            let said: String = e["message"].as_str().or(e.as_str()).unwrap_or("an error").chars().take(400).collect();
-            return Err(format!("The model answered: {said}"));
-        }
+        if each(data.trim_start())? { return Ok(true); }
+    }
+}
+
+/// An error sent inside a streamed answer, said as the same error sent before the answer began is said (`send`).
+fn stream_error(e: &Value) -> String {
+    let is = |names: &[&str]| ["type", "code", "status"].iter().any(|k| e[*k].as_str().is_some_and(|v| names.contains(&v)));
+    let code = e["code"].as_u64();
+    if code == Some(429) || is(&["rate_limit_error", "rate_limit_exceeded", "insufficient_quota", "RESOURCE_EXHAUSTED"]) { return TOO_MANY.to_string(); }
+    if matches!(code, Some(401 | 403)) || is(&["authentication_error", "permission_error", "invalid_api_key", "UNAUTHENTICATED", "PERMISSION_DENIED"]) { return KEY_REFUSED.to_string(); }
+    let said: String = e["message"].as_str().or(e.as_str()).unwrap_or("an error").chars().take(400).collect();
+    format!("The model answered: {said}")
+}
+
+/// A streamed answer, put back together as the one answer the page reads for that provider (client.ts `complete`):
+/// the same JSON the provider sends when it answers whole.
+fn read_stream<R: std::io::Read>(provider: &str, r: R, stop: &AtomicBool) -> Result<String, String> {
+    match provider {
+        "anthropic" => read_anthropic(r, stop),
+        "gemini" => read_gemini(r, stop),
+        _ => read_openai(r, stop),
+    }
+}
+
+/// The OpenAI API with "stream": true (OpenAI, and local models and others with its API): chunks of
+/// {choices: [{delta: {content}, finish_reason}]} and `data: [DONE]`, as {choices: [{finish_reason, message: {content}}]}.
+fn read_openai<R: std::io::Read>(r: R, stop: &AtomicBool) -> Result<String, String> {
+    let (mut text, mut refusal, mut finish, mut usage) = (String::new(), String::new(), Value::Null, Value::Null);
+    let done = sse(r, stop, |data| {
+        if data == "[DONE]" { return Ok(true); }
+        let Ok(v) = serde_json::from_str::<Value>(data) else { return Ok(false) };
+        if let Some(e) = v.get("error").filter(|e| !e.is_null()) { return Err(stream_error(e)); }
         let c = &v["choices"][0];
         if let Some(s) = c["delta"]["content"].as_str() { text.push_str(s); }
+        if let Some(s) = c["delta"]["refusal"].as_str() { refusal.push_str(s); }
         if !c["finish_reason"].is_null() { finish = c["finish_reason"].clone(); }
-    }
+        if !v["usage"].is_null() { usage = v["usage"].clone(); }
+        Ok(false)
+    })?;
     /* (a stream cut off before its end is not taken for a whole answer) */
-    if !done && finish.is_null() { return Err("The model's answer stopped part way.".to_string()); }
-    Ok(json!({ "choices": [{ "finish_reason": finish, "message": { "role": "assistant", "content": text } }] }).to_string())
+    if !done && finish.is_null() { return Err(CUT_OFF.to_string()); }
+    let mut message = json!({ "role": "assistant", "content": text });
+    if !refusal.is_empty() { message["refusal"] = json!(refusal); }
+    let mut out = json!({ "choices": [{ "finish_reason": finish, "message": message }] });
+    if !usage.is_null() { out["usage"] = usage; }
+    Ok(out.to_string())
+}
+
+/// The most content blocks one Anthropic answer is taken to have (a block numbered past it is left out).
+const MOST_BLOCKS: usize = 64;
+/// Anthropic's Messages API with "stream": true: message_start, content_block_start / content_block_delta (text_delta) /
+/// content_block_stop, message_delta (stop_reason, usage), message_stop, and error, as the message it sends whole:
+/// {type: "message", content: [{type: "text", text}], stop_reason, usage}.
+fn read_anthropic<R: std::io::Read>(r: R, stop: &AtomicBool) -> Result<String, String> {
+    let mut message = json!({ "type": "message", "role": "assistant", "content": [], "stop_reason": null });
+    /* each block as it began, and the text added to it since */
+    let mut blocks: Vec<(Value, String)> = Vec::new();
+    let done = sse(r, stop, |data| {
+        let Ok(v) = serde_json::from_str::<Value>(data) else { return Ok(false) };
+        let at = v["index"].as_u64().map_or(0, |i| i as usize);
+        match v["type"].as_str().unwrap_or("") {
+            "message_start" if v["message"].is_object() => message = v["message"].clone(),
+            "content_block_start" | "content_block_delta" if at < MOST_BLOCKS => {
+                if blocks.len() <= at { blocks.resize(at + 1, (Value::Null, String::new())); }
+                let b = &mut blocks[at];
+                if v["type"] == "content_block_start" { b.0 = v["content_block"].clone(); }
+                else if let Some(s) = v["delta"]["text"].as_str().filter(|_| v["delta"]["type"] == "text_delta") {
+                    if b.0.is_null() { b.0 = json!({ "type": "text", "text": "" }); }
+                    b.1.push_str(s);
+                }
+            }
+            "message_delta" => {
+                for (k, x) in v["delta"].as_object().into_iter().flatten() { message[k.as_str()] = x.clone(); }
+                if let Some(u) = v["usage"].as_object() {
+                    if !message["usage"].is_object() { message["usage"] = json!({}); }
+                    for (k, x) in u { message["usage"][k.as_str()] = x.clone(); }
+                }
+            }
+            "message_stop" => return Ok(true),
+            "error" => return Err(stream_error(&v["error"])),
+            _ => {}
+        }
+        Ok(false)
+    })?;
+    if !done { return Err(CUT_OFF.to_string()); }
+    let content: Vec<Value> = blocks.into_iter().filter(|b| !b.0.is_null()).map(|(mut b, added)| {
+        if b["type"] == "text" { let t = format!("{}{added}", b["text"].as_str().unwrap_or("")); b["text"] = json!(t); }
+        b
+    }).collect();
+    message["content"] = Value::Array(content);
+    Ok(message.to_string())
+}
+
+/// Gemini's answer in pieces, each a whole GenerateContentResponse (streamed, or sent as one list), as the one it sends
+/// whole: {candidates: [{content: {parts: [{text}]}, finishReason}], promptFeedback, usageMetadata}. A question Gemini
+/// held back has promptFeedback.blockReason and no candidates, as before.
+#[derive(Default)]
+struct Gemini { text: String, finish: Value, feedback: Value, usage: Value, candidate: bool }
+impl Gemini {
+    fn add(&mut self, v: &Value) -> Result<(), String> {
+        if let Some(e) = v.get("error").filter(|e| !e.is_null()) { return Err(stream_error(e)); }
+        if !v["promptFeedback"].is_null() { self.feedback = v["promptFeedback"].clone(); }
+        if !v["usageMetadata"].is_null() { self.usage = v["usageMetadata"].clone(); }
+        let c = &v["candidates"][0];
+        if c.is_null() { return Ok(()); }
+        self.candidate = true;
+        for p in c["content"]["parts"].as_array().into_iter().flatten() { if let Some(s) = p["text"].as_str() { self.text.push_str(s); } }
+        if !c["finishReason"].is_null() { self.finish = c["finishReason"].clone(); }
+        Ok(())
+    }
+    /// Whether the answer came to its end: a reason it ended, or the question held back.
+    fn whole(&self) -> bool { !self.finish.is_null() || !self.feedback["blockReason"].is_null() }
+    fn answer(self) -> String {
+        let mut out = json!({});
+        if self.candidate {
+            let mut c = json!({ "content": { "role": "model", "parts": [{ "text": self.text }] } });
+            if !self.finish.is_null() { c["finishReason"] = self.finish; }
+            out["candidates"] = json!([c]);
+        }
+        if !self.feedback.is_null() { out["promptFeedback"] = self.feedback; }
+        if !self.usage.is_null() { out["usageMetadata"] = self.usage; }
+        out.to_string()
+    }
+}
+/// Gemini's :streamGenerateContent with alt=sse: one GenerateContentResponse in each event, and no end marker.
+fn read_gemini<R: std::io::Read>(r: R, stop: &AtomicBool) -> Result<String, String> {
+    let mut g = Gemini::default();
+    sse(r, stop, |data| {
+        let Ok(v) = serde_json::from_str::<Value>(data) else { return Ok(false) };
+        g.add(&v).map(|_| false)
+    })?;
+    if !g.whole() { return Err(CUT_OFF.to_string()); }
+    Ok(g.answer())
+}
+/// Gemini's streamed answer sent whole, as a list of its pieces: put together the same way. Anything else as it came.
+fn gemini_list(text: String) -> Result<String, String> {
+    let Ok(Value::Array(list)) = serde_json::from_str::<Value>(&text) else { return Ok(text) };
+    let mut g = Gemini::default();
+    for v in &list { g.add(v)?; }
+    if !g.whole() { return Err(CUT_OFF.to_string()); }
+    Ok(g.answer())
+}
+
+/// The same question, asked to come back as it is written (server-sent events): a stopped request then closes its
+/// connection while the model is still writing, and the model stops. Gemini has its own address for it.
+fn streaming(provider: &str, target: &url::Url, body: &Value) -> (url::Url, Value) {
+    let (mut u, mut b) = (target.clone(), body.clone());
+    if provider == "gemini" {
+        let path = u.path().strip_suffix(":generateContent").map(|p| format!("{p}:streamGenerateContent"));
+        if let Some(p) = path {
+            u.set_path(&p);
+            u.query_pairs_mut().append_pair("alt", "sse");
+        }
+    } else {
+        b["stream"] = json!(true);
+    }
+    (u, b)
+}
+/// A server that says it cannot stream this (OpenAI streams some models only for organisations it has verified).
+fn cannot_stream(e: &str) -> bool { e.starts_with("The model answered 400") && e.to_ascii_lowercase().contains("stream") }
+/// One question, streamed; asked again whole when the server says it cannot stream it.
+fn ask_model(provider: &str, target: &url::Url, body: &Value, stop: &AtomicBool) -> Result<String, String> {
+    let (u, b) = streaming(provider, target, body);
+    match send(provider, &u, Some(&b), stop) {
+        Err(e) if !stop.load(Ordering::SeqCst) && cannot_stream(&e) => send(provider, target, Some(body), stop),
+        r => r,
+    }
+}
+
+/// Runs `work` on a thread of its own and waits for it, looking at `stop` every tenth of a second, so a stopped request
+/// is given up on at once (None), even while it still waits for the model's first word: a blocking read cannot be cut
+/// short. The thread is left to end by itself (within the request's time limit): when its read returns it sees `stop`,
+/// drops the answer unread and the connection closes. `work` holds only its own copies of what it needs.
+fn wait_for<T: Send + 'static>(stop: &AtomicBool, work: impl FnOnce() -> T + Send + 'static) -> Result<Option<T>, String> {
+    use std::sync::mpsc::RecvTimeoutError;
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::Builder::new().name("pdfbrick-ai".into()).spawn(move || { let _ = tx.send(work()); }).map_err(|e| e.to_string())?;
+    loop {
+        if stop.load(Ordering::SeqCst) { return Ok(None); }
+        match rx.recv_timeout(std::time::Duration::from_millis(100)) {
+            Ok(v) => return Ok(Some(v)),
+            Err(RecvTimeoutError::Timeout) => continue,
+            Err(RecvTimeoutError::Disconnected) => return Err("The request to the model ended unexpectedly.".to_string()),
+        }
+    }
 }
 
 fn no_address(provider: &str) -> String { if provider == "local" { "Only a model on this PC or this network can be used in Local AI mode.".into() } else { "PDFBrick only sends to the provider you chose.".into() } }
@@ -462,9 +642,6 @@ pub async fn ai_ask(app: tauri::AppHandle, provider: String, address: String, mo
     if model.is_empty() || model.len() > 200 || model.chars().any(char::is_control) { return Err("That is not a model's name.".into()); }
     let (target, mut body) = question(&provider, &base, &model, &system, &text).ok_or_else(|| no_address(&provider))?;
     shaped(&provider, &mut body, schema)?;
-    /* a local or custom model (OpenAI's API) answers as it writes, so a stopped request closes its connection while the
-       model is still writing and the model stops; one that answers whole is read as before */
-    if typed(&provider) { body["stream"] = json!(true); }
     let ticket = id.map(|i| RUNNING.start(i));
     tauri::async_runtime::spawn_blocking(move || {
         let stop = ticket.as_ref().map(|t| t.flag.clone()).unwrap_or_default();
@@ -475,9 +652,13 @@ pub async fn ai_ask(app: tauri::AppHandle, provider: String, address: String, mo
         if !stays && !agreed(&app, shown, id)? { return Ok(None); }
         /* stopped before it went (while the Send window was open, or before): nothing goes */
         if stop.load(Ordering::SeqCst) { return Ok(None); }
-        match send(&provider, &target, Some(&body), &stop) {
-            Err(_) if stop.load(Ordering::SeqCst) => Ok(None),
-            r => r.map(Some),
+        /* every model is asked to answer as it writes (`ask_model`), on a thread of its own, so a stop ends the wait at
+           once, even before the first word, and the connection closes (round 3, H1-11c) */
+        let flag = stop.clone();
+        match wait_for(&stop, move || ask_model(&provider, &target, &body, &flag))? {
+            None => Ok(None),
+            Some(Err(_)) if stop.load(Ordering::SeqCst) => Ok(None),
+            Some(r) => r.map(Some),
         }
     }).await.map_err(|e| e.to_string())?
 }
@@ -678,12 +859,12 @@ mod tests {
     #[test]
     fn a_streamed_answer_is_put_back_together() {
         let s = "data: {\"choices\":[{\"delta\":{\"role\":\"assistant\"}}]}\n\n: keep-alive\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"Hel\"}}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"lo\"},\"finish_reason\":\"length\"}]}\n\ndata: [DONE]\n\n";
-        let v: Value = serde_json::from_str(&read_stream(s.as_bytes(), &AtomicBool::new(false)).unwrap()).unwrap();
+        let v: Value = serde_json::from_str(&read_stream("openai", s.as_bytes(), &AtomicBool::new(false)).unwrap()).unwrap();
         assert_eq!(v["choices"][0]["message"]["content"], json!("Hello"));
         assert_eq!(v["choices"][0]["finish_reason"], json!("length"));
         /* an error in the stream, and a stream cut off part way */
-        assert!(read_stream("data: {\"error\":{\"message\":\"context length exceeded\"}}\n\n".as_bytes(), &AtomicBool::new(false)).unwrap_err().contains("context length"));
-        assert!(read_stream("data: {\"choices\":[{\"delta\":{\"content\":\"Hel\"}}]}\n\n".as_bytes(), &AtomicBool::new(false)).is_err());
+        assert!(read_stream("openai", "data: {\"error\":{\"message\":\"context length exceeded\"}}\n\n".as_bytes(), &AtomicBool::new(false)).unwrap_err().contains("context length"));
+        assert!(read_stream("openai", "data: {\"choices\":[{\"delta\":{\"content\":\"Hel\"}}]}\n\n".as_bytes(), &AtomicBool::new(false)).is_err());
     }
     #[test]
     fn a_stopped_request_reads_no_further() {
@@ -697,10 +878,145 @@ mod tests {
         }
         let reads = std::cell::Cell::new(0);
         let stop = AtomicBool::new(true);
-        assert_eq!(read_stream(Counted(b"data: [DONE]\n", &reads), &stop), Err(STOPPED.to_string()));
+        assert_eq!(read_stream("openai", Counted(b"data: [DONE]\n", &reads), &stop), Err(STOPPED.to_string()));
         assert_eq!(read_all(Counted(b"{}", &reads), &stop), Err(STOPPED.to_string()));
         assert_eq!(reads.get(), 0);
         assert_eq!(read_all(&b"{\"a\":1}"[..], &AtomicBool::new(false)), Ok(b"{\"a\":1}".to_vec()));
+    }
+    /// A streamed answer read with a stop flag that is never set.
+    fn whole(provider: &str, s: &str) -> Result<Value, String> {
+        read_stream(provider, s.as_bytes(), &AtomicBool::new(false)).map(|t| serde_json::from_str(&t).unwrap())
+    }
+    #[test]
+    fn an_openai_stream_keeps_what_the_page_reads() {
+        let v = whole("openai", "data: {\"choices\":[{\"delta\":{\"content\":\"{\\\"a\\\":\"}}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"1}\"},\"finish_reason\":\"stop\"}]}\n\ndata: {\"choices\":[],\"usage\":{\"total_tokens\":9}}\n\ndata: [DONE]\n\n").unwrap();
+        assert_eq!(v["choices"][0]["message"]["content"], json!("{\"a\":1}"));
+        assert_eq!(v["choices"][0]["finish_reason"], json!("stop"));
+        assert_eq!(v["usage"]["total_tokens"], json!(9));
+        /* errors said as before the stream began */
+        assert_eq!(whole("openai", "data: {\"error\":{\"message\":\"slow down\",\"type\":\"tokens\",\"code\":\"rate_limit_exceeded\"}}\n\n"), Err(TOO_MANY.to_string()));
+        assert_eq!(whole("openai", "data: {\"choices\":[{\"delta\":{\"content\":\"Hel\"}}]}\n\n"), Err(CUT_OFF.to_string()));
+    }
+    #[test]
+    fn an_anthropic_stream_is_put_back_together() {
+        let s = "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_1\",\"type\":\"message\",\"role\":\"assistant\",\"content\":[],\"model\":\"claude-x\",\"stop_reason\":null,\"usage\":{\"input_tokens\":12,\"output_tokens\":1}}}\n\n\
+event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n\
+event: ping\ndata: {\"type\": \"ping\"}\n\n\
+event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"Hel\"}}\n\n\
+event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"lo\"}}\n\n\
+event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\n\
+event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"max_tokens\",\"stop_sequence\":null},\"usage\":{\"output_tokens\":4096}}\n\n\
+event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n";
+        let v = whole("anthropic", s).unwrap();
+        assert_eq!(v["content"], json!([{ "type": "text", "text": "Hello" }]));
+        assert_eq!(v["stop_reason"], json!("max_tokens"));
+        assert_eq!(v["usage"], json!({ "input_tokens": 12, "output_tokens": 4096 }));
+        assert_eq!(v["id"], json!("msg_1"));
+        /* an error event, as the same error before the stream began; a stream cut off before message_stop */
+        assert_eq!(whole("anthropic", "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}\n\n"), Err("The model answered: Overloaded".to_string()));
+        assert_eq!(whole("anthropic", "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"rate_limit_error\",\"message\":\"x\"}}\n\n"), Err(TOO_MANY.to_string()));
+        assert_eq!(whole("anthropic", &s[..s.find("event: message_delta").unwrap()]), Err(CUT_OFF.to_string()));
+        /* a block numbered far out is left out, not made room for */
+        let far = "data: {\"type\":\"content_block_delta\",\"index\":4000000000,\"delta\":{\"type\":\"text_delta\",\"text\":\"x\"}}\n\ndata: {\"type\":\"message_stop\"}\n\n";
+        assert_eq!(whole("anthropic", far).unwrap()["content"], json!([]));
+    }
+    #[test]
+    fn a_gemini_stream_is_put_back_together() {
+        let s = "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Hel\"}],\"role\":\"model\"}}],\"modelVersion\":\"g\"}\r\n\r\n\
+data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"lo\"}],\"role\":\"model\"},\"finishReason\":\"MAX_TOKENS\"}],\"usageMetadata\":{\"totalTokenCount\":7}}\r\n\r\n";
+        let v = whole("gemini", s).unwrap();
+        assert_eq!(v["candidates"][0]["content"]["parts"], json!([{ "text": "Hello" }]));
+        assert_eq!(v["candidates"][0]["finishReason"], json!("MAX_TOKENS"));
+        assert_eq!(v["usageMetadata"]["totalTokenCount"], json!(7));
+        /* a question held back: its reason, and no candidates, as when it answers whole */
+        let held = whole("gemini", "data: {\"promptFeedback\":{\"blockReason\":\"SAFETY\"}}\n\n").unwrap();
+        assert_eq!(held, json!({ "promptFeedback": { "blockReason": "SAFETY" } }));
+        assert_eq!(whole("gemini", "data: {\"candidates\":[{\"content\":{\"parts\":[]},\"finishReason\":\"SAFETY\"}]}\n\n").unwrap()["candidates"][0]["finishReason"], json!("SAFETY"));
+        /* an error, and a stream cut off before a reason it ended */
+        assert_eq!(whole("gemini", "data: {\"error\":{\"code\":429,\"message\":\"quota\",\"status\":\"RESOURCE_EXHAUSTED\"}}\n\n"), Err(TOO_MANY.to_string()));
+        assert_eq!(whole("gemini", "data: {\"error\":{\"code\":500,\"message\":\"internal\",\"status\":\"INTERNAL\"}}\n\n"), Err("The model answered: internal".to_string()));
+        assert_eq!(whole("gemini", &s[..s.find("\r\n\r\n").unwrap() + 4]), Err(CUT_OFF.to_string()));
+        /* the same pieces sent whole as one list, by a server that would not stream */
+        let list = gemini_list("[{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Hel\"}]}}]},{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"lo\"}]},\"finishReason\":\"STOP\"}]}]".into()).unwrap();
+        assert_eq!(serde_json::from_str::<Value>(&list).unwrap()["candidates"][0]["content"]["parts"][0]["text"], json!("Hello"));
+        /* an answer sent whole is passed on as it came */
+        assert_eq!(gemini_list("{\"candidates\":[]}".into()), Ok("{\"candidates\":[]}".to_string()));
+    }
+    #[test]
+    fn every_stream_stops_reading_when_stopped() {
+        let stop = AtomicBool::new(true);
+        for p in ["openai", "anthropic", "gemini"] {
+            let mut asked = 0;
+            let r = read_stream(p, Counting(&b"data: {}\n\n"[..], &mut asked), &stop);
+            assert_eq!(r, Err(STOPPED.to_string()), "{p}");
+            assert_eq!(asked, 0, "{p}");
+        }
+    }
+    /// A reader that counts the reads asked of it.
+    struct Counting<'a, R>(R, &'a mut usize);
+    impl<R: std::io::Read> std::io::Read for Counting<'_, R> {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> { *self.1 += 1; self.0.read(buf) }
+    }
+    #[test]
+    fn every_provider_is_asked_to_stream() {
+        let ask = |p: &str, typed: &str, m: &str| { let (u, b) = question(p, &base(p, typed).unwrap(), m, "sys", "hello").unwrap(); streaming(p, &u, &b) };
+        let (u, b) = ask("gemini", "", "gemini-x");
+        assert_eq!(u.as_str(), "https://generativelanguage.googleapis.com/v1beta/models/gemini-x:streamGenerateContent?alt=sse");
+        assert!(b.get("stream").is_none());
+        /* (a model's name still never leads elsewhere) */
+        assert!(ask("gemini", "", "../../x?y=").0.as_str().starts_with("https://generativelanguage.googleapis.com/v1beta/models/..%2F..%2Fx%3Fy=:streamGenerateContent?alt=sse"));
+        for (p, typed) in [("openai", ""), ("anthropic", ""), ("local", "http://localhost:11434/v1"), ("custom", "https://my.server.test/v1")] {
+            let (u, b) = ask(p, typed, "m");
+            assert_eq!(b["stream"], json!(true), "{p}");
+            assert!(u.query().is_none(), "{p}");
+        }
+        /* a server that cannot stream the model is asked again, whole */
+        assert!(cannot_stream("The model answered 400: {\"error\":{\"message\":\"Your organization must be verified to stream this model.\",\"param\":\"stream\"}}"));
+        assert!(!cannot_stream("The model answered 400: {\"error\":{\"message\":\"bad model\"}}") && !cannot_stream("The model answered 500: stream"));
+    }
+    #[test]
+    fn a_stop_ends_the_wait_before_the_first_word() {
+        let stop = Arc::new(AtomicBool::new(false));
+        /* a request that waits for its first word until the test lets it go */
+        let (go, wait) = std::sync::mpsc::channel::<()>();
+        let (s, began) = (stop.clone(), std::time::Instant::now());
+        std::thread::spawn(move || { std::thread::sleep(std::time::Duration::from_millis(150)); s.store(true, Ordering::SeqCst); });
+        let got = wait_for(&stop, move || { let _ = wait.recv(); 1 });
+        assert_eq!(got, Ok(None));
+        assert!(began.elapsed() < std::time::Duration::from_secs(2));
+        drop(go);
+        /* one that is not stopped gives its answer; one whose thread ends without one is an error */
+        assert_eq!(wait_for(&AtomicBool::new(false), || 2), Ok(Some(2)));
+        assert!(wait_for(&AtomicBool::new(false), || -> i32 { panic!("gone") }).is_err());
+    }
+    #[test]
+    fn a_request_given_up_on_closes_its_connection_when_its_first_word_comes() {
+        /* the connection: its first read waits until the test lets it go, and it says when it is closed (dropped) */
+        struct Slow { first: Option<std::sync::mpsc::Receiver<()>>, reads: Arc<std::sync::atomic::AtomicUsize>, closed: Arc<AtomicBool> }
+        impl std::io::Read for Slow {
+            fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+                if let Some(w) = self.first.take() { let _ = w.recv(); }
+                self.reads.fetch_add(1, Ordering::SeqCst);
+                let line = b"data: {\"type\":\"ping\"}\n\n";
+                buf[..line.len()].copy_from_slice(line);
+                Ok(line.len())
+            }
+        }
+        impl Drop for Slow { fn drop(&mut self) { self.closed.store(true, Ordering::SeqCst); } }
+        let (go, first) = std::sync::mpsc::channel();
+        let (reads, closed) = (Arc::new(std::sync::atomic::AtomicUsize::new(0)), Arc::new(AtomicBool::new(false)));
+        let conn = Slow { first: Some(first), reads: reads.clone(), closed: closed.clone() };
+        let stop = Arc::new(AtomicBool::new(false));
+        let (flag, (tx, rx)) = (stop.clone(), std::sync::mpsc::channel());
+        let s = stop.clone();
+        std::thread::spawn(move || { std::thread::sleep(std::time::Duration::from_millis(100)); s.store(true, Ordering::SeqCst); });
+        assert_eq!(wait_for(&stop, move || { let r = read_stream("anthropic", conn, &flag); let _ = tx.send(r); }), Ok(None));
+        assert!(!closed.load(Ordering::SeqCst));
+        /* the first word comes: the thread sees the stop, reads no more and closes the connection */
+        go.send(()).unwrap();
+        assert_eq!(rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap(), Err(STOPPED.to_string()));
+        assert!(closed.load(Ordering::SeqCst));
+        assert_eq!(reads.load(Ordering::SeqCst), 1);
     }
     #[test]
     fn only_a_few_lookups_at_once() {
