@@ -17,7 +17,7 @@ import { drawings } from '../draw/store';
 import { NET_KIT, kitPiece, kitClip } from '../draw/netkit';
 import { LINK_TYPES, LINK_GROUPS, linkType, usedTypes, PROTOCOLS, protoName, type LinkType } from '../draw/linktypes';
 import { toPrims, toSvg, linkRoute, cellRect, ROW_H, type Prim } from '../draw/display';
-import { uid, bbOf, opFromPercent, type DPage, type DBox, type Shape, type DLink, type DTable } from '../draw/model';
+import { uid, bbOf, opFromPercent, setOpacity, type DPage, type DBox, type Shape, type DLink, type DTable } from '../draw/model';
 import {
   copyItems, pasteClip, classifyText, makeTable, tableIntoBox, eraseStroke, lassoPick, scaleItems, formatOf, applyFormat,
   TEMPLATES, template, exportSvg, exportDrawio, drawnBounds, anchorOf, tableSize, type Clip, type Fmt, type TemplateId,
@@ -1378,6 +1378,9 @@ function panel() {
   const table = one ? p.tables.find(t => t.id === one) : undefined;
   const pic = one ? p.pics.find(i => i.id === one) : undefined;
   const inkSel = p.ink.filter(k => ui.sel.has(k.id) && k.kind === 'pen');
+  /* how solid the picked boxes, lines, words or strokes are, as a percent */
+  const opRow = (op: number | undefined) => `<label class="frow">${esc(t('Opacity'))} <span><input data-f="op" type="number" min="0" max="100" step="5" value="${Math.round((op ?? 1) * 100)}" style="width:72px"> %</span></label>`;
+  const opItem = [...p.texts, ...p.ink].find(x => ui.sel.has(x.id));
   const lockRow = (locked: boolean | undefined) => `<label class="layer"><input type="checkbox" data-lock ${locked ? 'checked' : ''}> ${esc(t('Lock in place'))}</label>`;
   const sw = (cur: string | undefined) => `<div class="swatches">${COLORS.map(c => `<button class="swatch-sm press" data-color="${c}" aria-label="${esc(t('Colour {colour}', { colour: c }))}" aria-pressed="${(cur || '').toLowerCase() === c.toLowerCase()}" style="background:${c}"></button>`).join('')}</div>`;
   let props = '';
@@ -1387,7 +1390,7 @@ function panel() {
       <label class="frow">${esc(t('Shape'))} <select data-f="shape">${(['box', 'circle', 'router', 'server', 'switch', 'cloud'] as Shape[]).filter(s => !NETWORK_SHAPES.includes(s) || state.prefs.packNetwork === 'on' || box.shape === s).map(s => `<option value="${s}" ${box.shape === s ? 'selected' : ''}>${SHAPE_NAME[s]}</option>`).join('')}</select></label>
       <div class="frow">${esc(t('Colour'))} ${sw(box.color)}</div>
       <label class="frow" title="${esc(t('Clicking this box goes to that page: when presenting, and in the saved PDF'))}">${esc(t('Goes to page'))} <input data-f="go" type="number" min="1" max="${controller.current(docId()).pageCount}" step="1" value="${box.go ?? ''}" placeholder="${esc(t('none'))}" style="width:72px"></label>
-      <label class="frow">${esc(t('Opacity'))} <span><input data-f="op" type="number" min="0" max="100" step="5" value="${Math.round((box.op ?? 1) * 100)}" style="width:72px"> %</span></label>
+      ${opRow(box.op)}
       <h3>${esc(t('Fields'))}</h3><p class="hint">${esc((state.prefs.packNetwork === 'on' ? t('Facts that belong to this object: interfaces, addresses, part numbers. They stay with it when it moves.') : t('Facts that belong to this object, such as a name, a price or a date. They stay with it when it moves.')))}</p>
       <div class="fields">${rows.map(([k, v], i) => `<div class="field"><input data-pk="${i}" value="${esc(k)}" aria-label="${esc(t('Field name'))}"><input data-pv="${i}" value="${esc(v)}" aria-label="${esc(t('Field value'))}"><button class="iconbtn" data-pdel="${i}" aria-label="${esc(t('Remove field'))}">${icons.close}</button></div>`).join('')}</div>
       <button class="secondary press" data-padd>${esc(t('Add field'))}</button>${lockRow(box.lock)}</section>`;
@@ -1414,16 +1417,16 @@ function panel() {
     const ends = (['a', 'b'] as const).map(e => `<label class="frow">${esc(e === 'a' ? t('From') : t('To'))} <select data-lend-to="${e}">${p.boxes.map((b, i) => `<option value="${esc(b.id)}"${link[e] === b.id ? ' selected' : ''}>${esc(boxName(b, i))}</option>`).join('')}</select></label>`).join('');
     const kindRow = `<div class="frow">${esc(t('Kind'))} <div class="seg" role="radiogroup"><button role="radio" data-radio="0" aria-checked="${!link.radio}">${esc(t('Wired'))}</button><button role="radio" data-radio="1" aria-checked="${!!link.radio}">${esc(t('Wireless'))}</button></div></div>${ends}`;
     if (link.radio) props = `<section><h2>${esc(t('Wireless link'))}</h2>${kindRow}
-      <div class="frow">${esc(t('Colour'))} ${sw(link.color)}</div>
+      <div class="frow">${esc(t('Colour'))} ${sw(link.color)}</div>${opRow(link.op)}
       <p class="hint">${esc(t('A radio hop: drawn as waves with broadcast arcs at each end. Double-click it to give it words (LTE-Uu, Wi-Fi, microwave).'))}</p></section>`;
     else props = `<section><h2>${esc(t('Line'))}</h2>${kindRow}
       <div class="frow">${esc(t('Route'))} <div class="seg" role="radiogroup"><button role="radio" data-route="" aria-checked="${!link.curve}">${esc(t('Straight'))}</button><button role="radio" data-route="elbow" aria-checked="${link.curve === 'elbow'}">${esc(t('Right-angle'))}</button></div></div>
       <div class="frow">${esc(t('Arrow'))} <div class="seg" role="radiogroup">${([['', t('None')], ['to', t('End')], ['both', t('Both')]] as const).map(([v, l]) => `<button role="radio" data-arrow="${v}" aria-checked="${(link.arrow || '') === v}">${esc(l)}</button>`).join('')}</div></div>
       <div class="frow">${esc(t('Style'))} <div class="seg" role="radiogroup">${([['', t('Solid')], ['dash', t('Dashed')], ['dot', t('Dotted')]] as const).map(([v, l]) => `<button role="radio" data-dash="${v}" aria-checked="${(link.dash || '') === v}">${esc(l)}</button>`).join('')}</div></div>
-      <div class="frow">${esc(t('Colour'))} ${sw(link.color)}</div>
+      <div class="frow">${esc(t('Colour'))} ${sw(link.color)}</div>${opRow(link.op)}
       <p class="hint">${esc(t('Double-click the line to give it words.'))}</p>${ltPicker(link.lt, false)}</section>`;
   } else {
-    props = `<section><h2>${esc(TOOLS.find(x => x.id === ui.tool)?.label ?? '')}</h2><div class="frow">${esc(t('Colour'))} ${sw(ui.color)}</div>
+    props = `<section><h2>${esc(TOOLS.find(x => x.id === ui.tool)?.label ?? '')}</h2><div class="frow">${esc(t('Colour'))} ${sw(ui.color)}</div>${opItem ? opRow(opItem.op) : ''}
       <div class="frow">${esc(t('New lines'))} <div class="seg" role="radiogroup"><button role="radio" data-newroute="0" aria-checked="${!ui.elbow}">${esc(t('Straight'))}</button><button role="radio" data-newroute="1" aria-checked="${ui.elbow}">${esc(t('Right-angle'))}</button></div></div>
       ${ui.sel.size > 1 ? `<div class="frow">${esc(t('Size'))} <span class="stepper"><button class="secondary press" data-scale="0.9">${esc(t('Smaller'))}</button><button class="secondary press" data-scale="1.1">${esc(t('Larger'))}</button></span></div>` : ''}
       ${inkSel.length ? `<button class="secondary press" data-hw ${hwSupported() ? '' : 'disabled'}>${esc(t('Turn handwriting into text'))}</button>${hwSupported() ? '' : `<p class="hint">${esc(t('Handwriting recognition is not offered by this computer.'))}</p>`}` : ''}
@@ -1526,7 +1529,7 @@ function wirePanel() {
     if (t.dataset.theader !== undefined && one) { change(q => { const x = q.tables.find(y => y.id === one); if (x) x.header = t.checked; }); return; }
     if (t.dataset.f === 'shape' && one) change(q => { const b = q.boxes.find(x => x.id === one); if (b) b.shape = t.value as Shape; });
     if (t.dataset.f === 'go' && one) { const n = Math.round(Number(t.value)); change(q => { const b = q.boxes.find(x => x.id === one); if (b) { if (n >= 1) b.go = Math.min(n, controller.current(docId()).pageCount); else delete b.go; } }); }
-    if (t.dataset.f === 'op' && one) { const op = opFromPercent(t.value); change(q => { const b = q.boxes.find(x => x.id === one); if (b) { if (op === undefined) delete b.op; else b.op = op; } }); }
+    if (t.dataset.f === 'op' && ui.sel.size) { const op = opFromPercent(t.value), ids = new Set(ui.sel); change(q => setOpacity(q, ids, op)); }
     if ((t.dataset.pk || t.dataset.pv) && one) {
       const rows = [...el.querySelectorAll<HTMLElement>('.field')].map(r => [(r.querySelector('[data-pk]') as HTMLInputElement).value.trim(), (r.querySelector('[data-pv]') as HTMLInputElement).value] as const);
       keepPanel = true;

@@ -169,13 +169,14 @@ export function scaleItems(p: DPage, sel: Set<string>, c: Pt, f: number) {
 }
 
 // ---------------------------------------------------------------- format painter
-/** line: the format came from a line, so its look (type, colour, dash, weight) is copied whole, unset parts too */
-export interface Fmt { color?: string; fill?: string; fs?: number; b?: boolean; shape?: Shape; dash?: DLink['dash']; arrow?: DLink['arrow']; width?: number; lt?: string; line?: boolean }
+/** line: the format came from a line, so its look (type, colour, dash, weight) is copied whole, unset parts too.
+ *  op: the opacity, there (even unset: solid) when the item it came from can have one, and then painted on whole */
+export interface Fmt { color?: string; fill?: string; fs?: number; b?: boolean; shape?: Shape; dash?: DLink['dash']; arrow?: DLink['arrow']; width?: number; lt?: string; line?: boolean; op?: number }
 export function formatOf(p: DPage, id: string): Fmt | null {
-  const b = p.boxes.find(x => x.id === id); if (b) return { color: b.color, fill: b.fill, fs: b.fs, b: b.b, shape: b.shape };
-  const l = p.links.find(x => x.id === id); if (l) return { color: l.color, dash: l.dash, arrow: l.arrow, width: l.width, lt: l.lt, line: true };
-  const t = p.texts.find(x => x.id === id); if (t) return { color: t.color, fs: t.size, b: t.b };
-  const k = p.ink.find(x => x.id === id); if (k) return { color: k.col };
+  const b = p.boxes.find(x => x.id === id); if (b) return { color: b.color, fill: b.fill, fs: b.fs, b: b.b, shape: b.shape, op: b.op };
+  const l = p.links.find(x => x.id === id); if (l) return { color: l.color, dash: l.dash, arrow: l.arrow, width: l.width, lt: l.lt, line: true, op: l.op };
+  const t = p.texts.find(x => x.id === id); if (t) return { color: t.color, fs: t.size, b: t.b, op: t.op };
+  const k = p.ink.find(x => x.id === id); if (k) return { color: k.col, op: k.op };
   // tables carry their text size; text frames their fill and border colour
   const tb = p.tables.find(x => x.id === id); if (tb) return { fs: tb.fs };
   const fr = (p.frames ?? []).find(x => x.id === id); if (fr) return { fill: fr.fill, color: fr.border };
@@ -184,6 +185,10 @@ export function formatOf(p: DPage, id: string): Fmt | null {
 /** Applies a copied format to the target. Locked items are left alone (DR292). */
 export function applyFormat(p: DPage, id: string, f: Fmt): boolean {
   if (isLocked(p, id)) return false;
+  /* the opacity goes on whole (a solid one makes the target solid); a table's or a text frame's format has none */
+  const withOp = 'op' in f, putOp = (x: { op?: number }) => { if (!withOp) return; if (f.op === undefined) delete x.op; else x.op = f.op; };
+  const own = [...p.boxes, ...p.links, ...p.texts, ...p.ink].find(x => x.id === id);
+  if (own) putOp(own);
   const b = p.boxes.find(x => x.id === id);
   if (b) { Object.assign(b, { color: f.color ?? b.color, fill: f.fill ?? b.fill, fs: f.fs ?? b.fs, b: f.b ?? b.b }); if (f.shape && f.shape !== 'stamp' && b.shape !== 'stamp') b.shape = f.shape; return true; }
   const l = p.links.find(x => x.id === id);
