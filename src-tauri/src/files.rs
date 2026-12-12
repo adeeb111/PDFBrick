@@ -945,6 +945,12 @@ pub(crate) fn write_atomic(target: &Path, bytes: &[u8]) -> Result<(), String> {
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
     let short: String = name.chars().take(40).collect();
     let temp = dir.join(format!(".{short}.{:x}-{nanos:x}-{}.pdfbrick-saving", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+    // a read-only file is not replaced (on Unix the swap alone would replace it, as it needs only the folder): the
+    // person is told, and Save as keeps the changes
+    let old = std::fs::metadata(target).ok();
+    if old.as_ref().is_some_and(|m| m.permissions().readonly()) {
+        return Err("The file is read-only. Use Save as to keep your changes in a new file.".into());
+    }
     let mut created = false;
     let result = (|| -> Result<(), String> {
         let mut f = std::fs::OpenOptions::new().write(true).create_new(true).open(&temp).map_err(|e| {
@@ -962,6 +968,10 @@ pub(crate) fn write_atomic(target: &Path, bytes: &[u8]) -> Result<(), String> {
         if !reads_back(&temp, bytes).map_err(|e| format!("The saved copy could not be read back: {e}"))? {
             return Err("The saved copy did not read back the same, so the file was not replaced.".into());
         }
+        /* the new file keeps who may read and change the old one (a private 0600 file stays private) */
+        if let Some(m) = &old {
+            let _ = std::fs::set_permissions(&temp, m.permissions());
+        }
         // replaces the original in one step (on Windows, MoveFileEx with replace)
         std::fs::rename(&temp, target).map_err(|e| {
             if e.kind() == std::io::ErrorKind::PermissionDenied {
@@ -969,7 +979,14 @@ pub(crate) fn write_atomic(target: &Path, bytes: &[u8]) -> Result<(), String> {
             } else {
                 format!("The file could not be replaced: {e}")
             }
-        })
+        })?;
+        /* the swap itself written to disk too, so a power cut just after it keeps the new file (Unix: the folder's own
+           entry; Windows writes it with the move) */
+        #[cfg(unix)]
+        if let Ok(d) = std::fs::File::open(dir) {
+            let _ = d.sync_all();
+        }
+        Ok(())
     })();
     if result.is_err() && created {
         let _ = std::fs::remove_file(&temp);
@@ -1305,6 +1322,40 @@ mod save_tests {
         std::fs::remove_file(&stale).unwrap();
         // a folder that cannot be written keeps the original untouched
         assert!(write_atomic(&dir.join("missing").join("b.pdf"), b"%PDF-").is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_read_only_file_is_not_replaced() {
+        let dir = std::env::temp_dir().join(format!("pdfbrick-readonly-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let target = dir.join("a.pdf");
+        std::fs::write(&target, b"%PDF-1.7 old %%EOF").unwrap();
+        let mut p = std::fs::metadata(&target).unwrap().permissions();
+        p.set_readonly(true);
+        std::fs::set_permissions(&target, p).unwrap();
+        assert!(write_atomic(&target, b"%PDF-1.7 new %%EOF").unwrap_err().contains("read-only"));
+        assert_eq!(std::fs::read(&target).unwrap(), b"%PDF-1.7 old %%EOF");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "no temporary file is left");
+        let mut p = std::fs::metadata(&target).unwrap().permissions();
+        #[allow(clippy::permissions_set_readonly_false)]
+        p.set_readonly(false);
+        std::fs::set_permissions(&target, p).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_saved_file_keeps_its_permissions() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("pdfbrick-mode-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let target = dir.join("a.pdf");
+        std::fs::write(&target, b"%PDF-1.7 old %%EOF").unwrap();
+        std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o600)).unwrap();
+        write_atomic(&target, b"%PDF-1.7 new %%EOF").unwrap();
+        assert_eq!(std::fs::read(&target).unwrap(), b"%PDF-1.7 new %%EOF");
+        assert_eq!(std::fs::metadata(&target).unwrap().permissions().mode() & 0o777, 0o600);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
