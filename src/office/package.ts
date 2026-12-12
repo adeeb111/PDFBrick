@@ -1097,10 +1097,10 @@ function moveAround(out: Parts, sheetPart: string, moves: Move[], ch: Changes, h
   void ch; void home;
 }
 
-/** A cell of the new file (written in the 1900 date system) for a workbook in the 1904 one: a date typed as a number
- *  (formatted as a date, as readXlsx moved it) goes back 1462 days. Formulas are worked out by Excel itself. */
+/** A cell of the new file (written in the 1900 date system) for a workbook in the 1904 one: a date (a number formatted
+ *  as a date, typed or a formula's saved answer, as readXlsx moved the dates it reads) goes back 1462 days. */
 function to1904(c: string, sh: Sheet): string {
-  if (/<f\b/.test(c) || /^<c\b[^>]*\st="/.test(c)) return c;
+  if (/^<c\b[^>]*\st="(?!n")/.test(c)) return c;
   const ref = parseRef(attr(c, 'r') ?? '');
   if (!ref || sh.styles.get(key(ref.r, ref.c))?.fmt !== 'date') return c;
   return c.replace(/<v>([^<]*)<\/v>/, (w, v) => { const n = Number(v); return v.trim() && Number.isFinite(n) && n >= 1462 ? `<v>${n - 1462}</v>` : w; });
@@ -1151,7 +1151,7 @@ function mergeSheet(oXml: string, fXml: string, before: Sheet, now: Sheet, resty
   for (const k of new Set([...was.keys(), ...F.cells.keys(), ...now.cells.keys(), ...before2.keys()])) {
     const same = (before2.get(k) ?? '') === (now.cells.get(k) ?? '') && stable(wasStyle.get(k)) === stable(now.styles.get(k));
     if (same) sameAt.add(k);
-    if (same && was.has(k)) { pick.set(k, answers ? newAnswer(was.get(k)!, F.cells.get(k)?.xml) : was.get(k)!); continue; }
+    if (same && was.has(k)) { const fc = F.cells.get(k)?.xml; pick.set(k, answers ? newAnswer(was.get(k)!, fc && restyle(fc)) : was.get(k)!); continue; }
     if (same && !F.cells.has(k)) continue;
     const si = siOf(k); if (si !== undefined) broken.add(si);
     const f = F.cells.get(k); if (f) pick.set(k, restyle(f.xml)); else pick.delete(k);
