@@ -25,13 +25,15 @@ export function guessSeparator(text: string, name = ''): string {
 /** Line breaks inside quotes are kept exactly as written (CRLF stays CRLF). Damage (a quote never closed, or text
  *  after a closing quote) is still read as best it can be, and described in `problems` when that list is given.
  *  Each field is cut from the text in one piece rather than built a character at a time: a 60 MB file is read in
- *  seconds, not a minute. At most `maxRows` rows are read. */
-export function parseDelimited(text: string, sep: string, problems?: string[], maxRows = Infinity): string[][] {
+ *  seconds, not a minute. At most `maxRows` rows are read. Blank lines at the end of the file are no rows (as in
+ *  Excel, whose sheet ends at its last line with something in it); blank lines between rows stay where they are.
+ *  `keepEnd`: blank lines at the end are rows too (a block pasted from the clipboard clears the cells it covers). */
+export function parseDelimited(text: string, sep: string, problems?: string[], maxRows = Infinity, keepEnd = false): string[][] {
   const rows: string[][] = [];
   const t = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
   const n = t.length, S = sep.charCodeAt(0);
   if (!n) return rows;
-  let row: string[] = [], line = 1, i = 0;
+  let row: string[] = [], line = 1, i = 0, blank = 0;
   for (;;) {
     let cell = '', quoted = false;
     if (t.charCodeAt(i) === 34) {
@@ -49,13 +51,16 @@ export function parseDelimited(text: string, sep: string, problems?: string[], m
     while (k < n) { const c = t.charCodeAt(k); if (c === S || c === 10 || c === 13) break; k++; }
     if (k > i) { if (quoted) problems?.push(`Line ${line}: text after a closing quote was joined to the field.`); cell += t.slice(i, k); }
     row.push(cell);
-    if (k >= n) { rows.push(row); return rows; }
+    /* (how many lines at the end so far are blank: nothing on them, not even "") */
+    if (row.length === 1) blank = cell === '' && !quoted ? blank + 1 : 0; else if (row.length === 2) blank = 0;
+    if (k >= n) { rows.push(row); return keepEnd ? rows : rows.slice(0, rows.length - blank); }
     const c = t.charCodeAt(k);
     i = k + 1;
     if (c !== S) {
       if (c === 13 && t.charCodeAt(i) === 10) i++;
       line++; rows.push(row); row = [];
-      if (i >= n || rows.length >= maxRows) return rows;
+      if (i >= n) return keepEnd ? rows : rows.slice(0, rows.length - blank);
+      if (rows.length >= maxRows) return rows;
     }
   }
 }

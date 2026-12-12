@@ -246,6 +246,8 @@ const isMonthFirst = () => {
 };
 /** A day number for a date and time, or null when there is no such day. */
 const dayNumber = (y: number, mo: number, da: number, h = 0, mi = 0, se = 0): number | null => {
+  /* (Excel's day 60: 29 February 1900, which the calendar never had) */
+  if (y === 1900 && mo === 2 && da === 29) return 60 + (h * 3600 + mi * 60 + se) / 86400;
   const ms = Date.UTC(y, mo - 1, da, h, mi, se), back = new Date(ms);
   if (y < 1900 || back.getUTCFullYear() !== y || back.getUTCMonth() !== mo - 1 || back.getUTCDate() !== da) return null;
   const n = (ms - Date.UTC(1899, 11, 30)) / 86400000;
@@ -1798,6 +1800,8 @@ const OWN: Record<string, (a: Val[]) => Val> = {
     if (typeof v !== 'string') return ERR.val;
     const d = literal(v);
     if (typeof d === 'number' && typedFmt(v) === 'date') return Math.floor(d);
+    /* a date written as 1901-02-29, a day that is not: not read on into March by the browser (Excel does not) */
+    if (ISO_DATE.test(v.trim())) return ERR.val;
     // other forms (31 January 2024, Jan 31, 2024) are read by the browser, in local time, then made a whole day
     const t = new Date(v);
     return Number.isNaN(t.getTime()) || /^\s*\d+(\.\d+)?\s*$/.test(v) ? ERR.val : Math.floor(excelDate(t));
@@ -1865,6 +1869,9 @@ const ymd = (n: number): [number, number, number] => { const y = datePart(n, 'y'
 const serialArg = (v: Val): number | Err => { const x = typeof v === 'string' ? OWN.DATEVALUE([v]) : num(v); return x instanceof Err ? x : typeof x === 'number' ? Math.floor(x) : ERR.val; };
 const dow = (serial: number) => ((Math.floor(serial) % 7) + 6) % 7; /* 0 Sunday … 6 Saturday, as Excel counts (WEEKDAY(1) is Sunday) */
 const textArg = (v: Val) => str(v);
+/** Part of a text, counted as Excel counts (UTF-16 units: an emoji is 2, so LEN, LEFT, MID and FIND agree), with half
+ *  of a character past U+FFFF at either end left out rather than kept as a broken character. */
+const unitSlice = (s: string, from: number, to?: number) => s.slice(from, to).replace(/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/g, '');
 const fixedText = (x: number, d: number, commas: boolean) => {
   const r = roundTo(x, d, 'near'), places = Math.max(0, Math.trunc(d));
   return Math.abs(r).toLocaleString('en-US', { minimumFractionDigits: places, maximumFractionDigits: places, useGrouping: commas });
@@ -1905,7 +1912,10 @@ Object.assign(OWN, {
   FREQUENCY: ([data, bins]: Val[]) => { const xs = nums([data]), bs = nums([bins]); const e = firstErr(xs) ?? firstErr(bs); if (e) return e; const b = [...(bs as number[])].sort((p, q) => p - q), out = new Array(b.length + 1).fill(0); for (const x of xs as number[]) { const i = b.findIndex(v => x <= v); out[i < 0 ? b.length : i]++; } return out.map(v => [v]); },
   LINEST: ([ys, xs0]: Val[]) => { const Y = nums([ys]) as number[], X = xs0 === undefined || xs0 === null ? Y.map((_, i) => i + 1) : nums([xs0]) as number[]; if (firstErr(Y as never) || firstErr(X as never)) return ERR.val; if (X.length !== Y.length || X.length < 2) return ERR.ref; const mx = X.reduce((s, v) => s + v, 0) / X.length, my = Y.reduce((s, v) => s + v, 0) / Y.length; let sxy = 0, sxx = 0; for (let i = 0; i < X.length; i++) { sxy += (X[i] - mx) * (Y[i] - my); sxx += (X[i] - mx) ** 2; } if (sxx === 0) return ERR.div; const m = sxy / sxx; return [[m, my - m * mx]]; },
   TREND: ([ys, xs0, nx]: Val[]) => { const L = OWN.LINEST([ys, xs0 ?? null]); if (L instanceof Err || !isArr(L)) return L; const [m, b] = (L as number[][])[0]; const X = nx === undefined || nx === null ? (xs0 === undefined || xs0 === null ? (nums([ys]) as number[]).map((_, i) => i + 1) : nums([xs0]) as number[]) : nums([nx]) as number[]; return X.map(x => [m * x + b]); },
-  LEN: ([v]: Val[]) => (v instanceof Err ? v : [...textArg(v)].length),
+  LEN: ([v]: Val[]) => (v instanceof Err ? v : textArg(v).length),
+  /* the first character's code point, an emoji's whole (128512, not half of it), and back */
+  UNICODE: ([v]: Val[]) => { if (v instanceof Err) return v; const c = textArg(v).codePointAt(0); return c === undefined ? ERR.val : c; },
+  UNICHAR: ([v]: Val[]) => { const n = num(v); if (n instanceof Err) return n; const c = Math.trunc(n); return c < 1 || c > 0x10ffff ? ERR.val : c >= 0xd800 && c <= 0xdfff ? ERR.na : String.fromCodePoint(c); },
   UPPER: ([v]: Val[]) => (v instanceof Err ? v : textArg(v).toUpperCase()),
   LOWER: ([v]: Val[]) => (v instanceof Err ? v : textArg(v).toLowerCase()),
   TRIM: ([v]: Val[]) => (v instanceof Err ? v : textArg(v).replace(/ +/g, ' ').trim()),
@@ -1913,9 +1923,9 @@ Object.assign(OWN, {
   CONCAT: (args: Val[]) => { let s = ''; for (const v of args) for (const x of asArr(v).flat()) { if (x instanceof Err) return x; s += textArg(x); } return s.length > 32767 ? ERR.val : s; },
   CONCATENATE: (args: Val[]) => { let s = ''; for (const v of args) { const x = isArr(v) ? asArr(v)[0][0] : v; if (x instanceof Err) return x; s += textArg(x); } return s; },
   TEXTJOIN: ([sep, skip, ...rest]: Val[]) => { const d = textArg(sep), ig = truth(skip ?? true); if (ig instanceof Err) return ig; const parts: string[] = []; for (const v of rest) for (const x of asArr(v).flat()) { if (x instanceof Err) return x; const t = textArg(x); if (ig && t === '') continue; parts.push(t); } const s = parts.join(d); return s.length > 32767 ? ERR.val : s; },
-  LEFT: ([v, n]: Val[]) => { const k = n === undefined || n === null ? 1 : num(n); if (k instanceof Err) return k; if (k < 0) return ERR.val; return [...textArg(v)].slice(0, Math.trunc(k)).join(''); },
-  RIGHT: ([v, n]: Val[]) => { const k = n === undefined || n === null ? 1 : num(n); if (k instanceof Err) return k; if (k < 0) return ERR.val; const c = [...textArg(v)]; return Math.trunc(k) ? c.slice(-Math.trunc(k)).join('') : ''; },
-  MID: ([v, at, n]: Val[]) => { const a = num(at), k = num(n); if (a instanceof Err) return a; if (k instanceof Err) return k; if (a < 1 || k < 0) return ERR.val; return [...textArg(v)].slice(Math.trunc(a) - 1, Math.trunc(a) - 1 + Math.trunc(k)).join(''); },
+  LEFT: ([v, n]: Val[]) => { const k = n === undefined || n === null ? 1 : num(n); if (k instanceof Err) return k; if (k < 0) return ERR.val; return unitSlice(textArg(v), 0, Math.trunc(k)); },
+  RIGHT: ([v, n]: Val[]) => { const k = n === undefined || n === null ? 1 : num(n); if (k instanceof Err) return k; if (k < 0) return ERR.val; const c = textArg(v); return Math.trunc(k) ? unitSlice(c, Math.max(0, c.length - Math.trunc(k))) : ''; },
+  MID: ([v, at, n]: Val[]) => { const a = num(at), k = num(n); if (a instanceof Err) return a; if (k instanceof Err) return k; if (a < 1 || k < 0) return ERR.val; return unitSlice(textArg(v), Math.trunc(a) - 1, Math.trunc(a) - 1 + Math.trunc(k)); },
   REPT: ([v, n]: Val[]) => { const k = num(n); if (k instanceof Err) return k; if (k < 0) return ERR.val; const s = textArg(v).repeat(Math.trunc(k)); return s.length > 32767 ? ERR.val : s; },
   FIND: ([f, v, at]: Val[]) => { const s = textArg(v), w = textArg(f), a = at === undefined || at === null ? 1 : num(at); if (a instanceof Err) return a; if (a < 1 || a > s.length + 1) return ERR.val; const i = s.indexOf(w, Math.trunc(a) - 1); return i < 0 ? ERR.val : i + 1; },
   SEARCH: ([f, v, at]: Val[]) => { const s = textArg(v), w = textArg(f), a = at === undefined || at === null ? 1 : num(at); if (a instanceof Err) return a; if (a < 1 || a > s.length + 1) return ERR.val; if (!/[*?~]/.test(w)) { const i = s.toLowerCase().indexOf(w.toLowerCase(), Math.trunc(a) - 1); return i < 0 ? ERR.val : i + 1; } const g = wildRx(`${w}*`); for (let i = Math.trunc(a) - 1; i <= s.length; i++) if (g.test(s.slice(i))) return i + 1; return ERR.val; },
@@ -1931,9 +1941,19 @@ Object.assign(OWN, {
   DOLLAR: ([v, d]: Val[]) => { const x = num(v), k = d === undefined || d === null ? 2 : num(d); if (x instanceof Err) return x; if (k instanceof Err) return k; const t = `$${fixedText(x, k, true)}`; return roundTo(x, k, 'near') < 0 ? `(${t})` : t; },
   TIME: ([h, m, s]: Val[]) => { const a = num(h), b = num(m), c = num(s); for (const z of [a, b, c]) if (z instanceof Err) return z; const [H, M, S] = [a, b, c].map(z => Math.trunc(z as number)); if (H > 32767 || M > 32767 || S > 32767) return ERR.num; const t = H * 3600 + M * 60 + S; if (t < 0) return ERR.num; return (t % 86400) / 86400; },
   DATE: ([y, m, d]: Val[]) => { const a = num(y), b = num(m), c = num(d); for (const z of [a, b, c]) if (z instanceof Err) return z; let Y = Math.trunc(a as number); if (Y < 0 || Y >= 10000) return ERR.num; if (Y < 1900) Y += 1900; const n = serialOf(Y, Math.trunc(b as number), Math.trunc(c as number)); return n < 0 || n >= 2_958_466 ? ERR.num : n; },
+  /* counted on Excel's own calendar, as DATE is: February 1900 has a 29th (day 60), as in Excel; formula.js went by the
+     real calendar and gave 59 for the end of February 1900 */
+  EDATE: ([v, k]: Val[]) => { const s = serialArg(v), n = num(k); if (s instanceof Err) return s; if (n instanceof Err) return n; if (s < 0) return ERR.num; const [y, m, d] = ymd(s), to = m + Math.trunc(n), r = serialOf(y, to, Math.min(d, serialOf(y, to + 1, 1) - serialOf(y, to, 1))); return r < 0 || r >= 2_958_466 ? ERR.num : r; },
+  EOMONTH: ([v, k]: Val[]) => { const s = serialArg(v), n = num(k); if (s instanceof Err) return s; if (n instanceof Err) return n; if (s < 0) return ERR.num; const [y, m] = ymd(s), r = serialOf(y, m + Math.trunc(n) + 1, 1) - 1; return r < 1 || r >= 2_958_466 ? ERR.num : r; },
   WEEKDAY: ([v, ty]: Val[]) => { const n = serialArg(v); if (n instanceof Err) return n; if (n < 0) return ERR.num; const t = ty === undefined || ty === null ? 1 : num(ty); if (t instanceof Err) return t; const w = dow(n); const start = ({ 1: 0, 2: 1, 3: 1, 11: 1, 12: 2, 13: 3, 14: 4, 15: 5, 16: 6, 17: 0 } as Record<number, number>)[Math.trunc(t)]; if (start === undefined) return ERR.num; const r = ((w - start + 7) % 7); return Math.trunc(t) === 3 ? r : r + 1; },
   WEEKNUM: ([v, ty]: Val[]) => { const n = serialArg(v); if (n instanceof Err) return n; if (n < 0) return ERR.num; const t = ty === undefined || ty === null ? 1 : Math.trunc(num(ty) as number); if (t === 21) return (F as unknown as { ISOWEEKNUM: (x: number) => number }).ISOWEEKNUM(n); const start = ({ 1: 0, 17: 0, 2: 1, 11: 1, 12: 2, 13: 3, 14: 4, 15: 5, 16: 6 } as Record<number, number>)[t]; if (start === undefined) return ERR.num; const [Y] = ymd(n), jan1 = Y === 1900 ? 1 : serialOf(Y, 1, 1), off = (dow(jan1) - start + 7) % 7; return Math.floor((n - jan1 + off) / 7) + 1; },
-  NETWORKDAYS: ([a, b, hol]: Val[]) => { const s = serialArg(a), e = serialArg(b); if (s instanceof Err) return s; if (e instanceof Err) return e; const nd = (F as unknown as { NETWORKDAYS: (...x: unknown[]) => unknown }).NETWORKDAYS; const r = s <= e ? nd(s, e, hol ?? undefined) : nd(e, s, hol ?? undefined); if (typeof r !== 'number') return ERR.val; return s <= e ? r : -r; },
+  /* working days are counted on Excel's day numbers (formula.js went by the real calendar, which has no day 60, so a
+     span across February 1900 came out a day short) */
+  NETWORKDAYS: ([a, b, hol]: Val[]) => netWorkdays(a, b, null, hol),
+  'NETWORKDAYS.INTL': ([a, b, we, hol]: Val[]) => netWorkdays(a, b, we, hol),
+  WORKDAY: ([a, n, hol]: Val[]) => workday(a, n, null, hol),
+  'WORKDAY.INTL': ([a, n, we, hol]: Val[]) => workday(a, n, we, hol),
+  DAYS: ([b, a]: Val[]) => { const e = serialArg(b), s = serialArg(a); if (e instanceof Err) return e; if (s instanceof Err) return s; return e < 0 || s < 0 ? ERR.num : e - s; },
   DATEDIF: ([a, b, u]: Val[]) => {
     const s = serialArg(a), e = serialArg(b); if (s instanceof Err) return s; if (e instanceof Err) return e; if (s > e) return ERR.num;
     const [y1, m1, d1] = ymd(s), [y2, m2, d2] = ymd(e), unit = textArg(u).toUpperCase();
@@ -1976,6 +1996,56 @@ function spread(args: Val[], less: 0 | 1, root: boolean): Val {
 const ALIAS: Record<string, string> = { STDEV: 'STDEV.S', STDEVP: 'STDEV.P', VAR: 'VAR.S', VARP: 'VAR.P', MODE: 'MODE.SNGL', RANK: 'RANK.EQ', PERCENTILE: 'PERCENTILE.INC', QUARTILE: 'QUARTILE.INC', PERCENTRANK: 'PERCENTRANK.INC', 'CEILING.PRECISE': 'ISO.CEILING', 'FORECAST.LINEAR': 'FORECAST', PEARSON: 'CORREL' };
 
 /** Functions whose answer is a date. */
+/** The weekend of WORKDAY.INTL and NETWORKDAYS.INTL, by day of the week (0 Sunday … 6 Saturday): Excel's codes (1 Saturday
+ *  and Sunday … 7 Friday and Saturday, 11 Sunday only … 17 Saturday only) or seven 0s and 1s from Monday. */
+const weekendOf = (we: Val): boolean[] | Err => {
+  const m = new Array<boolean>(7).fill(false);
+  if (we === undefined || we === null) { m[0] = m[6] = true; return m; }
+  if (we instanceof Err) return we;
+  if (typeof we === 'string') {
+    if (!/^[01]{7}$/.test(we) || we === '1111111') return ERR.val;
+    [...we].forEach((c, i) => { m[(i + 1) % 7] = c === '1'; }); return m;
+  }
+  const k = num(we); if (k instanceof Err) return k;
+  const c = Math.trunc(k);
+  if (c >= 1 && c <= 7) { m[(c + 5) % 7] = m[(c + 6) % 7] = true; return m; }
+  if (c >= 11 && c <= 17) { m[c - 11] = true; return m; }
+  return ERR.num;
+};
+/** The holidays given to WORKDAY and NETWORKDAYS, as whole day numbers. */
+const holidaysOf = (hol: Val): Set<number> | Err => {
+  const out = new Set<number>();
+  if (hol === undefined || hol === null) return out;
+  for (const x of asArr(hol).flat()) {
+    if (x === null || x === '') continue;
+    if (x instanceof Err) return x;
+    if (typeof x === 'boolean') return ERR.val;
+    const d = serialArg(x); if (d instanceof Err) return d; if (d < 0) return ERR.num;
+    out.add(d);
+  }
+  return out;
+};
+const netWorkdays = (a: Val, b: Val, we: Val, hol: Val): Val => {
+  const s = serialArg(a), e = serialArg(b); if (s instanceof Err) return s; if (e instanceof Err) return e;
+  if (s < 0 || e < 0) return ERR.num;
+  const off = weekendOf(we); if (off instanceof Err) return off;
+  const hs = holidaysOf(hol); if (hs instanceof Err) return hs;
+  const lo = Math.min(s, e), hi = Math.max(s, e), weeks = Math.floor((hi - lo + 1) / 7);
+  let n = weeks * off.filter(x => !x).length;
+  for (let d = lo + weeks * 7; d <= hi; d++) if (!off[dow(d)]) n++;
+  for (const h of hs) if (h >= lo && h <= hi && !off[dow(h)]) n--;
+  return s <= e ? n : -n;
+};
+const workday = (a: Val, k: Val, we: Val, hol: Val): Val => {
+  const s = serialArg(a), n = num(k); if (s instanceof Err) return s; if (n instanceof Err) return n;
+  if (s < 0) return ERR.num;
+  const off = weekendOf(we); if (off instanceof Err) return off;
+  const hs = holidaysOf(hol); if (hs instanceof Err) return hs;
+  const step = n < 0 ? -1 : 1;
+  let d = s;
+  for (let left = Math.abs(Math.trunc(n)); left > 0;) { d += step; if (d < 0 || d >= 2_958_466) return ERR.num; if (!off[dow(d)] && !hs.has(d)) left--; }
+  return d;
+};
 const DATE_FNS = new Set(['DATE', 'TODAY', 'NOW', 'EDATE', 'EOMONTH', 'DATEVALUE', 'WORKDAY', 'WORKDAY.INTL']);
 
 /** Dates are numbers of days as in Excel: 1 is 1900-01-01. Excel counts a 29 February 1900 that never was (serial 60),
@@ -2067,6 +2137,7 @@ export function formatText(x: number, code: string, fill = false): string {
   const bare = sec.replace(/"[^"]*"|\\./g, '');
   if (/^\s*general\s*$/i.test(sec)) return sign + show(x);
   if (/[ymdhs]/i.test(bare.replace(/[eE][+-]/g, '')) && !/[0#?]/.test(bare.replace(/\.0+/g, ''))) return sign + formatDate(x, sec, (asked && ASKED[parseInt(asked[1], 16) & 0x3ff]) ?? locale().split('-')[0]);
+  if (bare.includes('/')) { const f = fraction(x, sec); if (f !== undefined) return sign + f; }
   // literal pieces, and the run of digit places between them
   const toks: { lit?: string; ph?: string }[] = [];
   for (let i = 0; i < sec.length; i++) {
@@ -2106,6 +2177,25 @@ export function formatText(x: number, code: string, fill = false): string {
   let out = is + (mant.includes('.') ? `.${ds}` : '');
   if (expo !== undefined) { const es = body.match(/E([+-])/)![1]; out += `E${e < 0 ? '-' : es === '+' ? '+' : ''}${String(Math.abs(e)).padStart(expo.length, '0')}`; }
   return sign + lits(0, firstPh) + out + lits(lastPh + 1 + tail, toks.length);
+}
+
+/** A number (not below 0) as a fraction, as Excel writes one: "# ?/?" (1.25 is 1 1/4), "# ??/??", "?/4" (1.3 is 5/4),
+ *  "# ?/8". Without a whole part the fraction takes it all; a whole number shows the fraction's places as spaces. A ?
+ *  holds a digit's place with a space (before the numerator, after the denominator), a 0 with a 0. */
+function fraction(x: number, sec: string): string | undefined {
+  const m = /^((?:"[^"]*"|\\.|[^#0?"\\])*?)(?:([#0?,]+)((?:\s|"[^"]*"|\\.)+))?([#0?]+)\/([#0?]+|[1-9]\d*)((?:"[^"]*"|\\.|[^#0?/"\\])*)$/.exec(sec);
+  if (!m) return undefined;
+  const [, pre, whole, sep, numP, denP, post] = m, lit = (s = '') => s.replace(/"([^"]*)"|\\(.)|_./g, (_a, q?: string, b?: string) => q ?? b ?? ' ').replace(/\*./g, '');
+  const fixed = /^\d+$/.test(denP) ? Number(denP) : 0, maxQ = 10 ** Math.min(denP.length, 4) - 1;
+  let w = whole ? Math.floor(x) : 0, r = x - w, p = 0, q = 1;
+  if (fixed) { p = Math.round(r * fixed); q = fixed; }
+  else { let best = Infinity; for (let k = 1; k <= maxQ; k++) { const n = Math.round(r * k), e = Math.abs(r - n / k); if (e < best - 1e-12) { best = e; p = n; q = k; } } }
+  if (whole && p === q && !fixed) { w++; p = 0; }
+  const pad = (s: string, ph: string, left: boolean) => { const need = ph.length - s.length; if (need <= 0) return s; const fill = [...ph.slice(left ? 0 : s.length, left ? need : undefined)].map(c => (c === '0' ? '0' : c === '?' ? ' ' : '')).join(''); return left ? fill + s : s + fill; };
+  const wholeText = whole ? (w === 0 && !/0/.test(whole) && p !== 0 ? '' : whole.includes(',') ? String(w).replace(/\B(?=(\d{3})+(?!\d))/g, ',') : String(w)) : '';
+  const frac = whole && p === 0 && !fixed ? ' '.repeat(numP.length + 1 + denP.length) : `${pad(String(p), numP, true)}/${fixed ? denP : pad(String(q), denP, false)}`;
+  const gap = whole ? (wholeText ? lit(sep) : ' '.repeat(lit(sep).length)) : '';
+  return lit(pre) + wholeText + gap + frac + lit(post);
 }
 
 function formatDate(v: number, sec: string, lang: string): string {

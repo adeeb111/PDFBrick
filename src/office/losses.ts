@@ -45,6 +45,13 @@ export function officeLosses(name: string, bytes: Uint8Array): string[] {
     // tracked changes PDFBrick does not show: they are not in a copy saved here (inserted and deleted words are)
     /* the words under a phonetic guide (furigana, pinyin) are kept, the guide itself is not */
     if (inside(TEXTS, /<w:ruby\b/)) out.push(t('phonetic guides'));
+    /* the page's layout, not shown here: kept when saved back into the Word file (office/package.ts keeps each section's
+       settings), left out of a PDF or another kind of file */
+    if (inside(/^word\/document\.xml$/, /<w:cols\b[^>]*\bw:num="([2-9]|\d\d+)"/)) out.push(t('text columns'));
+    if (inside(/^word\/document\.xml$/, /<w:pgBorders\b[^>]*>\s*<w:(top|left|bottom|right)\b(?![^>]*w:val="(none|nil)")/)) out.push(t('page borders'));
+    if (inside(/^word\/document\.xml$/, /<w:lnNumType\b[^>]*\bw:countBy="[1-9]/)) out.push(t('line numbers'));
+    /* a drop cap's letter is read as the start of its paragraph, in the paragraph's own size */
+    if (inside(TEXTS, /<w:framePr\b[^>]*\bw:dropCap="(drop|margin)"/)) out.push(t('drop caps'));
     if (inside(TEXTS, /<w:(rPrChange|pPrChange|sectPrChange|tblPrChange|trPrChange|tcPrChange|numberingChange)\b/)) out.push(t('tracked formatting changes'));
     if (inside(TEXTS, /<w:trPr\b[^>]*>(?:(?!<\/w:trPr>)[\s\S])*<w:(ins|del)\b|<w:(cellIns|cellDel|cellMerge)\b|<w:pPr\b[^>]*>(?:(?!<\/w:pPr>)[\s\S])*<w:rPr\b[^>]*>(?:(?!<\/w:rPr>)[\s\S])*<w:(ins|del)\b/)) out.push(t('tracked table rows and paragraph breaks'));
     if (inside(/^word\/(footnotes|endnotes)\.xml$/, /<w:commentRangeStart\b|<w:commentReference\b/)) out.push(t('the places of comments on footnotes'));
@@ -56,7 +63,7 @@ export function officeLosses(name: string, bytes: Uint8Array): string[] {
     if (inside(/^ppt\/slides\//, /<p:transition\b/)) out.push(t('slide transitions'));
     if (has(/^ppt\/media\/.*\.(mp4|mov|wmv|avi|m4v|mp3|wav|m4a)$/i)) out.push(t('video and sound'));
   }
-  if (/\.xlsx|\.xlsm$/i.test(name)) {
+  if (/\.xls[xm]$/i.test(name)) {
     /* Sheets writes merged cells, tables, data validation, the usual highlight rules and simple pivot tables itself
        (sheet-io.ts writeXlsx): only what it cannot write is listed */
     if (has(/^xl\/pivotTables\//) && !pivotsWritten(files)) out.push(t('pivot tables'));
@@ -93,9 +100,12 @@ function pivotsWritten(files: Record<string, Uint8Array>): boolean {
  *  PDFBrick changed are written new; Word keeps its charts, SmartArt and embedded files (put back into the text as
  *  Word wrote them), but hidden text and tracked formatting changes in paragraphs changed here are still lost. */
 export function keptOnSave(name: string, l: string[]): { lost: string[]; kept: string[] } {
+  /* (not an .xlsm: it is never written over, but saved as a new file, so all it has that is not kept is lost:
+     office/newfile.ts asks this only of a file saved back into itself) */
   if (/\.xlsx$/i.test(name)) return { lost: [], kept: l.filter(x => x !== UNCHECKED) };
-  /* Word: charts, SmartArt, embedded files and where text boxes float are kept (not shown here; laid back into the text as Word wrote them) */
-  if (/\.docx$/i.test(name)) { const keep = new Set([t('charts'), 'SmartArt', t('embedded files'), t('text box positions (shown in line with the text)')]); return { lost: l.filter(x => !keep.has(x)), kept: l.filter(x => keep.has(x)) }; }
+  /* Word: charts, SmartArt, embedded files and where text boxes float are kept (not shown here; laid back into the text as Word wrote them),
+     and so are each section's columns, page borders and line numbers */
+  if (/\.docx$/i.test(name)) { const keep = new Set([t('charts'), 'SmartArt', t('embedded files'), t('text box positions (shown in line with the text)'), t('text columns'), t('page borders'), t('line numbers')]); return { lost: l.filter(x => !keep.has(x)), kept: l.filter(x => keep.has(x)) }; }
   // PowerPoint: slides not changed here stay the file's own (animations, video, charts, SmartArt and all); what a
   // changed slide loses is said when it is saved
   if (/\.pptx$/i.test(name)) return { lost: l.filter(x => x === UNCHECKED), kept: l.filter(x => x !== UNCHECKED) };
