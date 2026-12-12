@@ -33,6 +33,12 @@ export function wasOf(v: string) {
 /* Word's name for a spelling language */
 const LANGS: Record<string, string> = { en: 'en-US', fr: 'fr-FR', es: 'es-ES', ar: 'ar-SA', bn: 'bn-BD', de: 'de-DE', pt: 'pt-PT', it: 'it-IT', zh: 'zh-CN' };
 export const wordLang = (l: string) => LANGS[l] ?? l;
+/* letters Word draws in a run's complex-script formatting (Arabic, Hebrew, Indic, Thai, Myanmar, Ethiopic, Khmer and
+   the like), and in its East Asian font; a piece of them is those letters with the marks and spaces between them */
+const COMPLEX_SCRIPT = /[\u0590-\u08FF\u0900-\u0DFF\u0E00-\u0FFF\u1000-\u109F\u1200-\u139F\u1780-\u18AF]/;
+const COMPLEX_PIECE = /[\u0590-\u08FF\u0900-\u0DFF\u0E00-\u0FFF\u1000-\u109F\u1200-\u139F\u1780-\u18AF](?:[\u0590-\u08FF\u0900-\u0DFF\u0E00-\u0FFF\u1000-\u109F\u1200-\u139F\u1780-\u18AF\u200c\u200d\s]*[\u0590-\u08FF\u0900-\u0DFF\u0E00-\u0FFF\u1000-\u109F\u1200-\u139F\u1780-\u18AF])?/g;
+const EAST_SCRIPT = /[\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]/;
+const EAST_PIECE = /[\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF\u3000-\u303F\uFF00-\uFFEF]+/g;
 const LANG_OK = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$/;
 /* Word's field instructions kept as they are: a reference to a bookmark that is not a heading's, a table of contents */
 const REF_OK = /^(?:PAGEREF|REF) [\p{L}_][\p{L}\p{M}\p{N}_.-]{0,39}(?: \\[a-zA-Z*#](?: (?:"[^"<>]{0,40}"|\w{1,20}))?){0,6}$/u;
@@ -845,7 +851,7 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     /* Word gives Arabic, Hebrew, Bengali and the like their own bold, slant, size and font (bCs, iCs, szCs, cs), and
        Chinese, Japanese and Korean their own font; words mixed with Latin letters take the usual ones */
     const said = r.textContent ?? '', latin = /\p{Script=Latin}/u.test(said);
-    const complex = !latin && (!!kid(own, 'rtl') || !!kid(own, 'cs') || /[\u0590-\u08FF\u0900-\u0DFF\u0E00-\u0FFF\u1000-\u109F\u1200-\u139F\u1780-\u18AF]/.test(said)), east = !latin && !complex && /[\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]/.test(said);
+    const complex = !latin && (!!kid(own, 'rtl') || !!kid(own, 'cs') || COMPLEX_SCRIPT.test(said)), east = !latin && !complex && EAST_SCRIPT.test(said);
     const cs = (n: string) => (complex && get(`${n}Cs`) ? `${n}Cs` : n);
     /* (a run with no font of its own takes the document's, when that is not Write's own default, Calibri) */
     const fonts = get('rFonts'), font = (complex ? attr(fonts, 'cs') : east ? attr(fonts, 'eastAsia') : null) || fontOf(fonts) || (docFont && docFont !== 'Calibri' ? docFont : null);
@@ -863,6 +869,24 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     const uk = on('u') ? U_CSS[attr(get('u'), 'val') ?? ''] : undefined; if (uk) st.push(`text-decoration-style:${uk}`);
     const va = attr(get('vertAlign'), 'val');
     if (va === 'superscript') s = `<sup>${s}</sup>`; else if (va === 'subscript') s = `<sub>${s}</sub>`;
+    /* words of another script inside a run with Latin letters: each piece in its own script's bold, slant, size and font,
+       as Word draws them letter by letter */
+    if (latin) {
+      const lf = fontOf(fonts) || (docFont && docFont !== 'Calibri' ? docFont : null), latinSz = attr(get('sz'), 'val');
+      const own2 = (re: RegExp, st2: string[]) => { if (st2.length) s = s.split(/(<[^>]*>)/).map((bit, k) => (k % 2 ? bit : bit.replace(re, w => `<span style="${st2.join(';')}">${w}</span>`))).join(''); };
+      if (COMPLEX_SCRIPT.test(said)) {
+        const cf = attr(fonts, 'cs'), csz = attr(get('szCs'), 'val'), st2: string[] = [];
+        if (cf && cf !== lf) st2.push(`font-family:'${cf.replace(/['"\\<>;&]/g, '')}', 'Noto Sans', 'Noto Sans Bengali', 'Noto Sans Arabic', 'Noto Sans Devanagari'`);
+        if (csz && csz !== latinSz) st2.push(`font-size:${Number(csz) / 2}px`);
+        if (get('bCs') && on('bCs') !== on('b')) st2.push(`font-weight:${on('bCs') ? 700 : 400}`);
+        if (get('iCs') && on('iCs') !== on('i')) st2.push(`font-style:${on('iCs') ? 'italic' : 'normal'}`);
+        own2(COMPLEX_PIECE, st2);
+      }
+      if (EAST_SCRIPT.test(said)) {
+        const ef = attr(fonts, 'eastAsia');
+        own2(EAST_PIECE, ef && ef !== lf ? [`font-family:'${ef.replace(/['"\\<>;&]/g, '')}', 'Noto Sans'`] : []);
+      }
+    }
     /* the file's character style by name, and the words' language where it is not the document's */
     const rs = attr(kid(own, 'rStyle'), 'val'), ln = attr(get('lang'), complex ? 'bidi' : east ? 'eastAsia' : 'val') ?? '';
     const more = `${rs && /^[\w-]{1,80}$/.test(rs) && !isDefault(rs) && !/^(Hyperlink|CommentReference|FootnoteReference|EndnoteReference)$/.test(rs) ? ` data-rs="${rs}"` : ''}${kid(own, 'lang') && LANG_OK.test(ln) && ln !== docLang ? ` lang="${ln}"` : ''}`;

@@ -157,3 +157,25 @@ describe('H3-10 a handout of a deck', () => {
     expect(h).toBe('<h1>Talk</h1><h2>Results</h2><p>Intro</p><p>Grow 10%</p><p>Next year</p><table><tr><th>Region</th><th>Sales</th></tr><tr><td>North</td><td>&lt;12&gt;</td></tr></table>');
   });
 });
+
+describe('H3-19 a run with Latin letters and another script', () => {
+  it('shows the other script in its own bold, size and font', async () => {
+    const { docx, SECT_A4 } = await import('./office-make');
+    const { docxToHtml } = await import('../src/office/docx-io');
+    const h = docxToHtml(docx(`<w:p><w:r><w:rPr><w:rFonts w:ascii="Georgia" w:hAnsi="Georgia" w:cs="Arial"/><w:bCs/><w:sz w:val="22"/><w:szCs w:val="32"/></w:rPr><w:t xml:space="preserve">Hello مرحبا بكم world</w:t></w:r></w:p>${SECT_A4}`)).html;
+    expect(h).toMatch(/Hello <span style="font-family:'?Arial[^"]*;font-size:16px;font-weight:700">مرحبا بكم<\/span> world/);
+    expect(h).toMatch(/<span style="font-family:'?Georgia[^"]*;font-size:11px">Hello /);
+  });
+  it('shows Chinese in its East Asian font', async () => {
+    const { docx, SECT_A4 } = await import('./office-make');
+    const { docxToHtml } = await import('../src/office/docx-io');
+    const h = docxToHtml(docx(`<w:p><w:r><w:rPr><w:rFonts w:ascii="Georgia" w:hAnsi="Georgia" w:eastAsia="SimSun"/></w:rPr><w:t xml:space="preserve">Price 价格</w:t></w:r></w:p>${SECT_A4}`)).html;
+    expect(h).toMatch(/Price <span style="font-family:'?SimSun[^"]*">价格<\/span>/);
+  });
+  it('leaves a run alone when the other script\'s formatting is the same', async () => {
+    const { docx, SECT_A4 } = await import('./office-make');
+    const { docxToHtml } = await import('../src/office/docx-io');
+    const h = docxToHtml(docx(`<w:p><w:r><w:rPr><w:b/><w:bCs/></w:rPr><w:t xml:space="preserve">Hello مرحبا</w:t></w:r></w:p>${SECT_A4}`)).html;
+    expect(h).toMatch(/font-weight:700">Hello مرحبا<\/span>/);
+  });
+});
