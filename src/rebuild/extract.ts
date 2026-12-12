@@ -1,6 +1,7 @@
 // Reads a PDF into a simple document model for Rebuild (Word, PowerPoint, Excel): paragraphs
 // with their formatting, tables found from aligned text, and pictures with their positions.
-import { PDFDocument, PDFRawStream, PDFName, PDFDict, PDFArray, PDFNumber, PDFString, PDFHexString, PDFRef } from 'pdf-lib';
+import { PDFDocument, PDFRawStream, PDFName, PDFDict, PDFArray, PDFNumber, PDFString, PDFHexString } from 'pdf-lib';
+import { destPage } from '../core/carry';
 import type { Renderer, Engine } from '../engine/pdfium';
 import type { PdfDocumentObject, PdfTextRun } from '@embedpdf/models';
 import { readingOrder, marginWays, charRunsOf, closeChars, isBold, shownBox, standsShown } from '../engine/text-chars';
@@ -556,41 +557,17 @@ const keyOf = (b: Uint8Array) => { let k = keys.get(b); if (k === undefined) { k
  *  box round it) and not stored inverted (/Decode), which Word and PowerPoint do not know. */
 export const jpegAsIs = (o: PDFRawStream) => !['SMask', 'Mask', 'Decode'].some(k => o.dict.get(PDFName.of(k)));
 type LinkedRun = PdfTextRun & { link?: string };
-/* each document's pages by their references, for the links that go to one of them */
-const pageIndex = new WeakMap<PDFDocument, Map<string, number>>();
 /** A destination's page and place down it (points from the top of the page as it shows; not given on a turned page,
- *  nor when the destination does not say): an array [page /XYZ left top zoom] (or /FitH top, /FitR ... top), a name
- *  looked up in the document's destinations, or a dictionary holding one in /D. */
-function destOf(pdf: PDFDocument, d: unknown, depth = 0): { page: number; y?: number } | undefined {
-  const ctx = pdf.context, look = (o: unknown) => (o instanceof PDFRef ? ctx.lookup(o) : o);
-  d = look(d);
-  if (depth > 4 || !d) return undefined;
-  if (d instanceof PDFName || d instanceof PDFString || d instanceof PDFHexString) {
-    const key = d.decodeText();
-    const old = look(pdf.catalog.get(PDFName.of('Dests'))), names = look(pdf.catalog.get(PDFName.of('Names')));
-    const inTree = (n: unknown, level: number): unknown => {
-      n = look(n);
-      if (!(n instanceof PDFDict) || level > 30) return undefined;
-      const list = look(n.get(PDFName.of('Names')));
-      if (list instanceof PDFArray) for (let k = 0; k + 1 < list.size(); k += 2) { const s = look(list.get(k)); if ((s instanceof PDFString || s instanceof PDFHexString) && s.decodeText() === key) return list.get(k + 1); }
-      const kids = look(n.get(PDFName.of('Kids')));
-      if (kids instanceof PDFArray) for (const kid of kids.asArray()) { const v = inTree(kid, level + 1); if (v) return v; }
-      return undefined;
-    };
-    const v = (old instanceof PDFDict ? old.get(PDFName.of(key)) : undefined) ?? (names instanceof PDFDict ? inTree(names.get(PDFName.of('Dests')), 0) : undefined);
-    return destOf(pdf, v, depth + 1);
-  }
-  if (d instanceof PDFDict) return destOf(pdf, d.get(PDFName.of('D')), depth + 1);
-  if (!(d instanceof PDFArray) || d.size() < 2) return undefined;
-  let refs = pageIndex.get(pdf);
-  if (!refs) { refs = new Map(pdf.getPages().map((p, k) => [p.ref.toString(), k])); pageIndex.set(pdf, refs); }
-  const first = d.get(0), page = first instanceof PDFRef ? refs.get(first.toString()) : undefined;
-  if (page === undefined) return undefined;
-  const kind = String(d.get(1)), at = { '/XYZ': 3, '/FitH': 2, '/FitBH': 2, '/FitR': 5 }[kind], top = at !== undefined ? look(d.get(at)) : undefined;
-  const pg = pdf.getPage(page);
-  if (!(top instanceof PDFNumber) || pg.getRotation().angle % 360) return { page };
+ *  nor when the destination does not say: /XYZ left top zoom, /FitH top, /FitBH top or /FitR left bottom right top),
+ *  in any of its forms (core/carry.ts: a page reference or number, a name, a dictionary holding one). */
+function destOf(pdf: PDFDocument, d: unknown): { page: number; y?: number } | undefined {
+  const at = destPage(pdf, d);
+  if (!at) return undefined;
+  const kind = String(at.view[0]), k = { '/XYZ': 2, '/FitH': 1, '/FitBH': 1, '/FitR': 4 }[kind], top = k !== undefined ? at.view[k] : undefined;
+  const pg = pdf.getPage(at.page);
+  if (!(top instanceof PDFNumber) || pg.getRotation().angle % 360) return { page: at.page };
   const cb = pg.getCropBox(), mb = pg.getMediaBox();
-  return { page, y: Math.max(0, Math.min(cb.y + cb.height, mb.y + mb.height) - top.asNumber()) };
+  return { page: at.page, y: Math.max(0, Math.min(cb.y + cb.height, mb.y + mb.height) - top.asNumber()) };
 }
 
 /** The page's links: where each is (points, from the top left of the shown box: the CropBox within the MediaBox, as
