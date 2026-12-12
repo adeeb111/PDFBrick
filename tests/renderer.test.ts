@@ -106,4 +106,15 @@ describe('Renderer', () => {
     await r.page('a', 2, 4 * (96 / 72) * 2);
     expect(scaleOf(2)).toBe(4 * (96 / 72) * 2);
   });
+
+  it('sends the engine a file that is its whole buffer as it is, and only the file of a view into a larger one', async () => {
+    const r = new Renderer(), whole = new Uint8Array([1, 2, 3]);
+    await r.sync('w', 1, whole);
+    expect(engine.openDocumentBuffer.mock.lastCall![0].content).toBe(whole.buffer);
+    const view = new Uint8Array([9, 1, 2, 3, 9]).subarray(1, 4);
+    await r.withDoc(view, async () => 0);
+    const sent = engine.openDocumentBuffer.mock.lastCall![0].content as ArrayBuffer;
+    expect(sent).not.toBe(view.buffer);
+    expect([...new Uint8Array(sent)]).toEqual([1, 2, 3]);
+  });
 });
