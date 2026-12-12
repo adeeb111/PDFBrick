@@ -59,14 +59,6 @@ export async function saveAs(kind: 'pdf' | 'word' | 'ppt' | 'excel') {
 
 const nameOf = (id: string) => controller.get(id).name.replace(/\.[^.]+$/, '');
 
-/** The original Word file's paragraph styles as read (nothing when it cannot be read again: then all is written out). */
-const basesRead = new WeakMap<Uint8Array, Record<string, string> | undefined>();
-async function basesOf(orig: Uint8Array): Promise<Record<string, string> | undefined> {
-  /* (read once for each original: saving again does not read the whole file again) */
-  if (!basesRead.has(orig)) { let b: Record<string, string> | undefined; try { b = (await import('./docx-io')).docxToHtml(orig).bases; } catch { b = undefined; } basesRead.set(orig, b); }
-  return basesRead.get(orig);
-}
-
 /** A Write document as a Word file. */
 async function wordBytes(id: string): Promise<Uint8Array> {
   const flow = flowFrame(drawings.allPages(id).get(0))!;
@@ -83,7 +75,7 @@ async function wordBytes(id: string): Promise<Uint8Array> {
   }
   /* a document opened from a Word file is laid back into that file, keeping what PDFBrick does not edit (and its
      paragraphs and tables not changed here, as Word wrote them) */
-  const orig = (await import('./origin')).packageOf(id);
+  const { packageOf, basesOf } = await import('./origin'), orig = packageOf(id);
   const fresh = htmlToDocx(await picturesForWord(html), { w, h, margin: flow.flow!.margin, sides: flow.flow!.sides, numbers: flow.flow!.numbers, hf: flow.flow!.hf, notes: flow.flow!.notes, track: flow.flow!.track, comments: flow.flow!.comments, pageStart: flow.flow!.pageStart, pageFmt: flow.flow!.pageFmt, sects: flow.flow!.sects, styles: flow.flow!.styles, sources: flow.flow!.sources, lang: flow.flow!.lang }, nameOf(id), orig ? { keep: true, bases: await basesOf(orig) } : {});
   if (!orig) return fresh;
   /* headers and footers not changed here stay the original file's own parts */
@@ -144,7 +136,8 @@ async function pptBytes(id: string): Promise<{ bytes: Uint8Array; notes: string[
     /* (only the first frame of a chart part: any other is written fresh) */
     const keptChart = (p: DPage, f: DFrame) => !!p.slide && !!f.src?.startsWith('ppt/charts/') && !f.mEdit && !!p.charts?.includes(f.src) && p.frames.find(x => x.src === f.src && !x.mEdit) === f;
     const plain = slides.map(p => (p.slide ? { ...p, covers: own(p.covers), pics: own(p.pics), frames: own(p.frames).filter(f => !keptChart(p, f)), boxes: own(p.boxes), ink: own(p.ink) } : p));
-    const { safeUnzip } = await import('../formats/zip'), z = safeUnzip(orig), text = (p?: string) => (p && z[p] ? new TextDecoder().decode(z[p]) : '');
+    /* (only the slides' own parts are unpacked here: the merge unpacks the whole file, its media too) */
+    const parts = new Set(pages.map(p => p.slide)), { safeUnzip } = await import('../formats/zip'), z = safeUnzip(orig, { want: n => parts.has(n) }), text = (p?: string) => (p && z[p] ? new TextDecoder().decode(z[p]) : '');
     /* (new shapes get ids above the original slide's, so its animations never find the wrong one) */
     const above = pages.map(p => { let n = 1; for (const m of text(p.slide).matchAll(/<(?:[\w-]+:)?cNvPr\b[^>]*\sid="(\d{1,10})"/g)) n = Math.max(n, Number(m[1])); return n; });
     const fresh = slidesToPptx(plain, { w: sz.width, h: sz.height }, nameOf(id), out, above);

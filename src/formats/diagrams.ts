@@ -3,6 +3,7 @@
 // flowcharts. Shapes become boxes, connectors become lines that stay attached, labels become text; what has no match
 // (a custom stencil, a gradient) comes in as its nearest plain shape and is counted, never silently dropped.
 import { Inflate, strFromU8 } from 'fflate';
+import { fromBase64 } from '../rebuild/ooxml';
 import type { DPage, DBox, DLink, DText, DInk, Shape } from '../draw/model';
 
 /** lost: pages of the file that could not be read (told on its first page) */
@@ -70,7 +71,7 @@ function diagramXml(d: Element): string | null {
   if (model) return new XMLSerializer().serializeToString(model);
   const packed = (d.textContent ?? '').trim(); if (!packed) return null;
   try {
-    const bin = Uint8Array.from(atob(packed), c => c.charCodeAt(0));
+    const bin = fromBase64(packed); if (!bin) return null;
     return decodeURIComponent(strFromU8(unpack(bin)));
   } catch { return null; }
 }

@@ -3,6 +3,7 @@
 // attachments by name and size. A mailbox also gets a list of its messages, and can go to Sheets as one row each.
 import PostalMime from 'postal-mime';
 import { t, dateTime, plain } from '../i18n/i18n';
+import { binaryOf, toBase64 } from '../rebuild/ooxml';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 export const MAX_MESSAGES = 500;
@@ -32,8 +33,7 @@ export async function readMessage(raw: Uint8Array | string): Promise<Mail> {
     if (!id || !bytes || !/^image\/(png|jpeg)$/i.test(a.mimeType ?? '')) continue;
     const ref = new RegExp(`(["'])cid:${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\1`, 'gi');
     if (!ref.test(html)) continue;
-    let bin = ''; for (let i = 0; i < bytes.length; i += 32768) bin += String.fromCharCode(...bytes.subarray(i, i + 32768));
-    html = html.replace(ref, `"data:${a.mimeType.toLowerCase()};base64,${btoa(bin)}"`);
+    html = html.replace(ref, `"data:${a.mimeType.toLowerCase()};base64,${toBase64(bytes)}"`);
     shown.add(a);
   }
   return {
@@ -53,7 +53,7 @@ const localStamp = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).p
 export function splitMbox(bytes: Uint8Array): { messages: Uint8Array[]; total: number } {
   // one character per byte, and back: TextDecoder's 'latin1' is really windows-1252, which turns bytes 0x80-0x9F into
   // other characters (0x80 into the euro sign) and so broke every UTF-8 letter that uses them
-  let s = ''; for (let i = 0; i < bytes.length; i += 32768) s += String.fromCharCode(...bytes.subarray(i, i + 32768));
+  const s = binaryOf(bytes);
   const starts: number[] = [];
   // only after a blank line (or at the top): a body line that happens to start "From " is not a new message
   const re = /(^|\n\r?\n)From [^\n]*\n/g;

@@ -5,7 +5,16 @@ export const x = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': 
   // characters XML 1.0 does not allow
   .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '');
 /** The bytes of a picture kept as base64 text; null when the text is damaged (that picture alone is left out). */
-export function fromBase64(s: string): Uint8Array | null { try { return Uint8Array.from(atob(s), c => c.charCodeAt(0)); } catch { return null; } }
+export function fromBase64(s: string): Uint8Array | null {
+  let bin: string; try { bin = atob(s); } catch { return null; }
+  /* (a plain loop: Uint8Array.from with a function per byte is about 20 times slower on a large picture) */
+  const out = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+/** Bytes as text of one character each (Latin-1), a piece at a time: one spread of millions of arguments overflows
+ *  the stack. */
+export function binaryOf(b: Uint8Array): string { let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768)); return s; }
+export const toBase64 = (b: Uint8Array) => btoa(binaryOf(b));
 /** Whether a paragraph's text reads right to left: mostly Arabic, Hebrew, Urdu or the like (as Rebuild orders a line). */
 export const rtlText = (t: string) => { const r = (t.match(/[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/g) ?? []).length, a = (t.match(/\p{L}/gu) ?? []).length; return r > 0 && r * 2 >= a; };
 export const EMU = (pt: number) => Math.round(pt * 12700);

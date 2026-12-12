@@ -5,7 +5,7 @@
 import { markOriginal, fingerprintMarked, fingerprint } from './docx-keep';
 import { strFromU8 } from 'fflate';
 import { safeUnzip, parseSafeXml } from '../formats/zip';
-import { x, XML, zip, coreProps, imageSize, fromBase64, EMU } from '../rebuild/ooxml';
+import { x, XML, zip, coreProps, imageSize, fromBase64, toBase64, EMU } from '../rebuild/ooxml';
 import { isPageNumberPart } from './pagenum';
 import { sanitizeHtml } from '../text/sanitize';
 import { STYLES } from '../text/word';
@@ -802,9 +802,8 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     // pictures a browser shows (PNG, JPEG, GIF, WebP, BMP); EMF and WMF drawings cannot be shown and are left out
     const kind = target ? (/\.png$/i.test(target) ? 'png' : /\.jpe?g$/i.test(target) ? 'jpeg' : /\.gif$/i.test(target) ? 'gif' : /\.webp$/i.test(target) ? 'webp' : /\.bmp$/i.test(target) ? 'bmp' : '') : '';
     if (!data || !target || !kind) return '';
-    let b = ''; for (let i = 0; i < data.length; i += 32768) b += String.fromCharCode(...data.subarray(i, i + 32768));
     const fl = wrap ? `float:${wrap};margin:${wrap === 'left' ? '0 9px 6px 0' : '0 0 6px 9px'}` : '';
-    return `<img src="data:image/${kind};base64,${btoa(b)}"${wrap ? ` data-wrap="${wrap}"` : ''}${held ? ` data-fl="${held}:${Math.round(w)}"` : ''}${w || fl ? ` style="${[w ? `width:${Math.round(w)}px` : '', fl].filter(Boolean).join(';')}"` : ''}>`;
+    return `<img src="data:image/${kind};base64,${toBase64(data)}"${wrap ? ` data-wrap="${wrap}"` : ''}${held ? ` data-fl="${held}:${Math.round(w)}"` : ''}${w || fl ? ` style="${[w ? `width:${Math.round(w)}px` : '', fl].filter(Boolean).join(';')}"` : ''}>`;
   };
   const runHtml = (r: Element, inherited: Element[]): string => {
     const own = kid(r, 'rPr');
