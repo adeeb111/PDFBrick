@@ -82,7 +82,10 @@ function twoColumns(all: PdfTextRun[]): PdfTextRun[][] | null {
   const gapped = (l: Line) => { const rs = [...l.runs].sort((a, b) => x0(a) - x0(b)); let end = -Infinity; return rs.some(r => { const wide = end > -Infinity && x0(r) - end > l.size * 2; end = Math.max(end, x1(r)); return wide; }); };
   const fill = (part: Chunk[], w: number) => { const ls = groupLines(flat(part.filter(r => cy0(r) >= top && cy0(r) <= bottom))); const ws = ls.map(l => l.x2 - l.x).sort((a, b) => a - b); return ls.length >= 5 && ws[Math.floor(ws.length / 2)] >= w * 0.6 && ls.filter(gapped).length < ls.length * 0.5; };
   if (!fill(left, best - minX) || !fill(right, maxX - best)) return null;
-  const above = (r: Chunk) => cy0(r) < top, below = (r: Chunk) => cy0(r) > bottom;
+  /* (a column's first or last line a fraction of a point higher or lower than the other's, or in another size on the
+     same baseline, is in its column, not above or below both: it would be a paragraph of its own) */
+  const tol = (r: Chunk) => r.runs[0].fontSize * 0.5;
+  const above = (r: Chunk) => cy0(r) < top - tol(r), below = (r: Chunk) => cy0(r) > bottom + tol(r);
   /* (each part in the order the page draws it, as read) */
   const order = new Map(all.map((r, i) => [r, i])), sorted = (cs: Chunk[]) => flat(cs).sort((a, b) => order.get(a)! - order.get(b)!);
   return [
