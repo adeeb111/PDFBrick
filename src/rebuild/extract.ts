@@ -369,8 +369,11 @@ export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: 
       /* the letters read one by one (text-chars.ts: the file's own spaces, true sizes, no doubled pieces); else the
          page engine's runs */
       let runs: PdfTextRun[] & { rules?: typeof rules } = (await charRunsOf(fileKey, bytes, i)) ?? (await e.getPageTextRuns(doc, pg).toPromise()).runs;
+      const read = runs;
       runs = upright(runs);
-      linkRuns(runs, uriLinks(pdf, i, pg.size.height));
+      /* (the links where the runs are: from the shown box's corner, and turned as the runs were) */
+      const turn = runs !== read ? (read as { turn?: { rot: number; w: number; h: number } }).turn : undefined;
+      linkRuns(runs, uriLinks(pdf, i, turn));
       runs.forEach(q => { const n = q.text.trim().length; if (n) { const k = Math.round(q.fontSize * 2) / 2; freq.set(k, (freq.get(k) ?? 0) + n); } });
       const lines = toLines(runs);
       progress?.(i, doc.pages.length * 2);
@@ -513,11 +516,15 @@ const keyOf = (b: Uint8Array) => { let k = keys.get(b); if (k === undefined) { k
  *  box round it) and not stored inverted (/Decode), which Word and PowerPoint do not know. */
 export const jpegAsIs = (o: PDFRawStream) => !['SMask', 'Mask', 'Decode'].some(k => o.dict.get(PDFName.of(k)));
 type LinkedRun = PdfTextRun & { link?: string };
-/** The page's web and mail links: where each is (top-left origin, points) and where it goes. */
-function uriLinks(pdf: PDFDocument, i: number, pageH: number): { x0: number; y0: number; x1: number; y1: number; url: string }[] {
+/** The page's web and mail links: where each is (points, from the top left of the shown box: the CropBox within the
+ *  MediaBox, as the page's letters are read) and where it goes. On a page whose runs were taken where they show
+ *  (turn), the links are turned the same way. */
+function uriLinks(pdf: PDFDocument, i: number, turn?: { rot: number; w: number; h: number }): { x0: number; y0: number; x1: number; y1: number; url: string }[] {
   const out: { x0: number; y0: number; x1: number; y1: number; url: string }[] = [];
   try {
-    const annots = pdf.getPage(i).node.Annots();
+    const page = pdf.getPage(i), cb = page.getCropBox(), mb = page.getMediaBox();
+    const left = Math.max(cb.x, mb.x), bottom = Math.max(cb.y, mb.y), top = Math.min(cb.y + cb.height, mb.y + mb.height);
+    const annots = page.node.Annots();
     for (let k = 0; k < (annots?.size() ?? 0); k++) {
       const a = annots!.lookupMaybe(k, PDFDict);
       if (!a || a.get(PDFName.of('Subtype'))?.toString() !== '/Link') continue;
@@ -525,7 +532,10 @@ function uriLinks(pdf: PDFDocument, i: number, pageH: number): { x0: number; y0:
       const url = uri instanceof PDFString || uri instanceof PDFHexString ? uri.decodeText().trim() : '';
       const rect = a.lookupMaybe(PDFName.of('Rect'), PDFArray)?.asArray().map(n => (n instanceof PDFNumber ? n.asNumber() : NaN));
       if (!/^(https?:|mailto:)/i.test(url) || !rect || rect.length < 4 || rect.some(n => !Number.isFinite(n))) continue;
-      out.push({ x0: Math.min(rect[0], rect[2]), x1: Math.max(rect[0], rect[2]), y0: pageH - Math.max(rect[1], rect[3]), y1: pageH - Math.min(rect[1], rect[3]), url });
+      const x0 = Math.min(rect[0], rect[2]) - left, x1 = Math.max(rect[0], rect[2]) - left, y0 = top - Math.max(rect[1], rect[3]), y1 = top - Math.min(rect[1], rect[3]);
+      if (!turn) { out.push({ x0, x1, y0, y1, url }); continue; }
+      const b = shownBox({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, turn);
+      out.push({ x0: b.x, x1: b.x + b.w, y0: b.y, y1: b.y + b.h, url });
     }
   } catch { /* a page whose links cannot be read keeps its text, without links */ }
   return out;
