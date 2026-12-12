@@ -37,7 +37,7 @@ export function bookParts(b: Book, chapters: Chapter[], w: Words): Parts {
   const refs = b.back.refs && sources.length ? bibliography(styleCtx(b.style, sources, order), order.length ? order : undefined) : [];
   /* the index without pages (an eBook has none): each term with the chapters it is in, as links */
   const plain = parts.map(p => ({ p, text: new DOMParser().parseFromString(`<body>${p.html}</body>`, 'text/html').body.textContent ?? '' }));
-  const index = b.back.index ? (b.terms ?? []).map(t => { const re = new RegExp(`(^|[^\\p{L}\\p{N}])${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=$|[^\\p{L}\\p{N}])`, 'iu'); return [t, plain.filter(x => re.test(x.text)).map(x => x.p)] as [string, Part[]]; }).sort((a, c) => a[0].localeCompare(c[0])) : [];
+  const index = b.back.index ? (b.terms ?? []).map(t => { const re = new RegExp(`(^|[^\\p{L}\\p{M}\\p{N}])${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=$|[^\\p{L}\\p{M}\\p{N}])`, 'iu'); return [t, plain.filter(x => re.test(x.text)).map(x => x.p)] as [string, Part[]]; }).sort((a, c) => a[0].localeCompare(c[0])) : [];
   return { parts, sources, refs, heading: STYLES.find(s => s.id === b.style)?.heading ?? w.references, index };
 }
 
