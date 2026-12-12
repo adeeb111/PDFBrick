@@ -209,3 +209,12 @@ describe('the words taken out, looked for in the rest of the file (S-03)', () =>
     expect(text).not.toMatch(/Rest of the file|FAILED/);
   }, 120_000);
 });
+
+describe('what the redaction dialogs say (S-17)', () => {
+  it('promises only what the check proves', () => {
+    const src = readFileSync('src/workspaces/redact.ts', 'utf8');
+    /* (PDFBrick writes the whole file again: there are no earlier versions in it; a failed check is not always text) */
+    expect(src).not.toMatch(/earlier versions|like anyone receiving it would|found text that was not removed/);
+    expect(src).toContain('found nothing left of what was removed');
+  });
+});
