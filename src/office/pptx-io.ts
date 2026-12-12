@@ -641,12 +641,14 @@ export function pptxToSlides(bytes: Uint8Array): { size: { w: number; h: number 
           // a shape (ellipse, diamond, parallelogram, others as a box) with a short text stays a shape with that text
           const plain = html.replace(/<br>/g, '\n').replace(/<\/p>/g, '\n').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\n+$/, '').trim();
           const shapeOfGeom = (g: string | null | undefined): DBox['shape'] => g === 'ellipse' ? 'circle' : g === 'diamond' ? 'diamond' : g === 'parallelogram' ? 'slant' : 'box';
-          if (!inSmart && geom && geom !== 'rect' && plain && plain.length <= 120 && !/<(table|ul|ol|img)/.test(html)) {
-            page.boxes.push({ id: uid('DB:'), text: plain, shape: shapeOfGeom(geom), x: px + W / 2, y: py + H / 2, w: W, h: H, color: lineColor ?? bgColor ?? '#1F5FD6', fill: bgColor ?? 'none' });
+          /* (a shape's own words have one size and weight: words that differ from one another within it are richer) */
+          const look = !inSmart && geom && geom !== 'rect' && plain && plain.length <= 120 && !/<(table|ul|ol|img)/.test(html) ? sameLook(html) : null;
+          if (look) {
+            page.boxes.push({ id: uid('DB:'), text: plain, shape: shapeOfGeom(geom), x: px + W / 2, y: py + H / 2, w: W, h: H, color: lineColor ?? bgColor ?? '#1F5FD6', fill: bgColor ?? 'none', ...(look.fs ? { fs: look.fs } : {}), ...(look.b ? {} : { b: false }) });
             return;
           }
           // a longer or richer text in a shape keeps the shape, with the text in a frame over it
-          if ((geom === 'ellipse' || geom === 'diamond' || geom === 'parallelogram' || (inSmart && geom && geom !== 'rect')) && plain) {
+          if ((geom === 'ellipse' || geom === 'diamond' || geom === 'parallelogram' || (geom && geom !== 'rect' && (inSmart || plain.length <= 120))) && plain) {
             page.boxes.push({ id: uid('DB:'), text: '', shape: shapeOfGeom(geom), x: px + W / 2, y: py + H / 2, w: W, h: H, color: lineColor ?? bgColor ?? '#1F5FD6', fill: bgColor ?? 'none' });
             /* (SmartArt's words are in the middle of their shape: about where, from their size and length) */
             const high = inSmart ? html.split(/<\/(?:p|li)>/).slice(0, -1).reduce((a, q) => { const fs = Number(/font-size:([\d.]+)px/.exec(q)?.[1] ?? 18); return a + fs * 1.1 * Math.max(1, Math.ceil((q.replace(/<[^>]+>/g, '').length * fs * 0.5) / Math.max(20, W))); }, 0) : H, dy = Math.max(0, (H - high) / 2);
@@ -876,6 +878,25 @@ function colourOf(el: Element): string | null {
 /** A text body as HTML. defaultSize: the size when nothing sets one; styles: list styles to take what a paragraph
  *  does not set (bullets, sizes, alignment, indents) by its level, nearest first (the shape's, its placeholder's on the
  *  layout and master, the master's text style). */
+/** The look a shape's words share, when they all have one: their size and whether bold (a shape's text is written with
+ *  those alone). Null when the words differ in it, or any is slanted, underlined, coloured, in a font of its own or a link. */
+function sameLook(html: string): { fs?: number; b: boolean } | null {
+  const body = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html').body, looks = new Set<string>();
+  let fs: number | undefined, b = false;
+  const w = body.ownerDocument.createTreeWalker(body, 4);
+  for (let n = w.nextNode(); n; n = w.nextNode()) {
+    if (!n.nodeValue?.trim()) continue;
+    const el = n.parentElement!, span = el.closest('span[style]') as HTMLElement | null, par = el.closest('p, li') as HTMLElement | null;
+    const st = span?.getAttribute('style') ?? '';
+    if (el.closest('a') || /font-style|text-decoration|color:|font-family/.test(st)) return null;
+    const size = Number(/font-size:([\d.]+)px/.exec(st)?.[1] ?? /font-size:([\d.]+)px/.exec(par?.getAttribute('style') ?? '')?.[1]) || undefined;
+    fs = size; b = /font-weight:700/.test(st);
+    looks.add(`${size}|${b}`);
+    if (looks.size > 1) return null;
+  }
+  return { fs, b };
+}
+
 function txHtml(tb: Element, defaultSize = 18, styles: Element[] = [], linkOf?: (rid: string, action: string) => string | null): string {
   const kid = (el: Element | null | undefined, n: string) => (el ? [...el.children].find(c => c.localName === n) ?? null : null);
   const esc = (t: string) => t.replace(/[&<>]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch]!));
