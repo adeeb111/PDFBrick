@@ -1,6 +1,6 @@
 import { PDFDocument, rgb } from 'pdf-lib';
 import type { ToolContext } from '../types';
-import { requireDoc, baseName } from './_shared';
+import { requireDoc, baseName, untaggedNote } from './_shared';
 import { t } from '../../i18n/i18n';
 
 const SHEETS: Record<string, [number, number]> = { a4: [595.28, 841.89], letter: [612, 792], a3: [841.89, 1190.55] };
@@ -38,15 +38,11 @@ export async function run(ctx: ToolContext) {
     }
   }
   placed.forEach(f => f());
-  // bookmarks open the sheet their page is on, and the file keeps its title, author, subject and keywords
+  // bookmarks open the sheet their page is on, and the file keeps its properties, language and XMP metadata
   const { readOutline, moveOutline, writeOutline } = await import('../../core/carry');
   const marks = moveOutline(readOutline(src), i => Math.floor(i / n), false);
   if (marks.length) writeOutline(out, marks);
-  const ti = src.getTitle(), au = src.getAuthor(), su = src.getSubject(), kw = src.getKeywords();
-  if (ti) out.setTitle(ti);
-  if (au) out.setAuthor(au);
-  if (su) out.setSubject(su);
-  if (kw) out.setKeywords([kw]);
+  (await import('../../core/ops')).copyInfo(src, out);
   await ctx.openAsNew(`${baseName(ctx.docName())}-${n}up.pdf`, await out.save());
-  ctx.toast(t('Made a {n}-up file. It opened as a new tab.', { n }));
+  ctx.toast(t('Made a {n}-up file. It opened as a new tab.', { n }) + await untaggedNote(ctx.controller.current(id).bytes));
 }

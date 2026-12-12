@@ -9345,5 +9345,6 @@
   "This page has frames instead of a body, so it cannot be edited here.": "এই পৃষ্ঠায় বডির বদলে ফ্রেম আছে, তাই এখানে সম্পাদনা করা যাবে না।",
   "Write it as s/old/new/ (add g for every match on a line).": "এভাবে লিখুন s/old/new/ (এক লাইনের প্রতিটি মিলের জন্য g যোগ করুন)।",
   "Write the pattern between slashes, for example /vlan (\\d+)/g": "প্যাটার্নটি স্ল্যাশের মাঝে লিখুন, যেমন /vlan (\\d+)/g",
-  "Only the first {n} of {total} lines are shown. Find in lines narrows them down.": "{total}টি লাইনের মধ্যে শুধু প্রথম {n}টি দেখানো হচ্ছে। লাইনে খুঁজুন দিয়ে সংখ্যা কমানো যায়।"
+  "Only the first {n} of {total} lines are shown. Find in lines narrows them down.": "{total}টি লাইনের মধ্যে শুধু প্রথম {n}টি দেখানো হচ্ছে। লাইনে খুঁজুন দিয়ে সংখ্যা কমানো যায়।",
+  "The original is tagged for screen readers; the new file is not, as tags cannot follow pages laid out again.": "মূল ফাইলটি স্ক্রিন রিডারের জন্য ট্যাগ করা; নতুন ফাইলটি নয়, কারণ নতুন করে সাজানো পৃষ্ঠার সঙ্গে ট্যাগ যেতে পারে না।"
 }

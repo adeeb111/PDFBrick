@@ -1,7 +1,7 @@
 // Page operations built on pdf-lib. Each returns an Operation for the controller,
 // so nothing here touches document state directly.
 
-import { PDFDocument, PDFName, PDFDict, PDFArray, PDFNumber, PDFRef, PDFNull, PDFBool, degrees, type PDFPage } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFDict, PDFArray, PDFNumber, PDFRef, PDFNull, PDFBool, PDFRawStream, decodePDFRawStream, degrees, type PDFPage } from 'pdf-lib';
 import type { Operation } from './controller';
 import { OperationError, stopIfAborted } from './controller';
 import { carryAlong, readOutline, moveOutline, writeOutline, readLabels, writeLabels, labelRanges, fixLinks, named, destPage } from './carry';
@@ -338,7 +338,7 @@ export function copyInfo(src: PDFDocument, out: PDFDocument) {
   const c = src.getCreator(), d = src.getCreationDate();
   if (c) out.setCreator(c); if (d) out.setCreationDate(d);
   /* the language a screen reader reads it in, and whether the window shows the title and which way pages run (the
-     tagged structure itself is not copied yet) */
+     tagged structure goes with the pages, in carryAlong, where they are copied) */
   const lang = src.catalog.lookup(PDFName.of('Lang'));
   if (lang && !out.catalog.has(PDFName.of('Lang'))) out.catalog.set(PDFName.of('Lang'), lang);
   const sp = src.catalog.lookup(PDFName.of('ViewerPreferences'));
@@ -349,6 +349,32 @@ export function copyInfo(src: PDFDocument, out: PDFDocument) {
     if (!(op instanceof PDFDict)) { op = out.context.obj({}); out.catalog.set(PDFName.of('ViewerPreferences'), op as PDFDict); }
     if (!(op as PDFDict).has(PDFName.of(key))) (op as PDFDict).set(PDFName.of(key), v);
   }
+  const xmp = carriedXmp(src, out.catalog.has(PDFName.of('StructTreeRoot')));
+  if (xmp && !out.catalog.has(PDFName.of('Metadata'))) out.catalog.set(PDFName.of('Metadata'), out.context.register(out.context.stream(xmp, { Type: 'Metadata', Subtype: 'XML' })));
+}
+
+/** The source's XMP metadata for a new file made from it: what it says of the document (its title, authors, its own
+ *  properties) kept, written as of now (its change dates, a new instance id), and with no claim to be PDF/A, which
+ *  the new file is not checked for (pdf-lib leaves out what PDF/A needs), nor, when the new file is not tagged (a
+ *  layout made again), to be PDF/UA. Undefined when there is none, or it cannot be read. */
+export function carriedXmp(src: PDFDocument, tagged: boolean): string | undefined {
+  try {
+    const s = src.catalog.lookup(PDFName.of('Metadata'));
+    if (!(s instanceof PDFRawStream)) return undefined;
+    let xml = new TextDecoder().decode(decodePDFRawStream(s).decode());
+    if (!/<x:xmpmeta|<rdf:RDF/.test(xml)) return undefined;
+    const now = new Date().toISOString().replace(/\.\d+Z$/, 'Z'), id = typeof crypto !== 'undefined' && crypto.randomUUID ? `uuid:${crypto.randomUUID()}` : undefined;
+    const set = (prop: string, value: string | undefined) => {
+      const p = prop.replace(':', '\\:');
+      xml = xml.replace(new RegExp(`(<${p}(?=[\\s>])[^>]*>)[^<]*(</${p}\\s*>)`, 'g'), value === undefined ? '' : `$1${value}$2`)
+        .replace(new RegExp(`(\\s${p}\\s*=\\s*)("[^"]*"|'[^']*')`, 'g'), value === undefined ? '' : `$1"${value}"`);
+    };
+    for (const p of ['xmp:ModifyDate', 'xmp:MetadataDate']) set(p, now);
+    set('xmpMM:InstanceID', id);
+    /* (the PDF/A part, conformance and amendment, and PDF/UA's part when untagged: elements and attributes) */
+    for (const ns of tagged ? ['pdfaid'] : ['pdfaid', 'pdfuaid']) xml = xml.replace(new RegExp(`<${ns}:(\\w+)(?=[\\s/>])[^>]*?/>|<${ns}:(\\w+)(?=[\\s>])[^>]*>[\\s\\S]*?</${ns}:\\2\\s*>`, 'g'), '').replace(new RegExp(`\\s${ns}:\\w+\\s*=\\s*("[^"]*"|'[^']*')`, 'g'), '');
+    return xml;
+  } catch { return undefined; }
 }
 
 /** How the file opens, on a new file made from its pages: its layout, its panel (bookmarks only when it has them),

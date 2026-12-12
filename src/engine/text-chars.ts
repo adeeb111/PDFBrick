@@ -12,7 +12,9 @@ export type CharRun = PdfTextRun & { exact: true; unmapped: number; base: number
 /** A page's runs, with the upright rules drawn on it. */
 export type PageRuns = CharRun[] & { rules?: Rule[];
   /** a turned page (read in its own space): quarter turns clockwise, and its size unturned */
-  turn?: { rot: number; w: number; h: number } };
+  turn?: { rot: number; w: number; h: number };
+  /** the size of the space the runs are in: the page as it shows (its crop box, not the media box), unturned */
+  size?: { w: number; h: number } };
 
 let worker: Worker | null = null, seq = 0;
 const waiting = new Map<number, (r: { page?: PageChars; fonts?: FontRef[]; error?: string }) => void>();
@@ -68,7 +70,8 @@ export async function runsFrom(read: NonNullable<PageChars>, fonts: FontRef[], k
   const pc = fixed ?? read, rot = ((pc.rot % 4) + 4) % 4;
   const runs = buildRuns(rot % 2 ? { ...pc, w: pc.h, h: pc.w } : pc, fonts);
   /* (with the page's upright rules, which part a table's cells; and how the page is turned when shown) */
-  return Object.assign(runs, { rules: pc.rules ?? [], turn: rot ? { rot, w: rot % 2 ? pc.h : pc.w, h: rot % 2 ? pc.w : pc.h } : undefined });
+  const size = { w: rot % 2 ? pc.h : pc.w, h: rot % 2 ? pc.w : pc.h };
+  return Object.assign(runs, { rules: pc.rules ?? [], turn: rot ? { rot, ...size } : undefined, size });
 }
 
 /** Whether a turned page's words stand upright only as it is shown (a landscape page made by turning a portrait one,

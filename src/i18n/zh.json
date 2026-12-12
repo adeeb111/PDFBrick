@@ -8765,5 +8765,6 @@
   "This page has frames instead of a body, so it cannot be edited here.": "此页面使用框架而非正文，因此无法在这里编辑。",
   "Write it as s/old/new/ (add g for every match on a line).": "请写成 s/old/new/（加 g 替换一行中的每处匹配）。",
   "Write the pattern between slashes, for example /vlan (\\d+)/g": "请把模式写在两个斜杠之间，例如 /vlan (\\d+)/g",
-  "Only the first {n} of {total} lines are shown. Find in lines narrows them down.": "只显示了 {total} 行中的前 {n} 行。用“在行中查找”可缩小范围。"
+  "Only the first {n} of {total} lines are shown. Find in lines narrows them down.": "只显示了 {total} 行中的前 {n} 行。用“在行中查找”可缩小范围。",
+  "The original is tagged for screen readers; the new file is not, as tags cannot follow pages laid out again.": "原文件为屏幕阅读器添加了标记；新文件没有，因为标记无法随重新排版的页面一起保留。"
 }

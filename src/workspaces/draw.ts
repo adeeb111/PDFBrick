@@ -1588,8 +1588,7 @@ async function addBlankPage() {
     kind: 'insert-blank', label: t('Added a blank drawing page'),
     async run(bytes) {
       const doc = await PDFDocument.load(bytes, { updateMetadata: false });
-      const ref = doc.getPage(Math.min(state.currentPage, doc.getPageCount() - 1)).getSize();
-      doc.insertPage(at, [ref.width, ref.height]);
+      (await import('../core/page-size')).insertPageLike(doc, at, doc.getPage(Math.min(state.currentPage, doc.getPageCount() - 1)));
       return doc.save();
     },
   });

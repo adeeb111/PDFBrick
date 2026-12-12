@@ -49,8 +49,8 @@ function widgetPage(doc: PDFDocument, w: Widget): number {
   return pages.findIndex(p => p.node.Annots()?.asArray().some(a => (a instanceof PDFRef ? doc.context.lookup(a) : a) === w.dict));
 }
 
-/** Every field with each of its boxes, in page points from the page's top left (as the page shows, before any
- *  turning). A field is placed by its first box that is on a page. */
+/** Every field with each of its boxes, in page points from the top left of the page as it shows (its crop box,
+ *  before any turning). A field is placed by its first box that is on a page. */
 export function fieldsOf(doc: PDFDocument, rules = readRules(doc)): FieldGeo[] {
   const pages = doc.getPages();
   const out: FieldGeo[] = [];
@@ -58,8 +58,8 @@ export function fieldsOf(doc: PDFDocument, rules = readRules(doc)): FieldGeo[] {
     const boxes = f.acroField.getWidgets().map(w => {
       const page = widgetPage(doc, w);
       if (page < 0) return null;
-      const r = w.getRectangle(), H = pages[page].getHeight();
-      return { page, x: r.x, y: H - r.y - r.height, w: r.width, h: r.height };
+      const r = w.getRectangle(), c = pages[page].getCropBox();
+      return { page, x: r.x - c.x, y: c.y + c.height - r.y - r.height, w: r.width, h: r.height };
     }).filter((b): b is WidgetBox => !!b);
     if (!boxes.length) continue;
     const [first, ...more] = boxes;
@@ -84,7 +84,8 @@ export interface Edits {
   readerTotals: boolean;
 }
 
-const box = (page: PDFPage, r: { x: number; y: number; w: number; h: number }) => ({ x: r.x, y: page.getHeight() - r.y - r.h, width: r.w, height: r.h });
+/** A field's box in PDF space from its place on the page as it shows (its crop box, from the top left). */
+const box = (page: PDFPage, r: { x: number; y: number; w: number; h: number }) => { const c = page.getCropBox(); return { x: c.x + r.x, y: c.y + c.height - r.y - r.h, width: r.w, height: r.h }; };
 
 export async function applyEdits(bytes: Uint8Array, e: Edits): Promise<Uint8Array> {
   const doc = await load(bytes), form = doc.getForm();

@@ -4,8 +4,22 @@
 //           placed where it was, still editable
 //  exact  – every page as a picture (looks identical, not editable)
 import { x, EMU, TW, XML, zip, ORIGINAL_REL, coreProps, rtlText } from './ooxml';
-import type { RDoc, Para, Table, Span } from './extract';
+import { placeOf, cellPieces, type RDoc, type RPage, type Block, type Para, type Table, type Span } from './extract';
 import { joinTables } from './join';
+
+/** The block a link to a place in the document goes to, among the pages as they are written: on its page, the first
+ *  block reaching below the place (a contents entry's heading), else the page's first; a page left with nothing of
+ *  its own (the rest of a table joined to the page before) gives the next block written. */
+export function blockAt(pages: RPage[], to: { page: number; y?: number }): Block | undefined {
+  for (let q = to.page; q < pages.length && q >= 0; q++) {
+    const bs = pages[q].blocks;
+    if (!bs.length) continue;
+    if (q !== to.page || to.y === undefined) return bs[0];
+    const y = to.y, below = bs.filter(b => b.y + b.h > y - 2);
+    return below.length ? below.reduce((a, b) => (b.y < a.y ? b : a)) : bs[bs.length - 1];
+  }
+  return undefined;
+}
 
 export type Mode = 'flow' | 'layout' | 'exact';
 
@@ -16,9 +30,29 @@ export function buildDocx(d: RDoc, mode: Mode, title: string, original?: Uint8Ar
   const addImg = (b: Uint8Array) => { const one = had.get(b); if (one) return one; const ext = b[0] === 0x89 ? 'png' : 'jpeg'; const m = { name: `image${media.length + 1}.${ext}`, bytes: b, rid: `rIdImg${media.length + 1}` }; media.push(m); had.set(b, m); return m; };
   let shapeId = 1;
 
-  // a link on the page stays a link (its web or mail address)
+  // a link on the page stays a link: to its web or mail address, or to a bookmark where it goes in the document
   const links: string[] = [];
-  const run = (s: Span, forceSize?: number) => s.link ? `<w:hyperlink r:id="rIdLink${links.push(s.link)}">${runOf({ ...s, color: s.color && s.color !== '000000' ? s.color : '0563C1' }, forceSize, true)}</w:hyperlink>` : runOf(s, forceSize);
+  const written = mode === 'flow' ? joinTables(d.pages) : d.pages;
+  /* (each block a link goes to, with its bookmark: found before any is written, as a link may go back or ahead) */
+  const marks = new Map<Block, { id: number; name: string }>(), anchorOf = new Map<string, string>();
+  const want = (link: string | undefined) => {
+    const to = placeOf(link); if (!to || anchorOf.has(link!)) return;
+    const b = blockAt(written, to); if (!b) return;
+    let m = marks.get(b);
+    if (!m) { m = { id: marks.size + 1, name: `_Link${marks.size + 1}` }; marks.set(b, m); }
+    anchorOf.set(link!, m.name);
+  };
+  if (mode !== 'exact') for (const p of written) for (const b of p.blocks) {
+    if (b.kind === 'para') for (const s of b.spans) want(s.link);
+    else if (b.kind === 'table') for (const r of b.links ?? []) for (const c of r) for (const l of c) want(l.link);
+  }
+  const mark = (b: Block) => { const m = marks.get(b); return m ? `<w:bookmarkStart w:id="${m.id}" w:name="${m.name}"/><w:bookmarkEnd w:id="${m.id}"/>` : ''; };
+  const linked = (s: Span) => ({ ...s, color: s.color && s.color !== '000000' ? s.color : '0563C1' });
+  const run = (s: Span, forceSize?: number) => {
+    if (!s.link) return runOf(s, forceSize);
+    if (placeOf(s.link)) { const a = anchorOf.get(s.link); return a ? `<w:hyperlink w:anchor="${a}" w:history="1">${runOf(linked(s), forceSize, true)}</w:hyperlink>` : runOf(s, forceSize); }
+    return `<w:hyperlink r:id="rIdLink${links.push(s.link)}">${runOf(linked(s), forceSize, true)}</w:hyperlink>`;
+  };
   /* a size in half points, never 0 (PDF fine print can be smaller than a quarter point; Word's least is one half point) */
   const halfPts = (pt: number) => Math.max(1, Math.round(pt * 2));
   const runOf = (s: Span, forceSize?: number, u = false) => `<w:r><w:rPr><w:rFonts w:ascii="${x(s.font)}" w:hAnsi="${x(s.font)}" w:cs="${x(s.font)}" w:eastAsia="${x(s.font)}"/>${s.bold ? '<w:b/><w:bCs/>' : ''}${s.italic ? '<w:i/><w:iCs/>' : ''}${s.color && s.color !== '000000' ? `<w:color w:val="${s.color}"/>` : ''}<w:sz w:val="${halfPts(forceSize ?? s.size)}"/><w:szCs w:val="${halfPts(forceSize ?? s.size)}"/>${u ? '<w:u w:val="single"/>' : ''}${rtlText(s.text) ? '<w:rtl/>' : ''}</w:rPr><w:t xml:space="preserve">${x(s.text)}</w:t></w:r>`;
@@ -45,8 +79,9 @@ export function buildDocx(d: RDoc, mode: Mode, title: string, original?: Uint8Ar
     const rh = t.h / Math.max(1, t.rows.length);
     const trPr = float ? `<w:trPr><w:trHeight w:val="${TW(rh)}" w:hRule="exact"/></w:trPr>` : '';
     /* (Word repeats the heading row on each page the table runs over) */
-    const rows = t.rows.map((r, ri) => `<w:tr>${!ri && mode === 'flow' && t.rows.length > 1 ? '<w:trPr><w:tblHeader/></w:trPr>' : trPr}${r.map((c, ci) => `<w:tc><w:tcPr><w:tcW w:w="${TW(t.cols[ci] ?? t.cols[t.cols.length - 1] ?? 72)}" w:type="dxa"/></w:tcPr><w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr>${c ? run({ text: c, size: t.size, bold: ri === 0 && mode === 'flow', italic: false, color: '000000', font: 'Calibri' }) : ''}</w:p></w:tc>`).join('')}</w:tr>`).join('');
-    return `<w:tbl><w:tblPr>${pos}<w:tblW w:w="0" w:type="auto"/>${borders}<w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="40" w:type="dxa"/><w:right w:w="40" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${grid}</w:tblGrid>${rows}</w:tbl>`;
+    const rows = t.rows.map((r, ri) => `<w:tr>${!ri && mode === 'flow' && t.rows.length > 1 ? '<w:trPr><w:tblHeader/></w:trPr>' : trPr}${r.map((c, ci) => `<w:tc><w:tcPr><w:tcW w:w="${TW(t.cols[ci] ?? t.cols[t.cols.length - 1] ?? 72)}" w:type="dxa"/></w:tcPr><w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr>${c ? cellPieces(c, t.links?.[ri]?.[ci]).map(q => run({ text: q.text, link: q.link, size: t.size, bold: ri === 0 && mode === 'flow', italic: false, color: '000000', font: 'Calibri' })).join('') : ''}</w:p></w:tc>`).join('')}</w:tr>`).join('');
+    /* (a bookmark where a link goes to the table: in a paragraph of its own just before it) */
+    return `${marks.has(t) ? `<w:p><w:pPr><w:spacing w:before="0" w:after="0"/><w:rPr><w:sz w:val="2"/></w:rPr></w:pPr>${mark(t)}</w:p>` : ''}<w:tbl><w:tblPr>${pos}<w:tblW w:w="0" w:type="auto"/>${borders}<w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="40" w:type="dxa"/><w:right w:w="40" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${grid}</w:tblGrid>${rows}</w:tbl>`;
   };
   const sect = (w: number, h: number, margin: number, last: boolean) => {
     const s = `<w:sectPr><w:pgSz w:w="${TW(w)}" w:h="${TW(h)}"${w > h ? ' w:orient="landscape"' : ''}/><w:pgMar w:top="${TW(margin)}" w:right="${TW(margin)}" w:bottom="${TW(margin)}" w:left="${TW(margin)}" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr>`;
@@ -61,15 +96,15 @@ export function buildDocx(d: RDoc, mode: Mode, title: string, original?: Uint8Ar
     const textW = first.w - 2 * left;
     // a page of another size or orientation starts a section of its own (a landscape page stays landscape)
     let cur = first;
-    joinTables(d.pages).forEach((p, pi) => {
+    written.forEach((p, pi) => {
       /* (a page that held only the rest of a table is in that table) */
       if (pi && !p.blocks.length && d.pages[pi].blocks.length) return;
       if (pi && (Math.abs(p.w - cur.w) > 1 || Math.abs(p.h - cur.h) > 1)) { body += sect(cur.w, cur.h, left, false); cur = p; }
       else if (pi) body += '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
       for (const b of p.blocks) {
-        if (b.kind === 'para') body += `<w:p><w:pPr>${style(b)}${bidi(b)}<w:spacing w:after="${TW(Math.min(12, b.size * 0.6))}"/>${b.x - left > 20 && b.align === 'left' && !rtlPara(b) ? `<w:ind w:left="${TW(b.x - left)}"/>` : ''}${jc(b)}</w:pPr>${b.spans.map(s => run(s)).join('')}</w:p>`;
+        if (b.kind === 'para') body += `<w:p><w:pPr>${style(b)}${bidi(b)}<w:spacing w:after="${TW(Math.min(12, b.size * 0.6))}"/>${b.x - left > 20 && b.align === 'left' && !rtlPara(b) ? `<w:ind w:left="${TW(b.x - left)}"/>` : ''}${jc(b)}</w:pPr>${mark(b)}${b.spans.map(s => run(s)).join('')}</w:p>`;
         else if (b.kind === 'table') body += table(b) + '<w:p/>';
-        else { const img = b.jpg ?? b.png; if (img) { const k = Math.min(1, textW / b.w); body += `<w:p><w:pPr><w:jc w:val="center"/></w:pPr>${inlinePic(img, b.w * k, b.h * k)}</w:p>`; } }
+        else { const img = b.jpg ?? b.png; if (img) { const k = Math.min(1, textW / b.w); body += `<w:p><w:pPr><w:jc w:val="center"/></w:pPr>${mark(b)}${inlinePic(img, b.w * k, b.h * k)}</w:p>`; } }
       }
     });
     body += sect(cur.w, cur.h, left, true);
@@ -83,9 +118,9 @@ export function buildDocx(d: RDoc, mode: Mode, title: string, original?: Uint8Ar
         if (b.kind === 'para') {
           // each paragraph sits in its own frame at its place on the page
           const fp = `<w:framePr w:w="${TW(b.w + b.size * 1.5)}" w:hAnchor="page" w:vAnchor="page" w:x="${TW(b.x)}" w:y="${TW(b.y - b.size * 0.15)}" w:wrap="around"/>`;
-          pageXml += `<w:p><w:pPr>${fp}${bidi(b)}<w:spacing w:before="0" w:after="0" w:line="${Math.round(b.size * 1.18 * 20)}" w:lineRule="exact"/>${jc(b)}</w:pPr>${b.spans.map(s => run(s)).join('')}</w:p>`;
+          pageXml += `<w:p><w:pPr>${fp}${bidi(b)}<w:spacing w:before="0" w:after="0" w:line="${Math.round(b.size * 1.18 * 20)}" w:lineRule="exact"/>${jc(b)}</w:pPr>${mark(b)}${b.spans.map(s => run(s)).join('')}</w:p>`;
         } else if (b.kind === 'table') pageXml += table(b, { x: b.x, y: b.y }) + '<w:p><w:pPr><w:spacing w:before="0" w:after="0"/><w:rPr><w:sz w:val="2"/></w:rPr></w:pPr></w:p>';
-        else if (!bg) { const img = b.jpg ?? b.png; if (img) pageXml += `<w:p>${anchoredPic(img, b.x, b.y, b.w, b.h, false)}</w:p>`; }
+        else if (!bg) { const img = b.jpg ?? b.png; if (img) pageXml += `<w:p>${mark(b)}${anchoredPic(img, b.x, b.y, b.w, b.h, false)}</w:p>`; }
       }
       body += pageXml + sect(p.w, p.h, 0, last);
     });

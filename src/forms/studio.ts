@@ -34,7 +34,8 @@ export async function openFormStudio() {
   let rules: Rules = readRules(doc);
   let fields: Working[] = fieldsOf(doc, rules).map(f => ({ ...f, orig: f.name }));
   const removed = new Set<string>();
-  const sizes = doc.getPages().map(p => ({ w: p.getWidth(), h: p.getHeight() }));
+  /* (the page as it shows, its crop box: the picture of it below is that, and fields are placed on it) */
+  const sizes = doc.getPages().map(p => { const c = p.getCropBox(); return { w: c.width, h: c.height }; });
   const turned = doc.getPages().some(p => p.getRotation().angle % 360 !== 0);
   let page = Math.min(state.currentPage, sizes.length - 1), tool: Tool = 'select', sel: Working | null = null, imported: Answers | null = null;
   const readerTotalsWas = Object.values(rules).some(r => r.calc && simpleTotal(r.calc));
