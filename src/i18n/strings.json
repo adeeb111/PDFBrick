@@ -4165,6 +4165,8 @@
   "Reject all",
   "Reject at the cursor",
   "Release notes",
+  "Reload",
+  "Reload PDFBrick? Unsaved changes may be lost: {names}",
   "Remember",
   "Remind me tonight",
   "Remove",

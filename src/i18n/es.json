@@ -9929,5 +9929,7 @@
   "PDFBrick read the new file back and found nothing left of what was removed. Save the file to keep it. Before sharing, Secure Export can also remove properties and comments.": "PDFBrick volvió a leer el archivo nuevo y no encontró nada de lo que se quitó. Guarda el archivo para conservarlo. Antes de compartirlo, Exportación segura también puede quitar las propiedades y los comentarios.",
   "shapes": "formas",
   "Books you read here, with your place": "Los libros que lees aquí, con tu página",
-  "Print, forms, scans and other bigger tools": "Impresión, formularios, escaneo y otras herramientas grandes"
+  "Print, forms, scans and other bigger tools": "Impresión, formularios, escaneo y otras herramientas grandes",
+  "Reload PDFBrick? Unsaved changes may be lost: {names}": "¿Recargar PDFBrick? Puedes perder cambios sin guardar: {names}",
+  "Reload": "Recargar"
 }

@@ -9349,5 +9349,7 @@
   "PDFBrick read the new file back and found nothing left of what was removed. Save the file to keep it. Before sharing, Secure Export can also remove properties and comments.": "PDFBrick নতুন ফাইলটি আবার পড়েছে এবং যা সরানো হয়েছে তার কিছুই পায়নি। রাখতে ফাইলটি সংরক্ষণ করুন। শেয়ার করার আগে নিরাপদ এক্সপোর্ট বৈশিষ্ট্য ও মন্তব্যও সরাতে পারে।",
   "shapes": "আকৃতি",
   "Books you read here, with your place": "এখানে পড়া বই, যেখানে থেমেছিলেন সেখান থেকে",
-  "Print, forms, scans and other bigger tools": "প্রিন্ট, ফর্ম, স্ক্যান ও অন্যান্য বড় টুল"
+  "Print, forms, scans and other bigger tools": "প্রিন্ট, ফর্ম, স্ক্যান ও অন্যান্য বড় টুল",
+  "Reload PDFBrick? Unsaved changes may be lost: {names}": "PDFBrick আবার লোড করবেন? সংরক্ষণ না করা পরিবর্তন হারিয়ে যেতে পারে: {names}",
+  "Reload": "আবার লোড করুন"
 }
