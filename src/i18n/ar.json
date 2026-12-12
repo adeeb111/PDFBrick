@@ -11054,6 +11054,7 @@
   "Formulas (their results came in), formatting and charts": "الصيغ (أُدرجت نتائجها) والتنسيق والمخططات",
   "the picture is too large ({w} × {h} pixels)": "الصورة كبيرة جدًا ({w} × {h} بكسل)",
   "read \"{text}\" as {value}: one of its brackets is missing": "قُرئ «{text}» على أنه {value}: أحد قوسيه مفقود",
+  "read \"{text}\" as {value}: the other amounts have a decimal point": "قُرئ «{text}» على أنه {value}: للمبالغ الأخرى فاصلة عشرية",
   "{n} link goes nowhere yet: give it an address (Settings ▸ Link to)|{n} links go nowhere yet: give each an address (Settings ▸ Link to)": {
     "zero": "{n} رابطًا لا يؤدي إلى أي مكان بعد: أعطِ كلًا منها عنوانًا (الإعدادات ▸ رابط إلى)",
     "one": "رابط واحد لا يؤدي إلى أي مكان بعد: أعطه عنوانًا (الإعدادات ▸ رابط إلى)",

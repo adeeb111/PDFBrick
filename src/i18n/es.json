@@ -9404,6 +9404,7 @@
   "Formulas (their results came in), formatting and charts": "Fórmulas (sus resultados sí entraron), formato y gráficos",
   "the picture is too large ({w} × {h} pixels)": "la imagen es demasiado grande ({w} × {h} píxeles)",
   "read \"{text}\" as {value}: one of its brackets is missing": "«{text}» leído como {value}: falta uno de sus paréntesis",
+  "read \"{text}\" as {value}: the other amounts have a decimal point": "«{text}» leído como {value}: los demás importes llevan punto decimal",
   "{n} link goes nowhere yet: give it an address (Settings ▸ Link to)|{n} links go nowhere yet: give each an address (Settings ▸ Link to)": {
     "one": "{n} enlace aún no lleva a ninguna parte: dale una dirección (Ajustes ▸ Enlace a)",
     "many": "{n} enlaces aún no llevan a ninguna parte: dale una dirección a cada uno (Ajustes ▸ Enlace a)",

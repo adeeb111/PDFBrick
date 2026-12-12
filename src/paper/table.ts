@@ -186,6 +186,20 @@ export function readPaper(words: OcrWord[]): PaperTable {
     }
     rows.push(row); nums.push(nrow); boxes.push(brow); curs.push(crow);
   }
+  // an amount whose point the reader took for a colon ("3:25" among 24.50 and 12.00) is read as the decimal and
+  // flagged; a column of times (9:30, 12:15) has no decimals and stays as read
+  for (let c = 0; c < cols.length; c++) {
+    const decimals = rows.filter((row, r) => nums[r][c] !== null && /\d\.\d{2}\b/.test(row[c])).length;
+    const colons = rows.filter((row, r) => nums[r][c] === null && /^\D*\d+:\d{2}\D*$/.test(row[c].trim()));
+    if (decimals < 2 || colons.length * 2 >= decimals) continue;
+    rows.forEach((row, r) => {
+      if (nums[r][c] !== null || !/^\D*\d+:\d{2}\D*$/.test(row[c].trim())) return;
+      const fixed = row[c].replace(/(\d):(\d{2})/, '$1.$2'), n = readNumber(fixed);
+      if (!n) return;
+      flags.push({ r, c, why: t('read "{text}" as {value}: the other amounts have a decimal point', { text: row[c], value: n.v }) });
+      row[c] = fixed; nums[r][c] = n.v; money ||= n.money; cur ??= n.cur; curs[r][c] = n.cur; if (n.money) marked[c] = true;
+    });
+  }
   // a code on the paper's own lines (a header saying EUR, a total "Tk 250") counts even beside plain numbers
   cur ??= CUR.find(([re]) => segLines.flat().some(s => re.test(s.text)))?.[1];
   if (cur) money = true;

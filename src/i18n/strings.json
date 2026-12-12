@@ -6604,6 +6604,7 @@
   "query strings of addresses (they can hold tokens)",
   "read \"{text}\" as {value}: letters looked like digits",
   "read \"{text}\" as {value}: one of its brackets is missing",
+  "read \"{text}\" as {value}: the other amounts have a decimal point",
   "read \"{text}\" as {value}; if the dot groups thousands it is {other}",
   "read as one value from two pieces: \"{text}\"",
   "read-only (save a copy to ~ with Ctrl+S)",
