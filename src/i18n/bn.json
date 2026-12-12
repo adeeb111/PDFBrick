@@ -9320,5 +9320,19 @@
   "The file ends inside {n} reference, so some of its details are missing: check it.|The file ends inside {n} references, so some of their details are missing: check them.": {
     "one": "ফাইলটি {n}টি রেফারেন্সের মাঝখানে শেষ হয়েছে, তাই এর কিছু তথ্য নেই: এটি দেখে নিন।",
     "other": "ফাইলটি {n}টি রেফারেন্সের মাঝখানে শেষ হয়েছে, তাই এগুলোর কিছু তথ্য নেই: এগুলো দেখে নিন।"
-  }
+  },
+  "\"{find}\" is not a valid pattern.": "\"{find}\" বৈধ প্যাটার্ন নয়।",
+  "Document is not loaded": "নথিটি লোড হয়নি",
+  "Only the g and i flags are supported.": "শুধু g এবং i ফ্ল্যাগ চলে।",
+  "Page {n} is not in this document": "পৃষ্ঠা {n} এই নথিতে নেই",
+  "Say what to replace: s/old/new/.": "কী বদলাবেন বলুন: s/old/new/।",
+  "The pattern is not valid: {reason}": "প্যাটার্নটি বৈধ নয়: {reason}",
+  "The preview was replaced.": "প্রিভিউটি বদলে গেছে।",
+  "This is not a CMS signature": "এটি CMS স্বাক্ষর নয়",
+  "This meaning model has no table of numbers.": "এই অর্থ-মডেলে সংখ্যার কোনো টেবিল নেই।",
+  "This meaning model stores its numbers as {type}, which PDFBrick cannot read.": "এই অর্থ-মডেল তার সংখ্যাগুলো {type} হিসেবে রাখে, যা PDFBrick পড়তে পারে না।",
+  "This meaning model uses word pieces PDFBrick cannot read.": "এই অর্থ-মডেল এমন শব্দাংশ ব্যবহার করে যা PDFBrick পড়তে পারে না।",
+  "This page has frames instead of a body, so it cannot be edited here.": "এই পৃষ্ঠায় বডির বদলে ফ্রেম আছে, তাই এখানে সম্পাদনা করা যাবে না।",
+  "Write it as s/old/new/ (add g for every match on a line).": "এভাবে লিখুন s/old/new/ (এক লাইনের প্রতিটি মিলের জন্য g যোগ করুন)।",
+  "Write the pattern between slashes, for example /vlan (\\d+)/g": "প্যাটার্নটি স্ল্যাশের মাঝে লিখুন, যেমন /vlan (\\d+)/g"
 }

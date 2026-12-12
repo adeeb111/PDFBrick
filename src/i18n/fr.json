@@ -9899,5 +9899,19 @@
     "one": "Le fichier s'arrête au milieu de {n} référence : certaines de ses informations manquent, vérifiez-la.",
     "many": "Le fichier s'arrête au milieu de {n} références : certaines de leurs informations manquent, vérifiez-les.",
     "other": "Le fichier s'arrête au milieu de {n} références : certaines de leurs informations manquent, vérifiez-les."
-  }
+  },
+  "\"{find}\" is not a valid pattern.": "« {find} » n'est pas un motif valide.",
+  "Document is not loaded": "Le document n'est pas chargé",
+  "Only the g and i flags are supported.": "Seuls les indicateurs g et i sont pris en charge.",
+  "Page {n} is not in this document": "La page {n} n'est pas dans ce document",
+  "Say what to replace: s/old/new/.": "Indiquez quoi remplacer : s/old/new/.",
+  "The pattern is not valid: {reason}": "Le motif n'est pas valide : {reason}",
+  "The preview was replaced.": "L'aperçu a été remplacé.",
+  "This is not a CMS signature": "Ce n'est pas une signature CMS",
+  "This meaning model has no table of numbers.": "Ce modèle de sens n'a pas de table de nombres.",
+  "This meaning model stores its numbers as {type}, which PDFBrick cannot read.": "Ce modèle de sens stocke ses nombres en {type}, que PDFBrick ne sait pas lire.",
+  "This meaning model uses word pieces PDFBrick cannot read.": "Ce modèle de sens utilise des fragments de mots que PDFBrick ne sait pas lire.",
+  "This page has frames instead of a body, so it cannot be edited here.": "Cette page a des cadres au lieu d'un corps : elle ne peut pas être modifiée ici.",
+  "Write it as s/old/new/ (add g for every match on a line).": "Écrivez-le sous la forme s/old/new/ (ajoutez g pour chaque correspondance d'une ligne).",
+  "Write the pattern between slashes, for example /vlan (\\d+)/g": "Écrivez le motif entre des barres obliques, par exemple /vlan (\\d+)/g"
 }
