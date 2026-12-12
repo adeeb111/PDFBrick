@@ -621,9 +621,15 @@ function langSheet() {
 
 /** PDFBrick for PC from a phone: the short link goes to the computer (share sheet, mail, a calendar reminder or a copy);
  *  typed on the PC, pdfbrick.com/get starts the download. The same four ways as the website's. */
+const GET = 'https://pdfbrick.com/get';
+/** A sentence with the link in it, for a mail or a calendar note: the link goes in as it is. Filled as a {url} value,
+ *  a right-to-left language wrapped it in invisible isolates, and a mail app or calendar that turns addresses into
+ *  links took the closing one as part of the address (pdfbrick.com/get%E2%81%A9, a page that is not there). */
+export const withLink = (sentence: string) => sentence.replace('{url}', GET);
+export const mailToPc = () => `mailto:?subject=${encodeURIComponent(t('PDFBrick for my PC'))}&body=${encodeURIComponent(withLink(t('Download PDFBrick for Windows: {url}')))}`;
+
 function sendToPc() {
-  const GET = 'https://pdfbrick.com/get';
-  const mail = `mailto:?subject=${encodeURIComponent(t('PDFBrick for my PC'))}&body=${encodeURIComponent(t('Download PDFBrick for Windows: {url}', { url: GET }))}`;
+  const mail = mailToPc();
   const cal = svg('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'), mailI = svg('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>'), copyI = svg('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>');
   sheet(t('PDFBrick for PC'), `<p class="mb-note">${esc(t('It\'s a Windows app. Type this on your PC, or send it there:'))}</p><p class="mb-url">pdfbrick.com/get</p>
     ${choice('share', I.share, t('Send it to my PC'), t('Nearby sharing, a chat to yourself'))}<a class="mb-row press" href="${mail}">${mailI}<span><b>${esc(t('Email it to me'))}</b><small>${esc(t('Open the mail on your PC'))}</small></span></a>
@@ -639,7 +645,7 @@ function sendToPc() {
         /* calendar text: a comma, semicolon or backslash in a translated line is escaped as the format asks */
         const txt = (s: string) => s.replace(/[\\;,]/g, c => `\\${c}`);
         const f = (d: Date) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
-        const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//PDFBrick//EN', 'BEGIN:VEVENT', `UID:${Date.now()}@pdfbrick.com`, `DTSTAMP:${f(new Date())}`, `DTSTART:${f(at)}`, `DTEND:${f(new Date(at.getTime() + 15 * 60000))}`, `SUMMARY:${txt(t('Install PDFBrick on my PC'))}`, `DESCRIPTION:${txt(t('Download: {url}', { url: GET }))}`, `URL:${GET}`, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+        const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//PDFBrick//EN', 'BEGIN:VEVENT', `UID:${Date.now()}@pdfbrick.com`, `DTSTAMP:${f(new Date())}`, `DTSTART:${f(at)}`, `DTEND:${f(new Date(at.getTime() + 15 * 60000))}`, `SUMMARY:${txt(t('Install PDFBrick on my PC'))}`, `DESCRIPTION:${txt(withLink(t('Download: {url}')))}`, `URL:${GET}`, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
         (await import('../app/dom')).download('PDFBrick-reminder.ics', new TextEncoder().encode(ics), 'text/calendar');
         said(t('Add it to your calendar.'));
       }

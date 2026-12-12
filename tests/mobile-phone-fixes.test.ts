@@ -103,6 +103,20 @@ describe('the page editor in a right-to-left language', () => {
   });
 });
 
+describe('the link to PDFBrick for PC in Arabic', () => {
+  it('goes into the mail as it is, without the isolates a right-to-left sentence puts round a value', async () => {
+    const { useTable } = await import('../src/i18n/i18n');
+    const { mailToPc, withLink } = await import('../src/mobile/shell');
+    useTable('ar', { 'Download PDFBrick for Windows: {url}': 'نزّل PDFBrick لـ Windows: {url}', 'Download: {url}': 'نزّل: {url}', 'PDFBrick for my PC': 'PDFBrick لجهازي' });
+    try {
+      const body = decodeURIComponent(new URL(mailToPc()).searchParams.get('body') ?? mailToPc().split('body=')[1]);
+      expect(body).toBe('نزّل PDFBrick لـ Windows: https://pdfbrick.com/get');
+      expect(body).not.toMatch(/[\u2066-\u2069]/);
+      expect(withLink('نزّل: {url}')).toBe('نزّل: https://pdfbrick.com/get');
+    } finally { useTable('en', {}); }
+  });
+});
+
 describe('the Save list and the Style panel on a phone', () => {
   beforeEach(() => { vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} })); closePopupsOnOutside(); });
 
