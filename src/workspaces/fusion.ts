@@ -1,7 +1,7 @@
 // Inspect ▸ Fusion: Document Fusion's view. Fuse puts what Collect found into the "Fused values" workbook; each value
 // can then be put on a page (a live item) or copied into text (a Write document, a slide's text, a web page) where it
 // stays live. Rebuild reads every source again and lists what would change; nothing changes until approved.
-import { esc, toast } from '../app/dom';
+import { esc, toast, replaceMenu } from '../app/dom';
 import { state } from '../app/state';
 import { drawings } from '../draw/store';
 import { uid } from '../draw/model';
@@ -71,16 +71,17 @@ export async function mountFusion(body: HTMLElement, outer: () => boolean) {
 }
 
 /** What to do with one value: put it on the page open now, or copy it for text. */
-function valueMenu(anchor: HTMLElement, r: number, c: number, value: string) {
-  document.querySelector('.fumenu')?.remove();
+export function valueMenu(anchor: HTMLElement, r: number, c: number, value: string) {
   const m = document.createElement('div');
   m.className = 'menu fumenu'; m.setAttribute('role', 'menu');
   m.innerHTML = `<button role="menuitem" data-m="page"${state.activeDoc ? '' : ' disabled'}><b>${esc(t('Put on the page open now'))}</b><span>${esc(t('A live value you can move, in Draw, slides or a PDF'))}</span></button>
     <button role="menuitem" data-m="copy"><b>${esc(t('Copy for text'))}</b><span>${esc(t('Paste into a Write document, a slide or Web Studio: it stays live'))}</span></button>`;
   anchor.parentElement!.append(m);
   m.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  const done = () => { m.remove(); document.removeEventListener('pointerdown', away, true); anchor.focus(); };
+  const quiet = () => { m.remove(); document.removeEventListener('pointerdown', away, true); };
+  const done = () => { quiet(); anchor.focus(); };
   const away = (e: Event) => { if (!m.contains(e.target as Node)) done(); };
+  replaceMenu('.fumenu', m, quiet);
   document.addEventListener('pointerdown', away, true);
   m.addEventListener('keydown', e => {
     const items = [...m.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')], i = items.indexOf(document.activeElement as HTMLButtonElement);

@@ -4,7 +4,7 @@
 // document, or makes the drawing's rough shapes clean. The corrections are kept for the page while PDFBrick is open.
 import type { DPage } from '../draw/model';
 import { recognise, KINDS, type Kind, type Fix, type Piece } from '../draw/sketch';
-import { esc, toast } from '../app/dom';
+import { esc, toast, replaceMenu } from '../app/dom';
 import { icons } from '../ui/icons';
 import { t, tn, currentLang } from '../i18n/i18n';
 
@@ -153,9 +153,8 @@ async function png(svg: string, w: number, h: number): Promise<string | null> {
 }
 
 /** Which other page (if any) is the drawing for phones: null for none, undefined when the choice was dismissed. */
-function pickPhone(c: SketchCtx, anchor: HTMLElement): Promise<number | null | undefined> {
+export function pickPhone(c: SketchCtx, anchor: HTMLElement): Promise<number | null | undefined> {
   return new Promise(res => {
-    document.querySelector('.skphone')?.remove();
     const m = document.createElement('div');
     m.className = 'menu skphone'; m.setAttribute('role', 'menu');
     const others = Array.from({ length: c.pageCount }, (_, i) => i).filter(i => i !== c.index).slice(0, 30);
@@ -165,6 +164,8 @@ function pickPhone(c: SketchCtx, anchor: HTMLElement): Promise<number | null | u
     m.style.left = `${r.left - pr.left}px`; m.style.top = `${r.bottom - pr.top + 4}px`;
     const done = (v: number | null | undefined) => { m.remove(); document.removeEventListener('pointerdown', away, true); res(v); };
     const away = (e: Event) => { if (!m.contains(e.target as Node)) done(undefined); };
+    /* (a menu opened over this one settles this one as dismissed) */
+    replaceMenu('.skphone', m, () => done(undefined));
     document.addEventListener('pointerdown', away, true);
     m.addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-ph]'); if (b) done(b.dataset.ph === 'none' ? null : Number(b.dataset.ph)); });
     m.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); done(undefined); } });
