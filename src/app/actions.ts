@@ -239,7 +239,10 @@ export async function closeDoc(id: string, force = false) {
       if (!isTauri()) { toast(t('Downloaded. Close the tab again once the file is in your downloads.')); return; }
     }
   }
+  const file = fileOf(id);
   controller.close(id);
+  /* (closed without the version with the words taken out saved there: the file is let go to the index and Ask) */
+  void import('../secure/redact-hold').then(h => h.closed(id, file)).catch(() => undefined);
   // the app moves off the closed file at once: a refresh during the awaits below (status bar, suggestions, reading view)
   // read the closed document and threw "That document is no longer open" on the page
   if (state.activeDoc === id) { state.activeDoc = controller.list().at(-1)?.id ?? null; state.currentPage = 0; state.selection = []; }
@@ -437,6 +440,8 @@ export async function savePdf(id: string, as: boolean, place?: Place): Promise<b
   const writer = isTauri() ? desktopWriter(id, as, wrote, place) : downloadWriter;
   try {
     await controller.save(id, writer);
+    /* (saved over the file it holds, with the words taken out: the index and Ask may read that file again) */
+    if (wrote.path) { const written = wrote.path; await import('../secure/redact-hold').then(h => h.savedTo(id, written)).catch(() => undefined); }
     // the crash copy goes only when nothing is left unsaved: a change made while this was saving keeps its copy. The
     // tab may have been closed while it was written (its copy went with it)
     const open = controller.list().some(d => d.id === id);

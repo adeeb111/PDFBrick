@@ -1,0 +1,168 @@
+// @vitest-environment happy-dom
+// After words are taken out of an open file, the file on disk still has them until it is saved (owner's source review,
+// December 2026). Its path is held: the index of your folders does not read it back, and Ask does not learn from it,
+// until the version with the words taken out is saved over it (checked against the undo history) or the file is closed
+// without that. The hold is kept in localStorage, so a restart does not let it go.
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { readFileSync } from 'fs';
+vi.hoisted(() => { (globalThis as Record<string, unknown>).Worker ??= class { postMessage() {} addEventListener() {} removeEventListener() {} terminate() {} onmessage = null; }; });
+const H = vi.hoisted(() => ({ disk: new Map<string, Uint8Array>(), how: 'discard' as 'discard' | 'save' | null, saveAs: 'C:\\Docs\\copy.pdf' as string | null, text: 'Account Zeltrax-4471', gate: null as null | Promise<void>, reading: null as null | (() => void) }));
+vi.mock('../src/core/recovery', () => ({ MAX_RECOVERY_BYTES: 1 << 28, recovery: { put: async () => true, remove: async () => {}, list: async () => [], get: async () => null, clear: async () => {} } }));
+vi.mock('../src/app/dom', async orig => ({ ...(await orig<typeof import('../src/app/dom')>()), toast: () => {}, download: () => undefined }));
+vi.mock('../src/app/form', async orig => ({ ...(await orig<typeof import('../src/app/form')>()), ask: async () => true, askUnsaved: async () => H.how, askForm: async () => ({}) }));
+vi.mock('../src/app/native', async orig => ({
+  ...(await orig<typeof import('../src/app/native')>()),
+  isTauri: () => true, rememberRecent: () => undefined, fileKey: async () => null,
+  saveToPath: async (path: string, bytes: Uint8Array) => { H.disk.set(path.toLowerCase(), bytes.slice()); return 'stamp'; },
+  saveAsPath: async (_n: string, bytes: Uint8Array) => { const p = H.saveAs; if (p) H.disk.set(p.toLowerCase(), bytes.slice()); return p; },
+}));
+/* the folder index: one folder with one PDF, read through a stand-in for the page text */
+const rows = new Map<string, { path: string; units: { text: string }[] }>();
+const later = (r: Record<string, unknown>, result?: unknown) => { setTimeout(() => { r.result = result; (r.onsuccess as (() => void) | undefined)?.(); }, 0); return r; };
+const tx = () => { const t: Record<string, unknown> = {}; const done = () => setTimeout(() => (t.oncomplete as (() => void) | undefined)?.(), 0); t.objectStore = () => ({ put: (e: { path: string; units: { text: string }[] }) => { rows.set(e.path, e); done(); }, delete: (k: string) => { rows.delete(k); done(); }, getAll: () => later({}, [...rows.values()]), get: () => later({}, undefined) }); return t; };
+vi.stubGlobal('indexedDB', { open: () => later({}, { transaction: tx, close: () => {}, objectStoreNames: { contains: () => true } }), deleteDatabase: () => { rows.clear(); return later({}); } });
+vi.mock('../src/text/page-text', async orig => ({ ...(await orig<typeof import('../src/text/page-text')>()), pageTextRead: async () => { H.reading?.(); if (H.gate) await H.gate; return H.text; } }));
+vi.mock('@tauri-apps/api/core', () => ({ invoke: async (cmd: string) => {
+  if (cmd === 'search_folders') return ['C:\\Docs'];
+  if (cmd === 'list_search_files') return [{ path: 'C:\\Docs\\a.pdf', size: 10, modified: Date.now() }];
+  return new ArrayBuffer(4);
+} }));
+import { PDFDocument } from 'pdf-lib';
+import { controller, state, renderer } from '../src/app/state';
+import { rotate } from '../src/core/ops';
+import { openFiles, saveActive, closeDoc, wireController } from '../src/app/actions';
+
+const P = 'C:\\Docs\\a.pdf';
+async function pdf() { const d = await PDFDocument.create(); d.addPage([200, 300]); return d.save(); }
+async function openAt(path: string) { await openFiles([{ name: path.split('\\').pop()!, bytes: await pdf(), path }]); return state.activeDoc!; }
+/* a change standing in for Redact (what it takes out does not matter here: the hold follows the revision) */
+async function redactAt(id: string, path = P) { const rev = await controller.apply(id, rotate([0], 90)); (await import('../src/secure/redact-hold')).hold(id, path, rev); return rev; }
+const held = async (p = P) => (await import('../src/secure/redact-hold')).isHeld(p);
+const words = async () => { const F = await import('../src/search/folders'); return (await F.indexed()).flatMap(e => e.units.map(u => u.text)).join(' '); };
+(renderer as unknown as { sync: unknown }).sync = async () => ({ doc: { pages: [{}] } });
+state.prefs.openPdf = 'edit' as never;
+wireController();
+beforeEach(async () => {
+  H.how = 'discard'; H.saveAs = 'C:\\Docs\\copy.pdf'; H.text = 'Account Zeltrax-4471';
+  for (const d of controller.list()) await closeDoc(d.id, true);
+  localStorage.removeItem('pdfbrick.redact.held');
+});
+
+describe('the index and Ask leave a held file alone', () => {
+  it('the next index check does not read the original back in, and reads the saved file once the hold goes', async () => {
+    const F = await import('../src/search/folders');
+    await F.refreshIndex();
+    expect(await words()).toContain('Zeltrax-4471');
+    const id = await openAt(P);
+    const rev = await redactAt(id);
+    const { forgetRedacted } = await import('../src/secure/redact-forget');
+    expect(await forgetRedacted(P, ['Zeltrax-4471'])).toEqual([]);
+    await F.refreshIndex();
+    expect(await words()).not.toContain('Zeltrax-4471');
+    expect([...rows.keys()]).toEqual([]);
+    /* (Ask reads the index: it is not given the file either) */
+    (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
+    expect((await (await import('../src/agent/ask-docs')).indexDocs()).map(d => d.path)).toEqual([]);
+    expect(rev.keep).toBe(true);
+    /* saved with the words taken out: let go, and read again as it is now */
+    H.text = 'Account [removed]';
+    expect(await saveActive()).toBe(true);
+    expect(await held()).toBe(false);
+    expect(rev.keep).toBe(false);
+    await F.refreshIndex();
+    expect(await words()).toContain('[removed]');
+    expect(await words()).not.toContain('Zeltrax');
+  });
+
+  it('a file held while the index was reading it is not kept', async () => {
+    const F = await import('../src/search/folders');
+    await F.forgetIndex();
+    const id = await openAt(P);
+    let open!: () => void;
+    H.gate = new Promise(r => { open = r; });
+    const reading = new Promise<void>(r => { H.reading = r; });
+    const slow = F.refreshIndex();
+    await reading;
+    await redactAt(id);
+    open(); H.gate = null; H.reading = null;
+    await slow;
+    expect([...rows.keys()]).toEqual([]);
+  });
+
+  it('what Ask learns in a pass that a hold started during is left out of what it keeps', () => {
+    const src = readFileSync('src/agent/learner.ts', 'utf8');
+    expect(src).toContain('K.saveKnow(K.withoutFiles(await K.learnKnowledge(live(), quiet), isHeld))');
+    expect(src).toContain('G.saveGraph(G.buildGraph(live()))');
+  });
+});
+
+describe('when the hold goes', () => {
+  it('Undo past the change, then Save, keeps it held; saved with the change, it goes', async () => {
+    const id = await openAt(P);
+    await redactAt(id);
+    controller.undo(id);
+    /* (undone, then saved: the file on disk has the words again) */
+    expect(await saveActive()).toBe(true);
+    expect(await held()).toBe(true);
+    controller.redo(id);
+    expect(await saveActive()).toBe(true);
+    expect(await held()).toBe(false);
+  });
+
+  it('Undo past the change and another change instead: saving that keeps it held', async () => {
+    const id = await openAt(P);
+    await redactAt(id);
+    controller.undo(id);
+    await controller.apply(id, rotate([0], 180));
+    expect(await saveActive()).toBe(true);
+    expect(await held()).toBe(true);
+    /* closing it lets it go: the file on disk is what was chosen */
+    await closeDoc(id);
+    await new Promise(r => setTimeout(r, 0));
+    expect(await held()).toBe(false);
+  });
+
+  it('closed without saving: it goes (the file on disk is the original, by choice)', async () => {
+    const id = await openAt(P);
+    await redactAt(id);
+    H.how = 'discard';
+    await closeDoc(id);
+    await new Promise(r => setTimeout(r, 0));
+    expect(controller.list().some(d => d.id === id)).toBe(false);
+    expect(await held()).toBe(false);
+  });
+
+  it('saved as another file: still held until it is closed', async () => {
+    const id = await openAt(P);
+    await redactAt(id);
+    expect(await saveActive(true)).toBe(true);
+    expect(H.disk.has('c:\\docs\\copy.pdf')).toBe(true);
+    expect(await held()).toBe(true);
+    await closeDoc(id);
+    await new Promise(r => setTimeout(r, 0));
+    expect(await held()).toBe(false);
+  });
+
+  it('is kept across a restart, and goes when that file is opened and closed again', async () => {
+    const id = await openAt(P);
+    await redactAt(id);
+    expect(JSON.parse(localStorage.getItem('pdfbrick.redact.held')!)).toEqual(['c:/docs/a.pdf']);
+    /* the app closes without closing the document (a crash): a new start reads the hold back */
+    vi.resetModules();
+    expect(await held()).toBe(true);
+    expect(await held('c:/DOCS/a.pdf')).toBe(true);
+    await closeDoc(id, true);
+    await new Promise(r => setTimeout(r, 0));
+    expect((await import('../src/secure/redact-hold')).isHeld(P)).toBe(false);
+    expect(localStorage.getItem('pdfbrick.redact.held')).toBeNull();
+  });
+
+  it('PDFBrick closing lets go of the files its open documents held', async () => {
+    const id = await openAt(P);
+    await redactAt(id);
+    const h = await import('../src/secure/redact-hold');
+    h.leaving();
+    expect(h.isHeld(P)).toBe(false);
+    expect(readFileSync('src/app/shell.ts', 'utf8')).toContain("await import('../secure/redact-hold').then(h => h.leaving())");
+  });
+});

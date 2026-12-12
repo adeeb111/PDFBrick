@@ -8,6 +8,7 @@ import { t, tn, locale } from '../i18n/i18n';
 import { joinSplitWords } from './split-words';
 import { pageTextRead } from '../text/page-text';
 import { fold } from './fold';
+import { isHeld } from '../secure/redact-hold';
 
 interface Entry { path: string; name: string; folder: string; modified: number; size: number; units: Unit[]; /** the file as it was before each change the index saw (the Vault's version history), oldest first */ seen?: { modified: number; size: number }[]; /** its words were read from the page's picture (OCR) */ ocr?: boolean; /** it took too long to read: listed by name only, until it changes */ slow?: boolean }
 interface Found { path: string; size: number; modified: number }
@@ -109,8 +110,9 @@ let changeListeners: ((reading: boolean) => void)[] = [];
 export const onIndexChange = (f: (reading: boolean) => void) => { changeListeners.push(f); return () => { changeListeners = changeListeners.filter(x => x !== f); }; };
 const indexChanged = (reading = false) => changeListeners.forEach(f => { try { f(reading); } catch { /* one listener never stops the others */ } });
 
-/** Every file in the index (folders removed this session left out). */
-export async function indexed(): Promise<Entry[]> { return (await all()).filter(e => !removedFolders.has(e.folder)); }
+/** Every file in the index (folders removed this session left out, and a file held after words were taken out of it in
+ *  an open document, until it is saved: redact-hold.ts). */
+export async function indexed(): Promise<Entry[]> { return (await all()).filter(e => !removedFolders.has(e.folder) && !isHeld(e.path)); }
 export type { Entry as IndexEntry };
 /** The folders being indexed, and when the index was last brought up to date. */
 export async function indexFolders(): Promise<{ folders: string[]; when: number }> {
@@ -199,7 +201,7 @@ export function readAhead<F extends { path: string; size: number }>(files: F[], 
 /** Brings the index up to date. Unchanged files are skipped, so later updates are quick. */
 async function update(status: (s: string) => void, asked: () => boolean, full = false) {
   /* (the index forgotten while this runs: it stops, and nothing it read is written) */
-  const mine = forgotten, stop = () => asked() || forgotten !== mine, put = (e: Entry) => keep(e, () => forgotten === mine);
+  const mine = forgotten, stop = () => asked() || forgotten !== mine, put = (e: Entry) => keep(e, () => forgotten === mine && !isHeld(e.path));
   const folders = await invoke<string[]>('search_folders');
   const have = new Map((await all()).map(e => [e.path, e]));
   let read = 0, shown = performance.now(), wait = 2500;
@@ -211,6 +213,8 @@ async function update(status: (s: string) => void, asked: () => boolean, full = 
     if (files.length >= MOST) cut.push(baseName(folder));
     const seen = new Set(files.map(f => f.path));
     for (const e of have.values()) if (e.folder === folder && !seen.has(e.path)) await drop(e.path);
+    /* (what a held file still has in the index goes: its words were to be forgotten when it was held) */
+    for (const f of files) if (isHeld(f.path) && have.has(f.path)) { await drop(f.path); have.delete(f.path); }
     // times are to the millisecond; Read all again also catches an edit that kept the size and the time
     const same = (f: Found) => { const o = have.get(f.path); return !full && !!o && o.modified === f.modified && o.size === f.size; };
     /* pictures and eBooks are listed by name (Your files sorts them); their contents are not read for words */
@@ -225,6 +229,8 @@ async function update(status: (s: string) => void, asked: () => boolean, full = 
       await calm();
       if (removedFolders.has(folder)) break;
       done++;
+      /* a file held after words were taken out of it in an open document is not read until that is saved */
+      if (isHeld(f.path)) continue;
       const old = have.get(f.path);
       /* each file has 20 seconds: one that takes longer is listed by its name, and the reading moves on */
       const until = Date.now() + FILE_LIMIT, late = () => Date.now() > until;
@@ -240,6 +246,8 @@ async function update(status: (s: string) => void, asked: () => boolean, full = 
           const got = await ocrUnits(buf, stop, status, baseName(f.path)); if (got.length) { units.splice(0, units.length, ...withOcr(units, got)); ocr = true; }
         }
         const seen = old ? [...(old.seen ?? []), { modified: old.modified, size: old.size }].slice(-12) : undefined;
+        /* (held while it was being read: what was read is not kept, here or in put) */
+        if (isHeld(f.path)) continue;
         await put({ path: f.path, name: baseName(f.path), folder, modified: f.modified, size: f.size, units, ...(seen ? { seen } : {}), ...(ocr ? { ocr } : {}) });
         read++;
       } catch (e) {
@@ -263,7 +271,7 @@ async function update(status: (s: string) => void, asked: () => boolean, full = 
 }
 
 async function find(q: string, regex: boolean, matchCase: boolean) {
-  return findIn((await all()).filter(e => !removedFolders.has(e.folder)), q, regex, matchCase);
+  return findIn((await all()).filter(e => !removedFolders.has(e.folder) && !isHeld(e.path)), q, regex, matchCase);
 }
 
 /** Places counted beyond the ones shown stop at this many: past it the count says "over". */

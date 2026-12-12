@@ -84,7 +84,7 @@ it('the check shows a row for the stores that still have the words, and none whe
 it('Redact waits for the cleaning before it shows the check, and passes what was left to it', () => {
   const src = readFileSync('src/workspaces/redact.ts', 'utf8');
   expect(src).not.toMatch(/void Promise\.all\(\[import\('\.\.\/app\/actions'\), import\('\.\.\/secure\/redact-forget'\)\]\)/);
-  const wait = src.indexOf("const left = await Promise.all([import('../app/actions'), import('../secure/redact-forget')])");
+  const wait = src.indexOf("const left = await Promise.all([import('../app/actions'), import('../secure/redact-forget')");
   expect(wait).toBeGreaterThan(0);
   expect(src.indexOf('showChecks(res.checks, true, !!res.attached, left)')).toBeGreaterThan(wait);
 });
