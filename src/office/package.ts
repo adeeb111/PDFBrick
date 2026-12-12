@@ -424,6 +424,9 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
     newTypes.push([name, 'application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml']);
   }
 
+  /* which of the original's blocks are still in the body (kept, changed or added beside): read before the kept ones are
+     put back and their marks go, so a kept block is never joined into a changed one before it */
+  const marked = new Set([...body.matchAll(/<!--PB[KXA]:(\d+(?:-\d+)?)/g)].flatMap(m => { const [a, b = a] = m[1].split('-').map(Number); return Array.from({ length: b - a + 1 }, (_, k) => a + k); }));
   /* the blocks not changed here: back as Word wrote them (their styles, borders, text boxes, bookmarks and links) */
   /* what was added here next to a kept block: into it, where it is a content control that can hold it */
   body = body.replace(/<!--PBK:(\d+)-->([\s\S]*?)<!--\/PBK--><!--PBA:\1:end-->([\s\S]*?)<!--\/PBA-->|<!--PBA:(\d+):start-->([\s\S]*?)<!--\/PBA--><!--PBK:\4-->([\s\S]*?)<!--\/PBK-->/g,
@@ -455,7 +458,6 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
   const shows = (oId: string) => /\.(png|jpe?g|gif|webp|bmp)$/i.test(oRels.find(r => r.id === oId)?.target ?? '');
   /* a paragraph joined here into the one before it (no longer marked anywhere, its text in the joined one): what it
      held that Write does not show goes into the joined one */
-  const marked = new Set([...body.matchAll(/<!--PB[KXA]:([\d-]+)/g)].flatMap(m => { const [a, b = a] = m[1].split('-').map(Number); return Array.from({ length: b - a + 1 }, (_, k) => a + k); }));
   const textIn = (x: string) => [...x.matchAll(/<w:t\b[^>]*>([^<]*)<\/w:t>/g)].map(m => m[1]).join('');
   body = body.replace(/<!--PBX:([\d-]+)-->([\s\S]*?)<!--\/PBX-->/g, (_m, at: string, made: string) => {
     try {
@@ -493,6 +495,15 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
   // the original's document element keeps its namespace declarations, with those the new body needs added
   const oRoot = /<w:document\b[^>]*>/.exec(oDoc)?.[0], fRoot = /<w:document\b[^>]*>/.exec(body)?.[0];
   if (oRoot && fRoot) body = body.replace(fRoot, rootWith(oRoot, fRoot));
+  /* (no two drawings share an id: Word reads that as damage) */
+  {
+    const ids = [...body.matchAll(/<wp:docPr\b[^>]*\bid="(\d+)"/g)].map(m => Number(m[1]));
+    if (new Set(ids).size < ids.length) {
+      const seen = new Set<number>();
+      let top = Math.max(0, ...ids, ...Object.entries(out).filter(([k]) => /^word\/.*\.xml$/.test(k) && k !== main).flatMap(([, v]) => [...strFromU8(v).matchAll(/<wp:docPr\b[^>]*\bid="(\d+)"/g)].map(m => Number(m[1]))));
+      body = body.replace(/(<wp:docPr\b[^>]*\bid=")(\d+)"/g, (m, a: string, i: string) => { if (!seen.has(Number(i))) { seen.add(Number(i)); return m; } return `${a}${++top}"`; });
+    }
+  }
   set(out, main, body);
   cleanKept();
   /* headers and footers changed here: what floats in them (a logo beside the words, a text box) goes back as Word had it,
