@@ -7,11 +7,15 @@ import { t } from '../i18n/i18n';
 export interface Brick { id: string; name: string; clip: Clip; at: number }
 
 const DB = 'pdfbrick-bricks', STORE = 'bricks';
+/* one connection, opened when first needed and kept (each call opened its own, and none was ever closed) */
+let opening: Promise<IDBDatabase> | null = null;
 function db(): Promise<IDBDatabase> {
-  return new Promise((res, rej) => {
+  return opening ??= new Promise((res, rej) => {
     const r = indexedDB.open(DB, 1);
     r.onupgradeneeded = () => r.result.createObjectStore(STORE, { keyPath: 'id' });
-    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+    r.onsuccess = () => { const d = r.result; d.onversionchange = () => { d.close(); opening = null; }; d.onclose = () => { opening = null; }; res(d); };
+    /* (one that fails is tried again next time) */
+    r.onerror = () => { opening = null; rej(r.error); };
   });
 }
 async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
