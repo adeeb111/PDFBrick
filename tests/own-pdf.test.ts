@@ -9,7 +9,9 @@ let office: (name: string, bytes: Uint8Array) => Promise<Uint8Array>, calls = 0;
 vi.mock('../src/tools/convert/office-to-pdf', () => ({ convertWithOffice: (n: string, b: Uint8Array) => { calls++; return office(n, b); } }));
 vi.mock('../src/office/sheet', () => ({ spreadsheetToPdf: async () => new Uint8Array([1, 2, 3]) }));
 
-import { toPdf, OWN } from '../src/office/own-pdf';
+import { toPdf, OWN, ownPdf } from '../src/office/own-pdf';
+import { readFileSync } from 'node:fs';
+import { unzipSync, zipSync } from 'fflate';
 
 const desktop = () => Object.assign(window, { __TAURI_INTERNALS__: {} });
 beforeEach(() => { calls = 0; office = async () => { throw new Error('not set'); }; });
@@ -61,5 +63,14 @@ describe('which engine makes the PDF', () => {
   it('the kinds PDFBrick lays out', () => {
     for (const n of ['a.docx', 'b.PPTX', 'c.xlsx', 'd.xlsm', 'e.csv', 'f.tsv']) expect(OWN.test(n), n).toBe(true);
     for (const n of ['a.doc', 'b.ppt', 'c.xls', 'd.odt', 'e.rtf']) expect(OWN.test(n), n).toBe(false);
+  });
+});
+
+describe('an Excel file laid out by PDFBrick', () => {
+  it('says how many of its pictures a PDF cannot hold (only the part names are read for it)', async () => {
+    const z = unzipSync(new Uint8Array(readFileSync('tests/fixtures/office-corpus/budget.xlsx')));
+    z['xl/media/image1.emf'] = new Uint8Array(50); z['xl/media/image2.wmf'] = new Uint8Array(50); z['xl/media/image3.png'] = new Uint8Array(50);
+    const { notes } = await ownPdf('b.xlsx', zipSync(z));
+    expect(notes.join(' ')).toMatch(/2 pictures in a format this PDF cannot hold/);
   });
 });

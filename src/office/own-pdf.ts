@@ -55,7 +55,9 @@ async function draw(name: string, bytes: Uint8Array, notes: string[]): Promise<U
   }
   if (/\.(xlsx|xlsm)$/i.test(name)) {
     /* charts and pictures print where Excel puts them; a picture in a format a PDF cannot hold (EMF, WMF) is said */
-    const { safeUnzip } = await import('../formats/zip'), z = safeUnzip(bytes), odd = Object.keys(z).filter(k => /^xl\/media\/[^/]+$/i.test(k) && !/\.(png|jpe?g)$/i.test(k)).length;
+    /* (only the parts' names are needed: nothing is unpacked here, the sheets are read, and the file checked, below) */
+    const { safeUnzip } = await import('../formats/zip'), names = new Set<string>(); safeUnzip(bytes, { want: k => { names.add(k); return false; } });
+    const odd = [...names].filter(k => /^xl\/media\/[^/]+$/i.test(k) && !/\.(png|jpe?g)$/i.test(k)).length;
     if (odd) notes.push(tn(odd, '{name}: {n} picture in a format this PDF cannot hold (such as EMF) is left out.', '{name}: {n} pictures in a format this PDF cannot hold (such as EMF) are left out.', { name }));
   }
   if (/\.(xlsx|xlsm|csv|tsv)$/i.test(name)) return (await import('./sheet')).spreadsheetToPdf({ name, bytes });
