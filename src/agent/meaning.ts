@@ -2,6 +2,7 @@
 // Model2Vec's potion-base-8M (MinishLab, MIT): a table with a short list of numbers for each word piece. A sentence's
 // meaning is the average of its pieces' numbers; two sentences mean much the same when their averages point the same
 // way. No neural network runs, so it is quick on any PC. After model2vec's own encode (MIT, THIRD-PARTY-NOTICES).
+import { t } from '../i18n/i18n';
 
 export interface Meaning { embed(text: string): Float32Array; dims: number }
 
@@ -11,7 +12,7 @@ interface Tok { vocab: Map<string, number>; unk: number | undefined; prefix: str
 
 export function tokenizer(json: unknown): Tok {
   const j = json as { model?: { type?: string; vocab?: Record<string, number>; unk_token?: string; continuing_subword_prefix?: string; max_input_chars_per_word?: number }; normalizer?: { type?: string; lowercase?: boolean; strip_accents?: boolean | null } };
-  if (j.model?.type !== 'WordPiece' || !j.model.vocab) throw new Error('This meaning model uses word pieces PDFBrick cannot read.');
+  if (j.model?.type !== 'WordPiece' || !j.model.vocab) throw new Error(t('This meaning model uses word pieces PDFBrick cannot read.'));
   const vocab = new Map(Object.entries(j.model.vocab));
   const lower = j.normalizer?.lowercase !== false;
   return { vocab, unk: vocab.get(j.model.unk_token ?? '[UNK]'), prefix: j.model.continuing_subword_prefix ?? '##', lower, accents: j.normalizer?.strip_accents ?? lower, most: j.model.max_input_chars_per_word ?? 100 };
@@ -68,7 +69,7 @@ function tensor(buf: Uint8Array, head: Record<string, { dtype: string; shape: nu
     for (let i = 0; i < n; i++) out[i] = half(dv.getUint16(i * 2, true));
     return { data: out, shape: h.shape };
   }
-  throw new Error(`This meaning model stores its numbers as ${h.dtype}, which PDFBrick cannot read.`);
+  throw new Error(t('This meaning model stores its numbers as {type}, which PDFBrick cannot read.', { type: String(h.dtype) }));
 }
 function half(h: number): number {
   const s = h & 0x8000 ? -1 : 1, e = (h >> 10) & 0x1f, f = h & 0x3ff;
@@ -77,11 +78,11 @@ function half(h: number): number {
 
 /** The model from its two files. Newer models may weigh each piece, or share rows between pieces (a "mapping"). */
 export function loadMeaning(tokenizerJson: unknown, safetensors: Uint8Array): Meaning {
-  const t = tokenizer(tokenizerJson);
+  const tok = tokenizer(tokenizerJson);
   const n = Number(new DataView(safetensors.buffer, safetensors.byteOffset, 8).getBigUint64(0, true));
   const head = JSON.parse(new TextDecoder().decode(safetensors.subarray(8, 8 + n)));
   const emb = tensor(safetensors, head, 'embeddings', 8 + n);
-  if (!emb || emb.shape.length !== 2) throw new Error('This meaning model has no table of numbers.');
+  if (!emb || emb.shape.length !== 2) throw new Error(t('This meaning model has no table of numbers.'));
   const weights = tensor(safetensors, head, 'weights', 8 + n)?.data as Float32Array | undefined;
   const mapping = tensor(safetensors, head, 'mapping', 8 + n)?.data as Int32Array | undefined;
   const [rows, dims] = emb.shape, E = emb.data as Float32Array;
@@ -90,7 +91,7 @@ export function loadMeaning(tokenizerJson: unknown, safetensors: Uint8Array): Me
     embed(text: string) {
       const v = new Float32Array(dims);
       let total = 0;
-      for (const id of pieces(t, text)) {
+      for (const id of pieces(tok, text)) {
         const row = mapping ? mapping[id] : id;
         if (row === undefined || row < 0 || row >= rows) continue;
         const w = weights ? weights[id] : 1;

@@ -99,7 +99,7 @@ function holdDoc(bytes: Uint8Array): HeldDoc {
   return {
     async render(page, scale) {
       const [e, d] = await ready;
-      if (closed) throw new Error('The preview was replaced.');
+      if (closed) throw new Error(t('The preview was replaced.'));
       const p = e.renderPage(d, d.pages[page], { scaleFactor: scale, withAnnotations: false }).toPromise();
       busy.add(p);
       try { return URL.createObjectURL(await p as Blob); } finally { busy.delete(p); }

@@ -8741,5 +8741,19 @@
   },
   "The file ends inside {n} reference, so some of its details are missing: check it.|The file ends inside {n} references, so some of their details are missing: check them.": {
     "other": "文件在 {n} 条参考文献中间结束，部分信息缺失：请检查。"
-  }
+  },
+  "\"{find}\" is not a valid pattern.": "“{find}”不是有效的模式。",
+  "Document is not loaded": "文档未加载",
+  "Only the g and i flags are supported.": "只支持 g 和 i 标志。",
+  "Page {n} is not in this document": "此文档中没有第 {n} 页",
+  "Say what to replace: s/old/new/.": "请说明要替换的内容：s/old/new/。",
+  "The pattern is not valid: {reason}": "模式无效：{reason}",
+  "The preview was replaced.": "预览已被替换。",
+  "This is not a CMS signature": "这不是 CMS 签名",
+  "This meaning model has no table of numbers.": "此语义模型没有数字表。",
+  "This meaning model stores its numbers as {type}, which PDFBrick cannot read.": "此语义模型以 {type} 存储数字，PDFBrick 无法读取。",
+  "This meaning model uses word pieces PDFBrick cannot read.": "此语义模型使用 PDFBrick 无法读取的词片。",
+  "This page has frames instead of a body, so it cannot be edited here.": "此页面使用框架而非正文，因此无法在这里编辑。",
+  "Write it as s/old/new/ (add g for every match on a line).": "请写成 s/old/new/（加 g 替换一行中的每处匹配）。",
+  "Write the pattern between slashes, for example /vlan (\\d+)/g": "请把模式写在两个斜杠之间，例如 /vlan (\\d+)/g"
 }

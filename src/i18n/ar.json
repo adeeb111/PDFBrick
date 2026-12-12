@@ -11636,5 +11636,19 @@
     "few": "ينتهي الملف في منتصف {n} مراجع، لذا تنقصها بعض البيانات: راجعها.",
     "many": "ينتهي الملف في منتصف {n} مرجعًا، لذا تنقصها بعض البيانات: راجعها.",
     "other": "ينتهي الملف في منتصف {n} مرجع، لذا تنقصها بعض البيانات: راجعها."
-  }
+  },
+  "\"{find}\" is not a valid pattern.": "\"{find}\" ليس نمطًا صالحًا.",
+  "Document is not loaded": "المستند غير محمّل",
+  "Only the g and i flags are supported.": "العلامتان g وi فقط مدعومتان.",
+  "Page {n} is not in this document": "الصفحة {n} ليست في هذا المستند",
+  "Say what to replace: s/old/new/.": "حدّد ما يُستبدل: s/old/new/.",
+  "The pattern is not valid: {reason}": "النمط غير صالح: {reason}",
+  "The preview was replaced.": "استُبدلت المعاينة.",
+  "This is not a CMS signature": "هذا ليس توقيع CMS",
+  "This meaning model has no table of numbers.": "لا يحتوي نموذج المعنى هذا على جدول أرقام.",
+  "This meaning model stores its numbers as {type}, which PDFBrick cannot read.": "يخزّن نموذج المعنى هذا أرقامه بصيغة {type} التي لا يستطيع PDFBrick قراءتها.",
+  "This meaning model uses word pieces PDFBrick cannot read.": "يستخدم نموذج المعنى هذا أجزاء كلمات لا يستطيع PDFBrick قراءتها.",
+  "This page has frames instead of a body, so it cannot be edited here.": "تحتوي هذه الصفحة على إطارات بدلًا من متن، لذا لا يمكن تحريرها هنا.",
+  "Write it as s/old/new/ (add g for every match on a line).": "اكتبه بالشكل s/old/new/ (أضف g لكل تطابق في السطر).",
+  "Write the pattern between slashes, for example /vlan (\\d+)/g": "اكتب النمط بين شرطتين مائلتين، مثل /vlan (\\d+)/g"
 }
