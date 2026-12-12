@@ -7,6 +7,7 @@ import { isTauri } from '../app/native';
 import { t, tn, locale } from '../i18n/i18n';
 import { hintBtn } from '../ui/hint';
 import { whereLabel } from '../search/extract';
+import { fold } from '../search/fold';
 import { CAT_IDS, classify, learn, forgetCat, emptyLearned, type Cat, type CatId, type Learned, type Sorted } from './sort';
 import type { IndexEntry } from '../search/folders';
 import { parseQuery, matches, isEmpty, comingUp, related, today, type Doc, type Query } from './vault';
@@ -79,7 +80,7 @@ const fullText = new Map<string, { at: number; text: string }>();
 /** A file as the Vault searches it: every page's words (kept once per version of the file). */
 function docOf(e: IndexEntry, s: Sorted): Doc {
   let ft = fullText.get(e.path);
-  if (!ft || ft.at !== e.modified) { ft = { at: e.modified, text: e.units.map(u => u.text).join(' ').slice(0, 200_000) }; fullText.set(e.path, ft); }
+  if (!ft || ft.at !== e.modified) { ft = { at: e.modified, text: fold(e.units.map(u => u.text).join(' ').slice(0, 200_000)) }; fullText.set(e.path, ft); }
   return { path: e.path, name: e.name, text: ft.text, cat: s.cat, party: s.facts.party, amount: s.facts.amount, date: s.facts.date, due: s.facts.due };
 }
 /* searches kept by the person (the Vault's saved searches) */
@@ -431,7 +432,11 @@ function menu(page: HTMLElement, btn: HTMLElement, i: number) {
 
 /** Where a search's words were found in a file: a few words around the first. */
 function snippetOf(f: Filed, query: Query): string {
-  const w = query.words[0], u = f.e.units.find(x => x.text.toLowerCase().includes(w)); if (!u) return '';
+  /* (each piece's words folded as the search compares them, so the place shown is where the word is) */
+  const w = query.words[0];
+  let u: { text: string } | undefined;
+  for (const x of f.e.units) { const text = fold(x.text); if (text.toLowerCase().includes(w)) { u = { text }; break; } }
+  if (!u) return '';
   const at = u.text.toLowerCase().indexOf(w), a = Math.max(0, at - 30), b = Math.min(u.text.length, at + w.length + 40);
   return `<small class="yfsnip">${esc(`${a ? '…' : ''}${u.text.slice(a, at)}`)}<mark>${esc(u.text.slice(at, at + w.length))}</mark>${esc(`${u.text.slice(at + w.length, b)}${b < u.text.length ? '…' : ''}`)}</small>`;
 }

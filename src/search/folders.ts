@@ -7,6 +7,7 @@ import { textUnits, whereLabel, type Unit } from './extract';
 import { t, tn, locale } from '../i18n/i18n';
 import { joinSplitWords } from './split-words';
 import { pageTextRead } from '../text/page-text';
+import { fold } from './fold';
 
 interface Entry { path: string; name: string; folder: string; modified: number; size: number; units: Unit[]; /** the file as it was before each change the index saw (the Vault's version history), oldest first */ seen?: { modified: number; size: number }[]; /** its words were read from the page's picture (OCR) */ ocr?: boolean; /** it took too long to read: listed by name only, until it changes */ slow?: boolean }
 interface Found { path: string; size: number; modified: number }
@@ -248,8 +249,13 @@ export const MORE_CAP = 1000;
  *  MORE_CAP, pages are searched only for a first place to show. */
 export function findIn<E extends Pick<Entry, 'name' | 'units'>>(entries: E[], q: string, regex: boolean, matchCase: boolean) {
   let re: RegExp;
-  try { re = regex ? new RegExp(q, matchCase ? 'g' : 'gi') : new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), matchCase ? 'g' : 'gi'); }
+  /* words are compared in one form (an accent written apart, a shaped Arabic letter, a soft hyphen: see fold), and a
+     space typed matches any run of spaces, a tab or a no-break space in the file */
+  const literal = () => fold(q).trim().split(/\s+/).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+');
+  try { re = new RegExp(regex ? q : literal(), matchCase ? 'g' : 'gi'); }
   catch { throw new Error(t('That pattern is not valid.')); }
+  /* (text all in ASCII is already in that form: most files are not copied again) */
+  const folded = (s: string) => (/[^\x00-\x7F]/.test(s) ? fold(s) : s);
   /** The first non-empty match at or after `from`, or null. */
   const next = (text: string, from: number) => {
     re.lastIndex = from;
@@ -261,16 +267,17 @@ export function findIn<E extends Pick<Entry, 'name' | 'units'>>(entries: E[], q:
   for (const e of entries) {
     const hits: { u: Unit; at: number; len: number }[] = [];
     // up to 5 places per file are shown; the rest are counted (several on one page count as more)
-    for (const u of e.units) {
+    for (const unit of e.units) {
       /* (the index's own note on a long PDF is for reading, not for finding: round 3, T1-6) */
-      if (u.where === 'Note') continue;
+      if (unit.where === 'Note') continue;
+      const text = folded(unit.text), u = text === unit.text ? unit : { ...unit, text };
       const first = next(u.text, 0);
       if (!first) continue;
       if (hits.length < 5) hits.push({ u, at: first.index, len: first[0].length }); else more++;
       while (more <= MORE_CAP && next(u.text, re.lastIndex)) more++;
     }
-    const inName = next(e.name, 0);
-    if (inName) hits.length || hits.push({ u: { where: 'File name', text: e.name }, at: inName.index, len: inName[0].length });
+    const name = folded(e.name), inName = next(name, 0);
+    if (inName) hits.length || hits.push({ u: { where: 'File name', text: name }, at: inName.index, len: inName[0].length });
     if (hits.length) { out.push({ e, hits }); total += hits.length; if (total > 400) { stopped = true; break; } }
   }
   return Object.assign(out, { more: Math.min(more, MORE_CAP + 1), stopped });
