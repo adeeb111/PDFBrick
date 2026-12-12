@@ -632,7 +632,7 @@
 .startin { width: min(1000px, 100% - 64px); padding: 48px 0 24px; display: flex; flex-direction: column; gap: 36px; }
 .stnew { display: flex; flex-direction: column; gap: 14px; }
 .sthead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.sthead h1 { margin: 0; font-size: calc(20px * var(--ui-scale)); font-weight: 600; letter-spacing: -.01em; }
+.sthead :is(h1, h2) { margin: 0; font-size: calc(20px * var(--ui-scale)); font-weight: 600; letter-spacing: -.01em; }
 /* Ask's words for today: company, not a headline */
 .stwords { margin: 4px 0 0; color: var(--muted); font-size: calc(13px * var(--ui-scale)); }
 .sthelp { width: auto; flex: none; margin: 0; display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; color: var(--text-2); padding: 4px 8px; border-radius: 6px; }
@@ -647,6 +647,8 @@
 .stile .tic .ico { width: 24px; height: 24px; stroke-width: 1.6; }
 @media (hover: hover) and (pointer: fine) { .stile:hover { border-color: var(--field-line); } .stile:hover .tic { color: var(--text); } }
 .stile:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+/* Open's shortcut, always shown under its name */
+.stile kbd { margin-top: -6px; font: calc(11px * var(--ui-scale)) var(--font, inherit); color: var(--muted); }
 .strest { padding-top: 10px; border-top: 1px solid var(--line); }
 .sthints { margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px 24px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
 .sthints dt { font-weight: 600; } .sthints dd { margin: 2px 0 0; color: var(--text-2); }
@@ -1136,7 +1138,7 @@ body:has(> .scanapp) .toasts { bottom: calc(var(--scan-bar, 64px) + 8px); }
 .welcome-foot .lnk { margin: 0; width: auto; display: inline-flex; align-items: center; height: auto; padding: 4px 8px; border-radius: 6px; color: var(--accent-text); }
 @media (hover: hover) and (pointer: fine) { .welcome-foot .lnk:hover { background: var(--hover); } }
 .welcome { display: flex; flex-direction: column; gap: 10px; padding: 18px 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
-.welcome h2 { margin: 0; font-size: calc(16px * var(--ui-scale)); font-weight: 600; }
+.welcome h1 { margin: 0; font-size: calc(16px * var(--ui-scale)); font-weight: 600; }
 .welcome .hint { margin: 0; }
 .welcome-views { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
 .welcome-foot { display: flex; justify-content: flex-end; gap: 18px; }
