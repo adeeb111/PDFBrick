@@ -3,7 +3,7 @@
 import { PDFDocument, PDFRawStream, PDFName, PDFDict, PDFArray, PDFNumber, PDFString, PDFHexString } from 'pdf-lib';
 import type { Renderer, Engine } from '../engine/pdfium';
 import type { PdfDocumentObject, PdfTextRun } from '@embedpdf/models';
-import { readingOrder, marginWays, charRunsOf, closeChars, isBold } from '../engine/text-chars';
+import { readingOrder, marginWays, charRunsOf, closeChars, isBold, shownBox } from '../engine/text-chars';
 import { scanPage, stripText } from '../core/content';
 
 /** link: the web or mail address a link on the page over this text goes to */
@@ -78,9 +78,14 @@ function twoColumns(all: PdfTextRun[]): PdfTextRun[][] | null {
   if (spans.some(r => cy0(r) > top && cy0(r) < bottom)) return null;
   // running text: the lines fill most of each column's width (a table's cells do not)
   const flat = (cs: Chunk[]) => cs.flatMap(c => c.runs);
-  const fill = (part: Chunk[], w: number) => { const ls = groupLines(flat(part.filter(r => cy0(r) >= top && cy0(r) <= bottom))); const ws = ls.map(l => l.x2 - l.x).sort((a, b) => a - b); return ls.length >= 5 && ws[Math.floor(ws.length / 2)] >= w * 0.6; };
+  /* (and without a cell's gap inside the line: a table's rows with two cells on each side of the middle are as wide) */
+  const gapped = (l: Line) => { const rs = [...l.runs].sort((a, b) => x0(a) - x0(b)); let end = -Infinity; return rs.some(r => { const wide = end > -Infinity && x0(r) - end > l.size * 2; end = Math.max(end, x1(r)); return wide; }); };
+  const fill = (part: Chunk[], w: number) => { const ls = groupLines(flat(part.filter(r => cy0(r) >= top && cy0(r) <= bottom))); const ws = ls.map(l => l.x2 - l.x).sort((a, b) => a - b); return ls.length >= 5 && ws[Math.floor(ws.length / 2)] >= w * 0.6 && ls.filter(gapped).length < ls.length * 0.5; };
   if (!fill(left, best - minX) || !fill(right, maxX - best)) return null;
-  const above = (r: Chunk) => cy0(r) < top, below = (r: Chunk) => cy0(r) > bottom;
+  /* (a column's first or last line a fraction of a point higher or lower than the other's, or in another size on the
+     same baseline, is in its column, not above or below both: it would be a paragraph of its own) */
+  const tol = (r: Chunk) => r.runs[0].fontSize * 0.5;
+  const above = (r: Chunk) => cy0(r) < top - tol(r), below = (r: Chunk) => cy0(r) > bottom + tol(r);
   /* (each part in the order the page draws it, as read) */
   const order = new Map(all.map((r, i) => [r, i])), sorted = (cs: Chunk[]) => flat(cs).sort((a, b) => order.get(a)! - order.get(b)!);
   return [
@@ -363,7 +368,8 @@ export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: 
       const pg = doc.pages[i];
       /* the letters read one by one (text-chars.ts: the file's own spaces, true sizes, no doubled pieces); else the
          page engine's runs */
-      const runs = (await charRunsOf(fileKey, bytes, i)) ?? (await e.getPageTextRuns(doc, pg).toPromise()).runs;
+      let runs: PdfTextRun[] & { rules?: typeof rules } = (await charRunsOf(fileKey, bytes, i)) ?? (await e.getPageTextRuns(doc, pg).toPromise()).runs;
+      runs = upright(runs);
       linkRuns(runs, uriLinks(pdf, i, pg.size.height));
       runs.forEach(q => { const n = q.text.trim().length; if (n) { const k = Math.round(q.fontSize * 2) / 2; freq.set(k, (freq.get(k) ?? 0) + n); } });
       const lines = toLines(runs);
@@ -408,6 +414,21 @@ export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: 
     }
     return { pages, bodySize: body };
   });
+}
+
+/** A turned page's runs where they show, when its words stand upright only as it is shown (a landscape page made by
+ *  turning a portrait one, its text drawn turned: read unturned, each line stood on end and the lines came in the
+ *  wrong order; or upside down, the last line first). The page's upright rules are not its columns' lines there. Words that stand upright unturned (a
+ *  page turned in a viewer) are read as they are. */
+function upright<T extends PdfTextRun[] & { rules?: typeof rules; turn?: { rot: number; w: number; h: number } }>(runs: T): T {
+  const turn = runs.turn;
+  if (!turn) return runs;
+  const long = runs.filter(r => r.text.trim().length >= 3);
+  /* (a quarter turn: lines standing on end; a half turn (an upside-down scan turned the right way up): lines whose
+     baseline is at the top of their boxes) */
+  const wrong = (r: PdfTextRun) => turn.rot === 2 ? ((r as { base?: number }).base ?? Infinity) - r.rect.origin.y < r.rect.size.height / 2 : r.rect.size.height > r.rect.size.width;
+  if (!long.length || long.filter(wrong).length * 2 <= long.length) return runs;
+  return Object.assign(runs.map(r => { const b = shownBox({ x: r.rect.origin.x, y: r.rect.origin.y, w: r.rect.size.width, h: r.rect.size.height }, turn); return { ...r, base: undefined, rect: { origin: { x: b.x, y: b.y }, size: { width: b.w, height: b.h } } }; }), { rules: [] }) as unknown as T;
 }
 
 /** A page's text that the PDF stores wrongly: an Indic page written in drawing order is put in reading order

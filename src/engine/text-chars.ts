@@ -71,6 +71,14 @@ export async function runsFrom(read: NonNullable<PageChars>, fonts: FontRef[], k
   return Object.assign(runs, { rules: pc.rules ?? [], turn: rot ? { rot, w: rot % 2 ? pc.h : pc.w, h: rot % 2 ? pc.w : pc.h } : undefined });
 }
 
+/** A box on a turned page (its top-left space, unturned) where it shows on the page turned. */
+export function shownBox(b: { x: number; y: number; w: number; h: number }, turn: { rot: number; w: number; h: number }) {
+  const { w: W, h: H } = turn;
+  const at = (x: number, y: number) => turn.rot === 1 ? [H - y, x] : turn.rot === 2 ? [W - x, H - y] : [y, W - x];
+  const [ax, ay] = at(b.x, b.y), [bx, by] = at(b.x + b.w, b.y + b.h);
+  return { x: Math.min(ax, bx), y: Math.min(ay, by), w: Math.abs(bx - ax), h: Math.abs(by - ay) };
+}
+
 const linesIn = (pc: NonNullable<PageChars>) => pc.chars.map(c => (c.u === 13 || c.u === 10 ? '\n' : String.fromCodePoint(c.u))).join('').split('\n');
 /* whether a page's text is worth checking against its fonts: it looks wrong, or it is in drawing order */
 const doubtful = (pc: NonNullable<PageChars>) => badness(pc) > 0 || drawnOrder(linesIn(pc));
@@ -249,7 +257,8 @@ export function buildRuns(pc: NonNullable<PageChars>, fonts: FontRef[]): CharRun
   const ownCount = cs.filter(c => !c.gen && c.u === 32).length, spaced = ownCount > 0 && ownCount * 50 >= cs.filter(c => c.gen && isSpace(c.u)).length;
   /* (LibreOffice draws a line's spaces apart, in a font of their own that draws no letters, all in one go: PDFium gives
      the first as the file's and makes up the rest, off their gaps. There the gaps say where words part) */
-  const lettered = new Set(cs.filter(c => !c.gen && /\p{L}/u.test(String.fromCodePoint(c.u))).map(c => c.font));
+  /* (a font that draws numbers or signs draws more than spaces: a page number "1 / 2" in a grey of its own is not one) */
+  const lettered = new Set(cs.filter(c => !c.gen && /[\p{L}\p{N}\p{P}\p{S}]/u.test(String.fromCodePoint(c.u))).map(c => c.font));
   const lone = cs.filter(c => !c.gen && isSpace(c.u) && !lettered.has(c.font)).length, rows = cs.filter(c => c.u === 10).length + 1;
   const madeUp = cs.filter(c => c.gen && isSpace(c.u)).length, apart = lone > 0 && lone <= rows * 1.5 && madeUp > lone;
   /* whether the file writes its own spaces between words in a joined script (Chrome, Word, LibreOffice do) */

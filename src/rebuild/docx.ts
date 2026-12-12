@@ -3,7 +3,7 @@
 //  layout – looks like the PDF: each page's art as a background, every paragraph and table
 //           placed where it was, still editable
 //  exact  – every page as a picture (looks identical, not editable)
-import { x, EMU, TW, XML, zip, ORIGINAL_REL, coreProps } from './ooxml';
+import { x, EMU, TW, XML, zip, ORIGINAL_REL, coreProps, rtlText } from './ooxml';
 import type { RDoc, Para, Table, Span } from './extract';
 import { joinTables } from './join';
 
@@ -21,9 +21,13 @@ export function buildDocx(d: RDoc, mode: Mode, title: string, original?: Uint8Ar
   const run = (s: Span, forceSize?: number) => s.link ? `<w:hyperlink r:id="rIdLink${links.push(s.link)}">${runOf({ ...s, color: s.color && s.color !== '000000' ? s.color : '0563C1' }, forceSize, true)}</w:hyperlink>` : runOf(s, forceSize);
   /* a size in half points, never 0 (PDF fine print can be smaller than a quarter point; Word's least is one half point) */
   const halfPts = (pt: number) => Math.max(1, Math.round(pt * 2));
-  const runOf = (s: Span, forceSize?: number, u = false) => `<w:r><w:rPr><w:rFonts w:ascii="${x(s.font)}" w:hAnsi="${x(s.font)}" w:cs="${x(s.font)}" w:eastAsia="${x(s.font)}"/>${s.bold ? '<w:b/><w:bCs/>' : ''}${s.italic ? '<w:i/><w:iCs/>' : ''}${s.color && s.color !== '000000' ? `<w:color w:val="${s.color}"/>` : ''}<w:sz w:val="${halfPts(forceSize ?? s.size)}"/><w:szCs w:val="${halfPts(forceSize ?? s.size)}"/>${u ? '<w:u w:val="single"/>' : ''}</w:rPr><w:t xml:space="preserve">${x(s.text)}</w:t></w:r>`;
+  const runOf = (s: Span, forceSize?: number, u = false) => `<w:r><w:rPr><w:rFonts w:ascii="${x(s.font)}" w:hAnsi="${x(s.font)}" w:cs="${x(s.font)}" w:eastAsia="${x(s.font)}"/>${s.bold ? '<w:b/><w:bCs/>' : ''}${s.italic ? '<w:i/><w:iCs/>' : ''}${s.color && s.color !== '000000' ? `<w:color w:val="${s.color}"/>` : ''}<w:sz w:val="${halfPts(forceSize ?? s.size)}"/><w:szCs w:val="${halfPts(forceSize ?? s.size)}"/>${u ? '<w:u w:val="single"/>' : ''}${rtlText(s.text) ? '<w:rtl/>' : ''}</w:rPr><w:t xml:space="preserve">${x(s.text)}</w:t></w:r>`;
   // (alignment comes after spacing and indents, in the order Word's file format sets)
-  const jc = (p: Para) => (p.align === 'left' ? '' : `<w:jc w:val="${p.align === 'center' ? 'center' : 'right'}"/>`);
+  /* (a paragraph in Arabic, Hebrew or Urdu reads right to left: it starts at the right, where Word puts it with no
+     alignment of its own; a left or right one there would be taken as its start or end) */
+  const rtlPara = (p: Para) => rtlText(p.spans.map(s => s.text).join(''));
+  const bidi = (p: Para) => (rtlPara(p) ? '<w:bidi/>' : '');
+  const jc = (p: Para) => (p.align === 'left' || (rtlPara(p) && p.align !== 'center') ? '' : `<w:jc w:val="${p.align === 'center' ? 'center' : 'right'}"/>`);
   const style = (p: Para) => (p.heading ? `<w:pStyle w:val="Heading${p.heading}"/>` : p.list ? '<w:pStyle w:val="ListParagraph"/>' : '');
 
   const inlinePic = (b: Uint8Array, wPt: number, hPt: number) => {
@@ -52,7 +56,8 @@ export function buildDocx(d: RDoc, mode: Mode, title: string, original?: Uint8Ar
   let body = '';
   if (mode === 'flow') {
     const first = d.pages[0] ?? { w: 595, h: 842, blocks: [] };
-    const left = Math.max(36, Math.min(90, Math.min(...d.pages.flatMap(p => p.blocks.map(b => b.x)), 72)));
+    /* (block by block: a long document's blocks are too many to spread into Math.min at once) */
+    const left = Math.max(36, Math.min(90, d.pages.reduce((m, p) => p.blocks.reduce((n, b) => Math.min(n, b.x), m), 72)));
     const textW = first.w - 2 * left;
     // a page of another size or orientation starts a section of its own (a landscape page stays landscape)
     let cur = first;
@@ -62,7 +67,7 @@ export function buildDocx(d: RDoc, mode: Mode, title: string, original?: Uint8Ar
       if (pi && (Math.abs(p.w - cur.w) > 1 || Math.abs(p.h - cur.h) > 1)) { body += sect(cur.w, cur.h, left, false); cur = p; }
       else if (pi) body += '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
       for (const b of p.blocks) {
-        if (b.kind === 'para') body += `<w:p><w:pPr>${style(b)}<w:spacing w:after="${TW(Math.min(12, b.size * 0.6))}"/>${b.x - left > 20 && b.align === 'left' ? `<w:ind w:left="${TW(b.x - left)}"/>` : ''}${jc(b)}</w:pPr>${b.spans.map(s => run(s)).join('')}</w:p>`;
+        if (b.kind === 'para') body += `<w:p><w:pPr>${style(b)}${bidi(b)}<w:spacing w:after="${TW(Math.min(12, b.size * 0.6))}"/>${b.x - left > 20 && b.align === 'left' && !rtlPara(b) ? `<w:ind w:left="${TW(b.x - left)}"/>` : ''}${jc(b)}</w:pPr>${b.spans.map(s => run(s)).join('')}</w:p>`;
         else if (b.kind === 'table') body += table(b) + '<w:p/>';
         else { const img = b.jpg ?? b.png; if (img) { const k = Math.min(1, textW / b.w); body += `<w:p><w:pPr><w:jc w:val="center"/></w:pPr>${inlinePic(img, b.w * k, b.h * k)}</w:p>`; } }
       }
@@ -78,7 +83,7 @@ export function buildDocx(d: RDoc, mode: Mode, title: string, original?: Uint8Ar
         if (b.kind === 'para') {
           // each paragraph sits in its own frame at its place on the page
           const fp = `<w:framePr w:w="${TW(b.w + b.size * 1.5)}" w:hAnchor="page" w:vAnchor="page" w:x="${TW(b.x)}" w:y="${TW(b.y - b.size * 0.15)}" w:wrap="around"/>`;
-          pageXml += `<w:p><w:pPr>${fp}<w:spacing w:before="0" w:after="0" w:line="${Math.round(b.size * 1.18 * 20)}" w:lineRule="exact"/>${jc(b)}</w:pPr>${b.spans.map(s => run(s)).join('')}</w:p>`;
+          pageXml += `<w:p><w:pPr>${fp}${bidi(b)}<w:spacing w:before="0" w:after="0" w:line="${Math.round(b.size * 1.18 * 20)}" w:lineRule="exact"/>${jc(b)}</w:pPr>${b.spans.map(s => run(s)).join('')}</w:p>`;
         } else if (b.kind === 'table') pageXml += table(b, { x: b.x, y: b.y }) + '<w:p><w:pPr><w:spacing w:before="0" w:after="0"/><w:rPr><w:sz w:val="2"/></w:rPr></w:pPr></w:p>';
         else if (!bg) { const img = b.jpg ?? b.png; if (img) pageXml += `<w:p>${anchoredPic(img, b.x, b.y, b.w, b.h, false)}</w:p>`; }
       }
