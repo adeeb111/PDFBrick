@@ -293,7 +293,8 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
   // part of the text
   // Excel writes a character XML cannot hold (a carriage return, a tab in some files) as _xHHHH_, and a written
   // "_x" as _x005F_x
-  const textOf = (e: El) => e.kids.flatMap(k => (k.name === 't' ? [k.text] : k.name === 'r' ? kids(k, 't').map(t => t.text) : [])).join('').replace(/_x([0-9A-Fa-f]{4})_/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
+  const unX = (t: string) => t.replace(/_x([0-9A-Fa-f]{4})_/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
+  const textOf = (e: El) => unX(e.kids.flatMap(k => (k.name === 't' ? [k.text] : k.name === 'r' ? kids(k, 't').map(t => t.text) : [])).join(''));
   const shared = each(xml('xl/sharedStrings.xml'), 'si').map(textOf);
   // styles: cellXfs → bold/italic/colour/fill/alignment/number format
   const st = xml('xl/styles.xml');
@@ -414,7 +415,7 @@ export function readXlsx(bytes: Uint8Array): Sheet[] {
       // the value Excel last saved is shown instead (the opening note says so)
       if (f && v !== '' && /\[\d+\]|[A-Za-z_\\][\w.]*\[/.test(f.replace(/"[^"]*"/g, '').replace(/'[^']*'/g, ''))) { f = ''; cached++; }
       const xs = xfs[Number(c.attrs.s ?? 0)], st: Style = xs ? { ...xs } : {};
-      let val = f ? `=${f}` : t === 's' ? (shared[Number(v)] ?? (lostText++, '')) : t === 'inlineStr' ? textOf(kids(c, 'is')[0] ?? c) || v : t === 'str' ? v : t === 'b' ? (v === '1' ? 'TRUE' : 'FALSE') : t === 'e' ? v : v;
+      let val = f ? `=${f}` : t === 's' ? (shared[Number(v)] ?? (lostText++, '')) : t === 'inlineStr' ? textOf(kids(c, 'is')[0] ?? c) || v : t === 'str' ? unX(v) : t === 'b' ? (v === '1' ? 'TRUE' : 'FALSE') : t === 'e' ? v : v;
       // text that looks like a number (00123, 1e3) stays text: it is marked Text, as Excel shows it
       if (!f && (t === 's' || t === 'inlineStr' || t === 'str') && typeof literal(val) !== 'string') st.fmt = 'text';
       // text that starts with = is kept as text the same way; a formula in a cell formatted as Text still works out,
@@ -684,6 +685,9 @@ function namesXml(sheets: Sheet[], fileFormula: (f: string) => string) {
 /** Excel's mark for a formula whose answer spills (a dynamic array): cells point at it with cm="1". */
 export const DYNAMIC_META = `${XML}<metadata xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:xda="http://schemas.microsoft.com/office/spreadsheetml/2017/dynamicarray"><metadataTypes count="1"><metadataType name="XLDAPR" minSupportedVersion="120000" copy="1" pasteAll="1" pasteValues="1" merge="1" splitFirst="1" rowColShift="1" clearFormats="1" clearComments="1" assign="1" coerce="1" cellMeta="1"/></metadataTypes><futureMetadata name="XLDAPR" count="1"><bk><extLst><ext uri="{bdbb8cdc-fa1e-496e-a857-3c3f30c029c3}"><xda:dynamicArrayProperties fDynamic="1" fCollapsed="0"/></ext></extLst></bk></futureMetadata><cellMetadata count="1"><bk><rc t="1" v="0"/></bk></cellMetadata></metadata>`;
 
+/** Text as Excel writes it in a cell: a written _xHHHH_ escaped so it is not read as a character code, and a control
+ *  character XML cannot hold (or, for a carriage return, would turn into a plain line break) as _x0001_, _x000D_. */
+const xlText = (t: string) => t.replace(/_x([0-9A-Fa-f]{4})_/g, '_x005F_x$1_').replace(/[\u0000-\u0008\u000B-\u001F]/g, ch => `_x${ch.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}_`);
 /** values: what each cell works out to (saved with formulas, so other programs show it); spillOf: the block a
  *  formula's answer spills into, written as Excel writes a dynamic array. */
 export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r: number, c: number) => unknown, spillOf?: (s: Sheet, r: number, c: number) => { rows: number; cols: number; blocked?: boolean } | undefined): Uint8Array {
@@ -713,7 +717,8 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
   let cut = 0, dynamic = false;
   /* (an error Excel has had all along is written as one; a newer one is left for Excel to work out) */
   const errCode = (v: unknown) => (v instanceof Err && /^#(NULL!|DIV\/0!|VALUE!|REF!|NAME\?|NUM!|N\/A)$/.test(v.code) ? v.code : undefined);
-  const valueXml = (v: unknown) => (errCode(v) ? `<v>${errCode(v)}</v>` : v !== undefined && v !== null && typeof v !== 'object' ? `<v>${x(typeof v === 'boolean' ? (v ? '1' : '0') : String(v))}</v>` : '');
+  /* (a text answer as typed text is written: its control characters and carriage returns as Excel writes them) */
+  const valueXml = (v: unknown) => (errCode(v) ? `<v>${errCode(v)}</v>` : v !== undefined && v !== null && typeof v !== 'object' ? `<v>${x(typeof v === 'boolean' ? (v ? '1' : '0') : typeof v === 'string' ? xlText(v) : String(v))}</v>` : '');
   const valueType = (v: unknown) => (errCode(v) ? ' t="e"' : typeof v === 'string' ? ' t="str"' : typeof v === 'boolean' ? ' t="b"' : '');
   sheets.forEach((s, i) => {
     const byRow = new Map<number, [number, string][]>();
@@ -765,7 +770,7 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
       // escaped so Excel does not read it as a character code, and a control character XML cannot hold (or, for a
       // carriage return, would turn into a plain line break) is written as Excel writes it, _x000D_
       else { const tx = raw.startsWith("'") ? raw.slice(1) : raw; /* '007 is saved as the text 007, as Excel keeps it (WEBSPACES-11) */
-        if (tx.length > 32_767) cut++; cell = raw ? `<c r="${ref}"${sa} t="inlineStr"><is><t xml:space="preserve">${x(tx.slice(0, 32_767).replace(/_x([0-9A-Fa-f]{4})_/g, '_x005F_x$1_').replace(/[\u0000-\u0008\u000B\u000C\u000D\u000E-\u001F]/g, ch => `_x${ch.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}_`))}</t></is></c>` : `<c r="${ref}"${sa}/>`; }
+        if (tx.length > 32_767) cut++; cell = raw ? `<c r="${ref}"${sa} t="inlineStr"><is><t xml:space="preserve">${x(xlText(tx.slice(0, 32_767)))}</t></is></c>` : `<c r="${ref}"${sa}/>`; }
       put(r, c, cell);
     }
     const hidCols = new Set(s.hiddenCols ?? []), hidRows = new Set(s.hiddenRows ?? []);
