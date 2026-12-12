@@ -163,3 +163,14 @@ describe('SQLite', () => {
     expect(b.tables.map(t => t.name)).toEqual(['t']); expect(left).toEqual(['find']);
   });
 });
+
+describe('a table whose name SQLite keeps for itself', () => {
+  it('saves and opens again with its name (sqlite_export from a CSV)', async () => {
+    const b: M.Base = { id: 'b1', name: 'x', created: 1, updated: 2, tables: [{ id: 't1', name: 'sqlite_export', fields: [{ id: 'f1', name: 'Name', type: 'text' }], rows: [{ id: 'r1', v: { f1: 'a' } }], views: [{ id: 'v1', name: 'Grid', kind: 'grid' }] }] };
+    const file = await toSqlite(b, locate);
+    expect(await fromSqlite(file, 'x', locate)).toEqual(b);
+    const SQL = await sqlite(locate), db = new SQL.Database(file);
+    expect(db.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE '%export'")[0].values.flat()).toEqual(['_sqlite_export']);
+    db.close();
+  });
+});

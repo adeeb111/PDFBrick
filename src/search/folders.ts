@@ -7,6 +7,7 @@ import { textUnits, whereLabel, type Unit } from './extract';
 import { t, tn, locale } from '../i18n/i18n';
 import { joinSplitWords } from './split-words';
 import { pageTextRead } from '../text/page-text';
+import { fold } from './fold';
 
 interface Entry { path: string; name: string; folder: string; modified: number; size: number; units: Unit[]; /** the file as it was before each change the index saw (the Vault's version history), oldest first */ seen?: { modified: number; size: number }[]; /** its words were read from the page's picture (OCR) */ ocr?: boolean; /** it took too long to read: listed by name only, until it changes */ slow?: boolean }
 interface Found { path: string; size: number; modified: number }
@@ -27,6 +28,8 @@ function db(): Promise<IDBDatabase> {
   });
   return conn;
 }
+/** Counts the times the index was forgotten: an update started before the last one stops writing. */
+let forgotten = 0;
 // the index is read from storage once and kept while the window is open; adding or dropping a file updates both, so a
 // search does not read the whole index again on every key pressed
 let cache: Promise<Entry[]> | null = null;
@@ -36,13 +39,15 @@ async function all(): Promise<Entry[]> {
 }
 /** Forgets the whole index (Settings ▸ Privacy): the words read from the files go; the folders chosen stay. */
 export async function forgetIndex() {
+  /* an update reading the folders now stops, and writes nothing more (it would put back the words just forgotten) */
+  forgotten++;
   cache = null;
   try { localStorage.removeItem(META); } catch { /* not kept */ }
   const open = conn; conn = null;
   if (open) try { (await open).close(); } catch { /* it never opened */ }
   await new Promise<void>(res => { const r = indexedDB.deleteDatabase(DB); r.onsuccess = r.onerror = r.onblocked = () => res(); });
 }
-async function put(e: Entry) { const d = await db(); d.transaction(STORE, 'readwrite').objectStore(STORE).put(e); if (cache) { const l = await cache; const i = l.findIndex(x => x.path === e.path); if (i >= 0) l[i] = e; else l.push(e); } }
+async function keep(e: Entry, still: () => boolean = () => true) { const d = await db(); if (!still()) return; d.transaction(STORE, 'readwrite').objectStore(STORE).put(e); if (cache) { const l = await cache; const i = l.findIndex(x => x.path === e.path); if (i >= 0) l[i] = e; else l.push(e); } }
 /** Folders removed while the app runs: their words are dropped at once, and an update already reading one stops
  *  adding to it (it checks before each file), so a removed folder's words never stay searchable. */
 const removedFolders = new Set<string>();
@@ -174,7 +179,9 @@ export function readAhead<F extends { path: string; size: number }>(files: F[], 
 }
 
 /** Brings the index up to date. Unchanged files are skipped, so later updates are quick. */
-async function update(status: (s: string) => void, stop: () => boolean, full = false) {
+async function update(status: (s: string) => void, asked: () => boolean, full = false) {
+  /* (the index forgotten while this runs: it stops, and nothing it read is written) */
+  const mine = forgotten, stop = () => asked() || forgotten !== mine, put = (e: Entry) => keep(e, () => forgotten === mine);
   const folders = await invoke<string[]>('search_folders');
   const have = new Map((await all()).map(e => [e.path, e]));
   let read = 0, shown = performance.now(), wait = 2500;
@@ -229,6 +236,7 @@ async function update(status: (s: string) => void, stop: () => boolean, full = f
       if (performance.now() - shown > wait) { indexChanged(true); shown = performance.now(); wait = Math.min(20_000, wait * 2); }
     }
   }
+  if (stop()) return;
   for (const e of have.values()) if (!folders.includes(e.folder)) await drop(e.path);
   try { localStorage.setItem(META, String(Date.now())); } catch { /* not fatal */ }
   if (away.length) { status(t('Not reached now: {names}. What was read from there before is kept.', { names: away.join(', ') })); return; }
@@ -248,8 +256,13 @@ export const MORE_CAP = 1000;
  *  MORE_CAP, pages are searched only for a first place to show. */
 export function findIn<E extends Pick<Entry, 'name' | 'units'>>(entries: E[], q: string, regex: boolean, matchCase: boolean) {
   let re: RegExp;
-  try { re = regex ? new RegExp(q, matchCase ? 'g' : 'gi') : new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), matchCase ? 'g' : 'gi'); }
+  /* words are compared in one form (an accent written apart, a shaped Arabic letter, a soft hyphen: see fold), and a
+     space typed matches any run of spaces, a tab or a no-break space in the file */
+  const literal = () => fold(q).trim().split(/\s+/).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+');
+  try { re = new RegExp(regex ? q : literal(), matchCase ? 'g' : 'gi'); }
   catch { throw new Error(t('That pattern is not valid.')); }
+  /* (text all in ASCII is already in that form: most files are not copied again) */
+  const folded = (s: string) => (/[^\x00-\x7F]/.test(s) ? fold(s) : s);
   /** The first non-empty match at or after `from`, or null. */
   const next = (text: string, from: number) => {
     re.lastIndex = from;
@@ -261,16 +274,17 @@ export function findIn<E extends Pick<Entry, 'name' | 'units'>>(entries: E[], q:
   for (const e of entries) {
     const hits: { u: Unit; at: number; len: number }[] = [];
     // up to 5 places per file are shown; the rest are counted (several on one page count as more)
-    for (const u of e.units) {
+    for (const unit of e.units) {
       /* (the index's own note on a long PDF is for reading, not for finding: round 3, T1-6) */
-      if (u.where === 'Note') continue;
+      if (unit.where === 'Note') continue;
+      const text = folded(unit.text), u = text === unit.text ? unit : { ...unit, text };
       const first = next(u.text, 0);
       if (!first) continue;
       if (hits.length < 5) hits.push({ u, at: first.index, len: first[0].length }); else more++;
       while (more <= MORE_CAP && next(u.text, re.lastIndex)) more++;
     }
-    const inName = next(e.name, 0);
-    if (inName) hits.length || hits.push({ u: { where: 'File name', text: e.name }, at: inName.index, len: inName[0].length });
+    const name = folded(e.name), inName = next(name, 0);
+    if (inName) hits.length || hits.push({ u: { where: 'File name', text: name }, at: inName.index, len: inName[0].length });
     if (hits.length) { out.push({ e, hits }); total += hits.length; if (total > 400) { stopped = true; break; } }
   }
   return Object.assign(out, { more: Math.min(more, MORE_CAP + 1), stopped });
