@@ -193,7 +193,8 @@ export const SAY: Record<string, string[]> = {
 
 const STATE = 'pdfbrick.ask.talk';
 interface State { asked?: number; weather?: [string, string]; frust?: number; day?: string; last?: Record<string, string>; lastKey?: string }
-const state = (): State => { try { return JSON.parse(localStorage.getItem(STATE) || '{}') as State; } catch { return {}; } };
+/* (a damaged value, null or a list, reads as nothing: it once made the greeting throw, R5C-12) */
+const state = (): State => { try { const v: unknown = JSON.parse(localStorage.getItem(STATE) || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? v as State : {}; } catch { return {}; } };
 const save = (s: State) => { try { localStorage.setItem(STATE, JSON.stringify(s)); } catch { /* the session forgets */ } };
 const dayOf = (now: Date) => `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
 

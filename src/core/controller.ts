@@ -343,6 +343,20 @@ export class DocumentController {
     // was saved) and any marked to keep. The oldest before the current one go first, then the far end of the redo
     // branch, so a document undone to its start still has a limit.
     const keep = (r: Revision, i: number) => i === 0 || i === d.cursor || r.id === d.savedRevisionId || !!r.keep;
+    // The all-documents budget is shared: over it, the oldest undo steps of any open document go first (by time, those
+    // a document keeps aside), so the file being worked on keeps its undo while idle tabs give up their oldest steps.
+    // Only this document was trimmed before, and it lost all its steps at once while the others kept theirs (R5C-07).
+    const cap = this.limits.maxTotalBytes;
+    while (cap !== undefined && all() > cap) {
+      let pick: { o: OpenDocument; k: number } | null = null;
+      for (const o of this.docs.values()) {
+        const k = o.revisions.findIndex((r, i) => i > 0 && i < o.cursor && r.id !== o.savedRevisionId && !r.keep);
+        if (k >= 0 && (!pick || o.revisions[k].at < pick.o.revisions[pick.k].at)) pick = { o, k };
+      }
+      if (!pick) break;
+      pick.o.revisions.splice(pick.k, 1);
+      if (pick.k < pick.o.cursor) pick.o.cursor--;
+    }
     while (d.revisions.length > 2 && (d.revisions.length > this.limits.maxRevisions || over())) {
       let k = d.revisions.findIndex((r, i) => i < d.cursor && !keep(r, i));
       if (k < 0) { k = d.revisions.length - 1; while (k > d.cursor && keep(d.revisions[k], k)) k--; if (k <= d.cursor) break; }

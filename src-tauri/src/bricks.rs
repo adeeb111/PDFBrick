@@ -88,7 +88,7 @@ fn changeable(roots: &[Root], path: &str) -> Result<PathBuf, String> {
 /// opened here without letting anyone else delete or rename it while it is open (that open fails while another runner
 /// holds it), and renamed through that handle, never over a file that is there.
 #[cfg(windows)]
-fn rename_new(from: &Path, to: &Path) -> Result<(), String> {
+pub(crate) fn rename_new(from: &Path, to: &Path) -> Result<(), String> {
     use std::os::windows::ffi::OsStrExt;
     use windows::Win32::Foundation::CloseHandle;
     use windows::Win32::Storage::FileSystem::{CreateFileW, FileRenameInfo, SetFileInformationByHandle, DELETE, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_READ_ATTRIBUTES, FILE_RENAME_INFO, FILE_SHARE_MODE, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING, SYNCHRONIZE};
@@ -110,7 +110,7 @@ fn rename_new(from: &Path, to: &Path) -> Result<(), String> {
     done
 }
 #[cfg(not(windows))]
-fn rename_new(from: &Path, to: &Path) -> Result<(), String> {
+pub(crate) fn rename_new(from: &Path, to: &Path) -> Result<(), String> {
     use std::{ffi::CString, os::unix::ffi::OsStrExt};
     let c = |p: &Path| CString::new(p.as_os_str().as_bytes()).map_err(|e| e.to_string());
     let (a, b) = (c(from)?, c(to)?);

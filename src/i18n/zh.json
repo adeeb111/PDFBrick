@@ -8777,5 +8777,7 @@
   "Some numbers in the file are larger than PDF/A allows.": "文件中有数字超过 PDF/A 允许的范围。",
   "Some content nests its graphics states deeper than PDF/A allows (28 levels).": "部分内容的图形状态嵌套层数超过 PDF/A 允许的上限（28 层）。",
   "Some content uses drawing commands PDF does not define, which PDF/A does not allow.": "部分内容使用了 PDF 未定义的绘图命令，PDF/A 不允许。",
-  "Transparency in the file is blended in CMYK, but the copy has only an sRGB colour profile.": "文件中的透明效果以 CMYK 混合，但副本只有 sRGB 颜色配置文件。"
+  "Transparency in the file is blended in CMYK, but the copy has only an sRGB colour profile.": "文件中的透明效果以 CMYK 混合，但副本只有 sRGB 颜色配置文件。",
+  "Reload PDFBrick? Unsaved changes may be lost: {names}": "重新加载 PDFBrick？未保存的更改可能会丢失：{names}",
+  "Reload": "重新加载"
 }

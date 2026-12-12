@@ -9937,5 +9937,7 @@
   "Some numbers in the file are larger than PDF/A allows.": "Certains nombres du fichier dépassent ce que PDF/A autorise.",
   "Some content nests its graphics states deeper than PDF/A allows (28 levels).": "Certains contenus imbriquent leurs états graphiques plus profondément que PDF/A ne l'autorise (28 niveaux).",
   "Some content uses drawing commands PDF does not define, which PDF/A does not allow.": "Certains contenus utilisent des commandes de dessin que PDF ne définit pas, ce que PDF/A n'autorise pas.",
-  "Transparency in the file is blended in CMYK, but the copy has only an sRGB colour profile.": "La transparence du fichier est fusionnée en CMJN, mais la copie n'a qu'un profil de couleur sRVB."
+  "Transparency in the file is blended in CMYK, but the copy has only an sRGB colour profile.": "La transparence du fichier est fusionnée en CMJN, mais la copie n'a qu'un profil de couleur sRVB.",
+  "Reload PDFBrick? Unsaved changes may be lost: {names}": "Recharger PDFBrick ? Des modifications non enregistrées peuvent être perdues : {names}",
+  "Reload": "Recharger"
 }

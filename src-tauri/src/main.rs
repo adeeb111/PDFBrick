@@ -33,6 +33,8 @@ fn main() {
         cli::Parsed::Run(job) => Some(job),
     };
     let cli_run = job.is_some();
+    // the window's mark for the installer (tray.rs); command-line runs and `pdfbrick mcp` make none
+    if !cli_run { tray::hold_window_mark(); }
     let mut builder = tauri::Builder::default();
     if job.is_none() {
         builder = builder

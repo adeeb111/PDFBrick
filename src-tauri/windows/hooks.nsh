@@ -79,14 +79,47 @@ Var PdfbrickCardWnd
   ${EndIf}
 !macroend
 
+; Whether PDFBrick's window is open: $0 is 0 when it is, as FindProcessCurrentUser answers (R5C-04).
+; The same pdfbrick.exe also runs with no window: "pdfbrick mcp", which an AI app on this PC keeps running, and
+; command-line runs. Counting those as "PDFBrick is open" asked the person to close a window that was not there, and
+; silent and Store updates quit with 1618 every time. The window (also when hidden in the tray, where it may hold
+; unsaved work) holds a named mutex, Local\PDFBrick.Window (window_mark in src-tauri/src/main.rs); with none, the
+; helpers left are ended here, as they keep nothing.
+; Only when the copy installed now makes that mark: this installer writes WindowMark = its version beside
+; DisplayVersion (NSIS_HOOK_POSTINSTALL). An older copy, or one an older installer put back, makes no mark, and any
+; pdfbrick.exe then counts as open, as before.
+!macro PDFBRICK_FIND_APP
+  Push $1
+  ReadRegStr $0 SHCTX "${UNINSTKEY}" "WindowMark"
+  ReadRegStr $1 SHCTX "${UNINSTKEY}" "DisplayVersion"
+  ${If} $0 != ""
+  ${AndIf} $0 == $1
+    ; SYNCHRONIZE (0x00100000): only to see whether it is there
+    System::Call 'kernel32::OpenMutexW(i 0x00100000, i 0, w "Local\PDFBrick.Window") p.r0'
+    ${If} $0 != 0
+      System::Call 'kernel32::CloseHandle(p r0)'
+      StrCpy $0 0
+    ${Else}
+      nsis_tauri_utils::KillProcessCurrentUser "${MAINBINARYNAME}.exe"
+      Pop $0
+      ; (a moment for Windows to let go of the program file, as Tauri's own check waits)
+      Sleep 500
+      StrCpy $0 1
+    ${EndIf}
+  ${Else}
+    nsis_tauri_utils::FindProcessCurrentUser "${MAINBINARYNAME}.exe"
+    Pop $0
+  ${EndIf}
+  Pop $1
+!macroend
+
 ; Behind the card a running PDFBrick would be closed without asking (Tauri's quiet mode does that), losing unsaved
 ; work: it is asked here first, and nothing goes on until PDFBrick is closed or the person cancels.
 !macro PDFBRICK_WAIT_FOR_APP verb
   ${If} $PdfbrickCard = 1
     Push $0
     ${Do}
-      nsis_tauri_utils::FindProcessCurrentUser "${MAINBINARYNAME}.exe"
-      Pop $0
+      !insertmacro PDFBRICK_FIND_APP
       ${If} $0 <> 0
         ${Break}
       ${EndIf}
@@ -94,7 +127,7 @@ Var PdfbrickCardWnd
       System::Call 'user32::ShowWindow(p $PdfbrickCardWnd, i 0)'
       ; no /SD: behind the card the installer runs silent, and a silent default answered Cancel at once, so the setup
       ; opened and closed with PDFBrick open; the card is a person at the screen, who must see the question
-      MessageBox MB_ICONINFORMATION|MB_RETRYCANCEL|MB_TOPMOST "PDFBrick is open.$\n$\nSave your work and close PDFBrick, then press Retry to ${verb}." IDRETRY +3
+      MessageBox MB_ICONINFORMATION|MB_RETRYCANCEL|MB_TOPMOST "PDFBrick is open.$\n$\nSave your work and close PDFBrick, then press Retry to ${verb}.$\n$\nNo window? It is in the tray by the clock: right-click its icon and choose Quit PDFBrick." IDRETRY +3
       Pop $0
       Abort
       System::Call 'user32::ShowWindow(p $PdfbrickCardWnd, i 8)'
@@ -104,8 +137,7 @@ Var PdfbrickCardWnd
     ; silent, passive and update runs (/S, /P, /UPDATE) have nobody to ask: with PDFBrick open they change nothing and
     ; stop, with the exit code deployment tools know as "busy, try again later" (1618)
     Push $0
-    nsis_tauri_utils::FindProcessCurrentUser "${MAINBINARYNAME}.exe"
-    Pop $0
+    !insertmacro PDFBRICK_FIND_APP
     ${If} $0 = 0
       ${If} ${Silent}
         !insertmacro WriteErrorToConsole "PDFBrick is open. Close it, then run this again to ${verb}."
@@ -166,6 +198,8 @@ Var PdfbrickCardWnd
   WriteRegStr HKCU "Software\Classes\PDFBrick.brick\DefaultIcon" "" '"$INSTDIR\filetypes\brick.ico",0'
   Pop $0
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+  ; the copy installed now marks its window, so the next setup can tell it from the windowless helpers (PDFBRICK_FIND_APP)
+  WriteRegStr SHCTX "${UNINSTKEY}" "WindowMark" "${VERSION}"
 !macroend
 
 ; Removes the right-click menu entries PDFBrick added for this user.
