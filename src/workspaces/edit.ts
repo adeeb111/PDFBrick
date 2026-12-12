@@ -1592,8 +1592,8 @@ async function duplicateSlide() {
     kind: 'insert-blank', label: t('Duplicated the slide'),
     async run(bytes) {
       const doc = await PDFDocument.load(bytes, { updateMetadata: false });
-      const [copy] = await doc.copyPages(doc, [state.currentPage]);
-      doc.insertPage(at, copy);
+      /* (its links open the file's own pages, not stray copies of them) */
+      await (await import('../core/carry')).duplicatePages(doc, [state.currentPage], at);
       return doc.save();
     },
   });
