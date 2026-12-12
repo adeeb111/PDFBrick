@@ -240,13 +240,15 @@ export function trackEdits(root: HTMLElement, on: () => boolean): () => void {
     }
     if (DELETE.test(e.inputType)) {
       const back = !e.inputType.endsWith('Forward');
-      if (r.collapsed) sel.modify('extend', back ? 'backward' : 'forward', /Word/.test(e.inputType) ? 'word' : /Line/.test(e.inputType) ? 'lineboundary' : 'character');
+      /* (taken before modify(): getRangeAt gives the selection's own range, which modify() then widens) */
+      const wasCollapsed = r.collapsed, from = { node: r.startContainer, offset: r.startOffset };
+      if (wasCollapsed) sel.modify('extend', back ? 'backward' : 'forward', /Word/.test(e.inputType) ? 'word' : /Line/.test(e.inputType) ? 'lineboundary' : 'character');
       const range = sel.getRangeAt(0);
       if (range.collapsed) return;
       /* (a letter at a time is one step for as long as it goes on; a cut, a dragged or a selected deletion one of its own) */
-      remember(box, r.collapsed && /^deleteContent(Backward|Forward)$/.test(e.inputType) ? 'delete' : 'other');
+      remember(box, wasCollapsed && /^deleteContent(Backward|Forward)$/.test(e.inputType) ? 'delete' : 'other');
       const res = markDeleted(range, root);
-      if (res === false) { if (r.collapsed) { sel.removeAllRanges(); sel.addRange(r); } return; }
+      if (res === false) { if (wasCollapsed) caret(from.node, from.offset); return; }
       e.preventDefault();
       // the cursor goes before the deleted text when deleting backwards, after it when deleting forwards (a paragraph
       // break is not taken out while tracking: the cursor just moves over it)
