@@ -929,6 +929,10 @@ export class Calc {
     if (name in AGG) return this.aggregate(name, n, sheet);
     /* (an older name, and one formula.js keeps nested: NORM.S.DIST is F.NORM.S.DIST) */
     if (name in ALIAS && !(name in OWN)) return this.call({ ...n, name: ALIAS[name] }, sheet);
+    if (name in CUMULATIVE) {
+      const [to, lo, hi] = CUMULATIVE[name]; if (n.args.length < lo || n.args.length > hi) return ERR.val;
+      return this.call({ ...n, name: to, args: [...n.args.slice(0, lo), { k: 'lit', v: true }, ...n.args.slice(lo)] }, sheet);
+    }
     const fn = name.split('.').reduce<unknown>((o, k) => (o && typeof o === 'object' || typeof o === 'function' ? (o as Record<string, unknown>)[k] : undefined), F as unknown);
     if (typeof fn !== 'function' && !(name in OWN)) return ERR.name;
     const args = n.args.map(a => this.eval(a, sheet));
@@ -1794,6 +1798,8 @@ const OWN: Record<string, (a: Val[]) => Val> = {
     if (typeof v === 'boolean') return v ? 'TRUE' : 'FALSE';
     const f = str(fmt), x = typeof v === 'number' ? v : num(v);
     if (x instanceof Err) return typeof v === 'string' ? (f.includes('@') ? f.replace(/@/g, v) : v) : x;
+    /* a date or time before Excel's first day cannot be shown (Excel gives #VALUE!, not a year before 1900) */
+    if (x < 0 && !f.includes(';')) { const bare = f.replace(/\[(?![hms]+\])[^\]]*\]/gi, '').replace(/"[^"]*"|\\./g, ''); if (/[ymdhs]/i.test(bare.replace(/[eE][+-]/g, '')) && !/[0#?]/.test(bare.replace(/\.0+/g, ''))) return ERR.val; }
     return formatText(x, f);
   },
   DATEVALUE: ([v]) => {
@@ -1992,8 +1998,121 @@ function spread(args: Val[], less: 0 | 1, root: boolean): Val {
   const m = (xs as number[]).reduce((s, v) => s + v, 0) / n, v = (xs as number[]).reduce((s, x) => s + (x - m) ** 2, 0) / (n - less);
   return root ? Math.sqrt(v) : v;
 }
+/** Whether a formula uses a function worked out here only approximately (the statistical distributions and their
+ *  inverses, special functions such as GAMMA and BESSELJ, and the finance ones found by trying values over and over):
+ *  its answer agrees with Excel's to about eight significant digits, not the last few. */
+export const inexactFormula = (f: string): boolean => /(?:^|[^\w.])(?:_xlfn\.)?(?:NORM|LOGNORM|LOGINV|CHI|F\.|FDIST|FINV|FTEST|T\.|TDIST|TINV|TTEST|BETA|GAMMA|EXPON|WEIBULL|POISSON|BINOM|CRITBINOM|NEGBINOM|HYPGEOM|CONFIDENCE|Z\.TEST|ZTEST|GAUSS|PHI|ERF|BESSEL|IRR|XIRR|MIRR|RATE|YIELD|PRICE|DURATION|MDURATION|ODDF|ODDL)[\w.]*\s*\(/i.test(f);
 /** Older names Excel still opens (STDEV, VAR, RANK…) and those formula.js keeps a level deeper. */
-const ALIAS: Record<string, string> = { STDEV: 'STDEV.S', STDEVP: 'STDEV.P', VAR: 'VAR.S', VARP: 'VAR.P', MODE: 'MODE.SNGL', RANK: 'RANK.EQ', PERCENTILE: 'PERCENTILE.INC', QUARTILE: 'QUARTILE.INC', PERCENTRANK: 'PERCENTRANK.INC', 'CEILING.PRECISE': 'ISO.CEILING', 'FORECAST.LINEAR': 'FORECAST', PEARSON: 'CORREL' };
+const ALIAS: Record<string, string> = { CHIDIST: 'CHISQ.DIST.RT', CHIINV: 'CHISQ.INV.RT', CHITEST: 'CHISQ.TEST', FDIST: 'F.DIST.RT', FINV: 'F.INV.RT', TINV: 'T.INV.2T', TTEST: 'T.TEST', STDEV: 'STDEV.S', STDEVP: 'STDEV.P', VAR: 'VAR.S', VARP: 'VAR.P', MODE: 'MODE.SNGL', RANK: 'RANK.EQ', PERCENTILE: 'PERCENTILE.INC', QUARTILE: 'QUARTILE.INC', PERCENTRANK: 'PERCENTRANK.INC', 'CEILING.PRECISE': 'ISO.CEILING', 'FORECAST.LINEAR': 'FORECAST', PEARSON: 'CORREL' };
+/** Older names that are always cumulative, for the newer function with its cumulative argument TRUE put in at this
+ *  place: NORMSDIST(x) is NORM.S.DIST(x,TRUE), BETADIST(x,a,b,[A],[B]) is BETA.DIST(x,a,b,TRUE,[A],[B]). With the
+ *  fewest and most arguments Excel takes. */
+const CUMULATIVE: Record<string, [string, number, number]> = { NORMSDIST: ['NORM.S.DIST', 1, 1], LOGNORMDIST: ['LOGNORM.DIST', 3, 3], BETADIST: ['BETA.DIST', 3, 5] };
+/** A formula.js function by its name (NORM.S.DIST), with its error made one of these. */
+const viaF = (name: string, ...a: unknown[]): Val => {
+  const fn = name.split('.').reduce<unknown>((o, k) => (o && (typeof o === 'object' || typeof o === 'function') ? (o as Record<string, unknown>)[k] : undefined), F as unknown);
+  if (typeof fn !== 'function') return ERR.name;
+  try {
+    const r = (fn as (...x: unknown[]) => unknown)(...a);
+    if (r instanceof Error) return new Err(r.message?.startsWith('#') ? r.message : '#VALUE!');
+    return typeof r === 'number' ? (Number.isFinite(r) ? r : ERR.num) : (r as Val) ?? null;
+  } catch { return ERR.val; }
+};
+/** One number (a block where one is wanted is #VALUE!). */
+const one = (v: Val): number | Err => (isArr(v) ? ERR.val : num(v));
+/** The numbers given (a block or one value), each as a number, or the first error. */
+const numsOf = (v: Val): number[] | Err => {
+  const out: number[] = [];
+  for (const x of asArr(v).flat()) { if (x instanceof Err) return x; if (typeof x === 'number') out.push(x); }
+  return out;
+};
+/* the right tail of the chi-squared distribution */
+const chiRight = (x: number, df: number): Val => { const c = viaF('CHISQ.DIST', x, df, true); return typeof c === 'number' ? 1 - c : c; };
+/* the right tail of Student's t distribution, for any x (formula.js takes x of 0 or more only) */
+const tRight = (x: number, df: number): Val => { if (x >= 0) return viaF('T.DIST.RT', x, df); const r = viaF('T.DIST.RT', -x, df); return typeof r === 'number' ? 1 - r : r; };
+Object.assign(OWN, {
+  /** ATAN2(x, y): the angle of the point (x, y), x first as in Excel (JavaScript's Math.atan2 takes y first) */
+  ATAN2: ([x, y]: Val[]) => {
+    const a = one(x), b = one(y); if (a instanceof Err) return a; if (b instanceof Err) return b;
+    return a === 0 && b === 0 ? ERR.div : Math.atan2(b, a);
+  },
+  /** COUNTA: every value that is there, empty text ("" from a formula or in a block) and errors too; only empty cells
+   *  are left out */
+  COUNTA: (args: Val[]) => args.reduce<number>((n, v) => n + (isArr(v) ? (v as Val[][]).flat().filter(x => x !== null && x !== undefined).length : v === null || v === undefined ? 0 : 1), 0),
+  /** ERF(lower, [upper]): from 0 to lower, or from lower to upper when upper is given */
+  ERF: ([lo, hi]: Val[]) => {
+    const a = one(lo); if (a instanceof Err) return a;
+    const ea = viaF('ERF', a); if (hi === undefined || hi === null || typeof ea !== 'number') return ea;
+    const b = one(hi); if (b instanceof Err) return b;
+    const eb = viaF('ERF', b); return typeof eb === 'number' ? eb - ea : eb;
+  },
+  /** T.DIST(x, df, cumulative): the left tail when cumulative, else the density */
+  'T.DIST': ([x, df, cum]: Val[]) => {
+    const t = one(x), d = one(df), c = cum === undefined || isArr(cum) ? ERR.val : truth(cum);
+    if (t instanceof Err) return t; if (d instanceof Err) return d; if (c instanceof Err) return c;
+    const n = Math.trunc(d); if (n < 1) return ERR.num;
+    if (c) { const r = tRight(t, n); return typeof r === 'number' ? 1 - r : r; }
+    const lg = (z: number) => viaF('GAMMALN', z) as number;
+    return Math.exp(lg((n + 1) / 2) - lg(n / 2)) / Math.sqrt(n * Math.PI) * (1 + t * t / n) ** (-(n + 1) / 2);
+  },
+  /** T.DIST.RT(x, df): the right tail, for x under 0 too */
+  'T.DIST.RT': ([x, df]: Val[]) => {
+    const t = one(x), d = one(df); if (t instanceof Err) return t; if (d instanceof Err) return d;
+    const n = Math.trunc(d); return n < 1 ? ERR.num : tRight(t, n);
+  },
+  /** T.TEST(array1, array2, tails, type): type 1 paired, 2 two samples of equal variance, 3 of unequal variance */
+  'T.TEST': ([a1, a2, tl, ty]: Val[]) => {
+    const tails = one(tl), type = one(ty); if (tails instanceof Err) return tails; if (type instanceof Err) return type;
+    const T = Math.trunc(tails), K = Math.trunc(type);
+    if ((T !== 1 && T !== 2) || K < 1 || K > 3) return ERR.num;
+    let t: number, df: number;
+    if (K === 1) {
+      const A = asArr(a1).flat(), B = asArr(a2).flat();
+      if (A.length !== B.length) return ERR.na;
+      const d: number[] = [];
+      for (let i = 0; i < A.length; i++) { const x = A[i], y = B[i]; if (x instanceof Err) return x; if (y instanceof Err) return y; if (typeof x === 'number' && typeof y === 'number') d.push(x - y); }
+      const n = d.length; if (n < 2) return ERR.div;
+      const m = d.reduce((s, v) => s + v, 0) / n, v = d.reduce((s, x) => s + (x - m) ** 2, 0) / (n - 1);
+      if (v === 0) return ERR.div;
+      t = Math.abs(m) / Math.sqrt(v / n); df = n - 1;
+    } else {
+      const A = numsOf(a1), B = numsOf(a2); if (A instanceof Err) return A; if (B instanceof Err) return B;
+      const n1 = A.length, n2 = B.length; if (n1 < 2 || n2 < 2) return ERR.div;
+      const m1 = A.reduce((s, v) => s + v, 0) / n1, m2 = B.reduce((s, v) => s + v, 0) / n2;
+      const v1 = A.reduce((s, x) => s + (x - m1) ** 2, 0) / (n1 - 1), v2 = B.reduce((s, x) => s + (x - m2) ** 2, 0) / (n2 - 1);
+      if (K === 2) { const sp = ((n1 - 1) * v1 + (n2 - 1) * v2) / (n1 + n2 - 2); if (sp === 0) return ERR.div; t = Math.abs(m1 - m2) / Math.sqrt(sp * (1 / n1 + 1 / n2)); df = n1 + n2 - 2; }
+      else { const q1 = v1 / n1, q2 = v2 / n2; if (q1 + q2 === 0) return ERR.div; t = Math.abs(m1 - m2) / Math.sqrt(q1 + q2); df = (q1 + q2) ** 2 / (q1 * q1 / (n1 - 1) + q2 * q2 / (n2 - 1)); }
+    }
+    /* (Excel's degrees of freedom for unequal variances are not cut to a whole number) */
+    const r = K === 3 ? tailT(t, df) : tRight(t, df);
+    return typeof r === 'number' ? r * T : r;
+  },
+  /** CHISQ.TEST(actual, expected): the chance of the chi-squared statistic, with (rows-1)×(columns-1) degrees of
+   *  freedom, or one less than the count for a single row or column */
+  'CHISQ.TEST': ([act, exp]: Val[]) => {
+    if (!isArr(act) || !isArr(exp)) return ERR.na;
+    const r = act.length, c = act[0]?.length ?? 0;
+    if (exp.length !== r || (exp[0]?.length ?? 0) !== c) return ERR.na;
+    let x2 = 0;
+    for (let i = 0; i < r; i++) for (let j = 0; j < c; j++) {
+      const a = act[i][j], e = exp[i][j];
+      if (a instanceof Err) return a; if (e instanceof Err) return e;
+      if (typeof a !== 'number' || typeof e !== 'number') continue;
+      if (e === 0) return ERR.div;
+      x2 += (a - e) ** 2 / e;
+    }
+    const df = r === 1 || c === 1 ? r * c - 1 : (r - 1) * (c - 1);
+    return df < 1 ? ERR.na : chiRight(x2, df);
+  },
+  /** CHISQ.DIST.RT(x, df): the right tail (formula.js refuses x under 1) */
+  'CHISQ.DIST.RT': ([x, df]: Val[]) => {
+    const a = one(x), d = one(df); if (a instanceof Err) return a; if (d instanceof Err) return d;
+    const n = Math.trunc(d); return a < 0 || n < 1 || n > 1e10 ? ERR.num : chiRight(a, n);
+  },
+});
+/* the right tail of Student's t for degrees of freedom that need not be whole (by the regularized incomplete beta:
+   half of I(df/(df+t²); df/2, 1/2)) */
+const tailT = (t: number, df: number): Val => { const r = viaF('BETA.DIST', df / (df + t * t), df / 2, 0.5, true); return typeof r === 'number' ? r / 2 : r; };
 
 /** Functions whose answer is a date. */
 /** The weekend of WORKDAY.INTL and NETWORKDAYS.INTL, by day of the week (0 Sunday … 6 Saturday): Excel's codes (1 Saturday
