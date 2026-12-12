@@ -15,6 +15,7 @@ import { notesInOrder } from '../src/office/hf-edit';
 const FILE = join(__dirname, 'fixtures/office-r5/r5-features.docx');
 const load = () => new Uint8Array(readFileSync(FILE));
 const doc = (b: Uint8Array) => strFromU8(safeUnzip(b)['word/document.xml']);
+const relsOf = (b: Uint8Array) => strFromU8(safeUnzip(b)['word/_rels/document.xml.rels']);
 
 /** One save as the app does it (saveas.ts wordBytes), from the file as it opens. */
 async function save(cur: Uint8Array, edit: (html: string) => string = h => h): Promise<Uint8Array> {
@@ -48,4 +49,19 @@ describe('Word: a paragraph holding a floating text box, with a chart in the par
       }
       expect(doc(all[10])).toContain('e10');
     }, 60_000);
+});
+
+describe('Word: links', () => {
+  it('saved ten times with no edit, the relationships stay as they were', async () => {
+    const all = await cycles(10, h => h);
+    const ext = (b: Uint8Array) => (relsOf(b).match(/TargetMode="External"/g) ?? []).length;
+    for (const b of all) expect(ext(b)).toBe(ext(all[0]));
+    expect(relsOf(all[10]).length).toBeLessThanOrEqual(relsOf(all[1]).length);
+  }, 60_000);
+  it('a link in an edited paragraph is the file\'s own relationship again', async () => {
+    const all = await cycles(3, (h, r) => h.replace(/Jane Customer/, m => `${m} e${r}`));
+    const ext = (b: Uint8Array) => (relsOf(b).match(/TargetMode="External"/g) ?? []).length;
+    for (const b of all) expect(ext(b)).toBe(ext(all[0]));
+    for (const id of [...doc(all[3]).matchAll(/<w:hyperlink\b[^>]*\br:id="([^"]+)"/g)].map(m => m[1])) expect(relsOf(all[3])).toContain(`Id="${id}"`);
+  }, 60_000);
 });

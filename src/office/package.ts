@@ -36,6 +36,10 @@ function rels(xml: string): Rel[] {
 const relsXml = (list: Rel[]) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${list.map(r => r.xml).join('')}</Relationships>`;
 const relXml = (id: string, type: string, target: string, mode?: string) => `<Relationship Id="${esc(id)}" Type="${esc(type)}" Target="${esc(target)}"${mode ? ` TargetMode="${esc(mode)}"` : ''}/>`;
 const ofType = (r: Rel, end: string) => r.type.endsWith(`/${end}`);
+/* a link a part already has (same kind, same address) is that one again: saving again and again never adds a copy */
+const sameLink = (list: Rel[], x: Rel) => (x.mode === 'External' ? list.find(o => o.mode === 'External' && o.type === x.type && o.target === x.target) : undefined);
+/* a part's relationships without the links nothing in it points at any more */
+const usedLinks = (list: Rel[], xml: string) => { const u = new Set([...xml.matchAll(/\b(?:r:[\w]+|o:relid)="([^"]+)"/g)].map(m => m[1])); return list.filter(r => !(r.mode === 'External' && ofType(r, 'hyperlink') && !u.has(r.id))); };
 /** A part's name from a relationship target, relative to the folder of the part that holds the relationship. */
 function resolve(from: string, target: string) {
   if (target.startsWith('/')) return target.slice(1);
@@ -236,6 +240,7 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
     const oR = rels(txt(O, relsOf(oPart))), fR = rels(txt(F, relsOf(fPart))), rn = new Map<string, string>(), add: Rel[] = [];
     const taken = new Set(oR.map(x => x.id));
     for (const x of fR) {
+      const had = sameLink(oR, x); if (had) { rn.set(x.id, had.id); continue; }
       let id: string, k = 0; do id = `rIdPBn${++k}`; while (taken.has(id)); taken.add(id); rn.set(x.id, id);
       if (x.mode === 'External') add.push({ ...x, id, xml: relXml(id, x.type, x.target, x.mode) });
       else { const to = copy(resolve(fPart, x.target), resolve(oPart, x.target)); add.push({ ...x, id, xml: relXml(id, x.type, relative(oPart, to)) }); }
@@ -251,7 +256,7 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
     const root = new RegExp(`<w:${kind}s\\b[^>]*>`).exec(have)?.[0] ?? `<w:${kind}s xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">`;
     notesParts.push(oPart);
     set(out, oPart, `${XML_DECL}${rootWith(root, new RegExp(`<w:${kind}s\\b[^>]*>`).exec(fresh)?.[0] ?? '')}${seps.join('')}${items.join('')}</w:${kind}s>`);
-    if (add.length) set(out, relsOf(oPart), relsXml([...oR, ...add]));
+    { const all = usedLinks([...oR, ...add], txt(out, oPart)); if (all.length !== oR.length || add.length) set(out, relsOf(oPart), relsXml(all)); }
   };
   /* a part of the new file put in place of the original's part of the same kind (its root's namespaces kept and
      added to, its pictures and links added to the original part's relationships) */
@@ -260,6 +265,7 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
     if (!root || !froot) { out[oPart] = F[fPart]; return; }
     const oR = rels(txt(O, relsOf(oPart))), fR = rels(txt(F, relsOf(fPart))), rn = new Map<string, string>(), taken = new Set(oR.map(x => x.id)), add: Rel[] = [];
     for (const x of fR) {
+      const had = sameLink(oR, x); if (had) { rn.set(x.id, had.id); continue; }
       let id: string, k = 0; do id = `rIdPBc${++k}`; while (taken.has(id)); taken.add(id); rn.set(x.id, id);
       if (x.mode === 'External') add.push({ ...x, id, xml: relXml(id, x.type, x.target, x.mode) });
       else { const to = copy(resolve(fPart, x.target), resolve(oPart, x.target)); add.push({ ...x, id, xml: relXml(id, x.type, relative(oPart, to)) }); }
@@ -267,7 +273,7 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
     const inner = shiftIds(fresh.slice(fresh.indexOf(froot[1]) + froot[1].length).replace(new RegExp(`</${froot[2]}>\\s*$`), '')).replace(/\b(r:(?:id|embed|link))="([^"]+)"/g, (w, a, x) => (rn.has(x) ? `${a}="${rn.get(x)}"` : w));
     set(out, oPart, `${XML_DECL}${rootWith(root, froot[1])}${inner}</${/^<([\w:.-]+)/.exec(root)![1]}>`);
     notesParts.push(oPart); wholeNew.add(oPart);
-    if (add.length) set(out, relsOf(oPart), relsXml([...oR, ...add]));
+    { const all = usedLinks([...oR, ...add], txt(out, oPart)); if (all.length !== oR.length || add.length) set(out, relsOf(oPart), relsXml(all)); }
   };
   const rename = new Map<string, string>();
   const oByPart = (part: string) => oRels.find(r => r.mode !== 'External' && resolve(main, r.target) === part);
@@ -289,6 +295,7 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
     { const oSrc = r.type.endsWith('/customXml') ? Object.keys(O).find(k => /^customXml\/item(?!Props)[^/]*\.xml$/i.test(k) && strFromU8(O[k]).includes('officeDocument/2006/bibliography')) : undefined;
       /* (its sources, the original's and those added here, written into its own part) */
       if (oSrc) { if (src && F[src] && strFromU8(F[src]).includes('officeDocument/2006/bibliography')) set(out, oSrc, sourcesInto(strFromU8(O[oSrc]), strFromU8(F[src]))); continue; } }
+    const had = sameLink(oRels, r); if (had) { rename.set(r.id, had.id); continue; }
     const id = nextId(); rename.set(r.id, id);
     if (r.mode === 'External') { keepRels.push({ ...r, id, xml: relXml(id, r.type, r.target, r.mode) }); continue; }
     const name = copy(src, resolve(main, r.target));
@@ -551,7 +558,8 @@ export function mergeDocx(original: Uint8Array, fresh: Uint8Array, keep: Record<
       drop(resolve(main, r.target));
     }
   }
-  set(out, relPart, relsXml(keepRels));
+  /* (links the body no longer points at go: one written again for a kept paragraph, or left by an earlier save) */
+  set(out, relPart, relsXml(usedLinks(keepRels, body)));
   set(out, '[Content_Types].xml', addTypes(ct, newTypes, newDefaults));
   return pack(out);
 }
