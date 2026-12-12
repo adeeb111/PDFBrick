@@ -4,11 +4,12 @@
 // XMP (6.6.2.1), pop-ups not set to print (6.3.2) and transparency blended in CMYK with only an sRGB profile (6.2.4.3).
 // R5R-05/12: pictures asked to be smoothed (6.2.8-3, inline ones too), PostScript drawings (6.2.9) and the document's
 // own scripts (the JavaScript list in /Names: JavaScript actions, 6.6.1) are taken out.
-import { PDFDocument, PDFName, PDFDict, PDFArray, PDFString, PDFHexString, PDFNumber, PDFRef, PDFStream, PDFRawStream, PDFBool, decodePDFRawStream, type PDFObject } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFDict, PDFArray, PDFString, PDFHexString, PDFNumber, PDFRef, PDFStream, PDFRawStream, PDFBool, type PDFObject } from 'pdf-lib';
 import { zlibSync } from 'fflate';
 import { reachable } from '../../core/gc';
 import { tokens } from '../../core/content';
 import { OPS } from '../../core/inline-image';
+import { decodeWhole, filtersOf } from '../../inspect/stream';
 import { t } from '../../i18n/i18n';
 
 const MAX_STRING = 32767, MAX_NAME = 127, MAX_INT = 2147483647, MAX_Q = 28;
@@ -19,22 +20,39 @@ const toBytes = (s: string) => { const b = new Uint8Array(s.length); for (let i 
 /** A name's length in bytes, its #xx escapes read as one byte each. */
 const nameBytes = (raw: string) => raw.replace(/#[0-9A-Fa-f]{2}/g, '.').length;
 
+/** The most LZW may unpack to here: 256 MB, or 1,500 times the packed bytes when that is less (at least 16 MB). A
+ *  maker that starts its table again when it is full (as PDF's own example and most makers do) packs even a blank
+ *  picture at most about 1,365 times; only a stream made to use the full table over and over grows past that (to about
+ *  2,600 times), and that is how a few kilobytes are made to unpack to gigabytes. */
+export const LZW_MAX = 256 << 20;
+export const lzwBudget = (packed: number) => Math.min(LZW_MAX, Math.max(16 << 20, packed * 1500));
 /** LZW as PDF writes it (codes of 9 to 12 bits, EarlyChange 1 unless given 0). Gives the bytes and how many of the input
- *  it read, up to its end code; null when the data is not LZW. */
-export function lzwDecode(data: Uint8Array, early = 1): { out: Uint8Array; used: number } | null {
-  const out: number[] = [], table: number[][] = [];
-  let width = 9, next = 258, prev: number[] | null = null, buf = 0, bits = 0, pos = 0;
+ *  it read, up to its end code; null when the data is not LZW, ends before its end code, or would unpack past `budget`
+ *  (the stream is then left as it is, and the PDF/A report says LZW is still there). The table keeps each entry as the
+ *  entry before it and one byte, so a long entry is never copied. */
+export function lzwDecode(data: Uint8Array, early = 1, budget = lzwBudget(data.length)): { out: Uint8Array; used: number } | null {
+  const before = new Int16Array(4096), last = new Uint8Array(4096), len = new Uint16Array(4096);
+  for (let i = 0; i < 256; i++) { before[i] = -1; last[i] = i; len[i] = 1; }
+  let out = new Uint8Array(Math.max(1, Math.min(budget, Math.max(4096, data.length * 4)))), n = 0;
+  let width = 9, next = 258, prev = -1, buf = 0, bits = 0, pos = 0;
   for (;;) {
-    while (bits < width) { if (pos >= data.length) return { out: Uint8Array.from(out), used: pos }; buf = ((buf << 8) | data[pos++]) & 0xffffff; bits += 8; }
+    while (bits < width) { if (pos >= data.length) return null; buf = ((buf << 8) | data[pos++]) & 0xffffff; bits += 8; }
     const code = (buf >> (bits - width)) & ((1 << width) - 1);
     bits -= width;
-    if (code === 256) { width = 9; next = 258; table.length = 0; prev = null; continue; }
-    if (code === 257) return { out: Uint8Array.from(out), used: pos };
-    const entry: number[] | null = code < 256 ? [code] : code < next && table[code] ? table[code] : code === next && prev ? [...prev, prev[0]] : null;
-    if (!entry) return null;
-    for (const v of entry) out.push(v);
-    if (prev && next < 4096) table[next++] = [...prev, entry[0]];
-    prev = entry;
+    if (code === 256) { width = 9; next = 258; prev = -1; continue; }
+    if (code === 257) return { out: out.length === n ? out : out.slice(0, n), used: pos };
+    const known = code < 256 || (code >= 258 && code < next);
+    if (!known && !(code === next && prev >= 0)) return null;
+    const l = known ? len[code] : len[prev] + 1;
+    if (n + l > budget) return null;
+    if (n + l > out.length) { const grown = new Uint8Array(Math.min(budget, Math.max(n + l, out.length * 2))); grown.set(out.subarray(0, n)); out = grown; }
+    /* the entry written from its last byte back; a code not in the table yet is the last entry and its own first byte */
+    let c = known ? code : prev;
+    for (let i = n + (known ? l : l - 1) - 1; i >= n; i--) { out[i] = last[c]; c = before[c]; }
+    if (!known) out[n + l - 1] = out[n];
+    if (prev >= 0 && next < 4096) { before[next] = prev; last[next] = out[n]; len[next] = len[prev] + 1; next++; }
+    n += l;
+    prev = code;
     if (width < 12 && next + early >= 1 << width) width++;
   }
 }
@@ -60,9 +78,11 @@ function contentUnits(doc: PDFDocument): PDFRef[][] {
   }
   return out;
 }
+/* (a stream still packed with LZW is one lzwDecode refused, already reported: it is not unpacked again here; the others
+   stop at the same 256 MB) */
 const decoded = (doc: PDFDocument, r: PDFRef): Uint8Array | null => {
   const o = doc.context.lookup(r);
-  try { return o instanceof PDFRawStream ? decodePDFRawStream(o).decode() : o instanceof PDFStream ? (o as unknown as { getContents(): Uint8Array }).getContents() : null; } catch { return null; }
+  try { return o instanceof PDFRawStream ? (filtersOf(o).includes('/LZWDecode') ? null : decodeWhole(o, LZW_MAX)) : o instanceof PDFStream ? (o as unknown as { getContents(): Uint8Array }).getContents() : null; } catch { return null; }
 };
 
 /** A stream written anew, compressed with Flate, keeping its other entries. */
@@ -192,7 +212,7 @@ function dropBadMetadata(doc: PDFDocument): number {
     const o = r instanceof PDFRef ? doc.context.lookup(r) : r;
     if (!(o instanceof PDFRawStream)) return false;
     let text: string;
-    try { text = new TextDecoder('utf-8', { fatal: true }).decode(decodePDFRawStream(o).decode()); } catch { return false; }
+    try { text = new TextDecoder('utf-8', { fatal: true }).decode(decodeWhole(o, LZW_MAX)); } catch { return false; }
     if (typeof DOMParser === 'undefined') return false;
     try {
       const x = new DOMParser().parseFromString(text.replace(/^﻿/, ''), 'application/xml');
