@@ -11662,5 +11662,8 @@
   "Only the first {n} of {total} lines are shown. Find in lines narrows them down.": "تُعرض أول {n} من {total} سطرًا فقط. البحث في الأسطر يضيّق النتائج.",
   "The original is tagged for screen readers; the new file is not, as tags cannot follow pages laid out again.": "الملف الأصلي موسوم لقارئات الشاشة، أما الملف الجديد فلا، لأن الوسوم لا يمكن أن تتبع صفحات أُعيد ترتيبها.",
   "{pages} (drawings there could not be removed directly)": "{pages} (تعذّرت إزالة الرسوم هناك مباشرة)",
-  "FAILED: drawings are still under the marks": "فشل: لا تزال هناك رسوم تحت العلامات"
+  "FAILED: drawings are still under the marks": "فشل: لا تزال هناك رسوم تحت العلامات",
+  "Rest of the file": "بقية الملف",
+  "FAILED: still in the file where it cannot be seen": "فشل: لا يزال في الملف حيث لا يُرى",
+  "Also on page {pages}, not marked": "موجود أيضًا في الصفحة {pages}، دون علامة"
 }

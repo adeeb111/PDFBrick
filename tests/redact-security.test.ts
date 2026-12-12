@@ -1,10 +1,10 @@
 /* Redaction leaves nothing of what was under the marks: drawings under a mark are taken out, or the page is made a
    picture (S-01); the gap where letters went keeps only its whole width (S-02); a font only the removed words used goes
-   (S-04). */
+   (S-04); the words taken out are looked for in the rest of the saved file, for marks drawn by hand too (S-03). */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import fontkit from '@pdf-lib/fontkit';
-import { PDFDocument, PDFName, PDFRawStream, PDFDict, StandardFonts, decodePDFRawStream, moveTo, lineTo, closePath, fill, pushGraphicsState, popGraphicsState } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFRawStream, PDFDict, PDFString, StandardFonts, decodePDFRawStream, moveTo, lineTo, closePath, fill, pushGraphicsState, popGraphicsState } from 'pdf-lib';
 import { nodeRenderer } from './helpers/node-pdfium';
 import { redact } from '../src/secure/redact';
 import { redactPageText } from '../src/secure/redact-text';
@@ -170,5 +170,42 @@ describe('a font only the removed words were set in (S-04)', () => {
     /* the kept words still draw in their font, on both pages */
     for (const i of [0, 1]) expect((back.getPage(i).node.Resources()!.lookup(PDFName.of('Font')) as PDFDict).values().map(v => (back.context.lookup(v as never) as PDFDict).get(PDFName.of('BaseFont'))?.toString())).toContain('/Helvetica');
     expect(await allStreams(res.out)).toMatch(/4b656570/i);
+  }, 120_000);
+});
+
+describe('the words taken out, looked for in the rest of the file (S-03)', () => {
+  /* "Keep Jane Roe" on page 1, the mark drawn by hand over "Jane Roe" */
+  async function marked(more: (doc: PDFDocument, font: Awaited<ReturnType<PDFDocument['embedFont']>>) => void) {
+    const doc = await PDFDocument.create(), page = doc.addPage([612, 792]), font = await doc.embedFont(StandardFonts.Helvetica);
+    page.drawText('Keep ', { x: 40, y: 700, size: 12, font });
+    const x0 = 40 + font.widthOfTextAtSize('Keep ', 12);
+    page.drawText('Jane Roe', { x: x0, y: 700, size: 12, font });
+    more(doc, font);
+    const res = await redact(nodeRenderer(), await doc.save(), new Map([[0, [{ x: x0 - 0.5, y: 792 - 700 - 11, w: font.widthOfTextAtSize('Jane Roe', 12) + 1, h: 16 }]]]), false, []);
+    return { res, text: res.checks.map(r => r.join(' | ')).join('\n') };
+  }
+
+  it('fails when the words are still in the document\'s properties', async () => {
+    const { res, text } = await marked(doc => { doc.setTitle('Jane Roe'); doc.setSubject('About Jane Roe'); });
+    expect(res.passed).toBe(false);
+    expect(text).toMatch(/document properties \| FAILED/);
+  }, 120_000);
+
+  it('fails when the words are still in the file where no one sees them', async () => {
+    const { res, text } = await marked(doc => { doc.catalog.set(PDFName.of('PieceInfo'), doc.context.obj({ Note: PDFString.of('call Jane Roe') })); });
+    expect(res.passed).toBe(false);
+    expect(text).toMatch(/Rest of the file \| Jane Roe \| FAILED/);
+  }, 120_000);
+
+  it('says so, and passes, when the words are still shown on a page where they were not marked', async () => {
+    const { res, text } = await marked((doc, font) => { doc.addPage([612, 792]).drawText('Jane Roe again', { x: 40, y: 700, size: 12, font }); });
+    expect(res.passed).toBe(true);
+    expect(text).toMatch(/Rest of the file \| Jane Roe \| Also on page 2, not marked/);
+  }, 120_000);
+
+  it('passes with nothing left anywhere', async () => {
+    const { res, text } = await marked(doc => { doc.setTitle('Report'); });
+    expect(res.passed).toBe(true);
+    expect(text).not.toMatch(/Rest of the file|FAILED/);
   }, 120_000);
 });

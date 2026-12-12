@@ -9922,5 +9922,8 @@
   "Only the first {n} of {total} lines are shown. Find in lines narrows them down.": "Seules les {n} premières lignes sur {total} sont affichées. Rechercher dans les lignes permet de les réduire.",
   "The original is tagged for screen readers; the new file is not, as tags cannot follow pages laid out again.": "L’original est balisé pour les lecteurs d’écran ; le nouveau fichier ne l’est pas, car les balises ne peuvent pas suivre des pages remises en page.",
   "{pages} (drawings there could not be removed directly)": "{pages} (les dessins n'ont pas pu y être retirés directement)",
-  "FAILED: drawings are still under the marks": "ÉCHEC : des dessins sont encore sous les marques"
+  "FAILED: drawings are still under the marks": "ÉCHEC : des dessins sont encore sous les marques",
+  "Rest of the file": "Reste du fichier",
+  "FAILED: still in the file where it cannot be seen": "ÉCHEC : encore dans le fichier, là où on ne le voit pas",
+  "Also on page {pages}, not marked": "Aussi à la page {pages}, non marqué"
 }
