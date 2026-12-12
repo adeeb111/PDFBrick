@@ -469,8 +469,12 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
   const textBox = (el: HTMLElement): string => {
     const inner = blocks(el) || '<w:p/>', textW = textWidth, sw = parseFloat(el.style.width);
     const w = Math.min(textW, Number.isFinite(sw) && sw > 20 ? sw : textW), h = Math.max(24, (inner.match(/<w:p[ >]/g) ?? []).length * 16 + 10), id = pid++;
-    const ln = '<a:ln w="9525"><a:solidFill><a:srgbClr val="8E95A1"/></a:solidFill></a:ln>';
-    return `<w:p><w:r><mc:AlternateContent><mc:Choice Requires="wps"><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${EMU(w)}" cy="${EMU(h)}"/><wp:docPr id="${id}" name="Text Box ${id}"/><wp:cNvGraphicFramePr/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:cNvSpPr txBox="1"/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${EMU(w)}" cy="${EMU(h)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/>${ln}</wps:spPr><wps:txbx><w:txbxContent>${inner}</w:txbxContent></wps:txbx><wps:bodyPr rot="0" vert="horz" wrap="square" lIns="76200" tIns="50800" rIns="76200" bIns="50800" anchor="t"><a:spAutoFit/></wps:bodyPr></wps:wsp></a:graphicData></a:graphic></wp:inline></w:drawing></mc:Choice></mc:AlternateContent></w:r></w:p>`;
+    /* its fill and outline as shown (read from Word's box, or the editor's own light outline) */
+    const hex = (v: string) => { const h = /^#([0-9a-f]{6})$/i.exec(v.trim())?.[1]; if (h) return h.toUpperCase(); const m = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+)\s*)?\)$/.exec(v.trim()); return m && (m[4] === undefined || Number(m[4]) > 0) ? [m[1], m[2], m[3]].map(n => Math.min(255, Number(n)).toString(16).padStart(2, '0')).join('').toUpperCase() : null; };
+    const bg = hex(el.style.backgroundColor), bs = el.style.borderTopStyle, bc = hex(el.style.borderTopColor), bw = parseFloat(el.style.borderTopWidth);
+    const fillXml = bg ? `<a:solidFill><a:srgbClr val="${bg}"/></a:solidFill>` : '<a:noFill/>';
+    const ln = bs === 'none' || bs === 'hidden' || bw === 0 ? '<a:ln><a:noFill/></a:ln>' : `<a:ln w="${Number.isFinite(bw) && bw > 0 ? EMU(Math.min(12, bw)) : 9525}"><a:solidFill><a:srgbClr val="${bc ?? '8E95A1'}"/></a:solidFill></a:ln>`;
+    return `<w:p><w:r><mc:AlternateContent><mc:Choice Requires="wps"><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${EMU(w)}" cy="${EMU(h)}"/><wp:docPr id="${id}" name="Text Box ${id}"/><wp:cNvGraphicFramePr/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:cNvSpPr txBox="1"/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${EMU(w)}" cy="${EMU(h)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${fillXml}${ln}</wps:spPr><wps:txbx><w:txbxContent>${inner}</w:txbxContent></wps:txbx><wps:bodyPr rot="0" vert="horz" wrap="square" lIns="76200" tIns="50800" rIns="76200" bIns="50800" anchor="t"><a:spAutoFit/></wps:bodyPr></wps:wsp></a:graphicData></a:graphic></wp:inline></w:drawing></mc:Choice></mc:AlternateContent></w:r></w:p>`;
   };
   const table = (t: HTMLTableElement) => {
     const cols = Math.max(...[...t.rows].map(r => [...r.cells].reduce((a, c) => a + c.colSpan, 0)), 1);
@@ -724,6 +728,40 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     return [0, 2, 4].map(i => { let v = parseInt(c.slice(i, i + 2), 16); if (ti !== null) v = 255 - (255 - v) * ti; if (sh !== null) v *= sh; return Math.round(v).toString(16).padStart(2, '0'); }).join('').toUpperCase();
   };
   const themeName = (n: string) => ({ text1: 'dk1', dark1: 'dk1', background1: 'lt1', light1: 'lt1', text2: 'dk2', dark2: 'dk2', background2: 'lt2', light2: 'lt2', hyperlink: 'hlink', followedHyperlink: 'folHlink' } as Record<string, string>)[n] ?? n;
+  /* a DrawingML colour (a shape's fill or outline): its own, or the theme's made lighter or darker (lumMod, lumOff) */
+  const dmlColor = (fill: Element | undefined): string | null => {
+    const c = fill ? [...fill.children].find(e => /^(srgbClr|schemeClr|sysClr)$/.test(e.localName)) : undefined; if (!c) return null;
+    const v = c.localName === 'srgbClr' ? c.getAttribute('val') : c.localName === 'sysClr' ? c.getAttribute('lastClr') : theme.get(({ tx1: 'dk1', bg1: 'lt1', tx2: 'dk2', bg2: 'lt2' } as Record<string, string>)[c.getAttribute('val') ?? ''] ?? c.getAttribute('val') ?? '');
+    if (!v || !/^[0-9A-Fa-f]{6}$/.test(v)) return null;
+    const num = (n: string) => { const e = [...c.children].find(k => k.localName === n); return e ? Number(e.getAttribute('val')) / 100000 : null; }, mod = num('lumMod'), off = num('lumOff');
+    if (mod === null && off === null) return v.toUpperCase();
+    /* (in HSL: the lightness scaled and moved, as Office does) */
+    const [r, g, b] = [0, 2, 4].map(i => parseInt(v.slice(i, i + 2), 16) / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b), l0 = (mx + mn) / 2, d = mx - mn;
+    const sat = d ? d / (1 - Math.abs(2 * l0 - 1)) : 0, hue = !d ? 0 : mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    const l = Math.min(1, Math.max(0, l0 * (mod ?? 1) + (off ?? 0))), ch = (1 - Math.abs(2 * l - 1)) * sat, xx = ch * (1 - Math.abs((hue % 2) - 1)), m = l - ch / 2;
+    const [r1, g1, b1] = hue < 1 ? [ch, xx, 0] : hue < 2 ? [xx, ch, 0] : hue < 3 ? [0, ch, xx] : hue < 4 ? [0, xx, ch] : hue < 5 ? [xx, 0, ch] : [ch, 0, xx];
+    return [r1, g1, b1].map(k => Math.round((k + m) * 255).toString(16).padStart(2, '0')).join('').toUpperCase();
+  };
+  /* a text box's fill and outline, as its shape has them (Word's newer shape, else its older VML one); what the file
+     leaves to the shape's style stays the editor's own light outline */
+  const boxLook = (box: Element): string => {
+    let sh: Element | null = box.parentElement; while (sh && sh.localName !== 'wsp' && sh.localName !== 'shape') sh = sh.parentElement;
+    let fill: string | null | undefined, line: string | null | undefined, lw = 0.75;
+    if (sh?.localName === 'wsp') {
+      const sp = [...sh.children].find(e => e.localName === 'spPr'), f = sp ? [...sp.children].find(e => /^(noFill|solidFill)$/.test(e.localName)) : undefined, ln = sp ? [...sp.children].find(e => e.localName === 'ln') : undefined;
+      if (f) fill = f.localName === 'noFill' ? null : dmlColor(f) ?? undefined;
+      const lf = ln ? [...ln.children].find(e => /^(noFill|solidFill)$/.test(e.localName)) : undefined;
+      if (lf) line = lf.localName === 'noFill' ? null : dmlColor(lf) ?? undefined;
+      if (ln?.getAttribute('w')) lw = Math.max(0.25, Math.min(12, Number(ln.getAttribute('w')) / 12700 || 0.75));
+    } else if (sh?.localName === 'shape') {
+      const hex = (v: string | null) => (v && /^#?[0-9A-Fa-f]{6}$/.test(v.trim()) ? v.trim().replace('#', '').toUpperCase() : undefined);
+      if (/^(f|false)$/i.test(sh.getAttribute('filled') ?? '')) fill = null; else fill = hex(sh.getAttribute('fillcolor'));
+      if (/^(f|false)$/i.test(sh.getAttribute('stroked') ?? '')) line = null; else line = hex(sh.getAttribute('strokecolor'));
+      const sw = /^([\d.]+)pt$/.exec(sh.getAttribute('strokeweight') ?? ''); if (sw) lw = Math.max(0.25, Math.min(12, Number(sw[1])));
+    }
+    const edge = line === null ? 'border:none' : `border:${+lw.toFixed(2)}px solid #${line ?? '8E95A1'}`;
+    return `${edge}${fill ? `;background-color:#${fill}` : ''}`;
+  };
   // numbering: numId → level → format, first number and number text; a list's own start (startOverride) wins
   type Lvl = { fmt: string; start: number; text: string };
   const lvlOf = (l: Element): Lvl => ({ fmt: attr(kid(l, 'numFmt'), 'val') ?? 'decimal', start: Number(attr(kid(l, 'start'), 'val') ?? 1) || 0, text: attr(kid(l, 'lvlText'), 'val') ?? '' });
@@ -788,7 +826,7 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
       const made = boxes.map(box => {
         /* the box's own boxes go inside it, after the paragraph they are in */
         const outer = pendingBoxes; pendingBoxes = [];
-        try { return `<div data-txbx="1" style="border:0.75px solid #8E95A1;padding:4px 6px;margin:6px 0${w > 20 ? `;width:${Math.round(w)}px` : ''}">${bodyHtml(box)}</div>`; } finally { pendingBoxes = outer; }
+        try { return `<div data-txbx="1" style="${boxLook(box)};padding:4px 6px;margin:6px 0${w > 20 ? `;width:${Math.round(w)}px` : ''}">${bodyHtml(box)}</div>`; } finally { pendingBoxes = outer; }
       });
       pendingBoxes.push(...made);
       return '';

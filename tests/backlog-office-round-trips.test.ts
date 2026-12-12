@@ -202,3 +202,34 @@ describe('H3-5 the words in a PowerPoint shape', () => {
     expect(s.boxes[0]).toMatchObject({ text: 'Start', shape: 'circle', fs: 20, b: false });
   });
 });
+
+describe('H3-4 a Word text box\'s fill and outline', () => {
+  const filled = async () => edit(load('text-box.docx'), { 'word/document.xml': x => x.replace('<wps:spPr/>', '<wps:spPr><a:solidFill><a:srgbClr val="FFE699"/></a:solidFill><a:ln w="19050"><a:solidFill><a:srgbClr val="C00000"/></a:solidFill></a:ln></wps:spPr>') });
+  it('are shown as the file has them', async () => {
+    const { docxToHtml } = await import('../src/office/docx-io');
+    const box = /<div data-txbx="1" style="([^"]*)"/.exec(docxToHtml(await filled()).html)![1];
+    expect(box).toMatch(/border(-top)?:\s*1\.5px solid (#C00000|rgb\(192, 0, 0\))/i);
+    expect(box).toMatch(/background-color:\s*(#FFE699|rgb\(255, 230, 153\))/i);
+  });
+  it('a box with no outline and no fill shows none', async () => {
+    const { docxToHtml } = await import('../src/office/docx-io');
+    const o = edit(load('text-box.docx'), { 'word/document.xml': x => x.replace('<wps:spPr/>', '<wps:spPr><a:noFill/><a:ln><a:noFill/></a:ln></wps:spPr>') });
+    const box = /<div data-txbx="1" style="([^"]*)"/.exec(docxToHtml(o).html)![1];
+    expect(box).toMatch(/border(-top)?:\s*(none|medium none)/); expect(box).not.toContain('8E95A1'); expect(box).not.toContain('background');
+  });
+  it('are written back when the boxes cannot be paired with the original\'s (a second box added)', async () => {
+    const { docxToHtml, htmlToDocx } = await import('../src/office/docx-io');
+    const { mergeDocx } = await import('../src/office/package');
+    const o = await filled(), d = docxToHtml(o);
+    const html = d.html.replace(/(<div data-txbx="1"[\s\S]*?<\/div>)/, '$1<div data-txbx="1" style="border:none;background-color:#DDEBF7;padding:4px 6px"><p>A new box</p></div>');
+    const doc = strFromU8(safeUnzip(mergeDocx(o, htmlToDocx(html, d.page, 'x')))['word/document.xml']);
+    const spPr = [...doc.matchAll(/<wps:spPr>([\s\S]*?)<\/wps:spPr>/g)].map(m => m[1]);
+    expect(spPr.some(x => /<a:solidFill><a:srgbClr val="FFE699"\/><\/a:solidFill><a:ln w="19050"><a:solidFill><a:srgbClr val="C00000"\/>/.test(x))).toBe(true);
+    expect(spPr.some(x => /<a:solidFill><a:srgbClr val="DDEBF7"\/><\/a:solidFill><a:ln><a:noFill\/><\/a:ln>/.test(x))).toBe(true);
+  });
+  it('a box made here keeps the editor\'s light outline and no fill', async () => {
+    const { htmlToDocx } = await import('../src/office/docx-io');
+    const doc = strFromU8(safeUnzip(htmlToDocx('<div data-txbx="1" style="border:0.75px solid #8E95A1;padding:4px 6px"><p>Box</p></div>', { w: 595, h: 842, margin: 72 }, 'x'))['word/document.xml']);
+    expect(doc).toContain('<a:noFill/><a:ln w="9525"><a:solidFill><a:srgbClr val="8E95A1"/></a:solidFill></a:ln>');
+  });
+});
