@@ -27,9 +27,12 @@ export async function untaggedNote(bytes: Uint8Array): Promise<string> {
   try {
     const { PDFDocument, PDFName } = await import('pdf-lib');
     const doc = await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true, throwOnInvalidObject: false });
-    return doc.catalog.has(PDFName.of('StructTreeRoot')) ? ` ${t('The original is tagged for screen readers; the new file is not, as tags cannot follow pages laid out again.')}` : '';
+    return taggedNote(doc.catalog.has(PDFName.of('StructTreeRoot')));
   } catch { return ''; }
 }
+
+/** The same, for a tool that has already read the file and knows whether it is tagged: not read a second time. */
+export const taggedNote = (tagged: boolean) => tagged ? ` ${t('The original is tagged for screen readers; the new file is not, as tags cannot follow pages laid out again.')}` : '';
 
 /** Why the page renderer could not open a file, in plain words. Its errors carry a code (PDFium's FPDF_ERR_*): 2 the
  *  file, 3 not a PDF or damaged, 4 a password, 5 an unsupported lock. Anything else is passed on as it came. */
