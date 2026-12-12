@@ -380,7 +380,7 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
   const owned = new Set<PDFPage>(), copies = new Set<PDFRef>();
   /* the stored bytes of each picture blacked out (its original may stay listed where the page no longer draws it: under
      a second name, in resources the page inherited or shares), and the fonts the page let go */
-  const originals: Uint8Array[] = [], letGo = new Set<PDFRef>();
+  const originals: Uint8Array[] = [], letGo = new Set<PDFRef | PDFDict>();
   /* every comment, link, field and field box removed, emptied at the end */
   const removed = new Set<PDFDict>();
   for (const [i, boxes] of marks) {

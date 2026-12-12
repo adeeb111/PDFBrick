@@ -10,14 +10,18 @@ import { decodeWhole, plainContents } from '../inspect/stream';
 const CATS: Record<string, string> = { Do: 'XObject', Tf: 'Font', scn: 'Pattern', SCN: 'Pattern', gs: 'ExtGState', sh: 'Shading' };
 const LISTS = [...new Set(Object.values(CATS))];
 
+/** What a resources list names: an object of its own (by its reference), or a dictionary written in the list itself
+ *  (a font or graphics state many producers write so). */
+export type Named = PDFRef | PDFDict;
+
 /** Each object drawn through a resources list, with the pages that draw it (-1: the form's resources): through their content, reused drawings,
  *  patterns, soft masks, Type 3 fonts and every look of their comments and fields. Content that cannot be read counts
  *  as drawing everything its resources list. */
-export function namedBy(doc: PDFDocument): Map<PDFRef, Set<number>> {
-  const out = new Map<PDFRef, Set<number>>(), seen = new Map<unknown, Set<unknown>>();
+export function namedBy(doc: PDFDocument): Map<Named, Set<number>> {
+  const out = new Map<Named, Set<number>>(), seen = new Map<unknown, Set<unknown>>();
   const look = (o: unknown) => (o instanceof PDFRef ? doc.context.lookup(o) : o);
   const dict = (o: unknown) => { const v = look(o); return v instanceof PDFDict ? v : v instanceof PDFStream ? v.dict : undefined; };
-  const note = (r: unknown, i: number) => { if (r instanceof PDFRef) { const s = out.get(r) ?? new Set<number>(); s.add(i); out.set(r, s); } };
+  const note = (r: unknown, i: number) => { if (r instanceof PDFRef || r instanceof PDFDict) { const s = out.get(r) ?? new Set<number>(); s.add(i); out.set(r, s); } };
   const text = (o: unknown): string | null => {
     const v = look(o);
     if (v instanceof PDFArray) { const parts = v.asArray().map(text); return parts.some(p => p === null) ? null : parts.join('\n'); }
@@ -70,10 +74,13 @@ export function namedBy(doc: PDFDocument): Map<PDFRef, Set<number>> {
 
 /** Takes the objects in `gone` that no page draws any more out of every resources list (a page's, the page tree's, a
  *  reused drawing's, a pattern's), so the save drops them. Returns how many it took out. */
-export function dropOrphans(doc: PDFDocument, gone: Set<PDFRef>): number {
+export function dropOrphans(doc: PDFDocument, gone: Set<Named>): number {
   if (!gone.size) return 0;
   const drawn = namedBy(doc), out = new Set([...gone].filter(r => !drawn.has(r)));
-  if (!out.size) return 0;
+  /* (a dictionary written in a list is written again wherever the list is: a page that took its resources from the page
+     tree saves its own copy of them. The copies read the same, so one that no page draws goes with the one let go) */
+  const like = new Set([...gone].filter(r => r instanceof PDFDict).map(d => d.toString()));
+  if (!out.size && !like.size) return 0;
   let n = 0;
   const look = (o: unknown) => (o instanceof PDFRef ? doc.context.lookup(o) : o);
   for (const [, o] of [...doc.context.enumerateIndirectObjects()]) {
@@ -82,7 +89,7 @@ export function dropOrphans(doc: PDFDocument, gone: Set<PDFRef>): number {
     const res = look(d.get(PDFName.of('Resources')));
     for (const holder of [d, res instanceof PDFDict ? res : undefined]) for (const c of LISTS) {
       const list = look(holder?.get(PDFName.of(c)));
-      if (list instanceof PDFDict) for (const [k, v] of list.entries()) if (v instanceof PDFRef && out.has(v)) { list.delete(k); n++; }
+      if (list instanceof PDFDict) for (const [k, v] of list.entries()) if (v instanceof PDFRef ? out.has(v) : v instanceof PDFDict && !drawn.has(v) && (out.has(v) || like.has(v.toString()))) { list.delete(k); n++; }
     }
   }
   return n;
