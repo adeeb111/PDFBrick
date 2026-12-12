@@ -63,7 +63,7 @@ export function officeLosses(name: string, bytes: Uint8Array): string[] {
     if (inside(/^ppt\/slides\//, /<p:transition\b/)) out.push(t('slide transitions'));
     if (has(/^ppt\/media\/.*\.(mp4|mov|wmv|avi|m4v|mp3|wav|m4a)$/i)) out.push(t('video and sound'));
   }
-  if (/\.xlsx|\.xlsm$/i.test(name)) {
+  if (/\.xls[xm]$/i.test(name)) {
     /* Sheets writes merged cells, tables, data validation, the usual highlight rules and simple pivot tables itself
        (sheet-io.ts writeXlsx): only what it cannot write is listed */
     if (has(/^xl\/pivotTables\//) && !pivotsWritten(files)) out.push(t('pivot tables'));
@@ -100,6 +100,8 @@ function pivotsWritten(files: Record<string, Uint8Array>): boolean {
  *  PDFBrick changed are written new; Word keeps its charts, SmartArt and embedded files (put back into the text as
  *  Word wrote them), but hidden text and tracked formatting changes in paragraphs changed here are still lost. */
 export function keptOnSave(name: string, l: string[]): { lost: string[]; kept: string[] } {
+  /* (not an .xlsm: it is never written over, but saved as a new file, so all it has that is not kept is lost:
+     office/newfile.ts asks this only of a file saved back into itself) */
   if (/\.xlsx$/i.test(name)) return { lost: [], kept: l.filter(x => x !== UNCHECKED) };
   /* Word: charts, SmartArt, embedded files and where text boxes float are kept (not shown here; laid back into the text as Word wrote them),
      and so are each section's columns, page borders and line numbers */
