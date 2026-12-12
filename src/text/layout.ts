@@ -5,21 +5,20 @@ import type { DPage, DFrame } from '../draw/model';
 import type { Prim } from '../draw/display';
 import { toPrims } from '../draw/display';
 import { facesFor, faceFor, installFontFaces, defaultFamily, cssStack, type LoadedFace } from './fonts';
-import { emptyLayout, type TextLayout } from '../draw/pdf';
+import { emptyLayout, textKey, type TextLayout } from '../draw/pdf';
 
-const WIN_ANSI = /^[\x20-\x7E\xA0-\xFF–—‘’“”•…€]*$/;
-
-/** Lays out every text box on the given pages, and picks embedded fonts for non-Latin drawing text. */
+/** Lays out every text box on the given pages, and picks an embedded font for every drawing's text. */
 export async function layoutPages(pages: Map<number, DPage>): Promise<TextLayout> {
   installFontFaces();
   const out = emptyLayout();
   const addFont = (f: LoadedFace) => { if (!out.fonts.has(f.key)) out.fonts.set(f.key, { bytes: f.bytes, fakeBold: f.fakeBold, fakeItalic: f.fakeItalic }); return f.key; };
   for (const dp of pages.values()) {
     for (const f of dp.frames) out.frames.set(f.id, await layoutFrame(f, addFont));
-    // TopoDraw text with characters outside the standard PDF fonts gets an embedded Noto font
-    for (const p of toPrims(dp)) if (p.t === 'text' && !WIN_ANSI.test(p.s) && !out.textFont.has(p.s)) {
+    // TopoDraw text gets an embedded Noto font, Latin text too: the standard PDF fonts (Helvetica, Courier) are not
+    // in the file, which PDF/A does not allow. It is also the font the drawing measured its words with
+    for (const p of toPrims(dp)) if (p.t === 'text' && p.s && !out.textFont.has(textKey(p))) {
       const face = await faceFor(p.s, p.mono ? 'Noto Sans Mono' : 'Noto Sans', !!p.bold, false);
-      if (face) out.textFont.set(p.s, addFont(face));
+      if (face) out.textFont.set(textKey(p), addFont(face));
     }
   }
   return out;
