@@ -110,8 +110,8 @@ function toUnicode(src: string): Map<number, number> {
 }
 
 /* a content stream's tokens, strings and arrays included */
-type Tok = { t: 'num'; v: number } | { t: 'name'; v: string } | { t: 'op'; v: string } | { t: 'str'; v: number[] } | { t: '['; } | { t: ']' };
-function* tokens(s: string): Generator<Tok> {
+export type Tok = { t: 'num'; v: number } | { t: 'name'; v: string } | { t: 'op'; v: string } | { t: 'str'; v: number[] } | { t: '['; } | { t: ']' };
+export function* tokens(s: string): Generator<Tok> {
   let i = 0;
   const n = s.length;
   while (i < n) {

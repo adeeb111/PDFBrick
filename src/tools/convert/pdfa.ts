@@ -355,6 +355,8 @@ export async function makePdfa(bytes: Uint8Array, fallbackTitle: string): Promis
   doc.setTitle(title); doc.setProducer('PDFBrick'); doc.setCreator('PDFBrick'); doc.setCreationDate(made); doc.setModificationDate(nowD);
   if (!ctxp.trailerInfo.ID) { const r = crypto.getRandomValues(new Uint8Array(16)); const h = PDFHexString.of([...r].map(b => b.toString(16).padStart(2, '0')).join('')); ctxp.trailerInfo.ID = ctxp.obj([h, h]); }
   const problems = pdfaProblems(doc);
+  // the rules that need the embedded font programs themselves (glyphs, widths, cmaps, CharSet and CIDSet)
+  problems.push(...await (await import('./pdfa-fonts')).fontProgramProblems(doc));
   // colour in CMYK needs a CMYK profile; the copy has only sRGB
   try {
     const { drawnOf } = await import('../../inspect/preflight'), cmyk = [...(await drawnOf(doc)).cmyk];
