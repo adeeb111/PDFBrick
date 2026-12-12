@@ -1407,3 +1407,11 @@ Adeeb listed eight remaining issues. What became of each:
 | Flattened fields left in the form (T17-2b) | Done | src/core/form-prune.ts: Redact's picture pages, print flattening and dark copy take the fields of removed widgets out of /Fields, parents' /Kids and /CO, and drop an empty form. |
 | External model cancellation (H1-11b) | Coded, needs a Windows test | Each request has a number; new ai_cancel command stops the read and closes the connection; Local and Custom models are now streamed so a stop reaches the model. The 180 s wait, closing Ask and a newer request in the same feature cancel it. Test with Ollama: closing Ask stops the model at once; Local and Custom answers still come through. |
 | Draw shape opacity (T106-3) | Done | Boxes and pen strokes have an opacity, kept in files, read from SVG, draw.io and Excalidraw, drawn on screen, in PDF (ExtGState), SVG and PowerPoint, with an Opacity field in the panel. Connectors and text have none yet. |
+
+### The partly done parts, finished 12 December 2026
+
+| Issue | State | What changed |
+|---|---|---|
+| Draw opacity on lines and words (T106-3b) | Done | Lines between boxes and words on the canvas have an opacity too (files, screen, PDF, SVG, PowerPoint; read from draw.io, Excalidraw and SVG). The Opacity field shows for boxes, lines, words and strokes; the format painter carries it. Left: the hand-drawn look still draws solid, and PowerPoint import does not read alpha back. |
+| PDF/A checks inside the font program (T32-5b) | Done | src/tools/convert/pdfa-fonts.ts reads embedded TrueType, OpenType, CFF and Type 1 programs: unreadable fonts, missing or .notdef glyphs, widths against the program, TrueType cmaps and Differences names, CharSet/CIDSet. Stops after 200 fonts or 50 MB and says so. Left: predefined CJK CMaps other than Identity, and Type 3 fonts. |
+| Stop for OpenAI, Anthropic and Gemini (H1-11c) | Coded, needs a Windows test | All providers are streamed, with a plain-JSON fallback and one unstreamed retry when OpenAI refuses to stream a model. The request runs on its own thread, so a stop returns at once even before the first word. Test each provider he has a key for: normal answer, flow answer, cut-off note, stop mid-answer, bad key, Gemini safety block. |
