@@ -734,6 +734,10 @@ export function mergeXlsx(original: Uint8Array, fresh: Uint8Array, book: Sheet[]
     }
   }
   const restyle = (c: string) => { const x = styles ? c.replace(/\ss="(\d+)"/, (_, i) => ` s="${styles.xf[Number(i)] ?? 0}"`) : c; return cm === '1' ? x : x.replace(/(<c\b[^>]*?)\scm="1"/, `$1 cm="${cm}"`); };
+  /* an original in the 1904 date system (old Mac workbooks): readXlsx moved its dates to the 1900 system PDFBrick
+     works in, so a date written here is moved back, or it would show 4 years and a day later in Excel */
+  const is1904 = /<(?:[\w-]+:)?workbookPr\b[^>]*\sdate1904="(?:1|true)"/.test(wb);
+  const cellsFor = (sh: Sheet) => (c: string) => restyle(is1904 ? to1904(c, sh) : c);
 
   const order: string[] = [], position = new Map<number, number>();
   /* sheets whose charts made in Sheets go into the file, once the original's charts have been fixed */
@@ -749,7 +753,7 @@ export function mergeXlsx(original: Uint8Array, fresh: Uint8Array, book: Sheet[]
       // a sheet made in PDFBrick: its part as written, with its styles moved, under a name and id not taken
       let k = 0, part: string; do part = `xl/worksheets/sheetPB${++k}.xml`; while (out[part]);
       const rid = newId();
-      set(out, part, fXml.replace(/<c\b[^>]*?(?:\/>|>[\s\S]*?<\/c>)/g, restyle).replace(/<drawing\b[^>]*\/>/, '').replace(/<tableParts\b[\s\S]*?<\/tableParts>/, ''));
+      set(out, part, fXml.replace(/<c\b[^>]*?(?:\/>|>[\s\S]*?<\/c>)/g, cellsFor(sh)).replace(/<drawing\b[^>]*\/>/, '').replace(/<tableParts\b[\s\S]*?<\/tableParts>/, ''));
       if (sh.charts?.length) drawTo.push({ part, fresh: fPartOf(f.rid) });
       if (sh.tables?.length) tableTo.push({ part, fresh: fPartOf(f.rid), sheet: sh });
       if (sh.pivots?.some(pv => !pv.part)) pivotTo.push({ part, fresh: fPartOf(f.rid), sheet: sh });
@@ -762,7 +766,7 @@ export function mergeXlsx(original: Uint8Array, fresh: Uint8Array, book: Sheet[]
     // conditional formatting changed here: its looks are added to the original's (their numbers moved past its own)
     const cfChanged = stable((sh.moves ?? []).reduce((r, m) => moveRules(r, m.row, m.at, m.d), before.cf ?? [])) !== stable(sh.cf ?? []);
     const fx = cfChanged ? fXml.replace(/(<cfRule\b[^>]*\sdxfId=")(\d+)"/g, (_w, a, n) => `${a}${Number(n) + addDxfs()}"`) : fXml;
-    set(out, oPart, mergeSheet(unprefix(txt(O, oPart)), fx, before, sh, restyle, ch, cfChanged));
+    set(out, oPart, mergeSheet(unprefix(txt(O, oPart)), fx, before, sh, cellsFor(sh), ch, cfChanged));
     moveAround(out, oPart, sh.moves ?? [], ch, sh.name);
     fixTables(out, oPart, sh, sh.moves ?? [], before);
     // pivot tables worked out again here: their place as now, and Excel refreshes them when it opens the file
@@ -1062,6 +1066,15 @@ function moveAround(out: Parts, sheetPart: string, moves: Move[], ch: Changes, h
     set(out, part, x);
   }
   void ch; void home;
+}
+
+/** A cell of the new file (written in the 1900 date system) for a workbook in the 1904 one: a date typed as a number
+ *  (formatted as a date, as readXlsx moved it) goes back 1462 days. Formulas are worked out by Excel itself. */
+function to1904(c: string, sh: Sheet): string {
+  if (/<f\b/.test(c) || /^<c\b[^>]*\st="/.test(c)) return c;
+  const ref = parseRef(attr(c, 'r') ?? '');
+  if (!ref || sh.styles.get(key(ref.r, ref.c))?.fmt !== 'date') return c;
+  return c.replace(/<v>([^<]*)<\/v>/, (w, v) => { const n = Number(v); return v.trim() && Number.isFinite(n) && n >= 1462 ? `<v>${n - 1462}</v>` : w; });
 }
 
 /** One sheet: unchanged cells keep their original XML, everything else in the sheet (merged cells, conditional
