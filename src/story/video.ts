@@ -57,33 +57,37 @@ export async function makeVideo(story: Story, progress: (f: number) => void, can
   const starts: number[] = []; let acc = 0;
   for (const s of scenes) { starts.push(acc); acc += s.seconds; }
   const frames = Math.round(acc * FPS);
-  // the scene shown moves on as time does: it is the first whose span holds the time, and the last once time is past all
-  let i = 0;
-  for (let f = 0; f < frames; f++) {
-    if (cancelled()) { drop(Infinity); enc.close(); throw new Error('cancelled'); }
-    if (failed) throw failed;
-    const time = f / FPS;
-    while (i < scenes.length - 1 && time >= starts[i] + scenes[i].seconds) i++;
+  /* however it ends (done, cancelled, or the encoder failed), the pictures and the encoder are let go */
+  try {
+    // the scene shown moves on as time does: it is the first whose span holds the time, and the last once time is past all
+    let i = 0;
+    for (let f = 0; f < frames; f++) {
+      if (cancelled()) throw new Error('cancelled');
+      if (failed) throw failed;
+      const time = f / FPS;
+      while (i < scenes.length - 1 && time >= starts[i] + scenes[i].seconds) i++;
 
-    const local = time - starts[i];
-    drop(i);
-    drawScene(g, scenes[i], W, H, story.theme, local / scenes[i].seconds, await pic(i));
-    // cross-fade into the next scene over its first moments
-    const next = i + 1;
-    if (next < scenes.length && local > scenes[i].seconds - FADE) {
-      g.globalAlpha = (local - (scenes[i].seconds - FADE)) / FADE;
-      drawScene(g, scenes[next], W, H, story.theme, 0, await pic(next));
-      g.globalAlpha = 1;
+      const local = time - starts[i];
+      drop(i);
+      drawScene(g, scenes[i], W, H, story.theme, local / scenes[i].seconds, await pic(i));
+      // cross-fade into the next scene over its first moments
+      const next = i + 1;
+      if (next < scenes.length && local > scenes[i].seconds - FADE) {
+        g.globalAlpha = (local - (scenes[i].seconds - FADE)) / FADE;
+        drawScene(g, scenes[next], W, H, story.theme, 0, await pic(next));
+        g.globalAlpha = 1;
+      }
+      const frame = new VideoFrame(canvas, { timestamp: Math.round(time * 1e6), duration: Math.round(1e6 / FPS) });
+      try { enc.encode(frame, { keyFrame: f % (FPS * 2) === 0 }); } finally { frame.close(); }
+      // keep the window responsive and the encoder's queue short
+      if (enc.encodeQueueSize > 8 || f % 15 === 0) { await new Promise(r => setTimeout(r, 0)); progress(f / frames); }
     }
-    const frame = new VideoFrame(canvas, { timestamp: Math.round(time * 1e6), duration: Math.round(1e6 / FPS) });
-    enc.encode(frame, { keyFrame: f % (FPS * 2) === 0 });
-    frame.close();
-    // keep the window responsive and the encoder's queue short
-    if (enc.encodeQueueSize > 8 || f % 15 === 0) { await new Promise(r => setTimeout(r, 0)); progress(f / frames); }
+    await enc.flush();
+    if (failed) throw failed;
+  } finally {
+    drop(Infinity);
+    if (enc.state !== 'closed') enc.close();
   }
-  drop(Infinity);
-  await enc.flush(); enc.close();
-  if (failed) throw failed;
   muxer.finalize();
   progress(1);
   return { bytes: new Uint8Array(target.buffer), ext, type: ext === 'mp4' ? 'video/mp4' : 'video/webm' };

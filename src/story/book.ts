@@ -4,6 +4,7 @@ import { PDFDocument, rgb } from 'pdf-lib';
 import type { Story, Scene } from './model';
 import { Stamper, type Stamp } from '../tools/_text';
 import { t } from '../i18n/i18n';
+import { words } from './render';
 
 const PAPER = { a4: [595.28, 841.89], letter: [612, 792] } as const;
 
@@ -24,7 +25,7 @@ export function lines(text: string, size: number, width: number, bold = false, m
   const out: string[] = [];
   for (const para of text.split('\n')) {
     let line = '';
-    for (const w of para.split(/\s+/).filter(Boolean)) {
+    for (const w of words(x => measurer!.measureText(x).width, para, width)) {
       const t = line ? `${line} ${w}` : w;
       if (measurer.measureText(t).width <= width || !line) line = t; else { out.push(line); line = w; }
     }

@@ -22,12 +22,26 @@ export function bitmap(src: string): Promise<ImageBitmap> {
 }
 export function forgetBitmaps() { images.forEach(p => void p.then(b => b.close()).catch(() => {})); images.clear(); }
 
+/** The words of a paragraph, each one wider than the width (Chinese or Japanese written without spaces, a long web
+ *  address) cut where the width ends, so no line runs off the page or the frame. */
+export function words(measure: (s: string) => number, para: string, width: number): string[] {
+  return para.split(/\s+/).filter(Boolean).flatMap(w => {
+    if (measure(w) <= width) return [w];
+    const out: string[] = [];
+    let cur = '';
+    const chars = typeof Intl !== 'undefined' && 'Segmenter' in Intl ? [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(w)].map(x => x.segment) : Array.from(w);
+    for (const ch of chars) { if (cur && measure(cur + ch) > width) { out.push(cur); cur = ch; } else cur += ch; }
+    if (cur) out.push(cur);
+    return out;
+  });
+}
+
 /** Splits text into lines that fit a width. */
 export function wrap(g: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, text: string, width: number, maxLines = 6): string[] {
   const out: string[] = [];
   for (const para of text.split('\n')) {
     let line = '';
-    for (const word of para.split(/\s+/).filter(Boolean)) {
+    for (const word of words(s => g.measureText(s).width, para, width)) {
       const t = line ? `${line} ${word}` : word;
       if (g.measureText(t).width <= width || !line) line = t;
       else { out.push(line); line = word; }
