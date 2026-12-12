@@ -53,3 +53,13 @@ describe('found papers', () => {
     expect(m[0].ref).toMatchObject({ issue: '7553', volume: '521' });
   });
 });
+
+describe('timeline years as written', () => {
+  it('2020a, 2020-05 and c. 1850 have years; years sort by number', async () => {
+    const { byYear } = await import('../src/research/analyze');
+    const r = byYear([{ year: '2020a', tag: 'a' }, { year: '2020-05', tag: 'b' }, { year: 'c. 1850', tag: 'c' }, { year: '', tag: 'd' }, { year: '999', tag: 'e' }] as never);
+    expect(r.undated).toBe(1);
+    expect(r.years.map(y => y.year)).toEqual([999, 1850, 2020]);
+    expect(r.years.find(y => y.year === 2020)!.tags).toEqual(['a', 'b']);
+  });
+});

@@ -85,5 +85,11 @@ const mod = p => {
 };
 /** Opens files from disk the way Recent and Explorer do (so they have a path). */
 async function openPaths(paths) { const N = await mod('app/native.ts'), A = await mod('app/actions.ts'); await A.openFiles(await N.readPaths(paths)); await sleep(800); }
+/** Closes a document; a "Save before closing?" question is answered Don't save (test copies are never kept). */
+async function closeQuiet(A, id) {
+  const p = A.closeDoc(id); let done = false; p.then(() => { done = true; }, () => { done = true; });
+  for (let i = 0; i < 50 && !done; i++) { await sleep(100); const b = $$('button').find(b => visible(b) && /^don.t save$/i.test(b.textContent.trim())); if (b) b.click(); }
+  await Promise.race([p, sleep(3000)]);
+}
 // the folder with the test PDFs (bill.pdf, scan.pdf, book.pdf, form.pdf…): set PDFBRICK_TEST_DIR before running cdp.mjs
 const T = (window.__testDir || '').replace(/[\\/]?$/, '\\');
