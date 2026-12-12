@@ -36,6 +36,8 @@ describe('S-14: Open on the start screen', () => {
       expect(tile.textContent, v.id).toContain('Open');
       const key = tile.querySelector<HTMLElement>('kbd')!;
       expect(key.textContent).toBe('Ctrl+O');
+      /* (read as one name with a pause, not "OpenCtrl+O") */
+      expect(tile.getAttribute('aria-label')).toBe('Open, Ctrl+O');
       for (let e: HTMLElement | null = key; e && e !== el; e = e.parentElement) expect(e.hidden).toBe(false);
       expect(tile.querySelector('svg.ico')).not.toBeNull();
     }
