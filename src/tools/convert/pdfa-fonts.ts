@@ -6,9 +6,9 @@
 // Not checked: codes through a predefined CJK CMap other than Identity (the CMap data is not bundled), and Type 3 fonts
 // (no program). Glyph names are checked against the standard encodings' names, uniXXXX names and the font's own
 // post table, not the whole Adobe Glyph List.
-import { PDFDocument, PDFName, PDFDict, PDFArray, PDFNumber, PDFRef, PDFRawStream, PDFStream, PDFString, PDFHexString, decodePDFRawStream } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFDict, PDFArray, PDFNumber, PDFStream, PDFString, PDFHexString } from 'pdf-lib';
 import { Encodings } from '@pdf-lib/standard-fonts';
-import { tokens } from '../../text/glyph-map';
+import { tokens, look, dict as dictOf, num as numOf, bytesOf } from '../../text/glyph-map';
 import { t } from '../../i18n/i18n';
 
 /** How much one check reads before it stops and says so. */
@@ -26,16 +26,7 @@ type CffPrivate = { defaultWidthX?: number; nominalWidthX?: number; Subrs?: { of
  *  name (Type 1 and name-keyed CFF), glyphs by CID (CID-keyed CFF), and an sfnt's character maps. */
 type Prog = { glyphs: number; width(g: number): number | undefined; byName?: Map<string, number>; byCid?: Map<number, number>; cmaps?: Map<string, (c: number) => number>; names?: () => Map<string, number> };
 
-const look = (doc: PDFDocument, o: unknown) => (o instanceof PDFRef ? doc.context.lookup(o) : o);
-const dictOf = (doc: PDFDocument, o: unknown) => { const v = look(doc, o); return v instanceof PDFDict ? v : v instanceof PDFStream ? v.dict : undefined; };
-const numOf = (doc: PDFDocument, o: unknown) => { const v = look(doc, o); return v instanceof PDFNumber ? v.asNumber() : undefined; };
 const nameOf = (doc: PDFDocument, o: unknown) => { const v = look(doc, o); return v instanceof PDFName ? v.decodeText() : ''; };
-function bytesOf(doc: PDFDocument, o: unknown): Uint8Array | null {
-  const v = look(doc, o);
-  if (v instanceof PDFRawStream) { try { return decodePDFRawStream(v).decode(); } catch { return null; } }
-  if (v instanceof PDFStream) { try { return (v as unknown as { getContents(): Uint8Array }).getContents(); } catch { return null; } }
-  return null;
-}
 const latin1 = (b: Uint8Array) => new TextDecoder('latin1').decode(b);
 /** A decoder of a one-byte encoding, or null where the browser has none */
 const decoder = (label: string) => { try { return new TextDecoder(label); } catch { return null; } };
