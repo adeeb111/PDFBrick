@@ -34,7 +34,7 @@ export default defineConfig({
   clearScreen: false,
   // worktrees under .claude/ and Rust's build folder change all the time: watching them reloaded the app endlessly
   server: { port: 1420, strictPort: true, watch: { ignored: ['**/.claude/**', '**/src-tauri/target/**'] } },
-  build: { target: 'es2022', sourcemap: true, chunkSizeWarningLimit: 6000 },
+  build: { target: 'es2022', sourcemap: false, chunkSizeWarningLimit: 6000 },
   optimizeDeps: { exclude: ['@embedpdf/pdfium'] },
   // the benchmarks (bench/) run on their own with npm run bench, not with every test run
   // a test that hangs stops after 20 s (a busy PC needs more than the usual 5 for the largest Word files)
