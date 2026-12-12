@@ -3,7 +3,8 @@
    canvas is a stand-in here that hands back the pixels it was given. */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { PDFDocument, PDFName, PDFRawStream, PDFRef, PDFHexString, PDFDict } from 'pdf-lib';
-import { exportPicture } from '../src/tools/optimize/extract-images';
+import { exportPicture, run as extractPictures } from '../src/tools/optimize/extract-images';
+import type { ToolContext } from '../src/tools/types';
 import { compress } from '../src/tools/optimize/compress';
 import { jpegAsIs } from '../src/rebuild/extract';
 
@@ -122,5 +123,23 @@ describe('Compress', () => {
     const cs = d.context.lookup(o.dict.get(PDFName.of('ColorSpace')));
     expect(cs?.toString()).toContain('/ICCBased');
     expect(cs instanceof PDFDict || cs instanceof PDFRef).toBe(false);
+  });
+});
+
+describe('Extract pictures saves pictures, not their parts (tester round)', () => {
+  it('a soft mask, a stencil mask and a page thumbnail are not saved as pictures of their own', async () => {
+    const doc = await PDFDocument.create(), page = doc.addPage(), ctx = doc.context;
+    const gray = (w: number, h: number, extra: Record<string, unknown> = {}) => ctx.register(ctx.flateStream(new Uint8Array(w * h).fill(200), { Type: 'XObject', Subtype: 'Image', Width: w, Height: h, ColorSpace: 'DeviceGray', BitsPerComponent: 8, ...extra }));
+    const stencil = ctx.register(ctx.flateStream(new Uint8Array(100 * 100 / 8), { Type: 'XObject', Subtype: 'Image', Width: 100, Height: 100, ImageMask: true, BitsPerComponent: 1 }));
+    gray(100, 100, { SMask: gray(100, 100) });
+    gray(100, 100, { Mask: stencil });
+    page.node.set(PDFName.of('Thumb'), gray(100, 100));
+    const saved: { name: string; bytes: Uint8Array }[] = [], said: string[] = [];
+    const tool = { docId: 'a', controller: { current: () => ({ bytes: bytes }) }, docName: () => 'logo.pdf', toast: (m: string) => said.push(m), saveFiles: async (f: { name: string; bytes: Uint8Array }[]) => { saved.push(...f); } } as unknown as ToolContext;
+    const bytes = await doc.save();
+    await extractPictures(tool);
+    /* (the mask, the stencil and the thumbnail used to come out as three more files, or as "skipped") */
+    expect(saved.length).toBe(2);
+    expect(said).toEqual(['Saved 2 pictures.']);
   });
 });
