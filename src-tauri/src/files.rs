@@ -953,7 +953,13 @@ pub(crate) fn write_atomic(target: &Path, bytes: &[u8]) -> Result<(), String> {
     }
     let mut created = false;
     let result = (|| -> Result<(), String> {
-        let mut f = std::fs::OpenOptions::new().write(true).create_new(true).open(&temp).map_err(|e| {
+        let mut o = std::fs::OpenOptions::new();
+        o.write(true).create_new(true);
+        /* Windows: hidden while it is written, as a leading dot hides it elsewhere, so one a crash leaves behind does
+           not show in the folder (R5C-09). It is shown again just before it takes the file's place */
+        #[cfg(windows)]
+        { use std::os::windows::fs::OpenOptionsExt; o.attributes(0x2); }
+        let mut f = o.open(&temp).map_err(|e| {
             if e.kind() == std::io::ErrorKind::PermissionDenied {
                 "You can't save in this folder (no permission). Use Save as to put it somewhere else.".to_string()
             } else {
@@ -972,19 +978,33 @@ pub(crate) fn write_atomic(target: &Path, bytes: &[u8]) -> Result<(), String> {
         if let Some(m) = &old {
             let _ = std::fs::set_permissions(&temp, m.permissions());
         }
-        // replaces the original in one step (on Windows, MoveFileEx with replace)
-        std::fs::rename(&temp, target).map_err(|e| {
-            if e.kind() == std::io::ErrorKind::PermissionDenied {
+        /* (Windows: no longer hidden, unless the file it replaces was) */
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt;
+            if !old.as_ref().is_some_and(|m| m.file_attributes() & 0x2 != 0) {
+                unhide(&temp).map_err(|e| format!("The file could not be replaced: {e}"))?;
+            }
+        }
+        // replaces the original in one step (on Windows, MoveFileEx with replace), tried again for a moment while
+        // another program briefly holds the file (R5C-03)
+        rename_retrying(&temp, target, |a, b| std::fs::rename(a, b), std::thread::sleep).map_err(|e| {
+            if held(&e) {
                 "The file is open in another program or is read-only. Close it there, or use Save as.".to_string()
             } else {
                 format!("The file could not be replaced: {e}")
             }
         })?;
-        /* the swap itself written to disk too, so a power cut just after it keeps the new file (Unix: the folder's own
-           entry; Windows writes it with the move) */
+        /* the swap itself written to disk too, so a power cut just after it keeps the new file. Unix: the folder's own
+           entry. Windows: the move does not wait for the disk (no write-through), so the new file is flushed, which
+           commits NTFS's log and the rename in it; best effort, as a program holding the file can refuse the open (R5C-08) */
         #[cfg(unix)]
         if let Ok(d) = std::fs::File::open(dir) {
             let _ = d.sync_all();
+        }
+        #[cfg(windows)]
+        if let Ok(f) = std::fs::OpenOptions::new().write(true).open(target) {
+            let _ = f.sync_all();
         }
         Ok(())
     })();
@@ -995,6 +1015,49 @@ pub(crate) fn write_atomic(target: &Path, bytes: &[u8]) -> Result<(), String> {
         clear_old_temps(dir, &short);
     }
     result
+}
+
+/// Whether an error is another program holding the file for a moment: access denied, or on Windows a sharing or lock
+/// violation (antivirus, the search indexer and OneDrive open a file just written or synced).
+fn held(e: &std::io::Error) -> bool {
+    e.kind() == std::io::ErrorKind::PermissionDenied || (cfg!(windows) && matches!(e.raw_os_error(), Some(32 | 33)))
+}
+
+/// Renames, trying again for about 2 s while the file is held (held above); any other error, or still held after the
+/// last wait, is returned. `rename` and `wait` are passed in so a test can stand in for them.
+fn rename_retrying(from: &Path, to: &Path, mut rename: impl FnMut(&Path, &Path) -> std::io::Result<()>, mut wait: impl FnMut(std::time::Duration)) -> std::io::Result<()> {
+    const WAITS_MS: [u64; 8] = [20, 50, 100, 150, 250, 350, 450, 600];
+    let mut waits = WAITS_MS.iter();
+    loop {
+        match rename(from, to) {
+            Err(e) if held(&e) => match waits.next() {
+                Some(ms) => wait(std::time::Duration::from_millis(*ms)),
+                None => return Err(e),
+            },
+            done => return done,
+        }
+    }
+}
+
+/// Windows: takes the hidden mark off a save's temporary file (only that mark), through a handle, so a long path works.
+#[cfg(windows)]
+fn unhide(p: &Path) -> std::io::Result<()> {
+    use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+    use std::os::windows::io::AsRawHandle;
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::Storage::FileSystem::{FileBasicInfo, SetFileInformationByHandle, FILE_BASIC_INFO};
+    /* FILE_READ_ATTRIBUTES | FILE_WRITE_ATTRIBUTES, sharing everything: a scanner reading it does not stop this */
+    let f = std::fs::OpenOptions::new().access_mode(0x80 | 0x100).share_mode(7).open(p)?;
+    let attrs = f.metadata()?.file_attributes();
+    if attrs & 0x2 == 0 {
+        return Ok(());
+    }
+    /* (times left at 0 are left as they are; attributes of 0 would also mean "leave", so a file with no other mark
+       gets FILE_ATTRIBUTE_NORMAL) */
+    let rest = attrs & !0x2;
+    let info = FILE_BASIC_INFO { FileAttributes: if rest == 0 { 0x80 } else { rest }, ..Default::default() };
+    unsafe { SetFileInformationByHandle(HANDLE(f.as_raw_handle()), FileBasicInfo, std::ptr::addr_of!(info).cast(), std::mem::size_of::<FILE_BASIC_INFO>() as u32) }
+        .map_err(|e| std::io::Error::other(e.to_string()))
 }
 
 /// Temporary files of this file's earlier saves that a crash left behind, once they are more than a week old: a younger
@@ -1357,6 +1420,34 @@ mod save_tests {
         // a folder that cannot be written keeps the original untouched
         assert!(write_atomic(&dir.join("missing").join("b.pdf"), b"%PDF-").is_err());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_file_held_for_a_moment_is_replaced_after_a_short_wait() {
+        /* R5C-03: antivirus, the indexer or OneDrive hold a just-written file for a moment; the rename is tried again */
+        let dir = std::env::temp_dir().join(format!("pdfbrick-held-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (from, to) = (dir.join(".a.pdf.saving"), dir.join("a.pdf"));
+        std::fs::write(&from, b"new").unwrap();
+        std::fs::write(&to, b"old").unwrap();
+        let (mut tries, mut waited) = (0, std::time::Duration::ZERO);
+        let held_err = || std::io::Error::from(std::io::ErrorKind::PermissionDenied);
+        rename_retrying(&from, &to, |a, b| { tries += 1; if tries <= 3 { Err(held_err()) } else { std::fs::rename(a, b) } }, |d| waited += d).unwrap();
+        assert_eq!((tries, std::fs::read(&to).unwrap()), (4, b"new".to_vec()));
+        assert!(waited < std::time::Duration::from_millis(500), "{waited:?}");
+        /* held the whole time: about 2 s of waits, then the error */
+        let (mut tries, mut waited) = (0, std::time::Duration::ZERO);
+        let e = rename_retrying(&from, &to, |_, _| { tries += 1; Err(held_err()) }, |d| waited += d).unwrap_err();
+        assert!(held(&e));
+        assert_eq!(tries, 9);
+        assert!(waited >= std::time::Duration::from_millis(1500) && waited <= std::time::Duration::from_millis(2100), "{waited:?}");
+        /* any other error is not waited for */
+        let (mut tries, mut waited) = (0, std::time::Duration::ZERO);
+        assert!(rename_retrying(&from, &to, |_, _| { tries += 1; Err(std::io::Error::from(std::io::ErrorKind::NotFound)) }, |d| waited += d).is_err());
+        assert_eq!((tries, waited), (1, std::time::Duration::ZERO));
+        std::fs::remove_dir_all(&dir).unwrap();
+        /* write_atomic goes through it */
+        assert!(include_str!("files.rs").contains(concat!("rename_retrying(&temp, ", "target")));
     }
 
     #[test]
