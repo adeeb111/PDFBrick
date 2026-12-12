@@ -7112,6 +7112,7 @@
   "{n} chapter is missing from the file.|{n} chapters are missing from the file.",
   "{n} chapter listed in the book but missing from the file|{n} chapters listed in the book but missing from the file",
   "{n} chapter|{n} chapters",
+  "{n} character ({chars}) could not be drawn: no font on this computer has it, so it shows as an empty box.|{n} characters ({chars}) could not be drawn: no font on this computer has them, so they show as empty boxes.",
   "{n} character|{n} characters",
   "{n} chart or linked picture whose contents are not in the file|{n} charts or linked pictures whose contents are not in the file",
   "{n} check failed; most are fixed best where the file was made.|{n} checks failed; most are fixed best where the file was made.",

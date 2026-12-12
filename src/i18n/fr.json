@@ -9872,5 +9872,10 @@
   "Some TrueType fonts lack the character map (cmap) PDF/A asks for ({fonts}).": "Certaines polices TrueType n'ont pas la table de caractères (cmap) exigée par PDF/A ({fonts}).",
   "Some TrueType fonts use glyph names that are not standard and not in the font ({fonts}). PDF/A does not allow this.": "Certaines polices TrueType utilisent des noms de glyphes non standard et absents de la police ({fonts}). PDF/A ne l'autorise pas.",
   "Some fonts' lists of their glyphs (CharSet or CIDSet) do not match the glyphs they contain ({fonts}).": "Les listes de glyphes de certaines polices (CharSet ou CIDSet) ne correspondent pas aux glyphes qu'elles contiennent ({fonts}).",
-  "The font check stopped early because the file is large: not every font or page was read.": "La vérification des polices s'est arrêtée tôt car le fichier est volumineux : toutes les polices ou pages n'ont pas été lues."
+  "The font check stopped early because the file is large: not every font or page was read.": "La vérification des polices s'est arrêtée tôt car le fichier est volumineux : toutes les polices ou pages n'ont pas été lues.",
+  "{n} character ({chars}) could not be drawn: no font on this computer has it, so it shows as an empty box.|{n} characters ({chars}) could not be drawn: no font on this computer has them, so they show as empty boxes.": {
+    "one": "{n} caractère ({chars}) n’a pas pu être dessiné : aucune police de cet ordinateur ne le contient, il s’affiche donc comme une case vide.",
+    "many": "{n} caractères ({chars}) n’ont pas pu être dessinés : aucune police de cet ordinateur ne les contient, ils s’affichent donc comme des cases vides.",
+    "other": "{n} caractères ({chars}) n’ont pas pu être dessinés : aucune police de cet ordinateur ne les contient, ils s’affichent donc comme des cases vides."
+  }
 }

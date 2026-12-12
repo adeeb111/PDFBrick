@@ -11594,5 +11594,13 @@
   "Some TrueType fonts lack the character map (cmap) PDF/A asks for ({fonts}).": "تفتقر بعض خطوط TrueType إلى خريطة الأحرف (cmap) التي يطلبها PDF/A ‏({fonts}).",
   "Some TrueType fonts use glyph names that are not standard and not in the font ({fonts}). PDF/A does not allow this.": "تستخدم بعض خطوط TrueType أسماء رسوم غير قياسية وغير موجودة في الخط ({fonts}). لا يسمح PDF/A بذلك.",
   "Some fonts' lists of their glyphs (CharSet or CIDSet) do not match the glyphs they contain ({fonts}).": "قوائم الرسوم في بعض الخطوط (CharSet أو CIDSet) لا تطابق الرسوم التي تحتويها ({fonts}).",
-  "The font check stopped early because the file is large: not every font or page was read.": "توقف فحص الخطوط مبكرًا لأن الملف كبير: لم تُقرأ كل الخطوط أو الصفحات."
+  "The font check stopped early because the file is large: not every font or page was read.": "توقف فحص الخطوط مبكرًا لأن الملف كبير: لم تُقرأ كل الخطوط أو الصفحات.",
+  "{n} character ({chars}) could not be drawn: no font on this computer has it, so it shows as an empty box.|{n} characters ({chars}) could not be drawn: no font on this computer has them, so they show as empty boxes.": {
+    "zero": "تعذّر رسم {n} حرف ({chars}): لا يحتوي أي خط على هذا الحاسوب عليها، لذا تظهر كمربعات فارغة.",
+    "one": "تعذّر رسم حرف واحد ({chars}): لا يحتوي أي خط على هذا الحاسوب عليه، لذا يظهر كمربع فارغ.",
+    "two": "تعذّر رسم حرفين ({chars}): لا يحتوي أي خط على هذا الحاسوب عليهما، لذا يظهران كمربعين فارغين.",
+    "few": "تعذّر رسم {n} أحرف ({chars}): لا يحتوي أي خط على هذا الحاسوب عليها، لذا تظهر كمربعات فارغة.",
+    "many": "تعذّر رسم {n} حرفًا ({chars}): لا يحتوي أي خط على هذا الحاسوب عليها، لذا تظهر كمربعات فارغة.",
+    "other": "تعذّر رسم {n} حرف ({chars}): لا يحتوي أي خط على هذا الحاسوب عليها، لذا تظهر كمربعات فارغة."
+  }
 }
