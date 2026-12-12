@@ -9887,5 +9887,6 @@
     "one": "{n} caractère ({chars}) n’a pas pu être dessiné : aucune police de cet ordinateur ne le contient, il s’affiche donc comme une case vide.",
     "many": "{n} caractères ({chars}) n’ont pas pu être dessinés : aucune police de cet ordinateur ne les contient, ils s’affichent donc comme des cases vides.",
     "other": "{n} caractères ({chars}) n’ont pas pu être dessinés : aucune police de cet ordinateur ne les contient, ils s’affichent donc comme des cases vides."
-  }
+  },
+  "Only the first {n} of {total} lines are shown. Find in lines narrows them down.": "Seules les {n} premières lignes sur {total} sont affichées. Rechercher dans les lignes permet de les réduire."
 }

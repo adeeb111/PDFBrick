@@ -1156,6 +1156,7 @@ body { touch-action: pan-x pan-y; }
 .cmpfind input { border: 0; outline: none; background: none; font: inherit; color: var(--text); width: 150px; }
 .cmpfind:focus-within { border-color: var(--accent); }
 .lnone { padding: 16px; }
+.lcut { padding: 8px 12px; margin: 0; border-bottom: 1px solid var(--line); }
 
 /* Paper to Data: checking unsure values beside the scan */
 .p2d-review { width: min(560px, 100vw - 32px); gap: 10px; }
