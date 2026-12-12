@@ -57,6 +57,15 @@ async function dropFolder(folder: string) {
 }
 async function drop(path: string) { const d = await db(); d.transaction(STORE, 'readwrite').objectStore(STORE).delete(path); if (cache) { const l = await cache; const i = l.findIndex(x => x.path === path); if (i >= 0) l.splice(i, 1); } }
 
+/** Forgets one file's words (after it is redacted): they are read again from the file as it is when the folders are
+ *  next checked. */
+export async function forgetIndexedFile(path: string) {
+  const same = (p: string) => p.replace(/\\/g, '/').toLowerCase();
+  const gone = (await all()).filter(e => same(e.path) === same(path));
+  for (const e of gone) await drop(e.path);
+  if (gone.length) indexChanged();
+}
+
 async function invoke<T>(cmd: string, args?: Record<string, unknown>) { const { invoke } = await import('@tauri-apps/api/core'); return invoke<T>(cmd, args); }
 const baseName = (p: string) => p.split(/[\\/]/).pop() || p;
 

@@ -20,6 +20,12 @@ function load(now = Date.now()): Thread {
 }
 function save(t: Thread) { try { localStorage.setItem(KEY, JSON.stringify({ ...t, turns: t.turns.slice(-300), open: t.open.slice(-40) })); } catch { /* this session only */ } }
 export const forgetThread = () => { try { localStorage.removeItem(KEY); } catch { /* nothing kept */ } };
+/** Forgets what you said that `hit` finds (words since redacted from a file): those lines go, and what was to be asked
+ *  about them. */
+export function forgetSaid(hit: (text: string) => boolean) {
+  const t = load(), turns = t.turns.filter(x => !hit(x.text)), open = t.open.filter(o => !hit(o.said));
+  if (turns.length !== t.turns.length || open.length !== t.open.length) save({ ...t, turns, open });
+}
 
 /** One of your messages, kept in the thread. Returns how long it was since the one before (for "welcome back"). */
 export function heard(text: string, now = Date.now()): number {

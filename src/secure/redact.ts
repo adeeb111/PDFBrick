@@ -16,7 +16,7 @@ import { t, tn } from '../i18n/i18n';
 
 export interface Box { x: number; y: number; w: number; h: number }
 export type Marks = Map<number, Box[]>;
-export interface RedactResult { /** an attached file still holds the words (the check did not pass), or could not be read to tell */ attached?: 'holding' | 'unread'; out: Uint8Array; checks: string[][]; passed: boolean }
+export interface RedactResult { /** an attached file still holds the words (the check did not pass), or could not be read to tell */ attached?: 'holding' | 'unread'; out: Uint8Array; checks: string[][]; passed: boolean; /** what was removed, as words (for the app's own stores to let go of) */ words: Wanted[] }
 
 type M = [number, number, number, number, number, number];
 const mul = (a: M, b: M): M => [a[0] * b[0] + a[1] * b[2], a[0] * b[1] + a[1] * b[3], a[2] * b[0] + a[3] * b[2], a[2] * b[1] + a[3] * b[3], a[4] * b[0] + a[5] * b[2] + b[4], a[4] * b[1] + a[5] * b[3] + b[5]];
@@ -576,5 +576,5 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
     if (still.length || shapes.has(i)) passed = false;
     checks.push([t('Page {n}', { n: i + 1 }), was.length ? tn(was.length, '{n} piece of text under the marks', '{n} pieces of text under the marks') : t('No text under the marks'), still.length ? t('FAILED: still readable: {text}', { text: still.slice(0, 3).join(' · ') }) : shapes.has(i) ? t('FAILED: drawings are still under the marks') : t('Gone: cannot be searched, selected or copied')]);
   }
-  return { out, checks: [...checks, ...notes], passed, attached: att.holding.length ? 'holding' as const : att.unread.length ? 'unread' as const : undefined };
+  return { out, checks: [...checks, ...notes], passed, words: [...words, ...answers], attached: att.holding.length ? 'holding' as const : att.unread.length ? 'unread' as const : undefined };
 }
