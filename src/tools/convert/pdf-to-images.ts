@@ -19,7 +19,7 @@ export async function run(ctx: ToolContext) {
       const c = document.createElement('canvas'); c.width = px.width; c.height = px.height;
       const g = c.getContext('2d')!;
       if (fmt === 'jpeg') { g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); }
-      g.putImageData(new ImageData(new Uint8ClampedArray(px.data), px.width, px.height), 0, 0);
+      g.putImageData(new ImageData(px.data, px.width, px.height), 0, 0);
       const blob = await new Promise<Blob | null>(r => c.toBlob(r, `image/${fmt}`, 0.9));
       if (blob && blob.type !== `image/${fmt}`) throw new Error(t('This browser cannot make WebP pictures. Choose PNG or JPEG'));
       // a canvas too large for the browser gives no picture: say so rather than leave the page out of the zip
