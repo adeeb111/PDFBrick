@@ -59,14 +59,6 @@ export async function saveAs(kind: 'pdf' | 'word' | 'ppt' | 'excel') {
 
 const nameOf = (id: string) => controller.get(id).name.replace(/\.[^.]+$/, '');
 
-/** The original Word file's paragraph styles as read (nothing when it cannot be read again: then all is written out). */
-const basesRead = new WeakMap<Uint8Array, Record<string, string> | undefined>();
-async function basesOf(orig: Uint8Array): Promise<Record<string, string> | undefined> {
-  /* (read once for each original: saving again does not read the whole file again) */
-  if (!basesRead.has(orig)) { let b: Record<string, string> | undefined; try { b = (await import('./docx-io')).docxToHtml(orig).bases; } catch { b = undefined; } basesRead.set(orig, b); }
-  return basesRead.get(orig);
-}
-
 /** A Write document as a Word file. */
 async function wordBytes(id: string): Promise<Uint8Array> {
   const flow = flowFrame(drawings.allPages(id).get(0))!;
@@ -83,7 +75,7 @@ async function wordBytes(id: string): Promise<Uint8Array> {
   }
   /* a document opened from a Word file is laid back into that file, keeping what PDFBrick does not edit (and its
      paragraphs and tables not changed here, as Word wrote them) */
-  const orig = (await import('./origin')).packageOf(id);
+  const { packageOf, basesOf } = await import('./origin'), orig = packageOf(id);
   const fresh = htmlToDocx(await picturesForWord(html), { w, h, margin: flow.flow!.margin, sides: flow.flow!.sides, numbers: flow.flow!.numbers, hf: flow.flow!.hf, notes: flow.flow!.notes, track: flow.flow!.track, comments: flow.flow!.comments, pageStart: flow.flow!.pageStart, pageFmt: flow.flow!.pageFmt, sects: flow.flow!.sects, styles: flow.flow!.styles, sources: flow.flow!.sources, lang: flow.flow!.lang }, nameOf(id), orig ? { keep: true, bases: await basesOf(orig) } : {});
   if (!orig) return fresh;
   /* headers and footers not changed here stay the original file's own parts */
