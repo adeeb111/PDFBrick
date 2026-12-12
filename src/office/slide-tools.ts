@@ -122,5 +122,13 @@ export function footerFrames(text: string, numbers: boolean, n: number, size: { 
   if (text.trim()) out.push({ id: `FT:t${n}`, x: 36, y, w: date?.text.trim() ? Math.max(20, dx - 44) : size.w * 0.6, h: 18, html: `<p style="${st}">${esc(text.trim().slice(0, 200))}</p>`, lock: true });
   if (date?.text.trim()) out.push({ id: `FT:d${n}`, x: dx, y, w: Math.max(60, size.w * 0.4 - 148), h: 18, html: `<p style="${st};text-align:center">${date.auto ? `<span data-field="datetime1">${esc(date.text)}</span>` : esc(date.text.trim().slice(0, 60))}</p>`, lock: true });
   if (numbers) out.push({ id: `FT:n${n}`, x: size.w - 96, y, w: 60, h: 18, html: `<p style="${st};text-align:right"><span data-field="page">${n}</span></p>`, lock: true });
+  /* (a slide too narrow for that: the frames share its width side by side, words widest, none over another) */
+  const clear = out.every((f, i) => f.w > 0 && f.x + f.w <= (i + 1 < out.length ? out[i + 1].x : size.w));
+  if (!clear) {
+    const m = Math.min(36, size.w * 0.06), g = Math.min(8, size.w * 0.02), weight = (f: DFrame) => (f.id.startsWith('FT:t') ? 3 : f.id.startsWith('FT:d') ? 2 : 1.5);
+    const room = size.w - 2 * m - g * (out.length - 1), sum = out.reduce((a, f) => a + weight(f), 0);
+    let x = m;
+    for (const f of out) { f.x = x; f.w = room * weight(f) / sum; x += f.w + g; }
+  }
   return out;
 }

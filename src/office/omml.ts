@@ -64,14 +64,27 @@ export function ommlOf(el: Element): string {
   let text = '';
   const flush = () => { if (text) { items.push(run(text)); text = ''; } };
   /* the base a raised or lowered part goes on: the number or letter (or bracketed group) just before it */
-  const base = () => { const m = /(\d+(?:\.\d+)?|\([^()]*\)|\S)$/u.exec(text); if (!m) return ''; text = text.slice(0, -m[0].length); return m[0]; };
+  const tail = (s: string) => /(\d+(?:\.\d+)?|\([^()]*\)|\S)$/u.exec(s)?.[0] ?? '';
+  const base = () => { const b = tail(text); text = text.slice(0, text.length - b.length); return b ? run(b) : ''; };
+  /* the base in what went just before, when that was an element of its own (<i>x</i><sup>2</sup>): the end of its last
+     run, else the whole of it (a raised part on a raised part) */
+  const before = () => {
+    const last = items.pop(); if (last === undefined) return '';
+    const m = /<m:r><m:t xml:space="preserve">([^<]*)<\/m:t><\/m:r>$/.exec(last);
+    if (!m) return last;
+    const words = m[1].replace(/&(amp|lt|gt|quot);/g, (_, k: string) => ({ amp: '&', lt: '<', gt: '>', quot: '"' }[k]!)), b = tail(words);
+    if (!b) { items.push(last); return ''; }
+    const rest = last.slice(0, m.index) + (words.length > b.length ? run(words.slice(0, words.length - b.length)) : '');
+    if (rest) items.push(rest);
+    return run(b);
+  };
   for (const n of [...el.childNodes]) {
     if (n.nodeType === 3) { text += n.nodeValue ?? ''; continue; }
     if (n.nodeType !== 1) continue;
     const e = n as Element, inner = ommlOf(e) || run(e.textContent ?? '');
     if (e.tagName === 'SUP' || e.tagName === 'SUB') {
-      const b = base(); flush();
-      items.push(e.tagName === 'SUP' ? `<m:sSup><m:e>${b ? run(b) : ''}</m:e><m:sup>${inner}</m:sup></m:sSup>` : `<m:sSub><m:e>${b ? run(b) : ''}</m:e><m:sub>${inner}</m:sub></m:sSub>`);
+      const lone = !text; let b = base(); flush(); if (lone) b = before();
+      items.push(e.tagName === 'SUP' ? `<m:sSup><m:e>${b}</m:e><m:sup>${inner}</m:sup></m:sSup>` : `<m:sSub><m:e>${b}</m:e><m:sub>${inner}</m:sub></m:sSub>`);
     } else { flush(); items.push(inner); }
   }
   flush();
