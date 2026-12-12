@@ -19,6 +19,27 @@ const ext = (n: string) => /\.([^.]+)$/.exec(n.toLowerCase())?.[1] ?? '';
 /** Files bigger than this are shown without colours (typing stays quick). */
 const PLAIN_OVER = 600_000;
 
+/* Windows text (Windows-1252): each character and its byte */
+let cp1252: Map<string, number> | null = null;
+/** The text as bytes in the encoding the file was read in, so a file saves as it came: UTF-16 (with its byte-order mark
+ *  when it had one), Windows text, or UTF-8. Windows text with a character it has no byte for (typed or pasted here)
+ *  is saved as UTF-8 rather than lose that character; `enc` says which was written. */
+export function encodeText(text: string, enc: string, mark: boolean): { bytes: Uint8Array; enc: string } {
+  if (enc === 'utf-16le' || enc === 'utf-16be') {
+    const s = mark ? `\uFEFF${text}` : text, out = new Uint8Array(s.length * 2), hi = enc === 'utf-16le' ? 1 : 0;
+    for (let i = 0; i < s.length; i++) { const u = s.charCodeAt(i); out[2 * i + hi] = u >> 8; out[2 * i + 1 - hi] = u & 255; }
+    return { bytes: out, enc };
+  }
+  if (enc === 'windows-1252') {
+    if (!cp1252) { const d = new TextDecoder('windows-1252'); cp1252 = new Map(Array.from({ length: 256 }, (_, b) => [d.decode(Uint8Array.of(b)), b] as [string, number])); }
+    const out = new Uint8Array(text.length);
+    let ok = true;
+    for (let i = 0; i < text.length && ok; i++) { const b = cp1252.get(text[i]); if (b === undefined) ok = false; else out[i] = b; }
+    if (ok) return { bytes: out, enc };
+  }
+  return { bytes: new TextEncoder().encode(`${mark ? '\uFEFF' : ''}${text}`), enc: 'utf-8' };
+}
+
 /* an open editor's own way out, which asks before unsaved changes are lost */
 const leaving = new WeakMap<Element, () => Promise<boolean>>();
 export async function openCode(f: CodeFile) {
@@ -27,6 +48,8 @@ export async function openCode(f: CodeFile) {
   const { readText } = await import('../formats/registry');
   const read = readText(f.bytes);
   const bom = f.bytes[0] === 0xef && f.bytes[1] === 0xbb && f.bytes[2] === 0xbf;
+  /* a byte-order mark in any of the encodings it is read in, written back the same way */
+  const mark = bom || (read.enc === 'utf-16le' && f.bytes[0] === 0xff && f.bytes[1] === 0xfe) || (read.enc === 'utf-16be' && f.bytes[0] === 0xfe && f.bytes[1] === 0xff);
   /* the line ends the file uses (the most of them, where it has both; a lone return in very old files) */
   const crlfs = read.text.split('\r\n').length - 1, lfs = read.text.split('\n').length - 1, eol = crlfs && crlfs * 2 >= lfs ? '\r\n' : !lfs && read.text.includes('\r') ? '\r' : '\n';
   let text = read.text.replace(/\r\n?/g, '\n');
@@ -110,7 +133,12 @@ export async function openCode(f: CodeFile) {
   find.onsubmit = e => { e.preventDefault(); go(false); };
   fin.addEventListener('keydown', e => { if (e.key === 'Enter' && e.shiftKey) { e.preventDefault(); go(true); } if (e.key === 'Escape') { e.preventDefault(); ta.focus(); } });
 
-  const bytesOf = () => { const body = eol === '\n' ? ta.value : ta.value.replace(/\n/g, eol); return new TextEncoder().encode(`${bom ? '﻿' : ''}${body}`); };
+  /* in the file's own encoding (the bar under the text says which one was written) */
+  const bytesOf = () => {
+    const r = encodeText(eol === '\n' ? ta.value : ta.value.replace(/\n/g, eol), read.enc, mark);
+    if (r.enc !== read.enc) { read.enc = r.enc; el.querySelector('.cvstatus span:last-child')!.textContent = `${eol === '\n' ? 'LF' : eol === '\r' ? 'CR' : 'CRLF'} · ${mark ? 'UTF-8 BOM' : 'UTF-8'} · ${tabs ? t('Tabs') : t('Spaces')}`; }
+    return r.bytes;
+  };
   const save = async (as: boolean) => {
     const native = await import('../app/native');
     try {
