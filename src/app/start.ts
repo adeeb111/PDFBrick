@@ -12,23 +12,25 @@ import { t, tn, locale } from '../i18n/i18n';
 
 const svg = (d: string) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const DOC = '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>';
+/* a PDF in the Recent list (the Open tile has a folder) */
+const PDF_ICO = svg(`${DOC}<path d="M9 13h6M9 17h4"/>`);
 
 export const TILES: { id: string; label: string; hint: string; icon: string }[] = [
-  { id: 'pdf', label: 'PDF', hint: 'Open a PDF, or a Word, PowerPoint, Excel or other file, to read, edit, sign and convert it.', icon: svg(`${DOC}<path d="M9 13h6M9 17h4"/>`) },
-  { id: 'write', label: 'Write', hint: 'A blank document with styles, tables and page numbers. Saves as Word or PDF.', icon: svg(`${DOC}<path d="M9 12h6M12 12v6"/>`) },
-  { id: 'sheets', label: 'Sheets', hint: 'A blank spreadsheet with formulas and charts. Saves as Excel, CSV or PDF.', icon: svg('<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M4 15h16M10 4v16"/>') },
-  { id: 'slides', label: 'Slides', hint: 'A blank presentation of text boxes, shapes and pictures. Saves as PowerPoint or PDF.', icon: svg('<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M12 16v3M8 21l4-2 4 2"/>') },
-  { id: 'notes', label: 'Notes', hint: 'Notebooks for everyday notes: checklists, tables, pictures, drawing and files kept with each page. Kept on this computer.', icon: svg('<path d="M6 3h11a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6z"/><path d="M6 3v18M4 7h4M4 12h4M4 17h4M11 8h5M11 12h5"/>') },
-  { id: 'templates', label: 'Templates', hint: 'Ready-made letters, invoices, reports, tests and more, for Word, Excel and PowerPoint.', icon: svg('<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><path d="M13 16.5h7M16.5 13v7"/>') },
-  { id: 'draw', label: 'Draw', hint: 'A blank drawing for diagrams, network maps and sketches, with ready shapes and connectors.', icon: svg('<path d="m4 20 4-1L19 8a2.1 2.1 0 0 0-3-3L5 16z"/><path d="m14 7 3 3"/>') },
-  { id: 'story', label: 'Story', hint: 'Pictures, pages and text as a video, a scrolling story or a photo book', icon: svg('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 5v14M17 5v14M3 9.5h4M3 14.5h4M17 9.5h4M17 14.5h4"/>') },
-  { id: 'scan', label: 'Scan', hint: 'Scan paper from a scanner on this PC, with a phone camera, or from pictures, straightened and cleaned', icon: svg('<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M4 12h16"/>') },
-  { id: 'flow', label: 'Flow', hint: 'Run the same steps on many files (Workflow Studio)', icon: svg('<rect x="3" y="4" width="7" height="6" rx="1.5"/><rect x="14" y="14" width="7" height="6" rx="1.5"/><path d="M6.5 10v4a3 3 0 0 0 3 3H14"/>') },
-  { id: 'web', label: 'Website', hint: 'Web pages, and web apps (calculators and forms like a quotation) that work offline in one file', icon: svg('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.6 2.4 3.8 5.2 3.8 8.5s-1.2 6.1-3.8 8.5c-2.6-2.4-3.8-5.2-3.8-8.5s1.2-6.1 3.8-8.5z"/>') },
-  { id: 'vnotes', label: 'Visual notes', hint: 'Cheat sheets and explainers that look hand-written on notebook paper: pictures for posts, a PDF or slides', icon: svg('<path d="M6 3h11a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6z"/><path d="M6 3v18M3 7h3M3 12h3M3 17h3"/><path d="m10 13 1.5 1.5L15 11"/>') },
-  { id: 'data', label: 'Data', hint: 'Tables of records you can link, sort, filter and total without SQL, with their charts and dashboards; gather values from many files into one table. Opens SQLite files.', icon: svg('<ellipse cx="12" cy="5.5" rx="7.5" ry="2.8"/><path d="M4.5 5.5v13c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8v-13M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8"/>') },
-  { id: 'inspect', label: 'Inspect', hint: 'See what a PDF hides: scripts, hidden text, signatures', icon: svg('<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5M9 11h4"/>') },
-  { id: 'ask', label: 'Ask', hint: 'Ask about your files, or say what to do with them. Answers say which file and page they came from.', icon: svg('<path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-4 3v-3H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/><path d="M8 10h8M8 13h5"/>') },
+  { id: 'pdf', label: 'Open', hint: 'Open a PDF, Word, Excel or other file', icon: svg('<path d="M3 19V6a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v3"/><path d="M3 19l3-8h15l-3 8z"/>') },
+  { id: 'write', label: 'Write', hint: 'A blank document, saved as Word or PDF', icon: svg(`${DOC}<path d="M9 12h6M12 12v6"/>`) },
+  { id: 'sheets', label: 'Sheets', hint: 'A blank spreadsheet with formulas and charts', icon: svg('<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M4 15h16M10 4v16"/>') },
+  { id: 'slides', label: 'Slides', hint: 'A blank presentation, saved as PowerPoint', icon: svg('<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M12 16v3M8 21l4-2 4 2"/>') },
+  { id: 'notes', label: 'Notes', hint: 'Notebooks kept on this computer', icon: svg('<path d="M6 3h11a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6z"/><path d="M6 3v18M4 7h4M4 12h4M4 17h4M11 8h5M11 12h5"/>') },
+  { id: 'templates', label: 'Templates', hint: 'Ready-made letters, invoices and reports', icon: svg('<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><path d="M13 16.5h7M16.5 13v7"/>') },
+  { id: 'draw', label: 'Draw', hint: 'Diagrams, network maps and sketches', icon: svg('<path d="m4 20 4-1L19 8a2.1 2.1 0 0 0-3-3L5 16z"/><path d="m14 7 3 3"/>') },
+  { id: 'story', label: 'Story', hint: 'Pictures and text as a video or book', icon: svg('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 5v14M17 5v14M3 9.5h4M3 14.5h4M17 9.5h4M17 14.5h4"/>') },
+  { id: 'scan', label: 'Scan', hint: 'Scan paper with a scanner or phone', icon: svg('<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M4 12h16"/>') },
+  { id: 'flow', label: 'Flow', hint: 'Run the same steps on many files', icon: svg('<rect x="3" y="4" width="7" height="6" rx="1.5"/><rect x="14" y="14" width="7" height="6" rx="1.5"/><path d="M6.5 10v4a3 3 0 0 0 3 3H14"/>') },
+  { id: 'web', label: 'Website', hint: 'Offline web pages and small apps', icon: svg('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.6 2.4 3.8 5.2 3.8 8.5s-1.2 6.1-3.8 8.5c-2.6-2.4-3.8-5.2-3.8-8.5s1.2-6.1 3.8-8.5z"/>') },
+  { id: 'vnotes', label: 'Visual notes', hint: 'Hand-drawn style cheat sheets and explainers', icon: svg('<path d="M6 3h11a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6z"/><path d="M6 3v18M3 7h3M3 12h3M3 17h3"/><path d="m10 13 1.5 1.5L15 11"/>') },
+  { id: 'data', label: 'Data', hint: 'Tables of records, with charts and dashboards', icon: svg('<ellipse cx="12" cy="5.5" rx="7.5" ry="2.8"/><path d="M4.5 5.5v13c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8v-13M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8"/>') },
+  { id: 'inspect', label: 'Inspect', hint: 'See what a PDF hides', icon: svg('<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5M9 11h4"/>') },
+  { id: 'ask', label: 'Ask', hint: 'Ask about your files', icon: svg('<path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-4 3v-3H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/><path d="M8 10h8M8 13h5"/>') },
 ];
 
 export async function runTile(id: string) {
@@ -68,14 +70,20 @@ const ago = (at: number) => {
   if (at > Date.now() + 60_000) return new Date(at).toLocaleDateString(locale());
   return d <= 0 ? t('Today') : d === 1 ? t('Yesterday') : d < 7 ? tn(d, '{n} day ago', '{n} days ago') : new Date(at).toLocaleDateString(locale());
 };
-/** The start screen's tiles: the view's own few in one row, the rest under More (one click away, never hidden for good). */
+/** The start screen's tiles: the view's own few in one row, the rest under More (one click away, never hidden for good).
+ *  Open comes first in every view: it opens a file, where the tiles beside it make new ones. */
 function tilesFor(view: { first: string[]; tiles: string[] }) {
   const all = ordered(TILES, view.tiles);
-  const first = view.first.map(id => TILES.find(x => x.id === id)).filter((x): x is typeof TILES[number] => !!x);
-  return { first, rest: all.filter(x => !view.first.includes(x.id)) };
+  const first = ['pdf', ...view.first.filter(id => id !== 'pdf')].map(id => TILES.find(x => x.id === id)).filter((x): x is typeof TILES[number] => !!x);
+  return { first, rest: all.filter(x => !first.includes(x)) };
 }
 const MORE = svg('<path d="M5 12h.01M12 12h.01M19 12h.01"/>');
-const kindIcon = (name: string) => /\.(xlsx|xlsm|csv|tsv)$/i.test(name) ? TILES[2].icon : /\.pptx$/i.test(name) ? TILES[3].icon : /\.docx$/i.test(name) ? TILES[1].icon : TILES[0].icon;
+/** The two buttons under More that are not tiles, as they are named in What each one does. */
+const EXTRA: { label: string; hint: string }[] = [
+  { label: 'Studios', hint: 'Print, forms, scans and other bigger tools' },
+  { label: 'Library', hint: 'Books you read here, with your place' },
+];
+const kindIcon = (name: string) => /\.(xlsx|xlsm|csv|tsv)$/i.test(name) ? TILES[2].icon : /\.pptx$/i.test(name) ? TILES[3].icon : /\.docx$/i.test(name) ? TILES[1].icon : PDF_ICO;
 
 let newsChecked = false;
 
@@ -105,18 +113,21 @@ export function mountStart(el: HTMLElement) {
   if (wantFiles) { const o = wantFiles; wantFiles = null; void import('../library/files').then(m => m.showFiles(el, () => mountStart(el), o)); return; }
   const recent = isTauri() ? recentFiles().slice(0, 5) : [];
   const { first, rest } = tilesFor(viewOf(state.prefs.view));
-  const tileHtml = (x: typeof TILES[number]) => `<button class="stile press" data-tile="${x.id}"><span class="tic">${x.icon}</span><span>${esc(t(x.label))}</span></button>`;
+  /* Open shows its shortcut on the tile itself (never only in a tooltip) */
+  const tileHtml = (x: typeof TILES[number]) => `<button class="stile press" data-tile="${x.id}"${x.id === 'pdf' ? ' aria-keyshortcuts="Control+O"' : ''}><span class="tic">${x.icon}</span><span>${esc(t(x.label))}</span>${x.id === 'pdf' ? '<kbd>Ctrl+O</kbd>' : ''}</button>`;
+  /* the welcome, when shown, is the page's first heading; Start something then sits under it */
+  const greet = welcomeHtml(), h = greet ? 'h2' : 'h1';
   el.innerHTML = `<div class="start"><div class="startin">
-    ${welcomeHtml()}
+    ${greet}
     <section class="stnew" aria-labelledby="st-h">
-      <div class="sthead"><h1 id="st-h">${esc(t('Start something'))}</h1>
+      <div class="sthead"><${h} id="st-h">${esc(t('Start something'))}</${h}>
         <button class="lnk sthelp" data-hints aria-expanded="false">${svg('<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6M12 17h.01"/>')}<span>${esc(t('What each one does'))}</span></button></div>
       <p class="stwords" hidden></p>
       <div class="tiles" role="group" aria-label="${esc(t('Start something'))}">
         <div class="strow">${first.map(tileHtml).join('')}<button class="stile press" data-more aria-expanded="false"><span class="tic">${MORE}</span><span>${esc(t('More'))}</span></button></div>
         <div class="strow strest" hidden>${rest.map(tileHtml).join('')}<button class="stile press" data-studios><span class="tic">${icons.open}</span><span>${esc(t('Studios'))}</span></button><button class="stile press" data-library><span class="tic">${svg('<path d="M4 19V5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-2zM8 7h6"/>')}</span><span>${esc(t('Library'))}</span></button></div>
       </div>
-      <dl class="sthints" hidden>${[...first, ...rest].map(x => `<div><dt>${esc(t(x.label))}</dt><dd>${esc(t(x.hint))}</dd></div>`).join('')}</dl>
+      <dl class="sthints" hidden>${[...first, ...rest, ...EXTRA].map(x => `<div><dt>${esc(t(x.label))}</dt><dd>${esc(t(x.hint))}</dd></div>`).join('')}</dl>
     </section>
     <div class="stcols">
       <div class="stleft">

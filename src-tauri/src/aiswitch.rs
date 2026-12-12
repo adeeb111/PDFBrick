@@ -14,10 +14,11 @@ pub fn file() -> Option<PathBuf> {
     base.map(|b| b.join(env!("PDFBRICK_IDENT")).join("ai-switch"))
 }
 
-/// "off", "ask" or "mcp"; "ask" when it was never set (how PDFBrick has always started).
+/// "off", "ask" or "mcp"; "off" when it was never set or cannot be read, as the page shows it while Ask is muted
+/// (src/ai/switch.ts): nothing is sent to a model until the switch is moved.
 pub fn mode() -> String {
     let m = file().and_then(|f| std::fs::read_to_string(f).ok()).map(|s| s.trim().to_string()).unwrap_or_default();
-    if matches!(m.as_str(), "off" | "ask" | "mcp") { m } else { "ask".into() }
+    if matches!(m.as_str(), "off" | "ask" | "mcp") { m } else { "off".into() }
 }
 
 #[tauri::command]
@@ -28,7 +29,7 @@ pub fn ai_switch_set(mode: String) -> Result<(), String> {
     if !matches!(mode.as_str(), "off" | "ask" | "mcp") { return Err("not a switch position".into()); }
     let f = file().ok_or("no settings folder")?;
     if let Some(d) = f.parent() { std::fs::create_dir_all(d).map_err(|e| e.to_string())?; }
-    /* whole or not at all: a crash mid-write must not turn "off" back into the default */
+    /* whole or not at all: a crash mid-write must not turn a choice back into the default */
     crate::files::write_atomic(&f, mode.as_bytes())
 }
 
@@ -39,6 +40,8 @@ mod tests {
     fn kept_in_a_file_the_mcp_server_reads() {
         let dir = std::env::temp_dir().join(format!("pdfbrick-aiswitch-{}", std::process::id()));
         for v in ["APPDATA", "HOME", "XDG_CONFIG_HOME"] { std::env::set_var(v, &dir); }
+        assert_eq!(mode(), "off");
+        ai_switch_set("ask".into()).unwrap();
         assert_eq!(mode(), "ask");
         ai_switch_set("off".into()).unwrap();
         assert_eq!(mode(), "off");
@@ -46,7 +49,7 @@ mod tests {
         assert_eq!(ai_switch_get(), "mcp");
         assert!(ai_switch_set("everything".into()).is_err());
         std::fs::write(file().unwrap(), "nonsense").unwrap();
-        assert_eq!(mode(), "ask");
+        assert_eq!(mode(), "off");
         let _ = std::fs::remove_dir_all(dir);
     }
     #[test]
