@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 // Office round trips held for later in the 1.1 hunt, each with the case that showed it.
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -6,6 +7,7 @@ import { strFromU8, strToU8, zipSync } from 'fflate';
 import { safeUnzip } from '../src/formats/zip';
 import { mergeXlsx } from '../src/office/package';
 import { readXlsx, writeXlsx } from '../src/office/sheet-io';
+import { trackEdits, undoTracked } from '../src/office/track';
 
 const load = (f: string) => new Uint8Array(readFileSync(join(__dirname, 'fixtures/office-corpus', f)));
 /** A package with some of its parts changed. */
@@ -68,5 +70,38 @@ describe('T90-4 a chart key at the right', () => {
     const svg = chartSvg('line', data(3), '', 400, 200, { legend: 'right' });
     expect(names(svg)).toEqual(['S1', 'S2', 'S3']);
     expect(svg).not.toContain('font-size="9"');
+  });
+});
+
+describe('T89-2 holding Backspace while tracking changes', () => {
+  /* Chromium's Selection.modify('extend', 'backward', 'character'), which happy-dom lacks: it widens the selection's
+     own range (the one getRangeAt gave out), as the Selection API says */
+  const modify = function (this: Selection, _alter: string, dir: string) {
+    const r = this.getRangeAt(0), box = (r.startContainer.nodeType === 3 ? r.startContainer.parentElement : r.startContainer as Element)!.closest('.ork-frame')!;
+    const texts: Text[] = []; const w = document.createTreeWalker(box, NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) texts.push(n as Text);
+    /* the character before the caret that is not already struck out */
+    let node = r.startContainer as Text, at = r.startOffset;
+    if (node.nodeType !== 3) { const before = texts.filter(t => (t.compareDocumentPosition(r.startContainer) & Node.DOCUMENT_POSITION_FOLLOWING) || r.startContainer.contains(t)); node = before.at(-1)!; at = node.data.length; }
+    for (let i = texts.indexOf(node); i >= 0; i--) {
+      const t = texts[i], end = i === texts.indexOf(node) ? at : t.data.length;
+      if (end > 0 && !t.parentElement!.closest('del')) { if (dir === 'backward') r.setStart(t, end - 1); return; }
+    }
+  };
+  it('is one step to undo, as it is with tracking off', () => {
+    (Selection.prototype as unknown as { modify: unknown }).modify = modify;
+    document.body.innerHTML = '<div id="root"><div class="ork-frame" contenteditable="true"><p>Hello there</p></div></div>';
+    const root = document.getElementById('root')!, box = root.querySelector<HTMLElement>('.ork-frame')!;
+    trackEdits(root, () => true);
+    const t = box.querySelector('p')!.firstChild as Text, r = document.createRange(); r.setStart(t, 11); r.collapse(true);
+    getSelection()!.removeAllRanges(); getSelection()!.addRange(r);
+    for (let i = 0; i < 3; i++) {
+      const at = getSelection()!.getRangeAt(0).startContainer;
+      at.dispatchEvent(new InputEvent('beforeinput', { inputType: 'deleteContentBackward', bubbles: true, cancelable: true }));
+    }
+    expect(box.querySelectorAll('del').length).toBeGreaterThan(0);
+    expect([...box.querySelectorAll('del')].map(d => d.textContent).join('')).toBe('ere');
+    expect(undoTracked(root)).toBe(true);
+    expect(box.innerHTML).toBe('<p>Hello there</p>');
+    expect(undoTracked(root)).toBe(false);
   });
 });
