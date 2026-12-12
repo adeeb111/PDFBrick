@@ -1,6 +1,7 @@
 // Read-only PDFium renderer. It mirrors the controller's current revision and never
 // writes document state. Font fallback is off so the engine makes no network calls.
 
+import { t } from '../i18n/i18n';
 import { createPdfiumEngine } from '@embedpdf/engines/pdfium-worker-engine';
 import { MatchFlag, PdfAnnotationSubtype, PdfActionType, Task, PdfErrorCode, type PdfErrorReason, type PdfDocumentObject, type SearchResult, type PdfLinkAnnoObject } from '@embedpdf/models';
 import wasmUrl from '@embedpdf/pdfium/pdfium.wasm?url';
@@ -136,7 +137,7 @@ export class Renderer {
   /** The page object for an index, or a clear error for a page that is not there (deleted meanwhile). */
   private pageAt(doc: PdfDocumentObject, index: number) {
     const p = Number.isInteger(index) ? doc.pages[index] : undefined;
-    if (!p) throw new Error(`Page ${index + 1} is not in this document`);
+    if (!p) throw new Error(t('Page {n} is not in this document', { n: index + 1 }));
     return p;
   }
 
@@ -171,7 +172,7 @@ export class Renderer {
         void this.retire(doc);
         const cur = this.loaded.get(docId);
         if (cur) return cur;
-        throw new Error('Document is not loaded');
+        throw new Error(t('Document is not loaded'));
       }
       const old = this.loaded.get(docId);
       this.loaded.set(docId, me);
@@ -231,7 +232,7 @@ export class Renderer {
   }
   private async drawPage(docId: string, index: number, scale: number): Promise<string> {
     const l = this.loaded.get(docId);
-    if (!l) throw new Error('Document is not loaded');
+    if (!l) throw new Error(t('Document is not loaded'));
     const pg = this.pageAt(l.doc, index);
     scale = fitScale(pg.size?.width ?? 0, pg.size?.height ?? 0, scale);
     const key = `${docId}@${l.revId}#${index}x${scale.toPrecision(6)}`;
@@ -263,7 +264,7 @@ export class Renderer {
 
   async search(docId: string, text: string, opts: { matchCase: boolean; wholeWord: boolean }): Promise<SearchResult[]> {
     const l = this.loaded.get(docId);
-    if (!l) throw new Error('Document is not loaded');
+    if (!l) throw new Error(t('Document is not loaded'));
     if (!text) return [];
     const flags: MatchFlag[] = [];
     if (opts.matchCase) flags.push(MatchFlag.MatchCase);
@@ -274,7 +275,7 @@ export class Renderer {
 
   async pageText(docId: string, index: number): Promise<string> {
     const l = this.loaded.get(docId);
-    if (!l) throw new Error('Document is not loaded'); /* not the same as a page with no text */
+    if (!l) throw new Error(t('Document is not loaded')); /* not the same as a page with no text */
     this.pageAt(l.doc, index);
     return this.use(l.doc, this.engine.extractText(l.doc, [index]).toPromise());
   }
@@ -282,7 +283,7 @@ export class Renderer {
   /** Text runs (words with font, size, colour and box) on one page, in page points. */
   async textRuns(docId: string, index: number) {
     const l = this.loaded.get(docId);
-    if (!l) throw new Error('Document is not loaded');
+    if (!l) throw new Error(t('Document is not loaded'));
     const r = await this.use(l.doc, this.engine.getPageTextRuns(l.doc, this.pageAt(l.doc, index)).toPromise());
     return r.runs;
   }
@@ -290,7 +291,7 @@ export class Renderer {
   /** Links on one page, in page points: a page in this file to go to, or a web or mail address. */
   async links(docId: string, index: number): Promise<PageLink[]> {
     const l = this.loaded.get(docId);
-    if (!l) throw new Error('Document is not loaded'); /* not the same as a page with no links */
+    if (!l) throw new Error(t('Document is not loaded')); /* not the same as a page with no links */
     const all = await this.use(l.doc, this.engine.getPageAnnotations(l.doc, this.pageAt(l.doc, index)).toPromise());
     return (all.filter(a => a.type === PdfAnnotationSubtype.LINK) as PdfLinkAnnoObject[]).flatMap((a): PageLink[] => {
       const t = a.target, r = a.rect;

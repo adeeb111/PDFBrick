@@ -8736,5 +8736,33 @@
   "It is plain files hosted on GitHub Pages. GitHub, as the host, sees the address your browser connects from, as every web host does. Public pages also load Cloudflare Web Analytics to count visits and page views and measure page performance. Cloudflare receives browser requests for this service; we use its aggregate reports to improve the website.": "它是托管在 GitHub Pages 上的普通文件。GitHub 作为托管方，会看到你的浏览器连接时的地址，所有网站托管方都是如此。公开页面还会加载 Cloudflare Web Analytics，用于统计访问量和页面浏览量，并衡量页面性能。Cloudflare 会收到此服务的浏览器请求；我们使用其汇总报告来改进网站。",
   "Cloudflare describes Web Analytics as cookie-free and says it does not track individuals across websites. This beacon is not included in PDFBrick Web or the Windows app and does not receive documents you open in the editor.": "Cloudflare 称 Web Analytics 不使用 Cookie，也不会跨网站跟踪个人。PDFBrick Web 和 Windows 应用中不包含此统计代码，它也不会收到你在编辑器中打开的文档。",
   "Your files stay on your device. The public website uses cookie-free Cloudflare Web Analytics. The document editor and Windows app do not load this analytics beacon.": "你的文件留在你的设备上。公开网站使用不含 Cookie 的 Cloudflare Web Analytics。文档编辑器和 Windows 应用不会加载此统计代码。",
-  "Updated 12 December 2026.": "更新于 2026 年 12 月 12 日。"
+  "Updated 12 December 2026.": "更新于 2026 年 12 月 12 日。",
+  "No account, no tracking": "无需账户，无跟踪",
+  "Your files stay on your device. PDFBrick has no account, no servers that receive your work, and no tracking.": "你的文件保留在你的设备上。PDFBrick 没有账户，没有接收你作品的服务器，也没有跟踪。",
+  "{name}: repaired copy opened as a new tab ({n} pages).": "{name}：修复后的副本已在新标签页中打开（{n} 页）。",
+  "It is plain files hosted on GitHub Pages. GitHub, as the host, sees the address your browser connects from, as every web host does. PDFBrick itself receives nothing.": "它是托管在 GitHub Pages 上的普通文件。GitHub 作为托管方，会像所有网站托管方一样看到你浏览器连接时的地址。PDFBrick 本身什么也不接收。",
+  "No sign-in, no cookies, no analytics, no telemetry.": "无需登录，没有 Cookie，没有统计分析，没有遥测。",
+  "Updated 6 December 2026.": "更新于 2026 年 12 月 6 日。",
+  "Series": "丛书",
+  "This PDF is over 150 MB, so Research did not keep a copy. Open it from where it is saved.": "此 PDF 超过 150 MB，因此“研究”没有保留副本。请从它的保存位置打开。",
+  "{n} PDF is over 150 MB, so Research keeps its details but not a copy of the file.|{n} PDFs are over 150 MB, so Research keeps their details but not a copy of the files.": {
+    "other": "{n} 个 PDF 超过 150 MB，因此“研究”只保留其信息，不保留文件副本。"
+  },
+  "The file ends inside {n} reference, so some of its details are missing: check it.|The file ends inside {n} references, so some of their details are missing: check them.": {
+    "other": "文件在 {n} 条参考文献中间结束，部分信息缺失：请检查。"
+  },
+  "\"{find}\" is not a valid pattern.": "“{find}”不是有效的模式。",
+  "Document is not loaded": "文档未加载",
+  "Only the g and i flags are supported.": "只支持 g 和 i 标志。",
+  "Page {n} is not in this document": "此文档中没有第 {n} 页",
+  "Say what to replace: s/old/new/.": "请说明要替换的内容：s/old/new/。",
+  "The pattern is not valid: {reason}": "模式无效：{reason}",
+  "The preview was replaced.": "预览已被替换。",
+  "This is not a CMS signature": "这不是 CMS 签名",
+  "This meaning model has no table of numbers.": "此语义模型没有数字表。",
+  "This meaning model stores its numbers as {type}, which PDFBrick cannot read.": "此语义模型以 {type} 存储数字，PDFBrick 无法读取。",
+  "This meaning model uses word pieces PDFBrick cannot read.": "此语义模型使用 PDFBrick 无法读取的词片。",
+  "This page has frames instead of a body, so it cannot be edited here.": "此页面使用框架而非正文，因此无法在这里编辑。",
+  "Write it as s/old/new/ (add g for every match on a line).": "请写成 s/old/new/（加 g 替换一行中的每处匹配）。",
+  "Write the pattern between slashes, for example /vlan (\\d+)/g": "请把模式写在两个斜杠之间，例如 /vlan (\\d+)/g"
 }

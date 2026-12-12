@@ -99,13 +99,17 @@ fn clear(dir: &std::path::Path) {
 /// Runs this PDFBrick's own command line, stopped after `limit`, and gives back what it printed and whether it went
 /// well. Its error stream is given only when it did not (the web view's own notes are left out either way).
 fn pdfbrick(args: &[String], limit: Duration) -> (String, bool) {
+    /* kept to folders: the run checks each file again as it opens it (--within), so a link swapped in after within()
+       cannot take it outside them */
+    let mut args = args.to_vec();
+    if matches!(args.first().map(String::as_str), Some("run" | "check")) { args.extend(folders().iter().map(|f| format!("--within={}", f.to_string_lossy()))); }
     let exe = match std::env::current_exe() { Ok(e) => e, Err(e) => return (format!("PDFBrick could not be found: {e}"), false) };
     let Some(dir) = Temp::new() else { return ("no room to run PDFBrick".into(), false) };
     let (out_path, err_path) = (dir.0.join("out.txt"), dir.0.join("err.txt"));
     /* (new files only: never one someone placed there first, such as a link to another file) */
     let fresh = |p: &PathBuf| std::fs::OpenOptions::new().write(true).create_new(true).open(p);
     let (Ok(out), Ok(err)) = (fresh(&out_path), fresh(&err_path)) else { return ("no room to run PDFBrick".into(), false) };
-    let child = match Command::new(exe).args(args).stdin(Stdio::null()).stdout(out).stderr(err).spawn() { Ok(c) => c, Err(e) => return (format!("PDFBrick could not run: {e}"), false) };
+    let child = match Command::new(exe).args(&args).stdin(Stdio::null()).stdout(out).stderr(err).spawn() { Ok(c) => c, Err(e) => return (format!("PDFBrick could not run: {e}"), false) };
     let pid = child.id();
     running().get_or_insert_with(HashMap::new).insert(pid, child);
     let start = Instant::now();

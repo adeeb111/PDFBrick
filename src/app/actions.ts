@@ -14,7 +14,7 @@ import { drawings } from '../draw/store';
 import { readDrawings, readStates } from '../draw/pdf';
 import { isEmpty } from '../draw/model';
 import { pickNative, readPaths, rememberRecent, isTauri, saveToPath, saveAsPath, pickSave, writePlace, forgetPlace, type Place, baseName, changedElsewhere, missingFile, fileKey, keepFile } from './native';
-import { t, tn } from '../i18n/i18n';
+import { t, tn, plain } from '../i18n/i18n';
 
 // Recovery entries are keyed per app session so a new session never overwrites an older one.
 const SESSION = Date.now().toString(36);
@@ -326,7 +326,7 @@ function desktopWriter(docId: string, as: boolean, wrote: { path?: string }, pla
             if (!v) throw new SaveCancelled();
             if (v.how === 'over') { const st = await saveToPath(path, copy, true); if (controller.list().some(d => d.id === docId)) keepStamp(docId, st); wrote.path = path; return; }
             /* a new file: the suggested name is not the one the other program saved, so one Enter never replaces it */
-            mine = t('{name} (my version)', { name: name.replace(/\.pdf$/i, '') }) + '.pdf';
+            mine = plain(t('{name} (my version)', { name: name.replace(/\.pdf$/i, '') })) + '.pdf';
           }
         }
       }

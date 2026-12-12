@@ -144,7 +144,7 @@ export interface CmsCheck {
 export async function checkCms(cms: Uint8Array, signed: Uint8Array[]): Promise<CmsCheck> {
   const ci = parse(cms);
   const [type, wrapped] = kids(ci);
-  if (oidOf(type) !== OID.signedData) throw new Error('This is not a CMS signature');
+  if (oidOf(type) !== OID.signedData) throw new Error(t('This is not a CMS signature'));
   const sd = kids(kids(wrapped)[0]);
   const certsTagged = sd.find(x => x.tagClass === asn1.Class.CONTEXT_SPECIFIC && x.type === 0);
   const chain = certsTagged ? kids(certsTagged).filter(x => x.type === asn1.Type.SEQUENCE).map(x => readCert(bytes(asn1.toDer(x).getBytes()))) : [];

@@ -37,7 +37,9 @@ export function untex(s: string): string {
   return t.replace(/\s+/g, ' ').trim().replace(/[-]/g, c => (c === '' ? '\\' : c === '' ? '~' : '^'));
 }
 
-interface Entry { type: string; key: string; fields: Record<string, string> }
+/** `cut`: the file was cut short inside this entry (a value never closed, or the entry never closed), so fields may
+ *  be missing. */
+interface Entry { type: string; key: string; fields: Record<string, string>; cut?: boolean }
 
 /** The entries in a .bib file (types and field names in lower case, values as written but with macros put in). */
 export function parseBib(src: string): Entry[] {
@@ -89,16 +91,20 @@ export function parseBib(src: string): Entry[] {
     ws();
     const km = /^[^\s,]*/.exec(src.slice(i, i + 300))!; const key = km[0]; i += key.length; ws();
     const fields: Record<string, string> = {};
+    let broken = false;
     while (i < n && (src[i] === ',' || cut)) {
       if (!cut) i++;
       cut = false; ws(); if (src[i] === close) break;
       const fm = /^([^\s=,}]+)\s*=/.exec(src.slice(i, i + 120)); if (!fm) break;
       i += fm[0].length;
       fields[fm[1].toLowerCase()] = value();
+      if (cut) broken = true;
       ws();
     }
     if (src[i] === close) i++;
-    out.push({ type, key, fields });
+    /* an entry the file ends inside, before its closing brace, is cut short too */
+    else if (i >= n) broken = true;
+    out.push({ type, key, fields, ...(broken ? { cut: true } : {}) });
   }
   return out;
 }
@@ -117,12 +123,16 @@ export function bibNames(v: string): string {
   return names.map(n => n.trim()).filter(Boolean).filter(n => n.toLowerCase() !== 'others').map(n => {
     if (/^\{[^{}]*\}$/.test(n) || /^\{\{[^{}]*\}\}$/.test(n)) return untex(n);
     const plain = untex(n);
-    return n.includes(',') ? plain.split(',').map(p => p.trim()).filter(Boolean).slice(0, 2).join(', ') : flipName(plain);
+    if (!n.includes(',')) return flipName(plain);
+    /* "von Last, First" or, with a suffix, BibTeX's "von Last, Jr, First": kept as Last, First, Jr */
+    const p = plain.split(',').map(x => x.trim()).filter(Boolean);
+    return p.length >= 3 ? `${p[0]}, ${p.slice(2).join(' ')}, ${p[1]}` : p.join(', ');
   }).join('; ');
 }
 
-/** References from a .bib file. Keys become tags (made unique); a key that is not a usable tag gets a new one. */
-export function readBib(src: string, taken: Iterable<string> = []): Ref[] {
+/** References from a .bib file. Keys become tags (made unique); a key that is not a usable tag gets a new one.
+ *  `cut` collects the tags of references the file was cut short inside (their later fields are missing). */
+export function readBib(src: string, taken: Iterable<string> = [], cut?: string[]): Ref[] {
   const used = new Set(taken), out: Ref[] = [];
   for (const e of parseBib(src)) {
     const f = e.fields, u = (k: string) => (f[k] ? untex(f[k]) : '');
@@ -131,8 +141,11 @@ export function readBib(src: string, taken: Iterable<string> = []): Ref[] {
     const kind = KIND[e.type] ?? 'other';
     const year = yearOf(u('year') || u('date'));
     const r: Ref = { tag: '', author, title, year, kind };
-    const container = u('journal') || u('journaltitle') || u('booktitle') || u('series');
+    /* a book's series (Lecture Notes in Computer Science) is its own field; for other works it stands in for a
+       missing journal or book title, and is kept as the series when there is one */
+    const series = u('series'), container = u('journal') || u('journaltitle') || u('booktitle') || series;
     if (container && kind !== 'book') r.container = container;
+    if (series && (kind === 'book' || container !== series)) r.series = series;
     const set = (k: keyof Ref, v: string) => { if (v) (r as unknown as Record<string, string>)[k] = v; };
     set('publisher', u('publisher') || u('institution') || u('school') || u('organization'));
     set('volume', u('volume')); set('issue', u('number') && kind === 'article' ? u('number') : u('issue'));
@@ -150,6 +163,7 @@ export function readBib(src: string, taken: Iterable<string> = []): Ref[] {
     if (f.keywords) r.keywords = u('keywords').split(/[,;]/).map(s => s.trim()).filter(Boolean).slice(0, 50);
     r.tag = /^[^\s"\\]{1,40}$/.test(e.key) && !used.has(e.key) ? e.key : refTag(r, used);
     used.add(r.tag);
+    if (e.cut) cut?.push(r.tag);
     out.push(r);
   }
   return out;
@@ -163,13 +177,15 @@ const tex = (s: string) => s.replace(/[\\&%$#_{}~^]/g, c => (c === '\\' ? '\\tex
 export function writeBib(refs: Ref[]): string {
   return refs.map(r => {
     const kind = r.kind ?? 'other', type = r.number === "Master's thesis" ? 'mastersthesis' : TYPE[kind];
-    const names = (v?: string) => people(v).map(n => (n.org ? `{${tex(n.family)}}` : `${tex(n.family)}, ${tex(n.given)}`.replace(/, $/, ''))).join(' and ');
+    /* (BibTeX's order with a suffix is "Last, Jr, First") */
+    const names = (v?: string) => people(v).map(n => (n.org ? `{${tex(n.family)}}` : [n.family, n.suffix ?? '', n.given].map(tex).filter((x, i) => x || i === 2).join(', ').replace(/, $/, ''))).join(' and ');
     const f: [string, string][] = [];
     const add = (k: string, v: string | undefined, braced = false) => { if (v) f.push([k, braced ? `{{${v}}}` : `{${v}}`]); };
     add('author', names(r.author)); add('editor', names(r.editor));
     add('title', tex(r.title), true);
     if (kind === 'article') add('journal', r.container && tex(r.container));
     else if (kind === 'chapter' || kind === 'conference') add('booktitle', r.container && tex(r.container));
+    add('series', r.series && tex(r.series));
     add('year', r.year);
     if (r.date && /^\d{4}-(\d\d)/.test(r.date)) { const m = MONTHS[Number(r.date.slice(5, 7)) - 1]; /* the month macro, bare: {mar} would be the text "mar" */ if (m) f.push(['month', m]); }
     add('volume', r.volume && tex(r.volume)); add('number', tex(r.issue || (kind !== 'thesis' ? r.number ?? '' : '')));

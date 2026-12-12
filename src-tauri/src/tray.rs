@@ -70,16 +70,47 @@ pub fn set_autostart(on: bool) -> Result<(), String> {
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
         let key = r"Software\Microsoft\Windows\CurrentVersion\Run";
         let (key, _) = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER).create_subkey(key).map_err(|e| e.to_string())?;
-        if on { return key.set_value("PDFBrick", &format!("\"{}\" --tray", exe.display())).map_err(|e| e.to_string()); }
+        if on { return key.set_value("PDFBrick", &run_value(&exe)).map_err(|e| e.to_string()); }
         match key.delete_value("PDFBrick") { Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()), _ => Ok(()) }
     }
     #[cfg(not(windows))]
     { let _ = on; Err("Starting with the computer is set up in the Windows app.".into()) }
 }
 
+/// What the Run key holds: the program, quoted (a path with spaces), started with --tray.
+fn run_value(exe: &std::path::Path) -> String { format!("\"{}\" --tray", exe.display()) }
+
 /// Started as `PDFBrick --tray` (by Start with Windows): the window starts hidden, the tray icon shows.
 pub fn started_in_tray(args: &[String]) -> bool { args.iter().any(|a| a == "--tray") }
 
 pub fn start_hidden(app: &AppHandle) {
     if build(app).is_ok() { ON.store(true, Ordering::SeqCst); } else { show_main(app); }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn closing_hides_only_while_the_tray_is_on_and_quit_was_not_chosen() {
+        ON.store(false, Ordering::SeqCst); QUIT.store(false, Ordering::SeqCst);
+        assert!(!tray_hides());
+        ON.store(true, Ordering::SeqCst);
+        assert!(tray_hides());
+        /* Quit chosen in the tray: closing ends PDFBrick; answered Cancel (tray_stay): it hides again */
+        QUIT.store(true, Ordering::SeqCst);
+        assert!(!tray_hides());
+        tray_stay();
+        assert!(tray_hides());
+        ON.store(false, Ordering::SeqCst);
+    }
+    #[test]
+    fn start_with_windows_starts_it_in_the_tray() {
+        let a = |s: &[&str]| s.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        assert!(started_in_tray(&a(&["PDFBrick.exe", "--tray"])));
+        assert!(!started_in_tray(&a(&["PDFBrick.exe", "--trayx", "tray"])));
+        assert_eq!(run_value(std::path::Path::new(r"C:\Program Files\PDFBrick\PDFBrick.exe")), r#""C:\Program Files\PDFBrick\PDFBrick.exe" --tray"#);
+    }
+    #[cfg(not(windows))]
+    #[test]
+    fn start_with_windows_is_refused_elsewhere() { assert!(set_autostart(true).is_err()); }
 }

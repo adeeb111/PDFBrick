@@ -9892,5 +9892,37 @@
   "It is plain files hosted on GitHub Pages. GitHub, as the host, sees the address your browser connects from, as every web host does. Public pages also load Cloudflare Web Analytics to count visits and page views and measure page performance. Cloudflare receives browser requests for this service; we use its aggregate reports to improve the website.": "Son archivos sencillos alojados en GitHub Pages. GitHub, como alojamiento, ve la dirección desde la que se conecta tu navegador, como cualquier alojamiento web. Las páginas públicas también cargan Cloudflare Web Analytics para contar visitas y páginas vistas y medir la velocidad de las páginas. Cloudflare recibe las solicitudes del navegador para este servicio; usamos sus informes agregados para mejorar el sitio.",
   "Cloudflare describes Web Analytics as cookie-free and says it does not track individuals across websites. This beacon is not included in PDFBrick Web or the Windows app and does not receive documents you open in the editor.": "Cloudflare describe Web Analytics como un servicio sin cookies que no sigue a las personas de un sitio a otro. Esta herramienta no está incluida en PDFBrick Web ni en la aplicación de Windows, y no recibe los documentos que abres en el editor.",
   "Your files stay on your device. The public website uses cookie-free Cloudflare Web Analytics. The document editor and Windows app do not load this analytics beacon.": "Tus archivos se quedan en tu dispositivo. El sitio público usa Cloudflare Web Analytics, sin cookies. El editor de documentos y la aplicación de Windows no cargan esta herramienta de analítica.",
-  "Updated 12 December 2026.": "Actualizado el 12 de diciembre de 2026."
+  "Updated 12 December 2026.": "Actualizado el 12 de diciembre de 2026.",
+  "No account, no tracking": "Sin cuenta, sin seguimiento",
+  "Your files stay on your device. PDFBrick has no account, no servers that receive your work, and no tracking.": "Tus archivos se quedan en tu dispositivo. PDFBrick no tiene cuentas, ni servidores que reciban tu trabajo, ni seguimiento.",
+  "{name}: repaired copy opened as a new tab ({n} pages).": "{name}: copia reparada abierta en una pestaña nueva ({n} páginas).",
+  "It is plain files hosted on GitHub Pages. GitHub, as the host, sees the address your browser connects from, as every web host does. PDFBrick itself receives nothing.": "Son archivos simples alojados en GitHub Pages. GitHub, como alojamiento, ve la dirección desde la que se conecta su navegador, como cualquier alojamiento web. PDFBrick no recibe nada.",
+  "No sign-in, no cookies, no analytics, no telemetry.": "Sin inicio de sesión, sin cookies, sin analítica, sin telemetría.",
+  "Updated 6 December 2026.": "Actualizado el 6 de diciembre de 2026.",
+  "Series": "Colección",
+  "This PDF is over 150 MB, so Research did not keep a copy. Open it from where it is saved.": "Este PDF supera los 150 MB, así que Investigación no guardó una copia. Ábralo desde donde está guardado.",
+  "{n} PDF is over 150 MB, so Research keeps its details but not a copy of the file.|{n} PDFs are over 150 MB, so Research keeps their details but not a copy of the files.": {
+    "one": "{n} PDF supera los 150 MB: Investigación guarda sus datos, pero no una copia del archivo.",
+    "many": "{n} PDF superan los 150 MB: Investigación guarda sus datos, pero no una copia de los archivos.",
+    "other": "{n} PDF superan los 150 MB: Investigación guarda sus datos, pero no una copia de los archivos."
+  },
+  "The file ends inside {n} reference, so some of its details are missing: check it.|The file ends inside {n} references, so some of their details are missing: check them.": {
+    "one": "El archivo termina a mitad de {n} referencia, así que le faltan datos: revísela.",
+    "many": "El archivo termina a mitad de {n} referencias, así que les faltan datos: revíselas.",
+    "other": "El archivo termina a mitad de {n} referencias, así que les faltan datos: revíselas."
+  },
+  "\"{find}\" is not a valid pattern.": "«{find}» no es un patrón válido.",
+  "Document is not loaded": "El documento no está cargado",
+  "Only the g and i flags are supported.": "Solo se admiten los indicadores g e i.",
+  "Page {n} is not in this document": "La página {n} no está en este documento",
+  "Say what to replace: s/old/new/.": "Indique qué reemplazar: s/old/new/.",
+  "The pattern is not valid: {reason}": "El patrón no es válido: {reason}",
+  "The preview was replaced.": "La vista previa se ha sustituido.",
+  "This is not a CMS signature": "Esto no es una firma CMS",
+  "This meaning model has no table of numbers.": "Este modelo de significado no tiene tabla de números.",
+  "This meaning model stores its numbers as {type}, which PDFBrick cannot read.": "Este modelo de significado guarda sus números como {type}, que PDFBrick no puede leer.",
+  "This meaning model uses word pieces PDFBrick cannot read.": "Este modelo de significado usa fragmentos de palabras que PDFBrick no puede leer.",
+  "This page has frames instead of a body, so it cannot be edited here.": "Esta página tiene marcos en lugar de cuerpo, así que no se puede editar aquí.",
+  "Write it as s/old/new/ (add g for every match on a line).": "Escríbalo como s/old/new/ (añada g para cada coincidencia de una línea).",
+  "Write the pattern between slashes, for example /vlan (\\d+)/g": "Escriba el patrón entre barras, por ejemplo /vlan (\\d+)/g"
 }
