@@ -3,7 +3,8 @@
 // them stopped the content reader moving on. Each case must finish in a few seconds.
 import { describe, it, expect } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
-import { PDFArray, PDFDocument, PDFName, PDFStream, rgb } from 'pdf-lib';
+import { PDFArray, PDFDocument, PDFName, PDFStream, StandardFonts, rgb } from 'pdf-lib';
+import type { Renderer } from '../src/engine/pdfium';
 import { nodeRenderer } from './helpers/node-pdfium';
 import { installCanvas } from './helpers/offscreen-canvas';
 import { recover } from './helpers/recover-secret';
@@ -32,6 +33,17 @@ describe('redaction finishes', () => {
     const text = list.map(st => new TextDecoder('latin1').decode(plainContents(st as PDFStream))).join('\n');
     expect(text).toMatch(/\bh\s+f\b/);
   });
+
+  it('a word also on every page of a long file: only the first pages it is on are read for the note', async () => {
+    const doc = await PDFDocument.create(), f = await doc.embedFont(StandardFonts.Helvetica);
+    for (let p = 0; p < 150; p++) doc.addPage([612, 792]).drawText(`Common words on page ${p + 1}`, { x: 40, y: 700, size: 12, font: f });
+    let reads = 0;
+    const base = nodeRenderer() as unknown as Renderer;
+    const counting = { ...base, withDoc: <T>(b: Uint8Array, fn: (e: never, d: never) => Promise<T>) => base.withDoc(b, (e, d) => fn(new Proxy(e as object, { get: (o, k) => { const v = Reflect.get(o, k); if (k === 'getPageTextRuns') return (...x: unknown[]) => { reads++; return (v as (...y: unknown[]) => unknown).apply(o, x); }; return typeof v === 'function' ? v.bind(o) : v; } }) as never, d as never)) } as unknown as Renderer;
+    const r = await redact(counting, await doc.save(), new Map([[0, [{ x: 38, y: 792 - 700 - 11, w: f.widthOfTextAtSize('Common', 12) + 3, h: 16 }]]]), false, []);
+    expect(r.checks.find(c => c[0] === 'Rest of the file')?.[2]).toBe('Also on page 2, 3, 4, 5, 6, 7, 8, 9, not marked');
+    expect(reads).toBeLessThan(40);
+  }, 60000);
 
   const W = '/home/claude/verapdf/in/w.pdf';
   it.skipIf(!existsSync(W))('the word "about" on page 1 of LibreOffice\'s w.pdf', async () => {
