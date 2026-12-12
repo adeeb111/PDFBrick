@@ -10,7 +10,7 @@ import {
   type PDFFont, type PDFPage,
 } from 'pdf-lib';
 import { pathOps } from './svgpath';
-import { EmbeddedFont, gidHex, withSpans } from '../text/embed';
+import { EmbeddedFont, gidHex, withSpans, type Shaped } from '../text/embed';
 import { stopIfAborted, type Operation } from '../core/controller';
 import { t, tn } from '../i18n/i18n';
 import { collectGarbage } from '../core/gc';
@@ -135,14 +135,18 @@ function safeText(font: PDFFont, s: string) {
 export interface TextLayout {
   frames: Map<string, Prim[]>;
   fonts: Map<string, { bytes: Uint8Array; fakeBold: boolean; fakeItalic: boolean }>;
-  /** Draw text (by textKey: its words and whether bold or monospaced) → the embedded font key to use */
-  textFont: Map<string, string>;
+  /** Draw text (by textKey: its words and whether bold or monospaced) → its pieces in the order they are seen, each
+   *  with the embedded font that has its letters (Arabic, Hebrew, Chinese and Latin in one line each get their own) */
+  textRuns: Map<string, TextRun[]>;
   /** Extra art per page that is drawn but not stored (a flowing document's later pages). */
   pageArt?: Map<number, Prim[]>;
 }
 /** The key a drawing's text has in TextLayout.textFont: the same words in bold and regular use different fonts. */
 export const textKey = (p: { s: string; bold?: boolean; mono?: boolean }) => `${p.mono ? 'm' : p.bold ? 'b' : 'r'}:${p.s}`;
-export const emptyLayout = (): TextLayout => ({ frames: new Map(), fonts: new Map(), textFont: new Map() });
+export const emptyLayout = (): TextLayout => ({ frames: new Map(), fonts: new Map(), textRuns: new Map() });
+/** One piece of a drawing's line of text: its letters in reading order, the embedded font for them, and whether it
+ *  reads right to left (it is then drawn last letter first, as the line shows it). */
+export interface TextRun { s: string; font: string; rtl: boolean }
 
 type StdKind = 'reg' | 'bold' | 'mono';
 interface Ctx {
@@ -154,8 +158,8 @@ interface Ctx {
   layout: TextLayout;
 }
 
-function runOps(s: string, x: number, y: number, size: number, color: string, f: NonNullable<ReturnType<Ctx['font']>>, spacing = 0, fit = 0): PDFOperator[] {
-  const sh = f.ef.shape(s), slant = f.ef.fakeItalic ? 0.21 : 0;
+function runOps(s: string, x: number, y: number, size: number, color: string, f: NonNullable<ReturnType<Ctx['font']>>, spacing = 0, fit = 0, shaped?: Shaped): PDFOperator[] {
+  const sh = shaped ?? f.ef.shape(s), slant = f.ef.fakeItalic ? 0.21 : 0;
   /* a word wider in the font written than on screen (the screen showed it in a font of the computer's that cannot be
      put in the file): narrowed to its width there, so it never runs into the next word */
   const wide = (sh.adv.reduce((a, v) => a + v, 0) * size) / f.ef.upem + spacing * [...s].length, sx = fit > 0 && wide > fit * 1.02 ? fit / wide : 1;
@@ -169,12 +173,24 @@ function runOps(s: string, x: number, y: number, size: number, color: string, f:
   } else {
     // shaped text (marks, conjuncts, kerning): each glyph goes exactly where HarfBuzz put it
     // (Arabic and Indic glyphs that are not their letters one by one carry the letters as ActualText, for copy and search)
+    const at: number[] = [];
     let pen = 0;
-    ops.push(...withSpans(f.ef, sh, i => {
-      const o = [setTextMatrix(sx, 0, slant, -1, x + (pen + sh.dx[i]) * k, y - (sh.dy[i] * k) / sx), showText(gidHex([sh.gids[i]]))];
-      pen += sh.adv[i] + (spacing && sh.clusterStart[i + 1] ? (spacing * f.ef.upem) / size : 0);
-      return o;
-    }));
+    sh.gids.forEach((_, i) => { at.push(pen); pen += sh.adv[i] + (spacing && sh.clusterStart[i + 1] ? (spacing * f.ef.upem) / size : 0); });
+    const ox = (i: number) => x + (at[i] + sh.dx[i]) * k;
+    const glyph = (i: number) => [setTextMatrix(sx, 0, slant, -1, ox(i), y - (sh.dy[i] * k) / sx), showText(gidHex([sh.gids[i]]))];
+    /* a span's letters go first and its marks (a dot, the hamza on alef) after them, the last one moving the pen to the
+       end of the letters (Tc; every glyph is placed by its own Tm, so nothing moves on the page): a reader that puts the
+       span's text where its first glyph starts and its last one ends (Poppler) then finds it in its place in the word,
+       so "أحمد" reads as one word, not "حمد" with "أ" apart (R5B-09) */
+    const inner = (from: number, to: number): PDFOperator[] => {
+      const idx = Array.from({ length: to - from + 1 }, (_, j) => from + j);
+      const letters = idx.filter(j => sh.adv[j] > 0 && !sh.dy[j]).sort((a, b) => at[a] - at[b]), marks = idx.filter(j => !letters.includes(j));
+      if (!letters.length || !marks.length) return [...letters, ...marks].flatMap(glyph);
+      const m = marks[marks.length - 1], right = x + Math.max(...idx.map(j => at[j] + sh.adv[j])) * k;
+      const tc = (right - ox(m)) / sx - (f.ef.pdfWidth(sh.gids[m]) / 1000) * size;
+      return [...letters, ...marks.slice(0, -1)].flatMap(glyph).concat(setCharacterSpacing(tc), ...glyph(m), setCharacterSpacing(0));
+    };
+    ops.push(...withSpans(f.ef, sh, glyph, inner));
   }
   ops.push(endText());
   return ops;
@@ -236,10 +252,14 @@ function primOps(p: Prim, ctx: Ctx): PDFOperator[] {
   } else {
     /* (no words, nothing to write, and no font put in the file for it) */
     if (!p.s) { ops.push(popGraphicsState()); return ops; }
-    const key = ctx.layout.textFont.get(textKey(p)), emb = key ? ctx.font(key) : null;
-    if (emb) {
-      const w = p.anchor === 'middle' ? (emb.ef.shape(p.s).width * p.size) / emb.ef.upem : 0;
-      ops.push(...runOps(p.s, p.x - w / 2, p.y, p.size, p.color, emb), popGraphicsState());
+    /* each piece in its own font, side by side; a centred line is centred as a whole */
+    const runs = ctx.layout.textRuns.get(textKey(p)) ?? [], found = runs.map(r => ctx.font(r.font));
+    if (runs.length && found.every(Boolean)) {
+      const parts = runs.map((r, i) => ({ r, f: found[i]!, sh: found[i]!.ef.shape(r.s, r.rtl ? 'rtl' : 'ltr') }));
+      const widths = parts.map(q => (q.sh.width * p.size) / q.f.ef.upem), total = widths.reduce((a, b) => a + b, 0);
+      let x = p.x - (p.anchor === 'middle' ? total / 2 : 0);
+      parts.forEach((q, i) => { ops.push(...runOps(q.r.s, x, p.y, p.size, p.color, q.f, 0, 0, q.sh)); x += widths[i]; });
+      ops.push(popGraphicsState());
       return ops;
     }
     const font = p.mono ? fonts.mono : p.bold ? fonts.bold : fonts.reg;
@@ -260,8 +280,8 @@ function stdKinds(prims: Prim[], layout: TextLayout, embedded: Map<string, Embed
   const out = new Set<StdKind>();
   for (const p of prims) {
     if (p.t !== 'text' || !p.s) continue;
-    const key = layout.textFont.get(textKey(p));
-    if (key && embedded.has(key)) continue;
+    const runs = layout.textRuns.get(textKey(p));
+    if (runs?.length && runs.every(r => embedded.has(r.font))) continue;
     out.add(p.mono ? 'mono' : p.bold ? 'bold' : 'reg');
   }
   return out;
