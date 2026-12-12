@@ -1432,7 +1432,7 @@ fn owner_name(b: &[u8]) -> Option<String> {
 #[tauri::command]
 pub fn file_owner(path: String) -> Option<String> {
     let (target, _) = may_save(Path::new(&path))?;
-    owner_paths(&target).into_iter().find_map(|p| std::fs::read(p).ok().filter(|b| b.len() < 4096).and_then(|b| owner_name(&b)))
+    owner_paths(&target).into_iter().find_map(|p| read_at_most(&p, 4095).ok().flatten().and_then(|b| owner_name(&b)))
 }
 /// An owner file as Office writes one, so people opening the file in Word, Excel or PowerPoint see who has it.
 fn owner_bytes(who: &str) -> Vec<u8> {
