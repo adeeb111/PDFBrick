@@ -96,7 +96,9 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
   ];
   const xmp = doc.catalog.lookup(PDFName.of('Metadata'));
   if (xmp instanceof PDFRawStream) {
-    const x = latin1(xmp.contents);
+    /* (most makers pack it: it is read unpacked, as Preflight reads it) */
+    let x = '';
+    try { x = new TextDecoder().decode(decodeCapped(xmp, 32 << 20).bytes); } catch { /* not readable */ }
     const xmpProducer = /<pdf:Producer>([^<]*)</.exec(x)?.[1], xmpTool = /<xmp:CreatorTool>([^<]*)</.exec(x)?.[1];
     if (xmpProducer && doc.getProducer() && xmpProducer.trim() !== doc.getProducer()?.trim()) ov.push({ level: 'note', title: t('Two different producers recorded'), detail: t('Document info says "{info}", the XMP metadata says "{xmp}". The file was probably changed by another program after it was made.', { info: doc.getProducer()!, xmp: xmpProducer }) });
     if (xmpTool) ov.push({ level: 'ok', title: t('XMP creator tool'), detail: xmpTool });
@@ -176,8 +178,10 @@ export async function investigate(bytes: Uint8Array, r: Renderer): Promise<Secti
     if (scanned.has(p.node)) continue;
     scanned.add(p.node);
     if (scanned.size % 50 === 0) await new Promise(res => setTimeout(res, 0));
-    const s = scanPage(doc, p);
-    if (s.invisibleText) { invisible += s.invisibleText; if (s.images.some(im => im.w > shownWidth(p) * 0.8)) ocrPages++; else plainHidden += s.invisibleText; }
+    /* (a damaged page, one with no readable page box, is passed over: the rest of the file is still looked at) */
+    let s: ReturnType<typeof scanPage>, wide: number;
+    try { s = scanPage(doc, p); wide = shownWidth(p); } catch { continue; }
+    if (s.invisibleText) { invisible += s.invisibleText; if (s.images.some(im => im.w > wide * 0.8)) ocrPages++; else plainHidden += s.invisibleText; }
     white += s.whiteText; offPage += s.offPage;
     for (const im of s.images) imgRows.push([String(i + 1), `${im.pxW} × ${im.pxH} px`, im.filter || 'raw', `${Math.round(im.w)} × ${Math.round(im.h)} pt`, im.pxW && im.w ? `${Math.round((im.pxW / im.w) * 72)} dpi` : '']);
   }
