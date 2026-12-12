@@ -53,14 +53,17 @@ export function disagreements(f: Finding): Disagreement[] {
   return out;
 }
 
+/** The year of a source's date as written: 2020, "2020a" (a second work that year), "2020-05", "c. 1850". */
+const yearOf = (y: unknown): number => { const m = /(?:^|\D)(\d{3,4})(?!\d)/.exec(String(y ?? '')); return m ? Number(m[1]) : 0; };
+
 /** Sources per year (oldest to newest, years with none included between), and the undated ones. */
 export function byYear(sources: Pick<Source, 'year' | 'tag'>[]): { years: { year: number; tags: string[] }[]; undated: number } {
   const map = new Map<number, string[]>(); let undated = 0;
-  for (const s of sources) { const y = Number(s.year); if (!y) { undated++; continue; } map.set(y, [...(map.get(y) ?? []), s.tag]); }
+  for (const s of sources) { const y = yearOf(s.year); if (!y) { undated++; continue; } map.set(y, [...(map.get(y) ?? []), s.tag]); }
   if (!map.size) return { years: [], undated };
   const lo = Math.min(...map.keys()), hi = Math.max(...map.keys()), years: { year: number; tags: string[] }[] = [];
   /* a span over 60 years shows only the years that have sources, so one old classic does not stretch it flat */
-  if (hi - lo > 60) for (const y of [...map.keys()].sort()) years.push({ year: y, tags: map.get(y)! });
+  if (hi - lo > 60) for (const y of [...map.keys()].sort((a, b) => a - b)) years.push({ year: y, tags: map.get(y)! });
   else for (let y = lo; y <= hi; y++) years.push({ year: y, tags: map.get(y) ?? [] });
   return { years, undated };
 }
