@@ -204,6 +204,12 @@ describe('citations in Write and findings', () => {
     expect(readCiteField('CITATION Lee19 \\l 1033 \\m Kim20')).toEqual([{ tag: 'Lee19' }, { tag: 'Kim20' }]);
     expect(readCiteField('PAGE')).toEqual([]);
   });
+  it('reads back a place with spaces in it (p. 3, 12, 14), also from serialised HTML', () => {
+    const f = citeField([{ tag: 'Smi22', at: 'p. 3' }, { tag: 'Ros17', at: '12, 14' }]);
+    expect(readCiteField(f)).toEqual([{ tag: 'Smi22', at: 'p. 3' }, { tag: 'Ros17', at: '12, 14' }]);
+    /* as innerHTML writes it in an attribute */
+    expect(readCiteField(f.replace(/ /g, '&nbsp;'))).toEqual([{ tag: 'Smi22', at: 'p. 3' }, { tag: 'Ros17', at: '12, 14' }]);
+  });
   it('counts citations in documents', () => {
     const c = citeCounts(['<span data-cite="CITATION Smi22 \\p 3 \\m Ros17 \\l 1033">x</span> <span data-cite="CITATION Smi22 \\l 1033">y</span>']);
     expect(Object.fromEntries(c)).toEqual({ Smi22: 2, Ros17: 1 });
