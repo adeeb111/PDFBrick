@@ -70,6 +70,19 @@ describe('Rebuild on real PDFs', () => {
   });
 });
 
+describe('a table over a page break', () => {
+  const table = (y: number, h: number, rows: string[][]) => ({ kind: 'table' as const, x: 50, y, w: 200, h, size: 10, cols: [100, 100, 100], rows });
+  const page = (...blocks: unknown[]) => ({ w: 600, h: 800, blocks }) as never;
+  it('its heading row, written again under a row of group headings that is not, stands once', async () => {
+    const { joinTables } = await import('../src/rebuild/join');
+    const [p] = joinTables([page(table(500, 280, [['', 'Sales', ''], ['Region', 'Q1', 'Q2'], ['North', '1', '2']])), page(table(40, 100, [['Region', 'Q1', 'Q2'], ['South', '3', '4']]))]) as unknown as { blocks: { rows: string[][] }[] }[];
+    expect(p.blocks[0].rows).toEqual([['', 'Sales', ''], ['Region', 'Q1', 'Q2'], ['North', '1', '2'], ['South', '3', '4']]);
+    /* (a row of figures like one near the top is data) */
+    const [q] = joinTables([page(table(500, 280, [['Region', 'Q1', 'Q2'], ['North', '1', '2']])), page(table(40, 100, [['North', '1', '2']]))]) as unknown as { blocks: { rows: string[][] }[] }[];
+    expect(q.blocks[0].rows).toEqual([['Region', 'Q1', 'Q2'], ['North', '1', '2'], ['North', '1', '2']]);
+  });
+});
+
 describe('Bengali and Arabic in a PDF made by Text to PDF', () => {
   it('reads back without spaces inside the words (its grey page number "1 / 1" is not a font of spaces alone)', async () => {
     const { setSubsetWasm } = await import('../src/text/embed');

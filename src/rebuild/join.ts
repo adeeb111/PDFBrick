@@ -1,6 +1,7 @@
 /* A table that runs over a page break is read as one table on each page. In a document whose text flows (Word,
    Markdown) its parts are one table again: the heading row stands once, and Word repeats it where the table breaks. */
 import type { RPage, Table } from './extract';
+import { numberOf } from './xlsx';
 
 const goesOn = (a: Table, b: Table) => a.cols.length === b.cols.length && Math.abs(a.x - b.x) < 4 && Math.abs(a.size - b.size) < 0.6 && a.cols.every((w, i) => Math.abs(w - b.cols[i]) < 4);
 
@@ -15,8 +16,10 @@ export function joinTables(pages: RPage[]): RPage[] {
     const blocks = [...p.blocks], first = blocks[0];
     let goneOn: Table | null = null;
     if (open && low && size && first?.kind === 'table' && Math.abs(p.w - size.w) < 1 && Math.abs(p.h - size.h) < 1 && goesOn(open, first)) {
-      /* (a heading row written again at the top of the page is the same one) */
-      const again = open.rows[0]?.join('\t') === first.rows[0]?.join('\t');
+      /* (a heading row written again at the top of the page is the same one: the first, or one under a row of group
+         headings ("Sales" over "Q1 Q2") that is not written again; a row of figures is data, however alike) */
+      const top = first.rows[0]?.join('\t'), k = open.rows.slice(0, 3).findIndex(r => r.join('\t') === top);
+      const again = k === 0 || (k > 0 && !first.rows[0].some(c => numberOf(c)));
       open.rows.push(...(again ? first.rows.slice(1) : first.rows)); open.h += first.h;
       blocks.shift();
       if (!blocks.length) { low = reaches(first, p); out.push({ ...p, blocks }); continue; }
