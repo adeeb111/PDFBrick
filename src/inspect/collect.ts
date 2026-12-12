@@ -22,8 +22,9 @@ export interface Found { label: string; key: string; value: string; where: strin
 export interface List { head: string[]; keys: string[]; rows: string[][]; where: string }
 export interface Harvest { id: string; name: string; pairs: Found[]; lists: List[] }
 
-/* words that mean "total" (not a subtotal) in the languages PDFBrick speaks: one column whatever a file calls it */
-const TOTALS = /^(?:grand total|total(?: amount| due| payable)?|amount due|total général|montant total|importe total|suma total|المجموع|الإجمالي|المبلغ الإجمالي|মোট|সর্বমোট|合计|总计|总额)$/u;
+/* words that mean "total" (not a subtotal) in the languages PDFBrick speaks: one column whatever a file calls it
+   (French invoices end on "Total TTC", the total with tax) */
+const TOTALS = /^(?:grand total|total(?: amount| due| payable| ttc)?|amount due|total général|montant total|montant ttc|importe total|suma total|المجموع|الإجمالي|المبلغ الإجمالي|মোট|সর্বমোট|合计|总计|总额)$/u;
 
 /** A label as compared across files: "Invoice No.", "invoice #", "Inv. number" and "Invoice number" are one; so are
  *  "P.O. number" and "PO #", and "Grand total", "المجموع" and "合计" (the total). */
@@ -117,15 +118,18 @@ const SIGNS: Record<string, string> = { '€': 'EUR', '£': 'GBP', '¥': 'JPY', 
 export function currencyOf(v: string): string | null {
   if (readNumber(v) === null) return null;
   const code = /(?:^|[^A-Z])([A-Z]{3})(?![A-Z])/.exec(v)?.[1]; if (code) return code;
+  /* rupees and taka in letters: Rs (whose rupees is not said) and Tk (the taka) */
+  const unit = readNumber(v)?.unit; if (unit === 'Rs') return 'Rs'; if (unit === 'Tk') return 'BDT';
   /* dollars that say whose: US$, CA$ or C$, A$… */
   const whose = /(?:^|[^A-Z])([A-Z]{1,2})\$/.exec(v)?.[1]; if (whose && DOLLARS[whose]) return DOLLARS[whose];
   const sign = /\p{Sc}/u.exec(v)?.[0]; if (!sign) return null;
   return SIGNS[sign] ?? sign;
 }
 const DOLLARS: Record<string, string> = { US: 'USD', CA: 'CAD', C: 'CAD', AU: 'AUD', A: 'AUD', NZ: 'NZD', HK: 'HKD', S: 'SGD', SG: 'SGD', MX: 'MXN', R: 'BRL' };
-const DOLLAR_CODES = new Set(['USD', 'CAD', 'AUD', 'NZD', 'HKD', 'SGD', 'MXN', 'BRL']);
-/** Whether two currencies can be the same: a bare "$" fits any dollar (and BRL's R$), whose ever it is. */
-export const fits = (a: string | null, b: string | null) => a === b || (a === '$' && !!b && DOLLAR_CODES.has(b)) || (b === '$' && !!a && DOLLAR_CODES.has(a));
+/* the currencies a sign that does not say whose can be: "$" any dollar (and BRL's R$), "Rs" any rupee */
+const BARE: Record<string, Set<string>> = { $: new Set(['USD', 'CAD', 'AUD', 'NZD', 'HKD', 'SGD', 'MXN', 'BRL']), Rs: new Set(['INR', 'PKR', 'LKR', 'NPR']) };
+/** Whether two currencies can be the same: a bare "$" fits any dollar, a bare "Rs" any rupee, whose ever it is. */
+export const fits = (a: string | null, b: string | null) => a === b || (!!a && !!b && (!!BARE[a]?.has(b) || !!BARE[b]?.has(a)));
 
 /** Everything a file holds that can go into the table. */
 export function harvest(src: CollectSource): Harvest {
@@ -210,12 +214,12 @@ export function table(all: Harvest[], chosen: string[]): Row[] {
     const count = new Map<string, number>(); for (const c of cur) if (c) count.set(c, (count.get(c) ?? 0) + 1);
     if (count.size < 2) continue;
     const by = [...count].sort((a, b) => b[1] - a[1]), most = by[0][0];
-    /* (a bare "$" beside US$ or CAD is not another currency; with "$" the most, the dollars that say whose are held to
-       the one most of them name) */
-    const named = by.find(([c]) => c !== '$')?.[0];
+    /* (a bare "$" beside US$ or CAD is not another currency, nor "Rs" beside INR; with "$" the most, the dollars that
+       say whose are held to the one most of them name, and so are rupees) */
+    const named = by.find(([c]) => !!BARE[most]?.has(c))?.[0];
     out.forEach((r, i) => {
-      const c = cur[i], odd = c && (!fits(c, most) || (most === '$' && DOLLAR_CODES.has(c) && named && c !== named));
-      if (c && odd) r.doubts.set(k, { ...r.doubts.get(k), currency: { own: c, most: most === '$' && DOLLAR_CODES.has(c) && named ? named : most } });
+      const c = cur[i], held = !!(c && BARE[most]?.has(c) && named), odd = c && (!fits(c, most) || (held && c !== named));
+      if (c && odd) r.doubts.set(k, { ...r.doubts.get(k), currency: { own: c, most: held ? named! : most } });
     });
   }
   return out;

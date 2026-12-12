@@ -1,20 +1,29 @@
 // Numbers as people write them in documents and cells: read for comparing and adding up (Sources' before and after,
 // Check's totals). Plain code: no page, no DOM.
 
-/* the whole value a number: a sign, a currency sign or code before it ("$", "US$", "CAD "), a unit after it (%, k, M,
-   bn, a currency sign or code), nothing else. Each separator must be followed by digits, so the pattern never
+/* the whole value a number: a sign, a currency sign or code before it ("$", "US$", "CAD ", "Rs. ", "Tk "), a unit
+   after it (%, k, M, bn, a currency sign or code, Rs or Tk), nothing else. Each separator must be followed by digits, so the pattern never
    backtracks over long runs of spaces; and a value longer than a cell's worth of text is not read at all. */
-const NUMBER = /^([-−+])?(?:(?:([A-Z]{0,2}\p{Sc})|([A-Z]{3}))\s?)?([-−+])?(\d+(?:[.,\u00a0\u202f '\u2019]\d+)*)\s?(%|k|K|m|M|mn|bn|Bn|BN|b|B|\p{Sc}|[A-Z]{3})?([-−])?$/u;
+const NUMBER = /^([-−+])?(?:(?:([A-Z]{0,2}\p{Sc}|R[sS]\.?|T[kK]\.?)|([A-Z]{3}))\s?)?([-−+])?(\d+(?:[.,\u00a0\u202f '\u2019]\d+)*)\s?(%|k|K|m|M|mn|bn|Bn|BN|b|B|\p{Sc}|[A-Z]{3}|R[sS]\.?|T[kK]\.?)?([-−])?$/u;
+/* rupees and taka written in letters ("Rs. 1,50,000", "Tk 500"), read as the units Rs and Tk */
+const LETTERS = /^(?:R[sS]|T[kK])\.?$/;
+const letters = (u: string) => (u.startsWith('R') ? 'Rs' : 'Tk');
 
 /** A number read: its value, the digits after its decimal separator, the unit it was scaled by (k, M, bn: 1 when
  *  none), whether it writes decimals with a comma (1.234,5), and its currency or % as written ('' when none). */
 export interface Read { value: number; decimals: number; scale: number; comma: boolean; unit: string }
 
+const RUPEES = new Set(['Rs', '₹', '₨', 'INR', 'PKR', 'LKR', 'NPR']);
 const CODES: Record<string, string> = { USD: '$', CAD: '$', AUD: '$', NZD: '$', SGD: '$', HKD: '$', MXN: '$', EUR: '€', GBP: '£', JPY: '¥', CNY: '¥', RMB: '¥', INR: '₹', BDT: '৳' };
 /** Whether two units can be the same: one left out fits any ("100" beside "$100"), a bare sign fits each currency that
  *  uses it ("$" and CAD or "US$"), and two that both say which must say the same (US$ is not CA$, % is not €). */
 export function sameUnit(a: string, b: string): boolean {
   if (!a || !b || a === b) return true;
+  /* (Rs is any rupee, Indian, Pakistani, Sri Lankan or Nepalese; Tk is the taka, ৳) */
+  if (a === 'Rs' || b === 'Rs') return RUPEES.has(a === 'Rs' ? b : a);
+  if (a === 'Tk') a = '৳';
+  if (b === 'Tk') b = '৳';
+  if (a === b) return true;
   const of = (u: string) => { const m = /^([A-Z]*)(\p{Sc})$/u.exec(u); return m ? { sign: m[2], who: m[1].slice(0, 2) } : { sign: CODES[u] ?? u, who: u.slice(0, 2) }; };
   const x = of(a), y = of(b);
   if (x.sign !== y.sign) return false;
@@ -28,6 +37,7 @@ const ZEROS = [0x660, 0x6f0, 0x966, 0x9e6, 0xa66, 0xae6, 0xbe6, 0xc66, 0xce6, 0x
 const ascii = (s: string) => s.replace(/[^\u0000-\u007f]/g, ch => {
   if (ch === '٫') return '.';
   if (ch === '٬') return ',';
+  if (ch === '٪') return '%';
   const c = ch.codePointAt(0)!, z = ZEROS.find(z => c >= z && c <= z + 9);
   return z === undefined ? ch : String(c - z);
 });
@@ -45,7 +55,7 @@ export function readNumber(raw: string): Read | null {
   if ((m[1] && m[4]) || (m[7] && (m[1] || m[4] || paren))) return null;
   if (m[1] === '-' || m[1] === '−' || m[4] === '-' || m[4] === '−' || m[7]) neg = !neg;
   /* a currency before and another after ("$5 €") is not one amount */
-  if ((m[2] || m[3]) && m[6] && /^(\p{Sc}|[A-Z]{3})$/u.test(m[6])) return null;
+  if ((m[2] || m[3]) && m[6] && (/^(\p{Sc}|[A-Z]{3})$/u.test(m[6]) || LETTERS.test(m[6]))) return null;
   const body = m[5].replace(/[\u00a0\u202f '\u2019]/g, '');
   const dots = (body.match(/\./g) ?? []).length, commas = (body.match(/,/g) ?? []).length;
   let int: string, frac = '', comma = false;
@@ -77,7 +87,8 @@ export function readNumber(raw: string): Read | null {
   if (/[\u00a0\u202f '\u2019]/.test(m[5]) && !grouped(m[5].split(/[.,]/)[0].replace(/[\u00a0\u202f'\u2019]/g, ' '), ' ')) return null;
   const n = Number(`${int}${frac ? `.${frac}` : ''}`); if (!Number.isFinite(n)) return null;
   const scale = ({ k: 1e3, m: 1e6, mn: 1e6, b: 1e9, bn: 1e9 } as Record<string, number>)[(m[6] ?? '').toLowerCase()] ?? 1;
-  const unit = m[2] ?? m[3] ?? (m[6] && /^(?:%|\p{Sc}|[A-Z]{3})$/u.test(m[6]) ? m[6] : '');
+  const said = m[2] ?? m[3] ?? (m[6] && (/^(?:%|\p{Sc}|[A-Z]{3})$/u.test(m[6]) || LETTERS.test(m[6])) ? m[6] : '');
+  const unit = LETTERS.test(said) ? letters(said) : said;
   return { value: (neg ? -n : n) * scale, decimals: frac.length, scale, comma, unit };
 }
 /** Thousands groups: every group after the first three digits, the first one to three; or grouped the South Asian

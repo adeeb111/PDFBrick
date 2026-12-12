@@ -271,7 +271,9 @@ export function cellOf(v: string, key: string): { cell: string; fmt?: 'number' |
   if (v.startsWith('=')) return { cell: v, fmt: 'text' };
   /* an identifier stays as written: an invoice or phone number, a code with a leading zero, a long run of digits */
   if (CODES.test(key) || /^0\d/.test(v.trim()) || /^\d{7,}$/.test(v.trim()) || v.replace(/\D/g, '').length > 15) return { cell: v };
-  if (/[\p{L}%]/u.test(v.replace(/\b(k|m|bn)\b/i, '').replace(/[A-Z]{3}/, ''))) return { cell: v };
+  /* (taka written Tk is a currency like ৳; the Arabic percent sign ٪ keeps the value as written, as % does) */
+  if (readNumber(v)?.unit === 'Tk') return { cell: String(readNumber(v)!.value), fmt: 'currency', cur: 'BDT' };
+  if (/[\p{L}%٪]/u.test(v.replace(/\b(k|m|bn)\b/i, '').replace(/[A-Z]{3}/, ''))) return { cell: v };
   const n = readNumber(v); if (!n) return { cell: v };
   const sign = /\p{Sc}/u.exec(v)?.[0];
   if (sign) return { cell: String(n.value), fmt: 'currency', ...(SIGN[sign] ? { cur: SIGN[sign] } : {}) };

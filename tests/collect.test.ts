@@ -1,6 +1,7 @@
 // Collect: values from several files gathered into one table, by rules (no AI).
 import { describe, it, expect } from 'vitest';
 import { harvest, columns, table, pairsIn, keyOf, sideBySide, currencyOf, type CollectSource } from '../src/inspect/collect';
+import { readNumber, sameUnit } from '../src/inspect/amount';
 
 const pdf = (id: string, paras: string[], tables: string[][][] = []): CollectSource => ({ id, name: `${id}.pdf`, paras: paras.map(text => ({ text, page: 1 })), tables: tables.map(rows => ({ rows, page: 1 })) });
 
@@ -108,5 +109,28 @@ describe('Collect: whose dollars', () => {
     expect(flags(['$100.00', '$250.00', 'USD 300.00'])).toEqual([null, null, null]);
     expect(flags(['$1.00', '$2.00', '$3.00', 'US$ 4.00', 'US$ 5.00', 'CA$ 6.00'])).toEqual([null, null, null, null, null, { own: 'CAD', most: 'USD' }]);
     expect(flags(['$1.00', '$2.00', '€3.00'])).toEqual([null, null, { own: 'EUR', most: '$' }]);
+  });
+});
+
+describe('Collect: rupees, taka, the Arabic percent sign and Total TTC', () => {
+  const flags = (vals: string[]) => table(vals.map((v, i) => harvest(pdf(`g${i}`, [`Total: ${v}`]))), ['total']).map(r => r.doubts.get('total')?.currency ?? null);
+  it('reads Rs, Rs., Tk, ৳ and ٪ amounts as numbers', () => {
+    expect(['Rs 500', 'Rs. 1,50,000', 'Tk 500', '৳500', '5٪', '500 Tk', 'Rs.500'].map(v => readNumber(v)?.value ?? null)).toEqual([500, 150000, 500, 500, 5, 500, 500]);
+    expect(readNumber('5٪')?.unit).toBe('%');
+    expect([currencyOf('Rs 500'), currencyOf('Rs. 1,50,000'), currencyOf('Tk 500'), currencyOf('৳500')]).toEqual(['Rs', 'Rs', 'BDT', 'BDT']);
+  });
+  it('a bare Rs fits any rupee; taka written Tk and ৳ is one currency', () => {
+    expect(flags(['Rs 100', 'Rs. 200', '₹300'])).toEqual([null, null, null]);
+    expect(flags(['Tk 100', '৳200', 'BDT 300'])).toEqual([null, null, null]);
+    expect(flags(['Rs 1', 'Rs 2', 'INR 3', 'INR 4', 'PKR 5'])).toEqual([null, null, null, null, { own: 'PKR', most: 'INR' }]);
+    expect(flags(['Rs 1', 'Rs 2', '€3'])).toEqual([null, null, { own: 'EUR', most: 'Rs' }]);
+    expect(sameUnit('Rs', '₹') && sameUnit('Rs', 'INR') && sameUnit('Tk', '৳') && sameUnit('Tk', 'BDT')).toBe(true);
+    expect(sameUnit('Rs', '€') || sameUnit('Tk', '₹')).toBe(false);
+  });
+  it('"Total TTC" (French, tax included) is the total', () => {
+    expect(keyOf('Total TTC')).toBe('total');
+    expect(keyOf('Montant TTC')).toBe('total');
+    const h = harvest(pdf('fr', ['Facture n°: 12', 'Total TTC: 1 234,50 €']));
+    expect(h.pairs.find(p => p.key === 'total')?.value).toBe('1 234,50 €');
   });
 });
