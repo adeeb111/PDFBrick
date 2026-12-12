@@ -5,6 +5,7 @@ import { OperationError } from './controller';
 import { collectGarbage } from './gc';
 import { dropPageScripts } from './page-scripts';
 import { extractFrom, copyInfo, copyOpening, type SplitStep } from './ops';
+import { shownSizeSafe } from './page-size';
 import { readyToPlace, embedShown, drawShown, placeLinks, placeFields, type Shown } from './place';
 import { readOutline, moveOutline, writeOutline, readLabels, writeLabels, fixLinks, carryAlong, carryFiles, carryLayers, carryForm } from './carry';
 import { displayMatrix } from '../draw/pdf';
@@ -81,7 +82,7 @@ export async function scaleTo(bytes: Uint8Array, paper: string, margin = 0): Pro
   for (const ep of pages) {
     // the page is drawn as stored and the sheet turned as the page was, so the form's boxes keep their look
     const land = ep.w > ep.h, W = land ? b : a, H = land ? a : b, [SW, SH] = ep.turn % 180 ? [H, W] : [W, H];
-    const flat: Shown = { ...ep, turn: 0, w: ep.e.width, h: ep.e.height };
+    const flat: Shown = { ...ep, turn: 0, w: ep.e.width * ep.u, h: ep.e.height * ep.u };
     const sc = Math.min((SW - 2 * margin) / flat.w, (SH - 2 * margin) / flat.h);
     const p = out.addPage([SW, SH]), x = (SW - flat.w * sc) / 2, y = (SH - flat.h * sc) / 2;
     if (ep.turn) p.setRotation(degrees(ep.turn));
@@ -122,7 +123,7 @@ export async function overlay(bytes: Uint8Array, over: Uint8Array, opt: { behind
     const box = p.getCropBox(), { width, height } = box, sc = Math.min(width / ep.w, height / ep.h);
     const x = box.x + (width - ep.w * sc) / 2, y = box.y + (height - ep.h * sc) / 2, W = ep.w * sc, H = ep.h * sc, r = ep.turn;
     const [ox, oy] = r === 90 ? [x, y + H] : r === 180 ? [x + W, y + H] : r === 270 ? [x + W, y] : [x, y];
-    const draw = { x: ox, y: oy, xScale: sc, yScale: sc, rotate: degrees(-r), opacity: opacityOf(opt.opacity) };
+    const draw = { x: ox, y: oy, xScale: sc * ep.u, yScale: sc * ep.u, rotate: degrees(-r), opacity: opacityOf(opt.opacity) };
     // the overlay's web links come with it (a link to one of its own pages has nowhere to go here)
     placeLinks(doc, p, ep, x, y, sc, () => undefined, o.getPages());
     if (!opt.behind) { p.drawPage(ep.e, draw); return; }
@@ -434,7 +435,8 @@ const NAMED: [string, number, number][] = [['A3', 297, 420], ['A4', 210, 297], [
 export async function pageSizes(bytes: Uint8Array): Promise<{ page: number; mm: string; inch: string; paper: string; orientation: string }[]> {
   const d = await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true });
   return d.getPages().map((p, i) => {
-    const b = p.getCropBox(), rot = p.getRotation().angle % 180 !== 0, w = (rot ? b.height : b.width) / 72 * 25.4, h = (rot ? b.width : b.height) / 72 * 25.4;
+    /* (as shown: turned, in points with /UserUnit counted; a damaged page box gives way to the other box, or Letter) */
+    const z = shownSizeSafe(p), w = z.w / 72 * 25.4, h = z.h / 72 * 25.4;
     const [a, c] = [Math.min(w, h), Math.max(w, h)], named = NAMED.find(([, x, y]) => Math.abs(a - x) < 2 && Math.abs(c - y) < 2);
     return { page: i + 1, mm: `${w.toFixed(0)} × ${h.toFixed(0)} mm`, inch: `${(w / 25.4).toFixed(2)} × ${(h / 25.4).toFixed(2)} in`, paper: named?.[0] ?? 'Custom', orientation: w > h ? 'Landscape' : 'Portrait' };
   });

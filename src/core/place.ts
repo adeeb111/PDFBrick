@@ -5,8 +5,11 @@
 import { PDFDocument, PDFName, PDFDict, PDFArray, PDFNumber, PDFRef, PDFString, PDFHexString, PDFObjectCopier, degrees, type PDFPage, type PDFEmbeddedPage } from 'pdf-lib';
 import { flattenForPrint } from '../print/annots';
 import { named } from './carry';
+import { userUnit } from './page-size';
 
-export interface Shown { e: PDFEmbeddedPage; turn: number; w: number; h: number; src: PDFPage }
+/** An embedded page: its turn, its size as shown in points (/UserUnit counted) and its user unit `u` (how many
+ *  points one of its own units is), so it is drawn at its shown size. */
+export interface Shown { e: PDFEmbeddedPage; turn: number; w: number; h: number; u: number; src: PDFPage }
 
 /** Form answers and printable comments become part of each page, and an empty page gets empty content, so the pages
  *  can be placed. With `keepFields` the form fields stay as they are (to be placed live by placeFields). Changes the
@@ -86,13 +89,14 @@ export function appearance(doc: PDFDocument, a: PDFDict) {
   a.set(PDFName.of('AP'), doc.context.obj({ N: doc.context.register(stream) }));
 }
 
-/** The pages embedded by their visible area, with their turn and their size as shown. */
+/** The pages embedded by their visible area, with their turn and their size as shown (a page that sets /UserUnit
+ *  shows that many times its boxes' numbers). */
 export async function embedShown(out: PDFDocument, pages: PDFPage[]): Promise<Shown[]> {
   const boxes = pages.map(p => { const b = p.getCropBox(); return { left: b.x, bottom: b.y, right: b.x + b.width, top: b.y + b.height }; });
   const emb = await out.embedPages(pages, boxes);
   return emb.map((e, k) => {
-    const turn = ((pages[k].getRotation().angle % 360) + 360) % 360;
-    return { e, turn, w: turn % 180 ? e.height : e.width, h: turn % 180 ? e.width : e.height, src: pages[k] };
+    const turn = ((pages[k].getRotation().angle % 360) + 360) % 360, u = userUnit(pages[k]);
+    return { e, turn, w: (turn % 180 ? e.height : e.width) * u, h: (turn % 180 ? e.width : e.height) * u, u, src: pages[k] };
   });
 }
 
@@ -101,7 +105,7 @@ export async function embedShown(out: PDFDocument, pages: PDFPage[]): Promise<Sh
 function mapper(p: Shown, x: number, y: number, s: number) {
   const b = p.src.getCropBox(), r = p.turn, W = p.w * s, H = p.h * s;
   return (px: number, py: number): [number, number] => {
-    const u = (px - b.x) * s, v = (py - b.y) * s;
+    const u = (px - b.x) * s * p.u, v = (py - b.y) * s * p.u;
     if (r === 90) return [x + v, y + H - u];
     if (r === 180) return [x + W - u, y + H - v];
     if (r === 270) return [x + W - v, y + u];
@@ -113,7 +117,7 @@ function mapper(p: Shown, x: number, y: number, s: number) {
 export function drawShown(sheet: PDFPage, p: Shown, x: number, y: number, s: number) {
   const W = p.w * s, H = p.h * s, r = p.turn;
   const [ox, oy] = r === 90 ? [x, y + H] : r === 180 ? [x + W, y + H] : r === 270 ? [x + W, y] : [x, y];
-  sheet.drawPage(p.e, { x: ox, y: oy, xScale: s, yScale: s, rotate: degrees(-r) });
+  sheet.drawPage(p.e, { x: ox, y: oy, xScale: s * p.u, yScale: s * p.u, rotate: degrees(-r) });
 }
 
 const num = (a: PDFArray, k: number) => { const v = a.lookup(k); return v instanceof PDFNumber ? v.asNumber() : NaN; };

@@ -1,7 +1,7 @@
 // Pinned tabs: files that open again each time PDFBrick starts (the desktop app, files saved on this PC).
 // Only the path and name are kept, in localStorage, never the file itself.
 import { state, controller, refresh } from './state';
-import { toast, esc } from './dom';
+import { toast, esc, replaceMenu } from './dom';
 import { row } from '../ui/rows';
 import { t, tn } from '../i18n/i18n';
 
@@ -54,7 +54,6 @@ async function openPinnedFiles() {
 export async function tabMenu(id: string, x: number, y: number) {
   const { pathOf, closeDoc } = await import('./actions');
   const path = pathOf(id), name = controller.get(id).name, on = isPinned(path);
-  document.querySelector('.tabmenu')?.remove();
   const m = document.createElement('div');
   m.className = 'menu newmenu tabmenu'; m.setAttribute('role', 'menu');
   Object.assign(m.style, { position: 'fixed', left: `${Math.max(8, Math.min(x, innerWidth - 328))}px`, top: `${y + 4}px` });
@@ -73,6 +72,7 @@ export async function tabMenu(id: string, x: number, y: number) {
     const to = e.key === 'ArrowDown' ? (k + 1) % bs.length : e.key === 'ArrowUp' ? (k + bs.length - 1) % bs.length : e.key === 'Home' ? 0 : e.key === 'End' ? bs.length - 1 : -1;
     if (to >= 0 && bs.length) { e.preventDefault(); bs[to].focus(); }
   };
+  replaceMenu('.newmenu', m, close);
   addEventListener('pointerdown', out, true); addEventListener('keydown', key, true);
   m.addEventListener('click', e => {
     const k = (e.target as HTMLElement).closest<HTMLElement>('[data-k]')?.dataset.k; if (!k) return;

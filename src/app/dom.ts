@@ -8,6 +8,21 @@ export const esc = (s: unknown) =>
 
 export const $ = <T extends Element = HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector<T>(sel);
 
+/* how each open pop-up menu is put away, so a menu opened in its place takes the old one's listeners with it */
+const menuClosers = new WeakMap<Element, () => void>();
+/** A pop-up menu `m` is opening: the menus open now under `selector` are put away by their own `quiet` close (their
+ *  outside-click and key listeners removed, focus left where it is) rather than only taken off the page, where their
+ *  listeners would stay until the next click and then move focus back to their old button. `quiet` is kept for the
+ *  menu that replaces this one. */
+export function replaceMenu(selector: string, m: Element, quiet: () => void) {
+  for (const old of document.querySelectorAll(selector)) {
+    if (old === m) continue;
+    const close = menuClosers.get(old);
+    if (close) close(); else old.remove();
+  }
+  menuClosers.set(m, quiet);
+}
+
 /** Draws a strip of tabs again without losing its scroll, and brings its selected tab into view (the strip has no scroll bar). */
 export function redrawStrip(strip: HTMLElement, html: string) {
   const x = strip.scrollLeft;
