@@ -119,7 +119,8 @@ function carryTags(src: PDFDocument, out: PDFDocument, pages: PDFPage[], pageTo:
       const d = octx.obj({});
       for (const [k, v] of el.entries()) if (!['P', 'K', 'Pg'].includes(k.decodeText())) d.set(k, copy(v));
       d.set(N('P'), parent);
-      if (kept(el.get(N('Pg')))) d.set(N('Pg'), pageTo.get((el.get(N('Pg')) as PDFRef).toString())!.ref);
+      /* (the page its marked content is on, written on it even where it had it from an element above) */
+      if (kept(pg)) d.set(N('Pg'), pageTo.get((pg as PDFRef).toString())!.ref);
       d.set(N('K'), kids.length === 1 ? kids[0] : octx.obj(kids));
       octx.assign(ref, d);
       const id = d.get(N('ID'));
