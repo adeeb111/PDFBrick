@@ -163,7 +163,7 @@ export async function openOffice(f: { name: string; bytes: Uint8Array; shown?: s
   if (kept.length) rep.left.push(...unseen(shown, kept).map(x => t('{what} (not shown here, kept when saved)', { what: x })));
   // the warning belongs to the document this file becomes (the newest open one), or to the spreadsheet's own file
   const { controller } = await import('../app/state');
-  const { kindOf, rememberOrigin, rememberPackage } = await import('./origin');
+  const { kindOf, rememberOrigin, rememberPackage, rememberBases } = await import('./origin');
   const kind = kindOf(f.name);
   /* a .docx or .pptx opened from disk is saved back into it by Ctrl+S (a .docm read as Word keeps its own name, so it
      never matches here and is saved as a new file) */
@@ -173,6 +173,7 @@ export async function openOffice(f: { name: string; bytes: Uint8Array; shown?: s
     if (/\.docx$/i.test(f.name)) {
       const { docxToHtml } = await import('./docx-io');
       const d = docxToHtml(f.bytes);
+      rememberBases(f.bytes, d.bases);
       // the paper and its orientation as the file has them (a landscape Letter page is 792 wide)
       const land = d.page.w > d.page.h, short = Math.min(d.page.w, d.page.h);
       const paper = Math.abs(short - 612) < 6 ? 'letter' : 'a4';
