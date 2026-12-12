@@ -11627,12 +11627,6 @@
   "Cloudflare describes Web Analytics as cookie-free and says it does not track individuals across websites. This beacon is not included in PDFBrick Web or the Windows app and does not receive documents you open in the editor.": "يصف Cloudflare خدمة Web Analytics بأنها لا تستخدم ملفات تعريف الارتباط ولا تتتبع الأشخاص عبر المواقع. هذه الأداة غير موجودة في PDFBrick Web ولا في تطبيق Windows، ولا تتلقى المستندات التي تفتحها في المحرر.",
   "Your files stay on your device. The public website uses cookie-free Cloudflare Web Analytics. The document editor and Windows app do not load this analytics beacon.": "تبقى ملفاتك على جهازك. يستخدم الموقع العام Cloudflare Web Analytics دون ملفات تعريف الارتباط. لا يحمّل محرر المستندات ولا تطبيق Windows أداة التحليلات هذه.",
   "Updated 12 December 2026.": "حُدِّث في 12 ديسمبر 2026.",
-  "No account, no tracking": "بلا حساب، وبلا تتبع",
-  "Your files stay on your device. PDFBrick has no account, no servers that receive your work, and no tracking.": "ملفاتك تبقى على جهازك. لا يملك PDFBrick حسابًا، ولا خوادم تستقبل عملك، ولا تتبعًا.",
-  "{name}: repaired copy opened as a new tab ({n} pages).": "{name}: فُتحت النسخة المُصلحة في علامة تبويب جديدة ({n} صفحة).",
-  "It is plain files hosted on GitHub Pages. GitHub, as the host, sees the address your browser connects from, as every web host does. PDFBrick itself receives nothing.": "إنه ملفات بسيطة مستضافة على GitHub Pages. يرى GitHub، بصفته المستضيف، العنوان الذي يتصل منه متصفحك، كما يفعل كل مستضيف ويب. أما PDFBrick نفسه فلا يتلقى شيئًا.",
-  "No sign-in, no cookies, no analytics, no telemetry.": "لا تسجيل دخول، ولا ملفات تعريف ارتباط، ولا تحليلات، ولا قياس عن بُعد.",
-  "Updated 6 December 2026.": "حُدِّث في 6 ديسمبر 2026.",
   "Series": "السلسلة",
   "This PDF is over 150 MB, so Research did not keep a copy. Open it from where it is saved.": "يتجاوز ملف PDF هذا 150 ميغابايت، لذا لم يحتفظ البحث بنسخة منه. افتحه من مكان حفظه.",
   "{n} PDF is over 150 MB, so Research keeps its details but not a copy of the file.|{n} PDFs are over 150 MB, so Research keeps their details but not a copy of the files.": {
