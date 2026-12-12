@@ -1,6 +1,6 @@
 // Signing a PDF with a certificate, and checking the signatures in one. Signing appends to the file (an incremental
 // update), so what was there before, including earlier signatures, stays byte for byte as it was. Offline.
-import { PDFDocument, PDFName, PDFArray, PDFDict, PDFRef, PDFHexString, PDFString, PDFNumber, type PDFObject } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFArray, PDFDict, PDFRef, PDFHexString, PDFString, PDFNumber, PDFSignature, type PDFObject } from 'pdf-lib';
 import { checkCms, signCms, certSize, type Identity, type CmsCheck } from './certs';
 import { shownMatrix } from './redact';
 import { contentString } from './find-elsewhere';
@@ -69,7 +69,11 @@ export async function signPdf(original: Uint8Array, id: Identity, opt: SignOptio
   // the widget, on the page and in the form. The form is only read when the file has one: getForm() would make a new
   // one and point the catalog at it, and the catalog would then not be written below, leaving the form unreachable
   const hasForm = doc.catalog.get(PDFName.of('AcroForm')) !== undefined;
-  const count = (hasForm ? doc.getForm().getFields().filter(f => f.constructor.name === 'PDFSignature').length : 0) + 1;
+  /* (told by its class, not its class's name, which a built app shortens; and never the name of a field already there:
+     two fields of one name are one field to a reader, and the earlier signature would be lost in it) */
+  const fieldsNow = hasForm ? doc.getForm().getFields() : [], taken = new Set(fieldsNow.map(f => f.getName()));
+  let count = fieldsNow.filter(f => f instanceof PDFSignature).length + 1;
+  while (taken.has(`Signature ${count}`)) count++;
   ctx.assign(widgetRef, ctx.obj({
     Type: 'Annot', Subtype: 'Widget', FT: 'Sig', Rect: rect, V: sigRef, T: PDFHexString.fromText(`Signature ${count}`), F: 132, P: page.ref,
     ...(apRef ? { AP: { N: apRef } } : {}),
