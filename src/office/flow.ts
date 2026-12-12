@@ -256,7 +256,7 @@ export function sideBySide(pages: Prim[][], n: number, step: number): Prim[][] {
   const move = (p: Prim, dx: number): Prim => {
     if (!dx) return p;
     if (p.t === 'ellipse') return { ...p, cx: p.cx + dx };
-    if (p.t === 'poly') return { ...p, pts: p.pts.map(q => ({ ...q, x: q.x + dx })) };
+    if (p.t === 'poly') return { ...p, pts: p.pts.map(q => ({ ...q, x: q.x + dx })), ...(p.holes ? { holes: p.holes.map(h => h.map(q => ({ ...q, x: q.x + dx }))) } : {}) };
     return { ...p, x: (p as { x: number }).x + dx } as Prim;
   };
   const out: Prim[][] = [];

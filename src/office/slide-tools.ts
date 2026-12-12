@@ -1,6 +1,6 @@
 // Slides' arranging tools: lining items up and spacing them evenly (PowerPoint's Align and Distribute), their order
 // front to back, an exact place and size, and a slide made another size with what is on it scaled to fit.
-import type { DPage, DFrame } from '../draw/model';
+import { mapInk, type DPage, type DFrame } from '../draw/model';
 
 export type Align = 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom';
 type Rect = { x: number; y: number; w: number; h: number };
@@ -78,7 +78,7 @@ export function scalePage(p: DPage, k: number, dx: number, dy: number, to: { w: 
   for (const n of p.notes) [n.x, n.y] = at(n.x, n.y);
   for (const t of p.tables) { [t.x, t.y] = at(t.x, t.y); t.cols = t.cols.map(c => c * k); if (t.fs) t.fs *= k; }
   for (const l of p.links) { if (l.em) l.em *= k; if (l.width) l.width *= k; }
-  for (const i of p.ink) i.pts = i.pts.map(([x, y, w]) => { const [a, b] = at(x, y); return [a, b, w * k]; });
+  for (const i of p.ink) mapInk(i, ([x, y, w]) => { const [a, b] = at(x, y); return [a, b, w * k]; });
   if (p.legend) [p.legend.x, p.legend.y] = at(p.legend.x, p.legend.y);
 }
 

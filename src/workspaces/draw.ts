@@ -17,7 +17,7 @@ import { drawings } from '../draw/store';
 import { NET_KIT, kitPiece, kitClip } from '../draw/netkit';
 import { LINK_TYPES, LINK_GROUPS, linkType, usedTypes, PROTOCOLS, protoName, type LinkType } from '../draw/linktypes';
 import { toPrims, toSvg, linkRoute, cellRect, ROW_H, type Prim } from '../draw/display';
-import { uid, bbOf, opFromPercent, setOpacity, type DPage, type DBox, type Shape, type DLink, type DTable } from '../draw/model';
+import { uid, bbOf, mapInk, opFromPercent, setOpacity, type DPage, type DBox, type Shape, type DLink, type DTable } from '../draw/model';
 import {
   copyItems, pasteClip, classifyText, makeTable, tableIntoBox, eraseStroke, lassoPick, scaleItems, formatOf, applyFormat,
   TEMPLATES, template, exportSvg, exportDrawio, drawnBounds, anchorOf, tableSize, type Clip, type Fmt, type TemplateId,
@@ -628,9 +628,9 @@ function movedView(src: DPage, dx: number, dy: number): DPage {
   return {
     ...src,
     boxes: src.boxes.map(b => (on(b) ? { ...b, x: b.x + dx, y: b.y + dy } : b)),
-    texts: src.texts.map(t => (ui.sel.has(t.id) ? { ...t, x: t.x + dx, y: t.y + dy } : t)),
-    notes: src.notes.map(n => (ui.sel.has(n.id) ? { ...n, x: n.x + dx, y: n.y + dy } : n)),
-    ink: src.ink.map(k => (on(k) ? { ...k, pts: k.pts.map(q => [q[0] + dx, q[1] + dy, q[2]] as [number, number, number]) } : k)),
+    texts: src.texts.map(t => (on(t) ? { ...t, x: t.x + dx, y: t.y + dy } : t)),
+    notes: src.notes.map(n => (on(n) ? { ...n, x: n.x + dx, y: n.y + dy } : n)),
+    ink: src.ink.map(k => { if (!on(k)) return k; const c = { ...k }; mapInk(c, q => [q[0] + dx, q[1] + dy, q[2]]); return c; }),
     tables: src.tables.map(t => (on(t) ? { ...t, x: t.x + dx, y: t.y + dy } : t)),
     pics: src.pics.map(i => (on(i) ? { ...i, x: i.x + dx, y: i.y + dy } : i)),
     frames: src.frames.map(f => (on(f) ? { ...f, x: f.x + dx, y: f.y + dy } : f)),
@@ -647,9 +647,9 @@ const widthFor = (e: PointerEvent) => {
 function movedCopy(src: DPage, dx: number, dy: number): DPage {
   const p = structuredClone(src);
   for (const b of p.boxes) if (ui.sel.has(b.id) && !b.lock) { b.x += dx; b.y += dy; }
-  for (const t of p.texts) if (ui.sel.has(t.id)) { t.x += dx; t.y += dy; }
-  for (const n of p.notes) if (ui.sel.has(n.id)) { n.x += dx; n.y += dy; }
-  for (const k of p.ink) if (ui.sel.has(k.id) && !k.lock) k.pts = k.pts.map(q => [q[0] + dx, q[1] + dy, q[2]]);
+  for (const t of p.texts) if (ui.sel.has(t.id) && !t.lock) { t.x += dx; t.y += dy; }
+  for (const n of p.notes) if (ui.sel.has(n.id) && !n.lock) { n.x += dx; n.y += dy; }
+  for (const k of p.ink) if (ui.sel.has(k.id) && !k.lock) mapInk(k, q => [q[0] + dx, q[1] + dy, q[2]]);
   for (const t of p.tables) if (ui.sel.has(t.id) && !t.lock) { t.x += dx; t.y += dy; }
   for (const i of p.pics) if (ui.sel.has(i.id) && !i.lock) { i.x += dx; i.y += dy; }
   for (const f of p.frames) if (ui.sel.has(f.id) && !f.lock) { f.x += dx; f.y += dy; }
@@ -1131,6 +1131,9 @@ function onKey(e: KeyboardEvent) {
     }
   }
   if (typing || mod || e.altKey) return;
+  /* a key pressed while a Draw menu is open is for the menu, not the drawing: Delete there once took away what was
+     selected behind the menu, and a letter changed the tool (Esc, below, still closes the menu) */
+  if (e.key !== 'Escape' && document.querySelector('.drawapp .menu:not([hidden]), .menu.open, [role="menu"]:not([hidden])')) return;
   /* Shift+2 zooms to what is selected, Shift+1 shows the whole page (by the key's place); ? shows the keys */
   if (e.shiftKey && (e.code === 'Digit1' || e.code === 'Digit2')) { e.preventDefault(); zoomTo(e.code === 'Digit2'); return; }
   if (e.key === '?') { e.preventDefault(); keysSheet(); return; }
@@ -1155,8 +1158,6 @@ function onKey(e: KeyboardEvent) {
   if (e.key === 'Escape') { closeMenus(); ui.fmt = null; ui.mark = null; markBox = null; ui.sel.clear(); setTool('select'); paint(); panel(); return; }
   if (!mod && !typing && e.key.toLowerCase() === 'p') { e.preventDefault(); setTool('device'); return; }
   if (!mod && !typing && e.key.toLowerCase() === 'o' && state.prefs.packNetwork === 'on') { e.preventDefault(); protocols(); return; }
-  // a letter typed while a Draw menu is open is for the menu, not a tool change
-  if (document.querySelector('.drawapp .menu:not([hidden]), .menu.open, [role="menu"]:not([hidden])')) return;
   const tool = TOOLS.find(x => x.key === e.key.toLowerCase());
   /* the radio link is the Network engineering pack's, like its button */
   /* routers and radio links are the Network pack's: without it their keys do nothing */
@@ -1341,8 +1342,8 @@ function deleteSelected() {
     q.boxes = q.boxes.filter(b => !s.has(b.id) || b.lock);
     const left = new Set(q.boxes.map(b => b.id));
     q.links = q.links.filter(l => !s.has(l.id) && left.has(l.a) && left.has(l.b));
-    q.texts = q.texts.filter(t => !s.has(t.id));
-    q.notes = q.notes.filter(n => !s.has(n.id));
+    q.texts = q.texts.filter(t => !s.has(t.id) || t.lock);
+    q.notes = q.notes.filter(n => !s.has(n.id) || n.lock);
     q.ink = q.ink.filter(k => !s.has(k.id) || k.lock);
     q.tables = q.tables.filter(t => !s.has(t.id) || t.lock);
     q.pics = q.pics.filter(i => !s.has(i.id) || i.lock);

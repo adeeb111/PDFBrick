@@ -4,8 +4,9 @@
 import { esc } from '../app/dom';
 import { TOOLS } from '../tools/registry';
 import { t, tn } from '../i18n/i18n';
+import { isTauri } from '../app/native';
 
-export interface Lesson { id: string; title: string; text: string; try: string; run: () => Promise<unknown> }
+export interface Lesson { id: string; title: string; text: string; try: string; run: () => Promise<unknown>; /** what it shows works in the desktop app only */ desktop?: boolean }
 
 const tile = (id: string) => async () => (await import('../app/start')).runTile(id);
 const tool = (id: string) => async () => (await import('../app/actions')).runTool(id);
@@ -29,9 +30,12 @@ export const LESSONS: Lesson[] = [
   { id: 'review', get title() { return t('Review a document'); }, get text() { return t('In Write, Review tracks changes and holds comments; accept or reject each change, as in Word.'); }, get try() { return t('New document'); }, run: tile('write') },
   { id: 'data', get title() { return t('Sort, filter and sum up a table'); }, get text() { return t('In Sheets, Data sorts and filters, highlights cells by their value, limits what can be typed, makes a table and refreshes pivot tables.'); }, get try() { return t('New sheet'); }, run: tile('sheets') },
   { id: 'present', get title() { return t('Present your slides'); }, get text() { return t('Slides from PowerPoint keep their transitions and click-by-click builds when you Present.'); }, get try() { return t('Slides'); }, run: tile('slides') },
-  { id: 'cloud', get title() { return t('Work on a file in a shared folder'); }, get text() { return t('In OneDrive, Dropbox or Google Drive: PDFBrick says who else has the file open and when it changed. If two saves cross, both are kept.'); }, get try() { return t('Open a file'); }, run: tile('pdf') },
+  { id: 'cloud', desktop: true, get title() { return t('Work on a file in a shared folder'); }, get text() { return t('In OneDrive, Dropbox or Google Drive: PDFBrick says who else has the file open and when it changed. If two saves cross, both are kept.'); }, get try() { return t('Open a file'); }, run: tile('pdf') },
   { id: 'compare', get title() { return t('What changed?'); }, get text() { return t('Inspect ▸ Compare files shows the difference between two to six files of any kind: PDFs, configs, sheets, drawings.'); }, get try() { return t('Compare files'); }, run: async () => (await import('../workspaces/inspect')).openTab('files') },
 ];
+
+/** The lessons for where PDFBrick runs now: in a browser, not those about what only the desktop app does. */
+export const lessonsHere = () => LESSONS.filter(l => !l.desktop || isTauri());
 
 /** The lessons as a dialog. */
 export function openLessons() {
@@ -40,7 +44,7 @@ export function openLessons() {
   wrap.className = 'dialog-wrap lessons-wrap';
   wrap.innerHTML = `<div class="dialog lessons" role="dialog" aria-modal="true" aria-labelledby="ls-h">
     <div class="lessons-head"><h2 id="ls-h">${esc(t('Learn PDFBrick'))}</h2><button class="iconbtn press" data-x aria-label="${esc(t('Close'))}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
-    <ol class="lesson-list">${LESSONS.map(l => `<li><div><h3>${esc(l.title)}</h3><p>${esc(l.text)}</p></div><button class="secondary press" data-try="${l.id}">${esc(l.try)}</button></li>`).join('')}</ol>
+    <ol class="lesson-list">${lessonsHere().map(l => `<li><div><h3>${esc(l.title)}</h3><p>${esc(l.text)}</p></div><button class="secondary press" data-try="${l.id}">${esc(l.try)}</button></li>`).join('')}</ol>
     <div class="news-foot"><button class="lnk" data-news>${esc(t('What\'s new'))}</button><button class="lnk" data-report>${esc(t('Report a problem'))}</button></div>
   </div>`;
   document.body.append(wrap);
@@ -53,7 +57,7 @@ export function openLessons() {
     if (el.closest('[data-news]')) { close(); void import('./whatsnew').then(m => m.openNews()); return; }
     if (el.closest('[data-report]')) { close(); void import('./report').then(m => m.reportProblem()); return; }
     const id = el.closest<HTMLElement>('[data-try]')?.dataset.try;
-    const l = LESSONS.find(x => x.id === id);
+    const l = lessonsHere().find(x => x.id === id);
     if (l) { close(); void l.run(); }
   });
   wrap.querySelector<HTMLElement>('[data-try]')?.focus();

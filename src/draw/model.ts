@@ -50,9 +50,16 @@ export interface DInk {
   dash?: 'dash' | 'dot';
   fill?: string;                                           /* a closed outline filled (a triangle from Visio) */
   pts: [number, number, number][];                         /* x, y, width */
+  /** A filled outline's holes: closed outlines cut out of its fill (a ring, the inside of an O), as pts are. */
+  holes?: [number, number, number][][];
   lock?: boolean; hide?: boolean; layer?: 'drawing' | 'notes';
   /** How solid the stroke and its fill are, 0 (clear) to 1; none means fully solid. */
   op?: number;
+}
+/** Every point of a stroke moved by `f`: its outline and the holes cut out of its fill alike. */
+export function mapInk(k: DInk, f: (q: [number, number, number]) => [number, number, number]) {
+  k.pts = k.pts.map(f);
+  if (k.holes) k.holes = k.holes.map(h => h.map(f));
 }
 /** A table (TopoDraw "Add > Table" or a paste from Excel). Top-left placed; widths per column. */
 export interface DTable { id: string; x: number; y: number; cols: number[]; rows: string[][]; header: boolean; fs?: number; lock?: boolean; hide?: boolean; layer?: 'drawing' | 'notes'; origin?: Origin }
@@ -144,6 +151,8 @@ export function setOpacity(p: DPage, ids: Set<string>, op: number | undefined): 
 }
 /** The most of each kind of item one page may hold: a file asking for more is cut, not drawn until the app freezes. */
 export const PAGE_MAX_ITEMS = 20000, INK_MAX_POINTS = 20000;
+/* a stroke's points as kept: numbers only, at most INK_MAX_POINTS */
+const inkPts = (pts: unknown[]) => (pts as unknown[][]).slice(0, INK_MAX_POINTS).filter(p => Array.isArray(p) && p.length >= 2 && p.every(Number.isFinite)).map(p => [p[0], p[1], Math.min(200, Math.max(0.1, (p[2] as number | undefined) ?? 2))] as [number, number, number]);
 /** Rich text from a file goes through the same cleaner as pasted text; without a DOM (tests) the dangerous parts are cut. */
 function cleanFrameHtml(html: string): string {
   if (typeof DOMParser !== 'undefined') return sanitizeHtml(html, true); /* links kept (never followed in the app) */
@@ -271,7 +280,7 @@ export function sanitizePage(raw: unknown): DPage {
     pics: arr<DPic>('pics', x => str(x.id) && num(x.x) && num(x.y) && pos(x.w) && pos(x.h) && typeof x.src === 'string' && /^data:image\/(png|jpeg);base64,/.test(x.src as string)).map(cleanOrigin).map(q => { if (q.media === undefined || (typeof q.media === 'string' && /^ppt\/media\/[\w.-]{1,80}$/.test(q.media))) return q; const { media: _m, ...rest } = q; void _m; return rest; }),
     frames: arr<DFrame>('frames', x => str(x.id) && num(x.x) && num(x.y) && pos(x.w) && typeof x.html === 'string').map(f => colour({ ...f, html: cleanFrameHtml(f.html), h: Number.isFinite(f.h) && f.h > 0 ? f.h : 20, flow: cleanFlow(f.flow), ph: typeof f.ph === 'string' && /^[a-zA-Z]{1,20}(:\d{1,10})?$/.test(f.ph) ? f.ph : undefined, src: typeof f.src === 'string' && (/^ppt\/slide(Masters|Layouts)\/[\w.-]{1,60}\.xml#\d{1,10}$/.test(f.src) || /^ppt\/charts\/[\w.-]{1,60}\.xml$/.test(f.src)) ? f.src : undefined, mEdit: f.mEdit === true ? true : undefined }, 'fill', 'border')),
     covers: arr<DCover>('covers', x => str(x.id) && num(x.x) && num(x.y) && pos(x.w) && pos(x.h)).map(c => ({ ...c, fill: HEX.test(c.fill) ? c.fill : '#FFFFFF' })),
-    ink: arr<DInk>('ink', x => str(x.id) && Array.isArray(x.pts)).map(k => withOp(colour({ ...k, dash: k.dash === 'dash' || k.dash === 'dot' ? k.dash : undefined, col: typeof k.col === 'string' && HEX.test(k.col) ? k.col : '#16181D', pts: k.pts.slice(0, INK_MAX_POINTS).filter(p => Array.isArray(p) && p.length >= 2 && p.every(Number.isFinite)).map(p => [p[0], p[1], clamp(p[2] ?? 2, 0.1, 200)!] as [number, number, number]) }, 'fill'))),
+    ink: arr<DInk>('ink', x => str(x.id) && Array.isArray(x.pts)).map(k => withOp(colour({ ...k, dash: k.dash === 'dash' || k.dash === 'dot' ? k.dash : undefined, col: typeof k.col === 'string' && HEX.test(k.col) ? k.col : '#16181D', pts: inkPts(k.pts), holes: k.fill && Array.isArray(k.holes) ? k.holes.filter(Array.isArray).slice(0, 2000).map(inkPts).filter(h => h.length > 2) : undefined }, 'fill'))),
   };
 }
 

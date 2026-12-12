@@ -1,6 +1,6 @@
 // A slide's items whatever they are (text boxes, shapes, pictures, tables, ink, words): where each one is, moving, lining
 // up, ordering and grouping them, the clicks that bring them in, the deck's sections, and the boxes a new slide starts with.
-import type { Build, DFrame, DPage, Transition } from '../draw/model';
+import { mapInk, type Build, type DFrame, type DInk, type DPage, type Transition } from '../draw/model';
 import { ROW_H } from '../draw/display';
 import { alignItems, distribute, type Align, type DeckTheme } from './slide-tools';
 
@@ -40,7 +40,7 @@ export function without(p: DPage, hide: Set<string>): DPage {
 export function moveItems(p: DPage, ids: Set<string>, dx: number, dy: number) {
   for (const [kind, key] of LISTS) for (const it of p[key] as { id: string; lock?: boolean; x: number; y: number; pts?: [number, number, number][] }[]) {
     if (!ids.has(it.id) || it.lock || /^(LY|KP|CV:bg)/.test(it.id)) continue;
-    if (kind === 'ink') it.pts = it.pts!.map(([x, y, w]) => [x + dx, y + dy, w]); else { it.x += dx; it.y += dy; }
+    if (kind === 'ink') mapInk(it as unknown as DInk, ([x, y, w]) => [x + dx, y + dy, w]); else { it.x += dx; it.y += dy; }
   }
 }
 
@@ -73,21 +73,24 @@ export function arrange(p: DPage, ids: string[], how: Align | 'dist-h' | 'dist-v
  *  nothing moved. */
 export function orderItems(p: DPage, ids: Set<string>, how: 'front' | 'back' | 'forward' | 'backward'): boolean {
   let moved = false;
+  /* a locked item keeps its place in the stack too (Lock in place): it is never moved, and the others move around it */
+  const locked = (x: { id: string }) => !!(x as { lock?: boolean }).lock;
   for (const [, key] of LISTS) {
-    const list = p[key] as { id: string }[], out = [...list], mine = (x: { id: string }) => ids.has(x.id) && !/^(CV:bg|LY|KP)/.test(x.id);
+    const list = p[key] as { id: string }[], out = [...list], mine = (x: { id: string }) => ids.has(x.id) && !locked(x) && !/^(CV:bg|LY|KP)/.test(x.id);
     if (!list.some(mine)) continue;
     /* (the background and what the master draws stay at the back) */
-    const floor = list.filter(x => /^(CV:bg|LY)/.test(x.id)), own = out.filter(x => !/^(CV:bg|LY)/.test(x.id));
+    const floor = list.filter(x => /^(CV:bg|LY)/.test(x.id)), own = out.filter(x => !/^(CV:bg|LY)/.test(x.id)), free = own.filter(x => !locked(x));
     let next: { id: string }[];
-    if (how === 'front') next = [...own.filter(x => !mine(x)), ...own.filter(mine)];
-    else if (how === 'back') next = [...own.filter(mine), ...own.filter(x => !mine(x))];
+    if (how === 'front') next = [...free.filter(x => !mine(x)), ...free.filter(mine)];
+    else if (how === 'back') next = [...free.filter(mine), ...free.filter(x => !mine(x))];
     else {
-      next = own;
+      next = free;
       for (const i of how === 'forward' ? [...next.keys()].reverse() : [...next.keys()]) {
         const j = how === 'forward' ? i + 1 : i - 1;
         if (mine(next[i]) && j >= 0 && j < next.length && !mine(next[j])) [next[i], next[j]] = [next[j], next[i]];
       }
     }
+    for (const [i, x] of own.entries()) if (locked(x)) next.splice(i, 0, x);
     const all = [...floor, ...next];
     if (all.some((x, i) => x !== list[i])) { moved = true; list.splice(0, list.length, ...all); }
   }

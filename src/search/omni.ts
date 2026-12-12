@@ -28,7 +28,7 @@ async function hits(q: string): Promise<Hit[]> {
     const on = docs.slice(0, 2).join(', ');
     return { kind: 'Workbook', label: t('Where {name} is used', { name: b.name }), sub: uses.length ? (docs.length > 2 ? t('{n} on {docs} and {more} more', { n: uses.length, docs: on, more: docs.length - 2 }) : t('{n} on {docs}', { n: uses.length, docs: on })) : t('not on any page yet'), run: async () => (await import('../office/sheet')).openSheet(undefined, b, { usedIn: true }) };
   });
-  const lessons = L.LESSONS.filter(l => `${l.title} ${l.text}`.toLowerCase().includes(s)).slice(0, 2).map<Hit>(l => ({ kind: 'Lesson', label: l.title, sub: l.try, run: l.run }));
+  const lessons = L.lessonsHere().filter(l => `${l.title} ${l.text}`.toLowerCase().includes(s)).slice(0, 2).map<Hit>(l => ({ kind: 'Lesson', label: l.title, sub: l.try, run: l.run }));
   return [...open, ...workbooks, ...tools, ...recent, ...lessons];
 }
 

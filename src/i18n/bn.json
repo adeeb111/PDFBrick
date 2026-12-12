@@ -9344,5 +9344,6 @@
   "This meaning model uses word pieces PDFBrick cannot read.": "এই অর্থ-মডেল এমন শব্দাংশ ব্যবহার করে যা PDFBrick পড়তে পারে না।",
   "This page has frames instead of a body, so it cannot be edited here.": "এই পৃষ্ঠায় বডির বদলে ফ্রেম আছে, তাই এখানে সম্পাদনা করা যাবে না।",
   "Write it as s/old/new/ (add g for every match on a line).": "এভাবে লিখুন s/old/new/ (এক লাইনের প্রতিটি মিলের জন্য g যোগ করুন)।",
-  "Write the pattern between slashes, for example /vlan (\\d+)/g": "প্যাটার্নটি স্ল্যাশের মাঝে লিখুন, যেমন /vlan (\\d+)/g"
+  "Write the pattern between slashes, for example /vlan (\\d+)/g": "প্যাটার্নটি স্ল্যাশের মাঝে লিখুন, যেমন /vlan (\\d+)/g",
+  "Only the first {n} of {total} lines are shown. Find in lines narrows them down.": "{total}টি লাইনের মধ্যে শুধু প্রথম {n}টি দেখানো হচ্ছে। লাইনে খুঁজুন দিয়ে সংখ্যা কমানো যায়।"
 }

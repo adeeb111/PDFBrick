@@ -10,6 +10,7 @@ import { row } from '../ui/rows';
 import { ask } from '../app/form';
 import { turnedLink } from '../reader/links';
 import { t, tn, currentLang } from '../i18n/i18n';
+import { keyMenu, closeMenu, type KeyMenu } from '../app/menu';
 
 const PT = 96 / 72; /* CSS px per PDF point at 100% */
 
@@ -453,11 +454,10 @@ export function saveAsMenu(anchor: HTMLElement) {
   Object.assign(m.style, { position: 'fixed', left: `${r.left}px`, top: `${r.bottom + 4}px` });
   m.innerHTML = [['pdf', 'pdf', 'PDF', '.pdf'], ['word', 'doc', 'Word', '.docx'], ['ppt', 'slides', 'PowerPoint', '.pptx'], ['excel', 'sheet', 'Excel', '.xlsx'], ['project', 'project', t('PDFBrick project'), t('.brick: all open files and the story')], ['projectpdf', 'packed', t('Project inside a PDF'), t('One PDF anyone can read')]].map(([k, i, l, e]) => `<button role="menuitem" data-k="${k}">${row(i, l, e)}</button>`).join('');
   document.body.append(m);
-  const close = () => { m.remove(); removeEventListener('pointerdown', out, true); };
-  const out = (e: Event) => { if (!m.contains(e.target as Node)) close(); };
-  replaceMenu('.newmenu', m, close);
-  addEventListener('pointerdown', out, true);
-  m.addEventListener('click', e => { const k = (e.target as HTMLElement).closest<HTMLElement>('[data-k]')?.dataset.k; if (!k) return; close(); if (k === 'project') { void import('../project/project').then(x => x.saveProject()); return; } if (k === 'projectpdf') { void import('../project/project').then(x => x.saveProjectPdf()); return; } void import('../office/saveas').then(x => x.saveAs(k as 'pdf')); });
+  /* the arrows, Home and End go through the formats; Esc closes it, back to Save as */
+  replaceMenu('.newmenu', m, () => km.close());
+  const km = keyMenu(m, { anchor, close: () => m.remove() });
+  m.addEventListener('click', e => { const k = (e.target as HTMLElement).closest<HTMLElement>('[data-k]')?.dataset.k; if (!k) return; km.close(); if (k === 'project') { void import('../project/project').then(x => x.saveProject()); return; } if (k === 'projectpdf') { void import('../project/project').then(x => x.saveProjectPdf()); return; } void import('../office/saveas').then(x => x.saveAs(k as 'pdf')); });
 }
 
 /** Invisible text over a page picture, so the PDF's text can be selected and copied like in any reader. */
@@ -597,7 +597,8 @@ function wireReadbar() {
     viewer.addEventListener('pointermove', move); viewer.addEventListener('pointerup', up); viewer.addEventListener('pointercancel', up);
   });
   viewer.addEventListener('mouseup', () => setTimeout(selectionPop, 0));
-  viewer.addEventListener('keyup', e => { if (e.shiftKey) selectionPop(); });
+  viewer.addEventListener('keyup', e => { if (e.key === 'Shift') focusSelPop(); else if (e.shiftKey) selectionPop(); });
+  viewer.addEventListener('keydown', e => { if (e.key === 'Tab' && !e.shiftKey && focusSelPop()) e.preventDefault(); });
 }
 let keysHooked = false;
 let hand = false, spaceHeld = false;
@@ -728,9 +729,9 @@ function placeMenu(m: HTMLElement, anchor: HTMLElement) {
 }
 
 /** A small menu under a bar button; it stays open while its own controls are used. */
-function popMenu(anchor: HTMLElement, html: string, onClick: (el: HTMLElement, close: () => void) => void, cls = '') {
+export function popMenu(anchor: HTMLElement, html: string, onClick: (el: HTMLElement, close: () => void) => void, cls = '') {
   const had = document.querySelector('.readmenu');
-  had?.remove();
+  if (had && !closeMenu(had)) had.remove();
   if (had && (had as HTMLElement).dataset.for === anchor.dataset.r) return;   /* a second click closes it */
   const m = document.createElement('div');
   m.className = `menu readmenu ${cls}`; m.setAttribute('role', 'menu'); m.dataset.for = anchor.dataset.r ?? '';
@@ -738,13 +739,11 @@ function popMenu(anchor: HTMLElement, html: string, onClick: (el: HTMLElement, c
   document.body.append(m);
   placeMenu(m, anchor);
   anchor.setAttribute('aria-expanded', 'true');
-  const close = () => { m.remove(); anchor.setAttribute('aria-expanded', 'false'); removeEventListener('pointerdown', out, true); removeEventListener('keydown', esc_, true); };
-  const out = (e: Event) => { if (!m.contains(e.target as Node) && !anchor.contains(e.target as Node)) close(); };
-  const esc_ = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); close(); anchor.focus(); } };
-  addEventListener('pointerdown', out, true); addEventListener('keydown', esc_, true);
+  /* the arrows, Home and End go through its choices; Esc closes it, back to its button */
+  const km = keyMenu(m, { anchor, close: () => { m.remove(); anchor.setAttribute('aria-expanded', 'false'); } });
+  const close = () => km.close();
   m.addEventListener('click', e => { const el = (e.target as HTMLElement).closest<HTMLElement>('button'); if (el) onClick(el, close); });
-  m.querySelector<HTMLElement>('button[aria-checked="true"], button')?.focus({ preventScroll: true });
-  return m;
+  return { m, km };
 }
 
 function sideMenu(anchor: HTMLElement) {
@@ -756,8 +755,11 @@ function sideMenu(anchor: HTMLElement) {
   });
 }
 
-function viewMenu(anchor: HTMLElement) {
-  const draw = (m: HTMLElement) => void Promise.all([import('../app/reader'), import('../reader/aids')]).then(([R, A]) => {
+export function viewMenu(anchor: HTMLElement) {
+  const draw = (m: HTMLElement, km: { focus: () => void }, first: boolean) => void Promise.all([import('../app/reader'), import('../reader/aids')]).then(([R, A]) => {
+    if (!m.isConnected) return;
+    /* drawn again after each choice: the focus stays on the same control */
+    const was = [...m.querySelectorAll('button')].indexOf(document.activeElement as HTMLButtonElement);
     const seg = (name: string, items: [string, string][], cur: string, key: string) => `<p class="rmlbl">${name}</p><div class="seg rmseg" role="radiogroup" aria-label="${name}">${items.map(([v, l]) => `<button role="radio" data-${key}="${v}" aria-checked="${v === cur}">${l}</button>`).join('')}</div>`;
     m.innerHTML = `<p class="rmlbl">${t('Zoom')}</p><div class="rmzoom"><button data-z="out" aria-label="${t('Zoom out')}">${ICO('<path d="M6 12h12"/>')}</button><span>${Math.round(state.zoom * 100)}%</span><button data-z="in" aria-label="${t('Zoom in')}">${ICO('<path d="M12 6v12M6 12h12"/>')}</button><button data-z="fitw">${t('Fit width')}</button><button data-z="fitp">${t('Fit page')}</button></div>
       ${seg(t('Pages'), [['scroll', t('Scroll')], ['single', t('One at a time')], ['spread', t('Two side by side')]], layout, 'lay')}
@@ -765,8 +767,10 @@ function viewMenu(anchor: HTMLElement) {
       <p class="rmlbl">${t('Reading aids')}</p><div class="seg rmseg rmaids" role="group" aria-label="${t('Reading aids')}">${([['ruler', t('Ruler')], ['spotlight', t('Spotlight')], ['lens', t('Magnifier')], ['scroll', t('Auto-scroll')]] as const).map(([v, l]) => `<button data-aid="${v}" aria-pressed="${A.isOn(v)}">${l}</button>`).join('')}</div>`;
     // filled after it opened, so placed again now that it has its width
     placeMenu(m, anchor);
+    /* its controls come only now, so the focus goes in now */
+    if (first) km.focus(); else if (was >= 0) m.querySelectorAll('button')[was]?.focus({ preventScroll: true });
   });
-  const m = popMenu(anchor, '', (el, close) => {
+  const pm = popMenu(anchor, '', (el, close) => {
     const z = el.dataset.z, lay = el.dataset.lay, t = el.dataset.tint, aid = el.dataset.aid;
     if (aid) void import('../reader/aids').then(A => { A.attach(root.querySelector<HTMLElement>('.viewer')!); A.toggle(aid as 'ruler'); if (aid === 'scroll' || aid === 'lens') close(); });
     if (z === 'out') setZoom(state.zoom / 1.25);
@@ -774,9 +778,9 @@ function viewMenu(anchor: HTMLElement) {
     if (z === 'fitw' || z === 'fitp') fit(z === 'fitw' ? 'width' : 'page');
     if (lay) { layout = lay as Layout; keep('pdfbrick.layout', layout); applyLayout(); if (layout !== 'scroll') fit(layout === 'single' ? 'page' : 'width'); }
     if (t) void import('../app/reader').then(R => R.setTint(t as 'normal'));
-    setTimeout(() => { if (m?.isConnected) draw(m); }, 60);
+    setTimeout(() => { if (pm?.m.isConnected) draw(pm.m, pm.km, false); }, 60);
   }, 'viewmenu-r');
-  if (m) draw(m);
+  if (pm) draw(pm.m, pm.km, true);
 }
 
 /** Scroll (one long column), one page at a time (each page snaps into view) or two pages side by side. */
@@ -815,8 +819,17 @@ function selectionBoxes(): Map<number, { x: number; y: number; w: number; h: num
   return out.size ? out : null;
 }
 
+/** Moves the focus into the selected text's pop-up, if one is open (false when none is). */
+function focusSelPop(): boolean {
+  const pop = document.querySelector<HTMLElement>('.selpop');
+  if (!pop || pop.contains(document.activeElement)) return false;
+  selPop?.focus();
+  return true;
+}
+let selPop: KeyMenu | null = null;
 function selectionPop() {
-  document.querySelector('.selpop')?.remove();
+  const had = document.querySelector('.selpop');
+  if (had && !closeMenu(had)) had.remove();
   if (!reading() || !state.activeDoc) return;
   const boxes = selectionBoxes(); if (!boxes) return;
   if (marking) { getSelection()?.removeAllRanges(); void highlight(boxes, HL[0][0]); return; }
@@ -832,9 +845,10 @@ function selectionPop() {
     <button class="press" data-more aria-haspopup="menu" aria-label="${t('More')}">${ICO('<circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/>')}</button>`;
   document.body.append(pop);
   Object.assign(pop.style, { left: `${Math.max(8, Math.min(end.right - pop.offsetWidth / 2, innerWidth - pop.offsetWidth - 8))}px`, top: `${end.bottom + 8 + pop.offsetHeight > innerHeight ? end.top - pop.offsetHeight - 8 : end.bottom + 8}px` });
-  const close = () => { pop.remove(); removeEventListener('pointerdown', out, true); };
-  const out = (e: Event) => { if (!pop.contains(e.target as Node)) close(); };
-  setTimeout(() => addEventListener('pointerdown', out, true), 0);
+  /* the focus stays in the text, so Shift and the arrows can still make the selection bigger; Esc closes it, and once
+     Shift is let go (or Tab is pressed) the focus goes into it, where Left, Right, Home and End go through its buttons */
+  const km = selPop = keyMenu(pop, { across: true, focus: false, close: () => { pop.remove(); if (selPop === km) selPop = null; } });
+  const close = () => km.close();
   pop.addEventListener('click', e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('button'); if (!b) return;
     if (b.dataset.copy !== undefined) { document.execCommand('copy'); close(); toast(t('Copied.')); return; }
@@ -860,12 +874,16 @@ async function sourceOf(boxes: Map<number, { x: number; y: number; w: number; h:
 function moreMenu(pop: HTMLElement, anchor: HTMLElement, closePop: () => void) {
   const text = selectedText() ?? getSelection()?.toString() ?? '';
   const boxes = selectionBoxes();
-  pop.querySelector('.selmore')?.remove();
+  const had = pop.querySelector('.selmore');
+  if (had) { if (!closeMenu(had)) had.remove(); return; }
   const m = document.createElement('div');
   m.className = 'menu selmore'; m.setAttribute('role', 'menu');
   m.innerHTML = `<button role="menuitem" data-m="write">${row('doc', t('Quote in a new document'), t('With the book and page'))}</button><button role="menuitem" data-m="sheet">${row('sheet', t('Into a spreadsheet'), t('Each line a row'))}</button><button role="menuitem" data-m="find">${row('search', t('Find in this file'), t('Every place it appears'))}</button>`;
   pop.append(m);
   Object.assign(m.style, { position: 'absolute', top: `${anchor.offsetTop + anchor.offsetHeight + 4}px`, right: '0' });
+  /* the arrows go through it; Esc closes it, back to More */
+  anchor.setAttribute('aria-expanded', 'true');
+  keyMenu(m, { anchor, close: () => { m.remove(); anchor.setAttribute('aria-expanded', 'false'); } });
   m.addEventListener('click', async e => {
     const it = (e.target as HTMLElement).closest<HTMLElement>('[data-m]')?.dataset.m; if (!it) return;
     closePop(); getSelection()?.removeAllRanges();

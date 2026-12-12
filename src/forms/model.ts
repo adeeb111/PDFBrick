@@ -15,7 +15,11 @@ export interface Rule {
   showIf?: string; decimals?: number;
 }
 export type Rules = Record<string, Rule>;
-export interface FieldGeo { name: string; kind: Kind; page: number; x: number; y: number; w: number; h: number; options: string[]; value: string; readOnly: boolean; required: boolean }
+/** Where one box of a field sits: its page, and in page points from the page's top left. */
+export interface WidgetBox { page: number; x: number; y: number; w: number; h: number }
+/** A field, placed by its first box; `more` holds its other boxes (the same field shown again, often on every page of
+ *  a long form, or each button of a radio group). */
+export interface FieldGeo extends WidgetBox { name: string; kind: Kind; options: string[]; value: string; readOnly: boolean; required: boolean; more?: WidgetBox[] }
 
 const KEY = PDFName.of('PDFBrickForm');
 
@@ -35,26 +39,37 @@ const kindOf = (f: PDFField, rule?: Rule): Kind =>
   f instanceof PDFCheckBox ? 'check' : f instanceof PDFRadioGroup ? 'radio' : f instanceof PDFDropdown || f instanceof PDFOptionList ? 'choice' : f instanceof PDFSignature ? 'sign'
     : f instanceof PDFTextField ? (rule?.accept === 'number' ? 'number' : rule?.accept === 'date' ? 'date' : f.isMultiline() ? 'multiline' : 'text') : 'text';
 
-/** Every field's first box, in page points from the page's top left (as the page shows, before any turning). */
+type Widget = ReturnType<PDFField['acroField']['getWidgets']>[number];
+/** The page a field's box is on, or -1. */
+function widgetPage(doc: PDFDocument, w: Widget): number {
+  const pages = doc.getPages(), pref = w.P()?.toString();
+  const page = pref !== undefined ? pages.findIndex(p => p.ref.toString() === pref) : -1;
+  if (page >= 0) return page;
+  // a widget without a page reference: found by looking through the pages' annotation lists
+  return pages.findIndex(p => p.node.Annots()?.asArray().some(a => (a instanceof PDFRef ? doc.context.lookup(a) : a) === w.dict));
+}
+
+/** Every field with each of its boxes, in page points from the page's top left (as the page shows, before any
+ *  turning). A field is placed by its first box that is on a page. */
 export function fieldsOf(doc: PDFDocument, rules = readRules(doc)): FieldGeo[] {
-  const pages = doc.getPages(), refOf = new Map(pages.map((p, i) => [p.ref.toString(), i]));
+  const pages = doc.getPages();
   const out: FieldGeo[] = [];
   for (const f of doc.getForm().getFields()) {
-    const w = f.acroField.getWidgets()[0];
-    if (!w) continue;
-    const pref = w.P()?.toString();
-    let page = pref !== undefined ? refOf.get(pref) ?? -1 : -1;
-    // a widget without a page reference: found by looking through the pages' annotation lists
-    if (page < 0) page = pages.findIndex(p => p.node.Annots()?.asArray().some(a => a instanceof PDFRef && f.acroField.getWidgets().some(x => doc.context.lookup(a) === x.dict)));
-    if (page < 0) continue;
-    const r = w.getRectangle(), H = pages[page].getHeight();
+    const boxes = f.acroField.getWidgets().map(w => {
+      const page = widgetPage(doc, w);
+      if (page < 0) return null;
+      const r = w.getRectangle(), H = pages[page].getHeight();
+      return { page, x: r.x, y: H - r.y - r.height, w: r.width, h: r.height };
+    }).filter((b): b is WidgetBox => !!b);
+    if (!boxes.length) continue;
+    const [first, ...more] = boxes;
     const name = f.getName(), rule = rules[name];
     let value = '', options: string[] = [];
     if (f instanceof PDFTextField) value = f.getText() ?? '';
     else if (f instanceof PDFCheckBox) value = f.isChecked() ? 'yes' : '';
     else if (f instanceof PDFDropdown || f instanceof PDFOptionList) { value = choiceValue(f); options = f.getOptions(); }
     else if (f instanceof PDFRadioGroup) { value = radioValue(f); options = radioOptions(f); }
-    out.push({ name, kind: kindOf(f, rule), page, x: r.x, y: H - r.y - r.height, w: r.width, h: r.height, options, value, readOnly: f.isReadOnly(), required: f.isRequired() || !!rule?.required });
+    out.push({ name, kind: kindOf(f, rule), ...first, ...(more.length ? { more } : {}), options, value, readOnly: f.isReadOnly(), required: f.isRequired() || !!rule?.required });
   }
   return out;
 }
@@ -62,7 +77,8 @@ export function fieldsOf(doc: PDFDocument, rules = readRules(doc)): FieldGeo[] {
 export interface Edits {
   add: { name: string; kind: Kind; page: number; x: number; y: number; w: number; h: number; options?: string[] }[];
   remove: string[];
-  change: { name: string; rename?: string; rect?: { x: number; y: number; w: number; h: number }; options?: string[]; readOnly?: boolean }[];
+  /** `rect`: where its first box goes; `more`: its other boxes, as fieldsOf gave them */
+  change: { name: string; rename?: string; rect?: { x: number; y: number; w: number; h: number }; more?: WidgetBox[]; options?: string[]; readOnly?: boolean }[];
   rules: Rules;
   /** also write SUM/AVG/MIN/MAX/PRODUCT totals as standard reader calculations */
   readerTotals: boolean;
@@ -78,7 +94,11 @@ export async function applyEdits(bytes: Uint8Array, e: Edits): Promise<Uint8Arra
   const renames: { f: NonNullable<ReturnType<typeof byName>>; from: string; to: string }[] = [];
   for (const c of e.change) {
     const f = byName(c.name); if (!f) continue;
-    if (c.rect) { const w = f.acroField.getWidgets()[0], pg = doc.getPages().find(p => w?.P() && p.ref === w.P()) ?? doc.getPage(0); w?.setRectangle(box(pg, c.rect)); }
+    if (c.rect) {
+      /* each box on its own page, in the order fieldsOf listed them (the boxes on no page are left out there too) */
+      const placed = f.acroField.getWidgets().map(w => ({ w, page: widgetPage(doc, w) })).filter(x => x.page >= 0);
+      [c.rect, ...(c.more ?? [])].forEach((r, i) => { const x = placed[i]; if (x) x.w.setRectangle(box(doc.getPage(x.page), r)); });
+    }
     if (c.options && (f instanceof PDFDropdown || f instanceof PDFOptionList)) f.setOptions(c.options.filter(Boolean));
     if (c.readOnly !== undefined) { if (c.readOnly) f.enableReadOnly(); else f.disableReadOnly(); }
     if (c.rename && c.rename !== c.name) renames.push({ f, from: c.name, to: c.rename });

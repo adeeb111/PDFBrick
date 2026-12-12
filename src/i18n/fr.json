@@ -9924,5 +9924,6 @@
   "This meaning model uses word pieces PDFBrick cannot read.": "Ce modèle de sens utilise des fragments de mots que PDFBrick ne sait pas lire.",
   "This page has frames instead of a body, so it cannot be edited here.": "Cette page a des cadres au lieu d'un corps : elle ne peut pas être modifiée ici.",
   "Write it as s/old/new/ (add g for every match on a line).": "Écrivez-le sous la forme s/old/new/ (ajoutez g pour chaque correspondance d'une ligne).",
-  "Write the pattern between slashes, for example /vlan (\\d+)/g": "Écrivez le motif entre des barres obliques, par exemple /vlan (\\d+)/g"
+  "Write the pattern between slashes, for example /vlan (\\d+)/g": "Écrivez le motif entre des barres obliques, par exemple /vlan (\\d+)/g",
+  "Only the first {n} of {total} lines are shown. Find in lines narrows them down.": "Seules les {n} premières lignes sur {total} sont affichées. Rechercher dans les lignes permet de les réduire."
 }
