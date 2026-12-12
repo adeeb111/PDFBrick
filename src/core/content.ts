@@ -33,10 +33,11 @@ export function* tokens(s: string): Generator<Tok> {
     const c = s[i];
     if (c === '%') { while (i < n && s[i] !== '\n' && s[i] !== '\r') i++; continue; }
     if (c <= ' ') { i++; continue; }
-    if (c === '(') { let depth = 1; i++; while (i < n && depth) { if (s[i] === '\\') i += 2; else { if (s[i] === '(') depth++; else if (s[i] === ')') depth--; i++; } } yield { t: 'other' }; continue; }
+    /* (a string's place is given, for a reader that needs its bytes) */
+    if (c === '(') { const at = i; let depth = 1; i++; while (i < n && depth) { if (s[i] === '\\') i += 2; else { if (s[i] === '(') depth++; else if (s[i] === ')') depth--; i++; } } yield { t: 'other', at, end: i }; continue; }
     if (c === '<' && s[i + 1] === '<') { i += 2; yield { t: 'other' }; continue; }
     if (c === '>' && s[i + 1] === '>') { i += 2; yield { t: 'other' }; continue; }
-    if (c === '<') { while (i < n && s[i] !== '>') i++; i++; yield { t: 'other' }; continue; }
+    if (c === '<') { const at = i; while (i < n && s[i] !== '>') i++; i++; yield { t: 'other', at, end: i }; continue; }
     if (c === '[' || c === ']' || c === '{' || c === '}') { i++; yield { t: 'other' }; continue; }
     if (c === '/') { let j = i + 1; while (j < n && !/[\s/[\]<>(){}%]/.test(s[j])) j++; yield { t: 'name', v: s.slice(i + 1, j), at: i, end: j }; i = j; continue; }
     let j = i; while (j < n && !/[\s/[\]<>(){}%]/.test(s[j])) j++;

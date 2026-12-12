@@ -1,8 +1,12 @@
 // A stream's content decoded with a ceiling, for every engine that only looks at a PDF (Structure, Preflight, the
 // detective, XFA forms): a small file can unpack to gigabytes, and these must never try to.
-import { PDFArray, PDFDict, PDFName, PDFNumber, PDFRawStream, decodePDFRawStream } from 'pdf-lib';
+import { PDFArray, PDFDict, PDFName, PDFNumber, PDFRawStream, decodePDFRawStream, type PDFStream } from 'pdf-lib';
 import { Inflate, Unzlib } from 'fflate';
 import { t } from '../i18n/i18n';
+
+/** What a stream made in this session holds, unpacked: one pdf-lib packs as it writes (a box drawn over a mark) gives
+ *  its packed bytes from getContents, which read as content are noise (and once kept a page's scan from ending). */
+export const plainContents = (v: PDFStream): Uint8Array => { const u = v as unknown as { getUnencodedContents?(): Uint8Array; getContents(): Uint8Array }; return u.getUnencodedContents ? u.getUnencodedContents() : u.getContents(); };
 
 /** The filters a stream is packed with, in order ("/FlateDecode"). */
 export function filtersOf(o: PDFRawStream): string[] {
