@@ -455,14 +455,17 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
     const still = fieldsGone.filter(n => left.includes(n));
     if (still.length) { passed = false; checks.push([t('Form'), t('FAILED: still in the form: {names}', { names: still.join(', ') }), '']); }
   }
-  const left = wanted.length ? await PDFDocument.load(out, { updateMetadata: false }).then(d => leftElsewhere(d, wanted)).catch(() => true) : false;
+  /* the result read once for the two looks below, which only read it (not for the form's: getForm takes a form's XFA
+     out, and the look in attached files tells XFA parts by it) */
+  const read = wanted.length ? PDFDocument.load(out, { updateMetadata: false }) : null;
+  const left = read ? await read.then(d => leftElsewhere(d, wanted)).catch(() => true) : false;
   if (blanked || left) {
     if (left) passed = false;
     checks.push([t('Outside the page text (bookmarks, comments, form fields, properties)'), tn(blanked, 'The words in {n} place', 'The words in {n} places'), left ? t('FAILED: the words are still there') : t('Gone: replaced by a black bar')]);
   }
   /* attached files are not changed: one that still holds the words is named and fails the check; one that could not be
      read is named */
-  const att = wanted.length ? await PDFDocument.load(out, { updateMetadata: false }).then(d => inAttached(d, wanted)).catch(() => ({ holding: [] as string[], unread: [t('Attached files')] })) : { holding: [], unread: [] };
+  const att = read ? await read.then(d => inAttached(d, wanted)).catch(() => ({ holding: [] as string[], unread: [t('Attached files')] })) : { holding: [], unread: [] };
   if (att.holding.length) { passed = false; checks.push([t('Attached files'), att.holding.join(', '), t('STILL THERE: the words are in it, and Redact does not change attached files')]); }
   if (att.unread.length) checks.push([t('Attached files'), att.unread.join(', '), t('Not checked: open it and look for the words')]);
   for (const [i] of marks) {
