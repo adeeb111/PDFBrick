@@ -34,6 +34,11 @@ describe('Web Studio sites', () => {
     expect(textOf(s, 'about.html')).toBe(before);
     expect(fileName(s, 'About')).toBe('about-2.html');
     expect(fileName(s, 'Ça va? Équipe')).toBe('ca-va-equipe.html');
+    /* the vowel signs of Bengali and Hindi are part of the word, not gaps in it */
+    expect(fileName(s, 'আমাদের দল')).toBe('আমাদের-দল.html');
+    expect(fileName(s, 'हमारी टीम')).toBe('हमारी-टीम.html');
+    expect(fileName(s, 'فريقنا')).toBe('فريقنا.html');
+    expect(fileName(s, '我们的团队')).toBe('我们的团队.html');
     expect(titleOf('<title>Our team — Maple</title>', 'x.html')).toBe('Our team');
   });
 
