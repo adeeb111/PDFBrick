@@ -90,6 +90,9 @@ export function pdfaProblems(doc: PDFDocument): string[] {
   const spaces = new Set<PDFArray>(), halftones = new Set<PDFDict>();
   /* font dictionaries (with the ones only named in resources, to check their Type) and CMaps that build on another */
   const fontDicts = new Set<PDFDict>(), cmaps = new Set<PDFDict>();
+  /* the fonts some content can draw with: those in a resources list (a form's /DR fonts, which only a reader filling a
+     field would use, are not counted unless an appearance uses them too; veraPDF does not either, R5B-07) */
+  const reached = new Set<PDFDict>();
   const space = (v: unknown) => { if (v instanceof PDFArray) spaces.add(v); else if (v instanceof PDFDict) for (const k of v.keys()) { const s = v.lookup(k); if (s instanceof PDFArray) spaces.add(s); } };
   for (const [, obj] of ctx.enumerateIndirectObjects()) {
     if (obj instanceof PDFArray) spaces.add(obj);
@@ -105,7 +108,7 @@ export function pdfaProblems(doc: PDFDocument): string[] {
     const res = o.lookup(PDFName.of('Resources'));
     if (res instanceof PDFDict) space(res.lookup(PDFName.of('ColorSpace')));
     const rf = res instanceof PDFDict ? res.lookup(PDFName.of('Font')) : undefined;
-    if (rf instanceof PDFDict) for (const k of rf.keys()) { const f = rf.lookup(k); if (f instanceof PDFDict) fontDicts.add(f); }
+    if (rf instanceof PDFDict) for (const k of rf.keys()) { const f = rf.lookup(k); if (f instanceof PDFDict) { fontDicts.add(f); reached.add(f); } }
     if (o.get(PDFName.of('Type'))?.toString() === '/Font') fontDicts.add(o);
     if (o.get(PDFName.of('Subtype'))?.toString() === '/Image') {
       const bpc = o.lookup(PDFName.of('BitsPerComponent')), mask = o.lookup(PDFName.of('ImageMask')) === PDFBool.True;
@@ -122,6 +125,9 @@ export function pdfaProblems(doc: PDFDocument): string[] {
     if (barred(o)) actions = true;
     /* (a signature's value: its byte range covers the file as it was signed) */
     if (o.get(PDFName.of('ByteRange')) && o.get(PDFName.of('Contents'))) signed = true;
+    if (o.get(PDFName.of('S'))?.toString() === '/JavaScript' || o.get(PDFName.of('JS'))) out.push(t('The file contains JavaScript. Secure Export can remove it.'));
+  }
+  for (const o of reached) {
     const type = o.get(PDFName.of('Type'))?.toString();
     if (type === '/Font' && o.get(PDFName.of('Subtype'))?.toString() !== '/Type0' && o.get(PDFName.of('Subtype'))?.toString() !== '/Type3') {
       const fd = o.lookup(PDFName.of('FontDescriptor'));
@@ -138,7 +144,6 @@ export function pdfaProblems(doc: PDFDocument): string[] {
         if (!(fd instanceof PDFDict && (fd.get(PDFName.of('FontFile')) || fd.get(PDFName.of('FontFile2')) || fd.get(PDFName.of('FontFile3'))))) fonts.add(o.get(PDFName.of('BaseFont'))?.toString().slice(1) ?? 'unknown');
       }
     }
-    if (o.get(PDFName.of('S'))?.toString() === '/JavaScript' || o.get(PDFName.of('JS'))) out.push(t('The file contains JavaScript. Secure Export can remove it.'));
   }
   if (fonts.size) out.push(t('Fonts not embedded: {fonts}. Flatten drawings made with older versions, or print to PDF from the original app with fonts embedded.', { fonts: [...fonts].join(', ') }));
   const form = doc.catalog.lookup(PDFName.of('AcroForm'));
@@ -163,8 +168,9 @@ export function pdfaProblems(doc: PDFDocument): string[] {
       if (sub === '/FileAttachment') attached = true;
       if (sub === '/Widget' && (a.get(PDFName.of('A')) || a.get(PDFName.of('AA')))) actions = true;
       if (barred(a.lookup(PDFName.of('A')))) actions = true;
-      if (sub === '/Popup') continue;
       const f = (a.lookup(PDFName.of('F')) as PDFNumber | undefined)?.asNumber?.() ?? 0;
+      /* (a pop-up needs no F, but one written with it must print and not be hidden, 6.3.2) */
+      if (sub === '/Popup') { if (a.get(PDFName.of('F')) && (!(f & 4) || f & (1 | 2 | 32 | 256))) hidden = true; continue; }
       if (!(f & 4) || f & (1 | 2 | 32 | 256)) hidden = true;
       if (sub === '/Link') continue;
       const r = a.lookup(PDFName.of('Rect')), rn = r instanceof PDFArray ? r.asArray().map(v => (v instanceof PDFNumber ? v.asNumber() : 0)) : [0, 0, 0, 0];
@@ -388,7 +394,10 @@ export async function makePdfa(bytes: Uint8Array, fallbackTitle: string): Promis
   doc.setTitle(title); doc.setProducer('PDFBrick'); doc.setCreator('PDFBrick'); doc.setCreationDate(made); doc.setModificationDate(nowD);
   if (!ctxp.trailerInfo.ID) { const r = crypto.getRandomValues(new Uint8Array(16)); const h = PDFHexString.of([...r].map(b => b.toString(16).padStart(2, '0')).join('')); ctxp.trailerInfo.ID = ctxp.obj([h, h]); }
   const printed = setToPrint(doc);
-  const problems = pdfaProblems(doc);
+  /* LZW (inline pictures too) made Flate, metadata that is not XMP taken out, pop-ups' F put right (R5B-06) */
+  const limits = await import('./pdfa-limits');
+  limits.fixLimits(doc);
+  const problems = [...pdfaProblems(doc), ...limits.limitProblems(doc)];
   // the rules that need the embedded font programs themselves (glyphs, widths, cmaps, CharSet and CIDSet)
   problems.push(...await (await import('./pdfa-fonts')).fontProgramProblems(doc));
   // colour in CMYK needs a CMYK profile; the copy has only sRGB

@@ -8769,5 +8769,11 @@
   "PDFBrick read the new file back and found nothing left of what was removed. Save the file to keep it. Before sharing, Secure Export can also remove properties and comments.": "PDFBrick 已重新读取新文件，未发现任何已删除内容的残留。请保存文件以保留。分享前，安全导出还可以删除属性和批注。",
   "shapes": "形状",
   "Books you read here, with your place": "在这里读过的书，记得读到哪里",
-  "Print, forms, scans and other bigger tools": "打印、表单、扫描等较大的工具"
+  "Print, forms, scans and other bigger tools": "打印、表单、扫描等较大的工具",
+  "Some text in the file is longer than PDF/A allows (32,767 bytes).": "文件中有文本超过 PDF/A 允许的长度（32,767 字节）。",
+  "Some names in the file are longer than PDF/A allows (127 bytes).": "文件中有名称超过 PDF/A 允许的长度（127 字节）。",
+  "Some numbers in the file are larger than PDF/A allows.": "文件中有数字超过 PDF/A 允许的范围。",
+  "Some content nests its graphics states deeper than PDF/A allows (28 levels).": "部分内容的图形状态嵌套层数超过 PDF/A 允许的上限（28 层）。",
+  "Some content uses drawing commands PDF does not define, which PDF/A does not allow.": "部分内容使用了 PDF 未定义的绘图命令，PDF/A 不允许。",
+  "Transparency in the file is blended in CMYK, but the copy has only an sRGB colour profile.": "文件中的透明效果以 CMYK 混合，但副本只有 sRGB 颜色配置文件。"
 }
