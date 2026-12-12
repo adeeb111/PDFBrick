@@ -881,6 +881,8 @@ body { touch-action: pan-x pan-y; }
 .sc-stage { flex: 1; min-height: 0; touch-action: none; }
 .sc-stage canvas { display: block; touch-action: none; }
 .sc-hint { text-align: center; color: #A3AAB6; margin: 4px 0; }
+/* messages sit above the scanner's toolbar, not on it (--scan-bar: its height, set while it is open) */
+body:has(> .scanapp) .toasts { bottom: calc(var(--scan-bar, 64px) + 8px); }
 .sc-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: #1B1D21; }
 .sc-bar .seg { background: #2A2E35; }
 .sc-bar .seg button { color: #A3AAB6; }
@@ -1156,6 +1158,7 @@ body { touch-action: pan-x pan-y; }
 .cmpfind input { border: 0; outline: none; background: none; font: inherit; color: var(--text); width: 150px; }
 .cmpfind:focus-within { border-color: var(--accent); }
 .lnone { padding: 16px; }
+.lcut { padding: 8px 12px; margin: 0; border-bottom: 1px solid var(--line); }
 
 /* Paper to Data: checking unsure values beside the scan */
 .p2d-review { width: min(560px, 100vw - 32px); gap: 10px; }

@@ -2,7 +2,7 @@
 // over boxes, pictures over pictures), align the picked items' left, centre or right edges and their top, middle or
 // bottom, space three or more evenly across or down, and lock or hide one (locked items stay where they are; hidden
 // ones are not drawn, printed or exported until shown again). Plain code on a page: no screen.
-import type { DPage } from './model';
+import { mapInk, type DPage } from './model';
 
 export type Align = 'left' | 'centre' | 'right' | 'top' | 'middle' | 'bottom';
 interface Item { id: string; lock?: boolean; hide?: boolean }
@@ -28,7 +28,7 @@ export function shift(p: DPage, id: string, dx: number, dy: number) {
   for (const b of p.boxes) if (b.id === id && !b.lock) { b.x += dx; b.y += dy; }
   for (const x of [...p.pics, ...p.tables, ...(p.frames ?? [])]) if (x.id === id && !x.lock) { x.x += dx; x.y += dy; }
   for (const x of [...p.texts, ...p.notes]) if (x.id === id && !x.lock) { x.x += dx; x.y += dy; }
-  for (const k of p.ink) if (k.id === id && !k.lock) k.pts = k.pts.map(q => [q[0] + dx, q[1] + dy, q[2]]);
+  for (const k of p.ink) if (k.id === id && !k.lock) mapInk(k, q => [q[0] + dx, q[1] + dy, q[2]]);
 }
 
 /** The picked items lined up on the edge or middle of all of them together (locked ones are the anchor: not moved). */

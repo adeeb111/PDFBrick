@@ -187,7 +187,11 @@ export async function openScanner(given?: Blob[]) {
   });
   canvas.addEventListener('pointerup', () => { drag = -1; });
   canvas.addEventListener('pointercancel', () => { drag = -1; });
-  const close = () => { el.remove(); removeEventListener('resize', draw); shots.forEach(s => s.img.close()); };
+  /* messages sit just above the toolbar, however tall it is (on a phone it wraps onto two or three rows) */
+  const bar = el.querySelector<HTMLElement>('.sc-bar')!, barHeight = () => document.body.style.setProperty('--scan-bar', `${bar.offsetHeight}px`);
+  const barSeen = typeof ResizeObserver === 'function' ? new ResizeObserver(barHeight) : null;
+  barSeen?.observe(bar); barHeight();
+  const close = () => { el.remove(); removeEventListener('resize', draw); shots.forEach(s => s.img.close()); barSeen?.disconnect(); document.body.style.removeProperty('--scan-bar'); };
   el.addEventListener('click', async e => {
     const el2 = e.target as HTMLElement, a = el2.closest<HTMLElement>('[data-a]')?.dataset.a;
     const look = el2.closest<HTMLElement>('[data-look]')?.dataset.look as Shot['look'] | undefined;
