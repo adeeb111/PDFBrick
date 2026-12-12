@@ -1,5 +1,5 @@
 // Spreadsheet files: .xlsx (values, formulas, basic formatting, column widths) and CSV/TSV.
-import { strFromU8 } from 'fflate';
+import { strFromU8, type Unzipped } from 'fflate';
 import { safeUnzip } from '../formats/zip';
 import { x, XML, zip, coreProps } from '../rebuild/ooxml';
 import { colName, parseRef, literal, mapRefs, renameRefs, toFileFormula, fromFileFormula, typedFmt, mayArray, chartNum, type NumFmt, type RefEnd, type Val, Err, type RefText } from './formula';
@@ -277,9 +277,10 @@ function currencyOf(code: string): string | undefined {
   return undefined;
 }
 
-export function readXlsx(bytes: Uint8Array): Sheet[] {
+/** `parts`: the file already unpacked, by a caller that reads its parts too (it is not unpacked twice). */
+export function readXlsx(bytes: Uint8Array, parts?: Unzipped): Sheet[] {
   readNotes.length = 0;
-  const z = safeUnzip(bytes);
+  const z = parts ?? safeUnzip(bytes);
   /* formulas saved without the dynamic-array mark, checked once names are read */
   const legacy: { s: Sheet; k: string }[] = [];
   if (!z['xl/workbook.xml']) throw new Error(t('it has no workbook part (xl/workbook.xml): it is damaged or not an Excel file'));
