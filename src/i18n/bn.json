@@ -9314,5 +9314,35 @@
   "It is plain files hosted on GitHub Pages. GitHub, as the host, sees the address your browser connects from, as every web host does. Public pages also load Cloudflare Web Analytics to count visits and page views and measure page performance. Cloudflare receives browser requests for this service; we use its aggregate reports to improve the website.": "এটি GitHub Pages-এ রাখা সাধারণ ফাইল। হোস্ট হিসেবে GitHub আপনার ব্রাউজার কোন ঠিকানা থেকে যুক্ত হচ্ছে তা দেখে, যেমন সব ওয়েব হোস্ট দেখে। সাধারণ পাতাগুলো ভিজিট ও পাতা দেখার সংখ্যা গুনতে এবং পাতার গতি মাপতে Cloudflare Web Analytics-ও লোড করে। এই সেবার জন্য Cloudflare ব্রাউজারের অনুরোধ পায়; ওয়েবসাইট উন্নত করতে আমরা এর সামগ্রিক রিপোর্ট ব্যবহার করি।",
   "Cloudflare describes Web Analytics as cookie-free and says it does not track individuals across websites. This beacon is not included in PDFBrick Web or the Windows app and does not receive documents you open in the editor.": "Cloudflare বলে Web Analytics কুকি ব্যবহার করে না এবং বিভিন্ন ওয়েবসাইটে কাউকে অনুসরণ করে না। এটি PDFBrick Web বা Windows অ্যাপে নেই, এবং এডিটরে আপনি যে ডকুমেন্ট খোলেন তা পায় না।",
   "Your files stay on your device. The public website uses cookie-free Cloudflare Web Analytics. The document editor and Windows app do not load this analytics beacon.": "আপনার ফাইল আপনার ডিভাইসেই থাকে। সাধারণ ওয়েবসাইট কুকি ছাড়া Cloudflare Web Analytics ব্যবহার করে। ডকুমেন্ট এডিটর ও Windows অ্যাপ এটি লোড করে না।",
-  "Updated 12 December 2026.": "হালনাগাদ: ১২ ডিসেম্বর ২০২৬।"
+  "Updated 12 December 2026.": "হালনাগাদ: ১২ ডিসেম্বর ২০২৬।",
+  "No account, no tracking": "কোনো অ্যাকাউন্ট নেই, কোনো ট্র্যাকিং নেই",
+  "Your files stay on your device. PDFBrick has no account, no servers that receive your work, and no tracking.": "আপনার ফাইল আপনার ডিভাইসেই থাকে। PDFBrick-এর কোনো অ্যাকাউন্ট নেই, আপনার কাজ গ্রহণ করে এমন কোনো সার্ভার নেই, কোনো ট্র্যাকিংও নেই।",
+  "{name}: repaired copy opened as a new tab ({n} pages).": "{name}: মেরামত করা কপি নতুন ট্যাবে খোলা হয়েছে ({n}টি পৃষ্ঠা)।",
+  "It is plain files hosted on GitHub Pages. GitHub, as the host, sees the address your browser connects from, as every web host does. PDFBrick itself receives nothing.": "এটি GitHub Pages-এ রাখা সাধারণ ফাইল। হোস্ট হিসেবে GitHub আপনার ব্রাউজার যে ঠিকানা থেকে সংযুক্ত হয় তা দেখে, যেমন সব ওয়েব হোস্ট দেখে। PDFBrick নিজে কিছুই পায় না।",
+  "No sign-in, no cookies, no analytics, no telemetry.": "সাইন-ইন নেই, কুকি নেই, অ্যানালিটিক্স নেই, টেলিমেট্রি নেই।",
+  "Updated 6 December 2026.": "হালনাগাদ: ৬ ডিসেম্বর ২০২৬।",
+  "Series": "সিরিজ",
+  "This PDF is over 150 MB, so Research did not keep a copy. Open it from where it is saved.": "এই PDF ১৫০ MB-এর বেশি, তাই গবেষণা এর কোনো কপি রাখেনি। যেখানে সেভ করা আছে সেখান থেকে খুলুন।",
+  "{n} PDF is over 150 MB, so Research keeps its details but not a copy of the file.|{n} PDFs are over 150 MB, so Research keeps their details but not a copy of the files.": {
+    "one": "{n}টি PDF ১৫০ MB-এর বেশি, তাই গবেষণা এর তথ্য রাখে কিন্তু ফাইলের কপি রাখে না।",
+    "other": "{n}টি PDF ১৫০ MB-এর বেশি, তাই গবেষণা এগুলোর তথ্য রাখে কিন্তু ফাইলগুলোর কপি রাখে না।"
+  },
+  "The file ends inside {n} reference, so some of its details are missing: check it.|The file ends inside {n} references, so some of their details are missing: check them.": {
+    "one": "ফাইলটি {n}টি রেফারেন্সের মাঝখানে শেষ হয়েছে, তাই এর কিছু তথ্য নেই: এটি দেখে নিন।",
+    "other": "ফাইলটি {n}টি রেফারেন্সের মাঝখানে শেষ হয়েছে, তাই এগুলোর কিছু তথ্য নেই: এগুলো দেখে নিন।"
+  },
+  "\"{find}\" is not a valid pattern.": "\"{find}\" বৈধ প্যাটার্ন নয়।",
+  "Document is not loaded": "নথিটি লোড হয়নি",
+  "Only the g and i flags are supported.": "শুধু g এবং i ফ্ল্যাগ চলে।",
+  "Page {n} is not in this document": "পৃষ্ঠা {n} এই নথিতে নেই",
+  "Say what to replace: s/old/new/.": "কী বদলাবেন বলুন: s/old/new/।",
+  "The pattern is not valid: {reason}": "প্যাটার্নটি বৈধ নয়: {reason}",
+  "The preview was replaced.": "প্রিভিউটি বদলে গেছে।",
+  "This is not a CMS signature": "এটি CMS স্বাক্ষর নয়",
+  "This meaning model has no table of numbers.": "এই অর্থ-মডেলে সংখ্যার কোনো টেবিল নেই।",
+  "This meaning model stores its numbers as {type}, which PDFBrick cannot read.": "এই অর্থ-মডেল তার সংখ্যাগুলো {type} হিসেবে রাখে, যা PDFBrick পড়তে পারে না।",
+  "This meaning model uses word pieces PDFBrick cannot read.": "এই অর্থ-মডেল এমন শব্দাংশ ব্যবহার করে যা PDFBrick পড়তে পারে না।",
+  "This page has frames instead of a body, so it cannot be edited here.": "এই পৃষ্ঠায় বডির বদলে ফ্রেম আছে, তাই এখানে সম্পাদনা করা যাবে না।",
+  "Write it as s/old/new/ (add g for every match on a line).": "এভাবে লিখুন s/old/new/ (এক লাইনের প্রতিটি মিলের জন্য g যোগ করুন)।",
+  "Write the pattern between slashes, for example /vlan (\\d+)/g": "প্যাটার্নটি স্ল্যাশের মাঝে লিখুন, যেমন /vlan (\\d+)/g"
 }

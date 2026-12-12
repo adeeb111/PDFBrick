@@ -4,6 +4,7 @@
 // quotes); only an element that changed is written again, and only as far as it changed (its own tag kept when its
 // attributes did not change). Scripts, frames and other active parts never reach the editor: they stand there as a
 // placeholder and are put back from the file untouched. CSS the person changed goes into one block of its own.
+import { t } from '../i18n/i18n';
 import { parse, type DefaultTreeAdapterMap } from 'parse5';
 
 type P5Node = DefaultTreeAdapterMap['node'];
@@ -62,7 +63,7 @@ export function prepare(src: string): Prepared {
   const html = doc.childNodes.find(isElement)!;
   const head = html.childNodes.find(n => isElement(n) && n.tagName === 'head') as P5Element | undefined;
   const body = html.childNodes.find(n => isElement(n) && n.tagName === 'body') as P5Element | undefined;
-  if (!body) throw new Error('This page has frames instead of a body, so it cannot be edited here.');
+  if (!body) throw new Error(t('This page has frames instead of a body, so it cannot be edited here.'));
   const original: Original = { src, region: [0, 0], body, els: [], keeps: [], styles: [], managed: null, headEnd: head?.sourceCodeLocation?.endTag?.startOffset ?? null };
   /* every style block of the page, in the head or the body */
   const walkStyles = (n: P5Parent) => { for (const c of n.childNodes) if (isElement(c)) { if (c.tagName === 'style') { if (c.attrs.some(a => a.name === MANAGED)) original.managed = c; else original.styles.push(c); } else walkStyles(c); } };

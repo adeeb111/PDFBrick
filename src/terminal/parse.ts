@@ -1,8 +1,9 @@
 // Plain parsing for the Terminal, kept apart from the app so it can be tested on its own.
+import { t } from '../i18n/i18n';
 
 /** Reads s/find/replace/ with an optional g (all) and i (ignore case). Any delimiter works. */
 export function parseSed(expr: string): { find: RegExp; replace: string } {
-  if (expr.length < 4 || expr[0] !== 's') throw new Error('Write it as s/old/new/ (add g for every match on a line).');
+  if (expr.length < 4 || expr[0] !== 's') throw new Error(t('Write it as s/old/new/ (add g for every match on a line).'));
   const d = expr[1], parts: string[] = [];
   let cur = '';
   for (let i = 2; i < expr.length; i++) {
@@ -14,12 +15,12 @@ export function parseSed(expr: string): { find: RegExp; replace: string } {
     cur += ch;
   }
   parts.push(cur);
-  if (parts.length !== 3) throw new Error('Write it as s/old/new/ (add g for every match on a line).');
+  if (parts.length !== 3) throw new Error(t('Write it as s/old/new/ (add g for every match on a line).'));
   const [find, replace, flags] = parts;
-  if (!find) throw new Error('Say what to replace: s/old/new/.');
-  if (/[^gi]/.test(flags)) throw new Error('Only the g and i flags are supported.');
+  if (!find) throw new Error(t('Say what to replace: s/old/new/.'));
+  if (/[^gi]/.test(flags)) throw new Error(t('Only the g and i flags are supported.'));
   try { return { find: new RegExp(find, flags.includes('i') ? `${flags.includes('g') ? 'g' : ''}i` : flags), replace }; }
-  catch { throw new Error(`"${find}" is not a valid pattern.`); }
+  catch { throw new Error(t('"{find}" is not a valid pattern.', { find })); }
 }
 
 /* the POSIX character classes, as the inside of a JavaScript [ ] */
@@ -89,9 +90,9 @@ export function b64dec(b64: string): string {
 /** Runs /pattern/flags over text: each match with where it is and its groups. */
 export function regexMatches(spec: string, text: string): { at: number; match: string; groups: string[]; named: Record<string, string> }[] {
   const m = /^\/(.*)\/([dgimsuy]*)$/s.exec(spec);
-  if (!m) throw new Error('Write the pattern between slashes, for example /vlan (\\d+)/g');
+  if (!m) throw new Error(t('Write the pattern between slashes, for example /vlan (\\d+)/g'));
   let re: RegExp;
-  try { re = new RegExp(m[1], m[2].includes('g') ? m[2] : m[2] + 'g'); } catch (e) { throw new Error(`The pattern is not valid: ${(e as Error).message.replace(/^Invalid regular expression: /, '')}`); }
+  try { re = new RegExp(m[1], m[2].includes('g') ? m[2] : m[2] + 'g'); } catch (e) { throw new Error(t('The pattern is not valid: {reason}', { reason: (e as Error).message.replace(/^Invalid regular expression: /, '') })); }
   const out = [];
   for (const x of text.matchAll(re)) {
     out.push({ at: x.index ?? 0, match: x[0], groups: x.slice(1).map(g => g ?? ''), named: { ...(x.groups ?? {}) } });

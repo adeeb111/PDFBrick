@@ -7,7 +7,8 @@ import { guessMeta, type MetaLine } from './meta';
 import { refTag, type Ref } from './ref';
 import { sources, saveSource, keepFile, type Source } from './library';
 
-const MAX_KEEP = 150 * 1024 * 1024;
+/** The largest PDF Research keeps a copy of (150 MB); a larger one is added with `notKept` set. */
+export const MAX_KEEP = 150 * 1024 * 1024;
 
 /** The first page's lines top to bottom, each with its size and how far down the page it is (0 top, 1 bottom). A
  *  turned page whose words stand upright only as it shows (a landscape page made by turning a portrait one) is read
@@ -33,8 +34,9 @@ export async function firstPageLines(bytes: Uint8Array, fid: string, pageH = 792
 }
 
 /** A PDF as a source: its details, how sure each one is, and the file kept with it. An already known file (by its
- *  id or fingerprint) is the source it was, not a second one. */
-export async function addPdf(f: { name: string; bytes: Uint8Array }, topic?: string): Promise<{ source: Source; known: boolean }> {
+ *  id or fingerprint) is the source it was, not a second one. A file over MAX_KEEP is not kept: the source says so
+ *  (`notKept`) and keeps the file's place on disk when it is known, so it can still be opened from there. */
+export async function addPdf(f: { name: string; bytes: Uint8Array; path?: string }, topic?: string): Promise<{ source: Source; known: boolean }> {
   const { keysFor } = await import('../reader/store');
   let info: Record<string, string | undefined> = {}, pageCount = 0, pageH = 792;
   try {
@@ -57,17 +59,21 @@ export async function addPdf(f: { name: string; bytes: Uint8Array }, topic?: str
   if (!g.ref.title) check.push('title');
   const source: Source = { ...base, kind: base.kind ?? (g.ref.doi ? 'article' : 'other'), added: Date.now(), topics: topic ? [topic] : [], fid, file: f.name, pageCount: pageCount || undefined, read: 'toread', ...(check.length ? { check: [...new Set(check)] } : {}) };
   if (g.arxiv && !source.url) source.url = `https://arxiv.org/abs/${g.arxiv}`;
+  if (f.path) source.path = f.path;
+  if (f.bytes.length > MAX_KEEP) source.notKept = true;
   await saveSource(source);
-  if (f.bytes.length <= MAX_KEEP) await keepFile({ fid, name: f.name, bytes: f.bytes });
+  if (!source.notKept) await keepFile({ fid, name: f.name, bytes: f.bytes });
   return { source, known: false };
 }
 
 /** References from a file's or a paste's text. A paste that is not a reference file but holds DOIs gives one source to
  *  complete per DOI. Returns the sources added (a work already there, by its DOI or title and year, is not added
  *  twice). */
-export async function addText(text: string, topic?: string): Promise<{ added: Source[]; same: number }> {
+export async function addText(text: string, topic?: string): Promise<{ added: Source[]; same: number; cut: number }> {
   const list = await sources(), taken = list.map(s => s.tag);
-  let refs = readRefs(text, taken);
+  /* (the tags of references a file cut short inside, whose later fields are missing) */
+  const cutTags: string[] = [];
+  let refs = readRefs(text, taken, cutTags);
   if (!refs.length) {
     const used = new Set(taken);
     refs = findDois(text).map(doi => { const r: Ref = { tag: '', author: '', title: `DOI ${doi}`, year: '', doi, kind: 'article' }; r.tag = refTag({ author: '', title: 'Doi', year: '' }, used); used.add(r.tag); return r; });
@@ -81,5 +87,6 @@ export async function addText(text: string, topic?: string): Promise<{ added: So
     const s: Source = { ...r, added: Date.now(), topics: topic ? [topic] : [], read: 'toread', ...(r.title.startsWith('DOI ') ? { check: ['title', 'author', 'year'] } : {}) };
     await saveSource(s); added.push(s);
   }
-  return { added, same };
+  const cutSet = new Set(cutTags);
+  return { added, same, cut: added.filter(s => cutSet.has(s.tag)).length };
 }

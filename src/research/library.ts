@@ -13,6 +13,7 @@ const DB = 'pdfbrick-research', VERSION = 1;
 export interface Source extends Ref {
   added: number; topics: string[];
   fid?: string; file?: string; path?: string; /** the PDF's page count */ pageCount?: number;
+  /** the PDF was too large to keep a copy of (over 150 MB): it opens only from `path`, when that is known */ notKept?: boolean;
   /** fields read by rules from the page or guessed, to be checked (title, author, year…) */ check?: string[];
   read?: 'toread' | 'reading' | 'read';
   /** a systematic review's decision: kept or left out, and why it was left out */ screen?: 'in' | 'out'; why?: string;
@@ -56,6 +57,7 @@ export function cleanSource(o: unknown): Source | null {
   const s: Source = { ...r, added: Number.isFinite(x.added) ? Number(x.added) : Date.now(), topics: topics(x.topics) };
   for (const k of ['fid', 'file', 'path'] as const) { const v = str(x[k], 2000); if (v) s[k] = v; }
   if (Number.isInteger(x.pageCount) && (x.pageCount as number) > 0) s.pageCount = x.pageCount as number;
+  if (x.notKept === true) s.notKept = true;
   if (x.read === 'toread' || x.read === 'reading' || x.read === 'read') s.read = x.read;
   if (x.screen === 'in' || x.screen === 'out') s.screen = x.screen;
   { const w = str(x.why, 200)?.trim(); if (w) s.why = w; }

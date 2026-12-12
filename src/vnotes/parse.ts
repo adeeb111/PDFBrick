@@ -36,9 +36,11 @@ export function parseNotes(src: string): Page[] {
     if (/^-{3,}$/.test(l)) { pages.push(page); page = { title: page.title, sub: '', sections: [], line: i + 1 }; sec = null; continue; }
     if (!l) continue;
     let m: RegExpExecArray | null;
-    if ((m = /^```\s*(\w*)/.exec(l))) {
-      const lang = m[1].toLowerCase(), body: string[] = [];
-      for (i++; i < lines.length && !/^\s*```/.test(lines[i]); i++) body.push(lines[i]);
+    if ((m = /^(`{3,})\s*(\w*)/.exec(l))) {
+      /* the block ends at a line of at least as many backticks and nothing else (as CommonMark has it), so a code
+         line that starts with ``` inside a longer fence stays code */
+      const lang = m[2].toLowerCase(), fence = m[1].length, body: string[] = [];
+      for (i++; i < lines.length; i++) { const c = /^\s*(`{3,})\s*$/.exec(lines[i]); if (c && c[1].length >= fence) break; body.push(lines[i]); }
       const text = body.join('\n').replace(/\s+$/, '');
       cur(i).blocks.push(lang === 'flow' || lang === 'mermaid' ? { k: 'flow', src: text } : { k: 'code', lang, text });
       continue;
@@ -104,7 +106,8 @@ export function notesFromHtml(html: string, title = ''): string {
       else if (/^h[2-6]$/.test(tag)) out.push('', `## ${s}`);
       else if (tag === 'ul' || tag === 'ol') { let n = 1; for (const li of c.children) if (li.tagName === 'LI') { const own = [...li.childNodes].filter(x => !(x instanceof Element && /^(UL|OL)$/.test(x.tagName))).map(x => x.textContent ?? '').join('').replace(/\s+/g, ' ').trim(); out.push(`${'  '.repeat(depth)}${tag === 'ol' ? `${n++}.` : '-'} ${own}`); for (const sub of li.children) if (/^(UL|OL)$/.test(sub.tagName)) walk({ children: [sub] } as unknown as Element, depth + 1); } }
       else if (tag === 'table') { const rows = [...c.querySelectorAll('tr')].map(tr => [...tr.children].map(td => text(td).replace(/\|/g, '/'))); rows.forEach((r, i) => { out.push(`| ${r.join(' | ')} |`); if (!i) out.push(`|${r.map(() => '---').join('|')}|`); }); out.push(''); }
-      else if (tag === 'pre') out.push('```', c.textContent ?? '', '```');
+      /* a fence longer than any run of backticks in the code, so a line in it that starts with ``` does not end it */
+      else if (tag === 'pre') { const code = c.textContent ?? '', fence = '`'.repeat(Math.max(3, ...[...code.matchAll(/`+/g)].map(x => x[0].length + 1))); out.push(fence, code, fence); }
       else if (tag === 'blockquote') out.push(`!remember ${s}`);
       else if (tag === 'div' || tag === 'section' || tag === 'article') walk(c, depth);
       /* a blank line before it: two paragraphs in a row stay two (lines next to each other are one paragraph) */

@@ -6,7 +6,7 @@
 import { toggleMenu } from '../app/menu';
 import { esc, toast } from '../app/dom';
 import { state, refresh, unsavedElsewhere } from '../app/state';
-import { t, tn, locale } from '../i18n/i18n';
+import { t, tn, locale, plain } from '../i18n/i18n';
 import { hintBtn } from '../ui/hint';
 import * as M from '../database/model';
 import type { Base, Table, Field, FieldType, Row, View, ViewKind, Filter, Op, Value } from '../database/model';
@@ -130,7 +130,7 @@ function flush(): Promise<void> {
 async function apart(mine: Base) {
   const S = await import('../database/store'), theirs = await S.readBase(mine.id), latest = waiting.get(mine.id) ?? mine;
   waiting.delete(mine.id);
-  const b: Base = { ...latest, id: M.uid('b'), name: t('{name} (changed in this window)', { name: latest.name }) }; delete b.live; delete b.lines;
+  const b: Base = { ...latest, id: M.uid('b'), name: plain(t('{name} (changed in this window)', { name: latest.name })) }; delete b.live; delete b.lines;
   all = [b, ...all.flatMap(x => (x.id !== mine.id ? [x] : theirs ? [theirs] : []))]; if (theirs) seen.set(theirs.id, theirs.updated);
   if (base?.id === mine.id) { base = b; undo.length = redo.length = 0; try { localStorage.setItem(CUR, b.id); } catch { /* not kept */ } draw(); }
   if (await S.saveBase(b) === 'ok') seen.set(b.id, b.updated); else keep(b);
@@ -437,7 +437,7 @@ function addRow(vals: Record<string, Value> = {}, open = true, more?: (b: Base) 
   if (open && view().kind === 'grid') requestAnimationFrame(() => { const td = root?.querySelector<HTMLElement>(`[data-row="${r.id}"] td[data-cell]`); td?.scrollIntoView({ block: 'nearest' }); if (td) editCell(td); });
 }
 function addView(kind: ViewKind, filters?: Filter[], match?: 'all' | 'any') {
-  const tb = table()!, v: View = { id: M.uid('v'), name: viewName(kind), kind, ...(filters?.length ? { filters, name: t('{kind} (filtered)', { kind: viewName(kind) }) } : {}), ...(match ? { match } : {}) };
+  const tb = table()!, v: View = { id: M.uid('v'), name: viewName(kind), kind, ...(filters?.length ? { filters, name: plain(t('{kind} (filtered)', { kind: viewName(kind) })) } : {}), ...(match ? { match } : {}) };
   if (kind === 'kanban') v.group = tb.fields.find(f => f.type === 'select')?.id;
   if (kind === 'calendar') v.date = tb.fields.find(f => f.type === 'date')?.id;
   change(b => { b.tables.find(x => x.id === tb.id)!.views.push(v); });
@@ -560,7 +560,7 @@ async function exportForm() {
   const b = base!, tb = table()!, safe = b.name.replace(/[\\/:*?"<>|]/g, '').slice(0, 80) || 'Database';
   const { keepFile } = await import('../app/native');
   if (v.as === 'sheets') { await openInSheets(M.gridOf(tb, b), tb.name); return; }
-  if (v.as === 'csv') { const cell = (s: string) => (/[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s); await keepFile(`${tb.name.replace(/[\\/:*?"<>|]/g, '') || 'Table'}.csv`, new TextEncoder().encode('\ufeff' + M.gridOf(tb, b).map(r => r.map(cell).join(',')).join('\r\n')), 'text/csv'); return; }
+  if (v.as === 'csv') { const { csvOf } = await import('../database/csv'); await keepFile(`${tb.name.replace(/[\\/:*?"<>|]/g, '') || 'Table'}.csv`, new TextEncoder().encode('\ufeff' + csvOf(tb, b)), 'text/csv'); return; }
   if (v.as === 'xlsx') {
     const io = await import('../office/sheet-io');
     const book = b.tables.map(x => { const s = io.newSheet(x.name.slice(0, 31) || 'Table'); M.gridOf(x, b).forEach((row, r) => row.forEach((c, k) => { if (c !== '') s.cells.set(io.key(r, k), M.sheetText(c)); })); return s; });
