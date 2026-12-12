@@ -119,3 +119,68 @@ it('a filled form whose words use an embedded font is not said to have Helvetica
   const s = await PDFDocument.create(); s.addPage([300, 300]).drawText('Hello', { font: await s.embedFont(StandardFonts.Helvetica), x: 20, y: 200 });
   expect((await makePdfa(await s.save(), 'std')).problems.join(' ')).toMatch(/Helvetica/);
 }, 60_000);
+
+/* R5R-05: a picture asked to be smoothed (inline /I true, or Interpolate true in its dictionary) and a PostScript
+   drawing were named PDF/A, yet veraPDF fails them (6.2.8-3, 6.2.9-3): they are put right, and veraPDF passes the
+   copies. R5R-12: the document's own scripts (/Names /JavaScript) are taken out, objects and all. */
+const contentOf = async (out: Uint8Array) => {
+  const doc = await PDFDocument.load(out), c = doc.getPage(0).node.lookup(PDFName.of('Contents'), PDFArray);
+  return { doc, s: new TextDecoder('latin1').decode(decodePDFRawStream(c.lookup(c.size() - 1) as PDFRawStream).decode()) };
+};
+it('an inline picture asked to be smoothed is drawn without smoothing; its pixels stay', async () => {
+  const d = await base();
+  addContent(d, 'q 10 0 0 10 100 100 cm BI /W 2 /H 2 /CS /G /BPC 8 /I true ID \x00\xff\x00\xff EI Q q 10 0 0 10 150 100 cm BI /W 2 /H 2 /CS /G /BPC 8 /Interpolate true /IM false ID \xff\x00\xff\x00 EI Q');
+  const r = await run('inline-interpolate', d);
+  expect(r.problems).toEqual([]);
+  const { s } = await contentOf(r.out);
+  expect(s).not.toMatch(/true/);
+  expect(s).toContain('/BPC 8   ID \x00\xff\x00\xff EI Q');
+  expect(s).toContain('/IM false ID \xff\x00\xff\x00 EI Q');
+});
+it('a picture dictionary asked to be smoothed loses the entry', async () => {
+  const d = await base();
+  const im = d.context.register(d.context.stream(new Uint8Array([0, 255, 0, 255]), { Type: 'XObject', Subtype: 'Image', Width: 2, Height: 2, ColorSpace: 'DeviceGray', BitsPerComponent: 8, Interpolate: true }));
+  addContent(d, 'q 50 0 0 50 100 100 cm /ImR Do Q', { XObject: { ImR: im } });
+  const r = await run('img-interpolate', d);
+  expect(r.problems).toEqual([]);
+  const img = (await PDFDocument.load(r.out)).context.enumerateIndirectObjects().map(([, o]) => o).find(o => o instanceof PDFRawStream && String(o.dict.get(PDFName.of('Subtype'))) === '/Image') as PDFRawStream;
+  expect(img.dict.get(PDFName.of('Interpolate'))).toBeUndefined();
+});
+it('a PostScript drawing becomes an empty drawing; a drawing\'s PostScript stand-in goes', async () => {
+  const d = await base();
+  const ps = d.context.register(d.context.stream(new TextEncoder().encode('0 0 moveto'), { Type: 'XObject', Subtype: 'PS' }));
+  const alt = d.context.register(d.context.stream(new TextEncoder().encode('showpage'), {}));
+  const fm = d.context.register(d.context.stream(new TextEncoder().encode('0 0 1 rg 0 0 5 5 re f'), { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 5, 5], PS: alt, Subtype2: 'PS' }));
+  addContent(d, '/PsR Do q 1 0 0 1 200 200 cm /FmR Do Q', { XObject: { PsR: ps, FmR: fm } });
+  const r = await run('ps-xobject', d);
+  expect(r.problems).toEqual([]);
+  const doc = await PDFDocument.load(r.out), xo = doc.getPage(0).node.Resources()!.lookup(PDFName.of('XObject'), PDFDict);
+  const p = xo.lookup(PDFName.of('PsR')) as PDFRawStream, f = xo.lookup(PDFName.of('FmR')) as PDFRawStream;
+  expect(String(p.dict.get(PDFName.of('Subtype')))).toBe('/Form');
+  expect(decodePDFRawStream(p).decode().length).toBe(0);
+  expect(f.dict.get(PDFName.of('PS'))).toBeUndefined();
+  expect(f.dict.get(PDFName.of('Subtype2'))).toBeUndefined();
+  expect(new TextDecoder().decode(decodePDFRawStream(f).decode())).toContain('re f');
+});
+it('the document\'s own scripts are taken out with their objects, and the copy is not reported for them', async () => {
+  const d = await base();
+  const js = d.context.register(d.context.obj({ S: 'JavaScript', JS: PDFString.of('app.alert(1)') }));
+  const kid = d.context.register(d.context.obj({ Names: [PDFString.of('b'), d.context.obj({ S: 'JavaScript', JS: PDFString.of('2') })], Limits: [PDFString.of('b'), PDFString.of('b')] }));
+  d.catalog.set(PDFName.of('Names'), d.context.obj({ JavaScript: { Names: [PDFString.of('a'), js], Kids: [kid] } }));
+  const r = await run('names-js', d);
+  expect(r.problems).toEqual([]);
+  const doc = await PDFDocument.load(r.out);
+  expect(doc.catalog.get(PDFName.of('Names'))).toBeUndefined();
+  const left = doc.context.enumerateIndirectObjects().some(([, o]) => o instanceof PDFDict && String(o.get(PDFName.of('S'))) === '/JavaScript');
+  expect(left).toBe(false);
+  /* (other names stay; a script also used as the opening action stays, and is reported) */
+  const e = await base();
+  const js2 = e.context.register(e.context.obj({ S: 'JavaScript', JS: PDFString.of('1') }));
+  e.catalog.set(PDFName.of('OpenAction'), js2);
+  e.catalog.set(PDFName.of('Names'), e.context.obj({ JavaScript: { Names: [PDFString.of('a'), js2] }, Dests: { Names: [PDFString.of('top'), e.context.obj([e.getPage(0).ref, PDFName.of('Fit')])] } }));
+  const r2 = await run('names-js-open', e);
+  expect(r2.problems.join(' ')).toMatch(/JavaScript/);
+  const doc2 = await PDFDocument.load(r2.out), names = doc2.catalog.lookup(PDFName.of('Names'), PDFDict);
+  expect(names.get(PDFName.of('JavaScript'))).toBeUndefined();
+  expect(names.get(PDFName.of('Dests'))).toBeDefined();
+});

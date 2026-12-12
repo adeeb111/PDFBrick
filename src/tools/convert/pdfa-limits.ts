@@ -2,8 +2,11 @@
 // PDF/A (R5B-06): the size limits of ISO 19005-2 6.1.13 (strings, names, integers, how deep q nests), operators PDF does
 // not have (6.2.2), LZW (6.1.10: barred, in inline pictures too), the metadata of pictures and pages that is not proper
 // XMP (6.6.2.1), pop-ups not set to print (6.3.2) and transparency blended in CMYK with only an sRGB profile (6.2.4.3).
-import { PDFDocument, PDFName, PDFDict, PDFArray, PDFString, PDFHexString, PDFNumber, PDFRef, PDFStream, PDFRawStream, decodePDFRawStream, type PDFObject } from 'pdf-lib';
+// R5R-05/12: pictures asked to be smoothed (6.2.8-3, inline ones too), PostScript drawings (6.2.9) and the document's
+// own scripts (the JavaScript list in /Names: JavaScript actions, 6.6.1) are taken out.
+import { PDFDocument, PDFName, PDFDict, PDFArray, PDFString, PDFHexString, PDFNumber, PDFRef, PDFStream, PDFRawStream, PDFBool, decodePDFRawStream, type PDFObject } from 'pdf-lib';
 import { zlibSync } from 'fflate';
+import { reachable } from '../../core/gc';
 import { tokens } from '../../core/content';
 import { OPS } from '../../core/inline-image';
 import { t } from '../../i18n/i18n';
@@ -106,6 +109,64 @@ function inlineLzw(doc: PDFDocument, ref: PDFRef, s: string): { s: string; left:
   return { s: out, left };
 }
 
+/** Inline pictures asked to be smoothed (/I true or /Interpolate true between BI and ID): the entry is taken out, so
+ *  they are drawn as PDF/A asks, without smoothing (6.2.8-3). */
+function inlineInterpolate(doc: PDFDocument, ref: PDFRef, s: string): string {
+  if (!/\bBI\b/.test(s) || !/\/(?:I|Interpolate)\s+true\b/.test(s)) return s;
+  let out = '', from = 0, changed = false;
+  for (const tk of tokens(s)) {
+    if (tk.t !== 'op' || tk.v !== 'BI' || tk.at === undefined || tk.at < from) continue;
+    const idm = /[\s\]>)]ID(?=\s)/g;
+    idm.lastIndex = tk.at + 2;
+    const id = idm.exec(s);
+    if (!id) continue;
+    const head = s.slice(tk.at + 2, id.index + 1), fixed = head.replace(/\/(?:I|Interpolate)\s+true\b/g, ' ');
+    if (fixed === head) continue;
+    out += s.slice(from, tk.at + 2) + fixed;
+    from = id.index + 1;
+    changed = true;
+  }
+  if (!changed) return s;
+  out += s.slice(from);
+  rewrite(doc, ref, toBytes(out));
+  return out;
+}
+
+/** Picture dictionaries asked to be smoothed lose the entry (6.2.8-3); PostScript drawings, which readers never draw
+ *  on screen, become empty drawings (6.2.9-3), and a drawing's PostScript stand-in (PS, Subtype2 PS) goes. */
+function noSmoothingNoPostScript(doc: PDFDocument) {
+  const INTERPOLATE = PDFName.of('Interpolate'), SUBTYPE = PDFName.of('Subtype');
+  for (const [ref, o] of doc.context.enumerateIndirectObjects()) {
+    const d = o instanceof PDFStream ? o.dict : o;
+    if (!(d instanceof PDFDict)) continue;
+    if (d.get(INTERPOLATE)) { if (d.lookup(INTERPOLATE) === PDFBool.True) d.delete(INTERPOLATE); }
+    if (!(o instanceof PDFStream)) continue;
+    const sub = d.get(SUBTYPE)?.toString();
+    if (sub === '/PS') doc.context.assign(ref, doc.context.stream(new Uint8Array(0), { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 0, 0] }));
+    else if (sub === '/Form') { d.delete(PDFName.of('PS')); if (d.get(PDFName.of('Subtype2'))?.toString() === '/PS') d.delete(PDFName.of('Subtype2')); }
+  }
+}
+
+/** The document's own scripts (the JavaScript list of the catalog's /Names, run when the file opens) are taken out:
+ *  they are JavaScript actions, which PDF/A does not allow, and they draw nothing. Their objects go too, unless
+ *  something else still uses them. */
+function dropDocumentScripts(doc: PDFDocument) {
+  const names = doc.catalog.lookup(PDFName.of('Names')), JS = PDFName.of('JavaScript');
+  if (!(names instanceof PDFDict) || !names.get(JS)) return;
+  const refs = new Set<string>(), byKey = new Map<string, PDFRef>(), stack: PDFObject[] = [names.get(JS)!];
+  for (let n = 0; stack.length && n < 100_000; n++) {
+    const o = stack.pop()!;
+    if (o instanceof PDFRef) { if (refs.has(o.toString())) continue; refs.add(o.toString()); byKey.set(o.toString(), o); const v = doc.context.lookup(o); if (v) stack.push(v); }
+    else if (o instanceof PDFDict) for (const [, v] of o.entries()) stack.push(v);
+    else if (o instanceof PDFArray) for (const v of o.asArray()) stack.push(v);
+    else if (o instanceof PDFStream) for (const [, v] of o.dict.entries()) stack.push(v);
+  }
+  names.delete(JS);
+  if (!names.keys().length) doc.catalog.delete(PDFName.of('Names'));
+  const live = reachable(doc);
+  for (const [k, r] of byKey) if (!live.has(k)) doc.context.delete(r);
+}
+
 /** Streams packed with LZW alone, written again with Flate (the same predictor settings apply to both). */
 function streamsLzw(doc: PDFDocument) {
   for (const [ref, o] of doc.context.enumerateIndirectObjects()) {
@@ -165,10 +226,18 @@ export function fixPopups(doc: PDFDocument) {
 }
 
 /** Puts right what can be put right without changing how the file looks: LZW (inline pictures too) becomes Flate,
- *  metadata that is not XMP goes, pop-ups lose an F without the Print flag. */
+ *  metadata that is not XMP goes, pop-ups lose an F without the Print flag, pictures are not smoothed, PostScript
+ *  drawings and the document's own scripts go. */
 export function fixLimits(doc: PDFDocument) {
   streamsLzw(doc);
-  for (const unit of contentUnits(doc)) for (const r of unit) { const b = decoded(doc, r); if (b) inlineLzw(doc, r, toStr(b)); }
+  for (const unit of contentUnits(doc)) for (const r of unit) {
+    const b = decoded(doc, r);
+    if (!b) continue;
+    const s = toStr(b), l = inlineLzw(doc, r, s);
+    inlineInterpolate(doc, r, l ? l.s : s);
+  }
+  noSmoothingNoPostScript(doc);
+  dropDocumentScripts(doc);
   dropBadMetadata(doc);
   fixPopups(doc);
 }
@@ -189,7 +258,7 @@ export function limitProblems(doc: PDFDocument): string[] {
   for (const [, o] of doc.context.enumerateIndirectObjects()) walk(o, 0);
   walk(doc.context.trailerInfo.Info as PDFObject | undefined, 0);
   /* the content itself: operators, names and how deep q nests (a page's parts read as one) */
-  let unknown = false, deep = false, inlineLeft = 0;
+  let unknown = false, deep = false, inlineLeft = 0, smoothed = false;
   for (const unit of contentUnits(doc)) {
     let depth = 0;
     for (const r of unit) {
@@ -197,6 +266,7 @@ export function limitProblems(doc: PDFDocument): string[] {
       if (!b) continue;
       const s = toStr(b);
       if (/\bBI\b/.test(s) && /\/LZW/.test(s)) inlineLeft++;
+      if (/\bBI\b/.test(s) && /\/(?:I|Interpolate)\s+true\b/.test(s)) smoothed = true;
       for (const tk of tokens(s)) {
         if (tk.t === 'name' && nameBytes(tk.v) > MAX_NAME) longName = true;
         if (tk.t !== 'op') continue;
@@ -217,6 +287,7 @@ export function limitProblems(doc: PDFDocument): string[] {
   if (deep) out.push(t('Some content nests its graphics states deeper than PDF/A allows (28 levels).'));
   if (unknown) out.push(t('Some content uses drawing commands PDF does not define, which PDF/A does not allow.'));
   if (inlineLeft) out.push(t('Some content is compressed in a way PDF/A does not allow ({filters}).', { filters: 'LZWDecode' }));
+  if (smoothed) out.push(t('The file has entries PDF/A does not allow ({keys}).', { keys: 'Interpolate' }));
   if (cmykGroup) out.push(t('Transparency in the file is blended in CMYK, but the copy has only an sRGB colour profile.'));
   return out;
 }
