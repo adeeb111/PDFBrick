@@ -63,6 +63,17 @@ describe('Rebuild on real PDFs', () => {
     expect(b.y).toBeGreaterThan(500);
   });
 
+  it('an upside-down scan turned the right way up (/Rotate 180) reads its lines in order, where they show', async () => {
+    const pdf = await PDFDocument.create(), f = await pdf.embedFont(StandardFonts.Helvetica), p = pdf.addPage([612, 792]);
+    p.drawText('First line here', { x: 540, y: 100, size: 12, font: f, rotate: degrees(180) });
+    p.drawText('Second line here', { x: 540, y: 120, size: 12, font: f, rotate: degrees(180) });
+    p.setRotation(degrees(180));
+    const b = (await read(await pdf.save())).pages[0].blocks as Para[];
+    expect(b.map(q => q.spans.map(s => s.text).join(''))).toEqual(['First line here', 'Second line here']);
+    expect(Math.round(b[0].x)).toBe(73);
+    expect(b[0].y).toBeLessThan(100);
+  });
+
   it('a page turned in a viewer (its words upright unturned) still reads its lines in order', async () => {
     const pdf = await PDFDocument.create(), f = await pdf.embedFont(StandardFonts.Helvetica), p = pdf.addPage([612, 792]);
     p.drawText('First line', { x: 72, y: 700, size: 12, font: f });
