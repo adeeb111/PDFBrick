@@ -82,13 +82,32 @@ fn changeable(roots: &[Root], path: &str) -> Result<PathBuf, String> {
     Ok(p)
 }
 
+/// Windows: MoveFileEx is not enough. It opens the file by its name, letting others delete and rename it meanwhile, and
+/// then renames whatever that handle has become: two runners moving one file both succeed, the second taking it out of
+/// the first one's folder (seen on Windows 11, about every other file of three runners on one folder). So the file is
+/// opened here without letting anyone else delete or rename it while it is open (that open fails while another runner
+/// holds it), and renamed through that handle, never over a file that is there.
 #[cfg(windows)]
 fn rename_new(from: &Path, to: &Path) -> Result<(), String> {
-    use windows::Win32::Storage::FileSystem::{MoveFileExW, MOVE_FILE_FLAGS};
-    let w = |p: &Path| -> Vec<u16> { use std::os::windows::ffi::OsStrExt; p.as_os_str().encode_wide().chain([0]).collect() };
-    let (a, b) = (w(from), w(to));
-    // no MOVEFILE_REPLACE_EXISTING: fails when the name is taken; one step, so two runners never both get the file
-    unsafe { MoveFileExW(windows::core::PCWSTR(a.as_ptr()), windows::core::PCWSTR(b.as_ptr()), MOVE_FILE_FLAGS(0)) }.map_err(|e| e.to_string())
+    use std::os::windows::ffi::OsStrExt;
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::Storage::FileSystem::{CreateFileW, FileRenameInfo, SetFileInformationByHandle, DELETE, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_READ_ATTRIBUTES, FILE_RENAME_INFO, FILE_SHARE_MODE, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING, SYNCHRONIZE};
+    let a: Vec<u16> = from.as_os_str().encode_wide().chain([0]).collect();
+    let b: Vec<u16> = to.as_os_str().encode_wide().collect();
+    /* (backup semantics: a folder too, as a stopped run's folder is taken; the link itself, never where it leads) */
+    let h = unsafe { CreateFileW(windows::core::PCWSTR(a.as_ptr()), DELETE.0 | SYNCHRONIZE.0 | FILE_READ_ATTRIBUTES.0, FILE_SHARE_MODE(FILE_SHARE_READ.0 | FILE_SHARE_WRITE.0), None, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, None) }.map_err(|e| e.to_string())?;
+    let head = std::mem::offset_of!(FILE_RENAME_INFO, FileName);
+    let size = head + (b.len() + 1) * 2;
+    /* u64s: the buffer is aligned as the structure needs; all zero, so ReplaceIfExists is false and no RootDirectory */
+    let mut buf = vec![0u64; size.div_ceil(8)];
+    let info = buf.as_mut_ptr().cast::<FILE_RENAME_INFO>();
+    unsafe {
+        (*info).FileNameLength = (b.len() * 2) as u32;
+        std::ptr::copy_nonoverlapping(b.as_ptr(), std::ptr::addr_of_mut!((*info).FileName).cast::<u16>(), b.len());
+    }
+    let done = unsafe { SetFileInformationByHandle(h, FileRenameInfo, info.cast(), size as u32) }.map_err(|e| e.to_string());
+    let _ = unsafe { CloseHandle(h) };
+    done
 }
 #[cfg(not(windows))]
 fn rename_new(from: &Path, to: &Path) -> Result<(), String> {
@@ -242,6 +261,32 @@ mod tests {
         // a chosen folder that is not there now is said to be that, not "outside"
         let gone = vec![Root { path: base.join("Gone"), only_here: false }];
         assert!(inside(&gone, &s(base.join("Gone/a.pdf"))).unwrap_err().contains("cannot be reached"));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// Three runners taking the files of one folder at once: each file is taken by exactly one of them, and is where the
+    /// one that took it put it (MoveFileEx let two runners both take a file on Windows).
+    #[test]
+    fn a_file_is_taken_by_one_runner_only() {
+        let base = std::env::temp_dir().join(format!("pdfbrick-bricks-race-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        const FILES: usize = 400;
+        for r in 0..3 { std::fs::create_dir_all(base.join(format!("r{r}"))).unwrap(); }
+        for i in 0..FILES { std::fs::write(base.join(format!("f{i}.txt")), format!("file {i}")).unwrap(); }
+        let base = base.canonicalize().unwrap();
+        let took: Vec<Vec<usize>> = std::thread::scope(|s| {
+            let runners: Vec<_> = (0..3).map(|r| { let base = &base; s.spawn(move || (0..FILES).filter(|i| rename_new(&base.join(format!("f{i}.txt")), &base.join(format!("r{r}/f{i}.txt"))).is_ok()).collect::<Vec<_>>()) }).collect();
+            runners.into_iter().map(|h| h.join().unwrap()).collect()
+        });
+        assert_eq!(took.iter().map(Vec::len).sum::<usize>(), FILES, "each file taken once");
+        for (r, files) in took.iter().enumerate() { for i in files { assert!(base.join(format!("r{r}/f{i}.txt")).is_file(), "f{i} is where runner {r} put it"); } }
+        /* a folder is taken the same way (a stopped run's folder), and a name that is there is never replaced */
+        std::fs::create_dir(base.join("run-1")).unwrap();
+        assert!(rename_new(&base.join("run-1"), &base.join("run-1~a")).is_ok() && base.join("run-1~a").is_dir());
+        std::fs::write(base.join("x.txt"), b"x").unwrap();
+        std::fs::write(base.join("y.txt"), b"y").unwrap();
+        assert!(rename_new(&base.join("x.txt"), &base.join("y.txt")).is_err());
+        assert_eq!(std::fs::read(base.join("y.txt")).unwrap(), b"y");
         let _ = std::fs::remove_dir_all(&base);
     }
 

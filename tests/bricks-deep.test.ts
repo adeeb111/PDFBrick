@@ -35,7 +35,7 @@ register({ id: 'gate-text', label: 'Only text', takes: ['text'], mode: 'each', d
 
 let root = '', IN = '', OUT = '';
 beforeEach(async () => { root = mkdtempSync(join(tmpdir(), 'bricks-deep-')); IN = join(root, 'In'); OUT = join(root, 'Out'); await fs.mkdir(IN); await fs.mkdir(OUT); });
-afterEach(async () => { await fs.rm(root, { recursive: true, force: true }); });
+afterEach(async () => { await fs.rm(root, { recursive: true, force: true, maxRetries: 10 }); });
 const ls = async (d: string) => (await fs.readdir(d).catch(() => [] as string[])).sort();
 /** Every file under a folder, by its name. */
 const tree = async (d: string): Promise<string[]> => (await fs.readdir(d, { withFileTypes: true, recursive: true })).filter(e => e.isFile()).map(e => e.name);
@@ -59,7 +59,7 @@ describe('an original is never deleted', () => {
     expect(await tree(IN)).toContain('a.txt');
   });
   it('one change failing at any moment: nothing lost, every result once', async () => {
-    const reset = async () => { for (const d of [IN, OUT]) { await fs.rm(d, { recursive: true, force: true }); await fs.mkdir(d); } await put('a.txt', 'b.txt', 'c.txt'); };
+    const reset = async () => { for (const d of [IN, OUT]) { await fs.rm(d, { recursive: true, force: true, maxRetries: 10 }); await fs.mkdir(d); } await put('a.txt', 'b.txt', 'c.txt'); };
     await reset();
     const clean = nodeDisk();
     await runFolder(clean, { inDir: IN, outDir: OUT, flow: ONE(), ctx: ctx() });
@@ -74,7 +74,7 @@ describe('an original is never deleted', () => {
       if (done !== 'a.txt,b.txt,c.txt' || out !== 'a.txt.one,b.txt.one,c.txt.one') wrong.push(`${k} (${what}): Done ${done} | Out ${out} | In ${(await tree(IN)).join()}`);
     }
     expect(wrong).toEqual([]);
-  }, 60_000);
+  }, 300_000); /* about 30 failures, four runs each, on the real disk: ten times slower on Windows' than on Linux' */
 });
 
 describe('two runners, one results folder', () => {

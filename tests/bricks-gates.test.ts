@@ -35,7 +35,7 @@ register({ id: 'gate-stopper', label: 'Stopper', takes: ['text'], mode: 'each', 
 
 let root = '', IN = '', OUT = '';
 beforeEach(async () => { root = mkdtempSync(join(tmpdir(), 'bricks-gate-')); IN = join(root, 'In'); OUT = join(root, 'Out'); await fs.mkdir(IN); await fs.mkdir(OUT); });
-afterEach(async () => { await fs.rm(root, { recursive: true, force: true }); });
+afterEach(async () => { await fs.rm(root, { recursive: true, force: true, maxRetries: 10 }); });
 const put = async (n: number, ext = 'txt') => { for (let i = 0; i < n; i++) await fs.writeFile(join(IN, `f${i}.${ext}`), `file ${i}`); };
 const ls = async (d: string) => (await fs.readdir(d).catch(() => [] as string[])).filter(n => n !== RUNS).sort();
 const later = () => Date.now() + 10 * 60_000;
@@ -49,7 +49,7 @@ describe('release gates', { timeout: 60_000 }, () => {
     const steps = clean.changes();
     expect(steps).toBeGreaterThan(10);
     for (let k = 0; k < steps; k++) {
-      await fs.rm(IN, { recursive: true, force: true }); await fs.rm(OUT, { recursive: true, force: true }); await fs.mkdir(IN); await fs.mkdir(OUT);
+      await fs.rm(IN, { recursive: true, force: true, maxRetries: 10 }); await fs.rm(OUT, { recursive: true, force: true, maxRetries: 10 }); await fs.mkdir(IN); await fs.mkdir(OUT);
       await put(3);
       await runFolder(nodeDisk({ failAfter: k }), { inDir: IN, outDir: OUT, flow: flow([{ brick: 'gate-copy', params: { copies: 2 } }]), ctx: ctx() }).catch(() => undefined);
       // PDFBrick starts again later: the stopped run is finished or, once seen stopped twice a minute apart, taken
@@ -60,7 +60,7 @@ describe('release gates', { timeout: 60_000 }, () => {
       expect(await ls(OUT), `stopped after change ${k}`).toEqual(['f0.txt.1.out', 'f0.txt.out', 'f1.txt.1.out', 'f1.txt.out', 'f2.txt.1.out', 'f2.txt.out']);
       expect(await ls(IN)).toEqual(['Done']);
     }
-  });
+  }, 300_000); /* every stage, three runs each: about 100 runs on the real disk, ten times slower on Windows' than on Linux' */
 
   it('2. Studio, the command line and the tray runner on one folder at once: each file taken once', async () => {
     await put(60);
