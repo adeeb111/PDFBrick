@@ -1,7 +1,7 @@
 // Verified redaction. Marked text is removed from the page content (redact-text.ts, else PDFium), pictures under
 // the marks are blacked out in their pixels, a black box is drawn, and then the result is read
 // back to prove nothing under the marks can still be found or copied.
-import { PDFDocument, PDFName, PDFRawStream, PDFNumber, PDFArray, PDFDict, PDFRef, rgb, type PDFPage, type PDFObject } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFRawStream, PDFNumber, PDFArray, PDFDict, PDFRef, PDFString, PDFHexString, rgb, type PDFPage, type PDFObject } from 'pdf-lib';
 import type { Renderer, Engine } from '../engine/pdfium';
 import type { PdfDocumentObject } from '@embedpdf/models';
 import { scanPage, IN_APPEARANCE } from '../core/content';
@@ -10,12 +10,13 @@ import { collectGarbage } from '../core/gc';
 import { dropWidgets } from '../core/form-prune';
 import { decodeWhole } from '../inspect/stream';
 import { vectorUnder } from './redact-vector';
-import { blankElsewhere, inAttached, leftElsewhere, foundElsewhere, inFileData, skeleton, wholeWord, type Wanted } from './find-elsewhere';
+import { dropOrphans, namedBy, picturesLike } from './redact-orphans';
+import { blankElsewhere, inAttached, leftElsewhere, foundElsewhere, inFileData, skeleton, wholeWord, xfaAnswers, type Wanted } from './find-elsewhere';
 import { t, tn } from '../i18n/i18n';
 
 export interface Box { x: number; y: number; w: number; h: number }
 export type Marks = Map<number, Box[]>;
-export interface RedactResult { /** an attached file still holds the words (the check did not pass), or could not be read to tell */ attached?: 'holding' | 'unread'; out: Uint8Array; checks: string[][]; passed: boolean }
+export interface RedactResult { /** an attached file still holds the words (the check did not pass), or could not be read to tell */ attached?: 'holding' | 'unread'; out: Uint8Array; checks: string[][]; passed: boolean; /** what was removed, as words (for the app's own stores to let go of) */ words: Wanted[] }
 
 type M = [number, number, number, number, number, number];
 const mul = (a: M, b: M): M => [a[0] * b[0] + a[1] * b[2], a[0] * b[1] + a[1] * b[3], a[2] * b[0] + a[3] * b[2], a[2] * b[1] + a[3] * b[3], a[4] * b[0] + a[5] * b[2] + b[4], a[4] * b[1] + a[5] * b[3] + b[5]];
@@ -49,7 +50,7 @@ function wipe(doc: PDFDocument, d: PDFDict) {
 }
 
 /** Removes a form field from the form (with its value) and every box of it from every page. Returns its name. */
-function removeField(doc: PDFDocument, widget: PDFDict, gone: Set<PDFDict>): string | null {
+function removeField(doc: PDFDocument, widget: PDFDict, gone: Set<PDFDict>, values: string[]): string | null {
   const ctx = doc.context;
   const field = widget.get(PDFName.of('T')) ? widget : widget.lookup(PDFName.of('Parent'));
   if (!(field instanceof PDFDict)) return null;
@@ -60,6 +61,11 @@ function removeField(doc: PDFDocument, widget: PDFDict, gone: Set<PDFDict>): str
   for (const pg of doc.getPages()) {
     const annots = pg.node.lookup(PDFName.of('Annots'));
     if (annots instanceof PDFArray) for (let k = annots.size() - 1; k >= 0; k--) { const a = annots.lookup(k); if (a instanceof PDFDict && boxes.has(a)) annots.remove(k); }
+  }
+  /* (its answer, and the one it starts with, are looked for in the form's XFA data too) */
+  for (const k of ['V', 'DV']) {
+    const v = field.lookup(PDFName.of(k)), list = v instanceof PDFArray ? v.asArray().map(x => ctx.lookup(x)) : [v];
+    for (const x of list) if (x instanceof PDFString || x instanceof PDFHexString) values.push(x.decodeText());
   }
   field.delete(PDFName.of('V'));
   // out of its parent's list (or the form's); a parent left with no fields goes too, so the form stays readable
@@ -369,9 +375,12 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
   const raster = new Set<number>();
   /* (pages made pictures for a drawing under a mark that could not be taken out) */
   const drawn = new Set<number>();
-  const fieldsGone: string[] = [];
+  const fieldsGone: string[] = [], answers: string[] = [];
   // pages given their own picture list, and the blacked-out copies only they draw (changed in place if marked again)
   const owned = new Set<PDFPage>(), copies = new Set<PDFRef>();
+  /* the stored bytes of each picture blacked out (its original may stay listed where the page no longer draws it: under
+     a second name, in resources the page inherited or shares), and the fonts the page let go */
+  const originals: Uint8Array[] = [], letGo = new Set<PDFRef>();
   /* every comment, link, field and field box removed, emptied at the end */
   const removed = new Set<PDFDict>();
   for (const [i, boxes] of marks) {
@@ -388,7 +397,7 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
         const [x1, y1, x2, y2] = rect.asArray().map(n => (n instanceof PDFNumber ? n.asNumber() : 0));
         const shown = mapBox(toShown, { x: Math.min(x1, x2), y: Math.min(y1, y2), w: Math.abs(x2 - x1), h: Math.abs(y2 - y1) });
         if (!boxes.some(b => overlap(b, shown) > 0)) continue;
-        const field = a.get(PDFName.of('Subtype'))?.toString() === '/Widget' ? removeField(doc, a, removed) : null;
+        const field = a.get(PDFName.of('Subtype'))?.toString() === '/Widget' ? removeField(doc, a, removed, answers) : null;
         if (field !== null) fieldsGone.push(field); else { annots.remove(k); gone.add(a); }
       }
       // a removed comment's pop-up and replies go with it: they hold its text, or point back to it and so would keep
@@ -424,17 +433,20 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
         const black = xo && ref instanceof PDFRef ? await blackOutImage(doc, ref, mul(placed.m, fromScan), hit).catch(() => null) : null;
         if (!xo || !(ref instanceof PDFRef) || !black) { raster.add(i); continue; }
         if (copies.has(ref)) { doc.context.assign(ref, black); continue; }
-        // the same picture may be drawn on other pages (a logo, a letterhead): only this page gets the blacked-out copy
+        const was = doc.context.lookup(ref);
+        if (was instanceof PDFRawStream) originals.push(was.contents);
+        // the same picture may be drawn on other pages (a logo, a letterhead): only this page gets the blacked-out copy,
+        // under every name this page lists it by
         const copy = doc.context.register(black);
         copies.add(copy);
-        xo.set(PDFName.of(placed.name), copy);
+        for (const [k, v] of xo.entries()) if (v === ref) xo.set(k, copy);
       }
     }
     drawBoxes(page, boxes);
     // a font only the removed words were set in still lists their letters: the page lets it go, and the save drops it
     // when no other page uses it
     const { dropUnusedFonts } = await import('./redact-text');
-    dropUnusedFonts(doc, page);
+    dropUnusedFonts(doc, page, letGo);
   }
   for (const d of removed) wipe(doc, d);
   if (fieldsGone.length) notes.push([t('Form fields under the marks'), t('{n} removed with their answers', { n: fieldsGone.length }), t('Done')]);
@@ -445,12 +457,15 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
   /* (words from under hand marks are matched as whole words only, so "var" does not black out part of "Variance";
      scripts are left alone for them, as a whole word cut out of code breaks it: the check below still names one) */
   const lookedWhole = looked.map(wholeWord);
-  const blanked = (wanted.length ? blankElsewhere(doc, wanted, cleaned) : 0) + (looked.length ? blankElsewhere(doc, lookedWhole, cleaned, { scripts: false }) : 0);
+  const blanked = (wanted.length ? blankElsewhere(doc, wanted, cleaned) : 0) + (looked.length ? blankElsewhere(doc, lookedWhole, cleaned, { scripts: false }) : 0)
+    + (xfaAnswers(doc, answers) ? (cleaned.add(t('form answers')), 1) : 0);
   // page thumbnails are pictures of the pages as they were before this redaction
   for (const p of doc.getPages()) p.node.delete(PDFName.of('Thumb'));
   // PDFBrick's editable drawings keep their words outside the page (and the list of what they drew, which a later save
   // would draw again from them): what they drew stays on the pages, redacted like the rest
   for (const k of [...DATA_KEYS, ...ART_KEYS]) doc.catalog.delete(PDFName.of(k));
+  // the originals of the pictures blacked out, and the fonts let go, wherever they are still listed and no page draws them
+  dropOrphans(doc, new Set([...picturesLike(doc, originals), ...letGo]));
   // what was removed (pictures replaced, fields, comments) must not stay in the file as unused objects
   collectGarbage(doc);
   let out = await doc.save();
@@ -471,8 +486,11 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
       return m;
     });
     const d2 = await PDFDocument.load(out, { updateMetadata: false });
+    /* (what those pages drew, which resources they inherit or share may still list when no other page draws it) */
+    const drew = new Set([...namedBy(d2)].filter(([, on]) => [...on].some(i => raster.has(i))).map(([ref]) => ref));
     let flattened = 0;
     for (const [i, jpg] of imgs) flattened += (await pageToPicture(d2, i, jpg)).flattened;
+    dropOrphans(d2, drew);
     /* the replaced pages' text and comments go from the file */
     collectGarbage(d2);
     out = await d2.save();
@@ -506,6 +524,10 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
     if (left || places.length) passed = false;
     checks.push([t('Outside the page text (bookmarks, comments, form fields, properties)'), places.length ? places.join(', ') : cleaned.size ? [...cleaned].join(', ') : tn(blanked, 'The words in {n} place', 'The words in {n} places'), left || places.length ? t('FAILED: the words are still there') : t('Gone: replaced by a black bar')]);
   }
+  /* the answers of removed fields, in the form's XFA data */
+  if (answers.length && await PDFDocument.load(out, { updateMetadata: false }).then(d => xfaAnswers(d, answers, true) > 0).catch(() => true)) {
+    passed = false; checks.push([t('Outside the page text (bookmarks, comments, form fields, properties)'), t('form answers'), t('FAILED: the words are still there')]);
+  }
   /* every stream decoded and the raw bytes: words still shown on a page that was not marked there are said (the
      choice of what to mark is the user's); words found anywhere else are hidden in the file, and fail the check */
   const inData = looked.length ? await inFileData(out, looked).catch(() => looked) : [];
@@ -528,6 +550,22 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
   const att = read ? await read.then(d => inAttached(d, words)).catch(() => ({ holding: [] as string[], unread: [t('Attached files')] })) : { holding: [], unread: [] };
   if (att.holding.length) { passed = false; checks.push([t('Attached files'), att.holding.join(', '), t('STILL THERE: the words are in it, and Redact does not change attached files')]); }
   if (att.unread.length) checks.push([t('Attached files'), att.unread.join(', '), t('Not checked: open it and look for the words')]);
+  /* the pictures blacked out: no original may stay in the file where no page draws it (listed under another name, in
+     resources the page inherits or shares), nor be drawn under a mark */
+  const pictureLeft = originals.length ? await PDFDocument.load(out, { updateMetadata: false }).then(d => {
+    const drawn = namedBy(d);
+    return picturesLike(d, originals).some(ref => {
+      const on = drawn.get(ref);
+      if (!on) return true;
+      return [...on].some(i => {
+        const boxes = marks.get(i);
+        if (!boxes) return false;
+        const pg = d.getPage(i), fromScan = mul(displayMatrix(pg) as M, inv(shownMatrix(pg)));
+        return scanPage(d, pg).images.some(im => im.ref === ref && boxes.some(b => overlap(b, mapBox(fromScan, im)) > 0));
+      });
+    });
+  }).catch(() => true) : false;
+  if (pictureLeft) { passed = false; checks.push([t('Pictures under the marks'), '', t('FAILED: the original picture is still in the file')]); }
   /* drawings still under a mark (anything the removal would take out, or could not) */
   const shapes = await PDFDocument.load(out, { updateMetadata: false }).then(d => new Set([...marks].filter(([i, boxes]) => {
     const v = vectorUnder(d, d.getPage(i), boxes, inv(shownMatrix(d.getPage(i))));
@@ -538,5 +576,5 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
     if (still.length || shapes.has(i)) passed = false;
     checks.push([t('Page {n}', { n: i + 1 }), was.length ? tn(was.length, '{n} piece of text under the marks', '{n} pieces of text under the marks') : t('No text under the marks'), still.length ? t('FAILED: still readable: {text}', { text: still.slice(0, 3).join(' · ') }) : shapes.has(i) ? t('FAILED: drawings are still under the marks') : t('Gone: cannot be searched, selected or copied')]);
   }
-  return { out, checks: [...checks, ...notes], passed, attached: att.holding.length ? 'holding' as const : att.unread.length ? 'unread' as const : undefined };
+  return { out, checks: [...checks, ...notes], passed, words: [...words, ...answers], attached: att.holding.length ? 'holding' as const : att.unread.length ? 'unread' as const : undefined };
 }

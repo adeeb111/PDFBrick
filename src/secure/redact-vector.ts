@@ -78,7 +78,10 @@ export function vectorUnder(doc: PDFDocument, page: PDFPage, marks: Box[], toSho
    *  makes the page stuck. */
   const run = (src: string, res: PDFDict | undefined, ctm0: M, edits: [number, number, string][] | null, chain: unknown[]) => {
     let ctm = ctm0, clip: Box = whole;
-    const stack: { ctm: M; clip: Box }[] = [];
+    /* (painting through a tiling pattern, whose cell is a drawing of its own, or under a soft mask, a drawing of its own
+       too: neither can be cut here, so painting through one under a mark makes the page a picture) */
+    let fillPat = false, strokePat = false, masked = false;
+    const stack: { ctm: M; clip: Box; fillPat: boolean; strokePat: boolean; masked: boolean }[] = [];
     /* (cross: a curve of the part bends under a mark though none of its points is inside one) */
     type Sub = { a: number; b: number; pts: P[]; moved: boolean; cross: boolean };
     let subs: Sub[] = [], pathAt = -1, clipping = false, clipOp = 'W', odd = false, closed = false, prevEnd = 0, lastName = '';
@@ -119,6 +122,13 @@ export function vectorUnder(doc: PDFDocument, page: PDFPage, marks: Box[], toSho
       if (op === 'W' || op === 'W*') { clipping = true; clipOp = op; continue; }
       if (PAINT.has(op)) {
         const parts = subs.filter(s => s.pts.length), kinds = parts.map(s => (op === 'n' && clipping && flat(s.pts) ? 'none' : op === 'n' && clipping && box4(s) && kind(s) === 'mixed' ? 'none' : kind(s)));
+        const fills = op !== 'S' && op !== 's' && op !== 'n', strokes = op === 'S' || op === 's' || op === 'B' || op === 'B*' || op === 'b' || op === 'b*';
+        /* (not a mark's own black box, drawn in whatever state the page's content left) */
+        const painted = parts.filter(s => !ownBox(s.pts));
+        if (painted.length && ((fills && fillPat) || (strokes && strokePat) || (masked && op !== 'n'))) {
+          const b = boxOf(painted.flatMap(s => s.pts)), x = Math.max(clip.x, b.x - 1), y = Math.max(clip.y, b.y - 1);
+          if (overlaps({ x, y, w: Math.min(clip.x + clip.w, b.x + b.w + 1) - x, h: Math.min(clip.y + clip.h, b.y + b.h + 1) - y })) { stuck = true; return; }
+        }
         if (clipping && parts.length) {
           const b = boxOf(parts.flatMap(s => s.pts)), x = Math.max(clip.x, b.x), y = Math.max(clip.y, b.y);
           clip = { x, y, w: Math.max(0, Math.min(clip.x + clip.w, b.x + b.w) - x), h: Math.max(0, Math.min(clip.y + clip.h, b.y + b.h) - y) };
@@ -141,8 +151,18 @@ export function vectorUnder(doc: PDFDocument, page: PDFPage, marks: Box[], toSho
       }
       /* (any other operator in the middle of a path: the path cannot be cut safely) */
       if (pathAt >= 0) odd = true;
-      if (op === 'q') stack.push({ ctm, clip });
-      else if (op === 'Q') { const s = stack.pop(); if (s) ({ ctm, clip } = s); }
+      if (op === 'q') stack.push({ ctm, clip, fillPat, strokePat, masked });
+      else if (op === 'Q') { const s = stack.pop(); if (s) ({ ctm, clip, fillPat, strokePat, masked } = s); }
+      else if (op === 'scn' || op === 'SCN') {
+        const pd = dictOf(doc, dictOf(doc, res?.get(PDFName.of('Pattern')))?.get(PDFName.of(name))), tiling = !!name && pd?.lookup(PDFName.of('PatternType'))?.toString() === '1';
+        if (op === 'scn') fillPat = tiling; else strokePat = tiling;
+      }
+      else if (['g', 'rg', 'k', 'cs', 'sc'].includes(op)) fillPat = false;
+      else if (['G', 'RG', 'K', 'CS', 'SC'].includes(op)) strokePat = false;
+      else if (op === 'gs' && name) {
+        const sm = dictOf(doc, dictOf(doc, res?.get(PDFName.of('ExtGState')))?.get(PDFName.of(name)))?.get(PDFName.of('SMask'));
+        if (sm !== undefined) masked = !(look(doc, sm) instanceof PDFName);
+      }
       else if (op === 'cm' && a.length >= 6) ctm = mul(a.slice(-6) as M, ctm);
       else if (op === 'BT' || op === 'ET') { /* text is redact-text's */ }
       else if (op === 'sh' && name) {
@@ -150,6 +170,7 @@ export function vectorUnder(doc: PDFDocument, page: PDFPage, marks: Box[], toSho
            radial) across a mark's edge shows only what is seen around it; any other kind there (a mesh can hold a
            picture) makes the page a picture */
         if (!overlaps(clip)) continue;
+        if (masked) { stuck = true; return; }
         const corners = [{ x: clip.x, y: clip.y }, { x: clip.x + clip.w, y: clip.y }, { x: clip.x, y: clip.y + clip.h }, { x: clip.x + clip.w, y: clip.y + clip.h }];
         if (edits && marks.some(b => corners.every(p => within(b, p)))) { edits.push([at, end, '']); removedN++; continue; }
         /* (inside a reused part nothing is cut: a shading painting under a mark makes the page a picture) */
@@ -158,12 +179,18 @@ export function vectorUnder(doc: PDFDocument, page: PDFPage, marks: Box[], toSho
         if (!(type instanceof PDFNumber && (type.asNumber() === 2 || type.asNumber() === 3))) stuck = true;
       } else if (op === 'Do' && name) {
         const ref = dictOf(doc, res?.get(PDFName.of('XObject')))?.get(PDFName.of(name)), xs = look(doc, ref);
+        /* (a picture under a soft mask, the mask's drawing reaching under a mark) */
+        if (masked && xs instanceof PDFStream && xs.dict.get(PDFName.of('Subtype'))?.toString() === '/Image') {
+          const um = mul(ctm, toShown);
+          if (overlaps(boxOf([apply(um, 0, 0), apply(um, 1, 0), apply(um, 0, 1), apply(um, 1, 1)]))) { stuck = true; return; }
+          continue;
+        }
         if (!(xs instanceof PDFStream) || xs.dict.get(PDFName.of('Subtype'))?.toString() !== '/Form' || chain.includes(xs)) continue;
         const mx = numbers(doc, xs.dict.get(PDFName.of('Matrix'))), fm = (mx.length === 6 && mx.every(Number.isFinite) ? mx : [1, 0, 0, 1, 0, 0]) as M;
         const bb = numbers(doc, xs.dict.get(PDFName.of('BBox'))), m = mul(mul(fm, ctm), toShown);
         /* (a part drawn away from every mark is not read: it is cut to its own box) */
         if (bb.length === 4 && bb.every(Number.isFinite) && !overlaps(boxOf([apply(m, bb[0], bb[1]), apply(m, bb[2], bb[1]), apply(m, bb[0], bb[3]), apply(m, bb[2], bb[3])]))) continue;
-        if (chain.length >= FORM_DEPTH) { stuck = true; return; }
+        if (chain.length >= FORM_DEPTH || masked) { stuck = true; return; }
         const inner = text(doc, xs);
         if (inner === null) { stuck = true; return; }
         run(inner, dictOf(doc, xs.dict.get(PDFName.of('Resources'))) ?? res, mul(fm, ctm), null, [...chain, xs]);
