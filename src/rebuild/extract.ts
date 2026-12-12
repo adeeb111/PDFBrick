@@ -3,7 +3,7 @@
 import { PDFDocument, PDFRawStream, PDFName, PDFDict, PDFArray, PDFNumber, PDFString, PDFHexString } from 'pdf-lib';
 import type { Renderer, Engine } from '../engine/pdfium';
 import type { PdfDocumentObject, PdfTextRun } from '@embedpdf/models';
-import { readingOrder, marginWays, charRunsOf, closeChars, isBold } from '../engine/text-chars';
+import { readingOrder, marginWays, charRunsOf, closeChars, isBold, shownBox } from '../engine/text-chars';
 import { scanPage, stripText } from '../core/content';
 
 /** link: the web or mail address a link on the page over this text goes to */
@@ -368,7 +368,8 @@ export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: 
       const pg = doc.pages[i];
       /* the letters read one by one (text-chars.ts: the file's own spaces, true sizes, no doubled pieces); else the
          page engine's runs */
-      const runs = (await charRunsOf(fileKey, bytes, i)) ?? (await e.getPageTextRuns(doc, pg).toPromise()).runs;
+      let runs: PdfTextRun[] & { rules?: typeof rules } = (await charRunsOf(fileKey, bytes, i)) ?? (await e.getPageTextRuns(doc, pg).toPromise()).runs;
+      runs = upright(runs);
       linkRuns(runs, uriLinks(pdf, i, pg.size.height));
       runs.forEach(q => { const n = q.text.trim().length; if (n) { const k = Math.round(q.fontSize * 2) / 2; freq.set(k, (freq.get(k) ?? 0) + n); } });
       const lines = toLines(runs);
@@ -413,6 +414,18 @@ export async function extract(r: Renderer, bytes: Uint8Array, opts: { pictures: 
     }
     return { pages, bodySize: body };
   });
+}
+
+/** A turned page's runs where they show, when its words stand upright only as it is shown (a landscape page made by
+ *  turning a portrait one, its text drawn turned: read unturned, each line stood on end and the lines came in the
+ *  wrong order). The page's upright rules are not its columns' lines there. Words that stand upright unturned (a
+ *  page turned in a viewer) are read as they are. */
+function upright<T extends PdfTextRun[] & { rules?: typeof rules; turn?: { rot: number; w: number; h: number } }>(runs: T): T {
+  const turn = runs.turn;
+  if (!turn || turn.rot === 2) return runs;
+  const long = runs.filter(r => r.text.trim().length >= 3);
+  if (!long.length || long.filter(r => r.rect.size.height > r.rect.size.width).length * 2 <= long.length) return runs;
+  return Object.assign(runs.map(r => { const b = shownBox({ x: r.rect.origin.x, y: r.rect.origin.y, w: r.rect.size.width, h: r.rect.size.height }, turn); return { ...r, base: undefined, rect: { origin: { x: b.x, y: b.y }, size: { width: b.w, height: b.h } } }; }), { rules: [] }) as unknown as T;
 }
 
 /** A page's text that the PDF stores wrongly: an Indic page written in drawing order is put in reading order

@@ -71,6 +71,14 @@ export async function runsFrom(read: NonNullable<PageChars>, fonts: FontRef[], k
   return Object.assign(runs, { rules: pc.rules ?? [], turn: rot ? { rot, w: rot % 2 ? pc.h : pc.w, h: rot % 2 ? pc.w : pc.h } : undefined });
 }
 
+/** A box on a turned page (its top-left space, unturned) where it shows on the page turned. */
+export function shownBox(b: { x: number; y: number; w: number; h: number }, turn: { rot: number; w: number; h: number }) {
+  const { w: W, h: H } = turn;
+  const at = (x: number, y: number) => turn.rot === 1 ? [H - y, x] : turn.rot === 2 ? [W - x, H - y] : [y, W - x];
+  const [ax, ay] = at(b.x, b.y), [bx, by] = at(b.x + b.w, b.y + b.h);
+  return { x: Math.min(ax, bx), y: Math.min(ay, by), w: Math.abs(bx - ax), h: Math.abs(by - ay) };
+}
+
 const linesIn = (pc: NonNullable<PageChars>) => pc.chars.map(c => (c.u === 13 || c.u === 10 ? '\n' : String.fromCodePoint(c.u))).join('').split('\n');
 /* whether a page's text is worth checking against its fonts: it looks wrong, or it is in drawing order */
 const doubtful = (pc: NonNullable<PageChars>) => badness(pc) > 0 || drawnOrder(linesIn(pc));
