@@ -443,7 +443,7 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
   async function goTo(rel: string) {
     if (!site) return;
     try { commit(); } catch (e) { toast(t('The page could not be put together: {reason}', { reason: (e as Error).message }), 'bad'); return; }
-    unsavedElsewhere.delete(unsaved); watch.disconnect();
+    unsavedElsewhere.delete(unsaved); watch.disconnect(); clearTimeout(checkTimer);
     try { editor.destroy(); } catch { /* replaced anyway */ }
     /* (a fresh window: this one's listeners go with it) */
     const fresh = document.createElement('div'); fresh.className = el.className;
@@ -536,7 +536,7 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
   /** The site after a change to its pages: the page shown again (its menu may have changed too). */
   async function reopen(rel: string) {
     dirty = false;
-    unsavedElsewhere.delete(unsaved); watch.disconnect();
+    unsavedElsewhere.delete(unsaved); watch.disconnect(); clearTimeout(checkTimer);
     try { editor.destroy(); } catch { /* replaced anyway */ }
     const fresh = document.createElement('div'); fresh.className = el.className;
     for (const a of ['role', 'aria-label']) fresh.setAttribute(a, el.getAttribute(a) ?? '');
@@ -583,7 +583,9 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
   editor.on('change:device device:select', scheduleCheck);
   /** Checks the page as drawn now; `show`: the Check tab is drawn too. */
   function runCheck(show: boolean) {
-    const doc = editor.Canvas.getDocument(); if (!doc || !el.isConnected) return;
+    /* (a check timed just before the window closed or moved to another page: the editor is gone by then) */
+    if (!el.isConnected) return;
+    const doc = editor.Canvas?.getDocument(); if (!doc) return;
     void import('./design-check').then(D => {
       if (!el.isConnected) return;
       findings = D.designCheck(doc, editor.getDevice() === 'Phone');
@@ -714,7 +716,7 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
       if (!await question(t('Close {name} without saving your changes?', { name: site ? site.name : name }))) return;
     }
     unsavedElsewhere.delete(unsaved);
-    watch.disconnect();
+    watch.disconnect(); clearTimeout(checkTimer);
     try { editor.destroy(); } catch { /* the window goes anyway */ }
     el.remove();
   };
