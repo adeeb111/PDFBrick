@@ -831,7 +831,16 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
       return '';
     }
     /* a chart with a picture of it beside it (as Write saves one): the picture is shown, with the chart's numbers */
-    const parts = [...r.children].flatMap(c => { const fb = c.localName === 'AlternateContent' && byLocal(c, 'chart').length ? kid(c, 'Fallback') : null; return fb && byLocal(fb, 'blip').length ? [...fb.children] : [c]; });
+    /* any other choice of two (mc:AlternateContent, as LibreOffice writes every picture and Word a picture with
+       effects): the newer one when it holds a picture, else the older copy (Fallback) when that holds one; else it is
+       not shown (the opening note says so) and saving back puts it back as written */
+    const altPic = (c: Element) => {
+      if (byLocal(c, 'chart').length) { const fb = kid(c, 'Fallback'); return fb && byLocal(fb, 'blip').length ? fb : null; }
+      const ch = kid(c, 'Choice'), fb = kid(c, 'Fallback');
+      if (ch && byLocal(ch, 'pic').some(p => byLocal(p, 'blip').length)) return ch;
+      return fb && (byLocal(fb, 'blip').length || byLocal(fb, 'imagedata').length) ? fb : null;
+    };
+    const parts = [...r.children].flatMap(c => { const alt = c.localName === 'AlternateContent' ? altPic(c) : null; return alt ? [...alt.children] : [c]; });
     for (const c of parts) {
       if (c.localName === 't' || c.localName === 'delText') s += esc(c.textContent ?? '');
       // a tab stays a tab (kept as written, four spaces wide), not a fixed space
@@ -869,7 +878,9 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
           plainPic = /\/picture$/.test(uri) && !byLocal(c, 'srcRect').some(e => ['l', 't', 'r', 'b'].some(k => Number(e.getAttribute(k)))) && !byLocal(c, 'xfrm').some(e => ['rot', 'flipH', 'flipV'].some(k => !/^(|0|false)$/.test(e.getAttribute(k) ?? '')));
         const alt = c.parentElement?.localName === 'Fallback' ? c.parentElement.parentElement! : null, target = alt ? rel.get(rAttr(byLocal(alt, 'chart')[0], 'id') ?? '') : undefined, part = target ? z[`word/${target.replace(/^\.?\//, '')}`] ?? z[target.replace(/^\//, '')] : undefined;
         const spec = part ? chartSpecFromXml(strFromU8(part)) : null;
-        let pic = picture(rAttr(blip, 'embed'), ext ? Number(ext.getAttribute('cx')) / 12700 : 0, wrap, spec ? '' : anc ? wrap || 'float' : plainPic ? '' : 'inline');
+        /* (one of a choice of two, not a chart's: marked too, so saving back puts back both as written) */
+        const inAlt = !spec && /^(Choice|Fallback)$/.test(c.parentElement?.localName ?? '');
+        let pic = picture(rAttr(blip, 'embed'), ext ? Number(ext.getAttribute('cx')) / 12700 : 0, wrap, spec ? '' : anc ? wrap || 'float' : plainPic && !inAlt ? '' : 'inline');
         /* (its picture is a kind that cannot be shown: the chart is drawn from its own numbers) */
         if (spec && !pic) { const w = Math.min(600, Number(ext?.getAttribute('cx')) / 12700 || 440), h = Number(ext?.getAttribute('cy')) / 12700 || w * 0.6; pic = `<img src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(chartSvg(spec.type, spec.data, spec.title, Math.max(80, w), Math.max(60, h), spec.opts))}" style="width:${Math.round(w)}px">`; }
         if (spec) pic = pic.replace('<img ', () => `<img alt="${esc(spec.title).replace(/"/g, '&quot;')}" data-chart="${esc(JSON.stringify(spec)).replace(/"/g, '&quot;')}" `);
@@ -880,7 +891,7 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
         const m = /(?:^|;)\s*width:\s*([\d.]+)(pt|px|in)?/i.exec(shape?.getAttribute('style') ?? '');
         const w = m ? Number(m[1]) * (m[2] === 'in' ? 72 : m[2] === 'px' ? 0.75 : 1) : 0;
         /* (an embedded object's picture: marked, so saving back keeps the object itself) */
-        s += picture(rAttr(im, 'id'), w, '', c.localName === 'object' ? 'ole' : '');
+        s += picture(rAttr(im, 'id'), w, '', c.localName === 'object' ? 'ole' : c.parentElement?.localName === 'Fallback' ? 'inline' : '');
       }
     }
     if (!s || (!prs.length && !(docFont && docFont !== 'Calibri'))) return s;
