@@ -4,8 +4,10 @@
 import { ask } from './form';
 import { t } from '../i18n/i18n';
 
-/** True for a key press that reloads the web view. */
-export const isReloadKey = (e: KeyboardEvent) => !e.altKey && (e.key === 'F5' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'r'));
+/** True for a key press that reloads the web view. On a layout without Latin letters (Arabic, Russian) Ctrl+R still
+ *  reloads but e.key is that layout's letter, so the key's place (code KeyR) counts there; on a Latin layout the letter
+ *  does (on Dvorak the R place types P, and Ctrl+P prints). */
+export const isReloadKey = (e: KeyboardEvent) => !e.altKey && (e.key === 'F5' || ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'r' || (e.code === 'KeyR' && !/^[a-z]$/i.test(e.key)))));
 
 /** Asks before a reload while `unsaved` names anything. `reload` is the page's own reload (tests pass their own). */
 export function guardReload(unsaved: () => string[], reload: () => void = () => location.reload()) {
