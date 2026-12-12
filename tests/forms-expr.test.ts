@@ -48,4 +48,20 @@ describe('form formulas (0.7.1 data findings ML4 to ML7)', () => {
   it('MIN and MAX of nothing are 0; ROUND with negative places rounds to tens', () => {
     expect(calculate({ A: 'MIN()', B: 'MAX()', C: 'ROUND(1234, -2)' }, {}).values).toMatchObject({ A: '0', B: '0', C: '1200' });
   });
+  it('every field on a loop is an error, none worked out from another\'s old value', () => {
+    const r = calculate({ A: 'B + 1', B: 'A + 1', C: '2' }, { A: '5', B: '7' });
+    expect(r.errors.A).toMatch(/loop/);
+    expect(r.errors.B).toMatch(/loop/);
+    expect(r.errors.C).toBeUndefined();
+    expect(r.values.C).toBe('2');
+  });
+  it('an answer no number can hold is an error, never Infinity or NaN read as 0 by the next field', () => {
+    const r = calculate({ T: '10 ^ 400', V: '(-8) ^ (1/3)', W: '2 ^ 70', X: 'W + 1', Z: '0 - 0.0000001' }, {});
+    expect(r.errors.T).toBeTruthy(); expect(r.values.T).toBe('');
+    expect(r.errors.V).toBeTruthy(); expect(r.values.V).toBe('');
+    expect(r.values.W).toMatch(/^\d+$/);
+    expect(Number(r.values.W)).toBe(2 ** 70);
+    expect(Number(r.values.X)).toBeGreaterThan(1e21);
+    expect(r.values.Z).toBe('0');
+  });
 });
