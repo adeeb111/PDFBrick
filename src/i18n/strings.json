@@ -7025,7 +7025,7 @@
   "{name}: open in another program, so it is left for the next run",
   "{name}: password",
   "{name}: reading page {page} of {count}",
-  "{name}: repaired copy opened as a new tab ({n} pages).",
+  "{name}: repaired copy opened as a new tab ({n} page).|{name}: repaired copy opened as a new tab ({n} pages).",
   "{name}: request waterfall",
   "{name}: some notes or attachments could not be read and were left out.",
   "{name}: still being written, or open in another program: left for the next run",

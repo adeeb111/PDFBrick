@@ -5037,7 +5037,14 @@
   "{name}: only the first {max} of {total} lines are compared": "{name}: لا تُقارن إلا أول {max} من أصل {total} سطر",
   "{name}: password": "{name}: كلمة المرور",
   "{name}: reading page {page} of {count}": "{name}: قراءة الصفحة {page} من {count}",
-  "{name}: repaired copy opened as a new tab ({n} pages).": "{name}: فُتحت النسخة المُصلحة في علامة تبويب جديدة ({n} صفحة).",
+  "{name}: repaired copy opened as a new tab ({n} page).|{name}: repaired copy opened as a new tab ({n} pages).": {
+    "zero": "{name}: فُتحت النسخة المُصلحة في علامة تبويب جديدة ({n} صفحة).",
+    "one": "{name}: فُتحت النسخة المُصلحة في علامة تبويب جديدة ({n} صفحة).",
+    "two": "{name}: فُتحت النسخة المُصلحة في علامة تبويب جديدة ({n} صفحة).",
+    "few": "{name}: فُتحت النسخة المُصلحة في علامة تبويب جديدة ({n} صفحة).",
+    "many": "{name}: فُتحت النسخة المُصلحة في علامة تبويب جديدة ({n} صفحة).",
+    "other": "{name}: فُتحت النسخة المُصلحة في علامة تبويب جديدة ({n} صفحة)."
+  },
   "{name}: request waterfall": "{name}: شلال الطلبات",
   "{name}: that password did not open the file.": "{name}: لم تفتح كلمة المرور تلك الملف.",
   "{name}: the file is cut short, so part of the model may be missing.": "{name}: الملف مقطوع، لذا قد يكون جزء من النموذج مفقودًا.",
