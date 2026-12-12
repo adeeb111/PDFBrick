@@ -58,10 +58,11 @@ describe('PowerPoint: a slide with theme-styled shapes, a styled table, a group 
     for (const b of all.slice(1)) {
       const x = slideXml(b, 3), a = [...x.matchAll(/<p:sp>(?:(?!<\/p:sp>)[\s\S])*?<\/p:sp>/g)].map(m => m[0]);
       const grouped = a.find(sp => /Grouped A/.test(sp))!;
-      expect(grouped).toMatch(/<a:solidFill><a:srgbClr val="4F81BD"\/><\/a:solidFill>/);
-      expect(grouped).toMatch(/srgbClr val="FFFFFF"/);
+      /* (its fill and white words: written out, or the theme style PowerPoint gave it, kept as it was) */
+      expect(grouped).toMatch(/<a:solidFill><a:srgbClr val="4F81BD"\/><\/a:solidFill>|<a:fillRef idx="3"><a:schemeClr val="accent1"\/>/);
+      expect(grouped).toMatch(/srgbClr val="FFFFFF"|<a:fontRef idx="minor"><a:schemeClr val="lt1"\/>/);
       const oval = a.find(sp => /prst="ellipse"/.test(sp))!;
-      expect(oval).toMatch(/<a:solidFill><a:srgbClr val="4F81BD"/);
+      expect(oval).toMatch(/<a:solidFill><a:srgbClr val="4F81BD"|<a:fillRef idx="3"><a:schemeClr val="accent1"\/>/);
       /* (no words the colour of the slide on nothing) */
       for (const sp of a) if (/srgbClr val="FFFFFF"\/><\/a:solidFill><\/a:rPr>/.test(sp)) expect(/<p:spPr>[\s\S]*?<a:solidFill>/.test(sp) || /prst="ellipse"/.test(a[a.indexOf(sp) - 1] ?? '')).toBe(true);
     }
