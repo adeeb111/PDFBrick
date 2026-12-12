@@ -11,6 +11,10 @@ export function fromBase64(s: string): Uint8Array | null {
   const out = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out;
 }
+/** Bytes as text of one character each (Latin-1), a piece at a time: one spread of millions of arguments overflows
+ *  the stack. */
+export function binaryOf(b: Uint8Array): string { let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768)); return s; }
+export const toBase64 = (b: Uint8Array) => btoa(binaryOf(b));
 /** Whether a paragraph's text reads right to left: mostly Arabic, Hebrew, Urdu or the like (as Rebuild orders a line). */
 export const rtlText = (t: string) => { const r = (t.match(/[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/g) ?? []).length, a = (t.match(/\p{L}/gu) ?? []).length; return r > 0 && r * 2 >= a; };
 export const EMU = (pt: number) => Math.round(pt * 12700);
