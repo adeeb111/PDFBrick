@@ -50,6 +50,14 @@ describe('BibTeX', () => {
     expect(back.map(r => [r.tag, r.author, r.title, r.year, r.pages, r.doi])).toEqual(rs.map(r => [r.tag, r.author, r.title, r.year, r.pages, r.doi]));
     expect(writeBib(rs)).toContain('author = {{3GPP}}');
   });
+  it('a backslash, tilde or caret in a title comes back as written', () => {
+    const r = { tag: 'Bs99', author: 'Back\\slash, Al', title: 'C:\\temp ~ approx 2^10', year: '1999', kind: 'other' as const };
+    const bib = writeBib([r]);
+    expect(bib).toContain('\\textasciitilde{}');
+    const [back] = readBib(bib);
+    expect([back.author, back.title]).toEqual([r.author, r.title]);
+    expect(untex('a~b \\~n')).toBe('a b ñ');
+  });
   it('survives junk', () => {
     expect(readBib('@article{x, title = {unclosed')).toHaveLength(1);
     expect(readBib('no entries here @ at all')).toEqual([]);
