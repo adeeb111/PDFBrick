@@ -385,6 +385,9 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
   /* the stored bytes of each picture blacked out (its original may stay listed where the page no longer draws it: under
      a second name, in resources the page inherited or shares), and the fonts the page let go */
   const originals: Uint8Array[] = [], letGo = new Set<PDFRef | PDFDict>();
+  /* (the pictures a page with a picture blacked out lists, wherever its list comes from: one no page draws, a second
+     copy of the original stored another way among them, goes from the file too) */
+  const listed = new Set<PDFRef>();
   /* every comment, link, field and field box removed, emptied at the end */
   const removed = new Set<PDFDict>(), widths = fontWidths(doc);
   for (const [i, boxes] of marks) {
@@ -422,7 +425,8 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
       else if (vec.content) page.node.set(PDFName.of('Contents'), doc.context.register(doc.context.flateStream(vec.content)));
       // scanPage measures pictures from the media box; the marks are on the crop box
       const fromScan = mul(displayMatrix(page) as M, toShown);
-      const scan = scanPage(doc, page);
+      const scan = scanPage(doc, page), xl = page.node.Resources()?.lookup(PDFName.of('XObject')), wasListed = xl instanceof PDFDict ? xl.entries().map(([, v]) => v) : [];
+      let blackened = false;
       /* (drawings nested too deep to be looked inside may hold pictures under the marks) */
       if (scan.cut) raster.add(i);
       for (const placed of scan.images) {
@@ -436,6 +440,7 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
         const xo = ownWithin(doc, page, placed.within, owned, copies), ref = xo?.get(PDFName.of(placed.name));
         const black = xo && ref instanceof PDFRef ? await blackOutImage(doc, ref, mul(placed.m, fromScan), hit).catch(() => null) : null;
         if (!xo || !(ref instanceof PDFRef) || !black) { raster.add(i); continue; }
+        blackened = true;
         if (copies.has(ref)) { doc.context.assign(ref, black); continue; }
         const was = doc.context.lookup(ref);
         if (was instanceof PDFRawStream) originals.push(was.contents);
@@ -445,6 +450,7 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
         copies.add(copy);
         for (const [k, v] of xo.entries()) if (v === ref) xo.set(k, copy);
       }
+      if (blackened) for (const v of wasListed) { const o = v instanceof PDFRef ? doc.context.lookup(v) : undefined; if (o instanceof PDFRawStream && o.dict.get(PDFName.of('Subtype'))?.toString() === '/Image') listed.add(v as PDFRef); }
     }
     drawBoxes(page, boxes);
     // a font only the removed words were set in still lists their letters: the page lets it go, and the save drops it
@@ -469,7 +475,7 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
   // would draw again from them): what they drew stays on the pages, redacted like the rest
   for (const k of [...DATA_KEYS, ...ART_KEYS]) doc.catalog.delete(PDFName.of(k));
   // the originals of the pictures blacked out, and the fonts let go, wherever they are still listed and no page draws them
-  dropOrphans(doc, new Set([...picturesLike(doc, originals), ...letGo]));
+  dropOrphans(doc, new Set([...picturesLike(doc, originals), ...letGo, ...listed]));
   // what was removed (pictures replaced, fields, comments) must not stay in the file as unused objects
   collectGarbage(doc);
   let out = await doc.save();

@@ -2,7 +2,7 @@
 // set in, all a page made a picture drew) can still be listed in a resources dictionary it inherited from the page tree
 // or shares with other pages, or under a second name, and would then stay in the saved file. Each such thing that no
 // page draws any more is taken out of every resources list that names it, so the save drops it.
-import { PDFDocument, PDFName, PDFDict, PDFArray, PDFRef, PDFStream, PDFRawStream } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFDict, PDFArray, PDFNumber, PDFRef, PDFStream, PDFRawStream } from 'pdf-lib';
 import { tokens } from '../core/content';
 import { decodeWhole, plainContents } from '../inspect/stream';
 
@@ -15,7 +15,7 @@ const LISTS = [...new Set(Object.values(CATS))];
 export type Named = PDFRef | PDFDict;
 
 /** Each object drawn through a resources list, with the pages that draw it (-1: the form's resources): through their content, reused drawings,
- *  patterns, soft masks, Type 3 fonts and every look of their comments and fields. Content that cannot be read counts
+ *  patterns, soft masks, Type 3 fonts and every look of their comments (but those never shown) and fields. Content that cannot be read counts
  *  as drawing everything its resources list. */
 export function namedBy(doc: PDFDocument): Map<Named, Set<number>> {
   const out = new Map<Named, Set<number>>(), seen = new Map<unknown, Set<unknown>>();
@@ -57,11 +57,17 @@ export function namedBy(doc: PDFDocument): Map<Named, Set<number>> {
       if (f instanceof PDFArray) note(f.get(0), i);
     }
   };
+  /* (a comment never shown, nor printed: hidden, or kept off the screen and not printed. A form field's box counts
+     even then, as the form's script may show it) */
+  const hidden = (d: PDFDict | undefined) => {
+    const f = look(d?.get(PDFName.of('F'))), n = f instanceof PDFNumber ? f.asNumber() : 0;
+    return d?.get(PDFName.of('Subtype'))?.toString() !== '/Widget' && ((n & 2) !== 0 || ((n & 32) !== 0 && (n & 4) === 0));
+  };
   doc.getPages().forEach((p, i) => {
     const res = p.node.Resources();
     visit(p.node.get(PDFName.of('Contents')), res, i, 0);
     const annots = look(p.node.get(PDFName.of('Annots')));
-    if (annots instanceof PDFArray) for (const a of annots.asArray()) for (const [, v] of dict(dict(a)?.get(PDFName.of('AP')))?.entries() ?? []) {
+    if (annots instanceof PDFArray) for (const a of annots.asArray()) for (const [, v] of (hidden(dict(a)) ? [] : dict(dict(a)?.get(PDFName.of('AP')))?.entries()) ?? []) {
       const l = look(v), states = l instanceof PDFStream ? [v] : l instanceof PDFDict ? l.entries().map(([, x]) => x) : [];
       for (const s of states) { const st = look(s); if (st instanceof PDFStream) visit(st, dict(st.dict.get(PDFName.of('Resources'))) ?? res, i, 1); }
     }
