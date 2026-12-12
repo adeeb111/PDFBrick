@@ -1041,7 +1041,7 @@ fn rename_retrying(from: &Path, to: &Path, mut rename: impl FnMut(&Path, &Path) 
 
 /// Windows: takes the hidden mark off a save's temporary file (only that mark), through a handle, so a long path works.
 #[cfg(windows)]
-fn unhide(p: &Path) -> std::io::Result<()> {
+pub(crate) fn unhide(p: &Path) -> std::io::Result<()> {
     use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
     use std::os::windows::io::AsRawHandle;
     use windows::Win32::Foundation::HANDLE;
