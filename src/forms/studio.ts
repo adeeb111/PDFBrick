@@ -10,6 +10,7 @@ import { renameRef } from './expr';
 import { fieldsOf, readRules, load, applyEdits, formulaProblem, simpleTotal, type FieldGeo, type Kind, type Rules, type Rule } from './model';
 import type { Answers } from './data';
 import { row } from '../ui/rows';
+import { toggleMenu, menuOpen } from '../app/menu';
 import { t, tn } from '../i18n/i18n';
 
 interface Working extends FieldGeo { orig?: string; isNew?: boolean; dirty?: boolean }
@@ -40,7 +41,7 @@ export async function openFormStudio() {
   wrap.innerHTML = `<div class="dialog formdlg" role="dialog" aria-modal="true" aria-label="${esc(t('Form Studio'))}">
     <div class="fhead"><h2>${esc(t('Form Studio'))} <span class="pname">${esc(controller.get(id).name)}</span></h2><span class="grow"></span>
       <button class="secondary press" data-suggest title="${esc(t('Turn blank lines (____) and boxes (☐) into fields'))}">${esc(t('Suggest fields'))}</button>
-      <div class="menuwrap"><button class="secondary press" data-data aria-haspopup="menu">${esc(t('Answers'))}</button><div class="menu fdmenu" role="menu" hidden>
+      <div class="menuwrap"><button class="secondary press" data-data aria-haspopup="menu" aria-expanded="false">${esc(t('Answers'))}</button><div class="menu fdmenu" role="menu" hidden>
         <button role="menuitem" data-imp>${row('import', t('Bring in answers'), t('From JSON, CSV, XFDF or FDF'))}</button>
         <button role="menuitem" data-exp="json">${row('code', t('Save answers as JSON'), t('Field names and answers'))}</button>
         <button role="menuitem" data-exp="csv">${row('sheet', t('Save answers as CSV'), t('Opens in Excel'))}</button>
@@ -237,9 +238,10 @@ export async function openFormStudio() {
     drawFields();
   });
   const menu = $('.fdmenu');
-  $('[data-data]').addEventListener('click', () => { menu.hidden = !menu.hidden; });
+  /* the arrows go through the Answers menu; Esc, Tab, a click elsewhere or a choice close it */
+  $('[data-data]').addEventListener('click', e => toggleMenu(e.currentTarget as HTMLElement, menu));
   menu.addEventListener('click', async e => {
-    const t = e.target as HTMLElement; menu.hidden = true;
+    const t = e.target as HTMLElement;
     if (t.closest('[data-imp]')) {
       const { pickFiles } = await import('../app/actions');
       const [file] = await pickFiles('.json,.csv,.xfdf,.xml,.fdf', false);
@@ -276,7 +278,8 @@ export async function openFormStudio() {
     if (how === 'save') await save(); else if (how === 'discard') close();
   };
   const keys = (e: KeyboardEvent) => {
-    if (asking) return;
+    /* Esc with a menu open closes the menu, not the studio */
+    if (asking || menuOpen()) return;
     if ((e.target as HTMLElement).closest('input, textarea, select')) { if (e.key === 'Escape') (e.target as HTMLElement).blur(); return; }
     if (e.key === 'Escape') { e.preventDefault(); if (sel) { sel = null; drawFields(); } else void leave(); }
     if ((e.key === 'Delete' || e.key === 'Backspace') && sel) { e.preventDefault(); removeSel(); }
