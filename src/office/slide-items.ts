@@ -1,6 +1,6 @@
 // A slide's items whatever they are (text boxes, shapes, pictures, tables, ink, words): where each one is, moving, lining
 // up, ordering and grouping them, the clicks that bring them in, the deck's sections, and the boxes a new slide starts with.
-import type { Build, DFrame, DPage, Transition } from '../draw/model';
+import { mapInk, type Build, type DFrame, type DInk, type DPage, type Transition } from '../draw/model';
 import { ROW_H } from '../draw/display';
 import { alignItems, distribute, type Align, type DeckTheme } from './slide-tools';
 
@@ -40,7 +40,7 @@ export function without(p: DPage, hide: Set<string>): DPage {
 export function moveItems(p: DPage, ids: Set<string>, dx: number, dy: number) {
   for (const [kind, key] of LISTS) for (const it of p[key] as { id: string; lock?: boolean; x: number; y: number; pts?: [number, number, number][] }[]) {
     if (!ids.has(it.id) || it.lock || /^(LY|KP|CV:bg)/.test(it.id)) continue;
-    if (kind === 'ink') it.pts = it.pts!.map(([x, y, w]) => [x + dx, y + dy, w]); else { it.x += dx; it.y += dy; }
+    if (kind === 'ink') mapInk(it as unknown as DInk, ([x, y, w]) => [x + dx, y + dy, w]); else { it.x += dx; it.y += dy; }
   }
 }
 

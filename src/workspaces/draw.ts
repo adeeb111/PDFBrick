@@ -17,7 +17,7 @@ import { drawings } from '../draw/store';
 import { NET_KIT, kitPiece, kitClip } from '../draw/netkit';
 import { LINK_TYPES, LINK_GROUPS, linkType, usedTypes, PROTOCOLS, protoName, type LinkType } from '../draw/linktypes';
 import { toPrims, toSvg, linkRoute, cellRect, ROW_H, type Prim } from '../draw/display';
-import { uid, bbOf, opFromPercent, setOpacity, type DPage, type DBox, type Shape, type DLink, type DTable } from '../draw/model';
+import { uid, bbOf, mapInk, opFromPercent, setOpacity, type DPage, type DBox, type Shape, type DLink, type DTable } from '../draw/model';
 import {
   copyItems, pasteClip, classifyText, makeTable, tableIntoBox, eraseStroke, lassoPick, scaleItems, formatOf, applyFormat,
   TEMPLATES, template, exportSvg, exportDrawio, drawnBounds, anchorOf, tableSize, type Clip, type Fmt, type TemplateId,
@@ -630,7 +630,7 @@ function movedView(src: DPage, dx: number, dy: number): DPage {
     boxes: src.boxes.map(b => (on(b) ? { ...b, x: b.x + dx, y: b.y + dy } : b)),
     texts: src.texts.map(t => (on(t) ? { ...t, x: t.x + dx, y: t.y + dy } : t)),
     notes: src.notes.map(n => (on(n) ? { ...n, x: n.x + dx, y: n.y + dy } : n)),
-    ink: src.ink.map(k => (on(k) ? { ...k, pts: k.pts.map(q => [q[0] + dx, q[1] + dy, q[2]] as [number, number, number]) } : k)),
+    ink: src.ink.map(k => { if (!on(k)) return k; const c = { ...k }; mapInk(c, q => [q[0] + dx, q[1] + dy, q[2]]); return c; }),
     tables: src.tables.map(t => (on(t) ? { ...t, x: t.x + dx, y: t.y + dy } : t)),
     pics: src.pics.map(i => (on(i) ? { ...i, x: i.x + dx, y: i.y + dy } : i)),
     frames: src.frames.map(f => (on(f) ? { ...f, x: f.x + dx, y: f.y + dy } : f)),
@@ -649,7 +649,7 @@ function movedCopy(src: DPage, dx: number, dy: number): DPage {
   for (const b of p.boxes) if (ui.sel.has(b.id) && !b.lock) { b.x += dx; b.y += dy; }
   for (const t of p.texts) if (ui.sel.has(t.id) && !t.lock) { t.x += dx; t.y += dy; }
   for (const n of p.notes) if (ui.sel.has(n.id) && !n.lock) { n.x += dx; n.y += dy; }
-  for (const k of p.ink) if (ui.sel.has(k.id) && !k.lock) k.pts = k.pts.map(q => [q[0] + dx, q[1] + dy, q[2]]);
+  for (const k of p.ink) if (ui.sel.has(k.id) && !k.lock) mapInk(k, q => [q[0] + dx, q[1] + dy, q[2]]);
   for (const t of p.tables) if (ui.sel.has(t.id) && !t.lock) { t.x += dx; t.y += dy; }
   for (const i of p.pics) if (ui.sel.has(i.id) && !i.lock) { i.x += dx; i.y += dy; }
   for (const f of p.frames) if (ui.sel.has(f.id) && !f.lock) { f.x += dx; f.y += dy; }

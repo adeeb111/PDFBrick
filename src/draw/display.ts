@@ -13,7 +13,7 @@ import './device-sets'; /* the Developer pack's icons join GLYPH */
 export type Prim = ({ op?: number }) & (
   | { t: 'rect'; id: string; x: number; y: number; w: number; h: number; r: number; stroke: string; fill: string | null; sw: number; double?: boolean }
   | { t: 'ellipse'; id: string; cx: number; cy: number; rx: number; ry: number; stroke: string; fill: string | null; sw: number }
-  | { t: 'poly'; id: string; pts: Pt[]; stroke: string; sw: number; dash?: 'dash' | 'dot'; arrowEnd?: boolean; arrowStart?: boolean; alpha?: number; smooth?: boolean; fill?: string }
+  | { t: 'poly'; id: string; pts: Pt[]; stroke: string; sw: number; dash?: 'dash' | 'dot'; arrowEnd?: boolean; arrowStart?: boolean; alpha?: number; smooth?: boolean; fill?: string; /** closed outlines cut out of the fill (even-odd) */ holes?: Pt[][] }
   | { t: 'text'; id: string; x: number; y: number; s: string; size: number; color: string; bold?: boolean; anchor: 'start' | 'middle'; mono?: boolean }
   | { t: 'image'; id: string; x: number; y: number; w: number; h: number; src: string }
   /** a shaped word of rich text, laid out by the browser (Edit text boxes); y is the baseline */
@@ -313,7 +313,7 @@ export function toPrims(p: DPage, opts: { notes?: boolean; drawing?: boolean } =
     const shape = k.kind === 'pen' && !k.straight && !k.dash && !k.fill ? outline(k.pts) : null;
     const op = inkOp(k) < 1 ? { op: inkOp(k) } : {};
     if (shape) { out.push({ t: 'poly', id: k.id, pts: shape, stroke: k.col, sw: 0.4, fill: k.col, ...op }); continue; }
-    out.push({ t: 'poly', id: k.id, pts: k.pts.map(q => ({ x: q[0], y: q[1] })), stroke: k.col, sw: avgW(k.pts) * (k.kind === 'marker' ? 2 : 1), smooth: !k.straight, arrowEnd: k.kind === 'arrow', ...(k.dash ? { dash: k.dash } : {}), ...(k.fill ? { fill: k.fill } : {}), ...op });
+    out.push({ t: 'poly', id: k.id, pts: k.pts.map(q => ({ x: q[0], y: q[1] })), stroke: k.col, sw: avgW(k.pts) * (k.kind === 'marker' ? 2 : 1), smooth: !k.straight, arrowEnd: k.kind === 'arrow', ...(k.dash ? { dash: k.dash } : {}), ...(k.fill ? { fill: k.fill } : {}), ...(k.fill && k.holes?.length ? { holes: k.holes.map(h => h.map(q => ({ x: q[0], y: q[1] }))) } : {}), ...op });
   }
   if (showNotes) for (const n of p.notes) {
     const lines = wrap(n.text || ' ', 26);
@@ -429,7 +429,9 @@ export function toSvg(prims: Prim[], selected: Set<string> = new Set()): string 
       .filter(Boolean).map(h => `<path d="${polyPath(h!)}" fill="none" stroke="${p.stroke}" stroke-width="${p.sw}" stroke-linecap="round" stroke-linejoin="round"${ao} pointer-events="none"/>`).join('');
     // a wide transparent twin makes thin lines easy to click
     // a filled shape (a diamond) is clicked anywhere inside it, and its fill hides what is behind
-    return `<path ${data} d="${polyPath(p.pts, p.smooth)}" fill="${p.fill ? 'transparent' : 'none'}" stroke="transparent" stroke-width="${Math.max(10, p.sw + 8)}" stroke-linecap="round"/>` +
-      `<path d="${polyPath(p.pts, p.smooth)}" fill="${p.fill ?? 'none'}" stroke="${p.stroke}" stroke-width="${p.sw}" stroke-linecap="round" stroke-linejoin="round"${ao}${p.fill && p.op !== undefined && p.op < 1 ? ` fill-opacity="${p.op}"` : ''}${dash}${sel ? ' class="sel"' : ''} pointer-events="none"/>` + heads;
+    // a filled shape's holes (a ring traced from a picture) are cut out of it: what is behind shows through them
+    const holes = p.fill && p.holes?.length ? p.holes.map(h => ` ${polyPath(h)} Z`).join('') : '', d = polyPath(p.pts, p.smooth) + holes, eo = holes ? ' fill-rule="evenodd"' : '';
+    return `<path ${data} d="${d}" fill="${p.fill ? 'transparent' : 'none'}"${eo} stroke="transparent" stroke-width="${Math.max(10, p.sw + 8)}" stroke-linecap="round"/>` +
+      `<path d="${d}"${eo} fill="${p.fill ?? 'none'}" stroke="${p.stroke}" stroke-width="${p.sw}" stroke-linecap="round" stroke-linejoin="round"${ao}${p.fill && p.op !== undefined && p.op < 1 ? ` fill-opacity="${p.op}"` : ''}${dash}${sel ? ' class="sel"' : ''} pointer-events="none"/>` + heads;
   }).join('');
 }
