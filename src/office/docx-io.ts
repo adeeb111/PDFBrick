@@ -36,6 +36,8 @@ export const wordLang = (l: string) => LANGS[l] ?? l;
 /* letters Word draws in a run's complex-script formatting (Arabic, Hebrew, Indic, Thai, Myanmar, Ethiopic, Khmer and
    the like), and in its East Asian font; a piece of them is those letters with the marks and spaces between them */
 const COMPLEX_SCRIPT = /[\u0590-\u08FF\u0900-\u0DFF\u0E00-\u0FFF\u1000-\u109F\u1200-\u139F\u1780-\u18AF]/;
+/* letters of the scripts written right to left (Hebrew, Arabic, Syriac, Thaana, N'Ko and their presentation forms) */
+const RTL_SCRIPT = /[\u0590-\u07FF\u0860-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/, RTL_RUN = /[\u0590-\u07FF\u0860-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]+/g;
 const COMPLEX_PIECE = /[\u0590-\u08FF\u0900-\u0DFF\u0E00-\u0FFF\u1000-\u109F\u1200-\u139F\u1780-\u18AF](?:[\u0590-\u08FF\u0900-\u0DFF\u0E00-\u0FFF\u1000-\u109F\u1200-\u139F\u1780-\u18AF\u200c\u200d\s]*[\u0590-\u08FF\u0900-\u0DFF\u0E00-\u0FFF\u1000-\u109F\u1200-\u139F\u1780-\u18AF])?/g;
 const EAST_SCRIPT = /[\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]/;
 const EAST_PIECE = /[\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF\u3000-\u303F\uFF00-\uFFEF]+/g;
@@ -142,7 +144,7 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
   const isDel = (r: R) => !!r.del || outerRev.some(v => v.k === 'del');
   type R = { fmt?: { who: string; when: string; was: string }; rev?: Rev[]; del?: boolean; b?: boolean; i?: boolean; u?: boolean; uk?: string; s?: boolean; color?: string; size?: number; font?: string; hl?: string; sup?: boolean; sub?: boolean; caps?: boolean; small?: boolean; /** the file's character style */ rs?: string; lang?: string };
   const wasXml = (v: string) => { const o = wasOf(v); return `<w:rPr>${o.font ? `<w:rFonts w:ascii="${x(o.font)}" w:hAnsi="${x(o.font)}" w:cs="${x(o.font)}"/>` : ''}${o.b ? '<w:b/>' : ''}${o.i ? '<w:i/>' : ''}${o.s ? '<w:strike/>' : ''}${o.color ? `<w:color w:val="${o.color}"/>` : ''}${o.size ? `<w:sz w:val="${Math.round(o.size * 2)}"/>` : ''}${o.u ? '<w:u w:val="single"/>' : ''}${o.hl ? `<w:shd w:val="clear" w:color="auto" w:fill="${o.hl}"/>` : ''}</w:rPr>`; };
-  const rpr = (r: R) => `<w:rPr>${r.rs && opts.keep ? `<w:rStyle w:val="${r.rs}"/>` : ''}${r.font ? `<w:rFonts w:ascii="${x(r.font)}" w:hAnsi="${x(r.font)}" w:cs="${x(r.font)}" w:eastAsia="${x(r.font)}"/>` : ''}${r.b ? '<w:b/><w:bCs/>' : ''}${r.i ? '<w:i/><w:iCs/>' : ''}${r.caps ? '<w:caps/>' : ''}${r.small ? '<w:smallCaps/>' : ''}${r.s ? '<w:strike/>' : ''}${r.color ? `<w:color w:val="${r.color}"/>` : ''}${r.size ? `<w:sz w:val="${Math.round(r.size * 2)}"/><w:szCs w:val="${Math.round(r.size * 2)}"/>` : ''}${r.u ? `<w:u w:val="${(r.uk && CSS_U[r.uk]) || 'single'}"/>` : ''}${r.hl ? `<w:shd w:val="clear" w:color="auto" w:fill="${r.hl}"/>` : ''}${r.sup ? '<w:vertAlign w:val="superscript"/>' : r.sub ? '<w:vertAlign w:val="subscript"/>' : ''}${r.lang ? `<w:lang w:val="${r.lang}" w:eastAsia="${r.lang}" w:bidi="${r.lang}"/>` : ''}${r.fmt ? `<w:rPrChange w:id="${revId++}" w:author="${x(r.fmt.who)}" w:date="${r.fmt.when}">${wasXml(r.fmt.was)}</w:rPrChange>` : ''}</w:rPr>`;
+  const rpr = (r: R, rtl = false) => `<w:rPr>${r.rs && opts.keep ? `<w:rStyle w:val="${r.rs}"/>` : ''}${r.font ? `<w:rFonts w:ascii="${x(r.font)}" w:hAnsi="${x(r.font)}" w:cs="${x(r.font)}" w:eastAsia="${x(r.font)}"/>` : ''}${r.b ? '<w:b/><w:bCs/>' : ''}${r.i ? '<w:i/><w:iCs/>' : ''}${r.caps ? '<w:caps/>' : ''}${r.small ? '<w:smallCaps/>' : ''}${r.s ? '<w:strike/>' : ''}${r.color ? `<w:color w:val="${r.color}"/>` : ''}${r.size ? `<w:sz w:val="${Math.round(r.size * 2)}"/><w:szCs w:val="${Math.round(r.size * 2)}"/>` : ''}${r.u ? `<w:u w:val="${(r.uk && CSS_U[r.uk]) || 'single'}"/>` : ''}${r.hl ? `<w:shd w:val="clear" w:color="auto" w:fill="${r.hl}"/>` : ''}${r.sup ? '<w:vertAlign w:val="superscript"/>' : r.sub ? '<w:vertAlign w:val="subscript"/>' : ''}${rtl ? '<w:rtl/>' : ''}${r.lang ? `<w:lang w:val="${r.lang}" w:eastAsia="${r.lang}" w:bidi="${r.lang}"/>` : ''}${r.fmt ? `<w:rPrChange w:id="${revId++}" w:author="${x(r.fmt.who)}" w:date="${r.fmt.when}">${wasXml(r.fmt.was)}</w:rPrChange>` : ''}</w:rPr>`;
   const styleOf = (el: HTMLElement, base: R): R => {
     const r = { ...base }, st = el.style, t = el.tagName;
     if (t === 'B' || t === 'STRONG' || parseInt(st.fontWeight) >= 600 || st.fontWeight === 'bold') r.b = true;
@@ -172,7 +174,8 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
     let out = '';
     for (const n of node.childNodes) {
       // a tab character goes back to Word as a real tab (Word lines it up on its tab stops)
-      if (n.nodeType === 3) { const t = (n as Text).data, tt = isDel(r) ? 'w:delText' : 'w:t'; if (t) out += wrap(r, `<w:r>${rpr(r)}${t.split('\t').map(part => (part ? `<${tt} xml:space="preserve">${x(part)}</${tt}>` : '')).join('<w:tab/>')}</w:r>`); continue; }
+      /* (words in a right-to-left script and no other letters: Word's right-to-left run, drawn in its complex-script font) */
+      if (n.nodeType === 3) { const t = (n as Text).data, tt = isDel(r) ? 'w:delText' : 'w:t'; if (t) out += wrap(r, `<w:r>${rpr(r, RTL_SCRIPT.test(t) && !/\p{L}/u.test(t.replace(RTL_RUN, '')))}${t.split('\t').map(part => (part ? `<${tt} xml:space="preserve">${x(part)}</${tt}>` : '')).join('<w:tab/>')}</w:r>`); continue; }
       if (n.nodeType !== 1) continue;
       const el = n as HTMLElement;
       if (el.tagName === 'BR') { out += wrap(r, '<w:r><w:br/></w:r>'); continue; }
@@ -924,14 +927,16 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
        as Word draws them letter by letter */
     if (latin) {
       const lf = fontOf(fonts) || (docFont && docFont !== 'Calibri' ? docFont : null), latinSz = attr(get('sz'), 'val');
-      const own2 = (re: RegExp, st2: string[]) => { if (st2.length) s = s.split(/(<[^>]*>)/).map((bit, k) => (k % 2 ? bit : bit.replace(re, w => `<span style="${st2.join(';')}">${w}</span>`))).join(''); };
+      const own2 = (re: RegExp, st2: string[], lg = '') => { if (st2.length || lg) s = s.split(/(<[^>]*>)/).map((bit, k) => (k % 2 ? bit : bit.replace(re, w => `<span${lg ? ` lang="${lg}"` : ''}${st2.length ? ` style="${st2.join(';')}"` : ''}>${w}</span>`))).join(''); };
       if (COMPLEX_SCRIPT.test(said)) {
         const cf = attr(fonts, 'cs'), csz = attr(get('szCs'), 'val'), st2: string[] = [];
         if (cf && cf !== lf) st2.push(`font-family:'${cf.replace(/['"\\<>;&]/g, '')}', 'Noto Sans', 'Noto Sans Bengali', 'Noto Sans Arabic', 'Noto Sans Devanagari'`);
         if (csz && csz !== latinSz) st2.push(`font-size:${Number(csz) / 2}px`);
         if (get('bCs') && on('bCs') !== on('b')) st2.push(`font-weight:${on('bCs') ? 700 : 400}`);
         if (get('iCs') && on('iCs') !== on('i')) st2.push(`font-style:${on('iCs') ? 'italic' : 'normal'}`);
-        own2(COMPLEX_PIECE, st2);
+        /* (and their language, Word's w:bidi, where it is not the document's) */
+        const cl = attr(kid(own, 'lang'), 'bidi') ?? '';
+        own2(COMPLEX_PIECE, st2, LANG_OK.test(cl) && cl !== docLang ? cl : '');
       }
       if (EAST_SCRIPT.test(said)) {
         const ef = attr(fonts, 'eastAsia');
