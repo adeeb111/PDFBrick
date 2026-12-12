@@ -102,19 +102,36 @@ function groups(rows: string[][], start: number, cols: number, isTotal: (r: numb
   return out;
 }
 
-/** A number written the way `like` is written: its currency or unit, its separators, its decimals, its sign. */
+/* the zero of each script's digits (as amount.ts reads them) */
+const ZEROS = [0x660, 0x6f0, 0x966, 0x9e6, 0xa66, 0xae6, 0xbe6, 0xc66, 0xce6, 0xd66, 0xe50, 0xff10];
+/** A number written the way `like` is written: its currency or unit, its separators, its decimals, its sign, its
+ *  digits (Arabic, Bengali…) and its grouping (1,23,456 the South Asian way). */
 export function formatLike(value: number, like: string): string {
   const n = num(like);
-  const m = /[\d٠-٩۰-۹](?:[\d٠-٩۰-۹.,   '’]*[\d٠-٩۰-۹])?/u.exec(like);
+  const m = /\p{Nd}(?:[\p{Nd}.,\u00a0\u202f '’\u066b\u066c]*\p{Nd})?/u.exec(like);
   if (!n || !m) return String(Math.round(value * 100) / 100);
-  const pre = like.slice(0, m.index).replace(/[-−(]/g, ''), post = like.slice(m.index + m[0].length).replace(/[)]/g, '');
-  const body = m[0], comma = n.comma, dec = comma ? ',' : '.';
-  const group = /[.,   '’]/.exec(body.replace(new RegExp(`\\${dec}\\d+$`), ''))?.[0] ?? (/\d{4}/.test(body) ? '' : (comma ? '.' : ','));
+  /* (the sign is written again below, before, after or round it as `like` has it) */
+  const pre = like.slice(0, m.index).replace(/[-−(]/g, ''), post = like.slice(m.index + m[0].length).replace(/^\s*[-−]|[-−]\s*$|[)]/g, '');
+  const arabic = /[\u066b\u066c]/.test(m[0]);
+  const body = m[0].replace(/\u066b/g, '.').replace(/\u066c/g, ','), comma = n.comma && !arabic, dec = comma ? ',' : '.';
+  const intPart = body.replace(new RegExp(`\\${dec}\\d+$`), '');
+  const group = /[.,\u00a0\u202f '’]/.exec(intPart)?.[0] ?? (/\d{4}/.test(body) ? '' : (comma ? '.' : ','));
+  /* grouped the South Asian way when `like` is (1,23,45,678) */
+  const lakh = /\d,\d\d,\d{3}$/.test(intPart.replace(/[^\d,]/g, ''));
   const v = Math.abs(value) / n.scale;
   let [int, frac] = v.toFixed(n.decimals).split('.');
-  if (group) int = int.replace(/\B(?=(\d{3})+(?!\d))/g, group);
-  const out = `${pre}${int}${frac ? dec + frac : ''}${post}`;
-  return value < -1e-12 ? (/^\s*\(/.test(like) ? `(${out})` : `-${out}`) : out;
+  if (group) int = lakh && group === ',' ? int.replace(/(\d)(?=(\d\d)*\d{3}$)/g, '$1,') : int.replace(/\B(?=(\d{3})+(?!\d))/g, group);
+  let digits = `${int}${frac ? dec + frac : ''}`;
+  if (arabic) digits = digits.replace(/[.,]/g, c => (c === '.' ? '\u066b' : '\u066c'));
+  /* in the digits `like` uses */
+  const c0 = m[0].codePointAt(0)!, zero = ZEROS.find(z => c0 >= z && c0 <= z + 9);
+  if (zero !== undefined) digits = digits.replace(/\d/g, d => String.fromCodePoint(zero + Number(d)));
+  const out = `${pre}${digits}${post}`;
+  /* (a value that rounds to nothing has no sign: not "-$0.00") */
+  if (!(value < 0 && /[1-9]/.test(`${int}${frac ?? ''}`))) return out;
+  /* "(1,234)", "1,234-" (accounts write the minus after the number too), else "-1,234" */
+  const minus = like.includes('−') ? '−' : '-';
+  return /^\s*\(/.test(like) ? `(${out})` : /[-−]\s*$/.test(like) ? `${out}${minus}` : `${minus}${out}`;
 }
 
 export interface Changed { r: number; c: number; was: string; now: string; why: 'edit' | 'line' | 'total' }

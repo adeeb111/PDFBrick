@@ -39,6 +39,20 @@ describe('the simulator', () => {
     expect(formatLike(2.46e6, '2.5M')).toBe('2.5M');
     expect(formatLike(1234, '1000')).toBe('1234');
   });
+  it('keeps the cell’s digits, grouping and sign (tester round)', () => {
+    /* Arabic and Bengali digits stayed ASCII, and Arabic separators came out as "3,456.78٬٤٥٦٫٧٨" */
+    expect(formatLike(3456.78, '٣٬٤٥٦٫٧٨')).toBe('٣٬٤٥٦٫٧٨');
+    expect(formatLike(3000, '১,২৩৪')).toBe('৩,০০০');
+    /* a minus after the number made every result negative ("5-" for 5) */
+    expect(formatLike(5, '1,234-')).toBe('5');
+    expect(formatLike(-5, '1,234-')).toBe('5-');
+    expect(formatLike(-7, '−1,234')).toBe('−7');
+    /* South Asian grouping, and no "-$0.00" for a value that rounds to nothing */
+    expect(formatLike(100000, '₹1,23,45,678.00')).toBe('₹1,00,000.00');
+    expect(formatLike(-0.001, '$0.00')).toBe('$0.00');
+    const r = simulate([['Item', 'Amount'], ['A', '১০০'], ['B', '২০০'], ['মোট', '৩০০']], new Map([['1,1', '১৫০']]));
+    expect(r.rows[3][1]).toBe('৩৫০');
+  });
   it('finds the old totals said elsewhere in the document', () => {
     const r = simulate(invoice, new Map([['1,1', '5']]));
     const m = mentions([{ paras: [{ text: 'Please pay $1,250.00 by Friday.' }, { text: 'Ref $11,250.00' }] }], r.changed);
