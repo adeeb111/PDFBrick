@@ -9310,5 +9310,6 @@
   "{n} character ({chars}) could not be drawn: no font on this computer has it, so it shows as an empty box.|{n} characters ({chars}) could not be drawn: no font on this computer has them, so they show as empty boxes.": {
     "one": "{n}টি অক্ষর ({chars}) আঁকা যায়নি: এই কম্পিউটারের কোনো ফন্টে এটি নেই, তাই এটি খালি বাক্স হিসেবে দেখায়।",
     "other": "{n}টি অক্ষর ({chars}) আঁকা যায়নি: এই কম্পিউটারের কোনো ফন্টে এগুলো নেই, তাই এগুলো খালি বাক্স হিসেবে দেখায়।"
-  }
+  },
+  "The original is tagged for screen readers; the new file is not, as tags cannot follow pages laid out again.": "মূল ফাইলটি স্ক্রিন রিডারের জন্য ট্যাগ করা; নতুন ফাইলটি নয়, কারণ নতুন করে সাজানো পৃষ্ঠার সঙ্গে ট্যাগ যেতে পারে না।"
 }

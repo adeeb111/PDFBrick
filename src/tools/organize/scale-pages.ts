@@ -1,5 +1,5 @@
 import type { ToolContext } from '../types';
-import { requireDoc } from './_shared';
+import { requireDoc, untaggedNote } from './_shared';
 import { t } from '../../i18n/i18n';
 
 /** Every page fitted to one paper size, for printing a mix of sizes or a US file on A4. */
@@ -11,7 +11,7 @@ export async function run(ctx: ToolContext) {
     { k: 'note', text: 'Pages keep their proportions and turn to match. Comments are printed into the pages; links, bookmarks and form fields stay.' },
   ], 'Resize');
   if (!v) return;
-  const { scaleTo } = await import('../../core/pages-more');
+  const { scaleTo } = await import('../../core/pages-more'), note = await untaggedNote(ctx.controller.current(id).bytes);
   await ctx.controller.apply(id, { kind: 'scale', label: t('Fitted pages to {paper}', { paper: String(v.paper).toUpperCase() }), run: b => scaleTo(b, String(v.paper), Number(v.margin)) });
-  ctx.toast(t('Pages resized. Undo puts them back.'));
+  ctx.toast(t('Pages resized. Undo puts them back.') + note);
 }
