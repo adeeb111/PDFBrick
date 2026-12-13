@@ -2,6 +2,7 @@
 // (through its own automation, no admin) or LibreOffice. PDFBrick ships neither.
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::{Duration, Instant};
 
 #[cfg(windows)]
@@ -198,13 +199,41 @@ fn libreoffice(input: &Path, dir: &Path) -> Result<(), String> {
     let user = profile.join("user");
     std::fs::create_dir_all(&user).map_err(|e| e.to_string())?;
     std::fs::write(user.join("registrymodifications.xcu"), PROFILE_SETTINGS).map_err(|e| e.to_string())?;
+    let mut args: Vec<std::ffi::OsString> = vec![format!("-env:UserInstallation={}", file_url(&profile)).into(), "--headless".into(), "--norestore".into()];
+    if input.extension().is_some_and(|e| e.eq_ignore_ascii_case("csv")) { args.push(CSV_FILTER.into()); }
+    args.extend(["--convert-to".into(), "pdf".into(), "--outdir".into(), dir.as_os_str().to_owned(), input.as_os_str().to_owned()]);
+    /* in the sandbox (lowbox.rs): it may read the file but write only in this conversion's folder. Run as before only
+       where the sandbox cannot be made, or where LibreOffice cannot work in it: found out once a session, by the first
+       conversion that fails in it and then works outside it; once one has worked in it, it is never left */
+    let sandboxed = SANDBOX.load(Ordering::Acquire);
+    if sandboxed != SANDBOX_NO {
+        let said = dir.join("input.said.txt");
+        match crate::lowbox::run(&exe, &args, dir, &profile.join("tmp"), &said, LIMIT, 2 << 30, 16) {
+            Ok(r) if r.ok => { SANDBOX.store(SANDBOX_YES, Ordering::Release); return Ok(()); }
+            Ok(r) if sandboxed == SANDBOX_YES => return Err(reason(&r.said)),
+            Ok(_) => {
+                let plain = run_plain(&exe, &args);
+                if plain.is_ok() { SANDBOX.store(SANDBOX_NO, Ordering::Release); }
+                return plain;
+            }
+            Err(e) => { eprintln!("LibreOffice runs without its sandbox: {}", e.0); SANDBOX.store(SANDBOX_NO, Ordering::Release); }
+        }
+    }
+    run_plain(&exe, &args)
+}
+
+/// LibreOffice as before the sandbox: limited by the job only.
+fn run_plain(exe: &Path, args: &[std::ffi::OsString]) -> Result<(), String> {
     let mut cmd = Command::new(exe);
-    cmd.arg(format!("-env:UserInstallation={}", file_url(&profile)));
-    cmd.arg("--headless").arg("--norestore");
-    if input.extension().is_some_and(|e| e.eq_ignore_ascii_case("csv")) { cmd.arg(CSV_FILTER); }
-    cmd.arg("--convert-to").arg("pdf").arg("--outdir").arg(dir).arg(input);
+    cmd.args(args);
     run_with_timeout(cmd, LIMIT)
 }
+
+/// Whether LibreOffice works in the sandbox on this PC: not known yet, yes, or no (found out by the first conversion).
+static SANDBOX: AtomicU8 = AtomicU8::new(SANDBOX_UNKNOWN);
+const SANDBOX_UNKNOWN: u8 = 0;
+const SANDBOX_YES: u8 = 1;
+const SANDBOX_NO: u8 = 2;
 
 /// A conversion's temporary folder (a copy of the person's file): removed when the conversion ends, however it ends.
 /// A file still held by a converter that was just stopped is tried again for a few seconds.
