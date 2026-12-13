@@ -33,7 +33,8 @@ export async function learnOnce(): Promise<Learning> {
   const [{ learnedFrom }, { retrieve, warmFacts }] = await Promise.all([import('./habits'), import('./find')]);
   await quiet();
   /* the search index of the files, built now so the first question does not wait for it */
-  retrieve(docs, 'warm');
+  /* (40 files at a time between your keys and clicks: all of a few thousand files at once held the app for half a minute) */
+  for (let i = 0; i < docs.length; i += 40) { retrieve(docs.slice(i, i + 40), 'warm'); await quiet(); }
   /* (and the rest a first question needs: the company names, the typing tables, what was learned before) */
   (await import('./frame')).namesIn(docs);
   await Promise.all([import('./plain').then(P => P.loadPlain()), import('./graph').then(G => G.loadGraph()), import('./vocab').then(V => V.loadVocab()), import('./knowledge').then(K => K.loadKnow())]).catch(() => undefined);
