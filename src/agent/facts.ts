@@ -111,7 +111,9 @@ const LABEL = String.raw`((?:[\p{L}][\p{L}\p{N}'’&/.-]*\s+){0,4}[\p{L}][\p{L}\
 function piecesOf(text: string): { s: string; at: number }[] {
   const out: { s: string; at: number }[] = [];
   /* (a sentence ends at ". " before a capital or the end, not inside "1.5" or "No. 4") */
-  const re = /[^\n.;!?]*(?:\.(?=\d)|\.(?=\s*[a-z(])|[^\n.;!?])*(?:[.;!?](?=\s|$)|\n|$)/g;
+  /* (one repeat, not "[^\n.;!?]*" before it as well: the two could share a run of letters, and on a long line a dot
+     inside it, "x.y" in a notebook's JSON, made every way of sharing it be tried, the square of the line or worse) */
+  const re = /(?:\.(?=\d)|\.(?=\s*[a-z(])|[^\n.;!?])*(?:[.;!?](?=\s|$)|\n|$)/g;
   for (const m of text.matchAll(re)) { if (m[0].trim()) out.push({ s: m[0], at: m.index! }); if (m[0] === '') re.lastIndex++; }
   return out;
 }
