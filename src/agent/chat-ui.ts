@@ -6,7 +6,7 @@ import { esc, toast } from '../app/dom';
 import { state, refresh, onRefresh } from '../app/state';
 import { en, enN } from './en';
 import { hint, chosenModel } from './agent';
-import { respond, thread, keep, clearThread, type Msg, type Reply, type Cite } from './chat';
+import { respond, thread, keep, clearThread, type Msg, type Reply, type Cite, type Sources } from './chat';
 import type { Kind } from '../bricks/types';
 import type { Here } from './here';
 import type { Action, Spot } from '../ai/assistant';
@@ -429,7 +429,10 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       <button class="iconbtn press" data-settings aria-expanded="false" aria-label="${esc(en('Ask settings'))}" title="${esc(en('Ask settings'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
       <button class="iconbtn press" data-clear aria-label="${esc(en('Clear the chat'))}" title="${esc(en('Clear the chat'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
       <button class="iconbtn press" data-close aria-label="${esc(en('Close'))}" title="${esc(en('Close'))} (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
+    <div class="asktabs" role="tablist" aria-label="${esc(en('Ask'))}"><button role="tab" class="press" data-tab="chat" aria-selected="true">${esc(en('Chat'))}</button><button role="tab" class="press" data-tab="memory" aria-selected="false">${esc(en('Memory'))}</button><button role="tab" class="press" data-tab="academy" aria-selected="false">${esc(en('Academy'))}</button></div>
     <div class="askmenu" role="menu" data-menu hidden></div>
+    <section class="askpane" data-pane="memory" role="tabpanel" hidden></section>
+    <section class="askpane" data-pane="academy" role="tabpanel" hidden></section>
     <section class="asksheet" data-sheet aria-label="${esc(en('Ask settings'))}" hidden></section>
     <div class="chatlog"></div>
     <div data-said role="status" aria-live="polite" style="${HIDDEN}"></div>
@@ -445,6 +448,20 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
   requestAnimationFrame(() => el.classList.add('open'));
   document.body.classList.add('asking');
   document.querySelectorAll('[data-act="suggest"], [data-r="ask"]').forEach(b => b.setAttribute('aria-pressed', 'true'));
+  /* Chat, Memory and Academy (MindBot's three, trial): Memory and Academy are MindBot's own (src/mindbot/mind-ui.ts), and
+     Ask's own Memory window stays one button away */
+  const tab = async (to: string) => {
+    for (const b of el.querySelectorAll<HTMLElement>('[data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === to));
+    for (const x of el.querySelectorAll<HTMLElement>('.chatlog, .chatbar, [data-what], .askwarn')) x.style.display = to === 'chat' ? '' : 'none';
+    for (const p of el.querySelectorAll<HTMLElement>('[data-pane]')) p.hidden = p.dataset.pane !== to;
+    if (to === 'chat') { el.querySelector<HTMLInputElement>('[data-say]')?.focus(); return; }
+    const pane = el.querySelector<HTMLElement>(`[data-pane="${to}"]`)!;
+    const on = (await import('./ask-settings')).askSettings().compare;
+    const off = `<p class="hint">${esc(en('MindBot answers alongside Ask while "Compare with MindBot" is on in Ask\'s settings (the sliders button). Turn it on, ask something, and what it keeps and learns shows here.'))}</p>`;
+    pane.innerHTML = `${to === 'memory' ? `<div class="row"><span class="grow"></span><button class="secondary press" data-memory>${esc(en('Open Ask\'s Memory'))}</button></div>` : ''}<div data-mbbox><p class="hint">${esc(en('Reading what MindBot keeps…'))}</p></div>`;
+    await (await import('../mindbot/mind-ui')).fillMind(pane.querySelector<HTMLElement>('[data-mbbox]')!, to === 'academy' ? 'academy' : 'memory', { start: on, none: off });
+  };
+  el.querySelector('.asktabs')!.addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-tab]'); if (b) void tab(b.dataset.tab!); });
   const log = el.querySelector<HTMLElement>('.chatlog')!, input = el.querySelector<HTMLInputElement>('[data-say]')!;
   const typed = el.querySelector<HTMLElement>('.typed')!, rest = el.querySelector<HTMLElement>('.rest')!, what = el.querySelector<HTMLElement>('[data-what]')!;
   let msgs = thread(), files: { name: string; bytes: Uint8Array }[] = [], kinds: Partial<Record<Kind, number>> = {};
@@ -525,7 +542,10 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
           <li><b>${count('glossary') + count('lessons')}</b>${esc(en('words'))}</li><li><b>${count('used')}</b>${esc(en('sources'))}</li><li><b>${count('flows')}</b>${esc(en('flows'))}</li><li><b>${count('pins')}</b>${esc(en('pinned'))}</li></ul>
         <div class="askbudget"><span class="membar" role="img" aria-label="${esc(en('{p}% of its budget', { p: pct }))}"><i style="width:${pct}%"></i></span><small>${esc(en('{p}% of its budget', { p: pct }))}</small></div>
         <small class="chatmeta">${esc(en('The model itself never changes. PDFBrick remembers your words, which files answer what, the flows you run and the answers you correct, on this PC, within its budget.'))}</small>
-        <button class="secondary press" data-memory>${esc(en('Open Memory'))}</button></section>`;
+        <button class="secondary press" data-memory>${esc(en('Open Memory'))}</button></section>
+      <section><h4>${esc(en('Trial'))}</h4>
+        <label class="asklearn"><input type="checkbox" role="switch" data-comparesw ${a.compare ? 'checked' : ''}><span>${esc(en('Compare with MindBot'))}</span></label>
+        <small class="chatmeta">${esc(en('Each question is also put to MindBot after Ask answers. Its answer is not shown or acted on. Both answers are kept on this PC to compare.'))}</small></section>`;
   };
   const toggleSheet = async (show = sheet.hidden) => {
     if (show) { void toggleMenu(false); sheet.style.top = `${el.querySelector('header')!.offsetHeight}px`; await drawSheet(); }
@@ -536,6 +556,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
     const t = e.target as HTMLInputElement, [S, M] = await Promise.all([import('./ask-settings'), import('./memory')]);
     if (t.dataset.folder !== undefined) { const skip = new Set(S.askSettings().skip); if (t.checked) skip.delete(t.dataset.folder); else skip.add(t.dataset.folder); S.setAskSettings({ skip: [...skip] }); }
     if (t.dataset.learnsw !== undefined) M.setLearning(t.checked);
+    if (t.dataset.comparesw !== undefined) S.setAskSettings({ compare: t.checked });
   });
   const toSettings = () => { void toggleMenu(false); state.workspace = 'settings'; refresh('chrome', 'workspace'); setTimeout(() => document.getElementById('set-intelligence')?.scrollIntoView({ block: 'start' }), 300); };
   /* what writing will work on, said under the box (only in Edit) */
@@ -688,7 +709,11 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       const steps: string[] = [], t0 = performance.now();
       /* (passages went to the model when it answered at all, also when its answer did not check out) */
       let asked = false;
-      const reply = preset ? await preset() : await respond(text, { why: steps, docs: indexDocs, attached: mine, kinds: mine.length ? myKinds : undefined, model, via, ask: async (s, u, schema, stop) => { waiting = true; const c = held(stop); try { const r = await complete(s, u, undefined, undefined, schema, { stop: c.signal }); if (r !== null) asked = true; return r; } finally { waiting = false; live.delete(c); } }, before: A.history ? await before() : undefined, shell: async l => (await import('../terminal/terminal')).runLine(l), check: () => void import('./learner').then(m => m.checkFiles(true)), forgetFiles: async () => (await import('./learner')).forgetFiles(), languages: async template => (await import('@tauri-apps/api/core')).invoke('ask_languages', { template }), preparing: () => foldersNow?.indexProgress() ?? null, passages: A.passages, length: A.length, prev, lastKind, wait: chosen?.leaves ? 600_000 : undefined, last: last?.steps, meaning: await meaning(), packs: async () => (await import('./packs')).packDocs(), app: async () => (await import('./app-knows')).appKnows(), books: booksFor, read: readFor, pdfText, here: await hereNow().catch(() => undefined), findHere, tools: toolsFor });
+      /* (what Find in the open file found this turn: MindBot, when compared, is given the same hits, not a second Find) */
+      const hits = new Map<string, Awaited<ReturnType<typeof findHere>>>();
+      const found = async (q: string) => { const h = await findHere(q); hits.set(q, h); return h; };
+      const sources: Sources = { why: steps, docs: indexDocs, attached: mine, kinds: mine.length ? myKinds : undefined, model, via, ask: async (s, u, schema, stop) => { waiting = true; const c = held(stop); try { const r = await complete(s, u, undefined, undefined, schema, { stop: c.signal }); if (r !== null) asked = true; return r; } finally { waiting = false; live.delete(c); } }, before: A.history ? await before() : undefined, shell: async l => (await import('../terminal/terminal')).runLine(l), check: () => void import('./learner').then(m => m.checkFiles(true)), forgetFiles: async () => (await import('./learner')).forgetFiles(), languages: async template => (await import('@tauri-apps/api/core')).invoke('ask_languages', { template }), preparing: () => foldersNow?.indexProgress() ?? null, passages: A.passages, length: A.length, prev, lastKind, wait: chosen?.leaves ? 600_000 : undefined, last: last?.steps, meaning: await meaning(), packs: async () => (await import('./packs')).packDocs(), app: async () => (await import('./app-knows')).appKnows(), books: booksFor, read: readFor, pdfText, here: await hereNow().catch(() => undefined), findHere: found, tools: toolsFor };
+      const reply = preset ? await preset() : await respond(text, sources);
       /* (the person's time in the Send window is not the reply's) */
       const pb: Msg = { id: crypto.randomUUID(), who: 'pb', at: Date.now(), reply, why: steps.length ? steps : undefined, ms: Math.round(performance.now() - t0), via: model && (asked || (reply.kind === 'multi' ? reply.parts.map(x => x.reply) : [reply]).some(x => 'from' in x && x.from === 'model')) ? via : undefined };
       if (mine.length) { if (reply.kind === 'plan') given.set(pb.id, mine); if (reply.kind === 'multi') reply.parts.forEach((x, k) => { if (x.reply.kind === 'plan') given.set(`${pb.id}#${k}`, mine); }); }
@@ -699,6 +724,8 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
         if (g) { pb.learned = g; steps.push(`You asked again with "${g.means}" for "${g.term}": offered as a word to learn, kept only if you say yes.`); }
       }
       msgs.push(pb); keep(msgs);
+      /* trial: the same question put to MindBot after Ask answered, and both answers logged (never shown) */
+      if (!preset && A.compare) void import('../mindbot/client').then(m => m.shadow(text, sources, reply, pb.ms ?? 0, hits)).catch(() => undefined);
     } catch (err) { toast((err as Error).message, 'bad'); }
     finally { go.disabled = false; await draw(); readOut(msgs.at(-1)); void where(); input.focus(); usesLine(); }
   };

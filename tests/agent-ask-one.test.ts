@@ -48,11 +48,11 @@ describe('writing requests, said in words', () => {
 
 describe('Ask settings', () => {
   it('starts at 6 passages, the last 6 messages and normal length, reading every folder', () => {
-    expect(askSettings()).toEqual({ passages: 6, history: 6, length: 'normal', skip: [] });
+    expect(askSettings()).toEqual({ passages: 6, history: 6, length: 'normal', skip: [], compare: false });
   });
   it('keeps only the values it knows', () => {
     localStorage.setItem('pdfbrick.ask.settings', JSON.stringify({ passages: 99, history: 3, length: 'huge', skip: ['C:/HR', 5] }));
-    expect(askSettings()).toEqual({ passages: 6, history: 6, length: 'normal', skip: ['C:/HR'] });
+    expect(askSettings()).toEqual({ passages: 6, history: 6, length: 'normal', skip: ['C:/HR'], compare: false });
     setAskSettings({ passages: 10, length: 'short', history: 0 });
     expect(askSettings()).toMatchObject({ passages: 10, length: 'short', history: 0, skip: ['C:/HR'] });
   });

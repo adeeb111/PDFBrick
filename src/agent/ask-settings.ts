@@ -10,9 +10,12 @@ export interface AskSettings {
   length: 'short' | 'normal' | 'long';
   /** Indexed folders Ask does not read (the search box still does). */
   skip: string[];
+  /** Trial: each question is also put to MindBot, after Ask answered, and both answers are logged on this PC
+   *  (src/mindbot/client.ts). MindBot's answer is not shown. Off unless turned on. */
+  compare: boolean;
 }
 const KEY = 'pdfbrick.ask.settings';
-const FIRST: AskSettings = { passages: 6, history: 6, length: 'normal', skip: [] };
+const FIRST: AskSettings = { passages: 6, history: 6, length: 'normal', skip: [], compare: false };
 
 export function askSettings(): AskSettings {
   try {
@@ -22,6 +25,7 @@ export function askSettings(): AskSettings {
       history: v.history === 0 ? 0 : 6,
       length: v.length === 'short' || v.length === 'long' ? v.length : 'normal',
       skip: Array.isArray(v.skip) ? v.skip.filter(x => typeof x === 'string').slice(0, 200) : [],
+      compare: v.compare === true,
     };
   } catch { return { ...FIRST }; }
 }

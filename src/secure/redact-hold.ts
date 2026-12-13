@@ -27,6 +27,9 @@ const owners = new Map<string, { path: string; revs: { id: number; was: boolean 
 /** Holds the file a document was opened from, after `rev` took words out of it. */
 export function hold(docId: string, path: string, rev: Revision) {
   paths().add(norm(path)); keep();
+  /* (MindBot, in the trial, forgets what it read of the file now; it is not read again until the version without the
+     words is saved) */
+  void import('../mindbot/client').then(m => m.forgetRedacted(path, { saved: false })).catch(() => undefined);
   const o = owners.get(docId);
   const r = { id: rev.id, was: !!rev.keep };
   rev.keep = true;
@@ -42,7 +45,12 @@ function letGo(docId: string, path: string) {
   /* (another open document holding the same file keeps it held) */
   if ([...owners.values()].some(x => norm(x.path) === norm(path))) return;
   paths().delete(norm(path)); keep();
+  /* (let go without the version without the words saved: the file on disk is the original, by choice, and MindBot may
+     read it again as the index does; after a save, forgetRedacted does this once nothing of the old version is left) */
+  if (!saving) void import('../mindbot/client').then(m => m.relearnFile(path)).catch(() => undefined);
 }
+/* set while savedTo lets a hold go: MindBot reads the file again only after its check (forgetRedacted) */
+let saving = false;
 
 /** After a document was saved to `path`: the hold goes when what was saved has every change that took words out (the
  *  saved version comes after each of them in the document's history, none undone and replaced). */
@@ -52,7 +60,13 @@ export function savedTo(docId: string, path: string) {
   let d;
   try { d = controller.get(docId); } catch { return; }
   const at = (id: number | null) => d.revisions.findIndex(r => r.id === id), saved = at(d.savedRevisionId);
-  if (saved >= 0 && o.revs.every(r => { const i = at(r.id); return i >= 0 && i <= saved; })) letGo(docId, o.path);
+  if (saved >= 0 && o.revs.every(r => { const i = at(r.id); return i >= 0 && i <= saved; })) {
+    saving = true;
+    try { letGo(docId, o.path); } finally { saving = false; }
+    /* MindBot forgets the file again and is checked to have nothing of it left, then may read the saved version */
+    const file = o.path;
+    void import('../mindbot/client').then(m => m.forgetRedacted(file, { saved: true })).catch(() => undefined);
+  }
 }
 
 /** A document closed (`file`: the file it was opened from, or its crash copy came from). Closed without the version
