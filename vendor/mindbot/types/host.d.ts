@@ -45,6 +45,34 @@ export interface Understood {
     notes: string[];
     name: string;
     followUp: boolean;
+    /** false: these steps act on the app itself (run a check, change a setting), so no files are looked for or asked
+     *  for. Without it, as `Host.actsOnFiles` says. */
+    files?: boolean;
+    /** true: the app reads the text as a problem with what it looks after, so `measure` is asked even when MindBot's
+     *  own reading did not see a problem in it */
+    problem?: boolean;
+}
+/** What the app measured for a problem it was told about (Host.measure): its own figures, worded by the app. */
+export interface Measured {
+    /** one short line first: what the figures say ("Your line is fine; the Wi-Fi signal is weak.") */
+    lead?: string;
+    /** the figures and what they mean, one a line, shown as they are (never reworded, never kept) */
+    lines: string[];
+    /** a longer check the app can run next to learn more: shown as a button (Reply `offer`), run only by the app and
+     *  only when the person presses it; never run from chat */
+    offer?: Offer;
+}
+/** Something the app can run for the person, by its own name for it (`call`), with the words for its button. */
+export interface Offer {
+    call: string;
+    label: string;
+}
+/** What MindBot gives `measure` besides the question. */
+export interface MeasureContext {
+    /** the question before this one, for "and now?" or "still slow" */
+    prev?: string;
+    /** why `measure` was asked: MindBot read a problem in the words ('words'), or the app's `understand` said so ('app') */
+    by: 'words' | 'app';
 }
 export interface AskBook {
     name: string;
@@ -126,6 +154,24 @@ export interface Teacher {
     ask(req: TeachRequest, signal: AbortSignal): Promise<string>;
 }
 export interface Host {
+    /** The app's own name ("PDFBrick"): "can PDFBrick …", "how does Ask PDFBrick work" are then read as about the app,
+     *  as "this app" and "the app" always are. MindBot names no app of its own. */
+    name?: string;
+    /** The languages MindBot may answer, by code ("en", "fr", "es"…). A message plainly written in another one gets
+     *  `words.otherLanguage` (or "I only understand English.") and nothing else is done with it. Without it, every
+     *  message is read as it is. */
+    languages?: string[];
+    /** The app's own words for MindBot's few fixed lines. Each is optional: without it, MindBot's own line, which names
+     *  no app and no kind of file. {addr} in a line is what the person asked to be called. */
+    words?: {
+        /** a greeting with nothing else ("hi"), and an empty message; default "Hi. What can I help with?" */
+        hello?: string;
+        /** "what did I tell you" when nothing was told; default "Nothing yet. Tell me your name, something to remember,
+         *  or a date." */
+        nothingTold?: string;
+        /** a message in a language not in `languages`; default "I only understand English." (the languages named) */
+        otherLanguage?: string;
+    };
     /** The app's thread was held 3 s or more while MindBot was working (pace.ts): for a line in the app's hang.log. */
     onHang?(h: {
         lateMs: number;
@@ -154,8 +200,23 @@ export interface Host {
     /** questions about the app's source code, and the system text a model gets for them */
     aboutCode?(q: string): boolean;
     devSystem?: string;
-    /** a request to do something, read as a workflow of the app's steps */
+    /** a request to do something, read as a workflow of the app's steps. When it gives steps and the text has a doing
+     *  word (`doingWords`) and isn't a question about it, the reply is a `plan` of those steps for the app to run. */
     understand?(text: string, ctx: Context): Promise<Understood>;
+    /** The words that ask the app to do something ("run", "switch", "merge"). Without them, MindBot's own list:
+     *  the common ones (run, start, test, check, switch, talk, set, change…) and PDFBrick's file verbs (merge,
+     *  compress, rotate…). Steps from `understand` become a plan only when the text has one of these words. */
+    doingWords?: string[];
+    /** false: the app's steps never take files (it runs checks, changes its settings), so a plan never looks for files
+     *  or asks which ones. On unless false (PDFBrick's steps work on files). */
+    actsOnFiles?: boolean;
+    /** A problem with what the app looks after, said in any words ("my internet is really slow today", "is it my router
+     *  or my isp", "teams calls keep freezing"): the app measures it now and says what its figures show, or null when
+     *  the problem isn't one it can measure (then MindBot answers as it would without this hook). Asked when MindBot
+     *  reads the text as a problem or a what's-wrong question (trouble.ts), or `understand` marks it `problem`. Its
+     *  lines are the reply; what MindBot knows of such problems follows them. Never asked for small talk, facts,
+     *  definitions or requests to do something. */
+    measure?(question: string, ctx: MeasureContext): Promise<Measured | null>;
     propose?(text: string, ctx: Context, o: {
         model?: boolean;
         ask?: (system: string, user: string, schema: object) => Promise<string | null>;

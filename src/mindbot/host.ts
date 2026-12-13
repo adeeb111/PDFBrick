@@ -22,6 +22,9 @@ export const HELP = 'Ask about your files and I answer with the file and page. A
 export function pdfbrickHost(remote: Remote, busy: () => boolean = () => false): Host {
   return {
     about: ABOUT,
+    /* (MindBot names no app since 1bd8187: PDFBrick gives its name and its own wording, docs/SDK.md) */
+    name: 'PDFBrick',
+    words: { hello: 'Hi. Ask me about your files, or tell me what to do with them.', nothingTold: 'Nothing yet. Tell me your name, something to remember, a date, or the words to use when a file is done.' },
     help: HELP,
     aboutApp: q => aboutApp(q),
     /* (the app's knowledge is PDFBrick's: it is read there, not handed to MindBot) */

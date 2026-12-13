@@ -14,7 +14,8 @@ export declare function tellOf(text: string): {
     fix: boolean;
     neg?: boolean;
 } | null;
-/** "my password is ...", "my PIN is ...": never kept, and said plainly. */
+/** "my password is ...", "my PIN is ...": never kept, and said plainly. Where it is kept ("my password is in the
+ *  drawer") is not the secret. */
 export declare const secretSaid: (text: string) => boolean;
 export declare const SECRET = "I don't keep passwords, PINs or card numbers, even when you tell me. A password manager is the safe place for them.";
 /** Keeps a fact you stated; a newer one for the same subject and relation replaces the older (one value each, except

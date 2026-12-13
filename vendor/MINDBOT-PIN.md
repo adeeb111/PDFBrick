@@ -6,24 +6,23 @@ one MindBot commit, and that commit is written here.
 | | |
 | --- | --- |
 | Repository | github.com/adeeb111/MindBot |
-| Commit | `8ec10b4` (branch `claude/busy-gates-tsbq3w`, "Relations go the right way; forget by meaning; Node passes read only what changed; CI") |
+| Commit | `1bd8187` (main, "Files that disagree are never verified; no app's name in the core; a circumstance said first is a lesson"); it includes `8ec10b4`, the AdeeboMeter pilot's pin |
 | Package | `mindbot` 1.1.0 |
-| Built | 12 December 2026, `npm ci` then `npm run build:lib` |
-| Size | 362 files, 2,524 KB on disk (brotli 1,063 KB); `index.js` 18 KB loads first |
+| Built | 13 December 2026, `npm ci` then `npm run build:lib`, on Windows |
+| Size | 367 files, 2,559 KB on disk (brotli 1,073 KB); `index.js` 18 KB loads first |
 
 ## How it was built
 
 ```
 git clone https://github.com/adeeb111/MindBot.git
 cd MindBot
-git checkout --detach 8ec10b4
+git checkout --detach 1bd8187
 npm ci
 npm run build:lib
 ```
 
-On Windows `npm run build:lib` fails at this commit (MINDBOT-BUGS.md, MB-1). The build here was made with the same
-script run with its root folder given as a Windows path; nothing else was changed. On Linux or macOS the commands above
-work as they are.
+The commands work as they are on Windows too since MindBot 3e65c9a (MINDBOT-BUGS.md, MB-1, fixed). The first pin,
+`8ec10b4`, needed a copy of the build script with a Windows path.
 
 ## To replace it
 

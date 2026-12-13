@@ -37,3 +37,14 @@ export declare function scriptOf(text: string): {
     code: string;
     name: string;
 } | null;
+/** A language's English name ("fr" is "French"); the code itself when it isn't one known here. */
+export declare const englishName: (code: string) => string;
+/** The language a message is plainly written in: by its script (scriptOf), else by its small words for the Latin
+ *  languages above. Null when it can't tell, which includes English. */
+export declare function languageOf(text: string): {
+    code: string;
+    name: string;
+} | null;
+/** The reply to a message in a language the host doesn't answer (Host.languages), or null when it may be read: the
+ *  host's own words (Host.words.otherLanguage), else "I only understand English." with the languages it has. */
+export declare function outsideLanguages(text: string, languages: string[] | undefined, own?: string): string | null;

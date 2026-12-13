@@ -3,14 +3,17 @@
 The MindBot trial on branch `integration/mindbot-ask` found the bugs below. They are fixed in the **MindBot repository**,
 not here. PDFBrick works around one only when the trial could not go on otherwise, and marks it `TEMP` in the code.
 
-- **MindBot commit:** `8ec10b4` (see `vendor/MINDBOT-PIN.md`) for every entry.
+- **MindBot commit:** MB-1 to MB-7 were found at `8ec10b4`. MB-8 on were found at `1bd8187` (main, now pinned:
+  `vendor/MINDBOT-PIN.md`), and each says whether `8ec10b4` does the same.
+- **Status at `1bd8187`:** MB-1 and MB-6 are fixed. MB-2, MB-3, MB-4, MB-5 and MB-7 are open: rechecked on 13 December,
+  and the 494 Ask tests give the same 419 equal and 75 worse.
 - **How MindBot was run:** in PDFBrick's adapter (`src/mindbot/`) with `space: "pdfbrick"`, `autoStudy: false`,
   `lifecycle.relearnChanged: false`, `model: false`, and no research engine.
 - **Test references:** "Test" names a PDFBrick test, run against MindBot with `npx vitest run --config
   vitest.mindbot.config.ts <file>`. Add `MINDBOT_WHOLE=1` to hand MindBot every file directly instead of the folder
   index.
 
-## MB-1. `npm run build:lib` fails on Windows
+## MB-1. `npm run build:lib` fails on Windows (fixed in 3e65c9a)
 
 - **What I did:** ran `npm run build:lib` at `8ec10b4` on Windows 11 with Node 26.
 - **What MindBot did:** it stopped with `ENOENT: no such file or directory, mkdir 'C:\C:\Users\…\MindBot\dist\mindbot'`.
@@ -115,7 +118,7 @@ fixes.
 - **What it should do:** carry PDFBrick's `src/agent` changes from `ebdbfe4` to `eff6897` into MindBot, as
   `docs/HANDOVER.md` phase 7 says ("Bring those fixes across first").
 
-## MB-6. With no store and no `localStorage`, unrelated questions get the memory-failure line
+## MB-6. With no store and no `localStorage`, unrelated questions get the memory-failure line (fixed by 1bd8187)
 
 - **What I did:** ran MindBot in Node with no `store` (`localStorage` is not available there), then asked "are you
   Gemini?", "who created you?" and "is Ask free?".
@@ -139,6 +142,75 @@ fixes.
   label is "From". The old Ask showed the invoice's passage but didn't name the sender either.
 - **Minimal repro:** `docs: [{ path: 'invoice-2210.txt', units: [{ where: 'Page 1', text: 'INVOICE\nInvoice number:
   INV-2210\nFrom: Stark Parts\nTotal: $2,375.00' }] }]`, then ask "who sent invoice INV-2210?".
+
+## MB-8. "Who is the landlord?" is not answered from "Landlord: Maple Homes"
+
+- **What I asked:** "who is the landlord?" (also "who is the tenant?" and "landlord?"), with `lease.md` holding
+  `Tenant: Jordan Lee` and `Landlord: Maple Homes`.
+- **What MindBot did:** `none`: "I don't know that, and it isn't in your files." It does this with the index and with
+  the whole file. `8ec10b4` does the same.
+- **What it should do:** answer "Maple Homes", citing the line. The old Ask answers with the lease's passage.
+- **Minimal repro:** `docs: [{ path: 'lease.md', units: [{ where: 'Page 1', text: '# Lease agreement\n\nTenant: Jordan
+  Lee\nLandlord: Maple Homes\n\nThe monthly rent is $1,450.' }] }]`, then ask "who is the landlord?".
+
+## MB-9. What you told it loses to a file line that doesn't answer
+
+- **What I asked:** "remember that the budget review is on Tuesday", then "when is the budget review?", with
+  `notes-4.md` indexed. That file mentions "the budget review" and "Action: send the draft by Friday".
+- **What MindBot did:** answered "Action: send the draft by Friday." from the file. With no files, it answers "You
+  told me: the budget review is on Tuesday". `8ec10b4` does the same.
+- **What it should do:** answer with what you told it, which says when. The file line names no day for the review.
+- **Minimal repro:** `docs: [{ path: 'notes-4.md', units: [{ where: 'Page 1', text: 'We talked about the roadmap item
+  4, the budget review and hiring.\nAction: send the draft by Friday.' }] }]`, then the two messages above.
+
+## MB-10. "Forget that" after a question says it forgot, and keeps the note
+
+- **What I asked:** "remember that the budget review is on Tuesday", then "when is the budget review?", then "forget
+  that", then "what did I tell you?".
+- **What MindBot did:**
+  - To "forget that" it said "OK, dropped." In a longer run it said "Sure, forget it."
+  - "What did I tell you?" still lists "The budget review is on Tuesday".
+  - When "forget that" comes right after the "remember", it works.
+- **What it should do:** take back the note it just used, or ask which one. It mustn't say it dropped something it
+  kept. MindBot's own handover lists a similar case ("Short 'forget that' after 'Remember that …'").
+- **Minimal repro:** the four messages above, with `notes-4.md` from MB-9.
+
+## MB-11. "How much sick leave do I get?" gets the vacation line
+
+- **What I asked:** "how much sick leave do I get?" and "how long is parental leave?", with `hr-policy.md` holding
+  `Employees get 20 days of paid vacation each year.`, `Sick leave: 10 days a year, …` and `Parental leave is 16
+  weeks.`
+- **What MindBot did:** answered both with "Employees get 20 days of paid vacation each year." It does this with the
+  index and with the whole file. `8ec10b4` and the old Ask do the same (PB-4).
+- **What it should do:** answer "Sick leave: 10 days a year, with a doctor note after 3 days in a row." and "Parental
+  leave is 16 weeks."
+- **Minimal repro:** that file and the two questions.
+
+## MB-12. Without `languages`, Spanish and German get "say it in English", and French and Spanish greetings get French and Spanish
+
+- **What I asked:** "¿dónde está el contrato?", "wo ist der Vertrag?", "bonjour" and "hola". PDFBrick's host doesn't set
+  `languages`.
+- **What MindBot did:**
+  - "Sorry, I didn't catch that. Could you say it in English?" to the first two.
+  - "Bonjour ! Comment puis-je vous aider ?" and "¡Hola! ¿En qué puedo ayudarte?" to the greetings.
+  - `8ec10b4` answered the first two with its not-found line.
+- **What it should do:**
+  - docs/SDK.md says: "Without it, nothing changes." So a message in another language should be read as before.
+  - It shouldn't answer in a language it then says it can't read.
+  - PDFBrick's Ask answers in a language only when its translation is installed (`ask-language.test.ts`).
+- **Minimal repro:** `createMindBot({ space: 'x' })` with no `languages`, then the four messages.
+
+## MB-13. Seen once in a 46-question conversation over the 60 test files, not yet reduced
+
+These two happened in one long run: the questions in `tests/mindbot-probe.md`, in order, over the 60 `.txt` and `.md`
+test files. They didn't happen with fewer files or shorter conversations.
+
+- **"yes" is lost:**
+  - MindBot asked "Mia, nice. Want me to remember that? (yes or no)".
+  - To "yes" it said "Sure. What next?" and kept nothing.
+  - "who is my sister?" then got "I don't know that…".
+- **The teach hint on a first question:** "which invoices are unpaid?" got "No invoice in your files has a balance
+  due. I still can't answer that. To teach me, …". That was its first time asked, and it does have an answer.
 
 ## Found in PDFBrick, not MindBot
 
@@ -184,6 +256,16 @@ fixes.
 - **What I asked:** "when does the lease end?", with `lease.md` indexed.
 - **What the old Ask did:** "I couldn't find that in your files", every time.
 - **What MindBot did:** "The lease starts on 1 March 2026 and ends on 28 February 2027." That's correct.
+
+### PB-3. The old Ask answers "what is my name?" about itself
+
+- **What I asked:** "my name is Sam", then "what is my name?".
+- **What the old Ask did:** "I'm Ask, PDFBrick's helper. I read your files here and answer with the page."
+- **What MindBot did:** "You're Sam." That's correct.
+
+### PB-4. The old Ask answers sick and parental leave with the vacation line
+
+This is the same as MB-11, in the old engine.
 
 ## Not a bug: a decision for Adeeb
 

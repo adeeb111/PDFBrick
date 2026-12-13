@@ -4,6 +4,10 @@ export interface Talk {
 }
 /** A message about the files, a tool or a number is not small talk: "my table keeps breaking" is about the table. */
 export declare function techy(text: string): boolean;
+/** A problem said as a statement ("teams calls keep freezing", "my disk is full", "no internet but wifi says
+ *  connected"): a request for help, never something to keep as a fact or a lesson. Read by how trouble is said, not by
+ *  what has it; a sentence that teaches (a condition, a cause, a rule about every one) is not a problem report. */
+export declare function problem(text: string): boolean;
 export declare const SAY: Record<string, string[]>;
 /** What Ask calls you: the name you gave it ("call me Adeeb"), or nothing. */
 export declare const addr: () => string;

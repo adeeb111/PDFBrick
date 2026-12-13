@@ -180,6 +180,9 @@ export declare function createMindBot(o?: {
     /** Hold back when the machine is short of memory or on a low battery (os/env.ts pressure): let go of what can be
      *  built again after each turn, and keep background study waiting. On unless false. */
     frugal?: boolean;
+    /** The languages this MindBot answers, by code (['en']): the same as Host.languages, which it replaces when given.
+     *  A message plainly in another language gets a plain "I only understand English." (Host.words.otherLanguage). */
+    languages?: string[];
 }): MindBot;
 export { respondOnce as respond, type Reply, type Sources };
 export { replyText } from './reply-text';
@@ -190,7 +193,7 @@ export declare const knowHow: () => Promise<typeof import("./know-how")>;
 export type { KeptStore } from './space';
 export type { Forgotten } from './forget';
 export type { SourceStatus, SourceState } from './lifecycle';
-export { setHost, host, type Host } from './host';
+export { setHost, host, type Host, type Measured, type MeasureContext, type Offer, type Understood, type WorkStep } from './host';
 export type { Doc, Passage } from './find';
 export type { Item, Source, Frame, Evidence, Gap, Scope, Interval } from './contracts';
 export { DEFAULT_INDEX_POLICY, isPlaceholderName, type IndexJob, type IndexEntry, type IndexReport, type IndexInfo, type IndexPolicy } from './developmental/restraint';

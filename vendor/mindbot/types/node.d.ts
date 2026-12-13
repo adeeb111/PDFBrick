@@ -15,6 +15,3 @@ export declare function sqliteStorage(path: string, o?: {
 export declare function sqlitePages(path: string, table?: string): import('./folder-index.js').PageStore & {
     close(): void;
 };
-/** A SceneBrick library folder (one subfolder per collection, each with its .scenebrick.json) as documents to index:
- *  the text SceneBrick already read in each picture, its caption and details. No picture is read again (scenes.ts). */
-export declare function scenebrickDocs(root: string): Promise<import('./find.js').Doc[]>;

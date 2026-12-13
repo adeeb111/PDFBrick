@@ -155,7 +155,12 @@ export declare function answer(question: string, all: Passage[], ask?: (system: 
 export type Intent = 'ask' | 'act' | 'find' | 'hello' | 'help';
 /** A question to answer, files to find, something to do with files, or a greeting. Doing wins when the message asks for
  *  bricks ("combine...", "make ... searchable"); a question shape wins otherwise. */
-export declare function intent(text: string, hasSteps: boolean): Intent;
+export declare function intent(text: string, hasSteps: boolean, doing?: RegExp): Intent;
+/** Words that ask for something to be done, when the app gives none of its own (Host.doingWords): the common ones,
+ *  for an app that runs checks or changes its settings, and PDFBrick's file verbs. */
+export declare const DOING_WORDS: string[];
+/** The doing words as one pattern, whole words only, any case. */
+export declare const doingPattern: (words: readonly string[]) => RegExp;
 /** The part of a request that names which files ("put all March invoices in one sheet" -> "march invoices"): what is
  *  left once the doing words are taken out. */
 export declare function subjectOf(text: string, brickWords: Set<string>): string;
