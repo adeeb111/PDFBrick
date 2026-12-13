@@ -334,10 +334,16 @@ async function pack(files: Record<string, Uint8Array>): Promise<{ zipped: Uint8A
   let w: Worker;
   try { w = new Worker(new URL('./pack.worker.ts', import.meta.url), { type: 'module' }); } catch { return packProject(files); }
   return new Promise(resolve => {
-    // a pack that stalls is stopped after two minutes, so Save never waits forever
-    const stop = setTimeout(() => { w.terminate(); resolve({ error: t('packing the project took too long and was stopped') }); }, 120_000);
+    // a pack that stalls is stopped after five minutes (a slow PC with a large project), so Save never waits forever
+    const stop = setTimeout(() => { w.terminate(); resolve({ error: t('packing the project took too long and was stopped') }); }, 300_000);
     w.onmessage = e => { clearTimeout(stop); w.terminate(); resolve(e.data); };
-    w.onerror = ev => { clearTimeout(stop); ev.preventDefault(); w.terminate(); resolve(packProject(files)); };
+    /* (a worker that failed: packed here instead, so the save is not lost. The window waits for it, which is kept to
+       projects small enough to pack in a moment; a large one is said, and Save can be tried again) */
+    w.onerror = ev => {
+      clearTimeout(stop); ev.preventDefault(); w.terminate();
+      const size = Object.values(files).reduce((n, b) => n + b.length, 0);
+      resolve(size <= 64 * 1024 * 1024 ? packProject(files) : { error: t('packing the project stopped unexpectedly. Save again to try once more.') });
+    };
     w.postMessage(files);
   });
 }

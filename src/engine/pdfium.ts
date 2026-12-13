@@ -75,7 +75,11 @@ function safeExtractText(engine: Engine): Engine['extractText'] {
 }
 
 export class Renderer {
-  private engine: Engine;
+  /* the engine (a worker and 4.6 MB of WebAssembly) starts on first use, or in a quiet moment after the window is
+     shown (warm): it was started before the first window, even for the start screen, Tools or Settings */
+  private made: Engine | null = null;
+  private get engine(): Engine { return this.made ??= Renderer.make(); }
+  private set engine(e: Engine) { this.made = e; }
   private loaded = new Map<string, Loaded>();
   private pending = new Map<string, Promise<Loaded>>();
   private urls = new Map<string, string>(); /* cache key -> object URL */
@@ -83,7 +87,8 @@ export class Renderer {
   private bytes = 0;
   private drawing = new Map<string, Promise<string>>(); /* renders in flight, by cache key */
 
-  constructor() { this.engine = Renderer.make(); }
+  /** Starts the engine now, so the first file opens at once (called when the app is idle after starting). */
+  warm() { void this.engine; }
   private static make(): Engine {
     // the engine's worker is made from a blob, where a relative address means nothing: in dev mode the wasm's address
     // is /node_modules/..., and without a full address the engine never starts and no page is drawn

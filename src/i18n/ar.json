@@ -11670,5 +11670,8 @@
   "The folder is not answering. It may be a network or cloud folder that is offline.": "المجلد لا يستجيب. قد يكون مجلد شبكة أو مجلدًا سحابيًا غير متصل.",
   "The save has not finished after 10 minutes: {reason} Save as to keep the work somewhere else.": "لم ينتهِ الحفظ بعد 10 دقائق: {reason} استخدم «حفظ باسم» للاحتفاظ بالعمل في مكان آخر.",
   "Which folders may Ask read?": "ما المجلدات التي يمكن لـ Ask قراءتها؟",
-  "{what} took longer than {n} s.": "استغرق {what} أكثر من {n} ث."
+  "{what} took longer than {n} s.": "استغرق {what} أكثر من {n} ث.",
+  "packing the project stopped unexpectedly. Save again to try once more.": "توقف حزم المشروع على نحو غير متوقع. احفظ مرة أخرى لإعادة المحاولة.",
+  "you chose not to open it in Office": "اخترت ألا تفتحه في Office",
+  "{name} is in an older Office format (.doc, .xls or .ppt), which PDFBrick cannot clean. Converting it opens it in Microsoft Office or LibreOffice on this PC, outside PDFBrick's protections. Convert it only if you trust where it came from.": "{name} بتنسيق Office قديم (.doc أو .xls أو .ppt) لا يستطيع PDFBrick تنظيفه. تحويله يفتحه في Microsoft Office أو LibreOffice على هذا الحاسوب، خارج حماية PDFBrick. لا تحوّله إلا إذا كنت تثق بمصدره."
 }

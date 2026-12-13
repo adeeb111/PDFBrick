@@ -12,10 +12,13 @@ export class TooBig extends Error {}
 
 export function safeUnzip(bytes: Uint8Array, o: ZipLimits = {}): Unzipped {
   const maxEntry = o.maxEntry ?? 256 * MB, maxTotal = o.maxTotal ?? 1024 * MB, maxFiles = o.maxFiles ?? 20000;
-  let total = 0, count = 0;
+  let total = 0, count = 0, seen = 0;
   // (fflate's own errors carry a code; ours do not, and keep their words)
   try { return unzipSync(bytes, {
     filter: f => {
+      /* every entry in the directory takes at least 46 bytes: a directory claiming more entries than fit in the file
+         (a zip64 end record says up to 4 billion) is damage, refused before it is walked for hours; found by tests/fuzz */
+      if (++seen * 46 > bytes.length) throw new Error(t('the file looks damaged or cut short'));
       if (o.want && !o.want(f.name)) return false;
       if (++count > maxFiles) throw new TooBig(t('it holds more than {n} files', { n: maxFiles.toLocaleString('en-US') }));
       // packed data grows at most about 1,032 times when unpacked (stored data not at all), and cannot be bigger than

@@ -8770,5 +8770,8 @@
   "The folder is not answering. It may be a network or cloud folder that is offline.": "文件夹没有响应。它可能是已离线的网络或云文件夹。",
   "The save has not finished after 10 minutes: {reason} Save as to keep the work somewhere else.": "10 分钟后保存仍未完成：{reason}请用“另存为”把工作保存到别处。",
   "Which folders may Ask read?": "Ask 可以读取哪些文件夹？",
-  "{what} took longer than {n} s.": "{what}耗时超过 {n} 秒。"
+  "{what} took longer than {n} s.": "{what}耗时超过 {n} 秒。",
+  "packing the project stopped unexpectedly. Save again to try once more.": "项目打包意外停止。请再次保存以重试。",
+  "you chose not to open it in Office": "你选择了不在 Office 中打开它",
+  "{name} is in an older Office format (.doc, .xls or .ppt), which PDFBrick cannot clean. Converting it opens it in Microsoft Office or LibreOffice on this PC, outside PDFBrick's protections. Convert it only if you trust where it came from.": "{name} 是旧版 Office 格式（.doc、.xls 或 .ppt），PDFBrick 无法清理。转换会在这台电脑上用 Microsoft Office 或 LibreOffice 打开它，不在 PDFBrick 的保护范围内。只有在你信任它的来源时才转换。"
 }

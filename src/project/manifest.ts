@@ -13,7 +13,9 @@ export function checkArchive(bytes: Uint8Array): string | null {
   let total = 0, count = 0, bad: string | null = null;
   try {
     unzipSync(bytes, { filter: f => {
-      count++; total += f.originalSize;
+      /* (more entries than fit in the file, 46 bytes each at least: a lying directory, not walked for hours) */
+      if (++count * 46 > bytes.length) throw new Error('not a zip');
+      total += f.originalSize;
       if (count > MAX_DOCS + MAX_BOOKS + 8) bad = t('it holds too many parts');
       else if (f.originalSize > MAX_ENTRY) bad = t('one of its parts is larger than 256 MB');
       else if (total > MAX_TOTAL) bad = t('it unpacks to more than 1 GB');
@@ -106,8 +108,10 @@ export function unzipParts(bytes: Uint8Array, want: RegExp): { parts: Record<str
   const names: string[] = [], tooBig = new Set<string>();
   /* the same limits as checkArchive, here too, for a caller that did not check first: a part over 256 MB is not
      unpacked (it is listed as damaged), and an archive that would unpack to more than 1 GB is refused */
-  let total = 0;
+  let total = 0, seen = 0;
   unzipSync(bytes, { filter: f => {
+    /* (more entries than fit in the file, 46 bytes each at least: a lying directory, not walked for hours) */
+    if (++seen * 46 > bytes.length) throw new Error(t('it is not a zip file'));
     if (!want.test(f.name)) return false;
     if (f.originalSize > MAX_ENTRY) { tooBig.add(f.name); return false; }
     total += f.originalSize;
