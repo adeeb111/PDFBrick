@@ -4,7 +4,8 @@
 //! is let finish on its own thread (a stuck disk call cannot be cancelled), never waited for.
 
 use std::process::{Child, Command, Output, Stdio};
-use std::sync::mpsc;
+use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
+use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
 
 #[cfg(windows)]
@@ -24,11 +25,39 @@ pub async fn within<T: Send + 'static>(secs: u64, fallback: T, work: impl FnOnce
     tauri::async_runtime::spawn_blocking(move || wait_within(secs, work)).await.ok().flatten().unwrap_or(fallback)
 }
 
+/// How many calls that ran out of time may still be stuck on their threads (a dead network drive does not answer for
+/// minutes, and a stuck disk call cannot be cancelled): past this, a new call is not started at all and gives its
+/// fallback at once, so clicking again and again on a dead drive cannot pile up threads.
+pub const MOST_STUCK: usize = 8;
+static STUCK: AtomicUsize = AtomicUsize::new(0);
+const RUNNING: u8 = 0;
+const DONE: u8 = 1;
+const LEFT: u8 = 2;
+
 /// `within` for a caller that is already on a thread of its own (not the window, not the async runtime).
 pub fn wait_within<T: Send + 'static>(secs: u64, work: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+    wait_within_for(&STUCK, Duration::from_secs(secs), work)
+}
+
+fn wait_within_for<T: Send + 'static>(count: &'static AtomicUsize, limit: Duration, work: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+    if count.load(Ordering::Acquire) >= MOST_STUCK { return None; }
     let (tx, rx) = mpsc::channel();
-    std::thread::Builder::new().name("pdfbrick-limited".into()).spawn(move || { let _ = tx.send(work()); }).ok()?;
-    rx.recv_timeout(Duration::from_secs(secs)).ok()
+    let state = Arc::new(AtomicU8::new(RUNNING));
+    let mine = state.clone();
+    std::thread::Builder::new().name("pdfbrick-limited".into()).spawn(move || {
+        let _ = tx.send(work());
+        /* a call its caller stopped waiting for is no longer stuck once it ends */
+        if mine.compare_exchange(RUNNING, DONE, Ordering::AcqRel, Ordering::Acquire).is_err() { count.fetch_sub(1, Ordering::AcqRel); }
+    }).ok()?;
+    match rx.recv_timeout(limit) {
+        Ok(v) => Some(v),
+        Err(_) => {
+            /* counted first, so the thread never takes away what was not yet added; given back when it already ended */
+            count.fetch_add(1, Ordering::AcqRel);
+            if state.compare_exchange(RUNNING, LEFT, Ordering::AcqRel, Ordering::Acquire).is_err() { count.fetch_sub(1, Ordering::AcqRel); }
+            None
+        }
+    }
 }
 
 /// Starts `cmd` with no window and no input, reads what it says while it runs (a program that says more than a pipe
@@ -149,6 +178,17 @@ impl Confined {
         #[cfg(not(windows))]
         { let _ = child; false }
     }
+    /// `hold` for a program started without std (lowbox: at Low integrity).
+    #[cfg(windows)]
+    pub fn hold_handle(&self, process: windows::Win32::Foundation::HANDLE) -> bool {
+        let Some(job) = self.job else { return false };
+        unsafe { windows::Win32::System::JobObjects::AssignProcessToJobObject(job, process).is_ok() }
+    }
+    /// Ends every program in the job now.
+    #[cfg(windows)]
+    pub fn stop(&self) {
+        if let Some(job) = self.job { unsafe { let _ = windows::Win32::System::JobObjects::TerminateJobObject(job, 1); } }
+    }
 }
 #[cfg(windows)]
 impl Drop for Confined {
@@ -161,6 +201,26 @@ impl Drop for Confined {
 mod tests {
     use super::*;
 
+    #[test]
+    fn calls_stuck_past_their_time_are_capped_and_counted_down_when_they_end() {
+        /* (a count of its own: the app's is shared with every other test running at the same time) */
+        static MINE: AtomicUsize = AtomicUsize::new(0);
+        let stuck = || MINE.load(Ordering::Acquire);
+        let release = Arc::new(std::sync::Barrier::new(MOST_STUCK + 1));
+        for _ in 0..MOST_STUCK {
+            let r = release.clone();
+            assert_eq!(wait_within_for(&MINE, Duration::from_millis(30), move || { r.wait(); 1 }), None);
+        }
+        assert!(stuck() >= MOST_STUCK);
+        let start = Instant::now();
+        assert_eq!(wait_within_for(&MINE, Duration::from_secs(30), || 2), None, "no new thread while too many are stuck");
+        assert!(start.elapsed() < Duration::from_secs(1));
+        release.wait();
+        let start = Instant::now();
+        while stuck() > 0 && start.elapsed() < Duration::from_secs(10) { std::thread::sleep(Duration::from_millis(20)); }
+        assert_eq!(stuck(), 0);
+        assert_eq!(wait_within_for(&MINE, Duration::from_secs(30), || 3), Some(3));
+    }
     #[test]
     fn slow_work_gives_the_fallback_and_quick_work_its_answer() {
         assert_eq!(wait_within(5, || 7), Some(7));
