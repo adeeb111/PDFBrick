@@ -1,0 +1,17 @@
+# Known-vulnerable dependencies: GitHub proposes the update as a pull request (nothing is merged by itself). Weekly,
+# a few at a time, so they can be read; security updates come as soon as an advisory is published. GitHub reads
+# this file from the default branch (main): it starts working when it gets there.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 5
+  - package-ecosystem: cargo
+    directory: /src-tauri
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 5
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    open-pull-requests-limit: 3

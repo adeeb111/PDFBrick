@@ -9350,5 +9350,8 @@
   "The folder is not answering. It may be a network or cloud folder that is offline.": "ফোল্ডারটি সাড়া দিচ্ছে না। এটি হয়তো অফলাইন কোনো নেটওয়ার্ক বা ক্লাউড ফোল্ডার।",
   "The save has not finished after 10 minutes: {reason} Save as to keep the work somewhere else.": "১০ মিনিট পরেও সংরক্ষণ শেষ হয়নি: {reason} কাজটি অন্য কোথাও রাখতে এভাবে সংরক্ষণ করুন ব্যবহার করো।",
   "Which folders may Ask read?": "Ask কোন ফোল্ডারগুলো পড়তে পারবে?",
-  "{what} took longer than {n} s.": "{what} করতে {n} সেকেন্ডের বেশি লেগেছে।"
+  "{what} took longer than {n} s.": "{what} করতে {n} সেকেন্ডের বেশি লেগেছে।",
+  "packing the project stopped unexpectedly. Save again to try once more.": "প্রকল্প প্যাক করা হঠাৎ থেমে গেছে। আবার চেষ্টা করতে আবার সংরক্ষণ করো।",
+  "you chose not to open it in Office": "তুমি এটি Office-এ না খোলা বেছে নিয়েছ",
+  "{name} is in an older Office format (.doc, .xls or .ppt), which PDFBrick cannot clean. Converting it opens it in Microsoft Office or LibreOffice on this PC, outside PDFBrick's protections. Convert it only if you trust where it came from.": "{name} একটি পুরনো Office ফরম্যাটে (.doc, .xls বা .ppt), যা PDFBrick পরিষ্কার করতে পারে না। রূপান্তর করলে এটি এই পিসিতে Microsoft Office বা LibreOffice-এ খোলে, PDFBrick-এর সুরক্ষার বাইরে। এটি কোথা থেকে এসেছে সে বিষয়ে ভরসা থাকলে তবেই রূপান্তর করো।"
 }

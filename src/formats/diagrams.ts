@@ -39,7 +39,9 @@ const LONGEST = 14400;
  *  larger than any page is made smaller as a whole). */
 export function fit(p: DPage, name: string, skipped: number): DiagramPage {
   let L = Infinity, T = Infinity, R = -Infinity, B = -Infinity;
-  const ok = (v: number) => (Number.isFinite(v) ? v : 0);
+  /* (and within a billion points: a drawing from -1e308 to 1e308 is infinitely wide, and scaling it by 0 gave a page
+     NaN wide; found by tests/fuzz) */
+  const ok = (v: number) => (Number.isFinite(v) ? Math.max(-1e9, Math.min(1e9, v)) : 0);
   const see = (x: number, y: number) => { L = Math.min(L, ok(x)); R = Math.max(R, ok(x)); T = Math.min(T, ok(y)); B = Math.max(B, ok(y)); };
   for (const b of p.boxes) { b.w = ok(b.w); b.h = ok(b.h); see(b.x - b.w / 2, b.y - b.h / 2); see(b.x + b.w / 2, b.y + b.h / 2); }
   for (const t of p.texts) { see(t.x, t.y - (t.size ?? 12)); see(t.x + t.text.length * (t.size ?? 12) * 0.55, t.y); }

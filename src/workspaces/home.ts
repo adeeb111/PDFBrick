@@ -331,22 +331,34 @@ export async function updateHome(parts: Set<string>) {
     const pages = loaded.doc.pages;
     // PDFium reports the page size with /Rotate already applied.
     const dims = pages.map(p => ({ w: p.size.width, h: p.size.height }));
-    shown.list = null;
-    thumbs.innerHTML = pages.map((_, i) => {
-      const r = dims[i].h / dims[i].w;
-      return `<button class="thumb" draggable="true" data-i="${i}" aria-label="${t('Page {n}', { n: i + 1 })}"><div class="pic" style="height:${Math.round(92 * r)}px"></div>${i + 1}</button>`;
-    }).join('');
-    viewer.innerHTML = pages.map((_, i) =>
-      `<div class="page" data-i="${i}" style="width:${Math.round(dims[i].w * PT * state.zoom)}px;height:${Math.round(dims[i].h * PT * state.zoom)}px"><img alt="${t('Page {n}', { n: i + 1 })}" hidden></div>`).join('');
-    observeLazy(docId, rev.id);
-    // back where this file was left last time (once per opening)
-    if (!resumed.has(docId)) {
-      resumed.add(docId);
-      const { lastPage } = await import('../app/reader');
-      const at = await lastPage(docId);
-      if (at > 0 && at < rev.pageCount && state.currentPage === 0) { state.currentPage = at; refresh('status'); toast(t('Back on page {n}, where you left off.', { n: at + 1 }), 'ok', { label: t('Go to page 1'), run: () => scrollToPage(0) }); }
+    /* the same pages at the same sizes (a highlight, a note, a form answer): the pages and thumbnails stay as they are,
+       each keeps showing its picture until the new one is drawn (no blank flash), and only those in view are drawn
+       again; their text and link layers come back with the new picture. Every page was built again before. */
+    const boxes = viewer.querySelectorAll<HTMLElement>('.page');
+    const sameShape = sameView && boxes.length === pages.length && thumbs.querySelectorAll('.thumb').length === pages.length
+      && [...boxes].every((pg, i) => pg.style.width === `${Math.round(dims[i].w * PT * state.zoom)}px` && pg.style.height === `${Math.round(dims[i].h * PT * state.zoom)}px`);
+    if (sameShape) {
+      boxes.forEach(pg => pg.querySelectorAll('.tlayer, .llayer').forEach(x => x.remove()));
+      observeLazy(docId, rev.id);
+      viewer.scrollTop = keepTop;
+    } else {
+      shown.list = null;
+      thumbs.innerHTML = pages.map((_, i) => {
+        const r = dims[i].h / dims[i].w;
+        return `<button class="thumb" draggable="true" data-i="${i}" aria-label="${t('Page {n}', { n: i + 1 })}"><div class="pic" style="height:${Math.round(92 * r)}px"></div>${i + 1}</button>`;
+      }).join('');
+      viewer.innerHTML = pages.map((_, i) =>
+        `<div class="page" data-i="${i}" style="width:${Math.round(dims[i].w * PT * state.zoom)}px;height:${Math.round(dims[i].h * PT * state.zoom)}px"><img alt="${t('Page {n}', { n: i + 1 })}" hidden></div>`).join('');
+      observeLazy(docId, rev.id);
+      // back where this file was left last time (once per opening)
+      if (!resumed.has(docId)) {
+        resumed.add(docId);
+        const { lastPage } = await import('../app/reader');
+        const at = await lastPage(docId);
+        if (at > 0 && at < rev.pageCount && state.currentPage === 0) { state.currentPage = at; refresh('status'); toast(t('Back on page {n}, where you left off.', { n: at + 1 }), 'ok', { label: t('Go to page 1'), run: () => scrollToPage(0) }); }
+      }
+      if (sameView) viewer.scrollTop = keepTop; else scrollToPage(state.currentPage);
     }
-    if (sameView) viewer.scrollTop = keepTop; else scrollToPage(state.currentPage);
     void showSide();
     applyLayout();
   }
@@ -399,7 +411,9 @@ function observeLazy(docId: string, revId: number, pagesOnly = false) {
     if (!e.isIntersecting) return;
     const t = e.target as HTMLElement; thumbObserver!.unobserve(t);
     const pic = t.querySelector('.pic')!;
-    const img = document.createElement('img'); img.alt = ''; img.hidden = true; pic.append(img);
+    /* (a thumbnail kept from the revision before keeps its picture until the new one is drawn) */
+    let img = pic.querySelector('img');
+    if (!img) { img = document.createElement('img'); img.alt = ''; img.hidden = true; pic.append(img); }
     /* one thumbnail at a time, and only while no page is being drawn: a page jumped to in a big file never waits behind a
        strip of thumbnails that each decode a whole page */
     thumbsDone = thumbsDone.then(async () => {

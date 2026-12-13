@@ -9930,5 +9930,8 @@
   "The folder is not answering. It may be a network or cloud folder that is offline.": "Le dossier ne répond pas. C'est peut-être un dossier réseau ou cloud hors ligne.",
   "The save has not finished after 10 minutes: {reason} Save as to keep the work somewhere else.": "L'enregistrement n'est pas terminé après 10 minutes : {reason} Utilisez Enregistrer sous pour garder le travail ailleurs.",
   "Which folders may Ask read?": "Quels dossiers Ask peut-il lire ?",
-  "{what} took longer than {n} s.": "{what} a pris plus de {n} s."
+  "{what} took longer than {n} s.": "{what} a pris plus de {n} s.",
+  "packing the project stopped unexpectedly. Save again to try once more.": "l'empaquetage du projet s'est arrêté de façon inattendue. Enregistrez à nouveau pour réessayer.",
+  "you chose not to open it in Office": "vous avez choisi de ne pas l'ouvrir dans Office",
+  "{name} is in an older Office format (.doc, .xls or .ppt), which PDFBrick cannot clean. Converting it opens it in Microsoft Office or LibreOffice on this PC, outside PDFBrick's protections. Convert it only if you trust where it came from.": "{name} est dans un ancien format Office (.doc, .xls ou .ppt), que PDFBrick ne peut pas nettoyer. Le convertir l'ouvre dans Microsoft Office ou LibreOffice sur ce PC, hors des protections de PDFBrick. Ne le convertissez que si vous faites confiance à sa provenance."
 }
