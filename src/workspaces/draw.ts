@@ -32,6 +32,7 @@ import { topLayer } from '../app/layers';
 import { commitDrawings } from '../draw/commit';
 import { PDFDocument } from 'pdf-lib';
 import { t, tn, dateTime } from '../i18n/i18n';
+import { emptyDrop } from '../ui/drop';
 
 const PT = 96 / 72;
 /** Draw ▸ Templates follows the packs as File ▸ New from template does (office/templates-views.ts DIAGRAMS): the network
@@ -99,8 +100,7 @@ export function mountDraw(el: HTMLElement) {
   root = el;
   if (state.activeDoc !== drawnDoc) { ui.sel.clear(); drawnDoc = state.activeDoc; }
   if (!state.activeDoc) {
-    el.innerHTML = `<div class="empty"><div class="drop"><h1>${esc(t('Draw'))}</h1><p>${esc(t('Open a PDF to draw on its pages, or start a blank drawing.'))}</p>
-      <button class="primary press" data-blank>${esc(t('New blank drawing'))}</button></div></div>`;
+    el.innerHTML = emptyDrop(t('Draw'), t('Open a PDF to draw on its pages, or start a blank drawing.'), `<button class="secondary press" data-blank>${esc(t('New blank drawing'))}</button>`);
     $('[data-blank]', el)!.addEventListener('click', () => void newBlankDrawing());
     return;
   }
@@ -169,7 +169,7 @@ export function mountDraw(el: HTMLElement) {
       ['present', 'slides', t('Present'), t('This page full screen'), () => root.querySelector<HTMLElement>('[data-act="present"]')?.click()],
     ]));
     const sheet = root.querySelector<HTMLElement>('.phsave')!;
-    if (p === 'save') { showSave(sheet, sheet.hidden); return; }
+    if (p === 'save') { showSave(sheet, !!sheet.hidden); return; }
     showSave(sheet, false);
     if (p === 'save-pdf') void import('../app/actions').then(m => m.saveActive());
     if (p === 'save-png') void exportAs('png');

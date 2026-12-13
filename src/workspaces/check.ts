@@ -6,6 +6,7 @@ import { state, controller, renderer, refresh } from '../app/state';
 import { esc, toast } from '../app/dom';
 import { t, tn, dateTime } from '../i18n/i18n';
 import type { Consistency, Finding, CheckPage } from '../inspect/consistency';
+import { emptyDrop } from '../ui/drop';
 
 const ICON = { ok: '<path d="m5 12 5 5 9-10"/>', look: '<path d="M12 4 2 20h20zM12 10v4M12 17v.5"/>', bad: '<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/>' };
 const CLS = { ok: 'ok', look: 'note', bad: 'warn' } as const;
@@ -56,7 +57,7 @@ export async function readForCheck(bytes: Uint8Array, onPage?: (i: number, n: nu
 
 // ---------------------------------------------------------------- the view
 export async function mountCheck(body: HTMLElement, still: () => boolean) {
-  if (!state.activeDoc) { body.innerHTML = `<div class="empty"><div class="drop"><h1>${esc(t('Before sending'))}</h1><p>${esc(t('Open a document to check its totals, dates and references before it goes out.'))}</p></div></div>`; return; }
+  if (!state.activeDoc) { body.innerHTML = emptyDrop(t('Before sending'), t('Open a document to check its totals, dates and references before it goes out.')); return; }
   const d = controller.get(state.activeDoc), rev = controller.current(d.id);
   body.innerHTML = `<p class="hint" style="padding:24px" role="status">${esc(t('Reading the document…'))}</p>`;
   shown = { body, still };

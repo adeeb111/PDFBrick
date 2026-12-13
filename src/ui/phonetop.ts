@@ -105,7 +105,7 @@ export function wirePhoneTop(root: HTMLElement, name: string, act: (what: string
   root.addEventListener('click', e => {
     const p = (e.target as HTMLElement).closest<HTMLElement>('[data-ph]')?.dataset.ph; if (!p) return;
     const sheet = root.querySelector<HTMLElement>('.phsave');
-    if (p === 'save') { if (sheet) showSave(sheet, sheet.hidden); e.stopPropagation(); return; }
+    if (p === 'save') { if (sheet) showSave(sheet, !!sheet.hidden); e.stopPropagation(); return; }
     if (sheet && (p === 'undo' || p === 'redo' || p === 'more' || p === 'back' || p.startsWith('save-'))) showSave(sheet, false);
     if (p === 'more') { e.stopPropagation(); void phoneMore(more()); return; }
     if (p === 'back') { e.stopPropagation(); void goBackOut(); return; }

@@ -153,8 +153,15 @@ mark { background: var(--hit); color: inherit; border-radius: 2px; padding: 0 1p
 .status .ok .ico { color: var(--good); }
 
 .empty { flex: 1; display: flex; align-items: center; justify-content: center; background: var(--canvas); }
-.drop { width: 520px; padding: 48px; border: 1.5px dashed var(--line-strong); border-radius: 16px; background: var(--surface); text-align: center; display: flex; flex-direction: column; align-items: center; gap: 12px; }
-.drop.over { border-color: var(--accent); background: var(--accent-tint); }
+.drop { width: min(520px, calc(100% - 32px)); padding: 40px 48px; border: 1.5px dashed var(--line-strong); border-radius: 16px; background: var(--surface); text-align: center; display: flex; flex-direction: column; align-items: center; gap: 12px; transition: border-color 120ms ease, background-color 120ms ease; }
+.drop.over, body.filedrag .drop { border-color: var(--accent); background: var(--accent-tint); }
+.drop .dropico { width: 36px; height: 36px; color: var(--muted); }
+body.filedrag .drop .dropico { color: var(--accent-text); }
+.dropacts { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 4px; }
+.dropor { color: var(--muted); font-size: 12px; }
+/* files dragged over the window: a quiet outline says it can be let go anywhere (no movement; it only fades in) */
+body::after { content: attr(data-droptext); position: fixed; inset: 6px; z-index: 9000; pointer-events: none; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 12px; border: 2px dashed var(--accent); border-radius: 12px; background: linear-gradient(to top, var(--surface) 40px, transparent 40px); color: var(--accent-text); font-weight: 600; font-size: 13px; opacity: 0; visibility: hidden; transition: opacity 120ms ease, visibility 0s linear 120ms; }
+body.filedrag::after { opacity: 1; visibility: visible; transition: opacity 120ms ease; }
 .drop h1 { margin: 0; font-size: 18px; font-weight: 600; }
 .drop p { margin: 0; color: var(--muted); }
 .primary { height: 36px; padding: 0 18px; border: 0; border-radius: 8px; background: var(--accent); color: var(--on-accent); font-weight: 600; }

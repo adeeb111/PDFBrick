@@ -7,6 +7,7 @@ import { sendTo, sendButton } from '../app/sendto';
 import { state, controller } from '../app/state';
 import { t, tn, dateTime } from '../i18n/i18n';
 import type { CheckPage } from '../inspect/consistency';
+import { emptyDrop } from '../ui/drop';
 
 let mounts = 0;
 const read = new WeakMap<Uint8Array, Promise<CheckPage[]>>();
@@ -21,7 +22,7 @@ export async function mountSimulator(body: HTMLElement, outer: () => boolean) {
   const gen = ++mounts, still = () => outer() && gen === mounts;
   /* a table on its own: simulated without a document around it */
   if (given && !given.docId) { const g = given; given = null; return mountOn(body, still, [{ page: 0, rows: g.rows }], g.name, `given:${g.name}`, []); }
-  if (!state.activeDoc) { body.innerHTML = `<div class="empty"><div class="drop"><h1>${esc(t('Simulator'))}</h1><p>${esc(t('Open a document with a table to try other numbers in it.'))}</p></div></div>`; return; }
+  if (!state.activeDoc) { body.innerHTML = emptyDrop(t('Simulator'), t('Open a document with a table to try other numbers in it.')); return; }
   const id = state.activeDoc, d = controller.get(id), bytes = controller.current(id).bytes;
   body.innerHTML = `<p class="hint" style="padding:24px" role="status">${esc(t('Reading the document…'))}</p>`;
   let job = read.get(bytes);

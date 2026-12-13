@@ -8,6 +8,7 @@ import { PDFDocument, PDFDict, PDFArray, PDFName, PDFRef, PDFStream, PDFRawStrea
 import { decodeCapped } from '../inspect/stream';
 import { scanFile, type Scan } from '../inspect/structure-scan';
 import { outlineTree, tagTree, pageTree, type Tree, type TreeNode } from '../inspect/structure-tree';
+import { emptyDrop } from '../ui/drop';
 
 /* the most of a stream decoded (a small file can unpack to gigabytes), and the most of it shown */
 const CAP = 4 << 20, SHOW = 20_000;
@@ -22,7 +23,7 @@ const hex = (b: Uint8Array, max = 64) => [...b.subarray(0, max)].map(x => x.toSt
 const dump = (b: Uint8Array) => { const rows: string[] = []; for (let i = 0; i < Math.min(b.length, 2048); i += 16) { const r = b.subarray(i, i + 16); rows.push(`${i.toString(16).padStart(6, '0')}  ${[...r].map(x => x.toString(16).padStart(2, '0')).join(' ').padEnd(48)}  ${[...r].map(x => (x >= 32 && x < 127 ? String.fromCharCode(x) : '.')).join('')}`); } return rows.join('\n'); };
 
 export async function mountStructure(body: HTMLElement, still: () => boolean) {
-  if (!state.activeDoc) { body.innerHTML = `<div class="empty"><div class="drop"><h1>${esc(t('Structure'))}</h1><p>${esc(t('Open a PDF to look at the objects it is made of.'))}</p></div></div>`; return; }
+  if (!state.activeDoc) { body.innerHTML = emptyDrop(t('Structure'), t('Open a PDF to look at the objects it is made of.')); return; }
   const d = controller.get(state.activeDoc), rev = controller.current(d.id);
   let doc: PDFDocument, scan: Scan;
   try {

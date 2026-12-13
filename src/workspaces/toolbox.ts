@@ -11,6 +11,8 @@ import { hintBtn } from '../ui/hint';
 import { t, tn } from '../i18n/i18n';
 
 let root: HTMLElement;
+/** The question picked in Sort ▸ By question. */
+let question = 0;
 
 export function mountToolbox(el: HTMLElement) {
   root = el;
@@ -21,10 +23,14 @@ export function mountToolbox(el: HTMLElement) {
         <input placeholder="${t('Find a tool, e.g. compress')}" aria-label="${t('Find a tool')}" value="${esc(state.toolQuery)}"></label>
       <div class="spacer"></div>
       <button class="primary press tb-flow" title="${t('Chain tools and run them on many files')}" data-studio>${toolIcon('workflow', 'ico sm')}${t('Workflow Studio')}</button>
-      <div class="seg" role="radiogroup" aria-label="${t('View')}" style="width:120px">
+      <div class="tb-sort"><span id="tb-sort-l">${t('Sort')}</span><div class="seg" role="radiogroup" aria-labelledby="tb-sort-l">
+        <button role="radio" data-sort="kind">${t('By kind')}</button>
+        <button role="radio" data-sort="question">${t('By question')}</button>
+        <button role="radio" data-sort="az">${t('A to Z')}</button>
+      </div></div>
+      <div class="seg" role="radiogroup" aria-label="${t('View')}" style="width:80px">
         <button role="radio" data-view="tiles" aria-label="${t('Large tiles')}" title="${t('Large tiles')}">${toolIcon('grid', 'ico sm')}</button>
         <button role="radio" data-view="list" aria-label="${t('Compact list')}" title="${t('Compact list')}">${toolIcon('list', 'ico sm')}</button>
-        <button role="radio" data-view="questions" aria-label="${t('By question')}" title="${t('By question: what are you trying to do?')}">${toolIcon('help', 'ico sm')}</button>
       </div>
     </div>
     <div class="tb-sections"></div>
@@ -38,7 +44,11 @@ export function mountToolbox(el: HTMLElement) {
     const el = e.target as HTMLElement;
     if (el.closest('[data-studio]')) { void import('../workflow/studio').then(m => m.openStudio()); return; }
     const v = el.closest<HTMLElement>('[data-view]');
-    if (v) { state.toolView = v.dataset.view as 'tiles' | 'list' | 'questions'; saveUi(); renderSections(); return; }
+    if (v) { state.toolView = v.dataset.view as 'tiles' | 'list'; saveUi(); renderSections(); return; }
+    const so = el.closest<HTMLElement>('[data-sort]');
+    if (so) { state.toolSort = so.dataset.sort as 'kind' | 'question' | 'az'; saveUi(); renderSections(); return; }
+    const qb = el.closest<HTMLElement>('[data-q]');
+    if (qb) { question = Number(qb.dataset.q); renderSections(); root.querySelector<HTMLElement>(`[data-q="${question}"]`)?.focus(); return; }
     const fav = el.closest<HTMLElement>('[data-fav]');
     if (fav) {
       const id = fav.dataset.fav!;
@@ -78,6 +88,7 @@ export function renderSections() {
   const box = $('.tb-sections', root);
   if (!box) return;
   root.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-checked', String((b as HTMLElement).dataset.view === state.toolView)));
+  root.querySelectorAll('[data-sort]').forEach(b => b.setAttribute('aria-checked', String((b as HTMLElement).dataset.sort === state.toolSort)));
   const q = state.toolQuery.trim();
   if (q) {
     const found = findTools(q);
@@ -89,8 +100,19 @@ export function renderSections() {
     return;
   }
   const pick = (ids: string[]) => ids.map(toolById).filter((t): t is ToolDef => !!t && visible(t));
-  if (state.toolView === 'questions') {
-    box.innerHTML = `<p class="hint tb-qhint">${t('Pick the question that sounds like yours.')}</p>` + QUESTIONS.map((x, i) => section(`q${i}`, esc(x.q), pick(x.tools))).join('');
+  /* by question: the questions in a short list, and the tools that answer the one picked beside them */
+  if (state.toolSort === 'question') {
+    const asked = QUESTIONS.map((x, i) => ({ ...x, i, tools: pick(x.tools) })).filter(x => x.tools.length);
+    const cur = asked.find(x => x.i === question) ?? asked[0];
+    if (!cur) { box.innerHTML = ''; return; }
+    question = cur.i;
+    box.innerHTML = `<div class="tb-ask"><nav class="tb-qs" aria-label="${esc(t('What are you trying to do?'))}">${asked.map(x => `<button data-q="${x.i}" aria-current="${x.i === cur.i}">${esc(x.q)}</button>`).join('')}</nav>
+      <div class="tb-ans">${section(`q${cur.i}`, esc(cur.q), cur.tools)}</div></div>`;
+    return;
+  }
+  if (state.toolSort === 'az') {
+    const all = TOOLS.filter(x => visible(x)).sort((a, b) => a.label.localeCompare(b.label, document.documentElement.lang || undefined));
+    box.innerHTML = section('fav', t('Favourites'), pick(state.favourites)) + section('az', t('All tools, A to Z'), all);
     return;
   }
   box.innerHTML =
