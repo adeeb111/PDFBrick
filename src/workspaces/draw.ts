@@ -498,7 +498,7 @@ function wirePointer() {
       const dx = pt.x - drag.start.x, dy = pt.y - drag.start.y;
       if (!drag.moved && Math.hypot(dx, dy) < 2) return;
       drag.moved = true;
-      livePreview(movedView(drag.orig, dx, dy));
+      movePreview(drag.orig, dx, dy);
     } else if (drag.k === 'resize') {
       const rz = drag, bb = rz.bb;
       let left = drag.corner % 2 === 0 ? Math.min(pt.x, bb.right - 12) : bb.left, right = drag.corner % 2 === 1 ? Math.max(pt.x, bb.left + 12) : bb.right;
@@ -555,7 +555,7 @@ function wirePointer() {
       paint(); panel(); return;
     }
     if (d.k === 'mark') { d.el.remove(); const m = ui.mark; ui.mark = null; markBox = null; if (m) await markPicture(m, norm(d.start, pt)); paint(); panel(); return; }
-    if (d.k === 'move') { if (d.moved) { const dx = pt.x - d.start.x, dy = pt.y - d.start.y; change(q => Object.assign(q, movedCopy(q, dx, dy))); } else paint(); }
+    if (d.k === 'move') { endMovePreview(); if (d.moved) { const dx = pt.x - d.start.x, dy = pt.y - d.start.y; change(q => Object.assign(q, movedCopy(q, dx, dy))); } else paint(); }
     else if (d.k === 'resize') {
       const live = livePage; livePage = null;
       if (live) change(q => {
@@ -619,7 +619,82 @@ let previewFrame = 0;
 function livePreview(p: DPage) {
   livePage = p;
   if (previewFrame) return;
-  previewFrame = requestAnimationFrame(() => { previewFrame = 0; if (livePage) { shown = ''; svg.innerHTML = toSvg(toPrims(livePage, { notes: ui.showNotes, drawing: ui.showDrawing }), ui.sel); } });
+  previewFrame = requestAnimationFrame(previewTick);
+}
+function previewTick() {
+  previewFrame = 0;
+  if (liveMove) { moveTick(liveMove); return; }
+  if (livePage) { shown = ''; svg.innerHTML = toSvg(toPrims(livePage, { notes: ui.showNotes, drawing: ui.showDrawing }), ui.sel); }
+}
+
+/* Moving the selection: the page is drawn once, when the move starts, with the items being moved in groups of their
+   own; each frame after that only shifts those groups. Rebuilding a page of a few thousand pen strokes every frame
+   dropped frames. The groups follow the page's own drawing order, so nothing jumps above or below anything else while
+   it moves. Lines between boxes are worked out again each frame when something they go to or round moves (boxes,
+   tables, pictures, text frames), as before; only they are redrawn. The page is drawn in full again on letting go. */
+let liveMove: { orig: DPage; dx: number; dy: number } | null = null;
+let moveLayer: { orig: DPage; groups: SVGGElement[]; links: SVGGElement | null; linkIds: Set<string>; lastDx: number; lastDy: number } | null = null;
+function movePreview(orig: DPage, dx: number, dy: number) {
+  liveMove = { orig, dx, dy };
+  if (previewFrame) return;
+  previewFrame = requestAnimationFrame(previewTick);
+}
+/** The move is over (let go, or cancelled): no frame still to come may draw over the page drawn for its end. */
+function endMovePreview() {
+  liveMove = null; moveLayer = null; livePage = null;
+  if (previewFrame) { cancelAnimationFrame(previewFrame); previewFrame = 0; }
+}
+/** What a move takes along: the same items movedView moves (selected and not locked; covers by selection alone). */
+function movingIds(p: DPage): Set<string> {
+  const ids = new Set<string>();
+  for (const x of [...p.boxes, ...p.texts, ...p.notes, ...p.ink, ...p.tables, ...p.pics, ...p.frames]) if (ui.sel.has(x.id) && !x.lock) ids.add(x.id);
+  for (const v of p.covers ?? []) if (ui.sel.has(v.id)) ids.add(v.id);
+  return ids;
+}
+/** The lines of a page with the selection moved, as drawn: the page without what lines never depend on (pen strokes,
+ *  free text, notes, the legend), so working them out costs no more than it must. */
+function linkPrims(p: DPage, linkIds: Set<string>): Prim[] {
+  const lite: DPage = { ...p, ink: [], texts: [], notes: [], legend: undefined };
+  return toPrims(lite, { notes: ui.showNotes, drawing: ui.showDrawing }).filter(q => linkIds.has(q.id));
+}
+function buildMoveLayer(orig: DPage): NonNullable<typeof moveLayer> {
+  const prims = toPrims(orig, { notes: ui.showNotes, drawing: ui.showDrawing });
+  const moving = movingIds(orig), linkIds = new Set(orig.links.map(l => l.id));
+  /* lines are routed by the boxes at their ends and round boxes, tables, pictures and text frames on the way; a
+     wireless line's words also go by where the boxes are */
+  const follow = linkIds.size > 0 && [...orig.boxes, ...orig.tables, ...orig.pics, ...orig.frames].some(x => moving.has(x.id));
+  /* toPrims draws covers, pictures and highlighter strokes, then the lines, then everything else: the lines' place is
+     after the first of the rest */
+  const under = new Set<string>([...(orig.covers ?? []).map(c => c.id), ...orig.pics.map(i => i.id), ...orig.ink.filter(k => k.kind === 'hl').map(k => k.id)]);
+  let at = prims.findIndex(q => !under.has(q.id));
+  if (at < 0) at = prims.length;
+  let html = '', run: Prim[] = [], runMoves = false;
+  const flush = () => { if (run.length) html += runMoves ? `<g data-moving="">${toSvg(run, ui.sel)}</g>` : toSvg(run, ui.sel); run = []; };
+  prims.forEach((q, i) => {
+    if (follow && i === at) { flush(); html += `<g data-links=""></g>`; }
+    if (follow && linkIds.has(q.id)) return;
+    const m = moving.has(q.id);
+    if (m !== runMoves) { flush(); runMoves = m; }
+    run.push(q);
+  });
+  flush();
+  if (follow && at >= prims.length) html += `<g data-links=""></g>`;
+  shown = ''; svg.innerHTML = html;
+  return {
+    orig, groups: [...svg.querySelectorAll<SVGGElement>(':scope > g[data-moving]')],
+    links: follow ? svg.querySelector<SVGGElement>(':scope > g[data-links]') : null, linkIds, lastDx: NaN, lastDy: NaN,
+  };
+}
+function moveTick(m: { orig: DPage; dx: number; dy: number }) {
+  let L = moveLayer;
+  /* drawn again when the page was redrawn under the move (a paint() from elsewhere replaces the groups) */
+  if (!L || L.orig !== m.orig || !L.groups.every(g => g.isConnected) || (L.links && !L.links.isConnected)) L = moveLayer = buildMoveLayer(m.orig);
+  /* the pointer moved less than reaches the screen since the last frame: nothing to redo */
+  if (m.dx === L.lastDx && m.dy === L.lastDy) return;
+  L.lastDx = m.dx; L.lastDy = m.dy;
+  const tr = `translate(${m.dx} ${m.dy})`;
+  for (const g of L.groups) g.setAttribute('transform', tr);
+  if (L.links) L.links.innerHTML = toSvg(linkPrims(movedView(m.orig, m.dx, m.dy), L.linkIds), ui.sel);
 }
 
 /** The page with the selection moved, for drawing during a drag: only the moved items are copied. */

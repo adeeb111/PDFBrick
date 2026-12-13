@@ -153,7 +153,10 @@ export async function openScreenshotStudio() {
   /* removed screenshots are kept until the studio closes, so Undo can bring one back */
   const gone: Shot[] = [];
   let asking = false;
-  const close = () => { shots.forEach(s => s.img.close()); gone.forEach(s => s.img.close()); wrap.remove(); removeEventListener('paste', paste); removeEventListener('keydown', keys, true); removeEventListener('resize', draw); };
+  /* one redraw a frame while the window is being resized */
+  let queued = 0;
+  const framed = () => { if (!queued) queued = requestAnimationFrame(() => { queued = 0; draw(); }); };
+  const close = () => { cancelAnimationFrame(queued); shots.forEach(s => s.img.close()); gone.forEach(s => s.img.close()); wrap.remove(); removeEventListener('paste', paste); removeEventListener('keydown', keys, true); removeEventListener('resize', framed); };
   // closing throws the screenshots away, so it asks first when there are any
   const leave = async () => {
     if (shots.length) { asking = true; try { if (!(await ask(t('Close without saving the changes?'), t('Close without saving')))) return; } finally { asking = false; } }
@@ -166,7 +169,7 @@ export async function openScreenshotStudio() {
     if ((e.target as HTMLElement).closest?.('.capdlg input')) { (e.target as HTMLElement).blur(); return; }
     void leave();
   };
-  addEventListener('keydown', keys, true); addEventListener('resize', draw);
+  addEventListener('keydown', keys, true); addEventListener('resize', framed);
 
   wrap.addEventListener('click', async e => {
     const el = e.target as HTMLElement;

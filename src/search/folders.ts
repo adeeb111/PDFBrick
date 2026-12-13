@@ -83,6 +83,35 @@ class Stopped extends Error {}
 /** A file that takes longer than this to read is listed by its name and left: tried again only once it changes. */
 export const FILE_LIMIT = 20_000;
 class TooLong extends Error {}
+
+/* A file's words read in a worker of their own when it is large (not HTML, whose words are read with the page's own
+   HTML reader, which a worker has not): the window keeps drawing, and a file over its time is really stopped, not only
+   left behind. Where there is no worker (or it cannot start), on the window's thread as before. */
+const OFF_THREAD_FROM = 256 * 1024;
+let reader: Worker | null = null, readerBroken = false, readerSeq = 0, readerIdle: ReturnType<typeof setTimeout> | undefined;
+const readerWaiting = new Map<number, { ok: (u: Unit[]) => void; no: (e: Error) => void }>();
+function stopReader(why: Error) { reader?.terminate(); reader = null; for (const w of readerWaiting.values()) w.no(why); readerWaiting.clear(); }
+function unitsOf(name: string, bytes: Uint8Array, ms: number): Promise<Unit[]> {
+  if (typeof Worker === 'undefined' || readerBroken || bytes.length < OFF_THREAD_FROM || /\.x?html?$/i.test(name)) return Promise.resolve(textUnits(name, bytes));
+  clearTimeout(readerIdle);
+  if (!reader) {
+    reader = new Worker(new URL('./extract.worker.ts', import.meta.url), { type: 'module' });
+    reader.onmessage = (e: MessageEvent<{ id: number; units?: Unit[]; error?: string }>) => {
+      const w = readerWaiting.get(e.data.id); readerWaiting.delete(e.data.id);
+      if (e.data.error !== undefined) w?.no(new Error(e.data.error)); else w?.ok(e.data.units ?? []);
+      /* (let go when nothing has been asked for half a minute) */
+      if (!readerWaiting.size) readerIdle = setTimeout(() => { if (!readerWaiting.size) stopReader(new Error('stopped')); }, 30_000);
+    };
+    /* (a worker that cannot start at all: the window's thread, as before, from now on) */
+    reader.onerror = () => { readerBroken = true; stopReader(new Error('worker failed')); };
+  }
+  const id = ++readerSeq, copy = bytes.slice();
+  return new Promise<Unit[]>((ok, no) => {
+    const timer = setTimeout(() => { if (readerWaiting.has(id)) stopReader(new TooLong()); }, Math.max(1, ms));
+    readerWaiting.set(id, { ok: u => { clearTimeout(timer); ok(u); }, no: e => { clearTimeout(timer); no(e); } });
+    reader!.postMessage({ id, name, bytes: copy }, [copy.buffer]);
+  }).catch(e => { if (e instanceof TooLong) throw e; if (readerBroken) return textUnits(name, bytes); throw e; });
+}
 const OCR_KEY = 'pdfbrick.files.ocr';
 /** Read scanned pages (Your files ▸ Folders): slower, so off until chosen. */
 export const ocrOn = () => { try { return localStorage.getItem(OCR_KEY) === '1'; } catch { return false; } };
@@ -237,7 +266,7 @@ async function update(status: (s: string) => void, asked: () => boolean, full = 
       const inTime = <T>(p: Promise<T>) => Promise.race([p, new Promise<never>((_, no) => setTimeout(() => no(new TooLong()), Math.max(0, until - Date.now())))]);
       try {
         const named = isNamed(f), buf = await inTime(bytesOf(f, i));
-        const units = named ? [] : /\.pdf$/i.test(f.path) ? await inTime(pdfUnits(f.path, buf, () => stop() || late(), status)) : textUnits(f.path, buf);
+        const units = named ? [] : /\.pdf$/i.test(f.path) ? await inTime(pdfUnits(f.path, buf, () => stop() || late(), status)) : await unitsOf(f.path, buf, until - Date.now());
         if (late() && !stop()) throw new TooLong();
         if (removedFolders.has(folder)) break;
         /* a scanned PDF (no words on its first pages) is read from its pictures when Read scanned pages is on */

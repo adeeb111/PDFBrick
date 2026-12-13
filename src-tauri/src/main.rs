@@ -20,6 +20,7 @@ mod taskicon;
 mod bricks;
 mod tray;
 mod meaning;
+mod limits;
 
 fn main() {
     // pdfbrick run TOOL …, pdfbrick tools, pdfbrick help: a run with no window (cli.rs); anything else is the app

@@ -107,11 +107,14 @@ pub async fn list_watch_folder(app: AppHandle, path: String) -> Result<Vec<Entry
 
 /// Forgets a folder picked for watching, so it can no longer be read or written through these commands.
 #[tauri::command]
-pub fn forget_watch_folder(app: AppHandle, path: String) -> Result<(), String> {
+pub async fn forget_watch_folder(app: AppHandle, path: String) -> Result<(), String> {
+    crate::limits::within(crate::limits::LIST, Err("The folder list could not be changed: a folder is not answering.".into()), move || forget_now(&app, path)).await
+}
+fn forget_now(app: &AppHandle, path: String) -> Result<(), String> {
     let given = PathBuf::from(&path);
     let gone = given.canonicalize().ok();
     // by the spelling it was kept under, also while its drive is not there; another folder that cannot be reached is kept
-    change(&app, |list| list.retain(|r| *r != given && gone.as_ref().is_none_or(|g| r != g && r.canonicalize().map_or(true, |c| c != *g))))
+    change(app, |list| list.retain(|r| *r != given && gone.as_ref().is_none_or(|g| r != g && r.canonicalize().map_or(true, |c| c != *g))))
 }
 
 #[tauri::command]

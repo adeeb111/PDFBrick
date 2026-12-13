@@ -17,7 +17,10 @@ export function officeLosses(name: string, bytes: Uint8Array): string[] {
   const names: string[] = [], peek = /^(word\/document\.xml|word\/(header|footer)\d*\.xml|word\/(footnotes|endnotes)\.xml|ppt\/slides\/slide\d+\.xml|xl\/worksheets\/sheet\d+\.xml|xl\/pivotTables\/(_rels\/)?[^/]+\.xml(\.rels)?|xl\/pivotCache\/pivotCacheDefinition[^/]*\.xml)$/;
   let files: Record<string, Uint8Array>, budget = PEEK_ALL, over = false;
   try {
+    let seen = 0;
     files = unzipSync(bytes, { filter: f => {
+      /* (more entries than fit in the file, 46 bytes each at least: a lying directory, not walked for hours) */
+      if (++seen * 46 > bytes.length) throw new Error('damaged');
       if (names.length >= MAX_PARTS) { over = true; return false; }
       names.push(f.name);
       if (!peek.test(f.name)) return false;
@@ -157,7 +160,8 @@ const agreed = new Map<string, string[]>();
  *  opens. (A template on this computer is the usual case, and is not named.) */
 export function outsideTemplate(bytes: Uint8Array): string | undefined {
   try {
-    const z = unzipSync(bytes, { filter: f => f.name === 'word/_rels/settings.xml.rels' && f.originalSize < 1_000_000 }), rels = z['word/_rels/settings.xml.rels'];
+    let seen = 0;
+    const z = unzipSync(bytes, { filter: f => { if (++seen * 46 > bytes.length) throw new Error('damaged'); return f.name === 'word/_rels/settings.xml.rels' && f.originalSize < 1_000_000; } }), rels = z['word/_rels/settings.xml.rels'];
     for (const [r] of (rels ? strFromU8(rels) : '').matchAll(/<(?:\w+:)?Relationship\b[^>]*>/g)) {
       if (!/\bType\s*=\s*["'][^"']*\/attachedTemplate["']/.test(r)) continue;
       const to = (/\bTarget\s*=\s*["']([^"']*)["']/.exec(r)?.[1] ?? '').trim(), m = /^(?:https?|ftp):\/\/([^/?#]+)/i.exec(to) ?? /^(?:file:)?(?:\/\/|\\\\)([^/\\]+)/i.exec(to);

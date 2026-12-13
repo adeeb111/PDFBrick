@@ -891,6 +891,7 @@ async function showQueue(printer: string) {
     const c = t2.closest<HTMLElement>('[data-cancel]');
     if (c) { c.setAttribute('disabled', ''); try { await cancelJob(printer, Number(c.dataset.cancel)); toast(t('Cancelled. A page already at the printer may still come out.')); } catch (err) { toast(String((err as Error).message ?? err), 'bad'); } void fill(); }
   });
-  const timer = setInterval(() => void fill(), 3000);
+  /* (not while the window is minimised or hidden: nobody sees the queue then) */
+  const timer = setInterval(() => { if (!document.hidden) void fill(); }, 3000);
   await fill();
 }

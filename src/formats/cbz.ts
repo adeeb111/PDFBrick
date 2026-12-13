@@ -9,11 +9,13 @@ const PAGE = /\.(jpe?g|png|webp|gif|bmp)$/i, MAX_PAGES = 2000, MAX_TOTAL = 1024 
 
 export function readCbz(bytes: Uint8Array): { pages: { name: string; bytes: Uint8Array }[]; title: string; skipped: string[] } {
   if (bytes[0] !== 0x50 || bytes[1] !== 0x4b) throw new Error(bytes[0] === 0x52 && bytes[1] === 0x61 ? t('it is a RAR archive (CBR) named .cbz; only zip comic books are read') : t('it is not a zip archive'));
-  let total = 0, count = 0;
+  let total = 0, count = 0, seen = 0;
   const skipped = new Set<string>();
   let files: ReturnType<typeof unzipSync>;
   try { files = unzipSync(bytes, {
     filter: f => {
+      /* (more entries than fit in the file, 46 bytes each at least: a lying directory, not walked for hours) */
+      if (++seen * 46 > bytes.length) throw new Error(t('the file looks damaged or cut short'));
       const junk = /(^|\/)(__MACOSX|\.)/.test(f.name), page = PAGE.test(f.name) && !junk;
       if (!page && !/(^|\/)comicinfo\.xml$/i.test(f.name)) { if (!f.name.endsWith('/') && !junk) skipped.add(f.name.split('/').pop()!); return false; }
       if (f.originalSize > MAX_ONE) throw new Error(t('{name} would unpack to more than {mb} MB', { name: f.name, mb: 150 }));

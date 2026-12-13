@@ -27,6 +27,13 @@ export interface AppState {
 
 export const controller = new DocumentController();
 export const renderer = new Renderer();
+/* the page engine starts once the window is shown and quiet, not before it */
+if (typeof window !== 'undefined') {
+  /* (a stand-in renderer in the tests may have no warm) */
+  const warm = () => { try { (renderer as { warm?: () => void }).warm?.(); } catch { /* it starts on first use instead */ } };
+  if ('requestIdleCallback' in window) (window as unknown as { requestIdleCallback(f: () => void, o: object): void }).requestIdleCallback(warm, { timeout: 3000 });
+  else setTimeout(warm, 500);
+}
 /* a document the PDF engine could not open again after it was started again is named, not left blank */
 renderer.onLost = ids => {
   const names = ids.map(id => { try { return controller.get(id).name; } catch { return ''; } }).filter(Boolean);

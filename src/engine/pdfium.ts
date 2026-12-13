@@ -6,6 +6,7 @@ import { createPdfiumEngine } from '@embedpdf/engines/pdfium-worker-engine';
 import { MatchFlag, PdfAnnotationSubtype, PdfActionType, Task, PdfErrorCode, type PdfErrorReason, type PdfDocumentObject, type SearchResult, type PdfLinkAnnoObject } from '@embedpdf/models';
 import wasmUrl from '@embedpdf/pdfium/pdfium.wasm?url';
 import { closeChars } from './text-chars';
+import { within, TimeLimit } from '../core/time-limit';
 
 /** A link on a page, in page points: a page of this file, or a web or mail address. */
 export interface PageLink { x: number; y: number; w: number; h: number; page?: number; uri?: string }
@@ -23,6 +24,11 @@ const MAX_PICTURES = MEM_GB <= 2 ? 60 : MEM_GB <= 4 ? 120 : 240;
 const MAX_PICTURE_BYTES = (MEM_GB <= 2 ? 48 : MEM_GB <= 4 ? 96 : 192) * 1024 * 1024;
 /** How long closing a document waits for engine calls still running on it before closing it anyway. */
 const RETIRE_WAIT_MS = 15_000;
+/* how long one page may take to draw, and a file to open, before the engine is taken as stuck (a hostile or broken
+   page that never ends) and started again: every other page, thumbnail and tool waits behind it in the one worker.
+   Generous, for a slow PC that is busy with other work and the largest pages (64 megapixels). */
+const DRAW_LIMIT_MS = 180_000;
+const OPEN_LIMIT_MS = 300_000;
 /** How long a picture's address stays valid after it is let go: an image that was just handed it may still be
  *  loading, and revoking the address at once would leave that page blank. */
 const REVOKE_DELAY_MS = 10_000;
@@ -69,7 +75,11 @@ function safeExtractText(engine: Engine): Engine['extractText'] {
 }
 
 export class Renderer {
-  private engine: Engine;
+  /* the engine (a worker and 4.6 MB of WebAssembly) starts on first use, or in a quiet moment after the window is
+     shown (warm): it was started before the first window, even for the start screen, Tools or Settings */
+  private made: Engine | null = null;
+  private get engine(): Engine { return this.made ??= Renderer.make(); }
+  private set engine(e: Engine) { this.made = e; }
   private loaded = new Map<string, Loaded>();
   private pending = new Map<string, Promise<Loaded>>();
   private urls = new Map<string, string>(); /* cache key -> object URL */
@@ -77,7 +87,8 @@ export class Renderer {
   private bytes = 0;
   private drawing = new Map<string, Promise<string>>(); /* renders in flight, by cache key */
 
-  constructor() { this.engine = Renderer.make(); }
+  /** Starts the engine now, so the first file opens at once (called when the app is idle after starting). */
+  warm() { void this.engine; }
   private static make(): Engine {
     // the engine's worker is made from a blob, where a relative address means nothing: in dev mode the wasm's address
     // is /node_modules/..., and without a full address the engine never starts and no page is drawn
@@ -109,6 +120,11 @@ export class Renderer {
   private owner = new WeakMap<PdfDocumentObject, Engine>();
   /** A failure that means the engine itself is gone, not that one page or file is bad. */
   private static crashed = (e: unknown) => /RuntimeError|unreachable|memory access out of bounds|out of memory|Aborted\(|worker (?:terminated|crashed|error)|OOM/i.test(String((e as Error)?.message ?? e));
+
+  /** An engine call ran past its time limit: that engine is stuck on something (it answers one call at a time), so
+   *  it is replaced, unless it was already. The call that ran out fails with `TimeLimit`; the rest go on in the new one. */
+  private stuck(engine: Engine) { if (engine === this.engine) void this.restart(); }
+  static timedOut = (e: unknown) => e instanceof TimeLimit;
 
   /** The revision each document last asked for: a slower, older load must not replace it. */
   private wanted = new Map<string, number>();
@@ -160,7 +176,7 @@ export class Renderer {
       const buf = bufferOf(bytes), engine = this.engine;
       let doc: PdfDocumentObject;
       try {
-        doc = await engine.openDocumentBuffer({ id: key, content: buf }).toPromise();
+        doc = await within(engine.openDocumentBuffer({ id: key, content: buf }).toPromise(), OPEN_LIMIT_MS, t('Opening the file'), () => this.stuck(engine));
       } catch (e) {
         /* (the engine was replaced while it opened: the new one is asked) */
         if (engine !== this.engine) return this.loaded.get(docId) ?? this.sync(docId, revId, bytes);
@@ -215,7 +231,7 @@ export class Renderer {
    */
   async withDoc<T>(bytes: Uint8Array, fn: (e: Engine, doc: PdfDocumentObject) => Promise<T>, password?: string): Promise<T> {
     const id = `tmp-${Math.random().toString(36).slice(2)}`, engine = this.engine;
-    const doc = await engine.openDocumentBuffer({ id, content: bufferOf(bytes) }, password ? { password } : undefined).toPromise();
+    const doc = await within(engine.openDocumentBuffer({ id, content: bufferOf(bytes) }, password ? { password } : undefined).toPromise(), OPEN_LIMIT_MS, t('Opening the file'), () => this.stuck(engine));
     try { return await fn(engine, doc); }
     finally { if (engine === this.engine) await engine.closeDocument(doc).toPromise().catch(() => {}); }
   }
@@ -224,7 +240,7 @@ export class Renderer {
    *  as a Uint8ClampedArray of their own, exactly width x height x 4 long, so `new ImageData(px.data, …)` takes them
    *  without a copy. */
   async pixels(e: Engine, doc: PdfDocumentObject, index: number, scale: number) {
-    const img = await e.renderPageRaw(doc, this.pageAt(doc, index), { scaleFactor: scale, withAnnotations: true, withForms: true }).toPromise();
+    const img = await within(e.renderPageRaw(doc, this.pageAt(doc, index), { scaleFactor: scale, withAnnotations: true, withForms: true }).toPromise(), DRAW_LIMIT_MS, t('Drawing a page'), () => this.stuck(e));
     return img as unknown as { data: Uint8ClampedArray<ArrayBuffer>; width: number; height: number };
   }
 
@@ -253,7 +269,8 @@ export class Renderer {
     const p = (async () => {
       // withForms: PDFium's page drawing leaves out form fields (their boxes and the answers typed in them); they are
       // drawn by the form layer, as other readers show them
-      const blob = await this.use(l.doc, this.engine.renderPage(l.doc, pg, { scaleFactor: scale, withAnnotations: true, withForms: true }).toPromise());
+      const engine = this.engine;
+      const blob = await this.use(l.doc, within(engine.renderPage(l.doc, pg, { scaleFactor: scale, withAnnotations: true, withForms: true }).toPromise(), DRAW_LIMIT_MS, t('Drawing a page'), () => this.stuck(engine)));
       const url = URL.createObjectURL(blob);
       // a newer revision may have replaced this one while it drew; only the current one is cached
       if (this.loaded.get(docId) === l) {

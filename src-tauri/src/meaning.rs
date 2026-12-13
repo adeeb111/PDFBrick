@@ -18,19 +18,24 @@ pub fn meaning_ready(app: tauri::AppHandle) -> bool {
     FILES.iter().all(|n| path(&app, n).is_some())
 }
 
+/// async: the 30 MB model was read on the window's thread.
 #[tauri::command]
-pub fn meaning_read(app: tauri::AppHandle, name: String) -> Result<tauri::ipc::Response, String> {
-    let p = path(&app, &name).ok_or_else(|| "The meaning model is not in this copy of PDFBrick.".to_string())?;
-    Ok(tauri::ipc::Response::new(std::fs::read(p).map_err(|e| e.to_string())?))
+pub async fn meaning_read(app: tauri::AppHandle, name: String) -> Result<tauri::ipc::Response, String> {
+    crate::files::off_thread(move || {
+        let p = path(&app, &name).ok_or_else(|| "The meaning model is not in this copy of PDFBrick.".to_string())?;
+        Ok(tauri::ipc::Response::new(std::fs::read(p).map_err(|e| e.to_string())?))
+    }).await
 }
 
 /// Ask PDFBrick's knowledge packs shipped in the installer (packs/linux.json: tldr-pages). Only the packs named here.
 const PACKS: [&str; 1] = ["linux.json"];
 #[tauri::command]
-pub fn pack_read(app: tauri::AppHandle, name: String) -> Result<tauri::ipc::Response, String> {
+pub async fn pack_read(app: tauri::AppHandle, name: String) -> Result<tauri::ipc::Response, String> {
     if !PACKS.contains(&name.as_str()) { return Err("Not a knowledge pack.".to_string()); }
-    let p = app.path().resource_dir().map_err(|e| e.to_string())?.join("packs").join(&name);
-    Ok(tauri::ipc::Response::new(std::fs::read(p).map_err(|_| "This pack is not in this copy of PDFBrick.".to_string())?))
+    crate::files::off_thread(move || {
+        let p = app.path().resource_dir().map_err(|e| e.to_string())?.join("packs").join(&name);
+        Ok(tauri::ipc::Response::new(std::fs::read(p).map_err(|_| "This pack is not in this copy of PDFBrick.".to_string())?))
+    }).await
 }
 
 #[cfg(test)]

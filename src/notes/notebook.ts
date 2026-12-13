@@ -332,6 +332,7 @@ async function asPicture(bytes: Uint8Array): Promise<string | null> {
     const k = Math.min(1, 1600 / bmp.width), c = document.createElement('canvas');
     c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
     c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
+    bmp.close(); /* its decoded pixels let go now */
     /* a photo (JPEG, WebP) stays a JPEG; a drawing or a screenshot (PNG, GIF) a PNG */
     const isJpeg = (bytes[0] === 0xff && bytes[1] === 0xd8) || (bytes[0] === 0x52 && bytes[8] === 0x57 && bytes[9] === 0x45);
     return c.toDataURL(isJpeg ? 'image/jpeg' : 'image/png', 0.88);

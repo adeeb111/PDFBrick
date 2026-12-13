@@ -29,7 +29,8 @@ async function ocrOpen(canvas: HTMLCanvasElement, lang: string): Promise<Ocr | n
     const { createWorker } = await import('tesseract.js');
     const opts = { workerPath: `${base}worker.min.js`, corePath: base, langPath: base, gzip: true, workerBlobURL: false, cacheMethod: 'none' } as never;
     /* (a model that cannot load falls back to English alone) */
-    const worker = await createWorker(lang.split('+'), 1, opts).catch(e => (lang === 'eng' ? Promise.reject(e) : createWorker(['eng'], 1, opts)));
+    const { startLimited, readLimited } = await import('../text/ocr-limits');
+    const worker = await startLimited(createWorker(lang.split('+'), 1, opts).catch(e => (lang === 'eng' ? Promise.reject(e) : createWorker(['eng'], 1, opts))));
     return {
       async read(r) {
         // a close-up read sends only that part of the picture to the OCR worker, not the whole picture each time
@@ -39,7 +40,7 @@ async function ocrOpen(canvas: HTMLCanvasElement, lang: string): Promise<Ocr | n
           src = document.createElement('canvas'); src.width = w; src.height = h;
           src.getContext('2d')!.drawImage(canvas, x, y, w, h, 0, 0, w, h); dx = x; dy = y;
         }
-        const res = await worker.recognize(src, {} as never, { blocks: true } as never);
+        const res = await readLimited(worker, worker.recognize(src, {} as never, { blocks: true } as never));
         const blocks = (res.data as unknown as { blocks?: { paragraphs: { lines: { words: W[] }[] }[] }[] }).blocks ?? [];
         const out: CpWord[] = [];
         for (const b of blocks) for (const p of b.paragraphs) for (const l of p.lines) for (const w of l.words)
