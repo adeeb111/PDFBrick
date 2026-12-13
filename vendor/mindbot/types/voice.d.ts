@@ -74,7 +74,7 @@ export declare function onDay(rule: string, d: Date): boolean;
 export declare function factCards(phrase: string): Card[];
 /** Forgets the notes a phrase names; how many. */
 /** Forgets the notes kept at or after a time (their key holds when they were made). */
-export declare function forgetFactsSince(since: number): number;
+export declare function forgetFactsSince(since: number, until?: number): number;
 export declare function forgetFacts(phrase: string): number;
 /** What you told Ask to keep that a question is about ("what's my blood pressure pill?"), best first. */
 export declare function factsAbout(question: string): string[];

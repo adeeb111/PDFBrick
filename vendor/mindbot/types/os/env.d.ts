@@ -38,6 +38,12 @@ export declare function machine(host?: Host): Promise<Machine | null>;
 export declare const lastMachine: () => Machine | null;
 export declare const forgetMachine: () => void;
 export { pressure } from './pressure';
+/** The operating system MindBot itself runs on, as Node or the browser says (null when neither can tell): for when the
+ *  host's figures leave it out. */
+export declare function runtimeOs(): string | null;
+/** "What is using my memory?" when the other programs can't be seen: where to look on the OS it runs on (the host's
+ *  word for it, else the runtime's), and no advice for an OS it can't name. */
+export declare function cantSeePrograms(m: Pick<Machine, 'os' | 'from'>): string;
 /** A question about this machine, answered from what can be seen; null when it isn't one. */
 export declare function askMachine(text: string, host?: Host): Promise<{
     text: string;

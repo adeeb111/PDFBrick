@@ -24,8 +24,8 @@ export interface Clause {
     parts: Map<string, string>;
 }
 /** The same clause said the one way: of the verbs that name its situation, the most common that says every role the
- *  clause has, two of them as its subject and object (kept as said when its subject would stay the same) (so "Brant works for Nokia" and "Nokia employs Brant" are both
- *  "Nokia employs Brant"; "Bo sold the bike to Ana" is "Ana bought the bike from Bo"). Null when the verb's senses
+ *  clause has, two of them as its subject and object (kept as said when its subject would stay the same) (so "Brant works for Corvane" and "Corvane employs Brant" are both
+ *  "Corvane employs Brant"; "Bo sold the bike to Ana" is "Ana bought the bike from Bo"). Null when the verb's senses
  *  don't take every part, when no verb says them all (nothing is dropped), or when it is said that way already. */
 export declare function sayOneWay(c: Clause): Clause | null;
 /** A verb's irregular past ("lend": "lent"), or null. */

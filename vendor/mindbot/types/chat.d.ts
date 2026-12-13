@@ -6,7 +6,7 @@ import { type Comparison } from './compare';
 import { type Meaning } from './meaning';
 import { type Facts } from './ontology';
 import type { Here } from './here';
-import type { WorkStep, Kind } from './host';
+import type { WorkStep, Kind, Offer } from './host';
 export interface Cite {
     path: string;
     name: string;
@@ -186,7 +186,8 @@ export type Reply = ({
 }) & {
     lead?: string; /** up to three short messages to send next with one tap (style.ts: nextSteps) */
     next?: string[]; /** the folder where Ask's words wait to be translated (shown with a button to open it) */
-    langDir?: string;
+    langDir?: string; /** something the app can run next (Host.measure's offer): a button; the app runs it, and only when it is pressed */
+    offer?: Offer;
 };
 export interface Msg {
     id: string;
@@ -304,11 +305,12 @@ export interface Sources {
     }[];
     now?: Date;
 }
+/** "hi" alone, or an empty message: the host's own words (Host.words.hello), else a line that names no app. */
+export declare const HELLO = "Hi. What can I help with?";
+/** "what did I tell you" with nothing told: the host's own words (Host.words.nothingTold), else MindBot's. */
+export declare const NOTHING_TOLD = "Nothing yet. Tell me your name, something to remember, or a date.";
 export declare const NO_INDEX = "No folders are indexed yet. Add the folders with your files, then ask again.";
 export declare const NOT_FOUND = "I couldn't find that in your files.";
-/** A short message that only makes sense with the question before it, made whole: "and the deposit?" after "what is
- *  the monthly rent?" is "what is the deposit?"; "what about last year?" after "how much did we pay Acme this year?"
- *  swaps the time. Null when the message stands on its own. */
 /** "no, I meant Ghana": the question before about that instead, when it is a correction and no other reading took it. */
 export declare function correctedTo(prev: string, text: string): string | null;
 /** "how big is it?" after a question that named two things ("how far is Lyon from Turin?"): which one, asked, rather
@@ -322,7 +324,7 @@ export declare function respond(text: string, given: Sources): Promise<Reply>;
 export declare function gibberish(text: string): boolean;
 /** "Invoice · Acme Supplies Ltd · $3,100.00 · 4 Mar 2026" */
 export declare function factLine(f: Facts, /** the file, to add its bill's stage when the connections show one ("Paid · receipt-12.pdf") */ path?: string): string;
-/** A question about Ask PDFBrick itself: how it works, whether it is online or an AI. */
+/** A question about Ask itself: how it works, whether it is online or an AI ("how does Ask <the app's name> work"). */
 export declare const aboutMe: (q: string) => boolean;
 export declare function thread(): Msg[];
 /** Kept under its budget (memory.ts): the oldest messages go first. */
