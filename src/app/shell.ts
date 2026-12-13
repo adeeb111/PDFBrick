@@ -245,9 +245,14 @@ export function mountShell(app: HTMLElement) {
     if (e.key === 'Delete' && tabs[at].dataset.doc) { e.preventDefault(); void closeDoc(tabs[at].dataset.doc); }
   });
 
-  // Drop PDFs anywhere in the window to open them.
+  // Drop PDFs anywhere in the window to open them. While files are over the window, every drop box lights up.
+  void import('../ui/drop').then(d => d.wireDropBoxes());
+  const over = (on: boolean) => void import('../ui/drop').then(d => d.filesOver(on));
+  app.addEventListener('dragenter', e => { if (e.dataTransfer?.types.includes('Files')) over(true); });
+  app.addEventListener('dragleave', e => { if (!e.relatedTarget) over(false); });
   app.addEventListener('dragover', e => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
   app.addEventListener('drop', async e => {
+    over(false);
     if (!e.dataTransfer?.files.length) return;
     e.preventDefault();
     // taken now: the browser empties the drop's data once this handler has returned (at the first await)
@@ -413,7 +418,8 @@ async function listenForDrops(app: HTMLElement) {
   const n = await import('./native');
   if (!n.isTauri()) return;
   const { getCurrentWebview } = await import('@tauri-apps/api/webview');
-  const zone = (on: boolean) => app.querySelector('.dropzone')?.classList.toggle('over', on);
+  const { filesOver } = await import('../ui/drop');
+  const zone = (on: boolean) => { app.querySelector('.dropzone')?.classList.toggle('over', on); filesOver(on); };
   await getCurrentWebview().onDragDropEvent(async e => {
     const p = e.payload;
     if (p.type === 'enter' || p.type === 'over') { zone(true); return; }

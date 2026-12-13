@@ -286,7 +286,7 @@ async function drawList(page: HTMLElement) {
   const ext = (n: string) => (n.split('.').pop() ?? '').toUpperCase().slice(0, 5);
   page.querySelector('.yfgrid')!.innerHTML = shown.slice(0, 300).map((f, i) => `<div class="yftile" role="listitem" draggable="true" data-drag="${i}" title="${esc(t('Drag onto a category to move it there'))}">
       <button class="yfthumb press" data-yfprev="${i}" aria-label="${esc(t('Preview {name}', { name: f.e.name }))}"><span class="yfth" data-thumb="${i}">${svg(tileIcon(f))}<i>${esc(ext(f.e.name))}</i></span></button>
-      <div class="yfmeta"><b title="${esc(f.e.path)}">${esc(f.e.name)}</b><small>${esc(line(f))}</small>${asked && query.words.length ? snippetOf(f, query) : ''}<span class="yfbadges">${soon(f)}${f.dup && cat !== 'dups' ? `<span class="yfdue">${esc(t('Has a copy'))}</span>` : ''}</span></div>
+      <div class="yfmeta"><b title="${esc(plainPath(f.e.path))}">${esc(f.e.name)}</b><small>${esc(line(f))}</small>${/\.pdf$/i.test(f.e.name) ? `<small class="yfpgs" data-pages="${i}">${esc(pagesText(pageCounts.get(`${f.e.path}|${f.e.modified}`)))}</small>` : ''}${asked && query.words.length ? snippetOf(f, query) : ''}<span class="yfbadges">${soon(f)}${f.dup && cat !== 'dups' ? `<span class="yfdue">${esc(t('Has a copy'))}</span>` : ''}</span></div>
       <div class="yftools">${OPENS.test(f.e.name) ? `<button class="secondary press yfo" data-yfopen="${i}">${esc(t('Open'))}</button>` : `<button class="secondary press yfo yfshow" data-yfshow="${i}" aria-label="${esc(t('Show in folder'))}" title="${esc(t('PDFBrick does not open this kind of file: its folder opens, with the file chosen'))}">${svg(ICONS.folder, 'ico sm')}<span>${esc(t('Show in folder'))}</span></button>`}<span class="spacer"></span>
         <button class="iconbtn press" data-yfprev="${i}" aria-label="${esc(t('Preview {name}', { name: f.e.name }))}" title="${esc(t('Preview'))}">${svg(ICONS.eye)}</button>
         <button class="iconbtn press" data-yfdel="${i}" aria-label="${esc(t('Delete {name}', { name: f.e.name }))}" title="${esc(t('Delete'))}">${svg(ICONS.trash)}</button>
@@ -298,6 +298,11 @@ async function drawList(page: HTMLElement) {
 
 /* ---------------------------------------------------------------- thumbnails and preview */
 const thumbs = new Map<string, string>();
+/* how many pages each PDF has, read when its thumbnail is drawn (the same opening of the file), shown on its tile */
+const pageCounts = new Map<string, number>();
+/** A path as people know it: without Windows' long-path start (\\?\), which the index keeps. */
+const plainPath = (p: string) => p.replace(/^\\\\\?\\(UNC\\)?/i, (_m, unc?: string) => (unc ? '\\\\' : ''));
+const pagesText = (n: number | undefined) => (n ? tn(n, '{n} page', '{n} pages') : '');
 /** At most 400 thumbnails are kept; one let go frees its picture too. */
 export function keepThumbs(list: Map<string, string> = thumbs, most = 400) {
   while (list.size > most) { const [k, url] = list.entries().next().value!; list.delete(k); if (url.startsWith('blob:')) URL.revokeObjectURL(url); }
@@ -315,11 +320,13 @@ function thumbnails(page: HTMLElement) {
       const el = en.target as HTMLElement, f = shown[Number(el.dataset.thumb)];
       if (!f || !/\.(pdf|png|jpe?g|webp)$/i.test(f.e.name)) continue;
       const key = `${f.e.path}|${f.e.modified}`, done = thumbs.get(key);
-      if (done) { el.innerHTML = `<img src="${done}" alt="">`; el.classList.add('pic'); continue; }
+      const count = (n: number | undefined) => { const c = page.querySelector<HTMLElement>(`[data-pages="${el.dataset.thumb}"]`); if (c && n) c.textContent = pagesText(n); };
+      if (done) { el.innerHTML = `<img src="${done}" alt="">`; el.classList.add('pic'); count(pageCounts.get(key)); continue; }
       thumbQueue.push(async () => {
         try {
-          const url = await thumbOf(f);
-          if (url) { thumbs.set(key, url); keepThumbs(); if (el.isConnected) { el.innerHTML = `<img src="${url}" alt="">`; el.classList.add('pic'); } }
+          const got = await thumbOf(f);
+          if (got?.pages) { pageCounts.set(key, got.pages); while (pageCounts.size > 2000) pageCounts.delete(pageCounts.keys().next().value!); }
+          if (got) { thumbs.set(key, got.url); keepThumbs(); if (el.isConnected) { el.innerHTML = `<img src="${got.url}" alt="">`; el.classList.add('pic'); count(got.pages); } }
         } catch { /* the icon stays */ }
       });
       runThumbs();
@@ -329,14 +336,14 @@ function thumbnails(page: HTMLElement) {
 }
 /** A page picture of our own: the renderer's links end when its document is closed, and thumbnails are kept after. */
 async function keepUrl(u: string): Promise<string> { return URL.createObjectURL(await (await fetch(u)).blob()); }
-async function thumbOf(f: Filed): Promise<string | null> {
+async function thumbOf(f: Filed): Promise<{ url: string; pages?: number } | null> {
   const { readIndexed } = await import('../search/folders');
   const bytes = await readIndexed(f.e.path);
   if (/\.pdf$/i.test(f.e.name)) {
     const { renderer } = await import('../app/state'), id = `thumb:${f.e.path}`;
-    try { await renderer.sync(id, 1, bytes); return await keepUrl(await renderer.page(id, 0, 0.4)); } finally { await renderer.close(id); }
+    try { const l = await renderer.sync(id, 1, bytes); return { url: await keepUrl(await renderer.page(id, 0, 0.4)), pages: l.doc.pages.length }; } finally { await renderer.close(id); }
   }
-  return URL.createObjectURL(new Blob([bytes as BlobPart], { type: /\.png$/i.test(f.e.name) ? 'image/png' : /\.webp$/i.test(f.e.name) ? 'image/webp' : 'image/jpeg' }));
+  return { url: URL.createObjectURL(new Blob([bytes as BlobPart], { type: /\.png$/i.test(f.e.name) ? 'image/png' : /\.webp$/i.test(f.e.name) ? 'image/webp' : 'image/jpeg' })) };
 }
 
 /** A look at a file without opening it: the first six pages of a PDF, a picture, a web page as it shows, the first
@@ -347,7 +354,7 @@ async function preview(page: HTMLElement, i: number) {
   const wrap = document.createElement('div');
   wrap.className = 'dialog-wrap yfprevwrap';
   wrap.innerHTML = `<div class="dialog yfprev" role="dialog" aria-modal="true" aria-label="${esc(t('Preview {name}', { name: f.e.name }))}">
-    <div class="yfprevhead"><span class="yfth">${svg(tileIcon(f))}</span><div><h2>${esc(f.e.name)}</h2><small class="hint">${esc(catName(f.s.cat))} · ${esc(f.e.path)}</small></div><span class="spacer"></span>
+    <div class="yfprevhead"><span class="yfth">${svg(tileIcon(f))}</span><div><h2>${esc(f.e.name)}</h2><small class="hint">${esc([catName(f.s.cat), pagesText(pageCounts.get(`${f.e.path}|${f.e.modified}`)), plainPath(f.e.path)].filter(Boolean).join(' · '))}</small></div><span class="spacer"></span>
       <button class="iconbtn press" data-pv="prev" aria-label="${esc(t('Previous file'))}"${i ? '' : ' disabled'}>${svg('<path d="M15 6l-6 6 6 6"/>')}</button><button class="iconbtn press" data-pv="next" aria-label="${esc(t('Next file'))}"${i < shown.length - 1 ? '' : ' disabled'}>${svg('<path d="m9 6 6 6-6 6"/>')}</button>
       <button class="iconbtn press" data-pv="del" aria-label="${esc(t('Delete'))}" title="${esc(t('Delete'))}">${svg(ICONS.trash)}</button>${OPENS.test(f.e.name) ? `<button class="primary press" data-pv="open">${esc(t('Open'))}</button>` : `<button class="primary press" data-pv="show">${esc(t('Show in folder'))}</button>`}<button class="iconbtn press" data-pv="x" aria-label="${esc(t('Close (Esc)'))}">${svg('<path d="M6 6l12 12M18 6 6 18"/>')}</button></div>
     <div class="yfprevbody" tabindex="0"><p class="hint" role="status">${esc(t('Loading the preview…'))}</p></div></div>`;
@@ -377,7 +384,7 @@ async function preview(page: HTMLElement, i: number) {
 export const webPreview = (html: string) => html.replace(/<script\b[\s\S]*?<\/script\s*>/gi, '').replace(/<meta\b[^>]*http-equiv\s*=\s*["']?\s*refresh[^>]*>/gi, '');
 async function previewHtml(f: Filed): Promise<string> {
   const name = f.e.name;
-  if (/\.(png|jpe?g|webp)$/i.test(name)) { const url = await thumbOf(f); return url ? `<img class="yfprevpic" src="${url}" alt="">` : ''; }
+  if (/\.(png|jpe?g|webp)$/i.test(name)) { const got = await thumbOf(f); return got ? `<img class="yfprevpic" src="${got.url}" alt="">` : ''; }
   const { readIndexed } = await import('../search/folders');
   if (/\.pdf$/i.test(name)) {
     const bytes = await readIndexed(f.e.path), { renderer } = await import('../app/state'), id = `preview:${f.e.path}`;

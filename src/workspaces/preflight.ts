@@ -4,13 +4,14 @@ import { state, controller } from '../app/state';
 import { esc, download } from '../app/dom';
 import { t, tn, currentLang } from '../i18n/i18n';
 import type { Check, Level, Profile } from '../inspect/preflight';
+import { emptyDrop } from '../ui/drop';
 
 let profile: Profile = 'print';
 const ICON: Record<Level, string> = { ok: '<path d="m5 12 5 5 9-10"/>', info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.5"/>', warn: '<path d="M12 4 2 20h20zM12 10v4M12 17v.5"/>', fail: '<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/>' };
 const CLS: Record<Level, string> = { ok: 'ok', info: 'info', warn: 'note', fail: 'warn' };
 
 export async function mountPreflight(body: HTMLElement, still: () => boolean) {
-  if (!state.activeDoc) { body.innerHTML = `<div class="empty"><div class="drop"><h1>${esc(t('Preflight'))}</h1><p>${esc(t('Open a PDF to check it is ready for print, archiving or screens.'))}</p></div></div>`; return; }
+  if (!state.activeDoc) { body.innerHTML = emptyDrop(t('Preflight'), t('Open a PDF to check it is ready for print, archiving or screens.')); return; }
   const d = controller.get(state.activeDoc), rev = controller.current(d.id);
   body.innerHTML = `<p class="hint" style="padding:24px">${esc(t('Checking…'))}</p>`;
   let r: Awaited<ReturnType<typeof import('../inspect/preflight').preflight>>;

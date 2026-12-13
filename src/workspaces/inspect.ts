@@ -6,21 +6,67 @@ import { esc, $, toast, download } from '../app/dom';
 import { investigate, type Section } from '../inspect/detective';
 import { words, diffWords, alignPages, type Part } from '../inspect/diff';
 import { t, tn, currentLang, timeOfDay, dateTime } from '../i18n/i18n';
+import { emptyDrop, dropBox } from '../ui/drop';
 
-type Tab = 'detective' | 'preflight' | 'fonts' | 'structure' | 'size' | 'compare' | 'files' | 'packets' | 'history' | 'imports' | 'sources' | 'check' | 'twin' | 'collect' | 'across' | 'fusion' | 'simulator';
-let tab: Tab = 'detective';
+type Tab = 'home' | 'detective' | 'preflight' | 'fonts' | 'structure' | 'size' | 'compare' | 'files' | 'packets' | 'history' | 'imports' | 'sources' | 'check' | 'twin' | 'collect' | 'across' | 'fusion' | 'simulator';
+/* (none until Inspect is first opened: with no file open it starts at the overview, with one at PDF Detective) */
+let tab: Tab | null = null;
 let root: HTMLElement;
 let compareSrc: { a: { name: string; bytes: Uint8Array } | null; b: { name: string; bytes: Uint8Array } | null } = { a: null, b: null };
 
 const ICON: Record<string, string> = { ok: '<path d="m5 12 5 5 9-10"/>', note: '<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16v.5"/>', warn: '<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17v.5"/>' };
 
+/* Inspect's tools, in the side list and on the overview: the group, the name, one short line and a flat icon
+   (24px grid, the toolbox's family). Read when drawn, so they are in the chosen language. */
+type Item = { tab: Tab; group: 'check' | 'compare' | 'values'; name: () => string; line: () => string; icon: string; pack?: string };
+const ITEMS: Item[] = [
+  { tab: 'check', group: 'check', name: () => t('Before sending'), line: () => t('Totals, dates and references checked'), icon: '<path d="M5 3h14v18H5z"/><path d="m8.5 12 2.5 2.5 4.5-5"/>' },
+  { tab: 'across', group: 'check', name: () => t('Across files'), line: () => t('Where related files disagree'), icon: '<path d="M4 4h9v12H4zM11 8h9v12h-9z"/>' },
+  { tab: 'preflight', group: 'check', name: () => t('Preflight'), line: () => t('Ready for print, archive or screen'), icon: '<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/>' },
+  { tab: 'detective', group: 'check', name: () => t('PDF Detective'), line: () => t('Scripts, hidden text, edits, signatures'), icon: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.8-4.8"/>' },
+  { tab: 'fonts', group: 'check', name: () => t('Fonts'), line: () => t('Whether words copy as they look'), icon: '<path d="M5 20 11 4h2l6 16M8 14h8"/>' },
+  { tab: 'structure', group: 'check', name: () => t('Structure'), line: () => t('The objects the file is made of'), icon: '<path d="M12 3v5M6 13V9h12v4M3 13h6v6H3zM15 13h6v6h-6z"/>' },
+  { tab: 'size', group: 'check', name: () => t('Size'), line: () => t('What makes the file big'), icon: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>' },
+  { tab: 'compare', group: 'compare', name: () => t('Smart compare'), line: () => t('What changed between two PDFs'), icon: '<path d="M4 4h7v16H4zM13 4h7v16h-7z"/><path d="M15.5 10h2.5M15.5 14h2.5"/>' },
+  { tab: 'files', group: 'compare', name: () => t('Compare files'), line: () => t('Line by line, up to six files'), icon: '<path d="M4 6h16M4 10h16M4 14h10M4 18h7"/>' },
+  { tab: 'twin', group: 'compare', name: () => t('Side by side'), line: () => t('Two texts, paragraph by paragraph'), icon: '<path d="M3 5h8v14H3zM13 5h8v14h-8z"/>' },
+  { tab: 'history', group: 'compare', name: () => t('Time Machine'), line: () => t('Every version, and going back'), icon: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/>' },
+  { tab: 'collect', group: 'values', name: () => t('Collect'), line: () => t('Values gathered from many files'), icon: '<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4z"/><path d="M14 17h6M17 14v6"/>' },
+  { tab: 'fusion', group: 'values', name: () => t('Fusion'), line: () => t('Tables from several files as one'), icon: '<path d="M4 5h7v6H4zM13 5h7v6h-7z"/><path d="M7.5 11v3.5h9V11M12 14.5V19"/>' },
+  { tab: 'simulator', group: 'values', name: () => t('Simulator'), line: () => t('Try other numbers in a table'), icon: '<path d="M4 4h16v16H4zM4 10h16M10 10v10"/>' },
+  { tab: 'sources', group: 'values', name: () => t('Sources'), line: () => t('Where each value came from'), icon: '<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.5 6H14a4 4 0 0 1 4 4v5.5"/>' },
+  { tab: 'imports', group: 'values', name: () => t('Imports'), line: () => t('What came in, what was left out'), icon: '<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>' },
+  { tab: 'packets', group: 'values', name: () => t('Packets'), line: () => t('Headers in a network capture'), icon: '<path d="M3 7h18v10H3z"/><path d="M7 11h2M11 11h2M15 11h2M7 14h10"/>', pack: 'network' },
+];
+const GROUP_NAME = { check: () => t('Check'), compare: () => t('Compare'), values: () => t('Values') };
+const OVERVIEW = '<path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/>';
+const svg = (paths: string, cls = 'ico sm') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`;
+const shown = (i: Item) => !i.pack || state.prefs.packNetwork === 'on';
+
 export function mountInspect(el: HTMLElement) {
   root = el;
-  el.innerHTML = `<div class="tabs" role="tablist" aria-label="${esc(t('Inspect'))}">
-      <span class="tabgroup" aria-hidden="true">${esc(t('Check'))}</span><button role="tab" data-tab="check">${esc(t('Before sending'))}</button><button role="tab" data-tab="across">${esc(t('Across files'))}</button><button role="tab" data-tab="preflight">${esc(t('Preflight'))}</button><button role="tab" data-tab="detective">${esc(t('PDF Detective'))}</button><button role="tab" data-tab="fonts">${esc(t('Fonts'))}</button><button role="tab" data-tab="structure">${esc(t('Structure'))}</button><button role="tab" data-tab="size">${esc(t('Size'))}</button><span class="tabgroup" aria-hidden="true">${esc(t('Compare'))}</span><button role="tab" data-tab="compare">${esc(t('Smart compare'))}</button><button role="tab" data-tab="files">${esc(t('Compare files'))}</button><button role="tab" data-tab="twin">${esc(t('Side by side'))}</button><button role="tab" data-tab="history">${esc(t('Time Machine'))}</button><span class="tabgroup" aria-hidden="true">${esc(t('Values'))}</span><button role="tab" data-tab="collect">${esc(t('Collect'))}</button><button role="tab" data-tab="fusion">${esc(t('Fusion'))}</button><button role="tab" data-tab="simulator">${esc(t('Simulator'))}</button><button role="tab" data-tab="sources">${esc(t('Sources'))}</button><button role="tab" data-tab="imports">${esc(t('Imports'))}</button><button role="tab" data-tab="packets" data-pack="network">${esc(t('Packets'))}</button></div>
-    <div class="inspect"></div>`;
-  el.querySelector('.tabs')!.addEventListener('click', e => { const to = (e.target as HTMLElement).closest<HTMLElement>('[data-tab]')?.dataset.tab as Tab; if (to) { tab = to; draw(); } });
+  tab ??= state.activeDoc ? 'detective' : 'home';
+  const rail = (['check', 'compare', 'values'] as const).map(g => `<h2 class="irail-g">${esc(GROUP_NAME[g]())}</h2>${ITEMS.filter(i => i.group === g && shown(i)).map(i => `<button role="tab" data-tab="${i.tab}">${svg(i.icon)}<span>${esc(i.name())}</span></button>`).join('')}`).join('');
+  el.innerHTML = `<div class="insp"><nav class="irail" role="tablist" aria-orientation="vertical" aria-label="${esc(t('Inspect'))}">
+      <button role="tab" data-tab="home">${svg(OVERVIEW)}<span>${esc(t('Overview'))}</span></button>${rail}</nav>
+    <div class="inspect"></div></div>`;
+  el.querySelector('.irail')!.addEventListener('click', e => { const to = (e.target as HTMLElement).closest<HTMLElement>('[data-tab]')?.dataset.tab as Tab; if (to) { tab = to; draw(); } });
+  /* arrow keys move along the list, as in a tab row */
+  el.querySelector('.irail')!.addEventListener('keydown', e => {
+    const k = (e as KeyboardEvent).key; if (k !== 'ArrowDown' && k !== 'ArrowUp') return;
+    const all = [...el.querySelectorAll<HTMLElement>('.irail [data-tab]')], at = all.indexOf(document.activeElement as HTMLElement);
+    if (at < 0) return;
+    e.preventDefault(); all[(at + (k === 'ArrowDown' ? 1 : all.length - 1)) % all.length].focus();
+  });
   draw();
+}
+
+/* the overview: Inspect's tools as tiles, as in Tools, with what each one does; a drop box first when no file is open */
+function overview(body: HTMLElement) {
+  const tiles = (g: Item['group']) => ITEMS.filter(i => i.group === g && shown(i)).map(i => `<div class="tile-wrap"><button class="tile press" data-go="${i.tab}"><span class="tic">${svg(i.icon, 'ico')}</span><span>${esc(i.name())}<small>${esc(i.line())}</small></span></button></div>`).join('');
+  body.innerHTML = `<div class="iover">${state.activeDoc ? '' : dropBox(t('Inspect'), t('Open a file to check it, compare it or read values from it.'))}
+    ${(['check', 'compare', 'values'] as const).map(g => `<section><h2 class="sec">${esc(GROUP_NAME[g]())}</h2><div class="grid tiles">${tiles(g)}</div></section>`).join('')}</div>`;
+  body.onclick = e => { const to = (e.target as HTMLElement).closest<HTMLElement>('[data-go]')?.dataset.go as Tab | undefined; if (to) { tab = to; draw(); } };
 }
 
 /** Opens Smart compare with two sources already chosen (Time Machine uses this). */
@@ -37,11 +83,13 @@ export function compareWith(a: { name: string; bytes: Uint8Array }, b: { name: s
 
 function draw() {
   if (tab === 'packets' && state.prefs.packNetwork !== 'on') { tab = 'detective'; toast(t('Packets is part of the Network engineering pack, which is off. Settings ▸ Packs for your work turns it on, or open a capture file.')); }
-  root.querySelectorAll<HTMLElement>('[data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
-  /* (the chosen tab in view: the row scrolls when the window is narrow) */
-  root.querySelector<HTMLElement>('.tabs [aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  root.querySelectorAll<HTMLElement>('[data-tab]').forEach(b => { b.setAttribute('aria-selected', String(b.dataset.tab === tab)); b.tabIndex = b.dataset.tab === tab ? 0 : -1; });
+  /* (the chosen one in view: the list scrolls when the window is short) */
+  root.querySelector<HTMLElement>('.irail [aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   const body = $('.inspect', root)!;
-  if (tab === 'detective') void detective(body);
+  body.onclick = null;
+  if (tab === 'home') overview(body);
+  else if (tab === 'detective') void detective(body);
   else if (tab === 'compare') compare(body);
   else if (tab === 'fonts') void import('./font-doctor').then(m => m.mountFontDoctor(body, () => tab === 'fonts'));
   else if (tab === 'structure') void import('./structure').then(m => m.mountStructure(body, () => tab === 'structure'));
@@ -62,7 +110,7 @@ function draw() {
 
 // ---------------------------------------------------------------- PDF Detective
 async function detective(body: HTMLElement) {
-  if (!state.activeDoc) { body.innerHTML = `<div class="empty"><div class="drop"><h1>${esc(t('PDF Detective'))}</h1><p>${esc(t('Open a PDF to see what is inside it: scripts, hidden text, layers, attachments, signatures, edits, fonts and pictures.'))}</p></div></div>`; return; }
+  if (!state.activeDoc) { body.innerHTML = emptyDrop(t('PDF Detective'), t('Open a PDF to see what is inside it: scripts, hidden text, layers, attachments, signatures, edits, fonts and pictures.')); return; }
   const d = controller.get(state.activeDoc), rev = controller.current(d.id);
   body.innerHTML = `<p class="hint" style="padding:24px">${esc(t('Looking through the file…'))}</p>`;
   let sections: Section[];
@@ -182,7 +230,7 @@ async function runCompare(body: HTMLElement, A: { name: string; bytes: Uint8Arra
 // ---------------------------------------------------------------- Time Machine
 function history(body: HTMLElement) {
   freeUrls('thumb');
-  if (!state.activeDoc) { body.innerHTML = `<div class="empty"><div class="drop"><h1>${esc(t('Time Machine'))}</h1><p>${esc(t('Open a PDF. Every change you make is kept as a version you can look at, compare or go back to.'))}</p></div></div>`; return; }
+  if (!state.activeDoc) { body.innerHTML = emptyDrop(t('Time Machine'), t('Open a PDF. Every change you make is kept as a version you can look at, compare or go back to.')); return; }
   const d = controller.get(state.activeDoc), cur = controller.current(d.id);
   const revs = [...d.revisions].reverse();
   body.innerHTML = `<div class="timeline"><p class="hint">${esc(t('Versions are kept while the file is open (up to 30). Going back keeps the newer versions, so you can change your mind.'))}</p>

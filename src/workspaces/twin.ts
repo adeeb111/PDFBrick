@@ -9,6 +9,7 @@ import { flowFrame } from '../office/flow';
 import { sanitizeHtml } from '../text/sanitize';
 import { t, tn } from '../i18n/i18n';
 import { matchTwin, type TwinBlock, type TwinPair } from '../inspect/twin-match';
+import { emptyDrop } from '../ui/drop';
 
 /** One side: its paragraphs, and for a Write document the elements they are (edited in place, then written back). */
 interface Side { id: string; name: string; blocks: TwinBlock[]; els?: Element[]; /** a Write document that records tracked changes: shown to read here (Edit tracks them) */ tracked?: boolean }
@@ -67,7 +68,7 @@ export async function mountTwin(body: HTMLElement, outer: () => boolean) {
     window.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'w') pending?.(); }, true);
   }
   const docs = controller.list();
-  if (docs.length < 2) { body.innerHTML = `<div class="empty"><div class="drop"><h1>${esc(t('Side by side'))}</h1><p>${esc(t('Open two documents, such as a text and its translation, to read them paragraph by paragraph.'))}</p></div></div>`; return; }
+  if (docs.length < 2) { body.innerHTML = emptyDrop(t('Side by side'), t('Open two documents, such as a text and its translation, to read them paragraph by paragraph.')); return; }
   /* the open document on the left, another on the right (kept while both stay open) */
   if (!left || !docs.some(d => d.id === left)) left = state.activeDoc && docs.some(d => d.id === state.activeDoc) ? state.activeDoc : docs[0].id;
   if (!right || right === left || !docs.some(d => d.id === right)) right = docs.find(d => d.id !== left)!.id;

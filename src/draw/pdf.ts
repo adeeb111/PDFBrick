@@ -520,6 +520,7 @@ export function saveDrawingsOp(pages: Map<number, DPage>, mode: 'editable' | 'fl
   return {
     kind: 'drawing-save',
     label: mode === 'flatten' ? t('Flattened drawing into pages') : t('Saved drawing'),
+    touched: [...pages.keys()],
     async run(bytes, signal) {
       const build = async (erase: boolean) => {
         stopIfAborted(signal);

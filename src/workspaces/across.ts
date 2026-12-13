@@ -6,6 +6,7 @@ import { controller, state, refresh } from '../app/state';
 import { esc } from '../app/dom';
 import { drawings } from '../draw/store';
 import { t, tn } from '../i18n/i18n';
+import { emptyDrop } from '../ui/drop';
 
 const ICON = { bad: '<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/>', look: '<path d="M12 4 2 20h20zM12 10v4M12 17v.5"/>', ok: '<path d="m5 12 5 5 9-10"/>' };
 let mounts = 0;
@@ -14,7 +15,7 @@ export async function mountAcross(body: HTMLElement, outer: () => boolean) {
   const gen = ++mounts, still = () => outer() && gen === mounts;
   body.innerHTML = `<p class="hint" style="padding:24px" role="status">${esc(t('Reading the files…'))}</p>`;
   const docs = controller.list();
-  if (docs.length + 0 < 1) { body.innerHTML = `<div class="empty"><div class="drop"><h1>${esc(t('Across files'))}</h1><p>${esc(t('Open the documents that belong together (a contract, its proposal, the slides about it) to see where they disagree.'))}</p></div></div>`; return; }
+  if (docs.length + 0 < 1) { body.innerHTML = emptyDrop(t('Across files'), t('Open the documents that belong together (a contract, its proposal, the slides about it) to see where they disagree.')); return; }
   const [{ harvests }, { across }, { readForCheck }, P] = await Promise.all([import('./collect'), import('../inspect/across'), import('./check'), import('../project/project')]);
   const { got, failed } = await harvests();
   if (!still()) return;

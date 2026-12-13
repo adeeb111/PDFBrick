@@ -23,6 +23,7 @@ import { phoneTop, wirePhoneTop } from '../ui/phonetop';
 import { rowEnds, ribbonPlain, syncRow } from '../app/onerow';
 import { topLayer } from '../app/layers';
 import { t, tn, currentLang, locale } from '../i18n/i18n';
+import { emptyDrop } from '../ui/drop';
 
 const PT = 96 / 72;
 let root: HTMLElement, layer: HTMLElement, svg: SVGSVGElement, unsub: (() => void) | null = null;
@@ -52,7 +53,7 @@ export function mountEdit(el: HTMLElement) {
   root = el;
   installFontFaces();
   if (!state.activeDoc) {
-    el.innerHTML = `<div class="empty"><div class="drop"><h1>${esc(t('Edit'))}</h1><p>${esc(t('Open a PDF to add and format text, tables and pictures, or to change the PDF\'s own text.'))}</p></div></div>`;
+    el.innerHTML = emptyDrop(t('Edit'), t('Open a PDF to add and format text, tables and pictures, or to change the PDF\'s own text.'));
     return;
   }
   void defaultFamily().then(f => { baseFamily = f; });

@@ -11,6 +11,15 @@
 .tb-head .seg button { height: 28px; display: flex; align-items: center; justify-content: center; }
 .tb-sections { display: flex; flex-direction: column; gap: 26px; }
 .tb-qhint { margin: 0 0 -12px; }
+.tb-sort { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
+.tb-sort .seg button { height: 28px; font-size: 12.5px; }
+/* Sort ▸ By question: the questions in a list, the tools for the one picked beside them */
+.tb-ask { display: grid; grid-template-columns: minmax(220px, 320px) 1fr; gap: 24px; align-items: start; }
+.tb-qs { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 0; }
+.tb-qs button { padding: 9px 12px; border: 0; border-radius: 8px; background: none; color: var(--text-2); font: inherit; font-weight: 500; text-align: start; line-height: 1.35; cursor: pointer; }
+.tb-qs button[aria-current="true"] { background: var(--accent-tint); color: var(--accent-text); }
+@media (hover: hover) and (pointer: fine) { .tb-qs button:not([aria-current="true"]):hover { background: var(--hover); color: var(--text); } }
+@media (max-width: 760px) { .tb-ask { grid-template-columns: 1fr; } .tb-qs { position: static; } }
 .sec { margin: 0 0 10px; padding-bottom: 8px; border-bottom: 1px solid var(--line); font-size: 14px; font-weight: 600; }
 .grid.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
 .grid.list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 2px 16px; }
@@ -315,6 +324,22 @@
 .ws > .tabs button { white-space: nowrap; flex: none; min-height: 40px; padding: 8px 12px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--text-2); font: inherit; font-weight: 500; cursor: pointer; }
 .ws > .tabs button[aria-selected="true"] { color: var(--accent-text); border-bottom-color: var(--accent); }
 .inspect { flex: 1; overflow: auto; background: var(--bg); display: flex; flex-direction: column; }
+/* Inspect: a side list in three groups (it was 17 tabs in one row), and the page beside it */
+.insp { flex: 1; min-height: 0; display: flex; }
+.irail { flex: none; width: 196px; overflow-y: auto; padding: 12px 8px 16px; background: var(--surface); border-inline-end: 1px solid var(--line); display: flex; flex-direction: column; gap: 1px; scrollbar-width: thin; }
+.irail-g { margin: 14px 10px 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.irail button { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 6px 10px; border: 0; border-radius: 8px; background: none; color: var(--text-2); font: inherit; font-weight: 500; text-align: start; cursor: pointer; }
+.irail button .ico { flex: none; width: 18px; height: 18px; }
+.irail button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.irail button[aria-selected="true"] { background: var(--accent-tint); color: var(--accent-text); }
+@media (hover: hover) and (pointer: fine) { .irail button:not([aria-selected="true"]):hover { background: var(--hover); color: var(--text); } }
+/* (a narrow window: the list keeps its icons, the names go; each still says its name to a screen reader) */
+@media (max-width: 760px) { .irail { width: 52px; padding-inline: 6px; } .irail button { justify-content: center; padding-inline: 0; } .irail button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } .irail-g { height: 1px; margin: 8px 6px; overflow: hidden; color: transparent; background: var(--line); } }
+.inspect > .empty { min-height: 100%; }
+/* the overview: Inspect's tools as tiles, as in Tools */
+.iover { width: 100%; max-width: 1100px; margin: 0 auto; padding: 24px 32px 40px; display: flex; flex-direction: column; gap: 26px; }
+.iover > .drop { width: 100%; max-width: none; padding: 28px; }
+.iover .tile { height: 68px; }
 .inspect > .dreport, .inspect > .timeline { width: 100%; }
 .inspect > .cmpgrid, .inspect > .cmpout { flex: 1; min-height: 0; height: auto; }
 .cmpout > .cmpgrid { height: 100%; }
@@ -2973,7 +2998,8 @@ img.devico, img.myic { object-fit: contain; }
 .yfprevhead div { min-width: 0; }
 .yfprevhead small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 52vw; }
 .yfprevbody { flex: 1; overflow: auto; padding: 18px; background: var(--canvas, var(--track)); }
-.yfpages { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 18px; }
+.yfpages { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; max-width: 780px; margin: 0 auto; }
+@media (max-width: 640px) { .yfpages { grid-template-columns: repeat(2, 1fr); } }
 .yfpages figure { margin: 0; display: flex; flex-direction: column; gap: 6px; }
 .yfpages img { width: 100%; height: auto; background: #fff; box-shadow: var(--page-shadow, 0 1px 3px rgb(0 0 0 / .2)); }
 .yfpages figcaption { text-align: center; font-size: 12px; color: var(--muted); }
@@ -3491,3 +3517,8 @@ html[data-ai]:not([data-ai="ask"]) :is([data-act="suggest"], [data-r="ask"], [da
 .asksteps { margin: 4px 0 6px; padding-inline-start: 22px; display: grid; gap: 8px; }
 .asksteps li { padding-inline-start: 2px; }
 .asksteps li::marker { color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* the page view's Contents: adding or editing bookmarks right there */
+.marksnone { padding: 12px 10px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.marksnone .hint { margin: 0; }
+.marksedit { margin: 10px; align-self: flex-start; }

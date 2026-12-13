@@ -325,6 +325,9 @@ export async function updateHome(parts: Set<string>) {
   else if (key !== shownKey) {
     // a new revision of the same file at the same zoom (a highlight, an edit) keeps the reader where they were
     const sameView = shownKey.startsWith(`${docId}@`) && shownKey.endsWith(`x${state.zoom}`), keepTop = viewer.scrollTop;
+    /* the version on screen until now: a change's touched pages hold only against the version just before it */
+    const wasRev = Number(/@(\d+)x/.exec(shownKey)?.[1] ?? -1), list = controller.get(docId).revisions, at = list.findIndex(r => r.id === rev.id);
+    const fromPrev = at > 0 && list[at - 1].id === wasRev;
     shownKey = key;
     state.selection = state.selection.filter(i => i < rev.pageCount);
     if (state.currentPage >= rev.pageCount) state.currentPage = rev.pageCount - 1;
@@ -338,8 +341,11 @@ export async function updateHome(parts: Set<string>) {
     const sameShape = sameView && boxes.length === pages.length && thumbs.querySelectorAll('.thumb').length === pages.length
       && [...boxes].every((pg, i) => pg.style.width === `${Math.round(dims[i].w * PT * state.zoom)}px` && pg.style.height === `${Math.round(dims[i].h * PT * state.zoom)}px`);
     if (sameShape) {
-      boxes.forEach(pg => pg.querySelectorAll('.tlayer, .llayer').forEach(x => x.remove()));
-      observeLazy(docId, rev.id);
+      /* a change that says which pages it touched (a highlight saved into its page) draws only those again: the
+         other pages keep their picture and their text, so the page being read does not flash or lose a selection */
+      const only = fromPrev && rev.touched ? new Set(rev.touched) : null;
+      boxes.forEach((pg, i) => { if (!only || only.has(i)) pg.querySelectorAll('.tlayer, .llayer').forEach(x => x.remove()); });
+      observeLazy(docId, rev.id, false, only);
       viewer.scrollTop = keepTop;
     } else {
       shown.list = null;
@@ -372,7 +378,9 @@ export async function updateHome(parts: Set<string>) {
 let pagesDrawing = 0;
 let thumbsDone: Promise<void> = Promise.resolve();
 
-function observeLazy(docId: string, revId: number, pagesOnly = false) {
+function observeLazy(docId: string, revId: number, pagesOnly = false, only: Set<number> | null = null) {
+  /* (with `only`, a page or thumbnail already showing its picture is drawn again only when it is one of those) */
+  const due = (el: Element) => !only || only.has(Number((el as HTMLElement).dataset.i)) || !el.querySelector('img')?.getAttribute('src');
   clearTimeout(zoomTimer);
   observer?.disconnect(); farObserver?.disconnect(); if (!pagesOnly) thumbObserver?.disconnect();
   const dpr = window.devicePixelRatio || 1;
@@ -392,7 +400,7 @@ function observeLazy(docId: string, revId: number, pagesOnly = false) {
     pagesDrawing++;
     void load(pg.querySelector('img')!, Number(pg.dataset.i), state.zoom * PT * dpr, true).finally(() => { pagesDrawing--; });
   }), { root: $('.viewer', root), rootMargin: '600px 0px' });
-  root.querySelectorAll('.page').forEach(p => observer!.observe(p));
+  root.querySelectorAll('.page').forEach(p => { if (due(p)) observer!.observe(p); });
   const near = observer;
   farObserver = new IntersectionObserver(es => es.forEach(e => {
     if (e.isIntersecting) return;
@@ -421,7 +429,7 @@ function observeLazy(docId: string, revId: number, pagesOnly = false) {
       if (img.isConnected && controller.current(docId).id === revId) await load(img, Number(t.dataset.i), 0.2 * dpr);
     }).catch(() => { /* a closed document: the line carries on for the next one */ });
   }), { root: $('.thumbs', root), rootMargin: '400px 0px' });
-  root.querySelectorAll('.thumb').forEach(t => thumbObserver!.observe(t));
+  root.querySelectorAll('.thumb').forEach(t => { if (due(t)) thumbObserver!.observe(t); });
 }
 
 
@@ -722,10 +730,15 @@ async function showSide() {
     marks = { rev: rev.id, list: await readMarks(renderer, rev.bytes).catch(() => null) };
   }
   if (!marks.list) { nav.innerHTML = `<p class="hint" style="padding:10px">${t('The contents list (bookmarks) of this PDF could not be read.')}</p>`; nav.onclick = null; return; }
+  /* adding or changing them is here, where people look for them (it was only in Tools) */
   nav.innerHTML = marks.list.length
-    ? marks.list.map((m, k) => `<button class="mark" data-k="${k}" ${m.page < 0 ? 'disabled' : ''} style="padding-inline-start:${10 + m.level * 14}px" title="${esc(m.title)}"><span>${esc(m.title)}</span>${m.page >= 0 ? `<small>${m.page + 1}</small>` : ''}</button>`).join('')
-    : `<p class="hint" style="padding:10px">${t('This PDF has no contents list (bookmarks). Tools › Edit bookmarks adds one.')}</p>`;
-  nav.onclick = e => { const b = (e.target as HTMLElement).closest<HTMLElement>('.mark'); const m = b && marks?.list?.[Number(b.dataset.k)]; if (m && m.page >= 0) scrollToPage(m.page); };
+    ? marks.list.map((m, k) => `<button class="mark" data-k="${k}" ${m.page < 0 ? 'disabled' : ''} style="padding-inline-start:${10 + m.level * 14}px" title="${esc(m.title)}"><span>${esc(m.title)}</span>${m.page >= 0 ? `<small>${m.page + 1}</small>` : ''}</button>`).join('') + `<button class="secondary press marksedit" data-editmarks>${esc(t('Edit bookmarks'))}</button>`
+    : `<div class="marksnone"><p class="hint">${esc(t('This PDF has no bookmarks.'))}</p><button class="primary press" data-editmarks>${esc(t('Add bookmarks'))}</button></div>`;
+  nav.onclick = e => {
+    const el = e.target as HTMLElement;
+    if (el.closest('[data-editmarks]')) { void import('../app/actions').then(a => a.runTool('bookmarks')); return; }
+    const b = el.closest<HTMLElement>('.mark'); const m = b && marks?.list?.[Number(b.dataset.k)]; if (m && m.page >= 0) scrollToPage(m.page);
+  };
   markCurrentSection();
 }
 function markCurrentSection() {

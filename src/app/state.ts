@@ -18,7 +18,9 @@ export interface AppState {
   /** `scope`: the one document searched (the reading bar's Find in this file), or null for every open file. */
   search: { open: boolean; query: string; matchCase: boolean; wholeWord: boolean; regex: boolean; hits: SearchHit[]; active: number; running: boolean; error: string; scope: string | null; at?: string };
   toolQuery: string;
-  toolView: 'tiles' | 'list' | 'questions';
+  toolView: 'tiles' | 'list';
+  /** How Tools orders its tools: by kind (the groups), by the question they answer, or A to Z. */
+  toolSort: 'kind' | 'question' | 'az';
   favourites: string[];
   recentTools: string[];
   prefs: Prefs;
@@ -41,18 +43,18 @@ renderer.onLost = ids => {
 };
 
 const KEY = 'pdfbrick.ui.v1';
-function loadUi(): Pick<AppState, 'favourites' | 'recentTools' | 'toolView'> {
+function loadUi(): Pick<AppState, 'favourites' | 'recentTools' | 'toolView' | 'toolSort'> {
   // each stored value is checked: one of the wrong type (a list that is not a list) gives way to its default, as
   // unreadable JSON does, instead of a Tools screen with no tools on every start
   const ids = (x: unknown, dflt: string[]) => Array.isArray(x) ? x.filter((s): s is string => typeof s === 'string') : dflt;
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Record<string, unknown> | null;
     const o = v && typeof v === 'object' ? v : {};
-    return { favourites: ids(o.favourites, ['compress', 'merge']), recentTools: ids(o.recentTools, []), toolView: o.toolView === 'list' || o.toolView === 'questions' ? o.toolView : 'tiles' };
-  } catch { return { favourites: ['compress', 'merge'], recentTools: [], toolView: 'tiles' }; }
+    return { favourites: ids(o.favourites, ['compress', 'merge']), recentTools: ids(o.recentTools, []), toolView: o.toolView === 'list' ? 'list' : 'tiles', toolSort: o.toolSort === 'question' || o.toolSort === 'az' ? o.toolSort : o.toolView === 'questions' ? 'question' : 'kind' };
+  } catch { return { favourites: ['compress', 'merge'], recentTools: [], toolView: 'tiles', toolSort: 'kind' }; }
 }
 export function saveUi() {
-  try { localStorage.setItem(KEY, JSON.stringify({ favourites: state.favourites, recentTools: state.recentTools, toolView: state.toolView })); } catch { /* not fatal */ }
+  try { localStorage.setItem(KEY, JSON.stringify({ favourites: state.favourites, recentTools: state.recentTools, toolView: state.toolView, toolSort: state.toolSort })); } catch { /* not fatal */ }
 }
 
 export const state: AppState = {

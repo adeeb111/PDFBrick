@@ -18,6 +18,9 @@ export interface Operation {
   /** For a change that only removes or reorders pages: where each page goes (`[old] = new`, or -1 when removed), from
    *  the page count before it. Drawings then move with their pages instead of being flattened first. */
   pageMap?: (count: number) => number[];
+  /** The only pages this change can make look different (0-based), when it knows them (a drawing saved into its
+   *  pages): the page view then draws just those again. Left out, every page may have changed. */
+  touched?: number[];
 }
 
 /* changes that leave every page looking as it did */
@@ -37,6 +40,8 @@ export interface Revision {
   pageCount: number;
   /** Kept in the undo history whatever the budgets (the version a flatten keeps editable drawings against). */
   keep?: boolean;
+  /** The pages this version changed from the one before it, when the change knew them (Operation.touched). */
+  touched?: number[];
 }
 
 export interface OpenDocument {
@@ -263,7 +268,7 @@ export class DocumentController {
       // a change that changes nothing (a page moved up when it is already first, a file already compact, no margins
       // to trim) is no undo step and leaves the file saved
       if (same) return base;
-      const rev: Revision = { id: this.nextRev++, label: op.label, at: Date.now(), bytes: out, pageCount };
+      const rev: Revision = { id: this.nextRev++, label: op.label, at: Date.now(), bytes: out, pageCount, ...(op.touched ? { touched: op.touched } : {}) };
       d.revisions = d.revisions.slice(0, d.cursor + 1); /* drop the redo branch */
       d.revisions.push(rev);
       d.cursor = d.revisions.length - 1;

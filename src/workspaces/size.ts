@@ -5,6 +5,7 @@ import { esc, toast } from '../app/dom';
 import { t, tn, locale } from '../i18n/i18n';
 import type { Kind, SizeReport } from '../inspect/size';
 import { looksSigned } from '../inspect/looks-signed';
+import { emptyDrop } from '../ui/drop';
 
 const size = (n: number) => { const mb = n >= 1048576; return new Intl.NumberFormat(locale(), { style: 'unit', unit: mb ? 'megabyte' : 'kilobyte', unitDisplay: 'short', maximumFractionDigits: mb ? 1 : 0 }).format(mb ? n / 1048576 : Math.max(1, n / 1024)); };
 const ICON: Record<Kind, string> = {
@@ -27,7 +28,7 @@ const FILTER = (f: string) => /DCT/.test(f) ? 'JPEG' : /JPX/.test(f) ? 'JPEG 200
 export { looksSigned };
 
 export async function mountSize(body: HTMLElement, still: () => boolean) {
-  if (!state.activeDoc) { body.innerHTML = `<div class="empty"><div class="drop"><h1>${esc(t('Size'))}</h1><p>${esc(t('Open a PDF to see what makes it big.'))}</p></div></div>`; return; }
+  if (!state.activeDoc) { body.innerHTML = emptyDrop(t('Size'), t('Open a PDF to see what makes it big.')); return; }
   const d = controller.get(state.activeDoc), rev = controller.current(d.id);
   body.innerHTML = `<p class="hint" style="padding:24px">${esc(t('Measuring…'))}</p>`;
   let r: SizeReport;
