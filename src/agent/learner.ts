@@ -95,22 +95,27 @@ async function learnIfChanged() {
   learnedAt = sig;
   await learnOnce().catch(() => undefined);
 }
-/** The first time the app opens: Ask starts reading Documents, Downloads and Desktop by itself (gently, giving way to
- *  you), says so once with a Forget button, and then offers the PC's other drives (they can be large or removable, so
- *  they are one tap, not silent). Program and system folders are never read; nothing leaves this PC. */
-async function firstRun() {
-  try { if (localStorage.getItem(OFFERED)) return; localStorage.setItem(OFFERED, '1'); } catch { return; }
+/** The first time the app opens: Ask asks which folders it may read (Documents, Downloads and Desktop ticked, the PC's
+ *  other drives not: they can be large or removable). Nothing is read until the person says which; Cancel reads none,
+ *  and Your files can add folders later. Program and system folders are never read; nothing leaves this PC. */
+export async function firstRun() {
+  try { if (localStorage.getItem(OFFERED)) return; } catch { return; }
   const F = await import('../search/folders'), known = (await F.knownFolders()).filter(k => !k.added);
-  const own = known.filter(k => !k.key.startsWith('drive:')), drives = known.filter(k => k.key.startsWith('drive:'));
   const { toast } = await import('../app/dom'), { t } = await import('../i18n/i18n');
-  if (own.length) {
-    const added = await F.addFolders(own.map(k => k.key));
-    toast(t('Ask is reading your Documents, Downloads and Desktop, a little at a time, so answers are ready. Nothing leaves this PC.'), 'ok', { label: t('Forget'), run: () => void forgetFiles(added) });
-    void checkFiles(true, true);
-  }
-  if (drives.length) setTimeout(() => toast(t('Read your other drives too ({names})?', { names: drives.map(d => d.key.slice(6) + ':').join(', ') }), 'ok', {
-    label: t('Add'), run: () => void F.addFolders(drives.map(d => d.key)).then(() => checkFiles(true, true)),
-  }), 20_000);
+  const done = () => { try { localStorage.setItem(OFFERED, '1'); } catch { /* asked again next time */ } };
+  if (!known.length) { done(); return; }
+  const { askForm } = await import('../app/form');
+  const name = (key: string) => key === 'documents' ? t('Documents') : key === 'downloads' ? t('Downloads') : key === 'desktop' ? t('Desktop') : t('Drive {name}', { name: key.slice(6) + ':' });
+  const got = await askForm(t('Which folders may Ask read?'), known.map((k, i) => ({ k: 'check' as const, id: `f${i}`, label: `${name(k.key)} (${k.path})`, value: !k.key.startsWith('drive:'), raw: true })),
+    t('Read these'), t('Ask reads them on this PC, a little at a time, so answers are ready. Nothing leaves this PC. You can add or remove folders later in Your files.'));
+  /* (asked once: Cancel is an answer too) */
+  done();
+  if (!got) return;
+  const keys = known.filter((_, i) => got[`f${i}`] === true).map(k => k.key);
+  if (!keys.length) return;
+  const added = await F.addFolders(keys);
+  toast(t('Ask is reading the folders you chose, a little at a time. Nothing leaves this PC.'), 'ok', { label: t('Forget'), run: () => void forgetFiles(added) });
+  void checkFiles(true, true);
 }
 /** Stops reading folders and forgets what was read from them (all of them, or the ones given). */
 export async function forgetFiles(only?: string[]): Promise<number> {

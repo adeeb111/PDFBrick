@@ -87,6 +87,21 @@ jobs:
         with:
           name: pdfbrick-windows
           path: release-files/*
+  # known vulnerabilities in what PDFBrick ships (npm packages without the dev tools, Rust crates): a job of its own, so
+  # it adds no time to the build; a high or critical one fails it and shows on the run
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.release.tag_name || github.event.inputs.tag || github.ref }}
+      - run: npm audit --omit=dev --audit-level=high
+      - run: cargo install cargo-audit --locked --quiet
+      - run: cargo audit --file src-tauri/Cargo.lock
   release:
     needs: build
     if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && github.event.inputs.tag != '')

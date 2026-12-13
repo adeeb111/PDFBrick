@@ -11480,9 +11480,7 @@
   "The text could not be put in here. Copy it instead.": "تعذّر إدراج النص هنا. انسخه بدلاً من ذلك.",
   "Use the default": "استخدام الافتراضي",
   "Your usual": "اختيارك المعتاد",
-  "Ask is reading your Documents, Downloads and Desktop, a little at a time, so answers are ready. Nothing leaves this PC.": "يقرأ Ask المستندات والتنزيلات وسطح المكتب شيئًا فشيئًا لتكون الإجابات جاهزة. لا يغادر شيء هذا الحاسوب.",
   "Forget": "انسَ",
-  "Read your other drives too ({names})?": "هل تقرأ أقراصك الأخرى أيضًا ({names})؟",
   "AI apps (MCP)": "تطبيقات الذكاء الاصطناعي (MCP)",
   "AI apps you connect (MCP) can use PDFBrick. Ask and its learning are off.": "يمكن لتطبيقات الذكاء الاصطناعي التي توصلها (MCP) استخدام PDFBrick. ‏Ask وتعلّمه متوقفان.",
   "All AI is off: Ask, learning from your files, the Writing Assistant and AI apps (MCP).": "كل الذكاء الاصطناعي متوقف: Ask، والتعلّم من ملفاتك، ومساعد الكتابة، وتطبيقات الذكاء الاصطناعي (MCP).",
@@ -11660,5 +11658,17 @@
   "Write it as s/old/new/ (add g for every match on a line).": "اكتبه بالشكل s/old/new/ (أضف g لكل تطابق في السطر).",
   "Write the pattern between slashes, for example /vlan (\\d+)/g": "اكتب النمط بين شرطتين مائلتين، مثل /vlan (\\d+)/g",
   "Only the first {n} of {total} lines are shown. Find in lines narrows them down.": "تُعرض أول {n} من {total} سطرًا فقط. البحث في الأسطر يضيّق النتائج.",
-  "The original is tagged for screen readers; the new file is not, as tags cannot follow pages laid out again.": "الملف الأصلي موسوم لقارئات الشاشة، أما الملف الجديد فلا، لأن الوسوم لا يمكن أن تتبع صفحات أُعيد ترتيبها."
+  "The original is tagged for screen readers; the new file is not, as tags cannot follow pages laid out again.": "الملف الأصلي موسوم لقارئات الشاشة، أما الملف الجديد فلا، لأن الوسوم لا يمكن أن تتبع صفحات أُعيد ترتيبها.",
+  "Ask is reading the folders you chose, a little at a time. Nothing leaves this PC.": "يقرأ Ask المجلدات التي اخترتها شيئًا فشيئًا. لا شيء يغادر هذا الحاسوب.",
+  "Ask reads them on this PC, a little at a time, so answers are ready. Nothing leaves this PC. You can add or remove folders later in Your files.": "يقرأها Ask على هذا الحاسوب شيئًا فشيئًا لتكون الإجابات جاهزة. لا شيء يغادر هذا الحاسوب. يمكنك إضافة مجلدات أو إزالتها لاحقًا في ملفاتك.",
+  "Drawing a page": "رسم صفحة",
+  "Drive {name}": "القرص {name}",
+  "Opening the file": "فتح الملف",
+  "Read these": "اقرأ هذه",
+  "Reading a page": "قراءة صفحة",
+  "Starting the text reader": "تشغيل قارئ النص",
+  "The folder is not answering. It may be a network or cloud folder that is offline.": "المجلد لا يستجيب. قد يكون مجلد شبكة أو مجلدًا سحابيًا غير متصل.",
+  "The save has not finished after 10 minutes: {reason} Save as to keep the work somewhere else.": "لم ينتهِ الحفظ بعد 10 دقائق: {reason} استخدم «حفظ باسم» للاحتفاظ بالعمل في مكان آخر.",
+  "Which folders may Ask read?": "ما المجلدات التي يمكن لـ Ask قراءتها؟",
+  "{what} took longer than {n} s.": "استغرق {what} أكثر من {n} ث."
 }

@@ -9761,9 +9761,7 @@
   "The text could not be put in here. Copy it instead.": "El texto no se puede insertar aquí. Cópielo en su lugar.",
   "Use the default": "Usar el predeterminado",
   "Your usual": "Lo de siempre",
-  "Ask is reading your Documents, Downloads and Desktop, a little at a time, so answers are ready. Nothing leaves this PC.": "Ask está leyendo tus Documentos, Descargas y Escritorio, poco a poco, para tener las respuestas listas. Nada sale de este PC.",
   "Forget": "Olvidar",
-  "Read your other drives too ({names})?": "¿Leer también tus otras unidades ({names})?",
   "AI apps (MCP)": "Apps de IA (MCP)",
   "AI apps you connect (MCP) can use PDFBrick. Ask and its learning are off.": "Las apps de IA que conectes (MCP) pueden usar PDFBrick. Ask y su aprendizaje están desactivados.",
   "All AI is off: Ask, learning from your files, the Writing Assistant and AI apps (MCP).": "Toda la IA está desactivada: Ask, el aprendizaje de tus archivos, el Asistente de escritura y las apps de IA (MCP).",
@@ -9920,5 +9918,17 @@
   "Write it as s/old/new/ (add g for every match on a line).": "Escríbalo como s/old/new/ (añada g para cada coincidencia de una línea).",
   "Write the pattern between slashes, for example /vlan (\\d+)/g": "Escriba el patrón entre barras, por ejemplo /vlan (\\d+)/g",
   "Only the first {n} of {total} lines are shown. Find in lines narrows them down.": "Solo se muestran las primeras {n} de {total} líneas. Buscar en las líneas las reduce.",
-  "The original is tagged for screen readers; the new file is not, as tags cannot follow pages laid out again.": "El original está etiquetado para lectores de pantalla; el archivo nuevo no, porque las etiquetas no pueden seguir a páginas maquetadas de nuevo."
+  "The original is tagged for screen readers; the new file is not, as tags cannot follow pages laid out again.": "El original está etiquetado para lectores de pantalla; el archivo nuevo no, porque las etiquetas no pueden seguir a páginas maquetadas de nuevo.",
+  "Ask is reading the folders you chose, a little at a time. Nothing leaves this PC.": "Ask está leyendo las carpetas que elegiste, poco a poco. Nada sale de este PC.",
+  "Ask reads them on this PC, a little at a time, so answers are ready. Nothing leaves this PC. You can add or remove folders later in Your files.": "Ask las lee en este PC, poco a poco, para tener las respuestas listas. Nada sale de este PC. Puedes añadir o quitar carpetas más tarde en Tus archivos.",
+  "Drawing a page": "Dibujar una página",
+  "Drive {name}": "Unidad {name}",
+  "Opening the file": "Abrir el archivo",
+  "Read these": "Leer estas",
+  "Reading a page": "Leer una página",
+  "Starting the text reader": "Iniciar el lector de texto",
+  "The folder is not answering. It may be a network or cloud folder that is offline.": "La carpeta no responde. Puede ser una carpeta de red o en la nube sin conexión.",
+  "The save has not finished after 10 minutes: {reason} Save as to keep the work somewhere else.": "El guardado no ha terminado tras 10 minutos: {reason} Usa Guardar como para guardar el trabajo en otro lugar.",
+  "Which folders may Ask read?": "¿Qué carpetas puede leer Ask?",
+  "{what} took longer than {n} s.": "{what} tardó más de {n} s."
 }

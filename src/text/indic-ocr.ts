@@ -83,12 +83,13 @@ export async function openReader(lang: string): Promise<Reader> {
   const { createWorker } = await import('tesseract.js');
   /* (a right-to-left language's words are read from the right) */
   const rtl = /^(ara|urd|fas|heb)/.test(lang);
-  const worker = await createWorker(lang.split('+'), 1, { workerPath: `${base}worker.min.js`, corePath: base, langPath: base, gzip: true, workerBlobURL: false, cacheMethod: 'none' } as never);
+  const { startLimited, readLimited } = await import('./ocr-limits');
+  const worker = await startLimited(createWorker(lang.split('+'), 1, { workerPath: `${base}worker.min.js`, corePath: base, langPath: base, gzip: true, workerBlobURL: false, cacheMethod: 'none' } as never));
   return {
     async read(picture, boxes, minConf = 20, line = false) {
       /* (one line: read as one line of text) */
       await worker.setParameters({ tessedit_pageseg_mode: (line ? '7' : '3') as never });
-      const res = await worker.recognize(picture, {} as never, { blocks: true } as never);
+      const res = await readLimited(worker, worker.recognize(picture, {} as never, { blocks: true } as never));
       const blocks = (res.data as unknown as { blocks?: { paragraphs: { lines: { words: Word[] }[] }[] }[] }).blocks ?? [];
       const words: Word[] = [];
       for (const b of blocks) for (const p of b.paragraphs) for (const l of p.lines) for (const w of l.words) if (w.text.trim() && w.confidence > minConf) words.push(w);
@@ -101,7 +102,7 @@ export async function openReader(lang: string): Promise<Reader> {
         const c = document.createElement('canvas'); c.width = Math.min(picture.width - x0, w.bbox.x1 - w.bbox.x0 + 2 * px); c.height = Math.min(picture.height - y0, hgt + 2 * px);
         if (c.width < 4 || c.height < 4) continue;
         const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(picture, x0, y0, c.width, c.height, 0, 0, c.width, c.height);
-        const again = await worker.recognize(c, {} as never, { blocks: true } as never);
+        const again = await readLimited(worker, worker.recognize(c, {} as never, { blocks: true } as never));
         const got = ((again.data as unknown as { blocks?: { paragraphs: { lines: { words: Word[] }[] }[] }[] }).blocks ?? []).flatMap(b => b.paragraphs.flatMap(p => p.lines.flatMap(l => l.words))).filter(x => x.text.trim());
         const sure = got.length ? got.reduce((a, x) => a + x.confidence, 0) / got.length : 0;
         if (sure > w.confidence + 15) { words.splice(i, 1, ...got.map(x => ({ ...x, bbox: { x0: x.bbox.x0 + x0, y0: x.bbox.y0 + y0, x1: x.bbox.x1 + x0, y1: x.bbox.y1 + y0 } }))); i += got.length - 1; }

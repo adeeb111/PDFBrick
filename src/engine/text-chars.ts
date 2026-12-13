@@ -16,21 +16,28 @@ export type PageRuns = CharRun[] & { rules?: Rule[];
   /** the size of the space the runs are in: the page as it shows (its crop box, not the media box), unturned */
   size?: { w: number; h: number } };
 
-let worker: Worker | null = null, seq = 0;
+let worker: Worker | null = null, seq = 0, idle: ReturnType<typeof setTimeout> | undefined;
+/* the reader holds its own PDFium (4.6 MB of code, and a heap that never shrinks after a large file): stopped after a
+   minute with nothing to read, and started again by the next page that asks */
+const IDLE_MS = 60_000;
+/* how long one page may take before it is read the engine's way instead (generous, for a slow PC that is busy) */
+const PAGE_MS = 60_000;
+function rest() { clearTimeout(idle); idle = setTimeout(() => { if (!waiting.size) stop(); }, IDLE_MS); }
 const waiting = new Map<number, (r: { page?: PageChars; fonts?: FontRef[]; error?: string }) => void>();
 /* the reader is stopped, and started afresh for the next page; what waited for it is read the engine's way */
 function stop() { for (const f of [...waiting.values()]) f({ error: 'stopped' }); waiting.clear(); worker?.terminate(); worker = null; }
 function ask(key: string, page: number, bytes?: Uint8Array): Promise<{ page?: PageChars; fonts?: FontRef[]; error?: string }> {
   if (!worker) {
     worker = new Worker(new URL('./text.worker.ts', import.meta.url), { type: 'module' });
-    worker.onmessage = e => { const f = waiting.get(e.data.id); waiting.delete(e.data.id); f?.(e.data); };
+    worker.onmessage = e => { const f = waiting.get(e.data.id); waiting.delete(e.data.id); f?.(e.data); if (!waiting.size) rest(); };
     worker.onerror = worker.onmessageerror = stop;
   }
+  clearTimeout(idle);
   const id = ++seq, copy = bytes?.slice();
   return new Promise(res => {
     /* (a page that takes too long is read the engine's way) */
     /* (and the reader stopped: it would go on with that page, and every other would wait for it) */
-    const timer = setTimeout(() => { if (waiting.delete(id)) { res({ error: 'too long' }); stop(); } }, 30000);
+    const timer = setTimeout(() => { if (waiting.delete(id)) { res({ error: 'too long' }); stop(); } }, PAGE_MS);
     waiting.set(id, r => { clearTimeout(timer); res(r); });
     worker!.postMessage({ id, key, page, bytes: copy }, copy ? [copy.buffer] : []);
   });

@@ -9188,9 +9188,7 @@
   "The text could not be put in here. Copy it instead.": "লেখাটি এখানে বসানো গেল না। বরং কপি করুন।",
   "Use the default": "ডিফল্ট ব্যবহার করুন",
   "Your usual": "আপনার সাধারণ পছন্দ",
-  "Ask is reading your Documents, Downloads and Desktop, a little at a time, so answers are ready. Nothing leaves this PC.": "Ask আপনার Documents, Downloads ও Desktop একটু একটু করে পড়ছে, যাতে উত্তর তৈরি থাকে। কিছুই এই পিসি ছেড়ে যায় না।",
   "Forget": "ভুলে যান",
-  "Read your other drives too ({names})?": "আপনার অন্য ড্রাইভগুলোও ({names}) পড়বে?",
   "AI apps (MCP)": "এআই অ্যাপ (MCP)",
   "AI apps you connect (MCP) can use PDFBrick. Ask and its learning are off.": "আপনার যুক্ত করা এআই অ্যাপ (MCP) PDFBrick ব্যবহার করতে পারবে। Ask ও এর শেখা বন্ধ।",
   "All AI is off: Ask, learning from your files, the Writing Assistant and AI apps (MCP).": "সব এআই বন্ধ: Ask, আপনার ফাইল থেকে শেখা, লেখার সহকারী এবং এআই অ্যাপ (MCP)।",
@@ -9340,5 +9338,17 @@
   "Write it as s/old/new/ (add g for every match on a line).": "এভাবে লিখুন s/old/new/ (এক লাইনের প্রতিটি মিলের জন্য g যোগ করুন)।",
   "Write the pattern between slashes, for example /vlan (\\d+)/g": "প্যাটার্নটি স্ল্যাশের মাঝে লিখুন, যেমন /vlan (\\d+)/g",
   "Only the first {n} of {total} lines are shown. Find in lines narrows them down.": "{total}টি লাইনের মধ্যে শুধু প্রথম {n}টি দেখানো হচ্ছে। লাইনে খুঁজুন দিয়ে সংখ্যা কমানো যায়।",
-  "The original is tagged for screen readers; the new file is not, as tags cannot follow pages laid out again.": "মূল ফাইলটি স্ক্রিন রিডারের জন্য ট্যাগ করা; নতুন ফাইলটি নয়, কারণ নতুন করে সাজানো পৃষ্ঠার সঙ্গে ট্যাগ যেতে পারে না।"
+  "The original is tagged for screen readers; the new file is not, as tags cannot follow pages laid out again.": "মূল ফাইলটি স্ক্রিন রিডারের জন্য ট্যাগ করা; নতুন ফাইলটি নয়, কারণ নতুন করে সাজানো পৃষ্ঠার সঙ্গে ট্যাগ যেতে পারে না।",
+  "Ask is reading the folders you chose, a little at a time. Nothing leaves this PC.": "Ask তোমার বেছে নেওয়া ফোল্ডারগুলো একটু একটু করে পড়ছে। কিছুই এই পিসি ছেড়ে যায় না।",
+  "Ask reads them on this PC, a little at a time, so answers are ready. Nothing leaves this PC. You can add or remove folders later in Your files.": "Ask এগুলো এই পিসিতেই একটু একটু করে পড়ে, যাতে উত্তর তৈরি থাকে। কিছুই এই পিসি ছেড়ে যায় না। পরে তোমার ফাইল-এ ফোল্ডার যোগ করতে বা সরাতে পারবে।",
+  "Drawing a page": "একটি পাতা আঁকা",
+  "Drive {name}": "ড্রাইভ {name}",
+  "Opening the file": "ফাইলটি খোলা",
+  "Read these": "এগুলো পড়ো",
+  "Reading a page": "একটি পাতা পড়া",
+  "Starting the text reader": "লেখা পাঠক চালু করা",
+  "The folder is not answering. It may be a network or cloud folder that is offline.": "ফোল্ডারটি সাড়া দিচ্ছে না। এটি হয়তো অফলাইন কোনো নেটওয়ার্ক বা ক্লাউড ফোল্ডার।",
+  "The save has not finished after 10 minutes: {reason} Save as to keep the work somewhere else.": "১০ মিনিট পরেও সংরক্ষণ শেষ হয়নি: {reason} কাজটি অন্য কোথাও রাখতে এভাবে সংরক্ষণ করুন ব্যবহার করো।",
+  "Which folders may Ask read?": "Ask কোন ফোল্ডারগুলো পড়তে পারবে?",
+  "{what} took longer than {n} s.": "{what} করতে {n} সেকেন্ডের বেশি লেগেছে।"
 }

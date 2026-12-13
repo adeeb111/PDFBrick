@@ -423,8 +423,10 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   }
   // one redraw a frame however many scroll events arrive in it
   let queued = 0;
-  grid.addEventListener('scroll', () => { if (!queued) queued = requestAnimationFrame(() => { queued = 0; draw(); }); }, { passive: true });
-  addEventListener('resize', draw);
+  const framed = () => { if (!queued) queued = requestAnimationFrame(() => { queued = 0; draw(); }); };
+  grid.addEventListener('scroll', framed, { passive: true });
+  /* (and one a frame while the window is being resized) */
+  addEventListener('resize', framed);
 
   // ---- selecting and editing
   const cellAt = (e: MouseEvent) => {
@@ -1763,7 +1765,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     }
     else if (c === 'saveas') return void saveMenu();
     else if (c === 'switch') { switchMenu(el.querySelector<HTMLElement>('[data-c="switch"]')!); return; }
-    else if (c === 'close') { if (dirty && !await ask(t('Close {name} without saving? Use Save as to keep it.', { name }), 'OK', { cancelFirst: true })) return; el.remove(); removeEventListener('resize', draw); return; }
+    else if (c === 'close') { if (dirty && !await ask(t('Close {name} without saving? Use Save as to keep it.', { name }), 'OK', { cancelFirst: true })) return; el.remove(); removeEventListener('resize', framed); return; }
     draw();
   }
   /** Inserts or removes a row/column and moves cells, styles and formula references with them. */
@@ -1890,7 +1892,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       const i = (e.target as HTMLElement).closest<HTMLElement>('[data-u]')?.dataset.u; if (i === undefined) return;
       const u = uses[Number(i)]; close();
       if (dirty && !await ask(t('Leave {name} to show it? Changes not kept in the project stay here only until you close the sheet.', { name }))) return;
-      el.remove(); removeEventListener('resize', draw);
+      el.remove(); removeEventListener('resize', framed);
       const { state, refresh } = await import('../app/state');
       const { drawings } = await import('../draw/store');
       state.activeDoc = u.docId; state.currentPage = u.page;

@@ -110,8 +110,13 @@ fn known_path(app: &AppHandle, key: &str) -> Option<PathBuf> {
     };
     p.is_dir().then_some(p)
 }
+/// Off the window with a limit: a mapped drive that is not connected held every letter's look for 20-60 s.
 #[tauri::command]
-pub fn known_folders(app: AppHandle) -> Vec<Known> {
+pub async fn known_folders(app: AppHandle) -> Vec<Known> {
+    crate::limits::within(crate::limits::LIST, Vec::new(), move || known_now(&app)).await
+}
+fn known_now(app: &AppHandle) -> Vec<Known> {
+    let app = app.clone();
     let list = roots(&app);
     let keys = ["documents", "downloads", "desktop"].into_iter().map(String::from).chain(other_drives().into_iter().map(|d| format!("drive:{d}")));
     keys.filter_map(|k| known_path(&app, &k).map(|p| Known { added: listed(&list, &p).is_some(), path: p.to_string_lossy().to_string(), key: k })).collect()
@@ -122,7 +127,15 @@ fn other_drives() -> Vec<String> {
     #[cfg(windows)]
     {
         let sys = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into()).trim_end_matches(':').to_uppercase();
-        ('A'..='Z').map(|c| c.to_string()).filter(|c| *c != sys && *c != "A" && *c != "B" && Path::new(&format!("{c}:\\")).is_dir()).collect()
+        /* each letter looked at on its own thread for at most 15 s: a disconnected network drive answers in 20-60 s */
+        let looks: Vec<(String, std::sync::mpsc::Receiver<bool>)> = ('A'..='Z').map(|c| c.to_string()).filter(|c| *c != sys && *c != "A" && *c != "B").map(|c| {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let root = format!("{c}:\\");
+            std::thread::spawn(move || { let _ = tx.send(Path::new(&root).is_dir()); });
+            (c, rx)
+        }).collect();
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(15);
+        looks.into_iter().filter(|(_, rx)| rx.recv_timeout(until.saturating_duration_since(std::time::Instant::now())).unwrap_or(false)).map(|(c, _)| c).collect()
     }
     #[cfg(not(windows))]
     { Vec::new() }
@@ -134,9 +147,11 @@ fn skipped_dir(name: &str) -> bool { SKIP_DIRS.contains(&name.to_lowercase().as_
 
 /// Adds one of the usual folders by its key (the page never names a path), after the person ticked it.
 #[tauri::command]
-pub fn add_known_folder(app: AppHandle, key: String) -> Result<Option<String>, String> {
-    let Some(path) = known_path(&app, &key) else { return Ok(None) };
-    change(&app, |list| add(list, path)).map(Some)
+pub async fn add_known_folder(app: AppHandle, key: String) -> Result<Option<String>, String> {
+    crate::limits::within(crate::limits::LIST, Err("The folder is not answering.".into()), move || {
+        let Some(path) = known_path(&app, &key) else { return Ok(None) };
+        change(&app, |list| add(list, path)).map(Some)
+    }).await
 }
 
 /// Your files' Delete: a file inside a folder the person added, moved to the Recycle Bin (never deleted for good, so it
@@ -175,8 +190,8 @@ fn has_bin(real: &Path) -> bool {
 fn has_bin(_real: &Path) -> bool { true }
 
 #[tauri::command]
-pub fn remove_search_folder(app: AppHandle, path: String) -> Result<(), String> {
-    change(&app, |list| take_out(list, Path::new(&path)))
+pub async fn remove_search_folder(app: AppHandle, path: String) -> Result<(), String> {
+    crate::limits::within(crate::limits::LIST, Err("The folder list could not be changed: a folder is not answering.".into()), move || change(&app, |list| take_out(list, Path::new(&path)))).await
 }
 
 #[derive(serde::Serialize)]
@@ -186,8 +201,10 @@ pub struct Found {
     modified: u64,
 }
 
-fn walk(dir: &Path, depth: usize, out: &mut Vec<Found>) {
-    if depth > MAX_DEPTH || out.len() >= MAX_FILES {
+/// How long one folder's listing may take: a whole drive over a slow network is listed as far as it got.
+const WALK_SECS: u64 = 300;
+fn walk(dir: &Path, depth: usize, out: &mut Vec<Found>, until: std::time::Instant) {
+    if depth > MAX_DEPTH || out.len() >= MAX_FILES || std::time::Instant::now() > until {
         return;
     }
     let Ok(entries) = std::fs::read_dir(dir) else { return };
@@ -205,7 +222,7 @@ fn walk(dir: &Path, depth: usize, out: &mut Vec<Found>) {
             if skipped_dir(&name.to_string_lossy()) { continue; }
             // a file in Workflow Studio's Processing\run-… is on its way to Done or Review: found there, not twice
             if name.to_string_lossy().starts_with("run-") && dir.file_name().is_some_and(|d| d == "Processing") { continue; }
-            walk(&p, depth + 1, out);
+            walk(&p, depth + 1, out, until);
         } else if ft.is_file() && ext_ok(&p) {
             if let Ok(m) = e.metadata() {
                 if m.len() <= MAX_BYTES {
@@ -225,7 +242,7 @@ pub async fn list_search_files(app: AppHandle, folder: String) -> Result<Vec<Fou
         /* (a folder that cannot be read is not an empty one: the index keeps what it knows of it) */
         std::fs::read_dir(&root).map_err(|e| e.to_string())?;
         let mut out = Vec::new();
-        walk(&root, 0, &mut out);
+        walk(&root, 0, &mut out, std::time::Instant::now() + std::time::Duration::from_secs(WALK_SECS));
         Ok(out)
     }).await
 }
@@ -259,7 +276,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!("pb-skip-{}", std::process::id()));
         for d in ["Program Files", "Windows", "AppData", "node_modules", "Invoices"] { std::fs::create_dir_all(root.join(d)).unwrap(); std::fs::write(root.join(d).join("a.pdf"), b"%PDF-1.7").unwrap(); }
         let mut out = Vec::new();
-        walk(&root, 0, &mut out);
+        walk(&root, 0, &mut out, std::time::Instant::now() + std::time::Duration::from_secs(WALK_SECS));
         let _ = std::fs::remove_dir_all(&root);
         assert_eq!(out.len(), 1, "{:?}", out.iter().map(|f| &f.path).collect::<Vec<_>>());
         assert!(out[0].path.contains("Invoices"));
@@ -277,7 +294,7 @@ mod tests {
             std::fs::write(root.join(f), b"x").unwrap();
         }
         let mut out = Vec::new();
-        walk(&root, 0, &mut out);
+        walk(&root, 0, &mut out, std::time::Instant::now() + std::time::Duration::from_secs(WALK_SECS));
         let mut names: Vec<String> = out.iter().map(|f| Path::new(&f.path).file_name().unwrap().to_string_lossy().to_string()).collect();
         names.sort();
         /* pictures are listed (Your files sorts them by name); programs and hidden folders never are */
