@@ -325,6 +325,13 @@ export class Shell {
     if (this.written > LIMITS.output) throw new ShError('stopped: more than 4 MB of output');
     to(s);
   }
+  /** What is left of this line's budget (steps and time), for work run elsewhere (awk in its worker). */
+  budget() { return { steps: Math.max(0, LIMITS.steps - this.steps), ms: Math.max(0, LIMITS.time - (Date.now() - this.started)) }; }
+  /** Whether the line was stopped (Ctrl+C). */
+  get stopped() { return this.stop; }
+  /* the window is given a moment every 40 ms of a long line (a loop of commands), so it keeps drawing and Windows
+     never sees it as not responding */
+  private breath = 0;
   tick() {
     if (this.stop) throw new ShError('^C');
     if (++this.steps > LIMITS.steps) throw new ShError('stopped: it ran too many steps (a loop that never ends?)');
@@ -339,6 +346,7 @@ export class Shell {
 
   private async exec(n: Node, io: Io): Promise<number> {
     this.tick();
+    if (Date.now() - this.breath > 40) { this.breath = Date.now(); await new Promise(r => setTimeout(r, 0)); }
     switch (n.k) {
       case 'list': { let r = 0; for (const x of n.items) r = this.last = await this.exec(x, io); return r; }
       case 'and': { const a = this.last = await this.exec(n.a, io); return a === 0 ? (this.last = await this.exec(n.b, io)) : a; }

@@ -669,6 +669,14 @@ pub async fn ai_models(app: tauri::AppHandle, provider: String, address: String)
     let Some(base) = base(&provider, &address) else { return Err(no_address(&provider)) };
     tauri::async_runtime::spawn_blocking(move || {
         if typed(&provider) && !approved(&app, &provider, &base) { return Err(NOT_ALLOWED.to_string()); }
+        /* ten pages of three minutes each could take half an hour: the whole list is given 4 minutes (the answer is
+           let finish on its own thread and dropped) */
+        crate::limits::wait_within(240, move || list_models(&provider, &base)).unwrap_or_else(|| Err("The list of models took too long to come. Try again.".into()))
+    }).await.map_err(|e| e.to_string())?
+}
+fn list_models(provider: &str, base: &url::Url) -> Result<Vec<String>, String> {
+    let (provider, base) = (provider.to_string(), base.clone());
+    {
         let (mut out, mut next) = (vec![], None::<String>);
         for _ in 0..10 {
             let mut u = under(&base, &["models"]).ok_or_else(|| no_address(&provider))?;
@@ -681,7 +689,7 @@ pub async fn ai_models(app: tauri::AppHandle, provider: String, address: String)
             if next.is_none() { break; }
         }
         Ok(out)
-    }).await.map_err(|e| e.to_string())?
+    }
 }
 /// The models in one reply: {data: [{id}]}, or Google's {models: [{name}]}, those that write text.
 fn names(r: &Value) -> Vec<String> {

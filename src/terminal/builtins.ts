@@ -587,6 +587,28 @@ function sedRun(prog: SedCmd[], ls: string[], quiet: boolean, tick: () => void):
   }
   return out;
 }
+/** awk in a worker of its own where there are workers (the window keeps drawing; Ctrl+C and the line's time limit stop
+ *  it for real); in place, as before, where there are none (the tests). */
+async function awkOff(prog: string, ins: { name: string; text: string }[], fs: string | undefined, vars: Record<string, string>, sh: Shell): Promise<{ out: string; err: string; files: Map<string, string>; code: number }> {
+  if (typeof Worker === 'undefined') return runAwk(prog, ins, { fs, vars, tick: () => sh.tick() });
+  const { steps, ms } = sh.budget();
+  const w = new Worker(new URL('./awk.worker.ts', import.meta.url), { type: 'module' });
+  try {
+    return await new Promise((ok, no) => {
+      const watch = setInterval(() => { if (sh.stopped) no(new ShError('^C')); }, 100);
+      const late = setTimeout(() => no(new ShError('stopped: it ran for more than a minute')), ms);
+      const done = () => { clearInterval(watch); clearTimeout(late); };
+      w.onmessage = (e: MessageEvent<{ out?: string; err?: string; files?: [string, string][]; code?: number; error?: string }>) => {
+        done();
+        const d = e.data;
+        if (d.error !== undefined) no(/^stopped/.test(d.error) ? new ShError(d.error) : new Error(d.error));
+        else ok({ out: d.out ?? '', err: d.err ?? '', files: new Map(d.files ?? []), code: d.code ?? 0 });
+      };
+      w.onerror = ev => { done(); ev.preventDefault(); no(new Error('awk stopped unexpectedly')); };
+      w.postMessage({ prog, ins, fs, vars, steps });
+    });
+  } finally { w.terminate(); }
+}
 builtin(['awk', 'gawk'], 'awk [-F sep] [-v name=value] \'program\' [files]', 'The awk language: patterns and actions, fields $1 $2 … $NF, BEGIN and END, printf and arrays.', async (a, io, sh) => {
   const { f, rest } = opts(a, 'Fvf');
   const vars: Record<string, string> = {};
@@ -600,7 +622,7 @@ builtin(['awk', 'gawk'], 'awk [-F sep] [-v name=value] \'program\' [files]', 'Th
   rest.filter(x => /^[A-Za-z_]\w*=/.test(x)).forEach(x => { const [k, ...v] = x.split('='); vars[k] = v.join('='); });
   const fsRaw = f.get('F'), fs = fsRaw === undefined ? undefined : fsRaw === 't' || fsRaw === '\\t' ? '\t' : fsRaw;
   const ins = files.length ? await inputs(sh, files, io) : io.stdin !== null ? [{ name: '', text: io.stdin }] : [];
-  const r = runAwk(prog!, ins ?? [], { fs, vars, tick: () => sh.tick() });
+  const r = await awkOff(prog!, ins ?? [], fs, vars, sh);
   io.out(r.out); if (r.err) io.err(r.err);
   let code = r.code;
   for (const [name, text] of r.files) if (!(await sh.fs.write(sh.path(name), text))) { io.err(notWritten(sh, name, sh.path(name))); code = 2; }

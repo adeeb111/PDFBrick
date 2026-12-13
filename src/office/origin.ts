@@ -82,8 +82,14 @@ export function moveOrigin(o: Origin, to: Partial<Origin>) {
   if (key) share(key, o, alive);
 }
 if (typeof addEventListener === 'function') addEventListener('beforeunload', () => { for (const [k, w] of watched) unshare(k, w.o); });
+/* one check at a time: a share that stopped answering made each 5 s tick start another that waited behind it */
+let checking = false;
 async function check() {
-  if (document.visibilityState !== 'visible') return;
+  if (checking || document.visibilityState !== 'visible') return;
+  checking = true;
+  try { await checkNow(); } finally { checking = false; }
+}
+async function checkNow() {
   const n = await import('../app/native');
   for (const [key, w] of [...watched]) {
     if (w.alive && !w.alive()) { unshare(key, w.o); continue; }

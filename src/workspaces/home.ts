@@ -17,6 +17,10 @@ const PT = 96 / 72; /* CSS px per PDF point at 100% */
 let root: HTMLElement;
 let observer: IntersectionObserver | null = null;
 let thumbObserver: IntersectionObserver | null = null;
+/* pages far from what is seen let go of their picture and text (a long file read to its end kept every page's
+   decoded picture, 7-8 MB each, and thousands of text pieces): drawn again, from the renderer's cache, on the way back */
+let farObserver: IntersectionObserver | null = null;
+let zoomTimer: ReturnType<typeof setTimeout> | undefined;
 const fitDone = new Set<string>();
 const resumed = new Set<string>();
 type Side = 'pages' | 'contents' | 'none';
@@ -56,7 +60,7 @@ const toolBtn = (id: string, icon: string, label: string, extra = '') =>
   `<button class="tool press" data-act="${id}" ${extra}>${icon}${label}</button>`;
 
 /** Leaving Home: its page watchers let go of the pages (they would keep them in memory until Home comes back). */
-export function unmountHome() { hand = spaceHeld = marking = false; observer?.disconnect(); thumbObserver?.disconnect(); observer = thumbObserver = null; if (copyHooked) { copyHooked = false; document.removeEventListener('copy', copyText); } runCache.clear(); }
+export function unmountHome() { hand = spaceHeld = marking = false; clearTimeout(zoomTimer); observer?.disconnect(); thumbObserver?.disconnect(); farObserver?.disconnect(); observer = thumbObserver = farObserver = null; if (copyHooked) { copyHooked = false; document.removeEventListener('copy', copyText); } runCache.clear(); }
 /** Forgets what Home kept for a closed document (the phone fit, its page text). */
 export function forgetHomeDoc(docId: string) { fitDone.delete(docId); resumed.delete(docId); for (const k of runCache.keys()) if (k.startsWith(`${docId}@`)) runCache.delete(k); }
 
@@ -312,7 +316,11 @@ export async function updateHome(parts: Set<string>) {
     });
     const target = pages[at];
     if (target) viewer.scrollTop = target.offsetTop + within * target.offsetHeight;
-    observeLazy(docId, rev.id, true);
+    /* the pictures are drawn once the zoom rests (Ctrl+wheel steps through several sizes): meanwhile the old ones
+       show stretched */
+    clearTimeout(zoomTimer);
+    const rid = rev.id;
+    zoomTimer = setTimeout(() => { if (controller.current(docId).id === rid && shownKey === key) observeLazy(docId, rid, true); }, 150);
   }
   else if (key !== shownKey) {
     // a new revision of the same file at the same zoom (a highlight, an edit) keeps the reader where they were
@@ -323,22 +331,34 @@ export async function updateHome(parts: Set<string>) {
     const pages = loaded.doc.pages;
     // PDFium reports the page size with /Rotate already applied.
     const dims = pages.map(p => ({ w: p.size.width, h: p.size.height }));
-    shown.list = null;
-    thumbs.innerHTML = pages.map((_, i) => {
-      const r = dims[i].h / dims[i].w;
-      return `<button class="thumb" draggable="true" data-i="${i}" aria-label="${t('Page {n}', { n: i + 1 })}"><div class="pic" style="height:${Math.round(92 * r)}px"></div>${i + 1}</button>`;
-    }).join('');
-    viewer.innerHTML = pages.map((_, i) =>
-      `<div class="page" data-i="${i}" style="width:${Math.round(dims[i].w * PT * state.zoom)}px;height:${Math.round(dims[i].h * PT * state.zoom)}px"><img alt="${t('Page {n}', { n: i + 1 })}" hidden></div>`).join('');
-    observeLazy(docId, rev.id);
-    // back where this file was left last time (once per opening)
-    if (!resumed.has(docId)) {
-      resumed.add(docId);
-      const { lastPage } = await import('../app/reader');
-      const at = await lastPage(docId);
-      if (at > 0 && at < rev.pageCount && state.currentPage === 0) { state.currentPage = at; refresh('status'); toast(t('Back on page {n}, where you left off.', { n: at + 1 }), 'ok', { label: t('Go to page 1'), run: () => scrollToPage(0) }); }
+    /* the same pages at the same sizes (a highlight, a note, a form answer): the pages and thumbnails stay as they are,
+       each keeps showing its picture until the new one is drawn (no blank flash), and only those in view are drawn
+       again; their text and link layers come back with the new picture. Every page was built again before. */
+    const boxes = viewer.querySelectorAll<HTMLElement>('.page');
+    const sameShape = sameView && boxes.length === pages.length && thumbs.querySelectorAll('.thumb').length === pages.length
+      && [...boxes].every((pg, i) => pg.style.width === `${Math.round(dims[i].w * PT * state.zoom)}px` && pg.style.height === `${Math.round(dims[i].h * PT * state.zoom)}px`);
+    if (sameShape) {
+      boxes.forEach(pg => pg.querySelectorAll('.tlayer, .llayer').forEach(x => x.remove()));
+      observeLazy(docId, rev.id);
+      viewer.scrollTop = keepTop;
+    } else {
+      shown.list = null;
+      thumbs.innerHTML = pages.map((_, i) => {
+        const r = dims[i].h / dims[i].w;
+        return `<button class="thumb" draggable="true" data-i="${i}" aria-label="${t('Page {n}', { n: i + 1 })}"><div class="pic" style="height:${Math.round(92 * r)}px"></div>${i + 1}</button>`;
+      }).join('');
+      viewer.innerHTML = pages.map((_, i) =>
+        `<div class="page" data-i="${i}" style="width:${Math.round(dims[i].w * PT * state.zoom)}px;height:${Math.round(dims[i].h * PT * state.zoom)}px"><img alt="${t('Page {n}', { n: i + 1 })}" hidden></div>`).join('');
+      observeLazy(docId, rev.id);
+      // back where this file was left last time (once per opening)
+      if (!resumed.has(docId)) {
+        resumed.add(docId);
+        const { lastPage } = await import('../app/reader');
+        const at = await lastPage(docId);
+        if (at > 0 && at < rev.pageCount && state.currentPage === 0) { state.currentPage = at; refresh('status'); toast(t('Back on page {n}, where you left off.', { n: at + 1 }), 'ok', { label: t('Go to page 1'), run: () => scrollToPage(0) }); }
+      }
+      if (sameView) viewer.scrollTop = keepTop; else scrollToPage(state.currentPage);
     }
-    if (sameView) viewer.scrollTop = keepTop; else scrollToPage(state.currentPage);
     void showSide();
     applyLayout();
   }
@@ -353,12 +373,15 @@ let pagesDrawing = 0;
 let thumbsDone: Promise<void> = Promise.resolve();
 
 function observeLazy(docId: string, revId: number, pagesOnly = false) {
-  observer?.disconnect(); if (!pagesOnly) thumbObserver?.disconnect();
+  clearTimeout(zoomTimer);
+  observer?.disconnect(); farObserver?.disconnect(); if (!pagesOnly) thumbObserver?.disconnect();
   const dpr = window.devicePixelRatio || 1;
-  const load = async (img: HTMLImageElement, i: number, scale: number) => {
+  const load = async (img: HTMLImageElement, i: number, scale: number, page = false) => {
     try {
       const url = await renderer.page(docId, i, scale);
       if (controller.current(docId).id !== revId) return;
+      /* (a page drawn for a zoom since left is not shown: the one for the zoom now is on its way) */
+      if (page && scale !== state.zoom * PT * dpr) return;
       img.src = url; img.hidden = false;
       if (img.parentElement?.classList.contains('page')) { void textLayer(img.parentElement, docId, revId, i); void linkLayer(img.parentElement, docId, revId, i); }
     } catch { /* page skipped; it shows blank rather than breaking the view */ }
@@ -367,19 +390,34 @@ function observeLazy(docId: string, revId: number, pagesOnly = false) {
     if (!e.isIntersecting) return;
     const pg = e.target as HTMLElement; observer!.unobserve(pg);
     pagesDrawing++;
-    void load(pg.querySelector('img')!, Number(pg.dataset.i), state.zoom * PT * dpr).finally(() => { pagesDrawing--; });
+    void load(pg.querySelector('img')!, Number(pg.dataset.i), state.zoom * PT * dpr, true).finally(() => { pagesDrawing--; });
   }), { root: $('.viewer', root), rootMargin: '600px 0px' });
   root.querySelectorAll('.page').forEach(p => observer!.observe(p));
+  const near = observer;
+  farObserver = new IntersectionObserver(es => es.forEach(e => {
+    if (e.isIntersecting) return;
+    const pg = e.target as HTMLElement, img = pg.querySelector('img');
+    if (!img?.getAttribute('src')) return;
+    /* (not a page holding the selection: what was selected stays selected) */
+    const sel = document.getSelection();
+    if (sel && sel.rangeCount && !sel.isCollapsed && sel.containsNode(pg, true)) return;
+    img.removeAttribute('src'); img.hidden = true;
+    pg.querySelectorAll('.tlayer, .llayer').forEach(x => x.remove());
+    near.observe(pg);
+  }), { root: $('.viewer', root), rootMargin: '4000px 0px' });
+  root.querySelectorAll('.page').forEach(p => farObserver!.observe(p));
   if (pagesOnly) return;
   thumbObserver = new IntersectionObserver(es => es.forEach(e => {
     if (!e.isIntersecting) return;
     const t = e.target as HTMLElement; thumbObserver!.unobserve(t);
     const pic = t.querySelector('.pic')!;
-    const img = document.createElement('img'); img.alt = ''; img.hidden = true; pic.append(img);
+    /* (a thumbnail kept from the revision before keeps its picture until the new one is drawn) */
+    let img = pic.querySelector('img');
+    if (!img) { img = document.createElement('img'); img.alt = ''; img.hidden = true; pic.append(img); }
     /* one thumbnail at a time, and only while no page is being drawn: a page jumped to in a big file never waits behind a
        strip of thumbnails that each decode a whole page */
     thumbsDone = thumbsDone.then(async () => {
-      while (pagesDrawing > 0) await new Promise(r => setTimeout(r, 40));
+      while (pagesDrawing > 0) await new Promise(r => setTimeout(r, 100));
       if (img.isConnected && controller.current(docId).id === revId) await load(img, Number(t.dataset.i), 0.2 * dpr);
     }).catch(() => { /* a closed document: the line carries on for the next one */ });
   }), { root: $('.thumbs', root), rootMargin: '400px 0px' });

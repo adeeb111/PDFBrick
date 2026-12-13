@@ -15,7 +15,8 @@ pub async fn scan_page() -> Result<tauri::ipc::Response, String> {
 
 #[cfg(windows)]
 mod win {
-    use std::os::windows::process::CommandExt;
+    /// How long the scan window may stay open.
+    const SCAN_SECS: u64 = 15 * 60;
 
     /// The JPEG format's WIA identifier, the device type for scanners, and Windows' scan window with its own settings.
     const SCRIPT: &str = r#"$ErrorActionPreference = 'Stop'
@@ -52,12 +53,10 @@ try {
         // a name nobody can guess (the standard library's own random keys)
         let r = || { use std::hash::{BuildHasher, Hasher}; std::collections::hash_map::RandomState::new().build_hasher().finish() };
         let file = std::env::temp_dir().join(format!("PDFBrick-scan-{:016x}{:016x}.jpg", r(), r()));
-        let out = std::process::Command::new("powershell.exe")
-            .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", SCRIPT])
-            .env("PDFBRICK_SCAN", &file)
-            .creation_flags(0x0800_0000) /* CREATE_NO_WINDOW */
-            .output()
-            .map_err(|e| format!("Windows' scan window could not be opened: {e}"))?;
+        let mut cmd = std::process::Command::new("powershell.exe");
+        cmd.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", SCRIPT]).env("PDFBRICK_SCAN", &file);
+        /* the person works in Windows' scan window, so it is given 15 minutes; a driver that never answers is stopped */
+        let out = crate::limits::output_within(cmd, SCAN_SECS).map_err(|e| { let _ = std::fs::remove_file(&file); format!("The scan did not finish: {e}") })?;
         let result = match out.status.code() {
             Some(0) => std::fs::read(&file).map(tauri::ipc::Response::new).map_err(|e| format!("The scanned page could not be read: {e}")),
             Some(3) => Err("CANCELLED".into()),

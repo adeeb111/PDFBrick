@@ -60,8 +60,10 @@ pub struct Settings {
 /// These three are async: a network printer's driver can take seconds to answer, which froze the window.
 #[tauri::command]
 pub async fn list_printers() -> Result<Vec<Printer>, String> {
+    /* each printer's driver is asked on a thread of its own, 30 s at most: an offline network printer never holds the
+       print window */
     #[cfg(windows)]
-    return win::printers();
+    return crate::limits::within(crate::limits::LIST, Err("The printers are not answering. Try again in a moment.".into()), win::printers).await;
     #[cfg(not(windows))]
     Err("Printing straight to a printer is only in the Windows app.".into())
 }
@@ -69,7 +71,7 @@ pub async fn list_printers() -> Result<Vec<Printer>, String> {
 #[tauri::command]
 pub async fn list_jobs(printer: String) -> Result<Vec<Job>, String> {
     #[cfg(windows)]
-    return win::jobs(&printer);
+    return crate::limits::within(crate::limits::LIST, Err("The printer is not answering.".into()), move || win::jobs(&printer)).await;
     #[cfg(not(windows))]
     { let _ = printer; Err("Not available on this system.".into()) }
 }
@@ -77,7 +79,7 @@ pub async fn list_jobs(printer: String) -> Result<Vec<Job>, String> {
 #[tauri::command]
 pub async fn cancel_job(printer: String, id: u32) -> Result<(), String> {
     #[cfg(windows)]
-    return win::cancel(&printer, id);
+    return crate::limits::within(crate::limits::LIST, Err("The printer is not answering.".into()), move || win::cancel(&printer, id)).await;
     #[cfg(not(windows))]
     { let _ = (printer, id); Err("Not available on this system.".into()) }
 }

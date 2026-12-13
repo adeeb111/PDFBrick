@@ -118,6 +118,7 @@ async function toPng(bytes: Uint8Array): Promise<Uint8Array> {
   const bmp = await createImageBitmap(new Blob([new Uint8Array(bytes)]));
   const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height;
   c.getContext('2d')!.drawImage(bmp, 0, 0);
+  bmp.close(); /* its decoded pixels let go now, not whenever the collector runs */
   const blob = await new Promise<Blob | null>(r => c.toBlob(r, 'image/png'));
   if (!blob) throw new Error(t('the picture could not be read'));
   return new Uint8Array(await blob.arrayBuffer());
