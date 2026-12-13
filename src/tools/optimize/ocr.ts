@@ -80,7 +80,8 @@ export function joinCjk(words: OcrWord[]): OcrWord[] {
 export async function recognise(renderer: Renderer, bytes: Uint8Array, lang: string, pages: number[] | null, skip: boolean, progress?: (page: number, k: number, n: number) => void, minConf = 30, signal?: AbortSignal): Promise<Words> {
   const base = new URL('./ocr/', location.href).href;
   const { createWorker } = await import('tesseract.js');
-  const worker = await createWorker(lang.split('+'), 1, { workerPath: `${base}worker.min.js`, corePath: base, langPath: base, gzip: true, workerBlobURL: false, cacheMethod: 'none' } as never);
+  const { startLimited, readLimited } = await import('../../text/ocr-limits');
+  const worker = await startLimited(createWorker(lang.split('+'), 1, { workerPath: `${base}worker.min.js`, corePath: base, langPath: base, gzip: true, workerBlobURL: false, cacheMethod: 'none' } as never));
   /* (Punjabi: the page's layout reader drops whole lines of it; read a second time as scattered words, the words it
      dropped are added, the page's columns kept in their order from the first reading) */
   const sparse = /\bpan\b/.test(lang);
@@ -117,7 +118,7 @@ export async function recognise(renderer: Renderer, bytes: Uint8Array, lang: str
         // Stop works during a page too: the reader is shut down and the page abandoned
         const stopped = new Promise<never>((_, rej) => signal?.addEventListener('abort', () => rej(new Error('stopped')), { once: true }));
         let r: Awaited<ReturnType<typeof worker.recognize>>;
-        try { r = await (signal ? Promise.race([worker.recognize(c, {}, { blocks: true } as never), stopped]) : worker.recognize(c, {}, { blocks: true } as never)); }
+        try { r = await (signal ? Promise.race([readLimited(worker, worker.recognize(c, {}, { blocks: true } as never)), stopped]) : readLimited(worker, worker.recognize(c, {}, { blocks: true } as never))); }
         catch (err) { if (signal?.aborted) { const { Cancelled } = await import('../../app/progress'); throw new Cancelled(); } throw err; }
         // the window gets a moment between pages
         await new Promise(res => setTimeout(res, 0));
@@ -129,7 +130,7 @@ export async function recognise(renderer: Renderer, bytes: Uint8Array, lang: str
         if (sparse) {
           await worker.setParameters({ tessedit_pageseg_mode: '11' as never });
           try {
-            const r2 = await worker.recognize(c, {}, { blocks: true } as never);
+            const r2 = await readLimited(worker, worker.recognize(c, {}, { blocks: true } as never));
             const more = ((r2.data as unknown as { blocks?: { paragraphs: { lines: { words: W[] }[] }[] }[] }).blocks ?? []).flatMap(b => b.paragraphs.flatMap(p => p.lines.flatMap(l => l.words)));
             /* (a word read both times: much of it over one of the first reading's) */
             const first = [...words], over = (w: W) => first.some(o => { const x0 = w.bbox.x0 / scale, x1 = w.bbox.x1 / scale, y0 = w.bbox.y0 / scale, y1 = w.bbox.y1 / scale; return Math.min(x1, o.x + o.w) - Math.max(x0, o.x) > Math.min(x1 - x0, o.w) * 0.5 && y0 < o.y + o.h && y1 > o.y; });
@@ -149,6 +150,6 @@ export async function recognise(renderer: Renderer, bytes: Uint8Array, lang: str
         found.set(i, words);
       }
     });
-  } finally { await worker.terminate(); }
+  } finally { await worker.terminate().catch(() => {}); }
   return found;
 }

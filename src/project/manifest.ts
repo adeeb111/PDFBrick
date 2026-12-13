@@ -103,9 +103,19 @@ function partCrcs(z: Uint8Array): Map<string, number> {
  *  does not unpack, or unpacks to something else than was saved, is listed in `damaged` and the others still open.
  *  Throws only when the file is not a zip at all. */
 export function unzipParts(bytes: Uint8Array, want: RegExp): { parts: Record<string, Uint8Array>; damaged: Set<string> } {
-  const names: string[] = [];
-  unzipSync(bytes, { filter: f => { if (want.test(f.name)) names.push(f.name); return false; } });
-  const crcs = partCrcs(bytes), parts: Record<string, Uint8Array> = {}, damaged = new Set<string>();
+  const names: string[] = [], tooBig = new Set<string>();
+  /* the same limits as checkArchive, here too, for a caller that did not check first: a part over 256 MB is not
+     unpacked (it is listed as damaged), and an archive that would unpack to more than 1 GB is refused */
+  let total = 0;
+  unzipSync(bytes, { filter: f => {
+    if (!want.test(f.name)) return false;
+    if (f.originalSize > MAX_ENTRY) { tooBig.add(f.name); return false; }
+    total += f.originalSize;
+    if (total > MAX_TOTAL) throw new Error(t('it unpacks to more than 1 GB'));
+    names.push(f.name);
+    return false;
+  } });
+  const crcs = partCrcs(bytes), parts: Record<string, Uint8Array> = {}, damaged = new Set<string>(tooBig);
   for (const name of names) {
     try {
       const got = unzipSync(bytes, { filter: f => f.name === name })[name];

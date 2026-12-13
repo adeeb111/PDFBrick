@@ -187,8 +187,10 @@ async function preview() {
     const id = 'publish-preview';
     await renderer.sync(id, Date.now(), built.bytes);
     const urls: string[] = [];
-    for (let i = 0; i < Math.min(built.pages, 60); i++) urls.push(await renderer.page(id, i, 0.55));
-    if (n !== previewing) return;
+    /* (a newer change, or Publish closed, stops the drawing between pages; closed, the book's file is let go) */
+    const gone = () => { if (!root?.isConnected) { void renderer.close(id); return true; } return n !== previewing; };
+    for (let i = 0; i < Math.min(built.pages, 60); i++) { if (gone()) return; urls.push(await renderer.page(id, i, 0.55)); }
+    if (gone()) return;
     pages = urls; total = built.pages; previewNote = '';
     if (Object.keys(built.index).length) { book = { ...b, index: built.index }; await saveBook(book); }
     drawHead(); drawMain();

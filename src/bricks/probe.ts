@@ -17,10 +17,11 @@ export const appProbe: Probe = {
     const out = (await import('../office/losses')).officeLosses(it.name, bytes);
     // links to other workbooks cannot be worked out here: their last saved values are used
     if (ext.startsWith('xls')) {
-      const [{ unzipSync, strFromU8 }, { ELSEWHERE, FETCHES }] = await Promise.all([import('fflate'), import('./workbook')]);
+      const [{ strFromU8 }, { safeUnzip }, { ELSEWHERE, FETCHES }] = await Promise.all([import('fflate'), import('../formats/zip'), import('./workbook')]);
       let linked = false, fetches = false;
       try {
-        const parts = unzipSync(bytes, { filter: f => { linked ||= /^xl\/externalLinks\//.test(f.name); return /^xl\/(workbook|worksheets\/[^/]+)\.xml$/.test(f.name); } });
+        /* (with the limits every Office reader has: a sheet that says it unpacks to gigabytes is not unpacked) */
+        const parts = safeUnzip(bytes, { want: name => { linked ||= /^xl\/externalLinks\//.test(name); return /^xl\/(workbook|worksheets\/[^/]+)\.xml$/.test(name); } });
         for (const [path, b] of Object.entries(parts)) for (const m of strFromU8(b).matchAll(/<(?:\w+:)?(?:f|definedName)\b[^<>]*>([^<]+)</g)) { fetches ||= FETCHES.test(m[1]); linked ||= path === 'xl/workbook.xml' && ELSEWHERE.test(m[1]); }
       } catch { /* officeLosses says it could not check */ }
       if (linked) out.push(t('links to other workbooks (their last saved values are used)'));

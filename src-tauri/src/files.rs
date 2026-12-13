@@ -211,9 +211,12 @@ impl Granted {
         }
         if changed { self.save(); }
     }
+    #[cfg_attr(not(test), allow(dead_code))]
     fn has(&self, p: &Path) -> bool {
-        std::fs::canonicalize(p).is_ok_and(|c| self.list.contains(&c))
+        std::fs::canonicalize(p).is_ok_and(|c| self.holds(&c))
     }
+    /// A path already resolved: no disk call, so it may be asked while the list is locked.
+    fn holds(&self, real: &Path) -> bool { self.list.iter().any(|x| x == real) }
     /// A file that was chosen but cannot be found now (moved or deleted since), or a path that was handed over but
     /// could not be found then: matched by its spelling, as the disk cannot resolve it.
     fn had(&self, p: &Path) -> bool {
@@ -336,7 +339,10 @@ pub(crate) async fn off_thread<T: Send + 'static>(work: impl FnOnce() -> Result<
 
 /// A file the page may read: chosen (see `Granted`), inside a folder added to folder search, or a test file.
 fn chosen(app: &tauri::AppHandle, p: &Path) -> bool {
-    with_granted(app, |g| g.has(p)) || crate::index::in_search_folder(app, p) || test_file(p)
+    /* the disk is asked before the list is locked: a share that stopped answering held the lock, and with it every
+       other file command, for as long as the share took */
+    let real = std::fs::canonicalize(p).ok();
+    real.as_deref().is_some_and(|c| with_granted(app, |g| g.holds(c))) || crate::index::in_search_folder(app, p) || test_file(p)
 }
 
 /// A path made full, with `.` and `..` worked out from its spelling alone (the disk is not asked), in the form
@@ -393,11 +399,15 @@ fn loose(p: &Path) -> String {
 /// spellings of one file as one and never opens it in two tabs (each would save over the other's work). Only a file
 /// the page may read is looked up on the disk; any other path gets its spelled-out form whether it exists or not, so
 /// this never tells the page which files are on the PC.
+/// Off the window with a time limit: a share that stopped answering gives the spelled-out key, never a held window.
 #[tauri::command]
-pub fn file_key(app: tauri::AppHandle, path: String) -> Option<String> {
-    let p = Path::new(&path);
-    let real = if chosen(&app, p) { std::fs::canonicalize(p).ok() } else { None };
-    real.or_else(|| unchosen_key(p)).map(|c| c.to_string_lossy().into_owned())
+pub async fn file_key(app: tauri::AppHandle, path: String) -> Option<String> {
+    let fallback = unchosen_key(Path::new(&path)).map(|c| c.to_string_lossy().into_owned());
+    crate::limits::within(crate::limits::LOOK, fallback, move || {
+        let p = Path::new(&path);
+        let real = if chosen(&app, p) { std::fs::canonicalize(p).ok() } else { None };
+        real.or_else(|| unchosen_key(p)).map(|c| c.to_string_lossy().into_owned())
+    }).await
 }
 /// The key of a path the page may not read: from its spelling alone. `spelled` asks the disk for the deepest folder
 /// that is there, and the case and long names it gives back would tell the page which folders and files exist.
@@ -552,9 +562,13 @@ pub fn pdf_reader(settings: bool) -> Result<bool, String> {
 /// or saved here (so the page cannot use this to learn which files are on the PC), with a full path; nothing is opened
 /// or run, the folder is only shown.
 #[tauri::command]
-pub fn show_in_folder(app: tauri::AppHandle, path: String) -> Result<(), String> {
+pub async fn show_in_folder(app: tauri::AppHandle, path: String) -> Result<(), String> {
+    crate::limits::within(crate::limits::LOOK, Err("The folder is not answering.".into()), move || show_now(&app, &path)).await
+}
+fn show_now(app: &tauri::AppHandle, path: &str) -> Result<(), String> {
+    let (app, path) = (app, path.to_string());
     let p = Path::new(&path);
-    if !p.is_absolute() || path.len() > 4096 || path.chars().any(|c| c.is_control() || c == '"') || !(chosen(&app, p) || may_save(p).is_some()) || !p.is_file() {
+    if !p.is_absolute() || path.len() > 4096 || path.chars().any(|c| c.is_control() || c == '"') || !(chosen(app, p) || may_save(p).is_some()) || !p.is_file() {
         return Err("The file is no longer there.".into());
     }
     #[cfg(windows)]
@@ -573,10 +587,7 @@ pub fn show_in_folder(app: tauri::AppHandle, path: String) -> Result<(), String>
 /// Opens a web or mail link found in a PDF, after the person said yes to it. Only http, https and mailto.
 #[tauri::command]
 pub fn open_pdf_link(url: String) -> Result<(), String> {
-    let lower = url.to_ascii_lowercase();
-    let ok = (lower.starts_with("https://") || lower.starts_with("http://") || lower.starts_with("mailto:"))
-        && url.len() <= 2048 && !url.chars().any(|c| c.is_control() || c == '"');
-    if !ok { return Err("Only web and email links can be opened.".into()); }
+    let url = pdf_link(&url).ok_or("Only web and email links can be opened.")?;
     #[cfg(windows)]
     let opened = std::process::Command::new("explorer").arg(&url).spawn();
     #[cfg(target_os = "macos")]
@@ -584,6 +595,16 @@ pub fn open_pdf_link(url: String) -> Result<(), String> {
     #[cfg(all(unix, not(target_os = "macos")))]
     let opened = std::process::Command::new("xdg-open").arg(&url).spawn();
     opened.map(|_| ()).map_err(|e| format!("The link could not be opened: {e}"))
+}
+
+/// A link from a PDF as it may be handed to the system: parsed, only http and https with a host or mailto, and written
+/// out again in its plain form (spaces and other letters a program could read as more than one argument are escaped).
+fn pdf_link(url: &str) -> Option<String> {
+    if url.len() > 2048 || url.chars().any(|c| c.is_control() || c == '"') { return None; }
+    let u = url::Url::parse(url.trim()).ok()?;
+    let ok = match u.scheme() { "http" | "https" => u.host_str().is_some_and(|h| !h.is_empty()), "mailto" => true, _ => false };
+    let out = u.as_str().to_string();
+    (ok && !out.contains([' ', '"']) && !out.starts_with('-') && !out.starts_with('/')).then_some(out)
 }
 
 /// Adds (true) or removes (false) the right-click menu entries. Returns false where there is
@@ -1036,7 +1057,7 @@ fn keep_previous(target: &Path, word: &str) -> Result<(), String> {
 pub async fn allow_again(app: tauri::AppHandle, path: String, ticket: Option<String>) -> Result<bool, String> {
     off_thread(move || {
         let Ok(p) = std::fs::canonicalize(&path) else { return Ok(false) };
-        if !SAVES_IN_PLACE.contains(&ext_of(&path).as_str()) || !p.is_file() || !with_granted(&app, |g| g.has(&p)) { return Ok(false); }
+        if !SAVES_IN_PLACE.contains(&ext_of(&path).as_str()) || !p.is_file() || !with_granted(&app, |g| g.holds(&p)) { return Ok(false); }
         keep_ticket(ticket, stamp(&p));
         allow_save(&p);
         Ok(true)
@@ -1394,10 +1415,14 @@ mod save_tests {
 // ---------------------------------------------------------------- shared through a cloud folder (1.1 Part 6)
 /// The stamp a file opened here has on disk now, so the page can tell it was changed elsewhere (a cloud folder synced
 /// someone's save). Only for files the person opened (or saved) here.
+/// Asked every few seconds while a file is open: off the window, and a share that stopped answering gives None (no
+/// change seen) in 20 s, never a held window.
 #[tauri::command]
-pub fn file_stamp(path: String) -> Option<String> {
-    let (target, _) = may_save(Path::new(&path))?;
-    Some(token(stamp(&target)))
+pub async fn file_stamp(path: String) -> Option<String> {
+    crate::limits::within(crate::limits::LOOK, None, move || {
+        let (target, _) = may_save(Path::new(&path))?;
+        Some(token(stamp(&target)))
+    }).await
 }
 
 /// The owner file Word, Excel and PowerPoint leave beside a file they have open ("~$Report.docx"): Word shortens
@@ -1430,9 +1455,11 @@ fn owner_name(b: &[u8]) -> Option<String> {
 }
 /// Who else has the file open, as their Office program says (its owner file); None when nobody does.
 #[tauri::command]
-pub fn file_owner(path: String) -> Option<String> {
-    let (target, _) = may_save(Path::new(&path))?;
-    owner_paths(&target).into_iter().find_map(|p| read_at_most(&p, 4095).ok().flatten().and_then(|b| owner_name(&b)))
+pub async fn file_owner(path: String) -> Option<String> {
+    crate::limits::within(crate::limits::LOOK, None, move || {
+        let (target, _) = may_save(Path::new(&path))?;
+        owner_paths(&target).into_iter().find_map(|p| read_at_most(&p, 4095).ok().flatten().and_then(|b| owner_name(&b)))
+    }).await
 }
 /// An owner file as Office writes one, so people opening the file in Word, Excel or PowerPoint see who has it.
 fn owner_bytes(who: &str) -> Vec<u8> {
@@ -1452,15 +1479,18 @@ fn owner_bytes(who: &str) -> Vec<u8> {
 /// Marks the file as open here (PDFBrick's own owner file, hidden as Office's are), unless someone else's is there.
 /// Returns whether it was written.
 #[tauri::command]
-pub fn claim_file(path: String, who: String) -> bool {
-    let Some((target, _)) = may_save(Path::new(&path)) else { return false };
+pub async fn claim_file(path: String, who: String) -> bool {
+    crate::limits::within(crate::limits::LOOK, false, move || claim_now(&path, &who)).await
+}
+fn claim_now(path: &str, who: &str) -> bool {
+    let Some((target, _)) = may_save(Path::new(path)) else { return false };
     let Some(own) = owner_paths(&target).into_iter().next() else { return false };
     if owner_paths(&target).iter().any(|p| p.exists()) { return false; }
     let mut o = std::fs::OpenOptions::new();
     o.write(true).create_new(true);
     #[cfg(windows)]
     { use std::os::windows::fs::OpenOptionsExt; o.attributes(0x2); }
-    let bytes = owner_bytes(&who);
+    let bytes = owner_bytes(who);
     match o.open(&own) {
         Ok(mut f) => {
             use std::io::Write;
@@ -1482,8 +1512,11 @@ pub fn release_all() {
 /// Takes PDFBrick's owner file away again (only one it wrote: the name in it is checked). A file deleted or renamed
 /// while open is no longer one PDFBrick may save to, but its owner file still goes when this run wrote it.
 #[tauri::command]
-pub fn release_file(path: String, who: String) {
-    let bytes = owner_bytes(&who);
+pub async fn release_file(path: String, who: String) {
+    crate::limits::within(crate::limits::LOOK, (), move || release_now(&path, &who)).await
+}
+fn release_now(path: &str, who: &str) {
+    let bytes = owner_bytes(who);
     let own = match may_save(Path::new(&path)) {
         Some((target, _)) => owner_paths(&target).into_iter().next(),
         None => owner_paths(Path::new(&path)).into_iter().next().filter(|o| CLAIMED.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|(p, _)| p == o)),
@@ -1577,6 +1610,15 @@ mod cloud_tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
     #[test]
+    fn a_pdf_link_is_handed_on_only_as_a_plain_web_or_mail_address() {
+        assert_eq!(pdf_link("https://example.com/a b").as_deref(), Some("https://example.com/a%20b"));
+        assert_eq!(pdf_link("HTTP://Example.com/x,y").as_deref(), Some("http://example.com/x,y"));
+        assert!(pdf_link("mailto:someone@example.com").is_some());
+        for bad in ["file:///C:/Windows/System32/calc.exe", "javascript:alert(1)", "https://", "/select,C:\\x", "-e https://x.com", "https://x.com/\"q", "ms-settings:privacy", "\\\\server\\share\\a.exe"] {
+            assert!(pdf_link(bad).is_none(), "{bad} was let through");
+        }
+    }
+    #[test]
     fn released_after_the_file_went() {
         let dir = std::env::temp_dir().join(format!("pb-cloud-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
@@ -1584,11 +1626,11 @@ mod cloud_tests {
         std::fs::write(&f, b"PK").unwrap();
         allow_save(&f);
         let path = std::fs::canonicalize(&f).unwrap().to_string_lossy().to_string();
-        assert!(claim_file(path.clone(), "Sam".into()));
+        assert!(tauri::async_runtime::block_on(claim_file(path.clone(), "Sam".into())));
         let own = dir.join("~$Gone.xlsx");
         assert!(own.exists());
         std::fs::remove_file(&f).unwrap();
-        release_file(path, "Sam".into());
+        tauri::async_runtime::block_on(release_file(path, "Sam".into()));
         assert!(!own.exists());
         let _ = std::fs::remove_dir_all(&dir);
     }

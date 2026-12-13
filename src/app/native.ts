@@ -38,6 +38,10 @@ function importRecent(): Promise<void> {
   })();
 }
 
+/** How long a file may take to read or write before the folder is said not to answer: generous, for a slow PC and a
+ *  large file on a slow network. */
+const READ_LIMIT_MS = 5 * 60_000, SAVE_LIMIT_MS = 10 * 60_000;
+const notAnswering = () => t('The folder is not answering. It may be a network or cloud folder that is offline.');
 /** Reads files by path. Files that are missing or unreadable are reported and skipped (one that is gone leaves Recent too; one that is only in use or out of reach stays);
  *  `quiet`: only skipped, for a caller that says it itself. */
 export async function readPaths(paths: string[], quiet = false): Promise<Picked[]> {
@@ -46,7 +50,9 @@ export async function readPaths(paths: string[], quiet = false): Promise<Picked[
   for (const path of paths) {
     try {
       const t = ticket();
-      const buf = await invoke<ArrayBuffer>('read_file', { path, ticket: t });
+      /* (a network or cloud folder that stopped answering: said after 5 minutes, never a tab that waits for ever) */
+      const { within, TimeLimit } = await import('../core/time-limit');
+      const buf = await within(invoke<ArrayBuffer>('read_file', { path, ticket: t }), READ_LIMIT_MS, 'Reading the file').catch(e => { throw e instanceof TimeLimit ? new Error(notAnswering()) : e; });
       out.push({ name: baseName(path), bytes: new Uint8Array(buf), path, stamp: await takeStamp(t) });
     } catch (e) { if (!quiet) { toast(`${baseName(path)}: ${fromDesktop(e)}`, 'bad'); if (/was not found/.test(String((e as Error)?.message ?? e))) forgetRecent(path); } }
   }
@@ -69,7 +75,10 @@ const enc = (s: string) => encodeURIComponent(s);
  *  the stamp of the file now written. */
 export async function saveToPath(path: string, bytes: Uint8Array, overwrite = false, stamp?: string, previous?: string): Promise<string | undefined> {
   const { invoke } = await import('@tauri-apps/api/core');
-  const now = await invoke<string | null>('save_to', bytes, { headers: { 'x-path': enc(path), ...(overwrite ? { 'x-force': '1' } : {}), ...(stamp ? { 'x-stamp': stamp } : {}), ...(previous ? { 'x-previous': enc(previous) } : {}) } });
+  const { within, TimeLimit } = await import('../core/time-limit');
+  /* (the save is not stopped, it cannot be: the person is told it has not finished, and may save again or elsewhere) */
+  const now = await within(invoke<string | null>('save_to', bytes, { headers: { 'x-path': enc(path), ...(overwrite ? { 'x-force': '1' } : {}), ...(stamp ? { 'x-stamp': stamp } : {}), ...(previous ? { 'x-previous': enc(previous) } : {}) } }), SAVE_LIMIT_MS, 'Saving')
+    .catch(e => { throw e instanceof TimeLimit ? new Error(t('The save has not finished after 10 minutes: {reason} Save as to keep the work somewhere else.', { reason: notAnswering() })) : e; });
   return now ?? undefined;
 }
 /** A file the person chose before (opened or saved with Save as), made writable again (Rebuild writes the same files):

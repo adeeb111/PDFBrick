@@ -9761,9 +9761,7 @@
   "The text could not be put in here. Copy it instead.": "Le texte ne peut pas être inséré ici. Copiez-le plutôt.",
   "Use the default": "Utiliser le choix par défaut",
   "Your usual": "Votre habitude",
-  "Ask is reading your Documents, Downloads and Desktop, a little at a time, so answers are ready. Nothing leaves this PC.": "Ask lit vos Documents, Téléchargements et Bureau, petit à petit, pour que les réponses soient prêtes. Rien ne quitte ce PC.",
   "Forget": "Oublier",
-  "Read your other drives too ({names})?": "Lire aussi vos autres disques ({names}) ?",
   "AI apps (MCP)": "Apps d’IA (MCP)",
   "AI apps you connect (MCP) can use PDFBrick. Ask and its learning are off.": "Les apps d’IA que vous connectez (MCP) peuvent utiliser PDFBrick. Ask et son apprentissage sont désactivés.",
   "All AI is off: Ask, learning from your files, the Writing Assistant and AI apps (MCP).": "Toute l’IA est désactivée : Ask, l’apprentissage à partir de vos fichiers, l’Assistant d’écriture et les apps d’IA (MCP).",
@@ -9920,5 +9918,17 @@
   "Write it as s/old/new/ (add g for every match on a line).": "Écrivez-le sous la forme s/old/new/ (ajoutez g pour chaque correspondance d'une ligne).",
   "Write the pattern between slashes, for example /vlan (\\d+)/g": "Écrivez le motif entre des barres obliques, par exemple /vlan (\\d+)/g",
   "Only the first {n} of {total} lines are shown. Find in lines narrows them down.": "Seules les {n} premières lignes sur {total} sont affichées. Rechercher dans les lignes permet de les réduire.",
-  "The original is tagged for screen readers; the new file is not, as tags cannot follow pages laid out again.": "L’original est balisé pour les lecteurs d’écran ; le nouveau fichier ne l’est pas, car les balises ne peuvent pas suivre des pages remises en page."
+  "The original is tagged for screen readers; the new file is not, as tags cannot follow pages laid out again.": "L’original est balisé pour les lecteurs d’écran ; le nouveau fichier ne l’est pas, car les balises ne peuvent pas suivre des pages remises en page.",
+  "Ask is reading the folders you chose, a little at a time. Nothing leaves this PC.": "Ask lit les dossiers que vous avez choisis, petit à petit. Rien ne quitte ce PC.",
+  "Ask reads them on this PC, a little at a time, so answers are ready. Nothing leaves this PC. You can add or remove folders later in Your files.": "Ask les lit sur ce PC, petit à petit, pour que les réponses soient prêtes. Rien ne quitte ce PC. Vous pourrez ajouter ou retirer des dossiers plus tard dans Tes fichiers.",
+  "Drawing a page": "L'affichage d'une page",
+  "Drive {name}": "Lecteur {name}",
+  "Opening the file": "L'ouverture du fichier",
+  "Read these": "Lire ceux-ci",
+  "Reading a page": "La lecture d'une page",
+  "Starting the text reader": "Le démarrage du lecteur de texte",
+  "The folder is not answering. It may be a network or cloud folder that is offline.": "Le dossier ne répond pas. C'est peut-être un dossier réseau ou cloud hors ligne.",
+  "The save has not finished after 10 minutes: {reason} Save as to keep the work somewhere else.": "L'enregistrement n'est pas terminé après 10 minutes : {reason} Utilisez Enregistrer sous pour garder le travail ailleurs.",
+  "Which folders may Ask read?": "Quels dossiers Ask peut-il lire ?",
+  "{what} took longer than {n} s.": "{what} a pris plus de {n} s."
 }

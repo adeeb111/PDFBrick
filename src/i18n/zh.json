@@ -8615,9 +8615,7 @@
   "The text could not be put in here. Copy it instead.": "无法在此处插入文本。请改为复制。",
   "Use the default": "使用默认值",
   "Your usual": "你的常用选择",
-  "Ask is reading your Documents, Downloads and Desktop, a little at a time, so answers are ready. Nothing leaves this PC.": "Ask 正在逐步读取你的文档、下载和桌面，以便随时作答。任何内容都不会离开这台电脑。",
   "Forget": "忘记",
-  "Read your other drives too ({names})?": "也读取你的其他磁盘（{names}）吗？",
   "AI apps (MCP)": "AI 应用 (MCP)",
   "AI apps you connect (MCP) can use PDFBrick. Ask and its learning are off.": "你连接的 AI 应用 (MCP) 可以使用 PDFBrick。Ask 及其学习已关闭。",
   "All AI is off: Ask, learning from your files, the Writing Assistant and AI apps (MCP).": "所有 AI 均已关闭：Ask、从你的文件中学习、写作助手和 AI 应用 (MCP)。",
@@ -8760,5 +8758,17 @@
   "Write it as s/old/new/ (add g for every match on a line).": "请写成 s/old/new/（加 g 替换一行中的每处匹配）。",
   "Write the pattern between slashes, for example /vlan (\\d+)/g": "请把模式写在两个斜杠之间，例如 /vlan (\\d+)/g",
   "Only the first {n} of {total} lines are shown. Find in lines narrows them down.": "只显示了 {total} 行中的前 {n} 行。用“在行中查找”可缩小范围。",
-  "The original is tagged for screen readers; the new file is not, as tags cannot follow pages laid out again.": "原文件为屏幕阅读器添加了标记；新文件没有，因为标记无法随重新排版的页面一起保留。"
+  "The original is tagged for screen readers; the new file is not, as tags cannot follow pages laid out again.": "原文件为屏幕阅读器添加了标记；新文件没有，因为标记无法随重新排版的页面一起保留。",
+  "Ask is reading the folders you chose, a little at a time. Nothing leaves this PC.": "Ask 正在逐步读取你选择的文件夹。任何内容都不会离开这台电脑。",
+  "Ask reads them on this PC, a little at a time, so answers are ready. Nothing leaves this PC. You can add or remove folders later in Your files.": "Ask 在这台电脑上逐步读取它们，以便随时作答。任何内容都不会离开这台电脑。之后可以在“你的文件”中添加或移除文件夹。",
+  "Drawing a page": "绘制页面",
+  "Drive {name}": "驱动器 {name}",
+  "Opening the file": "打开文件",
+  "Read these": "读取这些",
+  "Reading a page": "读取页面",
+  "Starting the text reader": "启动文字识别器",
+  "The folder is not answering. It may be a network or cloud folder that is offline.": "文件夹没有响应。它可能是已离线的网络或云文件夹。",
+  "The save has not finished after 10 minutes: {reason} Save as to keep the work somewhere else.": "10 分钟后保存仍未完成：{reason}请用“另存为”把工作保存到别处。",
+  "Which folders may Ask read?": "Ask 可以读取哪些文件夹？",
+  "{what} took longer than {n} s.": "{what}耗时超过 {n} 秒。"
 }

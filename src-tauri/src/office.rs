@@ -11,16 +11,7 @@ const LIMIT: u64 = 180;
 
 /// Stops a converter that took too long, with every program it started (LibreOffice starts soffice.bin). Office's own
 /// program is started by Windows, not by PowerShell, so it is stopped by `stop_office`.
-fn kill_tree(child: &mut std::process::Child) {
-    #[cfg(windows)]
-    {
-        let mut k = Command::new("taskkill");
-        k.args(["/T", "/F", "/PID", &child.id().to_string()]).creation_flags(0x0800_0000).stdout(Stdio::null()).stderr(Stdio::null());
-        let _ = k.status();
-    }
-    let _ = child.kill();
-    let _ = child.wait();
-}
+fn kill_tree(child: &mut std::process::Child) { crate::limits::kill_tree(child) }
 
 /// What went wrong, from what a converter said: its first line that says something. PowerShell puts the message first and
 /// where in the script after it ("At line:1", "+ ..."); LibreOffice may warn about Java before it.
@@ -33,6 +24,10 @@ fn run_with_timeout(mut cmd: Command, secs: u64) -> Result<(), String> {
     #[cfg(windows)]
     cmd.creation_flags(0x0800_0000); /* CREATE_NO_WINDOW */
     let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
+    /* the converter works on a file from anywhere: Windows holds it to 2 GB a process and 16 processes, and ends it with
+       all it started when the conversion is over (the job is dropped at the end of this function) */
+    let job = crate::limits::Confined::new(2 << 30, 16);
+    job.hold(&child);
     // what it says is read while it runs: a converter that says more than the pipe holds would wait for ever
     let (tx, rx) = std::sync::mpsc::channel();
     if let Some(mut s) = child.stderr.take() {
@@ -90,16 +85,16 @@ fn stop_office(ext: &str, since_secs: u64, pids: &Path) {
     if !ours.is_empty() {
         for pid in ours {
             let mut k = Command::new("taskkill");
-            k.args(["/T", "/F", "/PID", &pid.to_string()]).creation_flags(0x0800_0000).stdout(Stdio::null()).stderr(Stdio::null());
-            let _ = k.status();
+            k.args(["/T", "/F", "/PID", &pid.to_string()]);
+            let _ = crate::limits::status_within(k, crate::limits::STOP);
         }
         return;
     }
     let exe = format!("{}.EXE", office_program(ext));
     let script = format!("$t=(Get-Date).AddSeconds(-{since_secs}); Get-CimInstance Win32_Process -Filter \"Name='{exe}'\" | Where-Object {{ $_.CommandLine -match 'Embedding' -and $_.CreationDate -ge $t }} | ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }}");
     let mut cmd = Command::new("powershell");
-    cmd.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", &script]).creation_flags(0x0800_0000).stdout(Stdio::null()).stderr(Stdio::null());
-    let _ = cmd.status();
+    cmd.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", &script]);
+    let _ = crate::limits::status_within(cmd, crate::limits::STOP);
 }
 
 /// PowerShell run before and after Office is started: notes in `pids` the process it started (the ones of that

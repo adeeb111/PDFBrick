@@ -210,7 +210,7 @@ export function present(o: { docId: string; page: number; notes: boolean; presen
     el.querySelector('.pv-slide')!.textContent = t('This page {time}', { time: clock((pausedAt || now) - slideStart) }) + (kept ? ` · ${t('rehearsed {time}', { time: clock(kept * 1000) })}` : '');
     el.querySelector('.pv-clock')!.textContent = new Date().toLocaleTimeString(document.documentElement.lang || undefined, { hour: '2-digit', minute: '2-digit' });
   };
-  const ticker = pv ? window.setInterval(tick, 1000) : 0;
+  const ticker = pv ? window.setInterval(() => { if (!document.hidden) tick(); }, 1000) : 0;
   /** The time on the page being left goes to that page (for Rehearse). */
   const leave = () => { const now = pausedAt || Date.now(); times.set(page, (times.get(page) ?? 0) + (now - slideStart)); slideStart = now; };
 
