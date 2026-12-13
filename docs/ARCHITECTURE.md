@@ -48,6 +48,11 @@ about PDFBrick and its code. `agent.ts` and `understand.ts` turn a request into 
 it runs. `evidence.ts` decides whether an answer is verified. It works with no AI model. With a model chosen in
 Settings ▸ Intelligence, the model words the answer, and its numbers and quotes are checked against the sources.
 
+Trial (branch integration/mindbot-ask): MindBot, built from one pinned commit (`vendor/mindbot/`, its commit in
+`vendor/MINDBOT-PIN.md`), with PDFBrick as its host (`src/mindbot/`). With "Compare with MindBot" on in Ask's settings,
+each question is also put to MindBot after Ask answered, in a worker of its own (`src/mindbot/worker.ts`), and both
+answers are logged on this PC. MindBot reads only through `src/mindbot/bridge.ts`; it cannot change a file.
+
 ## AI models and what is sent
 
 Off until you choose a model in Settings ▸ Intelligence (`src/ai/`, `src-tauri/src/ai.rs`). The page has no network of
