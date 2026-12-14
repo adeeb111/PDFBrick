@@ -19,7 +19,11 @@ export interface SourceStatus {
 export type Admit = 'new' | 'same' | 'changed' | 'refused';
 /** Where the ledger is kept, under the namespace (ledger.ts, loaded when first needed). */
 export declare const LEDGER_KEY = "life.sources";
-/** A document's content hash: two FNV-1a passes over its text, 16 hex digits. Cheap, and changes with any edit. */
+/** The hash of a document's text (hashText), kept with its array of parts: what a cache of anything read from the
+ *  document is keyed by, so an edit that keeps the file's date and size is still read anew. */
+export declare function textKey(units: readonly {
+    text: string;
+}[]): string;
 export declare function hashText(units: readonly {
     text: string;
 }[] | string): string;

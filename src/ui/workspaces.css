@@ -3382,6 +3382,8 @@ body.asking .readbar .rbtn > span:not(.rside) { position: absolute; width: 1px; 
 body.asking .readbar .rsearch { min-width: 0; flex: 0 1 200px; }
 .asktitle { flex: 1 1 auto; display: flex; flex-direction: column; align-items: flex-start; line-height: 1.2; min-width: 0; }
 .askmodel { max-width: 100%; }
+/* Ask is a pilot in 1.1 (MindBot answers): a quiet tag beside the title, not a warning */
+.askpilot { display: inline-block; margin-inline-start: 6px; padding: 0 6px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 10px; font-weight: 500; line-height: 16px; vertical-align: 2px; letter-spacing: .02em; }
 /* the line under the title is the model switch: a dot says where answers come from (hollow: offline; filled: a model) */
 .askmodel { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 5px; max-width: 220px; margin-inline-start: -5px; padding: 1px 5px; border-radius: 6px; color: var(--muted); font-size: 11px; cursor: pointer; transition: transform 160ms cubic-bezier(.23, 1, .32, 1); }
 .askmodel span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

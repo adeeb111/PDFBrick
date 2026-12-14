@@ -1,4 +1,5 @@
-import type { Reply, Sources } from './chat';
+import type { Reply, Sources, Cite } from './chat';
+import type { Fit } from './fit';
 export declare function respondOnce(text: string, src: Sources): Promise<Reply>;
 import { type Host } from './host';
 import { type KeptStore } from './space';
@@ -12,6 +13,7 @@ import type { Teacher } from './developmental/mentor';
 import type { Atom } from './developmental/mir';
 import type { Forgotten } from './forget';
 import { type SourceStatus } from './lifecycle';
+import type { Doc } from './find';
 /** Where MindBot stands (bot.status()): whether the advanced part (the research engine) is on, and why not, and its
  *  sources (lifecycle.ts). */
 export interface Status {
@@ -36,10 +38,32 @@ export interface MindBot {
     readonly keepsConversation: boolean;
     /** Loads, side by side, the code a first answer needs, so the first reply does not wait on it piece after piece
      *  (LifeThrift MB-L08: 30 chunks one after another, 6 s in a dev build). For a host to call when its chat opens,
-     *  never on its own: until then MindBot loads nothing. Never throws. */
-    warm(): Promise<void>;
+     *  never on its own: until then MindBot loads nothing. Never throws. `docs`: the app's files, read ahead into what a
+     *  search reads, a slice at a time with the thread given back between, while the window sits idle; so the first
+     *  question about a big case is not the one that reads it (Topogram MB-T35). Secrets are hidden first, as in a turn. */
+    warm(docs?: () => Promise<Doc[]>): Promise<void>;
+    /** Whether MindBot runs light on this machine, and why (fit.ts): for the app's log or settings. Never throws. */
+    fit(): Promise<Fit>;
     /** your thumbs up (true) or down (false) on a reply it gave, by the reply's text */
     feedback(reply: string, up: boolean): Promise<void>;
+    /** The language MindBot speaks now ('' is English): after "speak Bangla" or a message written in it, the app's own words
+     *  switch with it (a reply that switched it carries `language` too; PDFBrick pilot MB-23). */
+    language(): Promise<string>;
+    /** Pins an answer to a question (your correction): it is a source of its own for questions like it, cited as
+     *  `pin:<time>` (PDFBrick pilot MB-22). False when it could not be kept. */
+    pin(question: string, answer: string, cites?: Cite[]): Promise<boolean>;
+    /** Says a source a reply cited was not right for a question: that file is left out for questions like it until it
+     *  changes (PDFBrick pilot MB-22). */
+    notRight(question: string, cite: Cite): Promise<void>;
+    /** For the app's own clock (PDFBrick pilot MB-26): the day's first words (a date you gave, a birthday, the time of
+     *  day), a date's words for today, your words for a moment ("done.file", "stopped": null when you gave none), and
+     *  the repeating reminders due now, each said once on its day. */
+    today(now?: Date): Promise<{
+        opener: string | null;
+        words: string | null;
+    }>;
+    moment(key: string, v?: string): Promise<string | null>;
+    dueReminders(now?: Date): Promise<string[]>;
     /** Takes back what one reply kept (its `undo`: a name, a rule, a remembered line, a "when I ask, say"), putting back
      *  what was there before. False when the reply kept nothing. Never throws. */
     undo(reply: Reply): Promise<boolean>;
@@ -48,8 +72,11 @@ export interface MindBot {
     forget(): Promise<void>;
     /** Forgets one document from every store that learned from it: file facts, the scholar's reading, what was learned
      *  across files, the research engine (with a tombstone) and claims read in it (forget.ts forgetSource). For a
-     *  document removed or replaced in the app. Never throws; idempotent. */
-    forgetSource(path: string): Promise<Forgotten>;
+     *  document removed or replaced in the app. Never throws; idempotent. `words`: what the app hid in it (redacted);
+     *  they go from what you typed too, the conversation and every fact told with them (forget.ts forgetTyped). */
+    forgetSource(path: string, o?: {
+        words?: readonly string[];
+    }): Promise<Forgotten>;
     /** Takes back what was learned from one document, from every store (as forgetSource does), without a tombstone: for
      *  a document the app no longer has, or replaced with a new version, which may be learned again when offered. A
      *  folder index given to createMindBot does this itself for a file it replaces or removes. Never throws. */
@@ -216,6 +243,9 @@ export declare function createMindBot(o?: {
     /** Start on or off (MindBot.turnOn/turnOff, the app's kill switch). On unless false: an app keeps its switch and
      *  passes it here. */
     on?: boolean;
+    /** Run light (fit.ts): opening Ask loads only what a first "hi" needs and reads nothing ahead. Decided from the
+     *  machine unless set: light on 8 GB or less, 4 cores or fewer, or when memory is short now. */
+    light?: boolean;
     /** The longest a turn may take, in ms (30 s unless set): past it the person gets a reply saying so, and the next
      *  turn is not held up by it (review 1, H7-14). */
     turnMs?: number;
@@ -223,7 +253,8 @@ export declare function createMindBot(o?: {
 /** One turn without an instance, in the host, namespace and store set now: on the turn line like every MindBot's turn,
  *  so it never runs beside another and never answers from what another set meanwhile (H7-7). */
 export declare function respond(text: string, src: Sources): Promise<Reply>;
-export { type Reply, type Sources };
+export { type Reply, type Sources, type Cite };
+export type { Fit } from './fit';
 export { replyText } from './reply-text';
 export { BUDGET_MB, type Mode, type ModeInfo } from './modes';
 /** What MindBot knows about networks, Windows and Linux, and the machine it runs on (know-how.ts), for any part of

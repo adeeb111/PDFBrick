@@ -52,6 +52,9 @@ export declare function askedToDo(text: string): boolean;
  *  "divide 1000 by 8") */
 export declare function wordProblem(text: string): boolean;
 /** A sum, said as one ("17 * 23", "what is 4 plus 9", "20% of 340") */
+/** A message that is only names written with slashes and no spaces ("1/1/2", "1/1/c1/1", "2/3/4 2/3/4"): a port, a
+ *  path or a date part, never a sum (Topogram MB-T29). Asked as a sum ("what is 1/1/2") it is one. */
+export declare const slashedNames: (text: string) => boolean;
 export declare function sumShaped(text: string): boolean;
 /** The language a text's letters say ('latin' for Latin letters), or null when no script has half its letters. */
 export declare function scriptLanguage(text: string): string | null;

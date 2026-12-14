@@ -117,7 +117,8 @@ export interface HowTo {
 }
 /** A question about the person's own money, as money.ts read it. The app works it out with its own numbers. */
 export interface MoneyQuestion {
-    kind: 'spend' | 'afford' | 'due' | 'refund' | 'goal' | 'sent-home';
+    /** balance: what is in an account now; income: what came in */
+    kind: 'spend' | 'afford' | 'due' | 'refund' | 'goal' | 'sent-home' | 'balance' | 'income';
     /** the question as asked, for anything the reading missed */
     said: string;
     /** an amount in it, in hundredths; currency '$' is dollars of an unknown country, null is none said */
@@ -177,6 +178,9 @@ export interface Host {
         nothingTold?: string;
         /** a message in a language not in `languages`; default "I only understand English." (the languages named) */
         otherLanguage?: string;
+        /** "how much do you cost?", "is this free?": what the app costs, in its own words ("I'm free, part of PDFBrick,
+         *  offline on this PC."); default: MindBot costs nothing of its own and the app's price is the app's to say (MB-30) */
+        cost?: string;
         /** the app's own name and product words ("PDFBrick", "brick", "guide"): never read as what a file is about, so a
          *  file named after the app is not found by its name (find.ts). The app's `name` always counts. */
         own?: string[];
@@ -295,6 +299,13 @@ export interface Host {
      *  them out with its own sums, in whole cents, and says null when it can't. Without it, such questions are not
      *  taken: MindBot never estimates someone's money. */
     money?(q: MoneyQuestion): Promise<MoneySaid | null>;
+    /** The names of things in the app's data, each with the short ways people write it ("PE1-OTT", short "pe1"): a short
+     *  name is read as its full one wherever a message is read, so "is bgp up on pe1" finds PE1-OTT, and what is told
+     *  about pe1 is kept about PE1-OTT. A short name two things share is read as written. */
+    names?(): {
+        name: string;
+        short?: string[];
+    }[];
 }
 export declare const setHost: (h: Host) => void;
 export declare const host: () => Host;

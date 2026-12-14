@@ -19,9 +19,13 @@ export interface Period {
  *  its end when it looks ahead (what is due, a goal): `ahead`. Two stretches: a month and its year are one ("in March
  *  last year"); others are both kept, as the stretch from the first to the last ("last month and this month"). */
 export declare function periodOf(text: string, now: Date, ahead?: boolean): Period | null;
-/** A question about the person's own money, read into its parts. Null when it isn't one. In an app that gives money(),
- *  a money question is the person's own unless it is about someone else (whose.ts: "the average Canadian"). */
-export declare function moneyQuestion(text: string, now: Date): MoneyQuestion | null;
+/** Every question a money question holds, read into its parts: one per stretch of time it names and per thing it is
+ *  about ("did I spend more on groceries this month than last month" is two, and so is "groceries and coffee last
+ *  month"), at most four. Empty when it isn't one. In an app that gives money(), a money question is the person's own
+ *  unless it is about someone else (whose.ts: "the average Canadian"). */
+export declare function moneyQuestions(text: string, now: Date): MoneyQuestion[];
+/** The first question a money question holds (moneyQuestions), or null. */
+export declare const moneyQuestion: (text: string, now: Date) => MoneyQuestion | null;
 /** An answer in MindBot's shape: the short answer first, then why, in at most three short lines. */
 export declare function moneyWords(s: MoneySaid): string;
 /** The person's own money question, answered by the app. Null when it isn't one, or the app has no money part. */

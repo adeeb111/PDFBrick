@@ -7,6 +7,19 @@ export declare function keepDocWords(text: string, changes: [string, string][], 
     text: string;
     changes: [string, string][];
 };
+/** The app's own words stay as typed too: its name, Host.words.own, the names of its features, and any word its
+ *  findTools knows ("redact" is not "react", PDFBrick pilot MB-28). */
+export declare function keepAppWords(text: string, changes: [string, string][], h: {
+    name?: string;
+    words?: {
+        own?: string[];
+    };
+    appMap?(): unknown;
+    findTools?(q: string): unknown;
+}): Promise<{
+    text: string;
+    changes: [string, string][];
+}>;
 /** A thing called by the name you gave it ("is bgp up on the ottawa core" after "the ottawa core is PE1-OTT"): the
  *  question with the name in its place, which is what the files say (MB-T08); the text as it was otherwise. */
 export declare function byNames(text: string, names: {

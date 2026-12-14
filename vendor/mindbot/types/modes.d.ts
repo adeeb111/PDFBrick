@@ -14,12 +14,19 @@ export declare function reclaim(): void;
 /** How much the heap may grow over a conversation before a turn's end asks for a collection that gives memory back. */
 export declare const TIDY_MB = 4;
 /** After a turn: once the heap has grown by more than TIDY_MB since the last collection that gave memory back, asks
- *  for one (only where the host exposed the collector, in Node), after the reply has gone and unless another turn is
- *  waiting. A conversation that moves from subject to subject leaves what each answer built as garbage, and the
- *  engine keeps the memory it grew into until a collection like this gives it back: across many subjects, +35 MB
- *  without it, +24 MB with it (docs/PERFORMANCE.md). */
+ *  for one (only where the host exposed the collector, in Node), in the first quiet spell (QUIET_MS with no turn), never
+ *  inside a turn: a collection like this costs about 40 ms, and a conversation of quick questions would pay it on
+ *  nearly every turn (Topogram MB-T25). A conversation that moves from subject to subject leaves what each answer built
+ *  as garbage, and the engine keeps the memory it grew into until such a collection gives it back: across many
+ *  subjects, +35 MB without it, +24 MB with it (docs/PERFORMANCE.md). Only a heap grown by HARD_MB is collected as
+ *  the next turn starts, so turns sent back to back without a pause still stay inside the budget. */
 export declare function tidy(waiting: () => boolean): void;
-/** A turn starts: runs the collection still owed from the turn before (messages sent back to back). */
+/** How long with no turn counts as a quiet spell, for the collection tidy() asks for. */
+export declare const QUIET_MS = 1500;
+/** How much the heap may grow before the next turn collects first, quiet spell or not. */
+export declare const HARD_MB = 16;
+/** A turn starts: what is owed waits for the next quiet spell, unless the heap has grown by HARD_MB (turns back to back
+ *  that never pause). */
 export declare function settleOwed(): void;
 /** Whether every MindBot is dormant (what modules share may then be let go). */
 export declare const allDormant: () => boolean;

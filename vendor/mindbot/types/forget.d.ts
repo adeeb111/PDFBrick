@@ -34,7 +34,8 @@ export interface Forgotten {
     failed: string[];
     vocab?: boolean; /** rows of the one fact table (fact-table.ts), from either engine */
     facts?: boolean; /** the folder index on disk */
-    folder?: boolean; /** what was kept about it elsewhere: opened-for questions, notes, pins */
+    folder?: boolean; /** things you typed that held words hidden in the file (forgetTyped) */
+    typed?: number; /** what was kept about it elsewhere: opened-for questions, notes, pins */
     derived?: boolean;
 }
 /** Every store a forget reaches, in order: the journal (lifecycle.ts) keeps those not yet reached. */
@@ -48,6 +49,15 @@ export declare function forgetSource(path: string, reach?: Reach, o?: {
     tombstone?: boolean;
     only?: readonly string[];
 }): Promise<Forgotten>;
+/** Takes words hidden in a file (redacted) out of everything you typed too: the lines of the conversation that hold
+ *  them, and every fact, note, lesson, taught answer, pin, word or standing rule told with them (forget-told.ts, which
+ *  reaches every store of told knowledge). The app knows what it hid and passes it; MindBot never guesses it. A whole
+ *  thing goes, not just the word: a note with a hole in it would say something you never said. How many went; false
+ *  for `whole` when some store would not let go. */
+export declare function forgetTyped(words: readonly string[]): Promise<{
+    n: number;
+    whole: boolean;
+}>;
 /** Finishes the forgets a failure left under way (each source's stores still to reach), at start-up and before each
  *  turn. How many stores were reached now. Never throws. */
 export declare function finishForgets(reach: Reach): Promise<number>;

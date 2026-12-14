@@ -6,7 +6,7 @@ import type { Doc } from '../agent/find';
 import type { Entry } from '../search/store';
 
 /** What the saved facts were made by: a new MindBot that makes them another way changes this, and they are made again. */
-export const FACTS_V = 'mb1';
+export const FACTS_V = 'mb2';
 
 const make = async (e: Entry) => ({ v: FACTS_V, x: (await import('mindbot/folder')).savedFacts({ path: e.path, name: e.name, modified: e.modified, units: e.units } as Parameters<typeof import('mindbot/folder').savedFacts>[0]) });
 

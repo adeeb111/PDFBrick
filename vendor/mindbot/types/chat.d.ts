@@ -2,6 +2,7 @@ export type { Cite, Reply, Msg, Sources } from './chat-types';
 import type { Cite, Reply, Msg, Sources } from './chat-types';
 import type { WorkStep } from './host';
 export { aboutMe, clockAsked, correctedTo, corrects, factLine, factsFor, followUp, itWhich, mixedAsk } from './lanes/follow';
+export { gibberish } from './made-up';
 /** " You can remove it in Memory." when the app has a screen for what it keeps; nothing when it has none. */
 export declare const NOT_KIND: RegExp;
 /** A step's words: the app's label for its id, else the step's own `label` ("Talk as Pirate"), else its id. */
@@ -40,9 +41,6 @@ export declare const readAs: (why: string[]) => string | undefined;
 export declare function respond(text: string, given: Sources): Promise<Reply>;
 export declare function respondGuarded(text: string, given: Sources): Promise<Reply>;
 export declare const FIXING: RegExp;
-/** A message of one made-up word: a single letter, or letters with no vowel, a long run of consonants, or a row of
- *  the keyboard ("asdf", "qwerty", "zxcvb"). */
-export declare function gibberish(text: string): boolean;
 export declare const toYou: (x: string) => string;
 export declare const MODEL_WAIT = 180000;
 export declare const waited: (src: Sources, late?: () => void) => Sources['ask'];

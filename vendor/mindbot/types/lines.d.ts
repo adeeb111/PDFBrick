@@ -1,4 +1,7 @@
 import { type Doc } from './find';
+/** Reads the lines' words ahead, a slice at a time, giving the thread back between slices: what linesAnswer then reads
+ *  is already read. */
+export declare function readLines(docs: Doc[]): Promise<void>;
 export type LinesMode = 'list' | 'count' | 'first' | 'last';
 export interface LineHit {
     d: Doc;

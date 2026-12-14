@@ -57,6 +57,14 @@ export declare class Counts {
     eachWord(fn: (w: string) => void): void;
     [Symbol.iterator](): IterableIterator<[string, number]>;
 }
+/** Reads the files' pieces ahead into the cache a search reads (chunks), a slice of lines at a time, giving the app's
+ *  thread back between slices: the first search of a big case is then many short tasks, not one long one (Topogram
+ *  MB-T23), and an app can read a case ahead while its window sits idle (warm, MB-T35). Files the folder index loads for
+ *  one turn are not kept, so they are not read ahead. */
+export declare function readAhead(docs: Doc[], o?: {
+    step?: () => Promise<void>;
+    stop?: () => boolean;
+}): Promise<void>;
 /** What the folder index (folder-index.ts) knows of all its files, for scoring a question over only the few files it
  *  loaded: how many pieces it has and their total length, the words the question may use (in the order they were first
  *  indexed) with how many pieces hold each, and the paths of the files it loaded. With it, a passage scores exactly as
@@ -96,6 +104,9 @@ export declare function groupsOf(qs: string[], df: Map<string, number>): {
  *  "not the answer": only with lines that label some other field (lanes/search.ts); in a search it weighs nothing when no file has it
  *  (retrieve). */
 export declare function whatHead(question: string): string | undefined;
+/** Words that ask for whatever there is about what follows ("status of port 1/1/2", "details on the lease", "health of
+ *  pe1"): any line about it answers, so they are never missing from a file (Topogram MB-T30). */
+export declare const ANY_OF: Set<string>;
 export declare function retrieve(docs: Doc[], question: string, k?: number, m?: Meaning | null, corpus?: Corpus | null): Passage[] & {
     fixed: [string, string][];
     absent: string[]; /** what the search could not do, to be said with the answer (review 1, H1-29) */
