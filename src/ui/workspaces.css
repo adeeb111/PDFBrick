@@ -2946,7 +2946,8 @@ img.devico, img.myic { object-fit: contain; }
 @keyframes yfspin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .yfbtn[aria-busy="true"] .ico { animation: none; } }
 .yfbody { display: grid; grid-template-columns: 232px minmax(0, 1fr); gap: 24px; align-items: start; }
-.yfside { position: sticky; top: 12px; }
+/* (its own scroll once the categories are taller than the window: sticky, the end of a long list was out of reach) */
+.yfside { position: sticky; top: 12px; max-height: calc(100vh - 150px); overflow-y: auto; scrollbar-width: thin; padding-inline-end: 4px; }
 .yfcats { display: flex; flex-direction: column; gap: 2px; }
 .yfcat { display: flex; align-items: center; gap: 10px; width: 100%; height: 38px; padding: 0 12px; border: 0; border-radius: 9px; background: none; color: var(--text); font: inherit; font-weight: 550; text-align: start; white-space: nowrap; }
 .yfcat span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -3011,7 +3012,7 @@ img.devico, img.myic { object-fit: contain; }
 @media (max-width: 760px) {
   .yfpage { width: calc(100% - 32px); padding-top: 16px; }
   .yfbody { display: block; }
-  .yfside { position: static; margin-bottom: 12px; }
+  .yfside { position: static; margin-bottom: 12px; max-height: none; overflow: visible; padding-inline-end: 0; }
   .yfcats { flex-direction: row; overflow-x: auto; scrollbar-width: thin; }
   .yfcat { width: auto; flex: none; background: var(--track); }
   .yfrow { flex: none; }
