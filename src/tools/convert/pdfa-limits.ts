@@ -15,7 +15,7 @@ import { t } from '../../i18n/i18n';
 const MAX_STRING = 32767, MAX_NAME = 127, MAX_INT = 2147483647, MAX_Q = 28;
 
 /* content bytes as one character per byte and back (TextDecoder's latin1 is windows-1252, which changes 0x80 to 0x9F) */
-const toStr = (b: Uint8Array) => { let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return s; };
+export const toStr = (b: Uint8Array) => { let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return s; };
 const toBytes = (s: string) => { const b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i) & 0xff; return b; };
 /** A name's length in bytes, its #xx escapes read as one byte each. */
 const nameBytes = (raw: string) => raw.replace(/#[0-9A-Fa-f]{2}/g, '.').length;
@@ -94,11 +94,11 @@ function rewrite(doc: PDFDocument, ref: PDFRef, bytes: Uint8Array, keep?: PDFDic
 }
 
 /** Inline pictures packed with LZW written again packed with Flate (in hex, so their data cannot be mistaken for the
- *  EI that ends them). Returns the inline pictures that could not be (another filter with LZW, or settings LZW alone
- *  has). */
-function inlineLzw(doc: PDFDocument, ref: PDFRef, s: string): { s: string; left: number } | null {
-  if (!/\bBI\b/.test(s) || !/\/LZW/.test(s)) return null;
-  let out = '', from = 0, left = 0, changed = false;
+ *  EI that ends them). Returns the content as it now is; one that cannot be (another filter with LZW, or settings LZW
+ *  alone has) is left and reported by limitProblems. */
+function inlineLzw(doc: PDFDocument, ref: PDFRef, s: string): string {
+  if (!/\bBI\b/.test(s) || !/\/LZW/.test(s)) return s;
+  let out = '', from = 0, changed = false;
   for (const tk of tokens(s)) {
     if (tk.t !== 'op' || tk.v !== 'BI' || tk.at === undefined || tk.at < from) continue;
     const idm = /[\s\]>)]ID(?=\s)/g;
@@ -111,11 +111,11 @@ function inlineLzw(doc: PDFDocument, ref: PDFRef, s: string): { s: string; left:
     if (!names.some(n => n === 'LZW' || n === 'LZWDecode')) continue;
     const dp = /\/(?:DP|DecodeParms)\s*(<<[^>]*>>|\[[^\]]*\])/.exec(head);
     const dpKeys = dp ? [...dp[1].matchAll(/\/([A-Za-z0-9]+)/g)].map(m => m[1]) : [];
-    if (names.length !== 1 || dpKeys.some(k => k !== 'EarlyChange')) { left++; continue; }
+    if (names.length !== 1 || dpKeys.some(k => k !== 'EarlyChange')) continue;
     const early = dp && /\/EarlyChange\s+0/.test(dp[1]) ? 0 : 1;
     const start = id.index + id[0].length + 1, res = lzwDecode(toBytes(s.slice(start, Math.min(s.length, start + 4 * 1024 * 1024))), early);
     const end = res ? /^\s*EI(?=[\s%/[\]<>(){}]|$)/.exec(s.slice(start + res.used, start + res.used + 16)) : null;
-    if (!res || !end) { left++; continue; }
+    if (!res || !end) continue;
     let rest = head.replace(f![0], ' ');
     if (dp) rest = rest.replace(dp[0], ' ');
     const hex = [...zlibSync(res.out)].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -123,10 +123,10 @@ function inlineLzw(doc: PDFDocument, ref: PDFRef, s: string): { s: string; left:
     from = start + res.used + end[0].length;
     changed = true;
   }
-  if (!changed) return left ? { s, left } : null;
+  if (!changed) return s;
   out += s.slice(from);
   rewrite(doc, ref, toBytes(out));
-  return { s: out, left };
+  return out;
 }
 
 /** Inline pictures asked to be smoothed (/I true or /Interpolate true between BI and ID): the entry is taken out, so
@@ -205,9 +205,8 @@ function streamsLzw(doc: PDFDocument) {
 
 /** Metadata of pictures, pages and fonts that is not proper XMP (well-formed XML in UTF-8, an x:xmpmeta or rdf:RDF
  *  inside) is taken out: it describes, it never draws. The document's own metadata is written anew elsewhere. */
-function dropBadMetadata(doc: PDFDocument): number {
+function dropBadMetadata(doc: PDFDocument) {
   const META = PDFName.of('Metadata'), catalog = doc.catalog;
-  let n = 0;
   const good = (r: PDFObject | undefined) => {
     const o = r instanceof PDFRef ? doc.context.lookup(r) : r;
     if (!(o instanceof PDFRawStream)) return false;
@@ -224,14 +223,13 @@ function dropBadMetadata(doc: PDFDocument): number {
   for (const [, o] of doc.context.enumerateIndirectObjects()) {
     const d = o instanceof PDFStream ? o.dict : o;
     if (!(d instanceof PDFDict) || d === catalog || !d.get(META)) continue;
-    if (!good(d.get(META))) { d.delete(META); n++; }
+    if (!good(d.get(META))) d.delete(META);
   }
-  return n;
 }
 
 /** Pop-ups need no Print flag, but one written with F must have it (6.3.2): one only lacking it loses its F, which shows
  *  it as before (a pop-up is not printed either way); a hidden one is left and reported. */
-export function fixPopups(doc: PDFDocument) {
+function fixPopups(doc: PDFDocument) {
   const F = PDFName.of('F');
   for (const p of doc.getPages()) {
     const annots = p.node.lookup(PDFName.of('Annots'));
@@ -253,8 +251,7 @@ export function fixLimits(doc: PDFDocument) {
   for (const unit of contentUnits(doc)) for (const r of unit) {
     const b = decoded(doc, r);
     if (!b) continue;
-    const s = toStr(b), l = inlineLzw(doc, r, s);
-    inlineInterpolate(doc, r, l ? l.s : s);
+    inlineInterpolate(doc, r, inlineLzw(doc, r, toStr(b)));
   }
   noSmoothingNoPostScript(doc);
   dropDocumentScripts(doc);

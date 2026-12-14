@@ -23,7 +23,7 @@ export function forgetOrigin(key: string) { const o = at.get(key); if (o) unshar
 
 // ---------------------------------------------------------------- shared through a cloud folder (OneDrive, Dropbox…)
 /* the files open here from disk, watched while they are open: `alive` says whether the window holding one is still
-   open (Sheets' windows), `reload` opens the file again as it is now */
+   open (Sheets' windows) */
 const watched = new Map<string, { o: Origin; alive?: () => boolean }>();
 let timer = 0;
 /* owner files written here, by the file they are beside: the name in each and how many documents and windows use it */

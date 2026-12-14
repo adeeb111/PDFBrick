@@ -4,8 +4,8 @@
 import { within } from '../core/time-limit';
 import { t } from '../i18n/i18n';
 
-export const OCR_START_MS = 180_000;
-export const OCR_PAGE_MS = 300_000;
+const OCR_START_MS = 180_000;
+const OCR_PAGE_MS = 300_000;
 
 type Stoppable = { terminate: () => Promise<unknown> };
 

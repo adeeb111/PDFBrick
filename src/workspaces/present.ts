@@ -69,10 +69,10 @@ export function present(o: { docId: string; page: number; notes: boolean; presen
   const shown = () => without(drawings.page(o.docId, page), hiddenAt(builds(), step));
   const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const from = (dir: string | undefined, d = '100%') => (dir === 'r' ? `translateX(-${d})` : dir === 'u' ? `translateY(${d})` : dir === 'd' ? `translateY(-${d})` : `translateX(${d})`);
-  /** The next click's items come in, with their effect (fade, fly in, zoom; appear is at once). */
   /* the build still coming in: a quick second click ends it at once (its items stay) before the next one starts */
   let running: Animation | null = null;
   const settle = () => { if (!running) return; running.onfinish = null; running.cancel(); running = null; svg.innerHTML = toSvg(toPrims(shown(), { notes, drawing: true }), new Set()); over.innerHTML = ''; void tell(); };
+  /** The next click's items come in, with their effect (fade, fly in, zoom; appear is at once). */
   function reveal() {
     const b = builds()[step]; if (!b) return;
     settle();

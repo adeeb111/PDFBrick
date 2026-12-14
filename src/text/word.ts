@@ -34,7 +34,7 @@ export const highlight = (c: string) => exec('hiliteColor', c || 'transparent');
 export const clearFormatting = () => { exec('removeFormat'); blocks().forEach(b => applyStyle(b, 'normal')); };
 
 /** Wraps the selection in a span with the given style (font size, spacing, family…). */
-export function wrapStyle(prop: string, value: string) {
+function wrapStyle(prop: string, value: string) {
   const r = sel();
   if (!r || !activeFrame()) return;
   if (r.collapsed) {
@@ -157,7 +157,7 @@ const SHOWN: Record<string, () => string> = {
 };
 export const styleName = (label: string) => SHOWN[label]?.() ?? label;
 
-export function applyStyle(b: HTMLElement, id: string) {
+function applyStyle(b: HTMLElement, id: string) {
   const def = STYLES.find(s => s.id === id) ?? STYLES[0];
   let el = b;
   if (b.tagName !== 'LI' && b.tagName !== 'TD' && b.tagName !== 'TH' && b.tagName.toLowerCase() !== def.tag) {
@@ -478,9 +478,8 @@ export function sortTable(desc: boolean) {
  *  separator, with its bold words, links and pictures kept. false: nothing to make one of; 'table': the selection
  *  takes in a table (the text around it would change places). */
 export function textToTable(sepr: string): boolean | 'table' {
-  const all = blocks();
-  if (all.some(b => b.tagName === 'TABLE' || b.tagName === 'TD' || b.tagName === 'TH' || !!b.closest('table'))) return all.every(b => b.closest('table')) ? false : 'table';
-  const bs = all;
+  const bs = blocks();
+  if (bs.some(b => b.tagName === 'TABLE' || b.tagName === 'TD' || b.tagName === 'TH' || !!b.closest('table'))) return bs.every(b => b.closest('table')) ? false : 'table';
   if (!bs.length) return false;
   /* a table between the paragraphs selected */
   const f = activeFrame(), r0 = sel();

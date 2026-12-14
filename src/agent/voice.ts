@@ -31,7 +31,7 @@ export const lineFor = (key: string) => lifeGet(`line ${key}`)?.a;
 export const talkOn = () => lifeGet('talk')?.a !== 'off';
 
 /* the moments in PDFBrick you can give words to, and how you might name them */
-export const MOMENTS: [string, string, RegExp][] = [
+const MOMENTS: [string, string, RegExp][] = [
   ['app.greet', 'you open Ask', /^(?:i open (?:ask|the app|pdfbrick|it)|(?:ask|the app|pdfbrick) opens|i come (?:in|back)|i start (?:the app|pdfbrick))$/],
   ['done.file', 'a file is done', /^(?:(?:a |the )?(?:file|job|conversion|flow) (?:is |gets )?(?:done|ready|saved|converted|finished)|(?:you|it) (?:finish|finishes|are done|is done)|it'?s done)$/],
   ['busy.long', 'a job takes long', /^(?:(?:it|a job|a flow|a conversion) (?:takes|is taking) (?:long|a while|forever)|it'?s taking long)$/],
@@ -170,18 +170,10 @@ export function told(sayDate: (md: string) => string): { label: string; q: strin
 /** Takes away one thing you told Ask. */
 export const forget = (q: string) => lifeSet(q, null);
 
-export const everyOf = (c: Card): Every | null => { try { const e = JSON.parse(c.a) as Every; return e.rule && e.at && e.what ? e : null; } catch { return null; } };
+const everyOf = (c: Card): Every | null => { try { const e = JSON.parse(c.a) as Every; return e.rule && e.at && e.what ? e : null; } catch { return null; } };
 export const ruleSay = (r: string) => r === 'day' ? 'every day' : r === 'weekday' ? 'every weekday' : r.startsWith('dow:') ? `every ${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][+r.slice(4)]}` : `every month on the ${+r.slice(6)}${['th', 'st', 'nd', 'rd'][+r.slice(6) % 10 > 3 || [11, 12, 13].includes(+r.slice(6)) ? 0 : +r.slice(6) % 10]}`;
 /** The repeating reminders you set. */
 export const reminders = () => cards().filter(c => c.q.startsWith('every ')).map(c => ({ q: c.q, e: everyOf(c) })).filter((x): x is { q: string; e: Every } => !!x.e);
-/** Whether a reminder's day is today. */
-export function onDay(rule: string, d: Date): boolean {
-  if (rule === 'day') return true;
-  if (rule === 'weekday') return d.getDay() >= 1 && d.getDay() <= 5;
-  if (rule.startsWith('dow:')) return d.getDay() === +rule.slice(4);
-  return d.getDate() === +rule.slice(6);
-}
-
 const STOP = new Set('the a an of to and or in on at by for with is are was were be my me i you your what which who when where how do does did have has it its this that'.split(' '));
 const words = (s: string) => s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w.length > 2 && !STOP.has(w));
 /** What you told Ask to keep that a question is about ("what's my blood pressure pill?"), best first. */

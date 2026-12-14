@@ -60,11 +60,11 @@ async function ocrdBefore(bytes: Uint8Array, i: number) {
   return !!fonts && fonts.keys().some(k => /^\/?Ork[OU]-/.test(k.asString()));
 }
 
-type OcrWord ={ text: string; confidence: number; bbox: { x0: number; y0: number; x1: number; y1: number } };
+type OcrWord = { text: string; confidence: number; bbox: { x0: number; y0: number; x1: number; y1: number } };
 const CJK = /^[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF\u3000-\u303F\u0E00-\u0EFF\u1000-\u109F\u1780-\u17FF]+$/u;
 /** A line's Chinese or Japanese characters (or Thai, Lao, Khmer or Burmese letters close together), which the
- *  reader gives a word each, as one word: the text has no spaces
- *  between them (copied from the page, or read into a table). */
+ *  reader gives a word each, as one word: the text has no spaces between them (copied from the page, or read into a
+ *  table). */
 export function joinCjk(words: OcrWord[]): OcrWord[] {
   const out: OcrWord[] = [];
   for (const w of words) {
@@ -107,7 +107,7 @@ export async function recognise(renderer: Renderer, bytes: Uint8Array, lang: str
         }
         progress?.(i, k, list.length);
         // 300 dpi (Punjabi 150: its model reads nothing from big letters), but a very large page (a poster) is read at most 12 megapixels, not hundreds
-        const sz = doc.pages[i].size, scale = Math.min((/\bpan\b/.test(lang) ? 150 : 300) / 72, Math.sqrt(12e6 / Math.max(1, sz.width * sz.height)));
+        const sz = doc.pages[i].size, scale = Math.min((sparse ? 150 : 300) / 72, Math.sqrt(12e6 / Math.max(1, sz.width * sz.height)));
         {
           const px = await renderer.pixels(e, doc, i, scale);
           c.width = px.width; c.height = px.height;
@@ -116,24 +116,26 @@ export async function recognise(renderer: Renderer, bytes: Uint8Array, lang: str
           c.getContext('2d')!.putImageData(new ImageData(data as Uint8ClampedArray<ArrayBuffer>, px.width, px.height), 0, 0);
         }
         // Stop works during a page too: the reader is shut down and the page abandoned
-        const stopped = new Promise<never>((_, rej) => signal?.addEventListener('abort', () => rej(new Error('stopped')), { once: true }));
+        let onStop = () => {};
+        const stopped = new Promise<never>((_, rej) => { onStop = () => rej(new Error('stopped')); signal?.addEventListener('abort', onStop, { once: true }); });
         let r: Awaited<ReturnType<typeof worker.recognize>>;
         try { r = await (signal ? Promise.race([readLimited(worker, worker.recognize(c, {}, { blocks: true } as never)), stopped]) : readLimited(worker, worker.recognize(c, {}, { blocks: true } as never))); }
         catch (err) { if (signal?.aborted) { const { Cancelled } = await import('../../app/progress'); throw new Cancelled(); } throw err; }
+        /* the page is done: its Stop listener goes with it */
+        finally { signal?.removeEventListener('abort', onStop); }
         // the window gets a moment between pages
         await new Promise(res => setTimeout(res, 0));
         const words: { s: string; x: number; y: number; w: number; h: number; c?: number }[] = [];
-        type W = { text: string; confidence: number; bbox: { x0: number; y0: number; x1: number; y1: number } };
-        const blocks = (r.data as unknown as { blocks?: { paragraphs: { lines: { words: W[] }[] }[] }[] }).blocks ?? [];
+        const blocks = (r.data as unknown as { blocks?: { paragraphs: { lines: { words: OcrWord[] }[] }[] }[] }).blocks ?? [];
         for (const b of blocks) for (const p of b.paragraphs) for (const l of p.lines) for (const w of joinCjk(l.words))
           if (w.text.trim() && w.confidence >= minConf) words.push({ s: tidyOcr(w.text, lang), x: w.bbox.x0 / scale, y: w.bbox.y0 / scale, w: (w.bbox.x1 - w.bbox.x0) / scale, h: (w.bbox.y1 - w.bbox.y0) / scale, c: w.confidence });
         if (sparse) {
           await worker.setParameters({ tessedit_pageseg_mode: '11' as never });
           try {
             const r2 = await readLimited(worker, worker.recognize(c, {}, { blocks: true } as never));
-            const more = ((r2.data as unknown as { blocks?: { paragraphs: { lines: { words: W[] }[] }[] }[] }).blocks ?? []).flatMap(b => b.paragraphs.flatMap(p => p.lines.flatMap(l => l.words)));
+            const more = ((r2.data as unknown as { blocks?: { paragraphs: { lines: { words: OcrWord[] }[] }[] }[] }).blocks ?? []).flatMap(b => b.paragraphs.flatMap(p => p.lines.flatMap(l => l.words)));
             /* (a word read both times: much of it over one of the first reading's) */
-            const first = [...words], over = (w: W) => first.some(o => { const x0 = w.bbox.x0 / scale, x1 = w.bbox.x1 / scale, y0 = w.bbox.y0 / scale, y1 = w.bbox.y1 / scale; return Math.min(x1, o.x + o.w) - Math.max(x0, o.x) > Math.min(x1 - x0, o.w) * 0.5 && y0 < o.y + o.h && y1 > o.y; });
+            const first = [...words], over = (w: OcrWord) => first.some(o => { const x0 = w.bbox.x0 / scale, x1 = w.bbox.x1 / scale, y0 = w.bbox.y0 / scale, y1 = w.bbox.y1 / scale; return Math.min(x1, o.x + o.w) - Math.max(x0, o.x) > Math.min(x1 - x0, o.w) * 0.5 && y0 < o.y + o.h && y1 > o.y; });
             /* (each added where it reads: after the word before it on its line, or by its place down the page) */
             for (const w of more) if (w.text.trim() && w.confidence >= minConf && !over(w)) {
               const nw: (typeof words)[number] = { s: tidyOcr(w.text, lang), x: w.bbox.x0 / scale, y: w.bbox.y0 / scale, w: (w.bbox.x1 - w.bbox.x0) / scale, h: (w.bbox.y1 - w.bbox.y0) / scale, c: w.confidence };

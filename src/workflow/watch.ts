@@ -124,7 +124,7 @@ export function clearWatches() { for (const w of watches()) removeWatch(w.flowId
 const TRAY = 'pdfbrick.tray', AUTO = 'pdfbrick.tray.autostart';
 export const trayOn = () => localStorage.getItem(TRAY) === '1';
 export const trayAsked = () => localStorage.getItem(TRAY) !== null;
-export const autostartOn = () => localStorage.getItem(AUTO) === '1';
+const autostartOn = () => localStorage.getItem(AUTO) === '1';
 /** Kept only when Windows did it; throws with the reason when it did not. */
 export async function setTray(on: boolean, autostart = autostartOn()) {
   const fail = (e: unknown) => { throw new Error(String((e as Error)?.message ?? e)); };

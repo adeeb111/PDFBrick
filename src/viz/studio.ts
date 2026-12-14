@@ -15,7 +15,7 @@ export interface Open { /** the cells the window opens with (Sheets' selection) 
 
 const I = (d: string) => `<svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const regionName = (k: MapKind) => ({ worldmap: t('The world'), canadamap: t('Canada (provinces)'), usmap: t('United States (states)'), indiamap: t('India (states)'), bdmap: t('Bangladesh (divisions)'), chinamap: t('China (provinces)'), latammap: t('Latin America'), euromap: t('Europe'), mideast: t('Middle East'), africamap: t('Africa'), asiamap: t('Asia'), samap: t('South America') })[k];
-export const vizName = (k: Kind): string => isMap(k) ? (k === 'worldmap' ? t('Map') : t('Map: {region}', { region: regionName(k) })) : isViz(k) ? ({ sankey: t('Flow (sankey)'), network: t('Network'), treemap: t('Treemap'), timeline: t('Timeline'), gantt: t('Gantt'), calendar: t('Calendar heatmap'), heatmap: t('Heatmap'), box: t('Box plot'), errorbar: t('Error bars') } as Record<string, string>)[k] : chartName(k);
+const vizName = (k: Kind): string => isMap(k) ? (k === 'worldmap' ? t('Map') : t('Map: {region}', { region: regionName(k) })) : isViz(k) ? ({ sankey: t('Flow (sankey)'), network: t('Network'), treemap: t('Treemap'), timeline: t('Timeline'), gantt: t('Gantt'), calendar: t('Calendar heatmap'), heatmap: t('Heatmap'), box: t('Box plot'), errorbar: t('Error bars') } as Record<string, string>)[k] : chartName(k);
 const roleName = (id: string) => ({ label: t('Labels'), values: t('Numbers'), value: t('Amount'), x: t('Across (x)'), from: t('From'), to: t('To'), group: t('Group'), date: t('Date'), start: t('Start'), end: t('End'), row: t('Rows'), col: t('Columns'), place: t('Place'), error: t('Error (±)') } as Record<string, string>)[id] ?? id;
 const GROUPS: [() => string, Kind[]][] = [
   [() => t('Compare'), ['bar', 'hbar', 'stacked', 'line', 'area']],
@@ -34,13 +34,13 @@ const KIND_IC: Record<string, string> = {
 };
 const SIZES: [string, number, number][] = [['s', 480, 300], ['m', 640, 400], ['l', 880, 520], ['w', 960, 420]];
 
-/** The sources the window offers: the cells it was opened with, the project's workbooks (each sheet's cells in use),
- *  Database Studio's tables (Live ones stay up to date), and a file. */
 export const MAX_ROWS = 50_000;
 /** The first rows of a table, with how many there are when that is not all of them. */
 export const firstRows = (grid: string[][], max = MAX_ROWS): { grid: string[][]; all?: number } => (grid.length > max ? { grid: grid.slice(0, max), all: grid.length - 1 } : { grid });
 /** What a chart or a total made from part of its rows says. */
 export const partNote = (s: { grid: string[][]; all?: number }): string[] => (s.all && s.all > s.grid.length - 1 ? [t('Made from the first {n} of {all} rows.', { n: (s.grid.length - 1).toLocaleString(locale()), all: s.all.toLocaleString(locale()) })] : []);
+/** The sources the window offers: the cells it was opened with, the project's workbooks (each sheet's cells in use),
+ *  Database Studio's tables (Live ones stay up to date), and a file. */
 export async function sources(first?: Source): Promise<Source[]> {
   const out: Source[] = first ? [first] : [];
   const P = await import('../project/project'), io = await import('../office/sheet-io'), p = P.currentProject();

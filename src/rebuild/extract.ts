@@ -18,7 +18,7 @@ export interface Table { kind: 'table'; rank?: number; x: number; y: number; w: 
 
 /** A link to a place in the document: a page (from 0) and, when the link says, how far down it (points from the top
  *  of the page as it shows). */
-export const placeLink = (page: number, y?: number) => `#p${page}${y !== undefined ? `@${Math.round(y)}` : ''}`;
+const placeLink = (page: number, y?: number) => `#p${page}${y !== undefined ? `@${Math.round(y)}` : ''}`;
 /** The page and place a link made by placeLink goes to; undefined for a web or mail link. */
 export function placeOf(link: string | undefined): { page: number; y?: number } | undefined {
   const m = link ? /^#p(\d+)(?:@(-?\d+))?$/.exec(link) : null;

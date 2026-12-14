@@ -113,7 +113,7 @@ let loaded: Promise<Meaning | null> | null = null;
 const desktop = () => '__TAURI_INTERNALS__' in window;
 async function invoke<T>(cmd: string, args?: Record<string, unknown>) { const { invoke } = await import('@tauri-apps/api/core'); return invoke<T>(cmd, args); }
 
-export const meaningReady = (): Promise<boolean> => desktop() ? invoke<boolean>('meaning_ready').catch(() => false) : Promise.resolve(false);
+const meaningReady = (): Promise<boolean> => desktop() ? invoke<boolean>('meaning_ready').catch(() => false) : Promise.resolve(false);
 /** The model, read once and kept while the app is open; null when it is not on this PC. */
 export function meaning(): Promise<Meaning | null> {
   loaded ??= (async () => {

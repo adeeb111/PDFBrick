@@ -75,7 +75,7 @@ export function decodeCapped(o: PDFRawStream, cap: number, asPacked = false): { 
 
 /** A stream's predictor and the shape it works on, from its DecodeParms (the defaults the PDF standard gives where a
  *  key is missing): predictor 1 is none. */
-export function predictorOf(o: PDFRawStream): { predictor: number; colors: number; bpc: number; columns: number } {
+function predictorOf(o: PDFRawStream): { predictor: number; colors: number; bpc: number; columns: number } {
   let p = o.dict.lookup(PDFName.of('DecodeParms'));
   if (p instanceof PDFArray) p = p.lookup(p.size() - 1);
   const num = (k: string, d: number) => { const v = p instanceof PDFDict ? p.lookup(PDFName.of(k)) : undefined; return v instanceof PDFNumber ? v.asNumber() : d; };

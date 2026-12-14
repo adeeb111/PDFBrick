@@ -7,7 +7,7 @@ import { hint, propose, chosenModel } from './agent';
 import type { WorkStep } from '../workflow/steps';
 import type { Kind } from '../bricks/types';
 
-export interface AskHost {
+interface AskHost {
   pick(): Promise<{ name: string; bytes: Uint8Array }[]>;
   /** The flow the agent made: a new workflow, or the asked one changed by a follow-up. */
   adopt(o: { name: string; steps: WorkStep[]; asked: string; followUp: boolean; files: { name: string; bytes: Uint8Array }[] }): void;

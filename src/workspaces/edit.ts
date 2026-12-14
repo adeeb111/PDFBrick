@@ -466,10 +466,10 @@ function renderFrames() {
       box.innerHTML = `<div class="grip" title="${esc(t('Drag to move. Click to select the box.'))}"></div><div class="ork-frame" contenteditable="true" spellcheck="true" lang="${currentLang()}"></div><div class="wgrip" title="${esc(t('Drag to change the width'))}"></div>`;
       layer.append(box);
       wireFrame(box, f.id);
-      /* text from the slide master or layout (LY), or kept as PowerPoint wrote it (KP), is shown, never typed into: a
-         change there could not be saved back */
     }
-    /* (a master text can be typed into while the master is being edited: Edit master) */
+    /* text from the slide master or layout (LY), or kept as PowerPoint wrote it (KP), is shown, never typed into: a
+       change there could not be saved back (a master text can be typed into while the master is being edited: Edit
+       master) */
     if (/^(LY|KP)/.test(f.id)) {
       const fr = box.querySelector<HTMLElement>('.ork-frame')!, open = masterOn() && !!f.src && /^LY/.test(f.id);
       fr.contentEditable = open ? 'true' : 'false';
@@ -1461,15 +1461,15 @@ async function slideTool(kind: string, v: string) {
   const S = await import('../office/slide-tools');
   if (kind === 'slidebg') {
     const all = !!root.querySelector<HTMLInputElement>('.pop [data-bgall]')?.checked, n = controller.current(docId()).pageCount;
-    const put = (q: DPage, i: number) => {
+    const put = (q: DPage) => {
       q.covers = q.covers.filter(c => !c.id.startsWith('CV:bg'));
       /* (a picture background would lie over the colour; the saved file has the colour in its place) */
       if (v !== 'none') q.pics = q.pics.filter(p => !p.id.startsWith('LYbg'));
       /* (picked for this slide alone, it stays when the deck gets another design) */
       if (v !== 'none' && !all) q.ownBg = true; else delete q.ownBg;
-      if (v !== 'none') { const z = slideSize(); void i; q.covers.unshift({ id: `CV:bg${Math.random().toString(36).slice(2, 8)}`, x: 0, y: 0, w: z.w, h: z.h, fill: v }); }
+      if (v !== 'none') { const z = slideSize(); q.covers.unshift({ id: `CV:bg${Math.random().toString(36).slice(2, 8)}`, x: 0, y: 0, w: z.w, h: z.h, fill: v }); }
     };
-    if (all) drawings.changeMany(docId(), [...Array(n).keys()], put); else change(q => put(q, state.currentPage));
+    if (all) drawings.changeMany(docId(), [...Array(n).keys()], put); else change(put);
     return;
   }
   if (kind === 'slidesize') { const z = v === 'custom' ? await customSize() : S.SLIDE_SIZES.find(x => x.id === v); if (z) await resizeDeck(z); return; }
@@ -1508,7 +1508,6 @@ async function customSize(): Promise<{ w: number; h: number } | null> {
 }
 /** The designs offered (loaded with the slide tools; empty until then). */
 let themeList: import('../office/slide-tools').DeckTheme[] = [];
-const THEME_LIST = () => themeList;
 void import('../office/slide-tools').then(S => { themeList = S.THEMES; });
 /** A design on every slide: its fonts and colours on the text, its background, kept with the deck for PowerPoint. */
 async function applyDesign(name: string) {
@@ -1830,7 +1829,7 @@ function popHtml(kind: string): string {
     case 'tborders': return ['all', 'outside', 'inside', 'top', 'bottom', 'left', 'right', 'none'].map(k => `<button class="pitem" data-v="${k}">${esc(({ all: t('All borders'), outside: t('Outside borders'), inside: t('Inside borders'), top: t('Top border'), bottom: t('Bottom border'), left: t('Left border'), right: t('Right border'), none: t('No borders') } as Record<string, string>)[k])}</button>`).join('');
     case 'ccins': return (['text', 'drop', 'date', 'check'] as const).map(k => `<button class="pitem" data-v="${k}">${esc(({ text: t('Text to fill in'), drop: t('List to choose from'), date: t('Date'), check: t('Check box') })[k])}</button>`).join('') + `<hr><button class="pitem" data-v="eq">${esc(t('Equation…'))}</button><button class="pitem" data-v="live">${esc(t('Live value or chart…'))}</button><button class="pitem" data-v="cite">${esc(t('Citation…'))}</button><button class="pitem" data-v="bib">${esc(t('Bibliography'))}</button><hr><span class="pgroup">${esc(t('Citation style'))}</span>${(['apa', 'ieee', 'mla', 'chicago', 'harvard'] as const).map(k => `<button class="pitem" role="menuitemradio" aria-checked="${(flowFrame(drawings.allPages(docId()).get(0))?.flow?.citeStyle ?? 'apa') === k}" data-v="style:${k}">${esc(({ apa: 'APA 7', ieee: 'IEEE', mla: 'MLA 9', chicago: 'Chicago', harvard: 'Harvard' })[k])}</button>`).join('')}`;
     case 'slidebg': return `<div class="swatches">${['#FFFFFF', '#F5F3EE', '#EEF1F6', '#16181D', '#1F3A5F', '#3B7A57', '#A6321F', '#B7791F'].map(c => `<button class="swatch-sm press" data-v="${c}" style="background:${c}" aria-label="${c}"></button>`).join('')}</div><button class="pitem" data-v="none">${esc(t('No background colour'))}</button><label class="pitem"><input type="checkbox" data-bgall> ${esc(t('On every slide'))}</label>`;
-    case 'design': return `${THEME_LIST().map(th => `<button class="pitem" data-v="${esc(th.name)}"><span style="display:flex;gap:8px;align-items:center"><span style="width:44px;height:26px;border-radius:4px;border:1px solid var(--line);background:${th.bg};display:inline-flex;align-items:center;justify-content:center;font-family:'${th.head}';color:${th.accent};font-weight:700">Aa</span>${esc(th.name)}</span></button>`).join('')}<hr><button class="pitem" data-v="footer">${esc(t('Footer and slide numbers…'))}</button>`;
+    case 'design': return `${themeList.map(th => `<button class="pitem" data-v="${esc(th.name)}"><span style="display:flex;gap:8px;align-items:center"><span style="width:44px;height:26px;border-radius:4px;border:1px solid var(--line);background:${th.bg};display:inline-flex;align-items:center;justify-content:center;font-family:'${th.head}';color:${th.accent};font-weight:700">Aa</span>${esc(th.name)}</span></button>`).join('')}<hr><button class="pitem" data-v="footer">${esc(t('Footer and slide numbers…'))}</button>`;
     case 'newslide': return [['title', t('Title slide')], ['content', t('Title and content')], ['titleonly', t('Title only')], ['blank', t('Blank')]].map(([k, l]) => `<button class="pitem" data-v="${k}">${esc(l)}</button>`).join('');
     case 'slidesize': return [['wide', t('Widescreen (16:9)')], ['standard', t('Standard (4:3)')], ['a4', t('A4, on its side')], ['letter', t('Letter, on its side')], ['custom', t('Another size…')]].map(([k, l]) => `<button class="pitem" data-v="${k}">${esc(l)}</button>`).join('');
     case 'align': return [['left', t('Align left')], ['center', t('Align centre')], ['right', t('Align right')], ['top', t('Align top')], ['middle', t('Align middle')], ['bottom', t('Align bottom')]].map(([k, l]) => `<button class="pitem" data-v="${k}">${esc(l)}</button>`).join('') + `<hr><button class="pitem" data-v="dist-h">${esc(t('Space evenly across'))}</button><button class="pitem" data-v="dist-v">${esc(t('Space evenly down'))}</button>`;

@@ -113,7 +113,7 @@ export function dateOrder(xs: string[]): Order | 'mixed' | 'doubt' | null {
   return d && mo ? 'mixed' : d ? 'dmy' : mo ? 'mdy' : both ? 'doubt' : null;
 }
 /** A column's own order, or the one given (this PC's) where it does not show; none for a column that has both. */
-export const orderFor = (xs: string[], given: Order = localOrder()): Order | null => { const o = dateOrder(xs); return o === 'dmy' || o === 'mdy' ? o : o === 'mixed' ? null : given; };
+const orderFor = (xs: string[], given: Order = localOrder()): Order | null => { const o = dateOrder(xs); return o === 'dmy' || o === 'mdy' ? o : o === 'mixed' ? null : given; };
 
 const index = new WeakMap<Row[], Map<string, Row>>();
 /** A record by its id. */

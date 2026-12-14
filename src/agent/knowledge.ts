@@ -7,7 +7,7 @@ import type { Doc } from './find';
 import { kvGet, kvSet, kvDel } from './askdb';
 
 export interface Src { path: string; name: string; where: string }
-export interface Fact3 extends Src { s: string; p: string; o: string }
+interface Fact3 extends Src { s: string; p: string; o: string }
 export interface Def extends Src { term: string; text: string }
 export interface Quote extends Src { text: string; tags: string[] }
 export interface Know {
@@ -207,7 +207,7 @@ export async function loadKnow(): Promise<Know | null> { if (kept === undefined)
 export function know(): Know | null { return kept ?? null; }
 export function forgetKnow() { kept = null; void kvDel(KEY); }
 /** What was learned, without what came from the files `isIt` picks. */
-export function withoutFiles(k: Know, isIt: (path: string) => boolean): Know {
+function withoutFiles(k: Know, isIt: (path: string) => boolean): Know {
   const names: Know['names'] = {};
   for (const [n, v] of Object.entries(k.names)) { const files = v.files.filter(f => !isIt(f)); if (files.length) names[n] = { ...v, files }; }
   return { ...k, facts: k.facts.filter(f => !isIt(f.path)), quotes: k.quotes.filter(q => !isIt(q.path)), defs: Object.fromEntries(Object.entries(k.defs).filter(([, d]) => !isIt(d.path))), names, near: Object.fromEntries(Object.entries(k.near).filter(([n]) => names[n]).map(([n, l]) => [n, l.filter(x => names[x])])), books: k.books.filter(b => !isIt(b)) };

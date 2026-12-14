@@ -5,7 +5,7 @@ import { READS, type FromWorker, type MindView, type Remote, type ToWorker } fro
 import { askFrom, remoteFrom } from './remote';
 
 /** How long MindBot has for one question before its worker is stopped (it is started again for the next one). */
-export const WARM_WAIT = 60_000;
+const WARM_WAIT = 60_000;
 
 let worker: Worker | null = null;
 let next = 1;
@@ -56,7 +56,7 @@ function call<T extends FromWorker>(m: ToWorker & { id: number }, wait = WARM_WA
 
 let line: Promise<unknown> = Promise.resolve();
 /** How long MindBot has to answer in the chat before the reply says it could not (a busy or slow PC gets time to spare). */
-export const ANSWER_WAIT = 30_000;
+const ANSWER_WAIT = 30_000;
 /** MindBot answers `text` in the chat, with the sources Ask's window gives. An error when it failed or took too long. */
 export function answerWith(text: string, src: Sources, hits?: Map<string, { k: number; page: number; before: string; match: string; after: string }[]>): Promise<{ reply: Reply; why: string[]; ms: number; heapMB?: number } | { error: string }> {
   const run = async () => {

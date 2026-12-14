@@ -27,7 +27,7 @@ const GRAND = new RegExp(`^\\s*(?:grand\\s+total|total\\s+général|الإجما
 /** A column that is not added up: a running balance, a rate, a price per unit, an average, a share. */
 const NOT_ADDED = /(?<![\p{L}])(?:balance|solde|saldo|rate|taux|tasa|unit price|price per|prix unitaire|precio unitario|avg|average|moyenne|promedio|الرصيد|সুদের হার|余额|单价|比例)(?![\p{L}])|%/iu;
 /** Where each row of a table joined over a page break was (Show goes to the page of the total). */
-export const rowPages = new WeakMap<string[][], number[]>();
+const rowPages = new WeakMap<string[][], number[]>();
 
 /** One table's totals. A subtotal is checked against the rows since the last total; a grand total against every row,
  *  or the totals before it; a plain total against either (it may close a section or the whole table). */

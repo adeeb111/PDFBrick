@@ -20,7 +20,7 @@ import { t } from '../../i18n/i18n';
 import { scanXml, Unreadable, applyEdits, type Edit } from './xml-strict';
 import { checkBinaryDoc, DocRefused } from './office-doc';
 
-export const cannotCheck = () => new Error(t('it has a part this cannot check for outside links, so it was not converted'));
+const cannotCheck = () => new Error(t('it has a part this cannot check for outside links, so it was not converted'));
 
 /* ---------- what fetches ---------- */
 
@@ -30,13 +30,13 @@ const MORE_FETCHES = /\b(FILTERXML|CALL|REGISTER(?:\.ID)?|EXEC)\s*\(/i;
 const ODF_ELSEWHERE = /'(?:[a-z][a-z0-9+.-]*:|\\\\)/i;
 const bare = (f: string) => f.replace(/"(?:[^"]|"")*"/g, '""');
 /** A formula that gets something from the web, another program or another file when it is calculated. */
-export const fetchingFormula = (f: string) => FETCHES.test(f) || MORE_FETCHES.test(f) || ELSEWHERE.test(bare(f)) || ODF_ELSEWHERE.test(bare(f));
+const fetchingFormula = (f: string) => FETCHES.test(f) || MORE_FETCHES.test(f) || ELSEWHERE.test(bare(f)) || ODF_ELSEWHERE.test(bare(f));
 
 /** Word fields that bring in a file, a picture or data from elsewhere when Word updates them. Add names here. */
 const FIELD_FIRST = /^\s*(INCLUDEPICTURE|INCLUDETEXT|INCLUDE|IMPORT|LINK|DDE|DDEAUTO|DATABASE|RD)\b/i;
 /* (names nothing else is called: a field that has one anywhere, also inside a nested field, is taken as fetching) */
 const FIELD_ANY = /\b(INCLUDEPICTURE|INCLUDETEXT|DDEAUTO|DATABASE)\b/i;
-export const fetchingField = (instr: string) => FIELD_FIRST.test(instr) || FIELD_ANY.test(instr);
+const fetchingField = (instr: string) => FIELD_FIRST.test(instr) || FIELD_ANY.test(instr);
 
 /** Elements whose text is a formula (Excel cells, conditional formats, validations, names, table columns, charts). */
 const FORMULA_ELEMENTS = new Set(['f', 'formula', 'formula1', 'formula2', 'definedName', 'calculatedColumnFormula', 'totalsRowFormula']);
@@ -400,7 +400,7 @@ export function offlineHtml(bytes: Uint8Array): Uint8Array {
  * or tabs, with a quote opening a cell at its start or after spaces; only those characters change, so the text keeps
  * its layout and every other byte.
  */
-export function offlineCsv(bytes: Uint8Array): Uint8Array {
+function offlineCsv(bytes: Uint8Array): Uint8Array {
   const u16 = bytes[0] === 0xff && bytes[1] === 0xfe ? 'le' : bytes[0] === 0xfe && bytes[1] === 0xff ? 'be' : '';
   const text = u16 ? new TextDecoder(u16 === 'le' ? 'utf-16le' : 'utf-16be', { ignoreBOM: true }).decode(bytes) : strFromU8(bytes, true);
   const drop = new Set<number>();

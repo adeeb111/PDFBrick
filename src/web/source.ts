@@ -20,7 +20,7 @@ const svgSafe = (n: P5Element): boolean => !/^(script|foreignobject|iframe|anima
   && n.childNodes.every(c => !isElement(c) || svgSafe(c));
 const kept = (n: P5Element) => KEEP.has(n.tagName) || (n.tagName === 'svg' && !svgSafe(n));
 const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
-export const MANAGED = 'data-pdfbrick-studio';
+const MANAGED = 'data-pdfbrick-studio';
 
 /** An attribute that could run something in the editor (onclick, javascript: links, srcdoc): left out of the editor's
  *  copy, and put back on save from the file. */
@@ -96,7 +96,7 @@ export function prepare(src: string): Prepared {
 const ws = (s: string) => s.replace(/[ \t\n\r\f]+/g, ' ').trim();
 const EXACT = new Set(['pre', 'textarea', 'listing']);
 /** A style attribute as declarations, so "color:red; margin: 0" and "margin:0;color:red" are the same. */
-export const canonStyle = (s: string) => s.split(';').map(d => { const i = d.indexOf(':'); return i < 0 ? '' : `${d.slice(0, i).trim().toLowerCase()}:${ws(d.slice(i + 1))}`; }).filter(Boolean).sort().join(';');
+const canonStyle = (s: string) => s.split(';').map(d => { const i = d.indexOf(':'); return i < 0 ? '' : `${d.slice(0, i).trim().toLowerCase()}:${ws(d.slice(i + 1))}`; }).filter(Boolean).sort().join(';');
 const canonAttrs = (list: [string, string][]) => list
   .filter(([n, v]) => n !== 'data-pb' && n !== 'data-pb-keep' && !unsafe(n, v) && !(n === 'style' && !canonStyle(v)) && !(n === 'class' && !v.trim()))
   .map(([n, v]) => `${n.toLowerCase()}=${n === 'style' ? canonStyle(v) : n === 'class' ? v.split(/\s+/).filter(Boolean).sort().join(' ') : v}`).sort().join('\u0001');

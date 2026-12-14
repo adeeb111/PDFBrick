@@ -10,7 +10,7 @@ import { joinTables } from './join';
 /** The block a link to a place in the document goes to, among the pages as they are written: on its page, the first
  *  block reaching below the place (a contents entry's heading), else the page's first; a page left with nothing of
  *  its own (the rest of a table joined to the page before) gives the next block written. */
-export function blockAt(pages: RPage[], to: { page: number; y?: number }): Block | undefined {
+function blockAt(pages: RPage[], to: { page: number; y?: number }): Block | undefined {
   for (let q = to.page; q < pages.length && q >= 0; q++) {
     const bs = pages[q].blocks;
     if (!bs.length) continue;

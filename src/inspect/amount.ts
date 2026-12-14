@@ -33,7 +33,7 @@ export function sameUnit(a: string, b: string): boolean {
 }
 
 /* digits of every script read as 0-9, and the Arabic decimal and thousands marks as . and , */
-const ZEROS = [0x660, 0x6f0, 0x966, 0x9e6, 0xa66, 0xae6, 0xbe6, 0xc66, 0xce6, 0xd66, 0xe50, 0xff10];
+export const ZEROS = [0x660, 0x6f0, 0x966, 0x9e6, 0xa66, 0xae6, 0xbe6, 0xc66, 0xce6, 0xd66, 0xe50, 0xff10];
 const ascii = (s: string) => s.replace(/[^\u0000-\u007f]/g, ch => {
   if (ch === '٫') return '.';
   if (ch === '٬') return ',';

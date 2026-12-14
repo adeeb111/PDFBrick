@@ -51,7 +51,10 @@ fn wait_within_for<T: Send + 'static>(count: &'static AtomicUsize, limit: Durati
     }).ok()?;
     match rx.recv_timeout(limit) {
         Ok(v) => Some(v),
-        Err(_) => {
+        /* (the work panicked: its thread is gone, so nothing is stuck; counted, it was never given back, and eight
+           panics made every later call give its fallback at once) */
+        Err(mpsc::RecvTimeoutError::Disconnected) => None,
+        Err(mpsc::RecvTimeoutError::Timeout) => {
             /* counted first, so the thread never takes away what was not yet added; given back when it already ended */
             count.fetch_add(1, Ordering::AcqRel);
             if state.compare_exchange(RUNNING, LEFT, Ordering::AcqRel, Ordering::Acquire).is_err() { count.fetch_sub(1, Ordering::AcqRel); }
@@ -220,6 +223,12 @@ mod tests {
         while stuck() > 0 && start.elapsed() < Duration::from_secs(10) { std::thread::sleep(Duration::from_millis(20)); }
         assert_eq!(stuck(), 0);
         assert_eq!(wait_within_for(&MINE, Duration::from_secs(30), || 3), Some(3));
+    }
+    #[test]
+    fn work_that_panics_is_not_counted_as_stuck() {
+        static MINE: AtomicUsize = AtomicUsize::new(0);
+        assert_eq!(wait_within_for(&MINE, Duration::from_secs(30), || -> u8 { panic!("broken") }), None);
+        assert_eq!(MINE.load(Ordering::Acquire), 0);
     }
     #[test]
     fn slow_work_gives_the_fallback_and_quick_work_its_answer() {

@@ -59,5 +59,3 @@ export function rerank<P>(ps: P[], f: (p: P) => number[], top = 6): P[] {
 }
 /** Forgets every lesson ("Clear" in Memory). */
 export function forgetRanker() { lessons = []; w = new Array(FEATURES).fill(0); try { localStorage.removeItem(KEY); } catch { /* nothing kept */ } }
-/** For tests: the lessons as they are. */
-export const _lessons = () => lessons;

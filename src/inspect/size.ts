@@ -36,11 +36,10 @@ export async function sizeOfFile(bytes: Uint8Array): Promise<SizeReport> {
   let onPages = new Map<string, Set<number>>(), partly = false;
   try { if (!doc.isEncrypted) { const d = await drawnOf(doc); onPages = d.pictures; partly = !!d.cut; } } catch { /* pages left out */ }
   const masks = new Set<string>(), thumbs = new Set<string>();
-  doc.getPages().forEach((p, i) => {
+  doc.getPages().forEach(p => {
     const c = p.node.get(PDFName.of('Contents'));
     if (c instanceof PDFRef) mark(c, 'content'); else if (c instanceof PDFArray) for (const x of c.asArray()) mark(x, 'content');
     const th = p.node.get(PDFName.of('Thumb')); mark(th, 'thumbnails'); if (th instanceof PDFRef) { thumbs.add(th.toString()); const s = ctx.lookup(th), sm = s instanceof PDFStream ? s.dict.get(PDFName.of('SMask')) : undefined; if (sm instanceof PDFRef) { mark(sm, 'thumbnails'); thumbs.add(sm.toString()); } }
-    void i;
   });
   mark(doc.catalog.get(PDFName.of('Metadata')), 'metadata');
   mark(ctx.trailerInfo.Info, 'metadata');
@@ -53,10 +52,9 @@ export async function sizeOfFile(bytes: Uint8Array): Promise<SizeReport> {
     if (o instanceof PDFStream && sub === '/Image') {
       /* (a thumbnail is counted with thumbnails, a soft mask with its picture, a picture nothing uses with unused parts) */
       if (thumbs.has(key)) continue;
-      const sm0 = d.get(PDFName.of('SMask')); if (sm0 instanceof PDFRef) masks.add(sm0.toString());
       mark(ref, 'pictures');
       /* a soft mask is part of its picture */
-      const sm = d.get(PDFName.of('SMask')); if (sm instanceof PDFRef) kind.set(sm.toString(), 'pictures');
+      const sm = d.get(PDFName.of('SMask')); if (sm instanceof PDFRef) { masks.add(sm.toString()); kind.set(sm.toString(), 'pictures'); }
       const f = d.get(PDFName.of('Filter'));
       pictures.push({ ref: key, w: num(d.get(PDFName.of('Width'))), h: num(d.get(PDFName.of('Height'))), saves: 0, bytes: sizeOf(o) + (sm instanceof PDFRef && ctx.lookup(sm) ? sizeOf(ctx.lookup(sm)!) : 0), filter: (f instanceof PDFArray ? f.asArray().map(x => x.toString()).join(' ') : f?.toString() ?? '').replace(/\//g, ''), pages: [...(onPages.get(key) ?? [])] });
       const can = o instanceof PDFRawStream ? shrinkable(d, ctx) : null;

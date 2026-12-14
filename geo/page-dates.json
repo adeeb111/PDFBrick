@@ -20,8 +20,8 @@
     "lastmod": "2026-12-08"
   },
   "tools/form-answers-in-and-out.html": {
-    "hash": "73ede1d3842b6ce73be87f0c982272ee2c9418eaf6a049c7acd47538d71ac3fc",
-    "lastmod": "2026-12-08"
+    "hash": "a19295f442788dbfae45b392dabc4d1573efde6c58e04a7bf2bdb1bf43cb9c07",
+    "lastmod": "2026-12-14"
   },
   "tools/compare-filled-forms.html": {
     "hash": "4e5da7a09b3e37eaaa116161841f5a3cb2125fd3d16093438316281d18fe9773",
@@ -388,8 +388,8 @@
     "lastmod": "2026-12-11"
   },
   "index.html": {
-    "hash": "ff833ce86bb7ff9af1354ee5a0dbc249f5b9dec0bc9083b3a6f9097184a22325",
-    "lastmod": "2026-12-08"
+    "hash": "abf39159cd147628f2f1a1a47f28fb42c34c8bd98c5b1da945a0d7512a105310",
+    "lastmod": "2026-12-14"
   },
   "app/": {
     "hash": "a57bdafff660128e2d3e16aa097df88e8cec4718130c604d9d9d5bd2e63679cd",
@@ -400,7 +400,7 @@
     "lastmod": "2026-12-02"
   },
   "privacy.html": {
-    "hash": "6a93173939ad1dc5b0cfb6c4e5da46bf4aa8ab54ce21fdf3db3c7e380935e268",
-    "lastmod": "2026-12-08"
+    "hash": "dff122448b53f17d83e02e4fa5249a0054aef22d4b105557fe0f6f844704e297",
+    "lastmod": "2026-12-14"
   }
 }

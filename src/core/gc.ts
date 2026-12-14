@@ -55,7 +55,7 @@ export function collectGarbage(doc: PDFDocument): number {
 }
 
 /** Whether the document holds a signature (a signature dictionary or a byte range): its bytes must stay as they are. */
-export function holdsSignatureDict(doc: PDFDocument): boolean {
+function holdsSignatureDict(doc: PDFDocument): boolean {
   const BR = PDFName.of('ByteRange'), TYPE = PDFName.of('Type'), SIG = PDFName.of('Sig'), DTS = PDFName.of('DocTimeStamp'), V = PDFName.of('V');
   for (const [, o] of doc.context.enumerateIndirectObjects()) {
     const d = o instanceof PDFDict ? o : o instanceof PDFStream ? o.dict : null;

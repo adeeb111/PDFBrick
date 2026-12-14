@@ -125,7 +125,7 @@ const REASON_LINE = 'PDFBrick: why this file is in Review.';
 export const reasonText = (why: string) => `${why}\r\n\r\n${REASON_LINE}\r\n`;
 export const isReason = (text: string) => text.includes(REASON_LINE);
 
-/** Where an original goes once the outputs are in place. `from`: its name in Processing/<run>. */
+/** Where an original goes once the outputs are in place. `name`: its name in Processing/<run>. */
 export interface Move { name: string; to: typeof DONE | typeof REVIEW | 'In'; why?: string }
 export interface Output { name: string; read(): Promise<Uint8Array>; /** the files it was made from */ from?: string[] }
 interface Part { name: string; size: number; hash: string; from: string[] }

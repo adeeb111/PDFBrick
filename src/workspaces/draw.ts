@@ -1174,8 +1174,6 @@ function onKey(e: KeyboardEvent) {
     (e.key.toLowerCase() === 'y' || e.shiftKey) ? drawings.redo(docId()) : drawings.undo(docId());
     return;
   }
-  /* Arrange (TopoDraw's keys): Ctrl+] front, Ctrl+[ back; Ctrl+2 lock, Ctrl+3 hide; Ctrl+Alt+2 unlock all, Ctrl+Alt+3
-     show all (by the key's place, so it works on every keyboard layout) */
   /* marking a picture from the keyboard: arrows move the area, Alt+arrows change its size (Shift: further), Enter
      marks it, Esc stops */
   if (ui.mark && !typing && markBox && (e.key.startsWith('Arrow') || e.key === 'Enter')) {
@@ -1191,6 +1189,8 @@ function onKey(e: KeyboardEvent) {
     ui.sel = new Set(arrangeMod.everything(page())); paint(); panel(); return;
   }
   if (mod && !typing && !e.altKey && e.key.toLowerCase() === 'f') { e.preventDefault(); e.stopImmediatePropagation(); findBar(); return; }
+  /* Arrange (TopoDraw's keys): Ctrl+] front, Ctrl+[ back; Ctrl+2 lock, Ctrl+3 hide; Ctrl+Alt+2 unlock all, Ctrl+Alt+3
+     show all (by the key's place, so it works on every keyboard layout) */
   if (mod && !typing) {
     const A = arrangeMod;
     const code = e.code;
@@ -1342,7 +1342,7 @@ function findBar() {
   $('.drawfind', root)?.remove();
   const bar = document.createElement('form');
   bar.className = 'drawfind';
-  bar.innerHTML = `<input type="search" aria-label="${esc(t('Find in the drawing'))}" placeholder="${esc(t('Find in the drawing'))}"><span class="hint" role="status"></span><button type="button" class="rb press" data-x aria-label="${esc(t('Close'))}">${icons.close ?? '×'}</button>`;
+  bar.innerHTML = `<input type="search" aria-label="${esc(t('Find in the drawing'))}" placeholder="${esc(t('Find in the drawing'))}"><span class="hint" role="status"></span><button type="button" class="rb press" data-x aria-label="${esc(t('Close'))}">${icons.close}</button>`;
   $('.drawstage', root)!.prepend(bar);
   const input = bar.querySelector('input')!, said = bar.querySelector<HTMLElement>('[role="status"]')!;
   let hits: { page: number; id: string }[] = [], at = -1;

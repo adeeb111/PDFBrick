@@ -20,9 +20,10 @@ export function xmpWith(xml: string, changed: Record<string, string>): string {
       : kind === 'alt' ? `<rdf:Alt><rdf:li xml:lang="x-default">${xmlText(value)}</rdf:li></rdf:Alt>`
         : `<rdf:${kind === 'seq' ? 'Seq' : 'Bag'}>${items.map(i => `<rdf:li>${xmlText(i)}</rdf:li>`).join('')}</rdf:${kind === 'seq' ? 'Seq' : 'Bag'}>`;
     const p = prop.replace(':', '\\:');
-    xml = xml.replace(new RegExp(`<${p}(?=[\\s/>])[^>]*?/>|<${p}(?=[\\s>])[^>]*>[\\s\\S]*?</${p}\\s*>`, 'g'), value.trim() ? `<${prop}>${inner}</${prop}>` : '');
+    /* (the new text is given by a function, so a $ typed in a value is written as it is, not read as $& or $1) */
+    xml = xml.replace(new RegExp(`<${p}(?=[\\s/>])[^>]*?/>|<${p}(?=[\\s>])[^>]*>[\\s\\S]*?</${p}\\s*>`, 'g'), () => (value.trim() ? `<${prop}>${inner}</${prop}>` : ''));
     /* (written as an attribute of its description: <rdf:Description pdf:Producer="…">) */
-    xml = xml.replace(new RegExp(`\\s${p}\\s*=\\s*("[^"]*"|'[^']*')`, 'g'), kind === 'text' && value.trim() ? ` ${prop}="${xmlText(value)}"` : '');
+    xml = xml.replace(new RegExp(`\\s${p}\\s*=\\s*("[^"]*"|'[^']*')`, 'g'), () => (kind === 'text' && value.trim() ? ` ${prop}="${xmlText(value)}"` : ''));
   }
   return xml;
 }

@@ -6,7 +6,7 @@ import type { Doc } from './find';
 import { factsOf, sameName, type Kind } from './ontology';
 import { whenSaid, type Span } from './when';
 
-export type Wants = 'amount' | 'count' | 'date' | 'list' | 'file' | 'yesno' | 'why' | 'how' | 'text';
+type Wants = 'amount' | 'count' | 'date' | 'list' | 'file' | 'yesno' | 'why' | 'how' | 'text';
 export interface Frame { wants: Wants; kind?: Kind; party?: string; span: Span | null; not: boolean; /** the words left once the parts above are taken out */ rest: string[] }
 
 const WANTS: [Wants, RegExp][] = [

@@ -46,7 +46,7 @@ const prefixOf = (name: string) => { const c = name.indexOf(':'); return c < 0 ?
 
 /** Text with its references decoded; a reference that is not one of the five XML ones or a character number is
  *  refused (only a DTD could define it, and a DTD is never read). */
-export function decodeXml(s: string): string {
+function decodeXml(s: string): string {
   let amp = s.indexOf('&');
   if (amp < 0) return s;
   let out = '', from = 0;

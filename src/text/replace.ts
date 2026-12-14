@@ -16,14 +16,13 @@ export function replaceInHtml(html: string, find: RegExp, rep: string): { html: 
   /* (a line break, a picture, a note's number or a field ends a stretch of words: no match runs over one, and the number
      itself is not text to change) */
   const cut = new Map<Element, number>(), seen = new Map<Element, number>();
+  const owner = (e: Element) => { while (e !== doc.body && !BLOCK.test(e.tagName)) e = e.parentElement!; return e; };
   for (let q = walk.nextNode(); q; q = walk.nextNode()) {
-    const owner = (e: Element) => { while (e !== doc.body && !BLOCK.test(e.tagName)) e = e.parentElement!; return e; };
     if (q.nodeType === 1) { if ((q as Element).matches(APART)) { const o = owner((q as Element).parentElement!); cut.set(o, (cut.get(o) ?? 0) + 1); } continue; }
     const t = q as Text; if (t.parentElement!.closest(APART)) continue;
     const own = owner(t.parentElement!), k = cut.get(own);
     if (k) { const key = `${k}:${seen.get(own) ?? (seen.set(own, seen.size), seen.size - 1)}`, g = groups.get(key) ?? []; g.push(t); groups.set(key, g); continue; }
-    let blk = t.parentElement!; while (blk !== doc.body && !BLOCK.test(blk.tagName)) blk = blk.parentElement!;
-    const g = groups.get(blk) ?? []; g.push(t); groups.set(blk, g);
+    const g = groups.get(own) ?? []; g.push(t); groups.set(own, g);
   }
   let n = 0;
   for (const nodes of groups.values()) {

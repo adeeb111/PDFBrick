@@ -22,7 +22,7 @@ export interface Source extends Ref {
 /** A piece of evidence for a finding: a source, the place in it, and the words, when a passage was collected. */
 export interface Ev { ref: string; at?: string; clip?: string; quote?: string; /** this source says otherwise */ against?: boolean; note?: string }
 export interface Finding { id: string; text: string; ev: Ev[]; topics: string[]; created: number; updated: number; /** set by the person: settled, so a disagreement is no longer raised */ settled?: boolean;
-  /** The data the finding rests on (a project workbook's cells, in live text's form: research/live-text) with the
+  /** The data the finding rests on (a project workbook's cells, in live text's form: project/live-text) with the
    *  fingerprint of those cells when the person last read the finding against them, and where they are in words. */
   data?: FindingData[] }
 export interface FindingData { attr: string; fp: string; where: string }

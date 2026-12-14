@@ -31,7 +31,7 @@ export function openSketch(c: SketchCtx & { stage: HTMLElement; host: HTMLElemen
     <button class="rb wide press" data-make="slides">${ic('<rect x="3" y="5" width="18" height="12" rx="1.5"/><path d="M12 17v3M8 20h8"/>')}${esc(t('Slides'))}</button>
     <button class="rb wide press" data-make="doc">${ic('<path d="M6 3h9l4 4v14H6zM9 12h7M9 16h7"/>')}${esc(t('Document'))}</button>
     <button class="rb wide press" data-make="tidy" title="${esc(t('Rough boxes and lines become clean ones, for a sharp PDF or SVG'))}">${ic('<rect x="4" y="4" width="10" height="10" rx="1"/><path d="M14 18h6M18 14v6"/>')}${esc(t('Tidy shapes'))}</button>
-    <button class="rb press" data-x aria-label="${esc(t('Close'))}">${icons.close ?? '×'}</button>`;
+    <button class="rb press" data-x aria-label="${esc(t('Close'))}">${icons.close}</button>`;
   c.stage.prepend(bar);
   const layer = document.createElement('div');
   layer.className = 'sketchlayer';

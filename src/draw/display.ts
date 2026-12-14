@@ -28,7 +28,7 @@ export type Prim = ({ op?: number }) & (
 export const INK = '#16181D';
 /** The colour words and lines have on this page when they were given none: light on a slide with a dark background. */
 export const pageInk = (p: DPage) => { const c = p.covers?.find(q => q.id.startsWith('CV:bg'))?.fill, n = c && /^#[0-9a-f]{6}$/i.test(c) ? parseInt(c.slice(1), 16) : 0xffffff; return 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) < 110 ? '#F2F4F7' : INK; };
-export const NOTE_FILL = '#FFF4C2', NOTE_INK = '#3D3517';
+const NOTE_FILL = '#FFF4C2', NOTE_INK = '#3D3517';
 
 /** How far round a right-angle link's two boxes other boxes are looked at as things to route round (points). */
 const ROUTE_NEAR = 240;
@@ -46,7 +46,7 @@ export function crosses(a: Pt, b: Pt, o: { left: number; right: number; top: num
 /** What linkRoute needs from a page, worked out once when many links are routed (toPrims). */
 export interface RouteCtx { byId: Map<string, DBox>; rects: (BB & { id?: string })[]; grid: Map<string, number[]> }
 const CELL = 200;
-export function routeCtx(p: DPage): RouteCtx {
+function routeCtx(p: DPage): RouteCtx {
   const rect = (x: number, y: number, w: number, h: number) => ({ left: x, right: x + w, top: y, bottom: y + h });
   const rects = [...p.boxes.map(b => ({ ...bbOf(b), id: b.id })),
     ...p.tables.map(t => rect(t.x, t.y, t.cols.reduce((a, c) => a + c, 0), ROW_H(t) * t.rows.length)),
@@ -99,10 +99,10 @@ export function linkRoute(p: DPage, l: DLink, ctx?: RouteCtx): Route | null {
   if (!others.length) return r;
   const hits = (pts: Pt[]) => others.filter(o => pts.some((q, i) => i > 0 && crosses(pts[i - 1], q, o))).length;
   const line = Array.from({ length: 31 }, (_, i) => ({ x: a.x + (z.x - a.x) * i / 30, y: a.y + (z.y - a.y) * i / 30 }));
-  if (!hits(line)) return r;
+  let best: Pt[] | null = null, bestN = hits(line);
+  if (!bestN) return r;
   const L = Math.hypot(z.x - a.x, z.y - a.y) || 1, nx = -(z.y - a.y) / L, ny = (z.x - a.x) / L;
   const curve = (k: number) => { const v = { x: (a.x + z.x) / 2 + nx * k * L, y: (a.y + z.y) / 2 + ny * k * L }; return Array.from({ length: 31 }, (_, i) => { const t = i / 30, u = 1 - t; return { x: u * u * a.x + 2 * t * u * v.x + t * t * z.x, y: u * u * a.y + 2 * t * u * v.y + t * t * z.y }; }); };
-  let best: Pt[] | null = null, bestN = hits(line);
   for (const g of [0.12, 0.18, 0.25, 0.33, 0.42, 0.52, 0.65]) {
     for (const side of [1, -1]) { const pts = curve(g * side), n = hits(pts); if (n < bestN) { best = pts; bestN = n; } }
     if (best && !bestN) break;
@@ -175,7 +175,7 @@ function boxPrims(b: DBox, ink: string): Prim[] {
 
 /** A wireless link as TopoDraw draws it (topogram 40_radio_links): a wave between the two boxes that swells in and out,
  *  and three broadcast arcs off each end like a radio symbol. Plain polylines, so the PDF draws the same thing. */
-export function radioPrims(id: string, a: Pt, b: Pt, color: string, op?: number): Prim[] {
+function radioPrims(id: string, a: Pt, b: Pt, color: string, op?: number): Prim[] {
   const o = op !== undefined && op < 1 ? { op: Math.max(0, op) } : {};
   const dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy), out: Prim[] = [];
   if (L < 8) return out;
@@ -198,7 +198,7 @@ export function radioPrims(id: string, a: Pt, b: Pt, color: string, op?: number)
 }
 
 /** The link-type legend: only the types used on this page, in a framed list (it is saved and printed with the page). */
-export function legendPrims(p: DPage, at: { x: number; y: number }): Prim[] {
+function legendPrims(p: DPage, at: { x: number; y: number }): Prim[] {
   const used = usedTypes(p);
   if (!used.length) return [];
   const id = 'legend', w = 170, h = 12 + used.length * 18, out: Prim[] = [];

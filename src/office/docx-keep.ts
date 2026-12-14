@@ -272,7 +272,7 @@ const PPR = ['pStyle', 'keepNext', 'keepLines', 'pageBreakBefore', 'framePr', 'w
 const PPR_UNSEEN = ['keepNext', 'keepLines', 'framePr', 'widowControl', 'suppressLineNumbers', 'pBdr', 'shd', 'tabs', 'suppressAutoHyphens', 'kinsoku', 'wordWrap', 'overflowPunct', 'topLinePunct', 'autoSpaceDE', 'autoSpaceDN', 'adjustRightInd', 'snapToGrid', 'contextualSpacing', 'mirrorIndents', 'textAlignment'].map(n => `w:${n}`);
 /** A paragraph changed here (or split in two) with those settings as the file had them: borders, shading, tab stops,
  *  keep with next, a drop cap's frame, exact line spacing, the right indent. */
-export function paraBack(made: string, orig: string): string {
+function paraBack(made: string, orig: string): string {
   const was = kid(orig, 'w:pPr'); if (!was) return made;
   const val = (el: string | undefined, a: string) => (el ? new RegExp(`\\sw:${a}="([^"]*)"`).exec(open(el))?.[1] : undefined);
   const oSp = kid(was, 'w:spacing'), oInd = kid(was, 'w:ind'), rule = val(oSp, 'lineRule'), line = val(oSp, 'line'), right = val(oInd, 'right') ?? val(oInd, 'end');
@@ -317,7 +317,7 @@ export function listBack(made: string, orig: string[], pics: Pics = NO_PICS): st
 
 /** Whether a picture written here (by its relationship in the new document) is the one the original showed (by its
  *  relationship there). */
-export type SameImage = (origId: string, madeId: string) => boolean;
+type SameImage = (origId: string, madeId: string) => boolean;
 /** What saving into the file knows of the pictures: whether one written here is the original's, and whether Write
  *  shows the original's picture at all (a PNG or JPEG, not a drawing format it cannot show). */
 export type Pics = { same: SameImage; shows: (origId: string) => boolean };
@@ -404,7 +404,7 @@ function placeNow(oText: string[], before: number, t: string): number {
 
 /** A paragraph changed here with its bookmarks where Word had them in its words: one that held only some of the
  *  paragraph (a figure's number, the words a cross-reference shows) holds those words again, not the whole paragraph. */
-export function marksBack(made: string, orig: string): string {
+function marksBack(made: string, orig: string): string {
   const oText = graphemes(plainText(orig)), len = oText.length, esc = (v: string) => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   let out = made;
   for (const s of orig.matchAll(/<w:bookmarkStart\b[^>]*>/g)) {

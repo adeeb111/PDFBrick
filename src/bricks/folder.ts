@@ -60,7 +60,7 @@ class Lost extends Error {}
 async function settled(d: Disk, o: FolderOptions, notes: string[]): Promise<string[]> {
   if (o.names) return o.names.filter(isInput);
   if (!d.entries) return (await d.files(o.inDir)).filter(isInput);
-  const first = (await d.entries(o.inDir)).filter(e => isInput(e.name)), young = first.filter(e => e.busy || Math.abs(Date.now() - e.modified) < 10_000);
+  const first = (await d.entries(o.inDir)).filter(e => isInput(e.name)), young = first.filter(e => e.busy || Math.abs((o.now ?? Date.now)() - e.modified) < 10_000);
   if (!young.length) return first.map(e => e.name);
   await new Promise(r => setTimeout(r, o.settleMs ?? 2000));
   const again = new Map((await d.entries(o.inDir)).map(e => [e.name, e]));

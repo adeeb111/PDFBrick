@@ -611,7 +611,7 @@ export function planOf(text: string, docs: Doc[], now = new Date()): Plan | null
   return { op, basis, least, kind, party, partyWhole: party ? whole : undefined, span, steps };
 }
 
-export interface Ranked { label: string; value: number; currency: string; files: { d: Doc; a?: Amount }[] }
+interface Ranked { label: string; value: number; currency: string; files: { d: Doc; a?: Amount }[] }
 /** A plan carried out on the files: the rows to show (a group or a file each, with its number), worked out in code. */
 export function runPlan(p: Plan, docs: Doc[]): Ranked[] & { unknown?: Doc[] } {
   const rows = filterBy({ kind: p.kind, party: p.party, partyWhole: p.partyWhole, span: p.op === 'due' ? null : p.span, sum: p.op !== 'count' && p.op !== 'due' }, docs);

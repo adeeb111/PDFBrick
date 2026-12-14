@@ -7,7 +7,7 @@ import { SAY } from './talk';
 import { MOMENT_LINES } from './voice';
 
 /** Ask's own fixed words (the replies said whole; lines with a {v} or {addr} keep them). */
-export const ASK_WORDS = [
+const ASK_WORDS = [
   'Hi. Ask me about your files, or tell me what to do with them.', 'I couldn\'t find that in your files.',
   'No folders are indexed yet. Add the folders with your files, then ask again.', 'No file in your indexed folders fits that.',
   'Checking your folders for new or changed files. Unchanged ones are skipped, so it is quick. Ask away in the meantime.',
@@ -59,8 +59,6 @@ export async function loadPacks(read: (template: string) => Promise<{ dir: strin
 let read_ = false;
 /** True once the folder has been read this session. */
 export const packsRead = () => read_;
-/** Uses a translation already read (tests, and the web app's own). */
-export const usePack = (p: Pack) => { packs.set(p.code, p); };
 
 /** Ask's language now ('' is English). */
 export const language = () => (packs.has(current) ? current : '');

@@ -4,7 +4,7 @@
 // a new entry is refused until you remove one. The Memory panel shows every part against its budget, and each can
 // be looked through and cleared.
 
-export interface Glossed { term: string; means: string }
+interface Glossed { term: string; means: string }
 export interface Pin { q: string; text: string; cites: { path: string; name: string; where: string; page?: number }[]; at: number }
 
 export const KEYS = { used: 'pdfbrick.agent.used', thread: 'pdfbrick.agent.chat', flows: 'pdfbrick.agent.memory', lessons: 'pdfbrick.agent.lessons', glossary: 'pdfbrick.agent.glossary', pins: 'pdfbrick.agent.pins', life: 'pdfbrick.agent.life', answers: 'pdfbrick.agent.answers' } as const;

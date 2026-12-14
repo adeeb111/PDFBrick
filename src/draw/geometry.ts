@@ -21,7 +21,7 @@ export function portAt(b: DBox, p: Pt): Port {
 }
 
 /** Where a straight line from the box centre towards `toward` leaves the box (ellipse for circles). */
-export function edgePoint(b: DBox, toward: Pt): Pt {
+function edgePoint(b: DBox, toward: Pt): Pt {
   const dx = toward.x - b.x, dy = toward.y - b.y;
   if (!dx && !dy) return { x: b.x, y: b.y };
   if (b.shape === 'circle') {

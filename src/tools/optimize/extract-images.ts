@@ -10,7 +10,7 @@ const MAX_PIXELS = 100_000_000;
 /** How a picture's samples become colours: components per colour (1 gray, 3 RGB, 4 CMYK) and, for a palette picture,
  *  the colour of each index. null for a colour space not read here (Lab, Separation, DeviceN). */
 export interface Model { comps: 1 | 3 | 4; palette?: Uint8Array }
-export function modelOf(cs: PDFObject | undefined, ctx: PDFContext, inner = false): Model | null {
+function modelOf(cs: PDFObject | undefined, ctx: PDFContext, inner = false): Model | null {
   if (cs instanceof PDFRef) cs = ctx.lookup(cs);
   const n = cs?.toString();
   if (n === '/DeviceGray' || n === '/CalGray') return { comps: 1 };
@@ -37,7 +37,7 @@ export function modelOf(cs: PDFObject | undefined, ctx: PDFContext, inner = fals
 /** A picture's samples as RGBA: a palette looked up, CMYK turned into RGB, /Decode applied (an inverted picture comes
  *  out the right way round), a colour-key /Mask and a soft mask (alpha) made transparent. null when the samples are
  *  too few or packed in a way not read here (a palette takes 1, 2, 4 or 8 bits a sample, other pictures 8). */
-export function toRgba(raw: Uint8Array, W: number, H: number, bpc: number, m: Model, decode?: number[], key?: number[], alpha?: Uint8Array | null): Uint8ClampedArray | null {
+function toRgba(raw: Uint8Array, W: number, H: number, bpc: number, m: Model, decode?: number[], key?: number[], alpha?: Uint8Array | null): Uint8ClampedArray | null {
   const per = m.palette ? 1 : m.comps, max = (1 << bpc) - 1;
   if (m.palette ? ![1, 2, 4, 8].includes(bpc) : bpc !== 8) return null;
   const rowBytes = Math.ceil((W * per * bpc) / 8);

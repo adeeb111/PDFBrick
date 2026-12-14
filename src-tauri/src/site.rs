@@ -220,7 +220,7 @@ mod tests {
         finish(&dir, &[a.clone(), b.clone()], true).unwrap();
         assert_eq!((read(&a).as_deref(), read(&b).as_deref()), (Some("new"), Some("css")));
         stage(&dir, &a, b"third").unwrap();
-        finish(&dir, &[a.clone()], false).unwrap();
+        finish(&dir, std::slice::from_ref(&a), false).unwrap();
         assert_eq!(read(&a).as_deref(), Some("new"));
         #[cfg(windows)]
         {
