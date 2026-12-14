@@ -6,17 +6,17 @@ one MindBot commit, and that commit is written here.
 | | |
 | --- | --- |
 | Repository | github.com/adeeb111/MindBot |
-| Commit | `8f87aac` (main on GitHub, 14 December 2026, "Ask opens light on a small or busy PC (fit.ts)"); it includes `bf293a0` and `31472da`, the earlier pins |
+| Commit | `d77814d` (main on GitHub, 14 December 2026, "PDFBrick pilot MB-32..35"); it includes `01ee8c0` (cloud and network folders never opened to list them) and `8f87aac`, `bf293a0`, `31472da`, the earlier pins |
 | Package | `mindbot` 1.1.0 |
 | Built | 14 December 2026, `npm ci` then `npm run build:lib`, on Windows, unchanged |
-| Size | 1,037 files, 3,518 KB; `index.js` 28 KB loads first, the rest when a question needs it; `folder.js` (MindBot's facts of a file, 154 KB with what it loads) only while files are read |
+| Size | 1,040 files, 3,521 KB; `index.js` 27 KB loads first, the rest when a question needs it; `folder.js` (MindBot's facts of a file, 154 KB with what it loads) only while files are read |
 
 ## How it was built
 
 ```
 git clone https://github.com/adeeb111/MindBot.git
 cd MindBot
-git checkout --detach 8f87aac
+git checkout --detach d77814d
 npm ci
 npm run build:lib
 ```

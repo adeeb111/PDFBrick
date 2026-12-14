@@ -50,6 +50,9 @@ export type Reply = ({
     text: string;
     addFolders?: boolean; /** offer to choose a model */
     pickModel?: boolean;
+    /** the files were not all searched, so the answer may be in them: still being read, too slow to load this time,
+     *  or they could not be read. Not "no file fits": nothing is suggested to teach, and nothing says it isn't there */
+    unread?: 'reading' | 'late' | 'broke';
 } | {
     kind: 'files';
     text: string;
@@ -284,6 +287,9 @@ export interface Sources {
         done: number;
         total: number;
     } | null;
+    /** How long this turn waits for the files, in ms (chat.ts FILES_WAIT_MS unless set; createMindBot filesWaitMs sets
+     *  it for every turn). Twice as long while preparing() says the files are still being read. */
+    filesWaitMs?: number;
     /** Runs a line in the Terminal (its commands, files and limits): "$ grep -i total *" typed in Ask. */
     shell?: (line: string) => Promise<{
         code: number;

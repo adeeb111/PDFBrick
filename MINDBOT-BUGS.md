@@ -16,6 +16,21 @@ when the trial could not go on otherwise, and marks it `TEMP` in the code.
   vitest.mindbot.config.ts <file>`. Add `MINDBOT_WHOLE=1` to hand MindBot every file directly instead of the folder
   index. "In the app" means the desktop app over 2,110 indexed files (2,050 made-up files and the 60 probe files).
 
+## Status at `d77814d` (14 December 2026, evening)
+
+PDFBrick is now pinned to `d77814d` (`vendor/MINDBOT-PIN.md`): MindBot main with the fixes for MB-32 to MB-35 and
+`01ee8c0` (a cloud or network folder is never opened to list it). Of the 508 Ask tests, 36 are worse with MindBot
+(37 at `8f87aac`).
+
+- **MB-32: fixed.** MindBot counts the words of the files it is handed. PDFBrick no longer gives the index's word
+  counts (`corpusOf` is gone from `src/mindbot/remote.ts`): with them 471 of 508 pass, without them 472.
+- **MB-33:** locked by a MindBot test.
+- **MB-34: fixed.** No teach hint while the files are being read.
+- **MB-35: fixed.** A wait that ran out says the files took too long this time. The wait is twice as long while
+  PDFBrick says it is still reading.
+- **`01ee8c0`:** guards MindBot's own folder walker. PDFBrick hands MindBot its index and never uses that walker; the
+  index never downloads a cloud file by itself (owner's rule).
+
 ## Status at `8f87aac` (14 December 2026)
 
 PDFBrick is now pinned to `8f87aac` (`vendor/MINDBOT-PIN.md`): MindBot main with the pilot's round-2 fixes and Ask
