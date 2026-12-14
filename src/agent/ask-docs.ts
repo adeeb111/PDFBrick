@@ -103,21 +103,33 @@ export async function withWords(docs: Doc[], question: string, most = 300): Prom
   const groups = await lookupGroups(question, F.wordsFrom);
   const lazy = new Set(docs.filter(d => d.lazy).map(d => d.path));
   const ranked = groups.length ? (await F.filesWith(groups, most)).map(x => x.l.path).filter(p => lazy.has(p)) : [];
-  /* best first, a few files at a time, and of each only its pages with a word asked (and its first page), until
-     MOST_TEXT: a question over a drive of books split every page of 60 of them in the window, frozen for seconds
-     (PC test 2026-12-14, 3,716 files) */
+  /* best first, a few files at a time; of each only its pages with the most words asked (and its first page), at most
+     FILE_TEXT, until MOST_TEXT: a question over a drive of books split every page of 60 of them in the window, frozen
+     for seconds, and with one budget for all, a few books with the words here and there left out the bank statement
+     asked about (PC test 2026-12-14, 3,716 files) */
   const keys = [...new Set(groups.flat())].filter(k => k.length >= 2);
-  const asked = (text: string) => { const l = text.toLowerCase(); return keys.some(k => l.includes(k)); };
   const got = new Map<string, Doc['units']>();
   let used = 0;
   for (let i = 0; i < ranked.length && used < MOST_TEXT; i += 8) {
     for (const [p, e] of await F.filesWords(ranked.slice(i, i + 8))) {
       if (used >= MOST_TEXT) break;
-      const units = e.units.filter((u, k) => k === 0 || asked(u.text));
+      const units = pagesAsked(e.units, keys);
       got.set(p, units); used += units.reduce((n, u) => n + u.text.length, 0);
     }
   }
   return docs.map(d => { const u = d.lazy ? got.get(d.path) : undefined; return u ? { ...d, units: u, lazy: undefined } : d; });
 }
-/** The most letters of words read from the index for one question (withWords). */
-const MOST_TEXT = 2_000_000;
+/** The most letters of words read from the index for one question, and from one file (withWords). */
+const MOST_TEXT = 3_000_000, FILE_TEXT = 40_000;
+/** A file's pages that have the most of the words asked, in their order, up to FILE_TEXT; its first page always. */
+export function pagesAsked(units: Doc['units'], keys: string[]): Doc['units'] {
+  const hits = units.map((u, k) => { const l = u.text.toLowerCase(); return { k, n: k === 0 ? Infinity : keys.filter(x => l.includes(x)).length, len: u.text.length }; });
+  const keep = new Set<number>();
+  let used = 0;
+  for (const h of hits.filter(h => h.n > 0).sort((a, b) => b.n - a.n || a.k - b.k)) {
+    if (used + h.len > FILE_TEXT && keep.size) continue;
+    keep.add(h.k); used += h.len;
+  }
+  /* (a first page longer than that, a text file of one piece, is cut to it) */
+  return units.filter((_, k) => keep.has(k)).map(u => (u.text.length > FILE_TEXT ? { ...u, text: u.text.slice(0, FILE_TEXT) } : u));
+}
