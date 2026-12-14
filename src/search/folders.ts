@@ -81,6 +81,8 @@ export const filesWords = (paths: string[]) => store.entriesOf(paths);
 export const filesWith = (groups: string[][], most?: number, every?: boolean) => store.filesWith(groups, most, every);
 /** The words the index has that begin with this. */
 export const wordsFrom = (prefix: string, most?: number) => store.wordsFrom(prefix, most);
+/** How many indexed files have each word (MindBot weighs words by it: src/mindbot/remote.ts). */
+export const wordCounts = (words: string[]) => store.counts(words);
 /** Goes through the files' words on disk a few at a time (see store.eachEntry). */
 export const eachIndexed = store.eachEntry;
 

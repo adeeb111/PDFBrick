@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Ask is muted until MindBot joins it: the switch never reads Ask, Settings offers only Off (and AI apps in the app),
+// Ask can be muted (it was, until MindBot joined it; the MindBot pilot brings it back): when muted the switch never reads Ask, Settings offers only Off (and AI apps in the app),
 // Ask does not open from any entry point and says nothing, and a choice kept on Ask comes back when it is unmuted.
 import { it, expect, vi } from 'vitest';
 vi.mock('../src/app/state', () => ({ renderer: {}, state: { activeDoc: null, workspace: 'home', prefs: {}, search: {} }, controller: { list: () => [], current: () => ({ bytes: new Uint8Array() }), get: () => ({}) }, refresh: () => {}, onRefresh: () => {} }));
@@ -8,8 +8,9 @@ vi.mock('../src/app/dom', async orig => ({ ...(await orig<typeof import('../src/
 localStorage.setItem('pdfbrick.ai.switch', 'ask');
 const S = await import('../src/ai/switch');
 const C = await import('../src/agent/chat-ui');
+S.muteAsk(true);
 
-it('starts muted: a switch kept on Ask reads as Off, and the page hides Ask', () => {
+it('muted: a switch kept on Ask reads as Off, and the page hides Ask', () => {
   expect(S.askMuted()).toBe(true);
   expect(S.aiSwitch()).toBe('off');
   expect(S.askOn()).toBe(false);

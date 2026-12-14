@@ -35,8 +35,10 @@ export async function learnOnce(): Promise<Learning> {
   const live = () => rich.filter(d => !isHeld(d.path));
   const [{ learnedFrom }, { retrieve, warmFacts }] = await Promise.all([import('./habits'), import('./find')]);
   await quiet();
-  /* the search index of the files that came with their words (an index file's words are read for each question) */
-  retrieve(docs.filter(d => !d.lazy), 'warm');
+  /* the search index of the files that came with their words (an index file's words are read for each question), 40
+     files at a time between your keys and clicks */
+  const own = docs.filter(d => !d.lazy);
+  for (let i = 0; i < own.length; i += 40) { retrieve(own.slice(i, i + 40), 'warm'); await quiet(); }
   /* (and the rest a first question needs: the company names, the typing tables, what was learned before) */
   (await import('./frame')).namesIn(docs);
   await Promise.all([import('./plain').then(P => P.loadPlain()), import('./graph').then(G => G.loadGraph()), import('./vocab').then(V => V.loadVocab()), import('./knowledge').then(K => K.loadKnow())]).catch(() => undefined);
@@ -96,6 +98,8 @@ async function noticeIfDue() {
 }
 /** Learns again only when the index is not what was learned from (files added, changed or gone). */
 async function learnIfChanged() {
+  /* (MindBot answering: what Ask's own engine learns is not used, so the PC does not learn the same files twice) */
+  if ((await import('./ask-settings')).askSettings().engine === 'mindbot') return;
   const docs = await indexDocs(), sig = `${docs.length}:${docs.reduce((n, d) => n + (d.modified ?? 0), 0)}`;
   if (sig === learnedAt) return;
   learnedAt = sig;
