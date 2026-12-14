@@ -37,4 +37,14 @@ describe('the index of Your files', () => {
     expect(log.map(Number).sort((a, b) => a - b)).toEqual(files.map((_, i) => i));
     expect(most).toBeGreaterThan(3); expect(most).toBeLessThanOrEqual(8);
   });
+  it('makes Ask\'s summaries and MindBot\'s facts as each file is read, before Ask is ever opened', async () => {
+    /* (PC test 2026-12-14: made only when Ask first listed its files, the first question made them for every file read
+       before, and on a small PC it ran past MindBot's 30 s) */
+    io.files = [4, 5].map(i => ({ path: `E:\\work\\note-${i}.txt`, size: 9, modified: 1 }));
+    await refreshIndex();
+    const [{ ASK_V }, { FACTS_V }] = await Promise.all([import('../src/agent/ask-docs'), import('../src/mindbot/facts')]);
+    const read = (await indexed()).filter(e => /note-/.test(e.path));
+    expect(read).toHaveLength(2);
+    expect(read.every(e => e.sum?.ask?.v === ASK_V && e.sum?.mb?.v === FACTS_V)).toBe(true);
+  });
 });

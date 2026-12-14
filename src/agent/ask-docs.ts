@@ -43,7 +43,11 @@ export async function summarizeForAsk() {
   (await import('../search/folders')).summarizeWith('ask', e => askSum(e));
 }
 
-let made: { at: number; docs: Doc[] } | null = null, changed = 0, watching = false;
+let made: { at: number; docs: Doc[] } | null = null, changed = 0, watching = false, askFill: Promise<void> | null = null;
+/** How long a question waits for summaries still being made of files read before (ms). */
+export const FILL_WAIT = 1500;
+/** Between batches of summaries made in the background: room for the window and for the question being answered. */
+export const gentle = () => new Promise<void>(r => setTimeout(r, 40));
 /** The files Ask reads, without their words (lazy), each with its summary. Files read before Ask kept summaries get one
  *  now, their words read from disk a few at a time (once). */
 export async function indexDocs(pause?: () => Promise<unknown>): Promise<Doc[]> {
@@ -53,7 +57,10 @@ export async function indexDocs(pause?: () => Promise<unknown>): Promise<Doc[]> 
   await summarizeForAsk();
   /* (MindBot's facts of each file are saved as it is read too: src/mindbot/facts.ts) */
   await (await import('../mindbot/facts')).saveFacts();
-  if (await F.fillSums('ask', ASK_V, e => askSum(e), pause)) changed++;
+  /* (files read before summaries were made get them in the background; a question waits for that only a moment and
+     reads the rest without one: on a small PC with many files, waiting for all of them ran past MindBot's 30 s) */
+  askFill ??= F.fillSums('ask', ASK_V, e => askSum(e), pause ?? gentle).then(n => { if (n) changed++; }, () => undefined).finally(() => { askFill = null; });
+  await Promise.race([askFill, new Promise(r => setTimeout(r, FILL_WAIT))]);
   /* (the same list while the index is unchanged, so what is worked out from it once is not worked out again) */
   if (made && made.at === changed) return made.docs;
   /* (folders switched off in Ask's settings are not read here; the search box still has them) */

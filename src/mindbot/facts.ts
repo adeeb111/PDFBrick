@@ -21,11 +21,15 @@ export async function saveFacts() {
 
 let filled: Promise<unknown> | null = null;
 /** Every file Ask may read (`may`), as its saved facts with no words. Files read before the facts were saved get them
- *  now, their words read from disk a few at a time, once. */
+ *  in the background, their words read from disk a few at a time, once. */
 export async function factsOf(may: Doc[]): Promise<Doc[]> {
   await saveFacts();
   const F = await import('../search/folders'), store = await import('../search/store');
-  await (filled ??= F.fillSums('mb', FACTS_V, make).finally(() => { filled = null; }));
+  /* (files read before get their facts in the background; the question waits a moment at most, and a file with no
+     facts yet is given whole by docs() if the answer needs it) */
+  const { FILL_WAIT, gentle } = await import('../agent/ask-docs');
+  filled ??= F.fillSums('mb', FACTS_V, make, gentle).catch(() => 0).finally(() => { filled = null; });
+  await Promise.race([filled, new Promise(r => setTimeout(r, FILL_WAIT))]);
   const listed = await store.listed(), out: Doc[] = [];
   for (const d of may) {
     const x = listed.get(d.path)?.sum?.mb;

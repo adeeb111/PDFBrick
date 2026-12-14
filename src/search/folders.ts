@@ -204,12 +204,20 @@ export function refreshIndex(status: (s: string) => void = () => {}, stop: () =>
   else if (!quiet) gentle = false;
   watchers.add(status); stops.add(stop);
   if (lastSaid) status(lastSaid);
-  updating ??= update(s => { lastSaid = s; for (const w of watchers) w(s); }, () => [...stops].some(x => x()), full).finally(() => {
+  updating ??= summariesReady().then(() => update(s => { lastSaid = s; for (const w of watchers) w(s); }, () => [...stops].some(x => x()), full)).finally(() => {
     updating = null; progress = null; lastSaid = ''; watchers.clear(); stops.clear(); indexChanged();
     for (const f of readDone) { try { f(); } catch { /* the others still hear */ } }
   });
   return updating;
 }
+/* Ask's summaries and MindBot's facts are made as each file is read, whoever starts the reading: one reading serves Your
+   files, the search and Ask (owner, 2026-12-13). Made only later, the first question would make them for every file
+   read before, and on a small PC that question ran past MindBot's 30 s (PC test 2026-12-14). */
+let summaries: Promise<void> | null = null;
+const summariesReady = () => (summaries ??= Promise.all([
+  import('../agent/ask-docs').then(m => m.summarizeForAsk()),
+  import('../mindbot/facts').then(m => m.saveFacts()),
+]).then(() => undefined, () => { summaries = null; }));
 const watchers = new Set<(s: string) => void>(), stops = new Set<() => boolean>(), readDone = new Set<() => void>();
 let lastSaid = '';
 /** Called each time a reading of the folders ends, whoever started it (Ask learns from what it read: agent/learner.ts). */
