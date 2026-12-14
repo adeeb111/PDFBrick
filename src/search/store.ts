@@ -145,22 +145,41 @@ function addWords(id: number, e: Entry) {
   pendingFiles++;
 }
 let flushing: Promise<void> = Promise.resolve();
-/** Writes the words of the files read since the last time as one batch of the word list. */
+/* The batch being written: each piece leaves it once it is on disk. Reads take what is still in memory (pending and
+   this) with what is on disk, so a search never waits for the writing (PC test 2026-12-14: on 2 busy cores, one batch
+   of 400,000 words from big textbooks was minutes of writing, and every search and Ask question waited for all of it). */
+const inflight = new Map<string, number[]>();
+/** Words written to disk in one go: a read waits at most for one such piece. */
+const PIECE = 2000;
+/** Writes the words of the files read since the last time as one batch of the word list, a piece at a time. */
 export function flushWords(): Promise<void> {
   flushing = flushing.then(async () => {
     if (!pending.size) return;
-    const mine = forgotten, seg = ++meta.seg, below = meta.next, batch = [...pending]; pending.clear(); pendingFiles = pendingPostings = 0;
-    const d = await db(), tx = d.transaction([WORDS, VOCAB, META], 'readwrite'), words = tx.objectStore(WORDS), vocab = tx.objectStore(VOCAB);
-    for (const [w, ids] of batch) {
-      words.put(Uint32Array.from(ids), [w, seg]);
-      const g = vocab.get(w); g.onsuccess = () => vocab.put(((g.result as number | undefined) ?? 0) + ids.length, w);
-    }
-    tx.objectStore(META).put({ ...meta, below }, 'm');
-    await done(tx);
-    if (mine === forgotten) meta.below = below;
+    const mine = forgotten, seg = ++meta.seg, below = meta.next, batch = [...pending];
+    for (const [w, ids] of batch) inflight.set(w, ids);
+    pending.clear(); pendingFiles = pendingPostings = 0;
+    try {
+      for (let i = 0; i < batch.length; i += PIECE) {
+        const piece = batch.slice(i, i + PIECE), last = i + PIECE >= batch.length;
+        const d = await db(), tx = d.transaction(last ? [WORDS, VOCAB, META] : [WORDS, VOCAB], 'readwrite'), words = tx.objectStore(WORDS), vocab = tx.objectStore(VOCAB);
+        for (const [w, ids] of piece) {
+          words.put(Uint32Array.from(ids), [w, seg]);
+          const g = vocab.get(w); g.onsuccess = () => vocab.put(((g.result as number | undefined) ?? 0) + ids.length, w);
+        }
+        /* (the files whose words are all on disk: only once the last piece is, so a batch cut short is read again) */
+        if (last) tx.objectStore(META).put({ ...meta, below }, 'm');
+        await done(tx);
+        for (const [w] of piece) inflight.delete(w);
+        if (!last) await new Promise(r => setTimeout(r, 0));
+      }
+      if (mine === forgotten) meta.below = below;
+    } finally { inflight.clear(); }
   }).catch(() => { /* a batch not written is written again when the files are next read */ });
   return flushing;
 }
+/** The words still in memory (not yet on disk), for reads: a copy taken before the disk is read, so a piece written
+ *  meanwhile is counted twice at worst (file numbers are a set; a count is a little high for a moment), never missed. */
+function unwritten(): [string, number[]][] { return [...pending, ...inflight]; }
 
 /** Keeps a file just read: its words on disk, what it is in memory, its words in the word list. */
 export async function save(e: Entry, sum?: Record<string, Sum>, still: () => boolean = () => true): Promise<Listed | null> {
@@ -267,26 +286,30 @@ export async function eachEntry(each: (batch: Entry[]) => Promise<boolean | void
 /** The words the word list has that begin with this (a typed word's beginning, or a word and its other endings). */
 /** How many files have each word (as the word list counts them: a file read again counts until the next tidy). */
 export async function counts(words: string[]): Promise<Map<string, number>> {
-  await flushWords();
+  const want = new Set(words), mem = new Map<string, number>();
+  for (const [w, ids] of unwritten()) if (want.has(w)) mem.set(w, (mem.get(w) ?? 0) + ids.length);
   const d = await db(), st = d.transaction(VOCAB).objectStore(VOCAB), out = new Map<string, number>();
   const got = await Promise.all(words.map(w => req(st.get(w)) as Promise<number | undefined>));
-  words.forEach((w, i) => { if (got[i]) out.set(w, got[i]!); });
+  words.forEach((w, i) => { const n = (got[i] ?? 0) + (mem.get(w) ?? 0); if (n) out.set(w, n); });
   return out;
 }
 export async function wordsFrom(prefix: string, most = 2000): Promise<string[]> {
   if (!prefix) return [];
-  await flushWords();
+  const mem = unwritten().map(([w]) => w).filter(w => w.startsWith(prefix));
   const d = await db();
-  return await req(d.transaction(VOCAB).objectStore(VOCAB).getAllKeys(IDBKeyRange.bound(prefix, `${prefix}￿`), most)) as string[];
+  const disk = await req(d.transaction(VOCAB).objectStore(VOCAB).getAllKeys(IDBKeyRange.bound(prefix, `${prefix}￿`), most)) as string[];
+  if (!mem.length) return disk;
+  /* (in the word list's own order, as the disk gives it) */
+  return [...new Set([...disk, ...mem])].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)).slice(0, most);
 }
 /** The files that have the words asked for, best first: each group is one word of the question with the words that
  *  can stand for it (other spellings, other words for it); a file counts each group once, by its rarest word there.
  *  At most `most` files. */
 export async function filesWith(groups: string[][], most = 400, /** only files with every group */ every = false): Promise<{ l: Listed; score: number }[]> {
   const c = await loaded();
-  await flushWords();
+  const all = [...new Set(groups.flat())], want = new Set(all);
+  const mem = unwritten().filter(([w]) => want.has(w));
   const d = await db(), st = d.transaction(WORDS).objectStore(WORDS);
-  const all = [...new Set(groups.flat())];
   const hits = new Map<string, Set<number>>();
   await Promise.all(all.map(async w => {
     const lists = await req(st.getAll(IDBKeyRange.bound([w, 0], [w, Infinity]))) as Uint32Array[];
@@ -294,6 +317,7 @@ export async function filesWith(groups: string[][], most = 400, /** only files w
     for (const l of lists) for (const id of l) if (c.byId.has(id)) ids.add(id);
     hits.set(w, ids);
   }));
+  for (const [w, ids] of mem) { const h = hits.get(w)!; for (const id of ids) if (c.byId.has(id)) h.add(id); }
   const N = c.byId.size || 1, idf = (w: string) => Math.log(1 + (N - (hits.get(w)?.size ?? 0) + 0.5) / ((hits.get(w)?.size ?? 0) + 0.5));
   const score = new Map<number, number>(), had = new Map<number, number>();
   for (const g of groups) {
