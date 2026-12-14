@@ -3,16 +3,19 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 /* just enough of a database for the index: one store, by path */
 import './fake-idb';
-vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} });
+const ls = vi.hoisted(() => new Map<string, string>());
+vi.stubGlobal('localStorage', { getItem: (k: string) => ls.get(k) ?? null, setItem: (k: string, v: string) => { ls.set(k, v); }, removeItem: (k: string) => { ls.delete(k); } });
 
-const io = vi.hoisted(() => ({ files: null as { path: string; size: number; modified: number; cloud?: boolean }[] | null, reads: [] as string[] }));
+const io = vi.hoisted(() => ({ files: null as { path: string; size: number; modified: number; cloud?: boolean }[] | null, reads: [] as string[], freed: [] as string[], pause: '' }));
 vi.mock('../src/app/state', () => ({ state: {}, renderer: {}, refresh: () => {}, controller: {} }));
 vi.mock('../src/app/dom', () => ({ esc: (s: string) => s, toast: () => {} }));
 vi.mock('../src/app/native', () => ({ isTauri: () => true, readPaths: async () => [] }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: async (cmd: string, a: { path: string }) => {
   if (cmd === 'search_folders') return ['E:\\work'];
   if (cmd === 'list_search_files') { if (!io.files) throw new Error('not there'); return io.files; }
-  io.reads.push(a.path); return new TextEncoder().encode(`words of ${a.path}`).buffer;
+  const b = a as { path: string; cloud?: boolean; free?: boolean };
+  if (b.free && io.pause) throw new Error(`PAUSE:${io.pause}`);
+  io.reads.push(a.path); if (b.free) io.freed.push(a.path); return new TextEncoder().encode(`words of ${a.path}`).buffer;
 } }));
 const { refreshIndex, indexed, readAhead } = await import('../src/search/folders');
 
@@ -65,5 +68,28 @@ describe('the index of Your files', () => {
     const kept = (await indexed()).find(e => e.path.endsWith('cloud.txt'))!;
     expect(kept.words).toBeGreaterThan(0);
     expect(kept.cloud).toBeFalsy();
+  });
+  it('reads files kept in the cloud only when chosen: one at a time, freed up after, at most 25 MB, waiting when told', async () => {
+    const { setCloud } = await import('../src/search/folders');
+    io.files = [{ path: 'E:\\work\\c1.txt', size: 9, modified: 5, cloud: true }, { path: 'E:\\work\\huge.txt', size: 30 * 1024 * 1024, modified: 5, cloud: true }];
+    io.reads.length = 0; io.freed.length = 0;
+    await refreshIndex();
+    expect(io.reads).toEqual([]);
+    setCloud(true);
+    await refreshIndex();
+    /* (the small one downloaded, read and freed up; the huge one stays by its name) */
+    expect(io.freed).toEqual(['E:\\work\\c1.txt']);
+    expect((await indexed()).find(e => e.path.endsWith('c1.txt'))!.words).toBeGreaterThan(0);
+    expect((await indexed()).find(e => e.path.endsWith('huge.txt'))!.words).toBe(0);
+    /* (on battery: nothing is downloaded; a new one is listed by its name, the one read keeps its words) */
+    io.pause = 'battery'; io.freed.length = 0;
+    io.files.push({ path: 'E:\\work\\c2.txt', size: 9, modified: 6, cloud: true });
+    let said = '';
+    await refreshIndex(st => { said = st; });
+    expect(io.freed).toEqual([]);
+    expect(said).toContain('plugged in');
+    expect((await indexed()).find(e => e.path.endsWith('c2.txt'))!.name).toBe('c2.txt');
+    expect((await indexed()).find(e => e.path.endsWith('c1.txt'))!.words).toBeGreaterThan(0);
+    io.pause = ''; setCloud(false);
   });
 });

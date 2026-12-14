@@ -348,15 +348,58 @@ pub async fn list_search_files(app: AppHandle, folder: String) -> Result<Vec<Fou
 }
 
 const IN_CLOUD: &str = "This file is in the cloud or on the network: it is not downloaded to be read.";
+
+/// Why reading files kept in the cloud waits now (Read files kept in the cloud, in Your files): this PC on battery, or
+/// less than 5 GB free on its own drive or the file's (a download lands there). None: it may go on.
+#[cfg(windows)]
+fn cloud_wait(p: &Path) -> Option<&'static str> {
+    use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
+    let mut power = SYSTEM_POWER_STATUS::default();
+    if unsafe { GetSystemPowerStatus(&mut power) }.is_ok() && power.ACLineStatus == 0 { return Some("battery"); }
+    let sys = format!("{}\\", std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into()));
+    let mut places = vec![PathBuf::from(sys)];
+    if !remote_drive(p) { places.push(p.to_path_buf()); }
+    for place in places {
+        let w = wide(&place);
+        let mut free = 0u64;
+        if unsafe { windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW(windows::core::PCWSTR(w.as_ptr()), Some(&mut free), None, None) }.is_ok() && free < 5 * 1024 * 1024 * 1024 {
+            return Some("disk");
+        }
+    }
+    None
+}
+#[cfg(not(windows))]
+fn cloud_wait(_p: &Path) -> Option<&'static str> { None }
+
+/// Gives a file read from the cloud back to it: marked to be kept only online again, so the sync app (OneDrive,
+/// Dropbox) frees the room it took. A file the person keeps on this PC is never marked: only one that was online-only.
+#[cfg(windows)]
+fn free_up(p: &Path) {
+    use windows::Win32::Storage::FileSystem::{GetFileAttributesW, SetFileAttributesW, FILE_FLAGS_AND_ATTRIBUTES};
+    const PINNED: u32 = 0x80000;
+    const UNPINNED: u32 = 0x100000;
+    /* (the marks a program may set: read-only, hidden, system, archive, normal, temporary, offline, not indexed) */
+    const SETTABLE: u32 = 0x1 | 0x2 | 0x4 | 0x20 | 0x80 | 0x100 | 0x1000 | 0x2000;
+    let w = wide(p);
+    let a = unsafe { GetFileAttributesW(windows::core::PCWSTR(w.as_ptr())) };
+    if a == u32::MAX { return; }
+    let _ = unsafe { SetFileAttributesW(windows::core::PCWSTR(w.as_ptr()), FILE_FLAGS_AND_ATTRIBUTES((a & SETTABLE & !PINNED) | UNPINNED)) };
+}
+#[cfg(not(windows))]
+fn free_up(_p: &Path) {}
 /// Reads one file inside an added folder, for the index.
 /// A file kept only in the cloud is read only when the person asked for it (`cloud`: a preview, a flow they run), never
 /// for the index, a thumbnail or Ask, so nothing is downloaded behind their back.
 #[tauri::command]
-pub async fn read_search_file(app: AppHandle, path: String, cloud: Option<bool>) -> Result<Response, String> {
+/// `free`: the index reading a file kept in the cloud because the person chose Read files kept in the cloud: it waits
+/// while the PC is on battery or short of room ("PAUSE:battery", "PAUSE:disk"), and the file is freed up after.
+pub async fn read_search_file(app: AppHandle, path: String, cloud: Option<bool>, free: Option<bool>) -> Result<Response, String> {
     crate::files::off_thread(move || {
         /* (looked at before the path is resolved: resolving opens the file, which can download it) */
-        if cloud != Some(true) && (path_in_cloud(Path::new(&path)) || remote_drive(Path::new(&path))) {
-            return Err(IN_CLOUD.into());
+        let online_only = path_in_cloud(Path::new(&path));
+        if online_only || remote_drive(Path::new(&path)) {
+            if cloud != Some(true) { return Err(IN_CLOUD.into()); }
+            if free == Some(true) { if let Some(why) = cloud_wait(Path::new(&path)) { return Err(format!("PAUSE:{why}")); } }
         }
         let real = allowed(&app, Path::new(&path)).ok_or("That file is not in your search folders.")?;
         if !ext_ok(&real) {
@@ -365,7 +408,9 @@ pub async fn read_search_file(app: AppHandle, path: String, cloud: Option<bool>)
         if cloud != Some(true) && (path_in_cloud(&real) || remote_drive(&real)) {
             return Err(IN_CLOUD.into());
         }
-        crate::files::read_at_most(&real, MAX_BYTES).map_err(|e| e.to_string())?.map(Response::new).ok_or_else(|| "The file is larger than 100 MB.".into())
+        let got = crate::files::read_at_most(&real, MAX_BYTES).map_err(|e| e.to_string())?;
+        if free == Some(true) && online_only { free_up(&real); }
+        got.map(Response::new).ok_or_else(|| "The file is larger than 100 MB.".into())
     }).await
 }
 
@@ -424,6 +469,21 @@ mod tests {
         assert!(out.iter().any(|f| f.path.ends_with("a.txt")));
         /* (the code files let go are the oldest) */
         assert!(!out.iter().any(|f| f.path == "D:/topotest/m0.py") && out.iter().any(|f| f.path == format!("D:/topotest/m{}.py", MAX_FILES as u64 + 499)));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_file_read_from_the_cloud_is_given_back_to_it() {
+        let f = std::env::temp_dir().join(format!("pb-free-{}.txt", std::process::id()));
+        std::fs::write(&f, b"x").unwrap();
+        free_up(&f);
+        let w = wide(&f);
+        let a = unsafe { windows::Win32::Storage::FileSystem::GetFileAttributesW(windows::core::PCWSTR(w.as_ptr())) };
+        let _ = std::fs::remove_file(&f);
+        /* (outside a sync folder Windows may refuse the mark: then nothing changed, and nothing broke) */
+        assert!(a != u32::MAX && a & 0x80000 == 0);
+        /* (this PC has room and the test is not on battery or it says so) */
+        assert!(matches!(cloud_wait(&std::env::temp_dir()), None | Some("battery") | Some("disk")));
     }
 
     #[test]
