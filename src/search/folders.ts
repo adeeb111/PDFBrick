@@ -15,7 +15,8 @@ import { terms } from './terms';
 
 type Entry = store.Entry;
 type Listed = store.Listed;
-interface Found { path: string; size: number; modified: number }
+/** A file a folder has (index.rs list_search_files). `cloud`: only in the cloud, so listed by its name, never read. */
+interface Found { path: string; size: number; modified: number; cloud?: boolean }
 /** The most files listed in one folder (MAX_FILES, src-tauri/src/index.rs). */
 const MOST = 20_000;
 
@@ -223,7 +224,9 @@ let lastSaid = '';
 /** Called each time a reading of the folders ends, whoever started it (Ask learns from what it read: agent/learner.ts). */
 export function onReadDone(f: () => void) { readDone.add(f); return () => readDone.delete(f); }
 /** A file in the index read from disk (for Your files' thumbnails and previews). */
-export async function readIndexed(path: string): Promise<Uint8Array> { return new Uint8Array(await invoke<ArrayBuffer>('read_search_file', { path })); }
+/** A file of the index, read. A file only in the cloud is read (downloaded) only when `asked`: the person opened a
+ *  preview or runs a flow on it; never for a thumbnail or for Ask. */
+export async function readIndexed(path: string, o: { asked?: boolean } = {}): Promise<Uint8Array> { return new Uint8Array(await invoke<ArrayBuffer>('read_search_file', { path, cloud: !!o.asked })); }
 /** Moves a file in the index to the Recycle Bin and forgets it. */
 export async function trashIndexed(path: string) { await invoke('trash_search_file', { path }); await drop(path); indexChanged(); }
 /** Opens a file found in the index (at a page, for a PDF). */
@@ -300,9 +303,11 @@ async function update(status: (s: string) => void, asked: () => boolean, full = 
       /* (what a held file still has in the index goes: its words were to be forgotten when it was held) */
       { const held = files.filter(f => isHeld(f.path) && have.has(f.path)).map(f => f.path); await store.remove(held); for (const p of held) have.delete(p); }
       // times are to the millisecond; Read all again also catches an edit that kept the size and the time
-      const same = (f: Found) => { const o = have.get(f.path); return !full && !!o && o.modified === f.modified && o.size === f.size; };
+      /* (a file listed while only in the cloud is read once it is on this PC, with the same size and time; one read
+         here and then freed up to the cloud keeps the words it had: nothing to download) */
+      const same = (f: Found) => { const o = have.get(f.path); return !!o && o.modified === f.modified && o.size === f.size && !(o.cloud && !f.cloud) && (!full || !!f.cloud); };
       /* pictures and eBooks are listed by name (Your files sorts them); their contents are not read for words */
-      const isNamed = (f: Found) => NAMED_ONLY.test(f.path) || (!/\.pdf$/i.test(f.path) && f.size > 25 * 1024 * 1024);
+      const isNamed = (f: Found) => !!f.cloud || NAMED_ONLY.test(f.path) || (!/\.pdf$/i.test(f.path) && f.size > 25 * 1024 * 1024);
       /* the newest files first (the ones most likely asked about); Word, Excel and text files over 25 MB by their name
          only, so one huge file never holds the window */
       const todo = files.filter(f => !same(f)).sort((a, b) => b.modified - a.modified), bytesOf = readAhead(todo, async f => (isNamed(f) ? new Uint8Array() : new Uint8Array(await invoke<ArrayBuffer>('read_search_file', { path: f.path }))));
@@ -333,7 +338,7 @@ async function update(status: (s: string) => void, asked: () => boolean, full = 
           /* (held while it was being read: what was read is not kept, here or in put) */
           if (isHeld(f.path)) continue;
           const pages = (units as { pages?: number }).pages;
-          await put({ path: f.path, name: baseName(f.path), folder, modified: f.modified, size: f.size, units: [...units], ...(pages ? { pages } : {}), ...(seen ? { seen } : {}), ...(ocr ? { ocr } : {}) });
+          await put({ path: f.path, name: baseName(f.path), folder, modified: f.modified, size: f.size, units: [...units], ...(pages ? { pages } : {}), ...(seen ? { seen } : {}), ...(ocr ? { ocr } : {}), ...(f.cloud ? { cloud: true } : {}) });
           read++;
         } catch (e) {
           if (stop()) return;

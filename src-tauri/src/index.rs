@@ -131,7 +131,8 @@ fn other_drives() -> Vec<String> {
         let looks: Vec<(String, std::sync::mpsc::Receiver<bool>)> = ('A'..='Z').map(|c| c.to_string()).filter(|c| *c != sys && *c != "A" && *c != "B").map(|c| {
             let (tx, rx) = std::sync::mpsc::channel();
             let root = format!("{c}:\\");
-            std::thread::spawn(move || { let _ = tx.send(Path::new(&root).is_dir()); });
+            /* (a network or cloud drive is not offered: reading it all would download it all) */
+            std::thread::spawn(move || { let _ = tx.send(!remote_drive(Path::new(&root)) && Path::new(&root).is_dir()); });
             (c, rx)
         }).collect();
         let until = std::time::Instant::now() + std::time::Duration::from_secs(15);
@@ -142,7 +143,7 @@ fn other_drives() -> Vec<String> {
 }
 
 /// Folders never read: programs and the system's own, caches and copies of code, wherever they are.
-const SKIP_DIRS: &[&str] = &["program files", "program files (x86)", "programdata", "windows", "appdata", "$recycle.bin", "system volume information", "recovery", "perflogs", "$windows.~bt", "$windows.~ws", "msocache", "node_modules", "__pycache__", "intel", "amd", "nvidia"];
+const SKIP_DIRS: &[&str] = &["program files", "program files (x86)", "programdata", "windows", "appdata", "$recycle.bin", "system volume information", "recovery", "perflogs", "$windows.~bt", "$windows.~ws", "msocache", "node_modules", "__pycache__", "intel", "amd", "nvidia", "site-packages", "dist-packages", "bower_components"];
 fn skipped_dir(name: &str) -> bool { SKIP_DIRS.contains(&name.to_lowercase().as_str()) }
 
 /// Adds one of the usual folders by its key (the page never names a path), after the person ticked it.
@@ -199,19 +200,109 @@ pub struct Found {
     path: String,
     size: u64,
     modified: u64,
+    /// Only in the cloud (OneDrive, Dropbox, Google Drive online-only): listed by its name, never read for words, so
+    /// the index never downloads it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    cloud: bool,
+}
+
+/// Windows' marks of a file or folder kept only in the cloud: reading its contents (or, for a folder, opening it) makes
+/// the sync app download it. Read from the folder listing, which downloads nothing.
+#[cfg(windows)]
+const CLOUD_MARKS: u32 = 0x1000 /* offline */ | 0x40000 /* recall on open */ | 0x400000 /* recall on data access */;
+#[cfg(windows)]
+fn in_cloud(m: &std::fs::Metadata) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    m.file_attributes() & CLOUD_MARKS != 0
+}
+#[cfg(not(windows))]
+fn in_cloud(_m: &std::fs::Metadata) -> bool { false }
+
+#[cfg(windows)]
+fn wide(p: &Path) -> Vec<u16> { use std::os::windows::ffi::OsStrExt; p.as_os_str().encode_wide().chain(Some(0)).collect() }
+/// The cloud marks of a path, looked at without opening it (opening a file kept only in the cloud can download it).
+#[cfg(windows)]
+fn path_in_cloud(p: &Path) -> bool {
+    let w = wide(p);
+    let a = unsafe { windows::Win32::Storage::FileSystem::GetFileAttributesW(windows::core::PCWSTR(w.as_ptr())) };
+    a != u32::MAX && a & CLOUD_MARKS != 0
+}
+#[cfg(not(windows))]
+fn path_in_cloud(_p: &Path) -> bool { false }
+
+/// A drive whose every file is fetched over the network when read: a network drive (a NAS, a mapped share), or a cloud
+/// drive with no marks on its files (Google Drive's G:, which looks like a disk). Its files are listed by name only.
+#[cfg(windows)]
+fn remote_drive(p: &Path) -> bool {
+    use windows::core::PCWSTR;
+    use windows::Win32::Storage::FileSystem::{GetDriveTypeW, GetVolumeInformationW, GetVolumePathNameW};
+    let w = wide(p);
+    let mut root = [0u16; 300];
+    if unsafe { GetVolumePathNameW(PCWSTR(w.as_ptr()), &mut root) }.is_err() {
+        /* (not a path Windows can place on a drive: a share written \\server\share is the network) */
+        return p.to_string_lossy().starts_with(r"\\") && !p.to_string_lossy().starts_with(r"\\?\") || p.to_string_lossy().starts_with(r"\\?\UNC\");
+    }
+    const DRIVE_REMOTE: u32 = 4;
+    /* (the type first: it never waits for the network; the name is read only from a drive of this PC) */
+    if unsafe { GetDriveTypeW(PCWSTR(root.as_ptr())) } == DRIVE_REMOTE { return true; }
+    let mut label = [0u16; 261];
+    let mut fs = [0u16; 261];
+    if unsafe { GetVolumeInformationW(PCWSTR(root.as_ptr()), Some(&mut label), None, None, None, Some(&mut fs)) }.is_err() { return false; }
+    let text = |b: &[u16]| String::from_utf16_lossy(&b[..b.iter().position(|&c| c == 0).unwrap_or(b.len())]).to_lowercase();
+    cloud_name(&text(&label), &text(&fs))
+}
+#[cfg(not(windows))]
+fn remote_drive(_p: &Path) -> bool { false }
+/// A drive's name or file system that says the cloud (Google Drive names its drive "Google Drive", its file system
+/// "GoogleDriveFS" in newer versions).
+fn cloud_name(label: &str, fs: &str) -> bool {
+    ["google drive", "googledrive", "onedrive", "dropbox", "icloud", "box drive", "pcloud", "megadrive"].iter().any(|n| label.contains(n) || fs.contains(n))
 }
 
 /// How long one folder's listing may take: a whole drive over a slow network is listed as far as it got.
 const WALK_SECS: u64 = 300;
-fn walk(dir: &Path, depth: usize, out: &mut Vec<Found>, until: std::time::Instant) {
-    if depth > MAX_DEPTH || out.len() >= MAX_FILES || std::time::Instant::now() > until {
+
+/// What the index keeps first when a folder has more files than it keeps (MAX_FILES): the person's documents, then
+/// notes and data, then pictures, then code, settings and logs; the newest first within each. Without this the first
+/// 20,000 found were kept, and on a real 800 GB PC one test folder filled the whole of D: (PC test 2026-12-14).
+fn rank(p: &Path) -> u8 {
+    match p.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).as_deref() {
+        Some("pdf" | "docx" | "pptx" | "xlsx" | "xlsm" | "epub") => 0,
+        Some("txt" | "md" | "csv" | "tsv") => 1,
+        Some("png" | "jpg" | "jpeg" | "webp") => 2,
+        _ => 3,
+    }
+}
+/// A file found, with what decides whether it is kept. Ordered worst first at the top of the heap, so the worst is
+/// the one let go when there are too many: the highest rank, then the oldest, then (for a fixed order) the path.
+struct Kept(u8, Found);
+impl Kept {
+    fn key(&self) -> (u8, std::cmp::Reverse<u64>, &str) { (self.0, std::cmp::Reverse(self.1.modified), self.1.path.as_str()) }
+}
+impl PartialEq for Kept { fn eq(&self, o: &Self) -> bool { self.key() == o.key() } }
+impl Eq for Kept {}
+impl PartialOrd for Kept { fn partial_cmp(&self, o: &Self) -> Option<std::cmp::Ordering> { Some(self.cmp(o)) } }
+impl Ord for Kept { fn cmp(&self, o: &Self) -> std::cmp::Ordering { self.key().cmp(&o.key()) } }
+
+/// The files of a folder the index keeps: at most MAX_FILES, the best of all it finds (rank), never more in memory.
+struct Keep(std::collections::BinaryHeap<Kept>);
+impl Keep {
+    fn new() -> Self { Keep(std::collections::BinaryHeap::new()) }
+    fn push(&mut self, f: Found) {
+        let k = Kept(rank(Path::new(&f.path)), f);
+        if self.0.len() < MAX_FILES { self.0.push(k); return; }
+        /* (full: the new one comes in only if it is better than the worst kept) */
+        if self.0.peek().is_some_and(|w| k < *w) { self.0.pop(); self.0.push(k); }
+    }
+    fn into_vec(self) -> Vec<Found> { self.0.into_vec().into_iter().map(|k| k.1).collect() }
+}
+
+fn walk(dir: &Path, depth: usize, out: &mut Keep, until: std::time::Instant) {
+    if depth > MAX_DEPTH || std::time::Instant::now() > until {
         return;
     }
     let Ok(entries) = std::fs::read_dir(dir) else { return };
     for e in entries.flatten() {
-        if out.len() >= MAX_FILES {
-            return;
-        }
         let name = e.file_name();
         if name.to_string_lossy().starts_with('.') {
             continue;
@@ -220,6 +311,8 @@ fn walk(dir: &Path, depth: usize, out: &mut Vec<Found>, until: std::time::Instan
         let p = e.path();
         if ft.is_dir() {
             if skipped_dir(&name.to_string_lossy()) { continue; }
+            /* a folder kept only in the cloud is not opened: its listing would be fetched from the cloud */
+            if e.metadata().is_ok_and(|m| in_cloud(&m)) { continue; }
             // a file in Workflow Studio's Processing\run-… is on its way to Done or Review: found there, not twice
             if name.to_string_lossy().starts_with("run-") && dir.file_name().is_some_and(|d| d == "Processing") { continue; }
             walk(&p, depth + 1, out, until);
@@ -227,11 +320,17 @@ fn walk(dir: &Path, depth: usize, out: &mut Vec<Found>, until: std::time::Instan
             if let Ok(m) = e.metadata() {
                 if m.len() <= MAX_BYTES {
                     let modified = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64).unwrap_or(0);
-                    out.push(Found { path: p.to_string_lossy().to_string(), size: m.len(), modified });
+                    out.push(Found { path: p.to_string_lossy().to_string(), size: m.len(), modified, cloud: in_cloud(&m) });
                 }
             }
         }
     }
+}
+/// The files of one folder the index keeps (walk, then the best MAX_FILES).
+fn list(root: &Path, until: std::time::Instant) -> Vec<Found> {
+    let mut keep = Keep::new();
+    walk(root, 0, &mut keep, until);
+    keep.into_vec()
 }
 
 /// Every supported file in one added folder (links are not followed).
@@ -241,19 +340,30 @@ pub async fn list_search_files(app: AppHandle, folder: String) -> Result<Vec<Fou
         let root = allowed(&app, Path::new(&folder)).ok_or("That folder is not in your search folders.")?;
         /* (a folder that cannot be read is not an empty one: the index keeps what it knows of it) */
         std::fs::read_dir(&root).map_err(|e| e.to_string())?;
-        let mut out = Vec::new();
-        walk(&root, 0, &mut out, std::time::Instant::now() + std::time::Duration::from_secs(WALK_SECS));
+        let mut out = list(&root, std::time::Instant::now() + std::time::Duration::from_secs(WALK_SECS));
+        /* (on a network or cloud drive every file is by its name: none is read, so none is downloaded) */
+        if remote_drive(&root) { for f in &mut out { f.cloud = true; } }
         Ok(out)
     }).await
 }
 
+const IN_CLOUD: &str = "This file is in the cloud or on the network: it is not downloaded to be read.";
 /// Reads one file inside an added folder, for the index.
+/// A file kept only in the cloud is read only when the person asked for it (`cloud`: a preview, a flow they run), never
+/// for the index, a thumbnail or Ask, so nothing is downloaded behind their back.
 #[tauri::command]
-pub async fn read_search_file(app: AppHandle, path: String) -> Result<Response, String> {
+pub async fn read_search_file(app: AppHandle, path: String, cloud: Option<bool>) -> Result<Response, String> {
     crate::files::off_thread(move || {
+        /* (looked at before the path is resolved: resolving opens the file, which can download it) */
+        if cloud != Some(true) && (path_in_cloud(Path::new(&path)) || remote_drive(Path::new(&path))) {
+            return Err(IN_CLOUD.into());
+        }
         let real = allowed(&app, Path::new(&path)).ok_or("That file is not in your search folders.")?;
         if !ext_ok(&real) {
             return Err("Search does not read this type of file.".into());
+        }
+        if cloud != Some(true) && (path_in_cloud(&real) || remote_drive(&real)) {
+            return Err(IN_CLOUD.into());
         }
         crate::files::read_at_most(&real, MAX_BYTES).map_err(|e| e.to_string())?.map(Response::new).ok_or_else(|| "The file is larger than 100 MB.".into())
     }).await
@@ -274,9 +384,8 @@ mod tests {
     #[test]
     fn program_and_system_folders_are_never_read() {
         let root = std::env::temp_dir().join(format!("pb-skip-{}", std::process::id()));
-        for d in ["Program Files", "Windows", "AppData", "node_modules", "Invoices"] { std::fs::create_dir_all(root.join(d)).unwrap(); std::fs::write(root.join(d).join("a.pdf"), b"%PDF-1.7").unwrap(); }
-        let mut out = Vec::new();
-        walk(&root, 0, &mut out, std::time::Instant::now() + std::time::Duration::from_secs(WALK_SECS));
+        for d in ["Program Files", "Windows", "AppData", "node_modules", "site-packages", "Invoices"] { std::fs::create_dir_all(root.join(d)).unwrap(); std::fs::write(root.join(d).join("a.pdf"), b"%PDF-1.7").unwrap(); }
+        let out = list(&root, std::time::Instant::now() + std::time::Duration::from_secs(WALK_SECS));
         let _ = std::fs::remove_dir_all(&root);
         assert_eq!(out.len(), 1, "{:?}", out.iter().map(|f| &f.path).collect::<Vec<_>>());
         assert!(out[0].path.contains("Invoices"));
@@ -293,14 +402,58 @@ mod tests {
         for f in ["a.pdf", "notes.txt", "sub/b.DOCX", "sub/deeper/c.cfg", "photo.jpg", "app.exe", ".hidden/d.pdf"] {
             std::fs::write(root.join(f), b"x").unwrap();
         }
-        let mut out = Vec::new();
-        walk(&root, 0, &mut out, std::time::Instant::now() + std::time::Duration::from_secs(WALK_SECS));
+        let out = list(&root, std::time::Instant::now() + std::time::Duration::from_secs(WALK_SECS));
         let mut names: Vec<String> = out.iter().map(|f| Path::new(&f.path).file_name().unwrap().to_string_lossy().to_string()).collect();
         names.sort();
         /* pictures are listed (Your files sorts them by name); programs and hidden folders never are */
         assert_eq!(names, vec!["a.pdf", "b.DOCX", "c.cfg", "notes.txt", "photo.jpg"]);
         assert!(ext_ok(Path::new("x/app.py")) && ext_ok(Path::new("site/index.html")) && !ext_ok(Path::new("setup.exe")) && !ext_ok(Path::new("x.dll")));
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn over_the_limit_the_persons_documents_are_kept_first_newest_first() {
+        /* (one folder of code past the limit must not push out the documents: PC test 2026-12-14) */
+        let mut keep = Keep::new();
+        for i in 0..MAX_FILES as u64 + 500 { keep.push(Found { path: format!("D:/topotest/m{i}.py"), size: 1, modified: 2_000 + i, cloud: false }); }
+        for i in 0..300u64 { keep.push(Found { path: format!("D:/Canada/doc{i}.pdf"), size: 1, modified: 10 + i, cloud: false }); }
+        keep.push(Found { path: "D:/notes/a.txt".into(), size: 1, modified: 5, cloud: false });
+        let out = keep.into_vec();
+        assert_eq!(out.len(), MAX_FILES);
+        assert_eq!(out.iter().filter(|f| f.path.ends_with(".pdf")).count(), 300);
+        assert!(out.iter().any(|f| f.path.ends_with("a.txt")));
+        /* (the code files let go are the oldest) */
+        assert!(!out.iter().any(|f| f.path == "D:/topotest/m0.py") && out.iter().any(|f| f.path == format!("D:/topotest/m{}.py", MAX_FILES as u64 + 499)));
+    }
+
+    #[test]
+    fn cloud_drives_are_known_by_their_name() {
+        assert!(cloud_name("google drive", "fat32") && cloud_name("", "googledrivefs") && cloud_name("icloud drive", ""));
+        assert!(!cloud_name("data", "ntfs") && !cloud_name("xbox games", "ntfs") && !cloud_name("", "exfat"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn this_pcs_own_drive_is_not_the_network_and_a_share_is() {
+        assert!(!remote_drive(&std::env::temp_dir()));
+        assert!(remote_drive(Path::new(r"\\server\share\a.pdf")));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_file_only_in_the_cloud_is_known_without_opening_it() {
+        let f = std::env::temp_dir().join(format!("pb-cloud-{}.txt", std::process::id()));
+        std::fs::write(&f, b"x").unwrap();
+        assert!(!path_in_cloud(&f));
+        /* (offline is the mark a file can be given here: sync apps set the recall marks the same way) */
+        let w = wide(&f);
+        use windows::Win32::Storage::FileSystem::{SetFileAttributesW, FILE_FLAGS_AND_ATTRIBUTES};
+        unsafe { SetFileAttributesW(windows::core::PCWSTR(w.as_ptr()), FILE_FLAGS_AND_ATTRIBUTES(0x1000 | 0x80)) }.unwrap();
+        assert!(path_in_cloud(&f));
+        let m = std::fs::read_dir(f.parent().unwrap()).unwrap().flatten().find(|e| e.path() == f).unwrap().metadata().unwrap();
+        assert!(in_cloud(&m));
+        unsafe { SetFileAttributesW(windows::core::PCWSTR(w.as_ptr()), FILE_FLAGS_AND_ATTRIBUTES(0x80)) }.unwrap();
+        let _ = std::fs::remove_file(&f);
     }
 
     #[test]

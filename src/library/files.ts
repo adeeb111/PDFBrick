@@ -439,7 +439,7 @@ async function previewHtml(f: Filed): Promise<string> {
   if (/\.(png|jpe?g|webp)$/i.test(name)) { const got = await thumbOf(f); return got ? `<img class="yfprevpic" src="${got.url}" alt="">` : ''; }
   const { readIndexed } = await import('../search/folders');
   if (/\.pdf$/i.test(name)) {
-    const bytes = await readIndexed(f.e.path), { renderer } = await import('../app/state'), id = `preview:${f.e.path}`;
+    const bytes = await readIndexed(f.e.path, { asked: true }), { renderer } = await import('../app/state'), id = `preview:${f.e.path}`;
     try {
       const l = await renderer.sync(id, 6, bytes), n = Math.min(6, l.doc.pages.length), urls: string[] = [];
       for (let k = 0; k < n; k++) urls.push(await keepUrl(await renderer.page(id, k, 0.9)));
@@ -448,12 +448,12 @@ async function previewHtml(f: Filed): Promise<string> {
   }
   if (/\.(html?|xhtml)$/i.test(name)) {
     /* its scripts are taken out first (the frame would refuse to run them anyway) */
-    const text = webPreview(new TextDecoder().decode(await readIndexed(f.e.path)));
+    const text = webPreview(new TextDecoder().decode(await readIndexed(f.e.path, { asked: true })));
     /* shown as the page looks, with nothing of it run (no scripts, no forms) */
     return `<iframe class="yfprevweb" sandbox="" referrerpolicy="no-referrer" title="${esc(name)}" srcdoc="${esc(text.slice(0, 2_000_000)).replace(/"/g, '&quot;')}"></iframe>`;
   }
   if (f.s.cat === 'code' || f.s.cat === 'notes' || /\.(txt|md|log|csv|tsv)$/i.test(name)) {
-    const text = new TextDecoder().decode((await readIndexed(f.e.path)).subarray(0, 400_000)), lines = text.split(/\r?\n/);
+    const text = new TextDecoder().decode((await readIndexed(f.e.path, { asked: true })).subarray(0, 400_000)), lines = text.split(/\r?\n/);
     return `<pre class="yfprevcode">${lines.slice(0, 300).map((l, k) => `<span class="ln">${k + 1}</span>${esc(l)}`).join('\n')}</pre>${lines.length > 300 ? `<p class="hint">${esc(t('The first 300 of {n} lines.', { n: lines.length.toLocaleString(locale()) }))}</p>` : ''}`;
   }
   /* Word, PowerPoint, Excel and the rest: the words of their first six pages, slides or parts, as the index read them */

@@ -856,7 +856,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       let inputs = given.get(id) ?? [];
       if (!r.attached && r.files.length) {
         b.setAttribute('disabled', '');
-        try { const { readIndexed } = await import('../search/folders'); inputs = await Promise.all(r.files.map(async f => ({ name: f.name, bytes: await readIndexed(f.path) }))); }
+        try { const { readIndexed } = await import('../search/folders'); inputs = await Promise.all(r.files.map(async f => ({ name: f.name, bytes: await readIndexed(f.path, { asked: true }) }))); }
         catch (err) { toast((err as Error).message, 'bad'); return; }
         finally { b.removeAttribute('disabled'); }
       }

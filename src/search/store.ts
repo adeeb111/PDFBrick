@@ -15,6 +15,7 @@ export interface Entry {
   /** the file as it was before each change the index saw (the Vault's version history), oldest first */ seen?: { modified: number; size: number }[];
   /** its words were read from the page's picture (OCR) */ ocr?: boolean;
   /** it took too long to read: listed by name only, until it changes */ slow?: boolean;
+  /** only in the cloud when it was listed: by name only, read once it is on this PC (never downloaded to be read) */ cloud?: boolean;
   /** every page a PDF has (its words may be on fewer) */ pages?: number;
 }
 /** A summary another part keeps with a file (Your files' category, Ask's facts), with what it was made by. */
