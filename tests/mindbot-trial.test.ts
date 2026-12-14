@@ -88,7 +88,7 @@ describe('what MindBot may read', () => {
   });
 
   it('the bridge answers reads only', () => {
-    expect([...READS].sort()).toEqual(['all', 'around', 'askApp', 'askBooks', 'books', 'findHere', 'hereOutline', 'hereText', 'hiddenPages', 'packs', 'pdfText', 'propose', 'read', 'size', 'tools', 'understand']);
+    expect([...READS].sort()).toEqual(['all', 'around', 'askApp', 'askBooks', 'books', 'docs', 'facts', 'findHere', 'hereOutline', 'hereText', 'hiddenPages', 'packs', 'pdfText', 'propose', 'read', 'size', 'tools', 'understand']);
     for (const name of READS) expect(name).not.toMatch(/write|save|delete|trash|redact|export|shell|run|forget|remove|go\b|check/i);
   });
 });

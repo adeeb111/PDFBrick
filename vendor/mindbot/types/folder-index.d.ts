@@ -35,9 +35,10 @@ export interface FolderStats {
 /** A file in a folder that is read on its own, without the person picking it: Downloads, Documents, Desktop. First to
  *  be cut when space runs out, and read last. */
 export declare const isLowFolder: (path: string) => boolean;
-/** The folder index. Every call is safe to make at any time: calls run one after another. Writes are kept in memory
- *  and flushed together (when more than `flushBytes` wait, on flush(), and before a search sees them it reads them
- *  from memory), so a crash loses at most the files added since the last flush, never half a file. */
+/** For an app that keeps its own index: what to save beside a file when it reads it, and give back as the file (with
+ *  `units: []`) from its index's `facts()`, so a question about every file needs no file's text (PDFBrick pilot
+ *  MB-15). Plain JSON. */
+export declare function savedFacts(d: Doc): Pick<Doc, 'facts' | 'version' | 'chars'>;
 export declare class FolderIndex {
     private pages;
     private cache;
@@ -79,6 +80,8 @@ export declare class FolderIndex {
     remove(path: string, o?: {
         retract?: boolean;
     }): Promise<boolean>;
+    private factsPage;
+    private setFacts;
     private retract;
     private headOf;
     private putNow;
@@ -102,6 +105,11 @@ export declare class FolderIndex {
     stats(): Promise<FolderStats>;
     /** Files by path, loaded from disk (whole). */
     docs(paths: string[]): Promise<Doc[]>;
+    /** Every indexed file as the facts saved when it was read (kind, dates, totals, parties, ids, status), with no text:
+     *  what a question about every file needs ("which invoices are unpaid?"), at a few hundred bytes a file instead of
+     *  the whole file (PDFBrick pilot MB-15). A file indexed before facts were saved has them worked out once, here,
+     *  and saved. */
+    facts(): Promise<Doc[]>;
     /** Every indexed file, loaded from disk: for a question about all of them (a sum of every invoice). The files are
      *  let go with the turn. */
     all(): Promise<Doc[]>;

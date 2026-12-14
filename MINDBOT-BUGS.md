@@ -16,6 +16,24 @@ when the trial could not go on otherwise, and marks it `TEMP` in the code.
   vitest.mindbot.config.ts <file>`. Add `MINDBOT_WHOLE=1` to hand MindBot every file directly instead of the folder
   index. "In the app" means the desktop app over 2,110 indexed files (2,050 made-up files and the 60 probe files).
 
+## Status at `bf293a0` (13 December 2026, evening)
+
+PDFBrick is now pinned to `bf293a0` (`vendor/MINDBOT-PIN.md`). Of the 508 Ask tests, 42 are worse with MindBot (52 at
+`31472da`). 10 pass now and none newly fails:
+
+- the six MB-14 tests that read files on the first question;
+- "Not right" leaves that file out;
+- reminders said once on their day;
+- a taught answer never stands in for the app's own;
+- a sum answered without searching.
+
+| Bug | At `bf293a0` |
+|---|---|
+| MB-14 | fixed in the tests: the wait now starts after MindBot's own code has loaded. Not yet rechecked in the app |
+| MB-15 | PDFBrick's side done. Each file's `savedFacts` is saved beside it when the index reads it (a summary in PDFBrick's one index, made once for files read before), and the bridge gives `index.facts()` and `index.docs(paths)`, only for files Ask may read (`src/mindbot/facts.ts`, test in `tests/mindbot-pilot.test.ts`). Speed in the app not yet measured |
+| MB-17, MB-20 | MindBot says fixed. Not yet rechecked in the app |
+| others | as at `31472da` below |
+
 ## Status at `31472da` (13 December 2026)
 
 Of the 508 Ask tests, 456 give the same answer with MindBot and 52 are worse (75 of 494 were worse at `1bd8187`). The 52:

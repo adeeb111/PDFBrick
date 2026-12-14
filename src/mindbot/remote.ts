@@ -47,6 +47,8 @@ export function remoteFrom(src: Sources, o: { hits?: Map<string, { k: number; pa
        MindBot cannot take what PDFBrick worked out of each file when it was read, so the rest are not handed over) */
     all: async () => { const ds = await files(); return ds.some(d => d.lazy) ? (await (await import('../agent/ask-docs')).newestWords(ds, undefined, ALL_BUDGET)).filter(d => !d.lazy) : ds; },
     size: async () => (await files()).length,
+    facts: async () => { const ds = await files(); return ds.some(d => d.lazy) ? (await import('./facts')).factsOf(ds) : ds; },
+    docs: async paths => (await import('./facts')).docsOf(await files(), paths),
     tools: async q => (await src.tools?.(q)) ?? [],
     packs: async () => (await src.packs?.()) ?? [],
     askApp: async q => {

@@ -232,6 +232,11 @@ export interface Sources {
             corpus: Corpus | null;
         }>;
         all(): Promise<Doc[]>;
+        /** Every file as the facts saved when it was read (no text): a question about every file reads these, not every
+         *  file (PDFBrick pilot MB-15). Without it, all() is read. */
+        facts?(): Promise<Doc[]>;
+        /** Files by path, loaded whole: the ones an answer about every file uses. */
+        docs?(paths: string[]): Promise<Doc[]>;
         /** How many files the index holds. Without it, all() is read once when a question finds nothing, to tell "none of
          *  your files fits" from "no folders are indexed". */
         size?(): number | Promise<number>;

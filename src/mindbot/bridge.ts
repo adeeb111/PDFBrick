@@ -15,6 +15,10 @@ export interface Remote {
   all(): Promise<Doc[]>;
   /** how many files Ask reads (MindBot says "Searched N files", and tells "none fits" from "none indexed" without all()) */
   size(): Promise<number>;
+  /** every file Ask may read as the facts saved when it was read, no words (a question about every file: MB-15) */
+  facts(): Promise<Doc[]>;
+  /** the files an answer about every file uses, with their words (only files Ask may read) */
+  docs(paths: string[]): Promise<Doc[]>;
   /** the tools whose names fit some words (the search box's tool list) */
   tools(q: string): Promise<{ id: string; label: string; about: string }[]>;
   /** what PDFBrick knows besides your files (packs.ts) */
@@ -36,7 +40,7 @@ export interface Remote {
 }
 
 /** The only calls the page answers. */
-export const READS: readonly (keyof Remote)[] = ['around', 'all', 'size', 'tools', 'packs', 'askApp', 'understand', 'propose', 'books', 'askBooks', 'read', 'pdfText', 'hiddenPages', 'hereText', 'hereOutline', 'findHere'];
+export const READS: readonly (keyof Remote)[] = ['around', 'all', 'size', 'facts', 'docs', 'tools', 'packs', 'askApp', 'understand', 'propose', 'books', 'askBooks', 'read', 'pdfText', 'hiddenPages', 'hereText', 'hereOutline', 'findHere'];
 
 /** What the page sends with a question: data only (the old engine's Sources without its functions). */
 export interface Ask {

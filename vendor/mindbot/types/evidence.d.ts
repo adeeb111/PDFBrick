@@ -17,6 +17,12 @@ export declare function counts(s: string): {
  *  thing it names, which is the last such word before what it is of or for ("the total number of pages" is a count,
  *  "the deadline for the payment" a date: review 1, T11-34). */
 export declare function asksFor(q: string): 'date' | 'money' | 'count' | null;
+/** The kind of value a question asks for, with the words it asks with ("cost" in "what does the roof cost", "start
+ *  date"): how it asks, not what it is about, so a search weighs them nothing when no file has them (find.ts). */
+export declare function askedValue(q: string): {
+    kind: 'date' | 'money' | 'count';
+    words: string;
+} | null;
 /** Lines from different files that give different values for what was asked: the files disagree. */
 export declare function disagree(q: string, lines: {
     text: string;

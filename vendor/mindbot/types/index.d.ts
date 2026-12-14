@@ -139,6 +139,8 @@ export interface MindBot {
 /** A turn that took longer than its limit (createMindBot turnMs) */
 export declare class TurnTooLong extends Error {
 }
+/** Resolves when the last warm-up started has loaded what it loads. */
+export declare const warmed: () => Promise<void>;
 export declare function createMindBot(o?: {
     host?: Host;
     space?: string;

@@ -51,6 +51,8 @@ export async function indexDocs(pause?: () => Promise<unknown>): Promise<Doc[]> 
   const [F, { askSettings }] = await Promise.all([import('../search/folders'), import('./ask-settings')]);
   if (!watching) { watching = true; F.onIndexChange(() => { changed++; }); }
   await summarizeForAsk();
+  /* (MindBot's facts of each file are saved as it is read too: src/mindbot/facts.ts) */
+  await (await import('../mindbot/facts')).saveFacts();
   if (await F.fillSums('ask', ASK_V, e => askSum(e), pause)) changed++;
   /* (the same list while the index is unchanged, so what is worked out from it once is not worked out again) */
   if (made && made.at === changed) return made.docs;

@@ -28,6 +28,7 @@ export declare function hashText(units: readonly {
 export declare function docVersion(d: {
     rev?: string;
     modified?: number;
+    version?: string;
     units: readonly {
         text: string;
     }[];
