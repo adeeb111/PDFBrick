@@ -27,6 +27,7 @@ opening light on a small or busy PC (`MindBot.fit()`). Of the 508 Ask tests, 37 
   MindBot's word forms (MB-16 is fixed), which the SDK asks for anyway (`src/mindbot/remote.ts` `corpusOf`).
 - **MB-16:** fixed in MindBot (`terms` and `stem` from `mindbot/folder`); PDFBrick uses them.
 - **MB-34**, found in the PC test: the teach hint is added while the files are still being read.
+- **MB-35**, found in the PC test: when the files run past MindBot's fixed 4 s, the reply says no file fits.
 - **Saved facts** are made again once (`FACTS_V` `mb2`): MindBot reads amounts and ranges differently since `bf293a0`.
 
 ## Status at `bf293a0` (13 December 2026, evening)
@@ -646,6 +647,27 @@ test files. They didn't happen with fewer files or shorter conversations.
   an answer is the wrong next step (as G2-5 keeps the hint off "no file at all").
 - **Minimal repro:** a turn with `preparing: () => ({ done: 145, total: 996 })` (PDFBrick's Sources) and no file that
   fits the question.
+
+## MB-35. When the files run past the 4 s wait, the reply says no file fits ("still reading", "none is near")
+
+- **What I asked:** "find my resignation letter" in the app (production build, 2 cores kept busy by other programs),
+  during the first reading of real folders, with `resignation_Letter.pdf` already read (in the index, its summaries
+  and facts saved; Your files' search showed it at once).
+- **What MindBot did:** "I'm still reading your files (208 of 1,791), so I may not have this one yet. Ask again in a
+  little while." Its steps: "Your files took more than 4 s to load, so this reply was worked out without them. None
+  of the 300 indexed files is near the question. Searched 300 files, by words."
+- **What it should do:**
+  - A wait that ran out is not "no file fits": say the files were slow this time (and not that none is near, or that
+    it may not have the file yet), so the person asks again instead of thinking the file is missing.
+  - Let the host set the wait (`FILES_WAIT_MS` is fixed at 4,000 ms), or give more when the host says it is busy
+    reading (`preparing`), since that is when an index is slowest.
+- **Cause:** `src/chat.ts:62` fixes the wait; when it runs out the files count as empty (`src/chat.ts:122-126`), and
+  `src/lanes/steps.ts:521` then turns the empty result into "still reading" while `preparing` is set; the step "None of
+  the N indexed files is near the question" is added for the same empty result.
+- **Minimal repro:** a host whose `index.around()` answers after 5 s with the right file, and `preparing: () => ({
+  done: 208, total: 1791 })`.
+- **PDFBrick's side:** the index was slow because of how PDFBrick wrote its word list on a busy PC; that is fixed
+  (index version 3, 311491b1), so this is rarer now, but any host can be slow.
 
 ## Seen again at `31472da`: earlier bugs in new forms
 
