@@ -1,4 +1,5 @@
 import type { Doc } from './find';
+import { type Facts } from './ontology';
 export interface Side {
     label: string;
     total: number;
@@ -27,4 +28,9 @@ export declare const onlyCompares: (text: string) => boolean;
 /** The two sides of a comparison, each completed with what they share ("December invoices" and "November" → the
  *  November invoices). null: the text compares nothing. */
 export declare function sidesOf(text: string): [string, string] | null;
+/** The files of one side; null when it names no kind, company or time the files can be told apart by. */
+export declare function rowsOf(label: string, docs: Doc[], now: Date): {
+    d: Doc;
+    f: Facts;
+}[] | null;
 export declare function compare(text: string, docs: Doc[], now?: Date): Comparison | null;

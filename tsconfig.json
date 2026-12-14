@@ -25,6 +25,9 @@
     "paths": {
       "mindbot": [
         "./vendor/mindbot/index.d.ts"
+      ],
+      "mindbot/folder": [
+        "./vendor/mindbot/folder.d.ts"
       ]
     }
   },

@@ -44,3 +44,23 @@ it('a question about every file gets the newest files, up to a budget of words',
   expect(some.map(d => d.name)).toContain('note-29.txt');
   expect(some.map(d => d.name)).not.toContain('lease.md');
 });
+
+it('a question about every file gets each file as its saved facts, and only the files the answer uses with words (MB-15)', async () => {
+  const S = await import('../src/search/store');
+  await S.save(entry('invoice-7.txt', 'Invoice INV-7\nFrom: Globex\nDate: 2026-03-01\nTotal: $250.00\nBalance due: $250.00'));
+  await S.flushWords();
+  const lazy = [...(await S.listed()).values()].map(l => ({ path: l.path, name: l.name, modified: l.modified, units: [], lazy: true }));
+  const { remoteFrom } = await import('../src/mindbot/remote');
+  const remote = remoteFrom({ docs: async () => lazy, attached: [], model: false } as never);
+  const facts = await remote.facts();
+  expect(facts).toHaveLength(lazy.length);
+  expect(facts.every(d => d.units.length === 0)).toBe(true);
+  const inv = facts.find(d => d.name === 'invoice-7.txt') as unknown as { facts: unknown; chars: number };
+  expect(inv.facts).toBeTruthy();
+  expect(inv.chars).toBeGreaterThan(40);
+  /* (saved beside the file, so the next question does not make them again) */
+  expect([...(await S.listed()).values()].every(l => l.sum?.mb?.v === 'mb1')).toBe(true);
+  const got = await remote.docs(['C:\\Docs\\invoice-7.txt', 'C:\\Elsewhere\\secret.txt']);
+  expect(got.map(d => d.name)).toEqual(['invoice-7.txt']);
+  expect(got[0].units[0].text).toContain('Globex');
+});

@@ -1,5 +1,8 @@
 import { type Meaning } from './meaning';
 export interface Doc {
+    facts?: import('./ontology').Facts;
+    version?: string;
+    chars?: number;
     path: string;
     name: string;
     modified?: number; /** how much more this entry counts (an everyday command over a rare one) */
@@ -87,6 +90,12 @@ export declare function groupsOf(qs: string[], df: Map<string, number>): {
     sw: Set<string>;
     as: Map<string, string>;
 };
+/** The thing a "what is the …" question asks for: the last word of what it names, before "for", "of", "in" or a time
+ *  ("the wifi password for the office" asks for a password, review 1, H3-3). It names the kind of answer, and a file
+ *  need not say it ("what is the deadline" is answered by "Submit by 3 June", MB-T13), so it alone never makes lines
+ *  "not the answer": only with lines that label some other field (lanes/search.ts); in a search it weighs nothing when no file has it
+ *  (retrieve). */
+export declare function whatHead(question: string): string | undefined;
 export declare function retrieve(docs: Doc[], question: string, k?: number, m?: Meaning | null, corpus?: Corpus | null): Passage[] & {
     fixed: [string, string][];
     absent: string[]; /** what the search could not do, to be said with the answer (review 1, H1-29) */

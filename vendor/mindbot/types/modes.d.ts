@@ -64,7 +64,8 @@ export interface Sheddable {
 /** One MindBot's memory now, against its mode's ceiling. */
 export interface MemoryInfo {
     mode: Mode;
-    estimateMB: number;
+    estimateMB: number; /** the most it held since the figure was last read, a turn's files included */
+    peakMB: number;
     ceilingMB: number; /** what was shed the last time it went over */
     shed: string[]; /** how many times it has shed */
     sheds: number; /** in Node: heap grown since this MindBot was made (MB), the host's share included: the heap is shared */
@@ -89,6 +90,7 @@ export declare class Governor {
     ceiling(mode?: Mode): number;
     private heap;
     estimate(): number;
+    private high;
     /** Whether a mode may start: its ceiling holds what is used already. */
     allows(mode: Mode): boolean;
     /** Sheds while over the current mode's ceiling (a dormant MindBot is held to its normal ceiling: it has just

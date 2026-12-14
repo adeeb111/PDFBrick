@@ -52,7 +52,7 @@ export function createEngine(remote: Remote, o: { store?: KeptStore; busy?: () =
 export function sources(a: Ask, remote: Remote, why: string[], packs: () => Promise<Doc[]>): Sources {
   return {
     docs: async () => [],
-    index: { around: (q: string, o?: { files?: number }) => remote.around(q, o?.files), all: () => remote.all(), size: () => remote.size() },
+    index: { around: (q: string, o?: { files?: number }) => remote.around(q, o?.files), all: () => remote.all(), size: () => remote.size(), facts: () => remote.facts(), docs: (paths: string[]) => remote.docs(paths) },
     attached: a.attached,
     kinds: a.kinds,
     model: false,
