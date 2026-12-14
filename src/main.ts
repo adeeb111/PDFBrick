@@ -10,6 +10,8 @@ import { applyPrefs } from './ui/settings';
 import { mountShell } from './app/shell';
 import { wireController, checkRecovery } from './app/actions';
 import { wireKeys } from './app/keys';
+/* (the MindBot trial's measuring hooks: only in a build made for measuring it) */
+if (import.meta.env.VITE_MINDBOT_TRIAL_HOOKS === '1') void import('./mindbot/trial-hooks');
 import { wireContextMenu } from './app/contextmenu';
 import { wireHints } from './ui/hint';
 import { wantsMobile, mountMobile, chosePc } from './mobile/shell';

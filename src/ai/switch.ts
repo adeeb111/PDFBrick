@@ -5,8 +5,9 @@
 export type AiSwitch = 'off' | 'ask' | 'mcp';
 const KEY = 'pdfbrick.ai.switch';
 const valid = (m: unknown): m is AiSwitch => m === 'off' || m === 'ask' || m === 'mcp';
-/** Ask is muted for now: it is hidden and does no background work until MindBot joins it. muteAsk(false) brings it back. */
-let muted = true;
+/** Ask was muted until MindBot joined it. In the MindBot pilot it is back, with MindBot answering (ask-settings.ts
+ *  engine). muteAsk(true) mutes it again. */
+let muted = false;
 export const askMuted = () => muted;
 /** While Ask is muted, a switch kept on Ask reads as Off. */
 const allowed = (m: AiSwitch): AiSwitch => (muted && m === 'ask' ? 'off' : m);
@@ -16,7 +17,8 @@ const desktop = () => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in 
 export const aiSwitch = () => cur;
 /** Mutes or brings back Ask; the switch keeps its place and Ask's own choice comes back with it. */
 export function muteAsk(on: boolean) { muted = on; cur = allowed(stored()); mark(); }
-function stored(): AiSwitch { try { const m = localStorage.getItem(KEY); return valid(m) ? m : 'ask'; } catch { return 'ask'; } }
+/* (never set: Off, as the desktop side reads it, aiswitch.rs; review S-13) */
+function stored(): AiSwitch { try { const m = localStorage.getItem(KEY); return valid(m) ? m : 'off'; } catch { return 'off'; } }
 /** Ask (and everything it does in the background) may run. */
 export const askOn = () => cur === 'ask';
 

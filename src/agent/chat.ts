@@ -52,7 +52,7 @@ export type Reply = ({
   | { kind: 'tips' }
   | { kind: 'learned'; seen: number; names: { name: string; files: Cite[] }[]; repeated: { line: string; files: number }[] }
 ) & { /** a short line before the reply: a greeting back, or a kind word when the question sounds frustrated */ lead?: string; /** the folder where Ask's words wait to be translated (shown with a button to open it) */ langDir?: string };
-export interface Msg { id: string; who: 'me' | 'pb'; at: number; text?: string; reply?: Reply; files?: string[]; /** how the reply was worked out, step by step, and how long it took */ why?: string[]; ms?: number; /** the model that was chosen when it was answered, and whether text sent to it leaves this PC */ via?: { name: string; leaves: boolean }; /** a word this question may teach (asked again in other words): offered, kept only on Yes */ learned?: { term: string; means: string; kept?: boolean; declined?: boolean } }
+export interface Msg { id: string; who: 'me' | 'pb'; at: number; text?: string; reply?: Reply; /** who answered, when not Ask (the MindBot pilot) */ by?: 'mindbot'; files?: string[]; /** how the reply was worked out, step by step, and how long it took */ why?: string[]; ms?: number; /** the model that was chosen when it was answered, and whether text sent to it leaves this PC */ via?: { name: string; leaves: boolean }; /** a word this question may teach (asked again in other words): offered, kept only on Yes */ learned?: { term: string; means: string; kept?: boolean; declined?: boolean } }
 
 export interface Sources {
   /** The indexed files (Your files ▸ Folders). */

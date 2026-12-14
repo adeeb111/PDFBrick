@@ -150,11 +150,19 @@ const alikeQ = (q: Float32Array, v: Int8Array) => { let s = 0; for (let k = 0; k
  *  responsive (the Linux pack is searched by words only). */
 /** Reads the facts of every piece of the files once, in small steps (the learner, while the app is open), so a question
  *  later finds them read. */
+/* a piece longer than this is not read for facts ahead of a question: a line with no sentence ends, a notebook's JSON or
+   a minified script, is one piece of up to megabytes, and reading it froze Ask for minutes (its facts are still read
+   when a question finds it) */
+const WARM_LONGEST = 2000;
 export async function warmFacts(docs: Doc[], pause: () => Promise<unknown>) {
-  let n = 0;
+  /* (a pause after every 40 ms of reading, not a count of pieces: pieces differ a hundredfold in what they cost) */
+  let t = performance.now();
   for (const d of docs) {
     if (d.path.startsWith('pack:')) continue;
-    for (const c of chunks(d)) { if (c.where !== 'File name') factsOfText(d.path, c.text); if (++n % 200 === 0) await pause(); }
+    for (const c of chunks(d)) {
+      if (c.where !== 'File name' && c.text.length <= WARM_LONGEST) factsOfText(d.path, c.text);
+      if (performance.now() - t > 40) { await pause(); t = performance.now(); }
+    }
   }
 }
 export async function warmMeaning(docs: Doc[], m: Meaning) {

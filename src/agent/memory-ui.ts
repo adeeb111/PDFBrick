@@ -62,7 +62,11 @@ export function openMemory(changed: () => void) {
         <ul class="memlist">${lessons().map(l => `<li><span><b>${esc(l.word)}</b> → ${esc(en(labelOf(l.brick)))} <small>${esc(enN(l.votes, '{n} vote', '{n} votes'))}</small></span><button class="iconbtn press" data-unlearn="${esc(l.word)}" data-brick="${esc(l.brick)}" aria-label="${esc(en('Forget'))}">✕</button></li>`).join('') || `<li class="hint">${esc(en('When you add a brick to a flow it proposed, it learns the word you used.'))}</li>`}</ul></section>
       <section>${head('thread')}<p class="hint">${esc(enN(by('thread').count, '{n} message', '{n} messages'))}</p></section>
       <section><div class="memhead"><b>${esc(en('Working memory'))}</b>${bar(ram.pieces + ram.meaning, RAM_BUDGET.pieces + RAM_BUDGET.meaning)}<button class="secondary press" data-freeram>${esc(en('Free now'))}</button></div><p class="hint">${esc(en('Pieces of your files read for search, while PDFBrick is open.'))}</p></section>
+      <div data-mindbot></div>
       <div class="row"><span class="grow"></span><button class="secondary press" data-x>${esc(en('Close'))}</button></div></div>`;
+    /* trial: MindBot's own part, when it has been used on this PC (src/mindbot/mind-ui.ts) */
+    const mbox = wrap.querySelector<HTMLElement>('[data-mindbot]');
+    if (mbox) void import('../mindbot/mind-ui').then(m => m.fillMind(mbox)).catch(() => undefined);
   };
   void draw();
   const close = () => { wrap.remove(); removeEventListener('keydown', keys, true); };
@@ -77,7 +81,7 @@ export function openMemory(changed: () => void) {
   wrap.addEventListener('click', async e => {
     const el = e.target as HTMLElement;
     if (el === wrap || el.closest('[data-x]')) { close(); return; }
-    const b = el.closest<HTMLElement>('button'); if (!b) return;
+    const b = el.closest<HTMLElement>('button'); if (!b || b.closest('[data-mindbot]')) return;
     const ds = b.dataset;
     if (ds.clearpart) { clearPart(ds.clearpart as Part); if (ds.clearpart === 'thread') changed(); }
     else if (ds.unteach) unteach(ds.unteach);

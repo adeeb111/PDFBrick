@@ -265,6 +265,14 @@ export async function eachEntry(each: (batch: Entry[]) => Promise<boolean | void
 }
 
 /** The words the word list has that begin with this (a typed word's beginning, or a word and its other endings). */
+/** How many files have each word (as the word list counts them: a file read again counts until the next tidy). */
+export async function counts(words: string[]): Promise<Map<string, number>> {
+  await flushWords();
+  const d = await db(), st = d.transaction(VOCAB).objectStore(VOCAB), out = new Map<string, number>();
+  const got = await Promise.all(words.map(w => req(st.get(w)) as Promise<number | undefined>));
+  words.forEach((w, i) => { if (got[i]) out.set(w, got[i]!); });
+  return out;
+}
 export async function wordsFrom(prefix: string, most = 2000): Promise<string[]> {
   if (!prefix) return [];
   await flushWords();
