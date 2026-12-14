@@ -89,6 +89,9 @@ function wordsOf(e: Entry): Set<string> {
 /* ---------------------------------------------------------------- the list, in memory */
 
 let cache: Promise<{ byPath: Map<string, Listed>; byId: Map<number, Listed> }> | null = null;
+/* (the files listed, as soon as they are read in loaded: a merge started while loaded is still adding late files uses
+   these, never waiting for loaded, which waits for the writing the merge holds up) */
+let opened: { byPath: Map<string, Listed>; byId: Map<number, Listed> } | null = null;
 /** One batch of the word list on disk: its number, and how many file numbers it holds (its size, for merging). */
 interface Seg { s: number; n: number }
 /* next: the next file number; seg: the last batch number given; dead: entries left over from files read again or
@@ -110,6 +113,7 @@ function loaded() {
     /* (a word list of an older form is made again from the words kept with each file: every file is "late") */
     if (m) meta = (m as Partial<typeof meta>).fmt === 3 ? { ...fresh(), ...(m as Partial<typeof meta>) } : { ...fresh(), next: (m as Partial<typeof meta>).next ?? 1 };
     const c = { byPath: new Map((list as Listed[]).map(l => [l.path, l])), byId: new Map((list as Listed[]).map(l => [l.id, l])) };
+    opened = c;
     /* (numbers given just before the app closed, and not yet written down: never given twice) */
     for (const l of c.byId.keys()) if (l >= meta.next) meta.next = l + 1;
     /* an index kept by an older version holds the words but not the list: it is listed now, once */
@@ -131,7 +135,7 @@ function loaded() {
     /* (blocks of a batch the app closed while writing, or merged away and not yet deleted) */
     await tidyBlocks();
     return c;
-  })().catch(e => { cache = null; throw e; });
+  })().catch(e => { cache = null; opened = null; throw e; });
   return cache;
 }
 async function saveMeta() { const d = await db(); const tx = d.transaction(META, 'readwrite'); tx.objectStore(META).put(meta, 'm'); await done(tx); }
@@ -323,7 +327,7 @@ async function* wordsIn(s: number): AsyncGenerator<[string, Uint32Array]> {
 /** Merges two batches into a new one, a few blocks in memory at a time; file numbers of files no longer in the index
  *  are left out. The new batch replaces the two once it is written whole. */
 async function merge(a: Seg, b: Seg): Promise<boolean> {
-  const c = await loaded(), mine = forgotten, s = ++meta.seg;
+  const c = opened ?? await loaded(), mine = forgotten, s = ++meta.seg;
   const A = wordsIn(a.s), B = wordsIn(b.s);
   let x = await A.next(), y = await B.next(), n = 0;
   let out: [string, Uint32Array][] = [];
@@ -439,7 +443,7 @@ export async function purge(paths: string[]) {
 /** Forgets the whole index: the words read from the files go, on disk and in memory. */
 export async function forget() {
   forgotten++;
-  cache = null; pending.clear(); inflight.clear(); blockCache.clear(); pendingFiles = pendingPostings = 0; meta = fresh();
+  cache = null; opened = null; pending.clear(); inflight.clear(); blockCache.clear(); pendingFiles = pendingPostings = 0; meta = fresh();
   const open = conn; conn = null;
   if (open) try { (await open).close(); } catch { /* it never opened */ }
   await new Promise<void>(res => { const r = indexedDB.deleteDatabase(DB); r.onsuccess = r.onerror = r.onblocked = () => res(); });
