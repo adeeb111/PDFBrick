@@ -89,10 +89,9 @@ describe('the index and Ask leave a held file alone', () => {
     expect(await indexedPaths()).toEqual([]);
   });
 
-  it('what Ask learns in a pass that a hold started during is left out of what it keeps', () => {
+  it('the learner keeps nothing from the files (MindBot answers, and forgets a held file itself), so a hold has nothing there to leave out', () => {
     const src = readFileSync('src/agent/learner.ts', 'utf8');
-    expect(src).toContain('K.saveKnow(K.withoutFiles(await K.learnKnowledge(live(), quiet), isHeld))');
-    expect(src).toContain('G.saveGraph(G.buildGraph(live()))');
+    expect(src).not.toMatch(/saveKnow|saveGraph|learnKnowledge|indexDocs/);
   });
 });
 

@@ -733,9 +733,12 @@ are kept for measuring memory and speed, not answers.
 - **Tools named in words:** `findTools`, through a new `tools` read.
 - **Questions about every file:** `all()` hands over files as they are when they already have their words. Before, it
   read them again from the index.
-- **Ask on:** in the pilot, Ask is on with MindBot answering (`ask-settings.ts engine`, default `mindbot`).
-  - Ask's own learner does not read the files a second time while MindBot answers.
-  - The Learning section of Ask's settings says so.
+- **The old Ask engine is removed from the app (14 December):** Ask is on, and MindBot is its only engine.
+  - There is no "Answer with" choice, no comparison and no comparison log.
+  - When MindBot cannot answer, the reply says so: no fallback.
+  - The old learner, its notices and its reminders no longer run.
+  - What stays of PDFBrick's own code is what MindBot reads through the bridge: search ranking, `understand`,
+    `propose`, the app's guide and the books.
 - **Not made:**
   - The index's word counts (blocked by MB-16).
   - `Sources.meaning`, the meaning model.
