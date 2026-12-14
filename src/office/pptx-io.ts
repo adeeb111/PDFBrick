@@ -412,7 +412,7 @@ function sectionsXml(names: (string | undefined)[], n: number): string {
 /** The layouts a new deck offers in PowerPoint. */
 const LAYOUTS = [['title', 'Title Slide'], ['obj', 'Title and Content'], ['titleOnly', 'Title Only'], ['blank', 'Blank']] as const;
 /** Wraps slides with the parts every .pptx needs (master, layouts, theme). */
-export function packPptx(files: Record<string, string | Uint8Array>, n: number, size: { w: number; h: number }, title: string, sections: (string | undefined)[] = [], theme?: DPage['theme']): Uint8Array {
+function packPptx(files: Record<string, string | Uint8Array>, n: number, size: { w: number; h: number }, title: string, sections: (string | undefined)[] = [], theme?: DPage['theme']): Uint8Array {
   const slides = Array.from({ length: n }, (_, i) => `slide${i + 1}.xml`);
   // speaker notes need a notes master (with a theme of its own)
   const notes = Object.keys(files).filter(k => /^ppt\/notesSlides\/notesSlide\d+\.xml$/.test(k));

@@ -12,7 +12,7 @@ const KEY = 'pdfbrick.vnotes';
 const I = (d: string) => `<svg class="ico sm" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const uid = () => `N${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
-export function savedNotes(): Note[] { try { const l = JSON.parse(localStorage.getItem(KEY) ?? '[]'); return Array.isArray(l) ? l.filter((n: Note) => n && typeof n.text === 'string') : []; } catch { return []; } }
+function savedNotes(): Note[] { try { const l = JSON.parse(localStorage.getItem(KEY) ?? '[]'); return Array.isArray(l) ? l.filter((n: Note) => n && typeof n.text === 'string') : []; } catch { return []; } }
 let full = false;
 /** Keeps a note on this computer. When there is no room left it says so (once, until a note is kept again). */
 function keep(n: Note) {

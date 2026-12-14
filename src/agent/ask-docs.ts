@@ -22,7 +22,7 @@ export interface AskSum {
 export const ASK_V = 'a1';
 
 /** Ask's summary of a file, from its words. */
-export async function askSum(e: Pick<IndexWords, 'path' | 'name' | 'modified' | 'units'>): Promise<Sum> {
+async function askSum(e: Pick<IndexWords, 'path' | 'name' | 'modified' | 'units'>): Promise<Sum> {
   const [{ factsOf }, { REMIND }, { linesAddUp }] = await Promise.all([import('./ontology'), import('./graph'), import('./facts')]);
   const d: Doc = { path: e.path, name: e.name, modified: e.modified, units: e.units };
   const head = (n: number, k: number) => e.units.slice(0, n).map(u => u.text.slice(0, k)).join(' ');

@@ -9,7 +9,8 @@
 // of them) and a file with a picture, sound, video or object linked from elsewhere is refused; hyperlinks, which
 // nothing fetches when converting, are not. Other compound files (.xls) are passed on as they were.
 
-/** Why a compound file was refused: its template is elsewhere, or it could not be read. */
+/** Why a compound file was refused: its template is elsewhere, it links a picture or object from elsewhere, or it
+ *  could not be read. */
 export class DocRefused extends Error {
   constructor(readonly why: 'remote' | 'linked' | 'unreadable') { super(why); }
 }
@@ -112,11 +113,11 @@ export function elsewhere(path: string): boolean {
  *  DocRefused('unreadable') when it is one but cannot be read; an encrypted file gives '' (Word cannot open it, nor
  *  read its template, without the password). */
 export function docTemplate(b: Uint8Array): string | undefined {
-  try { return readTemplate(b); } catch (e) { throw e instanceof DocRefused ? e : bad(); }
+  try { return readTemplate(rootStreams(b)); } catch (e) { throw e instanceof DocRefused ? e : bad(); }
 }
 
-function readTemplate(b: Uint8Array): string | undefined {
-  const streams = rootStreams(b), wd = streams.get('WordDocument');
+function readTemplate(streams: Map<string, Uint8Array>): string | undefined {
+  const wd = streams.get('WordDocument');
   if (!wd) return undefined;
   if (wd.length < 0x1a2) throw bad();
   const v = new DataView(wd.buffer, wd.byteOffset, wd.byteLength);
@@ -275,11 +276,11 @@ function pptLinked(s: Uint8Array, current: Uint8Array | undefined): boolean {
 /** Throws DocRefused when a compound file is a Word file whose template is elsewhere, a PowerPoint file with a
  *  picture, sound, video or object linked from elsewhere, or either of these and cannot be read. */
 export function checkBinaryDoc(b: Uint8Array): Uint8Array {
-  const tpl = docTemplate(b);
-  if (tpl && elsewhere(tpl)) throw new DocRefused('remote');
   let linked: boolean;
   try {
     const streams = rootStreams(b), ppt = streams.get('PowerPoint Document');
+    const tpl = readTemplate(streams);
+    if (tpl && elsewhere(tpl)) throw new DocRefused('remote');
     linked = !!ppt && pptLinked(ppt, streams.get('Current User'));
   } catch (e) { throw e instanceof DocRefused ? e : bad(); }
   if (linked) throw new DocRefused('linked');

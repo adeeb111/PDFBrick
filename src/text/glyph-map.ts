@@ -94,7 +94,7 @@ export function fontInfo(doc: PDFDocument, fd: PDFDict, simple = false): FontInf
   const desc = dict(doc, d.get(PDFName.of('FontDescriptor')));
   const program = desc ? bytesOf(doc, desc.get(PDFName.of('FontFile2'))) : null;
   const name = (look(doc, fd.get(PDFName.of('BaseFont')))?.toString() ?? '').replace(/^\/([A-Z]{6}\+)?/, '');
-  const told = toUnicode(new TextDecoder('latin1').decode(bytesOf(doc, fd.get(PDFName.of('ToUnicode'))) ?? new Uint8Array()));
+  const told = toUnicode(byteText(bytesOf(doc, fd.get(PDFName.of('ToUnicode'))) ?? new Uint8Array()));
   return { name, twoByte: true, gidOf, width: c => widths.get(c) ?? dw, program, widths, given: c => Math.max(1, told.get(c) ?? 1) };
 }
 
@@ -161,11 +161,14 @@ export function* tokens(s: string): Generator<Tok> {
   }
 }
 
+/* one character per byte (TextDecoder's 'latin1' is really windows-1252: 0x80 would come out as U+20AC, and a
+   string's codes read with & 255 would be wrong) */
+const byteText = (b: Uint8Array) => { let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return s; };
 const streamText = (doc: PDFDocument, o: unknown): string => {
   const v = look(doc, o);
   if (v instanceof PDFArray) return v.asArray().map(x => streamText(doc, x)).join('\n');
   const b = bytesOf(doc, v);
-  return b ? new TextDecoder('latin1').decode(b) : '';
+  return b ? byteText(b) : '';
 };
 
 /** The glyphs a page draws in fonts that can be followed (fontInfo), with where each starts. */
@@ -260,8 +263,8 @@ type Lookup = { lookupType: number; subTables: Lz<Sub> };
 type Fk = { characterSet: number[]; glyphForCodePoint(c: number): { id: number }; getGlyph(g: number): { name?: string }; numGlyphs: number; GSUB?: { lookupList?: Lookup[] | { toArray(): Lookup[] } } };
 
 /** For each glyph of a font, the letters it stands for: from its character map, then through its substitutions (a
- *  shape put for another stands for the same letters; a shape put for several, for theirs together). */
-/** `also`: filled with every set of letters met for a glyph, those it does not stand for surely too. */
+ *  shape put for another stands for the same letters; a shape put for several, for theirs together).
+ *  `also`: filled with every set of letters met for a glyph, those it does not stand for surely too. */
 export function lettersOfFont(program: Uint8Array, also?: Map<number, Set<string>>): Map<number, string> {
   const made = (fontkit as unknown as { create(b: Uint8Array): Fk & { fonts?: Fk[] } }).create(program), f: Fk = made.fonts?.[0] ?? made, map = new Map<number, string>();
   for (const cp of f.characterSet ?? []) {
@@ -382,13 +385,13 @@ function advances(program: Uint8Array): (gid: number) => number {
   return g => { try { return (f.getGlyph(g).advanceWidth * 1000) / f.unitsPerEm; } catch { return NaN; } };
 }
 
-/** The letters each code of a font stands for, or null when they cannot be known: from the file's own font when it
- *  keeps its character map, else from PDFBrick's copy of the same font when every glyph drawn has the file's width in
- *  it (codes there are the font's own glyph numbers). */
 /* where PDFBrick's own fonts come from: the app's files, or the disk in the tests */
 let ownFonts: Fetch = ownFetch;
 export const useOwnFonts = (f: Fetch) => { ownFonts = f; };
 
+/** The letters each code of a font stands for, or null when they cannot be known: from the file's own font when it
+ *  keeps its character map, else from PDFBrick's copy of the same font when every glyph drawn has the file's width in
+ *  it (codes there are the font's own glyph numbers). */
 export function lettersOfCodes(f: FontInfo, own: Fetch = ownFonts): Promise<Map<number, string> | null> {
   return f.letters ??= (async () => {
     const out = new Map<number, string>();

@@ -3,7 +3,7 @@
 // totals before it), and which columns are worked out on each line (an amount that is the quantity times the price).
 // A change to a line is then carried through: its worked-out cells, then every total that counts it, each written the
 // way the table writes its numbers. Nothing here touches the document; the result is a simulation, said to be one.
-import { readNumber, sameUnit, type Read } from './amount';
+import { readNumber, sameUnit, ZEROS, type Read } from './amount';
 import { TOTAL } from './consistency';
 
 const SUB = /^\s*(?:sub-?\s?total|subtotal|sous-total|المجموع\s+الفرعي|উপমোট|小计)/iu;
@@ -102,8 +102,6 @@ function groups(rows: string[][], start: number, cols: number, isTotal: (r: numb
   return out;
 }
 
-/* the zero of each script's digits (as amount.ts reads them) */
-const ZEROS = [0x660, 0x6f0, 0x966, 0x9e6, 0xa66, 0xae6, 0xbe6, 0xc66, 0xce6, 0xd66, 0xe50, 0xff10];
 /** A number written the way `like` is written: its currency or unit, its separators, its decimals, its sign, its
  *  digits (Arabic, Bengali…) and its grouping (1,23,456 the South Asian way). */
 export function formatLike(value: number, like: string): string {

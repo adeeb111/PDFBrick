@@ -22,7 +22,7 @@ export const LOOKS: Look[] = [
 const HAND = "'PDFBrick Hand', 'Ink Free', 'Segoe Print', 'Comic Sans MS', cursive";
 let fontReady: Promise<void> | null = null;
 /** Loads the hand-writing font once (from the app's own files; nothing goes out). */
-export function loadHand(): Promise<void> {
+function loadHand(): Promise<void> {
   if (fontReady) return fontReady;
   fontReady = (async () => {
     try {

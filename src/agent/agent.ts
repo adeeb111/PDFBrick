@@ -65,7 +65,7 @@ export function recall(text: string): Memory | null {
 }
 
 // ---- the grey hint: how the request might go on (Tab or → takes it)
-export const STARTERS = [
+const STARTERS = [
   'combine these into one PDF', 'combine everything into a web page', 'turn these into a spreadsheet', 'turn these into a Word document',
   'make them searchable', 'make them searchable and smaller', 'make the PDFs smaller', 'clean them up to share safely',
   'add page numbers', 'add a password', 'rotate the pages to the right', 'keep only the first page',
@@ -138,13 +138,6 @@ export async function resolveBrick(name: unknown): Promise<string | null> {
   const flat = (x: string) => x.toLowerCase().replace(/[\s_.-]+/g, '').replace(/[()/]/g, '');
   const hits = bricks().filter(b => flat(b.id) === flat(bare) || flat(b.label) === flat(bare));
   return hits.length === 1 ? hits[0].id : null;
-}
-
-/** True when a model on this PC is set up: then the agent can use it without sending anything anywhere. */
-export async function localModel(): Promise<boolean> {
-  const [{ target, notReady }] = await Promise.all([import('../ai/client')]);
-  const tg = target();
-  return !!tg && !tg.leaves && !notReady();
 }
 
 /** The model chosen in Settings ▸ Intelligence, when it is ready to use: its name, and whether text sent to it leaves

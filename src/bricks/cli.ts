@@ -25,7 +25,7 @@ const files = (n: number) => `${n} file${n === 1 ? '' : 's'}`;
 /** A bar of ten for a share: ▰▰▰▱▱▱▱▱▱▱ */
 export const bar = (n: number, of: number) => { const k = of ? Math.round((n / of) * 10) : 0; return '▰'.repeat(k) + '▱'.repeat(10 - k); };
 
-export function dryRunText(d: DryRun): string[] {
+function dryRunText(d: DryRun): string[] {
   const total = d.files.length, lines = [
     `${MARK.full} reads fully  ${bar(d.counts.full, total)} ${d.counts.full}`,
     `${MARK.partial} best effort  ${bar(d.counts.partial, total)} ${d.counts.partial}`,

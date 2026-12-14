@@ -10,7 +10,7 @@ const PALETTE: [string, string][] = [['x²', '^{2}'], ['xᵢ', '_{i}'], ['a⁄b'
 
 export interface Made { html: string; tex: string; numbered: boolean }
 /** The equation's span: what Write shows, the Word structure (kept while it is shown unchanged), and the LaTeX. */
-export function equationSpan(tex: string, style: string): string | null {
+function equationSpan(tex: string, style: string): string | null {
   const xml = latexToOmml(tex), el = xml ? ommlElement(xml) : null;
   if (!xml || !el) return null;
   return `<span data-eq="${storeOmml(xml)}" data-tex="${esc(tex)}" style="${style}">${mathHtml(el)}</span>`;

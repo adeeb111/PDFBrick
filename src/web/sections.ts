@@ -38,7 +38,7 @@ export function readable(fg: string, bg: string, want = 4.5): string {
   return hex(to);
 }
 /** Text to put on a colour: white or near-black, whichever reads better. */
-export const onColour = (bg: string) => { const b = rgbOf(bg); return b && contrast([255, 255, 255], b) >= contrast([29, 29, 31], b) ? '#ffffff' : '#1d1d1f'; };
+const onColour = (bg: string) => { const b = rgbOf(bg); return b && contrast([255, 255, 255], b) >= contrast([29, 29, 31], b) ? '#ffffff' : '#1d1d1f'; };
 
 /** The look as the custom properties at the top of the site's style sheet (marked, so it can be found and changed). */
 export function lookCss(l: Look): string {

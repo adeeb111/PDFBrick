@@ -24,7 +24,7 @@ const kindName = (k: Kind) => KINDS.find(x => x[0] === k)![1]();
 const FMTS: [Fmt, () => string][] = [['', () => t('As typed')], ['number', () => t('Number')], ['money', () => t('Money')], ['percent', () => t('Percent (0.13 shows 13%)')], ['int', () => t('Whole number')], ['text', () => t('Text')]];
 
 /* ---------------------------------------------------------------- kept apps */
-export function savedApps(): App[] { try { const l = JSON.parse(localStorage.getItem(KEY) ?? '[]'); return Array.isArray(l) ? (l as App[]).filter(a => a && Array.isArray(a.blocks)) : []; } catch { return []; } }
+function savedApps(): App[] { try { const l = JSON.parse(localStorage.getItem(KEY) ?? '[]'); return Array.isArray(l) ? (l as App[]).filter(a => a && Array.isArray(a.blocks)) : []; } catch { return []; } }
 function keep(a: App) {
   a.updated = Date.now();
   const all = [a, ...savedApps().filter(x => x.id !== a.id)];

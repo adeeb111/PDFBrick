@@ -40,6 +40,8 @@ let open: HTMLElement | null = null, closeOpen: ((back: boolean) => void) | null
 export async function openSuggestions(anchor: HTMLElement, given?: Suggestion[], byKey = false) {
   if (open) { closeOpen?.(false); return; }
   const items = given ?? await collect();
+  /* a second open while the first was still collecting: one list only */
+  if (open) return;
   const m = document.createElement('div');
   m.className = 'menu suggestmenu'; m.setAttribute('role', 'menu'); m.setAttribute('aria-label', t('Suggestions'));
   let last: Group | null = null;
@@ -77,7 +79,8 @@ export async function updateDot(btn: HTMLElement) {
   /* the Ask button (Ask PDFBrick) is on every screen, whatever the suggestions setting; that setting only turns off the
      dot that says something is waiting */
   btn.hidden = false;
-  if (state.prefs.suggestions === 'off') { btn.classList.remove('has'); btn.setAttribute('aria-label', t('Ask PDFBrick')); return; }
+  /* turning it off also outdates a check still running, so that check cannot draw the dot again */
+  if (state.prefs.suggestions === 'off') { checking++; btn.classList.remove('has'); btn.setAttribute('aria-label', t('Ask PDFBrick')); return; }
   const n = ++checking, waiting = (await collect({ ...moment(), selection: null, dot: true })).filter(s => s.group === 'waiting').length;
   if (n !== checking) return;
   btn.classList.toggle('has', waiting > 0);

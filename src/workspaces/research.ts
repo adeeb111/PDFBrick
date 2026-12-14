@@ -321,7 +321,7 @@ async function onClick(e: Event) {
   if (d.delfind) { await deleteFinding(d.delfind); return; }
   if (d.clip) { await clipToFinding(d.clip); return; }
   switch (d.act) {
-    case 'add': await addMenu(el); return;
+    case 'add': await addMenu(); return;
     case 'find': await findPapersDialog(); return;
     case 'filldoi': await fillFromDoi(); return;
     case 'tosheet': await reviewToSheet(el); return;
@@ -390,13 +390,12 @@ async function deleteFinding(id: string) {
 }
 
 /** The Add menu: PDFs, a reference file, or pasted text. */
-async function addMenu(near: HTMLElement) {
+async function addMenu() {
   const { askForm } = await import('../app/form');
   const v = await askForm(t('Add sources'), [
     { k: 'select', id: 'how', label: t('From'), value: 'pdf', options: [['pdf', t('PDF files')], ['refs', t('A reference file (.bib, .ris, Zotero or Mendeley .json)')], ['paste', t('Pasted text: a reference list or DOIs')]] },
     { k: 'area', id: 'text', label: t('Paste here (for pasted text)'), value: '', rows: 5, raw: true },
   ], t('Add'), topic ? t('They go into {topic}.', { topic }) : '');
-  void near;
   if (!v) return;
   const A = await import('../research/add');
   if (v.how === 'paste') {

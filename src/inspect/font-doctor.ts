@@ -46,7 +46,7 @@ export async function fontsOf(bytes: Uint8Array): Promise<Map<string, FontInfo>>
        that is) */
     const same = out.get(name), table = !!o.get(PDFName.of('ToUnicode'));
     if (same) { same.embedded &&= embedded; same.table &&= table; same.subset &&= /^[A-Z]{6}\+/.test(raw); same.standard = !same.embedded && STANDARD.test(name); }
-    else out.set(name, { kind, embedded, subset: /^[A-Z]{6}\+/.test(raw), table: !!o.get(PDFName.of('ToUnicode')), standard: !embedded && STANDARD.test(name) });
+    else out.set(name, { kind, embedded, subset: /^[A-Z]{6}\+/.test(raw), table, standard: !embedded && STANDARD.test(name) });
   };
   for (const [, o] of doc.context.enumerateIndirectObjects()) if (o instanceof PDFDict && o.get(PDFName.of('Type'))?.toString() === '/Font') add(o);
   for (const p of doc.getPages()) {
@@ -63,9 +63,9 @@ export const invisible = (name: string) => INVISIBLE.test(name);
 export function tally(into: Map<string, Counts>, read: NonNullable<PageChars>, fonts: FontRef[], fixed: NonNullable<PageChars> | null) {
   const after = fixed?.chars ?? read.chars, pos = (c: Char) => `${c.obj}|${Math.round(c.ox * 10)}|${Math.round(c.oy * 10)}`;
   const was = new Map<string, Char[]>();
-  for (const c of read.chars) { if (c.gen) continue; const k = pos(c); was.set(k, [...(was.get(k) ?? []), c]); }
+  for (const c of read.chars) { if (c.gen) continue; const k = pos(c), l = was.get(k); if (l) l.push(c); else was.set(k, [c]); }
   const now = new Map<string, Char[]>();
-  for (const c of after) { if (c.gen) continue; const k = pos(c); now.set(k, [...(now.get(k) ?? []), c]); }
+  for (const c of after) { if (c.gen) continue; const k = pos(c), l = now.get(k); if (l) l.push(c); else now.set(k, [c]); }
   const seen = new Set<string>();
   after.forEach((c, i) => {
     if (c.gen || c.u <= 32 || c.u === 0xA0) return;

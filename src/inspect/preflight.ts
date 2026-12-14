@@ -234,10 +234,10 @@ export async function drawnOf(doc: PDFDocument, pageLimit = Infinity): Promise<D
 /* the 14 fonts every reader has (Arial and Times New Roman are not among them: a PC without them shows a stand-in) */
 const STANDARD = /^(Helvetica|Times|Courier|Symbol|ZapfDingbats)(,|-|$)/i;
 
-/** The checks for a profile, worst first. */
 /* what the pages draw is the same for every profile: worked out once a file */
 const drawnCache = new WeakMap<Uint8Array, Promise<{ doc: PDFDocument; drawn: Drawn | null }>>();
 
+/** The checks for a profile, worst first. */
 export async function preflight(bytes: Uint8Array, profile: Profile): Promise<{ checks: Check[]; pages: number; fonts: string[] }> {
   let got = drawnCache.get(bytes);
   if (!got) {

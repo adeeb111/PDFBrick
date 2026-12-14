@@ -11,7 +11,7 @@ import { t } from '../i18n/i18n';
 // ---------------------------------------------------------------- selection helpers
 type AnyItem = { id: string; lock?: boolean };
 export const allItems = (p: DPage): AnyItem[] => [...p.boxes, ...p.texts, ...p.notes, ...p.links, ...p.ink, ...p.tables, ...p.pics, ...p.frames, ...(p.covers ?? [])];
-export const isLocked = (p: DPage, id: string) => !!allItems(p).find(i => i.id === id)?.lock;
+const isLocked = (p: DPage, id: string) => !!allItems(p).find(i => i.id === id)?.lock;
 
 export const tableSize = (t: DTable) => ({ w: t.cols.reduce((a, b) => a + b, 0), h: ROW_H(t) * t.rows.length });
 
@@ -120,7 +120,7 @@ export function eraseStroke(k: DInk, pt: Pt, size: number): DInk[] | null {
 }
 
 // ---------------------------------------------------------------- lasso
-export function inPolygon(pt: Pt, poly: Pt[]) {
+function inPolygon(pt: Pt, poly: Pt[]) {
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
     const a = poly[i], b = poly[j];

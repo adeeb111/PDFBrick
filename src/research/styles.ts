@@ -105,7 +105,7 @@ export function cite(c: StyleCtx, items: CiteItem[], o: CiteOpts = {}): string {
       return o.narrative ? `${name}${at || t ? ` (${[t.replace(/^, /, ''), at].filter(Boolean).join(' ')})` : ''}` : `${name}${t}${at ? ` ${at}` : ''}`;
     }
     const y = yearL(c, r);
-    if (o.narrative) return `${who ? who.replace(' & ', ' and ') : name} (${y}${at ? `${c.style === 'chicago' ? ', ' : ', '}${at}` : ''})`;
+    if (o.narrative) return `${who ? who.replace(' & ', ' and ') : name} (${y}${at ? `, ${at}` : ''})`;
     return c.style === 'chicago' ? `${name} ${y}${at ? `, ${at}` : ''}` : `${name}, ${y}${at ? `, ${at}` : ''}`;
   };
   const sorted = c.style === 'apa' || c.style === 'harvard' ? [...its].sort((a, b) => one(a).localeCompare(one(b))) : its;

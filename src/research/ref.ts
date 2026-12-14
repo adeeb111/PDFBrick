@@ -4,7 +4,7 @@
 import type { DSource } from '../draw/model';
 
 export type RefKind = 'article' | 'book' | 'chapter' | 'conference' | 'report' | 'thesis' | 'web' | 'dataset' | 'standard' | 'other';
-export const REF_KINDS: RefKind[] = ['article', 'book', 'chapter', 'conference', 'report', 'thesis', 'web', 'dataset', 'standard', 'other'];
+const REF_KINDS: RefKind[] = ['article', 'book', 'chapter', 'conference', 'report', 'thesis', 'web', 'dataset', 'standard', 'other'];
 
 /** A reference. `author` and `editor` are written the way Word keeps them: "Smith, Ann; Lee, Bo"; a name with no
  *  comma is an organisation ("3GPP"). `container` is the journal, the book a chapter is in, or the proceedings. */
@@ -23,7 +23,7 @@ export interface Ref extends DSource {
 export interface Name { family: string; given: string; org: boolean; suffix?: string }
 
 /** A name suffix: Jr, Sr (with or without the full stop), a generation in Roman numerals (II to XX), or 2nd, 3rd. */
-export const isSuffix = (s: string) => /^(jr|sr|jnr|snr)\.?$|^(x{0,2})(ix|iv|v?i{0,3})$|^\d+(st|nd|rd|th)$/i.test(s.trim()) && s.trim().length > 0 && !/^i$/i.test(s.trim());
+const isSuffix = (s: string) => /^(jr|sr|jnr|snr)\.?$|^(x{0,2})(ix|iv|v?i{0,3})$|^\d+(st|nd|rd|th)$/i.test(s.trim()) && s.trim().length > 0 && !/^i$/i.test(s.trim());
 
 /** The names in an author field: "Smith, Ann; Lee, Bo; King, Martin Luther, Jr.; 3GPP". A third part after a second
  *  comma is the name's suffix when it is one (Jr., III). */
@@ -56,7 +56,7 @@ export function flipName(n: string): string {
 
 /** A name that is an organisation, not a person: words organisations use, all capitals (3GPP, IEEE), or five words
  *  or more. Such names stay whole instead of being turned round ("Task Force, Internet Engineering"). */
-export const isOrg = (n: string) => /\b(task force|organi[sz]ation|association|institute|university|college|committee|group|council|agency|inc|ltd|llc|gmbh|corp(oration)?|company|society|consortium|forum|foundation|department|ministry|office|bureau|project|alliance|commission|board|network|laboratory|centre|center|bank|union|team)\b/i.test(n) || /^[\p{Lu}\d&.-]{2,}$/u.test(n) || n.split(/\s+/).length >= 5;
+const isOrg = (n: string) => /\b(task force|organi[sz]ation|association|institute|university|college|committee|group|council|agency|inc|ltd|llc|gmbh|corp(oration)?|company|society|consortium|forum|foundation|department|ministry|office|bureau|project|alliance|commission|board|network|laboratory|centre|center|bank|union|team)\b/i.test(n) || /^[\p{Lu}\d&.-]{2,}$/u.test(n) || n.split(/\s+/).length >= 5;
 
 /** Initials for a given name: "Ann Marie" → "A. M.", "Jean-Luc" → "J.-L.". `dots`: false → "AM". */
 export function initials(given: string, dots = true): string {

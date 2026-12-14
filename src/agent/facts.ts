@@ -12,7 +12,7 @@ export type Value =
   | { kind: 'number'; n: number; unit?: string }
   | { kind: 'date'; t: number };
 
-export interface Fact {
+interface Fact {
   /** the label, as words ("monthly rent") */
   field: string;
   value: Value;
@@ -83,7 +83,7 @@ export function moneyIn(text: string): { n: number; cur: string; raw: string; at
 }
 
 /** The plain numbers in a text that are not money, dates or parts of names ("INV-10", "Q3"), with their sign. */
-export function numbersIn(text: string): { n: number; raw: string; at: number }[] {
+function numbersIn(text: string): { n: number; raw: string; at: number }[] {
   const money = moneyIn(text), out: { n: number; raw: string; at: number }[] = [];
   for (const m of text.matchAll(/(?<![\p{L}\d/.-])\(?[-−]?\d[\d,.  ']*\d?\)?(?![\p{L}\d/-])/gu)) {
     const at = m.index!, end = at + m[0].length;
@@ -99,7 +99,7 @@ export function numbersIn(text: string): { n: number; raw: string; at: number }[
 const LABEL_STOP = new Set(('a an the of for to and or in on at by with from is are was were be been this that these those your my our their its his her it ' +
   'per each').split(' '));
 /** The words of a label or a question as they are compared: lower case, plurals and stop words dropped. */
-export function fieldWords(s: string): string[] {
+function fieldWords(s: string): string[] {
   return s.toLowerCase().normalize('NFKC').split(/[^\p{L}\p{N}]+/u).filter(w => w.length > 1 && !/^\d+$/.test(w) && !LABEL_STOP.has(w)).map(w => (w.length > 4 && w.endsWith('ies') ? `${w.slice(0, -3)}y` : w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w));
 }
 /** Words that say how a value relates ("rent is $1,500", "terminates on June 30"), between a label and its value. */
@@ -306,14 +306,14 @@ export function valuesIn(text: string): { v: Value; raw: string }[] {
 /* the words that make a statement hold only sometimes: what follows them is its condition */
 const CONDITION = /\b(subject to|unless|if|except(?: for| that| when| where)?|only if|only when|provided that|providing that|on condition that|as long as|so long as|if and only if|without|but not|not including|excluding|other than|until|before|after approval|with the (?:prior )?(?:written )?(?:consent|approval)|requires?|required)\b([^.;!?\n]{0,80})/gi;
 /** The conditions a sentence puts on itself ("subject to the landlord's written approval"), each as its words. */
-export function conditionsIn(sentence: string): string[] {
+function conditionsIn(sentence: string): string[] {
   return [...sentence.matchAll(CONDITION)].map(m => `${m[1]}${m[2]}`.trim().replace(/[,\s]+$/, ''));
 }
 const CONTENT_STOP = new Set('the a an of to and or in on at by for with is are was were be been may can shall will must you your i my we our it its this that these those has have had do does yes no not'.split(' '));
 const contentWords = (s: string) => s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w.length > 2 && !CONTENT_STOP.has(w));
 /** A condition of the cited sentence that an answer leaves out: the answer restates the sentence (most of its words) but
  *  none of the condition's words. "You can terminate with 60 days' notice" drops "subject to the landlord's approval". */
-export function droppedCondition(answer: string, cited: string[]): string | null {
+function droppedCondition(answer: string, cited: string[]): string | null {
   const said = new Set(contentWords(answer));
   if (!said.size) return null;
   for (const t of cited) for (const s of t.split(/(?<=[.;!?])\s+|\n/)) {
@@ -413,7 +413,7 @@ export function claimsHold(answer: string, cited: string[]): { ok: boolean; why?
 
 // ---- invoice lines
 
-export interface LineItem { item: string; qty: number; price: number; amount: number; /** quantity × price is the amount */ ok: boolean }
+interface LineItem { item: string; qty: number; price: number; amount: number; /** quantity × price is the amount */ ok: boolean }
 /** An invoice's lines (a table with a quantity, a price and an amount column), each checked: quantity × price = amount. */
 export function lineItems(text: string): LineItem[] {
   /* (by the row's place, not its label: "Widget 2 × 10" twice is two lines) */

@@ -214,7 +214,9 @@ function grid(id: string, r: R, ih: Stroke[], iv: Stroke[], from: string[]): Pie
 }
 
 /** The words written in a grid's cells go into its table (and are then part of it, not text of their own). */
-export function fillCells(pieces: Piece[]): Piece[] {
+function fillCells(given: Piece[]): Piece[] {
+  /* (into copies of the grids: the same parts are made into a page, then a sheet, without their words added twice) */
+  const pieces = given.map(q => (q.kind === 'table' && (q as Piece & { cells?: unknown }).cells ? { ...q, rows: q.rows!.map(r => [...r]), from: [...q.from] } : q));
   const tables = pieces.filter(q => q.kind === 'table' && (q as Piece & { cells?: unknown }).cells);
   const taken = new Set<Piece>();
   for (const tb of tables) {
@@ -235,7 +237,7 @@ const CONTAINS: Kind[] = ['box', 'header', 'footer', 'button', 'link'];
  *  left to right within a row). A button or link takes the words written in it as its own. */
 export function layout(pieces: Piece[]): Node[] {
   const ps = fillCells(pieces).filter(q => q.kind !== 'skip');
-  const nodes = ps.map(q => ({ ...q, kids: [] as Node[] }));
+  const nodes = ps.map(q => ({ ...q, from: [...q.from], kids: [] as Node[] }));
   const top: Node[] = [];
   for (const n of nodes) {
     const box = nodes.filter(m => m !== n && CONTAINS.includes(m.kind) && area(m) > area(n) && inside(n, m, 6)).sort((a, b) => area(a) - area(b))[0];

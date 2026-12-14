@@ -10,7 +10,7 @@ import type { Hidden } from '../agent/hidden';
 
 export interface Remote {
   /** the indexed files a question may be about (folder search: search/folders.ts and find.ts), at most `files` */
-  around(question: string, files?: number): Promise<{ docs: Doc[]; corpus?: { N: number; len: number; df: Map<string, number>; paths: Set<string> } | null }>;
+  around(question: string, files?: number): Promise<{ docs: Doc[] }>;
   /** every indexed file Ask reads: only for a question about all of them (a sum of invoices) */
   all(): Promise<Doc[]>;
   /** how many files Ask reads (MindBot says "Searched N files", and tells "none fits" from "none indexed" without all()) */

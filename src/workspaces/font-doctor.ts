@@ -1,6 +1,6 @@
 // Inspect ▸ Fonts (Font Doctor): each font of the open PDF, whether its words copy as shown, and what PDFBrick does
 // when they do not. Short: one line a font, a bar for its letters, the details a click away.
-import { state, controller, renderer } from '../app/state';
+import { state, controller } from '../app/state';
 import { esc, download } from '../app/dom';
 import { fontsOf, tally, health, shares, invisible, NAMELESS, type Health, type Counts } from '../inspect/font-doctor';
 import { t, tn, currentLang } from '../i18n/i18n';
@@ -37,7 +37,6 @@ export async function mountFontDoctor(body: HTMLElement, still: () => boolean, a
   } catch (e) { if (still()) body.innerHTML = `<p class="hint" style="padding:24px">${esc(t('The file could not be examined: {reason}', { reason: (e as Error).message }))}</p>`; return; }
   finally { C.closeChars(key); }
   if (!still()) return;
-  void renderer;
   const label = (name: string) => (name === NAMELESS ? t('Font with no name') : name);
   const rows = [...new Set([...fonts.keys(), ...counts.keys()])].map(name => {
     const c = counts.get(name) ?? { letters: 0, fixed: 0, unsure: 0, order: 0 }, f = fonts.get(name);

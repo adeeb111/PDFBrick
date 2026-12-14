@@ -9,7 +9,7 @@ import { TEXT_EXTS } from './documents';
 type F = { name: string; bytes: Uint8Array; path?: string; stamp?: string };
 /* (a Dockerfile has no ending: its name says what it is) */
 const ext = (n: string) => /\.([^.]+)$/.exec(n.toLowerCase())?.[1] ?? (/^dockerfile$/i.test(n) ? 'dockerfile' : '');
-export const MORE_PICTURES = /\.(webp|gif|bmp|avif|ico)$/i;
+const MORE_PICTURES = /\.(webp|gif|bmp|avif|ico)$/i;
 const base = (n: string) => n.replace(/\.drawio\.(png|svg)$/i, '').replace(/\.[^.]+$/, '');
 
 /** True when this file is one of these kinds (so the opener hands it here). */

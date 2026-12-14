@@ -93,6 +93,7 @@ export function pdfaProblems(doc: PDFDocument): string[] {
   /* the fonts some content can draw with: those in a resources list (a form's /DR fonts, which only a reader filling a
      field would use, are not counted unless an appearance uses them too; veraPDF does not either, R5B-07) */
   const reached = new Set<PDFDict>();
+  const embedded = (f: PDFDict) => { const fd = f.lookup(PDFName.of('FontDescriptor')); return fd instanceof PDFDict && !!(fd.get(PDFName.of('FontFile')) || fd.get(PDFName.of('FontFile2')) || fd.get(PDFName.of('FontFile3'))); };
   const space = (v: unknown) => { if (v instanceof PDFArray) spaces.add(v); else if (v instanceof PDFDict) for (const k of v.keys()) { const s = v.lookup(k); if (s instanceof PDFArray) spaces.add(s); } };
   for (const [, obj] of ctx.enumerateIndirectObjects()) {
     if (obj instanceof PDFArray) spaces.add(obj);
@@ -130,19 +131,14 @@ export function pdfaProblems(doc: PDFDocument): string[] {
   for (const o of reached) {
     const type = o.get(PDFName.of('Type'))?.toString();
     if (type === '/Font' && o.get(PDFName.of('Subtype'))?.toString() !== '/Type0' && o.get(PDFName.of('Subtype'))?.toString() !== '/Type3') {
-      const fd = o.lookup(PDFName.of('FontDescriptor'));
-      const embedded = fd instanceof PDFDict && (fd.get(PDFName.of('FontFile')) || fd.get(PDFName.of('FontFile2')) || fd.get(PDFName.of('FontFile3')));
-      if (!embedded) fonts.add(o.get(PDFName.of('BaseFont'))?.toString().slice(1) ?? 'unknown');
+      if (!embedded(o)) fonts.add(o.get(PDFName.of('BaseFont'))?.toString().slice(1) ?? 'unknown');
     }
     // a composite (CJK) font is checked through its CIDFont; one written inline in the array is not visited above
     if (type === '/Font' && o.get(PDFName.of('Subtype'))?.toString() === '/Type0') {
       const desc = o.lookup(PDFName.of('DescendantFonts'));
       // lookup, not get: the CIDFont is nearly always an indirect object, and get would give its reference
       const cid = desc instanceof PDFArray ? desc.lookup(0) : undefined;
-      if (cid instanceof PDFDict) {
-        const fd = cid.lookup(PDFName.of('FontDescriptor'));
-        if (!(fd instanceof PDFDict && (fd.get(PDFName.of('FontFile')) || fd.get(PDFName.of('FontFile2')) || fd.get(PDFName.of('FontFile3'))))) fonts.add(o.get(PDFName.of('BaseFont'))?.toString().slice(1) ?? 'unknown');
-      }
+      if (cid instanceof PDFDict && !embedded(cid)) fonts.add(o.get(PDFName.of('BaseFont'))?.toString().slice(1) ?? 'unknown');
     }
   }
   if (fonts.size) out.push(t('Fonts not embedded: {fonts}. Flatten drawings made with older versions, or print to PDF from the original app with fonts embedded.', { fonts: [...fonts].join(', ') }));
@@ -341,10 +337,9 @@ export async function run(ctx: ToolContext) {
   ], problems.length ? t('The copy is saved, but these points stop it passing a strict PDF/A validator.') : t('The copy is saved. For legal archiving, confirm it with a validator such as veraPDF.'));
 }
 
-/** Used by the tool and by Workflow Studio. */
 /** Comments, links and fields that are shown but not set to print get the Print flag (PDF/A asks it of every one but
  *  pop-ups); hidden ones are left as they are and reported. Returns how many were set. */
-export function setToPrint(doc: PDFDocument): number {
+function setToPrint(doc: PDFDocument): number {
   let n = 0;
   const F = PDFName.of('F');
   for (const p of doc.getPages()) {
@@ -355,7 +350,7 @@ export function setToPrint(doc: PDFDocument): number {
       if (!(a instanceof PDFDict) || a.get(PDFName.of('Subtype'))?.toString() === '/Popup') continue;
       const v = a.lookup(F), f = v instanceof PDFNumber ? v.asNumber() : 0;
       /* (Hidden 2 and NoView 32: not shown on screen either, so not made to print) */
-      if (f & 4 || f & (2 | 32)) continue;
+      if (f & (2 | 4 | 32)) continue;
       a.set(F, PDFNumber.of(f | 4));
       n++;
     }
@@ -365,10 +360,11 @@ export function setToPrint(doc: PDFDocument): number {
 
 /** Text for the XMP: XML's special characters escaped, and control characters XML does not allow left out. */
 const noControls = (s: string) => s.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '');
-export function xmpText(s: string): string {
+function xmpText(s: string): string {
   return noControls(s).replace(/[<&>]/g, c => ({ '<': '&lt;', '&': '&amp;', '>': '&gt;' }[c]!));
 }
 
+/** Used by the tool and by Workflow Studio. */
 export async function makePdfa(bytes: Uint8Array, fallbackTitle: string): Promise<{ out: Uint8Array; problems: string[]; printed: number }> {
   // read even when encrypted, so the answer is the plain one below and not the PDF library's own error
   const doc = await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true });

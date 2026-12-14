@@ -53,7 +53,7 @@ export const STAMPS = ['approved', 'paid', 'received', 'draft', 'copy', 'confide
 
 /** Words that are never "corrected", though a known word is a letter or two away ("switch" is not "stitch", "clear"
  *  is not "clean", "selected" is not "rejected"). Add a word here when the corrector gets one wrong. */
-export const NEVER_FIX = new Set(['switch', 'switched', 'research', 'clear', 'cleared', 'select', 'selected', 'elect', 'elected']);
+const NEVER_FIX = new Set(['switch', 'switched', 'research', 'clear', 'cleared', 'select', 'selected', 'elect', 'elected']);
 
 /** Words never corrected and never read as a brick (they glue a request together). */
 const GLUE = new Set(['a', 'an', 'the', 'to', 'of', 'in', 'on', 'it', 'is', 'as', 'by', 'and', 'or', 'all', 'my', 'me', 'them', 'these', 'those', 'this', 'that', 'then', 'also', 'into', 'with', 'for', 'from', 'each', 'every', 'one', 'make', 'turn', 'put', 'please', 'can', 'you', 'i', 'want', 'need', 'some', 'only', 'first', 'last', 'just', 'now', 'again', 'but', 'instead', 'not', 'no', 'dont', 'without', 'remove', 'add', 'file', 'files', 'called', 'named', 'name', 'title', 'titled', 'so', 'they', 'are', 'be', 'too', 'very', 'up', 'out', 'do', 'get', 'give', 'let', 'after', 'before', 'both', 'plus', 'per']);

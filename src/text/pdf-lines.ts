@@ -15,12 +15,12 @@ export interface Line { text: string; x: number; y: number; w: number; h: number
   /** letters the file could not name (read letter by letter) */ unmapped?: number;
   /** the line's text cannot be trusted: read it by eye */ eye?: boolean }
 
-/** The text lines of one page of a loaded document, in page points (top-left origin). */
 /* scripts whose letters join into clusters (the Indic ones, Thai, Lao, Myanmar, Khmer, Arabic, Hebrew) */
 const COMPLEX = /[\u0590-\u06FF\u0900-\u0DFF\u0E00-\u0EFF\u1000-\u109F\u1780-\u17FF]/;
 /* Chinese and Japanese letters and punctuation: no space between them for a gap (Korean spaces its words) */
 const CJK = /[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]/;
 const RTL = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
+/** The text lines of one page of a loaded document, in page points (top-left origin). */
 export async function pageLines(docKey: string, page: number, r: Renderer = renderer): Promise<Line[]> {
   /* the letters read one by one when the file can be (text-chars.ts); else the page engine's own runs */
   const file = r.fileOf(docKey);
@@ -40,9 +40,7 @@ export async function pageLines(docKey: string, page: number, r: Renderer = rend
     /* (a piece the engine gives twice, at the same place: once) */
     if (prevRun && prevRun.text === r.text && Math.abs(prevRun.x - r.rect.origin.x) < 1.5 && Math.abs(prevRun.y - r.rect.origin.y) < 1.5) continue;
     prevRun = { text: r.text, x: r.rect.origin.x, y: r.rect.origin.y };
-    const fam = mapFont(r.font.familyName || r.font.name, r.font.monospaced), c = r.color;
-    const bold = isBold(r.font.name, r.font.weight);
-    const run: Line = { text: r.text, x: r.rect.origin.x, y: r.rect.origin.y, w: r.rect.size.width, h: r.rect.size.height, size: r.fontSize, family: fam, bold, italic: r.font.italic || /italic|oblique/i.test(r.font.name), color: `#${[c.red, c.green, c.blue].map(v => v.toString(16).padStart(2, '0')).join('')}` };
+    const run = lookOf(r);
     const last = lines[lines.length - 1];
     /* runs on the same line with the same size join into one line (right to left too, for Arabic and Hebrew) */
     /* (numbers and marks in a right-to-left line go with it) */

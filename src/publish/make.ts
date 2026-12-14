@@ -6,7 +6,7 @@ import { t } from '../i18n/i18n';
 import { saveBook, type Book, type OutputId } from './book';
 import type { Words } from './assemble';
 
-export const bookWords = (): Words => ({ contents: t('Contents'), references: t('References'), index: t('Index'), appendix: t('Appendix'), by: t('by') });
+const bookWords = (): Words => ({ contents: t('Contents'), references: t('References'), index: t('Index'), appendix: t('Appendix'), by: t('by') });
 export const fileName = (b: Book, o: OutputId) => {
   const safe = b.title.replace(/\s+/g, ' ').replace(/[\\/:*?"<>|\u0000-\u001f\u007f]/g, '').trim().slice(0, 80) || 'Book';
   return ({ print: `${safe} (print).pdf`, screen: `${safe}.pdf`, epub: `${safe}.epub`, web: `${safe}.html`, word: `${safe}.docx`, latex: `${safe} (LaTeX).zip` })[o];
@@ -14,7 +14,7 @@ export const fileName = (b: Book, o: OutputId) => {
 const MIME: Record<OutputId, string> = { print: 'application/pdf', screen: 'application/pdf', epub: 'application/epub+zip', web: 'text/html', word: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', latex: 'application/zip' };
 
 /** The live data a book's chapters show: each place (as live text writes it) with its fingerprint now. */
-export async function bookData(htmls: string[]): Promise<Record<string, string>> {
+async function bookData(htmls: string[]): Promise<Record<string, string>> {
   const [{ liveInHtml }, { liveFingerprint }] = await Promise.all([import('../project/live-text'), import('../project/project')]);
   const out: Record<string, string> = {};
   for (const h of htmls) for (const x of liveInHtml(h)) if (!(x.attr in out)) { const fp = await liveFingerprint(x.ref); if (fp) out[x.attr] = fp; }

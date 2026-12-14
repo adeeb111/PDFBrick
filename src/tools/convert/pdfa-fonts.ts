@@ -9,6 +9,7 @@
 import { PDFDocument, PDFName, PDFDict, PDFArray, PDFNumber, PDFStream, PDFString, PDFHexString } from 'pdf-lib';
 import { Encodings } from '@pdf-lib/standard-fonts';
 import { tokens, look, dict as dictOf, num as numOf, bytesOf } from '../../text/glyph-map';
+import { toStr } from './pdfa-limits';
 import { t } from '../../i18n/i18n';
 
 /** How much one check reads before it stops and says so. */
@@ -27,7 +28,8 @@ type CffPrivate = { defaultWidthX?: number; nominalWidthX?: number; Subrs?: { of
 type Prog = { glyphs: number; width(g: number): number | undefined; byName?: Map<string, number>; byCid?: Map<number, number>; cmaps?: Map<string, (c: number) => number>; names?: () => Map<string, number> };
 
 const nameOf = (doc: PDFDocument, o: unknown) => { const v = look(doc, o); return v instanceof PDFName ? v.decodeText() : ''; };
-const latin1 = (b: Uint8Array) => new TextDecoder('latin1').decode(b);
+/* one character per byte (TextDecoder's latin1 is windows-1252, which would read a string's byte 0x80 as code 0xAC) */
+const latin1 = toStr;
 /** A decoder of a one-byte encoding, or null where the browser has none */
 const decoder = (label: string) => { try { return new TextDecoder(label); } catch { return null; } };
 

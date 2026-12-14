@@ -12,7 +12,7 @@ import { namesLine, sources as librarySources, type Source } from './library';
 export interface Picked { source: Ref; item: CiteItem; clip?: { id: string; text: string; page: number } }
 
 /** The passages collected from a source while reading (by the book it came from). */
-export async function clipsOf(s: Pick<Source, 'fid' | 'file'>) {
+async function clipsOf(s: Pick<Source, 'fid' | 'file'>) {
   const { all } = await import('../reader/store');
   const clips = await all<{ id: string; text: string; source: { name: string; page: number; fid?: string } }>('clips');
   return clips.filter(c => (s.fid && c.source.fid === s.fid) || (!!s.file && c.source.name === s.file));
@@ -50,8 +50,12 @@ export function pickCitation(near: DOMRect | null, docSources: DSource[], style:
         : `<p class="hint">${esc(all.length ? t('No source matches.') : t('No sources yet. Add them in Research, or open a .bib or .ris file.'))}</p>`;
       void passages();
     };
+    /* each call outdates the one before: a source passed over quickly never shows its passages after the next one's */
+    let asking = 0;
     const passages = async () => {
-      const r = shown[at]; clips = r?.s ? (await clipsOf(r.s)).map(c => ({ id: c.id, text: c.text, page: c.source.page })) : [];
+      const n = ++asking, r = shown[at], got = r?.s ? (await clipsOf(r.s)).map(c => ({ id: c.id, text: c.text, page: c.source.page })) : [];
+      if (n !== asking) return;
+      clips = got;
       clipSel.innerHTML = `<option value="">${esc(t('None'))}</option>${clips.map(c => `<option value="${esc(c.id)}">${esc(t('p. {n}', { n: c.page + 1 }))} · ${esc(c.text.slice(0, 60))}${c.text.length > 60 ? '…' : ''}</option>`).join('')}`;
       pop.querySelector<HTMLElement>('.cpev')!.hidden = !clips.length;
     };
@@ -89,9 +93,7 @@ export function citationHtml(items: CiteItem[], docSources: DSource[], style: St
  *  cited in). A reference list is the run of paragraphs marked data-bib, under a heading marked data-bib="h". */
 export function refreshCitations(ed: HTMLElement, docSources: DSource[], style: StyleId): number {
   const refs = docSources.map(s => cleanRef(s)).filter((r): r is Ref => !!r);
-  const spans = [...ed.querySelectorAll<HTMLElement>('span[data-cite]')];
-  const order: string[] = [];
-  for (const s of spans) for (const i of readCiteField(s.dataset.cite ?? '')) if (!order.includes(i.tag)) order.push(i.tag);
+  const spans = [...ed.querySelectorAll<HTMLElement>('span[data-cite]')], order = citedOrder(ed);
   const ctx = styleCtx(style, refs, order);
   for (const s of spans) { const items = readCiteField(s.dataset.cite ?? ''); if (items.length) s.textContent = cite(ctx, items); }
   const heads = [...ed.querySelectorAll<HTMLElement>('[data-bib="h"]')];

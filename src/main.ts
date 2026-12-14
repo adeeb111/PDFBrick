@@ -8,7 +8,7 @@ import { useSaveCheck } from './draw/pdf';
 import { checkCandidate, checkPairs } from './core/verify';
 import { applyPrefs } from './ui/settings';
 import { mountShell } from './app/shell';
-import { wireController, checkRecovery } from './app/actions';
+import { wireController, checkRecovery, pathOf } from './app/actions';
 import { wireKeys } from './app/keys';
 /* (the MindBot trial's measuring hooks: only in a build made for measuring it) */
 if (import.meta.env.VITE_MINDBOT_TRIAL_HOOKS === '1') void import('./mindbot/trial-hooks');
@@ -94,7 +94,7 @@ async function startApp() {
   // link layer (href="#") does its own thing. The phone screens' own links (a tool, All tools, Privacy) do go.
   document.addEventListener('click', e => { const a = (e.target as Element | null)?.closest?.('a[href]'); if (a && a.getAttribute('href') !== '#' && !a.closest('.mob, .mb-sheetwrap')) e.preventDefault(); }, true);
   // watched folders keep running in the desktop app whenever PDFBrick is open
-  if ('__TAURI_INTERNALS__' in window) void Promise.all([import('./workflow/watch'), import('./app/actions'), import('./app/state')]).then(([w, { pathOf }, { controller }]) => {
+  if ('__TAURI_INTERNALS__' in window) void import('./workflow/watch').then(w => {
     w.useOpenFiles(() => controller.list().map(d => pathOf(d.id)).filter(p => p !== undefined));
     w.start(); void w.wireTray();
   });

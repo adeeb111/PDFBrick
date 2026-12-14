@@ -21,7 +21,7 @@ export async function around(given: Doc[], question: string, files = 8): Promise
 }
 
 /** How many letters of words a question about every file may hand MindBot (about 48 MB in the worker as text). */
-export const ALL_BUDGET = 24_000_000;
+const ALL_BUDGET = 24_000_000;
 /** The reads MindBot may make for one question, from the old engine's sources for it. `hits`: what Find in the open
  *  file already found for each query this turn (Find is not run again: it marks the pages). */
 export function remoteFrom(src: Sources, o: { hits?: Map<string, { k: number; page: number; before: string; match: string; after: string }[]> } = {}): Remote {

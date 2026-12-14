@@ -141,7 +141,7 @@ export interface TextLayout {
   /** Extra art per page that is drawn but not stored (a flowing document's later pages). */
   pageArt?: Map<number, Prim[]>;
 }
-/** The key a drawing's text has in TextLayout.textFont: the same words in bold and regular use different fonts. */
+/** The key a drawing's text has in TextLayout.textRuns: the same words in bold and regular use different fonts. */
 export const textKey = (p: { s: string; bold?: boolean; mono?: boolean }) => `${p.mono ? 'm' : p.bold ? 'b' : 'r'}:${p.s}`;
 export const emptyLayout = (): TextLayout => ({ frames: new Map(), fonts: new Map(), textRuns: new Map() });
 /** One piece of a drawing's line of text: its letters in reading order, the embedded font for them, and whether it
@@ -507,15 +507,15 @@ function addPageLinks(doc: PDFDocument, pages: Map<number, DPage>) {
   }
 }
 
+/* how a file about to be kept is checked (core/verify.ts, set by the app with its drawing engine) */
+let saveCheck: ((before: Uint8Array, after: Uint8Array, pages: number, same: number[], words?: boolean) => Promise<string | null>) | null = null;
+export const useSaveCheck = (f: typeof saveCheck) => { saveCheck = f; };
+
 /**
  * Saves drawings into the document. Both modes draw the art as vector content that every PDF reader
  * shows. "editable" also keeps the drawing data so PDFBrick can reopen it; "flatten" makes the art
  * part of the page for good.
  */
-/* how a file about to be kept is checked (core/verify.ts, set by the app with its drawing engine) */
-let saveCheck: ((before: Uint8Array, after: Uint8Array, pages: number, same: number[], words?: boolean) => Promise<string | null>) | null = null;
-export const useSaveCheck = (f: typeof saveCheck) => { saveCheck = f; };
-
 export function saveDrawingsOp(pages: Map<number, DPage>, mode: 'editable' | 'flatten', layout: TextLayout = emptyLayout(), states: DrawState[] = []): Operation {
   return {
     kind: 'drawing-save',

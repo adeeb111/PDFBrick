@@ -2537,7 +2537,7 @@ export const fromFileFormula = (f: string) => f
 /** A cell as a chart takes it: the number itself, however the cell shows it; dates and words as shown. */
 export const chartText = (v: Val, f?: NumFmt) => (typeof v === 'number' && f !== 'date' && f !== 'time' ? String(v) : show(v, f));
 /* currency codes a value may carry before or after it ("CAD 5", "1 200 EUR"): add any that is missing here */
-export const CURRENCY_CODES = ['USD', 'CAD', 'AUD', 'NZD', 'EUR', 'GBP', 'CHF', 'JPY', 'CNY', 'RMB', 'HKD', 'SGD', 'INR', 'BDT', 'PKR', 'LKR', 'NPR', 'SEK', 'NOK', 'DKK', 'PLN', 'CZK', 'HUF', 'RON', 'TRY', 'RUB', 'UAH', 'ZAR', 'NGN', 'KES', 'EGP', 'MAD', 'AED', 'SAR', 'QAR', 'ILS', 'KRW', 'TWD', 'THB', 'MYR', 'IDR', 'PHP', 'VND', 'MXN', 'BRL', 'ARS', 'CLP', 'COP', 'PEN'];
+const CURRENCY_CODES = ['USD', 'CAD', 'AUD', 'NZD', 'EUR', 'GBP', 'CHF', 'JPY', 'CNY', 'RMB', 'HKD', 'SGD', 'INR', 'BDT', 'PKR', 'LKR', 'NPR', 'SEK', 'NOK', 'DKK', 'PLN', 'CZK', 'HUF', 'RON', 'TRY', 'RUB', 'UAH', 'ZAR', 'NGN', 'KES', 'EGP', 'MAD', 'AED', 'SAR', 'QAR', 'ILS', 'KRW', 'TWD', 'THB', 'MYR', 'IDR', 'PHP', 'VND', 'MXN', 'BRL', 'ARS', 'CLP', 'COP', 'PEN'];
 const CUR_HEAD = new RegExp(`^(?:(?:${CURRENCY_CODES.join('|')})\\s*|[A-Z]{0,2}\\p{Sc}\\s*)`, 'u');
 const CUR_TAIL = new RegExp(`(?:\\s*\\p{Sc}|\\s+(?:${CURRENCY_CODES.join('|')}))$`, 'u');
 /** A number however a cell or a shown value writes it: "1,234.5", "1.234,5", "1 234,5 €", "1'234", "(5)", "5-" (an

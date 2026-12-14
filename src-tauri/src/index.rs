@@ -390,9 +390,9 @@ fn free_up(_p: &Path) {}
 /// Reads one file inside an added folder, for the index.
 /// A file kept only in the cloud is read only when the person asked for it (`cloud`: a preview, a flow they run), never
 /// for the index, a thumbnail or Ask, so nothing is downloaded behind their back.
-#[tauri::command]
 /// `free`: the index reading a file kept in the cloud because the person chose Read files kept in the cloud: it waits
 /// while the PC is on battery or short of room ("PAUSE:battery", "PAUSE:disk"), and the file is freed up after.
+#[tauri::command]
 pub async fn read_search_file(app: AppHandle, path: String, cloud: Option<bool>, free: Option<bool>) -> Result<Response, String> {
     crate::files::off_thread(move || {
         /* (looked at before the path is resolved: resolving opens the file, which can download it) */

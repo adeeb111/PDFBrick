@@ -135,7 +135,7 @@ async function addNumber(d: Dash, list: Source[]) {
 }
 
 /** One HTML page holding the dashboard's pictures as they are now: opens in any browser, offline. */
-export async function exportPage(d: Dash) {
+async function exportPage(d: Dash) {
   const parts: string[] = [];
   for (const x of d.tiles) { const num = x.kind === 'number', s = await tileSvg(x, x.wide ? 880 : 430, num ? 150 : 300); parts.push(`<figure class="${x.wide ? 'w' : ''}">${s.svg}<figcaption>${esc([x.srcName, ...s.notes].join(' · '))}</figcaption></figure>`); }
   const when = new Date().toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' });

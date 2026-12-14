@@ -83,13 +83,13 @@ export function equalEarth(lon: number, lat: number): [number, number] {
   return [(l * Math.cos(p)) / (M * (A1 + 3 * A2 * p2 + p6 * (7 * A3 + 9 * A4 * p2))), -(p * (A1 + A2 * p2 + p6 * (A3 + A4 * p2)))];
 }
 /** Albers equal-area conic: standard parallels p1, p2, centred on lon0, lat0. */
-export function albers(p1: number, p2: number, lon0: number, lat0: number) {
+function albers(p1: number, p2: number, lon0: number, lat0: number) {
   const r = (d: number) => (d * Math.PI) / 180, s1 = Math.sin(r(p1)), n = (s1 + Math.sin(r(p2))) / 2, C = Math.cos(r(p1)) ** 2 + 2 * n * s1;
   const rho = (q: number) => Math.sqrt(C - 2 * n * Math.sin(r(q))) / n, rho0 = rho(lat0);
   return (lon: number, lat: number): [number, number] => { const t = n * r(lon - lon0); return [rho(lat) * Math.sin(t), -(rho0 - rho(lat) * Math.cos(t))]; };
 }
 /** Lambert conformal conic with standard parallels 49° and 77° (as Statistics Canada draws the country). */
-export function lambertCanada(lon: number, lat: number): [number, number] {
+function lambertCanada(lon: number, lat: number): [number, number] {
   const r = (d: number) => (d * Math.PI) / 180, p1 = r(49), p2 = r(77), p0 = r(63.39), l0 = r(-91.87);
   const n = Math.log(Math.cos(p1) / Math.cos(p2)) / Math.log(Math.tan(Math.PI / 4 + p2 / 2) / Math.tan(Math.PI / 4 + p1 / 2));
   const F = (Math.cos(p1) * Math.tan(Math.PI / 4 + p1 / 2) ** n) / n, rho = (q: number) => F / Math.tan(Math.PI / 4 + q / 2) ** n;

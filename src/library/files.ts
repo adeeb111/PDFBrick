@@ -15,7 +15,7 @@ import { terms } from '../search/terms';
 import { parseQuery, matches, isEmpty, comingUp, related, idsOf, today, type Doc, type Query } from './vault';
 
 const svg = (d: string, cls = 'ico') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
-export const CAT_ICON: Record<Cat, string> = {
+const CAT_ICON: Record<Cat, string> = {
   invoice: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
   receipt: '<path d="M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 21z"/><path d="M9 8h6M9 12h4"/>',
   statement: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>',
@@ -39,11 +39,11 @@ export const catName = (c: CatId): string => (c.startsWith('u_') ? customCats().
 
 const TAG = '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/>';
 /** A category's icon (one's own: a tag). */
-export const catIcon = (c: CatId) => (c.startsWith('u_') ? TAG : CAT_ICON[c as Cat] ?? CAT_ICON.other);
+const catIcon = (c: CatId) => (c.startsWith('u_') ? TAG : CAT_ICON[c as Cat] ?? CAT_ICON.other);
 
 /* categories of the person's own, and the ones starred (shown first) */
 const CUSTOM = 'pdfbrick.files.custom', STARS = 'pdfbrick.files.starred';
-export const customCats = (): { id: CatId; name: string }[] => { try { const v = JSON.parse(localStorage.getItem(CUSTOM) ?? '[]'); return Array.isArray(v) ? v.filter(x => x && typeof x.id === 'string' && x.id.startsWith('u_') && typeof x.name === 'string').slice(0, 60) : []; } catch { return []; } };
+const customCats = (): { id: CatId; name: string }[] => { try { const v = JSON.parse(localStorage.getItem(CUSTOM) ?? '[]'); return Array.isArray(v) ? v.filter(x => x && typeof x.id === 'string' && x.id.startsWith('u_') && typeof x.name === 'string').slice(0, 60) : []; } catch { return []; } };
 const keepCustom = (l: { id: CatId; name: string }[]) => { try { localStorage.setItem(CUSTOM, JSON.stringify(l)); } catch { /* not kept */ } };
 const starred = (): string[] => { try { const v = JSON.parse(localStorage.getItem(STARS) ?? '[]'); return Array.isArray(v) ? v.filter(x => typeof x === 'string').slice(0, 60) : []; } catch { return []; } };
 const keepStars = (l: string[]) => { try { localStorage.setItem(STARS, JSON.stringify(l)); } catch { /* not kept */ } };
@@ -85,7 +85,7 @@ function docOf(e: IndexEntry, s: Sorted): Doc {
 }
 /* searches kept by the person (the Vault's saved searches) */
 const SAVED = 'pdfbrick.files.saved';
-export const savedSearches = (): { name: string; q: string }[] => { try { const v = JSON.parse(localStorage.getItem(SAVED) ?? '[]'); return Array.isArray(v) ? v.filter(x => x && typeof x.name === 'string' && typeof x.q === 'string').slice(0, 20) : []; } catch { return []; } };
+const savedSearches = (): { name: string; q: string }[] => { try { const v = JSON.parse(localStorage.getItem(SAVED) ?? '[]'); return Array.isArray(v) ? v.filter(x => x && typeof x.name === 'string' && typeof x.q === 'string').slice(0, 20) : []; } catch { return []; } };
 const keepSaved = (l: { name: string; q: string }[]) => { try { localStorage.setItem(SAVED, JSON.stringify(l.slice(0, 20))); } catch { /* not kept */ } };
 /** Files with a date coming up (due, ending, expiring) in the next 30 days, or passed in the last week. */
 export async function upcoming(): Promise<Filed[]> { return comingUp((await sortedFiles()).map(f => Object.assign(f, { due: f.s.facts.due }))); }
@@ -233,7 +233,7 @@ export async function showFiles(el: HTMLElement, back: () => void, opts: { cat?:
   });
   await draw(page);
   /* opening Your files shows what was read before at once: the folders are looked at again only when the last look is
-     a day old (RECHECK), or when Recheck is pressed; a reading already going on is shown */
+     as old as chosen (every 3 days or every week: recheckMs), or when Recheck is pressed; a reading already going on is shown */
   const { indexFolders, refreshIfDue } = await import('../search/folders');
   if ((await indexFolders()).folders.length) void update(page, refreshIfDue);
 }

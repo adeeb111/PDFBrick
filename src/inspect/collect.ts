@@ -14,9 +14,9 @@ export interface CollectSource {
   fields?: { name: string; value: string }[];
   /** a sheet had more rows or columns than are read */ cut?: boolean;
 }
-/** A value found: under which label, and where (page, table, field). */
-/** A value found: `others` are different values the same file gives for the same label later on (two totals, two
- *  invoices in one PDF), kept so the table can say the value needs checking instead of choosing one quietly. */
+/** A value found: under which label, and where (page, table, field). `others` are different values the same file
+ *  gives for the same label later on (two totals, two invoices in one PDF), kept so the table can say the value needs
+ *  checking instead of choosing one quietly. */
 export interface Found { label: string; key: string; value: string; where: string; others?: string[] }
 /** A list: a table of rows under column names (line items, a register, a CSV). */
 export interface List { head: string[]; keys: string[]; rows: string[][]; where: string }
@@ -46,8 +46,8 @@ const LABEL = '[\\p{L}][\\p{L}\\p{N}\\p{M} .&/#\'’()-]{0,38}?';
    2026"), a value running to the next label or the end */
 const PAIR = new RegExp(`\\s*(${LABEL})\\s*[:：]\\s*(\\S.*?)(?=\\s{2,}${LABEL}\\s*[:：]|\\s+\\p{Lu}[\\p{Ll}\\p{N}.#'’-]*(?:\\s[\\p{Ll}\\p{N}.#'’-]+){0,3}\\s*[:：]\\s|\\s+\\|\\s+|\\t|$)`, 'uy');
 /* a label is a name for a value, not the start of a sentence ("The reason is: …", "Dear Sir: …", "Note: …") */
-const NOT_FIRST = /^(?:the|a|an|this|that|these|those|i|we|you|he|she|it|they|my|our|your|his|her|their|please|dear|note|notes|warning|caution|important|step|version|re|fw|fwd|mr|mrs|ms|dr|q|a|ps|p\.s)\b/i;
-const NOT_IN = /\b(?:is|are|was|were|be|been|said|says|says|following|because|which|who|will|would|should|can|could|has|have|had|do|does|did)\b/i;
+const NOT_FIRST = /^(?:the|a|an|this|that|these|those|i|we|you|he|she|it|they|my|our|your|his|her|their|please|dear|note|notes|warning|caution|important|step|version|re|fw|fwd|mr|mrs|ms|dr|q|ps|p\.s)\b/i;
+const NOT_IN = /\b(?:is|are|was|were|be|been|said|says|following|because|which|who|will|would|should|can|could|has|have|had|do|does|did)\b/i;
 const isText = (s: string) => !!s.trim() && readNumber(s) === null;
 
 /** The "Label: value" pairs in a paragraph. */
@@ -116,10 +116,10 @@ function same(a: string, b: string) {
 const SIGNS: Record<string, string> = { '€': 'EUR', '£': 'GBP', '¥': 'JPY', '৳': 'BDT', '₹': 'INR', '₨': 'PKR', '₩': 'KRW', '₺': 'TRY', '₽': 'RUB', '₪': 'ILS', '₦': 'NGN', '₱': 'PHP', '฿': 'THB', '₫': 'VND' };
 /** The currency an amount is written in (EUR, GBP, "$", CAD…), or null when it names none. */
 export function currencyOf(v: string): string | null {
-  if (readNumber(v) === null) return null;
+  const n = readNumber(v); if (n === null) return null;
   const code = /(?:^|[^A-Z])([A-Z]{3})(?![A-Z])/.exec(v)?.[1]; if (code) return code;
   /* rupees and taka in letters: Rs (whose rupees is not said) and Tk (the taka) */
-  const unit = readNumber(v)?.unit; if (unit === 'Rs') return 'Rs'; if (unit === 'Tk') return 'BDT';
+  const unit = n.unit; if (unit === 'Rs') return 'Rs'; if (unit === 'Tk') return 'BDT';
   /* dollars that say whose: US$, CA$ or C$, A$… */
   const whose = /(?:^|[^A-Z])([A-Z]{1,2})\$/.exec(v)?.[1]; if (whose && DOLLARS[whose]) return DOLLARS[whose];
   const sign = /\p{Sc}/u.exec(v)?.[0]; if (!sign) return null;
@@ -187,10 +187,10 @@ export function columns(all: Harvest[]): Column[] {
     .sort((a, b) => b.files - a.files || Number(a.list) - Number(b.list) || a.label.localeCompare(b.label));
 }
 
-/** One row of the table: its values by column key, where each came from, and the file. */
 /** Why a value should be checked: the file gives other values for it, or it is in another currency than the rest
  *  of its column. */
 export interface Doubt { others?: string[]; currency?: { own: string; most: string } }
+/** One row of the table: its values by column key, where each came from, and the file. */
 export interface Row { file: string; name: string; values: Map<string, string>; where: Map<string, string>; doubts: Map<string, Doubt> }
 /** The table: one row a file; a file with a list in the chosen columns gives a row for each line of it (with the
  *  file's own values beside each; of every such list, when it has several). */

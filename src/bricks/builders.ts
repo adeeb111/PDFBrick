@@ -73,7 +73,7 @@ export async function sheetRows(name: string, bytes: Uint8Array, losses: string[
   });
 }
 
-export const SCREEN = 1920;
+const SCREEN = 1920;
 /** A GIF or WebP that moves: kept as it is. */
 function moves(b: Uint8Array): boolean {
   if (b[0] === 0x52 && b[8] === 0x57) return b[15] === 0x58 && (b[20] & 2) !== 0;
@@ -84,7 +84,7 @@ function moves(b: Uint8Array): boolean {
 }
 /** A picture made at most SCREEN pixels on its long side, for a web page (a phone photo goes from megabytes to a few
  *  hundred kilobytes). The original is never changed. Where the browser cannot redraw pictures (tests), it is kept. */
-export async function shrinkPicture(name: string, b: Uint8Array): Promise<{ name: string; bytes: Uint8Array; shrunk: boolean }> {
+async function shrinkPicture(name: string, b: Uint8Array): Promise<{ name: string; bytes: Uint8Array; shrunk: boolean }> {
   const { pictureSize } = await import('./limits');
   const s = pictureSize(b);
   if (!s || Math.max(s.w, s.h) <= SCREEN || moves(b) || typeof OffscreenCanvas === 'undefined' || typeof createImageBitmap === 'undefined') return { name, bytes: b, shrunk: false };
@@ -101,7 +101,7 @@ export async function shrinkPicture(name: string, b: Uint8Array): Promise<{ name
 }
 
 /** A file's contents as HTML and tables. Needs the PDF renderer for PDFs and slides (desktop app and Studio). */
-export async function readSection(it: Item, c: BrickCtx, o: { shrink?: boolean } = {}): Promise<Section> {
+async function readSection(it: Item, c: BrickCtx, o: { shrink?: boolean } = {}): Promise<Section> {
   const bytes = await it.read(), losses = [...it.losses], title = base(it.name);
   const [{ sanitizeHtml }, { readText }] = await Promise.all([import('../text/sanitize'), import('../formats/registry')]);
   const tablesIn = (html: string) => [...new DOMParser().parseFromString(html, 'text/html').querySelectorAll('table')].map(x => [...x.rows].map(r => [...r.cells].map(y => y.textContent?.trim() ?? '')));

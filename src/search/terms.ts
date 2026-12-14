@@ -22,7 +22,8 @@ export function terms(text: string): string[] {
       if (w.length <= 12) w = w.replace(/-/g, '');
     }
     if (!w || QUIET.has(w) || w.length > 40) continue;
-    out.push(/^\d/.test(w) ? w.replace(/[,]/g, '') : stem(w));
+    /* (stem keeps a number as written) */
+    out.push(stem(w));
   }
   return out;
 }

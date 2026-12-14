@@ -90,4 +90,4 @@ const NOT_FOUND = /neither Microsoft Office nor LibreOffice was found/i;
 let noOffice = false;
 
 /** Said after a file was made by PDFBrick rather than Office. */
-export const ownNote = (name: string) => t('{name} was laid out by PDFBrick itself, so it can look a little different from Office.', { name });
+const ownNote = (name: string) => t('{name} was laid out by PDFBrick itself, so it can look a little different from Office.', { name });

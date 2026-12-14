@@ -25,7 +25,6 @@ const href = (n: Piece) => esc(linkOf(n.href));
 /** a grey picture spot, stretched to the drawn size (its width and height keep the shape), to be replaced by a real
  *  picture; a PNG, since the page editor takes no SVG pictures (they can carry scripts) */
 const SPOT = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGN48+Y9AAWPAsgZErxQAAAAAElFTkSuQmCC';
-const spot = (_w: number, _h: number) => SPOT;
 const words = (n: Piece, t: T) => n.text?.trim() || (n.kind === 'heading' ? t('Your heading') : n.kind === 'button' ? t('Button') : n.kind === 'link' ? t('Link') : n.kind === 'picture' ? t('Picture') : Array.from({ length: n.lines ?? 1 }, () => t('Your words go here.')).join(' '));
 
 // ---------------------------------------------------------------- Sketch to Web
@@ -51,7 +50,7 @@ export function toWeb(pieces: Piece[], t: T, opts: { title?: string; lang?: stri
       case 'text': return `<p>${esc(words(n, t))}</p>`;
       case 'link': return `<p><a href="${href(n)}">${esc(words(n, t))}</a></p>`;
       case 'button': return `<p><a class="site-button" href="${href(n)}">${esc(words(n, t))}</a></p>`;
-      case 'picture': return `<img class="sk-pic" src="${n.src && /^data:image\//.test(n.src) ? n.src : spot(n.w, n.h)}" alt="${esc(n.text?.trim() ?? '')}" width="${Math.round(n.w)}" height="${Math.round(n.h)}">`;
+      case 'picture': return `<img class="sk-pic" src="${n.src && /^data:image\//.test(n.src) ? n.src : SPOT}" alt="${esc(n.text?.trim() ?? '')}" width="${Math.round(n.w)}" height="${Math.round(n.h)}">`;
       case 'table': return table(n.rows ?? [[]], n.plain);
       default: return `<div class="sk-box">${n.text ? heading(n, depth + 1) : ''}${group(n.kids, depth + 1)}</div>`;
     }

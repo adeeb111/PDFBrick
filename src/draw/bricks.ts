@@ -27,7 +27,7 @@ export async function listBricks(): Promise<Brick[]> {
   try { return ((await tx('readonly', s => s.getAll())) as Brick[]).sort((a, b) => b.at - a.at); } catch { return []; }
 }
 /** The library's limits: bricks hold their pictures whole, and every list reads them all. */
-export const MAX_BRICKS = 200, MAX_BRICK_CHARS = 5_000_000;
+const MAX_BRICKS = 200, MAX_BRICK_CHARS = 5_000_000;
 
 export async function saveBrick(name: string, clip: Clip): Promise<Brick> {
   // covers hide content that is not part of the brick, and are never pasted from it (see pasteClip)

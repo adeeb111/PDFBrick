@@ -82,8 +82,6 @@ export const filesWords = (paths: string[]) => store.entriesOf(paths);
 export const filesWith = (groups: string[][], most?: number, every?: boolean) => store.filesWith(groups, most, every);
 /** The words the index has that begin with this. */
 export const wordsFrom = (prefix: string, most?: number) => store.wordsFrom(prefix, most);
-/** Goes through the files' words on disk a few at a time (see store.eachEntry). */
-export const eachIndexed = store.eachEntry;
 
 async function invoke<T>(cmd: string, args?: Record<string, unknown>) { const { invoke } = await import('@tauri-apps/api/core'); return invoke<T>(cmd, args); }
 const baseName = (p: string) => p.split(/[\\/]/).pop() || p;
@@ -200,10 +198,9 @@ let updating: Promise<void> | null = null;
 let progress: { done: number; total: number } | null = null;
 /** How far the reading of your folders is now, or null when the index is ready. */
 export const indexProgress = () => (updating ? progress ?? { done: 0, total: 0 } : null);
-/** How long the folders are trusted as they were last read: opening Your files or the search looks again only after
- *  this (a day). One reading serves everyone: Your
- *  files, the search and Ask all join the reading already going on, and what it reads is there for each of them (Recheck, or adding a folder, looks at once). */
-export const RECHECK = 24 * 60 * 60_000;
+/** A day: what recheckMs counts in. One reading serves everyone: Your files, the search and Ask all join the reading
+ *  already going on, and what it reads is there for each of them (Recheck, or adding a folder, looks at once). */
+const RECHECK = 24 * 60 * 60_000;
 const EVERY_KEY = 'pdfbrick.files.every';
 /** How often the app looks for new or changed files by itself (Your files ▸ Folders): every 3 days unless every week
  *  is chosen (the owner's rule, 2026-12-14: looking every day kept a small PC busy only to show files); Recheck looks
@@ -247,7 +244,6 @@ export function refreshIndex(status: (s: string) => void = () => {}, stop: () =>
   if (lastSaid) status(lastSaid);
   updating ??= summariesReady().then(() => update(s => { lastSaid = s; for (const w of watchers) w(s); }, () => [...stops].some(x => x()), full)).finally(() => {
     updating = null; progress = null; lastSaid = ''; watchers.clear(); stops.clear(); indexChanged();
-    for (const f of readDone) { try { f(); } catch { /* the others still hear */ } }
   });
   return updating;
 }
@@ -259,12 +255,9 @@ const summariesReady = () => (summaries ??= Promise.all([
   import('../agent/ask-docs').then(m => m.summarizeForAsk()),
   import('../mindbot/facts').then(m => m.saveFacts()),
 ]).then(() => undefined, () => { summaries = null; }));
-const watchers = new Set<(s: string) => void>(), stops = new Set<() => boolean>(), readDone = new Set<() => void>();
+const watchers = new Set<(s: string) => void>(), stops = new Set<() => boolean>();
 let lastSaid = '';
-/** Called each time a reading of the folders ends, whoever started it (Ask learns from what it read: agent/learner.ts). */
-export function onReadDone(f: () => void) { readDone.add(f); return () => readDone.delete(f); }
-/** A file in the index read from disk (for Your files' thumbnails and previews). */
-/** A file of the index, read. A file only in the cloud is read (downloaded) only when `asked`: the person opened a
+/** A file of the index, read (Your files' thumbnails and previews). A file only in the cloud is read (downloaded) only when `asked`: the person opened a
  *  preview or runs a flow on it; never for a thumbnail or for Ask. */
 export async function readIndexed(path: string, o: { asked?: boolean } = {}): Promise<Uint8Array> { return new Uint8Array(await invoke<ArrayBuffer>('read_search_file', { path, cloud: !!o.asked })); }
 /** Moves a file in the index to the Recycle Bin and forgets it. */
@@ -621,6 +614,6 @@ export async function openFolderSearch() {
     close(); void openHit(b.dataset.path!, Number(b.dataset.page) || undefined);
   });
   q.focus();
-  /* (opening the search does not read the folders again: only when they were last checked hours ago) */
-  if ((await folders()).length && (updating || Date.now() - lastChecked() >= RECHECK)) void reindex();
+  /* (opening the search does not read the folders again: only when they are due, as for Your files: recheckMs) */
+  if ((await folders()).length && (updating || Date.now() - lastChecked() >= recheckMs())) void reindex();
 }

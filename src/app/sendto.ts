@@ -102,8 +102,10 @@ export function destinations(x: Thing): Dest[] {
 }
 
 /** Opens the menu under `anchor`. */
+/* closes the open menu with its listener (a menu only removed would leave its pointerdown behind) */
+let closeSendTo: ((back: boolean) => void) | null = null;
 export function sendTo(anchor: HTMLElement, x: Thing) {
-  document.querySelector('.sendto')?.remove();
+  closeSendTo?.(false);
   const list = destinations(x);
   const m = document.createElement('div');
   m.className = 'menu sendto'; m.setAttribute('role', 'menu'); m.setAttribute('aria-label', t('Send to'));
@@ -115,7 +117,8 @@ export function sendTo(anchor: HTMLElement, x: Thing) {
   m.style.top = `${Math.max(8, Math.min(r.bottom + 4, innerHeight - m.offsetHeight - 8))}px`;
   m.style.left = `${Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8))}px`;
   anchor.setAttribute('aria-expanded', 'true');
-  const done = (back = true) => { m.remove(); anchor.setAttribute('aria-expanded', 'false'); document.removeEventListener('pointerdown', away, true); if (back) anchor.focus(); };
+  const done = (back = true) => { m.remove(); if (closeSendTo === done) closeSendTo = null; anchor.setAttribute('aria-expanded', 'false'); document.removeEventListener('pointerdown', away, true); if (back) anchor.focus(); };
+  closeSendTo = done;
   const away = (e: Event) => { if (!m.contains(e.target as Node) && e.target !== anchor) done(false); };
   document.addEventListener('pointerdown', away, true);
   m.addEventListener('keydown', e => {

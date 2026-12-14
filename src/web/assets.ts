@@ -22,7 +22,7 @@ export function join(from: string, rel: string): string {
 /* an @import (quoted or url(), with its media and its ;) first, then any other url() */
 const URL_IN_CSS = /@import\s+(?:url\(\s*)?(['"]?)([^'")\s;]+)\1\s*\)?([^;]*);|url\(\s*(['"]?)([^'")]+)\4\s*\)/gi;
 /** The local files a piece of CSS points to (pictures, fonts, other style sheets), relative to `from`. */
-export function cssNeeds(css: string, from = ''): string[] {
+function cssNeeds(css: string, from = ''): string[] {
   const out: string[] = [];
   for (const m of css.matchAll(URL_IN_CSS)) { const u = m[2] ?? m[5]; if (u && local(u)) out.push(join(from, u)); }
   return out;

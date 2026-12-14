@@ -53,7 +53,7 @@ fn private_ip(ip: std::net::IpAddr) -> bool {
     use std::net::IpAddr;
     match ip {
         IpAddr::V4(a) => a.is_private() || a.is_loopback() || a.is_link_local(),
-        IpAddr::V6(a) => a.to_ipv4_mapped().map_or(false, |m| private_ip(IpAddr::V4(m))) || a.is_loopback() || (a.segments()[0] & 0xfe00) == 0xfc00 || (a.segments()[0] & 0xffc0) == 0xfe80,
+        IpAddr::V6(a) => a.to_ipv4_mapped().is_some_and(|m| private_ip(IpAddr::V4(m))) || a.is_loopback() || (a.segments()[0] & 0xfe00) == 0xfc00 || (a.segments()[0] & 0xffc0) == 0xfe80,
     }
 }
 const OUTSIDE: &str = "that name leads outside this PC and your network";

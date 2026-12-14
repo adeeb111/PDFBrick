@@ -60,7 +60,7 @@ export function showSave(list: HTMLElement, on: boolean) {
   if (on) list.querySelector<HTMLElement>('button:not(:disabled)')?.focus({ preventScroll: true });
 }
 /** The arrows, Home and End move between the Save list's choices. */
-export function saveListKeys(e: KeyboardEvent) {
+function saveListKeys(e: KeyboardEvent) {
   const list = (e.target as Element | null)?.closest?.<HTMLElement>('.phsave'); if (!list) return;
   const bs = [...list.querySelectorAll<HTMLElement>('button:not(:disabled)')], k = bs.indexOf(document.activeElement as HTMLElement);
   const to = e.key === 'ArrowDown' ? (k + 1) % bs.length : e.key === 'ArrowUp' ? (k + bs.length - 1) % bs.length : e.key === 'Home' ? 0 : e.key === 'End' ? bs.length - 1 : -1;

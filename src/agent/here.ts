@@ -218,9 +218,9 @@ const GO_MOVE_RE = new RegExp(`^(?:${alt(GO_MOVE)})(?: (?:on|over|back|ahead|for
 /** Words of asking politely, before what is asked ("please", "could you", "can you just"). */
 const POLITE = /^(?:(?:please|pls|kindly|could you|can you|would you|will you|could we|can we|can i|could i|may i|now|then|also|just|ok|okay|so|and|alright|hey|let'?s|lets|i want to|i'd like to|id like to|i would like to)[,]?\s+)+/;
 /** A request without its words of asking politely. */
-export const unpolite = (text: string) => text.toLowerCase().trim().replace(POLITE, '').replace(/[,\s]+please[.!?]*$/, '');
+const unpolite = (text: string) => text.toLowerCase().trim().replace(POLITE, '').replace(/[,\s]+please[.!?]*$/, '');
 
-export type DocAsk = { kind: 'go' } | { kind: 'summary' };
+type DocAsk = { kind: 'go' } | { kind: 'summary' };
 /** "go to chapter 2", "summarize chapter 1", "summarize the book", "key points of this page". */
 export function docAsk(text: string): DocAsk | null {
   const s = unpolite(text).replace(/\s+/g, ' ');
@@ -229,7 +229,7 @@ export function docAsk(text: string): DocAsk | null {
   return null;
 }
 
-export interface SummaryLine { text: string; page: number }
+interface SummaryLine { text: string; page: number }
 const MOST_TOP = 20;
 /** The most telling sentences of pages from–to, in the order they come: each sentence is weighed by how much of
  *  what the part is about it carries (its words' weight across the part, rare words weighing more), with a little

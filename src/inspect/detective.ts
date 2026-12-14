@@ -76,7 +76,7 @@ const fmtDate = (d?: Date) => (d ? d.toLocaleString(currentLang()) : t('not reco
 
 /** A PDF name as it reads: its #xx escapes decoded ("Arial#20Bold" is "Arial Bold"; pdf-lib decodes only upper-case
  *  ones) and its bytes read as UTF-8 when they are, as a Japanese font's name is. */
-export function nameText(n: PDFName): string {
+function nameText(n: PDFName): string {
   const s = n.decodeText().replace(/#([0-9a-fA-F]{2})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16)));
   if (!/[\u0080-\u00ff]/.test(s)) return s;
   try { return new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(s, ch => ch.charCodeAt(0) & 0xff)); } catch { return s; }

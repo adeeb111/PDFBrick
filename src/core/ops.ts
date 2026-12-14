@@ -357,7 +357,7 @@ export function copyInfo(src: PDFDocument, out: PDFDocument) {
  *  properties) kept, written as of now (its change dates, a new instance id), and with no claim to be PDF/A, which
  *  the new file is not checked for (pdf-lib leaves out what PDF/A needs), nor, when the new file is not tagged (a
  *  layout made again), to be PDF/UA. Undefined when there is none, or it cannot be read. */
-export function carriedXmp(src: PDFDocument, tagged: boolean): string | undefined {
+function carriedXmp(src: PDFDocument, tagged: boolean): string | undefined {
   try {
     const s = src.catalog.lookup(PDFName.of('Metadata'));
     if (!(s instanceof PDFRawStream)) return undefined;

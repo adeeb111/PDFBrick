@@ -38,7 +38,7 @@ export async function asPdf(f: { name: string; bytes: Uint8Array }): Promise<{ n
 }
 
 /** A web page's body as Write lays it out, on the paper of the person's region. Nothing is fetched and nothing runs. */
-export async function htmlToPdf(bytes: Uint8Array): Promise<Uint8Array> {
+async function htmlToPdf(bytes: Uint8Array): Promise<Uint8Array> {
   const [{ readText }, { sanitizeHtml }, { blankDocument }, { layOut }, { regionPaper }] = await Promise.all([
     import('../formats/registry'), import('../text/sanitize'), import('../office/flow'), import('../office/newfile'), import('../office/paper')]);
   const text = readText(bytes).text, body = /<body[^>]*>([\s\S]*)<\/body>/i.exec(text)?.[1] ?? text;

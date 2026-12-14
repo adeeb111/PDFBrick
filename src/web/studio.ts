@@ -16,7 +16,6 @@ import { prepare, rebuild, withoutNumbers, unsafe, canonDom, type Original } fro
 import { unsavedElsewhere } from '../app/state';
 import type { Editor, Component, CssRule } from 'grapesjs';
 
-export { TEMPLATES } from './template-list';
 async function template(id: string): Promise<string> {
   const all: Record<string, () => Promise<{ default: string }>> = {
     landing: () => import('./templates/landing.html?raw'), portfolio: () => import('./templates/portfolio.html?raw'),
@@ -41,8 +40,8 @@ export const sketchTarget = () => sketchInto;
 
 /** Opens Web Studio: on a page from a file or a template, or on its start screen. */
 export async function openStudio(page?: Page | { template: string }) {
-  /* one Studio at a time: the one open (perhaps with changes) is not thrown away */
-  /* one Studio at a time; one put aside while a part is sketched in Draw comes back */
+  /* one Studio at a time: the one open (perhaps with changes) is not thrown away; one put aside while a part is
+     sketched in Draw comes back */
   const open = document.querySelector<HTMLElement>('.webstudio');
   if (open?.hidden) { open.hidden = false; sketchInto = null; return; }
   if (open) { toast(t('Web Studio is already open. Close it first.')); return; }
@@ -275,7 +274,8 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
   editor.on('update', () => { dirty = true; });
   /* typing in a paragraph is a change before the editor says so */
   editor.Canvas.getDocument()?.addEventListener('input', () => { dirty = true; });
-  editor.Keymaps.add('pb:save', '⌘+s, ctrl+s', () => { void save(false); }, { prevent: true } as object);
+  /* Ctrl+S in the editing view (its frame); not while the Studio is put aside for Draw, whose own Ctrl+S that is */
+  editor.Keymaps.add('pb:save', '⌘+s, ctrl+s', () => { if (!el.hidden) void save(false); }, { prevent: true } as object);
   const unsaved = () => (dirty || site?.changed.size ? [site ? site.name : name] : []);
 
   /* the page's own files beside it (style sheets, pictures): added by choosing them, shown in the editing view only */
@@ -499,7 +499,7 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
     const pages = S!.pagesOf(site);
     box.innerHTML = `<ul class="wsplist">${pages.map(p => `<li><button class="wspage press${p === ctx!.rel ? ' on' : ''}" data-page="${esc(p)}" ${p === ctx!.rel ? 'aria-current="page"' : ''}>${ic('<path d="M7 3h7l4 4v14H7zM14 3v4h4"/>')}<span><b>${esc(S!.titleOf(S!.textOf(site, p) ?? '', p))}</b><small>${esc(p)}</small></span></button>
       <button class="rb press" data-rename="${esc(p)}" title="${esc(t('Rename'))}" aria-label="${esc(t('Rename'))}">${ic('<path d="m4 20 4-1L19 8a2.1 2.1 0 0 0-3-3L5 16z"/>')}</button>${p === 'index.html' ? '' : `<button class="rb press" data-unpage="${esc(p)}" title="${esc(t('Remove page'))}" aria-label="${esc(t('Remove page'))}">${ic('<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>')}</button>`}</li>`).join('')}</ul>
-      <form class="wsaddpage"><b>${esc(t('Add a page'))}</b><input name="title" required maxlength="60" placeholder="${esc(t('Our team'))}" aria-label="${esc(t('Page name'))}"><select name="layout" aria-label="${esc(t('Layout'))}">${LAYOUT_LIST().map(l => `<option value="${l.id}">${esc(l.name)}</option>`).join('')}</select><button class="secondary press">${esc(t('Add page'))}</button></form>`;
+      <form class="wsaddpage"><b>${esc(t('Add a page'))}</b><input name="title" required maxlength="60" placeholder="${esc(t('Our team'))}" aria-label="${esc(t('Page name'))}"><select name="layout" aria-label="${esc(t('Layout'))}">${LAYOUTS(t).map(l => `<option value="${l.id}">${esc(l.name)}</option>`).join('')}</select><button class="secondary press">${esc(t('Add page'))}</button></form>`;
     box.onclick = async e => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-page],[data-rename],[data-unpage]'); if (!b) return;
       if (b.dataset.page && b.dataset.page !== ctx!.rel) await goTo(b.dataset.page);
@@ -599,8 +599,7 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
   }
   function paintCheck(fixable: number) {
     const box = el.querySelector<HTMLElement>('.wscheck')!;
-    const msg = (f: import('./design-check').Finding) => checkWords(f);
-    box.innerHTML = findings.length ? `${fixable > 1 ? `<button class="secondary press wsfixall" data-fixall>${esc(tn(fixable, 'Fix {n} simple one', 'Fix the {n} simple ones'))}</button>` : ''}<ul class="wsfindings">${findings.map((f, i) => `<li class="${f.level}"><span>${esc(msg(f))}</span><span class="wsfact">${f.el ? `<button class="rb press" data-show="${i}" title="${esc(t('Show'))}" aria-label="${esc(t('Show'))}">${ic('<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>')}</button>` : ''}${f.style ? `<button class="secondary press" data-fix="${i}">${esc(t('Fix'))}</button>` : ''}</span></li>`).join('')}</ul>${editor.getDevice() !== 'Phone' ? `<p class="hint">${esc(t('Switch to the phone screen to check sizes for fingers.'))}</p>` : ''}` : `<p class="wsallgood">${ic('<path d="m5 12 5 5 9-10"/>')}${esc(t('Nothing to fix: easy to read, easy to tap, calm to watch.'))}</p>${editor.getDevice() !== 'Phone' ? `<p class="hint">${esc(t('Switch to the phone screen to check sizes for fingers.'))}</p>` : ''}`;
+    box.innerHTML = findings.length ? `${fixable > 1 ? `<button class="secondary press wsfixall" data-fixall>${esc(tn(fixable, 'Fix {n} simple one', 'Fix the {n} simple ones'))}</button>` : ''}<ul class="wsfindings">${findings.map((f, i) => `<li class="${f.level}"><span>${esc(checkWords(f))}</span><span class="wsfact">${f.el ? `<button class="rb press" data-show="${i}" title="${esc(t('Show'))}" aria-label="${esc(t('Show'))}">${ic('<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>')}</button>` : ''}${f.style ? `<button class="secondary press" data-fix="${i}">${esc(t('Fix'))}</button>` : ''}</span></li>`).join('')}</ul>${editor.getDevice() !== 'Phone' ? `<p class="hint">${esc(t('Switch to the phone screen to check sizes for fingers.'))}</p>` : ''}` : `<p class="wsallgood">${ic('<path d="m5 12 5 5 9-10"/>')}${esc(t('Nothing to fix: easy to read, easy to tap, calm to watch.'))}</p>${editor.getDevice() !== 'Phone' ? `<p class="hint">${esc(t('Switch to the phone screen to check sizes for fingers.'))}</p>` : ''}`;
     const model = (e?: Element) => (e as (Element & { __gjsv?: { model?: Component } }) | undefined)?.__gjsv?.model;
     const fix = (f: import('./design-check').Finding) => { const m = model(f.el); if (m && f.style) m.addStyle(f.style); };
     box.onclick = e => {
@@ -782,7 +781,8 @@ async function edit(el: HTMLElement, page: Page, ctx?: SiteCtx) {
   });
   el.addEventListener('keydown', e => {
     const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey, target = e.target as HTMLElement;
-    if (mod && k === 's') { e.preventDefault(); void save(e.shiftKey); }
+    /* (not on to the editor's Ctrl+S, which listens on the whole window and would save a second time) */
+    if (mod && k === 's') { e.preventDefault(); e.stopPropagation(); void save(e.shiftKey); }
     if (k !== 'escape') return;
     /* Escape closes what is on top: the code, a picker of the editor's, then the Studio (never from a field) */
     const box = el.querySelector('.wscode');
@@ -867,12 +867,10 @@ function rules(editor: Editor): Map<string, string> {
 /** HTML laid out one element a line, for reading. */
 function pretty(html: string): string { return html.replace(/></g, '>\n<'); }
 
-/** The blocks that can be dragged onto the page, in the page's own plain style. */
 /** The design-ready sections, as blocks to drag in. */
 function sectionBlocks() {
   return sections(t).map(x => ({ id: `sec-${x.id}`, label: x.label, content: x.html, media: `<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6">${x.icon}</svg>`, category: t('Sections') }));
 }
-const LAYOUT_LIST = () => LAYOUTS(t);
 
 /** A design check finding in plain words. */
 function checkWords(f: Finding): string {
@@ -902,6 +900,7 @@ function checkWords(f: Finding): string {
   }
 }
 
+/** The blocks that can be dragged onto the page, in the page's own plain style. */
 function blocks() {
   const b = (id: string, label: string, content: string, svg: string) => ({ id, label, content, media: `<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6">${svg}</svg>`, category: t('Blocks') });
   return [

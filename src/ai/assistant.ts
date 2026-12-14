@@ -6,7 +6,6 @@ import { esc, toast } from '../app/dom';
 import { t } from '../i18n/i18n';
 
 export type Action = 'write' | 'improve' | 'grammar' | 'summarize' | 'translate' | 'continue' | 'facts' | 'ask';
-export const ACTIONS: Action[] = ['improve', 'grammar', 'summarize', 'translate', 'continue', 'facts', 'write'];
 export const ICONS: Record<Action, string> = {
   write: '<path d="M14 3H6v18h12V7zM14 3v4h4M9 13h6M9 17h4"/>',
   improve: '<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/>',
@@ -44,12 +43,12 @@ export function writingOf(text: string): { action: Action; lang?: string; ask?: 
   if (new RegExp(`^(summari[sz]e|shorten) (the selection|the selected text|this paragraph|this text|the paragraph|the text)$`).test(s)) return { action: 'summarize' };
   if (new RegExp(`^(continue|keep going|keep writing|carry on)( writing)?( ${it})?$`).test(s)) return { action: 'continue' };
   if (new RegExp(`^(check (the )?facts( (in|of) ${it})?|fact[- ]?check( ${it})?|review (the )?claims( (in|of) ${it})?)$`).test(s)) return { action: 'facts' };
-  if ((m = /^write (?:me )?(an? .+|about .+|the .+)$/.exec(s))) return { action: 'write', ask: text.trim().replace(/^write (me )?/i, '') };
+  if (/^write (?:me )?(an? .+|about .+|the .+)$/.test(s)) return { action: 'write', ask: text.trim().replace(/^write (me )?/i, '') };
   if ((m = new RegExp(`^make ${it} (.+)$`).exec(s))) return { action: 'ask', ask: `Make the text ${m[m.length - 1]}.` };
   return null;
 }
 
-export const editableOf = (n: Node | null) => (n instanceof Element ? n : n?.parentElement)?.closest<HTMLElement>('[contenteditable="true"], [contenteditable=""]') ?? null;
+const editableOf = (n: Node | null) => (n instanceof Element ? n : n?.parentElement)?.closest<HTMLElement>('[contenteditable="true"], [contenteditable=""]') ?? null;
 
 /** Where an action works, and where its answer goes: the selection, or the paragraph the cursor is in. */
 export interface Spot { range: Range; host: HTMLElement; text: string; was: string }

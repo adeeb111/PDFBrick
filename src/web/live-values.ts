@@ -38,8 +38,10 @@ export async function checkLive(ed: Editor, bar: HTMLElement) {
 
 /** The Values menu: every fused value; the one chosen goes into the selected text (or at the end of the selected
  *  block, or of the page). */
+/* closes the open Values menu with its listener (a menu only removed would leave its pointerdown behind) */
+let closeValues: ((back: boolean) => void) | null = null;
 export async function valuesMenu(ed: Editor, anchor: HTMLElement) {
-  document.querySelector('.wsvalues')?.remove();
+  closeValues?.(false);
   const F = await import('../app/fusion');
   const vals = F.values();
   if (!vals.length) { toast(t('No fused values yet. Inspect ▸ Fusion fuses what Collect finds in your files.')); return; }
@@ -58,7 +60,9 @@ export async function valuesMenu(ed: Editor, anchor: HTMLElement) {
   m.style.insetInlineStart = `${anchor.offsetLeft}px`;
   const input = m.querySelector('input')!, opts = () => [...m.querySelectorAll<HTMLButtonElement>('[data-i]')];
   input.oninput = () => draw(input.value.trim().toLowerCase());
-  const done = () => { m.remove(); document.removeEventListener('pointerdown', away, true); anchor.focus(); };
+  const done = (back = true) => { m.remove(); if (closeValues === done) closeValues = null; document.removeEventListener('pointerdown', away, true); if (back) anchor.focus(); };
+  closeValues?.(false);
+  closeValues = done;
   const away = (e: Event) => { if (!m.contains(e.target as Node) && e.target !== anchor) done(); };
   document.addEventListener('pointerdown', away, true);
   m.addEventListener('keydown', e => {

@@ -93,8 +93,8 @@ export interface DStyle { id: string; name: string; css: string }
 export type PageFmt = 'decimal' | 'lowerRoman' | 'upperRoman' | 'lowerLetter' | 'upperLetter';
 export const PAGE_FMTS: PageFmt[] = ['decimal', 'lowerRoman', 'upperRoman', 'lowerLetter', 'upperLetter'];
 /** A section's own settings (Word's section): its margins (left, top, right, bottom, pt), its own headers and footers
- *  (none: the section before's go on), and its page numbers starting again at `start`, written as `fmt`. */
-/** hfOff: its own headers, put away while it goes on with those of the section before. */
+ *  (none: the section before's go on), and its page numbers starting again at `start`, written as `fmt`.
+ *  hfOff: its own headers, put away while it goes on with those of the section before. */
 export interface DSect { margins?: [number, number, number, number]; hf?: HFSet; hfOff?: HFSet; start?: number; fmt?: PageFmt }
 /** A comment on the text (or a reply to one, `parent`), as Word keeps them; `done`: resolved. */
 export interface DComment { id: string; author: string; date?: string; html: string; parent?: string; done?: boolean }
@@ -102,8 +102,8 @@ export interface DComment { id: string; author: string; date?: string; html: str
 export interface DNoteText { id: string; html: string; end?: boolean; /** its id in the Word file it was read from, while unchanged */ orig?: string }
 /** A header's or footer's text as rich text, with fields for the page number (<span data-field="page">) and the number
  *  of pages (data-field="pages"). `part`: the Word file part it was read from, written back as it was until it is
- *  changed here (office/package.ts). */
-/** `from`: the part its words were changed from, so what floats in it goes back where Word had it. */
+ *  changed here (office/package.ts).
+ *  `from`: the part its words were changed from, so what floats in it goes back where Word had it. */
 export interface HFPart { html: string; part?: string; from?: string }
 /** A document's headers and footers: the usual ones, and those of the first page (titlePg) and of even pages (evenOdd).
  *  top, bottom: their distance from the page's edge, in points. */

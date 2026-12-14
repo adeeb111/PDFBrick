@@ -127,16 +127,15 @@ function stepsChart(steps: string[]): DocDiagram | null {
   /* each step joins on from the ends of the one before (a decision has two ends; "q|no" is a no not yet drawn) */
   const join = (to: string) => { for (const p of prev) out.push(p.includes('|') ? `  ${p.replace('|', ' -->|')}| ${to}` : `  ${p} --> ${to}`); };
   for (const s of steps) {
-    const other = OTHERWISE.exec(clean(s)), open = prev.find(p => p.endsWith('|no'));
+    const other = OTHERWISE.exec(clean(s)), open = prev.find(p => p.endsWith('|no')), m = ifOf(s);
     /* "Otherwise, wait" right after an If with no otherwise of its own is that If's no */
-    if (other && open && !ifOf(s)) {
+    if (other && open && !m) {
       if (n + 1 > MAX_BOXES) break;
       const no = id();
       out.push(`  ${no}[${label(s)}]`, `  ${open.replace('|no', '')} -->|no| ${no}`);
       prev = prev.map(p => (p === open ? no : p));
       used++; continue;
     }
-    const m = ifOf(s);
     if (m) {
       if (n + (m[3] ? 3 : 2) > MAX_BOXES) break;
       decisions++;

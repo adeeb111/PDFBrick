@@ -15,7 +15,7 @@ export async function mountAcross(body: HTMLElement, outer: () => boolean) {
   const gen = ++mounts, still = () => outer() && gen === mounts;
   body.innerHTML = `<p class="hint" style="padding:24px" role="status">${esc(t('Reading the files…'))}</p>`;
   const docs = controller.list();
-  if (docs.length + 0 < 1) { body.innerHTML = emptyDrop(t('Across files'), t('Open the documents that belong together (a contract, its proposal, the slides about it) to see where they disagree.')); return; }
+  if (!docs.length) { body.innerHTML = emptyDrop(t('Across files'), t('Open the documents that belong together (a contract, its proposal, the slides about it) to see where they disagree.')); return; }
   const [{ harvests }, { across }, { readForCheck }, P] = await Promise.all([import('./collect'), import('../inspect/across'), import('./check'), import('../project/project')]);
   const { got, failed } = await harvests();
   if (!still()) return;

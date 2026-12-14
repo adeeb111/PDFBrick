@@ -5,12 +5,12 @@
 import type { Doc } from './find';
 import { factsOf, sameName, versionKey, type Facts } from './ontology';
 import type { Pin } from './memory';
-import { kvGet, kvSet, kvDel } from './askdb';
+import { kvGet, kvSet } from './askdb';
 
 export type Stage = 'quoted' | 'billed' | 'reminded' | 'partly' | 'paid' | 'cancelled' | 'refunded';
 export interface Step { stage: Stage; path: string; name: string; at?: number }
 /** A bill's story, oldest step first; its stage now is the last step's. */
-export interface Life { stage: Stage; steps: Step[] }
+interface Life { stage: Stage; steps: Step[] }
 export interface Graph {
   at: number;
   /** each company (as compared: "Acme Ltd" = "ACME") with its name as written and its documents */
@@ -93,10 +93,9 @@ export function saveGraph(g: Graph) { kept = g; void kvSet(KEY, g, 500_000); }
 /** Reads the kept connections into memory (once a session; Ask calls it before answering). */
 export async function loadGraph(): Promise<Graph | null> { if (kept === undefined) kept = await kvGet<Graph>(KEY); return kept; }
 export function graph(): Graph | null { return kept ?? null; }
-export function forgetGraph() { kept = null; void kvDel(KEY); }
 
 /** A bill's stage and story, when the graph knows it. */
-export const lifeOf = (path: string) => graph()?.life[path];
+const lifeOf = (path: string) => graph()?.life[path];
 /** "Paid · receipt-12.pdf", "Reminded · reminder.pdf": a bill's stage now and the file that shows it. */
 export function lifeLine(path: string): string {
   const l = lifeOf(path), last = l?.steps[l.steps.length - 1];

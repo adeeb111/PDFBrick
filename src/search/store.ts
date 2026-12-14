@@ -94,7 +94,7 @@ interface Seg { s: number; n: number }
 /* next: the next file number; seg: the last batch number given; dead: entries left over from files read again or
    gone; below: every file numbered below this has its words in the word list; segs: the batches of the word list, oldest
    first; drop: batches merged into another, whose blocks are deleted at the next writing; fmt: the word list's form */
-const fresh = () => ({ next: 1, seg: 0, dead: 0, below: 1, segs: [] as Seg[], drop: [] as number[], fmt: 3 });
+const fresh = () => ({ next: 1, seg: 0, dead: 0, below: 1, segs: [] as Seg[], drop: [] as number[], fmt: 3, rebuild: false });
 let meta = fresh();
 /** Counts the times the index was forgotten: work started before the last one writes nothing. */
 let forgotten = 0;
@@ -114,6 +114,14 @@ function loaded() {
     for (const l of c.byId.keys()) if (l >= meta.next) meta.next = l + 1;
     /* an index kept by an older version holds the words but not the list: it is listed now, once */
     if (nFiles > nList) await migrate(c);
+    /* (a rebuild the app closed half way through (compact): its batches are dropped and the whole list is made again) */
+    if (meta.rebuild) {
+      const t2 = d.transaction([BLOCKS, META], 'readwrite');
+      t2.objectStore(BLOCKS).clear();
+      Object.assign(meta, { dead: 0, segs: [], drop: [], below: 1, rebuild: false });
+      t2.objectStore(META).put(meta, 'm');
+      await done(t2);
+    }
     /* files read just before the app closed, whose words had not reached the word list yet: added from disk */
     const late = new Set([...c.byPath.values()].filter(l => l.id >= meta.below).map(l => l.path));
     if (late.size) {
@@ -255,12 +263,14 @@ let flushing: Promise<void> = Promise.resolve();
    never waits for the writing; a batch is read from disk only once it is written whole and listed in meta.segs, and
    it leaves memory then, so nothing is counted twice or missed. */
 const inflight = new Map<string, number[]>();
+/* (files given a number whose words are not added yet: a batch written meanwhile does not count them as written) */
+const saving = new Set<number>();
 /** Writes the words of the files read since the last time as one batch of the word list. Merging batches that piled
  *  up comes after (the next writing waits for it; reading files does not). */
 export function flushWords(): Promise<void> {
   flushing = flushing.then(async () => {
     if (!pending.size) return;
-    const mine = forgotten, below = meta.next, batch = [...pending].sort(byWord);
+    const mine = forgotten, below = Math.min(meta.next, ...saving), batch = [...pending].sort(byWord);
     for (const [w, ids] of batch) inflight.set(w, ids);
     const n = pendingPostings;
     pending.clear(); pendingFiles = pendingPostings = 0;
@@ -345,15 +355,18 @@ export async function save(e: Entry, sum?: Record<string, Sum>, still: () => boo
   const c = await loaded(), mine = forgotten;
   if (!still() || mine !== forgotten) return null;
   const old = c.byPath.get(e.path), l = listedOf(e, meta.next++, sum ?? old?.sum);
-  /* (a summary made from the old words is not kept with new ones: the part that made it makes it again) */
-  if (old && (old.modified !== e.modified || old.size !== e.size) && !sum) delete l.sum;
-  const d = await db(), tx = d.transaction([FILES, LIST], 'readwrite');
-  tx.objectStore(FILES).put(e); tx.objectStore(LIST).put(l);
-  await done(tx);
-  if (mine !== forgotten) return null;
-  if (old) { c.byId.delete(old.id); meta.dead++; }
-  c.byPath.set(l.path, l); c.byId.set(l.id, l);
-  if (e.units.length) addWords(l.id, e); else pendingFiles++;
+  saving.add(l.id);
+  try {
+    /* (a summary made from the old words is not kept with new ones: the part that made it makes it again) */
+    if (old && (old.modified !== e.modified || old.size !== e.size) && !sum) delete l.sum;
+    const d = await db(), tx = d.transaction([FILES, LIST], 'readwrite');
+    tx.objectStore(FILES).put(e); tx.objectStore(LIST).put(l);
+    await done(tx);
+    if (mine !== forgotten) return null;
+    if (old) { c.byId.delete(old.id); meta.dead++; }
+    c.byPath.set(l.path, l); c.byId.set(l.id, l);
+    if (e.units.length) addWords(l.id, e); else pendingFiles++;
+  } finally { saving.delete(l.id); }
   if (pendingFiles >= FLUSH_FILES || pendingPostings >= FLUSH_POSTINGS) await flushWords();
   return l;
 }
@@ -371,13 +384,6 @@ export async function saveNames(es: Entry[], sums: (e: Entry) => Promise<Record<
   if (mine !== forgotten) return 0;
   for (const l of ls) { c.byPath.set(l.path, l); c.byId.set(l.id, l); }
   return ls.length;
-}
-/** Keeps a summary with a file (only while the file is the version it was made from). */
-export async function setSum(path: string, key: string, s: Sum) {
-  const c = await loaded(), l = c.byPath.get(path);
-  if (!l) return;
-  l.sum = { ...l.sum, [key]: s };
-  const d = await db(), tx = d.transaction(LIST, 'readwrite'); tx.objectStore(LIST).put(l); await done(tx).catch(() => undefined);
 }
 /** Keeps the same kind of summary with several files at once. */
 export async function setSums(key: string, items: [string, Sum][]) {
@@ -471,6 +477,8 @@ export async function eachEntry(each: (batch: Entry[]) => Promise<boolean | void
 
 /** How many files have each word (as the word list counts them: a file read again counts until batches are merged). */
 export async function counts(words: string[]): Promise<Map<string, number>> {
+  /* (the index opened first: right after a start meta is not read yet, and a rebuild cut short is repaired there) */
+  await loaded();
   const want = new Set(words), out = new Map<string, number>();
   const mem = unwritten().filter(([w]) => want.has(w));
   for (const [w, lists] of await onDisk([...want])) { const n = lists.reduce((t, l) => t + l.length, 0); if (n) out.set(w, n); }
@@ -480,6 +488,7 @@ export async function counts(words: string[]): Promise<Map<string, number>> {
 /** The words the word list has that begin with this (a typed word's beginning, or a word and its other endings). */
 export async function wordsFrom(prefix: string, most = 2000): Promise<string[]> {
   if (!prefix) return [];
+  await loaded();
   const found = new Set(unwritten().map(([w]) => w).filter(w => w.startsWith(prefix)));
   const end = `${prefix}\uffff`;
   for (const { s } of meta.segs) {
@@ -532,8 +541,13 @@ export async function compact(pause: () => Promise<unknown> = () => new Promise(
   const mine = forgotten;
   await flushWords();
   await flushing;
-  { const d = await db(), tx = d.transaction(BLOCKS, 'readwrite'); tx.objectStore(BLOCKS).clear(); await done(tx); }
-  meta.dead = 0; meta.segs = []; meta.drop = []; meta.below = 1; blockCache.clear();
+  /* (the emptied list is written down with the blocks cleared, marked as being made again: an app closed half way
+     starts the rebuild over at its next start, never keeping a part of it, loaded) */
+  { const d = await db(), tx = d.transaction([BLOCKS, META], 'readwrite');
+    tx.objectStore(BLOCKS).clear();
+    Object.assign(meta, { dead: 0, segs: [], drop: [], below: 1, rebuild: true }); blockCache.clear();
+    tx.objectStore(META).put(meta, 'm');
+    await done(tx); }
   await eachEntry(async batch => {
     if (mine !== forgotten) return false;
     for (const e of batch) { const l = c.byPath.get(e.path); if (l) addWords(l.id, e); }
@@ -542,5 +556,6 @@ export async function compact(pause: () => Promise<unknown> = () => new Promise(
     return true;
   });
   await flushWords();
+  if (mine === forgotten) { meta.rebuild = false; await saveMeta(); }
   return true;
 }

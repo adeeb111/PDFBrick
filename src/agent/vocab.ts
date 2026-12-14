@@ -7,7 +7,7 @@
 import { kvGet, kvSet } from './askdb';
 import { terms } from './find';
 
-export interface Vocab { acronyms: Record<string, string>; near: Record<string, [string, number][]>; files: number; at: number }
+interface Vocab { acronyms: Record<string, string>; near: Record<string, [string, number][]>; files: number; at: number }
 let learned: Vocab = { acronyms: {}, near: {}, files: 0, at: 0 };
 /** What has been learned so far. */
 export const vocab = () => learned;

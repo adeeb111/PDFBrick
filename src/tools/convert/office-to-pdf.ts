@@ -34,7 +34,7 @@ export async function convertWithOffice(name: string, bytes: Uint8Array): Promis
 export async function run(ctx: ToolContext, accept = '.doc,.docx,.rtf,.odt,.txt,.ppt,.pptx,.pps,.ppsx,.odp,.xls,.xlsx,.xlsm,.ods,.csv') {
   /* Office or LibreOffice on the PC makes the PDF where it is installed; without them (and in the web and phone apps)
      PDFBrick lays out Word, PowerPoint and Excel files itself (office/own-pdf.ts) */
-  const desktop = '__TAURI_INTERNALS__' in window;
+  const desktop = isTauri();
   // web pages are only made into PDFs by Office (HTML to PDF runs this with its own list)
   if (!desktop && /\.html?\b/.test(accept)) { ctx.toast(t('This one needs the PDFBrick Windows app, which uses Word or LibreOffice on your PC.'), 'bad'); return; }
   const { toPdf } = await import('../../office/own-pdf');
@@ -51,7 +51,7 @@ export async function run(ctx: ToolContext, accept = '.doc,.docx,.rtf,.odt,.txt,
 }
 
 /* the clean-up itself (office-clean.ts); these names are kept for the callers and tests that use them */
-export { offlineRtf, offlineHtml, offlinePackage, offlineCsv, cleanForOffice, cleanXml } from './office-clean';
+export { offlineRtf, offlineHtml, offlinePackage, cleanForOffice, cleanXml } from './office-clean';
 
 /** A Word, PowerPoint, Excel or OpenDocument package cleaned (every kind of part, whatever the package is); anything
  *  that is not a package is returned as it was. */
