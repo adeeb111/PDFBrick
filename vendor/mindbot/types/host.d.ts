@@ -283,8 +283,11 @@ export interface Host {
     busy?(): boolean;
     /** The app's own check that a file's data is on this device (true), is not (false: a cloud-only placeholder, a
      *  network file), or is unknown (undefined). It must not open the file. Without it, MindBot uses what the listing
-     *  says, and skips a file when unsure (developmental/restraint.ts). */
-    isLocal?(path: string): boolean | undefined;
+     *  says, and skips a file when unsure (developmental/restraint.ts). Asked with "folder" before a folder is opened
+     *  to list it: true only when listing it needs no network (not an online-only folder, a cloud drive or a network
+     *  share). Without an answer for a folder, one in a known cloud place or on a network share is not opened
+     *  (developmental/node-files.ts cloudPlace). */
+    isLocal?(path: string, kind?: 'file' | 'folder'): boolean | undefined;
     /** The app's procedures, for "how do I …?" and "what are the steps to …?" (planned to the goal and told, never
      *  run from chat). */
     procedures?(): HowTo[];

@@ -2,6 +2,7 @@ export type { Cite, Reply, Msg, Sources } from './chat-types';
 import type { Cite, Reply, Msg, Sources } from './chat-types';
 import type { WorkStep } from './host';
 export { aboutMe, clockAsked, correctedTo, corrects, factLine, factsFor, followUp, itWhich, mixedAsk } from './lanes/follow';
+export { FILES_WAIT_MS, filesUnread, unreadText } from './files-wait';
 export { gibberish } from './made-up';
 /** " You can remove it in Memory." when the app has a screen for what it keeps; nothing when it has none. */
 export declare const NOT_KIND: RegExp;
@@ -34,7 +35,6 @@ export declare const sess: {
     get: (k: string) => string | null;
     set: (k: string, v: string) => void;
 };
-export declare const FILES_WAIT_MS = 4000;
 export declare function indexedFiles(src: Sources): Promise<number>;
 /** The whole question a turn was read as, from its steps (a follow-up or a correction made whole), or undefined. */
 export declare const readAs: (why: string[]) => string | undefined;

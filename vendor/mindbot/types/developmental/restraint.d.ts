@@ -62,7 +62,7 @@ export type IndexJob = {
     /** Called after a whole listing (not cut at maxEntries) with every path it gave, under `roots`. */
     gone?(listed: ReadonlySet<string>): void | Promise<void>;
 };
-export type SkipReason = "remote" | "host-remote" | "placeholder" | "not-local" | "unsure" | "symlink" | "too-big" | "error" | "timeout" | "binary" | "minified";
+export type SkipReason = "remote" | "cloud-folder" | "host-remote" | "placeholder" | "not-local" | "unsure" | "symlink" | "too-big" | "error" | "timeout" | "binary" | "minified";
 export type IndexStatus = "done" | "partial" | "cooling" | "off" | "busy" | "paused" | "running" | "daily-cap";
 export type StopReason = "files" | "bytes" | "day-files" | "day-bytes" | "memory" | "busy" | "input" | "device" | "error";
 export type IndexReport = {

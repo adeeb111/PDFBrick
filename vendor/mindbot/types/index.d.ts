@@ -246,6 +246,9 @@ export declare function createMindBot(o?: {
     /** Run light (fit.ts): opening Ask loads only what a first "hi" needs and reads nothing ahead. Decided from the
      *  machine unless set: light on 8 GB or less, 4 cores or fewer, or when memory is short now. */
     light?: boolean;
+    /** How long a turn waits for the app's files, in ms (4 s unless set; chat.ts FILES_WAIT_MS), and twice that while
+     *  the app says it is still reading them (Sources.preparing). A turn's own Sources.filesWaitMs wins. */
+    filesWaitMs?: number;
     /** The longest a turn may take, in ms (30 s unless set): past it the person gets a reply saying so, and the next
      *  turn is not held up by it (review 1, H7-14). */
     turnMs?: number;

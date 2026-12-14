@@ -73,7 +73,11 @@ export interface Corpus {
     N: number;
     len: number;
     df: Map<string, number>;
+    /** the files the index handed over for this turn */
     paths: Set<string>;
+    /** false: df holds no word of those files (an index that gave only its size, every-file.ts sizedCorpus), so their
+     *  words are counted here like any other piece's (PDFBrick pilot MB-32) */
+    counted?: boolean;
 }
 /** Sets (or clears, with null) the folder index's figures for the turn being answered. */
 export declare const useCorpus: (c: Corpus | null) => void;
