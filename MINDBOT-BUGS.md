@@ -26,6 +26,7 @@ opening light on a small or busy PC (`MindBot.fit()`). Of the 508 Ask tests, 37 
   find that in your files." PDFBrick works around it for good, not as a TEMP: it now gives the index's word counts in
   MindBot's word forms (MB-16 is fixed), which the SDK asks for anyway (`src/mindbot/remote.ts` `corpusOf`).
 - **MB-16:** fixed in MindBot (`terms` and `stem` from `mindbot/folder`); PDFBrick uses them.
+- **MB-34**, found in the PC test: the teach hint is added while the files are still being read.
 - **Saved facts** are made again once (`FACTS_V` `mb2`): MindBot reads amounts and ranges differently since `bf293a0`.
 
 ## Status at `bf293a0` (13 December 2026, evening)
@@ -634,6 +635,17 @@ test files. They didn't happen with fewer files or shorter conversations.
 - **What it should do:** take "ugh" as the frustration it already read (the kind line), not as a word to look for, and
   answer "Security deposit: $500."
 - **Minimal repro:** `respond('ugh, what is the security deposit??', { docs: async () => [lease] })`.
+
+## MB-34. While the files are still being read, the teach hint is added to "I'm still reading your files"
+
+- **What I asked:** "find my resignation letter" in the app (production build, 2 cores), during the first reading of
+  real folders, before that file was read.
+- **What MindBot did:** "I'm still reading your files (145 of 996), so I may not have this one yet. Ask again in a little
+  while. I still can't answer that. To teach me, say: when I ask that, say … (your answer)."
+- **What it should do:** say only that it is still reading. The answer is in a file it has not read yet, so teaching it
+  an answer is the wrong next step (as G2-5 keeps the hint off "no file at all").
+- **Minimal repro:** a turn with `preparing: () => ({ done: 145, total: 996 })` (PDFBrick's Sources) and no file that
+  fits the question.
 
 ## Seen again at `31472da`: earlier bugs in new forms
 
