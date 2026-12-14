@@ -684,6 +684,30 @@ test files. They didn't happen with fewer files or shorter conversations.
 - **PDFBrick's side:** the index was slow because of how PDFBrick wrote its word list on a busy PC; that is fixed
   (index version 3, 311491b1), so this is rarer now, but any host can be slow.
 
+## MB-36. "how much tax did I pay in 2023" quotes a blank TD1 form, not the 2023 tax slip
+
+- **What I asked:** "how much tax did I pay in 2023", in the installed app (MindBot `d77814d`, PDFBrick `84e8fa22`)
+  over the owner's real folders (3,716 files). `COMBINED_TAX_2023_v_0.pdf` is read and in the index (Your files shows
+  it under Statements with its amount and date, Dec 31, 2023).
+- **What MindBot did:** "Inferred: Protected B when completed. Filling out Form TD1. Fill out this form only if any of
+  the following apply: you have a new employer or payer, and you will…": a blank federal TD1 form, with no amount.
+- **What it should do:** answer from the 2023 tax slip or return (the year and "tax" both match it), with the amount,
+  or say which file it would look in. A blank form with no figure is not an answer to "how much".
+- **Cause:** not known yet. PDFBrick hands the 64 files that fit the question best (word list), each with its pages
+  that have the most words asked, at most 40,000 letters a file (ask-docs.ts `withWords`); both files are among them.
+- **Minimal repro:** a host whose `index.around()` gives a TD1 form ("tax", "income", no amount) and a 2023 slip
+  ("tax", "2023", "income tax deducted 1,234.56"); ask "how much tax did I pay in 2023".
+
+## MB-37. "which files are bills" names one file; Your files has 7 under Bills
+
+- **What I asked:** "which files are bills", same app and folders as MB-36.
+- **What MindBot did:** "Found 1 file. bill-PDFA.pdf": by its name only.
+- **What it should do:** list the files that are bills by their contents (MindBot's own facts of each file, `kind`,
+  given back through `index.facts()`), as Your files' Bills category does (7 there).
+- **Cause:** not known yet. Part of the files were still being read after the index was converted, so some had no
+  facts yet; the 7 in Bills had been read.
+- **Minimal repro:** a host whose `index.facts()` gives three files with `kind: 'bill'` and names that do not say bill.
+
 ## Seen again at `31472da`: earlier bugs in new forms
 
 #### G1-2 (MB-3)
