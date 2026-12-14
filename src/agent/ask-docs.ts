@@ -101,13 +101,23 @@ export async function withWords(docs: Doc[], question: string, most = 300): Prom
   if (!docs.some(d => d.lazy)) return docs;
   const [F, { lookupGroups }] = await Promise.all([import('../search/folders'), import('./find')]);
   const groups = await lookupGroups(question, F.wordsFrom);
-  const want = groups.length ? new Set((await F.filesWith(groups, most)).map(x => x.l.path)) : new Set<string>();
-  const got = await F.filesWords(docs.filter(d => d.lazy && want.has(d.path)).map(d => d.path));
-  const out: Doc[] = [];
-  for (const d of docs) {
-    if (!d.lazy) { out.push(d); continue; }
-    const e = got.get(d.path);
-    out.push(e ? { ...d, units: e.units, lazy: undefined } : d);
+  const lazy = new Set(docs.filter(d => d.lazy).map(d => d.path));
+  const ranked = groups.length ? (await F.filesWith(groups, most)).map(x => x.l.path).filter(p => lazy.has(p)) : [];
+  /* best first, a few files at a time, and of each only its pages with a word asked (and its first page), until
+     MOST_TEXT: a question over a drive of books split every page of 60 of them in the window, frozen for seconds
+     (PC test 2026-12-14, 3,716 files) */
+  const keys = [...new Set(groups.flat())].filter(k => k.length >= 2);
+  const asked = (text: string) => { const l = text.toLowerCase(); return keys.some(k => l.includes(k)); };
+  const got = new Map<string, Doc['units']>();
+  let used = 0;
+  for (let i = 0; i < ranked.length && used < MOST_TEXT; i += 8) {
+    for (const [p, e] of await F.filesWords(ranked.slice(i, i + 8))) {
+      if (used >= MOST_TEXT) break;
+      const units = e.units.filter((u, k) => k === 0 || asked(u.text));
+      got.set(p, units); used += units.reduce((n, u) => n + u.text.length, 0);
+    }
   }
-  return out;
+  return docs.map(d => { const u = d.lazy ? got.get(d.path) : undefined; return u ? { ...d, units: u, lazy: undefined } : d; });
 }
+/** The most letters of words read from the index for one question (withWords). */
+const MOST_TEXT = 2_000_000;
