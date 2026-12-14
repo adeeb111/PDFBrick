@@ -5,7 +5,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import './fake-idb';
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} });
 
-const io = vi.hoisted(() => ({ files: null as { path: string; size: number; modified: number }[] | null, reads: [] as string[] }));
+const io = vi.hoisted(() => ({ files: null as { path: string; size: number; modified: number; cloud?: boolean }[] | null, reads: [] as string[] }));
 vi.mock('../src/app/state', () => ({ state: {}, renderer: {}, refresh: () => {}, controller: {} }));
 vi.mock('../src/app/dom', () => ({ esc: (s: string) => s, toast: () => {} }));
 vi.mock('../src/app/native', () => ({ isTauri: () => true, readPaths: async () => [] }));
@@ -46,5 +46,24 @@ describe('the index of Your files', () => {
     const read = (await indexed()).filter(e => /note-/.test(e.path));
     expect(read).toHaveLength(2);
     expect(read.every(e => e.sum?.ask?.v === ASK_V && e.sum?.mb?.v === FACTS_V)).toBe(true);
+  });
+  it('never reads a file kept only in the cloud: listed by name, read once it is on the PC, words kept when freed up', async () => {
+    /* (an app reading every file of a cloud folder made the sync app download them all and the PC fell over) */
+    io.files = [{ path: 'E:\\work\\cloud.txt', size: 900, modified: 3, cloud: true }, { path: 'E:\\work\\here.txt', size: 9, modified: 3 }];
+    await refreshIndex();
+    expect(io.reads).toEqual(['E:\\work\\here.txt']);
+    expect((await indexed()).find(e => e.path.endsWith('cloud.txt'))?.name).toBe('cloud.txt');
+    /* (downloaded by the person: now read) */
+    expect((await indexed()).find(e => e.path.endsWith('cloud.txt'))!.words).toBe(0);
+    io.files[0].cloud = false; io.reads.length = 0;
+    await refreshIndex();
+    expect(io.reads).toEqual(['E:\\work\\cloud.txt']);
+    /* (freed up to the cloud again: its words stay, nothing is read) */
+    io.files[0].cloud = true; io.files[1].cloud = true; io.reads.length = 0;
+    await refreshIndex();
+    expect(io.reads).toEqual([]);
+    const kept = (await indexed()).find(e => e.path.endsWith('cloud.txt'))!;
+    expect(kept.words).toBeGreaterThan(0);
+    expect(kept.cloud).toBeFalsy();
   });
 });
