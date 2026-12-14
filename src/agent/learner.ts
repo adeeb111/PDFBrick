@@ -1,5 +1,6 @@
 // Your folders, read for Ask while PDFBrick is open, so MindBot's answers are ready. They are read once and kept on this
-// PC (the index); after that they are only looked at for new or changed files once a day while the app is open, when it
+// PC (the index); after that they are only looked at for new or changed files once a day (or a week, as chosen in Your
+// files) while the app is open, when it
 // opens if the last look is older than that, or when you ask ("check my files"). Unchanged files are not read again. It
 // never runs with the app closed and never wakes the computer. What MindBot learns is its own (src/mindbot/).
 
@@ -8,10 +9,10 @@ import { askOn } from '../ai/switch';
 let started = false;
 
 const OFFERED = 'pdfbrick.index.offered';
-/** Looks for new or changed files in your folders (quietly, giving way to you), once a day unless forced. */
+/** Looks for new or changed files in your folders (quietly, giving way to you), once a day or a week unless forced. */
 export async function checkFiles(force = false, quiet = !force): Promise<void> {
   const F = await import('../search/folders');
-  if (!force && Date.now() - F.lastChecked() < F.RECHECK) return;
+  if (!force && Date.now() - F.lastChecked() < F.recheckMs()) return;
   if (!(await F.indexFolders()).folders.length) return;
   /* (gentle unless you asked: "check my files") */
   await F.refreshIndex(undefined, undefined, quiet);
@@ -55,7 +56,7 @@ export function startLearner() {
   window.setTimeout(() => {
     const on = () => askOn();
     if (on()) void checkFiles().then(() => firstRun()).catch(() => undefined);
-    /* (every half hour it only asks whether a day has passed: nothing is read until it has) */
+    /* (every half hour it only asks whether a day (or a week) has passed: nothing is read until it has) */
     window.setInterval(() => { if (on()) void checkFiles().catch(() => undefined); }, 30 * 60_000);
     /* (switched back on: catch up at once) */
     addEventListener('pdfbrick:ai-switch', () => { if (on()) void checkFiles().catch(() => undefined); });

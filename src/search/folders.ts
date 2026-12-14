@@ -127,6 +127,26 @@ const OCR_KEY = 'pdfbrick.files.ocr';
 /** Read scanned pages (Your files ▸ Folders): slower, so off until chosen. */
 export const ocrOn = () => { try { return localStorage.getItem(OCR_KEY) === '1'; } catch { return false; } };
 export const setOcr = (on: boolean) => { try { localStorage.setItem(OCR_KEY, on ? '1' : '0'); } catch { /* not kept */ } };
+const CLOUD_KEY = 'pdfbrick.files.cloud', CLOUD_DAY_KEY = 'pdfbrick.files.cloudday';
+/** Read files kept in the cloud (Your files ▸ Folders): each is downloaded once to read its words, one at a time, then
+ *  freed up again; its words are kept until it changes. Off until chosen (another app reading a whole cloud folder at
+ *  once downloaded all of it and the PC fell over). */
+export const cloudOn = () => { try { return localStorage.getItem(CLOUD_KEY) === '1'; } catch { return false; } };
+export const setCloud = (on: boolean) => { try { localStorage.setItem(CLOUD_KEY, on ? '1' : '0'); } catch { /* not kept */ } };
+/** A file kept in the cloud is read only up to this size; at most CLOUD_DAY of them a day; each may take CLOUD_TIME. */
+const CLOUD_MAX = 25 * 1024 * 1024, CLOUD_DAY = 2 * 1024 ** 3, CLOUD_TIME = 120_000;
+/** Counts what is downloaded today: false when this file would go past the day's share (it waits for tomorrow). */
+function cloudSpend(bytes: number): boolean {
+  const day = new Date().toDateString();
+  let had = { day, n: 0 };
+  try { const got = JSON.parse(localStorage.getItem(CLOUD_DAY_KEY) ?? 'null') as typeof had | null; if (got?.day === day) had = got; } catch { /* a new count */ }
+  if (had.n + bytes > CLOUD_DAY) return false;
+  try { localStorage.setItem(CLOUD_DAY_KEY, JSON.stringify({ day, n: had.n + bytes })); } catch { /* not kept */ }
+  return true;
+}
+/* (one download at a time, however many files are read ahead) */
+let cloudChain: Promise<unknown> = Promise.resolve();
+const oneAtATime = <T>(f: () => Promise<T>): Promise<T> => { const p = cloudChain.then(f); cloudChain = p.catch(() => undefined); return p; };
 /** The first two pages of a scanned PDF read from their pictures (Tesseract, on this PC), in the language of the app
  *  as well as English. */
 async function ocrUnits(bytes: Uint8Array, stop: () => boolean, status: (s: string) => void, name: string): Promise<Unit[]> {
@@ -180,22 +200,36 @@ export const indexProgress = () => (updating ? progress ?? { done: 0, total: 0 }
  *  this (a day). One reading serves everyone: Your
  *  files, the search and Ask all join the reading already going on, and what it reads is there for each of them (Recheck, or adding a folder, looks at once). */
 export const RECHECK = 24 * 60 * 60_000;
-/** Brings the index up to date when it is due (see RECHECK), or joins the reading already going on. */
+const EVERY_KEY = 'pdfbrick.files.every';
+/** How often the app looks for new or changed files by itself (Your files ▸ Folders): every day, or every week. */
+export const recheckEvery = (): 'day' | 'week' => { try { return localStorage.getItem(EVERY_KEY) === 'week' ? 'week' : 'day'; } catch { return 'day'; } };
+export const setRecheckEvery = (v: 'day' | 'week') => { try { localStorage.setItem(EVERY_KEY, v); } catch { /* not kept */ } };
+/** How long the folders are trusted as they were last read, as chosen. */
+export const recheckMs = () => (recheckEvery() === 'week' ? 7 : 1) * RECHECK;
+/** Brings the index up to date when it is due (see recheckMs), or joins the reading already going on. */
 export function refreshIfDue(status: (s: string) => void = () => {}, stop: () => boolean = () => false): Promise<void> {
   if (updating) return refreshIndex(status, stop);
-  return Date.now() - lastChecked() >= RECHECK ? refreshIndex(status, stop, true) : Promise.resolve();
+  return Date.now() - lastChecked() >= recheckMs() ? refreshIndex(status, stop, true) : Promise.resolve();
 }
 /** When the folders were last checked for new or changed files (0: never). */
 export const lastChecked = () => Number(localStorage.getItem(META) || 0);
 /* the reading gives way to you: it pauses while you type, click or scroll, and lets the window draw between files */
-let lastInput = 0, wired = false, slice = 0, gentle = false;
+let lastInput = 0, wired = false, slice = 0, gentle = false, working = 0;
+/** The part of the time the reading may work, resting the rest: a check the app starts by itself at most a quarter,
+ *  one you start (Recheck, adding a folder) at most half, so neither ever takes the PC (the owner's rule, 2026-12-14). */
+export const SHARE = { quiet: 0.25, asked: 0.5 };
 async function calm() {
   if (!wired && typeof addEventListener === 'function') { wired = true; for (const ev of ['keydown', 'pointerdown', 'wheel']) addEventListener(ev, () => { lastInput = Date.now(); }, { capture: true, passive: true }); }
-  /* (a check the app starts by itself is gentle: it waits 5 s after your last key or click, and a moment between files) */
+  /* (it rests in proportion to the work since the last rest: a file that took 400 ms is followed by 1.2 s of rest in
+     the background, 400 ms when you asked; at most 5 s at a time) */
+  const now = performance.now(), share = gentle ? SHARE.quiet : SHARE.asked;
+  if (working && now - working > 12) await new Promise(r => setTimeout(r, Math.min(5000, (now - working) * (1 - share) / share)));
+  /* (a check the app starts by itself waits 5 s after your last key or click; one you asked for, 1.5 s) */
   const after = gentle ? 5000 : 1500;
   for (let waited = 0; Date.now() - lastInput < after && waited < 60_000; waited += 500) await new Promise(r => setTimeout(r, 500));
   if (gentle) await new Promise(r => setTimeout(r, 150));
   else if (performance.now() - slice > 12) { await new Promise(r => setTimeout(r, 0)); slice = performance.now(); }
+  working = performance.now();
 }
 /** Brings the index up to date (one update at a time; asked again while one runs, the same one is returned). */
 export function refreshIndex(status: (s: string) => void = () => {}, stop: () => boolean = () => false, /** in the background, by the app itself: slower, giving way more */ quiet = false, /** every file read again (Read all again) */ full = false): Promise<void> {
@@ -292,6 +326,21 @@ async function update(status: (s: string) => void, asked: () => boolean, full = 
   void store.compact(calm).catch(() => undefined);
   async function readFolders() {
     let read = 0, shown = performance.now(), wait = 2500;
+    /* (the share of the time is counted from this reading's start) */
+    working = 0;
+    /* why files kept in the cloud wait this time ('battery', 'disk', 'day'), once one had to */
+    let cloudWaits = '';
+    const fetching = new Map<string, boolean>();
+    /** Whether this file kept in the cloud is downloaded to be read now (decided once a file). */
+    const fromCloud = (f: Found) => {
+      let r = fetching.get(f.path);
+      if (r === undefined) {
+        r = cloudOn() && !cloudWaits && f.size <= CLOUD_MAX && !NAMED_ONLY.test(f.path);
+        if (r && !cloudSpend(f.size)) { r = false; cloudWaits = 'day'; }
+        fetching.set(f.path, r);
+      }
+      return r;
+    };
     const away: string[] = [], cut: string[] = [];
     for (const folder of folders) {
       /* a folder that cannot be reached now (a drive not plugged in, a network away) keeps what is known of it */
@@ -305,12 +354,15 @@ async function update(status: (s: string) => void, asked: () => boolean, full = 
       // times are to the millisecond; Read all again also catches an edit that kept the size and the time
       /* (a file listed while only in the cloud is read once it is on this PC, with the same size and time; one read
          here and then freed up to the cloud keeps the words it had: nothing to download) */
-      const same = (f: Found) => { const o = have.get(f.path); return !!o && o.modified === f.modified && o.size === f.size && !(o.cloud && !f.cloud) && (!full || !!f.cloud); };
+      /* (one listed by name while in the cloud is read once Read files kept in the cloud is on) */
+      const same = (f: Found) => { const o = have.get(f.path); return !!o && o.modified === f.modified && o.size === f.size && !(o.cloud && (!f.cloud || (cloudOn() && f.size <= CLOUD_MAX && !NAMED_ONLY.test(f.path)))) && (!full || !!f.cloud); };
       /* pictures and eBooks are listed by name (Your files sorts them); their contents are not read for words */
-      const isNamed = (f: Found) => !!f.cloud || NAMED_ONLY.test(f.path) || (!/\.pdf$/i.test(f.path) && f.size > 25 * 1024 * 1024);
+      const isNamed = (f: Found) => NAMED_ONLY.test(f.path) || (f.cloud ? !fromCloud(f) : !/\.pdf$/i.test(f.path) && f.size > 25 * 1024 * 1024);
       /* the newest files first (the ones most likely asked about); Word, Excel and text files over 25 MB by their name
          only, so one huge file never holds the window */
-      const todo = files.filter(f => !same(f)).sort((a, b) => b.modified - a.modified), bytesOf = readAhead(todo, async f => (isNamed(f) ? new Uint8Array() : new Uint8Array(await invoke<ArrayBuffer>('read_search_file', { path: f.path }))));
+      const todo = files.filter(f => !same(f)).sort((a, b) => b.modified - a.modified), bytesOf = readAhead(todo, async f => (isNamed(f) ? new Uint8Array()
+        : f.cloud ? new Uint8Array(await oneAtATime(() => invoke<ArrayBuffer>('read_search_file', { path: f.path, cloud: true, free: true })))
+        : new Uint8Array(await invoke<ArrayBuffer>('read_search_file', { path: f.path }))));
       let done = files.length - todo.length;
       for (const [i, f] of todo.entries()) {
         if (stop()) return;
@@ -322,7 +374,8 @@ async function update(status: (s: string) => void, asked: () => boolean, full = 
         if (isHeld(f.path)) continue;
         const old = have.get(f.path);
         /* each file has 20 seconds: one that takes longer is listed by its name, and the reading moves on */
-        const until = Date.now() + FILE_LIMIT, late = () => Date.now() > until;
+        /* (a file downloaded from the cloud has longer: the download is part of it) */
+        const until = Date.now() + (f.cloud && !isNamed(f) ? CLOUD_TIME : FILE_LIMIT), late = () => Date.now() > until;
         const inTime = <T>(p: Promise<T>) => Promise.race([p, new Promise<never>((_, no) => setTimeout(() => no(new TooLong()), Math.max(0, until - Date.now())))]);
         try {
           const named = isNamed(f), buf = await inTime(bytesOf(f, i));
@@ -338,13 +391,16 @@ async function update(status: (s: string) => void, asked: () => boolean, full = 
           /* (held while it was being read: what was read is not kept, here or in put) */
           if (isHeld(f.path)) continue;
           const pages = (units as { pages?: number }).pages;
-          await put({ path: f.path, name: baseName(f.path), folder, modified: f.modified, size: f.size, units: [...units], ...(pages ? { pages } : {}), ...(seen ? { seen } : {}), ...(ocr ? { ocr } : {}), ...(f.cloud ? { cloud: true } : {}) });
+          await put({ path: f.path, name: baseName(f.path), folder, modified: f.modified, size: f.size, units: [...units], ...(pages ? { pages } : {}), ...(seen ? { seen } : {}), ...(ocr ? { ocr } : {}), ...(f.cloud && named ? { cloud: true } : {}) });
           read++;
         } catch (e) {
           if (stop()) return;
           /* (too long: kept by its name, its size and time, so it is not read again until it changes) */
           if (e instanceof TooLong || (e instanceof Stopped && late())) { await put({ path: f.path, name: baseName(f.path), folder, modified: f.modified, size: f.size, units: [], slow: true }); read++; }
           else if (e instanceof Stopped) return;
+          /* files kept in the cloud wait (on battery, short of room): the rest of them this time too; one new to the
+             index is listed by its name meanwhile, one known keeps what it had */
+          else if (f.cloud && /PAUSE:/.test(String(e))) { cloudWaits = String(e).replace(/^.*PAUSE:/, ''); if (!old) await put({ path: f.path, name: baseName(f.path), folder, modified: f.modified, size: f.size, units: [], cloud: true }); }
           /* damaged or locked file: skipped, tried again next time */
         }
         if (done % 5 === 0) status(t('Reading files… {done} of {n} in {folder}', { done, n: files.length, folder: baseName(folder) }));
@@ -357,6 +413,12 @@ async function update(status: (s: string) => void, asked: () => boolean, full = 
     try { localStorage.setItem(META, String(Date.now())); } catch { /* not fatal */ }
     if (away.length) { status(t('Not reached now: {names}. What was read from there before is kept.', { names: away.join(', ') })); return; }
     if (cut.length) { status(t('Only the first {n} files are read in: {names}. Add the folders inside it one by one to read the rest.', { n: MOST.toLocaleString(locale()), names: cut.join(', ') })); return; }
+    if (cloudWaits) {
+      status(cloudWaits === 'battery' ? t('Files kept in the cloud are read when this PC is plugged in.')
+        : cloudWaits === 'disk' ? t('Files kept in the cloud wait: this PC has less than 5 GB free.')
+        : t('Files kept in the cloud: 2 GB were read today, the rest tomorrow.'));
+      return;
+    }
     status(read ? tn(read, '{n} new or changed file read. Index up to date.', '{n} new or changed files read. Index up to date.') : t('Index up to date.'));
   }
 }
