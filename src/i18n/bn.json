@@ -9395,5 +9395,13 @@
   "What changed between two PDFs": "দুটি PDF-এর মধ্যে কী বদলেছে",
   "What makes the file big": "ফাইলটি বড় হওয়ার কারণ",
   "Where related files disagree": "যেখানে সম্পর্কিত ফাইলগুলো মেলে না",
-  "Whether words copy as they look": "শব্দগুলো যেমন দেখায় তেমন কপি হয় কি না"
+  "Whether words copy as they look": "শব্দগুলো যেমন দেখায় তেমন কপি হয় কি না",
+  "{n} min read|{n} min read": {
+    "one": "{n} মিনিটের পড়া",
+    "other": "{n} মিনিটের পড়া"
+  },
+  "{n} hour read|{n} hours read": {
+    "one": "{n} ঘণ্টার পড়া",
+    "other": "{n} ঘণ্টার পড়া"
+  }
 }

@@ -21,7 +21,8 @@ it('the index forgotten while an update reads the folders stays empty', async ()
   await F.forgetIndex();
   await run;
   expect(await F.indexed()).toEqual([]);
-  expect(F.findIn(await F.indexed(), 'private', false, false)).toHaveLength(0);
+  /* (nor are its words left in the word list) */
+  expect(await F.filesWith([await F.wordsFrom('private')])).toHaveLength(0);
   /* a later update reads them again, as asked */
   await F.refreshIndex();
   expect((await F.indexed()).length).toBe(40);

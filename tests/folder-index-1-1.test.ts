@@ -2,10 +2,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 /* just enough of a database for the index: one store, by path */
-const rows = new Map<string, { path: string }>();
-const later = (r: Record<string, unknown>, result?: unknown) => { setTimeout(() => { r.result = result; (r.onsuccess as (() => void) | undefined)?.(); }, 0); return r; };
-const store = { put: (e: { path: string }) => { rows.set(e.path, e); }, delete: (k: string) => { rows.delete(k); }, getAll: () => later({}, [...rows.values()]) };
-vi.stubGlobal('indexedDB', { open: () => later({}, { transaction: () => ({ objectStore: () => store }), close: () => {} }) });
+import './fake-idb';
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} });
 
 const io = vi.hoisted(() => ({ files: null as { path: string; size: number; modified: number }[] | null, reads: [] as string[] }));

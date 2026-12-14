@@ -1,6 +1,7 @@
 // The PDF's own text as lines (runs on one line joined), and an editable copy of a line: a cover over the original
 // and a text frame in the closest font on top. Used by Edit PDF text and by Document Factory on a plain PDF.
 import { renderer } from '../app/state';
+import type { Renderer } from '../engine/pdfium';
 import { readingOrder, marginWays, isBold, shownBox, type CharRun, type PageRuns } from '../engine/text-chars';
 import { mendPage } from './repair';
 import type { PdfTextRun } from '@embedpdf/models';
@@ -20,9 +21,9 @@ const COMPLEX = /[\u0590-\u06FF\u0900-\u0DFF\u0E00-\u0EFF\u1000-\u109F\u1780-\u1
 /* Chinese and Japanese letters and punctuation: no space between them for a gap (Korean spaces its words) */
 const CJK = /[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]/;
 const RTL = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
-export async function pageLines(docKey: string, page: number): Promise<Line[]> {
+export async function pageLines(docKey: string, page: number, r: Renderer = renderer): Promise<Line[]> {
   /* the letters read one by one when the file can be (text-chars.ts); else the page engine's own runs */
-  const file = renderer.fileOf(docKey);
+  const file = r.fileOf(docKey);
   const exact = file ? await (await import('../engine/text-chars')).charRunsOf(file.key, file.bytes, page) : null;
   if (exact) {
     const ls = linesOf(exact), turn = exact.turn;
@@ -30,7 +31,7 @@ export async function pageLines(docKey: string, page: number): Promise<Line[]> {
     if (turn) for (const l of ls) Object.assign(l, shownBox(l, turn), { base: undefined });
     return ls;
   }
-  const runs = await renderer.textRuns(docKey, page);
+  const runs = await r.textRuns(docKey, page);
   const lines: Line[] = [];
   /* (the run before: a space at its end is the engine's own when it is not a run of its own) */
   let prev = '', sawSpace = false, prevRun: { text: string; x: number; y: number } | null = null;

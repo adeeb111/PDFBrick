@@ -317,8 +317,16 @@ export function kindOf(d: Doc): Kind {
 }
 
 const known = new Capped<Facts>(8 * 1024 * 1024, f => 400 + f.parties.join('').length * 2);
+/** A file's words as one fingerprint: the same bill twice is the same text. */
+function textKey(d: Doc): string {
+  let h = 0x811c9dc5; const text = d.units.map(u => u.text).join('\n');
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  return `text:${h >>> 0}:${text.length}`;
+}
 /** A file's facts, worked out once while it is unchanged. */
 export function factsOf(d: Doc): Facts {
+  /* (a file of the index comes with its facts, worked out when it was read: its words are not here) */
+  if (d.facts) return d.facts;
   const key = `${d.path}\u0000${d.modified ?? ''}\u0000${d.units.length}`;
   const had = d.path ? known.get(key) : undefined;
   if (had) return had;
@@ -537,12 +545,10 @@ export function totals(rows: { d: Doc; f: Facts }[], owed = false): { byCurrency
     if (!amt) { without.push(d); continue; }
     if (owed && !f0.owed) noBalance.push(d);
     const f = { ...f0, total: amt };
-    let h = 0x811c9dc5; const text = d.units.map(u => u.text).join('\n');
-    for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
     /* the same invoice is the same text, or the same number from the same issuer for the same amount on the same day:
-       two companies' INV-100 for CAD 500 are two invoices */
+       two companies' INV-100 for CAD 500 are two invoices (a file of the index brings its text's fingerprint) */
     const who = f0.parties[0] ? sameName(f0.parties[0]) : '';
-    const keys = [`text:${h >>> 0}:${text.length}`, ...(who ? f.ids.map(id => `id:${who}:${id}:${f.total!.currency}:${f.total!.value}:${f0.dates[0] ?? ''}`) : [])];
+    const keys = [d.ask?.tk ?? textKey(d), ...(who ? f.ids.map(id => `id:${who}:${id}:${f.total!.currency}:${f.total!.value}:${f0.dates[0] ?? ''}`) : [])];
     if (keys.some(k => seen.has(k))) { twice.push(d); continue; }
     keys.forEach(k => seen.add(k));
     cents.set(f.total.currency, (cents.get(f.total.currency) ?? 0) + Math.round(f.total.value * 100));

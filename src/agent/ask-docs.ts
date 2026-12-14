@@ -1,11 +1,104 @@
 // The indexed files Ask reads: Your files ▸ Folders, without the folders switched off in Ask's settings. Shared by Ask's
 // panel and by the learner that reads them while the app is open.
+//
+// Their words are not in memory (search/store.ts keeps them on disk). Each file comes with what Ask needs to know of it
+// without reading it, worked out once when the file is read (its summary: kind, names, dates and totals, whether it is a
+// reminder, whether its lines add up); a question reads the words of only the files the word list says can answer it
+// (withWords).
 import type { Doc } from './find';
+import type { Facts } from './ontology';
+import type { IndexWords } from '../search/folders';
+import type { Sum } from '../search/store';
 
-export async function indexDocs(): Promise<Doc[]> {
+/** What Ask keeps of each file in the index (made from its words once, while they are read). */
+export interface AskSum {
+  facts: Facts;
+  /** a payment reminder, by its first lines (r6: the first 600 letters; r40: its first two pages) */ r6: boolean; r40: boolean;
+  /** its first three pages' lines added up, when they are a bill's */ adds: { ok: boolean; sum: number; stated?: number } | null;
+  /** the first place whose lines do not add up, and why */ off: { where: string; page?: number; why: string } | null;
+  /** its words, as one fingerprint (the same bill twice is the same text) */ tk: string;
+}
+/** How the summary is made: a new one is made for every file when this changes. */
+export const ASK_V = 'a1';
+
+/** Ask's summary of a file, from its words. */
+export async function askSum(e: Pick<IndexWords, 'path' | 'name' | 'modified' | 'units'>): Promise<Sum> {
+  const [{ factsOf }, { REMIND }, { linesAddUp }] = await Promise.all([import('./ontology'), import('./graph'), import('./facts')]);
+  const d: Doc = { path: e.path, name: e.name, modified: e.modified, units: e.units };
+  const head = (n: number, k: number) => e.units.slice(0, n).map(u => u.text.slice(0, k)).join(' ');
+  const a = linesAddUp(e.units.slice(0, 3).map(u => u.text).join('\n'));
+  let off: AskSum['off'] = null;
+  for (const u of e.units) { const r = linesAddUp(u.text); if (r) { if (!r.ok && r.why) off = { where: u.where, page: u.page, why: r.why }; break; } }
+  let h = 0x811c9dc5, n = 0;
+  for (const u of e.units) { const t = `${n ? '\n' : ''}${u.text}`; for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 0x01000193); n += t.length; }
+  const x: AskSum = { facts: factsOf(d), r6: REMIND.test(head(1, 600)), r40: REMIND.test(head(2, 4000)), adds: a ? { ok: a.ok, sum: a.sum, stated: a.stated } : null, off, tk: `text:${h >>> 0}:${n}` };
+  return { v: ASK_V, x };
+}
+
+let hooked = false;
+/** From now on, Ask's summary is made of every file as it is read (one reading serves Your files and Ask alike). */
+export async function summarizeForAsk() {
+  if (hooked) return;
+  hooked = true;
+  (await import('../search/folders')).summarizeWith('ask', e => askSum(e));
+}
+
+let made: { at: number; docs: Doc[] } | null = null, changed = 0, watching = false;
+/** The files Ask reads, without their words (lazy), each with its summary. Files read before Ask kept summaries get one
+ *  now, their words read from disk a few at a time (once). */
+export async function indexDocs(pause?: () => Promise<unknown>): Promise<Doc[]> {
   if (!('__TAURI_INTERNALS__' in window)) return [];
-  const [{ indexed }, { askSettings }] = await Promise.all([import('../search/folders'), import('./ask-settings')]);
+  const [F, { askSettings }] = await Promise.all([import('../search/folders'), import('./ask-settings')]);
+  if (!watching) { watching = true; F.onIndexChange(() => { changed++; }); }
+  await summarizeForAsk();
+  if (await F.fillSums('ask', ASK_V, e => askSum(e), pause)) changed++;
+  /* (the same list while the index is unchanged, so what is worked out from it once is not worked out again) */
+  if (made && made.at === changed) return made.docs;
   /* (folders switched off in Ask's settings are not read here; the search box still has them) */
   const skip = new Set(askSettings().skip);
-  return (await indexed()).filter(e => !skip.has(e.folder)).map(e => ({ path: e.path, name: e.name, modified: e.modified, units: e.units }));
+  const docs = (await F.indexed()).filter(e => !skip.has(e.folder)).map((e): Doc => {
+    const a = e.sum?.ask?.v === ASK_V ? e.sum.ask.x as AskSum : undefined;
+    return { path: e.path, name: e.name, modified: e.modified, units: [], lazy: true, facts: a?.facts, ask: a };
+  });
+  made = { at: changed, docs };
+  return docs;
+}
+
+/** The files with the words of the newest read in, a few at a time, until `budget` letters (the rest as they came). For
+ *  what is learned in the background: the same memory with ten files or a million. */
+export async function newestWords(docs: Doc[], pause?: () => Promise<unknown>, budget = 12_000_000): Promise<Doc[]> {
+  const F = await import('../search/folders');
+  const order = docs.filter(d => d.lazy).sort((a, b) => (b.modified ?? 0) - (a.modified ?? 0));
+  const got = new Map<string, Doc['units']>();
+  let used = 0;
+  for (let i = 0; i < order.length && used < budget; i += 40) {
+    const part = await F.filesWords(order.slice(i, i + 40).map(d => d.path));
+    for (const [p, e] of part) { if (used >= budget) break; got.set(p, e.units); used += e.units.reduce((n, u) => n + u.text.length, 0); }
+    await pause?.();
+  }
+  return docs.map(d => { const u = got.get(d.path); return u ? { ...d, units: u, lazy: undefined } : d; });
+}
+/** A file's words, for one that came without them. */
+export async function wordsFor(d: Doc): Promise<Doc> {
+  if (!d.lazy) return d;
+  const units = await (await import('../search/folders')).wordsOfFile(d.path);
+  return { ...d, units, lazy: undefined };
+}
+
+/** The files with their words, for a question: of the files that came without them, only the `most` the word list
+ *  says fit the question best are read (by its words, their other spellings and other words for them). The rest stay
+ *  as they came, without words: what is known of them (kind, sender, dates, totals) still answers. */
+export async function withWords(docs: Doc[], question: string, most = 300): Promise<Doc[]> {
+  if (!docs.some(d => d.lazy)) return docs;
+  const [F, { lookupGroups }] = await Promise.all([import('../search/folders'), import('./find')]);
+  const groups = await lookupGroups(question, F.wordsFrom);
+  const want = groups.length ? new Set((await F.filesWith(groups, most)).map(x => x.l.path)) : new Set<string>();
+  const got = await F.filesWords(docs.filter(d => d.lazy && want.has(d.path)).map(d => d.path));
+  const out: Doc[] = [];
+  for (const d of docs) {
+    if (!d.lazy) { out.push(d); continue; }
+    const e = got.get(d.path);
+    out.push(e ? { ...d, units: e.units, lazy: undefined } : d);
+  }
+  return out;
 }

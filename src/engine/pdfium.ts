@@ -87,6 +87,14 @@ export class Renderer {
   private bytes = 0;
   private drawing = new Map<string, Promise<string>>(); /* renders in flight, by cache key */
 
+  /** Ends the engine, its worker and all the memory it took (WebAssembly memory only grows while it lives): the next
+   *  call starts a new one. For a reader of its own, such as the folder index's, let go when its work is done. */
+  dispose() {
+    const e = this.made; this.made = null;
+    for (const id of [...this.loaded.keys()]) this.dropUrls(id);
+    this.loaded.clear(); this.pending.clear(); this.inUse.clear(); this.drawing.clear(); this.files.clear();
+    try { (e as unknown as { destroy?: () => unknown } | null)?.destroy?.(); } catch { /* already gone */ }
+  }
   /** Starts the engine now, so the first file opens at once (called when the app is idle after starting). */
   warm() { void this.engine; }
   private static make(): Engine {

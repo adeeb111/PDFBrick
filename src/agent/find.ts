@@ -9,44 +9,14 @@ import { alike, type Meaning } from './meaning';
 import { Capped, RAM_BUDGET } from './memory';
 import { datesIn } from './when';
 import { aimedAtAI } from './hidden';
+import type { Facts } from './ontology';
+import type { AskSum } from './ask-docs';
 
-export interface Doc { path: string; name: string; modified?: number; /** how much more this entry counts (an everyday command over a rare one) */ boost?: number; /** which version of an open file this is (it has no date of its own) */ rev?: string; /** answers only when it has every word of the question (the built-in packs: general text that would fit too much) */ strict?: boolean; units: { where: string; page?: number; text: string }[] }
+export interface Doc { path: string; name: string; modified?: number; /** how much more this entry counts (an everyday command over a rare one) */ boost?: number; /** which version of an open file this is (it has no date of its own) */ rev?: string; /** answers only when it has every word of the question (the built-in packs: general text that would fit too much) */ strict?: boolean; units: { where: string; page?: number; text: string }[]; /** its words are not here: they stay on disk until a question needs them (ask-docs.ts, withWords) */ lazy?: boolean; /** what it is, worked out when it was read (its words are not needed for it) */ facts?: Facts; /** the rest Ask keeps of it (ask-docs.ts) */ ask?: AskSum }
 export interface Passage { path: string; name: string; /** the file's version (when it last changed), so an answer can tell when its source has changed since */ modified?: number; where: string; page?: number; text: string; score: number; covered: number; /** the share of the question's weight it holds: its rare words count most (0 to 1) */ sure?: number; /** every word of the question is in it, or its source answers only then */ all?: boolean; strict?: boolean; /** the rarest word it shares with the question, 0 to 1 */ rare?: number; hits?: number; /** words matched as written, not by a spelling guess */ exact?: number; /** the question names it: a word of its title is in the question */ named?: boolean; /** how near in meaning (0 to 1), with the meaning model */ near?: number; /** how near its nearest sentence is */ line?: number }
 
-/** Words that ask, point or join: they say nothing about what to look for. */
-const QUIET = new Set(('a an and are as at be been but by can could did do does for from had has have how i if in into is it its me my ' +
-  'of on or our please show tell than that the their them there these they this those to us was we were what when where which who whom ' +
-  'whose why will with would you your about any all find get give list much many say says said need want know let lets one ones some ' +
-  'pdfbrick file files document documents page pages much many lot lots so too very just really also any there here its im get got cant dont doesnt isnt please ok okay hi hey thanks thank i\'m it\'s').split(' '));
-
-/** The words of a text that carry meaning, plain and lower case ("Invoices," → "invoice"). Numbers stay as written. */
-export function terms(text: string): string[] {
-  const out: string[] = [];
-  /* PDF/A, PDF/X and PDF/UA are names of their own, not "pdf" and a letter */
-  for (const m of text.toLowerCase().replace(/\bpdf\s?\/\s?(a|x|ua|e|vt)\b/g, 'pdf$1').matchAll(/[\p{L}\p{N}][\p{L}\p{N}'’.-]*/gu)) {
-    let w = m[0].replace(/['’.-]+$/, '').replace(/['’]s$/, '');
-    /* "Wi-Fi" is "wifi", "e-mail" is "email"; "well-known" is "well known", so it meets the spaced form either way
-       (a number such as 2026-03-04 keeps its dashes) */
-    if (/^\p{L}[\p{L}-]*-\p{L}+$/u.test(w)) {
-      const bits = w.split('-').filter(Boolean);
-      if (bits.every(b => b.length >= 3)) { for (const b of bits) if (!QUIET.has(b) && b.length <= 40) out.push(stem(b)); continue; }
-      if (w.length <= 12) w = w.replace(/-/g, '');
-    }
-    if (!w || QUIET.has(w) || w.length > 40) continue;
-    out.push(/^\d/.test(w) ? w.replace(/[,]/g, '') : stem(w));
-  }
-  return out;
-}
-/** A word without its ending, so "invoices", "invoiced" and "invoicing" are found as one. */
-export function stem(w: string): string {
-  if (w.length <= 4 || /\d/.test(w)) return w;
-  /* expire, expires, expired → expir: a final e goes too, so every form is one word (agree, agreed → agre; close,
-     closed → clos: the s left once "ed" goes is the word's own, not a plural) */
-  const r0 = w.replace(/(?:ies)$/, 'y').replace(/(?:sses)$/, 'ss');
-  const r1 = r0.replace(/(?:ing|ed)$/, '');
-  const r = r1 !== r0 ? r1 : r0.replace(/([^s])s$/, '$1');
-  return r.length >= 5 ? r.replace(/e$/, '') : r;
-}
+import { terms, stem } from '../search/terms';
+export { terms, stem, QUIET } from '../search/terms';
 
 interface Chunk { d: Doc; where: string; page?: number; text: string; tf: Map<string, number>; len: number }
 /** A page is long; it is read in pieces of a few sentences, so the passage shown is the part that answers. */
@@ -253,6 +223,29 @@ const SAME_BEGINS = new Set<string>();
 }
 /** A word the files have is one a synonym asks for: the whole word, or one that begins with it. */
 const fits = (w: string, x: string) => (x.endsWith('$') ? w === x.slice(0, -1) : w.startsWith(x));
+
+/** The words to look up in the word list for a question (store.filesWith): each word of it with the words the files have
+ *  for it: itself, else the nearest spelling the files have (a letter or two off, for words of five letters or more);
+ *  the words that mean the same (SAME); and the words your files use with it (vocab.related). `wordsFrom` lists the
+ *  words the files have that begin with something. */
+export async function lookupGroups(question: string, wordsFrom: (begin: string, most?: number) => Promise<string[]>): Promise<string[][]> {
+  const out: string[][] = [];
+  for (const q of [...new Set(terms(question))]) {
+    const g = new Set<string>();
+    const near = await wordsFrom(q, 1);
+    if (near[0] === q) g.add(q);
+    else if (q.length >= 5 && !/\d/.test(q)) {
+      /* (spelling: words that begin as it does, a letter or two off; the first two letters are trusted) */
+      const most = q.length <= 6 ? 1 : 2;
+      for (const w of await wordsFrom(q.slice(0, 2), 20_000)) if (Math.abs(w.length - q.length) <= most && distance(w, q) <= most) g.add(w);
+    }
+    const syn = SAME[q] ?? SAME[[...SAME_BEGINS].find(k => k.length >= 5 && q.length >= 5 && (q.startsWith(k) || k.startsWith(q))) ?? ''] ?? [];
+    for (const x of syn) for (const w of await wordsFrom(x.endsWith('$') ? x.slice(0, -1) : x, 6)) if (fits(w, x)) g.add(w);
+    for (const [w] of related(q)) g.add(w);
+    if (g.size) out.push([...g]);
+  }
+  return out;
+}
 
 /** The files a request is about ("all March invoices", "the Acme contracts"), by their names and words. */
 export function filesAbout(docs: Doc[], subject: string): Doc[] {

@@ -376,7 +376,7 @@ async function respondTo(text: string, src: Sources): Promise<Reply> {
        passage the best line is in and what follows it in the file, and only failing both the answer's lines) */
     if (St.wantsSteps(text) && r.cites[0]) {
       const c = r.cites[0], all = [...await src.docs().catch(() => [] as Doc[]), ...await src.packs?.().catch(() => [] as Doc[]) ?? []];
-      const d = all.find(x => x.path === c.path), i = d ? d.units.findIndex(u => u.where === c.where) : -1;
+      const found = all.find(x => x.path === c.path), d = found ? await (await import('./ask-docs')).wordsFor(found) : undefined, i = d ? d.units.findIndex(u => u.where === c.where) : -1;
       /* a "Steps" section (the app's own guides) is the steps; else the cited passage and the running text after it
          (lines, paragraphs, pages), never into another section */
       const own = d?.units.find(u => /^steps$/i.test(u.where));
@@ -591,7 +591,8 @@ async function answerTo(text: string, src: Sources): Promise<Reply> {
     if (!src.attached.length) {
       /* misspelled doing words read as what they are ("spredsheet" is not a file's name) */
       const subject = subjectOf(tokens(unsaid).map(x => (x.fixed ? x.word : x.said)).join(' '), DOING);
-      const all = await src.docs();
+      /* (the files' words are read only for those the word list says are about the subject) */
+      const all = subject ? await (await import('./ask-docs')).withWords(await src.docs(), subject) : await src.docs();
       /* "all invoices from Acme over $500": by kind, name and amount first; else by the words that name them */
       const a = askOf(text, all, src.now, w => !subjectOf(tokens(w).map(x => x.word).join(' '), DOING));
       const docs = a ? filterBy({ ...a, sum: false }, all).map(x => x.d) : subject ? narrow(filesAbout(all, subject)) : span ? narrow(all) : [];
@@ -604,7 +605,8 @@ async function answerTo(text: string, src: Sources): Promise<Reply> {
     return answered && mixed ? { kind: 'multi', parts: [answered, { q: mixed.act, reply: plan }] } : plan;
   }
 
-  let docs = await src.docs();
+  /* (of the indexed files, only those the word list says fit the question have their words read: ask-docs.ts) */
+  let docs = await (await import('./ask-docs')).withWords(await src.docs(), text);
   /* files given with a question are searched too (their words, not their pictures) */
   if (src.attached.length) {
     const { textUnits } = await import('../search/extract'), given: Doc[] = [];
@@ -943,6 +945,8 @@ async function linesOff(docs: Doc[]): Promise<(Cite & { why: string })[] | undef
   const { linesAddUp } = await import('./facts');
   const out: (Cite & { why: string })[] = [];
   for (const d of docs) {
+    /* (a file of the index brings what was found when it was read) */
+    if (d.lazy) { const o = d.ask?.off; if (o) out.push({ path: d.path, name: d.name, where: o.where, page: o.page, why: o.why }); continue; }
     const u = d.units.find(x => linesAddUp(x.text));
     const r = u ? linesAddUp(u.text) : null;
     if (r && !r.ok && r.why) out.push({ path: d.path, name: d.name, where: u!.where, page: u!.page, why: r.why });

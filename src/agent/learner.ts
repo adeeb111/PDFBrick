@@ -1,5 +1,5 @@
 // Ask learning by itself while PDFBrick is open, so it is ready when you ask. Your folders are read once and kept on this
-// PC (the index); after that they are only looked at for new or changed files every four hours while the app is open, when it opens if
+// PC (the index); after that they are only looked at for new or changed files once a day while the app is open, when it opens if
 // the last look is older than that, or when you ask ("check my files"). Unchanged files are not read again. What Ask
 // learns from the index (its facts, the names that come back) is worked out in quiet moments, again only when the
 // index changed. It never runs with the app closed and never wakes the computer. It also says your reminders.
@@ -29,18 +29,21 @@ export async function learnOnce(): Promise<Learning> {
   const docs = await indexDocs(), { isHeld } = await import('../secure/redact-hold');
   /* (a file held while this pass runs, after words were taken out of it in an open document, is left out of what is
      kept: redact-hold.ts) */
-  const live = () => docs.filter(d => !isHeld(d.path));
+  /* the words of the newest files, up to a budget, are read from disk for what is learned from words (the rest are
+     known by what was kept of them when read: kind, sender, dates, totals); memory stays the same however many files */
+  const rich = await (await import('./ask-docs')).newestWords(docs, quiet);
+  const live = () => rich.filter(d => !isHeld(d.path));
   const [{ learnedFrom }, { retrieve, warmFacts }] = await Promise.all([import('./habits'), import('./find')]);
   await quiet();
-  /* the search index of the files, built now so the first question does not wait for it */
-  retrieve(docs, 'warm');
+  /* the search index of the files that came with their words (an index file's words are read for each question) */
+  retrieve(docs.filter(d => !d.lazy), 'warm');
   /* (and the rest a first question needs: the company names, the typing tables, what was learned before) */
   (await import('./frame')).namesIn(docs);
   await Promise.all([import('./plain').then(P => P.loadPlain()), import('./graph').then(G => G.loadGraph()), import('./vocab').then(V => V.loadVocab()), import('./knowledge').then(K => K.loadKnow())]).catch(() => undefined);
   /* the facts in every piece of them (a label and its value), read in steps of 200 pieces between your keys and clicks */
   await warmFacts(docs, quiet);
   await quiet();
-  const l = learnedFrom(docs);
+  const l = learnedFrom(rich);
   /* the words your files use: acronyms as they spell them out, and the words that come together (vocab.ts) */
   await (await import('./vocab')).learnVocab(live(), quiet);
   await quiet();
@@ -71,12 +74,12 @@ export async function remindNow(now = new Date(), say?: (text: string) => void) 
   return out;
 }
 
-const EVERY = 4 * 60 * 60_000, OFFERED = 'pdfbrick.index.offered';
+const OFFERED = 'pdfbrick.index.offered';
 let learnedAt = '';
 /** Looks for new or changed files in your folders (quietly, giving way to you), then learns from what changed. */
 export async function checkFiles(force = false, quiet = !force): Promise<void> {
   const F = await import('../search/folders');
-  if (!force && Date.now() - F.lastChecked() < EVERY) return;
+  if (!force && Date.now() - F.lastChecked() < F.RECHECK) return;
   if (!(await F.indexFolders()).folders.length) return;
   /* (gentle unless you asked: "check my files") */
   await F.refreshIndex(undefined, undefined, quiet);
@@ -134,13 +137,15 @@ export function startLearner() {
   if (started) return;
   /* (each round asks the AI switch first: off, or on AI apps, nothing is read, learned or noticed; ../ai/switch.ts) */
   started = true;
+  /* any reading of the folders (Recheck in Your files, the search, Ask's own) is learned from when it ends */
+  void import('../search/folders').then(F => F.onReadDone(() => { void learnIfChanged().then(noticeIfDue).catch(() => undefined); }));
   for (const ev of ['keydown', 'pointerdown', 'wheel']) addEventListener(ev, () => { lastInput = Date.now(); }, { capture: true, passive: true });
   const say = (text: string) => void import('../app/dom').then(m => m.toast(text));
   /* (a few seconds after opening, so starting the app is never slower) */
   window.setTimeout(() => {
     const on = () => askOn();
     if (on()) void learnIfChanged().then(() => checkFiles()).then(() => firstRun()).catch(() => undefined);
-    /* (every half hour it only asks whether four hours have passed: nothing is read until they have) */
+    /* (every half hour it only asks whether a day has passed: nothing is read until it has) */
     window.setInterval(() => { if (on()) void checkFiles().catch(() => undefined); }, 30 * 60_000);
     if (on()) void remindNow(new Date(), say);
     window.setInterval(() => { if (on()) void remindNow(new Date(), say); }, 60_000);
