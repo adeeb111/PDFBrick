@@ -20,17 +20,33 @@ export async function around(given: Doc[], question: string, files = 8): Promise
   return want.map(p => by.get(p)).filter((d): d is Doc => !!d);
 }
 
-/** The index's figures for MindBot to weigh a question's words by (its Corpus): how many files there are and how
- *  many have each word, from the word list on disk. MindBot counts pieces of files; PDFBrick's list counts files, so
- *  the figures are per file (a word's rarity among files), with the pieces' length taken from the files handed over.
- *  Null when the files came with their words (no index: MindBot counts them itself). */
-export async function corpusOf(all: Doc[], docs: Doc[], question: string) {
-  if (!all.some(d => d.lazy) || !docs.length) return null;
-  const [F, { lookupGroups }] = await Promise.all([import('../search/folders'), import('../agent/find')]);
-  const words = [...new Set((await lookupGroups(question, F.wordsFrom)).flat())];
-  const df = await F.wordCounts(words);
-  const units = docs.flatMap(d => d.units), avg = units.reduce((n, u) => n + u.text.split(/\s+/).length, 0) / Math.max(1, units.length);
-  return { N: all.length, len: Math.round(all.length * avg), df, paths: new Set(all.map(d => d.path)) };
+/** The index's figures for MindBot to weigh a question's words by (its Corpus): how many files Ask reads and how many
+ *  have each word. MindBot looks words up in its own forms (`terms` from mindbot/folder, MB-16, fixed in MindBot
+ *  4647c93), PDFBrick's word list on disk keeps its own. The table is also the files' words for MindBot: it fixes a
+ *  spelling ("vacaton") and finds a word's other forms ("expire", "expires") among its keys, so every word of the files
+ *  handed over is in it, counted among them; each word of the question is counted on disk in PDFBrick's forms and keyed
+ *  in MindBot's, never below the files handed over that have it (a word list not yet written, or a word the two split
+ *  apart, never reads as in no file). Without an index (the files came with their words) every file is counted here. MindBot counts pieces of files; this counts files, so the figures are per file,
+ *  with the pieces' length taken from the files handed over. (Never null: since MindBot 4a9a4a1 no figures means
+ *  figures with no word in any file, and nothing is found: MINDBOT-BUGS.md MB-32.) */
+export async function corpusOf(all: Doc[], handed: Doc[], question: string) {
+  const [{ terms: mbTerms }, { terms: pbTerms }] = await Promise.all([import('mindbot/folder'), import('../search/terms')]);
+  const lazy = all.some(d => d.lazy);
+  /* MindBot's form of each word of the question, with PDFBrick's forms of the same word */
+  const forms = new Map<string, Set<string>>();
+  for (const w of question.split(/\s+/)) for (const m of mbTerms(w)) { const s = forms.get(m) ?? new Set<string>(); for (const p of pbTerms(w)) s.add(p); forms.set(m, s); }
+  const onDisk = lazy && forms.size ? await (await import('../search/folders')).wordCounts([...new Set([...forms.values()].flatMap(s => [...s]))]) : new Map<string, number>();
+  /* (the files whose words are here: those handed over, or every file when there is no index) */
+  const counted = lazy ? handed : all.filter(d => !d.lazy);
+  const df = new Map<string, number>();
+  for (const d of counted) for (const w of new Set(mbTerms(d.units.map(u => u.text).join('\n')))) df.set(w, (df.get(w) ?? 0) + 1);
+  for (const [m, ps] of forms) {
+    const n = Math.max(df.get(m) ?? 0, ...[...ps].map(p => onDisk.get(p) ?? 0));
+    if (n) df.set(m, n);
+  }
+  const units = (handed.length ? handed : counted).flatMap(d => d.units), avg = units.reduce((n, u) => n + u.text.split(/\s+/).length, 0) / Math.max(1, units.length);
+  const N = Math.max(all.length, 1);
+  return { N, len: Math.max(1, Math.round(N * avg)), df, paths: new Set(all.map(d => d.path)) };
 }
 /** How many letters of words a question about every file may hand MindBot (about 48 MB in the worker as text). */
 export const ALL_BUDGET = 24_000_000;
@@ -40,9 +56,8 @@ export function remoteFrom(src: Sources, o: { hits?: Map<string, { k: number; pa
   let docs: Promise<Doc[]> | undefined;
   const files = () => (docs ??= src.docs().catch(() => [] as Doc[]));
   return {
-    /* (corpus: null. The index's word counts, corpusOf, are keyed by PDFBrick's word forms and MindBot looks words up
-       in its own, which it does not export: a word spelt apart reads as in no file. MINDBOT-BUGS.md MB-16) */
-    around: async (q, n) => ({ docs: await around(await files(), q, n), corpus: null }),
+    /* (with the index's word counts in MindBot's own word forms: corpusOf) */
+    around: async (q, n) => { const all = await files(), docs = await around(all, q, n); return { docs, corpus: await corpusOf(all, docs, q) }; },
     /* every file, for a question about all of them: the newest up to a fixed budget of words (MINDBOT-BUGS.md MB-15:
        MindBot cannot take what PDFBrick worked out of each file when it was read, so the rest are not handed over) */
     all: async () => { const ds = await files(); return ds.some(d => d.lazy) ? (await (await import('../agent/ask-docs')).newestWords(ds, undefined, ALL_BUDGET)).filter(d => !d.lazy) : ds; },

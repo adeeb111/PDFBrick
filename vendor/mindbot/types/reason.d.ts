@@ -67,8 +67,10 @@ export declare function counterOf(text: string, known: Background, disjoint?: re
     sources: string[];
     rules: string[];
 } | null;
-/** "I had 5 apples and ate 2, how many are left?", "if I have 10 dollars and spend 4, how much is left?",
- *  "I have 3 books and buy 2 more, how many do I have?": one taking away or adding, worked out and shown. */
+/** "I had 5 apples and ate 2, how many are left?", "if I have 10 euros and spend 4, how much is left?",
+ *  "I have 3 books and buy 2 more, how many do I have?": one taking away or adding, worked out and shown. The question
+ *  decides what is answered: what is left or had in all, the number taken or added ("how many did I eat?"), what there
+ *  was at first, or one more step said with it ("…after giving away 1?"). Money stays in its own currency. */
 export declare function wordProblem(text: string): string | null;
 export declare const HOLIDAY: Record<string, [number, number]>;
 export declare const MONTHS: string[];

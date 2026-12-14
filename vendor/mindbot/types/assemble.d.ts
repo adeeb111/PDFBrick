@@ -36,5 +36,12 @@ export declare function evidenceOf(r: Reply): Evidence[];
 /** words that make a question about files */
 export declare const FILE_WORDS: RegExp;
 export declare function settle(r: Reply): Reply;
+/** "Is the Zebra code red?" answered with the one line that says red: the files are asked what it is, and when another
+ *  file gives it another value, the files disagree. The answer is the same whichever value the question names, never
+ *  the one the question suggested (chat.ts respond). */
+export declare function yesNoAcross(text: string, r: Reply, given: {
+    whole?: boolean;
+    why?: string[];
+}, ask: (q: string) => Promise<Reply>): Promise<Reply>;
 /** The reply that may be said, judged by every rule (chat.ts respond: every reply goes through here) */
 export declare function assemble(text: string, given: Reply): Promise<Reply>;

@@ -9,7 +9,8 @@ import type { Doc, Corpus } from './find';
 export interface Cite {
     path: string;
     name: string;
-    where: string; /** the part of the file the line is in (its first 600 characters): what the answer rests on holds the names it holds, though the line itself doesn't name them */
+    where: string; /** the file's opening lines (its title, number, sender): what each of its lines is about, for the checks on the reply (PDFBrick pilot MB-19) */
+    head?: string; /** the part of the file the line is in (its first 600 characters): what the answer rests on holds the names it holds, though the line itself doesn't name them */
     part?: string;
     page?: number; /** the file's version when it was cited */
     ver?: number; /** what the file is and holds ("Invoice · Acme Ltd · $3,100.00 · 4 Mar 2026") */
@@ -146,7 +147,8 @@ export type Reply = ({
         prev?: {
             a: string;
             year?: number;
-        };
+        }; /** when the card this reply left was made (null: it took the card away), so Undo never takes back a newer change */
+        at?: number | null;
     }; /** where it came from, when it is MindBot's built-in knowledge (a pack): shown with it */
     from?: string;
 } | {
@@ -189,7 +191,8 @@ export type Reply = ({
         files: number;
     }[];
 }) & {
-    lead?: string; /** up to three short messages to send next with one tap (style.ts: nextSteps) */
+    language?: string;
+    /** a short line before the reply: a greeting back, or a kind word when the question sounds frustrated */ lead?: string; /** up to three short messages to send next with one tap (style.ts: nextSteps) */
     next?: string[]; /** the folder where Ask's words wait to be translated (shown with a button to open it) */
     langDir?: string; /** something the app can run next (Host.measure's offer): a button; the app runs it, and only when it is pressed */
     offer?: Offer;
@@ -221,6 +224,14 @@ export interface Sources {
     };
     /** The indexed files (Your files ▸ Folders). */
     docs(): Promise<Doc[]>;
+    /** Every file, for what is asked about all of them (is there any file, which names the files hold, what was learned
+     *  from them): with a folder index, docs() holds only the files near the message's words. Each file by its saved
+     *  facts and the nearest whole, or every file whole with `whole`. Set by MindBot for each turn (chat.ts guarded);
+     *  without an index it is docs(). */
+    every?(o?: {
+        whole?: boolean; /** each file by its saved facts only, none whole (names, kinds) */
+        facts?: boolean;
+    }): Promise<Doc[]>;
     /** The folder index on disk (folder-index.ts FolderIndex), beside or instead of docs(): a question loads only the
      *  files that may answer it (and every file only for a question about all of them, such as a sum of invoices),
      *  scored as if every file were loaded. */

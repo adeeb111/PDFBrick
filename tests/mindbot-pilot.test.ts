@@ -3,6 +3,7 @@
 // for tools with its own words.
 import { it, expect, vi } from 'vitest';
 import './fake-idb';
+import { FACTS_V } from '../src/mindbot/facts';
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} });
 vi.mock('../src/app/state', () => ({ state: {}, renderer: {}, refresh: () => {}, controller: {} }));
 vi.mock('../src/app/dom', () => ({ esc: (s: string) => s, toast: () => {} }));
@@ -59,7 +60,7 @@ it('a question about every file gets each file as its saved facts, and only the 
   expect(inv.facts).toBeTruthy();
   expect(inv.chars).toBeGreaterThan(40);
   /* (saved beside the file, so the next question does not make them again) */
-  expect([...(await S.listed()).values()].every(l => l.sum?.mb?.v === 'mb1')).toBe(true);
+  expect([...(await S.listed()).values()].every(l => l.sum?.mb?.v === FACTS_V)).toBe(true);
   const got = await remote.docs(['C:\\Docs\\invoice-7.txt', 'C:\\Elsewhere\\secret.txt']);
   expect(got.map(d => d.name)).toEqual(['invoice-7.txt']);
   expect(got[0].units[0].text).toContain('Globex');

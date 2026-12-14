@@ -1,4 +1,10 @@
 import type { Doc, Corpus } from './find';
+/** The index's figures when it gives none (an app's own index, PDFBrick pilot MB-16): how many files there are, so a
+ *  word in a few of the files given, or in a few guides, is weighed as rare among all of them. Its word counts are
+ *  not known: none is assumed beyond the files given. */
+export declare function sizedCorpus(ix: {
+    size?(): number | Promise<number>;
+}, given: Doc[]): Promise<Corpus | null>;
 type Index = {
     around(question: string, o?: {
         files?: number;
@@ -7,10 +13,9 @@ type Index = {
         corpus: Corpus | null;
     }>;
     all(): Promise<Doc[]>;
+    size?(): number | Promise<number>;
     facts?(): Promise<Doc[]>;
     docs?(paths: string[]): Promise<Doc[]>;
 };
-/** Every file of the index: by its saved facts, and whole for the files the question will use. An index that keeps no
- *  facts gives every file whole, as before. */
 export declare function everyFile(ix: Index, text: string, now: Date): Promise<Doc[]>;
 export {};

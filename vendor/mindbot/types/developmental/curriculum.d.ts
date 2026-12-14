@@ -74,6 +74,10 @@ export type CurriculumProgress = {
         mastered: number;
         total: number;
     }>;
+    /** names a person can read (PDFBrick pilot MB-18): the next lesson's (its package's title and part, "Words and sentences,
+     *  part 1"), and each subject's ("English") */
+    nextName: string | null;
+    domainNames: Record<string, string>;
     /** English words the language memory has kept (consolidated lexemes) */
     words: number;
     claims: {

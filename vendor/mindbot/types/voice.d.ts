@@ -68,6 +68,10 @@ export declare const reminders: () => {
     q: string;
     e: Every;
 }[];
+/** The repeating reminders due now: on their day, at or past their time, each said once that day (kept, so a restart does
+ *  not say it again). For the app to call on its own clock (PDFBrick pilot MB-26: MindBot promised them, and no app
+ *  could read them). */
+export declare function dueReminders(now?: Date): string[];
 /** Whether a reminder's day is today. */
 export declare function onDay(rule: string, d: Date): boolean;
 /** The notes kept with "remember …" that a phrase names: every word it names is in the note. */

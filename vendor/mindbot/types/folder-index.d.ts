@@ -35,6 +35,7 @@ export interface FolderStats {
 /** A file in a folder that is read on its own, without the person picking it: Downloads, Documents, Desktop. First to
  *  be cut when space runs out, and read last. */
 export declare const isLowFolder: (path: string) => boolean;
+export { terms, stem } from './find.js';
 /** For an app that keeps its own index: what to save beside a file when it reads it, and give back as the file (with
  *  `units: []`) from its index's `facts()`, so a question about every file needs no file's text (PDFBrick pilot
  *  MB-15). Plain JSON. */

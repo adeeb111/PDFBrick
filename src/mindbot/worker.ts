@@ -68,7 +68,9 @@ self.onmessage = async (e: MessageEvent<ToWorker>) => {
       post({ type: 'warmed', id: m.id, ms: Math.round(performance.now() - t0) });
     } else if (m.type === 'measure') {
       const s = started ? await started : undefined;
-      post({ type: 'measured', id: m.id, info: { heapMB: heapMB(), memory: s?.engine.bot.memory(), mode: s?.engine.bot.mode(), keys: s?.store.entries().length ?? 0 } });
+      /* (fit: whether MindBot runs light on this PC, and why: MindBot 8f87aac) */
+      const fit = s ? await s.engine.bot.fit().catch(() => undefined) : undefined;
+      post({ type: 'measured', id: m.id, info: { heapMB: heapMB(), memory: s?.engine.bot.memory(), mode: s?.engine.bot.mode(), fit, keys: s?.store.entries().length ?? 0 } });
     }
   } catch (err) { post({ type: 'failed', id: (m as { id: number }).id, error: String((err as Error)?.message ?? err) }); }
 };

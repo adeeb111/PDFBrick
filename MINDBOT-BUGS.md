@@ -6,7 +6,7 @@ when the trial could not go on otherwise, and marks it `TEMP` in the code.
 
 - **MindBot commit:**
   - MB-1 to MB-7 were found at `8ec10b4`, and MB-8 to MB-13 at `1bd8187`.
-  - MB-14 onward were found at `31472da` (main, now pinned: `vendor/MINDBOT-PIN.md`).
+  - MB-14 to MB-31 were found at `31472da`, and MB-32 onward at `8f87aac` (main, now pinned: `vendor/MINDBOT-PIN.md`).
 - **How MindBot was run:**
   - In PDFBrick's adapter (`src/mindbot/`), in a Web Worker, with `space: "pdfbrick"`, `autoStudy: false`,
     `lifecycle.relearnChanged: false`, `model: false`, and no research engine.
@@ -15,6 +15,18 @@ when the trial could not go on otherwise, and marks it `TEMP` in the code.
 - **Test references:** "Test" names a PDFBrick test, run against MindBot with `npx vitest run --config
   vitest.mindbot.config.ts <file>`. Add `MINDBOT_WHOLE=1` to hand MindBot every file directly instead of the folder
   index. "In the app" means the desktop app over 2,110 indexed files (2,050 made-up files and the 60 probe files).
+
+## Status at `8f87aac` (14 December 2026)
+
+PDFBrick is now pinned to `8f87aac` (`vendor/MINDBOT-PIN.md`): MindBot main with the pilot's round-2 fixes and Ask
+opening light on a small or busy PC (`MindBot.fit()`). Of the 508 Ask tests, 37 are worse with MindBot (42 at
+`bf293a0`). 6 pass now that failed; 1 newly fails (MB-33).
+
+- **MB-32, found at this pin and blocking:** through an app's own index, every question about a file was "I couldn't
+  find that in your files." PDFBrick works around it for good, not as a TEMP: it now gives the index's word counts in
+  MindBot's word forms (MB-16 is fixed), which the SDK asks for anyway (`src/mindbot/remote.ts` `corpusOf`).
+- **MB-16:** fixed in MindBot (`terms` and `stem` from `mindbot/folder`); PDFBrick uses them.
+- **Saved facts** are made again once (`FACTS_V` `mb2`): MindBot reads amounts and ranges differently since `bf293a0`.
 
 ## Status at `bf293a0` (13 December 2026, evening)
 
@@ -590,6 +602,38 @@ test files. They didn't happen with fewer files or shorter conversations.
 - **Cause:** src/find.ts:237 uses the index's figures only when some loaded piece came from the index (`all.some(c => corpus.paths.has(…))`); when the index found no file, rarity (idf, find.ts:252) is counted over the guide pieces alone. "pdfa" is in several guide entries, so its `rare` is 0.573 (0.661 when the 2,000 files are counted), under the 0.6 that find.ts:401 (`notOneCommonWord`) needs for a one-word question. The host's file count (`index.size()`, which MindBot already reads, lanes/search.ts:86) is not used for rarity either. (PDFBrick's `around` returns `corpus: null`, src/mindbot/remote.ts:31, but even a corpus would be ignored here because of line 237.)
 - **Minimal repro (checked against vendor/mindbot find chunk):** packs = 15 strict guide docs: `{path:'pack:guide:a', name:'Guide · PDF/A for archiving', strict:true, units:[{where:'PDF/A for archiving', text:'Make a PDF/A copy, the version archives and courts ask for.'}]}`, `{…'pack:guide:b', 'Convert to PDF/A', 'Convert saves a PDF/A file.'}`, `{…'pack:guide:c', 'Check PDF/A', 'Check tells whether a file is valid PDF/A.'}` and 12 like `{…'pack:guide:x0', 'Tool 0', 'Tool number 0 merges, splits or rotates pages.'}`; `docs: async () => []`, `index: { around: async () => ({ docs: [], corpus: null }), all: async () => files, size: async () => 200 }` where files = 200 docs like `{path:'C:/f/1.txt', name:'1.txt', units:[{where:'Page 1', page:1, text:'Invoice 1. Amount due: 1 dollars.'}]}`. Message `"what is PDF/A?"` → `none`. `retrieve(packs, 'what is PDF/A?')` gives rare 0.379, found false; `retrieve([...files, ...packs], …)` gives rare 0.621, found true.
 - **Test:** tests/agent-stress.test.ts "answers from its guides when the files have nothing"
+
+## MB-32. Through an app's own index with no word counts, nothing in any file is found
+
+- **What I asked:** "what is the monthly rent?" with one file, "The monthly rent is $1,450, due on the first of each
+  month.", given through `Sources.index` (`around` returns it with `corpus: null`, `size()` is 1) and `docs` empty.
+- **What MindBot did:** `{ kind: 'none', text: "I couldn't find that in your files." }`, steps "Searched 1 file, by
+  words. Words looked for: monthly, rent. Nothing matched." `bf293a0` answers it with the line.
+- **What it should do:** answer from the file, as it does when the same file comes through `docs`.
+- **Cause:** `4a9a4a1` (found with `git bisect`). With `corpus: null`, `sizedCorpus` (every-file.ts) makes figures with
+  the index's size and an empty `df`. `retrieve` (find.ts) then takes `df` from those figures and skips the words of every
+  piece whose path is in them, so no word of the file is in any file and `groupsOf` finds nothing. An app that gives no
+  word counts (the SDK says `around` *may*) loses every file question.
+- **Fix suggested:** when `corpus` is null, count the words of the pieces handed over (as before `4a9a4a1`) and take only
+  `N` from `size()`; or keep `paths` empty in `sizedCorpus` so the pieces are counted as "the rest".
+- **Minimal repro:** `createMindBot({ space: 'x' })`, then `respond('what is the monthly rent?', { docs: async () => [],
+  index: { around: async () => ({ docs: [lease], corpus: null }), all: async () => [lease], size: async () => 1 } })`.
+- **In PDFBrick:** not a TEMP. PDFBrick now gives the word counts (MB-16 is fixed), and these also hold the words of the
+  files handed over, which `groupsOf` uses as the files' words for spelling fixes ("vacaton") and other forms ("expire").
+  Without them, those two Ask tests failed too.
+
+## MB-33. "ugh, what is the security deposit??" keeps "ugh" as a word the file must have
+
+- **What I asked:** in a conversation, "hi", "hi, what is the monthly rent?", then "ugh, what is the security
+  deposit??", over one file: "OFFICE LEASE. Monthly rent: $1,500. Security deposit: $500." (test `ask-talk.test.ts`
+  "greets back in one line, then answers").
+- **What MindBot did:** the kind line first ("I know, that's annoying."), then "I don't know that, and it isn't in your
+  files." Steps: "about ugh security deposit … Words looked for: ugh, security, deposit … It holds 45% of what the
+  question weighs. Not enough". Given the file through `docs`, it says "I don't know: your files don't say. The nearest
+  line…", also wrong.
+- **What it should do:** take "ugh" as the frustration it already read (the kind line), not as a word to look for, and
+  answer "Security deposit: $500."
+- **Minimal repro:** `respond('ugh, what is the security deposit??', { docs: async () => [lease] })`.
 
 ## Seen again at `31472da`: earlier bugs in new forms
 
