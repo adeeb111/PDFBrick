@@ -29,17 +29,20 @@ export interface Listed extends Omit<Entry, 'units'> {
   sum?: Record<string, Sum>;
 }
 
-const DB = 'pdfbrick-index', FILES = 'files', LIST = 'list', WORDS = 'words', VOCAB = 'vocab', META = 'meta';
-/* (version 1 had the files' words in memory; version 2 adds the list, the word list and its vocabulary) */
-const VERSION = 2;
+const DB = 'pdfbrick-index', FILES = 'files', LIST = 'list', BLOCKS = 'blocks', META = 'meta';
+/* (version 1 had the files' words in memory; version 2 added the list and a word list of a record a word; version 3
+   keeps the word list in blocks of words: version 2's was far too slow to write on a busy PC, PC test 2026-12-14) */
+const VERSION = 3;
 
 let conn: Promise<IDBDatabase> | null = null;
 function db(): Promise<IDBDatabase> {
   conn ??= new Promise<IDBDatabase>((res, rej) => {
     const r = indexedDB.open(DB, VERSION);
-    r.onupgradeneeded = () => {
+    r.onupgradeneeded = ev => {
       const d = r.result;
-      for (const [name, key] of [[FILES, 'path'], [LIST, 'path'], [WORDS, null], [VOCAB, null], [META, null]] as const) {
+      /* (version 2's word list goes; it is made again in blocks from the words kept with each file: loaded) */
+      if ((ev as IDBVersionChangeEvent).oldVersion === 2) for (const old of ['words', 'vocab']) if (d.objectStoreNames.contains(old)) d.deleteObjectStore(old);
+      for (const [name, key] of [[FILES, 'path'], [LIST, 'path'], [BLOCKS, null], [META, null]] as const) {
         if (!d.objectStoreNames.contains(name)) d.createObjectStore(name, key ? { keyPath: key } : undefined);
       }
     };
@@ -85,9 +88,13 @@ function wordsOf(e: Entry): Set<string> {
 /* ---------------------------------------------------------------- the list, in memory */
 
 let cache: Promise<{ byPath: Map<string, Listed>; byId: Map<number, Listed> }> | null = null;
-/* next: the next file number; seg: the last batch of the word list; dead: entries left over from files read again or
-   gone; below: every file numbered below this has its words in the word list */
-let meta = { next: 1, seg: 0, dead: 0, below: 1 };
+/** One batch of the word list on disk: its number, and how many file numbers it holds (its size, for merging). */
+interface Seg { s: number; n: number }
+/* next: the next file number; seg: the last batch number given; dead: entries left over from files read again or
+   gone; below: every file numbered below this has its words in the word list; segs: the batches of the word list, oldest
+   first; drop: batches merged into another, whose blocks are deleted at the next writing; fmt: the word list's form */
+const fresh = () => ({ next: 1, seg: 0, dead: 0, below: 1, segs: [] as Seg[], drop: [] as number[], fmt: 3 });
+let meta = fresh();
 /** Counts the times the index was forgotten: work started before the last one writes nothing. */
 let forgotten = 0;
 export const generation = () => forgotten;
@@ -99,7 +106,8 @@ function loaded() {
     const d = await db();
     const tx = d.transaction([LIST, META, FILES]);
     const [list, m, nList, nFiles] = await Promise.all([req(tx.objectStore(LIST).getAll()), req(tx.objectStore(META).get('m')), req(tx.objectStore(LIST).count()), req(tx.objectStore(FILES).count())]);
-    if (m) meta = { below: 1, ...(m as Partial<typeof meta>) } as typeof meta;
+    /* (a word list of an older form is made again from the words kept with each file: every file is "late") */
+    if (m) meta = (m as Partial<typeof meta>).fmt === 3 ? { ...fresh(), ...(m as Partial<typeof meta>) } : { ...fresh(), next: (m as Partial<typeof meta>).next ?? 1 };
     const c = { byPath: new Map((list as Listed[]).map(l => [l.path, l])), byId: new Map((list as Listed[]).map(l => [l.id, l])) };
     /* (numbers given just before the app closed, and not yet written down: never given twice) */
     for (const l of c.byId.keys()) if (l >= meta.next) meta.next = l + 1;
@@ -107,7 +115,12 @@ function loaded() {
     if (nFiles > nList) await migrate(c);
     /* files read just before the app closed, whose words had not reached the word list yet: added from disk */
     const late = new Set([...c.byPath.values()].filter(l => l.id >= meta.below).map(l => l.path));
-    if (late.size) { await eachEntry(b => { for (const e of b) { const l = c.byPath.get(e.path); if (l) addWords(l.id, e); } }, 40, late); await flushWords(); }
+    if (late.size) {
+      await eachEntry(async b => { for (const e of b) { const l = c.byPath.get(e.path); if (l) addWords(l.id, e); } if (pendingFiles >= FLUSH_FILES || pendingPostings >= FLUSH_POSTINGS) await flushWords(); }, 40, late);
+      await flushWords();
+    }
+    /* (blocks of a batch the app closed while writing, or merged away and not yet deleted) */
+    await tidyBlocks();
     return c;
   })().catch(e => { cache = null; throw e; });
   return cache;
@@ -138,6 +151,21 @@ async function migrate(c: { byPath: Map<string, Listed>; byId: Map<number, Liste
 
 /* ---------------------------------------------------------------- the word list, on disk */
 
+/* Each batch of the word list (the files read since the last writing) is kept as blocks: its words in order, cut into
+   blocks of a few hundred, each one record under [batch, its last word]. A batch of 100,000 words is a few hundred
+   writes, not the 300,000 a record a word took (on 2 busy cores that was minutes a batch, and reading and Ask waited:
+   PC test 2026-12-14). A word is found in a batch by one read: the first block whose last word is not before it.
+   Batches are merged as they pile up (mergeSegs), so a word is a few reads however many files there are. */
+
+/** Part of one batch: its words in order, where each one's file numbers are in `ids` (from o[i] to o[i+1]). */
+interface Block { w: string[]; o: Uint32Array; ids: Uint32Array }
+/** A block holds at most this many words, or file numbers (a word in more files than that has a block of its own). */
+const BLOCK_WORDS = 512, BLOCK_IDS = 32_768;
+/** Blocks written in one go: what a read can wait for behind the writing. */
+const BLOCKS_A_TX = 16;
+/** Batches kept before the newest are merged whatever their sizes (a word is one read a batch). */
+const MOST_SEGS = 12;
+
 const pending = new Map<string, number[]>();
 let pendingFiles = 0, pendingPostings = 0;
 const FLUSH_FILES = 300, FLUSH_POSTINGS = 400_000;
@@ -145,42 +173,171 @@ function addWords(id: number, e: Entry) {
   for (const w of wordsOf(e)) { const l = pending.get(w); if (l) l.push(id); else pending.set(w, [id]); pendingPostings++; }
   pendingFiles++;
 }
+const byWord = (a: [string, unknown], b: [string, unknown]) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
+/** Cuts words in order (each with its file numbers) into blocks. */
+function blocksOf(list: Iterable<[string, ArrayLike<number>]>): Block[] {
+  const out: Block[] = [];
+  let w: string[] = [], o: number[] = [0], ids: number[] = [];
+  const cut = () => { if (w.length) out.push({ w, o: Uint32Array.from(o), ids: Uint32Array.from(ids) }); w = []; o = [0]; ids = []; };
+  for (const [word, l] of list) {
+    if (w.length >= BLOCK_WORDS || (w.length && ids.length + l.length > BLOCK_IDS)) cut();
+    w.push(word); for (let i = 0; i < l.length; i++) ids.push(l[i]); o.push(ids.length);
+  }
+  cut();
+  return out;
+}
+const segRange = (s: number) => IDBKeyRange.bound([s], [s + 1], false, true);
+/** Writes blocks of one batch, a few at a time, giving the thread back between. */
+async function putBlocks(s: number, blocks: Block[]) {
+  for (let i = 0; i < blocks.length; i += BLOCKS_A_TX) {
+    const d = await db(), tx = d.transaction(BLOCKS, 'readwrite'), st = tx.objectStore(BLOCKS);
+    for (const b of blocks.slice(i, i + BLOCKS_A_TX)) st.put(b, [s, b.w[b.w.length - 1]]);
+    await done(tx);
+    await new Promise(r => setTimeout(r, 0));
+  }
+}
+/** Deletes the blocks of batches merged away, and of a batch the app closed while writing (numbered after the last
+ *  batch written down). */
+async function tidyBlocks() {
+  const d = await db(), tx = d.transaction([BLOCKS, META], 'readwrite'), st = tx.objectStore(BLOCKS);
+  for (const s of meta.drop) st.delete(segRange(s));
+  st.delete(IDBKeyRange.lowerBound([meta.seg + 1]));
+  if (meta.drop.length) { meta.drop = []; tx.objectStore(META).put(meta, 'm'); }
+  await done(tx);
+}
+
+/** Blocks read lately (a batch's blocks only change when it is merged away or a redaction takes words out). */
+const blockCache = new Map<string, Block>();
+function cached(k: string, b?: Block): Block | undefined {
+  if (b) { blockCache.set(k, b); if (blockCache.size > 256) blockCache.delete(blockCache.keys().next().value!); return b; }
+  const got = blockCache.get(k);
+  if (got) { blockCache.delete(k); blockCache.set(k, got); }
+  return got;
+}
+/** Where a word is in a block (-1 when it is not there). */
+function at(b: Block, w: string): number {
+  let lo = 0, hi = b.w.length - 1;
+  while (lo <= hi) { const mid = (lo + hi) >> 1, x = b.w[mid]; if (x === w) return mid; if (x < w) lo = mid + 1; else hi = mid - 1; }
+  return -1;
+}
+/** For each word, its file numbers in each batch on disk (the batches as they are when asked). */
+async function onDisk(words: string[]): Promise<Map<string, Uint32Array[]>> {
+  const out = new Map<string, Uint32Array[]>(words.map(w => [w, []]));
+  const segs = meta.segs.map(x => x.s);
+  if (!words.length || !segs.length) return out;
+  const d = await db(), st = d.transaction(BLOCKS).objectStore(BLOCKS);
+  /* (first which block each word is in, then each block once) */
+  const where = new Map<string, [number, string]>();
+  await Promise.all(segs.flatMap(s => words.map(async w => {
+    const k = (await req(st.getAllKeys(IDBKeyRange.bound([s, w], [s + 1], false, true), 1)) as [number, string][])[0];
+    if (k) where.set(`${s}\u0000${w}`, k);
+  })));
+  const blocks = new Map<string, Block>();
+  await Promise.all([...new Set([...where.values()].map(k => `${k[0]}\u0000${k[1]}`))].map(async key => {
+    const have = cached(key);
+    if (have) { blocks.set(key, have); return; }
+    const [s, last] = key.split('\u0000');
+    const b = await req(st.get([Number(s), last])) as Block | undefined;
+    if (b) blocks.set(key, cached(key, b)!);
+  }));
+  for (const [sw, k] of where) {
+    const w = sw.slice(sw.indexOf('\u0000') + 1), b = blocks.get(`${k[0]}\u0000${k[1]}`);
+    if (!b) continue;
+    const i = at(b, w);
+    if (i >= 0) out.get(w)!.push(b.ids.subarray(b.o[i], b.o[i + 1]));
+  }
+  return out;
+}
+
 let flushing: Promise<void> = Promise.resolve();
-/* The batch being written: each piece leaves it once it is on disk. Reads take what is still in memory (pending and
-   this) with what is on disk, so a search never waits for the writing (PC test 2026-12-14: on 2 busy cores, one batch
-   of 400,000 words from big textbooks was minutes of writing, and every search and Ask question waited for all of it). */
+/* The batch being written. Reads take what is still in memory (pending and this) with what is on disk, so a search
+   never waits for the writing; a batch is read from disk only once it is written whole and listed in meta.segs, and
+   it leaves memory then, so nothing is counted twice or missed. */
 const inflight = new Map<string, number[]>();
-/** Words written to disk in one go: a read waits at most for one such piece. */
-const PIECE = 2000;
-/** Writes the words of the files read since the last time as one batch of the word list, a piece at a time. */
+/** Writes the words of the files read since the last time as one batch of the word list. Merging batches that piled
+ *  up comes after (the next writing waits for it; reading files does not). */
 export function flushWords(): Promise<void> {
   flushing = flushing.then(async () => {
     if (!pending.size) return;
-    const mine = forgotten, seg = ++meta.seg, below = meta.next, batch = [...pending];
+    const mine = forgotten, below = meta.next, batch = [...pending].sort(byWord);
     for (const [w, ids] of batch) inflight.set(w, ids);
+    const n = pendingPostings;
     pending.clear(); pendingFiles = pendingPostings = 0;
     try {
-      for (let i = 0; i < batch.length; i += PIECE) {
-        const piece = batch.slice(i, i + PIECE), last = i + PIECE >= batch.length;
-        const d = await db(), tx = d.transaction(last ? [WORDS, VOCAB, META] : [WORDS, VOCAB], 'readwrite'), words = tx.objectStore(WORDS), vocab = tx.objectStore(VOCAB);
-        for (const [w, ids] of piece) {
-          words.put(Uint32Array.from(ids), [w, seg]);
-          const g = vocab.get(w); g.onsuccess = () => vocab.put(((g.result as number | undefined) ?? 0) + ids.length, w);
-        }
-        /* (the files whose words are all on disk: only once the last piece is, so a batch cut short is read again) */
-        if (last) tx.objectStore(META).put({ ...meta, below }, 'm');
-        await done(tx);
-        for (const [w] of piece) inflight.delete(w);
-        if (!last) await new Promise(r => setTimeout(r, 0));
-      }
-      if (mine === forgotten) meta.below = below;
+      if (meta.drop.length) await tidyBlocks();
+      const s = ++meta.seg;
+      await putBlocks(s, blocksOf(batch));
+      if (mine !== forgotten) return;
+      meta.segs = [...meta.segs, { s, n }];
+      /* (the files whose words are all on disk: only now, so a batch cut short is read again) */
+      meta.below = below;
+      await saveMeta();
     } finally { inflight.clear(); }
   }).catch(() => { /* a batch not written is written again when the files are next read */ });
-  return flushing;
+  const written = flushing;
+  flushing = flushing.then(() => mergeSegs()).catch(() => { /* merged at the next writing */ });
+  return written;
 }
-/** The words still in memory (not yet on disk), for reads: a copy taken before the disk is read, so a piece written
- *  meanwhile is counted twice at worst (file numbers are a set; a count is a little high for a moment), never missed. */
+/** The words still in memory (not yet on disk), for reads. */
 function unwritten(): [string, number[]][] { return [...pending, ...inflight]; }
+
+/** Merges the newest batches while the newest is not much smaller than the one before (so sizes go up by halves and
+ *  there are few batches), or while there are too many. */
+async function mergeSegs() {
+  for (;;) {
+    const ss = meta.segs;
+    if (ss.length < 2) return;
+    const a = ss[ss.length - 2], b = ss[ss.length - 1];
+    if (b.n * 2 < a.n && ss.length <= MOST_SEGS) return;
+    if (!(await merge(a, b))) return;
+  }
+}
+/** The blocks of one batch in order, a few at a time. */
+async function* blocksIn(s: number): AsyncGenerator<Block> {
+  let after: string | undefined;
+  for (;;) {
+    const d = await db();
+    const range = after === undefined ? segRange(s) : IDBKeyRange.bound([s, after], [s + 1], true, true);
+    const got = await req(d.transaction(BLOCKS).objectStore(BLOCKS).getAll(range, 8)) as Block[];
+    if (!got.length) return;
+    for (const b of got) yield b;
+    const last = got[got.length - 1];
+    after = last.w[last.w.length - 1];
+  }
+}
+/** Each word of a batch with its file numbers, in order. */
+async function* wordsIn(s: number): AsyncGenerator<[string, Uint32Array]> {
+  for await (const b of blocksIn(s)) for (let i = 0; i < b.w.length; i++) yield [b.w[i], b.ids.subarray(b.o[i], b.o[i + 1])];
+}
+/** Merges two batches into a new one, a few blocks in memory at a time; file numbers of files no longer in the index
+ *  are left out. The new batch replaces the two once it is written whole. */
+async function merge(a: Seg, b: Seg): Promise<boolean> {
+  const c = await loaded(), mine = forgotten, s = ++meta.seg;
+  const A = wordsIn(a.s), B = wordsIn(b.s);
+  let x = await A.next(), y = await B.next(), n = 0;
+  let out: [string, Uint32Array][] = [];
+  const live = (l: Uint32Array) => { const k = l.filter(id => c.byId.has(id)); n += k.length; return k; };
+  const write = async (all = false) => {
+    if (!all && out.length < BLOCK_WORDS * BLOCKS_A_TX) return;
+    await putBlocks(s, blocksOf(out)); out = [];
+  };
+  while (!x.done || !y.done) {
+    if (mine !== forgotten) return false;
+    let w: string, l: Uint32Array;
+    if (y.done || (!x.done && x.value[0] < y.value[0])) { [w, l] = x.value!; x = await A.next(); }
+    else if (x.done || y.value[0] < x.value[0]) { [w, l] = y.value!; y = await B.next(); }
+    else { w = x.value[0]; const m = new Uint32Array(x.value[1].length + y.value[1].length); m.set(x.value[1]); m.set(y.value[1], x.value[1].length); l = m; x = await A.next(); y = await B.next(); }
+    const k = live(l);
+    if (k.length) out.push([w, k]);
+    await write();
+  }
+  await write(true);
+  if (mine !== forgotten) return false;
+  meta.segs = meta.segs.flatMap(g => (g.s === a.s ? [{ s, n }] : g.s === b.s ? [] : [g]));
+  meta.drop = [...meta.drop, a.s, b.s];
+  await saveMeta();
+  return true;
+}
 
 /** Keeps a file just read: its words on disk, what it is in memory, its words in the word list. */
 export async function save(e: Entry, sum?: Record<string, Sum>, still: () => boolean = () => true): Promise<Listed | null> {
@@ -234,21 +391,33 @@ export async function purge(paths: string[]) {
   const c = await loaded(), gone = new Set(paths.map(p => c.byPath.get(p)?.id).filter((x): x is number => x !== undefined));
   for (const [w, ids] of pending) { const left = ids.filter(id => !gone.has(id)); if (left.length) pending.set(w, left); else pending.delete(w); }
   await remove(paths);
-  const live = (id: number) => c.byId.has(id);
-  for (const w of drop) {
-    const tx = d.transaction([WORDS, VOCAB], 'readwrite'), st = tx.objectStore(WORDS);
-    const range = IDBKeyRange.bound([w, 0], [w, Infinity]);
-    const [keys, lists] = await Promise.all([req(st.getAllKeys(range)), req(st.getAll(range))]) as [IDBValidKey[], Uint32Array[]];
-    let n = 0;
-    keys.forEach((k, i) => { const kept = Uint32Array.from([...lists[i]].filter(live)); n += kept.length; if (kept.length) st.put(kept, k); else st.delete(k); });
-    if (n) tx.objectStore(VOCAB).put(n, w); else tx.objectStore(VOCAB).delete(w);
-    await done(tx);
+  /* (and from the batch being written; then each block on disk that has one of their words, written again without
+     them: a word only they had leaves the list) */
+  for (const [w, ids] of inflight) inflight.set(w, ids.filter(id => !gone.has(id)));
+  await flushing;
+  const live = (id: number) => c.byId.has(id), words = [...drop];
+  for (const { s } of meta.segs) {
+    const d = await db(), keys = new Map<string, [number, string]>();
+    { const st = d.transaction(BLOCKS).objectStore(BLOCKS);
+      await Promise.all(words.map(async w => { const k = (await req(st.getAllKeys(IDBKeyRange.bound([s, w], [s + 1], false, true), 1)) as [number, string][])[0]; if (k) keys.set(k[1], k); })); }
+    for (const k of keys.values()) {
+      const tx = d.transaction(BLOCKS, 'readwrite'), st = tx.objectStore(BLOCKS);
+      const b = await req(st.get(k)) as Block | undefined;
+      if (b) {
+        const kept: [string, Uint32Array][] = [];
+        for (let i = 0; i < b.w.length; i++) { let l = b.ids.subarray(b.o[i], b.o[i + 1]); if (drop.has(b.w[i])) l = l.filter(live); if (l.length) kept.push([b.w[i], l]); }
+        st.delete(k);
+        for (const nb of blocksOf(kept)) st.put(nb, [s, nb.w[nb.w.length - 1]]);
+      }
+      await done(tx);
+    }
   }
+  blockCache.clear();
 }
 /** Forgets the whole index: the words read from the files go, on disk and in memory. */
 export async function forget() {
   forgotten++;
-  cache = null; pending.clear(); pendingFiles = pendingPostings = 0; meta = { next: 1, seg: 0, dead: 0, below: 1 };
+  cache = null; pending.clear(); inflight.clear(); blockCache.clear(); pendingFiles = pendingPostings = 0; meta = fresh();
   const open = conn; conn = null;
   if (open) try { (await open).close(); } catch { /* it never opened */ }
   await new Promise<void>(res => { const r = indexedDB.deleteDatabase(DB); r.onsuccess = r.onerror = r.onblocked = () => res(); });
@@ -284,24 +453,35 @@ export async function eachEntry(each: (batch: Entry[]) => Promise<boolean | void
   }
 }
 
-/** The words the word list has that begin with this (a typed word's beginning, or a word and its other endings). */
-/** How many files have each word (as the word list counts them: a file read again counts until the next tidy). */
+/** How many files have each word (as the word list counts them: a file read again counts until batches are merged). */
 export async function counts(words: string[]): Promise<Map<string, number>> {
-  const want = new Set(words), mem = new Map<string, number>();
-  for (const [w, ids] of unwritten()) if (want.has(w)) mem.set(w, (mem.get(w) ?? 0) + ids.length);
-  const d = await db(), st = d.transaction(VOCAB).objectStore(VOCAB), out = new Map<string, number>();
-  const got = await Promise.all(words.map(w => req(st.get(w)) as Promise<number | undefined>));
-  words.forEach((w, i) => { const n = (got[i] ?? 0) + (mem.get(w) ?? 0); if (n) out.set(w, n); });
+  const want = new Set(words), out = new Map<string, number>();
+  const mem = unwritten().filter(([w]) => want.has(w));
+  for (const [w, lists] of await onDisk([...want])) { const n = lists.reduce((t, l) => t + l.length, 0); if (n) out.set(w, n); }
+  for (const [w, ids] of mem) out.set(w, (out.get(w) ?? 0) + ids.length);
   return out;
 }
+/** The words the word list has that begin with this (a typed word's beginning, or a word and its other endings). */
 export async function wordsFrom(prefix: string, most = 2000): Promise<string[]> {
   if (!prefix) return [];
-  const mem = unwritten().map(([w]) => w).filter(w => w.startsWith(prefix));
-  const d = await db();
-  const disk = await req(d.transaction(VOCAB).objectStore(VOCAB).getAllKeys(IDBKeyRange.bound(prefix, `${prefix}￿`), most)) as string[];
-  if (!mem.length) return disk;
-  /* (in the word list's own order, as the disk gives it) */
-  return [...new Set([...disk, ...mem])].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)).slice(0, most);
+  const found = new Set(unwritten().map(([w]) => w).filter(w => w.startsWith(prefix)));
+  const end = `${prefix}\uffff`;
+  for (const { s } of meta.segs) {
+    let after = prefix, open = false;
+    for (let mine = 0; mine < most;) {
+      const d = await db();
+      const got = await req(d.transaction(BLOCKS).objectStore(BLOCKS).getAll(IDBKeyRange.bound([s, after], [s + 1], open, true), 4)) as Block[];
+      let past = !got.length;
+      for (const b of got) {
+        for (const w of b.w) if (w.startsWith(prefix)) { found.add(w); mine++; }
+        if (b.w[b.w.length - 1] > end) { past = true; break; }
+      }
+      if (past) break;
+      after = got[got.length - 1].w[got[got.length - 1].w.length - 1]; open = true;
+    }
+  }
+  /* (in the word list's own order) */
+  return [...found].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)).slice(0, most);
 }
 /** The files that have the words asked for, best first: each group is one word of the question with the words that
  *  can stand for it (other spellings, other words for it); a file counts each group once, by its rarest word there.
@@ -310,14 +490,12 @@ export async function filesWith(groups: string[][], most = 400, /** only files w
   const c = await loaded();
   const all = [...new Set(groups.flat())], want = new Set(all);
   const mem = unwritten().filter(([w]) => want.has(w));
-  const d = await db(), st = d.transaction(WORDS).objectStore(WORDS);
   const hits = new Map<string, Set<number>>();
-  await Promise.all(all.map(async w => {
-    const lists = await req(st.getAll(IDBKeyRange.bound([w, 0], [w, Infinity]))) as Uint32Array[];
+  for (const [w, lists] of await onDisk(all)) {
     const ids = new Set<number>();
     for (const l of lists) for (const id of l) if (c.byId.has(id)) ids.add(id);
     hits.set(w, ids);
-  }));
+  }
   for (const [w, ids] of mem) { const h = hits.get(w)!; for (const id of ids) if (c.byId.has(id)) h.add(id); }
   const N = c.byId.size || 1, idf = (w: string) => Math.log(1 + (N - (hits.get(w)?.size ?? 0) + 0.5) / ((hits.get(w)?.size ?? 0) + 0.5));
   const score = new Map<number, number>(), had = new Map<number, number>();
@@ -337,8 +515,9 @@ export async function compact(pause: () => Promise<unknown> = () => new Promise(
   if (meta.dead < Math.max(2000, c.byId.size * 0.5)) return false;
   const mine = forgotten;
   await flushWords();
-  { const d = await db(), tx = d.transaction([WORDS, VOCAB], 'readwrite'); tx.objectStore(WORDS).clear(); tx.objectStore(VOCAB).clear(); await done(tx); }
-  meta.dead = 0;
+  await flushing;
+  { const d = await db(), tx = d.transaction(BLOCKS, 'readwrite'); tx.objectStore(BLOCKS).clear(); await done(tx); }
+  meta.dead = 0; meta.segs = []; meta.drop = []; meta.below = 1; blockCache.clear();
   await eachEntry(async batch => {
     if (mine !== forgotten) return false;
     for (const e of batch) { const l = c.byPath.get(e.path); if (l) addWords(l.id, e); }

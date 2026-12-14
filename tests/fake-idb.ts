@@ -32,8 +32,8 @@ export const idbWrites = { fail: false, hang: false };
 /** A store's rows, by key (for a test to look at). */
 export const idbRows = (db: string, store: string) => new Map([...(dbs.get(db)?.stores.get(store)?.rows.values() ?? [])].map(x => [x.k, x.v]));
 /** Puts a row in a store before the app opens it (the store is made if need be). */
-export function idbSeed(db: string, store: string, key: any, value: any, keyPath?: string) {
-  let d = dbs.get(db); if (!d) { d = { version: 1, stores: new Map() }; dbs.set(db, d); }
+export function idbSeed(db: string, store: string, key: any, value: any, keyPath?: string, version = 1) {
+  let d = dbs.get(db); if (!d) { d = { version, stores: new Map() }; dbs.set(db, d); }
   let s = d.stores.get(store); if (!s) { s = { keyPath, rows: new Map() }; d.stores.set(store, s); }
   s.rows.set(JSON.stringify(key), { k: key, v: structuredClone(value) });
 }
@@ -42,6 +42,7 @@ function makeDb(name: string) {
   const db: any = {
     objectStoreNames: { contains: (n: string) => d.stores.has(n) },
     createObjectStore: (n: string, o?: { keyPath?: string }) => { const had = d.stores.get(n); d.stores.set(n, { keyPath: o?.keyPath, rows: had?.rows ?? new Map() }); return {}; },
+    deleteObjectStore: (n: string) => { d.stores.delete(n); },
     close() {},
     transaction() {
       let pending = 0, done = false;
@@ -77,11 +78,11 @@ function makeDb(name: string) {
   open(name: string, version = 1) {
     const r: Req = {};
     later(() => {
-      let d = dbs.get(name); const upgrade = !d || d.version < version;
+      let d = dbs.get(name); const upgrade = !d || d.version < version, oldVersion = d ? d.version : 0;
       if (!d) { d = { version, stores: new Map() }; dbs.set(name, d); }
       d.version = Math.max(d.version, version);
       r.result = makeDb(name);
-      if (upgrade) r.onupgradeneeded?.({ target: r });
+      if (upgrade) r.onupgradeneeded?.({ target: r, oldVersion });
       r.onsuccess?.({ target: r });
     });
     return r;
