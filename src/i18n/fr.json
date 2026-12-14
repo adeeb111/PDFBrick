@@ -9975,5 +9975,15 @@
   "What changed between two PDFs": "Ce qui a changé entre deux PDF",
   "What makes the file big": "Ce qui rend le fichier lourd",
   "Where related files disagree": "Là où des fichiers liés ne concordent pas",
-  "Whether words copy as they look": "Si les mots se copient comme ils s’affichent"
+  "Whether words copy as they look": "Si les mots se copient comme ils s’affichent",
+  "{n} min read|{n} min read": {
+    "one": "{n} min de lecture",
+    "many": "{n} min de lecture",
+    "other": "{n} min de lecture"
+  },
+  "{n} hour read|{n} hours read": {
+    "one": "{n} heure de lecture",
+    "many": "{n} heures de lecture",
+    "other": "{n} heures de lecture"
+  }
 }

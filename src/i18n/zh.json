@@ -8815,5 +8815,11 @@
   "What changed between two PDFs": "两个 PDF 之间改了什么",
   "What makes the file big": "是什么让文件变大",
   "Where related files disagree": "相关文件不一致之处",
-  "Whether words copy as they look": "文字复制出来是否与显示一致"
+  "Whether words copy as they look": "文字复制出来是否与显示一致",
+  "{n} min read|{n} min read": {
+    "other": "阅读约 {n} 分钟"
+  },
+  "{n} hour read|{n} hours read": {
+    "other": "阅读约 {n} 小时"
+  }
 }

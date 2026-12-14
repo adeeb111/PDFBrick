@@ -55,7 +55,7 @@ export function findNotes(docs: Doc[], now = Date.now()): Note[] {
 
   /* a new or changed bill whose lines do not add up to the total it states */
   for (const r of money.filter(x => fresh(x.d))) {
-    const text = r.d.units.slice(0, 3).map(u => u.text).join('\n'), c = linesAddUp(text);
+    const c = r.d.ask ? r.d.ask.adds : linesAddUp(r.d.units.slice(0, 3).map(u => u.text).join('\n'));
     if (!c || c.ok || c.stated === undefined) continue;
     const cur = r.f.total!.currency;
     out.push({ id: `sum:${r.d.path}:${r.d.modified ?? ''}`, rule: 'sum', at: now, files: [file(r.d)],

@@ -9,8 +9,10 @@ import { hintBtn } from '../ui/hint';
 import { whereLabel } from '../search/extract';
 import { fold } from '../search/fold';
 import { CAT_IDS, classify, learn, forgetCat, emptyLearned, type Cat, type CatId, type Learned, type Sorted } from './sort';
-import type { IndexEntry } from '../search/folders';
-import { parseQuery, matches, isEmpty, comingUp, related, today, type Doc, type Query } from './vault';
+import type { IndexEntry, IndexWords } from '../search/folders';
+import { fingerprint } from '../search/store';
+import { terms } from '../search/terms';
+import { parseQuery, matches, isEmpty, comingUp, related, idsOf, today, type Doc, type Query } from './vault';
 
 const svg = (d: string, cls = 'ico') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 export const CAT_ICON: Record<Cat, string> = {
@@ -76,12 +78,10 @@ export function learned(): Learned { try { const v = JSON.parse(localStorage.get
 const keepLearned = (l: Learned) => { try { localStorage.setItem(LEARNED, JSON.stringify(l)); } catch { /* full or private: not kept */ } };
 /** A YYYY-MM-DD date as that day here (Date.parse would read it as midnight in London: the evening before, in Toronto). */
 const localDay = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).getTime(); };
-const fullText = new Map<string, { at: number; text: string }>();
-/** A file as the Vault searches it: every page's words (kept once per version of the file). */
+/** A file as the Vault compares it. Its words are not in it (they stay on disk): a search that needs them reads only the
+ *  files the word list says can match (searchFiles). */
 function docOf(e: IndexEntry, s: Sorted): Doc {
-  let ft = fullText.get(e.path);
-  if (!ft || ft.at !== e.modified) { ft = { at: e.modified, text: fold(e.units.map(u => u.text).join(' ').slice(0, 200_000)) }; fullText.set(e.path, ft); }
-  return { path: e.path, name: e.name, text: ft.text, cat: s.cat, party: s.facts.party, amount: s.facts.amount, date: s.facts.date, due: s.facts.due };
+  return { path: e.path, name: e.name, text: '', cat: s.cat, party: s.facts.party, amount: s.facts.amount, date: s.facts.date, due: s.facts.due };
 }
 /* searches kept by the person (the Vault's saved searches) */
 const SAVED = 'pdfbrick.files.saved';
@@ -89,48 +89,93 @@ export const savedSearches = (): { name: string; q: string }[] => { try { const 
 const keepSaved = (l: { name: string; q: string }[]) => { try { localStorage.setItem(SAVED, JSON.stringify(l.slice(0, 20))); } catch { /* not kept */ } };
 /** Files with a date coming up (due, ending, expiring) in the next 30 days, or passed in the last week. */
 export async function upcoming(): Promise<Filed[]> { return comingUp((await sortedFiles()).map(f => Object.assign(f, { due: f.s.facts.due }))); }
-const textOf = (e: IndexEntry) => e.units.slice(0, 2).map(u => u.text).join(' ').slice(0, 8000);
-const cache = new Map<string, { at: number; s: Sorted }>();
-let lastLearned = '';
-
-/** Every indexed file with its category and facts, newest first; duplicates (same size and same words) numbered. */
+/** The words a file is sorted by: its first two pages or parts. */
+const textOf = (e: Pick<IndexWords, 'units'>) => e.units.slice(0, 2).map(u => u.text).join(' ').slice(0, 8000);
+/** What a file was sorted as, kept with it in the index (made when it is read, and again after files are moved by hand,
+ *  which teaches the sorting). Its `v` is what the sorting had learned then. */
+const sortSig = () => { const l = JSON.stringify(learned()); let h = 0x811c9dc5; for (let i = 0; i < l.length; i++) h = Math.imul(h ^ l.charCodeAt(i), 0x01000193); return `s1:${(h >>> 0).toString(36)}`; };
+const sortOf = (e: IndexWords, l: Learned = learned(), v = sortSig()) => ({ v, x: classify({ path: e.path, name: e.name, text: textOf(e), pages: e.pages ?? e.units.reduce((n, u) => Math.max(n, u.page ?? 0), 0) }, l) });
+let sortingHooked = false;
+async function hookSorting() {
+  if (sortingHooked) return;
+  sortingHooked = true;
+  const F = await import('../search/folders');
+  F.summarizeWith('sort', e => sortOf(e));
+}
+/** Every indexed file with its category and facts, newest first; duplicates (same size and same words) numbered. Files
+ *  not sorted yet (read before, or sorted before files were moved by hand) are sorted now, their words read from disk a
+ *  few at a time. */
 export async function sortedFiles(): Promise<Filed[]> {
-  const { indexed } = await import('../search/folders');
-  const l = learned(), sig = JSON.stringify(l);
-  if (sig !== lastLearned) { cache.clear(); lastLearned = sig; }
+  const F = await import('../search/folders');
+  await hookSorting();
+  const l = learned(), v = sortSig();
+  await F.fillSums('sort', v, e => sortOf(e, l, v));
   const out: Filed[] = [];
-  for (const e of await indexed()) {
-    let c = cache.get(e.path);
-    if (!c || c.at !== e.modified) { c = { at: e.modified, s: classify({ path: e.path, name: e.name, text: textOf(e), pages: e.units.reduce((n, u) => Math.max(n, u.page ?? 0), 0) }, l) }; cache.set(e.path, c); }
-    const d = c.s.facts.date ? localDay(c.s.facts.date) : NaN;
-    out.push({ e, s: c.s, when: Number.isFinite(d) ? d : e.modified, doc: docOf(e, c.s) });
+  for (const e of await F.indexed()) {
+    const sorted = (e.sum?.sort?.x as Sorted | undefined) ?? classify({ path: e.path, name: e.name, text: '', pages: e.pages }, l);
+    const d = sorted.facts.date ? localDay(sorted.facts.date) : NaN;
+    out.push({ e, s: sorted, when: Number.isFinite(d) ? d : e.modified, doc: docOf(e, sorted) });
   }
-  /* files no longer listed are forgotten */
-  if (fullText.size > out.length) { const here = new Set(out.map(f => f.e.path)); for (const m of [fullText, cache]) for (const p of [...m.keys()]) if (!here.has(p)) m.delete(p); }
   /* duplicates: the same size and the same words (or the same name, for a file whose words are not read) */
   const bySize = new Map<number, Filed[]>(), groups = new Map<string, Filed[]>();
   for (const f of out) { const l = bySize.get(f.e.size); if (l) l.push(f); else bySize.set(f.e.size, [f]); }
   /* (all the words: two bills from one template can have the same size and the same beginning) */
-  for (const [size, l] of bySize) if (l.length > 1) for (const f of l) { const k = `${size}|${dupKey(f.e)}`, g = groups.get(k); if (g) g.push(f); else groups.set(k, [f]); }
+  for (const [size, l] of bySize) if (l.length > 1) for (const f of l) { const k = `${size}|${f.e.fp}`, g = groups.get(k); if (g) g.push(f); else groups.set(k, [f]); }
   let g = 0;
   for (const list of groups.values()) if (list.length > 1) { g++; for (const f of list) f.dup = g; }
   return out.sort((a, b) => b.when - a.when);
 }
 
-/** What two copies of a file share: every word the index read, not only the Vault's first 200,000 letters (two bills from
- *  one template can begin alike); a file whose words are not read, by its name and where it is. */
-export function dupKey(e: Pick<IndexEntry, 'units' | 'name'>): string {
-  if (!e.units.length) return `name|${e.name.toLowerCase()}`;
-  /* (a short fingerprint of the words in place of the words, so a long file's key stays small) */
-  let h1 = 0x811c9dc5, h2 = 0, n = 0;
-  for (const u of e.units) for (let i = 0; i < u.text.length; i++) { const c = u.text.charCodeAt(i); h1 = Math.imul(h1 ^ c, 0x01000193); h2 = (Math.imul(h2, 31) + c) | 0; n++; }
-  return `words|${n}|${(h1 >>> 0).toString(36)}|${(h2 >>> 0).toString(36)}`;
+/** What two copies of a file share (store.fingerprint): every word the index read, not only the first 200,000 letters
+ *  (two bills from one template can begin alike); a file whose words are not read, by its name. */
+export const dupKey = fingerprint;
+
+/* the words of files a search read, folded as it compares them (the last few, within a small budget) */
+const texts = new Map<string, string>();
+let textBytes = 0;
+const TEXT_BUDGET = 24 * 1024 * 1024;
+async function textsOf(fs: Filed[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>(), need: Filed[] = [];
+  for (const f of fs) { const k = `${f.e.path}|${f.e.modified}`, t = texts.get(k); if (t !== undefined) out.set(f.e.path, t); else need.push(f); }
+  if (need.length) {
+    const got = await (await import('../search/folders')).filesWords(need.map(f => f.e.path));
+    for (const f of need) {
+      const text = fold((got.get(f.e.path)?.units ?? []).map(u => u.text).join(' ').slice(0, 200_000)), k = `${f.e.path}|${f.e.modified}`;
+      out.set(f.e.path, text); texts.set(k, text); textBytes += text.length * 2;
+      for (const [ok, ot] of texts) { if (textBytes <= TEXT_BUDGET) break; texts.delete(ok); textBytes -= ot.length * 2; }
+    }
+  }
+  return out;
+}
+/** The files that fit a search. What is known of each file (its category, sender, amount, dates) is checked first; the
+ *  words are read only for the files that pass, and of those only the ones the word list says have every word asked
+ *  (by each word's beginning). Stops after `most`. */
+async function searchFiles(pool: Filed[], query: Query, most = 301): Promise<Filed[]> {
+  const known = pool.filter(f => matches(f.doc, { ...query, words: [], phrases: [], anyMin: undefined }));
+  if (!query.words.length && !query.phrases.length && query.anyMin === undefined) return known;
+  let left = known;
+  const words = [...query.words, ...query.phrases.flatMap(p => p.split(/\s+/))];
+  if (words.length) {
+    const F = await import('../search/folders'), groups: string[][] = [];
+    for (const w of words) { const ts = terms(w); if (!ts.length) continue; groups.push(await F.wordsFrom(ts[0].length > 3 ? ts[0].slice(0, -1) : ts[0])); }
+    if (groups.length) {
+      const have = new Set((await F.filesWith(groups, 100_000, true)).map(x => x.l.path));
+      /* (a file whose name or sender has the words needs no word of its own) */
+      left = left.filter(f => have.has(f.e.path) || words.every(w => `${fold(f.e.name)} ${fold(f.doc.party ?? '')}`.toLowerCase().includes(w)));
+    }
+  }
+  const out: Filed[] = [];
+  for (let i = 0; i < left.length && out.length < most; i += 40) {
+    const part = left.slice(i, i + 40), got = await textsOf(part);
+    for (const f of part) if (matches({ ...f.doc, text: got.get(f.e.path) ?? '' }, query)) out.push(f);
+  }
+  return out;
 }
 
 /** Moves a file to another category by hand (remembered, and learned from for files like it). */
-export function moveTo(f: Filed, to: CatId) {
-  keepLearned(learn(learned(), { path: f.e.path, name: f.e.name, text: textOf(f.e) }, to));
-  cache.delete(f.e.path);
+export async function moveTo(f: Filed, to: CatId) {
+  const units = await (await import('../search/folders')).wordsOfFile(f.e.path);
+  keepLearned(learn(learned(), { path: f.e.path, name: f.e.name, text: textOf({ units }) }, to));
 }
 
 /* ---------------------------------------------------------------- the page */
@@ -169,7 +214,7 @@ export async function showFiles(el: HTMLElement, back: () => void, opts: { cat?:
     if (!to || i === undefined || i === '') return;
     e.preventDefault(); page.classList.remove('dragging'); to.classList.remove('dropon');
     const f = shown[Number(i)], dest = to.dataset.drop as CatId; if (!f || f.s.cat === dest) return;
-    moveTo(f, dest);
+    await moveTo(f, dest);
     toast(t('{name} is in {cat} now. Files like it will follow.', { name: f.e.name, cat: catName(dest) }), 'ok');
     await drawList(page);
   });
@@ -185,11 +230,13 @@ export async function showFiles(el: HTMLElement, back: () => void, opts: { cat?:
     }
   });
   await draw(page);
-  const { indexFolders, refreshIndex } = await import('../search/folders');
-  if ((await indexFolders()).folders.length) void update(page, refreshIndex);
+  /* opening Your files shows what was read before at once: the folders are looked at again only when the last look is
+     a day old (RECHECK), or when Recheck is pressed; a reading already going on is shown */
+  const { indexFolders, refreshIfDue } = await import('../search/folders');
+  if ((await indexFolders()).folders.length) void update(page, refreshIfDue);
 }
 
-async function update(page: HTMLElement, refreshIndex: typeof import('../search/folders').refreshIndex) {
+async function update(page: HTMLElement, refreshIndex: (status: (s: string) => void) => Promise<void>) {
   if (busy) return;
   busy = true;
   page.querySelector('[data-yfup]')?.setAttribute('aria-busy', 'true');
@@ -269,7 +316,8 @@ async function drawList(page: HTMLElement) {
     + head(t('Kinds of file')) + types.filter(id => !pinned.includes(id)).map(id => item(id, n(id))).join('');
   const query = parseQuery(q), asked = !isEmpty(query);
   /* a search naming its own categories looks across them; else it looks in the category chosen */
-  shown = all.filter(f => (query.cats.length || inSel(f, cat)) && (!asked || matches(f.doc, query)));
+  const pool = all.filter(f => query.cats.length || inSel(f, cat));
+  shown = asked ? await searchFiles(pool, query) : pool;
   drawParsed(page, query, asked);
   drawSaved(page);
   drawSoon(page, all, asked);
@@ -286,7 +334,7 @@ async function drawList(page: HTMLElement) {
   const ext = (n: string) => (n.split('.').pop() ?? '').toUpperCase().slice(0, 5);
   page.querySelector('.yfgrid')!.innerHTML = shown.slice(0, 300).map((f, i) => `<div class="yftile" role="listitem" draggable="true" data-drag="${i}" title="${esc(t('Drag onto a category to move it there'))}">
       <button class="yfthumb press" data-yfprev="${i}" aria-label="${esc(t('Preview {name}', { name: f.e.name }))}"><span class="yfth" data-thumb="${i}">${svg(tileIcon(f))}<i>${esc(ext(f.e.name))}</i></span></button>
-      <div class="yfmeta"><b title="${esc(plainPath(f.e.path))}">${esc(f.e.name)}</b><small>${esc(line(f))}</small>${/\.pdf$/i.test(f.e.name) ? `<small class="yfpgs" data-pages="${i}">${esc(pagesText(pageCounts.get(`${f.e.path}|${f.e.modified}`)))}</small>` : ''}${asked && query.words.length ? snippetOf(f, query) : ''}<span class="yfbadges">${soon(f)}${f.dup && cat !== 'dups' ? `<span class="yfdue">${esc(t('Has a copy'))}</span>` : ''}</span></div>
+      <div class="yfmeta"><b title="${esc(plainPath(f.e.path))}">${esc(f.e.name)}</b><small>${esc(line(f))}</small>${aboutIt(f) ? `<small class="yfpgs">${esc(aboutIt(f))}</small>` : ''}${asked && query.words.length ? snippetOf(f, query) : ''}<span class="yfbadges">${soon(f)}${f.dup && cat !== 'dups' ? `<span class="yfdue">${esc(t('Has a copy'))}</span>` : ''}</span></div>
       <div class="yftools">${OPENS.test(f.e.name) ? `<button class="secondary press yfo" data-yfopen="${i}">${esc(t('Open'))}</button>` : `<button class="secondary press yfo yfshow" data-yfshow="${i}" aria-label="${esc(t('Show in folder'))}" title="${esc(t('PDFBrick does not open this kind of file: its folder opens, with the file chosen'))}">${svg(ICONS.folder, 'ico sm')}<span>${esc(t('Show in folder'))}</span></button>`}<span class="spacer"></span>
         <button class="iconbtn press" data-yfprev="${i}" aria-label="${esc(t('Preview {name}', { name: f.e.name }))}" title="${esc(t('Preview'))}">${svg(ICONS.eye)}</button>
         <button class="iconbtn press" data-yfdel="${i}" aria-label="${esc(t('Delete {name}', { name: f.e.name }))}" title="${esc(t('Delete'))}">${svg(ICONS.trash)}</button>
@@ -299,10 +347,16 @@ async function drawList(page: HTMLElement) {
 /* ---------------------------------------------------------------- thumbnails and preview */
 const thumbs = new Map<string, string>();
 /* how many pages each PDF has, read when its thumbnail is drawn (the same opening of the file), shown on its tile */
-const pageCounts = new Map<string, number>();
+/* (pages, reading time and size are kept with each file when it is read: shown as they are, never counted again here) */
 /** A path as people know it: without Windows' long-path start (\\?\), which the index keeps. */
 const plainPath = (p: string) => p.replace(/^\\\\\?\\(UNC\\)?/i, (_m, unc?: string) => (unc ? '\\\\' : ''));
 const pagesText = (n: number | undefined) => (n ? tn(n, '{n} page', '{n} pages') : '');
+/** How long a file takes to read, at about 230 words a minute. */
+export const readTime = (words: number | undefined) => { if (!words) return ''; const m = Math.max(1, Math.round(words / 230)); return m < 60 ? tn(m, '{n} min read', '{n} min read') : tn(Math.round(m / 60), '{n} hour read', '{n} hours read'); };
+/** A file's size, as Windows shows it. */
+export const sizeText = (b: number) => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b >= 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1e3))} KB`);
+/** A file's pages, reading time and size, in one line. */
+const aboutIt = (f: Filed) => [pagesText(f.e.pages), readTime(f.e.words), sizeText(f.e.size)].filter(Boolean).join(' · ');
 /** At most 400 thumbnails are kept; one let go frees its picture too. */
 export function keepThumbs(list: Map<string, string> = thumbs, most = 400) {
   while (list.size > most) { const [k, url] = list.entries().next().value!; list.delete(k); if (url.startsWith('blob:')) URL.revokeObjectURL(url); }
@@ -320,13 +374,11 @@ function thumbnails(page: HTMLElement) {
       const el = en.target as HTMLElement, f = shown[Number(el.dataset.thumb)];
       if (!f || !/\.(pdf|png|jpe?g|webp)$/i.test(f.e.name)) continue;
       const key = `${f.e.path}|${f.e.modified}`, done = thumbs.get(key);
-      const count = (n: number | undefined) => { const c = page.querySelector<HTMLElement>(`[data-pages="${el.dataset.thumb}"]`); if (c && n) c.textContent = pagesText(n); };
-      if (done) { el.innerHTML = `<img src="${done}" alt="">`; el.classList.add('pic'); count(pageCounts.get(key)); continue; }
+      if (done) { el.innerHTML = `<img src="${done}" alt="">`; el.classList.add('pic'); continue; }
       thumbQueue.push(async () => {
         try {
           const got = await thumbOf(f);
-          if (got?.pages) { pageCounts.set(key, got.pages); while (pageCounts.size > 2000) pageCounts.delete(pageCounts.keys().next().value!); }
-          if (got) { thumbs.set(key, got.url); keepThumbs(); if (el.isConnected) { el.innerHTML = `<img src="${got.url}" alt="">`; el.classList.add('pic'); count(got.pages); } }
+          if (got) { thumbs.set(key, got.url); keepThumbs(); if (el.isConnected) { el.innerHTML = `<img src="${got.url}" alt="">`; el.classList.add('pic'); } }
         } catch { /* the icon stays */ }
       });
       runThumbs();
@@ -336,12 +388,12 @@ function thumbnails(page: HTMLElement) {
 }
 /** A page picture of our own: the renderer's links end when its document is closed, and thumbnails are kept after. */
 async function keepUrl(u: string): Promise<string> { return URL.createObjectURL(await (await fetch(u)).blob()); }
-async function thumbOf(f: Filed): Promise<{ url: string; pages?: number } | null> {
+async function thumbOf(f: Filed): Promise<{ url: string } | null> {
   const { readIndexed } = await import('../search/folders');
   const bytes = await readIndexed(f.e.path);
   if (/\.pdf$/i.test(f.e.name)) {
     const { renderer } = await import('../app/state'), id = `thumb:${f.e.path}`;
-    try { const l = await renderer.sync(id, 1, bytes); return { url: await keepUrl(await renderer.page(id, 0, 0.4)), pages: l.doc.pages.length }; } finally { await renderer.close(id); }
+    try { await renderer.sync(id, 1, bytes); return { url: await keepUrl(await renderer.page(id, 0, 0.4)) }; } finally { await renderer.close(id); }
   }
   return { url: URL.createObjectURL(new Blob([bytes as BlobPart], { type: /\.png$/i.test(f.e.name) ? 'image/png' : /\.webp$/i.test(f.e.name) ? 'image/webp' : 'image/jpeg' })) };
 }
@@ -354,7 +406,7 @@ async function preview(page: HTMLElement, i: number) {
   const wrap = document.createElement('div');
   wrap.className = 'dialog-wrap yfprevwrap';
   wrap.innerHTML = `<div class="dialog yfprev" role="dialog" aria-modal="true" aria-label="${esc(t('Preview {name}', { name: f.e.name }))}">
-    <div class="yfprevhead"><span class="yfth">${svg(tileIcon(f))}</span><div><h2>${esc(f.e.name)}</h2><small class="hint">${esc([catName(f.s.cat), pagesText(pageCounts.get(`${f.e.path}|${f.e.modified}`)), plainPath(f.e.path)].filter(Boolean).join(' · '))}</small></div><span class="spacer"></span>
+    <div class="yfprevhead"><span class="yfth">${svg(tileIcon(f))}</span><div><h2>${esc(f.e.name)}</h2><small class="hint">${esc([catName(f.s.cat), pagesText(f.e.pages), readTime(f.e.words), sizeText(f.e.size), plainPath(f.e.path)].filter(Boolean).join(' · '))}</small></div><span class="spacer"></span>
       <button class="iconbtn press" data-pv="prev" aria-label="${esc(t('Previous file'))}"${i ? '' : ' disabled'}>${svg('<path d="M15 6l-6 6 6 6"/>')}</button><button class="iconbtn press" data-pv="next" aria-label="${esc(t('Next file'))}"${i < shown.length - 1 ? '' : ' disabled'}>${svg('<path d="m9 6 6 6-6 6"/>')}</button>
       <button class="iconbtn press" data-pv="del" aria-label="${esc(t('Delete'))}" title="${esc(t('Delete'))}">${svg(ICONS.trash)}</button>${OPENS.test(f.e.name) ? `<button class="primary press" data-pv="open">${esc(t('Open'))}</button>` : `<button class="primary press" data-pv="show">${esc(t('Show in folder'))}</button>`}<button class="iconbtn press" data-pv="x" aria-label="${esc(t('Close (Esc)'))}">${svg('<path d="M6 6l12 12M18 6 6 18"/>')}</button></div>
     <div class="yfprevbody" tabindex="0"><p class="hint" role="status">${esc(t('Loading the preview…'))}</p></div></div>`;
@@ -406,7 +458,7 @@ async function previewHtml(f: Filed): Promise<string> {
   }
   /* Word, PowerPoint, Excel and the rest: the words of their first six pages, slides or parts, as the index read them */
   const parts: { where: string; text: string }[] = [];
-  for (const u of f.e.units) {
+  for (const u of await (await import('../search/folders')).wordsOfFile(f.e.path)) {
     const last = parts.at(-1);
     if (!last || last.text.length > 1800 || (u.page && parts.length && !last.where.startsWith('Paragraph') && last.where !== u.where)) { if (parts.length === 6) break; parts.push({ where: u.where, text: u.text }); }
     else last.text += `\n${u.text}`;
@@ -439,10 +491,9 @@ function menu(page: HTMLElement, btn: HTMLElement, i: number) {
 
 /** Where a search's words were found in a file: a few words around the first. */
 function snippetOf(f: Filed, query: Query): string {
-  /* (each piece's words folded as the search compares them, so the place shown is where the word is) */
-  const w = query.words[0];
-  let u: { text: string } | undefined;
-  for (const x of f.e.units) { const text = fold(x.text); if (text.toLowerCase().includes(w)) { u = { text }; break; } }
+  /* (the words the search read, folded as it compares them, so the place shown is where the word is) */
+  const w = query.words[0], text = texts.get(`${f.e.path}|${f.e.modified}`);
+  const u = text !== undefined && text.toLowerCase().includes(w) ? { text } : undefined;
   if (!u) return '';
   const at = u.text.toLowerCase().indexOf(w), a = Math.max(0, at - 30), b = Math.min(u.text.length, at + w.length + 40);
   return `<small class="yfsnip">${esc(`${a ? '…' : ''}${u.text.slice(a, at)}`)}<mark>${esc(u.text.slice(at, at + w.length))}</mark>${esc(`${u.text.slice(at + w.length, b)}${b < u.text.length ? '…' : ''}`)}</small>`;
@@ -473,10 +524,28 @@ function drawSoon(page: HTMLElement, all: Filed[], asked: boolean) {
   box.innerHTML = list.length ? `<h3>${svg('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', 'ico sm')}${esc(t('Coming up'))}</h3>${list.map(f => `<button class="yfsoonrow press" data-yfpath="${esc(f.e.path)}"><span>${esc(f.e.name)}</span><span class="yfdue${f.s.facts.due! < today() ? ' past' : ''}">${esc(day(f.s.facts.due!))}</span></button>`).join('')}` : '';
 }
 
+/** Files related to one (vault.related): the files that mention one of its numbers are found through the word list,
+ *  and only those are read to check. */
+async function relatedOf(f: Filed, all: Filed[]): Promise<{ sameFrom: Doc[]; mentions: Doc[] }> {
+  const F = await import('../search/folders');
+  const me = { ...f.doc, text: fold((await F.wordsOfFile(f.e.path)).map(u => u.text).join(' ').slice(0, 200_000)) };
+  const ids = idsOf(me), byPath = new Map(all.map(x => [x.e.path, x]));
+  let pool: Filed[] = [];
+  if (ids.length) {
+    const groups = ids.map(id => terms(id)).filter(g => g.length);
+    const have = new Set((await F.filesWith(groups.map(g => [g[0]]), 2000)).map(x => x.l.path));
+    pool = [...have].filter(p => p !== f.e.path).map(p => byPath.get(p)).filter((x): x is Filed => !!x);
+  }
+  const got = await textsOf(pool.slice(0, 400));
+  const docs = [me, ...all.filter(x => x !== f).map(x => ({ ...x.doc, text: got.get(x.e.path) ?? '' }))];
+  const r = related(me, docs);
+  const back = (d: Doc) => byPath.get(d.path)?.doc ?? d;
+  return { sameFrom: r.sameFrom.map(back), mentions: r.mentions.map(back) };
+}
 /** A file's details: its facts, files related to it, and the versions the index has seen. */
 async function details(f: Filed, all: Filed[]) {
   const { openIndexed } = await import('../search/folders');
-  const r = related(f.doc, all.map(x => x.doc)), byPath = new Map(all.map(x => [x.doc, x]));
+  const r = await relatedOf(f, all), byPath = new Map(all.map(x => [x.doc, x]));
   const fmt = (ms: number) => new Date(ms).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' });
   const size = (b: number) => (b > 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1e3))} KB`);
   const fx = f.s.facts, row = (k: string, v?: string) => (v ? `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>` : '');
@@ -562,7 +631,7 @@ async function move(page: HTMLElement, f?: Filed) {
   const { askForm } = await import('../app/form');
   const v = await askForm(t('Move {name}', { name: f.e.name }), [{ k: 'select', id: 'to', label: t('Category'), value: f.s.cat, raw: true, options: [...customCats().map(c => [c.id, catName(c.id)] as [string, string]), ...CAT_IDS.map(c => [c, catName(c)] as [string, string])] }], t('Move'));
   if (!v || v.to === f.s.cat) return;
-  moveTo(f, v.to as CatId);
+  await moveTo(f, v.to as CatId);
   toast(t('{name} is in {cat} now. Files like it will follow.', { name: f.e.name, cat: catName(v.to as CatId) }), 'ok');
   await drawList(page);
 }

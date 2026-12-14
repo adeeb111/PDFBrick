@@ -11715,5 +11715,21 @@
   "What changed between two PDFs": "ما الذي تغيّر بين ملفي PDF",
   "What makes the file big": "ما الذي يجعل الملف كبيرًا",
   "Where related files disagree": "حيث تختلف الملفات المترابطة",
-  "Whether words copy as they look": "هل تُنسخ الكلمات كما تبدو"
+  "Whether words copy as they look": "هل تُنسخ الكلمات كما تبدو",
+  "{n} min read|{n} min read": {
+    "zero": "قراءة {n} دقيقة",
+    "one": "قراءة دقيقة واحدة",
+    "two": "قراءة دقيقتين",
+    "few": "قراءة {n} دقائق",
+    "many": "قراءة {n} دقيقة",
+    "other": "قراءة {n} دقيقة"
+  },
+  "{n} hour read|{n} hours read": {
+    "zero": "قراءة {n} ساعة",
+    "one": "قراءة ساعة واحدة",
+    "two": "قراءة ساعتين",
+    "few": "قراءة {n} ساعات",
+    "many": "قراءة {n} ساعة",
+    "other": "قراءة {n} ساعة"
+  }
 }

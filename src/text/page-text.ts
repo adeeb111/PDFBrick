@@ -4,15 +4,16 @@
    kept for everything else and whenever the careful reading cannot be made. */
 import { renderer } from '../app/state';
 import type { Line } from './pdf-lines';
+import type { Renderer } from '../engine/pdfium';
 
 /* scripts the engine's text is not trusted in */
 export const CAREFUL = /[ऀ-෿က-႟ក-៿]/;
 
 /** The lines read letter by letter, top to bottom; null when they cannot be read so. */
-export async function carefulLines(docKey: string, page: number): Promise<Line[] | null> {
+export async function carefulLines(docKey: string, page: number, r: Renderer = renderer): Promise<Line[] | null> {
   try {
-    if (!renderer.fileOf(docKey)) return null;
-    const lines = await (await import('./pdf-lines')).pageLines(docKey, page);
+    if (!r.fileOf(docKey)) return null;
+    const lines = await (await import('./pdf-lines')).pageLines(docKey, page, r);
     return lines.length ? lines : null;
   } catch { return null; }
 }
@@ -35,10 +36,10 @@ export function linesPlaced(lines: Line[]): { text: string; at: Map<Line, number
 /** A page's text: the engine's, or read letter by letter on a page in a script the engine misreads. With `eye`, the
  *  lines whose letters the file stores wrongly are read as they show (copying a page, reading it aloud; too slow for
  *  searching every page); `start` is called before the first of them. */
-export async function pageTextRead(docKey: string, page: number, eye = false, start?: () => void): Promise<string> {
-  const raw = await renderer.pageText(docKey, page);
+export async function pageTextRead(docKey: string, page: number, eye = false, start?: () => void, r: Renderer = renderer): Promise<string> {
+  const raw = await r.pageText(docKey, page);
   if (!CAREFUL.test(raw)) return raw;
-  const lines = await carefulLines(docKey, page);
+  const lines = await carefulLines(docKey, page, r);
   if (!lines) return raw;
   return linesText(eye ? await (await import('./line-eye')).readByEye(docKey, page, lines, start).catch(() => lines) : lines);
 }

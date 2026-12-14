@@ -17,10 +17,8 @@ vi.mock('../src/app/native', async orig => ({
   saveAsPath: async (_n: string, bytes: Uint8Array) => { const p = H.saveAs; if (p) H.disk.set(p.toLowerCase(), bytes.slice()); return p; },
 }));
 /* the folder index: one folder with one PDF, read through a stand-in for the page text */
-const rows = new Map<string, { path: string; units: { text: string }[] }>();
-const later = (r: Record<string, unknown>, result?: unknown) => { setTimeout(() => { r.result = result; (r.onsuccess as (() => void) | undefined)?.(); }, 0); return r; };
-const tx = () => { const t: Record<string, unknown> = {}; const done = () => setTimeout(() => (t.oncomplete as (() => void) | undefined)?.(), 0); t.objectStore = () => ({ put: (e: { path: string; units: { text: string }[] }) => { rows.set(e.path, e); done(); }, delete: (k: string) => { rows.delete(k); done(); }, getAll: () => later({}, [...rows.values()]), get: () => later({}, undefined) }); return t; };
-vi.stubGlobal('indexedDB', { open: () => later({}, { transaction: tx, close: () => {}, objectStoreNames: { contains: () => true } }), deleteDatabase: () => { rows.clear(); return later({}); } });
+import './fake-idb';
+const indexedPaths = async () => (await (await import('../src/search/folders')).indexed()).map(e => e.path);
 vi.mock('../src/text/page-text', async orig => ({ ...(await orig<typeof import('../src/text/page-text')>()), pageTextRead: async () => { H.reading?.(); if (H.gate) await H.gate; return H.text; } }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: async (cmd: string) => {
   if (cmd === 'search_folders') return ['C:\\Docs'];
@@ -38,8 +36,10 @@ async function openAt(path: string) { await openFiles([{ name: path.split('\\').
 /* a change standing in for Redact (what it takes out does not matter here: the hold follows the revision) */
 async function redactAt(id: string, path = P) { const rev = await controller.apply(id, rotate([0], 90)); (await import('../src/secure/redact-hold')).hold(id, path, rev); return rev; }
 const held = async (p = P) => (await import('../src/secure/redact-hold')).isHeld(p);
-const words = async () => { const F = await import('../src/search/folders'); return (await F.indexed()).flatMap(e => e.units.map(u => u.text)).join(' '); };
+const words = async () => { const F = await import('../src/search/folders'); return [...(await F.filesWords((await F.indexed()).map(e => e.path))).values()].flatMap(e => e.units.map(u => u.text)).join(' '); };
 (renderer as unknown as { sync: unknown }).sync = async () => ({ doc: { pages: [{}] } });
+/* (the index reads PDFs with a reader of its own: the same stand-in) */
+{ const { Renderer } = await import('../src/engine/pdfium'); Object.assign(Renderer.prototype, { sync: async () => ({ doc: { pages: [{}] } }), close: async () => undefined, dispose: () => undefined }); }
 state.prefs.openPdf = 'edit' as never;
 wireController();
 beforeEach(async () => {
@@ -59,7 +59,7 @@ describe('the index and Ask leave a held file alone', () => {
     expect(await forgetRedacted(P, ['Zeltrax-4471'])).toEqual([]);
     await F.refreshIndex();
     expect(await words()).not.toContain('Zeltrax-4471');
-    expect([...rows.keys()]).toEqual([]);
+    expect(await indexedPaths()).toEqual([]);
     /* (Ask reads the index: it is not given the file either) */
     (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
     expect((await (await import('../src/agent/ask-docs')).indexDocs()).map(d => d.path)).toEqual([]);
@@ -86,7 +86,7 @@ describe('the index and Ask leave a held file alone', () => {
     await redactAt(id);
     open(); H.gate = null; H.reading = null;
     await slow;
-    expect([...rows.keys()]).toEqual([]);
+    expect(await indexedPaths()).toEqual([]);
   });
 
   it('what Ask learns in a pass that a hold started during is left out of what it keeps', () => {

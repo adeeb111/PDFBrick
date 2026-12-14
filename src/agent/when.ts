@@ -253,8 +253,9 @@ export function datesIn(text: string, order: Order = localOrder()): number[] {
 
 /** True when a file is from that time: a date written in its first pages falls in it, or (with no date written) it
  *  last changed then. */
-export function fromThen(span: Span, d: { modified?: number; units: { text: string }[] }): boolean {
-  const ds = d.units.slice(0, 3).flatMap(u => datesIn(u.text.slice(0, 6000)));
+export function fromThen(span: Span, d: { modified?: number; units: { text: string }[]; lazy?: boolean; facts?: { dates: number[] } }): boolean {
+  /* (a file of the index comes with the dates of its first pages, worked out when it was read) */
+  const ds = d.lazy && d.facts ? d.facts.dates : d.units.slice(0, 3).flatMap(u => datesIn(u.text.slice(0, 6000)));
   if (ds.length) return ds.some(n => n >= span.from && n <= span.to);
   return d.modified !== undefined && d.modified >= span.from && d.modified <= span.to;
 }

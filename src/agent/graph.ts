@@ -25,7 +25,7 @@ export interface Graph {
 
 const DAY = 86_400_000;
 const MONEY = new Set(['invoice', 'receipt', 'quote', 'contract', 'statement', 'letter', 'other']);
-const REMIND = /\b(payment reminder|reminder|overdue|past due|final notice|second notice)\b/i;
+export const REMIND = /\b(payment reminder|reminder|overdue|past due|final notice|second notice)\b/i;
 
 /** The connections in these files, worked out now. */
 export function buildGraph(docs: Doc[], now = Date.now()): Graph {
@@ -38,7 +38,7 @@ export function buildGraph(docs: Doc[], now = Date.now()): Graph {
   for (const { d, f } of rows) { const k = key(f); if (!k) continue; (companies[k] ??= { name: f.parties[0], docs: [] }).docs.push(d.path); }
 
   /* (a payment reminder is a step in a bill's story, not a second bill) */
-  const isReminder = (d: Doc) => REMIND.test(d.units.slice(0, 1).map(u => u.text.slice(0, 600)).join(' '));
+  const isReminder = (d: Doc) => (d.ask ? d.ask.r6 : REMIND.test(d.units.slice(0, 1).map(u => u.text.slice(0, 600)).join(' ')));
   const bills = rows.filter(r => r.f.kind === 'invoice' && r.f.total && !isReminder(r.d)).sort((a, b) => when(a.f) - when(b.f));
   const paidDocs = rows.filter(r => r.f.total && (r.f.kind === 'receipt' || ((r.f.status === 'paid' || r.f.status === 'partly') && r.f.kind !== 'invoice')));
   const used = new Set<string>(), pays: [string, string][] = [], life: Graph['life'] = {};
@@ -60,8 +60,7 @@ export function buildGraph(docs: Doc[], now = Date.now()): Graph {
     /* reminders: same company, after it, naming its reference number or its amount */
     for (const r of mine) {
       if (r === b || when(r.f) < from || r.f.kind === 'receipt') continue;
-      const text = r.d.units.slice(0, 2).map(u => u.text.slice(0, 4000)).join(' ');
-      if (REMIND.test(text) && (shareId(r.f, b.f) || (r.f.total?.value === owe.value || r.f.total?.value === t.value))) steps.push(step('reminded', r));
+      if ((r.d.ask ? r.d.ask.r40 : REMIND.test(r.d.units.slice(0, 2).map(u => u.text.slice(0, 4000)).join(' '))) && (shareId(r.f, b.f) || (r.f.total?.value === owe.value || r.f.total?.value === t.value))) steps.push(step('reminded', r));
     }
     /* its payment: the receipt that shares its reference number, or else the first unused one of the same company and
        amount dated after it */
