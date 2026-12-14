@@ -99,13 +99,16 @@ class TooLong extends Error {}
    HTML reader, which a worker has not): the window keeps drawing, and a file over its time is really stopped, not only
    left behind. Where there is no worker (or it cannot start), on the window's thread as before. */
 const OFF_THREAD_FROM = 256 * 1024;
-let reader: Worker | null = null, readerBroken = false, readerSeq = 0, readerIdle: ReturnType<typeof setTimeout> | undefined;
+let reader: Worker | null = null, readerBroken = false, readerSeq = 0, readerIdle: ReturnType<typeof setTimeout> | undefined, readerBytes = 0;
 const readerWaiting = new Map<number, { ok: (u: Unit[]) => void; no: (e: Error) => void }>();
 function stopReader(why: Error) { reader?.terminate(); reader = null; for (const w of readerWaiting.values()) w.no(why); readerWaiting.clear(); }
 function unitsOf(name: string, bytes: Uint8Array, ms: number): Promise<Unit[]> {
   if (typeof Worker === 'undefined' || readerBroken || bytes.length < OFF_THREAD_FROM || /\.x?html?$/i.test(name)) return Promise.resolve(textUnits(name, bytes));
   clearTimeout(readerIdle);
+  /* (started afresh after 150 MB of files, so what the large ones took goes back to the PC) */
+  if (reader && !readerWaiting.size && readerBytes > 150 * 1024 * 1024) stopReader(new Error('stopped'));
   if (!reader) {
+    readerBytes = 0;
     reader = new Worker(new URL('./extract.worker.ts', import.meta.url), { type: 'module' });
     reader.onmessage = (e: MessageEvent<{ id: number; units?: Unit[]; error?: string }>) => {
       const w = readerWaiting.get(e.data.id); readerWaiting.delete(e.data.id);
@@ -117,6 +120,7 @@ function unitsOf(name: string, bytes: Uint8Array, ms: number): Promise<Unit[]> {
     reader.onerror = () => { readerBroken = true; stopReader(new Error('worker failed')); };
   }
   const id = ++readerSeq, copy = bytes.slice();
+  readerBytes += bytes.length;
   return new Promise<Unit[]>((ok, no) => {
     const timer = setTimeout(() => { if (readerWaiting.has(id)) stopReader(new TooLong()); }, Math.max(1, ms));
     readerWaiting.set(id, { ok: u => { clearTimeout(timer); ok(u); }, no: e => { clearTimeout(timer); no(e); } });
@@ -201,11 +205,13 @@ export const indexProgress = () => (updating ? progress ?? { done: 0, total: 0 }
  *  files, the search and Ask all join the reading already going on, and what it reads is there for each of them (Recheck, or adding a folder, looks at once). */
 export const RECHECK = 24 * 60 * 60_000;
 const EVERY_KEY = 'pdfbrick.files.every';
-/** How often the app looks for new or changed files by itself (Your files ▸ Folders): every day, or every week. */
-export const recheckEvery = (): 'day' | 'week' => { try { return localStorage.getItem(EVERY_KEY) === 'week' ? 'week' : 'day'; } catch { return 'day'; } };
-export const setRecheckEvery = (v: 'day' | 'week') => { try { localStorage.setItem(EVERY_KEY, v); } catch { /* not kept */ } };
+/** How often the app looks for new or changed files by itself (Your files ▸ Folders): every 3 days unless every week
+ *  is chosen (the owner's rule, 2026-12-14: looking every day kept a small PC busy only to show files); Recheck looks
+ *  at once whenever asked. */
+export const recheckEvery = (): '3days' | 'week' => { try { return localStorage.getItem(EVERY_KEY) === 'week' ? 'week' : '3days'; } catch { return '3days'; } };
+export const setRecheckEvery = (v: '3days' | 'week') => { try { localStorage.setItem(EVERY_KEY, v); } catch { /* not kept */ } };
 /** How long the folders are trusted as they were last read, as chosen. */
-export const recheckMs = () => (recheckEvery() === 'week' ? 7 : 1) * RECHECK;
+export const recheckMs = () => (recheckEvery() === 'week' ? 7 : 3) * RECHECK;
 /** Brings the index up to date when it is due (see recheckMs), or joins the reading already going on. */
 export function refreshIfDue(status: (s: string) => void = () => {}, stop: () => boolean = () => false): Promise<void> {
   if (updating) return refreshIndex(status, stop);
@@ -269,14 +275,18 @@ export const openIndexed = (path: string, page?: number) => openHit(path, page);
    its worker lives, so this one is ended every 150 files and when a reading is done, and its memory goes back to the PC.
    (Reading thousands of PDFs through the shared reader left it holding the most the largest of them ever took.) */
 const indexReader = new Renderer();
-let readSince = 0;
+let readSince = 0, bytesSince = 0;
+/** The index's PDF reader is ended after a PDF this large, or once this much has gone through it: its memory grows to
+ *  the largest file it has read and stays there (PC test 2026-12-14: 400 MB after a few 60-80 MB textbooks). */
+const BIG_PDF = 20 * 1024 * 1024, READER_BYTES = 150 * 1024 * 1024;
 /** Ends the index's own PDF reader now (it starts again when next needed). */
-export function freeIndexReader() { readSince = 0; indexReader.dispose(); }
+export function freeIndexReader() { readSince = 0; bytesSince = 0; indexReader.dispose(); }
 /** A long PDF says how far it has got, and Stop works between its pages (a half-read file is not kept, so it is read
  *  again next time). The units come with how many pages the file has (`pages`), words or not. */
 export async function pdfUnits(path: string, bytes: Uint8Array, stop: () => boolean = () => false, status: (s: string) => void = () => {}, r: Renderer = indexReader): Promise<Unit[] & { pages?: number }> {
   const id = `index:${path}`;
-  if (r === indexReader && ++readSince > 150) freeIndexReader();
+  if (r === indexReader && (++readSince > 150 || bytesSince > READER_BYTES)) freeIndexReader();
+  if (r === indexReader) bytesSince += bytes.length;
   try {
     const l = await r.sync(id, 1, bytes), out: Unit[] & { pages?: number } = Object.assign([] as Unit[], { pages: l.doc.pages.length }), n = Math.min(l.doc.pages.length, 1000);
     let total = 0;
@@ -293,7 +303,11 @@ export async function pdfUnits(path: string, bytes: Uint8Array, stop: () => bool
     // a longer PDF is indexed to page 1000, and that is said where it is found
     if (l.doc.pages.length > 1000) out.push({ where: 'Note', text: `Only the first 1,000 of ${l.doc.pages.length} pages are in the index.` });
     return out;
-  } finally { await r.close(id); }
+  } finally {
+    await r.close(id);
+    /* (a large one is let go of at once, so its memory goes back to the PC now and not 150 files later) */
+    if (r === indexReader && bytes.length > BIG_PDF) freeIndexReader();
+  }
 }
 
 /** Reads files a few ahead, since most of a small file's time is spent waiting (the virus scanner looks at each): at most
@@ -326,6 +340,23 @@ async function update(status: (s: string) => void, asked: () => boolean, full = 
   void store.compact(calm).catch(() => undefined);
   async function readFolders() {
     let read = 0, shown = performance.now(), wait = 2500;
+    /* names first: every folder is listed and each file new to the index kept by its name before any is read, so Your
+       files shows them all at once; their words are read after, a folder at a time (PC test 2026-12-14: on C: and D:,
+       hours before the files of a drive showed at all) */
+    const listings = new Map<string, Found[] | null>();
+    for (const folder of folders) {
+      if (stop()) return;
+      const files = await invoke<Found[]>('list_search_files', { folder }).catch(() => null);
+      listings.set(folder, files);
+      if (!files) continue;
+      const fresh = files.filter(f => !have.has(f.path) && !isHeld(f.path)).map((f): Entry => ({ path: f.path, name: baseName(f.path), folder, modified: f.modified, size: f.size, units: [], ...(f.cloud ? { cloud: true } : {}) }));
+      for (let i = 0; i < fresh.length; i += 500) {
+        if (stop()) return;
+        await store.saveNames(fresh.slice(i, i + 500), sumsOf, () => store.generation() === mine);
+        await calm();
+      }
+      if (fresh.length) indexChanged(true);
+    }
     /* (the share of the time is counted from this reading's start) */
     working = 0;
     /* why files kept in the cloud wait this time ('battery', 'disk', 'day'), once one had to */
@@ -344,7 +375,7 @@ async function update(status: (s: string) => void, asked: () => boolean, full = 
     const away: string[] = [], cut: string[] = [];
     for (const folder of folders) {
       /* a folder that cannot be reached now (a drive not plugged in, a network away) keeps what is known of it */
-      const files = await invoke<Found[]>('list_search_files', { folder }).catch(() => null);
+      const files = listings.get(folder) ?? null;
       if (!files) { away.push(baseName(folder)); continue; }
       if (files.length >= MOST) cut.push(baseName(folder));
       const seen = new Set(files.map(f => f.path));
@@ -355,7 +386,7 @@ async function update(status: (s: string) => void, asked: () => boolean, full = 
       /* (a file listed while only in the cloud is read once it is on this PC, with the same size and time; one read
          here and then freed up to the cloud keeps the words it had: nothing to download) */
       /* (one listed by name while in the cloud is read once Read files kept in the cloud is on) */
-      const same = (f: Found) => { const o = have.get(f.path); return !!o && o.modified === f.modified && o.size === f.size && !(o.cloud && (!f.cloud || (cloudOn() && f.size <= CLOUD_MAX && !NAMED_ONLY.test(f.path)))) && (!full || !!f.cloud); };
+      const same = (f: Found) => { const o = have.get(f.path); return !!o && !o.unread && o.modified === f.modified && o.size === f.size && !(o.cloud && (!f.cloud || (cloudOn() && f.size <= CLOUD_MAX && !NAMED_ONLY.test(f.path)))) && (!full || !!f.cloud); };
       /* pictures and eBooks are listed by name (Your files sorts them); their contents are not read for words */
       const isNamed = (f: Found) => NAMED_ONLY.test(f.path) || (f.cloud ? !fromCloud(f) : !/\.pdf$/i.test(f.path) && f.size > 25 * 1024 * 1024);
       /* the newest files first (the ones most likely asked about); Word, Excel and text files over 25 MB by their name

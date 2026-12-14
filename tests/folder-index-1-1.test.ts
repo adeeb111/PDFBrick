@@ -6,13 +6,14 @@ import './fake-idb';
 const ls = vi.hoisted(() => new Map<string, string>());
 vi.stubGlobal('localStorage', { getItem: (k: string) => ls.get(k) ?? null, setItem: (k: string, v: string) => { ls.set(k, v); }, removeItem: (k: string) => { ls.delete(k); } });
 
-const io = vi.hoisted(() => ({ files: null as { path: string; size: number; modified: number; cloud?: boolean }[] | null, reads: [] as string[], freed: [] as string[], pause: '' }));
+const io = vi.hoisted(() => ({ files: null as { path: string; size: number; modified: number; cloud?: boolean }[] | null, reads: [] as string[], freed: [] as string[], pause: '', gate: null as Promise<void> | null }));
 vi.mock('../src/app/state', () => ({ state: {}, renderer: {}, refresh: () => {}, controller: {} }));
 vi.mock('../src/app/dom', () => ({ esc: (s: string) => s, toast: () => {} }));
 vi.mock('../src/app/native', () => ({ isTauri: () => true, readPaths: async () => [] }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: async (cmd: string, a: { path: string }) => {
   if (cmd === 'search_folders') return ['E:\\work'];
   if (cmd === 'list_search_files') { if (!io.files) throw new Error('not there'); return io.files; }
+  if (io.gate) await io.gate;
   const b = a as { path: string; cloud?: boolean; free?: boolean };
   if (b.free && io.pause) throw new Error(`PAUSE:${io.pause}`);
   io.reads.push(a.path); if (b.free) io.freed.push(a.path); return new TextEncoder().encode(`words of ${a.path}`).buffer;
@@ -91,5 +92,29 @@ describe('the index of Your files', () => {
     expect((await indexed()).find(e => e.path.endsWith('c2.txt'))!.name).toBe('c2.txt');
     expect((await indexed()).find(e => e.path.endsWith('c1.txt'))!.words).toBeGreaterThan(0);
     io.pause = ''; setCloud(false);
+  });
+  it('shows every file by its name before any is read, and reads them after (names first)', async () => {
+    /* (PC test 2026-12-14: with C: and D: added, hours went by before a drive's files showed at all) */
+    io.files = Array.from({ length: 30 }, (_, i) => ({ path: `E:\\work\\nf-${i}.txt`, size: 9, modified: 9 }));
+    let open!: () => void; io.gate = new Promise<void>(r => { open = r; }); io.reads.length = 0;
+    const run = refreshIndex();
+    for (let i = 0; i < 100 && (await indexed()).filter(e => /nf-/.test(e.path)).length < 30; i++) await new Promise(r => setTimeout(r, 10));
+    const listed = (await indexed()).filter(e => /nf-/.test(e.path));
+    expect(listed).toHaveLength(30);
+    expect(io.reads.filter(p => /nf-/.test(p))).toHaveLength(0);
+    expect(listed.every(e => e.unread)).toBe(true);
+    io.gate = null; open(); await run;
+    const after = (await indexed()).filter(e => /nf-/.test(e.path));
+    expect(after.every(e => !e.unread && e.words > 0)).toBe(true);
+  });
+  it('looks by itself every 3 days unless every week is chosen, and says how long ago it looked', async () => {
+    const F = await import('../src/search/folders');
+    expect(F.recheckMs()).toBe(3 * 24 * 3_600_000);
+    F.setRecheckEvery('week'); expect(F.recheckMs()).toBe(7 * 24 * 3_600_000); F.setRecheckEvery('3days');
+    const { ago } = await import('../src/library/files');
+    const now = Date.UTC(2026, 11, 14, 12);
+    expect(ago(now - 3 * 86_400_000, now)).toBe('3 days ago');
+    expect(ago(now - 5 * 60_000, now)).toBe('5 minutes ago');
+    expect(ago(now - 10_000, now)).toBe('now');
   });
 });

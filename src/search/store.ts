@@ -16,6 +16,7 @@ export interface Entry {
   /** its words were read from the page's picture (OCR) */ ocr?: boolean;
   /** it took too long to read: listed by name only, until it changes */ slow?: boolean;
   /** only in the cloud when it was listed: by name only, read once it is on this PC (never downloaded to be read) */ cloud?: boolean;
+  /** listed by its name before its words are read (names first: Your files shows every file at once) */ unread?: boolean;
   /** every page a PDF has (its words may be on fewer) */ pages?: number;
 }
 /** A summary another part keeps with a file (Your files' category, Ask's facts), with what it was made by. */
@@ -355,6 +356,21 @@ export async function save(e: Entry, sum?: Record<string, Sum>, still: () => boo
   if (e.units.length) addWords(l.id, e); else pendingFiles++;
   if (pendingFiles >= FLUSH_FILES || pendingPostings >= FLUSH_POSTINGS) await flushWords();
   return l;
+}
+/** Keeps files by their names only, many in one writing (names first: a drive's files are listed in seconds, their
+ *  words read after). A file already in the index is left as it is. */
+export async function saveNames(es: Entry[], sums: (e: Entry) => Promise<Record<string, Sum> | undefined>, still: () => boolean = () => true): Promise<number> {
+  const c = await loaded(), mine = forgotten;
+  const fresh = es.filter(e => !c.byPath.has(e.path));
+  if (!fresh.length || !still()) return 0;
+  const ls = await Promise.all(fresh.map(async e => listedOf({ ...e, units: [], unread: true }, meta.next++, await sums(e))));
+  if (!still() || mine !== forgotten) return 0;
+  const d = await db(), tx = d.transaction([FILES, LIST], 'readwrite');
+  fresh.forEach((e, i) => { tx.objectStore(FILES).put({ ...e, units: [], unread: true }); tx.objectStore(LIST).put(ls[i]); });
+  await done(tx);
+  if (mine !== forgotten) return 0;
+  for (const l of ls) { c.byPath.set(l.path, l); c.byId.set(l.id, l); }
+  return ls.length;
 }
 /** Keeps a summary with a file (only while the file is the version it was made from). */
 export async function setSum(path: string, key: string, s: Sum) {
