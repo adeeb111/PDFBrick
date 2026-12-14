@@ -21,7 +21,7 @@ const EDIT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l
 
 /** Fills `box` with MindBot's Memory (`memory`: in Ask's Memory tab and Memory window) or its Academy (`academy`: Ask's
  *  Academy tab), and keeps it up to date as things are changed there. `start`: start MindBot for it when it has never
- *  been used (the tabs, with "Compare with MindBot" on); `none`: what to show when MindBot is not there. */
+ *  been used (Ask's tabs); `none`: what to show when MindBot is not there. */
 export async function fillMind(box: HTMLElement, part: 'memory' | 'academy' = 'memory', o: { start?: boolean; none?: string } = {}): Promise<void> {
   const C = await import('./client');
   let about: string | null = null, map = false, studying = false;

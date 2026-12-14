@@ -6,7 +6,7 @@ import { esc, toast } from '../app/dom';
 import { state, refresh, onRefresh } from '../app/state';
 import { en, enN } from './en';
 import { hint, chosenModel } from './agent';
-import { respond, thread, keep, clearThread, type Msg, type Reply, type Cite, type Sources } from './chat';
+import { thread, keep, clearThread, type Msg, type Reply, type Cite, type Sources } from './chat';
 import type { Kind } from '../bricks/types';
 import type { Here } from './here';
 import type { Action, Spot } from '../ai/assistant';
@@ -450,7 +450,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
   requestAnimationFrame(() => el.classList.add('open'));
   document.body.classList.add('asking');
   /* (MindBot chosen: its worker starts now and loads what answering needs, while the person types) */
-  void import('./ask-settings').then(S => { if (S.askSettings().engine === 'mindbot') void import('../mindbot/client').then(c => c.warm()); });
+  void import('../mindbot/client').then(c => c.warm());
   document.querySelectorAll('[data-act="suggest"], [data-r="ask"]').forEach(b => b.setAttribute('aria-pressed', 'true'));
   /* Chat, Memory and Academy (MindBot's three, trial): Memory and Academy are MindBot's own (src/mindbot/mind-ui.ts), and
      Ask's own Memory window stays one button away */
@@ -460,10 +460,8 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
     for (const p of el.querySelectorAll<HTMLElement>('[data-pane]')) p.hidden = p.dataset.pane !== to;
     if (to === 'chat') { el.querySelector<HTMLInputElement>('[data-say]')?.focus(); return; }
     const pane = el.querySelector<HTMLElement>(`[data-pane="${to}"]`)!;
-    const AS = (await import('./ask-settings')).askSettings(), on = AS.compare || AS.engine === 'mindbot';
-    const off = `<p class="hint">${esc(en('MindBot is off. In Ask\'s settings (the sliders button), choose Answer with ▸ MindBot to try it.'))}</p>`;
-    pane.innerHTML = `${to === 'memory' ? `<div class="row"><span class="grow"></span><button class="secondary press" data-memory>${esc(en('Open Ask\'s Memory'))}</button></div>` : ''}<div data-mbbox><p class="hint">${esc(en('Reading what MindBot keeps…'))}</p></div>`;
-    await (await import('../mindbot/mind-ui')).fillMind(pane.querySelector<HTMLElement>('[data-mbbox]')!, to === 'academy' ? 'academy' : 'memory', { start: on, none: off });
+    pane.innerHTML = `<div data-mbbox><p class="hint">${esc(en('Reading what MindBot keeps…'))}</p></div>`;
+    await (await import('../mindbot/mind-ui')).fillMind(pane.querySelector<HTMLElement>('[data-mbbox]')!, to === 'academy' ? 'academy' : 'memory', { start: true });
   };
   el.querySelector('.asktabs')!.addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-tab]'); if (b) void tab(b.dataset.tab!); });
   const log = el.querySelector<HTMLElement>('.chatlog')!, input = el.querySelector<HTMLInputElement>('[data-say]')!;
@@ -514,16 +512,13 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
   /* Ask settings: the model and how much it is given, what Ask may read, send and do, and what it has learned */
   const sheet = el.querySelector<HTMLElement>('[data-sheet]')!, gear = el.querySelector<HTMLElement>('[data-settings]')!;
   const drawSheet = async () => {
-    const [S, M, F, L] = await Promise.all([import('./ask-settings'), import('./memory'), import('../search/folders'), import('./learner')]);
+    const [S, F] = await Promise.all([import('./ask-settings'), import('../search/folders')]);
     const a = S.askSettings(), desk = '__TAURI_INTERNALS__' in window;
     await showModel();
     const seg = (key: string, list: [string | number, string][], now: string | number) => `<div class="seg asksegs" role="group">${list.map(([v, l]) => `<button class="press" data-askset="${key}" data-v="${v}" aria-pressed="${v === now}">${esc(l)}</button>`).join('')}</div>`;
     const rowOf = (label: string, ctl: string) => `<div class="askrow"><span>${esc(label)}</span>${ctl}</div>`;
     const folders = desk ? [...new Set((await F.indexed().catch(() => [])).map(e => e.folder))].sort() : [];
     const tick = (on: boolean) => `<svg viewBox="0 0 24 24" aria-hidden="true">${on ? '<path d="M20 7 10 17l-5-5"/>' : '<path d="M6 6l12 12M18 6 6 18"/>'}</svg>`;
-    const u = M.usage(), learnParts = ['used', 'glossary', 'flows', 'lessons', 'pins'] as const;
-    const usedB = learnParts.reduce((n, p) => n + u.find(x => x.part === p)!.used, 0), budget = learnParts.reduce((n, p) => n + M.BUDGET[p], 0);
-    const pct = Math.min(100, Math.round((usedB / budget) * 100)), count = (p: string) => u.find(x => x.part === p)?.count ?? 0;
     const sends = !chosen ? en('Nothing. Everything stays on this PC.') : chosen.leaves ? en('Passages for an answer, or the text you write with, to {name}, only after you see them and press Send.', { name: chosen.name }) : en('Nothing leaves this PC: the model runs on it.');
     sheet.innerHTML = `<div class="askshead"><h3>${esc(en('Ask settings'))}</h3><button class="iconbtn press" data-sheetx aria-label="${esc(en('Close'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
       <section><h4>${esc(en('Model'))}</h4><div class="askopts" role="radiogroup">${await modelOptions(false)}</div>
@@ -539,20 +534,8 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
         <p class="asklbl">${esc(en('Sends'))}</p><p class="askline">${esc(sends)}</p>
         <p class="asklbl">${esc(en('Acts'))}</p><p class="askline">${esc(en('Flows run only when you press Run. Your text changes only when you press Replace or Insert below, and Undo takes it back.'))}</p>
         <p class="asklbl">${esc(en('AI apps (MCP)'))}</p><p class="askline">${esc(en('Claude Desktop and other AI apps on this PC can use PDFBrick\'s tools, if you add PDFBrick in their settings.'))}</p><button class="secondary press" data-aisettings>${esc(en('Set up'))}</button></section>
-      <section><h4>${esc(en('Learning'))}</h4>
-        <label class="asklearn"><input type="checkbox" role="switch" data-learnsw ${M.learningOn() ? 'checked' : ''}><span>${esc(en('Learn from what you do'))}</span></label>
-        ${a.engine === 'mindbot' ? `<p class="askline">${esc(en('MindBot answers now. What it keeps is in its Memory tab.'))}</p></section>` : ''}
-        ${a.engine === 'mindbot' ? '' : `${(() => { const l = L.learning(); return l ? `<p class="askline asklearnt-ok"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7 10 17l-5-5"/></svg>${esc(en('Ready: read {f} files, {n} names that come back', { f: l.files, n: l.names }))}</p>` : `<p class="askline">${esc(en('Reading your files in quiet moments…'))}</p>`; })()}
-        <ul class="askcounts">
-          <li><b>${count('glossary') + count('lessons')}</b>${esc(en('words'))}</li><li><b>${count('used')}</b>${esc(en('sources'))}</li><li><b>${count('flows')}</b>${esc(en('flows'))}</li><li><b>${count('pins')}</b>${esc(en('pinned'))}</li></ul>
-        <div class="askbudget"><span class="membar" role="img" aria-label="${esc(en('{p}% of its budget', { p: pct }))}"><i style="width:${pct}%"></i></span><small>${esc(en('{p}% of its budget', { p: pct }))}</small></div>
-        <small class="chatmeta">${esc(en('The model itself never changes. PDFBrick remembers your words, which files answer what, the flows you run and the answers you correct, on this PC, within its budget.'))}</small>
-        <button class="secondary press" data-memory>${esc(en('Open Memory'))}</button></section>`}
       <section><h4>${esc(en('Answers'))}</h4>
-        ${rowOf(en('Answer with'), seg('engine', [['ask', en('Ask')], ['mindbot', en('MindBot (pilot)')]], a.engine))}
-        <small class="chatmeta">${esc(a.engine === 'mindbot' ? en('MindBot reads the same files, on this PC. If it fails, Ask answers.') : en('Ask answers. MindBot can answer instead, as a pilot.'))}</small>
-        ${a.engine === 'ask' ? `<label class="asklearn"><input type="checkbox" role="switch" data-comparesw ${a.compare ? 'checked' : ''}><span>${esc(en('Compare with MindBot'))}</span></label>
-        <small class="chatmeta">${esc(en('MindBot is asked too, after Ask. Its answer is kept on this PC, not shown.'))}</small>` : ''}</section>`;
+        <p class="askline">${esc(en('MindBot answers, on this PC. What it keeps and learns is in its Memory and Academy tabs.'))}</p></section>`;
   };
   const toggleSheet = async (show = sheet.hidden) => {
     if (show) { void toggleMenu(false); sheet.style.top = `${el.querySelector('header')!.offsetHeight}px`; await drawSheet(); }
@@ -560,10 +543,8 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
     if (show) sheet.querySelector<HTMLElement>('[data-sheetx]')?.focus(); else gear.focus();
   };
   sheet.addEventListener('change', async e => {
-    const t = e.target as HTMLInputElement, [S, M] = await Promise.all([import('./ask-settings'), import('./memory')]);
+    const t = e.target as HTMLInputElement, S = await import('./ask-settings');
     if (t.dataset.folder !== undefined) { const skip = new Set(S.askSettings().skip); if (t.checked) skip.delete(t.dataset.folder); else skip.add(t.dataset.folder); S.setAskSettings({ skip: [...skip] }); }
-    if (t.dataset.learnsw !== undefined) M.setLearning(t.checked);
-    if (t.dataset.comparesw !== undefined) S.setAskSettings({ compare: t.checked });
   });
   const toSettings = () => { void toggleMenu(false); state.workspace = 'settings'; refresh('chrome', 'workspace'); setTimeout(() => document.getElementById('set-intelligence')?.scrollIntoView({ block: 'start' }), 300); };
   /* what writing will work on, said under the box (only in Edit) */
@@ -720,14 +701,14 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       const hits = new Map<string, Awaited<ReturnType<typeof findHere>>>();
       const found = async (q: string) => { const h = await findHere(q); hits.set(q, h); return h; };
       const sources: Sources = { why: steps, docs: indexDocs, attached: mine, kinds: mine.length ? myKinds : undefined, model, via, ask: async (s, u, schema, stop) => { waiting = true; const c = held(stop); try { const r = await complete(s, u, undefined, undefined, schema, { stop: c.signal }); if (r !== null) asked = true; return r; } finally { waiting = false; live.delete(c); } }, before: A.history ? await before() : undefined, shell: async l => (await import('../terminal/terminal')).runLine(l), check: () => void import('./learner').then(m => m.checkFiles(true)), forgetFiles: async () => (await import('./learner')).forgetFiles(), languages: async template => (await import('@tauri-apps/api/core')).invoke('ask_languages', { template }), preparing: () => foldersNow?.indexProgress() ?? null, passages: A.passages, length: A.length, prev, lastKind, wait: chosen?.leaves ? 600_000 : undefined, last: last?.steps, meaning: await meaning(), packs: async () => (await import('./packs')).packDocs(), app: async () => (await import('./app-knows')).appKnows(), books: booksFor, read: readFor, pdfText, here: await hereNow().catch(() => undefined), findHere: found, tools: toolsFor };
-      /* the pilot: MindBot answers when chosen; Ask answers when it fails or takes too long, and says so */
-      let reply: Reply | undefined, by: 'mindbot' | undefined;
-      if (!preset && A.engine === 'mindbot') {
+      /* MindBot answers (in its worker, reading only what Ask may read); when it cannot, the reply says so */
+      let reply: Reply, by: 'mindbot' | undefined;
+      if (preset) reply = await preset();
+      else {
         const got = await (await import('../mindbot/client')).answerWith(text, sources, hits).catch(e => ({ error: String((e as Error)?.message ?? e) }));
         if ('reply' in got) { reply = got.reply; by = 'mindbot'; steps.push(...got.why, `Answered by MindBot in ${got.ms} ms${got.heapMB ? `, its worker using ${got.heapMB} MB` : ''}.`); }
-        else steps.push(`MindBot did not answer (${got.error}), so Ask answered.`);
+        else { reply = { kind: 'say', text: en('MindBot could not answer this time. Ask again in a moment.') }; steps.push(`MindBot did not answer: ${got.error}.`); }
       }
-      reply ??= preset ? await preset() : await respond(text, sources);
       /* (the person's time in the Send window is not the reply's) */
       const pb: Msg = { id: crypto.randomUUID(), who: 'pb', at: Date.now(), reply, ...(by ? { by } : {}), why: steps.length ? steps : undefined, ms: Math.round(performance.now() - t0), via: model && (asked || (reply.kind === 'multi' ? reply.parts.map(x => x.reply) : [reply]).some(x => 'from' in x && x.from === 'model')) ? via : undefined };
       if (mine.length) { if (reply.kind === 'plan') given.set(pb.id, mine); if (reply.kind === 'multi') reply.parts.forEach((x, k) => { if (x.reply.kind === 'plan') given.set(`${pb.id}#${k}`, mine); }); }
@@ -738,8 +719,6 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
         if (g) { pb.learned = g; steps.push(`You asked again with "${g.means}" for "${g.term}": offered as a word to learn, kept only if you say yes.`); }
       }
       msgs.push(pb); keep(msgs);
-      /* trial: the same question put to MindBot after Ask answered, and both answers logged (never shown) */
-      if (!preset && A.compare && A.engine === 'ask') void import('../mindbot/client').then(m => m.shadow(text, sources, reply, pb.ms ?? 0, hits)).catch(() => undefined);
     } catch (err) { toast((err as Error).message, 'bad'); }
     finally { go.disabled = false; await draw(); readOut(msgs.at(-1)); void where(); input.focus(); usesLine(); }
   };
@@ -764,10 +743,8 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
     if (ds.settings !== undefined || ds.sheetx !== undefined) { await toggleSheet(ds.sheetx !== undefined ? false : undefined); return; }
     if (ds.askset) {
       const S = await import('./ask-settings'), v = ds.v!;
-      S.setAskSettings({ [ds.askset]: ds.askset === 'length' || ds.askset === 'engine' ? v : Number(v) } as Partial<import('./ask-settings').AskSettings>);
+      S.setAskSettings({ [ds.askset]: ds.askset === 'length' ? v : Number(v) } as Partial<import('./ask-settings').AskSettings>);
       b.parentElement!.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
-      /* (the line under it and the compare switch follow the choice) */
-      if (ds.askset === 'engine') await drawSheet();
       return;
     }
     if (ds.wrong) {
