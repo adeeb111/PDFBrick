@@ -201,7 +201,7 @@ export async function showFiles(el: HTMLElement, back: () => void, opts: { cat?:
   page.addEventListener('change', async e => {
     const el2 = e.target as HTMLElement;
     const c = el2.closest<HTMLInputElement>('[data-yfocr]'); if (c) { const F = await import('../search/folders'); F.setOcr(c.checked); if (c.checked) void update(page, F.refreshIndex); }
-    const ev = el2.closest<HTMLSelectElement>('[data-yfevery]'); if (ev) { const F = await import('../search/folders'); F.setRecheckEvery(ev.value === 'week' ? 'week' : 'day'); }
+    const ev = el2.closest<HTMLSelectElement>('[data-yfevery]'); if (ev) { const F = await import('../search/folders'); F.setRecheckEvery(ev.value === 'week' ? 'week' : '3days'); }
     const cl = el2.closest<HTMLInputElement>('[data-yfcloud]'); if (cl) { const F = await import('../search/folders'); F.setCloud(cl.checked); if (cl.checked) void update(page, F.refreshIndex); }
     const so = el2.closest<HTMLSelectElement>('[data-yfsort]'); if (so) { sortBy = so.value as SortBy; try { localStorage.setItem(SORT_KEY, sortBy); } catch { /* not kept */ } await drawList(page); }
   });
@@ -238,6 +238,15 @@ export async function showFiles(el: HTMLElement, back: () => void, opts: { cat?:
   if ((await indexFolders()).folders.length) void update(page, refreshIfDue);
 }
 
+/** How long ago, in words ("3 days ago", "5 minutes ago"), in the app's language: the files shown are what the index
+ *  kept then (the owner's rule, 2026-12-14: what was read is shown at once, with when it was last checked). */
+export function ago(when: number, now = Date.now()): string {
+  const rtf = new Intl.RelativeTimeFormat(locale(), { numeric: 'auto' }), s = Math.max(0, (now - when) / 1000);
+  if (s < 60) return rtf.format(0, 'second');
+  if (s < 3600) return rtf.format(-Math.round(s / 60), 'minute');
+  if (s < 86_400) return rtf.format(-Math.round(s / 3600), 'hour');
+  return rtf.format(-Math.round(s / 86_400), 'day');
+}
 async function update(page: HTMLElement, refreshIndex: (status: (s: string) => void) => Promise<void>) {
   if (busy) return;
   busy = true;
@@ -277,8 +286,8 @@ async function draw(page: HTMLElement) {
   page.innerHTML = `${head}<span class="yfcount"></span><span class="spacer"></span>
       <button class="secondary press yfbtn" data-yfup title="${esc(t('Read new and changed files, and sort them again'))}">${svg(ICONS.refresh, 'ico sm')}<span>${esc(t('Recheck'))}</span></button>
       <button class="secondary press yfbtn" data-yffold aria-expanded="false">${svg(ICONS.folder, 'ico sm')}<span>${esc(t('Folders'))}</span></button></div>
-    <div class="yffolders" hidden>${folders.map(f => `<span class="fs-chip" title="${esc(f)}">${esc(f.split(/[\\/]/).pop() || f)}<button class="iconbtn" data-yfrm="${esc(f)}" aria-label="${esc(t('Stop sorting {name}', { name: f.split(/[\\/]/).pop() || f }))}">×</button></span>`).join('')}<button class="secondary press" data-yfadd>${esc(t('Add folder'))}</button><label class="chk" title="${esc(t('Scanned PDFs have no words of their own: their first two pages are read from the picture, on this PC. Slower.'))}"><input type="checkbox" data-yfocr${F.ocrOn() ? ' checked' : ''}> ${esc(t('Read scanned pages'))}</label><label class="chk" title="${esc(t('Files kept only in the cloud (OneDrive, Google Drive, Dropbox) are listed by name. On: each is downloaded once to read its words, one at a time, then freed up again. Not on battery or with less than 5 GB free, at most 25 MB a file and 2 GB a day.'))}"><input type="checkbox" data-yfcloud${F.cloudOn() ? ' checked' : ''}> ${esc(t('Read files kept in the cloud'))}</label><label class="chk" title="${esc(t('PDFBrick looks for new or changed files in these folders by itself this often, slowly, while it is open. Recheck looks at once.'))}">${esc(t('Look for changes'))} <select data-yfevery><option value="day"${F.recheckEvery() === 'day' ? ' selected' : ''}>${esc(t('Every day'))}</option><option value="week"${F.recheckEvery() === 'week' ? ' selected' : ''}>${esc(t('Every week'))}</option></select></label></div>
-    <p class="hint yfstatus" role="status">${esc(busy ? status : when ? t('Up to date {when}.', { when: new Date(when).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' }) }) : '')}</p>
+    <div class="yffolders" hidden>${folders.map(f => `<span class="fs-chip" title="${esc(f)}">${esc(f.split(/[\\/]/).pop() || f)}<button class="iconbtn" data-yfrm="${esc(f)}" aria-label="${esc(t('Stop sorting {name}', { name: f.split(/[\\/]/).pop() || f }))}">×</button></span>`).join('')}<button class="secondary press" data-yfadd>${esc(t('Add folder'))}</button><label class="chk" title="${esc(t('Scanned PDFs have no words of their own: their first two pages are read from the picture, on this PC. Slower.'))}"><input type="checkbox" data-yfocr${F.ocrOn() ? ' checked' : ''}> ${esc(t('Read scanned pages'))}</label><label class="chk" title="${esc(t('Files kept only in the cloud (OneDrive, Google Drive, Dropbox) are listed by name. On: each is downloaded once to read its words, one at a time, then freed up again. Not on battery or with less than 5 GB free, at most 25 MB a file and 2 GB a day.'))}"><input type="checkbox" data-yfcloud${F.cloudOn() ? ' checked' : ''}> ${esc(t('Read files kept in the cloud'))}</label><label class="chk" title="${esc(t('PDFBrick looks for new or changed files in these folders by itself this often, slowly, while it is open. Recheck looks at once.'))}">${esc(t('Look for changes'))} <select data-yfevery><option value="3days"${F.recheckEvery() === '3days' ? ' selected' : ''}>${esc(t('Every 3 days'))}</option><option value="week"${F.recheckEvery() === 'week' ? ' selected' : ''}>${esc(t('Every week'))}</option></select></label></div>
+    <p class="hint yfstatus" role="status" title="${esc(when ? new Date(when).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' }) : '')}">${esc(busy ? status : when ? t('Last checked {when}.', { when: ago(when) }) : '')}</p>
     <div class="yfbody">
       <nav class="yfside" aria-label="${esc(t('Categories'))}"><div class="yfcats" role="tablist" aria-orientation="vertical" aria-label="${esc(t('Categories'))}"></div></nav>
       <div class="yfmain">
