@@ -117,4 +117,15 @@ describe('the index of Your files', () => {
     expect(ago(now - 5 * 60_000, now)).toBe('5 minutes ago');
     expect(ago(now - 10_000, now)).toBe('now');
   });
+  it('reads small files before large ones, newest first in each, and sorts names without summarizing them', async () => {
+    /* (PC test 2026-12-14: on a slow PC one large book held hundreds of small files back for minutes) */
+    io.files = [
+      { path: 'E:\\work\\so-big-new.txt', size: 9 * 1024 * 1024, modified: 30 },
+      { path: 'E:\\work\\so-small-old.txt', size: 9, modified: 10 },
+      { path: 'E:\\work\\so-small-new.txt', size: 9, modified: 20 },
+    ];
+    io.reads.length = 0;
+    await refreshIndex();
+    expect(io.reads.filter(p => /so-/.test(p))).toEqual(['E:\\work\\so-small-new.txt', 'E:\\work\\so-small-old.txt', 'E:\\work\\so-big-new.txt']);
+  });
 });

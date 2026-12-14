@@ -54,10 +54,10 @@ export type Summarizer = (e: Entry) => store.Sum | null | Promise<store.Sum | nu
 const summarizers = new Map<string, Summarizer>();
 /** Asks for a summary of every file read from now on (the key names it; its v says how it was made). */
 export function summarizeWith(key: string, make: Summarizer) { summarizers.set(key, make); }
-async function sumsOf(e: Entry): Promise<Record<string, store.Sum> | undefined> {
+async function sumsOf(e: Entry, only?: string): Promise<Record<string, store.Sum> | undefined> {
   if (!summarizers.size) return undefined;
   const out: Record<string, store.Sum> = {};
-  for (const [k, make] of summarizers) { try { const x = await make(e); if (x) out[k] = x; } catch { /* that summary is made later */ } }
+  for (const [k, make] of summarizers) { if (only && k !== only) continue; try { const x = await make(e); if (x) out[k] = x; } catch { /* that summary is made later */ } }
   return out;
 }
 /** Makes a summary for the files that have none, or one made another way (`v`): their words read from disk a few at a
@@ -91,6 +91,8 @@ async function invoke<T>(cmd: string, args?: Record<string, unknown>) { const { 
 const baseName = (p: string) => p.split(/[\\/]/).pop() || p;
 
 class Stopped extends Error {}
+/** Files up to this size are read before the larger ones (names first, then small files, then large). */
+const SMALL_FIRST = 5 * 1024 * 1024;
 /** A file that takes longer than this to read is listed by its name and left: tried again only once it changes. */
 export const FILE_LIMIT = 20_000;
 class TooLong extends Error {}
@@ -352,7 +354,9 @@ async function update(status: (s: string) => void, asked: () => boolean, full = 
       const fresh = files.filter(f => !have.has(f.path) && !isHeld(f.path)).map((f): Entry => ({ path: f.path, name: baseName(f.path), folder, modified: f.modified, size: f.size, units: [], ...(f.cloud ? { cloud: true } : {}) }));
       for (let i = 0; i < fresh.length; i += 500) {
         if (stop()) return;
-        await store.saveNames(fresh.slice(i, i + 500), sumsOf, () => store.generation() === mine);
+        /* (a file known by its name is sorted into Your files' categories now; Ask's and MindBot's summaries need its
+           words, and are made when it is read) */
+        await store.saveNames(fresh.slice(i, i + 500), e => sumsOf(e, 'sort'), () => store.generation() === mine);
         await calm();
       }
       if (fresh.length) indexChanged(true);
@@ -391,7 +395,10 @@ async function update(status: (s: string) => void, asked: () => boolean, full = 
       const isNamed = (f: Found) => NAMED_ONLY.test(f.path) || (f.cloud ? !fromCloud(f) : !/\.pdf$/i.test(f.path) && f.size > 25 * 1024 * 1024);
       /* the newest files first (the ones most likely asked about); Word, Excel and text files over 25 MB by their name
          only, so one huge file never holds the window */
-      const todo = files.filter(f => !same(f)).sort((a, b) => b.modified - a.modified), bytesOf = readAhead(todo, async f => (isNamed(f) ? new Uint8Array()
+      /* (small files first, newest first among them, then the large ones: on a slow PC one 1,000-page book took minutes
+         while hundreds of letters waited; in a real Downloads 91% of the files are under 5 MB, a third of the bytes) */
+      const big = (f: Found) => f.size > SMALL_FIRST;
+      const todo = files.filter(f => !same(f)).sort((a, b) => Number(big(a)) - Number(big(b)) || b.modified - a.modified), bytesOf = readAhead(todo, async f => (isNamed(f) ? new Uint8Array()
         : f.cloud ? new Uint8Array(await oneAtATime(() => invoke<ArrayBuffer>('read_search_file', { path: f.path, cloud: true, free: true })))
         : new Uint8Array(await invoke<ArrayBuffer>('read_search_file', { path: f.path }))));
       let done = files.length - todo.length;
