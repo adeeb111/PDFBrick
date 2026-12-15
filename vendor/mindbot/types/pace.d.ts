@@ -11,7 +11,7 @@ export declare function busy(what: string, tell?: (h: Hang) => void): () => void
 /** What MindBot is doing now, for the host's hang log ("answering", "indexing C:\…"). */
 export declare const doingNow: () => string;
 /** Gives the app's thread back for a moment when MindBot has held it for `most` ms since it last did: a long turn on a
- *  big case is then several short tasks, and the window paints and takes input between them (Topogram MB-T23). Called
+ *  big case is then several short tasks, and the window paints and takes input between them. Called
  *  between the steps of a turn; costs nothing when the step before was short. */
 export declare function breathe(most?: number): Promise<void>;
 /** For background work no one waits on (reading files ahead): a step to await between small pieces of work, that

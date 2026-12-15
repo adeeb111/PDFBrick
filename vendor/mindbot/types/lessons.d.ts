@@ -176,6 +176,9 @@ export interface Answer {
 }
 /** Keeps what a statement says as situations with their roles (for a statement another store kept, such as a fact
  *  about someone named): nothing else of it is read or kept here. Returns how many were kept. */
+/** The situations kept from the words a fact about a named thing was told in (keepRel): taken away when that fact is
+ *  corrected or forgotten in Memory, so the two copies never disagree. */
+export declare function dropRelsSaidIn(said: string): number;
 export declare function keepRel(text: string, now?: number): Promise<number>;
 /** A question asked of the situations kept, by their roles; null when none answers it. */
 export declare function askRel(question: string): Promise<Answer | null>;
@@ -183,7 +186,7 @@ export declare function answer(question: string): Promise<Answer | null>;
 /** Whether a message names something you taught (a thing, a kind, something like it): then what was taught is asked
  *  first, before small talk ("are krells afraid of thunder?") or files. */
 /** Names you gave a thing ("the ottawa core is PE1-OTT", "our main office is HQ-2"): what you called it and the name,
- *  for reading the next question by the name (Topogram pilot MB-T08). A name is one word written with a capital, a
+ *  for reading the next question by the name. A name is one word written with a capital, a
  *  digit or a dash; "the creek is cold" gives none. */
 export declare function namesGiven(): {
     called: string;

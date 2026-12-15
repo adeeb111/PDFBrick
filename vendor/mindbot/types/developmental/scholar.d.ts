@@ -36,5 +36,6 @@ export declare class Scholar {
         documents: number;
         pending: number;
         claims: number;
+        over: number;
     };
 }

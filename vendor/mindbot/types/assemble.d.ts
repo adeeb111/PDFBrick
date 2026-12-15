@@ -2,7 +2,7 @@ import type { Reply } from './chat';
 export declare const NO_INDEX = "No folders are indexed yet. Add the folders with your files, then ask again.";
 /** A hedge is not a fact ("might be", "reportedly"): such a line is evidence of nothing */
 export declare const HEDGE: RegExp;
-/** Words that only ever say a thing is not known (review 1, H3-17) */
+/** Words that only ever say a thing is not known */
 export declare const UNSURE: RegExp;
 /** Whether an answer is the kind the question asks for: a "when" needs a time, a "how many / how much" a number */
 export declare function kindFits(question: string, answer: string): boolean;
@@ -35,6 +35,7 @@ export interface Evidence {
 export declare function evidenceOf(r: Reply): Evidence[];
 /** words that make a question about files */
 export declare const FILE_WORDS: RegExp;
+export declare function negated(s: string): boolean;
 export declare function settle(r: Reply): Reply;
 /** "Is the Zebra code red?" answered with the one line that says red: the files are asked what it is, and when another
  *  file gives it another value, the files disagree. The answer is the same whichever value the question names, never

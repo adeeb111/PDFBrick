@@ -9,7 +9,7 @@ import type { Doc, Corpus } from './find';
 export interface Cite {
     path: string;
     name: string;
-    where: string; /** the file's opening lines (its title, number, sender): what each of its lines is about, for the checks on the reply (PDFBrick pilot MB-19) */
+    where: string; /** the file's opening lines (its title, number, sender): what each of its lines is about, for the checks on the reply */
     head?: string; /** the part of the file the line is in (its first 600 characters): what the answer rests on holds the names it holds, though the line itself doesn't name them */
     part?: string;
     page?: number; /** the file's version when it was cited */
@@ -225,6 +225,9 @@ export interface Sources {
     research?: {
         ask(text: string): Promise<Reply | null>;
     };
+    /** Whether a source is forgotten (or its forget is still under way) in the MindBot's ledger: nothing learned from it
+     *  answers, whichever store still holds it (index.ts sets it for each turn). */
+    refused?(path: string): boolean;
     /** The indexed files (Your files ▸ Folders). */
     docs(): Promise<Doc[]>;
     /** Every file, for what is asked about all of them (is there any file, which names the files hold, what was learned
@@ -247,7 +250,7 @@ export interface Sources {
         }>;
         all(): Promise<Doc[]>;
         /** Every file as the facts saved when it was read (no text): a question about every file reads these, not every
-         *  file (PDFBrick pilot MB-15). Without it, all() is read. */
+         *  file. Without it, all() is read. */
         facts?(): Promise<Doc[]>;
         /** Files by path, loaded whole: the ones an answer about every file uses. */
         docs?(paths: string[]): Promise<Doc[]>;

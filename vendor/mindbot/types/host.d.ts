@@ -73,7 +73,7 @@ export interface MeasureContext {
     prev?: string;
     /** why `measure` was asked: MindBot read a problem in the words ('words'), the app's `understand` said so ('app'), or
      *  nothing else took the statement and the app may know it as one of its problems in its own words ('last': MindBot
-     *  read no problem in it; Topogram pilot MB-T11) */
+     *  read no problem in it) */
     by: 'words' | 'app' | 'last';
 }
 export interface AskBook {
@@ -179,7 +179,7 @@ export interface Host {
         /** a message in a language not in `languages`; default "I only understand English." (the languages named) */
         otherLanguage?: string;
         /** "how much do you cost?", "is this free?": what the app costs, in its own words ("I'm free, part of PDFBrick,
-         *  offline on this PC."); default: MindBot costs nothing of its own and the app's price is the app's to say (MB-30) */
+         *  offline on this PC."); default: MindBot costs nothing of its own and the app's price is the app's to say */
         cost?: string;
         /** the app's own name and product words ("PDFBrick", "brick", "guide"): never read as what a file is about, so a
          *  file named after the app is not found by its name (find.ts). The app's `name` always counts. */
@@ -310,6 +310,8 @@ export interface Host {
         short?: string[];
     }[];
 }
+/** Hooks of the app that threw or rejected, newest last (at most 20): for the app's log. */
+export declare const hookFailures: () => readonly string[];
 export declare const setHost: (h: Host) => void;
 export declare const host: () => Host;
 /** One feature of the app, as the person may name it. */

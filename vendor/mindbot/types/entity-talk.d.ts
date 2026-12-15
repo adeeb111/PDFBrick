@@ -61,9 +61,11 @@ export declare function recallFacts(now: Date): {
     inYear(y: number): boolean;
     nowHolds: boolean;
 }[];
-/** Forgets named people and things whole (review 1, H2-5): every entity `hit` takes, with what identifies it, how it is
+/** Forgets named people and things whole: every entity `hit` takes, with what identifies it, how it is
  *  yours, every fact about it and every merge or "kept apart" that names it. How many entities went. */
 export declare function forgetEntities(hit: (name: string) => boolean): number;
 /** Takes one such fact away, or puts another value in its place; false when it is not kept. */
+/** The words a fact about a named thing was told in (its source), for what else was kept from them (lessons.ts rels). */
+export declare function entityFactSaid(id: string): string | undefined;
 export declare function changeEntityFact(id: string, o: string | null): boolean;
 export {};

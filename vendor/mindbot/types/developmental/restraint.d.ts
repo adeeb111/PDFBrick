@@ -57,14 +57,15 @@ export type IndexJob = {
     /** True when the file is kept as it is now (same date): it is not read again. */
     unchanged?(entry: IndexEntry): boolean | Promise<boolean>;
     /** The folders list() walks, when it gives every file under them (not only new or changed ones): a file kept from
-     *  under them that a whole listing no longer has is gone (review 1, H1-10). */
+     *  under them that a whole listing no longer has is gone. */
     roots?: readonly string[];
     /** Called after a whole listing (not cut at maxEntries) with every path it gave, under `roots`. */
     gone?(listed: ReadonlySet<string>): void | Promise<void>;
 };
 export type SkipReason = "remote" | "cloud-folder" | "host-remote" | "placeholder" | "not-local" | "unsure" | "symlink" | "too-big" | "error" | "timeout" | "binary" | "minified";
 export type IndexStatus = "done" | "partial" | "cooling" | "off" | "busy" | "paused" | "running" | "daily-cap";
-export type StopReason = "files" | "bytes" | "day-files" | "day-bytes" | "memory" | "busy" | "input" | "device" | "error";
+/** "forgotten": everything indexing kept was forgotten while the pass ran; it stops and keeps nothing of itself */
+export type StopReason = "files" | "bytes" | "day-files" | "day-bytes" | "memory" | "busy" | "input" | "device" | "error" | "forgotten";
 export type IndexReport = {
     status: IndexStatus;
     /** One plain line for the person or the host's log. */
@@ -86,7 +87,7 @@ export type IndexReport = {
     detail?: string;
     /** Time spent working and resting in this pass, ms. */
     workMs: number;
-    /** The policy keys the host gave that were not usable, and so kept their defaults (review 1, H8-84). */
+    /** The policy keys the host gave that were not usable, and so kept their defaults. */
     policy?: string;
     restMs: number;
 };
@@ -111,10 +112,10 @@ type State = {
     dayBytes: number;
     paused: string | null;
     /** Files whose read failed or timed out, by attempts: tried again (up to 3 times) before the pass is done, never
-     *  passed over for the whole cooldown (review 1, H1-33). */
+     *  passed over for the whole cooldown. */
     retry?: Record<string, number>;
     /** Where in the listing this window starts: a listing cut at maxEntries goes on from here next pass, so files past
-     *  the cut are reached (review 1, H8-86). */
+     *  the cut are reached. */
     listFrom?: number;
 };
 export type IndexerOptions = {
@@ -160,6 +161,10 @@ export declare class Indexer {
     constructor(options: IndexerOptions);
     /** @internal */ now(): number;
     /** @internal */ load(): State;
+    private forgets;
+    private passFrom;
+    /** @internal Whether a forget came since the pass under way began (the pass stops: index-pass.ts). */
+    forgotSince(): boolean;
     /** @internal */ save(state: State): void;
     /** @internal */ until(state: State): number | null;
     /** Where indexing stands, for the host's settings page or "is my index ready". */

@@ -33,8 +33,9 @@ export interface Passage {
     named?: boolean; /** how near in meaning (0 to 1), with the meaning model */
     near?: number; /** how near its nearest sentence is */
     line?: number; /** words asked that it has only as a spelling guess or another word: [asked, found] */
-    readAs?: [string, string][]; /** words asked that only its file's name or title has, not the passage (H3-56) */
-    inName?: string[];
+    readAs?: [string, string][]; /** words asked that only its file's name or title has, not the passage */
+    inName?: string[]; /** words asked (some file has them) that a passage near in meaning does not have, nor its file's name */
+    lacks?: string[];
 }
 export declare function terms(text: string): string[];
 /** A word's root, for telling forms of one word apart from other words: "plumber", "plumbing" and "plumb" are one;
@@ -59,7 +60,7 @@ export declare class Counts {
 }
 /** Reads the files' pieces ahead into the cache a search reads (chunks), a slice of lines at a time, giving the app's
  *  thread back between slices: the first search of a big case is then many short tasks, not one long one (Topogram
- *  MB-T23), and an app can read a case ahead while its window sits idle (warm, MB-T35). Files the folder index loads for
+ *  MB-T23), and an app can read a case ahead while its window sits idle (warm). Files the folder index loads for
  *  one turn are not kept, so they are not read ahead. */
 export declare function readAhead(docs: Doc[], o?: {
     step?: () => Promise<void>;
@@ -76,7 +77,7 @@ export interface Corpus {
     /** the files the index handed over for this turn */
     paths: Set<string>;
     /** false: df holds no word of those files (an index that gave only its size, every-file.ts sizedCorpus), so their
-     *  words are counted here like any other piece's (PDFBrick pilot MB-32) */
+     *  words are counted here like any other piece's */
     counted?: boolean;
 }
 /** Sets (or clears, with null) the folder index's figures for the turn being answered. */
@@ -103,17 +104,17 @@ export declare function groupsOf(qs: string[], df: Map<string, number>): {
     as: Map<string, string>;
 };
 /** The thing a "what is the …" question asks for: the last word of what it names, before "for", "of", "in" or a time
- *  ("the wifi password for the office" asks for a password, review 1, H3-3). It names the kind of answer, and a file
- *  need not say it ("what is the deadline" is answered by "Submit by 3 June", MB-T13), so it alone never makes lines
+ *  ("the wifi password for the office" asks for a password). It names the kind of answer, and a file
+ *  need not say it ("what is the deadline" is answered by "Submit by 3 June"), so it alone never makes lines
  *  "not the answer": only with lines that label some other field (lanes/search.ts); in a search it weighs nothing when no file has it
  *  (retrieve). */
 export declare function whatHead(question: string): string | undefined;
 /** Words that ask for whatever there is about what follows ("status of port 1/1/2", "details on the lease", "health of
- *  pe1"): any line about it answers, so they are never missing from a file (Topogram MB-T30). */
+ *  pe1"): any line about it answers, so they are never missing from a file. */
 export declare const ANY_OF: Set<string>;
 export declare function retrieve(docs: Doc[], question: string, k?: number, m?: Meaning | null, corpus?: Corpus | null): Passage[] & {
     fixed: [string, string][];
-    absent: string[]; /** what the search could not do, to be said with the answer (review 1, H1-29) */
+    absent: string[]; /** what the search could not do, to be said with the answer */
     limits?: string[];
 };
 /** Passages this near in meaning are worth showing; this near, they are taken as the answer. */
@@ -139,6 +140,9 @@ export declare function warmMeaning(docs: Doc[], m: Meaning): Promise<void>;
 /** A passage that answers: enough of the question's weight, more than one shared word unless that word is rare, and
  *  every word when it is from a built-in pack. A file's name alone is never an answer. */
 export declare function answers(p: Passage): boolean;
+/** Whether a passage answers by the words asked, meaning aside but for one near sentence that also has a word asked.
+ *  A passage that answers() but not this was found by meaning alone: it is never taken as known word for word. */
+export declare function answersByWords(p: Passage): boolean;
 export declare const enough: (ps: Passage[]) => boolean;
 /** How much of the question's weight the best passage must hold to be an answer: less, and it is "not found". */
 export declare const SURE = 0.55;
@@ -165,7 +169,7 @@ export declare function quotesHold(answer: string, cited: Passage[]): boolean;
  *  value for what was asked ("Monthly rent: $1,500"), the answer's value must be that one, not another field's (facts.ts).
  *  Amounts and dates are where a model goes wrong. */
 export declare function grounded(answer: string, cited: Passage[], question?: string): boolean;
-/** The second check reads meaning, not only numbers (review 1, H3-5): every name the answer gives is in a passage it
+/** The second check reads meaning, not only numbers: every name the answer gives is in a passage it
  *  cites; two names said in one order ("Acme owes Beta") are not the passages' other order ("Beta owes Acme"); and a
  *  sentence does not say "not" where every passage line it rests on says the opposite. */
 export declare function meaningHolds(answer: string, cited: Passage[]): boolean;

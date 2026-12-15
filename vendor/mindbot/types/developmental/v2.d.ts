@@ -7,6 +7,11 @@ import { type Meaning, type Atom } from "./mir.js";
 import { type TaxonomyProof } from "./taxonomy.js";
 import { type LangMeaning, type LanguageBudget, type LanguageObservation, type LanguageState } from "./language.js";
 export type { Atom } from "./mir.js";
+/** The MindBot's ledger of sources as the engine reads it (src/ledger.ts view()). */
+export type LedgerView = {
+    has(source: string): boolean;
+    add(source: string): void;
+};
 export type Rule = {
     premise: Atom;
     conclusion: Atom;
@@ -101,6 +106,9 @@ export type Snapshot = {
 export interface LocalStore {
     load(): Promise<Snapshot | null>;
     save(next: Snapshot): Promise<void>;
+    /** Optional: the snapshot just loaded did not validate. A store that can moves it aside (kept, not deleted), so the
+     *  next open starts again instead of failing on it for good. */
+    damaged?(): void | Promise<void>;
 }
 export { Genesis } from "./genesis.js";
 export declare class Compiler {
@@ -124,15 +132,14 @@ export declare class MindBotV2 {
     private factsWrapped;
     private ledger?;
     /** Reads (and writes) tombstones through the MindBot's ledger of sources (lifecycle.ts). */
-    useLedger(view: {
-        has(source: string): boolean;
-        add(source: string): void;
-    } | undefined): void;
+    useLedger(view: LedgerView | undefined): void;
+    private relearnable;
     open(): Promise<void>;
     private validate;
     private change;
+    private readonly checkedLanguage;
     /** Sources named package.* are written only by the package installer (package.ts), so installed state cannot be
-        forged by a fact (H8-125). */
+        forged by a fact. */
     private installer;
     installing<T>(fn: () => Promise<T>): Promise<T>;
     private reserved;
@@ -330,6 +337,8 @@ export declare class MindBotV2 {
         clause: Clause;
         sourceAtom: Atom;
     } | null;
+    private domains;
+    private inDomain;
     explainClause(goal: Atom, reference: EvidenceRef, domain?: string): {
         conclusion: Atom;
         rule: EvidenceRef;

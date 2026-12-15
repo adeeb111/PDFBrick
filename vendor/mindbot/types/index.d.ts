@@ -23,12 +23,14 @@ export interface Status {
         error?: string;
         at?: number;
     };
+    /** `unsaved`: the ledger's last write did not land (a full or blocked store): what it holds now is not kept yet */
     sources: {
         live: number;
         forgotten: number;
         pending: number;
         cut: number;
         queued: number;
+        unsaved?: true;
     };
 }
 export interface MindBot {
@@ -40,22 +42,22 @@ export interface MindBot {
      *  (LifeThrift MB-L08: 30 chunks one after another, 6 s in a dev build). For a host to call when its chat opens,
      *  never on its own: until then MindBot loads nothing. Never throws. `docs`: the app's files, read ahead into what a
      *  search reads, a slice at a time with the thread given back between, while the window sits idle; so the first
-     *  question about a big case is not the one that reads it (Topogram MB-T35). Secrets are hidden first, as in a turn. */
+     *  question about a big case is not the one that reads it. Secrets are hidden first, as in a turn. */
     warm(docs?: () => Promise<Doc[]>): Promise<void>;
     /** Whether MindBot runs light on this machine, and why (fit.ts): for the app's log or settings. Never throws. */
     fit(): Promise<Fit>;
     /** your thumbs up (true) or down (false) on a reply it gave, by the reply's text */
     feedback(reply: string, up: boolean): Promise<void>;
     /** The language MindBot speaks now ('' is English): after "speak Bangla" or a message written in it, the app's own words
-     *  switch with it (a reply that switched it carries `language` too; PDFBrick pilot MB-23). */
+     *  switch with it (a reply that switched it carries `language` too). */
     language(): Promise<string>;
     /** Pins an answer to a question (your correction): it is a source of its own for questions like it, cited as
-     *  `pin:<time>` (PDFBrick pilot MB-22). False when it could not be kept. */
+     *  `pin:<time>`. False when it could not be kept. */
     pin(question: string, answer: string, cites?: Cite[]): Promise<boolean>;
     /** Says a source a reply cited was not right for a question: that file is left out for questions like it until it
-     *  changes (PDFBrick pilot MB-22). */
+     *  changes. */
     notRight(question: string, cite: Cite): Promise<void>;
-    /** For the app's own clock (PDFBrick pilot MB-26): the day's first words (a date you gave, a birthday, the time of
+    /** For the app's own clock: the day's first words (a date you gave, a birthday, the time of
      *  day), a date's words for today, your words for a moment ("done.file", "stopped": null when you gave none), and
      *  the repeating reminders due now, each said once on its day. */
     today(now?: Date): Promise<{
@@ -101,7 +103,7 @@ export interface MindBot {
         deep?: boolean;
     }): Promise<SliceReport[]>;
     /** Where the curriculum stands: items studied, what is next, what is due, levels per subject, words kept, claims.
-     *  With `subjects`, every count is of those subjects only (a host that shows some subjects; review 1 H10-30). */
+     *  With `subjects`, every count is of those subjects only (a host that shows some subjects). */
     curriculum(o?: {
         now?: number;
         subjects?: (subject: string) => boolean;
@@ -250,11 +252,11 @@ export declare function createMindBot(o?: {
      *  the app says it is still reading them (Sources.preparing). A turn's own Sources.filesWaitMs wins. */
     filesWaitMs?: number;
     /** The longest a turn may take, in ms (30 s unless set): past it the person gets a reply saying so, and the next
-     *  turn is not held up by it (review 1, H7-14). */
+     *  turn is not held up by it. */
     turnMs?: number;
 }): MindBot;
 /** One turn without an instance, in the host, namespace and store set now: on the turn line like every MindBot's turn,
- *  so it never runs beside another and never answers from what another set meanwhile (H7-7). */
+ *  so it never runs beside another and never answers from what another set meanwhile. */
 export declare function respond(text: string, src: Sources): Promise<Reply>;
 export { type Reply, type Sources, type Cite };
 export type { Fit } from './fit';

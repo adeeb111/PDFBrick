@@ -11,7 +11,7 @@ export declare function secretsIn(text: string): Secret[];
 /** The text with every secret's value replaced ("[hidden]"); the name it was given stays. */
 export declare function hideSecrets(text: string, mark?: string): string;
 /** Documents as MindBot reads them: every secret's value hidden before any reader learns from them, searches them or
- *  quotes them (review 1, H1-2). A document with none is the same object. */
+ *  quotes them. A document with none is the same object. */
 export declare function withoutSecrets<D extends {
     units: {
         text: string;

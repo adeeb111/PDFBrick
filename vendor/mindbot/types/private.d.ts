@@ -7,7 +7,7 @@ export declare function privateIn(text: string): {
     end: number;
 }[];
 /** The text with the private details `which` takes replaced by what each is ("[email address]"), at the places they
- *  are (never inside another word or address that holds the same letters, review 1, T11-20). */
+ *  are (never inside another word or address that holds the same letters). */
 export declare function hidePrivate(text: string, which: (p: {
     kind: Kind;
     value: string;

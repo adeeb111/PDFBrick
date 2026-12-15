@@ -105,6 +105,6 @@ export declare function wrongFor(q: string): {
     line: string;
     ver?: number;
 }[];
-/** An opened file stops coming first after this long without being opened again for a question like it (H1-25). */
+/** An opened file stops coming first after this long without being opened again for a question like it. */
 export declare const BOOST_DAYS = 180;
 export declare function usedFor(q: string): Map<string, number>;

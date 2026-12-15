@@ -18,6 +18,7 @@ export declare function datesIn(text: string, order?: Order): number[];
 /** True when a file is from that time: a date written in its first pages falls in it, or (with no date written) it
  *  last changed then. */
 export declare function fromThen(span: Span, d: {
+    name?: string;
     modified?: number;
     units: {
         text: string;

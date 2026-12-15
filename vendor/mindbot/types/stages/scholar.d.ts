@@ -21,7 +21,7 @@ export type LearnedDoc = {
 };
 export type Learned = Record<string, LearnedDoc>;
 export declare const readLearned: (kept: Pick<Kept, 'getItem'>) => Learned;
-/** Why a document teaches nothing at this revision, or null (review 1, H1-22, H8-96, T5-13): words aimed at AI tools in
+/** Why a document teaches nothing at this revision, or null: words aimed at AI tools in
  *  the part that is read, or a PDF with text a reader can't see. One check for every way scholar learns (a turn, a
  *  study pass, the indexer taking a file). Without the host's check or the bytes nothing can be seen as hidden; a check
  *  that fails refuses, and the document is checked again when it changes. */

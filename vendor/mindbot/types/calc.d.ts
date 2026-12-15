@@ -4,8 +4,10 @@ export { sumShaped } from './turn';
 export declare function moneyOfSum(text: string): {
     sign: string;
 } | 'mixed' | null;
-/** What a sum's answer rests on that is not exact: a month or a year converted is an average one. */
-export declare function calcNote(formula: string): string | undefined;
+/** What a sum's answer rests on that is not exact or not the only reading: an average month or year, a unit with more
+ *  than one size, a percent read as a share of the number before it, and a result rounded to the digits shown
+ *. */
+export declare function calcNote(formula: string, result?: string): string | undefined;
 /** The formula a message asks for, or null when it is not a sum. */
 export declare function formulaOf(text: string): string | null;
 /** Why a formula has no answer, in plain words ("Dividing by zero has no answer."), or null when it has one or is

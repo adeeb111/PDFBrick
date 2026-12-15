@@ -110,7 +110,7 @@ export declare const OCR_BY_SCRIPT: Readonly<Partial<Record<Script, string[]>>>;
 /** A text layer is used instead of OCR when it has enough real letters and few broken characters. */
 export declare function reliableTextLayer(text: string | undefined): boolean;
 /** With line boxes, a text layer stands in for OCR only when its lines reach down the page: a header or footer line, or
- *  a small layer over a scanned body, does not (H8-108). Without boxes it cannot be told, and the letters decide. */
+ *  a small layer over a scanned body, does not. Without boxes it cannot be told, and the letters decide. */
 export declare function coversPage(page: Pick<PageInput, "height" | "textLayer">): boolean;
 export declare class Perception {
     private stuck?;
@@ -121,7 +121,7 @@ export declare class Perception {
     private readonly ocr?;
     private installed?;
     private readonly recent;
-    /** what grants may be for; a grant for another purpose is refused (H8-109) */
+    /** what grants may be for; a grant for another purpose is refused */
     private readonly purposes?;
     constructor(options: {
         product: string;
@@ -139,7 +139,7 @@ export declare class Perception {
      *  this source used, then a probe with one installed model whose result names the script for a second pass. */
     private recognisePage;
 }
-/** OCR words in reading order (H8-112). Words are grouped into rows by vertical overlap; a row is split where the gap
+/** OCR words in reading order. Words are grouped into rows by vertical overlap; a row is split where the gap
  *  between words is wider than a column gutter; where rows run side by side in columns, each column is read top to
  *  bottom before the next. Right-to-left text reads its columns and its words from the right. */
 export declare function readingOrder(words: OcrWord[]): OcrWord[][];
@@ -149,7 +149,7 @@ export declare function unitsToObservations(units: Unit[], options?: {
     lang?: string;
     minConfidence?: number;
     max?: number;
-    /** what the units were read from; a document unless the caller says it was a conversation (H8-114) */
+    /** what the units were read from; a document unless the caller says it was a conversation */
     origin?: "document" | "conversation";
     /** Filled with what was left out, so nothing is dropped silently. */
     report?: {

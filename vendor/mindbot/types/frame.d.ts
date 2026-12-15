@@ -19,6 +19,7 @@ export declare function otherOne(prev: string, text: string, docs: Doc[], names?
     q: string;
 } | {
     ask: string;
+    choices: [string, string][];
 } | null;
 /** A frame in a few words, for the steps shown under an answer. */
 export declare const frameSaid: (f: Frame) => string;

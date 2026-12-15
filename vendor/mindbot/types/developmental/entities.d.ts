@@ -120,6 +120,5 @@ export declare function unmerge(book: Book, a: string, b: string, said: string):
 /** Records that two entities are different things, so the resolver never takes one for the other. */
 export declare function markDistinct(book: Book, a: string, b: string, by: 'you' | 'resolver', said: string): void;
 /** The merge record that stands between two entities of one group, if a direct one does. */
-export declare const mergeBetween: (book: Book, a: string, b: string) => MergeRecord | undefined;
 /** Every fact of an entity's group, read through the merges that stand. */
 export declare const factsOf: (book: Book, ids: string[]) => Item[];

@@ -28,7 +28,7 @@ export declare const sameRoles: (a: string, b: string) => boolean;
 /** The same question, worded nearly the same: at least 80% of the words in common, and the same negation (with what it
  *  is a no of), the same numbers and names, the same words in the same order, and no word of a state that the other
  *  lacks ("is John allowed" is not "is John not allowed", "does sam manage omar" is not "does omar manage sam", "when
- *  the red light is on" is not "...is off": H2-32, H3-31, T9-13). */
+ *  the red light is on" is not "...is off"). */
 export declare function sameQuestion(a: string, b: string): boolean;
 /** "When I ask that, say PDFBrick" (that: the question before), "if I ask "who made this", say Adeeb". */
 export declare function answerTeaching(text: string, prev?: string): {

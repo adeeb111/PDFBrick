@@ -1,5 +1,5 @@
 import type { Doc, Corpus } from './find';
-/** The index's figures when it gives none (an app's own index, PDFBrick pilot MB-16): how many files there are, so a
+/** The index's figures when it gives none (an app's own index): how many files there are, so a
  *  word in a few of the files given, or in a few guides, is weighed as rare among all of them. Its word counts are
  *  not known: none is assumed beyond the files given. */
 export declare function sizedCorpus(ix: {

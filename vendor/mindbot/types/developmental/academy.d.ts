@@ -28,7 +28,7 @@ export type MentorRequest = {
     examples: string[];
 };
 export type Mentor = {
-    locality: "local" | "remote"; /** asked before each request to a remote mentor; without it none is sent (H8-12) */
+    locality: "local" | "remote"; /** asked before each request to a remote mentor; without it none is sent */
     allow?: Egress;
     teach(request: MentorRequest, signal: AbortSignal): Promise<LanguageObservation[]>;
 };

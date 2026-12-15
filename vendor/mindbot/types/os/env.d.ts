@@ -35,7 +35,7 @@ export interface Machine {
 /** The machine now (kept for 30 seconds: asking the OS is not free). */
 export declare function machine(host?: Host): Promise<Machine | null>;
 /** The last machine seen for this host (or for no host), without asking again (null when never asked): never another
- *  host's (review 1, H7-42). */
+ *  host's. */
 export declare const lastMachine: (host?: Host) => Machine | null;
 export declare const forgetMachine: () => void;
 export { pressure } from './pressure';
