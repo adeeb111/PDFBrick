@@ -103,7 +103,8 @@ jobs:
       - run: cargo install cargo-audit --locked --quiet
       - run: cargo audit --file src-tauri/Cargo.lock
   release:
-    needs: build
+    # nothing is published while a known high or critical vulnerability is in it (PB-A07)
+    needs: [build, audit]
     if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && github.event.inputs.tag != '')
     runs-on: windows-latest
     permissions:

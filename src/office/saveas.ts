@@ -212,7 +212,7 @@ export async function saveOfficeAt(id: string, place: Place): Promise<boolean> {
   let path: string;
   try {
     if (kind === 'docx') bytes = await wordBytes(id); else ({ bytes, notes } = await pptBytes(id));
-    const bad = (await import('./check-package')).brokenPart(bytes, kind);
+    const bad = (await import('./check-package')).brokenPart(bytes, kind, (await import('./origin')).packageOf(id));
     if (bad) throw new Error(t('it was checked before saving and kept as it was ({why})', { why: bad }));
     path = await writePlace(place, bytes, got);
   } catch (e) { void forgetPlace(place); toast(notSaved(e), 'bad'); return false; }
@@ -258,7 +258,7 @@ export async function saveBack(id: string): Promise<boolean> {
       const pg = (await import('../app/progress')).progress(t('Saving {name}…', { name: o.shown }), false);
       try { ({ bytes, notes } = await pptBytes(id)); } finally { pg.done(); }
     }
-    if (!(await saveOffice(o, bytes, docLosses(id)))) return false;
+    if (!(await saveOffice(o, bytes, docLosses(id), (await import('./origin')).packageOf(id)))) return false;
   } catch (e) { toast(notSaved(e), 'bad'); return false; }
   /* saved as it was when the bytes were made: a change typed while it was writing stays unsaved */
   drawings.markSaved(id, version);

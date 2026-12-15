@@ -16,7 +16,20 @@ concurrency:
   group: store-${{ github.event.inputs.ref }}
   cancel-in-progress: true
 jobs:
+  # the same check as a release (windows.yml): no package is made while a known high or critical vulnerability is in it
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.inputs.ref }}
+      - run: npm audit --omit=dev --audit-level=high
+      - run: cargo install cargo-audit --locked --quiet
+      - run: cargo audit --file src-tauri/Cargo.lock
   msix:
+    needs: audit
     runs-on: windows-latest
     timeout-minutes: 60
     steps:

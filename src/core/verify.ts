@@ -1,5 +1,8 @@
 // Checked saving: a file about to replace the one open is first opened and drawn, so a change that went wrong (a page
 // lost, a page that no longer opens, a page changed that should not have been) is caught before it is kept.
+// Every page counts (PB-A01): in a file with more pages than are drawn at once, each page is first compared object for
+// object (same-page.ts). A page that is the same there is the same page; every other one is drawn.
+import { notProven } from './same-page';
 import { t } from '../i18n/i18n';
 
 type Px = { data: Uint8ClampedArray; width: number; height: number };
@@ -23,8 +26,8 @@ function apart(a: Px, b: Px): number {
      and most of the pieces it is in) */
   const W = 16, H = 8, across = Math.ceil(a.width / W), piece = new Uint16Array(across * Math.ceil(a.height / H));
   for (let i = 0; i < a.data.length; i += 4) {
-    const ga = (a.data[i] * 77 + a.data[i + 1] * 150 + a.data[i + 2] * 29) >> 8, gb = (b.data[i] * 77 + b.data[i + 1] * 150 + b.data[i + 2] * 29) >> 8;
-    if (Math.abs(ga - gb) > 40) { n++; const p = i / 4; piece[Math.floor(Math.floor(p / a.width) / H) * across + Math.floor((p % a.width) / W)]++; }
+    /* (each colour on its own, and how see-through it is: red and a green as dark as it are not alike, PB-A02) */
+    if (Math.abs(a.data[i] - b.data[i]) > 40 || Math.abs(a.data[i + 1] - b.data[i + 1]) > 40 || Math.abs(a.data[i + 2] - b.data[i + 2]) > 40 || Math.abs(a.data[i + 3] - b.data[i + 3]) > 40) { n++; const p = i / 4; piece[Math.floor(Math.floor(p / a.width) / H) * across + Math.floor((p % a.width) / W)]++; }
   }
   return piece.some(k => k > W * H * 0.16) ? 1 : n / (a.data.length / 4);
 }
@@ -32,10 +35,40 @@ function apart(a: Px, b: Px): number {
 /** At most `limit` of them, spread from the first to the last. */
 const spread = <T>(all: T[], limit: number): T[] => (all.length <= limit ? all : Array.from({ length: limit }, (_, k) => all[Math.round((k * (all.length - 1)) / (limit - 1))]));
 
+/* the longest the pages past the first few are drawn for: a save is not held up for minutes by a file of thousands of
+   pages, every one of them written anew */
+const REST_MS = 20_000;
+/** The pages to draw at once (at most `limit`, spread over the file), and those to draw after them: every page not
+ *  proven to be the one it was. With all of them proven, a few are drawn all the same. */
+async function toDraw(before: Uint8Array, after: Uint8Array, pairs: [number, number][], limit: number) {
+  if (pairs.length <= limit) return { pick: pairs, rest: [] };
+  const open = await notProven(before, after, pairs), pick = spread(open.length ? open : pairs, limit), now = new Set(pick);
+  return { pick, rest: open.filter(p => !now.has(p)) };
+}
+/** The first of `rest` that does not look (or, with `words`, read) as it did; one page of each file in memory at a time. */
+async function firstApart(renderer: Drawer, before: Uint8Array, after: Uint8Array, rest: [number, number][], scale: number, words: boolean): Promise<{ page: number; look: boolean } | null> {
+  if (!rest.length) return null;
+  const end = Date.now() + REST_MS;
+  return renderer.withDoc(before, (ea, da) => renderer.withDoc(after, async (eb, db) => {
+    for (const [i, j] of rest) {
+      if (Date.now() > end) return null;
+      let was: Px, now: Px;
+      /* a page that could not be drawn before either says nothing against the change */
+      try { was = await renderer.pixels(ea, da as never, i, scale); } catch { continue; }
+      try { now = await renderer.pixels(eb, db as never, j, scale); } catch { return { page: j, look: true }; }
+      if (apart(was, now) > 0.002) return { page: j, look: true };
+      if (words && lost([await wordsOf(ea, da, i)], [await wordsOf(eb, db, j)]) >= 0) return { page: j, look: false };
+    }
+    return null;
+  }));
+}
+const looksOther = (page: number) => t('page {n} came out looking different', { n: page + 1 });
+const readsOther = (page: number) => t('the words of page {n} came out different', { n: page + 1 });
+
 /** Why a change's result cannot be kept, or null when it can: it has `pages` pages, and each pair [old, new] in
- *  `pairs` (a page moved, or kept where it was) looks as it did (at most `limit` pairs drawn, spread over the file). */
+ *  `pairs` (a page moved, or kept where it was) looks as it did (`limit`: how many are drawn at once). */
 export async function checkPairs(renderer: Drawer, before: Uint8Array, after: Uint8Array, pages: number, pairs: [number, number][], limit = 8): Promise<string | null> {
-  const pick = spread(pairs, limit);
+  const { pick, rest } = await toDraw(before, after, pairs, limit);
   let now: Px[] = [], was: Px[] = [];
   const said: (string | null)[] = [], says: (string | null)[] = [];
   const old = () => renderer.withDoc(before, async (e, doc) => { const out: Px[] = []; for (const [i] of pick) { out.push(await renderer.pixels(e, doc as never, i, 0.3)); said.push(await wordsOf(e, doc, i)); } return out; });
@@ -50,15 +83,19 @@ export async function checkPairs(renderer: Drawer, before: Uint8Array, after: Ui
   try { was = await old(); } catch { return null; }
   const k = pick.findIndex((_, x) => apart(was[x], now[x]) > 0.002);
   const w = lost(said, says);
-  try { return k >= 0 ? t('page {n} came out looking different', { n: pick[k][1] + 1 }) : w >= 0 ? t('the words of page {n} came out different', { n: pick[w][1] + 1 }) : null; } finally { now = []; was = []; }
+  now = []; was = [];
+  if (k >= 0) return looksOther(pick[k][1]);
+  if (w >= 0) return readsOther(pick[w][1]);
+  const more = await firstApart(renderer, before, after, rest, 0.3, true).catch(() => null);
+  return more ? (more.look ? looksOther : readsOther)(more.page) : null;
 }
 
 /** Why `after` cannot replace `before`, or null when it can: it opens, has `pages` pages, and the pages listed in
- *  `same` look as they did (at most `limit` of them drawn, spread over the file, small, to keep saving quick). `words`: their words are the same too (not where old words were taken out on purpose). */
+ *  `same` look as they did (`limit`: how many are drawn at once; small, to keep saving quick). `words`: their words are the same too (not where old words were taken out on purpose). */
 export async function checkCandidate(renderer: Drawer, before: Uint8Array, after: Uint8Array, pages: number, same: number[], words = true, limit = 12): Promise<string | null> {
   let shots: Px[] = [];
   const said: (string | null)[] = [], says: (string | null)[] = [];
-  const pick = spread(same, limit);
+  const todo = await toDraw(before, after, same.map(i => [i, i] as [number, number]), limit), pick = todo.pick.map(p => p[0]);
   try {
     const n = await renderer.withDoc(after, async (e, doc) => {
       for (const i of pick) { shots.push(await renderer.pixels(e, doc as never, i, 0.4)); says.push(words ? await wordsOf(e, doc, i) : null); }
@@ -70,7 +107,8 @@ export async function checkCandidate(renderer: Drawer, before: Uint8Array, after
   try {
     const was = await renderer.withDoc(before, async (e, doc) => { const out: Px[] = []; for (const i of pick) { out.push(await renderer.pixels(e, doc as never, i, 0.4)); said.push(words ? await wordsOf(e, doc, i) : null); } return out; });
     const k = pick.findIndex((_, j) => apart(was[j], shots[j]) > 0.002);
-    if (k >= 0 || lost(said, says) >= 0) return t('page {n} changed though nothing was done to it', { n: pick[k >= 0 ? k : lost(said, says)] + 1 });
+    const bad = k >= 0 || lost(said, says) >= 0 ? pick[k >= 0 ? k : lost(said, says)] : (await firstApart(renderer, before, after, todo.rest, 0.4, words))?.page;
+    if (bad !== undefined) return t('page {n} changed though nothing was done to it', { n: bad + 1 });
   } catch { /* the file as it was cannot be drawn: nothing to compare with */ }
   finally { shots = []; }
   return null;

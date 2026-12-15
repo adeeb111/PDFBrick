@@ -36,7 +36,7 @@ describe('going back to a version', () => {
 });
 
 describe('an Office file before it is written', () => {
-  const pack = (x: Record<string, string>) => zipSync(Object.fromEntries(Object.entries({ '[Content_Types].xml': '<Types/>', '_rels/.rels': '<Relationships/>', 'word/document.xml': '<d/>', ...x }).map(([k, v]) => [k, strToU8(v)])));
+  const pack = (x: Record<string, string>) => zipSync(Object.fromEntries(Object.entries({ '[Content_Types].xml': '<Types><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/></Types>', '_rels/.rels': '<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>', 'word/document.xml': '<d/>', ...x }).map(([k, v]) => [k, strToU8(v)])));
   it('a sound one passes; a missing part or one that is not a zip is named', () => {
     expect(brokenPart(pack({}), 'docx')).toBeNull(); expect(brokenPart(pack({}), 'xlsx')).toBe('xl/workbook.xml');
     expect(brokenPart(Uint8Array.of(1, 2, 3), 'docx')).toBeTruthy();

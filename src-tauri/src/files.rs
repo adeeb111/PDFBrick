@@ -14,17 +14,21 @@ use tauri::ipc::{InvokeBody, Request, Response};
 #[derive(Clone, Copy, PartialEq, Debug)]
 struct Stamp { len: u64, modified: Option<std::time::SystemTime> }
 fn stamp(p: &Path) -> Option<Stamp> {
-    let m = std::fs::metadata(p).ok()?;
-    Some(Stamp { len: m.len(), modified: m.modified().ok() })
+    Some(stamp_of(&std::fs::metadata(p).ok()?))
 }
+fn stamp_of(m: &std::fs::Metadata) -> Stamp { Stamp { len: m.len(), modified: m.modified().ok() } }
 static SAVABLE: Mutex<Option<HashMap<PathBuf, Option<Stamp>>>> = Mutex::new(None);
 /// Files being saved right now: a second save of the same file waits its turn by being refused.
 static SAVING: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 fn allow_save(p: &Path) {
     if let Ok(c) = std::fs::canonicalize(p) {
         let st = stamp(&c);
-        SAVABLE.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).insert(c, st);
+        allow_save_as(c, st);
     }
+}
+/// As allow_save, for a resolved path whose stamp is already known (asked of the open file, not of the path again).
+fn allow_save_as(real: PathBuf, st: Option<Stamp>) {
+    SAVABLE.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).insert(real, st);
 }
 /// A stamp as text the page keeps for each tab: the file as that tab last read or wrote it. The page hands it back with
 /// Save, so a tab whose file was saved since (by another tab, a second read of the path or another program) is
@@ -60,6 +64,46 @@ fn stale(target: &Path, seen: Option<&str>, was: Option<Stamp>) -> bool {
     match seen {
         Some(t) => token(stamp(target)) != t,
         None => was.is_some() && stamp(target) != was,
+    }
+}
+/// What each version read or written here held (a hash of its bytes), by its path and token. A size and a time alone can
+/// name two different versions (a program that puts the old time back, a drive that keeps whole seconds), so Save also
+/// compares what the file holds (PB-A04). Only in this run: for a version it does not know, the token alone decides.
+static CONTENTS: Mutex<Option<HashMap<(PathBuf, String), u64>>> = Mutex::new(None);
+/// Two different contents were seen under one token: that token no longer names a version, so Save asks.
+const UNSURE: u64 = 0;
+fn remember_contents(p: &Path, tok: String, hash: u64) {
+    let Ok(real) = std::fs::canonicalize(p) else { return };
+    let mut g = CONTENTS.lock().unwrap_or_else(|e| e.into_inner());
+    let m = g.get_or_insert_with(HashMap::new);
+    if m.len() > 4096 { m.clear(); }
+    m.entry((real, tok)).and_modify(|h| if *h != hash { *h = UNSURE }).or_insert(hash);
+}
+/// The hash of a file's bytes, read a megabyte at a time.
+fn hash_file(p: &Path) -> std::io::Result<u64> {
+    use std::{hash::Hasher, io::Read};
+    let (mut f, mut buf, mut h) = (std::fs::File::open(p)?, vec![0u8; 1 << 20], std::collections::hash_map::DefaultHasher::new());
+    loop {
+        match f.read(&mut buf)? { 0 => return Ok(h.finish()), n => h.write(&buf[..n]) }
+    }
+}
+fn hash_bytes(bytes: &[u8]) -> u64 {
+    use std::hash::Hasher;
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    h.write(bytes);
+    h.finish()
+}
+/// The version of a file a save was made from: only that version may be replaced by it.
+struct Known { token: String, hash: Option<u64> }
+impl Known {
+    fn of(target: &Path, token: String) -> Self {
+        let hash = CONTENTS.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|m| m.get(&(target.to_path_buf(), token.clone())).copied());
+        Known { token, hash }
+    }
+    fn same_stamp(&self, p: &Path) -> bool { token(stamp(p)) == self.token }
+    fn is(&self, p: &Path) -> std::io::Result<bool> {
+        if !self.same_stamp(p) { return Ok(false); }
+        match self.hash { None => Ok(true), Some(UNSURE) => Ok(false), Some(h) => Ok(hash_file(p)? == h) }
     }
 }
 fn may_save(p: &Path) -> Option<(PathBuf, Option<Stamp>)> {
@@ -321,15 +365,30 @@ fn read_chosen(app: &tauri::AppHandle, path: &str, ticket: Option<String>) -> Re
     if !meta.is_file() {
         return Err("That is not a file.".into());
     }
-    if meta.len() > MAX_BYTES {
-        return Err("The file is larger than 512 MB.".into());
-    }
+    let (bytes, real, st) = read_opened(p, MAX_BYTES, |real| real == p || self::chosen(app, real))?;
     if SAVES_IN_PLACE.contains(&ext_of(path).as_str()) {
-        /* stamped before the read: a change made while it is read makes the next Save ask, never pass */
-        keep_ticket(ticket, stamp(p));
-        allow_save(p);
+        remember_contents(&real, token(Some(st)), hash_bytes(&bytes));
+        keep_ticket(ticket, Some(st));
+        allow_save_as(real, Some(st));
     }
-    std::fs::read(p).map(Response::new).map_err(|e| format!("The file could not be read: {e}"))
+    Ok(Response::new(bytes))
+}
+
+/// A file's bytes, where the file that was opened really is, and its stamp, all from one open file (PB-A06): the path
+/// may lead to another file by the time it is opened, and a file can grow after it is measured. `may` says whether the
+/// file that was opened may be read; at most `max` bytes are, counted while they are read. The stamp is taken before
+/// the read: a change made while it is read makes the next Save ask, never pass.
+fn read_opened(p: &Path, max: u64, may: impl FnOnce(&Path) -> bool) -> Result<(Vec<u8>, PathBuf, Stamp), String> {
+    let no = |e: std::io::Error| format!("The file could not be read: {e}");
+    let f = std::fs::File::open(p).map_err(no)?;
+    let real = opened_path(&f, p).map_err(no)?;
+    if !may(&real) {
+        return Err("PDFBrick opens only files you choose. Open it with Open, or drag it onto the window.".into());
+    }
+    let m = f.metadata().map_err(no)?;
+    if !m.is_file() { return Err("That is not a file.".into()); }
+    let bytes = read_open_at_most(f, max).map_err(no)?.ok_or("The file is larger than 512 MB.")?;
+    Ok((bytes, real, stamp_of(&m)))
 }
 
 /// Runs blocking file work (reads and writes of up to 512 MB, a network drive that is slow to answer) on a thread
@@ -958,9 +1017,18 @@ fn reads_back(p: &Path, bytes: &[u8]) -> std::io::Result<bool> {
     }
 }
 
+/// Said when the file is no longer the version a save was made from: the page asks before overwriting ("CHANGED:"
+/// marks this).
+const CHANGED: &str = "CHANGED: The file was changed after you opened it here.";
+
 /// Writes beside the target, reads it back and compares, then swaps it in. On any failure the target is untouched
 /// and the temporary file is removed.
-pub(crate) fn write_atomic(target: &Path, bytes: &[u8]) -> Result<(), String> {
+pub(crate) fn write_atomic(target: &Path, bytes: &[u8]) -> Result<(), String> { write_over(target, bytes, None) }
+
+/// As write_atomic, but only over the version the save was made from (PB-A04). Looked at just before the swap, and
+/// once more after it: the swap sets the replaced file aside, so a version another program saved in the last moment is
+/// found in it and put back.
+fn write_over(target: &Path, bytes: &[u8], known: Option<&Known>) -> Result<(), String> {
     use std::io::Write;
     let dir = target.parent().ok_or("The folder was not found.")?;
     let name = target.file_name().ok_or("No file name.")?.to_string_lossy().to_string();
@@ -980,6 +1048,9 @@ pub(crate) fn write_atomic(target: &Path, bytes: &[u8]) -> Result<(), String> {
     let result = (|| -> Result<(), String> {
         let mut o = std::fs::OpenOptions::new();
         o.write(true).create_new(true);
+        /* the copy of a private file is private from its first byte, not only once it is written */
+        #[cfg(unix)]
+        if old.is_some() { use std::os::unix::fs::OpenOptionsExt; o.mode(0o600); }
         /* Windows: hidden while it is written, as a leading dot hides it elsewhere, so one a crash leaves behind does
            not show in the folder (R5C-09). It is shown again just before it takes the file's place */
         #[cfg(windows)]
@@ -999,10 +1070,10 @@ pub(crate) fn write_atomic(target: &Path, bytes: &[u8]) -> Result<(), String> {
         if !reads_back(&temp, bytes).map_err(|e| format!("The saved copy could not be read back: {e}"))? {
             return Err("The saved copy did not read back the same, so the file was not replaced.".into());
         }
-        /* the new file keeps who may read and change the old one (a private 0600 file stays private) */
-        if let Some(m) = &old {
-            let _ = std::fs::set_permissions(&temp, m.permissions());
-        }
+        /* the new file keeps who may read and change the old one (a private 0600 file stays private), or the old one
+           stays (PB-A05). On Windows the swap itself carries them over (see swap_in) */
+        #[cfg(unix)]
+        if let Some(m) = &old { keep_access(m, &temp).map_err(|_| NOT_KEPT.to_string())?; }
         /* (Windows: no longer hidden, unless the file it replaces was) */
         #[cfg(windows)]
         {
@@ -1011,15 +1082,31 @@ pub(crate) fn write_atomic(target: &Path, bytes: &[u8]) -> Result<(), String> {
                 unhide(&temp).map_err(|e| format!("The file could not be replaced: {e}"))?;
             }
         }
-        // replaces the original in one step (on Windows, MoveFileEx with replace), tried again for a moment while
-        // another program briefly holds the file (R5C-03)
-        rename_retrying(&temp, target, |a, b| std::fs::rename(a, b), std::thread::sleep).map_err(|e| {
+        // replaces the original in one step, tried again for a moment while another program briefly holds the file
+        // (R5C-03)
+        let aside = temp.with_extension("was.pdfbrick-saving");
+        let is_file = std::fs::symlink_metadata(target).is_ok_and(|m| m.is_file());
+        let mut replaced = None;
+        rename_retrying(&temp, target, |a, b| {
+            if known.is_some_and(|k| !k.same_stamp(b)) { return Err(std::io::Error::other(CHANGED)); }
+            replaced = if is_file { swap_in(a, b, &aside)? } else { std::fs::rename(a, b)?; None };
+            Ok(())
+        }, std::thread::sleep).map_err(|e| {
             if held(&e) {
                 "The file is open in another program or is read-only. Close it there, or use Save as.".to_string()
+            } else if e.to_string() == CHANGED || e.to_string() == NOT_KEPT {
+                e.to_string()
             } else {
                 format!("The file could not be replaced: {e}")
             }
         })?;
+        /* from here the temporary name may hold the replaced file, which is not this save's to throw away */
+        created = false;
+        if let Some(was) = replaced {
+            if known.is_some_and(|k| !k.is(&was).unwrap_or(false)) { return Err(put_back(&was, target, bytes)); }
+            /* (tried again for a moment: a scanner may be looking at it) */
+            let _ = rename_retrying(&was, &was, |a, _| std::fs::remove_file(a), std::thread::sleep);
+        }
         /* the swap itself written to disk too, so a power cut just after it keeps the new file. Unix: the folder's own
            entry. Windows: the move does not wait for the disk (no write-through), so the new file is flushed, which
            commits NTFS's log and the rename in it; best effort, as a program holding the file can refuse the open (R5C-08) */
@@ -1042,10 +1129,100 @@ pub(crate) fn write_atomic(target: &Path, bytes: &[u8]) -> Result<(), String> {
     result
 }
 
+const NOT_KEPT: &str = "Who may open this file could not be kept on the new version, so nothing was saved over it. Use Save as.";
+
+/// Unix: gives the new file the old one's group and mode, and checks that it has them.
+#[cfg(unix)]
+fn keep_access(old: &std::fs::Metadata, new: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    if std::fs::metadata(new)?.gid() != old.gid() { std::os::unix::fs::chown(new, None, Some(old.gid()))?; }
+    /* (a drive without modes of its own refuses the change, but already shows every file alike: only the result counts) */
+    let set = std::fs::set_permissions(new, old.permissions());
+    if std::fs::metadata(new)?.permissions().mode() & 0o777 == old.permissions().mode() & 0o777 { return Ok(()); }
+    set.and(Err(std::io::ErrorKind::PermissionDenied.into()))
+}
+
+/// Puts `new` in the place of the file `target` in one step and says where the replaced file is now, or None on a drive
+/// that can only replace it outright.
+#[cfg(unix)]
+fn swap_in(new: &Path, target: &Path, _aside: &Path) -> std::io::Result<Option<PathBuf>> {
+    use std::os::unix::ffi::OsStrExt;
+    let c = |p: &Path| std::ffi::CString::new(p.as_os_str().as_bytes()).map_err(std::io::Error::other);
+    let (a, b) = (c(new)?, c(target)?);
+    #[cfg(target_os = "linux")]
+    let done = unsafe { libc::syscall(libc::SYS_renameat2, libc::AT_FDCWD, a.as_ptr(), libc::AT_FDCWD, b.as_ptr(), libc::RENAME_EXCHANGE) } == 0;
+    #[cfg(target_os = "macos")]
+    let done = unsafe { libc::renamex_np(a.as_ptr(), b.as_ptr(), libc::RENAME_SWAP) } == 0;
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    let done = { let _ = (&a, &b); false };
+    /* the two changed places: the replaced file has the new one's old name */
+    if done { return Ok(Some(new.to_path_buf())); }
+    let e = std::io::Error::last_os_error();
+    if !matches!(e.raw_os_error(), Some(libc::EINVAL | libc::ENOSYS | libc::ENOTSUP)) { return Err(e); }
+    std::fs::rename(new, target).map(|()| None)
+}
+/// Windows: ReplaceFile, made for this. The new file takes over the old one's access list, encryption, other marks and
+/// named streams (the "came from the internet" mark is one), and the old file is set aside. Asked to fail when it
+/// cannot carry them over, never to go on without them (PB-A05).
+#[cfg(windows)]
+fn swap_in(new: &Path, target: &Path, aside: &Path) -> std::io::Result<Option<PathBuf>> {
+    use windows::core::PCWSTR;
+    use windows::Win32::Storage::FileSystem::{ReplaceFileW, REPLACE_FILE_FLAGS};
+    let (t, n, w) = (wide(target)?, wide(new)?, wide(aside)?);
+    let Err(e) = (unsafe { ReplaceFileW(PCWSTR(t.as_ptr()), PCWSTR(n.as_ptr()), PCWSTR(w.as_ptr()), REPLACE_FILE_FLAGS(0), None, None) }) else { return Ok(Some(aside.to_path_buf())) };
+    /* (a Win32 error number is the low half of its HRESULT) */
+    let e = std::io::Error::from_raw_os_error(e.code().0 & 0xffff);
+    /* stopped half way (ERROR_UNABLE_TO_MOVE_REPLACEMENT_2): the old file is set aside and nothing is in its place */
+    if !target.exists() && aside.exists() { std::fs::rename(aside, target)?; }
+    if held(&e) { return Err(e); }
+    /* a drive that does not do this (some network ones and USB sticks): replaced outright, as before, but only when
+       the new file is as protected as the old one already */
+    if same_protection(new, target) { std::fs::rename(new, target).map(|()| None) } else { Err(std::io::Error::other(NOT_KEPT)) }
+}
+/// Windows: a path for a system call: full, so a long one works, and ended with a zero.
+#[cfg(windows)]
+fn wide(p: &Path) -> std::io::Result<Vec<u16>> {
+    use std::os::windows::ffi::OsStrExt;
+    let full = lexical(p).ok_or(std::io::ErrorKind::InvalidInput)?;
+    Ok(full.as_os_str().encode_wide().chain([0]).collect())
+}
+/// Windows: whether two files have the same access list, and neither is encrypted. Not known counts as no.
+#[cfg(windows)]
+fn same_protection(a: &Path, b: &Path) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    let plain = |p: &Path| std::fs::metadata(p).is_ok_and(|m| m.file_attributes() & 0x4000 == 0);
+    let (x, y) = (access_list(a), access_list(b));
+    plain(a) && plain(b) && x.is_some() && x == y
+}
+/// Windows: a file's access list (its DACL), as the system gives it.
+#[cfg(windows)]
+fn access_list(p: &Path) -> Option<Vec<u8>> {
+    use windows::core::PCWSTR;
+    use windows::Win32::Security::{GetFileSecurityW, DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR};
+    let name = wide(p).ok()?;
+    let mut need = 0u32;
+    let _ = unsafe { GetFileSecurityW(PCWSTR(name.as_ptr()), DACL_SECURITY_INFORMATION.0, None, 0, &mut need) };
+    if need == 0 { return None; }
+    let mut buf = vec![0u8; need as usize];
+    unsafe { GetFileSecurityW(PCWSTR(name.as_ptr()), DACL_SECURITY_INFORMATION.0, Some(PSECURITY_DESCRIPTOR(buf.as_mut_ptr().cast())), need, &mut need) }.as_bool().then_some(buf)
+}
+
+/// Another program saved the file in the moment before the swap, and `was` is its version: put back in its place. When
+/// that cannot be done (or it saved once more since), its version is kept beside the file under a name people see.
+/// Returns what to tell the page.
+fn put_back(was: &Path, target: &Path, ours: &[u8]) -> String {
+    if reads_back(target, ours).unwrap_or(false) && rename_retrying(was, target, |a, b| std::fs::rename(a, b), std::thread::sleep).is_ok() { return CHANGED.into(); }
+    let (stem, ext) = (target.file_stem().unwrap_or_default().to_string_lossy(), target.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default());
+    let free = (1..1000).map(|k| target.with_file_name(format!("{stem} (other version {k}){ext}"))).find(|p| !p.exists());
+    let kept = free.filter(|p| std::fs::rename(was, p).is_ok()).unwrap_or_else(|| was.to_path_buf());
+    format!("Another program saved this file at the same moment. Its version was kept as {}.", kept.to_string_lossy())
+}
+
 /// Whether an error is another program holding the file for a moment: access denied, or on Windows a sharing or lock
-/// violation (antivirus, the search indexer and OneDrive open a file just written or synced).
+/// violation (antivirus, the search indexer and OneDrive open a file just written or synced), which ReplaceFile can also
+/// tell as 1175 (the file could not be moved out of the way; nothing was changed).
 fn held(e: &std::io::Error) -> bool {
-    e.kind() == std::io::ErrorKind::PermissionDenied || (cfg!(windows) && matches!(e.raw_os_error(), Some(32 | 33)))
+    e.kind() == std::io::ErrorKind::PermissionDenied || (cfg!(windows) && matches!(e.raw_os_error(), Some(32 | 33 | 1175)))
 }
 
 /// Renames, trying again for about 2 s while the file is held (held above); any other error, or still held after the
@@ -1129,13 +1306,22 @@ pub async fn save_to(request: Request<'_>) -> Result<String, String> {
         // changed since this tab read or saved it (another program, or this file saved from another tab): the page asks
         // before overwriting ("CHANGED:" marks this)
         if !force && stale(&target, seen.as_deref(), was) {
-            return Err("CHANGED: The file was changed after you opened it here.".into());
+            return Err(CHANGED.into());
         }
         if let Some(word) = previous { keep_previous(&target, &word)?; }
-        write_atomic(&target, &bytes)?;
-        allow_save(&target);
-        Ok(token(stamp(&target)))
+        let known = seen.or_else(|| was.map(|w| token(Some(w)))).filter(|_| !force).map(|t| Known::of(&target, t));
+        write_over(&target, &bytes, known.as_ref())?;
+        Ok(token(written(&target, &bytes)))
     }).await
+}
+
+/// After a write: the file may be saved again, and the version now there is known by what was written. Another program's
+/// save just after the swap is then seen at the next one: what the file holds is not this.
+fn written(p: &Path, bytes: &[u8]) -> Option<Stamp> {
+    let st = stamp(p);
+    remember_contents(p, token(st), hash_bytes(bytes));
+    if let Ok(real) = std::fs::canonicalize(p) { allow_save_as(real, st); }
+    st
 }
 
 /// The word put in the kept copy's name ("Book (previous).pdf"), in the person's language: letters and spaces only.
@@ -1215,7 +1401,7 @@ async fn write_chosen(app: &tauri::AppHandle, path: PathBuf, ext: String, bytes:
     let path = off_thread(move || {
         let _lock = SaveLock::take(&path)?;
         write_atomic(&path, &bytes)?;
-        if SAVES_IN_PLACE.contains(&ext.as_str()) { allow_save(&path); keep_ticket(ticket, stamp(&path)); }
+        if SAVES_IN_PLACE.contains(&ext.as_str()) { keep_ticket(ticket, written(&path, &bytes)); }
         Ok(path)
     }).await?;
     grant(app, [path.clone()]);
@@ -1573,6 +1759,131 @@ mod save_tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// A folder of its own for one test, resolved as the save path has it.
+    fn own_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("pdfbrick-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::canonicalize(&dir).unwrap()
+    }
+    fn names(dir: &Path) -> Vec<String> {
+        let mut n: Vec<_> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().to_string()).collect();
+        n.sort();
+        n
+    }
+
+    #[test]
+    fn a_version_saved_in_the_last_moment_is_put_back() {
+        /* PB-A04: another program's version with the same size and time passes every look at the path, as one saved
+           between the last look and the swap would: it is found in the file the swap set aside */
+        let dir = own_dir("race");
+        let f = dir.join("a.pdf");
+        std::fs::write(&f, b"%PDF mine %%EOF").unwrap();
+        let st = written(&f, b"%PDF mine %%EOF");
+        let known = Known::of(&f, token(st));
+        std::fs::write(&f, b"%PDF them %%EOF").unwrap();
+        std::fs::File::options().write(true).open(&f).unwrap().set_modified(st.unwrap().modified.unwrap()).unwrap();
+        assert!(!stale(&f, Some(&known.token), None), "its size and time tell nothing");
+        assert_eq!(write_over(&f, b"%PDF mine, edited %%EOF", Some(&known)).unwrap_err(), CHANGED);
+        assert_eq!(std::fs::read(&f).unwrap(), b"%PDF them %%EOF");
+        assert_eq!(names(&dir), ["a.pdf"]);
+        /* asked and told to overwrite: no version is asked for */
+        write_over(&f, b"%PDF mine, edited %%EOF", None).unwrap();
+        assert_eq!(std::fs::read(&f).unwrap(), b"%PDF mine, edited %%EOF");
+        /* changed while the new copy was being written: seen by the look just before the swap */
+        assert_eq!(write_over(&f, b"%PDF x %%EOF", Some(&known)).unwrap_err(), CHANGED);
+        assert_eq!(std::fs::read(&f).unwrap(), b"%PDF mine, edited %%EOF");
+        /* the version it was made from: saved, and nothing is left beside it */
+        let known = Known::of(&f, token(written(&f, b"%PDF mine, edited %%EOF")));
+        write_over(&f, b"%PDF again %%EOF", Some(&known)).unwrap();
+        assert_eq!(std::fs::read(&f).unwrap(), b"%PDF again %%EOF");
+        assert_eq!(names(&dir), ["a.pdf"]);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_version_that_cannot_be_put_back_is_kept_beside_the_file() {
+        let dir = own_dir("kept");
+        let (f, was) = (dir.join("a.pdf"), dir.join(".a.pdf.was.pdfbrick-saving"));
+        std::fs::write(&f, b"a third save").unwrap();
+        std::fs::write(&was, b"theirs").unwrap();
+        assert!(put_back(&was, &f, b"ours").contains("a (other version 1).pdf"));
+        assert_eq!(std::fs::read(&f).unwrap(), b"a third save");
+        assert_eq!(std::fs::read(dir.join("a (other version 1).pdf")).unwrap(), b"theirs");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn what_a_version_held_is_known_by_its_bytes() {
+        let dir = own_dir("hash");
+        let f = dir.join("a.pdf");
+        let big: Vec<u8> = (0..(2usize << 20) + 7).map(|i| (i % 253) as u8).collect();
+        std::fs::write(&f, &big).unwrap();
+        assert_eq!(hash_file(&f).unwrap(), hash_bytes(&big));
+        /* one token, two contents: neither passes */
+        remember_contents(&f, token(stamp(&f)), hash_bytes(&big));
+        assert!(Known::of(&f, token(stamp(&f))).is(&f).unwrap());
+        remember_contents(&f, token(stamp(&f)), hash_bytes(b"other"));
+        assert!(!Known::of(&f, token(stamp(&f))).is(&f).unwrap());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_file_that_was_opened_is_the_one_judged_measured_and_stamped() {
+        /* PB-A06 */
+        let dir = own_dir("opened");
+        let f = dir.join("a.pdf");
+        std::fs::write(&f, b"0123456789").unwrap();
+        let (bytes, real, st) = read_opened(&f, 10, |p| p == f).unwrap();
+        assert_eq!((bytes.as_slice(), real, Some(st)), (b"0123456789".as_slice(), f.clone(), stamp(&f)));
+        assert!(read_opened(&f, 9, |_| true).unwrap_err().contains("larger"));
+        assert!(read_opened(&f, 10, |_| false).unwrap_err().contains("only files you choose"));
+        /* a link put in the path's place: judged by where it leads */
+        #[cfg(unix)]
+        {
+            let l = dir.join("l.pdf");
+            std::os::unix::fs::symlink(&f, &l).unwrap();
+            assert!(read_opened(&l, 10, |p| p == l).is_err());
+            /* a file with no end and no size (as one that grows while it is read): stopped at the limit */
+            assert!(read_open_at_most(std::fs::File::open("/dev/zero").unwrap(), 1000).unwrap().is_none());
+        }
+        /* the page's way in goes through it */
+        let src = include_str!("files.rs");
+        let body = &src[src.find(concat!("fn read_chosen", "(app")).unwrap()..];
+        let body = &body[..body.find("\n}\n").unwrap()];
+        assert!(body.contains("read_opened(") && !body.contains(concat!("std::fs::", "read(")), "{body}");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_saved_file_keeps_its_access_list_marks_and_streams() {
+        /* PB-A05: a list of its own (nothing inherited), the hidden mark and the "came from the internet" stream */
+        let dir = own_dir("acl");
+        let f = dir.join("a.pdf");
+        std::fs::write(&f, b"%PDF old %%EOF").unwrap();
+        let plain = f.to_string_lossy().trim_start_matches(r"\\?\").to_string();
+        let run = |args: &[&str]| { let o = std::process::Command::new("icacls").arg(&plain).args(args).output().unwrap(); assert!(o.status.success(), "{o:?}"); String::from_utf8_lossy(&o.stdout).to_string() };
+        let me = std::env::var("USERNAME").unwrap();
+        run(&["/inheritance:r", "/grant:r", &format!("{me}:(F)"), "/grant", "*S-1-5-32-546:(R)"]);
+        let mark = format!("{plain}:Zone.Identifier");
+        std::fs::write(&mark, b"[ZoneTransfer]\r\nZoneId=3\r\n").unwrap();
+        assert!(std::process::Command::new("attrib").args(["+h", &plain]).status().unwrap().success());
+        let before = run(&[]);
+        let fresh = dir.join("b.pdf");
+        std::fs::write(&fresh, b"x").unwrap();
+        assert!(!same_protection(&f, &fresh) && same_protection(&f, &f));
+        let known = Known::of(&f, token(written(&f, b"%PDF old %%EOF")));
+        write_over(&f, b"%PDF new %%EOF", Some(&known)).unwrap();
+        assert_eq!(std::fs::read(&f).unwrap(), b"%PDF new %%EOF");
+        assert_eq!(run(&[]), before);
+        assert_eq!(std::fs::read(&mark).unwrap(), b"[ZoneTransfer]\r\nZoneId=3\r\n");
+        use std::os::windows::fs::MetadataExt;
+        assert!(std::fs::metadata(&f).unwrap().file_attributes() & 0x2 != 0, "still hidden");
+        assert_eq!(names(&dir), ["a.pdf", "b.pdf"]);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     #[test]
     fn only_opened_pdfs_may_be_saved() {
         let dir = std::env::temp_dir().join(format!("pdfbrick-allow-{}", std::process::id()));
@@ -1801,12 +2112,12 @@ pub async fn save_beside(app: tauri::AppHandle, request: Request<'_>) -> Result<
         let out = out.ok_or("No free name beside the file.")?;
         let _lock = match SaveLock::take(&out) { Ok(l) => l, Err(e) => { let _ = std::fs::remove_file(&out); return Err(e); } };
         if let Err(e) = write_atomic(&out, &bytes) { let _ = std::fs::remove_file(&out); return Err(e); }
-        allow_save(&out);
-        Ok(out)
-    }).await.map(|out: PathBuf| {
+        let st = written(&out, &bytes);
+        Ok((out, st))
+    }).await.map(|(out, st): (PathBuf, Option<Stamp>)| {
         // the copy can be opened again here (Compare, Open it as it is now, Recent), as a file chosen in Save as can
         grant(&app, [out.clone()]);
-        format!("{}\n{}", out.to_string_lossy(), token(stamp(&out)))
+        format!("{}\n{}", out.to_string_lossy(), token(st))
     })
 }
 
