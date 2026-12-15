@@ -747,6 +747,17 @@ test files. They didn't happen with fewer files or shorter conversations.
 - **Minimal repro:** one document "Maple Plumbing\nInvoice 1042\nTotal CA$482.50"; ask "what is the total on the Maple
   Plumbing invoice?".
 
+## MB-41. bot.grammar misses "Its due", "their late" and a weekday without a capital
+
+- **What I asked:** PDFBrick's Check grammar (bot.grammar at `b4296d0`) on the selected sentence "The budget is bigger
+  then last year.Its due monday,and their late." in the installed app.
+- **What MindBot did:** found "bigger then" -> "bigger than", the space after the full stop and the space after the
+  comma. Left "Its due", "their late" and "monday" as they were.
+- **What it should do:** "Its" before a verb or adjective ("Its due", "Its late") -> "It's"; "their" before an
+  adjective or adverb with no noun after it ("their late", "their here") -> "they're"; a day or month name without a
+  capital ("monday", "december") -> "Monday", "December" (sure).
+- **Minimal repro:** `await bot.grammar('The budget is bigger then last year.Its due monday,and their late.')`
+
 ## Seen again at `31472da`: earlier bugs in new forms
 
 #### G1-2 (MB-3)
