@@ -448,7 +448,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       <input data-say autocomplete="off" spellcheck="false" placeholder="${esc(en('Ask, search or say what to do…'))}" aria-label="${esc(en('Message'))}"></div>
       <button class="iconbtn primary press" data-send aria-label="${esc(en('Send'))}" title="${esc(en('Send'))} (Enter)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button></form>
     <small class="chatwhat" data-what></small>
-    <p class="askwarn"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>${esc(en('Ask can be wrong. Check what matters with a person or a stronger AI.'))}</p>`;
+    <p class="askwarn"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>${esc(en('Ask can be wrong. Check what matters.'))}</p>`;
   document.body.append(el);
   /* a click slides it in; a key press shows it at once (a keyboard action is never slowed by motion) */
   el.classList.toggle('instant', !!o.keyboard);
