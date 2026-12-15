@@ -684,7 +684,7 @@ test files. They didn't happen with fewer files or shorter conversations.
 - **PDFBrick's side:** the index was slow because of how PDFBrick wrote its word list on a busy PC; that is fixed
   (index version 3, 311491b1), so this is rarer now, but any host can be slow.
 
-## MB-36. "how much tax did I pay in 2023" quotes a blank TD1 form, not the 2023 tax slip
+## MB-36. "how much tax did I pay in 2023" quotes a blank TD1 form, not the 2023 tax slip (fixed in 935577b)
 
 - **What I asked:** "how much tax did I pay in 2023", in the installed app (MindBot `d77814d`, PDFBrick `84e8fa22`)
   over the owner's real folders (3,716 files). `COMBINED_TAX_2023_v_0.pdf` is read and in the index (Your files shows
@@ -698,7 +698,7 @@ test files. They didn't happen with fewer files or shorter conversations.
 - **Minimal repro:** a host whose `index.around()` gives a TD1 form ("tax", "income", no amount) and a 2023 slip
   ("tax", "2023", "income tax deducted 1,234.56"); ask "how much tax did I pay in 2023".
 
-## MB-37. "which files are bills" names one file; Your files has 7 under Bills
+## MB-37. "which files are bills" names one file; Your files has 7 under Bills (fixed in 935577b)
 
 - **What I asked:** "which files are bills", same app and folders as MB-36.
 - **What MindBot did:** "Found 1 file. bill-PDFA.pdf": by its name only.
