@@ -119,6 +119,12 @@ export async function changeMind(change: import('mindbot').MindChange): Promise<
   const r = await call<FromWorker>({ type: 'change', id: next++, change }, 20_000);
   return r.type === 'changed' && r.ok;
 }
+/** Check grammar with no model: MindBot's offline check of English spelling, grammar and punctuation, by rules. Each
+ *  mistake with its fix and why, and the text with the sure fixes made; null when MindBot could not run. */
+export async function grammar(text: string): Promise<{ issues: import('./bridge').GrammarIssue[]; fixed: string } | null> {
+  const r = await call<FromWorker>({ type: 'grammar', id: next++, text }, 20_000);
+  return r.type === 'grammared' ? { issues: r.issues, fixed: r.fixed } : null;
+}
 /** "Study a little now": two slices of MindBot's curriculum, in its worker (it never studies on its own here). */
 export async function studyNow(): Promise<number> {
   const r = await call<FromWorker>({ type: 'study', id: next++ }, WARM_WAIT);

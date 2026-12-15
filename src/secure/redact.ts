@@ -1,4 +1,4 @@
-// Verified redaction. Marked text is removed from the page content (redact-text.ts, else PDFium), pictures under
+// Redaction, verified: where redaction is carried out. Marked text is removed from the page content (redact-text.ts, else PDFium), pictures under
 // the marks are blacked out in their pixels, a black box is drawn, and then the result is read
 // back to prove nothing under the marks can still be found or copied.
 import { PDFDocument, PDFName, PDFRawStream, PDFNumber, PDFArray, PDFDict, PDFRef, PDFString, PDFHexString, rgb, type PDFPage, type PDFObject } from 'pdf-lib';

@@ -25,7 +25,8 @@ export declare function keepWords(words: Iterable<string>): void;
 export declare function keepWordsOf(from: object, words: () => Iterable<string>): void;
 export interface Plain {
     text: string;
-    changes: [string, string][];
+    changes: [string, string][]; /** the changes picked as the nearest word (a slip), not from a table of known ones: guesses */
+    guessed?: string[];
 }
 /** The message in plain words; what changed, word by word. Before the tables are loaded, the message as typed. */
 export declare function plain(text: string): Plain;

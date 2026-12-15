@@ -3,7 +3,7 @@
 // opened again is still a deck, so its sticky notes stay off its slides; a link on a picture alone in a .pptx is a
 // link in the PDF too, and goes back into PowerPoint.
 import { describe, it, expect, vi, beforeAll } from 'vitest';
-import { unzipSync, strFromU8 } from 'fflate';
+import { unzipSync, zipSync, strFromU8 } from 'fflate';
 import { PDFDocument, PDFArray, PDFDict, PDFName, PDFString, PDFHexString } from 'pdf-lib';
 vi.hoisted(() => { (globalThis as Record<string, unknown>).Worker ??= class { postMessage() {} addEventListener() {} removeEventListener() {} terminate() {} onmessage = null; }; });
 const H = vi.hoisted(() => ({ asked: 0 }));
@@ -11,7 +11,7 @@ vi.mock('../src/app/form', () => ({ ask: async () => { H.asked++; return false; 
 /* (the slideshow's pages are never drawn here: there is no PDF engine in the tests) */
 vi.mock('../src/app/state', async o => ({ ...(await o<typeof import('../src/app/state')>()), renderer: { sync: () => new Promise(() => {}) } }));
 import { emptyPage, sanitizePage, type DPage } from '../src/draw/model';
-import { saveDrawingsOp, emptyLayout, readDeckMark, readDrawings } from '../src/draw/pdf';
+import { saveDrawingsOp, emptyLayout, readDeckMark, readDrawings, readStored } from '../src/draw/pdf';
 import { pptxToSlides, slidesToPptx } from '../src/office/pptx-io';
 import { slideshowFrom, guardReload } from '../src/app/reload';
 import { isDeck } from '../src/office/hidden-slides';
@@ -77,6 +77,26 @@ describe('a deck\'s PDF opened again', () => {
     expect(await readDeckMark(plain)).toBe(false);
   });
 
+  it('a blank deck (no drawing on any slide) keeps its mark: saved and opened again, it is still a deck', async () => {
+    const out = await saveDrawingsOp(new Map([[0, emptyPage()], [1, emptyPage()]]), 'editable', emptyLayout(), [], { slides: true }).run(await blank(2));
+    expect(await readDeckMark(out)).toBe(true);
+    const plain = await saveDrawingsOp(new Map([[0, emptyPage()]]), 'editable', emptyLayout()).run(await blank());
+    expect(await readDeckMark(plain)).toBe(false);
+  });
+
+  it('opening reads the drawings, states and deck mark from one reading of the PDF', async () => {
+    const deck = await saveDrawingsOp(new Map([[0, slide()]]), 'editable', emptyLayout(), [], { slides: true }).run(await blank());
+    const load = vi.spyOn(PDFDocument, 'load');
+    const got = await readStored(deck);
+    expect(load).toHaveBeenCalledTimes(1);
+    load.mockRestore();
+    expect(got.deck).toBe(true);
+    expect(got.drawings.get(0)!.frames[0].ph).toBe('title');
+    expect(got.states).toEqual([]);
+    const actions = (await import('node:fs')).readFileSync('src/app/actions.ts', 'utf8');
+    expect(actions).not.toMatch(/readDrawings\(|readStates\(|readDeckMark\(/);
+  });
+
   it('is a deck: by the mark, or (saved before the mark, notes and all) by its slides\' placeholders or design', async () => {
     /* (an older save kept the notes in the file: its slides still say it is a deck, so they stay off the slides) */
     const old = await saveDrawingsOp(new Map([[0, slide()]]), 'editable', emptyLayout()).run(await blank());
@@ -139,5 +159,28 @@ describe('a link on a picture', () => {
     expect(pic('mailto:a@b.c')).toBe('mailto:a@b.c');
     expect(pic('#page=3')).toBe('#page=3');
     expect(pic('javascript:alert(1)')).toBeUndefined();
+    for (const bad of ['JaVaScRiPt:alert(1)', ' javascript:alert(1)', 'vbscript:msgbox(1)', 'data:text/html,<script>alert(1)</script>', 'file:///C:/Windows/System32/calc.exe',
+      'https://x.test/"><script>', 'https://x.test/a b', 'http:', '#page=', '#page=1;js', 'launch:calc', `https://x.test/${'a'.repeat(2100)}`]) expect(pic(bad), bad).toBeUndefined();
+  });
+
+  it('an unsafe or broken address never becomes a link: not in the PDF, not in PowerPoint', async () => {
+    /* (in memory, as if every check before had been skipped) */
+    const bad = ['javascript:alert(1)', 'file:///C:/x.exe', 'data:text/html,x', '#page=0', '#page=99', 'launch:calc'];
+    const page: DPage = { ...emptyPage(), pics: bad.map((href, i) => ({ id: `DP:${i}`, x: 10 + i * 60, y: 10, w: 50, h: 50, src: PNG, href })) };
+    const out = await saveDrawingsOp(new Map([[0, page]]), 'flatten', emptyLayout(), [], { slides: true }).run(await blank());
+    expect(await links(out)).toEqual([]);
+    const z = unzipSync(slidesToPptx([page], size, 'Deck'));
+    expect(strFromU8(z['ppt/slides/slide1.xml'])).not.toContain('hlinkClick');
+    const rels = z['ppt/slides/_rels/slide1.xml.rels'] ? strFromU8(z['ppt/slides/_rels/slide1.xml.rels']) : '';
+    for (const b of ['javascript', 'file:', 'data:', 'launch']) expect(rels).not.toContain(b);
+  });
+
+  it('a PowerPoint link to an unsafe address, or to a slide that is not there, is not read', () => {
+    const z = unzipSync(deck());
+    const rels = strFromU8(z['ppt/slides/_rels/slide1.xml.rels']);
+    for (const bad of ['javascript:alert(1)', 'file:///C:/x.exe', 'vbscript:x']) {
+      z['ppt/slides/_rels/slide1.xml.rels'] = new TextEncoder().encode(rels.replace(URL, bad));
+      expect(pptxToSlides(zipSync(z)).slides[0].pics.filter(p => !p.lock).map(p => p.href)[0], bad).toBeUndefined();
+    }
   });
 });

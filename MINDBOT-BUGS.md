@@ -711,7 +711,7 @@ test files. They didn't happen with fewer files or shorter conversations.
   facts yet; the 7 in Bills had been read.
 - **Minimal repro:** a host whose `index.facts()` gives three files with `kind: 'bill'` and names that do not say bill.
 
-## MB-38. "Can I have a pet?" about the open lease answers its title, marked Quoted and Verified
+## MB-38. "Can I have a pet?" about the open lease answers its title, marked Quoted and Verified (fixed in 9f1e20d)
 
 - **What I asked:** "Can I have a pet?", with lease-summary.pdf open in PDFBrick (dev-1.1 `7ae3c515`, MindBot
   `59b6757`); its page 1 has the line "Pets: one cat allowed". Found by a black-box tester, twice.
@@ -722,7 +722,7 @@ test files. They didn't happen with fewer files or shorter conversations.
 - **Minimal repro:** a host with one attached document whose page 1 is "Apartment Lease Summary\nRent: 1,650.00 a
   month\nPets: one cat allowed"; ask "Can I have a pet?".
 
-## MB-39 (request). Check grammar without a model: an offline grammar and punctuation check
+## MB-39 (request). Check grammar without a model: an offline grammar and punctuation check (done in 87adc12: bot.grammar)
 
 - **What I asked:** the owner (2026-12-14): Ask's "Check grammar" needs a model today ("Writing needs a model…"); with
   none, nothing checks grammar, only the web view's spelling underlines.
@@ -735,7 +735,7 @@ test files. They didn't happen with fewer files or shorter conversations.
 - **How PDFBrick would use it:** "Check grammar" with no model chosen asks MindBot, shows the suggestions one by one
   (accept, skip), and says it is a basic offline check; with a model it stays as now.
 
-## MB-40. "What is the total on the … invoice?" lists the file but gives no total when it reads "Total CA$482.50"
+## MB-40. "What is the total on the … invoice?" lists the file but gives no total when it reads "Total CA$482.50" (fixed in 87adc12)
 
 - **What I asked:** "What is the total on the Maple Plumbing invoice?", with a made-up invoice whose line reads
   "Total CA$482.50" (in a tab or indexed alike; MindBot `59b6757`). Found while testing Ask's open tabs (PDFBrick,

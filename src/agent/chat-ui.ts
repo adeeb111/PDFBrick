@@ -179,7 +179,8 @@ async function body(m: Msg): Promise<string> {
   if (r.kind === 'none') return `${r.text.startsWith('I couldn') && !r.text.includes('sum') ? badge('none') : ''}${esc(mine ?? say(r.text))}${r.addFolders && '__TAURI_INTERNALS__' in window ? `<div class="chatbtns"><button class="secondary press" data-folders>${esc(en('Add folders…'))}</button></div>` : ''}${r.pickModel ? `<div class="chatbtns"><button class="secondary press" data-pickmodel>${esc(en('Choose a model'))}</button></div>` : ''}`;
   if (r.kind === 'written') {
     const live = spots.get(m.id)?.host.isConnected;
-    return `<b class="chattitle">${esc(r.label)}</b><div class="chattext askwritten" dir="auto">${esc(r.text).replace(/\n/g, '<br>')}</div>
+    const fixes = r.fixes?.length ? `<ul class="askfixes">${r.fixes.map(f => `<li dir="auto"><s>${esc(f.said)}</s>${f.fix !== undefined ? ` → <b>${esc(f.fix)}</b>` : ''} <small>${esc(f.why)}</small></li>`).join('')}</ul>` : '';
+    return `<b class="chattitle">${esc(r.label)}</b>${fixes}${r.offline && !r.replace ? '' : `<div class="chattext askwritten" dir="auto">${esc(r.text).replace(/\n/g, '<br>')}</div>`}
       ${r.changed ? `<small class="chatmeta askwarn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20zM12 10v4M12 17h.01"/></svg>${esc(en('Numbers changed: {what}. Check before you use it.', { what: r.changed }))}</small>` : ''}
       ${r.short ? `<small class="chatmeta">${esc(en('Cut off: the model reached its length limit. Select less text and try again.'))}</small>` : ''}
       <div class="chatbtns">${live && r.replace && !r.short ? `<button class="primary press" data-putr="${m.id}">${esc(en('Replace'))}</button>` : ''}${live ? `<button class="${r.replace && !r.short ? 'secondary' : 'primary'} press" data-putb="${m.id}">${esc(en('Insert below'))}</button>` : ''}<button class="secondary press" data-copy="${m.id}">${esc(en('Copy'))}</button></div>`;
@@ -404,7 +405,8 @@ async function startersNow(here?: Here & { current: number }): Promise<Starter[]
 const CAVEAT = new Set(['answer', 'summary', 'sum', 'files', 'hits', 'compare', 'multi', 'book']);
 function caveat(m: Msg): string {
   const k = m.reply?.kind ?? '', v = m.via;
-  const line = k === 'written' ? en('Written by {name}. Read it before you use it.', { name: v?.name ?? en('the model') })
+  const line = k === 'written' && m.reply?.kind === 'written' && m.reply.offline ? en('Checked on this PC by rules, with no model. It can miss mistakes.')
+    : k === 'written' ? en('Written by {name}. Read it before you use it.', { name: v?.name ?? en('the model') })
     : !CAVEAT.has(k) ? '' : v?.leaves ? en('Sent to {name} after you pressed Send. Can be inaccurate: check the source.', { name: v.name })
     : en('Fully offline, so answers can be inaccurate. Check the source.');
   return line ? `<small class="chatcaveat">${esc(line)}</small>` : '';
@@ -677,8 +679,14 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
     waiting = true;
     const c = held();
     try {
-      const r = await A.write(action, at, opts, c.signal);
-      if (r === null) pb.reply = { kind: 'say', text: en('Not sent.') };
+      /* Check grammar needs no model: with none chosen, MindBot checks the text on this PC by rules (MindBot 87adc12) */
+      const offline = action === 'grammar' && at && !(await import('../ai/client')).target() ? await (await import('../mindbot/client')).grammar(at.text).catch(() => null) : null;
+      const r = offline ? null : await A.write(action, at, opts, c.signal);
+      if (offline && at) {
+        pb.reply = { kind: 'written', action, label: offline.issues.length ? en('Grammar checked on this PC') : en('No mistakes found'), text: offline.fixed, short: false,
+          replace: offline.fixed !== at.text, offline: true, fixes: offline.issues.slice(0, 20).map(x => ({ said: x.said, fix: x.fix, why: x.why })) };
+        spots.set(pb.id, at);
+      } else if (r === null) pb.reply = { kind: 'say', text: en('Not sent.') };
       else if ('problem' in r) pb.reply = { kind: 'none', text: en(r.problem), pickModel: r.problem.startsWith('Writing needs a model') };
       else {
         /* a rewrite keeps every number of the text it came from: one that changed is said, and it is not put in its place */

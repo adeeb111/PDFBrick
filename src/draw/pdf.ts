@@ -28,11 +28,12 @@ const OLD_KEY = PDFName.of('OrkpdfDrawing'), OLD_ART = PDFName.of('OrkpdfArt');
 export const DATA_KEYS = ['PDFBrickDrawing', 'OrkpdfDrawing'], ART_KEYS = ['PDFBrickArt', 'OrkpdfArt'];
 void degrees;
 
-/** Reads drawings stored by PDFBrick. Returns an empty map if there are none or they are damaged. */
 /** The captured states kept in a drawing's file. */
 export async function readStates(bytes: Uint8Array): Promise<DrawState[]> {
+  return (await readStored(bytes)).states;
+}
+function statesOf(doc: PDFDocument): DrawState[] {
   try {
-    const doc = await PDFDocument.load(bytes, { updateMetadata: false });
     const ref = doc.catalog.get(KEY), obj = ref instanceof PDFRef ? doc.context.lookup(ref) : ref;
     if (!(obj instanceof PDFRawStream)) return [];
     const json = JSON.parse(new TextDecoder().decode(decodePDFRawStream(obj).decode()));
@@ -53,13 +54,27 @@ const madeByNewer = (doc: PDFDocument) => { try { const v = storedJson(doc)?.v; 
 /** Whether the file is a deck's PDF (saved from slides here): opened again, it is still a deck, so sticky notes put on
  *  it are the speaker's and stay off its slides. */
 export async function readDeckMark(bytes: Uint8Array): Promise<boolean> {
-  try { return (storedJson(await PDFDocument.load(bytes, { updateMetadata: false })) as { deck?: unknown } | null)?.deck === true; } catch { return false; }
+  return (await readStored(bytes)).deck;
+}
+function deckOf(doc: PDFDocument): boolean {
+  try { return (storedJson(doc) as { deck?: unknown } | null)?.deck === true; } catch { return false; }
 }
 
+/** What a file keeps of PDFBrick's, read when it is opened: its drawings, captured states and deck mark, from one
+ *  reading of the PDF (not one each). Nothing readable gives empty drawings, no states and no mark. */
+export async function readStored(bytes: Uint8Array): Promise<{ drawings: Map<number, DPage>; states: DrawState[]; deck: boolean }> {
+  let doc: PDFDocument;
+  try { doc = await PDFDocument.load(bytes, { updateMetadata: false }); } catch { return { drawings: new Map(), states: [], deck: false }; }
+  return { drawings: drawingsOf(doc), states: statesOf(doc), deck: deckOf(doc) };
+}
+
+/** Reads drawings stored by PDFBrick. Returns an empty map if there are none or they are damaged. */
 export async function readDrawings(bytes: Uint8Array): Promise<Map<number, DPage>> {
+  return (await readStored(bytes)).drawings;
+}
+function drawingsOf(doc: PDFDocument): Map<number, DPage> {
   const out = new Map<number, DPage>();
   try {
-    const doc = await PDFDocument.load(bytes, { updateMetadata: false });
     const json = storedJson(doc);
     if (json?.v !== 1 || typeof json.pages !== 'object') return out;
     const n = doc.getPageCount();
@@ -508,7 +523,7 @@ function storeJson(doc: PDFDocument, pages: Map<number, DPage> | null, states: D
   const legacy = doc.catalog.get(OLD_KEY);
   if (legacy) { if (legacy instanceof PDFRef) doc.context.delete(legacy); doc.catalog.delete(OLD_KEY); }
   const old = doc.catalog.get(KEY);
-  if ((!pages || ![...pages.values()].some(p => !isEmpty(p) || p.title)) && !states.length) { if (old instanceof PDFRef) doc.context.delete(old); if (old) doc.catalog.delete(KEY); return; }
+  if ((!pages || ![...pages.values()].some(p => !isEmpty(p) || p.title)) && !states.length && !deck) { if (old instanceof PDFRef) doc.context.delete(old); if (old) doc.catalog.delete(KEY); return; }
   const kept = statesToKeep(states);
   const json = JSON.stringify({ v: 1, app: 'pdfbrick', format: 'topodraw-page', ...(deck ? { deck: true } : {}), pages: Object.fromEntries([...(pages ?? [])].filter(([, p]) => !isEmpty(p) || p.title)), ...(kept.length ? { states: kept } : {}) });
   const stream = doc.context.flateStream(new TextEncoder().encode(json));

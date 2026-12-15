@@ -62,6 +62,10 @@ self.onmessage = async (e: MessageEvent<ToWorker>) => {
       const r = await engine.bot.study({ slices: 2 });
       await store.flush();
       post({ type: 'studied', id: m.id, slices: r.length });
+    } else if (m.type === 'grammar') {
+      /* (only the check's own parts load: no files, no memory, nothing learned from the text) */
+      const r = await (await start()).engine.bot.grammar(m.text);
+      post({ type: 'grammared', id: m.id, issues: r.issues.map(x => ({ at: x.at, len: x.len, kind: x.kind, said: x.said, fix: x.fix, why: x.why, sure: x.sure })), fixed: r.fixed });
     } else if (m.type === 'warm') {
       const t0 = performance.now();
       await (await start()).engine.bot.warm();

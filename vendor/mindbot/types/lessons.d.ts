@@ -3,6 +3,8 @@ import type { Teacher } from './host';
 interface Told {
     said: string;
     at: number;
+    /** a guess it rests on, made when it was told ("I read \u201cShe\u201d as \u201cMina\u201d"): said with every answer that uses it, for as long as it is kept */
+    read?: string;
     /** who taught it: absent for you; a teacher's name for what a teacher taught and enough of them agreed on */
     src?: string[];
 }

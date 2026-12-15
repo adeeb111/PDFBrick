@@ -18,4 +18,5 @@ type Index = {
     docs?(paths: string[]): Promise<Doc[]>;
 };
 export declare function everyFile(ix: Index, text: string, now: Date): Promise<Doc[]>;
+export declare function joinFiles(mine: Doc[], more: Doc[]): Doc[];
 export {};

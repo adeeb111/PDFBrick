@@ -36,7 +36,7 @@ export declare function evidenceOf(r: Reply): Evidence[];
 /** words that make a question about files */
 export declare const FILE_WORDS: RegExp;
 export declare function negated(s: string): boolean;
-export declare function settle(r: Reply): Reply;
+export declare function settle(r0: Reply): Reply;
 /** "Is the Zebra code red?" answered with the one line that says red: the files are asked what it is, and when another
  *  file gives it another value, the files disagree. The answer is the same whichever value the question names, never
  *  the one the question suggested (chat.ts respond). */

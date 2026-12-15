@@ -42,7 +42,8 @@ export type Reply = ({
   | { kind: 'went'; title: string; page: number }
   | { kind: 'summary'; title: string; lines: { text: string; page: number }[]; from: 'model' | 'files'; file: string; /** a file of your folders (not the open one), and where each line is in it */ path?: string; at?: string[] }
   | { kind: 'about'; model: boolean; meaning: boolean; /** the model chosen, and whether text sent to it leaves this PC */ name?: string; leaves?: boolean }
-  | { kind: 'written'; action: string; label: string; text: string; short: boolean; replace: boolean; /** numbers that differ from the text it came from ("1,500 → 1,600") */ changed?: string }
+  | { kind: 'written'; action: string; label: string; text: string; short: boolean; replace: boolean; /** numbers that differ from the text it came from ("1,500 → 1,600") */ changed?: string;
+      /** Check grammar with no model: what MindBot's offline check found, each with its fix and why */ fixes?: { said: string; fix?: string; why: string }[]; offline?: boolean }
   | { kind: 'hits'; query: string; hits: { k: number; page: number; before: string; match: string; after: string }[]; total: number; file: string }
   | { kind: 'tools'; tools: { id: string; label: string; about: string }[] }
   | { kind: 'say'; text: string; /** what you told Ask, to take back with Undo: the card, and what it was before */ undo?: { q: string; prev?: { a: string; year?: number } } }
