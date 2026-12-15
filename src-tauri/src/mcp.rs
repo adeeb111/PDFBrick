@@ -337,7 +337,7 @@ fn next_line(input: &mut impl BufRead) -> Option<Option<String>> {
 /// calls are answered meanwhile; answers are written one whole line at a time. A call's place is taken here, before its
 /// thread is made, so a burst of calls never makes more threads than there are places.
 pub fn serve(args: &[String]) -> ! {
-    match read_folders(args) { Ok(f) => { let _ = FOLDERS.set(f); } Err(e) => { eprintln!("{e}"); std::process::exit(2) } }
+    match read_folders(args) { Ok(f) => { if f.is_empty() { eprintln!("PDFBrick: no --folder given, so the AI app can use any file you can open. To keep it to one folder: pdfbrick mcp --folder DIR"); } let _ = FOLDERS.set(f); } Err(e) => { eprintln!("{e}"); std::process::exit(2) } }
     runs_end_with_this();
     sweep_left_behind();
     let out = Arc::new(Mutex::new(std::io::stdout()));

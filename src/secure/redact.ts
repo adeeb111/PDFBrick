@@ -11,7 +11,7 @@ import { dropWidgets } from '../core/form-prune';
 import { decodeWhole } from '../inspect/stream';
 import { vectorUnder } from './redact-vector';
 import { dropOrphans, namedBy, picturesLike } from './redact-orphans';
-import { blankElsewhere, inAttached, leftElsewhere, foundElsewhere, inFileData, skeleton, wholeWord, xfaAnswers, type Wanted } from './find-elsewhere';
+import { blankElsewhere, inAttached, leftElsewhere, foundElsewhere, hiddenCopies, inFileData, skeleton, wholeWord, xfaAnswers, type Wanted } from './find-elsewhere';
 import { t, tn } from '../i18n/i18n';
 
 export interface Box { x: number; y: number; w: number; h: number }
@@ -343,8 +343,10 @@ function drawBoxes(page: PDFPage, boxes: Box[]) {
 }
 
 /** `wanted`: the words (or patterns) marked with Mark all; they are also taken out of bookmark titles and alternate
- *  text, which are not page text and so are not under any mark. */
-export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, strongest: boolean, wanted: Wanted[] = []): Promise<RedactResult> {
+ *  text, which are not page text and so are not under any mark. `confidential`: attached files go first, and nothing
+ *  that could not be checked, or is only suspected, passes (PB-A08). */
+export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, strongest: boolean, wanted: Wanted[] = [], confidential = false): Promise<RedactResult> {
+  if (confidential) bytes = (await (await import('./clean')).secureClean(bytes, { metadata: false, scripts: false, attachments: true, comments: false, layers: false, hiddenText: false, pdfbrick: false, forms: false })).out;
   const { found: before, words: removedWords } = await textUnder(r, bytes, marks);
   // 1. text removed from the content stream; PDFium changes the pictures and drawings a marked page uses in place,
   // so those also drawn on other pages are first copied for the marked pages
@@ -477,8 +479,8 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
   // PDFBrick's editable drawings keep their words outside the page (and the list of what they drew, which a later save
   // would draw again from them): what they drew stays on the pages, redacted like the rest
   for (const k of [...DATA_KEYS, ...ART_KEYS]) doc.catalog.delete(PDFName.of(k));
-  // the originals of the pictures blacked out, and the fonts let go, wherever they are still listed and no page draws them
-  dropOrphans(doc, new Set([...picturesLike(doc, originals), ...letGo, ...listed]));
+  // the originals of the pictures blacked out, the fonts let go and drawings no page shows that hold the words, wherever they are still listed and no page draws them
+  dropOrphans(doc, new Set([...picturesLike(doc, originals), ...letGo, ...listed, ...hiddenCopies(doc, [...wanted.filter(w => typeof w === 'string'), ...looked]).undrawn]));
   // what was removed (pictures replaced, fields, comments) must not stay in the file as unused objects
   collectGarbage(doc);
   let out = await doc.save();
@@ -558,13 +560,20 @@ export async function redact(r: Renderer, bytes: Uint8Array, marks: Marks, stron
     const hidden = inData.filter(w => !onPages.has(w)), shown = inData.filter(w => onPages.has(w));
     /* (a word already failed in a place named above is not named twice) */
     if (hidden.length && !places.length) { passed = false; checks.push([t('Rest of the file'), hidden.slice(0, 3).join(' · '), t('FAILED: still in the file where it cannot be seen')]); }
+    /* a word shown on another page can have one more copy that is not seen (PB-A09): in a drawing no page draws it fails
+       the check; in the file's other data it is said, and fails a confidential one */
+    const more = shown.length ? await PDFDocument.load(out, { updateMetadata: false }).then(d => hiddenCopies(d, shown)).catch(() => ({ drawn: new Set(shown), data: new Set<string>() })) : { drawn: new Set<string>(), data: new Set<string>() };
+    const both = shown.filter(w => more.drawn.has(w) || (confidential && more.data.has(w))), also = shown.filter(w => !both.includes(w) && more.data.has(w));
+    if (both.length) { passed = false; checks.push([t('Rest of the file'), both.slice(0, 3).join(' · '), t('FAILED: still in the file where it cannot be seen')]); }
+    if (also.length) checks.push([t('Rest of the file'), also.slice(0, 3).join(' · '), t('Also in the file where it cannot be seen')]);
     if (shown.length) checks.push([t('Rest of the file'), shown.slice(0, 3).join(' · '), t('Also on page {pages}, not marked', { pages: [...new Set(shown.flatMap(w => onPages.get(w)!))].sort((a, b) => a - b).slice(0, SHOWN_PAGES).join(', ') })]);
   }
   /* attached files are not changed: one that still holds the words is named and fails the check; one that could not be
      read is named */
   const att = read ? await read.then(d => inAttached(d, words)).catch(() => ({ holding: [] as string[], unread: [t('Attached files')] })) : { holding: [], unread: [] };
   if (att.holding.length) { passed = false; checks.push([t('Attached files'), att.holding.join(', '), t('STILL THERE: the words are in it, and Redact does not change attached files')]); }
-  if (att.unread.length) checks.push([t('Attached files'), att.unread.join(', '), t('Not checked: open it and look for the words')]);
+  /* (a confidential file keeps none, so one found there at all could not be taken out: nothing unchecked passes, PB-A08) */
+  if (att.unread.length) { if (confidential) passed = false; checks.push([t('Attached files'), att.unread.join(', '), t('Not checked: open it and look for the words')]); }
   /* the pictures blacked out: no original may stay in the file where no page draws it (listed under another name, in
      resources the page inherits or shares), nor be drawn under a mark */
   const pictureLeft = originals.length ? await PDFDocument.load(out, { updateMetadata: false }).then(d => {

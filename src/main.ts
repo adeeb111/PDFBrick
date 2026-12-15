@@ -5,7 +5,7 @@ import './ui/workspaces.css';
 import './mobile/mobile.css';
 import { state, renderer, controller } from './app/state';
 import { useSaveCheck } from './draw/pdf';
-import { checkCandidate, checkPairs } from './core/verify';
+import { checkCandidate, checkPairs, onUnchecked } from './core/verify';
 import { applyPrefs } from './ui/settings';
 import { mountShell } from './app/shell';
 import { wireController, checkRecovery, pathOf } from './app/actions';
@@ -15,7 +15,7 @@ if (import.meta.env.VITE_MINDBOT_TRIAL_HOOKS === '1') void import('./mindbot/tri
 import { wireContextMenu } from './app/contextmenu';
 import { wireHints } from './ui/hint';
 import { wantsMobile, mountMobile, chosePc } from './mobile/shell';
-import { t } from './i18n/i18n';
+import { t, tn } from './i18n/i18n';
 /* marks the page with the AI switch before anything is shown (its CSS hides Ask when off); Settings, which used to
  * bring it in, now loads later */
 import './ai/switch';
@@ -23,7 +23,8 @@ import './ai/switch';
 /* a save is checked before it is kept (core/verify.ts): it opens, keeps its pages, and looks as it should */
 useSaveCheck((before, after, pages, same, words) => checkCandidate(renderer as never, before, after, pages, same, words));
 /* so is a change that should leave its pages looking as they did (properties, bookmarks, pages moved or removed) */
-controller.useChangeCheck((before, after, pages, pairs) => checkPairs(renderer as never, before, after, pages, pairs));
+controller.useChangeCheck((before, after, pages, pairs, stop) => checkPairs(renderer as never, before, after, pages, pairs, undefined, stop));
+onUnchecked(n => { void import('./app/dom').then(d => d.toast(tn(n, 'Kept, but {n} page could not be compared in time. Look through the file before you rely on it.', 'Kept, but {n} pages could not be compared in time. Look through the file before you rely on it.'))); });
 
 // the browser offers to install PDFBrick Web (Chrome, Edge, Android): kept for the Save as an app button
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); (window as unknown as { __install?: Event }).__install = e; });

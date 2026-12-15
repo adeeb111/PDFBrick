@@ -52,7 +52,7 @@ export async function readPaths(paths: string[], quiet = false): Promise<Picked[
       const t = ticket();
       /* (a network or cloud folder that stopped answering: said after 5 minutes, never a tab that waits for ever) */
       const { within, TimeLimit } = await import('../core/time-limit');
-      const buf = await within(invoke<ArrayBuffer>('read_file', { path, ticket: t }), READ_LIMIT_MS, 'Reading the file').catch(e => { throw e instanceof TimeLimit ? new Error(notAnswering()) : e; });
+      const buf = await within(invoke<ArrayBuffer>('read_file', { path, ticket: t }), READ_LIMIT_MS, 'Reading the file', 'dropped').catch(e => { throw e instanceof TimeLimit ? new Error(notAnswering()) : e; });
       out.push({ name: baseName(path), bytes: new Uint8Array(buf), path, stamp: await takeStamp(t) });
     } catch (e) { if (!quiet) { toast(`${baseName(path)}: ${fromDesktop(e)}`, 'bad'); if (/was not found/.test(String((e as Error)?.message ?? e))) forgetRecent(path); } }
   }
@@ -76,8 +76,9 @@ const enc = (s: string) => encodeURIComponent(s);
 export async function saveToPath(path: string, bytes: Uint8Array, overwrite = false, stamp?: string, previous?: string): Promise<string | undefined> {
   const { invoke } = await import('@tauri-apps/api/core');
   const { within, TimeLimit } = await import('../core/time-limit');
-  /* (the save is not stopped, it cannot be: the person is told it has not finished, and may save again or elsewhere) */
-  const now = await within(invoke<string | null>('save_to', bytes, { headers: { 'x-path': enc(path), ...(overwrite ? { 'x-force': '1' } : {}), ...(stamp ? { 'x-stamp': stamp } : {}), ...(previous ? { 'x-previous': enc(previous) } : {}) } }), SAVE_LIMIT_MS, 'Saving')
+  /* (the save is not stopped, it cannot be: the person is told it has not finished, and may save again or elsewhere.
+     One that still ends well is whole, and only over the version it was made from: files.rs write_over) */
+  const now = await within(invoke<string | null>('save_to', bytes, { headers: { 'x-path': enc(path), ...(overwrite ? { 'x-force': '1' } : {}), ...(stamp ? { 'x-stamp': stamp } : {}), ...(previous ? { 'x-previous': enc(previous) } : {}) } }), SAVE_LIMIT_MS, 'Saving', 'dropped')
     .catch(e => { throw e instanceof TimeLimit ? new Error(t('The save has not finished after 10 minutes: {reason} Save as to keep the work somewhere else.', { reason: notAnswering() })) : e; });
   return now ?? undefined;
 }

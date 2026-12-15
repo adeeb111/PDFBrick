@@ -702,6 +702,13 @@ mod tests {
         keep_previous(&f, "previous").unwrap();
         assert_eq!(std::fs::read(dir.join("Book (previous).pdf")).unwrap(), b"two");
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
+        /* the copy kept before stays when a new one cannot be made whole */
+        let part = dir.join(format!(".Book.{:x}-previous.pdfbrick-saving", std::process::id()));
+        std::fs::create_dir(&part).unwrap();
+        std::fs::write(&f, b"three").unwrap();
+        assert!(keep_previous(&f, "previous").is_err());
+        assert_eq!(std::fs::read(dir.join("Book (previous).pdf")).unwrap(), b"two");
+        std::fs::remove_dir(&part).unwrap();
         /* a folder in the copy's place is never written over */
         let g = dir.join("Other.pdf");
         std::fs::write(&g, b"x").unwrap();
@@ -1103,7 +1110,16 @@ fn write_over(target: &Path, bytes: &[u8], known: Option<&Known>) -> Result<(), 
         /* from here the temporary name may hold the replaced file, which is not this save's to throw away */
         created = false;
         if let Some(was) = replaced {
-            if known.is_some_and(|k| !k.is(&was).unwrap_or(false)) { return Err(put_back(&was, target, bytes)); }
+            /* a program that still has the replaced file open for writing would go on writing into a file about to be
+               thrown away: it is asked for with nobody else writing to it, and kept from being written to while it is
+               looked at. One that does not let go has its file back (PB-A04) */
+            let quiet = match known { Some(_) => hold_still(&was), None => Ok(None) };
+            if quiet.is_err() {
+                let said = put_back(&was, target, bytes);
+                return Err(if said == CHANGED { "The file is open in another program or is read-only. Close it there, or use Save as.".into() } else { said });
+            }
+            if known.is_some_and(|k| !k.is(&was).unwrap_or(false)) { drop(quiet); return Err(put_back(&was, target, bytes)); }
+            drop(quiet);
             /* (tried again for a moment: a scanner may be looking at it) */
             let _ = rename_retrying(&was, &was, |a, _| std::fs::remove_file(a), std::thread::sleep);
         }
@@ -1205,6 +1221,19 @@ fn access_list(p: &Path) -> Option<Vec<u8>> {
     if need == 0 { return None; }
     let mut buf = vec![0u8; need as usize];
     unsafe { GetFileSecurityW(PCWSTR(name.as_ptr()), DACL_SECURITY_INFORMATION.0, Some(PSECURITY_DESCRIPTOR(buf.as_mut_ptr().cast())), need, &mut need) }.as_bool().then_some(buf)
+}
+
+/// Opens a file so that nobody can write to it while the handle is held; an error when somebody still has it open for
+/// writing. Only Windows can say so: elsewhere there is nothing to hold.
+#[cfg(not(windows))]
+fn hold_still(_p: &Path) -> std::io::Result<Option<std::fs::File>> { Ok(None) }
+#[cfg(windows)]
+fn hold_still(p: &Path) -> std::io::Result<Option<std::fs::File>> {
+    use std::os::windows::fs::OpenOptionsExt;
+    let mut held_open = None;
+    /* (others may read it and take it away, FILE_SHARE_READ | FILE_SHARE_DELETE, but not write) */
+    rename_retrying(p, p, |a, _| { held_open = Some(std::fs::OpenOptions::new().read(true).share_mode(1 | 4).open(a)?); Ok(()) }, std::thread::sleep)?;
+    Ok(held_open)
 }
 
 /// Another program saved the file in the moment before the swap, and `was` is its version: put back in its place. When
@@ -1339,7 +1368,32 @@ fn keep_previous(target: &Path, word: &str) -> Result<(), String> {
     if let Ok(m) = std::fs::symlink_metadata(&copy) {
         if !m.file_type().is_file() { return Err("The copy of the last version could not be kept beside the file, so nothing was saved.".into()); }
     }
-    std::fs::copy(target, &copy).map(|_| ()).map_err(|e| format!("The copy of the last version could not be kept: {e}"))
+    /* made whole under another name, checked, and only then put in the last one's place (PB-A16): stopped part way,
+       the copy kept before is still there */
+    let no = |e: std::io::Error| format!("The copy of the last version could not be kept: {e}");
+    let part = dir.join(format!(".{}.{:x}-previous.pdfbrick-saving", stem.chars().take(40).collect::<String>(), std::process::id()));
+    let made = (|| -> std::io::Result<()> {
+        std::fs::copy(target, &part)?;
+        std::fs::OpenOptions::new().write(true).open(&part)?.sync_all()?;
+        if hash_file(&part)? != hash_file(target)? { return Err(std::io::Error::other("it did not read back the same")); }
+        same_access(target, &part)?;
+        rename_retrying(&part, &copy, |a, b| std::fs::rename(a, b), std::thread::sleep)
+    })();
+    if made.is_err() { let _ = std::fs::remove_file(&part); }
+    made.map_err(no)
+}
+/// Gives a copy the access list of the file it was made from: a copy of a private file is as private (the system gives
+/// a new file its folder's). Elsewhere the copy has the file's mode already.
+#[cfg(not(windows))]
+fn same_access(_from: &Path, _to: &Path) -> std::io::Result<()> { Ok(()) }
+#[cfg(windows)]
+fn same_access(from: &Path, to: &Path) -> std::io::Result<()> {
+    use windows::core::PCWSTR;
+    use windows::Win32::Security::{SetFileSecurityW, DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR};
+    let Some(mut list) = access_list(from) else { return Ok(()) };
+    if access_list(to).as_ref() == Some(&list) { return Ok(()); }
+    let name = wide(to)?;
+    if unsafe { SetFileSecurityW(PCWSTR(name.as_ptr()), DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR(list.as_mut_ptr().cast())) }.as_bool() { Ok(()) } else { Err(std::io::Error::last_os_error()) }
 }
 
 /// A file the person chose before (opened, or saved with Save as) made writable again in this session, for Rebuild,
@@ -1878,6 +1932,21 @@ mod save_tests {
         assert_eq!(std::fs::read(&f).unwrap(), b"%PDF new %%EOF");
         assert_eq!(run(&[]), before);
         assert_eq!(std::fs::read(&mark).unwrap(), b"[ZoneTransfer]\r\nZoneId=3\r\n");
+        /* a copy of the last version is as private (PB-A16) */
+        keep_previous(&f, "previous").unwrap();
+        let kept = dir.join("a (previous).pdf");
+        let list = |p: &Path| { let p = p.to_string_lossy().trim_start_matches(r"\\?\").to_string(); let o = std::process::Command::new("icacls").arg(&p).output().unwrap(); String::from_utf8_lossy(&o.stdout).replace(&p, "") .split_whitespace().collect::<Vec<_>>().join(" ") };
+        assert_eq!(list(&kept), list(&f));
+        std::fs::remove_file(&kept).unwrap();
+        /* a program that has it open for writing, though it lets it be replaced: nothing is saved over it, and what it
+           writes next is in the file (PB-A04) */
+        use std::os::windows::fs::OpenOptionsExt;
+        let mut other = std::fs::OpenOptions::new().write(true).share_mode(7).open(&f).unwrap();
+        let known = Known::of(&f, token(stamp(&f)));
+        assert!(write_over(&f, b"%PDF lost? %%EOF", Some(&known)).unwrap_err().contains("open in another program"));
+        std::io::Write::write_all(&mut other, b"%PDF own %%EOF").unwrap();
+        drop(other);
+        assert_eq!(std::fs::read(&f).unwrap(), b"%PDF own %%EOF");
         use std::os::windows::fs::MetadataExt;
         assert!(std::fs::metadata(&f).unwrap().file_attributes() & 0x2 != 0, "still hidden");
         assert_eq!(names(&dir), ["a.pdf", "b.pdf"]);
@@ -2033,7 +2102,17 @@ fn owner_bytes(who: &str) -> Vec<u8> {
 /// Returns whether it was written.
 #[tauri::command]
 pub async fn claim_file(path: String, who: String) -> bool {
-    crate::limits::within(crate::limits::LOOK, false, move || claim_now(&path, &who)).await
+    /* one that answers after its time ran out is taken away again: the page was told there is none, so it would never
+       ask for that itself (PB-A14) */
+    let late = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let gone = late.clone();
+    let ok = crate::limits::within(crate::limits::LOOK, false, move || {
+        let ok = claim_now(&path, &who);
+        if ok && gone.load(std::sync::atomic::Ordering::SeqCst) { release_now(&path, &who); }
+        ok
+    }).await;
+    if !ok { late.store(true, std::sync::atomic::Ordering::SeqCst); }
+    ok
 }
 fn claim_now(path: &str, who: &str) -> bool {
     let Some((target, _)) = may_save(Path::new(path)) else { return false };

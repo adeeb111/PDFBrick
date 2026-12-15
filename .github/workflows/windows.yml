@@ -32,12 +32,18 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
+    outputs:
+      commit: ${{ steps.built.outputs.commit }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
         with:
           persist-credentials: false
           # a release builds the tag it publishes - never whatever branch the run was started from
           ref: ${{ github.event.release.tag_name || github.event.inputs.tag || github.ref }}
+      # the commit really built: the release job says in public what made the installer only when it is the run's own
+      - id: built
+        shell: bash
+        run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4.4.0
         with: { node-version: 22, cache: npm }
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca   # stable
@@ -109,12 +115,21 @@ jobs:
     runs-on: windows-latest
     permissions:
       contents: write
+      # to sign, as this workflow, a public statement of which commit made the installer (PB-A18)
+      id-token: write
+      attestations: write
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
+        with:
+          persist-credentials: false
+          path: source
+          sparse-checkout: scripts
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
         with:
           name: pdfbrick-windows
           path: release-files
       - name: Attach to the release
+        id: attach
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -130,7 +145,7 @@ jobs:
           # publishing a release whose installer is already there (built onto the draft, then signed by hand) must not
           # put an unsigned one back over it (1.1.0)
           $have = @(gh release view $tag --json assets --jq '.assets[].name')
-          if ($env:GITHUB_EVENT_NAME -eq 'release' -and $have -contains 'PDFBrick-Setup.exe') { "the release already has its installer: left as it is"; exit 0 }
+          if ($env:GITHUB_EVENT_NAME -eq 'release' -and $have -contains 'PDFBrick-Setup.exe') { "the release already has its installer: left as it is"; "had=true" >> $env:GITHUB_OUTPUT; exit 0 }
           gh release upload $tag (Get-ChildItem release-files -File | Where-Object Name -notlike "RELEASE-NOTES-*").FullName --clobber
           # the installer's SHA-256 in the notes too, where people read before they download
           $hash = (Get-Content -Raw release-files/PDFBrick-Setup.exe.sha256).Split(' ')[0]
@@ -145,3 +160,47 @@ jobs:
           } else {
             gh release edit $tag --title "PDFBrick $ver (testers)" --notes-file "release-files/RELEASE-NOTES-$ver.md" --prerelease
           }
+      # What made the installer, for anyone to check: gh attestation verify PDFBrick-Setup.exe --repo adeeb111/PDFBrick
+      # Signing by hand changes the file, so its contents without a signature (scripts/unsigned.py) are stated too.
+      # Only for a build of this run's own commit: start the workflow from the tag ("Use workflow from"), not a branch.
+      - name: The installer's contents
+        id: contents
+        if: steps.attach.outputs.had != 'true'
+        shell: pwsh
+        env:
+          BUILT: ${{ needs.build.outputs.commit }}
+        run: |
+          New-Item -ItemType Directory -Force contents | Out-Null
+          python source/scripts/unsigned.py release-files/PDFBrick-Setup.exe contents/PDFBrick-Setup.contents
+          if ($LASTEXITCODE) { throw "the installer could not be read" }
+          if ($env:BUILT -eq $env:GITHUB_SHA) { "state=true" >> $env:GITHUB_OUTPUT }
+          else { "::warning::built $env:BUILT, but this run is of ${env:GITHUB_SHA}: no statement is made. Start the workflow from the tag itself." }
+      - uses: actions/attest-build-provenance@0f67c3f4856b2e3261c31976d6725780e5e4c373   # v4.1.1
+        if: steps.contents.outputs.state == 'true'
+        with:
+          subject-path: |
+            release-files/PDFBrick-Setup.exe
+            contents/PDFBrick-Setup.contents
+      # A release published with an installer already on it (signed by hand, or put there by hand): its contents must be
+      # what this workflow built. Anything else fails here, where it shows on the release's run. This job runs only after
+      # the vulnerability check passed, so that is so for a hand-made upload too (PB-A07).
+      - name: The published installer is the one built here
+        id: published
+        if: steps.attach.outputs.had == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          New-Item -ItemType Directory -Force contents, published | Out-Null
+          gh release download $env:TAG --pattern PDFBrick-Setup.exe --dir published
+          if ($LASTEXITCODE) { throw "the published installer could not be downloaded" }
+          python source/scripts/unsigned.py published/PDFBrick-Setup.exe contents/PDFBrick-Setup.contents
+          if ($LASTEXITCODE) { throw "the published installer could not be read" }
+          gh attestation verify contents/PDFBrick-Setup.contents --repo $env:GH_REPO --signer-workflow "$env:GH_REPO/.github/workflows/windows.yml" --source-digest $env:GITHUB_SHA
+          if ($LASTEXITCODE) { throw "the published PDFBrick-Setup.exe is not one this workflow built from $env:TAG" }
+      - uses: actions/attest-build-provenance@0f67c3f4856b2e3261c31976d6725780e5e4c373   # v4.1.1
+        if: steps.published.outcome == 'success'
+        with:
+          subject-path: published/PDFBrick-Setup.exe

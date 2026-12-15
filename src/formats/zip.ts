@@ -5,14 +5,18 @@
 import { unzipSync, type Unzipped } from 'fflate';
 import { t } from '../i18n/i18n';
 
-export interface ZipLimits { maxEntry?: number; maxTotal?: number; maxFiles?: number; want?: (name: string) => boolean }
+export interface ZipLimits { maxEntry?: number; maxTotal?: number; /** XML and other text, which takes several times its size once read into memory (PB-A11) */ maxText?: number; maxFiles?: number; want?: (name: string) => boolean }
 const MB = 1024 * 1024;
+/* a PC with little memory unpacks less (navigator.deviceMemory is in GB, and only some browsers give it) */
+const MEM_GB = typeof navigator !== 'undefined' ? (navigator as { deviceMemory?: number }).deviceMemory ?? 8 : 8;
+const ALL = (MEM_GB <= 2 ? 256 : MEM_GB <= 4 ? 512 : 1024) * MB;
+const TEXT = /\.(xml|rels|vml|svg|x?html?|json|csv|txt|opf|ncx)$/i;
 /** The archive is over a limit (not damaged: it would unpack, to more than is safe). */
 export class TooBig extends Error {}
 
 export function safeUnzip(bytes: Uint8Array, o: ZipLimits = {}): Unzipped {
-  const maxEntry = o.maxEntry ?? 256 * MB, maxTotal = o.maxTotal ?? 1024 * MB, maxFiles = o.maxFiles ?? 20000;
-  let total = 0, count = 0, seen = 0;
+  const maxEntry = o.maxEntry ?? 256 * MB, maxTotal = o.maxTotal ?? ALL, maxText = o.maxText ?? maxTotal / 2, maxFiles = o.maxFiles ?? 20000;
+  let total = 0, words = 0, count = 0, seen = 0;
   // (fflate's own errors carry a code; ours do not, and keep their words)
   try { return unzipSync(bytes, {
     filter: f => {
@@ -26,6 +30,8 @@ export function safeUnzip(bytes: Uint8Array, o: ZipLimits = {}): Unzipped {
       if (f.size > bytes.length || f.originalSize > (f.compression === 0 ? f.size : f.size * 1032 + 1024)) throw new Error(t('the file looks damaged or cut short (a part says it is bigger than the data packed for it)'));
       if (f.originalSize > maxEntry) throw new TooBig(t('{name} would unpack to more than {mb} MB', { name: f.name, mb: Math.round(maxEntry / MB) }));
       total += f.originalSize;
+      if (TEXT.test(f.name)) words += f.originalSize;
+      if (words > maxText) throw new TooBig(t('it would unpack to more than {mb} MB', { mb: Math.round(maxText / MB) }));
       if (total > maxTotal) throw new TooBig(t('it would unpack to more than {mb} MB', { mb: Math.round(maxTotal / MB) }));
       return true;
     },

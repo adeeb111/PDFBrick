@@ -46,12 +46,14 @@ async function toDraw(before: Uint8Array, after: Uint8Array, pairs: [number, num
   return { pick, rest: open.filter(p => !now.has(p)) };
 }
 /** The first of `rest` that does not look (or, with `words`, read) as it did; one page of each file in memory at a time. */
-async function firstApart(renderer: Drawer, before: Uint8Array, after: Uint8Array, rest: [number, number][], scale: number, words: boolean): Promise<{ page: number; look: boolean } | null> {
+async function firstApart(renderer: Drawer, before: Uint8Array, after: Uint8Array, rest: [number, number][], scale: number, words: boolean, left: (pages: number) => boolean = () => false): Promise<{ page: number; look: boolean } | null> {
   if (!rest.length) return null;
   const end = Date.now() + REST_MS;
   return renderer.withDoc(before, (ea, da) => renderer.withDoc(after, async (eb, db) => {
-    for (const [i, j] of rest) {
-      if (Date.now() > end) return null;
+    for (const [at, [i, j]] of rest.entries()) {
+      /* what was not looked at is never passed over without a word */
+      if (left(rest.length - at)) return null;
+      if (Date.now() > end) { unchecked(rest.length - at); return null; }
       let was: Px, now: Px;
       /* a page that could not be drawn before either says nothing against the change */
       try { was = await renderer.pixels(ea, da as never, i, scale); } catch { continue; }
@@ -62,13 +64,20 @@ async function firstApart(renderer: Drawer, before: Uint8Array, after: Uint8Arra
     return null;
   }));
 }
+/** Told how many pages a check did not get to (set by the app, which says it; not in tests). */
+let unchecked: (pages: number) => void = () => {};
+export const onUnchecked = (f: typeof unchecked) => { unchecked = f; };
 const looksOther = (page: number) => t('page {n} came out looking different', { n: page + 1 });
 const readsOther = (page: number) => t('the words of page {n} came out different', { n: page + 1 });
 
 /** Why a change's result cannot be kept, or null when it can: it has `pages` pages, and each pair [old, new] in
  *  `pairs` (a page moved, or kept where it was) looks as it did (`limit`: how many are drawn at once). */
-export async function checkPairs(renderer: Drawer, before: Uint8Array, after: Uint8Array, pages: number, pairs: [number, number][], limit = 8): Promise<string | null> {
+export async function checkPairs(renderer: Drawer, before: Uint8Array, after: Uint8Array, pages: number, pairs: [number, number][], limit = 8, stop?: AbortSignal): Promise<string | null> {
   const { pick, rest } = await toDraw(before, after, pairs, limit);
+  /* told to stop (its caller waits no longer): the pages not yet compared are said once, and no more are drawn */
+  let todo = pick.length + rest.length;
+  const left = (n: number) => { todo = n; return !!stop?.aborted; };
+  if (stop?.aborted) unchecked(todo); else stop?.addEventListener('abort', () => { if (todo) unchecked(todo); }, { once: true });
   let now: Px[] = [], was: Px[] = [];
   const said: (string | null)[] = [], says: (string | null)[] = [];
   const old = () => renderer.withDoc(before, async (e, doc) => { const out: Px[] = []; for (const [i] of pick) { out.push(await renderer.pixels(e, doc as never, i, 0.3)); said.push(await wordsOf(e, doc, i)); } return out; });
@@ -86,7 +95,8 @@ export async function checkPairs(renderer: Drawer, before: Uint8Array, after: Ui
   now = []; was = [];
   if (k >= 0) return looksOther(pick[k][1]);
   if (w >= 0) return readsOther(pick[w][1]);
-  const more = await firstApart(renderer, before, after, rest, 0.3, true).catch(() => null);
+  const more = await firstApart(renderer, before, after, rest, 0.3, true, left).catch(() => { if (!stop?.aborted) unchecked(todo); return null; });
+  left(0);
   return more ? (more.look ? looksOther : readsOther)(more.page) : null;
 }
 

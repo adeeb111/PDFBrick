@@ -229,7 +229,7 @@ export class DocumentController {
   /** Runs an operation on a copy, validates it, then commits it as one undo step. */
   /** Changes whose result must look as before, page for page, are drawn and compared before they are kept (set by
    *  the app, which has a page renderer; not in tests). */
-  private changeCheck: ((before: Uint8Array, after: Uint8Array, pages: number, pairs: [number, number][]) => Promise<string | null>) | null = null;
+  private changeCheck: ((before: Uint8Array, after: Uint8Array, pages: number, pairs: [number, number][], stop: AbortSignal) => Promise<string | null>) | null = null;
   useChangeCheck(f: NonNullable<DocumentController['changeCheck']>) { this.changeCheck = f; }
 
   async apply(docId: string, op: Operation): Promise<Revision> {
@@ -253,11 +253,13 @@ export class DocumentController {
       }, this.limits.operationTimeoutMs, op.label, p => this.track(p));
       /* checked before it is kept: a change that should leave the look alone (properties, bookmarks, attachments,
          tidying) or only move or remove pages has each page it keeps drawn and compared with where it came from. The
-         check has its own time limit: one too slow to finish says nothing against the change */
+         check has its own time limit: one too slow to finish says nothing against the change, is told to stop, and
+         says itself how many pages it did not get to (core/verify.ts) */
       const pairs = this.changeCheck && !same ? pairsOf(op, base.pageCount) : null;
       if (pairs) {
         let timer: ReturnType<typeof setTimeout> | undefined;
-        const why = await Promise.race([this.changeCheck!(base.bytes, out, pairs.count, pairs.pairs), new Promise<null>(r => { timer = setTimeout(() => r(null), Math.min(60_000, this.limits.operationTimeoutMs)); })]).finally(() => clearTimeout(timer));
+        const stop = new AbortController();
+        const why = await Promise.race([this.changeCheck!(base.bytes, out, pairs.count, pairs.pairs, stop.signal), new Promise<null>(r => { timer = setTimeout(() => { stop.abort(); r(null); }, Math.min(60_000, this.limits.operationTimeoutMs)); })]).finally(() => clearTimeout(timer));
         if (why) throw new OperationError(t('{label}: checked before keeping it, and left as it was ({why}).', { label: op.label, why }));
       }
       // The document may have been closed while the operation ran.
@@ -291,6 +293,13 @@ export class DocumentController {
 
   /** Resolves when every operation has really ended, abandoned ones included (used by tests). */
   async settled() { while (this.running.size) await Promise.all([...this.running]); }
+
+  /** Lets go of every version but the one shown: nothing can be undone to what was before (a confidential redaction). */
+  forgetOthers(docId: string) {
+    const d = this.get(docId), now = d.revisions[d.cursor];
+    d.revisions = [now]; d.cursor = 0;
+    this.emit({ type: 'changed', docId });
+  }
 
   /** True while a change is running on the document: undo, redo and restore wait for it. */
   isBusy(docId: string) { return this.busy.has(docId); }
