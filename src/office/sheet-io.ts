@@ -691,6 +691,19 @@ export const DYNAMIC_META = `${XML}<metadata xmlns="http://schemas.openxmlformat
 const xlText = (t: string) => t.replace(/_x([0-9A-Fa-f]{4})_/g, '_x005F_x$1_').replace(/[\u0000-\u0008\u000B-\u001F]/g, ch => `_x${ch.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}_`);
 /** values: what each cell works out to (saved with formulas, so other programs show it); spillOf: the block a
  *  formula's answer spills into, written as Excel writes a dynamic array. */
+/** What was typed in a cell as it is written: the number it is (`lv`; null when written as typed) and the number format
+ *  a number typed with no format of the cell's own is given (`tf`: 50% a percentage, 2024-01-31 a date). */
+function typedIn(s: Sheet, k: string, raw: string, heads: Set<string>): { lv: ReturnType<typeof literal> | null; tf: NumFmt | undefined } {
+  const lv = raw && !raw.startsWith('=') && !heads.has(k) && s.styles.get(k)?.fmt !== 'text' && !/^\s*-?0\d/.test(raw) && !/^\s*[-+]?\d{16,}\s*$/.test(raw) ? literal(raw) : null;
+  return { lv, tf: typeof lv === 'number' && !s.styles.get(k)?.fmt ? typedFmt(raw) : undefined };
+}
+/** Whether writeXlsx gives the cell at `k` a number format of its own from what was typed in it (so its look in the
+ *  file is not its style alone). */
+export function typedLook(s: Sheet, k: string): boolean {
+  const heads = new Set((s.tables ?? []).filter(t => !t.noHeader).flatMap(t => { const b = tableBox(t.ref); return b ? Array.from({ length: b.c2 - b.c1 + 1 }, (_, n) => key(b.r1, b.c1 + n)) : []; }));
+  return !!typedIn(s, k, s.cells.get(k) ?? '', heads).tf;
+}
+
 export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r: number, c: number) => unknown, spillOf?: (s: Sheet, r: number, c: number) => { rows: number; cols: number; blocked?: boolean } | undefined): Uint8Array {
   // Excel's rules for sheet names: at most 31 characters, none of : \ / ? * [ ], and each one different
   const names: string[] = [];
@@ -737,8 +750,7 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
       // percentage; 2024-01-31 → a date), not as text
       // (a number with leading zeros, such as an ID or postcode 00123, stays text so its zeros are kept, and so does a
       // whole number of more than 15 digits, such as a card or parcel number: Excel keeps 15 and loses the rest)
-      const lv = raw && !raw.startsWith('=') && !heads.has(k) && s.styles.get(k)?.fmt !== 'text' && !/^\s*-?0\d/.test(raw) && !/^\s*[-+]?\d{16,}\s*$/.test(raw) ? literal(raw) : null;
-      const tf = typeof lv === 'number' && !s.styles.get(k)?.fmt ? typedFmt(raw) : undefined, auto: Style | undefined = tf ? { fmt: tf } : undefined;
+      const { lv, tf } = typedIn(s, k, raw, heads), auto: Style | undefined = tf ? { fmt: tf } : undefined;
       const st = auto ? { ...s.styles.get(k), ...auto } : s.styles.get(k), sid = styleId(st);
       if (!raw && !sid) continue;
       const ref = `${colName(c)}${r + 1}`, sa = sid ? ` s="${sid}"` : '';

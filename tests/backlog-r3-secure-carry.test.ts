@@ -49,15 +49,15 @@ describe('extract', () => {
     expect(f.has(PDFName.of('V'))).toBe(false);
   });
 
-  it('attached files come along (T14-4)', async () => {
+  /* T14-4 asked for the document's attached files to come along; release check round 3 (GPT, 2026-12-14) found that a
+     single page split out then carried the whole attached file, so a part made from a document does not (merge does) */
+  it('the document\'s attached files do not come along into a part of it (T14-4, release check round 3)', async () => {
     const doc = await pages(2);
     await doc.attach(new TextEncoder().encode('a,b'), 'data.csv', { mimeType: 'text/csv' });
     const src = await PDFDocument.load(await doc.save());
     const out = await PDFDocument.load(await extractFrom(src, [1]));
     const tree = (out.catalog.lookup(PDFName.of('Names')) as PDFDict | undefined)?.lookup(PDFName.of('EmbeddedFiles')) as PDFDict | undefined;
-    const names = tree?.lookup(PDFName.of('Names')) as PDFArray | undefined;
-    expect(names?.size()).toBe(2);
-    expect((names!.lookup(0) as PDFString).decodeText()).toBe('data.csv');
+    expect(tree).toBeUndefined();
   });
 });
 

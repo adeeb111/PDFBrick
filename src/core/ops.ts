@@ -389,12 +389,14 @@ export function copyOpening(src: PDFDocument, out: PDFDocument, to: (srcIndex: n
   if (at && ref) out.catalog.set(PDFName.of('OpenAction'), out.context.obj([ref, ...(keepView && at.view.length ? at.view : [PDFName.of('Fit')])]));
 }
 
+/** A new PDF of some pages of `src` (extract, each file of a split): the files attached to `src` as a whole are not
+ *  in it, as whoever gets a part was not meant to get them (those attached by a comment on these pages are). */
 export async function extractFrom(src: PDFDocument, indexes: number[]): Promise<Uint8Array> {
   const out = await PDFDocument.create();
   const copied = await out.copyPages(src, indexes);
   dropPageScripts(copied);
   copied.forEach(p => out.addPage(p));
-  carryAlong(src, out, indexes, copied);
+  carryAlong(src, out, indexes, copied, 0, true);
   copyInfo(src, out);
   copyOpening(src, out, s => { const k = indexes.indexOf(s); return k >= 0 ? copied[k].ref : undefined; });
   return out.save();

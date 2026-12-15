@@ -51,7 +51,7 @@ async function draw(name: string, bytes: Uint8Array, notes: string[]): Promise<U
     const doc = await PDFDocument.create();
     shown.forEach(() => doc.addPage([p.size.w, p.size.h]));
     /* speaker notes are not printed with the slides (PowerPoint prints them only on notes pages) */
-    return layOut(new Map(shown.map((s, i) => [i, { ...s, notes: [] }])), await doc.save(), 'flatten');
+    return layOut(new Map(shown.map((s, i) => [i, { ...s, notes: [] }])), await doc.save(), 'flatten', true);
   }
   if (/\.(xlsx|xlsm)$/i.test(name)) {
     /* charts and pictures print where Excel puts them; a picture in a format a PDF cannot hold (EMF, WMF) is said */

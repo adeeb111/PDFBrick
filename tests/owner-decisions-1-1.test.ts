@@ -85,7 +85,7 @@ describe('the grid of a protected sheet', () => {
     const el = document.querySelector<HTMLElement>('.sheetapp')!, grid = el.querySelector<HTMLElement>('.grid')!;
     Object.defineProperty(grid, 'clientWidth', { value: 900 }); Object.defineProperty(grid, 'clientHeight', { value: 500 });
     const press = (k: string) => grid.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
-    const bar = () => el.querySelector<HTMLInputElement>('input.finput, .fbar input')!.value;
+    const bar = () => el.querySelector<HTMLTextAreaElement>('textarea.finput, .fbar textarea')!.value;
     press('Delete'); expect(bar()).toBe('Name');
     press('x'); expect(el.querySelector('.cedit')).toBeNull();
     press('ArrowDown'); press('ArrowRight'); expect(bar()).toBe('3');

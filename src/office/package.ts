@@ -12,7 +12,7 @@ import { readSources } from './sources';
 import { strFromU8, strToU8 } from 'fflate';
 import { safeUnzip } from '../formats/zip';
 import { zip } from '../rebuild/ooxml';
-import { readXlsx, key, shiftFormula, shiftRefs, type Sheet } from './sheet-io';
+import { readXlsx, key, shiftFormula, shiftRefs, typedLook, type Sheet } from './sheet-io';
 import { moveRules, type CfRule } from './sheet-cf';
 import { replaceSparks, sparksExt } from './sheet-spark';
 import { mapRefs, renameRefs, parseRef, inexactFormula } from './formula';
@@ -1177,6 +1177,18 @@ function mergeSheet(oXml: string, fXml: string, before: Sheet, now: Sheet, resty
   for (const [k, v] of before.cells) { const [r, c] = k.split(',').map(Number), nr = moveLine(r, true, moves), nc = moveLine(c, false, moves); if (nr >= 0 && nc >= 0) before2.set(`${nr},${nc}`, v); }
   for (const [k, v] of before.styles) { const [r, c] = k.split(',').map(Number), nr = moveLine(r, true, moves), nc = moveLine(c, false, moves); if (nr >= 0 && nc >= 0) wasStyle.set(`${nr},${nc}`, v); }
   const siOf = (k: string) => { const x = was.get(k); return x ? SHARED.exec(x)?.[1] : undefined; };
+  // a cell whose value changed here but not its style keeps the original's style: what PDFBrick reads of a style is
+  // less than Excel's (a turn of the text, its vertical place, wrapping), and the new file's has only what it read.
+  // Not when the new value gave the cell a number format of its own (50% typed in a General cell is a percentage)
+  const ownStyle = (k: string, x: string) => {
+    const o = was.get(k);
+    if (o === undefined || stable(wasStyle.get(k)) !== stable(now.styles.get(k)) || typedLook(now, k)) return x;
+    const s = /^<c\b[^>]*?\ss="(\d+)"/.exec(o)?.[1], open = /^<c\b[^>]*?(?=\/?>)/.exec(x)?.[0];
+    if (open === undefined) return x;
+    const bare = open.replace(/\ss="\d+"/, '');
+    const put = s === undefined ? bare : /\sr="[^"]*"/.test(bare) ? bare.replace(/(\sr="[^"]*")/, `$1 s="${s}"`) : bare.replace(/^<c\b/, `<c s="${s}"`);
+    return put + x.slice(open.length);
+  };
   const pick = new Map<string, string>(), sameAt = new Set<string>();
   for (const k of new Set([...was.keys(), ...F.cells.keys(), ...now.cells.keys(), ...before2.keys()])) {
     const same = (before2.get(k) ?? '') === (now.cells.get(k) ?? '') && stable(wasStyle.get(k)) === stable(now.styles.get(k));
@@ -1184,7 +1196,7 @@ function mergeSheet(oXml: string, fXml: string, before: Sheet, now: Sheet, resty
     if (same && was.has(k)) { const fc = F.cells.get(k)?.xml; pick.set(k, answers ? newAnswer(was.get(k)!, fc && restyle(fc), inexactFormula(now.cells.get(k) ?? '')) : was.get(k)!); continue; }
     if (same && !F.cells.has(k)) continue;
     const si = siOf(k); if (si !== undefined) broken.add(si);
-    const f = F.cells.get(k); if (f) pick.set(k, restyle(f.xml)); else pick.delete(k);
+    const f = F.cells.get(k); if (f) pick.set(k, ownStyle(k, restyle(f.xml))); else pick.delete(k);
   }
   // a spilled answer (a dynamic array) in the original: the cells it filled were its answer then, not cells of their
   // own. Its cell and its block are written as the new file has them (its answer now); what the new file leaves out
@@ -1205,7 +1217,7 @@ function mergeSheet(oXml: string, fXml: string, before: Sheet, now: Sheet, resty
   for (const si of broken) for (const k of groups.get(si) ?? []) {
     const f = F.cells.get(k), m = masters.get(si), at = origAt.get(k);
     if (!f) { pick.delete(k); continue; }
-    let x = restyle(f.xml);
+    let x = ownStyle(k, restyle(f.xml));
     if (!/<f\b/.test(x) && sameAt.has(k) && m && at) {
       const text = fixRefs(shiftFormula(`=${m.text}`, at[0] - m.r, at[1] - m.c).slice(1), home, ch);
       x = /\/>$/.test(x) ? x.replace(/\s*\/>$/, `><f>${esc(text)}</f></c>`) : x.replace(/(<c\b[^>]*>)/, `$1<f>${esc(text)}</f>`);

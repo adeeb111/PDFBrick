@@ -124,6 +124,45 @@ function withWords(o: string, b: string[], f: string[]): string | null {
   return out + o.slice(last);
 }
 
+/* A shape's place and size: its own xfrm (the first in it, before any inside its text or table), off and ext. */
+const XF = /(<(?:[\w-]+:)?xfrm\b[^>]*>)([\s\S]*?)(<\/(?:[\w-]+:)?xfrm>)/;
+const OFF = /(<(?:[\w-]+:)?off\b[^>]*?\sx=")(-?\d+)("[^>]*?\sy=")(-?\d+)"/;
+const EXT = /(<(?:[\w-]+:)?ext\b[^>]*?\scx=")(\d+)("[^>]*?\scy=")(\d+)"/;
+const placeOf = (el: string): number[] | null => {
+  const xf = XF.exec(el), o = xf && OFF.exec(xf[2]), e = xf && EXT.exec(xf[2]);
+  return o && e ? [Number(o[2]), Number(o[4]), Number(e[2]), Number(e[4])] : null;
+};
+/** A written shape with its place and size left out (to compare what else of it changed). */
+const unplaced = (el: string) => el.replace(XF, (_w, a: string, inner: string, c: string) => a + inner.replace(OFF, '$1#$3#"').replace(EXT, '$1#$3#"') + c);
+/** How far the shapes written for a shape now (`f`) were moved and resized from how they are written unchanged (`b`),
+ *  as [x, y, width, height]; null when they were not, or not all by the same. */
+function shift(b: string[], f: string[]): number[] | null {
+  let d: number[] | null = null;
+  for (const [k, el] of f.entries()) {
+    const p = placeOf(b[k]), q = placeOf(el);
+    if (!p || !q) { if (p || q) return null; continue; }
+    const dk = q.map((v, i) => v - p[i]);
+    if (d && dk.some((v, i) => v !== d![i])) return null;
+    d = dk;
+  }
+  return d && d.some(v => v !== 0) ? d : null;
+}
+/** The file's shape `o` moved and resized by `d`: only the numbers of its off and ext change, so its turn and flips (on
+ *  the xfrm) stay. A shape with no place of its own (a placeholder placed by its layout) gets one, where `f` (the
+ *  shape written now) is. Null when it has neither. */
+function placed(o: string, d: number[], f: string): string | null {
+  const xf = XF.exec(o);
+  if (xf && OFF.test(xf[2]) && EXT.test(xf[2])) {
+    const inner = xf[2].replace(OFF, (_w, a, x, m, y) => `${a}${Number(x) + d[0]}${m}${Number(y) + d[1]}"`).replace(EXT, (_w, a, cx, m, cy) => `${a}${Math.max(0, Number(cx) + d[2])}${m}${Math.max(0, Number(cy) + d[3])}"`);
+    return o.slice(0, xf.index) + xf[1] + inner + xf[3] + o.slice(xf.index + xf[0].length);
+  }
+  const at = placeOf(f);
+  if (xf || !at) return null;
+  const put = `<a:xfrm><a:off x="${at[0]}" y="${at[1]}"/><a:ext cx="${at[2]}" cy="${at[3]}"/></a:xfrm>`;
+  if (/<(?:[\w-]+:)?spPr\s*\/>/.test(o)) return o.replace(/<((?:[\w-]+:)?)spPr\s*\/>/, `<$1spPr>${put}</$1spPr>`);
+  return /<(?:[\w-]+:)?spPr\b[^>]*>/.test(o) ? o.replace(/<(?:[\w-]+:)?spPr\b[^>]*>/, w => w + put) : null;
+}
+
 /** The slide `fresh` (written here) with its shapes that were not changed, or only in their words, put back from the
  *  file's slide `base`; `look`: the file's slide as written unchanged. */
 export function keepOwnShapes(base: string, fresh: string, look: string | undefined): string {
@@ -135,13 +174,23 @@ export function keepOwnShapes(base: string, fresh: string, look: string | undefi
   /* (a shape pointing at another part of the file, a picture or a link, goes as written here: its relationships are) */
   const own = (n: Node) => /^(sp|cxnSp|graphicFrame)$/.test(n.name) && !/\s[\w-]+:(?:id|embed|link|dm|lo|qs|cs|pict)="/.test(n.xml);
   /* (`after`: shapes new here that came right after it, written as they are; none inside a group of the file) */
-  const leaf = (r: Run, after = false): string | null => {
+  /* (`moves`: the shape and what it was written in place on the slide itself, so a move here is a move in the file) */
+  const leaf = (r: Run, after = false, moves = false): string | null => {
     const o = r.key !== undefined ? ids.get(r.key) : undefined, b = r.key !== undefined ? was.runs.get(r.key) : undefined;
     if (!o || !b || o.name === 'grpSp' || !own(o) || r.els.length < b.length || (!after && r.els.length > b.length)) return null;
     const els = r.els.slice(0, b.length), rest = r.els.slice(b.length).join('');
     if (norm(els, ids) === norm(b, ids)) return o.xml + rest;
     const s = norm(els, ids, true) === norm(b, ids, true) ? withWords(o.xml, b, els) : null;
-    return s === null ? null : s + rest;
+    if (s !== null) return s + rest;
+    /* a shape moved or resized here, its words the same or changed: PowerPoint's shape (its turn, description, insets,
+       anchor, fonts and spacing, none of which the writing here knows) with its new place and size, and new words.
+       A shape only: a connector moved here is drawn again as PDFBrick draws it (its ends are what was moved) */
+    const d = moves && o.name === 'sp' ? shift(b, els) : null;
+    if (!d) return null;
+    const ub = b.map(unplaced), ue = els.map(unplaced);
+    const kept = norm(ue, ids) === norm(ub, ids) ? o.xml : norm(ue, ids, true) === norm(ub, ids, true) ? withWords(o.xml, b, els) : null;
+    const at = kept === null ? null : placed(kept, d, els[0]);
+    return at === null ? null : at + rest;
   };
   /* a group of the file whose shapes are all here, in its order, and placed as before: its own groups inside it */
   const group = (g: Node): string | null => {
@@ -162,15 +211,16 @@ export function keepOwnShapes(base: string, fresh: string, look: string | undefi
     };
     return build(o);
   };
-  const out = (list: Node[]): string => items(list, ids).map(it => {
+  /* (`flat`: no group written here around these places its shapes other than where they say) */
+  const out = (list: Node[], flat = true): string => items(list, ids).map(it => {
     if ('group' in it) {
       const g = it.group, mine = group(g); if (mine !== null) return mine;
       const open = /^<[^>]*>/.exec(g.xml)![0], close = /<\/[^>]*>$/.exec(g.xml)![0], kids = childrenOf(inside(g.xml));
       const head = kids.filter(el => !SHAPES.test(nameOf(el))).join('');
-      return open + head + out(g.kids ?? []) + close;
+      return open + head + out(g.kids ?? [], flat && plain(g)) + close;
     }
     const o = it.run.key !== undefined ? ids.get(it.run.key) : undefined;
-    const s = o && plainUp(o) ? leaf(it.run, true) : null;
+    const s = o && plainUp(o) ? leaf(it.run, true, flat) : null;
     return s ?? it.run.els.join('');
   }).join('');
   const lead = childrenOf(t1[2]).filter(el => !SHAPES.test(nameOf(el))).join('');
