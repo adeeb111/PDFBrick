@@ -601,7 +601,7 @@
 .fbar { display: flex; align-items: center; gap: 8px; padding: 4px 10px; border-bottom: 1px solid var(--line); }
 .fref { width: 80px; font: 12px/1 "Noto Sans Mono", Consolas, monospace; color: var(--text-2); }
 .fx { font-style: italic; color: var(--muted); font-size: 13px; }
-.finput { flex: 1; height: 26px; padding: 0 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); color: var(--text); font: 13px/1 "Noto Sans Mono", Consolas, "Noto Sans Arabic", monospace; }
+.finput { flex: 1; height: 26px; padding: 0 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); color: var(--text); font: 13px/26px "Noto Sans Mono", Consolas, "Noto Sans Arabic", monospace; resize: none; overflow: hidden; white-space: pre; }
 .finput.ghost { color: var(--text-2, #5B6270); }
 .spillbox { position: absolute; z-index: 2; border: 1px solid #1F5FD6; pointer-events: none; }
 .spillbox.blocked { border-style: dashed; }
@@ -643,7 +643,7 @@
 .cell.frozen.fcol { border-inline-end: 2px solid #B8C0CC; }
 .cell.frozen.corner { z-index: 3; }
 .gsel { position: absolute; z-index: 2; border: 2px solid #2457C5; background: rgb(36 87 197 / .07); pointer-events: none; }
-.cedit { position: absolute; z-index: 4; height: 24px; padding: 0 3px; border: 2px solid #2457C5; background: #fff; color: #16181D; font: inherit; outline: none; box-shadow: 0 2px 8px rgb(0 0 0 / .15); }
+.cedit { position: absolute; z-index: 4; height: 24px; padding: 0 3px; border: 2px solid #2457C5; background: #fff; color: #16181D; font: inherit; line-height: 24px; outline: none; box-shadow: 0 2px 8px rgb(0 0 0 / .15); resize: none; overflow: hidden; white-space: pre; }
 .tabsbar { display: flex; align-items: center; gap: 4px; padding: 4px 10px; border-top: 1px solid var(--line); background: var(--bg); }
 .stabs { display: flex; gap: 2px; }
 .stab { padding: 4px 12px; border: 1px solid transparent; border-radius: 0 0 6px 6px; background: none; color: var(--text-2); font: inherit; font-size: 13px; cursor: pointer; }

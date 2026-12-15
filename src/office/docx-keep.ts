@@ -202,9 +202,10 @@ export function restoreTable(fresh: string, orig: string | undefined, same: Pics
       /* (a table in the cell gets its own look back too) */
       const inner = kidsOf(oc).find(y => nameOf(y) === 'w:tbl'), t = kidsOf(x).find(y => nameOf(y) === 'w:tbl');
       let body = kidsOf(x).filter(y => y !== fPr).map(y => (y === t ? restoreTable(y, inner, same, depth + 1) : y)).join('');
-      /* (a paragraph in the cell holding floating boxes or pictures: they stay floating, as in the body) */
+      /* (a paragraph in the cell holding floating boxes or pictures: they stay floating, as in the body; hidden text goes
+         back where it was, as in the body) */
       const oParas = kidsOf(oc).filter(y => nameOf(y) === 'w:p');
-      if (oParas.some(y => /<w:txbxContent\b|<w:drawing\b|<w:pict\b|<w:object\b|<mc:AlternateContent\b|<w14:contentPart\b/.test(y))) body = floatBack(body, joinParas(oParas), same);
+      if (oParas.some(y => /<w:txbxContent\b|<w:drawing\b|<w:pict\b|<w:object\b|<mc:AlternateContent\b|<w14:contentPart\b|<w:vanish\b/.test(y))) body = floatBack(body, joinParas(oParas), same);
       return noGrid(make(x, [...(pr ? [pr] : []), ...childrenOf(body)]));
     });
     return make(k, rowKids);
@@ -347,8 +348,14 @@ const boxText = (x: string) => textOf(x.replace(/<mc:Fallback\b[\s\S]*?<\/mc:Fal
 /* the older copy of a box (VML) holds text only: pictures and boxes in it would be a second copy of each */
 const plain = (x: string) => { let o = x; for (const n of ['mc:AlternateContent', 'w:drawing', 'w:pict', 'w:object']) { const sp = spans(o, n); o = replaceSpans(o, sp, sp.map(() => '')); } return o; };
 
-/* the text of some XML as read (its pieces of text, escapes undone), not counting text in boxes */
-const plainText = (x: string) => { const sp = spans(x, 'w:txbxContent'); return [...replaceSpans(x, sp, sp.map(() => '')).matchAll(/<w:t\b[^>]*>([^<]*)<\/w:t>/g)].map(m => m[1]).join('').replace(/&(lt|gt|amp|quot|apos|#(\d+)|#x([0-9a-f]+));/gi, (_m, n: string, d?: string, h?: string) => (d ? refChar(+d, _m) : h ? refChar(parseInt(h, 16), _m) : ({ lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" } as Record<string, string>)[n.toLowerCase()])); };
+/* a run of hidden text (Word's "hidden" font setting on the run itself; not what a tracked change says it was) */
+const hiddenRun = (r: string) => { const pr = /^<w:r\b[^>]*>\s*(<w:rPr\b[\s\S]*?<\/w:rPr>)/.exec(r)?.[1].split('<w:rPrChange')[0]; return !!pr && /<w:vanish(?:\s*\/>|\s+w:val="(?:1|true|on)"\s*\/>)/.test(pr); };
+/* a hidden run Write can put back where it was: words only, not deleted ones, a field's code or a drawing */
+const keptHidden = (r: string) => hiddenRun(r) && /<w:t\b/.test(r) && !/<(w:delText|w:fldChar|w:instrText|w:drawing|w:pict|w:object|w:txbxContent|mc:AlternateContent)\b/.test(r);
+/* hidden text out of some XML: the reader leaves it out, so places in the text are counted without it */
+const unhidden = (x: string) => { if (!/<w:vanish\b/.test(x)) return x; const sp = spans(x, 'w:r').filter(v => hiddenRun(x.slice(v.at, v.end))); return replaceSpans(x, sp, sp.map(() => '')); };
+/* the text of some XML as read (its pieces of text, escapes undone), not counting text in boxes or hidden text */
+const plainText = (x: string) => { const sp = spans(x, 'w:txbxContent'); return [...unhidden(replaceSpans(x, sp, sp.map(() => ''))).matchAll(/<w:t\b[^>]*>([^<]*)<\/w:t>/g)].map(m => m[1]).join('').replace(/&(lt|gt|amp|quot|apos|#(\d+)|#x([0-9a-f]+));/gi, (_m, n: string, d?: string, h?: string) => (d ? refChar(+d, _m) : h ? refChar(parseInt(h, 16), _m) : ({ lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" } as Record<string, string>)[n.toLowerCase()])); };
 /* letters (as people count them: a letter with its marks is one) */
 const SEG = typeof Intl !== 'undefined' && 'Segmenter' in Intl ? new Intl.Segmenter() : null;
 const graphemes = (t: string) => (SEG ? [...SEG.segment(t)].map(g => g.segment) : [...t]);
@@ -481,6 +488,9 @@ export function floatBack(made: string, orig: string, pics: Pics = NO_PICS): str
   /* what Write does not show (a shape with no text, a chart, SmartArt, ink, an object whose picture it cannot show):
      it could not be changed or taken away here, so it goes back as Word wrote it, where it was in the text */
   place(oRunsAll.filter(x => isUnseen(x.run, pics.shows)).map(x => ({ run: drawingOnly(x.run), before: beforeOf(x.at) })));
+  /* hidden text (not shown here, so it could not be changed or taken away here either): back as Word wrote it, where
+     it was among the words shown */
+  place(oRunsAll.filter(x => keptHidden(x.run)).map(x => ({ run: x.run, before: beforeOf(x.at) })));
   /* the pictures marked as still as read (floating, in a shape or group, an object's picture): each goes back as the
      file had it, paired by its image; resized here, at the new size */
   const oHeld = oRunsAll.map(x => x.run).filter(r => isHeld(r, pics.shows)), taken = new Set<number>();

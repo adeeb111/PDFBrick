@@ -8,6 +8,7 @@ import { saveDrawingsOp } from './pdf';
 import { layoutPages } from '../text/layout';
 import { flowFrame, documentOp, flowSize } from '../office/flow';
 import { emptyPage, isEmpty, type DPage } from './model';
+import { isDeck } from '../office/hidden-slides';
 import type { Operation, Revision } from '../core/controller';
 
 // Flattening removes the editable drawings. Undo goes back to the page before flattening, so the drawings are
@@ -121,7 +122,7 @@ export async function bytesOnScreen(docId: string): Promise<Uint8Array> {
   if (!drawings.isDirty(docId)) return bytes;
   const all = new Map(drawings.allPages(docId)), flow = flowFrame(all.get(0));
   if (flow) { const [w, h] = flowSize(flow.flow); return (await documentOp(all, 'editable', { w, h })).run(bytes, new AbortController().signal); }
-  return saveDrawingsOp(all, 'editable', await layoutPages(all), []).run(bytes, new AbortController().signal);
+  return saveDrawingsOp(all, 'editable', await layoutPages(all), [], { slides: isDeck(docId) }).run(bytes, new AbortController().signal);
 }
 
 export async function commitDrawings(docId: string, mode: 'editable' | 'flatten', quiet = false, asked = false): Promise<boolean> {
@@ -140,7 +141,8 @@ export async function commitDrawings(docId: string, mode: 'editable' | 'flatten'
     const base = controller.current(docId), before = base.id, wasDirty = drawings.isDirty(docId), kept = base.keep;
     // the revision the drawings come back with is held from before the flatten runs (trimming happens as it lands)
     if (mode === 'flatten') base.keep = true;
-    try { await controller.apply(docId, saveDrawingsOp(all, mode, layout, mode === 'editable' ? drawings.states(docId) : [])); }
+    /* (a deck's speaker notes stay with it, off its slides) */
+    try { await controller.apply(docId, saveDrawingsOp(all, mode, layout, mode === 'editable' ? drawings.states(docId) : [], { slides: isDeck(docId) })); }
     catch (e) { if (mode === 'flatten') base.keep = kept; throw e; }
     if (mode === 'flatten') { watchUndo(); beforeFlatten.set(before, { docId, pages: all, history: drawings.history(docId), dirty: wasDirty, rev: base });
       // only the flattens undo can still reach are kept (the controller keeps at most about 30 versions)

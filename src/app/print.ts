@@ -39,7 +39,9 @@ export async function snapshot(id: string): Promise<Uint8Array> {
   if (flow) { const [w, h] = flowSize(flow.flow); return (await documentOp(all, 'flatten', { w, h })).run(bytes); }
   const { saveDrawingsOp } = await import('../draw/pdf');
   const { layoutPages } = await import('../text/layout');
-  return saveDrawingsOp(all, 'flatten', await layoutPages(all)).run(bytes);
+  /* (a deck prints its slides without the speaker's notes, as PowerPoint does) */
+  const { isDeck } = await import('../office/hidden-slides');
+  return saveDrawingsOp(all, 'flatten', await layoutPages(all), [], { slides: isDeck(id) }).run(bytes);
 }
 
 export async function printActive() {

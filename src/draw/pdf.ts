@@ -3,7 +3,7 @@
 // "Flatten" only draws it. Both are Operations, so they go through the Document Controller.
 import {
   PDFDict,
-  PDFDocument, PDFName, PDFRawStream, PDFRef, PDFArray, StandardFonts, decodePDFRawStream, degrees,
+  PDFDocument, PDFName, PDFRawStream, PDFRef, PDFArray, PDFString, StandardFonts, decodePDFRawStream, degrees,
   pushGraphicsState, popGraphicsState, concatTransformationMatrix, moveTo, lineTo, closePath, stroke, fillAndStroke,
   setLineWidth, setStrokingRgbColor, setFillingRgbColor, appendBezierCurve, beginText, endText, setFontAndSize,
   setTextMatrix, showText, drawObject, fill, PDFOperator, PDFOperatorNames, setCharacterSpacing, setTextRenderingMode, TextRenderingMode, setLineCap, setLineJoin, LineCapStyle, LineJoinStyle, setDashPattern, setGraphicsState, rgb,
@@ -15,7 +15,7 @@ import { stopIfAborted, type Operation } from '../core/controller';
 import { t, tn } from '../i18n/i18n';
 import { collectGarbage } from '../core/gc';
 import { userUnit } from '../core/page-size';
-import { sanitizePage, isEmpty, type DPage, type DBox, type DCover } from './model';
+import { sanitizePage, isEmpty, type DPage, type DCover } from './model';
 import type { DrawState } from './store';
 import { toPrims, arrowHead, type Prim } from './display';
 
@@ -287,7 +287,31 @@ function stdKinds(prims: Prim[], layout: TextLayout, embedded: Map<string, Embed
   return out;
 }
 
-async function drawOnPages(doc: PDFDocument, pages: Map<number, DPage>, layout: TextLayout): Promise<PDFRef[]> {
+/** A web link's area on a page, in the page's shown coordinates (as the drawing is placed). */
+type WebArea = { href: string; x1: number; y1: number; x2: number; y2: number };
+
+/** The web links among a page's laid-out words: the words of one link on one line make one area. */
+export function webAreas(prims: Prim[]): WebArea[] {
+  const out: WebArea[] = [];
+  for (const p of prims) {
+    if (p.t !== 'run' || !p.href) continue;
+    const last = out[out.length - 1], y1 = p.y - p.size * 0.95, y2 = p.y + p.size * 0.3, x2 = p.x + (p.w ?? p.size * p.s.length * 0.5);
+    if (last && last.href === p.href && Math.abs(last.y1 - y1) < 1 && p.x - last.x2 < p.size * 2) { last.x2 = Math.max(last.x2, x2); continue; }
+    out.push({ href: p.href, x1: p.x, x2, y1, y2 });
+  }
+  return out;
+}
+
+/** How the drawings go on the pages. `slides`: the pages are a deck's slides, whose notes layer (its sticky notes, and
+ *  what was put on that layer) is the speaker's own notes: kept with the deck, never drawn on the slide in the PDF. */
+export type DrawOpts = { slides?: boolean };
+/** The pages without their speaker notes: the sticky notes, and anything put on the notes layer. */
+function noNotesIn(pages: Map<number, DPage>): Map<number, DPage> {
+  const keep = <T>(l: T[] | undefined) => (l ?? []).filter(x => (x as { layer?: string }).layer !== 'notes');
+  return new Map([...pages].map(([i, p]) => [i, { ...p, notes: [], boxes: keep(p.boxes), texts: keep(p.texts), links: keep(p.links), ink: keep(p.ink), tables: keep(p.tables), pics: keep(p.pics), frames: keep(p.frames), covers: keep(p.covers) }]));
+}
+
+async function drawOnPages(doc: PDFDocument, pages: Map<number, DPage>, layout: TextLayout, opts: DrawOpts = {}, web = new Map<number, WebArea[]>()): Promise<PDFRef[]> {
   const embedded = new Map<string, EmbeddedFont>();
   for (const [key, f] of layout.fonts) {
     try { embedded.set(key, await EmbeddedFont.create(doc, f.bytes, f.fakeBold, f.fakeItalic)); } catch { /* a font that cannot be read: its text is left out rather than failing the save */ }
@@ -307,7 +331,10 @@ async function drawOnPages(doc: PDFDocument, pages: Map<number, DPage>, layout: 
     const states = new Map<number, PDFName>();
     const gs = (alpha: number) => { const a = Math.round(Math.max(0, Math.min(1, alpha)) * 100) / 100; let n = states.get(a); if (!n) { n = page.node.newExtGState(`OrkGS${states.size}`, doc.context.register(doc.context.obj({ Type: 'ExtGState', CA: a, ca: a }))); states.set(a, n); } return n; };
     /* (a slide's box still waiting for its words, Click to add a title, is not drawn) */
-    const prims = [...toPrims(dp).flatMap(p => (p.t === 'frame' ? (/<p\b[^>]*\sdata-prompt=/.test(p.html) ? [] : layout.frames.get(p.id) ?? []) : [p])), ...(layout.pageArt?.get(i) ?? [])];
+    const prims = [...toPrims(dp, { notes: !opts.slides }).flatMap(p => (p.t === 'frame' ? (/<p\b[^>]*\sdata-prompt=/.test(p.html) ? [] : layout.frames.get(p.id) ?? []) : [p])), ...(layout.pageArt?.get(i) ?? [])];
+    /* (a link in a text box, a slide's web link among them, stays a link the reader can click) */
+    const areas = webAreas(prims);
+    if (areas.length) web.set(i, areas);
     const pageFonts = new Map<string, PDFName>();
     const ctxFont = (key: string) => {
       const ef = embedded.get(key);
@@ -482,25 +509,31 @@ function storeJson(doc: PDFDocument, pages: Map<number, DPage> | null, states: D
   if (old instanceof PDFRef) doc.context.assign(old, stream); else doc.catalog.set(KEY, doc.context.register(stream));
 }
 
-/** Boxes that go to a page become clickable links in every PDF reader. Links from an earlier
- *  save are replaced, so moving or removing a box never leaves a stale link behind. */
-function addPageLinks(doc: PDFDocument, pages: Map<number, DPage>) {
+/** Boxes that go to a page, and words that link to a web address, become clickable links in every PDF reader. Links
+ *  from an earlier save are replaced, so moving or removing a box or a link never leaves a stale link behind. */
+function addPageLinks(doc: PDFDocument, pages: Map<number, DPage>, web: Map<number, WebArea[]> = new Map()) {
   const all = doc.getPages();
   for (const [i, p] of pages) {
     const page = all[i];
     if (!page) continue;
     const old = page.node.lookup(PDFName.of('Annots'));
-    const keep = old instanceof PDFArray ? old.asArray().filter(r => { const a = doc.context.lookup(r); return !(a instanceof PDFDict && a.get(PDFName.of('PDFBrickLink'))); }) : [];
+    const keep = old instanceof PDFArray ? old.asArray().filter(r => { const a = doc.context.lookup(r); return !(a instanceof PDFDict && (a.get(PDFName.of('PDFBrickLink')) || a.get(PDFName.of('PDFBrickWebLink')))); }) : [];
     // only whole page numbers in the file: one bad jump must not stop the whole drawing being saved
     const links = p.boxes.filter(b => Number.isInteger(b.go) && b.go! >= 1 && b.go! <= all.length);
     // the box is placed on the page as shown (turned pages included); the link's area is in PDF space
     const [ma, mb, mc, md, me, mf] = displayMatrix(page);
-    const rect = (b: DBox) => { const xs: number[] = [], ys: number[] = []; for (const [u, v] of [[b.x - b.w / 2, b.y - b.h / 2], [b.x + b.w / 2, b.y + b.h / 2]]) { xs.push(u * ma + v * mc + me); ys.push(u * mb + v * md + mf); } return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; };
+    const rect = (b: { x: number; y: number; w: number; h: number }) => { const xs: number[] = [], ys: number[] = []; for (const [u, v] of [[b.x - b.w / 2, b.y - b.h / 2], [b.x + b.w / 2, b.y + b.h / 2]]) { xs.push(u * ma + v * mc + me); ys.push(u * mb + v * md + mf); } return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; };
     const made = links.map(b => doc.context.register(doc.context.obj({
       /* (F 4: printed with the page, as PDF/A asks of every link) */
       Type: 'Annot', Subtype: 'Link', F: 4, Border: [0, 0, 0], PDFBrickLink: true,
       Rect: rect(b),
       Dest: [all[b.go! - 1].ref, PDFName.of('Fit')],
+    })));
+    /* (the same mark Write's own web links have: laying a document out replaces them all together) */
+    for (const w of web.get(i) ?? []) made.push(doc.context.register(doc.context.obj({
+      Type: 'Annot', Subtype: 'Link', F: 4, Border: [0, 0, 0], PDFBrickWebLink: true,
+      Rect: rect({ x: (w.x1 + w.x2) / 2, y: (w.y1 + w.y2) / 2, w: w.x2 - w.x1, h: w.y2 - w.y1 }),
+      A: { S: 'URI', URI: PDFString.of(w.href) },
     })));
     if (!made.length && !(old instanceof PDFArray && keep.length !== old.size())) continue;
     if (keep.length || made.length) page.node.set(PDFName.of('Annots'), doc.context.obj([...keep, ...made])); else page.node.delete(PDFName.of('Annots'));
@@ -516,7 +549,7 @@ export const useSaveCheck = (f: typeof saveCheck) => { saveCheck = f; };
  * shows. "editable" also keeps the drawing data so PDFBrick can reopen it; "flatten" makes the art
  * part of the page for good.
  */
-export function saveDrawingsOp(pages: Map<number, DPage>, mode: 'editable' | 'flatten', layout: TextLayout = emptyLayout(), states: DrawState[] = []): Operation {
+export function saveDrawingsOp(pages: Map<number, DPage>, mode: 'editable' | 'flatten', layout: TextLayout = emptyLayout(), states: DrawState[] = [], opts: DrawOpts = {}): Operation {
   return {
     kind: 'drawing-save',
     label: mode === 'flatten' ? t('Flattened drawing into pages') : t('Saved drawing'),
@@ -530,15 +563,18 @@ export function saveDrawingsOp(pages: Map<number, DPage>, mode: 'editable' | 'fl
         stripArt(doc);
         const drawn = erase ? await eraseUnderCovers(doc, pages) : pages, erased = drawn !== pages;
         stopIfAborted(signal);
-        const pairs = await drawOnPages(doc, drawn, layout);
+        const web = new Map<number, WebArea[]>(), pairs = await drawOnPages(doc, drawn, layout, opts, web);
         stopIfAborted(signal);
-        addPageLinks(doc, pages);
+        addPageLinks(doc, pages, web);
         /* (a replaced line's old words gone from the page, or art drawn before: the old content goes from the file
            too, not kept unused) */
         collectGarbage(doc);
         if (mode === 'editable') {
           /* (with its covers done: the words under them are gone, nothing is erased again at the next save) */
-          storeJson(doc, drawn, states);
+          /* (a deck's speaker notes are not kept in the file either, also not in the undo states: a PDF of the slides is
+             shared, and its notes are private to the speaker. The deck itself keeps them; this PDF opened again has
+             none. Owner, 2026-12-14) */
+          storeJson(doc, opts.slides ? noNotesIn(drawn) : drawn, opts.slides ? states.map(st => ({ ...st, pages: [...noNotesIn(new Map(st.pages))] })) : states);
           if (pairs.length) doc.catalog.set(ART, doc.context.obj(pairs));
         } else storeJson(doc, null);
         return { out: await doc.save(), erased, count: doc.getPageCount() };
@@ -549,7 +585,9 @@ export function saveDrawingsOp(pages: Map<number, DPage>, mode: 'editable' | 'fl
          are left there: a page drawn wrong is worse than old words under a cover) */
       /* (not where there is no drawing engine: the tests) */
       if (!saveCheck) return first.out;
-      const checkCandidate = saveCheck, untouched = [...Array(first.count).keys()].filter(i => !pages.has(i));
+      /* (a flowing document's later pages are drawn from the layout's page art, not from the page map: they are meant to
+         change, so a Word file running onto page 2 is not refused as "page 2 changed though nothing was done to it") */
+      const checkCandidate = saveCheck, untouched = [...Array(first.count).keys()].filter(i => !pages.has(i) && !layout.pageArt?.has(i));
       const plain = await (async () => { const d = await PDFDocument.load(bytes, { updateMetadata: false }); stripArt(d); return d.save(); })();
       const why = await checkCandidate(plain, first.out, first.count, untouched);
       if (why) throw new Error(t('it was checked before saving and kept as it was ({why})', { why }));

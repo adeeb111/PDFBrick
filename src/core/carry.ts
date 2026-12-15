@@ -389,6 +389,55 @@ export function carryFiles(src: PDFDocument, out: PDFDocument) {
   (names as PDFDict).set(PDFName.of('EmbeddedFiles'), ctx.register(ctx.obj({ Names: have.flatMap(([n, v]) => [PDFHexString.fromText(n), v]) })));
 }
 
+/** Every entry of a name tree, in order: its key as written (kept byte for byte, as readers compare keys that way),
+ *  the key read as text, and its value. */
+function treeEntries(node: unknown, list: { key?: PDFObject; name: string; value: PDFObject }[] = [], depth = 0) {
+  if (!(node instanceof PDFDict) || depth > 30) return list;
+  const n = node.lookup(PDFName.of('Names'));
+  if (n instanceof PDFArray) for (let k = 0; k + 1 < n.size(); k += 2) list.push({ key: n.get(k), name: text(n.lookup(k)), value: n.get(k + 1) });
+  const kids = node.lookup(PDFName.of('Kids'));
+  if (kids instanceof PDFArray) for (let k = 0; k < kids.size(); k++) treeEntries(kids.lookup(k), list, depth + 1);
+  return list;
+}
+
+/** The named destinations of `src` (the places a link or a web address ending in #name opens: its catalog /Dests
+ *  and its /Names /Dests tree) whose page was copied into `out` are named in `out` too, opening that page there (`to`,
+ *  by the source page's index); those on pages left behind are not, as they would open nothing. A name `out` already
+ *  uses gets a number after it. The links and bookmarks of the copied pages need no change for that: fixLinks and
+ *  moveOutline have already written them as the page they open, not as the name. */
+export function carryDests(src: PDFDocument, out: PDFDocument, to: (srcIndex: number) => PDFRef | undefined) {
+  const pageOf = new Map(src.getPages().map((p, i) => [p.ref.toString(), i]));
+  const found: { key?: PDFObject; name: string; value: PDFObject }[] = [];
+  const old = src.catalog.lookup(PDFName.of('Dests'));
+  if (old instanceof PDFDict) for (const [k, v] of old.entries()) found.push({ name: k.decodeText(), value: v });
+  const sn = src.catalog.lookup(PDFName.of('Names'));
+  if (sn instanceof PDFDict) treeEntries(sn.lookup(PDFName.of('Dests')), found);
+  if (!found.length) return;
+  const ctx = out.context, on = out.catalog.lookup(PDFName.of('Names'));
+  const have = on instanceof PDFDict ? treeEntries(on.lookup(PDFName.of('Dests'))) : [], before = have.length;
+  const outOld = out.catalog.lookup(PDFName.of('Dests'));
+  const used = new Set([...have.map(e => e.name), ...(outOld instanceof PDFDict ? outOld.keys().map(k => k.decodeText()) : [])]);
+  const added = new Set<string>();
+  for (const { key, name, value } of found) {
+    /* (a name in both the catalog's list and the tree is the same place: the first one read counts) */
+    if (!name || added.has(name)) continue;
+    added.add(name);
+    const where = destOf(src, src.context.lookup(value), pageOf), ref = where ? to(where.page) : undefined;
+    if (!where || !ref) continue;
+    let n = name, k = 2;
+    while (used.has(n)) n = `${name}-${k++}`;
+    used.add(n);
+    /* the key as the source wrote it when the name is unchanged; plain letters as a plain string otherwise */
+    const nk = n === name && (key instanceof PDFString || key instanceof PDFHexString) ? key : /^[\x20-\x7e]*$/.test(n) ? PDFString.of(n.replace(/[\\()]/g, c => `\\${c}`)) : PDFHexString.fromText(n);
+    have.push({ key: nk, name: n, value: ctx.obj([ref, ...where.view]) });
+  }
+  if (have.length === before) return;
+  have.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  let names = on;
+  if (!(names instanceof PDFDict)) { names = ctx.obj({}); out.catalog.set(PDFName.of('Names'), names as PDFDict); }
+  (names as PDFDict).set(PDFName.of('Dests'), ctx.register(ctx.obj({ Names: have.flatMap(e => [e.key ?? PDFHexString.fromText(e.name), e.value]) })));
+}
+
 /** The layers (optional content) of the copied pages keep the source's hidden ones hidden: pdf-lib copies the
  *  layers with the pages but not the file's list of them, and a reader shows every layer of a file with no list. Each
  *  copied layer not yet listed in `out` is listed, hidden when a source layer of that name is hidden. */
@@ -433,9 +482,11 @@ export function carryLayers(src: PDFDocument, out: PDFDocument) {
 }
 
 /** After pages of `src` were copied into `out` (as `pages`, from the source pages `from`): their bookmarks, form
- *  fields, page labels and tagged structure go with them, and nothing that only the left-out pages used stays in the file. `at` is
- *  where the copied pages start in `out` (after its own pages when merging). */
-export function carryAlong(src: PDFDocument, out: PDFDocument, from: number[], pages: PDFPage[], at = 0) {
+ *  fields, page labels, named destinations and tagged structure go with them, and nothing that only the left-out pages used stays in the file. `at` is
+ *  where the copied pages start in `out` (after its own pages when merging). `part`: `out` is a new file made of a
+ *  part of `src` (split, extract), so the files attached to `src` as a whole stay behind; one page shared must not
+ *  send them along. Files attached by a comment on a copied page belong to that page and come with it either way. */
+export function carryAlong(src: PDFDocument, out: PDFDocument, from: number[], pages: PDFPage[], at = 0, part = false) {
   const where = new Map<number, number>();
   from.forEach((s, k) => { if (!where.has(s)) where.set(s, at + k); });
   const first = new Map<number, PDFRef>();
@@ -444,7 +495,8 @@ export function carryAlong(src: PDFDocument, out: PDFDocument, from: number[], p
   const tags = tagsCarrier(src, out, from, pages);
   fixLinks(src, out, from, pages, s => first.get(s));
   carryForm(src, out, pages, from);
-  carryFiles(src, out);
+  if (!part) carryFiles(src, out);
+  carryDests(src, out, s => first.get(s));
   carryLayers(src, out);
   const moved = moveOutline(readOutline(src), p => where.get(p));
   if (moved.length) writeOutline(out, [...readOutline(out), ...moved]);

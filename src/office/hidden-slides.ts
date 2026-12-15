@@ -1,7 +1,14 @@
 // A deck's hidden slides (PowerPoint's Hide slide) are left out of what goes out: the PDF made with Save as, Share and
 // Print. The deck itself keeps them; a PDF a person keeps working in is saved with every page.
-import { controller } from '../app/state';
+import { controller, decks } from '../app/state';
 import { drawings } from '../draw/store';
+import { originOf } from './origin';
+
+/** Whether the document is a deck (made as one here, or read from a PowerPoint file): its notes layer is then the
+ *  speaker's notes, which go with the deck and are never drawn on its slides in a PDF. */
+export function isDeck(docId: string): boolean {
+  return decks.has(docId) || originOf(docId)?.kind === 'pptx' || [...drawings.allPages(docId).values()].some(p => !!p.slide);
+}
 
 /** The hidden slides of a document, as page indexes; none when every slide is hidden (PowerPoint then shows them all). */
 export function hiddenSlides(docId: string): number[] {
@@ -15,7 +22,7 @@ export async function withoutHidden(docId: string, hidden: number[]): Promise<Ui
   const all = new Map(drawings.allPages(docId)), bytes = controller.current(docId).bytes;
   const [{ saveDrawingsOp }, { layoutPages }, { deletePages }, { PDFDocument, PDFDict, PDFName }, { collectGarbage }] = await Promise.all([import('../draw/pdf'), import('../text/layout'), import('../core/ops'), import('pdf-lib'), import('../core/gc')]);
   const gone = new Set(hidden), signal = new AbortController().signal;
-  const flat = await saveDrawingsOp(all, 'flatten', await layoutPages(all)).run(bytes, signal);
+  const flat = await saveDrawingsOp(all, 'flatten', await layoutPages(all), [], { slides: true }).run(bytes, signal);
   const pages = (await PDFDocument.load(flat, { updateMetadata: false })).getPages(), refs = hidden.map(i => pages[i].ref);
   const doc = await PDFDocument.load(await deletePages([...gone]).run(flat, signal), { updateMetadata: false });
   /* (a link to a hidden slide would keep its page in the file: the page is emptied, so only the dead link is left) */

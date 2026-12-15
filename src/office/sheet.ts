@@ -151,7 +151,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       if (notes.length) toast(notes.length > 3 ? t('{name} opened, but check it: {notes} (and {more} more)', { name: file.name, notes: notes.slice(0, 3).join(' '), more: notes.length - 3 }) : t('{name} opened, but check it: {notes}', { name: file.name, notes: notes.join(' ') }), 'bad');
     } catch (e) { toast(t('{name} could not be read: {why}.', { name: file.name, why: friendly(e) }), 'bad'); return false; }
   }
-  let cur = 0, sel = { r: 0, c: 0, r2: 0, c2: 0 }, editing: HTMLInputElement | null = null, dirty = false;
+  let cur = 0, sel = { r: 0, c: 0, r2: 0, c2: 0 }, editing: HTMLTextAreaElement | null = null, dirty = false;
   // each undo step is one text per sheet; a sheet that did not change shares the previous step's text, and the
   // steps kept are capped by size as well as count, so a big workbook does not hold 100 full copies
   const undo: string[][] = [], redo: string[][] = [];
@@ -236,7 +236,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       <div class="sgroup"><button class="primary press" data-c="saveas">${t('Save as…')}</button><button class="secondary press" data-c="close">${t('Close')}</button></div>
     </header>
     <div class="snext"></div>
-    <div class="fbar"><span class="fref">A1</span><span class="fx">fx</span><input class="finput" dir="auto" aria-label="${esc(t('Cell contents'))}" spellcheck="false"></div>
+    <div class="fbar"><span class="fref">A1</span><span class="fx">fx</span><textarea class="finput" rows="1" wrap="off" dir="auto" aria-label="${esc(t('Cell contents'))}" spellcheck="false"></textarea></div>
     <div class="grid" tabindex="0" aria-label="${esc(t('Cells'))}"><div class="gsize"></div><div class="gcols"></div><div class="grows"></div><div class="gcells"></div><div class="gsel"></div><div class="gcharts"></div></div>
     <footer class="tabsbar"><div class="stabs"></div><button class="iconbtn press" data-c="addsheet" title="${esc(t('Add sheet'))}" aria-label="${esc(t('Add sheet'))}">+</button><span class="sstat"></span></footer>`;
   document.body.append(el);
@@ -257,7 +257,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   });
   syncSwitchers();
   const grid = el.querySelector<HTMLElement>('.grid')!, cellsEl = el.querySelector<HTMLElement>('.gcells')!, colsEl = el.querySelector<HTMLElement>('.gcols')!, rowsEl = el.querySelector<HTMLElement>('.grows')!, selEl = el.querySelector<HTMLElement>('.gsel')!;
-  const finput = el.querySelector<HTMLInputElement>('.finput')!, fref = el.querySelector<HTMLElement>('.fref')!;
+  const finput = el.querySelector<HTMLTextAreaElement>('.finput')!, fref = el.querySelector<HTMLElement>('.fref')!;
 
   const range = () => ({ r1: Math.min(sel.r, sel.r2), r2: Math.max(sel.r, sel.r2), c1: Math.min(sel.c, sel.c2), c2: Math.max(sel.c, sel.c2) });
   /** The selection, a very large one (Ctrl+A) only as far as the sheet is filled. */
@@ -464,11 +464,11 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     addEventListener('pointermove', mv); addEventListener('pointerup', up);
   });
   grid.addEventListener('dblclick', e => { if ((e.target as HTMLElement).closest('.ch,.rh')) return; startEdit(); });
-  function startEdit(initial?: string, took?: HTMLInputElement) {
+  function startEdit(initial?: string, took?: HTMLTextAreaElement) {
     if (locked(sheet(), sel.r, sel.c)) { toast(PROTECTED(), 'bad'); if (took) { took.remove(); catcher = newCatcher(); catcher.focus({ preventScroll: true }); } return; }
-    const inp = took ?? document.createElement('input');
+    const inp = took ?? document.createElement('textarea');
     if (took) took.style.cssText = '';
-    inp.className = 'cedit'; inp.spellcheck = false; inp.removeAttribute('aria-label');
+    inp.className = 'cedit'; inp.rows = 1; inp.wrap = 'off'; inp.spellcheck = false; inp.removeAttribute('aria-label');
     Object.assign(inp.style, { [pageRtl() ? 'right' : 'left']: `${HEAD_W + colX(sel.c)}px`, top: `${ROW_H + rowY(sel.r)}px`, width: `${Math.max(width(sel.c), 120)}px` });
     if (!took) inp.value = initial ?? rawHere(sel.r, sel.c);
     else { catcher = newCatcher(); }
@@ -477,12 +477,14 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     if (!took) { grid.append(inp); inp.focus({ preventScroll: true }); }
     if (initial !== undefined) inp.setSelectionRange(inp.value.length, inp.value.length);
     editing = inp;
-    inp.addEventListener('input', () => { finput.value = inp.value; inp.dir = finput.dir = entryDir(inp.value); });
+    inp.addEventListener('input', () => { finput.value = inp.value; inp.dir = finput.dir = entryDir(inp.value); grow(inp); });
+    grow(inp);
     aid.attach(inp);
     inp.addEventListener('keydown', ev => {
       ev.stopPropagation();
       if (aid.key(ev)) return;
-      if (ev.key === 'Enter') { ev.preventDefault(); finishEdit(true); move(ev.shiftKey ? -1 : 1, 0); }
+      if (ev.key === 'Enter' && ev.altKey) { ev.preventDefault(); lineBreak(inp); }
+      else if (ev.key === 'Enter') { ev.preventDefault(); finishEdit(true); move(ev.shiftKey ? -1 : 1, 0); }
       else if (ev.key === 'Tab') { ev.preventDefault(); finishEdit(true); move(0, ev.shiftKey ? -1 : 1); }
       else if (ev.key === 'Escape') { finishEdit(false); }
     });
@@ -491,8 +493,8 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   // keyboard, dictation) needs a text field to land in: while a cell is only selected, the keyboard is in this unseen
   // field, and the moment text starts arriving it becomes the cell's editor where it stands (WEBSPACES-5)
   function newCatcher() {
-    const c = document.createElement('input');
-    c.className = 'gcatch'; c.spellcheck = false; c.setAttribute('autocomplete', 'off');
+    const c = document.createElement('textarea');
+    c.className = 'gcatch'; c.rows = 1; c.wrap = 'off'; c.spellcheck = false; c.setAttribute('autocomplete', 'off');
     c.setAttribute('aria-label', grid.getAttribute('aria-label') ?? '');
     Object.assign(c.style, { position: 'absolute', left: '0', top: '0', width: '1px', height: '1px', opacity: '0', padding: '0', border: '0', pointerEvents: 'none' });
     const take = () => { if (!editing && catcher === c) startEdit('', c); };
@@ -502,6 +504,15 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     return c;
   }
   let catcher = newCatcher();
+  // The cell editor, the formula bar and the field behind the grid are text areas, not one-line inputs: an input
+  // drops the line breaks of a value set into it, so a two-line cell opened and left as it was came back as one line.
+  // Alt+Enter starts a new line in the cell, as in Excel; the cell editor grows to show every line.
+  function lineBreak(i: HTMLTextAreaElement) {
+    const a = i.selectionStart ?? i.value.length, b = i.selectionEnd ?? a;
+    i.value = `${i.value.slice(0, a)}\n${i.value.slice(b)}`; i.setSelectionRange(a + 1, a + 1);
+    i.dispatchEvent(new Event('input'));
+  }
+  function grow(i: HTMLTextAreaElement) { i.style.height = `${24 * (i.value.split('\n').length)}px`; }
   grid.addEventListener('focus', () => { if (!editing) { Object.assign(catcher.style, { [pageRtl() ? 'right' : 'left']: `${HEAD_W + colX(sel.c)}px`, top: `${ROW_H + rowY(sel.r)}px` }); catcher.focus({ preventScroll: true }); } });
   /** A value typed into a cell, with what Excel does around a table: a heading typed over renames its column in the
    *  formulas that name it; a row typed under the table, or a column typed beside it, joins it (a row brings the
@@ -536,7 +547,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   const aid = (() => {
     const box = document.createElement('div'); box.className = 'fhelp'; box.setAttribute('role', 'listbox'); box.hidden = true;
     el.append(box);
-    let input: HTMLInputElement | null = null, list: string[] = [], at = 0;
+    let input: HTMLTextAreaElement | null = null, list: string[] = [], at = 0;
     const COLORS = ['#1F5FD6', '#B54708', '#1E8E5A', '#6B47D6', '#A6321F', '#0E7490'];
     const refs = () => {
       cellsEl.querySelectorAll('.refbox').forEach(x => x.remove());
@@ -574,7 +585,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     };
     box.addEventListener('pointerdown', e => { const n = (e.target as HTMLElement).closest<HTMLElement>('[data-fn]')?.dataset.fn; if (n) { e.preventDefault(); take(n); } });
     return {
-      attach(i: HTMLInputElement) {
+      attach(i: HTMLTextAreaElement) {
         if (input === i) return;
         input = i; at = 0;
         for (const ev of ['input', 'click', 'keyup'] as const) i.addEventListener(ev, e => { if (ev === 'keyup' && ['ArrowDown', 'ArrowUp', 'Tab', 'Enter', 'Escape'].includes((e as KeyboardEvent).key)) return; if (input === i) update(); });
@@ -618,8 +629,10 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   }
   /** A value typed for the selected cell, in the cell or in the formula bar. False when it was not taken. */
   function enter(v: string): boolean {
-    /* a formula opened and left as it was stays exactly as the workbook holds it */
-    v = v === rawHere(sel.r, sel.c) ? sheet().cells.get(key(sel.r, sel.c)) ?? '' : sheet().styles.get(key(sel.r, sel.c))?.fmt === 'text' ? typedCommas(v) : typedHere(v);
+    /* a value opened and left as it was stays exactly as the workbook holds it (a text area gives a line break
+     * held as \r\n back as \n, so that counts as left as it was too) */
+    const shown = rawHere(sel.r, sel.c);
+    v = v === shown || v === shown.replace(/\r\n?/g, '\n') ? sheet().cells.get(key(sel.r, sel.c)) ?? '' : sheet().styles.get(key(sel.r, sel.c))?.fmt === 'text' ? typedCommas(v) : typedHere(v);
     if (locked(sheet(), sel.r, sel.c) && v !== (sheet().cells.get(key(sel.r, sel.c)) ?? '')) { toast(PROTECTED(), 'bad'); grid.focus({ preventScroll: true }); draw(); return false; }
     if (spillGuard(sel.r, sel.c, v)) { grid.focus({ preventScroll: true }); draw(); return false; }
     // a value the cell's data validation does not allow: refused, asked about, or only said, as the rule says
@@ -719,7 +732,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   });
   finput.addEventListener('input', () => { finput.dir = entryDir(finput.value); });
   finput.addEventListener('focus', () => { if (!finput.readOnly) aid.attach(finput); });
-  finput.addEventListener('keydown', e => { if (!finput.readOnly && aid.key(e)) return; if (e.key === 'Enter' && finput.readOnly) { e.preventDefault(); grid.focus(); move(1, 0); return; } if (e.key === 'Enter') { e.preventDefault(); if (enter(finput.value)) move(1, 0); } if (e.key === 'Escape') { finput.value = rawHere(sel.r, sel.c); grid.focus(); } });
+  finput.addEventListener('keydown', e => { if (!finput.readOnly && aid.key(e)) return; if (e.key === 'Enter' && finput.readOnly) { e.preventDefault(); grid.focus(); move(1, 0); return; } if (e.key === 'Enter' && e.altKey) { e.preventDefault(); lineBreak(finput); return; } if (e.key === 'Enter') { e.preventDefault(); if (enter(finput.value)) move(1, 0); } if (e.key === 'Escape') { finput.value = rawHere(sel.r, sel.c); grid.focus(); } });
 
   // ---- charts: drawn from their cells every time the cells change
   const chartsEl = el.querySelector<HTMLElement>('.gcharts')!;

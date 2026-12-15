@@ -15,12 +15,12 @@ import { t, tn } from '../i18n/i18n';
 
 export const isOfficeName = (n: string) => routeOf(n) === 'office';
 
-async function openWithDrawings(name: string, pdf: Uint8Array, pages: Map<number, DPage>, ws: 'edit' | 'draw', shown?: string): Promise<string | undefined> {
+async function openWithDrawings(name: string, pdf: Uint8Array, pages: Map<number, DPage>, ws: 'edit' | 'draw', shown?: string, slides = false): Promise<string | undefined> {
   const { openFiles } = await import('../app/actions');
   // the pages are laid out before the file opens, so the reading view (another file opened with it, a tab clicked)
   // shows the document rather than an empty page, and an untouched file closes without asking (WEBSPACES-1, -3)
   let bytes = pdf, built = false;
-  try { bytes = await layOut(pages, pdf); built = true; } catch (e) { console.warn('[PDFBrick] layout on open', e); }
+  try { bytes = await layOut(pages, pdf, 'editable', slides); built = true; } catch (e) { console.warn('[PDFBrick] layout on open', e); }
   /* exactly the document this opened, never "the last one" (review PB-01) */
   const [id] = await openFiles([{ name, bytes }]);
   const d = id ? controller.get(id) : undefined;
@@ -35,14 +35,15 @@ async function openWithDrawings(name: string, pdf: Uint8Array, pages: Map<number
 }
 
 /** The PDF with the drawings and text put in, editable, as Save would write it (a flowing document over all its pages). */
-/** `mode` flatten: a plain PDF with no editable copy of the pages inside (Office to PDF). */
-export async function layOut(pages: Map<number, DPage>, pdf: Uint8Array, mode: 'editable' | 'flatten' = 'editable'): Promise<Uint8Array> {
+/** `mode` flatten: a plain PDF with no editable copy of the pages inside (Office to PDF). `slides`: the pages are a
+ *  deck's, whose speaker notes are kept with it but not drawn on the slides. */
+export async function layOut(pages: Map<number, DPage>, pdf: Uint8Array, mode: 'editable' | 'flatten' = 'editable', slides = false): Promise<Uint8Array> {
   const { flowFrame, documentOp } = await import('./flow');
   const f = flowFrame(pages.get(0));
   if (f) { const [w, h] = flowSize(f.flow); return (await documentOp(pages, mode, { w, h })).run(pdf); }
   const { saveDrawingsOp } = await import('../draw/pdf');
   const { layoutPages } = await import('../text/layout');
-  return saveDrawingsOp(pages, mode, await layoutPages(pages)).run(pdf);
+  return saveDrawingsOp(pages, mode, await layoutPages(pages), [], { slides }).run(pdf);
 }
 
 /** A picture as a PNG data URL, drawn at about twice its size on the page (an empty string when it cannot be read). */
@@ -109,7 +110,7 @@ export async function newPresentation(slides?: DPage[], size = { w: 960, h: 540 
   const doc = await PDFDocument.create();
   const list = slides?.length ? slides : [titleSlide(size)];
   list.forEach(() => doc.addPage([size.w, size.h]));
-  const id = await openWithDrawings(name, await doc.save(), new Map(list.map((p, i) => [i, p])), 'edit', shown);
+  const id = await openWithDrawings(name, await doc.save(), new Map(list.map((p, i) => [i, p])), 'edit', shown, true);
   if (id) (await import('../app/state')).decks.add(id);
   if (document.body.classList.contains('mobile')) toast(slides ? t('Presentation opened.') : t('New presentation. ⋯ ▸ New slide adds the next one.'));
   else toast(slides ? t('Presentation opened.') : t('New presentation. Layout ▸ New slide adds one.'));

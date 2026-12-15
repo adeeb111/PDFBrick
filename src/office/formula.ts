@@ -2316,9 +2316,25 @@ export function formatText(x: number, code: string, fill = false): string {
   const spaces = !bare.includes('/'), held = ip.replace(/[^0#?]/g, '');
   if (spaces && held.includes('?')) { if (is === '0') is = ''; is = held.slice(0, Math.max(0, held.length - is.length)).replace(/#/g, '').replace(/\?/g, ' ') + is; }
   else is = is.padStart(intMin, '0');
-  if (ip.includes(',')) is = is.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  /* words or signs between the digit places ("(000) 000-0000", "000-00-0000", "0 000") stay where they are, and the
+     digits fill the places around them from the right (the first place takes any digits left over), as in Excel */
+  const mid = expo === undefined && toks.slice(firstPh, lastPh + 1).some(t => t.lit !== undefined);
+  if (ip.includes(',') && !mid) is = is.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
   if (spaces) { const places = dp.replace(/[^0#?]/g, ''); for (let k = ds.length; k < places.length && places[k] === '?'; k++) ds += ' '; }
   let out = is + (mant.includes('.') ? `.${ds}` : '');
+  if (mid) {
+    const dot = toks.findIndex((t, k) => k >= firstPh && k <= lastPh && t.ph === '.'), intEnd = dot < 0 ? lastPh + 1 : dot;
+    const isPlace = (t: { ph?: string }) => !!t.ph && /[0#?]/.test(t.ph), intToks = toks.slice(firstPh, intEnd), firstPlace = intToks.findIndex(isPlace);
+    let left = [...is], whole = '';
+    for (let k = intToks.length - 1; k >= 0; k--) {
+      const t = intToks[k];
+      if (t.lit !== undefined) whole = t.lit + whole;
+      else if (isPlace(t)) { const take = k === firstPlace ? left.length : Math.min(1, left.length); whole = left.slice(left.length - take).join('') + whole; left = left.slice(0, left.length - take); }
+    }
+    let frac = '', rest = [...ds];
+    if (dot >= 0) for (const t of toks.slice(dot + 1, lastPh + 1)) { if (t.lit !== undefined) frac += t.lit; else if (isPlace(t)) frac += rest.shift() ?? ''; }
+    out = whole + (dot >= 0 ? `.${frac}` : '');
+  }
   if (expo !== undefined) { const es = body.match(/E([+-])/)![1]; out += `E${e < 0 ? '-' : es === '+' ? '+' : ''}${String(Math.abs(e)).padStart(expo.length, '0')}`; }
   return sign + lits(0, firstPh) + out + lits(lastPh + 1 + tail, toks.length);
 }

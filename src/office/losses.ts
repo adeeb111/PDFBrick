@@ -104,7 +104,9 @@ function pivotsWritten(files: Record<string, Uint8Array>): boolean {
 /** Of what officeLosses found, what saving into the same kind of file keeps (the original's parts are laid back
  *  into what is saved: office/package.ts) and what is still lost. Excel keeps everything, since only the cells
  *  PDFBrick changed are written new; Word keeps its charts, SmartArt and embedded files (put back into the text as
- *  Word wrote them), but hidden text and tracked formatting changes in paragraphs changed here are still lost. */
+ *  Word wrote them), but tracked formatting changes in paragraphs changed here are still lost. Hidden text in the body's
+ *  paragraphs and tables changed here is put back where it was (office/docx-keep.ts floatBack); it is still said, since
+ *  headers, footers and notes written new here do not have it. */
 export function keptOnSave(name: string, l: string[]): { lost: string[]; kept: string[] } {
   /* (not an .xlsm: it is never written over, but saved as a new file, so all it has that is not kept is lost:
      office/newfile.ts asks this only of a file saved back into itself) */
