@@ -1952,7 +1952,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     let bytes: Uint8Array;
     if (!dirty && savedBytes) bytes = savedBytes;
     else { calc.reset(); bytes = xlsxBytes(); }
-    if (!(await (await import('./origin')).saveOffice(o, bytes, book.find(s => s.lost?.length)?.lost))) return false;
+    if (!(await (await import('./origin')).saveOffice(o, bytes, book.find(s => s.lost?.length)?.lost, pkg))) return false;
     dirty = false; savedBytes = bytes; markSaved();
     if (writeNotes.length) toast(writeNotes.join(' '), 'bad');
     return true;

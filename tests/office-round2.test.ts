@@ -58,7 +58,7 @@ describe('slides', () => {
 
 describe('files', () => {
   it('a large part cut short is found', () => {
-    const pkg = (sheet: string) => zipSync({ '[Content_Types].xml': strToU8('<Types/>'), '_rels/.rels': strToU8('<R/>'), 'xl/workbook.xml': strToU8('<workbook/>'), 'xl/worksheets/sheet1.xml': strToU8(sheet) });
+    const pkg = (sheet: string) => zipSync({ '[Content_Types].xml': strToU8('<Types><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/></Types>'), '_rels/.rels': strToU8('<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'), 'xl/workbook.xml': strToU8('<workbook/>'), 'xl/worksheets/sheet1.xml': strToU8(sheet) });
     const rows = '<row><c><v>1</v></c></row>'.repeat(400_000);
     expect(brokenPart(pkg(`<?xml version="1.0"?><worksheet>${rows}</worksheet>\n`), 'xlsx')).toBeNull();
     expect(brokenPart(pkg(`<?xml version="1.0"?><worksheet>${rows}<row><c>`), 'xlsx')).toBe('xl/worksheets/sheet1.xml');

@@ -210,10 +210,10 @@ export async function writeBack(o: Origin, bytes: Uint8Array): Promise<boolean> 
 }
 
 /** Saves `bytes` as the file the work came from: over it, or as a copy beside it (the Save as dialog, in its folder).
- *  True when saved. */
-export async function saveOffice(o: Origin, bytes: Uint8Array, lost: string[] | undefined): Promise<boolean> {
+ *  True when saved. `original`: the file as it was opened. */
+export async function saveOffice(o: Origin, bytes: Uint8Array, lost: string[] | undefined, original?: Uint8Array): Promise<boolean> {
   /* looked at before it can take the file's place */
-  const bad = (await import('./check-package')).brokenPart(bytes, o.kind);
+  const bad = (await import('./check-package')).brokenPart(bytes, o.kind, original);
   if (bad) { toast(t('Not saved: {reason}', { reason: t('it was checked before saving and kept as it was ({why})', { why: bad }) }), 'bad'); return false; }
   const where = await whereToSave(o, lost);
   if (!where) return false;
