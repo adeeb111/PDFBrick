@@ -43,9 +43,10 @@ export async function openRedact() {
       <input data-q placeholder="${esc(t('Words to find'))}" aria-label="${esc(t('Words to find'))}">
       <button class="secondary press" data-find>${esc(t('Mark all'))}</button>
       <label class="chk"><input type="checkbox" data-strong> ${esc(t('Strongest (marked pages become pictures)'))}</label>
+      <label class="chk"><input type="checkbox" data-conf> ${esc(t('Confidential'))}</label>
       <button class="secondary press" data-x>${esc(t('Cancel'))}</button><button class="primary press" data-apply disabled>${esc(t('Redact'))}</button></header>
     <main><button class="iconbtn" data-nav="-1" aria-label="${esc(t('Previous page'))}"><svg class="ico dirarrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><div class="rpage"><img alt=""><div class="rmarks"></div></div><button class="iconbtn" data-nav="1" aria-label="${esc(t('Next page'))}"><svg class="ico dirarrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></main>
-    <footer class="hint" data-count></footer>`;
+    <footer class="hint"><span data-count></span><span data-confsaid hidden> · ${esc(t('Confidential: attached files go too, and no older version or crash copy is kept.'))}</span></footer>`;
   document.body.append(el);
   const img = el.querySelector('img')!, layer = el.querySelector<HTMLElement>('.rmarks')!, rp = el.querySelector<HTMLElement>('.rpage')!;
   const count = () => { const n = [...marks.values()].reduce((a, b) => a + b.length, 0); el.querySelector('[data-count]')!.textContent = `${t('Page {page} of {pages}', { page: page + 1, pages: rev.pageCount })} · ${tn(n, '{n} mark on {pages}', '{n} marks on {pages}', { pages: tn([...marks.values()].filter(b => b.length).length, '{n} page', '{n} pages') })}`; (el.querySelector('[data-apply]') as HTMLButtonElement).disabled = !n; };
@@ -72,6 +73,8 @@ export async function openRedact() {
     };
     addEventListener('pointermove', mv); addEventListener('pointerup', up);
   });
+  const conf = el.querySelector<HTMLInputElement>('[data-conf]')!;
+  conf.addEventListener('change', () => { el.querySelector<HTMLElement>('[data-confsaid]')!.hidden = !conf.checked; });
   layer.addEventListener('click', e => { const i = (e.target as HTMLElement).closest<HTMLElement>('[data-m]')?.dataset.m; if (i == null) return; marks.get(page)!.splice(Number(i), 1); drawMarks(); });
   const close = () => { el.remove(); void renderer.close(key); removeEventListener('keydown', onKey, true); };
   const onKey = (e: KeyboardEvent) => {
@@ -118,8 +121,8 @@ export async function openRedact() {
       drawMarks();
     }
     if (b.dataset.apply !== undefined) {
-      const strong = (el.querySelector('[data-strong]') as HTMLInputElement).checked;
-      if (!await ask(t('Redact for good? The marked content is removed from the file, not just covered. Undo works until you close the file.'))) return;
+      const strong = (el.querySelector('[data-strong]') as HTMLInputElement).checked, confidential = conf.checked;
+      if (!await ask(confidential ? t('Redact for good and keep no older version? Attached files are removed too. The file on disk keeps the old content until you save. Backups, synced copies and traces on the drive itself are not erased.') : t('Redact for good? The marked content is removed from the file, not just covered. Undo works until you close the file.'))) return;
       b.textContent = t('Redacting…'); (b as HTMLButtonElement).disabled = true;
       try {
         /* drawings and text boxes kept editable hold their words outside the page too, and are drawn again from there:
@@ -130,7 +133,7 @@ export async function openRedact() {
           if (!(await commitDrawings(id, 'flatten', true, true))) { b.textContent = t('Redact'); (b as HTMLButtonElement).disabled = false; return; }
           bytes = controller.current(id).bytes;
         }
-        const res = await redact(renderer, bytes, new Map([...marks].filter(([, v]) => v.length)), strong, wanted);
+        const res = await redact(renderer, bytes, new Map([...marks].filter(([, v]) => v.length)), strong, wanted, confidential);
         if (!res.passed) {
           /* (the strongest mode does not reach into attached files) */
           toast(res.attached === 'holding' ? IN_ATTACHED() : t('The check found something left, so the file was not changed. The check shows where.'), 'bad');
@@ -141,6 +144,9 @@ export async function openRedact() {
            before the check is shown, and it says which could not (the redaction stands either way). The file on disk
            still has them until it is saved: it is held out of the index and Ask's learning till then (redact-hold.ts) */
         const left = await Promise.all([import('../app/actions'), import('../secure/redact-forget'), import('../secure/redact-hold')]).then(([a, f, h]) => { const path = a.pathOf(id); if (path) h.hold(id, path, done); return f.forgetRedacted(path, res.words); }).catch(() => ['index', 'ask'] as Store[]);
+        /* the version before this one leaves the crash copies now, not at the next change; a confidential one leaves the
+           undo history too */
+        await import('../app/actions').then(a => a.forgetEarlier(id, confidential)).catch(e => toast(String((e as Error)?.message ?? e), 'bad'));
         close();
         showChecks(res.checks, true, !!res.attached, left);
         refresh('workspace');

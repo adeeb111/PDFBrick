@@ -3,6 +3,7 @@
 // (package-graph.ts).
 import { strFromU8 } from 'fflate';
 import { safeUnzip } from '../formats/zip';
+import { t } from '../i18n/i18n';
 import type { OfficeKind } from './origin';
 import { Unreadable } from '../tools/convert/xml-strict';
 import { packageGraph } from './package-graph';
@@ -20,7 +21,8 @@ const text = (b: Uint8Array) => (b[0] === 0xff && b[1] === 0xfe ? new TextDecode
 /** Reads every part: the first that cannot be read, or what does not hold between them. */
 function look(bytes: Uint8Array, kind: OfficeKind): { broken: string } | { faults: string[] } {
   let z: Record<string, Uint8Array>;
-  try { z = safeUnzip(bytes); } catch (e) { return { broken: (e as Error).message }; }
+  /* (it can have grown past what the file opened was allowed: work is never left with no way to save it) */
+  try { z = safeUnzip(bytes, { maxEntry: 1 << 30, maxTotal: 2 ** 31, maxText: 2 ** 31 }); } catch (e) { return { broken: (e as Error).message }; }
   for (const need of ['[Content_Types].xml', '_rels/.rels', MAIN[kind]]) if (!z[need]?.length) return { broken: need };
   const parser = new DOMParser(), graph = packageGraph(kind);
   for (const [name, b] of Object.entries(z)) {
@@ -31,6 +33,21 @@ function look(bytes: Uint8Array, kind: OfficeKind): { broken: string } | { fault
     if (parser.parseFromString(s, 'application/xml').getElementsByTagName('parsererror').length) return { broken: name };
   }
   return { faults: graph.faults(Object.keys(z), MAIN[kind]) };
+}
+
+/* what PDFBrick lays back as Office wrote it and never makes less of by itself, by the parts it is kept in */
+const CARRIED: [RegExp, () => string][] = [
+  [/\/charts\/chart[^/]*\.xml$/i, () => t('charts')], [/\/diagrams\/data[^/]*\.xml$/i, () => 'SmartArt'], [/\/embeddings\/[^/]+$/i, () => t('embedded files')],
+  [/\/media\/[^/]+\.(mp4|mov|wmv|avi|m4v|mp3|wav|m4a)$/i, () => t('video and sound')], [/^xl\/pivotTables\/[^/]+\.xml$/i, () => t('pivot tables')],
+];
+const partNames = (b: Uint8Array) => { const out: string[] = []; safeUnzip(b, { want: n => { out.push(n); return false; } }); return out; };
+/** What the original holds more of than the file about to replace it: each kind named once. A file whose parts all fit
+ *  together can still have lost one that went with everything that named it. */
+export function fewer(original: Uint8Array, bytes: Uint8Array): string[] {
+  let was: string[], now: string[];
+  try { was = partNames(original); now = partNames(bytes); } catch { return []; }
+  const n = (l: string[], re: RegExp) => l.filter(x => re.test(x)).length;
+  return CARRIED.filter(([re]) => n(now, re) < n(was, re)).map(([, name]) => name());
 }
 
 /** What is wrong with the file (the part that cannot be read, or the part and what it points at that is not there), or

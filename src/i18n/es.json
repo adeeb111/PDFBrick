@@ -4616,7 +4616,6 @@
   "{name} is pinned: it opens each time PDFBrick starts.": "{name} está anclado: se abre cada vez que se inicia PDFBrick.",
   "{name} is protected by a password, so no crash copy of it is kept. Save it now and then.": "{name} está protegido con contraseña, así que no se guarda ninguna copia de recuperación. Guárdalo de vez en cuando.",
   "{name} is too big to be a colouring rules file.": "{name} es demasiado grande para ser un archivo de reglas de color.",
-  "{name} is too large to keep a crash copy of, so save it now and then.": "{name} es demasiado grande para guardar una copia de recuperación, así que guárdalo de vez en cuando.",
   "{name} is unpinned.": "{name} ya no está anclado.",
   "{name} looks cut short: it has no end marker, so items at the end may be missing.": "{name} parece cortado: no tiene marca de fin, así que pueden faltar elementos del final.",
   "{name} messages": "Mensajes {name}",
@@ -9421,7 +9420,6 @@
     "other": "{n} enlaces aún no llevan a ninguna parte: dale una dirección a cada uno (Ajustes ▸ Enlace a)"
   },
   "This form sends nothing yet: its action needs the address that receives the answers": "Este formulario aún no envía nada: su acción necesita la dirección que recibe las respuestas",
-  "The AI app can then use PDFBrick on any file you can open. To keep it to one folder, change the last line to this, with your folder:": "La aplicación de IA puede entonces usar PDFBrick con cualquier archivo que puedas abrir. Para limitarla a una carpeta, cambia la última línea por esta, con tu carpeta:",
   "Only the first {n} files are read in: {names}. Add the folders inside it one by one to read the rest.": "Solo se leen los primeros {n} archivos en: {names}. Añade una a una las carpetas que contiene para leer el resto.",
   "Red": "Rojo",
   "Pink": "Rosa",
@@ -10005,5 +10003,17 @@
   "formatting": "el formato",
   "merged cells": "las celdas combinadas",
   "charts and pictures": "los gráficos y las imágenes",
-  "Save over {name}? A CSV or TSV file keeps only the values of one sheet, so {things} will be left out. Save as keeps everything as an Excel file.": "¿Guardar sobre {name}? Un archivo CSV o TSV solo guarda los valores de una hoja, así que se perderán {things}. Guardar como lo conserva todo en un archivo de Excel."
+  "Save over {name}? A CSV or TSV file keeps only the values of one sheet, so {things} will be left out. Save as keeps everything as an Excel file.": "¿Guardar sobre {name}? Un archivo CSV o TSV solo guarda los valores de una hoja, así que se perderán {things}. Guardar como lo conserva todo en un archivo de Excel.",
+  "Confidential": "Confidencial",
+  "Also in the file where it cannot be seen": "También en el archivo, donde no se ve",
+  "Kept, but {n} page could not be compared in time. Look through the file before you rely on it.|Kept, but {n} pages could not be compared in time. Look through the file before you rely on it.": {
+    "one": "Guardado, pero {n} página no se pudo comparar a tiempo. Revisa el archivo antes de confiar en él.",
+    "many": "Guardado, pero {n} de páginas no se pudieron comparar a tiempo. Revisa el archivo antes de confiar en él.",
+    "other": "Guardado, pero {n} páginas no se pudieron comparar a tiempo. Revisa el archivo antes de confiar en él."
+  },
+  "No crash copy of {name} is kept (it is too large, or the space for copies is full), so save it now and then.": "No se guarda ninguna copia de recuperación de {name} (es demasiado grande, o el espacio para copias está lleno), así que guárdalo de vez en cuando.",
+  "The saved file would have fewer of these than the one you opened: {things}. If you took them out yourself, save over it.": "El archivo guardado tendría menos de estos elementos que el que abriste: {things}. Si los quitaste tú, guarda encima.",
+  "This keeps the AI app to your Documents folder. Change the path for another folder. Without --folder it can use any file you can open.": "Esto limita la aplicación de IA a tu carpeta Documentos. Cambia la ruta para usar otra carpeta. Sin --folder puede usar cualquier archivo que tú puedas abrir.",
+  "Confidential: attached files go too, and no older version or crash copy is kept.": "Confidencial: los archivos adjuntos también se quitan, y no se guarda ninguna versión anterior ni copia de recuperación.",
+  "Redact for good and keep no older version? Attached files are removed too. The file on disk keeps the old content until you save. Backups, synced copies and traces on the drive itself are not erased.": "¿Censurar definitivamente y no conservar ninguna versión anterior? También se quitan los archivos adjuntos. El archivo en el disco conserva el contenido anterior hasta que guardes. Las copias de seguridad, las copias sincronizadas y los rastros en la propia unidad no se borran."
 }

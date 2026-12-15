@@ -24,6 +24,19 @@ const rkey = (docId: string) => `${SESSION}:${docId}`;
 const copied = new Map<string, string>();
 /** Removes a document's crash copy. */
 const removeCopy = (docId: string) => { copied.delete(docId); return recovery.remove(rkey(docId)); };
+/** Confidential documents: no crash copy is ever written of them (their own choice, in Redact). */
+const noCopies = new Set<string>();
+/** Takes away what PDFBrick keeps on this PC of a document's earlier versions: its crash copy at once; `forGood` also
+ *  its undo history and the drawings kept with it, and no crash copy is made of it again (PB-A10). */
+export async function forgetEarlier(docId: string, forGood: boolean) {
+  if (forGood) {
+    noCopies.add(docId);
+    (await import('../draw/commit')).forgetVersions(docId);
+    drawings.load(docId, new Map());
+    controller.forgetOthers(docId);
+  }
+  await removeCopy(docId);
+}
 /** After the work was saved elsewhere (Save as Word or PowerPoint): its crash copy goes when nothing is left unsaved. */
 export async function savedElsewhere(docId: string) { if (!controller.isDirty(docId) && !drawings.isDirty(docId)) await removeCopy(docId); }
 /** The PDF the tab was opened from or saved to, or the file a restored crash copy came from. */
@@ -696,6 +709,7 @@ export function wireController(copies = true) {
     // back on the saved version (undone to it): nothing is unsaved, so an older copy would offer work that is not lost
     if (!unsaved(docId)) { void removeCopy(docId); return; }
     const d = controller.get(docId);
+    if (noCopies.has(docId)) return;
     if (locked.has(docId)) {
       if (!warned.has(docId)) { warned.add(docId); toast(t('{name} is protected by a password, so no crash copy of it is kept. Save it now and then.', { name: d.name })); }
       return;
@@ -711,12 +725,12 @@ export function wireController(copies = true) {
     if (copied.get(docId) === sig) return;
     copied.delete(docId);
     void recovery.put({ key: rkey(docId), name: d.name, at: Date.now(), bytes: controller.current(docId).bytes, drawings: drawn, ...(states ? { states } : {}), ...(path ? { path } : {}), ...(stamp ? { stamp } : {}) }).then(async ok => {
-      // saved or closed while the copy was being written: it is not needed
-      if (ok && (!controller.list().some(x => x.id === docId) || !unsaved(docId))) { await removeCopy(docId); return; }
+      // saved, closed or made confidential while the copy was being written: it is not needed
+      if (ok && (!controller.list().some(x => x.id === docId) || !unsaved(docId) || noCopies.has(docId))) { await removeCopy(docId); return; }
       if (ok) { copied.set(docId, sig); return; }
       if (warned.has(docId)) return;
       warned.add(docId);
-      toast(t('{name} is too large to keep a crash copy of, so save it now and then.', { name: d.name }), 'bad');
+      toast(t('No crash copy of {name} is kept (it is too large, or the space for copies is full), so save it now and then.', { name: d.name }), 'bad');
     });
   };
   // a copy 3 s after the last change, but never more than 20 s after the first, so steady editing is copied too; a
@@ -746,7 +760,7 @@ export function wireController(copies = true) {
     }
     if (e.type === 'saved') refresh('chrome', 'status');
     // a closed document's pending copy and warning go with it
-    if (e.type === 'closed') { clearTimeout(timers.get(e.docId)); timers.delete(e.docId); firstChange.delete(e.docId); warned.delete(e.docId); }
+    if (e.type === 'closed') { noCopies.delete(e.docId); clearTimeout(timers.get(e.docId)); timers.delete(e.docId); firstChange.delete(e.docId); warned.delete(e.docId); }
   });
   // drawing changes are kept in the drawing store, not the PDF, so they are watched too
   const drawnAt = new Map<string, number>();

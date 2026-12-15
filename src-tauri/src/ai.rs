@@ -158,9 +158,13 @@ static ASKING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 /// What is allowed: an address for one provider and one key (or none). Allowing http://192.168.1.5 for Local AI with no
 /// key does not let a Custom provider's key be sent there, and a new key asks again.
 fn grant(provider: &str, address: &str, key: Option<&str>) -> String {
-    let fp = key.filter(|k| !k.is_empty()).map(|k| { use std::hash::{Hash, Hasher}; let mut h = std::collections::hash_map::DefaultHasher::new(); k.hash(&mut h); format!("key {:08x}", h.finish() as u32) }).unwrap_or_else(|| "no key".into());
+    /* (the whole SHA-256: two keys cannot be made to look alike, as 32 bits could, PB-A17) */
+    let fp = key.filter(|k| !k.is_empty()).map(|k| { use sha2::Digest; let h = sha2::Sha256::digest(format!("PDFBrick AI key\0{provider}\0{k}")); format!("key {}", h.iter().map(|b| format!("{b:02x}")).collect::<String>()) }).unwrap_or_else(|| "no key".into());
     format!("{address} · {provider} · {fp}")
 }
+/// An address allowed with a key by an older PDFBrick, which told keys apart by 32 bits: it says nothing now, so it
+/// leaves the list and that address asks again.
+fn outdated(entry: &str) -> bool { entry.rsplit_once(" · key ").is_some_and(|(_, k)| k.len() != 64) }
 /// Allowed in this session when the list could not be saved (asked again next time, never allowed silently for good).
 static SESSION: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 /// The list, written whole to a new file and then put in place: a crash mid-write never leaves half a list.
@@ -175,6 +179,7 @@ fn approved(app: &tauri::AppHandle, provider: &str, u: &url::Url) -> bool {
     let _g = ASKING.lock().unwrap_or_else(|e| e.into_inner());
     let store = approved_store(app);
     let mut list: Vec<String> = store.as_ref().and_then(|s| std::fs::read_to_string(s).ok()).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    list.retain(|e| !outdated(e));
     let saved = keyring::Entry::new(SERVICE, provider).and_then(|e| e.get_password()).ok().filter(|k| !k.is_empty());
     let entry = grant(provider, &address, saved.as_deref());
     if list.contains(&entry) || SESSION.lock().map(|s| s.contains(&entry)).unwrap_or(false) { return true; }
@@ -200,7 +205,7 @@ fn approved(app: &tauri::AppHandle, provider: &str, u: &url::Url) -> bool {
 fn allowed_list(app: &tauri::AppHandle) -> Vec<String> { approved_store(app).and_then(|s| std::fs::read_to_string(s).ok()).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default() }
 /// The addresses the person allowed, for Settings.
 #[tauri::command]
-pub fn ai_addresses(app: tauri::AppHandle) -> Vec<String> { allowed_list(&app) }
+pub fn ai_addresses(app: tauri::AppHandle) -> Vec<String> { allowed_list(&app).into_iter().filter(|e| !outdated(e)).collect() }
 /// Takes one back: the next request to it asks again. (Only ever fewer addresses: the page cannot add one.)
 #[tauri::command]
 pub async fn ai_forget_address(app: tauri::AppHandle, address: String) -> Result<(), String> {
@@ -666,6 +671,8 @@ pub async fn ai_ask(app: tauri::AppHandle, provider: String, address: String, mo
 /// The names of the models the chosen provider offers. Nothing of the person's goes with it but the key.
 #[tauri::command]
 pub async fn ai_models(app: tauri::AppHandle, provider: String, address: String) -> Result<Vec<String>, String> {
+    /* (Off means off for this too: it goes to the provider with the key, PB-A15) */
+    if crate::aiswitch::mode() != "ask" { return Err("AI is switched off in Settings, Intelligence.".into()); }
     let Some(base) = base(&provider, &address) else { return Err(no_address(&provider)) };
     tauri::async_runtime::spawn_blocking(move || {
         if typed(&provider) && !approved(&app, &provider, &base) { return Err(NOT_ALLOWED.to_string()); }
@@ -697,6 +704,13 @@ fn names(r: &Value) -> Vec<String> {
     r["models"].as_array().into_iter().flatten()
         .filter(|m| m["supportedGenerationMethods"].as_array().is_none_or(|l| l.iter().any(|x| x == "generateContent")))
         .filter_map(|m| m["name"].as_str().map(|n| n.trim_start_matches("models/").to_string())).collect()
+}
+
+/// The folder an AI app is kept to in the settings shown for it: the person's Documents (PB-A13).
+#[tauri::command]
+pub fn ai_mcp_folder(app: tauri::AppHandle) -> Option<String> {
+    use tauri::Manager;
+    app.path().document_dir().ok().filter(|d| d.is_dir()).map(|d| d.to_string_lossy().into_owned())
 }
 
 /// Where this PDFBrick is, for an AI app's MCP settings (pdfbrick mcp).
@@ -794,6 +808,10 @@ mod tests {
         assert_ne!(a, grant("local", "http://192.168.1.5:11434/v1", Some("sk-1")));
         assert_ne!(grant("custom", "https://x.example/v1", Some("sk-1")), grant("custom", "https://x.example/v1", Some("sk-2")));
         assert!(!grant("custom", "https://x.example/v1", Some("sk-secret")).contains("sk-secret"));
+        assert!(!outdated(&grant("custom", "https://x.example/v1", Some("sk-1"))) && !outdated(&a) && outdated("https://x.example/v1 · custom · key 0a1b2c3d"));
+        /* every command that reaches a model asks the AI switch first (PB-A15) */
+        let src = include_str!("ai.rs");
+        for f in ["pub async fn ai_ask(", "pub async fn ai_models("] { let at = src.find(f).unwrap(); assert!(src[at..at + 700].contains("aiswitch::mode() != \"ask\""), "{f}"); }
     }
     #[test]
     fn keys_never_go_unencrypted() {

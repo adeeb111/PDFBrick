@@ -47,11 +47,25 @@ async function tx<T>(stores: string[], mode: IDBTransactionMode, fn: (t: IDBTran
 /** Copies above this size are not attempted: they would not fit in the browser's storage. */
 export const MAX_RECOVERY_BYTES = 200 * 1024 * 1024;
 
+/** All the copies together take at most this much of the disk (PB-A12). A copy past it is not made, and that is said:
+ *  an older one is someone's unsaved work too, never thrown away to make room. */
+export const MAX_ALL_BYTES = 1024 * 1024 * 1024;
+/** What a copy takes: the PDF, and the drawings and states kept beside it (two bytes a letter). */
+const sizeOf = (e: RecoveryEntry) => e.bytes.byteLength + 2 * ((e.drawings?.length ?? 0) + (e.states?.length ?? 0));
+
 export const recovery = {
-  /** False when the copy could not be kept (too large, storage full or blocked), so the caller can say so. */
+  /** False when the copy could not be kept (too large, the space for copies used up, storage full or blocked), so the
+   *  caller can say so. */
   async put(e: RecoveryEntry): Promise<boolean> {
-    if (e.bytes.byteLength > MAX_RECOVERY_BYTES) return false;
-    try { await tx([STORE, META], 'readwrite', t => { t.objectStore(STORE).put(e); t.objectStore(META).put({ key: e.key, name: e.name, at: e.at, size: e.bytes.byteLength, ...(e.path ? { path: e.path } : {}) }); }); return true; } catch { return false; }
+    const size = sizeOf(e);
+    if (size > MAX_RECOVERY_BYTES) return false;
+    try {
+      /* (listed, not read: the sizes are kept beside the copies; its own last copy gives its place up) */
+      const others = (await tx<RecoveryMeta[]>([META], 'readonly', t => t.objectStore(META).getAll())).reduce((n, m) => n + (m.key === e.key ? 0 : m.size), 0);
+      if (others + size > MAX_ALL_BYTES) return false;
+      await tx([STORE, META], 'readwrite', t => { t.objectStore(STORE).put(e); t.objectStore(META).put({ key: e.key, name: e.name, at: e.at, size, ...(e.path ? { path: e.path } : {}) }); });
+      return true;
+    } catch { return false; }
   },
   async remove(key: string) { try { await tx([STORE, META], 'readwrite', t => { t.objectStore(STORE).delete(key); t.objectStore(META).delete(key); }); } catch { /* ignore */ } },
   /** The copies kept, without their bytes. Copies kept by an older PDFBrick (before the list) are listed once by reading them.
@@ -68,7 +82,7 @@ export const recovery = {
       for (const k of keys) {
         if (have.has(String(k))) continue;
         const e = await this.get(String(k));
-        if (e) { out.push({ key: e.key, name: e.name, at: e.at, size: e.bytes.byteLength, ...(e.path ? { path: e.path } : {}) });
+        if (e) { out.push({ key: e.key, name: e.name, at: e.at, size: sizeOf(e), ...(e.path ? { path: e.path } : {}) });
           /* (only while the copy is still there: it may have been removed since the list was read) */
           const m = out[out.length - 1];
           await tx([STORE, META], 'readwrite', t => { const r = t.objectStore(STORE).getKey(m.key); r.onsuccess = () => { if (r.result !== undefined) t.objectStore(META).put(m); }; }); }

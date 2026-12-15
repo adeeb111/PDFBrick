@@ -50,8 +50,7 @@ export function intelligenceHtml(): string {
     ${sw === 'mcp' ? `<h1 class="packs-h">${esc(t('AI apps on this PC (MCP)'))}</h1>
     <p class="hint packs-hint">${esc(t('Claude Desktop, VS Code and other AI apps can use PDFBrick’s tools on your files, offline. Add this to the app’s MCP settings:'))}</p>
     <pre class="aimcp" dir="ltr" data-mcp>…</pre><div class="row"><button class="secondary press" data-mcpcopy>${esc(t('Copy'))}</button></div>
-    <p class="hint packs-hint">${esc(t('The AI app can then use PDFBrick on any file you can open. To keep it to one folder, change the last line to this, with your folder:'))}</p>
-    <pre class="aimcp" dir="ltr">${esc('"args": ["mcp", "--folder", "C:\\\\Work"]')}</pre>` : ''}`;
+    <p class="hint packs-hint">${esc(t('This keeps the AI app to your Documents folder. Change the path for another folder. Without --folder it can use any file you can open.'))}</p>` : ''}`;
 }
 
 export function wireIntelligence(root: HTMLElement, redraw: () => void) {
@@ -99,7 +98,7 @@ export function wireIntelligence(root: HTMLElement, redraw: () => void) {
   const allowed = async () => {
     const el = root.querySelector<HTMLElement>('[data-allowed]'); if (!el) return;
     const list = await allowedAddresses();
-    el.innerHTML = list.length ? `<p class="lbl">${esc(t('Addresses you allowed'))}</p>${list.map((a, i) => `<div class="aikeyrow"><span dir="ltr">${esc(a)}</span><button class="secondary press" data-forget="${i}">${esc(t('Remove'))}</button></div>`).join('')}` : '';
+    el.innerHTML = list.length ? `<p class="lbl">${esc(t('Addresses you allowed'))}</p>${list.map((a, i) => `<div class="aikeyrow"><span dir="ltr">${esc(a.replace(/( · key [0-9a-f]{8})[0-9a-f]+$/, '$1'))}</span><button class="secondary press" data-forget="${i}">${esc(t('Remove'))}</button></div>`).join('')}` : '';
     el.querySelectorAll<HTMLElement>('[data-forget]').forEach(b => b.addEventListener('click', async () => {
       try { await forgetAddress(list[Number(b.dataset.forget)]); toast(t('Removed. PDFBrick asks again before it sends text there.')); void allowed(); }
       catch (e) { toast(String(e), 'bad'); }
@@ -129,7 +128,8 @@ export function wireIntelligence(root: HTMLElement, redraw: () => void) {
     const pre = root.querySelector<HTMLElement>('[data-mcp]'); if (!pre) return;
     const { invoke } = await import('@tauri-apps/api/core');
     const exe = await invoke<string>('ai_exe_path').catch(() => 'PDFBrick.exe');
-    pre.textContent = JSON.stringify({ mcpServers: { pdfbrick: { command: exe, args: ['mcp'] } } }, null, 2);
+    const folder = await invoke<string | null>('ai_mcp_folder').catch(() => null) || 'C:\\Work';
+    pre.textContent = JSON.stringify({ mcpServers: { pdfbrick: { command: exe, args: ['mcp', '--folder', folder] } } }, null, 2);
     root.querySelector('[data-mcpcopy]')?.addEventListener('click', () => { void navigator.clipboard.writeText(pre.textContent ?? '').then(() => toast(t('Copied.')), () => toast(t('The clipboard is not available here.'), 'bad')); });
   })();
 }

@@ -4486,7 +4486,6 @@
   "{name} is pinned: it opens each time PDFBrick starts.": "{name} পিন করা: PDFBrick প্রতিবার চালু হলে এটি খোলে।",
   "{name} is protected by a password, so no crash copy of it is kept. Save it now and then.": "{name} পাসওয়ার্ড দিয়ে সুরক্ষিত, তাই এর কোনো ক্র্যাশ কপি রাখা হয় না। মাঝে মাঝে এটি সংরক্ষণ করুন।",
   "{name} is too big to be a colouring rules file.": "{name} রঙের নিয়মের ফাইল হওয়ার জন্য অনেক বড়।",
-  "{name} is too large to keep a crash copy of, so save it now and then.": "{name} এত বড় যে এর ক্র্যাশ কপি রাখা যায় না, তাই মাঝে মাঝে এটি সংরক্ষণ করুন।",
   "{name} is unpinned.": "{name} আনপিন করা হয়েছে।",
   "{name} looks cut short: it has no end marker, so items at the end may be missing.": "{name} মাঝপথে কাটা বলে মনে হচ্ছে: এতে কোনো শেষ চিহ্ন নেই, তাই শেষের দিকের আইটেম না থাকতে পারে।",
   "{name} messages": "{name} বার্তা",
@@ -8868,7 +8867,6 @@
     "other": "{n}টি লিংক এখনও কোথাও যায় না: ঠিকানা দিন (সেটিংস ▸ লিংক করুন)"
   },
   "This form sends nothing yet: its action needs the address that receives the answers": "এই ফর্ম এখনও কিছু পাঠায় না: এর action-এ উত্তর গ্রহণের ঠিকানা দিতে হবে",
-  "The AI app can then use PDFBrick on any file you can open. To keep it to one folder, change the last line to this, with your folder:": "তখন এআই অ্যাপটি আপনি খুলতে পারেন এমন যেকোনো ফাইলে PDFBrick ব্যবহার করতে পারবে। একটি ফোল্ডারে সীমিত রাখতে শেষ লাইনটি বদলে এটি দিন, আপনার ফোল্ডারসহ:",
   "Only the first {n} files are read in: {names}. Add the folders inside it one by one to read the rest.": "শুধু প্রথম {n}টি ফাইল পড়া হয়েছে: {names}। বাকিগুলো পড়তে ভেতরের ফোল্ডারগুলো একে একে যোগ করুন।",
   "Red": "লাল",
   "Pink": "গোলাপি",
@@ -9422,5 +9420,16 @@
   "formatting": "ফরম্যাটিং",
   "merged cells": "একত্র করা সেল",
   "charts and pictures": "চার্ট ও ছবি",
-  "Save over {name}? A CSV or TSV file keeps only the values of one sheet, so {things} will be left out. Save as keeps everything as an Excel file.": "{name}-এর উপর সেভ করবেন? CSV বা TSV ফাইলে শুধু একটি শিটের মান থাকে, তাই {things} বাদ পড়বে। সেভ অ্যাজ দিয়ে সবকিছু Excel ফাইলে রাখা যায়।"
+  "Save over {name}? A CSV or TSV file keeps only the values of one sheet, so {things} will be left out. Save as keeps everything as an Excel file.": "{name}-এর উপর সেভ করবেন? CSV বা TSV ফাইলে শুধু একটি শিটের মান থাকে, তাই {things} বাদ পড়বে। সেভ অ্যাজ দিয়ে সবকিছু Excel ফাইলে রাখা যায়।",
+  "Confidential": "গোপনীয়",
+  "Also in the file where it cannot be seen": "ফাইলের এমন জায়গাতেও আছে যেখানে দেখা যায় না",
+  "Kept, but {n} page could not be compared in time. Look through the file before you rely on it.|Kept, but {n} pages could not be compared in time. Look through the file before you rely on it.": {
+    "one": "রাখা হয়েছে, তবে {n}টি পৃষ্ঠা সময়মতো তুলনা করা যায়নি। ভরসা করার আগে ফাইলটি দেখে নিন।",
+    "other": "রাখা হয়েছে, তবে {n}টি পৃষ্ঠা সময়মতো তুলনা করা যায়নি। ভরসা করার আগে ফাইলটি দেখে নিন।"
+  },
+  "No crash copy of {name} is kept (it is too large, or the space for copies is full), so save it now and then.": "{name}-এর কোনো ক্র্যাশ কপি রাখা হচ্ছে না (এটি খুব বড়, অথবা কপির জায়গা ভরে গেছে), তাই মাঝে মাঝে এটি সংরক্ষণ করুন।",
+  "The saved file would have fewer of these than the one you opened: {things}. If you took them out yourself, save over it.": "আপনি যে ফাইলটি খুলেছিলেন তার তুলনায় সংরক্ষিত ফাইলে এগুলো কম থাকবে: {things}। আপনি নিজে এগুলো সরিয়ে থাকলে, এর ওপরেই সংরক্ষণ করুন।",
+  "This keeps the AI app to your Documents folder. Change the path for another folder. Without --folder it can use any file you can open.": "এটি AI অ্যাপটিকে আপনার Documents ফোল্ডারে সীমিত রাখে। অন্য ফোল্ডারের জন্য পাথ বদলান। --folder ছাড়া এটি আপনি খুলতে পারেন এমন যেকোনো ফাইল ব্যবহার করতে পারে।",
+  "Confidential: attached files go too, and no older version or crash copy is kept.": "গোপনীয়: সংযুক্ত ফাইলও সরানো হয়, আর কোনো পুরোনো সংস্করণ বা ক্র্যাশ কপি রাখা হয় না।",
+  "Redact for good and keep no older version? Attached files are removed too. The file on disk keeps the old content until you save. Backups, synced copies and traces on the drive itself are not erased.": "স্থায়ীভাবে রিড্যাক্ট করে কোনো পুরোনো সংস্করণ রাখবেন না? সংযুক্ত ফাইলও সরিয়ে ফেলা হয়। সংরক্ষণ না করা পর্যন্ত ডিস্কের ফাইলে পুরোনো কনটেন্ট থাকে। ব্যাকআপ, সিঙ্ক করা কপি এবং ড্রাইভে থেকে যাওয়া চিহ্ন মোছা হয় না।"
 }

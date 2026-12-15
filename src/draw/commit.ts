@@ -23,17 +23,18 @@ const putIn = new Map<number, string>(), notIn = new Map<number, string>();
 /* Pages moved or removed with their drawings kept (a slide deck): the drawings as they were before and after, by
    revision, so Undo and Redo bring back the drawings that belong to those pages */
 const moved = new Map<number, { docId: string; pages: Map<number, DPage>; history: { undo: string[]; redo: string[] }; dirty: boolean }>();
+/** Lets go of the drawings kept for a document's other versions (it closed, or those versions are gone for good). */
+export function forgetVersions(docId: string) {
+  for (const [k, v] of beforeFlatten) if (v.docId === docId) { v.rev.keep = false; beforeFlatten.delete(k); }
+  for (const [k, v] of moved) if (v.docId === docId) moved.delete(k);
+  for (const m of [flattened, putIn, notIn]) for (const [k, v] of m) if (v === docId) { m.delete(k); if (m === flattened) lateDrawn.delete(k); }
+}
 let watching = false;
 function watchUndo() {
   if (watching) return;
   watching = true;
   controller.on(e => {
-    if (e.type === 'closed') {
-      for (const [k, v] of beforeFlatten) if (v.docId === e.docId) { v.rev.keep = false; beforeFlatten.delete(k); }
-      for (const [k, v] of moved) if (v.docId === e.docId) moved.delete(k);
-      for (const m of [flattened, putIn, notIn]) for (const [k, v] of m) if (v === e.docId) { m.delete(k); if (m === flattened) lateDrawn.delete(k); }
-      return;
-    }
+    if (e.type === 'closed') { forgetVersions(e.docId); return; }
     if (e.type !== 'changed') return;
     const rev = controller.current(e.docId).id, back = beforeFlatten.get(rev);
     const mv = moved.get(rev);

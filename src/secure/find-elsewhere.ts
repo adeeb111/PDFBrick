@@ -6,6 +6,7 @@ import { PDFDocument, PDFName, PDFDict, PDFArray, PDFString, PDFHexString, PDFRa
 import { decodeWhole } from '../inspect/stream';
 import { withoutInlineAlt } from './clean';
 import { safeUnzip } from '../formats/zip';
+import { namedBy } from './redact-orphans';
 import { t } from '../i18n/i18n';
 
 /** Text reduced to what a reader sees as the word: no line breaks or spaces, no hyphen at a line end, no accents
@@ -458,6 +459,37 @@ function inRaw(raw: string, w: string): boolean {
     return true;
   }
   return false;
+}
+
+/** Of words still shown on a page that was not marked, those the file also holds where they are not seen (PB-A09): each
+ *  place a word is in is looked at on its own, as being shown on one page says nothing of a second copy. `drawn`: in a
+ *  drawing no page draws (and which ones); `data`: as a whole word in any other text of the file. What the pages draw
+ *  is not looked at, nor are the places foundElsewhere has checked already. */
+export function hiddenCopies(doc: PDFDocument, words: string[]): { drawn: Set<string>; data: Set<string>; undrawn: Set<PDFRef> } {
+  const out = { drawn: new Set<string>(), data: new Set<string>(), undrawn: new Set<PDFRef>() };
+  if (!words.length) return out;
+  const ctx = doc.context, whole = words.map(w => [w, wholeWord(w)] as const), shown = new Set<unknown>([...namedBy(doc).keys()].map(r => (r instanceof PDFRef ? ctx.lookup(r) : r)));
+  for (const p of doc.getPages()) { const c = p.node.lookup(PDFName.of('Contents')); shown.add(c); if (c instanceof PDFArray) for (let i = 0; i < c.size(); i++) shown.add(c.lookup(i)); }
+  eachAppearance(doc, o => { const ap = o.lookup(PDFName.of('AP')); if (ap instanceof PDFDict) for (const [, v] of ap.entries()) { const s = v instanceof PDFRef ? ctx.lookup(v) : v; shown.add(s); if (s instanceof PDFDict) for (const [, x] of s.entries()) shown.add(x instanceof PDFRef ? ctx.lookup(x) : x); } });
+  /* (the places looked at one by one elsewhere: their texts are not counted again here) */
+  const known = new Set<unknown>(); eachPlace(doc, s => { known.add(read(s)); });
+  for (const [ref, o] of ctx.enumerateIndirectObjects()) {
+    const todo: unknown[] = [o instanceof PDFStream ? o.dict : o];
+    for (let n = 0; todo.length && n < 1e6; n++) {
+      const x = todo.pop();
+      if (isText(x)) { if (!known.has(x)) for (const [w, re] of whole) if (hit(x.decodeText(), re)) out.data.add(w); }
+      else if (x instanceof PDFDict) for (const [, v] of x.entries()) todo.push(v);
+      else if (x instanceof PDFArray) todo.push(...x.asArray());
+    }
+    if (!(o instanceof PDFRawStream) || shown.has(o)) continue;
+    const form = o.dict.get(PDFName.of('Subtype'))?.toString() === '/Form' || o.dict.has(PDFName.of('PatternType'));
+    if (!form) continue;
+    let src: string; try { src = latin(decodeWhole(o)); } catch { continue; }
+    /* (a drawing's letters can be set one by one, with no spaces to tell whole words by) */
+    const text = drawnText(src);
+    for (const w of words) if (hit(text, w)) { out.drawn.add(w); out.undrawn.add(ref); }
+  }
+  return out;
 }
 
 /** Past this size the file's raw bytes are not read as one text (its streams and strings still are). */

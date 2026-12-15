@@ -11,7 +11,9 @@ export type Origin = { path: string; stamp?: string; kind: OfficeKind; shown: st
   /* shared through a cloud folder: a change elsewhere already said (its stamp), and whether PDFBrick's owner file is there */
   seen?: string; /** the owner file written for it (where, and the name in it) */ claim?: { path: string; who: string }; /** being saved now (its stamp changes on disk before the save returns) */ saving?: boolean;
   /* the answer to "save over it?" for a file PDFBrick does not keep everything of: asked once per open file */
-  over?: boolean };
+  over?: boolean;
+  /* what the person said may be fewer in the saved file than in the one opened (a chart they deleted): asked once */
+  fewer?: string };
 
 /** key: the open document's id (Write, Slides) or the workbook's id (Sheets). */
 const at = new Map<string, Origin>();
@@ -215,8 +217,16 @@ export async function saveOffice(o: Origin, bytes: Uint8Array, lost: string[] | 
   /* looked at before it can take the file's place */
   const bad = (await import('./check-package')).brokenPart(bytes, o.kind, original);
   if (bad) { toast(t('Not saved: {reason}', { reason: t('it was checked before saving and kept as it was ({why})', { why: bad }) }), 'bad'); return false; }
-  const where = await whereToSave(o, lost);
+  let where = await whereToSave(o, lost);
   if (!where) return false;
+  /* (a chart or an embedded file gone without a word from anything above: the person says whether they took it out) */
+  const gone = where === 'over' && !lost?.length && original ? (await import('./check-package')).fewer(original, bytes) : [];
+  if (gone.length && o.fewer !== gone.join()) {
+    const { askForm } = await import('../app/form');
+    const v = await askForm(t('Save over {name}?', { name: o.shown }), [], t('Save a copy'), t('The saved file would have fewer of these than the one you opened: {things}. If you took them out yourself, save over it.', { things: gone.join(', ') }), { also: t('Save over it') });
+    if (!v) return false;
+    if (v.also) o.fewer = gone.join(); else where = 'copy';
+  }
   if (where === 'over' && await writeBack(o, bytes)) return true;
   const n = await import('../app/native');
   const dir = o.path.replace(/[\\/][^\\/]*$/, '');

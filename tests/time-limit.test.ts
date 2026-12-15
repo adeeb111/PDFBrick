@@ -21,7 +21,7 @@ describe('time limits (nothing waits for ever)', () => {
     } finally { vi.useRealTimers(); }
   });
   it('a failure passes through as it is', async () => {
-    await expect(within(Promise.reject(new Error('bad file')), 1000, 'x')).rejects.toThrow('bad file');
+    await expect(within(Promise.reject(new Error('bad file')), 1000, 'x', 'dropped')).rejects.toThrow('bad file');
   });
   it('orElse gives the fallback when the look takes too long', async () => {
     vi.useFakeTimers();
