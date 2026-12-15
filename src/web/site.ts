@@ -7,6 +7,7 @@
 import { BASE_CSS, LOOK, sectionsCss, sections, LAYOUTS, withLook, type Look } from './sections';
 import { parse, type DefaultTreeAdapterMap } from 'parse5';
 import { Assets, withFiles, join, local } from './assets';
+import type { Web } from './brickweb/edit';
 
 export interface Site {
   /** the folder on the PC (desktop), once there is one */
@@ -18,6 +19,8 @@ export interface Site {
   changed: Set<string>;
   /** each file as the folder had it when it was last read or written here (size and time), to see a change made outside */
   disk?: Map<string, string>;
+  /** a website kept as one file (.brickweb): `files` then holds only the page shown, what it uses and what was changed */
+  web?: Web;
 }
 
 // ---------------------------------------------------------------- reading and changing a page's own source
@@ -45,7 +48,9 @@ export const put = (s: Site, rel: string, text: string | Uint8Array) => {
   s.files.set(rel, b); s.changed.add(rel);
 };
 /** The site's pages: its web pages in the folder itself (not in subfolders), the home page first. */
-export const pagesOf = (s: Site) => [...s.files.keys()].filter(p => /^[^/]+\.html?$/i.test(p)).sort((a, b) => (b === 'index.html' ? 1 : 0) - (a === 'index.html' ? 1 : 0) || a.localeCompare(b));
+export const pagesOf = (s: Site) => (s.web ? [...new Set([...s.web.a.index.files.keys(), ...s.files.keys()])].filter(p => /\.x?html?$/i.test(p) && !s.web!.gone.has(p)) : [...s.files.keys()].filter(p => /^[^/]+\.html?$/i.test(p))).sort((a, b) => (b === 'index.html' ? 1 : 0) - (a === 'index.html' ? 1 : 0) || a.localeCompare(b));
+/** A page's name for the list of pages: read from it, or (one still in its file) as the file says. */
+export const nameOf = (s: Site, rel: string) => { const html = textOf(s, rel); return html === null ? s.web?.a.index.files.get(rel)?.title || titleOf('', rel) : titleOf(html, rel); };
 /** A page's name as its menu shows it: its <title> (before a dash or bar), else its file name. */
 export function titleOf(html: string, rel: string) {
   /* (read from the head only: a drawing in the page can have a title of its own) */
@@ -106,6 +111,8 @@ const hrefOf = (rel: string) => rel.replace(/[%?#\s"]/g, encodeURIComponent);
 /** Each page's menu (<nav data-site-menu>) made to list every page, the page itself marked. Only the menu's inside
  *  changes; a page without such a menu is left as it is. */
 export function syncMenus(s: Site) {
+  /* (a captured website's menus are its own) */
+  if (s.web) return;
   const pages = pagesOf(s);
   const names = new Map(pages.map(p => [p, titleOf(textOf(s, p) ?? '', p)]));
   for (const p of pages) {
@@ -128,7 +135,7 @@ const DEVICE = /^(?:con|prn|aux|nul|conin|conout|clock|com[0-9]|lpt[0-9])$/i;
 export function fileName(s: Site, typed: string) {
   const base = typed.normalize('NFKD').replace(/[̀-ͯ]/g, '').normalize('NFC').toLowerCase().replace(/\.html?$/, '').replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'page';
   /* (Windows and many hosts take About.html and about.html for one file) */
-  const have = new Set([...s.files.keys()].map(x => x.toLowerCase())), name = DEVICE.test(base) ? `${base}-page` : base;
+  const have = new Set([...s.files.keys(), ...s.web?.a.index.files.keys() ?? []].map(x => (s.web ? x.split('/').pop()! : x).toLowerCase())), name = DEVICE.test(base) ? `${base}-page` : base;
   let f = `${name}.html`; for (let n = 2; have.has(f.toLowerCase()); n++) f = `${name}-${n}.html`;
   return f;
 }
@@ -154,6 +161,8 @@ interface Listed { path: string; size: number; modified: number }
 export const MAX_FILES = 5000, MAX_BYTES = 200_000_000;
 const stamp = (f: Listed) => `${f.size}|${f.modified}`;
 const listing = (dir: string) => invoke<Listed[]>('list_site_files', { path: dir });
+/** The web files a folder picked for a site has now. */
+export const listSite = (dir: string) => listing(dir);
 
 /** A site read from its folder: its web files up to 200 MB in all (the rest are left out and counted). */
 export async function readSite(dir: string): Promise<{ site: Site; left: number }> {

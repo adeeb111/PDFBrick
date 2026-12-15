@@ -196,6 +196,9 @@ Var PdfbrickCardWnd
   ReadRegStr $0 HKCU "Software\Classes\PDFBrick.brick" ""
   StrCmp $0 "" +2 0
   WriteRegStr HKCU "Software\Classes\PDFBrick.brick\DefaultIcon" "" '"$INSTDIR\filetypes\brick.ico",0'
+  ReadRegStr $0 HKCU "Software\Classes\PDFBrick.brickweb" ""
+  StrCmp $0 "" +2 0
+  WriteRegStr HKCU "Software\Classes\PDFBrick.brickweb\DefaultIcon" "" '"$INSTDIR\filetypes\brick.ico",0'
   Pop $0
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
   ; the copy installed now marks its window, so the next setup can tell it from the windowless helpers (PDFBRICK_FIND_APP)
@@ -231,6 +234,9 @@ Var PdfbrickCardWnd
   DeleteRegKey HKCU "Software\Classes\PDFBrick.brick"
   ; .brick is PDFBrick's own kind of file: its default goes with it
   DeleteRegValue HKCU "Software\Classes\.brick" ""
+  DeleteRegValue HKCU "Software\Classes\.brickweb\OpenWithProgids" "PDFBrick.brickweb"
+  DeleteRegKey HKCU "Software\Classes\PDFBrick.brickweb"
+  DeleteRegValue HKCU "Software\Classes\.brickweb" ""
   DeleteRegValue HKCU "Software\RegisteredApplications" "PDFBrick"
   DeleteRegKey HKCU "Software\PDFBrick\Capabilities"
   DeleteRegKey /ifempty HKCU "Software\PDFBrick"
@@ -256,6 +262,7 @@ Var PdfbrickCardWnd
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.pcapng\shell\PDFBrick.open"
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.cap\shell\PDFBrick.open"
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.brick\shell\PDFBrick.open"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.brickweb\shell\PDFBrick.open"
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.ics\shell\PDFBrick.open"
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.vcf\shell\PDFBrick.open"
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.epub\shell\PDFBrick.open"
@@ -327,6 +334,8 @@ Var PdfbrickCardWnd
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.db3\shell\PDFBrick.open"
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.har\shell\PDFBrick.open"
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.graphml\shell\PDFBrick.open"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.wacz\shell\PDFBrick.open"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.warc\shell\PDFBrick.open"
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.gexf\shell\PDFBrick.open"
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.drawio\shell\PDFBrick.open"
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.dio\shell\PDFBrick.open"

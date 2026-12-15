@@ -1,5 +1,6 @@
 # PDFs and fonts are bytes: never change their line endings (a PDF finds its parts by byte offset)
 *.pdf binary
+*.brickweb binary
 *.ttf binary
 *.otf binary
 *.woff2 binary

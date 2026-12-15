@@ -75,6 +75,8 @@ async function openEach(files: Opening | undefined, inProject: boolean, shown: s
     if (/\.bricknote$/i.test(given.name)) { if (!(await (await import('../notes/notebook')).importNotebook(given.name, given.bytes))) failed.add(given); continue; }
     /* an Evernote export goes into Notes as a notebook; a OneNote file gets the advice on bringing it in */
     if (/\.(enex|one|onepkg)$/i.test(given.name)) { if (!(await (await import('../notes/notebook')).importFromApps([given]))) failed.add(given); continue; }
+    /* a website kept as one file opens in its own window */
+    if (/\.(brickweb|wacz|warc|warc\.gz)$/i.test(given.name)) { if (!(await (await import('../web/brickweb/view')).openWeb(given as { name: string; bytes: Uint8Array; path?: string }))) failed.add(given); continue; }
     /* a file opened over Notes is shown: Notes closes, keeping what was typed */
     if (document.querySelector('.noteapp')) (await import('../notes/notebook')).closeNotes();
     const found = await trueName(given);
