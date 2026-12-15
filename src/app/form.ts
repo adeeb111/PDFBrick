@@ -6,7 +6,8 @@ import * as Usual from '../agent/usual';
 
 export type Field =
   | { k: 'text'; id: string; label: string; value?: string; placeholder?: string; required?: boolean; password?: boolean; raw?: boolean }
-  | { k: 'number'; id: string; label: string; value: number; min?: number; max?: number; step?: number; unit?: string }
+  /* when: shown only while the choice `id` (a select) is one of `is` (Split: pages per file only when splitting by pages) */
+  | { k: 'number'; id: string; label: string; value: number; min?: number; max?: number; step?: number; unit?: string; when?: { id: string; is: string[] } }
   /* raw: the labels (and the options' labels) are the file's own words (a PDF form's field names and choices), shown
      as they are and never translated */
   | { k: 'select'; id: string; label: string; value: string; options: [string, string][]; raw?: boolean }
@@ -61,7 +62,8 @@ export function askForm(title: string, fields: Field[], ok = 'Apply', intro = ''
       /* (the label stays in the page's direction; words from a file in it keep their own) */
       const was = usualOf.get(f.id);
       const mark = was === undefined ? '' : `<small class="fusual" data-usualfor="${f.id}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>${esc(t('Your usual'))} · <button type="button" class="linkbtn" data-default="${f.id}" data-v="${esc(was)}">${esc(t('Use the default'))}</button></small>`;
-      return `<label class="lbl" for="${id}">${raw ? `<bdi>${esc(tr(f.label))}</bdi>` : esc(tr(f.label))}</label>${input}${mark}`;
+      const body = `<label class="lbl" for="${id}">${raw ? `<bdi>${esc(tr(f.label))}</bdi>` : esc(tr(f.label))}</label>${input}${mark}`;
+      return f.k === 'number' && f.when ? `<div class="fwhen" data-when="${esc(f.when.id)}" data-is="${esc(f.when.is.join(' '))}">${body}</div>` : body;
     };
     wrap.innerHTML = `<form class="dialog wide" role="dialog" aria-modal="true" aria-label="${esc(t(title))}"><h2>${esc(t(title))}</h2>${intro ? `<p class="hint" style="white-space:pre-line">${esc(t(intro))}</p>` : ''}
       ${fields.map(row).join('')}
@@ -75,6 +77,12 @@ export function askForm(title: string, fields: Field[], ok = 'Apply', intro = ''
     const form = $<HTMLFormElement>('form', wrap)!;
     /* (a usual choice is set on the control too, not only marked selected) */
     for (const id of usualOf.keys()) { const f = fields.find(x => 'id' in x && x.id === id) as { value: string | number } | undefined, c = form.elements.namedItem(id) as HTMLSelectElement | null; if (f && c && 'value' in c) c.value = String(f.value); }
+    /* a field for one choice only shows with that choice; hidden, it is not checked either */
+    const showWhen = () => form.querySelectorAll<HTMLElement>('.fwhen').forEach(w => {
+      const on = w.dataset.is!.split(' ').includes((form.elements.namedItem(w.dataset.when!) as HTMLSelectElement | RadioNodeList | null)?.value ?? '');
+      w.hidden = !on; w.querySelectorAll<HTMLInputElement>('input').forEach(i => { i.disabled = !on; });
+    });
+    showWhen(); form.addEventListener('change', showWhen); form.addEventListener('input', showWhen);
     form.querySelectorAll<HTMLInputElement>('input[type="range"]').forEach(r => r.addEventListener('input', () => { const f = fields.find(x => 'id' in x && x.id === r.name) as { unit?: string }; r.nextElementSibling!.textContent = r.value + (f?.unit ?? ''); }));
     // the focus goes into the form (its first field, or the main button of a question), and back to where it was after
     const opener = document.activeElement as HTMLElement | null;

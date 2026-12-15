@@ -1,4 +1,4 @@
-import { ask, askText, askForm } from '../app/form';
+import { ask, askText, askForm, askUnsaved } from '../app/form';
 // Spreadsheet: a grid with formulas, formatting and several sheets. Opens and saves .xlsx and
 // CSV, and saves as PDF. Only the visible rows are drawn, so big sheets stay fast.
 import { chartSvg, chartData, chartPng, chartFromXml, chartName, CHART_TYPES, type Chart, type ChartType, type ChartOpts } from './chart';
@@ -120,6 +120,17 @@ function fontCss(st: Style | undefined, base = 11, tall = 24): string {
   const k = st.size ? Math.min(st.size / base, Math.max(1.35, (tall / 24) * 1.35)) : 1, line = [st.u ? 'underline' : '', st.s ? 'line-through' : ''].filter(Boolean).join(' ');
   return `${st.font ? `font-family:'${st.font.replace(/[^\p{L}\p{M}\p{N} ._-]/gu, '')}',sans-serif;` : ''}${k !== 1 ? `font-size:${k.toFixed(2)}em;` : ''}${line ? `text-decoration:${line};` : ''}`;
 }
+/** A cell that wraps (Excel's Wrap text) or holds a line break shows its lines one under another, as many as its
+ *  height has room for: two in a row of the usual height, set a little closer. Other cells stay on one line. */
+export function linesCss(txt: string, wrap: boolean, w: number, h: number): string {
+  if (!wrap && !txt.includes('\n')) return '';
+  /* the lines it needs: its own, and for a wrapped cell those its width makes (about 7 pixels a letter) */
+  const per = Math.max(1, Math.floor((w - 8) / 7));
+  const need = txt.split(/\r?\n/).reduce((n, l) => n + (wrap ? Math.max(1, Math.ceil([...l].length / per)) : 1), 0);
+  if (need < 2) return wrap ? 'white-space:pre-wrap;' : '';
+  const fit = Math.max(1, Math.min(need, Math.floor(h / 12))), lh = Math.min(18, Math.floor(h / fit));
+  return `white-space:pre-wrap;overflow-wrap:anywhere;text-overflow:clip;line-height:${lh}px;${lh < 15 ? 'font-size:11px;' : ''}`;
+}
 /** A data bar behind a cell's number, from `at` on (parts of the width). */
 const barCss = (bar: number, at: number, color: string, rtl: boolean) => { const a = (at * 100).toFixed(1), b = ((at + bar) * 100).toFixed(1); return `background-image:linear-gradient(to ${rtl ? 'left' : 'right'},transparent ${a}%,${color}99 ${a}%,${color}99 ${b}%,transparent ${b}%);`; };
 /** A cell's text, with what its number format fills the spare width with ($ at one side, the number at the other). */
@@ -129,7 +140,7 @@ function filled(txt: string): string {
   return `<span style="display:flex;white-space:pre" dir="ltr"><span>${esc(txt.slice(0, i))}</span><span style="flex:1 1 0;min-width:0;overflow:hidden" aria-hidden="true">${ch === ' ' ? '' : esc(ch.repeat(200))}</span><span>${esc(rest)}</span></span>`;
 }
 let sheetWindows = 0;
-export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workbook, opts: { usedIn?: boolean; /** a CSV or TSV already read (in the reader worker) */ table?: Table; /** the .xlsx on disk it came from: Ctrl+S saves back into it */ origin?: Origin; /** saved as .xlsx, the cells are laid back into the file it was opened from (office/package.ts) */ repack?: boolean } = {}): boolean {
+export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workbook, opts: { usedIn?: boolean; /** a CSV or TSV already read (in the reader worker) */ table?: Table; /** the .xlsx on disk it came from: Ctrl+S saves back into it */ origin?: Origin; /** saved as .xlsx, the cells are laid back into the file it was opened from (office/package.ts) */ repack?: boolean; /** the CSV or TSV on disk it came from: Save writes this sheet's values back into it */ csv?: { path: string; stamp?: string } } = {}): boolean {
   let name = file ? file.name.replace(/\.[^.]+$/, '') : wb?.name ?? t('Spreadsheet');
   let book: Sheet[] = wb ? bookFromJson(bookToJson(wb.book)) : [newSheet(sheetName(1))];
   if (!book.length) book = [newSheet(sheetName(1))];
@@ -152,6 +163,8 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     } catch (e) { toast(t('{name} could not be read: {why}.', { name: file.name, why: friendly(e) }), 'bad'); return false; }
   }
   let cur = 0, sel = { r: 0, c: 0, r2: 0, c2: 0 }, editing: HTMLTextAreaElement | null = null, dirty = false;
+  /** Whether this workbook is in a file now (opened from one, or kept as Excel or in a project since). */
+  let inFile = !!(opts.origin || opts.csv);
   // each undo step is one text per sheet; a sheet that did not change shares the previous step's text, and the
   // steps kept are capped by size as well as count, so a big workbook does not hold 100 full copies
   const undo: string[][] = [], redo: string[][] = [];
@@ -218,7 +231,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   el.innerHTML = `<header class="sbar">
       <button class="rb press sback" data-c="close" aria-label="${esc(t('Close'))}" title="${esc(t('Close'))}">${ic('<path d="m15 18-6-6 6-6"/>')}</button>
       ${backCrumb(t('Sheets'))}
-      <input class="sname" value="${esc(name)}" aria-label="${esc(t('File name'))}">
+      <input class="sname" value="${esc(name)}" aria-label="${esc(t('File name'))}"><span class="sstate" role="status"></span>
       <button class="rb press sswitch" data-c="switch" aria-haspopup="menu" hidden>${ic('<rect x="7" y="7" width="13" height="13" rx="2"/><path d="M4 16V6a2 2 0 0 1 2-2h10"/>')}<span class="scount"></span></button>
       <div class="stabsrow" role="tablist" aria-label="${esc(t('Ribbon'))}">${([['home', t('Home')], ['insert', t('Insert')], ['data', t('Data')], ['make', t('Make')]] as const).map(([k, l]) => `<button class="wtab" role="tab" data-stab-go="${k}" aria-selected="${k === 'home'}" tabindex="${k === 'home' ? 0 : -1}">${esc(l)}</button>`).join('')}</div>
       <div class="sgroup"><button class="rb press" data-c="undo" title="${esc(t('Undo (Ctrl+Z)'))}">${icd('<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>')}</button><button class="rb press" data-c="redo" title="${esc(t('Redo (Ctrl+Y)'))}">${icd('<path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/>')}</button>${state.prefs.suggestions === 'off' ? '' : `<button class="rb press" data-c="ask" aria-label="${esc(t('Ask PDFBrick'))}" title="${esc(t('Ask PDFBrick'))} (Ctrl+.)">${ic('<path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-4 3v-3H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/>')}</button>`}</div>
@@ -233,7 +246,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
         <div class="sgroup" data-stab="make"><button class="rb wide press" data-c="mkapp" title="${esc(t('Turn the selected cells into a web app: numbers become inputs, formulas become results'))}">${ic('<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 11h2M12 11h2M8 15h2M12 15h2"/>')}${t('Make a web app')}</button><button class="rb wide press" data-c="dashboard" title="${esc(t('A one-page dashboard from this sheet: totals, charts by month and category, the biggest rows'))}">${ic('<rect x="3" y="3" width="8" height="6" rx="1"/><rect x="13" y="3" width="8" height="10" rx="1"/><rect x="3" y="11" width="8" height="10" rx="1"/><rect x="13" y="15" width="8" height="6" rx="1"/>')}${t('Dashboard')}</button></div>
       </div>
       <div class="spacer"></div>
-      <div class="sgroup"><button class="primary press" data-c="saveas">${t('Save as…')}</button><button class="secondary press" data-c="close">${t('Close')}</button></div>
+      <div class="sgroup"><button class="primary press" data-c="save" title="${esc(t('Save'))} (Ctrl+S)">${t('Save')}</button><button class="secondary press" data-c="saveas">${t('Save as…')}</button><button class="secondary press" data-c="close">${t('Close')}</button></div>
     </header>
     <div class="snext"></div>
     <div class="fbar"><span class="fref">A1</span><span class="fx">fx</span><textarea class="finput" rows="1" wrap="off" dir="auto" aria-label="${esc(t('Cell contents'))}" spellcheck="false"></textarea></div>
@@ -241,7 +254,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     <footer class="tabsbar"><div class="stabs"></div><button class="iconbtn press" data-c="addsheet" title="${esc(t('Add sheet'))}" aria-label="${esc(t('Add sheet'))}">+</button><span class="sstat"></span></footer>`;
   document.body.append(el);
   /* the ribbon's tabs (UI redesign 1.1): Home, Insert, Data and Make each show their own groups on one line; undo,
-     redo, Save as and Close stay on every tab */
+     redo, Save, Save as and Close stay on every tab */
   const showStab = (k: string) => {
     el.querySelectorAll<HTMLElement>('[data-stab-go]').forEach(b => { const on = b.dataset.stabGo === k; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; });
     el.querySelectorAll<HTMLElement>('.stools [data-stab]').forEach(g => { g.hidden = g.dataset.stab !== k; });
@@ -302,6 +315,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     if (guard) keepProtected();
     freshValues();
     hidSync();
+    markSaved();
     colXs = []; /* widths may have changed; recounted once ROWS/COLS are known */
     { const sh = sheet(), sig = `${cur}:${sh.cells.size}:${sh.styles.size}`;
       if (sig !== sizedFor) { sizedFor = sig; const u0 = used(sh), e = calc.spillEnd(sh.name), sk = sparkEnd(sh), u = { rows: Math.max(u0.rows, e.rows, sk.rows), cols: Math.max(u0.cols, e.cols, sk.cols) }; ROWS = Math.min(1_048_576, Math.max(1000, u.rows + 200)); COLS = Math.min(16_384, Math.max(52, u.cols + 10)); } }
@@ -349,7 +363,7 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
       if (!always && !raw && !sp && !st && !span && !cfl && !tf && !spk) return '';
       const v = raw || sp ? calc.value(s.name, r, c) : null, txt = xlShow(v, st, true) ?? show(v, raw || sp ? calc.fmtAt(s.name, r, c, st?.fmt) : st?.fmt, st?.cur);
       const align = st?.align ?? defaultAlign(v, v instanceof Err, rtl);
-      return `<div class="cell${v instanceof Err ? ' err' : ''}${span ? ' merged' : ''}${cls}" dir="auto" style="${rtl ? 'right' : 'left'}:${x}px;top:${y}px;width:${span ? span.w : width(c)}px;${span ? `height:${span.h}px;line-height:${span.h}px;` : ''}text-align:${align};${!st?.fill && !cfl?.fill ? tf : ''}${st?.b || cfl?.b ? 'font-weight:700;' : ''}${st?.i || cfl?.i ? 'font-style:italic;' : ''}${fontCss(st, s.base?.size, span ? span.h : ROW_H)}${cfl?.color ? `color:${cfl.color};` : st?.color ? `color:${st.color};` : ''}${cfl?.fill ? `background:${cfl.fill};` : st?.fill ? `background:${st.fill};` : ''}${cfl?.bar ? barCss(cfl.bar, cfl.barAt ?? 0, cfl.barColor ?? '', rtl) : ''}${st?.bd ? edgesCss(st.bd, rtl) : ''}">${spk ? sparkSvg(refCells(book, calc, spk.src, s.name).map(chartNum), spk.type, span ? span.w : width(c), span ? span.h : ROW_H, spk.color) : ''}${filled(txt)}</div>`;
+      return `<div class="cell${v instanceof Err ? ' err' : ''}${span ? ' merged' : ''}${cls}" dir="auto" style="${rtl ? 'right' : 'left'}:${x}px;top:${y}px;width:${span ? span.w : width(c)}px;${span ? `height:${span.h}px;line-height:${span.h}px;` : ''}${linesCss(txt, !!st?.wrap, span ? span.w : width(c), span ? span.h : ROW_H)}text-align:${align};${!st?.fill && !cfl?.fill ? tf : ''}${st?.b || cfl?.b ? 'font-weight:700;' : ''}${st?.i || cfl?.i ? 'font-style:italic;' : ''}${fontCss(st, s.base?.size, span ? span.h : ROW_H)}${cfl?.color ? `color:${cfl.color};` : st?.color ? `color:${st.color};` : ''}${cfl?.fill ? `background:${cfl.fill};` : st?.fill ? `background:${st.fill};` : ''}${cfl?.bar ? barCss(cfl.bar, cfl.barAt ?? 0, cfl.barColor ?? '', rtl) : ''}${st?.bd ? edgesCss(st.bd, rtl) : ''}">${spk ? sparkSvg(refCells(book, calc, spk.src, s.name).map(chartNum), spk.type, span ? span.w : width(c), span ? span.h : ROW_H, spk.color) : ''}${filled(txt)}</div>`;
     };
     for (const [r, c] of [...extra, ...Array.from({ length: (r1 - r0 + 1) * (c1 - c0 + 1) }, (_, i) => [r0 + Math.floor(i / (c1 - c0 + 1)), c0 + (i % (c1 - c0 + 1))] as [number, number])]) {
       const k = key(r, c), span = spans.get(k);
@@ -661,10 +675,9 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     draw();
   }
   grid.addEventListener('keydown', e => {
-    /* Ctrl+S on a workbook opened from an .xlsx saves back into that file (as Excel), not a PDF of the page behind */
-    if (opts.origin && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 's') { e.preventDefault(); e.stopPropagation(); void saveBackXlsx(); return; }
-    /* a workbook with no file to save back into (new, or an .xlsm, never written over): Ctrl+S opens Save as */
-    if (!opts.origin && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 's') { e.preventDefault(); e.stopPropagation(); saveMenu(); return; }
+    /* Ctrl+S saves into the file the workbook came from (an .xlsx as Excel, a CSV as CSV), not a PDF of the page
+       behind; a workbook with no file to save back into (new, or an .xlsm, never written over) opens Save as */
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 's') { e.preventDefault(); e.stopPropagation(); void save(); return; }
     if (editing) return;
     const mod = e.ctrlKey || e.metaKey, k = e.key;
     const arrows: Record<string, [number, number]> = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
@@ -1778,7 +1791,15 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
     }
     else if (c === 'saveas') return void saveMenu();
     else if (c === 'switch') { switchMenu(el.querySelector<HTMLElement>('[data-c="switch"]')!); return; }
-    else if (c === 'close') { if (dirty && !await ask(t('Close {name} without saving? Use Save as to keep it.', { name }), 'OK', { cancelFirst: true })) return; el.remove(); removeEventListener('resize', framed); return; }
+    else if (c === 'save') { void save(); return; }
+    else if (c === 'close') {
+      /* Save, Don't save or Cancel, as for the other files (PDFCORE-1): Save closes only when the save went through */
+      if (dirty) {
+        const how = await askUnsaved(t('{name} has unsaved changes. Save before closing?', { name }));
+        if (!how || (how === 'save' && (!(await save()) || dirty))) return;
+      }
+      el.remove(); removeEventListener('resize', framed); return;
+    }
     draw();
   }
   /** Inserts or removes a row/column and moves cells, styles and formula references with them. */
@@ -1926,65 +1947,135 @@ export function openSheet(file?: { name: string; bytes: Uint8Array }, wb?: Workb
   /* the bytes last saved (or the file as opened): Ctrl+S with nothing changed since writes them again at once, instead
      of working out a large workbook again (seconds for 30,000 rows) */
   let savedBytes: Uint8Array | null = pkg ?? null;
-  async function saveBackXlsx() {
+  async function saveBackXlsx(): Promise<boolean> {
     const o = opts.origin!;
     let bytes: Uint8Array;
     if (!dirty && savedBytes) bytes = savedBytes;
     else { calc.reset(); bytes = xlsxBytes(); }
-    if (!(await (await import('./origin')).saveOffice(o, bytes, book.find(s => s.lost?.length)?.lost))) return;
-    dirty = false; savedBytes = bytes;
+    if (!(await (await import('./origin')).saveOffice(o, bytes, book.find(s => s.lost?.length)?.lost))) return false;
+    dirty = false; savedBytes = bytes; markSaved();
     if (writeNotes.length) toast(writeNotes.join(' '), 'bad');
+    return true;
   }
 
-  function saveMenu() {
-    const m = document.createElement('div'); m.className = 'menu newmenu';
-    const a = el.querySelector('[data-c="saveas"]')!.getBoundingClientRect();
-    /* the menu opens from the button's end edge (its left edge in Arabic) */
-    Object.assign(m.style, pageRtl() ? { position: 'fixed', left: `${a.left}px`, top: `${a.bottom + 4}px` } : { position: 'fixed', right: `${innerWidth - a.right}px`, top: `${a.bottom + 4}px` });
-    m.innerHTML = `<button data-k="xlsx"><b>Excel</b><span>${esc(t('.xlsx with formulas'))}</span></button><button data-k="csv"><b>CSV</b><span>${esc(t('this sheet\'s values'))}</span></button><button data-k="pdf"><b>PDF</b><span>${esc(t('all sheets, ready to print or share'))}</span></button><button data-k="open"><b>${esc(t('PDF, opened in PDFBrick'))}</b><span>${esc(t('to sign, stamp or merge it'))}</span></button><button data-k="project"><b>${esc(t('Keep in project'))}</b><span>${esc(currentProject() ? t('in {project}; live values and charts update', { project: currentProject()!.name }) : t('starts a project; live values and charts can then update'))}</span></button>`;
-    document.body.append(m);
-    const close = () => { m.remove(); removeEventListener('pointerdown', out, true); };
-    const out = (e: Event) => { if (!m.contains(e.target as Node)) close(); };
-    replaceMenu('.newmenu', m, close);
-    addEventListener('pointerdown', out, true);
-    m.addEventListener('click', async e => {
-      const k = (e.target as HTMLElement).closest<HTMLElement>('[data-k]')?.dataset.k; if (!k) return; close();
-      calc.reset();
-      if (k === 'xlsx' && !(await okToSaveSheet(book.find(s => s.lost?.length)?.lost, file?.name ?? `${name}.xlsx`))) return;
-      if (k === 'project') { const n = await keepWorkbook({ id: wbId, name, book: bookFromJson(bookToJson(book)) }); dirty = false; savedBytes = null; toast(n ? tn(n, 'Kept in project {project}. {n} live item in your documents can take the new values: the bar at the top asks. Save the project from its menu at the top.', 'Kept in project {project}. {n} live items in your documents can take the new values: the bar at the top asks. Save the project from its menu at the top.', { project: currentProject()!.name }) : t('Kept in project {project}. Save the project from its menu at the top.', { project: currentProject()!.name })); return; }
-      // the desktop app asks where each file goes, as Save as PDF does (PB-R1-004); a browser downloads it
-      let where: string | null = null, savedKind: string = k;
-      const csvBytes = () => { const u = used(sheet()), e = calc.spillEnd(sheet().name), rows = Math.max(u.rows, e.rows), cols = Math.max(u.cols, e.cols); const out: string[][] = []; for (let r = 0; r < rows; r++) { const row: string[] = []; for (let c = 0; c < cols; c++) { const v = calc.value(sheet().name, r, c), fmt = sheet().styles.get(key(r, c))?.fmt;
-        // the value, not its look ($1.00 or 12.5% would come back as text), dates as dates; text that Excel would run
-        // as a formula (=, +, -, @ at the start) gets a leading ' so opening the CSV never runs anything
-        const f = calc.fmtAt(sheet().name, r, c, fmt); let t = show(v, f === 'date' || (f === 'time' && typeof v === 'number' && v >= 0 && v < 1) ? f : 'general');
-        if (typeof v === 'string') t = csvSafe(t);
-        row.push(t); } out.push(row); } return new TextEncoder().encode('\ufeff' + toDelimited(out)); };
-      const nameFor = (x: string) => x === 'csv' ? `${name}${book.length > 1 ? `-${sheet().name}` : ''}.csv` : `${name}.${x}`;
-      const N = await import('../app/native');
-      if (k === 'open') { const { openFiles } = await import('../app/actions'); await openFiles([{ name: `${name}.pdf`, bytes: await sheetsToPdf(book, calc, name) }]); if (printNotes.length) toast(printNotes.join(' ')); }
-      else if (N.isTauri()) {
-        /* one dialog offers Excel, PDF and CSV, the one chosen in the menu first: the file is made for the type picked */
-        const kinds = [k, ...(['xlsx', 'pdf', 'csv'] as const).filter(x => x !== k)] as ('xlsx' | 'pdf' | 'csv')[];
-        let place: import('../app/native').Place | null = null;
-        const why = (e: unknown) => t('Not saved: {reason}', { reason: t(String((e as Error)?.message ?? e)) });
-        try { place = await N.pickSave(nameFor(k), kinds); } catch (e) { toast(why(e), 'bad'); return; }
-        if (!place) return;
-        if (place.kind === 'xlsx' && k !== 'xlsx' && !(await okToSaveSheet(book.find(s => s.lost?.length)?.lost, file?.name ?? `${name}.xlsx`))) { void N.forgetPlace(place); return; }
-        const bytes = place.kind === 'xlsx' ? xlsxBytes() : place.kind === 'csv' ? csvBytes() : await sheetsToPdf(book, calc, name);
-        savedKind = place.kind;
-        try { where = await N.writePlace(place, bytes); } catch (e) { void N.forgetPlace(place); toast(why(e), 'bad'); return; }
-        if (place.kind === 'xlsx' && writeNotes.length) toast(writeNotes.join(' '), 'bad');
-      } else {
-        const keep = async (n: string, b: Uint8Array, mime: string) => { where = await N.keepFile(n, b, mime); };
-        if (k === 'xlsx') await keep(nameFor('xlsx'), xlsxBytes(), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-        if (k === 'xlsx' && writeNotes.length) toast(writeNotes.join(' '), 'bad');
-        if (k === 'csv') await keep(nameFor('csv'), csvBytes(), 'text/csv');
-        if (k === 'pdf') { await keep(nameFor('pdf'), await sheetsToPdf(book, calc, name), 'application/pdf'); if (printNotes.length) toast(printNotes.join(' ')); }
+  /* this sheet's values as the rows of a CSV: the value, not its look ($1.00 or 12.5% would come back as text), dates as
+     dates; text that Excel would run as a formula (=, +, -, @ at the start) gets a leading ' so opening the CSV never
+     runs anything */
+  const csvRows = (): string[][] => {
+    const u = used(sheet()), e = calc.spillEnd(sheet().name), rows = Math.max(u.rows, e.rows), cols = Math.max(u.cols, e.cols), out: string[][] = [];
+    for (let r = 0; r < rows; r++) {
+      const row: string[] = [];
+      for (let c = 0; c < cols; c++) {
+        const v = calc.value(sheet().name, r, c), f = calc.fmtAt(sheet().name, r, c, sheet().styles.get(key(r, c))?.fmt);
+        const tx = show(v, f === 'date' || (f === 'time' && typeof v === 'number' && v >= 0 && v < 1) ? f : 'general');
+        row.push(typeof v === 'string' ? csvSafe(tx) : tx);
       }
-      /* only an Excel file holds the whole workbook: after a PDF or CSV the window still has unsaved work */
-      if (k !== 'open' && where) { if (savedKind === 'xlsx') dirty = false; savedBytes = null; toast(where === 'download' ? t('Saved to your downloads.') : t('Saved to {path}.', { path: where })); }
+      out.push(row);
+    }
+    return out;
+  };
+  const csvBytes = () => new TextEncoder().encode('﻿' + toDelimited(csvRows()));
+  /* what a save into the CSV leaves out is agreed to once for this window, and asked again only when there is more */
+  let csvAgreed = '';
+  /** Saves this sheet's values back into the CSV or TSV it came from, in that file's own shape. True when saved. */
+  async function saveBackCsv(): Promise<boolean> {
+    const at = opts.csv!, shown = at.path.split(/[\\/]/).pop() ?? `${name}.csv`;
+    const C = await import('./sheet-csv');
+    calc.reset();
+    const lost = C.csvLosses(book, cur), said = lost.join('|');
+    if (lost.length && said !== csvAgreed) {
+      if (!(await ask(t('Save over {name}? A CSV or TSV file keeps only the values of one sheet, so {things} will be left out. Save as keeps everything as an Excel file.', { name: shown, things: C.joinList(lost) }), t('Save over it'), { cancelFirst: true }))) return false;
+      csvAgreed = said;
+    }
+    const n = await import('../app/native');
+    try {
+      at.stamp = await n.saveToPath(at.path, C.csvFileBytes(csvRows(), C.csvShape(file!.bytes, shown)), false, at.stamp) ?? at.stamp;
+    } catch (e) {
+      /* changed or moved since it was opened, or not writable: said, and Save as offered instead */
+      toast(n.changedElsewhere(e) ? t('{name} was changed by another program after it was opened here, so it was not saved over. Choose where to save.', { name: shown })
+        : n.missingFile(e) ? t('{name} is no longer where it was opened from. Choose where to save.', { name: shown })
+        : t('Not saved: {reason}', { reason: String((e as Error)?.message ?? e) }), 'bad');
+      return saveMenu();
+    }
+    dirty = false; savedBytes = null; markSaved();
+    toast(t('Saved to {path}.', { path: at.path }));
+    return true;
+  }
+
+  /** Save (the button and Ctrl+S): into the file the workbook came from; one with no file to save back into opens the
+   *  Save as menu. True when saved. */
+  function save(): Promise<boolean> {
+    finishEdit(true);
+    if (opts.origin) return saveBackXlsx();
+    if (opts.csv && file) return saveBackCsv();
+    return saveMenu();
+  }
+
+  /** The mark beside the name: unsaved changes, or saved (nothing is said of new work never saved). */
+  function markSaved() {
+    const m = el.querySelector<HTMLElement>('.sstate'); if (!m) return;
+    const now = dirty ? 'dirty' : inFile ? 'saved' : '';
+    if (m.dataset.now === now) return;
+    m.dataset.now = now;
+    m.textContent = now === 'dirty' ? t('Unsaved changes') : now === 'saved' ? t('Saved') : '';
+  }
+
+  /** The Save as menu: Excel, CSV, PDF, a PDF opened here, or the project. True when the whole workbook was kept (as
+   *  Excel or in the project); false when only a PDF or CSV of it was made, or nothing was chosen. */
+  function saveMenu(): Promise<boolean> {
+    return new Promise<boolean>(settle => {
+      const m = document.createElement('div'); m.className = 'menu newmenu';
+      const a = el.querySelector('[data-c="saveas"]')!.getBoundingClientRect();
+      /* the menu opens from the button's end edge (its left edge in Arabic) */
+      Object.assign(m.style, pageRtl() ? { position: 'fixed', left: `${a.left}px`, top: `${a.bottom + 4}px` } : { position: 'fixed', right: `${innerWidth - a.right}px`, top: `${a.bottom + 4}px` });
+      m.innerHTML = `<button data-k="xlsx"><b>Excel</b><span>${esc(t('.xlsx with formulas'))}</span></button><button data-k="csv"><b>CSV</b><span>${esc(t('this sheet\'s values'))}</span></button><button data-k="pdf"><b>PDF</b><span>${esc(t('all sheets, ready to print or share'))}</span></button><button data-k="open"><b>${esc(t('PDF, opened in PDFBrick'))}</b><span>${esc(t('to sign, stamp or merge it'))}</span></button><button data-k="project"><b>${esc(t('Keep in project'))}</b><span>${esc(currentProject() ? t('in {project}; live values and charts update', { project: currentProject()!.name }) : t('starts a project; live values and charts can then update'))}</span></button>`;
+      document.body.append(m);
+      let chosen = false;
+      const close = () => { m.remove(); removeEventListener('pointerdown', out, true); if (!chosen) settle(false); };
+      const out = (e: Event) => { if (!m.contains(e.target as Node)) close(); };
+      replaceMenu('.newmenu', m, close);
+      addEventListener('pointerdown', out, true);
+      m.addEventListener('click', async e => {
+        const k = (e.target as HTMLElement).closest<HTMLElement>('[data-k]')?.dataset.k; if (!k) return; chosen = true; close();
+        settle(await saveAs(k));
+      });
     });
+  }
+  /** Saves the workbook in the kind chosen in the Save as menu (see saveMenu). */
+  async function saveAs(k: string): Promise<boolean> {
+    calc.reset();
+    if (k === 'xlsx' && !(await okToSaveSheet(book.find(s => s.lost?.length)?.lost, file?.name ?? `${name}.xlsx`))) return false;
+    if (k === 'project') { const n = await keepWorkbook({ id: wbId, name, book: bookFromJson(bookToJson(book)) }); dirty = false; savedBytes = null; inFile = true; markSaved(); toast(n ? tn(n, 'Kept in project {project}. {n} live item in your documents can take the new values: the bar at the top asks. Save the project from its menu at the top.', 'Kept in project {project}. {n} live items in your documents can take the new values: the bar at the top asks. Save the project from its menu at the top.', { project: currentProject()!.name }) : t('Kept in project {project}. Save the project from its menu at the top.', { project: currentProject()!.name })); return true; }
+    // the desktop app asks where each file goes, as Save as PDF does (PB-R1-004); a browser downloads it
+    let where: string | null = null, savedKind: string = k;
+    const nameFor = (x: string) => x === 'csv' ? `${name}${book.length > 1 ? `-${sheet().name}` : ''}.csv` : `${name}.${x}`;
+    const N = await import('../app/native');
+    if (k === 'open') { const { openFiles } = await import('../app/actions'); await openFiles([{ name: `${name}.pdf`, bytes: await sheetsToPdf(book, calc, name) }]); if (printNotes.length) toast(printNotes.join(' ')); }
+    else if (N.isTauri()) {
+      /* one dialog offers Excel, PDF and CSV, the one chosen in the menu first: the file is made for the type picked */
+      const kinds = [k, ...(['xlsx', 'pdf', 'csv'] as const).filter(x => x !== k)] as ('xlsx' | 'pdf' | 'csv')[];
+      let place: import('../app/native').Place | null = null;
+      const why = (e: unknown) => t('Not saved: {reason}', { reason: t(String((e as Error)?.message ?? e)) });
+      try { place = await N.pickSave(nameFor(k), kinds); } catch (e) { toast(why(e), 'bad'); return false; }
+      if (!place) return false;
+      if (place.kind === 'xlsx' && k !== 'xlsx' && !(await okToSaveSheet(book.find(s => s.lost?.length)?.lost, file?.name ?? `${name}.xlsx`))) { void N.forgetPlace(place); return false; }
+      const bytes = place.kind === 'xlsx' ? xlsxBytes() : place.kind === 'csv' ? csvBytes() : await sheetsToPdf(book, calc, name);
+      savedKind = place.kind;
+      try { where = await N.writePlace(place, bytes); } catch (e) { void N.forgetPlace(place); toast(why(e), 'bad'); return false; }
+      if (place.kind === 'xlsx' && writeNotes.length) toast(writeNotes.join(' '), 'bad');
+    } else {
+      const keep = async (n: string, b: Uint8Array, mime: string) => { where = await N.keepFile(n, b, mime); };
+      if (k === 'xlsx') await keep(nameFor('xlsx'), xlsxBytes(), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      if (k === 'xlsx' && writeNotes.length) toast(writeNotes.join(' '), 'bad');
+      if (k === 'csv') await keep(nameFor('csv'), csvBytes(), 'text/csv');
+      if (k === 'pdf') { await keep(nameFor('pdf'), await sheetsToPdf(book, calc, name), 'application/pdf'); if (printNotes.length) toast(printNotes.join(' ')); }
+    }
+    /* only an Excel file holds the whole workbook: after a PDF or CSV the window still has unsaved work */
+    if (k === 'open' || !where) return false;
+    if (savedKind === 'xlsx') { dirty = false; inFile = true; }
+    savedBytes = null; markSaved();
+    toast(where === 'download' ? t('Saved to your downloads.') : t('Saved to {path}.', { path: where }));
+    return savedKind === 'xlsx';
   }
   draw(); grid.focus();
   return true;

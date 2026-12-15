@@ -112,7 +112,8 @@ pub const BACKUP_OPENS: &[(&str, &str)] = &[("docx", "Word document"), ("pptx", 
 /// Types saved back in place by Ctrl+S: PDFs, and the Word, PowerPoint and Excel files PDFBrick opens and writes again
 /// (office/origin.ts). Each is checked to be what its name says before it is written.
 /// EPUB and zip: books and LaTeX folders Publish made, written again by Rebuild (zip packages, checked as such).
-pub const SAVES_IN_PLACE: &[&str] = &["pdf", "docx", "pptx", "xlsx", "html", "htm", "epub", "zip"];
+/// CSV and TSV: a table opened in Sheets, saved back as text (checked to be text).
+pub const SAVES_IN_PLACE: &[&str] = &["pdf", "docx", "pptx", "xlsx", "html", "htm", "epub", "zip", "csv", "tsv"];
 /// Types that "Combine into one PDF" accepts (pages and pictures).
 #[cfg_attr(not(windows), allow(dead_code))]
 pub const COMBINES: &[&str] = &["pdf", "png", "jpg", "jpeg"];
@@ -1112,10 +1113,11 @@ pub async fn save_to(request: Request<'_>) -> Result<String, String> {
     let (target, was) = may_save(&path).ok_or("That file was not opened in PDFBrick, so it is not written to. Use Save as.")?;
     let ext = ext_of(&target.to_string_lossy());
     if !SAVES_IN_PLACE.contains(&ext.as_str()) {
-        return Err("Only PDF, Word, PowerPoint, Excel, web page, EPUB and zip files are saved in place.".into());
+        return Err("Only PDF, Word, PowerPoint, Excel, CSV, web page, EPUB and zip files are saved in place.".into());
     }
-    // a Word, PowerPoint or Excel file is a zip package, a web page is text: anything else is never written over one
-    let bytes = if ext == "pdf" { pdf_body(&request)? } else if ext == "html" || ext == "htm" { html_body(&request)? } else { zip_body(&request)? };
+    // a Word, PowerPoint or Excel file is a zip package, a web page and a CSV are text: anything else is never written
+    // over one
+    let bytes = if ext == "pdf" { pdf_body(&request)? } else if ext == "html" || ext == "htm" { html_body(&request)? } else if ext == "csv" || ext == "tsv" { table_body(&request)? } else { zip_body(&request)? };
     let force = request.headers().get("x-force").is_some_and(|v| v == "1");
     let seen = request.headers().get("x-stamp").and_then(|v| v.to_str().ok()).map(str::to_string);
     let previous = header(&request, "x-previous").map(percent_decode).transpose()?.filter(|w| previous_word_ok(w));
@@ -1328,6 +1330,18 @@ pub(crate) fn looks_like_html(bytes: &[u8]) -> bool {
     !text.contains('\0') && text.trim_start_matches('\u{feff}').trim_start().starts_with('<')
 }
 
+/// A CSV or TSV: text (UTF-8, no zero bytes), never a PDF or a zip package sent by mistake.
+fn table_body(request: &Request<'_>) -> Result<Vec<u8>, String> {
+    let bytes = body_bytes(request)?;
+    if !looks_like_table(&bytes) {
+        return Err("What would be written is not a CSV file, so nothing was saved.".into());
+    }
+    Ok(bytes)
+}
+fn looks_like_table(bytes: &[u8]) -> bool {
+    std::str::from_utf8(bytes).is_ok_and(|text| !text.contains('\0') && !text.starts_with("%PDF-") && !text.starts_with("PK\u{3}\u{4}"))
+}
+
 /// A project file: a zip, so it starts with a zip's local header.
 fn zip_body(request: &Request<'_>) -> Result<Vec<u8>, String> {
     let bytes = body_bytes(request)?;
@@ -1366,6 +1380,8 @@ mod save_tests {
         assert!(!looks_like_html(&[0x3c, 0xff, 0xfe]));
         assert!(SAVES_IN_PLACE.contains(&"html") && SAVES_IN_PLACE.contains(&"htm"));
         assert!(SAVES_IN_PLACE.contains(&"epub") && SAVES_IN_PLACE.contains(&"zip"));
+        assert!(SAVES_IN_PLACE.contains(&"csv") && SAVES_IN_PLACE.contains(&"tsv"));
+        assert!(looks_like_table("\u{feff}a,b\r\n1,2".as_bytes()) && !looks_like_table(b"%PDF-1.7") && !looks_like_table(b"a\0b") && !looks_like_table(&[0xff, 0xfe]));
     }
 
     #[test]

@@ -239,6 +239,34 @@ export function lineCopy(l: Line, fill = '#FFFFFF') {
   };
 }
 
+/** The line of the page's own text at a point (page units), for a click on it in Edit; not one already covered by an
+ *  editable copy (its copy is what is changed then). */
+export function lineAt(lines: Line[], x: number, y: number, covers: { x: number; y: number; w: number; h: number }[] = []): Line | undefined {
+  const inside = (r: { x: number; y: number; w: number; h: number }, px: number, py: number, pad = 0) => px >= r.x - pad && px <= r.x + r.w + pad && py >= r.y - pad && py <= r.y + r.h + pad;
+  return lines.find(l => inside(l, x, y, 1) && !covers.some(c => inside(c, l.x + l.w / 2, l.y + l.h / 2)));
+}
+
+/** An editable copy of one line keeps to one line: its box grows to the right as it is typed into, up to the page's
+ *  margin, rather than wrap (" edited" typed after "Beta3" went onto a second line, and the saved page had two lines).
+ *  `ed` is the box's editable text, `pageW` the page's width. The box's width now, or 0 when it is not such a copy (a
+ *  line typed right to left, or one the person has made into several lines with Enter, wraps as it is). */
+export function growLine(ed: HTMLElement, pageW: number): number {
+  const box = ed.closest<HTMLElement>('.ork-box'), p = ed.children.length === 1 ? ed.firstElementChild as HTMLElement : null;
+  if (!box || !p || p.dataset.style !== 'pdf' || p.dir === 'rtl') return 0;
+  const x = parseFloat(box.style.left) || 0, w = parseFloat(box.style.width) || box.offsetWidth;
+  /* (its width on one line, measured unwrapped, with the room the box keeps round its text) */
+  const was = p.style.whiteSpace;
+  p.style.whiteSpace = 'pre';
+  const need = p.scrollWidth + Math.max(0, w - p.clientWidth) + 2;
+  p.style.whiteSpace = was;
+  /* (the right margin as wide as the left one, at most half an inch) */
+  const most = pageW - x - Math.min(Math.max(x, 0), 36);
+  if (need <= w + 0.5 || most <= w) return w;
+  const to = Math.min(need, most);
+  box.style.width = `${to}px`;
+  return to;
+}
+
 const FONT_ALIASES: Record<string, string> = {
   arialmt: 'Arial', arial: 'Arial', helvetica: 'Arial', helveticaneue: 'Arial', timesnewromanpsmt: 'Times New Roman', timesnewroman: 'Times New Roman', times: 'Times New Roman', 'times-roman': 'Times New Roman',
   courier: 'Courier New', couriernewpsmt: 'Courier New', calibri: 'Calibri', cambria: 'Cambria', verdana: 'Verdana', tahoma: 'Tahoma', georgia: 'Georgia', segoeui: 'Segoe UI', consolas: 'Consolas',

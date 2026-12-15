@@ -151,6 +151,14 @@ export async function runSearch(only?: string) {
   refresh('search', 'status');
 }
 
+/** Closes the search results (Escape, wherever the focus is, or the panel's close button): a search still running is
+ *  stopped, so its results never open the panel again when it finishes. */
+export function closeSearch() {
+  runId++;
+  Object.assign(state.search, { open: false, hits: [], active: -1, running: false, error: '', at: undefined });
+  refresh('search', 'pages', 'status');
+}
+
 /** Another file is shown: results of a search in one file go with that file, and a search of every open file takes in
  *  one opened since. */
 export function followFile() {

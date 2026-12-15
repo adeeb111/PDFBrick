@@ -658,6 +658,7 @@
   "Click text on the page to change it": "বদলাতে পৃষ্ঠার টেক্সটে ক্লিক করুন",
   "Click the <b>Install</b> icon at the right end of the address bar, or open the browser's menu and choose <b>Install PDFBrick</b>.": "অ্যাড্রেস বারের ডান প্রান্তে <b>Install</b> আইকনে ক্লিক করুন, অথবা ব্রাউজারের মেনু খুলে <b>Install PDFBrick</b> বেছে নিন।",
   "Click to add a title": "শিরোনাম যোগ করতে ক্লিক করুন",
+  "Click to add notes": "নোট যোগ করতে ক্লিক করুন",
   "Click to change this text": "এই টেক্সট বদলাতে ক্লিক করুন",
   "Click to open; double-click to rename": "খুলতে ক্লিক করুন; নাম বদলাতে ডাবল-ক্লিক করুন",
   "Clickable presentation": "ক্লিকযোগ্য প্রেজেন্টেশন",
@@ -679,7 +680,6 @@
   "Close without saving": "সংরক্ষণ না করে বন্ধ করুন",
   "Close without saving the changes?": "পরিবর্তন সংরক্ষণ না করে বন্ধ করবেন?",
   "Close {name}": "{name} বন্ধ করুন",
-  "Close {name} without saving? Use Save as to keep it.": "সংরক্ষণ না করে {name} বন্ধ করবেন? রাখতে এভাবে সংরক্ষণ করুন ব্যবহার করুন।",
   "Closing balance": "সমাপনী ব্যালেন্স",
   "Cloud": "ক্লাউড",
   "Code": "কোড",
@@ -9416,5 +9416,11 @@
   "{n} hour read|{n} hours read": {
     "one": "{n} ঘণ্টার পড়া",
     "other": "{n} ঘণ্টার পড়া"
-  }
+  },
+  "the other sheets": "অন্য শিটগুলো",
+  "formulas (their results are kept)": "সূত্র (ফলাফল রাখা হয়)",
+  "formatting": "ফরম্যাটিং",
+  "merged cells": "একত্র করা সেল",
+  "charts and pictures": "চার্ট ও ছবি",
+  "Save over {name}? A CSV or TSV file keeps only the values of one sheet, so {things} will be left out. Save as keeps everything as an Excel file.": "{name}-এর উপর সেভ করবেন? CSV বা TSV ফাইলে শুধু একটি শিটের মান থাকে, তাই {things} বাদ পড়বে। সেভ অ্যাজ দিয়ে সবকিছু Excel ফাইলে রাখা যায়।"
 }

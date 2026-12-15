@@ -5,7 +5,7 @@ import { icons } from '../ui/icons';
 import { openSign, shareActive, canShareFiles } from '../app/sign';
 import { runTool, openFiles, saveActive } from '../app/actions';
 import { reorder } from '../core/ops';
-import { runSearch, gotoHit } from '../search/search';
+import { runSearch, gotoHit, closeSearch } from '../search/search';
 import { row } from '../ui/rows';
 import { ask } from '../app/form';
 import { turnedLink } from '../reader/links';
@@ -200,11 +200,14 @@ export function mountHome(el: HTMLElement) {
       void runSearch();
       return;
     }
-    if (el.closest('[data-close]')) { state.search.open = false; state.search.hits = []; refresh('search', 'pages'); }
+    if (el.closest('[data-close]')) closeSearch();
   });
 }
 
 const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, k) => a + k);
+
+/** Ctrl+0: the pages back at 100%, the size a file opens at. */
+export function resetZoom() { setZoom(1); }
 
 function setZoom(z: number) {
   state.zoom = Math.min(4, Math.max(0.25, Math.round(z * 100) / 100));
@@ -611,7 +614,7 @@ function wireReadbar() {
   page.addEventListener('blur', () => { if (state.activeDoc) page.value = String(state.currentPage + 1); });
   const find = bar.querySelector<HTMLInputElement>('.rsearch input')!;
   find.addEventListener('keydown', e => {
-    if (e.key === 'Escape') { find.value = ''; state.search.open = false; state.search.hits = []; find.blur(); refresh('search', 'pages'); return; }
+    if (e.key === 'Escape') { find.value = ''; closeSearch(); find.blur(); return; }
     if (e.key !== 'Enter') return;
     e.preventDefault();
     const s = state.search;

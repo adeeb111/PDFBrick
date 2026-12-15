@@ -2,7 +2,7 @@
 // this turns it into WordprocessingML and back. Covers what everyday documents use: headings and
 // styles, fonts and sizes, bold/italic/underline/strike, colour and highlight, alignment, spacing,
 // bullets and numbering, tables with shading, pictures and page breaks.
-import { markOriginal, fingerprintMarked, fingerprint } from './docx-keep';
+import { markOriginal, fingerprintMarked, fingerprint, lookOf, lookXml } from './docx-keep';
 import { strFromU8 } from 'fflate';
 import { safeUnzip, parseSafeXml } from '../formats/zip';
 import { x, XML, zip, coreProps, imageSize, fromBase64, toBase64, EMU } from '../rebuild/ooxml';
@@ -531,7 +531,10 @@ export function htmlToDocx(html: string, page: { w: number; h: number; margin: n
       take();
       return `<w:tr>${out}</w:tr>`;
     }).join('');
-    return `<w:tbl><w:tblPr>${t.dataset.tstyle && /^[\w-]{1,80}$/.test(t.dataset.tstyle) ? `<w:tblStyle w:val="${t.dataset.tstyle}"/>` : ''}${t.dataset.fit === 'contents' ? '<w:tblW w:w="0" w:type="auto"/>' : `<w:tblW w:w="${TW(W)}" w:type="dxa"/>`}<w:tblLayout w:type="${t.dataset.fit === 'contents' ? 'autofit' : 'fixed'}"/></w:tblPr><w:tblGrid>${colW.map(w => `<w:gridCol w:w="${TW(w)}"/>`).join('')}</w:tblGrid>${rows}</w:tbl>`;
+    /* Header row and Banded rows (Table Design), as Word's own table style options: written for a table made here or
+       one whose options were changed here (a table of the file's own keeps its own: office/docx-keep.ts) */
+    const look = t.dataset.header !== undefined || t.dataset.banded !== undefined ? lookXml({ firstRow: t.dataset.header !== '0', lastRow: false, firstColumn: false, lastColumn: false, noHBand: t.dataset.banded === '0', noVBand: true }) : '';
+    return `<w:tbl><w:tblPr>${t.dataset.tstyle && /^[\w-]{1,80}$/.test(t.dataset.tstyle) ? `<w:tblStyle w:val="${t.dataset.tstyle}"/>` : ''}${t.dataset.fit === 'contents' ? '<w:tblW w:w="0" w:type="auto"/>' : `<w:tblW w:w="${TW(W)}" w:type="dxa"/>`}<w:tblLayout w:type="${t.dataset.fit === 'contents' ? 'autofit' : 'fixed'}"/>${look}</w:tblPr><w:tblGrid>${colW.map(w => `<w:gridCol w:w="${TW(w)}"/>`).join('')}</w:tblGrid>${rows}</w:tbl>`;
   };
   // sections: each one's page size, the first's settings marked where the headers' references go
   const PAPERS: Record<string, [number, number]> = { a4: [595.28, 841.89], letter: [612, 792] };
@@ -1157,10 +1160,13 @@ export function docxToHtml(bytes: Uint8Array): ImportedDoc {
     /* (the leading rows marked, each one on: tblHeader w:val="0" is off) */
     const isHead = (tr: Element | undefined) => { const e = kid(kid(tr, 'trPr'), 'tblHeader'); return !!e && !/^(0|false|off)$/i.test(attr(e, 'val') ?? ''); };
     let repeat = 0; while (repeat < Math.min(10, trs.length) && isHead(trs[repeat])) repeat++;
+    /* Word's Header row and Banded rows options, said only when off (a table shows them on unless told) */
+    const lk = kid(kid(t, 'tblPr'), 'tblLook'), look = lk ? lookOf(n => attr(lk, n)) : undefined;
+    const opts = `${look && !look.firstRow ? ' data-header="0"' : ''}${look?.noHBand ? ' data-banded="0"' : ''}`;
     /* a height Word works out itself (auto) is no height; an exact one is kept as exact */
     const rowH = (ri: number) => { const e = kid(kid(trs[ri], 'trPr'), 'trHeight'), h = Number(attr(e, 'val')), rule = attr(e, 'hRule'); return rule !== 'auto' && h > 0 && h < 20_000 ? `${rule === 'exact' ? ' data-hrule="exact"' : ''} style="height:${+(h / 15).toFixed(1)}px"` : ''; };
     const tp = kid(t, 'tblPr'), lay = attr(kid(tp, 'tblLayout'), 'type'), auto = lay === 'autofit' || (!lay && attr(kid(tp, 'tblW'), 'type') === 'auto');
-    return `<table data-style="grid" data-grid="#8E95A1"${ts && /^[\w-]{1,80}$/.test(ts) ? ` data-tstyle="${ts}"` : ''}${repeat ? ` data-repeat="${repeat}"` : ''}${auto ? ' data-fit="contents"' : ''} style="border-collapse:collapse;width:100%"><tbody>${at.map((row, ri) => `<tr${rowH(ri)}>${row.map(({ tc, pr, col, span, cont }) => {
+    return `<table data-style="grid" data-grid="#8E95A1"${ts && /^[\w-]{1,80}$/.test(ts) ? ` data-tstyle="${ts}"` : ''}${repeat ? ` data-repeat="${repeat}"` : ''}${opts}${auto ? ' data-fit="contents"' : ''} style="border-collapse:collapse;width:100%"><tbody>${at.map((row, ri) => `<tr${rowH(ri)}>${row.map(({ tc, pr, col, span, cont }) => {
       if (cont) return '';
       // the empty space before or after a short row: an empty cell with no border
       if (!tc) return `<td${span > 1 ? ` colspan="${span}"` : ''} style="padding:2px 5px${ri === 0 ? widthOf(col, span) : ''}"><br></td>`;

@@ -43,8 +43,9 @@ export function officeLosses(name: string, bytes: Uint8Array): string[] {
   if (/\.docx$/i.test(name)) {
     /* the body, the headers and footers, and the notes */
     const TEXTS = /^word\/(document|header\d*|footer\d*|footnotes|endnotes)\.xml$/;
-    // hidden text is not shown (as in Word), so a copy saved here does not have it
-    if (inside(TEXTS, /<w:vanish\s*\/>|<w:vanish\s+w:val="(1|true|on)"/)) out.push(t('hidden text'));
+    // hidden text is not shown (as in Word): a PDF or a new file made here does not have it (saved back into the Word
+    // file, the body's is kept: keptOnSave)
+    if (inside(TEXTS, VANISH)) out.push(t('hidden text'));
     // tracked changes PDFBrick does not show: they are not in a copy saved here (inserted and deleted words are)
     /* the words under a phonetic guide (furigana, pinyin) are kept, the guide itself is not */
     if (inside(TEXTS, /<w:ruby\b/)) out.push(t('phonetic guides'));
@@ -105,19 +106,30 @@ function pivotsWritten(files: Record<string, Uint8Array>): boolean {
  *  into what is saved: office/package.ts) and what is still lost. Excel keeps everything, since only the cells
  *  PDFBrick changed are written new; Word keeps its charts, SmartArt and embedded files (put back into the text as
  *  Word wrote them), but tracked formatting changes in paragraphs changed here are still lost. Hidden text in the body's
- *  paragraphs and tables changed here is put back where it was (office/docx-keep.ts floatBack); it is still said, since
- *  headers, footers and notes written new here do not have it. */
-export function keptOnSave(name: string, l: string[]): { lost: string[]; kept: string[] } {
+ *  paragraphs and tables changed here is put back where it was (office/docx-keep.ts floatBack), so it is kept; hidden
+ *  text in a header, footer or note is still said, since one changed here is written new without it. `file`: the Word
+ *  file, to see where its hidden text is (without it, hidden text is said wherever it is). */
+export function keptOnSave(name: string, l: string[], file?: Uint8Array): { lost: string[]; kept: string[] } {
   /* (not an .xlsm: it is never written over, but saved as a new file, so all it has that is not kept is lost:
      office/newfile.ts asks this only of a file saved back into itself) */
   if (/\.xlsx$/i.test(name)) return { lost: [], kept: l.filter(x => x !== UNCHECKED) };
   /* Word: charts, SmartArt, embedded files and where text boxes float are kept (not shown here; laid back into the text as Word wrote them),
      and so are each section's columns, page borders and line numbers */
-  if (/\.docx$/i.test(name)) { const keep = new Set([t('charts'), 'SmartArt', t('shapes'), t('embedded files'), t('text box positions (shown in line with the text)'), t('text columns'), t('page borders'), t('line numbers')]); return { lost: l.filter(x => !keep.has(x)), kept: l.filter(x => keep.has(x)) }; }
+  if (/\.docx$/i.test(name)) { const keep = new Set([...(file && !hiddenOutsideBody(file) ? [t('hidden text')] : []), t('charts'), 'SmartArt', t('shapes'), t('embedded files'), t('text box positions (shown in line with the text)'), t('text columns'), t('page borders'), t('line numbers')]); return { lost: l.filter(x => !keep.has(x)), kept: l.filter(x => keep.has(x)) }; }
   // PowerPoint: slides not changed here stay the file's own (animations, video, charts, SmartArt and all); what a
   // changed slide loses is said when it is saved
   if (/\.pptx$/i.test(name)) return { lost: l.filter(x => x === UNCHECKED), kept: l.filter(x => x !== UNCHECKED) };
   return { lost: l, kept: [] };
+}
+
+/* Word's hidden text setting on a run */
+const VANISH = /<w:vanish\s*\/>|<w:vanish\s+w:val="(1|true|on)"/;
+/** Whether a Word file has hidden text in a header, footer or note (true when it cannot be looked into). */
+function hiddenOutsideBody(file: Uint8Array): boolean {
+  try {
+    const parts = unzipSync(file, { filter: f => /^word\/(header\d*|footer\d*|footnotes|endnotes)\.xml$/.test(f.name) && f.originalSize <= PEEK_PART });
+    return Object.values(parts).some(b => VANISH.test(strFromU8(b)));
+  } catch { return true; }
 }
 
 /** Of what is kept, what is not shown here either: a presentation's transitions, animations, charts, SmartArt, video and

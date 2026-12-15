@@ -13,7 +13,7 @@ import { runSearch } from '../search/search';
 import { drawings } from '../draw/store';
 import { readDrawings, readStates } from '../draw/pdf';
 import { isEmpty } from '../draw/model';
-import { pickNative, readPaths, rememberRecent, isTauri, saveToPath, saveAsPath, pickSave, writePlace, forgetPlace, type Place, baseName, changedElsewhere, missingFile, fileKey, keepFile } from './native';
+import { pickNative, readPaths, rememberRecent, isTauri, allowAgain, saveToPath, saveAsPath, pickSave, writePlace, forgetPlace, type Place, baseName, changedElsewhere, missingFile, fileKey, keepFile } from './native';
 import { t, tn, plain } from '../i18n/i18n';
 
 // Recovery entries are keyed per app session so a new session never overwrites an older one.
@@ -257,6 +257,9 @@ export async function closeDoc(id: string, force = false) {
   void import('./reader').then(m => m.forget(id));
   void import('../reader/library').then(m => m.forgetSession(id));
   state.search.hits = state.search.hits.filter(h => h.docId !== id);
+  /* the last file closed: the start screen, not an empty editor saying "No file open" (Settings stays where it is, and
+     so does the screen behind a copy the Terminal closed by itself) */
+  if (!force && !controller.list().length && state.workspace !== 'settings') { state.atStart = true; state.workspace = 'home'; refresh('chrome', 'workspace', 'doc', 'search', 'status'); return; }
   refresh('chrome', 'doc', 'search', 'status');
 }
 
@@ -269,8 +272,9 @@ export const wasEncrypted = new Set<string>();
 const stamps = new Map<string, string>();
 /** The same documents by their file's key (keyOf), to find the tab a file is open in. */
 const fileKeys = new Map<string, string>();
-/** Restored crash copies: where the document was before the crash. Save then offers that folder (the file there may
- *  be older or newer than the copy, so it is never written over without the person choosing it). */
+/** Restored crash copies whose file cannot be saved back to now (no stamp kept, not reachable, or open in another tab):
+ *  where the document was before the crash. Save then offers that folder (the file there may be older or newer than
+ *  the copy, so it is never written over without the person choosing it). */
 const recoveredFrom = new Map<string, string>();
 /** Documents that needed a password to open: no crash copy is kept of them (it would be the file without its password). */
 const locked = new Set<string>();
@@ -696,13 +700,13 @@ export function wireController(copies = true) {
     // captured states, which are put into the PDF with the drawings)
     const drawn = drawings.isDirty(docId) ? JSON.stringify([...drawings.allPages(docId)]) : undefined;
     const states = drawings.isDirty(docId) && drawings.states(docId).length ? JSON.stringify(drawings.states(docId)) : undefined;
-    const path = savedAt.get(docId) ?? recoveredFrom.get(docId);
+    const path = savedAt.get(docId) ?? recoveredFrom.get(docId), stamp = savedAt.has(docId) ? stamps.get(docId) : undefined;
     // the same work as the copy already kept (a change undone and redone, a drawing put back as it was): the whole
     // file is not written again
     const sig = [controller.current(docId).id, drawn ?? '', states ?? '', d.name, path ?? ''].join('\u0000');
     if (copied.get(docId) === sig) return;
     copied.delete(docId);
-    void recovery.put({ key: rkey(docId), name: d.name, at: Date.now(), bytes: controller.current(docId).bytes, drawings: drawn, ...(states ? { states } : {}), ...(path ? { path } : {}) }).then(async ok => {
+    void recovery.put({ key: rkey(docId), name: d.name, at: Date.now(), bytes: controller.current(docId).bytes, drawings: drawn, ...(states ? { states } : {}), ...(path ? { path } : {}), ...(stamp ? { stamp } : {}) }).then(async ok => {
       // saved or closed while the copy was being written: it is not needed
       if (ok && (!controller.list().some(x => x.id === docId) || !unsaved(docId))) { await removeCopy(docId); return; }
       if (ok) { copied.set(docId, sig); return; }
@@ -717,8 +721,11 @@ export function wireController(copies = true) {
   copySoon = (docId: string) => {
     const now = Date.now(), first = firstChange.get(docId) ?? now;
     const big = copied.has(docId) && controller.list().some(x => x.id === docId) && controller.current(docId).bytes.byteLength > BIG_COPY;
-    firstChange.set(docId, first);
     clearTimeout(timers.get(docId));
+    // back on the saved version (a change undone): the copy goes at once, so a reload or crash straight after the undo
+    // never offers the undone work back
+    if (controller.list().some(x => x.id === docId) && !unsaved(docId)) { snapshot(docId); return; }
+    firstChange.set(docId, first);
     timers.set(docId, setTimeout(() => snapshot(docId), Math.max(0, Math.min(big ? 10000 : 3000, first + (big ? 60000 : 20000) - now))));
   };
   // on the way out (a reload, or the window going without the close question) the copies still waiting are written now
@@ -744,7 +751,9 @@ export function wireController(copies = true) {
       const v = drawings.version(d.id);
       if (drawnAt.get(d.id) === v) continue;
       drawnAt.set(d.id, v);
-      if (drawings.isDirty(d.id)) copySoon(d.id);
+      // a drawing undone is copied too (or its copy goes, when nothing is left unsaved): only dirty drawings were
+      // copied once, so an undone highlight came back on Restore
+      if (drawings.isDirty(d.id) || copied.has(d.id) || timers.has(d.id)) copySoon(d.id);
     }
   });
 }
@@ -805,7 +814,9 @@ export async function restoreRecovered(keys?: string[]) {
           const { commitDrawings } = await import('../draw/commit');
           if (!(await commitDrawings(d.id, 'editable', true).catch(() => false))) partly++;
         }
-        if (e.path) recoveredFrom.set(d.id, e.path);
+        // the file it came from is saved back to by Ctrl+S, as before the crash, when the copy knows the file as it was
+        // then: a file changed since by another program is not written over without asking (the stamp is the old one)
+        if (e.path && !(e.stamp && await backTo(d.id, e.path, e.stamp))) recoveredFrom.set(d.id, e.path);
         // the copy stays until the restored document is saved or closed, so a second crash before that still has it;
         // it moves to the restored document's own key
         if (await recovery.put({ ...e, key: rkey(d.id) })) await recovery.remove(e.key);
@@ -815,6 +826,16 @@ export async function restoreRecovered(keys?: string[]) {
   if (partly) toast(tn(partly, '{n} document was restored only in part: its drawings and text are open for editing, but could not be put into the page yet.', '{n} documents were restored only in part: their drawings and text are open for editing, but could not be put into the pages yet.'), 'bad');
   if (kept) toast(tn(kept, '{n} recovered copy could not be opened and is kept for next time.', '{n} recovered copies could not be opened and are kept for next time.'), 'bad');
   refresh('chrome', 'status');
+}
+
+/** A restored document belongs to its file again, as it did before the crash: false when it cannot (the browser, the
+ *  file gone or no longer allowed, or open in another tab). */
+async function backTo(id: string, path: string, stamp: string) {
+  if (!isTauri() || await allowAgain(path) === null || !controller.list().some(d => d.id === id)) return false;
+  const key = await keyOf(path);
+  if (openAt(key)) return false;
+  savedAt.set(id, path); fileKeys.set(id, key); stamps.set(id, stamp);
+  return true;
 }
 
 /** Discards the offered copies (only those in `keys`, when given). Copies of documents open in this session stay. */

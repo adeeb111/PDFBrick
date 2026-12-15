@@ -257,7 +257,9 @@ export function styleTable(table: HTMLTableElement, styleId = table.dataset.styl
     const isHead = header && ri === 0;
     td.style.backgroundColor = shade || (isHead && st.header ? st.header.bg : banded && st.band && ri % 2 === (header ? 0 : 1) && !isHead ? st.band : '');
     td.style.color = isHead && st.header ? st.header.fg : '';
-    td.style.fontWeight = isHead && (st.header || st.headerBold) ? '700' : '';
+    /* (a heading row in a style with no colours of its own is bold, so Header row shows; a table read from a Word
+       file keeps the look its own style gives it there) */
+    td.style.fontWeight = isHead && (st.header || st.headerBold || !table.dataset.grid) ? '700' : '';
   }));
 }
 

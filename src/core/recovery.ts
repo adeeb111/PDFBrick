@@ -4,8 +4,10 @@ import { t } from '../i18n/i18n';
 
 /** `drawings`: the document's editable drawings and text boxes (JSON of their pages) when they had changes not yet in
  *  the PDF, so work done in Draw is kept too, and `states` its captured drawing states (JSON). `path`: where the
- *  document was opened from or last saved to, so the offer can say which file it is and Save can go back there. */
-export interface RecoveryEntry { key: string; name: string; at: number; bytes: Uint8Array; drawings?: string; states?: string; path?: string }
+ *  document was opened from or last saved to, so the offer can say which file it is and Save can go back there, and
+ *  `stamp` that file as it was read or written then, so Save after a restore writes back to it only while no other
+ *  program has changed it (else it asks, as any Save does). */
+export interface RecoveryEntry { key: string; name: string; at: number; bytes: Uint8Array; drawings?: string; states?: string; path?: string; stamp?: string }
 
 const DB = 'pdfbrick-recovery', STORE = 'docs', META = 'meta';
 /** What a copy is (name, time, size) without its bytes: listed at start without reading every copy into memory. */

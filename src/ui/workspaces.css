@@ -15,11 +15,12 @@
 .tb-sort .seg button { height: 28px; font-size: 12.5px; }
 /* Sort ▸ By question: the questions in a list, the tools for the one picked beside them */
 .tb-ask { display: grid; grid-template-columns: minmax(220px, 320px) 1fr; gap: 24px; align-items: start; }
-.tb-qs { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 0; }
+/* (the questions scroll on their own once they are taller than the window, as Your files' categories; owner 2026-12-14) */
+.tb-qs { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 0; max-height: calc(100vh - 150px); overflow-y: auto; scrollbar-width: thin; padding-inline-end: 4px; }
 .tb-qs button { padding: 9px 12px; border: 0; border-radius: 8px; background: none; color: var(--text-2); font: inherit; font-weight: 500; text-align: start; line-height: 1.35; cursor: pointer; }
 .tb-qs button[aria-current="true"] { background: var(--accent-tint); color: var(--accent-text); }
 @media (hover: hover) and (pointer: fine) { .tb-qs button:not([aria-current="true"]):hover { background: var(--hover); color: var(--text); } }
-@media (max-width: 760px) { .tb-ask { grid-template-columns: 1fr; } .tb-qs { position: static; } }
+@media (max-width: 760px) { .tb-ask { grid-template-columns: 1fr; } .tb-qs { position: static; max-height: none; overflow: visible; padding-inline-end: 0; } }
 .sec { margin: 0 0 10px; padding-bottom: 8px; border-bottom: 1px solid var(--line); font-size: 14px; font-weight: 600; }
 .grid.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
 .grid.list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 2px 16px; }
@@ -53,6 +54,8 @@
 .dialog { width: 340px; padding: 20px; border-radius: 12px; background: var(--surface); box-shadow: 0 12px 40px rgba(16,24,40,.25); display: flex; flex-direction: column; gap: 6px; }
 .dialog input { height: 36px; padding: 0 10px; border: 1px solid var(--field-line); border-radius: 8px; background: var(--surface); }
 .dialog .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+/* a field shown only for one choice (Split: pages per file, or the largest file) sits in the dialog like the others */
+.dialog .fwhen { display: contents; }
 /* fields keep their full height: in a long, scrolling dialog the column squeezed them and cut off their bottom edge
    (PB-R1-007) */
 .dialog > input, .dialog > select, .dialog > textarea, .dialog > .withunit, .dialog > .chk { flex-shrink: 0; }
@@ -129,7 +132,7 @@
 .wtlead, .wtright { display: flex; align-items: center; gap: 6px; flex: none; }
 .wtright { margin-inline-start: auto; }
 .wtlead .navarrows { margin-inline-end: 2px; }
-.wtright .search { width: 240px; }
+.wtright .search { width: 300px; }
 .wsjump { display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 10px; border: 0; border-radius: 6px; background: none; color: var(--text-2); font: inherit; white-space: nowrap; transition: background-color 120ms ease, transform 120ms var(--ease-out); }
 .wsjump:active { background: var(--press); transform: scale(.97); }
 .wtright .menuwrap { position: relative; }
@@ -258,6 +261,11 @@
 .editpage { position: relative; }
 .editpage > img, .editpage > svg.ink { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .frames, .picklayer { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+/* a deck's speaker notes, under the slide (PowerPoint's notes pane): the presenter's own, never on the slide */
+.slidenotes { flex: none; max-width: calc(100% - 16px); }
+.slidenotes[hidden] { display: none; }
+.slidenotes textarea { display: block; box-sizing: border-box; width: 100%; min-height: 72px; resize: vertical; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text); font: inherit; font-size: 13px; line-height: 1.45; }
+.slidenotes textarea::placeholder { color: var(--muted); }
 .ork-box { position: absolute; }
 .ork-box .grip { position: absolute; left: -1px; right: -1px; top: -9px; height: 8px; border-radius: 3px 3px 0 0; background: var(--accent); opacity: 0; cursor: move; transition: opacity 120ms ease; }
 .ork-box .wgrip { position: absolute; right: -4px; top: 0; bottom: 0; width: 6px; cursor: ew-resize; }
@@ -594,6 +602,7 @@
 .sbar .rb.sswitch { display: inline-flex; flex-direction: row; align-items: center; gap: 3px; padding: 0 6px; width: auto; }
 .sbar .rb.sswitch[hidden] { display: none; }
 .sswitch .scount { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.sheetapp .sstate { flex: none; font-size: 12px; color: var(--muted); white-space: nowrap; }
 .sname:focus { border-color: var(--line-strong); } @media (hover: hover) { .sname:hover { border-color: var(--line-strong); } }
 .sbar select { height: 28px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); color: var(--text); }
 .colorpick { position: relative; cursor: pointer; }
@@ -693,6 +702,9 @@
 .stfoot .lnk { width: auto; margin: 0; border: 0; background: none; color: var(--ink); padding: 2px 4px; border-radius: 4px; display: inline-flex; align-items: center; gap: 6px; }
 .stfoot.over { color: var(--text); }
 .recent { display: flex; flex-direction: column; }
+/* the list is no wider than a name needs: Clear and each date stay beside it, on the right in English and on the
+   left in Arabic, instead of out in the middle of a wide screen */
+.stleft > .recent { max-width: 560px; }
 .recent .rhead h2 { margin: 0; }
 .recent .rhead { display: flex; justify-content: space-between; align-items: center; color: var(--muted); margin-bottom: 4px; }
 .recent .lnk { border: 0; background: none; color: var(--muted); padding: 2px 6px; border-radius: 6px; }
@@ -1090,7 +1102,12 @@ body:has(> .scanapp) .toasts { bottom: calc(var(--scan-bar, 64px) + 8px); }
 @media (hover: hover) { .viewchip:hover { background: var(--hover); } }
 .viewchip:active { transform: scale(0.97); }
 .viewchip .vlbl { color: var(--muted); }
-.viewchip b { font-weight: 600; }
+.viewchip b { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.viewchip { white-space: nowrap; max-width: 220px; min-width: 0; }
+/* the keyboard's place is always shown on the title bar's chips and the reading bar's buttons, drawn inside the reading
+   bar's buttons so its scrolling edge never cuts it off */
+.viewchip:focus-visible, .langchip:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.readbar .rbtn:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
 .viewmenu { inset-inline-end: 0; inset-inline-start: auto; width: 320px; }
 .viewmenu button { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; width: 100%; padding-block: 7px 7px; padding-inline: 30px 10px; border: 0; border-radius: 6px; background: none; color: var(--text); text-align: start; font: inherit; cursor: pointer; position: relative; }
 .viewmenu button:focus-visible { background: var(--hover); outline: 2px solid var(--accent); outline-offset: -2px; } @media (hover: hover) { .viewmenu button:hover { background: var(--hover); } }

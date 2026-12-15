@@ -636,6 +636,7 @@
   "Click text on the page to change it": "单击页面上的文字即可更改",
   "Click the <b>Install</b> icon at the right end of the address bar, or open the browser's menu and choose <b>Install PDFBrick</b>.": "单击地址栏右端的<b>安装</b>图标，或打开浏览器菜单并选择<b>安装 PDFBrick</b>。",
   "Click to add a title": "单击以添加标题",
+  "Click to add notes": "单击以添加备注",
   "Click to change this text": "单击以更改此文字",
   "Click to open; double-click to rename": "单击打开；双击重命名",
   "Clickable presentation": "可点击的演示文稿",
@@ -657,7 +658,6 @@
   "Close without saving": "关闭且不保存",
   "Close without saving the changes?": "不保存更改就关闭？",
   "Close {name}": "关闭 {name}",
-  "Close {name} without saving? Use Save as to keep it.": "不保存就关闭 {name}？使用“另存为”可保留它。",
   "Closing balance": "期末余额",
   "Cloud": "云",
   "Code": "代码",
@@ -8833,5 +8833,11 @@
   },
   "{n} hour read|{n} hours read": {
     "other": "阅读约 {n} 小时"
-  }
+  },
+  "the other sheets": "其他工作表",
+  "formulas (their results are kept)": "公式（保留其结果）",
+  "formatting": "格式",
+  "merged cells": "合并的单元格",
+  "charts and pictures": "图表和图片",
+  "Save over {name}? A CSV or TSV file keeps only the values of one sheet, so {things} will be left out. Save as keeps everything as an Excel file.": "要覆盖 {name} 吗？CSV 或 TSV 文件只保存一个工作表的值，因此{things}将不会保留。用“另存为”可把全部内容保存为 Excel 文件。"
 }

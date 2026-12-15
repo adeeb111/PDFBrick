@@ -1,7 +1,7 @@
 // PDFBrick's side of the bridge: MindBot's reads answered with PDFBrick's own code, from the same sources the old
 // engine is given for the question (chat.ts Sources). Reads only, within what Ask may read: a file MindBot asks for is
 // read only when it is one of the files Ask reads (the folders Ask reads, not held after a redaction: ask-docs.ts and
-// redact-hold.ts) or the file open now.
+// redact-hold.ts), a file open in another tab (open-tabs.ts) or the file open now.
 import type { Sources } from '../agent/chat';
 import type { Doc } from '../agent/find';
 import type { Remote } from './bridge';

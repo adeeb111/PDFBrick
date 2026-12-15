@@ -42,6 +42,8 @@ export interface Style { b?: boolean; i?: boolean; color?: string; fill?: string
   open?: true;
   /** the cell's border, side by side (left, right, top, bottom) */
   bd?: { l?: Edge; r?: Edge; t?: Edge; b?: Edge }; align?: 'left' | 'center' | 'right'; fmt?: NumFmt; /** ISO currency code for currency cells */ cur?: string;
+  /** Excel's Wrap text: the cell shows its lines one under another */
+  wrap?: true;
   /** the Excel number format the cell came with (code: its format code, or "builtin:N"), written back as it was while
    *  the cell keeps the format it was read as (fmt), so saving does not change how Excel shows it */
   xl?: { code: string; fmt?: NumFmt } }
@@ -336,7 +338,7 @@ export function readXlsx(bytes: Uint8Array, parts?: Unzipped): Sheet[] {
   const xfsEl = each(st, 'cellXfs')[0];
   const xfs: Style[] = (xfsEl ? kids(xfsEl, 'xf') : []).map(xf => {
     const f = fonts[Number(xf.attrs.fontId ?? 0)], fill = fills[Number(xf.attrs.fillId ?? 0)], n = Number(xf.attrs.numFmtId ?? 0);
-    const al = kids(xf, 'alignment')[0]?.attrs.horizontal;
+    const alEl = kids(xf, 'alignment')[0], al = alEl?.attrs.horizontal;
     const code = numFmts.get(String(n)) ?? '', cur = n >= 164 ? currencyOf(code) : undefined;
     const bare = code.replace(/"[^"]*"|\[[^\]]*\]/g, '');
     // a time of day alone (h:mm, h:mm:ss AM/PM) is a time; with a day, month or year it is a date (shown with its time)
@@ -350,6 +352,7 @@ export function readXlsx(bytes: Uint8Array, parts?: Unzipped): Sheet[] {
     if (fill && fill !== 'FFFFFF') s.fill = `#${fill}`;
     const bd = borders[Number(xf.attrs.borderId ?? 0)]; if (bd) s.bd = bd;
     if (al === 'center' || al === 'right' || al === 'left') s.align = al;
+    if (/^(1|true)$/.test(alEl?.attrs.wrapText ?? '')) s.wrap = true;
     if (/^(0|false)$/.test(kids(xf, 'protection')[0]?.attrs.locked ?? '')) s.open = true;
     if (fmt) s.fmt = fmt;
     if (cur) s.cur = cur;
@@ -839,7 +842,7 @@ export function writeXlsx(sheets: Sheet[], title: string, values?: (s: Sheet, r:
   /* a border per style (0 is none) */
   const edge = (n: string, e?: Edge) => (e ? `<${n} style="${e.s}">${e.c ? `<color rgb="FF${e.c.slice(1).toUpperCase()}"/>` : '<color auto="1"/>'}</${n}>` : `<${n}/>`);
   const bordersXml = '<border><left/><right/><top/><bottom/><diagonal/></border>' + st.map(s => `<border>${edge('left', s.bd?.l)}${edge('right', s.bd?.r)}${edge('top', s.bd?.t)}${edge('bottom', s.bd?.b)}<diagonal/></border>`).join('');
-  const xfsXml = st.map((s, i) => `<xf numFmtId="${fmtOf(s)}" fontId="${i}" fillId="${i + 2}" borderId="${s.bd ? i + 1 : 0}" xfId="0" applyFont="1" applyFill="1"${s.bd ? ' applyBorder="1"' : ''} applyNumberFormat="1"${s.align ? ' applyAlignment="1"' : ''}${s.open ? ' applyProtection="1"' : ''}${s.align || s.open ? `>${s.align ? `<alignment horizontal="${s.align}"/>` : ''}${s.open ? '<protection locked="0"/>' : ''}</xf>` : '/>'}`).join('');
+  const xfsXml = st.map((s, i) => `<xf numFmtId="${fmtOf(s)}" fontId="${i}" fillId="${i + 2}" borderId="${s.bd ? i + 1 : 0}" xfId="0" applyFont="1" applyFill="1"${s.bd ? ' applyBorder="1"' : ''} applyNumberFormat="1"${s.align || s.wrap ? ' applyAlignment="1"' : ''}${s.open ? ' applyProtection="1"' : ''}${s.align || s.wrap || s.open ? `>${s.align || s.wrap ? `<alignment${s.align ? ` horizontal="${s.align}"` : ''}${s.wrap ? ' wrapText="1"' : ''}/>` : ''}${s.open ? '<protection locked="0"/>' : ''}</xf>` : '/>'}`).join('');
   files['xl/styles.xml'] = `${XML}<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${numFmtsXml}<fonts count="${st.length}">${fontsXml}</fonts><fills count="${st.length + 2}">${fillsXml}</fills><borders count="${st.length + 1}">${bordersXml}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${st.length}">${xfsXml}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>${dxfs.length ? `<dxfs count="${dxfs.length}">${dxfs.map(dxfXml).join('')}</dxfs>` : ''}</styleSheet>`;
   // Excel needs one sheet showing: when every sheet was hidden, the first one shows and the rest stay hidden
   files['xl/workbook.xml'] = `${XML}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((sh, i) => `<sheet name="${x(names[i])}" sheetId="${i + 1}"${sh.hidden && (i > 0 || sheets.some(o => !o.hidden)) ? ` state="${sh.deep ? 'veryHidden' : 'hidden'}"` : ''} r:id="rIdS${i + 1}"/>`).join('')}</sheets>${namesXml(sheets, fileFormula)}<calcPr calcId="191029" fullCalcOnLoad="1"/>${pivotCaches.length ? `<pivotCaches>${pivotCaches.map(pc => `<pivotCache cacheId="${pc.id}" r:id="${pc.rid}"/>`).join('')}</pivotCaches>` : ''}</workbook>`;
@@ -876,6 +879,7 @@ export function bookFromJson(raw: unknown): Sheet[] {
       if (/^#[0-9a-f]{6}$/i.test(String(st.color))) ok.color = st.color; if (/^#[0-9a-f]{6}$/i.test(String(st.fill))) ok.fill = st.fill;
       if (st.open === true) ok.open = true;
       if (st.align === 'left' || st.align === 'center' || st.align === 'right') ok.align = st.align;
+      if (st.wrap === true) ok.wrap = true;
       if (st.bd && typeof st.bd === 'object') { const bd: NonNullable<Style['bd']> = {}; for (const k of ['l', 'r', 't', 'b'] as const) { const e = (st.bd as Record<string, { s?: unknown; c?: unknown }>)[k]; if (e && (EDGE_STYLES as readonly string[]).includes(String(e.s))) bd[k] = /^#[0-9a-f]{6}$/i.test(String(e.c)) ? { s: String(e.s), c: String(e.c) } : { s: String(e.s) }; } if (Object.keys(bd).length) ok.bd = bd; }
       if (typeof st.fmt === 'string' && /^[a-z]{1,12}$/.test(st.fmt)) ok.fmt = st.fmt;
       if (typeof st.cur === 'string' && /^[A-Z]{3}$/.test(st.cur)) ok.cur = st.cur;

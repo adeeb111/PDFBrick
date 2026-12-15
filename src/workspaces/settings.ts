@@ -103,13 +103,15 @@ export function mountSettings(el: HTMLElement) {
 
 export function renderSettings() {
   // a change redraws the page: keyboard focus and scroll stay where they were
-  const was = document.activeElement as HTMLElement | null, scroller = root.querySelector<HTMLElement>('.settings main, .settings');
-  const top = scroller?.scrollTop ?? 0;
+  /* the page scrolls in its main part (the whole page on a narrow window): both are kept, since a selector list finds
+     the outer .settings first and the place in main was lost (choosing Intelligence ▸ Ask jumped back to the top) */
+  const was = document.activeElement as HTMLElement | null, scrollers = () => [root.querySelector<HTMLElement>('.settings main'), root.querySelector<HTMLElement>('.settings')];
+  const tops = scrollers().map(x => x?.scrollTop ?? 0);
   const keyOf = (e: HTMLElement | null) => e && root.contains(e) ? (e.dataset.key ? `[data-key="${e.dataset.key}"][data-v="${CSS.escape(e.dataset.v ?? '')}"]` : e.dataset.setview ? `[data-setview="${CSS.escape(e.dataset.setview)}"]` : e.hasAttribute('data-viewreset') ? '[data-viewreset]' : '') : '';
   const again = keyOf(was);
   draw();
   if (again) root.querySelector<HTMLElement>(again)?.focus({ preventScroll: true });
-  const sc = root.querySelector<HTMLElement>('.settings main, .settings'); if (sc) sc.scrollTop = top;
+  scrollers().forEach((x, i) => { if (x) x.scrollTop = tops[i]; });
 }
 
 /** Every setting back to how PDFBrick starts (asked first). Files, Recent, pinned files and the other things kept on this
@@ -149,7 +151,8 @@ function draw() {
     <div class="seg" role="radiogroup" aria-label="${esc(t(o.label))}">${o.opts.map(x =>
       `<button role="radio" data-key="${o.key}" data-v="${x.v}" aria-checked="${p[o.key] === x.v}">${esc(optLabel(x.label))}</button>`).join('')}</div></div>`;
   const opt = (k: string) => OPTIONS.find(o => o.key === k)!;
-  const mb = (n: number) => { const d = n < 10 * 1048576 ? 1 : 0; return `${(n / 1048576).toLocaleString(currentLang(), { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: false })} MB`; };
+  /* small files in kilobytes: two small PDFs open once showed as 0.0 MB */
+  const mb = (n: number) => { if (n < 1048576) return `${Math.max(n ? 1 : 0, Math.round(n / 1024)).toLocaleString(currentLang())} KB`; const d = n < 10 * 1048576 ? 1 : 0; return `${(n / 1048576).toLocaleString(currentLang(), { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: false })} MB`; };
   const keyRows = (rows: [string, string][]) => rows.map(([k, w]) => `<tr><td><kbd>${esc(keyText(k))}</kbd></td><td>${esc(t(w))}</td></tr>`).join('');
   const lang = state.prefs.lang ?? 'auto';
   root.innerHTML = `<div class="settings">

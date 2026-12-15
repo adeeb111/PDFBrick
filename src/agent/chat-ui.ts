@@ -32,6 +32,7 @@ onRefresh(parts => {
 });
 
 import { indexDocs } from './ask-docs';
+import { openTabDocs, tabOf, TAB } from './open-tabs';
 /* (the folder index's progress, read when Ask answers: loaded with the panel, never in tests without it) */
 let foldersNow: typeof import('../search/folders') | null = null;
 if ('__TAURI_INTERNALS__' in window) void import('../search/folders').then(m => { foldersNow = m; });
@@ -244,6 +245,19 @@ async function body(m: Msg): Promise<string> {
 
 /** Opens the file at the page, with the cited line marked (found with Find in this file). */
 async function openAt(path: string, page?: number, quote?: string, ver?: number) {
+  /* a file in another tab: that tab is brought to the front at the page (it may have been closed since) */
+  const tab = tabOf(path);
+  if (tab) {
+    const App = await import('../app/state'), { controller } = App;
+    if (!controller.list().some(d => d.id === tab)) { toast(en('That file is not open any more.')); return; }
+    (await import('../app/actions')).switchDoc(tab);
+    if (page) {
+      App.state.currentPage = Math.min(page - 1, controller.current(tab).pageCount - 1); App.state.workspace = 'home';
+      App.refresh('chrome', 'workspace', 'doc', 'status');
+      setTimeout(() => void import('../workspaces/home').then(m => m.scrollToPage(App.state.currentPage)), 200);
+    }
+    return;
+  }
   const { openIndexed, indexed } = await import('../search/folders');
   /* the file changed since the answer: the page or line may have moved */
   if (ver) { const now = (await indexed()).find(e => e.path === path)?.modified; if (now && now !== ver) toast(en('This file has changed since this answer. The cited line may have moved: ask again to be sure.')); }
@@ -261,16 +275,21 @@ async function openAt(path: string, page?: number, quote?: string, ver?: number)
 }
 
 /** A cited source that can be left out for a question like this one (the built-in guides and the open file cannot). */
-const misses = (c: Cite) => !!c.path && !c.path.startsWith('pack:') && !c.path.startsWith('open:');
+const misses = (c: Cite) => !!c.path && !c.path.startsWith('pack:') && !c.path.startsWith('open:') && !c.path.startsWith(TAB);
 /** "Not right" is held against the answer's top source only: the others it quoted may have been right (H1-10). */
 export const missedCite = (cites: Cite[]): Cite | undefined => cites.find(misses);
-/** A source's bytes, to look for text a reader cannot see: an indexed file, or the one open now. */
+/** A source's bytes, to look for text a reader cannot see: an indexed file, the one open now, or one in another tab. */
 async function readFor(path: string): Promise<Uint8Array> {
-  if (!path.startsWith('open:')) return (await import('../search/folders')).readIndexed(path);
-  const { controller } = await import('../app/state'), d = state.activeDoc ? controller.current(state.activeDoc) : undefined;
+  const tab = tabOf(path);
+  if (!tab && !path.startsWith('open:')) return (await import('../search/folders')).readIndexed(path);
+  const { controller } = await import('../app/state'), id = tab ?? state.activeDoc;
+  const d = id && controller.list().some(x => x.id === id) ? controller.current(id) : undefined;
   if (!d) throw new Error('closed');
   return d.bytes;
 }
+/** The files a question may be about besides the one open now: those in the app's other tabs, then the indexed ones
+ *  (a question about a file open in a tab behind is answered from it, without adding its folder). */
+const askDocs = async () => [...await openTabDocs().catch(() => []), ...await indexDocs()];
 /** The pages of an attached PDF as text. */
 const pdfText = async (bytes: Uint8Array): Promise<string[]> => {
   const { pdfUnits } = await import('../search/folders'), out: string[] = [];
@@ -713,7 +732,7 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       /* (what Find in the open file found this turn: MindBot, when compared, is given the same hits, not a second Find) */
       const hits = new Map<string, Awaited<ReturnType<typeof findHere>>>();
       const found = async (q: string) => { const h = await findHere(q); hits.set(q, h); return h; };
-      const sources: Sources = { why: steps, docs: indexDocs, attached: mine, kinds: mine.length ? myKinds : undefined, model, via, ask: async (s, u, schema, stop) => { waiting = true; const c = held(stop); try { const r = await complete(s, u, undefined, undefined, schema, { stop: c.signal }); if (r !== null) asked = true; return r; } finally { waiting = false; live.delete(c); } }, before: A.history ? await before() : undefined, shell: async l => (await import('../terminal/terminal')).runLine(l), check: () => void import('./learner').then(m => m.checkFiles(true)), forgetFiles: async () => (await import('./learner')).forgetFiles(), languages: async template => (await import('@tauri-apps/api/core')).invoke('ask_languages', { template }), preparing: () => foldersNow?.indexProgress() ?? null, passages: A.passages, length: A.length, prev, lastKind, wait: chosen?.leaves ? 600_000 : undefined, last: last?.steps, meaning: await meaning(), packs: async () => (await import('./packs')).packDocs(), app: async () => (await import('./app-knows')).appKnows(), books: booksFor, read: readFor, pdfText, here: await hereNow().catch(() => undefined), findHere: found, tools: toolsFor };
+      const sources: Sources = { why: steps, docs: askDocs, attached: mine, kinds: mine.length ? myKinds : undefined, model, via, ask: async (s, u, schema, stop) => { waiting = true; const c = held(stop); try { const r = await complete(s, u, undefined, undefined, schema, { stop: c.signal }); if (r !== null) asked = true; return r; } finally { waiting = false; live.delete(c); } }, before: A.history ? await before() : undefined, shell: async l => (await import('../terminal/terminal')).runLine(l), check: () => void import('./learner').then(m => m.checkFiles(true)), forgetFiles: async () => (await import('./learner')).forgetFiles(), languages: async template => (await import('@tauri-apps/api/core')).invoke('ask_languages', { template }), preparing: () => foldersNow?.indexProgress() ?? null, passages: A.passages, length: A.length, prev, lastKind, wait: chosen?.leaves ? 600_000 : undefined, last: last?.steps, meaning: await meaning(), packs: async () => (await import('./packs')).packDocs(), app: async () => (await import('./app-knows')).appKnows(), books: booksFor, read: readFor, pdfText, here: await hereNow().catch(() => undefined), findHere: found, tools: toolsFor };
       /* MindBot answers (in its worker, reading only what Ask may read); when it cannot, the reply says so */
       let reply: Reply, by: 'mindbot' | undefined;
       if (preset) reply = await preset();
@@ -849,8 +868,9 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
     /* opening the source of an answer teaches which file answers this kind of question */
     const question = () => { const id = b.closest<HTMLElement>('.msg')?.dataset.id; const k = msgs.findIndex(x => x.id === id); return k > 0 ? msgs[k - 1].text ?? '' : ''; };
     /* (opening a source teaches the ranker it was the right one) */
-    if (ds.open && b.closest('.chatcites, .chatrows')) void import('./ranker').then(R => R.learnFrom(question(), ds.open!, true));
-    if ((ds.open || ds.learn) && b.closest('.chatcites, .chatrows')) void import('./memory').then(m => m.recordUse(question(), ds.open ?? `pack:tool:${ds.learn}`, b.textContent?.split(' · ')[0]?.trim() ?? '', ds.page ? Number(ds.page) : undefined));
+    /* (not a file in a tab: it is not one of the folders' files, and its tab is gone when the app closes) */
+    if (ds.open && !tabOf(ds.open) && b.closest('.chatcites, .chatrows')) void import('./ranker').then(R => R.learnFrom(question(), ds.open!, true));
+    if ((ds.open || ds.learn) && !tabOf(ds.open ?? '') && b.closest('.chatcites, .chatrows')) void import('./memory').then(m => m.recordUse(question(), ds.open ?? `pack:tool:${ds.learn}`, b.textContent?.split(' · ')[0]?.trim() ?? '', ds.page ? Number(ds.page) : undefined));
     if (ds.open !== undefined && ds.open) { await openAt(ds.open, ds.page ? Number(ds.page) : undefined, ds.quote, ds.ver ? Number(ds.ver) : undefined); return; }
     if (ds.memory !== undefined) { (await import('./memory-ui')).openMemory(() => { msgs = thread(); void draw(); }); return; }
     if (ds.pin) {
@@ -861,7 +881,11 @@ export function openChat(o: { keyboard?: boolean; write?: Write; /** the text in
       return;
     }
     if (ds.learn) { const { showLearn } = await import('../onboard/learn-tool'); await showLearn(ds.learn); return; }
-    if (ds.folders !== undefined) { const { openFolderSearch } = await import('../search/folders'); await openFolderSearch(); return; }
+    /* the person chose to add folders: which of theirs Ask may read (none ticked), else any folder in Search folders */
+    if (ds.folders !== undefined) {
+      if ((await (await import('./learner')).chooseFolders()) !== 'none') return;
+      const { openFolderSearch } = await import('../search/folders'); await openFolderSearch(); return;
+    }
     const id = ds.run ?? ds.change;
     if (id) {
       const r = replyAt(msgs, id)?.reply;

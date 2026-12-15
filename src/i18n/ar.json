@@ -746,6 +746,7 @@
   "Click text on the page to change it": "انقر نصًا في الصفحة لتغييره",
   "Click the <b>Install</b> icon at the right end of the address bar, or open the browser's menu and choose <b>Install PDFBrick</b>.": "انقر أيقونة <b>تثبيت</b> في الطرف الأيمن من شريط العناوين، أو افتح قائمة المتصفح واختر <b>تثبيت PDFBrick</b>.",
   "Click to add a title": "انقر لإضافة عنوان",
+  "Click to add notes": "انقر لإضافة ملاحظات",
   "Click to change this text": "انقر لتغيير هذا النص",
   "Click to open; double-click to rename": "انقر للفتح؛ انقر نقرًا مزدوجًا لإعادة التسمية",
   "Clickable presentation": "عرض تقديمي قابل للنقر",
@@ -767,7 +768,6 @@
   "Close without saving": "إغلاق دون حفظ",
   "Close without saving the changes?": "إغلاق دون حفظ التغييرات؟",
   "Close {name}": "إغلاق {name}",
-  "Close {name} without saving? Use Save as to keep it.": "إغلاق {name} دون حفظ؟ استخدم «حفظ باسم» للاحتفاظ به.",
   "Closing balance": "الرصيد الختامي",
   "Cloud": "سحابة",
   "Code": "التعليمات البرمجية",
@@ -11748,5 +11748,11 @@
     "few": "قراءة {n} ساعات",
     "many": "قراءة {n} ساعة",
     "other": "قراءة {n} ساعة"
-  }
+  },
+  "the other sheets": "الأوراق الأخرى",
+  "formulas (their results are kept)": "الصيغ (تبقى نتائجها)",
+  "formatting": "التنسيق",
+  "merged cells": "الخلايا المدمجة",
+  "charts and pictures": "المخططات والصور",
+  "Save over {name}? A CSV or TSV file keeps only the values of one sheet, so {things} will be left out. Save as keeps everything as an Excel file.": "هل تريد الحفظ فوق {name}؟ ملف CSV أو TSV يحفظ قيم ورقة واحدة فقط، لذلك لن يُحفظ ما يلي: {things}. «حفظ باسم» يحفظ كل شيء في ملف Excel."
 }
