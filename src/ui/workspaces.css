@@ -2895,7 +2895,11 @@ img.devico, img.myic { object-fit: contain; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
 
 /* Your files (library/files.ts): the start screen's button, and the page of sorted files */
-.stfiles { margin-top: 6px; align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 14px; border-radius: 10px; }
+/* (bigger, bolder, its icon in colour: the way into Your files is easy to miss beside the start tiles, owner 2026-12-14) */
+.stfiles { margin-top: 8px; align-self: flex-start; display: inline-flex; align-items: center; gap: 10px; height: 48px; padding: 0 20px; border-radius: 12px; font-size: 15px; font-weight: 600; border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgb(0 0 0 / .06); }
+.stfiles svg { width: 20px; height: 20px; color: var(--accent-text); }
+@media (hover: hover) and (pointer: fine) { .stfiles:hover { background: var(--hover); } }
+.stfiles .stfn { font-weight: 400; }
 .stfiles .stfn { color: var(--muted); font-variant-numeric: tabular-nums; }
 .stfiles .stfn:empty { display: none; }
 .stfiles { position: relative; }
@@ -3293,9 +3297,12 @@ img.devico, img.myic { object-fit: contain; }
 .askbook small { display: block; color: var(--muted); font-size: 12px; } .askbook b { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .askbook-rows { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 13px; } .askbook-rows th { text-align: start; font-weight: 400; overflow-wrap: anywhere; } .askbook-rows td { text-align: end; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; } .askbook-rows :is(th, td) { padding: 4px 0; border-bottom: 1px solid var(--line); vertical-align: top; } .askbook-rows td { padding-inline-start: 12px; }
 .askbook-formula { display: flex; align-items: center; gap: 6px; margin-top: 8px; } .askbook-formula code { flex: 1; min-width: 0; font-size: 12px; overflow-wrap: anywhere; }
-.askpanel header { display: flex; align-items: center; gap: 4px; padding-block: 10px; padding-inline: 16px 10px; border-bottom: 1px solid var(--line); background: var(--surface); }
-.askpanel header h2 { margin: 0; font-size: 14px; font-weight: 600; white-space: nowrap; }
-.askwhere { flex: 0 1 auto; min-width: 0; max-width: 34%; margin-inline: 6px auto; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.askpanel header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding-block: 10px; padding-inline: 16px 10px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.askpanel header h2 { margin: 0; max-width: 100%; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* (the file and page in view have their own line under the title: beside it they were written over it in a narrow
+   panel, owner 2026-12-14) */
+.askwhere { order: 9; flex: 1 0 100%; min-width: 0; margin-top: 4px; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.askwhere:empty { display: none; }
 .askpanel .iconbtn { width: 30px; height: 30px; display: inline-grid; place-items: center; border-radius: 8px; }
 .askpanel .iconbtn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .askpanel .iconbtn.primary { background: var(--text); color: var(--bg); border: 0; }

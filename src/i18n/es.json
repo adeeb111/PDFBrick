@@ -5270,6 +5270,11 @@
     "other": "{n} necesitan que los valore una persona."
   },
   "{n} new": "{n} nuevos",
+  "{n} file could not be read now (open in another program, or damaged). It is tried again next time.|{n} files could not be read now (open in another program, or damaged). They are tried again next time.": {
+    "one": "No se pudo leer {n} archivo (abierto en otro programa, o dañado). Se intentará de nuevo la próxima vez.",
+    "many": "No se pudieron leer {n} de archivos (abiertos en otro programa, o dañados). Se intentará de nuevo la próxima vez.",
+    "other": "No se pudieron leer {n} archivos (abiertos en otro programa, o dañados). Se intentará de nuevo la próxima vez."
+  },
   "{n} new or changed file read. Index up to date.|{n} new or changed files read. Index up to date.": {
     "one": "Se leyó {n} archivo nuevo o cambiado. Índice al día.",
     "many": "Se leyeron {n} de archivos nuevos o cambiados. Índice al día.",

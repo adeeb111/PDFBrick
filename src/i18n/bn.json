@@ -5023,6 +5023,10 @@
     "other": "{n}টি একজন মানুষের বিচার করা দরকার।"
   },
   "{n} new": "{n}টি নতুন",
+  "{n} file could not be read now (open in another program, or damaged). It is tried again next time.|{n} files could not be read now (open in another program, or damaged). They are tried again next time.": {
+    "one": "{n}টি ফাইল এখন পড়া যায়নি (অন্য প্রোগ্রামে খোলা, বা নষ্ট)। পরের বার আবার চেষ্টা করা হবে।",
+    "other": "{n}টি ফাইল এখন পড়া যায়নি (অন্য প্রোগ্রামে খোলা, বা নষ্ট)। পরের বার আবার চেষ্টা করা হবে।"
+  },
   "{n} new or changed file read. Index up to date.|{n} new or changed files read. Index up to date.": {
     "one": "{n}টি নতুন বা বদলানো ফাইল পড়া হয়েছে। সূচি হালনাগাদ।",
     "other": "{n}টি নতুন বা বদলানো ফাইল পড়া হয়েছে। সূচি হালনাগাদ।"

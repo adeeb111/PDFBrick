@@ -363,7 +363,10 @@ export async function save(e: Entry, sum?: Record<string, Sum>, still: () => boo
   try {
     /* (a summary made from the old words is not kept with new ones: the part that made it makes it again) */
     if (old && (old.modified !== e.modified || old.size !== e.size) && !sum) delete l.sum;
-    const d = await db(), tx = d.transaction([FILES, LIST], 'readwrite');
+    /* (looked at again just before the writing: a file forgotten meanwhile is not put back) */
+    const d = await db();
+    if (!still()) return null;
+    const tx = d.transaction([FILES, LIST], 'readwrite');
     tx.objectStore(FILES).put(e); tx.objectStore(LIST).put(l);
     await done(tx);
     if (mine !== forgotten) return null;

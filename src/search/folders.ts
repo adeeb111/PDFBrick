@@ -35,12 +35,20 @@ async function dropFolder(folder: string) {
   await store.remove([...(await store.listed()).values()].filter(e => e.folder === folder).map(e => e.path));
 }
 async function drop(path: string) { await store.remove([path]); }
+/* Each file whose words were forgotten while the app runs (redacted, recycled) counts up here: a reading of it begun
+   before then is not kept, even once the file is free again (GPT check 2026-12-14: a read that began before a
+   redaction put the redacted words back after Save). */
+const forgot = new Map<string, number>();
+const pathKey = (p: string) => p.replace(/\\/g, '/').toLowerCase();
+const forgetReads = (p: string) => { const k = pathKey(p); forgot.set(k, (forgot.get(k) ?? 0) + 1); };
+const readNo = (p: string) => forgot.get(pathKey(p)) ?? 0;
 
 /** Forgets one file's words (after it is redacted): they are read again from the file as it is when the folders are
  *  next checked. Throws when they could not be deleted (the database could not be opened or written), so that is said. */
 export async function forgetIndexedFile(path: string) {
-  const same = (p: string) => p.replace(/\\/g, '/').toLowerCase();
-  const gone = [...(await store.listed()).values()].filter(e => same(e.path) === same(path)).map(e => e.path);
+  /* (a reading of it under way now is not kept either, also when it was not in the index yet) */
+  forgetReads(path);
+  const gone = [...(await store.listed()).values()].filter(e => pathKey(e.path) === pathKey(path)).map(e => e.path);
   if (!gone.length) return;
   /* (its words leave the word list now too: store.purge) */
   await store.purge(gone);
@@ -242,7 +250,9 @@ export function refreshIndex(status: (s: string) => void = () => {}, stop: () =>
   else if (!quiet) gentle = false;
   watchers.add(status); stops.add(stop);
   if (lastSaid) status(lastSaid);
-  updating ??= summariesReady().then(() => update(s => { lastSaid = s; for (const w of watchers) w(s); }, () => [...stops].some(x => x()), full)).finally(() => {
+  /* (the index's generation is taken now: one forgotten while the summaries load stops it before it starts) */
+  const gen = store.generation();
+  updating ??= summariesReady().then(() => update(s => { lastSaid = s; for (const w of watchers) w(s); }, () => [...stops].some(x => x()), full, gen)).finally(() => {
     updating = null; progress = null; lastSaid = ''; watchers.clear(); stops.clear(); indexChanged();
   });
   return updating;
@@ -261,7 +271,7 @@ let lastSaid = '';
  *  preview or runs a flow on it; never for a thumbnail or for Ask. */
 export async function readIndexed(path: string, o: { asked?: boolean } = {}): Promise<Uint8Array> { return new Uint8Array(await invoke<ArrayBuffer>('read_search_file', { path, cloud: !!o.asked })); }
 /** Moves a file in the index to the Recycle Bin and forgets it. */
-export async function trashIndexed(path: string) { await invoke('trash_search_file', { path }); await drop(path); indexChanged(); }
+export async function trashIndexed(path: string) { await invoke('trash_search_file', { path }); forgetReads(path); await drop(path); indexChanged(); }
 /** Opens a file found in the index (at a page, for a PDF). */
 export const openIndexed = (path: string, page?: number) => openHit(path, page);
 /* The index reads PDFs with a reader of its own, not the one that shows your pages: WebAssembly memory only grows while
@@ -305,10 +315,10 @@ export async function pdfUnits(path: string, bytes: Uint8Array, stop: () => bool
 
 /** Reads files a few ahead, since most of a small file's time is spent waiting (the virus scanner looks at each): at most
  *  eight at once, and only small ones, so little is held in memory. */
-export function readAhead<F extends { path: string; size: number }>(files: F[], read: (f: F) => Promise<Uint8Array>, ahead = 8, small = 2_000_000) {
-  const under = new Map<string, Promise<Uint8Array>>();
+export function readAhead<F extends { path: string; size: number }, T = Uint8Array>(files: F[], read: (f: F) => Promise<T>, ahead = 8, small = 2_000_000) {
+  const under = new Map<string, Promise<T>>();
   let next = 0;
-  return (f: F, i: number): Promise<Uint8Array> => {
+  return (f: F, i: number): Promise<T> => {
     next = Math.max(next, i + 1);
     const mine = under.get(f.path) ?? read(f); under.delete(f.path);
     for (; next < files.length && under.size < ahead - 1; next++) {
@@ -320,10 +330,13 @@ export function readAhead<F extends { path: string; size: number }>(files: F[], 
 }
 
 /** Brings the index up to date. Unchanged files are skipped, so later updates are quick. */
-async function update(status: (s: string) => void, asked: () => boolean, full = false) {
+async function update(status: (s: string) => void, asked: () => boolean, full = false, mine = store.generation()) {
   /* (the index forgotten while this runs: it stops, and nothing it read is written) */
-  const mine = store.generation(), stop = () => asked() || store.generation() !== mine;
-  const put = async (e: Entry) => { await store.save(e, await sumsOf(e), () => store.generation() === mine && !isHeld(e.path)); };
+  const stop = () => asked() || store.generation() !== mine;
+  /* (written only if, once its summaries are made, the index, the file and its folder are all still as when its
+     reading began: `no`) */
+  const kept = (e: Entry, no: number) => store.generation() === mine && !isHeld(e.path) && !removedFolders.has(e.folder) && readNo(e.path) === no;
+  const put = async (e: Entry, no: number) => { await store.save(e, await sumsOf(e), () => kept(e, no)); };
   const folders = await invoke<string[]>('search_folders');
   /* (a copy: what is dropped from the index below is dropped from it as well, and the list itself is never changed here) */
   const have = new Map(await store.listed());
@@ -347,7 +360,7 @@ async function update(status: (s: string) => void, asked: () => boolean, full = 
         if (stop()) return;
         /* (a file known by its name is sorted into Your files' categories now; Ask's and MindBot's summaries need its
            words, and are made when it is read) */
-        await store.saveNames(fresh.slice(i, i + 500), e => sumsOf(e, 'sort'), () => store.generation() === mine);
+        await store.saveNames(fresh.slice(i, i + 500), e => sumsOf(e, 'sort'), () => store.generation() === mine && !removedFolders.has(folder));
         await calm();
       }
       if (fresh.length) indexChanged(true);
@@ -368,6 +381,8 @@ async function update(status: (s: string) => void, asked: () => boolean, full = 
       return r;
     };
     const away: string[] = [], cut: string[] = [];
+    /* files that could not be read this time (open in another program, damaged): said at the end, tried again next time */
+    let failed = 0;
     for (const folder of folders) {
       /* a folder that cannot be reached now (a drive not plugged in, a network away) keeps what is known of it */
       const files = listings.get(folder) ?? null;
@@ -389,9 +404,15 @@ async function update(status: (s: string) => void, asked: () => boolean, full = 
       /* (small files first, newest first among them, then the large ones: on a slow PC one 1,000-page book took minutes
          while hundreds of letters waited; in a real Downloads 91% of the files are under 5 MB, a third of the bytes) */
       const big = (f: Found) => f.size > SMALL_FIRST;
-      const todo = files.filter(f => !same(f)).sort((a, b) => Number(big(a)) - Number(big(b)) || b.modified - a.modified), bytesOf = readAhead(todo, async f => (isNamed(f) ? new Uint8Array()
-        : f.cloud ? new Uint8Array(await oneAtATime(() => invoke<ArrayBuffer>('read_search_file', { path: f.path, cloud: true, free: true })))
-        : new Uint8Array(await invoke<ArrayBuffer>('read_search_file', { path: f.path }))));
+      const todo = files.filter(f => !same(f)).sort((a, b) => Number(big(a)) - Number(big(b)) || b.modified - a.modified), bytesOf = readAhead(todo, async f => {
+        /* (the file's count is taken as its reading begins, read ahead or not; a held one is not read, nor any once
+           the reading stops, also a file kept in the cloud waiting its turn) */
+        const no = readNo(f.path);
+        if (isHeld(f.path)) return { buf: new Uint8Array(), no, held: true };
+        if (isNamed(f)) return { buf: new Uint8Array(), no };
+        const read = () => { if (stop()) throw new Stopped(); return invoke<ArrayBuffer>('read_search_file', f.cloud ? { path: f.path, cloud: true, free: true } : { path: f.path }); };
+        return { buf: new Uint8Array(await (f.cloud ? oneAtATime(read) : read())), no };
+      });
       let done = files.length - todo.length;
       for (const [i, f] of todo.entries()) {
         if (stop()) return;
@@ -406,8 +427,12 @@ async function update(status: (s: string) => void, asked: () => boolean, full = 
         /* (a file downloaded from the cloud has longer: the download is part of it) */
         const until = Date.now() + (f.cloud && !isNamed(f) ? CLOUD_TIME : FILE_LIMIT), late = () => Date.now() > until;
         const inTime = <T>(p: Promise<T>) => Promise.race([p, new Promise<never>((_, no) => setTimeout(() => no(new TooLong()), Math.max(0, until - Date.now())))]);
+        /* (its count as the reading begins, before it is read: what was read is kept only if it is still the same) */
+        let no = readNo(f.path);
         try {
-          const named = isNamed(f), buf = await inTime(bytesOf(f, i));
+          const named = isNamed(f), got = await inTime(bytesOf(f, i)), buf = got.buf;
+          no = got.no;
+          if (got.held) continue;
           const units = named ? [] : /\.pdf$/i.test(f.path) ? await inTime(pdfUnits(f.path, buf, () => stop() || late(), status)) : await unitsOf(f.path, buf, until - Date.now());
           if (late() && !stop()) throw new TooLong();
           if (removedFolders.has(folder)) break;
@@ -420,17 +445,22 @@ async function update(status: (s: string) => void, asked: () => boolean, full = 
           /* (held while it was being read: what was read is not kept, here or in put) */
           if (isHeld(f.path)) continue;
           const pages = (units as { pages?: number }).pages;
-          await put({ path: f.path, name: baseName(f.path), folder, modified: f.modified, size: f.size, units: [...units], ...(pages ? { pages } : {}), ...(seen ? { seen } : {}), ...(ocr ? { ocr } : {}), ...(f.cloud && named ? { cloud: true } : {}) });
+          await put({ path: f.path, name: baseName(f.path), folder, modified: f.modified, size: f.size, units: [...units], ...(pages ? { pages } : {}), ...(seen ? { seen } : {}), ...(ocr ? { ocr } : {}), ...(f.cloud && named ? { cloud: true } : {}) }, no);
           read++;
         } catch (e) {
           if (stop()) return;
           /* (too long: kept by its name, its size and time, so it is not read again until it changes) */
-          if (e instanceof TooLong || (e instanceof Stopped && late())) { await put({ path: f.path, name: baseName(f.path), folder, modified: f.modified, size: f.size, units: [], slow: true }); read++; }
+          if (e instanceof TooLong || (e instanceof Stopped && late())) { await put({ path: f.path, name: baseName(f.path), folder, modified: f.modified, size: f.size, units: [], slow: true }, no); read++; }
           else if (e instanceof Stopped) return;
           /* files kept in the cloud wait (on battery, short of room): the rest of them this time too; one new to the
              index is listed by its name meanwhile, one known keeps what it had */
-          else if (f.cloud && /PAUSE:/.test(String(e))) { cloudWaits = String(e).replace(/^.*PAUSE:/, ''); if (!old) await put({ path: f.path, name: baseName(f.path), folder, modified: f.modified, size: f.size, units: [], cloud: true }); }
-          /* damaged or locked file: skipped, tried again next time */
+          else if (f.cloud && /PAUSE:/.test(String(e))) { cloudWaits = String(e).replace(/^.*PAUSE:/, ''); if (!old) await put({ path: f.path, name: baseName(f.path), folder, modified: f.modified, size: f.size, units: [], cloud: true }, no); }
+          /* damaged or locked file: tried again next time, and said; one that changed since it was read keeps only its
+             name meanwhile, so its old words are not found as if they were its words now (GPT check 2026-12-14) */
+          else {
+            failed++;
+            if (old && !old.unread) await put({ path: f.path, name: baseName(f.path), folder, modified: f.modified, size: f.size, units: [], unread: true }, no);
+          }
         }
         if (done % 5 === 0) status(t('Reading files… {done} of {n} in {folder}', { done, n: files.length, folder: baseName(folder) }));
         /* what is read so far is shown now and then, less often as it grows */
@@ -448,6 +478,7 @@ async function update(status: (s: string) => void, asked: () => boolean, full = 
         : t('Files kept in the cloud: 2 GB were read today, the rest tomorrow.'));
       return;
     }
+    if (failed) { status(tn(failed, '{n} file could not be read now (open in another program, or damaged). It is tried again next time.', '{n} files could not be read now (open in another program, or damaged). They are tried again next time.')); return; }
     status(read ? tn(read, '{n} new or changed file read. Index up to date.', '{n} new or changed files read. Index up to date.') : t('Index up to date.'));
   }
 }

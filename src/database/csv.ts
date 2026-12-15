@@ -4,7 +4,7 @@
 import { csvSafe } from '../office/delimited';
 import { type Table, type Base, rawText, toText } from './model';
 
-const quote = (s: string) => (/[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
+const quote = (s: string) => (/[",;\t\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
 
 export function csvOf(t: Table, base?: Base): string {
   const head = t.fields.map(f => f.name);
