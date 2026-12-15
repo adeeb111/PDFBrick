@@ -54,6 +54,18 @@ jobs:
       - run: cargo test --manifest-path src-tauri/Cargo.toml
       - run: npm run bench
       - run: npx tauri build --no-bundle
+      # the installer step (tauri bundle) writes which installer the app came from into pdfbrick.exe
+      # (__TAURI_BUNDLE_TYPE_VAR_UNK -> _NSS); written here, before signing, the signature covers the final bytes and
+      # bundling leaves the signed file as it is (1.1.0: written after signing, it broke the app's signature)
+      - name: The app marked as installed by the NSIS installer
+        shell: pwsh
+        run: |
+          $p = 'src-tauri/target/release/pdfbrick.exe'
+          $d = [IO.File]::ReadAllBytes($p)
+          $from = [Text.Encoding]::ASCII.GetBytes('__TAURI_BUNDLE_TYPE_VAR_UNK'); $to = [Text.Encoding]::ASCII.GetBytes('__TAURI_BUNDLE_TYPE_VAR_NSS')
+          $hits = @(); for ($i = 0; $i -le $d.Length - $from.Length; $i++) { if ($d[$i] -eq $from[0]) { $ok = $true; for ($j = 1; $j -lt $from.Length; $j++) { if ($d[$i + $j] -ne $from[$j]) { $ok = $false; break } }; if ($ok) { $hits += $i } } }
+          if ($hits.Count -ne 1) { throw "expected one bundle-type marker, found $($hits.Count)" }
+          [Array]::Copy($to, 0, $d, $hits[0], $to.Length); [IO.File]::WriteAllBytes($p, $d)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         with:
           name: pdfbrick-app
