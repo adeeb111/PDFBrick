@@ -7,7 +7,8 @@ export type Source = {
 } | {
     from: 'you';
     said: string;
-    at: number;
+    at: number; /** a guess it rests on, made when it was told ("I read \u201cShe\u201d as \u201cMina\u201d") */
+    read?: string;
 } | {
     from: 'concluded';
     rule: string;

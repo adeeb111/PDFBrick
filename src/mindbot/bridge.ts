@@ -60,6 +60,9 @@ export interface Ask {
   now?: number;
 }
 
+/** One mistake MindBot's grammar check found: where it is in the text, what to write instead (when there is one clear
+ *  fix), why, and whether the fix is right whatever the sentence means. */
+export interface GrammarIssue { at: number; len: number; kind: string; said: string; fix?: string; why: string; sure: boolean }
 /* messages between the page and the worker */
 export type ToWorker =
   | { type: 'ask'; id: number; ask: Ask }
@@ -73,7 +76,9 @@ export type ToWorker =
   /* MindBot's Memory, shown in Ask's Memory window (mind-ui.ts): read it, change one thing kept, study a little */
   | { type: 'mind'; id: number }
   | { type: 'change'; id: number; change: import('mindbot').MindChange }
-  | { type: 'study'; id: number };
+  | { type: 'study'; id: number }
+  /* (Check grammar with no model: MindBot's offline check of English, by rules) */
+  | { type: 'grammar'; id: number; text: string };
 export type FromWorker =
   | { type: 'answered'; id: number; reply: unknown; why: string[]; ms: number; heapMB?: number }
   | { type: 'call'; id: number; name: string; args: unknown[] }
@@ -84,6 +89,7 @@ export type FromWorker =
   | { type: 'mindView'; id: number; view: MindView }
   | { type: 'changed'; id: number; ok: boolean }
   | { type: 'studied'; id: number; slices: number }
+  | { type: 'grammared'; id: number; issues: GrammarIssue[]; fixed: string }
   | { type: 'failed'; id: number; error: string };
 
 /** What Ask's Memory window shows of MindBot: everything comes from MindBot itself. */

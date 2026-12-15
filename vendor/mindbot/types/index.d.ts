@@ -46,6 +46,13 @@ export interface MindBot {
     warm(docs?: () => Promise<Doc[]>): Promise<void>;
     /** Whether MindBot runs light on this machine, and why (fit.ts): for the app's log or settings. Never throws. */
     fit(): Promise<Fit>;
+    /** An offline check of English writing (proofread.ts), for an app's "Check grammar" when no model is chosen: each issue
+     *  with where it is, what to write instead and why, for the user to accept or skip. `sure`: right whatever the
+     *  sentence means; the rest are suggestions. `fixed`: the text with only the sure fixes made. Never throws. */
+    grammar(text: string): Promise<{
+        issues: import('./proofread').Issue[];
+        fixed: string;
+    }>;
     /** your thumbs up (true) or down (false) on a reply it gave, by the reply's text */
     feedback(reply: string, up: boolean): Promise<void>;
     /** The language MindBot speaks now ('' is English): after "speak Bangla" or a message written in it, the app's own words

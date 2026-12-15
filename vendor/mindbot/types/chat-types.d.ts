@@ -27,6 +27,7 @@ export type Reply = ({
     note?: string;
     state?: State;
     checks?: Check[];
+    /** worked out in code from the files' facts, step by step (plan/run.ts): its numbers are checked by those steps, not by finding the question's words in a line */ worked?: string[];
 } | {
     kind: 'compare';
     cmp: Comparison;

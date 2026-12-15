@@ -53,6 +53,9 @@ export declare function pinnedRows(): Promise<{
     id: string;
     digest: string;
 }[]>;
+/** Every fact of one relation the built-in knowledge holds (none said not to hold), as atoms: none when it can't be
+ *  built. */
+export declare function atomsOf(rel: string): Promise<Atom[]>;
 /** A name as the packages write it: "the United States" -> "united-states", "Washington DC" -> "washington-dc". */
 export declare const slug: (s: string) => string;
 /** A package's name for something, said in words; `cap` for names of places, months, days and planets. */

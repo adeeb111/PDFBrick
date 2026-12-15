@@ -31,7 +31,7 @@ interface Told {
 /** A statement about a named thing or person, or null. */
 export declare function toldOf(text: string): Told | null;
 /** One turn about named things, or null when the message is not one (the rest of Ask answers it). */
-export declare function entityTurn(text: string, now?: Date): {
+export declare function entityTurn(text: string, now?: Date, /** the guess it rests on, when it was read with one */ read?: string): {
     text: string;
     note: string;
 } | null;

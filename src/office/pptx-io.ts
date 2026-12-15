@@ -258,7 +258,7 @@ export function slidesToPptx(pages: DPage[], size: { w: number; h: number }, tit
     const pic = (src: string, X: number, Y: number, W: number, H: number, alt = '', href?: string) => {
       const m = /^data:image\/(png|jpeg);base64,(.*)$/.exec(src); if (!m) return '';
       /* (a picture's link goes back as PowerPoint's own: a web address, or a jump to a slide of this deck) */
-      const go = href ? /^#page=(\d+)$/.exec(href) : null, hrid = !href || (go && (Number(go[1]) < 1 || Number(go[1]) > pages.length)) ? '' : `rIdP${rels.length}`;
+      const go = href ? /^#page=(\d+)$/.exec(href) : null, hrid = !href || (go && (Number(go[1]) < 1 || Number(go[1]) > pages.length)) || (!go && !/^(https?:\/\/|mailto:)[^\s"<>]+$/i.test(href)) ? '' : `rIdP${rels.length}`;
       if (hrid) rels.push(go ? `<Relationship Id="${hrid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slide${go[1]}.xml"/>` : `<Relationship Id="${hrid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${x(href!)}" TargetMode="External"/>`);
       const data = fromBase64(m[2]); if (!data) return '';
       const name = `image${++img}.${m[1]}`, rid = `rIdI${img}`;

@@ -36,3 +36,9 @@ export declare function proofreadReply(text: string, mode: 'check' | 'better'): 
 /** "Is it 'a university' or 'an university'?": the one written right, and why. Null when it can't tell them apart
  *  (both right, both wrong, or not a question about writing). */
 export declare function whichIsRight(a: string, b: string): string | null;
+/** The check an app's "Check grammar" uses with no model (MindBot.grammar): the word tables loaded for the text first,
+ *  so verbs and comparatives are known. Never throws. */
+export declare function grammar(text: string): Promise<{
+    issues: Issue[];
+    fixed: string;
+}>;

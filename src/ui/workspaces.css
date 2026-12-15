@@ -3431,6 +3431,11 @@ body.asking .readbar .rsearch { min-width: 0; flex: 0 1 200px; }
 .suggwrite .sugg-item { display: flex; align-items: center; gap: 8px; }
 .suggwrite .sugg-item svg { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; color: var(--muted); }
 .askwritten { white-space: normal; max-height: 50vh; overflow: auto; margin-top: 2px; }
+/* Check grammar on this PC: each mistake, its fix and why */
+.askfixes { margin: 4px 0 2px; padding-inline-start: 18px; max-height: 40vh; overflow: auto; }
+.askfixes li { margin: 2px 0; }
+.askfixes s { color: var(--muted); }
+.askfixes small { display: block; color: var(--muted); }
 .chathits { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .chathit { display: flex; gap: 8px; align-items: baseline; width: 100%; text-align: start; padding: 6px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; transition: transform 160ms cubic-bezier(.23, 1, .32, 1), background-color 150ms ease; }
 @media (hover: hover) { .chathit:hover { background: var(--hover); } }
