@@ -183,7 +183,7 @@ async function body(m: Msg): Promise<string> {
     return `<b class="chattitle">${esc(r.label)}</b>${fixes}${r.offline && !r.replace ? '' : `<div class="chattext askwritten" dir="auto">${esc(r.text).replace(/\n/g, '<br>')}</div>`}
       ${r.changed ? `<small class="chatmeta askwarn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20zM12 10v4M12 17h.01"/></svg>${esc(en('Numbers changed: {what}. Check before you use it.', { what: r.changed }))}</small>` : ''}
       ${r.short ? `<small class="chatmeta">${esc(en('Cut off: the model reached its length limit. Select less text and try again.'))}</small>` : ''}
-      <div class="chatbtns">${live && r.replace && !r.short ? `<button class="primary press" data-putr="${m.id}">${esc(en('Replace'))}</button>` : ''}${live ? `<button class="${r.replace && !r.short ? 'secondary' : 'primary'} press" data-putb="${m.id}">${esc(en('Insert below'))}</button>` : ''}<button class="secondary press" data-copy="${m.id}">${esc(en('Copy'))}</button></div>`;
+      ${r.offline && !r.fixes?.length ? '' /* (no mistakes: nothing to put in or copy) */ : `<div class="chatbtns">${live && r.replace && !r.short ? `<button class="primary press" data-putr="${m.id}">${esc(en('Replace'))}</button>` : ''}${live ? `<button class="${r.replace && !r.short ? 'secondary' : 'primary'} press" data-putb="${m.id}">${esc(en('Insert below'))}</button>` : ''}<button class="secondary press" data-copy="${m.id}">${esc(en('Copy'))}</button></div>`}`;
   }
   if (r.kind === 'book') {
     const c: Cite = { path: r.path ?? '', name: r.book, where: r.sheet ?? '', ver: r.ver };
@@ -327,7 +327,7 @@ async function booksFor(text: string): Promise<AskBook[]> {
 const pageCache: { key: string; texts: Map<number, string> } = { key: '', texts: new Map() };
 /** The file open now, for "go to chapter 2" and "summarize this chapter": a PDF (or a book) in the reader. */
 async function hereNow(): Promise<(Here & { current: number }) | undefined> {
-  const [{ state, controller, renderer, refresh }] = await Promise.all([import('../app/state')]);
+  const [{ state, controller, renderer, refresh, shownName }] = await Promise.all([import('../app/state')]);
   const id = state.activeDoc;
   if (!id || state.atStart) return undefined;
   const doc = controller.list().find(d => d.id === id), rev = controller.current(id);
@@ -338,7 +338,8 @@ async function hereNow(): Promise<(Here & { current: number }) | undefined> {
   const texts = pageCache.texts;
   const { pageTextRead } = await import('../text/page-text');
   return {
-    name: doc.name, rev: key, pages: rev.pageCount, current: state.currentPage,
+    /* (the name the tab shows: a Word or PowerPoint file is letter.docx, not the PDF it is shown as) */
+    name: shownName(doc), rev: key, pages: rev.pageCount, current: state.currentPage,
     outline: async () => (await import('../tools/_bookmarks')).readMarks(renderer, rev.bytes),
     text: async p => { let x = texts.get(p); if (x === undefined) { x = await pageTextRead(id, p); texts.set(p, x); } return x; },
     go: p => {

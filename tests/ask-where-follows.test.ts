@@ -5,7 +5,7 @@ import { it, expect, vi } from 'vitest';
 const hear: ((p: Set<string>) => void)[] = [];
 const docs = [{ id: 'a', name: 'first.pdf' }, { id: 'b', name: 'second.pdf' }];
 const st = { activeDoc: 'a' as string | null, atStart: false, currentPage: 0, workspace: 'home', prefs: {}, search: {} };
-vi.mock('../src/app/state', () => ({ renderer: {}, state: st, controller: { list: () => docs, current: () => ({ id: 1, pageCount: 3, bytes: new Uint8Array() }), get: () => ({}) }, refresh: () => {}, onRefresh: (f: (p: Set<string>) => void) => hear.push(f) }));
+vi.mock('../src/app/state', () => ({ renderer: {}, state: st, controller: { list: () => docs, current: () => ({ id: 1, pageCount: 3, bytes: new Uint8Array() }), get: () => ({}) }, refresh: () => {}, shownName: (d: { name: string }) => d.name, onRefresh: (f: (p: Set<string>) => void) => hear.push(f) }));
 vi.mock('../src/app/dom', async orig => ({ ...(await orig<typeof import('../src/app/dom')>()), toast: vi.fn() }));
 const S = await import('../src/ai/switch');
 S.muteAsk(false);

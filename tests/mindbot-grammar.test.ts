@@ -37,5 +37,8 @@ describe('Check grammar with no model (MindBot)', () => {
     expect(ui).toContain("Checked on this PC by rules, with no model. It can miss mistakes.");
     const worker = readFileSync('src/mindbot/worker.ts', 'utf8');
     expect(worker).toContain("m.type === 'grammar'");
+    /* no mistakes: no Insert below or Copy of the same text; the header names the file as its tab does (letter.docx) */
+    expect(ui).toContain("r.offline && !r.fixes?.length ? ''");
+    expect(ui).toContain('name: shownName(doc)');
   });
 });
